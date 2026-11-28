@@ -43,6 +43,8 @@ class User extends Authenticatable
             'last_login_at' => 'datetime',
             'password' => 'hashed',
             'permissions' => 'array',
+            // فارغٌ = كما قبل العمود، و`false` = لا يرى — انظر `Permissions::seesDashboardMoney`
+            'dashboard_money' => 'boolean',
         ];
     }
 

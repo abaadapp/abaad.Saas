@@ -103,6 +103,30 @@ interface ReturnLine {
     tax_amount: number;
     /** سببٌ لا يُرجَع البندُ معه بإشعار (قطعةُ بوتيك من طلب) — من الخادم */
     refused?: string | null;
+    /** قطعُ البوتيك في البند — تُسأل حالُ كلٍّ منها حين يُرجَع (`BoutiquePartialReturns`) */
+    pieces?: ReturnPiece[];
+}
+
+interface ReturnPiece {
+    /** صفُّ مستحقّ المكوّن، أو null للقطعة المنفردة نفسِها */
+    due: number | null;
+    name: string;
+    boutique?: string | null;
+    /** كم قطعةً في الوحدة الواحدة من البند */
+    per_unit: number;
+}
+
+export type PieceState = { back: string; damaged: string; lost: string };
+
+/** كم قطعةً من كلّ صنفِ بوتيكٍ في الكمّيّة المُرجَعة — وأيُّها لم تُحدَّد حالُها كلُّها بعد */
+export function piecesToState(line: ReturnLine, qty: string, states: Record<string, PieceState>): { piece: ReturnPiece; count: number; set: number }[] {
+    const q = Math.min(Number(qty) || 0, line.left);
+    if (q <= 0) return [];
+    return (line.pieces ?? []).map((piece) => {
+        const s = states[String(piece.due ?? '')] ?? { back: '', damaged: '', lost: '' };
+        const set = (Number(s.back) || 0) + (Number(s.damaged) || 0) + (Number(s.lost) || 0);
+        return { piece, count: Math.round(q * piece.per_unit * 1000) / 1000, set };
+    });
 }
 
 /**
@@ -1015,6 +1039,13 @@ function CreditNoteForm({ invoice, onDone }: { invoice: Invoice; onDone: () => v
     const returnable = invoice.return_lines ?? [];
     const byLines = form.data.basis === 'return' && returnable.length > 0;
     const [qty, setQty] = useState<Record<string, string>>({});
+    // وحالُ قطع البوتيك لكلّ بند: [مفتاحُ البند][صفُّ المستحقّ] — عادت / تلفت / لم تعد
+    const [pieceStates, setPieceStates] = useState<Record<string, Record<string, PieceState>>>({});
+    const setPiece = (line: string, due: string, field: keyof PieceState, value: string) =>
+        setPieceStates((all) => ({
+            ...all,
+            [line]: { ...(all[line] ?? {}), [due]: { ...{ back: '', damaged: '', lost: '' }, ...(all[line]?.[due] ?? {}), [field]: value } },
+        }));
     const preview = returnTotals(returnable, qty);
 
     /* والضريبةُ تتبع المبلغ ما لم تُكتب بيد — فمن غيّرها يملكها */
@@ -1109,6 +1140,39 @@ function CreditNoteForm({ invoice, onDone }: { invoice: Invoice; onDone: () => v
                                         {l.refused}
                                     </p>
                                 )}
+                                {!l.refused &&
+                                    piecesToState(l, qty[l.key] ?? '', pieceStates[l.key] ?? {}).map(({ piece, count, set }) => (
+                                        <div
+                                            key={String(piece.due ?? 'own')}
+                                            className="mt-2 rounded-[8px] bg-[#fffbeb] p-2 text-[12px]"
+                                            data-testid="credit-note-return-piece"
+                                        >
+                                            <p className="mb-1 text-[#92400e]">
+                                                {t('قطعة بوتيك')}: {piece.name}
+                                                {piece.boutique ? ` — ${piece.boutique}` : ''} · {t('حدّد حال :n قطعة', { n: count })}
+                                                {set !== count && <span className="ms-1 text-[#b91c1c]">({t('حدّدت :s من :n', { s: set, n: count })})</span>}
+                                            </p>
+                                            <div className="grid grid-cols-3 gap-2">
+                                                {(
+                                                    [
+                                                        ['back', 'عادت إلى المخزون'],
+                                                        ['damaged', 'تلفت'],
+                                                        ['lost', 'لم تعد'],
+                                                    ] as const
+                                                ).map(([field, label]) => (
+                                                    <label key={field} className="block">
+                                                        <span className="text-[11px] text-[#6b7280]">{t(label)}</span>
+                                                        <Input
+                                                            aria-label={`${t(label)} — ${piece.name}`}
+                                                            inputMode="numeric"
+                                                            value={pieceStates[l.key]?.[String(piece.due ?? '')]?.[field] ?? ''}
+                                                            onChange={(e) => setPiece(l.key, String(piece.due ?? ''), field, e.target.value)}
+                                                        />
+                                                    </label>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ))}
                             </div>
                         ))}
                     </div>
@@ -1139,7 +1203,19 @@ function CreditNoteForm({ invoice, onDone }: { invoice: Invoice; onDone: () => v
                                   tax_amount: null,
                                   lines: returnable
                                       .filter((l) => !l.refused && Number(qty[l.key] ?? 0) > 0)
-                                      .map((l) => ({ key: l.key, quantity: Number(qty[l.key]) })),
+                                      .map((l) => ({
+                                          key: l.key,
+                                          quantity: Number(qty[l.key]),
+                                          // وحالُ كلّ قطعة بوتيكٍ فيه — يسألها الخادم ويحسبها (`BoutiquePartialReturns::plan`)
+                                          ...((l.pieces ?? []).length > 0
+                                              ? {
+                                                    pieces: (l.pieces ?? []).map((p) => {
+                                                        const st = pieceStates[l.key]?.[String(p.due ?? '')];
+                                                        return { due: p.due, back: Number(st?.back) || 0, damaged: Number(st?.damaged) || 0, lost: Number(st?.lost) || 0 };
+                                                    }),
+                                                }
+                                              : {}),
+                                      })),
                               }
                             : d,
                     );

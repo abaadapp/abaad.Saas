@@ -453,7 +453,7 @@ class ACreditNoteNamesTheOrderItWasForTest extends TestCase
     /** لا يُسقط سجلٌّ فيه تسمية — يُرجع الكودُ وحده — والفارغُ يُسقط ويعود */
     public function test_the_migration_never_drops_a_trail_that_holds_a_naming_and_rolls_an_empty_one_back_and_forth(): void
     {
-        $migration = require database_path('migrations/2026_12_03_090000_a_credit_note_names_the_order_it_was_for.php');
+        $migration = require database_path('migrations/2026_12_12_090000_a_credit_note_names_the_order_it_was_for.php');
 
         [$invoice, $a] = $this->month(8, 12);
         $this->issueNote($invoice, ['amount' => 50, 'order_id' => $a->id])->assertSessionHasNoErrors();

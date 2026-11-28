@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\CollectionLooksRepeated;
 use App\Http\Controllers\Controller;
 use App\Models\Addon;
 use App\Models\BankAccount;
@@ -1724,6 +1725,7 @@ class CustomerInvoiceController extends Controller
             /* والتخصيصُ صريحٌ على هذه الورقة: التلقائيُّ قد يذهب إلى أقدمَ منها */
             [$invoice->id => $amount],
             auth()->id(),
+            exact: true,
         );
     }
 
@@ -2181,7 +2183,31 @@ class CustomerInvoiceController extends Controller
             'external_reference' => ['nullable', 'string', 'max:80'],
             'notes' => ['nullable', 'string', 'max:500'],
             'customer_invoice_id' => ['nullable', 'integer'],
-        ], [], [
+            /*
+             * ومفتاحُ المحاولة — تولّده النافذةُ عند فتحها، ويبقى معها حتّى تُغلق.
+             *
+             * ضغطةٌ ثانية، أو إعادةُ إرسالٍ بعد ردٍّ ضاع، تحمله نفسَه: فيُردّ
+             * التحصيلُ الأوّل ولا يُكتب غيرُه (`CustomerPayments::record`).
+             */
+            'request_key' => ['required', 'string', 'max:64'],
+            /*
+             * وتركُ الزائد رصيدًا للعميل — خيارٌ صريحٌ لا يُختار وحدَه (الجولة 16).
+             *
+             * بدونه يُردّ المبلغُ الأكبرُ من باقي الفاتورة كما كان. ومعه يُخصَّص الباقي،
+             * ويبقى الزائدُ رصيدًا بالمعالجة القائمة (`CustomerPayments::record`).
+             */
+            'leave_excess' => ['nullable', 'boolean'],
+            /*
+             * و«هذا تحصيل جديد» — جوابُ سؤالِ التحصيل المطابق (شروط النشر).
+             *
+             * مفتاحٌ آخر بالمبلغ والوسيلة والفاتورة نفسِها قبل عشر دقائق يُسأل عنه ولا يُكتب؛
+             * ومن رأى السابقَ واختار هذا يُكتب له. وهو في بصمة المفتاح، ويحتاج صلاحيةَ التحصيل
+             * نفسَها (أعلاه) والفرعَ نفسَه (أدناه).
+             */
+            'confirm_new' => ['nullable', 'boolean'],
+        ], [
+            'request_key.required' => __('حدّث الصفحة ثم أعد تسجيل التحصيل.'),
+        ], [
             'amount' => __('المبلغ'), 'method' => __('وسيلة الدفع'),
             'bank_account_id' => __('الحساب البنكي'),
         ]);
@@ -2198,14 +2224,53 @@ class CustomerInvoiceController extends Controller
         $allocations = [];
         if (! empty($data['customer_invoice_id'])) {
             $allocations = [(int) $data['customer_invoice_id'] => (float) $data['amount']];
+
+            /*
+             * والفاتورةُ على فرعٍ: يحصّلها من يعمل فيه — ومنه إعادةُ محاولةٍ سابقة.
+             *
+             * ردُّ تحصيلٍ كُتب من قبل يمرّ من هنا كما يمرّ التحصيلُ نفسُه: صلاحيةُ
+             * التحصيل (أعلاه)، والمتجرُ (المفتاحُ فريدٌ فيه)، ومَن سجّل (البصمة)، والفرع.
+             * ومن لم يُقيَّد بفرعٍ يعمل في كلّ فروع متجره (`User::worksAt`).
+             */
+            $branchId = CustomerInvoice::where('business_id', $this->bid())
+                ->whereKey((int) $data['customer_invoice_id'])->value('branch_id');
+            // والقيدُ لمن قُيِّد بفروعٍ وحده — فلا يُردّ المالكُ عن فاتورة فرعٍ حُذف
+            $user = auth()->user();
+            if ($branchId !== null && $user->branches()->withTrashed()->exists() && ! $user->worksAt((int) $branchId)) {
+                throw ValidationException::withMessages([
+                    'amount' => __('هذه الفاتورة على فرعٍ لست مُسنَدًا إليه — لا تُحصَّل منك.'),
+                ]);
+            }
         }
 
+        /*
+         * وتحصيلٌ على فاتورةٍ بعينها لا يزيد على باقيها.
+         *
+         * كان الزائدُ يُقصّ في صمتٍ فيصير رصيدًا للعميل: فاتورةٌ بخمسةٍ وعشرين
+         * مدفوعةٌ كلُّها تُحصَّل ثانيةً فيدخل الصندوقَ خمسون. فصار يُردّ بسببه،
+         * والرصيدُ المقصود يُسجَّل تحصيلًا على حساب العميل — بابٌ صريحٌ قائم.
+         */
         try {
             $payment = CustomerPayments::record(
-                $this->bid(), $customer, (float) $data['amount'], $data, $allocations, auth()->id()
+                $this->bid(), $customer, (float) $data['amount'], $data, $allocations, auth()->id(),
+                requestKey: $data['request_key'],
+                exact: $allocations !== [],
+                leaveExcess: $allocations !== [] && (bool) ($data['leave_excess'] ?? false),
+                askBeforeRepeat: true,
+                confirmedNew: (bool) ($data['confirm_new'] ?? false),
             );
+        } catch (CollectionLooksRepeated $e) {
+            // وطلبٌ بـJSON يقرأ 409، وInertia يقرأ الرسالةَ على حقلها ويعرض «هذا تحصيل جديد»
+            throw ValidationException::withMessages(['duplicate' => $e->getMessage()])->status(409);
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['amount' => $e->getMessage()]);
+        }
+
+        if ($payment->replayed) {
+            return back()->with('toast', [
+                'msg' => __('هذا التحصيل سُجّل من قبل (:n) — ولم يُكتب ثانيةً.', ['n' => $payment->number]),
+                'type' => 'info',
+            ]);
         }
 
         /*

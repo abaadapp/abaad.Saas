@@ -61,7 +61,7 @@ class AlertMetrics
      *
      * وكلٌّ منها يقود إلى قسمه: البطاقة سؤال، وقسمها هو الجواب المفصَّل.
      */
-    public static function catalog(int $businessId): array
+    public static function catalog(int $businessId, bool $money = true): array
     {
         $icons = [
             'daily_sales' => 'shopping-bag', 'monthly_expenses' => 'arrow-down-circle',
@@ -77,6 +77,8 @@ class AlertMetrics
         ];
 
         return collect(\App\Models\CustomAlert::METRICS)
+            // ومن لا يرى مالَ اللوحة لا تُحسب له بطاقةُ مال — تُنزع قبل `value` لا بعده
+            ->reject(fn ($m) => ! $money && $m['unit'] === 'money')
             ->map(function ($m, $key) use ($businessId, $icons, $colors) {
                 $value = self::value($key, $businessId);
 

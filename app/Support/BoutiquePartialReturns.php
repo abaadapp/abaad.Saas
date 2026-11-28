@@ -3,13 +3,16 @@
 namespace App\Support;
 
 use App\Models\BoutiqueComponentDue;
+use App\Models\BoutiqueInvoiceLine;
 use App\Models\BoutiqueReturn;
 use App\Models\Business;
 use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
+use App\Models\CustomerInvoiceItem;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderItemAddon;
+use App\Models\Product;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -48,6 +51,20 @@ final class BoutiquePartialReturns
      */
     public static function piecesOf(CustomerInvoice $invoice, array $line): array
     {
+        /*
+         * وبندُ الفاتورة اليدويّة صار له مستحقٌّ لبوتيكٍ في سلسلة البوتيكات (#271، `boutique_invoice_lines`):
+         * يُرجَع بقطعه في الإشعار نفسه (`BoutiqueInvoiceDues::noteItems`) فيُسأل عن كلّ قطعةٍ ويُعكس
+         * مستحقُّ صاحبها بنسبته المحفوظة — لا بالبنود، فهي تردّ المال للعميل ويبقى المستحقّ (F-04).
+         * وهذا مسارُ سلسلة البوتيكات، يسري ولو أُطفئ مفتاحُ هذا المسار.
+         */
+        $own = (int) ($line['item_id'] ?? 0);
+        if ($own > 0 && BoutiqueInvoiceLine::where('customer_invoice_id', $invoice->id)->where('customer_invoice_item_id', $own)
+            ->whereNull('voided_at')->whereRaw('quantity - returned_quantity > 0')->exists()) {
+            return ['pieces' => [], 'refused' => __('«:d» قطعة بوتيك على هذه الفاتورة — تُرجَع من «قطع البوتيك» في الإشعار نفسه: يُسأل عن كل قطعة، ويُعكس مستحق صاحبها بنسبته المحفوظة.', [
+                'd' => $line['description'],
+            ])];
+        }
+
         $itemId = (int) ($line['order_item_id'] ?? 0);
         if ($itemId === 0) {
             return ['pieces' => [], 'refused' => null];
@@ -176,6 +193,45 @@ final class BoutiquePartialReturns
         }
 
         return $rows;
+    }
+
+    /**
+     * رفوفُ القطع العائدة تُقفل قبل المتجر — ترتيبُ البيع والإلغاء نفسُه.
+     *
+     * كلُّ قيدٍ يأخذ صفَّ المتجر (`Ledger::post`)، والبيعُ يُنقص الرفَّ ثمّ يقيّد: رفٌّ ثمّ متجر.
+     * وإشعارُ الإرجاع يأخذ المتجرَ أوّلًا (`CustomerInvoices::creditNote`) — فلو أدخل القطعةَ
+     * الرفَّ بعده لانتظر كلٌّ منهما ما في يد الآخر حين يُباع الصنفُ نفسُه في اللحظة نفسِها
+     * (40P01). فتُقفل صفوفُ أصناف القطع العائدة بترتيب معرّفها (كما `StockLedger::move`)
+     * قبل المعاملة كلّها، ويُقرأ الباقي تحت قفل المتجر كما كان.
+     *
+     * @param  list<array<string, mixed>>  $wanted  ما أرسلته الشاشة لكلّ بند
+     */
+    public static function lockShelvesFirst(CustomerInvoice $invoice, array $wanted): void
+    {
+        $bid = (int) $invoice->business_id;
+        $products = [];
+
+        foreach ($wanted as $w) {
+            foreach ((array) ($w['pieces'] ?? []) as $p) {
+                if ((int) ($p['back'] ?? 0) <= 0) {
+                    continue;
+                }
+                if (! empty($p['due'])) {
+                    $products[] = (int) BoutiqueComponentDue::where('business_id', $bid)->whereKey((int) $p['due'])->value('product_id');
+
+                    continue;
+                }
+                $itemId = (int) CustomerInvoiceItem::where('customer_invoice_id', $invoice->id)
+                    ->whereKey((int) ltrim((string) ($w['key'] ?? ''), 'i'))->value('order_item_id');
+                $products[] = (int) OrderItem::whereKey($itemId)->value('product_id');
+            }
+        }
+
+        $products = array_values(array_unique(array_filter($products)));
+        sort($products);
+        if ($products !== []) {
+            Product::where('business_id', $bid)->whereIn('id', $products)->orderBy('id')->lockForUpdate()->get(['id']);
+        }
     }
 
     /**

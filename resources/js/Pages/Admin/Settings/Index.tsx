@@ -343,6 +343,8 @@ export default function SettingsIndex() {
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
     const abilities = auth?.abilities ?? [];
+    // وتاريخا الإقفال فعلٌ باسمه — يُرسلان كما هما ولا يُغيَّران بلا `books.close` (`SettingController::update`)
+    const mayCloseBooks = (auth?.mayActions ?? []).includes('books.close');
     // القسمُ مكتوبٌ مع البند لا هنا: مفتاحٌ يُسمّى في شرطٍ كان ينسى أخاه
     // والباقةُ فوقه — بطاقةٌ تُفتح على أبوابٍ تُردّ كلُّها أسوأُ من غيابها
     const licensed = (feature?: string) => !feature || (auth?.planFeatures?.[feature] ?? true);
@@ -2057,6 +2059,7 @@ export default function SettingsIndex() {
                                             type="date"
                                             dir="ltr"
                                             value={form.data.vat_filed_through}
+                                            disabled={!mayCloseBooks}
                                             onChange={(e) => form.setData('vat_filed_through', e.target.value)}
                                         />
                                     </Field>
@@ -2069,6 +2072,7 @@ export default function SettingsIndex() {
                                             type="date"
                                             dir="ltr"
                                             value={form.data.books_closed_through}
+                                            disabled={!mayCloseBooks}
                                             onChange={(e) => form.setData('books_closed_through', e.target.value)}
                                         />
                                     </Field>

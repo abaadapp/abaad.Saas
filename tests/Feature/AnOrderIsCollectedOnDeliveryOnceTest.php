@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Support\BoutiqueReturns;
 use App\Support\CollectOnDelivery;
 use App\Support\CustomerInvoices;
+use App\Support\CustomerPayments;
 use App\Support\Ledger;
 use App\Support\MarketingSettings;
 use App\Support\OrderCorrection;
@@ -176,6 +177,40 @@ class AnOrderIsCollectedOnDeliveryOnceTest extends TestCase
         // ومفتاحٌ آخر على طلبٍ سُدّد: يُردّ بأنّ الفاتورة مدفوعة
         $this->refused($this->collect($order, 25), 'مدفوعة بالكامل');
         $this->assertSame($after, $this->books());
+    }
+
+    /* ═══════════ ١ب) خدمةُ التحصيل المحميّة وحدها — لا كتابةَ موازية ═══════════ */
+
+    public function test_the_door_writes_money_only_through_the_protected_collection_service(): void
+    {
+        // في المصدر: نداءٌ واحدٌ لـ`CustomerPayments::record`، ولا كتابةَ مالٍ بغيره في الباب ولا في خدمته
+        $service = (string) file_get_contents(app_path('Support/CollectOnDelivery.php'));
+        $door = (string) file_get_contents(app_path('Http/Controllers/Admin/CollectOnDeliveryController.php'));
+        $code = fn (string $src) => (string) preg_replace('~/\*.*?\*/|//[^\n]*~s', '', $src);
+        $this->assertSame(1, substr_count($code($service), 'CustomerPayments::record('), 'الخدمةُ لا تنادي خدمةَ التحصيل مرّةً واحدة');
+        foreach ([$code($service), $code($door)] as $src) {
+            foreach (['CustomerPayment::create', 'CustomerPayment::insert', 'CustomerPayment::forceCreate', 'new CustomerPayment', 'CustomerPaymentAllocation',
+                "'customer_payments'", "'customer_payment_allocations'", 'Ledger::post', 'JournalEntry', 'Books::', '->allocations()'] as $forbidden) {
+                $this->assertStringNotContainsString($forbidden, $src, "كتابةُ مالٍ موازية في باب القبض: {$forbidden}");
+            }
+        }
+        $this->assertSame(0, substr_count($code($door), 'CustomerPayments::record('), 'البابُ يكتب المالَ بنفسه بدل خدمته');
+
+        // وفي الأثر: ما كُتب هو ما تكتبه خدمةُ التحصيل — مفتاحُه وبصمتُه وقيدُه بمصدرها وسطرُ نشاطها
+        $order = $this->cod();
+        $key = (string) Str::uuid();
+        $this->collect($order, 25, $key)->assertSessionHasNoErrors();
+        $payment = CustomerPayment::where('business_id', $this->shop->id)->sole();
+        $invoice = CustomerInvoice::where('business_id', $this->shop->id)->sole();
+
+        $this->assertSame($key, $payment->request_key);
+        $this->assertSame(CustomerPayments::fingerprint($this->shop->id, (int) $order->customer_id, 25.0, 'نقدي',
+            ['method' => 'نقدي', 'bank_account_id' => null, 'cheque_due_at' => null, 'notes' => null], [$invoice->id => 25.0], false, $this->owner->id),
+            $payment->request_fingerprint, 'التحصيلُ لم يُكتب ببصمة خدمة التحصيل');
+        $this->assertTrue(DB::table('journal_entries')->where('business_id', $this->shop->id)->where('source', CustomerPayments::SOURCE)
+            ->where('sourceable_type', CustomerPayment::class)->where('sourceable_id', $payment->id)->exists(), 'لا قيدَ لخدمة التحصيل');
+        $this->assertTrue(DB::table('activity_logs')->where('business_id', $this->shop->id)->where('subject_type', 'customer_payment')
+            ->where('subject_id', $payment->id)->exists(), 'لا سطرَ نشاطٍ لخدمة التحصيل');
     }
 
     /* ═══════════ ٢) الجزئيّ والباقي — ولا شيءَ فوقه إلّا بطلبٍ صريح ═══════════ */

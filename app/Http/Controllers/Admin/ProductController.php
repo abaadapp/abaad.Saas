@@ -215,6 +215,8 @@ class ProductController extends Controller
 
         return Inertia::render('Admin/Products/Index', [
             'products' => $products->items(),
+            // والكميّةُ في التعديل السريع تسويةُ مخزون — تُعرض ولا تُحرَّر لمن لا يملكها (`quickUpdate`)
+            'mayAdjustStock' => (bool) auth()->user()?->may(Permissions::STOCK_ADJUST),
             // الترقيم يبقى خادميًا: DataTable في وضعه الخادمي يقرأ هذه الحقول
             'pagination' => Pagination::meta($products),
             'categories' => Demo::categories(),
@@ -228,9 +230,12 @@ class ProductController extends Controller
                 ->orderBy('id')->get(['id', 'name']),
             'currentBranchId' => Demo::activeBranchId(),
             // زرّ التراجع لا يظهر إلا حين يكون له ما يتراجع عنه
-            'lastImport' => ImportBatch::lastUndoable($this->bid())?->only(
-                ['file', 'added', 'updated', 'created_at'],
-            ),
+            'lastImport' => ($batch = ImportBatch::lastUndoable($this->bid())) ? $batch->only(['file', 'added', 'updated', 'created_at']) + [
+                // والتراجعُ عن كميّاتٍ حرّكها الملفّ تسويةُ مخزون — يُعطَّل لمن لا يملكها (`ProductImportExportController::undo`)
+                'moves_stock' => collect($batch->payload['updated'] ?? [])->contains(
+                    fn ($u) => (int) ($u['moved'] ?? 0) !== 0 || array_filter(array_map('intval', $u['deltas'] ?? [])) !== [],
+                ),
+            ] : null,
         ]);
     }
 

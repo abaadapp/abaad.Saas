@@ -301,8 +301,26 @@ class TheEightFinancialActionsKeepEveryoneWhereTheyWereTest extends TestCase
         $this->assertTrue($accountant->may('journal.reverse'));
         $this->assertFalse($accountant->may('books.close'));
 
-        $this->actingAs($this->owner)->put(route('admin.employees.update', $accountant->id), $this->form($accountant, ['job_title' => 'مدير']))
-            ->assertSessionHasNoErrors();
+        $promote = $this->form($accountant, ['job_title' => 'مدير']);
+
+        // بلا تأكيدٍ يُردّ الحفظُ كلُّه — ولا يُكتب شيء (#294، الشرط ٢ من موجز المالك الرابع)
+        $this->actingAs($this->owner)->putJson(route('admin.employees.update', $accountant->id), $promote)
+            ->assertStatus(422)->assertJsonValidationErrors(['permissions_change', 'permissions_change_fingerprint']);
+        $this->assertSame(['accountant', null], [$accountant->fresh()->role, $accountant->fresh()->permissions_known]);
+
+        // وتأكيدٌ ببصمةٍ لا تطابق الحالَ الآن يُردّ كذلك
+        $this->actingAs($this->owner)->putJson(route('admin.employees.update', $accountant->id), $promote + [
+            'permissions_change_confirmed' => true, 'permissions_change_fingerprint' => 'v1:dashboard>dashboard,finance',
+        ])->assertStatus(422);
+        $this->assertSame('accountant', $accountant->fresh()->role);
+
+        // والمقارنةُ تقول ما يُسحب وما يُمنح، والتأكيدُ ببصمتها يمضي
+        $plan = Permissions::permissionsPlan($accountant->fresh(), 'manager', true, null);
+        $this->assertContains('journal.reverse', array_diff($plan['before'], $plan['after']), 'المقارنةُ لا تقول إنّ «عكس قيد يدوي» يُسحب');
+        $this->assertContains('settings', array_diff($plan['after'], $plan['before']), 'المقارنةُ لا تقول إنّ «الإعدادات» تُمنح');
+        $this->actingAs($this->owner)->put(route('admin.employees.update', $accountant->id), $promote + [
+            'permissions_change_confirmed' => true, 'permissions_change_fingerprint' => $plan['fingerprint'],
+        ])->assertSessionHasNoErrors();
         $manager = $accountant->fresh();
         $this->assertSame('manager', $manager->role);
         $this->assertSame(Permissions::ACTIONS_VERSION, $manager->permissions_known);

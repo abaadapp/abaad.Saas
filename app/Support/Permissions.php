@@ -1096,6 +1096,116 @@ class Permissions
     }
 
     /**
+     * ═══ ما يصير إليه الموظّفُ بحفظةٍ — يقرّره هذا وحده ═══
+     *
+     * يقرؤه حفظُ الموظّف (`EmployeeController::update`) فيكتب ما يقول، وتقرؤه الاختباراتُ
+     * فتبني تأكيدَها منه — فلا تُحسب الحالُ بعد الحفظ في موضعين يفترقان يومًا.
+     *
+     *   - قائمةٌ أُرسلت كما هي (بما يرثه مؤشَّرًا)، أو «اتبع الوظيفة» لمن يتبعها: لا يُكتب شيء.
+     *   - قائمةٌ غيّرها صاحبُ النشاط، أو نمطٌ بُدّل: تُكتب كما أُرسلت ومعها نسخةُ المفردات.
+     *   - وظيفةٌ بُدّلت لمن لم يُحفظ بعد التسمية: تُكتب قائمتُه بما يرثه (إن كانت يدويّة)
+     *     ومعها النسخة — لا يرث بالوظيفة الجديدة ما لم يكن يفعله.
+     *
+     * و`fingerprint` لتبديل الوظيفة أو النمط حين يتغيّر ما يملكه — وإلّا `null`.
+     *
+     * @param  list<string>|null  $submitted  القائمةُ المرسَلة، أو `null` لـ«اتبع الوظيفة»
+     * @return array{writes: bool, permissions: list<string>|null, known: ?string, before: list<string>, after: list<string>, fingerprint: ?string}
+     */
+    public static function permissionsPlan(User $employee, string $role, bool $submittedPresent, ?array $submitted): array
+    {
+        $before = self::shownList($employee) ?? self::shownRoleGrants($employee);
+        $permissions = $employee->permissions;
+        $known = $employee->permissions_known;
+        $writes = false;
+
+        if ($submittedPresent && self::permissionsChange($employee, $submitted)) {
+            [$permissions, $known, $writes] = [$submitted, self::ACTIONS_VERSION, true];
+        } elseif ($role !== $employee->role && self::savedBefore($known, self::ACTIONS_VERSION)) {
+            [$permissions, $known, $writes] = [self::shownList($employee), self::ACTIONS_VERSION, true];
+        }
+
+        $next = $employee->replicate();
+        $next->id = $employee->id;
+        $next->role = $role;
+        $next->permissions = $permissions;
+        $next->permissions_known = $known;
+        $after = self::shownList($next) ?? self::shownRoleGrants($next);
+
+        $asks = $role !== $employee->role || is_array($permissions) !== is_array($employee->permissions);
+
+        return [
+            'writes' => $writes, 'permissions' => $permissions, 'known' => $known,
+            'before' => $before, 'after' => $after,
+            'fingerprint' => $asks ? self::permissionsChangeFingerprint($before, $after) : null,
+        ];
+    }
+
+    /**
+     * أغيّر صاحبُ النشاط صلاحياتِ الموظّف؟ — يُقاس بما يملكه فعلًا لا بما في عموده.
+     *
+     * والمقياسُ ما تعرضه الشاشة (`shownList`): القائمةُ المحفوظةُ ومعها ما يرثه. فحفظةٌ
+     * بلا تغييرٍ لا تُحسب تغييرًا، ولا تُكتب بها قائمتُه.
+     *
+     * @param  list<string>|null  $submitted
+     */
+    public static function permissionsChange(User $employee, ?array $submitted): bool
+    {
+        $before = self::shownList($employee);
+
+        if (($before === null) !== ($submitted === null)) {
+            return true;
+        }
+
+        if ($submitted === null) {
+            return false;
+        }
+
+        $was = array_values(array_unique($before));
+        $now = array_values(array_unique($submitted));
+        sort($was);
+        sort($now);
+
+        return $was !== $now;
+    }
+
+    /**
+     * بصمةُ تبديلٍ يمسّ الصلاحيات — ما يملكه قبله وما سيملكه بعده، مرتّبَين — و`null` إن لم يتغيّر شيء.
+     *
+     * نصٌّ لا تجزئة: تبنيه الشاشةُ من الخصائص نفسِها فتُرسله مع التأكيد، ويبنيه الخادمُ
+     * من الصفّ كما هو ساعةَ الحفظ. فإن تغيّر شيءٌ منذ فُتحت الشاشة افترقا، فرُدّ التأكيد.
+     *
+     * @param  list<string>  $before
+     * @param  list<string>  $after
+     */
+    public static function permissionsChangeFingerprint(array $before, array $after): ?string
+    {
+        $was = array_values(array_unique($before));
+        $now = array_values(array_unique($after));
+        sort($was);
+        sort($now);
+
+        return $was === $now ? null : 'v1:'.implode(',', $was).'>'.implode(',', $now);
+    }
+
+    /**
+     * ما يُسحب وما يُمنح — بأسمائه كما تعرضها الشاشة.
+     *
+     * @param  list<string>  $before
+     * @param  list<string>  $after
+     */
+    public static function permissionsChangeSummary(array $before, array $after): string
+    {
+        $label = fn (string $k) => self::sectionLabels()[$k] ?? self::actionLabels()[$k] ?? $k;
+        $lost = array_map($label, array_values(array_diff($before, $after)));
+        $gained = array_map($label, array_values(array_diff($after, $before)));
+
+        return __('هذا التبديل يغيّر صلاحيات الموظف — راجع المقارنة وأكّدها قبل الحفظ. يُسحب: :lost. ويُمنح: :gained.', [
+            'lost' => $lost === [] ? '—' : implode('، ', $lost),
+            'gained' => $gained === [] ? '—' : implode('، ', $gained),
+        ]);
+    }
+
+    /**
      * ما يفتحه باتّباع وظيفته — ومعه ما يرثه هو إن كان يتبعها اليوم.
      *
      * ومن قائمتُه يدويّة ثمّ يُعاد إلى وظيفته يُحفظ بعد التسمية، فلا يرث: تُعرض له

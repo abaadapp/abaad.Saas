@@ -81,7 +81,7 @@ return new class extends Migration
      * وكلُّ بيعةٍ تصل بعدها تنتظر خلفها. فتنتظر القفلَ ثلاثَ ثوانٍ لا أكثر ثمّ
      * تتراجع وتعيد المحاولة بعد ثانية، خمسَ مرّات؛ وإن لم يُتَح سقطت الهجرة
      * فيتوقّف النشرُ قبل إعادة تحميل PHP ويبقى الموقعُ على كوده القديم.
-     * (كما في `2026_12_03_090000_a_credit_note_names_the_order_it_was_for`.)
+     * (كما في `2026_12_12_090000_a_credit_note_names_the_order_it_was_for`.)
      */
     public $withinTransaction = false;
 

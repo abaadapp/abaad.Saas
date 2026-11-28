@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
 import { Input } from '@/Components/ui/input';
 import { cn } from '@/lib/utils';
@@ -19,6 +19,13 @@ interface Props {
     onToggle: (key: string) => void;
     /** يضيف المفاتيحَ أو ينزعها وحدها — وما سواها في القائمة يبقى كما هو */
     onSetMany: (keys: string[], on: boolean) => void;
+    /**
+     * ما يُرسم تحت صفّ قسمٍ بعينه — مفتاحٌ يتبعه ولا يدخل قائمتَه.
+     *
+     * «عرض الأرقام المالية» تحت «لوحة التحكم»: عرضٌ في موضعه، وحفظُه في
+     * حقله (`DashboardMoneyField`) لا في `checked`، فلا يمسّه «تحديد الكل».
+     */
+    under?: Partial<Record<string, ReactNode>>;
 }
 
 /**
@@ -36,7 +43,7 @@ interface Props {
  * الحسّاس (`Permissions::ACTIONS`) يُؤشَّر ويُنزع واحدًا واحدًا: «إلغاء فاتورة
  * عميل صادرة» لا يُمنح لأنّ أحدًا أراد أن يفتح «المبيعات».
  */
-export default function PermissionBoard({ sections, actions = {}, actionHints = {}, checked, live, mayGrant, onToggle, onSetMany }: Props) {
+export default function PermissionBoard({ sections, actions = {}, actionHints = {}, checked, live, mayGrant, onToggle, onSetMany, under = {} }: Props) {
     const t = useTranslate();
     const [query, setQuery] = useState('');
     const [filter, setFilter] = useState<Filter>('all');
@@ -179,7 +186,10 @@ export default function PermissionBoard({ sections, actions = {}, actionHints = 
                                         {normal.length > 0 && (
                                             <div className="mt-3 space-y-3">
                                                 {normal.map((it) => (
-                                                    <Row key={it.key} item={it} checked={isChecked(it.key)} live={live} mayGrant={mayGrant(it.key)} onToggle={onToggle} />
+                                                    <Fragment key={it.key}>
+                                                        <Row item={it} checked={isChecked(it.key)} live={live} mayGrant={mayGrant(it.key)} onToggle={onToggle} />
+                                                        {under[it.key]}
+                                                    </Fragment>
                                                 ))}
                                             </div>
                                         )}

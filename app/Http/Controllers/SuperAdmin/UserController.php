@@ -228,6 +228,8 @@ class UserController extends Controller
             'status' => 'نشط',
             // ولا صورة تُخترع — انظر `EmployeeController::store` والسبب نفسه
             'password' => \Illuminate\Support\Facades\Hash::make($data['password']),
+            // وموظّفٌ جديد لا يرى أرقامَ اللوحة الماليّة حتى يمنحه صاحبُ النشاط — كما في `EmployeeController::store`
+            'dashboard_money' => in_array($data['role'], ['admin', 'super_admin'], true) ? null : false,
         ]);
         \App\Support\Activity::log('created', 'أضاف مستخدمًا للمنصة: ' . $data['name']);
 

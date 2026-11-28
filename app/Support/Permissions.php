@@ -293,6 +293,68 @@ class Permissions
 
     public const SUPPLY_CREATE = 'supply.create';
 
+    /*
+     * ═══ ثماني عمليّاتٍ ماليّة تُسمّى أفعالًا (#294، الخيار «هـ») ═══
+     *
+     * كانت كلٌّ منها تُفتح بقسمها وحده: من يملك «المالية» يعكس القيدَ اليدويّ،
+     * ومن يملك «المصروفات» يحذف المصروف، وهكذا. فصار لكلٍّ منها فعلٌ باسمه
+     * يضيّق قسمَها ولا يفتح بابًا: البابُ يسأل قسمَه أوّلًا ثمّ الفعل.
+     *
+     * ومن حُفظت صلاحياتُه قبل أن تُسمّى يبقى على ما كان (`INHERITED_FROM_SECTIONS`):
+     * لا يتغيّر أحدٌ صباحَ النشر، ولا يُكتب في قائمته شيء. ومن يحفظ صاحبُ النشاط
+     * صلاحياتِه بعدها تُقرأ قائمتُه حرفًا بحرف. والموظّفُ الجديد لا يُمنحها بدوره
+     * إلّا صاحبُ النشاط — وسواه يُمنحها بالاسم من «صلاحيات الموظفين».
+     */
+    public const JOURNAL_REVERSE = 'journal.reverse';
+
+    public const BOOKS_CLOSE = 'books.close';
+
+    public const BANK_RECONCILE = 'bank.reconcile';
+
+    public const PAYMOB_SETTLE = 'paymob.settle';
+
+    public const EXPENSE_DELETE = 'expense.delete';
+
+    public const PURCHASE_DELETE = 'purchase.delete';
+
+    public const STOCK_ADJUST = 'stock.adjust';
+
+    public const STOCK_COUNT = 'stock.count';
+
+    /**
+     * نسخةُ مفردات الأفعال — تُكتب على الموظّف حين تُحفظ صلاحياتُه (`users.permissions_known`).
+     *
+     * بصيغة «سنة-شهر» فتُقارَن نصًّا. وفعلٌ يُسمّى غدًا لعمليّةٍ قائمة يحمل نسخةً أحدث
+     * (`since`)، فيرثه كلُّ من حُفظ قبلها ولا يرثه من حُفظ بعدها.
+     */
+    public const ACTIONS_VERSION = '2026-12';
+
+    /**
+     * ═══ ما كان القسمُ يفتحه قبل أن يُسمّى فعلًا — ولمن يبقى ═══
+     *
+     * لكلّ فعل: نسختُه (`since`)، والأقسامُ التي كانت تفتح عمليّتَه. ومن لم تُحفظ
+     * صلاحياتُه بعد تلك النسخة يرثه إن كان أحدُ تلك الأقسام في قائمته أو دوره —
+     * وهذا وصولُه أمسِ نفسُه، لا أوسع:
+     *
+     *   - البابُ ما زال يسأل قسمَه، فوراثةُ «تسوية المخزون» من «المنتجات» تفتح له
+     *     كميّةَ نموذج المنتج كما كانت، ولا تفتح له شاشةَ «المخزون».
+     *   - والمحوُ النهائيّ للمصروف يسأل «الإعدادات» فوق «المصروفات» كما كان.
+     *   - وقسمٌ لم يكن في قائمته لا يُورِّثه شيئًا.
+     *
+     * ولا تُورَث بـ«*» ولا بغير ما في القائمة: هي أقسامُ عمليّتها وحدها.
+     */
+    public const INHERITED_FROM_SECTIONS = [
+        self::JOURNAL_REVERSE => ['since' => '2026-12', 'sections' => ['finance']],
+        self::BOOKS_CLOSE => ['since' => '2026-12', 'sections' => ['settings']],
+        self::BANK_RECONCILE => ['since' => '2026-12', 'sections' => ['finance']],
+        self::PAYMOB_SETTLE => ['since' => '2026-12', 'sections' => ['finance']],
+        self::EXPENSE_DELETE => ['since' => '2026-12', 'sections' => ['expenses']],
+        self::PURCHASE_DELETE => ['since' => '2026-12', 'sections' => ['purchases']],
+        // والكميّةُ تُكتب من «المخزون» ومن نموذج المنتج بقسم «المنتجات» — بابان بقسمين
+        self::STOCK_ADJUST => ['since' => '2026-12', 'sections' => ['inventory', 'products']],
+        self::STOCK_COUNT => ['since' => '2026-12', 'sections' => ['inventory']],
+    ];
+
     /**
      * ═══ ومحادثاتُ واتساب — قراءتُها والردُّ فيها ═══
      *
@@ -420,6 +482,14 @@ class Permissions
         self::TRANSFER_RECEIVE => 'تأكيد استلام التحويل',
         self::TRANSFER_RESOLVE => 'معالجة فرق الاستلام',
         self::SUPPLY_CREATE => 'إنشاء طلب تزويد',
+        self::JOURNAL_REVERSE => 'عكس قيد يدوي',
+        self::BOOKS_CLOSE => 'إقفال الدفاتر وتاريخ آخر إقرار',
+        self::BANK_RECONCILE => 'مطابقة كشف البنك',
+        self::PAYMOB_SETTLE => 'تسويات Paymob',
+        self::EXPENSE_DELETE => 'حذف مصروف واستعادته',
+        self::PURCHASE_DELETE => 'حذف أمر شراء',
+        self::STOCK_ADJUST => 'تسوية كمية المخزون',
+        self::STOCK_COUNT => 'اعتماد نتيجة الجرد',
     ];
 
     /**
@@ -535,6 +605,21 @@ class Permissions
         self::TRANSFER_RECEIVE => ['admin', 'manager', 'inventory'],
         self::TRANSFER_RESOLVE => ['admin'],
         self::SUPPLY_CREATE => ['admin', 'manager'],
+        /*
+         * والعمليّاتُ الثماني لصاحب النشاط وحده بدوره — لمن يُحفظ بعد تسميتها.
+         *
+         * ومن حُفظ قبلها يبقى على ما كان بقسمه (`INHERITED_FROM_SECTIONS`) — فمديرُ
+         * الفرع والمحاسبُ وأمينُ المخزن القائمون لا يفقدون شيئًا. والجديدُ يُمنحها
+         * بالاسم إن أراد صاحبُ النشاط: لا تأتيه ماليّةٌ حسّاسةٌ بوظيفته.
+         */
+        self::JOURNAL_REVERSE => ['admin'],
+        self::BOOKS_CLOSE => ['admin'],
+        self::BANK_RECONCILE => ['admin'],
+        self::PAYMOB_SETTLE => ['admin'],
+        self::EXPENSE_DELETE => ['admin'],
+        self::PURCHASE_DELETE => ['admin'],
+        self::STOCK_ADJUST => ['admin'],
+        self::STOCK_COUNT => ['admin'],
     ];
 
     /**
@@ -829,6 +914,8 @@ class Permissions
         self::TRANSFER_RECEIVE => 'تأكيد الكميات التي وصلت إلى فرعٍ مسند إليه: تدخل رفّه، وما نقص يبقى فرقًا معلّقًا.',
         self::TRANSFER_RESOLVE => 'تسوية فرق الاستلام بسببٍ يُكتب: فُقد أو تلف (يُقيَّد خسارة)، أو أُعيد إلى المصدر، أو وصل متأخرًا.',
         self::SUPPLY_CREATE => 'طلب بضاعة لفرعٍ مسند إليه من الإدارة. لا يحرّك المخزون.',
+        self::BOOKS_CLOSE => 'تغيير تاريخ «الدفاتر مقفلة حتى» وتاريخ «آخر إقرار قُدِّم» في الإعدادات. يحتاج معه قسم «الإعدادات»، وحفظ الإعدادات الأخرى لا يحتاجه.',
+        self::STOCK_ADJUST => 'تسوية المخزون وحركته اليدوية، وتغيير كمية منتج قائم من نموذجه أو التعديل السريع أو الاستيراد. الكمية الافتتاحية لمنتج جديد لا تحتاجه.',
     ];
 
     /** @return array<string, string> */
@@ -841,6 +928,88 @@ class Permissions
     public static function allowsAction(?string $role, string $action): bool
     {
         return in_array($role, self::ACTION_ROLES[$action] ?? [], true);
+    }
+
+    /**
+     * أيرث هذا الموظّفُ الفعلَ من قسمه؟ — يسأله `User::may` بعد القائمة والدور.
+     *
+     * نعم إن حُفظت صلاحياتُه قبل تسمية الفعل (`savedBefore`) وكان أحدُ أقسام عمليّته
+     * في قائمته أو دوره (`INHERITED_FROM_SECTIONS`) — أي إن كان يفعلها أمسِ. ولا لمن
+     * حفظ صاحبُ النشاط صلاحياتِه بعدها: قائمتُه تُقرأ حرفًا بحرف، وما لم يُؤشَّر لا يعود.
+     */
+    public static function inheritsFromSections(User $user, string $action): bool
+    {
+        $rule = self::INHERITED_FROM_SECTIONS[$action] ?? null;
+
+        if ($rule === null || ! self::savedBefore($user->permissions_known, $rule['since'])) {
+            return false;
+        }
+
+        foreach ($rule['sections'] as $section) {
+            if ($user->allows($section)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * حُفظت قبل هذه النسخة؟ — والفارغةُ لم تُحفظ بعد أيّ تسميةٍ أصلًا.
+     *
+     * نسختان بصيغة «سنة-شهر» تُقارَنان نصًّا: «2026-12» قبل «2027-03».
+     */
+    public static function savedBefore(?string $known, string $since): bool
+    {
+        return $known === null || $known === '' || strcmp($known, $since) < 0;
+    }
+
+    /**
+     * ما يرثه الموظّفُ من أفعالٍ ليست في قائمته ولا في دوره.
+     *
+     * تقرؤه الشاشةُ فتؤشّره: حفظٌ بلا تغييرٍ يُرسل ما يملكه فعلًا، فلا ينزع شيئًا —
+     * ويقرؤه الحفظُ فيعرف أنّ الصلاحيات لم تتغيّر (`EmployeeController::update`).
+     *
+     * @return list<string>
+     */
+    public static function inheritedActions(User $user): array
+    {
+        $list = is_array($user->permissions) ? $user->permissions : null;
+
+        return array_values(array_filter(
+            array_keys(self::INHERITED_FROM_SECTIONS),
+            fn ($action) => ! ($list !== null ? in_array($action, $list, true) : self::allowsAction($user->role, $action))
+                && self::inheritsFromSections($user, $action),
+        ));
+    }
+
+    /**
+     * قائمتُه اليدويّةُ كما تعرضها الشاشة: المحفوظةُ ومعها ما يرثه — و`null` لمن يتبع وظيفته.
+     *
+     * @return list<string>|null
+     */
+    public static function shownList(User $user): ?array
+    {
+        if (! is_array($user->permissions)) {
+            return null;
+        }
+
+        return array_values(array_unique([...$user->permissions, ...self::inheritedActions($user)]));
+    }
+
+    /**
+     * ما يفتحه باتّباع وظيفته — ومعه ما يرثه هو إن كان يتبعها اليوم.
+     *
+     * ومن قائمتُه يدويّة ثمّ يُعاد إلى وظيفته يُحفظ بعد التسمية، فلا يرث: تُعرض له
+     * الوظيفةُ وحدها (`roleGrants`).
+     *
+     * @return list<string>
+     */
+    public static function shownRoleGrants(User $user): array
+    {
+        $inherited = is_array($user->permissions) ? [] : self::inheritedActions($user);
+
+        return array_values(array_unique([...self::roleGrants((string) $user->role), ...$inherited]));
     }
 
     /** كل الأقسام التي تظهر في لوحة النشاط — مصدر واحد تقرأ منه الواجهة */

@@ -37,15 +37,18 @@ use Tests\TestCase;
  * وهذا عينُ ما كتبته هجرةُ `2026_09_08_120000_the_money_actions_are_named_one_by_one`
  * عن صباح النشر بلا هجرة.
  *
- * فلا تُوصَل بعدُ (القرارُ لصاحب النظام)، وهذا الملفّ يحفظ ما هو قائم:
+ * ووُصلت بقرار صاحب النظام (الخيار «هـ»، 2026-11-28): لكلٍّ فعلٌ باسمه على
+ * أبوابها، ومن حُفظت صلاحياتُه قبل تسميتها يرثها بقسمها (`Permissions::INHERITED_FROM_SECTIONS`).
+ * وموظّفو هذا الملفّ كلُّهم كذلك — صفوفٌ كما هي في القاعدة اليوم — فيبقى مقياسَ
+ * «لم يتغيّر أحد» صباحَ النشر:
  *
  *   ١ — كلُّ بابٍ من أبوابها يُفتح لأدوار قسمه، ويُردّ عن غيرها (٤٠٣).
  *   ٢ — والقائمةُ اليدويّةُ يحكمها ما فيها من أقسام، لا الدور.
  *   ٣ — وقائمةٌ فيها القسمُ وحده تُتمّ العمليّة فعلًا — لا تمرّ بالحارس فحسب.
- *   ٤ — ولا اسمَ من الثمانية في `Permissions` ولا في شاشة الصلاحيات ولا على مسار.
+ *   ٤ — وكلُّ اسمٍ من الثمانية موصولٌ: في `Permissions` وشاشة الصلاحيات وعلى أبوابه.
  *
- * ومن يوصلها بعد قرار صاحب النظام يُبقي (١) و(٢) و(٣) كما هي — فهي مقياسُ
- * «لم يتغيّر أحد» — ويُحدّث (٤) وحدها.
+ * و(١) و(٢) و(٣) لم تتغيّر حرفًا عمّا كانت قبل التوصيل. وما بعد الحفظ — القائمةُ
+ * حرفًا بحرف — في `TheEightFinancialActionsKeepEveryoneWhereTheyWereTest`.
  */
 class EachFinancialOperationAnswersToItsSectionTodayTest extends TestCase
 {
@@ -69,7 +72,7 @@ class EachFinancialOperationAnswersToItsSectionTodayTest extends TestCase
     /** الأدوارُ التي يحملها موظّفٌ في متجر — ومديرُ المنصّة لا يدخل لوحةَ متجر */
     private const ROLES = ['admin', 'manager', 'accountant', 'inventory', 'sales', 'delivery', 'cashier'];
 
-    /** الأسماءُ الثمانية المقترحة — لا يُوصَل منها شيءٌ قبل قرار صاحب النظام */
+    /** الأسماءُ الثمانية — موصولةٌ بالخيار «هـ» */
     private const PROPOSED = [
         'journal.reverse', 'books.close', 'bank.reconcile', 'paymob.settle',
         'expense.delete', 'purchase.delete', 'stock.adjust', 'stock.count',
@@ -324,30 +327,41 @@ class EachFinancialOperationAnswersToItsSectionTodayTest extends TestCase
         $this->assertSame(5, (int) $product->fresh()->quantity);
     }
 
-    /* ═══════════════ ٤ — ولا يُوصَل شيءٌ قبل القرار ═══════════════ */
+    /* ═══════════════ ٤ — والثمانيةُ موصولةٌ على أبوابها ═══════════════ */
 
     /**
-     * لا اسمَ من الثمانية في `Permissions` ولا في الشاشة ولا على مسار.
+     * كلُّ اسمٍ من الثمانية: في `ACTIONS`، ولصاحب النشاط وحده بدوره، ويرثه من حُفظ قبله
+     * بأقسام عمليّته، وفي شاشة الصلاحيات — وعلى كلّ بابٍ بابُه كاملًا (`may:`).
      *
-     * مقبضٌ في «صلاحيات الموظفين» لا يحرس شيئًا أسوأ من غيابه: يُنزع فلا
-     * يتغيّر شيء. وفعلٌ يُضاف إلى `ACTION_ROLES` يغيّر وحده من يمسّ حسابَ
-     * من (`Permissions::beyond`) ومن يُسند أيَّ وظيفة (`mayAssignRole`) —
-     * لمن قائمتُه يدويّة. فمن يوصلها بعد قرار صاحب النظام يحدّث هذا وحده.
+     * وثلاثةُ أبوابٍ حقولٌ كثيرة لا عمليّةٌ واحدة — الإعداداتُ ونموذجُ المنتج وتعديلُه
+     * السريع والاستيراد — فيُسأل الفعلُ فيها على حقله حين يتغيّر (انظر
+     * `TheEightFinancialActionsKeepEveryoneWhereTheyWereTest`)، لا على المسار.
      */
-    public function test_none_of_the_eight_proposed_actions_is_wired_yet(): void
+    public function test_each_of_the_eight_is_wired_on_its_doors(): void
     {
         $board = file_get_contents(resource_path('js/Pages/Admin/Employees/partials/permissionGroups.ts'));
 
         foreach (self::PROPOSED as $key) {
-            $this->assertNotContains($key, Permissions::actions(), "{$key} في ACTIONS");
-            $this->assertArrayNotHasKey($key, Permissions::ACTION_ROLES, "{$key} في ACTION_ROLES");
-            $this->assertStringNotContainsString("'{$key}'", $board, "{$key} في شاشة الصلاحيات");
+            $this->assertContains($key, Permissions::actions(), "{$key} ليس في ACTIONS");
+            $this->assertSame(['admin'], Permissions::ACTION_ROLES[$key], "{$key} يُمنح بدورٍ غير صاحب النشاط");
+            $this->assertArrayHasKey($key, Permissions::INHERITED_FROM_SECTIONS, "{$key} لا يرثه من كان يفعله");
+            $this->assertStringContainsString("'{$key}'", $board, "{$key} ليس في شاشة الصلاحيات");
         }
 
-        $guarded = collect(Route::getRoutes())->flatMap(fn ($r) => $r->gatherMiddleware())
-            ->filter(fn ($m) => is_string($m) && str_starts_with($m, 'may:'))
-            ->map(fn ($m) => substr($m, 4))->unique()->values()->all();
+        $byField = ['admin.settings.update', 'admin.products.update', 'admin.products.quick', 'admin.products.import.upload'];
+        $missing = [];
+        foreach (self::doors() as $op => $doors) {
+            foreach ($doors as $door) {
+                if (in_array($door[2], $byField, true)) {
+                    continue;
+                }
+                $middleware = Route::getRoutes()->getByName($door[2])?->gatherMiddleware() ?? [];
+                if (! in_array('may:'.$op, $middleware, true)) {
+                    $missing[] = "{$door[2]} ← {$op}";
+                }
+            }
+        }
 
-        $this->assertSame([], array_values(array_intersect(self::PROPOSED, $guarded)), 'مسارٌ يحرسه اسمٌ مقترح');
+        $this->assertSame([], $missing, 'بابٌ لا يسأل فعلَه');
     }
 }

@@ -12,6 +12,7 @@ use App\Support\Activity;
 use App\Support\Demo;
 use App\Support\Lists\ProductsList;
 use App\Support\Pagination;
+use App\Support\Permissions;
 use App\Support\PlanLimits;
 use App\Support\ProductImages;
 use App\Support\Sort;
@@ -567,6 +568,15 @@ class ProductController extends Controller
             if (! ($data['tracks_stock'] ?? $locked->tracksStock())) {
                 $data['quantity'] = $oldQty;
             }
+            /*
+             * وتغييرُ كميّة صنفٍ قائم تسويةُ مخزون — فعلٌ باسمه (`Permissions::STOCK_ADJUST`).
+             *
+             * يُسأل حين تتغيّر الكميّةُ وحدها: من يصحّح الاسمَ أو السعرَ يحفظ بالكميّة
+             * نفسِها فيمضي. ولا تُكتب الكميّةُ بلا إذنٍ ثمّ تُردّ: يُردّ الحفظُ كلُّه بسببه.
+             */
+            if ((int) $data['quantity'] !== $oldQty && ! auth()->user()?->may(Permissions::STOCK_ADJUST)) {
+                throw ValidationException::withMessages(['quantity' => __('ليس لديك صلاحية تسوية كمية المخزون — احفظ المنتج بكميته كما هي.')]);
+            }
             BranchStock::ensureAllocated($this->bid(), $locked->id, $oldQty);
             $locked->update($data);
             // مزامنة رصيد الفرع بفارق الكمية إن عُدّلت يدويًا من نموذج المنتج
@@ -696,6 +706,10 @@ class ProductController extends Controller
             }
 
             if (array_key_exists('quantity', $data) && $data['quantity'] !== null && $locked->tracksStock()) {
+                // وتغييرُها تسويةُ مخزون — كما في نموذج المنتج
+                if ((int) $data['quantity'] !== (int) $locked->quantity && ! auth()->user()?->may(Permissions::STOCK_ADJUST)) {
+                    throw ValidationException::withMessages(['quantity' => __('ليس لديك صلاحية تسوية كمية المخزون — احفظ المنتج بكميته كما هي.')]);
+                }
                 // الفارق يذهب إلى الفرع الحالي كما في نموذج المنتج، فيبقى
                 // «مجموع الفروع = كمية المنتج»
                 $old = (int) $locked->quantity;

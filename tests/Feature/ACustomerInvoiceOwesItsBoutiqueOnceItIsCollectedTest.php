@@ -920,12 +920,15 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
         $this->assertSame(1, CustomerCreditNote::count());
 
         $item = $this->itemOf($invoice, $this->silver);
-        $this->actingAs($this->owner)->post($url, ['amount' => 6, 'reason' => 'عادت', 'basis' => 'return', 'pieces' => [$item => ['quantity' => 1]], 'token' => 'back'])->assertSessionHasNoErrors();
+        // والإرجاعُ يقول عن كلّ قطعةٍ بقيت كم عاد منها — والعطرُ صفر (التدقيق، F-04)
+        $scent = $this->itemOf($invoice, $this->scent);
+        $this->actingAs($this->owner)->post($url, ['amount' => 6, 'reason' => 'عادت', 'basis' => 'return', 'pieces' => [$item => ['quantity' => 1]], 'token' => 'unnamed'])->assertSessionHasErrors('pieces');
+        $this->actingAs($this->owner)->post($url, ['amount' => 6, 'reason' => 'عادت', 'basis' => 'return', 'pieces' => [$item => ['quantity' => 1], $scent => ['quantity' => 0]], 'token' => 'back'])->assertSessionHasNoErrors();
         $this->assertStands($this->lama, 0.0, 4.8, 'من باب الشاشة');
         $this->actingAs($this->owner)->post($url, ['amount' => 1, 'reason' => 'خصم', 'basis' => 'discount', 'pieces' => [$item => ['quantity' => 1]], 'token' => 'off'])->assertSessionHasNoErrors();
         $this->assertStands($this->lama, 0.0, 4.8, 'خصمٌ أُرسلت معه قطعٌ فلم تُقرأ');
         // وأكثرُ ممّا بقي يُردّ على حقله
-        $this->actingAs($this->owner)->post($url, ['amount' => 6, 'reason' => 'x', 'basis' => 'return', 'pieces' => [$item => ['quantity' => 5]], 'token' => 'too-many'])->assertSessionHasErrors('pieces');
+        $this->actingAs($this->owner)->post($url, ['amount' => 6, 'reason' => 'x', 'basis' => 'return', 'pieces' => [$item => ['quantity' => 5], $scent => ['quantity' => 0]], 'token' => 'too-many'])->assertSessionHasErrors('pieces');
     }
 
     /** بنودُ تصحيح الفاتورة (#195) بالشكل نفسِه — يُنقص بها ما نقصت كمّيّتُه، ولا يُنقص بخفض السعر */

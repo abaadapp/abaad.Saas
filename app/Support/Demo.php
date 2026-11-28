@@ -933,7 +933,14 @@ class Demo
         ];
     }
 
-    public static function adminStats(): array
+    /**
+     * بطاقاتُ لوحة التحكم.
+     *
+     * و`$money = false` لمن لا يرى أرقامَها الماليّة (`Permissions::seesDashboardMoney`):
+     * ثلاثُ بطاقاتٍ بلا مال — عددُ الطلبات وعددُ العملاء والمنتجاتُ منخفضةُ
+     * المخزون — ولا يُحسب قبلها رقمٌ ماليٌّ واحد: الرجوعُ قبل أوّل استعلامِ مال.
+     */
+    public static function adminStats(bool $money = true): array
     {
         $bid = self::bid();
         $mStart = now()->startOfMonth();
@@ -941,6 +948,18 @@ class Demo
 
         $orders = fn () => Order::where('business_id', $bid)->sold()
             ->when(self::currentBranchId(), fn ($q) => $q->where('branch_id', self::currentBranchId()));
+
+        if (! $money) {
+            return [
+                self::ordersCountCard(
+                    $orders()->count(),
+                    $orders()->where('ordered_at', '>=', $mStart)->count(),
+                    $orders()->where('ordered_at', '>=', $lmStart)->where('ordered_at', '<', $mStart)->count(),
+                ),
+                self::customersCard($bid, $mStart, $lmStart),
+                self::lowStockCard($bid),
+            ];
+        }
 
         /*
          * المبيعات: اليوم/أمس، والشهر/الشهر السابق — الطلباتُ وفواتيرُ العملاء.
@@ -992,33 +1011,6 @@ class Demo
         $avg = $ordersMonth ? $ordersSalesMonth / $ordersMonth : 0;
         $avgLast = $ordersLastMonth ? $ordersSalesLastMonth / $ordersLastMonth : 0;
 
-        // العملاء: الإجمالي (القيمة) + الجدد هذا الشهر مقابل السابق (الاتجاه)
-        $customersTotal = Customer::where('business_id', $bid)->count();
-        $customersMonth = Customer::where('business_id', $bid)->where('created_at', '>=', $mStart)->count();
-        $customersLastMonth = Customer::where('business_id', $bid)
-            ->where('created_at', '>=', $lmStart)->where('created_at', '<', $mStart)->count();
-
-        /*
-         * ═══ والمنخفضُ منخفضٌ في الفرع الذي تنظر إليه ═══
-         *
-         * كانت البطاقة تقيس `products.quantity` — إجماليَّ الشركة — مهما كان
-         * الفرعُ المختار، وبقيّةُ البطاقات كلُّها تتبعه. وشاشةُ المخزون تحكم
-         * برصيد الفرع (`Demo::inventory` عبر `Product::statusFor`).
-         *
-         * جرّبتُها: خمسون في مسقط وواحدةٌ في صلالة وحدُّ التنبيه عشرة، والفرعُ
-         * المختار صلالة ⇦ **شاشةُ المخزون تقول «منخفض» واللوحةُ تقول «٠»**.
-         * سؤالٌ واحد وجوابان على شاشتين يقرؤهما التاجرُ معًا — فلا يصدّق
-         * أيًّا منهما.
-         *
-         * والقاعدةُ من `BranchStock::books` لا من استعلامٍ ثانٍ يُعيد كتابتها:
-         * منتجٌ لم يُوزَّع بعدُ رصيدُه كلُّه في الفرع الأوّل.
-         *
-         * و«كل الفروع» يبقى على الإجماليّ — هو عرضُ الشركة لا موضعُ بيع.
-         */
-        $lowStock = self::currentBranchId()
-            ? self::lowStockInBranch($bid, (int) self::currentBranchId())
-            : Product::where('business_id', $bid)->needsStockAlert()->count();
-
         /*
          * المصروفات وصافي الأرباح: هذا الشهر مقابل السابق — من الدفتر.
          *
@@ -1066,10 +1058,10 @@ class Demo
         $cards = [
             self::salesTodayCard($bid, $branch),
             array_merge(['label' => __('مبيعات الشهر'), 'value' => self::money($salesMonth), 'icon' => 'trending-up', 'color' => 'success'], self::trend($salesMonth, $salesLastMonth)),
-            array_merge(['label' => __('عدد الطلبات'), 'value' => (string) $ordersTotal, 'icon' => 'receipt', 'color' => 'info'], self::trend($ordersMonth, $ordersLastMonth)),
+            self::ordersCountCard($ordersTotal, $ordersMonth, $ordersLastMonth),
             array_merge(['label' => __('متوسط قيمة الطلب'), 'value' => self::money($avg), 'icon' => 'calculator', 'color' => 'secondary'], self::trend($avg, $avgLast)),
-            array_merge(['label' => __('عدد العملاء'), 'value' => (string) $customersTotal, 'icon' => 'users', 'color' => 'primary'], self::trend($customersMonth, $customersLastMonth)),
-            ['label' => __('منتجات منخفضة المخزون'), 'value' => (string) $lowStock, 'icon' => 'alert-triangle', 'trend' => __('تنبيه'), 'up' => false, 'color' => 'warning'],
+            self::customersCard($bid, $mStart, $lmStart),
+            self::lowStockCard($bid),
             array_merge(['label' => __('إجمالي المصروفات'), 'value' => self::money($expMonth), 'icon' => 'arrow-down-circle', 'color' => 'danger'], $expTrend),
             /*
              * وخسارةٌ لا تُرسم خضراء.
@@ -1097,14 +1089,85 @@ class Demo
      * الهاتفُ رقمًا غيرَ ما تقوله اللوحة. ولا يُحسب معها ما لا يُعرض: الشهرُ
      * والأرباحُ والمخزونُ تبقى للوحة.
      *
+     * ولمن لا يرى المال (`$money = false`): «طلبات اليوم» عددًا، و«عدد العملاء»،
+     * و«منتجات منخفضة المخزون» — ولا يُحسب رقمٌ ماليّ.
+     *
      * @return array<int, array<string, mixed>>
      */
-    public static function todayCards(): array
+    public static function todayCards(bool $money = true): array
     {
         $bid = self::bid();
         $branch = self::currentBranchId();
 
+        if (! $money) {
+            return [
+                self::ordersTodayCard($bid, $branch),
+                self::customersCard($bid, now()->startOfMonth(), now()->subMonthNoOverflow()->startOfMonth()),
+                self::lowStockCard($bid),
+            ];
+        }
+
         return [self::salesTodayCard($bid, $branch), ...self::moneyCards($bid, $branch)];
+    }
+
+    /** «طلبات اليوم» عددًا مقابل أمس — الطلباتُ المباعة في الفرع المختار، بلا مبالغها */
+    private static function ordersTodayCard(int $bid, ?int $branch): array
+    {
+        $on = fn (Carbon $day) => Order::where('business_id', $bid)->sold()
+            ->when($branch, fn ($q) => $q->where('branch_id', $branch))
+            ->whereDate('ordered_at', $day)->count();
+
+        $today = $on(today());
+
+        return array_merge(
+            ['label' => __('طلبات اليوم'), 'value' => (string) $today, 'icon' => 'receipt', 'color' => 'info'],
+            self::trend($today, $on(today()->subDay())),
+        );
+    }
+
+    /** «عدد الطلبات»: الإجماليّ قيمةً، ونموُّ الشهر اتّجاهًا — عددٌ لا مال */
+    private static function ordersCountCard(int $total, int $month, int $lastMonth): array
+    {
+        return array_merge(['label' => __('عدد الطلبات'), 'value' => (string) $total, 'icon' => 'receipt', 'color' => 'info'], self::trend($month, $lastMonth));
+    }
+
+    /** «عدد العملاء»: الإجماليّ قيمةً، والجددُ هذا الشهر مقابل السابق اتّجاهًا */
+    private static function customersCard(int $bid, Carbon $mStart, Carbon $lmStart): array
+    {
+        $total = Customer::where('business_id', $bid)->count();
+        $month = Customer::where('business_id', $bid)->where('created_at', '>=', $mStart)->count();
+        $lastMonth = Customer::where('business_id', $bid)
+            ->where('created_at', '>=', $lmStart)->where('created_at', '<', $mStart)->count();
+
+        return array_merge(['label' => __('عدد العملاء'), 'value' => (string) $total, 'icon' => 'users', 'color' => 'primary'], self::trend($month, $lastMonth));
+    }
+
+    /**
+     * «منتجات منخفضة المخزون» — في الفرع المختار.
+     *
+     * ═══ والمنخفضُ منخفضٌ في الفرع الذي تنظر إليه ═══
+     *
+     * كانت البطاقة تقيس `products.quantity` — إجماليَّ الشركة — مهما كان
+     * الفرعُ المختار، وبقيّةُ البطاقات كلُّها تتبعه. وشاشةُ المخزون تحكم
+     * برصيد الفرع (`Demo::inventory` عبر `Product::statusFor`).
+     *
+     * جرّبتُها: خمسون في مسقط وواحدةٌ في صلالة وحدُّ التنبيه عشرة، والفرعُ
+     * المختار صلالة ⇦ **شاشةُ المخزون تقول «منخفض» واللوحةُ تقول «٠»**.
+     * سؤالٌ واحد وجوابان على شاشتين يقرؤهما التاجرُ معًا — فلا يصدّق
+     * أيًّا منهما.
+     *
+     * والقاعدةُ من `BranchStock::books` لا من استعلامٍ ثانٍ يُعيد كتابتها:
+     * منتجٌ لم يُوزَّع بعدُ رصيدُه كلُّه في الفرع الأوّل.
+     *
+     * و«كل الفروع» يبقى على الإجماليّ — هو عرضُ الشركة لا موضعُ بيع.
+     */
+    private static function lowStockCard(int $bid): array
+    {
+        $lowStock = self::currentBranchId()
+            ? self::lowStockInBranch($bid, (int) self::currentBranchId())
+            : Product::where('business_id', $bid)->needsStockAlert()->count();
+
+        return ['label' => __('منتجات منخفضة المخزون'), 'value' => (string) $lowStock, 'icon' => 'alert-triangle', 'trend' => __('تنبيه'), 'up' => false, 'color' => 'warning'];
     }
 
     /** «مبيعات اليوم» مقابل أمس — الطلباتُ المباعة وفواتيرُ العملاء يومَ صدورها (انظر `adminStats`) */
@@ -4746,9 +4809,15 @@ class Demo
          * سكّان الجرس على حالهم.
          */
 
-        // ملخّص اليوم (بطاقة في الجرس) — يظهر فقط إذا كان مفعّلًا في الإعدادات وهناك نشاط اليوم
+        /*
+         * ملخّص اليوم (بطاقة في الجرس) — يظهر فقط إذا كان مفعّلًا في الإعدادات وهناك نشاط اليوم.
+         *
+         * وهو أرقامُ اللوحة الماليّة نفسُها (مبيعاتُ اليوم وصافيه) في الجرس، والجرسُ
+         * في كلّ صفحة: فمن لا يرى مالَ اللوحة (`Permissions::seesDashboardMoney`)
+         * لا يُحسب له — وإلّا عاد الرقمُ من بابٍ آخر.
+         */
         $dailyPref = Setting::where('business_id', $bid)->where('key', 'notify_daily_summary')->value('value');
-        if ($dailyPref !== '0') {
+        if ($dailyPref !== '0' && ($unfiltered || ! $u || Permissions::seesDashboardMoney($u))) {
             $sum = self::dailySummaryFor($bid);
             if ($sum['orders'] > 0 || $sum['sales'] > 0) {
                 $add('daily-'.$sum['date'], [

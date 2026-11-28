@@ -1319,4 +1319,34 @@ class AnInvoiceIsCollectedOnceAndNeverPastWhatItOwesTest extends TestCase
         $this->assertSame(8.0, $this->books()['cash']);
         $this->assertSame(12.0, $this->books()['receivable']);
     }
+
+    /**
+     * وإصدارٌ مع تحصيلٍ ضاع ردُّه، ثمّ تحديثٌ وإعادةُ كتابة — يصل إلى الفاتورة الأولى.
+     *
+     * الشاشةُ تحفظ رمزَ النموذج المرسَل حتّى ترى النجاح، فالإرسالُ بعد التحديث يحمله ولو
+     * أُعيدت كتابةُ البنود بغير ما كُتبت أوّلًا (`an-issued-invoice-is-not-issued-again-after-a-lost-reply`).
+     * والخادمُ يردّ أختَه برقمها: فاتورةٌ واحدة، وتحصيلٌ واحد، والمخزونُ كما خرج مرّة.
+     */
+    public function test_an_issue_retyped_after_a_lost_reply_lands_on_the_first_invoice_and_collects_once(): void
+    {
+        $send = fn (array $items, float $paid) => $this->post(route('admin.customerInvoices.store'), [
+            'customer_id' => $this->company->id, 'payment_method' => 'نقدي', 'issued_at' => '2027-02-10',
+            'items' => $items, 'paid_amount' => $paid, 'issue' => true, 'form_token' => 'r16-issue-lost',
+        ]);
+        $vase = ['product_id' => $this->vase->id, 'description' => 'مزهرية', 'quantity' => 1, 'unit_price' => 10, 'tax_rate' => 0];
+
+        $send([$vase], 10)->assertSessionHasNoErrors();
+        $invoice = CustomerInvoice::where('business_id', $this->shop->id)->sole();
+        $once = $this->books($invoice);
+        $this->assertSame(10.0, $once['cash']);
+
+        Carbon::setTestNow(now()->addMinutes(4));
+        $again = $send([$vase, ['product_id' => $this->ring->id, 'description' => 'خاتم', 'quantity' => 1, 'unit_price' => 8, 'tax_rate' => 0]], 18);
+
+        $again->assertRedirect(route('admin.customerInvoices.show', $invoice->id))
+            ->assertSessionHas('toast', fn ($t) => str_contains($t['msg'], 'أُرسل من قبل') && str_contains($t['msg'], (string) $invoice->number));
+        $this->assertSame(1, CustomerInvoice::where('business_id', $this->shop->id)->count(), 'أُصدرت فاتورةٌ ثانية');
+        $this->assertSame(1, CustomerPayment::count(), 'كُتب تحصيلٌ ثانٍ');
+        $this->assertSame($once, $this->books($invoice), 'الإعادةُ حرّكت مالًا أو مخزونًا');
+    }
 }

@@ -90,6 +90,28 @@ export function attemptKey(scope: string, fields: CollectionAttempt): string {
     return key;
 }
 
+/**
+ * رمزُ نموذجٍ معلَّق — المحفوظُ إن كان، وإلّا الجديدُ يُحفظ ويُرسل.
+ *
+ * لنموذج الإصدار (`CustomerInvoices/Create`): رمزُه يولد مع الصفحة في الخادم، فتحديثُها
+ * بعد ردٍّ ضاع يعطي رمزًا جديدًا — ومن يعيد كتابة الفاتورة يُصدر ثانيةً ويُحصِّلها ثانيةً.
+ * فالرمزُ المرسَل يبقى حتّى يُرى النجاح: والإرسالُ التالي بعد تحديثٍ يحمله، فيردّ الخادمُ
+ * الفاتورةَ الأولى («هذا النموذج أُرسل من قبل») ولا يكتب غيرَها. ويُمحى بـ`attemptDone`.
+ */
+export function pendingToken(scope: string, fresh: string): string {
+    const held = read(scope);
+
+    if (held?.key) {
+        return held.key;
+    }
+
+    if (fresh) {
+        hold(scope, { print: 'token', key: fresh });
+    }
+
+    return fresh;
+}
+
 /** رُئي النجاح — فما يُرسل بعده تحصيلٌ جديد بمفتاحٍ جديد */
 export function attemptDone(scope: string): void {
     memory.delete(scope);

@@ -138,6 +138,28 @@ final class BoutiqueReturns
     }
 
     /** لقطةُ بندٍ يُكتب عنه إشعار — قبل أن يتغيّر أو يُحذف */
+    /**
+     * قطعةٌ حملتها ورقةٌ رُدّ مالُها بإشعار إرجاعٍ على فاتورة طلبها — لا بتعديل الطلب.
+     *
+     * طلبٌ صدرت له فاتورةُ عميل لا تُعدَّل بنودُه، ومالُه على الفاتورة: يُردّ للزبون بإشعار
+     * الإرجاع بالبنود (`BoutiquePartialReturns`). وحصّةُ البوتيك بعد ورقتها إشعارٌ كما في
+     * `onDecrease` — غيرَ أنّ بندَ الطلب لم ينقص ولم يعد شيءٌ إلى الرفّ معه، فلا يُرفع عنه
+     * شيء: ما عاد سليمًا يدخل الرفَّ باستلامه (`receive`)، وما لم يعد ينتظر.
+     * وتُحسم الحصّةُ بشرط الاتّفاقية الموثَّق، وبلا شرطٍ تنتظر قرارًا (`settle`).
+     */
+    public static function onCreditNote(Order $order, array $line, int $qty, float $gross, string $reason, int $creditNoteId, int $sellable, int $damaged): BoutiqueReturn
+    {
+        self::lockSheets([$line['settlement_id']]);
+
+        $note = self::write($order, $line, $qty, $gross, BoutiqueReturn::CREDIT_NOTE, BoutiqueReturn::PENDING, $reason, null, $creditNoteId);
+
+        if ($sellable + $damaged > 0) {
+            self::receive($note, $sellable, $damaged, $reason);
+        }
+
+        return $note->fresh();
+    }
+
     public static function snapshot(OrderItem $item): array
     {
         return [
@@ -590,7 +612,7 @@ final class BoutiqueReturns
      *
      * @param  array<string, mixed>  $line
      */
-    private static function write(Order $order, array $line, int $qty, float $gross, string $source, string $condition, string $reason, ?int $editId): BoutiqueReturn
+    private static function write(Order $order, array $line, int $qty, float $gross, string $source, string $condition, string $reason, ?int $editId, ?int $creditNoteId = null): BoutiqueReturn
     {
         [$group, $before] = self::groupGross($line, $source === BoutiqueReturn::QUANTITY ? $gross : 0.0);
         $rate = (float) $line['rate'];
@@ -603,6 +625,8 @@ final class BoutiqueReturns
             'order_id' => $order->id,
             'order_item_id' => OrderItem::whereKey($line['item_id'])->exists() ? $line['item_id'] : null,
             'order_edit_id' => $editId,
+            // وإشعارُ الإرجاع الذي ردّ مالَها — إن رُدّ بإشعارٍ لا بتعديل (`onCreditNote`)
+            ...($creditNoteId !== null ? ['customer_credit_note_id' => $creditNoteId] : []),
             'branch_id' => $order->branch_id,
             'source' => $source,
             'product_id' => $line['product_id'],

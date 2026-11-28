@@ -1066,6 +1066,14 @@ final class CustomerInvoices
             if ($returnLines !== null) {
                 $ret = self::returnLines($invoice, $returnLines);
                 [$amount, $taxAmount, $items] = [$ret['amount'], $ret['tax'], $ret['items']];
+
+                // وإرجاعُ قطع بوتيكٍ يُسمّى بطلبها — فلا يُلغى ذلك الطلبُ بعده فيُعكس مستحقُّها مرّتين (#285)
+                if (($piecesOrder = BoutiquePartialReturns::orderOf($invoice, $items)) !== null) {
+                    if ($forOrderId !== null && $forOrderId !== $piecesOrder) {
+                        throw ValidationException::withMessages(['order_id' => __('قطع البوتيك المُرجَعة من طلب آخر غير الذي سُمّي.')]);
+                    }
+                    $forOrderId = $piecesOrder;
+                }
             }
 
             // والإشعارُ اليدويّ يُسأل هنا لا في شاشته وحدها — بقواعده كلّها في موضعٍ واحد (`assertManualCreditNote`)
@@ -1166,6 +1174,11 @@ final class CustomerInvoices
                 $userId,
                 $note,
             );
+
+            // وجانبُ البوتيك من الإرجاع: حصّةُ القطعة ورفُّها — في المعاملة نفسِها، مرّةً واحدة
+            if ($returnLines !== null) {
+                BoutiquePartialReturns::apply($invoice, $note);
+            }
 
             Activity::log('created', 'أصدر إشعار دائن '.$note->number.' بمبلغ '.$amount.' على '.$invoice->number
                 .($basis ? ' — '.(CustomerCreditNote::BASIS_LABELS[$basis] ?? $basis) : '')
@@ -1991,10 +2004,6 @@ final class CustomerInvoices
             }
             $seen[$key] = true;
 
-            if (($piece = self::returnLineRefusal($invoice, $line)) !== null) {
-                throw ValidationException::withMessages(['lines' => $piece]);
-            }
-
             $qty = round((float) $line['quantity'], 3);
             $before = round((float) ($returned[$key] ?? 0), 3);
             $left = round($qty - $before, 3);
@@ -2005,6 +2014,10 @@ final class CustomerInvoices
             }
 
             $after = round($before + $q, 3);
+
+            // وقطعُ البوتيك في البند: حالُ كلٍّ منها، أو سببُ ردّه (`BoutiquePartialReturns::plan`)
+            $boutique = BoutiquePartialReturns::plan($invoice, $line, $q, $w['pieces'] ?? null);
+
             $upTo = fn (float $value, float $cum): float => abs($cum - $qty) < 0.0005 ? round($value, 3) : round($value * $cum / $qty, 3);
             $total = round($upTo((float) $line['line_total'], $after) - $upTo((float) $line['line_total'], $before), 3);
             $tax = round($upTo((float) ($line['tax_amount'] ?? 0), $after) - $upTo((float) ($line['tax_amount'] ?? 0), $before), 3);
@@ -2024,6 +2037,9 @@ final class CustomerInvoices
                 'taxable' => round($total - $tax, 3),
                 'tax' => $tax,
                 'total' => $total,
+                // بندُ الطلب الذي جاء منه — وقطعُ البوتيك فيه بحالها، إن كانت
+                'order_item_id' => isset($line['order_item_id']) ? (int) $line['order_item_id'] : null,
+                ...($boutique !== null ? ['boutique' => $boutique] : []),
             ];
         }
 
@@ -2055,17 +2071,8 @@ final class CustomerInvoices
      */
     public static function returnLineRefusal(CustomerInvoice $invoice, array $line): ?string
     {
-        $item = (int) ($line['order_item_id'] ?? 0);
-        if ($item === 0) {
-            return null;
-        }
-
-        $piece = DB::table('order_items')->where('id', $item)->whereNotNull('boutique_id')->exists()
-            || DB::table('boutique_component_dues')->where('business_id', $invoice->business_id)->where('order_item_id', $item)->exists();
-
-        return $piece ? __('«:d» فيه قطعة بوتيك من طلب — لا تُرجَع بإشعار: الإشعار لا يسأل أعادت القطعة إلى الرف، ولا يعكس مستحق صاحبها. أرجِعها بإلغاء طلبها فيُسأل عن كل قطعة.', [
-            'd' => $line['description'],
-        ]) : null;
+        // والقطعُ وحالُها ومسارُها المطفأ في موضعٍ واحد (`BoutiquePartialReturns::piecesOf`)
+        return BoutiquePartialReturns::piecesOf($invoice, $line)['refused'];
     }
 
     /**

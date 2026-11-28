@@ -1782,6 +1782,41 @@ class CustomerInvoiceController extends Controller
         $invoice = $this->find($id);
 
         /*
+         * ═══ والإرجاعُ إشعارٌ يسمّي القطعة ═══
+         *
+         * فاتورةٌ فيها بنودُ بوتيكٍ بقي منها شيء: إشعارُ «إرجاع» يقول عن كلٍّ منها كم عاد —
+         * والصفرُ جوابٌ مقبول. فإرجاعٌ لا يسمّي القطع كان يردّ ثمنَها للعميل كلَّه ويُبقي
+         * مستحقَّها للبوتيك (التدقيق، F-04). وفاتورةٌ كلُّ بنودها للبوتيكات لا يُردّ منها
+         * بالإرجاع أكثرُ ممّا سُمّي: لا شيءَ غيرُ القطع يُرجَع منها.
+         */
+        if ($data['basis'] === CustomerCreditNote::RETURN) {
+            $named = array_map('intval', array_keys($data['pieces'] ?? []));
+            $lines = BoutiqueInvoiceDues::lines($invoice)->filter(fn ($l) => $l->voided_at === null);
+            $live = $lines->filter(fn ($l) => round((float) $l->quantity - (float) $l->returned_quantity, 3) > 0);
+            $unnamed = $live->reject(fn ($l) => in_array((int) $l->customer_invoice_item_id, $named, true));
+
+            if ($unnamed->isNotEmpty()) {
+                return back()->withErrors(['pieces' => __('إرجاعٌ على فاتورةٍ فيها قطعُ بوتيك يقول كم عاد من كلٍّ منها — والصفرُ جوابٌ مقبول: :names', [
+                    'names' => $unnamed->pluck('name')->unique()->implode('، '),
+                ])])->withInput();
+            }
+
+            $boutiqueOnly = $lines->isNotEmpty() && ! $invoice->items()->whereNotIn('id', $lines->pluck('customer_invoice_item_id'))->exists();
+            if ($boutiqueOnly) {
+                try {
+                    $named = collect(BoutiqueInvoiceDues::noteItems($invoice, $data['pieces'] ?? []))->sum('total');
+                } catch (RuntimeException $e) {
+                    return back()->withErrors(['pieces' => $e->getMessage()])->withInput();
+                }
+                if (round((float) $data['amount'], 3) > round((float) $named, 3) + 0.0005) {
+                    return back()->withErrors(['pieces' => __('كلُّ بنود هذه الفاتورة للبوتيكات: لا يُرجَع منها أكثرُ من قيمة القطع المسمّاة (:value).', [
+                        'value' => number_format((float) $named, 3),
+                    ])])->withInput();
+                }
+            }
+        }
+
+        /*
          * ونموذجٌ أُرسل مرّتين — ضغطتان أو إعادةُ الطلب — يُصدر إشعارًا واحدًا.
          *
          * القفلُ على رمز النموذج يجعل الثاني ينتظر الأوّل، ثمّ يجد إشعارَه

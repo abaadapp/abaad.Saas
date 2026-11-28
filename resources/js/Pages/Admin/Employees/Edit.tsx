@@ -3,6 +3,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import BackLink from '@/Components/BackLink';
 import PageHeader from '@/Components/PageHeader';
 import type { InboxAccess } from './partials/InboxAccessField';
+import type { DashboardMoneyAccess } from './partials/DashboardMoneyField';
 import EmployeeForm, { type EmployeeFormValues } from './partials/EmployeeForm';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
@@ -33,10 +34,12 @@ interface Props {
     may_read_payroll: boolean;
     /** «محادثات واتساب» — لمتجرٍ فُتح له الصندوق (`EmployeeController::inboxField`) */
     inbox?: InboxAccess | null;
+    /** «عرض الأرقام المالية في لوحة التحكم» — لكلّ الباقات (`EmployeeController::moneyField`) */
+    dashboardMoney?: DashboardMoneyAccess | null;
 }
 
 export default function EmployeeEdit() {
-    const { employee, branches, branchOptions, jobTitles, sections, actions, actionHints, may_read_payroll, inbox, grantable, blockedTitles, titleGrants, auth } =
+    const { employee, branches, branchOptions, jobTitles, sections, actions, actionHints, may_read_payroll, inbox, dashboardMoney, grantable, blockedTitles, titleGrants, auth } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
 
@@ -61,6 +64,7 @@ export default function EmployeeEdit() {
                 key={employee.id}
                 mayReadPayroll={may_read_payroll}
                 inbox={inbox}
+                dashboardMoney={dashboardMoney}
                 employee={employee}
                 branches={branches}
                 branchOptions={branchOptions}

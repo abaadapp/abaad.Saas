@@ -143,7 +143,9 @@ class ThePaymentStateOnScreenChangesNoFigureTest extends TestCase
             'points' => DB::table('customers')->where('business_id', $bid)->orderBy('id')->pluck('points')->map(fn ($q) => (int) $q)->all(),
             'point_rows' => DB::table('point_transactions')->where('business_id', $bid)->count(),
             // ومستحقُّ البوتيك عمّا بيع: الإجماليُّ والعمولةُ والصافي له (`Boutiques::soldTotals`)، ومستحقُّ القطع
-            'boutique_sold' => Boutique::where('business_id', $bid)->orderBy('id')->get()->map(fn (Boutique $x) => Boutiques::soldTotals($bid, $x))->all(),
+            // وما يقرؤه main منها وحده — طلبٌ يضيف إليها مفتاحًا لا يُعدّ تغييرًا في رقم
+            'boutique_sold' => Boutique::where('business_id', $bid)->orderBy('id')->get()
+                ->map(fn (Boutique $x) => array_intersect_key(Boutiques::soldTotals($bid, $x), array_flip(['gross', 'commission', 'net', 'quantity', 'orders', 'lines'])))->all(),
             'boutique_dues' => round((float) DB::table('boutique_component_dues')->where('business_id', $bid)->sum('amount'), 3),
             'boutique_due_rows' => DB::table('boutique_component_dues')->where('business_id', $bid)->count(),
             'rows' => [

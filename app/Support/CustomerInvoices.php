@@ -1044,6 +1044,11 @@ final class CustomerInvoices
              * إلغاء الطلب حدُّه كما كان (`onOrderCancelled`) — ولا نقاطَ على
              * ورقةٍ تجمع طلبات. يحرسه `TwoHandsOnOneCustomersPointsAtOnceTest`.
              */
+            // ورفوفُ قطع البوتيك العائدة قبل المتجر — ترتيبُ البيع نفسُه (`BoutiquePartialReturns::lockShelvesFirst`)
+            if ($returnLines !== null) {
+                BoutiquePartialReturns::lockShelvesFirst($invoice, $returnLines);
+            }
+
             Business::whereKey($invoice->business_id)->lockForUpdate()->first();
             $invoice = CustomerInvoice::where('business_id', $invoice->business_id)->findOrFail($invoice->id);
 

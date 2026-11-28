@@ -672,6 +672,7 @@ class PageController extends Controller
             'may_read_payroll' => (bool) auth()->user()?->may(Permissions::PAYROLL_VIEW),
             // ومحادثاتُ واتساب: لا شيءَ افتراضًا، ويمنحها صاحبُ النشاط وحده
             'inbox' => EmployeeController::inboxField(null),
+            'dashboardMoney' => EmployeeController::moneyField(null),
         ]);
     }
 

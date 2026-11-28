@@ -17,7 +17,9 @@ import { pageProps } from './setup';
  * والخادمُ يحرس ما يقع (`AnInvoiceIsCollectedOnceAndNeverPastWhatItOwesTest`، قسم الجولة 16).
  */
 
-const sent: { url: string; data: Record<string, unknown> }[] = [];
+const sent: { url: string; data: Record<string, unknown>; done: () => void }[] = [];
+/** ما يردّه الخادمُ خطأً على الحقول — يُضبط قبل الرسم */
+const reply: { errors: Record<string, string> } = { errors: {} };
 
 vi.mock('@inertiajs/react', async () => {
     const actual = await vi.importActual<Record<string, unknown>>('@inertiajs/react');
@@ -28,13 +30,15 @@ vi.mock('@inertiajs/react', async () => {
 
         return {
             data,
-            errors: {} as Record<string, string>,
+            errors: reply.errors,
             processing: false,
             setData: (key: string, value: unknown) => setData((d) => ({ ...d, [key]: value })),
             transform: (fn: (d: Record<string, unknown>) => Record<string, unknown>) => {
                 transform = fn;
             },
-            post: (url: string) => sent.push({ url, data: transform(data) }),
+            // والردُّ لا يصل حتّى يُنادى `done` — فإن لم يُنادَ فقد ضاع
+            post: (url: string, options?: { onSuccess?: () => void }) =>
+                sent.push({ url, data: transform(data), done: () => options?.onSuccess?.() }),
         };
     };
 
@@ -56,10 +60,14 @@ const form = (outstanding = 15) =>
 
 const amount = () => screen.getAllByRole('textbox')[0];
 
+beforeEach(() => {
+    sent.length = 0;
+    reply.errors = {};
+    sessionStorage.clear();
+    Object.assign(pageProps, { auth: { abilities: [], mayActions: [], user: { id: 11, businessId: 3 } } });
+});
+
 describe('تركُ الزائد رصيدًا للعميل', () => {
-    beforeEach(() => {
-        sent.length = 0;
-    });
 
     it('لا يظهر والمبلغُ هو الباقي — ويُرسل التحصيلُ بلا خيارٍ وبمفتاحه', async () => {
         form(15);
@@ -118,3 +126,120 @@ describe('تركُ الزائد رصيدًا للعميل', () => {
         expect(screen.queryByTestId('leave-excess')).toBeNull();
     });
 });
+
+/**
+ * ومفتاحُ المحاولة يبقى حتّى يُرى النجاح — لا حتّى تُغلق النافذة.
+ *
+ * كان يولد مع النافذة: فإغلاقُها وفتحُها، أو تحديثُ الصفحة بعد ردٍّ ضاع، يولّد مفتاحًا
+ * جديدًا — وتحصيلٌ جزئيٌّ يُعاد يُكتب ثانيةً. وهو هنا راحةٌ لا ضمان: الخادمُ يسأل عن
+ * التحصيل المطابق بمفتاحٍ آخر (`AnInvoiceIsCollectedOnceAndNeverPastWhatItOwesTest`).
+ */
+describe('مفتاحُ المحاولة بعد ردٍّ ضاع', () => {
+    const typeAndSave = async (value: string) => {
+        await userEvent.clear(amount());
+        await userEvent.type(amount(), value);
+        await userEvent.click(screen.getByRole('button', { name: 'حفظ التحصيل' }));
+
+        return sent[sent.length - 1];
+    };
+
+    it('نافذةٌ أُغلقت وفُتحت بعد ردٍّ ضاع: المفتاحُ نفسُه لعشرةٍ من خمسةَ عشر', async () => {
+        const view = form(15);
+        const first = await typeAndSave('10');
+        view.unmount();
+
+        form(15);
+        const again = await typeAndSave('10');
+
+        expect(String(first.data.request_key)).not.toBe('');
+        expect(again.data.request_key).toBe(first.data.request_key);
+        expect(again.data.amount).toBe('10');
+    });
+
+    it('وتحديثُ الصفحة (وحدةٌ تُحمَّل من جديد وذاكرةُ الجلسة باقية): المفتاحُ نفسُه', async () => {
+        const view = form(15);
+        const first = await typeAndSave('10');
+        view.unmount();
+
+        vi.resetModules();
+        const Fresh = (await import('@/Pages/Admin/CustomerInvoices/Show')).PayForm;
+        render(<Fresh invoice={invoice(15)} accounts={[]} methods={['نقدي', 'تحويل']} bankMethods={['تحويل']} onDone={() => {}} />);
+        const again = await typeAndSave('10');
+
+        expect(again.data.request_key).toBe(first.data.request_key);
+    });
+
+    it('ويُمحى حين يُرى النجاح — فالتحصيلُ التالي بمفتاحٍ جديد', async () => {
+        const view = form(15);
+        const first = await typeAndSave('10');
+        first.done();
+        expect(Object.keys(sessionStorage).filter((k) => k.startsWith('abaad.collect.pending'))).toHaveLength(0);
+        view.unmount();
+
+        form(5);
+        const next = await typeAndSave('10');
+        expect(next.data.request_key).not.toBe(first.data.request_key);
+    });
+
+    it('ومدخلاتٌ أخرى عمليّةٌ أخرى: مبلغٌ آخر أو وسيلةٌ أخرى بمفتاحٍ جديد', async () => {
+        form(15);
+        const ten = await typeAndSave('10');
+        const eleven = await typeAndSave('11');
+        const tenAgain = await typeAndSave('10.000');
+
+        expect(eleven.data.request_key).not.toBe(ten.data.request_key);
+        // وعشرةٌ بكتابةٍ أخرى عمليّةٌ أخرى ما دامت «11» بينهما حلّت محلّها
+        expect(tenAgain.data.request_key).not.toBe(eleven.data.request_key);
+    });
+
+    it('ولكلّ متجرٍ ومستخدمٍ وفاتورةٍ مفتاحُه', async () => {
+        const view = form(15);
+        const mine = await typeAndSave('10');
+        view.unmount();
+
+        Object.assign(pageProps, { auth: { abilities: [], mayActions: [], user: { id: 11, businessId: 4 } } });
+        form(15);
+        const otherShop = await typeAndSave('10');
+
+        expect(otherShop.data.request_key).not.toBe(mine.data.request_key);
+    });
+
+    it('وسؤالُ الخادم عن تحصيلٍ مطابق: يُعرض، و«هذا تحصيل جديد» يُرسل التأكيدَ بمفتاحٍ آخر', async () => {
+        form(15);
+        const first = await typeAndSave('10');
+        expect(first.data.confirm_new).toBe(false);
+        expect(screen.queryByTestId('repeat-warning')).toBeNull();
+
+        reply.errors = { duplicate: 'سُجّل قبل قليل تحصيلٌ مطابق: RCPT-000007 الساعة 10:00 بيد المالك' };
+        await userEvent.clear(amount());
+        await userEvent.type(amount(), '10');
+
+        expect(screen.getByTestId('repeat-warning').textContent).toContain('RCPT-000007');
+        await userEvent.click(screen.getByRole('button', { name: 'هذا تحصيل جديد' }));
+
+        const confirmed = sent[sent.length - 1];
+        expect(confirmed.data.confirm_new).toBe(true);
+        expect(confirmed.data.request_key).not.toBe(first.data.request_key);
+    });
+
+    it('وذاكرةُ الجلسة الممنوعة لا توقف التحصيل: المفتاحُ في ذاكرة الصفحة حتّى تُغلق النافذة وتُفتح', async () => {
+        const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+            throw new Error('blocked');
+        });
+        const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+            throw new Error('blocked');
+        });
+
+        const view = form(15);
+        const first = await typeAndSave('10');
+        view.unmount();
+        form(15);
+        const again = await typeAndSave('10');
+
+        expect(String(first.data.request_key)).not.toBe('');
+        expect(again.data.request_key).toBe(first.data.request_key);
+        get.mockRestore();
+        set.mockRestore();
+    });
+});
+

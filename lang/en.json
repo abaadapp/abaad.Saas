@@ -11972,5 +11972,7 @@
     "مال تحرّك فعلًا": "Money actually moved",
     "مستحق من البيع بلا مال": "Due from sales (no money moved)",
     "مصروف على المتجر": "Expense borne by the shop",
-    "مقاصة أو تعليق بلا مال": "Offset or hold (no money moved)"
+    "مقاصة أو تعليق بلا مال": "Offset or hold (no money moved)",
+    "إرجاعٌ على فاتورةٍ فيها قطعُ بوتيك يقول كم عاد من كلٍّ منها — والصفرُ جوابٌ مقبول: :names": "A return on an invoice with boutique pieces says how many of each came back — zero is an answer: :names",
+    "كلُّ بنود هذه الفاتورة للبوتيكات: لا يُرجَع منها أكثرُ من قيمة القطع المسمّاة (:value).": "Every line of this invoice is a boutique's: a return cannot exceed the value of the pieces it names (:value)."
 }

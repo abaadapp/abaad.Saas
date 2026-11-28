@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Boutique;
 use App\Models\Branch;
+use App\Models\Business;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceItem;
@@ -429,7 +430,13 @@ final class CustomerInvoiceEdits
              * والقفلُ قبل كلّ قراءة: موظّفان يحفظان الورقةَ نفسَها في اللحظة
              * نفسِها — الثاني ينتظر، ثمّ يجد العدّادَ قد تقدّم فيُردّ ولا يُصدر
              * مستندًا ثانيًا عن الفرق نفسِه.
+             *
+             * والمتجرُ قبل الورقة — الترتيبُ الواحد: المتجر ← الورقة ← العميل
+             * (`CustomerInvoices::lockInOrder`). فالإشعاران والإلغاءُ والتحصيلُ والدفترُ
+             * يأخذون المتجرَ أوّلًا، وتصحيحٌ يمسك الورقةَ ثمّ يطلب المتجرَ لإشعاره
+             * يتقاطع مع أيٍّ منها على الورقة نفسِها فتُسقط القاعدةُ أحدَهما (40P01).
              */
+            Business::whereKey($bid)->lockForUpdate()->first();
             $locked = CustomerInvoice::where('business_id', $bid)->lockForUpdate()->findOrFail($invoice->id);
 
             // ونموذجٌ أُرسل من قبل: تعديلُه هو، لا تعديلٌ ثانٍ ولا مستندٌ ثانٍ
@@ -523,6 +530,8 @@ final class CustomerInvoiceEdits
         }
 
         return DB::transaction(function () use ($invoice, $customer, $reason, $user, $bid) {
+            // المتجرُ قبل الورقة — كما في `apply`
+            Business::whereKey($bid)->lockForUpdate()->first();
             $locked = CustomerInvoice::where('business_id', $bid)->lockForUpdate()->findOrFail($invoice->id);
             $locked->loadMissing('items', 'orders', 'preparation');
 

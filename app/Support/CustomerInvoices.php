@@ -1991,7 +1991,7 @@ final class CustomerInvoices
             }
             $seen[$key] = true;
 
-            if (($piece = self::boutiqueOrderPiece($invoice, $line)) !== null) {
+            if (($piece = self::returnLineRefusal($invoice, $line)) !== null) {
                 throw ValidationException::withMessages(['lines' => $piece]);
             }
 
@@ -2049,10 +2049,11 @@ final class CustomerInvoices
      * فيُردّ هنا بسببه، وبابُه إلغاءُ الطلب نفسِه.
      *
      * وبندُ الفاتورة اليدويّة لا مستحقَّ عليه في main أصلًا — فلا يُمنع.
+     * وتقرؤه الشاشةُ أيضًا فتعطّل البندَ وتقول سببه قبل أن يُطلب.
      *
      * @param  array<string, mixed>  $line
      */
-    private static function boutiqueOrderPiece(CustomerInvoice $invoice, array $line): ?string
+    public static function returnLineRefusal(CustomerInvoice $invoice, array $line): ?string
     {
         $item = (int) ($line['order_item_id'] ?? 0);
         if ($item === 0) {

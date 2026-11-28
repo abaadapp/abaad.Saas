@@ -26,4 +26,10 @@ describe('a return names its lines and quantities', () => {
         expect(returnTotals([a], { i1: 'x' })).toEqual({ amount: 0, tax: 0 });
         expect(returnTotals([a], {})).toEqual({ amount: 0, tax: 0 });
     });
+
+    it('counts nothing for a line the server refuses, such as a boutique piece from an order', () => {
+        const bag = { key: 'i2', description: 'حقيبة', quantity: 1, left: 1, line_total: 30, tax_amount: 0, refused: 'قطعة بوتيك من طلب' };
+        expect(returnTotals([a, bag], { i1: '3', i2: '1' })).toEqual({ amount: 27, tax: 1.286 });
+        expect(returnTotals([bag], { i2: '1' })).toEqual({ amount: 0, tax: 0 });
+    });
 });

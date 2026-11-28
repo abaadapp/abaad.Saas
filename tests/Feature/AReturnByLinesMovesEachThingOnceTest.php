@@ -388,6 +388,11 @@ class AReturnByLinesMovesEachThingOnceTest extends TestCase
         $bag = $lines->search(fn ($l) => str_starts_with((string) $l['description'], 'حقيبة'));
         $rose = $lines->search(fn ($l) => str_starts_with((string) $l['description'], 'ورد'));
 
+        // والشاشةُ تقول السببَ على بندها قبل أن يُطلب، والوردُ بلا سبب
+        $shown = collect($this->get('/admin/customer-invoices/'.$invoice->id)->assertOk()->viewData('page')['props']['invoice']['return_lines'])->values();
+        $this->assertStringContainsString('قطعة بوتيك من طلب', (string) $shown[$bag]['refused']);
+        $this->assertNull($shown[$rose]['refused']);
+
         // الحقيبةُ قطعةُ بوتيك: تُردّ بسببها وبابِها، ولا يصدر إشعارٌ ولا تتحرّك نقطة
         $points = $this->points();
         $this->returnByLines($invoice, [$bag => 1])->assertSessionHasErrors('lines');

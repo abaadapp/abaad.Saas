@@ -101,6 +101,8 @@ interface ReturnLine {
     left: number;
     line_total: number;
     tax_amount: number;
+    /** سببٌ لا يُرجَع البندُ معه بإشعار (قطعةُ بوتيك من طلب) — من الخادم */
+    refused?: string | null;
 }
 
 /**
@@ -113,7 +115,8 @@ export function returnTotals(lines: ReturnLine[], qty: Record<string, string>): 
     let tax = 0;
     for (const l of lines) {
         const q = Math.min(Number(qty[l.key] ?? 0) || 0, l.left);
-        if (q <= 0 || l.quantity <= 0) continue;
+        // وبندٌ يردّه الخادم لا يُحسب في المعاينة ولا يُرسل
+        if (l.refused || q <= 0 || l.quantity <= 0) continue;
         const before = round3(l.quantity - l.left);
         const after = round3(before + q);
         const upTo = (v: number, cum: number) => (Math.abs(cum - l.quantity) < 0.0005 ? round3(v) : round3((v * cum) / l.quantity));
@@ -1086,19 +1089,26 @@ function CreditNoteForm({ invoice, onDone }: { invoice: Invoice; onDone: () => v
                     </p>
                     <div className="divide-y divide-[var(--ui-border,#e8e8e8)] rounded-[8px] border border-[var(--ui-border,#e8e8e8)]">
                         {returnable.map((l) => (
-                            <div key={l.key} className="flex items-center justify-between gap-3 px-3 py-2">
-                                <span className="min-w-0 flex-1 truncate">{l.description}</span>
-                                <span className="text-[12px] text-[#9ca3af]">
-                                    {t('بقي')} {l.left}
-                                </span>
-                                <Input
-                                    aria-label={`${t('الكمية المُرجَعة')} — ${l.description}`}
-                                    className="w-24"
-                                    inputMode="decimal"
-                                    disabled={l.left <= 0}
-                                    value={qty[l.key] ?? ''}
-                                    onChange={(e) => setQty((q) => ({ ...q, [l.key]: e.target.value }))}
-                                />
+                            <div key={l.key} className="px-3 py-2">
+                                <div className="flex items-center justify-between gap-3">
+                                    <span className="min-w-0 flex-1 truncate">{l.description}</span>
+                                    <span className="text-[12px] text-[#9ca3af]">
+                                        {t('بقي')} {l.left}
+                                    </span>
+                                    <Input
+                                        aria-label={`${t('الكمية المُرجَعة')} — ${l.description}`}
+                                        className="w-24"
+                                        inputMode="decimal"
+                                        disabled={l.left <= 0 || !!l.refused}
+                                        value={l.refused ? '' : (qty[l.key] ?? '')}
+                                        onChange={(e) => setQty((q) => ({ ...q, [l.key]: e.target.value }))}
+                                    />
+                                </div>
+                                {l.refused && (
+                                    <p className="mt-1 text-[12px] text-[#92400e]" data-testid="credit-note-return-line-refused">
+                                        {l.refused}
+                                    </p>
+                                )}
                             </div>
                         ))}
                     </div>
@@ -1128,7 +1138,7 @@ function CreditNoteForm({ invoice, onDone }: { invoice: Invoice; onDone: () => v
                                   amount: null,
                                   tax_amount: null,
                                   lines: returnable
-                                      .filter((l) => Number(qty[l.key] ?? 0) > 0)
+                                      .filter((l) => !l.refused && Number(qty[l.key] ?? 0) > 0)
                                       .map((l) => ({ key: l.key, quantity: Number(qty[l.key]) })),
                               }
                             : d,

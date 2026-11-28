@@ -332,6 +332,8 @@ class ProductImportExportController extends Controller
             'branchName' => $payload['branch_id'] ? Branch::where('business_id', $this->bid())->find($payload['branch_id'])?->name : null,
             'newCategories' => $analysis['new_categories'],
             'file' => $payload['file'],
+            // وكميّةُ صنفٍ قائمٍ يغيّرها الملفّ تسويةُ مخزون — يُقال قبل التأكيد لا بعده (`importRows`)
+            'mayAdjustStock' => (bool) auth()->user()?->may(Permissions::STOCK_ADJUST),
             'fileColumns' => $fileColumns,
             'mapping' => $payload['index'],
             'fields' => collect(self::FIELDS)->map(fn ($ar, $k) => ['key' => $k, 'label' => $ar])->values(),

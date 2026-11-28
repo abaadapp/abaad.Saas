@@ -11811,5 +11811,6 @@
     "ليس لديك صلاحية إقفال الدفاتر وتاريخ آخر إقرار — يبقى التاريخ كما هو.": "You don’t have permission to close the books or set the last filed return date — the date stays as it is.",
     "مطابقة كشف البنك تُمنح بالاسم من «صلاحيات الموظفين».": "Bank statement reconciliation is granted by name in Staff permissions.",
     "تسويات Paymob تُمنح بالاسم من «صلاحيات الموظفين» — تقرأ هنا ولا تُسجّل.": "Paymob settlements are granted by name in Staff permissions — you can read them here but not record them.",
-    "تسوية كمية المخزون تُمنح بالاسم من «صلاحيات الموظفين» — تُحفظ الكمية كما هي.": "Stock adjustment is granted by name in Staff permissions — the quantity is saved as it is."
+    "تسوية كمية المخزون تُمنح بالاسم من «صلاحيات الموظفين» — تُحفظ الكمية كما هي.": "Stock adjustment is granted by name in Staff permissions — the quantity is saved as it is.",
+    "هذا التبديل يغيّر صلاحيات الموظف — راجع المقارنة وأكّدها قبل الحفظ. يُسحب: :lost. ويُمنح: :gained.": "This change alters the employee’s permissions — review the comparison and confirm it before saving. Withdrawn: :lost. Granted: :gained."
 }

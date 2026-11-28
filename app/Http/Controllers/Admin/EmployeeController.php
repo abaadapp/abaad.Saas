@@ -397,34 +397,6 @@ class EmployeeController extends Controller
     }
 
     /**
-     * أغيّر صاحبُ النشاط صلاحياتِ الموظّف؟ — يُقاس بما يملكه فعلًا لا بما في عموده.
-     *
-     * والمقياسُ ما تعرضه الشاشة (`Permissions::shownList`): القائمةُ المحفوظةُ ومعها
-     * ما يرثه. فحفظةٌ بلا تغييرٍ لا تُحسب تغييرًا، ولا تُكتب بها قائمتُه.
-     *
-     * @param  list<string>|null  $submitted  القائمةُ المرسَلة، أو `null` لـ«اتبع الوظيفة»
-     */
-    private static function permissionsChange(User $employee, ?array $submitted): bool
-    {
-        $before = Permissions::shownList($employee);
-
-        if (($before === null) !== ($submitted === null)) {
-            return true;
-        }
-
-        if ($submitted === null) {
-            return false;
-        }
-
-        $was = array_values(array_unique($before));
-        $now = array_values(array_unique($submitted));
-        sort($was);
-        sort($now);
-
-        return $was !== $now;
-    }
-
-    /**
      * ما تفتحه كلُّ وظيفة — ووظيفتُه هو بما يرثه إن كان يتبعها اليوم.
      *
      * فمن يتبع وظيفتَه ويرث يرى ما يملكه فعلًا مؤشَّرًا، ويبدأ التخصيصُ منه — فلا
@@ -436,10 +408,16 @@ class EmployeeController extends Controller
     private function titleGrantsFor(User $employee): array
     {
         $grants = Permissions::titleGrants(Demo::bid());
-        $title = $employee->job_title !== null ? $this->findJobTitle((string) $employee->job_title) : null;
 
-        if ($title && $title->role === $employee->role && ! is_array($employee->permissions)) {
-            $grants[$title->name] = Permissions::shownRoleGrants($employee);
+        /*
+         * ووظيفةٌ أخرى بالدور نفسِه لا تبدّل دورَه — فلا يتغيّر ما يملكه، ويُعرض كذلك
+         * (والمقارنةُ قبل الحفظ تقرأ هذا العرض — `Permissions::permissionsPlan`).
+         */
+        if (! is_array($employee->permissions)) {
+            JobTitle::where('business_id', Demo::bid())->where('role', $employee->role)->pluck('name')
+                ->each(function ($name) use (&$grants, $employee) {
+                    $grants[$name] = Permissions::shownRoleGrants($employee);
+                });
         }
 
         return $grants;
@@ -841,47 +819,47 @@ class EmployeeController extends Controller
          * ولا يُخصّص أحدٌ صلاحيات نفسه: مديرٌ ينزع عن نفسه قسمًا بالخطأ يقفل
          * الباب على نفسه ولا يجد من يعيده.
          */
-        $changedPermissions = false;
-        if ($request->has('manual_permissions')) {
-            if ($employee->id === auth()->id()) {
-                return back()->withInput()->withErrors([
-                    'permissions' => __('لا يمكنك تعديل صلاحيات حسابك الخاص.'),
-                ]);
-            }
-
-            $submitted = $request->boolean('manual_permissions')
-                ? array_values(array_unique($data['permissions'] ?? []))
-                : null;
-
-            /*
-             * ═══ ويُكتب ما تغيّر وحده — والاسمُ والهاتفُ لا يمسّان الصلاحيات ═══
-             *
-             * النموذجُ يرسل القائمةَ في كلّ حفظة، ومعها ما يرثه الموظّفُ مؤشَّرًا
-             * (`Permissions::shownList`). فإن جاءت كما هي — أو جاء «اتبع الوظيفة»
-             * لمن يتبعها — لم يُكتب شيء: تبقى قائمتُه المحفوظةُ كما هي، ويبقى على
-             * ما كان يرثه. وإن غيّرها صاحبُ النشاط كُتبت كما أُرسلت وكُتبت معها
-             * نسخةُ المفردات: تُقرأ بعدها حرفًا بحرف، وما لم يُؤشَّر لا يعود بالوراثة.
-             */
-            if (self::permissionsChange($employee, $submitted)) {
-                $employee->permissions = $submitted;
-                $employee->permissions_known = Permissions::ACTIONS_VERSION;
-                $changedPermissions = true;
-            }
+        if ($request->has('manual_permissions') && $employee->id === auth()->id()) {
+            return back()->withInput()->withErrors([
+                'permissions' => __('لا يمكنك تعديل صلاحيات حسابك الخاص.'),
+            ]);
         }
+
+        $submitted = $request->has('manual_permissions') && $request->boolean('manual_permissions')
+            ? array_values(array_unique($data['permissions'] ?? []))
+            : null;
         unset($data['permissions']);
 
         /*
-         * ═══ وتبديلُ الوظيفة قرارُ صلاحياتٍ جديد ═══
+         * ═══ ما يُكتب — وما لا يُكتب إلّا بتأكيد ═══
          *
-         * من يتبع وظيفتَه وتُبدَّل يأخذ ما تمنحه الجديدةُ لمن يُحفظ اليوم — لا ما كانت
-         * أقسامُها تفتحه أمسِ: محاسبٌ يُرفع مديرًا لا يرث بذلك «إقفال الدفاتر» ولا يملكها
-         * إلّا إن مُنحها بالاسم. ومن قائمتُه يدويّة تُكتب قائمتُه بما يرثه منها أوّلًا،
-         * فلا ينزع التبديلُ منها شيئًا.
+         * `Permissions::permissionsPlan` يقرّر مرّةً واحدة ما يصير إليه الموظّف:
+         *
+         *   - النموذجُ يرسل القائمةَ في كلّ حفظة ومعها ما يرثه مؤشَّرًا. فإن جاءت كما
+         *     هي لم يُكتب شيء — والاسمُ والهاتفُ لا يمسّان الصلاحيات. وإن غيّرها صاحبُ
+         *     النشاط كُتبت كما أُرسلت ومعها نسخةُ المفردات: تُقرأ بعدها حرفًا بحرف.
+         *   - وتبديلُ الوظيفة قرارٌ جديد: من يتبعها يأخذ ما تمنحه الجديدةُ لمن يُحفظ
+         *     اليوم، ومن قائمتُه يدويّة تُكتب بما يرثه أوّلًا فلا ينقص منها شيء.
+         *   - ⁠وتبديلُ الوظيفة أو النمط («اتبع» ← «خصّص» أو العكس) لا يمسّ صلاحيةً بلا
+         *     تأكيدٍ صريح: تعرض الشاشةُ قبل الحفظ ما يُسحب وما يُمنح، ويُردّ الحفظُ هنا
+         *     ما لم يحمل `permissions_change_confirmed` وبصمةَ المقارنة نفسِها — تأكيدٌ
+         *     على حالٍ تغيّرت بعده لا يمرّ. ولا يُكتب قبل الردّ شيء. والمربّعاتُ في
+         *     «خصّص» اختيارٌ صريحٌ بنفسه — لا تأكيدَ عليها.
          */
-        if (! $changedPermissions && isset($data['role']) && $data['role'] !== $employee->role
-            && Permissions::savedBefore($employee->permissions_known, Permissions::ACTIONS_VERSION)) {
-            $employee->permissions = Permissions::shownList($employee);
-            $employee->permissions_known = Permissions::ACTIONS_VERSION;
+        $plan = Permissions::permissionsPlan($employee, (string) ($data['role'] ?? $employee->role), $request->has('manual_permissions'), $submitted);
+
+        if ($plan['fingerprint'] !== null && (! $request->boolean('permissions_change_confirmed')
+            || $request->input('permissions_change_fingerprint') !== $plan['fingerprint'])) {
+            throw ValidationException::withMessages([
+                'permissions_change' => Permissions::permissionsChangeSummary($plan['before'], $plan['after']),
+                // والبصمةُ كما يحسبها الخادم — تُرسَل مع التأكيد إن أكّده صاحبُ النشاط
+                'permissions_change_fingerprint' => $plan['fingerprint'],
+            ]);
+        }
+
+        if ($plan['writes']) {
+            $employee->permissions = $plan['permissions'];
+            $employee->permissions_known = $plan['known'];
         }
 
         /*

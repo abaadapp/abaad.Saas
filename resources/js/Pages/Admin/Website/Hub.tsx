@@ -63,7 +63,8 @@ interface Props extends SiteShell {
     sells: boolean;
     counts: { shown: number; hidden: number; out: number };
     products: Row[];
-    may: { products: boolean; configure: boolean };
+    /** و`adjust_stock` — أيسوّي الكميّةَ هنا؟ من الخادم (`stock.adjust`) */
+    may: { products: boolean; configure: boolean; adjust_stock?: boolean };
     /**
      * الواجهةُ الخاصّة — `ribbon` — إن كانت هي الموقع.
      *
@@ -452,6 +453,9 @@ export default function Hub() {
                                             <Input
                                                 type="number"
                                                 min="0"
+                                                readOnly={may.adjust_stock !== true}
+                                                title={may.adjust_stock !== true ? t('تسوية كمية المخزون تُمنح بالاسم من «صلاحيات الموظفين» — تُحفظ الكمية كما هي.') : undefined}
+                                                data-testid="hub-quantity"
                                                 value={draft.quantity}
                                                 onChange={(e) =>
                                                     setDraft((d) => ({ ...d, quantity: e.target.value }))

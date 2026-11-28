@@ -19,6 +19,7 @@ use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
 use App\Support\Ledger;
 use App\Support\MarketingSettings;
+use App\Support\OrderCorrection;
 use App\Support\OrderPaymentState;
 use App\Support\OrderStatus;
 use App\Support\OrderTransition;
@@ -66,7 +67,7 @@ class AnOrderStatusNeverMovesItsPaymentTest extends TestCase
         app()->setLocale('ar');
         Carbon::setTestNow(Carbon::parse('2027-02-10 10:00:00', 'Asia/Muscat'));
         $this->shop = Business::create(['name' => 'متجر النقل', 'type' => 'عام', 'status' => 'نشط', 'site_slug' => 'paywalk', 'tier' => 'gold',
-            'storefront_theme' => Business::THEME_RIBBON, 'boutiques_enabled' => true]);
+            'storefront_theme' => Business::THEME_RIBBON, 'boutiques_enabled' => true, 'order_notes_and_edits_enabled' => true]);
         Currency::create(['business_id' => $this->shop->id, 'code' => 'OMR', 'name' => 'ريال', 'symbol' => 'ر.ع', 'rate' => 1, 'is_base' => true, 'active' => true]);
         Ledger::seedChart($this->shop->id);
         $this->branch = Branch::create(['business_id' => $this->shop->id, 'name' => 'الرئيسي']);
@@ -119,6 +120,19 @@ class AnOrderStatusNeverMovesItsPaymentTest extends TestCase
                 $bank = BankAccount::firstOrCreate(['business_id' => $this->shop->id, 'bank_name' => 'بنك مسقط'], ['label' => 'الرئيسي', 'active' => true, 'is_primary' => true]);
                 $this->collect($invoice($o), 25, ['method' => 'شيك', 'bank_account_id' => $bank->id, 'occurred_at' => now()->toDateString()]);
             }),
+            // بيعةُ صندوقٍ نقديّة زادت بعد بيعها وبقي فرقُها على العميل (`balance_due`)
+            'till-balance' => (function () {
+                $this->phone++;
+                $this->withSession(['current_branch' => $this->branch->id])->postJson('/pos/checkout', [
+                    'items' => [['id' => $this->vase->id, 'name' => 'مزهرية', 'qty' => 1, 'price' => 15]],
+                    'payment_method' => 'نقدي', 'client_uuid' => 'paywalk-till-'.$this->phone,
+                ])->assertOk();
+                $order = Order::where('business_id', $this->shop->id)->latest('id')->firstOrFail();
+                OrderCorrection::setQuantity($order->fresh(), $order->items()->firstOrFail(), 2, 'أخذ قطعةً ثانية', OrderCorrection::SETTLE_DUE);
+                $this->assertSame(15.0, (float) $order->fresh()->balance_due);
+
+                return $order->fresh();
+            })(),
             // دُفع ببطاقته عند الطلب
             'web-card' => (function () {
                 $payload = $this->payload('card');
@@ -177,7 +191,7 @@ class AnOrderStatusNeverMovesItsPaymentTest extends TestCase
         $this->assertContains([OrderStatus::READY, OrderStatus::PICKED_UP], $moves);
         $this->assertContains([OrderStatus::DELIVERED, OrderStatus::COMPLETED], $moves);
 
-        foreach (['cod-unpaid', 'cod-partial', 'cod-cheque', 'web-card'] as $kind) {
+        foreach (['cod-unpaid', 'cod-partial', 'cod-cheque', 'till-balance', 'web-card'] as $kind) {
             foreach ($moves as [$from, $to]) {
                 $order = $this->order($kind);
                 // الحالُ «من» تُكتب مباشرةً — الإعدادُ لا يمرّ بالنقل الذي يُختبر

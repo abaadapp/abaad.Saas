@@ -1275,4 +1275,48 @@ class AnInvoiceIsCollectedOnceAndNeverPastWhatItOwesTest extends TestCase
         $this->assertSame(0, (int) $this->company->fresh()->points);
         $this->assertSame(5.0, $this->books()['credit']);
     }
+
+    /**
+     * ومالُ Paymob لا يُسأل عنه: رابطان بعشرةٍ على الفاتورة نفسِها دُفعا في دقيقةٍ واحدة
+     * مالان وصلا فعلًا — يُسجَّلان كلاهما. والسؤالُ لنافذة التحصيل وحدها: لو سُئل
+     * الإشعارُ لبقي مالٌ دخل Paymob بلا تحصيل.
+     */
+    public function test_two_paymob_links_of_the_same_amount_on_one_invoice_are_both_recorded(): void
+    {
+        $this->paymob();
+        $invoice = $this->invoice();
+        $links = [];
+        foreach ([1, 2] as $n) {
+            $link = PaymentLinks::create($this->shop->id, $this->company, $invoice->fresh(), 10, null, $this->owner->id);
+            $link->forceFill(['provider_order_id' => (string) (616160000 + $n)])->save();
+            $links[] = $link->fresh();
+        }
+
+        $this->hook($links[0], 7001);
+        $this->hook($links[1], 7002);
+        $this->hook($links[1], 7002);
+
+        $books = $this->books($invoice);
+        $this->assertSame(2, $books['payments'], 'مالُ رابطٍ وصل ولم يُسجَّل');
+        $this->assertSame(20.0, $books['paymob']);
+        $this->assertSame(5.0, $books['left']);
+        $this->assertSame(0.0, $books['credit']);
+        $this->assertSame(0.0, $books['balanced']);
+    }
+
+    /** والزبونُ نفسُه يشتري الشيءَ نفسَه مرّتين من الصندوق بالدفعة نفسِها: بيعتان بلا سؤال */
+    public function test_the_same_customer_buying_the_same_thing_twice_at_the_till_is_never_asked(): void
+    {
+        foreach (['r16-same-1', 'r16-same-2'] as $uuid) {
+            $this->postJson('/pos/checkout', [
+                'items' => [['id' => $this->vase->id, 'name' => 'مزهرية', 'qty' => 1, 'price' => 10]],
+                'payment_method' => 'نقدي', 'client_uuid' => $uuid, 'customer_id' => $this->company->id, 'credit' => true, 'paid_now' => 4,
+            ])->assertOk();
+        }
+
+        $this->assertSame(2, Order::where('business_id', $this->shop->id)->count());
+        $this->assertSame(2, CustomerPayment::count());
+        $this->assertSame(8.0, $this->books()['cash']);
+        $this->assertSame(12.0, $this->books()['receivable']);
+    }
 }

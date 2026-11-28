@@ -293,4 +293,17 @@ class ARollbackReturnsTheCodeAndNeverTheDatabaseTest extends TestCase
         }
         $this->assertStringContainsString('deploy/rollback-barriers.txt', $this->code('scripts/rollback-code.sh'));
     }
+
+    /**
+     * وصلاحيّةُ الأرقام الماليّة في اللوحة (#298) حمايةٌ كذلك.
+     *
+     * الكودُ القديم لا يقرأ `users.dashboard_money`: فرجوعٌ يعبرها يعيد المالَ
+     * لمن سحبه صاحبُ النشاط، ويُري الموظّفَ الجديد ما لم يُمنح.
+     */
+    public function test_the_dashboard_money_switch_is_listed_as_a_protection_no_code_rollback_crosses(): void
+    {
+        $file = (string) file_get_contents(base_path('deploy/rollback-barriers.txt'));
+        $this->assertMatchesRegularExpression('/^2026_12_10_090000_an_employee_sees_the_dashboard_money_only_when_granted \S/m', $file);
+        $this->assertFileExists(base_path('database/migrations/2026_12_10_090000_an_employee_sees_the_dashboard_money_only_when_granted.php'));
+    }
 }

@@ -44,7 +44,7 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
 
     private function migration(): Migration
     {
-        return self::$migration ??= require database_path('migrations/2026_11_29_090000_a_customer_invoice_line_owes_its_boutique.php');
+        return self::$migration ??= require database_path('migrations/2026_12_13_090000_a_customer_invoice_line_owes_its_boutique.php');
     }
 
     /** هجرةُ التعليق فوقها وتشير إلى جدولها: يُتراجع عنها أوّلًا وتُعاد بعدها — كما يفعل `migrate:rollback` */
@@ -65,12 +65,12 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
     /** وفوقهما حمايةُ السداد: قادحُها يقرأ جدولَ هذه الهجرة */
     private function guard(): Migration
     {
-        return self::$guard ??= require database_path('migrations/2026_12_02_090000_a_sheet_with_invoice_money_is_paid_only_by_code_that_read_its_holds.php');
+        return self::$guard ??= require database_path('migrations/2026_12_13_110000_a_sheet_with_invoice_money_is_paid_only_by_code_that_read_its_holds.php');
     }
 
     private function holds(): Migration
     {
-        return self::$holds ??= require database_path('migrations/2026_11_29_100000_a_sheet_is_paid_without_what_was_not_collected.php');
+        return self::$holds ??= require database_path('migrations/2026_12_13_100000_a_sheet_is_paid_without_what_was_not_collected.php');
     }
 
     protected function setUp(): void
@@ -132,7 +132,8 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
         DB::table('boutique_invoice_lines')->delete();
 
         $this->undo();
-        $this->assertSame([false, false, false, false, false, false], $this->standing());
+        // وسببُ الإشعار (`basis`) يبقى: هو لهجرة main (#202)، لا لهذه
+        $this->assertSame([false, false, false, true, false, false], $this->standing());
         $before = $this->money();
         $old = DB::table('boutique_returns')->find($note);
         $this->assertSame([77, 2], [(int) $old->order_id, (int) $old->quantity]);
@@ -165,16 +166,53 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
         $this->assertSame([true, true, true, true, true, true], $this->standing(), 'حُذف شيءٌ قبل الرفض');
     }
 
-    /** وطلبُ إشعارات الدائن (#195) يضيف العمودين نفسَيهما: أيُّهما سبق لا يسقط الآخر */
-    public function test_it_steps_over_the_two_note_columns_when_the_corrections_branch_added_them_first(): void
+    /** وطلبُ إشعارات الدائن (#195) يضيف `items` و`revision_id` قبلها: صعودُها يتخطّاهما، ونزولُها لا يُسقطهما */
+    public function test_it_steps_over_the_note_items_when_the_corrections_branch_added_them_first(): void
     {
         DB::table('boutique_invoice_lines')->delete();
         $this->undo();
         Schema::table('customer_credit_notes', function ($table) {
             $table->json('items')->nullable();
-            $table->string('basis', 20)->nullable();
+            $table->unsignedBigInteger('revision_id')->nullable();
         });
         $this->redo();
         $this->assertSame([true, true, true, true, true, true], $this->standing());
+
+        // ونزولُها بعد ذلك يُبقي ما ليس لها: بنودُ الإشعار لطلب التصحيح، وسببُه لهجرة main
+        $this->undo();
+        $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'items'), 'حُذفت بنودُ الإشعار وطلبُ التصحيح يملكها');
+        $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'basis'), 'حُذف سببُ الإشعار وهجرةُ main تملكه');
+        $this->redo();
+        $this->assertSame([true, true, true, true, true, true], $this->standing());
+    }
+
+    /** ونزولُها وحدها يحذف بنودَ الإشعار وحدها — و`basis` لهجرة main (#202) يبقى بقيمه */
+    public function test_going_down_drops_the_note_items_only_and_keeps_mains_basis(): void
+    {
+        $note = $this->oldReturn();
+        $basis = DB::table('customer_credit_notes')->pluck('basis', 'id')->all();
+        DB::table('boutique_invoice_lines')->delete();
+        $this->undo();
+        $this->assertFalse(Schema::hasColumn('customer_credit_notes', 'items'));
+        $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'basis'));
+        $this->assertSame($basis, DB::table('customer_credit_notes')->pluck('basis', 'id')->all(), 'تغيّر سببُ إشعارٍ قديم');
+        $this->redo();
+        $this->assertSame([true, true, true, true, true, true], $this->standing());
+        $this->assertNotNull(DB::table('boutique_returns')->find($note));
+    }
+
+    /** وخدمةُ الإشعار تأخذ سببَه ثامنًا وبنودَه تاسعًا — ترتيبُ main (#202) و#195 و#285 */
+    public function test_the_credit_note_service_takes_its_basis_eighth_and_its_items_ninth(): void
+    {
+        $names = array_map(fn ($p) => $p->getName(), (new \ReflectionMethod(CustomerInvoices::class, 'creditNote'))->getParameters());
+        $this->assertSame(['invoice', 'amount', 'taxAmount', 'reason', 'userId', 'source', 'orderId', 'basis', 'items'], array_slice($names, 0, 9));
+
+        // ونداءٌ بالمواضع وحدها يكتب السببَ سببًا والبنودَ بنودًا
+        $invoice = $this->invoice();
+        $item = (int) $invoice->items()->value('id');
+        $items = \App\Support\BoutiqueInvoiceDues::noteItems($invoice->fresh(), [$item => ['quantity' => 1, 'sellable' => 1]]);
+        $note = CustomerInvoices::creditNote($invoice->fresh(), 6.0, 0.0, 'أُعيدت قطعة', null, CustomerInvoices::NOTE_MANUAL, null, \App\Models\CustomerCreditNote::RETURN, $items);
+        $this->assertSame(\App\Models\CustomerCreditNote::RETURN, DB::table('customer_credit_notes')->where('id', $note->id)->value('basis'));
+        $this->assertNotNull(DB::table('customer_credit_notes')->where('id', $note->id)->value('items'));
     }
 }

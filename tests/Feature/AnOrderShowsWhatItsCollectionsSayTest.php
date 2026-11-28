@@ -232,8 +232,49 @@ class AnOrderShowsWhatItsCollectionsSayTest extends TestCase
         $this->collect($invoice, 25);
         OrderCorrection::cancel($paid->fresh(), 'أُعيد', true);
         $pay = $this->assertSays($paid, OrderPaymentState::VOID, 0, 0, onBoard: false);
-        // ومالُه قُبض: يبقى رصيدًا للعميل يُقال — لا يُرى كأنّه لم يكن
+        // ومالُه قُبض: يبقى رصيدًا للعميل يُقال — لا يُرى كأنّه لم يكن، ولا يُقال «رُدّ»
         $this->assertSame(25.0, $pay['customer_credit']);
+        $this->assertSame(['collected' => 25.0, 'reversed' => 0.0, 'credit' => 25.0], $pay['cancelled']);
+        $strip = $this->screens($paid)['strip'];
+        $this->assertStringContainsString('data-pay="collected"', $strip);
+        $this->assertStringContainsString('data-pay="credit"', $strip);
+        $this->assertStringNotContainsString('data-pay="reversed"', $strip);
+
+        $this->assertSame(['collected' => 0.0, 'reversed' => 0.0, 'credit' => 0.0], OrderPaymentState::of($never->fresh())['cancelled']);
+    }
+
+    public function test_a_cancelled_till_sale_says_what_was_collected_and_reversed_and_the_books_agree(): void
+    {
+        $this->withSession(['current_branch' => $this->branch->id])->postJson('/pos/checkout', [
+            'items' => [['id' => $this->vase->id, 'name' => 'مزهرية', 'qty' => 1, 'price' => 15]],
+            'payment_method' => 'نقدي', 'client_uuid' => 'paystate-cancel-cash',
+        ])->assertOk();
+        $order = Order::where('business_id', $this->shop->id)->latest('id')->firstOrFail();
+        $cash = fn () => round(Ledger::balance($this->shop->id, 'cash'), 3);
+        $this->assertSame(15.0, $cash());
+
+        OrderCorrection::cancel($order->fresh(), 'تراجع الزبون', true);
+
+        // قُبض 15 عند البيع، والإلغاءُ عكس قيدَه — والدفترُ يقول الشيءَ نفسَه: الصندوقُ صفر
+        $pay = $this->assertSays($order, OrderPaymentState::VOID, 0, 0, onBoard: false);
+        $this->assertSame(['collected' => 15.0, 'reversed' => 15.0, 'credit' => 0.0], $pay['cancelled']);
+        $this->assertSame(0.0, $cash(), 'الإلغاءُ لم يعكس قيدَ ما قُبض');
+        $this->assertStringContainsString('data-pay="reversed"', $this->screens($order)['strip']);
+    }
+
+    public function test_a_cancelled_order_on_a_shared_invoice_claims_none_of_its_money(): void
+    {
+        $first = $this->cod();
+        Carbon::setTestNow(Carbon::parse('2027-02-10 11:00:00', 'Asia/Muscat'));
+        $second = $this->cod();
+        $invoice = $this->invoice($first, $second);
+        $this->collect($invoice, 30);
+        OrderCorrection::cancel($first->fresh(), 'أُلغي', true);
+
+        // المالُ على الفاتورة لطلبها الحيّ — لا يُنسب للملغى شيء
+        $pay = $this->assertSays($first, OrderPaymentState::VOID, 0, 0, onBoard: false);
+        $this->assertSame(['collected' => null, 'reversed' => null, 'credit' => 0.0], $pay['cancelled']);
+        $this->assertSame(0.0, $pay['customer_credit']);
     }
 
     /* ═══════════ ٤) ما رُدّ بإشعار إرجاعٍ على فاتورته ═══════════ */

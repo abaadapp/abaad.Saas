@@ -110,6 +110,37 @@
         "غير مدفوع",
         "غير مدفوع"
     ],
+    "payment_method": [
+        "نقدي",
+        "نقدي",
+        "نقدي",
+        "نقدي",
+        "نقدي",
+        "نقدي"
+    ],
+    "stock": [
+        95,
+        96
+    ],
+    "points": [
+        0,
+        0,
+        125,
+        0
+    ],
+    "point_rows": 1,
+    "boutique_sold": [
+        {
+            "gross": 40,
+            "commission": 8,
+            "net": 32,
+            "quantity": 4,
+            "orders": 4,
+            "lines": 4
+        }
+    ],
+    "boutique_dues": 0,
+    "boutique_due_rows": 0,
     "rows": {
         "payments": 5,
         "allocations": 5,

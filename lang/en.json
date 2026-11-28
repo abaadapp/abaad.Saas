@@ -11791,5 +11791,8 @@
     "شيك تحت التحصيل على الفاتورة — لم يُصرف": "Cheque awaiting clearance on the invoice — not cleared yet",
     "المتبقّي على الفاتورة": "Remaining on the invoice",
     "شيك تحت التحصيل — لم يُصرف": "Cheque awaiting clearance — not cleared yet",
-    "متبقٍّ على الفاتورة": "Remaining on invoice"
+    "متبقٍّ على الفاتورة": "Remaining on invoice",
+    "قُبض قبل الإلغاء": "Collected before cancellation",
+    "عُكس قيدُه عند الإلغاء": "Entry reversed on cancellation",
+    "مالُ الفاتورة لطلباتها الأخرى": "The invoice money belongs to its other orders"
 }

@@ -85,6 +85,20 @@ describe('شارةُ السداد في السجلّ', () => {
         expect(within(rowOf('WEB-1')).getByTestId('pay-state-marker')).toHaveTextContent('مسترد جزئيًا');
     });
 
+    it('وملغى: ما قُبض منه وما عُكس — أو ما بقي رصيدًا للعميل', () => {
+        render(<Sales {...props([
+            { ...base, pay_state: 'ملغى', cancelled: true, status: 'ملغي', pay: pay({ state: 'ملغى', label: 'ملغى', cancelled: { collected: 15, reversed: 15, credit: 0 } }) },
+            { ...base, key: 'order:2', id: 2, number: 'WEB-2', pay_state: 'ملغى', cancelled: true, status: 'ملغي', pay: pay({ state: 'ملغى', label: 'ملغى', cancelled: { collected: 25, reversed: 0, credit: 25 } }) },
+        ])} />);
+
+        const first = within(rowOf('WEB-1')).getByTestId('register-pay-amounts');
+        expect(first).toHaveTextContent('قُبض قبل الإلغاء');
+        expect(first).toHaveTextContent('عُكس');
+        const second = within(rowOf('WEB-2')).getByTestId('register-pay-amounts');
+        expect(second).toHaveTextContent('رصيد للعميل');
+        expect(second).not.toHaveTextContent('عُكس');
+    });
+
     it('وصفٌّ بلا `pay` يبقى كما كان', () => {
         render(<Sales {...props([{ ...base, pay_state: 'غير مدفوع' }])} />);
 

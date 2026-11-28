@@ -283,6 +283,18 @@
     @if ($show('tpl_show_payment_status', false) && filled($order->payment_status))
         @php($pay = $order->exists ? \App\Support\OrderPaymentState::of($order) : null)
         <tr><td class="k">{{ __('حالة الدفع') }}</td><td class="l">{{ __($pay ? $pay['label'] : $order->payment_status) }}</td></tr>
+        {{-- والملغى: ما قُبض قبل إلغائه وما عُكس عنده وما بقي رصيدًا — لا «ملغى» وحدها تُخفي المال --}}
+        @if ($pay && $pay['state'] === \App\Support\OrderPaymentState::VOID && $pay['cancelled'])
+            @if (($pay['cancelled']['collected'] ?? 0) > 0)
+                <tr data-pay="collected"><td class="k">{{ __('قُبض قبل الإلغاء') }}</td><td class="l"><span dir="ltr">{{ $money($pay['cancelled']['collected']) }}</span></td></tr>
+            @endif
+            @if (($pay['cancelled']['reversed'] ?? 0) > 0)
+                <tr data-pay="reversed"><td class="k">{{ __('عُكس قيدُه عند الإلغاء') }}</td><td class="l"><span dir="ltr">{{ $money($pay['cancelled']['reversed']) }}</span></td></tr>
+            @endif
+            @if ($pay['cancelled']['credit'] > 0)
+                <tr data-pay="credit"><td class="k">{{ __('قُبض وبقي رصيدًا للعميل — يُردّ بيد التاجر') }}</td><td class="l"><span dir="ltr">{{ $money($pay['cancelled']['credit']) }}</span></td></tr>
+            @endif
+        @endif
         @if ($pay && $pay['state'] !== \App\Support\OrderPaymentState::VOID)
             @if ($pay['estimated'])
                 @if (($pay['invoice']['due'] ?? 0) > 0)

@@ -404,7 +404,7 @@ class ABoutiquePolicyIsWrittenAndOffUntilItsDayTest extends TestCase
         $this->on();
         $this->sell($this->ring);
         $this->expectException(\RuntimeException::class);
-        (require database_path('migrations/2026_12_05_090000_a_boutique_share_follows_the_agreed_price_and_waits_for_its_collection.php'))->down();
+        (require database_path('migrations/2026_12_16_090000_a_boutique_share_follows_the_agreed_price_and_waits_for_its_collection.php'))->down();
     }
 
     public function test_the_check_reads_and_writes_nothing(): void

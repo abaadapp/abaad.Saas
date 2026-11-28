@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\CollectionRefused;
 use App\Models\Boutique;
 use App\Models\Branch;
 use App\Models\Business;
@@ -14,6 +15,7 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\BoutiqueReturns;
+use App\Support\CollectOnDelivery;
 use App\Support\CustomerInvoices;
 use App\Support\Ledger;
 use App\Support\MarketingSettings;
@@ -250,8 +252,20 @@ class AnOrderIsCollectedOnDeliveryOnceTest extends TestCase
         // مندوبٌ بلا «تسجيل تحصيل من عميل»: لا زرَّ يُفتح، والبابُ ٤٠٣
         $driver = $this->staff(['dashboard', 'orders', 'preparation']);
         $this->actingAs($driver);
-        $this->assertFalse($this->get(route('admin.orders.show', $order->number))->assertOk()->viewData('page')['props']['collectOnDelivery']['may']);
+        $offer = $this->get(route('admin.orders.show', $order->number))->assertOk()->viewData('page')['props']['collectOnDelivery'];
+        $this->assertFalse($offer['may']);
+        $this->assertStringContainsString('تسجيل تحصيل من عميل', $offer['refusal'], 'يُقال للمندوب ما ينقصه أوّلًا');
         $this->collect($order, 25)->assertForbidden();
+        // والخدمةُ نفسُها تردّه — لا البابُ وحده: من يناديها من موضعٍ آخر لا يتجاوز الصلاحية
+        $orderInvoiced = $this->cod('96899130009');
+        CustomerInvoices::consolidate(Customer::findOrFail($orderInvoiced->customer_id), [$orderInvoiced->id], [], $this->owner->id);
+        try {
+            CollectOnDelivery::collect($orderInvoiced->fresh(), $driver, ['amount' => 25, 'method' => 'نقدي', 'request_key' => (string) Str::uuid()]);
+            $this->fail('الخدمة قبضت ممّن لا يملك التحصيل');
+        } catch (CollectionRefused $e) {
+            $this->assertStringContainsString('تسجيل تحصيل من عميل', $e->getMessage());
+        }
+        $before = $this->books();
 
         // يملك التحصيلَ لا الإصدار، والطلبُ بلا فاتورة: يُردّ بسببه
         $collector = $this->staff(['dashboard', 'orders', 'preparation', Permissions::CUSTOMER_PAYMENT_CREATE]);

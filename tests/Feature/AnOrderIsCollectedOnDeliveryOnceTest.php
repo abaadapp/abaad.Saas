@@ -223,6 +223,23 @@ class AnOrderIsCollectedOnDeliveryOnceTest extends TestCase
         $this->assertSame($once, $this->books());
     }
 
+    public function test_a_matching_collection_under_another_key_is_asked_about_and_written_only_when_confirmed_new(): void
+    {
+        $order = $this->cod();
+        $this->collect($order, 10)->assertSessionHasNoErrors();
+        $once = $this->books();
+
+        // مندوبٌ وكاشيرٌ يقبضان العشرةَ نفسَها من جهازين: يُسأل الثاني ولا يُكتب شيء
+        $this->collect($order, 10)->assertSessionHasErrors('duplicate');
+        $this->assertStringContainsString('هذا تحصيل جديد', (string) session('errors')->first('duplicate'));
+        $this->assertSame($once, $this->books());
+
+        // «هذا تحصيل جديد»: قسطٌ ثانٍ حقيقيّ — يُكتب، ولا يتجاوز الباقي
+        $this->collect($order, 10, null, ['confirm_new' => true])->assertSessionHasNoErrors();
+        $this->assertSame(5.0, OrderPaymentState::of($order->fresh())['due']);
+        $this->assertSame($once['payments'] + 1, $this->books()['payments']);
+    }
+
     /* ═══════════ ٣) الصلاحيات والفروع ═══════════ */
 
     public function test_it_needs_the_collect_permission_and_invoicing_needs_its_own(): void

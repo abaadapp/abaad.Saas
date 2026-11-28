@@ -1,17 +1,21 @@
 import { useState } from 'react';
-import { useForm } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
 
 import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
 import { Input } from '@/Components/ui/input';
+import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import { useTranslate } from '@/lib/i18n';
+import type { PageProps } from '@/types';
 
 /**
  * «قبض عند التسليم» — مالُ طلبٍ آجلٍ قُبض عند بابه، يُسجَّل بخدمة التحصيل نفسِها.
  *
  * الزرُّ لا يُعدّ الطلبَ مقبوضًا بنفسه: يفتح نافذةً يكتب فيها الموظّفُ ما قبضه ووسيلتَه،
  * والخادمُ يسجّله تحصيلًا على فاتورة الطلب (`CollectOnDelivery`) — ويُصدرها إن لم تكن.
- * ومفتاحُ المحاولة يولد مع النافذة ويبقى معها: ضغطةٌ ثانية تردّ الأولى ولا تكتب شيئًا.
+ * ومفتاحُ المحاولة من نافذة التحصيل نفسِها (`lib/collection-attempt`): يبقى حتّى يُرى
+ * نجاحُها، فضغطةٌ ثانية أو إعادةٌ بعد تحديث تردّ الأولى ولا تكتب شيئًا. وتحصيلٌ مطابقٌ
+ * سُجّل قبل قليل بمفتاحٍ آخر يُسأل عنه — «هذا تحصيل جديد» يكتبه (`confirm_new`).
  */
 export interface CollectOffer {
     may: boolean;
@@ -77,11 +81,11 @@ function CollectForm({
     onDone: () => void;
 }) {
     const t = useTranslate();
-    // مفتاحُ هذه المحاولة — ونافذةٌ تُفتح من جديد تحاول من جديد
-    const [requestKey] = useState(() => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`);
+    const { auth } = usePage<PageProps>().props;
+    // مفتاحُ هذه المحاولة لهذا المتجر والمستخدم والطلب — يبقى حتّى يُرى نجاحُها
+    const scope = attemptScope(auth?.user?.businessId, auth?.user?.id, `order:${number}`);
     const due = offer.due ?? 0;
     const form = useForm({
-        request_key: requestKey,
         amount: String(due),
         method: options.methods[0] ?? '',
         bank_account_id: options.accounts.length > 0 ? String(options.accounts[0].id) : '',
@@ -95,6 +99,35 @@ function CollectForm({
     const asked = Number(form.data.amount);
     const excess = Number.isFinite(asked) && due > 0 ? round3(asked - due) : 0;
     const overpaid = excess > 0.0005;
+
+    /*
+     * والحفظ: المفتاحُ من بصمة ما يُرسل فعلًا — المحفوظُ إن طابقت، وجديدٌ إن تغيّرت.
+     * و`confirmNew` جوابُ سؤال الخادم عن تحصيلٍ مطابقٍ بمفتاحٍ آخر. ويُمحى المفتاحُ حين يُرى النجاح.
+     */
+    const repeat = (form.errors as Record<string, string | undefined>).duplicate;
+    const save = (confirmNew: boolean) => {
+        const sent = {
+            amount: Number.isFinite(asked) ? asked.toFixed(3) : String(form.data.amount),
+            method: form.data.method,
+            // وحسابٌ اختير ثمّ رُدَّت الوسيلةُ إلى النقد لا يُرسَل
+            bank_account_id: needsAccount ? form.data.bank_account_id : '',
+            cheque_due_at: isCheque ? form.data.cheque_due_at : '',
+            notes: form.data.notes,
+            // وخيارٌ اختير ثمّ نزل المبلغُ إلى الباقي لا يُرسَل
+            leave_excess: overpaid ? Boolean(form.data.leave_excess) : false,
+            confirm_new: confirmNew,
+        };
+        const requestKey = attemptKey(scope, sent);
+
+        form.transform(() => ({ ...sent, request_key: requestKey }));
+        form.post(route('admin.orders.collectOnDelivery', number), {
+            preserveScroll: true,
+            onSuccess: () => {
+                attemptDone(scope);
+                onDone();
+            },
+        });
+    };
 
     return (
         <Card className="mt-3 space-y-3 p-4" data-testid="cod-form">
@@ -172,21 +205,16 @@ function CollectForm({
                 </div>
             )}
             {form.errors.amount && <p className="text-[12px] text-[#b91c1c]" data-testid="cod-error">{form.errors.amount}</p>}
+            {repeat && (
+                <div data-testid="cod-repeat" className="rounded-[8px] border border-[#fecaca] bg-[#fef2f2] p-3 text-[13px]">
+                    <p>{repeat}</p>
+                    <Button className="mt-2" variant="outline" disabled={form.processing} data-testid="cod-confirm-new" onClick={() => save(true)}>
+                        {t('هذا تحصيل جديد')}
+                    </Button>
+                </div>
+            )}
             <div className="flex gap-2">
-                <Button
-                    disabled={form.processing}
-                    data-testid="cod-save"
-                    onClick={() => {
-                        form.transform((d) => ({
-                            ...d,
-                            bank_account_id: needsAccount ? d.bank_account_id : '',
-                            cheque_due_at: isCheque ? d.cheque_due_at : '',
-                            // وخيارٌ اختير ثمّ نزل المبلغُ إلى الباقي لا يُرسَل
-                            leave_excess: overpaid ? Boolean(d.leave_excess) : false,
-                        }));
-                        form.post(route('admin.orders.collectOnDelivery', number), { preserveScroll: true, onSuccess: onDone });
-                    }}
-                >
+                <Button disabled={form.processing} data-testid="cod-save" onClick={() => save(false)}>
                     {t('سجّل القبض')}
                 </Button>
                 <Button variant="ghost" onClick={onDone}>{t('إلغاء')}</Button>

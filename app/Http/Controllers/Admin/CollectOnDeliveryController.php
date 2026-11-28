@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\CollectionLooksRepeated;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Support\CollectOnDelivery;
@@ -39,6 +40,8 @@ class CollectOnDeliveryController extends Controller
             // مفتاحُ المحاولة — يولد مع النافذة ويبقى معها: ضغطةٌ ثانية تردّ الأولى ولا تكتب
             'request_key' => ['required', 'string', 'max:64'],
             'leave_excess' => ['nullable', 'boolean'],
+            // و«هذا تحصيل جديد» — جوابُ سؤالٍ عن تحصيلٍ مطابقٍ سُجّل قبل قليل بمفتاحٍ آخر
+            'confirm_new' => ['nullable', 'boolean'],
         ], [
             'request_key.required' => __('حدّث الصفحة ثم أعد تسجيل التحصيل.'),
         ], [
@@ -49,6 +52,9 @@ class CollectOnDeliveryController extends Controller
 
         try {
             $payment = CollectOnDelivery::collect($order, auth()->user(), $data);
+        } catch (CollectionLooksRepeated $e) {
+            // كنافذة التحصيل: الرسالةُ على حقلها، والشاشةُ تعرض «هذا تحصيل جديد»
+            throw ValidationException::withMessages(['duplicate' => $e->getMessage()])->status(409);
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['amount' => $e->getMessage()]);
         }

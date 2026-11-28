@@ -16,6 +16,8 @@ import { pageProps } from './setup';
  */
 
 const sent: { url: string; data: Record<string, unknown> }[] = [];
+// وما يردّه الخادم على الحقول — يُبدَّل في الاختبار
+const errors: Record<string, string> = {};
 
 vi.mock('@inertiajs/react', async () => {
     const actual = await vi.importActual<Record<string, unknown>>('@inertiajs/react');
@@ -26,7 +28,7 @@ vi.mock('@inertiajs/react', async () => {
 
         return {
             data,
-            errors: {} as Record<string, string>,
+            errors,
             processing: false,
             setData: (key: string, value: unknown) => setData((d) => ({ ...d, [key]: value })),
             transform: (fn: (d: Record<string, unknown>) => Record<string, unknown>) => {
@@ -48,6 +50,8 @@ const offer = (over = {}) => ({ may: true, refusal: null, due: 15, invoice: 'CIN
 describe('قبض عند التسليم', () => {
     beforeEach(() => {
         sent.length = 0;
+        for (const k of Object.keys(errors)) delete errors[k];
+        globalThis.sessionStorage?.clear();
     });
 
     it('من لا يقبضه يُقال له لماذا — ولا زرّ', () => {
@@ -93,8 +97,11 @@ describe('قبض عند التسليم', () => {
         await userEvent.click(screen.getByTestId('cod-leave-excess-box'));
         await userEvent.click(screen.getByTestId('cod-save'));
         expect(sent[1].data.leave_excess).toBe(true);
-        expect(sent[1].data.amount).toBe('20');
-        expect(sent[1].data.request_key).toBe(sent[0].data.request_key);
+        expect(sent[1].data.amount).toBe('20.000');
+        // مدخلاتٌ أخرى عمليّةٌ أخرى بمفتاحٍ آخر — والمدخلاتُ نفسُها بالمفتاح نفسِه
+        expect(sent[1].data.request_key).not.toBe(sent[0].data.request_key);
+        await userEvent.click(screen.getByTestId('cod-save'));
+        expect(sent[2].data.request_key).toBe(sent[1].data.request_key);
         expect(String(sent[0].data.request_key).length).toBeGreaterThan(8);
     });
 
@@ -105,5 +112,15 @@ describe('قبض عند التسليم', () => {
 
         expect(sent[0].data.method).toBe('نقدي');
         expect(sent[0].data.bank_account_id).toBe('');
+    });
+
+    it('تحصيلٌ مطابقٌ بمفتاحٍ آخر: يُقال ما سُجّل، و«هذا تحصيل جديد» يُرسل التأكيد', async () => {
+        errors.duplicate = 'سُجّل قبل قليل تحصيلٌ مطابق';
+        render(<CollectOnDeliveryButton number="WEB-9" offer={offer()} options={options} m={m} />);
+        await userEvent.click(screen.getByTestId('cod-open'));
+
+        expect(screen.getByTestId('cod-repeat')).toHaveTextContent('سُجّل قبل قليل');
+        await userEvent.click(screen.getByTestId('cod-confirm-new'));
+        expect(sent[0].data.confirm_new).toBe(true);
     });
 });

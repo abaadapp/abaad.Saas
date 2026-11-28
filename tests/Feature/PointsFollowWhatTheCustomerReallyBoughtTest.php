@@ -559,7 +559,7 @@ class PointsFollowWhatTheCustomerReallyBoughtTest extends TestCase
      */
     public function test_a_code_rollback_to_the_old_points_rule_is_barred(): void
     {
-        $migration = '2026_12_08_090000_a_credit_note_says_how_it_moved_points';
+        $migration = '2026_12_15_090000_a_credit_note_says_how_it_moved_points';
         $this->assertMatchesRegularExpression('/^'.$migration.' \S.*#292/m', (string) file_get_contents(base_path('deploy/rollback-barriers.txt')));
         $this->assertFileExists(base_path('database/migrations/'.$migration.'.php'));
         $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('customer_credit_notes', 'points_rule'));

@@ -15,6 +15,7 @@ import { Card } from '@/Components/ui/card';
 import { Input } from '@/Components/ui/input';
 import { Select } from '@/Components/Field';
 import { CHEQUE } from '@/lib/cheques';
+import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import { money } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -589,19 +590,19 @@ export function PayForm({
     onDone: () => void;
 }) {
     const t = useTranslate();
-    /*
-     * ومفتاحُ هذه المحاولة — يولد مع النافذة ويبقى معها حتّى تُغلق.
-     *
-     * ضغطةٌ ثانية، أو إعادةُ إرسالٍ بعد ردٍّ ضاع، تحمله نفسَه: فيردّ الخادمُ
-     * التحصيلَ الأوّل ولا يكتب غيرَه. ونافذةٌ تُفتح من جديد تحاول من جديد.
-     */
-    const [requestKey] = useState(() => globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`);
-    const { context } = usePage<PageProps>().props;
+    const { context, auth } = usePage<PageProps>().props;
     const m = (v: number) => money(v, context!.currency);
+    /*
+     * ومفتاحُ هذه المحاولة — يبقى حتّى يُرى نجاحُها، لا حتّى تُغلق النافذة.
+     *
+     * كان يولد مع النافذة: فإغلاقُها وفتحُها أو تحديثُ الصفحة بعد ردٍّ ضاع يولّد
+     * مفتاحًا جديدًا، فتحصيلٌ جزئيٌّ يُعاد يُكتب ثانيةً. صار في ذاكرة الجلسة لهذا
+     * المتجر والمستخدم والفاتورة مع بصمة المدخلات (`lib/collection-attempt`).
+     */
+    const scope = attemptScope(auth?.user?.businessId, auth?.user?.id, `invoice:${invoice.id}`);
     const form = useForm({
         customer_id: String(invoice.customer_id),
         customer_invoice_id: String(invoice.id),
-        request_key: requestKey,
         // وتركُ الزائد رصيدًا لا يُختار وحدَه — يختاره من رأى المستحقَّ والزائد
         leave_excess: false,
         amount: String(invoice.outstanding),
@@ -642,6 +643,48 @@ export function PayForm({
     const asked = Number(form.data.amount);
     const excess = Number.isFinite(asked) && invoice.outstanding > 0 ? round3(asked - invoice.outstanding) : 0;
     const overpaid = excess > 0.0005;
+
+    /*
+     * والحفظ: المفتاحُ من بصمة ما يُرسل فعلًا — المحفوظُ إن طابقت، وجديدٌ إن تغيّرت.
+     *
+     * و`confirmNew` جوابُ سؤال الخادم عن تحصيلٍ مطابقٍ بمفتاحٍ آخر: «هذا تحصيل جديد»
+     * عمليّةٌ أخرى ببصمةٍ أخرى. ويُمحى المفتاحُ حين يُرى النجاح — لا قبله.
+     */
+    const repeat = (form.errors as Record<string, string | undefined>).duplicate;
+    const save = (confirmNew: boolean) => {
+        const sent = {
+            customer_id: form.data.customer_id,
+            customer_invoice_id: form.data.customer_invoice_id,
+            amount: Number.isFinite(asked) ? asked.toFixed(3) : String(form.data.amount),
+            method: form.data.method,
+            // وحسابٌ اختير ثمّ رُدَّت الوسيلةُ إلى النقد لا يُرسَل
+            bank_account_id: needsAccount ? form.data.bank_account_id : '',
+            occurred_at: form.data.occurred_at,
+            external_reference: form.data.external_reference,
+            // واستحقاقٌ كُتب ثمّ رُدَّت الوسيلةُ إلى غير الشيك لا يُرسَل
+            cheque_due_at: isCheque ? form.data.cheque_due_at : '',
+            // وخيارٌ اختير ثمّ نزل المبلغُ إلى الباقي لا يُرسَل
+            leave_excess: overpaid ? Boolean(form.data.leave_excess) : false,
+            confirm_new: confirmNew,
+        };
+        const requestKey = attemptKey(scope, sent);
+
+        form.transform((d) => ({
+            ...d,
+            bank_account_id: sent.bank_account_id,
+            cheque_due_at: sent.cheque_due_at,
+            leave_excess: sent.leave_excess,
+            confirm_new: confirmNew,
+            request_key: requestKey,
+        }));
+        form.post('/admin/customer-payments', {
+            preserveScroll: true,
+            onSuccess: () => {
+                attemptDone(scope);
+                onDone();
+            },
+        });
+    };
 
     return (
         <Card className="mb-4 flex flex-wrap items-end gap-3 p-4">
@@ -735,21 +778,15 @@ export function PayForm({
                     )}
                 </div>
             )}
-            <Button
-                disabled={form.processing}
-                onClick={() => {
-                    // وحسابٌ اختير ثمّ رُدَّت الوسيلةُ إلى النقد لا يُرسَل
-                    form.transform((d) => ({
-                        ...d,
-                        bank_account_id: needsAccount ? d.bank_account_id : '',
-                        // واستحقاقٌ كُتب ثمّ رُدَّت الوسيلةُ إلى غير الشيك لا يُرسَل
-                        cheque_due_at: isCheque ? d.cheque_due_at : '',
-                        // وخيارٌ اختير ثمّ نزل المبلغُ إلى الباقي لا يُرسَل
-                        leave_excess: overpaid ? Boolean(d.leave_excess) : false,
-                    }));
-                    form.post('/admin/customer-payments', { preserveScroll: true, onSuccess: onDone });
-                }}
-            >
+            {repeat && (
+                <div data-testid="repeat-warning" className="basis-full rounded-[8px] border border-[#fecaca] bg-[#fef2f2] p-3 text-[13px]">
+                    <p>{repeat}</p>
+                    <Button className="mt-2" variant="outline" disabled={form.processing} onClick={() => save(true)}>
+                        {t('هذا تحصيل جديد')}
+                    </Button>
+                </div>
+            )}
+            <Button disabled={form.processing} onClick={() => save(false)}>
                 {t('حفظ التحصيل')}
             </Button>
         </Card>

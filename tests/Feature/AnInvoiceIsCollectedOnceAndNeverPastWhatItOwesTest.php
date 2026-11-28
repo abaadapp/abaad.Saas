@@ -32,6 +32,9 @@ use App\Support\Permissions;
 use App\Support\Receivables;
 use App\Support\Store\Paymob;
 use App\Support\Store\WebCheckout;
+use App\Models\CustomerInvoicePreparation;
+use App\Models\PrintJob;
+use App\Support\CustomerInvoicePreparations;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -775,10 +778,10 @@ class AnInvoiceIsCollectedOnceAndNeverPastWhatItOwesTest extends TestCase
         $this->collectWith($invoice, (string) Str::uuid(), [], 5)->assertSessionHasNoErrors();
         $this->assertSame(10.0, $invoice->fresh()->outstanding());
 
-        // ومن لم يُقيَّد بفرعٍ (المالك) يحصّلها ولو حُذف فرعُها
+        // ومن لم يُقيَّد بفرعٍ (المالك) يحصّلها ولو حُذف فرعُها — وخمسةٌ ثانيةٌ بعد قليلٍ يؤكّدها
         $here->delete();
         $this->actingAs($this->owner);
-        $this->collectWith($invoice, (string) Str::uuid(), [], 5)->assertSessionHasNoErrors();
+        $this->collectWith($invoice, (string) Str::uuid(), ['confirm_new' => '1'], 5)->assertSessionHasNoErrors();
         $this->assertSame(5.0, $invoice->fresh()->outstanding());
     }
 
@@ -866,5 +869,410 @@ class AnInvoiceIsCollectedOnceAndNeverPastWhatItOwesTest extends TestCase
         $this->collectWith($invoice, (string) Str::uuid(), ['leave_excess' => '1'], 25)->assertSessionHasNoErrors();
         $this->assertSame(0.0, $this->books($invoice)['credit']);
         $this->assertSame(0.0, $invoice->fresh()->outstanding());
+    }
+
+    /* ═══════════════ شروط النشر · ردٌّ ضاع، وتحديث، ونافذةٌ أُغلقت ثمّ فُتحت ═══════════════ */
+
+    /** سُئل عن تحصيلٍ سابقٍ مطابق: الرسالةُ تسمّيه برقمه ووقته ومن سجّله، ولا يُكتب شيء */
+    private function askedAbout(TestResponse $response, CustomerPayment $earlier, string $who): void
+    {
+        $response->assertSessionHasErrors('duplicate');
+        $msg = (string) session('errors')->first('duplicate');
+        $this->assertStringContainsString($earlier->number, $msg);
+        $this->assertStringContainsString(Carbon::parse($earlier->created_at)->timezone(config('app.timezone'))->format('H:i'), $msg);
+        $this->assertStringContainsString($who, $msg);
+        $this->assertStringContainsString('هذا تحصيل جديد', $msg);
+    }
+
+    private function notAsked(TestResponse $response): void
+    {
+        $response->assertSessionHasNoErrors();
+        $this->assertStringNotContainsString('سُجّل من قبل', (string) (session('toast')['msg'] ?? ''));
+    }
+
+    /**
+     * عشرةٌ من خمسةٍ وعشرين نجحت وضاع ردُّها — فلا تُكتب ثانيةً دون علم الموظّف.
+     *
+     * من النافذة نفسِها بعد إغلاقها وفتحها أو تحديث الصفحة: المفتاحُ محفوظٌ في الجلسة
+     * حتّى يُرى النجاح، فيردّ الخادمُ الأولى. ومن تبويبٍ آخر أو جهازٍ آخر أو بعد مسح
+     * الذاكرة — مفتاحٌ جديد: يُسأل بما سُجّل ومتى وبيد من، ولا يُكتب حتّى يؤكَّد.
+     */
+    public function test_a_partial_collection_whose_reply_was_lost_is_never_written_twice_unknowingly(): void
+    {
+        $invoice = $this->invoice();
+        $key = (string) Str::uuid();
+        $this->collectWith($invoice, $key)->assertSessionHasNoErrors();
+        $first = CustomerPayment::where('request_key', $key)->sole();
+        $once = $this->books($invoice);
+        $this->assertSame(15.0, $once['left']);
+
+        $this->collectWith($invoice, $key)->assertSessionHasNoErrors()
+            ->assertSessionHas('toast', fn ($t) => str_contains($t['msg'], 'سُجّل من قبل'));
+        $this->assertSame($once, $this->books($invoice));
+
+        Carbon::setTestNow(now()->addMinutes(3));
+        $this->askedAbout($this->collectWith($invoice, (string) Str::uuid()), $first, 'المالك');
+        $this->assertSame($once, $this->books($invoice), 'المفتاحُ الجديد كتب العشرةَ ثانيةً');
+
+        $this->postJson(route('admin.customerPayments.store'), [
+            'request_key' => (string) Str::uuid(), 'customer_id' => $invoice->customer_id,
+            'customer_invoice_id' => $invoice->id, 'amount' => 10, 'method' => 'نقدي',
+        ])->assertStatus(409)->assertJsonValidationErrors('duplicate');
+        $this->assertSame($once, $this->books($invoice));
+
+        $this->notAsked($this->collectWith($invoice, (string) Str::uuid(), ['confirm_new' => '1']));
+        $after = $this->books($invoice);
+        $this->assertSame(2, $after['payments']);
+        $this->assertSame(5.0, $after['left']);
+        $this->assertSame(20.0, $after['cash']);
+        $this->assertSame(0.0, $after['credit']);
+        $this->assertSame(0.0, $after['balanced']);
+        foreach (['revenue', 'boutique_payable', 'boutique_dues', 'points', 'stock', 'transactions'] as $k) {
+            $this->assertSame($once[$k], $after[$k], "التحصيلُ حرّك {$k}");
+        }
+    }
+
+    /**
+     * والتحصيلُ الجزئيُّ الجديد لا يُمنع: مبلغٌ آخر، أو فاتورةٌ أخرى، أو وسيلةٌ أخرى، أو
+     * دفعةٌ على الحساب — ليست هي، فتُكتب بلا سؤال. والمبلغُ نفسُه بالوسيلة نفسِها على
+     * الفاتورة نفسِها خلال عشر دقائق يُسأل ويُؤكَّد، وبعدها لا يُسأل.
+     */
+    public function test_a_new_partial_collection_is_never_blocked_and_only_the_same_one_is_asked_within_ten_minutes(): void
+    {
+        $invoice = $this->invoice();
+        $other = $this->invoice();
+        $this->notAsked($this->collectWith($invoice, (string) Str::uuid(), [], 2));
+        $first = CustomerPayment::latest('id')->firstOrFail();
+
+        $this->notAsked($this->collectWith($invoice, (string) Str::uuid(), [], 3));
+        $this->notAsked($this->collectWith($other, (string) Str::uuid(), [], 2));
+        $this->notAsked($this->collectWith($invoice, (string) Str::uuid(), ['method' => 'بطاقة'], 2));
+        $this->notAsked($this->collectWith($invoice, (string) Str::uuid(), ['method' => 'تحويل', 'bank_account_id' => $this->bank->id], 2));
+        $this->notAsked($this->post(route('admin.customerPayments.store'), [
+            'request_key' => (string) Str::uuid(), 'customer_id' => $this->company->id, 'amount' => 2, 'method' => 'نقدي',
+        ]));
+        $this->assertSame(6, CustomerPayment::count());
+
+        $before = $this->books($invoice);
+        $this->askedAbout($this->collectWith($invoice, (string) Str::uuid(), [], 2), $first, 'المالك');
+        $this->assertSame($before, $this->books($invoice));
+        $this->notAsked($this->collectWith($invoice, (string) Str::uuid(), ['confirm_new' => '1'], 2));
+        $confirmed = CustomerPayment::latest('id')->firstOrFail();
+
+        Carbon::setTestNow(Carbon::parse($confirmed->created_at)->addSeconds(CustomerPayments::REPEAT_WINDOW_SECONDS - 1));
+        $this->askedAbout($this->collectWith($invoice, (string) Str::uuid(), [], 2), $confirmed, 'المالك');
+        Carbon::setTestNow(Carbon::parse($confirmed->created_at)->addSeconds(CustomerPayments::REPEAT_WINDOW_SECONDS + 1));
+        $this->notAsked($this->collectWith($invoice, (string) Str::uuid(), [], 2));
+
+        $this->assertSame(8, CustomerPayment::count());
+        $this->assertSame(0.0, $this->books()['balanced']);
+    }
+
+    /** وما أُلغي أو ارتدّ لا يُسأل عنه — لم يدخل مالُه */
+    public function test_a_cancelled_or_bounced_earlier_collection_is_not_asked_about(): void
+    {
+        $invoice = $this->invoice();
+        $this->collectWith($invoice, (string) Str::uuid())->assertSessionHasNoErrors();
+        CustomerPayments::cancel(CustomerPayment::latest('id')->firstOrFail(), 'سُجّل خطأً', $this->owner->id);
+        $this->notAsked($this->collectWith($invoice, (string) Str::uuid()));
+
+        $this->collectWith($invoice, (string) Str::uuid(), ['method' => 'شيك'], 15)->assertSessionHasNoErrors();
+        Cheques::bounce(CustomerPayment::latest('id')->firstOrFail(), 'رصيدٌ غير كافٍ', $this->owner->id);
+        $this->notAsked($this->collectWith($invoice, (string) Str::uuid(), ['method' => 'شيك'], 15));
+
+        $books = $this->books($invoice);
+        $this->assertSame(0.0, $books['left']);
+        $this->assertSame(10.0, $books['cash']);
+        $this->assertSame(15.0, $books['cheques']);
+        $this->assertSame(0.0, $books['credit']);
+        $this->assertSame(0.0, $books['balanced']);
+    }
+
+    /** وموظّفان على جهازين يحصّلان العشرةَ نفسَها: يُسأل الثاني باسم الأوّل */
+    public function test_a_second_collector_on_another_device_is_asked_with_the_first_collectors_name(): void
+    {
+        $invoice = $this->invoice();
+        $this->collectWith($invoice, (string) Str::uuid())->assertSessionHasNoErrors();
+        $first = CustomerPayment::latest('id')->firstOrFail();
+        $once = $this->books($invoice);
+
+        $clerk = $this->user('accountant');
+        $this->actingAs($clerk);
+        $this->askedAbout($this->collectWith($invoice, (string) Str::uuid()), $first, 'المالك');
+        $this->assertSame($once, $this->books($invoice));
+
+        $this->notAsked($this->collectWith($invoice, (string) Str::uuid(), ['confirm_new' => '1']));
+        $this->assertSame((int) $clerk->id, (int) CustomerPayment::latest('id')->firstOrFail()->created_by);
+        $this->assertSame(5.0, $invoice->fresh()->outstanding());
+    }
+
+    /**
+     * والتأكيدُ لا يتجاوز شيئًا غيرَ السؤال.
+     *
+     * السقفُ قائم (وتركُ الزائد وحده يتجاوزه رصيدًا)، والمفتاحُ قائم (المفتاحُ والتأكيدُ
+     * نفسُهما يردّان الأوّل)، والصلاحيةُ والفرعُ قائمان.
+     */
+    public function test_confirming_a_new_collection_keeps_the_cap_the_key_the_permission_and_the_branch(): void
+    {
+        $invoice = $this->invoice();
+        $this->collectWith($invoice, (string) Str::uuid())->assertSessionHasNoErrors();
+        $once = $this->books($invoice);
+
+        $this->refusedWith($this->collectWith($invoice, (string) Str::uuid(), ['confirm_new' => '1'], 16), '15.000');
+        $this->assertSame($once, $this->books($invoice));
+
+        $key = (string) Str::uuid();
+        $this->collectWith($invoice, $key, ['confirm_new' => '1'])->assertSessionHasNoErrors();
+        $twice = $this->books($invoice);
+        $this->collectWith($invoice, $key, ['confirm_new' => '1'])->assertSessionHasNoErrors()
+            ->assertSessionHas('toast', fn ($t) => str_contains($t['msg'], 'سُجّل من قبل'));
+        $this->refusedWith($this->collectWith($invoice, $key), 'بتفاصيل أخرى');
+        $this->assertSame($twice, $this->books($invoice));
+        $this->assertSame(5.0, $twice['left']);
+
+        $this->refusedWith($this->collectWith($invoice, (string) Str::uuid(), ['confirm_new' => '1']), '5.000');
+        $this->collectWith($invoice, (string) Str::uuid(), ['confirm_new' => '1', 'leave_excess' => '1'])->assertSessionHasNoErrors();
+        $last = $this->books($invoice);
+        $this->assertSame(0.0, $last['left']);
+        $this->assertSame(5.0, $last['credit']);
+        $this->assertSame(30.0, $last['cash']);
+        foreach (['revenue', 'boutique_payable', 'boutique_dues', 'points', 'stock', 'transactions'] as $k) {
+            $this->assertSame($once[$k], $last[$k], "التحصيلُ حرّك {$k}");
+        }
+
+        $branchInvoice = $this->invoice();
+        $here = Branch::where('business_id', $this->shop->id)->firstOrFail();
+        $branchInvoice->forceFill(['branch_id' => $here->id])->save();
+        $before = $this->books();
+
+        $this->actingAs($this->user('accountant', ['dashboard', 'finance']));
+        $this->collectWith($branchInvoice, (string) Str::uuid(), ['confirm_new' => '1'])->assertForbidden();
+
+        $away = $this->user('accountant');
+        $away->branches()->attach(Branch::create(['business_id' => $this->shop->id, 'name' => 'صحار'])->id);
+        $this->actingAs($away);
+        $this->refusedWith($this->collectWith($branchInvoice, (string) Str::uuid(), ['confirm_new' => '1']), 'فرعٍ لست مُسنَدًا إليه');
+        $this->assertSame($before, $this->books());
+    }
+
+    /** والدفعةُ المقدّمة نفسُها بمفتاحٍ آخر يُسأل عنها — والمقدّمةُ بوسيلةٍ أخرى لا */
+    public function test_an_advance_repeated_with_another_key_is_asked_and_may_be_confirmed(): void
+    {
+        $advance = fn (array $extra = []) => $this->post(route('admin.customerPayments.store'), $extra + [
+            'request_key' => (string) Str::uuid(), 'customer_id' => $this->company->id, 'amount' => 40, 'method' => 'نقدي',
+        ]);
+        $advance()->assertSessionHasNoErrors();
+        $first = CustomerPayment::latest('id')->firstOrFail();
+        $once = $this->books();
+
+        $this->askedAbout($advance(), $first, 'المالك');
+        $this->assertSame($once, $this->books());
+        $this->notAsked($advance(['method' => 'تحويل', 'bank_account_id' => $this->bank->id]));
+        $this->notAsked($advance(['confirm_new' => '1']));
+
+        $books = $this->books();
+        $this->assertSame(120.0, $books['credit']);
+        $this->assertSame(80.0, $books['cash']);
+        $this->assertSame(40.0, $books['bank']);
+        $this->assertSame(-120.0, $books['receivable']);
+        $this->assertSame(0.0, $books['balanced']);
+    }
+
+    /* ═══════════════ شروط النشر · كلُّ متجرٍ في عزلته ═══════════════ */
+
+    /** @return array{0: Business, 1: User, 2: Customer, 3: CustomerInvoice} */
+    private function neighbour(): array
+    {
+        $shop = Business::create(['name' => 'متجر الجار', 'type' => 'عام', 'status' => 'نشط', 'site_slug' => 'r16next', 'tier' => 'gold']);
+        Currency::create(['business_id' => $shop->id, 'code' => 'OMR', 'name' => 'ريال', 'symbol' => 'ر.ع', 'rate' => 1, 'is_base' => true, 'active' => true]);
+        Ledger::seedChart($shop->id);
+        Branch::create(['business_id' => $shop->id, 'name' => 'الرئيسي']);
+        Setting::create(['business_id' => $shop->id, 'key' => 'vat_enabled', 'value' => '0']);
+        $owner = $this->user('admin', null, $shop);
+        $customer = Customer::create(['business_id' => $shop->id, 'name' => 'زبون الجار', 'phone' => '93333334', 'allow_credit_sales' => true, 'language' => 'ar']);
+        $item = Product::create(['business_id' => $shop->id, 'name' => 'كرسي', 'price' => 25, 'cost' => 4, 'quantity' => 10, 'alert_qty' => 0, 'active' => true, 'published' => true]);
+        $invoice = CustomerInvoices::issue(CustomerInvoices::create($shop->id, $customer, ['issued_at' => '2027-02-10'], [
+            ['product_id' => $item->id, 'description' => 'كرسي', 'quantity' => 1, 'unit_price' => 25],
+        ], $owner->id), $owner->id);
+
+        return [$shop, $owner, $customer, $invoice];
+    }
+
+    /**
+     * والسؤالُ والمفتاحُ والفاتورةُ والعميلُ في متجرهم وحده.
+     *
+     * متجرٌ آخر يحصّل العشرةَ نفسَها في الدقيقة نفسِها — لا يُسأل عن تحصيلنا ولا يقرؤه.
+     * وفاتورةٌ أو عميلٌ من متجرٍ آخر يُردّان، ولا يُكتب شيءٌ في أيّ المتجرين، ولا تذكر
+     * الرسالةُ تحصيلًا من غير متجر الطالب.
+     */
+    public function test_another_shop_is_never_asked_about_our_collection_and_never_reaches_our_invoice_or_customer(): void
+    {
+        $invoice = $this->invoice();
+        $this->collectWith($invoice, (string) Str::uuid())->assertSessionHasNoErrors();
+        $ours = $this->books($invoice);
+
+        [$shop2, $owner2, $customer2, $invoice2] = $this->neighbour();
+        $this->actingAs($owner2);
+        $this->notAsked($this->collectWith($invoice2, (string) Str::uuid()));
+        $this->assertSame(1, CustomerPayment::where('business_id', $shop2->id)->count());
+        $count = CustomerPayment::count();
+
+        $response = $this->post(route('admin.customerPayments.store'), [
+            'request_key' => (string) Str::uuid(), 'customer_id' => $customer2->id,
+            'customer_invoice_id' => $invoice->id, 'amount' => 10, 'method' => 'نقدي', 'confirm_new' => '1',
+        ]);
+        $this->refusedWith($response, 'ليست من فواتير متجرك');
+        $this->assertStringNotContainsString('RCPT-', (string) session('errors')->first('amount'));
+
+        $this->post(route('admin.customerPayments.store'), [
+            'request_key' => (string) Str::uuid(), 'customer_id' => $this->company->id,
+            'customer_invoice_id' => $invoice->id, 'amount' => 10, 'method' => 'نقدي',
+        ])->assertSessionHasErrors('customer_id');
+
+        $this->postJson(route('admin.customerPayments.store'), [
+            'request_key' => (string) Str::uuid(), 'customer_id' => $customer2->id,
+            'customer_invoice_id' => $invoice->id, 'amount' => 10, 'method' => 'نقدي', 'leave_excess' => true,
+        ])->assertStatus(422);
+
+        $this->assertSame($count, CustomerPayment::count(), 'كُتب تحصيلٌ عبر حدود المتجر');
+        $this->assertSame($ours, $this->books($invoice), 'مسّ متجرُ الجار دفاترَنا');
+    }
+
+    /* ═══════════════ شروط النشر · كلُّ أبواب التحصيل وكلُّ وسيلة ═══════════════ */
+
+    /** والصندوقُ لا يُسأل: زبونان يشتريان الشيءَ نفسَه بيعتان — وإعادةُ إرسال البيعة واحدة */
+    public function test_two_customers_buying_the_same_thing_at_the_till_are_two_sales_and_a_resent_one_is_one(): void
+    {
+        $other = Customer::create(['business_id' => $this->shop->id, 'name' => 'زبون ثانٍ', 'phone' => '92222223', 'allow_credit_sales' => true, 'language' => 'ar']);
+        $sale = fn (string $uuid, ?int $customer, string $method, array $extra = []) => $this->postJson('/pos/checkout', $extra + [
+            'items' => [['id' => $this->vase->id, 'name' => 'مزهرية', 'qty' => 1, 'price' => 10]],
+            'payment_method' => $method, 'client_uuid' => $uuid, 'customer_id' => $customer,
+        ])->assertOk();
+
+        $sale('r16-a', $this->company->id, 'نقدي', ['credit' => true, 'paid_now' => 4]);
+        $sale('r16-b', $other->id, 'نقدي', ['credit' => true, 'paid_now' => 4]);
+        $sale('r16-a', $this->company->id, 'نقدي', ['credit' => true, 'paid_now' => 4]);
+        $this->assertSame(2, Order::where('business_id', $this->shop->id)->count(), 'زبونان بيعتان، والإعادةُ واحدة');
+        $this->assertSame(2, CustomerPayment::count(), 'دفعتا البيعتين — لا سؤالَ في الصندوق ولا تكرار');
+
+        $sale('r16-card', null, 'بطاقة');
+        $sale('r16-card', null, 'بطاقة');
+        $sale('r16-card-2', null, 'بطاقة');
+        $this->assertSame(4, Order::where('business_id', $this->shop->id)->count());
+        $this->assertSame(96, (int) $this->vase->fresh()->quantity);
+        $this->assertSame(0.0, $this->books()['balanced']);
+    }
+
+    /** والبطاقةُ في نافذة التحصيل تدخل البنكَ مرّةً واحدة ولو أُعيدت */
+    public function test_a_card_collection_enters_the_bank_once(): void
+    {
+        $invoice = $this->invoice();
+        $key = (string) Str::uuid();
+        $this->collectWith($invoice, $key, ['method' => 'بطاقة'], 25)->assertSessionHasNoErrors();
+        $this->collectWith($invoice, $key, ['method' => 'بطاقة'], 25)->assertSessionHasNoErrors();
+        $this->refusedWith($this->collectWith($invoice, (string) Str::uuid(), ['method' => 'بطاقة'], 25), 'مدفوعة بالكامل');
+
+        $books = $this->books($invoice);
+        $this->assertSame(1, $books['payments']);
+        $this->assertSame(25.0, $books['bank']);
+        $this->assertSame(0.0, $books['cash']);
+        $this->assertSame(0.0, $books['left']);
+        $this->assertSame(0.0, $books['credit']);
+    }
+
+    /** والتحصيلُ عند الإصدار مرّةً واحدة: النموذجُ نفسُه مرّتين ورقةٌ وإيصال — ولا يُسأل */
+    public function test_collecting_at_issue_is_written_once_per_form_and_is_not_asked_about(): void
+    {
+        $issue = fn (string $token) => $this->post(route('admin.customerInvoices.store'), [
+            'customer_id' => $this->company->id, 'payment_method' => 'نقدي', 'issued_at' => '2027-02-10',
+            'items' => [['product_id' => $this->vase->id, 'description' => 'مزهرية', 'quantity' => 1, 'unit_price' => 10, 'tax_rate' => 0]],
+            'paid_amount' => 10, 'issue' => true, 'form_token' => $token,
+        ])->assertSessionHasNoErrors();
+
+        $issue('r16-form-1');
+        $issue('r16-form-1');
+        $this->assertSame(1, CustomerInvoice::where('business_id', $this->shop->id)->count());
+        $this->assertSame(1, CustomerPayment::count());
+
+        $issue('r16-form-2');
+        $this->assertSame(2, CustomerInvoice::where('business_id', $this->shop->id)->count(), 'فاتورةٌ ثانيةٌ بنموذجٍ آخر سُئل عنها');
+        $this->assertSame(2, CustomerPayment::count());
+        $books = $this->books();
+        $this->assertSame(20.0, $books['cash']);
+        $this->assertSame(0.0, $books['receivable']);
+        $this->assertSame(0.0, $books['balanced']);
+    }
+
+    /** والشيكُ: تحت التحصيل، ثمّ يُصرف مرّةً واحدة — وصرفٌ ثانٍ يُردّ */
+    public function test_a_cheque_collected_at_the_window_clears_into_the_bank_once(): void
+    {
+        $invoice = $this->invoice();
+        $this->collectWith($invoice, (string) Str::uuid(), ['method' => 'شيك', 'cheque_due_at' => '2027-03-01'], 25)->assertSessionHasNoErrors();
+        $cheque = CustomerPayment::latest('id')->firstOrFail();
+        $this->assertSame(Cheques::PENDING, $cheque->cheque_status);
+        $this->assertSame(25.0, $this->books($invoice)['cheques']);
+
+        $this->post(route('admin.finance.cheques.clear', $cheque->id), ['bank_account_id' => $this->bank->id])->assertSessionHasNoErrors();
+        $cleared = $this->books($invoice);
+        $this->post(route('admin.finance.cheques.clear', $cheque->id), ['bank_account_id' => $this->bank->id]);
+
+        $this->assertSame($cleared, $this->books($invoice), 'صُرف الشيكُ مرّتين');
+        $this->assertSame(0.0, $cleared['cheques']);
+        $this->assertSame(25.0, $cleared['bank']);
+        $this->assertSame(0.0, $cleared['left']);
+        $this->assertSame(0.0, $cleared['receivable']);
+    }
+
+    /* ═══════════════ شروط النشر · لوحةُ التجهيز ونقاطُ الولاء ═══════════════ */
+
+    /**
+     * والتحصيلُ من النافذة — وتركُ الزائد معه — لا يمنح نقاطًا، ولا يغيّر لوحةَ التجهيز.
+     *
+     * فاتورةٌ طُلب تجهيزُها تظهر على اللوحة مرّةً حين تُسدَّد، بإجماليّها لا بما دُفع
+     * فيها، «مدفوعة» «بتحصيل مسجَّل» — بالتحصيل المضبوط أو بترك الزائد سواء. والإعادةُ
+     * لا تُظهرها ثانيةً. والولاءُ مفتوحٌ للمتجر، والنقاطُ تبقى صفرًا: تُكسب برابط الدفع وحده.
+     */
+    public function test_a_window_collection_and_its_left_excess_award_no_points_and_do_not_change_the_board(): void
+    {
+        foreach (['loyalty_enabled' => '1', 'loyalty_earn_rate' => '5'] as $k => $v) {
+            Setting::create(['business_id' => $this->shop->id, 'key' => $k, 'value' => $v]);
+        }
+        $this->shop->forceFill(['customer_invoice_preparation_enabled' => true])->save();
+        $branch = Branch::where('business_id', $this->shop->id)->firstOrFail();
+        $prep = fn (CustomerInvoice $i) => CustomerInvoicePreparations::save($i, [
+            'enabled' => true, 'fulfillment_type' => 'pickup', 'branch_id' => $branch->id,
+            'scheduled_for' => '2027-02-11 16:00', 'recipient_name' => null, 'recipient_phone' => null,
+            'delivery_address' => null, 'delivery_notes' => null, 'internal_notes' => null,
+        ], $this->owner->id);
+
+        $excess = $this->invoice();
+        $exact = $this->invoice();
+        $prep($excess);
+        $prep($exact);
+
+        $this->collectWith($excess, (string) Str::uuid())->assertSessionHasNoErrors();
+        $this->assertNull(CustomerInvoicePreparation::where('customer_invoice_id', $excess->id)->value('activated_at'), 'دفعةٌ جزئيّة أظهرتها');
+
+        $key = (string) Str::uuid();
+        $this->collectWith($excess, $key, ['leave_excess' => '1'], 20)->assertSessionHasNoErrors();
+        $this->collectWith($excess, $key, ['leave_excess' => '1'], 20)->assertSessionHasNoErrors();
+        $this->collectWith($exact, (string) Str::uuid(), [], 25)->assertSessionHasNoErrors();
+
+        $paidBy = CustomerPayment::where('request_key', $key)->sole();
+        $rows = CustomerInvoicePreparation::whereIn('customer_invoice_id', [$excess->id, $exact->id])->get()->keyBy('customer_invoice_id');
+        $this->assertSame((int) $paidBy->id, (int) $rows[$excess->id]->activation_payment_id);
+        $this->assertNotNull($rows[$exact->id]->activated_at);
+        $this->assertSame(2, PrintJob::count(), 'ظهرت فاتورةٌ على اللوحة مرّتين');
+
+        $cards = collect($this->withSession(['current_branch' => null])->get(route('admin.preparation.index'))
+            ->assertOk()->viewData('page')['props']['orders'])->keyBy('key');
+        $read = fn (CustomerInvoice $i) => collect($cards['customer-invoice:'.$rows[$i->id]->id])
+            ->only(['total', 'payment_status', 'payment_verified', 'payment_source'])->all();
+        $this->assertSame(['total' => 25.0, 'payment_status' => 'مدفوعة', 'payment_verified' => true, 'payment_source' => 'بتحصيل مسجَّل'], $read($excess));
+        $this->assertSame($read($exact), $read($excess), 'تركُ الزائد غيّر بطاقةَ اللوحة');
+
+        $this->assertSame(0, PointTransaction::count(), 'التحصيلُ من النافذة منح نقاطًا');
+        $this->assertSame(0, (int) $this->company->fresh()->points);
+        $this->assertSame(5.0, $this->books()['credit']);
     }
 }

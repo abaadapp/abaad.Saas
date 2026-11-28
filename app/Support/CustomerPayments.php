@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Exceptions\CollectionLooksRepeated;
 use App\Exceptions\CollectionRefused;
 use App\Models\BankAccount;
 use App\Models\Business;
@@ -114,6 +115,16 @@ final class CustomerPayments
     }
 
     /**
+     * كم يُسأل عن تحصيلٍ مطابقٍ بمفتاحٍ آخر قبل أن يُكتب — عشرُ دقائق.
+     *
+     * المفتاحُ يحرس النافذةَ نفسَها ما بقي التبويب. وهذه للمفتاح الآخر: تبويبٌ آخر، جهازٌ
+     * آخر، ذاكرةٌ مُسحت — وتلك إعاداتٌ تقع في دقائقَ من الأولى، لا بعد ساعة. وبعدها
+     * يكون المطابقُ أقربَ إلى قسطٍ ثانٍ حقيقيّ، وحارسُ الباقي يمنع ما فوق الفاتورة على
+     * كلّ حال. والسؤالُ لا يردّ: ضغطةُ «هذا تحصيل جديد» تكتبه.
+     */
+    public const REPEAT_WINDOW_SECONDS = 600;
+
+    /**
      * تسجيلُ تحصيل.
      *
      * `$allocations` خريطةُ «رقم الفاتورة ⇽ المبلغ». وإن جاءت فارغةً وُزّعت
@@ -142,6 +153,14 @@ final class CustomerPayments
      * وسيلةٌ أو حسابٌ أو شيكٌ أو مرجعٌ آخر، أو مستخدمٌ آخر — يُردّ ولا يُكتب شيء، ولا
      * يُقال رقمُ التحصيل الأوّل: المفتاحُ لا يصير بابًا لقراءة تحصيلِ غيرك ولا لكتابة آخر.
      *
+     * ═══ وتحصيلٌ مطابقٌ بمفتاحٍ آخر يُسأل عنه (`$askBeforeRepeat`) ═══
+     *
+     * لنافذة التحصيل وحدها: مفتاحٌ جديدٌ بالمتجر والعميل والفواتير المسمّاة والمبلغ
+     * بالبيسة والوسيلة نفسِها، وتحصيلٌ بها لم يُلغَ قبل أقلَّ من عشر دقائق — يُردّ
+     * (`CollectionLooksRepeated`) بما سُجّل ومتى وبيد من، ولا يُكتب شيء. و`$confirmedNew`
+     * («هذا تحصيل جديد») يكتبه، وهو في بصمة المفتاح. والصندوقُ وPaymob والتحصيلُ عند
+     * الإصدار لا يُسألون: لكلٍّ حارسُه، وبيعتان متطابقتان لزبونين بيعتان.
+     *
      * ═══ وتركُ الزائد رصيدًا — بطلبٍ صريح ═══
      *
      * `$leaveExcess` مع فاتورةٍ واحدةٍ بعينها: يُخصَّص منها باقيها وحده، ويبقى ما زاد
@@ -161,6 +180,8 @@ final class CustomerPayments
         ?string $requestKey = null,
         bool $exact = false,
         bool $leaveExcess = false,
+        bool $askBeforeRepeat = false,
+        bool $confirmedNew = false,
     ): CustomerPayment {
         $amount = round($amount, 3);
         $requestKey = filled($requestKey) ? mb_substr(trim((string) $requestKey), 0, 64) : null;
@@ -192,7 +213,10 @@ final class CustomerPayments
         }
 
         $fingerprint = $requestKey === null ? null
-            : self::fingerprint($businessId, (int) $customer->id, $amount, $method, $data, $allocations, $leaveExcess, $userId);
+            : self::fingerprint($businessId, (int) $customer->id, $amount, $method, $data, $allocations, $leaveExcess, $userId, $confirmedNew);
+        $signature = $askBeforeRepeat && $requestKey !== null
+            ? self::signature($businessId, (int) $customer->id, $amount, $method, $allocations)
+            : null;
 
         // والمحاولةُ نفسُها كُتبت من قبل — يُردّ ما كُتب ولا يُكتب غيرُه
         if ($requestKey !== null && ($written = self::written($businessId, $requestKey, $fingerprint, $userId))) {
@@ -203,7 +227,7 @@ final class CustomerPayments
          * والكتابةُ في نقطة حفظها (`Contention`): اصطدامٌ بالفهرس الفريد يُميت
          * الكتابةَ وحدَها، ولا يُجهض معاملةً تحيط بها على PostgreSQL.
          */
-        $payment = Contention::attempt(fn () => self::write($businessId, $customer, $amount, $data, $allocations, $method, $bankAccountId, $userId, $requestKey, $exact, $fingerprint, $leaveExcess));
+        $payment = Contention::attempt(fn () => self::write($businessId, $customer, $amount, $data, $allocations, $method, $bankAccountId, $userId, $requestKey, $exact, $fingerprint, $leaveExcess, $signature, $askBeforeRepeat && ! $confirmedNew));
 
         if ($payment !== null) {
             return $payment;
@@ -237,6 +261,7 @@ final class CustomerPayments
         array $allocations,
         bool $leaveExcess,
         ?int $userId,
+        bool $confirmedNew = false,
     ): string {
         $spread = [];
         foreach ($allocations as $invoiceId => $share) {
@@ -259,6 +284,30 @@ final class CustomerPayments
             'auto' => (bool) ($data['auto_allocate'] ?? true),
             'leave_excess' => $leaveExcess,
             'user' => $userId,
+            'confirmed_new' => $confirmedNew,
+        ], JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * توقيعُ التحصيل بلا ما يختلف بين نافذتين — ما يجعل تحصيلين «التحصيلَ نفسَه».
+     *
+     * المتجرُ والعميلُ والفواتيرُ المسمّاة والمبلغُ بالبيسة والوسيلة: لا المستخدمُ ولا
+     * الملاحظةُ ولا المرجعُ ولا التاريخ — فموظّفان على جهازين يحصّلان العشرةَ نفسَها من
+     * العميل نفسِه يُسأل ثانيهما. والسؤالُ تأكيدٌ لا ردّ، فخطأُ «نعم» أرخصُ من خطأِ «لا».
+     *
+     * @param  array<int, float>  $allocations
+     */
+    public static function signature(int $businessId, int $customerId, float $amount, string $method, array $allocations): string
+    {
+        $invoices = array_map('intval', array_keys($allocations));
+        sort($invoices);
+
+        return hash('sha256', json_encode([
+            'business' => $businessId,
+            'customer' => $customerId,
+            'invoices' => $invoices,
+            'amount' => Baisa::of($amount),
+            'method' => $method,
         ], JSON_UNESCAPED_UNICODE));
     }
 
@@ -290,6 +339,20 @@ final class CustomerPayments
         return $payment;
     }
 
+    /** تحصيلٌ لم يُلغَ ولم يرتدّ، بالتوقيع نفسِه، كُتب قبل أقلَّ من نافذة السؤال */
+    private static function repeated(CustomerPayment $payment, string $signature): ?CustomerPayment
+    {
+        return CustomerPayment::where('business_id', $payment->business_id)
+            ->where('customer_id', $payment->customer_id)
+            ->where('request_signature', $signature)
+            ->whereKeyNot($payment->id)
+            ->whereNull('cancelled_at')
+            ->where(fn ($q) => $q->whereNull('cheque_status')->orWhere('cheque_status', '!=', Cheques::BOUNCED))
+            ->where('created_at', '>=', now()->subSeconds(self::REPEAT_WINDOW_SECONDS))
+            ->orderByDesc('id')
+            ->first();
+    }
+
     /**
      * @param  array<string, mixed>  $data
      * @param  array<int, float>  $allocations
@@ -307,13 +370,28 @@ final class CustomerPayments
         bool $exact,
         ?string $fingerprint = null,
         bool $leaveExcess = false,
+        ?string $signature = null,
+        bool $askIfRepeated = false,
     ): CustomerPayment {
-        return DB::transaction(function () use ($businessId, $customer, $amount, $data, $allocations, $method, $bankAccountId, $userId, $requestKey, $exact, $fingerprint, $leaveExcess) {
+        return DB::transaction(function () use ($businessId, $customer, $amount, $data, $allocations, $method, $bankAccountId, $userId, $requestKey, $exact, $fingerprint, $leaveExcess, $signature, $askIfRepeated) {
+            /*
+             * وقفلُ السؤال: المتجرُ ثمّ العميل — بترتيب الصندوق والإشعار والإلغاء.
+             *
+             * صفُّ المتجر يُقفل لرقم التحصيل على كلّ حال (`nextNumber`)؛ ويُقفل هنا أوّلًا
+             * صريحًا، ثمّ صفُّ العميل، ثمّ الفواتير في `allocate`. فنافذتان بمفتاحين للعمليّة
+             * نفسِها في اللحظة نفسِها: الثانيةُ تنتظر حتّى تُثبَّت الأولى، ثمّ تقرؤها فتُسأل.
+             */
+            if ($askIfRepeated) {
+                Business::whereKey($businessId)->lockForUpdate()->first();
+                Customer::whereKey($customer->id)->where('business_id', $businessId)->lockForUpdate()->first();
+            }
+
             $payment = CustomerPayment::create([
                 'business_id' => $businessId,
                 'customer_id' => $customer->id,
                 'request_key' => $requestKey,
                 'request_fingerprint' => $fingerprint,
+                'request_signature' => $signature,
                 'number' => self::nextNumber($businessId),
                 'amount' => $amount,
                 'method' => $method,
@@ -338,6 +416,18 @@ final class CustomerPayments
             ]);
 
             self::allocate($payment, $allocations, (bool) ($data['auto_allocate'] ?? true), $exact, $leaveExcess);
+
+            /*
+             * وتحصيلٌ مطابقٌ بمفتاحٍ آخر قبل قليل — يُسأل عنه، والمعاملةُ تُرجَع بصفّها ورقمها.
+             *
+             * بعد التخصيص لا قبله: فاتورةٌ مدفوعةٌ كلُّها، أو مبلغٌ فوق باقيها، يُردّ بسببه
+             * الأصدق. وصفُّ المتجر مقفولٌ منذ رقم التحصيل (`nextNumber`) حتّى تُثبَّت
+             * المعاملة: فنافذتان بمفتاحين في اللحظة نفسها تقرأ ثانيتُهما الأولى مكتوبة.
+             */
+            if ($askIfRepeated && $signature !== null && ($earlier = self::repeated($payment, $signature))) {
+                throw new CollectionLooksRepeated($earlier);
+            }
+
             self::post($payment, $userId);
 
             Activity::log('created', 'سجّل تحصيلًا '.$payment->number.' من '.$customer->name.' بمبلغ '.$amount, [

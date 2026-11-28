@@ -11782,5 +11782,8 @@
     "المستحق على الفاتورة": "Due on the invoice",
     "الزائد": "Excess",
     "اترك المبلغ الزائد رصيدًا للعميل": "Leave the excess as customer credit",
-    "بدون هذا الخيار يُردّ مبلغٌ أكبر من المتبقي على الفاتورة.": "Without this option, an amount above what is left on the invoice is refused."
+    "بدون هذا الخيار يُردّ مبلغٌ أكبر من المتبقي على الفاتورة.": "Without this option, an amount above what is left on the invoice is refused.",
+    "سُجّل قبل قليل تحصيلٌ مطابق: :n الساعة :time بيد :who — بالمبلغ والوسيلة نفسيهما. لم يُكتب شيء. إن كان هذا تحصيلًا جديدًا فاختر «هذا تحصيل جديد».": "A matching collection was just recorded: :n at :time by :who — same amount and method. Nothing was written. If this is a new collection, choose “This is a new collection”.",
+    "مستخدم": "User",
+    "هذا تحصيل جديد": "This is a new collection"
 }

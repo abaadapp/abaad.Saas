@@ -23,6 +23,13 @@ use Illuminate\Support\Facades\Schema;
  * بالبيسة والوسيلةُ والحسابُ والتاريخُ والشيكُ والمرجعُ والملاحظةُ وتركُ الزائد ومَن
  * سجّل (`CustomerPayments::fingerprint`). المفتاحُ نفسُه بالبصمة نفسِها يردّ الأوّل،
  * وبغيرها يُردّ ولا يُكتب شيء — فلا يصير مفتاحٌ مسروقٌ أو نافذةٌ عُدّلت بابًا لتحصيلٍ آخر.
+ *
+ * ═══ وتحصيلٌ مطابقٌ قبل قليل يُسأل عنه (شروط النشر) ═══
+ *
+ * `request_signature` العمليّةُ بلا ما يختلف بين نافذتين: المتجرُ والعميلُ والفواتيرُ
+ * المسمّاة والمبلغُ بالبيسة والوسيلة. مفتاحٌ جديد — تبويبٌ آخر، جهازٌ آخر، ذاكرةُ
+ * متصفّحٍ مُسحت — بالتوقيع نفسِه خلال عشر دقائق يُسأل «هذا تحصيلٌ جديد؟» قبل أن يُكتب
+ * (`CustomerPayments::REPEAT_WINDOW_SECONDS`). ويُكتب لنافذة التحصيل وحدها.
  */
 return new class extends Migration
 {
@@ -31,6 +38,7 @@ return new class extends Migration
         Schema::table('customer_payments', function (Blueprint $table) {
             $table->string('request_key', 64)->nullable();
             $table->char('request_fingerprint', 64)->nullable();
+            $table->char('request_signature', 64)->nullable();
             $table->unique(['business_id', 'request_key']);
         });
     }
@@ -46,7 +54,7 @@ return new class extends Migration
 
         Schema::table('customer_payments', function (Blueprint $table) {
             $table->dropUnique(['business_id', 'request_key']);
-            $table->dropColumn(['request_key', 'request_fingerprint']);
+            $table->dropColumn(['request_key', 'request_fingerprint', 'request_signature']);
         });
     }
 };

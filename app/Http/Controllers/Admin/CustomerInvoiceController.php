@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\CollectionLooksRepeated;
 use App\Http\Controllers\Controller;
 use App\Models\Addon;
 use App\Models\BankAccount;
@@ -1840,6 +1841,14 @@ class CustomerInvoiceController extends Controller
              * ويبقى الزائدُ رصيدًا بالمعالجة القائمة (`CustomerPayments::record`).
              */
             'leave_excess' => ['nullable', 'boolean'],
+            /*
+             * و«هذا تحصيل جديد» — جوابُ سؤالِ التحصيل المطابق (شروط النشر).
+             *
+             * مفتاحٌ آخر بالمبلغ والوسيلة والفاتورة نفسِها قبل عشر دقائق يُسأل عنه ولا يُكتب؛
+             * ومن رأى السابقَ واختار هذا يُكتب له. وهو في بصمة المفتاح، ويحتاج صلاحيةَ التحصيل
+             * نفسَها (أعلاه) والفرعَ نفسَه (أدناه).
+             */
+            'confirm_new' => ['nullable', 'boolean'],
         ], [
             'request_key.required' => __('حدّث الصفحة ثم أعد تسجيل التحصيل.'),
         ], [
@@ -1891,7 +1900,12 @@ class CustomerInvoiceController extends Controller
                 requestKey: $data['request_key'],
                 exact: $allocations !== [],
                 leaveExcess: $allocations !== [] && (bool) ($data['leave_excess'] ?? false),
+                askBeforeRepeat: true,
+                confirmedNew: (bool) ($data['confirm_new'] ?? false),
             );
+        } catch (CollectionLooksRepeated $e) {
+            // وطلبٌ بـJSON يقرأ 409، وInertia يقرأ الرسالةَ على حقلها ويعرض «هذا تحصيل جديد»
+            throw ValidationException::withMessages(['duplicate' => $e->getMessage()])->status(409);
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['amount' => $e->getMessage()]);
         }

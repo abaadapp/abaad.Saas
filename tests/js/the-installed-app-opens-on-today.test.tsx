@@ -56,7 +56,7 @@ describe('the installed app opens on today', () => {
         render(<AppHome cards={cards} links={links} fullUrl="/admin/dashboard" />);
 
         act(() => screen.getByRole('button', { name: 'تحديث' }).click());
-        expect(router.reload).toHaveBeenLastCalledWith({ only: ['cards', 'links'] });
+        expect(router.reload).toHaveBeenLastCalledWith({ only: ['cards', 'links', 'moneyHidden'] });
 
         vi.mocked(router.reload).mockClear();
         Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
@@ -65,7 +65,7 @@ describe('the installed app opens on today', () => {
 
         Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
         act(() => document.dispatchEvent(new Event('visibilitychange')));
-        expect(router.reload).toHaveBeenCalledWith({ only: ['cards', 'links'] });
+        expect(router.reload).toHaveBeenCalledWith({ only: ['cards', 'links', 'moneyHidden'] });
     });
 
     it('tells a phone from an iPad or a laptop by the shorter side of the screen, either way round', () => {

@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils';
 import { useTranslate } from '@/lib/i18n';
 import { usePlanFeature } from '@/lib/plan';
 import type { Branch } from '@/types/models';
+import DashboardMoneyField, { type DashboardMoneyAccess } from './DashboardMoneyField';
 import InboxAccessField, { type InboxAccess } from './InboxAccessField';
 import PermissionBoard from './PermissionBoard';
 
@@ -99,6 +100,12 @@ interface Props {
      * لا تُمحى صلاحيتُه بحفظِ رقم هاتفه.
      */
     inbox?: InboxAccess | null;
+    /**
+     * «عرض الأرقام المالية في لوحة التحكم» — لكلّ الباقات (`EmployeeController::moneyField`).
+     *
+     * يُرسم تحت «لوحة التحكم» في لوحة الصلاحيات، ويُرسل كما وصل ما لم يُبدَّل.
+     */
+    dashboardMoney?: DashboardMoneyAccess | null;
 }
 
 /** قسم داخل النموذج: عنوان وشرح سطر، ثم حقوله */
@@ -155,6 +162,7 @@ export default function EmployeeForm({
     canEditPermissions = true,
     mayReadPayroll = true,
     inbox = null,
+    dashboardMoney = null,
 }: Props) {
     const t = useTranslate();
     /*
@@ -235,6 +243,7 @@ export default function EmployeeForm({
         manual_permissions: employee ? employee.permissions != null : false,
         permissions: employee?.permissions ?? employee?.role_permissions ?? [],
         ...(inbox ? { whatsapp_inbox: inbox.level } : {}),
+        ...(dashboardMoney ? { dashboard_money: dashboardMoney.value } : {}),
     });
 
     /*
@@ -784,6 +793,20 @@ export default function EmployeeForm({
                                 mayGrant={mayGrant}
                                 onToggle={togglePermission}
                                 onSetMany={setPermissions}
+                                under={
+                                    dashboardMoney
+                                        ? {
+                                              dashboard: (
+                                                  <DashboardMoneyField
+                                                      access={dashboardMoney}
+                                                      value={form.data.dashboard_money ?? dashboardMoney.value}
+                                                      onChange={(on) => form.setData('dashboard_money', on)}
+                                                      error={(form.errors as Record<string, string | undefined>).dashboard_money}
+                                                  />
+                                              ),
+                                          }
+                                        : undefined
+                                }
                             />
 
                             {form.errors.permissions && (

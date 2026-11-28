@@ -11970,7 +11970,7 @@
     "وصف البند «:d» من بيانات الفاتورة المطبوعة — لا يتغيّر بعد الإصدار. احذف البند وأضف الصحيح، فيصدر بهما مستندا التصحيح.": "The description of “:d” is part of the printed invoice — it does not change after issue. Remove the line and add the right one, and both correction documents are issued.",
     "نسبة ضريبة البند «:d» لا تتغيّر على فاتورة صادرة — تغيير المعاملة الضريبية قرار للمحاسب الضريبي.": "The tax rate of “:d” does not change on an issued invoice — changing the tax treatment is the tax accountant's decision.",
     "البند الجديد بنسبة ضريبة من نسب الفاتورة نفسها (:r) — لا تُضاف إليها معاملة ضريبية أخرى.": "A new line takes one of the invoice's own tax rates (:r) — no other tax treatment is added to it.",
-    "لهذه الفاتورة نقاط ولاء — إرجاع البضاعة عليها يحدد البنود وكمياتها، لا مبلغًا تُخمَّن منه النقاط. ومسار الإرجاع بالبنود يُفتح بعد قرار المحاسب الضريبي.": "This invoice has loyalty points — a return on it names the lines and their quantities, not an amount the points are guessed from. Returning by lines opens after the tax accountant decides.",
+    "لهذه الفاتورة نقاط ولاء — إرجاع البضاعة عليها يحدد البنود وكمياتها، لا مبلغًا تُخمَّن منه النقاط. حدّد البنود المُرجَعة وكمياتها في نموذج الإرجاع.": "This invoice has loyalty points — a goods return on it names its lines and quantities, not an amount points would be guessed from. Pick the returned lines and quantities in the return form.",
     "البنود المُرجَعة لإشعار إرجاع يدوي وحده.": "Returned lines belong to a manual return credit note only.",
     "لا يُرجَع من «:d» أكثر مما بقي منه (:n).": "No more of “:d” can be returned than is left of it (:n).",
     "حدّد البنود المُرجَعة وكمياتها.": "Choose the returned lines and their quantities.",

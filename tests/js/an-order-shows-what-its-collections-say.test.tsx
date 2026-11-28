@@ -91,9 +91,9 @@ describe('حالُ السداد على الطاولة', () => {
     });
 
     it('وما سُدّ بشيكٍ لم يُصرف لا يُطلب من المندوب', () => {
-        render(<PrepCard order={order({ pay_state: pay({ label: 'مسدَّد بشيك تحت التحصيل', paid: 25, received: 0, cheque_pending: 25 }) })} ageMs={0} onOpen={noop} onMove={noop} />);
+        render(<PrepCard order={order({ pay_state: pay({ label: 'شيك تحت التحصيل', paid: 25, received: 0, cheque_pending: 25 }) })} ageMs={0} onOpen={noop} onMove={noop} />);
 
-        expect(screen.getByTestId('pay-state-label')).toHaveTextContent('مسدَّد بشيك تحت التحصيل');
+        expect(screen.getByTestId('pay-state-label')).toHaveTextContent('شيك تحت التحصيل');
         expect(screen.queryByTestId('prep-collect')).toBeNull();
         expect(screen.queryByTestId('prep-collect-invoice')).toBeNull();
     });
@@ -137,7 +137,7 @@ describe('الشارةُ وما تحتها', () => {
     });
 
     it('ما سُدّ كلُّه بشيكٍ لم يُصرف: لا «مدفوع» ولا مقبوضٌ فعلًا', () => {
-        const p = pay({ label: 'مسدَّد بشيك تحت التحصيل', paid: 25, received: 0, cheque_pending: 25 });
+        const p = pay({ label: 'شيك تحت التحصيل', paid: 25, received: 0, cheque_pending: 25 });
         const { container } = render(
             <>
                 <PayStateBadges pay={p} />
@@ -145,7 +145,7 @@ describe('الشارةُ وما تحتها', () => {
             </>,
         );
 
-        expect(screen.getByTestId('pay-state-label')).toHaveTextContent('مسدَّد بشيك تحت التحصيل');
+        expect(screen.getByTestId('pay-state-label')).toHaveTextContent('شيك تحت التحصيل');
         expect(screen.queryByTestId('pay-state-paid')).toBeNull();
         expect(screen.getByTestId('pay-state-cheque')).toHaveTextContent('25.000');
         expect(container).not.toHaveTextContent(/^مدفوع$/);

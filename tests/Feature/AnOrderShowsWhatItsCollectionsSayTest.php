@@ -28,6 +28,7 @@ use App\Support\Lists\TransactionsList;
 use App\Support\MarketingSettings;
 use App\Support\OrderCorrection;
 use App\Support\OrderPaymentState;
+use App\Support\Receipts;
 use App\Support\Store\WebCheckout;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
@@ -377,6 +378,48 @@ class AnOrderShowsWhatItsCollectionsSayTest extends TestCase
         $this->assertSame(0.0, $pay['cheque_pending']);
         $this->assertSame(0.0, $pay['received']);
         $this->assertStringNotContainsString('data-pay="cheque"', $this->screens($order)['strip']);
+    }
+
+    /** الموجز L: شارةٌ واضحة «شيك تحت التحصيل» — لا «مدفوع» ولا مالٌ مقبوض حتى يُصرف */
+    public function test_a_pending_cheque_never_reads_as_paid_nor_counts_as_money_received(): void
+    {
+        $bank = BankAccount::create(['business_id' => $this->shop->id, 'bank_name' => 'بنك مسقط', 'label' => 'الرئيسي', 'active' => true, 'is_primary' => true]);
+        $order = $this->cod();
+        $invoice = $this->invoice($order);
+        $in = fn () => round((float) Receipts::between($this->shop->id, now()->subYear(), now()->addYear())['in'], 3);
+        $summary = fn () => $this->get(route('admin.finance.summary', ['range' => 'month']))->assertOk()->viewData('page')['props']['money']['received'];
+        $before = [$in(), $summary()];
+
+        $cheque = $this->collect($invoice, 25, ['method' => 'شيك', 'bank_account_id' => $bank->id, 'occurred_at' => now()->toDateString()]);
+
+        // الشارةُ «شيك تحت التحصيل» بنصّها — لا «مدفوع» في أيّ شاشة، والمقبوضُ فعلًا صفر
+        $this->assertSame('شيك تحت التحصيل', OrderPaymentState::CHEQUE_SETTLED);
+        $s = $this->screens($order);
+        foreach (['admin', 'pos', 'board', 'registerPay', 'registerScreen'] as $where) {
+            $this->assertSame('شيك تحت التحصيل', $s[$where]['label'], "«{$where}» لا تقول الورقةَ باسمها");
+            $this->assertNotSame(OrderPaymentState::PAID, $s[$where]['label'], "«{$where}» تقول «مدفوع» عن شيكٍ لم يُصرف");
+            $this->assertSame(0.0, $s[$where]['received'], "«{$where}» تعدّ الشيكَ مقبوضًا");
+        }
+        $this->assertStringContainsString('<td class="l">شيك تحت التحصيل</td>', $s['strip']);
+        $this->assertStringNotContainsString('<td class="l">'.OrderPaymentState::PAID.'</td>', $s['strip']);
+        $cells = [];
+        foreach ((SalesRegister::export(Request::create('/admin/sales', 'GET'))->rows)() as $line) {
+            $cells[$line['cells'][0]] = $line['cells'][8];
+        }
+        $this->assertSame('شيك تحت التحصيل', $cells[$order->fresh()->number]);
+
+        // والمالُ المقبوض كما يقرؤه الدفتر: لم يتغيّر بالورقة — لا في «مقبوضات» ولا في الملخّص المالي
+        $this->assertSame($before, [$in(), $summary()], 'الشيكُ تحت التحصيل عُدّ مالًا مقبوضًا');
+        // وقاعدةُ الدفتر ومرشّحُ السجلّ لا يتغيّران: «مدفوع» في المرشّح يضمّه كما كان
+        $paid = collect(SalesRegister::rows(Request::create('/admin/sales', 'GET', ['payment_state' => OrderPaymentState::PAID])))->pluck('number');
+        $this->assertContains($order->fresh()->number, $paid->all());
+
+        // صُرف: صار مالًا — «مدفوع»، والمقبوضُ فعلًا كلُّه، ودخل «المقبوضات»
+        Cheques::clear($cheque->fresh(), now()->toDateString(), $bank->id, $this->owner->id);
+        $pay = OrderPaymentState::of($order->fresh());
+        $this->assertSame(OrderPaymentState::PAID, $pay['label']);
+        $this->assertSame(25.0, $pay['received']);
+        $this->assertSame(round($before[0] + 25, 3), $in());
     }
 
     public function test_a_partly_paid_invoice_with_a_pending_cheque_marks_it_and_a_cleared_cheque_becomes_money(): void

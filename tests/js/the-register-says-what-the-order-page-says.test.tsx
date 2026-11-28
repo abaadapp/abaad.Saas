@@ -50,10 +50,10 @@ const rowOf = (number: string) => screen.getByText(number).closest('tr') as HTML
 
 describe('شارةُ السداد في السجلّ', () => {
     it('ما سُدّ بشيكٍ لم يُصرف يُقال باسمه — لا «مدفوع» — ومبلغُ الورقة تحته', () => {
-        render(<Sales {...props([{ ...base, pay: pay({ label: 'مسدَّد بشيك تحت التحصيل', received: 0, cheque_pending: 25 }) }])} />);
+        render(<Sales {...props([{ ...base, pay: pay({ label: 'شيك تحت التحصيل', received: 0, cheque_pending: 25 }) }])} />);
 
         const row = rowOf('WEB-1');
-        expect(within(row).getByTestId('pay-state-label')).toHaveTextContent('مسدَّد بشيك تحت التحصيل');
+        expect(within(row).getByTestId('pay-state-label')).toHaveTextContent('شيك تحت التحصيل');
         expect(within(row).getByTestId('register-pay-amounts')).toHaveTextContent('25');
     });
 

@@ -23,6 +23,7 @@
         "transfers": 0
     },
     "net_revenue": 105,
+    "output_tax": 0,
     "trial_balance": [
         [
             "1100",

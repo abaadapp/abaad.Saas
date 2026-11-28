@@ -63,7 +63,10 @@ class TheEightInheritedActionsLeaveTheNewInvoiceActionsToTheOwnerTest extends Te
 
     public function test_a_list_saved_before_inherits_the_eight_and_none_of_the_new(): void
     {
-        $every = Permissions::SECTIONS;
+        // قائمةٌ قديمةٌ تملك كلَّ ما تُورَث منه القواعد: أقسامَها، وأفعالَها إن ورثت قاعدةٌ من فعلٍ
+        // (`actions` — لا تُفترض: قاعدةٌ ترث من فعلٍ لا يرثها من يملك الأقسام وحدها)
+        $every = array_values(array_unique([...Permissions::SECTIONS,
+            ...collect(Permissions::INHERITED_FROM_SECTIONS)->flatMap(fn (array $r) => $r['actions'] ?? [])->all()]));
         $legacy = $this->employee('accountant', $every);
 
         // الثمانيةُ تُورَث من أقسامها: كانت تُفعل بها أمس

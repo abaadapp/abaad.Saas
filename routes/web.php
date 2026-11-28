@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\CustomAlertController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CustomerImportExportController;
 use App\Http\Controllers\Admin\CustomerInvoiceController;
+use App\Http\Controllers\Admin\FinancialCorrectionController;
 use App\Http\Controllers\Admin\BoutiqueController;
 use App\Http\Controllers\Admin\CustomOrderTemplateController;
 use App\Http\Controllers\Admin\DocumentPrintController;
@@ -659,6 +660,22 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     Route::post('/whatsapp/packs/{id}/approve', [WhatsAppController::class, 'approvePack'])->name('whatsapp.packs.approve');
     Route::delete('/whatsapp/packs/{id}', [WhatsAppController::class, 'cancelPack'])->name('whatsapp.packs.cancel');
 });
+
+/*
+ * أبعاد تطبيقًا — `app.abaadapp.om/app`، ما يفتحه التطبيقُ المثبَّت على كلّ جهاز (`start_url`).
+ *
+ * بابٌ يعرف صاحبَه وجهازَه:
+ *   - من يملك «لوحة التحكم» على هاتف: شاشةٌ واحدةٌ بسيطة — أرقامُ اليوم وأزرارٌ قليلة؛
+ *   - وعلى آيباد أو حاسوب: اللوحةُ نفسُها (الواجهةُ تقيس الشاشة، `AppHome.tsx`)؛
+ *   - ومن لا يملكها — الكاشيرُ مثلًا: صفحتُه هو (`Permissions::homeFor`)، نقطةُ البيع.
+ *
+ * ولذلك لا `panel` ولا `ability` هنا: كانا يردّان الكاشيرَ بـ403 في تطبيقٍ
+ * لا شريطَ رجوعٍ فيه. والمتحكّمُ يسأل سؤالَهما نفسَه — من يدخل اللوحة
+ * بأقسامه ويملك «لوحة التحكم» — فيعرض، وإلّا حوّل ولم يعرض شيئًا.
+ */
+Route::get('/app', [DashboardController::class, 'app'])
+    ->middleware(['auth', 'export.tenant', 'tenant', 'business', 'plan'])
+    ->name('admin.dashboard.app');
 
 /* ------------------------------- Admin ----------------------------- */
 Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'tenant', 'business', 'panel', 'ability', 'plan'])->group(function () {
@@ -1817,6 +1834,18 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
      * فعلًا `Route::pattern('id', '[0-9]+')` في أعلى الملفّ، والترتيبُ
      * احتياطٌ ثانٍ — كما في «create».
      */
+    /*
+     * طلباتُ التصحيح الماليّ بانتظار شخصٍ ثانٍ — حين يُشعل صاحبُ النشاط
+     * الاعتمادَ الثنائيّ (`FinancialCorrections`). قبل `{id}` فلا تُقرأ «corrections» رقمَ فاتورة.
+     */
+    Route::get('/customer-invoices/corrections', [FinancialCorrectionController::class, 'index'])
+        ->name('customerInvoices.corrections.index');
+    Route::post('/customer-invoices/corrections/{correction}/approve', [FinancialCorrectionController::class, 'approve'])
+        ->whereNumber('correction')->middleware('throttle:30,1,financial-correction')->name('customerInvoices.corrections.approve');
+    Route::post('/customer-invoices/corrections/{correction}/reject', [FinancialCorrectionController::class, 'reject'])
+        ->whereNumber('correction')->middleware('throttle:30,1,financial-correction')->name('customerInvoices.corrections.reject');
+    Route::post('/customer-invoices/corrections/{correction}/withdraw', [FinancialCorrectionController::class, 'withdraw'])
+        ->whereNumber('correction')->middleware('throttle:30,1,financial-correction')->name('customerInvoices.corrections.withdraw');
     Route::get('/customer-invoices/credit-notes/{note}', [CustomerInvoiceController::class, 'creditNoteShow'])
         ->whereNumber('note')->name('customerInvoices.creditNotes.show');
     Route::get('/customer-invoices/credit-notes/{note}/pdf', [DocumentPrintController::class, 'creditNote'])
@@ -1844,6 +1873,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     // وعميلٌ آخر لفاتورةٍ صدرت: تُلغى وتُكتب بديلتُها مسودّة (`CustomerInvoiceEdits::replace`)
     Route::post('/customer-invoices/{id}/replace', [CustomerInvoiceController::class, 'replace'])
         ->whereNumber('id')->middleware('throttle:30,1,customer-invoice-edit')->name('customerInvoices.replace');
+    // ويُسمّى طلبُ إشعارٍ صدر بلا طلب — بعد التحقّق، ولماذا (`CreditNoteOrders::link`)
+    Route::post('/customer-invoices/credit-notes/{note}/order', [CustomerInvoiceController::class, 'creditNoteOrder'])
+        ->whereNumber('note')->name('customerInvoices.creditNotes.order');
     Route::get('/customer-invoices/{id}/pdf', [PdfController::class, 'customerInvoice'])->name('customerInvoices.pdf');
     /*
      * مرفقاتُ الفاتورة — على القرص الخاصّ، وتُقرأ ببابٍ يسأل.

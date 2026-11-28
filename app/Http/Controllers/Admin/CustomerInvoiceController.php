@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\CollectionLooksRepeated;
 use App\Http\Controllers\Controller;
 use App\Models\Addon;
 use App\Models\BankAccount;
@@ -10,16 +11,20 @@ use App\Models\Business;
 use App\Models\Customer;
 use App\Models\CustomerCreditNote;
 use App\Models\CustomerDebitNote;
+use App\Models\CustomerCreditNoteOrder;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceAttachment;
 use App\Models\CustomerInvoiceRevision;
 use App\Models\CustomerPayment;
 use App\Models\CustomerPaymentLink;
+use App\Models\FinancialCorrection;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Support\Activity;
 use App\Support\CustomerInvoiceEdits;
+use App\Support\CreditNoteOrderRefused;
+use App\Support\CreditNoteOrders;
 use App\Support\CustomerInvoicePreparations;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
@@ -31,6 +36,7 @@ use App\Support\Document\Branding;
 use App\Support\Document\PaperSize;
 use App\Support\Document\Snapshot;
 use App\Support\Document\Version;
+use App\Support\FinancialCorrections;
 use App\Support\DocumentPaper;
 use App\Support\DocumentRenderer;
 use App\Support\DocumentTemplates;
@@ -39,6 +45,7 @@ use App\Support\InvoiceLoyalty;
 use App\Support\InvoiceBranding;
 use App\Support\InvoiceLineDetails;
 use App\Support\Loyalty;
+use App\Support\NeedsApproval;
 use App\Support\Money;
 use App\Support\Pagination;
 use App\Support\Paper;
@@ -184,6 +191,14 @@ class CustomerInvoiceController extends Controller
             'statuses' => [CustomerInvoice::DRAFT, CustomerInvoice::ISSUED, CustomerInvoice::CANCELLED],
             'customers' => Customer::where('business_id', $bid)->orderBy('name')->get(['id', 'name'])->all(),
             'totals' => Receivables::totals($bid),
+            /*
+             * وعددُ طلبات التصحيح المعلّقة — لمن يعتمدها وحده، فيرى أنّ عليه ما يبتّ فيه.
+             * وغيرُه لا يُرسَل إليه العددُ أصلًا (`null`)، لا يُخفى في الشاشة وحدها.
+             */
+            'pendingCorrections' => auth()->user()?->may(Permissions::FINANCIAL_CORRECTION_APPROVE)
+                ? FinancialCorrection::where('business_id', $bid)->where('status', FinancialCorrection::PENDING)
+                    ->where('requested_by', '!=', auth()->id())->count()
+                : null,
         ]);
     }
 
@@ -225,6 +240,8 @@ class CustomerInvoiceController extends Controller
             'issue' => (bool) $user?->may(Permissions::CUSTOMER_INVOICE_ISSUE),
             'cancel' => (bool) $user?->may(Permissions::CUSTOMER_INVOICE_CANCEL),
             'credit_note' => (bool) $user?->may(Permissions::CUSTOMER_CREDIT_NOTE),
+            // وتسميةُ طلبِ إشعارٍ سابق — فعلٌ آخرُ غيرُ الإصدار
+            'credit_note_link' => (bool) $user?->may(Permissions::CUSTOMER_CREDIT_NOTE_LINK),
             /*
              * وهويّةُ الورقة إعدادُ متجرٍ لا فعلُ فاتورة — فتُقاس بقسم
              * الإعدادات. ومن لا يملكها لا يُرسَم له زرُّ «تخصيص التصميم»:
@@ -324,6 +341,8 @@ class CustomerInvoiceController extends Controller
              */
             'mayEdit' => CustomerInvoiceEdits::mayOpen(auth()->user(), $invoice),
             'revisions' => $this->revisionsOf($invoice),
+            // وطلباتُ التصحيح الماليّ على الورقة — حين يُشعل صاحبُ النشاط الاعتمادَ الثنائيّ
+            'corrections' => $this->correctionsOf($invoice),
             'invoice' => $this->row($invoice) + [
                 'revision' => (int) $invoice->revision,
                 /*
@@ -401,13 +420,21 @@ class CustomerInvoiceController extends Controller
                         ? route('admin.customerInvoices.attachment', [$invoice->id, $a->id])
                         : null,
                 ])->all(),
-                'credit_notes' => $invoice->creditNotes->map(fn ($n) => [
+                'credit_notes' => $invoice->creditNotes->load('orderLink.order')->map(fn ($n) => [
                     'id' => $n->id,
                     'number' => $n->number,
                     'amount' => (float) $n->amount,
                     'reason' => $n->reason,
                     'at' => optional($n->issued_at)->format('Y-m-d'),
                     'revision' => $n->revision_id ? (int) CustomerInvoiceRevision::whereKey($n->revision_id)->value('revision') : null,
+                    /* يدويٌّ يُسمّى طلبُه إن لم يُسمَّ — وإشعارُ إلغاء الطلب طلبُه معروف */
+                    'manual' => $n->source === CustomerInvoices::NOTE_MANUAL,
+                    'order' => $n->orderLink ? [
+                        'number' => $n->orderLink->order?->number,
+                        'by' => $n->orderLink->linked_by_name,
+                        'at' => optional($n->orderLink->created_at)->format('Y-m-d'),
+                        'reason' => $n->orderLink->mode === CustomerCreditNoteOrder::LATER ? $n->orderLink->reason : null,
+                    ] : null,
                 ])->all(),
                 // والإشعاراتُ المدينة — كلٌّ يُفتح ويُطبع وحده
                 'debit_notes' => $invoice->debitNotes()->orderBy('id')->get()->map(fn ($n) => [
@@ -418,6 +445,11 @@ class CustomerInvoiceController extends Controller
                     'at' => optional($n->issued_at)->format('Y-m-d'),
                     'revision' => $n->revision_id ? (int) CustomerInvoiceRevision::whereKey($n->revision_id)->value('revision') : null,
                 ])->all(),
+                /*
+                 * والطلباتُ التي يُسمّى بها إشعارٌ — وما بقي من كلٍّ منها
+                 * (`CreditNoteOrders::choices`). فارغةٌ لورقةٍ لا تجمع طلبات.
+                 */
+                'link_orders' => CreditNoteOrders::choices($invoice),
             ],
             /*
              * والورقةُ إلى جانب تفاصيلها — كأختيها: الطلبُ وأمرُ الشراء.
@@ -1724,6 +1756,7 @@ class CustomerInvoiceController extends Controller
             /* والتخصيصُ صريحٌ على هذه الورقة: التلقائيُّ قد يذهب إلى أقدمَ منها */
             [$invoice->id => $amount],
             auth()->id(),
+            exact: true,
         );
     }
 
@@ -1798,8 +1831,21 @@ class CustomerInvoiceController extends Controller
         // وفاتورةُ متجرٍ آخر ٤٠٤ — لا خطأَ «لم يُعثر» يُلتقط في الـ`catch` ويُعرض للتاجر
         $invoice = $this->find($id);
 
+        // وضغطةٌ ثانية على إلغاءٍ أُرسل للاعتماد: طلبُه المعلّق هو الجواب
+        if (FinancialCorrection::where('business_id', $this->bid())->where('customer_invoice_id', $invoice->id)
+            ->where('kind', FinancialCorrection::INVOICE_CANCEL)->where('status', FinancialCorrection::PENDING)
+            ->where('requested_by', auth()->id())->exists()) {
+            return redirect()->route('admin.customerInvoices.show', $invoice->id)->with('toast', [
+                'msg' => __('أُرسل إلغاء الفاتورة :n للاعتماد — لا تُلغى حتى يعتمده موظف آخر.', ['n' => $invoice->number]), 'type' => 'info',
+            ]);
+        }
+
         try {
             CustomerInvoices::cancel($invoice, $data['reason'], auth()->id());
+        } catch (NeedsApproval) {
+            // والاعتمادُ الثنائيّ مُشعَل: يُكتب طلبُ الإلغاء ولا يُلغى شيء (`FinancialCorrections::requestCancel`)
+            return $this->requestCorrection(fn () => FinancialCorrections::requestCancel($invoice, $data['reason'], auth()->user()), $invoice, 'invoice',
+                __('أُرسل إلغاء الفاتورة :n للاعتماد — لا تُلغى حتى يعتمده موظف آخر.', ['n' => $invoice->number]));
         } catch (RuntimeException $e) {
             return back()->withErrors(['invoice' => $e->getMessage()]);
         }
@@ -1821,8 +1867,11 @@ class CustomerInvoiceController extends Controller
             'basis' => ['required', Rule::in(CustomerCreditNote::BASES)],
             // رمزُ النموذج: يُرسَل مرّتين فيصدر إشعارٌ واحد
             'token' => ['required', 'string', 'max:64'],
+            // والطلبُ الذي كان عنه إشعارُ الإرجاع — اختياريّ، وما يمنعه تسأله الخدمة (`CreditNoteOrders`)
+            'order_id' => ['nullable', 'integer', 'prohibited_unless:basis,'.CustomerCreditNote::RETURN],
         ], [
             'tax_amount.lte' => __('الضريبة جزءٌ من مبلغ الإشعار — لا تفوقه.'),
+            'order_id.prohibited_unless' => __('يُسمّى الطلبُ في إشعار الإرجاع وحده.'),
         ]);
 
         $invoice = $this->find($id);
@@ -1844,6 +1893,14 @@ class CustomerInvoiceController extends Controller
                 return back()->with('toast', ['msg' => __('أُصدر إشعار الدائن :n', ['n' => $number]), 'type' => 'success']);
             }
 
+            // والنموذجُ نفسُه أُرسل للاعتماد من قبل: طلبُه هو الجواب، لا رفضٌ بأنّ على الورقة طلبًا
+            if (FinancialCorrection::where('business_id', $this->bid())->where('customer_invoice_id', $invoice->id)
+                ->where('edit_token', 'credit-note:'.$data['token'])->exists()) {
+                return redirect()->route('admin.customerInvoices.show', $invoice->id)->with('toast', [
+                    'msg' => __('أُرسل إشعار الدائن على الفاتورة :n للاعتماد — لا يصدر حتى يعتمده موظف آخر.', ['n' => $invoice->number]), 'type' => 'info',
+                ]);
+            }
+
             $note = CustomerInvoices::creditNote(
                 $invoice,
                 (float) $data['amount'],
@@ -1851,10 +1908,17 @@ class CustomerInvoiceController extends Controller
                 $data['reason'],
                 auth()->id(),
                 basis: $data['basis'],
+                forOrderId: isset($data['order_id']) ? (int) $data['order_id'] : null,
             );
             Cache::put($key, $note->number, now()->addDay());
+        } catch (NeedsApproval) {
+            // والاعتمادُ الثنائيّ مُشعَل: يُكتب طلبُ الإشعار ولا يصدر شيء (`FinancialCorrections::requestCreditNote`)
+            return $this->requestCorrection(fn () => FinancialCorrections::requestCreditNote($invoice, $data, auth()->user()), $invoice, 'amount',
+                __('أُرسل إشعار الدائن على الفاتورة :n للاعتماد — لا يصدر حتى يعتمده موظف آخر.', ['n' => $invoice->number]));
         } catch (LockTimeoutException) {
             return back()->withErrors(['amount' => __('يُصدر هذا الإشعار الآن — انتظر لحظة ثم أعد فتح الفاتورة.')]);
+        } catch (CreditNoteOrderRefused $e) {
+            return back()->withErrors(['order_id' => $e->getMessage()]);
         } catch (RuntimeException $e) {
             return back()->withErrors(['amount' => $e->getMessage()]);
         } finally {
@@ -2045,6 +2109,8 @@ class CustomerInvoiceController extends Controller
             'needs_basis' => $plan['needs_basis'],
             'missing' => array_map(fn ($a) => $labels[$a] ?? $a, $plan['missing_actions']),
             'blockers' => $plan['blockers'],
+            // وينتظر شخصًا ثانيًا؟ — الشاشةُ تقول «إرسال للاعتماد» بدل «اعتماد التصحيح»
+            'approval' => $plan['approval'],
         ]);
     }
 
@@ -2060,6 +2126,9 @@ class CustomerInvoiceController extends Controller
 
         try {
             $revision = CustomerInvoiceEdits::apply($invoice, $data, $user);
+        } catch (NeedsApproval) {
+            // الاعتمادُ الثنائيّ مُشعل: يُكتب طلبٌ ينتظر غيرَ صاحبه، ولا يتغيّر شيء
+            return $this->requestCorrection(fn () => FinancialCorrections::request($invoice, $data, $user), $invoice);
         } catch (AuthorizationException $e) {
             abort(403, $e->getMessage());
         } catch (RuntimeException $e) {
@@ -2104,6 +2173,16 @@ class CustomerInvoiceController extends Controller
 
         try {
             $draft = CustomerInvoiceEdits::replace($invoice, $customer, $data['reason'], $user);
+        } catch (NeedsApproval) {
+            /*
+             * والاستبدالُ ينتظر غيرَ صاحبه. ورمزُه من الورقة وعددِ ما بُتّ فيه من
+             * طلباتها: النموذجُ يُرسل مرّتين والطلبُ معلّق فيجد طلبَه الأوّل، وطلبٌ
+             * بعد رفضٍ أو سحبٍ رمزُه جديد.
+             */
+            $token = 'replace:'.$invoice->id.':'.FinancialCorrection::where('business_id', $this->bid())
+                ->where('customer_invoice_id', $invoice->id)->where('status', '!=', FinancialCorrection::PENDING)->count();
+
+            return $this->requestCorrection(fn () => FinancialCorrections::requestReplace($invoice, $customer, $data['reason'], $token, $user), $invoice, 'replace');
         } catch (AuthorizationException $e) {
             abort(403, $e->getMessage());
         } catch (RuntimeException $e) {
@@ -2117,6 +2196,73 @@ class CustomerInvoiceController extends Controller
     }
 
     /**
+     * يسمّي طلبَ إشعارٍ دائنٍ صدر بلا طلب — بعد التحقّق، ولماذا (`CreditNoteOrders::link`).
+     *
+     * لصاحب النشاط، أو لمحاسبٍ مُنح الفعلَ باسمه — لا لمن يملك الإصدارَ وحده. ولا
+     * يمسّ مبلغًا ولا قيدًا — يُكتب سطرًا في سجلّ التدقيق، ويُبقي إلغاءَ طلبات
+     * الفاتورة الأخرى ممكنًا.
+     */
+    public function creditNoteOrder(Request $request, int|string $note)
+    {
+        // فعلٌ باسمه — لا يورثه إصدارُ الإشعار (`Permissions::CUSTOMER_CREDIT_NOTE_LINK`)
+        abort_if(! auth()->user()?->may(Permissions::CUSTOMER_CREDIT_NOTE_LINK), 403);
+
+        $data = $request->validate([
+            'order_id' => ['required', 'integer'],
+            'reason' => ['required', 'string', 'max:200'],
+        ]);
+
+        $note = CustomerCreditNote::where('business_id', $this->bid())->whereKey($note)->firstOrFail();
+
+        try {
+            $link = CreditNoteOrders::link($note, (int) $data['order_id'], $data['reason'], auth()->id());
+        } catch (CreditNoteOrderRefused $e) {
+            return back()->withErrors(['order_id' => $e->getMessage()]);
+        }
+
+        return back()->with('toast', [
+            'msg' => __('سُمّي الإشعار :note عن الطلب :order', ['note' => $note->number, 'order' => $link->order->number]),
+            'type' => 'success',
+        ]);
+    }
+
+    /** طلبُ تصحيحٍ ينتظر الاعتماد — لا يتغيّر شيءٌ حتى يعتمده غيرُ صاحبه */
+    private function requestCorrection(callable $request, CustomerInvoice $invoice, string $field = 'edit', ?string $sent = null)
+    {
+        try {
+            $request();
+        } catch (AuthorizationException $e) {
+            abort(403, $e->getMessage());
+        } catch (RuntimeException $e) {
+            throw ValidationException::withMessages([$field => $e->getMessage()]);
+        }
+
+        return redirect()->route('admin.customerInvoices.show', $invoice->id)->with('toast', [
+            'msg' => $sent ?? __('أُرسل تصحيح الفاتورة :n للاعتماد — لا يتغيّر شيء حتى يعتمده موظف آخر.', ['n' => $invoice->number]),
+            'type' => 'info',
+        ]);
+    }
+
+    /**
+     * طلباتُ التصحيح على هذه الورقة — لمقدّمها ولمن يعتمد ولمن يقرأ السجلّ.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function correctionsOf(CustomerInvoice $invoice): array
+    {
+        $user = auth()->user();
+        $readsAll = $user?->may(Permissions::FINANCIAL_CORRECTION_APPROVE) || $user?->may(Permissions::CUSTOMER_INVOICE_HISTORY);
+
+        return FinancialCorrection::where('business_id', $invoice->business_id)
+            ->where('customer_invoice_id', $invoice->id)
+            ->when(! $readsAll, fn ($q) => $q->where('requested_by', $user?->id))
+            ->with(['requester:id,name', 'decider:id,name', 'revision:id,revision'])
+            ->latest('id')->limit(20)->get()
+            ->map(fn (FinancialCorrection $c) => FinancialCorrections::present($c, $user))
+            ->values()->all();
+    }
+
+    /**
      * سجلُّ تعديلات الورقة — لمن يقرأ السجلّ وحده، ومستنداتُ كلّ تصحيحٍ معه.
      *
      * @return list<array<string, mixed>>|null
@@ -2127,7 +2273,14 @@ class CustomerInvoiceController extends Controller
             return null;
         }
 
+        // ومن اعتمد التصحيحَ حين انتظر شخصًا ثانيًا (`FinancialCorrections`)
+        $approvers = FinancialCorrection::where('business_id', $invoice->business_id)
+            ->where('customer_invoice_id', $invoice->id)->whereNotNull('customer_invoice_revision_id')
+            ->with('decider:id,name')->get()
+            ->mapWithKeys(fn (FinancialCorrection $c) => [$c->customer_invoice_revision_id => $c->decider?->name]);
+
         return $invoice->revisions()->with('author:id,name', 'creditNote', 'debitNote')->get()->map(fn (CustomerInvoiceRevision $r) => [
+            'approved_by' => $approvers[$r->id] ?? null,
             'revision' => $r->revision,
             'kind' => $r->kind,
             'basis' => $r->basis ? __(CustomerInvoiceEdits::BASIS_LABELS[$r->basis] ?? $r->basis) : null,
@@ -2181,7 +2334,31 @@ class CustomerInvoiceController extends Controller
             'external_reference' => ['nullable', 'string', 'max:80'],
             'notes' => ['nullable', 'string', 'max:500'],
             'customer_invoice_id' => ['nullable', 'integer'],
-        ], [], [
+            /*
+             * ومفتاحُ المحاولة — تولّده النافذةُ عند فتحها، ويبقى معها حتّى تُغلق.
+             *
+             * ضغطةٌ ثانية، أو إعادةُ إرسالٍ بعد ردٍّ ضاع، تحمله نفسَه: فيُردّ
+             * التحصيلُ الأوّل ولا يُكتب غيرُه (`CustomerPayments::record`).
+             */
+            'request_key' => ['required', 'string', 'max:64'],
+            /*
+             * وتركُ الزائد رصيدًا للعميل — خيارٌ صريحٌ لا يُختار وحدَه (الجولة 16).
+             *
+             * بدونه يُردّ المبلغُ الأكبرُ من باقي الفاتورة كما كان. ومعه يُخصَّص الباقي،
+             * ويبقى الزائدُ رصيدًا بالمعالجة القائمة (`CustomerPayments::record`).
+             */
+            'leave_excess' => ['nullable', 'boolean'],
+            /*
+             * و«هذا تحصيل جديد» — جوابُ سؤالِ التحصيل المطابق (شروط النشر).
+             *
+             * مفتاحٌ آخر بالمبلغ والوسيلة والفاتورة نفسِها قبل عشر دقائق يُسأل عنه ولا يُكتب؛
+             * ومن رأى السابقَ واختار هذا يُكتب له. وهو في بصمة المفتاح، ويحتاج صلاحيةَ التحصيل
+             * نفسَها (أعلاه) والفرعَ نفسَه (أدناه).
+             */
+            'confirm_new' => ['nullable', 'boolean'],
+        ], [
+            'request_key.required' => __('حدّث الصفحة ثم أعد تسجيل التحصيل.'),
+        ], [
             'amount' => __('المبلغ'), 'method' => __('وسيلة الدفع'),
             'bank_account_id' => __('الحساب البنكي'),
         ]);
@@ -2198,14 +2375,53 @@ class CustomerInvoiceController extends Controller
         $allocations = [];
         if (! empty($data['customer_invoice_id'])) {
             $allocations = [(int) $data['customer_invoice_id'] => (float) $data['amount']];
+
+            /*
+             * والفاتورةُ على فرعٍ: يحصّلها من يعمل فيه — ومنه إعادةُ محاولةٍ سابقة.
+             *
+             * ردُّ تحصيلٍ كُتب من قبل يمرّ من هنا كما يمرّ التحصيلُ نفسُه: صلاحيةُ
+             * التحصيل (أعلاه)، والمتجرُ (المفتاحُ فريدٌ فيه)، ومَن سجّل (البصمة)، والفرع.
+             * ومن لم يُقيَّد بفرعٍ يعمل في كلّ فروع متجره (`User::worksAt`).
+             */
+            $branchId = CustomerInvoice::where('business_id', $this->bid())
+                ->whereKey((int) $data['customer_invoice_id'])->value('branch_id');
+            // والقيدُ لمن قُيِّد بفروعٍ وحده — فلا يُردّ المالكُ عن فاتورة فرعٍ حُذف
+            $user = auth()->user();
+            if ($branchId !== null && $user->branches()->withTrashed()->exists() && ! $user->worksAt((int) $branchId)) {
+                throw ValidationException::withMessages([
+                    'amount' => __('هذه الفاتورة على فرعٍ لست مُسنَدًا إليه — لا تُحصَّل منك.'),
+                ]);
+            }
         }
 
+        /*
+         * وتحصيلٌ على فاتورةٍ بعينها لا يزيد على باقيها.
+         *
+         * كان الزائدُ يُقصّ في صمتٍ فيصير رصيدًا للعميل: فاتورةٌ بخمسةٍ وعشرين
+         * مدفوعةٌ كلُّها تُحصَّل ثانيةً فيدخل الصندوقَ خمسون. فصار يُردّ بسببه،
+         * والرصيدُ المقصود يُسجَّل تحصيلًا على حساب العميل — بابٌ صريحٌ قائم.
+         */
         try {
             $payment = CustomerPayments::record(
-                $this->bid(), $customer, (float) $data['amount'], $data, $allocations, auth()->id()
+                $this->bid(), $customer, (float) $data['amount'], $data, $allocations, auth()->id(),
+                requestKey: $data['request_key'],
+                exact: $allocations !== [],
+                leaveExcess: $allocations !== [] && (bool) ($data['leave_excess'] ?? false),
+                askBeforeRepeat: true,
+                confirmedNew: (bool) ($data['confirm_new'] ?? false),
             );
+        } catch (CollectionLooksRepeated $e) {
+            // وطلبٌ بـJSON يقرأ 409، وInertia يقرأ الرسالةَ على حقلها ويعرض «هذا تحصيل جديد»
+            throw ValidationException::withMessages(['duplicate' => $e->getMessage()])->status(409);
         } catch (RuntimeException $e) {
             throw ValidationException::withMessages(['amount' => $e->getMessage()]);
+        }
+
+        if ($payment->replayed) {
+            return back()->with('toast', [
+                'msg' => __('هذا التحصيل سُجّل من قبل (:n) — ولم يُكتب ثانيةً.', ['n' => $payment->number]),
+                'type' => 'info',
+            ]);
         }
 
         /*

@@ -11982,6 +11982,7 @@
     "البنود المُرجَعة": "Returned lines",
     "الكمية المُرجَعة": "Returned quantity",
     "لهذه الفاتورة نقاط ولاء — حدّد البنود المُرجَعة وكمياتها، ويُحسب المبلغ والضريبة منها.": "This invoice has loyalty points — choose the returned lines and their quantities; the amount and tax are worked out from them.",
+    "«:d» فيه قطعة بوتيك من طلب — لا تُرجَع بإشعار: الإشعار لا يسأل أعادت القطعة إلى الرف، ولا يعكس مستحق صاحبها. أرجِعها بإلغاء طلبها فيُسأل عن كل قطعة.": "“:d” holds a boutique piece from an order — it can’t be returned by a credit note: the note doesn’t ask whether the piece went back on the shelf and doesn’t reverse its owner’s due. Return it by cancelling its order, which asks about each piece.",
     "«:p» قطعة بوتيك — لا تضاف بإشعار مدين بعد: يُحفظ سعرها وعمولتها وصاحبها يوم الإشعار حين يُوصل نظام البوتيك بفواتير العملاء. بِعها بطلب فيُحفظ مستحق صاحبها ساعة البيع.": "“:p” is a boutique piece — it can’t be added by a debit note yet: its price, commission and owner are saved on the note’s date once the boutique system is linked to customer invoices. Sell it through an order so its owner’s due is saved at the sale.",
     "تعذّر مطابقة مستندات التصحيح ببنود الفاتورة — لم يُكتب شيء.": "The correction documents could not be matched to the invoice lines — nothing was written.",
     "مبلغ الإشعار المدين يجب أن يكون أكبر من صفر.": "The debit note amount must be greater than zero.",

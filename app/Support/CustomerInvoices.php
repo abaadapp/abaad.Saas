@@ -1991,6 +1991,10 @@ final class CustomerInvoices
             }
             $seen[$key] = true;
 
+            if (($piece = self::boutiqueOrderPiece($invoice, $line)) !== null) {
+                throw ValidationException::withMessages(['lines' => $piece]);
+            }
+
             $qty = round((float) $line['quantity'], 3);
             $before = round((float) ($returned[$key] ?? 0), 3);
             $left = round($qty - $before, 3);
@@ -2032,6 +2036,35 @@ final class CustomerInvoices
             'tax' => round(array_sum(array_column($items, 'tax')), 3),
             'items' => $items,
         ];
+    }
+
+    /**
+     * بندٌ جاء من طلبٍ فيه قطعةُ بوتيك — لا يُرجَع بإشعار.
+     *
+     * قاعدةُ المالك المعتمدة لإرجاع قطعة البوتيك (مراجعة #177، 2026-10-26) تسأل عن كلّ
+     * قطعةٍ وحدها: أعادت إلى الرفّ؟ فيُعكس مستحقُّ صاحبها بسعره المحفوظ — أم لم تعد؟
+     * فيبقى له وتتحمّل المتجرُ الخسارة. وهي على مسار الطلب (`order_items.boutique_*`
+     * و`boutique_component_dues`)، وهو وحده يسأل. والإشعارُ يردّ المالَ للعميل ولا يسأل،
+     * فيبقى المستحقُّ قائمًا عن قطعةٍ رُدّت، أو يُعكس مرّتين إن صُحّح الطلبُ أيضًا.
+     * فيُردّ هنا بسببه، وبابُه إلغاءُ الطلب نفسِه.
+     *
+     * وبندُ الفاتورة اليدويّة لا مستحقَّ عليه في main أصلًا — فلا يُمنع.
+     *
+     * @param  array<string, mixed>  $line
+     */
+    private static function boutiqueOrderPiece(CustomerInvoice $invoice, array $line): ?string
+    {
+        $item = (int) ($line['order_item_id'] ?? 0);
+        if ($item === 0) {
+            return null;
+        }
+
+        $piece = DB::table('order_items')->where('id', $item)->whereNotNull('boutique_id')->exists()
+            || DB::table('boutique_component_dues')->where('business_id', $invoice->business_id)->where('order_item_id', $item)->exists();
+
+        return $piece ? __('«:d» فيه قطعة بوتيك من طلب — لا تُرجَع بإشعار: الإشعار لا يسأل أعادت القطعة إلى الرف، ولا يعكس مستحق صاحبها. أرجِعها بإلغاء طلبها فيُسأل عن كل قطعة.', [
+            'd' => $line['description'],
+        ]) : null;
     }
 
     /**

@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Exceptions\CollectionLooksRepeated;
+use App\Exceptions\CollectionRefused;
 use App\Models\BankAccount;
 use App\Models\Business;
 use App\Models\Customer;
@@ -113,13 +115,58 @@ final class CustomerPayments
     }
 
     /**
+     * كم يُسأل عن تحصيلٍ مطابقٍ بمفتاحٍ آخر قبل أن يُكتب — عشرُ دقائق.
+     *
+     * المفتاحُ يحرس النافذةَ نفسَها ما بقي التبويب. وهذه للمفتاح الآخر: تبويبٌ آخر، جهازٌ
+     * آخر، ذاكرةٌ مُسحت — وتلك إعاداتٌ تقع في دقائقَ من الأولى، لا بعد ساعة. وبعدها
+     * يكون المطابقُ أقربَ إلى قسطٍ ثانٍ حقيقيّ، وحارسُ الباقي يمنع ما فوق الفاتورة على
+     * كلّ حال. والسؤالُ لا يردّ: ضغطةُ «هذا تحصيل جديد» تكتبه.
+     */
+    public const REPEAT_WINDOW_SECONDS = 600;
+
+    /**
      * تسجيلُ تحصيل.
      *
      * `$allocations` خريطةُ «رقم الفاتورة ⇽ المبلغ». وإن جاءت فارغةً وُزّعت
      * على الأقدم فالأقدم — **وتُعاد النتيجةُ ليراها من سجّلها**، لا تُطبَّق
      * في صمتٍ فيكتشف بعد شهرٍ أنّ دفعتَه ذهبت إلى فاتورةٍ غير التي قصد.
      *
-     * وما زاد عن الفواتير يبقى **غيرَ مخصَّص** في رصيد العميل.
+     * وما زاد عن الفواتير يبقى **غيرَ مخصَّص** في رصيد العميل — في التحصيل على
+     * حساب العميل، وفي مالٍ وصل من خارج النظام (رابط Paymob) فلا يُردّ.
+     *
+     * ═══ ومرّةً واحدة ═══
+     *
+     * `$requestKey` مفتاحُ محاولة التحصيل من نافذته: إرسالٌ ثانٍ بالمفتاح نفسِه —
+     * ضغطةٌ مكرّرة، أو إعادةٌ بعد ردٍّ ضاع — يردّ التحصيلَ الأوّل ولا يكتب شيئًا
+     * (`$payment->replayed`). وإرسالان في اللحظة نفسها يصطدم ثانيهما بالفهرس
+     * الفريد في القاعدة، فيُقرأ الأوّلُ ويُردّ.
+     *
+     * و`$exact` تحصيلٌ على فاتورةٍ بعينها: لا يُخصَّص منه إلّا ما عليها، ولا يُقصّ
+     * الزائدُ في صمتٍ فيصير رصيدًا للعميل. فاتورةٌ مدفوعةٌ كلُّها، أو مبلغٌ أكبرُ من
+     * باقيها، أو فاتورةٌ لم تعد صادرة: يُردّ التحصيلُ بسببه (`CollectionRefused`)
+     * ولا يُكتب صفٌّ ولا قيد. والحكمُ تحت قفل صفّ الفاتورة (`allocate`).
+     *
+     * ═══ والمفتاحُ لعمليّةٍ واحدة (الجولة 16) ═══
+     *
+     * يُكتب مع المفتاح بصمةُ ما طُلب به (`fingerprint`). إعادةٌ بالمفتاح نفسِه والبصمةِ
+     * نفسِها تردّ التحصيلَ الأوّل — لمن سجّله وحده. وبغيرها — مبلغٌ آخر، فاتورةٌ أخرى،
+     * وسيلةٌ أو حسابٌ أو شيكٌ أو مرجعٌ آخر، أو مستخدمٌ آخر — يُردّ ولا يُكتب شيء، ولا
+     * يُقال رقمُ التحصيل الأوّل: المفتاحُ لا يصير بابًا لقراءة تحصيلِ غيرك ولا لكتابة آخر.
+     *
+     * ═══ وتحصيلٌ مطابقٌ بمفتاحٍ آخر يُسأل عنه (`$askBeforeRepeat`) ═══
+     *
+     * لنافذة التحصيل وحدها: مفتاحٌ جديدٌ بالمتجر والعميل والفواتير المسمّاة والمبلغ
+     * بالبيسة والوسيلة نفسِها، وتحصيلٌ بها لم يُلغَ قبل أقلَّ من عشر دقائق — يُردّ
+     * (`CollectionLooksRepeated`) بما سُجّل ومتى وبيد من، ولا يُكتب شيء. و`$confirmedNew`
+     * («هذا تحصيل جديد») يكتبه، وهو في بصمة المفتاح. والصندوقُ وPaymob والتحصيلُ عند
+     * الإصدار لا يُسألون: لكلٍّ حارسُه، وبيعتان متطابقتان لزبونين بيعتان.
+     *
+     * ═══ وتركُ الزائد رصيدًا — بطلبٍ صريح ═══
+     *
+     * `$leaveExcess` مع فاتورةٍ واحدةٍ بعينها: يُخصَّص منها باقيها وحده، ويبقى ما زاد
+     * غيرَ مخصَّص — رصيدًا للعميل بالمعالجة القائمة نفسِها (ذممٌ دائنة، لا إيراد، ولا
+     * مستحقَّ بوتيك، ولا نقاط). ولا يُقبل على فاتورةٍ لم يبقَ عليها شيء: الدفعةُ المقدّمة
+     * بابُها «تحصيل على حساب العميل»، فلا يصير الخيارُ طريقًا لتحصيلٍ ثانٍ على فاتورةٍ مسدَّدة.
      *
      * @param  array<int, float>  $allocations
      */
@@ -130,8 +177,14 @@ final class CustomerPayments
         array $data,
         array $allocations = [],
         ?int $userId = null,
+        ?string $requestKey = null,
+        bool $exact = false,
+        bool $leaveExcess = false,
+        bool $askBeforeRepeat = false,
+        bool $confirmedNew = false,
     ): CustomerPayment {
         $amount = round($amount, 3);
+        $requestKey = filled($requestKey) ? mb_substr(trim((string) $requestKey), 0, 64) : null;
 
         if ((int) $customer->business_id !== $businessId) {
             throw new RuntimeException(__('هذا العميل ليس من عملاء متجرك.'));
@@ -150,10 +203,195 @@ final class CustomerPayments
         $method = in_array($asked, [...self::METHODS, self::PAYMOB], true) ? $asked : 'نقدي';
         $bankAccountId = self::accountFor($businessId, $method, $data['bank_account_id'] ?? null);
 
-        return DB::transaction(function () use ($businessId, $customer, $amount, $data, $allocations, $method, $bankAccountId, $userId) {
+        if ($exact && $allocations !== [] && round(array_sum(array_map('floatval', $allocations)), 3) !== $amount) {
+            throw new CollectionRefused(__('مبلغ التحصيل لا يطابق ما خُصّص للفواتير.'));
+        }
+
+        // وتركُ الزائد رصيدًا لفاتورةٍ واحدةٍ بعينها — لا لتوزيعٍ ولا لتحصيلٍ على الحساب
+        if ($leaveExcess && (! $exact || count($allocations) !== 1)) {
+            throw new CollectionRefused(__('ترك الزائد رصيدًا يكون لتحصيلٍ على فاتورةٍ واحدة بعينها.'));
+        }
+
+        $fingerprint = $requestKey === null ? null
+            : self::fingerprint($businessId, (int) $customer->id, $amount, $method, $data, $allocations, $leaveExcess, $userId, $confirmedNew);
+        $signature = $askBeforeRepeat && $requestKey !== null
+            ? self::signature($businessId, (int) $customer->id, $amount, $method, $allocations)
+            : null;
+
+        // والمحاولةُ نفسُها كُتبت من قبل — يُردّ ما كُتب ولا يُكتب غيرُه
+        if ($requestKey !== null && ($written = self::written($businessId, $requestKey, $fingerprint, $userId))) {
+            return $written;
+        }
+
+        /*
+         * والكتابةُ في نقطة حفظها (`Contention`): اصطدامٌ بالفهرس الفريد يُميت
+         * الكتابةَ وحدَها، ولا يُجهض معاملةً تحيط بها على PostgreSQL.
+         */
+        $payment = Contention::attempt(fn () => self::write($businessId, $customer, $amount, $data, $allocations, $method, $bankAccountId, $userId, $requestKey, $exact, $fingerprint, $leaveExcess, $signature, $askBeforeRepeat && ! $confirmedNew));
+
+        if ($payment !== null) {
+            return $payment;
+        }
+
+        // سبقه إرسالٌ بالمفتاح نفسِه إلى الفهرس الفريد — فهو هو إن طابقت بصمتُه، لا تحصيلٌ ثانٍ
+        if ($requestKey !== null && ($written = self::written($businessId, $requestKey, $fingerprint, $userId))) {
+            return $written;
+        }
+
+        throw new RuntimeException(__('تعذّر تسجيل التحصيل الآن — أعد المحاولة.'));
+    }
+
+    /**
+     * بصمةُ محاولة التحصيل — ما يجعلها هي هي.
+     *
+     * المتجرُ والعميلُ والفواتيرُ بمبالغها والمبلغُ — بالبيسة لا بالكسر العشريّ —
+     * والوسيلةُ والحسابُ المسمّى والتاريخُ واستحقاقُ الشيك والمرجعُ والملاحظةُ وتركُ
+     * الزائد ومَن سجّل. والقيمُ كما أُرسلت لا كما فُسّرت: تاريخٌ فارغٌ يبقى فارغًا،
+     * فإعادةٌ بعد منتصف الليل لِردٍّ ضاع قبله هي المحاولةُ نفسُها لا أخرى.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<int, float>  $allocations
+     */
+    public static function fingerprint(
+        int $businessId,
+        int $customerId,
+        float $amount,
+        string $method,
+        array $data,
+        array $allocations,
+        bool $leaveExcess,
+        ?int $userId,
+        bool $confirmedNew = false,
+    ): string {
+        $spread = [];
+        foreach ($allocations as $invoiceId => $share) {
+            $spread[(int) $invoiceId] = Baisa::of((float) $share);
+        }
+        ksort($spread);
+        $text = fn (string $k) => trim((string) ($data[$k] ?? ''));
+
+        return hash('sha256', json_encode([
+            'business' => $businessId,
+            'customer' => $customerId,
+            'amount' => Baisa::of($amount),
+            'method' => $method,
+            'bank_account' => filled($data['bank_account_id'] ?? null) ? (int) $data['bank_account_id'] : null,
+            'occurred_at' => $text('occurred_at'),
+            'cheque_due_at' => $text('cheque_due_at'),
+            'external_reference' => $text('external_reference'),
+            'notes' => $text('notes'),
+            'invoices' => $spread,
+            'auto' => (bool) ($data['auto_allocate'] ?? true),
+            'leave_excess' => $leaveExcess,
+            'user' => $userId,
+            'confirmed_new' => $confirmedNew,
+        ], JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * توقيعُ التحصيل بلا ما يختلف بين نافذتين — ما يجعل تحصيلين «التحصيلَ نفسَه».
+     *
+     * المتجرُ والعميلُ والفواتيرُ المسمّاة والمبلغُ بالبيسة والوسيلة: لا المستخدمُ ولا
+     * الملاحظةُ ولا المرجعُ ولا التاريخ — فموظّفان على جهازين يحصّلان العشرةَ نفسَها من
+     * العميل نفسِه يُسأل ثانيهما. والسؤالُ تأكيدٌ لا ردّ، فخطأُ «نعم» أرخصُ من خطأِ «لا».
+     *
+     * @param  array<int, float>  $allocations
+     */
+    public static function signature(int $businessId, int $customerId, float $amount, string $method, array $allocations): string
+    {
+        $invoices = array_map('intval', array_keys($allocations));
+        sort($invoices);
+
+        return hash('sha256', json_encode([
+            'business' => $businessId,
+            'customer' => $customerId,
+            'invoices' => $invoices,
+            'amount' => Baisa::of($amount),
+            'method' => $method,
+        ], JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * تحصيلٌ كُتب بهذا المفتاح في هذا المتجر — موسومًا بأنّه أُعيد.
+     *
+     * ولا يُردّ إلّا لِمَن سجّله وبالبصمة نفسِها: مفتاحٌ يحمله غيرُه، أو مفتاحٌ أُعيد
+     * بعمليّةٍ أخرى، يُردّ بسببه — ولا يُقال فيه رقمُ التحصيل الأوّل ولا مبلغُه.
+     */
+    private static function written(int $businessId, string $requestKey, ?string $fingerprint, ?int $userId): ?CustomerPayment
+    {
+        $payment = CustomerPayment::where('business_id', $businessId)
+            ->where('request_key', $requestKey)->with('allocations')->first();
+
+        if ($payment === null) {
+            return null;
+        }
+
+        if ($payment->created_by !== null && (int) $payment->created_by !== (int) $userId) {
+            throw new CollectionRefused(__('مفتاح هذا التحصيل يخصّ محاولةً سجّلها غيرك — افتح نافذة التحصيل من جديد.'));
+        }
+
+        if ($fingerprint !== null && $payment->request_fingerprint !== null && ! hash_equals((string) $payment->request_fingerprint, $fingerprint)) {
+            throw new CollectionRefused(__('مفتاح هذا التحصيل استُعمل لتحصيلٍ بتفاصيل أخرى — لم يُكتب شيء. افتح نافذة التحصيل من جديد.'));
+        }
+
+        $payment->replayed = true;
+
+        return $payment;
+    }
+
+    /** تحصيلٌ لم يُلغَ ولم يرتدّ، بالتوقيع نفسِه، كُتب قبل أقلَّ من نافذة السؤال */
+    private static function repeated(CustomerPayment $payment, string $signature): ?CustomerPayment
+    {
+        return CustomerPayment::where('business_id', $payment->business_id)
+            ->where('customer_id', $payment->customer_id)
+            ->where('request_signature', $signature)
+            ->whereKeyNot($payment->id)
+            ->whereNull('cancelled_at')
+            ->where(fn ($q) => $q->whereNull('cheque_status')->orWhere('cheque_status', '!=', Cheques::BOUNCED))
+            ->where('created_at', '>=', now()->subSeconds(self::REPEAT_WINDOW_SECONDS))
+            ->orderByDesc('id')
+            ->first();
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  array<int, float>  $allocations
+     */
+    private static function write(
+        int $businessId,
+        Customer $customer,
+        float $amount,
+        array $data,
+        array $allocations,
+        string $method,
+        ?int $bankAccountId,
+        ?int $userId,
+        ?string $requestKey,
+        bool $exact,
+        ?string $fingerprint = null,
+        bool $leaveExcess = false,
+        ?string $signature = null,
+        bool $askIfRepeated = false,
+    ): CustomerPayment {
+        return DB::transaction(function () use ($businessId, $customer, $amount, $data, $allocations, $method, $bankAccountId, $userId, $requestKey, $exact, $fingerprint, $leaveExcess, $signature, $askIfRepeated) {
+            /*
+             * وقفلُ السؤال: المتجرُ ثمّ العميل — بترتيب الصندوق والإشعار والإلغاء.
+             *
+             * صفُّ المتجر يُقفل لرقم التحصيل على كلّ حال (`nextNumber`)؛ ويُقفل هنا أوّلًا
+             * صريحًا، ثمّ صفُّ العميل، ثمّ الفواتير في `allocate`. فنافذتان بمفتاحين للعمليّة
+             * نفسِها في اللحظة نفسِها: الثانيةُ تنتظر حتّى تُثبَّت الأولى، ثمّ تقرؤها فتُسأل.
+             */
+            if ($askIfRepeated) {
+                Business::whereKey($businessId)->lockForUpdate()->first();
+                Customer::whereKey($customer->id)->where('business_id', $businessId)->lockForUpdate()->first();
+            }
+
             $payment = CustomerPayment::create([
                 'business_id' => $businessId,
                 'customer_id' => $customer->id,
+                'request_key' => $requestKey,
+                'request_fingerprint' => $fingerprint,
+                'request_signature' => $signature,
                 'number' => self::nextNumber($businessId),
                 'amount' => $amount,
                 'method' => $method,
@@ -177,7 +415,19 @@ final class CustomerPayments
                     : null,
             ]);
 
-            self::allocate($payment, $allocations, (bool) ($data['auto_allocate'] ?? true));
+            self::allocate($payment, $allocations, (bool) ($data['auto_allocate'] ?? true), $exact, $leaveExcess);
+
+            /*
+             * وتحصيلٌ مطابقٌ بمفتاحٍ آخر قبل قليل — يُسأل عنه، والمعاملةُ تُرجَع بصفّها ورقمها.
+             *
+             * بعد التخصيص لا قبله: فاتورةٌ مدفوعةٌ كلُّها، أو مبلغٌ فوق باقيها، يُردّ بسببه
+             * الأصدق. وصفُّ المتجر مقفولٌ منذ رقم التحصيل (`nextNumber`) حتّى تُثبَّت
+             * المعاملة: فنافذتان بمفتاحين في اللحظة نفسها تقرأ ثانيتُهما الأولى مكتوبة.
+             */
+            if ($askIfRepeated && $signature !== null && ($earlier = self::repeated($payment, $signature))) {
+                throw new CollectionLooksRepeated($earlier);
+            }
+
             self::post($payment, $userId);
 
             Activity::log('created', 'سجّل تحصيلًا '.$payment->number.' من '.$customer->name.' بمبلغ '.$amount, [
@@ -207,10 +457,18 @@ final class CustomerPayments
      * و`$auto = false` لا يوزّع ما لم يُسمَّ: رابطُ دفعٍ بلا فاتورةٍ تحصيلٌ
      * للعميل لا سدادٌ لأقدم فواتيره — يبقى رصيدًا غيرَ مخصَّص.
      *
+     * و`$exact` يردّ ولا يقصّ: باقي الفاتورة يُقرأ بعد قفلها، فإن طُلب عليها أكثرُ
+     * منه — أو لم تعد صادرة — رُدّ التحصيلُ كلُّه، والمعاملةُ تُرجَع بصفّه ورقمه.
+     * فنافذتان تحصّلان الفاتورةَ كلَّها في اللحظة نفسها: الثانيةُ تنتظر قفلَ الأولى،
+     * ثمّ تقرأ باقيًا صفرًا فتُردّ — لا تُكتب رصيدًا للعميل.
+     *
      * @param  array<int, float>  $explicit
      */
-    private static function allocate(CustomerPayment $payment, array $explicit, bool $auto = true): void
+    private static function allocate(CustomerPayment $payment, array $explicit, bool $auto = true, bool $exact = false, bool $leaveExcess = false): void
     {
+        $exact = $exact && $explicit !== [];
+        $leaveExcess = $leaveExcess && $exact;
+
         $left = round((float) $payment->amount, 3);
 
         if ($explicit === [] && ! $auto) {
@@ -232,6 +490,12 @@ final class CustomerPayments
                 ->whereKey($invoiceId)->lockForUpdate()->first();
 
             if (! $invoice || $invoice->status !== CustomerInvoice::ISSUED) {
+                if ($exact) {
+                    throw new CollectionRefused($invoice
+                        ? __('الفاتورة :n ليست صادرة — لا يُحصَّل عليها.', ['n' => $invoice->number ?: $invoice->id])
+                        : __('هذه الفاتورة ليست من فواتير متجرك.'));
+                }
+
                 // معرّفٌ من متجرٍ آخر أو فاتورةٌ غير صادرة: لا تُخصَّص، ولا يضيع المال
                 continue;
             }
@@ -249,8 +513,25 @@ final class CustomerPayments
                 throw new RuntimeException(__('الفاتورة :n ليست على هذا العميل.', ['n' => $invoice->number]));
             }
 
-            $wanted = $explicit !== [] ? round((float) $explicit[$invoiceId], 3) : $invoice->outstanding();
-            $share = round(min($wanted, $invoice->outstanding(), $left), 3);
+            $outstanding = $invoice->outstanding();
+            $wanted = $explicit !== [] ? round((float) $explicit[$invoiceId], 3) : $outstanding;
+
+            /*
+             * وتركُ الزائد رصيدًا يُخصّص باقيها وحده ويُبقي ما فوقه غيرَ مخصَّص — على
+             * فاتورةٍ عليها باقٍ. فإن لم يبقَ عليها شيء رُدّ: لا يصير الخيارُ تحصيلًا
+             * ثانيًا على فاتورةٍ مسدَّدة، والدفعةُ المقدّمة لها بابُها.
+             */
+            if ($leaveExcess && $outstanding <= 0.0005) {
+                throw new CollectionRefused(__('الفاتورة :n مدفوعة بالكامل — لا يُترك عليها زائدٌ رصيدًا. لدفعةٍ مقدّمة سجّل «تحصيلًا على حساب العميل».', ['n' => $invoice->number]));
+            }
+
+            if ($exact && ! $leaveExcess && $wanted > $outstanding + 0.0005) {
+                throw new CollectionRefused($outstanding <= 0.0005
+                    ? __('الفاتورة :n مدفوعة بالكامل — لا يُحصَّل عليها شيء.', ['n' => $invoice->number])
+                    : __('المتبقي على الفاتورة :n هو :left — لا يُحصَّل عليها أكثر منه.', ['n' => $invoice->number, 'left' => number_format($outstanding, 3)]));
+            }
+
+            $share = round(min($wanted, $outstanding, $left), 3);
 
             if ($share <= 0) {
                 continue;
@@ -321,6 +602,19 @@ final class CustomerPayments
         }
 
         return DB::transaction(function () use ($payment, $reason, $userId) {
+            /*
+             * والإلغاءُ مرّةً واحدة — يُقرأ تحت قفل صفّه.
+             *
+             * نافذتان تُلغيان التحصيلَ نفسَه، أو صفحةٌ قديمةٌ قرأته قبل إلغائه: كانت
+             * الثانيةُ تمرّ من فحص النسخة التي في يدها، فتكتب إلغاءً فوق إلغاء
+             * وتعكس نقاطَه مرّةً ثانية. فيُقرأ الصفُّ مقفلًا، والملغى يُردّ كما هو.
+             */
+            $payment = CustomerPayment::whereKey($payment->id)->lockForUpdate()->first() ?? $payment;
+
+            if ($payment->cancelled_at !== null) {
+                return $payment;
+            }
+
             $entry = JournalEntry::where('business_id', $payment->business_id)
                 ->where('sourceable_type', CustomerPayment::class)
                 ->where('sourceable_id', $payment->id)

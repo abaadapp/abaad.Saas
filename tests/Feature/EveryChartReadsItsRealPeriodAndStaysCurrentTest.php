@@ -209,7 +209,9 @@ class EveryChartReadsItsRealPeriodAndStaysCurrentTest extends TestCase
 
         $pulse = $this->getJson(route('admin.dashboard.stats'))->assertOk()->json();
 
-        $this->assertSame(['stats', 'salesSeries', 'paymentDistribution', 'updated_at'], array_keys($pulse), 'النبضةُ تحمل غيرَ لقطة اللوحة');
+        // moneyHidden: هل يرى هذا الموظّف الأرقام الماليّة (صلاحيّةٌ يمنحها صاحب النشاط)
+        $this->assertSame(['stats', 'salesSeries', 'paymentDistribution', 'moneyHidden', 'updated_at'], array_keys($pulse), 'النبضةُ تحمل غيرَ لقطة اللوحة');
+        $this->assertFalse($pulse['moneyHidden'], 'صاحب النشاط يرى المال دائمًا');
         $this->assertNotEmpty($pulse['stats']);
         $this->assertEquals(65, $pulse['salesSeries']['data'][8], 'عمودُ الشهر لم يتحدّث بالبيعة الجديدة');
         $this->assertNull($pulse['salesSeries']['data'][9]);

@@ -678,7 +678,8 @@ class LoyaltyRedeemsByAFixedAmountOrAPercentTest extends TestCase
         $invoice = $this->invoice(500, [['description' => 'باقة', 'quantity' => 2, 'unit_price' => 50]]);
         $this->assertEqualsWithDelta(52.5, (float) $invoice->total, 0.0001);
 
-        ReturnNote::issue($invoice->fresh(), 26.25, $this->owner->id);
+        // إرجاعُ باقةٍ من اثنتين ببندها (#292): نصفُ حصّته من خصم النقاط
+        ReturnNote::lines($invoice->fresh(), [0 => 1], $this->owner->id);
         $this->assertSame(250, CustomerInvoices::pointsReturned($invoice->fresh()));
         $this->assertSame(750, (int) $this->customer->fresh()->points);
 
@@ -1828,8 +1829,8 @@ class LoyaltyRedeemsByAFixedAmountOrAPercentTest extends TestCase
         $this->assertSame($before['order'], $order->fresh()->only(['subtotal', 'discount', 'tax', 'total', 'redeemed_points']));
         $this->assertSame($paper, PdfController::customerInvoiceHtml($this->shop->id, $invoice->fresh()), 'الورقةُ المطبوعة كما كانت');
 
-        // والإعادةُ بما صُرف لا بقواعد اليوم: إشعارٌ بنصف الورقة يعيد نصفَ الخمسمئة
-        ReturnNote::issue($invoice->fresh(), 49.875, $this->owner->id);
+        // والإعادةُ بما صُرف لا بقواعد اليوم: إرجاعُ باقةٍ من اثنتين ببندها يعيد نصفَ الخمسمئة (#292)
+        ReturnNote::lines($invoice->fresh(), [0 => 1], $this->owner->id);
         $this->assertSame(250, CustomerInvoices::pointsReturned($invoice->fresh()));
 
         // وإلغاءُ البيعة يعيد ثلاثَمئتها ويسحب ما اكتسبته — فيعود الرصيدُ كما كان قبلها

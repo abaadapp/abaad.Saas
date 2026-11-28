@@ -11,21 +11,23 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  *
  * و`items` بنودُه حين يولد من تصحيح الفاتورة (`CustomerInvoiceEdits`): ما نقص
  * من كلّ بندٍ وضريبتُه. والإشعارُ الذي يكتبه التاجر بمبلغٍ وحده بلا بنود.
+ * وفي فاتورةٍ لها بنودُ بوتيك يحمل الإرجاعُ بنودَه حين يُسمّى ما رُدّ (`BoutiqueInvoiceDues::noteItems`)، و`basis` سببُه.
  */
 class CustomerCreditNote extends Model
 {
-    protected $guarded = [];
-
     /**
      * سببُ الإشعار اليدويّ — يختاره من يُصدره، ولا يُثبت وحدَه مشروعيّتَه.
      *
      * والقيمتان الأوليان قيمتا تصحيح الفاتورة نفسُهما (`error`، `return`).
-     * والإشعاراتُ السابقة وإشعاراتُ إلغاء الطلبات بلا سبب.
+     * وفي البوتيكات: الإرجاعُ وحده يحمل بنودًا تُنقص مستحقَّ البوتيك (`BoutiqueInvoiceDues::noteItems`)،
+     * والخصمُ وتصحيحُ الخطأ على المتجر — لا تمسّ ما للبوتيك.
      */
     public const ERROR = 'error';
 
+    /** بضاعةٌ رُدّت — وهو اسمُه في تصحيح الفاتورة (#195) */
     public const RETURN = 'return';
 
+    /** خصمٌ أو تسويةُ سعرٍ بلا مرتجع — على المتجر */
     public const DISCOUNT = 'discount';
 
     public const BASES = [self::ERROR, self::RETURN, self::DISCOUNT];
@@ -40,6 +42,8 @@ class CustomerCreditNote extends Model
         self::RETURN => 'إرجاع أو إلغاء توريد',
         self::DISCOUNT => 'خصم بعد البيع',
     ];
+
+    protected $guarded = [];
 
     protected $casts = [
         'issued_at' => 'date',

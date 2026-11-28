@@ -11954,7 +11954,7 @@
     "إلغاء فاتورة قبل الورقة": "Invoice cancelled before the sheet",
     "مرتجع بإشعار قبل الورقة": "Return by note before the sheet",
     "تعليق: أُلغي التحصيل بعد الورقة": "Held: collection cancelled after the sheet",
-    "فك التعليق": "Hold closed",
+    "فك التعليق": "Hold released",
     "سداد ما كان معلقًا": "Held amount paid",
     "أُعيد التحصيل": "Collected again",
     "حُسم مرتجعها": "Its return was decided",
@@ -11963,5 +11963,14 @@
     "تعليق السداد": "Payment holds",
     "في هذه الفاتورة قطع لبوتيكات": "This invoice has boutique pieces",
     "الخصم وتصحيح الخطأ على المتجر — لا ينقص بهما مستحق أي بوتيك.": "A discount or a correction is the shop's — no boutique's due goes down.",
-    "اختر سبب الإشعار: الإرجاع ينقص مستحق صاحب القطعة، والخصم وتصحيح الخطأ على المتجر.": "Choose the reason: a return lowers what the piece's boutique is owed; a discount or a correction is the shop's."
+    "اختر سبب الإشعار: الإرجاع ينقص مستحق صاحب القطعة، والخصم وتصحيح الخطأ على المتجر.": "Choose the reason: a return lowers what the piece's boutique is owed; a discount or a correction is the shop's.",
+    "صافي المنفرد + مستحق القطع": "Standalone net + pieces due",
+    "كل بيعٍ بفاتورته الأصلية: صنف البوتيك منفردًا، أو قطعته داخل منتج المتجر — دون احتساب البيع أو المستحق مرتين.": "Every sale with its original invoice: a boutique item sold on its own, or its piece inside a shop product — never counting the sale or the due twice.",
+    "هذه الأرقام من فواتير نقطة البيع والموقع. وفي الشهر :lines بندًا في :invoices فاتورة عميل (كُتبت بمبلغ :amount) صنفها اليوم لبوتيك، ولا تدخل المبيعات ولا المستحق: فاتورة العميل لا تحفظ صاحب الصنف ولا نسبته.": "These figures come from till and website invoices. This month :lines lines on :invoices customer invoices (written for :amount) are of items a boutique owns today; they are in neither the sales nor the dues: a customer invoice keeps neither who owned the item nor the rate.",
+    "تشمل فواتير نقطة البيع والموقع. ولا تشمل بعد: فواتير العملاء، وطلبات واتساب الآلية، وروابط الدفع المستقلة.": "They cover till and website invoices. They do not cover yet: customer invoices, automated WhatsApp orders and standalone payment links.",
+    "تعليق سداد ما أُلغي تحصيله": "Payment held: collection was cancelled",
+    "مال تحرّك فعلًا": "Money actually moved",
+    "مستحق من البيع بلا مال": "Due from sales (no money moved)",
+    "مصروف على المتجر": "Expense borne by the shop",
+    "مقاصة أو تعليق بلا مال": "Offset or hold (no money moved)"
 }

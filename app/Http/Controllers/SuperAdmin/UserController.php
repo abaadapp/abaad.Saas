@@ -331,6 +331,10 @@ class UserController extends Controller
         $user->status = $user->status === 'نشط' ? 'موقوف' : 'نشط';
         $user->save();
         $on = $user->status === 'نشط';
+        if (! $on) {
+            // الموقوفُ من لوحة المنصّة يُخرَج من كلّ أجهزته، و«تذكّرني» القديمةُ لا تُعيده
+            \App\Support\UserSessions::end($user);
+        }
         \App\Support\Activity::log('status', ($on ? 'فعّل' : 'أوقف') . ' حساب المستخدم: ' . $user->name, ['subject_id' => $user->id]);
 
         return back()->with('toast', ['msg' => $on ? __('تم تفعيل الحساب') : __('تم إيقاف الحساب'), 'type' => $on ? 'success' : 'warning']);

@@ -557,7 +557,7 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
 
     public function test_the_migration_adds_empty_columns_and_refuses_to_be_undone_over_its_links(): void
     {
-        $file = database_path('migrations/2026_12_12_090000_a_boutique_movement_names_its_documents.php');
+        $file = database_path('migrations/2026_12_20_090000_a_boutique_movement_names_its_documents.php');
         $migration = require $file;
         $migration->down();
         $this->assertFalse(Schema::hasColumn('boutique_settlements', 'transaction_id'));
@@ -897,7 +897,7 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
         $this->assertGreaterThan(0, DB::table('order_edits')->count(), 'العاصفة لم تصحّح بندًا');
         $old = $this->picture();
 
-        $file = database_path('migrations/2026_12_12_090000_a_boutique_movement_names_its_documents.php');
+        $file = database_path('migrations/2026_12_20_090000_a_boutique_movement_names_its_documents.php');
         (require $file)->down();
         $this->assertSame($old, $this->picture(), 'التراجعُ عن الهجرة غيّر ما كان');
         (require $file)->up();

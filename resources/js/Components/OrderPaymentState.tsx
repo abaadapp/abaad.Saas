@@ -49,6 +49,11 @@ export interface PayState {
     cheque_pending: number | null;
     /** طلبٌ ملغى قُبضت فاتورتُه: مالُه رصيدٌ للعميل حتى يُردّ */
     customer_credit: number;
+    /**
+     * مالُ الطلب الملغى: ما قُبض قبل إلغائه، وما عُكس قيدُه عنده، وما بقي رصيدًا للعميل.
+     * و`null` في المبلغين لطلبٍ على فاتورةٍ تجمعه بغيره — مالُها لطلباتها الأخرى.
+     */
+    cancelled?: { collected: number | null; reversed: number | null; credit: number } | null;
     invoice: PayInvoice | null;
 }
 
@@ -119,8 +124,14 @@ export function PayStateFacts({ pay, m }: { pay: PayState; m: (v: number) => str
             if ((pay.returned ?? 0) > 0) lines.push(['returned', t('المرتجع بإشعار دائن'), m(pay.returned ?? 0)]);
         }
         if (pay.refunded > 0) lines.push(['refunded', t('المردود للعميل'), m(pay.refunded)]);
-    } else if (pay.customer_credit > 0) {
-        lines.push(['credit', t('قُبض وبقي رصيدًا للعميل — يُردّ بيد التاجر'), m(pay.customer_credit)]);
+    } else {
+        // ملغى — والمالُ يُقال: ما قُبض، وما عُكس عند الإلغاء، وما بقي رصيدًا للعميل
+        const c = pay.cancelled;
+        if (c && c.collected !== null && c.collected > 0) lines.push(['collected', t('قُبض قبل الإلغاء'), m(c.collected)]);
+        if (c && c.reversed !== null && c.reversed > 0) lines.push(['reversed', t('عُكس قيدُه عند الإلغاء'), m(c.reversed)]);
+        if (c && c.collected === null && inv) lines.push(['shared-cancelled', t('مالُ الفاتورة لطلباتها الأخرى'), inv.number]);
+        const credit = c?.credit ?? pay.customer_credit;
+        if (credit > 0) lines.push(['credit', t('قُبض وبقي رصيدًا للعميل — يُردّ بيد التاجر'), m(credit)]);
     }
     if (inv) lines.push(['invoice', t('يُحصَّل على فاتورة العميل'), inv.number]);
 

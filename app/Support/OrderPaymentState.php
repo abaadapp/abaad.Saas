@@ -237,7 +237,7 @@ final class OrderPaymentState
             ->where('o.business_id', $businessId)
             ->whereIn('o.id', $orderIds)
             ->selectRaw(implode(', ', [
-                'o.id', 'o.total', 'o.status',
+                'o.id', 'o.total', 'o.status', 'o.balance_due', 'o.payment_status',
                 'customer_invoices.id as cover_id',
                 'customer_invoices.number as cover_number',
                 self::stateSql().' as pay_state',
@@ -335,6 +335,8 @@ final class OrderPaymentState
                 'refunded' => $refunded,
                 'cheque_pending' => $cheque,
                 'customer_credit' => $state === self::VOID && $inv !== null && $inv['members'] === 1 ? $inv['paid'] : 0.0,
+                // وطلبٌ ملغى: ما قُبض منه قبل إلغائه، وما عُكس عنده، وما بقي رصيدًا — لا «ملغى» يُخفي المال
+                'cancelled' => $state === self::VOID ? self::cancelledMoney($r, $inv) : null,
                 'invoice' => $inv === null ? null : [
                     'id' => $cover,
                     'number' => (string) $r->cover_number,
@@ -351,6 +353,35 @@ final class OrderPaymentState
         }
 
         return $out;
+    }
+
+    /**
+     * مالُ طلبٍ ملغى — ما قُبض قبل إلغائه، وما عُكس عنده، وما بقي للعميل.
+     *
+     * الحالُ «ملغى» أوّلًا: الإلغاءُ يسبق كلَّ حال. لكنّ «ملغى» وحدها تُخفي المال، فطلبٌ
+     * قُبض ثمّ أُلغي يُقرأ كأنّ مالًا لم يتحرّك. فيُقال تحتها ما يقوله الدفتر:
+     *
+     *   - **طلبٌ دُفع عند بيعه** (الصندوق، البطاقة): الإلغاءُ يعكس قيدَ ما قُبض كلَّه
+     *     (`OrderCorrection::cancel` يعكس قيودَ التسوية ويُلغي ترحيلَ البيعة) — فما قُبض
+     *     هو ما عُكس، ولا يبقى منه شيءٌ للعميل في الدفتر.
+     *   - **طلبٌ على فاتورةٍ له وحده**: الإلغاءُ إشعارٌ دائنٌ على الفاتورة، والتحصيلُ باقٍ
+     *     — المالُ رصيدٌ للعميل لا يُردّ وحده، يردّه التاجر بيده. فما عُكس صفر.
+     *   - **طلبٌ على فاتورةٍ تجمعه بغيره**: مالُها لطلباتها الحيّة — لا يُنسب لهذا شيء (`null`).
+     *
+     * @return array{collected: ?float, reversed: ?float, credit: float}
+     */
+    private static function cancelledMoney(object $r, ?array $inv): array
+    {
+        if ($inv !== null) {
+            return $inv['members'] === 1
+                ? ['collected' => $inv['paid'], 'reversed' => 0.0, 'credit' => $inv['paid']]
+                : ['collected' => null, 'reversed' => null, 'credit' => 0.0];
+        }
+
+        $paid = (string) $r->payment_status === 'غير مدفوع' ? 0.0
+            : round(max(0.0, (float) $r->total - (float) ($r->balance_due ?? 0)), 3);
+
+        return ['collected' => $paid, 'reversed' => $paid, 'credit' => 0.0];
     }
 
     /**
@@ -444,6 +475,6 @@ final class OrderPaymentState
     {
         return ['state' => self::PAID, 'label' => self::PAID, 'marker' => null, 'marker_on' => null, 'cheque_marker' => null, 'estimated' => false,
             'paid' => 0.0, 'received' => 0.0, 'due' => 0.0, 'credited' => 0.0, 'returned' => 0.0, 'refunded' => 0.0, 'cheque_pending' => 0.0,
-            'customer_credit' => 0.0, 'invoice' => null];
+            'customer_credit' => 0.0, 'cancelled' => null, 'invoice' => null];
     }
 }

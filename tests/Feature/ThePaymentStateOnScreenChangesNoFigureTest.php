@@ -16,6 +16,7 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\BoutiqueReturns;
+use App\Support\Boutiques;
 use App\Support\Cheques;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
@@ -24,6 +25,7 @@ use App\Support\Lists\SalesRegister;
 use App\Support\Lists\TransactionsList;
 use App\Support\MarketingSettings;
 use App\Support\OrderCorrection;
+use App\Support\OrderStatus;
 use App\Support\Receivables;
 use App\Support\Store\WebCheckout;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -38,7 +40,9 @@ use Tests\TestCase;
  * يبني متجرًا فيه كلُّ ما يمسّه العرض: دفعٌ عند الاستلام سُدّ بعضُه بشيكٍ لم يُصرف،
  * وفاتورةٌ لطلبين قُبض بعضُها وعليها إرجاع، وبيعةُ صندوقٍ نقديّة، وبيعٌ آجلٌ سُدّ بشيكٍ
  * ارتدّ، وطلبٌ ملغى قُبضت فاتورتُه. ثمّ يقرأ أرقامَ الدفتر والسجلّ والملخّص والذمم
- * بأدواتٍ قائمةٍ في main قبل هذا الطلب، ويقارنها بأرقامٍ مكتوبة.
+ * بأدواتٍ قائمةٍ في main قبل هذا الطلب، ويقارنها بأرقامٍ مكتوبة. ويمشي ثلاثةَ طلباتٍ في مسار
+ * الحال كلِّه حتى «مكتمل» قبل القراءة: النقلُ لا يغيّر رقمًا، ولا وسيلةَ دفعٍ ولا مخزونًا ولا
+ * نقاطًا ولا مستحقَّ بوتيك.
  *
  * والملفُّ نفسُه يجري على main بلا تعديل — فمروره هناك وهنا معًا هو الإثبات أنّ
  * الأرقامَ قبل الإصلاح وبعده واحدة (`round16/paystate/figures-main.log`).
@@ -133,6 +137,15 @@ class ThePaymentStateOnScreenChangesNoFigureTest extends TestCase
             'customer_credit' => round(Receivables::credit($bid), 3),
             'cheques' => Cheques::summary($bid),
             'payment_status' => DB::table('orders')->where('business_id', $bid)->orderBy('id')->pluck('payment_status')->all(),
+            // ووسيلةُ الدفع والمخزونُ والنقاطُ ومستحقُّ البوتيك — لا يمسّها العرضُ ولا نقلُ الحال
+            'payment_method' => DB::table('orders')->where('business_id', $bid)->orderBy('id')->pluck('payment_method')->all(),
+            'stock' => DB::table('products')->where('business_id', $bid)->orderBy('id')->pluck('quantity')->map(fn ($q) => (int) $q)->all(),
+            'points' => DB::table('customers')->where('business_id', $bid)->orderBy('id')->pluck('points')->map(fn ($q) => (int) $q)->all(),
+            'point_rows' => DB::table('point_transactions')->where('business_id', $bid)->count(),
+            // ومستحقُّ البوتيك عمّا بيع: الإجماليُّ والعمولةُ والصافي له (`Boutiques::soldTotals`)، ومستحقُّ القطع
+            'boutique_sold' => Boutique::where('business_id', $bid)->orderBy('id')->get()->map(fn (Boutique $x) => Boutiques::soldTotals($bid, $x))->all(),
+            'boutique_dues' => round((float) DB::table('boutique_component_dues')->where('business_id', $bid)->sum('amount'), 3),
+            'boutique_due_rows' => DB::table('boutique_component_dues')->where('business_id', $bid)->count(),
             'rows' => [
                 'payments' => DB::table('customer_payments')->count(),
                 'allocations' => DB::table('customer_payment_allocations')->count(),
@@ -182,6 +195,16 @@ class ThePaymentStateOnScreenChangesNoFigureTest extends TestCase
         $d = $this->cod('96899120004');
         $this->collect($dInv = $this->invoice($d), 25);
         OrderCorrection::cancel($d->fresh(), 'أُعيد', true);
+
+        // ٦) ومشيُ الحال كلِّه — جديدٌ، قيد التجهيز، جاهز، خرج للتوصيل، تم التسليم، مكتمل — على
+        // طلب الدفع عند الاستلام الذي سُدّ بعضُه بشيك، وعلى طلبي الفاتورة المشتركة: لا يتغيّر رقم
+        foreach ([$a, $b, $c] as $walked) {
+            DB::table('orders')->where('id', $walked->id)->update(['fulfillment_type' => 'delivery']);
+            foreach ([OrderStatus::PREPARING, OrderStatus::READY, OrderStatus::OUT_FOR_DELIVERY, OrderStatus::DELIVERED, OrderStatus::COMPLETED] as $status) {
+                $this->post(route('admin.orders.status', $walked->number), ['status' => $status])->assertSessionHasNoErrors();
+            }
+            $this->assertSame(OrderStatus::COMPLETED, $walked->fresh()->status);
+        }
 
         $figures = $this->figures();
         file_put_contents(storage_path('framework/testing/payment-state-figures.json'), json_encode($figures, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));

@@ -180,6 +180,21 @@ describe('الشارةُ وما تحتها', () => {
         expect(screen.getByTestId('pay-state-marker')).toHaveTextContent('على الفاتورة');
     });
 
+    it('بيعةٌ ملغاة دُفعت عند بيعها: ما قُبض وما عُكس عند الإلغاء — بلا رصيد', () => {
+        render(<PayStateFacts pay={pay({ state: 'ملغى', label: 'ملغى', paid: 0, due: 0, invoice: null, cancelled: { collected: 15, reversed: 15, credit: 0 } })} m={m} />);
+
+        expect(screen.getByTestId('pay-state-collected')).toHaveTextContent('15.000');
+        expect(screen.getByTestId('pay-state-reversed')).toHaveTextContent('15.000');
+        expect(screen.queryByTestId('pay-state-credit')).toBeNull();
+    });
+
+    it('وملغى على فاتورةٍ تجمعه بغيره: لا مالَ يُنسب له', () => {
+        render(<PayStateFacts pay={pay({ state: 'ملغى', label: 'ملغى', paid: 0, due: 0, cancelled: { collected: null, reversed: null, credit: 0 } })} m={m} />);
+
+        expect(screen.queryByTestId('pay-state-collected')).toBeNull();
+        expect(screen.getByTestId('pay-state-shared-cancelled')).toHaveTextContent('CINV-7');
+    });
+
     it('طلبٌ ملغى قُبضت فاتورتُه: المالُ رصيدٌ للعميل يُقال', () => {
         render(<PayStateFacts pay={pay({ state: 'ملغى', label: 'ملغى', paid: 0, due: 0, customer_credit: 25, invoice: null })} m={m} />);
 

@@ -76,8 +76,22 @@ const payTone = (state: string) =>
  */
 export function PayAmounts({ pay, m }: { pay: PayState; m: (v: number) => string }) {
     const t = useTranslate();
-    if (pay.state === 'ملغى') return null;
     const parts: string[] = [];
+
+    if (pay.state === 'ملغى') {
+        // ملغى — وما قُبض منه وما عُكس وما بقي رصيدًا، كما في صفحة الطلب
+        const c = pay.cancelled;
+        if (c?.collected) parts.push(`${t('قُبض قبل الإلغاء')} ${m(c.collected)}`);
+        if (c?.reversed) parts.push(`${t('عُكس قيدُه عند الإلغاء')} ${m(c.reversed)}`);
+        if (c?.credit) parts.push(`${t('رصيد للعميل')} ${m(c.credit)}`);
+        if (parts.length === 0) return null;
+
+        return (
+            <div className="mt-1 whitespace-nowrap text-[11px] tabular-nums text-[#6b7280]" data-testid="register-pay-amounts">
+                {parts.join(' · ')}
+            </div>
+        );
+    }
 
     if (pay.estimated) {
         if ((pay.invoice?.due ?? 0) > 0) parts.push(`${t('المتبقّي على الفاتورة')} ${m(pay.invoice?.due ?? 0)}`);

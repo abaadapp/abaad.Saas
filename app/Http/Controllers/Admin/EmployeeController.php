@@ -154,6 +154,8 @@ class EmployeeController extends Controller
         $this->refuseManualPermissionsBeyondPlan($title->role, $manual);
         $this->refuseGrantingMoreThanIHave($title->role, $manual);
         [, $inbox] = $this->inboxGrant($request, null);
+        // والأرقامُ الماليّة في اللوحة لا تُرى افتراضًا — يمنحها صاحبُ النشاط وحده (`moneyGrant`)
+        [, $dashboardMoney] = $this->moneyGrant($request, null);
 
         PlanLimits::enforce(auth()->user()->business, 'employees');
 
@@ -207,10 +209,12 @@ class EmployeeController extends Controller
                 : null,
             // ومحادثاتُ واتساب لا شيءَ افتراضًا — يمنحها صاحبُ النشاط وحده (`inboxGrant`)
             'whatsapp_inbox' => $inbox,
+            'dashboard_money' => $dashboardMoney,
         ]);
         $this->syncBranches($employee, $data['branches'] ?? []);
         Activity::log('created', 'أضاف موظفًا: '.$data['name']);
         $this->logInboxGrant($employee, null, $inbox);
+        $this->logMoneyGrant($employee, null, $dashboardMoney);
 
         // والمولَّدةُ تُقرأ في بطاقته لا في القائمة: هناك وحدَه تُعرض — انظر `resetPassword`
         if ($issued !== null) {
@@ -549,6 +553,7 @@ class EmployeeController extends Controller
             'may_read_payroll' => $this->readsPayroll(),
             // ومحادثاتُ واتساب — لمتجرٍ فُتحت له، ويمنحها صاحبُ النشاط وحده
             'inbox' => self::inboxField($employee),
+            'dashboardMoney' => self::moneyField($employee),
             'branches' => Demo::branches(),
             'branchOptions' => Branch::where('business_id', Demo::bid())
                 ->orderBy('id')->get(['id', 'name'])
@@ -828,10 +833,18 @@ class EmployeeController extends Controller
             $employee->whatsapp_inbox = $inbox;
         }
 
+        [$moneySent, $dashboardMoney] = $this->moneyGrant($request, $employee);
+        $moneyBefore = $employee->dashboard_money;
+
+        if ($moneySent) {
+            $employee->dashboard_money = $dashboardMoney;
+        }
+
         $statusBefore = $employee->status;
         $employee->update($data);
         Activity::log('updated', 'عدّل بيانات الموظف: '.$employee->name, ['subject_id' => $employee->id]);
         $this->logInboxGrant($employee, $inboxBefore, $employee->whatsapp_inbox);
+        $this->logMoneyGrant($employee, $moneyBefore, $employee->dashboard_money);
 
         // عُطّل الحسابُ أو غُيّرت كلمةُ مروره: يُخرَج من كلّ أجهزته (`UserSessions`) — لا حسابُ المحرِّر نفسِه
         if ($employee->id !== auth()->id()
@@ -887,6 +900,89 @@ class EmployeeController extends Controller
         }
 
         return [true, $wanted];
+    }
+
+    /**
+     * «عرض الأرقام المالية في لوحة التحكم» من طلب الحفظ — لصاحب النشاط وحده.
+     *
+     * ═══ أضيقُ من «ما يملكه المانح» ═══
+     *
+     * القاعدةُ العامّة أنّ من يملك قسمًا يمنحه (`refuseGrantingMoreThanIHave`).
+     * وأرقامُ المحلّ الماليّة أضيقُ منها بقرار المالك: يمنحها ويسحبها هو وحده،
+     * لا مديرٌ يملك قسمَ الموظّفين، ولا أحدٌ لنفسه. وصاحبُ النشاط يراها بدوره
+     * فلا يُكتب في صفّه شيء.
+     *
+     * ═══ والجديدُ لا يرى، والقديمُ كما كان ═══
+     *
+     * موظّفٌ يُضاف (`$employee = null`) يُكتب له `false` ما لم يمنحه صاحبُ
+     * النشاط صراحة. والموجودُ يبقى على عموده — فارغًا كما كان قبل العمود —
+     * حتى يُغيَّر. والنموذجُ يرسل القيمةَ كما وصلته، فما لم يتبدّل يُحفظ كما
+     * هو بيد أيٍّ كان: من عدّل رقمَ هاتفٍ لا يُردّ.
+     *
+     * @return array{0: bool, 1: ?bool} أُرسل الحقلُ بتغيير؟ والقيمةُ المحفوظة
+     */
+    private function moneyGrant(Request $request, ?User $employee): array
+    {
+        $current = $employee === null ? false : $employee->dashboard_money;
+
+        if (! $request->has('dashboard_money') || $request->input('dashboard_money') === null) {
+            return [false, $current];
+        }
+
+        $request->validate(['dashboard_money' => ['boolean']]);
+        $wanted = $request->boolean('dashboard_money');
+
+        if ($wanted === $current) {
+            return [false, $current];
+        }
+
+        $refusal = match (true) {
+            ! Permissions::isOwner(auth()->user()) => __('صلاحية عرض الأرقام المالية في لوحة التحكم يمنحها صاحب النشاط وحده.'),
+            $employee !== null && Permissions::isOwner($employee) => __('صاحب النشاط يرى الأرقام المالية دائمًا — لا تُعدَّل صلاحيته.'),
+            $employee !== null && $employee->id === auth()->id() => __('لا يمكنك تعديل صلاحيات حسابك الخاص.'),
+            default => null,
+        };
+
+        if ($refusal !== null) {
+            throw ValidationException::withMessages(['dashboard_money' => $refusal]);
+        }
+
+        return [true, $wanted];
+    }
+
+    /** منحُ الأرقام الماليّة أو سحبُها يُكتب في سجلّ النشاط باسم من فعله */
+    private function logMoneyGrant(User $employee, ?bool $before, ?bool $after): void
+    {
+        if ($before === $after) {
+            return;
+        }
+
+        $label = fn (?bool $sees) => $sees === false ? 'لا يراها' : 'يراها';
+
+        Activity::log('updated', 'عرض الأرقام المالية في لوحة التحكم لـ«'.$employee->name.'»: '.$label($before).' ← '.$label($after), [
+            'subject_id' => $employee->id,
+        ]);
+    }
+
+    /**
+     * ما تعرضه شاشةُ الموظّف عن «عرض الأرقام المالية في لوحة التحكم».
+     *
+     * لكلّ الباقات — لا تحرسه «الصلاحيات المخصّصة». و`sees` ما يراه فعلًا
+     * (`Permissions::seesDashboardMoney`)، و`can_grant` لصاحب النشاط وحده على
+     * غيره، و`always` لصاحب النشاط نفسِه: يراها بدوره.
+     *
+     * @return array{value: ?bool, sees: bool, can_grant: bool, always: bool}
+     */
+    public static function moneyField(?User $employee): array
+    {
+        $always = $employee !== null && Permissions::isOwner($employee);
+
+        return [
+            'value' => $employee === null ? false : $employee->dashboard_money,
+            'sees' => $employee === null ? false : Permissions::seesDashboardMoney($employee),
+            'can_grant' => Permissions::isOwner(auth()->user()) && ! $always && $employee?->id !== auth()->id(),
+            'always' => $always,
+        ];
     }
 
     /** منحُ المحادثات أو سحبُها يُكتب في سجلّ النشاط باسم من فعله */

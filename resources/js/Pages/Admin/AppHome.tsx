@@ -57,7 +57,18 @@ export function AppLinks({ links }: { links: AppLink[] }) {
 
 export { isPhone } from '@/lib/installed-app';
 
-export default function AppHome({ cards, links, fullUrl }: { cards: Stat[]; links: AppLink[]; fullUrl: string }) {
+export default function AppHome({
+    cards,
+    links,
+    fullUrl,
+    moneyHidden = false,
+}: {
+    cards: Stat[];
+    links: AppLink[];
+    fullUrl: string;
+    /** «عرض الأرقام المالية» مُطفأ: البطاقاتُ أعدادٌ لا مال (`Demo::todayCards(false)`) */
+    moneyHidden?: boolean;
+}) {
     const t = useTranslate();
     const { context } = usePage<PageProps>().props;
     const phone = isPhone();
@@ -83,7 +94,7 @@ export default function AppHome({ cards, links, fullUrl }: { cards: Stat[]; link
         }
         const refresh = () => {
             if (document.visibilityState === 'visible') {
-                router.reload({ only: ['cards', 'links'] });
+                router.reload({ only: ['cards', 'links', 'moneyHidden'] });
             }
         };
         document.addEventListener('visibilitychange', refresh);
@@ -105,7 +116,7 @@ export default function AppHome({ cards, links, fullUrl }: { cards: Stat[]; link
                     <div className="flex shrink-0 items-center gap-3">
                         <button
                             type="button"
-                            onClick={() => router.reload({ only: ['cards', 'links'] })}
+                            onClick={() => router.reload({ only: ['cards', 'links', 'moneyHidden'] })}
                             aria-label={t('تحديث')}
                             className="grid size-10 place-items-center rounded-full border border-gray-200 bg-white text-gray-500"
                         >
@@ -114,6 +125,12 @@ export default function AppHome({ cards, links, fullUrl }: { cards: Stat[]; link
                         <Logo className="h-5 w-auto text-gray-900" />
                     </div>
                 </header>
+
+                {moneyHidden && (
+                    <p className="rounded-2xl border border-dashed border-gray-200 px-4 py-3 text-sm text-gray-500" data-testid="app-money-hidden">
+                        {t('الأرقام المالية يمنحها صاحب النشاط — تظهر لك أعداد اليوم.')}
+                    </p>
+                )}
 
                 <section className="flex flex-col gap-3" aria-label={t('اليوم')}>
                     {cards.map((stat, i) => (

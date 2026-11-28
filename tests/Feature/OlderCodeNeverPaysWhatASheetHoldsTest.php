@@ -42,7 +42,7 @@ class OlderCodeNeverPaysWhatASheetHoldsTest extends TestCase
 
     private const PERIOD = '2027-02';
 
-    private const MIGRATION = 'migrations/2026_12_13_110000_a_sheet_with_invoice_money_is_paid_only_by_code_that_read_its_holds.php';
+    private const MIGRATION = 'migrations/2026_12_21_110000_a_sheet_with_invoice_money_is_paid_only_by_code_that_read_its_holds.php';
 
     private Business $shop;
 

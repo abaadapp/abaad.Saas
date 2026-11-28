@@ -12271,6 +12271,8 @@
     "مستحق من البيع بلا مال": "Due from sales (no money moved)",
     "مصروف على المتجر": "Expense borne by the shop",
     "مقاصة أو تعليق بلا مال": "Offset or hold (no money moved)",
+    "إرجاعٌ على فاتورةٍ فيها قطعُ بوتيك يقول كم عاد من كلٍّ منها — والصفرُ جوابٌ مقبول: :names": "A return on an invoice with boutique pieces says how many of each came back — zero is an answer: :names",
+    "كلُّ بنود هذه الفاتورة للبوتيكات: لا يُرجَع منها أكثرُ من قيمة القطع المسمّاة (:value).": "Every line of this invoice is a boutique's: a return cannot exceed the value of the pieces it names (:value).",
     "في الشهر :n ورقة صدرت قبل توحيد التقريب، مجموعها يختلف عن جمع بنودها بـ :d. الورقة كما صدرت، والجديدة تطابق بنودها بالبيسة.": "This month :n sheets issued before rounding was unified differ from the sum of their lines by :d. A sheet stays as issued; a new one matches its lines to the baisa.",
     "ضريبة داخل الأسعار أُخرجت قبل العمولة: :vat — يورّدها المتجر.": "Tax inside the prices taken out before commission: :vat — the shop remits it.",
     "قطعة في «:parent»: كم شملها الإشعار، وكم عاد إلى الرف، وكم لن يعود": "A piece in “:parent”: how many the note covers, how many came back to the shelf, how many will not",

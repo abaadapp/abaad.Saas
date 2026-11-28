@@ -321,14 +321,20 @@ final class FinancialCorrections
                 throw new RuntimeException(__('لا يتجاوز إشعارُ الدائن قيمةَ الفاتورة.'));
             }
 
-            ManualInvoiceAdjustments::assertCreditNote($locked, $amount, $tax, (string) $data['basis']);
+            /*
+             * وقواعدُ الإشعار اليدويّ كلُّها تُسأل الآن كما تُسأل عند الإصدار — والطلبُ الذي
+             * سُمّي عنه الإرجاعُ (#285) معها — فلا يُكتب طلبٌ لا يصدر. وتُسأل ثانيةً عند
+             * الاعتماد: التنفيذُ يمرّ بـ`CustomerInvoices::creditNote` نفسِها (`assertManualCreditNote`).
+             */
+            $forOrder = isset($data['order_id']) && $data['order_id'] !== null && $data['order_id'] !== '' ? (int) $data['order_id'] : null;
+            CustomerInvoices::assertManualCreditNote($locked, $amount, $tax, (string) $data['basis'], $forOrder);
 
             if (($why = self::nobodyToApprove($bid, $user)) !== null) {
                 throw new RuntimeException($why);
             }
 
             return self::open($locked, FinancialCorrection::CREDIT_NOTE,
-                ['amount' => $amount, 'tax_amount' => $tax, 'reason' => $reason, 'basis' => (string) $data['basis']], [
+                ['amount' => $amount, 'tax_amount' => $tax, 'reason' => $reason, 'basis' => (string) $data['basis'], 'order_id' => $forOrder], [
                     'kind' => FinancialCorrection::CREDIT_NOTE,
                     'number' => $locked->number,
                     'basis' => (string) $data['basis'],
@@ -498,6 +504,8 @@ final class FinancialCorrections
             (string) $row->payload['reason'],
             (int) $requester->id,
             basis: (string) $row->payload['basis'],
+            // والطلبُ الذي سُمّي عنه — يُسأل عن سعته ثانيةً ويُسمّى عند الإصدار
+            forOrderId: isset($row->payload['order_id']) ? (int) $row->payload['order_id'] : null,
         );
     }
 

@@ -330,8 +330,12 @@ class ABoutiquePolicyIsWrittenAndOffUntilItsDayTest extends TestCase
         // معلّقةٌ في ورقتها، لا «تنتظر التحصيل» قبل ورقة
         $this->artisan('boutiques:policy', ['--business' => $this->shop->id])->expectsOutputToContain('ينتظر التحصيل: 0 بندًا و0 قطعة')->assertSuccessful();
 
+        $cash = Ledger::balance((int) $this->shop->id, 'cash');
         BoutiqueDues::pay($sheet->fresh(), 'نقدي');
-        $this->assertSame(12.0, round((float) Transaction::where('kind', Transaction::BOUTIQUE_PIECES)->sum('amount'), 3));
+        // خرج من الصندوق 12 وحدها — والمعلّقةُ لم تخرج. وصفُّ «الحركات» لسداد القطع لا يُكتب ما دام
+        // مفتاحُ #276 مطفأً (`BoutiqueMovements::writesCash`)، فالمالُ يُقرأ من الدفتر لا من الصفّ
+        $this->assertSame(12.0, round($cash - Ledger::balance((int) $this->shop->id, 'cash'), 3));
+        $this->assertSame(0, Transaction::where('kind', Transaction::BOUTIQUE_PIECES)->count(), 'كُتب صفُّ سداد قطعٍ والمفتاحُ مطفأ');
         $hold = BoutiqueSheetHold::whereNotNull('boutique_component_due_id')->sole();
         $this->assertSame([12.0, 12.0], [(float) $hold->withheld_amount, $this->payable()]);
         $this->ties('سُدّدت دون المعلّقة');
@@ -404,7 +408,7 @@ class ABoutiquePolicyIsWrittenAndOffUntilItsDayTest extends TestCase
         $this->on();
         $this->sell($this->ring);
         $this->expectException(\RuntimeException::class);
-        (require database_path('migrations/2026_12_16_090000_a_boutique_share_follows_the_agreed_price_and_waits_for_its_collection.php'))->down();
+        (require database_path('migrations/2026_12_24_090000_a_boutique_share_follows_the_agreed_price_and_waits_for_its_collection.php'))->down();
     }
 
     public function test_the_check_reads_and_writes_nothing(): void

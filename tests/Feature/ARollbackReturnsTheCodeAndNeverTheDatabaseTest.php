@@ -255,7 +255,7 @@ class ARollbackReturnsTheCodeAndNeverTheDatabaseTest extends TestCase
         $this->assertContains('2026_12_21_090000_a_customer_invoice_line_owes_its_boutique', $names);
         $this->assertContains('2026_12_21_110000_a_sheet_with_invoice_money_is_paid_only_by_code_that_read_its_holds', $names);
         $this->assertContains('2026_12_23_090000_a_customer_invoice_owes_the_pieces_inside_its_bundles', $names);
-        $this->assertContains('2026_12_16_090000_a_boutique_share_follows_the_agreed_price_and_waits_for_its_collection', $names);
+        $this->assertContains('2026_12_24_090000_a_boutique_share_follows_the_agreed_price_and_waits_for_its_collection', $names);
 
         foreach ($names as $name) {
             $h = $this->history();

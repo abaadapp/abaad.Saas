@@ -917,8 +917,9 @@ final class CustomerInvoices
         ?int $userId = null,
         string $source = self::NOTE_MANUAL,
         ?int $orderId = null,
-        ?array $items = null,
+        // `basis` في الموضع الثامن كما في main (#202)، و`items` بعده — ترتيبُ #195 و#285 نفسُه
         ?string $basis = null,
+        ?array $items = null,
     ): CustomerCreditNote {
         $amount = round($amount, 3);
 

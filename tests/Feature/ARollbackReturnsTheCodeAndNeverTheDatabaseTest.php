@@ -70,7 +70,9 @@ class ARollbackReturnsTheCodeAndNeverTheDatabaseTest extends TestCase
     {
         $deploy = $this->code('scripts/deploy.sh');
 
-        $this->assertSame(2, substr_count($deploy, 'scripts/rollback-code.sh'), 'رسالةُ الفشل وROLLBACK.txt كلتاهما');
+        // رسالةُ فشل الموقع، وROLLBACK.txt، وحالُ الخادم بعد أيّ سقوط (`recovery_block`) — ثلاثتُها
+        $this->assertSame(3, substr_count($deploy, 'scripts/rollback-code.sh'), 'رسالةُ فشل الموقع وROLLBACK.txt وحالُ الخادم بعد السقوط');
+        $this->assertStringContainsString('3. وإلّا أرجِع الكودَ وحده: bash %s/scripts/rollback-code.sh', $deploy, 'حالُ الخادم بعد السقوط لا تدلّ على الرجوع بالكود');
         $this->assertStringContainsString('Revert', $deploy);
     }
 
@@ -188,5 +190,120 @@ class ARollbackReturnsTheCodeAndNeverTheDatabaseTest extends TestCase
         $this->assertSame(1, $this->rollback('deadbeef')[0], 'إيداعٌ غير معروف');
         $this->assertSame(1, $this->rollback($h['b'])[0], 'الكودُ عليه أصلًا');
         $this->assertSame(1, $this->rollback()[0], 'بلا إيداع');
+    }
+
+    /**
+     * وحمايةٌ لا يُرجَع عنها بالكود وحده — ولو سُمّيت هجرتُها في ALLOW_MIGRATIONS.
+     *
+     * هجرةُ مفتاح التحصيل إضافيّة: يتجاهلها الكودُ القديم، فتسميتُها تُرجع الكودَ وتبقى
+     * أعمدتُها — وتعود معه ثغرةُ التحصيل المكرّر. فهي في deploy/rollback-barriers.txt،
+     * ويُردّ الرجوعُ ما لم تُسمَّ في ALLOW_SECURITY_ROLLBACK أيضًا (الجولة 16).
+     */
+    public function test_a_protection_is_not_crossed_by_a_code_rollback_even_with_its_migration_named(): void
+    {
+        $h = $this->history();
+        mkdir($this->repo.'/deploy');
+        file_put_contents($this->repo.'/deploy/rollback-barriers.txt', "# حماياتٌ\n2026_02_01_000000_c يحرس التحصيل مرة واحدة\n");
+        $this->git('add -A && git -c user.name=t -c user.email=t@t commit -qm barrier');
+        $head = $this->git('rev-parse --short HEAD');
+
+        [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => '2026_02_01_000000_c.php'], $h['b']);
+        $this->assertSame(1, $rc, $out);
+        $this->assertStringContainsString('حمايةً لا يُرجَع عنها بالكود وحده', $out);
+        $this->assertStringContainsString('2026_02_01_000000_c — يحرس التحصيل مرة واحدة', $out);
+        $this->assertStringContainsString('ALLOW_SECURITY_ROLLBACK', $out);
+        $this->assertStringNotContainsString('git reset --hard', $out);
+
+        // وتسميةُ حمايةٍ أخرى لا تفتح هذه: كلٌّ باسمها
+        [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => '2026_02_01_000000_c.php', 'ALLOW_SECURITY_ROLLBACK' => '2026_02_01_000000_other'], $h['b']);
+        $this->assertSame(1, $rc, $out);
+        $this->assertStringContainsString('حمايةً لا يُرجَع عنها', $out);
+
+        // والتسميةُ وحدَها لا تكفي: تُسمّى الهجرةُ أيضًا
+        [$rc, $out] = $this->rollbackWith(['ALLOW_SECURITY_ROLLBACK' => '2026_02_01_000000_c'], $h['b']);
+        $this->assertSame(1, $rc, $out);
+        $this->assertStringContainsString('2026_02_01_000000_c.php', $out);
+
+        // وبقرارٍ صريحٍ بالاسمين يمضي (التجربةُ الجافّة) — ولا يمسّ الكود
+        [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => '2026_02_01_000000_c.php', 'ALLOW_SECURITY_ROLLBACK' => '2026_02_01_000000_c'], $h['b']);
+        $this->assertSame(0, $rc, $out);
+        $this->assertStringContainsString('git reset --hard '.$h['b'], $out);
+        $this->assertSame($head, $this->git('rev-parse --short HEAD'));
+
+        // ورجوعٌ لا يعبرها لا يُسأل عنها
+        file_put_contents($this->repo.'/app.txt', "v4\n");
+        $this->git('commit -qam d');
+        [$rc, $out] = $this->rollback($head);
+        $this->assertSame(0, $rc, $out);
+    }
+
+    /**
+     * وكلُّ حمايةٍ في القائمة الحقيقيّة — لا مثالٌ مزروع — يردّ السكربتُ عبورَها باسمها.
+     *
+     * تُزرع كلُّ هجرةٍ مسمّاةٍ في القائمة بين نسختين في مستودعٍ مؤقّت: تسميتُها في
+     * ALLOW_MIGRATIONS وحدها تُردّ، وتسميةُ غيرها في ALLOW_SECURITY_ROLLBACK تُردّ، وبالاسمين يمضي.
+     * فحمايةٌ تُضاف غدًا (مستحقُّ فواتير البوتيكات، وتعليقُ أوراقها) تُختبر بلا سطرٍ جديد هنا.
+     */
+    public function test_every_listed_protection_is_refused_by_its_own_name(): void
+    {
+        $names = [];
+        foreach (explode("\n", (string) file_get_contents(base_path('deploy/rollback-barriers.txt'))) as $line) {
+            if ($line !== '' && ! str_starts_with($line, '#')) {
+                $names[] = (string) strtok($line, ' ');
+            }
+        }
+        $this->assertContains('2026_12_13_090000_a_customer_invoice_line_owes_its_boutique', $names);
+        $this->assertContains('2026_12_13_110000_a_sheet_with_invoice_money_is_paid_only_by_code_that_read_its_holds', $names);
+
+        foreach ($names as $name) {
+            $h = $this->history();
+            mkdir($this->repo.'/deploy');
+            copy(base_path('deploy/rollback-barriers.txt'), $this->repo.'/deploy/rollback-barriers.txt');
+            file_put_contents($this->repo.'/database/migrations/'.$name.'.php', "<?php\n");
+            $this->git('add -A && git -c user.name=t -c user.email=t@t commit -qm '.escapeshellarg('protection '.$name));
+
+            [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => '2026_02_01_000000_c.php '.$name.'.php'], $h['b']);
+            $this->assertSame(1, $rc, $name.': '.$out);
+            $this->assertStringContainsString($name, $out);
+            $this->assertStringContainsString('ALLOW_SECURITY_ROLLBACK', $out);
+            $this->assertStringNotContainsString('git reset --hard', $out);
+
+            [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => '2026_02_01_000000_c.php '.$name.'.php', 'ALLOW_SECURITY_ROLLBACK' => '2026_02_01_000000_other'], $h['b']);
+            $this->assertSame(1, $rc, $name.' عُبرت بتسمية غيرها: '.$out);
+
+            [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => '2026_02_01_000000_c.php '.$name.'.php', 'ALLOW_SECURITY_ROLLBACK' => implode(' ', $names)], $h['b']);
+            $this->assertSame(0, $rc, $name.' لم تمضِ بالاسمين: '.$out);
+            $this->assertStringContainsString('git reset --hard '.$h['b'], $out);
+
+            exec('rm -rf '.escapeshellarg($this->repo));
+        }
+    }
+
+    /** والقائمةُ تحمل هجرةَ مفتاح التحصيل — وهي هجرةٌ قائمة */
+    public function test_the_collection_key_is_listed_as_a_protection_no_code_rollback_crosses(): void
+    {
+        $file = (string) file_get_contents(base_path('deploy/rollback-barriers.txt'));
+        $this->assertMatchesRegularExpression('/^2026_12_07_090000_a_collection_is_written_once \S/m', $file);
+        $this->assertFileExists(base_path('database/migrations/2026_12_07_090000_a_collection_is_written_once.php'));
+        foreach (explode("\n", $file) as $line) {
+            if ($line === '' || str_starts_with($line, '#')) {
+                continue;
+            }
+            $this->assertFileExists(base_path('database/migrations/'.strtok($line, ' ').'.php'), "حمايةٌ لهجرةٍ لا وجودَ لها: $line");
+        }
+        $this->assertStringContainsString('deploy/rollback-barriers.txt', $this->code('scripts/rollback-code.sh'));
+    }
+
+    /**
+     * وصلاحيّةُ الأرقام الماليّة في اللوحة (#298) حمايةٌ كذلك.
+     *
+     * الكودُ القديم لا يقرأ `users.dashboard_money`: فرجوعٌ يعبرها يعيد المالَ
+     * لمن سحبه صاحبُ النشاط، ويُري الموظّفَ الجديد ما لم يُمنح.
+     */
+    public function test_the_dashboard_money_switch_is_listed_as_a_protection_no_code_rollback_crosses(): void
+    {
+        $file = (string) file_get_contents(base_path('deploy/rollback-barriers.txt'));
+        $this->assertMatchesRegularExpression('/^2026_12_10_090000_an_employee_sees_the_dashboard_money_only_when_granted \S/m', $file);
+        $this->assertFileExists(base_path('database/migrations/2026_12_10_090000_an_employee_sees_the_dashboard_money_only_when_granted.php'));
     }
 }

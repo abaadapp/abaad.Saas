@@ -177,10 +177,14 @@ return new class extends Migration
             $table->unsignedBigInteger('order_id')->nullable(false)->change();
         });
 
-        // وعمودا الإشعار يبقيان إن كان طلبُ التصحيح (#195) قد أضاف ما فوقهما
-        if (! Schema::hasColumn('customer_credit_notes', 'revision_id')) {
+        /*
+         * وبنودُ الإشعار وحدها تُحذف — و`basis` (سببُه) ملكُ هجرة main
+         * `2026_11_05_090000_a_manual_credit_note_says_why_it_was_issued` (#202): لا يمسّها نزولُ
+         * هذه. وتبقى `items` أيضًا إن كان طلبُ التصحيح (#195) قد أضاف `revision_id` فوقها: هي له حينئذ.
+         */
+        if (Schema::hasColumn('customer_credit_notes', 'items') && ! Schema::hasColumn('customer_credit_notes', 'revision_id')) {
             Schema::table('customer_credit_notes', function (Blueprint $table) {
-                $table->dropColumn(['items', 'basis']);
+                $table->dropColumn('items');
             });
         }
     }

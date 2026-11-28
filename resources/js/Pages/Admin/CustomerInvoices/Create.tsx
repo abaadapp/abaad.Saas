@@ -19,6 +19,7 @@ import {
 } from '@/Components/ui/dialog';
 import { Input, Textarea } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
+import { attemptDone, attemptScope, pendingToken } from '@/lib/collection-attempt';
 import { money } from '@/lib/format';
 import { invoiceTotals, withAddons } from '@/lib/invoice-totals';
 import { loyaltyReasonText, type LoyaltyReason } from '@/lib/loyalty';
@@ -325,9 +326,18 @@ export default function CustomerInvoiceCreate({
     payment_links_ready = false,
     form_token = '',
 }: Props) {
-    const { context } = usePage<PageProps>().props;
+    const { context, auth } = usePage<PageProps>().props;
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
+    /*
+     * ورمزُ النموذج المرسَل يبقى حتّى يُرى النجاح — لا حتّى تُحدَّث الصفحة.
+     *
+     * الخادمُ يولّده مع كلّ عرضٍ للصفحة: فردٌّ ضاع ثمّ تحديثٌ وإعادةُ كتابة كانت تُصدر
+     * فاتورةً ثانيةً بتحصيلٍ ثانٍ والموظّفُ لا يعلم أنّ الأولى كُتبت. صار الرمزُ المرسَل
+     * في ذاكرة الجلسة لهذا المتجر والمستخدم، فالإرسالُ بعد التحديث يحمله ويصل إلى الأولى
+     * (`CustomerInvoiceController::alreadyWritten`). ويُمحى حين يُرى ردُّ النجاح.
+     */
+    const issueScope = attemptScope(auth?.user?.businessId, auth?.user?.id, 'issue');
 
     const [lines, setLines] = useState<Line[]>([blank(tax_rate)]);
     const [extra, setExtra] = useState(false);
@@ -698,9 +708,11 @@ export default function CustomerInvoiceCreate({
     const offersLink = may.issue && !!may.payment_link && payment_links_ready;
 
     const submit = (issue: boolean, paymentLink = false) => {
+        const token = pendingToken(issueScope, String(form.data.form_token ?? ''));
         // و«مخصص» لا يُرسَل مدّةً: الخادمُ يخزّن عددَ أيّامٍ أو لا شيء
         form.transform((data) => ({
             ...data,
+            form_token: token,
             issue,
             payment_link: paymentLink,
             items: lines,
@@ -734,6 +746,8 @@ export default function CustomerInvoiceCreate({
         form.post('/admin/customer-invoices', {
             preserveScroll: true,
             forceFormData: files.length > 0,
+            // ورُئي النجاح — الفاتورةُ كُتبت أو رُدّت أختُها: فالنموذجُ التالي برمزه الجديد
+            onSuccess: () => attemptDone(issueScope),
             onError: (errors) => {
                 // عرضٌ تغيّر: لا خصمَ حتّى يختار من جديد، والعرضُ يُجلب الآن لا بعد ضغطة حرف
                 if ((errors as Record<string, string | undefined>).redeem_points) {

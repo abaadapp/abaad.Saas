@@ -823,13 +823,60 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
                 $this->assertNull($r['transaction'], $r['key']);
             }
         }
-        // ولا نداءَ يكتب صفًّا والمفتاحُ مطفأ — حارسُ `cash()` نفسِه
-        try {
-            BoutiqueMovements::cash($this->shop->id, Transaction::BOUTIQUE_CLAIM, 1, 'نقدي', 'x', now());
-            $this->fail('كُتب صفُّ مالِ بوتيكٍ والمفتاحُ مطفأ');
-        } catch (\LogicException) {
+        // ولا نداءَ يكتب صفًّا والمفتاحُ مطفأ — حارسُ `cash()` نفسِه، لكلٍّ من الثلاثة التي لم يكتبها main
+        foreach ([Transaction::BOUTIQUE_PIECES, Transaction::BOUTIQUE_REFUND, Transaction::BOUTIQUE_CLAIM] as $kind) {
+            try {
+                BoutiqueMovements::cash($this->shop->id, $kind, 1, 'نقدي', 'x', now());
+                $this->fail("كُتب صفُّ مالِ بوتيكٍ ($kind) والمفتاحُ مطفأ");
+            } catch (\LogicException) {
+            }
         }
         $this->assertTies('المفتاحُ مطفأ');
+
+        // وما عُلّق من الورقة ثمّ سُدّد (#271) بعضُ سدادها، وسدادُها صفٌّ في main: يُكتب والمفتاحُ مطفأ
+        $this->assertSame([Transaction::BOUTIQUE_HELD], BoutiqueMovements::SHEET_MONEY);
+        $held = BoutiqueMovements::cash($this->shop->id, Transaction::BOUTIQUE_HELD, 1.5, 'نقدي', 'معلّق من الورقة', now());
+        $this->assertSame(['مصروف', 1.5], [$held->type, (float) $held->amount]);
+        $held->delete();
+    }
+
+    /**
+     * وإشعارُ مرتجعٍ بلا قيدٍ في الدفتر لا يُقرأ مالًا تحرّك — أيًّا كان حالُه (لطلب التصحيح #292).
+     *
+     * مرتجعٌ ينتظر، ومحسومٌ على البوتيك (خفضٌ أو مطالبة)، ومحسومٌ على المتجر: لا قيدَ لأيٍّ منها
+     * هنا، فلا سطرَ منها «مالٌ تحرّك»، ولا يُكتب صفٌّ في «الحركات»، ولا يتحرّك الصندوقُ ولا البنك.
+     */
+    public function test_a_boutique_return_without_a_ledger_entry_is_never_read_as_money(): void
+    {
+        $at = '2027-02-15 10:00:00';
+        // ورقةٌ صدرت يحمل مرتجعُها رقمَها — بلا قيد، فلا مالَ يتحرّك بها هنا
+        $sheet = DB::table('boutique_settlements')->insertGetId([
+            'business_id' => $this->shop->id, 'boutique_id' => $this->lama->id, 'number' => 'BQ-T-R', 'period' => '2027-02',
+            'covered_from' => '2027-02-01 00:00:00', 'covered_to' => '2027-02-28 00:00:00', 'gross' => 40, 'commission' => 8,
+            'net' => 32, 'lines_count' => 4, 'kind' => \App\Models\BoutiqueSettlement::SETTLEMENT, 'issued_at' => '2027-02-10 10:00:00',
+            'created_at' => $at, 'updated_at' => $at,
+        ]);
+        $ids = [];
+        foreach ([BoutiqueReturn::PENDING, BoutiqueReturn::CLAIM, BoutiqueReturn::REDUCED, BoutiqueReturn::SHOP] as $n => $status) {
+            $ids[$status] = DB::table('boutique_returns')->insertGetId([
+                'business_id' => $this->shop->id, 'boutique_id' => $this->lama->id, 'boutique_settlement_id' => $sheet,
+                'order_id' => null, 'source' => BoutiqueReturn::CANCEL, 'name' => 'قطعة '.$n, 'rate' => 20, 'unit_price' => 10, 'quantity' => 1,
+                'gross' => 10, 'amount' => 8, 'returned_at' => $at, 'condition' => BoutiqueReturn::SELLABLE, 'status' => $status,
+                'decided_at' => $status === BoutiqueReturn::PENDING ? null : $at, 'created_at' => $at, 'updated_at' => $at,
+            ]);
+        }
+        $this->assertSame(0, DB::table('journal_entries')->where('sourceable_type', BoutiqueReturn::class)->whereIn('sourceable_id', $ids)->count(), 'الضابط: لا قيدَ لها');
+        $cash = [$this->ledger('cash'), $this->ledger('bank'), Transaction::where('business_id', $this->shop->id)->count()];
+
+        $keys = collect($ids)->flatMap(fn ($id) => [BoutiqueMovements::NOTE.':'.$id, BoutiqueMovements::DECIDED.':'.$id])->all();
+        $mine = collect($this->rows($this->lama))->filter(fn ($r) => in_array($r['key'], $keys, true));
+        $this->assertNotEmpty($mine, 'الضابط: لم تُقرأ المرتجعات — الاختبارُ لا يرى');
+        foreach ($mine as $r) {
+            $this->assertNotSame(BoutiqueMovements::CAT_CASH, $r['category'], $r['key'].' قُرئ مالًا تحرّك وليس له قيد');
+        }
+        // والمحسومُ على المتجر خسارتُه — مصروفٌ لا مال
+        $this->assertSame(BoutiqueMovements::CAT_EXPENSE, $mine->firstWhere('key', BoutiqueMovements::DECIDED.':'.$ids[BoutiqueReturn::SHOP])['category'] ?? null);
+        $this->assertSame($cash, [$this->ledger('cash'), $this->ledger('bank'), Transaction::where('business_id', $this->shop->id)->count()]);
     }
 
     public function test_the_switch_moves_no_account_in_the_ledger_and_no_figure_in_the_register(): void

@@ -635,6 +635,59 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
         $this->assertSame(0, BoutiqueInvoiceReturn::count());
     }
 
+    /**
+     * والإرجاعُ إشعارٌ يسمّي القطعة — في الشاشة لا في الخدمة وحدها (التدقيق، F-04).
+     *
+     * فاتورةٌ كلُّها قطعةُ بوتيك، حُصّلت: إرجاعٌ بلا قطعٍ كان يردّ ثمنها كلَّه للعميل ويُبقي
+     * مستحقَّها للبوتيك. والصفرُ جوابٌ مقبول، لكنّ فاتورةً كلُّها للبوتيكات لا يُرجَع منها فوق ما سُمّي.
+     */
+    public function test_a_return_on_an_invoice_with_boutique_pieces_names_every_piece_and_returns_no_more_than_it_named(): void
+    {
+        $invoice = $this->invoice([[$this->silver, 2]]);
+        $item = $this->itemOf($invoice, $this->silver);
+        $this->pay($invoice, 12);
+        $url = route('admin.customerInvoices.creditNote', $invoice->id);
+        $form = ['reason' => 'مرتجع', 'basis' => CustomerCreditNote::RETURN];
+        $before = [BoutiqueInvoiceLine::sole()->only(['returned_quantity', 'returned_net']), $this->payable()];
+
+        // بلا قطع: يُردّ، ولا يُكتب إشعارٌ ولا يتغيّر ما للبوتيك
+        $this->actingAs($this->owner)->post($url, $form + ['amount' => 12, 'token' => 'f04-a'])->assertSessionHasErrors('pieces');
+        // والصفرُ جوابٌ — لكنّ ما عاد منها لا شيء، فلا يُرجَع ثمنُها
+        $this->actingAs($this->owner)->post($url, $form + ['amount' => 12, 'token' => 'f04-b', 'pieces' => [$item => ['quantity' => 0]]])->assertSessionHasErrors('pieces');
+        $this->assertSame(0, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count(), 'صدر إشعارٌ لم يسمِّ القطعة');
+        $this->assertSame($before, [BoutiqueInvoiceLine::sole()->only(['returned_quantity', 'returned_net']), $this->payable()]);
+
+        // وبتسمية قطعةٍ عادت: يصدر بقيمتها، ويُنقص بوتيكَها
+        $this->actingAs($this->owner)->post($url, $form + ['amount' => 6, 'token' => 'f04-c', 'pieces' => [$item => ['quantity' => 1, 'sellable' => 1]]])->assertSessionHasNoErrors();
+        $this->assertSame(1, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count());
+        $this->assertEquals([1.0, 4.8], array_map('floatval', [BoutiqueInvoiceLine::sole()->returned_quantity, BoutiqueInvoiceLine::sole()->returned_net]));
+        // ولا فوقها
+        $this->actingAs($this->owner)->post($url, $form + ['amount' => 7, 'token' => 'f04-d', 'pieces' => [$item => ['quantity' => 1]]])->assertSessionHasErrors('pieces');
+    }
+
+    /** وفاتورةٌ مختلطة: كلُّ قطعةٍ بقي منها شيءٌ تُسمّى، وغيرُها يُرجَع بلا قطع — والخصمُ كما كان */
+    public function test_a_mixed_return_names_each_remaining_piece_and_a_discount_needs_none(): void
+    {
+        $invoice = $this->mixed();
+        $url = route('admin.customerInvoices.creditNote', $invoice->id);
+        $form = ['reason' => 'مرتجع', 'basis' => CustomerCreditNote::RETURN];
+        $silver = $this->itemOf($invoice, $this->silver);
+        $scent = $this->itemOf($invoice, $this->scent);
+
+        // قطعةٌ سُمّيت وأخرى لا: يُردّ باسم الأخرى
+        $this->actingAs($this->owner)->post($url, $form + ['amount' => 6, 'token' => 'f04-m1', 'pieces' => [$silver => ['quantity' => 1]]])
+            ->assertSessionHasErrors('pieces');
+        // وبالصفر للأخرى: يصدر
+        $this->actingAs($this->owner)->post($url, $form + ['amount' => 6, 'token' => 'f04-m2', 'pieces' => [$silver => ['quantity' => 1], $scent => ['quantity' => 0]]])
+            ->assertSessionHasNoErrors();
+        $this->assertStands($this->lama, 0.0, 4.8, 'عادت واحدة');
+        $this->assertStands($this->reem, 0.0, 9.0, 'سُمّيت بصفر فلم تتغيّر');
+
+        // والخصمُ لا يسأل عن القطع، ولا يمسّ بوتيكًا
+        $this->actingAs($this->owner)->post($url, ['reason' => 'خصم', 'basis' => CustomerCreditNote::DISCOUNT, 'amount' => 2, 'token' => 'f04-m3'])->assertSessionHasNoErrors();
+        $this->assertStands($this->lama, 0.0, 4.8, 'الخصمُ على المتجر');
+    }
+
     public function test_the_whole_piece_returned_leaves_nothing_to_settle(): void
     {
         $invoice = $this->mixed();

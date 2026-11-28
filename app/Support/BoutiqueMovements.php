@@ -132,11 +132,21 @@ final class BoutiqueMovements
 
     /* ═══════════ الكتابة: صفُّ المال وأثرُ التصحيح ═══════════ */
 
+    /**
+     * مالٌ هو بعضُ سداد الورقة نفسِها — يُكتب صفُّه والمفتاحُ مطفأ.
+     *
+     * سدادُ الورقة صفٌّ في «الحركات» في main منذ #177 (مصروفُها يُسدَّد). وما عُلّق منها حين أُلغي
+     * تحصيلُ فاتورته (#271) يُسدَّد بعدُ وحدَه: هو ذلك السدادُ مؤجَّلًا لا مالٌ جديد. فلولا صفُّه
+     * لقرأت «الداخل/الخارج» أقلَّ ممّا خرج للورقة فعلًا — والمفتاحُ لا يحرس إلّا الثلاثةَ التي لم
+     * يكتبها main قطّ: سدادُ القطع، واستردادُ الرصيد، وتحصيلُ المطالبة.
+     */
+    public const SHEET_MONEY = [Transaction::BOUTIQUE_HELD];
+
     /** صفٌّ في «الحركات» لمالٍ دخل من بوتيكٍ أو خرج إليه — مرتبطًا بقيده إن كُتب */
     public static function cash(int $businessId, string $kind, float $amount, string $method, string $description, Carbon $at, ?JournalEntry $entry = null, ?int $branchId = null): Transaction
     {
         // ولا يُكتب صفٌّ والمفتاحُ مطفأ — نداءٌ نُسي حارسُه يُردّ لا يُغيّر «الداخل/الخارج» بصمت
-        if (! self::writesCash()) {
+        if (! self::writesCash() && ! in_array($kind, self::SHEET_MONEY, true)) {
             throw new \LogicException('boutique_movements.cash_rows is off: a boutique money row must not be written');
         }
 

@@ -823,13 +823,21 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
                 $this->assertNull($r['transaction'], $r['key']);
             }
         }
-        // ولا نداءَ يكتب صفًّا والمفتاحُ مطفأ — حارسُ `cash()` نفسِه
-        try {
-            BoutiqueMovements::cash($this->shop->id, Transaction::BOUTIQUE_CLAIM, 1, 'نقدي', 'x', now());
-            $this->fail('كُتب صفُّ مالِ بوتيكٍ والمفتاحُ مطفأ');
-        } catch (\LogicException) {
+        // ولا نداءَ يكتب صفًّا والمفتاحُ مطفأ — حارسُ `cash()` نفسِه، لكلٍّ من الثلاثة التي لم يكتبها main
+        foreach ([Transaction::BOUTIQUE_PIECES, Transaction::BOUTIQUE_REFUND, Transaction::BOUTIQUE_CLAIM] as $kind) {
+            try {
+                BoutiqueMovements::cash($this->shop->id, $kind, 1, 'نقدي', 'x', now());
+                $this->fail("كُتب صفُّ مالِ بوتيكٍ ($kind) والمفتاحُ مطفأ");
+            } catch (\LogicException) {
+            }
         }
         $this->assertTies('المفتاحُ مطفأ');
+
+        // وما عُلّق من الورقة ثمّ سُدّد (#271) بعضُ سدادها، وسدادُها صفٌّ في main: يُكتب والمفتاحُ مطفأ
+        $this->assertSame([Transaction::BOUTIQUE_HELD], BoutiqueMovements::SHEET_MONEY);
+        $held = BoutiqueMovements::cash($this->shop->id, Transaction::BOUTIQUE_HELD, 1.5, 'نقدي', 'معلّق من الورقة', now());
+        $this->assertSame(['مصروف', 1.5], [$held->type, (float) $held->amount]);
+        $held->delete();
     }
 
     public function test_the_switch_moves_no_account_in_the_ledger_and_no_figure_in_the_register(): void

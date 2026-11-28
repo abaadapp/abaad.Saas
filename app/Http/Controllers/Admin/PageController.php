@@ -351,6 +351,15 @@ class PageController extends Controller
              * لكلّ ما سواه — والجوابُ نفسُه الذي يسأله بابُ الشريط
              * (`DeliveryPaper::paperFor`)، فلا يُعرض زرٌّ يُردّ صاحبُه.
              */
+            /*
+             * و«قبض عند التسليم» — لطلبٍ آجلٍ بقي عليه شيء (`CollectOnDelivery`).
+             * ويُعرض معه سببُ ردّه إن لم يكن لهذا الموظّف أن يقبضه، فلا يُضغط زرٌّ يُردّ.
+             */
+            'collectOnDelivery' => ($cod = \App\Support\CollectOnDelivery::offer(
+                $model = Order::where('business_id', Demo::bid())->where('is_held', false)->where('number', $number)->first(),
+                $order['pay_state'] ?? null,
+                auth()->user(),
+            )) === null ? null : $cod + \App\Support\CollectOnDelivery::options((int) $model->business_id),
             'deliveryNote' => DeliveryPaper::paperFor(
                 Order::where('business_id', Demo::bid())->where('number', $number)->first()
             ),

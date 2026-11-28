@@ -11807,5 +11807,18 @@
     "شيك تحت التحصيل على الفاتورة — لم يُصرف": "Cheque awaiting clearance on the invoice — not cleared yet",
     "المتبقّي على الفاتورة": "Remaining on the invoice",
     "شيك تحت التحصيل — لم يُصرف": "Cheque awaiting clearance — not cleared yet",
-    "متبقٍّ على الفاتورة": "Remaining on invoice"
+    "متبقٍّ على الفاتورة": "Remaining on invoice",
+    "قبض عند التسليم": "Collect on delivery",
+    "لا فاتورة لهذا الطلب بعد — تُصدر له فاتورةٌ عند الحفظ، ويُسجَّل التحصيل عليها.": "This order has no invoice yet — one is issued when you save, and the collection is recorded on it.",
+    "المبلغ المقبوض": "Amount received",
+    "سجّل القبض": "Record the collection",
+    "الطلب :n ملغى — لا يُقبض عند تسليمه.": "Order :n is cancelled — nothing is collected on delivery.",
+    "الطلب :n لم يُبع آجلًا — لا يُقبض عند تسليمه. ما بقي عليه بعد تصحيحٍ يُحصَّل من سطره في صفحة الطلب.": "Order :n was not sold on credit — nothing is collected on delivery. Any balance left after a correction is collected from its line on the order page.",
+    "الطلب :n بلا عميل — لا تُصدر له فاتورةٌ ولا يُحصَّل عليه.": "Order :n has no customer — no invoice can be issued and nothing can be collected on it.",
+    "تسجيل التحصيل يحتاج صلاحية «تسجيل تحصيل من عميل».": "Recording a collection needs the “Record a customer collection” permission.",
+    "هذا الطلب على فرعٍ لست مُسنَدًا إليه — لا يُقبض منك.": "This order belongs to a branch you are not assigned to — you cannot collect it.",
+    "لا فاتورة لهذا الطلب بعد، وإصدارُها يحتاج صلاحية «إصدار فاتورة عميل» — اطلبها ممّن يملكها أو أصدرها من «الذمم».": "This order has no invoice yet, and issuing one needs the “Issue a customer invoice” permission — ask someone who has it, or issue it from Receivables.",
+    "فاتورة هذا الطلب :n لم تُصدر بعد — أصدرها ثمّ حصّلها.": "This order’s invoice :n is not issued yet — issue it, then collect it.",
+    "هذا الطلب على الفاتورة :n مع طلباتٍ أخرى — حصّلها من صفحة الفاتورة.": "This order is on invoice :n together with other orders — collect it from the invoice page.",
+    "سُجّل القبض عند التسليم :n": "Collection on delivery recorded :n"
 }

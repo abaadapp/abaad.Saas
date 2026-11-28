@@ -11,6 +11,7 @@ use App\Models\PrintJob;
 use App\Models\Order;
 use App\Support\Activity;
 use App\Support\CustomArrangement;
+use App\Support\CollectOnDelivery;
 use App\Support\CustomerInvoicePreparations;
 use App\Support\DeliveryPaper;
 use App\Support\Demo;
@@ -223,6 +224,8 @@ class PreparationController extends Controller
 
         return Inertia::render('Admin/Preparation/Index', [
             'orders' => $cards,
+            // ووسائلُ «قبض عند التسليم» مرّةً للوحة — لا لكلّ بطاقة، ولا إن لم تُعرض بطاقةٌ بها
+            'collectOptions' => collect($cards)->contains(fn ($c) => ! empty($c['collect_on_delivery'])) ? CollectOnDelivery::options($this->bid()) : null,
             'filters' => [
                 'when' => $filter,
                 'type' => $type,
@@ -527,6 +530,8 @@ class PreparationController extends Controller
              * الباقي لا الإجماليّ.
              */
             'pay_state' => $paid,
+            // و«قبض عند التسليم» لطلبٍ آجلٍ بقي عليه شيء — والوسائلُ للوحة كلِّها (`collectOptions`)
+            'collect_on_delivery' => CollectOnDelivery::offer($o, $paid, auth()->user()),
             'payment_method' => $o->payment_method,
             'fulfillment' => $o->fulfillment_type,
             'scheduled_for' => optional($o->scheduled_for)->format('Y-m-d H:i'),

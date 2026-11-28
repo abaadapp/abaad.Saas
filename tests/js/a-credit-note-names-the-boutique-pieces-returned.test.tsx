@@ -115,7 +115,8 @@ describe('إشعارُ الدائن وقطعُ البوتيك', () => {
         openNote();
         expect(screen.queryByTestId('credit-boutique')).toBeNull();
         save();
-        expect(Object.keys(sent[0].data).sort()).toEqual(['amount', 'basis', 'reason', 'tax_amount', 'token']);
+        // ومعه طلبُ الإرجاع الاختياريّ من #292 (`order_id`) — حقلٌ لكلّ إشعار، فارغٌ لغير الإرجاع
+        expect(Object.keys(sent[0].data).sort()).toEqual(['amount', 'basis', 'order_id', 'reason', 'tax_amount', 'token']);
     });
 
     it('يُسأل لماذا الإشعار، والخصمُ لا يفتح القطع ويقول إنّه على المتجر', () => {

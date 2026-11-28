@@ -11809,5 +11809,7 @@
     "الملف يغيّر كمية منتجات قائمة، وليس لديك صلاحية تسوية كمية المخزون. احذف عمود الكمية من الملف أو اطلب الصلاحية.": "The file changes the quantity of existing products, and you don’t have permission to adjust stock quantity. Remove the quantity column from the file or ask for the permission.",
     "التراجع يعيد كميات منتجات قائمة، وليس لديك صلاحية تسوية كمية المخزون.": "Undoing restores the quantity of existing products, and you don’t have permission to adjust stock quantity.",
     "ليس لديك صلاحية إقفال الدفاتر وتاريخ آخر إقرار — يبقى التاريخ كما هو.": "You don’t have permission to close the books or set the last filed return date — the date stays as it is.",
-    "مطابقة كشف البنك تُمنح بالاسم من «صلاحيات الموظفين».": "Bank statement reconciliation is granted by name in Staff permissions."
+    "مطابقة كشف البنك تُمنح بالاسم من «صلاحيات الموظفين».": "Bank statement reconciliation is granted by name in Staff permissions.",
+    "تسويات Paymob تُمنح بالاسم من «صلاحيات الموظفين» — تقرأ هنا ولا تُسجّل.": "Paymob settlements are granted by name in Staff permissions — you can read them here but not record them.",
+    "تسوية كمية المخزون تُمنح بالاسم من «صلاحيات الموظفين» — تُحفظ الكمية كما هي.": "Stock adjustment is granted by name in Staff permissions — the quantity is saved as it is."
 }

@@ -221,6 +221,7 @@ interface Props {
     customers?: TrashData['customers'];
     expenses?: TrashData['expenses'];
     windowDays?: number;
+    mayRestoreExpenses?: boolean;
     accounts?: ChartData['accounts'];
     trial?: ChartData['trial'];
     types?: ChartData['types'];
@@ -335,7 +336,7 @@ const NOTIF_COLORS: Record<string, string> = {
 
 export default function SettingsIndex() {
     const { settings, settingsFields, business, recovery, mail, site, fieldStates, fulfilments, pageSections, store, templates, notificationsAll, customAlerts, alertMetrics, alertSections, staffPermissions, locale, branches, storeBranches, employees, jobTitles, devices, branchOptions, bankAccounts, peripheralTypes, drivableTypes, paperWidths,
-        logs, pagination, filters, products, expenses, customers: trashedCustomers, trashedBranches, windowDays,
+        logs, pagination, filters, products, expenses, customers: trashedCustomers, trashedBranches, windowDays, mayRestoreExpenses,
         accounts, trial, types, archive, backups, portalUrl } =
         usePage<PageProps<Props>>().props;
     const { auth, context } = usePage<PageProps>().props;
@@ -1738,6 +1739,7 @@ export default function SettingsIndex() {
                     customers={trashedCustomers ?? []}
                     trashedBranches={trashedBranches ?? []}
                     windowDays={windowDays ?? 0}
+                    mayRestoreExpenses={mayRestoreExpenses}
                 />
             ) : tab === 'backup' ? (
                 <div className="space-y-6">

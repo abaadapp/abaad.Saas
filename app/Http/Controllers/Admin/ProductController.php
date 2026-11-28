@@ -215,6 +215,8 @@ class ProductController extends Controller
 
         return Inertia::render('Admin/Products/Index', [
             'products' => $products->items(),
+            // والكميّةُ في التعديل السريع تسويةُ مخزون — تُعرض ولا تُحرَّر لمن لا يملكها (`quickUpdate`)
+            'mayAdjustStock' => (bool) auth()->user()?->may(Permissions::STOCK_ADJUST),
             // الترقيم يبقى خادميًا: DataTable في وضعه الخادمي يقرأ هذه الحقول
             'pagination' => Pagination::meta($products),
             'categories' => Demo::categories(),

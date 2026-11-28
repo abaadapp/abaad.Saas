@@ -48,6 +48,8 @@ import { CHANNEL_TAG, salesChannels } from './partials/channels';
 
 interface Props {
     products: Product[];
+    /** أيسوّي الكميّةَ من التعديل السريع؟ — من الخادم (`stock.adjust`) */
+    mayAdjustStock?: boolean;
     pagination: ServerPagination;
     categories: Category[];
     filters: Record<string, string | null>;
@@ -71,6 +73,7 @@ export default function ProductsIndex() {
         currentBranchId,
         lastImport,
         boutiques = [],
+        mayAdjustStock,
         context,
     } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
@@ -258,8 +261,11 @@ export default function ProductsIndex() {
                 /* ومن لا يُعدّ على رفٍّ لا كميّةَ له تُحرَّر */
                 p.tracks_stock === false ? (
                     <span className="text-[#9ca3af]">—</span>
-                ) : (
+                ) : mayAdjustStock === true ? (
                     <QuickCell id={p.id} field="quantity" value={p.qty} display={number(p.qty)} />
+                ) : (
+                    /* ومن لا يسوّي المخزون يقرأ الكميّة ولا يحرّرها — والخادمُ يردّ تغييرها */
+                    <span className="tabular-nums" data-testid="product-qty-readonly">{number(p.qty)}</span>
                 ),
         },
         { key: 'stock_status', header: 'المخزون', cell: (p) => <Badge status={p.stock_status} /> },

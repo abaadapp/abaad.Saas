@@ -466,6 +466,8 @@ class CustomerInvoiceController extends Controller
                             'left' => round((float) $l['quantity'] - (float) ($returned[$l['key']] ?? 0), 3),
                             'line_total' => round((float) $l['line_total'], 3),
                             'tax_amount' => round((float) ($l['tax_amount'] ?? 0), 3),
+                            // وبندٌ لا يُرجَع بإشعار يقول سببه قبل أن يُطلب (`returnLineRefusal`)
+                            'refused' => CustomerInvoices::returnLineRefusal($invoice, $l),
                         ])->values()->all();
                     })()
                     : null,

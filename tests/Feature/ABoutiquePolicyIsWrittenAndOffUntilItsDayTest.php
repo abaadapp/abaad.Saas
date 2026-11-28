@@ -432,4 +432,30 @@ class ABoutiquePolicyIsWrittenAndOffUntilItsDayTest extends TestCase
         $this->actingAs($this->owner)->post($url, $row)->assertSessionHasNoErrors();
         $this->assertSame(1, BoutiquePriceAgreement::count());
     }
+
+    /**
+     * والسعرُ نفسُه يُرسل مرّتين — ضغطتان أو إعادةُ الطلب — فيُكتب سطرًا واحدًا وسجلًّا واحدًا (التدقيق، F-05).
+     *
+     * والتزامنُ الحقيقيّ (ثلاثُ أيدٍ على PostgreSQL في اللحظة نفسها) مُثبتٌ بمسبار التدقيق R3 على القفل.
+     */
+    public function test_the_same_agreed_price_sent_twice_is_written_once(): void
+    {
+        $url = route('admin.boutiques.agreements.store', $this->lama->id);
+        $row = ['product_id' => $this->ring->id, 'price' => 12, 'starts_on' => '2027-02-01', 'reference' => 'عقد 7'];
+        $logged = fn () => DB::table('activity_logs')->where('business_id', $this->shop->id)->where('description', 'like', 'سعر متفق عليه%')->count();
+
+        $this->actingAs($this->owner)->post($url, $row)->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->post($url, $row)->assertSessionHasNoErrors();
+        $this->assertSame([1, 1], [BoutiquePriceAgreement::count(), $logged()], 'ضغطتان كتبتا سطرين');
+
+        // وبنهايةٍ مسمّاة كذلك — والفراغُ والتاريخُ كلٌّ بمطابقته
+        $offer = ['ends_on' => '2027-02-20'] + $row;
+        $this->actingAs($this->owner)->post($url, $offer)->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->post($url, $offer)->assertSessionHasNoErrors();
+        $this->assertSame(2, BoutiquePriceAgreement::count());
+
+        // وسعرٌ آخرُ في اليوم نفسه ليس تكرارًا: سطرٌ جديد — والتداخلُ قرارُ المحاسب (القرار 4) لا يُمسّ
+        $this->actingAs($this->owner)->post($url, ['price' => 11] + $row)->assertSessionHasNoErrors();
+        $this->assertSame(3, BoutiquePriceAgreement::count());
+    }
 }

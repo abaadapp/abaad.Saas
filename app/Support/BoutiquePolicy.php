@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Boutique;
 use App\Models\BoutiquePriceAgreement;
+use App\Models\Business;
 use App\Models\CustomerInvoice;
 use App\Models\Order;
 use App\Models\Product;
@@ -85,23 +86,50 @@ final class BoutiquePolicy
             throw ValidationException::withMessages(['ends_on' => __('نهاية العرض بعد بدايته.')]);
         }
 
-        $row = BoutiquePriceAgreement::create([
-            'business_id' => $businessId,
-            'boutique_id' => $boutique->id,
-            'product_id' => $product->id,
-            'variant_id' => $data['variant_id'] ?? null,
-            'price' => round((float) $data['price'], 3),
-            'starts_on' => $data['starts_on'],
-            'ends_on' => $data['ends_on'] ?? null,
-            'reference' => mb_substr(trim((string) $data['reference']), 0, 255),
-            'created_by' => $userId,
-        ]);
+        /*
+         * ═══ والسعرُ نفسُه يُرسل مرّتين فيُكتب مرّةً ═══
+         *
+         * ضغطتان، أو إعادةُ الطلب، أو ثلاثُ أيدٍ في اللحظة نفسها: تقفل كلٌّ صفَّ المتجر ثمّ صفَّ
+         * البوتيك (ترتيبُ الأقفال: المتجرُ أوّلًا)، فتنتظر الثانيةُ الأولى ثمّ تجد سطرَها — الصنفُ
+         * والمقاسُ والتاريخان والسعرُ نفسُها — فتردّه ولا تكتب سطرًا ولا سجلًّا. ولا فهرسَ فريد: النهايةُ
+         * والمقاسُ يفرغان، والفراغُ لا يتكرّر في فهرسٍ فريد.
+         *
+         * وسعرٌ آخرُ يتداخل مع سابقه ليس تكرارًا: قبولُه أو ردُّه قرارُ المحاسب (القرار 4) — لا يُمسّ هنا.
+         */
+        return DB::transaction(function () use ($businessId, $boutique, $product, $data, $userId) {
+            Business::whereKey($businessId)->lockForUpdate()->first();
+            Boutique::whereKey($boutique->id)->where('business_id', $businessId)->lockForUpdate()->first();
 
-        Activity::log('created', 'سعر متفق عليه لـ«'.$product->name.'» من '.$row->starts_on->toDateString().' بمبلغ '.$row->price.' — '.$row->reference, [
-            'business_id' => $businessId, 'subject_id' => $boutique->id, 'subject_type' => 'boutique',
-        ]);
+            $price = round((float) $data['price'], 3);
+            $endsOn = ($data['ends_on'] ?? null) ?: null;
+            $same = BoutiquePriceAgreement::where('business_id', $businessId)->where('boutique_id', $boutique->id)
+                ->where('product_id', $product->id)
+                ->when(($data['variant_id'] ?? null) === null, fn ($q) => $q->whereNull('variant_id'), fn ($q) => $q->where('variant_id', (int) $data['variant_id']))
+                ->whereDate('starts_on', $data['starts_on'])
+                ->when($endsOn === null, fn ($q) => $q->whereNull('ends_on'), fn ($q) => $q->whereDate('ends_on', $endsOn))
+                ->get()->first(fn (BoutiquePriceAgreement $r) => round((float) $r->price, 3) === $price);
+            if ($same !== null) {
+                return $same;
+            }
 
-        return $row;
+            $row = BoutiquePriceAgreement::create([
+                'business_id' => $businessId,
+                'boutique_id' => $boutique->id,
+                'product_id' => $product->id,
+                'variant_id' => $data['variant_id'] ?? null,
+                'price' => $price,
+                'starts_on' => $data['starts_on'],
+                'ends_on' => $endsOn,
+                'reference' => mb_substr(trim((string) $data['reference']), 0, 255),
+                'created_by' => $userId,
+            ]);
+
+            Activity::log('created', 'سعر متفق عليه لـ«'.$product->name.'» من '.$row->starts_on->toDateString().' بمبلغ '.$row->price.' — '.$row->reference, [
+                'business_id' => $businessId, 'subject_id' => $boutique->id, 'subject_type' => 'boutique',
+            ]);
+
+            return $row;
+        });
     }
 
     /**

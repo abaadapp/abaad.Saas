@@ -1075,6 +1075,7 @@ export default function ProductForm({
                                     min="0"
                                     dir="ltr"
                                     readOnly={quantityLocked}
+                                    className={quantityLocked ? 'cursor-not-allowed bg-[#f3f4f6] text-[#6b7280]' : undefined}
                                     data-testid="product-quantity"
                                     value={form.data.quantity}
                                     onChange={(e) => form.setData('quantity', e.target.value)}

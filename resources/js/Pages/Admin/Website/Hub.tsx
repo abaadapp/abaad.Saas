@@ -460,7 +460,7 @@ export default function Hub() {
                                                 onChange={(e) =>
                                                     setDraft((d) => ({ ...d, quantity: e.target.value }))
                                                 }
-                                                className="h-9 w-20"
+                                                className={cn('h-9 w-20', may.adjust_stock !== true && 'cursor-not-allowed bg-[#f3f4f6] text-[#6b7280]')}
                                             />
                                         </label>
                                         <Button size="sm" onClick={() => save(row)}>

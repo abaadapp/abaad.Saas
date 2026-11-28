@@ -688,6 +688,39 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
         $this->assertStands($this->lama, 0.0, 4.8, 'الخصمُ على المتجر');
     }
 
+    /**
+     * وإرجاعُ #292 بالبنود لا يمرّ على قطعة بوتيك في فاتورةٍ يدويّة — تُرجَع بقطعها، فيُسأل عنها
+     * ويُعكس مستحقُّها بنسبته المحفوظة. وبندُ المتجر يُرجَع بالبنود والقطعُ كلُّها صفر، ولا يُخلطان.
+     */
+    public function test_a_return_by_lines_takes_no_boutique_line_and_never_rides_with_a_returned_piece(): void
+    {
+        $invoice = $this->mixed();
+        $url = route('admin.customerInvoices.creditNote', $invoice->id);
+        $silver = $this->itemOf($invoice, $this->silver);
+        $scent = $this->itemOf($invoice, $this->scent);
+        $mine = $this->itemOf($invoice, $this->mine);
+        $zero = [$silver => ['quantity' => 0], $scent => ['quantity' => 0]];
+        $form = ['reason' => 'مرتجع', 'basis' => CustomerCreditNote::RETURN];
+
+        // قطعةُ البوتيك بالبنود: تُردّ ولا يُكتب شيء
+        $this->actingAs($this->owner)->post($url, $form + ['token' => 'bl-1', 'pieces' => $zero, 'lines' => [['key' => 'i'.$silver, 'quantity' => 1]]])
+            ->assertSessionHasErrors('lines');
+        $this->assertSame(0, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count());
+        $this->assertStands($this->lama, 0.0, 9.6, 'لم يُعكس شيءٌ بالبنود');
+
+        // وبندٌ وقطعةٌ عادت معًا: يُردّ
+        $this->actingAs($this->owner)->post($url, $form + ['token' => 'bl-2', 'pieces' => [$silver => ['quantity' => 1], $scent => ['quantity' => 0]], 'lines' => [['key' => 'i'.$mine, 'quantity' => 1]]])
+            ->assertSessionHasErrors('pieces');
+        $this->assertSame(0, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count());
+
+        // وبندُ المتجر بالبنود والقطعُ صفر: يصدر، ولا يمسّ بوتيكًا
+        $this->actingAs($this->owner)->post($url, $form + ['token' => 'bl-3', 'pieces' => $zero, 'lines' => [['key' => 'i'.$mine, 'quantity' => 1]]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(1, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count());
+        $this->assertStands($this->lama, 0.0, 9.6, 'بندُ المتجر لا يُنقص بوتيكًا');
+        $this->assertStands($this->reem, 0.0, 9.0, 'ولا هذا');
+    }
+
     public function test_the_whole_piece_returned_leaves_nothing_to_settle(): void
     {
         $invoice = $this->mixed();

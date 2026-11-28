@@ -12302,5 +12302,7 @@
     "العمولة، والمتبقي للمتجر، وصافي الربح: ما الفرق؟": "Commission, the shop’s remainder and net profit: what is the difference?",
     "العمولة: ما يأخذه المتجر من بيع صنف البوتيك منفردًا، بنسبة البوتيك من السعر. هي إيراد المتجر من هذا البيع.": "Commission: what the shop takes from selling a boutique product on its own, at the boutique’s rate of the price. It is the shop’s income from that sale.",
     "المتبقي للمتجر: ما يبقى من منتج المتجر بعد ثمن قطع البوتيك فيه. قبل خصم الفاتورة، وقبل تكلفة الورد والعمالة والإيجار.": "The shop’s remainder: what is left of the shop’s product after the price of the boutique pieces in it. Before the invoice discount, and before the cost of flowers, labour and rent.",
-    "صافي الربح المحاسبي: من تقرير الأرباح والدفتر، بعد كل التكاليف والمصروفات. لا تقوله هذه الشاشة.": "Accounting net profit: from the profit report and the ledger, after all costs and expenses. This screen does not say it."
+    "صافي الربح المحاسبي: من تقرير الأرباح والدفتر، بعد كل التكاليف والمصروفات. لا تقوله هذه الشاشة.": "Accounting net profit: from the profit report and the ledger, after all costs and expenses. This screen does not say it.",
+    "«:d» قطعة بوتيك على هذه الفاتورة — تُرجَع من «قطع البوتيك» في الإشعار نفسه: يُسأل عن كل قطعة، ويُعكس مستحق صاحبها بنسبته المحفوظة.": "“:d” is a boutique piece on this invoice — return it under “Boutique pieces” in the same note: each piece is asked about, and its owner’s due is reversed at its saved rate.",
+    "قطع البوتيك تُرجَع في إشعارٍ وحدها — لا مع بنودٍ أخرى بالكميات.": "Boutique pieces are returned in a note of their own — not together with other lines by quantity."
 }

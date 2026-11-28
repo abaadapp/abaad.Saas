@@ -1943,6 +1943,11 @@ class CustomerInvoiceController extends Controller
          * بالإرجاع أكثرُ ممّا سُمّي: لا شيءَ غيرُ القطع يُرجَع منها.
          */
         if ($data['basis'] === CustomerCreditNote::RETURN) {
+            // وإرجاعٌ بالبنود (#292) لا يحمل معه قطعةً عادت: قطعُ البوتيك تُرجَع في إشعارٍ وحدها، والصفرُ وحده يُرافق البنود
+            if ($returnLines !== null && collect($data['pieces'] ?? [])->contains(fn ($p) => (float) ($p['quantity'] ?? 0) > 0)) {
+                return back()->withErrors(['pieces' => __('قطع البوتيك تُرجَع في إشعارٍ وحدها — لا مع بنودٍ أخرى بالكميات.')])->withInput();
+            }
+
             $named = array_map('intval', array_keys($data['pieces'] ?? []));
             $lines = BoutiqueInvoiceDues::lines($invoice)->filter(fn ($l) => $l->voided_at === null);
             $live = $lines->filter(fn ($l) => round((float) $l->quantity - (float) $l->returned_quantity, 3) > 0);
@@ -1961,7 +1966,7 @@ class CustomerInvoiceController extends Controller
                 } catch (RuntimeException $e) {
                     return back()->withErrors(['pieces' => $e->getMessage()])->withInput();
                 }
-                if (round((float) $data['amount'], 3) > round((float) $named, 3) + 0.0005) {
+                if (round((float) ($data['amount'] ?? 0), 3) > round((float) $named, 3) + 0.0005) {
                     return back()->withErrors(['pieces' => __('كلُّ بنود هذه الفاتورة للبوتيكات: لا يُرجَع منها أكثرُ من قيمة القطع المسمّاة (:value).', [
                         'value' => number_format((float) $named, 3),
                     ])])->withInput();

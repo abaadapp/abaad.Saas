@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\BoutiqueInvoiceLine;
 use App\Models\Addon;
 use App\Models\Business;
 use App\Models\Currency;
@@ -681,7 +682,7 @@ final class CustomerInvoices
      * `TwoHandsOnOneCustomersPointsAtOnceTest`. فالإصدارُ والإلغاءُ يأخذان
      * المتجرَ أوّلًا كذلك — وأخذُه ثانيةً في المعاملة نفسِها لا يكلّف شيئًا.
      */
-    private static function lockInOrder(CustomerInvoice $invoice): CustomerInvoice
+    public static function lockInOrder(CustomerInvoice $invoice): CustomerInvoice
     {
         Business::whereKey($invoice->business_id)->lockForUpdate()->first();
 
@@ -748,6 +749,15 @@ final class CustomerInvoices
             ]);
 
             self::post($locked, $userId);
+
+            /*
+             * وبندُ البوتيك يحفظ ما لصاحبه ساعةَ الإصدار — لقطةً لا تتغيّر بعدها.
+             * ويُسأل عن تحصيلها فورًا: ورقةٌ غطّتها النقاطُ كلَّها صدرت مسدَّدة.
+             */
+            BoutiqueInvoiceDues::snapshot($locked);
+            // وقطعُ البوتيك داخل باقاتها بحاسبة الصندوق — وما يرفضه يُرفض به الإصدار
+            BoutiqueInvoicePieces::snapshot($locked);
+            BoutiqueInvoiceDues::sync((int) $locked->id);
 
             Activity::log('updated', 'أصدر فاتورة عميل '.$locked->number.' بمبلغ '.$locked->total, [
                 'subject_id' => $locked->id, 'subject_type' => 'customer_invoice', 'business_id' => (int) $locked->business_id,
@@ -951,6 +961,9 @@ final class CustomerInvoices
             // وما صُرف عليها من نقاطٍ يعود إلى صاحبه — كما يعيده إلغاءُ بيعة الصندوق
             self::returnPoints($invoice);
 
+            // وما للبوتيكات فيها يسقط — وما حملته ورقةٌ يُكتب مرتجعُه إشعارًا
+            BoutiqueInvoiceDues::cancelled($invoice, $reason);
+
             Activity::log('deleted', 'ألغى فاتورة عميل '.$invoice->number.' — '.$reason, [
                 'subject_id' => $invoice->id, 'subject_type' => 'customer_invoice',
             ]);
@@ -1014,6 +1027,7 @@ final class CustomerInvoices
         ?int $userId = null,
         string $source = self::NOTE_MANUAL,
         ?int $orderId = null,
+        // `basis` في الموضع الثامن كما في main (#202)، و`items` بعده — ترتيبُ #195 و#285 نفسُه
         ?string $basis = null,
         // بنودُ الإشعار ونسختُه حين يولد من تصحيح الفاتورة (`CustomerInvoiceEdits`) — بالاسم لا بالموضع
         ?array $items = null,
@@ -1102,6 +1116,8 @@ final class CustomerInvoices
                 'reason' => $reason,
                 'source' => $source,
                 'order_id' => $orderId,
+                // بنودُه حين يُسمّى ما رُدّ، وأساسُه — وفراغٌ لإشعارٍ بمبلغٍ وحده كما كان
+                'items' => $items,
                 'basis' => $basis,
                 'items' => $items,
                 'revision_id' => $revisionId,
@@ -1142,6 +1158,13 @@ final class CustomerInvoices
             } elseif ($source === self::NOTE_MANUAL) {
                 InvoiceLoyalty::noteLeavesPoints($invoice, $note);
             }
+
+            /*
+             * وما رُدّ من بنود البوتيكات يُنقص ما لأصحابها وحدهم. والإشعارُ بلا بنودٍ
+             * خصمٌ أو تسويةُ سعر: على المتجر، ولا يمسّ بوتيكًا.
+             */
+            BoutiqueInvoiceDues::returned($invoice, $note, $items ?? []);
+            BoutiqueInvoiceDues::sync((int) $invoice->id);
 
             /*
              * والقيدُ يتبع المصدر.

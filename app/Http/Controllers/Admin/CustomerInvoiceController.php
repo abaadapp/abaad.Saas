@@ -22,9 +22,12 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Support\Activity;
-use App\Support\CustomerInvoiceEdits;
+use App\Support\BoutiqueAccess;
+use App\Support\BoutiqueInvoiceDues;
+use App\Support\BoutiqueInvoicePieces;
 use App\Support\CreditNoteOrderRefused;
 use App\Support\CreditNoteOrders;
+use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoicePreparations;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
@@ -324,6 +327,14 @@ class CustomerInvoiceController extends Controller
              * لا يُقال «نقاط» لمتجرٍ أطفأ برنامجَه ولا لفاتورةٍ كسب الزبونُ نقاطَ طلباتها.
              */
             'loyalty' => $this->loyaltyProps($invoice),
+            /*
+             * وبنودُ البوتيكات في هذه الفاتورة: قطعُها لمن يكتب إشعارَ الدائن (بلا مال)،
+             * وأنصبتُها لمن يقرأ مالَ البوتيكات وحده (`BoutiqueAccess`).
+             */
+            'boutiquePieces' => BoutiqueInvoiceDues::pieces($invoice),
+            'boutiqueShares' => BoutiqueAccess::read(auth()->user()) ? BoutiqueInvoiceDues::of($invoice) : [],
+            // وقطعُ باقاتٍ لم يُتحقَّق منها — لمن يكتب الإشعار (`BoutiqueInvoicePieces::waiting`)
+            'boutiqueWaiting' => auth()->user()?->may(Permissions::CUSTOMER_CREDIT_NOTE) ? BoutiqueInvoicePieces::waiting($invoice) : [],
             // ونافذةُ التحصيل هنا تسأل السؤال نفسه — انظر `create`
             'bank_accounts' => $this->bankAccounts(),
             /*
@@ -658,7 +669,7 @@ class CustomerInvoiceController extends Controller
     private function catalogProducts(int $bid): array
     {
         $products = Product::where('business_id', $bid)->orderBy('name')
-            ->limit(self::CATALOG_LIMIT)->get(['id', 'business_id', 'name', 'name_en', 'sku', 'barcode', 'price']);
+            ->limit(self::CATALOG_LIMIT)->get(['id', 'business_id', 'boutique_id', 'name', 'name_en', 'sku', 'barcode', 'price']);
 
         $variants = ProductVariant::where('business_id', $bid)->where('active', true)
             ->whereIn('product_id', $products->pluck('id'))
@@ -667,11 +678,17 @@ class CustomerInvoiceController extends Controller
 
         $all = Addon::where('business_id', $bid)->orderBy('id')->get();
         $map = \App\Support\ProductAddons::map($bid);
+        // اسمُ بوتيكه حين يكون له — فيُقال لكاتب الورقة متى يدخل حسابَه. والنسبةُ لمن يقرأ مالَه وحده
+        $boutiques = \App\Models\Boutique::where('business_id', $bid)
+            ->whereIn('id', $products->pluck('boutique_id')->filter()->unique())->get(['id', 'name', 'name_en', 'commission_rate'])->keyBy('id');
+        $seesRate = BoutiqueAccess::read(auth()->user());
 
         return $products->map(fn (Product $p) => [
             'id' => $p->id,
             'name' => $p->name,
             'name_en' => $p->name_en,
+            'boutique' => $p->boutique_id ? $boutiques->get($p->boutique_id)?->label() : null,
+            'boutique_rate' => $seesRate && $boutiques->has($p->boutique_id) ? round((float) $boutiques[$p->boutique_id]->commission_rate, 2) : null,
             'sku' => $p->sku,
             'barcode' => $p->barcode,
             'price' => (float) $p->price,
@@ -1906,6 +1923,11 @@ class CustomerInvoiceController extends Controller
             'reason' => ['required', 'string', 'max:200'],
             // سببُ الإشعار — وما يمنعه سببُه تسأله الخدمةُ نفسُها (`ManualInvoiceAdjustments::assertCreditNote`)
             'basis' => ['required', Rule::in(CustomerCreditNote::BASES)],
+            // ومن بنود البوتيكات كم رُدّ من كلٍّ — للإرجاع وحده (`BoutiqueInvoiceDues::noteItems`)
+            'pieces' => ['nullable', 'array', 'max:200'],
+            'pieces.*.quantity' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'pieces.*.sellable' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'pieces.*.damaged' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             // رمزُ النموذج: يُرسَل مرّتين فيصدر إشعارٌ واحد
             'token' => ['required', 'string', 'max:64'],
             // والطلبُ الذي كان عنه إشعارُ الإرجاع — اختياريّ، وما يمنعه تسأله الخدمة (`CreditNoteOrders`)
@@ -1923,6 +1945,8 @@ class CustomerInvoiceController extends Controller
             'lines.*.pieces.*.back' => __('ما عاد إلى المخزون'),
             'lines.*.pieces.*.damaged' => __('ما تلف'),
             'lines.*.pieces.*.lost' => __('ما لم يعد'),
+            'basis' => __('سبب الإشعار'), 'pieces' => __('قطع البوتيك المرتجعة'),
+            'pieces.*.quantity' => __('الكمية المرتجعة'), 'pieces.*.sellable' => __('عاد سليمًا'), 'pieces.*.damaged' => __('تالف أو لن يعود'),
         ]);
         // وبندٌ بكمّيّةٍ صفرٍ لم يُرجَع — والبنودُ بلا كمّيّةٍ ليست إرجاعًا بالبنود
         $returnLines = array_values(array_filter($data['lines'] ?? [], fn ($l) => (float) $l['quantity'] > 0)) ?: null;
@@ -1931,11 +1955,55 @@ class CustomerInvoiceController extends Controller
         $invoice = $this->find($id);
 
         /*
+         * ═══ والإرجاعُ إشعارٌ يسمّي القطعة ═══
+         *
+         * فاتورةٌ فيها بنودُ بوتيكٍ بقي منها شيء: إشعارُ «إرجاع» يقول عن كلٍّ منها كم عاد —
+         * والصفرُ جوابٌ مقبول. فإرجاعٌ لا يسمّي القطع كان يردّ ثمنَها للعميل كلَّه ويُبقي
+         * مستحقَّها للبوتيك (التدقيق، F-04). وفاتورةٌ كلُّ بنودها للبوتيكات لا يُردّ منها
+         * بالإرجاع أكثرُ ممّا سُمّي: لا شيءَ غيرُ القطع يُرجَع منها.
+         */
+        if ($data['basis'] === CustomerCreditNote::RETURN) {
+            // وإرجاعٌ بالبنود (#292) لا يحمل معه قطعةً عادت: قطعُ البوتيك تُرجَع في إشعارٍ وحدها، والصفرُ وحده يُرافق البنود
+            if ($returnLines !== null && collect($data['pieces'] ?? [])->contains(fn ($p) => (float) ($p['quantity'] ?? 0) > 0)) {
+                return back()->withErrors(['pieces' => __('قطع البوتيك تُرجَع في إشعارٍ وحدها — لا مع بنودٍ أخرى بالكميات.')])->withInput();
+            }
+
+            $named = array_map('intval', array_keys($data['pieces'] ?? []));
+            $lines = BoutiqueInvoiceDues::lines($invoice)->filter(fn ($l) => $l->voided_at === null);
+            $live = $lines->filter(fn ($l) => round((float) $l->quantity - (float) $l->returned_quantity, 3) > 0);
+            $unnamed = $live->reject(fn ($l) => in_array((int) $l->customer_invoice_item_id, $named, true));
+
+            if ($unnamed->isNotEmpty()) {
+                return back()->withErrors(['pieces' => __('إرجاعٌ على فاتورةٍ فيها قطعُ بوتيك يقول كم عاد من كلٍّ منها — والصفرُ جوابٌ مقبول: :names', [
+                    'names' => $unnamed->pluck('name')->unique()->implode('، '),
+                ])])->withInput();
+            }
+
+            $boutiqueOnly = $lines->isNotEmpty() && ! $invoice->items()->whereNotIn('id', $lines->pluck('customer_invoice_item_id'))->exists();
+            if ($boutiqueOnly) {
+                try {
+                    $named = collect(BoutiqueInvoiceDues::noteItems($invoice, $data['pieces'] ?? []))->sum('total');
+                } catch (RuntimeException $e) {
+                    return back()->withErrors(['pieces' => $e->getMessage()])->withInput();
+                }
+                if (round((float) ($data['amount'] ?? 0), 3) > round((float) $named, 3) + 0.0005) {
+                    return back()->withErrors(['pieces' => __('كلُّ بنود هذه الفاتورة للبوتيكات: لا يُرجَع منها أكثرُ من قيمة القطع المسمّاة (:value).', [
+                        'value' => number_format((float) $named, 3),
+                    ])])->withInput();
+                }
+            }
+        }
+
+        /*
          * ونموذجٌ أُرسل مرّتين — ضغطتان أو إعادةُ الطلب — يُصدر إشعارًا واحدًا.
          *
          * القفلُ على رمز النموذج يجعل الثاني ينتظر الأوّل، ثمّ يجد إشعارَه
          * مكتوبًا فيقوله ولا يكتب غيرَه. والرمزُ يُحفظ بعد الإصدار وحده: نموذجٌ
          * رُدّ لخطأٍ فيه يُصحَّح ويُرسل بالرمز نفسه.
+         *
+         * والسببُ مطلوبٌ لكلّ إشعارٍ يدويّ، وفي فاتورةٍ لها بندُ بوتيك هو الجواب:
+         * الإرجاعُ وحده يحمل القطعَ التي عادت فتُنقص ما لصاحبها، والخصمُ وتصحيحُ
+         * الخطأ على المتجر — مستحقُّ البوتيك لا يُنقص بالظنّ.
          */
         $key = 'credit-note:'.$this->bid().':'.$data['token'];
         $lock = Cache::lock($key.':lock', 30);
@@ -1955,12 +2023,14 @@ class CustomerInvoiceController extends Controller
                 ]);
             }
 
+            $items = $data['basis'] === CustomerCreditNote::RETURN ? BoutiqueInvoiceDues::noteItems($invoice, $data['pieces'] ?? []) : [];
             $note = CustomerInvoices::creditNote(
                 $invoice,
                 (float) ($data['amount'] ?? 0),
                 (float) ($data['tax_amount'] ?? 0),
                 $data['reason'],
                 auth()->id(),
+                items: $items === [] ? null : $items,
                 basis: $data['basis'],
                 forOrderId: isset($data['order_id']) ? (int) $data['order_id'] : null,
                 returnLines: $returnLines,
@@ -2355,6 +2425,33 @@ class CustomerInvoiceController extends Controller
                 $r->creditNote ? ['kind' => 'credit', 'number' => $r->creditNote->number, 'amount' => (float) $r->creditNote->amount, 'url' => route('admin.customerInvoices.creditNotes.show', $r->creditNote->id)] : null,
             ])),
         ])->all();
+    }
+
+    /**
+     * قطعُ بوتيكٍ في باقةٍ شملها إشعارٌ ولم يُعرف حالُها: عادت (يُنقص مستحقُّها) أم لن تعود (تبقى).
+     *
+     * بإذن الإشعار الدائن نفسِه: هو من سأل عنها أوّلَ مرّة.
+     */
+    public function boutiquePieces(Request $request, int|string $id)
+    {
+        abort_if(! auth()->user()?->may(Permissions::CUSTOMER_CREDIT_NOTE), 403);
+
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'max:200'],
+            'pieces' => ['required', 'array', 'max:200'],
+            'pieces.*.returned' => ['nullable', 'integer', 'min:0', 'max:100000'],
+            'pieces.*.lost' => ['nullable', 'integer', 'min:0', 'max:100000'],
+        ], [], [
+            'reason' => __('السبب'), 'pieces' => __('قطع البوتيك'),
+            'pieces.*.returned' => __('عادت إلى الرف'), 'pieces.*.lost' => __('لن تعود'),
+        ]);
+
+        $n = BoutiqueInvoicePieces::cameBack($this->find($id), $data['pieces'], $data['reason']);
+        if ($n === 0) {
+            return back()->withErrors(['pieces' => __('اكتب كم عاد أو كم لن يعود من قطعةٍ واحدةٍ على الأقلّ.')]);
+        }
+
+        return back()->with('toast', ['msg' => __('سُجّل حال القطع'), 'type' => 'success']);
     }
 
     /** تسجيلُ تحصيل — من الفاتورة أو على حساب العميل */

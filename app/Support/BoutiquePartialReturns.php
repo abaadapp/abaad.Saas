@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\BoutiqueComponentDue;
+use App\Models\BoutiqueInvoiceLine;
 use App\Models\BoutiqueReturn;
 use App\Models\Business;
 use App\Models\CustomerCreditNote;
@@ -50,6 +51,20 @@ final class BoutiquePartialReturns
      */
     public static function piecesOf(CustomerInvoice $invoice, array $line): array
     {
+        /*
+         * وبندُ الفاتورة اليدويّة صار له مستحقٌّ لبوتيكٍ في سلسلة البوتيكات (#271، `boutique_invoice_lines`):
+         * يُرجَع بقطعه في الإشعار نفسه (`BoutiqueInvoiceDues::noteItems`) فيُسأل عن كلّ قطعةٍ ويُعكس
+         * مستحقُّ صاحبها بنسبته المحفوظة — لا بالبنود، فهي تردّ المال للعميل ويبقى المستحقّ (F-04).
+         * وهذا مسارُ سلسلة البوتيكات، يسري ولو أُطفئ مفتاحُ هذا المسار.
+         */
+        $own = (int) ($line['item_id'] ?? 0);
+        if ($own > 0 && BoutiqueInvoiceLine::where('customer_invoice_id', $invoice->id)->where('customer_invoice_item_id', $own)
+            ->whereNull('voided_at')->whereRaw('quantity - returned_quantity > 0')->exists()) {
+            return ['pieces' => [], 'refused' => __('«:d» قطعة بوتيك على هذه الفاتورة — تُرجَع من «قطع البوتيك» في الإشعار نفسه: يُسأل عن كل قطعة، ويُعكس مستحق صاحبها بنسبته المحفوظة.', [
+                'd' => $line['description'],
+            ])];
+        }
+
         $itemId = (int) ($line['order_item_id'] ?? 0);
         if ($itemId === 0) {
             return ['pieces' => [], 'refused' => null];

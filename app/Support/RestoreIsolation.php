@@ -115,6 +115,8 @@ final class RestoreIsolation
     public const USER_FIELDS = [
         'name', 'phone', 'role', 'avatar', 'branch', 'status', 'monthly_target',
         'job_title', 'locale', 'permissions', 'basic_salary', 'allowances', 'deleted_at',
+        // ويعود من يرى أرقامَ اللوحة الماليّة كما كان — ونسخةٌ أقدم من العمود لا تحمله فيبقى فارغًا
+        'dashboard_money',
     ];
 
     /** دورٌ لا يصنعه ملفّ — مديرُ المنصّة يُنشأ من المنصّة وحدها */

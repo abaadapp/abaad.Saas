@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\CustomerInvoices;
 use App\Support\Ledger;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -33,6 +34,20 @@ class ACorrectionAndANoteOnOneInvoiceAtOnceBothFinishTest extends TestCase
     private User $owner;
 
     private Customer $ministry;
+
+    /**
+     * والتفريغُ قبل الاختبار يمحو ما زرعته الهجراتُ نفسُها (الباقات والعقود وغيرها)،
+     * وما بعده في القسم نفسِه يقرؤها ولا يُعيد الهجرة. فتُبنى القاعدةُ من جديد كما
+     * تتركها `RefreshDatabase` — ثانيةٌ ونصف — فلا يسقط ما بعده بترتيب الملفّات.
+     */
+    protected function tearDown(): void
+    {
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            Artisan::call('migrate:fresh', ['--force' => true]);
+        }
+
+        parent::tearDown();
+    }
 
     protected function setUp(): void
     {

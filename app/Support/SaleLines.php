@@ -493,8 +493,9 @@ final class SaleLines
             throw ValidationException::withMessages($errors);
         }
 
-        // وما فيها من أصناف البوتيكات يُحمَّل مستحقَّه — انظر BoutiqueDues
-        return BoutiqueDues::price($bid, $lines, $channel, $this->pinnedBoutiquePrices);
+        // وما فيها من أصناف البوتيكات يُحمَّل مستحقَّه — انظر BoutiqueDues. والبيعُ المقفَل يقفل
+        // قطعَها قبل أن يقرأ بوتيكها، كما يقفل أصنافَه أعلاه (`BoutiqueHistory::destroy`)
+        return BoutiqueDues::price($bid, $lines, $channel, $this->pinnedBoutiquePrices, $lock);
     }
 
     /**

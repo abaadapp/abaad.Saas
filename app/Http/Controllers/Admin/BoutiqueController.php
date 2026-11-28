@@ -21,7 +21,6 @@ use App\Support\Demo;
 use App\Support\Search;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
@@ -335,8 +334,8 @@ class BoutiqueController extends Controller
      * أو قطعٌ في باقات، أو مرتجع (`BoutiqueHistory`). فحذفُه يمحو أوراقه بالمفتاح
      * ويُضيّع ما له. والرسالةُ تقول السبب وتدلّ على الإيقاف بدلَه.
      *
-     * ويُسأل تحت قفل المتجر: بيعٌ أو ورقةٌ تُكتب الآن تمسك صفَّه قبله، فلا يُقرأ
-     * السجلُّ فارغًا ثمّ يُكتب فيه قبل الحذف.
+     * ويُسأل تحت قفل أصنافه ثمّ المتجر (`BoutiqueHistory::destroy`): فلا يُقرأ السجلُّ
+     * فارغًا ثمّ يُكتب فيه قبل الحذف.
      */
     public function destroy(int $id)
     {
@@ -345,18 +344,7 @@ class BoutiqueController extends Controller
         $this->shop();
         $boutique = $this->find($id);
 
-        $refusal = DB::transaction(function () use ($boutique): ?string {
-            Business::whereKey($boutique->business_id)->lockForUpdate()->first();
-            $locked = Boutique::where('business_id', $boutique->business_id)->lockForUpdate()->findOrFail($boutique->id);
-
-            if ($why = BoutiqueHistory::refusal($locked)) {
-                return $why;
-            }
-
-            $locked->delete();
-
-            return null;
-        });
+        $refusal = BoutiqueHistory::destroy($boutique);
 
         if ($refusal !== null) {
             return back()->with('toast', ['msg' => $refusal, 'type' => 'danger'])->withErrors(['boutique' => $refusal]);
@@ -585,6 +573,11 @@ class BoutiqueController extends Controller
         ]);
 
         $detach = (bool) ($data['detach'] ?? false);
+
+        // وبوتيكٌ مؤرشَف لا تُربط به أصنافٌ جديدة — وفكُّ ما رُبط به مسموح (`BoutiqueHistory`)
+        if (! $detach && ! $boutique->active) {
+            return back()->withErrors(['product_ids' => BoutiqueHistory::newLinkRefusal((int) $business->id, $boutique->id)]);
+        }
 
         /*
          * ولا يُنقل صنفٌ من بوتيكٍ إلى بوتيكٍ في صمت.

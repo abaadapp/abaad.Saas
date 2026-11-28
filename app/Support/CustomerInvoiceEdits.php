@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\Boutique;
 use App\Models\Branch;
+use App\Models\Business;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceItem;
@@ -10,6 +12,7 @@ use App\Models\CustomerInvoiceRevision;
 use App\Models\CustomerPaymentLink;
 use App\Models\FinancialCorrection;
 use App\Models\PointTransaction;
+use App\Models\Product;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Carbon;
@@ -429,7 +432,13 @@ final class CustomerInvoiceEdits
              * والقفلُ قبل كلّ قراءة: موظّفان يحفظان الورقةَ نفسَها في اللحظة
              * نفسِها — الثاني ينتظر، ثمّ يجد العدّادَ قد تقدّم فيُردّ ولا يُصدر
              * مستندًا ثانيًا عن الفرق نفسِه.
+             *
+             * والمتجرُ قبل الورقة — الترتيبُ الواحد: المتجر ← الورقة ← العميل
+             * (`CustomerInvoices::lockInOrder`). فالإشعاران والإلغاءُ والتحصيلُ والدفترُ
+             * يأخذون المتجرَ أوّلًا، وتصحيحٌ يمسك الورقةَ ثمّ يطلب المتجرَ لإشعاره
+             * يتقاطع مع أيٍّ منها على الورقة نفسِها فتُسقط القاعدةُ أحدَهما (40P01).
              */
+            Business::whereKey($bid)->lockForUpdate()->first();
             $locked = CustomerInvoice::where('business_id', $bid)->lockForUpdate()->findOrFail($invoice->id);
 
             // ونموذجٌ أُرسل من قبل: تعديلُه هو، لا تعديلٌ ثانٍ ولا مستندٌ ثانٍ
@@ -530,6 +539,8 @@ final class CustomerInvoiceEdits
         }
 
         return DB::transaction(function () use ($invoice, $customer, $reason, $user, $bid, $approving) {
+            // المتجرُ قبل الورقة — كما في `apply`
+            Business::whereKey($bid)->lockForUpdate()->first();
             $locked = CustomerInvoice::where('business_id', $bid)->lockForUpdate()->findOrFail($invoice->id);
             $locked->loadMissing('items', 'orders', 'preparation');
 
@@ -1118,6 +1129,9 @@ final class CustomerInvoiceEdits
 
             $expanded = InvoiceLineDetails::expand($bid, [$line]);
             CustomerInvoices::assertLinesBelong($bid, $expanded);
+            if (($piece = self::boutiquePieceRefusal($bid, $expanded)) !== null) {
+                $blockers[] = $piece;
+            }
             $quantities = true;
 
             $groups = [];
@@ -1393,6 +1407,37 @@ final class CustomerInvoiceEdits
         }
 
         return $changes;
+    }
+
+    /**
+     * قطعةُ بوتيكٍ يضيفها إشعارٌ مدين — تُردّ حتى يُحفظ مستحقُّ صاحبها يومَ الإشعار.
+     *
+     * قرارُ المالك (2026-11-28): القطعةُ التي يضيفها إشعارٌ مدين يُحفظ سعرُها
+     * وعمولتُها وصاحبُها يومَ الإشعار — لا يومَ الفاتورة الأصليّة، ولا من بطاقة
+     * الصنف ونسبة البوتيك بعده. ومكانُ اللقطة واحد: بنودُ فواتير العملاء في نظام
+     * البوتيك (#271، `boutique_invoice_lines`) — لا عمودٌ ثانٍ هنا قد يخالفه.
+     *
+     * وحتى يصل ذلك إلى main لا مكانَ تُحفظ فيه. فتُردّ الإضافةُ بسببها بدل أن
+     * يُكتب بيعُ قطعةٍ لا يُعرف لصاحبها مستحقٌّ ولا نسبة — ثمّ تُحسب يومًا بنسبة
+     * يومٍ آخر. والبنودُ القائمة لا تُمسّ: لا يُسأل عنها بطاقةُ صنفها اليوم.
+     *
+     * وقطعةُ البوتيك ما يقرؤه البيعُ نفسُه (`Boutiques::attribute`): صنفٌ له
+     * بوتيكٌ قائمٌ في هذا المحلّ — ولو أُطفئ مفتاحُ البوتيكات، فالبيعُ لا يتوقّف به.
+     *
+     * @param  array<int, array<string, mixed>>  $expanded
+     */
+    private static function boutiquePieceRefusal(int $bid, array $expanded): ?string
+    {
+        $ids = collect($expanded)->pluck('product_id')->filter()->map(fn ($id) => (int) $id)->unique()->values();
+        if ($ids->isEmpty()) {
+            return null;
+        }
+
+        $piece = Product::where('business_id', $bid)->whereIn('id', $ids->all())
+            ->whereIn('boutique_id', Boutique::where('business_id', $bid)->select('id'))
+            ->first(['id', 'name']);
+
+        return $piece === null ? null : __('«:p» قطعة بوتيك — لا تضاف بإشعار مدين بعد: يُحفظ سعرها وعمولتها وصاحبها يوم الإشعار حين يُوصل نظام البوتيك بفواتير العملاء. بِعها بطلب فيُحفظ مستحق صاحبها ساعة البيع.', ['p' => $piece->name]);
     }
 
     /** @return array{moves: bool, why: string} */

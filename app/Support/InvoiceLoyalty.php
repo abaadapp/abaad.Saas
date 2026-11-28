@@ -259,7 +259,7 @@ class InvoiceLoyalty
     public static function assertReturnNamesItsLines(CustomerInvoice $invoice, ?string $basis): void
     {
         if ($basis === CustomerCreditNote::RETURN && self::touches($invoice)) {
-            throw ValidationException::withMessages(['basis' => __('لهذه الفاتورة نقاط ولاء — إرجاع البضاعة عليها يحدد البنود وكمياتها، لا مبلغًا تُخمَّن منه النقاط. ومسار الإرجاع بالبنود يُفتح بعد قرار المحاسب الضريبي.')]);
+            throw ValidationException::withMessages(['basis' => __('لهذه الفاتورة نقاط ولاء — إرجاع البضاعة عليها يحدد البنود وكمياتها، لا مبلغًا تُخمَّن منه النقاط. حدّد البنود المُرجَعة وكمياتها في نموذج الإرجاع.')]);
         }
     }
 

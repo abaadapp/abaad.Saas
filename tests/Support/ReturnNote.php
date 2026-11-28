@@ -37,6 +37,20 @@ final class ReturnNote
         return CustomerInvoices::creditNote($invoice, $amount, 0.0, 'إرجاع', $userId, ...self::basis());
     }
 
+    /**
+     * إرجاعٌ يسمّي بنودَه وكميّاتِها (#292) — كما ترسله شاشةُ الفاتورة: مبلغُه وضريبتُه من قيم
+     * البنود المحفوظة، والنقاطُ بحصّتها. `$quantities`: [موضعُ البند => الكمّيّة المُرجَعة].
+     *
+     * @param  array<int, float|int>  $quantities
+     */
+    public static function lines(CustomerInvoice $invoice, array $quantities, ?int $userId = null): CustomerCreditNote
+    {
+        $state = CustomerInvoiceEdits::state(CustomerInvoice::findOrFail($invoice->id))['lines'];
+
+        return CustomerInvoices::creditNote($invoice, 0.0, 0.0, 'إرجاع', $userId, basis: CustomerCreditNote::RETURN,
+            returnLines: collect($quantities)->map(fn ($q, $i) => ['key' => $state[$i]['key'], 'quantity' => $q])->values()->all());
+    }
+
     /** إشعارٌ يدويٌّ بخصمٍ متّفقٍ عليه — مبلغٌ بلا بنود */
     public static function discount(CustomerInvoice $invoice, float $amount, ?int $userId = null): CustomerCreditNote
     {

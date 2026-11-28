@@ -89,6 +89,15 @@ final class BoutiqueInvoiceDues
             return;
         }
 
+        /*
+         * ومتجرٌ لم تُفتح له الميزةُ لا يُكتب له مستحقٌّ ولا قيد — ولو بقي عنده صنفٌ مربوطٌ ببوتيكٍ
+         * من يومٍ كانت فيه مفتوحة: كذلك الصندوقُ والموقعُ في main، لا ورقةَ ولا قيدَ والمفتاحُ مطفأ.
+         * (`AShopWithoutBoutiquesKeepsEveryFigureTest` يقارن أرقامَه بما كتبه main حرفًا بحرف.)
+         */
+        if (! Boutiques::hosts(Business::find($invoice->business_id))) {
+            return;
+        }
+
         $items = CustomerInvoiceItem::where('customer_invoice_id', $invoice->id)
             ->whereNotNull('product_id')->whereNull('order_item_id')->orderBy('sort_order')->orderBy('id')->get();
 

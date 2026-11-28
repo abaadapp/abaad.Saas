@@ -275,6 +275,10 @@ final class OrderPaymentState
             } else {
                 $paid = round($r->paid === null ? (float) ($share['paid'] ?? 0) : (float) $r->paid, 3);
                 $due = round(max(0.0, $r->due === null ? (float) ($share['due'] ?? 0) : (float) $r->due), 3);
+                // وفاتورةٌ له وحده: باقيه باقيها بعينه — ما يقرؤه الدفترُ عليها، ومعه كلُّ ما يزيدها أو يُنقصها
+                if ($inv !== null && $r->paid === null && ! $shared) {
+                    $due = $inv['due'];
+                }
                 $credited = round((float) ($share['credited'] ?? 0), 3);
                 $returned = round((float) ($share['returned'] ?? 0), 3);
                 // ورقةُ الفاتورة لطلبها وحده — وفي فاتورةٍ لطلبين لا تُنسب لأحدهما

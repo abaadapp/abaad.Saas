@@ -1873,6 +1873,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     // وعميلٌ آخر لفاتورةٍ صدرت: تُلغى وتُكتب بديلتُها مسودّة (`CustomerInvoiceEdits::replace`)
     Route::post('/customer-invoices/{id}/replace', [CustomerInvoiceController::class, 'replace'])
         ->whereNumber('id')->middleware('throttle:30,1,customer-invoice-edit')->name('customerInvoices.replace');
+    // ويُسمّى طلبُ إشعارٍ صدر بلا طلب — بعد التحقّق، ولماذا (`CreditNoteOrders::link`)
+    Route::post('/customer-invoices/credit-notes/{note}/order', [CustomerInvoiceController::class, 'creditNoteOrder'])
+        ->whereNumber('note')->name('customerInvoices.creditNotes.order');
     Route::get('/customer-invoices/{id}/pdf', [PdfController::class, 'customerInvoice'])->name('customerInvoices.pdf');
     /*
      * مرفقاتُ الفاتورة — على القرص الخاصّ، وتُقرأ ببابٍ يسأل.

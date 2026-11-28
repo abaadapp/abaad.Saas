@@ -41,6 +41,7 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
             'customerInvoice.history',
             'financialCorrection.approve',
             'customerCreditNote.create',
+            'customerCreditNote.link',
             'customerPayment.create',
             'customerPayment.cancel',
             'paymentLink.create',

@@ -153,6 +153,8 @@ class TenantTables
          */
         'customer_invoice_revisions',
         'customer_credit_notes',
+        // وتسميةُ طلب الإشعار بعده وبعد الطلبات والفواتير التي تشير إليها (`CreditNoteOrders`)
+        'customer_credit_note_orders',
         'customer_debit_notes',
         // وطلباتُ التصحيح الماليّ بعد الفواتير وتصحيحاتها التي تشير إليها (`FinancialCorrections`)
         'financial_corrections',

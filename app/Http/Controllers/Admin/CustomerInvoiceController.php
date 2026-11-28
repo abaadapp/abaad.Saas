@@ -450,6 +450,25 @@ class CustomerInvoiceController extends Controller
                  * (`CreditNoteOrders::choices`). فارغةٌ لورقةٍ لا تجمع طلبات.
                  */
                 'link_orders' => CreditNoteOrders::choices($invoice),
+                /*
+                 * وبنودُ الإرجاع: لورقةٍ صادرةٍ لها أثرٌ في الولاء — إرجاعُها يسمّي بنودَه
+                 * وكميّاتِها (`CustomerInvoices::returnLines`). وما رُدّ من كلّ بندٍ قبلُ لا
+                 * يُرَدّ ثانيةً. والمبلغُ هنا للعرض، والخادمُ يحسبه ثانيةً عند الإصدار.
+                 */
+                'return_lines' => $invoice->status === CustomerInvoice::ISSUED && InvoiceLoyalty::touches($invoice)
+                    ? (function () use ($invoice) {
+                        $returned = CustomerInvoices::returnedQuantities($invoice);
+
+                        return collect(CustomerInvoiceEdits::state($invoice)['lines'])->map(fn (array $l) => [
+                            'key' => $l['key'],
+                            'description' => (string) $l['description'],
+                            'quantity' => round((float) $l['quantity'], 3),
+                            'left' => round((float) $l['quantity'] - (float) ($returned[$l['key']] ?? 0), 3),
+                            'line_total' => round((float) $l['line_total'], 3),
+                            'tax_amount' => round((float) ($l['tax_amount'] ?? 0), 3),
+                        ])->values()->all();
+                    })()
+                    : null,
             ],
             /*
              * والورقةُ إلى جانب تفاصيلها — كأختيها: الطلبُ وأمرُ الشراء.
@@ -1859,9 +1878,14 @@ class CustomerInvoiceController extends Controller
         abort_if(! auth()->user()?->may(Permissions::CUSTOMER_CREDIT_NOTE), 403);
 
         $data = $request->validate([
-            'amount' => ['required', 'numeric', 'gt:0'],
+            // والإرجاعُ بالبنود يُحسب مبلغُه وضريبتُه من بنوده — فلا يُطلب المبلغُ معه (`CustomerInvoices::returnLines`)
+            'amount' => ['required_without:lines', 'nullable', 'numeric', 'gt:0'],
             // والضريبةُ جزءٌ من المبلغ لا فوقه — وإلّا سقط على ميزان الدفتر برسالةٍ لا تسمّي الحقل
             'tax_amount' => ['nullable', 'numeric', 'min:0', 'lte:amount'],
+            // البنودُ المُرجَعة وكميّاتُها — لإشعار الإرجاع وحده
+            'lines' => ['nullable', 'array', 'max:200', 'prohibited_unless:basis,'.CustomerCreditNote::RETURN],
+            'lines.*.key' => ['required', 'string', 'max:40'],
+            'lines.*.quantity' => ['required', 'numeric', 'min:0', 'max:999999'],
             'reason' => ['required', 'string', 'max:200'],
             // سببُ الإشعار — وما يمنعه سببُه تسأله الخدمةُ نفسُها (`ManualInvoiceAdjustments::assertCreditNote`)
             'basis' => ['required', Rule::in(CustomerCreditNote::BASES)],
@@ -1872,7 +1896,15 @@ class CustomerInvoiceController extends Controller
         ], [
             'tax_amount.lte' => __('الضريبة جزءٌ من مبلغ الإشعار — لا تفوقه.'),
             'order_id.prohibited_unless' => __('يُسمّى الطلبُ في إشعار الإرجاع وحده.'),
+            'lines.prohibited_unless' => __('البنود المُرجَعة لإشعار إرجاع يدوي وحده.'),
+        ], [
+            'lines' => __('البنود المُرجَعة'),
+            'lines.*.key' => __('البند'),
+            'lines.*.quantity' => __('الكمية المُرجَعة'),
         ]);
+        // وبندٌ بكمّيّةٍ صفرٍ لم يُرجَع — والبنودُ بلا كمّيّةٍ ليست إرجاعًا بالبنود
+        $returnLines = array_values(array_filter($data['lines'] ?? [], fn ($l) => (float) $l['quantity'] > 0)) ?: null;
+        $data['lines'] = $returnLines;
 
         $invoice = $this->find($id);
 
@@ -1903,12 +1935,13 @@ class CustomerInvoiceController extends Controller
 
             $note = CustomerInvoices::creditNote(
                 $invoice,
-                (float) $data['amount'],
+                (float) ($data['amount'] ?? 0),
                 (float) ($data['tax_amount'] ?? 0),
                 $data['reason'],
                 auth()->id(),
                 basis: $data['basis'],
                 forOrderId: isset($data['order_id']) ? (int) $data['order_id'] : null,
+                returnLines: $returnLines,
             );
             Cache::put($key, $note->number, now()->addDay());
         } catch (NeedsApproval) {

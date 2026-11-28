@@ -138,7 +138,7 @@ class PointsFollowWhatTheCustomerReallyBoughtTest extends TestCase
     }
 
     /** تصحيحُ كمّيّات البنود بمفاتيحها — وبنودٌ جديدة إن أُعطيت */
-    private function correct(CustomerInvoice $invoice, array $quantities, array $newLines = [])
+    private function correct(CustomerInvoice $invoice, array $quantities, array $newLines = [], bool $refused = false)
     {
         $invoice = $invoice->fresh('items');
         $lines = array_map(fn ($l) => [
@@ -156,12 +156,14 @@ class PointsFollowWhatTheCustomerReallyBoughtTest extends TestCase
             $lines[] = $l + ['discount' => 0, 'tax_rate' => 0];
         }
 
-        return $this->put(route('admin.customerInvoices.update', $invoice->id), [
+        $response = $this->put(route('admin.customerInvoices.update', $invoice->id), [
             'expected_revision' => (int) $invoice->revision, 'edit_token' => 'net-'.(++$this->n), 'customer_id' => $invoice->customer_id,
             'issued_at' => $invoice->issued_at->toDateString(), 'due_at' => optional($invoice->due_at)->toDateString(),
             'payment_terms_days' => $invoice->payment_terms_days, 'branch_id' => $invoice->branch_id, 'notes' => $invoice->notes,
             'internal_notes' => $invoice->internal_notes, 'reason' => 'تصحيح الكمية', 'basis' => CustomerInvoiceRevision::ERROR, 'items' => $lines,
-        ])->assertSessionHasNoErrors();
+        ]);
+
+        return $refused ? $response->assertSessionHasErrors() : $response->assertSessionHasNoErrors();
     }
 
     /** إشعارٌ دائنٌ يدويّ من شاشته — مبلغٌ بلا بنود، بسببه */
@@ -420,5 +422,133 @@ class PointsFollowWhatTheCustomerReallyBoughtTest extends TestCase
         $this->assertLessThanOrEqual(1000, $this->moves($invoice)['returned'], 'أُعيد أكثرُ ممّا صُرف');
         $this->assertSame(983, $this->points());
         $this->assertSame(333, (int) PointTransaction::where('source_key', CustomerInvoices::redeemKey($invoice).':cn:'.$old->id)->value('points'), 'مُسّت حركةٌ قديمة');
+    }
+
+    /* ═══ الإرجاعُ بالبنود: المسارُ البديل للإرجاع على فاتورةٍ لها نقاط ═══ */
+
+    /** إشعارُ إرجاعٍ يسمّي بنودَه وكميّاتِها — والمبلغُ والضريبةُ يحسبهما الخادم */
+    private function returnByLines(CustomerInvoice $invoice, array $quantities, ?string $token = null)
+    {
+        $lines = CustomerInvoiceEdits::state($invoice->fresh())['lines'];
+
+        return $this->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
+            'reason' => 'أعادت العميلة بعض الورد', 'basis' => CustomerCreditNote::RETURN, 'token' => $token ?? 'ret-'.(++$this->n),
+            'lines' => collect($quantities)->map(fn ($q, $i) => ['key' => $lines[$i]['key'], 'quantity' => $q])->values()->all(),
+        ]);
+    }
+
+    public function test_a_return_by_lines_gives_back_its_lines_points_and_takes_its_earned_share(): void
+    {
+        $invoice = $this->hundredWithTen();
+        $this->payByLink($invoice);
+
+        // «أ» ثلاثٌ من ستّ: نصفُ بندها بعد خصم نقاطه ⌊(٦٠ − ٦) ÷ ٢⌋ = ٢٧، وحصّتُها ٦ ← ٣ فتعود ٣٠٠،
+        // ويُسحب من المكتسَب بقدر المبلغ وحده: ⌊٤٥٠ × ٩٠ ÷ ٩٠⌋ − ⌊٤٥٠ × ٦٣ ÷ ٩٠⌋ = ١٣٥
+        $this->returnByLines($invoice, [0 => 3])->assertSessionHasNoErrors();
+
+        $note = CustomerCreditNote::sole();
+        $this->assertSame([27.0, 0.0, CustomerCreditNote::RETURN, CustomerCreditNote::POINTS_BY_LINES], [(float) $note->amount, (float) $note->tax_amount, $note->basis, $note->points_rule]);
+        $this->assertNull($note->revision_id);
+        $this->assertSame(['returned', 3.0, 6.0, 3.0], [$note->items[0]['change'], (float) $note->items[0]['quantity_returned'], (float) $note->items[0]['quantity_before'], (float) $note->items[0]['quantity_after']]);
+        $this->assertSame(['returned' => 300, 'earned' => 450, 'net' => -135], $this->moves($invoice));
+        $this->assertBalancesAreTheirMoves();
+    }
+
+    public function test_returns_by_lines_add_up_to_the_line_exactly_and_never_past_what_is_left(): void
+    {
+        $invoice = $this->hundredWithTen();
+
+        foreach ([2, 2, 2] as $q) {
+            $this->returnByLines($invoice, [0 => $q])->assertSessionHasNoErrors();
+        }
+        // ثلاثُ دفعاتٍ تجمع البندَ بالبيسة (٥٤)، وتعيد حصّتَه كلَّها (٦٠٠) — لا نقطةَ أقلّ ولا أكثر
+        $this->assertEqualsWithDelta(54.0, (float) CustomerCreditNote::sum('amount'), 0.0001);
+        $this->assertSame(600, $this->moves($invoice)['returned']);
+
+        // ولم يبق منه شيء: إرجاعٌ آخر يُردّ بسببه، ولا إشعار
+        $this->returnByLines($invoice, [0 => 1])->assertSessionHasErrors('lines');
+        $this->assertSame(3, CustomerCreditNote::count());
+        $this->assertBalancesAreTheirMoves();
+    }
+
+    public function test_a_returned_line_is_not_corrected_after_and_another_line_is_without_a_point_twice(): void
+    {
+        $invoice = $this->hundredWithTen();
+        $this->returnByLines($invoice, [0 => 3])->assertSessionHasNoErrors();
+
+        // «أ» رُدّ منها: لا يُصحَّح سعرُها ولا كمّيّتُها بعده
+        $this->correct($invoice, [0 => 5], refused: true);
+        $this->assertSame(0, CustomerInvoiceRevision::count());
+
+        // و«ب» من أربعٍ إلى ثلاث بتصحيح: حصّتُها ٤ ← ٣ فتعود ١٠٠ — فوق ٣٠٠ الإرجاع، لا مكانها
+        $this->correct($invoice, [1 => 3])->assertSessionHasNoErrors();
+        $this->assertSame(400, $this->moves($invoice)['returned']);
+        $this->assertSame(400, $this->points());
+        $this->assertBalancesAreTheirMoves();
+    }
+
+    public function test_cancelling_after_a_return_by_lines_gives_back_only_the_rest(): void
+    {
+        $invoice = $this->hundredWithTen();
+        $this->returnByLines($invoice, [0 => 3, 1 => 2])->assertSessionHasNoErrors();
+        // «أ» ٦ × ٣ ÷ ٦ = ٣ و«ب» ٤ × ٢ ÷ ٤ = ٢ ← ٥ من ١٠ = ٥٠٠
+        $this->assertSame(500, $this->moves($invoice)['returned']);
+
+        CustomerInvoices::cancel($invoice->fresh(), 'أُلغيت');
+        $this->assertSame(1000, $this->moves($invoice)['returned']);
+        $this->assertSame(1000, $this->points(), 'عادت العميلةُ إلى ما بدأت به');
+        $this->assertBalancesAreTheirMoves();
+    }
+
+    public function test_the_same_return_sent_twice_issues_one_note_and_moves_its_points_once(): void
+    {
+        $invoice = $this->hundredWithTen();
+        $this->returnByLines($invoice, [0 => 3], 'ret-twice')->assertSessionHasNoErrors();
+        $this->returnByLines($invoice, [0 => 3], 'ret-twice');
+
+        $this->assertSame(1, CustomerCreditNote::count());
+        $this->assertSame(300, $this->moves($invoice)['returned']);
+        $this->assertBalancesAreTheirMoves();
+    }
+
+    /**
+     * ومع الاعتماد الثنائيّ: الإرجاعُ بالمبلغ وحده يُردّ عند الطلب، والإرجاعُ بالبنود يُكتب
+     * طلبُه بمبلغه المحسوب، ويُحسب ثانيةً عند الاعتماد فيصدر ببنوده ونقاطه.
+     */
+    public function test_a_return_waiting_for_approval_names_its_lines_and_is_counted_when_approved(): void
+    {
+        $invoice = $this->hundredWithTen();
+        $approver = User::create([
+            'business_id' => $this->shop->id, 'name' => 'المحاسبة', 'email' => 'acc@net-points.om', 'password' => bcrypt('x'), 'role' => 'accountant', 'status' => 'نشط',
+            'permissions' => ['dashboard', 'orders', \App\Support\Permissions::FINANCIAL_CORRECTION_APPROVE],
+        ]);
+        Setting::create(['business_id' => $this->shop->id, 'key' => \App\Support\FinancialCorrections::SETTING, 'value' => '1']);
+
+        $this->manualCredit($invoice, 30, CustomerCreditNote::RETURN)->assertSessionHasErrors();
+        $this->assertSame(0, \App\Models\FinancialCorrection::count(), 'كُتب طلبُ إرجاعٍ بالمبلغ وحده على ورقةٍ لها نقاط');
+
+        $this->returnByLines($invoice, [0 => 3])->assertSessionHasNoErrors();
+        $row = \App\Models\FinancialCorrection::sole();
+        $this->assertSame([27.0, 3.0], [(float) $row->payload['amount'], (float) $row->payload['lines'][0]['quantity']]);
+        $this->assertSame([0, 0], [CustomerCreditNote::count(), $this->moves($invoice)['returned']]);
+
+        $this->actingAs($approver)->post(route('admin.customerInvoices.corrections.approve', $row->id))->assertSessionHasNoErrors();
+
+        $note = CustomerCreditNote::sole();
+        $this->assertSame([27.0, CustomerCreditNote::POINTS_BY_LINES], [(float) $note->amount, $note->points_rule]);
+        $this->assertSame(300, $this->moves($invoice)['returned']);
+    }
+
+    /** وكلُّ إشعارٍ يقول كيف حرّك النقاط — والتاريخيُّ فارغ */
+    public function test_each_note_says_how_it_moved_points(): void
+    {
+        $invoice = $this->hundredWithTen();
+        $this->manualCredit($invoice, 5)->assertSessionHasNoErrors();
+        $this->correct($invoice, [1 => 3])->assertSessionHasNoErrors();
+
+        $this->assertSame(
+            [CustomerCreditNote::POINTS_NONE, CustomerCreditNote::POINTS_BY_LINES],
+            CustomerCreditNote::orderBy('id')->pluck('points_rule')->all(),
+        );
     }
 }

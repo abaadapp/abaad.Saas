@@ -4,6 +4,9 @@ namespace Tests\Support;
 
 use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
+use App\Models\CustomerInvoiceRevision;
+use App\Models\User;
+use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoices;
 use ReflectionMethod;
 
@@ -17,6 +20,12 @@ use ReflectionMethod;
  *
  * ورفضُ الإشعار يأتي `RuntimeException` قبل #202 و`ValidationException`
  * بعده — فمن يلتقط الرفضَ يلتقطهما معًا (`REFUSED`).
+ *
+ * ═══ وبعد قرار المالك (2026-11-28) ═══
+ *
+ * إرجاعٌ بمبلغٍ بلا بنود على ورقةٍ لها نقاط يُردّ: النقاطُ لا تُخمَّن من مبلغ. فالنقاطُ
+ * تعود بتصحيحٍ يسمّي بنودَه (`byLines`)، والإشعارُ بمبلغٍ وحده خصمٌ لا يحرّك نقطة
+ * (`discount`). و`issue` باقٍ لورقةٍ بلا نقاط، ولإثبات الرفض على ورقةٍ لها نقاط.
  */
 final class ReturnNote
 {
@@ -26,6 +35,37 @@ final class ReturnNote
     public static function issue(CustomerInvoice $invoice, float $amount, ?int $userId = null): CustomerCreditNote
     {
         return CustomerInvoices::creditNote($invoice, $amount, 0.0, 'إرجاع', $userId, ...self::basis());
+    }
+
+    /** إشعارٌ يدويٌّ بخصمٍ متّفقٍ عليه — مبلغٌ بلا بنود */
+    public static function discount(CustomerInvoice $invoice, float $amount, ?int $userId = null): CustomerCreditNote
+    {
+        return CustomerInvoices::creditNote($invoice, $amount, 0.0, 'خصم متفق عليه', $userId, basis: CustomerCreditNote::DISCOUNT);
+    }
+
+    /**
+     * تصحيحٌ يسمّي بنودَه: البندُ الأوّل بكمّيّةٍ أخرى — فيصدر إشعارُه ببنوده،
+     * وتتبعه النقاطُ بحصّة ما نقص منه. كما ترسله شاشةُ التصحيح.
+     */
+    public static function byLines(CustomerInvoice $invoice, int $userId, float $quantity, ?string $token = null): CustomerInvoiceRevision
+    {
+        $invoice = CustomerInvoice::findOrFail($invoice->id);
+        $lines = array_map(fn ($l) => [
+            'key' => $l['key'], 'description' => $l['description'], 'quantity' => (float) $l['quantity'],
+            'unit_price' => (float) $l['unit_price'],
+            // الشاشةُ ترسل الخصمَ اليدويّ وحده — وحصّةُ النقاط تتبع البند
+            'discount' => round((float) $l['discount'] - (float) ($l['loyalty_discount'] ?? 0), 3),
+            'tax_rate' => (float) $l['tax_rate'],
+        ], CustomerInvoiceEdits::state($invoice)['lines']);
+        $lines[0]['quantity'] = $quantity;
+
+        return CustomerInvoiceEdits::apply($invoice, [
+            'expected_revision' => (int) $invoice->revision, 'edit_token' => $token ?? 'lines-'.bin2hex(random_bytes(6)),
+            'customer_id' => $invoice->customer_id, 'issued_at' => $invoice->issued_at->toDateString(),
+            'due_at' => optional($invoice->due_at)->toDateString(), 'payment_terms_days' => $invoice->payment_terms_days,
+            'branch_id' => $invoice->branch_id, 'reason' => 'رُدّ بعض البند', 'basis' => CustomerInvoiceRevision::ERROR,
+            'items' => $lines,
+        ], User::findOrFail($userId));
     }
 
     /** @return array<string, string> */

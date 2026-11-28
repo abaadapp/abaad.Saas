@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Customer;
+use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerPayment;
 use App\Models\CustomerPaymentAllocation;
@@ -10,6 +11,7 @@ use App\Models\CustomerPaymentLink;
 use App\Models\PointTransaction;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * نقاطُ الولاء على فاتورة عميلٍ سُدّدت برابط Paymob.
@@ -229,6 +231,52 @@ class InvoiceLoyalty
     public static function netKey(CustomerInvoice $invoice): string
     {
         return 'cinv:'.$invoice->id.':net';
+    }
+
+    /**
+     * أللورقة أثرٌ في الولاء؟ — نقاطٌ صُرفت عليها، أو كُسبت بسداد رابطٍ منها.
+     */
+    public static function touches(CustomerInvoice $invoice): bool
+    {
+        return CustomerInvoices::pointsSpent($invoice) > 0
+            || PointTransaction::where('business_id', $invoice->business_id)->where('customer_invoice_id', $invoice->id)
+                ->where('source_key', 'like', 'link:%')->where('points', '>', 0)->exists();
+    }
+
+    /**
+     * ═══ النقاطُ لا تُحسب من مبلغٍ بلا بنود ═══
+     *
+     * قرارُ المالك (2026-11-28): إشعارٌ دائنٌ عن إرجاع بضاعةٍ على ورقةٍ لها أثرٌ في
+     * الولاء يُسمّي بنودَه وكميّاتِها — فتعود النقاطُ المستبدلة وتُسحب المكتسبةُ بحصّة
+     * تلك البنود وقيمها المحفوظة. والإشعارُ اليدويّ مبلغٌ بلا بنود: لا يُعرف منه أيُّ
+     * بندٍ رُدّ، والنسبةُ من المبلغ تخمين. فيُردّ إرجاعٌ كهذا بسببه، ولا يُخمَّن.
+     *
+     * والإشعارُ اليدويّ بخصمٍ أو بتصحيح خطأٍ يصدر كما كان — ولا يحرّك نقطة
+     * (`noteLeavesPoints`): حالاتُه تُدرس وحدها ويقرّرها صاحبُ النشاط.
+     *
+     * @throws ValidationException
+     */
+    public static function assertReturnNamesItsLines(CustomerInvoice $invoice, ?string $basis): void
+    {
+        if ($basis === CustomerCreditNote::RETURN && self::touches($invoice)) {
+            throw ValidationException::withMessages(['basis' => __('لهذه الفاتورة نقاط ولاء — إرجاع البضاعة عليها يحدد البنود وكمياتها، لا مبلغًا تُخمَّن منه النقاط. ومسار الإرجاع بالبنود يُفتح بعد قرار المحاسب الضريبي.')]);
+        }
+    }
+
+    /**
+     * إشعارٌ دائنٌ يدويٌّ بلا بنود على ورقةٍ لها أثرٌ في الولاء — لا يحرّك نقطة،
+     * ويُكتب في سجلّ النشاط أنّه لم يحرّكها، فيراه صاحبُ النشاط ويقرّر.
+     */
+    public static function noteLeavesPoints(CustomerInvoice $invoice, CustomerCreditNote $note): void
+    {
+        if (! self::touches($invoice)) {
+            return;
+        }
+
+        Activity::log('updated', 'لم تُحرَّك نقاط الولاء على '.$invoice->number.' بإشعار الدائن '.$note->number
+            .': إشعار بمبلغ بلا بنود، والنقاط لا تُحسب من مبلغ. بانتظار قرار صاحب النشاط.', [
+                'subject_id' => $invoice->id, 'subject_type' => 'customer_invoice', 'business_id' => (int) $invoice->business_id,
+            ]);
     }
 
     /**

@@ -164,12 +164,13 @@ class PointsFollowWhatTheCustomerReallyBoughtTest extends TestCase
         ])->assertSessionHasNoErrors();
     }
 
-    private function manualCredit(CustomerInvoice $invoice, float $amount): void
+    /** إشعارٌ دائنٌ يدويّ من شاشته — مبلغٌ بلا بنود، بسببه */
+    private function manualCredit(CustomerInvoice $invoice, float $amount, string $basis = CustomerCreditNote::DISCOUNT)
     {
-        $this->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
+        return $this->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
             'amount' => $amount, 'tax_amount' => 0, 'reason' => 'أعادت العميلة بعض الورد',
-            'basis' => CustomerCreditNote::RETURN, 'token' => 'mcn-'.(++$this->n),
-        ])->assertSessionHasNoErrors();
+            'basis' => $basis, 'token' => 'mcn-'.(++$this->n),
+        ]);
     }
 
     private function points(): int
@@ -275,19 +276,34 @@ class PointsFollowWhatTheCustomerReallyBoughtTest extends TestCase
         $this->assertBalancesAreTheirMoves();
     }
 
-    public function test_a_partial_then_full_return_by_hand_ends_where_the_customer_started(): void
+    /**
+     * مبلغٌ بلا بنود لا تُخمَّن منه نقاط (قرارُ المالك 2026-11-28).
+     *
+     * إرجاعٌ بمبلغٍ وحده على ورقةٍ لها نقاط يُردّ بسببه: يسمّي بنودَه وكميّاتِها.
+     * وخصمٌ بمبلغٍ وحده يصدر ولا يحرّك نقطة — ويُكتب أنّه لم يحرّكها. ثمّ تصحيحٌ
+     * يسمّي بنودَه يحرّك حصّتَه وحدها: لا ما «فات» الخصمَ، ولا نقطةً مرّتين.
+     */
+    public function test_an_amount_without_lines_never_moves_points_and_a_return_by_amount_is_refused(): void
     {
         $invoice = $this->hundredWithTen();
         $this->payByLink($invoice);
+        $this->assertSame(['returned' => 0, 'earned' => 450, 'net' => 0], $this->moves($invoice));
 
-        // إشعارٌ يدويّ بلا بنود بثلاثين: المستبدَلُ بنسبة المبلغ ⌊١٠٠٠ × ٣٠ ÷ ٩٠⌋ = ٣٣٣، ويبقى من المكتسَب ⌊٤٥٠ × ٦٠ ÷ ٩٠⌋ = ٣٠٠
-        $this->manualCredit($invoice, 30);
-        $this->assertSame(['returned' => 333, 'earned' => 450, 'net' => -150], $this->moves($invoice));
+        // إرجاعٌ بثلاثين بلا بنود: يُردّ، ولا إشعارَ ولا نقطة
+        $this->manualCredit($invoice, 30, CustomerCreditNote::RETURN)->assertSessionHasErrors('basis');
+        $this->assertSame(0, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count());
 
-        // ثمّ ما بقي كلُّه: يعود المستبدَلُ كلُّه، ولا يبقى من المكتسَب شيء
-        $this->manualCredit($invoice, 60);
-        $this->assertSame(['returned' => 1000, 'earned' => 450, 'net' => -450], $this->moves($invoice));
-        $this->assertSame(1000, $this->points(), 'عادت العميلةُ إلى ما بدأت به');
+        // خصمٌ بثلاثين بلا بنود: يصدر، ولا يحرّك المستبدَلَ ولا المكتسَب
+        $this->manualCredit($invoice, 30)->assertSessionHasNoErrors();
+        $this->assertSame(['returned' => 0, 'earned' => 450, 'net' => 0], $this->moves($invoice));
+        $this->assertSame(450, $this->points());
+        $this->assertTrue(ActivityLog::where('subject_type', 'customer_invoice')->where('subject_id', $invoice->id)->where('description', 'like', 'لم تُحرَّك نقاط الولاء على '.$invoice->number.'%')->exists(), 'لم يُكتب أنّ الخصم لم يحرّك النقاط');
+
+        // ثمّ «أ» من ستٍّ إلى ثلاث بتصحيح: حصّتُها ٦ → ٣ فيعود ⌊١٠٠٠ × ٣ ÷ ١٠⌋ = ٣٠٠،
+        // وإشعارُه ٢٧ فيُسحب من المكتسَب بقدره وحده: ⌊٤٥٠ × ٦٠ ÷ ٩٠⌋ − ⌊٤٥٠ × ٣٣ ÷ ٩٠⌋ = ٣٠٠ − ١٦٥ = ١٣٥
+        $this->correct($invoice, [0 => 3])->assertSessionHasNoErrors();
+        $this->assertSame(['returned' => 300, 'earned' => 450, 'net' => -135], $this->moves($invoice));
+        $this->assertSame(450 + 300 - 135, $this->points());
         $this->assertBalancesAreTheirMoves();
     }
 
@@ -340,5 +356,69 @@ class PointsFollowWhatTheCustomerReallyBoughtTest extends TestCase
         $page = $this->get(route('admin.customers.show', $this->maryam->id))->assertOk();
         $this->assertSame(615, (int) ($page->viewData('page')['props']['customer']['points'] ?? -1));
         $this->assertBalancesAreTheirMoves();
+    }
+
+    /** النموذجُ نفسُه يُرسل مرّتين (انقطاعٌ ثمّ إعادة): تصحيحٌ واحد وإشعارٌ واحد، ونقاطُه مرّةً */
+    public function test_the_same_correction_sent_twice_moves_its_points_once(): void
+    {
+        $invoice = $this->hundredWithTen();
+        $this->payByLink($invoice);
+        $form = [
+            'expected_revision' => 0, 'edit_token' => 'net-twice', 'customer_id' => $invoice->customer_id,
+            'issued_at' => $invoice->issued_at->toDateString(), 'due_at' => optional($invoice->due_at)->toDateString(),
+            'payment_terms_days' => $invoice->payment_terms_days, 'branch_id' => $invoice->branch_id,
+            'reason' => 'تصحيح الكمية', 'basis' => CustomerInvoiceRevision::ERROR,
+            'items' => array_map(fn ($l) => [
+                'key' => $l['key'], 'description' => $l['description'], 'quantity' => $l['key'] === CustomerInvoiceEdits::state($invoice)['lines'][0]['key'] ? 3.0 : (float) $l['quantity'],
+                'unit_price' => (float) $l['unit_price'], 'discount' => 0, 'tax_rate' => (float) $l['tax_rate'],
+            ], CustomerInvoiceEdits::state($invoice)['lines']),
+        ];
+
+        $this->put(route('admin.customerInvoices.update', $invoice->id), $form)->assertSessionHasNoErrors();
+        $once = $this->moves($invoice);
+        $this->put(route('admin.customerInvoices.update', $invoice->id), $form);
+
+        $this->assertSame(1, CustomerInvoiceRevision::where('customer_invoice_id', $invoice->id)->count());
+        $this->assertSame(1, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count());
+        $this->assertSame(['returned' => 300, 'earned' => 450, 'net' => -135], $once);
+        $this->assertSame($once, $this->moves($invoice));
+        $this->assertBalancesAreTheirMoves();
+    }
+
+    /**
+     * ما أُعيد بالقاعدة القديمة يبقى، ولا يُعطى فوقه ما يتجاوز المصروف.
+     *
+     * قبل قرار المالك أعاد الإشعارُ اليدويّ نقاطًا بنسبة مبلغه. تلك الحركةُ تاريخٌ لا
+     * يُعاد حسابُه ولا يُسترجع منه شيء. والتصحيحُ بعدها يعيد حصّةَ بنوده — محصورةً
+     * بما بقي من المصروف، فلا تعود نقطةٌ مرّتين.
+     */
+    public function test_a_return_made_under_the_old_rule_stays_and_nothing_is_given_twice(): void
+    {
+        $invoice = $this->hundredWithTen(); // ١٠٠٠ صُرفت، والرصيدُ صفر
+
+        // إشعارٌ يدويٌّ بثلاثين صدر قبل القرار وأعاد ⌊١٠٠٠ × ٣٠ ÷ ٩٠⌋ = ٣٣٣ بالنسبة — كما كتبته القاعدةُ القديمة
+        $old = CustomerCreditNote::create([
+            'business_id' => $this->shop->id, 'customer_invoice_id' => $invoice->id, 'number' => 'CN-OLD-1',
+            'amount' => 30, 'tax_amount' => 0, 'issued_at' => '2026-11-28', 'reason' => 'إرجاع قديم',
+            'source' => CustomerInvoices::NOTE_MANUAL, 'basis' => CustomerCreditNote::RETURN, 'created_by' => $this->owner->id,
+        ]);
+        $this->maryam->increment('points', 333);
+        PointTransaction::create([
+            'business_id' => $this->shop->id, 'customer_id' => $this->maryam->id, 'customer_invoice_id' => $invoice->id,
+            'type' => 'earn', 'points' => 333, 'balance_after' => 333,
+            'note' => 'إعادة نقاط مستبدلة بنسبة إشعار الدائن CN-OLD-1', 'source_key' => CustomerInvoices::redeemKey($invoice).':cn:'.$old->id,
+        ]);
+
+        // «أ» تُرفع كلُّها: حصّتُها ٦ من ١٠ ← ٦٠٠ تستحقّها البنود، وما بقي من المصروف ٦٦٧ — فتعود ٦٠٠
+        $this->correct($invoice, [0 => 0])->assertSessionHasNoErrors();
+        $this->assertSame(933, $this->moves($invoice)['returned']);
+
+        // ثمّ «ب» من أربعٍ إلى ثلاثٍ ونصف (والبنودُ لا تنزل تحت الإشعار اليدويّ): حصّتُها ٤ ← ٣٫٥
+        // فتستحقّ البنودُ ٦٥٠ أعادت منها ٦٠٠ — فتعود ٥٠، والمجموعُ دون المصروف
+        $this->correct($invoice, [0 => 3.5])->assertSessionHasNoErrors();
+        $this->assertSame(983, $this->moves($invoice)['returned']);
+        $this->assertLessThanOrEqual(1000, $this->moves($invoice)['returned'], 'أُعيد أكثرُ ممّا صُرف');
+        $this->assertSame(983, $this->points());
+        $this->assertSame(333, (int) PointTransaction::where('source_key', CustomerInvoices::redeemKey($invoice).':cn:'.$old->id)->value('points'), 'مُسّت حركةٌ قديمة');
     }
 }

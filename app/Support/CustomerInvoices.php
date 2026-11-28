@@ -1002,6 +1002,10 @@ final class CustomerInvoices
             // والإشعارُ اليدويّ يُسأل هنا لا في شاشته وحدها — سببُه وفترتُه ورابطُه ومبلغُه وضريبتُه (`ManualInvoiceAdjustments`)
             if ($source === self::NOTE_MANUAL) {
                 ManualInvoiceAdjustments::assertCreditNote($invoice, $amount, round($taxAmount, 3), $basis);
+                // وإرجاعُ بضاعةٍ على ورقةٍ لها نقاط يسمّي بنودَه — لا مبلغًا تُخمَّن منه النقاط
+                if ($revisionId === null) {
+                    InvoiceLoyalty::assertReturnNamesItsLines($invoice, $basis);
+                }
             } elseif ($amount > round($invoice->outstanding() + $invoice->paidTotal(), 3)) {
                 // وإشعارُ إلغاء الطلب مرآةُ قيدٍ عُكس (`Books::unpostSale`) — حدُّه كما كان (`onOrderCancelled`)
                 throw new RuntimeException(__('لا يتجاوز إشعارُ الدائن قيمةَ الفاتورة.'));
@@ -1023,16 +1027,26 @@ final class CustomerInvoices
                 'created_by' => $userId,
             ]);
 
-            // وما صُرف عليها من نقاطٍ يعود بحصّة ما رُدّ من بنوده — في المعاملة نفسِها
-            self::returnPointsForCredit($invoice, $note);
-
             /*
-             * وما كسبه العميلُ عليها بسداد رابطٍ يتبع صافيَ مشترياته بعد الإشعار
-             * (`InvoiceLoyalty::followNet`). وإشعارُ إلغاء طلبٍ لا: نقاطُ الطلب يعكسها
-             * تصحيحُ الطلب نفسُه (`OrderCorrection`).
+             * ═══ النقاطُ تتبع البنود، لا المبلغ ═══
+             *
+             * إشعارُ تصحيحٍ يسمّي بنودَه (`revision_id`): يعود ممّا صُرف عليها بحصّة ما
+             * نقص من بنوده، ويتبع ما كسبه العميلُ برابطٍ صافيَ مشترياته — في المعاملة
+             * نفسِها (`InvoiceLoyalty::followNet`).
+             *
+             * والإشعارُ اليدويّ بمبلغٍ بلا بنود لا يحرّك نقطة: لا يُعرف منه بندٌ، والنسبةُ
+             * من المبلغ تخمين (قرارُ المالك 2026-11-28). ويُكتب أنّه لم يحرّكها. وإرجاعُ
+             * البضاعة بإشعارٍ كهذا رُدّ قبله (`assertReturnNamesItsLines`). وما أُعيد بالنسبة
+             * قبل هذا يبقى كما هو — لا يُعاد حسابُ نقاطٍ قديمة.
+             *
+             * وإشعارُ إلغاء طلبٍ لا هذا ولا ذاك: لا نقاطَ على ورقةٍ تجمع طلبات، ونقاطُ الطلب
+             * يعكسها تصحيحُ الطلب نفسُه (`OrderCorrection`).
              */
-            if ($source !== self::NOTE_ORDER_CANCELLED) {
+            if ($revisionId !== null) {
+                self::returnPointsForCredit($invoice, $note);
                 InvoiceLoyalty::followNet($invoice, -$amount, 'cn:'.$note->id, 'إشعار دائن '.$note->number, $userId);
+            } elseif ($source === self::NOTE_MANUAL) {
+                InvoiceLoyalty::noteLeavesPoints($invoice, $note);
             }
 
             /*
@@ -1798,7 +1812,15 @@ final class CustomerInvoices
             return;
         }
 
-        $give = self::pointsDueBackFor($locked, $spent) - self::pointsReturned($locked);
+        /*
+         * ما تستحقّه البنودُ الآن ناقصًا ما أعادته تصحيحاتٌ قبله — ولا يتجاوز ما بقي
+         * من المصروف بعد كلّ ما أُعيد. فما أعادته إشعاراتٌ يدويّةٌ بالنسبة قبل هذه
+         * القاعدة يبقى له ولا يُسترجع، ولا يُعطى فوقه ما يتجاوز المصروف: لا نقطةَ مرّتين.
+         */
+        $give = min(
+            self::pointsDueBackFor($locked, $spent) - self::pointsReturnedByLines($locked),
+            $spent - self::pointsReturned($locked),
+        );
 
         self::givePoints($locked, $give, self::redeemKey($locked).':cn:'.$note->id,
             'إعادة نقاط مستبدلة بحصة ما رُدّ في إشعار الدائن '.$note->number.' — فاتورة '.$locked->number);
@@ -1818,29 +1840,31 @@ final class CustomerInvoices
      * فبندٌ أُضيف بإشعارٍ مدين ثمّ رُدّ بدائنٍ لا يعيد نقطة: لم يُصرف عليه شيء. وكانت
      * النسبةُ من المبلغ (ما رُدّ ÷ إجماليّ الورقة) تعيد نصفَ النقاط على ردّ بندٍ كهذا.
      *
-     * والإشعارُ الدائن اليدويّ بمبلغٍ بلا بنود لا يُعرف بندُه: يبقى بنسبة مبلغه من
-     * إجماليّ الورقة كما كان. والمجموعُ لا يتجاوز المصروف، والقسمةُ بالبيسات الصحيحة.
+     * والإشعارُ الدائن اليدويّ بمبلغٍ بلا بنود لا يُعرف بندُه، فلا يدخل هنا (قرارُ المالك
+     * 2026-11-28): لا يُخمَّن من مبلغه. والمجموعُ لا يتجاوز المصروف، والقسمةُ بالبيسات.
      */
     public static function pointsDueBackFor(CustomerInvoice $invoice, int $spent): int
     {
-        if ($spent <= 0) {
+        $issued = (int) round(((float) $invoice->items()->sum('loyalty_discount')) * 1000);
+        if ($spent <= 0 || $issued <= 0) {
             return 0;
         }
 
-        $issued = (int) round(((float) $invoice->items()->sum('loyalty_discount')) * 1000);
-        $byShare = 0;
         // والحالُ الآن من آخر تصحيح — وبلا تصحيحٍ هي البنودُ كما صدرت، فلا يعود منها شيء.
         // (ولا يُسأل عدّادُ الورقة: التصحيحُ يكتب مراجعتَه ويصدر إشعاره قبل أن يتقدّم العدّاد)
-        if ($issued > 0) {
-            $now = (int) round(array_sum(array_map(fn ($l) => (float) ($l['loyalty_discount'] ?? 0), CustomerInvoiceEdits::state($invoice)['lines'])) * 1000);
-            $byShare = BigInteger::of($spent)->multipliedBy(max(0, $issued - $now))->quotient($issued)->toInt();
-        }
+        $now = (int) round(array_sum(array_map(fn ($l) => (float) ($l['loyalty_discount'] ?? 0), CustomerInvoiceEdits::state($invoice)['lines'])) * 1000);
 
-        // وما رُدّ بإشعارٍ يدويٍّ بلا تصحيح — بنسبة مبلغه كما كان
-        $manual = round((float) CustomerCreditNote::where('customer_invoice_id', $invoice->id)->whereNull('revision_id')
-            ->where('source', '<>', self::NOTE_ORDER_CANCELLED)->sum('amount'), 3);
+        return min($spent, BigInteger::of($spent)->multipliedBy(max(0, $issued - $now))->quotient($issued)->toInt());
+    }
 
-        return min($spent, $byShare + self::pointsDueBack($spent, $manual, (float) $invoice->total));
+    /** كم أعادت منها إشعاراتُ التصحيح بالبنود — لا اليدويّةُ ولا الإلغاء */
+    private static function pointsReturnedByLines(CustomerInvoice $invoice): int
+    {
+        $keys = CustomerCreditNote::where('business_id', $invoice->business_id)->where('customer_invoice_id', $invoice->id)
+            ->whereNotNull('revision_id')->pluck('id')->map(fn ($id) => self::redeemKey($invoice).':cn:'.$id)->all();
+
+        return $keys === [] ? 0 : (int) PointTransaction::where('business_id', $invoice->business_id)
+            ->where('customer_invoice_id', $invoice->id)->whereIn('source_key', $keys)->sum('points');
     }
 
     /**

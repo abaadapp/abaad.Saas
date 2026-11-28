@@ -347,8 +347,23 @@ class ABoutiquePieceComesBackFromABilledOrderTest extends TestCase
         $this->giveBack($invoice, $key, 1, [])->assertSessionHasErrors('lines');
         // ولا قطعةٌ من بندٍ آخر أو متجرٍ آخر
         $this->giveBack($invoice, $key, 1, [['due' => $due->id + 999, 'back' => 1]])->assertSessionHasErrors('lines');
+        // ولا قطعةٌ زائدةٌ مع حالٍ كاملةٍ لقطعته
+        $this->giveBack($invoice, $key, 1, [['due' => $due->id, 'back' => 1], ['due' => $due->id + 999, 'lost' => 1]])->assertSessionHasErrors('lines');
         $this->assertSame(0, CustomerCreditNote::count());
         $this->assertSame(1, BoutiqueComponentDue::whereNotNull('live_key')->count());
+    }
+
+    public function test_a_shop_that_turned_boutiques_off_keeps_the_refusal_even_with_the_switch_on(): void
+    {
+        $this->on();
+        $invoice = $this->billed([[$this->bouquet, 1]]);
+        $this->shop->forceFill(['boutiques_enabled' => false])->save();
+
+        $page = $this->get('/admin/customer-invoices/'.$invoice->id)->assertOk()->viewData('page')['props']['invoice'];
+        $this->assertNull($page['return_lines'], 'عُرض المسارُ لمحلٍّ أطفأ البوتيكات');
+        $due = BoutiqueComponentDue::whereNotNull('live_key')->sole();
+        $this->giveBack($invoice, $this->key($invoice, 'باقة'), 1, [['due' => $due->id, 'back' => 1]])->assertSessionHasErrors('lines');
+        $this->assertSame([0, 7.0], [CustomerCreditNote::count(), round((float) $due->fresh()->amount, 3)]);
     }
 
     /* ═══ ومن لا يُؤوي بوتيكات لا يرى شيئًا ═══ */

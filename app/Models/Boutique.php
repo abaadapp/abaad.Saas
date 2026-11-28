@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Exceptions\BoutiqueKeepsItsHistory;
+use App\Support\BoutiqueHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,6 +17,21 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Boutique extends Model
 {
     protected $guarded = [];
+
+    /**
+     * ولا يُحذف بوتيكٌ له سجلٌّ ماليّ من أيّ باب — لا من شاشته وحدها.
+     *
+     * حذفُ صفّه يمحو أوراقَ تسويته بالمفتاح (`cascadeOnDelete`) — انظر `BoutiqueHistory`.
+     * والشاشةُ تسأل قبله لتقول السبب (`BoutiqueController::destroy`)؛ وهذا لكلّ بابٍ غيرها.
+     */
+    protected static function booted(): void
+    {
+        static::deleting(function (Boutique $boutique): void {
+            if ($why = BoutiqueHistory::refusal($boutique)) {
+                throw new BoutiqueKeepsItsHistory($why);
+            }
+        });
+    }
 
     protected function casts(): array
     {

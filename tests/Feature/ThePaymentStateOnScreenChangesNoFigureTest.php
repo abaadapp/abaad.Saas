@@ -128,6 +128,8 @@ class ThePaymentStateOnScreenChangesNoFigureTest extends TestCase
             'summary_period' => $summary['period'],
             'transactions' => ['in' => $list['in'], 'out' => $list['out'], 'transfers' => $list['transfers']],
             'net_revenue' => Ledger::netRevenue($bid),
+            // والضريبةُ المستحقّة كما يقرؤها الدفتر
+            'output_tax' => Ledger::outputTax($bid),
             'trial_balance' => collect($tb['accounts'])->filter(fn ($a) => abs($a['debit']) + abs($a['credit']) > 0)
                 ->map(fn ($a) => [$a['code'], round($a['debit'], 3), round($a['credit'], 3)])->values()->all(),
             'balanced' => round(collect($tb['accounts'])->sum('debit') - collect($tb['accounts'])->sum('credit'), 3),
@@ -159,6 +161,19 @@ class ThePaymentStateOnScreenChangesNoFigureTest extends TestCase
     }
 
     public function test_the_figures_are_the_ones_main_reads(): void
+    {
+        $this->scenario('payment-state-figures');
+    }
+
+    /** والضريبةُ مُشعَلة (5٪): الإيرادُ والضريبةُ المستحقّة وقيودُها — بالبيسة كما يقرؤها main */
+    public function test_with_vat_on_the_figures_are_the_ones_main_reads(): void
+    {
+        Setting::where('business_id', $this->shop->id)->where('key', 'vat_enabled')->update(['value' => '1']);
+        Setting::create(['business_id' => $this->shop->id, 'key' => 'vat_rate', 'value' => '5']);
+        $this->scenario('payment-state-figures-vat');
+    }
+
+    private function scenario(string $name): void
     {
         $bank = BankAccount::create(['business_id' => $this->shop->id, 'bank_name' => 'بنك مسقط', 'label' => 'الرئيسي', 'active' => true, 'is_primary' => true]);
         $cheque = ['method' => 'شيك', 'bank_account_id' => $bank->id, 'occurred_at' => '2027-02-10'];
@@ -209,10 +224,10 @@ class ThePaymentStateOnScreenChangesNoFigureTest extends TestCase
         }
 
         $figures = $this->figures();
-        file_put_contents(storage_path('framework/testing/payment-state-figures.json'), json_encode($figures, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+        file_put_contents(storage_path("framework/testing/{$name}.json"), json_encode($figures, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
 
         // الأرقامُ مكتوبةً — هي ما يقرؤه main قبل الإصلاح (الملفُّ نفسُه جرى عليه)
-        $expected = json_decode((string) file_get_contents(__DIR__.'/fixtures/payment-state-figures.json'), true);
+        $expected = json_decode((string) file_get_contents(__DIR__."/fixtures/{$name}.json"), true);
         $this->assertEquals($expected, json_decode(json_encode($figures), true), 'رقمٌ تغيّر');
 
         // وقراءةُ الشاشات كلِّها لا تكتب شيئًا ولا تغيّر رقمًا

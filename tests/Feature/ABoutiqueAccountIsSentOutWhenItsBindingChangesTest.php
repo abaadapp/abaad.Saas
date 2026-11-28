@@ -51,6 +51,11 @@ class ABoutiqueAccountIsSentOutWhenItsBindingChangesTest extends TestCase
     {
         parent::setUp();
         Carbon::setTestNow('2027-02-10 10:00:00');
+        /*
+         * وكنسُ الجلسات بالقرعة (٢ من ١٠٠ طلب) يحذف ما قدُم منها بساعة الاختبار — فيُطفأ هنا:
+         * لولاه لحُذفت جلسةُ الحساب الآخر مرّةً في خمسين، أو جلساتُ الحساب نفسِه فينجح الاختبارُ لغير سببه.
+         */
+        config(['session.lottery' => [0, 100]]);
         $this->app->setLocale('ar');
         foreach (array_keys((array) config('storefront')) as $key) {
             if (str_starts_with($key, 'ribbon_') && str_ends_with($key, '_businesses')) {
@@ -95,7 +100,7 @@ class ABoutiqueAccountIsSentOutWhenItsBindingChangesTest extends TestCase
     /** جلسةٌ مفتوحةٌ على جهاز — صفٌّ في جدول الجلسات كما يكتبه مشغّلُ الإنتاج */
     private function openSession(User $user, string $id): void
     {
-        DB::table('sessions')->insert(['id' => $id, 'user_id' => $user->id, 'ip_address' => '127.0.0.1', 'user_agent' => 'test', 'payload' => base64_encode('a:0:{}'), 'last_activity' => time()]);
+        DB::table('sessions')->insert(['id' => $id, 'user_id' => $user->id, 'ip_address' => '127.0.0.1', 'user_agent' => 'test', 'payload' => base64_encode('a:0:{}'), 'last_activity' => now()->getTimestamp()]);
     }
 
     private function sessionsOf(User $user): int

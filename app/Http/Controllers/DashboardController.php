@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Support\DashboardMetrics;
 use App\Support\Demo;
+use App\Support\Permissions;
 use App\Support\PlatformMetrics;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -16,9 +17,72 @@ class DashboardController extends Controller
 {
     public function adminStats()
     {
-        // البطاقاتُ والرسمان معًا — انظر `DashboardMetrics::snapshot`
-        return response()->json(DashboardMetrics::snapshot() + [
+        /*
+         * البطاقاتُ والرسمان معًا — انظر `DashboardMetrics::snapshot`.
+         *
+         * والنبضةُ تسأل «يرى المال؟» في كلّ دورة: من سُحبت منه الصلاحيّةُ واللوحةُ
+         * مفتوحة لا يصله رقمٌ جديد من الطلب التالي، و`moneyHidden` تُسقط ما بقي.
+         */
+        return response()->json(DashboardMetrics::snapshot(Permissions::seesDashboardMoney(auth()->user())) + [
             'updated_at' => now()->format('H:i:s'),
+        ]);
+    }
+
+    /**
+     * أزرارُ التطبيق — أكثرُ ما يفتحه صاحبُ المتجر من هاتفه، بترتيبها.
+     *
+     * والمفتاحُ للواجهة (أيقونتُه)، والاسمُ يُترجم هنا.
+     */
+    private const APP_LINKS = [
+        ['key' => 'orders', 'route' => 'admin.orders.index', 'label' => 'الطلبات'],
+        ['key' => 'customers', 'route' => 'admin.customers.index', 'label' => 'العملاء'],
+        ['key' => 'paymentLink', 'route' => 'admin.finance.paymentLinks', 'label' => 'رابط دفع'],
+        ['key' => 'sales', 'route' => 'admin.customerInvoices.sales', 'label' => 'المبيعات'],
+    ];
+
+    /**
+     * أبعاد تطبيقًا (`/app`) — أرقامُ اليوم وأزرارٌ قليلة، والباقي في اللوحة.
+     *
+     * البطاقاتُ أوّلُ بطاقات اللوحة ومن دوالّها (`Demo::todayCards`)، للفرع
+     * المختار كما في اللوحة. والزرُّ لا يُرسل لمن لا يفتح صفحتَه: يُسأل عنه
+     * ما يسأله `CheckAbility` — الفعلُ إن حرسه فعل، وإلّا قسمُه — فلا يُعرض
+     * بابٌ يردّ بـ403 في تطبيقٍ لا شريطَ رجوعٍ فيه.
+     */
+    public function app(Request $request)
+    {
+        $user = $request->user();
+
+        /*
+         * من لا يرى اللوحة يُحوَّل إلى صفحته — لا ٤٠٣.
+         *
+         * وهو سؤالُ الوسيطين `panel` و`ability` على هذا الاسم بالحرف: يدخل
+         * اللوحةَ بأقسامه، ويملك قسمَ «لوحة التحكم». و`homeFor` لا يردّه إلى
+         * هنا أبدًا: لا يعطي اللوحةَ إلّا لمن اجتاز هذا الشرط. وحسابٌ بلا
+         * وجهةٍ (`homeFor` = الدخول) يُرفض بدل أن يدور بين بابين.
+         */
+        if (! Permissions::entersBySections($user) || ! $user->allows('dashboard')) {
+            $home = Permissions::homeFor($user);
+            abort_if($home === route('login'), 403, __('ليس لديك صلاحية الوصول إلى هذه الصفحة.'));
+
+            return redirect()->to($home);
+        }
+
+        $opens = fn (string $route) => ($action = Permissions::routeAction($route)) !== null
+            ? $user->may($action)
+            : $user->allows(Permissions::sectionFromRoute($route));
+
+        // ومن لا يرى مالَ اللوحة: بطاقاتٌ بلا مال، لا تُحسب أرقامُها (`Permissions::seesDashboardMoney`)
+        $money = Permissions::seesDashboardMoney($user);
+
+        return Inertia::render('Admin/AppHome', [
+            'cards' => Demo::todayCards($money),
+            'moneyHidden' => ! $money,
+            'links' => collect(self::APP_LINKS)
+                ->filter(fn (array $link) => $opens($link['route']))
+                ->map(fn (array $link) => ['key' => $link['key'], 'label' => __($link['label']), 'url' => route($link['route'])])
+                ->values()
+                ->all(),
+            'fullUrl' => route('admin.dashboard'),
         ]);
     }
 
@@ -28,10 +92,18 @@ class DashboardController extends Controller
      */
     public function admin()
     {
-        return Inertia::render('Admin/Dashboard', DashboardMetrics::snapshot() + [
+        /*
+         * «عرض الأرقام المالية في لوحة التحكم» — يُسأل مرّةً ويُطبَّق على كلّ ما يخرج:
+         * البطاقاتُ والرسمان (`snapshot`)، والبطاقاتُ الاختياريّة، وإجماليّاتُ
+         * أحدث الطلبات، ومبيعاتُ الأصناف والموظّفين. ومن لا يراها لا تُحسب له،
+         * وما يبقى عددٌ لا مال. انظر `Permissions::seesDashboardMoney`.
+         */
+        $money = Permissions::seesDashboardMoney(auth()->user());
+
+        return Inertia::render('Admin/Dashboard', DashboardMetrics::snapshot($money) + [
             // بطاقات اختيارية من مقاييس التقارير — تُرسل كاملةً وتختار الواجهة
             // منها: سبعة تجميعات خفيفة، وطلبُ الخادم عند كل إضافة أثقل منها
-            'statCatalog' => \App\Support\AlertMetrics::catalog(Demo::bid()),
+            'statCatalog' => \App\Support\AlertMetrics::catalog(Demo::bid(), $money),
             /*
              * تنبيهُ بيانات العملاء — عددُ من تحتاج أرقامُهم مراجعة، من متجره وحده.
              *
@@ -60,8 +132,11 @@ class DashboardController extends Controller
              * موظّفين. ودالّةُ الأفضل مبيعًا موجودةٌ في النظام تخدم التقارير
              * منذ بُنيت، ولم تكن اللوحة تناديها.
              */
-            'recentOrders' => Demo::orders(null, 6),
-            'topProducts' => Demo::topSellingProducts(5, 'month', Demo::currentBranchId()),
+            // وبلا مال: الطلباتُ بلا إجماليّها، والأصنافُ والموظّفون بمبيعاتهم لا يُحسبون أصلًا
+            'recentOrders' => $money
+                ? Demo::orders(null, 6)
+                : array_map(fn (array $order) => \Illuminate\Support\Arr::except($order, ['total']), Demo::orders(null, 6)),
+            'topProducts' => $money ? Demo::topSellingProducts(5, 'month', Demo::currentBranchId()) : [],
             /*
              * والترتيبُ بما حقّقه هذا الشهر — **في الفرع المختار**.
              *
@@ -70,8 +145,9 @@ class DashboardController extends Controller
              * الشاشةُ الواحدة رقمين لشهرٍ واحد — ولا شيء فيها يقول أيُّهما
              * على أيّ نطاق.
              */
-            'topEmployees' => collect(Demo::employees(Demo::currentBranchId()))
-                ->sortByDesc('achieved')->take(5)->values()->all(),
+            'topEmployees' => $money
+                ? collect(Demo::employees(Demo::currentBranchId()))->sortByDesc('achieved')->take(5)->values()->all()
+                : [],
         ]);
     }
 

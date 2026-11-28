@@ -3,6 +3,7 @@
 namespace App\Exceptions;
 
 use App\Models\CustomerPayment;
+use App\Models\User;
 use Illuminate\Support\Carbon;
 use RuntimeException;
 
@@ -26,7 +27,7 @@ class CollectionLooksRepeated extends RuntimeException
     private static function say(CustomerPayment $earlier): string
     {
         $who = $earlier->created_by
-            ? (\App\Models\User::whereKey($earlier->created_by)->value('name') ?? __('مستخدم'))
+            ? (User::whereKey($earlier->created_by)->value('name') ?? __('مستخدم'))
             : __('مستخدم');
 
         return __('سُجّل قبل قليل تحصيلٌ مطابق: :n الساعة :time بيد :who — بالمبلغ والوسيلة نفسيهما. لم يُكتب شيء. إن كان هذا تحصيلًا جديدًا فاختر «هذا تحصيل جديد».', [

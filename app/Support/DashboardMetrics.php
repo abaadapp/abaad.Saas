@@ -26,14 +26,31 @@ class DashboardMetrics
      * فالبطاقاتُ والرسمان من دالّةٍ واحدة، تنادي بها الصفحةُ عند الفتح
      * والنبضةُ في كلّ دورة — ولا يفترق ما يُرسم أوّلًا عمّا يُحدَّث به.
      *
-     * @return array{stats: array, salesSeries: array, paymentDistribution: array}
+     * ═══ ومن لا يرى المال لا يُحسب له مال ═══
+     *
+     * `$money = false` (`Permissions::seesDashboardMoney`): بطاقاتٌ بلا مال،
+     * والرسمان `null` — لا يُحسبان ولا يُرسلان. و`moneyHidden` في اللقطة
+     * نفسِها: النبضةُ التي تأتي بعد سحب الصلاحيّة تُخبر الصفحةَ المفتوحة أن
+     * تُسقط ما بقي فيها من مالٍ أُرسل قبل السحب.
+     *
+     * @return array{stats: array, salesSeries: ?array, paymentDistribution: ?array, moneyHidden: bool}
      */
-    public static function snapshot(): array
+    public static function snapshot(bool $money = true): array
     {
+        if (! $money) {
+            return [
+                'stats' => Demo::adminStats(false),
+                'salesSeries' => null,
+                'paymentDistribution' => null,
+                'moneyHidden' => true,
+            ];
+        }
+
         return [
             'stats' => Demo::adminStats(),
             'salesSeries' => self::salesYear(),
             'paymentDistribution' => self::paymentDistribution(),
+            'moneyHidden' => false,
         ];
     }
 

@@ -146,4 +146,35 @@ class TwoApproversOfOneCorrectionAtOnceDecideItOnceTest extends TestCase
         $this->assertGreaterThan(0.5, microtime(true) - $started, 'لم ينتظر الرفضُ قفلَ الطلب');
         $this->assertSame([FinancialCorrection::APPROVED, (int) $this->second->id], [$this->row->fresh()->status, (int) $this->row->fresh()->decided_by]);
     }
+
+    /**
+     * يدٌ تكتب على الورقة بالترتيب الواحد — تمسك المتجرَ ثمّ تطلب الورقة — والاعتمادُ في الأثناء.
+     *
+     * كذلك يفعل الإشعارُ اليدويّ والتحصيلُ والدفتر (`CustomerInvoices::lockInOrder`). وكان
+     * الاعتمادُ يمسك الطلبَ ثمّ الورقةَ ثمّ يطلب المتجرَ لإشعاره: ينتظر كلٌّ ما في يد الآخر،
+     * فتُسقط القاعدةُ أحدَهما (40P01). والاعتمادُ الآن يأخذ المتجرَ أوّلًا فينتظر ولا يتقاطع.
+     */
+    public function test_an_approval_and_a_writer_holding_the_shop_both_finish(): void
+    {
+        $c = DB::connection()->getConfig();
+        $dsn = sprintf('pgsql:host=%s;port=%s;dbname=%s', $c['host'], $c['port'] ?? 5432, $c['database']);
+        $invoiceId = (int) $this->row->customer_invoice_id;
+        $code = sprintf(
+            '$p = new PDO(%s, %s, %s); $p->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);'
+            .' $p->beginTransaction(); $p->exec(%s); usleep(800000); $p->exec(%s); $p->commit(); echo "wrote";',
+            var_export($dsn, true), var_export((string) $c['username'], true), var_export((string) ($c['password'] ?? ''), true),
+            var_export('SELECT id FROM businesses WHERE id = '.(int) $this->shop->id.' FOR UPDATE', true),
+            var_export('SELECT id FROM customer_invoices WHERE id = '.$invoiceId.' FOR UPDATE', true),
+        );
+        $other = proc_open([PHP_BINARY, '-r', $code], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $this->assertIsResource($other, 'تعذّر تشغيل اليد الأخرى');
+        usleep(300_000);
+
+        FinancialCorrections::approve($this->row, $this->first);
+
+        $said = trim(stream_get_contents($pipes[1]).stream_get_contents($pipes[2]));
+        $this->assertSame(0, proc_close($other), 'سقطت اليدُ الأخرى: '.$said);
+        $this->assertSame('wrote', $said);
+        $this->assertSame([FinancialCorrection::APPROVED, 1], [$this->row->fresh()->status, CustomerCreditNote::count()]);
+    }
 }

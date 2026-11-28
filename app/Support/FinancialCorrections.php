@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Business;
 use App\Models\Customer;
 use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
@@ -197,6 +198,7 @@ final class FinancialCorrections
         $token = (string) $input['edit_token'];
 
         return DB::transaction(function () use ($invoice, $input, $user, $bid, $token) {
+            Business::whereKey($bid)->lockForUpdate()->first(); // المتجرُ قبل الورقة (`CustomerInvoices::lockInOrder`)
             $locked = CustomerInvoice::where('business_id', $bid)->lockForUpdate()->findOrFail($invoice->id);
 
             if ($twin = self::twin($bid, $token, (int) $locked->id)) {
@@ -258,6 +260,7 @@ final class FinancialCorrections
         }
 
         return DB::transaction(function () use ($invoice, $customer, $reason, $token, $user, $bid) {
+            Business::whereKey($bid)->lockForUpdate()->first(); // المتجرُ قبل الورقة (`CustomerInvoices::lockInOrder`)
             $locked = CustomerInvoice::where('business_id', $bid)->lockForUpdate()->findOrFail($invoice->id);
             $locked->loadMissing('items', 'orders', 'preparation');
 
@@ -305,6 +308,7 @@ final class FinancialCorrections
         $reason = trim((string) $data['reason']);
 
         return DB::transaction(function () use ($invoice, $data, $user, $bid, $token, $amount, $tax, $reason) {
+            Business::whereKey($bid)->lockForUpdate()->first(); // المتجرُ قبل الورقة (`CustomerInvoices::lockInOrder`)
             $locked = CustomerInvoice::where('business_id', $bid)->lockForUpdate()->findOrFail($invoice->id);
 
             if ($twin = self::twin($bid, $token, (int) $locked->id)) {
@@ -348,6 +352,7 @@ final class FinancialCorrections
         $reason = trim($reason);
 
         return DB::transaction(function () use ($invoice, $reason, $user, $bid) {
+            Business::whereKey($bid)->lockForUpdate()->first(); // المتجرُ قبل الورقة (`CustomerInvoices::lockInOrder`)
             $locked = CustomerInvoice::where('business_id', $bid)->lockForUpdate()->findOrFail($invoice->id);
             $token = 'cancel:'.$locked->id.':'.FinancialCorrection::where('business_id', $bid)->where('customer_invoice_id', $locked->id)
                 ->where('status', '!=', FinancialCorrection::PENDING)->count();
@@ -393,6 +398,12 @@ final class FinancialCorrections
         $stale = false;
 
         $row = DB::transaction(function () use ($correction, $approver, $note, $bid, &$stale) {
+            /*
+             * المتجرُ أوّلًا، ثمّ الطلب، ثمّ الورقة — فالتنفيذُ يصدر إشعارًا أو يلغي، وكلاهما
+             * يأخذ المتجرَ قبل الورقة (`CustomerInvoices::lockInOrder`). وطلبٌ يُمسك ثمّ ورقةٌ
+             * ثمّ يُطلب المتجرُ يتقاطع مع إشعارٍ يدويٍّ يمسك المتجرَ ويسأل عن الطلبات (40P01).
+             */
+            Business::whereKey($bid)->lockForUpdate()->first();
             $row = self::lockPending($correction, $bid);
             self::assertDecider($row, $approver, $bid);
 

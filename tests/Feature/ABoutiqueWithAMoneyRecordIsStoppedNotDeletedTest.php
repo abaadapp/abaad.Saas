@@ -26,6 +26,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
@@ -261,18 +262,118 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
         $this->assertSame(1, preg_match($bulk, 'Boutique::where("id", 1)->delete();'), 'النمطُ لا يلتقط ما وُضع ليلتقطه');
     }
 
+    /* ═══════════ والحارسُ يقرأ المخطّط: جدولُ مالٍ جديدٌ لا يفوته ═══════════ */
+
+    /**
+     * كلُّ جدولٍ يشير إلى بوتيك — إمّا يُعدّ في `BoutiqueHistory` وإمّا اسمُه في `NOT_MONEY` بسببه.
+     *
+     * «يشير»: فيه `boutique_id`، أو مفتاحٌ إلى `boutiques` أو إلى جدولٍ من `boutique_*`، أو
+     * اسمُه يبدأ بـ`boutique`. فطلبٌ يضيف جدولَ مالٍ للبوتيكات يسقط هنا حتى يُضيف سطرَه.
+     *
+     * @return list<string>
+     */
+    private function unaccounted(): array
+    {
+        $counted = BoutiqueHistory::tables();
+        $named = array_keys(BoutiqueHistory::NOT_MONEY);
+        $out = [];
+        foreach (Schema::getTableListing(schemaQualified: false) as $table) {
+            $points = in_array('boutique_id', Schema::getColumnListing($table), true)
+                || str_starts_with($table, 'boutique')
+                || collect(Schema::getForeignKeys($table))->contains(fn (array $fk) => $fk['foreign_table'] === 'boutiques' || str_starts_with((string) $fk['foreign_table'], 'boutique_'));
+            if ($points && ! in_array($table, $counted, true) && ! in_array($table, $named, true)) {
+                $out[] = $table;
+            }
+        }
+        sort($out);
+
+        return $out;
+    }
+
+    public function test_every_table_that_points_to_a_boutique_is_counted_or_named(): void
+    {
+        $this->assertSame([], $this->unaccounted(), 'جدولٌ يشير إلى بوتيكٍ ولا يُعدّ في BoutiqueHistory::checks ولا يُذكر في NOT_MONEY — أضِف سطره');
+
+        // وكلُّ ما يُعدّ قائمٌ بعموده — لا سطرَ لجدولٍ زال أو عمودٍ تغيّر اسمه
+        foreach (BoutiqueHistory::tables() as $table) {
+            $this->assertTrue(Schema::hasColumn($table, (string) BoutiqueHistory::column($table)), "«{$table}» يُعدّ بعمودٍ ليس فيه");
+            $this->assertNotContains($table, array_keys(BoutiqueHistory::NOT_MONEY), "«{$table}» يُعدّ ويُستثنى معًا");
+        }
+        $this->assertSame(['boutiques'], array_keys(BoutiqueHistory::NOT_MONEY), 'تغيّرت قائمةُ ما لا مالَ فيه — كلُّ اسمٍ جديدٍ فيها يُسأل عنه');
+        $this->assertContains('products', BoutiqueHistory::tables(), 'الصنفُ المربوطُ سجلٌّ تجاريّ');
+    }
+
+    /** والحارسُ يرى ما وُضع ليراه: ثلاثة جداول مالٍ جديدة بالطرق الثلاث */
+    public function test_the_schema_guard_catches_a_new_boutique_money_table(): void
+    {
+        Schema::create('order_corrections_probe', function ($t) {
+            $t->id();
+            $t->unsignedBigInteger('boutique_id')->nullable();
+        });
+        Schema::create('boutique_sheet_payments_probe', function ($t) {
+            $t->id();
+            $t->unsignedBigInteger('sheet')->nullable();
+        });
+        Schema::create('shop_ledger_probe', function ($t) {
+            $t->id();
+            $t->foreignId('boutique_settlement_id')->constrained();
+        });
+
+        $this->assertSame(['boutique_sheet_payments_probe', 'order_corrections_probe', 'shop_ledger_probe'], $this->unaccounted());
+    }
+
+    /** واستلامٌ عن مطالبة يُذكر بعدده — ومقاصّةُ رصيدٍ وحدها تمنع ولو لم يبقَ له غيرها */
+    public function test_a_recovery_and_an_offset_are_counted_and_named(): void
+    {
+        $this->boutique->update(['returns_terms' => BoutiqueReturns::TERMS_SELLABLE, 'returns_terms_ref' => 'عقد 1']);
+        $order = $this->sell($this->piece);
+        $this->paySheet($this->settle());
+        Carbon::setTestNow('2027-03-10 12:00:00');
+        OrderCorrection::cancel($order->fresh(), 'أعاد الزبون القطعة', null, [OrderItem::where('order_id', $order->id)->value('id') => ['sellable' => 1]]);
+        $this->post(route('admin.boutiques.returns.receipt', $this->boutique->id), ['amount' => 40, 'method' => 'نقدي', 'reference' => 'R-1'])->assertSessionHasNoErrors();
+
+        $this->assertStringContainsString('1 استلامًا عن مطالبة', $this->refused());
+
+        // ومقاصّةٌ تُنسب إلى بوتيكٍ لا شيءَ له غيرها: تُعدّ وحدها
+        $this->sell($this->bouquet());
+        $credit = BoutiqueComponentDue::where('boutique_id', $this->boutique->id)->value('id');
+        $alone = Boutique::create(['business_id' => $this->shop->id, 'name' => 'بوتيك المقاصّة', 'commission_rate' => 10, 'active' => true]);
+        DB::table('boutique_credit_offsets')->insert([
+            'business_id' => $this->shop->id, 'boutique_id' => $alone->id, 'credit_id' => $credit,
+            'boutique_settlement_id' => BoutiqueSettlement::where('boutique_id', $this->boutique->id)->value('id'),
+            'amount' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->assertSame(['1 مقاصّة رصيد على ورقة'], BoutiqueHistory::reasons($alone));
+    }
+
     /* ═══════════ وما لا سجلَّ له يُحذف كما كان ═══════════ */
 
-    public function test_a_boutique_without_a_record_is_still_deleted_and_its_goods_stay_on_the_shelf(): void
+    /**
+     * وصنفٌ مربوطٌ به ولم يُبع سجلٌّ تجاريّ يمنع الحذف — ولو محذوفًا حذفًا ناعمًا. يُفكّ أوّلًا فيبقى
+     * على الرفّ للمتجر، ثمّ يُحذف البوتيكُ الذي لا شيءَ له. ويُقيَّد الحذفُ في السجلّ.
+     */
+    public function test_goods_attached_block_the_delete_until_detached_then_a_boutique_without_a_record_is_deleted(): void
     {
         $empty = Boutique::create(['business_id' => $this->shop->id, 'name' => 'بوتيك فارغ', 'commission_rate' => 10, 'active' => true]);
         $goods = $this->product('صنفٌ لم يُبع', 12, $empty);
+        $gone = $this->product('صنفٌ حُذف', 7, $empty);
+        $gone->delete();
+
+        $this->delete(route('admin.boutiques.destroy', $empty->id))->assertSessionHasErrors('boutique');
+        $this->assertStringContainsString('لا يُحذف «بوتيك فارغ» لأنّ له سجلًّا ماليًّا أو تجاريًّا: 2 صنفًا مربوطًا به.', (string) session('errors')->first('boutique'));
+        $this->assertNotNull($empty->fresh());
+
+        // يُفكّ الصنفُ القائمُ من شاشته، والمحذوفُ حذفًا ناعمًا يبقى يمنع حتى يُفكّ كذلك
+        $this->post(route('admin.boutiques.attach', $empty->id), ['product_ids' => [$goods->id], 'detach' => true])->assertSessionHasNoErrors();
+        $this->assertSame(['1 صنفًا مربوطًا به'], BoutiqueHistory::reasons($empty->fresh()));
+        DB::table('products')->where('id', $gone->id)->update(['boutique_id' => null]);
 
         $this->delete(route('admin.boutiques.destroy', $empty->id))->assertSessionHasNoErrors()->assertSessionHas('toast.type', 'success');
 
         $this->assertNull(Boutique::find($empty->id));
         $this->assertNotNull($goods->fresh(), 'مُحي صنفٌ على الرفّ');
         $this->assertNull($goods->fresh()->boutique_id, 'الصنفُ صار للمتجر');
+        $this->assertTrue(DB::table('activity_logs')->where('subject_type', 'boutique')->where('subject_id', $empty->id)->where('action', 'deleted')->exists(), 'الحذفُ لم يُقيَّد في السجلّ');
     }
 
     /** وبيعٌ أُلغي بيعٌ وقع: له قيدٌ وعكسُه — فلا يُحذف بوتيكُه ولو لم يبقَ له شيء */
@@ -311,6 +412,10 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
         if ($held === null) {
             $this->markTestSkipped('لا بابَ تعليقٍ بهذا الشكل');
         }
+
+        // والصنفُ المربوطُ سجلٌّ وحده — يُفكّ، فلا يبقى إلّا السلّة
+        $this->assertSame(['1 صنفًا مربوطًا به'], BoutiqueHistory::reasons($this->boutique->fresh()));
+        $this->post(route('admin.boutiques.attach', $this->boutique->id), ['product_ids' => [$this->piece->id], 'detach' => true])->assertSessionHasNoErrors();
 
         $this->delete(route('admin.boutiques.destroy', $this->boutique->id))->assertSessionHasNoErrors();
         $this->assertNull(Boutique::find($this->boutique->id));
@@ -469,6 +574,55 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
         $this->assertSame((int) $this->boutique->id, (int) $loose->fresh()->boutique_id);
     }
 
+    /** وإعادةُ التفعيل تُرجع الحالَ كما كانت بالضبط — لا مستحقٌّ ولا ورقةٌ ولا قيدٌ تغيّر — والفعلان في السجلّ */
+    public function test_reactivating_restores_exactly_the_prior_state_and_both_actions_are_logged(): void
+    {
+        $this->sell($this->piece, 2);
+        $this->sell($this->bouquet());
+        $sheet = $this->settle();
+        Carbon::setTestNow('2027-03-05 10:00:00');
+        $this->sell($this->piece);
+        $row = fn () => collect(DB::table('boutiques')->where('id', $this->boutique->id)->first())->except('updated_at')->all();
+        $before = [$this->books(), $this->dues(), $this->statement(), $this->statement('2027-03'), $row(), $this->payable()];
+
+        $this->archive();
+        $this->put(route('admin.boutiques.update', $this->boutique->id), ['name' => 'بوتيك أ', 'commission_rate' => 20, 'active' => 1])->assertSessionHasNoErrors();
+
+        $this->assertTrue($this->boutique->fresh()->active);
+        $this->assertEquals($before, [$this->books(), $this->dues(), $this->statement(), $this->statement('2027-03'), $row(), $this->payable()], 'إعادةُ التفعيل لم تُرجع الحالَ كما كانت');
+        $this->assertTrue(DB::table('boutique_settlements')->where('id', $sheet->id)->exists());
+        $logs = DB::table('activity_logs')->where('subject_type', 'boutique')->where('subject_id', $this->boutique->id)->orderBy('id')->get();
+        $this->assertSame(['أُرشف البوتيك (أُوقف) بوتيك أ — سجلُّه وماله كما هما', 'أُعيد تفعيل البوتيك بوتيك أ — سجلُّه وماله كما هما'], $logs->pluck('description')->all());
+        $this->assertSame([[(int) $this->shop->id, (int) $this->owner->id], [(int) $this->shop->id, (int) $this->owner->id]], $logs->map(fn ($l) => [(int) $l->business_id, (int) $l->user_id])->all());
+    }
+
+    /** والمؤرشَفُ لا يُخفى: مبيعاتُه وفواتيرُه وكشفُه وسجلُّه تُقرأ كما كانت، وخيارُه في المرشّح باقٍ */
+    public function test_an_archived_boutiques_sales_invoices_and_history_stay_readable(): void
+    {
+        $order = $this->sell($this->piece, 2);
+        $this->paySheet($this->settle());
+        Carbon::setTestNow('2027-03-05 10:00:00');
+        $this->sell($this->piece);
+        $read = fn () => [
+            'sales' => $this->getJson(route('admin.boutiques.sales').'?period=2027-02&boutique='.$this->boutique->id)->assertOk()->json(),
+            'summary' => $this->getJson(route('admin.boutiques.sales.summary').'?period=2027-02&boutique='.$this->boutique->id)->assertOk()->json(),
+            'order' => $this->getJson(route('admin.boutiques.sales.order', $order->id))->assertOk()->json(),
+            'history' => $this->get(route('admin.boutiques.show', [$this->boutique->id, 'period' => '2027-02']))->assertOk()->viewData('page')['props']['history'],
+            'february' => $this->get(route('admin.boutiques.show', [$this->boutique->id, 'period' => '2027-02']))->assertOk()->viewData('page')['props']['statement'],
+            'march' => $this->get(route('admin.boutiques.show', [$this->boutique->id, 'period' => '2027-03']))->assertOk()->viewData('page')['props']['statement'],
+        ];
+        $before = $read();
+        $this->assertStringContainsString('بوتيك أ', json_encode($before['order'], JSON_UNESCAPED_UNICODE), 'الضابط: الفاتورةُ تذكر بوتيكها');
+        $this->assertNotEmpty($before['history']);
+        $this->assertSame(1, $before['sales']['total'], 'الضابط: سجلُّ المبيعات يذكر بيعتَه');
+
+        $this->archive();
+
+        $this->assertEquals($before, $read(), 'الأرشفةُ أخفت أو غيّرت شيئًا من مبيعاته أو فواتيره أو سجلّه');
+        $option = collect(Boutiques::options($this->shop->fresh()))->firstWhere('value', (int) $this->boutique->id);
+        $this->assertSame([true, false], [$option !== null, $option['active'] ?? null], 'المؤرشَفُ سقط من مرشّح التقارير');
+    }
+
     /** وما رُبط به قبلُ يُباع ويُنسب إليه كما كان — حتى يقرّر المالك (يُذكر في الطلب) */
     public function test_an_archived_boutiques_linked_goods_still_sell_and_are_owed(): void
     {
@@ -488,7 +642,7 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
 
         $refusal = BoutiqueHistory::refusal($this->boutique->fresh());
 
-        $this->assertSame('“بوتيك أ” cannot be deleted because it has a financial record: 1 sale lines in its name, of which 1 not yet on a settlement sheet. Deleting it would erase its sheets and lose what it is owed. Deactivate it instead: open “Edit” and untick “Active”, and its record stays as it is.', $refusal);
+        $this->assertSame('“بوتيك أ” cannot be deleted because it has a financial or trading record: 1 products linked to it, 1 sale lines in its name, of which 1 not yet on a settlement sheet. Deleting it would erase its sheets and lose what it is owed. Deactivate it instead: open “Edit” and untick “Active”, and its record stays as it is.', $refusal);
     }
 
     public function test_a_shop_without_the_feature_meets_the_same_closed_door(): void

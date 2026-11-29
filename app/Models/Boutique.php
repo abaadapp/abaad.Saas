@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Exceptions\BoutiqueKeepsItsHistory;
+use App\Support\Activity;
 use App\Support\BoutiqueHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -29,6 +30,19 @@ class Boutique extends Model
         static::deleting(function (Boutique $boutique): void {
             if ($why = BoutiqueHistory::refusal($boutique)) {
                 throw new BoutiqueKeepsItsHistory($why);
+            }
+        });
+
+        /*
+         * والأرشفةُ وإعادةُ التفعيل تُقرآن في السجلّ — من أيّ بابٍ وقعتا.
+         *
+         * «نشط» وحده يتغيّر، ولا يمسّ مستحقًّا ولا ورقةً ولا قيدًا (`BoutiqueHistory`).
+         */
+        static::updated(function (Boutique $boutique): void {
+            if ($boutique->wasChanged('active')) {
+                Activity::log('updated', ($boutique->active ? 'أُعيد تفعيل البوتيك ' : 'أُرشف البوتيك (أُوقف) ').$boutique->name.' — سجلُّه وماله كما هما', [
+                    'business_id' => $boutique->business_id, 'subject_id' => $boutique->id, 'subject_type' => 'boutique',
+                ]);
             }
         });
     }

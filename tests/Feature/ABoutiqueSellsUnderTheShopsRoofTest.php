@@ -598,7 +598,7 @@ class ABoutiqueSellsUnderTheShopsRoofTest extends TestCase
 
     /**
      * وبوتيكٌ له ورقةُ تسوية لا يُحذف — لا قبل سدادها ولا بعده؛ وبوتيكٌ بلا سجلٍّ يُحذف
-     * وتبقى أصنافُه على الرفّ.
+     * بعد فكّ أصنافه، وتبقى أصنافُه على الرفّ للمحلّ.
      *
      * كان يُحذف متى سُدّدت ورقتُه، فيمحو المفتاحُ (`cascadeOnDelete`) أوراقَه ويبقى المصروفُ
      * بلا ورقة. انظر `ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest` و`BoutiqueHistory`.
@@ -620,11 +620,17 @@ class ABoutiqueSellsUnderTheShopsRoofTest extends TestCase
         $this->assertSame($this->boutique->id, $this->theirs->fresh()->boutique_id);
         $this->assertSame(1, BoutiqueSettlement::where('boutique_id', $this->boutique->id)->count());
 
-        // وبوتيكٌ بلا سجلّ يُحذف — وأصنافُه تبقى على الرفّ للمحلّ
+        // وبوتيكٌ لم يبع شيئًا وأصنافُه مربوطةٌ به: الربطُ سجلٌّ تجاريّ يمنع الحذف حتى يُفكّ —
+        // فيبقى الصنفُ على الرفّ للمحلّ، ثمّ يُحذف البوتيكُ الذي لا شيءَ له
         $empty = Boutique::create(['business_id' => $this->shop->id, 'name' => 'بوتيك بلا بيع', 'commission_rate' => 10, 'active' => true]);
         $goods = $this->product('عطر لم يُبع', 30, cost: 10, boutique: $empty->id);
         $this->actingAs($this->owner)->delete(route('admin.boutiques.destroy', $empty->id))
+            ->assertSessionHasErrors('boutique');
+        $this->actingAs($this->owner)->post(route('admin.boutiques.attach', $empty->id), ['product_ids' => [$goods->id], 'detach' => true])
             ->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->delete(route('admin.boutiques.destroy', $empty->id))
+            ->assertSessionHasNoErrors();
+        $this->assertNull(Boutique::find($empty->id));
 
         $this->assertNull($goods->fresh()->boutique_id, 'الصنفُ صار للمحلّ');
         $this->assertNotNull($goods->fresh(), 'مُحي صنفٌ على الرفّ');

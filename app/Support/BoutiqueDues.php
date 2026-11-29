@@ -99,14 +99,14 @@ class BoutiqueDues
      * @param  array<int|string, array{price: float, boutique_id: int}>|null  $pinned
      * @return array<int, array<string, mixed>>
      */
-    public static function price(int $businessId, array $lines, ?string $channel = null, ?array $pinned = null, bool $lock = false): array
+    public static function price(int $businessId, array $lines, ?string $channel = null, ?array $pinned = null): array
     {
         if (! $lines || ! self::active($businessId)) {
             return $lines;
         }
 
         $pinned = $channel === SaleLines::SETTLING ? ($pinned ?? []) : [];
-        $owned = self::owned($businessId, $lines, array_keys($pinned), $lock);
+        $owned = self::owned($businessId, $lines, array_keys($pinned));
         if ($owned->isEmpty()) {
             return $lines;
         }
@@ -1017,7 +1017,7 @@ class BoutiqueDues
     }
 
     /** أصنافُ البوتيك بين مكوّنات هذه البنود وإضافاتها — بمقاساتها وبوتيكها */
-    private static function owned(int $businessId, array $lines, array $pinnedIds = [], bool $lock = false): Collection
+    private static function owned(int $businessId, array $lines, array $pinnedIds = []): Collection
     {
         $ids = [];
 
@@ -1046,16 +1046,8 @@ class BoutiqueDues
         // وما ثُبِّت قبل البنك يُحسب لصاحبه يومئذٍ ولو تغيّر صاحبُه بعدها
         $pinnedIds = array_map('intval', $pinnedIds);
 
-        /*
-         * والبيعُ المقفَل يقفل القطعَ قبل أن يقرأ بوتيكها — بترتيب الرقم كما تُقفل أصنافُه.
-         *
-         * فحذفُ بوتيكٍ يقفل أصنافَه ثمّ يسأل عن سجلّه (`BoutiqueHistory::destroy`). فإن سبق
-         * البيعُ رأى الحذفُ قيدَ قطعته فرفض؛ وإن سبق الحذفُ انتظره البيعُ ثمّ قرأ القطعةَ
-         * للمتجر — فلا يُكتب قيدُ قطعٍ باسم بوتيكٍ لم يعد.
-         */
         return Product::where('business_id', $businessId)->whereIn('id', $ids)
             ->where(fn ($q) => $q->whereNotNull('boutique_id')->orWhereIn('id', $pinnedIds ?: [0]))
-            ->when($lock, fn ($q) => $q->orderBy('id')->lockForUpdate())
             ->with('boutique:id,name')->withCount('variants')
             ->get()->keyBy('id');
     }

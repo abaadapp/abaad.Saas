@@ -3,13 +3,8 @@
 namespace App\Support;
 
 use App\Models\Boutique;
-use App\Models\BoutiqueComponentDue;
-use App\Models\BoutiqueReturn;
-use App\Models\BoutiqueSettlement;
-use App\Models\JournalEntry;
 use App\Models\Order;
 use App\Models\OrderItem;
-use App\Models\Product;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -25,15 +20,15 @@ use Illuminate\Support\Facades\DB;
  *
  * ═══ ما يُعدّ سجلًّا ═══
  *
- *   - بندُ بيعٍ باسمه في أيّ طلبٍ وقع — مكتملٍ أو ملغًى (السلّةُ المعلَّقة ليست بيعًا:
- *     تُنسب عند إتمامها من الصنف يومها). ويُذكر منها ما لم تحمله ورقةٌ بعد.
- *   - ورقةٌ أيًّا كانت: مسدَّدةٌ أو لا، وجزءُ قطعها، وسندُ الاسترداد (`BoutiqueSettlement`).
- *   - مستحقُّ قطعٍ في باقةٍ أو إضافة، أو رصيدٌ له أو عليه (`BoutiqueComponentDue` بأنواعها).
- *   - مرتجعٌ بعد الورقة أو مطالبةٌ عليه في 1370 (`BoutiqueReturn` بحالاتها).
- *   - قيدٌ في الدفتر مصدرُه البوتيكُ نفسُه.
+ * كلُّ جدولٍ يحمل مالَ بوتيكٍ أو أثرَه سطرٌ في `checks()` — قائمةٌ واحدة. وصفٌّ واحدٌ في
+ * أيٍّ منها يمنع الحذف، ويُذكر في الرسالة بعدده. والحارس
+ * `ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest::test_every_table_that_points_to_a_boutique_is_counted_or_named`
+ * يقرأ المخطّط بعد الهجرات: كلُّ جدولٍ فيه `boutique_id`، أو مفتاحٌ إلى `boutiques` أو إلى
+ * جدولٍ من `boutique_*`، أو اسمُه يبدأ بـ`boutique` — إمّا له سطرٌ هنا وإمّا اسمُه في
+ * `NOT_MONEY` بسببه. فجدولُ مالٍ جديدٌ للبوتيكات يُسقط CI حتى يُضاف هنا.
  *
- * وكلُّ ما يُكتب في 2160 أو 1370 لبوتيكٍ يمرّ بإحدى هذه. والبوتيكُ بلا شيءٍ منها
- * يُحذف كما كان، وتبقى أصنافُه على الرفّ للمتجر (`nullOnDelete`).
+ * والبوتيكُ بلا صفٍّ في أيٍّ منها يُحذف كما كان. وأصنافُه المربوطةُ سجلٌّ تجاريّ: تُفكّ أوّلًا
+ * من شاشته فتبقى على الرفّ للمتجر، ثمّ يُحذف إن لم يبقَ له غيرُها.
  *
  * ═══ والأرشفة ═══
  *
@@ -45,6 +40,72 @@ use Illuminate\Support\Facades\DB;
 final class BoutiqueHistory
 {
     /**
+     * جداولُ لا مالَ فيها وإن أشارت إلى بوتيك — كلٌّ بسببه. وما سواها يُعدّ في `checks()`.
+     *
+     * @var array<string, string>
+     */
+    public const NOT_MONEY = [
+        // البوتيكُ نفسُه — الصفُّ الذي يُسأل عنه
+        'boutiques' => 'الصفُّ الذي يُحذف',
+    ];
+
+    /**
+     * سطرٌ لكلّ جدولٍ يحمل مالَ بوتيكٍ أو أثرَه: عمودُه، وما يقيّده بالمتجر، واسمُه في الرسالة.
+     *
+     * والسلسلةُ وما بعدها تضيف هنا سطرًا لكلّ جدول مالٍ جديد — والحارسُ يطلبه منها.
+     *
+     * @return array<string, array{column: string, scope: \Closure, label: \Closure(int): string}>
+     */
+    private static function checks(int $businessId): array
+    {
+        $own = fn ($q) => $q->where('business_id', $businessId);
+
+        return [
+            // صنفٌ مربوطٌ به — على الرفّ أو محذوفٌ حذفًا ناعمًا: سجلٌّ تجاريّ، ومنه وحده يُكتب له مالٌ
+            // في بيعٍ أو باقة. يُفكّ الربطُ أوّلًا (فيبقى الصنفُ على الرفّ للمتجر) ثمّ يُحذف
+            'products' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n صنفًا مربوطًا به', ['n' => $n])],
+            // بندُ بيعٍ في طلبٍ وقع — مكتملٍ أو ملغًى؛ والسلّةُ المعلَّقة ليست بيعًا (تُنسب عند إتمامها)
+            'order_items' => [
+                'column' => 'boutique_id',
+                'scope' => fn ($q) => $q->whereIn('order_id', Order::where('business_id', $businessId)->where('is_held', false)->select('id')),
+                'label' => fn (int $n) => __(':n بند بيع باسمه', ['n' => $n]),
+            ],
+            // ورقةٌ أو سندُ استرداد، مسدَّدةً أو لا — وجزءُ قطعها فيها
+            'boutique_settlements' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n ورقة تسوية، مسدَّدةً أو لا', ['n' => $n])],
+            // قطعُه في باقاتٍ وإضافات، وعكسُها، وأرصدتُه
+            'boutique_component_dues' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n قيدًا لقطعه في باقاتٍ أو إضافات', ['n' => $n])],
+            // رصيدٌ له قُوصّ به على ورقة
+            'boutique_credit_offsets' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n مقاصّة رصيد على ورقة', ['n' => $n])],
+            // مرتجعٌ بعد الورقة، أو مطالبةٌ عليه في 1370
+            'boutique_returns' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n مرتجعًا أو مطالبة', ['n' => $n])],
+            // ما استُلم منه عن مطالبة
+            'boutique_return_recoveries' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n استلامًا عن مطالبة', ['n' => $n])],
+            // قيدٌ في الدفتر مصدرُه البوتيكُ نفسُه
+            'journal_entries' => [
+                'column' => 'sourceable_id',
+                'scope' => fn ($q) => $own($q)->where('sourceable_type', Boutique::class),
+                'label' => fn (int $n) => __(':n قيدًا في الدفتر', ['n' => $n]),
+            ],
+        ];
+    }
+
+    /**
+     * الجداولُ التي تُعدّ — للحارس الذي يقرأ المخطّط.
+     *
+     * @return list<string>
+     */
+    public static function tables(): array
+    {
+        return array_keys(self::checks(0));
+    }
+
+    /** عمودُ كلّ جدولٍ يُعدّ — للحارس */
+    public static function column(string $table): ?string
+    {
+        return self::checks(0)[$table]['column'] ?? null;
+    }
+
+    /**
      * أسبابُ المنع بلغة التاجر — فارغةٌ إن لم يكن له سجلّ.
      *
      * @return list<string>
@@ -55,39 +116,21 @@ final class BoutiqueHistory
         $id = (int) $boutique->id;
         $why = [];
 
-        $lines = OrderItem::where('boutique_id', $id)
-            ->whereIn('order_id', Order::where('business_id', $businessId)->where('is_held', false)->select('id'))
-            ->count();
-        if ($lines > 0) {
-            $why[] = __(':n بند بيع باسمه', ['n' => $lines]);
-        }
+        foreach (self::checks($businessId) as $table => $check) {
+            $n = $check['scope'](DB::table($table)->where($check['column'], $id))->count();
+            if ($n > 0) {
+                $why[] = $check['label']($n);
+            }
 
-        $unsettled = OrderItem::where('boutique_id', $id)->whereNull('boutique_settlement_id')
-            ->whereIn('order_id', Order::where('business_id', $businessId)->sold()->select('id'))
-            ->count();
-        if ($unsettled > 0) {
-            $why[] = __('منها :n لم تحمله ورقة تسوية بعد', ['n' => $unsettled]);
-        }
-
-        $sheets = BoutiqueSettlement::where('business_id', $businessId)->where('boutique_id', $id)->count();
-        if ($sheets > 0) {
-            $why[] = __(':n ورقة تسوية، مسدَّدةً أو لا', ['n' => $sheets]);
-        }
-
-        $pieces = BoutiqueComponentDue::where('business_id', $businessId)->where('boutique_id', $id)->count();
-        if ($pieces > 0) {
-            $why[] = __(':n قيدًا لقطعه في باقاتٍ أو إضافات', ['n' => $pieces]);
-        }
-
-        $returns = BoutiqueReturn::where('business_id', $businessId)->where('boutique_id', $id)->count();
-        if ($returns > 0) {
-            $why[] = __(':n مرتجعًا أو مطالبة', ['n' => $returns]);
-        }
-
-        $entries = JournalEntry::where('business_id', $businessId)
-            ->where('sourceable_type', Boutique::class)->where('sourceable_id', $id)->count();
-        if ($entries > 0) {
-            $why[] = __(':n قيدًا في الدفتر', ['n' => $entries]);
+            // ومن بنود البيع: ما لم تحمله ورقةٌ بعد (والملغى لا ينتظر ورقة)
+            if ($table === 'order_items' && $n > 0) {
+                $unsettled = OrderItem::where('boutique_id', $id)->whereNull('boutique_settlement_id')
+                    ->whereIn('order_id', Order::where('business_id', $businessId)->sold()->select('id'))
+                    ->count();
+                if ($unsettled > 0) {
+                    $why[] = __('منها :n لم تحمله ورقة تسوية بعد', ['n' => $unsettled]);
+                }
+            }
         }
 
         return $why;
@@ -98,7 +141,7 @@ final class BoutiqueHistory
     {
         $why = self::reasons($boutique);
 
-        return $why === [] ? null : __('لا يُحذف «:name» لأنّ له سجلًّا ماليًّا: :why. حذفُه يمحو أوراقه ويُضيّع ما له. أوقفه بدل الحذف: افتح «تعديل» وألغِ «نشط»، فيبقى سجلُّه كما هو.', [
+        return $why === [] ? null : __('لا يُحذف «:name» لأنّ له سجلًّا ماليًّا أو تجاريًّا: :why. حذفُه يمحو أوراقه ويُضيّع ما له. أوقفه بدل الحذف: افتح «تعديل» وألغِ «نشط»، فيبقى سجلُّه كما هو.', [
             'name' => $boutique->name,
             'why' => implode(app()->getLocale() === 'en' ? ', ' : '، ', $why),
         ]);
@@ -107,20 +150,19 @@ final class BoutiqueHistory
     /**
      * يُحذف إن لم يكن له سجلّ — وإلّا تُعاد رسالةُ الرفض ولا يتحرّك شيء.
      *
-     * ويُسأل تحت قفل أصنافه ثمّ صفِّه — بترتيب البيع نفسه، فلا تتقاطع الأقفال (لا جمود).
+     * ويُسأل تحت قفل صفّه (`FOR UPDATE`)، ولا يقفل غيرَه — فلا يدخل ترتيبَ أقفال البيع والمال:
      *
-     *   - بيعٌ يقفل أصنافَه وقطعَ باقاته وإضافاته قبل أن يقرأ بوتيكها (`SaleLines::priceItems`
-     *     و`BoutiqueDues::owned`). فإن سبقنا انتظرناه ورأينا بندَه أو قيدَ قطعته فرفضنا؛
-     *     وإن سبقناه انتظرنا، ثمّ قرأ صنفَه بعد الحذف للمتجر — فلا يُكتب بندٌ ولا قيدُ
-     *     قطعٍ باسم بوتيكٍ لم يعد.
-     *   - وورقةٌ تُكتب تمسك صفَّ البوتيك بمفتاحها (`boutique_settlements.boutique_id`):
-     *     فلا تُكتب بين السؤال والحذف فيمحوها المفتاح.
+     *   - لا يُكتب مالٌ لبوتيكٍ إلّا عن صنفٍ مربوطٍ به، والصنفُ المربوط سجلٌّ يمنع الحذف
+     *     (`checks()['products']`). فبيعٌ يقع لحظةَ الحذف صنفُه معدودٌ قبله.
+     *   - وما يُكتب بمفتاحٍ إلى صفّه — ربطُ صنفٍ (`products.boutique_id`) وورقةٌ
+     *     (`boutique_settlements.boutique_id`) — يمسك الصفَّ بقفل المفتاح (`KEY SHARE`)
+     *     فيتعارض مع قفلنا: إن سبقنا انتظرناه ورأيناه فرفضنا، وإن سبقناه انتظرنا ثمّ
+     *     سقط بمفتاحه — لا يُكتب شيءٌ باسم بوتيكٍ لم يعد.
+     *   - والأرشفةُ تعديلٌ لا يمسّ المفتاح (`NO KEY UPDATE`) فلا تتعارض مع ورقةٍ أو ربط.
      */
     public static function destroy(Boutique $boutique): ?string
     {
         return DB::transaction(function () use ($boutique): ?string {
-            Product::withTrashed()->where('business_id', $boutique->business_id)->where('boutique_id', $boutique->id)
-                ->orderBy('id')->lockForUpdate()->get(['id']);
             $locked = Boutique::where('business_id', $boutique->business_id)->lockForUpdate()->findOrFail($boutique->id);
 
             if ($why = self::refusal($locked)) {
@@ -128,6 +170,9 @@ final class BoutiqueHistory
             }
 
             $locked->delete();
+            Activity::log('deleted', 'حُذف البوتيك '.$locked->name.' — لا سجلَّ له', [
+                'business_id' => $locked->business_id, 'subject_id' => $locked->id, 'subject_type' => 'boutique',
+            ]);
 
             return null;
         });

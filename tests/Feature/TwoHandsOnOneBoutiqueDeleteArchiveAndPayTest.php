@@ -8,13 +8,17 @@ use App\Models\BoutiqueSettlement;
 use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Currency;
+use App\Models\Customer;
+use App\Models\CustomerPayment;
 use App\Models\Expense;
+use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\RecipeItem;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\Boutiques;
+use App\Support\CustomerInvoices;
 use App\Support\Ledger;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Carbon;
@@ -216,86 +220,147 @@ class TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest extends TestCase
         $this->assertSame(0.0, $this->payable());
     }
 
+    /** يُبطئ الحذفَ وهو ممسكٌ بصفّ البوتيك — ليصل البابُ الآخر وهو في منتصفه */
+    private const SLOW_DELETE = 'Illuminate\Support\Facades\DB::listen(function ($q) { if (str_contains($q->sql, \'"boutiques"\') && str_contains(strtolower($q->sql), \'for update\')) { usleep(900000); } });';
+
+    /** يُبطئ البيعَ وهو ممسكٌ بأصنافه */
+    private const SLOW_SALE = 'App\Models\Order::creating(function () { usleep(900000); });';
+
     /**
      * حذفٌ وبيعٌ جديدٌ معًا — بالترتيبين، وكلٌّ يُبطَّأ وهو ممسكٌ بأقفاله.
      *
-     * لا يقع أبدًا أن يُحذف البوتيك ويُكتب البيعُ باسمه. فإمّا سبق البيعُ فرُفض الحذف،
-     * وإمّا سبق الحذفُ فبيع الصنفُ للمتجر.
+     * الصنفُ المربوطُ سجلٌّ يمنع الحذف، فلا يُحذف البوتيكُ في الترتيبين ويُنسب البيعُ إليه — بلا
+     * جمودٍ ولا خطأ.
      */
-    public function test_deleting_and_a_new_sale_at_once_never_leave_a_sale_in_a_deleted_boutiques_name(): void
+    public function test_deleting_and_a_new_sale_at_once_refuse_the_delete_and_the_sale_is_the_boutiques(): void
     {
-        $outcomes = [];
-        foreach ([
-            'البيعُ أوّلًا' => ['App\Models\Order::creating(function () { usleep(900000); });', '', 0.25],
-            'الحذفُ أوّلًا' => ['', 'App\Models\Boutique::deleting(function () { usleep(900000); });', 0.25],
-        ] as $order => [$slowSale, $slowDelete, $gap]) {
+        foreach (['البيعُ أوّلًا' => true, 'الحذفُ أوّلًا' => false] as $order => $saleFirst) {
             $b = $this->boutique('بوتيك '.$order);
             $p = $this->product('قطعة '.$order, 50, $b);
-            $saleFirst = $slowSale !== '';
-            $sale = ['POST', '/pos/checkout', $this->sale($p), $slowSale];
-            $delete = ['DELETE', route('admin.boutiques.destroy', $b->id, false), [], $slowDelete];
+            $sale = ['POST', '/pos/checkout', $this->sale($p), $saleFirst ? self::SLOW_SALE : ''];
+            $delete = ['DELETE', route('admin.boutiques.destroy', $b->id, false), [], $saleFirst ? '' : self::SLOW_DELETE];
 
-            [$a, $c] = $saleFirst ? $this->both($sale, $delete, $gap) : $this->both($delete, $sale, $gap);
-            [$saleStatus, $deleteStatus] = $saleFirst ? [$a, $c] : [$c, $a];
+            [$x, $y] = $saleFirst ? $this->both($sale, $delete, 0.25) : $this->both($delete, $sale, 0.25);
+            [$saleStatus, $deleteStatus] = $saleFirst ? [$x, $y] : [$y, $x];
 
             $this->assertSame(['200', '302'], [$saleStatus, $deleteStatus], "{$order}: بابٌ سقط (جمودٌ أو خطأ)");
-            $line = OrderItem::where('product_id', $p->id)->sole();
-            $gone = Boutique::find($b->id) === null;
-            $this->assertFalse($gone && $line->boutique_id !== null, "{$order}: حُذف البوتيك وكُتب البيعُ باسمه");
-            $outcomes[$order] = $gone ? 'حُذف، وبيع الصنفُ للمتجر' : 'رُفض الحذف، والبيعُ للبوتيك';
-            $this->assertSame($gone ? null : (int) $b->id, $p->fresh()->boutique_id === null ? null : (int) $p->fresh()->boutique_id);
+            $this->assertNotNull($b->fresh(), "{$order}: حُذف بوتيكٌ له صنفٌ مربوط");
+            $this->assertSame((int) $b->id, (int) OrderItem::where('product_id', $p->id)->sole()->boutique_id, "{$order}: البيعُ لم يُنسب لبوتيكه");
         }
-
-        $this->assertSame(['البيعُ أوّلًا' => 'رُفض الحذف، والبيعُ للبوتيك', 'الحذفُ أوّلًا' => 'حُذف، وبيع الصنفُ للمتجر'], $outcomes, 'الترتيبان لم يقعا كما أُريد لهما');
     }
 
-    /** ومثلُه قطعةُ البوتيك في باقةٍ تُباع لحظةَ الحذف: لا قيدَ قطعٍ باسم بوتيكٍ لم يعد */
-    public function test_deleting_and_a_bouquet_sale_at_once_never_leave_a_piece_due_in_a_deleted_boutiques_name(): void
+    /** ومثلُه قطعةُ البوتيك في باقةٍ تُباع لحظةَ الحذف: يُرفض الحذف، وقيدُ القطعة لبوتيكها */
+    public function test_deleting_and_a_bouquet_sale_at_once_refuse_the_delete_and_the_piece_is_owed(): void
     {
-        $outcomes = [];
-        foreach ([
-            'البيعُ أوّلًا' => ['App\Models\Order::creating(function () { usleep(900000); });', '', 0.25],
-            'الحذفُ أوّلًا' => ['', 'App\Models\Boutique::deleting(function () { usleep(900000); });', 0.25],
-        ] as $order => [$slowSale, $slowDelete, $gap]) {
+        foreach (['البيعُ أوّلًا' => true, 'الحذفُ أوّلًا' => false] as $order => $saleFirst) {
             $b = $this->boutique('بوتيك القطع '.$order);
             $piece = $this->product('قطعة '.$order, 50, $b);
             $bouquet = $this->product('باقة '.$order, 80);
             RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $bouquet->id, 'component_product_id' => $piece->id, 'quantity' => 1, 'wastage_percent' => 0]);
-            $saleFirst = $slowSale !== '';
-            $sale = ['POST', '/pos/checkout', $this->sale($bouquet), $slowSale];
-            $delete = ['DELETE', route('admin.boutiques.destroy', $b->id, false), [], $slowDelete];
+            $sale = ['POST', '/pos/checkout', $this->sale($bouquet), $saleFirst ? self::SLOW_SALE : ''];
+            $delete = ['DELETE', route('admin.boutiques.destroy', $b->id, false), [], $saleFirst ? '' : self::SLOW_DELETE];
 
-            [$a, $c] = $saleFirst ? $this->both($sale, $delete, $gap) : $this->both($delete, $sale, $gap);
-            [$saleStatus, $deleteStatus] = $saleFirst ? [$a, $c] : [$c, $a];
+            [$x, $y] = $saleFirst ? $this->both($sale, $delete, 0.25) : $this->both($delete, $sale, 0.25);
+            [$saleStatus, $deleteStatus] = $saleFirst ? [$x, $y] : [$y, $x];
 
             $this->assertSame(['200', '302'], [$saleStatus, $deleteStatus], "{$order}: بابٌ سقط (جمودٌ أو خطأ)");
-            $gone = Boutique::find($b->id) === null;
-            $orphans = BoutiqueComponentDue::where('boutique_id', $b->id)->count();
-            $this->assertFalse($gone && $orphans > 0, "{$order}: حُذف البوتيك وبقي له {$orphans} قيدُ قطعٍ لا يُسوّى");
-            $outcomes[$order] = $gone ? 'حُذف' : 'رُفض';
+            $this->assertNotNull($b->fresh(), "{$order}: حُذف بوتيكٌ له قطعةٌ مربوطة");
+            $this->assertSame(50.0, round((float) BoutiqueComponentDue::where('boutique_id', $b->id)->sum('amount'), 3), "{$order}: قيدُ القطعة ليس لبوتيكها مرّةً واحدة");
         }
-
-        $this->assertSame(['البيعُ أوّلًا' => 'رُفض', 'الحذفُ أوّلًا' => 'حُذف'], $outcomes, 'الترتيبان لم يقعا كما أُريد لهما');
     }
 
-    /** وقفلُ القطعة في البيع لا يُجمِّد بيعتين معًا لباقتين تحملانها — تُكتبان كلتاهما */
-    public function test_two_bouquets_sharing_a_boutique_piece_sell_at_once(): void
+    /** حذفٌ أو أرشفةٌ مع إصدار الورقة: ورقةٌ واحدة، ولا يُحذف — والأرشفةُ تقع */
+    public function test_deleting_or_archiving_while_the_sheet_is_issued_makes_one_sheet_and_deletes_nothing(): void
     {
-        $b = $this->boutique('بوتيك مشترك');
-        $piece = $this->product('قطعة مشتركة', 50, $b);
-        $bouquets = [];
-        foreach (['أ', 'ب'] as $n) {
-            $bouquets[$n] = $this->product('باقة '.$n, 80);
-            RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $bouquets[$n]->id, 'component_product_id' => $piece->id, 'quantity' => 1, 'wastage_percent' => 0]);
-        }
+        foreach (['DELETE' => [], 'PUT' => ['commission_rate' => 20, 'active' => 0]] as $method => $form) {
+            Carbon::setTestNow('2027-02-10 10:00:00');
+            $b = $this->boutique('بوتيك الورقة '.$method);
+            $this->sellNow($this->product('قطعة الورقة '.$method, 50, $b));
+            $entries = $this->entries();
+            $door = [$method, $method === 'DELETE' ? route('admin.boutiques.destroy', $b->id, false) : route('admin.boutiques.update', $b->id, false), $form + ($form ? ['name' => $b->name] : [])];
 
-        $out = $this->both(
-            ['POST', '/pos/checkout', $this->sale($bouquets['أ']), 'App\Models\Order::creating(function () { usleep(400000); });'],
-            ['POST', '/pos/checkout', $this->sale($bouquets['ب']), 'App\Models\Order::creating(function () { usleep(400000); });'],
+            [$first, $second] = $this->both($door, ['POST', route('admin.boutiques.settle', $b->id, false), ['period' => self::PERIOD]]);
+
+            $this->assertSame(['302', '302'], [$first, $second], "{$method}: بابٌ سقط");
+            $this->assertNotNull($b->fresh(), "{$method}: حُذف بوتيكٌ لحظةَ ورقته");
+            $this->assertSame(1, BoutiqueSettlement::where('boutique_id', $b->id)->count(), "{$method}: ليست ورقةً واحدة");
+            $this->assertSame(40.0, round((float) BoutiqueSettlement::where('boutique_id', $b->id)->value('net'), 3));
+            $this->assertSame($entries + 1, $this->entries(), "{$method}: قيدُ ورقةٍ مكرَّر أو مفقود");
+            $this->assertSame($method === 'PUT' ? false : true, (bool) $b->fresh()->active);
+        }
+        $this->assertSame(80.0, $this->payable(), 'الورقتان ليستا في 2160 بصافيهما');
+    }
+
+    /** حذفٌ أو أرشفةٌ مع تحصيل فاتورةٍ فيها قطعتُه: التحصيلُ مرّة، ولا يُحذف */
+    public function test_deleting_or_archiving_while_its_invoice_is_collected_collects_once(): void
+    {
+        foreach (['DELETE' => [], 'PUT' => ['commission_rate' => 20, 'active' => 0]] as $method => $form) {
+            $customer = Customer::create(['language' => 'ar', 'business_id' => $this->shop->id, 'name' => 'شركة '.$method, 'phone' => $method === 'PUT' ? '92222223' : '92222222', 'allow_credit_sales' => true, 'payment_terms_days' => 30]);
+            $b = $this->boutique('بوتيك التحصيل '.$method);
+            $p = $this->product('قطعة التحصيل '.$method, 50, $b);
+            $invoice = CustomerInvoices::issue(CustomerInvoices::create((int) $this->shop->id, $customer, ['branch_id' => $this->branch->id], [
+                ['product_id' => $p->id, 'description' => $p->name, 'quantity' => 1, 'unit_price' => 50, 'discount' => 0],
+            ], $this->owner->id), $this->owner->id);
+            $cash = round(Ledger::balance((int) $this->shop->id, 'cash'), 3);
+            $door = [$method, $method === 'DELETE' ? route('admin.boutiques.destroy', $b->id, false) : route('admin.boutiques.update', $b->id, false), $form + ($form ? ['name' => $b->name] : [])];
+
+            [$first, $second] = $this->both($door, ['POST', route('admin.customerPayments.store', [], false), [
+                'customer_id' => $customer->id, 'customer_invoice_id' => $invoice->id, 'amount' => 50, 'method' => 'نقدي',
+                'occurred_at' => '2027-03-02', 'request_key' => 'race-'.$method,
+            ]]);
+
+            $this->assertSame(['302', '302'], [$first, $second], "{$method}: بابٌ سقط");
+            $this->assertNotNull($b->fresh(), "{$method}: حُذف بوتيكٌ لحظةَ تحصيل فاتورته");
+            $this->assertSame(1, CustomerPayment::where('business_id', $this->shop->id)->where('customer_id', $customer->id)->count(), "{$method}: ليس تحصيلًا واحدًا");
+            $this->assertSame(round($cash + 50, 3), round(Ledger::balance((int) $this->shop->id, 'cash'), 3), "{$method}: دخل الصندوقَ غيرُ ما حُصّل مرّة");
+            $this->assertSame(0.0, round($invoice->fresh()->outstanding(), 3), "{$method}: الفاتورةُ لم تُحصَّل");
+        }
+    }
+
+    /** حذفٌ أو أرشفةٌ مع إلغاء البيعة (إرجاعها): يُعكس المستحقُّ والمخزونُ مرّة، ولا يُحذف */
+    public function test_deleting_or_archiving_while_its_sale_is_returned_reverses_once(): void
+    {
+        foreach (['DELETE' => [], 'PUT' => ['commission_rate' => 20, 'active' => 0]] as $method => $form) {
+            Carbon::setTestNow('2027-02-10 10:00:00');
+            $b = $this->boutique('بوتيك الإرجاع '.$method);
+            $p = $this->product('قطعة الإرجاع '.$method, 50, $b);
+            $this->sellNow($p);
+            $order = Order::where('business_id', $this->shop->id)->orderByDesc('id')->firstOrFail();
+            $door = [$method, $method === 'DELETE' ? route('admin.boutiques.destroy', $b->id, false) : route('admin.boutiques.update', $b->id, false), $form + ($form ? ['name' => $b->name] : [])];
+
+            [$first, $second] = $this->both($door, ['DELETE', route('admin.orders.destroy', $order->number, false), []]);
+
+            $this->assertSame(['302', '302'], [$first, $second], "{$method}: بابٌ سقط");
+            $this->assertNotNull($b->fresh(), "{$method}: حُذف بوتيكٌ لحظةَ إرجاع بيعته");
+            $this->assertSame(Order::CANCELLED, $order->fresh()->status);
+            $this->assertSame(100.0, (float) $p->fresh()->quantity, "{$method}: المخزونُ لم يعد مرّةً واحدة");
+        }
+        $this->assertSame(0.0, $this->payable(), 'بقي في 2160 أثرٌ لبيعةٍ أُرجعت');
+    }
+
+    /**
+     * حذفُ بوتيكٍ لا شيءَ له لحظةَ ربط صنفٍ به — لا يضيع الربط.
+     *
+     * يُبطَّأ الحذفُ بعد أن عدّ سجلَّه ووجده فارغًا وقبل أن يحذف. فإن ربط البابُ الآخر الصنفَ
+     * في تلك اللحظة وقال «تمّ» ثمّ حُذف البوتيك، صار الصنفُ للمتجر بصمت (`nullOnDelete`). وقفلُ
+     * صفّ البوتيك يمنع ذلك: الربطُ ينتظر بمفتاحه ثمّ يسقط، فلا يقول «تمّ» عن ربطٍ لم يبقَ.
+     */
+    public function test_deleting_an_empty_boutique_while_a_product_is_attached_never_loses_the_link(): void
+    {
+        $b = $this->boutique('بوتيك فارغ');
+        $p = $this->product('صنفٌ يُربط', 9);
+        $afterCounting = 'Illuminate\Support\Facades\DB::listen(function ($q) { if (str_contains($q->sql, \'"journal_entries"\') && str_contains(strtolower($q->sql), \'count\')) { usleep(900000); } });';
+
+        [$delete, $attach] = $this->both(
+            ['DELETE', route('admin.boutiques.destroy', $b->id, false), [], $afterCounting],
+            ['POST', route('admin.boutiques.attach', $b->id, false), ['product_ids' => [$p->id]]],
+            0.35,
         );
 
-        $this->assertSame(['200', '200'], $out, 'بيعةٌ سقطت (جمود)');
-        $this->assertSame(2, BoutiqueComponentDue::where('boutique_id', $b->id)->count());
-        $this->assertSame(98.0, (float) $piece->fresh()->quantity, 'المخزونُ لم يُخصم مرّةً لكلّ بيعة');
+        $gone = Boutique::find($b->id) === null;
+        $linked = $p->fresh()->boutique_id !== null;
+        fwrite(STDERR, 'delete-vs-attach: delete='.$delete.' attach='.$attach.' gone='.json_encode($gone).' linked='.json_encode($linked).PHP_EOL);
+        $this->assertFalse($attach === '302' && ! $linked, 'قال الربطُ «تمّ» وضاع الصنفُ بحذف البوتيك');
+        $this->assertSame($gone, ! $linked, 'صنفٌ يشير إلى بوتيكٍ محذوف أو بوتيكٌ باقٍ بلا ربطه');
     }
 }

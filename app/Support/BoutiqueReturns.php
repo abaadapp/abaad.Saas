@@ -419,7 +419,7 @@ final class BoutiqueReturns
              * والمفتاحُ مطفأ (`BoutiqueMovements::writesCash`): كما في main حرفًا — لكلّ مطالبةٍ
              * استردادُها وقيدُها، ولا صفَّ في «الحركات». فلا يتغيّر «الداخل/الخارج» قبل المحاسب.
              */
-            if (! BoutiqueMovements::writesCash()) {
+            if (! BoutiqueMovements::writesCash((int) $business->id)) {
                 foreach ($taken as [$claim, $take]) {
                     $recovery = BoutiqueReturnRecovery::create([
                         'business_id' => $business->id, 'boutique_id' => $boutique->id, 'boutique_return_id' => $claim->id,

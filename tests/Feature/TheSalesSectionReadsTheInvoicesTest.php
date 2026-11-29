@@ -24,6 +24,7 @@ use App\Support\WhatsAppOrderCheckout;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\InvoiceDuesOn;
 use Tests\TestCase;
 
 /**
@@ -34,7 +35,7 @@ use Tests\TestCase;
  */
 class TheSalesSectionReadsTheInvoicesTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, InvoiceDuesOn;
 
     private Business $shop;
 

@@ -36,6 +36,7 @@ use Illuminate\Validation\ValidationException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\Support\InvoiceDuesOn;
 use Tests\TestCase;
 
 /**
@@ -51,7 +52,7 @@ use Tests\TestCase;
  */
 class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, InvoiceDuesOn;
 
     private const PERIOD = '2027-02';
 

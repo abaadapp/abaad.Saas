@@ -178,6 +178,8 @@ class BoutiqueController extends Controller
                 ->get(['id', 'name'])->map(fn (Boutique $b) => ['value' => (int) $b->id, 'label' => (string) $b->name])->all() : [],
             // تحصيلٌ أُلغي بعد صدور الورقة: ما عُلّق سدادُه وما سُدّد قبل تحصيله — انظر `BoutiqueHolds`
             'holds' => $seesMoney ? BoutiqueHolds::of((int) $business->id, (int) $boutique->id) : null,
+            // وفواتيرُ العملاء لمتجرٍ يقرؤها وحده — فما سواه يرى نصوصَ main وشاشاتِه (`BoutiqueInvoiceDues::used`)
+            'invoice_dues' => BoutiqueInvoiceDues::used((int) $business->id),
             // مرتجعاتٌ بعد الورقة وما ينتظر منها — انظر `BoutiqueReturns`
             'returns' => $seesMoney ? $this->returnsOf((int) $business->id, $boutique) : null,
             'period' => $period,

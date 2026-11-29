@@ -32,8 +32,10 @@ interface Props {
 }
 
 export default function Stocktake() {
-    const { items, branches, currentBranch } = usePage<PageProps<Props>>().props;
+    const { items, branches, currentBranch, auth } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // اعتمادُ الجرد فعلٌ باسمه — كما يقبله الخادم (`may:stock.count`)
+    const mayApply = (auth?.mayActions ?? []).includes('stock.count');
 
     /*
      * وضعان لا واحد.
@@ -220,7 +222,7 @@ export default function Stocktake() {
                 </Card>
 
                 <div className="mt-5 flex items-center gap-3">
-                    <Button type="submit" loading={form.processing}>
+                    <Button type="submit" loading={form.processing} disabled={!mayApply}>
                         <CheckCheck />
                         {t(isLoss ? 'خصم الكمية المعدومة' : 'تطبيق الجرد والتسوية')}
                     </Button>

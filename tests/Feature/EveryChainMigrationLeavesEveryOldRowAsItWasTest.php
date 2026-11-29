@@ -43,6 +43,9 @@ class EveryChainMigrationLeavesEveryOldRowAsItWasTest extends TestCase
 
     private const PROBE = 'chain_probe';
 
+    /** مفتاحُ الدوالّ والقوادح في البصمة — ليس جدولًا */
+    private const ROUTINES = '~routines';
+
     /** @var array<string, list<array<string, mixed>>> أوّلُ صفّين في كلّ جدولٍ مُلئ */
     private array $rows = [];
 
@@ -79,7 +82,7 @@ class EveryChainMigrationLeavesEveryOldRowAsItWasTest extends TestCase
                 $after = $this->snapshot();
                 $this->assertSame([], $this->differences($before, $after), $name.' غيّر ما كان قبلها');
 
-                $born = array_values(array_diff(array_keys($after), array_keys($before)));
+                $born = array_values(array_diff(array_keys($after), array_keys($before), [self::ROUTINES]));
                 foreach ($born as $table) {
                     $this->assertSame(0, DB::table($table)->count(), $name.' كتب صفوفًا في '.$table.' يوم وُلد');
                 }
@@ -330,6 +333,30 @@ class EveryChainMigrationLeavesEveryOldRowAsItWasTest extends TestCase
             $out[$table] = ['columns' => $columns, 'indexes' => $indexes, 'rows' => $this->rowsOf($table, array_keys($columns), $pg)];
         }
 
+        // والدوالُّ والقوادحُ كذلك: ما أنشأته خطوةٌ لا تستبدله خطوةٌ بعدها — قائمٌ في الإنتاج يومَها
+        $out[self::ROUTINES] = ['columns' => [], 'indexes' => [], 'rows' => $this->routines($pg)];
+
+        return $out;
+    }
+
+    /** @return array<string, string> كلُّ دالّةٍ وقادحٍ بتعريفه نصًّا */
+    private function routines(bool $pg): array
+    {
+        $out = [];
+        if ($pg) {
+            foreach (DB::select("select p.proname as name, pg_get_functiondef(p.oid) as def from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = current_schema() and p.prokind = 'f'") as $r) {
+                $out['function:'.$r->name] = (string) $r->def;
+            }
+            foreach (DB::select('select t.tgname as name, pg_get_triggerdef(t.oid) as def from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = current_schema() and not t.tgisinternal') as $r) {
+                $out['trigger:'.$r->name] = (string) $r->def;
+            }
+        } else {
+            foreach (DB::select("select name, sql from sqlite_master where type = 'trigger'") as $r) {
+                $out['trigger:'.$r->name] = (string) $r->sql;
+            }
+        }
+        ksort($out);
+
         return $out;
     }
 
@@ -384,6 +411,16 @@ class EveryChainMigrationLeavesEveryOldRowAsItWasTest extends TestCase
             }
             foreach (array_diff($was['indexes'], $now['indexes']) as $index) {
                 $out[] = "{$table}: الفهرس {$index} تغيّر أو حُذف";
+            }
+
+            if ($table === self::ROUTINES) {
+                foreach ($was['rows'] as $k => $def) {
+                    if (($now['rows'][$k] ?? null) !== $def) {
+                        $out[] = "{$k}: ".(isset($now['rows'][$k]) ? 'استُبدل تعريفُه' : 'حُذف');
+                    }
+                }
+
+                continue;
             }
 
             // الصفوفُ القديمة بأعمدتها القديمة وحدها — والجديدةُ تُسأل بعدها

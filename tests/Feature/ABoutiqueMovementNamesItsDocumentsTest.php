@@ -860,7 +860,7 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
         foreach ([BoutiqueReturn::PENDING, BoutiqueReturn::CLAIM, BoutiqueReturn::REDUCED, BoutiqueReturn::SHOP] as $n => $status) {
             $ids[$status] = DB::table('boutique_returns')->insertGetId([
                 'business_id' => $this->shop->id, 'boutique_id' => $this->lama->id, 'boutique_settlement_id' => $sheet,
-                'order_id' => null, 'source' => BoutiqueReturn::CANCEL, 'name' => 'قطعة '.$n, 'rate' => 20, 'unit_price' => 10, 'quantity' => 1,
+                'order_id' => 77, 'source' => BoutiqueReturn::CANCEL, 'name' => 'قطعة '.$n, 'rate' => 20, 'unit_price' => 10, 'quantity' => 1, // رقمٌ مقصود: لا مفتاحَ أجنبيّ على الطلب
                 'gross' => 10, 'amount' => 8, 'returned_at' => $at, 'condition' => BoutiqueReturn::SELLABLE, 'status' => $status,
                 'decided_at' => $status === BoutiqueReturn::PENDING ? null : $at, 'created_at' => $at, 'updated_at' => $at,
             ]);

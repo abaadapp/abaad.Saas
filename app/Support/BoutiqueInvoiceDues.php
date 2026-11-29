@@ -381,10 +381,63 @@ final class BoutiqueInvoiceDues
     }
 
     /**
+     * بندُ بوتيكٍ حملته ورقة: إلغاءُ فاتورته أو إشعارُ إرجاعٍ يسمّيه مردودٌ — قبل أن يُكتب شيء.
+     *
+     * ═══ لماذا يُردّ ═══
+     *
+     * مرتجعُ ما بعد الورقة إشعارٌ في `boutique_returns` يمرّ بآلة #177 (مطالبةٌ في 1370 أو
+     * إنقاصٌ من 2160)، و`order_id` فيه إلزاميٌّ كما في main. وبندُ فاتورة العميل لا طلبَ له.
+     * فإمّا أن يُرخى القيدُ عن عمودٍ قديم، وإمّا أن يُبنى لهذا المرتجع موضعٌ جديد — وكلاهما قرارُ
+     * المالك. وإلى أن يقرّر لا تمسّ هجرةٌ من السلسلة ذلك الجدول، ويُردّ الطريقُ: لا إشعار،
+     * ولا إلغاء، ولا قيد، ولا مخزون، ولا نقاط. وما لم تحمله ورقةٌ يُردّ ويُنقص كما كان.
+     *
+     * @param  list<int>|null  $itemIds  بنودُ الفاتورة التي سمّاها الإشعار — `null`: كلُّها (الإلغاء)
+     */
+    public static function afterSheetRefusal(CustomerInvoice $invoice, ?array $itemIds = null): ?string
+    {
+        if ($itemIds === []) {
+            return null;
+        }
+
+        $carried = BoutiqueInvoiceLine::where('business_id', $invoice->business_id)->where('customer_invoice_id', $invoice->id)
+            ->whereNull('voided_at')->whereNotNull('boutique_settlement_id')
+            ->whereRaw('quantity - returned_quantity > 0.0005')
+            ->when($itemIds !== null, fn ($q) => $q->whereIn('customer_invoice_item_id', $itemIds))
+            ->orderBy('id')->first();
+
+        return $carried === null ? null : __('«:name» حملته ورقة البوتيك :sheet — ومرتجعُ بند فاتورةٍ بعد ورقته ينتظر قرار المالك، فلا يُلغى ولا يُردّ الآن.', [
+            'name' => $carried->name,
+            'sheet' => (string) BoutiqueSettlement::whereKey($carried->boutique_settlement_id)->value('number'),
+        ]);
+    }
+
+    /** بنودُ الفاتورة التي نقصت كمّيّتُها على الإشعار (`i` ورقمُ البند) */
+    public static function returnedItemIds(array $items): array
+    {
+        $ids = [];
+        foreach ($items as $row) {
+            if (preg_match('/^i(\d+)$/', (string) ($row['key'] ?? ''), $m)
+                && round((float) ($row['quantity_before'] ?? 0) - (float) ($row['quantity_after'] ?? 0), 3) > 0) {
+                $ids[] = (int) $m[1];
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
      * يأخذ كمّيّةً مرتجعة من بند — بالفرق بين ما كان وما بقي، فتجمع الأجزاءُ إلى البند بالبيسة.
      */
     private static function take(BoutiqueInvoiceLine $line, float $qty, ?CustomerCreditNote $note, float $sellable, float $damaged, string $reason): void
     {
+        // ولو وصل بابٌ لم يسأل (`afterSheetRefusal`): لا يُكتب مرتجعٌ لبندٍ حملته ورقة
+        if ($line->boutique_settlement_id !== null) {
+            throw new RuntimeException(__('«:name» حملته ورقة البوتيك :sheet — ومرتجعُ بند فاتورةٍ بعد ورقته ينتظر قرار المالك، فلا يُلغى ولا يُردّ الآن.', [
+                'name' => $line->name,
+                'sheet' => (string) BoutiqueSettlement::whereKey($line->boutique_settlement_id)->value('number'),
+            ]));
+        }
+
         $left = round((float) $line->quantity - (float) $line->returned_quantity, 3);
 
         if ($qty > $left + 0.0005) {
@@ -402,7 +455,6 @@ final class BoutiqueInvoiceDues
         $before = BoutiqueMoney::split(BoutiqueMoney::gross($left, $line->unit_price), $rateH);
         $after = BoutiqueMoney::split(BoutiqueMoney::gross(round($left - $qty, 3), $line->unit_price), $rateH);
         $diff = fn (string $k) => Baisa::toMoney($before[$k] - $after[$k]);
-        $settled = $line->boutique_settlement_id !== null;
 
         $return = BoutiqueInvoiceReturn::create([
             'business_id' => $line->business_id,
@@ -412,7 +464,8 @@ final class BoutiqueInvoiceDues
             'gross' => $diff('gross'),
             'commission' => $diff('commission'),
             'net' => $diff('net'),
-            'after_sheet' => $settled,
+            // وما بعد الورقة مردودٌ أعلاه — يبقى الحقلُ لما يقرّره المالك
+            'after_sheet' => false,
             'user_id' => auth()->id(),
         ]);
 
@@ -423,12 +476,7 @@ final class BoutiqueInvoiceDues
             'returned_net' => round((float) $line->returned_net + $diff('net'), 3),
         ]);
 
-        // وما حملته ورقةٌ لا يُنقص منها: مرتجعُه إشعارٌ مرتبطٌ بها، بشرط اتّفاقية البوتيك
-        if ($settled) {
-            BoutiqueReturns::onInvoice($line, $qty, $diff('gross'), $diff('net'), $sellable, $damaged, $reason);
-        } else {
-            self::unaccrue($line, $diff('net'), $return);
-        }
+        self::unaccrue($line, $diff('net'), $return);
     }
 
     /* ═══════════ ٤. الورقة ═══════════ */

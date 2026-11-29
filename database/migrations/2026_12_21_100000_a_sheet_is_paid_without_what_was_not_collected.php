@@ -27,8 +27,9 @@ return new class extends Migration
             $table->foreignId('business_id')->constrained()->cascadeOnDelete();
             $table->unsignedBigInteger('boutique_id');
             $table->unsignedBigInteger('boutique_settlement_id');
-            $table->foreignId('boutique_invoice_line_id')->constrained()->cascadeOnDelete();
-            $table->unsignedBigInteger('customer_invoice_id');
+            // فارغان لتعليق بند طلبٍ بِيع بسياسة البوتيك (#278) — يُنشآن هكذا فلا تُرخي هجرةٌ لاحقةٌ قيدَ عمودٍ فيه صفوف
+            $table->foreignId('boutique_invoice_line_id')->nullable()->constrained()->cascadeOnDelete();
+            $table->unsignedBigInteger('customer_invoice_id')->nullable();
             // سندُ القبض الذي أُلغي — وفراغٌ حين لا يُعرف واحدٌ بعينه
             $table->unsignedBigInteger('customer_payment_id')->nullable();
             // حصّةُ البوتيك المتأثّرة ساعة فُتح: ما بقي من البند في ورقته

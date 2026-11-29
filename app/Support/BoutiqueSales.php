@@ -164,10 +164,12 @@ final class BoutiqueSales
         $states = self::invoiceStates(collect($page->items())->pluck('order_id')->filter()->unique()->all());
         // وبندُ فاتورة العميل بأرقام لقطته هي — لا تُعاد من مبلغٍ ونسبة
         $kept = BoutiqueInvoiceLine::whereIn('id', collect($page->items())->whereNotNull('invoice_id')->pluck('ref_id'))->get()->keyBy('id');
+        // وما رُدّ من بند بوتيكٍ منفرد بإشعارٍ قبل ورقته — قراءةٌ واحدة للصفحة (`BoutiqueMoney::netted`)
+        $netted = BoutiqueMoney::netted($businessId, collect($page->items())->where('type', self::STANDALONE)->pluck('ref_id')->all());
 
         $page->setCollection(collect($page->items())->map(fn ($r) => $r->invoice_id !== null
             ? self::presentInvoice($r, $kept->get($r->ref_id))
-            : self::present($r, $states)));
+            : self::present($r, $states, $r->type === self::STANDALONE ? ($netted[(int) $r->ref_id] ?? null) : null)));
 
         return $page;
     }
@@ -357,9 +359,14 @@ final class BoutiqueSales
     }
 
     /** الصفُّ كما يُرسَل — أرقامٌ بثلاث خانات، والعمولةُ بنسبة البند ساعةَ بيعه */
-    private static function present(object $r, array $states): array
+    /**
+     * @param  array{quantity: int, gross_b: int}|null  $netted  ما رُدّ من البند المنفرد بإشعارٍ قبل ورقته
+     */
+    private static function present(object $r, array $states, ?array $netted = null): array
     {
-        $amountB = self::baisa($r->amount);
+        // والبندُ المنفرد بعد ما رُدّ منه قبل ورقته — كما تقرؤه الحاسبةُ الموحّدة (`BoutiqueMoney::item`)
+        $r->quantity = (float) $r->quantity - (int) ($netted['quantity'] ?? 0);
+        $amountB = self::baisa($r->amount) - (int) ($netted['gross_b'] ?? 0);
         $amount = self::money($amountB);
         $standalone = $r->type === self::STANDALONE;
         $rateH = $standalone ? BoutiqueMoney::rate($r->rate) : 0;
@@ -499,7 +506,7 @@ final class BoutiqueSales
          * ── المنفرد: البنودُ نفسُها التي يقرؤها النظام (`Boutiques::soldLines`)، بالقاعدة
          * نفسِها (`BoutiqueMoney::sql`) في القاعدة نفسها — بلا تحميل البنود.
          */
-        $sql = BoutiqueMoney::sql('order_items');
+        $sql = BoutiqueMoney::sql('order_items', true);
         $grossB = 0;
         $commB = 0;
         $netB = 0;
@@ -510,7 +517,8 @@ final class BoutiqueSales
         $sold = Order::where('business_id', $businessId)->sold()->whereBetween('ordered_at', [$from, $to])->select('id');
         $collected = '(order_items.boutique_policy IS NULL OR order_items.order_id IN (SELECT orders.id FROM orders WHERE orders.business_id = '.(int) $businessId.' AND '.BoutiquePolicy::orderCollectedSql().'))';
         $awaitingB = 0;
-        $perBoutique = $ids === [] ? collect() : DB::table('order_items')->whereIn('order_items.boutique_id', $ids)
+        // وما رُدّ من بندٍ بإشعارٍ قبل ورقته يُطرح منه — بالحاسبة نفسِها (`BoutiqueMoney::netted`)
+        $perBoutique = $ids === [] ? collect() : BoutiqueMoney::joinNetted(DB::table('order_items'), $businessId)->whereIn('order_items.boutique_id', $ids)
             ->whereIn('order_items.order_id', $sold)
             ->groupBy('order_items.boutique_id')
             ->selectRaw('order_items.boutique_id')
@@ -521,7 +529,7 @@ final class BoutiqueSales
             ->selectRaw("COALESCE(SUM(CASE WHEN order_items.boutique_settlement_id IS NULL AND {$collected} THEN {$sql['net']} ELSE 0 END), 0) as pending_net_b")
             // وما بيع بالسياسة ولم يكتمل تحصيلُه: بِيع، ولا تحمله ورقةٌ بعد (`BoutiquePolicy`)
             ->selectRaw("COALESCE(SUM(CASE WHEN order_items.boutique_settlement_id IS NULL AND NOT {$collected} THEN {$sql['net']} ELSE 0 END), 0) as awaiting_net_b")
-            ->selectRaw('COALESCE(SUM(order_items.quantity), 0) as quantity')
+            ->selectRaw("COALESCE(SUM({$sql['quantity']}), 0) as quantity")
             ->selectRaw('COUNT(*) as line_count')
             ->get();
         foreach ($perBoutique as $row) {
@@ -732,9 +740,9 @@ final class BoutiqueSales
             return ['count' => 0, 'difference' => 0.0];
         }
 
-        $net = BoutiqueMoney::sql('order_items')['net'];
-        $lines = DB::table('order_items')->whereIn('boutique_settlement_id', $old->pluck('id'))
-            ->groupBy('boutique_settlement_id')->selectRaw("boutique_settlement_id, SUM({$net}) as net_b")->pluck('net_b', 'boutique_settlement_id');
+        $net = BoutiqueMoney::sql('order_items', true)['net'];
+        $lines = BoutiqueMoney::joinNetted(DB::table('order_items'), (int) $old->first()->business_id)->whereIn('order_items.boutique_settlement_id', $old->pluck('id'))
+            ->groupBy('order_items.boutique_settlement_id')->selectRaw("order_items.boutique_settlement_id, SUM({$net}) as net_b")->pluck('net_b', 'boutique_settlement_id');
         // وما نقص من بندٍ بعد ورقته في يومه يُردّ إليه من إشعاره — كما صدرت
         $back = BoutiqueReturn::whereIn('boutique_settlement_id', $old->pluck('id'))->where('source', BoutiqueReturn::QUANTITY)
             ->groupBy('boutique_settlement_id')->selectRaw('boutique_settlement_id, SUM(amount) as amount')->pluck('amount', 'boutique_settlement_id');
@@ -839,6 +847,8 @@ final class BoutiqueSales
             ->with(['addons:id,order_item_id,name,total,quantity'])
             ->orderBy('id')->get();
         $standalone = $items->whereNotNull('boutique_id');
+        // وما رُدّ من بنود البوتيك بإشعارٍ قبل ورقتها — قراءةٌ واحدة، تطرحه القسمةُ (`BoutiqueMoney::item`)
+        BoutiqueMoney::preloadNetted($standalone, $businessId);
 
         if ($standalone->isEmpty() && $dues->isEmpty()) {
             return null;

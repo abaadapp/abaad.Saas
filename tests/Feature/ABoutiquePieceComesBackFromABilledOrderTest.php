@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Boutique;
 use App\Models\BoutiqueComponentDue;
 use App\Models\BoutiqueReturn;
+use App\Models\BoutiqueReturnNetting;
 use App\Models\BoutiqueSettlement;
 use App\Models\Branch;
 use App\Models\BranchStock;
@@ -198,9 +199,14 @@ class ABoutiquePieceComesBackFromABilledOrderTest extends TestCase
         $this->on();
         $invoice = $this->billed([[$this->bag, 2], [$this->rose, 2]]);
 
-        $this->giveBack($invoice, $this->key($invoice, 'حقيبة'), 1, [['due' => null, 'back' => 1]])->assertSessionHasErrors('lines');
-        $this->assertStringContainsString('لم تحملها ورقة تسوية بعد', (string) session('errors')->first('lines'));
-        $this->assertSame(0, CustomerCreditNote::count());
+        /*
+         * كان يُردّ حتى يُبنى الخصمُ بالحساب الموحّد — وقد بُني: يصدر الإشعار، ولا مرتجعَ بوتيك
+         * (لا ورقةَ صدرت تُنقَص)، وصفُّ خصمٍ ينتظر ورقتها القادمة. والمطفأُ يُردّ كما كان (أعلاه).
+         */
+        $this->giveBack($invoice, $this->key($invoice, 'حقيبة'), 1, [['due' => null, 'back' => 1]])->assertSessionHasNoErrors();
+        $this->assertSame([1, 0], [CustomerCreditNote::count(), BoutiqueReturn::count()]);
+        $row = BoutiqueReturnNetting::sole();
+        $this->assertSame([BoutiqueReturnNetting::NETTING, 1, null, 50.0], [$row->status, $row->quantity, $row->boutique_settlement_id, (float) $row->gross]);
     }
 
     public function test_a_standalone_piece_on_a_paid_sheet_comes_back_once_named_to_its_order_and_becomes_a_claim(): void

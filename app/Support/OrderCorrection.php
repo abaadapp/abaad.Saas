@@ -144,6 +144,11 @@ class OrderCorrection
                 throw new RuntimeException(__('تغيّر هذا البند من جهازٍ آخر — أعد فتح الفاتورة ثمّ صحّحها.'));
             }
 
+            // وقطعةُ بوتيكٍ رُدّ منها بإشعارٍ قبل ورقتها خُصمت من مستحقّها — تغييرُ كمّيّتها يعكسها ثانيةً (`BoutiquePartialReturns`)
+            if ($why = BoutiquePartialReturns::nettedRefusal($order, $locked)) {
+                throw new RuntimeException($why);
+            }
+
             $totalBefore = (float) $order->total;
             $itemName = $item->name;
             $itemId = $item->id;
@@ -1166,6 +1171,10 @@ class OrderCorrection
 
             if (! $locked || $locked->order_id !== $order->id) {
                 throw new RuntimeException(__('حُذف هذا البند من الفاتورة قبل أن يصل تصحيحك.'));
+            }
+            // ولا يُستبدل بندٌ رُدّ منه بإشعارٍ قبل ورقته: حذفُه يعيد إلى الرفّ ما عاد إليه (`BoutiquePartialReturns`)
+            if ($why = BoutiquePartialReturns::nettedRefusal($order, $locked)) {
+                throw new RuntimeException($why);
             }
 
             $totalBefore = (float) $order->total;

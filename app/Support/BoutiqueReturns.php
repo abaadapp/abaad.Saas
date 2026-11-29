@@ -796,12 +796,16 @@ final class BoutiqueReturns
     {
         if (BoutiqueSettlement::whereKey($line['settlement_id'])->value('rounding') === BoutiqueMoney::LINE) {
             // الإنقاصُ كتب البندَ بما بقي، والإلغاءُ تركه بإجماليّه: فيُطرح ما كُتب عنه من إشعارات الإلغاء
-            // — وما رُدّ منه بإشعارٍ قبل ورقته لم تحمله الورقةُ أصلًا (`BoutiqueMoney::netted`)
+            // — وما رُدّ منه بإشعارٍ قبل ورقته لم تحمله الورقةُ أصلًا (`BoutiqueMoney::netted`)، وما رُدّ
+            // منه بإشعارات إرجاعٍ بعدها خرج منها قبل هذا: فيُحسب كلُّ إشعارٍ ممّا بقي، وتجمع البندَ بالبيسة
             $after = $source === BoutiqueReturn::QUANTITY
                 ? BoutiqueMoney::baisa(OrderItem::whereKey($line['item_id'])->value('total') ?? 0)
                 : BoutiqueMoney::baisa(OrderItem::whereKey($line['item_id'])->value('total') ?? 0)
                     - BoutiqueMoney::baisa(BoutiqueReturn::where('order_item_id', $line['item_id'])->where('source', BoutiqueReturn::CANCEL)->sum('gross'))
                     - (BoutiqueMoney::netted($businessId, [(int) $line['item_id']])[(int) $line['item_id']]['gross_b'] ?? 0)
+                    - ($source === BoutiqueReturn::CREDIT_NOTE
+                        ? BoutiqueMoney::baisa(BoutiqueReturn::where('order_item_id', $line['item_id'])->where('source', BoutiqueReturn::CREDIT_NOTE)->sum('gross'))
+                        : 0)
                     - BoutiqueMoney::baisa($gross);
             /*
              * وبندٌ بالسعر المتّفق عليه: حصّتُه من المتّفق عليه × ما بقي من كمّيّته — والبندُ مبلغُه

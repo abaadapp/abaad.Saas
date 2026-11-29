@@ -480,6 +480,22 @@ class APieceReturnedBeforeItsSheetIsNettedFromItTest extends TestCase
                 (string) collect($e->errors())->flatten()->first());
         }
         $this->assertSame([0, 0], [CustomerCreditNote::count(), BoutiqueReturnNetting::count()]);
+
+        // والكاتبُ نفسُه لا يكتب والمفتاحُ مطفأ — ولو بلغه إشعارٌ من بابٍ آخر
+        $item = $this->item('bag');
+        $ciItem = CustomerInvoiceItem::where('customer_invoice_id', $invoice->id)->where('order_item_id', $item->id)->firstOrFail();
+        $note = $this->note($invoice, [[
+            'key' => 'i'.$ciItem->id, 'description' => 'حقيبة', 'quantity_before' => 2, 'quantity_after' => 1, 'order_item_id' => $item->id,
+            'boutique' => [['due' => null, 'kind' => 'standalone', 'name' => 'حقيبة', 'boutique' => 'بوتيك لمى', 'pieces' => 1, 'back' => 1, 'damaged' => 0, 'lost' => 0]],
+        ]]);
+        $shelf = $this->shelf('bag');
+        try {
+            BoutiquePartialReturns::apply($invoice, $note);
+            $this->fail('كتب الكاتبُ والمفتاحُ مطفأ');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('لا تُرجَع بإشعار', $e->getMessage());
+        }
+        $this->assertSame([0, $shelf], [BoutiqueReturnNetting::count(), $this->shelf('bag')]);
     }
 
     /* ═══ مرّةً واحدة، وقطعٌ كاملة، ومن طلبٍ وحده ═══ */
@@ -586,22 +602,24 @@ class APieceReturnedBeforeItsSheetIsNettedFromItTest extends TestCase
     {
         $this->on();
         $this->noor->update(['returns_terms' => BoutiqueReturns::TERMS_ALL, 'returns_terms_ref' => 'اتفاقية نور — البند 7']);
-        $invoice = $this->billed([['scarf', 3]]);
-        $this->giveBack($invoice, 'scarf', 1, ['back' => 1]);
+        // ثلاثةُ دبابيس بـ١٫٠٠٥ ونسبة ١٢٫٥٪: عمولةُ الواحد ٠٫١٢٥٦٢٥ — فيظهر كلُّ خطأٍ في الأساس بيسةً
+        $invoice = $this->billed([['pin', 3]]);
+        $this->giveBack($invoice, 'pin', 1, ['back' => 1]);
         $sheet = $this->sheet($this->noor);
-        $this->assertSame(23.336, (float) $sheet->net);
+        // حملت الورقةُ دبوسين: ٢٫٠١٠ − ٠٫٢٥١ = ١٫٧٥٩
+        $this->assertSame(1.759, (float) $sheet->net);
         Carbon::setTestNow('2027-03-10 12:00:00');
 
-        // ثانيةٌ بعد الورقة: مرتجعٌ بحصّتها ممّا حملته الورقة (٢٣٫٣٣٦ − ١١٫٦٦٨)، وثالثةٌ تأخذ الباقي بالبيسة
-        $this->giveBack($invoice, 'scarf', 1, ['back' => 1]);
-        $this->giveBack($invoice, 'scarf', 1, ['damaged' => 1]);
+        // ثانيةٌ بعد الورقة: ممّا حملته (١٫٧٥٩ − ٠٫٨٧٩ = ٠٫٨٨٠)، وثالثةٌ تأخذ ما بقي (٠٫٨٧٩) — فتجمع الورقةَ بالبيسة
+        $this->giveBack($invoice, 'pin', 1, ['back' => 1]);
+        $this->giveBack($invoice, 'pin', 1, ['damaged' => 1]);
         $notes = BoutiqueReturn::orderBy('id')->get();
-        $this->assertSame([[13.335, 11.668], [13.335, 11.668]], $notes->map(fn ($n) => [(float) $n->gross, (float) $n->amount])->all());
-        $this->assertSame((int) round(23.336 * 1000), (int) $notes->sum(fn ($n) => BoutiqueMoney::baisa($n->amount)), 'عُكس من البوتيك أكثرُ ممّا حملته ورقته');
+        $this->assertSame([[1.005, 0.88], [1.005, 0.879]], $notes->map(fn ($n) => [(float) $n->gross, (float) $n->amount])->all());
+        $this->assertSame(1759, (int) $notes->sum(fn ($n) => BoutiqueMoney::baisa($n->amount)), 'عُكس من البوتيك غيرُ ما حملته ورقته');
 
         // ولا رابعة: الثلاثُ رُدّت
         $this->expectException(ValidationException::class);
-        $this->giveBack($invoice, 'scarf', 1, ['back' => 1]);
+        $this->giveBack($invoice, 'pin', 1, ['back' => 1]);
     }
 
     /* ═══ ولا قراءةَ لكلّ بند ═══ */

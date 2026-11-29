@@ -71,12 +71,24 @@ return new class extends Migration
     public function down(): void
     {
         /*
-         * ‏ولا يُمحى ما يقول من باع: إن كُتبت بيعةٌ بهذه الأعمدة رُفض الرجوع،
-         * فمحوُها يُسقط الشاهدَ الوحيد على بائعها ومرسلها.
+         * ‏ولا يُمحى ما يقول من باع ومن أرسل وبأيّ تذكرة: إن كُتب في أيّ طلبٍ
+         * شيءٌ من الأعمدة الثلاثة رُفض الرجوع كلُّه قبل أن يُمسّ شيء — فمحوُها
+         * يُسقط الشاهدَ الوحيد على بائع البيعة ومرسلها.
+         *
+         * ‏والتذاكرُ ليست عابرة: `orders.till_ticket_id` يسمّي تذكرةً بعينها،
+         * وسببُ «لا يُعرف بائعها» في سجلّ النشاط يُقرأ بها (أُلغيت متى، ولماذا).
+         * فما دام في الجدول صفٌّ واحد رُفض الرجوع أيضًا. والرجوعُ المسموح
+         * بالكود وحده (`deploy/rollback-code.sh`) لا يشغّل `down()` أصلًا.
          */
-        if (Schema::hasColumn('orders', 'attribution')
-            && DB::table('orders')->whereNotNull('attribution')->exists()) {
-            throw new RuntimeException('orders.attribution holds who rang queued sales — refusing to drop it.');
+        foreach (['sent_by_user_id', 'till_ticket_id', 'attribution'] as $column) {
+            if (Schema::hasColumn('orders', $column)
+                && DB::table('orders')->whereNotNull($column)->exists()) {
+                throw new RuntimeException("orders.{$column} records who rang or sent a till sale — refusing to drop it.");
+            }
+        }
+
+        if (Schema::hasTable('pos_till_tickets') && DB::table('pos_till_tickets')->exists()) {
+            throw new RuntimeException('pos_till_tickets holds the tickets orders name — refusing to drop it.');
         }
 
         Schema::table('orders', function (Blueprint $table) {

@@ -6,6 +6,8 @@ use App\Models\Business;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -107,5 +109,55 @@ class TheCashierMigrationLeavesEveryOldOrderAsItWasTest extends TestCase
             DB::connection()->getDriverName() === 'pgsql'
                 ? array_map(fn ($r) => str_replace(['(', ')', ','], ['', '', '|'], $r), $this->rows(self::ADDED))
                 : $this->rows(self::ADDED), 'والأعمدةُ الجديدة فارغةٌ في كلّ صفٍّ قديم');
+    }
+
+    /**
+     * ‏ما يُرفض الرجوعُ لأجله: كلُّ عمودٍ وحده، وصفُّ تذكرة.
+     *
+     * @return array<string, array{0: string}>
+     */
+    public static function evidence(): array
+    {
+        return [
+            'المرسل وحده' => ['sent_by_user_id'],
+            'التذكرة وحدها' => ['till_ticket_id'],
+            'طريقة المعرفة وحدها' => ['attribution'],
+            'صفّ تذكرة وحده' => ['ticket_row'],
+        ];
+    }
+
+    /**
+     * ‏الرجوعُ (`down`) لا يمحو شاهدًا: يُرفض قبل أن يُمسّ شيء، ويبقى كلُّ شيءٍ كما كان.
+     */
+    #[DataProvider('evidence')]
+    public function test_rolling_back_is_refused_while_any_column_or_ticket_holds_evidence_and_nothing_changes(string $what): void
+    {
+        $shop = Business::create(['name' => 'متجر الرجوع', 'type' => 'عام', 'status' => 'نشط']);
+        $order = ['business_id' => $shop->id, 'number' => 'INV-RB-1', 'customer_name' => 'عميل نقدي', 'total' => 5, 'created_at' => now(), 'updated_at' => now()];
+        if ($what === 'ticket_row') {
+            DB::table('pos_till_tickets')->insert([
+                'business_id' => $shop->id, 'user_id' => 1, 'cashier_id' => 1, 'nonce' => str_repeat('n', 40),
+                'issued_at' => now(), 'expires_at' => now()->addDay(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        } else {
+            $order[$what] = $what === 'attribution' ? 'unverified' : 7;
+        }
+        DB::table('orders')->insert(array_intersect_key($order, array_flip($this->names())));
+
+        $all = $this->names();
+        $before = $this->rows($all);
+        $tickets = DB::table('pos_till_tickets')->count();
+
+        try {
+            $this->migration()->down();
+            $this->fail('الرجوعُ مضى وفي القاعدة شاهدٌ: '.$what);
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('refusing', $e->getMessage());
+        }
+
+        $this->assertSame($all, $this->names(), 'لا عمودَ سقط');
+        $this->assertTrue(Schema::hasTable('pos_till_tickets'), 'ولا جدول');
+        $this->assertSame($before, $this->rows($all), 'ولا صفَّ تغيّر');
+        $this->assertSame($tickets, DB::table('pos_till_tickets')->count(), 'ولا تذكرةَ مُحيت');
     }
 }

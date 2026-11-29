@@ -59,6 +59,7 @@ class OrderCorrection
 
         self::assertSameDay($order);
         self::assertTaxStands($order);
+        self::assertNotBilled($order);
 
         if ($newQty > (int) $item->quantity) {
             self::assertNotOnBoutiqueSheet($order, $item);
@@ -107,6 +108,8 @@ class OrderCorrection
              * `ACorrectionSettlesFromTheTotalItLockedTest`.
              */
             $order = self::lockOrder($order);
+            // ويُسأل ثانيةً تحت قفل الطلب: الضمُّ إلى فاتورةٍ يقفل طلباتِه قبل أن يكتبها (`CustomerInvoices::consolidate`)
+            self::assertNotBilled($order);
             // وما اشترته نقاطُها يُكتب قبل أن يتغيّر بند — أو يُرفض التعديل (`TillRedemption`)
             TillRedemption::pin($order);
             if ($newQty > $oldQty) {
@@ -892,6 +895,7 @@ class OrderCorrection
 
         self::assertSameDay($order);
         self::assertTaxStands($order);
+        self::assertNotBilled($order);
 
         if ($newQty < 0) {
             throw new RuntimeException(__('الكمية لا تكون سالبة.'));
@@ -912,6 +916,7 @@ class OrderCorrection
 
             // والفاتورةُ مقفلةً وغيرَ ملغاة قبل الإضافة، وبنسختها المقفلة — كما في `setQuantity`
             $order = self::lockOrder($order);
+            self::assertNotBilled($order);
             // وما اشترته نقاطُها يُكتب قبل أن يتغيّر بند — أو يُرفض التعديل (`TillRedemption`)
             TillRedemption::pin($order);
 
@@ -1488,6 +1493,27 @@ class OrderCorrection
         self::assertNotFiled($order);
         self::assertTaxStands($order);
 
+        self::assertNotBilled($order);
+    }
+
+    /**
+     * ═══ وطلبٌ صدرت له فاتورةُ عميلٍ لا يُنقص بندُه ولا إضافتُه ═══
+     *
+     * مالُه صار على الفاتورة: هي ما يُطالَب به العميل، وذممُها تُقرأ منها. وكان
+     * الإنقاصُ في يوم البيع يمرّ — والإضافةُ والاستبدالُ يُردّان. فطلبٌ بثمانين
+     * على فاتورةٍ بمئةٍ وستّةٍ وثلاثين ونصف يُنقص إلى عشرين: يعكس الدفترُ إيرادَه
+     * وضريبتَه ونقاطَه ويردّ الرفَّ، والفاتورةُ تطالب بما كانت تطالب — فلا تطابق
+     * الذممُ الدفترَ (فرقُ ٦٣). وإشعارُ إرجاعٍ بعده عن البضاعة نفسها يُنقص
+     * الإيرادَ مرّةً ثانية.
+     *
+     * فالطريقُ الواحد بعد الفاتورة مستندُها: إشعارٌ دائنٌ على الفاتورة يسمّي
+     * طلبَه، أو إلغاءُ الطلب كلّه بإشعاره (`BilledOrderCancel`). وفاتورةٌ أُلغيت
+     * تُعيد الطلبَ إلى ما كان: يُصحَّح كما يُصحَّح غيرُه.
+     *
+     * @throws RuntimeException برسالةٍ تُعرض كما هي
+     */
+    private static function assertNotBilled(Order $order): void
+    {
         if ($order->customerInvoices()->where('status', '!=', CustomerInvoice::CANCELLED)->exists()) {
             throw new RuntimeException(__('صدرت لهذا الطلب فاتورة عميل — صحّحها بإشعار دائن لا بتعديل البنود.'));
         }

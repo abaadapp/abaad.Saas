@@ -23,6 +23,7 @@ use App\Support\CustomerPayments;
 use App\Support\Ledger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /**
@@ -35,7 +36,7 @@ use Tests\TestCase;
  */
 class AnInvoiceOwesNoBoutiqueWhileItsSwitchIsOffTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, TurnsAccountingPoliciesOn;
 
     private Business $shop;
 
@@ -136,13 +137,13 @@ class AnInvoiceOwesNoBoutiqueWhileItsSwitchIsOffTest extends TestCase
     /** ما صدر وهو مُشعَل يبقى مستحقًّا يُقرأ ويُسدَّد بعد إطفائه — ولا تُكتب لقطةٌ لما يصدر بعده */
     public function test_what_was_issued_while_it_was_on_stays_owed_after_it_is_off(): void
     {
-        BoutiqueSwitches::testing((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES, true);
+        $this->policyOn((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES);
         $during = $this->invoice();
         $this->assertSame(1, BoutiqueInvoiceLine::count());
         $owed = $this->payable();
         $this->assertGreaterThan(0, $owed);
 
-        BoutiqueSwitches::testing((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES, false);
+        $this->policyOn((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES, false);
         $after = $this->invoice();
         $this->assertSame(1, BoutiqueInvoiceLine::count(), 'كُتبت لقطةٌ بعد الإطفاء');
         $this->assertSame($owed, $this->payable(), 'أُعيد حسابُ ما صدر وهو مُشعَل');

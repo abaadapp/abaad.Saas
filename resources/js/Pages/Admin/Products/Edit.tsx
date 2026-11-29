@@ -23,6 +23,8 @@ interface Props {
     /** بوتيكاتُ المتجر — فارغةٌ لمن لا بوتيكَ عنده. انظر `Boutiques::options` */
     boutiques?: BoutiqueOption[];
     boutiqueId?: number | null;
+    /** أيسوّي كميّةَ الصنف؟ — من الخادم (`stock.adjust`) */
+    mayAdjustStock?: boolean;
     /** طريقةُ عرض الإضافات في نقطة البيع — إعدادٌ للنشاط. انظر `AddonsLayoutSwitch` */
     addonsDisplay?: { layout: string; can_change: boolean };
     /** منتجاتُ البوتيك في هذه الباقة — `null` لمن لم يُفتح له السجلّ */
@@ -34,7 +36,7 @@ interface Props {
 }
 
 export default function ProductEdit() {
-    const { product, categories, description, descriptionEn, composition, gallery, galleryMax, galleryLimits, boutiques, boutiqueId, addonsDisplay, boutiqueParts, addonBoutiqueLinks, websiteStatus, context } =
+    const { product, categories, description, descriptionEn, composition, gallery, galleryMax, galleryLimits, boutiques, boutiqueId, addonsDisplay, boutiqueParts, addonBoutiqueLinks, websiteStatus, mayAdjustStock, context } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
 
@@ -57,6 +59,7 @@ export default function ProductEdit() {
                 galleryLimits={galleryLimits}
                 boutiques={boutiques}
                 boutiqueId={boutiqueId}
+                mayAdjustStock={mayAdjustStock}
                 addonsDisplay={addonsDisplay}
                 boutiqueParts={boutiqueParts}
                 addonBoutiqueLinks={addonBoutiqueLinks}

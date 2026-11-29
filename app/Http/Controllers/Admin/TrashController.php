@@ -216,6 +216,8 @@ class TrashController extends Controller
              */
             'trashedBranches' => $branches,
             'windowDays' => self::WINDOW_DAYS,
+            // واستعادةُ المصروف ومحوُه فعلٌ باسمه (`may:expense.delete`) — فلا يُرسم بابٌ يُردّ
+            'mayRestoreExpenses' => (bool) auth()->user()?->may(\App\Support\Permissions::EXPENSE_DELETE),
         ];
     }
 

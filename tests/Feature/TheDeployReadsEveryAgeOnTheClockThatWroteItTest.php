@@ -125,6 +125,15 @@ class TheDeployReadsEveryAgeOnTheClockThatWroteItTest extends TestCase
         }
     }
 
+    public function test_freezing_laravels_clock_leaves_the_system_clock_that_the_proc_test_reads(): void
+    {
+        // setUp ثبّت ساعةَ Laravel على 2031. واختبارُ /proc الحقيقيّ يقارن بدءَ عمليّةٍ حقيقيّة من النواة
+        // بـ`time()` — وهذه لم تتحرّك معها: فما زال اختبارًا على الساعة الحقيقيّة
+        $far = Carbon::parse(self::FAR, 'UTC')->getTimestamp();
+        $this->assertSame($far, now()->getTimestamp());
+        $this->assertLessThan($far - 86_400, time(), 'تثبيتُ ساعة Laravel حرّك ساعةَ النظام');
+    }
+
     /* ═══ 2 · الطابورُ يكتب بالساعة التي يقرؤها النشر ═══ */
 
     public function test_the_real_queue_reserves_on_the_clock_the_deploy_reads(): void
@@ -203,6 +212,8 @@ class TheDeployReadsEveryAgeOnTheClockThatWroteItTest extends TestCase
         yield 'مهلة أقصر من retry_after' => [30, 90, 120];
         yield 'مهلة ساعة' => [3600, 90, 3630];
         yield 'retry_after أطول' => [null, 200, 230];
+        // وretry_after أقصرُ من مهلة العامل: مهلةُ العامل (60) هي التي تقرّر
+        yield 'retry_after أقصر من مهلة العامل' => [null, 30, 90];
     }
 
     #[DataProvider('limits')]

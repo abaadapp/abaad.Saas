@@ -1104,7 +1104,7 @@ function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces:
     const [qty, setQty] = useState<Record<string, string>>({});
     // وحالُ قطع البوتيك لكلّ بند: [مفتاحُ البند][صفُّ المستحقّ] — عادت / تلفت / لم تعد
     const [pieceStates, setPieceStates] = useState<Record<string, Record<string, PieceState>>>({});
-    const setPiece = (line: string, due: string, field: keyof PieceState, value: string) =>
+    const setPieceState = (line: string, due: string, field: keyof PieceState, value: string) =>
         setPieceStates((all) => ({
             ...all,
             [line]: { ...(all[line] ?? {}), [due]: { ...{ back: '', damaged: '', lost: '' }, ...(all[line]?.[due] ?? {}), [field]: value } },
@@ -1269,7 +1269,7 @@ function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces:
                                                             aria-label={`${t(label)} — ${piece.name}`}
                                                             inputMode="numeric"
                                                             value={pieceStates[l.key]?.[String(piece.due ?? '')]?.[field] ?? ''}
-                                                            onChange={(e) => setPiece(l.key, String(piece.due ?? ''), field, e.target.value)}
+                                                            onChange={(e) => setPieceState(l.key, String(piece.due ?? ''), field, e.target.value)}
                                                         />
                                                     </label>
                                                 ))}

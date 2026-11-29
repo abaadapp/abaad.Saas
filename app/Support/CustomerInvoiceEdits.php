@@ -142,6 +142,29 @@ final class CustomerInvoiceEdits
     }
 
     /** أيفتح هذا المستخدمُ شاشةَ التعديل لهذه الورقة؟ — تسأله الشاشةُ والمسار معًا */
+    /** مفتاحُ السياسة المحاسبيّة لهذا الباب كلّه (`AccountingPolicies::REGISTRY`) */
+    public const POLICY = 'invoice_corrections';
+
+    /**
+     * أيُعدَّل ويُصحَّح في هذا المتجر الآن؟ — سياستُه المحاسبيّة (الموجزان T وU).
+     *
+     * مطفأةٌ لكلّ متجرٍ حتى يعتمدها المحاسبُ وتُتاح ويشغّلها صاحبُ النشاط؛ وإيقافُ
+     * المنصّة (`InvoiceCorrectionsSwitch`) منها. ومطفأةً لا يُعدَّل شيءٌ ولا يُصحَّح ولا
+     * يُستبدل — كما كان قبل هذا الباب — وما صدر يبقى ويُقرأ.
+     */
+    public static function on(int $businessId): bool
+    {
+        return AccountingPolicies::on($businessId, self::POLICY);
+    }
+
+    /** ما يُقال لمن أراد التعديلَ وهو مطفأ — إيقافُ المنصّة غيرُ سياسةٍ لم تُشغَّل */
+    public static function offReason(int $businessId): string
+    {
+        return AccountingPolicies::killed(self::POLICY)
+            ? InvoiceCorrectionsSwitch::pausedReason()
+            : __('تعديل فواتير العملاء وتصحيحها بعد كتابتها مطفأ لهذا المتجر — سياسة محاسبية جديدة لا تُشغَّل إلا بعد اعتماد المحاسب، من «الإعدادات ← السياسات المحاسبية».');
+    }
+
     public static function mayOpen(?User $user, CustomerInvoice $invoice): bool
     {
         return $user !== null
@@ -159,9 +182,9 @@ final class CustomerInvoiceEdits
      */
     public static function standing(CustomerInvoice $invoice): array
     {
-        // ومفتاحُ الإيقاف قبل كلّ شيء — مسودّةً كانت أو صادرة (`InvoiceCorrectionsSwitch`)
-        if (! InvoiceCorrectionsSwitch::on()) {
-            return ['paused' => InvoiceCorrectionsSwitch::pausedReason()];
+        // والسياسةُ قبل كلّ شيء — مسودّةً كانت أو صادرة، وإيقافُ المنصّة منها (`self::on`)
+        if (! self::on((int) $invoice->business_id)) {
+            return ['paused' => self::offReason((int) $invoice->business_id)];
         }
 
         if (self::kind($invoice) === CustomerInvoiceRevision::DRAFT) {
@@ -404,8 +427,9 @@ final class CustomerInvoiceEdits
          * ومفتاحُ الإيقاف مانعٌ أوّل — والحفظُ (`apply`) يردّ أوّلَ مانع، فلا يُكتب شيء.
          * والمعاينةُ تعرضه فلا يُفاجأ أحدٌ بعد أن يكتب تصحيحه.
          */
-        if (! InvoiceCorrectionsSwitch::on() && ! in_array(InvoiceCorrectionsSwitch::pausedReason(), $plan['blockers'], true)) {
-            $plan['blockers'] = [InvoiceCorrectionsSwitch::pausedReason(), ...$plan['blockers']];
+        $off = self::on((int) $invoice->business_id) ? null : self::offReason((int) $invoice->business_id);
+        if ($off !== null && ! in_array($off, $plan['blockers'], true)) {
+            $plan['blockers'] = [$off, ...$plan['blockers']];
         }
 
         return $plan;
@@ -507,8 +531,8 @@ final class CustomerInvoiceEdits
      */
     public static function replace(CustomerInvoice $invoice, Customer $customer, string $reason, User $user): CustomerInvoice
     {
-        if (! InvoiceCorrectionsSwitch::on()) {
-            throw new RuntimeException(InvoiceCorrectionsSwitch::pausedReason());
+        if (! self::on((int) $invoice->business_id)) {
+            throw new RuntimeException(self::offReason((int) $invoice->business_id));
         }
 
         $bid = (int) $invoice->business_id;

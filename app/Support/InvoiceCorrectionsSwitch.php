@@ -34,16 +34,15 @@ final class InvoiceCorrectionsSwitch
 
     private const TURNED_OFF = 'أوقف تعديل فواتير العملاء وتصحيحها';
 
-    /** ‏أيُعدَّل ويُصحَّح الآن؟ — قراءةٌ واحدة، وخطؤها «لا» */
+    /**
+     * ‏ألم تُوقفه المنصّة؟ — ويُقرأ من بابٍ واحد (`AccountingPolicies::killed`)، لا قارئَ ثانٍ.
+     *
+     * وصار إيقافًا وحده (الموجز U §5): التشغيلُ لكلّ متجرٍ سياستُه المحاسبيّة
+     * (`CustomerInvoiceEdits::on`) — مطفأةٌ حتى يعتمدها المحاسب ويشغّلها صاحبُ النشاط.
+     */
     public static function on(): bool
     {
-        try {
-            return self::row()?->value !== '0';
-        } catch (\Throwable $e) {
-            report($e);
-
-            return false;
-        }
+        return ! AccountingPolicies::killed(CustomerInvoiceEdits::POLICY);
     }
 
     /** ‏ما يُقال لمن أراد التعديل والمفتاحُ مطفأ */

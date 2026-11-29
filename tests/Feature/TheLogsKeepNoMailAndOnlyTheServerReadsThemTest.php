@@ -100,11 +100,11 @@ class TheLogsKeepNoMailAndOnlyTheServerReadsThemTest extends TestCase
 
         [$items, $warnings] = $this->split($this->preflight());
 
-        $this->assertStringContainsString('! البريد مطفأ: لا يُرسَل بريد، ولا يَعِد النظام بإرساله', $items);
+        $this->assertStringContainsString('! البريد غير مفعّل بقرارٍ مقصود، لا بعطل: لا يُرسَل بريد، ولا يَعِد النظام بإرساله', $items);
         $this->assertStringNotContainsString('✗ البريد', $items);
         // ‏‏والنصّ القديم وصفَ عطلًا لم يعد موجودًا
         $this->assertStringNotContainsString('«أرسلنا» ولا يُرسل', $items.$warnings);
-        $this->assertStringContainsString('البريد مطفأ (MAIL_MAILER=log)', $warnings);
+        $this->assertStringContainsString('البريد غير مفعّل بقرارٍ مقصود (MAIL_MAILER=log)، وليس عطلًا يُصلَح', $warnings);
         $this->assertStringContainsString('docs/EMAIL_DELIVERY_STUDY.md', $warnings);
     }
 
@@ -126,7 +126,7 @@ class TheLogsKeepNoMailAndOnlyTheServerReadsThemTest extends TestCase
         $this->assertStringContainsString('✗ البريد يصل فعلًا', $items);
         $this->assertStringContainsString('مُرسِل البريد (smtp) مضبوطٌ ناقصًا', $items);
         $this->assertStringNotContainsString('مضبوطٌ ناقصًا', $warnings);
-        $this->assertStringNotContainsString('البريد مطفأ', $items.$warnings);
+        $this->assertStringNotContainsString('بقرارٍ مقصود', $items.$warnings);
     }
 
     public function test_a_real_mailer_still_reads_as_mail_that_arrives(): void
@@ -219,5 +219,64 @@ class TheLogsKeepNoMailAndOnlyTheServerReadsThemTest extends TestCase
             clearstatcache();
             $this->assertSame('640', decoct(fileperms($files[0]) & 0777), "قناة {$name}: ".basename($files[0]));
         }
+    }
+
+    public function test_the_permission_holds_whatever_umask_the_writing_process_has(): void
+    {
+        // ‏‏php-fpm بـ022، وcron والطابور قد يكونان بـ002 — فكان الملفّ 644 أو 664 بحسب من أنشأه
+        foreach ([0022, 0002, 0000] as $mask) {
+            $file = $this->dir.'/umask-'.decoct($mask).'.log';
+            config(['logging.channels.single.path' => $file, 'logging.channels.single.level' => 'debug']);
+            Log::forgetChannel('single');
+
+            $old = umask($mask);
+            try {
+                Log::channel('single')->error('مجسّ umask');
+            } finally {
+                umask($old);
+            }
+
+            clearstatcache();
+            $this->assertSame('640', decoct(fileperms($file) & 0777), 'umask '.decoct($mask));
+        }
+    }
+
+    public function test_todays_file_already_open_to_everyone_is_closed_at_its_next_line(): void
+    {
+        // ‏‏ملفّ اليوم قائمٌ بإذن 664 قبل النشر — يُصحَّح عند أوّل سطرٍ بعده، بلا أمرٍ على الخادم
+        $file = $this->dir.'/laravel.log';
+        file_put_contents($file, "سطرٌ قديم\n");
+        chmod($file, 0664);
+        config(['logging.channels.single.path' => $file, 'logging.channels.single.level' => 'debug']);
+        Log::forgetChannel('single');
+
+        Log::channel('single')->error('أوّل سطرٍ بعد النشر');
+
+        clearstatcache();
+        $this->assertSame('640', decoct(fileperms($file) & 0777));
+        $this->assertStringStartsWith("سطرٌ قديم\n", (string) file_get_contents($file));
+    }
+
+    public function test_daily_rotation_still_removes_old_days_and_the_new_day_is_closed(): void
+    {
+        $base = $this->dir.'/laravel.log';
+        foreach (['2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04'] as $i => $day) {
+            $old = $this->dir."/laravel-{$day}.log";
+            file_put_contents($old, "يوم {$day}\n");
+            chmod($old, 0640);
+            touch($old, strtotime($day));
+        }
+        config(['logging.channels.daily.path' => $base, 'logging.channels.daily.level' => 'debug', 'logging.channels.daily.days' => 2]);
+        Log::forgetChannel('daily');
+
+        Log::channel('daily')->error('يومٌ جديد');
+        Log::forgetChannel('daily'); // ‏‏الإغلاق يُجري التدوير
+
+        $left = array_map('basename', glob($this->dir.'/laravel-*.log') ?: []);
+        sort($left);
+        $this->assertCount(2, $left, implode('، ', $left));
+        $this->assertContains('laravel-'.now()->format('Y-m-d').'.log', $left);
+        clearstatcache();
+        $this->assertSame('640', decoct(fileperms($this->dir.'/laravel-'.now()->format('Y-m-d').'.log') & 0777));
     }
 }

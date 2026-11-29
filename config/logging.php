@@ -71,6 +71,8 @@ return [
              * فتح الملفّ (`@chmod`): ملفُّ اليوم يُصحَّح عند أوّل سطر، وما قبله يبقى كما هو.
              */
             'permission' => 0640,
+            // ‏‏ولا سرَّ في السطر مهما كان مستواه (`App\Logging\RedactSecretsInLogs`)
+            'tap' => [App\Logging\RedactSecretsInLogs::class],
             'replace_placeholders' => true,
         ],
 
@@ -80,6 +82,7 @@ return [
             'level' => env('LOG_LEVEL', 'debug'),
             'days' => env('LOG_DAILY_DAYS', 14),
             'permission' => 0640, // ‏‏كـsingle أعلاه
+            'tap' => [App\Logging\RedactSecretsInLogs::class],
             'replace_placeholders' => true,
         ],
 
@@ -92,6 +95,7 @@ return [
             'level' => env('IMAGES_LOG_LEVEL', 'notice'),
             'days' => env('LOG_DAILY_DAYS', 14),
             'permission' => 0640, // ‏‏كـsingle أعلاه
+            'tap' => [App\Logging\RedactSecretsInLogs::class],
             'replace_placeholders' => true,
         ],
 

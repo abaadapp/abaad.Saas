@@ -179,6 +179,44 @@ class BoutiqueActionsKeepEveryoneWhereTheyWereTest extends TestCase
         }
     }
 
+    public function test_a_legacy_list_inherits_each_key_from_exactly_its_own_source(): void
+    {
+        foreach ([null, '', '2026-12'] as $known) {
+            foreach ($this->everyone() as [$role, $list]) {
+                $u = $this->user($role, $list, $known);
+                $who = $role.' '.json_encode($list).' ('.var_export($known, true).')';
+
+                $this->assertSame($u->allows('products'), $u->may(Permissions::BOUTIQUE_VIEW), 'العرض '.$who);
+                $this->assertSame($u->allows('products'), $u->may(Permissions::BOUTIQUE_PRODUCTS), 'الربط '.$who);
+                foreach ([Permissions::BOUTIQUE_MANAGE, Permissions::BOUTIQUE_TERMS, Permissions::BOUTIQUE_DUES, Permissions::BOUTIQUE_RETURNS] as $action) {
+                    $this->assertSame($u->allows('expenses'), $u->may($action), $action.' '.$who);
+                }
+                $this->assertSame($u->may(Permissions::INVOICE_APPROVE), $u->may(Permissions::BOUTIQUE_SETTLE), 'الإصدار '.$who);
+                $this->assertSame($u->may(Permissions::INVOICE_PAY), $u->may(Permissions::BOUTIQUE_PAY), 'السداد '.$who);
+            }
+        }
+    }
+
+    public function test_a_list_saved_after_does_not_inherit_settle_or_pay_from_the_voucher_actions(): void
+    {
+        $u = $this->user('sales', ['dashboard', 'products', 'expenses', Permissions::INVOICE_APPROVE, Permissions::INVOICE_PAY], Permissions::ACTIONS_VERSION);
+
+        $this->assertTrue($u->may(Permissions::INVOICE_APPROVE));
+        $this->assertFalse($u->may(Permissions::BOUTIQUE_SETTLE), 'ورث الإصدار بعد الحفظ');
+        $this->assertFalse($u->may(Permissions::BOUTIQUE_PAY), 'ورث السداد بعد الحفظ');
+        foreach (Permissions::BOUTIQUE_ACTIONS as $action) {
+            $this->assertFalse($u->may($action), $action);
+        }
+    }
+
+    public function test_the_sales_pages_need_the_view_action_besides_the_dues(): void
+    {
+        $u = $this->user('sales', ['dashboard', 'products', Permissions::BOUTIQUE_DUES], Permissions::ACTIONS_VERSION);
+
+        $this->actingAs($this->fresh($u))->getJson(route('admin.boutiques.sales.summary'))->assertForbidden();
+        $this->actingAs($this->fresh($u))->getJson(route('admin.boutiques.sales'))->assertForbidden();
+    }
+
     public function test_the_owner_keeps_everything(): void
     {
         foreach ($this->after($this->owner) as $op => $allowed) {

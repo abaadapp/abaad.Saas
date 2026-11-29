@@ -87,9 +87,11 @@ interface Props {
 
 export default function ExpensesIndex() {
     const { expenses, pagination, types, accountOptions, filters, sorts, totalAmount, totalCount, unpaidAmount, unpaidCount,
-        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, monthCount, months, today, branches, period, context } =
+        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, monthCount, months, today, branches, period, context, auth } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // حذفُ المصروف فعلٌ باسمه — كما يقبله الخادم (`may:expense.delete`)
+    const mayDelete = (auth?.mayActions ?? []).includes('expense.delete');
     const currency = context!.currency;
     const m = (v: number) => money(v, currency);
 
@@ -290,9 +292,9 @@ export default function ExpensesIndex() {
             align: 'end',
             cell: (e) => (
                 <RowActions
-                    destroy={e.correction.crosses ? undefined : { url: route('admin.expenses.destroy', e.id), message: 'حذف هذا المصروف؟' }}
+                    destroy={e.correction.crosses || !mayDelete ? undefined : { url: route('admin.expenses.destroy', e.id), message: 'حذف هذا المصروف؟' }}
                     extra={[
-                        ...(e.correction.crosses
+                        ...(e.correction.crosses && mayDelete
                             ? [{ label: 'حذف…', icon: <Trash2 className="size-4" />, danger: true, onSelect: () => openDelete(e) }]
                             : []),
                         {

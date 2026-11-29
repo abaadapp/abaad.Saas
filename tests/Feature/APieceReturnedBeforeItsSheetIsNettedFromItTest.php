@@ -27,6 +27,7 @@ use App\Models\Setting;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Support\BilledOrderCancel;
+use App\Support\BoutiqueHolds;
 use App\Support\BoutiqueMoney;
 use App\Support\BoutiqueMovements;
 use App\Support\BoutiquePartialReturns;
@@ -316,6 +317,32 @@ class APieceReturnedBeforeItsSheetIsNettedFromItTest extends TestCase
         $this->assertSame([(int) $sheet->id, 1], [(int) $row->fresh()->boutique_settlement_id, BoutiqueReturnNetting::where('boutique_settlement_id', $second->id)->count() + 1]);
     }
 
+    public function test_a_netting_stamped_between_reading_and_stamping_refuses_the_whole_sheet(): void
+    {
+        $this->on();
+        $invoice = $this->billed([['bag', 2]]);
+        $this->giveBack($invoice, 'bag', 1, ['back' => 1]);
+        $row = BoutiqueReturnNetting::sole();
+
+        // يدٌ أخرى تختمه بين قراءة الورقة صفوفَها وختمها — فلا يُختم مرّتين ولا تصدر الورقة بلا ختمه
+        $done = false;
+        DB::listen(function ($q) use (&$done, $row) {
+            if (! $done && str_contains($q->sql, 'boutique_return_nettings') && str_starts_with(strtolower(ltrim($q->sql)), 'select "id"')) {
+                $done = true;
+                DB::table('boutique_return_nettings')->where('id', $row->id)->update(['boutique_settlement_id' => 424242]); // رقمٌ مقصود: ورقةٌ أخرى ختمته
+            }
+        });
+
+        try {
+            $this->sheet($this->lama);
+            $this->fail('صدرت ورقةٌ ختمت ما ختمته غيرُها');
+        } catch (SettlementRefused) {
+        }
+        $this->assertTrue($done);
+        $this->assertSame(0, BoutiqueSettlement::count());
+        $this->assertSame([BoutiqueReturnNetting::NETTING, null], [$row->fresh()->status, $row->fresh()->boutique_settlement_id]);
+    }
+
     public function test_one_then_the_rest_before_the_sheet_leave_nothing_of_that_line_and_add_up_to_the_baisa(): void
     {
         $this->on();
@@ -358,13 +385,17 @@ class APieceReturnedBeforeItsSheetIsNettedFromItTest extends TestCase
 
         $this->giveBack($invoice, 'ring', 1, ['back' => 1]);
         // وباقي الفاتورة يُحصَّل: بالسياسة لا تحمل الورقةُ ما لم يكتمل تحصيلُه
-        CustomerPayments::record($this->shop->id, $this->hotel, 24, ['method' => 'نقدي'], [$invoice->id => 24]);
+        $payment = CustomerPayments::record($this->shop->id, $this->hotel, 24, ['method' => 'نقدي'], [$invoice->id => 24]);
 
         // خاتمان بيعا باثني عشر: الإجماليُّ ٢٤، والمتّفقُ عليه ١٠ × ٢ = ٢٠ وفرقُه ٤ للمتجر، والعمولةُ ٤، وللبوتيك ١٦
         $line = collect($this->statement($this->lama)['lines'])->firstWhere('name', 'خاتم');
         $this->assertSame([2.0, 24.0, 4.0, 4.0, 16.0], [$line['quantity'], $line['gross'], $line['adjustment'], $line['commission'], $line['net']]);
         $sheet = $this->sheet($this->lama);
         $this->assertSame([24.0, 4.0, 4.0, 16.0], [(float) $sheet->gross, (float) $sheet->adjustment, (float) $sheet->commission, (float) $sheet->net]);
+
+        // وأُلغي التحصيلُ بعد الورقة: يُعلَّق ما حملته منه وحده — لا ما رُدّ قبلها (`BoutiqueHolds`)
+        CustomerPayments::cancel($payment, 'خطأ في التحصيل');
+        $this->assertSame(16.0, BoutiqueHolds::heldOn($sheet->id));
     }
 
     /* ═══ بندٌ له لقطةٌ في فاتورته (#278): يعكسه #271، لا يُخصم هنا ═══ */

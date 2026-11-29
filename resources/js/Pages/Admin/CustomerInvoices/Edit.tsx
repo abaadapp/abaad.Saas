@@ -1060,7 +1060,7 @@ function DocumentRow({ kind, doc, date, m }: { kind: 'credit' | 'debit'; doc: Pl
                 </span>
             </p>
             <p className="text-[12px] text-[#6b7280]">
-                {t('قبل الضريبة')} <span dir="ltr">{m(doc.net)}</span> · {t('الضريبة')} <span dir="ltr">{m(doc.tax)}</span> · {t('بتاريخ')} <span dir="ltr">{date ?? '—'}</span>
+                {t('قبل الضريبة')} <span dir="ltr" className="whitespace-nowrap">{m(doc.net)}</span> · {t('الضريبة')} <span dir="ltr" className="whitespace-nowrap">{m(doc.tax)}</span> · {t('بتاريخ')} <span dir="ltr" className="whitespace-nowrap">{date ?? '—'}</span>
             </p>
             <ul className="mt-1 space-y-0.5 text-[12px] text-[#4b4b4b]">
                 {doc.lines.map((l, i) => (

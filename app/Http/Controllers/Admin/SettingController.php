@@ -9,12 +9,13 @@ use App\Models\Setting;
 use App\Support\Activity;
 use App\Support\Demo;
 use App\Support\FinancialCorrections;
-use App\Support\Permissions;
 use App\Support\InvoiceBranding;
+use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 class SettingController extends Controller
 {
@@ -348,6 +349,22 @@ class SettingController extends Controller
         $data = $validator->validated();
 
         $bid = auth()->user()->business_id ?? Demo::bid();
+
+        /*
+         * ═══ وتاريخا الإقفال فعلٌ باسمه (`Permissions::BOOKS_CLOSE`) ═══
+         *
+         * الشاشةُ ترسل حقولَ قسمها كلَّها في كلّ حفظة، فمن يحفظ نسبةَ الضريبة يرسل
+         * التاريخين كما هما. فيُسأل الفعلُ حين يتغيّر أحدُهما وحده — لا كلّما حُفظت
+         * الإعدادات — ويُردّ الحفظُ كلُّه بسببه، فلا يُكتب نصفُه.
+         */
+        if (! auth()->user()?->may(Permissions::BOOKS_CLOSE)) {
+            foreach (['books_closed_through', 'vat_filed_through'] as $key) {
+                $was = (string) (Setting::where('business_id', $bid)->where('key', $key)->value('value') ?? '');
+                if (array_key_exists($key, $data) && (string) ($data[$key] ?? '') !== $was) {
+                    throw ValidationException::withMessages([$key => __('ليس لديك صلاحية إقفال الدفاتر وتاريخ آخر إقرار — يبقى التاريخ كما هو.')]);
+                }
+            }
+        }
 
         if ($refused = $this->dualApprovalRefusal((int) $bid, $data)) {
             return back()

@@ -20,6 +20,7 @@ use App\Support\Ledger;
 use App\Support\Receivables;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -43,6 +44,7 @@ use Tests\TestCase;
 class AStopSwitchHaltsCorrectionsAndKeepsWhatWasIssuedTest extends TestCase
 {
     use RefreshDatabase;
+    use TurnsOnAccountingPolicies;
 
     private Business $shop;
 
@@ -79,6 +81,9 @@ class AStopSwitchHaltsCorrectionsAndKeepsWhatWasIssuedTest extends TestCase
             'business_id' => $this->shop->id, 'name' => 'وزارة الثقافة', 'phone' => '91234567', 'allow_credit_sales' => true,
         ]);
         $this->actingAs($this->owner);
+
+        // تصحيحُ الفواتير سياسةٌ محاسبيّة مطفأةٌ افتراضًا — يختبرها هذا الملفُّ مشغّلةً لمتاجره (`CustomerInvoiceEdits::POLICY`)
+        $this->turnOnPolicy(\App\Models\Business::pluck('id')->all(), \App\Support\CustomerInvoiceEdits::POLICY);
     }
 
     protected function tearDown(): void

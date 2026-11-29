@@ -174,6 +174,8 @@ class PageController extends Controller
 
         return Inertia::render('Admin/Products/Edit', [
             'product' => $product,
+            // وكميّةُ صنفٍ قائمٍ تسويةُ مخزون — تُقرأ ولا تُحرَّر لمن لا يملكها (`ProductController::update`)
+            'mayAdjustStock' => (bool) auth()->user()?->may(Permissions::STOCK_ADJUST),
             'categories' => Demo::categories(),
             /*
              * والوصفان من الصفّ نفسه — لا من `Demo::products` ولا وصفَ فيها.
@@ -1229,6 +1231,8 @@ class PageController extends Controller
              * في الشهر مرّة — والقاعدةُ هنا قاعدةُ `activity` و`trash`
              * نفسُها: ما يُقرأ من القاعدة يُطلب بقسمه.
              */
+            // والسياساتُ المحاسبيّة الجديدة لمن يملك تبديلَها وحده — وإلّا قائمةٌ فارغة
+            'policies' => ['accountingPolicies' => \App\Support\AccountingPolicies::panel((int) Demo::bid(), $request->user())],
             'backup' => [
                 'archive' => BusinessArchiveController::panel(Demo::bid(), $request->user()),
                 // وآخرُ نسخةٍ على الخادم وتكرارُها — من القرص لا من القاعدة

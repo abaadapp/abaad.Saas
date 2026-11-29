@@ -151,7 +151,8 @@ class ANewEmployeeIsNotBornWithTheWordPasswordTest extends TestCase
         $this->actingAs($this->owner)->get(route('admin.employees.edit', $clerk->id))
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('employee.role_permissions', [...Permissions::roleGrants('inventory'), 'purchase.delete', 'stock.adjust', 'stock.count']));
+                // ومعها ربطُ أصناف البوتيك (2027-01): كان يفعله بـ«المنتجات» في دوره — والعرضُ في دوره أصلًا
+                ->where('employee.role_permissions', [...Permissions::roleGrants('inventory'), 'purchase.delete', 'stock.adjust', 'stock.count', 'boutique.products']));
 
         $clerk->forceFill(['permissions_known' => Permissions::ACTIONS_VERSION])->save();
 

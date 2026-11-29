@@ -46,10 +46,20 @@ class BoutiqueController extends Controller
         return $business;
     }
 
-    /** حارسُ المال: القراءةُ لمن قسمُه المصروفات — والإصدارُ والسدادُ بإذنيهما (`BoutiqueAccess`) */
+    /** حارسُ المال: الكشوفُ والإصدارُ والسدادُ وقرارُ المرتجع — كلٌّ بفعله (`BoutiqueAccess`) */
     private function money(string $act = 'read'): void
     {
         abort_unless(BoutiqueAccess::{$act}(auth()->user()), 403, __('ليس لديك صلاحية على مال البوتيكات.'));
+    }
+
+    /**
+     * حارسُ العمليّة على الشاشة: العرضُ والإدارةُ والشروطُ والربط — كلٌّ بفعله (`BoutiqueAccess`).
+     *
+     * على الخادم لا في الزرّ: من لم يُمنح الفعلَ يُردّ ولو أرسل الطلبَ بنفسه.
+     */
+    private function may(string $act): void
+    {
+        abort_unless(BoutiqueAccess::{$act}(auth()->user()), 403, __('ليس لديك صلاحية على هذه العملية في البوتيكات.'));
     }
 
     private function find(int $id): Boutique
@@ -62,7 +72,9 @@ class BoutiqueController extends Controller
     public function index()
     {
         $business = $this->shop();
-        $seesMoney = BoutiqueAccess::read(auth()->user());
+        $this->may('view');
+        $user = auth()->user();
+        $seesMoney = BoutiqueAccess::read($user);
         $period = Boutiques::period(request()->query('period'));
 
         /*
@@ -117,6 +129,15 @@ class BoutiqueController extends Controller
         return Inertia::render('Admin/Boutiques/Index', [
             'boutiques' => $rows,
             'canSeeMoney' => $seesMoney,
+            /*
+             * وما يُرسم من أزرار — من السؤال نفسِه الذي يسأله الخادم (`BoutiqueAccess`).
+             *
+             * ونافذةُ البوتيك تحمل النسبةَ والشرطَ والملاحظات: لا تُفتح لتعديلٍ إلّا لمن
+             * يقرأ ما فيها — فحقلٌ لم يصله لا يُرسَل فارغًا فيُمحى.
+             */
+            'canCreate' => BoutiqueAccess::manage($user) && BoutiqueAccess::terms($user),
+            'canEdit' => BoutiqueAccess::manage($user) && $seesMoney,
+            'canTerms' => BoutiqueAccess::terms($user),
             'period' => $period,
             'periods' => $this->periodOptions(),
         ]);
@@ -127,6 +148,7 @@ class BoutiqueController extends Controller
     public function show(int $id)
     {
         $business = $this->shop();
+        $this->may('view');
         $boutique = $this->find($id);
         $period = Boutiques::period(request()->query('period'));
         $user = auth()->user();
@@ -162,6 +184,8 @@ class BoutiqueController extends Controller
             'canSeeMoney' => $seesMoney,
             'canIssue' => BoutiqueAccess::issue($user),
             'canPay' => BoutiqueAccess::pay($user),
+            // والربطُ والنزعُ فعلُهما — يُردّ على الخادم لمن لم يُمنحه (`attach`)
+            'canAttach' => BoutiqueAccess::products($user),
             'statement' => $statement,
             /*
              * «مبيعات البوتيك وفواتيره» لصاحب المتجر ومن أذن له بالمال وحده
@@ -242,6 +266,7 @@ class BoutiqueController extends Controller
     private function salesShop(): Business
     {
         $business = $this->shop();
+        $this->may('view');
         abort_unless(BoutiqueSales::mayRead(auth()->user()), 403);
 
         return $business;
@@ -289,8 +314,12 @@ class BoutiqueController extends Controller
 
     public function store(Request $request)
     {
-        // النسبةُ والاتّفاقيةُ مالٌ: لمن يقرأه (`BoutiqueAccess`)
-        $this->money();
+        /*
+         * الإنشاءُ إدارةٌ، ونسبةُ العمولة وشرطُ المرتجع فيه شروطٌ: يُسألان معًا —
+         * فلا يولد بوتيكٌ بنسبةٍ كتبها من لا يُغيّرها.
+         */
+        $this->may('manage');
+        $this->may('terms');
         $business = $this->shop();
 
         Boutique::create($this->validated($request) + ['business_id' => $business->id]);
@@ -300,10 +329,10 @@ class BoutiqueController extends Controller
 
     public function update(Request $request, int $id)
     {
-        // النسبةُ والاتّفاقيةُ مالٌ: لمن يقرأه (`BoutiqueAccess`)
-        $this->money();
+        $this->may('manage');
         $this->shop();
         $boutique = $this->find($id);
+        $user = auth()->user();
 
         /*
          * ═══ والنسبةُ تتغيّر لِما يأتي لا لِما مضى ═══
@@ -313,7 +342,24 @@ class BoutiqueController extends Controller
          * ومحروس — انظر ترويسة الهجرة.
          */
         $before = [$boutique->returns_terms, $boutique->returns_terms_ref];
-        $boutique->update($this->validated($request));
+        $data = $this->validated($request, BoutiqueAccess::terms($user));
+
+        /*
+         * ═══ والشروطُ فعلُها ═══
+         *
+         * من يُدير البوتيكَ بلا «تغيير نسبة العمولة» يُعدّل اسمَه وهاتفه وحاله —
+         * ويُرسل النسبةَ والشرطَ كما هما أو لا يُرسلهما. وقيمةٌ تختلف عمّا حُفظ تُردّ.
+         * والملاحظاتُ لا تبلغ من لا يقرأ الكشوف، فلا تُكتب منه: حقلٌ لم يصله لا يُمحى بفراغه.
+         */
+        if (! BoutiqueAccess::terms($user)) {
+            abort_if($this->changesTerms($request, $boutique), 403, __('ليس لديك صلاحية على هذه العملية في البوتيكات.'));
+            unset($data['commission_rate'], $data['returns_terms'], $data['returns_terms_ref']);
+        }
+        if (! BoutiqueAccess::read($user)) {
+            unset($data['notes']);
+        }
+
+        $boutique->update($data);
 
         // وشرطُ المرتجع يحسم مَن يتحمّل — فمن غيّره ومتى يُقرأ في السجلّ
         if ($before !== [$boutique->returns_terms, $boutique->returns_terms_ref]) {
@@ -332,8 +378,7 @@ class BoutiqueController extends Controller
      */
     public function destroy(int $id)
     {
-        // النسبةُ والاتّفاقيةُ مالٌ: لمن يقرأه (`BoutiqueAccess`)
-        $this->money();
+        $this->may('manage');
         $this->shop();
         $boutique = $this->find($id);
 
@@ -422,9 +467,10 @@ class BoutiqueController extends Controller
      */
     public function reviewReturn(Request $request, int $id)
     {
+        // قرارٌ يحرّك المستحقَّ أو المطالبة — بفعله لا بالقراءة (`BoutiqueAccess::decide`)
+        $this->money('decide');
         $business = $this->shop();
         $boutique = $this->find($id);
-        abort_unless(auth()->user()?->allows('expenses'), 403);
 
         $data = $request->validate([
             'note' => ['required', 'integer'],
@@ -449,7 +495,6 @@ class BoutiqueController extends Controller
         $this->money('pay');
         $business = $this->shop();
         $boutique = $this->find($id);
-        abort_unless(auth()->user()?->allows('expenses'), 403);
 
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'gt:0', 'max:1000000'],
@@ -472,7 +517,6 @@ class BoutiqueController extends Controller
         $this->money('pay');
         $business = $this->shop();
         $boutique = $this->find($id);
-        abort_unless(auth()->user()?->allows('expenses'), 403);
 
         $data = $request->validate(['settlement' => ['required', 'integer']]);
         $target = BoutiqueSettlement::where('business_id', $business->id)->where('boutique_id', $boutique->id)->findOrFail($data['settlement']);
@@ -524,7 +568,7 @@ class BoutiqueController extends Controller
             'open' => round(BoutiqueReturns::claims($businessId, (int) $boutique->id)->sum(fn ($c) => BoutiqueReturns::remaining($c)), 3),
             'review' => $notes->where('status', BoutiqueReturn::REVIEW)->count(),
             'targets' => $targets,
-            'can_decide' => (bool) auth()->user()?->allows('expenses'),
+            'can_decide' => BoutiqueAccess::decide(auth()->user()),
             // والاستلامُ والمقاصّةُ مالٌ: بإذن السداد لا بالقراءة
             'can_receive' => BoutiqueAccess::pay(auth()->user()),
         ];
@@ -562,6 +606,9 @@ class BoutiqueController extends Controller
     public function attach(Request $request, int $id)
     {
         $business = $this->shop();
+        // من الشاشة: يراها، ويُسند ويَنزع بفعله (`BoutiqueAccess::products`)
+        $this->may('view');
+        $this->may('products');
         $boutique = $this->find($id);
 
         $data = $request->validate([
@@ -722,8 +769,29 @@ class BoutiqueController extends Controller
         return $out;
     }
 
+    /**
+     * أتغيّرت النسبةُ أو شرطُ المرتجع عمّا حُفظ؟ — لمن لا يملك فعلَ الشروط.
+     *
+     * حقلٌ لم يُرسَل لم يتغيّر. والنسبةُ تُقارَن رقمًا بثلاث خانات، والشرطُ نصًّا بعد التقليم
+     * — والفراغُ هو «غير موثَّق» نفسُه.
+     */
+    private function changesTerms(Request $request, Boutique $boutique): bool
+    {
+        if ($request->has('commission_rate') && round((float) $request->input('commission_rate'), 3) !== round((float) $boutique->commission_rate, 3)) {
+            return true;
+        }
+
+        foreach (['returns_terms', 'returns_terms_ref'] as $field) {
+            if ($request->has($field) && trim((string) $request->input($field)) !== trim((string) $boutique->{$field})) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** @return array<string, mixed> */
-    private function validated(Request $request): array
+    private function validated(Request $request, bool $terms = true): array
     {
         return $request->validate([
             'name' => ['required', 'string', 'max:120'],
@@ -737,7 +805,8 @@ class BoutiqueController extends Controller
              * سالبًا — دَينًا على البوتيك لا له. وهو رقمٌ يُكتب سهوًا
              * (١٢٠ بدل ١٢) ولا يُكتشف إلّا في كشف آخر الشهر.
              */
-            'commission_rate' => ['required', 'numeric', 'min:0', 'max:100'],
+            // ومن لا يملك فعلَ الشروط لا يُطلب منه رقمٌ لا يغيّره (`update`)
+            'commission_rate' => [$terms ? 'required' : 'nullable', 'numeric', 'min:0', 'max:100'],
             'active' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:2000'],
             /*

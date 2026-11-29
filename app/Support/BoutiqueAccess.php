@@ -21,25 +21,64 @@ use App\Models\User;
  *   السداد والاسترداد والاستلام والمقاصّة — «سداد سندات الموردين»: مالٌ يخرج أو يدخل.
  *     ومنه سدادُ مصروف الورقة من شاشة «المصروفات» (`ExpenseController::markPaid`).
  *
- * ولا يُفهم من القراءة إصدارٌ ولا من الإصدار سداد. ولا مفتاحَ جديدٌ هنا: الثلاثةُ
- * قائمةٌ في `Permissions`، والمالكُ والمديرُ يملكانها، ومن خُصّصت صلاحيّاتُه يدويًّا
- * يُعطاها بالاسم.
+ * ولا يُفهم من القراءة إصدارٌ ولا من الإصدار سداد.
+ *
+ * ═══ وثمانيةُ أفعالٍ بأسمائها (2027-01) ═══
+ *
+ * ثمّ صار لكلّ عمليّةٍ فعلُها في `Permissions::BOUTIQUE_ACTIONS`: الشاشة، والإنشاءُ
+ * والتعديلُ والأرشفة، والنسبةُ والسعرُ المتّفق عليه، والربط، والكشوف، والإصدار، والسداد،
+ * وقرارُ المرتجع. ومن حُفظت صلاحياتُه قبلها يرثها من الأقسام والأفعال التي كانت تفتحها
+ * (`INHERITED_FROM_SECTIONS`) — فيبقى على ما كان بابًا بباب. ومن يُحفظ بعدها لا يمنحه
+ * «المصروفات» ولا «المنتجات» وحدهما شيئًا منها: يمنحها صاحبُ النشاط بالاسم.
+ *
+ * والسؤالُ هنا وحده — كلُّ بابٍ وكلُّ زرٍّ يقرأ دالّةً من هذه، فلا يفترقان.
  */
 final class BoutiqueAccess
 {
+    /** الشاشةُ وأصنافُ كلّ بوتيك — بلا مال */
+    public static function view(?User $user): bool
+    {
+        return $user !== null && $user->may(Permissions::BOUTIQUE_VIEW);
+    }
+
+    /** الإنشاءُ وتعديلُ البيانات والإيقافُ والأرشفةُ والحذف — على الشاشة */
+    public static function manage(?User $user): bool
+    {
+        return self::view($user) && $user->may(Permissions::BOUTIQUE_MANAGE);
+    }
+
+    /** نسبةُ العمولة والسعرُ المتّفق عليه وشرطُ المرتجع — مالٌ يسري على ما يُباع بعده */
+    public static function terms(?User $user): bool
+    {
+        return self::view($user) && $user->may(Permissions::BOUTIQUE_TERMS);
+    }
+
+    /** إسنادُ صنفٍ إلى بوتيكٍ ونزعُه — من شاشته أو من نموذج المنتج */
+    public static function products(?User $user): bool
+    {
+        return $user !== null && $user->may(Permissions::BOUTIQUE_PRODUCTS);
+    }
+
+    /** الكشوفُ والمستحقّاتُ والأوراق، والعمولةُ والصافي حيث تُقرأ */
     public static function read(?User $user): bool
     {
-        return $user !== null && $user->allows('expenses');
+        return $user !== null && $user->may(Permissions::BOUTIQUE_DUES);
     }
 
     public static function issue(?User $user): bool
     {
-        return self::read($user) && $user->may(Permissions::INVOICE_APPROVE);
+        return self::read($user) && $user->may(Permissions::BOUTIQUE_SETTLE);
     }
 
     public static function pay(?User $user): bool
     {
-        return self::read($user) && $user->may(Permissions::INVOICE_PAY);
+        return self::read($user) && $user->may(Permissions::BOUTIQUE_PAY);
+    }
+
+    /** من يتحمّل مرتجعًا بعد ورقته — يحرّك المستحقَّ أو المطالبة */
+    public static function decide(?User $user): bool
+    {
+        return self::read($user) && $user->may(Permissions::BOUTIQUE_RETURNS);
     }
 
     /**

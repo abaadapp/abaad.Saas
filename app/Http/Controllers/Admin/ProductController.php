@@ -63,6 +63,24 @@ class ProductController extends Controller
         return ['nullable', 'integer', Rule::exists('boutiques', 'id')->where('business_id', $this->bid())];
     }
 
+    /**
+     * من يُسند الصنفَ إلى بوتيك أو ينزعه منه — بفعله (`Permissions::BOUTIQUE_PRODUCTS`).
+     *
+     * يغيّر لمن يُستحقّ ثمنُ ما يُباع بعده، فلا يكفيه قسمُ «المنتجات». وحفظةٌ تُبقي
+     * الصنفَ على صاحبه تمرّ لكلّ أحد: من يُصحّح سعرًا لا يُسأل عن بوتيكٍ لم يمسّه.
+     */
+    private function assertMayAssignBoutique(mixed $before, mixed $after): void
+    {
+        $from = $before === null || $before === '' ? null : (int) $before;
+        $to = $after === null || $after === '' ? null : (int) $after;
+
+        if ($from !== $to && ! \App\Support\BoutiqueAccess::products(auth()->user())) {
+            throw ValidationException::withMessages([
+                'boutique_id' => __('ليس لديك صلاحية ربط المنتجات بالبوتيك أو فكّها.'),
+            ]);
+        }
+    }
+
     private function categoryRule(): array
     {
         return ['nullable', 'integer', Rule::exists('categories', 'id')->where('business_id', $this->bid())];
@@ -305,6 +323,9 @@ class ProductController extends Controller
         $composition = $data['composition'] ?? [];
         unset($data['composition']);
 
+        // وإسنادُ صنفٍ جديد إلى بوتيكٍ فعلُه — لا يُمنح بقسم «المنتجات» وحده (`BoutiqueAccess::products`)
+        $this->assertMayAssignBoutique(null, $data['boutique_id'] ?? null);
+
         /*
          * والصورُ بترتيبها: الرئيسيةُ أوّلًا ثمّ المعرض — كما تقرؤها الشاشاتُ كلُّها.
          *
@@ -508,6 +529,10 @@ class ProductController extends Controller
              */
         ], ['category_id.exists' => __('قسم غير معروف')]);
         $data['name_en'] = $data['name_en'] ?? null;
+        // ونقلُ الصنف بين المحلّ وبوتيكٍ فعلُه — وحفظةٌ تُبقيه حيث هو لا تُسأل
+        if (array_key_exists('boutique_id', $data)) {
+            $this->assertMayAssignBoutique($product->boutique_id, $data['boutique_id']);
+        }
         /*
          * ولا يُوقَظ صنفٌ أُوقف بحفظةٍ لم تُرسله — كالعرض والربط سواء.
          *

@@ -162,7 +162,8 @@ export default function CorrectionRequests({
                         )}
                         {(r.summary.documents?.credit || r.summary.documents?.debit) && (
                             <p className="text-[12px] text-[#4b4b4b]" data-testid="correction-documents">
-                                {t('يصدر عند الاعتماد')}:{' '}
+                                {/* وما رُفض أو سُحب أو تقادم لم يُصدر شيئًا — لا يُوعَد بمستند */}
+                                {t(r.status === 'pending' ? 'يصدر عند الاعتماد' : r.status === 'approved' ? 'صدر بالاعتماد' : 'لم يصدر — كان الطلب')}:{' '}
                                 {r.summary.documents?.credit && (
                                     <span>
                                         {t('إشعار دائن')} <span dir="ltr">{m(r.summary.documents.credit.amount)}</span>

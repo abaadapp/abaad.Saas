@@ -12060,6 +12060,8 @@
     "تغيّرت الفاتورة — لم يُنفَّذ": "The invoice changed — not applied",
     "يُعكس قيد": "Reverses an entry of",
     "يصدر عند الاعتماد": "Issued on approval",
+    "صدر بالاعتماد": "Issued on approval",
+    "لم يصدر — كان الطلب": "Not issued — the request was",
     "المقبوض": "Received",
     "البديلة": "The replacement",
     "اعتماد وتنفيذ": "Approve and apply",

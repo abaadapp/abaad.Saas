@@ -285,6 +285,31 @@ class AQueuedSaleIsWrittenInTheNameOfWhoRangItTest extends TestCase
         $this->assertSame(TillTicket::UNVERIFIED, $this->order('q-forged')->attribution);
     }
 
+    /**
+     * ‏وقتُ تسليم التذكرة (`srv`) لا يُحفظ في صفّها — منه يُصحَّح فرقُ الساعة.
+     * فمن عدّله ليُقدّم بيعةً إلى ما قبل الإلغاء كسر التوقيع، فلا يُصدَّق.
+     */
+    public function test_a_ticket_whose_served_time_was_edited_is_not_believed(): void
+    {
+        $ticket = $this->ticketFor($this->ahmed);
+        $this->ahmed->update(['status' => 'معطل']);
+        $this->travel(3)->hours();
+        $soldAfter = now()->getTimestampMs();
+
+        [$v, $body, $sig] = explode('.', $ticket);
+        $claims = json_decode(base64_decode(strtr($body, '-_', '+/')), true);
+        // ‏كأنّ الجهازَ استلمها الآن: فرقُ ثلاث ساعاتٍ يُطرح فتقع البيعةُ قبل التعطيل
+        $claims['srv'] = (int) $claims['srv'] - 3 * 3600;
+        $edited = $v.'.'.rtrim(strtr(base64_encode(json_encode($claims)), '+/', '-_'), '=').'.'.$sig;
+
+        $this->replay($this->salim, 'q-edited-srv', $edited, $soldAfter, ['till_ticket_seen' => $soldAfter])->assertOk();
+
+        $order = $this->order('q-edited-srv');
+        $this->assertNull($order->user_id);
+        $this->assertSame(TillTicket::UNVERIFIED, $order->attribution);
+        $this->assertTrue(ActivityLog::where('subject_id', $order->id)->where('description', 'like', '%bad_signature%')->exists());
+    }
+
     public function test_a_sale_dated_outside_its_ticket_is_not_believed(): void
     {
         $ticket = $this->ticketFor($this->ahmed);

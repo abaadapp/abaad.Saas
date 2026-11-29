@@ -456,7 +456,7 @@ class CustomerInvoiceController extends Controller
                  * وكميّاتِها (`CustomerInvoices::returnLines`). وما رُدّ من كلّ بندٍ قبلُ لا
                  * يُرَدّ ثانيةً. والمبلغُ هنا للعرض، والخادمُ يحسبه ثانيةً عند الإصدار.
                  */
-                'return_lines' => $invoice->status === CustomerInvoice::ISSUED && InvoiceLoyalty::touches($invoice)
+                'return_lines' => $invoice->status === CustomerInvoice::ISSUED && InvoiceLoyalty::returnRulesOn((int) $invoice->business_id) && InvoiceLoyalty::touches($invoice)
                     ? (function () use ($invoice) {
                         $returned = CustomerInvoices::returnedQuantities($invoice);
 

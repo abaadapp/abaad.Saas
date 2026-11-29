@@ -186,7 +186,7 @@ export default function CustomerInvoiceShow() {
         <AdminLayout title={label}>
             <PageHeader
                 title={label}
-                subtitle={`${invoice.customer} — ${invoice.state}`}
+                subtitle={`${invoice.customer} — ${t(invoice.state)}`}
                 actions={
                     <>
                         {invoice.status === 'مسودة' && may.issue && (
@@ -292,7 +292,7 @@ export default function CustomerInvoiceShow() {
                     {/* ما يُعرَف به المستند في نظرة — والمالُ وحده في كتلته */}
                     <DocumentMeta
                         cells={[
-                            { label: 'الحالة', value: invoice.state },
+                            { label: 'الحالة', value: t(invoice.state) },
                             { label: 'الجهة', value: invoice.customer },
                             invoice.issued_at ? { label: 'تاريخ الإصدار', value: invoice.issued_at, ltr: true } : null,
                             invoice.due_at ? { label: 'الاستحقاق', value: invoice.due_at, ltr: true } : null,

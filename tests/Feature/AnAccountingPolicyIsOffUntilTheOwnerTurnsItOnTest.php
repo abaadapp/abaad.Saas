@@ -215,6 +215,25 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
         }
     }
 
+    public function test_the_owner_is_an_admin_without_a_hand_picked_list_and_a_list_holds_it_only_by_name(): void
+    {
+        // صاحبُ النشاط = دورُ «admin» بلا قائمةٍ يدويّة (`Permissions::isOwner`) — والتعريفُ نفسُه لتنزيل النسخة
+        $this->assertTrue(Permissions::isOwner($this->owner));
+        $this->assertTrue($this->owner->may(Permissions::ACCOUNTING_POLICY_TOGGLE));
+
+        $listed = $this->staff($this->shop, 'admin', [...Permissions::SECTIONS], Permissions::ACTIONS_VERSION);
+        $this->assertFalse(Permissions::isOwner($listed));
+        $this->assertFalse($listed->may(Permissions::ACCOUNTING_POLICY_TOGGLE), 'مديرٌ بقائمةٍ يدويّة ملك الفعلَ بدوره');
+        $this->actingAs($listed)->toggle('alpha', true)->assertForbidden();
+
+        $named = $this->staff($this->shop, 'admin', [...Permissions::SECTIONS, Permissions::ACCOUNTING_POLICY_TOGGLE], Permissions::ACTIONS_VERSION);
+        $this->assertTrue($named->may(Permissions::ACCOUNTING_POLICY_TOGGLE), 'سُمّي الفعلُ في قائمته فلم يُفتح');
+
+        foreach ([null, [...Permissions::SECTIONS]] as $list) {
+            $this->assertFalse($this->staff($this->shop, 'manager', $list)->may(Permissions::ACCOUNTING_POLICY_TOGGLE), 'مديرُ فرعٍ ملك الفعل');
+        }
+    }
+
     /* ═══ ٤ · عزلٌ واستقلال ═══ */
 
     public function test_one_shop_never_reaches_another(): void

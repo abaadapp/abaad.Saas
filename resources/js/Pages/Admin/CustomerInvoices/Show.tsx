@@ -242,7 +242,7 @@ export default function CustomerInvoiceShow() {
         <AdminLayout title={label}>
             <PageHeader
                 title={label}
-                subtitle={`${invoice.customer} — ${invoice.state}`}
+                subtitle={`${invoice.customer} — ${t(invoice.state)}`}
                 actions={
                     <>
                         {/*
@@ -386,7 +386,7 @@ export default function CustomerInvoiceShow() {
                     {/* ما يُعرَف به المستند في نظرة — والمالُ وحده في كتلته */}
                     <DocumentMeta
                         cells={[
-                            { label: 'الحالة', value: invoice.state },
+                            { label: 'الحالة', value: t(invoice.state) },
                             { label: 'الجهة', value: invoice.customer },
                             invoice.issued_at ? { label: 'تاريخ الإصدار', value: invoice.issued_at, ltr: true } : null,
                             invoice.due_at ? { label: 'الاستحقاق', value: invoice.due_at, ltr: true } : null,
@@ -1070,10 +1070,12 @@ function CreditNoteForm({ invoice, onDone }: { invoice: Invoice; onDone: () => v
                 {form.errors.basis && <p className="text-[12px] text-[#b91c1c]">{form.errors.basis}</p>}
             </div>
             {naming && (
-                <div className="text-[13px]" data-testid="credit-note-order">
+                // وقائمةُ الطلبات تُفتح بعرض زرّها: فيُعطى عرضًا يسع «رقمَ الطلب — بقي» في سطر
+                <div className="w-full text-[13px] sm:w-auto sm:min-w-[16rem]" data-testid="credit-note-order">
                     {t('الطلب المُرجَع')}
                     <Select
                         id="credit-note-order"
+                        className="w-full"
                         value={form.data.order_id}
                         onChange={(e) => form.setData('order_id', e.target.value)}
                         placeholder={t('بلا طلب محدّد')}
@@ -1184,17 +1186,19 @@ function NameCreditNoteOrder({ note, orders }: { note: CreditNoteRow; orders: Li
 
     return (
         <div className="mt-2 flex flex-wrap items-end gap-2" data-testid={`name-credit-note-order-form-${note.id}`}>
-            <div className="text-[12px]">
+            <div className="w-full text-[12px] sm:w-auto sm:min-w-[16rem]">
                 {t('الطلب')}
                 <Select
                     id={`credit-note-${note.id}-order`}
+                    className="w-full"
                     value={form.data.order_id}
                     onChange={(e) => form.setData('order_id', e.target.value)}
                     placeholder={t('اختر')}
                     options={orders.map((o) => ({ value: String(o.id), label: `${o.number} — ${t('بقي')} ${m(o.room)}` }))}
                 />
             </div>
-            <label className="flex-1 text-[12px]">
+            {/* وعلى الهاتف سطرٌ كاملٌ للسبب: بجوار القائمة ينضغط حتى لا يُقرأ ما كُتب */}
+            <label className="w-full text-[12px] sm:w-auto sm:min-w-[12rem] sm:flex-1">
                 {t('لماذا هذا الطلب')}
                 <Input value={form.data.reason} onChange={(e) => form.setData('reason', e.target.value)} placeholder={t('مثال: رُدّت بضاعة هذا الطلب')} />
             </label>

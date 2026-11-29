@@ -143,9 +143,34 @@ final class CreditNoteOrders
         return $order;
     }
 
+    /**
+     * ومن قُيِّد بفروعٍ يسمّي طلبَ فرعه وحده — كما يحصّل فاتورةَ فرعه وحده.
+     *
+     * التسميةُ تفتح إلغاءَ طلبات الفاتورة الأخرى وتُغلق إلغاءَ طلبها: فعلٌ على
+     * الطلب نفسه، فيُسأل فرعُه. ومن لم يُقيَّد بفرعٍ يعمل في كلّ فروع متجره
+     * (`User::worksAt`)، والمحذوفُ ليّنًا من فروعه قيدٌ باقٍ لا فراغ. والرفضُ داخل
+     * المعاملة: لا إشعارَ ولا سطرَ ولا قيد.
+     *
+     * @throws CreditNoteOrderRefused
+     */
+    private static function assertWorksAt(Order $order, ?int $userId): void
+    {
+        $user = $userId ? User::where('business_id', $order->business_id)->whereKey($userId)->first() : null;
+
+        if (! $user || ! $order->branch_id || ! $user->branches()->withTrashed()->exists()) {
+            return;
+        }
+
+        if (! $user->worksAt((int) $order->branch_id)) {
+            throw new CreditNoteOrderRefused(__('الطلب :order على فرعٍ لست مُسنَدًا إليه — لا يُسمّى منك.', ['order' => $order->number]));
+        }
+    }
+
     /** يكتب التسمية — داخل معاملةٍ أخذت قفلَ المتجر وسألت `assertFits` */
     public static function record(CustomerCreditNote $note, Order $order, string $mode, string $reason, ?int $userId): CustomerCreditNoteOrder
     {
+        self::assertWorksAt($order, $userId);
+
         return CustomerCreditNoteOrder::create([
             'business_id' => $note->business_id,
             'customer_credit_note_id' => $note->id,

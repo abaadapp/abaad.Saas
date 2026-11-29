@@ -11969,7 +11969,7 @@
     "أُلغيت الفاتورة :n وكُتبت بديلتها مسودة للعميل :c — راجعها ثم أصدرها.": "Invoice :n was cancelled and its replacement written as a draft for :c — review it, then issue it.",
     "يُزاد هذا المبلغُ على ما على الجهة من الفاتورة المذكورة أعلاه، وتبقى الفاتورةُ كما صدرت.": "This amount is added to what the party owes on the invoice above, and the invoice stays as issued.",
     "العميل الصحيح": "The right customer",
-    "تصحيح خطأ في الفاتورة": "Correcting an error in the invoice",
+    "تصحيح خطأ في الفاتورة": "Correct an invoice error",
     "إرجاع أو إلغاء جزئي": "Return or partial cancellation",
     "تصحيح فاتورة عميل صادرة غير مدفوعة": "Correct an issued unpaid customer invoice",
     "تصحيح فاتورة عميل مدفوعة جزئيًا أو كليًا": "Correct a partly or fully paid customer invoice",

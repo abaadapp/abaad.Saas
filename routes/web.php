@@ -2183,6 +2183,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::post('/settings', [App\Http\Controllers\Admin\SettingController::class, 'update'])->name('settings.update');
     // الشعار وحده: ملفٌّ يحتاج multipart، وخلطُه بنموذج الإعدادات يُرسل كل مقبضٍ نصًّا
     Route::post('/settings/logo', [App\Http\Controllers\Admin\SettingController::class, 'logo'])->name('settings.logo');
+    // والسياساتُ المحاسبيّة الجديدة: بابٌ واحدٌ لكلّ مفاتيحها، بالفعل والتأكيد (`AccountingPolicies`)
+    Route::post('/settings/accounting-policies', [App\Http\Controllers\Admin\AccountingPolicyController::class, 'update'])->name('settings.accountingPolicies.update');
 
     // المحذوفات — استعادة ما أذهبته ضغطة (انظر TrashController)
     /*

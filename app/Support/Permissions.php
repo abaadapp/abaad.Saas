@@ -161,6 +161,14 @@ class Permissions
      */
     public const CUSTOMER_POINTS_ADJUST = 'customerPoints.adjust';
 
+    /**
+     * تشغيلُ سياسةٍ محاسبيّةٍ جديدة لهذا المتجر أو إطفاؤها (`AccountingPolicies`) — الموجز T.
+     *
+     * قرارٌ يغيّر كيف تُحسب أموالُ المتجر من لحظته: لصاحب النشاط وحده بدوره، ولغيره
+     * باسمه بقرارٍ صريح. لا يرثه قسمٌ («الإعدادات» ولا غيرها)، ولا يُكتب في دورٍ آخر.
+     */
+    public const ACCOUNTING_POLICY_TOGGLE = 'accountingPolicy.toggle';
+
     /** تسجيلُ تحصيل — مالٌ يدخل، وهو فعلٌ غيرُ الإصدار */
     public const CUSTOMER_PAYMENT_CREATE = 'customerPayment.create';
 
@@ -470,6 +478,7 @@ class Permissions
         self::CUSTOMER_INVOICE_CANCEL => 'إلغاء فاتورة عميل صادرة',
         self::CUSTOMER_CREDIT_NOTE => 'إصدار إشعار دائن',
         self::CUSTOMER_POINTS_ADJUST => 'تصحيح رصيد نقاط العميل',
+        self::ACCOUNTING_POLICY_TOGGLE => 'تشغيل السياسات المحاسبية الجديدة وإطفاؤها',
         self::CUSTOMER_PAYMENT_CREATE => 'تسجيل تحصيل من عميل',
         self::CUSTOMER_PAYMENT_CANCEL => 'إلغاء تحصيل عميل',
         self::PAYMENT_LINK_CREATE => 'إنشاء روابط الدفع',
@@ -592,6 +601,8 @@ class Permissions
         self::CUSTOMER_CREDIT_NOTE => ['admin', 'manager', 'accountant'],
         // وتصحيحُ رصيد النقاط للمالك وحده بدوره — وغيرُه يُمنحه باسمه
         self::CUSTOMER_POINTS_ADJUST => ['admin'],
+        // وتشغيلُ السياسات المحاسبية الجديدة للمالك وحده بدوره — وغيرُه يُمنحه باسمه (`AccountingPolicies`)
+        self::ACCOUNTING_POLICY_TOGGLE => ['admin'],
         self::CUSTOMER_INVOICE_CANCEL => ['admin', 'manager'],
         self::PAYROLL_VIEW => ['admin', 'manager', 'accountant'],
         self::PAYROLL_APPROVE => ['admin', 'manager'],
@@ -924,6 +935,7 @@ class Permissions
      * عرضٌ لا قاعدة: لا يمنح ولا يمنع شيئًا.
      */
     public const ACTION_HINTS = [
+        self::ACCOUNTING_POLICY_TOGGLE => 'تشغيل سياسةٍ محاسبيةٍ جديدة لهذا المتجر أو إطفاؤها من «الإعدادات ← السياسات المحاسبية»، بعد قراءة تحذيرها وتأكيده: تسري على ما يصدر من لحظتها، ولا تمسّ ما صدر قبلها. لصاحب النشاط وحده، ولا يُمنح بقسم «الإعدادات» ولا بالدور.',
         self::CUSTOMER_PAYMENT_CREATE => 'تسجيل مالٍ قُبض فعلًا من العميل (نقدًا أو ببطاقة أو تحويل أو شيك). غيرُ «إنشاء روابط الدفع».',
         self::BUSINESS_EXPORT => 'تنزيل النسخة الاحتياطية الكاملة وأرشيف الشهر والأسبوع: فيها كلّ الفروع والرواتب وأسعار الشراء والعملاء والدفتر. لصاحب النشاط وحده، ولا يُمنح بقسم «الإعدادات» ولا بالدور.',
         self::CUSTOMER_PAYMENT_CANCEL => 'إلغاء سند قبض مسجَّل بسببٍ يُكتب، وتسجيل ارتداد الشيك: يُعكس قيدُه ويعود الدَّين على العميل. لا يُمنح بقسم «المالية» ولا بتسجيل التحصيل.',

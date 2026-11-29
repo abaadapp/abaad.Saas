@@ -869,6 +869,10 @@ final class CustomerInvoices
             if ($why = ManualInvoiceAdjustments::cancelRefusal($invoice)) {
                 throw new RuntimeException($why);
             }
+            // وبندُ بوتيكٍ حملته ورقة: مرتجعُه بعد ورقته ينتظر قرار المالك — يُردّ قبل أن يُكتب شيء
+            if ($why = BoutiqueInvoiceDues::afterSheetRefusal($invoice)) {
+                throw new RuntimeException($why);
+            }
 
             if ($invoice->status === CustomerInvoice::ISSUED && ! $invoice->coversOrders()) {
                 $entry = JournalEntry::where('business_id', $invoice->business_id)
@@ -942,6 +946,11 @@ final class CustomerInvoices
              */
             Business::whereKey($invoice->business_id)->lockForUpdate()->first();
             $invoice = CustomerInvoice::where('business_id', $invoice->business_id)->findOrFail($invoice->id);
+
+            // وما سمّاه من بنود بوتيكٍ حملتها ورقة: مرتجعُه بعد ورقته ينتظر قرار المالك — يُردّ قبل أن يُكتب شيء
+            if ($why = BoutiqueInvoiceDues::afterSheetRefusal($invoice, BoutiqueInvoiceDues::returnedItemIds($items ?? []))) {
+                throw new RuntimeException($why);
+            }
 
             // والإشعارُ اليدويّ يُسأل هنا لا في شاشته وحدها — سببُه وفترتُه ورابطُه ومبلغُه وضريبتُه (`ManualInvoiceAdjustments`)
             if ($source === self::NOTE_MANUAL) {

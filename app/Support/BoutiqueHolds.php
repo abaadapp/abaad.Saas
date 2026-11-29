@@ -135,10 +135,18 @@ final class BoutiqueHolds
 
     /* ═══════════ ٢. كم هو معلَّق الآن؟ ═══════════ */
 
-    /** @param  list<string>  $statuses */
+    /**
+     * ما حُسم من إشعارات مرتجع البند — ولا إشعارَ يحمل بندَ فاتورةٍ اليوم.
+     *
+     * مرتجعُ بند فاتورةٍ بعد ورقته مردودٌ قبل أن يُكتب شيء (`BoutiqueInvoiceDues::afterSheetRefusal`):
+     * موضعُه ينتظر قرار المالك، و`boutique_returns` لا تمسّه هجرةٌ من هذه السلسلة. فالمحسومُ صفرٌ
+     * دائمًا، والمعلَّقُ يُقرأ بتحصيل الفاتورة وحده.
+     *
+     * @param  list<string>  $statuses
+     */
     private static function sumOf(int $lineId, array $statuses): float
     {
-        return round((float) BoutiqueReturn::where('boutique_invoice_line_id', $lineId)->whereIn('status', $statuses)->sum('amount'), 3);
+        return 0.0;
     }
 
     /** إشعاراتُ بندٍ تنتظر القطعةَ أو المحاسب — حصّتُها ما زالت في صافي ورقتها */

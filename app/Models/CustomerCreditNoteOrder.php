@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use LogicException;
 
 /**
  * الطلبُ الذي كان عنه إشعارٌ دائنٌ يدويّ — ومن سمّاه ومتى ولماذا (`CreditNoteOrders`).
@@ -21,6 +22,24 @@ class CustomerCreditNoteOrder extends Model
     protected $guarded = [];
 
     protected $casts = ['amount' => 'float', 'tax_amount' => 'float'];
+
+    /**
+     * وسجلُّ التدقيق لا يُعدَّل ولا يُحذف — يقوله النموذجُ لا الاتّفاقُ وحده.
+     *
+     * تسميةٌ خاطئةٌ لا تُمحى ولا تُبدَّل: يبقى سطرُها شاهدًا بمن سمّى ومتى ولماذا.
+     * ومحوُ نشاطٍ كاملٍ بطلب مدير المنصّة (`BusinessPurge`) يمرّ بجملةٍ على الجدول
+     * بعد أرشفته — لا بهذا النموذج. وحارسُ المصدر يقول إنّ الكود لا يكتب غيرَ ذلك
+     * (`ACreditNoteNamingTrailIsWrittenOnceTest`).
+     */
+    protected static function booted(): void
+    {
+        static::updating(function () {
+            throw new LogicException(__('تسميةُ طلب الإشعار سجلُّ تدقيق — لا تُعدَّل.'));
+        });
+        static::deleting(function () {
+            throw new LogicException(__('تسميةُ طلب الإشعار سجلُّ تدقيق — لا تُحذف.'));
+        });
+    }
 
     public function note(): BelongsTo
     {

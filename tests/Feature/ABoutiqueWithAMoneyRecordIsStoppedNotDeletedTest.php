@@ -14,6 +14,7 @@ use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Concerns\KeepsBoutiqueHistory;
 use App\Models\Currency;
+use App\Models\Customer;
 use App\Models\Expense;
 use App\Models\ImportBatch;
 use App\Models\Order;
@@ -25,7 +26,11 @@ use App\Models\User;
 use App\Support\BoutiqueHistory;
 use App\Support\BoutiqueReturns;
 use App\Support\Boutiques;
+use App\Support\CustomerInvoices;
+use App\Support\CustomerPayments;
+use App\Support\Demo;
 use App\Support\Ledger;
+use App\Support\MarketingSettings;
 use App\Support\OrderCorrection;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -771,6 +776,62 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
         $this->assertEquals($before, $read(), 'الأرشفةُ أخفت أو غيّرت شيئًا من مبيعاته أو فواتيره أو سجلّه');
         $option = collect(Boutiques::options($this->shop->fresh()))->firstWhere('value', (int) $this->boutique->id);
         $this->assertSame([true, false], [$option !== null, $option['active'] ?? null], 'المؤرشَفُ سقط من مرشّح التقارير');
+    }
+
+    /**
+     * والأرشفةُ لا تغيّر شيئًا في البيع — في كلّ قناة. بوتيكان توأمان بالأصناف نفسها، أحدُهما مؤرشَف:
+     * يُباع صنفُ كلٍّ منهما في الصندوق، وفي باقة، وفي طلب الموقع، وبفاتورة عميل (وهي طريقُ طلب
+     * واتساب: `WhatsAppOrderCheckout::invoice`). فيُكتب للمؤرشَف ما يُكتب للنشط، ويتحرّك رفُّه كما
+     * يتحرّك، ويظهر صنفُه في الصندوق والموقع. (الخيار «أ» — لا تغييرَ في البيع حتى يقرّر المالك.)
+     */
+    public function test_archiving_changes_nothing_about_selling_on_any_channel(): void
+    {
+        $this->shop->forceFill(['site_slug' => 'twins-shop', 'storefront_theme' => Business::THEME_RIBBON])->save();
+        MarketingSettings::save($this->shop->id, 'website', ['store_on' => '1', 'store_pay_cod' => '1', 'store_delivery_fee' => '0', 'store_delivery_areas' => 'الخوير', 'store_delivery_slots' => '9 ص – 12 م']);
+        $customer = Customer::create(['language' => 'ar', 'business_id' => $this->shop->id, 'name' => 'شركة', 'phone' => '92222222', 'allow_credit_sales' => true, 'payment_terms_days' => 30]);
+        $twins = [];
+        foreach (['نشط' => true, 'مؤرشف' => false] as $label => $active) {
+            $b = Boutique::create(['business_id' => $this->shop->id, 'name' => 'بوتيك '.$label, 'commission_rate' => 20, 'active' => true]);
+            $piece = $this->product('قطعة '.$label, 50, $b);
+            $bundle = $this->product('باقة '.$label, 80);
+            RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $bundle->id, 'component_product_id' => $piece->id, 'quantity' => 1, 'wastage_percent' => 0]);
+            if (! $active) {
+                $this->archive($b);
+            }
+            $twins[$label] = compact('b', 'piece', 'bundle');
+        }
+
+        // أصنافُ الصندوق من مصدرها الذي تقرؤه صفحتُه وكتالوجُه (`Pos\PageController::index`)
+        $till = json_encode(Demo::tillProducts((int) Branch::where('business_id', $this->shop->id)->value('id')), JSON_UNESCAPED_UNICODE);
+        $site = (string) $this->get('/s/twins-shop')->assertOk()->getContent();
+        $read = [];
+        foreach ($twins as $label => ['b' => $b, 'piece' => $piece, 'bundle' => $bundle]) {
+            $this->assertStringContainsString('قطعة '.$label, $till, "«قطعة {$label}» خفيت من الصندوق");
+            $this->assertStringContainsString('قطعة '.$label, $site, "«قطعة {$label}» خفيت من الموقع");
+
+            $this->actingAs($this->owner);
+            $this->sell($piece);
+            $this->sell($bundle);
+            auth()->logout();
+            $this->postJson('/s/twins-shop/checkout', ['items' => [['id' => $piece->id, 'variant_id' => null, 'qty' => 1]], 'fulfil' => 'pickup', 'pay' => 'cod', 'name' => 'مريم', 'phone' => '96899110001', 'date' => '2027-02-12', 'slot' => '9 ص – 12 م'])->assertOk();
+            $this->actingAs($this->owner);
+            $invoice = CustomerInvoices::issue(CustomerInvoices::create((int) $this->shop->id, $customer, [], [['product_id' => $piece->id, 'description' => $piece->name, 'quantity' => 1, 'unit_price' => 50, 'discount' => 0]], $this->owner->id), $this->owner->id);
+            CustomerPayments::record((int) $this->shop->id, $customer, 50, ['method' => 'نقدي'], [$invoice->id => 50], $this->owner->id);
+
+            $st = Boutiques::statement((int) $this->shop->id, (int) $b->id, self::PERIOD);
+            $read[$label] = [
+                'lines' => OrderItem::where('boutique_id', $b->id)->count(),
+                'net' => round((float) $st['net'], 3),
+                'pieces' => round((float) BoutiqueComponentDue::where('boutique_id', $b->id)->sum('amount'), 3),
+                'shelf' => (float) $piece->fresh()->quantity,
+            ];
+        }
+
+        // الصندوق والموقع: بندان باسمه صافيهما 80؛ والقطعةُ في الباقة 50؛ والرفُّ نقص ثلاثًا (الصندوق والباقة والموقع).
+        // وفاتورةُ العميل بلا طلب لا مستحقَّ لها ولا حركةَ رفٍّ على main (القراران 8 و10) — للنشط والمؤرشَف سواء
+        $this->assertSame(['lines' => 2, 'net' => 80.0, 'pieces' => 50.0, 'shelf' => 97.0], $read['نشط'], 'الضابط: التوأمُ النشط لم يُبع كما يُنتظر');
+        $this->assertSame($read['نشط'], $read['مؤرشف'], 'الأرشفةُ غيّرت البيعَ أو مستحقَّه أو رفَّه');
+        $this->assertFalse($twins['مؤرشف']['b']->fresh()->active, 'البيعُ أعاد تفعيله');
     }
 
     /** وما رُبط به قبلُ يُباع ويُنسب إليه كما كان — حتى يقرّر المالك (يُذكر في الطلب) */

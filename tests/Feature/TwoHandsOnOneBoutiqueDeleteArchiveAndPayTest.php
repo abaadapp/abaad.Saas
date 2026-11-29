@@ -269,6 +269,29 @@ class TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest extends TestCase
         }
     }
 
+    /** يُبطئ الأرشفةَ وهي ممسكةٌ بصفّ البوتيك */
+    private const SLOW_ARCHIVE = 'App\Models\Boutique::updating(function () { usleep(900000); });';
+
+    /** أرشفةٌ وبيعٌ جديدٌ معًا — بالترتيبين: يقعان كلاهما، والبيعُ لبوتيكه، والبوتيكُ مؤرشَف */
+    public function test_archiving_and_a_new_sale_at_once_both_happen_and_the_sale_is_the_boutiques(): void
+    {
+        foreach (['البيعُ أوّلًا' => true, 'الأرشفةُ أوّلًا' => false] as $order => $saleFirst) {
+            Carbon::setTestNow('2027-02-10 10:00:00');
+            $b = $this->boutique('بوتيك الأرشفة '.$order);
+            $p = $this->product('قطعة الأرشفة '.$order, 50, $b);
+            $sale = ['POST', '/pos/checkout', $this->sale($p), $saleFirst ? self::SLOW_SALE : ''];
+            $archive = ['PUT', route('admin.boutiques.update', $b->id, false), ['name' => $b->name, 'commission_rate' => 20, 'active' => 0], $saleFirst ? '' : self::SLOW_ARCHIVE];
+
+            [$x, $y] = $saleFirst ? $this->both($sale, $archive, 0.25) : $this->both($archive, $sale, 0.25);
+            [$saleStatus, $archiveStatus] = $saleFirst ? [$x, $y] : [$y, $x];
+
+            $this->assertSame(['200', '302'], [$saleStatus, $archiveStatus], "{$order}: بابٌ سقط (جمودٌ أو خطأ)");
+            $this->assertFalse((bool) $b->fresh()->active, "{$order}: لم يُؤرشَف");
+            $this->assertSame((int) $b->id, (int) OrderItem::where('product_id', $p->id)->sole()->boutique_id, "{$order}: البيعُ لم يُنسب لبوتيكه");
+            $this->assertSame(99.0, (float) $p->fresh()->quantity, "{$order}: الرفُّ لم ينقص مرّة");
+        }
+    }
+
     /** حذفٌ أو أرشفةٌ مع إصدار الورقة: ورقةٌ واحدة، ولا يُحذف — والأرشفةُ تقع */
     public function test_deleting_or_archiving_while_the_sheet_is_issued_makes_one_sheet_and_deletes_nothing(): void
     {

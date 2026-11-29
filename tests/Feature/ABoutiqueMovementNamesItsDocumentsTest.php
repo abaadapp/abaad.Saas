@@ -24,6 +24,7 @@ use App\Models\User;
 use App\Support\Bank;
 use App\Support\BoutiqueDues;
 use App\Support\BoutiqueMovements;
+use App\Support\BoutiqueSwitches;
 use App\Support\BoutiqueReturns;
 use App\Support\Boutiques;
 use App\Support\Ledger;
@@ -80,9 +81,8 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
         app()->setLocale('ar');
         Carbon::setTestNow('2027-02-10 10:00:00');
         // هذه الاختباراتُ لصفوف المال وهي مشغَّلة — والمطفأ (الافتراضيّ) يحرسه `TheBoutiqueCashStaysOutOfTheTotalsUntilTheAccountantSaysTest`
-        config(['boutique_movements.cash_rows' => true]);
-
         $this->shop = Business::create(['name' => 'متجر الحركات', 'type' => 'عام', 'status' => 'نشط', 'boutiques_enabled' => true, 'boutique_components_enabled' => true]);
+        BoutiqueSwitches::testing($this->shop->id, BoutiqueSwitches::CASH_ROWS, true);
         Currency::create(['business_id' => $this->shop->id, 'code' => 'OMR', 'name' => 'ريال', 'symbol' => 'ر.ع', 'rate' => 1, 'is_base' => true, 'active' => true]);
         Setting::create(['business_id' => $this->shop->id, 'key' => 'vat_enabled', 'value' => '0']);
         Ledger::seedChart($this->shop->id);
@@ -644,7 +644,7 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
         // البذرةُ 2 فيها رصيدٌ للمتجر قاصّته ورقةٌ لم تُسدَّد قطعُها بعد — والبذرةُ 21 بلا ذلك
         foreach ([[true, 21], [false, 21], [true, 2], [false, 2]] as [$rows, $seed]) {
             DB::beginTransaction();
-            config(['boutique_movements.cash_rows' => $rows]);
+            BoutiqueSwitches::testing($this->shop->id, BoutiqueSwitches::CASH_ROWS, $rows);
             Carbon::setTestNow('2027-02-10 10:00:00');
             $on = ($rows ? 'مشغَّل' : 'مطفأ')." · بذرة $seed";
 
@@ -768,7 +768,7 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
 
     public function test_with_the_switch_off_boutique_money_writes_no_row_and_the_in_out_figures_stay_as_they_were(): void
     {
-        config(['boutique_movements.cash_rows' => false]);
+        BoutiqueSwitches::testing($this->shop->id, BoutiqueSwitches::CASH_ROWS, false);
         $orders = [$this->sell([[$this->bundle, 1]]), $this->sell([[$this->hers, 1]]), $this->sell([[$this->hers, 2]])];
         $sheet = Boutiques::settle($this->shop, $this->reem, '2027-02');
         $this->paySheet(Boutiques::settle($this->shop, $this->lama, '2027-02'));
@@ -885,7 +885,7 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
         foreach ([false, true] as $rows) {
             DB::beginTransaction();
             try {
-                config(['boutique_movements.cash_rows' => $rows]);
+                BoutiqueSwitches::testing($this->shop->id, BoutiqueSwitches::CASH_ROWS, $rows);
                 Carbon::setTestNow('2027-02-10 10:00:00');
                 $this->storm(33, 90);
 
@@ -936,7 +936,7 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
 
     public function test_the_migration_and_the_code_change_nothing_that_was_already_there(): void
     {
-        config(['boutique_movements.cash_rows' => false]);
+        BoutiqueSwitches::testing($this->shop->id, BoutiqueSwitches::CASH_ROWS, false);
         $this->storm(21, 90);
         // ما كُتب قبل النشر لا يحمل الأعمدةَ الجديدة: تُفرَّغ كما كانت على بيانات الإنتاج القديمة
         DB::table('order_edits')->update(['boutique_id' => null, 'boutique_item_id' => null, 'boutique_share' => null]);
@@ -963,12 +963,20 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
         $this->assertTies('بياناتٌ قديمة');
     }
 
-    public function test_boutique_cash_rows_are_off_unless_the_server_says_otherwise(): void
+    public function test_boutique_cash_rows_are_off_unless_the_shops_switch_says_otherwise(): void
     {
-        // بلا BOUTIQUE_CASH_ROWS في البيئة: مطفأ — وتشغيلُه قرارُ المالك بعد المحاسب، لا افتراضُ الكود
-        $this->assertFalse(getenv('BOUTIQUE_CASH_ROWS'));
-        $this->assertFalse((require config_path('boutique_movements.php'))['cash_rows']);
-        $this->assertStringNotContainsString('BOUTIQUE_CASH_ROWS=true', (string) file_get_contents(base_path('.env.example')));
+        // والمفتاحُ الغائب مطفأ لكلّ متجرٍ قائمٍ وقادم — ولا مفتاحَ عامٌّ لكلّ المتاجر، ولا بابَ في السلسلة يُشعله
+        $fresh = Business::create(['name' => 'متجر جديد', 'type' => 'عام', 'status' => 'نشط', 'boutiques_enabled' => true]);
+        $this->assertFalse(BoutiqueMovements::writesCash((int) $fresh->id));
+        $this->assertTrue(BoutiqueMovements::writesCash((int) $this->shop->id), 'الضابط: مُشعَلٌ لهذا المتجر في هذه الاختبارات');
+        BoutiqueSwitches::testing($this->shop->id, BoutiqueSwitches::CASH_ROWS, false);
+        $this->assertFalse(BoutiqueMovements::writesCash((int) $this->shop->id));
+        $this->assertFileDoesNotExist(config_path('boutique_movements.php'));
+        foreach (\Illuminate\Support\Facades\File::allFiles(app_path()) as $file) {
+            if ($file->getFilename() !== 'BoutiqueSwitches.php') {
+                $this->assertStringNotContainsString('BoutiqueSwitches::testing', (string) file_get_contents($file->getPathname()), $file->getRelativePathname().' يُشعل مفتاحًا');
+            }
+        }
     }
 
     public function test_statuses_used_in_the_screen_are_the_ones_the_system_writes(): void

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { piecesToState, returnTotals } from '@/Pages/Admin/CustomerInvoices/Show';
+import { piecesToState, returnLinesHint, returnTotals } from '@/Pages/Admin/CustomerInvoices/Show';
 
 /**
  * إرجاعُ قطعة بوتيكٍ من طلبٍ مفوتَر: لكلّ قطعةٍ في الكمّيّة المُرجَعة حالُها — عادت أو تلفت أو لم تعد.
@@ -21,6 +21,13 @@ describe('a boutique piece names its state when returned', () => {
         expect(piecesToState({ ...bouquet, left: 1 }, '5', {})[0].count).toBe(1);
         expect(piecesToState(bouquet, '', {})).toEqual([]);
         expect(piecesToState(bouquet, 'x', {})).toEqual([]);
+    });
+
+    it('an invoice without loyalty that shows its lines for a boutique piece says nothing about points', () => {
+        const t = (key: string) => key;
+        expect(returnLinesHint(false, t)).not.toContain('نقاط ولاء');
+        expect(returnLinesHint(false, t)).toContain('قطعة بوتيك');
+        expect(returnLinesHint(true, t)).toContain('نقاط ولاء');
     });
 
     it('a line without pieces asks nothing, and the money preview is the line share as before', () => {

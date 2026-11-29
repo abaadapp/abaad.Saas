@@ -534,6 +534,17 @@ class APieceReturnedBeforeItsSheetIsNettedFromItTest extends TestCase
         $this->assertSame([0, $shelf], [BoutiqueReturnNetting::count(), $this->shelf('bag')]);
     }
 
+    public function test_a_boutique_only_invoice_is_not_told_it_has_loyalty_points(): void
+    {
+        $this->on();
+        $invoice = $this->billed([['bag', 1]]);
+
+        // تُعرض بنودُ الإرجاع لأجل القطعة — وسببُها ليس النقاط، فلا تقول الشاشةُ «لهذه الفاتورة نقاط ولاء»
+        $page = $this->get('/admin/customer-invoices/'.$invoice->id)->assertOk()->viewData('page')['props']['invoice'];
+        $this->assertNotNull($page['return_lines']);
+        $this->assertFalse($page['return_lines_for_loyalty']);
+    }
+
     /* ═══ مرّةً واحدة، وقطعٌ كاملة، ومن طلبٍ وحده ═══ */
 
     public function test_running_the_writer_again_writes_nothing_and_moves_no_stock_twice(): void

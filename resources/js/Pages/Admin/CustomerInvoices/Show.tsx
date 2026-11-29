@@ -92,6 +92,8 @@ interface Invoice {
      * (`CustomerInvoices::returnLines`). و`null` لغيرها.
      */
     return_lines?: ReturnLine[] | null;
+    /** وسببُها نقاطُ الولاء — وإلّا فقطعُ البوتيك وحدها (`BoutiquePartialReturns::offered`) */
+    return_lines_for_loyalty?: boolean;
 }
 
 interface ReturnLine {
@@ -135,6 +137,17 @@ export function piecesToState(line: ReturnLine, qty: string, states: Record<stri
  * نصيبُ «كلِّ ما رُدّ حتى الآن» من إجماليّ البند وضريبته ناقصًا نصيبَ ما قبله، والأخيرُ
  * يأخذ ما بقي بالضبط. للعرض وحده — والخادمُ يحسبه ثانيةً عند الإصدار.
  */
+/**
+ * ما يُقال فوق بنود الإرجاع — بسببها هي: نقاطُ الولاء، أو قطعُ البوتيك وحدها.
+ *
+ * فاتورةٌ بلا نقاطٍ تُعرض بنودُها لأجل قطع البوتيك، فلا يُقال لها «لهذه الفاتورة نقاط ولاء».
+ */
+export function returnLinesHint(forLoyalty: boolean, t: (key: string) => string): string {
+    return forLoyalty
+        ? t('لهذه الفاتورة نقاط ولاء — حدّد البنود المُرجَعة وكمياتها، ويُحسب المبلغ والضريبة منها.')
+        : t('حدّد البنود المُرجَعة وكمياتها، وحالَ كلّ قطعة بوتيك فيها — ويُحسب المبلغ والضريبة منها.');
+}
+
 export function returnTotals(lines: ReturnLine[], qty: Record<string, string>): { amount: number; tax: number } {
     let amount = 0;
     let tax = 0;
@@ -1219,7 +1232,7 @@ function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces:
             {byLines && (
                 <div className="basis-full text-[13px]" data-testid="credit-note-return-lines">
                     <p className="mb-2 text-[12px] text-[#6b7280]">
-                        {t('لهذه الفاتورة نقاط ولاء — حدّد البنود المُرجَعة وكمياتها، ويُحسب المبلغ والضريبة منها.')}
+                        {returnLinesHint(invoice.return_lines_for_loyalty === true, t)}
                     </p>
                     <div className="divide-y divide-[var(--ui-border,#e8e8e8)] rounded-[8px] border border-[var(--ui-border,#e8e8e8)]">
                         {returnable.map((l) => (

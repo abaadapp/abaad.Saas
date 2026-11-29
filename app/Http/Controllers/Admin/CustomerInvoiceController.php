@@ -466,6 +466,8 @@ class CustomerInvoiceController extends Controller
                  * وكميّاتِها (`CustomerInvoices::returnLines`). وما رُدّ من كلّ بندٍ قبلُ لا
                  * يُرَدّ ثانيةً. والمبلغُ هنا للعرض، والخادمُ يحسبه ثانيةً عند الإصدار.
                  */
+                // وأسببُ الإرجاع بالبنود نقاطُ الولاء؟ — أم قطعُ البوتيك وحدها، فلا تقول الشاشةُ «لهذه الفاتورة نقاط ولاء»
+                'return_lines_for_loyalty' => $invoice->status === CustomerInvoice::ISSUED && InvoiceLoyalty::touches($invoice),
                 'return_lines' => $invoice->status === CustomerInvoice::ISSUED && (InvoiceLoyalty::touches($invoice) || \App\Support\BoutiquePartialReturns::offered($invoice))
                     ? (function () use ($invoice) {
                         $returned = CustomerInvoices::returnedQuantities($invoice);

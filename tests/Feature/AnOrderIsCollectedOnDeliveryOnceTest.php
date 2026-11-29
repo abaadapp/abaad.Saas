@@ -277,6 +277,60 @@ class AnOrderIsCollectedOnDeliveryOnceTest extends TestCase
         $this->assertSame($once['payments'] + 1, $this->books()['payments']);
     }
 
+    /* ═══════════ ٢ب) الذرّيّة: فشلٌ بعد إصدار الفاتورة وقبل كتابة التحصيل ═══════════ */
+
+    /**
+     * الفاتورةُ والتحصيلُ في معاملةٍ واحدة (`CollectOnDelivery::collect`): سقوطُ التحصيل بعد أن
+     * صدرت الفاتورة يُرجع الاثنين معًا — فلا تبقى فاتورةٌ يتيمة ولا نصفُ قبض. وإعادةُ المحاولة
+     * بالمفتاح نفسِه بعدها تُصدر فاتورةً واحدة وتكتب تحصيلًا واحدًا.
+     */
+    public function test_a_failure_after_the_invoice_and_before_the_collection_leaves_neither_and_a_retry_writes_each_once(): void
+    {
+        $order = $this->cod();
+        $before = $this->books();
+        $key = (string) Str::uuid();
+        $issued = 0;
+        CustomerInvoice::created(function () use (&$issued) {
+            $issued++;
+        });
+        // تسقط كتابةُ التحصيل نفسُها — بعد أن صدرت الفاتورة في المعاملة
+        CustomerPayment::creating(function () {
+            throw new \RuntimeException('انقطع الاتصال بالقاعدة');
+        });
+
+        $this->refused($this->collect($order, 25, $key), 'انقطع الاتصال بالقاعدة');
+        $this->assertSame(1, $issued, 'لم تصل المحاولةُ إلى إصدار الفاتورة — الاختبار لا يختبر ما يقول');
+        $this->assertSame($before, $this->books(), 'بقي أثرٌ من محاولةٍ سقطت');
+        $this->assertSame(0, CustomerInvoice::where('business_id', $this->shop->id)->count(), 'بقيت فاتورةٌ يتيمة');
+        $this->assertSame(OrderPaymentState::UNPAID, OrderPaymentState::of($order->fresh())['state']);
+
+        // عاد الاتصال: المفتاحُ نفسُه يكتب مرّةً واحدة — فاتورةٌ واحدة وتحصيلٌ واحد
+        CustomerPayment::flushEventListeners();
+        $this->collect($order, 25, $key)->assertSessionHasNoErrors()->assertSessionHas('toast.type', 'success');
+        $this->assertSame(1, CustomerInvoice::where('business_id', $this->shop->id)->count());
+        $this->assertSame(1, CustomerPayment::where('business_id', $this->shop->id)->count());
+        // وإعادةٌ ثالثة بالمفتاح نفسِه: تُردّ الأولى ولا تكتب
+        $once = $this->books();
+        $this->collect($order, 25, $key)->assertSessionHasNoErrors()->assertSessionHas('toast.type', 'info');
+        $this->assertSame($once, $this->books());
+    }
+
+    /** ردٌّ ضاع: الخادمُ كتب والمتصفّحُ لم يرَ — والإعادةُ بالمفتاح نفسِه تُردّ الأولى ولا تُصدر شيئًا */
+    public function test_a_lost_reply_then_a_retry_with_the_same_key_writes_nothing_more(): void
+    {
+        $order = $this->cod();
+        $key = (string) Str::uuid();
+        $this->collect($order, 10, $key)->assertSessionHasNoErrors();
+        $once = $this->books();
+        $this->assertSame(1, $once['invoices']);
+
+        foreach ([1, 2] as $_) {
+            $this->collect($order, 10, $key)->assertSessionHasNoErrors()->assertSessionHas('toast.type', 'info');
+        }
+        $this->assertSame($once, $this->books(), 'الإعادةُ بالمفتاح نفسِه كتبت فاتورةً أو تحصيلًا');
+        $this->assertSame(15.0, OrderPaymentState::of($order->fresh())['due']);
+    }
+
     /* ═══════════ ٣) الصلاحيات والفروع ═══════════ */
 
     public function test_it_needs_the_collect_permission_and_invoicing_needs_its_own(): void
@@ -378,6 +432,8 @@ class AnOrderIsCollectedOnDeliveryOnceTest extends TestCase
 
         $this->assertSame(OrderStatus::PICKED_UP, $order->fresh()->status);
         $after = $this->books();
+        $this->assertSame($before, $after, 'نقلُ الحال وحده كتب شيئًا');
+        $this->assertSame($before['invoices'], $after['invoices'], 'نقلُ الحال أصدر فاتورة');
         $this->assertSame($before['payments'], $after['payments'], 'التسليمُ كتب تحصيلًا');
         $this->assertSame($before['receivable'], $after['receivable']);
         $this->assertSame(OrderPaymentState::UNPAID, OrderPaymentState::of($order->fresh())['state']);

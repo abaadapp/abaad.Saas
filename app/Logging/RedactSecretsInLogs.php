@@ -92,7 +92,8 @@ class RedactSecretsInLogs
 
         $patterns = [
             '/\b(Bearer)\s+[A-Za-z0-9\-._~+\/]{8,}=*/i' => '$1 '.self::MARK,
-            '/(hub[._]verify_token=)[^&\s"\'\\\\]+/i' => '$1'.self::MARK,
+            // ‏‏في الرابط (hub.verify_token=…) وفي مصفوفة الطلب كما يراها لارافيل ("hub_verify_token":"…")
+            '/(hub[._]verify_token(?:\\\\?")?\s*[:=]\s*(?:\\\\?")?)(?!'.self::MARK.')[^&\s"\'\\\\,}]+/i' => '$1'.self::MARK,
             '/((?:\\\\?"|\b)(?:password|passwd|client_secret|app_secret|secret|api_key|apikey|access_token|refresh_token|verify_token)(?:\\\\?")?\s*[:=]\s*(?:\\\\?")?)(?!'.self::MARK.')[^"\\\\&\s,}]+/i' => '$1'.self::MARK,
             '#(base64:)[A-Za-z0-9+/=]{40,}#' => '$1'.self::MARK,
         ];

@@ -93,6 +93,7 @@ class NoSecretReachesALogLineTest extends TestCase
                 'body' => '{"password":"hunter2-Probe","api_key":"'.$s['api_key'].'"}',
                 'env' => 'APP_KEY='.$s['app_key'],
                 'verify' => $s['verify'],
+                'query' => ['hub_mode' => 'subscribe', 'hub_verify_token' => 'QueryFormToken88'],
                 // ‏‏مفتاحٌ بصيغة APP_KEY ليس في الإعداد — يُمحى بنمطه
                 'stray' => 'base64:'.$stray,
                 'exception' => new \RuntimeException("Meta رفض: secret={$s['app_secret']}"),
@@ -100,10 +101,11 @@ class NoSecretReachesALogLineTest extends TestCase
 
             $out = $this->written($prefix);
             $this->assertNotSame('', $out, "قناة {$name} لم تكتب");
-            foreach ([$s['app_secret'], $s['verify'], $s['api_key'], $s['app_key'], $stray, 'hunter2-Probe', 'SomeMetaToken42', 'eyJhbGciOiJIUzI1NiJ9'] as $secret) {
+            foreach ([$s['app_secret'], $s['verify'], $s['api_key'], $s['app_key'], $stray, 'hunter2-Probe', 'SomeMetaToken42', 'QueryFormToken88', 'eyJhbGciOiJIUzI1NiJ9'] as $secret) {
                 $this->assertStringNotContainsString($secret, $out, "قناة {$name} كتبت سرًّا");
             }
             $this->assertStringContainsString('hub.verify_token=REDACTED&hub.challenge=9', $out);
+            $this->assertStringContainsString('"hub_verify_token":"REDACTED"', $out);
             $this->assertStringContainsString('Bearer REDACTED', $out);
             // ‏‏والسطرُ نفسُه باقٍ: نصّه العربيّ وموضعُ الخطأ
             $this->assertStringContainsString('مجسّ', $out);
@@ -116,7 +118,7 @@ class NoSecretReachesALogLineTest extends TestCase
         $this->plantSecrets();
         $prefix = $this->channelFile('daily');
 
-        Log::channel('daily')->warning('whatsapp.automation_failed', ['business_id' => 42, 'automation_id' => 7, 'meta_code' => 131047]);
+        Log::channel('daily')->warning('whatsapp.automation_failed', ['business_id' => 42, 'automation_id' => 7, 'meta_code' => 131047]); // رقمٌ مقصود: سياقُ سطرِ سجلٍّ لا صفّ
         Log::channel('daily')->warning('paymob link: مبلغٌ أو عملةٌ لا تطابق الرابط', ['link' => 5, 'wanted' => 12500, 'got' => 12000, 'currency' => 'OMR']);
 
         $out = $this->written($prefix);

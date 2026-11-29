@@ -3,8 +3,17 @@
 namespace Tests\Feature;
 
 use App\Models\Business;
+use App\Models\Currency;
 use App\Models\Customer;
+use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\Setting;
+use App\Models\User;
+use App\Support\CustomerInvoices;
+use App\Support\CustomerPayments;
+use App\Support\Ledger;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +28,8 @@ use Tests\TestCase;
  *   - و`customer_credit_notes.items` تُسقطه بالمرآة مع هجرة السلسلة: لا يُسقط إن كانت
  *     السلسلةُ قائمة (هو لها)، ولا إن حمل إشعارٌ بنودًا.
  *   - وفيها مستندٌ وُلد من تصحيح: تُردّ ولا يتغيّر شيء.
+ *   - و`up()` فوق فواتيرَ وبنودٍ وإشعاراتٍ وتوزيعاتِ تحصيلٍ قائمة لا يمسّ صفًّا ولا عمودًا
+ *     قديمًا — على SQLite كان إضافةُ القيد الأجنبيّ يعيد بناءَ الجدول فيحذفها بالتتابع.
  */
 class TheInvoiceCorrectionMigrationRollsBackOnlyWhatItOwnsTest extends TestCase
 {
@@ -101,18 +112,7 @@ class TheInvoiceCorrectionMigrationRollsBackOnlyWhatItOwnsTest extends TestCase
             // وبنودٌ على إشعار — لا تُمحى
             $id = $this->note([['description' => 'باقة', 'quantity' => 1]]);
             $rows = DB::table('customer_credit_notes')->get()->map(fn ($r) => (array) $r)->all();
-            if (DB::getDriverName() === 'sqlite') {
-                // إعادةُ البناء كانت تحذف الإشعارَ نفسَه بالتتابع — فيُردّ ولا يُمسّ شيء
-                try {
-                    $this->migration()->down();
-                    $this->fail('تراجعت على SQLite وفي القاعدة فواتير');
-                } catch (RuntimeException $e) {
-                    $this->assertStringContainsString('بالكود وحده', $e->getMessage());
-                }
-                $this->assertSame($rows, DB::table('customer_credit_notes')->get()->map(fn ($r) => (array) $r)->all());
-
-                return;
-            }
+            // ولا إعادةَ بناءٍ على SQLite بعد `pointer`: يتراجع على المحرّكين ولا يُحذف صفّ
             $this->migration()->down();
             $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'items'));
             $this->assertNotNull(DB::table('customer_credit_notes')->where('id', $id)->value('items'));
@@ -141,6 +141,69 @@ class TheInvoiceCorrectionMigrationRollsBackOnlyWhatItOwnsTest extends TestCase
             $this->assertSame($shape, $this->shape());
             $this->assertSame(1, DB::table('customer_debit_notes')->count());
             $this->assertSame($revision, DB::table('customer_invoice_revisions')->count());
+        });
+    }
+
+    /** متجرٌ بفواتيرَ وبنودٍ وإشعارٍ وتوزيعاتِ تحصيل — بأبواب التطبيق نفسها */
+    private function books(): void
+    {
+        $shop = Business::create(['name' => 'زهور الهجرة', 'type' => 'عام', 'status' => 'نشط']);
+        Currency::create(['business_id' => $shop->id, 'code' => 'OMR', 'name' => 'ريال عماني', 'symbol' => 'ر.ع', 'rate' => 1, 'is_base' => true, 'active' => true]);
+        Ledger::seedChart($shop->id);
+        Setting::create(['business_id' => $shop->id, 'key' => 'vat_enabled', 'value' => '0']);
+        $owner = User::create(['business_id' => $shop->id, 'name' => 'المالك', 'email' => 'owner@migration.om', 'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط']);
+        $roses = Product::create(['business_id' => $shop->id, 'name' => 'باقة ورد', 'price' => 10, 'cost' => 4, 'quantity' => 500, 'active' => true]);
+        $company = Customer::create(['language' => 'ar', 'business_id' => $shop->id, 'name' => 'شركة الهجرة', 'allow_credit_sales' => true, 'monthly_billing' => true, 'payment_terms_days' => 30]);
+        $this->actingAs($owner);
+
+        foreach ([[3, 2], [4, 1]] as $quantities) {
+            $orders = [];
+            foreach ($quantities as $qty) {
+                $this->postJson('/pos/checkout', ['items' => [['id' => $roses->id, 'name' => 'باقة ورد', 'qty' => $qty, 'price' => 10]], 'payment_method' => 'نقدي', 'credit' => true, 'customer_id' => $company->id])->assertOk();
+                $orders[] = Order::latest('id')->value('id');
+            }
+            $invoice = CustomerInvoices::consolidate($company, $orders, [], $owner->id);
+            CustomerPayments::record($shop->id, $company, 12, ['method' => 'نقدي'], [$invoice->id => 12], $owner->id);
+            CustomerInvoices::creditNote($invoice->fresh(), 5, 0, 'رُدّت باقة', $owner->id, basis: CustomerCreditNote::DISCOUNT);
+        }
+    }
+
+    /** كلُّ صفٍّ في كلّ جدول — بأعمدةٍ تُسمّى، مرتّبًا */
+    private function rows(?array $columns = null): array
+    {
+        $out = [];
+        // والجداولُ القديمة وحدها حين تُسمّى أعمدتُها — وما أنشأته الهجرةُ يُفحص بعدها فارغًا
+        foreach ($columns !== null ? array_keys($columns) : Schema::getTableListing(schemaQualified: false) as $table) {
+            if ($table === 'migrations') {
+                continue;
+            }
+            $cols = $columns[$table] ?? Schema::getColumnListing($table);
+            $out[$table] = DB::table($table)->select($cols)->get()->map(fn ($r) => json_encode((array) $r, JSON_UNESCAPED_UNICODE))->sort()->values()->all();
+        }
+
+        return $out;
+    }
+
+    public function test_up_over_existing_invoices_notes_items_and_allocations_changes_no_row(): void
+    {
+        $this->books();
+        $this->alone(function () {
+            $this->migration()->down();
+            $columns = collect(Schema::getTableListing(schemaQualified: false))->reject(fn ($t) => $t === 'migrations')
+                ->mapWithKeys(fn ($t) => [$t => Schema::getColumnListing($t)])->all();
+            $before = $this->rows($columns);
+            foreach (['customer_invoices' => 2, 'customer_invoice_items' => 2, 'customer_credit_notes' => 2, 'customer_payment_allocations' => 2] as $table => $atLeast) {
+                $this->assertGreaterThanOrEqual($atLeast, count($before[$table]), $table.' بلا صفوفٍ تُفحص');
+            }
+
+            $this->migration()->up();
+
+            // كلُّ صفٍّ قديمٍ بأعمدته القديمة كما كان — بايتًا بايتًا، ولا عمودَ مستثنى
+            $this->assertSame($before, $this->rows($columns), 'غيّرت الهجرةُ صفًّا قديمًا أو حذفته');
+            $this->assertSame(0, DB::table('customer_debit_notes')->count() + DB::table('customer_invoice_revisions')->count());
+            // والجديدُ فارغ
+            $this->assertSame(0, DB::table('customer_invoices')->whereNotNull('replaces_invoice_id')->count());
+            $this->assertSame(0, DB::table('customer_credit_notes')->whereNotNull('revision_id')->count());
         });
     }
 }

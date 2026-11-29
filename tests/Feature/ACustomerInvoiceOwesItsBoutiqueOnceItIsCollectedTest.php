@@ -766,8 +766,33 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
 
     /* ═══════════ ٦ · المرتجع بعد الورقة وبعد سدادها ═══════════ */
 
-    /** ورقةٌ لم تُسدَّد وشرطُ الاتّفاقية يحسم: يُسدَّد صافيها، وريم لا تتحرّك */
-    public function test_a_piece_returned_after_an_unpaid_sheet_lowers_what_will_be_paid(): void
+    /*
+     * مرتجعُ بند فاتورةٍ بعد ورقته ينتظر قرار المالك (أ: موضعٌ جديد إضافيّ، ب: إرخاء
+     * `boutique_returns.order_id`): يُردّ قبل أن يُكتب شيء (`BoutiqueInvoiceDues::afterSheetRefusal`).
+     * وما كانت هذه الاختبارات تقيسه بعد المرتجع محفوظٌ في 492ef124، يُعاد بالقرار «ب» أو يُنقل بـ«أ».
+     * والطريقُ الحيّ — مرتجعُ الطلب بعد ورقته — يحرسه `ABoutiqueReturnAfterItsSheetIsANoteTest` في main.
+     */
+
+    /** يُردّ ولا يُكتب شيء: لا إشعار، ولا مرتجع، ولا قيد، ولا مالَ ولا ورقةَ ولا رفَّ تغيّر */
+    private function refusedAfterSheet(\Closure $try): void
+    {
+        $state = fn () => [CustomerCreditNote::count(), BoutiqueReturn::count(), BoutiqueInvoiceReturn::count(), JournalEntry::count(),
+            round($this->payable(), 3) + 0.0, round(Ledger::balance((int) $this->shop->id, 'boutique_receivable'), 3) + 0.0,
+            BoutiqueInvoiceLine::orderBy('id')->get(['returned_quantity', 'returned_net', 'voided_at', 'boutique_settlement_id'])->toArray(),
+            Product::orderBy('id')->pluck('quantity')->all(), BoutiqueSettlement::orderBy('id')->get(['gross', 'commission', 'net', 'expense_id'])->toArray(),
+            CustomerInvoice::orderBy('id')->pluck('status')->all()];
+        $before = $state();
+        try {
+            $try();
+            $this->fail('مرتجعُ بند فاتورةٍ بعد ورقته كُتب');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('ينتظر قرار المالك', $e->getMessage());
+        }
+        $this->assertSame($before, $state(), 'كُتب شيءٌ قبل الردّ');
+    }
+
+    /** ورقةٌ لم تُسدَّد: مرتجعُ بندها يُردّ، والورقتان وريم والرفُّ كما هي، وتُسدَّد ورقةُ لمى بصافيها */
+    public function test_a_piece_returned_after_an_unpaid_sheet_is_refused_and_both_sheets_stand(): void
     {
         $this->lama->update(['returns_terms' => BoutiqueReturns::TERMS_ALL, 'returns_terms_ref' => 'عقد 2027/1']);
         $invoice = $this->mixed();
@@ -776,23 +801,20 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
         $reem = $this->settle($this->reem);
         $shelf = (int) $this->silver->fresh()->quantity;
 
-        $this->credit($invoice, 6, [$this->itemOf($invoice, $this->silver) => ['quantity' => 1, 'sellable' => 1]]);
+        $this->refusedAfterSheet(fn () => $this->credit($invoice, 6, [$this->itemOf($invoice, $this->silver) => ['quantity' => 1, 'sellable' => 1]]));
 
-        $note = BoutiqueReturn::sole();
-        $this->assertSame([BoutiqueReturn::REDUCED, BoutiqueReturn::INVOICE, null], [$note->status, $note->source, $note->order_id]);
-        $this->assertEquals([1.0, 6.0, 4.8], array_map('floatval', [$note->quantity, $note->gross, $note->amount]));
-        $this->assertEquals(4.8, BoutiqueReturns::payable(Expense::find($lama->expense_id)));
+        $this->assertEquals(9.6, BoutiqueReturns::payable(Expense::find($lama->expense_id)));
         $this->assertEquals(9.0, BoutiqueReturns::payable(Expense::find($reem->expense_id)), 'بوتيكٌ لا شأن له');
-        // والورقةُ كما صدرت، والدَّينُ نقص بقيمته
         $this->assertEquals([9.6, 9.0], [(float) $lama->fresh()->net, (float) $reem->fresh()->net]);
-        $this->assertEquals(13.8, $this->payable());
-        $this->assertSame($shelf, (int) $this->silver->fresh()->quantity, 'فاتورةُ العميل لم تُخرج من الرفّ فلا يعود إليه شيء');
+        $this->assertEquals(18.6, $this->payable());
+        $this->assertSame($shelf, (int) $this->silver->fresh()->quantity);
 
         $this->paySheet($lama->fresh());
         $this->assertEquals(9.0, $this->payable());
     }
 
-    public function test_a_piece_returned_after_the_sheet_was_paid_is_a_claim_on_its_boutique_alone(): void
+    /** ورقةٌ سُدّدت: مرتجعُ بندها يُردّ — لا مطالبةَ في 1370، والورقةُ وريم كما هما */
+    public function test_a_piece_returned_after_the_sheet_was_paid_is_refused_and_no_claim_is_written(): void
     {
         $this->lama->update(['returns_terms' => BoutiqueReturns::TERMS_ALL, 'returns_terms_ref' => 'عقد 2027/1']);
         $invoice = $this->mixed();
@@ -800,60 +822,55 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
         $sheet = $this->settle($this->lama);
         $this->paySheet($sheet);
 
-        $this->credit($invoice, 12, [$this->itemOf($invoice, $this->silver) => ['quantity' => 2, 'sellable' => 1, 'damaged' => 1]]);
-        $this->assertSame([BoutiqueReturn::CLAIM, BoutiqueReturn::CLAIM], BoutiqueReturn::orderBy('id')->pluck('status')->all());
-        $this->assertEquals(9.6, round((float) BoutiqueReturn::sum('amount'), 3), 'أجزاءُ المرتجع تجمع إلى ما على الورقة');
-        $this->assertEquals(9.6, Ledger::balance((int) $this->shop->id, 'boutique_receivable'));
+        $this->refusedAfterSheet(fn () => $this->credit($invoice, 12, [$this->itemOf($invoice, $this->silver) => ['quantity' => 2, 'sellable' => 1, 'damaged' => 1]]));
+        $this->assertEquals(0.0, Ledger::balance((int) $this->shop->id, 'boutique_receivable'));
         $this->assertEquals(9.6, (float) $sheet->fresh()->net, 'الورقةُ المسدَّدة كما هي');
-        $this->assertSame(0, BoutiqueReturn::where('boutique_id', $this->reem->id)->count());
+        $this->assertSame(0, BoutiqueReturn::count());
     }
 
-    /** وبلا شرطٍ موثَّق ينتظر قرارَ المحاسب — لا يُفترض أنّ البوتيك يتحمّل */
-    public function test_without_agreed_terms_a_return_after_the_sheet_waits_for_the_accountant(): void
+    /** وبلا شرطٍ موثَّق: يُردّ أيضًا — لا ينتظر المحاسبَ إشعارٌ لم يُكتب، والورقةُ تُسدَّد بصافيها */
+    public function test_without_agreed_terms_a_return_after_the_sheet_is_refused_and_nothing_waits_for_review(): void
     {
         $invoice = $this->mixed();
         $this->pay($invoice, 42);
         $sheet = $this->settle($this->lama);
-        $this->credit($invoice, 6, [$this->itemOf($invoice, $this->silver) => ['quantity' => 1, 'sellable' => 1]]);
-        $note = BoutiqueReturn::sole();
-        $this->assertSame(BoutiqueReturn::REVIEW, $note->status);
-        $this->assertEquals(9.6, BoutiqueReturns::payable(Expense::find($sheet->expense_id)));
 
-        $this->actingAs($this->owner)->post(route('admin.boutiques.returns.review', $this->lama->id), ['note' => $note->id, 'bearer' => 'shop', 'why' => 'تالفٌ عند المتجر'])->assertSessionHasNoErrors();
-        $this->assertSame(BoutiqueReturn::SHOP, $note->fresh()->status);
+        $this->refusedAfterSheet(fn () => $this->credit($invoice, 6, [$this->itemOf($invoice, $this->silver) => ['quantity' => 1, 'sellable' => 1]]));
+        $this->assertSame(0, BoutiqueReturn::where('status', BoutiqueReturn::REVIEW)->count());
         $this->assertEquals(9.6, BoutiqueReturns::payable(Expense::find($sheet->expense_id)));
         $this->assertSame(500, (int) $this->silver->fresh()->quantity);
     }
 
-    /** ولم تُستلم بعد: تنتظر، ثمّ يُقال حالُها من شاشة البوتيك — ولا حركةَ رفّ */
-    public function test_a_piece_not_yet_received_waits_and_is_received_from_the_boutiques_screen(): void
+    /** وقطعٌ لم تُستلم بعد: يُردّ — ولا بابَ استلامٍ لإشعارٍ بلا طلب */
+    public function test_a_piece_not_yet_received_after_its_sheet_is_refused_and_has_no_receiving_door(): void
     {
         $this->lama->update(['returns_terms' => BoutiqueReturns::TERMS_SELLABLE, 'returns_terms_ref' => 'عقد 2027/1']);
         $invoice = $this->mixed();
         $this->pay($invoice, 42);
         $sheet = $this->settle($this->lama);
-        $this->credit($invoice, 12, [$this->itemOf($invoice, $this->silver) => ['quantity' => 2]]);
-        $note = BoutiqueReturn::sole();
-        $this->assertSame([BoutiqueReturn::AWAITING, BoutiqueReturn::PENDING], [$note->status, $note->condition]);
 
-        $this->actingAs($this->owner)->post(route('admin.boutiques.returns.receive', $this->lama->id), ['note' => $note->id, 'sellable' => 1, 'damaged' => 1])->assertSessionHasNoErrors();
-        $this->assertSame([[BoutiqueReturn::SELLABLE, BoutiqueReturn::REDUCED], [BoutiqueReturn::DAMAGED, BoutiqueReturn::REVIEW]],
-            BoutiqueReturn::orderBy('id')->get()->map(fn ($n) => [$n->condition, $n->status])->all());
-        $this->assertEquals(4.8, BoutiqueReturns::payable(Expense::find($sheet->expense_id)));
+        $this->refusedAfterSheet(fn () => $this->credit($invoice, 12, [$this->itemOf($invoice, $this->silver) => ['quantity' => 2]]));
+        $this->assertFalse(\Illuminate\Support\Facades\Route::has('admin.boutiques.returns.receive'));
+        $this->assertEquals(9.6, BoutiqueReturns::payable(Expense::find($sheet->expense_id)));
         $this->assertSame(500, (int) $this->silver->fresh()->quantity);
     }
 
-    /** وكمّيّةٌ بكسر تُردّ بكسرها */
-    public function test_a_fraction_is_sold_and_returned_as_a_fraction(): void
+    /** وكمّيّةٌ بكسر تُباع بكسرها وتُردّ بكسرها قبل الورقة — وبعد الورقة ينتظر مرتجعُها قرارَ المالك */
+    public function test_a_fraction_is_sold_and_returned_as_a_fraction_before_its_sheet(): void
     {
         $this->lama->update(['returns_terms' => BoutiqueReturns::TERMS_ALL, 'returns_terms_ref' => 'عقد']);
         $invoice = $this->invoice([[$this->silver, 1.5]]);
         $this->pay($invoice, 9);
         $this->assertStands($this->lama, 7.2, 0.0, '1.5 × 6 بعشرين');
-        $sheet = $this->settle($this->lama);
+
         $this->credit($invoice, 3, [$this->itemOf($invoice, $this->silver) => ['quantity' => 0.5, 'sellable' => 0.5]]);
-        $this->assertEquals([0.5, 2.4], [(float) BoutiqueReturn::sole()->quantity, (float) BoutiqueReturn::sole()->amount]);
+        $this->assertEquals([0.5, 2.4], [(float) BoutiqueInvoiceReturn::sole()->quantity, (float) BoutiqueInvoiceReturn::sole()->net]);
+        $this->assertEquals(1.0, (float) BoutiqueInvoiceLine::sole()->quantity - (float) BoutiqueInvoiceLine::sole()->returned_quantity);
+        $this->assertStands($this->lama, 4.8, 0.0, 'بقي واحدٌ بستّة');
+
+        $sheet = $this->settle($this->lama);
         $this->assertEquals(4.8, BoutiqueReturns::payable(Expense::find($sheet->expense_id)));
+        $this->refusedAfterSheet(fn () => $this->credit($invoice, 3, [$this->itemOf($invoice, $this->silver) => ['quantity' => 0.5, 'sellable' => 0.5]]));
     }
 
     /* ═══════════ ٧ · الإلغاء ═══════════ */
@@ -868,21 +885,18 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
         $this->assertEquals(0.0, $this->payable());
     }
 
-    /** أُلغي تحصيلُها بعد ورقتها ثمّ أُلغيت: ما حملته الورقةُ يُكتب مرتجعُه إشعارًا */
-    public function test_an_invoice_cancelled_after_its_sheet_writes_the_return_and_leaves_the_sheet(): void
+    /** أُلغي تحصيلُها بعد ورقتها: إلغاءُ الفاتورة يُردّ — فلا تُلغى وبندُها على ورقة، ولا يسقط منها شيء */
+    public function test_an_invoice_whose_piece_a_sheet_carries_is_not_cancelled_and_nothing_falls(): void
     {
         $invoice = $this->mixed();
         $payment = $this->pay($invoice, 42);
         $sheet = $this->settle($this->lama);
         CustomerPayments::cancel($payment, 'استرداد', $this->owner->id);
-        CustomerInvoices::cancel($invoice->fresh(), 'أُلغيت', $this->owner->id);
 
-        $note = BoutiqueReturn::sole();
-        $this->assertEquals([2.0, 9.6], [(float) $note->quantity, (float) $note->amount]);
-        $this->assertSame(BoutiqueReturn::AWAITING, $note->status);
+        $this->refusedAfterSheet(fn () => CustomerInvoices::cancel($invoice->fresh(), 'أُلغيت', $this->owner->id));
+        $this->assertSame(CustomerInvoice::ISSUED, $invoice->fresh()->status);
         $this->assertEquals(9.6, (float) $sheet->fresh()->net);
-        $this->assertSame(1, BoutiqueInvoiceLine::where('boutique_id', $this->reem->id)->whereNotNull('voided_at')->count(), 'وما لم تحمله ورقةٌ سقط');
-        $this->assertSame(0.0, $this->statement($this->lama)['reopened']['net'], 'رُدّ كلُّه فلا استثناء');
+        $this->assertSame(0, BoutiqueInvoiceLine::whereNotNull('voided_at')->count(), 'الإلغاءُ كلُّه رُدّ: لا بندَ سقط');
     }
 
     /* ═══════════ ٨ · العزل والصلاحيات والإطفاء ═══════════ */
@@ -897,7 +911,6 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
 
         $invoice = CustomerInvoice::firstOrFail();
         $this->actingAs($stranger)->getJson(route('admin.boutiques.sales.invoice', $invoice->id))->assertNotFound();
-        $this->actingAs($stranger)->post(route('admin.boutiques.returns.receive', $this->lama->id), ['note' => 1, 'sellable' => 0, 'damaged' => 0])->assertNotFound();
         $this->actingAs($stranger)->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', ['amount' => 1, 'reason' => 'x', 'basis' => 'discount', 'token' => 'stranger'])->assertNotFound();
     }
 
@@ -914,7 +927,6 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
         $this->assertSame([], $sold['boutiqueShares']);
         $this->assertStringNotContainsString('commission', json_encode($sold['boutiquePieces']));
         $this->actingAs($seller)->getJson(route('admin.boutiques.sales.invoice', $invoice->id))->assertForbidden();
-        $this->actingAs($seller)->post(route('admin.boutiques.returns.receive', $this->lama->id), ['note' => 1, 'sellable' => 1, 'damaged' => 0])->assertForbidden();
     }
 
     /** مفتاحُ الإيواء أُطفئ: ما صدر يكتمل تحصيلُه ويُسوّى ويُسدَّد */

@@ -941,6 +941,10 @@ final class CustomerInvoices
             if ($why = ManualInvoiceAdjustments::cancelRefusal($invoice)) {
                 throw new RuntimeException($why);
             }
+            // وبندُ بوتيكٍ حملته ورقة: مرتجعُه بعد ورقته ينتظر قرار المالك — يُردّ قبل أن يُكتب شيء
+            if ($why = BoutiqueInvoiceDues::afterSheetRefusal($invoice)) {
+                throw new RuntimeException($why);
+            }
 
             if ($invoice->status === CustomerInvoice::ISSUED && ! $invoice->coversOrders()) {
                 // والقائمُ وحده: ورقةٌ عُدّلت لها قيدٌ عُكس وقيدٌ قائم
@@ -1080,6 +1084,11 @@ final class CustomerInvoices
             if ($returnLines !== null) {
                 $ret = self::returnLines($invoice, $returnLines);
                 [$amount, $taxAmount, $items] = [$ret['amount'], $ret['tax'], $ret['items']];
+            }
+
+            // وما سمّاه من بنود بوتيكٍ حملتها ورقة — بإشعارٍ أو بتصحيحٍ أو بالبنود: مرتجعُه بعد ورقته ينتظر قرار المالك، يُردّ قبل أن يُكتب شيء
+            if ($why = BoutiqueInvoiceDues::afterSheetRefusal($invoice, BoutiqueInvoiceDues::returnedItemIds($items ?? []))) {
+                throw new RuntimeException($why);
             }
 
             // والإشعارُ اليدويّ يُسأل هنا لا في شاشته وحدها — بقواعده كلّها في موضعٍ واحد (`assertManualCreditNote`)

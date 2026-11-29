@@ -75,13 +75,7 @@ return new class extends Migration
             $table->unsignedBigInteger('boutique_component_due_id')->nullable();
             $table->index('order_item_id');
         });
-        Schema::table('boutique_sheet_holds', function (Blueprint $table) {
-            $table->dropForeign(['boutique_invoice_line_id']);
-        });
-        Schema::table('boutique_sheet_holds', function (Blueprint $table) {
-            $table->unsignedBigInteger('boutique_invoice_line_id')->nullable()->change();
-            $table->unsignedBigInteger('customer_invoice_id')->nullable()->change();
-        });
+        // وبندُ الفاتورة وفاتورتُه فارغان في معلَّق الطلب — أُنشئا فارغَين مع الجدول (#271)، فلا يُرخى هنا قيدُ عمودٍ فيه صفوف
 
         $this->triggers();
     }

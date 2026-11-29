@@ -233,7 +233,10 @@ final class BoutiqueHolds
     /* ═══════════ ٢. كم هو معلَّق الآن؟ ═══════════ */
 
     /**
-     * إشعاراتُ ما عُلّق عليه بأحوالها — بندُ فاتورةٍ أو بندُ طلب. والقطعةُ في طلبٍ لا إشعارَ لها: رصيدُها في 1370.
+     * إشعاراتُ ما عُلّق عليه بأحوالها — بندُ طلب. والقطعةُ في طلبٍ لا إشعارَ لها: رصيدُها في 1370.
+     *
+     * ولا إشعارَ يحمل بندَ فاتورة: مرتجعُه بعد ورقته مردودٌ قبل أن يُكتب شيء حتى يقرّر المالك موضعَه
+     * (`BoutiqueInvoiceDues::afterSheetRefusal`)، و`boutique_returns` لا تمسّه هجرةٌ من السلسلة — فمحسومُه صفر.
      *
      * @param  int|array<string, int>  $target
      * @param  list<string>  $statuses
@@ -241,7 +244,7 @@ final class BoutiqueHolds
     private static function sumOf(int|array $target, array $statuses): float
     {
         $target = is_int($target) ? ['boutique_invoice_line_id' => $target] : $target;
-        if (isset($target['boutique_component_due_id'])) {
+        if (isset($target['boutique_component_due_id']) || isset($target['boutique_invoice_line_id'])) {
             return 0.0;
         }
 

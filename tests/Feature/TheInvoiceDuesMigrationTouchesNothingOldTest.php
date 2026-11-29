@@ -95,6 +95,7 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
         return [
             Schema::hasTable('boutique_invoice_lines'), Schema::hasTable('boutique_invoice_returns'),
             Schema::hasColumn('customer_credit_notes', 'items'), Schema::hasColumn('customer_credit_notes', 'basis'),
+            // ومرتجعاتُ ما بعد الورقة لا تمسّها هذه الهجرة: لا عمودَ يُضاف إليها ولا يتغيّر
             Schema::hasColumn('boutique_returns', 'boutique_invoice_line_id'), Schema::hasColumn('boutique_settlements', 'accrued_at_sale'),
         ];
     }
@@ -139,11 +140,11 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
         $this->assertSame([77, 2], [(int) $old->order_id, (int) $old->quantity]);
 
         $this->redo();
-        $this->assertSame([true, true, true, true, true, true], $this->standing());
+        $this->assertSame([true, true, true, true, false, true], $this->standing());
         $this->assertSame($before, $this->money(), 'الهجرةُ غيّرت ما كُتب قبلها');
         $this->assertSame(0, DB::table('boutique_invoice_lines')->count(), 'كُتب مستحقٌّ لفاتورةٍ صدرت قبلها');
-        $new = DB::table('boutique_returns')->find($note);
-        $this->assertEquals([77, 2, null], [(int) $new->order_id, (float) $new->quantity, $new->boutique_invoice_line_id]);
+        // والمرتجعُ القديم كما كان حرفًا: طلبُه وكمّيّتُه الصحيحة وكلُّ عمود
+        $this->assertSame((array) $old, (array) DB::table('boutique_returns')->find($note), 'مرتجعٌ قديمٌ تغيّر');
 
         // وما بقي من الفاتورة القديمة يُحصَّل ولا يُكتب لها شيء
         CustomerPayments::record($this->shop->id, $this->company, 7, ['method' => 'نقدي'], [$invoice->id => 7]);
@@ -163,7 +164,7 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
             $this->assertStringContainsString('boutique_invoice_lines: 1', $e->getMessage());
             $this->assertStringContainsString('ALLOW_MIGRATIONS', $e->getMessage());
         }
-        $this->assertSame([true, true, true, true, true, true], $this->standing(), 'حُذف شيءٌ قبل الرفض');
+        $this->assertSame([true, true, true, true, false, true], $this->standing(), 'حُذف شيءٌ قبل الرفض');
     }
 
     /** وطلبُ إشعارات الدائن (#195) يضيف `items` و`revision_id` قبلها: صعودُها يتخطّاهما، ونزولُها لا يُسقطهما */
@@ -176,14 +177,14 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
             $table->unsignedBigInteger('revision_id')->nullable();
         });
         $this->redo();
-        $this->assertSame([true, true, true, true, true, true], $this->standing());
+        $this->assertSame([true, true, true, true, false, true], $this->standing());
 
         // ونزولُها بعد ذلك يُبقي ما ليس لها: بنودُ الإشعار لطلب التصحيح، وسببُه لهجرة main
         $this->undo();
         $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'items'), 'حُذفت بنودُ الإشعار وطلبُ التصحيح يملكها');
         $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'basis'), 'حُذف سببُ الإشعار وهجرةُ main تملكه');
         $this->redo();
-        $this->assertSame([true, true, true, true, true, true], $this->standing());
+        $this->assertSame([true, true, true, true, false, true], $this->standing());
     }
 
     /** ونزولُها وحدها يحذف بنودَ الإشعار وحدها — و`basis` لهجرة main (#202) يبقى بقيمه */
@@ -197,7 +198,7 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
         $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'basis'));
         $this->assertSame($basis, DB::table('customer_credit_notes')->pluck('basis', 'id')->all(), 'تغيّر سببُ إشعارٍ قديم');
         $this->redo();
-        $this->assertSame([true, true, true, true, true, true], $this->standing());
+        $this->assertSame([true, true, true, true, false, true], $this->standing());
         $this->assertNotNull(DB::table('boutique_returns')->find($note));
     }
 

@@ -5,7 +5,6 @@ namespace App\Support;
 use App\Exceptions\SettlementRefused;
 use App\Models\Account;
 use App\Models\Boutique;
-use App\Models\BoutiqueInvoiceLine;
 use App\Models\BoutiqueReturn;
 use App\Models\BoutiqueReturnRecovery;
 use App\Models\BoutiqueSettlement;
@@ -139,54 +138,6 @@ final class BoutiqueReturns
         self::settle($note);
     }
 
-    /* ═══════════ من جهة فاتورة العميل ═══════════ */
-
-    /**
-     * مرتجعُ بندٍ من فاتورة عميلٍ بلا طلب، حملته ورقة — بالقواعد نفسِها.
-     *
-     * الحصّةُ محسوبةٌ بالفرق من لقطة البند (`BoutiqueInvoiceDues::take`). ولا حركةَ
-     * مخزونٍ هنا: فاتورةُ العميل لم تُخرج من الرفّ شيئًا فلا يعود إليه بها شيء.
-     */
-    public static function onInvoice(BoutiqueInvoiceLine $line, float $qty, float $gross, float $net, float $sellable, float $damaged, string $reason): void
-    {
-        self::lockSheets([$line->boutique_settlement_id]);
-
-        $note = BoutiqueReturn::create([
-            'business_id' => $line->business_id,
-            'boutique_id' => $line->boutique_id,
-            'boutique_settlement_id' => $line->boutique_settlement_id,
-            'order_id' => null,
-            'order_item_id' => null,
-            'boutique_invoice_line_id' => $line->id,
-            'branch_id' => $line->branch_id,
-            'source' => BoutiqueReturn::INVOICE,
-            'product_id' => $line->product_id,
-            'name' => $line->name,
-            'rate' => $line->rate,
-            'unit_price' => $line->unit_price,
-            'quantity' => $qty,
-            'gross' => $gross,
-            'amount' => max(0.0, $net),
-            'sold_at' => $line->issued_at,
-            'returned_at' => now(),
-            'condition' => BoutiqueReturn::PENDING,
-            'status' => BoutiqueReturn::AWAITING,
-            'reason' => mb_substr($reason, 0, 255),
-            'user_id' => auth()->id(),
-            'rounding' => BoutiqueSettlement::whereKey($line->boutique_settlement_id)->value('rounding'),
-        ]);
-
-        $parts = self::split($note, array_filter([
-            BoutiqueReturn::SELLABLE => $sellable,
-            BoutiqueReturn::DAMAGED => $damaged,
-            BoutiqueReturn::PENDING => round($qty - $sellable - $damaged, 3),
-        ]), $reason);
-
-        foreach ($parts as $part) {
-            self::settle($part);
-        }
-    }
-
     /** لقطةُ بندٍ يُكتب عنه إشعار — قبل أن يتغيّر أو يُحذف */
     public static function snapshot(OrderItem $item): array
     {
@@ -210,7 +161,7 @@ final class BoutiqueReturns
      * السليمُ يعود إلى الرفّ الآن، ثمّ تُحسم حصّةُ كلّ جزءٍ بشرط الاتّفاقية.
      * وما لم يُذكر يبقى منتظرًا في الإشعار نفسِه.
      */
-    public static function receive(BoutiqueReturn $note, float $sellable, float $damaged, string $reason): void
+    public static function receive(BoutiqueReturn $note, int $sellable, int $damaged, string $reason): void
     {
         DB::transaction(function () use ($note, $sellable, $damaged, $reason) {
             $locked = BoutiqueReturn::whereKey($note->id)->lockForUpdate()->firstOrFail();
@@ -219,10 +170,10 @@ final class BoutiqueReturns
                 throw new SettlementRefused(__('حالُ هذه القطع سُجّل قبل لحظة — افتح الطلب من جديد.'));
             }
 
-            $qty = round((float) $locked->quantity, 3);
-            if ($sellable < 0 || $damaged < 0 || $sellable + $damaged <= 0 || $sellable + $damaged > $qty + 0.0005) {
+            $qty = (int) $locked->quantity;
+            if ($sellable < 0 || $damaged < 0 || $sellable + $damaged === 0 || $sellable + $damaged > $qty) {
                 throw ValidationException::withMessages([
-                    'pieces' => __('«:name»: السليمُ والتالفُ بين قطعةٍ و:qty.', ['name' => $locked->name, 'qty' => $qty + 0]),
+                    'pieces' => __('«:name»: السليمُ والتالفُ بين قطعةٍ و:qty.', ['name' => $locked->name, 'qty' => $qty]),
                 ]);
             }
 
@@ -230,7 +181,7 @@ final class BoutiqueReturns
             $parts = self::split($locked, array_filter([
                 BoutiqueReturn::SELLABLE => $sellable,
                 BoutiqueReturn::DAMAGED => $damaged,
-                BoutiqueReturn::PENDING => round($qty - $sellable - $damaged, 3),
+                BoutiqueReturn::PENDING => $qty - $sellable - $damaged,
             ]), $reason);
 
             foreach ($parts as $part) {
@@ -273,14 +224,6 @@ final class BoutiqueReturns
     private static function settle(BoutiqueReturn $note): void
     {
         if ($note->condition === BoutiqueReturn::PENDING) {
-            return;
-        }
-
-        // وقطعةٌ داخل باقةٍ عادت: على البوتيك بقاعدة القطع نفسِها في الصندوق — لا بشرط مرتجع المنفرد
-        if ($note->boutique_invoice_line_id !== null
-            && BoutiqueInvoiceLine::whereKey($note->boutique_invoice_line_id)->value('kind') === BoutiqueInvoiceLine::PIECE) {
-            self::bear($note, 'piece', null);
-
             return;
         }
 
@@ -328,27 +271,29 @@ final class BoutiqueReturns
         if ($expense === null || $amount <= 0) {
             $note->update($decided + ['status' => BoutiqueReturn::REDUCED, 'booked_at' => now()->toDateString()]);
 
-            BoutiqueHolds::decided($note->boutique_invoice_line_id, $note->order_item_id);
+            BoutiqueHolds::decided(null, $note->order_item_id);
 
             return;
         }
 
+        // وورقةٌ حملت مالَ فواتيرٍ قُيّد يومَ إصدارها مقيَّدةٌ أيضًا (`Boutiques::accrued`)
         $accrued = Boutiques::accrued($expense);
 
         // وما سُدّدت ورقتُه دونه (`BoutiqueHolds::withhold`) ما زال دَينًا في 2160: يُنقص منه، ولا مطالبةَ بما لم يُدفع
+        // والمعلَّقُ بندُ طلبٍ بِيع بالسياسة — ولا إشعارَ يحمل بندَ فاتورة (`BoutiqueInvoiceDues::afterSheetRefusal`)
         if ((! $expense->isPaid() && (! $accrued || $amount <= self::payable($expense) + 0.0005))
-            || ($expense->isPaid() && $accrued && BoutiqueHolds::covers($note->boutique_invoice_line_id, $amount, $note->order_item_id))) {
+            || ($expense->isPaid() && $accrued && BoutiqueHolds::covers(null, $amount, $note->order_item_id))) {
             // ورقةٌ قديمةٌ لم تُسدَّد لا دَينَ لها في 2160: يُسدَّد صافيها ويدخل الأثرُ يومَ السداد
             $at = $accrued ? self::post($note, $expense, 'boutique_payable') : null;
             $note->update($decided + ['status' => BoutiqueReturn::REDUCED, 'booked_at' => $at?->toDateString()]);
-            BoutiqueHolds::decided($note->boutique_invoice_line_id, $note->order_item_id);
+            BoutiqueHolds::decided(null, $note->order_item_id);
 
             return;
         }
 
         $at = self::post($note, $expense, 'boutique_receivable');
         $note->update($decided + ['status' => BoutiqueReturn::CLAIM, 'booked_at' => $at->toDateString()]);
-        BoutiqueHolds::decided($note->boutique_invoice_line_id, $note->order_item_id);
+        BoutiqueHolds::decided(null, $note->order_item_id);
     }
 
     /**
@@ -367,7 +312,7 @@ final class BoutiqueReturns
             'decided_by' => auth()->id(),
             'decided_at' => now(),
         ]);
-        BoutiqueHolds::decided($note->boutique_invoice_line_id, $note->order_item_id);
+        BoutiqueHolds::decided(null, $note->order_item_id);
 
         if ($note->condition === BoutiqueReturn::SELLABLE && ($order = Order::find($note->order_id))) {
             self::offShelf($order, (int) $note->product_id, (int) $note->quantity, __('مرتجعٌ تحمّله المتجر — خرج من رفّ البوتيك'));
@@ -382,10 +327,10 @@ final class BoutiqueReturns
 
         Ledger::post(
             (int) $note->business_id,
-            BooksPeriod::fit(__('مرتجع بوتيك — ورقة ').$number, $note->name.' × '.(round((float) $note->quantity, 3) + 0)),
+            BooksPeriod::fit(__('مرتجع بوتيك — ورقة ').$number, $note->name.' × '.$note->quantity),
             [
                 ['account' => $side, 'debit' => round((float) $note->amount, 3)],
-                ['account' => self::shareAccount($expense, $note), 'credit' => round((float) $note->amount, 3), 'memo' => $note->name],
+                ['account' => self::shareAccount($expense), 'credit' => round((float) $note->amount, 3), 'memo' => $note->name],
             ],
             $at,
             self::SOURCE,
@@ -402,14 +347,8 @@ final class BoutiqueReturns
      *
      * نوعٌ غُيّر حسابُه بعد الورقة يجعل الإشعارَ يُنقص حسابًا لم يُدَن بها.
      */
-    private static function shareAccount(Expense $expense, BoutiqueReturn $note): Account|string
+    private static function shareAccount(Expense $expense): Account|string
     {
-        // وبندٌ قُيّد مع فاتورته يُردّ من الحساب الذي حُمّله هو
-        $line = $note->boutique_invoice_line_id ? BoutiqueInvoiceLine::find($note->boutique_invoice_line_id) : null;
-        if ($line?->accrued_on !== null) {
-            return BoutiqueInvoiceDues::account($line);
-        }
-
         $entry = Boutiques::accrual($expense) ?? Books::liveEntriesFor($expense)->first();
         $line = $entry?->lines()->where('debit', '>', 0)->with('account')->first();
 
@@ -692,9 +631,6 @@ final class BoutiqueReturns
     public static function booked(int $businessId, ?Carbon $start, ?Carbon $end)
     {
         return BoutiqueReturn::where('boutique_returns.business_id', $businessId)
-            // وقطعةُ الباقة في فاتورةٍ تُردّ إلى تكلفة البضاعة لا إلى المصروفات (`BoutiqueInvoicePieces::cost`)
-            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('boutique_invoice_lines as bl')
-                ->whereColumn('bl.id', 'boutique_returns.boutique_invoice_line_id')->where('bl.kind', BoutiqueInvoiceLine::PIECE))
             ->whereIn('boutique_returns.status', BoutiqueReturn::BORNE)
             ->whereNotNull('booked_at')
             ->when($start, fn ($q) => $q->where('booked_at', '>=', $start->toDateString()))
@@ -814,8 +750,7 @@ final class BoutiqueReturns
             ->filter(fn ($i) => $key($i->product_id, $i->name, $i->variant_name, $i->boutique_rate) === $mine)
             ->sum('total');
 
-        // ومرتجعُ بند فاتورةٍ بلا طلب خارجٌ: حصّتُه من لقطته وحدها لا من سطر الورقة (`onInvoice`)
-        $notes = BoutiqueReturn::where('boutique_settlement_id', $line['settlement_id'])->whereNull('boutique_invoice_line_id')
+        $notes = BoutiqueReturn::where('boutique_settlement_id', $line['settlement_id'])
             ->get(['product_id', 'name', 'variant_name', 'rate', 'gross', 'source'])
             ->filter(fn ($n) => $key($n->product_id, $n->name, $n->variant_name, $n->rate) === $mine);
 
@@ -835,13 +770,13 @@ final class BoutiqueReturns
     /**
      * يقسم إشعارًا على أحوال قطعه — والأخيرُ يأخذ ما بقي من مبلغه وإجماليّه.
      *
-     * @param  array<string, int|float>  $parts
+     * @param  array<string, int>  $parts
      * @return list<BoutiqueReturn>
      */
     private static function split(BoutiqueReturn $note, array $parts, string $reason): array
     {
         // بأرقام الإشعار قبل القسمة — الجزءُ الأوّل يُكتب فوقه
-        $qty = (float) $note->quantity;
+        $qty = (int) $note->quantity;
         $whole = round((float) $note->amount, 3);
         $wholeGross = round((float) $note->gross, 3);
         $amountLeft = $whole;

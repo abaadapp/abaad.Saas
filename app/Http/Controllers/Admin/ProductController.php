@@ -9,6 +9,7 @@ use App\Models\Business;
 use App\Models\ImportBatch;
 use App\Models\Product;
 use App\Support\Activity;
+use App\Support\BoutiqueHistory;
 use App\Support\Demo;
 use App\Support\Lists\ProductsList;
 use App\Support\Pagination;
@@ -57,9 +58,15 @@ class ProductController extends Controller
      * ومن لا يُؤوي بوتيكاتٍ لا يُقبل منه الحقلُ أصلًا: `Rule::in([])` تردّ
      * كلَّ قيمة، فلا يُسند صنفٌ إلى بوتيكٍ في متجرٍ أُطفئ عنده البابُ.
      */
-    private function boutiqueRule(): array
+    /** `$keep` بوتيكُ الصنف اليوم — حفظُه بلا تغييرٍ ليس ربطًا جديدًا ببوتيكٍ مؤرشَف (`BoutiqueHistory::newLinkRefusal`) */
+    private function boutiqueRule(?int $keep = null): array
     {
-        return ['nullable', 'integer', Rule::exists('boutiques', 'id')->where('business_id', $this->bid())];
+        return ['nullable', 'integer', Rule::exists('boutiques', 'id')->where('business_id', $this->bid()),
+            function (string $attribute, mixed $value, \Closure $fail) use ($keep): void {
+                if ($why = BoutiqueHistory::newLinkRefusal($this->bid(), $value, $keep)) {
+                    $fail($why);
+                }
+            }];
     }
 
     private function categoryRule(): array
@@ -466,7 +473,7 @@ class ProductController extends Controller
              * الإنشاء ويُنسى في التعديل يُسند صنفًا إلى بوتيكِ متجرٍ آخر
              * بتبديل رقمٍ في الطلب.
              */
-            'boutique_id' => $this->boutiqueRule(),
+            'boutique_id' => $this->boutiqueRule($product->boutique_id === null ? null : (int) $product->boutique_id),
             /*
              * الرمز والباركود فريدان داخل المتجر.
              *

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\KeepsBoutiqueHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class BoutiqueComponentDue extends Model
 {
+    use KeepsBoutiqueHistory;
+
     public const RECIPE = 'recipe';
 
     public const ADDON = 'addon';

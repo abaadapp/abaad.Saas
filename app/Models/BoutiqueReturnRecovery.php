@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\KeepsBoutiqueHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -12,6 +13,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class BoutiqueReturnRecovery extends Model
 {
+    use KeepsBoutiqueHistory;
+
     public const RECEIPT = 'receipt';
 
     public const OFFSET = 'offset';

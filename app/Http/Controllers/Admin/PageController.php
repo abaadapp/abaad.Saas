@@ -124,7 +124,7 @@ class PageController extends Controller
 
         /*
          * كم بيع وهامشُه وحركاتُه — لا تُرسل لمن يفتح المنتجاتِ وحدها في متجرٍ يؤوي
-         * بوتيكات: صاحبُ بوتيكٍ أُعطي حسابًا لأصنافه لا يقرأ مبيعاتٍ ولا ربحًا
+         * بوتيكات: موظّفُ المتجر الذي مُنح المنتجاتِ لأصناف البوتيكات لا يقرأ مبيعاتٍ ولا ربحًا
          * (`BoutiqueAccess::hidesSales`). ومتجرٌ بلا بوتيكٍ لا يتغيّر عليه شيء.
          */
         $hidden = BoutiqueAccess::hidesSales(auth()->user(), Business::find(auth()->user()->business_id ?? Demo::bid()));

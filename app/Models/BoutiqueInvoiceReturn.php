@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\KeepsBoutiqueHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** ما ردّه إشعارُ دائنٍ من بندٍ لبوتيك — صفٌّ لكلّ ردّ، لا يُعدَّل. انظر `BoutiqueInvoiceDues::returned` */
 class BoutiqueInvoiceReturn extends Model
 {
+    use KeepsBoutiqueHistory;
+
     protected $guarded = [];
 
     protected $casts = ['after_sheet' => 'boolean'];

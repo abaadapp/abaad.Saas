@@ -141,6 +141,18 @@ describe('طلبُ التصحيح الماليّ', () => {
 });
 
 describe('الإشعارُ الدائنُ اليدويّ وإلغاءُ الصادرة ينتظران الاعتماد', () => {
+    it('وما رُفض أو سُحب أو تقادم لا يَعِد بمستند — يقول إنّه لم يصدر', () => {
+        for (const status of ['rejected', 'withdrawn', 'stale'] as const) {
+            const { unmount } = render(<CorrectionRequests requests={[request({ status, decided_by: 'منى', decided_at: '2025-09-21 09:00', may_decide: false, may_withdraw: false })]} m={m} />);
+            const docs = screen.getByTestId('correction-documents');
+            expect(docs).toHaveTextContent('لم يصدر');
+            expect(docs).not.toHaveTextContent('يصدر عند الاعتماد');
+            unmount();
+        }
+        render(<CorrectionRequests requests={[request({ status: 'approved', decided_by: 'منى', decided_at: '2025-09-21 09:00', may_decide: false, may_withdraw: false })]} m={m} />);
+        expect(screen.getByTestId('correction-documents')).toHaveTextContent('صدر بالاعتماد');
+    });
+
     it('طلبُ إشعارٍ يدويّ يقول ما يصدر، وبعد الاعتماد يدلّ على إشعاره', () => {
         const { unmount } = render(
             <CorrectionRequests

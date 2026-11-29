@@ -390,6 +390,11 @@ class APieceReturnedBeforeItsSheetIsNettedFromItTest extends TestCase
         // خاتمان بيعا باثني عشر: الإجماليُّ ٢٤، والمتّفقُ عليه ١٠ × ٢ = ٢٠ وفرقُه ٤ للمتجر، والعمولةُ ٤، وللبوتيك ١٦
         $line = collect($this->statement($this->lama)['lines'])->firstWhere('name', 'خاتم');
         $this->assertSame([2.0, 24.0, 4.0, 4.0, 16.0], [$line['quantity'], $line['gross'], $line['adjustment'], $line['commission'], $line['net']]);
+        // والقاعدةُ تقول ما تقوله الصفوف: التقريرُ وملخّصُ المبيعات وسجلُّ الحركات
+        $sold = $this->sold($this->lama);
+        $this->assertSame([2.0, 24.0, 4.0, 16.0], [$sold['quantity'], $sold['gross'], $sold['commission'], $sold['net']]);
+        $this->assertSame(16.0, $this->summary($this->lama)['standalone']['net']);
+        $this->assertSame(16.0, BoutiqueMovements::balance($this->shop->id, $this->lama->id)['unsettled']);
         $sheet = $this->sheet($this->lama);
         $this->assertSame([24.0, 4.0, 4.0, 16.0], [(float) $sheet->gross, (float) $sheet->adjustment, (float) $sheet->commission, (float) $sheet->net]);
 

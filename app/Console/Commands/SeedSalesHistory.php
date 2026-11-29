@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Support\Demo;
+use App\Support\ProductionGuard;
 use App\Support\SeedData;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +37,11 @@ class SeedSalesHistory extends Command
 
     public function handle(): int
     {
+        // ‏بياناتُ عرض: لا تُزرع في الإنتاج ولا تُمحى منه — أوّلَ سطر، قبل أيّ قراءةٍ تقود إلى كتابة
+        if (ProductionGuard::refuses($this, 'demo:seed-sales')) {
+            return self::FAILURE;
+        }
+
         $bid = Demo::bid();
         if ($email = $this->option('email')) {
             $bid = (int) User::where('email', $email)->value('business_id');

@@ -84,6 +84,9 @@ class AppServiceProvider extends ServiceProvider
             fn () => \Inertia\Inertia::clearHistory(),
         );
 
+        // ‏وفي الإنتاج لا يُبذر ولا يُفرَّغ: `db:seed` و`db:wipe` و`migrate:fresh` وأخواتها ممنوعة — انظر `ProductionGuard`
+        \App\Support\ProductionGuard::register();
+
         // كلُّ هجرةٍ تنتظر قفلَها مهلةً قصيرةً لا بلا حدّ — انظر `MigrationLockTimeout`
         \App\Support\MigrationLockTimeout::register();
 

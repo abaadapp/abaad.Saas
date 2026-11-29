@@ -733,7 +733,7 @@ final class BoutiqueReturns
     private static function write(Order $order, array $line, int $qty, float $gross, string $source, string $condition, string $reason, ?int $editId, ?int $creditNoteId = null): BoutiqueReturn
     {
         $rate = (float) $line['rate'];
-        $amount = self::share($line, $gross, $source);
+        $amount = self::share($line, $gross, $source, (int) $order->business_id);
 
         return BoutiqueReturn::create([
             'business_id' => $order->business_id,
@@ -792,14 +792,16 @@ final class BoutiqueReturns
      *
      * @param  array<string, mixed>  $line
      */
-    private static function share(array $line, float $gross, string $source): float
+    private static function share(array $line, float $gross, string $source, int $businessId): float
     {
         if (BoutiqueSettlement::whereKey($line['settlement_id'])->value('rounding') === BoutiqueMoney::LINE) {
             // الإنقاصُ كتب البندَ بما بقي، والإلغاءُ تركه بإجماليّه: فيُطرح ما كُتب عنه من إشعارات الإلغاء
+            // — وما رُدّ منه بإشعارٍ قبل ورقته لم تحمله الورقةُ أصلًا (`BoutiqueMoney::netted`)
             $after = $source === BoutiqueReturn::QUANTITY
                 ? BoutiqueMoney::baisa(OrderItem::whereKey($line['item_id'])->value('total') ?? 0)
                 : BoutiqueMoney::baisa(OrderItem::whereKey($line['item_id'])->value('total') ?? 0)
                     - BoutiqueMoney::baisa(BoutiqueReturn::where('order_item_id', $line['item_id'])->where('source', BoutiqueReturn::CANCEL)->sum('gross'))
+                    - (BoutiqueMoney::netted($businessId, [(int) $line['item_id']])[(int) $line['item_id']]['gross_b'] ?? 0)
                     - BoutiqueMoney::baisa($gross);
             /*
              * وبندٌ بالسعر المتّفق عليه: حصّتُه من المتّفق عليه × ما بقي من كمّيّته — والبندُ مبلغُه

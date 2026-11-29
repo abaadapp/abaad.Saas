@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Exceptions\SettlementRefused;
 use App\Models\Boutique;
 use App\Models\BoutiqueInvoiceLine;
+use App\Models\BoutiqueReturnNetting;
 use App\Models\BoutiqueSettlement;
 use App\Models\Business;
 use App\Models\Expense;
@@ -258,17 +259,18 @@ final class Boutiques
         // آخرُ لحظةٍ داخل الفترة — `soldLines` تقرؤها شاملة
         ?Carbon $end = null,
     ): array {
-        $row = self::soldLines($businessId, $scope, $start, $end, $branchId, $channel)
-            ->selectRaw('COALESCE(SUM(order_items.total), 0) as gross')
+        // وما رُدّ من بندٍ بإشعارٍ قبل ورقته يُطرح منه — إجماليًّا وكمّيّةً وحصّةً (`BoutiqueMoney::netted`)
+        $row = BoutiqueMoney::joinNetted(self::soldLines($businessId, $scope, $start, $end, $branchId, $channel), $businessId)
+            ->selectRaw('COALESCE(SUM('.BoutiqueMoney::sql('order_items', true)['gross'].'), 0) as gross_b')
             // بيساتٌ صحيحة لكلّ بند: لا تقسم SQLite عددين صحيحين فتُسقط الكسر، ولا يُقرَّب المجموعُ مرّةً فيخالف الورقة
-            ->selectRaw('COALESCE(SUM('.BoutiqueMoney::sql()['commission'].'), 0) as commission_b')
-            ->selectRaw('COALESCE(SUM('.BoutiqueMoney::sql()['net'].'), 0) as net_b')
-            ->selectRaw('COALESCE(SUM(order_items.quantity), 0) as quantity')
+            ->selectRaw('COALESCE(SUM('.BoutiqueMoney::sql('order_items', true)['commission'].'), 0) as commission_b')
+            ->selectRaw('COALESCE(SUM('.BoutiqueMoney::sql('order_items', true)['net'].'), 0) as net_b')
+            ->selectRaw('COALESCE(SUM('.BoutiqueMoney::sql('order_items', true)['quantity'].'), 0) as quantity')
             ->selectRaw('COUNT(DISTINCT order_items.order_id) as order_count')
             ->selectRaw('COUNT(*) as line_count')
             ->toBase()->first();
 
-        $gross = round((float) $row->gross, 3);
+        $gross = Baisa::toMoney((int) $row->gross_b);
         $commission = $scope === self::OWN ? 0.0 : Baisa::toMoney((int) $row->commission_b);
         $net = $scope === self::OWN ? 0.0 : Baisa::toMoney((int) $row->net_b);
 
@@ -466,10 +468,12 @@ final class Boutiques
             ->orderBy('orders.ordered_at')
             // صفوفٌ لا نماذج: شهرُ بوتيكٍ بآلاف البنود يُجمع ولا يُعدَّل
             ->toBase()->get([
-                'order_items.product_id', 'order_items.name', 'order_items.variant_name',
+                'order_items.id', 'order_items.product_id', 'order_items.name', 'order_items.variant_name',
                 'order_items.quantity', 'order_items.total', 'order_items.boutique_rate', 'order_items.boutique_vat_rate',
                 'order_items.boutique_agreed_price', 'orders.ordered_at',
             ]);
+        // وما رُدّ منها بإشعارٍ قبل الورقة — قراءةٌ واحدة لكلّ الصفوف، تطرحه القسمةُ (`BoutiqueMoney::item`)
+        BoutiqueMoney::preloadNetted($rows, $businessId);
 
         // وبنودُ فواتير العملاء التي اكتمل تحصيلُها في الشهر — بلقطتها ساعةَ الإصدار (`BoutiqueInvoiceDues`)
         $invoiced = BoutiqueInvoiceDues::ready($businessId, $boutiqueId, $period)
@@ -515,7 +519,7 @@ final class Boutiques
              * وتقريرٌ يقرّب المجموعَ كلَّه فيقول غيرَهما. وصارت الثلاثةُ رقمًا واحدًا.
              */
             $part = BoutiqueMoney::item($r);
-            $lines[$key]['quantity'] += (float) $r->quantity;
+            $lines[$key]['quantity'] += (float) $r->quantity - $r->netted_quantity;
             foreach (['gross', 'adjustment', 'vat', 'commission', 'net'] as $k) {
                 $lines[$key][$k] += $part[$k];
             }
@@ -796,6 +800,21 @@ final class Boutiques
                 throw new SettlementRefused(__('صدرت ورقةٌ لهذه البيعات قبل لحظة — افتح الشاشة من جديد.'));
             }
 
+            /*
+             * ═══ وما رُدّ من بنودها بإشعارٍ قبلها يُختم بها — مرّةً ═══
+             *
+             * خصمته الحاسبةُ من صافيها أعلاه (`BoutiqueMoney::netted`)، فيُكتب أنّ هذه الورقة هي
+             * التي خصمته. ويُقرأ تحت قفل المتجر الذي يأخذه الإشعارُ قبل أن يكتبه، فلا يولد صفٌّ بين
+             * القراءة والختم. والختمُ يشترط الفراغ: صفٌّ خُتم لا يُختم ثانيةً، وما لم يُختم كلُّه تُردّ
+             * الورقةُ كلُّها. ولا قفلَ آخر يُؤخذ هنا ولا ترتيبَ أقفالٍ جديد.
+             */
+            $nettings = BoutiqueReturnNetting::where('business_id', $business->id)->whereIntegerInRaw('order_item_id', $ids)
+                ->where('status', BoutiqueReturnNetting::NETTING)->whereNull('boutique_settlement_id')->orderBy('id')->pluck('id')->all();
+            if ($nettings !== [] && BoutiqueReturnNetting::whereIntegerInRaw('id', $nettings)->whereNull('boutique_settlement_id')
+                ->update(['boutique_settlement_id' => $settlement->id, 'status' => BoutiqueReturnNetting::NETTED, 'updated_at' => now()]) !== count($nettings)) {
+                throw new SettlementRefused(__('صدرت ورقةٌ لهذه البيعات قبل لحظة — افتح الشاشة من جديد.'));
+            }
+
             BoutiqueDues::claim((int) $settlement->id, $components);
 
             /*
@@ -870,7 +889,9 @@ final class Boutiques
         $mils = [];
         $rows = OrderItem::query()->whereIn('order_items.id', $ids)
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->get(['orders.branch_id', 'order_items.total', 'order_items.quantity', 'order_items.boutique_rate', 'order_items.boutique_vat_rate', 'order_items.boutique_agreed_price']);
+            ->get(['order_items.id', 'orders.business_id', 'orders.branch_id', 'order_items.total', 'order_items.quantity', 'order_items.boutique_rate', 'order_items.boutique_vat_rate', 'order_items.boutique_agreed_price']);
+        // وصافي كلّ بندٍ بعد ما رُدّ منه قبل الورقة — كما حملته (`BoutiqueMoney::preloadNetted`)
+        BoutiqueMoney::preloadNetted($rows, (int) ($rows->first()?->business_id ?? 0));
         $invoiced = $invoiceLines === [] ? collect() : BoutiqueInvoiceLine::whereIn('id', $invoiceLines)
             ->groupBy('branch_id')->selectRaw('branch_id, SUM(settled_net) as net')->get();
 

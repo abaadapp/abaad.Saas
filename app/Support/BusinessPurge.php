@@ -74,6 +74,8 @@ final class BusinessPurge
         'orders', 'order_items',
         'customer_invoices', 'customer_invoice_items', 'customer_invoice_orders', 'customer_invoice_attachments',
         'customer_payments', 'customer_payment_allocations', 'customer_credit_notes', 'customer_credit_note_orders',
+        // وما رُدّ من قطع البوتيك بإشعارٍ قبل ورقته وخُصم منها — سندُ ما نقص من مستحقّها
+        'boutique_return_nettings',
         'customer_invoice_revisions', 'customer_debit_notes', 'financial_corrections',
         'customer_payment_links', 'paymob_settlements', 'paymob_settlement_items',
         'purchase_orders', 'purchase_order_items', 'supplier_invoices',

@@ -718,7 +718,8 @@ final class BoutiqueSales
             'period' => $f['period'],
             'boutique' => $f['boutique'],
             'standalone' => $standalone,
-            'invoices' => $invoices,
+            // وفواتيرُ العملاء لمتجرٍ يقرؤها وحده (`BoutiqueInvoiceDues::used`) — ومن لم يُشعلها يرى ما في main
+            ...(BoutiqueInvoiceDues::used($businessId) ? ['invoices' => $invoices] : []),
             'components' => $components,
             'bundles' => $bundles,
             'uncounted' => self::uncounted($businessId, $f['boutique'] === null ? null : $ids, $from, $to),

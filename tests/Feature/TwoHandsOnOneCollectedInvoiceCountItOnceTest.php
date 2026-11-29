@@ -23,6 +23,7 @@ use App\Support\Ledger;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\InvoiceDuesOn;
 use Tests\TestCase;
 
 /**
@@ -32,7 +33,7 @@ use Tests\TestCase;
  */
 class TwoHandsOnOneCollectedInvoiceCountItOnceTest extends TestCase
 {
-    use DatabaseTruncation;
+    use DatabaseTruncation, InvoiceDuesOn;
 
     private const PERIOD = '2027-03';
 

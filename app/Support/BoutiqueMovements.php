@@ -146,13 +146,8 @@ final class BoutiqueMovements
     public static function cash(int $businessId, string $kind, float $amount, string $method, string $description, Carbon $at, ?JournalEntry $entry = null, ?int $branchId = null): Transaction
     {
         // ولا يُكتب صفٌّ والمفتاحُ مطفأ — نداءٌ نُسي حارسُه يُردّ لا يُغيّر «الداخل/الخارج» بصمت
-<<<<<<< HEAD
-        if (! self::writesCash() && ! in_array($kind, self::SHEET_MONEY, true)) {
-            throw new \LogicException('boutique_movements.cash_rows is off: a boutique money row must not be written');
-=======
-        if (! self::writesCash($businessId)) {
+        if (! self::writesCash($businessId) && ! in_array($kind, self::SHEET_MONEY, true)) {
             throw new \LogicException('boutique.cash_rows is off for this shop: a boutique money row must not be written');
->>>>>>> work/boutique-movements
         }
 
         return Transaction::create([

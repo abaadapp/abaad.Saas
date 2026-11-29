@@ -16,12 +16,16 @@ use LogicException;
  *
  * - `CASH_ROWS` (#276، القرار 15): سدادُ القطع واستردادُ الرصيد وقبضُ المطالبة صفوفٌ في «الحركات».
  *   مطفأ: القيدُ في الدفتر وحده، و«الداخل/الخارج» كما main.
+ * - `INVOICE_DUES` (#271، القرارات 6 و7 و8): فاتورةُ العميل بلا طلب تُستحقّ لبوتيكات أصنافها
+ *   يومَ صدورها. مطفأ: لا لقطةَ ولا مستحقَّ ولا تعليق — كما main. وما صدر وهو مُشعَل يبقى بلقطته.
  *
  * وما صدر وهو مُشعَل يبقى بما حُفظ له يومَها: القراءةُ تتبع المحفوظ لا المفتاحَ الساعة.
  */
 final class BoutiqueSwitches
 {
     public const CASH_ROWS = 'boutique.cash_rows';
+
+    public const INVOICE_DUES = 'boutique.invoice_dues';
 
     /** @var array<int, array<string, bool>> */
     private array $set = [];

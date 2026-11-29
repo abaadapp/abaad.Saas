@@ -274,7 +274,9 @@ final class Boutiques
         $gross = round((float) $row->gross, 3);
         $commission = $scope === self::OWN ? 0.0 : round((float) $row->commission, 3);
 
-        $sold = $scope === self::OWN || ($channel !== null && $channel !== '') ? null
+        // وفواتيرُ العملاء لمتجرٍ يقرؤها وحده (`BoutiqueInvoiceDues::used`) — ومن لم يُشعلها يرى ما في main حرفًا
+        $invoicesRead = $scope !== self::OWN && BoutiqueInvoiceDues::used($businessId);
+        $sold = ! $invoicesRead || ($channel !== null && $channel !== '') ? null
             : BoutiqueInvoiceDues::sold($businessId, (int) $scope->id, $start, $end, $branchId);
         $invoiced = $sold === null ? null : BoutiqueInvoiceDues::totals($sold);
         $awaiting = $sold === null ? 0.0 : BoutiqueInvoiceDues::totals($sold
@@ -290,9 +292,7 @@ final class Boutiques
             'quantity' => round((float) $row->quantity + ($invoiced['quantity'] ?? 0.0), 3),
             'orders' => (int) $row->order_count,
             'lines' => (int) $row->line_count + ($invoiced['lines'] ?? 0),
-            'invoices' => $invoiced['invoices'] ?? 0,
-            'awaiting_net' => $awaiting,
-        ];
+        ] + ($invoicesRead ? ['invoices' => $invoiced['invoices'] ?? 0, 'awaiting_net' => $awaiting] : []);
     }
 
     /* ═══════════ النسبةُ ساعةَ البيع ═══════════ */

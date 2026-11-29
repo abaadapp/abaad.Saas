@@ -83,6 +83,18 @@ final class BoutiqueInvoiceDues
     /**
      * يكتب لقطةَ بنود البوتيكات في فاتورةٍ تُصدَر — داخل معاملة الإصدار وتحت قفلها.
      */
+    /**
+     * أيقرأ هذا المتجرُ مستحقَّ فواتير العملاء؟ — مُشعَلٌ الآن، أو صدرت له فاتورةٌ وهو مُشعَل.
+     *
+     * الكتابةُ تسأل المفتاحَ الساعة (`snapshot`). والقراءةُ تسأل هذه: ما صدر وهو مُشعَل يبقى
+     * مستحقًّا يُقرأ ويُسدَّد ولو أُطفئ بعده. ومتجرٌ لم يُشعله قطّ يرى كلَّ شاشةٍ كما في main.
+     */
+    public static function used(int $businessId): bool
+    {
+        return BoutiqueSwitches::on($businessId, BoutiqueSwitches::INVOICE_DUES)
+            || BoutiqueInvoiceLine::where('business_id', $businessId)->exists();
+    }
+
     public static function snapshot(CustomerInvoice $invoice): void
     {
         if ($invoice->coversOrders()) {
@@ -94,7 +106,9 @@ final class BoutiqueInvoiceDues
          * من يومٍ كانت فيه مفتوحة: كذلك الصندوقُ والموقعُ في main، لا ورقةَ ولا قيدَ والمفتاحُ مطفأ.
          * (`AShopWithoutBoutiquesKeepsEveryFigureTest` يقارن أرقامَه بما كتبه main حرفًا بحرف.)
          */
-        if (! Boutiques::hosts(Business::find($invoice->business_id))) {
+        // ومفتاحُ المتجر مطفأٌ للجميع: فاتورةُ العميل لا تُستحقّ لأحدٍ كما في main (القراران 8 و10)
+        if (! Boutiques::hosts(Business::find($invoice->business_id))
+            || ! BoutiqueSwitches::on((int) $invoice->business_id, BoutiqueSwitches::INVOICE_DUES)) {
             return;
         }
 

@@ -3,14 +3,19 @@
 namespace Tests\Feature;
 
 use App\Exceptions\BoutiqueKeepsItsHistory;
+use App\Http\Controllers\Admin\TrashController;
 use App\Models\Boutique;
 use App\Models\BoutiqueComponentDue;
+use App\Models\BoutiqueCreditOffset;
 use App\Models\BoutiqueReturn;
+use App\Models\BoutiqueReturnRecovery;
 use App\Models\BoutiqueSettlement;
 use App\Models\Branch;
 use App\Models\Business;
+use App\Models\Concerns\KeepsBoutiqueHistory;
 use App\Models\Currency;
 use App\Models\Expense;
+use App\Models\ImportBatch;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
@@ -344,6 +349,151 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
             'amount' => 1, 'created_at' => now(), 'updated_at' => now(),
         ]);
         $this->assertSame(['1 مقاصّة رصيد على ورقة'], BoutiqueHistory::reasons($alone));
+    }
+
+    /* ═══════════ ولا يُحذف صفٌّ ماليٌّ للبوتيك من أيّ باب ═══════════ */
+
+    /** نماذجُ مال البوتيك — كلُّ جدولٍ معدودٍ يبدأ بـ`boutique_` له نموذجٌ يرفض الحذف */
+    private const MONEY_MODELS = [
+        BoutiqueSettlement::class, BoutiqueComponentDue::class, BoutiqueCreditOffset::class,
+        BoutiqueReturn::class, BoutiqueReturnRecovery::class,
+    ];
+
+    public function test_every_boutique_money_table_has_a_model_that_refuses_hard_delete(): void
+    {
+        $guarded = collect(self::MONEY_MODELS)->filter(fn (string $m) => in_array(KeepsBoutiqueHistory::class, class_uses_recursive($m), true))
+            ->map(fn (string $m) => (new $m)->getTable())->values()->all();
+        $money = array_values(array_filter(BoutiqueHistory::tables(), fn (string $t) => str_starts_with($t, 'boutique_')));
+        sort($guarded);
+        sort($money);
+
+        $this->assertSame($money, $guarded, 'جدولُ مالٍ للبوتيك يُعدّ ولا يرفض نموذجُه الحذفَ — أضِف KeepsBoutiqueHistory');
+    }
+
+    public function test_a_sheet_a_piece_a_claim_its_receipt_and_an_offset_refuse_to_be_deleted(): void
+    {
+        $this->boutique->update(['returns_terms' => BoutiqueReturns::TERMS_SELLABLE, 'returns_terms_ref' => 'عقد 1']);
+        $order = $this->sell($this->piece);
+        $this->sell($this->bouquet());
+        $sheet = $this->settle();
+        $this->post(route('admin.expenses.paid', $sheet->expense_id), ['payment_method' => 'نقدي'])->assertSessionHasNoErrors();
+        $this->post(route('admin.boutiques.components.pay', ['id' => $this->boutique->id, 'settlement' => $sheet->id]), ['method' => 'نقدي'])->assertSessionHasNoErrors();
+        $this->assertTrue($sheet->fresh()->paid(), 'الضابط: الورقةُ سُدِّدت بمنفردها وقطعها');
+        Carbon::setTestNow('2027-03-10 12:00:00');
+        OrderCorrection::cancel($order->fresh(), 'أعاد الزبون القطعة', null, [OrderItem::where('order_id', $order->id)->value('id') => ['sellable' => 1]]);
+        $this->post(route('admin.boutiques.returns.receipt', $this->boutique->id), ['amount' => 10, 'method' => 'نقدي', 'reference' => 'R-1'])->assertSessionHasNoErrors();
+        DB::table('boutique_credit_offsets')->insert([
+            'business_id' => $this->shop->id, 'boutique_id' => $this->boutique->id, 'credit_id' => BoutiqueComponentDue::value('id'),
+            'boutique_settlement_id' => $sheet->id, 'amount' => 1, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $books = $this->books();
+
+        foreach (self::MONEY_MODELS as $model) {
+            $row = $model::query()->first();
+            $this->assertNotNull($row, "الضابط: لا صفَّ لـ{$model}");
+            try {
+                $row->delete();
+                $this->fail("حُذف صفٌّ من {$model}");
+            } catch (BoutiqueKeepsItsHistory $e) {
+                $this->assertSame('سجلٌّ ماليٌّ لبوتيك لا يُحذف — يُعكس بقيدٍ أو إشعار، ويبقى مقروءًا.', $e->getMessage());
+            }
+            $this->assertTrue($model::query()->whereKey($row->getKey())->exists(), "مُحي صفٌّ من {$model}");
+        }
+        $this->assertSame($books, $this->books(), 'محاولاتُ الحذف غيّرت الدفتر');
+    }
+
+    /** والحذفُ الجماعيّ يتخطّى حدثَ النموذج — فلا يُكتب في الكود لجدولٍ من مال البوتيك */
+    public function test_no_code_deletes_boutique_money_in_bulk(): void
+    {
+        $models = 'BoutiqueSettlement|BoutiqueComponentDue|BoutiqueCreditOffset|BoutiqueReturn|BoutiqueReturnRecovery';
+        $bulk = '/(('.$models.')::(?:where|whereIn|whereKey|query)\b[^;]*->delete\(\)|DB::table\(\s*[\'"]boutique_[a-z_]+[\'"]\s*\)[^;]*->delete\(\))/s';
+        $found = [];
+        foreach (File::allFiles(app_path()) as $file) {
+            if ($file->getExtension() === 'php' && preg_match($bulk, (string) file_get_contents($file->getPathname()))) {
+                $found[] = $file->getRelativePathname();
+            }
+        }
+
+        $this->assertSame([], $found, 'حذفٌ جماعيٌّ لمال البوتيك يتخطّى KeepsBoutiqueHistory');
+        $this->assertSame(1, preg_match($bulk, "DB::table('boutique_settlements')->where('id', 1)->delete();"), 'النمطُ لا يلتقط ما وُضع ليلتقطه');
+    }
+
+    /** ومصروفُ الورقة لا يُحذف من بابه — ولا بعد سدادها */
+    public function test_the_sheets_expense_is_refused_at_its_door_paid_or_not(): void
+    {
+        $this->sell($this->piece);
+        $sheet = $this->settle();
+        foreach (['قبل السداد' => false, 'بعده' => true] as $when => $pay) {
+            if ($pay) {
+                $this->paySheet($sheet);
+            }
+            $this->delete(route('admin.expenses.destroy', $sheet->expense_id))->assertSessionHas('toast.type', 'danger');
+            $this->assertNull(DB::table('expenses')->where('id', $sheet->expense_id)->value('deleted_at'), "حُذف مصروفُ الورقة {$when}");
+        }
+        $this->assertTrue(DB::table('boutique_settlements')->where('id', $sheet->id)->exists());
+    }
+
+    /**
+     * وصنفٌ بِيع لبوتيكٍ لا يُمحى نهائيًّا — لا من بابه، ولا بمضيّ المهلة، ولا بتراجعٍ عن استيراد —
+     * ويبقى ظاهرًا في المحذوفات. وصنفٌ لم يبعه بوتيكٌ قطّ يُمحى كما كان.
+     */
+    public function test_a_product_sold_for_a_boutique_is_never_erased_permanently(): void
+    {
+        $plain = $this->product('صنف المتجر', 4);
+        $this->sell($plain);
+        $alone = $this->product('قطعة تُباع منفردة', 6, $this->boutique);
+        $this->sell($alone);
+        $this->sell($this->bouquet());
+        $this->sell($this->piece);
+        $piece = $this->product('قطعة في باقة فقط', 9, $this->boutique);
+        $mixed = $this->product('باقة القطعة', 30);
+        RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $mixed->id, 'component_product_id' => $piece->id, 'quantity' => 1, 'wastage_percent' => 0]);
+        $this->sell($mixed);
+        foreach ([$plain, $this->piece, $piece, $alone] as $p) {
+            $this->delete(route('admin.products.destroy', $p->id).'?ack_stock=1')->assertSessionHasNoErrors();
+            $this->assertSoftDeleted($p);
+        }
+
+        // من بابه — قطعةٌ بيعت منفردةً، وقطعةٌ بيعت في باقةٍ وحدها، وقطعةٌ بيعت بالطريقين
+        foreach ([$alone, $piece, $this->piece] as $p) {
+            $this->delete(route('admin.products.purge', $p->id))->assertSessionHas('toast.type', 'danger');
+            $this->assertStringContainsString('بيع لبوتيك — لا يُمحى نهائيًّا', (string) session('toast.msg'));
+            $this->assertTrue(Product::withTrashed()->whereKey($p->id)->exists(), "مُحي «{$p->name}» نهائيًّا");
+        }
+        $this->delete(route('admin.products.purge', $plain->id));
+        $this->assertFalse(Product::withTrashed()->whereKey($plain->id)->exists(), 'الضابط: صنفُ المتجر لم يُمحَ كما كان');
+
+        // وبمضيّ المهلة: يبقى، ويبقى ظاهرًا في المحذوفات
+        Carbon::setTestNow(now()->addDays(TrashController::WINDOW_DAYS + 5));
+        $this->artisan('trash:purge')->assertSuccessful();
+        $this->assertSame(3, Product::onlyTrashed()->whereIn('id', [$this->piece->id, $piece->id, $alone->id])->count(), 'محا الأمرُ المجدول صنفًا بِيع لبوتيك');
+        $shown = collect(TrashController::panelData()['products'])->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $kept = [(int) $this->piece->id, (int) $piece->id, (int) $alone->id];
+        $this->assertEqualsCanonicalizing($kept, array_values(array_intersect($shown, $kept)), 'صنفٌ لا يُمحى خفي من المحذوفات');
+
+        // وبتراجعٍ عن استيراد: قطعةٌ دخلت باقةً بِيعت تبقى
+        $imported = $this->product('قطعة مستوردة', 5, $this->boutique);
+        $bundle = $this->product('باقة المستوردة', 25);
+        RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $bundle->id, 'component_product_id' => $imported->id, 'quantity' => 1, 'wastage_percent' => 0]);
+        $this->sell($bundle);
+        $unsold = $this->product('مستوردٌ لم يُبع', 3);
+        ImportBatch::create(['business_id' => $this->shop->id, 'type' => 'products', 'payload' => ['created' => [$imported->id, $unsold->id], 'updated' => [], 'categories' => []]] + $this->importBatchExtra());
+        $this->post(route('admin.products.import.undo'));
+        $this->assertFalse(Product::withTrashed()->whereKey($unsold->id)->exists(), 'الضابط: التراجعُ لم يجرِ — ما لم يُبع بقي');
+        $this->assertTrue(Product::withTrashed()->whereKey($imported->id)->exists(), 'محا التراجعُ عن الاستيراد قطعةً بيعت في باقة');
+    }
+
+    /** أعمدةُ دفعة الاستيراد الإلزاميّة غيرُ ما يكتبه الاختبار — تُقرأ من المخطّط */
+    private function importBatchExtra(): array
+    {
+        $extra = [];
+        foreach (['user_id' => $this->owner->id, 'file' => 'f.csv', 'filename' => 'f.csv', 'branch_id' => null, 'rows' => 1, 'summary' => '[]'] as $col => $v) {
+            if (Schema::hasColumn('import_batches', $col)) {
+                $extra[$col] = $v;
+            }
+        }
+
+        return $extra;
     }
 
     /* ═══════════ وما لا سجلَّ له يُحذف كما كان ═══════════ */

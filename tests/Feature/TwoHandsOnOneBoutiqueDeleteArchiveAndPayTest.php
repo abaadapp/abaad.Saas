@@ -341,7 +341,7 @@ class TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest extends TestCase
     /**
      * حذفُ بوتيكٍ لا شيءَ له لحظةَ ربط صنفٍ به — لا يضيع الربط.
      *
-     * يُبطَّأ الحذفُ بعد أن عدّ سجلَّه ووجده فارغًا وقبل أن يحذف. فإن ربط البابُ الآخر الصنفَ
+     * يُبطَّأ الحذفُ بعد آخر عدٍّ لسجلّه (ووجده فارغًا) وقبل أن يحذف. فإن ربط البابُ الآخر الصنفَ
      * في تلك اللحظة وقال «تمّ» ثمّ حُذف البوتيك، صار الصنفُ للمتجر بصمت (`nullOnDelete`). وقفلُ
      * صفّ البوتيك يمنع ذلك: الربطُ ينتظر بمفتاحه ثمّ يسقط، فلا يقول «تمّ» عن ربطٍ لم يبقَ.
      */
@@ -349,7 +349,9 @@ class TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest extends TestCase
     {
         $b = $this->boutique('بوتيك فارغ');
         $p = $this->product('صنفٌ يُربط', 9);
-        $afterCounting = 'Illuminate\Support\Facades\DB::listen(function ($q) { if (str_contains($q->sql, \'"journal_entries"\') && str_contains(strtolower($q->sql), \'count\')) { usleep(900000); } });';
+        // يُعدّ السجلُّ مرّتين: في `BoutiqueHistory::destroy` ثمّ في حدث `deleting` قبيل الحذف — والثانيةُ
+        // آخرُ ما يُقرأ قبل الحذف، فيُبطَّأ بعدها والربطُ يصل في تلك اللحظة
+        $afterCounting = 'Illuminate\Support\Facades\DB::listen(function ($q) { static $n = 0; if (str_contains($q->sql, \'"journal_entries"\') && str_contains(strtolower($q->sql), \'count\') && ++$n === 2) { usleep(900000); } });';
 
         [$delete, $attach] = $this->both(
             ['DELETE', route('admin.boutiques.destroy', $b->id, false), [], $afterCounting],

@@ -6594,6 +6594,8 @@
     "حُذف البوتيك — وبقيت أصنافه على الرفّ": "Boutique deleted — its items stay on the shelf",
     "عليه تسويةٌ لم تُسدَّد — سدّدها قبل حذفه.": "It has an unpaid settlement — settle it before deleting.",
     ":n صنفًا مربوطًا به": ":n products linked to it",
+    "«:name» بيع لبوتيك — لا يُمحى نهائيًّا، ويبقى في المحذوفات بسجلّه.": "“:name” was sold for a boutique — it cannot be erased permanently and stays in Deleted items with its record.",
+    "سجلٌّ ماليٌّ لبوتيك لا يُحذف — يُعكس بقيدٍ أو إشعار، ويبقى مقروءًا.": "A boutique's financial record cannot be deleted — it is reversed by an entry or a note and stays readable.",
     ":n بند بيع باسمه": ":n sale lines in its name",
     "منها :n لم تحمله ورقة تسوية بعد": "of which :n not yet on a settlement sheet",
     ":n قيدًا في الدفتر": ":n ledger entries",

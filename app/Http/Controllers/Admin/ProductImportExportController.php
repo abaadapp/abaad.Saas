@@ -585,7 +585,8 @@ class ProductImportExportController extends Controller
                 if (! $product) {
                     continue;
                 }
-                if (OrderItem::where('product_id', $id)->exists()) {
+                // وقطعةُ بوتيكٍ دخلت باقةً بِيعت سجلٌّ كالبيع (`BoutiqueHistory::productSold`)
+                if (OrderItem::where('product_id', $id)->exists() || \App\Support\BoutiqueHistory::productSold((int) $id)) {
                     $blocked[] = $product->name;
 
                     continue;

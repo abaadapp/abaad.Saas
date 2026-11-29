@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Boutique;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Product;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -176,6 +177,33 @@ final class BoutiqueHistory
 
             return null;
         });
+    }
+
+    /**
+     * صنفٌ بِيع لبوتيكٍ لا يُمحى نهائيًّا — يبقى في المحذوفات بسجلّه (`TrashController::purgeRow`).
+     *
+     * بيعُه منفردًا (`order_items.boutique_id`) أو قطعةً في باقةٍ أو إضافة (`boutique_component_dues`)
+     * مالٌ لبوتيكٍ يُقرأ به. ولقطةُ البيع تبقى ولو مُحي الصنف، لكنّ الصنفَ صلتُها بالرفّ وبصاحبه.
+     * وصنفٌ لم يبعه بوتيكٌ قطّ يُمحى كما كان — فمتجرٌ بلا بوتيكاتٍ لا يتغيّر عليه شيء.
+     */
+    public static function productRefusal(Product $product): ?string
+    {
+        return self::productSold((int) $product->id)
+            ? __('«:name» بيع لبوتيك — لا يُمحى نهائيًّا، ويبقى في المحذوفات بسجلّه.', ['name' => $product->name])
+            : null;
+    }
+
+    public static function productSold(int $productId): bool
+    {
+        return DB::table('order_items')->where('product_id', $productId)->whereNotNull('boutique_id')->exists()
+            || DB::table('boutique_component_dues')->where('product_id', $productId)->exists();
+    }
+
+    /** الشرطُ نفسُه في استعلام — لشاشة المحذوفات: ما لا يُمحى لا يُخفى بانقضاء المهلة */
+    public static function productSoldSql(string $alias = 'products'): string
+    {
+        return "(EXISTS (SELECT 1 FROM order_items oi WHERE oi.product_id = {$alias}.id AND oi.boutique_id IS NOT NULL)"
+            ." OR EXISTS (SELECT 1 FROM boutique_component_dues bcd WHERE bcd.product_id = {$alias}.id))";
     }
 
     /**

@@ -250,7 +250,7 @@ class ARepeatedReturnOnOneOrderMovesEachThingOnceTest extends TestCase
         $link = CustomerCreditNoteOrder::sole();
         $row = (array) DB::table('customer_credit_note_orders')->where('id', $link->id)->first();
 
-        foreach ([fn () => $link->update(['reason' => 'مُبدَّل']), fn () => $link->forceFill(['order_id' => 0])->save(), fn () => $link->delete()] as $i => $try) {
+        foreach ([fn () => $link->update(['reason' => 'مُبدَّل']), fn () => $link->forceFill(['amount' => 999])->save(), fn () => $link->delete()] as $i => $try) {
             try {
                 $try();
                 $this->fail('عُدّل سجلُّ التدقيق أو حُذف — '.$i);

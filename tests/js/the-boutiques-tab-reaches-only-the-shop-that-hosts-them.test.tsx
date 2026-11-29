@@ -15,10 +15,14 @@ import { pageProps } from './setup';
  * لأنّ «المنتجات» يملكها الاثنان.
  */
 
-const draw = (hosted: string[], abilities: string[] = ['products']) => {
+/*
+ * و`boutique.view` في `mayActions` هو ما يرسله الخادمُ اليوم لكلّ من يملك «المنتجات»
+ * بوظيفته أو بقائمةٍ حُفظت قبل تسمية أفعال البوتيكات (`Permissions::INHERITED_FROM_SECTIONS`).
+ */
+const draw = (hosted: string[], abilities: string[] = ['products'], mayActions: string[] = ['boutique.view']) => {
     Object.assign(pageProps, {
         translations: {},
-        auth: { abilities, mayActions: [] },
+        auth: { abilities, mayActions },
         context: { currency: { code: 'OMR', symbol: 'ر.ع', decimals: 3 }, hosted },
     });
 
@@ -72,5 +76,18 @@ describe('تبويبُ البوتيكات', () => {
 
         expect(screen.queryByText('البوتيكات')).toBeNull();
         expect(screen.queryByText('المنتجات')).toBeNull();
+    });
+
+    /**
+     * وفوق القسم فعلُ الشاشة (`boutique.view`) — كما يسأله الخادم.
+     *
+     * فموظّفٌ حُفظت قائمتُه بعد تسمية أفعال البوتيكات بـ«المنتجات» وحدها لا يراه:
+     * الخادمُ يردّه ٤٠٣، والتبويبُ لا يعد بما لا يُفتح.
+     */
+    it('ومن يملك «المنتجات» بلا فعل العرض لا يراه', () => {
+        draw(['boutiques'], ['products'], []);
+
+        expect(screen.queryByText('البوتيكات')).toBeNull();
+        expect(screen.getByText('المنتجات')).toBeInTheDocument();
     });
 });

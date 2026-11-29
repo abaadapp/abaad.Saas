@@ -64,7 +64,14 @@ beforeEach(() => {
     vi.spyOn(core, 'post').mockImplementation(((_url: string, data: Record<string, unknown>) => {
         sent.push(data);
     }) as never);
-    Object.assign(pageProps, { context: { currency: { code: 'OMR', symbol: 'ر.ع', decimals: 3 } } });
+    /*
+     * و`boutique.products` ما يرسله الخادمُ لصاحب النشاط ولمن يملك «المنتجات» بقائمةٍ
+     * حُفظت قبل تسمية أفعال البوتيكات — وهو من يحرّر الحقلَ اليوم.
+     */
+    Object.assign(pageProps, {
+        context: { currency: { code: 'OMR', symbol: 'ر.ع', decimals: 3 } },
+        auth: { abilities: ['products'], mayActions: ['boutique.products'] },
+    });
 });
 
 afterEach(() => vi.restoreAllMocks());
@@ -123,6 +130,25 @@ describe('حقلُ «البوتيك» في شاشة المنتج', () => {
 
         await waitFor(() => expect(sent).toHaveLength(1));
         expect(sent[0].boutique_id).toBe('2');
+    });
+
+    /**
+     * ومن لا يملك فعلَ الربط يرى بوتيكَ الصنف ولا يغيّره — ولا يُرسل الحقلَ أصلًا.
+     *
+     * فحفظةُ سعرٍ منه لا تفكّ صنفًا عن بوتيكه بفراغ، والخادمُ يردّ النقلَ على أيّ حال
+     * (`ProductController::assertMayAssignBoutique`).
+     */
+    it('ومن لا يملك فعلَ الربط يراه معطَّلًا — ولا يُرسل منه شيء', async () => {
+        Object.assign(pageProps, { auth: { abilities: ['products'], mayActions: [] } });
+        draw({ boutiques: BOUTIQUES, boutiqueId: 1 });
+
+        const field = screen.getByRole('combobox', { name: 'البوتيك' }) as HTMLSelectElement;
+        expect(field.value).toBe('1');
+
+        await save();
+
+        expect(sent).toHaveLength(1);
+        expect(sent[0]).not.toHaveProperty('boutique_id');
     });
 
     it('فكُّ الربط لا يُسأل عنه — ويُرسل فراغًا', async () => {

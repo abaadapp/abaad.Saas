@@ -15,6 +15,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\ConfirmPermissionsChange;
 use Tests\TestCase;
 
 /**
@@ -153,10 +154,10 @@ class OnlyTheOwnerOrWhomHeNamesDownloadsTheBackupTest extends TestCase
         $manager = $this->employee('manager', 'manager', null, null, ['job_title' => 'مدير فرع']);
         $this->actingAs($manager)->get($this->exportRoute('admin.backup.download'))->assertForbidden();
 
-        $this->actingAs($this->owner)->put(route('admin.employees.update', $manager->id), [
+        $this->actingAs($this->owner)->put(route('admin.employees.update', $manager->id), ConfirmPermissionsChange::to($manager, [
             'name' => 'manager', 'login_username' => 'manager1', 'job_title' => 'مدير فرع',
             'manual_permissions' => true, 'permissions' => ['dashboard', 'settings', Permissions::BUSINESS_EXPORT],
-        ])->assertSessionHasNoErrors()->assertRedirect();
+        ]))->assertSessionHasNoErrors()->assertRedirect();
 
         $manager->refresh();
         $this->assertContains(Permissions::BUSINESS_EXPORT, $manager->permissions);
@@ -171,10 +172,10 @@ class OnlyTheOwnerOrWhomHeNamesDownloadsTheBackupTest extends TestCase
 
         $this->assertNotContains(Permissions::BUSINESS_EXPORT, Permissions::grantable($manager));
 
-        $this->actingAs($manager)->put(route('admin.employees.update', $clerk->id), [
+        $this->actingAs($manager)->put(route('admin.employees.update', $clerk->id), ConfirmPermissionsChange::to($clerk, [
             'name' => 'clerk', 'login_username' => 'clerk1', 'job_title' => 'محاسب',
             'manual_permissions' => true, 'permissions' => ['dashboard', 'settings', Permissions::BUSINESS_EXPORT],
-        ])->assertForbidden();
+        ]))->assertForbidden();
 
         $this->assertSame(['dashboard', 'settings'], $clerk->fresh()->permissions);
     }

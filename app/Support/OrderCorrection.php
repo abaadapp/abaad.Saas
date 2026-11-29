@@ -59,6 +59,7 @@ class OrderCorrection
 
         self::assertSameDay($order);
         self::assertTaxStands($order);
+        self::assertNotBilled($order);
 
         if ($newQty > (int) $item->quantity) {
             self::assertNotOnBoutiqueSheet($order, $item);
@@ -107,6 +108,8 @@ class OrderCorrection
              * `ACorrectionSettlesFromTheTotalItLockedTest`.
              */
             $order = self::lockOrder($order);
+            // ويُسأل ثانيةً تحت قفل الطلب: الضمُّ إلى فاتورةٍ يقفل طلباتِه قبل أن يكتبها (`CustomerInvoices::consolidate`)
+            self::assertNotBilled($order);
             // وما اشترته نقاطُها يُكتب قبل أن يتغيّر بند — أو يُرفض التعديل (`TillRedemption`)
             TillRedemption::pin($order);
             if ($newQty > $oldQty) {
@@ -144,12 +147,19 @@ class OrderCorrection
                 throw new RuntimeException(__('تغيّر هذا البند من جهازٍ آخر — أعد فتح الفاتورة ثمّ صحّحها.'));
             }
 
+            // وقطعةُ بوتيكٍ رُدّ منها بإشعارٍ قبل ورقتها خُصمت من مستحقّها — تغييرُ كمّيّتها يعكسها ثانيةً (`BoutiquePartialReturns`)
+            if ($why = BoutiquePartialReturns::nettedRefusal($order, $locked)) {
+                throw new RuntimeException($why);
+            }
+
             $totalBefore = (float) $order->total;
             $itemName = $item->name;
             $itemId = $item->id;
             // بندٌ حملته ورقةُ بوتيك يُلتقط قبل أن يُنقص — وما نقص منه إشعارٌ بعد التصحيح
             $sheetLine = $locked->boutique_id && $locked->boutique_settlement_id ? BoutiqueReturns::snapshot($locked) : null;
             $grossBefore = round((float) $locked->total, 3);
+            // ونصيبُ البوتيك قبل ورقته: ما تغيّر منه يبقى أثرُه ولو حُذف البند
+            $share = BoutiqueMovements::changed($locked, $newQty === 0 ? 0.0 : round((float) $locked->price * $newQty, 3));
 
             self::moveStock($order, $item, $oldQty - $newQty);
             // ومستحقُّ البوتيك بالكمّيّة الجديدة وبسعر البيعة — عكسٌ ثمّ صفٌّ جديد
@@ -184,7 +194,7 @@ class OrderCorrection
                 'reason' => $reason,
                 'user_id' => PosCashier::id() ?? auth()->id(),
                 'employee_name' => PosCashier::name() ?? auth()->user()?->name,
-            ]);
+            ] + $share);
 
             if ($sheetLine !== null) {
                 $grossAfter = $newQty === 0 ? 0.0 : round((float) $locked->price * $newQty, 3);
@@ -885,6 +895,7 @@ class OrderCorrection
 
         self::assertSameDay($order);
         self::assertTaxStands($order);
+        self::assertNotBilled($order);
 
         if ($newQty < 0) {
             throw new RuntimeException(__('الكمية لا تكون سالبة.'));
@@ -905,6 +916,7 @@ class OrderCorrection
 
             // والفاتورةُ مقفلةً وغيرَ ملغاة قبل الإضافة، وبنسختها المقفلة — كما في `setQuantity`
             $order = self::lockOrder($order);
+            self::assertNotBilled($order);
             // وما اشترته نقاطُها يُكتب قبل أن يتغيّر بند — أو يُرفض التعديل (`TillRedemption`)
             TillRedemption::pin($order);
 
@@ -1165,11 +1177,16 @@ class OrderCorrection
             if (! $locked || $locked->order_id !== $order->id) {
                 throw new RuntimeException(__('حُذف هذا البند من الفاتورة قبل أن يصل تصحيحك.'));
             }
+            // ولا يُستبدل بندٌ رُدّ منه بإشعارٍ قبل ورقته: حذفُه يعيد إلى الرفّ ما عاد إليه (`BoutiquePartialReturns`)
+            if ($why = BoutiquePartialReturns::nettedRefusal($order, $locked)) {
+                throw new RuntimeException($why);
+            }
 
             $totalBefore = (float) $order->total;
             $oldName = $locked->displayName();
             $oldQty = (int) $locked->quantity;
             $oldDesc = self::describe($locked);
+            $share = BoutiqueMovements::changed($locked, 0.0);
 
             // القديمُ يعود إلى الرفّ بطريقه — ثمّ يُحذف كما يحذفه تصحيحُ الكمّيّة إلى صفر
             self::moveStock($order, $locked, $oldQty);
@@ -1197,7 +1214,7 @@ class OrderCorrection
                 'qty_after' => (int) $item->quantity,
                 'value_before' => $oldDesc,
                 'value_after' => self::describe($item),
-            ]);
+            ] + $share);
 
             Activity::log('updated', 'استبدل «'.$oldName.'» بـ«'.$item->displayName().'» في الفاتورة '.$order->number.' — '.$reason,
                 ['subject_id' => $order->id, 'subject_type' => 'order']);
@@ -1476,6 +1493,27 @@ class OrderCorrection
         self::assertNotFiled($order);
         self::assertTaxStands($order);
 
+        self::assertNotBilled($order);
+    }
+
+    /**
+     * ═══ وطلبٌ صدرت له فاتورةُ عميلٍ لا يُنقص بندُه ولا إضافتُه ═══
+     *
+     * مالُه صار على الفاتورة: هي ما يُطالَب به العميل، وذممُها تُقرأ منها. وكان
+     * الإنقاصُ في يوم البيع يمرّ — والإضافةُ والاستبدالُ يُردّان. فطلبٌ بثمانين
+     * على فاتورةٍ بمئةٍ وستّةٍ وثلاثين ونصف يُنقص إلى عشرين: يعكس الدفترُ إيرادَه
+     * وضريبتَه ونقاطَه ويردّ الرفَّ، والفاتورةُ تطالب بما كانت تطالب — فلا تطابق
+     * الذممُ الدفترَ (فرقُ ٦٣). وإشعارُ إرجاعٍ بعده عن البضاعة نفسها يُنقص
+     * الإيرادَ مرّةً ثانية.
+     *
+     * فالطريقُ الواحد بعد الفاتورة مستندُها: إشعارٌ دائنٌ على الفاتورة يسمّي
+     * طلبَه، أو إلغاءُ الطلب كلّه بإشعاره (`BilledOrderCancel`). وفاتورةٌ أُلغيت
+     * تُعيد الطلبَ إلى ما كان: يُصحَّح كما يُصحَّح غيرُه.
+     *
+     * @throws RuntimeException برسالةٍ تُعرض كما هي
+     */
+    private static function assertNotBilled(Order $order): void
+    {
         if ($order->customerInvoices()->where('status', '!=', CustomerInvoice::CANCELLED)->exists()) {
             throw new RuntimeException(__('صدرت لهذا الطلب فاتورة عميل — صحّحها بإشعار دائن لا بتعديل البنود.'));
         }

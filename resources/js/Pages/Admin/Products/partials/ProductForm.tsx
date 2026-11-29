@@ -755,7 +755,7 @@ export default function ProductForm({
                                             value={form.data.boutique_id}
                                             onChange={(e) => form.setData('boutique_id', e.target.value)}
                                             options={boutiques.map((b) => ({
-                                                label: b.active ? b.label : `${b.label} — ${t('موقوف')}`,
+                                                label: b.active ? b.label : `${b.label} — ${t('مؤرشف')}`,
                                                 value: b.value,
                                             }))}
                                             placeholder="بدون بوتيك"

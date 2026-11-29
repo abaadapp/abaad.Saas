@@ -12,6 +12,7 @@ use App\Models\BoutiqueReturnRecovery;
 use App\Models\BoutiqueSettlement;
 use App\Models\Branch;
 use App\Models\Business;
+use App\Models\Category;
 use App\Models\Concerns\KeepsBoutiqueHistory;
 use App\Models\Currency;
 use App\Models\Customer;
@@ -32,6 +33,7 @@ use App\Support\Demo;
 use App\Support\Ledger;
 use App\Support\MarketingSettings;
 use App\Support\OrderCorrection;
+use App\Support\WhatsAppOrderCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -832,6 +834,154 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
         $this->assertSame(['lines' => 2, 'net' => 80.0, 'pieces' => 50.0, 'shelf' => 97.0], $read['نشط'], 'الضابط: التوأمُ النشط لم يُبع كما يُنتظر');
         $this->assertSame($read['نشط'], $read['مؤرشف'], 'الأرشفةُ غيّرت البيعَ أو مستحقَّه أو رفَّه');
         $this->assertFalse($twins['مؤرشف']['b']->fresh()->active, 'البيعُ أعاد تفعيله');
+    }
+
+    /* ═══════════ شارةُ «مؤرشف»: للتاجر وحده ═══════════ */
+
+    /** سياقُ التاجر يحمل المؤرشَفة — بالرقم وبالاسم بلغتيه، إلّا اسمًا يحمله بوتيكٌ نشط — ولا شيءَ لمتجرٍ لا يؤويها */
+    public function test_the_merchants_context_names_the_archived_boutiques_and_nothing_else(): void
+    {
+        $this->boutique->update(['name_en' => 'Boutique A']);
+        $twin = Boutique::create(['business_id' => $this->shop->id, 'name' => 'بوتيك أ', 'commission_rate' => 10, 'active' => true]);
+        $other = Boutique::create(['business_id' => $this->shop->id, 'name' => 'بوتيك ب', 'name_en' => 'Boutique B', 'commission_rate' => 10, 'active' => true]);
+        $context = fn () => $this->get(route('admin.boutiques.index'))->assertOk()->viewData('page')['props']['context']['archivedBoutiques'];
+
+        $this->assertSame(['ids' => [], 'names' => []], $context());
+
+        $this->archive();
+        $this->archive($other);
+        // «بوتيك أ» يحمله توأمٌ نشط فلا يُطابَق بالاسم — ويبقى برقمه
+        $this->assertSame(['ids' => [(int) $this->boutique->id, (int) $other->id], 'names' => ['Boutique A', 'Boutique B', 'بوتيك ب']], $context());
+        $this->assertTrue((bool) $twin->fresh()->active);
+
+        $plain = Business::create(['name' => 'متجر بلا بوتيكات', 'type' => 'عام', 'status' => 'نشط', 'boutiques_enabled' => false]);
+        $owner = User::create(['business_id' => $plain->id, 'name' => 'مالك', 'email' => 'plain-ctx@keeps.om', 'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط']);
+        $this->assertNull($this->actingAs($owner)->get(route('admin.dashboard'))->assertOk()->viewData('page')['props']['context']['archivedBoutiques']);
+    }
+
+    /**
+     * وما يراه العميل لا يتغيّر بالأرشفة حرفًا: الموقعُ، وكتالوجُ طلب واتساب، وإيصالُ الصندوق، وورقةُ
+     * فاتورة العميل — تُقرأ والبوتيكُ نشط، ثمّ يُؤرشَف وتُقرأ ثانيةً، فتتطابق ولا تذكر «مؤرشف».
+     */
+    public function test_customer_facing_channels_show_no_badge_and_do_not_change_when_archived(): void
+    {
+        $this->shop->forceFill(['site_slug' => 'badge-shop', 'storefront_theme' => Business::THEME_RIBBON])->save();
+        MarketingSettings::save($this->shop->id, 'website', ['store_on' => '1', 'store_pay_cod' => '1', 'store_delivery_fee' => '0', 'store_delivery_areas' => 'الخوير', 'store_delivery_slots' => '9 ص – 12 م']);
+        $category = Category::create(['business_id' => $this->shop->id, 'name' => 'فضّيّات']);
+        $this->piece->update(['category_id' => $category->id, 'name_en' => 'Silver piece']);
+        $this->boutique->update(['name_en' => 'Boutique A']);
+        $order = $this->sell($this->piece);
+        $customer = Customer::create(['language' => 'ar', 'business_id' => $this->shop->id, 'name' => 'شركة', 'phone' => '92222222', 'allow_credit_sales' => true, 'payment_terms_days' => 30]);
+        $invoice = CustomerInvoices::issue(CustomerInvoices::create((int) $this->shop->id, $customer, [], [['product_id' => $this->piece->id, 'description' => $this->piece->name, 'quantity' => 1, 'unit_price' => 50, 'discount' => 0]], $this->owner->id), $this->owner->id);
+        $strip = fn (string $html) => (string) preg_replace(['/name="csrf-token" content="[^"]*"/', '/&quot;csrf&quot;:&quot;[^&]*&quot;/', '/"csrf":"[^"]*"/'], '', $html);
+        $read = function () use ($order, $invoice, $category, $strip) {
+            $this->actingAs($this->owner);
+            $surfaces = [
+                'receipt' => (string) $this->getJson(route('pos.receipt.paper', $order->number))->assertOk()->json('html'),
+                'invoice' => (string) $this->get(route('admin.customerInvoices.show', $invoice->id))->assertOk()->viewData('page')['props']['paper']['html'],
+                'whatsapp' => json_encode([WhatsAppOrderCatalog::categories((int) $this->shop->id, 'ar'), WhatsAppOrderCatalog::products((int) $this->shop->id, (int) $category->id, 'ar'), WhatsAppOrderCatalog::products((int) $this->shop->id, (int) $category->id, 'en')], JSON_UNESCAPED_UNICODE),
+            ];
+            auth()->logout();
+            $surfaces['site'] = $strip((string) $this->get('/s/badge-shop')->assertOk()->getContent());
+            $this->actingAs($this->owner);
+
+            return $surfaces;
+        };
+
+        $before = $read();
+        foreach ($before as $k => $v) {
+            $this->assertStringContainsString($k === 'whatsapp' || $k === 'site' ? 'قطعة فضّة' : 'قطعة', $v, "الضابط: «{$k}» لا يذكر الصنف");
+        }
+        $this->archive();
+        $after = $read();
+
+        foreach ($after as $k => $v) {
+            $this->assertSame($before[$k], $v, "تغيّر ما يراه العميل في «{$k}» بالأرشفة");
+            $this->assertStringNotContainsString('مؤرشف', $v, "شارةُ الأرشفة في «{$k}»");
+            $this->assertStringNotContainsString('Archived', $v, "شارةُ الأرشفة في «{$k}»");
+        }
+    }
+
+    /**
+     * وإعادةُ التفعيل لا تُكرّر مستحقًّا ولا قيدًا: أرشفةٌ ← بيع ← إعادة تفعيل ← أرشفة ← ورقةٌ وسدادها، وتوأمٌ
+     * نشطٌ دائمًا يجري عليه البيعُ والورقةُ نفسها — فينتهيان إلى المال نفسه بالبيسة.
+     */
+    public function test_archiving_and_reactivating_around_sales_ends_where_an_always_active_twin_ends(): void
+    {
+        $run = function (string $label, bool $toggle): array {
+            Carbon::setTestNow('2027-02-10 10:00:00');
+            $b = Boutique::create(['business_id' => $this->shop->id, 'name' => 'توأم '.$label, 'commission_rate' => 17.5, 'active' => true]);
+            $piece = $this->product('قطعة '.$label, 7.777, $b);
+            $bundle = $this->product('باقة '.$label, 30);
+            RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $bundle->id, 'component_product_id' => $piece->id, 'quantity' => 1, 'wastage_percent' => 0]);
+            $entries = DB::table('journal_entries')->where('business_id', $this->shop->id)->count();
+            $payable = $this->payable();
+            $cash = round(Ledger::balance((int) $this->shop->id, 'cash'), 3);
+            $flip = function (bool $active) use ($b, $toggle) {
+                if ($toggle) {
+                    $this->put(route('admin.boutiques.update', $b->id), ['name' => $b->name, 'commission_rate' => 17.5, 'active' => $active ? 1 : 0])->assertSessionHasNoErrors();
+                }
+            };
+
+            $flip(false);
+            $this->sell($piece, 3);
+            $flip(true);
+            $this->sell($bundle);
+            $flip(false);
+            Carbon::setTestNow('2027-03-02 09:00:00');
+            $st = Boutiques::statement((int) $this->shop->id, (int) $b->id, self::PERIOD);
+            $this->post(route('admin.boutiques.settle', $b->id), ['period' => self::PERIOD])->assertSessionHasNoErrors();
+            $sheet = BoutiqueSettlement::where('boutique_id', $b->id)->sole();
+            $this->post(route('admin.expenses.paid', $sheet->expense_id), ['payment_method' => 'نقدي'])->assertSessionHasNoErrors();
+            $this->post(route('admin.boutiques.components.pay', ['id' => $b->id, 'settlement' => $sheet->id]), ['method' => 'نقدي'])->assertSessionHasNoErrors();
+
+            return [
+                'statement' => [round((float) $st['gross'], 3), round((float) $st['commission'], 3), round((float) $st['net'], 3)],
+                'sheet' => [round((float) $sheet->fresh()->net, 3), round((float) $sheet->fresh()->components_due, 3), round((float) Expense::find($sheet->expense_id)->amount, 3), $sheet->fresh()->paid()],
+                'dues' => BoutiqueComponentDue::where('boutique_id', $b->id)->orderBy('id')->get()->map(fn ($d) => [$d->kind, round((float) $d->amount, 3)])->all(),
+                'lines' => OrderItem::where('boutique_id', $b->id)->orderBy('id')->get()->map(fn ($l) => [(int) $l->quantity, round((float) $l->total, 3), (float) $l->boutique_rate])->all(),
+                'entries' => DB::table('journal_entries')->where('business_id', $this->shop->id)->count() - $entries,
+                'payable' => round($this->payable() - $payable, 3),
+                'cash' => round(Ledger::balance((int) $this->shop->id, 'cash') - $cash, 3),
+                'shelf' => (float) $piece->fresh()->quantity,
+                'active' => (bool) $b->fresh()->active,
+            ];
+        };
+
+        $always = $run('نشط', false);
+        $toggled = $run('مؤرشف', true);
+
+        // 3 × 7.777 = 23.331 → 17.5٪ = 4.083 → صافٍ 19.248؛ والقطعةُ في الباقة 7.777
+        $this->assertSame([23.331, 4.083, 19.248], $always['statement'], 'الضابط');
+        $this->assertSame([19.248, 7.777], array_slice($always['sheet'], 0, 2));
+        $this->assertSame([true, false], [$always['active'], $toggled['active']]);
+        unset($always['active'], $toggled['active']);
+        $this->assertSame($always, $toggled, 'الأرشفةُ وإعادةُ التفعيل غيّرتا مالًا أو كرّرتا قيدًا');
+        $this->assertSame(0.0, $toggled['payable'], 'بقي في 2160 أثرٌ بعد السداد');
+    }
+
+    /** ولا يُؤرشف بوتيكٌ وحده: لا أمرٌ ولا مهمّةٌ ولا هجرةٌ ولا بذرةٌ تكتب «نشط» عليه — بابُ التاجر وحده */
+    public function test_nothing_archives_a_boutique_by_itself(): void
+    {
+        $writes = '/(Boutique::|[\'"]boutiques[\'"])[^;]*[\'"]active[\'"]\s*=>\s*(false|0|\$)/s';
+        $found = [];
+        foreach ([app_path('Console'), app_path('Jobs'), app_path('Listeners'), app_path('Observers'), app_path('Providers'), database_path('migrations'), database_path('seeders')] as $dir) {
+            if (! is_dir($dir)) {
+                continue;
+            }
+            foreach (File::allFiles($dir) as $file) {
+                if ($file->getExtension() === 'php' && preg_match($writes, (string) file_get_contents($file->getPathname()))) {
+                    $found[] = str_replace(base_path().'/', '', $file->getPathname());
+                }
+            }
+        }
+        if (is_file(base_path('routes/console.php')) && preg_match($writes, (string) file_get_contents(base_path('routes/console.php')))) {
+            $found[] = 'routes/console.php';
+        }
+
+        $this->assertSame([], $found, 'بابٌ غيرُ التاجر يؤرشف بوتيكًا');
+        $this->assertSame(1, preg_match($writes, "Boutique::where('id', 1)->update(['active' => false]);"), 'النمطُ لا يلتقط ما وُضع ليلتقطه');
+        $this->assertSame(1, preg_match($writes, "DB::table('boutiques')->update(['active' => 0]);"));
     }
 
     /** وما رُبط به قبلُ يُباع ويُنسب إليه كما كان — حتى يقرّر المالك (يُذكر في الطلب) */

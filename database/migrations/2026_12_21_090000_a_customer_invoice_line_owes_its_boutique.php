@@ -47,6 +47,9 @@ return new class extends Migration
             $table->string('boutique_name');
             $table->foreignId('customer_invoice_id')->constrained()->cascadeOnDelete();
             $table->foreignId('customer_invoice_item_id')->constrained()->cascadeOnDelete();
+            // أيُّ قطعةٍ من بنده — فارغٌ للصنف المنفرد. يُنشأ هنا مع فهرسه فلا تُرخي هجرةُ قطع الباقات (#277)
+            // فهرسًا فريدًا على جدولٍ فيه صفوف: البندُ الواحد بمفتاحٍ فارغٍ لقطةٌ واحدة كما كان
+            $table->string('piece_key', 60)->default('');
             $table->unsignedBigInteger('branch_id')->nullable();
             $table->unsignedBigInteger('product_id')->nullable();
             $table->string('name');
@@ -93,7 +96,7 @@ return new class extends Migration
             $table->timestamps();
 
             // بندٌ واحد لقطةٌ واحدة — نداءان للإصدار لا يكتبان مستحقّين
-            $table->unique('customer_invoice_item_id');
+            $table->unique(['customer_invoice_item_id', 'piece_key'], 'bil_item_piece_unique');
             $table->index('customer_invoice_id');
             $table->index(['business_id', 'boutique_id', 'collected_at']);
             $table->index('boutique_settlement_id');

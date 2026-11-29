@@ -84,6 +84,20 @@ class AppServiceProvider extends ServiceProvider
             fn () => \Inertia\Inertia::clearHistory(),
         );
 
+        /*
+         * ‏تذكرةُ الصندوق تُلغى مع صاحبها — من أيّ بابٍ كُتب ذلك (`TillTicket`).
+         *
+         * الخروجُ وقفلُ الشاشة يُلغيان تذكرةَ تلك الجلسة. والتعطيلُ وكلمةُ المرور
+         * والدورُ والصلاحيّاتُ تُلغي تذكراتِه كلَّها: ما باعه قبلها يبقى باسمه،
+         * وما يُتمّ بعدها بتذكرته لا يُشهد له. والمراقبُ على النموذج لا على
+         * المتحكّمات: بابٌ خامسٌ يُضاف غدًا لا يفوته.
+         */
+        \Illuminate\Support\Facades\Event::listen(
+            \Illuminate\Auth\Events\Logout::class,
+            fn () => \App\Support\TillTicket::revokeSession('logout'),
+        );
+        \App\Models\User::updated(fn (\App\Models\User $user) => \App\Support\TillTicket::onUserUpdated($user));
+
         // كلُّ هجرةٍ تنتظر قفلَها مهلةً قصيرةً لا بلا حدّ — انظر `MigrationLockTimeout`
         \App\Support\MigrationLockTimeout::register();
 

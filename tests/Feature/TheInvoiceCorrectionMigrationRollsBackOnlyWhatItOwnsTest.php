@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\Business;
 use App\Models\Currency;
 use App\Models\Customer;
-use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
 use App\Models\Order;
 use App\Models\Product;
@@ -164,7 +163,12 @@ class TheInvoiceCorrectionMigrationRollsBackOnlyWhatItOwnsTest extends TestCase
             }
             $invoice = CustomerInvoices::consolidate($company, $orders, [], $owner->id);
             CustomerPayments::record($shop->id, $company, 12, ['method' => 'نقدي'], [$invoice->id => 12], $owner->id);
-            CustomerInvoices::creditNote($invoice->fresh(), 5, 0, 'رُدّت باقة', $owner->id, basis: CustomerCreditNote::DISCOUNT);
+            // والإشعارُ صفٌّ كما كُتب قبل الهجرات اللاحقة — فلا يمنع تراجعَها ما تكتبه هي فيه
+            DB::table('customer_credit_notes')->insert([
+                'business_id' => $shop->id, 'customer_invoice_id' => $invoice->id, 'number' => 'CN-'.$invoice->id,
+                'amount' => 5, 'tax_amount' => 0, 'issued_at' => now()->toDateString(), 'reason' => 'رُدّت باقة',
+                'created_by' => $owner->id, 'created_at' => now(), 'updated_at' => now(),
+            ]);
         }
     }
 

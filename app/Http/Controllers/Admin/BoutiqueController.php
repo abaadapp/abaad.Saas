@@ -516,36 +516,6 @@ class BoutiqueController extends Controller
         return back()->with('toast', ['msg' => __('حُسم المرتجع'), 'type' => 'success']);
     }
 
-    /**
-     * قطعٌ رُدّت بفاتورة عميلٍ بلا طلب ولم تُستلم: كم عاد سليمًا وكم تالفًا.
-     *
-     * ومرتجعُ الطلب بابُه صفحةُ الطلب (`OrderDetailController::boutiqueReturns`). وهذا لا
-     * طلبَ له فيُحسم هنا، بقسم المصروفات: هو من يقرّر مرتجعات البوتيك.
-     */
-    public function receiveReturn(Request $request, int $id)
-    {
-        $this->money();
-        $business = $this->shop();
-        $boutique = $this->find($id);
-
-        $data = $request->validate([
-            'note' => ['required', 'integer'],
-            'sellable' => ['required', 'numeric', 'min:0', 'max:100000'],
-            'damaged' => ['required', 'numeric', 'min:0', 'max:100000'],
-        ]);
-
-        $note = BoutiqueReturn::where('business_id', $business->id)->where('boutique_id', $boutique->id)
-            ->whereNotNull('boutique_invoice_line_id')->findOrFail($data['note']);
-
-        try {
-            BoutiqueReturns::receive($note, round((float) $data['sellable'], 3), round((float) $data['damaged'], 3), __('استُلمت قطعة البوتيك المرتجعة'));
-        } catch (SettlementRefused $e) {
-            return back()->withErrors(['returns' => $e->getMessage()]);
-        }
-
-        return back()->with('toast', ['msg' => __('حُفظ حالُ القطع المرتجعة'), 'type' => 'success']);
-    }
-
     /* ═══════════ تحصيلٌ أُلغي بعد الورقة — `BoutiqueHolds` ═══════════ */
 
     private function hold(Business $business, Boutique $boutique, int $hold): BoutiqueSheetHold
@@ -655,7 +625,7 @@ class BoutiqueController extends Controller
     private function returnsOf(int $businessId, Boutique $boutique): array
     {
         $notes = BoutiqueReturn::where('business_id', $businessId)->where('boutique_id', $boutique->id)
-            ->with(['settlement:id,number', 'order:id,number', 'invoiceLine:id,customer_invoice_id', 'invoiceLine.invoice:id,number'])->latest('id')->limit(100)->get();
+            ->with(['settlement:id,number', 'order:id,number'])->latest('id')->limit(100)->get();
 
         // أوراقٌ لم تُسدَّد قُيّدت يومَ صدورها — منها وحدها يُخصم
         $targets = BoutiqueSettlement::where('business_id', $businessId)->where('boutique_id', $boutique->id)
@@ -668,11 +638,9 @@ class BoutiqueController extends Controller
             'notes' => $notes->map(fn (BoutiqueReturn $n) => [
                 'id' => $n->id,
                 'order' => $n->order?->number,
-                // وفاتورةُ عميلٍ بلا طلب برقمها
-                'invoice' => $n->invoiceLine?->invoice?->number,
                 'sheet' => $n->settlement?->number,
                 'name' => $n->name,
-                'quantity' => round((float) $n->quantity, 3),
+                'quantity' => (int) $n->quantity,
                 'amount' => (float) $n->amount,
                 'condition' => $n->condition,
                 'status' => $n->status,

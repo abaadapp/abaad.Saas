@@ -24,12 +24,16 @@ use Illuminate\Support\Facades\Schema;
  * - `customer_credit_notes.items` و`basis`: بنودُ الإشعار وأساسُه. وهما العمودان اللذان
  *   يضيفهما طلبُ إشعارات الدائن والمدين (#195) بالشكل نفسِه — أيُّهما سبق أضافهما،
  *   ويتخطّاهما الآخر (`hasColumn` في الاثنين).
- * - `boutique_returns`: مرتجعُ ما بعد الورقة يقبل بندَ فاتورةٍ بلا طلب، وكمّيّةً بكسر.
  *
  * ═══ ولا يُمسّ قديم ═══
  *
  * لا صفَّ يُكتب لفاتورةٍ صدرت قبلها، ولا تُستنتج نسبةٌ ولا صاحب: ما لم يُحفظ يومَه
- * لا يُخترع. ولا قيدَ ولا مبلغَ ولا مخزونَ يتغيّر.
+ * لا يُخترع. ولا قيدَ ولا مبلغَ ولا مخزونَ يتغيّر. ولا عمودَ قديمٌ يتغيّر نوعُه أو قيدُه:
+ * `boutique_returns` لا تمسّها هذه الهجرة — مرتجعُ بند فاتورةٍ بعد ورقته لا طلبَ له،
+ * و`order_id` فيها إلزاميّ، فطريقُه مردودٌ حتى يقرّر المالك موضعَه
+ * (`BoutiqueInvoiceDues::afterSheetRefusal`). وكانت نسخةٌ سابقة تُوسّع `quantity` إلى
+ * عشريّ فتُعيد PostgreSQL كتابةَ الجدول كلِّه وتصير 2 «2.000» — يحرسه
+ * `EveryChainMigrationLeavesEveryOldRowAsItWasTest`.
  */
 return new class extends Migration
 {
@@ -43,6 +47,9 @@ return new class extends Migration
             $table->string('boutique_name');
             $table->foreignId('customer_invoice_id')->constrained()->cascadeOnDelete();
             $table->foreignId('customer_invoice_item_id')->constrained()->cascadeOnDelete();
+            // أيُّ قطعةٍ من بنده — فارغٌ للصنف المنفرد. يُنشأ هنا مع فهرسه فلا تُرخي هجرةُ قطع الباقات (#277)
+            // فهرسًا فريدًا على جدولٍ فيه صفوف: البندُ الواحد بمفتاحٍ فارغٍ لقطةٌ واحدة كما كان
+            $table->string('piece_key', 60)->default('');
             $table->unsignedBigInteger('branch_id')->nullable();
             $table->unsignedBigInteger('product_id')->nullable();
             $table->string('name');
@@ -89,7 +96,7 @@ return new class extends Migration
             $table->timestamps();
 
             // بندٌ واحد لقطةٌ واحدة — نداءان للإصدار لا يكتبان مستحقّين
-            $table->unique('customer_invoice_item_id');
+            $table->unique(['customer_invoice_item_id', 'piece_key'], 'bil_item_piece_unique');
             $table->index('customer_invoice_id');
             $table->index(['business_id', 'boutique_id', 'collected_at']);
             $table->index('boutique_settlement_id');
@@ -129,13 +136,6 @@ return new class extends Migration
                 $table->string('basis', 20)->nullable();
             }
         });
-
-        Schema::table('boutique_returns', function (Blueprint $table) {
-            $table->unsignedBigInteger('order_id')->nullable()->change();
-            $table->decimal('quantity', 12, 3)->change();
-            $table->unsignedBigInteger('boutique_invoice_line_id')->nullable()->after('order_item_id');
-            $table->index('boutique_invoice_line_id');
-        });
     }
 
     /**
@@ -149,8 +149,6 @@ return new class extends Migration
         $held = array_filter([
             'boutique_invoice_lines' => Schema::hasTable('boutique_invoice_lines') ? DB::table('boutique_invoice_lines')->count() : 0,
             'boutique_invoice_returns' => Schema::hasTable('boutique_invoice_returns') ? DB::table('boutique_invoice_returns')->count() : 0,
-            'boutique_returns' => Schema::hasColumn('boutique_returns', 'boutique_invoice_line_id')
-                ? DB::table('boutique_returns')->whereNotNull('boutique_invoice_line_id')->count() : 0,
             'customer_credit_notes.items' => Schema::hasColumn('customer_credit_notes', 'items')
                 ? DB::table('customer_credit_notes')->whereNotNull('items')->count() : 0,
         ]);
@@ -166,16 +164,6 @@ return new class extends Migration
         Schema::dropIfExists('boutique_invoice_returns');
         Schema::dropIfExists('boutique_invoice_lines');
         Schema::table('boutique_settlements', fn (Blueprint $table) => $table->dropColumn('accrued_at_sale'));
-
-        Schema::table('boutique_returns', function (Blueprint $table) {
-            $table->dropIndex(['boutique_invoice_line_id']);
-            $table->dropColumn('boutique_invoice_line_id');
-        });
-
-        Schema::table('boutique_returns', function (Blueprint $table) {
-            $table->unsignedInteger('quantity')->change();
-            $table->unsignedBigInteger('order_id')->nullable(false)->change();
-        });
 
         /*
          * وبنودُ الإشعار وحدها تُحذف — و`basis` (سببُه) ملكُ هجرة main

@@ -2,7 +2,7 @@
     "journal_lines": [
         [
             "JV-000001",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "مبيعات",
             "Order",
             true,
@@ -12,7 +12,7 @@
         ],
         [
             "JV-000001",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "مبيعات",
             "Order",
             true,
@@ -22,7 +22,7 @@
         ],
         [
             "JV-000002",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تكلفة مبيعات",
             "Order",
             true,
@@ -32,7 +32,7 @@
         ],
         [
             "JV-000002",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تكلفة مبيعات",
             "Order",
             true,
@@ -42,7 +42,7 @@
         ],
         [
             "JV-000003",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "مبيعات",
             "Order",
             true,
@@ -52,7 +52,7 @@
         ],
         [
             "JV-000003",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "مبيعات",
             "Order",
             true,
@@ -62,7 +62,7 @@
         ],
         [
             "JV-000004",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تكلفة مبيعات",
             "Order",
             true,
@@ -72,7 +72,7 @@
         ],
         [
             "JV-000004",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تكلفة مبيعات",
             "Order",
             true,
@@ -82,7 +82,7 @@
         ],
         [
             "JV-000005",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "مبيعات",
             "Order",
             true,
@@ -92,7 +92,7 @@
         ],
         [
             "JV-000005",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "مبيعات",
             "Order",
             true,
@@ -102,7 +102,7 @@
         ],
         [
             "JV-000006",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تكلفة مبيعات",
             "Order",
             true,
@@ -112,7 +112,7 @@
         ],
         [
             "JV-000006",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تكلفة مبيعات",
             "Order",
             true,
@@ -122,7 +122,7 @@
         ],
         [
             "JV-000007",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تحصيل عميل",
             "CustomerPayment",
             true,
@@ -132,7 +132,7 @@
         ],
         [
             "JV-000007",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تحصيل عميل",
             "CustomerPayment",
             true,
@@ -142,7 +142,7 @@
         ],
         [
             "JV-000008",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "مبيعات",
             "Order",
             true,
@@ -152,7 +152,7 @@
         ],
         [
             "JV-000008",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "مبيعات",
             "Order",
             true,
@@ -162,7 +162,7 @@
         ],
         [
             "JV-000009",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تكلفة مبيعات",
             "Order",
             true,
@@ -172,7 +172,7 @@
         ],
         [
             "JV-000009",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تكلفة مبيعات",
             "Order",
             true,
@@ -182,7 +182,7 @@
         ],
         [
             "JV-000010",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "عكس مبيعات",
             "Order",
             true,
@@ -192,7 +192,7 @@
         ],
         [
             "JV-000010",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "عكس مبيعات",
             "Order",
             true,
@@ -202,7 +202,7 @@
         ],
         [
             "JV-000011",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "عكس تكلفة مبيعات",
             "Order",
             true,
@@ -212,7 +212,7 @@
         ],
         [
             "JV-000011",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "عكس تكلفة مبيعات",
             "Order",
             true,
@@ -222,7 +222,7 @@
         ],
         [
             "JV-000012",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "مبيعات",
             "Order",
             true,
@@ -232,7 +232,7 @@
         ],
         [
             "JV-000012",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "مبيعات",
             "Order",
             true,
@@ -242,7 +242,7 @@
         ],
         [
             "JV-000013",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تكلفة مبيعات",
             "Order",
             true,
@@ -252,7 +252,7 @@
         ],
         [
             "JV-000013",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تكلفة مبيعات",
             "Order",
             true,
@@ -262,7 +262,7 @@
         ],
         [
             "JV-000014",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "فاتورة عميل",
             "CustomerInvoice",
             true,
@@ -272,7 +272,7 @@
         ],
         [
             "JV-000014",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "فاتورة عميل",
             "CustomerInvoice",
             true,
@@ -282,7 +282,7 @@
         ],
         [
             "JV-000015",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تحصيل عميل",
             "CustomerPayment",
             true,
@@ -292,7 +292,7 @@
         ],
         [
             "JV-000015",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تحصيل عميل",
             "CustomerPayment",
             true,
@@ -302,7 +302,7 @@
         ],
         [
             "JV-000016",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تحصيل عميل",
             "CustomerPayment",
             true,
@@ -312,7 +312,7 @@
         ],
         [
             "JV-000016",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تحصيل عميل",
             "CustomerPayment",
             true,
@@ -322,7 +322,7 @@
         ],
         [
             "JV-000017",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "فاتورة عميل",
             "CustomerInvoice",
             true,
@@ -332,7 +332,7 @@
         ],
         [
             "JV-000017",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "فاتورة عميل",
             "CustomerInvoice",
             true,
@@ -342,7 +342,7 @@
         ],
         [
             "JV-000018",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "إشعار دائن",
             "CustomerCreditNote",
             true,
@@ -352,7 +352,7 @@
         ],
         [
             "JV-000018",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "إشعار دائن",
             "CustomerCreditNote",
             true,
@@ -362,7 +362,7 @@
         ],
         [
             "JV-000019",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تحصيل عميل",
             "CustomerPayment",
             true,
@@ -372,7 +372,7 @@
         ],
         [
             "JV-000019",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تحصيل عميل",
             "CustomerPayment",
             true,
@@ -382,7 +382,7 @@
         ],
         [
             "JV-000020",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "فاتورة عميل",
             "CustomerInvoice",
             true,
@@ -392,7 +392,7 @@
         ],
         [
             "JV-000020",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "فاتورة عميل",
             "CustomerInvoice",
             true,
@@ -402,7 +402,7 @@
         ],
         [
             "JV-000021",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تحصيل عميل",
             "CustomerPayment",
             true,
@@ -412,7 +412,7 @@
         ],
         [
             "JV-000021",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تحصيل عميل",
             "CustomerPayment",
             true,
@@ -422,7 +422,7 @@
         ],
         [
             "JV-000022",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تحصيل عميل",
             "CustomerPayment",
             true,
@@ -432,7 +432,7 @@
         ],
         [
             "JV-000022",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تحصيل عميل",
             "CustomerPayment",
             true,
@@ -442,7 +442,7 @@
         ],
         [
             "JV-000023",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "فاتورة عميل",
             "CustomerInvoice",
             true,
@@ -452,7 +452,7 @@
         ],
         [
             "JV-000023",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "فاتورة عميل",
             "CustomerInvoice",
             true,
@@ -462,7 +462,7 @@
         ],
         [
             "JV-000024",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تحصيل عميل",
             "CustomerPayment",
             true,
@@ -472,7 +472,7 @@
         ],
         [
             "JV-000024",
-            "2027-02-10 00:00:00",
+            "2027-02-10",
             "تحصيل عميل",
             "CustomerPayment",
             true,
@@ -777,5 +777,73 @@
         "invoice_lines": 0,
         "sheet_holds": 0
     },
-    "balance": 0
+    "balance": 0,
+    "writes": {
+        "pgsql": {
+            "insert into activity_logs": 27,
+            "insert into branch_stocks": 3,
+            "insert into customer_credit_notes": 1,
+            "insert into customer_invoice_items": 9,
+            "insert into customer_invoice_orders": 1,
+            "insert into customer_invoice_preparations": 1,
+            "insert into customer_invoices": 5,
+            "insert into customer_payment_allocations": 7,
+            "insert into customer_payments": 7,
+            "insert into customers": 1,
+            "insert into inventory_movements": 14,
+            "insert into journal_entries": 24,
+            "insert into journal_lines": 48,
+            "insert into order_edits": 1,
+            "insert into order_item_addons": 1,
+            "insert into order_items": 9,
+            "insert into orders": 5,
+            "insert into point_transactions": 1,
+            "insert into print_jobs": 1,
+            "insert into transactions": 5,
+            "insert into whatsapp_chats": 1,
+            "insert into whatsapp_order_sessions": 1,
+            "update branch_stocks": 14,
+            "update customer_invoice_preparations": 1,
+            "update customer_invoices": 8,
+            "update customers": 1,
+            "update journal_entries": 28,
+            "update orders": 2,
+            "update products": 14,
+            "update transactions": 1,
+            "update whatsapp_order_sessions": 1
+        },
+        "sqlite": {
+            "insert into activity_logs": 27,
+            "insert into branch_stocks": 3,
+            "insert into customer_credit_notes": 1,
+            "insert into customer_invoice_items": 9,
+            "insert into customer_invoice_orders": 1,
+            "insert into customer_invoice_preparations": 1,
+            "insert into customer_invoices": 5,
+            "insert into customer_payment_allocations": 7,
+            "insert into customer_payments": 7,
+            "insert into customers": 1,
+            "insert into inventory_movements": 14,
+            "insert into journal_entries": 24,
+            "insert into journal_lines": 48,
+            "insert into order_edits": 1,
+            "insert into order_item_addons": 1,
+            "insert into order_items": 9,
+            "insert into orders": 5,
+            "insert into point_transactions": 1,
+            "insert into print_jobs": 1,
+            "insert into transactions": 5,
+            "insert into whatsapp_chats": 1,
+            "insert into whatsapp_order_sessions": 1,
+            "update branch_stocks": 14,
+            "update customer_invoice_preparations": 1,
+            "update customer_invoices": 7,
+            "update customers": 1,
+            "update journal_entries": 28,
+            "update orders": 2,
+            "update products": 14,
+            "update transactions": 1,
+            "update whatsapp_order_sessions": 1
+        }
+    }
 }

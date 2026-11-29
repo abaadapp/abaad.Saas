@@ -467,26 +467,47 @@ class AnInvoiceOwesTheBoutiquePiecesInsideItsBundlesTest extends TestCase
         $this->assertSame(7.0, (float) Boutiques::settle($this->shop->fresh(), $this->boutiques[0], '2027-02')->net);
     }
 
-    public function test_a_piece_that_came_back_after_its_sheet_is_the_boutiques_by_the_piece_rule(): void
+    /**
+     * قطعةُ باقةٍ عادت قبل ورقتها: تُردّ تكلفتُها لا مصروفٌ، ويقرؤها تقريرُ الربح، والفرعُ والعامُّ
+     * يجمعان. وبعد ورقتها ينتظر مرتجعُها قرار المالك (`BoutiqueInvoiceDues::afterSheetRefusal`):
+     * يُردّ داخل معاملة الإشعار نفسِها فلا يبقى شيء. وما كان يقيسه بعد الورقة (قاعدةُ القطع،
+     * ثمّ المطالبةُ بعد السداد) في 492ef124 — يُعاد بالقرار «ب» أو يُنقل بـ«أ».
+     */
+    public function test_a_piece_that_came_back_before_its_sheet_costs_back_and_after_it_is_refused(): void
     {
         $i = $this->invoice([[$this->bundle(17), 2]]);
         $this->pay($i);
-        $sheet = Boutiques::settle($this->shop->fresh(), $this->boutiques[0], '2027-02');
         $line = BoutiqueInvoiceLine::sole();
-        // لمى بلا شرط مرتجعٍ موثَّق: قطعةُ الباقة تُحسم بقاعدة القطع، لا تنتظر المحاسب
+        $cogs = fn () => round(Ledger::balance($this->shop->id, 'cogs'), 3) + 0.0;
+        $this->assertSame(14.0, $cogs(), 'الضابط: قطعتان في التكلفة');
+
         $this->note($i, 17, ['p'.$line->id => ['quantity' => 1, 'sellable' => 1]]);
-        $note = BoutiqueReturn::sole();
-        $this->assertSame([BoutiqueReturn::REDUCED, 'piece', 7.0], [$note->status, $note->basis, (float) $note->amount]);
-        $this->assertSame(7.0, BoutiqueReturns::payable($sheet->fresh()->expense));
-        $this->assertSame(7.0, round(Ledger::balance($this->shop->id, 'cogs'), 3), 'رُدّت التكلفةُ لا المصروف');
+        $this->assertSame(7.0, $cogs(), 'رُدّت التكلفةُ لا المصروف');
         $this->assertSame(7.0, round(Demo::cogsFor($this->shop->id, Carbon::parse('2027-02-01'), Carbon::parse('2027-03-01')), 3), 'وتقريرُ الربح يقرأ ما رُدّ');
         // وفرعُ المتجر لا يُنقص من مصروفاته ما رُدّ إلى التكلفة: الجملةُ = الفرعُ + العامّ
         $whole = Profitability::summary($this->shop->id, Carbon::parse('2027-02-01'), Carbon::parse('2027-03-01'));
         $branch = Profitability::summary($this->shop->id, Carbon::parse('2027-02-01'), Carbon::parse('2027-03-01'), (int) Branch::value('id'));
         $this->assertSame(number_format($whole['expenses'], 3), number_format($branch['expenses'] + $branch['unallocated'], 3));
-        $this->post("/admin/expenses/{$sheet->expense_id}/paid", ['method' => 'نقدي'])->assertSessionHasNoErrors();
-        $this->note($i, 17, ['p'.$line->id => ['quantity' => 1, 'sellable' => 1]]);
-        $this->assertSame([BoutiqueReturn::CLAIM, 7.0], [BoutiqueReturn::latest('id')->first()->status, round(Ledger::balance($this->shop->id, 'boutique_receivable'), 3)]);
+        $this->assertSame(7.0, $this->payable(), 'بقيت قطعة');
+
+        $sheet = Boutiques::settle($this->shop->fresh(), $this->boutiques[0], '2027-02');
+        $this->assertSame(7.0, BoutiqueReturns::payable($sheet->fresh()->expense));
+
+        foreach ([false, true] as $paid) {
+            if ($paid) {
+                $this->post("/admin/expenses/{$sheet->expense_id}/paid", ['method' => 'نقدي'])->assertSessionHasNoErrors();
+            }
+            $state = fn () => [CustomerCreditNote::count(), BoutiqueReturn::count(), JournalEntry::count(), $cogs(), $this->payable(),
+                round(Ledger::balance($this->shop->id, 'boutique_receivable'), 3) + 0.0, $line->fresh()->only(['asked_quantity', 'returned_quantity', 'lost_quantity'])];
+            $before = $state();
+            try {
+                $this->note($i, 17, ['p'.$line->id => ['quantity' => 1, 'sellable' => 1]]);
+                $this->fail('كُتب مرتجعُ قطعةٍ حملتها ورقة');
+            } catch (\RuntimeException $e) {
+                $this->assertStringContainsString('ينتظر قرار المالك', $e->getMessage());
+            }
+            $this->assertSame($before, $state(), 'بقي شيءٌ من إشعارٍ رُدّ — '.($paid ? 'بعد السداد' : 'قبله'));
+        }
     }
 
     public function test_a_cancelled_invoice_gives_back_its_pieces_cost(): void

@@ -24,9 +24,28 @@ class TheInvoiceCorrectionMigrationRollsBackOnlyWhatItOwnsTest extends TestCase
 {
     use RefreshDatabase;
 
+    private const SELF = '2026_12_13_090000_an_invoice_is_corrected_in_the_open_and_its_history_kept';
+
     private function migration(): object
     {
-        return require database_path('migrations/2026_12_13_090000_an_invoice_is_corrected_in_the_open_and_its_history_kept.php');
+        return require database_path('migrations/'.self::SELF.'.php');
+    }
+
+    /**
+     * كما يتراجع `migrate:rollback`: ما جاء بعدها يُرجع أوّلًا بترتيبٍ معكوس (جدولُ
+     * الاعتماد الثنائيّ #196 يشير إلى سجلّ التعديلات)، ثمّ يُعاد بعد الفحص بترتيبه.
+     */
+    private function alone(callable $check): void
+    {
+        $later = collect(glob(database_path('migrations/*.php')))
+            ->filter(fn (string $f) => strcmp(basename($f, '.php'), self::SELF) > 0)->sort()->values();
+
+        $later->reverse()->each(fn (string $f) => (require $f)->down());
+        try {
+            $check();
+        } finally {
+            $later->each(fn (string $f) => (require $f)->up());
+        }
     }
 
     /** @return array<string, list<string>> */
@@ -55,67 +74,73 @@ class TheInvoiceCorrectionMigrationRollsBackOnlyWhatItOwnsTest extends TestCase
 
     public function test_empty_it_drops_what_it_added_and_up_restores_the_same_shape(): void
     {
-        $after = $this->shape();
+        $this->alone(function () {
+            $after = $this->shape();
 
-        $this->migration()->down();
-        $this->assertFalse(Schema::hasColumn('customer_credit_notes', 'items'), 'بقي items وهو لهذه الهجرة وحدها');
-        $this->assertFalse(Schema::hasColumn('customer_credit_notes', 'revision_id'));
-        $this->assertFalse(Schema::hasTable('customer_debit_notes'));
-        $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'basis'), 'أُسقط عمودُ #202 المنشور');
+            $this->migration()->down();
+            $this->assertFalse(Schema::hasColumn('customer_credit_notes', 'items'), 'بقي items وهو لهذه الهجرة وحدها');
+            $this->assertFalse(Schema::hasColumn('customer_credit_notes', 'revision_id'));
+            $this->assertFalse(Schema::hasTable('customer_debit_notes'));
+            $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'basis'), 'أُسقط عمودُ #202 المنشور');
 
-        $this->migration()->up();
-        $this->assertSame($after, $this->shape());
+            $this->migration()->up();
+            $this->assertSame($after, $this->shape());
+        });
     }
 
     public function test_items_stays_when_the_chain_owns_it_or_a_note_holds_lines(): void
     {
-        // والسلسلةُ قائمة — هو لها (بلا فواتير: يتراجع على المحرّكين)
-        Schema::create('boutique_invoice_lines', fn (Blueprint $t) => $t->id());
-        $this->migration()->down();
-        $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'items'), 'أُسقط عمودٌ تقرؤه السلسلة');
-        Schema::drop('boutique_invoice_lines');
-        $this->migration()->up();
+        $this->alone(function () {
+            // والسلسلةُ قائمة — هو لها (بلا فواتير: يتراجع على المحرّكين)
+            Schema::create('boutique_invoice_lines', fn (Blueprint $t) => $t->id());
+            $this->migration()->down();
+            $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'items'), 'أُسقط عمودٌ تقرؤه السلسلة');
+            Schema::drop('boutique_invoice_lines');
+            $this->migration()->up();
 
-        // وبنودٌ على إشعار — لا تُمحى
-        $id = $this->note([['description' => 'باقة', 'quantity' => 1]]);
-        $rows = DB::table('customer_credit_notes')->get()->map(fn ($r) => (array) $r)->all();
-        if (DB::getDriverName() === 'sqlite') {
-            // إعادةُ البناء كانت تحذف الإشعارَ نفسَه بالتتابع — فيُردّ ولا يُمسّ شيء
-            try {
-                $this->migration()->down();
-                $this->fail('تراجعت على SQLite وفي القاعدة فواتير');
-            } catch (RuntimeException $e) {
-                $this->assertStringContainsString('بالكود وحده', $e->getMessage());
+            // وبنودٌ على إشعار — لا تُمحى
+            $id = $this->note([['description' => 'باقة', 'quantity' => 1]]);
+            $rows = DB::table('customer_credit_notes')->get()->map(fn ($r) => (array) $r)->all();
+            if (DB::getDriverName() === 'sqlite') {
+                // إعادةُ البناء كانت تحذف الإشعارَ نفسَه بالتتابع — فيُردّ ولا يُمسّ شيء
+                try {
+                    $this->migration()->down();
+                    $this->fail('تراجعت على SQLite وفي القاعدة فواتير');
+                } catch (RuntimeException $e) {
+                    $this->assertStringContainsString('بالكود وحده', $e->getMessage());
+                }
+                $this->assertSame($rows, DB::table('customer_credit_notes')->get()->map(fn ($r) => (array) $r)->all());
+
+                return;
             }
-            $this->assertSame($rows, DB::table('customer_credit_notes')->get()->map(fn ($r) => (array) $r)->all());
-
-            return;
-        }
-        $this->migration()->down();
-        $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'items'));
-        $this->assertNotNull(DB::table('customer_credit_notes')->where('id', $id)->value('items'));
-        $this->assertSame(1, DB::table('customer_credit_notes')->count(), 'حُذف إشعارٌ بالتراجع');
-        $this->migration()->up();
+            $this->migration()->down();
+            $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'items'));
+            $this->assertNotNull(DB::table('customer_credit_notes')->where('id', $id)->value('items'));
+            $this->assertSame(1, DB::table('customer_credit_notes')->count(), 'حُذف إشعارٌ بالتراجع');
+            $this->migration()->up();
+        });
     }
 
     public function test_a_document_born_of_a_correction_refuses_and_nothing_changes(): void
     {
-        $this->note();
-        $revision = DB::table('customer_invoice_revisions')->count();
-        $shape = $this->shape();
-        DB::table('customer_debit_notes')->insert([
-            'business_id' => DB::table('businesses')->value('id'), 'customer_invoice_id' => DB::table('customer_invoices')->value('id'),
-            'number' => 'DN-1', 'amount' => 1, 'tax_amount' => 0, 'issued_at' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now(),
-        ]);
+        $this->alone(function () {
+            $this->note();
+            $revision = DB::table('customer_invoice_revisions')->count();
+            $shape = $this->shape();
+            DB::table('customer_debit_notes')->insert([
+                'business_id' => DB::table('businesses')->value('id'), 'customer_invoice_id' => DB::table('customer_invoices')->value('id'),
+                'number' => 'DN-1', 'amount' => 1, 'tax_amount' => 0, 'issued_at' => now()->toDateString(), 'created_at' => now(), 'updated_at' => now(),
+            ]);
 
-        try {
-            $this->migration()->down();
-            $this->fail('تراجعت وفيها إشعارٌ مدين');
-        } catch (RuntimeException $e) {
-            $this->assertStringContainsString('بالكود وحده', $e->getMessage());
-        }
-        $this->assertSame($shape, $this->shape());
-        $this->assertSame(1, DB::table('customer_debit_notes')->count());
-        $this->assertSame($revision, DB::table('customer_invoice_revisions')->count());
+            try {
+                $this->migration()->down();
+                $this->fail('تراجعت وفيها إشعارٌ مدين');
+            } catch (RuntimeException $e) {
+                $this->assertStringContainsString('بالكود وحده', $e->getMessage());
+            }
+            $this->assertSame($shape, $this->shape());
+            $this->assertSame(1, DB::table('customer_debit_notes')->count());
+            $this->assertSame($revision, DB::table('customer_invoice_revisions')->count());
+        });
     }
 }

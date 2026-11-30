@@ -190,6 +190,40 @@ class EveryScreenOpensTest extends TestCase
         $this->assertSame([], $broken, 'شاشاتٌ لا تُفتح بمعرّفٍ حقيقيّ');
     }
 
+    /**
+     * ‏‏شاشاتُ السياسات المحاسبيّة وحدها — تردّ ٤٠٤ يومَ النشر: السياساتُ مطفأةٌ وغيرُ متاحة.
+     *
+     * قائمةٌ صريحة: شاشةٌ تُضاف خلف سياسةٍ أو تُرفع من خلفها تُسقط الاختبارَ حتى تُكتب هنا.
+     */
+    private const POLICY_GATED_SCREENS = ['admin.boutiques.invoiceReview'];
+
+    /**
+     * ‏‏ويومُ النشر كما هو: لا سياسةَ مشغّلة ولا متاحة. كلُّ شاشةٍ تُفتح كما في main، إلّا شاشاتِ
+     * السياسات تردّ ٤٠٤ — لا أكثرَ منها ولا أقلّ. وكنسُها مشغّلةً في `test_every_merchant_screen_opens`.
+     */
+    public function test_with_every_policy_off_only_the_policy_screens_answer_404(): void
+    {
+        foreach (array_keys(\App\Support\AccountingPolicies::REGISTRY) as $policy) {
+            $this->policyOn((int) $this->owner->business_id, $policy, false);
+        }
+        \App\Support\AccountingPolicies::fake(null);
+
+        $broken = [];
+        $gated = [];
+        foreach ($this->screens('admin.') as [$name, $uri]) {
+            $status = $this->actingAs($this->owner)->get('/'.ltrim($uri, '/'))->getStatusCode();
+            if ($status === 404) {
+                $gated[] = $name;
+            } elseif ($status >= 500) {
+                $broken[] = $name.' → '.$status;
+            }
+        }
+        sort($gated);
+
+        $this->assertSame([], $broken, 'شاشاتٌ لا تُفتح والسياساتُ مطفأة');
+        $this->assertSame(self::POLICY_GATED_SCREENS, $gated, 'شاشاتُ السياسات وحدها تردّ ٤٠٤ والسياساتُ مطفأة');
+    }
+
     public function test_every_merchant_screen_opens(): void
     {
         $this->sweep($this->owner, 'admin.');

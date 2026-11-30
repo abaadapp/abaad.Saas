@@ -86,6 +86,24 @@ final class BoutiqueMoney
         return ['gross' => $grossB, 'agreed' => $from, 'adjustment' => $grossB - $from, 'vat' => $vat, 'base' => $base, 'commission' => $commission, 'net' => $base - $commission];
     }
 
+    /**
+     * أيحمل البندُ قاعدتَه بنفسه ساعةَ بيعه؟ — ضريبةٌ تُخرَج قبل العمولة (#272)، أو سعرٌ متّفقٌ عليه (#278).
+     *
+     * سياسةٌ حُفظت على البند تُقرأ به في كلّ قاعدة تقريب: يُحسب بندًا بندًا بالبيسة كما حُفظ، ولا
+     * يُجمع مع البنود العاديّة في قاعدة main (جمعُ الصنف ثمّ تقريبُه) فتسقطَ سياستُه. والبندُ
+     * العاديّ — وهو كلُّ بندٍ والسياساتُ مطفأة — لا يحملها، فيبقى كما في main حرفًا.
+     */
+    public static function carriesItsRule(object $item): bool
+    {
+        return ($item->boutique_vat_rate ?? null) !== null || ($item->boutique_agreed_price ?? null) !== null;
+    }
+
+    /** الشرطُ نفسُه بلغة القاعدة (`carriesItsRule`) */
+    public static function carriesItsRuleSql(string $alias = 'order_items'): string
+    {
+        return "({$alias}.boutique_vat_rate IS NOT NULL OR {$alias}.boutique_agreed_price IS NOT NULL)";
+    }
+
     /** قسمةُ بندِ طلبٍ كما كُتب — `total` و`boutique_rate` و`boutique_vat_rate`، والمتّفقُ عليه إن حُفظ */
     public static function item(object $item): array
     {

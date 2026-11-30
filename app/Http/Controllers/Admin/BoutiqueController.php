@@ -166,6 +166,8 @@ class BoutiqueController extends Controller
                 'returns_terms_ref' => $seesMoney ? $boutique->returns_terms_ref : null,
             ],
             'canSeeMoney' => $seesMoney,
+            // وحركاتُ البوتيك: سياستُها مشغّلةٌ ولقارئها فعلُها باسمه — وإلّا فلا لوحةَ تُرسم
+            'canSeeMovements' => $seesMoney && BoutiqueMovements::writesCash((int) $boutique->business_id) && (bool) $user?->may(\App\Support\Permissions::BOUTIQUE_MOVEMENTS_VIEW),
             'canIssue' => BoutiqueAccess::issue($user),
             'canPay' => BoutiqueAccess::pay($user),
             'statement' => $statement,
@@ -279,8 +281,11 @@ class BoutiqueController extends Controller
      */
     public function movements(Request $request, int $id)
     {
-        $this->money();
         $business = $this->shop();
+        // شاشةٌ خلف سياستها: مطفأةً لا وجودَ لها (٤٠٤)، ومشغّلةً لمن مُنح فعلَها باسمه (`BOUTIQUE_MOVEMENTS_VIEW`)
+        abort_unless(BoutiqueMovements::writesCash((int) $business->id), 404);
+        abort_unless((bool) auth()->user()?->may(\App\Support\Permissions::BOUTIQUE_MOVEMENTS_VIEW), 403);
+        $this->money();
         $boutique = $this->find($id);
 
         return response()->json(BoutiqueMovements::page((int) $business->id, (int) $boutique->id, BoutiqueMovements::filters($request), auth()->user()));

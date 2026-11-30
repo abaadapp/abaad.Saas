@@ -92,8 +92,11 @@
      * وما صُحّحت به بعد صدورها يُطبع بين إجماليّها وما سُدِّد، بأرقام مستنداته.
      * الفاتورةُ نفسُها كما صدرت، و«الباقي» يقرأ الإشعارات (`outstanding()`) —
      * فورقةٌ بلا هذين السطرين تقول «50 − 50 = 5».
+     *
+     * وحين تُعرض مستنداتُ التصحيح وحدها (`CustomerInvoiceEdits::correctionsShown`): والسياسةُ مطفأة
+     * وليس على الفاتورة أثرُ تصحيح، الورقةُ ورقةُ main حرفًا — والإشعارُ اليدويُّ لا يُطبع هنا.
      */
-    if ($invoice->status !== \App\Models\CustomerInvoice::DRAFT) {
+    if ($invoice->status !== \App\Models\CustomerInvoice::DRAFT && \App\Support\CustomerInvoiceEdits::correctionsShown($invoice)) {
         $debits = $invoice->debitNotes()->orderBy('id')->get(['number', 'amount']);
         $credits = $invoice->creditNotes()->orderBy('id')->get(['number', 'amount']);
         if ($debits->isNotEmpty()) {

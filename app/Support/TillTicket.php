@@ -136,7 +136,7 @@ final class TillTicket
      *                                                                               - `unverified`: لا يُعرف بائعُها، و`reason` لماذا؛
      *                                                                               - `branch`: صحّت لكنّها بيعتْ في فرعٍ غيرِ فرع هذا الصندوق — لا تُكتب هنا.
      */
-    public static function attribute(?string $token, ?int $queuedAtMs, ?int $seenAtMs, int $bid, ?int $branchId): array
+    public static function attribute(?string $token, ?int $queuedAtMs, ?int $seenAtMs, int $bid, ?int $branchId, ?int $deviceId): array
     {
         $unknown = fn (string $why, ?int $ticket = null) => ['mode' => self::UNVERIFIED, 'cashier' => null, 'ticket_id' => $ticket, 'reason' => $why];
 
@@ -202,6 +202,17 @@ final class TillTicket
         $ticketBranch = $row->branch_id === null ? null : (int) $row->branch_id;
         if ($ticketBranch !== $branchId) {
             return ['mode' => 'branch', 'cashier' => $cashier, 'ticket_id' => (int) $row->id, 'reason' => 'other_branch'];
+        }
+
+        /*
+         * ‏والتذكرةُ تشهد على جهازها وحده. طابورُ البيعات يعيش في متصفّح الجهاز
+         * الذي أُتمّت عليه ولا ينتقل، فبيعةٌ تصل بتذكرةٍ من جهازٍ غيرِ هذا (أو
+         * من متصفّحٍ لم يُفعَّل، أو من جهازٍ أُلغي بعدها) حملها أحدٌ إليه بيده —
+         * فلا تُكتب باسم صاحب التذكرة، بل بلا بائعٍ للمراجعة، ولا تضيع.
+         */
+        $ticketDevice = $row->pos_device_id === null ? null : (int) $row->pos_device_id;
+        if ($ticketDevice !== $deviceId) {
+            return $unknown('other_device', (int) $row->id);
         }
 
         return ['mode' => self::VERIFIED, 'cashier' => $cashier, 'ticket_id' => (int) $row->id, 'reason' => null];

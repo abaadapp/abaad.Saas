@@ -592,6 +592,7 @@ class PosController extends Controller
             $this->bid(),
             // ‏بالقراءة نفسِها التي أُصدرت بها التذكرة (`TillTicket::issue`)
             Demo::activeBranchId(),
+            PosTerminal::current()?->id,
         );
     }
 

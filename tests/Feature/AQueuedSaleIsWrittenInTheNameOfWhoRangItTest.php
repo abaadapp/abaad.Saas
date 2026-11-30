@@ -10,14 +10,17 @@ use App\Models\Customer;
 use App\Models\InventoryMovement;
 use App\Models\Order;
 use App\Models\PointTransaction;
+use App\Models\PosDevice;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Support\Ledger;
+use App\Support\PosTerminal;
 use App\Support\TillTicket;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -121,6 +124,11 @@ class AQueuedSaleIsWrittenInTheNameOfWhoRangItTest extends TestCase
         // ‏المرسلُ بجلسته هو — لا بجلسة من أصدرت له التذكرة
         $this->defaultCookies = [];
         $this->withCredentials = false;
+        // ‏ومن الجهاز الذي يُرسل منه (إن كان صندوقًا مفعَّلًا) — انظر `onDevice`
+        if ($this->deviceCookie !== null) {
+            // ‏وطلبُ JSON لا يحمل كعكةً في الاختبار إلّا بـ`withCredentials` — وليس معها هنا إلّا كعكةُ الجهاز
+            $this->withCookie(PosTerminal::COOKIE, $this->deviceCookie)->withCredentials();
+        }
         $this->actingAs($sender->fresh());
         session(['current_branch' => $this->branch->id]);
 
@@ -137,6 +145,32 @@ class AQueuedSaleIsWrittenInTheNameOfWhoRangItTest extends TestCase
     private function order(string $uuid): Order
     {
         return Order::where('business_id', $this->shop->id)->where('client_uuid', $uuid)->sole();
+    }
+
+    /** ‏كوكي الجهاز الذي تجري عليه الطلباتُ التالية — `null` متصفّحٌ لم يُفعَّل صندوقًا */
+    private ?string $deviceCookie = null;
+
+    /** ‏صندوقٌ مفعَّلٌ في فرع المتجر — يُرجع كوكيه كما يحمله متصفّحُه */
+    private function device(string $name): string
+    {
+        $raw = Str::random(64);
+        $device = PosDevice::create([
+            'business_id' => $this->shop->id, 'branch_id' => $this->branch->id, 'name' => $name,
+            'token_hash' => hash('sha256', $raw), 'status' => PosDevice::ACTIVE, 'activated_at' => now(),
+        ]);
+
+        return $device->id.'|'.$raw;
+    }
+
+    /** ‏الطلباتُ التالية من هذا الجهاز — إصدارُ التذكرة وإرسالُ البيعة */
+    private function onDevice(?string $cookie): void
+    {
+        $this->deviceCookie = $cookie;
+        $this->defaultCookies = [];
+        $this->withCredentials = false;
+        if ($cookie !== null) {
+            $this->withCookie(PosTerminal::COOKIE, $cookie)->withCredentials();
+        }
     }
 
     // ————— بائعُها هو بائعُها —————
@@ -403,5 +437,140 @@ class AQueuedSaleIsWrittenInTheNameOfWhoRangItTest extends TestCase
         $this->post(route('logout'));
 
         $this->assertSame('logout', DB::table('pos_till_tickets')->where('cashier_id', $this->ahmed->id)->value('revoked_reason'));
+    }
+
+    // ————— ما باعه قبل أن تنتهي تذكرتُه يبقى باسمه، أيًّا كان ما أنهاها —————
+
+    /**
+     * ‏كلُّ ما يُلغي تذكرةَ أحمد — وما باعه قبله يبقى باسمه ولو أُرسل بعده.
+     *
+     * @return array<string, array{0: callable(self): void, 1: string}>
+     */
+    public static function endsAfterTheSale(): array
+    {
+        return [
+            'التعطيل' => [fn (self $t) => $t->ahmed->update(['status' => 'معطل']), 'disabled'],
+            'كلمة مرور جديدة' => [fn (self $t) => $t->ahmed->update(['password' => bcrypt('new-one')]), 'password'],
+            'تغيّر الصلاحيّات' => [fn (self $t) => $t->ahmed->update(['permissions' => ['pos']]), 'permissions'],
+            'تغيّر الدور' => [fn (self $t) => $t->ahmed->update(['role' => 'staff']), 'permissions'],
+            'الخروج' => [fn (self $t) => $t->post(route('logout')), 'logout'],
+        ];
+    }
+
+    #[DataProvider('endsAfterTheSale')]
+    public function test_a_sale_rung_before_its_ticket_ended_stays_its_cashiers(callable $end, string $reason): void
+    {
+        $ticket = $this->ticketFor($this->ahmed);
+        $soldAt = now()->getTimestampMs();
+
+        $this->travel(5)->minutes();
+        $end($this);
+        $this->assertSame($reason, DB::table('pos_till_tickets')->where('cashier_id', $this->ahmed->id)->value('revoked_reason'));
+
+        $this->replay($this->owner, 'q-before-'.$reason, $ticket, $soldAt)->assertOk();
+
+        $order = $this->order('q-before-'.$reason);
+        $this->assertSame($this->ahmed->id, (int) $order->user_id, 'ما باعه قبل أن تنتهي تذكرتُه باسمه');
+        $this->assertSame(TillTicket::VERIFIED, $order->attribution);
+        $this->assertSame($this->owner->id, (int) $order->sent_by_user_id, 'ومرسلُها صاحبُ النشاط، مكتوبًا وحده');
+    }
+
+    /** ‏وتبديلُ الكاشير: ما باعه الأوّلُ قبل التبديل باسمه، لا باسم من بُدّل إليه */
+    public function test_a_sale_rung_before_the_cashier_was_switched_stays_the_first_cashiers(): void
+    {
+        $ticket = $this->ticketFor($this->owner);
+        $soldAt = now()->getTimestampMs();
+
+        $this->travel(5)->minutes();
+        $this->post(route('pos.cashier.select'), ['employee_id' => $this->ahmed->id]);
+        $this->assertSame('cashier_switch', DB::table('pos_till_tickets')->where('cashier_id', $this->owner->id)->value('revoked_reason'));
+
+        $this->replay($this->salim, 'q-before-switch', $ticket, $soldAt)->assertOk();
+
+        $order = $this->order('q-before-switch');
+        $this->assertSame($this->owner->id, (int) $order->user_id);
+        $this->assertSame(TillTicket::VERIFIED, $order->attribution);
+        $this->assertSame($this->salim->id, (int) $order->sent_by_user_id);
+    }
+
+    // ————— والتذكرةُ تشهد على جهازها وحده —————
+
+    public function test_a_sale_sent_from_the_device_it_was_rung_on_is_believed(): void
+    {
+        $this->onDevice($this->device('صندوق 1'));
+        $ticket = $this->ticketFor($this->ahmed);
+        $this->assertNotNull(DB::table('pos_till_tickets')->where('cashier_id', $this->ahmed->id)->value('pos_device_id'), 'التذكرةُ تسمّي جهازها');
+
+        $this->replay($this->salim, 'q-same-device', $ticket)->assertOk();
+
+        $this->assertSame($this->ahmed->id, (int) $this->order('q-same-device')->user_id);
+        $this->assertSame(TillTicket::VERIFIED, $this->order('q-same-device')->attribution);
+    }
+
+    /**
+     * ‏تذكرةُ أحمد حُملت إلى جهازٍ آخر (أو متصفّحٍ لم يُفعَّل): لا تشهد له هناك.
+     * فالبيعةُ تُكتب بلا بائعٍ للمراجعة — لا باسم أحمد ولا باسم من أرسلها — ولا تضيع.
+     */
+    public function test_a_ticket_carried_to_another_device_testifies_to_nothing(): void
+    {
+        $this->onDevice($this->device('صندوق 1'));
+        $ticket = $this->ticketFor($this->ahmed);
+        $other = $this->device('صندوق 2');
+
+        $this->onDevice($other);
+        $this->replay($this->salim, 'q-other-device', $ticket)->assertOk();
+        $this->onDevice(null);
+        $this->replay($this->salim, 'q-no-device', $ticket)->assertOk();
+
+        foreach (['q-other-device', 'q-no-device'] as $uuid) {
+            $order = $this->order($uuid);
+            $this->assertNull($order->user_id, $uuid.': لا تُنسب إلى صاحب التذكرة ولا إلى المرسل');
+            $this->assertSame(TillTicket::UNVERIFIED, $order->attribution);
+            $this->assertSame($this->salim->id, (int) $order->sent_by_user_id);
+            $this->assertTrue(ActivityLog::where('subject_id', $order->id)->where('description', 'like', '%other_device%')->exists(), $uuid.': وتُكتب للمراجعة بسببها');
+        }
+        $this->assertSame(96, (int) $this->product->fresh()->quantity, 'ولا يضيع مالُها ولا مخزونُها');
+    }
+
+    // ————— والمرسلُ تحكمه صلاحيّاتُه هو —————
+
+    /** ‏تذكرةُ أحمد الصحيحة لا تفتح الصندوقَ لمن لا يبيع: موظّفُ الطلبات وحدها لا يُرسل بها شيئًا */
+    public function test_a_sender_who_may_not_sell_cannot_send_with_a_cashiers_ticket(): void
+    {
+        $clerk = $this->staff('موظف الطلبات', 'staff');
+        $clerk->update(['permissions' => ['orders']]);
+        $ticket = $this->ticketFor($this->ahmed);
+
+        $this->replay($clerk, 'q-no-pos', $ticket)->assertForbidden();
+
+        $this->assertSame(0, Order::where('client_uuid', 'q-no-pos')->count());
+        $this->assertSame(100, (int) $this->product->fresh()->quantity);
+        $this->assertSame(0, Transaction::count());
+    }
+
+    /** ‏وحسابُ متجرٍ آخر يُرسل بيعةَ هذا المتجر بتذكرته: لا تُكتب في أيٍّ منهما */
+    public function test_an_account_of_another_shop_cannot_write_this_shops_sale(): void
+    {
+        $other = Business::create(['name' => 'متجر الجار', 'type' => 'عام', 'status' => 'نشط']);
+        $otherBranch = Branch::create(['business_id' => $other->id, 'name' => 'الرئيسي']);
+        $neighbour = $this->staff('الجار', 'admin', $other);
+        $ticket = $this->ticketFor($this->ahmed);
+
+        $this->defaultCookies = [];
+        $this->withCredentials = false;
+        $this->actingAs($neighbour->fresh());
+        session(['current_branch' => $otherBranch->id]);
+        $response = $this->postJson(route('pos.checkout'), [
+            'items' => [['id' => $this->product->id, 'name' => 'وردة', 'qty' => 2]],
+            'payment_method' => 'نقدي',
+            'client_uuid' => 'q-neighbour-sends',
+            'replay' => true,
+            'queued_at' => now()->getTimestampMs(),
+            'till_ticket' => $ticket,
+        ]);
+
+        $this->assertContains($response->status(), [403, 404, 422], 'يُرفض — فيبقى على جهازه (`outbox`) ولا يُكتب');
+        $this->assertSame(0, Order::where('client_uuid', 'q-neighbour-sends')->count(), 'لا في متجره ولا في هذا');
+        $this->assertSame(100, (int) $this->product->fresh()->quantity);
     }
 }

@@ -160,6 +160,18 @@ return new class extends Migration
             throw new RuntimeException('لا يُتراجع: إشعاراتٌ دائنة وُلدت من تصحيح. ارجع بالكود وحده (Revert PR).');
         }
         /*
+         * وعمودا الفاتورة يُفحصان وحدَهما — لا يُكتفى بسجلّ التعديلات: إلغاءٌ واستبدالٌ
+         * (`CustomerInvoiceEdits::replace`) يكتب `replaces_invoice_id` على البديلة، وعدّادُ
+         * `revision` يتحرّك بالحفظ؛ وإسقاطُ العمود يمحو أيَّهما بصمت: أيُّ فاتورةٍ حلّت محلَّ
+         * أيّ، وكم مرّةً عُدّلت.
+         */
+        if (Schema::hasColumn('customer_invoices', 'replaces_invoice_id') && DB::table('customer_invoices')->whereNotNull('replaces_invoice_id')->exists()) {
+            throw new RuntimeException('لا يُتراجع: فواتيرُ حلّت محلَّ فواتيرَ أُلغيت، وإسقاطُ العمود يمحو صلتَها بأصلها. ارجع بالكود وحده (Revert PR).');
+        }
+        if (Schema::hasColumn('customer_invoices', 'revision') && DB::table('customer_invoices')->where('revision', '<>', 0)->exists()) {
+            throw new RuntimeException('لا يُتراجع: فواتيرُ عُدّلت، وإسقاطُ العمود يمحو عدّادَ تعديلاتها. ارجع بالكود وحده (Revert PR).');
+        }
+        /*
          * وSQLite لا يُسقط مفتاحًا أجنبيًّا إلّا بإعادة بناء الجدول — وإعادةُ البناء داخل
          * المعاملة تحذف بالتتابع (انظر `pointer`). و`up()` اليوم لا يضع قيدًا على SQLite،
          * فلا يُعاد بناءٌ هنا. وقاعدةُ SQLite محلّيّةٌ هاجرت قبل ذلك تحمل القيد: فيها

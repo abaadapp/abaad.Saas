@@ -308,4 +308,20 @@ class ARollbackReturnsTheCodeAndNeverTheDatabaseTest extends TestCase
         $this->assertMatchesRegularExpression('/^2026_12_10_090000_an_employee_sees_the_dashboard_money_only_when_granted \S/m', $file);
         $this->assertFileExists(base_path('database/migrations/2026_12_10_090000_an_employee_sees_the_dashboard_money_only_when_granted.php'));
     }
+
+    /**
+     * والاعتمادُ الثنائيّ (#196) حمايةٌ كذلك: يحرس الإشعارَ الدائنَ اليدويّ وإلغاءَ الفاتورة —
+     * وهما في main بلا سياسة — فرجوعٌ يعبره يعيدهما بيدٍ واحدة في متجرٍ أشعله صاحبُه.
+     */
+    public function test_dual_approval_is_listed_as_a_protection_no_code_rollback_crosses(): void
+    {
+        $file = (string) file_get_contents(base_path('deploy/rollback-barriers.txt'));
+        $this->assertMatchesRegularExpression('/^2026_12_14_090000_a_financial_correction_waits_for_a_second_person \S/m', $file);
+        $this->assertFileExists(base_path('database/migrations/2026_12_14_090000_a_financial_correction_waits_for_a_second_person.php'));
+
+        // وما يحرسه في main اليوم بلا سياسة — فالحاجزُ ليس لتصحيح الفاتورة وحده
+        $code = $this->code('app/Support/CustomerInvoices.php');
+        $this->assertStringContainsString('FinancialCorrections::guard($invoice, FinancialCorrection::CREDIT_NOTE)', $code);
+        $this->assertStringContainsString('FinancialCorrections::guard($invoice, FinancialCorrection::INVOICE_CANCEL)', $code);
+    }
 }

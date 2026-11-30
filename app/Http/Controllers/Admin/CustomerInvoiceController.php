@@ -350,7 +350,8 @@ class CustomerInvoiceController extends Controller
              * وتعديلُ الورقة بحالها — ومن لا يملكه لا يُرسَم له زرّ. وسجلُّ
              * تعديلاتها لمن يقرأ السجلّ وحده، و`null` لغيره.
              */
-            'mayEdit' => CustomerInvoiceEdits::mayOpen(auth()->user(), $invoice),
+            // والزرُّ يُرسم حين تكون السياسةُ مشغّلةً لهذا المتجر وحدها — ومطفأةً تقول صفحتُه لماذا (`standing`)
+            'mayEdit' => CustomerInvoiceEdits::mayOpen(auth()->user(), $invoice) && CustomerInvoiceEdits::on((int) $invoice->business_id),
             'revisions' => $this->revisionsOf($invoice),
             // وطلباتُ التصحيح الماليّ على الورقة — حين يُشعل صاحبُ النشاط الاعتمادَ الثنائيّ
             'corrections' => $this->correctionsOf($invoice),
@@ -466,7 +467,7 @@ class CustomerInvoiceController extends Controller
                  * وكميّاتِها (`CustomerInvoices::returnLines`). وما رُدّ من كلّ بندٍ قبلُ لا
                  * يُرَدّ ثانيةً. والمبلغُ هنا للعرض، والخادمُ يحسبه ثانيةً عند الإصدار.
                  */
-                'return_lines' => $invoice->status === CustomerInvoice::ISSUED && InvoiceLoyalty::touches($invoice)
+                'return_lines' => $invoice->status === CustomerInvoice::ISSUED && InvoiceLoyalty::returnRulesOn((int) $invoice->business_id) && InvoiceLoyalty::touches($invoice)
                     ? (function () use ($invoice) {
                         $returned = CustomerInvoices::returnedQuantities($invoice);
 

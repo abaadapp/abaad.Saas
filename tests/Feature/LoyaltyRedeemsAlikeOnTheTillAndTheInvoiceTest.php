@@ -1043,71 +1043,50 @@ class LoyaltyRedeemsAlikeOnTheTillAndTheInvoiceTest extends TestCase
         return CustomerInvoices::pointsReturned($invoice->fresh());
     }
 
-    /** تصحيحٌ ينقص البندَ يعيد من نقاطه بحصّته — والباقي بالإلغاء، ولا أكثر */
-    private function byLines(CustomerInvoice $invoice, float $quantity): void
+    /** إشعارٌ بنصف الورقة يعيد نصفَ النقاط، والثاني بالباقي يعيد الباقي — ولا أكثر */
+    public function test_credit_notes_return_points_in_proportion_and_never_more(): void
     {
-        ReturnNote::byLines($invoice, $this->owner->id, $quantity);
-    }
+        $invoice = $this->invoice(500); // ٩٩٫٧٥
 
-    /**
-     * تصحيحٌ بنصف البند يعيد نصفَ النقاط، والإلغاءُ الباقيَ — ولا أكثر.
-     *
-     * وكان إشعارٌ يدويٌّ بنصف المبلغ يعيدها بنسبته. وبقرار المالك (2026-11-28) لا
-     * تُحسب نقاطٌ من مبلغٍ بلا بنود: إرجاعٌ كهذا يُردّ، وخصمٌ بمبلغٍ لا يحرّك نقطة.
-     */
-    public function test_a_correction_returns_the_points_of_the_lines_it_reduces_and_never_more(): void
-    {
-        $invoice = $this->invoice(500); // ٢ × ٥٠ − ٥ نقاطًا، +٥٪ = ٩٩٫٧٥
-
-        $this->byLines($invoice, 1);
-        $this->assertSame(250, $this->returned($invoice));
-        $this->assertSame(750, (int) $this->customer->fresh()->points);
-        $this->assertEqualsWithDelta(49.875, (float) CustomerCreditNote::where('customer_invoice_id', $invoice->id)->sum('amount'), 0.0001);
-
-        // إرجاعٌ بمبلغٍ وحده يُردّ — وخصمٌ بمبلغٍ وحده يصدر ولا يحرّك نقطة
-        try {
-            $this->credit($invoice, 10);
-            $this->fail('صدر إرجاعٌ بمبلغٍ بلا بنود على ورقةٍ لها نقاط');
-        } catch (ValidationException) {
-        }
-        ReturnNote::discount($invoice->fresh(), 10, $this->owner->id);
+        $this->credit($invoice, 49.875);
         $this->assertSame(250, $this->returned($invoice));
         $this->assertSame(750, (int) $this->customer->fresh()->points);
 
-        // وإشعارٌ فوق الباقي يردّه بابُ الإشعار نفسُه
+        $this->credit($invoice, 49.875);
+        $this->assertSame(500, $this->returned($invoice));
+        $this->assertSame(1000, (int) $this->customer->fresh()->points);
+
+        // وإشعارٌ فوق الإجماليّ يردّه بابُ الإشعار نفسُه — ولا نقطةَ زائدة (والرفضُ تحقّقٌ بعد #202)
         try {
-            ReturnNote::discount($invoice->fresh(), 100, $this->owner->id);
+            $this->credit($invoice, 1);
             $this->fail('صدر إشعارٌ فوق إجماليّ الفاتورة');
         } catch (\RuntimeException|ValidationException) {
         }
-
-        CustomerInvoices::cancel($invoice->fresh(), 'أُلغيت');
         $this->assertSame(500, $this->returned($invoice));
         $this->assertSame(1000, (int) $this->customer->fresh()->points);
     }
 
     /** ثلاثةُ أثلاث: التراكمُ لا يأكل نقطةً في التقريب، والمجموعُ ما صُرف بالضبط */
-    public function test_repeated_partial_corrections_add_up_to_exactly_what_was_spent(): void
+    public function test_repeated_partial_credits_add_up_to_exactly_what_was_spent(): void
     {
-        $invoice = $this->invoice(500, lines: [['description' => 'باقة ورد أبيض', 'quantity' => 3, 'unit_price' => 40]]);
+        $invoice = $this->invoice(500); // ٩٩٫٧٥
 
-        $this->byLines($invoice, 2);
+        $this->credit($invoice, 33.25);
         $this->assertSame(166, $this->returned($invoice));
 
-        $this->byLines($invoice, 1);
+        $this->credit($invoice, 33.25);
         $this->assertSame(333, $this->returned($invoice));
 
-        // والبندُ الأخير لا يُرفع بتصحيح — يعود ما بقي بالإلغاء
-        CustomerInvoices::cancel($invoice->fresh(), 'أُلغيت');
+        $this->credit($invoice, 33.25);
         $this->assertSame(500, $this->returned($invoice));
-        $this->assertSame(2, PointTransaction::where('customer_invoice_id', $invoice->id)->where('source_key', 'like', '%:cn:%')->count());
+        $this->assertSame(3, PointTransaction::where('customer_invoice_id', $invoice->id)->where('source_key', 'like', '%:cn:%')->count());
     }
 
-    /** إلغاءٌ بعد تصحيحٍ جزئيّ يعيد الباقي وحده — مرّةً */
-    public function test_cancelling_after_a_partial_correction_returns_only_the_rest(): void
+    /** إلغاءٌ بعد إشعارٍ جزئيّ يعيد الباقي وحده — مرّةً */
+    public function test_cancelling_after_a_partial_credit_returns_only_the_rest(): void
     {
-        $invoice = $this->invoice(500, lines: [['description' => 'باقة ورد أبيض', 'quantity' => 5, 'unit_price' => 20]]);
-        $this->byLines($invoice, 3); // ٤٠٪
+        $invoice = $this->invoice(500);
+        $this->credit($invoice, 39.9); // ٤٠٪
         $this->assertSame(200, $this->returned($invoice));
 
         CustomerInvoices::cancel($invoice->fresh(), 'أُلغيت');
@@ -1121,7 +1100,7 @@ class LoyaltyRedeemsAlikeOnTheTillAndTheInvoiceTest extends TestCase
     public function test_the_database_refuses_a_second_return_for_one_credit_note(): void
     {
         $invoice = $this->invoice(500);
-        $this->byLines($invoice, 1);
+        $this->credit($invoice, 49.875);
         $key = PointTransaction::where('customer_invoice_id', $invoice->id)->where('source_key', 'like', '%:cn:%')->value('source_key');
 
         $this->expectException(QueryException::class);
@@ -1234,20 +1213,19 @@ class LoyaltyRedeemsAlikeOnTheTillAndTheInvoiceTest extends TestCase
         $invoice = $this->invoice(500); // ٩٩٫٧٥
         CustomerPayments::record($this->shop->id, $this->customer, 99.75, ['method' => 'نقدي', 'occurred_at' => '2026-11-11'], [$invoice->id => 99.75]);
 
-        // إشعارٌ بمبلغٍ وحده — خصمٌ لا إرجاع: بقرار المالك (2026-11-28) لا يحرّك نقطة
-        ReturnNote::discount($invoice->fresh(), 99.75, $this->owner->id);
-        $this->assertSame(0, $this->returned($invoice));
+        $this->credit($invoice, 99.75);
+        $this->assertSame(500, $this->returned($invoice));
 
         try {
-            ReturnNote::discount($invoice->fresh(), 99.75, $this->owner->id);
+            $this->credit($invoice, 99.75);
             $this->fail('أُصدر إشعارٌ ثانٍ بكامل فاتورةٍ رُدّت كلُّها');
         } catch (\RuntimeException|ValidationException) {
             // والنصُّ يختلف بعد #202 («رُدّت الفاتورة كلها…») — والمقياسُ ما في القاعدة تحته
         }
 
         $this->assertEqualsWithDelta(99.75, (float) CustomerCreditNote::where('customer_invoice_id', $invoice->id)->sum('amount'), 0.0001);
-        $this->assertSame(0, $this->returned($invoice));
-        $this->assertSame(500, (int) $this->customer->fresh()->points);
+        $this->assertSame(500, $this->returned($invoice));
+        $this->assertSame(1000, (int) $this->customer->fresh()->points);
     }
 
     /**
@@ -1313,7 +1291,7 @@ class LoyaltyRedeemsAlikeOnTheTillAndTheInvoiceTest extends TestCase
     public function test_the_invoice_names_each_points_movement_by_what_it_was(): void
     {
         $invoice = $this->invoice(500);
-        $this->byLines($invoice, 1);
+        $this->credit($invoice, 39.9);
         CustomerInvoices::cancel($invoice->fresh(), 'أُلغيت');
 
         $kinds = array_column(InvoiceLoyalty::rows($invoice->fresh()), 'kind');

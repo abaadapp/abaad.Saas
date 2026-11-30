@@ -14,6 +14,7 @@ use App\Support\CustomerInvoices;
 use App\Support\Ledger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -34,6 +35,7 @@ use Tests\TestCase;
 class ADraftWithPointsIsEditedWithItsDiscountTest extends TestCase
 {
     use RefreshDatabase;
+    use TurnsOnAccountingPolicies;
 
     private Business $shop;
 
@@ -61,6 +63,9 @@ class ADraftWithPointsIsEditedWithItsDiscountTest extends TestCase
         $this->actingAs($this->owner);
 
         $this->maryam = $this->customer('مريم', 1000);
+
+        // تصحيحُ الفواتير سياسةٌ محاسبيّة مطفأةٌ افتراضًا — يختبرها هذا الملفُّ مشغّلةً لمتاجره (`CustomerInvoiceEdits::POLICY`)
+        $this->turnOnPolicy(\App\Models\Business::pluck('id')->all(), \App\Support\CustomerInvoiceEdits::POLICY);
     }
 
     protected function tearDown(): void

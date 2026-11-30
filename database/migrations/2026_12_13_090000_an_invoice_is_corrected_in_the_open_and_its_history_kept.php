@@ -47,7 +47,7 @@ return new class extends Migration
                 $table->unsignedInteger('revision')->default(0);
             }
             if (! Schema::hasColumn('customer_invoices', 'replaces_invoice_id')) {
-                $table->foreignId('replaces_invoice_id')->nullable()->index()->constrained('customer_invoices')->nullOnDelete();
+                self::pointer($table, 'replaces_invoice_id', 'customer_invoices');
             }
         });
 
@@ -89,7 +89,7 @@ return new class extends Migration
                 $table->string('basis', 20)->nullable();
             }
             if (! Schema::hasColumn('customer_credit_notes', 'revision_id')) {
-                $table->foreignId('revision_id')->nullable()->index()->constrained('customer_invoice_revisions')->nullOnDelete();
+                self::pointer($table, 'revision_id', 'customer_invoice_revisions');
             }
         });
 
@@ -116,6 +116,38 @@ return new class extends Migration
         }
     }
 
+    /**
+     * عمودٌ يشير إلى صفٍّ في جدولٍ آخر — يُضاف إلى جدولٍ قائمٍ فيه صفوف.
+     *
+     * ═══ ولماذا بلا قيدٍ على SQLite ═══
+     *
+     * PostgreSQL يضيف القيدَ الأجنبيّ بجملةٍ واحدة لا تمسّ صفًّا. وSQLite لا يضيفه إلّا
+     * بإعادة بناء الجدول: نسخةٌ جديدة، ثمّ إسقاطُ الأصل. وداخل معاملة الهجرة لا يُطفأ
+     * فحصُ المفاتيح، فإسقاطُ `customer_invoices` القديم **يحذف بالتتابع** بنودَها
+     * وإشعاراتِها وتوزيعاتِ تحصيلها. قِيس على قاعدةٍ مصطنعةٍ بشكل الإنتاج: الإشعاراتُ
+     * ٣ ← ٠، والبنودُ ١٥ ← ٠، والتوزيعاتُ ١٢ ← ٠ — والفواتيرُ باقية.
+     *
+     * فعلى SQLite عمودٌ فارغٌ مفهرسٌ بلا قيد — يُضاف بجملةٍ لا تعيد البناء، ولا يُمسّ
+     * صفّ. والكودُ لا يعتمد على القيد: لا يحذف فاتورةً ولا مراجعةً أصلًا، و`nullOnDelete`
+     * حارسُ PostgreSQL وحده. والإنتاجُ PostgreSQL.
+     */
+    private static function pointer(Blueprint $table, string $column, string $on): void
+    {
+        if (DB::getDriverName() === 'sqlite') {
+            $table->unsignedBigInteger($column)->nullable()->index();
+
+            return;
+        }
+
+        $table->foreignId($column)->nullable()->index()->constrained($on)->nullOnDelete();
+    }
+
+    /** أعلى العمودِ قيدٌ أجنبيّ؟ — قاعدةٌ هاجرت قبل `pointer` على SQLite تحمله */
+    private static function constrained(string $table, string $column): bool
+    {
+        return collect(Schema::getForeignKeys($table))->contains(fn (array $key) => $key['columns'] === [$column]);
+    }
+
     public function down(): void
     {
         // مستندٌ ماليٌّ صدر لا يُسقط جدولُه وفيه صفوف — الرجوعُ بالكود وحده (Revert PR)
@@ -127,6 +159,17 @@ return new class extends Migration
         if (Schema::hasColumn('customer_credit_notes', 'revision_id') && DB::table('customer_credit_notes')->whereNotNull('revision_id')->exists()) {
             throw new RuntimeException('لا يُتراجع: إشعاراتٌ دائنة وُلدت من تصحيح. ارجع بالكود وحده (Revert PR).');
         }
+        /*
+         * وSQLite لا يُسقط مفتاحًا أجنبيًّا إلّا بإعادة بناء الجدول — وإعادةُ البناء داخل
+         * المعاملة تحذف بالتتابع (انظر `pointer`). و`up()` اليوم لا يضع قيدًا على SQLite،
+         * فلا يُعاد بناءٌ هنا. وقاعدةُ SQLite محلّيّةٌ هاجرت قبل ذلك تحمل القيد: فيها
+         * فواتير يُردّ. والإنتاجُ PostgreSQL لا يعيد البناء.
+         */
+        if (DB::getDriverName() === 'sqlite' && DB::table('customer_invoices')->exists()
+            && ((Schema::hasColumn('customer_invoices', 'replaces_invoice_id') && self::constrained('customer_invoices', 'replaces_invoice_id'))
+                || (Schema::hasColumn('customer_credit_notes', 'revision_id') && self::constrained('customer_credit_notes', 'revision_id')))) {
+            throw new RuntimeException('لا يُتراجع على SQLite وفي القاعدة فواتير: إعادةُ بناء الجدول تحذف مستنداتها بالتتابع. ارجع بالكود وحده (Revert PR).');
+        }
 
         $this->briefly(fn () => $this->undo());
     }
@@ -136,22 +179,46 @@ return new class extends Migration
         Schema::dropIfExists('customer_debit_notes');
 
         Schema::table('customer_credit_notes', function (Blueprint $table) {
+            // والفهرسُ المسمّى يُسقط قبل عموده: SQLite لا يُسقط عمودًا يحمله فهرس (PostgreSQL يُسقطه معه)
             if (Schema::hasColumn('customer_credit_notes', 'revision_id')) {
-                $table->dropConstrainedForeignId('revision_id');
+                if (self::constrained('customer_credit_notes', 'revision_id')) {
+                    $table->dropForeign(['revision_id']);
+                }
+                $table->dropIndex(['revision_id']);
+                $table->dropColumn('revision_id');
             }
             /*
-             * و`basis` و`items` لا يُسقطان هنا: السببُ عمودُ #202 المنشور
+             * و`basis` لا يُسقط هنا: هو عمودُ #202 المنشور
              * (`2026_11_05_090000_a_manual_credit_note_says_why_it_was_issued`)
-             * تقرؤه إشعاراتُ الإنتاج، والبنودُ يكتبها إرجاعُ قطع البوتيك أيضًا.
-             * وكلاهما فارغٌ لما لا يخصّه — بقاؤهما لا يضرّ الكودَ القديم.
+             * تقرؤه إشعاراتُ الإنتاج.
              */
         });
+
+        /*
+         * و`items` تضيفه هذه الهجرةُ وهجرةُ السلسلة
+         * (`2026_12_21_090000_a_customer_invoice_line_owes_its_boutique`) كلتاهما
+         * بشرط `hasColumn` — فأيّهما سبقت في النشر أنشأته، والأخرى وجدته. ويُسقط
+         * هنا كما تُسقطه تلك، بالمرآة: إن لم تكن السلسلةُ قائمةً (لا جدولَ
+         * `boutique_invoice_lines`) ولم يحمل إشعارٌ بنودًا. وإلّا بقي — هو للسلسلة
+         * حينئذ، أو فيه بنودٌ لا تُمحى. فتراجعٌ فارغٌ ثمّ `up()` يعيد الشكلَ نفسَه.
+         */
+        if (Schema::hasColumn('customer_credit_notes', 'items')
+            && ! Schema::hasTable('boutique_invoice_lines')
+            && ! DB::table('customer_credit_notes')->whereNotNull('items')->exists()) {
+            Schema::table('customer_credit_notes', function (Blueprint $table) {
+                $table->dropColumn('items');
+            });
+        }
 
         Schema::dropIfExists('customer_invoice_revisions');
 
         Schema::table('customer_invoices', function (Blueprint $table) {
             if (Schema::hasColumn('customer_invoices', 'replaces_invoice_id')) {
-                $table->dropConstrainedForeignId('replaces_invoice_id');
+                if (self::constrained('customer_invoices', 'replaces_invoice_id')) {
+                    $table->dropForeign(['replaces_invoice_id']);
+                }
+                $table->dropIndex(['replaces_invoice_id']);
+                $table->dropColumn('replaces_invoice_id');
             }
             if (Schema::hasColumn('customer_invoices', 'revision')) {
                 $table->dropColumn('revision');

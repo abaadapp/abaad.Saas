@@ -30,6 +30,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -47,6 +48,7 @@ use Tests\TestCase;
 class AReturnByLinesMovesEachThingOnceTest extends TestCase
 {
     use RefreshDatabase;
+    use TurnsOnAccountingPolicies;
 
     private Business $shop;
 
@@ -97,6 +99,9 @@ class AReturnByLinesMovesEachThingOnceTest extends TestCase
         ]);
 
         $this->actingAs($this->owner);
+
+        // تصحيحُ الفواتير وقواعدُ نقاط الإرجاع سياستان مطفأتان افتراضًا — يختبرهما هذا الملفُّ مشغّلتين
+        $this->turnOnPolicy(\App\Models\Business::pluck('id')->all(), \App\Support\CustomerInvoiceEdits::POLICY, \App\Support\InvoiceLoyalty::RETURN_RULES);
     }
 
     protected function tearDown(): void

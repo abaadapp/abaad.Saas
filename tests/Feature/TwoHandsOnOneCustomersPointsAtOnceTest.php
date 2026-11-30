@@ -257,8 +257,7 @@ PHP;
 // يُمسك ما يمسكه برهةً قبل أن يكتب الإشعار — فيصل الآخرُ وقد قرأ حدَّه
 App\Models\CustomerCreditNote::creating(function () { usleep(800000); });
 try {
-    // خصمٌ بمبلغٍ بلا بنود: حدُّ الإشعار يُحرس — ولا يحرّك نقطة (قرارُ المالك 2026-11-28)
-    Tests\Support\ReturnNote::discount(App\Models\CustomerInvoice::findOrFail($ids['invoice']), 60);
+    Tests\Support\ReturnNote::issue(App\Models\CustomerInvoice::findOrFail($ids['invoice']), 60);
     echo 'credited';
 } catch (RuntimeException|Illuminate\Validation\ValidationException $e) {
     echo 'refused';
@@ -270,9 +269,9 @@ PHP;
         sort($outs);
         $this->assertSame(['credited', 'refused'], $outs, 'مرّ الإشعاران فوق قيمة الفاتورة');
         $this->assertEqualsWithDelta(60.0, (float) CustomerCreditNote::where('customer_invoice_id', $invoice->id)->sum('amount'), 0.0001);
-        // ومبلغٌ بلا بنود لا تُخمَّن منه نقطة — كانت ⌊٥٠٠ × ٦٠ ÷ ٩٥⌋ = ٣١٥ بالنسبة
-        $this->assertSame(0, CustomerInvoices::pointsReturned($invoice));
-        $this->assertSame(0, $this->points());
+        // ٥٠٠ × ٦٠ ÷ ٩٥ = ٣١٥٫٧ ← ٣١٥ تعود، ولا أكثر
+        $this->assertSame(315, CustomerInvoices::pointsReturned($invoice));
+        $this->assertSame(315, $this->points());
     }
 
     /**
@@ -288,12 +287,11 @@ PHP;
         $invoice = $this->issued(); // ٥٠٠ صُرفت، والرصيدُ ٥٠٠
         $credit = <<<'PHP'
 App\Models\CustomerCreditNote::created(function () { usleep(1500000); });
-// تصحيحٌ بنصف البند يسمّي بنودَه — إشعارُه ٤٧٫٥ ويعيد ⌊٥٠٠ × ٢٫٥ ÷ ٥⌋ = ٢٥٠ كما كانت النسبة
-Tests\Support\ReturnNote::byLines(App\Models\CustomerInvoice::findOrFail($ids['invoice']), $ids['owner'], 0.5);
+Tests\Support\ReturnNote::issue(App\Models\CustomerInvoice::findOrFail($ids['invoice']), 47.5);
 echo 'credited';
 PHP;
 
-        [$outs, $sale] = $this->race([$credit], ['invoice' => $invoice->id, 'owner' => $this->owner->id], fn () => $this->sell(300));
+        [$outs, $sale] = $this->race([$credit], ['invoice' => $invoice->id], fn () => $this->sell(300));
 
         $this->assertSame(['credited'], $outs);
         $sale->assertOk();
@@ -356,15 +354,14 @@ echo 'cancelled';
 PHP;
         $credit = <<<'PHP'
 try {
-    // تصحيحٌ بنصف البند يسمّي بنودَه — إشعارُه ٤٧٫٥ ويعيد ⌊٥٠٠ × ٢٫٥ ÷ ٥⌋ = ٢٥٠ كما كانت النسبة
-    Tests\Support\ReturnNote::byLines(App\Models\CustomerInvoice::findOrFail($ids['invoice']), $ids['owner'], 0.5);
+    Tests\Support\ReturnNote::issue(App\Models\CustomerInvoice::findOrFail($ids['invoice']), 47.5);
     echo 'credited';
 } catch (RuntimeException|Illuminate\Validation\ValidationException $e) {
     echo 'refused';
 }
 PHP;
 
-        [$outs] = $this->race([$cancel, $credit], ['invoice' => $invoice->id, 'owner' => $this->owner->id]);
+        [$outs] = $this->race([$cancel, $credit], ['invoice' => $invoice->id]);
 
         $this->assertSame('cancelled', $outs[0]);
         $this->assertSame(500, CustomerInvoices::pointsReturned($invoice));
@@ -404,8 +401,7 @@ PHP;
 // يدُ الإشعار تمسك المتجرَ ثمّ تتمهّل قبل أن تكتب الإشعار (والكتابةُ تطلب صفَّ الورقة بمفتاحها الأجنبيّ)
 App\Models\Business::retrieved(function () { usleep(1000000); });
 try {
-    // تصحيحٌ بنصف البند يسمّي بنودَه — إشعارُه ٤٧٫٥ ويعيد ⌊٥٠٠ × ٢٫٥ ÷ ٥⌋ = ٢٥٠ كما كانت النسبة
-    Tests\Support\ReturnNote::byLines(App\Models\CustomerInvoice::findOrFail($ids['invoice']), $ids['owner'], 0.5);
+    Tests\Support\ReturnNote::issue(App\Models\CustomerInvoice::findOrFail($ids['invoice']), 47.5);
     echo 'credited';
 } catch (Illuminate\Database\QueryException $e) {
     echo 'lock-error:'.$e->getCode();
@@ -414,7 +410,7 @@ try {
 }
 PHP;
 
-        [$outs] = $this->race([$cancel, $credit], ['invoice' => $invoice->id, 'owner' => $this->owner->id]);
+        [$outs] = $this->race([$cancel, $credit], ['invoice' => $invoice->id]);
 
         $this->assertSame(['cancelled', 'credited'], $outs, 'تقاطعُ الأقفال أسقط إحدى اليدين');
         $this->assertSame(CustomerInvoice::CANCELLED, $invoice->fresh()->status);

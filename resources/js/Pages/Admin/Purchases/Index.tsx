@@ -50,7 +50,9 @@ interface Props {
 }
 
 export default function PurchasesIndex() {
-    const { orders, stats, reorder, q, context } = usePage<PageProps<Props>>().props;
+    const { orders, stats, reorder, q, context, auth } = usePage<PageProps<Props>>().props;
+    // حذفُ أمر الشراء فعلٌ باسمه — كما يقبله الخادم (`may:purchase.delete`)
+    const mayDelete = (auth?.mayActions ?? []).includes('purchase.delete');
     const t = useTranslate();
     // وروابطُ الملفّات تحمل نشاطَ هذه الصفحة — انظر `TenantExportGuard`
     const tenant = useTenantLink();
@@ -168,15 +170,17 @@ export default function PurchasesIndex() {
                             <Printer />
                         </a>
                     </Button>
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t('حذف')}
-                        className="text-[#b91c1c]"
-                        onClick={() => setConfirm({ order: o, kind: 'delete' })}
-                    >
-                        <Trash2 />
-                    </Button>
+                    {mayDelete && (
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t('حذف')}
+                            className="text-[#b91c1c]"
+                            onClick={() => setConfirm({ order: o, kind: 'delete' })}
+                        >
+                            <Trash2 />
+                        </Button>
+                    )}
                 </div>
             ),
         },

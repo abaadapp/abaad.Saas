@@ -42,6 +42,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
 use Tests\Support\ReturnNote;
+use Tests\Support\CarriesATillTicket;
 use Tests\TestCase;
 
 /**
@@ -62,6 +63,7 @@ use Tests\TestCase;
 class LoyaltyRedeemsAlikeOnTheTillAndTheInvoiceTest extends TestCase
 {
     use RefreshDatabase;
+    use CarriesATillTicket;
 
     private Business $shop;
 
@@ -127,12 +129,12 @@ class LoyaltyRedeemsAlikeOnTheTillAndTheInvoiceTest extends TestCase
     private function sell(array $extra = []): Order
     {
         $this->withSession(['current_branch' => $this->branch->id])
-            ->postJson(route('pos.checkout'), array_merge([
+            ->postJson(route('pos.checkout'), $this->withTillTicket(array_merge([
                 'items' => [['id' => $this->product->id, 'name' => $this->product->name, 'qty' => 1]],
                 'payment_method' => 'نقدي',
                 'customer_id' => $this->customer->id,
                 'client_uuid' => uniqid('t', true),
-            ], $extra))->assertOk();
+            ], $extra), $this->branch->id))->assertOk();
 
         return Order::latest('id')->firstOrFail();
     }
@@ -141,12 +143,12 @@ class LoyaltyRedeemsAlikeOnTheTillAndTheInvoiceTest extends TestCase
     private function till(array $extra = []): TestResponse
     {
         return $this->withSession(['current_branch' => $this->branch->id])
-            ->postJson(route('pos.checkout'), array_merge([
+            ->postJson(route('pos.checkout'), $this->withTillTicket(array_merge([
                 'items' => [['id' => $this->product->id, 'name' => $this->product->name, 'qty' => 1]],
                 'payment_method' => 'نقدي',
                 'customer_id' => $this->customer->id,
                 'client_uuid' => uniqid('t', true),
-            ], $extra));
+            ], $extra), $this->branch->id));
     }
 
     /** فاتورةُ عميلٍ ببندين بمئة — وبضريبةٍ خمسةٍ بالمئة غير مشمولة. تُصدَر ما لم يُطلب غيرُ ذلك */

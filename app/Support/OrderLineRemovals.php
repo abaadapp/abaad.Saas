@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\OrderEdit;
 use App\Models\OrderLineRemoval;
 use App\Models\OrderLineRemovalLink;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 use RuntimeException;
@@ -38,7 +39,15 @@ use RuntimeException;
  * الالتقاطُ قبل الحذف بلحظة — بعد عكس مستحقّ البوتيك، فيُلتقط صفُّ العكس معه —
  * تحت قفل الطلب والبند الذي يأخذه البابُ أصلًا. لا قفلَ جديد ولا ترتيبَ جديد.
  * والكتابةُ بعد أثر التصحيح، في المعاملة نفسها: إمّا أن يقع التصحيحُ وسجلُّه
- * معًا، وإمّا ألّا يقع شيء.
+ * معًا، وإمّا ألّا يقع شيء. فإن سقط الحذفُ لم يُكتب سجلّ، وإن سقطت كتابةُ
+ * السجلّ أو ما بعدها (القيدُ والردّ) رجع الحذفُ معها. انظر
+ * `ARemovedSaleLineIsRecordedOnceAndOnlyWithItsDeleteTest`.
+ *
+ * ═══ ومرّةً واحدة ═══
+ *
+ * الصفُّ يُقرأ مقفلًا في كلّ بابٍ قبل حذفه، فالمحاولةُ الثانية تجده ذهب فتُرفض
+ * برسالتها قبل أن تبلغ هنا. والمفتاحُ الفريد على السجلّ (المتجر والجدول والرقم)
+ * حارسٌ ثانٍ: لو بلغ سجلٌّ ثانٍ لصفٍّ واحد رُفض بلا تكرار.
  */
 final class OrderLineRemovals
 {
@@ -101,18 +110,12 @@ final class OrderLineRemovals
      */
     public static function record(array $captured, Order $order, string $kind, OrderEdit $edit, string $reason): OrderLineRemoval
     {
-        $removal = OrderLineRemoval::create([
-            'business_id' => $order->business_id,
-            'order_id' => $order->id,
-            'order_edit_id' => $edit->id,
-            'kind' => $kind,
-            'removed_table' => $captured['table'],
-            'removed_id' => $captured['id'],
-            'snapshot' => ['row' => $captured['row'], 'children' => $captured['children']],
-            'reason' => mb_substr($reason, 0, 255),
-            'user_id' => $edit->user_id,
-            'employee_name' => $edit->employee_name,
-        ]);
+        try {
+            $removal = self::write($captured, $order, $kind, $edit, $reason);
+        } catch (UniqueConstraintViolationException) {
+            // ‏سجلُّ هذا الصفّ كُتب من قبل — الصفُّ نفسُه ذهب، فإعادةُ المحاولة تُرفض ولا تكرّره
+            throw new RuntimeException(__('سُجّلت إزالةُ هذا البند من قبل — لا تُكتب مرّتين.'));
+        }
 
         foreach ($captured['links'] as [$table, $column, $rowId]) {
             OrderLineRemovalLink::create([
@@ -124,6 +127,23 @@ final class OrderLineRemovals
         }
 
         return $removal;
+    }
+
+    /** @param  array{table: string, id: int, row: array<string, mixed>, children: array<string, list<array<string, mixed>>>, links: list<array{0: string, 1: string, 2: int}>}  $captured */
+    private static function write(array $captured, Order $order, string $kind, OrderEdit $edit, string $reason): OrderLineRemoval
+    {
+        return OrderLineRemoval::create([
+            'business_id' => $order->business_id,
+            'order_id' => $order->id,
+            'order_edit_id' => $edit->id,
+            'kind' => $kind,
+            'removed_table' => $captured['table'],
+            'removed_id' => $captured['id'],
+            'snapshot' => ['row' => $captured['row'], 'children' => $captured['children']],
+            'reason' => mb_substr($reason, 0, 255),
+            'user_id' => $edit->user_id,
+            'employee_name' => $edit->employee_name,
+        ]);
     }
 
     /** أيُّ بندٍ أزيل كان هذا الصفُّ يشير إليه؟ — من مستحقٍّ أو سطرِ فاتورةٍ فُرِّغ ربطُه */

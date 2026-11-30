@@ -27,6 +27,9 @@ use Illuminate\Support\Facades\Schema;
  *   - `order_line_removal_links`: صفٌّ لكلّ صفٍّ كان يشير إلى المحذوف — فيُعرف
  *     من مستحقٍّ أو سطرِ فاتورةٍ فُرِّغ ربطُه أيُّ بندٍ أُزيل.
  *
+ * وسجلٌّ واحدٌ لكلّ صفٍّ أُزيل (`business_id` و`removed_table` و`removed_id`
+ * فريدةٌ معًا): إعادةُ المحاولة تُرفض ولا تكرّر السجلّ.
+ *
  * لا يُكتب صفٌّ قديم، ولا يُغيَّر عمودٌ قائم، ولا يُملأ ماضٍ: السجلُّ يبدأ من
  * النشر. والحذفُ نفسُه باقٍ كما هو، فكلُّ قارئٍ لـ`order_items` يقرأ ما كان يقرؤه.
  *
@@ -61,7 +64,8 @@ return new class extends Migration
                 $table->index('business_id');
                 $table->index('order_id');
                 $table->index('order_edit_id');
-                $table->index(['removed_table', 'removed_id']);
+                // ‏إزالةٌ واحدةٌ لكلّ صفّ: إعادةُ المحاولة لا تكتب سجلًّا ثانيًا (`OrderLineRemovals::record`)
+                $table->unique(['business_id', 'removed_table', 'removed_id']);
             });
         }
 

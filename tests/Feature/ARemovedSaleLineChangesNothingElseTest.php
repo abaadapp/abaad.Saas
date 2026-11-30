@@ -48,6 +48,9 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
 
     private const NEW = ['order_line_removals', 'order_line_removal_links'];
 
+    /** ‏كلمةُ مرورٍ مُجزّأةٌ ثابتة: ملحُ bcrypt عشوائيّ، والمقارنةُ تقرأ كلَّ عمود */
+    private const FIXED_HASH = '$2y$04$abcdefghijklmnopqrstuuS0nFzEfpSpLvYbVrJGpD0w5Mb1WGZ6a';
+
     private Business $shop;
 
     private User $owner;
@@ -111,7 +114,7 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
         $this->branch = Branch::create(['business_id' => $this->shop->id, 'name' => 'الرئيسي']);
         $this->owner = User::create([
             'business_id' => $this->shop->id, 'name' => 'المالك', 'email' => 'walk-zero@abaad.om',
-            'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط',
+            'password' => self::FIXED_HASH, 'role' => 'admin', 'status' => 'نشط',
         ]);
         $this->actingAs($this->owner);
         $this->post(route('admin.finance.banks.store'), ['bank_name' => 'بنك مسقط', 'opening_balance' => 1000, 'opening_date' => '2027-01-01'])->assertSessionHasNoErrors();

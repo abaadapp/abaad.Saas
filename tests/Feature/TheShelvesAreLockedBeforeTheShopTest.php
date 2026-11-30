@@ -503,7 +503,8 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $locked = [];
         DB::listen(function (QueryExecuted $q) use (&$locked) {
             if (str_starts_with(strtolower($q->sql), 'select "id" from "products"') && str_contains(strtolower($q->sql), 'order by "id"')) {
-                $locked[] = array_map('intval', $q->bindings);
+                // الأوّلُ رقمُ المتجر — والباقي أصنافُ القفل
+                $locked[] = array_map('intval', array_slice($q->bindings, 1));
             }
         });
 
@@ -545,7 +546,8 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $first = null;
         DB::listen(function (QueryExecuted $q) use (&$first) {
             if ($first === null && str_starts_with(strtolower($q->sql), 'select "id" from "products"') && str_contains(strtolower($q->sql), 'order by "id"')) {
-                $first = array_map('intval', $q->bindings);
+                // الأوّلُ رقمُ المتجر — والباقي أصنافُ القفل
+                $first = array_map('intval', array_slice($q->bindings, 1));
             }
         });
 
@@ -570,7 +572,8 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $first = null;
         DB::listen(function (QueryExecuted $q) use (&$first) {
             if ($first === null && str_starts_with(strtolower($q->sql), 'select "id" from "products"') && str_contains(strtolower($q->sql), 'order by "id"')) {
-                $first = array_map('intval', $q->bindings);
+                // الأوّلُ رقمُ المتجر — والباقي أصنافُ القفل
+                $first = array_map('intval', array_slice($q->bindings, 1));
             }
         });
 

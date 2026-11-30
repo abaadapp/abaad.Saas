@@ -10,6 +10,7 @@ import { money, number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { Currency } from '@/types';
+import ArchivedBoutiqueBadge, { useArchivedBoutique } from '@/Components/ArchivedBoutiqueBadge';
 
 /**
  * «مبيعات البوتيك وفواتيره» — كلُّ بيعٍ لبوتيكٍ بفاتورته الأصليّة.
@@ -223,6 +224,7 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 
 export default function SalesPanel({ boutiqueId, boutiques, period, periods, onPeriodChange, currency }: Props) {
     const t = useTranslate();
+    const isArchived = useArchivedBoutique();
     const [boutique, setBoutique] = useState<string>(String(boutiqueId));
     // «الكلّ» قيمةٌ لا فراغ: القائمةُ المنسدلة لا تحمل قيمةً فارغة فتُرسم خانةً بيضاء
     const [type, setType] = useState('all');
@@ -277,7 +279,7 @@ export default function SalesPanel({ boutiqueId, boutiques, period, periods, onP
 
     const boutiqueOptions = [
         { value: 'all', label: t('كل البوتيكات') },
-        ...boutiques.map((b) => ({ value: String(b.value), label: b.label })),
+        ...boutiques.map((b) => ({ value: String(b.value), label: isArchived(b.value) ? `${b.label} — ${t('مؤرشف')}` : b.label })),
     ];
 
     return (
@@ -613,7 +615,7 @@ function RowsTable({ rows, fmt, onOpen }: { rows: SaleRow[]; fmt: (v: number) =>
                                 {r.channel && <p className="whitespace-nowrap text-[11px] text-[#6b7280]" data-testid="sale-channel">{r.channel}</p>}
                             </td>
                             <td className="px-3 py-2.5"><ProductCell row={r} fmt={fmt} /></td>
-                            <td className="px-3 py-2.5 text-[#4b4b4b]">{r.boutique}</td>
+                            <td className="px-3 py-2.5 text-[#4b4b4b]">{r.boutique} <ArchivedBoutiqueBadge id={r.boutique_id} /></td>
                             <td className="px-3 py-2.5"><Badge variant={TYPE_VARIANT[r.type]}>{t(TYPE_LABEL[r.type])}</Badge></td>
                             <td className="whitespace-nowrap px-3 py-2.5 text-end tabular-nums">{short(r.quantity, 3)} × {fmt(r.unit_price)}</td>
                             <td className="whitespace-nowrap px-3 py-2.5 text-end tabular-nums">{fmt(r.amount)}</td>
@@ -650,6 +652,7 @@ function RowsCards({ rows, fmt, onOpen }: { rows: SaleRow[]; fmt: (v: number) =>
                     <div className="flex flex-wrap items-center gap-1.5">
                         <Badge variant={TYPE_VARIANT[r.type]}>{t(TYPE_LABEL[r.type])}</Badge>
                         <span className="text-[12px] text-[#6b7280]">{r.boutique}</span>
+                        <ArchivedBoutiqueBadge id={r.boutique_id} />
                         {r.channel && <span className="text-[12px] text-[#6b7280]">{r.channel}</span>}
                         <InvoiceStateBadge row={r} />
                         {!r.void && <Badge variant={SETTLE_VARIANT[r.settle_state]}>{t(SETTLE_LABEL[r.settle_state])}</Badge>}
@@ -796,6 +799,7 @@ function InvoiceDialog({ url, onClose, fmt }: { url: string | null; onClose: () 
                                             name: l.boutique.name, rate: number(l.boutique.rate, 2),
                                             commission: fmt(l.boutique.commission), net: fmt(l.boutique.net),
                                         })}
+                                        <span className="ms-1"><ArchivedBoutiqueBadge name={l.boutique.name} /></span>
                                         {l.boutique.settle_state !== 'void' && l.boutique.settle_state !== 'returned' && (
                                             <span className="ms-1"><Badge variant={SETTLE_VARIANT[l.boutique.settle_state]}>{t(SETTLE_LABEL[l.boutique.settle_state])}</Badge></span>
                                         )}
@@ -815,6 +819,7 @@ function InvoiceDialog({ url, onClose, fmt }: { url: string | null; onClose: () 
                                             <li key={i} className="flex flex-wrap items-center justify-between gap-2 text-[#4b4b4b]">
                                                 <span>
                                                     {p.product} — {p.boutique}{' '}
+                                                    <ArchivedBoutiqueBadge name={p.boutique} />{' '}
                                                     <Badge variant={TYPE_VARIANT[p.type]}>{t(TYPE_LABEL[p.type])}</Badge>
                                                     {p.addon && <span className="text-[12px] text-[#9ca3af]"> ({p.addon})</span>}
                                                 </span>
@@ -845,7 +850,7 @@ function InvoiceDialog({ url, onClose, fmt }: { url: string | null; onClose: () 
                                 {data.shares.boutiques.map((b) => (
                                     <li key={b.id} className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2">
                                         <span>
-                                            {b.name}
+                                            {b.name} <ArchivedBoutiqueBadge id={b.id} />
                                             <span className="block text-[12px] text-[#6b7280]">
                                                 {t('صافي المنفرد :net + مستحق القطع :pieces', { net: fmt(b.standalone_net), pieces: fmt(b.components_due) })}
                                             </span>

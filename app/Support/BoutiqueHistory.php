@@ -224,6 +224,29 @@ final class BoutiqueHistory
     }
 
     /**
+     * البوتيكاتُ المؤرشَفة في المتجر — لشارة «مؤرشف» في شاشات التاجر وحدها (`HandleInertiaRequests`).
+     *
+     * `ids` أرقامُها. و`names` أسماؤها بلغتيها، ما لا يحمله بوتيكٌ نشطٌ في المتجر نفسه — لشاشةٍ لا تحمل
+     * إلّا الاسم (بندٌ أو قطعةٌ أو مصروفُ ورقة): فلا تقع الشارةُ على بوتيكٍ نشطٍ يشاركه اسمَه.
+     * والشارةُ عرضٌ وحده: لا تمسّ بيعًا ولا مالًا، ولا تصل إلى قناةٍ يراها العميل.
+     *
+     * @return array{ids: list<int>, names: list<string>}
+     */
+    public static function archived(int $businessId): array
+    {
+        $all = Boutique::where('business_id', $businessId)->get(['id', 'name', 'name_en', 'active']);
+        $archived = $all->where('active', false);
+        // والاسمُ بلغتيه: الشاشةُ الإنجليزيّة تُسمّيه `name_en` (`Boutique::label`)
+        $names = fn ($rows) => $rows->flatMap(fn (Boutique $b) => [$b->name, $b->name_en])->filter(fn ($n) => is_string($n) && $n !== '');
+        $activeNames = $names($all->where('active', true))->all();
+
+        return [
+            'ids' => $archived->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all(),
+            'names' => $names($archived)->reject(fn ($n) => in_array($n, $activeNames, true))->unique()->sort()->values()->all(),
+        ];
+    }
+
+    /**
      * ربطٌ جديدٌ بصنفٍ لبوتيكٍ مؤرشَف يُرفض — وما كان مربوطًا به يبقى.
      *
      * `$keep` بوتيكُ الصنف اليوم: حفظُ بطاقته بلا تغييرٍ ليس ربطًا جديدًا.

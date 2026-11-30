@@ -19,6 +19,7 @@ import {
 import { money } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
+import ArchivedBoutiqueBadge from '@/Components/ArchivedBoutiqueBadge';
 
 interface Due {
     id: number;
@@ -157,7 +158,7 @@ export default function Dues() {
                                                             className="block text-[12px] text-[#6d28d9]"
                                                             data-testid={`due-boutique-${e.id}`}
                                                         >
-                                                            {t('بوتيك: :name', { name: e.boutique })}
+                                                            {t('بوتيك: :name', { name: e.boutique })} <ArchivedBoutiqueBadge name={e.boutique} />
                                                         </span>
                                                     )}
                                                 </TableCell>

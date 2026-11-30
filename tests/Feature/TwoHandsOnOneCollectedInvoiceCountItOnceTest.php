@@ -90,6 +90,8 @@ class TwoHandsOnOneCollectedInvoiceCountItOnceTest extends TestCase
         ];
         $code = sprintf(
             'require %s; $app = require %s; $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();'
+            // واليدُ الأخرى ترى السياسةَ كما يراها الاختبار: السجلُّ متاحًا، وصفُّ المتجر في القاعدة (`InvoiceDuesOn`)
+            .' App\Support\AccountingPolicies::fake(array_map(fn (array $e) => ["available" => true] + $e, App\Support\AccountingPolicies::REGISTRY));'
             .' Illuminate\Support\Carbon::setTestNow("2027-03-01 10:00:00"); Illuminate\Support\Facades\Auth::loginUsingId(%d);'
             .' while (microtime(true) < %F) { usleep(300); }'
             .' $out = "ok"; try { %s } catch (App\Exceptions\SettlementRefused $e) { $out = "refused"; } catch (Illuminate\Validation\ValidationException $e) { $out = "invalid"; } catch (RuntimeException $e) { $out = "runtime"; } catch (Throwable $e) { $out = get_class($e).": ".$e->getMessage(); }'

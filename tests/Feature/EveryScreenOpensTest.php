@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\DemoStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /**
@@ -21,7 +22,7 @@ use Tests\TestCase;
  */
 class EveryScreenOpensTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, TurnsAccountingPoliciesOn;
 
     private User $owner;
 
@@ -47,6 +48,13 @@ class EveryScreenOpensTest extends TestCase
          * فيها ٥٠٠ بلا أن يراه أحد. ففتحُها هنا يكنسها حقًّا.
          */
         $business->update(['boutiques_enabled' => true]);
+        /*
+         * ‏‏والسياساتُ المحاسبيّةُ كلُّها مشغّلةٌ لمتجر الفحص (`AccountingPolicies`): مطفأةً لكلّ متجرٍ كما
+         * تُشحن تردّ شاشاتُها ٤٠٤ — فتمرّ بلا حارس. فتشغيلُها هنا يكنسها حقًّا.
+         */
+        foreach (array_keys(\App\Support\AccountingPolicies::REGISTRY) as $policy) {
+            $this->policyOn((int) $business->id, $policy);
+        }
 
         /*
          * ‏‏وأتمتةُ الردود بالكلمات مفتوحةٌ هنا (`ChannelAutomationsSwitch`): مقفلةً تردّ صفحتُها وأبوابُها ٤٠٤

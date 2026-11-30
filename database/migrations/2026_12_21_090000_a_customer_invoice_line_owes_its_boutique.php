@@ -151,6 +151,9 @@ return new class extends Migration
             'boutique_invoice_returns' => Schema::hasTable('boutique_invoice_returns') ? DB::table('boutique_invoice_returns')->count() : 0,
             'customer_credit_notes.items' => Schema::hasColumn('customer_credit_notes', 'items')
                 ? DB::table('customer_credit_notes')->whereNotNull('items')->count() : 0,
+            // وما قُيِّد للبوتيك ساعةَ إصدار الفاتورة على ورقته — بغير قيمته الأولى (صفر)
+            'boutique_settlements.accrued_at_sale' => Schema::hasColumn('boutique_settlements', 'accrued_at_sale')
+                ? DB::table('boutique_settlements')->where('accrued_at_sale', '<>', 0)->count() : 0,
         ]);
 
         if ($held !== []) {

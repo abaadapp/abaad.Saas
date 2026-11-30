@@ -144,7 +144,7 @@ class AnInvoiceAndATillSaleOfOneProductAtOnceBothFinishTest extends TestCase
                 ."\$response = app(Illuminate\\Contracts\\Http\\Kernel::class)->handle(\$request);\n"
                 ."\$body = (string) \$response->getContent();\n"
                 ."echo \$response->getStatusCode().(\$response->getStatusCode() >= 500 ? ' '.(str_contains(\$body, '40P01') || str_contains(\$body, 'deadlock') ? 'deadlock' : mb_substr(strip_tags(\$body), 0, 200)) : '');\n"
-            : "try { ".$door[1]." } catch (Throwable \$e) { echo str_contains(\$e->getMessage(), '40P01') || str_contains(\$e->getMessage(), 'deadlock') ? 'deadlock' : get_class(\$e).': '.mb_substr(\$e->getMessage(), 0, 200); }\n";
+            : 'try { '.$door[1]." } catch (Throwable \$e) { echo str_contains(\$e->getMessage(), '40P01') || str_contains(\$e->getMessage(), 'deadlock') ? 'deadlock' : get_class(\$e).': '.mb_substr(\$e->getMessage(), 0, 200); }\n";
         $script = (string) tempnam(sys_get_temp_dir(), 'paper');
         file_put_contents($script, "<?php\n[\$self, \$root, \$at, \$job] = \$argv;\n\$job = json_decode(\$job, true);\n"
             ."require \$root.'/vendor/autoload.php';\n\$app = require \$root.'/bootstrap/app.php';\n"

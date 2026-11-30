@@ -187,7 +187,7 @@
             "kept_reason": null,
             "kept_state": null,
             "kind": "due",
-            "live_key": "i3:r1",
+            "live_key": "i#:r#",
             "occurred_at": "2027-02-10 10:00:00",
             "order_id": true,
             "order_item_addon_id": false,

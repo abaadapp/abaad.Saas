@@ -8,11 +8,11 @@ use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 /**
- * ‏‏نصفُ التجربة الثاني — بعد `TruncatesFirstTest` في العمليّة نفسها.
+ * ‏‏نصفُ التجربة الثاني — بعد `TruncatesFirst` في العمليّة نفسها.
  *
  * يجد قاعدةً مهاجَرة: جداولُها قائمة وما زرعته الهجرةُ فيها.
  */
-class RefreshesAfterTest extends TestCase
+class RefreshesAfter extends TestCase
 {
     use RefreshDatabase;
 

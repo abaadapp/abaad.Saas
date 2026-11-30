@@ -35,8 +35,8 @@ class ATruncatingTestFirstLeavesTheNextTestADatabaseTest extends TestCase
         try {
             $run = new Process([
                 PHP_BINARY, base_path('vendor/bin/phpunit'), '-c', base_path('phpunit.xml'), '--log-junit', $junit,
-                base_path('tests/Support/InMemoryOrder/TruncatesFirstTest.php'),
-                base_path('tests/Support/InMemoryOrder/RefreshesAfterTest.php'),
+                base_path('tests/Support/InMemoryOrder/TruncatesFirst.php'),
+                base_path('tests/Support/InMemoryOrder/RefreshesAfter.php'),
             ], base_path(), null, null, 180);
             $run->run();
 

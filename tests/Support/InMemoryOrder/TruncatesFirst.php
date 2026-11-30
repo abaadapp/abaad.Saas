@@ -12,7 +12,7 @@ use Tests\TestCase;
  * يشغّله `ATruncatingTestFirstLeavesTheNextTestADatabaseTest` أوّلًا في عمليّةٍ
  * وحده، كما يبدأ ملفُّ سباقٍ تشغيلًا: يفرّغ، فيهاجر على اتّصاله هو.
  */
-class TruncatesFirstTest extends TestCase
+class TruncatesFirst extends TestCase
 {
     use DatabaseTruncation;
 

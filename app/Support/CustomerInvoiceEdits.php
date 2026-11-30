@@ -158,6 +158,27 @@ final class CustomerInvoiceEdits
         return AccountingPolicies::on($businessId, self::POLICY);
     }
 
+    /**
+     * أتُعرض مستنداتُ التصحيح على ورقة الفاتورة وصفحتها وورقة إشعارها؟
+     *
+     * مطفأةً ولم يُصحَّح بها شيءٌ في هذه الفاتورة: كلُّ ذلك كما في main حرفًا — والإشعارُ
+     * الدائنُ اليدويّ لا يُطبع بين الإجماليّ والمسدَّد، ولا مفتاحَ جديدًا في الصفحة. فالمطفأُ
+     * main، وكلُّ تغييرٍ يُرى يُعرض على صاحب النشاط قبل أن يقع.
+     *
+     * ومشغّلةً، أو على الفاتورة أثرُ تصحيحٍ (إشعارٌ مدين، أو دائنٌ وُلد من تعديل، أو عدّادُ
+     * تعديلٍ تحرّك، أو استبدالٌ في أحد الاتّجاهين): تُعرض — فما صدر وهي مشغّلة يبقى كما صدر
+     * بعد إطفائها، وورقةٌ عليها إشعارٌ مدين لا تُطبع بلا سطره.
+     */
+    public static function correctionsShown(CustomerInvoice $invoice): bool
+    {
+        return self::on((int) $invoice->business_id)
+            || (int) $invoice->revision > 0
+            || $invoice->replaces_invoice_id !== null
+            || CustomerInvoice::where('business_id', $invoice->business_id)->where('replaces_invoice_id', $invoice->id)->exists()
+            || $invoice->debitNotes()->exists()
+            || $invoice->creditNotes()->whereNotNull('revision_id')->exists();
+    }
+
     /** ما يُقال لمن أراد التعديلَ وهو مطفأ — إيقافُ المنصّة غيرُ سياسةٍ لم تُشغَّل */
     public static function offReason(int $businessId): string
     {

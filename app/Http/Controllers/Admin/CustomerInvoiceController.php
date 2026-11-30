@@ -291,6 +291,7 @@ class CustomerInvoiceController extends Controller
     public function show(int|string $id): Response
     {
         $invoice = $this->find($id);
+        $shown = CustomerInvoiceEdits::correctionsShown($invoice);
 
         return Inertia::render('Admin/CustomerInvoices/Show', [
             'may' => $this->may(),
@@ -340,24 +341,29 @@ class CustomerInvoiceController extends Controller
              * تعديلاتها لمن يقرأ السجلّ وحده، و`null` لغيره.
              */
             // والزرُّ يُرسم حين تكون السياسةُ مشغّلةً لهذا المتجر وحدها — ومطفأةً تقول صفحتُه لماذا (`standing`)
-            'mayEdit' => CustomerInvoiceEdits::mayOpen(auth()->user(), $invoice) && CustomerInvoiceEdits::on((int) $invoice->business_id),
-            'revisions' => $this->revisionsOf($invoice),
+            // وما يخصّ التصحيحَ كلُّه يُرسل حين يُعرض وحده (`CustomerInvoiceEdits::correctionsShown`) — ومطفأةً بلا أثرٍ: صفحةُ main
+            ...($shown ? [
+                'mayEdit' => CustomerInvoiceEdits::mayOpen(auth()->user(), $invoice) && CustomerInvoiceEdits::on((int) $invoice->business_id),
+                'revisions' => $this->revisionsOf($invoice),
+            ] : []),
             // وطلباتُ التصحيح الماليّ على الورقة — حين يُشعل صاحبُ النشاط الاعتمادَ الثنائيّ
             'corrections' => $this->correctionsOf($invoice),
             'invoice' => $this->row($invoice) + [
-                'revision' => (int) $invoice->revision,
-                /*
-                 * وما على الورقة بعد مستندات تصحيحها — والإجماليُّ أعلاه إجماليُّها
-                 * كما صدرت، لا يتغيّر (`CustomerInvoice::effectiveTotal`).
-                 */
-                'debited' => $invoice->status === CustomerInvoice::ISSUED ? $invoice->debitedTotal() : 0.0,
-                'effective_total' => $invoice->status === CustomerInvoice::ISSUED ? $invoice->effectiveTotal() : (float) $invoice->total,
-                'replaces' => $invoice->replaces_invoice_id ? [
-                    'id' => (int) $invoice->replaces_invoice_id,
-                    'number' => CustomerInvoice::where('business_id', $this->bid())->whereKey($invoice->replaces_invoice_id)->value('number'),
-                ] : null,
-                'replaced_by' => CustomerInvoice::where('business_id', $this->bid())->where('replaces_invoice_id', $invoice->id)
-                    ->get(['id', 'number', 'status'])->map(fn ($r) => ['id' => $r->id, 'number' => $r->number, 'status' => $r->status])->all(),
+                ...($shown ? [
+                    'revision' => (int) $invoice->revision,
+                    /*
+                     * وما على الورقة بعد مستندات تصحيحها — والإجماليُّ أعلاه إجماليُّها
+                     * كما صدرت، لا يتغيّر (`CustomerInvoice::effectiveTotal`).
+                     */
+                    'debited' => $invoice->status === CustomerInvoice::ISSUED ? $invoice->debitedTotal() : 0.0,
+                    'effective_total' => $invoice->status === CustomerInvoice::ISSUED ? $invoice->effectiveTotal() : (float) $invoice->total,
+                    'replaces' => $invoice->replaces_invoice_id ? [
+                        'id' => (int) $invoice->replaces_invoice_id,
+                        'number' => CustomerInvoice::where('business_id', $this->bid())->whereKey($invoice->replaces_invoice_id)->value('number'),
+                    ] : null,
+                    'replaced_by' => CustomerInvoice::where('business_id', $this->bid())->where('replaces_invoice_id', $invoice->id)
+                        ->get(['id', 'number', 'status'])->map(fn ($r) => ['id' => $r->id, 'number' => $r->number, 'status' => $r->status])->all(),
+                ] : []),
                 'subtotal' => (float) $invoice->subtotal,
                 'discount_total' => (float) $invoice->discount_total,
                 // ومنه خصمُ نقاط الولاء — لقطةٌ كُتبت مع الورقة لا تُعاد
@@ -427,7 +433,7 @@ class CustomerInvoiceController extends Controller
                     'amount' => (float) $n->amount,
                     'reason' => $n->reason,
                     'at' => optional($n->issued_at)->format('Y-m-d'),
-                    'revision' => $n->revision_id ? (int) CustomerInvoiceRevision::whereKey($n->revision_id)->value('revision') : null,
+                ] + ($shown ? ['revision' => $n->revision_id ? (int) CustomerInvoiceRevision::whereKey($n->revision_id)->value('revision') : null] : []) + [
                     /* يدويٌّ يُسمّى طلبُه إن لم يُسمَّ — وإشعارُ إلغاء الطلب طلبُه معروف */
                     'manual' => $n->source === CustomerInvoices::NOTE_MANUAL,
                     'order' => $n->orderLink ? [
@@ -438,14 +444,14 @@ class CustomerInvoiceController extends Controller
                     ] : null,
                 ])->all(),
                 // والإشعاراتُ المدينة — كلٌّ يُفتح ويُطبع وحده
-                'debit_notes' => $invoice->debitNotes()->orderBy('id')->get()->map(fn ($n) => [
+                ...($shown ? ['debit_notes' => $invoice->debitNotes()->orderBy('id')->get()->map(fn ($n) => [
                     'id' => $n->id,
                     'number' => $n->number,
                     'amount' => (float) $n->amount,
                     'reason' => $n->reason,
                     'at' => optional($n->issued_at)->format('Y-m-d'),
                     'revision' => $n->revision_id ? (int) CustomerInvoiceRevision::whereKey($n->revision_id)->value('revision') : null,
-                ])->all(),
+                ])->all()] : []),
                 /*
                  * والطلباتُ التي يُسمّى بها إشعارٌ — وما بقي من كلٍّ منها
                  * (`CreditNoteOrders::choices`). فارغةٌ لورقةٍ لا تجمع طلبات.
@@ -505,7 +511,6 @@ class CustomerInvoiceController extends Controller
             ->with('invoice')->firstOrFail();
 
         return Inertia::render('Admin/CustomerInvoices/CreditNoteShow', [
-            'kind' => 'credit',
             'note' => [
                 'id' => $note->id,
                 'number' => $note->number,

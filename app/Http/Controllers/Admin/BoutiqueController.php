@@ -300,8 +300,11 @@ class BoutiqueController extends Controller
      */
     public function agree(Request $request, int $id)
     {
-        $this->money('issue');
         $business = $this->shop();
+        // بابٌ خلف سياسته (`boutique_agreed_price`): مطفأةً لا وجودَ له، ومشغّلةً لمن سُمّي له وحده (U§8)
+        abort_unless(BoutiquePolicy::on((int) $business->id), 404);
+        abort_unless((bool) auth()->user()?->may(\App\Support\Permissions::BOUTIQUE_AGREEMENTS), 403);
+        $this->money('issue');
         $boutique = $this->find($id);
         $data = $request->validate([
             'product_id' => ['required', 'integer'],

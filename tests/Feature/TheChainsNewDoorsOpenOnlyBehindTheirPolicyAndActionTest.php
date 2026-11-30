@@ -45,6 +45,7 @@ class TheChainsNewDoorsOpenOnlyBehindTheirPolicyAndActionTest extends TestCase
         'admin.boutiques.holds.release' => ['POST', Permissions::BOUTIQUE_HOLDS, BoutiqueSwitches::INVOICE_DUES],
         'admin.boutiques.holds.review' => ['POST', Permissions::BOUTIQUE_HOLDS, BoutiqueSwitches::INVOICE_DUES],
         'admin.customerInvoices.boutiquePieces' => ['POST', Permissions::BOUTIQUE_INVOICE_MONEY, BoutiqueSwitches::INVOICE_PIECES],
+        'admin.boutiques.agreements.store' => ['POST', Permissions::BOUTIQUE_AGREEMENTS, BoutiqueSwitches::AGREED_PRICE],
     ];
 
     private Business $shop;
@@ -147,7 +148,7 @@ class TheChainsNewDoorsOpenOnlyBehindTheirPolicyAndActionTest extends TestCase
 
     public function test_with_its_policy_on_a_door_is_the_owners_and_anyone_elses_only_by_name(): void
     {
-        foreach ([BoutiqueSwitches::CASH_ROWS, BoutiqueSwitches::INVOICE_DUES, BoutiqueSwitches::INVOICE_PIECES] as $key) {
+        foreach ([BoutiqueSwitches::CASH_ROWS, BoutiqueSwitches::INVOICE_DUES, BoutiqueSwitches::INVOICE_PIECES, BoutiqueSwitches::AGREED_PRICE] as $key) {
             $this->policyOn((int) $this->shop->id, $key);
         }
         // صفوفٌ حقيقيّةٌ وراء الأبواب: فاتورةٌ لها بندُ بوتيك، ومعلّقٌ على ورقة — فالرفضُ رفضُ الباب لا غيابُ الصفّ
@@ -177,7 +178,7 @@ class TheChainsNewDoorsOpenOnlyBehindTheirPolicyAndActionTest extends TestCase
                 $this->assertContains($this->knock($user, $name), [403, 404], "{$name}: وصله موظّفٌ قائمٌ بقسمه ({$user->role})");
             }
             // وسدادُ المعلّق مالٌ يخرج: يسأل معه إذنَ السداد القائم (`BoutiqueAccess::pay`) كما في main
-            $named = $this->staff('custom', ['products', 'expenses', 'finance', 'orders', $action, Permissions::INVOICE_PAY, Permissions::CUSTOMER_CREDIT_NOTE], Permissions::ACTIONS_VERSION);
+            $named = $this->staff('custom', ['products', 'expenses', 'finance', 'orders', $action, Permissions::INVOICE_PAY, Permissions::INVOICE_APPROVE, Permissions::CUSTOMER_CREDIT_NOTE], Permissions::ACTIONS_VERSION);
             $this->assertNotContains($this->knock($named, $name), [403], "{$name}: لم يُفتح لمن سُمّي له");
         }
     }

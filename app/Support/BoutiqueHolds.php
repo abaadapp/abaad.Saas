@@ -601,6 +601,8 @@ final class BoutiqueHolds
     public static function reachable(int $businessId): bool
     {
         return BoutiqueSwitches::on($businessId, BoutiqueSwitches::INVOICE_DUES)
+            || BoutiqueSwitches::on($businessId, BoutiqueSwitches::INVOICE_PIECES)
+            || BoutiqueSwitches::on($businessId, BoutiqueSwitches::AGREED_PRICE)
             || BoutiqueSheetHold::where('business_id', $businessId)->exists();
     }
 

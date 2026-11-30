@@ -79,10 +79,12 @@ class TheBoutiqueMovementsScreenOpensOnlyBehindItsPolicyAndItsActionTest extends
     {
         $this->assertSame(404, $this->open($this->owner));
         $this->assertFalse($this->panel($this->owner), 'رُسمت اللوحةُ والسياسةُ مطفأة');
+        // ومن لا يملك فعلَها يُردّ أوّلًا (٤٠٣) كسائر أبواب القسم في main؛ ومن يملكه لا يجد شيئًا (٤٠٤)
         foreach ($this->existing() as $user) {
-            // ومن لا يملك القسمَ يُردّ قبلها (٤٠٣) — ولا يصل أحدٌ إلى شيء
-            $this->assertContains($this->open($user), [403, 404], $user->role);
+            $this->assertSame(403, $this->open($user), $user->role);
         }
+        $named = $this->staff('accountant', ['products', 'expenses', Permissions::BOUTIQUE_MOVEMENTS_VIEW], Permissions::ACTIONS_VERSION);
+        $this->assertSame(404, $this->open($named), 'صاحبُ الفعل والسياسةُ مطفأة');
     }
 
     public function test_with_its_policy_on_the_owner_opens_it_and_no_existing_staff_reaches_it(): void

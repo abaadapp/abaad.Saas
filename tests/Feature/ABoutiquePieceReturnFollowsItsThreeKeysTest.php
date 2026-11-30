@@ -13,6 +13,7 @@ use App\Models\Currency;
 use App\Models\Customer;
 use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
+use App\Models\CustomerInvoiceItem;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
@@ -322,6 +323,48 @@ class ABoutiquePieceReturnFollowsItsThreeKeysTest extends TestCase
         $after = $this->everyTable();
         $this->giveBack($invoice, 'k-sheet');
         $this->assertSame($after, $this->everyTable());
+    }
+
+    /* ═══ الكاتبُ يتبع ما حُفظ على البند ═══ */
+
+    /** إشعارٌ مكتوبٌ بيدٍ لبابٍ لا تبلغه الشاشة (`apply` وحده) — بسياستين محفوظتين على بنده */
+    private function handNote(CustomerInvoice $invoice, ?string $returns, ?string $netting): CustomerCreditNote
+    {
+        $key = $this->bagKey($invoice);
+        $item = CustomerInvoiceItem::whereKey((int) ltrim($key, 'i'))->firstOrFail();
+
+        return CustomerCreditNote::create([
+            'business_id' => $this->shop->id, 'customer_invoice_id' => $invoice->id, 'number' => 'CN-HAND-'.(++$this->n),
+            'amount' => 50, 'tax_amount' => 0, 'issued_at' => now()->toDateString(), 'reason' => 'بيد', 'source' => CustomerInvoices::NOTE_MANUAL,
+            'basis' => CustomerCreditNote::RETURN, 'items' => [[
+                'key' => $key, 'description' => 'حقيبة لمى', 'quantity_before' => 2, 'quantity_after' => 1, 'order_item_id' => (int) $item->order_item_id,
+                'boutique' => [['due' => null, 'kind' => 'standalone', 'name' => 'حقيبة لمى', 'boutique' => 'بوتيك لمى', 'pieces' => 1, 'back' => 1, 'damaged' => 0, 'lost' => 0]],
+                'boutique_policy' => [BoutiquePartialReturns::POLICY => $returns, BoutiquePartialReturns::NETTING => $netting],
+            ]],
+        ]);
+    }
+
+    public function test_the_writer_follows_the_policy_stored_on_the_note_not_the_key_now(): void
+    {
+        $invoice = $this->billed();
+        $since = '2027-02-10T09:00:00+04:00';
+
+        // حُفظ عليه الخصمُ مطفأً — ولو شُغّل الآن: لا يُكتب خصم
+        $this->keys(true, true, true);
+        $before = $this->everyTable();
+        $this->assertThrows(fn () => DB::transaction(fn () => BoutiquePartialReturns::apply($invoice, $this->handNote($invoice, $since, null))));
+        $this->assertSame($before, $this->everyTable(), 'كتب الكاتبُ خصمًا حُفظ مطفأً');
+
+        // وحُفظ عليه إرجاعُ القطع مطفأً — كذلك
+        $this->assertThrows(fn () => DB::transaction(fn () => BoutiquePartialReturns::apply($invoice, $this->handNote($invoice, null, $since))));
+        $this->assertSame($before, $this->everyTable());
+
+        // وحُفظتا مشغّلتين — ولو أُطفئتا الآن: يُكتب مرّةً كما حُفظ، لا كما المفتاحُ الساعة
+        $this->keys(false, false, false);
+        $note = $this->handNote($invoice, $since, $since);
+        BoutiquePartialReturns::apply($invoice, $note);
+        BoutiquePartialReturns::apply($invoice, $note);
+        $this->assertSame([1, (int) $note->id], [BoutiqueReturnNetting::count(), (int) BoutiqueReturnNetting::sole()->customer_credit_note_id]);
     }
 
     /* ═══ الرسائل بالعربيّة والإنجليزيّة ═══ */

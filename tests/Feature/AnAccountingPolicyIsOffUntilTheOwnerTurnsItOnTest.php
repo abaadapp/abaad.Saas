@@ -215,6 +215,25 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
         }
     }
 
+    public function test_the_owner_is_an_admin_without_a_hand_picked_list_and_a_list_holds_it_only_by_name(): void
+    {
+        // صاحبُ النشاط = دورُ «admin» بلا قائمةٍ يدويّة (`Permissions::isOwner`) — والتعريفُ نفسُه لتنزيل النسخة
+        $this->assertTrue(Permissions::isOwner($this->owner));
+        $this->assertTrue($this->owner->may(Permissions::ACCOUNTING_POLICY_TOGGLE));
+
+        $listed = $this->staff($this->shop, 'admin', [...Permissions::SECTIONS], Permissions::ACTIONS_VERSION);
+        $this->assertFalse(Permissions::isOwner($listed));
+        $this->assertFalse($listed->may(Permissions::ACCOUNTING_POLICY_TOGGLE), 'مديرٌ بقائمةٍ يدويّة ملك الفعلَ بدوره');
+        $this->actingAs($listed)->toggle('alpha', true)->assertForbidden();
+
+        $named = $this->staff($this->shop, 'admin', [...Permissions::SECTIONS, Permissions::ACCOUNTING_POLICY_TOGGLE], Permissions::ACTIONS_VERSION);
+        $this->assertTrue($named->may(Permissions::ACCOUNTING_POLICY_TOGGLE), 'سُمّي الفعلُ في قائمته فلم يُفتح');
+
+        foreach ([null, [...Permissions::SECTIONS]] as $list) {
+            $this->assertFalse($this->staff($this->shop, 'manager', $list)->may(Permissions::ACCOUNTING_POLICY_TOGGLE), 'مديرُ فرعٍ ملك الفعل');
+        }
+    }
+
     /* ═══ ٤ · عزلٌ واستقلال ═══ */
 
     public function test_one_shop_never_reaches_another(): void
@@ -313,6 +332,36 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
         // ولا يفتحها متغيّرُ بيئةٍ ولا إعداد: الصنفُ لا يقرأ `env` ولا `config`
         $source = (string) file_get_contents(app_path('Support/AccountingPolicies.php'));
         $this->assertDoesNotMatchRegularExpression('/\b(env|config)\s*\(/', $source);
+    }
+
+    public function test_the_test_registry_opens_nothing_outside_the_testing_environment(): void
+    {
+        $before = AccountingPolicies::registry();
+
+        // على الإنتاج ومحلّيًّا وفي أيّ بيئةٍ غير الاختبار: لا يُفتح سجلٌّ بديل — من tinker ولا من كود
+        try {
+            foreach (['production', 'local', 'staging'] as $env) {
+                $this->app['env'] = $env;
+                foreach ([['delta' => ['label' => 'دال', 'warning' => 'دال', 'available' => true]], null] as $registry) {
+                    try {
+                        AccountingPolicies::fake($registry);
+                        $this->fail('فُتح سجلٌّ بديلٌ في بيئة '.$env);
+                    } catch (LogicException $e) {
+                        $this->assertSame('AccountingPolicies::fake للاختبارات وحدها.', $e->getMessage());
+                    }
+                }
+                $this->assertSame($before, AccountingPolicies::registry(), 'تغيّر السجلُّ في بيئة '.$env);
+                $this->assertFalse(AccountingPolicies::available('delta'));
+            }
+        } finally {
+            $this->app['env'] = 'testing';
+        }
+
+        // ولا يستعمله كودُ التطبيق: لا ذكرَ له خارج صنفه
+        $callers = collect(\Illuminate\Support\Facades\File::allFiles(app_path()))
+            ->filter(fn ($f) => str_contains((string) file_get_contents($f->getPathname()), 'AccountingPolicies::fake'))
+            ->map(fn ($f) => $f->getRelativePathname())->values()->all();
+        $this->assertSame(['Support/AccountingPolicies.php'], $callers);
     }
 
     public function test_an_unknown_key_is_a_programming_error_and_a_404_at_the_door(): void

@@ -510,7 +510,12 @@ final class BoutiqueSales
          * (`statement`) تقرّب كلَّ صنفٍ بكسرٍ عائم.
          */
         $lineB = 'CAST(ROUND(order_items.total * 1000) AS BIGINT)';
-        $commissionB = '('.$lineB.' * CAST(ROUND(COALESCE(order_items.boutique_rate, 0) * 100) AS BIGINT) + 5000) / 10000';
+        // وبندٌ حمل قاعدتَه بنفسه يُحسب بها (`BoutiqueMoney::carriesItsRule`): ضريبتُه تخرج قبل عمولته — والعاديُّ كما في main
+        $ruled = BoutiqueMoney::carriesItsRuleSql();
+        $sql = BoutiqueMoney::sql();
+        $commissionB = "(CASE WHEN {$ruled} THEN {$sql['commission']} ELSE (".$lineB.' * CAST(ROUND(COALESCE(order_items.boutique_rate, 0) * 100) AS BIGINT) + 5000) / 10000 END)';
+        $netB = "(CASE WHEN {$ruled} THEN {$sql['net']} ELSE {$lineB} - ({$commissionB}) END)";
+        $netSumB = 0;
         $grossB = 0;
         $commB = 0;
         $pendingNetB = 0;
@@ -525,15 +530,17 @@ final class BoutiqueSales
             ->selectRaw('order_items.boutique_id')
             ->selectRaw("COALESCE(SUM($lineB), 0) as gross_b")
             ->selectRaw("COALESCE(SUM($commissionB), 0) as commission_b")
-            ->selectRaw("COALESCE(SUM(CASE WHEN order_items.boutique_settlement_id IS NULL THEN $lineB - ($commissionB) ELSE 0 END), 0) as pending_net_b")
+            ->selectRaw("COALESCE(SUM($netB), 0) as net_b")
+            ->selectRaw("COALESCE(SUM(CASE WHEN order_items.boutique_settlement_id IS NULL THEN $netB ELSE 0 END), 0) as pending_net_b")
             // وما تقوله `Boutiques::soldTotals` لهذا البوتيك: المجموعُ مرّةً ثمّ التقريب
-            ->selectRaw('COALESCE(SUM(order_items.total * COALESCE(order_items.boutique_rate, 0) / 100.0), 0) as report_commission')
+            ->selectRaw("COALESCE(SUM(CASE WHEN {$ruled} THEN {$sql['commission']} / 1000.0 ELSE order_items.total * COALESCE(order_items.boutique_rate, 0) / 100.0 END), 0) as report_commission")
             ->selectRaw('COALESCE(SUM(order_items.quantity), 0) as quantity')
             ->selectRaw('COUNT(*) as line_count')
             ->get();
         foreach ($perBoutique as $row) {
             $grossB += (int) $row->gross_b;
             $commB += (int) $row->commission_b;
+            $netSumB += (int) $row->net_b;
             $pendingNetB += (int) $row->pending_net_b;
             $quantity = round($quantity + (float) $row->quantity, 3);
             $lines += (int) $row->line_count;
@@ -542,7 +549,7 @@ final class BoutiqueSales
         $standalone = [
             'gross' => self::money($grossB),
             'commission' => self::money($commB),
-            'net' => self::money($grossB - $commB),
+            'net' => self::money($netSumB),
             'quantity' => $quantity,
             'lines' => $lines,
         ];

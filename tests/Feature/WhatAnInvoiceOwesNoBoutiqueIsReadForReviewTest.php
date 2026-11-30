@@ -279,9 +279,12 @@ class WhatAnInvoiceOwesNoBoutiqueIsReadForReviewTest extends TestCase
             'role' => 'cashier', 'status' => 'نشط', 'permissions' => $permissions,
         ]);
         $products = $staff(['products'], 'p@review.om');
-        $accountant = $staff(['products', 'expenses'], 'a@review.om');
+        // والمراجعةُ بابٌ جديدٌ لا يرثه قسم (U§8): بالمال وحده لا تُفتح، وباسمها تُفتح
+        $unnamed = $staff(['products', 'expenses'], 'm@review.om');
+        $accountant = $staff(['products', 'expenses', \App\Support\Permissions::BOUTIQUE_INVOICE_MONEY], 'a@review.om');
 
         $this->review([], $products)->assertForbidden();
+        $this->review([], $unnamed)->assertForbidden();
         $rows = $this->review([], $accountant)->assertOk()->json('rows');
         $this->assertNull($rows[0]['url'], 'رابطُ الفاتورة لمن يملك قسمها');
         $this->assertNotNull($this->review()->json('rows.0.url'));

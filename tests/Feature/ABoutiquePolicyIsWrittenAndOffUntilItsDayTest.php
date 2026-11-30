@@ -35,9 +35,11 @@ use App\Support\CustomerPayments;
 use App\Support\Ledger;
 use App\Support\OrderCorrection;
 use Illuminate\Database\QueryException;
+use App\Support\BoutiqueSwitches;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /**
@@ -48,7 +50,7 @@ use Tests\TestCase;
  */
 class ABoutiquePolicyIsWrittenAndOffUntilItsDayTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, TurnsAccountingPoliciesOn;
 
     private Business $shop;
 
@@ -97,7 +99,7 @@ class ABoutiquePolicyIsWrittenAndOffUntilItsDayTest extends TestCase
 
     private function on(string $from = '2027-02-01'): void
     {
-        DB::table('businesses')->where('id', $this->shop->id)->update(['boutique_policy_from' => $from]);
+        $this->policyOn((int) $this->shop->id, BoutiqueSwitches::AGREED_PRICE, since: $from);
     }
 
     private function agree(float $price = 12, string $from = '2027-02-01', ?string $to = null): void
@@ -142,7 +144,7 @@ class ABoutiquePolicyIsWrittenAndOffUntilItsDayTest extends TestCase
         $this->sell($this->ring, 1, null, credit: true);
         $this->assertSame(17.6, $this->statement()['net'], 'والآجلُ يدخل عند البيع كما كان');
         $this->assertFalse((bool) BoutiqueComponentDue::query()->where('waits', true)->exists());
-        $this->assertSame(0, DB::table('businesses')->whereNotNull('boutique_policy_from')->count(), 'ولا متجرَ له يومُها');
+        $this->assertNull(\App\Support\AccountingPolicies::since((int) $this->shop->id, BoutiqueSwitches::AGREED_PRICE), 'ولا متجرَ له يومُها');
     }
 
     public function test_the_day_reaches_only_what_is_sold_after_it(): void
@@ -413,7 +415,7 @@ class ABoutiquePolicyIsWrittenAndOffUntilItsDayTest extends TestCase
 
     public function test_the_check_reads_and_writes_nothing(): void
     {
-        $count = fn () => [DB::table('businesses')->whereNotNull('boutique_policy_from')->count(), BoutiquePriceAgreement::count(), DB::table('order_items')->count()];
+        $count = fn () => [DB::table('settings')->count(), BoutiquePriceAgreement::count(), DB::table('order_items')->count()];
         $before = $count();
         $this->artisan('boutiques:policy', ['--json' => true])->assertSuccessful();
         $this->assertSame($before, $count());

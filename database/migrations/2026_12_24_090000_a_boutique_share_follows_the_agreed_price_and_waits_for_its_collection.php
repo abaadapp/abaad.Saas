@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * ═══ ولا تسري على أحد ═══
  *
- * `businesses.boutique_policy_from` فارغٌ للجميع، ولا بابَ في النظام يكتبه. وما بيع قبل يومه
+ * ويومُها مفتاحٌ في سجلّ السياسات المحاسبيّة (`boutique_agreed_price`)، مطفأٌ لكلّ متجرٍ وغيرُ متاح — لا عمودَ هنا. وما بيع قبل يومه
  * بقاعدته كما كان.
  *
  * ═══ والكودُ الأقدم ═══
@@ -31,7 +31,6 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('businesses', fn (Blueprint $table) => $table->date('boutique_policy_from')->nullable());
 
         Schema::create('boutique_price_agreements', function (Blueprint $table) {
             $table->id();
@@ -148,7 +147,6 @@ return new class extends Migration
     public function down(): void
     {
         $held = array_filter([
-            'businesses.boutique_policy_from' => DB::table('businesses')->whereNotNull('boutique_policy_from')->count(),
             'boutique_price_agreements' => Schema::hasTable('boutique_price_agreements') ? DB::table('boutique_price_agreements')->count() : 0,
             'order_items.boutique_policy' => DB::table('order_items')->whereNotNull('boutique_policy')->count(),
             'boutique_component_dues.waits' => DB::table('boutique_component_dues')->where('waits', true)->count(),
@@ -187,6 +185,5 @@ return new class extends Migration
         Schema::table('boutique_invoice_lines', fn (Blueprint $table) => $table->dropColumn('agreed_price'));
         Schema::table('order_items', fn (Blueprint $table) => $table->dropColumn(['boutique_agreed_price', 'boutique_policy']));
         Schema::dropIfExists('boutique_price_agreements');
-        Schema::table('businesses', fn (Blueprint $table) => $table->dropColumn('boutique_policy_from'));
     }
 };

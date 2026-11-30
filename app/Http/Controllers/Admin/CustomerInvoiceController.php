@@ -2418,9 +2418,8 @@ class CustomerInvoiceController extends Controller
      */
     public function boutiquePieces(Request $request, int|string $id)
     {
-        // بابٌ خلف سياسته (`boutique_invoice_pieces`): لا وجودَ له لمتجرٍ لم يُشغّلها، ولمن سُمّي له وحده (U§8)
+        // وفعلُه سُئل على مساره (`may:`، ٤٠٣ كسائر أبواب القسم). ثمّ سياستُه (`boutique_invoice_pieces`): لا وجودَ له لمتجرٍ لم يُشغّلها (٤٠٤)
         abort_unless(BoutiqueInvoicePieces::reachable((int) (auth()->user()->business_id ?? 0)), 404);
-        abort_unless((bool) auth()->user()?->may(Permissions::BOUTIQUE_INVOICE_MONEY), 403);
         abort_if(! auth()->user()?->may(Permissions::CUSTOMER_CREDIT_NOTE), 403);
 
         $data = $request->validate([

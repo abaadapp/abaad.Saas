@@ -556,6 +556,13 @@ final class CustomerInvoiceEdits
         return DB::transaction(function () use ($invoice, $customer, $reason, $user, $bid) {
             // المتجرُ قبل الورقة — كما في `apply`
             Business::whereKey($bid)->lockForUpdate()->first();
+
+            // والسياسةُ تُقرأ ثانيةً تحت قفل المتجر، وهو قفلُ تبديلها (`AccountingPolicies::set`):
+            // إطفاءٌ وقع بين السؤال الأوّل وهذا القفل يُردّ به الاستبدال، فلا يمرّ بعده شيء
+            if (! self::on($bid)) {
+                throw new RuntimeException(self::offReason($bid));
+            }
+
             $locked = CustomerInvoice::where('business_id', $bid)->lockForUpdate()->findOrFail($invoice->id);
             $locked->loadMissing('items', 'orders', 'preparation');
 

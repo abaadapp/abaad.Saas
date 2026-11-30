@@ -184,6 +184,9 @@ class TheBoutiqueCashStaysAsOnMainWhileItsKeyIsOffTest extends TestCase
                 unset($row[$k]);
             } elseif (str_ends_with($k, '_id') || $k === 'reverses') {
                 $row[$k] = $v !== null;
+            } elseif (str_ends_with($k, '_key') && is_string($v)) {
+                // ومفتاحٌ يحمل معرّفَ صفّ (`i3:r1`) يُقرأ بلا رقمه: رقمُ الصفّ يتغيّر بين المحرّكين
+                $row[$k] = preg_replace('/\d+/', '#', $v);
             } elseif (is_bool($v) || is_int($v) || is_float($v) || (is_string($v) && is_numeric($v))) {
                 // رقمٌ بثلاث منازل على المحرّكين: SQLite تقرأ ١٢ عددًا صحيحًا وPostgreSQL «12.000»، والمنطقيُّ ١ أو صفر
                 $row[$k] = number_format((float) $v, 3, '.', '');

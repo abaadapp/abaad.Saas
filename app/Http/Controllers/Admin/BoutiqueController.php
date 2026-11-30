@@ -283,9 +283,8 @@ class BoutiqueController extends Controller
     public function movements(Request $request, int $id)
     {
         $business = $this->shop();
-        // شاشةٌ خلف سياستها: مطفأةً لا وجودَ لها (٤٠٤)، ومشغّلةً لمن مُنح فعلَها باسمه (`BOUTIQUE_MOVEMENTS_VIEW`)
+        // فعلُها يُسأل أوّلًا على مساره (`may:`، ٤٠٣ كسائر أبواب القسم) — ثمّ سياستُها: مطفأةً لا وجودَ لها (٤٠٤)
         abort_unless(BoutiqueMovements::writesCash((int) $business->id), 404);
-        abort_unless((bool) auth()->user()?->may(\App\Support\Permissions::BOUTIQUE_MOVEMENTS_VIEW), 403);
         $this->money();
         $boutique = $this->find($id);
 

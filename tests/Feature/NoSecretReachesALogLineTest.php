@@ -2,10 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Logging\RedactingFormatter;
 use App\Logging\RedactSecretsInLogs;
 use App\Support\InstagramPlatform;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
+use Monolog\Formatter\LineFormatter;
+use Monolog\Level;
+use Monolog\LogRecord;
 use Tests\TestCase;
 
 /**
@@ -192,8 +196,8 @@ class NoSecretReachesALogLineTest extends TestCase
     public function test_a_batch_of_lines_is_cleaned_like_a_single_line(): void
     {
         $s = $this->plantSecrets();
-        $fmt = new \App\Logging\RedactingFormatter(new \Monolog\Formatter\LineFormatter(null, null, true, true, true), RedactSecretsInLogs::configuredSecrets());
-        $rec = fn ($m) => new \Monolog\LogRecord(new \DateTimeImmutable, 'test', \Monolog\Level::Error, $m);
+        $fmt = new RedactingFormatter(new LineFormatter(null, null, true, true, true), RedactSecretsInLogs::configuredSecrets());
+        $rec = fn ($m) => new LogRecord(new \DateTimeImmutable, 'test', Level::Error, $m);
 
         $out = $fmt->formatBatch([$rec("أوّل {$s['app_secret']}"), $rec("ثانٍ {$s['verify']}")]);
 

@@ -26,6 +26,8 @@ use App\Support\Ledger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
@@ -43,6 +45,16 @@ use Tests\TestCase;
  *   - ما يُرى من الأوّل — ورقتا الفاتورة والإشعار بلغتين، وصفحتاهما، و«جميع المبيعات»،
  *     ودفترُه ونقاطُه ورفُّه ومستحقّاتُ البوتيكات — لم يتغيّر بما فعله الآخر؛
  *   - والثالثُ — متجرٌ جديدٌ بعد أن شغّل الآخرُ كلَّ شيء — يُرى كالأوّل حرفًا.
+ *
+ * ويُجرى مرّتين: والمتجران الأوّلُ والجديدُ بلا بوتيكات، ثمّ وكلاهما يؤوي بوتيكًا ومفاتيحُه مطفأة.
+ * والمتاجرُ الثلاثة ترسل رمزَ البيع نفسَه (`client_uuid`) ورمزَ الإشعار نفسَه: قفلُ الرمز وذاكرتُه
+ * المؤقّتة لكلّ متجرٍ وحده (`credit-note:{bid}:{token}`)، فلا يُعيد متجرٌ إشعارَ متجرٍ آخر.
+ *
+ * ومعه (موجز المالك 2026-12-01 الثاني، البندان 5 و6):
+ *   - كلُّ سياسةٍ في السجلّ غيرُ متاحةٍ ومطفأةٌ للمتجرين القائمين قبل أن يشغّل أحدٌ شيئًا،
+ *     وللمتجر الجديد في آخره — ولا صفَّ سياسةٍ في إعداداته؛
+ *   - وإطفاءُ المتجر المشغِّل كلَّ سياساته ثمّ تشغيلُها ثانيةً لا يغيّر صفًّا واحدًا في ماله:
+ *     الفواتير والإشعارات والتحصيلات والقيود والنقاط والرفّ ومستحقّات البوتيكات وتسوياتها.
  *
  * والأرقامُ التعريفيّة تُقرأ «#»: لكلّ متجرٍ أرقامُه.
  */
@@ -104,7 +116,7 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
         $invoice = CustomerInvoices::issue(CustomerInvoices::fromOrder($order, [], $owner->id), $owner->id)->fresh();
         CustomerPayments::record($business->id, $hotel, 100, ['method' => 'نقدي'], [$invoice->id => 100], $owner->id);
         $this->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
-            'amount' => 25, 'tax_amount' => 0, 'reason' => 'خصم على المزهريتين', 'basis' => CustomerCreditNote::DISCOUNT, 'token' => $uuid.'-note',
+            'amount' => 25, 'tax_amount' => 0, 'reason' => 'خصم على المزهريتين', 'basis' => CustomerCreditNote::DISCOUNT, 'token' => 'iso-note',
         ])->assertSessionHasNoErrors();
 
         return [$invoice->fresh(), CustomerCreditNote::where('customer_invoice_id', $invoice->id)->sole()];
@@ -154,23 +166,60 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
         return $plain;
     }
 
-    public function test_every_policy_on_and_at_work_in_one_shop_leaves_another_as_it_was_and_a_new_one_as_main(): void
+    /**
+     * مالُ المتجر صفًّا صفًّا — كلُّ جدولٍ فيه `business_id`، إلّا إعداداتِه وسجلَّ نشاطه:
+     * هناك يُكتب التشغيلُ والإطفاءُ نفسُه، ولا مالَ فيهما.
+     */
+    private function money(int $bid): array
+    {
+        $out = [];
+        foreach (Schema::getTableListing(schemaQualified: false) as $table) {
+            if (in_array($table, ['settings', 'activity_logs', 'migrations'], true) || ! Schema::hasColumn($table, 'business_id')) {
+                continue;
+            }
+            $rows = DB::table($table)->where('business_id', $bid)->get()->map(fn ($r) => json_encode((array) $r, JSON_UNESCAPED_UNICODE))->sort()->values()->all();
+            if ($rows !== []) {
+                $out[$table] = $rows;
+            }
+        }
+        ksort($out);
+
+        return $out;
+    }
+
+    /** @return array<string, array{0: bool}> */
+    public static function firstShops(): array
+    {
+        return ['بلا بوتيكات' => [false], 'يؤوي بوتيكًا ومفاتيحُه مطفأة' => [true]];
+    }
+
+    #[DataProvider('firstShops')]
+    public function test_every_policy_on_and_at_work_in_one_shop_leaves_another_as_it_was_and_a_new_one_as_main(bool $hosts): void
     {
         $vase = fn (Product $p) => ['id' => $p->id, 'name' => $p->name, 'qty' => 2, 'price' => 125.0];
+        $sold = fn (array $shop) => array_merge([$vase($shop[4])], $shop[5] ? [['id' => $shop[5]->id, 'name' => $shop[5]->name, 'qty' => 1, 'price' => 50.0]] : []);
 
-        $first = $this->shop('first@isolation.om', false);
-        [$firstInvoice, $firstNote] = $this->sellInvoicePayAndNote($first, [$vase($first[4])], 'iso-first');
+        $first = $this->shop('first@isolation.om', $hosts);
+        [$firstInvoice, $firstNote] = $this->sellInvoicePayAndNote($first, $sold($first), 'iso-sale');
         $before = $this->seen($first, $firstInvoice, $firstNote);
 
-        // متجرٌ آخرُ يؤوي بوتيكًا ويشغّل كلَّ ما في السجلّ — ويعمل به
+        // ولا سياسةَ متاحةٌ ولا مشغّلةٌ لأحدٍ قبل أن يشغّل أحدٌ شيئًا — والسجلُّ هنا الحقيقيّ لا المزيَّف
         $busy = $this->shop('busy@isolation.om', true);
         $keys = array_keys(AccountingPolicies::registry());
+        foreach ($keys as $key) {
+            $this->assertFalse(AccountingPolicies::available($key), $key.' متاحةٌ قبل اعتماد المحاسب');
+            foreach ([$first, $busy] as $shop) {
+                $this->assertFalse(AccountingPolicies::on($shop[0]->id, $key), $key.' مشغّلةٌ لمتجرٍ قائمٍ لم يشغّلها');
+            }
+        }
+
+        // متجرٌ آخرُ يؤوي بوتيكًا ويشغّل كلَّ ما في السجلّ — ويعمل به
         $this->turnOnPolicy($busy[0]->id, ...$keys);
         foreach ($keys as $key) {
             $this->assertTrue(AccountingPolicies::on($busy[0]->id, $key), $key.' لم يُشغَّل للمتجر الآخر');
             $this->assertFalse(AccountingPolicies::on($first[0]->id, $key), $key.' شُغّل لمتجرٍ لم يشغّله');
         }
-        [$busyInvoice] = $this->sellInvoicePayAndNote($busy, [$vase($busy[4]), ['id' => $busy[5]->id, 'name' => $busy[5]->name, 'qty' => 1, 'price' => 50.0]], 'iso-busy');
+        $this->sellInvoicePayAndNote($busy, $sold($busy), 'iso-sale');
         // وتصحيحُ فاتورةٍ يدويّةٍ له بإشعارٍ مدين — والمولودةُ من طلبٍ يُصحَّح طلبُها لا هي
         $manual = CustomerInvoices::issue(CustomerInvoices::create($busy[0]->id, $busy[2], ['issued_at' => '2027-03-10'], [['description' => 'تنسيق قاعة', 'quantity' => 2, 'unit_price' => 40]], $busy[1]->id), $busy[1]->id)->fresh();
         $lines = array_map(fn (array $l) => [
@@ -186,12 +235,25 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
         ])->assertSessionHasNoErrors();
         $this->assertSame(1, DB::table('customer_debit_notes')->where('business_id', $busy[0]->id)->count(), 'لم يعمل المتجرُ الآخر بسياساته');
 
+        // وإطفاءُ كلِّ سياساته ثمّ تشغيلُها ثانيةً لا يعيد احتسابَ شيءٍ ممّا صدر
+        $books = $this->money((int) $busy[0]->id);
+        foreach ([false, true] as $on) {
+            foreach ($keys as $key) {
+                AccountingPolicies::set((int) $busy[0]->id, $key, $on, $busy[1], true);
+            }
+            $this->assertSame($books, $this->money((int) $busy[0]->id), ($on ? 'أعاد التشغيلُ' : 'أعاد الإطفاءُ').' احتسابَ ما صدر');
+        }
+
         // الأوّلُ كما كان
         $this->assertSame($before, $this->seen($first, $firstInvoice, $firstNote), 'غيّر متجرٌ شغّل سياساته ما يُرى في متجرٍ آخر');
 
         // والجديدُ بعد ذلك كلِّه كالأوّل حرفًا
-        $fresh = $this->shop('fresh@isolation.om', false);
-        [$freshInvoice, $freshNote] = $this->sellInvoicePayAndNote($fresh, [$vase($fresh[4])], 'iso-fresh');
+        $fresh = $this->shop('fresh@isolation.om', $hosts);
+        foreach ($keys as $key) {
+            $this->assertFalse(AccountingPolicies::on($fresh[0]->id, $key), $key.' وُلد مشغّلًا لمتجرٍ جديد');
+        }
+        [$freshInvoice, $freshNote] = $this->sellInvoicePayAndNote($fresh, $sold($fresh), 'iso-sale');
         $this->assertSame($before, $this->seen($fresh, $freshInvoice, $freshNote), 'متجرٌ جديدٌ بعد أن شغّل آخرُ سياساته لا يُرى كما يُرى بدونها');
+        $this->assertSame(0, DB::table('settings')->whereIn('business_id', [$first[0]->id, $fresh[0]->id])->where('key', 'like', AccountingPolicies::PREFIX.'%')->count(), 'صفُّ سياسةٍ في متجرٍ لم يلمسها');
     }
 }

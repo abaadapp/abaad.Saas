@@ -518,6 +518,9 @@ final class BoutiqueSales
         $commissionB = "(CASE WHEN {$ruled} THEN {$sql['commission']} ELSE (".$lineB.' * CAST(ROUND(COALESCE(order_items.boutique_rate, 0) * 100) AS BIGINT) + 5000) / 10000 END)';
         $netB = "(CASE WHEN {$ruled} THEN {$sql['net']} ELSE {$lineB} - ({$commissionB}) END)";
         $netSumB = 0;
+        // وما بيع بالسعر المتّفق عليه لا تحمله ورقةٌ قبل اكتمال تحصيل طلبه (#278) — والعاديُّ لا ينتظر
+        $collected = '(order_items.boutique_policy IS NULL OR order_items.order_id IN (SELECT orders.id FROM orders WHERE orders.business_id = '.(int) $businessId.' AND '.BoutiquePolicy::orderCollectedSql().'))';
+        $awaitingB = 0;
         $grossB = 0;
         $commB = 0;
         $pendingNetB = 0;
@@ -533,7 +536,8 @@ final class BoutiqueSales
             ->selectRaw("COALESCE(SUM($lineB), 0) as gross_b")
             ->selectRaw("COALESCE(SUM($commissionB), 0) as commission_b")
             ->selectRaw("COALESCE(SUM($netB), 0) as net_b")
-            ->selectRaw("COALESCE(SUM(CASE WHEN order_items.boutique_settlement_id IS NULL THEN $netB ELSE 0 END), 0) as pending_net_b")
+            ->selectRaw("COALESCE(SUM(CASE WHEN order_items.boutique_settlement_id IS NULL AND {$collected} THEN $netB ELSE 0 END), 0) as pending_net_b")
+            ->selectRaw("COALESCE(SUM(CASE WHEN order_items.boutique_settlement_id IS NULL AND NOT {$collected} THEN $netB ELSE 0 END), 0) as awaiting_net_b")
             // وما تقوله `Boutiques::soldTotals` لهذا البوتيك: المجموعُ مرّةً ثمّ التقريب
             ->selectRaw("COALESCE(SUM(CASE WHEN {$ruled} THEN {$sql['commission']} / 1000.0 ELSE order_items.total * COALESCE(order_items.boutique_rate, 0) / 100.0 END), 0) as report_commission")
             ->selectRaw('COALESCE(SUM(order_items.quantity), 0) as quantity')
@@ -544,6 +548,7 @@ final class BoutiqueSales
             $commB += (int) $row->commission_b;
             $netSumB += (int) $row->net_b;
             $pendingNetB += (int) $row->pending_net_b;
+            $awaitingB += (int) $row->awaiting_net_b;
             $quantity = round($quantity + (float) $row->quantity, 3);
             $lines += (int) $row->line_count;
             $reportCommB += self::baisa(round((float) $row->report_commission, 3));
@@ -555,6 +560,10 @@ final class BoutiqueSales
             'quantity' => $quantity,
             'lines' => $lines,
         ];
+        // وما ينتظر تحصيلَ طلبه — لمتجرٍ بيع فيه بالسياسة وحده؛ ومن لم يبع بها يرى ما في main حرفًا
+        if (BoutiquePolicy::on($businessId) || DB::table('order_items')->whereIn('order_id', $sold)->whereNotNull('boutique_policy')->exists()) {
+            $standalone['awaiting_net'] = self::money($awaitingB);
+        }
 
         $standalone['orders'] = $ids === [] ? 0 : (int) OrderItem::whereIn('order_id', $sold)
             ->whereIn('boutique_id', $ids)->distinct()->count('order_id');
@@ -990,8 +999,13 @@ final class BoutiqueSales
             return [];
         }
 
-        $groups = DB::table('order_items')->whereIn('boutique_id', $ids)->whereNull('boutique_settlement_id')
-            ->whereIn('order_id', $sold)
+        // وما بيع بالسياسة لا تحمله ورقةٌ قبل اكتمال تحصيل طلبه (#278) — كما يقرؤه الكشف (`Boutiques::unsettled`)
+        $collected = '(order_items.boutique_policy IS NULL OR order_items.order_id IN (SELECT orders.id FROM orders WHERE orders.business_id = '.(int) $businessId.' AND '.BoutiquePolicy::orderCollectedSql().'))';
+        $ruled = BoutiqueMoney::carriesItsRuleSql();
+        $pending = fn () => DB::table('order_items')->whereIn('boutique_id', $ids)->whereNull('boutique_settlement_id')
+            ->whereIn('order_id', $sold)->whereRaw($collected);
+
+        $groups = $pending()->whereRaw("NOT {$ruled}")
             ->groupBy('boutique_id', 'product_id', 'name', 'variant_name', 'boutique_rate')
             ->selectRaw('boutique_id, COALESCE(boutique_rate, 0) as rate, SUM(total) as gross')
             ->get();
@@ -1001,6 +1015,11 @@ final class BoutiqueSales
             $rate = round((float) $g->rate, 2);
             $gross = round((float) $g->gross, 3);
             $nets[(int) $g->boutique_id] = round(($nets[(int) $g->boutique_id] ?? 0.0) + $gross - round($gross * $rate / 100, 3), 3);
+        }
+
+        // وما حمل قاعدتَه بنفسه: صافيه بندًا بندًا بالبيسة (`BoutiqueMoney::carriesItsRule`)
+        foreach ($pending()->whereRaw($ruled)->groupBy('boutique_id')->selectRaw('boutique_id, COALESCE(SUM('.BoutiqueMoney::sql()['net'].'), 0) as net_b')->get() as $g) {
+            $nets[(int) $g->boutique_id] = round(($nets[(int) $g->boutique_id] ?? 0.0) + Baisa::toMoney((int) $g->net_b), 3);
         }
 
         return $nets;

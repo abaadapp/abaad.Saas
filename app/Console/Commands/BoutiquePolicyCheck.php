@@ -36,7 +36,7 @@ class BoutiquePolicyCheck extends Command
             $out[] = [
                 'business' => (int) $shop->id,
                 'name' => (string) $shop->name,
-                'policy_from' => $since?->toIso8601String(),
+                'policy_from' => $since?->toDateString(),
                 'without_agreed_price' => $missing,
                 'sold_by_policy' => (int) DB::table('order_items')->join('orders', 'orders.id', '=', 'order_items.order_id')
                     ->where('orders.business_id', $shop->id)->whereNotNull('order_items.boutique_policy')->count(),

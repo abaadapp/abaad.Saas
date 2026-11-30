@@ -287,6 +287,7 @@ final class Boutiques
             ->selectRaw("COALESCE(SUM(CASE WHEN {$ruled} THEN 0 ELSE order_items.total * COALESCE(order_items.boutique_rate, 0) / 100.0 END), 0) as commission")
             ->selectRaw("COALESCE(SUM(CASE WHEN {$ruled} THEN {$sql['commission']} ELSE 0 END), 0) as ruled_commission_b")
             ->selectRaw("COALESCE(SUM(CASE WHEN {$ruled} THEN {$sql['vat']} ELSE 0 END), 0) as ruled_vat_b")
+            ->selectRaw("COALESCE(SUM(CASE WHEN {$ruled} THEN {$sql['gross']} - {$sql['agreed']} ELSE 0 END), 0) as ruled_adjustment_b")
             ->selectRaw('COALESCE(SUM(order_items.quantity), 0) as quantity')
             ->selectRaw('COUNT(DISTINCT order_items.order_id) as order_count')
             ->selectRaw('COUNT(*) as line_count')
@@ -295,7 +296,7 @@ final class Boutiques
         $gross = round((float) $row->gross, 3);
         $commission = $scope === self::OWN ? 0.0 : round(round((float) $row->commission, 3) + Baisa::toMoney((int) $row->ruled_commission_b), 3);
         // ضريبةٌ أُخرجت قبل العمولة من بنودٍ حملت قاعدتَها — صفرٌ والسياساتُ مطفأة
-        $ruledVat = $scope === self::OWN ? 0.0 : Baisa::toMoney((int) $row->ruled_vat_b);
+        $ruledVat = $scope === self::OWN ? 0.0 : round(Baisa::toMoney((int) $row->ruled_vat_b) + Baisa::toMoney((int) $row->ruled_adjustment_b), 3);
 
         // وفواتيرُ العملاء لمتجرٍ يقرؤها وحده (`BoutiqueInvoiceDues::used`) — ومن لم يُشعلها يرى ما في main حرفًا
         $invoicesRead = $scope !== self::OWN && BoutiqueInvoiceDues::used($businessId);
@@ -546,7 +547,7 @@ final class Boutiques
             // صفوفٌ لا نماذج: شهرُ بوتيكٍ بآلاف البنود يُجمع ولا يُعدَّل
             ->toBase()->get([
                 'order_items.product_id', 'order_items.name', 'order_items.variant_name',
-                'order_items.quantity', 'order_items.total', 'order_items.boutique_rate', 'order_items.boutique_vat_rate',
+                'order_items.quantity', 'order_items.total', 'order_items.boutique_rate', 'order_items.boutique_vat_rate', 'order_items.boutique_agreed_price',
                 'orders.ordered_at',
             ]);
 
@@ -567,14 +568,14 @@ final class Boutiques
         foreach ($rows as $r) {
             if (BoutiqueMoney::carriesItsRule($r)) {
                 $rate = round((float) ($r->boutique_rate ?? 0), 2);
-                $key = 'r|'.((int) $r->product_id).'|'.$r->name.'|'.($r->variant_name ?? '').'|'.$rate.'|'.round((float) $r->boutique_vat_rate, 2);
+                $key = 'r|'.((int) $r->product_id).'|'.$r->name.'|'.($r->variant_name ?? '').'|'.$rate.'|'.round((float) $r->boutique_vat_rate, 2).'|'.($r->boutique_agreed_price === null ? '' : round((float) $r->boutique_agreed_price, 3));
                 $ruled[$key] ??= [
                     'product_id' => $r->product_id ? (int) $r->product_id : null, 'name' => (string) $r->name, 'variant' => $r->variant_name,
-                    'rate' => $rate, 'source' => self::FROM_ORDERS, 'quantity' => 0.0, 'gross' => 0, 'vat' => 0, 'commission' => 0, 'net' => 0,
+                    'rate' => $rate, 'source' => self::FROM_ORDERS, 'quantity' => 0.0, 'gross' => 0, 'adjustment' => 0, 'vat' => 0, 'commission' => 0, 'net' => 0,
                 ];
                 $part = BoutiqueMoney::item($r);
                 $ruled[$key]['quantity'] += (float) $r->quantity;
-                foreach (['gross', 'vat', 'commission', 'net'] as $k) {
+                foreach (['gross', 'adjustment', 'vat', 'commission', 'net'] as $k) {
                     $ruled[$key][$k] += $part[$k];
                 }
 
@@ -626,15 +627,19 @@ final class Boutiques
 
         // والبنودُ التي حملت قاعدتَها: مجموعُ بيساتها كما هي — وضريبتُها المُخرَجة قبل العمولة خارجُ الصافي
         $vat = 0.0;
+        $adjustment = 0.0;
+        $invoiceRule = false;
         foreach ($ruled as $k => $l) {
             $l['quantity'] = round($l['quantity'], 3);
-            foreach (['gross', 'vat', 'commission', 'net'] as $sum) {
+            foreach (['gross', 'adjustment', 'vat', 'commission', 'net'] as $sum) {
                 $l[$sum] = Baisa::toMoney($l[$sum]);
             }
             $lines[$k] = $l;
             $gross += $l['gross'];
             $commission += $l['commission'];
             $vat += $l['vat'];
+            // وما بين ما دفعه العميلُ والمتّفقِ عليه — للمتجر أو عليه (#278)
+            $adjustment += $l['adjustment'];
             $quantity += $l['quantity'];
         }
 
@@ -672,6 +677,15 @@ final class Boutiques
             foreach ($part as $k => $v) {
                 $lines[$key][$k] = round($lines[$key][$k] + $v, 3);
             }
+            /*
+             * وبندُ الفاتورة لقطتُه كما حُفظت: صافيه المحفوظ هو ما يُستحقّ. فما بين إجماليّه وعمولته
+             * وصافيه سعرٌ متّفقٌ عليه (#278) أو ضريبةٌ أُخرجت قبل العمولة (#272) — يُقرأ كما حُفظ، صفرٌ لغيرهما.
+             */
+            $adjust = $l->agreed_price === null ? 0.0 : round($part['gross'] - Baisa::toMoney(BoutiqueMoney::gross($part['quantity'], (float) $l->agreed_price)), 3);
+            $lineVat = round($part['gross'] - $adjust - $part['commission'] - $part['net'], 3);
+            $adjustment += $adjust;
+            $vat += $lineVat;
+            $invoiceRule = $invoiceRule || $adjust != 0.0 || $lineVat != 0.0;
             $gross += $part['gross'];
             $commission += $part['commission'];
             $quantity += $part['quantity'];
@@ -707,15 +721,15 @@ final class Boutiques
             'quantity' => round($quantity, 3),
             'gross' => round($gross, 3),
             'commission' => round($commission, 3),
-            'net' => round($gross - $commission - $vat, 3),
+            'net' => round($gross - $adjustment - $commission - $vat, 3),
             'lines_count' => count($lines),
             'components' => $components,
-            'payable' => round($gross - $commission - $vat + $components['net'], 3),
+            'payable' => round($gross - $adjustment - $commission - $vat + $components['net'], 3),
             // وما صدرت فواتيرُه ولم يكتمل تحصيلُها — خبرٌ لا يُجمع: لا تحمله ورقةٌ بعد
             'awaiting' => BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::awaiting($businessId, $boutiqueId)),
             // وما حملته ورقةٌ ثمّ أُلغي تحصيلُ فاتورته — يُراجَع بيد
             'reopened' => BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::reopened($businessId, $boutiqueId)),
-        ] + ($ruled === [] ? [] : ['vat' => round($vat, 3)]);
+        ] + ($ruled === [] && ! $invoiceRule ? [] : ['vat' => round($vat, 3), 'adjustment' => round($adjustment, 3)]);
     }
 
     /** القرار 2 (ب): كلُّ بندٍ إلى أقرب بيسة ثمّ جمعُ بيساتٍ صحيحة (`BoutiqueMoney`) */
@@ -1044,7 +1058,7 @@ final class Boutiques
                 'adjustment' => $statement['adjustment'] ?? 0,
                 'vat' => $statement['vat'] ?? 0,
                 // وهي تقرأ التحصيل: بها وحدها يُحمل بندُ سياسةٍ وقطعتُه (القادحان في هجرة السياسة)
-                'reads_collection' => true,
+                'reads_collection' => BoutiquePolicy::used((int) $business->id),
                 'commission' => $statement['commission'],
                 'net' => $statement['net'],
                 'lines_count' => $statement['lines_count'],

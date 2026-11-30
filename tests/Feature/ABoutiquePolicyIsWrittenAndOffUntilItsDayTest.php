@@ -100,6 +100,9 @@ class ABoutiquePolicyIsWrittenAndOffUntilItsDayTest extends TestCase
     private function on(string $from = '2027-02-01'): void
     {
         $this->policyOn((int) $this->shop->id, BoutiqueSwitches::AGREED_PRICE, since: $from);
+        // وهذه الاختباراتُ تقيس السعرَ المتّفق عليه في كلّ باب، ومنها فاتورةُ العميل: فمستحقُّها مشغّلٌ معها
+        // (مفتاحٌ مستقلّ؛ والسعرُ المتّفق عليه وحده بلا مستحقّ الفواتير في تركيبات المفاتيح)
+        $this->policyOn((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES);
     }
 
     private function agree(float $price = 12, string $from = '2027-02-01', ?string $to = null): void

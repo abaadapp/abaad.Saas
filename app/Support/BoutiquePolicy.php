@@ -37,6 +37,20 @@ final class BoutiquePolicy
     /** بندٌ بيع بالسياسة: تنتظر حصّتُه تحصيلَ بيعه */
     public const COLLECTED = 'collected';
 
+    /**
+     * أقرأ هذا المتجرُ السياسةَ قطّ؟ — مشغّلةٌ الآن، أو بيع بها بندٌ أو قطعةٌ ما زالا في دفتره.
+     *
+     * وورقةٌ تصدر لمتجرٍ لم يقرأها قطّ تُكتب كما في main حرفًا (`Boutiques::write`). وما بيع بها
+     * وهي مشغّلة تحمله ورقتُه ولو أُطفئت بعده: البندُ يحفظ سياستَه.
+     */
+    public static function used(int $businessId): bool
+    {
+        return self::on($businessId)
+            || DB::table('order_items')->whereNotNull('boutique_policy')
+                ->whereIn('order_id', Order::where('business_id', $businessId)->select('id'))->exists()
+            || DB::table('boutique_component_dues')->where('business_id', $businessId)->where('waits', true)->exists();
+    }
+
     /** أتسري السياسةُ على هذا المتجر في هذا الوقت؟ */
     public static function on(int $businessId, ?Carbon $at = null): bool
     {

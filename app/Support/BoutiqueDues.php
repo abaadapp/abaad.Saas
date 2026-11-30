@@ -660,7 +660,9 @@ class BoutiqueDues
                 __('سداد قطع بوتيك :name — ورقة :number', ['name' => (string) $s->boutique?->name, 'number' => $s->number]), $at, $entry) : null;
 
             // وقرأ ما عُلّق منها: بغيره تردّ قاعدةُ البيانات سدادَ قطعٍ تنتظر التحصيل (`boutique_sheet_pieces_holds_are_read`)
-            $s->update(['components_paid_at' => $at, 'components_method' => $method, 'transaction_id' => $row?->id, 'components_read_at' => now()]);
+            // وختمُ «قرأتُ ما عُلّق من قطعها» لمتجرٍ استعمل السياسة وحده (`BoutiquePolicy::used`) — وغيرُه يُكتب كما في main
+            $s->update(['components_paid_at' => $at, 'components_method' => $method, 'transaction_id' => $row?->id]
+                + (BoutiquePolicy::used((int) $s->business_id) ? ['components_read_at' => now()] : []));
             BoutiqueHolds::withholdPieces($s);
         });
     }

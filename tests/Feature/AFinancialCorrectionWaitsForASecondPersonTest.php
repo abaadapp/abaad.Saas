@@ -27,6 +27,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -49,6 +50,7 @@ use Tests\TestCase;
 class AFinancialCorrectionWaitsForASecondPersonTest extends TestCase
 {
     use RefreshDatabase;
+    use TurnsOnAccountingPolicies;
 
     private Business $shop;
 
@@ -82,6 +84,9 @@ class AFinancialCorrectionWaitsForASecondPersonTest extends TestCase
         $this->ministry = Customer::create([
             'business_id' => $this->shop->id, 'name' => 'وزارة الثقافة', 'phone' => '91234567', 'allow_credit_sales' => true,
         ]);
+
+        // تصحيحُ الفواتير سياسةٌ مطفأةٌ افتراضًا — يختبرها هذا الملفُّ مشغّلة
+        $this->turnOnPolicy(\App\Models\Business::pluck('id')->all(), \App\Support\CustomerInvoiceEdits::POLICY);
     }
 
     protected function tearDown(): void

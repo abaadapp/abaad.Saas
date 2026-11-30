@@ -27,7 +27,8 @@ use Tests\TestCase;
  * ‏صفوفُ مال البوتيكات مطفأةٌ (`BoutiqueSwitches::CASH_ROWS`، وهي كذلك لكلّ متجرٍ يومَ النشر):
  * متجرٌ يُؤوي بوتيكات يكتب ما يكتبه main عمودًا عمودًا.
  *
- * البيعُ، وتصحيحُ بندٍ قبل ورقته، وإصدارُ الورقة وسدادُها، وسدادُ قطع الباقة — ثمّ يُقرأ كلُّ صفٍّ
+ * البيعُ، وتصحيحُ بندٍ قبل ورقته، وفاتورةُ عميلٍ بباقةٍ وصنفِ بوتيكٍ تُحصَّل ويُكتب عليها إشعار، وإصدارُ
+ * الورقة وسدادُها، وسدادُ قطع الباقة — ثمّ يُقرأ كلُّ صفٍّ
  * كتبته في الجداول التي تمسّها السلسلة، بكلّ أعمدته. والمرجعُ ملفٌّ كُتب على main
  * (`FIGURES_WRITE=1`): عمودٌ واحدٌ يختلف يُسقط الاختبار. وما زادته السلسلةُ من أعمدةٍ يبقى فارغًا.
  *
@@ -41,7 +42,8 @@ class TheBoutiqueCashStaysAsOnMainWhileItsKeyIsOffTest extends TestCase
     private const FIXTURE = 'tests/Feature/fixtures/a-boutique-shop-with-its-cash-rows-off.json';
 
     /** الجداولُ التي تكتب فيها السلسلةُ عند سداد البوتيك وتصحيح بنده */
-    private const TABLES = ['transactions', 'order_edits', 'boutique_settlements', 'boutique_component_dues', 'expenses', 'journal_entries'];
+    private const TABLES = ['transactions', 'order_edits', 'boutique_settlements', 'boutique_component_dues', 'expenses', 'journal_entries',
+        'customer_invoices', 'customer_invoice_items', 'customer_payments', 'customer_payment_allocations', 'customer_credit_notes'];
 
     private Business $shop;
 
@@ -113,6 +115,15 @@ class TheBoutiqueCashStaysAsOnMainWhileItsKeyIsOffTest extends TestCase
         Carbon::setTestNow('2027-02-10 11:00:00');
         $item = OrderItem::where('order_id', $two->id)->firstOrFail();
         OrderCorrection::setQuantity($two->fresh(), $item, 1, 'نقص', 'refunded', 'نقدي');
+
+        // وفاتورةُ عميلٍ بباقةٍ فيها قطعةُ بوتيك وبصنف بوتيكٍ منفرد: تُصدَر وتُحصَّل ويُكتب عليها إشعارُ إرجاع
+        $company = \App\Models\Customer::create(['language' => 'ar', 'business_id' => $this->shop->id, 'name' => 'شركة', 'allow_credit_sales' => true]);
+        $invoice = \App\Support\CustomerInvoices::issue(\App\Support\CustomerInvoices::create($this->shop->id, $company, ['issued_at' => '2027-02-10'], [
+            ['product_id' => $this->bundle->id, 'description' => 'باقة', 'quantity' => 1, 'unit_price' => 60],
+            ['product_id' => $this->ring->id, 'description' => 'خاتم', 'quantity' => 1, 'unit_price' => 12],
+        ], $this->owner->id), $this->owner->id);
+        \App\Support\CustomerPayments::record($this->shop->id, $company, 72, ['method' => 'نقدي'], [$invoice->id => 72], $this->owner->id);
+        \App\Support\CustomerInvoices::creditNote($invoice->fresh(), 5.0, 0.0, 'أُعيد', $this->owner->id, basis: 'return');
 
         // الورقةُ وسدادُها، وقطعُ الباقة وسدادُها
         Carbon::setTestNow('2027-03-02 10:00:00');

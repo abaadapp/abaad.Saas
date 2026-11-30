@@ -32,8 +32,8 @@ use Tests\TestCase;
  * كتبته في الجداول التي تمسّها السلسلة، بكلّ أعمدته. والمرجعُ ملفٌّ كُتب على main
  * (`FIGURES_WRITE=1`): عمودٌ واحدٌ يختلف يُسقط الاختبار. وما زادته السلسلةُ من أعمدةٍ يبقى فارغًا.
  *
- * والمعرّفاتُ تُقرأ «موجودٌ أم لا» — لا أرقامُها: PostgreSQL لا تبدأ العدَّ من واحدٍ في كلّ اختبار.
- * والأرقامُ بثلاث منازل على المحرّكين.
+ * والمعرّفاتُ تُقرأ بترتيبها في جداولها — لا أرقامُها: PostgreSQL لا تبدأ العدَّ من واحدٍ في كلّ اختبار،
+ * والترتيبُ يُبقي «أيُّ صفٍّ يسمّي أيَّ صفّ» مقارَنًا. والصفوفُ صفًّا صفًّا بترتيب معرّفاتها، والأرقامُ بثلاث منازل.
  */
 class TheBoutiqueCashStaysAsOnMainWhileItsKeyIsOffTest extends TestCase
 {
@@ -169,24 +169,64 @@ class TheBoutiqueCashStaysAsOnMainWhileItsKeyIsOffTest extends TestCase
             } elseif (Schema::hasColumn($table, 'business_id')) {
                 $query->where('business_id', $bid);
             }
-            $out[$table] = $query->get()->map(fn ($r) => $this->normal((array) $r))->all();
+            $out[$table] = $query->get()->map(fn ($r) => $this->normal($table, (array) $r))->all();
         }
 
         return $out;
     }
 
-    /** المعرّفُ «موجودٌ أم لا»، والمبلغُ بالبيسة، والوقتُ نصٌّ إلى الثانية */
-    private function normal(array $row): array
+    /** @var array<string, array<int, int>> ترتيبُ كلّ معرّفٍ في جدوله — يُحسب مرّةً لكلّ جدول */
+    private array $ranks = [];
+
+    /**
+     * ‏المعرّفُ بترتيبه في جدوله (الأوّلُ ١، والثاني ٢…) — لا برقمه: PostgreSQL لا تبدأ العدَّ من واحدٍ في
+     * كلّ اختبار، والترتيبُ واحدٌ على المحرّكين، فيبقى «أيُّ صفٍّ يسمّي أيَّ صفّ» مقارَنًا. وما لا يُعرف
+     * جدولُه يُقرأ «موجودٌ أم لا».
+     */
+    private function rank(?string $table, mixed $id): mixed
+    {
+        if ($id === null) {
+            return null;
+        }
+        if ($table === null || ! Schema::hasTable($table)) {
+            return true;
+        }
+        $this->ranks[$table] ??= array_flip(array_map('intval', DB::table($table)->orderBy('id')->pluck('id')->all()));
+
+        return isset($this->ranks[$table][(int) $id]) ? '#'.($this->ranks[$table][(int) $id] + 1) : 'missing';
+    }
+
+    /** جدولُ ما يسمّيه العمود */
+    private function target(string $table, string $column, array $row): ?string
+    {
+        if (in_array($column, ['reverses_id', 'split_from_id'], true)) {
+            return $table;
+        }
+        if (in_array($column, ['created_by', 'closed_by', 'decided_by', 'approved_by'], true)) {
+            return 'users';
+        }
+        if ($column === 'sourceable_id') {
+            $type = $row['sourceable_type'] ?? null;
+
+            return is_string($type) && class_exists($type) ? (new $type)->getTable() : null;
+        }
+        $base = substr($column, 0, -3);
+
+        return ['boutique_item' => 'order_items'][$base] ?? \Illuminate\Support\Str::plural($base);
+    }
+
+    /** المعرّفُ بترتيبه، والمبلغُ بثلاث منازل، والوقتُ نصٌّ إلى الثانية */
+    private function normal(string $table, array $row): array
     {
         unset($row['id']);
         foreach ($row as $k => $v) {
             if ($k === 'business_id') {
                 unset($row[$k]);
-            } elseif (str_ends_with($k, '_id') || $k === 'reverses') {
-                $row[$k] = $v !== null;
+            } elseif (str_ends_with($k, '_id') || in_array($k, ['reverses', 'created_by', 'closed_by', 'decided_by', 'approved_by'], true)) {
+                $row[$k] = $this->rank($this->target($table, $k, $row), $v);
             } elseif (str_ends_with($k, '_key') && is_string($v)) {
-                // ومفتاحٌ يحمل معرّفَ صفّ (`i3:r1`) يُقرأ بلا رقمه: رقمُ الصفّ يتغيّر بين المحرّكين
-                $row[$k] = preg_replace('/\d+/', '#', $v);
+                // ومفتاحٌ يحمل معرّفاتِ صفوف (`i3:r1`: بندُ طلبٍ وسطرُ وصفة) يُقرأ بترتيبها في جداولها
+                $row[$k] = preg_replace_callback('/([a-z])(\d+)/', fn ($m) => $m[1].$this->rank(['i' => 'order_items', 'r' => 'recipe_items', 's' => 'addons', 'a' => 'addons', 'p' => 'boutique_invoice_lines'][$m[1]] ?? null, (int) $m[2]), $v);
             } elseif (is_bool($v) || is_int($v) || is_float($v) || (is_string($v) && is_numeric($v))) {
                 // رقمٌ بثلاث منازل على المحرّكين: SQLite تقرأ ١٢ عددًا صحيحًا وPostgreSQL «12.000»، والمنطقيُّ ١ أو صفر
                 $row[$k] = number_format((float) $v, 3, '.', '');

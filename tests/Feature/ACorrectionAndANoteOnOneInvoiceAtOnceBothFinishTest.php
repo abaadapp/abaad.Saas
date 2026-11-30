@@ -9,11 +9,13 @@ use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceRevision;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoices;
 use App\Support\Ledger;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -27,7 +29,7 @@ use Tests\TestCase;
  */
 class ACorrectionAndANoteOnOneInvoiceAtOnceBothFinishTest extends TestCase
 {
-    use DatabaseTruncation;
+    use DatabaseTruncation, TurnsOnAccountingPolicies;
 
     private Business $shop;
 
@@ -66,6 +68,8 @@ class ACorrectionAndANoteOnOneInvoiceAtOnceBothFinishTest extends TestCase
             'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط',
         ]);
         $this->ministry = Customer::create(['business_id' => $this->shop->id, 'name' => 'وزارة', 'phone' => '92222222', 'allow_credit_sales' => true]);
+        // التصحيحُ خلف سياسته: صفُّها في القاعدة تراه اليدان، وإتاحتُها في السجلّ تُقال في كلّ عمليّة
+        $this->turnOnPolicy($this->shop->id, CustomerInvoiceEdits::POLICY);
     }
 
     /** عمليّةٌ مستقلّة: تُقلع التطبيق، وتنتظر اللحظة، ثمّ تُنفّذ `$body` — و`$ids` بين يديها */
@@ -133,6 +137,10 @@ PHP);
         $correct = <<<'PHP'
 // يدُ التصحيح تمسك ما تمسكه ثمّ تتمهّل قبل أن تكتب تعديلَها وتطلب إشعارَها
 App\Models\CustomerInvoiceRevision::creating(function () { usleep(1000000); });
+// وهذه عمليّةٌ مستقلّة لا ترث سجلَّ الاختبار البديل: تُتاح فيها السياسةُ كما أُتيحت فيه
+$policies = App\Support\AccountingPolicies::registry();
+$policies[App\Support\CustomerInvoiceEdits::POLICY]['available'] = true;
+App\Support\AccountingPolicies::fake($policies);
 $invoice = App\Models\CustomerInvoice::findOrFail($ids['invoice']);
 try {
     App\Support\CustomerInvoiceEdits::apply($invoice, [

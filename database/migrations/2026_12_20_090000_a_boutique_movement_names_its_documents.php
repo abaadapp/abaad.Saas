@@ -40,6 +40,9 @@ return new class extends Migration
             'boutique_settlements.transaction_id' => DB::table('boutique_settlements')->whereNotNull('transaction_id')->count(),
             'boutique_return_recoveries.transaction_id' => DB::table('boutique_return_recoveries')->whereNotNull('transaction_id')->count(),
             'order_edits.boutique_share' => DB::table('order_edits')->whereNotNull('boutique_share')->count(),
+            // وكلُّ عمودٍ يُسقطه — لا عمودُ المبلغ وحده: أثرُ التصحيح يُعرف ببوتيكه وبنده أيضًا
+            'order_edits.boutique_id' => DB::table('order_edits')->whereNotNull('boutique_id')->count(),
+            'order_edits.boutique_item_id' => DB::table('order_edits')->whereNotNull('boutique_item_id')->count(),
         ]);
 
         if ($held !== []) {

@@ -346,8 +346,12 @@ class CustomerInvoiceController extends Controller
                 'mayEdit' => CustomerInvoiceEdits::mayOpen(auth()->user(), $invoice) && CustomerInvoiceEdits::on((int) $invoice->business_id),
                 'revisions' => $this->revisionsOf($invoice),
             ] : []),
-            // وطلباتُ التصحيح الماليّ على الورقة — حين يُشعل صاحبُ النشاط الاعتمادَ الثنائيّ
-            'corrections' => $this->correctionsOf($invoice),
+            /*
+             * وطلباتُ التصحيح الماليّ على الورقة — حين يُشعل صاحبُ النشاط الاعتمادَ الثنائيّ، أو بقي
+             * عليها طلبٌ منه بعد إطفائه. ومطفأً ولا طلب: لا يُرسل المفتاحُ — صفحةُ main حرفًا.
+             */
+            ...(($corrections = $this->correctionsOf($invoice)) !== [] || FinancialCorrections::required((int) $invoice->business_id)
+                ? ['corrections' => $corrections] : []),
             'invoice' => $this->row($invoice) + [
                 ...($shown ? [
                     'revision' => (int) $invoice->revision,

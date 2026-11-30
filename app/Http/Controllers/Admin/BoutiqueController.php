@@ -283,9 +283,8 @@ class BoutiqueController extends Controller
     public function movements(Request $request, int $id)
     {
         $business = $this->shop();
-        // شاشةٌ خلف سياستها: مطفأةً لا وجودَ لها (٤٠٤)، ومشغّلةً لمن مُنح فعلَها باسمه (`BOUTIQUE_MOVEMENTS_VIEW`)
+        // فعلُها يُسأل أوّلًا على مساره (`may:`، ٤٠٣ كسائر أبواب القسم) — ثمّ سياستُها: مطفأةً لا وجودَ لها (٤٠٤)
         abort_unless(BoutiqueMovements::writesCash((int) $business->id), 404);
-        abort_unless((bool) auth()->user()?->may(\App\Support\Permissions::BOUTIQUE_MOVEMENTS_VIEW), 403);
         $this->money();
         $boutique = $this->find($id);
 
@@ -319,9 +318,8 @@ class BoutiqueController extends Controller
     public function salesInvoice(int $invoice)
     {
         $business = $this->salesShop();
-        // نافذةُ فاتورة العميل في قسم المبيعات: خلف مستحقّ بنود الفاتورة (#271)، ولمن سُمّي لها
+        // فعلُها يُسأل أوّلًا على مساره (`may:`، ٤٠٣) — ثمّ سياستُها: مستحقُّ بنود الفاتورة (#271)، وإلّا فلا وجودَ لها (٤٠٤)
         abort_unless(BoutiqueInvoiceDues::used((int) $business->id), 404);
-        abort_unless((bool) auth()->user()?->may(\App\Support\Permissions::BOUTIQUE_INVOICE_MONEY), 403);
         $canOpen = (bool) auth()->user()?->allows('orders');
         $data = BoutiqueSales::customerInvoice((int) $business->id, $invoice, $canOpen);
         abort_if($data === null, 404);
@@ -500,9 +498,8 @@ class BoutiqueController extends Controller
 
     private function hold(Business $business, Boutique $boutique, int $hold): BoutiqueSheetHold
     {
-        // بابٌ خلف سياسته: لا وجودَ له لمتجرٍ لم يُكتب فيه معلّق (٤٠٤)، ولمن لم يُسمَّ له (٤٠٣)
+        // فعلُه يُسأل أوّلًا على مساره (`may:`، ٤٠٣) — ثمّ سياستُه: لا وجودَ له لمتجرٍ لم يُكتب فيه معلّق (٤٠٤)
         abort_unless(BoutiqueHolds::reachable((int) $business->id), 404);
-        abort_unless((bool) auth()->user()?->may(\App\Support\Permissions::BOUTIQUE_HOLDS), 403);
 
         return BoutiqueSheetHold::where('business_id', $business->id)->where('boutique_id', $boutique->id)->findOrFail($hold);
     }

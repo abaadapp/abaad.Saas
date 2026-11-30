@@ -564,7 +564,14 @@ class AnInvoiceOwesTheBoutiquePiecesInsideItsBundlesTest extends TestCase
         $seller = User::create(['business_id' => $this->shop->id, 'name' => 'بائع', 'email' => 's@pieces.om', 'password' => bcrypt('x'), 'role' => 'sales', 'status' => 'نشط']);
         $sold = $this->actingAs($seller)->get(route('admin.customerInvoices.show', $i->id))->assertOk()->viewData('page')['props'];
         $this->assertSame([], $sold['boutiqueShares']);
-        $this->assertStringNotContainsString('15', json_encode($sold['boutiquePieces']));
+        // ولا مالَ في قطعه: لا حقلَ يحمل ثمنَها (15) — والمعرّفاتُ أرقامُ صفوفٍ قد تحمل «15» على PostgreSQL، فلا يُبحث في نصّها
+        $this->assertNotEmpty($sold['boutiquePieces']);
+        foreach ($sold['boutiquePieces'] as $piece) {
+            $this->assertSame(0.0, (float) $piece['each'], 'ثمنُ القطعة للبائع');
+            foreach (array_diff_key($piece, array_flip(['key', 'item_id'])) as $field => $value) {
+                $this->assertNotEquals(15.0, is_numeric($value) ? (float) $value : $value, "حقلُ {$field} يحمل ثمنَ القطعة");
+            }
+        }
     }
 
     /** بندُ الباقة ليس صنفًا منفردًا: مفتاحُه في الإشعار لا يُنقص قطعتَها */

@@ -36,23 +36,7 @@ use Tests\TestCase;
  */
 class ABoutiquePieceBackOnTheShelfAndASaleAtOnceBothFinishTest extends TestCase
 {
-    use DatabaseTruncation, TurnsOnAccountingPolicies {
-        DatabaseTruncation::truncateDatabaseTables as private truncateForTheRace;
-    }
-
-    /**
-     * والتفريغُ على PostgreSQL وحدها — وعلى SQLite يُتخطّى الاختبارُ قبل أن يمسّ القاعدة.
-     *
-     * فإن كان أوّلَ ما يجري في عمليّةٍ على SQLite في الذاكرة هاجرَ قاعدةً لا تُحفظ، وأعلنها
-     * مهاجَرةً (`RefreshDatabaseState::$migrated`) — فيبدأ كلُّ اختبار `RefreshDatabase` بعده
-     * في العمليّة نفسِها بقاعدةٍ فارغة: «no such table».
-     */
-    protected function truncateDatabaseTables(): void
-    {
-        if (DB::connection()->getDriverName() === 'pgsql') {
-            $this->truncateForTheRace();
-        }
-    }
+    use DatabaseTruncation, TurnsOnAccountingPolicies;
 
     protected function tearDown(): void
     {

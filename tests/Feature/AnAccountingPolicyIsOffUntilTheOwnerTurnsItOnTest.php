@@ -334,6 +334,36 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
         $this->assertDoesNotMatchRegularExpression('/\b(env|config)\s*\(/', $source);
     }
 
+    public function test_the_test_registry_opens_nothing_outside_the_testing_environment(): void
+    {
+        $before = AccountingPolicies::registry();
+
+        // على الإنتاج ومحلّيًّا وفي أيّ بيئةٍ غير الاختبار: لا يُفتح سجلٌّ بديل — من tinker ولا من كود
+        try {
+            foreach (['production', 'local', 'staging'] as $env) {
+                $this->app['env'] = $env;
+                foreach ([['delta' => ['label' => 'دال', 'warning' => 'دال', 'available' => true]], null] as $registry) {
+                    try {
+                        AccountingPolicies::fake($registry);
+                        $this->fail('فُتح سجلٌّ بديلٌ في بيئة '.$env);
+                    } catch (LogicException $e) {
+                        $this->assertSame('AccountingPolicies::fake للاختبارات وحدها.', $e->getMessage());
+                    }
+                }
+                $this->assertSame($before, AccountingPolicies::registry(), 'تغيّر السجلُّ في بيئة '.$env);
+                $this->assertFalse(AccountingPolicies::available('delta'));
+            }
+        } finally {
+            $this->app['env'] = 'testing';
+        }
+
+        // ولا يستعمله كودُ التطبيق: لا ذكرَ له خارج صنفه
+        $callers = collect(\Illuminate\Support\Facades\File::allFiles(app_path()))
+            ->filter(fn ($f) => str_contains((string) file_get_contents($f->getPathname()), 'AccountingPolicies::fake'))
+            ->map(fn ($f) => $f->getRelativePathname())->values()->all();
+        $this->assertSame(['Support/AccountingPolicies.php'], $callers);
+    }
+
     public function test_an_unknown_key_is_a_programming_error_and_a_404_at_the_door(): void
     {
         $this->toggle('nope', true)->assertNotFound();

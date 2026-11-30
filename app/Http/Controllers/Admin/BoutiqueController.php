@@ -161,8 +161,9 @@ class BoutiqueController extends Controller
                 'returns_terms_ref' => $seesMoney ? $boutique->returns_terms_ref : null,
             ],
             'canSeeMoney' => $seesMoney,
-            // وحركاتُ البوتيك: سياستُها مشغّلةٌ ولقارئها فعلُها باسمه — وإلّا فلا لوحةَ تُرسم
-            'canSeeMovements' => $seesMoney && BoutiqueMovements::writesCash((int) $boutique->business_id) && (bool) $user?->may(\App\Support\Permissions::BOUTIQUE_MOVEMENTS_VIEW),
+            // وحركاتُ البوتيك: لا مفتاحَ في الصفحة والسياسةُ مطفأة — كما في main؛ ومشغّلةً لقارئها بفعله وحده
+            ...(BoutiqueMovements::writesCash((int) $boutique->business_id)
+                ? ['canSeeMovements' => $seesMoney && (bool) $user?->may(\App\Support\Permissions::BOUTIQUE_MOVEMENTS_VIEW)] : []),
             'canIssue' => BoutiqueAccess::issue($user),
             'canPay' => BoutiqueAccess::pay($user),
             'statement' => $statement,

@@ -27,6 +27,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Tests\Support\InvoiceDuesOn;
 use Tests\TestCase;
 
 /**
@@ -43,7 +44,7 @@ use Tests\TestCase;
  */
 class ARefusedAfterSheetReturnWritesNothingTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, InvoiceDuesOn;
 
     private Business $shop;
 

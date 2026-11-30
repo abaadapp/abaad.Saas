@@ -487,6 +487,254 @@ final class BoutiqueSales
      */
     public static function summary(int $businessId, array $f): array
     {
+        // القرار 2: ملخّصٌ بقاعدةٍ واحدة على البند لمتجرٍ شغّلها وحده — وإلّا فقواعدُ main الثلاث ومطابقتُها كما هي
+        return BoutiqueSwitches::on($businessId, BoutiqueSwitches::LINE_ROUNDING)
+            ? self::summaryByLine($businessId, $f)
+            : self::summaryAsMain($businessId, $f);
+    }
+
+    /** قواعدُ main: الصفُّ بالبيسة، والتقريرُ يقرّب مجموعَه مرّةً، والورقةُ تقرّب الصنف — ومطابقتُها تُعرض (`rounding`) */
+    private static function summaryAsMain(int $businessId, array $f): array
+    {
+        [$from, $to] = self::bounds($f['period']);
+        $boutiques = Boutique::where('business_id', $businessId)
+            ->when($f['boutique'] !== null, fn ($q) => $q->whereKey($f['boutique']))
+            ->orderBy('id')->get();
+        $ids = $boutiques->pluck('id')->map(fn ($id) => (int) $id)->all();
+
+        /*
+         * ── المنفرد: البنودُ نفسُها التي يقرؤها النظام (`Boutiques::soldLines`)،
+         * محسوبةً بالبيسة لكلّ بند (القاعدة أعلاه) في القاعدة نفسها — بلا تحميل
+         * البنود. وبجانبها ما تقوله دالّتا النظام لنفس الشهر، ليُرى الفرقُ لا ليُخفى:
+         * تقريرُ المبيعات (`soldTotals`) يقرّب المجموعَ مرّةً، وورقةُ التسوية
+         * (`statement`) تقرّب كلَّ صنفٍ بكسرٍ عائم.
+         */
+        $lineB = 'CAST(ROUND(order_items.total * 1000) AS BIGINT)';
+        $commissionB = '('.$lineB.' * CAST(ROUND(COALESCE(order_items.boutique_rate, 0) * 100) AS BIGINT) + 5000) / 10000';
+        $grossB = 0;
+        $commB = 0;
+        $pendingNetB = 0;
+        $reportCommB = 0;
+        $quantity = 0.0;
+        $lines = 0;
+        // استعلامٌ واحد لكلّ البوتيكات — لا اثنان لكلّ بوتيك
+        $sold = Order::where('business_id', $businessId)->sold()->whereBetween('ordered_at', [$from, $to])->select('id');
+        $perBoutique = $ids === [] ? collect() : DB::table('order_items')->whereIn('order_items.boutique_id', $ids)
+            ->whereIn('order_items.order_id', $sold)
+            ->groupBy('order_items.boutique_id')
+            ->selectRaw('order_items.boutique_id')
+            ->selectRaw("COALESCE(SUM($lineB), 0) as gross_b")
+            ->selectRaw("COALESCE(SUM($commissionB), 0) as commission_b")
+            ->selectRaw("COALESCE(SUM(CASE WHEN order_items.boutique_settlement_id IS NULL THEN $lineB - ($commissionB) ELSE 0 END), 0) as pending_net_b")
+            // وما تقوله `Boutiques::soldTotals` لهذا البوتيك: المجموعُ مرّةً ثمّ التقريب
+            ->selectRaw('COALESCE(SUM(order_items.total * COALESCE(order_items.boutique_rate, 0) / 100.0), 0) as report_commission')
+            ->selectRaw('COALESCE(SUM(order_items.quantity), 0) as quantity')
+            ->selectRaw('COUNT(*) as line_count')
+            ->get();
+        foreach ($perBoutique as $row) {
+            $grossB += (int) $row->gross_b;
+            $commB += (int) $row->commission_b;
+            $pendingNetB += (int) $row->pending_net_b;
+            $quantity = round($quantity + (float) $row->quantity, 3);
+            $lines += (int) $row->line_count;
+            $reportCommB += self::baisa(round((float) $row->report_commission, 3));
+        }
+        $standalone = [
+            'gross' => self::money($grossB),
+            'commission' => self::money($commB),
+            'net' => self::money($grossB - $commB),
+            'quantity' => $quantity,
+            'lines' => $lines,
+        ];
+
+        $standalone['orders'] = $ids === [] ? 0 : (int) OrderItem::whereIn('order_id', $sold)
+            ->whereIn('boutique_id', $ids)->distinct()->count('order_id');
+        /*
+         * فواتيرُ الشهر التي فيها ضريبةٌ وبندُ بوتيك: عمولتُها من مبلغ البند كما
+         * سُجّل — شاملًا الضريبة إن كانت الأسعارُ شاملة. سياسةٌ قائمة لم تُعتمد
+         * بعد، فتُقال على الشاشة ولا تُغيَّر هنا.
+         */
+        $standalone['taxed_orders'] = $ids === [] ? 0 : (int) OrderItem::whereIn('order_id', (clone $sold)->where('tax', '>', 0))
+            ->whereIn('boutique_id', $ids)->distinct()->count('order_id');
+
+        // ── القطع: ما بقي مستحقًّا في شهر استحقاقه — المستحقُّ وعكسُه يتقاصّان
+        $dues = BoutiqueComponentDue::where('business_id', $businessId)->whereIn('boutique_id', $ids ?: [0])
+            ->whereIn('kind', [BoutiqueComponentDue::DUE, BoutiqueComponentDue::REVERSAL])
+            ->whereBetween('period_at', [$from, $to])
+            ->groupBy('source')->selectRaw('source, SUM(amount) as amount, SUM(quantity) as quantity')
+            ->get()->keyBy('source');
+        $bundle = round((float) ($dues[BoutiqueComponentDue::RECIPE]->amount ?? 0), 3);
+        $addon = round((float) ($dues[BoutiqueComponentDue::ADDON]->amount ?? 0), 3);
+
+        $components = [
+            'bundle' => $bundle,
+            'addon' => $addon,
+            'due' => round($bundle + $addon, 3),
+            'quantity' => round((float) $dues->sum('quantity'), 3),
+        ];
+
+        // ── منتجاتُ المتجر التي دخلتها قطعُ هذا البوتيك — كلُّ بندٍ مرّةً واحدة
+        $parents = BoutiqueComponentDue::where('business_id', $businessId)->whereIn('boutique_id', $ids ?: [0])
+            ->whereIn('kind', [BoutiqueComponentDue::DUE, BoutiqueComponentDue::REVERSAL])
+            ->whereIn('order_id', $sold)->whereNotNull('order_item_id')
+            ->distinct()->pluck('order_item_id');
+        $revenue = round((float) OrderItem::whereIn('id', $parents)->sum(DB::raw('total + COALESCE(addons_total, 0)')), 3);
+        // وما على البند لكلّ البوتيكات — لا لهذا وحده: الباقي للمتجر بعدها كلِّها
+        $allDues = round((float) BoutiqueComponentDue::whereIn('order_item_id', $parents)
+            ->whereIn('kind', [BoutiqueComponentDue::DUE, BoutiqueComponentDue::REVERSAL])->sum('amount'), 3);
+
+        $bundles = [
+            'lines' => $parents->count(),
+            'revenue' => $revenue,
+            'boutiques_due' => $allDues,
+            'shop_remaining' => round($revenue - $allDues, 3),
+        ];
+
+        // ── التسوية: أوراقُ الشهر بما حملته، وما ينتظر ورقة
+        $sheets = BoutiqueSettlement::where('business_id', $businessId)->whereIn('boutique_id', $ids ?: [0])
+            ->where('kind', BoutiqueSettlement::SETTLEMENT)->where('period', $f['period'])
+            ->with('expense')->get();
+
+        // ما خُفّض من كلّ ورقةٍ بمرتجعٍ أو مقاصّة — استعلامان للشهر لا اثنان لكلّ ورقة (`BoutiqueReturns::reductions`)
+        $sheetIds = $sheets->pluck('id');
+        $reductions = BoutiqueReturn::whereIn('boutique_settlement_id', $sheetIds)->where('status', BoutiqueReturn::REDUCED)
+            ->groupBy('boutique_settlement_id')->selectRaw('boutique_settlement_id, SUM(amount) as total')->pluck('total', 'boutique_settlement_id');
+        $offsets = BoutiqueReturnRecovery::whereIn('boutique_settlement_id', $sheetIds)->where('kind', BoutiqueReturnRecovery::OFFSET)
+            ->groupBy('boutique_settlement_id')->selectRaw('boutique_settlement_id, SUM(amount) as total')->pluck('total', 'boutique_settlement_id');
+        $payable = fn (BoutiqueSettlement $sheet) => max(0.0, round((float) $sheet->expense->amount
+            - round((float) ($reductions[$sheet->id] ?? 0) + (float) ($offsets[$sheet->id] ?? 0), 3), 3));
+
+        // وما سُدّدت ورقتُه دونه لأنّ تحصيلَه أُلغي: صدر ولم يُسدَّد (`BoutiqueHolds::owed`)
+        $withheld = BoutiqueHolds::owedOn($sheetIds);
+
+        $issued = 0.0;
+        $paid = 0.0;
+        $unpaid = 0.0;
+        foreach ($sheets as $s) {
+            $issued = round($issued + (float) $s->net + (float) $s->components_net, 3);
+
+            // جزءُ المنفرد بما يُسدَّد فعلًا بعد ما خُفّض منه بمرتجع (`BoutiqueReturns::payable`)
+            $part = (int) $s->lines_count === 0 || $s->expense === null ? 0.0 : $payable($s);
+            $standalonePaid = (int) $s->lines_count > 0 && $s->expense?->status === Expense::PAID;
+            if ($standalonePaid) {
+                $paid = round($paid + $part - ($withheld[$s->id] ?? 0.0), 3);
+                $unpaid = round($unpaid + ($withheld[$s->id] ?? 0.0), 3);
+            } else {
+                $unpaid = round($unpaid + $part, 3);
+            }
+
+            $componentsNet = round((float) $s->components_net, 3);
+            $s->components_paid_at !== null || (float) $s->components_due <= 0
+                ? $paid = round($paid + $componentsNet, 3)
+                : $unpaid = round($unpaid + $componentsNet, 3);
+        }
+
+        $pending = ['standalone' => 0.0, 'components' => 0.0, 'credit' => 0.0, 'total' => 0.0];
+        $sheetNetB = 0;
+        $nets = self::pendingNets($businessId, $ids, $sold);
+
+        // ── فواتيرُ العملاء بلا طلب: ما اكتمل تحصيلُه في الشهر، وما ينتظر تحصيلًا، وما أُلغي تحصيلُه بعد ورقته
+        $invoices = self::invoices($businessId, $ids, $from, $to);
+        $readyNets = $ids === [] ? collect() : BoutiqueInvoiceDues::ready($businessId, null, $f['period'])->toBase()
+            ->whereIn('boutique_invoice_lines.boutique_id', $ids)->groupBy('boutique_invoice_lines.boutique_id')
+            ->selectRaw('boutique_invoice_lines.boutique_id, SUM(boutique_invoice_lines.net - boutique_invoice_lines.returned_net) as net')->pluck('net', 'boutique_id');
+        foreach ($readyNets as $id => $net) {
+            $nets[(int) $id] = round(($nets[(int) $id] ?? 0.0) + (float) $net, 3);
+            // لقطةٌ بالبيسة: هي في القاعدتين رقمٌ واحد — فلا فرقَ تقريبٍ فيها
+            $pendingNetB += self::baisa($net);
+        }
+        /*
+         * جزءُ المكوّنات: من لا رصيدَ له فصافيه مستحقُّه مجمَّعًا — وهو ما تقوله
+         * `BoutiqueDues::statement` بلا رصيد. ومن له رصيدٌ (مقاصّةٌ من الأقدم) تُقرأ
+         * دالّتُها نفسُها له: حسابُها لا يُكرَّر هنا. والاختبارُ يقابل النوعين.
+         */
+        $dueByBoutique = $ids === [] ? collect() : BoutiqueComponentDue::where('business_id', $businessId)->whereIn('boutique_id', $ids)
+            ->whereNull('boutique_settlement_id')
+            ->whereIn('kind', [BoutiqueComponentDue::DUE, BoutiqueComponentDue::REVERSAL])
+            ->whereBetween('period_at', [$from, $to])
+            ->groupBy('boutique_id')->selectRaw('boutique_id, SUM(amount) as due')->pluck('due', 'boutique_id');
+        $withCredit = $ids === [] ? [] : BoutiqueComponentDue::where('business_id', $businessId)->whereIn('boutique_id', $ids)
+            ->where('kind', BoutiqueComponentDue::CREDIT)->distinct()->pluck('boutique_id')->map(fn ($id) => (int) $id)->flip()->all();
+        foreach ($boutiques as $b) {
+            $net = $nets[(int) $b->id] ?? 0.0;
+            $due = round((float) ($dueByBoutique[(int) $b->id] ?? 0), 3);
+            $part = isset($withCredit[(int) $b->id])
+                ? BoutiqueDues::statement($businessId, (int) $b->id, $f['period'])
+                : ['net' => $due, 'credit' => 0.0];
+            $sheetNetB += self::baisa($net);
+            $pending['standalone'] = round($pending['standalone'] + $net, 3);
+            $pending['components'] = round($pending['components'] + $part['net'], 3);
+            $pending['credit'] = round($pending['credit'] + $part['credit'], 3);
+            $pending['total'] = round($pending['total'] + $net + $part['net'], 3);
+        }
+
+        // ── المرتجعاتُ والأرصدة — بيوم وقوعها، منفصلةً عن المبيعات
+        $notes = BoutiqueReturn::where('business_id', $businessId)->whereIn('boutique_id', $ids ?: [0])
+            ->whereBetween('returned_at', [$from, $to])->get();
+        // و`+ 0.0` تمحو «−٠»: صفرٌ سالبٌ يُطبع «-0.000» في الشاشة
+        $credits = round(-(float) BoutiqueComponentDue::where('business_id', $businessId)->whereIn('boutique_id', $ids ?: [0])
+            ->where('kind', BoutiqueComponentDue::CREDIT)->whereBetween('period_at', [$from, $to])->sum('amount'), 3) + 0.0;
+        $cancelled = Order::where('business_id', $businessId)->where('is_held', false)
+            ->where('status', Order::CANCELLED)->whereBetween('ordered_at', [$from, $to])->select('id');
+        $cancelledGross = $ids === [] ? 0.0 : round((float) OrderItem::whereIn('order_id', $cancelled)
+            ->whereIn('boutique_id', $ids)->sum('total'), 3);
+
+        return [
+            'period' => $f['period'],
+            'boutique' => $f['boutique'],
+            'standalone' => $standalone,
+            // وفواتيرُ العملاء لمتجرٍ يقرؤها وحده (`BoutiqueInvoiceDues::used`) — ومن لم يُشعلها يرى ما في main
+            ...(BoutiqueInvoiceDues::used($businessId) ? ['invoices' => $invoices] : []),
+            'components' => $components,
+            'bundles' => $bundles,
+            'uncounted' => self::uncounted($businessId, $f['boutique'] === null ? null : $ids, $from, $to),
+            // هل تُحسب قطعُ البوتيك داخل منتجات المتجر الآن؟ يُقال على الشاشة ولا يُتجاوز رفضُه
+            'pieces' => self::piecesState($businessId),
+            /*
+             * أثرُ الإطفاء يُقال ولا يُخفي شيئًا. `hosting` مفتاحُ المنصّة لهذا
+             * المتجر؛ والشاشةُ تبقى ولو أُطفئ ما دام عنده بوتيك (`Boutiques::holds`).
+             * و`pieces_recorded`: أفي القاعدة مستحقُّ قطعٍ كُتب قبل إطفاء حسابها؟
+             */
+            'hosting' => Boutiques::hosts(Business::find($businessId)),
+            'pieces_recorded' => BoutiqueComponentDue::where('business_id', $businessId)->exists(),
+            // ما للبوتيك عن مبيعات الشهر قبل التسوية: صافي المنفرد + ما اكتمل تحصيلُه من فواتير العملاء + مستحقُّ القطع — لا إجماليُّ الباقات
+            'owed' => round($standalone['net'] + $invoices['net'] + $components['due'], 3),
+            /*
+             * مطابقةُ التقريب — بالبيسة، والفرقُ موجبٌ حين تقول دالّةُ النظام أكثر.
+             * لا يُعدَّل بها مبلغ: تُعرض حين لا تكون صفرًا، والمعتمدُ للدفع الورقة.
+             */
+            'rounding' => [
+                'lines_commission' => self::money($commB),
+                'report_commission' => self::money($reportCommB),
+                'report_difference' => self::money($reportCommB - $commB),
+                'lines_pending_net' => self::money($pendingNetB),
+                'sheet_pending_net' => self::money($sheetNetB),
+                'sheet_difference' => self::money($sheetNetB - $pendingNetB),
+            ],
+            'settlement' => [
+                'sheets' => $sheets->count(),
+                'issued' => $issued,
+                'paid' => $paid,
+                'unpaid' => $unpaid,
+                'pending' => $pending,
+                'remaining' => round($pending['total'] + $unpaid, 3),
+            ],
+            'returns' => [
+                'notes' => $notes->count(),
+                'amount' => round((float) $notes->sum('amount'), 3),
+                'reduced' => round((float) $notes->where('status', BoutiqueReturn::REDUCED)->sum('amount'), 3),
+                'claims_open' => round((float) $notes->where('status', BoutiqueReturn::CLAIM)->sum(fn ($n) => BoutiqueReturns::remaining($n)), 3),
+                'review' => $notes->whereIn('status', [BoutiqueReturn::REVIEW, BoutiqueReturn::AWAITING])->count(),
+                'shop' => round((float) $notes->where('status', BoutiqueReturn::SHOP)->sum('amount'), 3),
+                'component_credits' => $credits,
+                'cancelled_gross' => $cancelledGross,
+            ],
+        ];
+    }
+
+    /** القرار 2 (ب): قاعدةٌ واحدة على البند في الصفّ والتقرير والورقة (`BoutiqueMoney::sql`) — وفرقُ الأوراق القديمة يُعرض (`old_sheets`) */
+    private static function summaryByLine(int $businessId, array $f): array
+    {
         [$from, $to] = self::bounds($f['period']);
         $boutiques = Boutique::where('business_id', $businessId)
             ->when($f['boutique'] !== null, fn ($q) => $q->whereKey($f['boutique']))
@@ -665,7 +913,8 @@ final class BoutiqueSales
             'period' => $f['period'],
             'boutique' => $f['boutique'],
             'standalone' => $standalone,
-            'invoices' => $invoices,
+            // وفواتيرُ العملاء لمتجرٍ يقرؤها وحده (`BoutiqueInvoiceDues::used`) — ومن لم يُشعلها يرى ما في main
+            ...(BoutiqueInvoiceDues::used($businessId) ? ['invoices' => $invoices] : []),
             'components' => $components,
             'bundles' => $bundles,
             'uncounted' => self::uncounted($businessId, $f['boutique'] === null ? null : $ids, $from, $to),
@@ -700,6 +949,51 @@ final class BoutiqueSales
                 'cancelled_gross' => $cancelledGross,
             ],
         ];
+    }
+
+    /**
+     * صافي ما لم يُسوَّ لكلّ بوتيكٍ في الشهر — كما يحسبه الكشف (`Boutiques::statement`).
+     *
+     * نسخةٌ مجمَّعة في القاعدة من الدالّة نفسِها: بنودُ الصنف الواحد بنسبةٍ واحدة
+     * تُجمع، ثمّ يُقرَّب إجماليُّها وعمولتُها، كما تُجمعها الورقة. وهي تجمع في القاعدة
+     * لا في الذاكرة — خمسون ألف بندٍ لا تُحمَّل لتُقرأ صافيًا. واختبارٌ يقابلها
+     * بـ`Boutiques::statement` لكلّ بوتيك فلا تفترقان.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, float>
+     */
+    private static function pendingNets(int $businessId, array $ids, $sold): array
+    {
+        if ($ids === []) {
+            return [];
+        }
+
+        $groups = DB::table('order_items')->whereIn('boutique_id', $ids)->whereNull('boutique_settlement_id')
+            ->whereIn('order_id', $sold)
+            ->groupBy('boutique_id', 'product_id', 'name', 'variant_name', 'boutique_rate')
+            ->selectRaw('boutique_id, COALESCE(boutique_rate, 0) as rate, SUM(total) as gross')
+            ->get();
+
+        $nets = [];
+        foreach ($groups as $g) {
+            $rate = round((float) $g->rate, 2);
+            $gross = round((float) $g->gross, 3);
+            $nets[(int) $g->boutique_id] = round(($nets[(int) $g->boutique_id] ?? 0.0) + $gross - round($gross * $rate / 100, 3), 3);
+        }
+
+        return $nets;
+    }
+
+    /** النسبةُ بأجزاءٍ من مئةٍ من المئة — العمودُ بمنزلتين (١٢٫٥٪ ← ١٢٥٠) */
+    private static function rateHundredths(float|int|string|null $rate): int
+    {
+        return (int) round((float) $rate * 100);
+    }
+
+    /** عمولةُ بندٍ بالبيسات — نصفٌ إلى أعلى (وبعيدًا عن الصفر للسالب)، بلا كسرٍ عائم */
+    public static function commissionBaisa(int $totalBaisa, int $rateHundredths): int
+    {
+        return BoutiqueMoney::commission($totalBaisa, $rateHundredths);
     }
 
     /**

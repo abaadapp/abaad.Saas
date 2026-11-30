@@ -36,6 +36,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Finder\Finder;
 use Tests\Support\RibbonShopAtCheckout;
+use Tests\Support\InvoiceDuesOn;
 use Tests\TestCase;
 
 /**
@@ -55,7 +56,7 @@ use Tests\TestCase;
  */
 class EveryDoorThatSellsABoutiquePieceTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, InvoiceDuesOn;
     use RibbonShopAtCheckout;
 
     private const PERIOD = '2027-02';

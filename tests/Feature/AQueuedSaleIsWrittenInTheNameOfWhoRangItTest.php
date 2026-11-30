@@ -645,6 +645,10 @@ class AQueuedSaleIsWrittenInTheNameOfWhoRangItTest extends TestCase
         $keeper->update(['permissions' => ['dashboard', 'settings', 'reports', 'employees', 'activity']]);
 
         $this->assertSame([true, true], $this->seesReviewCases($this->owner), 'صاحبُ النشاط يراهما — ولو كان هو مرسلَ إحداهما');
+        // ‏وفي شاشة «سجلّ النشاط» نفسِها — وهي تُسقط أفعالَ صاحب النشاط عادةً، إلّا هذه
+        $screen = collect(ActivityController::adminData(Request::create('/admin/activity'))['logs'])->pluck('description');
+        $this->assertTrue($screen->contains(fn ($t) => str_contains((string) $t, 'q-seen-refused')), 'ما أرسله صاحبُ النشاط بنفسه يراه في الشاشة');
+        $this->assertTrue($screen->contains(fn ($t) => str_contains((string) $t, 'q-seen-legacy')));
         $this->assertSame([false, false], $this->seesReviewCases($manager), 'مديرُ الفرع لا يكسب رؤيةً لم تكن له');
         $this->assertSame([false, false], $this->seesReviewCases($keeper), 'ولا من مُنح السجلَّ والتقارير');
         $this->assertSame([false, false], $this->seesReviewCases($this->salim), 'ولا مرسلُها');

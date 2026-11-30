@@ -656,7 +656,7 @@ class BoutiqueDues
 
             // ومالٌ خرج صفُّه في «الحركات»، مرتبطًا بقيده — وما قاصّه رصيدٌ كلَّه لم يخرج به مال
             // (ولا يُكتب والمفتاحُ مطفأ — `BoutiqueMovements::writesCash`: يبقى القيدُ كما كان وحده)
-            $row = $net > 0 && BoutiqueMovements::writesCash() ? BoutiqueMovements::cash((int) $s->business_id, Transaction::BOUTIQUE_PIECES, $net, $method,
+            $row = $net > 0 && BoutiqueMovements::writesCash((int) $s->business_id) ? BoutiqueMovements::cash((int) $s->business_id, Transaction::BOUTIQUE_PIECES, $net, $method,
                 __('سداد قطع بوتيك :name — ورقة :number', ['name' => (string) $s->boutique?->name, 'number' => $s->number]), $at, $entry) : null;
 
             // وقرأ ما عُلّق منها: بغيره تردّ قاعدةُ البيانات سدادَ قطعٍ تنتظر التحصيل (`boutique_sheet_pieces_holds_are_read`)
@@ -728,7 +728,7 @@ class BoutiqueDues
             );
 
             // ومالٌ دخل صفُّه في «الحركات» — إن كان المفتاحُ مشغَّلًا (`BoutiqueMovements::writesCash`)
-            if (BoutiqueMovements::writesCash()) {
+            if (BoutiqueMovements::writesCash((int) $business->id)) {
                 $doc->update(['transaction_id' => BoutiqueMovements::cash((int) $business->id, Transaction::BOUTIQUE_REFUND, $amount, $method,
                     __('استرداد رصيد من بوتيك :name — سند :number', ['name' => $boutique->name, 'number' => $doc->number]), $at, $entry)->id]);
             }

@@ -60,6 +60,7 @@ import TrashPanel, { type TrashData } from './panels/TrashPanel';
 import ChartPanel, { type ChartData } from './panels/ChartPanel';
 import ArchivePanel, { type ArchiveData } from './panels/ArchivePanel';
 import BackupStatusPanel, { type BackupStatus } from './panels/BackupStatusPanel';
+import AccountingPoliciesPanel, { type AccountingPolicyRow } from './panels/AccountingPoliciesPanel';
 import RecoveryEmailSection, { type Recovery } from './panels/RecoveryEmailSection';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import { useTranslate } from '@/lib/i18n';
@@ -221,6 +222,7 @@ interface Props {
     customers?: TrashData['customers'];
     expenses?: TrashData['expenses'];
     windowDays?: number;
+    mayRestoreExpenses?: boolean;
     accounts?: ChartData['accounts'];
     trial?: ChartData['trial'];
     types?: ChartData['types'];
@@ -228,6 +230,8 @@ interface Props {
     archive?: ArchiveData;
     /** النسخُ على الخادم: التكرارُ وآخرُ نسخةٍ ناجحة — مع `?section=backup` وحدها */
     backups?: BackupStatus;
+    /** السياساتُ المحاسبيّة الجديدة — مع `?section=policies` ولمن يملك تبديلَها وحده */
+    accountingPolicies?: AccountingPolicyRow[];
 }
 
 /**
@@ -291,7 +295,7 @@ const EMPTY_PAGINATION: ActivityData['pagination'] = {
  * وعشرون صفًّا واستعلامان لا يُرسَلان مع كلّ فتحةٍ للإعدادات — انظر
  * `settingsSection`.
  */
-const SERVER_TABS = ['branches', 'employees', 'devices', 'activity', 'trash', 'chart', 'backup'] as const;
+const SERVER_TABS = ['branches', 'employees', 'devices', 'activity', 'trash', 'chart', 'backup', 'policies'] as const;
 
 /** مفاتيح كل الأقسام التي تُفتح داخل هذه الصفحة — وهي اليوم كلّها. */
 const TAB_KEYS = NAV.flatMap((g) => g.items.map((i) => i.key)) as readonly TabKey[];
@@ -335,19 +339,23 @@ const NOTIF_COLORS: Record<string, string> = {
 
 export default function SettingsIndex() {
     const { settings, settingsFields, business, recovery, mail, site, fieldStates, fulfilments, pageSections, store, templates, notificationsAll, customAlerts, alertMetrics, alertSections, staffPermissions, locale, branches, storeBranches, employees, jobTitles, devices, branchOptions, bankAccounts, peripheralTypes, drivableTypes, paperWidths,
-        logs, pagination, filters, products, expenses, customers: trashedCustomers, trashedBranches, windowDays,
-        accounts, trial, types, archive, backups, portalUrl } =
+        logs, pagination, filters, products, expenses, customers: trashedCustomers, trashedBranches, windowDays, mayRestoreExpenses,
+        accounts, trial, types, archive, backups, accountingPolicies, portalUrl } =
         usePage<PageProps<Props>>().props;
     const { auth, context } = usePage<PageProps>().props;
     const t = useTranslate();
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
     const abilities = auth?.abilities ?? [];
+    // وتاريخا الإقفال فعلٌ باسمه — يُرسلان كما هما ولا يُغيَّران بلا `books.close` (`SettingController::update`)
+    const mayCloseBooks = (auth?.mayActions ?? []).includes('books.close');
     // القسمُ مكتوبٌ مع البند لا هنا: مفتاحٌ يُسمّى في شرطٍ كان ينسى أخاه
     // والباقةُ فوقه — بطاقةٌ تُفتح على أبوابٍ تُردّ كلُّها أسوأُ من غيابها
     const licensed = (feature?: string) => !feature || (auth?.planFeatures?.[feature] ?? true);
-    const visible = (item: { key: string; section?: string; feature?: string }) =>
-        (!item.section || abilities.includes(item.section)) && licensed(item.feature);
+    // وبندٌ يحرسه فعلٌ باسمه (`action`) لا يُعرض لمن لا يملكه — والخادمُ يسأله ثانيةً
+    const mayActions = auth?.mayActions ?? [];
+    const visible = (item: { key: string; section?: string; feature?: string; action?: string }) =>
+        (!item.section || abilities.includes(item.section)) && licensed(item.feature) && (!item.action || mayActions.includes(item.action));
 
     const [tab, setTab] = useState<TabKey | null>(tabFromUrl);
 
@@ -1736,7 +1744,10 @@ export default function SettingsIndex() {
                     customers={trashedCustomers ?? []}
                     trashedBranches={trashedBranches ?? []}
                     windowDays={windowDays ?? 0}
+                    mayRestoreExpenses={mayRestoreExpenses}
                 />
+            ) : tab === 'policies' ? (
+                mayActions.includes('accountingPolicy.toggle') ? <AccountingPoliciesPanel policies={accountingPolicies ?? []} /> : null
             ) : tab === 'backup' ? (
                 <div className="space-y-6">
                     {/*
@@ -2057,6 +2068,7 @@ export default function SettingsIndex() {
                                             type="date"
                                             dir="ltr"
                                             value={form.data.vat_filed_through}
+                                            disabled={!mayCloseBooks}
                                             onChange={(e) => form.setData('vat_filed_through', e.target.value)}
                                         />
                                     </Field>
@@ -2069,6 +2081,7 @@ export default function SettingsIndex() {
                                             type="date"
                                             dir="ltr"
                                             value={form.data.books_closed_through}
+                                            disabled={!mayCloseBooks}
                                             onChange={(e) => form.setData('books_closed_through', e.target.value)}
                                         />
                                     </Field>

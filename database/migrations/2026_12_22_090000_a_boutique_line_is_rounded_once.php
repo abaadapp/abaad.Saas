@@ -13,9 +13,7 @@ use Illuminate\Support\Facades\Schema;
  * - `boutique_settlements.vat`: ما أُخرج من ضريبةٍ داخل الأسعار قبل العمولة — صفرٌ في القاعدة القائمة.
  * - `order_items.boutique_vat_rate`: نسبةُ الضريبة المشمولة التي تُخرَج من مبلغ البند قبل
  *   عمولته، لقطةً ساعةَ البيع. والفراغُ = كما سُجّل، وهو حالُ كلّ بندٍ اليوم.
- * - `businesses.boutique_commission_before_vat_from`: من هذا اليوم تُحسب عمولةُ هذا المتجر
- *   قبل الضريبة. **فارغٌ لكلّ متجرٍ قائمٍ وقادم، ولا بابَ في النظام يكتبه**: قاعدةٌ معروضة
- *   على المالك والمحاسب، لم تُعتمد.
+ * - مفتاحا القرارين 1 و2 في سجلّ السياسات المحاسبيّة (`BoutiqueSwitches`) لا هنا: لا عمودَ على المتاجر.
  *
  * وكلُّه إضافة: لا صفَّ يُعاد حسابُه، ولا ورقةَ ولا قيدَ يتغيّر.
  */
@@ -44,12 +42,6 @@ return new class extends Migration
                 $table->string('rounding', 8)->nullable();
             }
         });
-
-        Schema::table('businesses', function (Blueprint $table) {
-            if (! Schema::hasColumn('businesses', 'boutique_commission_before_vat_from')) {
-                $table->date('boutique_commission_before_vat_from')->nullable()->after('boutiques_enabled');
-            }
-        });
     }
 
     /** ورقةٌ حملت قاعدتَها لا تُنزع عنها: مرتجعُها بعدها يُحسب بغيرها فلا يجمع إليها */
@@ -58,8 +50,6 @@ return new class extends Migration
         $held = array_filter([
             'boutique_settlements.rounding' => Schema::hasColumn('boutique_settlements', 'rounding') ? DB::table('boutique_settlements')->whereNotNull('rounding')->count() : 0,
             'order_items.boutique_vat_rate' => Schema::hasColumn('order_items', 'boutique_vat_rate') ? DB::table('order_items')->whereNotNull('boutique_vat_rate')->count() : 0,
-            'businesses.boutique_commission_before_vat_from' => Schema::hasColumn('businesses', 'boutique_commission_before_vat_from')
-                ? DB::table('businesses')->whereNotNull('boutique_commission_before_vat_from')->count() : 0,
         ]);
 
         if ($held !== []) {
@@ -73,6 +63,5 @@ return new class extends Migration
         Schema::table('boutique_returns', fn (Blueprint $table) => $table->dropColumn('rounding'));
         Schema::table('order_items', fn (Blueprint $table) => $table->dropColumn('boutique_vat_rate'));
         Schema::table('boutique_settlements', fn (Blueprint $table) => $table->dropColumn(['rounding', 'vat']));
-        Schema::table('businesses', fn (Blueprint $table) => $table->dropColumn('boutique_commission_before_vat_from'));
     }
 };

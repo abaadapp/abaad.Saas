@@ -1145,7 +1145,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::get('/inventory/xlsx', [ReportExportController::class, 'inventoryXlsx'])->name('inventory.xlsx');
     Route::get('/inventory/export-pdf', [PdfController::class, 'inventoryReport'])->name('inventory.exportPdf');
     Route::get('/inventory/stocktake', [InventoryController::class, 'stocktake'])->name('inventory.stocktake');
-    Route::post('/inventory/stocktake', [InventoryController::class, 'applyStocktake'])->name('inventory.stocktake.apply');
+    Route::post('/inventory/stocktake', [InventoryController::class, 'applyStocktake'])->middleware('may:'.Permissions::STOCK_COUNT)->name('inventory.stocktake.apply');
     // التحويل بين الفروع — حركة واحدة بدل «صرف» ثم «إضافة»
 
     /*
@@ -1157,7 +1157,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
      * مربوطًا بطلبٍ أنقصه يوم البيع.
      */
     Route::get('/inventory/adjustments', [StockAdjustmentController::class, 'index'])->name('inventory.adjustments');
-    Route::post('/inventory/adjustments', [StockAdjustmentController::class, 'store'])->name('inventory.adjustments.store');
+    Route::post('/inventory/adjustments', [StockAdjustmentController::class, 'store'])->middleware('may:'.Permissions::STOCK_ADJUST)->name('inventory.adjustments.store');
     /*
      * إشعارات الاستلام — قراءةٌ فقط.
      *
@@ -1211,7 +1211,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
      */
     Route::get('/inventory/receipts/{id}', [GoodsReceiptNoteController::class, 'show'])
         ->whereNumber('id')->name('inventory.receipts.show');
-    Route::post('/inventory/movements', [InventoryController::class, 'store'])->name('inventory.store');
+    Route::post('/inventory/movements', [InventoryController::class, 'store'])->middleware('may:'.Permissions::STOCK_ADJUST)->name('inventory.store');
 
     /*
      * ═══ نقلُ المخزون بين الفروع وطلباتُ التزويد — باقة المؤسسات ═══
@@ -1322,7 +1322,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::get('/purchases/{id}/attachment', [FinancialAttachmentController::class, 'purchaseOrder'])
         ->name('purchases.attachment');
     Route::post('/purchases/{id}/receive', [PurchaseOrderController::class, 'receive'])->name('purchases.receive');
-    Route::delete('/purchases/{id}', [PurchaseOrderController::class, 'destroy'])->name('purchases.destroy');
+    Route::delete('/purchases/{id}', [PurchaseOrderController::class, 'destroy'])->middleware('may:'.Permissions::PURCHASE_DELETE)->name('purchases.destroy');
     Route::get('/purchases/{id}/pdf', [DocumentPrintController::class, 'purchase'])->name('purchases.pdf');
     /*
      * صفحةُ الأمر الواحد.
@@ -1900,29 +1900,29 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::get('/finance/payment-links/invoices', [PaymentLinkController::class, 'invoices'])->name('finance.paymentLinks.invoices');
     Route::post('/finance/payment-links/{id}/cancel', [PaymentLinkController::class, 'cancel'])
         ->whereNumber('id')->name('finance.paymentLinks.cancel');
-    Route::post('/finance/paymob-settlements', [PaymentLinkController::class, 'settle'])->name('finance.paymobSettlements.store');
+    Route::post('/finance/paymob-settlements', [PaymentLinkController::class, 'settle'])->middleware('may:'.Permissions::PAYMOB_SETTLE)->name('finance.paymobSettlements.store');
     Route::get('/finance/paymob-settlements/candidates', [PaymentLinkController::class, 'payoutCandidates'])->name('finance.paymobSettlements.candidates');
     // تحويلٌ بآلاف المدفوعات: يُفتح، تُضاف مدفوعاتُه دفعاتٍ، يُرحَّل مرّةً
-    Route::post('/finance/paymob-settlements/drafts', [PaymentLinkController::class, 'openSettlementDraft'])->name('finance.paymobSettlements.drafts.store');
+    Route::post('/finance/paymob-settlements/drafts', [PaymentLinkController::class, 'openSettlementDraft'])->middleware('may:'.Permissions::PAYMOB_SETTLE)->name('finance.paymobSettlements.drafts.store');
     Route::post('/finance/paymob-settlements/{id}/items', [PaymentLinkController::class, 'addToSettlementDraft'])
-        ->whereNumber('id')->name('finance.paymobSettlements.items.store');
+        ->whereNumber('id')->middleware('may:'.Permissions::PAYMOB_SETTLE)->name('finance.paymobSettlements.items.store');
     Route::post('/finance/paymob-settlements/{id}/waiting', [PaymentLinkController::class, 'addWaitingToSettlementDraft'])
-        ->whereNumber('id')->name('finance.paymobSettlements.waiting');
+        ->whereNumber('id')->middleware('may:'.Permissions::PAYMOB_SETTLE)->name('finance.paymobSettlements.waiting');
     Route::post('/finance/paymob-settlements/{id}/items/remove', [PaymentLinkController::class, 'removeFromSettlementDraft'])
-        ->whereNumber('id')->name('finance.paymobSettlements.items.remove');
+        ->whereNumber('id')->middleware('may:'.Permissions::PAYMOB_SETTLE)->name('finance.paymobSettlements.items.remove');
     Route::post('/finance/paymob-settlements/{id}/drop-unsure', [PaymentLinkController::class, 'dropUnsureFromSettlementDraft'])
-        ->whereNumber('id')->name('finance.paymobSettlements.dropUnsure');
+        ->whereNumber('id')->middleware('may:'.Permissions::PAYMOB_SETTLE)->name('finance.paymobSettlements.dropUnsure');
     Route::post('/finance/paymob-settlements/{id}/post', [PaymentLinkController::class, 'postSettlementDraft'])
-        ->whereNumber('id')->name('finance.paymobSettlements.post');
+        ->whereNumber('id')->middleware('may:'.Permissions::PAYMOB_SETTLE)->name('finance.paymobSettlements.post');
     Route::post('/finance/paymob-settlements/{id}/retry', [PaymentLinkController::class, 'retrySettlement'])
-        ->whereNumber('id')->name('finance.paymobSettlements.retry');
+        ->whereNumber('id')->middleware('may:'.Permissions::PAYMOB_SETTLE)->name('finance.paymobSettlements.retry');
     Route::post('/finance/paymob-settlements/{id}/cancel', [PaymentLinkController::class, 'cancelSettlement'])
-        ->whereNumber('id')->name('finance.paymobSettlements.cancel');
+        ->whereNumber('id')->middleware('may:'.Permissions::PAYMOB_SETTLE)->name('finance.paymobSettlements.cancel');
     // تحويلٌ سُجّل قبل التحديث: ما حمله يحدّده صاحبُ المتجر، ويُتراجع عن تحديدٍ خاطئ
     Route::post('/finance/paymob-settlements/{id}/attribute', [PaymentLinkController::class, 'attributeSettlement'])
-        ->whereNumber('id')->name('finance.paymobSettlements.attribute');
+        ->whereNumber('id')->middleware('may:'.Permissions::PAYMOB_SETTLE)->name('finance.paymobSettlements.attribute');
     Route::post('/finance/paymob-settlement-items/{id}/remove', [PaymentLinkController::class, 'unattributeSettlementItem'])
-        ->whereNumber('id')->name('finance.paymobSettlementItems.remove');
+        ->whereNumber('id')->middleware('may:'.Permissions::PAYMOB_SETTLE)->name('finance.paymobSettlementItems.remove');
 
     Route::get('/finance/receivables', [ReceivablesController::class, 'index'])->name('finance.receivables');
     /*
@@ -1977,7 +1977,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
      * يكتبه التاجر بيده لا سبيلَ إلى تصحيحه من أيّ شاشة.
      */
     Route::post('/finance/journal/{id}/reverse', [JournalController::class, 'reverse'])
-        ->name('finance.journal.reverse');
+        ->middleware('may:'.Permissions::JOURNAL_REVERSE)->name('finance.journal.reverse');
 
     // الأصول الثابتة وإهلاكها
     Route::get('/finance/assets', [FixedAssetController::class, 'index'])->name('finance.assets');
@@ -1990,9 +1990,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     // الورديات المُقفلة وفروقها — يقرؤها من يملك «المالية» (sectionFromRoute)
     // تقرير إقفال الوردية (Z) — على ورق الإيصال، يُوقَّع عند تسليم الدرج
     // إقفال وردية نسيها الكاشير — بلا عدّ، وفرقُها يبقى مجهولًا
-    Route::post('/bank/import', [BankStatementController::class, 'import'])->name('bank.import');
-    Route::post('/bank/rematch', [BankStatementController::class, 'rematch'])->name('bank.rematch');
-    Route::delete('/bank/clear', [BankStatementController::class, 'clear'])->name('bank.clear');
+    Route::post('/bank/import', [BankStatementController::class, 'import'])->middleware('may:'.Permissions::BANK_RECONCILE)->name('bank.import');
+    Route::post('/bank/rematch', [BankStatementController::class, 'rematch'])->middleware('may:'.Permissions::BANK_RECONCILE)->name('bank.rematch');
+    Route::delete('/bank/clear', [BankStatementController::class, 'clear'])->middleware('may:'.Permissions::BANK_RECONCILE)->name('bank.clear');
     Route::get('/finance/xlsx', [ReportExportController::class, 'financeXlsx'])->name('finance.xlsx');
     Route::get('/finance/pdf', [PdfController::class, 'financeReport'])->name('finance.pdf');
     Route::post('/finance/transactions', [FinanceController::class, 'store'])->name('finance.store');
@@ -2006,11 +2006,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     // وفاتورةُ المصروف تُقرأ ببابٍ يسأل — لا من `public/storage` بلا سؤال
     Route::get('/expenses/{id}/attachment', [FinancialAttachmentController::class, 'expense'])
         ->name('expenses.attachment');
-    Route::delete('/expenses/{id}', [ExpenseController::class, 'destroy'])->name('expenses.destroy');
+    Route::delete('/expenses/{id}', [ExpenseController::class, 'destroy'])->middleware('may:'.Permissions::EXPENSE_DELETE)->name('expenses.destroy');
     Route::post('/expenses/{id}/restore', [TrashController::class, 'restore'])
-        ->defaults('type', 'expense')->name('expenses.restore');
+        ->defaults('type', 'expense')->middleware('may:'.Permissions::EXPENSE_DELETE)->name('expenses.restore');
     Route::delete('/expenses/{id}/purge', [TrashController::class, 'purge'])
-        ->defaults('type', 'expense')->name('expenses.purge');
+        ->defaults('type', 'expense')->middleware('may:'.Permissions::EXPENSE_DELETE)->name('expenses.purge');
     // أنواع المصروفات
     Route::post('/expense-types', [ExpenseTypeController::class, 'store'])->name('expenseTypes.store');
     Route::put('/expense-types/{id}', [ExpenseTypeController::class, 'update'])->name('expenseTypes.update');
@@ -2193,6 +2193,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::post('/settings', [App\Http\Controllers\Admin\SettingController::class, 'update'])->name('settings.update');
     // الشعار وحده: ملفٌّ يحتاج multipart، وخلطُه بنموذج الإعدادات يُرسل كل مقبضٍ نصًّا
     Route::post('/settings/logo', [App\Http\Controllers\Admin\SettingController::class, 'logo'])->name('settings.logo');
+    // والسياساتُ المحاسبيّة الجديدة: بابٌ واحدٌ لكلّ مفاتيحها، بالفعل والتأكيد (`AccountingPolicies`)
+    Route::post('/settings/accounting-policies', [App\Http\Controllers\Admin\AccountingPolicyController::class, 'update'])->name('settings.accountingPolicies.update');
 
     // المحذوفات — استعادة ما أذهبته ضغطة (انظر TrashController)
     /*

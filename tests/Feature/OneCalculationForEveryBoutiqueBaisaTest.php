@@ -34,6 +34,9 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Finder\Finder;
+use App\Support\AccountingPolicies;
+use App\Support\BoutiqueSwitches;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /**
@@ -45,7 +48,7 @@ use Tests\TestCase;
  */
 class OneCalculationForEveryBoutiqueBaisaTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, TurnsAccountingPoliciesOn;
 
     private const PERIOD = '2027-02';
 
@@ -70,6 +73,10 @@ class OneCalculationForEveryBoutiqueBaisaTest extends TestCase
         $this->owner = User::create(['business_id' => $this->shop->id, 'name' => 'المالك', 'email' => 'o@one.om', 'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط']);
         $this->company = Customer::create(['language' => 'ar', 'business_id' => $this->shop->id, 'name' => 'شركة', 'allow_credit_sales' => true]);
         $this->actingAs($this->owner);
+        // القرار 2 «ب» مشغّلٌ لهذا المتجر — والمطفأُ (قواعدُ main) يحرسه `ABoutiqueSalesAreReadInvoiceByInvoiceTest` كما في main
+        $this->policyOn((int) $this->shop->id, BoutiqueSwitches::LINE_ROUNDING);
+        // وفواتيرُ العملاء تُستحقّ هنا أيضًا: بها تُقاس القاعدةُ في كلّ باب — مفتاحٌ مستقلّ، يُشغَّل لهذا الاختبار وحده
+        $this->policyOn((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES);
     }
 
     protected function tearDown(): void
@@ -91,9 +98,10 @@ class OneCalculationForEveryBoutiqueBaisaTest extends TestCase
         $this->set('tax_mode', $mode ?? 'exclusive');
     }
 
-    private function beforeVat(?string $from): void
+    /** القرار 1 «ب» — يُشغَّل من لحظته أو يُطفأ (`BoutiqueSwitches::COMMISSION_BEFORE_VAT`) */
+    private function beforeVat(bool $on): void
     {
-        DB::table('businesses')->where('id', $this->shop->id)->update(['boutique_commission_before_vat_from' => $from]);
+        $this->policyOn((int) $this->shop->id, BoutiqueSwitches::COMMISSION_BEFORE_VAT, $on);
     }
 
     private function boutique(string $name, float $rate): Boutique
@@ -249,26 +257,19 @@ class OneCalculationForEveryBoutiqueBaisaTest extends TestCase
 
     /* ═══════════ ٣ · العمولةُ قبل الضريبة — معروضةٌ ومطفأة ═══════════ */
 
-    /** مطفأةٌ لكلّ متجر: لا افتراضَ ولا بابَ يكتبها */
+    /** مطفأةٌ لكلّ متجر: غيرُ متاحةٍ في الكود، ولا يكتبها بابُ المنصّة */
     public function test_the_proposed_rule_is_off_for_every_shop_and_no_door_turns_it_on(): void
     {
-        $this->assertNull(Business::find($this->shop->id)->boutique_commission_before_vat_from);
-        $this->assertSame(0, DB::table('businesses')->whereNotNull('boutique_commission_before_vat_from')->count());
+        $this->assertFalse(AccountingPolicies::REGISTRY[BoutiqueSwitches::COMMISSION_BEFORE_VAT]['available'], 'أُتيحت قبل المحاسب');
+        AccountingPolicies::fake(null);
         $this->assertSame(BoutiqueMoney::AS_RECORDED, BoutiqueMoney::rule($this->shop->id));
-
-        $touch = [];
-        foreach (Finder::create()->files()->in([app_path(), base_path('routes'), resource_path('js'), database_path('seeders'), config_path()])->name(['*.php', '*.tsx', '*.ts']) as $file) {
-            if (str_contains($file->getContents(), 'boutique_commission_before_vat_from')) {
-                $touch[] = str_replace(base_path().'/', '', $file->getRealPath());
-            }
-        }
-        $this->assertSame(['app/Support/BoutiqueMoney.php'], $touch, 'بابٌ صار يقرأ القاعدةَ المعروضة أو يكتبها — لا تُعتمد بلا موافقة المحاسب والمالك');
-        $this->assertStringNotContainsString("->update(['boutique_commission", (string) file_get_contents(app_path('Support/BoutiqueMoney.php')));
+        $this->assertFalse(BoutiqueSwitches::on((int) $this->shop->id, BoutiqueSwitches::COMMISSION_BEFORE_VAT));
 
         // وحقلٌ يُرسَل من شاشة المنصّة لا يكتبها
         $admin = User::create(['name' => 'مدير', 'email' => 'root@one.om', 'password' => bcrypt('x'), 'role' => 'super_admin', 'status' => 'نشط']);
-        $this->actingAs($admin)->put('/super-admin/businesses/'.$this->shop->id, ['name' => $this->shop->name, 'boutique_commission_before_vat_from' => '2027-01-01']);
-        $this->assertNull(DB::table('businesses')->where('id', $this->shop->id)->value('boutique_commission_before_vat_from'));
+        $this->actingAs($admin)->put('/super-admin/businesses/'.$this->shop->id, ['name' => $this->shop->name, 'boutique_commission_before_vat' => '1']);
+        $this->assertFalse(BoutiqueSwitches::on((int) $this->shop->id, BoutiqueSwitches::COMMISSION_BEFORE_VAT));
+        $this->assertSame(0, DB::table('settings')->where('business_id', $this->shop->id)->where('key', AccountingPolicies::PREFIX.BoutiqueSwitches::COMMISSION_BEFORE_VAT)->count());
     }
 
     /** ومطفأةً: الأسعارُ الشاملةُ عمولتُها من المبلغ كما سُجّل، ولا بندَ يحمل ضريبةً تُخرَج */
@@ -307,7 +308,7 @@ class OneCalculationForEveryBoutiqueBaisaTest extends TestCase
         $p = $this->product('قطعة', $price, $b);
 
         foreach ([[null, $now], ['2027-02-01', $proposed]] as [$from, $expect]) {
-            $this->beforeVat($from);
+            $this->beforeVat($from !== null);
             $this->sell([[$p]]);
             $this->assertEquals($expect, self::split(OrderItem::latest('id')->first()), 'الصندوق');
             $this->invoice([[$p]]);
@@ -330,7 +331,7 @@ class OneCalculationForEveryBoutiqueBaisaTest extends TestCase
     public function test_a_basket_of_three_rates_takes_out_each_lines_own_tax(): void
     {
         $this->tax('inclusive');
-        $this->beforeVat('2027-02-01');
+        $this->beforeVat(true);
         $b = $this->boutique('لمى', 20);
         $this->sell([[$this->product('خاضع', 12.6, $b)], [$this->product('صفريّ', 10, $b, 0.0)], [$this->product('عشرة', 11, $b, 10.0)]]);
         $this->assertEquals([[0.6, 2.4, 9.6], [0.0, 2.0, 8.0], [1.0, 2.0, 8.0]], OrderItem::orderBy('id')->get()->map(fn ($i) => self::split($i))->all());
@@ -348,12 +349,11 @@ class OneCalculationForEveryBoutiqueBaisaTest extends TestCase
         $b = $this->boutique('لمى', 20);
         $p = $this->product('قطعة', 12.6, $b);
         $this->sell([[$p]]);                                  // كما هي
-        $this->beforeVat('2027-02-15');
-        $this->sell([[$p]]);                                  // لم يحلّ يومُها
-        Carbon::setTestNow('2027-02-15 00:00:01');
-        $this->sell([[$p]]);                                  // حلّ
-        $this->beforeVat(null);
-        $this->sell([[$p]]);                                  // أُفرغت
+        $this->sell([[$p]]);                                  // كما هي
+        $this->beforeVat(true);
+        $this->sell([[$p]]);                                  // من لحظة تشغيلها
+        $this->beforeVat(false);
+        $this->sell([[$p]]);                                  // أُطفئت
         $this->tax('exclusive');
         $this->assertSame([null, null, 5.0, null], OrderItem::orderBy('id')->get()->map(fn ($i) => $i->boutique_vat_rate === null ? null : (float) $i->boutique_vat_rate)->all());
         // وتبديلُ طريقة الضريبة بعدها لا يغيّر ما كُتب
@@ -364,7 +364,7 @@ class OneCalculationForEveryBoutiqueBaisaTest extends TestCase
     public function test_a_line_sold_by_the_proposed_rule_is_corrected_and_returned_by_it(): void
     {
         $this->tax('inclusive');
-        $this->beforeVat('2027-02-01');
+        $this->beforeVat(true);
         $b = $this->boutique('لمى', 17.5);
         $b->update(['returns_terms' => BoutiqueReturns::TERMS_ALL, 'returns_terms_ref' => 'عقد']);
         $order = $this->sell([[$this->product('كسر', 3.333, $b), 5]]);
@@ -403,10 +403,10 @@ class OneCalculationForEveryBoutiqueBaisaTest extends TestCase
     public function test_an_invoice_line_keeps_the_rule_it_was_issued_by(): void
     {
         $this->tax('inclusive');
-        $this->beforeVat('2027-02-01');
+        $this->beforeVat(true);
         $b = $this->boutique('لمى', 20);
         $invoice = $this->invoice([[$this->product('قطعة', 12.6, $b), 3]]);
-        $this->beforeVat(null);
+        $this->beforeVat(false);
         $line = BoutiqueInvoiceLine::sole();
         $this->assertSame(['before_vat', 28.8], [$line->rule, (float) $line->net]);
 
@@ -426,7 +426,7 @@ class OneCalculationForEveryBoutiqueBaisaTest extends TestCase
         Coupon::create(['business_id' => $this->shop->id, 'code' => 'TEN', 'type' => 'نسبة', 'value' => 10, 'active' => true]);
 
         foreach ([[null, 10.08], ['2027-02-01', 9.6]] as [$from, $net]) {
-            $this->beforeVat($from);
+            $this->beforeVat($from !== null);
             $order = $this->sell([[$p]], ['coupon_code' => 'TEN', 'discount' => 1.26]);
             $this->assertEquals([1.26, 11.34], [(float) $order->discount, (float) $order->total], 'كوبونٌ لم يُطبَّق — الاختبارُ لا يقيس شيئًا');
             $this->assertEquals($net, self::split(OrderItem::where('order_id', $order->id)->sole())[2], 'الصندوق');

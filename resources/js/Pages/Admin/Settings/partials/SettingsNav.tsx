@@ -9,6 +9,7 @@ import {
     ListTree,
     MonitorSmartphone,
     Percent,
+    Scale,
     ShieldCheck,
     Store,
     Target,
@@ -135,6 +136,17 @@ export const SETTINGS_NAV = [
             { key: 'activity', label: 'سجل النشاط', desc: 'سجل العمليات على النظام', icon: History },
             { key: 'trash', label: 'المحذوفات', desc: 'استعادة ما حُذف', icon: Trash2 },
             { key: 'backup', label: 'النسخ الاحتياطي', desc: 'تنزيل نسخة من بياناتك واستعادتها', icon: DatabaseBackup },
+            /*
+             * والسياساتُ المحاسبيّة الجديدة — مطفأةٌ لكلّ متجرٍ حتى يشغّلها صاحبُه (`AccountingPolicies`).
+             * تُعرض لمن يملك فعلَ تبديلها وحده (`action`)، والخادمُ يسأله ثانيةً.
+             */
+            {
+                key: 'policies',
+                label: 'السياسات المحاسبية',
+                desc: 'سياسات محاسبية جديدة — مطفأة حتى يشغّلها صاحب النشاط لمتجره',
+                icon: Scale,
+                action: 'accountingPolicy.toggle',
+            },
         ],
     },
 ] as const;

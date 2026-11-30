@@ -42,6 +42,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\InvoiceDuesOn;
 use Tests\TestCase;
 
 /**
@@ -55,7 +56,7 @@ use Tests\TestCase;
  */
 class AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, InvoiceDuesOn;
 
     private Business $shop;
 

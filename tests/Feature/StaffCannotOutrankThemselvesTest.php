@@ -12,6 +12,7 @@ use App\Support\Ledger;
 use App\Support\MerchantAccount;
 use App\Support\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\ConfirmPermissionsChange;
 use Tests\TestCase;
 
 /**
@@ -117,9 +118,9 @@ class StaffCannotOutrankThemselvesTest extends TestCase
         $this->actingAs($me);
 
         // ويُردّ من الحارس الأوّل: وظيفةُ مدير الفرع تحمل أقسامًا لا يملكها
-        $this->put(route('admin.employees.update', $me->id), [
+        $this->put(route('admin.employees.update', $me->id), ConfirmPermissionsChange::to($me, [
             'name' => $me->name, 'email' => $me->email, 'job_title' => 'مدير فرع',
-        ])->assertForbidden();
+        ]))->assertForbidden();
 
         $this->assertSame('accountant', $me->fresh()->role);
     }
@@ -145,9 +146,9 @@ class StaffCannotOutrankThemselvesTest extends TestCase
         ]);
         $this->actingAs($me);
 
-        $this->put(route('admin.employees.update', $me->id), [
+        $this->put(route('admin.employees.update', $me->id), ConfirmPermissionsChange::to($me, [
             'name' => $me->name, 'email' => $me->email, 'job_title' => 'مشرف',
-        ])->assertSessionHasErrors('job_title');
+        ]))->assertSessionHasErrors('job_title');
 
         $this->assertSame('cashier', $me->fresh()->role);
     }
@@ -157,10 +158,10 @@ class StaffCannotOutrankThemselvesTest extends TestCase
         $me = $this->staff('accountant', 'محاسب');
         $this->actingAs($me);
 
-        $this->put(route('admin.employees.update', $me->id), [
+        $this->put(route('admin.employees.update', $me->id), ConfirmPermissionsChange::to($me, [
             'name' => $me->name, 'email' => $me->email, 'job_title' => 'محاسب',
             'basic_salary' => 5000,
-        ])->assertSessionHasErrors('job_title');
+        ]))->assertSessionHasErrors('job_title');
 
         $this->assertEqualsWithDelta(300, (float) $me->fresh()->basic_salary, 0.001);
     }
@@ -170,10 +171,10 @@ class StaffCannotOutrankThemselvesTest extends TestCase
         $me = $this->staff('accountant', 'محاسب');
         $this->actingAs($me);
 
-        $this->put(route('admin.employees.update', $me->id), [
+        $this->put(route('admin.employees.update', $me->id), ConfirmPermissionsChange::to($me, [
             'name' => $me->name, 'email' => $me->email, 'job_title' => 'محاسب',
             'phone' => '95555555',
-        ])->assertSessionHasNoErrors();
+        ]))->assertSessionHasNoErrors();
 
         $this->assertSame('95555555', $me->fresh()->phone);
     }
@@ -183,10 +184,10 @@ class StaffCannotOutrankThemselvesTest extends TestCase
         $clerk = $this->staff('cashier', 'كاشير');
         $this->actingAs($this->owner);
 
-        $this->put(route('admin.employees.update', $clerk->id), [
+        $this->put(route('admin.employees.update', $clerk->id), ConfirmPermissionsChange::to($clerk, [
             'name' => $clerk->name, 'email' => $clerk->email, 'job_title' => 'مدير فرع',
             'basic_salary' => 900,
-        ])->assertSessionHasNoErrors();
+        ]))->assertSessionHasNoErrors();
 
         $this->assertSame('manager', $clerk->fresh()->role);
     }
@@ -197,9 +198,9 @@ class StaffCannotOutrankThemselvesTest extends TestCase
     {
         $this->actingAs($this->staff('accountant', 'محاسب'));
 
-        $this->put(route('admin.employees.update', $this->owner->id), [
+        $this->put(route('admin.employees.update', $this->owner->id), ConfirmPermissionsChange::to($this->owner, [
             'name' => 'مسروق', 'login_username' => MerchantAccount::username($this->owner->email), 'job_title' => 'محاسب',
-        ])->assertForbidden();
+        ]))->assertForbidden();
 
         $this->post(route('admin.employees.resetPassword', $this->owner->id))->assertForbidden();
         $this->post(route('admin.employees.toggle', $this->owner->id))->assertForbidden();
@@ -220,9 +221,9 @@ class StaffCannotOutrankThemselvesTest extends TestCase
         $this->actingAs($this->owner);
 
         $this->get(route('admin.employees.edit', $theirs->id))->assertNotFound();
-        $this->put(route('admin.employees.update', $theirs->id), [
+        $this->put(route('admin.employees.update', $theirs->id), ConfirmPermissionsChange::to($theirs, [
             'name' => 'مسروق', 'job_title' => 'كاشير',
-        ])->assertNotFound();
+        ]))->assertNotFound();
         $this->post(route('admin.employees.resetPassword', $theirs->id))->assertNotFound();
         $this->post(route('admin.employees.toggle', $theirs->id))->assertNotFound();
 

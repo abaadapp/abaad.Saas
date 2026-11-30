@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Support\InvoiceLoyalty;
+use App\Support\BoutiquePartialReturns;
 use App\Models\Boutique;
 use App\Models\BoutiqueReturnNetting;
 use App\Models\BoutiqueSettlement;
@@ -16,13 +18,13 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
-use App\Support\BoutiquePartialReturnsSwitch;
 use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoices;
 use App\Support\Ledger;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -35,7 +37,7 @@ use Tests\TestCase;
  */
 class TwoHandsOnOneNettedPieceWriteItOnceTest extends TestCase
 {
-    use DatabaseTruncation;
+    use DatabaseTruncation, TurnsOnAccountingPolicies;
 
     private Business $shop;
 
@@ -74,7 +76,8 @@ class TwoHandsOnOneNettedPieceWriteItOnceTest extends TestCase
         foreach (['vat_enabled' => '0', 'pay_credit' => '1'] as $k => $v) {
             Setting::create(['business_id' => $this->shop->id, 'key' => $k, 'value' => $v]);
         }
-        Setting::create(['business_id' => null, 'key' => BoutiquePartialReturnsSwitch::KEY, 'value' => '1']);
+        // إرجاعُ القطع وخصمُها والإرجاعُ بالبنود (#292) — ثلاثُ سياساتٍ مستقلّة، مطفأةٌ افتراضًا
+        $this->turnOnPolicy($this->shop->id, InvoiceLoyalty::RETURN_RULES, BoutiquePartialReturns::POLICY, BoutiquePartialReturns::NETTING);
         $this->owner = User::create(['business_id' => $this->shop->id, 'name' => 'المالك', 'email' => 'netting@race.test', 'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط']);
         $this->hotel = Customer::create(['business_id' => $this->shop->id, 'name' => 'فندق', 'phone' => '92111114', 'language' => 'ar', 'allow_credit_sales' => true]);
         $this->lama = Boutique::create(['business_id' => $this->shop->id, 'name' => 'بوتيك لمى', 'commission_rate' => 20, 'active' => true]);
@@ -110,6 +113,10 @@ class TwoHandsOnOneNettedPieceWriteItOnceTest extends TestCase
 require \$root.'/vendor/autoload.php';
 \$app = require \$root.'/bootstrap/app.php';
 \$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
+// والسياساتُ الثلاث متاحةٌ في هذه العمليّة كما في الاختبار — لا ترث سجلَّه البديل
+\$policies = App\\Support\\AccountingPolicies::registry();
+foreach ([App\\Support\\InvoiceLoyalty::RETURN_RULES, App\\Support\\BoutiquePartialReturns::POLICY, App\\Support\\BoutiquePartialReturns::NETTING] as \$key) { \$policies[\$key]['available'] = true; }
+App\\Support\\AccountingPolicies::fake(\$policies);
 app()->setLocale('ar');
 while (microtime(true) < (float) \$at) { usleep(200); }
 {$body}

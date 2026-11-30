@@ -61,9 +61,10 @@ class TheBoutiqueMovementsScreenOpensOnlyBehindItsPolicyAndItsActionTest extends
         return $this->actingAs($as)->getJson(route('admin.boutiques.movements', ['id' => $this->boutique->id, 'period' => '2027-02']))->getStatusCode();
     }
 
-    private function panel(User $as): bool
+    /** @return array<string, mixed> */
+    private function props(User $as): array
     {
-        return (bool) $this->actingAs($as)->get(route('admin.boutiques.show', $this->boutique->id))->viewData('page')['props']['canSeeMovements'];
+        return $this->actingAs($as)->get(route('admin.boutiques.show', $this->boutique->id))->viewData('page')['props'];
     }
 
     /** موظّفون قائمون بكلّ دورٍ، وبكلّ قسمٍ يُعطى — كما يكونون يومَ النشر */
@@ -78,7 +79,8 @@ class TheBoutiqueMovementsScreenOpensOnlyBehindItsPolicyAndItsActionTest extends
     public function test_with_its_policy_off_the_screen_does_not_exist_for_anyone(): void
     {
         $this->assertSame(404, $this->open($this->owner));
-        $this->assertFalse($this->panel($this->owner), 'رُسمت اللوحةُ والسياسةُ مطفأة');
+        // ولا مفتاحَ في الصفحة أصلًا — كما في main
+        $this->assertArrayNotHasKey('canSeeMovements', $this->props($this->owner), 'أُرسل مفتاحُ اللوحة والسياسةُ مطفأة');
         // ومن لا يملك فعلَها يُردّ أوّلًا (٤٠٣) كسائر أبواب القسم في main؛ ومن يملكه لا يجد شيئًا (٤٠٤)
         foreach ($this->existing() as $user) {
             $this->assertSame(403, $this->open($user), $user->role);
@@ -92,7 +94,7 @@ class TheBoutiqueMovementsScreenOpensOnlyBehindItsPolicyAndItsActionTest extends
         $this->policyOn((int) $this->shop->id, BoutiqueSwitches::CASH_ROWS);
 
         $this->assertSame(200, $this->open($this->owner));
-        $this->assertTrue($this->panel($this->owner));
+        $this->assertTrue($this->props($this->owner)['canSeeMovements']);
         foreach ($this->existing() as $user) {
             $this->assertNotSame(200, $this->open($user), 'موظّفٌ قائمٌ وصل شاشةً ماليّةً جديدة وحده: '.$user->role);
             $this->assertFalse($user->may(Permissions::BOUTIQUE_MOVEMENTS_VIEW), $user->role);

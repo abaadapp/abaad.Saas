@@ -169,6 +169,15 @@ class Permissions
      */
     public const ACCOUNTING_POLICY_TOGGLE = 'accountingPolicy.toggle';
 
+    /**
+     * «حركات البوتيك»: كلُّ ما سُجّل له وسُدّد ورُدّ بمستنده وقيده (#276) — شاشةٌ ماليّةٌ جديدة.
+     *
+     * لا تُفتح إلّا وسياسةُ صفوف مال البوتيكات مشغّلة (`BoutiqueSwitches::CASH_ROWS`). ثمّ لصاحب النشاط
+     * بدوره، ولغيره باسمه بقرارٍ صريح: لا يرثها قسمٌ («المنتجات» ولا «المصاريف»)، فلا يصل موظّفٌ قائمٌ
+     * إلى شاشةٍ ماليّةٍ جديدة وحده (U§8).
+     */
+    public const BOUTIQUE_MOVEMENTS_VIEW = 'boutique.movements';
+
     /** تسجيلُ تحصيل — مالٌ يدخل، وهو فعلٌ غيرُ الإصدار */
     public const CUSTOMER_PAYMENT_CREATE = 'customerPayment.create';
 
@@ -479,6 +488,7 @@ class Permissions
         self::CUSTOMER_CREDIT_NOTE => 'إصدار إشعار دائن',
         self::CUSTOMER_POINTS_ADJUST => 'تصحيح رصيد نقاط العميل',
         self::ACCOUNTING_POLICY_TOGGLE => 'تشغيل السياسات المحاسبية الجديدة وإطفاؤها',
+        self::BOUTIQUE_MOVEMENTS_VIEW => 'عرض حركات البوتيك',
         self::CUSTOMER_PAYMENT_CREATE => 'تسجيل تحصيل من عميل',
         self::CUSTOMER_PAYMENT_CANCEL => 'إلغاء تحصيل عميل',
         self::PAYMENT_LINK_CREATE => 'إنشاء روابط الدفع',
@@ -603,6 +613,7 @@ class Permissions
         self::CUSTOMER_POINTS_ADJUST => ['admin'],
         // وتشغيلُ السياسات المحاسبية الجديدة للمالك وحده بدوره — وغيرُه يُمنحه باسمه (`AccountingPolicies`)
         self::ACCOUNTING_POLICY_TOGGLE => ['admin'],
+        self::BOUTIQUE_MOVEMENTS_VIEW => ['admin'],
         self::CUSTOMER_INVOICE_CANCEL => ['admin', 'manager'],
         self::PAYROLL_VIEW => ['admin', 'manager', 'accountant'],
         self::PAYROLL_APPROVE => ['admin', 'manager'],
@@ -936,6 +947,7 @@ class Permissions
      */
     public const ACTION_HINTS = [
         self::ACCOUNTING_POLICY_TOGGLE => 'تشغيل سياسةٍ محاسبيةٍ جديدة لهذا المتجر أو إطفاؤها من «الإعدادات ← السياسات المحاسبية»، بعد قراءة تحذيرها وتأكيده: تسري على ما يصدر من لحظتها، ولا تمسّ ما صدر قبلها. لصاحب النشاط وحده، ولا يُمنح بقسم «الإعدادات» ولا بالدور.',
+        self::BOUTIQUE_MOVEMENTS_VIEW => 'قراءة «حركات البوتيك»: ما سُجّل لكلّ بوتيكٍ وما سُدّد له وما رُدّ منه، بمستنده وقيده. تُفتح حين تُشغَّل سياسةُ صفوف مال البوتيكات وحدها. لصاحب النشاط، ولغيره باسمه — لا يرثها قسمٌ ولا دور.',
         self::CUSTOMER_PAYMENT_CREATE => 'تسجيل مالٍ قُبض فعلًا من العميل (نقدًا أو ببطاقة أو تحويل أو شيك). غيرُ «إنشاء روابط الدفع».',
         self::BUSINESS_EXPORT => 'تنزيل النسخة الاحتياطية الكاملة وأرشيف الشهر والأسبوع: فيها كلّ الفروع والرواتب وأسعار الشراء والعملاء والدفتر. لصاحب النشاط وحده، ولا يُمنح بقسم «الإعدادات» ولا بالدور.',
         self::CUSTOMER_PAYMENT_CANCEL => 'إلغاء سند قبض مسجَّل بسببٍ يُكتب، وتسجيل ارتداد الشيك: يُعكس قيدُه ويعود الدَّين على العميل. لا يُمنح بقسم «المالية» ولا بتسجيل التحصيل.',

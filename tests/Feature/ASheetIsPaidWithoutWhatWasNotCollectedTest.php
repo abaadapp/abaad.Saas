@@ -566,6 +566,49 @@ class ASheetIsPaidWithoutWhatWasNotCollectedTest extends TestCase
         }
     }
 
+    /**
+     * ‏معلّقٌ كُتب والسياسةُ مشغّلة يبقى يُسوّى بعد إطفائها — بفعله المسمّى وحده، ولذلك المعلّقِ وحده —
+     * ولا يُكتب معلّقٌ جديدٌ والسياسةُ مطفأة. ومتجرٌ لم يُكتب فيه معلّقٌ قطّ والسياسةُ مطفأة: لا بابَ (٤٠٤).
+     */
+    public function test_a_hold_written_while_on_is_settled_after_the_key_is_off_by_its_named_action_and_none_is_new(): void
+    {
+        [$i, $p, $s] = $this->mixed();
+        CustomerPayments::cancel($p->fresh(), 'ارتدّ');
+        $hold = $this->hold();
+        $this->policyOn((int) $this->shop->id, \App\Support\BoutiqueSwitches::INVOICE_DUES, false);
+        $this->assertTrue(\App\Support\BoutiqueHolds::reachable((int) $this->shop->id), 'الضابط: معلّقٌ باقٍ يفتح بابَه');
+        $door = fn (string $n) => route('admin.boutiques.holds.'.$n, [$this->lama->id, $hold->id]);
+
+        // من يملك المالَ والسدادَ بقسمه لا يصله؛ وباسم الفعل يصله — لذلك المعلّق
+        $unnamed = $this->user('unnamed-off', 'sales', ['dashboard', 'products', 'expenses', Permissions::INVOICE_PAY]);
+        $this->actingAs($unnamed)->post($door('review'), ['why' => 'مراجعة'])->assertForbidden();
+        $named = $this->user('named-off', 'sales', ['dashboard', 'products', 'expenses', Permissions::INVOICE_PAY, Permissions::BOUTIQUE_HOLDS]);
+        // يصل البابَ (تحويلٌ لا ٤٠٣ ولا ٤٠٤) — وما يقوله البابُ عن حال المعلّق قاعدتُه هو كما وهي مشغّلة
+        $this->actingAs($named)->post($door('review'), ['why' => 'مراجعة'])->assertStatus(302);
+        $this->actingAs($named)->post($door('release'), ['why' => 'مراجعة'])->assertStatus(302);
+        $this->actingAs($named)->post(route('admin.boutiques.holds.review', [$this->lama->id, $hold->id + 1000]), ['why' => 'مراجعة'])->assertNotFound();
+
+        // ولا معلّقَ جديدٌ ولا بندَ فاتورةٍ والسياسةُ مطفأة: فاتورةٌ تصدر وتُحصَّل ويُلغى تحصيلُها
+        $holds = BoutiqueSheetHold::count();
+        $lines = \App\Models\BoutiqueInvoiceLine::count();
+        $j = $this->invoice();
+        $q = $this->pay($j);
+        CustomerPayments::cancel($q->fresh(), 'ارتدّ');
+        $this->assertSame([$holds, $lines], [BoutiqueSheetHold::count(), \App\Models\BoutiqueInvoiceLine::count()], 'كُتب جديدٌ والسياسةُ مطفأة');
+    }
+
+    /** ويومُ النشر: لا معلّقَ ولا سياسة — أبوابُ المعلّق لا وجودَ لها، ولو لصاحب النشاط */
+    public function test_with_the_key_off_and_no_hold_ever_written_the_hold_doors_do_not_exist(): void
+    {
+        $this->policyOn((int) $this->shop->id, \App\Support\BoutiqueSwitches::INVOICE_DUES, false);
+        $this->assertSame(0, BoutiqueSheetHold::where('business_id', $this->shop->id)->count());
+        $this->assertFalse(\App\Support\BoutiqueHolds::reachable((int) $this->shop->id));
+        foreach (['release' => ['why' => 'سبب'], 'review' => ['why' => 'سبب'], 'pay' => ['method' => 'نقدي']] as $n => $data) {
+            $this->actingAs($this->owner)->post(route('admin.boutiques.holds.'.$n, [$this->lama->id, 1]), $data)->assertNotFound();
+        }
+        $this->assertNull($this->actingAs($this->owner)->get(route('admin.boutiques.show', $this->lama->id))->viewData('page')['props']['holds']);
+    }
+
     public function test_switching_the_feature_off_lets_no_held_part_through(): void
     {
         [$i, $p, $s] = $this->mixed();

@@ -6,7 +6,6 @@ use App\Models\Order;
 use App\Models\OrderEdit;
 use App\Models\OrderLineRemoval;
 use App\Models\OrderLineRemovalLink;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use LogicException;
 use RuntimeException;
@@ -110,9 +109,10 @@ final class OrderLineRemovals
      */
     public static function record(array $captured, Order $order, string $kind, OrderEdit $edit, string $reason): OrderLineRemoval
     {
-        try {
-            $removal = self::write($captured, $order, $kind, $edit, $reason);
-        } catch (UniqueConstraintViolationException) {
+        // ‏بنقطة حفظ (`Contention`): الاصطدامُ بالمفتاح الفريد لا يُجهض المعاملة على PostgreSQL
+        $removal = Contention::attempt(fn () => self::write($captured, $order, $kind, $edit, $reason));
+
+        if ($removal === null) {
             // ‏سجلُّ هذا الصفّ كُتب من قبل — الصفُّ نفسُه ذهب، فإعادةُ المحاولة تُرفض ولا تكرّره
             throw new RuntimeException(__('سُجّلت إزالةُ هذا البند من قبل — لا تُكتب مرّتين.'));
         }

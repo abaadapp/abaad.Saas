@@ -733,6 +733,11 @@ class DocumentPaper
         $totals[] = ['label' => $kind === 'debit' ? 'إجمالي الإشعار المدين' : 'إجمالي الإشعار', 'value' => self::money($note->amount, $cur), 'grand' => true];
 
         $basis = $note->basis ? __(CustomerInvoiceEdits::BASIS_LABELS[$note->basis] ?? $note->basis) : null;
+        /*
+         * وسطرا «تاريخ الفاتورة الأصلية» و«أساس التصحيح» لمستندات التصحيح حين تُعرض
+         * (`CustomerInvoiceEdits::correctionsShown`) — والإشعارُ اليدويُّ والسياسةُ مطفأة ورقتُه ورقةُ main.
+         */
+        $corrections = $kind === 'debit' || ($invoice !== null && CustomerInvoiceEdits::correctionsShown($invoice));
 
         return [
             'title' => $title,
@@ -752,9 +757,9 @@ class DocumentPaper
              */
             'meta' => array_values(array_filter([
                 ['label' => 'الفاتورة الأصلية', 'value' => (string) (optional($invoice)->number ?? '')],
-                ['label' => 'تاريخ الفاتورة الأصلية', 'value' => (string) (optional(optional($invoice)->issued_at)->format('Y-m-d') ?? '')],
+                ['label' => 'تاريخ الفاتورة الأصلية', 'value' => $corrections ? (string) (optional(optional($invoice)->issued_at)->format('Y-m-d') ?? '') : ''],
                 ['label' => $kind === 'debit' ? 'تاريخ الإشعار المدين' : 'تاريخ الإشعار', 'value' => optional($note->issued_at)->format('Y-m-d')],
-                ['label' => 'أساس التصحيح', 'value' => (string) ($basis ?? '')],
+                ['label' => 'أساس التصحيح', 'value' => $corrections ? (string) ($basis ?? '') : ''],
             ], fn (array $r) => filled($r['value']))),
             'parties' => [[
                 'cap' => 'العميل',

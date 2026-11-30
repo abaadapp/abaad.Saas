@@ -59,9 +59,17 @@ class AnInvoiceWithAManualCreditNoteLooksAsOnMainWhileCorrectionsAreOffTest exte
      *
      * وفي #195 وحده: فارغة.
      *
+     * #285 — الإشعارُ الدائن يسمّي طلبه: فعلُ التسمية لصاحب النشاط، وأنّ الإشعار يدويّ ولم
+     * يُسمَّ طلبُه بعد، وطلبُ الفاتورة الذي يُسمّى به وما بقي منه.
+     *
      * @var array<string, mixed>
      */
-    private const ELSEWHERE = [];
+    private const ELSEWHERE = [
+        'may.credit_note_link' => true,
+        'invoice.credit_notes.0.manual' => true,
+        'invoice.credit_notes.0.order' => null,
+        'invoice.link_orders' => [['id' => '#', 'number' => 'INV-000001', 'room' => 250.0, 'room_tax' => 0.0]],
+    ];
 
     private Business $shop;
 

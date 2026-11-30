@@ -46,6 +46,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /**
@@ -58,7 +59,7 @@ use Tests\TestCase;
  */
 class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, TurnsAccountingPoliciesOn;
 
     private const PERIOD = '2027-02';
 
@@ -428,6 +429,8 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
      */
     public function test_the_chains_money_rows_refuse_to_be_deleted(): void
     {
+        // مالُ السلسلة يُكتب بمفاتيحه (#313): مستحقُّ بنود الفاتورة مشغّلٌ هنا ليُكتب ما يُسأل عنه
+        $this->policyOn((int) $this->shop->id, \App\Support\BoutiqueSwitches::INVOICE_DUES);
         $company = Customer::create(['language' => 'ar', 'business_id' => $this->shop->id, 'name' => 'شركة', 'phone' => '92222222', 'allow_credit_sales' => true, 'payment_terms_days' => 30]);
         $invoice = CustomerInvoices::issue(CustomerInvoices::create($this->shop->id, $company, [], [
             ['product_id' => $this->piece->id, 'description' => $this->piece->name, 'quantity' => 2, 'unit_price' => 50],

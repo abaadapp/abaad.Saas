@@ -695,6 +695,8 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
      */
     public function test_a_return_by_lines_takes_no_boutique_line_and_never_rides_with_a_returned_piece(): void
     {
+        // والإرجاعُ بالبنود سياسةُ #292 بمفتاحها (`InvoiceLoyalty::RETURN_RULES`) — مشغّلةٌ هنا لتُقاس معها
+        $this->policyOn((int) $this->shop->id, \App\Support\InvoiceLoyalty::RETURN_RULES);
         $invoice = $this->mixed();
         $url = route('admin.customerInvoices.creditNote', $invoice->id);
         $silver = $this->itemOf($invoice, $this->silver);

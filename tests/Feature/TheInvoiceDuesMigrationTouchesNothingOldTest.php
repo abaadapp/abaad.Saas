@@ -103,9 +103,13 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
         return self::$holds ??= require database_path('migrations/2026_12_21_100000_a_sheet_is_paid_without_what_was_not_collected.php');
     }
 
+    /** أفي الشجرة طلبُ التصحيح (#195)؟ — يُقرأ من القاعدة بعد الهجرات، قبل أيّ تراجع */
+    private bool $corrections = false;
+
     protected function setUp(): void
     {
         parent::setUp();
+        $this->corrections = Schema::hasColumn('customer_credit_notes', 'revision_id');
         $this->shop = Business::create(['name' => 'متجر الهجرة', 'type' => 'محل ورد', 'status' => 'نشط', 'boutiques_enabled' => true]);
         Currency::create(['business_id' => $this->shop->id, 'code' => 'OMR', 'name' => 'ريال', 'symbol' => 'ر.ع', 'rate' => 1, 'is_base' => true, 'active' => true]);
         Ledger::seedChart($this->shop->id);
@@ -184,7 +188,7 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
 
         $this->undo();
         // وسببُ الإشعار (`basis`) يبقى: هو لهجرة main (#202)، لا لهذه
-        $this->assertSame([false, false, false, true, false, false], $this->standing());
+        $this->assertSame([false, false, $this->corrections, true, false, false], $this->standing());
         $before = $this->money();
         $old = DB::table('boutique_returns')->find($note);
         $this->assertSame([77, 2], [(int) $old->order_id, (int) $old->quantity]);
@@ -225,10 +229,14 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
     {
         DB::table('boutique_invoice_lines')->delete();
         $this->undo();
-        Schema::table('customer_credit_notes', function ($table) {
-            $table->json('items')->nullable();
-            $table->unsignedBigInteger('revision_id')->nullable();
-        });
+        // وفي شجرةٍ فيها طلبُ التصحيح (#195) أضافهما قبلها بالفعل — فلا يُضافان مرّتين
+        if (! $this->corrections) {
+            Schema::table('customer_credit_notes', function ($table) {
+                $table->json('items')->nullable();
+                $table->unsignedBigInteger('revision_id')->nullable();
+            });
+        }
+        $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'revision_id'));
         $this->redo();
         $this->assertSame([true, true, true, true, false, true], $this->standing());
 
@@ -247,7 +255,8 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
         $basis = DB::table('customer_credit_notes')->pluck('basis', 'id')->all();
         DB::table('boutique_invoice_lines')->delete();
         $this->undo();
-        $this->assertFalse(Schema::hasColumn('customer_credit_notes', 'items'));
+        // وبنودُ الإشعار تنزل معها على أساس main، وتبقى حيث يملكها طلبُ التصحيح (#195)
+        $this->assertSame($this->corrections, Schema::hasColumn('customer_credit_notes', 'items'));
         $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'basis'));
         $this->assertSame($basis, DB::table('customer_credit_notes')->pluck('basis', 'id')->all(), 'تغيّر سببُ إشعارٍ قديم');
         $this->redo();

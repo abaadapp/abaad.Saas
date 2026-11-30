@@ -3,7 +3,9 @@
 namespace App\Console\Commands;
 
 use App\Models\Product;
+use App\Support\AccountingPolicies;
 use App\Support\BoutiquePolicy;
+use App\Support\BoutiqueSwitches;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -22,18 +24,19 @@ class BoutiquePolicyCheck extends Command
     public function handle(): int
     {
         $shops = DB::table('businesses')->where('boutiques_enabled', true)
-            ->when($this->option('business'), fn ($q, $id) => $q->where('id', (int) $id))->orderBy('id')->get(['id', 'name', 'boutique_policy_from']);
+            ->when($this->option('business'), fn ($q, $id) => $q->where('id', (int) $id))->orderBy('id')->get(['id', 'name']);
         $out = [];
 
         foreach ($shops as $shop) {
+            $since = AccountingPolicies::since((int) $shop->id, BoutiqueSwitches::AGREED_PRICE);
             $missing = Product::where('business_id', $shop->id)->whereNotNull('boutique_id')->orderBy('id')->get()
-                ->filter(fn (Product $p) => $shop->boutique_policy_from === null || BoutiquePolicy::agreed((int) $shop->id, $p, null) === null)
+                ->filter(fn (Product $p) => $since === null || BoutiquePolicy::agreed((int) $shop->id, $p, null) === null)
                 ->map(fn (Product $p) => ['id' => (int) $p->id, 'name' => (string) $p->name])->values()->all();
 
             $out[] = [
                 'business' => (int) $shop->id,
                 'name' => (string) $shop->name,
-                'policy_from' => $shop->boutique_policy_from,
+                'policy_from' => $since?->toDateString(),
                 'without_agreed_price' => $missing,
                 'sold_by_policy' => (int) DB::table('order_items')->join('orders', 'orders.id', '=', 'order_items.order_id')
                     ->where('orders.business_id', $shop->id)->whereNotNull('order_items.boutique_policy')->count(),

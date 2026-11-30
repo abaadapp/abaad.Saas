@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Boutique;
 use App\Models\BoutiqueInvoiceLine;
+use App\Models\BoutiqueInvoiceReturn;
 use App\Models\BoutiqueReturn;
 use App\Models\BoutiqueSettlement;
 use App\Models\BoutiqueSheetHold;
@@ -11,8 +12,12 @@ use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Currency;
 use App\Models\Customer;
+use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
 use App\Models\Expense;
+use App\Models\JournalEntry;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\Transaction;
@@ -26,12 +31,14 @@ use App\Support\Cheques;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
 use App\Support\Ledger;
+use App\Support\OrderCorrection;
 use App\Support\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use RuntimeException;
+use Tests\Support\InvoiceDuesOn;
 use Tests\TestCase;
 
 /**
@@ -42,7 +49,7 @@ use Tests\TestCase;
  */
 class ASheetIsPaidWithoutWhatWasNotCollectedTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, InvoiceDuesOn;
 
     private const PERIOD = '2027-02';
 
@@ -351,7 +358,34 @@ class ASheetIsPaidWithoutWhatWasNotCollectedTest extends TestCase
 
     /* ═══════════ رُدّت القطعة ولم تُحصَّل ═══════════ */
 
-    public function test_a_returned_piece_lowers_a_withheld_part_and_is_no_claim_on_the_boutique(): void
+    /*
+     * مرتجعُ البند المعلَّق نفسِه بعد ورقته ينتظر قرار المالك: يُردّ قبل أن يُكتب شيء
+     * (`BoutiqueInvoiceDues::afterSheetRefusal`)، فيبقى المعلَّقُ معلَّقًا حتّى يُحصَّل أو يُقرَّر.
+     * وما كانت تقيسه هذه (المعلَّقُ يُغلق «رُدّ»، ويُطرح المحسومُ قبل التعليق) في 492ef124.
+     */
+
+    /** يُردّ ولا يُكتب شيء: لا إشعار، ولا مرتجع، ولا قيد، ولا مالَ ولا تعليقَ تغيّر */
+    private function refused(\Closure $try): void
+    {
+        $state = fn () => [CustomerCreditNote::count(), BoutiqueReturn::count(), BoutiqueInvoiceReturn::count(), JournalEntry::count(), $this->payable(), $this->receivable(),
+            BoutiqueSheetHold::orderBy('id')->get(['amount', 'closed_as', 'closed_at', 'withheld_at', 'paid_at', 'decided_base', 'reduced_base'])->toArray(),
+            BoutiqueInvoiceLine::orderBy('id')->get(['returned_quantity', 'returned_net', 'voided_at'])->toArray()];
+        $before = $state();
+        try {
+            $try();
+            $this->fail('مرتجعُ بندٍ معلَّقٍ بعد ورقته كُتب');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('ينتظر قرار المالك', $e->getMessage());
+        }
+        $this->assertSame($before, $state(), 'كُتب شيءٌ قبل الردّ');
+    }
+
+    private function payHold(): \Illuminate\Testing\TestResponse
+    {
+        return $this->post(route('admin.boutiques.holds.pay', [$this->lama->id, $this->hold()->id]), ['method' => 'نقدي']);
+    }
+
+    public function test_a_held_piece_returned_after_its_sheet_is_refused_and_stays_held_until_collected(): void
     {
         $this->terms('all');
         [$i, $p, $s] = $this->mixed();
@@ -360,52 +394,48 @@ class ASheetIsPaidWithoutWhatWasNotCollectedTest extends TestCase
         $this->assertEquals([9.6, 0.0], [$this->payable(), $this->receivable()]);
         $doc = $this->document($s);
 
-        $this->note($i, 12, 1);
-        $this->assertSame(BoutiqueReturn::REDUCED, BoutiqueReturn::sole()->status, 'مطالبةٌ بما لم يُدفع');
-        $this->assertEquals([0.0, 0.0], [$this->payable(), $this->receivable()]);
-        $this->assertSame([BoutiqueSheetHold::RETURNED, 0.0], [$this->hold()->closed_as, BoutiqueHolds::owed($this->hold())]);
+        $this->refused(fn () => $this->note($i, 12, 1));
+        $this->assertSame([null, 9.6], [$this->hold()->closed_as, BoutiqueHolds::owed($this->hold())]);
         $this->assertEquals($doc, $this->document($s));
-        $this->post(route('admin.boutiques.holds.pay', [$this->lama->id, $this->hold()->id]), ['method' => 'نقدي'])->assertSessionHasErrors('holds');
-        $this->assertSame([9.6, 0.0], [$this->summary()['paid'], $this->summary()['unpaid']]);
+        $this->payHold()->assertSessionHasErrors('holds');
+
+        // وحُصّلت ثانيةً: يُسدَّد المعلَّقُ مرّةً، ولا مطالبةَ على البوتيك
+        $this->pay($i);
+        $this->payHold()->assertSessionHasNoErrors();
+        $this->assertEquals([0.0, 0.0], [$this->payable(), $this->receivable()]);
     }
 
-    public function test_a_returned_piece_before_the_sheet_is_paid_lowers_it_and_the_rest_is_paid(): void
+    public function test_a_held_piece_returned_before_its_sheet_is_paid_is_refused_and_the_rest_is_paid(): void
     {
         $this->terms('all');
         [$i, $p, $s] = $this->mixed();
         CustomerPayments::cancel($p->fresh(), 'ارتدّ');
-        $this->note($i, 12, 1);
-        $this->assertSame([BoutiqueSheetHold::RETURNED, 9.6], [$this->hold()->closed_as, BoutiqueHolds::payNow(Expense::find($s->expense_id))]);
+
+        $this->refused(fn () => $this->note($i, 12, 1));
+        $this->assertSame([null, 9.6], [$this->hold()->closed_as, BoutiqueHolds::payNow(Expense::find($s->expense_id))]);
         $this->paySheet($s)->assertSessionHasNoErrors();
-        $this->assertEquals([0.0, 0.0], [$this->payable(), $this->receivable()]);
+        $this->assertEquals([9.6, 0.0], [$this->payable(), $this->receivable()], 'المعلَّقُ باقٍ دَينًا في 2160');
     }
 
-    /** بلا شرطٍ موثَّق: الإشعارُ يُسدّد الفاتورةَ حسابًا ولا يُحسم — فيبقى موقوفًا حتّى يقرّر المحاسب */
-    public function test_a_return_that_waits_for_a_decision_keeps_the_part_held_until_it_is_decided(): void
+    /** بلا شرطٍ موثَّق يُردّ أيضًا — ويبقى المعلَّقُ لا يُسدَّد حتّى يُحصَّل */
+    public function test_without_terms_a_held_piece_return_is_refused_and_the_hold_waits_for_its_collection(): void
     {
-        foreach (['shop' => [9.6, 'payable'], 'boutique' => [0.0, 'returned']] as $bearer => [$owed, $state]) {
-            BoutiqueReturn::query()->delete();
-            BoutiqueSheetHold::query()->delete();
-            [$i, $p, $s] = $this->mixed();
-            CustomerPayments::cancel($p->fresh(), 'ارتدّ');
-            $this->paySheet($s);
-            $before = $this->payable();
-            $this->note($i, 12, 1);
-            $this->assertTrue(BoutiqueInvoiceDues::collected($i->id), 'الإشعارُ لم يُسدّد الفاتورة — الاختبارُ لا يقيس شيئًا');
-            $this->assertNull($this->hold()->closed_at, "{$bearer}: عُدّ ردُّ القطعة تحصيلًا");
-            $this->post(route('admin.boutiques.holds.pay', [$this->lama->id, $this->hold()->id]), ['method' => 'نقدي'])->assertSessionHasErrors('holds');
+        [$i, $p, $s] = $this->mixed();
+        CustomerPayments::cancel($p->fresh(), 'ارتدّ');
+        $this->paySheet($s);
+        $before = $this->payable();
 
-            BoutiqueReturns::review(BoutiqueReturn::where('status', BoutiqueReturn::REVIEW)->sole(), $bearer, 'قرار المحاسب');
-            $this->assertEquals([$owed, $state], [BoutiqueHolds::owed($this->hold()), BoutiqueHolds::of($this->shop->id, $this->lama->id)[0]['state']], $bearer);
-            $this->assertEquals($bearer === 'shop' ? $before : round($before - 9.6, 3), $this->payable(), $bearer);
-            if ($owed > 0) {
-                $this->post(route('admin.boutiques.holds.pay', [$this->lama->id, $this->hold()->id]), ['method' => 'نقدي'])->assertSessionHasNoErrors();
-            }
-            $this->assertEquals([0.0, 0.0], [$this->payable(), $this->receivable()], $bearer);
-        }
+        $this->refused(fn () => $this->note($i, 12, 1));
+        $this->assertNull($this->hold()->closed_at);
+        $this->assertSame(0, BoutiqueReturn::where('status', BoutiqueReturn::REVIEW)->count(), 'لا شيءَ ينتظر المحاسب');
+        $this->payHold()->assertSessionHasErrors('holds');
+
+        $this->pay($i);
+        $this->payHold()->assertSessionHasNoErrors();
+        $this->assertEquals([round($before - 9.6, 3), 0.0], [$this->payable(), $this->receivable()]);
     }
 
-    public function test_a_part_of_the_pieces_returned_leaves_the_rest_held(): void
+    public function test_a_part_of_the_held_pieces_returned_is_refused_and_all_stays_held_until_collected(): void
     {
         $this->terms('all');
         $i = $this->invoice(3);
@@ -415,39 +445,48 @@ class ASheetIsPaidWithoutWhatWasNotCollectedTest extends TestCase
         $this->assertEquals(38.4, (float) $s->net);
         CustomerPayments::cancel($p->fresh(), 'ارتدّ');
         $this->assertSame([28.8, 9.6], [BoutiqueHolds::heldOn($s->id), BoutiqueHolds::payNow(Expense::find($s->expense_id))]);
-        $this->note($i, 12, 1);
-        $this->assertSame([19.2, 9.6], [BoutiqueHolds::heldOn($s->id), BoutiqueHolds::payNow(Expense::find($s->expense_id))]);
+
+        $this->refused(fn () => $this->note($i, 12, 1));
+        $this->assertSame([28.8, 9.6], [BoutiqueHolds::heldOn($s->id), BoutiqueHolds::payNow(Expense::find($s->expense_id))]);
         $this->paySheet($s)->assertSessionHasNoErrors();
-        $this->assertEquals(19.2, $this->payable());
-        $this->pay($i, 24.0);
-        $this->post(route('admin.boutiques.holds.pay', [$this->lama->id, $this->hold()->id]), ['method' => 'نقدي'])->assertSessionHasNoErrors();
+        $this->assertEquals(28.8, $this->payable());
+
+        $this->pay($i);
+        $this->payHold()->assertSessionHasNoErrors();
         $this->assertEquals([0.0, 0.0], [$this->payable(), $this->receivable()]);
     }
 
-    /** قطعةٌ رُدّت وحُسمت قبل إلغاء التحصيل ليست من المعلَّق، ولا تُطرح منه مرّةً ثانية */
-    public function test_a_piece_returned_before_the_cancellation_is_not_taken_from_what_is_held(): void
+    /** ومرتجعُها بعد الورقة قبل إلغاء التحصيل يُردّ — فيُعلَّق البندُ كلُّه حين يُلغى */
+    public function test_a_piece_returned_after_its_sheet_before_the_cancellation_is_refused_and_the_whole_line_is_held(): void
     {
         $this->terms('all');
         $i = $this->invoice(3);
         $p = $this->pay($i);
         $this->sell();
         $s = $this->settle();
-        $this->note($i, 12, 1);
-        $this->assertEquals(28.8, BoutiqueReturns::payable(Expense::find($s->expense_id)));
+
+        $this->refused(fn () => $this->note($i, 12, 1));
+        $this->assertEquals(38.4, BoutiqueReturns::payable(Expense::find($s->expense_id)));
         CustomerPayments::cancel($p->fresh(), 'ارتدّ');
-        $this->assertEquals(19.2, (float) $this->hold()->amount);
-        $this->assertSame([19.2, 9.6], [BoutiqueHolds::heldOn($s->id), BoutiqueHolds::payNow(Expense::find($s->expense_id))]);
+        $this->assertEquals(28.8, (float) $this->hold()->amount);
+        $this->assertSame([28.8, 9.6], [BoutiqueHolds::heldOn($s->id), BoutiqueHolds::payNow(Expense::find($s->expense_id))]);
     }
 
-    /** مطالبةٌ على البوتيك لا تُخصم من معلَّقٍ لم يُراجَع */
+    /**
+     * مطالبةٌ على البوتيك لا تُخصم من معلَّقٍ لم يُراجَع.
+     *
+     * والمطالبةُ من بابها في main: بيعتا صندوقٍ في ورقةٍ سُدّدت ثمّ رُدّتا سليمتين — فمرتجعُ بند
+     * الفاتورة بعد ورقته ينتظر قرار المالك، والآليّةُ المقيسة هنا (`BoutiqueHolds::payNow` في المقاصّة) حيّة.
+     */
     public function test_a_claim_is_not_offset_against_what_is_held(): void
     {
         $this->terms('all');
-        $old = $this->invoice(2);
-        $this->pay($old);
+        $this->sell(2);
+        $order = Order::where('business_id', $this->shop->id)->latest('id')->firstOrFail();
         $first = $this->settle();
         $this->paySheet($first)->assertSessionHasNoErrors();
-        $this->note($old, 24, 2);
+        OrderCorrection::cancel($order->fresh(), 'أُعيدتا', null, [(int) OrderItem::where('order_id', $order->id)->value('id') => ['sellable' => 2]]);
+        $this->assertSame(BoutiqueReturn::CLAIM, BoutiqueReturn::sole()->status);
         $this->assertEquals(19.2, $this->receivable());
 
         [$i, $p, $s] = $this->mixed();

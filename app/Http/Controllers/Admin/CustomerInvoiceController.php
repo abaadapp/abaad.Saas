@@ -350,7 +350,8 @@ class CustomerInvoiceController extends Controller
              * وتعديلُ الورقة بحالها — ومن لا يملكه لا يُرسَم له زرّ. وسجلُّ
              * تعديلاتها لمن يقرأ السجلّ وحده، و`null` لغيره.
              */
-            'mayEdit' => CustomerInvoiceEdits::mayOpen(auth()->user(), $invoice),
+            // والزرُّ يُرسم حين تكون السياسةُ مشغّلةً لهذا المتجر وحدها — ومطفأةً تقول صفحتُه لماذا (`standing`)
+            'mayEdit' => CustomerInvoiceEdits::mayOpen(auth()->user(), $invoice) && CustomerInvoiceEdits::on((int) $invoice->business_id),
             'revisions' => $this->revisionsOf($invoice),
             // وطلباتُ التصحيح الماليّ على الورقة — حين يُشعل صاحبُ النشاط الاعتمادَ الثنائيّ
             'corrections' => $this->correctionsOf($invoice),
@@ -467,8 +468,9 @@ class CustomerInvoiceController extends Controller
                  * يُرَدّ ثانيةً. والمبلغُ هنا للعرض، والخادمُ يحسبه ثانيةً عند الإصدار.
                  */
                 // وأسببُ الإرجاع بالبنود نقاطُ الولاء؟ — أم قطعُ البوتيك وحدها، فلا تقول الشاشةُ «لهذه الفاتورة نقاط ولاء»
-                'return_lines_for_loyalty' => $invoice->status === CustomerInvoice::ISSUED && InvoiceLoyalty::touches($invoice),
-                'return_lines' => $invoice->status === CustomerInvoice::ISSUED && (InvoiceLoyalty::touches($invoice) || \App\Support\BoutiquePartialReturns::offered($invoice))
+                'return_lines_for_loyalty' => $invoice->status === CustomerInvoice::ISSUED && InvoiceLoyalty::returnRulesOn((int) $invoice->business_id) && InvoiceLoyalty::touches($invoice),
+                // ويُعرض لنقاط الولاء حين تسري قواعدُ نقاط الإرجاع (#292)، ولقطع البوتيك حين يُشغَّل إرجاعُها (#304) — كلٌّ بسياسته
+                'return_lines' => $invoice->status === CustomerInvoice::ISSUED && ((InvoiceLoyalty::returnRulesOn((int) $invoice->business_id) && InvoiceLoyalty::touches($invoice)) || \App\Support\BoutiquePartialReturns::offered($invoice))
                     ? (function () use ($invoice) {
                         $returned = CustomerInvoices::returnedQuantities($invoice);
 
@@ -684,13 +686,15 @@ class CustomerInvoiceController extends Controller
         $boutiques = \App\Models\Boutique::where('business_id', $bid)
             ->whereIn('id', $products->pluck('boutique_id')->filter()->unique())->get(['id', 'name', 'name_en', 'commission_rate'])->keyBy('id');
         $seesRate = BoutiqueAccess::read(auth()->user());
+        // وملاحظةُ صنف البوتيك على بند الفاتورة لمتجرٍ أشعل مستحقَّها وحده — فما سواه كما في main
+        $owes = \App\Support\BoutiqueSwitches::on((int) $bid, \App\Support\BoutiqueSwitches::INVOICE_DUES);
 
         return $products->map(fn (Product $p) => [
             'id' => $p->id,
             'name' => $p->name,
             'name_en' => $p->name_en,
-            'boutique' => $p->boutique_id ? $boutiques->get($p->boutique_id)?->label() : null,
-            'boutique_rate' => $seesRate && $boutiques->has($p->boutique_id) ? round((float) $boutiques[$p->boutique_id]->commission_rate, 2) : null,
+            'boutique' => $owes && $p->boutique_id ? $boutiques->get($p->boutique_id)?->label() : null,
+            'boutique_rate' => $owes && $seesRate && $boutiques->has($p->boutique_id) ? round((float) $boutiques[$p->boutique_id]->commission_rate, 2) : null,
             'sku' => $p->sku,
             'barcode' => $p->barcode,
             'price' => (float) $p->price,

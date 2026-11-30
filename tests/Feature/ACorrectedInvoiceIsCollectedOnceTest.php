@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -39,6 +40,7 @@ use Tests\TestCase;
 class ACorrectedInvoiceIsCollectedOnceTest extends TestCase
 {
     use RefreshDatabase;
+    use TurnsOnAccountingPolicies;
 
     private Business $shop;
 
@@ -66,6 +68,9 @@ class ACorrectedInvoiceIsCollectedOnceTest extends TestCase
         $this->owner = User::create(['business_id' => $this->shop->id, 'name' => 'المالك', 'email' => 'owner@corrected-collect.test', 'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط']);
         $this->company = Customer::create(['business_id' => $this->shop->id, 'name' => 'شركة', 'phone' => '92222223', 'allow_credit_sales' => true, 'language' => 'ar']);
         $this->actingAs($this->owner);
+
+        // تصحيحُ الفواتير سياسةٌ محاسبيّة مطفأةٌ افتراضًا — يختبرها هذا الملفُّ مشغّلةً لمتاجره (`CustomerInvoiceEdits::POLICY`)
+        $this->turnOnPolicy(\App\Models\Business::pluck('id')->all(), \App\Support\CustomerInvoiceEdits::POLICY);
     }
 
     protected function tearDown(): void

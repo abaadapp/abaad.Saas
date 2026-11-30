@@ -123,11 +123,11 @@ final class BoutiqueMovements
      * سدادُ قطع ورقةٍ، واستردادُ رصيدٍ من بوتيك، وتحصيلُ مطالبة: صفوفٌ لم تكن، تدخل حين تُكتب
      * «الداخل/الخارج» في ملخّص الماليّة وقائمة الحركات والتقرير. وتغييرُ ما تقرؤه تلك الأرقام
      * قرارُ المحاسب لا هذا الطلب — فلا تُكتب ما دام مطفأً، ويبقى كلُّ شيءٍ كما في main: القيدُ
-     * في الدفتر، والسجلُّ هنا يقرؤه من مستنده. (`config/boutique_movements.php`)
+     * في الدفتر، والسجلُّ هنا يقرؤه من مستنده. (`BoutiqueSwitches::CASH_ROWS` لكلّ متجر)
      */
-    public static function writesCash(): bool
+    public static function writesCash(int $businessId): bool
     {
-        return (bool) config('boutique_movements.cash_rows', false);
+        return BoutiqueSwitches::on($businessId, BoutiqueSwitches::CASH_ROWS);
     }
 
     /* ═══════════ الكتابة: صفُّ المال وأثرُ التصحيح ═══════════ */
@@ -146,8 +146,8 @@ final class BoutiqueMovements
     public static function cash(int $businessId, string $kind, float $amount, string $method, string $description, Carbon $at, ?JournalEntry $entry = null, ?int $branchId = null): Transaction
     {
         // ولا يُكتب صفٌّ والمفتاحُ مطفأ — نداءٌ نُسي حارسُه يُردّ لا يُغيّر «الداخل/الخارج» بصمت
-        if (! self::writesCash() && ! in_array($kind, self::SHEET_MONEY, true)) {
-            throw new \LogicException('boutique_movements.cash_rows is off: a boutique money row must not be written');
+        if (! self::writesCash($businessId) && ! in_array($kind, self::SHEET_MONEY, true)) {
+            throw new \LogicException('boutique.cash_rows is off for this shop: a boutique money row must not be written');
         }
 
         return Transaction::create([
@@ -175,7 +175,9 @@ final class BoutiqueMovements
      */
     public static function changed(OrderItem $item, float $totalAfter): array
     {
-        if ($item->boutique_id === null || $item->boutique_settlement_id !== null) {
+        // ومفتاحُ الحركات مطفأ: صفُّ التصحيح كما يكتبه main حرفًا (`writesCash`)
+        if ($item->boutique_id === null || $item->boutique_settlement_id !== null
+            || ! self::writesCash((int) \Illuminate\Support\Facades\DB::table('orders')->where('id', $item->order_id)->value('business_id'))) {
             return [];
         }
 

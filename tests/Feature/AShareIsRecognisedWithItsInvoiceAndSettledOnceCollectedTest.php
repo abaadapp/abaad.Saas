@@ -5,10 +5,12 @@ namespace Tests\Feature;
 use App\Exceptions\SettlementRefused;
 use App\Models\Boutique;
 use App\Models\BoutiqueInvoiceLine;
+use App\Models\BoutiqueInvoiceReturn;
 use App\Models\BoutiqueReturn;
 use App\Models\BoutiqueSettlement;
 use App\Models\BoutiqueSheetHold;
 use App\Models\Branch;
+use App\Models\BranchStock;
 use App\Models\Business;
 use App\Models\Currency;
 use App\Models\Customer;
@@ -17,6 +19,8 @@ use App\Models\CustomerInvoice;
 use App\Models\CustomerPayment;
 use App\Models\Expense;
 use App\Models\JournalEntry;
+use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\Transaction;
@@ -31,12 +35,14 @@ use App\Support\Cheques;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
 use App\Support\Ledger;
+use App\Support\OrderCorrection;
 use App\Support\Profitability;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\InvoiceDuesOn;
 use Tests\TestCase;
 
 /**
@@ -50,7 +56,7 @@ use Tests\TestCase;
  */
 class AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, InvoiceDuesOn;
 
     private Business $shop;
 
@@ -147,6 +153,44 @@ class AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest extends TestCa
 
         return CustomerInvoices::creditNote($i->fresh(), $amount, 0.0, 'مرتجع', $this->owner->id,
             items: BoutiqueInvoiceDues::noteItems($i, [$id => ['quantity' => $qty] + $state]), basis: CustomerCreditNote::RETURN);
+    }
+
+    /** مطالبةٌ على لمى من بابها في main: قطعةٌ من الصندوق في يناير، سُدّدت ورقتُها، ثمّ عادت سليمة */
+    private function claimFromTheTill(): BoutiqueReturn
+    {
+        Carbon::setTestNow('2027-01-20 10:00:00');
+        BranchStock::create(['business_id' => $this->shop->id, 'branch_id' => $this->main->id, 'product_id' => $this->silver->id, 'quantity' => 50]);
+        $this->withSession(['current_branch' => $this->main->id])->postJson('/pos/checkout', [
+            'items' => [['id' => $this->silver->id, 'name' => $this->silver->name, 'qty' => 1, 'price' => 6.0]],
+            'payment_method' => 'نقدي',
+        ])->assertOk();
+        $order = Order::where('business_id', $this->shop->id)->latest('id')->firstOrFail();
+
+        Carbon::setTestNow('2027-02-02 09:00:00');
+        $this->paySheet($this->settle($this->lama, '2027-01'));
+        Carbon::setTestNow('2027-02-03 10:00:00');
+        $line = OrderItem::where('order_id', $order->id)->firstOrFail();
+        OrderCorrection::cancel($order->fresh(), 'أعادت الزبونة القطعة', null, [$line->id => ['sellable' => 1]]);
+
+        $note = BoutiqueReturn::where('business_id', $this->shop->id)->sole();
+        $this->assertSame([BoutiqueReturn::CLAIM, 4.8], [$note->status, (float) $note->amount]);
+
+        return $note;
+    }
+
+    /** مرتجعُ بند فاتورةٍ بعد ورقته مردود — ولا إشعار ولا مرتجع ولا قيد ولا مالَ تغيّر */
+    private function assertAfterSheetRefused(\Closure $try): void
+    {
+        $state = fn () => [CustomerCreditNote::count(), BoutiqueReturn::count(), BoutiqueInvoiceReturn::count(), JournalEntry::count(), $this->payable(),
+            round(Ledger::balance($this->shop->id, 'boutique_receivable'), 3) + 0.0, CustomerInvoice::where('status', CustomerInvoice::CANCELLED)->count()];
+        $before = $state();
+        try {
+            $try();
+            $this->fail('مرتجعُ بند فاتورةٍ بعد ورقته كُتب');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('ينتظر قرار المالك', $e->getMessage());
+        }
+        $this->assertSame($before, $state(), 'كُتب شيءٌ قبل الردّ');
     }
 
     /** 2160 = ما بقي من أوراقٍ لم تُسدَّد + ما سُدّدت دونه + ما قُيّد مع فواتيره بلا ورقة، والسجلُّ = الأحوال */
@@ -272,6 +316,8 @@ class AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest extends TestCa
         $rows = collect(BoutiqueMovements::page($this->shop->id, $this->lama->id, ['period' => '2027-03', 'group' => null, 'page' => 1])['rows']);
         $this->assertSame([-9.6], $rows->where('kind', 'voided')->pluck('effect')->all());
         // والفاتورةُ بابُها في السجلّ لمن يفتح المبيعات
+        // وسجلُّ الحركات شاشةُ سياسته (`CASH_ROWS`): تُشغَّل لتُقرأ، ولا تكتب ولا تُعيد حسبةَ ما مضى
+        $this->policyOn((int) $this->shop->id, \App\Support\BoutiqueSwitches::CASH_ROWS);
         $invoiced = collect($this->getJson(route('admin.boutiques.movements', ['id' => $this->lama->id, 'period' => '2027-02']))->assertOk()->json('rows'))->firstWhere('kind', 'invoiced');
         $this->assertSame([$invoice->number, route('admin.customerInvoices.show', $invoice->id)], [$invoiced['invoice'], $invoiced['order_url']]);
         $this->assertNotNull($rows->firstWhere('kind', 'voided')['entry']);
@@ -324,21 +370,24 @@ class AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest extends TestCa
 
     /* ═══════════ وبعد الورقة ═══════════ */
 
-    public function test_a_return_after_an_unpaid_sheet_lowers_the_debt_and_after_payment_is_a_claim(): void
+    /**
+     * مرتجعُ بند فاتورةٍ بعد ورقته ينتظر قرار المالك — قبل سدادها وبعده: لا إيرادَ رُدّ ولا نصيب،
+     * والدفترُ كما هو. وما كان يقيسه (الخفضُ ثمّ المطالبة) في 492ef124، يُعاد بالقرار «ب» أو يُنقل بـ«أ».
+     */
+    public function test_a_return_after_an_unpaid_or_a_paid_sheet_is_refused_and_the_books_stand(): void
     {
         $first = $this->mixed();
         $this->pay($first, 42);
         $sheet = $this->settle($this->lama, '2027-02');
-        $this->note($first, $this->silver, 1, 6, ['sellable' => 1]);
-        $this->assertSame(BoutiqueReturn::REDUCED, BoutiqueReturn::sole()->status);
-        $this->assertSame([42.0 - 6.0, 13.8], $this->month('2027-02'), 'الإشعارُ ردّ الإيرادَ والنصيب');
-        $this->assertBooks('خُفّض');
-        $this->paySheet($sheet);
-        $this->assertSame(4.8, round((float) $sheet->fresh()->expense->transaction->amount, 3));
 
-        $this->note($first, $this->silver, 1, 6, ['sellable' => 1]);
-        $this->assertSame(BoutiqueReturn::CLAIM, BoutiqueReturn::latest('id')->first()->status);
-        $this->assertBooks('مطالبة');
+        $this->assertAfterSheetRefused(fn () => $this->note($first, $this->silver, 1, 6, ['sellable' => 1]));
+        $this->assertSame([42.0, 18.6], $this->month('2027-02'), 'لا إيرادَ رُدّ ولا نصيب');
+        $this->assertBooks('رُدّ قبل السداد');
+
+        $this->paySheet($sheet);
+        $this->assertSame(9.6, round((float) $sheet->fresh()->expense->transaction->amount, 3), 'سُدّدت بصافيها');
+        $this->assertAfterSheetRefused(fn () => $this->note($first, $this->silver, 1, 6, ['sellable' => 1]));
+        $this->assertBooks('رُدّ بعد السداد');
     }
 
     public function test_a_collection_cancelled_after_the_sheet_holds_its_share_and_the_recognition_stays(): void
@@ -399,7 +448,8 @@ class AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest extends TestCa
                 $this->paySheet($s);
             }
         }
-        $this->note($a, $this->silver, 1, 6, ['sellable' => 1]);
+        // ومرتجعُ بند فاتورةٍ بعد ورقته ينتظر قرار المالك: يُردّ ولا يُكتب شيء
+        $this->assertAfterSheetRefused(fn () => $this->note($a, $this->silver, 1, 6, ['sellable' => 1]));
 
         foreach (['2027-02', '2027-03'] as $m) {
             $from = Carbon::parse($m.'-01');
@@ -437,6 +487,10 @@ class AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest extends TestCa
     /** ورقةٌ كلُّها قُيّدت مع فواتيرها تُسدَّد كما تُسدَّد ورقةٌ قُيّدت يومَ صدورها */
     public function test_a_sheet_with_no_entry_of_its_own_is_paid_and_offset_as_one_that_has(): void
     {
+        // مطالبةٌ على لمى من بابها في main: قطعةٌ من الصندوق في يناير سُدّدت ورقتُها ثمّ عادت.
+        // (ومرتجعُ بند الفاتورة بعد ورقته ينتظر قرار المالك — `BoutiqueInvoiceDues::afterSheetRefusal`)
+        $this->claimFromTheTill();
+        Carbon::setTestNow('2027-02-28 10:00:00');
         $first = $this->mixed();
         $this->pay($first, 42);
         $sheet = $this->settle($this->lama, '2027-02');
@@ -448,7 +502,6 @@ class AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest extends TestCa
         $this->assertSame(['2027-02-28', '2027-03-20'], [Carbon::parse($expense->spent_at)->toDateString(), $expense->transaction->occurred_at->toDateString()]);
 
         // ومطالبةُ مرتجعٍ تُخصم من ورقةٍ تليها كلُّها قُيّدت مع فواتيرها
-        $this->note($first, $this->silver, 1, 6, ['sellable' => 1]);
         $this->pay($this->mixed(), 42);
         $next = $this->settle($this->lama, '2027-03');
         $this->assertNull(Boutiques::accrual($next->expense));
@@ -486,12 +539,15 @@ class AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest extends TestCa
             };
             $at = Carbon::parse('2027-02-02 09:00:00');
             $invoices = [];
+            $refused ??= 0;
             for ($n = 0; $n < 130; $n++) {
                 Carbon::setTestNow($at = $at->copy()->addHours(mt_rand(6, 30)));
                 config(['boutiques.recognise' => mt_rand(0, 4) ? BoutiqueInvoiceDues::AT_ISSUE : BoutiqueInvoiceDues::AT_SHEET]);
                 try {
                     $this->step(mt_rand(0, 9), $pick, $at, $invoices);
-                } catch (\RuntimeException|SettlementRefused|\InvalidArgumentException|ValidationException) {
+                } catch (\RuntimeException|SettlementRefused|\InvalidArgumentException|ValidationException $e) {
+                    // ومرتجعُ بند فاتورةٍ حملته ورقة (إشعارًا أو إلغاءً) مردودٌ حتى قرار المالك
+                    $refused += (int) str_contains($e->getMessage(), 'ينتظر قرار المالك');
                     session()->forget('errors');
                 }
                 if ($n % 6 === 0) {
@@ -510,7 +566,8 @@ class AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest extends TestCa
         }
 
         // وقع من كلٍّ شيء — وإلّا لم يُقَس
-        foreach (['ورقة' => BoutiqueSettlement::count(), 'تعليق' => BoutiqueSheetHold::count(), 'مرتجع بعدها' => BoutiqueReturn::count(),
+        $this->assertSame(0, BoutiqueReturn::count(), 'كُتب مرتجعٌ لبند فاتورةٍ بعد ورقته');
+        foreach (['ورقة' => BoutiqueSettlement::count(), 'تعليق' => BoutiqueSheetHold::count(), 'مرتجعٌ بعدها رُدّ' => $refused,
             'إلغاء' => BoutiqueInvoiceLine::whereNotNull('voided_at')->count(), 'مع الورقة' => BoutiqueInvoiceLine::whereNull('accrued_on')->count(),
             'سداد' => Expense::where('status', Expense::PAID)->count(), 'معلّقٌ سُدّد' => BoutiqueSheetHold::whereNotNull('paid_at')->count()] as $what => $count) {
             $this->assertGreaterThan(0, $count, "لم يقع «{$what}»");

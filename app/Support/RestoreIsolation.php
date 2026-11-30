@@ -70,7 +70,7 @@ final class RestoreIsolation
             'boutique_id' => 'boutiques', 'order_id' => 'orders', 'order_item_id' => 'order_items',
             'order_edit_id' => 'order_edits', 'branch_id' => 'branches', 'product_id' => 'products',
             'split_from_id' => 'boutique_returns', 'user_id' => 'users', 'decided_by' => 'users',
-            'boutique_invoice_line_id' => 'boutique_invoice_lines', 'customer_credit_note_id' => 'customer_credit_notes',
+            'customer_credit_note_id' => 'customer_credit_notes',
         ],
         'boutique_return_nettings' => [
             'boutique_id' => 'boutiques', 'order_id' => 'orders', 'order_item_id' => 'order_items',
@@ -80,7 +80,8 @@ final class RestoreIsolation
             'boutique_id' => 'boutiques', 'branch_id' => 'branches', 'product_id' => 'products',
             'boutique_settlement_id' => 'boutique_settlements',
         ],
-        'boutique_invoice_returns' => ['user_id' => 'users'],
+        // مرتجعُ بند الفاتورة في جدوله هو — لا في `boutique_returns` (هجرةُ الفواتير لا تمسّ جدولًا قائمًا)
+        'boutique_invoice_returns' => ['user_id' => 'users', 'boutique_invoice_line_id' => 'boutique_invoice_lines'],
         'boutique_sheet_holds' => [
             'boutique_id' => 'boutiques', 'boutique_settlement_id' => 'boutique_settlements', 'customer_invoice_id' => 'customer_invoices',
             'customer_payment_id' => 'customer_payments', 'transaction_id' => 'transactions', 'closed_by' => 'users',

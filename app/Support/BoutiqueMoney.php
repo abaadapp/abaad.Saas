@@ -28,7 +28,7 @@ use Illuminate\Support\Facades\DB;
  *   `AS_RECORDED` — القائمةُ لكلّ متجر: مبلغُ البند كما سُجّل (شاملًا الضريبة إن كانت
  *     الأسعارُ شاملة).
  *   `BEFORE_VAT` — معروضةٌ لم تُعتمد: مبلغُه قبل ضريبته. لا تسري إلّا لمتجرٍ كُتب له
- *     يومُها (`businesses.boutique_commission_before_vat_from`)، ولا بابَ في النظام يكتبه،
+ *     يومُها (`BoutiqueSwitches::COMMISSION_BEFORE_VAT` في سجلّ السياسات، غيرُ متاحةٍ ولا بابَ لها قبل المحاسب)،
  *     ولا تسري على ما بيع قبله: البندُ يحمل نسبةَ ما يُخرَج منه لقطةً ساعةَ بيعه.
  *
  * ولا خصمَ يُطرح هنا: الخصمُ على المتجر وحده، أيًّا كانت القناة.
@@ -104,6 +104,24 @@ final class BoutiqueMoney
     }
 
     /**
+     * أيحمل البندُ قاعدتَه بنفسه ساعةَ بيعه؟ — ضريبةٌ تُخرَج قبل العمولة (#272)، أو سعرٌ متّفقٌ عليه (#278).
+     *
+     * سياسةٌ حُفظت على البند تُقرأ به في كلّ قاعدة تقريب: يُحسب بندًا بندًا بالبيسة كما حُفظ، ولا
+     * يُجمع مع البنود العاديّة في قاعدة main (جمعُ الصنف ثمّ تقريبُه) فتسقطَ سياستُه. والبندُ
+     * العاديّ — وهو كلُّ بندٍ والسياساتُ مطفأة — لا يحملها، فيبقى كما في main حرفًا.
+     */
+    public static function carriesItsRule(object $item): bool
+    {
+        return ($item->boutique_vat_rate ?? null) !== null || ($item->boutique_agreed_price ?? null) !== null;
+    }
+
+    /** الشرطُ نفسُه بلغة القاعدة (`carriesItsRule`) */
+    public static function carriesItsRuleSql(string $alias = 'order_items'): string
+    {
+        return "({$alias}.boutique_vat_rate IS NOT NULL OR {$alias}.boutique_agreed_price IS NOT NULL)";
+    }
+
+    /**
      * قسمةُ بندِ طلبٍ كما كُتب — `total` و`boutique_rate` و`boutique_vat_rate`، والمتّفقُ عليه إن حُفظ.
      *
      * وما رُدّ منه قبل ورقته يُقرأ من صفّه نفسِه (`netted_gross_b` و`netted_quantity`) — يكتبهما
@@ -173,7 +191,7 @@ final class BoutiqueMoney
             .' GROUP BY n.order_item_id';
     }
 
-    private static function nettedAlias(string $alias): string
+    public static function nettedAlias(string $alias): string
     {
         return $alias.'_netted';
     }
@@ -246,9 +264,10 @@ final class BoutiqueMoney
     /** قاعدةُ هذا المتجر في هذا الوقت — القائمةُ ما لم يُكتب له يومُ غيرها */
     public static function rule(int $businessId, ?Carbon $at = null): string
     {
-        $from = Business::whereKey($businessId)->value('boutique_commission_before_vat_from');
+        // سياسةٌ في سجلّ السياسات المحاسبيّة (`BoutiqueSwitches::COMMISSION_BEFORE_VAT`) — مطفأةٌ وغيرُ متاحةٍ لكلّ متجر
+        $since = AccountingPolicies::since($businessId, BoutiqueSwitches::COMMISSION_BEFORE_VAT);
 
-        return $from !== null && Carbon::parse($from)->startOfDay()->lte($at ?? now()) ? self::BEFORE_VAT : self::AS_RECORDED;
+        return $since !== null && $since->lte($at ?? now()) ? self::BEFORE_VAT : self::AS_RECORDED;
     }
 
     /**

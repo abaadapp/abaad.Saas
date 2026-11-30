@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * ═══ ولا تسري على أحد ═══
  *
- * `businesses.boutique_policy_from` فارغٌ للجميع، ولا بابَ في النظام يكتبه. وما بيع قبل يومه
+ * ويومُها مفتاحٌ في سجلّ السياسات المحاسبيّة (`boutique_agreed_price`)، مطفأٌ لكلّ متجرٍ وغيرُ متاح — لا عمودَ هنا. وما بيع قبل يومه
  * بقاعدته كما كان.
  *
  * ═══ والكودُ الأقدم ═══
@@ -31,7 +31,6 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('businesses', fn (Blueprint $table) => $table->date('boutique_policy_from')->nullable());
 
         Schema::create('boutique_price_agreements', function (Blueprint $table) {
             $table->id();
@@ -75,13 +74,7 @@ return new class extends Migration
             $table->unsignedBigInteger('boutique_component_due_id')->nullable();
             $table->index('order_item_id');
         });
-        Schema::table('boutique_sheet_holds', function (Blueprint $table) {
-            $table->dropForeign(['boutique_invoice_line_id']);
-        });
-        Schema::table('boutique_sheet_holds', function (Blueprint $table) {
-            $table->unsignedBigInteger('boutique_invoice_line_id')->nullable()->change();
-            $table->unsignedBigInteger('customer_invoice_id')->nullable()->change();
-        });
+        // وبندُ الفاتورة وفاتورتُه فارغان في معلَّق الطلب — أُنشئا فارغَين مع الجدول (#271)، فلا يُرخى هنا قيدُ عمودٍ فيه صفوف
 
         $this->triggers();
     }
@@ -90,29 +83,40 @@ return new class extends Migration
 
     private const PIECES = 'boutique_pieces_unread: قطع ورقة بوتيك فيها ما ينتظر التحصيل لا تُسدَّد بكود لا يقرأ ما عُلّق منها';
 
-    private const SHEET = 'boutique_sheet_holds_unread: ورقة بوتيك فيها فواتير عملاء لا تُسدَّد بكود لا يقرأ ما عُلّق منها';
+    private const POLICY_SHEET = 'boutique_policy_sheet_unread: ورقة بوتيك فيها بنود بيعت بالسياسة لا تُسدَّد بكود لا يقرأ ما عُلّق منها';
 
-    /** وقادحُ سداد الورقة (#271) يشمل ورقةً فيها بندُ سياسة — فيه ما ينتظر التحصيل كبند الفاتورة */
-    private function sheetGuard(bool $policy): void
+    /**
+     * ورقةٌ فيها بندُ سياسةٍ لا تُسدَّد بكودٍ لم يقرأ ما عُلّق منها — قادحٌ ودالّةٌ باسمهما.
+     *
+     * لا يمسّ قادحَ #271 ولا دالّتَه (`boutique_sheet_holds_are_read`): في النشر التدريجيّ يكونان
+     * قائمَين في الإنتاج يومَ تصل هذه، فلا يُستبدل تعريفُهما. فيقوم إلى جانبهما بشرطه هو، ويُرفع وحده.
+     */
+    private function policySheetGuard(): void
     {
-        $carries = 'EXISTS (SELECT 1 FROM boutique_settlements s JOIN boutique_invoice_lines l ON l.boutique_settlement_id = s.id WHERE s.expense_id = NEW.id)'
-            .($policy ? ' OR EXISTS (SELECT 1 FROM boutique_settlements s JOIN order_items oi ON oi.boutique_settlement_id = s.id WHERE s.expense_id = NEW.id AND oi.boutique_policy IS NOT NULL)' : '');
-        $carries = "({$carries}) AND NOT EXISTS (SELECT 1 FROM boutique_sheet_payments p WHERE p.expense_id = NEW.id)";
+        $carries = 'EXISTS (SELECT 1 FROM boutique_settlements s JOIN order_items oi ON oi.boutique_settlement_id = s.id WHERE s.expense_id = NEW.id AND oi.boutique_policy IS NOT NULL)'
+            .' AND NOT EXISTS (SELECT 1 FROM boutique_sheet_payments p WHERE p.expense_id = NEW.id)';
 
         if (DB::getDriverName() === 'pgsql') {
-            DB::unprepared('CREATE OR REPLACE FUNCTION boutique_sheet_is_paid_by_code_that_read_its_holds() RETURNS trigger LANGUAGE plpgsql AS $body$'
-                ." BEGIN IF {$carries} THEN RAISE EXCEPTION '".self::SHEET."' USING ERRCODE = 'check_violation'; END IF; RETURN NEW; END \$body\$");
+            DB::unprepared('CREATE OR REPLACE FUNCTION boutique_policy_sheet_is_paid_by_code_that_read_its_holds() RETURNS trigger LANGUAGE plpgsql AS $body$'
+                ." BEGIN IF {$carries} THEN RAISE EXCEPTION '".self::POLICY_SHEET."' USING ERRCODE = 'check_violation'; END IF; RETURN NEW; END \$body\$");
+            DB::unprepared('CREATE TRIGGER boutique_policy_sheet_holds_are_read BEFORE UPDATE OF status ON expenses FOR EACH ROW'
+                ." WHEN (NEW.status = 'مدفوع' AND OLD.status IS DISTINCT FROM NEW.status)"
+                .' EXECUTE FUNCTION boutique_policy_sheet_is_paid_by_code_that_read_its_holds()');
         } elseif (DB::getDriverName() === 'sqlite') {
-            DB::unprepared('DROP TRIGGER IF EXISTS boutique_sheet_holds_are_read');
-            DB::unprepared('CREATE TRIGGER boutique_sheet_holds_are_read BEFORE UPDATE OF status ON expenses FOR EACH ROW'
+            DB::unprepared('CREATE TRIGGER boutique_policy_sheet_holds_are_read BEFORE UPDATE OF status ON expenses FOR EACH ROW'
                 ." WHEN NEW.status = 'مدفوع' AND OLD.status IS NOT NEW.status AND {$carries}"
-                ." BEGIN SELECT RAISE(ABORT, '".self::SHEET."'); END");
+                ." BEGIN SELECT RAISE(ABORT, '".self::POLICY_SHEET."'); END");
         }
     }
 
+    /*
+     * ‏والدوالُّ الثلاث هنا لهذه الهجرة وحدها، بأسمائها: «OR REPLACE» لا يمسّ دالّةَ هجرةٍ قبلها (دالّةُ
+     * 12_21_11 باسمها لا تُستبدل). وإنّما يُحتاج لأنّ PostgreSQL تُبقي الدوالَّ بعد `migrate:fresh` — يُسقط
+     * الجداولَ ومحفّزاتِها لا الدوالّ — فإعادةُ الهجرة على قاعدةٍ أُفرغت تجد دالّتَها قائمة.
+     */
     private function triggers(): void
     {
-        $this->sheetGuard(true);
+        $this->policySheetGuard();
 
         $reads = 'EXISTS (SELECT 1 FROM boutique_settlements s WHERE s.id = NEW.boutique_settlement_id AND s.reads_collection)';
         $waits = 'EXISTS (SELECT 1 FROM boutique_component_dues d WHERE d.boutique_settlement_id = NEW.id AND d.waits)';
@@ -148,7 +152,6 @@ return new class extends Migration
     public function down(): void
     {
         $held = array_filter([
-            'businesses.boutique_policy_from' => DB::table('businesses')->whereNotNull('boutique_policy_from')->count(),
             'boutique_price_agreements' => Schema::hasTable('boutique_price_agreements') ? DB::table('boutique_price_agreements')->count() : 0,
             'order_items.boutique_policy' => DB::table('order_items')->whereNotNull('boutique_policy')->count(),
             'boutique_component_dues.waits' => DB::table('boutique_component_dues')->where('waits', true)->count(),
@@ -164,18 +167,19 @@ return new class extends Migration
         }
 
         if (DB::getDriverName() === 'pgsql') {
+            DB::unprepared('DROP TRIGGER IF EXISTS boutique_policy_sheet_holds_are_read ON expenses');
+            DB::unprepared('DROP FUNCTION IF EXISTS boutique_policy_sheet_is_paid_by_code_that_read_its_holds()');
             DB::unprepared('DROP TRIGGER IF EXISTS boutique_policy_lines_read_collection ON order_items');
             DB::unprepared('DROP TRIGGER IF EXISTS boutique_policy_pieces_read_collection ON boutique_component_dues');
             DB::unprepared('DROP TRIGGER IF EXISTS boutique_sheet_pieces_holds_are_read ON boutique_settlements');
             DB::unprepared('DROP FUNCTION IF EXISTS boutique_policy_line_is_carried_by_code_that_reads_collection()');
             DB::unprepared('DROP FUNCTION IF EXISTS boutique_sheet_pieces_are_paid_by_code_that_read_their_holds()');
         } else {
-            foreach (['boutique_policy_lines_read_collection', 'boutique_policy_pieces_read_collection', 'boutique_sheet_pieces_holds_are_read'] as $t) {
+            foreach (['boutique_policy_sheet_holds_are_read', 'boutique_policy_lines_read_collection', 'boutique_policy_pieces_read_collection', 'boutique_sheet_pieces_holds_are_read'] as $t) {
                 DB::unprepared("DROP TRIGGER IF EXISTS {$t}");
             }
         }
 
-        $this->sheetGuard(false);
 
         Schema::table('boutique_sheet_holds', function (Blueprint $table) {
             $table->dropIndex(['order_item_id']);
@@ -186,6 +190,5 @@ return new class extends Migration
         Schema::table('boutique_invoice_lines', fn (Blueprint $table) => $table->dropColumn('agreed_price'));
         Schema::table('order_items', fn (Blueprint $table) => $table->dropColumn(['boutique_agreed_price', 'boutique_policy']));
         Schema::dropIfExists('boutique_price_agreements');
-        Schema::table('businesses', fn (Blueprint $table) => $table->dropColumn('boutique_policy_from'));
     }
 };

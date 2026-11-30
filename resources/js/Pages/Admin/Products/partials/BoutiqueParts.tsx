@@ -6,6 +6,7 @@ import { Card } from '@/Components/ui/card';
 import { Input } from '@/Components/ui/input';
 import { csrfHeaders } from '@/lib/csrf';
 import { useTranslate } from '@/lib/i18n';
+import ArchivedBoutiqueBadge from '@/Components/ArchivedBoutiqueBadge';
 
 /**
  * «منتجاتُ البوتيك في هذه الباقة» — في تسعير المنتج، لمن فُتح له السجلّ.
@@ -324,7 +325,7 @@ export default function BoutiqueParts({ productId, price, currencyLabel, data }:
                     {parts.map((p) => (
                         <li key={`${p.kind}-${p.id}`} className="flex items-center justify-between py-2 text-sm">
                             <span>
-                                {p.name} × {p.quantity} — {p.boutique}
+                                {p.name} × {p.quantity} — {p.boutique} <ArchivedBoutiqueBadge id={p.boutique_id} />
                                 <span className="text-[#6b7280]">
                                     {' '}({p.kind === 'included'
                                     ? t('مشمول')

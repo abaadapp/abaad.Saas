@@ -24,6 +24,7 @@ use App\Support\WhatsAppOrderCheckout;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\InvoiceDuesOn;
 use Tests\TestCase;
 
 /**
@@ -34,7 +35,7 @@ use Tests\TestCase;
  */
 class TheSalesSectionReadsTheInvoicesTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, InvoiceDuesOn;
 
     private Business $shop;
 
@@ -181,7 +182,7 @@ class TheSalesSectionReadsTheInvoicesTest extends TestCase
      * كانت بنودُ الفواتير تُقرأ بما حملته ورقتُها، وبنودُ الطلبات بما بقي: القطعةُ نفسُها تُردّ
      * فتنقص «مبيعات الشهر» من الصندوق ولا تنقص من الفاتورة.
      */
-    public function test_a_return_after_the_sheet_lowers_what_was_sold_alike_from_the_till_and_from_an_invoice(): void
+    public function test_a_return_lowers_what_was_sold_alike_from_the_till_and_an_invoice_and_an_invoice_after_its_sheet_is_refused(): void
     {
         $this->lama->update(['returns_terms' => 'sellable', 'returns_terms_ref' => 'عقد 7']);
         $read = function () {
@@ -191,29 +192,55 @@ class TheSalesSectionReadsTheInvoicesTest extends TestCase
             return [round($s['standalone']['gross'] + $s['invoices']['gross'], 3), round($s['standalone']['commission'] + $s['invoices']['commission'], 3), round($s['standalone']['quantity'] + $s['invoices']['quantity'], 3),
                 $s['owed'], (float) $index['gross'], Boutiques::soldTotals($this->shop->id, $this->lama->fresh())['net'], $s['settlement']['issued']];
         };
+        $order = fn () => Order::where('business_id', $this->shop->id)->sole();
+        $invoice = function () {
+            $i = CustomerInvoices::issue(CustomerInvoices::create($this->shop->id, $this->company, [], [['product_id' => $this->silver->id, 'description' => 'قطعة فضّة', 'quantity' => 2, 'unit_price' => 6]]));
+            $this->pay($i);
 
-        // من الصندوق: قطعتان في ورقة، ثمّ رُدّت واحدة
+            return $i;
+        };
+        $back = fn (CustomerInvoice $i) => CustomerInvoices::creditNote($i->fresh(), 6, 0, 'أُعيدت', null,
+            items: BoutiqueInvoiceDues::noteItems($i->fresh(), [(int) $i->items()->value('id') => ['quantity' => 1, 'sellable' => 1]]), basis: 'return');
+
+        // من الصندوق بعد الورقة: قطعتان في ورقة، ثمّ رُدّت واحدة — الطريقُ الحيّ في main
         $this->till(2);
         Boutiques::settle($this->shop->fresh(), $this->lama, '2027-02');
         $this->assertEquals([12.0, 2.4, 2.0, 9.6, 12.0, 9.6, 9.6], $read());
-        OrderCorrection::setQuantity(Order::sole(), OrderItem::sole(), 1, 'أُعيدت', 'refunded', 'نقدي');
-        $till = $read();
-        $this->assertEquals([6.0, 1.2, 1.0, 4.8, 6.0, 4.8, 9.6], $till, 'الورقةُ كما صدرت، والمبيعُ ما بقي');
+        OrderCorrection::setQuantity($order(), OrderItem::where('order_id', $order()->id)->sole(), 1, 'أُعيدت', 'refunded', 'نقدي');
+        $this->assertEquals([6.0, 1.2, 1.0, 4.8, 6.0, 4.8, 9.6], $read(), 'الورقةُ كما صدرت، والمبيعُ ما بقي');
 
-        // ومن فاتورة عميل في متجرٍ مثله
+        // ومن فاتورة عميل بعد ورقتها: مرتجعُ بندها ينتظر قرار المالك — يُردّ، ولا يتغيّر رقم
         $this->setUpAgain();
-        $i = CustomerInvoices::issue(CustomerInvoices::create($this->shop->id, $this->company, [], [['product_id' => $this->silver->id, 'description' => 'قطعة فضّة', 'quantity' => 2, 'unit_price' => 6]]));
-        $this->pay($i);
+        $i = $invoice();
         Boutiques::settle($this->shop->fresh(), $this->lama, '2027-02');
         $this->assertEquals([12.0, 2.4, 2.0, 9.6, 12.0, 9.6, 9.6], $read());
-        $item = (int) $i->items()->value('id');
-        CustomerInvoices::creditNote($i->fresh(), 6, 0, 'أُعيدت', null, items: BoutiqueInvoiceDues::noteItems($i->fresh(), [$item => ['quantity' => 1, 'sellable' => 1]]), basis: 'return');
-        $this->assertEquals($till, $read(), 'الفاتورةُ تقول غيرَ ما يقوله الصندوق');
+        try {
+            $back($i);
+            $this->fail('كُتب مرتجعُ بند فاتورةٍ بعد ورقته');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('ينتظر قرار المالك', $e->getMessage());
+        }
+        $this->assertEquals([12.0, 2.4, 2.0, 9.6, 12.0, 9.6, 9.6], $read(), 'الفاتورةُ بعد ورقتها كما هي');
+        $this->assertSame(0, CustomerCreditNote::where('business_id', $this->shop->id)->count());
+
+        // وقبل الورقة يُقرأ الاثنان سواءً: قطعتان ثمّ رُدّت واحدة
+        $this->setUpAgain();
+        $this->till(2);
+        OrderCorrection::setQuantity($order(), OrderItem::where('order_id', $order()->id)->sole(), 1, 'أُعيدت', 'refunded', 'نقدي');
+        $fromTill = $read();
+        $this->setUpAgain();
+        $i = $invoice();
+        $back($i);
+        $this->assertEquals($fromTill, $read(), 'الفاتورةُ تقول غيرَ ما يقوله الصندوق');
+        $this->assertEquals([6.0, 1.2, 1.0], array_slice($fromTill, 0, 3));
         // ورُدّت الأخرى: لا بندَ بقي، ولا فاتورةَ تُعدّ
-        CustomerInvoices::creditNote($i->fresh(), 6, 0, 'أُعيدت', null, items: BoutiqueInvoiceDues::noteItems($i->fresh(), [$item => ['quantity' => 1, 'sellable' => 1]]), basis: 'return');
-        $this->assertEquals([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 9.6], $read());
+        $back($i);
+        $this->assertEquals([0.0, 0.0, 0.0], array_slice($read(), 0, 3));
         $this->assertEquals([0, 0], [$this->summary()['invoices']['lines'], $this->summary()['invoices']['invoices']]);
     }
+
+    /** متجرٌ آخر مثلُه — وكلٌّ ببريد مالكه */
+    private int $again = 0;
 
     private function setUpAgain(): void
     {
@@ -222,7 +249,7 @@ class TheSalesSectionReadsTheInvoicesTest extends TestCase
         Ledger::seedChart($this->shop->id);
         Branch::create(['business_id' => $this->shop->id, 'name' => 'الرئيسي']);
         Setting::create(['business_id' => $this->shop->id, 'key' => 'vat_enabled', 'value' => '0']);
-        $this->owner = User::create(['business_id' => $this->shop->id, 'name' => 'المالك', 'email' => 'o2@sect.om', 'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط']);
+        $this->owner = User::create(['business_id' => $this->shop->id, 'name' => 'المالك', 'email' => 'o'.(++$this->again + 1).'@sect.om', 'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط']);
         $this->lama = Boutique::create(['business_id' => $this->shop->id, 'name' => 'بوتيك لمى', 'commission_rate' => 20, 'active' => true, 'returns_terms' => 'sellable', 'returns_terms_ref' => 'عقد 7']);
         $this->silver = $this->product('قطعة فضّة', 6, $this->lama);
         $this->company = Customer::create(['language' => 'ar', 'business_id' => $this->shop->id, 'name' => 'شركة سرّيّة', 'phone' => '92222222', 'allow_credit_sales' => true]);

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\KeepsBoutiqueHistory;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -11,6 +12,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class BoutiquePriceAgreement extends Model
 {
+    use KeepsBoutiqueHistory;
+
     protected $guarded = [];
 
     protected function casts(): array

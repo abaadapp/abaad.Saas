@@ -233,6 +233,22 @@ class InvoiceLoyalty
         return 'cinv:'.$invoice->id.':net';
     }
 
+    /** مفتاحُ السياسة المحاسبيّة لقواعد نقاط الإرجاع م15–م18 (`AccountingPolicies::REGISTRY`) */
+    public const RETURN_RULES = 'loyalty_return_rules';
+
+    /**
+     * أتسري قواعدُ نقاط الإرجاع (#292) في هذا المتجر الآن؟ — الموجزان T وU.
+     *
+     * قرّرها المالك (م15–م18) وينتظر المحاسبُ تأكيدَ معالجتها: فهي مطفأةٌ لكلّ متجرٍ حتى
+     * تُعتمد وتُتاح ويشغّلها صاحبُ النشاط. ومطفأةً يبقى كلُّ شيءٍ كما كان قبلها: الإرجاعُ
+     * بالمبلغ، والنقاطُ المستبدلة تعود بحصّة المبلغ (`returnPointsForCredit`)، ولا يتبع
+     * المكتسَبُ صافيَ المشتريات، ولا إرجاعَ بالبنود.
+     */
+    public static function returnRulesOn(int $businessId): bool
+    {
+        return AccountingPolicies::on($businessId, self::RETURN_RULES);
+    }
+
     /**
      * أللورقة أثرٌ في الولاء؟ — نقاطٌ صُرفت عليها، أو كُسبت بسداد رابطٍ منها.
      */

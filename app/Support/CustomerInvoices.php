@@ -941,6 +941,10 @@ final class CustomerInvoices
             if ($why = ManualInvoiceAdjustments::cancelRefusal($invoice)) {
                 throw new RuntimeException($why);
             }
+            // وبندُ بوتيكٍ حملته ورقة: مرتجعُه بعد ورقته ينتظر قرار المالك — يُردّ قبل أن يُكتب شيء
+            if ($why = BoutiqueInvoiceDues::afterSheetRefusal($invoice)) {
+                throw new RuntimeException($why);
+            }
 
             if ($invoice->status === CustomerInvoice::ISSUED && ! $invoice->coversOrders()) {
                 // والقائمُ وحده: ورقةٌ عُدّلت لها قيدٌ عُكس وقيدٌ قائم
@@ -999,7 +1003,8 @@ final class CustomerInvoices
         ManualInvoiceAdjustments::assertCreditNote($invoice, round($amount, 3), round($taxAmount, 3), $basis);
 
         // وإرجاعُ بضاعةٍ على ورقةٍ لها نقاط يسمّي بنودَه وكميّاتِها — لا مبلغًا تُخمَّن منه النقاط (#292)
-        if (! $namesLines) {
+        // — حين تسري قواعدُ نقاط الإرجاع لهذا المتجر وحدها (`InvoiceLoyalty::returnRulesOn`)
+        if (! $namesLines && InvoiceLoyalty::returnRulesOn((int) $invoice->business_id)) {
             InvoiceLoyalty::assertReturnNamesItsLines($invoice, $basis);
         }
 
@@ -1081,6 +1086,15 @@ final class CustomerInvoices
                 FinancialCorrections::guard($invoice, FinancialCorrection::CREDIT_NOTE);
             }
 
+            /*
+             * وقواعدُ نقاط الإرجاع (#292) تُقرأ مرّةً هنا تحت قفل المتجر، وتُكتب على الإشعار
+             * (`points_rule`). ومطفأةً: لا إرجاعَ بالبنود، والنقاطُ كما كانت قبلها.
+             */
+            $rules = InvoiceLoyalty::returnRulesOn((int) $invoice->business_id);
+            if ($returnLines !== null && ! $rules) {
+                throw ValidationException::withMessages(['lines' => __('الإرجاع بالبنود وأثره في النقاط مطفأ لهذا المتجر — سياسة محاسبية تنتظر اعتماد المحاسب. أصدر الإشعار بمبلغه كما كان.')]);
+            }
+
             // والإرجاعُ بالبنود: مبلغُه وضريبتُه من قيم البنود المحفوظة، تحت القفل (`returnLines`)
             if ($returnLines !== null) {
                 $ret = self::returnLines($invoice, $returnLines);
@@ -1093,6 +1107,11 @@ final class CustomerInvoices
                     }
                     $forOrderId = $piecesOrder;
                 }
+            }
+
+            // وما سمّاه من بنود بوتيكٍ حملتها ورقة — بإشعارٍ أو بتصحيحٍ أو بالبنود: مرتجعُه بعد ورقته ينتظر قرار المالك، يُردّ قبل أن يُكتب شيء
+            if ($why = BoutiqueInvoiceDues::afterSheetRefusal($invoice, BoutiqueInvoiceDues::returnedItemIds($items ?? []))) {
+                throw new RuntimeException($why);
             }
 
             // والإشعارُ اليدويّ يُسأل هنا لا في شاشته وحدها — بقواعده كلّها في موضعٍ واحد (`assertManualCreditNote`)
@@ -1123,6 +1142,7 @@ final class CustomerInvoices
                 'revision_id' => $revisionId,
                 // بأيّ القاعدتين حُرّكت نقاطُه — بالبنود، أو لا شيء لمبلغٍ بلا بنود (#292)
                 'points_rule' => match (true) {
+                    ! $rules => null,
                     $revisionId !== null || $returnLines !== null => CustomerCreditNote::POINTS_BY_LINES,
                     $source === self::NOTE_MANUAL => CustomerCreditNote::POINTS_NONE,
                     default => null,
@@ -1149,7 +1169,11 @@ final class CustomerInvoices
              * وإشعارُ إلغاء طلبٍ لا هذا ولا ذاك: لا نقاطَ على ورقةٍ تجمع طلبات، ونقاطُ الطلب
              * يعكسها تصحيحُ الطلب نفسُه (`OrderCorrection`).
              */
-            if ($revisionId !== null) {
+            if (! $rules) {
+                // وقواعدُ نقاط الإرجاع مطفأة: كما كان قبلها — تعود المستبدلةُ بحصّة مبلغ الإشعار،
+                // وإشعارُ التصحيح (#195، بسياسته) بحصّة بنوده
+                $revisionId !== null ? self::returnPointsForCredit($invoice, $note) : self::returnPointsByAmount($invoice, $note);
+            } elseif ($revisionId !== null) {
                 self::returnPointsForCredit($invoice, $note);
                 InvoiceLoyalty::followNet($invoice, -$amount, 'cn:'.$note->id, 'إشعار دائن '.$note->number, $userId);
             } elseif ($returnLines !== null) {
@@ -1298,7 +1322,9 @@ final class CustomerInvoices
              * نقاطُها حين تُسدَّد برابط، بالقاعدة نفسِها (`InvoiceLoyalty::decide`). وما
              * سُحب من المكتسَب بإشعارٍ دائنٍ قبله يعود إن عاد الصافي فوق المدفوع.
              */
-            InvoiceLoyalty::followNet($invoice, $amount, 'dn:'.$note->id, 'إشعار مدين '.$note->number, $userId);
+            if (InvoiceLoyalty::returnRulesOn((int) $invoice->business_id)) {
+                InvoiceLoyalty::followNet($invoice, $amount, 'dn:'.$note->id, 'إشعار مدين '.$note->number, $userId);
+            }
 
             return $note;
         });
@@ -1918,6 +1944,31 @@ final class CustomerInvoices
         }
 
         return min($spent, BigInteger::of($spent)->multipliedBy($creditedB)->quotient($totalB)->toInt());
+    }
+
+    /**
+     * يعيد ممّا صُرف على الورقة بنسبة مبالغ إشعاراتها — كما كان قبل قواعد نقاط الإرجاع (#292).
+     *
+     * هو جسمُ main نفسُه بلا تغيير: يسري ما دامت السياسةُ `loyalty_return_rules` مطفأةً
+     * لهذا المتجر (`InvoiceLoyalty::returnRulesOn`)، فلا يتغيّر شيءٌ يومَ النشر.
+     */
+    private static function returnPointsByAmount(CustomerInvoice $invoice, CustomerCreditNote $note): void
+    {
+        $locked = CustomerInvoice::where('business_id', $invoice->business_id)->lockForUpdate()->find($invoice->id);
+        if (! $locked || (int) $locked->loyalty_points <= 0) {
+            return;
+        }
+
+        $spent = self::pointsSpent($locked);
+        if ($spent <= 0) {
+            return;
+        }
+
+        $credited = round((float) CustomerCreditNote::where('customer_invoice_id', $locked->id)->sum('amount'), 3);
+        $give = self::pointsDueBack($spent, $credited, (float) $locked->total) - self::pointsReturned($locked);
+
+        self::givePoints($locked, $give, self::redeemKey($locked).':cn:'.$note->id,
+            'إعادة نقاط مستبدلة بنسبة إشعار الدائن '.$note->number.' — فاتورة '.$locked->number);
     }
 
     /**

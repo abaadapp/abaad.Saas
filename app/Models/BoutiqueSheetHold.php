@@ -2,12 +2,15 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\KeepsBoutiqueHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /** بندٌ حملته ورقةٌ ثمّ أُلغي تحصيلُ فاتورته — موقوفٌ سدادُه أو معروضٌ للمراجعة. انظر `BoutiqueHolds` */
 class BoutiqueSheetHold extends Model
 {
+    use KeepsBoutiqueHistory;
+
     /** أُعيد التحصيل */
     public const RECOLLECTED = 'recollected';
 

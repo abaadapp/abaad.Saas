@@ -44,7 +44,7 @@ use Tests\TestCase;
  * تُشغَّل الأبوابُ كلُّها على متجرٍ `boutiques_enabled = false`، ويُقرأ كلُّ سطرِ قيدٍ بالبيسة،
  * ومخزونُ كلِّ صنف، وكلُّ نقطة، وكلُّ صفِّ مستحقٍّ للبوتيكات — بالأسماء والأرقام لا بالمعرّفات
  * (PostgreSQL لا يبدأ المعرّفات من ١ في كلّ اختبار). ويُقارن بملفٍّ كُتب على main قبل السلسلة
- * (4d99b244) بهذا الاختبار نفسِه: `FIGURES_WRITE=1` يكتبه، ولا يُكتب إلّا هناك.
+ * (7135e4e4) بهذا الاختبار نفسِه: `FIGURES_WRITE=1` يكتبه، ولا يُكتب إلّا هناك.
  */
 class AShopWithoutBoutiquesKeepsEveryFigureTest extends TestCase
 {
@@ -158,6 +158,15 @@ class AShopWithoutBoutiquesKeepsEveryFigureTest extends TestCase
 
     public function test_every_door_writes_the_same_figures_as_before_the_boutique_chain(): void
     {
+        // وكلُّ جملةِ كتابةٍ بفعلها وجدولها: الصفوفُ نفسُها بالعدد نفسِه من الجمل — لا قادحَ ولا بابَ يكتب زيادة
+        $writes = [];
+        DB::listen(function ($q) use (&$writes) {
+            if (preg_match('/^\s*(insert into|update|delete from)\s+"?([a-z_]+)"?/i', $q->sql, $m)) {
+                $key = strtolower($m[1]).' '.$m[2];
+                $writes[$key] = ($writes[$key] ?? 0) + 1;
+            }
+        });
+
         // ١ · الصندوق: نقدٌ بباقةٍ فيها صنفُ البوتيك القديم، وبإضافة — وبطاقة — وآجلٌ بدفعة
         $this->till('nb-cash', [$this->line('vase', 1, ['addons' => [['addon_id' => $this->wrap->id, 'qty' => 1]]]), $this->line('ring'), $this->line('bouquet')]);
         $this->till('nb-card', [$this->line('vase', 2)], 'بطاقة');
@@ -209,11 +218,19 @@ class AShopWithoutBoutiquesKeepsEveryFigureTest extends TestCase
 
         $figures = $this->figures();
         $this->assertNotEmpty($figures['journal_lines']);
+        ksort($writes);
+        $this->assertNotEmpty($writes);
+        // وعددُ الجمل لكلّ قاعدةٍ كما كتبه main عليها: PostgreSQL تكتب في main نفسِه تحديثًا للفاتورة لا تكتبه SQLite
+        $driver = DB::getDriverName();
+        $stored = is_file(base_path(self::FIXTURE)) ? json_decode((string) file_get_contents(base_path(self::FIXTURE)), true) : [];
+        $figures['writes'] = [$driver => $writes] + ($stored['writes'] ?? []);
+        ksort($figures['writes']);
 
         if (getenv('FIGURES_WRITE') === '1') {
             file_put_contents(base_path(self::FIXTURE), json_encode($figures, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)."\n");
             $this->markTestIncomplete('كُتب ملفُّ الأرقام — يُكتب على main وحده');
         }
+        $this->assertArrayHasKey($driver, $stored['writes'] ?? [], 'لم يُكتب على main عددُ جملِ هذه القاعدة');
 
         $this->assertSame(
             json_decode((string) file_get_contents(base_path(self::FIXTURE)), true),
@@ -235,7 +252,8 @@ class AShopWithoutBoutiquesKeepsEveryFigureTest extends TestCase
                 ->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')->where('e.business_id', $bid)
                 ->orderBy('e.id')->orderBy('l.id')
                 ->get(['e.number', 'e.entry_date', 'e.source', 'e.sourceable_type', 'e.posted', 'a.code', 'l.debit', 'l.credit'])
-                ->map(fn ($r) => [$r->number, (string) $r->entry_date, $r->source, class_basename((string) $r->sourceable_type), (bool) $r->posted, $r->code, $baisa($r->debit), $baisa($r->credit)])->all(),
+                // والتاريخُ يومٌ: SQLite تحفظه بساعته وPostgreSQL بلا ساعة — اليومُ نفسُه
+                ->map(fn ($r) => [$r->number, \Illuminate\Support\Carbon::parse($r->entry_date)->toDateString(), $r->source, class_basename((string) $r->sourceable_type), (bool) $r->posted, $r->code, $baisa($r->debit), $baisa($r->credit)])->all(),
             'stock' => DB::table('products')->where('business_id', $bid)->orderBy('name')->get(['name', 'quantity'])->map(fn ($r) => [$r->name, $baisa($r->quantity)])->all(),
             'points' => DB::table('point_transactions')->where('business_id', $bid)->orderBy('id')->get(['type', 'points', 'balance_after'])->map(fn ($r) => [$r->type, (int) $r->points, (int) $r->balance_after])->all(),
             'customer_points' => DB::table('customers')->where('business_id', $bid)->orderBy('name')->get(['name', 'points'])->map(fn ($r) => [$r->name, (int) $r->points])->all(),

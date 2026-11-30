@@ -10,12 +10,12 @@ use App\Models\BoutiqueReturn;
 use App\Models\BoutiqueSettlement;
 use App\Models\BoutiqueSheetHold;
 use App\Models\Business;
-use App\Models\Expense;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Support\BoutiqueAccess;
 use App\Support\BoutiqueDues;
+use App\Support\BoutiqueHistory;
 use App\Support\BoutiqueHolds;
 use App\Support\BoutiqueInvoiceDues;
 use App\Support\BoutiqueMovements;
@@ -166,6 +166,8 @@ class BoutiqueController extends Controller
                 'returns_terms_ref' => $seesMoney ? $boutique->returns_terms_ref : null,
             ],
             'canSeeMoney' => $seesMoney,
+            // وحركاتُ البوتيك: سياستُها مشغّلةٌ ولقارئها فعلُها باسمه — وإلّا فلا لوحةَ تُرسم
+            'canSeeMovements' => $seesMoney && BoutiqueMovements::writesCash((int) $boutique->business_id) && (bool) $user?->may(\App\Support\Permissions::BOUTIQUE_MOVEMENTS_VIEW),
             'canIssue' => BoutiqueAccess::issue($user),
             'canPay' => BoutiqueAccess::pay($user),
             'statement' => $statement,
@@ -179,6 +181,8 @@ class BoutiqueController extends Controller
                 ->get(['id', 'name'])->map(fn (Boutique $b) => ['value' => (int) $b->id, 'label' => (string) $b->name])->all() : [],
             // تحصيلٌ أُلغي بعد صدور الورقة: ما عُلّق سدادُه وما سُدّد قبل تحصيله — انظر `BoutiqueHolds`
             'holds' => $seesMoney ? BoutiqueHolds::of((int) $business->id, (int) $boutique->id) : null,
+            // وفواتيرُ العملاء لمتجرٍ يقرؤها وحده — فما سواه يرى نصوصَ main وشاشاتِه (`BoutiqueInvoiceDues::used`)
+            'invoice_dues' => BoutiqueInvoiceDues::used((int) $business->id),
             // مرتجعاتٌ بعد الورقة وما ينتظر منها — انظر `BoutiqueReturns`
             'returns' => $seesMoney ? $this->returnsOf((int) $business->id, $boutique) : null,
             'period' => $period,
@@ -241,8 +245,8 @@ class BoutiqueController extends Controller
     /*
      * ثلاثةُ أبوابٍ للقراءة وحدها. حارسُها ثلاثُ طبقات: المتجرُ يؤوي بوتيكات
      * (`shop`)، وصلاحيّةُ المنتجات على المسار (لتُفتح شاشةُ البوتيك أصلًا)،
-     * ثمّ إذنُ المال (`BoutiqueSales::mayRead`) — فمن مُنح المنتجاتِ ليُدخل
-     * أصناف بوتيك، أو صاحبُ بوتيكٍ أُعطي حسابًا ليرتّب قطعه، لا يقرأ عمولاتٍ
+     * ثمّ إذنُ المال (`BoutiqueSales::mayRead`) — فموظّفُ المتجر الذي مُنح المنتجاتِ
+     * ليُدخل أصنافَ البوتيكات ويرتّبها لا يقرأ عمولاتٍ
      * ولا مستحقّاتٍ ولا فواتير. وكلُّ استعلامٍ مقيَّدٌ بمتجر الجالس — والبوتيكُ
      * والفاتورةُ من متجرٍ آخر يُقرآن «لا شيء» (`filters` و`invoice`).
      */
@@ -277,8 +281,11 @@ class BoutiqueController extends Controller
      */
     public function movements(Request $request, int $id)
     {
-        $this->money();
         $business = $this->shop();
+        // شاشةٌ خلف سياستها: مطفأةً لا وجودَ لها (٤٠٤)، ومشغّلةً لمن مُنح فعلَها باسمه (`BOUTIQUE_MOVEMENTS_VIEW`)
+        abort_unless(BoutiqueMovements::writesCash((int) $business->id), 404);
+        abort_unless((bool) auth()->user()?->may(\App\Support\Permissions::BOUTIQUE_MOVEMENTS_VIEW), 403);
+        $this->money();
         $boutique = $this->find($id);
 
         return response()->json(BoutiqueMovements::page((int) $business->id, (int) $boutique->id, BoutiqueMovements::filters($request), auth()->user()));
@@ -388,10 +395,17 @@ class BoutiqueController extends Controller
     }
 
     /**
-     * يُحذف البوتيك — وتبقى أصنافُه على الرفّ وبيعاتُه في الدفتر.
+     * يُحذف البوتيك الذي لا سجلَّ له — وتبقى أصنافُه على الرفّ.
      *
      * فالبضاعةُ الموجودةُ فعلًا لا تُمحى بحذف صفٍّ إداريّ، والبيعةُ التي
      * وقعت تحمل اسمَه لقطةً فلا تفقد معناها.
+     *
+     * وبوتيكٌ له سجلٌّ ماليّ لا يُحذف — بيعٌ لم تحمله ورقة، أو ورقةٌ مسدَّدةٌ أو لا،
+     * أو قطعٌ في باقات، أو مرتجع (`BoutiqueHistory`). فحذفُه يمحو أوراقه بالمفتاح
+     * ويُضيّع ما له. والرسالةُ تقول السبب وتدلّ على الإيقاف بدلَه.
+     *
+     * ويُسأل تحت قفل أصنافه ثمّ المتجر (`BoutiqueHistory::destroy`): فلا يُقرأ السجلُّ
+     * فارغًا ثمّ يُكتب فيه قبل الحذف.
      */
     public function destroy(int $id)
     {
@@ -400,22 +414,11 @@ class BoutiqueController extends Controller
         $this->shop();
         $boutique = $this->find($id);
 
-        if (BoutiqueSettlement::where('boutique_id', $boutique->id)->whereHas('expense', fn ($q) => $q
-            ->where('status', '!=', Expense::PAID))->exists()) {
-            return back()->withErrors(['boutique' => __('عليه تسويةٌ لم تُسدَّد — سدّدها قبل حذفه.')]);
-        }
+        $refusal = BoutiqueHistory::destroy($boutique);
 
-        if (BoutiqueReturn::where('boutique_id', $boutique->id)->whereIn('status', BoutiqueReturn::OPEN)->exists()) {
-            return back()->withErrors(['boutique' => __('له مرتجعاتٌ لم تُحسم أو لم تُستردّ — أتمّها قبل حذفه.')]);
+        if ($refusal !== null) {
+            return back()->with('toast', ['msg' => $refusal, 'type' => 'danger'])->withErrors(['boutique' => $refusal]);
         }
-
-        // وما له في فواتير عملاء صدرت: بانتظار التحصيل، أو اكتمل ولم تحمله ورقة
-        if (BoutiqueInvoiceDues::awaiting((int) $boutique->business_id, (int) $boutique->id)->exists()
-            || BoutiqueInvoiceDues::ready((int) $boutique->business_id, (int) $boutique->id, null)->exists()) {
-            return back()->withErrors(['boutique' => __('له مستحقٌّ في فواتير عملاء لم تُسوَّ بعد — سوِّه قبل حذفه.')]);
-        }
-
-        $boutique->delete();
 
         return back()->with('toast', ['msg' => __('حُذف البوتيك — وبقيت أصنافه على الرفّ'), 'type' => 'success']);
     }
@@ -514,36 +517,6 @@ class BoutiqueController extends Controller
         }
 
         return back()->with('toast', ['msg' => __('حُسم المرتجع'), 'type' => 'success']);
-    }
-
-    /**
-     * قطعٌ رُدّت بفاتورة عميلٍ بلا طلب ولم تُستلم: كم عاد سليمًا وكم تالفًا.
-     *
-     * ومرتجعُ الطلب بابُه صفحةُ الطلب (`OrderDetailController::boutiqueReturns`). وهذا لا
-     * طلبَ له فيُحسم هنا، بقسم المصروفات: هو من يقرّر مرتجعات البوتيك.
-     */
-    public function receiveReturn(Request $request, int $id)
-    {
-        $this->money();
-        $business = $this->shop();
-        $boutique = $this->find($id);
-
-        $data = $request->validate([
-            'note' => ['required', 'integer'],
-            'sellable' => ['required', 'numeric', 'min:0', 'max:100000'],
-            'damaged' => ['required', 'numeric', 'min:0', 'max:100000'],
-        ]);
-
-        $note = BoutiqueReturn::where('business_id', $business->id)->where('boutique_id', $boutique->id)
-            ->whereNotNull('boutique_invoice_line_id')->findOrFail($data['note']);
-
-        try {
-            BoutiqueReturns::receive($note, round((float) $data['sellable'], 3), round((float) $data['damaged'], 3), __('استُلمت قطعة البوتيك المرتجعة'));
-        } catch (SettlementRefused $e) {
-            return back()->withErrors(['returns' => $e->getMessage()]);
-        }
-
-        return back()->with('toast', ['msg' => __('حُفظ حالُ القطع المرتجعة'), 'type' => 'success']);
     }
 
     /* ═══════════ تحصيلٌ أُلغي بعد الورقة — `BoutiqueHolds` ═══════════ */
@@ -655,7 +628,7 @@ class BoutiqueController extends Controller
     private function returnsOf(int $businessId, Boutique $boutique): array
     {
         $notes = BoutiqueReturn::where('business_id', $businessId)->where('boutique_id', $boutique->id)
-            ->with(['settlement:id,number', 'order:id,number', 'invoiceLine:id,customer_invoice_id', 'invoiceLine.invoice:id,number'])->latest('id')->limit(100)->get();
+            ->with(['settlement:id,number', 'order:id,number'])->latest('id')->limit(100)->get();
 
         // أوراقٌ لم تُسدَّد قُيّدت يومَ صدورها — منها وحدها يُخصم
         $targets = BoutiqueSettlement::where('business_id', $businessId)->where('boutique_id', $boutique->id)
@@ -668,11 +641,9 @@ class BoutiqueController extends Controller
             'notes' => $notes->map(fn (BoutiqueReturn $n) => [
                 'id' => $n->id,
                 'order' => $n->order?->number,
-                // وفاتورةُ عميلٍ بلا طلب برقمها
-                'invoice' => $n->invoiceLine?->invoice?->number,
                 'sheet' => $n->settlement?->number,
                 'name' => $n->name,
-                'quantity' => round((float) $n->quantity, 3),
+                'quantity' => (int) $n->quantity,
                 'amount' => (float) $n->amount,
                 'condition' => $n->condition,
                 'status' => $n->status,
@@ -734,6 +705,11 @@ class BoutiqueController extends Controller
         ]);
 
         $detach = (bool) ($data['detach'] ?? false);
+
+        // وبوتيكٌ مؤرشَف لا تُربط به أصنافٌ جديدة — وفكُّ ما رُبط به مسموح (`BoutiqueHistory`)
+        if (! $detach && ! $boutique->active) {
+            return back()->withErrors(['product_ids' => BoutiqueHistory::newLinkRefusal((int) $business->id, $boutique->id)]);
+        }
 
         /*
          * ولا يُنقل صنفٌ من بوتيكٍ إلى بوتيكٍ في صمت.

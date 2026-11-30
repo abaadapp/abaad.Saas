@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Schema;
  *
  * ═══ وكلُّه إضافة ═══
  *
- * بندٌ سُجّل قبلها نوعُه `line` ومفتاحُه فارغ: كما كان. ولا صفَّ يُكتب لفاتورةٍ صدرت قبلها.
+ * بندٌ سُجّل قبلها نوعُه `line` (ومفتاحُه فارغٌ منذ #271): كما كان. ولا صفَّ يُكتب لفاتورةٍ صدرت قبلها.
  * و`boutiques.bundle_commission_rate` عمولةُ القطعة داخل الباقة باتّفاقٍ مستقلّ — فارغةٌ
  * للجميع: القاعدةُ القائمة (لا عمولة)، ولا بابَ يكتبها.
  */
@@ -27,8 +27,8 @@ return new class extends Migration
     {
         Schema::table('boutique_invoice_lines', function (Blueprint $table) {
             $table->string('kind', 8)->default('line');
-            // أيُّ قطعةٍ من بنده: «r12» مكوّنُ وصفة، و«a7» إضافة. وفارغٌ للصنف المنفرد
-            $table->string('piece_key', 60)->default('');
+            // ومفتاحُ القطعة («r12» مكوّنُ وصفة، و«a7» إضافة) وفهرسُه الفريد مع بنده أُنشئا مع الجدول (#271):
+            // فلا تُرخي هذه فهرسًا على جدولٍ فيه صفوف
             $table->string('source', 16)->nullable();
             $table->unsignedBigInteger('recipe_item_id')->nullable();
             $table->unsignedBigInteger('addon_id')->nullable();
@@ -39,12 +39,6 @@ return new class extends Migration
             // قطعٌ سُئل عنها بإشعارٍ دائن، وما لم يعد منها
             $table->decimal('asked_quantity', 12, 3)->default(0);
             $table->decimal('lost_quantity', 12, 3)->default(0);
-        });
-
-        Schema::table('boutique_invoice_lines', function (Blueprint $table) {
-            $table->dropUnique(['customer_invoice_item_id']);
-            // الاستعمالُ الواحد لقطةٌ واحدة — ونداءان للإصدار لا يكتبان مستحقّين
-            $table->unique(['customer_invoice_item_id', 'piece_key'], 'bil_item_piece_unique');
         });
 
         Schema::table('boutiques', function (Blueprint $table) {
@@ -70,12 +64,8 @@ return new class extends Migration
 
         Schema::table('boutiques', fn (Blueprint $table) => $table->dropColumn('bundle_commission_rate'));
 
-        Schema::table('boutique_invoice_lines', function (Blueprint $table) {
-            $table->dropUnique('bil_item_piece_unique');
-            $table->unique('customer_invoice_item_id');
-        });
         Schema::table('boutique_invoice_lines', fn (Blueprint $table) => $table->dropColumn([
-            'kind', 'piece_key', 'source', 'recipe_item_id', 'addon_id', 'parent_name', 'unit_quantity', 'asked_quantity', 'lost_quantity',
+            'kind', 'source', 'recipe_item_id', 'addon_id', 'parent_name', 'unit_quantity', 'asked_quantity', 'lost_quantity',
         ]));
     }
 };

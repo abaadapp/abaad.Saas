@@ -28,20 +28,36 @@ use Illuminate\Validation\ValidationException;
  *
  * ═══ ولا يكتب يومَها بابٌ في النظام ═══
  *
- * `businesses.boutique_policy_from` فارغٌ للجميع. يُكتب بعد اعتماد المالك والمحاسب وحده، ومعه
- * أسعارُ الاتّفاق لكلّ صنف. ولا يُعاد به حسابُ ما مضى.
+ * مفتاحُها في سجلّ السياسات المحاسبيّة (`BoutiqueSwitches::AGREED_PRICE`): مطفأٌ لكلّ متجرٍ، وغيرُ متاحٍ في
+ * الكود حتّى يعتمده المحاسبُ ويأذن المالك، وبابُه لصاحب النشاط وحده. ومعه أسعارُ الاتّفاق لكلّ صنف.
+ * ولا يُعاد به حسابُ ما مضى: البندُ يحفظ سعرَه وسياستَه ساعةَ البيع.
  */
 final class BoutiquePolicy
 {
     /** بندٌ بيع بالسياسة: تنتظر حصّتُه تحصيلَ بيعه */
     public const COLLECTED = 'collected';
 
+    /**
+     * أقرأ هذا المتجرُ السياسةَ قطّ؟ — مشغّلةٌ الآن، أو بيع بها بندٌ أو قطعةٌ ما زالا في دفتره.
+     *
+     * وورقةٌ تصدر لمتجرٍ لم يقرأها قطّ تُكتب كما في main حرفًا (`Boutiques::write`). وما بيع بها
+     * وهي مشغّلة تحمله ورقتُه ولو أُطفئت بعده: البندُ يحفظ سياستَه.
+     */
+    public static function used(int $businessId): bool
+    {
+        return self::on($businessId)
+            || DB::table('order_items')->whereNotNull('boutique_policy')
+                ->whereIn('order_id', Order::where('business_id', $businessId)->select('id'))->exists()
+            || DB::table('boutique_component_dues')->where('business_id', $businessId)->where('waits', true)->exists();
+    }
+
     /** أتسري السياسةُ على هذا المتجر في هذا الوقت؟ */
     public static function on(int $businessId, ?Carbon $at = null): bool
     {
-        $from = DB::table('businesses')->where('id', $businessId)->value('boutique_policy_from');
+        // سياسةٌ في سجلّ السياسات المحاسبيّة (`BoutiqueSwitches::AGREED_PRICE`) — مطفأةٌ وغيرُ متاحةٍ لكلّ متجر
+        $since = AccountingPolicies::since($businessId, BoutiqueSwitches::AGREED_PRICE);
 
-        return $from !== null && Carbon::parse($from)->startOfDay()->lte($at ?? now());
+        return $since !== null && $since->lte($at ?? now());
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\KeepsBoutiqueHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,14 +16,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class BoutiqueReturn extends Model
 {
+    use KeepsBoutiqueHistory;
+
     public const CANCEL = 'cancel';
 
     public const QUANTITY = 'quantity';
 
     /** رُدّ مالُها بإشعار إرجاعٍ على فاتورة الطلب — وبندُ الطلب كما هو (`BoutiqueReturns::onCreditNote`) */
     public const CREDIT_NOTE = 'credit_note';
-    /** من فاتورة عميلٍ بلا طلب — بإشعار دائنٍ سمّى بندَه، أو بإلغائها (`BoutiqueInvoiceDues`) */
-    public const INVOICE = 'invoice';
 
     /** لم تُستلم القطعةُ بعد — خارجَ الرفّ حتّى تُستلم */
     public const PENDING = 'pending';
@@ -84,12 +85,6 @@ class BoutiqueReturn extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
-    }
-
-    /** بندُ فاتورة العميل — حين لا طلبَ وراءه */
-    public function invoiceLine(): BelongsTo
-    {
-        return $this->belongsTo(BoutiqueInvoiceLine::class, 'boutique_invoice_line_id');
     }
 
     public function recoveries(): HasMany

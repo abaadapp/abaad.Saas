@@ -1002,7 +1002,8 @@ class AnInvoiceIsCorrectedAfterItIsWrittenTest extends TestCase
         $this->actingAs($owner);
 
         // متجرٌ جديد: السياسةُ مطفأة (الموجز T) — لا زرّ، والحفظُ يُردّ بسببه، ولا مستند
-        $this->assertFalse($this->get(route('admin.customerInvoices.show', $invoice->id))->assertOk()->viewData('page')['props']['mayEdit']);
+        // ومطفأةً لا يُرسل المفتاحُ أصلًا — صفحةُ main (`CustomerInvoiceEdits::correctionsShown`)
+        $this->assertArrayNotHasKey('mayEdit', $this->get(route('admin.customerInvoices.show', $invoice->id))->assertOk()->viewData('page')['props']);
         $this->edit($invoice, $this->withLine($invoice, ['quantity' => 2]))->assertSessionHasErrors();
         $this->assertSame(0, CustomerDebitNote::where('business_id', $fresh->id)->count());
 
@@ -1044,7 +1045,7 @@ class AnInvoiceIsCorrectedAfterItIsWrittenTest extends TestCase
 
         foreach ([$draft, $issued] as $invoice) {
             $before = $this->written($invoice);
-            $this->assertFalse($this->get(route('admin.customerInvoices.show', $invoice->id))->assertOk()->viewData('page')['props']['mayEdit'], 'رُسم زرُّ التعديل والسياسةُ مطفأة');
+            $this->assertArrayNotHasKey('mayEdit', $this->get(route('admin.customerInvoices.show', $invoice->id))->assertOk()->viewData('page')['props'], 'رُسم زرُّ التعديل والسياسةُ مطفأة');
             $this->assertArrayHasKey('paused', CustomerInvoiceEdits::standing($invoice->fresh()));
             $this->edit($invoice, $this->withLine($invoice, ['quantity' => 3]))->assertSessionHasErrors();
             $this->assertSame($before, $this->written($invoice), 'عُدّلت فاتورةٌ والسياسةُ مطفأة');

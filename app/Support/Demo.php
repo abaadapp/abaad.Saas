@@ -2581,6 +2581,16 @@ class Demo
                 ->each(function ($r) use (&$cogs) {
                     $cogs[(string) $r->bucket] = ($cogs[(string) $r->bucket] ?? 0.0) + (float) $r->cost;
                 });
+
+            /*
+             * وما أخرجته فواتيرُ العملاء من الرفّ (`InvoiceStock`): قيدُ تكلفتها وعكسُه — من الموضع
+             * الذي كُتب منه القيد، فيقول التقريرُ ما يقوله الدفتر. ومطفأةً لا قيدَ فلا شيء.
+             */
+            InvoiceStock::cost($bid, $start, $end, $branchId)
+                ->selectRaw("{$entryBucket} as bucket, SUM(journal_lines.debit - journal_lines.credit) as cost")->groupBy('bucket')->get()
+                ->each(function ($r) use (&$cogs) {
+                    $cogs[(string) $r->bucket] = ($cogs[(string) $r->bucket] ?? 0.0) + (float) $r->cost;
+                });
         }
 
         return $cogs;

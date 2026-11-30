@@ -108,6 +108,16 @@ final class BoutiqueInvoicePieces
         return $out;
     }
 
+    /**
+     * المحوّلُ نفسُه لمن يقرأ الورقةَ بنودَ بيع — مخزونُها (`InvoiceStock`) — فلا يُكتب محوّلٌ ثانٍ.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function saleLines(CustomerInvoice $invoice): array
+    {
+        return self::lines($invoice);
+    }
+
     private static function addon(Addon $a, float $qty, ?int $itemId): array
     {
         return ['addon' => $a, 'inventory_product_id' => $a->inventory_product_id, 'each' => AddonStock::each($a), 'qty' => $qty, 'item_id' => $itemId];

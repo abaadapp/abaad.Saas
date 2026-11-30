@@ -37,8 +37,9 @@ use Tests\TestCase;
  *   ١) **ما يُكتب:** كلُّ عبارة INSERT/UPDATE/DELETE بنصّها وبترتيبها، عدا ما
  *      يكتب في جدولي السجلّ — فلا كتابةَ أُضيفت ولا حُذفت ولا تغيّر شكلُها؛
  *   ٢) **ما بقي:** كلُّ صفٍّ في كلّ جدولٍ للمتجر (`TenantTables`) بكلّ أعمدته،
- *      عدا المعرّفات (`id` و`*_id`، وأرقامُها على PostgreSQL تتبع ما قبلها من
- *      اختبارات) — المبالغُ والكمّيّاتُ والضريبةُ والأسماءُ والتواريخُ بالبايت.
+ *      عدا المعرّفات (`id` و`*_id` و`*_by` كـ`created_by`، وأرقامُها على
+ *      PostgreSQL تتبع ما قبلها من اختبارات) — المبالغُ والكمّيّاتُ والضريبةُ
+ *      والأسماءُ والتواريخُ والأرقامُ المتسلسلة بالبايت.
  *
  * واللقطةُ تُكتب من main بـ`REMOVED_LINE_WALK_WRITE=1` — لا من هذا الفرع.
  */
@@ -187,7 +188,7 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
                 continue;
             }
             $rows = TenantTables::scope($table, $this->shop->id)->get()->map(function ($r) {
-                $r = array_filter((array) $r, fn ($v, $k) => $k !== 'id' && ! str_ends_with((string) $k, '_id'), ARRAY_FILTER_USE_BOTH);
+                $r = array_filter((array) $r, fn ($v, $k) => $k !== 'id' && ! str_ends_with((string) $k, '_id') && ! str_ends_with((string) $k, '_by'), ARRAY_FILTER_USE_BOTH);
                 ksort($r);
 
                 return json_encode($r, JSON_UNESCAPED_UNICODE);

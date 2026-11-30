@@ -251,7 +251,7 @@ class ARemovedSaleLineKeepsItsRecordTest extends TestCase
             $this->assertSame($removal->id, OrderLineRemovals::forRow($this->shop->id, $table, $rowId)?->id, "{$pointer}: لا يُعرف منه البندُ المُزال");
             $this->assertTrue($removal->links()->where('table_name', $table)->where('column_name', $column)->where('row_id', $rowId)->exists(), "{$pointer}: رابطٌ ناقص");
         }
-        // ‏وصفوفُ العكس التي كتبها التصحيحُ نفسُه قبل الحذف تُعرف منه أيضًا
+        // ‏ولا يُنسب إليه صفٌّ لم يكن يشير إليه
         $this->assertNull(OrderLineRemovals::forRow($this->shop->id, 'customer_invoice_items', 999999));
     }
 

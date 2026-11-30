@@ -19,8 +19,10 @@ use App\Support\BoutiqueSales;
 use App\Support\Boutiques;
 use App\Support\Demo;
 use App\Support\Search;
+use App\Support\StockLedger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
@@ -590,24 +592,39 @@ class BoutiqueController extends Controller
          * يراهما صاحبُهما، لا خطوةٌ واحدةٌ لا تُرى. والشاشةُ تمنع اختيارَه
          * أصلًا وتقول أين هو — وهذا الحاجزُ لمن لم يمرّ بالشاشة.
          */
-        if (! $detach) {
-            $held = Product::where('business_id', $business->id)
-                ->whereIn('id', $data['product_ids'])
-                ->whereNotNull('boutique_id')
-                ->where('boutique_id', '!=', $boutique->id)
-                ->count();
+        /*
+         * والكتابةُ في معاملةٍ واحدة، بالترتيب الواحد للأقفال: رفوفُ الأصناف أوّلًا
+         * (`StockLedger::lockShelves`)، ثمّ صفُّ البوتيك بالمشاركة (`BoutiqueHistory::holdForLink`)،
+         * ثمّ الفحصُ والكتابة.
+         *
+         * فحذفُ البوتيك لحظةَ الربط لا يُسقط الربطَ بصفحة خطأ: إن سبق الحذفُ رُفض الربطُ برسالته
+         * ولم يُكتب شيء، وإن سبق الربطُ رأى الحذفُ الصنفَ المربوط فرُفض. والفحصُ بعد قفل الرفوف:
+         * فربطان للصنف نفسه ببوتيكين يتتابعان، فيرى الثاني ما كتبه الأوّل.
+         */
+        $n = DB::transaction(function () use ($business, $boutique, $data, $detach): int {
+            StockLedger::lockShelves((int) $business->id, $data['product_ids']);
 
-            if ($held > 0) {
-                throw ValidationException::withMessages([
-                    'product_ids' => __(':n صنفًا مرتبطًا ببوتيكٍ آخر — انزعه من بوتيكه أوّلًا.', ['n' => $held]),
-                ]);
+            if (! $detach) {
+                BoutiqueHistory::holdForLink((int) $business->id, $boutique->id, 'product_ids');
+
+                $held = Product::where('business_id', $business->id)
+                    ->whereIn('id', $data['product_ids'])
+                    ->whereNotNull('boutique_id')
+                    ->where('boutique_id', '!=', $boutique->id)
+                    ->count();
+
+                if ($held > 0) {
+                    throw ValidationException::withMessages([
+                        'product_ids' => __(':n صنفًا مرتبطًا ببوتيكٍ آخر — انزعه من بوتيكه أوّلًا.', ['n' => $held]),
+                    ]);
+                }
             }
-        }
 
-        $n = Product::where('business_id', $business->id)
-            ->whereIn('id', $data['product_ids'])
-            ->when($detach, fn ($q) => $q->where('boutique_id', $boutique->id))
-            ->update(['boutique_id' => $detach ? null : $boutique->id]);
+            return Product::where('business_id', $business->id)
+                ->whereIn('id', $data['product_ids'])
+                ->when($detach, fn ($q) => $q->where('boutique_id', $boutique->id))
+                ->update(['boutique_id' => $detach ? null : $boutique->id]);
+        });
 
         return back()->with('toast', [
             'msg' => $detach

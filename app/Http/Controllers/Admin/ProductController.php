@@ -399,6 +399,8 @@ class ProductController extends Controller
 
         try {
             $product = \DB::transaction(function () use ($data, $paths, $composition) {
+                // وبوتيكُه يُمسك قبل الكتابة: حُذف لحظتَها رُفض الحفظُ برسالته لا بصفحة خطأ (`BoutiqueHistory::holdForLink`)
+                BoutiqueHistory::holdForLink($this->bid(), $data['boutique_id'] ?? null, 'boutique_id');
                 $product = Product::create(['image' => $paths[0] ?? null] + $data);
                 // إسناد الكمية الافتتاحية إلى الفرع الحالي/الأول ليبقى مجموع الفروع = كمية المنتج
                 BranchStock::adjust($this->bid(), $this->defaultBranchId(), $product->id, (int) ($data['quantity'] ?? 0));
@@ -563,6 +565,8 @@ class ProductController extends Controller
         // والقفل نفسه هنا: النموذج يكتب كميةً مطلقة، وفارقُها يذهب إلى الفرع
         \DB::transaction(function () use ($product, $data) {
             $locked = Product::where('business_id', $this->bid())->lockForUpdate()->findOrFail($product->id);
+            // وبوتيكُه بعد رفّه وقبل الكتابة — ما بقي بوتيكَه لا يُسأل عن أرشفته (`BoutiqueHistory::holdForLink`)
+            BoutiqueHistory::holdForLink($this->bid(), $data['boutique_id'] ?? null, 'boutique_id', $locked->boutique_id === null ? null : (int) $locked->boutique_id);
             $oldQty = (int) $locked->quantity;
             /*
              * ومن فُكّ ربطُه تبقى كميّتُه كما هي ولا تُحرَّك.

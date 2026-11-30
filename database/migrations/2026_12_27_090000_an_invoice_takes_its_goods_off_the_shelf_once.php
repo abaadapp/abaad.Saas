@@ -55,7 +55,8 @@ return new class extends Migration
 
         $columns = 'business_id, source_type, source_id, source_event, product_id, type';
 
-        if (DB::getDriverName() === 'pgsql') {
+        // بلا حبسٍ للبيع حين تجري الهجرةُ وحدها — والمتزامنُ لا يُبنى داخل معاملةٍ قائمة (اختبارُ الرجوع يناديها في معاملته)
+        if (DB::getDriverName() === 'pgsql' && DB::transactionLevel() === 0) {
             DB::statement('CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS '.self::INDEX.' ON inventory_movements ('.$columns.') WHERE source_type IS NOT NULL');
 
             return;

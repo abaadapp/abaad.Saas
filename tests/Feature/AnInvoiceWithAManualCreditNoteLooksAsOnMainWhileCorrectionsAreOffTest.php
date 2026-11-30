@@ -36,7 +36,7 @@ use Tests\TestCase;
  *
  * ═══ كيف ═══
  *
- * لا يستعمل هذا الملفّ إلّا ما في main، فيُشغَّل عليه كما يُشغَّل هنا. ما كتبه main ‏0bfe60b6
+ * لا يستعمل هذا الملفّ إلّا ما في main، فيُشغَّل عليه كما يُشغَّل هنا. ما كتبه main 0bfe60b6
  * لهذه الفاتورة محفوظٌ في `fixtures/an-invoice-with-a-manual-credit-note-on-main.json`:
  * ورقتا الفاتورة والإشعار بالعربيّة والإنجليزيّة، وما ترسله صفحتا الفاتورة والإشعار (بلا
  * ما يُشارَك في كلّ صفحة)، وصفحةُ «جميع المبيعات». والأرقامُ التعريفيّة تُقرأ «#»:
@@ -142,8 +142,14 @@ class AnInvoiceWithAManualCreditNoteLooksAsOnMainWhileCorrectionsAreOffTest exte
         $json = (string) preg_replace('/"(id|[a-z_]+_id)":\d+/', '"$1":"#"', $json);
         $json = (string) preg_replace('~(?<=/)\d+(?=[/?"\'#&\s<)\\\\]|$)~', '#', $json);
         $json = (string) preg_replace('~/i/[A-Za-z0-9]+~', '/i/#', $json);
+        // ومفتاحُ سطر المبيعات («order:N») وقيمةُ البائع في مرشِّحها رقمان تعريفيّان كذلك
+        $json = (string) preg_replace('~"key":"([a-z_]+):\d+"~', '"key":"$1:#"', $json);
+        $plain = json_decode($json, true);
+        if (isset($plain['sales_page']['sellers'])) {
+            $plain['sales_page']['sellers'] = array_map(fn (array $s) => array_replace($s, ['value' => '#']), $plain['sales_page']['sellers']);
+        }
 
-        return json_decode($json, true);
+        return $plain;
     }
 
     public function test_with_corrections_off_the_papers_and_pages_are_mains(): void

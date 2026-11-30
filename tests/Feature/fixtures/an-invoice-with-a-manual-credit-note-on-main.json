@@ -147,7 +147,7 @@
     "sales_page": {
         "rows": [
             {
-                "key": "order:1",
+                "key": "order:#",
                 "kind": "order",
                 "id": "#",
                 "number": "INV-000001",
@@ -223,7 +223,7 @@
         },
         "sellers": [
             {
-                "value": "1",
+                "value": "#",
                 "label": "المالك"
             }
         ],

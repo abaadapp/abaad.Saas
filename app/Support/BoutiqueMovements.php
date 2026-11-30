@@ -152,7 +152,9 @@ final class BoutiqueMovements
      */
     public static function changed(OrderItem $item, float $totalAfter): array
     {
-        if ($item->boutique_id === null || $item->boutique_settlement_id !== null) {
+        // ومفتاحُ الحركات مطفأ: صفُّ التصحيح كما يكتبه main حرفًا (`writesCash`)
+        if ($item->boutique_id === null || $item->boutique_settlement_id !== null
+            || ! self::writesCash((int) \Illuminate\Support\Facades\DB::table('orders')->where('id', $item->order_id)->value('business_id'))) {
             return [];
         }
 

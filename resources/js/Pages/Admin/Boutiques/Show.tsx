@@ -37,6 +37,7 @@ interface Props {
     };
     /** من يقرأ مالَ البوتيك — والخادمُ لا يُرسل لغيره الكشفَ والأوراقَ والأرصدة */
     canSeeMoney?: boolean;
+    canSeeMovements?: boolean;
     canIssue?: boolean;
     canPay?: boolean;
     /** مرتجعاتٌ بعد أوراقها — انظر `BoutiqueReturns` */
@@ -85,7 +86,7 @@ interface Props {
  */
 export default function BoutiqueShow() {
     // غيابُ المفتاح يعني «كما كان»: الحارسُ الخادمُ وهو لا يُرسل الكشفَ أصلًا لمن لا يقرؤه
-    const { boutique, statement, canSeeMoney = true, canIssue = true, canPay = true, period, periods, settlement, history, products, catalog, q, ledger, returns, context, boutiqueOptions, canSeeSales } =
+    const { boutique, statement, canSeeMoney = true, canSeeMovements = false, canIssue = true, canPay = true, period, periods, settlement, history, products, catalog, q, ledger, returns, context, boutiqueOptions, canSeeSales } =
         usePage<PageProps<Props>>().props;
     const [picking, setPicking] = useState(false);
     const t = useTranslate();
@@ -279,7 +280,7 @@ export default function BoutiqueShow() {
             )}
 
             {/* وكلُّ حركةٍ بينه وبين المتجر بمستندها وقيدها — لمن يقرأ المال */}
-            {canSeeMoney && statement && <MovementsPanel boutiqueId={boutique.id} period={period} currency={currency} />}
+            {canSeeMoney && canSeeMovements && statement && <MovementsPanel boutiqueId={boutique.id} period={period} currency={currency} />}
 
             {/*
                 أصنافُ البوتيك — ما يحمله اليوم، لا ما بِيع منه في شهر.

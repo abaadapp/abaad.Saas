@@ -1,0 +1,189 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Boutique;
+use App\Models\BoutiqueSettlement;
+use App\Models\Branch;
+use App\Models\Business;
+use App\Models\Currency;
+use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Product;
+use App\Models\RecipeItem;
+use App\Models\Setting;
+use App\Models\User;
+use App\Support\BoutiqueDues;
+use App\Support\Boutiques;
+use App\Support\Ledger;
+use App\Support\OrderCorrection;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+/**
+ * ‏صفوفُ مال البوتيكات مطفأةٌ (`BoutiqueSwitches::CASH_ROWS`، وهي كذلك لكلّ متجرٍ يومَ النشر):
+ * متجرٌ يُؤوي بوتيكات يكتب ما يكتبه main عمودًا عمودًا.
+ *
+ * البيعُ، وتصحيحُ بندٍ قبل ورقته، وإصدارُ الورقة وسدادُها، وسدادُ قطع الباقة — ثمّ يُقرأ كلُّ صفٍّ
+ * كتبته في الجداول التي تمسّها السلسلة، بكلّ أعمدته. والمرجعُ ملفٌّ كُتب على main
+ * (`FIGURES_WRITE=1`): عمودٌ واحدٌ يختلف يُسقط الاختبار. وما زادته السلسلةُ من أعمدةٍ يبقى فارغًا.
+ *
+ * والمعرّفاتُ تُقرأ «موجودٌ أم لا» — لا أرقامُها: PostgreSQL لا تبدأ العدَّ من واحدٍ في كلّ اختبار.
+ * والأرقامُ بثلاث منازل على المحرّكين.
+ */
+class TheBoutiqueCashStaysAsOnMainWhileItsKeyIsOffTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const FIXTURE = 'tests/Feature/fixtures/a-boutique-shop-with-its-cash-rows-off.json';
+
+    /** الجداولُ التي تكتب فيها السلسلةُ عند سداد البوتيك وتصحيح بنده */
+    private const TABLES = ['transactions', 'order_edits', 'boutique_settlements', 'boutique_component_dues', 'expenses', 'journal_entries'];
+
+    private Business $shop;
+
+    private User $owner;
+
+    private Boutique $lama;
+
+    private Boutique $reem;
+
+    private Product $ring;
+
+    private Product $bracelet;
+
+    private Product $bundle;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        foreach (array_keys((array) config('storefront')) as $key) {
+            if (str_starts_with($key, 'ribbon_') && str_ends_with($key, '_businesses')) {
+                config(['storefront.'.$key => []]);
+            }
+        }
+        app()->setLocale('ar');
+        Carbon::setTestNow('2027-02-10 10:00:00');
+        $this->shop = Business::create(['name' => 'متجر المطفأ', 'type' => 'عام', 'status' => 'نشط', 'boutiques_enabled' => true, 'boutique_components_enabled' => true, 'order_notes_and_edits_enabled' => true]);
+        Currency::create(['business_id' => $this->shop->id, 'code' => 'OMR', 'name' => 'ريال', 'symbol' => 'ر.ع', 'rate' => 1, 'is_base' => true, 'active' => true]);
+        Setting::create(['business_id' => $this->shop->id, 'key' => 'vat_enabled', 'value' => '0']);
+        Ledger::seedChart($this->shop->id);
+        Branch::create(['business_id' => $this->shop->id, 'name' => 'الرئيسي']);
+        $this->owner = User::create(['business_id' => $this->shop->id, 'name' => 'المالك', 'email' => 'off@cash.om', 'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط']);
+        $this->lama = Boutique::create(['business_id' => $this->shop->id, 'name' => 'لمى', 'commission_rate' => 20, 'active' => true]);
+        $this->reem = Boutique::create(['business_id' => $this->shop->id, 'name' => 'ريم', 'commission_rate' => 33.33, 'active' => true]);
+        $this->ring = $this->product('خاتم', 12, $this->lama);
+        $this->bracelet = $this->product('سوار', 7.335, $this->reem);
+        $this->bundle = $this->product('باقة', 60);
+        RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $this->bundle->id, 'component_product_id' => $this->bracelet->id, 'quantity' => 2, 'wastage_percent' => 0]);
+        $this->actingAs($this->owner);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    private function product(string $name, float $price, ?Boutique $of = null): Product
+    {
+        return Product::create(['business_id' => $this->shop->id, 'name' => $name, 'price' => $price, 'cost' => $of ? 0 : 0.7, 'quantity' => 100000, 'alert_qty' => 0, 'active' => true, 'published' => true, 'boutique_id' => $of?->id]);
+    }
+
+    private function sell(Product $p, int $qty): Order
+    {
+        $this->postJson('/pos/checkout', [
+            'items' => [['id' => $p->id, 'name' => $p->name, 'qty' => $qty, 'price' => (float) $p->price]],
+            'payment_method' => 'نقدي', 'client_uuid' => uniqid('off', true),
+        ])->assertOk();
+
+        return Order::where('business_id', $this->shop->id)->latest('id')->firstOrFail();
+    }
+
+    public function test_a_boutique_shop_writes_what_main_writes_column_for_column(): void
+    {
+        $two = $this->sell($this->ring, 2);
+        $this->sell($this->ring, 1);
+        $this->sell($this->bundle, 1);
+
+        // تصحيحُ بندِ بوتيكٍ قبل ورقته، في يوم بيعه: صفُّ التصحيح كما يكتبه main
+        Carbon::setTestNow('2027-02-10 11:00:00');
+        $item = OrderItem::where('order_id', $two->id)->firstOrFail();
+        OrderCorrection::setQuantity($two->fresh(), $item, 1, 'نقص', 'refunded', 'نقدي');
+
+        // الورقةُ وسدادُها، وقطعُ الباقة وسدادُها
+        Carbon::setTestNow('2027-03-02 10:00:00');
+        $sheet = Boutiques::settle($this->shop->fresh(), $this->lama, '2027-02');
+        $this->post("/admin/expenses/{$sheet->expense_id}/paid", ['method' => 'نقدي'])->assertSessionHasNoErrors();
+        $pieces = Boutiques::settle($this->shop->fresh(), $this->reem, '2027-02');
+        BoutiqueDues::pay(BoutiqueSettlement::findOrFail($pieces->id), 'نقدي');
+
+        $rows = $this->rows();
+        $this->assertNotEmpty($rows['transactions']);
+
+        if (getenv('FIGURES_WRITE') === '1') {
+            if (! is_dir(dirname(base_path(self::FIXTURE)))) {
+                mkdir(dirname(base_path(self::FIXTURE)), 0777, true);
+            }
+            file_put_contents(base_path(self::FIXTURE), json_encode($rows, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)."\n");
+            $this->markTestIncomplete('كُتب ملفُّ المرجع — يُكتب على main وحده');
+        }
+
+        $main = json_decode((string) file_get_contents(base_path(self::FIXTURE)), true);
+        foreach (self::TABLES as $table) {
+            $this->assertCount(count($main[$table]), $rows[$table], "{$table}: عددُ الصفوف كما في main");
+            foreach ($main[$table] as $i => $mainRow) {
+                $row = $rows[$table][$i];
+                // كلُّ عمودٍ في main بقيمته نفسِها
+                $this->assertSame($mainRow, array_intersect_key($row, $mainRow), "{$table}[{$i}]: عمودٌ غيرُ ما كتبه main");
+                // وما زادته السلسلةُ فارغٌ: لا يُكتب والمفتاحُ مطفأ
+                $extra = array_filter(array_diff_key($row, $mainRow), fn ($v) => $v !== null && $v !== false && $v !== '0.000');
+                $this->assertSame([], $extra, "{$table}[{$i}]: عمودٌ زادته السلسلةُ كُتب والمفتاحُ مطفأ");
+            }
+        }
+    }
+
+    /** @return array<string, list<array<string, mixed>>> */
+    private function rows(): array
+    {
+        $bid = (int) $this->shop->id;
+        $out = [];
+        foreach (self::TABLES as $table) {
+            $query = DB::table($table)->orderBy('id');
+            if ($table === 'order_edits') {
+                $query->whereIn('order_id', Order::where('business_id', $bid)->select('id'));
+            } elseif (Schema::hasColumn($table, 'business_id')) {
+                $query->where('business_id', $bid);
+            }
+            $out[$table] = $query->get()->map(fn ($r) => $this->normal((array) $r))->all();
+        }
+
+        return $out;
+    }
+
+    /** المعرّفُ «موجودٌ أم لا»، والمبلغُ بالبيسة، والوقتُ نصٌّ إلى الثانية */
+    private function normal(array $row): array
+    {
+        unset($row['id']);
+        foreach ($row as $k => $v) {
+            if ($k === 'business_id') {
+                unset($row[$k]);
+            } elseif (str_ends_with($k, '_id') || $k === 'reverses') {
+                $row[$k] = $v !== null;
+            } elseif (is_bool($v) || is_int($v) || is_float($v) || (is_string($v) && is_numeric($v))) {
+                // رقمٌ بثلاث منازل على المحرّكين: SQLite تقرأ ١٢ عددًا صحيحًا وPostgreSQL «12.000»، والمنطقيُّ ١ أو صفر
+                $row[$k] = number_format((float) $v, 3, '.', '');
+            } elseif (is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}:\d{2})?/', $v)) {
+                // واليومُ يومٌ: عمودُ التاريخ تحفظه SQLite بساعته (منتصف الليل) وتقرؤه PostgreSQL بلا ساعة
+                $at = Carbon::parse($v);
+                $row[$k] = $at->format('H:i:s') === '00:00:00' ? $at->toDateString() : $at->format('Y-m-d H:i:s');
+            }
+        }
+        ksort($row);
+
+        return $row;
+    }
+}

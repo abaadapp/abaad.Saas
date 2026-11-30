@@ -280,6 +280,8 @@ class ExpenseController extends Controller
          * ينقص في شهرٍ مضى.
          */
         $sheet = BoutiqueReturns::sheetOf($expense) !== null;
+        // وصفُّ الورقة في «الحركات» بنوعها وقيده سياسةٌ (`BoutiqueMovements::writesCash`) — مطفأةً كما في main حرفًا
+        $sheetRow = $sheet && \App\Support\BoutiqueMovements::writesCash((int) $expense->business_id);
         $amount = $sheet ? BoutiqueReturns::payable($expense) : (float) $expense->amount;
         $accrued = $sheet && Boutiques::accrual($expense) !== null;
 
@@ -295,7 +297,7 @@ class ExpenseController extends Controller
                 'method' => $expense->method,
                 'type' => 'مصروف',
                 // وورقةُ البوتيك تُسمّى بنوعها — وسائرُ المصروفات كما كانت
-                'kind' => $sheet ? Transaction::BOUTIQUE_SHEET : null,
+                'kind' => $sheetRow ? Transaction::BOUTIQUE_SHEET : null,
                 'amount' => $amount,
                 'employee_name' => $expense->employee_name,
                 'occurred_at' => $accrued ? now() : $expense->spent_at,
@@ -314,7 +316,7 @@ class ExpenseController extends Controller
         Books::recordExpense($expense->fresh());
 
         // وحركةُ سداد ورقة البوتيك تحمل قيدَها — فلا تُقرأ «غير مُرحَّلة» وقيدُها في الدفتر
-        if ($sheet && $expense->transaction_id) {
+        if ($sheetRow && $expense->transaction_id) {
             Transaction::whereKey($expense->transaction_id)->update([
                 'journal_entry_id' => Books::liveEntriesFor($expense)->last()?->id,
             ]);

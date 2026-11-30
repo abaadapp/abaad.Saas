@@ -569,7 +569,9 @@ class AnInvoiceOwesTheBoutiquePiecesInsideItsBundlesTest extends TestCase
         foreach ($sold['boutiquePieces'] as $piece) {
             $this->assertSame(0.0, (float) $piece['each'], 'ثمنُ القطعة للبائع');
             foreach (array_diff_key($piece, array_flip(['key', 'item_id'])) as $field => $value) {
-                $this->assertNotEquals(15.0, is_numeric($value) ? (float) $value : $value, "حقلُ {$field} يحمل ثمنَ القطعة");
+                if (is_int($value) || is_float($value) || (is_string($value) && is_numeric($value))) {
+                    $this->assertNotSame(15.0, round((float) $value, 3), "حقلُ {$field} يحمل ثمنَ القطعة");
+                }
             }
         }
     }

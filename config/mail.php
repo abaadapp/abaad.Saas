@@ -72,7 +72,14 @@ return [
 
         'log' => [
             'transport' => 'log',
-            'channel' => env('MAIL_LOG_CHANNEL'),
+            /*
+             * ‏‏على الإنتاج لا يُكتب نصُّ رسالةٍ في السجلّ، مهما كان مستواه.
+             *
+             * المُرسِل log يكتب الرسالةَ كاملةً بمستوى debug: ملخّصُ اليوم بمبيعاته، والطلبُ الجديد
+             * بعميله. ولم يكن يحجبها إلّا `LOG_LEVEL=error`. فتذهب على الإنتاج إلى قناة `null`،
+             * وفي غيره إلى السجلّ كما كانت، ليقرأها المطوّر محلّيًّا. وMAIL_LOG_CHANNEL يعلو الاثنين.
+             */
+            'channel' => env('MAIL_LOG_CHANNEL', env('APP_ENV') === 'production' ? 'null' : null),
         ],
 
         'array' => [

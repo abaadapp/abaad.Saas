@@ -227,38 +227,67 @@ class AnInvoiceOwesTheBoutiquePiecesInsideItsBundlesTest extends TestCase
 
     /* ═══════════ القناةُ لا تغيّر المبلغ ═══════════ */
 
-    public function test_four_hundred_random_baskets_owe_the_same_from_the_till_and_from_an_invoice(): void
+    /**
+     * ‏السلالُ الأربعُمئة نفسُها من البذرة نفسِها — مواصفاتٍ بأرقامٍ لا نماذج، فتُبنى قبل أن يوجد المتجر.
+     *
+     * كانت السلالُ كلُّها في معاملةٍ واحدة: كلُّ بيعٍ وإصدارٍ نقطةُ حفظٍ فيها، فبلغت آلافَ المعاملات
+     * الفرعيّة (5,712 قفلَ معاملةٍ بعد ثلاث دقائق، والمعاملاتُ الفرعيّةُ «فاضت» بعد 64) — فتعطّل
+     * PostgreSQL المحلّيّ وامتلأ جدولُ أقفاله المشترك. فكلُّ سلّةٍ حالةٌ في معاملتها، والسحبُ هو هو:
+     * `array_rand` على أربعة مفاتيح كـ`$this->paid`.
+     *
+     * @return array<string, array{int, list<array{int, int, list<array{string, int, int}>}>}>
+     */
+    public static function baskets(): array
     {
         mt_srand(20270210);
-        $owed = 0.0;
-        $kinds = [];
+        $out = [];
         for ($i = 0; $i < 400; $i++) {
             $basket = [];
             for ($l = 0; $l <= mt_rand(0, 2); $l++) {
-                $b = $this->bundles[mt_rand(0, 4)];
+                $b = mt_rand(0, 4);
                 $addons = [];
-                foreach (mt_rand(0, 2) ? [] : (array) array_rand($this->paid, 2) as $a) {
-                    $addons[] = [$this->paid[$a], mt_rand(1, 3)];
+                foreach (mt_rand(0, 2) ? [] : (array) array_rand([0, 1, 2, 3], 2) as $a) {
+                    $addons[] = ['paid', $a, mt_rand(1, 3)];
                 }
                 if (mt_rand(0, 3) === 0) {
-                    $addons[] = [$this->free[0], mt_rand(1, 2)];
+                    $addons[] = ['free', 0, mt_rand(1, 2)];
                 }
-                $basket[] = [$b, mt_rand(1, 4), $addons, $b->id === $this->bundles[0]->id ? $this->variant : null];
+                $basket[] = [$b, mt_rand(1, 4), $addons];
             }
-            $till = $this->till($basket);
-            $invoice = $this->owed($this->invoice($basket));
-            $this->assertSame($till, $invoice, "سلّة $i: ".json_encode($till).' ≠ '.json_encode($invoice));
-            $owed += array_sum(array_column($till, 1));
-            foreach ($till as $k => $_) {
-                $kinds[explode(':', $k)[2]] = true;
-            }
+            $out[sprintf('سلّة %03d', $i)] = [$i, $basket];
         }
-        $this->assertGreaterThan(10000, $owed);
-        $this->assertSame(['addon', 'recipe'], collect($kinds)->keys()->sort()->values()->all());
-        // والتكلفةُ في الدفتر ما للبوتيكات: من الصندوق ومن الفواتير
+        mt_srand();
+
+        return $out;
+    }
+
+    /** @var array<int, array{float, list<string>}> ما استُحقّ في كلّ سلّة وأنواعُه — لتُسأل السلالُ كلُّها بعد آخرها */
+    private static array $baskets = [];
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('baskets')]
+    public function test_four_hundred_random_baskets_owe_the_same_from_the_till_and_from_an_invoice(int $i, array $spec): void
+    {
+        $basket = array_map(fn ($l) => [
+            $this->bundles[$l[0]], $l[1],
+            array_map(fn ($a) => [$a[0] === 'paid' ? $this->paid[$a[1]] : $this->free[$a[1]], $a[2]], $l[2]),
+            $l[0] === 0 ? $this->variant : null,
+        ], $spec);
+
+        $till = $this->till($basket);
+        $invoice = $this->owed($this->invoice($basket));
+        $this->assertSame($till, $invoice, "سلّة $i: ".json_encode($till).' ≠ '.json_encode($invoice));
+        $owed = (float) array_sum(array_column($till, 1));
+
+        // والتكلفةُ في الدفتر ما للبوتيكات: من الصندوق ومن الفواتير — لكلّ سلّةٍ في معاملتها
         $pieces = round((float) BoutiqueInvoiceLine::where('kind', 'piece')->sum('net'), 3);
-        $this->assertSame(round($owed * 2, 3), $this->payable());
-        $this->assertSame($pieces, round((float) BoutiqueInvoicePieces::cost($this->shop->id, null, null, null)->sum(DB::raw('journal_lines.debit - journal_lines.credit')), 3));
+        $this->assertSame(round($owed * 2, 3), $this->payable(), "سلّة $i");
+        $this->assertSame($pieces, round((float) BoutiqueInvoicePieces::cost($this->shop->id, null, null, null)->sum(DB::raw('journal_lines.debit - journal_lines.credit')), 3), "سلّة $i");
+
+        self::$baskets[$i] = [$owed, array_map(fn ($k) => explode(':', $k)[2], array_keys($till))];
+        if ($i === 399 && count(self::$baskets) === 400) {
+            $this->assertGreaterThan(10000, array_sum(array_column(self::$baskets, 0)));
+            $this->assertSame(['addon', 'recipe'], collect(self::$baskets)->pluck(1)->flatten()->unique()->sort()->values()->all());
+        }
     }
 
     /** نافذةُ الفاتورة في قسم المبيعات: لكلّ بوتيكٍ منفردُه وقطعُه، ونصيبُ المتجر ما بقي — لا قطعةٌ واحدةٌ من كلّ بند */

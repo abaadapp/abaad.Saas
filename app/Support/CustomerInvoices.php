@@ -1091,13 +1091,19 @@ final class CustomerInvoices
              * (`points_rule`). ومطفأةً: لا إرجاعَ بالبنود، والنقاطُ كما كانت قبلها.
              */
             $rules = InvoiceLoyalty::returnRulesOn((int) $invoice->business_id);
+            /*
+             * وسياستا قطع البوتيك (#304) تُقرآن هنا مرّةً تحت قفل المتجر للإرجاع بالبنود وحده، وتُحفظان
+             * على بند الإشعار (`BoutiquePartialReturns::policy`). والإشعارُ بمبلغٍ لا يقرؤهما: هو main حرفًا.
+             */
+            $boutiquePolicy = $returnLines !== null ? BoutiquePartialReturns::policy((int) $invoice->business_id) : null;
             if ($returnLines !== null && ! $rules) {
-                throw ValidationException::withMessages(['lines' => __('الإرجاع بالبنود وأثره في النقاط مطفأ لهذا المتجر — سياسة محاسبية تنتظر اعتماد المحاسب. أصدر الإشعار بمبلغه كما كان.')]);
+                throw ValidationException::withMessages(['lines' => BoutiquePartialReturns::needsReturnRules($invoice, $boutiquePolicy)
+                    ?? __('الإرجاع بالبنود وأثره في النقاط مطفأ لهذا المتجر — سياسة محاسبية تنتظر اعتماد المحاسب. أصدر الإشعار بمبلغه كما كان.')]);
             }
 
             // والإرجاعُ بالبنود: مبلغُه وضريبتُه من قيم البنود المحفوظة، تحت القفل (`returnLines`)
             if ($returnLines !== null) {
-                $ret = self::returnLines($invoice, $returnLines);
+                $ret = self::returnLines($invoice, $returnLines, $boutiquePolicy);
                 [$amount, $taxAmount, $items] = [$ret['amount'], $ret['tax'], $ret['items']];
 
                 // وإرجاعُ قطع بوتيكٍ يُسمّى بطلبها — فلا يُلغى ذلك الطلبُ بعده فيُعكس مستحقُّها مرّتين (#285)
@@ -2063,7 +2069,7 @@ final class CustomerInvoices
      *
      * @throws ValidationException
      */
-    public static function returnLines(CustomerInvoice $invoice, array $wanted): array
+    public static function returnLines(CustomerInvoice $invoice, array $wanted, ?array $boutiquePolicy = null): array
     {
         $state = collect(CustomerInvoiceEdits::state($invoice)['lines'])->keyBy('key');
         $returned = self::returnedQuantities($invoice);
@@ -2095,7 +2101,7 @@ final class CustomerInvoices
             $after = round($before + $q, 3);
 
             // وقطعُ البوتيك في البند: حالُ كلٍّ منها، أو سببُ ردّه (`BoutiquePartialReturns::plan`)
-            $boutique = BoutiquePartialReturns::plan($invoice, $line, $q, $w['pieces'] ?? null);
+            $boutique = BoutiquePartialReturns::plan($invoice, $line, $q, $w['pieces'] ?? null, $boutiquePolicy);
 
             $upTo = fn (float $value, float $cum): float => abs($cum - $qty) < 0.0005 ? round($value, 3) : round($value * $cum / $qty, 3);
             $total = round($upTo((float) $line['line_total'], $after) - $upTo((float) $line['line_total'], $before), 3);
@@ -2118,7 +2124,8 @@ final class CustomerInvoices
                 'total' => $total,
                 // بندُ الطلب الذي جاء منه — وقطعُ البوتيك فيه بحالها، إن كانت
                 'order_item_id' => isset($line['order_item_id']) ? (int) $line['order_item_id'] : null,
-                ...($boutique !== null ? ['boutique' => $boutique] : []),
+                // والسياستان اللتان صدر بهما — يتبعهما جانبُ البوتيك (`BoutiquePartialReturns::apply`) لا المفتاحَ الساعة
+                ...($boutique !== null ? ['boutique' => $boutique, 'boutique_policy' => $boutiquePolicy ?? BoutiquePartialReturns::policy((int) $invoice->business_id)] : []),
             ];
         }
 

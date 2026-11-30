@@ -37,8 +37,18 @@ use RuntimeException;
  *   - **قطعةٌ في باقةٍ أو إضافة** (`boutique_component_dues`): ما عاد يُعكس مستحقُّه بسعره يومَ
  *     بيع ويعود إلى الرفّ (`BoutiqueDues::returnPieces`)، وما لم يعد يبقى كما هو.
  *
- * ولا يقع شيءٌ من هذا ما دام المفتاحُ مطفأً (`BoutiquePartialReturnsSwitch`) أو لم يُؤوِ المحلُّ
- * بوتيكات — فتبقى حمايةُ #292 كما هي.
+ * ═══ سياستان لكلّ متجر، مطفأتان حتى يُعتمدا (الموجزان T وU، والتصميم «أ») ═══
+ *
+ *   - `boutique_partial_returns` (`POLICY`): إرجاعُ قطعة البوتيك من طلبٍ مفوتَر بحالها — وعكسُ
+ *     مستحقّها لورقةٍ حملتها، أو لقطعةٍ في باقة. ومطفأةً تبقى حمايةُ #292 كما هي: القطعةُ لا تُرجَع
+ *     بإشعار، وبابُها إلغاءُ طلبها.
+ *   - `boutique_return_netting` (`NETTING`): خصمُ قطعةٍ لم تحملها ورقةٌ بعد من ورقتها القادمة. ومطفأةً
+ *     تُردّ تلك القطعةُ وحدها كما كانت قبل بناء الخصم، ولا يُكتب في `boutique_return_nettings` صفّ.
+ *
+ * لا تشغّل إحداهما الأخرى، ولا تشغّل «قواعد نقاط الإرجاع» (#292) التي يمرّ بها الإرجاعُ بالبنود:
+ * `depends_on` يُعرض لصاحب النشاط ولا يشغّل شيئًا. وتُقرآن مرّةً تحت قفل المتجر في
+ * `CustomerInvoices::creditNote` (`policy`)، وتُحفظان على بند الإشعار (`boutique_policy`)، فيتبع
+ * جانبُ البوتيك (`apply`) ما حُفظ لا المفتاحَ الساعة. ولا شيءَ من هذا لمحلٍّ لم يُؤوِ بوتيكات.
  */
 final class BoutiquePartialReturns
 {
@@ -48,13 +58,44 @@ final class BoutiquePartialReturns
 
     public const LOST = 'lost';
 
+    /** إرجاعُ قطعة البوتيك من طلبٍ مفوتَر بحالها (`AccountingPolicies::REGISTRY`) */
+    public const POLICY = 'boutique_partial_returns';
+
+    /** وخصمُ ما لم تحمله ورقةٌ بعد من ورقتها القادمة — سياسةٌ مستقلّة */
+    public const NETTING = 'boutique_return_netting';
+
+    /**
+     * السياستان لهذا المتجر الآن — لحظةُ تشغيل كلٍّ أو `null` — بقراءةٍ واحدة.
+     *
+     * يقرؤها الإصدارُ تحت قفل المتجر ويمرّرها، ويحفظها على بند الإشعار. والشاشةُ تقرؤها للعرض.
+     *
+     * @return array{boutique_partial_returns: ?string, boutique_return_netting: ?string}
+     */
+    public static function policy(int $businessId): array
+    {
+        return AccountingPolicies::snapshot($businessId, [self::POLICY, self::NETTING]);
+    }
+
+    /** @param  array<string, ?string>|null  $policy */
+    private static function returnsOn(?array $policy): bool
+    {
+        return ($policy[self::POLICY] ?? null) !== null;
+    }
+
+    /** @param  array<string, ?string>|null  $policy */
+    private static function nettingOn(?array $policy): bool
+    {
+        return ($policy[self::NETTING] ?? null) !== null;
+    }
+
     /**
      * قطعُ البوتيك في بندٍ من حال الفاتورة — وما يمنع إرجاعَها الآن، إن مُنع.
      *
      * @param  array<string, mixed>  $line  بندٌ من `CustomerInvoiceEdits::state`
+     * @param  array<string, ?string>|null  $policy  ما قُرئ تحت القفل (`policy`) — وإلّا قُرئ الآن للعرض
      * @return array{pieces: list<array{due: ?int, kind: string, name: string, boutique: ?string, per_unit: float, settled: bool}>, refused: ?string}
      */
-    public static function piecesOf(CustomerInvoice $invoice, array $line): array
+    public static function piecesOf(CustomerInvoice $invoice, array $line, ?array $policy = null): array
     {
         /*
          * وبندُ الفاتورة اليدويّة صار له مستحقٌّ لبوتيكٍ في سلسلة البوتيكات (#271، `boutique_invoice_lines`):
@@ -116,16 +157,24 @@ final class BoutiquePartialReturns
         }
 
         // والمسارُ مطفأٌ حتى تُعتمد سياستُه — فتبقى حمايةُ #292 كما هي
-        if (! BoutiquePartialReturnsSwitch::on() || ! Boutiques::hosts(Business::find($invoice->business_id))) {
+        $policy ??= self::policy((int) $invoice->business_id);
+        if (! self::returnsOn($policy) || ! Boutiques::hosts(Business::find($invoice->business_id))) {
             return ['pieces' => $pieces, 'refused' => __('«:d» فيه قطعة بوتيك من طلب — لا تُرجَع بإشعار: الإشعار لا يسأل أعادت القطعة إلى الرف، ولا يعكس مستحق صاحبها. أرجِعها بإلغاء طلبها فيُسأل عن كل قطعة.', [
                 'd' => $line['description'],
             ])];
         }
 
         /*
-         * والقطعةُ المنفردة التي لم تحملها ورقةٌ بعد تُرجَع أيضًا والمفتاحُ مشغَّل: ما رُدّ منها يُخصم
-         * من ورقتها القادمة (`apply`). وكان يُردّ هنا حتى يُبنى ذلك الخصم — والمطفأُ يُردّ أعلاه كما كان.
+         * والقطعةُ المنفردة التي لم تحملها ورقةٌ بعد: ما رُدّ منها يُخصم من ورقتها القادمة (`apply`) —
+         * وذلك سياستُه المستقلّة (`NETTING`). ومطفأةً تُردّ تلك القطعةُ كما كانت قبل بناء الخصم.
          */
+        $unsettled = collect($pieces)->first(fn ($p) => $p['kind'] === 'standalone' && ! $p['settled']);
+        if ($unsettled !== null && ! self::nettingOn($policy)) {
+            return ['pieces' => $pieces, 'refused' => __('«:d» قطعة بوتيك لم تحملها ورقة تسوية بعد — وخصم مرتجعها من ورقتها القادمة سياسة محاسبية مطفأة لهذا المتجر، فلا تُرجَع بإشعار الآن. أرجِعها بإلغاء طلبها، أو بعد صدور ورقتها.', [
+                'd' => $line['description'],
+            ])];
+        }
+
         return ['pieces' => $pieces, 'refused' => null];
     }
 
@@ -137,12 +186,34 @@ final class BoutiquePartialReturns
      */
     public static function offered(CustomerInvoice $invoice): bool
     {
-        if (! BoutiquePartialReturnsSwitch::on() || ! Boutiques::hosts(Business::find($invoice->business_id))) {
+        // والإرجاعُ بالبنود يمرّ بقواعد نقاط الإرجاع (#292): لا يُعرض ما يُردّ عند الإصدار
+        if (! self::returnsOn(self::policy((int) $invoice->business_id)) || ! InvoiceLoyalty::returnRulesOn((int) $invoice->business_id)
+            || ! Boutiques::hosts(Business::find($invoice->business_id))) {
             return false;
         }
 
         return collect(CustomerInvoiceEdits::state($invoice)['lines'])
             ->contains(fn (array $l) => self::piecesOf($invoice, $l)['pieces'] !== []);
+    }
+
+    /**
+     * سببُ ردّ إرجاعٍ بالبنود فيه قطعُ بوتيك وقواعدُ نقاط الإرجاع (#292) مطفأة — أو `null`.
+     *
+     * إرجاعُ القطعة يسمّي بندَها، والإرجاعُ بالبنود سياسةُ #292 المستقلّة. فإن شغّل صاحبُ النشاط
+     * إرجاعَ القطع وحده قيل له ما ينقص بعينه، لا رسالةُ النقاط العامّة. ولا تُشغَّل إحداهما بالأخرى.
+     *
+     * @param  array<string, ?string>|null  $policy  ما قُرئ تحت القفل
+     */
+    public static function needsReturnRules(CustomerInvoice $invoice, ?array $policy): ?string
+    {
+        if (! self::returnsOn($policy) || ! Boutiques::hosts(Business::find($invoice->business_id))) {
+            return null;
+        }
+
+        $has = collect(CustomerInvoiceEdits::state($invoice)['lines'])
+            ->contains(fn (array $l) => self::piecesOf($invoice, $l, $policy)['pieces'] !== []);
+
+        return $has ? __('قطع البوتيك في هذه الفاتورة تُرجَع بالبنود، والإرجاع بالبنود سياسة «إرجاع البضاعة بالبنود وأثره في نقاط الولاء» وهي مطفأة لهذا المتجر. شغّلها من «الإعدادات ← السياسات المحاسبية» إن اعتُمدت، أو أرجِع القطعة بإلغاء طلبها.') : null;
     }
 
     /**
@@ -157,9 +228,9 @@ final class BoutiquePartialReturns
      *
      * @throws ValidationException
      */
-    public static function plan(CustomerInvoice $invoice, array $line, float $quantity, mixed $given): ?array
+    public static function plan(CustomerInvoice $invoice, array $line, float $quantity, mixed $given, ?array $policy = null): ?array
     {
-        $found = self::piecesOf($invoice, $line);
+        $found = self::piecesOf($invoice, $line, $policy);
         if ($found['refused'] !== null) {
             throw ValidationException::withMessages(['lines' => $found['refused']]);
         }
@@ -318,13 +389,18 @@ final class BoutiquePartialReturns
                 throw new RuntimeException(__('«:d» بند فاتورة لا طلب وراءه — قطع البوتيك فيه تُرجَع من «قطع البوتيك» في الإشعار، لا من هنا.', ['d' => (string) ($row['description'] ?? '')]));
             }
             $item = OrderItem::whereKey((int) $row['order_item_id'])->firstOrFail();
+            // والسياستان كما قُرئتا تحت القفل وحُفظتا على البند — لا كما هما الساعة. وبندٌ بلا سياسةٍ مشغّلة لا يُكتب له شيء
+            $policy = (array) ($row['boutique_policy'] ?? []);
+            if (! self::returnsOn($policy)) {
+                throw new RuntimeException(__('«:d» فيه قطعة بوتيك من طلب — لا تُرجَع بإشعار: الإشعار لا يسأل أعادت القطعة إلى الرف، ولا يعكس مستحق صاحبها. أرجِعها بإلغاء طلبها فيُسأل عن كل قطعة.', ['d' => (string) ($row['description'] ?? '')]));
+            }
             $order ??= Order::where('business_id', $invoice->business_id)->findOrFail($item->order_id);
             $reason = __('إشعار إرجاع :n — :d', ['n' => $note->number, 'd' => $row['description']]);
 
             foreach ($row['boutique'] as $p) {
                 if ($p['kind'] === 'standalone' && $item->boutique_settlement_id === null) {
                     // لم تحملها ورقةٌ بعد: تُخصم من ورقتها القادمة — أو كُتب خصمُها قبل، فلا يُكتب ثانيةً
-                    if (! self::net($invoice, $note, $order, $item, $row, $p)) {
+                    if (! self::net($invoice, $note, $order, $item, $row, $p, $policy)) {
                         continue;
                     }
                 } elseif ($p['kind'] === 'standalone') {
@@ -363,11 +439,12 @@ final class BoutiquePartialReturns
      *
      * @param  array<string, mixed>  $row  بندُ الإشعار
      * @param  array<string, mixed>  $p  القطعةُ فيه بحالها (`plan`)
+     * @param  array<string, ?string>  $policy  السياستان كما حُفظتا على البند
      * @return bool أكُتب شيءٌ الآن
      *
      * @throws RuntimeException|ValidationException
      */
-    private static function net(CustomerInvoice $invoice, CustomerCreditNote $note, Order $order, OrderItem $item, array $row, array $p): bool
+    private static function net(CustomerInvoice $invoice, CustomerCreditNote $note, Order $order, OrderItem $item, array $row, array $p, array $policy): bool
     {
         $mirror = BoutiqueInvoiceLine::where('customer_invoice_id', $invoice->id)->where('kind', BoutiqueInvoiceLine::LINE)
             ->where('customer_invoice_item_id', (int) ltrim((string) ($row['key'] ?? ''), 'i'))->whereNull('voided_at')->first();
@@ -380,9 +457,12 @@ final class BoutiquePartialReturns
             return true;
         }
 
-        // والمفتاحُ يحكم الكتابة: مطفأٌ فلا صفَّ يُكتب — والقطعةُ تُردّ قبل هذا (`piecesOf`)
-        if (! BoutiquePartialReturnsSwitch::on() || ! Boutiques::hosts(Business::find($invoice->business_id))) {
+        // والسياستان تحكمان الكتابة كما حُفظتا: مطفأةٌ إحداهما فلا صفَّ يُكتب — والقطعةُ تُردّ قبل هذا (`piecesOf`)
+        if (! self::returnsOn($policy) || ! Boutiques::hosts(Business::find($invoice->business_id))) {
             throw new RuntimeException(__('«:d» فيه قطعة بوتيك من طلب — لا تُرجَع بإشعار: الإشعار لا يسأل أعادت القطعة إلى الرف، ولا يعكس مستحق صاحبها. أرجِعها بإلغاء طلبها فيُسأل عن كل قطعة.', ['d' => (string) $row['description']]));
+        }
+        if (! self::nettingOn($policy)) {
+            throw new RuntimeException(__('«:d» قطعة بوتيك لم تحملها ورقة تسوية بعد — وخصم مرتجعها من ورقتها القادمة سياسة محاسبية مطفأة لهذا المتجر، فلا تُرجَع بإشعار الآن. أرجِعها بإلغاء طلبها، أو بعد صدور ورقتها.', ['d' => (string) $row['description']]));
         }
 
         // قطعٌ كاملة لا كسورها — كمّيّةُ بند الطلب عددٌ صحيح، والحالُ تجمعها بالضبط

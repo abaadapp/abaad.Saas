@@ -782,9 +782,12 @@ final class BoutiqueReturns
         $items = OrderItem::where('boutique_settlement_id', $line['settlement_id'])
             ->get(['id', 'product_id', 'name', 'variant_name', 'boutique_rate', 'boutique_vat_rate', 'boutique_agreed_price', 'total']);
         $ruledIds = $items->filter(fn ($i) => BoutiqueMoney::carriesItsRule($i))->pluck('id')->all();
+        // وما رُدّ من بندٍ قبل ورقته لم تحمله الورقة: يُطرح من السطر كما طرحه كشفُها (`Boutiques::statementAsMain`)
+        // — فيُحسب المرتجعُ بعدها ممّا حملته هي، لا ممّا بِيع. وصفرٌ ما دام الخصمُ مطفأً
+        $netted = $items->isEmpty() ? [] : BoutiqueMoney::netted((int) BoutiqueSettlement::whereKey($line['settlement_id'])->value('business_id'), $items->pluck('id')->all());
         $group = (float) $items->reject(fn ($i) => in_array($i->id, $ruledIds, true))
             ->filter(fn ($i) => $key($i->product_id, $i->name, $i->variant_name, $i->boutique_rate) === $mine)
-            ->sum('total');
+            ->sum(fn ($i) => (float) $i->total - ($netted[(int) $i->id]['gross_b'] ?? 0) / 1000);
 
         $notes = BoutiqueReturn::where('boutique_settlement_id', $line['settlement_id'])
             ->when($ruledIds !== [], fn ($q) => $q->where(fn ($w) => $w->whereNull('order_item_id')->orWhereNotIn('order_item_id', $ruledIds)))

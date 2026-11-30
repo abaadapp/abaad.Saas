@@ -2,6 +2,11 @@
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Facades\DB;
+use App\Support\BoutiqueSwitches;
+use App\Support\InvoiceLoyalty;
+use App\Support\BoutiquePartialReturns;
+use App\Support\AccountingPolicies;
 use App\Models\Boutique;
 use App\Models\BoutiqueComponentDue;
 use App\Models\BoutiqueReturn;
@@ -23,7 +28,6 @@ use App\Models\RecipeItem;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\BilledOrderCancel;
-use App\Support\BoutiquePartialReturnsSwitch;
 use App\Support\BoutiqueReturns;
 use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoices;
@@ -33,12 +37,13 @@ use App\Support\Permissions;
 use App\Support\Receivables;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
  * إرجاعُ قطعة بوتيكٍ واحدة من طلبٍ صدرت له فاتورةُ عميل — دون إلغاء الطلب كلِّه (الموجز الخامس، ٣).
  *
- * المسارُ مطفأٌ لكلّ التجّار (`BoutiquePartialReturnsSwitch`) حتى تُعتمد سياستُه، وحمايةُ #292
+ * المسارُ مطفأٌ لكلّ متجرٍ (`BoutiquePartialReturns::POLICY`) حتى تُعتمد سياستُه، وحمايةُ #292
  * قائمةٌ ما دام مطفأ. ويُشغَّل هنا في القاعدة المعزولة وحدها ليُختبر كاملًا:
  *
  *   - المالُ: إشعارُ الإرجاع بالبنود نفسُه، من قيم البند المحفوظة، مسمًّى بطلبه (#285).
@@ -49,6 +54,7 @@ use Tests\TestCase;
 class ABoutiquePieceComesBackFromABilledOrderTest extends TestCase
 {
     use RefreshDatabase;
+    use TurnsOnAccountingPolicies;
 
     private const REF = 'اتفاقية لمى 2027 — البند 7';
 
@@ -124,7 +130,8 @@ class ABoutiquePieceComesBackFromABilledOrderTest extends TestCase
 
     private function on(): void
     {
-        Setting::create(['business_id' => null, 'key' => BoutiquePartialReturnsSwitch::KEY, 'value' => '1']);
+        // إرجاعُ القطع وخصمُ ما لم تحمله ورقةٌ، والإرجاعُ بالبنود (#292) الذي يمرّان به — ثلاثُ سياساتٍ مستقلّة، مطفأةٌ افتراضًا
+        $this->turnOnPolicy($this->shop->id, InvoiceLoyalty::RETURN_RULES, BoutiquePartialReturns::POLICY, BoutiquePartialReturns::NETTING);
     }
 
     /** بيعٌ آجلٌ للفندق من الصندوق — ثمّ فاتورةُ عميلٍ صادرةٌ عنه */
@@ -184,7 +191,7 @@ class ABoutiquePieceComesBackFromABilledOrderTest extends TestCase
     public function test_with_the_switch_off_the_refusal_stands_for_a_standalone_piece_and_a_bouquet_piece(): void
     {
         $invoice = $this->billed([[$this->bag, 2], [$this->bouquet, 1], [$this->rose, 2]]);
-        $this->assertFalse(BoutiquePartialReturnsSwitch::on());
+        $this->assertNull(BoutiquePartialReturns::policy($this->shop->id)[BoutiquePartialReturns::POLICY]);
 
         $this->giveBack($invoice, $this->key($invoice, 'حقيبة'), 1, [['due' => null, 'back' => 1]])->assertSessionHasErrors('lines');
         $this->giveBack($invoice, $this->key($invoice, 'باقة'), 1, [])->assertSessionHasErrors('lines');

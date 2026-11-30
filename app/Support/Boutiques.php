@@ -555,10 +555,13 @@ final class Boutiques
             ->orderBy('orders.ordered_at')
             // صفوفٌ لا نماذج: شهرُ بوتيكٍ بآلاف البنود يُجمع ولا يُعدَّل
             ->toBase()->get([
-                'order_items.product_id', 'order_items.name', 'order_items.variant_name',
+                'order_items.id', 'order_items.product_id', 'order_items.name', 'order_items.variant_name',
                 'order_items.quantity', 'order_items.total', 'order_items.boutique_rate', 'order_items.boutique_vat_rate', 'order_items.boutique_agreed_price',
                 'orders.ordered_at',
             ]);
+        // وما رُدّ منها بإشعارٍ قبل الورقة يُطرح من بنده قبل الجمع — قراءةٌ واحدة لكلّ الصفوف (`BoutiqueMoney::preloadNetted`).
+        // وجدولُه فارغٌ ما دام الخصمُ مطفأً: يُطرح صفرٌ، فالورقةُ ورقةُ main حرفًا
+        BoutiqueMoney::preloadNetted($rows, $businessId);
 
         // وبنودُ فواتير العملاء التي اكتمل تحصيلُها في الشهر — بلقطتها ساعةَ الإصدار (`BoutiqueInvoiceDues`)
         $invoiced = BoutiqueInvoiceDues::ready($businessId, $boutiqueId, $period)
@@ -583,7 +586,7 @@ final class Boutiques
                     'rate' => $rate, 'source' => self::FROM_ORDERS, 'quantity' => 0.0, 'gross' => 0, 'adjustment' => 0, 'vat' => 0, 'commission' => 0, 'net' => 0,
                 ];
                 $part = BoutiqueMoney::item($r);
-                $ruled[$key]['quantity'] += (float) $r->quantity;
+                $ruled[$key]['quantity'] += (float) $r->quantity - $r->netted_quantity;
                 foreach (['gross', 'adjustment', 'vat', 'commission', 'net'] as $k) {
                     $ruled[$key][$k] += $part[$k];
                 }
@@ -611,8 +614,8 @@ final class Boutiques
                 'net' => 0.0,
             ];
 
-            $lines[$key]['quantity'] += (float) $r->quantity;
-            $lines[$key]['gross'] += (float) $r->total;
+            $lines[$key]['quantity'] += (float) $r->quantity - $r->netted_quantity;
+            $lines[$key]['gross'] += (float) $r->total - Baisa::toMoney((int) $r->netted_gross_b);
         }
 
         $gross = 0.0;
@@ -1188,7 +1191,9 @@ final class Boutiques
         $groups = [];
         $rows = OrderItem::query()->whereIn('order_items.id', $ids)
             ->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->get(['orders.branch_id', 'order_items.product_id', 'order_items.name', 'order_items.variant_name', 'order_items.total', 'order_items.boutique_rate', 'order_items.boutique_vat_rate']);
+            ->get(['order_items.id', 'orders.business_id', 'orders.branch_id', 'order_items.product_id', 'order_items.name', 'order_items.variant_name', 'order_items.total', 'order_items.boutique_rate', 'order_items.boutique_vat_rate']);
+        // وما رُدّ من البند قبل الورقة يُطرح منه قبل الجمع — كما في الكشف (`statementAsMain`)
+        BoutiqueMoney::preloadNetted($rows, (int) ($rows->first()?->business_id ?? 0));
 
         // وما حمل قاعدتَه بنفسه: صافيه بندًا بندًا بالبيسة (`BoutiqueMoney::carriesItsRule`)
         $ruledB = [];
@@ -1203,7 +1208,7 @@ final class Boutiques
             $branch = (int) ($r->branch_id ?? 0);
 
             $groups[$branch][$key] ??= ['gross' => 0.0, 'rate' => $rate];
-            $groups[$branch][$key]['gross'] += (float) $r->total;
+            $groups[$branch][$key]['gross'] += (float) $r->total - Baisa::toMoney((int) $r->netted_gross_b);
         }
 
         $invoiced = $invoiceLines === [] ? collect() : BoutiqueInvoiceLine::whereIn('id', $invoiceLines)

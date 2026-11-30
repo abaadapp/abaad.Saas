@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\KeepsBoutiqueHistory;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -13,6 +14,8 @@ use Illuminate\Database\Eloquent\Model;
  */
 class BoutiqueReturnNetting extends Model
 {
+    use KeepsBoutiqueHistory;
+
     /** رُدّت ولم تحمل بندَها ورقةٌ بعد — تنتظر الخصم */
     public const NETTING = 'netting';
 

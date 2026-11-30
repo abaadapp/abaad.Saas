@@ -2,6 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Support\BoutiqueSwitches;
+use App\Support\InvoiceLoyalty;
+use App\Support\AccountingPolicies;
 use App\Exceptions\SettlementRefused;
 use App\Models\ActivityLog;
 use App\Models\Boutique;
@@ -31,7 +34,6 @@ use App\Support\BoutiqueHolds;
 use App\Support\BoutiqueMoney;
 use App\Support\BoutiqueMovements;
 use App\Support\BoutiquePartialReturns;
-use App\Support\BoutiquePartialReturnsSwitch;
 use App\Support\BoutiqueReturns;
 use App\Support\Boutiques;
 use App\Support\BoutiqueSales;
@@ -48,6 +50,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -62,6 +65,7 @@ use Tests\TestCase;
 class APieceReturnedBeforeItsSheetIsNettedFromItTest extends TestCase
 {
     use RefreshDatabase;
+    use TurnsOnAccountingPolicies;
 
     private Business $shop;
 
@@ -136,12 +140,16 @@ class APieceReturnedBeforeItsSheetIsNettedFromItTest extends TestCase
 
     private function on(): void
     {
-        Setting::updateOrCreate(['business_id' => null, 'key' => BoutiquePartialReturnsSwitch::KEY], ['value' => '1']);
+        // إرجاعُ القطع وخصمُ ما لم تحمله ورقةٌ، والإرجاعُ بالبنود (#292) الذي يمرّان به — ثلاثُ سياساتٍ مستقلّة، مطفأةٌ افتراضًا
+        $this->turnOnPolicy($this->shop->id, InvoiceLoyalty::RETURN_RULES, BoutiquePartialReturns::POLICY, BoutiquePartialReturns::NETTING);
     }
 
     private function off(): void
     {
-        Setting::whereNull('business_id')->where('key', BoutiquePartialReturnsSwitch::KEY)->delete();
+        // إرجاعُ القطع وخصمُها مطفآن — وقواعدُ نقاط الإرجاع مشغّلة، فالردُّ ردُّ القطعة لا ردُّ الإرجاع بالبنود
+        $this->turnOnPolicy($this->shop->id, InvoiceLoyalty::RETURN_RULES);
+        DB::table('settings')->where('business_id', $this->shop->id)
+            ->whereIn('key', [AccountingPolicies::PREFIX.BoutiquePartialReturns::POLICY, AccountingPolicies::PREFIX.BoutiquePartialReturns::NETTING])->delete();
     }
 
     /** بيعٌ آجلٌ للفندق من الصندوق — ثمّ فاتورةُ عميلٍ صادرةٌ عنه */
@@ -246,7 +254,9 @@ class APieceReturnedBeforeItsSheetIsNettedFromItTest extends TestCase
         return CustomerCreditNote::create([
             'business_id' => $this->shop->id, 'customer_invoice_id' => $invoice->id, 'number' => 'CN-HAND-'.uniqid(),
             'amount' => 1, 'tax_amount' => 0, 'issued_at' => now()->toDateString(), 'reason' => 'بيد', 'source' => CustomerInvoices::NOTE_MANUAL,
-            'basis' => CustomerCreditNote::RETURN, 'items' => $items,
+            'basis' => CustomerCreditNote::RETURN,
+            // والسياستان كما يحفظهما الإصدارُ على بند القطع (`CustomerInvoices::returnLines`)
+            'items' => array_map(fn (array $i) => isset($i['boutique']) ? $i + ['boutique_policy' => BoutiquePartialReturns::policy($this->shop->id)] : $i, $items),
         ]);
     }
 
@@ -377,7 +387,7 @@ class APieceReturnedBeforeItsSheetIsNettedFromItTest extends TestCase
     public function test_the_agreed_price_is_netted_by_the_pieces_left(): void
     {
         $this->on();
-        DB::table('businesses')->where('id', $this->shop->id)->update(['boutique_policy_from' => '2027-02-01']);
+        $this->turnOnPolicy($this->shop->id, BoutiqueSwitches::AGREED_PRICE);
         BoutiquePriceAgreement::create(['business_id' => $this->shop->id, 'boutique_id' => $this->lama->id, 'product_id' => $this->p['ring']->id,
             'price' => 10, 'starts_on' => '2027-02-01', 'reference' => 'اتفاق الخاتم']);
         $invoice = $this->billed([['ring', 3]]);
@@ -470,7 +480,9 @@ class APieceReturnedBeforeItsSheetIsNettedFromItTest extends TestCase
         Carbon::setTestNow('2027-03-05 11:00:00');
         $this->post(route('admin.finance.banks.store'), ['bank_name' => 'بنك مسقط', 'opening_balance' => 1000, 'opening_date' => '2027-01-01'])->assertSessionHasNoErrors();
         $this->post(route('admin.expenses.paid', $expense->id), ['method' => 'تحويل بنكي'])->assertSessionHasNoErrors();
-        $this->assertSame(40.0, (float) Transaction::where('kind', Transaction::BOUTIQUE_SHEET)->sole()->amount);
+        // سُدّدت كما صدرت: أربعون — وصفُّها في «الحركات» سياسةُ السلسلة المستقلّة (`BoutiqueSwitches::CASH_ROWS`) المطفأة هنا
+        $this->assertSame([Expense::PAID, 40.0], [$expense->fresh()->status, (float) $expense->fresh()->amount]);
+        $this->assertSame(0, Transaction::where('kind', Transaction::BOUTIQUE_SHEET)->count());
         $this->assertSame(0.0, round(Ledger::balance($this->shop->id, 'boutique_payable'), 3) + 0.0);
         $this->assertSame([$receivable[0], 0.0], [$this->lines('boutique_receivable')[0], round(Ledger::balance($this->shop->id, 'boutique_receivable'), 3) + 0.0]);
         $this->assertSame(0, BoutiqueReturns::claims($this->shop->id, $this->lama->id)->count());
@@ -486,7 +498,7 @@ class APieceReturnedBeforeItsSheetIsNettedFromItTest extends TestCase
         $on = [$this->everything($this->lama), $this->everything($this->noor)];
 
         $this->off();
-        $this->assertFalse(BoutiquePartialReturnsSwitch::on());
+        $this->assertNull(BoutiquePartialReturns::policy($this->shop->id)[BoutiquePartialReturns::POLICY]);
         $this->assertSame($on, [$this->everything($this->lama), $this->everything($this->noor)], 'أطفأ المفتاحُ قراءةَ ما كُتب');
 
         // والمطفأُ لا يكتب جديدًا: الدبوسُ قبل ورقته يُردّ بنصّه كما كان
@@ -506,6 +518,8 @@ class APieceReturnedBeforeItsSheetIsNettedFromItTest extends TestCase
 
     public function test_with_the_switch_off_a_piece_before_its_sheet_is_refused_as_before(): void
     {
+        // الإرجاعُ بالبنود مشغّل، وإرجاعُ القطع مطفأ — والمطفأُ كلُّه يحرسه `ABoutiquePieceReturnFollowsItsThreeKeysTest`
+        $this->off();
         $invoice = $this->billed([['bag', 2]]);
 
         try {

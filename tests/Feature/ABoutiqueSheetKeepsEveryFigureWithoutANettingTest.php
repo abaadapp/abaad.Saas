@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Support\BoutiqueSwitches;
 use App\Models\Boutique;
 use App\Models\BoutiquePriceAgreement;
 use App\Models\BoutiqueSettlement;
@@ -27,6 +28,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -39,12 +41,13 @@ use Tests\TestCase;
  * وملخّصُ المبيعات ونافذةُ كلّ فاتورة وسجلُّ الحركات ورصيدُه، ثمّ الورقةُ ومصروفُها وتوزيعُه
  * وقيدُها، والكشفُ والسجلُّ بعدها.
  *
- * والأرقامُ المكتوبة أدناه حرفيّةٌ — أُخذت بتشغيل هذا الملفّ نفسِه على الإيداع الأب (114fa58a)
+ * والأرقامُ المكتوبة أدناه حرفيّةٌ — أُخذت بتشغيل هذا الملفّ نفسِه على الإيداع الأب (3ea50630، سلسلة البوتيكات #306)
  * قبل أن تُمسّ الحاسبة، فما تقوله الحاسبةُ اليوم هو ما قالته قبلها.
  */
 class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
 {
     use RefreshDatabase;
+    use TurnsOnAccountingPolicies;
 
     private Business $shop;
 
@@ -103,8 +106,8 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
         $this->products['bouquet'] = $this->product('باقة الفضة', 20, null);
         RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $this->products['bouquet']->id, 'component_product_id' => $this->products['silver']->id, 'quantity' => 1, 'wastage_percent' => 0]);
 
-        // السعرُ المتّفق عليه للخاتم عشرة، من أوّل فبراير (`BoutiquePolicy`)
-        DB::table('businesses')->where('id', $this->shop->id)->update(['boutique_policy_from' => '2027-02-01']);
+        // السعرُ المتّفق عليه للخاتم عشرة، من أوّل فبراير — سياستُه في سجلّ السياسات (`BoutiqueSwitches::AGREED_PRICE`)
+        $this->turnOnPolicy($this->shop->id, BoutiqueSwitches::AGREED_PRICE);
         BoutiquePriceAgreement::create([
             'business_id' => $this->shop->id, 'boutique_id' => $this->boutiques['lama']->id, 'product_id' => $this->products['ring']->id,
             'price' => 10, 'starts_on' => '2027-02-01', 'reference' => 'اتفاق الخاتم',
@@ -261,7 +264,7 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
         $this->assertSame(self::EXPECTED, ['before' => $before, 'sheets' => $sheets, 'after' => $after]);
     }
 
-    /** ما قالته الحاسبةُ على 114fa58a — بالبيسة، على SQLite وPostgreSQL سواءً */
+    /** ما قالته الحاسبةُ على 3ea50630 — بالبيسة، على SQLite وPostgreSQL سواءً */
     private const EXPECTED = [
         'before' => [
             'statement.lama' => [
@@ -279,8 +282,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                         'source' => 'orders',
                         'quantity' => 3.0,
                         'gross' => 150.0,
-                        'adjustment' => 0.0,
-                        'vat' => 0.0,
                         'commission' => 30.0,
                         'net' => 120.0,
                     ],
@@ -299,14 +300,18 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                 ],
                 'quantity' => 5.0,
                 'gross' => 174.0,
-                'adjustment' => 4.0,
-                'vat' => 0.0,
                 'commission' => 34.0,
                 'net' => 136.0,
                 'lines_count' => 2.0,
                 'components' => [
                     'lines' => [
-                        ['name' => 'قطعة فضة', 'source' => 'recipe', 'unit_price' => 7.0, 'quantity' => 2.0, 'amount' => 14.0],
+                        [
+                            'name' => 'قطعة فضة',
+                            'source' => 'recipe',
+                            'unit_price' => 7.0,
+                            'quantity' => 2.0,
+                            'amount' => 14.0,
+                        ],
                     ],
                     'due' => 14.0,
                     'credit' => 0.0,
@@ -318,8 +323,24 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'credit_plan' => [],
                 ],
                 'payable' => 150.0,
-                'awaiting' => ['lines' => 0.0, 'invoices' => 0.0, 'quantity' => 0.0, 'gross' => 0.0, 'commission' => 0.0, 'net' => 0.0],
-                'reopened' => ['lines' => 0.0, 'invoices' => 0.0, 'quantity' => 0.0, 'gross' => 0.0, 'commission' => 0.0, 'net' => 0.0],
+                'awaiting' => [
+                    'lines' => 0.0,
+                    'invoices' => 0.0,
+                    'quantity' => 0.0,
+                    'gross' => 0.0,
+                    'commission' => 0.0,
+                    'net' => 0.0,
+                ],
+                'reopened' => [
+                    'lines' => 0.0,
+                    'invoices' => 0.0,
+                    'quantity' => 0.0,
+                    'gross' => 0.0,
+                    'commission' => 0.0,
+                    'net' => 0.0,
+                ],
+                'vat' => 0.0,
+                'adjustment' => 4.0,
             ],
             'sold.lama' => [
                 'gross' => 224.0,
@@ -328,8 +349,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                 'quantity' => 6.0,
                 'orders' => 4.0,
                 'lines' => 4.0,
-                'invoices' => 0.0,
-                'awaiting_net' => 0.0,
             ],
             'register.lama' => [
                 'rows' => [
@@ -412,18 +431,56 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'net' => 190.0,
                 ],
                 'groups' => [
-                    'dues' => ['count' => 5.0, 'effect' => 190.0],
-                    'sheets' => ['count' => 0.0, 'effect' => 0.0],
-                    'payments' => ['count' => 0.0, 'effect' => 0.0],
-                    'returns' => ['count' => 0.0, 'effect' => 0.0],
-                    'holds' => ['count' => 0.0, 'effect' => 0.0],
-                    'credits' => ['count' => 0.0, 'effect' => 0.0],
+                    'dues' => [
+                        'count' => 5.0,
+                        'effect' => 190.0,
+                    ],
+                    'sheets' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
+                    'payments' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
+                    'returns' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
+                    'holds' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
+                    'credits' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
                 ],
                 'categories' => [
-                    'cash' => ['count' => 0.0, 'effect' => 0.0, 'in' => 0.0, 'out' => 0.0],
-                    'dues' => ['count' => 5.0, 'effect' => 190.0, 'in' => 190.0, 'out' => 0.0],
-                    'expense' => ['count' => 0.0, 'effect' => 0.0, 'in' => 0.0, 'out' => 0.0],
-                    'non_cash' => ['count' => 0.0, 'effect' => 0.0, 'in' => 0.0, 'out' => 0.0],
+                    'cash' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                        'in' => 0.0,
+                        'out' => 0.0,
+                    ],
+                    'dues' => [
+                        'count' => 5.0,
+                        'effect' => 190.0,
+                        'in' => 190.0,
+                        'out' => 0.0,
+                    ],
+                    'expense' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                        'in' => 0.0,
+                        'out' => 0.0,
+                    ],
+                    'non_cash' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                        'in' => 0.0,
+                        'out' => 0.0,
+                    ],
                 ],
             ],
             'balance.lama' => [
@@ -453,8 +510,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                         'source' => 'orders',
                         'quantity' => 7.0,
                         'gross' => 7.035,
-                        'adjustment' => 0.0,
-                        'vat' => 0.0,
                         'commission' => 0.879,
                         'net' => 6.156,
                     ],
@@ -463,21 +518,29 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                         'variant' => null,
                         'rate' => 12.5,
                         'source' => 'orders',
-                        'quantity' => 3.0,
-                        'gross' => 40.005,
+                        'quantity' => 2.0,
+                        'gross' => 26.67,
+                        'commission' => 3.334,
+                        'net' => 23.336,
+                    ],
+                    [
+                        'name' => 'وشاح',
+                        'variant' => null,
+                        'rate' => 12.5,
+                        'source' => 'orders',
+                        'quantity' => 1.0,
+                        'gross' => 13.335,
                         'adjustment' => 0.0,
                         'vat' => 0.635,
-                        'commission' => 4.922,
-                        'net' => 34.448,
+                        'commission' => 1.588,
+                        'net' => 11.112,
                     ],
                 ],
                 'quantity' => 10.0,
                 'gross' => 47.04,
-                'adjustment' => 0.0,
-                'vat' => 0.635,
                 'commission' => 5.801,
                 'net' => 40.604,
-                'lines_count' => 2.0,
+                'lines_count' => 3.0,
                 'components' => [
                     'lines' => [],
                     'due' => 0.0,
@@ -490,8 +553,24 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'credit_plan' => [],
                 ],
                 'payable' => 40.604,
-                'awaiting' => ['lines' => 0.0, 'invoices' => 0.0, 'quantity' => 0.0, 'gross' => 0.0, 'commission' => 0.0, 'net' => 0.0],
-                'reopened' => ['lines' => 0.0, 'invoices' => 0.0, 'quantity' => 0.0, 'gross' => 0.0, 'commission' => 0.0, 'net' => 0.0],
+                'awaiting' => [
+                    'lines' => 0.0,
+                    'invoices' => 0.0,
+                    'quantity' => 0.0,
+                    'gross' => 0.0,
+                    'commission' => 0.0,
+                    'net' => 0.0,
+                ],
+                'reopened' => [
+                    'lines' => 0.0,
+                    'invoices' => 0.0,
+                    'quantity' => 0.0,
+                    'gross' => 0.0,
+                    'commission' => 0.0,
+                    'net' => 0.0,
+                ],
+                'vat' => 0.635,
+                'adjustment' => 0.0,
             ],
             'sold.noor' => [
                 'gross' => 50.055,
@@ -500,8 +579,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                 'quantity' => 13.0,
                 'orders' => 4.0,
                 'lines' => 4.0,
-                'invoices' => 0.0,
-                'awaiting_net' => 0.0,
             ],
             'register.noor' => [
                 'rows' => [
@@ -554,18 +631,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                         'sheet' => null,
                     ],
                     [
-                        'kind' => 'changed',
-                        'category' => 'dues',
-                        'at' => '2027-02-10 10:00',
-                        'name' => 'وشاح',
-                        'quantity' => -1.0,
-                        'amount' => -11.668,
-                        'effect' => -11.668,
-                        'balance' => 29.492,
-                        'order' => 'INV-000002',
-                        'sheet' => null,
-                    ],
-                    [
                         'kind' => 'recorded',
                         'category' => 'dues',
                         'at' => '2027-02-10 10:00',
@@ -573,7 +638,7 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                         'quantity' => 7.0,
                         'amount' => 6.156,
                         'effect' => 6.156,
-                        'balance' => 41.16,
+                        'balance' => 29.492,
                         'order' => 'INV-000003',
                         'sheet' => null,
                     ],
@@ -583,16 +648,16 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                         'at' => '2027-02-10 10:00',
                         'name' => 'وشاح',
                         'quantity' => 2.0,
-                        'amount' => 35.004,
-                        'effect' => 35.004,
-                        'balance' => 35.004,
+                        'amount' => 23.336,
+                        'effect' => 23.336,
+                        'balance' => 23.336,
                         'order' => 'INV-000002',
                         'sheet' => null,
                     ],
                 ],
                 'page' => 1.0,
                 'last_page' => 1.0,
-                'total' => 7.0,
+                'total' => 6.0,
                 'per_page' => 25.0,
                 'opening' => 0.0,
                 'closing' => 43.242,
@@ -608,18 +673,56 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'net' => 43.242,
                 ],
                 'groups' => [
-                    'dues' => ['count' => 6.0, 'effect' => 45.001],
-                    'sheets' => ['count' => 0.0, 'effect' => 0.0],
-                    'payments' => ['count' => 0.0, 'effect' => 0.0],
-                    'returns' => ['count' => 1.0, 'effect' => -1.759],
-                    'holds' => ['count' => 0.0, 'effect' => 0.0],
-                    'credits' => ['count' => 0.0, 'effect' => 0.0],
+                    'dues' => [
+                        'count' => 5.0,
+                        'effect' => 45.001,
+                    ],
+                    'sheets' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
+                    'payments' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
+                    'returns' => [
+                        'count' => 1.0,
+                        'effect' => -1.759,
+                    ],
+                    'holds' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
+                    'credits' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
                 ],
                 'categories' => [
-                    'cash' => ['count' => 0.0, 'effect' => 0.0, 'in' => 0.0, 'out' => 0.0],
-                    'dues' => ['count' => 7.0, 'effect' => 43.242, 'in' => 56.669, 'out' => 13.427],
-                    'expense' => ['count' => 0.0, 'effect' => 0.0, 'in' => 0.0, 'out' => 0.0],
-                    'non_cash' => ['count' => 0.0, 'effect' => 0.0, 'in' => 0.0, 'out' => 0.0],
+                    'cash' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                        'in' => 0.0,
+                        'out' => 0.0,
+                    ],
+                    'dues' => [
+                        'count' => 6.0,
+                        'effect' => 43.242,
+                        'in' => 45.001,
+                        'out' => 1.759,
+                    ],
+                    'expense' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                        'in' => 0.0,
+                        'out' => 0.0,
+                    ],
+                    'non_cash' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                        'in' => 0.0,
+                        'out' => 0.0,
+                    ],
                 ],
             ],
             'balance.noor' => [
@@ -641,8 +744,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                 'quantity' => 3.0,
                 'orders' => 2.0,
                 'lines' => 2.0,
-                'invoices' => 0.0,
-                'awaiting_net' => 0.0,
             ],
             'summary' => [
                 'period' => '2027-02',
@@ -657,31 +758,46 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'orders' => 6.0,
                     'taxed_orders' => 0.0,
                 ],
-                'invoices' => [
+                'components' => [
+                    'bundle' => 14.0,
+                    'addon' => 0.0,
+                    'due' => 14.0,
+                    'quantity' => 2.0,
+                ],
+                'bundles' => [
+                    'lines' => 1.0,
+                    'revenue' => 40.0,
+                    'boutiques_due' => 14.0,
+                    'shop_remaining' => 26.0,
+                ],
+                'uncounted' => [
                     'lines' => 0.0,
                     'invoices' => 0.0,
-                    'quantity' => 0.0,
-                    'gross' => 0.0,
-                    'commission' => 0.0,
-                    'net' => 0.0,
-                    'awaiting' => ['lines' => 0.0, 'invoices' => 0.0, 'quantity' => 0.0, 'gross' => 0.0, 'commission' => 0.0, 'net' => 0.0],
-                    'pieces' => ['lines' => 0.0, 'invoices' => 0.0, 'quantity' => 0.0, 'gross' => 0.0, 'commission' => 0.0, 'net' => 0.0],
-                    'reopened' => ['lines' => 0.0, 'invoices' => 0.0, 'quantity' => 0.0, 'gross' => 0.0, 'commission' => 0.0, 'net' => 0.0],
+                    'amount' => 0.0,
                 ],
-                'components' => ['bundle' => 14.0, 'addon' => 0.0, 'due' => 14.0, 'quantity' => 2.0],
-                'bundles' => ['lines' => 1.0, 'revenue' => 40.0, 'boutiques_due' => 14.0, 'shop_remaining' => 26.0],
-                'uncounted' => ['lines' => 0.0, 'invoices' => 0.0, 'amount' => 0.0],
                 'pieces' => 'on',
                 'hosting' => true,
                 'pieces_recorded' => true,
                 'owed' => 233.242,
-                'old_sheets' => ['count' => 0.0, 'difference' => 0.0],
+                'rounding' => [
+                    'lines_commission' => 50.178,
+                    'report_commission' => 50.178,
+                    'report_difference' => 0.0,
+                    'lines_pending_net' => 176.604,
+                    'sheet_pending_net' => 176.604,
+                    'sheet_difference' => 0.0,
+                ],
                 'settlement' => [
                     'sheets' => 0.0,
                     'issued' => 0.0,
                     'paid' => 0.0,
                     'unpaid' => 0.0,
-                    'pending' => ['standalone' => 176.604, 'components' => 14.0, 'credit' => 0.0, 'total' => 190.604],
+                    'pending' => [
+                        'standalone' => 176.604,
+                        'components' => 14.0,
+                        'credit' => 0.0,
+                        'total' => 190.604,
+                    ],
                     'remaining' => 190.604,
                 ],
                 'returns' => [
@@ -1039,7 +1155,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 110.0,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 100.0, 'commission' => 20.0, 'standalone_net' => 80.0, 'components_due' => 0.0, 'owed' => 80.0],
+                'totals' => [
+                    'standalone_gross' => 100.0,
+                    'commission' => 20.0,
+                    'standalone_net' => 80.0,
+                    'components_due' => 0.0,
+                    'owed' => 80.0,
+                ],
                 'edits' => [],
             ],
             'window.1' => [
@@ -1111,7 +1233,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 26.67,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 26.67, 'commission' => 3.334, 'standalone_net' => 23.336, 'components_due' => 0.0, 'owed' => 23.336],
+                'totals' => [
+                    'standalone_gross' => 26.67,
+                    'commission' => 3.334,
+                    'standalone_net' => 23.336,
+                    'components_due' => 0.0,
+                    'owed' => 23.336,
+                ],
                 'edits' => [
                     [
                         'kind' => 'بند',
@@ -1192,7 +1320,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 7.035,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 7.035, 'commission' => 0.879, 'standalone_net' => 6.156, 'components_due' => 0.0, 'owed' => 6.156],
+                'totals' => [
+                    'standalone_gross' => 7.035,
+                    'commission' => 0.879,
+                    'standalone_net' => 6.156,
+                    'components_due' => 0.0,
+                    'owed' => 6.156,
+                ],
                 'edits' => [],
             ],
             'window.3' => [
@@ -1264,7 +1398,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 24.0,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 24.0, 'commission' => 4.0, 'standalone_net' => 16.0, 'components_due' => 0.0, 'owed' => 16.0],
+                'totals' => [
+                    'standalone_gross' => 24.0,
+                    'commission' => 4.0,
+                    'standalone_net' => 16.0,
+                    'components_due' => 0.0,
+                    'owed' => 16.0,
+                ],
                 'edits' => [],
             ],
             'window.4' => [
@@ -1364,7 +1504,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 63.335,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 63.335, 'commission' => 11.588, 'standalone_net' => 51.112, 'components_due' => 0.0, 'owed' => 51.112],
+                'totals' => [
+                    'standalone_gross' => 63.335,
+                    'commission' => 11.588,
+                    'standalone_net' => 51.112,
+                    'components_due' => 0.0,
+                    'owed' => 51.112,
+                ],
                 'edits' => [],
             ],
             'window.5' => [
@@ -1443,7 +1589,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 40.0,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 0.0, 'commission' => 0.0, 'standalone_net' => 0.0, 'components_due' => 14.0, 'owed' => 14.0],
+                'totals' => [
+                    'standalone_gross' => 0.0,
+                    'commission' => 0.0,
+                    'standalone_net' => 0.0,
+                    'components_due' => 14.0,
+                    'owed' => 14.0,
+                ],
                 'edits' => [],
             ],
             'window.6' => [
@@ -1515,7 +1667,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 2.01,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 0.0, 'commission' => 0.0, 'standalone_net' => 0.0, 'components_due' => 0.0, 'owed' => 0.0],
+                'totals' => [
+                    'standalone_gross' => 0.0,
+                    'commission' => 0.0,
+                    'standalone_net' => 0.0,
+                    'components_due' => 0.0,
+                    'owed' => 0.0,
+                ],
                 'edits' => [
                     [
                         'kind' => 'إلغاء',
@@ -1624,7 +1782,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 53.015,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 53.015, 'commission' => 10.377, 'standalone_net' => 42.638, 'components_due' => 0.0, 'owed' => 42.638],
+                'totals' => [
+                    'standalone_gross' => 53.015,
+                    'commission' => 10.377,
+                    'standalone_net' => 42.638,
+                    'components_due' => 0.0,
+                    'owed' => 42.638,
+                ],
                 'edits' => [],
             ],
         ],
@@ -1638,15 +1802,25 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                 'commission' => 34.0,
                 'net' => 136.0,
                 'lines_count' => 2.0,
-                'rounding' => 'line',
+                'rounding' => null,
                 'components_due' => 14.0,
                 'components_credit' => 0.0,
                 'components_net' => 14.0,
                 'accrued_at_sale' => 0.0,
-                'expense' => ['amount' => 136.0, 'spent_at' => '2027-02-13T20:00:00.000000Z', 'due_date' => '2027-02-13T20:00:00.000000Z'],
+                'expense' => [
+                    'amount' => 136.0,
+                    'spent_at' => '2027-02-13T20:00:00.000000Z',
+                    'due_date' => '2027-02-13T20:00:00.000000Z',
+                ],
                 'split' => [
-                    ['الرئيسي', 96.0],
-                    ['الشمال', 40.0],
+                    [
+                        'الرئيسي',
+                        96.0,
+                    ],
+                    [
+                        'الشمال',
+                        40.0,
+                    ],
                 ],
                 'carried' => 3.0,
             ],
@@ -1658,16 +1832,26 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                 'vat' => 0.635,
                 'commission' => 5.801,
                 'net' => 40.604,
-                'lines_count' => 2.0,
-                'rounding' => 'line',
+                'lines_count' => 3.0,
+                'rounding' => null,
                 'components_due' => 0.0,
                 'components_credit' => 0.0,
                 'components_net' => 0.0,
                 'accrued_at_sale' => 0.0,
-                'expense' => ['amount' => 40.604, 'spent_at' => '2027-02-13T20:00:00.000000Z', 'due_date' => '2027-02-13T20:00:00.000000Z'],
+                'expense' => [
+                    'amount' => 40.604,
+                    'spent_at' => '2027-02-13T20:00:00.000000Z',
+                    'due_date' => '2027-02-13T20:00:00.000000Z',
+                ],
                 'split' => [
-                    ['الرئيسي', 29.492],
-                    ['الشمال', 11.112],
+                    [
+                        'الرئيسي',
+                        29.492,
+                    ],
+                    [
+                        'الشمال',
+                        11.112,
+                    ],
                 ],
                 'carried' => 3.0,
             ],
@@ -1687,8 +1871,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                 'lines' => [],
                 'quantity' => 0.0,
                 'gross' => 0.0,
-                'adjustment' => 0.0,
-                'vat' => 0.0,
                 'commission' => 0.0,
                 'net' => 0.0,
                 'lines_count' => 0.0,
@@ -1704,8 +1886,22 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'credit_plan' => [],
                 ],
                 'payable' => 0.0,
-                'awaiting' => ['lines' => 0.0, 'invoices' => 0.0, 'quantity' => 0.0, 'gross' => 0.0, 'commission' => 0.0, 'net' => 0.0],
-                'reopened' => ['lines' => 0.0, 'invoices' => 0.0, 'quantity' => 0.0, 'gross' => 0.0, 'commission' => 0.0, 'net' => 0.0],
+                'awaiting' => [
+                    'lines' => 0.0,
+                    'invoices' => 0.0,
+                    'quantity' => 0.0,
+                    'gross' => 0.0,
+                    'commission' => 0.0,
+                    'net' => 0.0,
+                ],
+                'reopened' => [
+                    'lines' => 0.0,
+                    'invoices' => 0.0,
+                    'quantity' => 0.0,
+                    'gross' => 0.0,
+                    'commission' => 0.0,
+                    'net' => 0.0,
+                ],
             ],
             'sold.lama' => [
                 'gross' => 224.0,
@@ -1714,8 +1910,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                 'quantity' => 6.0,
                 'orders' => 4.0,
                 'lines' => 4.0,
-                'invoices' => 0.0,
-                'awaiting_net' => 0.0,
             ],
             'register.lama' => [
                 'rows' => [
@@ -1798,18 +1992,56 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'net' => 190.0,
                 ],
                 'groups' => [
-                    'dues' => ['count' => 5.0, 'effect' => 190.0],
-                    'sheets' => ['count' => 0.0, 'effect' => 0.0],
-                    'payments' => ['count' => 0.0, 'effect' => 0.0],
-                    'returns' => ['count' => 0.0, 'effect' => 0.0],
-                    'holds' => ['count' => 0.0, 'effect' => 0.0],
-                    'credits' => ['count' => 0.0, 'effect' => 0.0],
+                    'dues' => [
+                        'count' => 5.0,
+                        'effect' => 190.0,
+                    ],
+                    'sheets' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
+                    'payments' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
+                    'returns' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
+                    'holds' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
+                    'credits' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
                 ],
                 'categories' => [
-                    'cash' => ['count' => 0.0, 'effect' => 0.0, 'in' => 0.0, 'out' => 0.0],
-                    'dues' => ['count' => 5.0, 'effect' => 190.0, 'in' => 190.0, 'out' => 0.0],
-                    'expense' => ['count' => 0.0, 'effect' => 0.0, 'in' => 0.0, 'out' => 0.0],
-                    'non_cash' => ['count' => 0.0, 'effect' => 0.0, 'in' => 0.0, 'out' => 0.0],
+                    'cash' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                        'in' => 0.0,
+                        'out' => 0.0,
+                    ],
+                    'dues' => [
+                        'count' => 5.0,
+                        'effect' => 190.0,
+                        'in' => 190.0,
+                        'out' => 0.0,
+                    ],
+                    'expense' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                        'in' => 0.0,
+                        'out' => 0.0,
+                    ],
+                    'non_cash' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                        'in' => 0.0,
+                        'out' => 0.0,
+                    ],
                 ],
             ],
             'balance.lama' => [
@@ -1834,8 +2066,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                 'lines' => [],
                 'quantity' => 0.0,
                 'gross' => 0.0,
-                'adjustment' => 0.0,
-                'vat' => 0.0,
                 'commission' => 0.0,
                 'net' => 0.0,
                 'lines_count' => 0.0,
@@ -1851,8 +2081,22 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'credit_plan' => [],
                 ],
                 'payable' => 0.0,
-                'awaiting' => ['lines' => 0.0, 'invoices' => 0.0, 'quantity' => 0.0, 'gross' => 0.0, 'commission' => 0.0, 'net' => 0.0],
-                'reopened' => ['lines' => 0.0, 'invoices' => 0.0, 'quantity' => 0.0, 'gross' => 0.0, 'commission' => 0.0, 'net' => 0.0],
+                'awaiting' => [
+                    'lines' => 0.0,
+                    'invoices' => 0.0,
+                    'quantity' => 0.0,
+                    'gross' => 0.0,
+                    'commission' => 0.0,
+                    'net' => 0.0,
+                ],
+                'reopened' => [
+                    'lines' => 0.0,
+                    'invoices' => 0.0,
+                    'quantity' => 0.0,
+                    'gross' => 0.0,
+                    'commission' => 0.0,
+                    'net' => 0.0,
+                ],
             ],
             'sold.noor' => [
                 'gross' => 50.055,
@@ -1861,8 +2105,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                 'quantity' => 13.0,
                 'orders' => 4.0,
                 'lines' => 4.0,
-                'invoices' => 0.0,
-                'awaiting_net' => 0.0,
             ],
             'register.noor' => [
                 'rows' => [
@@ -1915,18 +2157,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                         'sheet' => 'BQ-2027-02-2',
                     ],
                     [
-                        'kind' => 'changed',
-                        'category' => 'dues',
-                        'at' => '2027-02-10 10:00',
-                        'name' => 'وشاح',
-                        'quantity' => -1.0,
-                        'amount' => -11.668,
-                        'effect' => -11.668,
-                        'balance' => 29.492,
-                        'order' => 'INV-000002',
-                        'sheet' => null,
-                    ],
-                    [
                         'kind' => 'recorded',
                         'category' => 'dues',
                         'at' => '2027-02-10 10:00',
@@ -1934,7 +2164,7 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                         'quantity' => 7.0,
                         'amount' => 6.156,
                         'effect' => 6.156,
-                        'balance' => 41.16,
+                        'balance' => 29.492,
                         'order' => 'INV-000003',
                         'sheet' => 'BQ-2027-02-2',
                     ],
@@ -1944,16 +2174,16 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                         'at' => '2027-02-10 10:00',
                         'name' => 'وشاح',
                         'quantity' => 2.0,
-                        'amount' => 35.004,
-                        'effect' => 35.004,
-                        'balance' => 35.004,
+                        'amount' => 23.336,
+                        'effect' => 23.336,
+                        'balance' => 23.336,
                         'order' => 'INV-000002',
                         'sheet' => 'BQ-2027-02-2',
                     ],
                 ],
                 'page' => 1.0,
                 'last_page' => 1.0,
-                'total' => 7.0,
+                'total' => 6.0,
                 'per_page' => 25.0,
                 'opening' => 0.0,
                 'closing' => 43.242,
@@ -1969,18 +2199,56 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'net' => 43.242,
                 ],
                 'groups' => [
-                    'dues' => ['count' => 6.0, 'effect' => 45.001],
-                    'sheets' => ['count' => 0.0, 'effect' => 0.0],
-                    'payments' => ['count' => 0.0, 'effect' => 0.0],
-                    'returns' => ['count' => 1.0, 'effect' => -1.759],
-                    'holds' => ['count' => 0.0, 'effect' => 0.0],
-                    'credits' => ['count' => 0.0, 'effect' => 0.0],
+                    'dues' => [
+                        'count' => 5.0,
+                        'effect' => 45.001,
+                    ],
+                    'sheets' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
+                    'payments' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
+                    'returns' => [
+                        'count' => 1.0,
+                        'effect' => -1.759,
+                    ],
+                    'holds' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
+                    'credits' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                    ],
                 ],
                 'categories' => [
-                    'cash' => ['count' => 0.0, 'effect' => 0.0, 'in' => 0.0, 'out' => 0.0],
-                    'dues' => ['count' => 7.0, 'effect' => 43.242, 'in' => 56.669, 'out' => 13.427],
-                    'expense' => ['count' => 0.0, 'effect' => 0.0, 'in' => 0.0, 'out' => 0.0],
-                    'non_cash' => ['count' => 0.0, 'effect' => 0.0, 'in' => 0.0, 'out' => 0.0],
+                    'cash' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                        'in' => 0.0,
+                        'out' => 0.0,
+                    ],
+                    'dues' => [
+                        'count' => 6.0,
+                        'effect' => 43.242,
+                        'in' => 45.001,
+                        'out' => 1.759,
+                    ],
+                    'expense' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                        'in' => 0.0,
+                        'out' => 0.0,
+                    ],
+                    'non_cash' => [
+                        'count' => 0.0,
+                        'effect' => 0.0,
+                        'in' => 0.0,
+                        'out' => 0.0,
+                    ],
                 ],
             ],
             'balance.noor' => [
@@ -2002,8 +2270,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                 'quantity' => 3.0,
                 'orders' => 2.0,
                 'lines' => 2.0,
-                'invoices' => 0.0,
-                'awaiting_net' => 0.0,
             ],
             'summary' => [
                 'period' => '2027-02',
@@ -2018,31 +2284,46 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'orders' => 6.0,
                     'taxed_orders' => 0.0,
                 ],
-                'invoices' => [
+                'components' => [
+                    'bundle' => 14.0,
+                    'addon' => 0.0,
+                    'due' => 14.0,
+                    'quantity' => 2.0,
+                ],
+                'bundles' => [
+                    'lines' => 1.0,
+                    'revenue' => 40.0,
+                    'boutiques_due' => 14.0,
+                    'shop_remaining' => 26.0,
+                ],
+                'uncounted' => [
                     'lines' => 0.0,
                     'invoices' => 0.0,
-                    'quantity' => 0.0,
-                    'gross' => 0.0,
-                    'commission' => 0.0,
-                    'net' => 0.0,
-                    'awaiting' => ['lines' => 0.0, 'invoices' => 0.0, 'quantity' => 0.0, 'gross' => 0.0, 'commission' => 0.0, 'net' => 0.0],
-                    'pieces' => ['lines' => 0.0, 'invoices' => 0.0, 'quantity' => 0.0, 'gross' => 0.0, 'commission' => 0.0, 'net' => 0.0],
-                    'reopened' => ['lines' => 0.0, 'invoices' => 0.0, 'quantity' => 0.0, 'gross' => 0.0, 'commission' => 0.0, 'net' => 0.0],
+                    'amount' => 0.0,
                 ],
-                'components' => ['bundle' => 14.0, 'addon' => 0.0, 'due' => 14.0, 'quantity' => 2.0],
-                'bundles' => ['lines' => 1.0, 'revenue' => 40.0, 'boutiques_due' => 14.0, 'shop_remaining' => 26.0],
-                'uncounted' => ['lines' => 0.0, 'invoices' => 0.0, 'amount' => 0.0],
                 'pieces' => 'on',
                 'hosting' => true,
                 'pieces_recorded' => true,
                 'owed' => 233.242,
-                'old_sheets' => ['count' => 0.0, 'difference' => 0.0],
+                'rounding' => [
+                    'lines_commission' => 50.178,
+                    'report_commission' => 50.178,
+                    'report_difference' => 0.0,
+                    'lines_pending_net' => 0.0,
+                    'sheet_pending_net' => 0.0,
+                    'sheet_difference' => 0.0,
+                ],
                 'settlement' => [
                     'sheets' => 2.0,
                     'issued' => 190.604,
                     'paid' => 0.0,
                     'unpaid' => 190.604,
-                    'pending' => ['standalone' => 0.0, 'components' => 0.0, 'credit' => 0.0, 'total' => 0.0],
+                    'pending' => [
+                        'standalone' => 0.0,
+                        'components' => 0.0,
+                        'credit' => 0.0,
+                        'total' => 0.0,
+                    ],
                     'remaining' => 190.604,
                 ],
                 'returns' => [
@@ -2400,7 +2681,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 110.0,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 100.0, 'commission' => 20.0, 'standalone_net' => 80.0, 'components_due' => 0.0, 'owed' => 80.0],
+                'totals' => [
+                    'standalone_gross' => 100.0,
+                    'commission' => 20.0,
+                    'standalone_net' => 80.0,
+                    'components_due' => 0.0,
+                    'owed' => 80.0,
+                ],
                 'edits' => [],
             ],
             'window.1' => [
@@ -2472,7 +2759,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 26.67,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 26.67, 'commission' => 3.334, 'standalone_net' => 23.336, 'components_due' => 0.0, 'owed' => 23.336],
+                'totals' => [
+                    'standalone_gross' => 26.67,
+                    'commission' => 3.334,
+                    'standalone_net' => 23.336,
+                    'components_due' => 0.0,
+                    'owed' => 23.336,
+                ],
                 'edits' => [
                     [
                         'kind' => 'بند',
@@ -2553,7 +2846,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 7.035,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 7.035, 'commission' => 0.879, 'standalone_net' => 6.156, 'components_due' => 0.0, 'owed' => 6.156],
+                'totals' => [
+                    'standalone_gross' => 7.035,
+                    'commission' => 0.879,
+                    'standalone_net' => 6.156,
+                    'components_due' => 0.0,
+                    'owed' => 6.156,
+                ],
                 'edits' => [],
             ],
             'window.3' => [
@@ -2625,7 +2924,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 24.0,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 24.0, 'commission' => 4.0, 'standalone_net' => 16.0, 'components_due' => 0.0, 'owed' => 16.0],
+                'totals' => [
+                    'standalone_gross' => 24.0,
+                    'commission' => 4.0,
+                    'standalone_net' => 16.0,
+                    'components_due' => 0.0,
+                    'owed' => 16.0,
+                ],
                 'edits' => [],
             ],
             'window.4' => [
@@ -2725,7 +3030,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 63.335,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 63.335, 'commission' => 11.588, 'standalone_net' => 51.112, 'components_due' => 0.0, 'owed' => 51.112],
+                'totals' => [
+                    'standalone_gross' => 63.335,
+                    'commission' => 11.588,
+                    'standalone_net' => 51.112,
+                    'components_due' => 0.0,
+                    'owed' => 51.112,
+                ],
                 'edits' => [],
             ],
             'window.5' => [
@@ -2804,7 +3115,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 40.0,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 0.0, 'commission' => 0.0, 'standalone_net' => 0.0, 'components_due' => 14.0, 'owed' => 14.0],
+                'totals' => [
+                    'standalone_gross' => 0.0,
+                    'commission' => 0.0,
+                    'standalone_net' => 0.0,
+                    'components_due' => 14.0,
+                    'owed' => 14.0,
+                ],
                 'edits' => [],
             ],
             'window.6' => [
@@ -2876,7 +3193,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 2.01,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 0.0, 'commission' => 0.0, 'standalone_net' => 0.0, 'components_due' => 0.0, 'owed' => 0.0],
+                'totals' => [
+                    'standalone_gross' => 0.0,
+                    'commission' => 0.0,
+                    'standalone_net' => 0.0,
+                    'components_due' => 0.0,
+                    'owed' => 0.0,
+                ],
                 'edits' => [
                     [
                         'kind' => 'إلغاء',
@@ -2985,7 +3308,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'lines_total' => 53.015,
                     'reconciles' => true,
                 ],
-                'totals' => ['standalone_gross' => 53.015, 'commission' => 10.377, 'standalone_net' => 42.638, 'components_due' => 0.0, 'owed' => 42.638],
+                'totals' => [
+                    'standalone_gross' => 53.015,
+                    'commission' => 10.377,
+                    'standalone_net' => 42.638,
+                    'components_due' => 0.0,
+                    'owed' => 42.638,
+                ],
                 'edits' => [],
             ],
         ],

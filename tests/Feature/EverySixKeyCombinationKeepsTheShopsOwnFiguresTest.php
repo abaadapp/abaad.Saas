@@ -224,78 +224,108 @@ class EverySixKeyCombinationKeepsTheShopsOwnFiguresTest extends TestCase
         ];
     }
 
-    /** @return array<string, array{bool}> */
-    public static function shops(): array
+    /**
+     * ‏كلُّ تركيبةٍ حالةُ اختبارٍ وحدها — في معاملتها هي.
+     *
+     * كانت التركيباتُ الأربعُ والستّون في معاملةٍ واحدة: كلُّ `DB::transaction` في الكود نقطةُ حفظٍ
+     * فيها، فتجاوزت آلافَ المعاملات الفرعيّة (رأينا 6,469 قفلَ معاملةٍ لجلسةٍ واحدة). وPostgreSQL تحفظ
+     * أربعًا وستّين منها لكلّ جلسة؛ ما زاد «يفيض»، فيُسأل عن كلّ صفٍّ في سجلّ المعاملات الفرعيّة —
+     * فاستعلامُ جمعٍ على جداول صغيرة دار دقائقَ. ولا يقع هذا في الكود: الطلبُ معاملةٌ قصيرةٌ بنقاطٍ قليلة.
+     *
+     * @return array<string, array{bool, int}>
+     */
+    public static function combinations(): array
     {
-        return ['بلا ضريبة، وفي الباقة قطعةُ بوتيك' => [false], 'بضريبةٍ مشمولة، بلا قطعةٍ في الباقة' => [true]];
+        $out = [];
+        foreach (['بلا ضريبة وفي الباقة قطعة' => false, 'بضريبة مشمولة بلا قطعة' => true] as $shop => $vat) {
+            for ($mask = 0; $mask < 64; $mask++) {
+                $out[sprintf('%s · %02d', $shop, $mask)] = [$vat, $mask];
+            }
+        }
+
+        return $out;
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('shops')]
-    public function test_every_combination_keeps_the_shops_own_figures_and_writes_only_what_its_keys_allow(bool $vat): void
+    /** @var array<string, array<string, mixed>> أرقامُ main (التركيبة صفر) لكلّ متجر — تُحسب مرّةً */
+    private static array $main = [];
+
+    /** @var array<string, array<int, float|null>> صافي ورقة كلّ تركيبة — لتُرى المفاتيحُ تغيّر حصّةَ البوتيك */
+    private static array $nets = [];
+
+    private function switchTo(int $mask): void
+    {
+        Carbon::setTestNow(Carbon::parse('2027-02-10 10:00:00', 'Asia/Muscat'));
+        \Illuminate\Support\Facades\Cache::flush();
+        foreach (self::KEYS as $bit => $key) {
+            $this->policyOn((int) $this->shop->id, $key, (bool) ($mask & (1 << $bit)), '2027-02-01');
+        }
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('combinations')]
+    public function test_every_combination_keeps_the_shops_own_figures_and_writes_only_what_its_keys_allow(bool $vat, int $mask): void
     {
         $this->build($vat);
-        $main = null;
-        $seen = [];
+        $shop = $vat ? 'vat' : 'pieces';
 
-        for ($mask = 0; $mask < 64; $mask++) {
+        // أرقامُ main لهذا المتجر: التركيبةُ صفر — تُمشى في نقطة حفظٍ تُردّ، فلا يبقى منها شيء
+        if (! isset(self::$main[$shop])) {
             DB::beginTransaction();
-            // والذاكرةُ المؤقّتة من تركيبةٍ سبقت لا تبقى: قاعدتُها رُدّت، وعدّادُ طلبات الموقع يبدأ من صفر
-            \Illuminate\Support\Facades\Cache::flush();
             try {
-                Carbon::setTestNow(Carbon::parse('2027-02-10 10:00:00', 'Asia/Muscat'));
-                foreach (self::KEYS as $bit => $key) {
-                    $this->policyOn((int) $this->shop->id, $key, (bool) ($mask & (1 << $bit)), '2027-02-01');
-                }
-                $on = fn (string $key) => (bool) ($mask & (1 << array_search($key, self::KEYS, true)));
-                foreach (self::KEYS as $key) {
-                    $this->assertSame($on($key), AccountingPolicies::on((int) $this->shop->id, $key), "تركيبة {$mask}: {$key}");
-                }
-
-                $sheet = $this->walk();
-                $own = $this->ownFigures();
-                $main ??= $own;
-                $label = "تركيبة {$mask} (".implode('، ', array_filter(self::KEYS, $on)).')';
-
-                // ١ · أرقامُ المتجر نفسِه كما في main
-                $this->assertSame($main, $own, "{$label}: تغيّر رقمٌ من أرقام المتجر نفسِه");
-
-                // ٢ · ما لا يُكتب ومفتاحُه مطفأ
-                $bid = (int) $this->shop->id;
-                if (! $on(BoutiqueSwitches::INVOICE_DUES)) {
-                    $this->assertSame(0, BoutiqueInvoiceLine::where('business_id', $bid)->where('kind', BoutiqueInvoiceLine::LINE)->count(), "{$label}: بندُ فاتورةٍ بلا مفتاحه");
-                }
-                if (! $on(BoutiqueSwitches::INVOICE_PIECES)) {
-                    $this->assertSame(0, BoutiqueInvoiceLine::where('business_id', $bid)->where('kind', BoutiqueInvoiceLine::PIECE)->count(), "{$label}: قطعةُ فاتورةٍ بلا مفتاحها");
-                }
-                if (! $on(BoutiqueSwitches::CASH_ROWS)) {
-                    $this->assertSame(0, Transaction::where('business_id', $bid)->whereIn('kind', [Transaction::BOUTIQUE_SHEET, Transaction::BOUTIQUE_PIECES, Transaction::BOUTIQUE_REFUND, Transaction::BOUTIQUE_CLAIM])->count(), "{$label}: صفُّ مالِ بوتيكٍ بلا مفتاحه");
-                }
-                if (! $on(BoutiqueSwitches::COMMISSION_BEFORE_VAT)) {
-                    $this->assertSame(0, DB::table('order_items')->whereNotNull('boutique_vat_rate')->count(), "{$label}: ضريبةٌ محفوظةٌ على بندٍ بلا مفتاحها");
-                }
-                if (! $on(BoutiqueSwitches::AGREED_PRICE)) {
-                    $this->assertSame(0, DB::table('order_items')->whereNotNull('boutique_agreed_price')->orWhereNotNull('boutique_policy')->count(), "{$label}: سعرٌ متّفقٌ محفوظٌ بلا مفتاحه");
-                }
-                if (! $on(BoutiqueSwitches::LINE_ROUNDING) && $sheet !== null) {
-                    $this->assertNull($sheet->rounding, "{$label}: ورقةٌ بتقريب البند بلا مفتاحه");
-                }
-
-                // ٣ · الدفترُ متوازن، ولا قيدَ مكرّرٌ لمستندٍ واحدٍ من مصدرٍ واحد
-                $sums = DB::table('journal_lines as l')->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')->where('e.business_id', $bid)
-                    ->selectRaw('ROUND(SUM(l.debit), 3) as d, ROUND(SUM(l.credit), 3) as c')->first();
-                $this->assertSame(round((float) $sums->d, 3), round((float) $sums->c, 3), "{$label}: الدفترُ غيرُ متوازن");
-                $twice = DB::table('journal_entries')->where('business_id', $bid)->whereNull('reverses_id')->whereNull('reversed_at')->whereNotNull('sourceable_id')
-                    ->select('sourceable_type', 'sourceable_id', 'source')->groupBy('sourceable_type', 'sourceable_id', 'source')->havingRaw('COUNT(*) > 1')->get()->count();
-                $this->assertSame(0, $twice, "{$label}: مستندٌ قُيِّد مرّتين");
-
-                $seen[$mask] = $sheet === null ? null : round((float) $sheet->net, 3);
+                $this->switchTo(0);
+                $this->walk();
+                self::$main[$shop] = $this->ownFigures();
             } finally {
                 DB::rollBack();
             }
         }
 
-        $this->assertCount(64, $seen);
-        // والمفاتيحُ تغيّر حصّةَ البوتيك فعلًا: ليست كلُّ التركيبات ورقةً واحدة
-        $this->assertGreaterThan(1, count(array_unique(array_map('strval', $seen))));
+        $this->switchTo($mask);
+        $on = fn (string $key) => (bool) ($mask & (1 << array_search($key, self::KEYS, true)));
+        foreach (self::KEYS as $key) {
+            $this->assertSame($on($key), AccountingPolicies::on((int) $this->shop->id, $key), "تركيبة {$mask}: {$key}");
+        }
+
+        $sheet = $this->walk();
+        $own = $this->ownFigures();
+        $label = "تركيبة {$mask} (".implode('، ', array_filter(self::KEYS, $on)).')';
+
+        // ١ · أرقامُ المتجر نفسِه كما في main
+        $this->assertSame(self::$main[$shop], $own, "{$label}: تغيّر رقمٌ من أرقام المتجر نفسِه");
+
+        // ٢ · ما لا يُكتب ومفتاحُه مطفأ
+        $bid = (int) $this->shop->id;
+        if (! $on(BoutiqueSwitches::INVOICE_DUES)) {
+            $this->assertSame(0, BoutiqueInvoiceLine::where('business_id', $bid)->where('kind', BoutiqueInvoiceLine::LINE)->count(), "{$label}: بندُ فاتورةٍ بلا مفتاحه");
+        }
+        if (! $on(BoutiqueSwitches::INVOICE_PIECES)) {
+            $this->assertSame(0, BoutiqueInvoiceLine::where('business_id', $bid)->where('kind', BoutiqueInvoiceLine::PIECE)->count(), "{$label}: قطعةُ فاتورةٍ بلا مفتاحها");
+        }
+        if (! $on(BoutiqueSwitches::CASH_ROWS)) {
+            $this->assertSame(0, Transaction::where('business_id', $bid)->whereIn('kind', [Transaction::BOUTIQUE_SHEET, Transaction::BOUTIQUE_PIECES, Transaction::BOUTIQUE_REFUND, Transaction::BOUTIQUE_CLAIM])->count(), "{$label}: صفُّ مالِ بوتيكٍ بلا مفتاحه");
+        }
+        if (! $on(BoutiqueSwitches::COMMISSION_BEFORE_VAT)) {
+            $this->assertSame(0, DB::table('order_items')->whereNotNull('boutique_vat_rate')->count(), "{$label}: ضريبةٌ محفوظةٌ على بندٍ بلا مفتاحها");
+        }
+        if (! $on(BoutiqueSwitches::AGREED_PRICE)) {
+            $this->assertSame(0, DB::table('order_items')->whereNotNull('boutique_agreed_price')->orWhereNotNull('boutique_policy')->count(), "{$label}: سعرٌ متّفقٌ محفوظٌ بلا مفتاحه");
+        }
+        if (! $on(BoutiqueSwitches::LINE_ROUNDING) && $sheet !== null) {
+            $this->assertNull($sheet->rounding, "{$label}: ورقةٌ بتقريب البند بلا مفتاحه");
+        }
+
+        // ٣ · الدفترُ متوازن، ولا قيدَ مكرّرٌ لمستندٍ واحدٍ من مصدرٍ واحد
+        $sums = DB::table('journal_lines as l')->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')->where('e.business_id', $bid)
+            ->selectRaw('ROUND(SUM(l.debit), 3) as d, ROUND(SUM(l.credit), 3) as c')->first();
+        $this->assertSame(round((float) $sums->d, 3), round((float) $sums->c, 3), "{$label}: الدفترُ غيرُ متوازن");
+        $twice = DB::table('journal_entries')->where('business_id', $bid)->whereNull('reverses_id')->whereNull('reversed_at')->whereNotNull('sourceable_id')
+            ->select('sourceable_type', 'sourceable_id', 'source')->groupBy('sourceable_type', 'sourceable_id', 'source')->havingRaw('COUNT(*) > 1')->get()->count();
+        $this->assertSame(0, $twice, "{$label}: مستندٌ قُيِّد مرّتين");
+
+        // ٤ · والمفاتيحُ تغيّر حصّةَ البوتيك فعلًا: آخرُ تركيبةٍ تسأل أنّها ليست كلُّها ورقةً واحدة
+        self::$nets[$shop][$mask] = $sheet === null ? null : round((float) $sheet->net, 3);
+        if ($mask === 63 && count(self::$nets[$shop]) === 64) {
+            $this->assertGreaterThan(1, count(array_unique(array_map('strval', self::$nets[$shop]))), 'المفاتيحُ لم تغيّر حصّةَ البوتيك في أيّ تركيبة');
+        }
     }
+
 }

@@ -20,6 +20,44 @@ use Illuminate\Support\Facades\DB;
 class StockLedger
 {
     /**
+     * يقفل صفوفَ الأصناف بترتيب الرقم — قبل أيّ قفلٍ على صفّ المتجر.
+     *
+     * ═══ الترتيبُ الواحد للأقفال في المال والمخزون ═══
+     *
+     *   صفوفُ الأصناف بترتيب الرقم ← صفُّ المتجر ← العميل ← المستند.
+     *
+     * البيعُ يقفل أصنافَه أوّلًا (`SaleLines::priceItems`) ثمّ يمسّ المتجر بقيده (`Ledger::post`)،
+     * وكذلك الإلغاءُ والتصحيح (`OrderCorrection`): يُحرّكان الرفَّ ثمّ يقيّدان. فبابٌ يقيّد أوّلًا —
+     * فيمسك صفَّ المتجر — ثمّ يُحرّك رفًّا يمسكه بيعٌ يدخل الآن، يمسك كلٌّ منهما ما ينتظره الآخر:
+     * جمود (40P01) تُسقط فيه قاعدةُ البيانات أحدَهما. فمن سيحرّك رفًّا بعد قيدٍ يُناديه أوّلَ
+     * معاملته بأصناف ما سيحرّكه، فيأخذ الرفَّ قبل المتجر كما يأخذه البيع.
+     *
+     * والترتيبُ ترتيبُ `move` نفسُه (`ksort` على رقم الصنف): الأصغرُ أوّلًا، فلا يتقاطع اثنان على صنفين.
+     *
+     * ═══ العقد ═══
+     *
+     *   - داخل معاملة (`assertInTransaction`) — قفلٌ خارجها يُفكّ لحظةَ أخذه.
+     *   - قبل أيّ قفلٍ على صفّ المتجر (`Ledger::post`، `Ledger::reverse`، أو `Business::lockForUpdate`).
+     *     ويحرس ذلك `TheShelvesAreLockedBeforeTheShopTest` لكلّ من يناديه.
+     *
+     * ولا يغيّر كمّيّةً ولا يكتب حركة — قفلٌ وحده؛ والحركةُ بعدُ بـ`move` كما كانت.
+     *
+     * @param  array<int, int|string|null>  $productIds
+     */
+    public static function lockShelves(int $businessId, array $productIds): void
+    {
+        self::assertInTransaction();
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', $productIds))));
+        if (! $ids) {
+            return;
+        }
+        sort($ids);
+
+        Product::where('business_id', $businessId)->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
+    }
+
+    /**
      * يطبّق فروقًا على أصنافٍ عدّة — السالب خصمٌ والموجب ردّ.
      *
      * @param  array<int, int>  $deltas  [معرّف المنتج => الفرق]

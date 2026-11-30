@@ -327,7 +327,10 @@ class TheSalesSectionReadsTheInvoicesTest extends TestCase
     public function test_without_the_sales_section_only_the_boutiques_lines_are_read(): void
     {
         $invoice = $this->mixed(5.0);
-        $accountant = User::create(['business_id' => $this->shop->id, 'name' => 'محاسب', 'email' => 'a@sect.om', 'password' => bcrypt('x'), 'role' => 'sales', 'status' => 'نشط', 'permissions' => ['dashboard', 'products', 'expenses']]);
+        // ونافذةُ الفاتورة بابٌ جديدٌ لا يرثه قسم (U§8): بالمال وحده لا تُفتح، وباسمها تُفتح
+        $unnamed = User::create(['business_id' => $this->shop->id, 'name' => 'مال', 'email' => 'm@sect.om', 'password' => bcrypt('x'), 'role' => 'sales', 'status' => 'نشط', 'permissions' => ['dashboard', 'products', 'expenses']]);
+        $this->actingAs($unnamed)->getJson(route('admin.boutiques.sales.invoice', $invoice->id))->assertForbidden();
+        $accountant = User::create(['business_id' => $this->shop->id, 'name' => 'محاسب', 'email' => 'a@sect.om', 'password' => bcrypt('x'), 'role' => 'sales', 'status' => 'نشط', 'permissions' => ['dashboard', 'products', 'expenses', \App\Support\Permissions::BOUTIQUE_INVOICE_MONEY]]);
         $d = $this->actingAs($accountant)->getJson(route('admin.boutiques.sales.invoice', $invoice->id))->assertOk()->json();
         $this->assertFalse($d['full']);
         $this->assertNull($d['money']);

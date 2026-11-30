@@ -125,12 +125,16 @@ class TheChainsNewDoorsOpenOnlyBehindTheirPolicyAndActionTest extends TestCase
 
     public function test_with_every_policy_off_no_one_reaches_a_door_and_the_page_draws_none_of_them(): void
     {
-        foreach (array_keys(self::CHAIN) as $name) {
-            $this->assertSame(404, $this->knock($this->owner, $name), "{$name}: بابٌ يُفتح والسياسةُ مطفأة");
+        // صاحبُ الفعل — المالكُ ومن سُمّي له — لا يجد بابًا (٤٠٤)
+        foreach ([$this->owner, $this->holder()] as $who) {
+            foreach (array_keys(self::CHAIN) as $name) {
+                $this->assertSame(404, $this->knock($who, $name), "{$name}: بابٌ يُفتح والسياسةُ مطفأة ({$who->role})");
+            }
         }
+        // ومن لا يملك الفعلَ يُردّ أوّلًا (٤٠٣) — كسائر أبواب القسم في main، ولا يُعرف منه أنّ السياسةَ مطفأة
         foreach ($this->existing() as $user) {
             foreach (array_keys(self::CHAIN) as $name) {
-                $this->assertContains($this->knock($user, $name), [403, 404], "{$name}: وصله موظّفٌ قائم ({$user->role})");
+                $this->assertSame(403, $this->knock($user, $name), "{$name}: موظّفٌ قائمٌ بلا الفعل ({$user->role})");
             }
         }
 
@@ -147,7 +151,7 @@ class TheChainsNewDoorsOpenOnlyBehindTheirPolicyAndActionTest extends TestCase
 
     public function test_with_its_policy_on_a_door_is_the_owners_and_anyone_elses_only_by_name(): void
     {
-        foreach ([BoutiqueSwitches::CASH_ROWS, BoutiqueSwitches::INVOICE_DUES, BoutiqueSwitches::INVOICE_PIECES] as $key) {
+        foreach (array_unique(array_column(self::CHAIN, 2)) as $key) {
             $this->policyOn((int) $this->shop->id, $key);
         }
         // صفوفٌ حقيقيّةٌ وراء الأبواب: فاتورةٌ لها بندُ بوتيك، ومعلّقٌ على ورقة — فالرفضُ رفضُ الباب لا غيابُ الصفّ
@@ -172,13 +176,24 @@ class TheChainsNewDoorsOpenOnlyBehindTheirPolicyAndActionTest extends TestCase
         ]);
 
         foreach (self::CHAIN as $name => [, $action]) {
-            $this->assertNotContains($this->knock($this->owner, $name), [403], "{$name}: ردّ صاحبَ النشاط");
+            $this->assertNotContains($this->knock($this->owner, $name), [403, 404], "{$name}: لم يصله صاحبُ النشاط");
             foreach ($this->existing() as $user) {
-                $this->assertContains($this->knock($user, $name), [403, 404], "{$name}: وصله موظّفٌ قائمٌ بقسمه ({$user->role})");
+                $this->assertSame(403, $this->knock($user, $name), "{$name}: وصله موظّفٌ قائمٌ بقسمه ({$user->role})");
             }
-            // وسدادُ المعلّق مالٌ يخرج: يسأل معه إذنَ السداد القائم (`BoutiqueAccess::pay`) كما في main
-            $named = $this->staff('custom', ['products', 'expenses', 'finance', 'orders', $action, Permissions::INVOICE_PAY, Permissions::CUSTOMER_CREDIT_NOTE], Permissions::ACTIONS_VERSION);
-            $this->assertNotContains($this->knock($named, $name), [403], "{$name}: لم يُفتح لمن سُمّي له");
+            $named = $this->staff('custom', array_merge(self::SECTIONS_AND_MONEY, [$action]), Permissions::ACTIONS_VERSION);
+            $this->assertNotContains($this->knock($named, $name), [403, 404], "{$name}: لم يُفتح لمن سُمّي له");
         }
+    }
+
+    /**
+     * ‏أقسامُ المال وأفعالُه القائمة في main — يحملها صاحبُ الفعل الجديد ليُقاس الفعلُ وحده: سدادُ المعلّق
+     * مالٌ يخرج (`BoutiqueAccess::pay`)، وكتابةُ الاتّفاق كإصدار الورقة، وتسجيلُ حال القطع كالإشعار الدائن.
+     */
+    private const SECTIONS_AND_MONEY = ['products', 'expenses', 'finance', 'orders', Permissions::INVOICE_PAY, Permissions::INVOICE_APPROVE, Permissions::CUSTOMER_CREDIT_NOTE];
+
+    /** من سُمّي لأفعال السلسلة كلِّها ومعها أقسامُ المال — موظّفٌ لا المالك */
+    private function holder(): User
+    {
+        return $this->staff('custom', array_merge(self::SECTIONS_AND_MONEY, array_values(array_unique(array_column(self::CHAIN, 1)))), Permissions::ACTIONS_VERSION);
     }
 }

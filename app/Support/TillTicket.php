@@ -32,15 +32,12 @@ use Illuminate\Support\Str;
  *
  * ═══ وما لا يُتحقّق منه لا يُخمَّن — ولا يُقبل مزوَّرٌ لأنّه بلا اسم ═══
  *
- * ثلاثُ نتائج لا اثنتان (موجز المالك X):
+ * نتيجتان (موجز المالك X ثمّ Y):
  *
- *   - **مُثبَتة** (`verified`): تُكتب باسم بائعها، ومرسلُها وحده.
- *   - **مشروعةٌ تعذّر إثباتُ بائعها** (`unverified`، الصنف أ): بيعةٌ كانت في طابور
- *     الجهاز قبل أن تبدأ التذاكر في هذا المتجر (`legacy`) — لا تحمل تذكرةً لأنّ
- *     شاشتها سبقتها. تُكتب مرّةً كما قُبضت **بلا بائع**، وتُعرض للمراجعة. لا
- *     تُنسب إلى المرسل ولا إلى غيره، ولا يُعاد كتابةُ ماضٍ.
+ *   - **مُثبَتة** (`verified`): تُكتب باسم بائعها، ومرسلُها وحده — بوقائع الخادم وحدها.
  *   - **مردودة** (`refused`): مزوّرةٌ أو غيرُ مخوّلة (الصنف ب — `FORGED`)، أو
- *     قرارُها تجاريٌّ لم يُتّخذ بعد (`AWAITING_OWNER`). تُردّ **قبل أيّ كتابة**:
+ *     ما لا يُثبَت بائعُه فقرارُه لصاحب النشاط (`AWAITING_OWNER`) — ومنها ما كان
+ *     يُكتب بلا بائع قبل Y (بلا تذكرة قبل أن تبدأ التذاكر). تُردّ **قبل أيّ كتابة**:
  *     لا طلبَ ولا دفعةَ ولا قيدَ ولا مخزونَ ولا نقاط. ويُكتب الردُّ وسببُه في سجلّ
  *     النشاط بلا سرّ، وتبقى البيعةُ في قائمة مراجعة الجهاز (الطابورُ لا يحذف
  *     مردودًا — #243)، فلا تضيع بيعةٌ مشروعة.
@@ -69,6 +66,11 @@ final class TillTicket
 
     public const VERIFIED = 'verified';
 
+    /**
+     * ‏بيعةٌ مكتوبةٌ بلا بائع — لا يكتبها #311 بعد موجز المالك Y: كلُّ ما لا يُثبَت بائعُه يُردّ.
+     * يبقى اسمًا في نطاق العمود لما قد تكتبه آليةُ المراجعة يومًا («اعتمادٌ بلا بائع»)، ومن يراه
+     * (`Order::sellerForViewer`) صاحبُ النشاط وحده.
+     */
     public const UNVERIFIED = 'unverified';
 
     public const LIVE = 'live';
@@ -81,21 +83,25 @@ final class TillTicket
      *
      *   - `bad_signature`/`unknown_ticket`: تذكرةٌ عُدّلت أو لا صفَّ لها؛
      *   - `other_shop`/`other_device`/`other_branch`: تذكرةُ متجرٍ أو جهازٍ أو فرعٍ آخر؛
-     *   - `before_ticket`/`no_time`: وقتٌ قبل إصدار التذكرة أو بلا وقت — إعادةُ تشغيلٍ خارج نافذتها؛
-     *   - `no_ticket`: بلا تذكرة بعد أن بدأت التذاكرُ في هذا المتجر — نُزعت.
+     *   - `no_time`/`before_ticket`/`clock_outside_ticket`: وقتٌ يقوله الجهاز ولا يتّسق مع تذكرته —
+     *     ساعةُ الجهاز **تردّ ولا تقبل** أبدًا (انظر «ولا تُثبت ساعةُ الجهاز شيئًا» أدناه)؛
+     *   - `no_ticket`: بلا تذكرة بعد أن بدأت التذاكرُ في هذا المتجر — نُزعت؛
      *   - `sender_not_allowed`: مرسلٌ لا يملك البيع (يُردّ بـ403 قبل المتحكّم — `CheckAbility`).
      */
-    public const FORGED = ['bad_signature', 'unknown_ticket', 'other_shop', 'other_device', 'other_branch', 'before_ticket', 'no_time', 'no_ticket', 'sender_not_allowed'];
+    public const FORGED = ['bad_signature', 'unknown_ticket', 'other_shop', 'other_device', 'other_branch', 'no_time', 'before_ticket', 'clock_outside_ticket', 'no_ticket', 'sender_not_allowed'];
 
     /**
-     * ‏قرارُها تجاريٌّ لصاحب النشاط ولم يُتّخذ — فتُردّ افتراضًا، ولا تُكتب ولا تضيع:
+     * ‏قرارُها لصاحب النشاط (موجز المالك Y): تُردّ ولا تُكتب ماليًّا، وتبقى على الجهاز للمراجعة:
      *
-     *   - `after_revoked`: أُتمّت بعد إلغاء التذكرة (خروج، تبديلُ كاشير، تعطيل، كلمةُ مرور، صلاحيّات)؛
-     *   - `expired`: أُتمّت بعد عمر التذكرة (انقطاعٌ أطولُ من يوم)؛
-     *   - `cashier_disabled`: أُتمّت قبل تعطيل بائعها، وهو اليوم معطَّل؛
-     *   - `cashier_gone`: بائعُها لم يعد من موظّفي المتجر (نُقل أو حُذف).
+     *   - `after_revoked`: أُلغيت تذكرتُها قبل أن تصل (خروج، تبديلُ كاشير، تعطيل، نقل، كلمةُ
+     *     مرور، صلاحيّات) — والخادمُ لا يعرف أبيعت قبل الإلغاء أم بعده، فساعةُ الجهاز وحدها
+     *     تقول ذلك، ولا تُثبت شيئًا (Y §1.1 و§1.3)؛
+     *   - `expired`: انتهى عمرُها قبل أن تصل (انقطاعٌ أطولُ من يوم) — ولا يُمدَّد (Y §1.4)؛
+     *   - `cashier_disabled`/`cashier_gone`: بائعُها معطَّلٌ اليوم أو لم يعد في المتجر (Y §1.1 و§1.2)؛
+     *   - `legacy_no_ticket`: بلا تذكرة، وساعةُ الجهاز تقول إنّها سبقت التذاكرَ في المتجر — قد
+     *     تكون من صندوقٍ مفتوحٍ يومَ النشر. لا تُكتب حتى يُعتمد تصميمُ الانتقال (Y §1.5).
      */
-    public const AWAITING_OWNER = ['after_revoked', 'expired', 'cashier_disabled', 'cashier_gone'];
+    public const AWAITING_OWNER = ['after_revoked', 'expired', 'cashier_disabled', 'cashier_gone', 'legacy_no_ticket'];
 
     /** ‏نوعُ موضوعها في سجلّ النشاط — يراه صاحبُ النشاط وحده (`ActivityLog::booted`) */
     public const REVIEW_SUBJECT = 'till_review';
@@ -176,9 +182,19 @@ final class TillTicket
     /**
      * ‏من باع بيعةً وصلت من الطابور — بعد أن يُتحقَّق من تذكرتها.
      *
+     * ═══ ولا تُثبت ساعةُ الجهاز شيئًا (موجز المالك Y) ═══
+     *
+     * القبولُ (كتابةٌ ماليّة باسم بائع) لا يقوم إلّا على ما يعرفه الخادم: توقيعُ التذكرة،
+     * وصفُّها، ومتجرُها وجهازُها وفرعُها، وأنّها **قائمةٌ لحظةَ وصول البيعة بساعة الخادم**
+     * (لم تُلغَ ولم ينتهِ عمرُها)، وأنّ بائعَها نشطٌ في المتجر الآن. فبيعةٌ تحمل تذكرةً قائمة
+     * أُتمّت بين إصدارها ووصولها، والتذكرةُ لم تزل لصاحبها طوال ذلك.
+     *
+     * وما يقوله الجهازُ عن وقت بيعته (`queued_at`، و`till_ticket_seen`) لا يُقبل به شيء —
+     * يُردّ به فقط: وقتٌ قبل إصدار التذكرة، أو بعد عمرها، أو بلا وقت = عبثٌ أو ساعةٌ لا تُصدَّق.
+     * وما أُلغيت تذكرتُه أو انتهت قبل وصوله لا تنقذه ساعةُ الجهاز ولو قالت «قبل الإلغاء».
+     *
      * @return array{mode: string, cashier: ?User, ticket_id: ?int, reason: ?string, claimed: ?int}
      *                                                                                                - `verified`: صحّت، فـ`cashier` بائعُها؛
-     *                                                                                                - `unverified`: مشروعةٌ تعذّر إثباتُ بائعها (الصنف أ) — تُكتب بلا بائع للمراجعة؛
      *                                                                                                - `refused`: مزوّرةٌ أو غيرُ مخوّلة (`FORGED`)، أو تنتظر قرار صاحب النشاط
      *                                                                                                  (`AWAITING_OWNER`) — لا تُكتب. و`claimed` من تسمّيه التذكرةُ إن صحّ صفُّها.
      */
@@ -190,13 +206,12 @@ final class TillTicket
         ];
 
         /*
-         * ‏بلا تذكرة: مشروعةٌ إن كانت في طابور الجهاز قبل أن تبدأ التذاكرُ في هذا المتجر
-         * (شاشتُها سبقتها) — تُكتب بلا بائع. وبعد ذلك لا تأتي بيعةٌ بلا تذكرة إلّا نُزعت منها.
+         * ‏بلا تذكرة لا يُكتب شيءٌ ماليًّا (Y §1.5). وساعةُ الجهاز تختار اسمَ السبب وحده —
+         * سبقت التذاكرَ في المتجر (قد تكون من صندوقٍ مفتوحٍ يومَ النشر) أم نُزعت بعدها —
+         * والنتيجةُ واحدة: تُردّ وتبقى على الجهاز.
          */
         if (! is_string($token) || $token === '') {
-            return self::legacy($bid, $queuedAtMs)
-                ? ['mode' => self::UNVERIFIED, 'cashier' => null, 'ticket_id' => null, 'reason' => 'no_ticket', 'claimed' => null]
-                : $refused('no_ticket');
+            return $refused(self::legacy($bid, $queuedAtMs) ? 'legacy_no_ticket' : 'no_ticket');
         }
 
         $claims = self::open($token);
@@ -234,37 +249,13 @@ final class TillTicket
             return $refused('other_branch', $row);
         }
 
-        if ($queuedAtMs === null || $queuedAtMs <= 0) {
-            return $refused('no_time', $row);
+        // ‏قائمةٌ لحظةَ الوصول بساعة الخادم — لا بما يقوله الجهاز عن وقت بيعته
+        $now = now()->getTimestamp();
+        if ($row->revoked_at !== null && Carbon::parse($row->revoked_at)->getTimestamp() <= $now) {
+            return $refused('after_revoked', $row);
         }
-
-        /*
-         * ‏وقتُ البيعة بساعة الخادم: ساعةُ الجهاز ناقصَ فرقِها يومَ استلم التذكرة.
-         * وبلا ذلك الفرق يُقرأ كما هو بهامشٍ أوسع.
-         */
-        $skew = self::RAW_SKEW_SECONDS;
-        $at = intdiv($queuedAtMs, 1000);
-        if ($seenAtMs !== null && $seenAtMs > 0 && isset($claims['srv'])) {
-            $offset = intdiv($seenAtMs, 1000) - (int) $claims['srv'];
-            // ‏فرقٌ يتجاوز يومًا ليس ساعةً منحرفة بل وقتٌ لا يُصدَّق
-            if (abs($offset) <= 86400) {
-                $at -= $offset;
-                $skew = self::SKEW_SECONDS;
-            }
-        }
-
-        $issued = Carbon::parse($row->issued_at)->getTimestamp();
-        $expires = Carbon::parse($row->expires_at)->getTimestamp();
-        $until = $row->revoked_at ? min($expires, Carbon::parse($row->revoked_at)->getTimestamp()) : $expires;
-
-        // ‏قبل أن تُصدر تذكرتُها: إعادةُ تشغيلٍ خارج نافذتها — لا تقع بلا عبث
-        if ($at < $issued - $skew) {
-            return $refused('before_ticket', $row);
-        }
-
-        // ‏وما بعد إلغائها أو انتهائها، وبائعٌ لم يعد قائمًا: قرارٌ لصاحب النشاط — تُردّ وتبقى على الجهاز
-        if ($at > $until + $skew) {
-            return $refused($row->revoked_at && Carbon::parse($row->revoked_at)->getTimestamp() < $expires ? 'after_revoked' : 'expired', $row);
+        if (Carbon::parse($row->expires_at)->getTimestamp() <= $now) {
+            return $refused('expired', $row);
         }
 
         $cashier = User::where('business_id', $bid)->find((int) $row->cashier_id);
@@ -275,15 +266,40 @@ final class TillTicket
             return $refused('cashier_disabled', $row);
         }
 
+        /*
+         * ‏ثمّ ما يقوله الجهاز — يُردّ به ولا يُقبل: بلا وقت، أو قبل إصدار التذكرة، أو بعد
+         * عمرها بعد تصحيح فرق ساعته يومَ استلمها (`seen`/`srv`). بيعةٌ تُنسب إلى صاحب
+         * تذكرةٍ قائمة لا يحتاج قبولُها هذا الوقت؛ واتّساقُه شرطٌ زائد يصدّ عبثًا ظاهرًا.
+         */
+        if ($queuedAtMs === null || $queuedAtMs <= 0) {
+            return $refused('no_time', $row);
+        }
+        $skew = self::RAW_SKEW_SECONDS;
+        $at = intdiv($queuedAtMs, 1000);
+        if ($seenAtMs !== null && $seenAtMs > 0 && isset($claims['srv'])) {
+            $offset = intdiv($seenAtMs, 1000) - (int) $claims['srv'];
+            // ‏فرقٌ يتجاوز يومًا ليس ساعةً منحرفة بل وقتٌ لا يُصدَّق
+            if (abs($offset) <= 86400) {
+                $at -= $offset;
+                $skew = self::SKEW_SECONDS;
+            }
+        }
+        if ($at < Carbon::parse($row->issued_at)->getTimestamp() - $skew) {
+            return $refused('before_ticket', $row);
+        }
+        if ($at > Carbon::parse($row->expires_at)->getTimestamp() + $skew) {
+            return $refused('clock_outside_ticket', $row);
+        }
+
         return ['mode' => self::VERIFIED, 'cashier' => $cashier, 'ticket_id' => (int) $row->id, 'reason' => null, 'claimed' => (int) $row->cashier_id];
     }
 
     /**
-     * ‏أكانت هذه البيعةُ بلا تذكرة في طابور الجهاز قبل أن تبدأ التذاكرُ في هذا المتجر؟
+     * ‏أتقول ساعةُ الجهاز إنّ هذه البيعة (بلا تذكرة) سبقت أوّلَ تذكرةٍ في هذا المتجر؟
      *
-     * أوّلُ تذكرةٍ أُصدرت للمتجر هي أوّلُ صفحة صندوقٍ تحمل التذاكر. فبيعةٌ أُتمّت قبلها
-     * (بساعة الجهاز، بهامشٍ واسع) سبقتها شاشتُها — مشروعةٌ تعذّر إثباتُ بائعها. ومتجرٌ لم
-     * تُصدر له تذكرةٌ بعد لم يبدأ فيه شيء.
+     * يختار اسمَ السبب وحده — `legacy_no_ticket` أم `no_ticket` — ولا يقرّر كتابةً أبدًا.
+     * أوّلُ تذكرةٍ أُصدرت للمتجر هي أوّلُ صفحة صندوقٍ تحمل التذاكر؛ وما قبلها بساعة الجهاز
+     * (بهامشٍ واسع) قد تكون شاشتُه سبقتها. ومتجرٌ لم تُصدر له تذكرةٌ بعد لم يبدأ فيه شيء.
      */
     private static function legacy(int $bid, ?int $queuedAtMs): bool
     {

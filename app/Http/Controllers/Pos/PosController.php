@@ -459,14 +459,6 @@ class PosController extends Controller
                 ->where('client_uuid', $data['client_uuid'])
                 ->first();
             if ($existing) {
-                /*
-                 * ‏وإعادةُ إرسال حالةِ مراجعة (بيعةٌ كُتبت بلا بائع) تُقيَّد ولا تكتب شيئًا:
-                 * الطلبُ قائمٌ بقيده ومخزونه ونقاطه، والمعالجةُ اللاحقة أثرٌ في السجلّ لا قيدٌ ثانٍ.
-                 */
-                if (! empty($data['replay']) && $existing->attribution === TillTicket::UNVERIFIED) {
-                    $this->logTillReview('أُعيد إرسال بيعة طابورٍ كُتبت بلا بائع ('.$existing->number.') — لم يُكتب شيءٌ جديد', $data, $existing->id);
-                }
-
                 return response()->json(['ok' => true, 'invoice' => $existing->number, 'duplicate' => true]);
             }
         }
@@ -485,10 +477,9 @@ class PosController extends Controller
          *
          * بيعةٌ تُرسل الآن من شاشتها: بائعُها الواقفُ على الصندوق (`PosCashier`)
          * كما كان. وبيعةٌ وصلت من الطابور بعد انقطاع: بائعُها صاحبُ تذكرتها
-         * إن صحّت (`TillTicket::attribute`) — لا من يقف الآن. والمشروعةُ التي تعذّر
-         * إثباتُ بائعها تُكتب بلا بائع للمراجعة. والمزوّرةُ أو غيرُ المخوّلة — أو ما
-         * ينتظر قرارَ صاحب النشاط — تُردّ هنا قبل أيّ كتابة، وتبقى على الجهاز.
-         * ومرسلُها يُكتب في كلّ حال.
+         * إن صحّت بوقائع الخادم (`TillTicket::attribute`) — لا من يقف الآن. وما لا
+         * يُثبَت بائعُه — مزوّرًا أو غيرَ مخوّل، أو قرارُه لصاحب النشاط — يُردّ هنا قبل
+         * أيّ كتابة ويبقى على الجهاز (موجز المالك Y). ومرسلُها يُكتب مع ما يُكتب.
          */
         $till = $this->tillAttribution($data);
         if ($till['mode'] === TillTicket::REFUSED) {
@@ -542,10 +533,6 @@ class PosController extends Controller
         }
 
         $order = $result['order'];
-
-        if ($till['mode'] === TillTicket::UNVERIFIED) {
-            $this->logTillReview('بيعة '.$order->number.' وصلت من طابور الصندوق ولا يُعرف بائعها ('.$till['reason'].') — كُتبت بلا بائع للمراجعة', $data, $order->id);
-        }
 
         // وسطرُ السجلّ يُقرأ في شاشة «النشاط» — فالمبلغُ بعملة المتجر لا مثبَّتًا
         Activity::log('checkout', 'أتمّ بيعًا '.$order->number.' بقيمة '.Money::format((float) $order->total, Money::of($this->bid())), ['subject_id' => $order->id]);

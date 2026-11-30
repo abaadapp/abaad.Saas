@@ -7,6 +7,8 @@ use App\Models\ActivityLog;
 use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Currency;
+use App\Models\Boutique;
+use App\Models\Coupon;
 use App\Models\Customer;
 use App\Models\InventoryMovement;
 use App\Models\Order;
@@ -18,6 +20,8 @@ use App\Models\Transaction;
 use App\Models\User;
 use App\Support\Demo;
 use App\Support\Ledger;
+use App\Support\Lists\OrdersList;
+use App\Support\PosCashier;
 use App\Support\PosTerminal;
 use App\Support\ReportData;
 use App\Support\TillTicket;
@@ -136,14 +140,14 @@ class AQueuedSaleIsWrittenInTheNameOfWhoRangItTest extends TestCase
         $this->actingAs($sender->fresh());
         session(['current_branch' => $this->branch->id]);
 
-        return $this->postJson(route('pos.checkout'), [
+        return $this->postJson(route('pos.checkout'), array_merge([
             'items' => [['id' => $this->product->id, 'name' => 'وردة', 'qty' => 2]],
             'payment_method' => 'نقدي',
             'customer_id' => $this->customer->id,
             'client_uuid' => $uuid,
             'replay' => true,
             'queued_at' => $atMs ?? now()->getTimestampMs(),
-        ] + ($ticket !== null ? ['till_ticket' => $ticket] : []) + $extra);
+        ], $ticket !== null ? ['till_ticket' => $ticket] : [], $extra));
     }
 
     private function order(string $uuid): Order
@@ -260,62 +264,61 @@ class AQueuedSaleIsWrittenInTheNameOfWhoRangItTest extends TestCase
         $this->assertSame(TillTicket::LIVE, $order->attribution);
     }
 
-    // ————— وما قرارُه لصاحب النشاط يُردّ قبل أيّ كتابة، ولا يضيع —————
+    // ————— وما لا يُثبَت بائعُه بوقائع الخادم يُردّ قبل أيّ كتابة، ولا يضيع (موجز Y) —————
 
     /**
-     * ‏باعها أحمد قبل تعطيله، ثمّ عُطّل: أتُنسب إلى معطَّلٍ أم تنتظر؟ قرارٌ تجاريّ لم
-     * يُتّخذ — فتُردّ افتراضًا وتبقى على الجهاز (موجز المالك X)، ولا يُكتب شيءٌ مشكوك.
-     */
-    public function test_a_sale_rung_before_its_cashier_was_disabled_waits_for_the_owner(): void
-    {
-        $ticket = $this->ticketFor($this->ahmed);
-        $soldAt = now()->getTimestampMs();
-
-        $this->travel(5)->minutes();
-        $this->ahmed->update(['status' => 'معطل']);
-        $this->assertNotNull(DB::table('pos_till_tickets')->where('cashier_id', $this->ahmed->id)->value('revoked_at'), 'التعطيلُ يُلغي تذكرته');
-
-        $this->assertRefusedBeforeAnyWrite($this->replay($this->owner, 'q-before-disable', $ticket, $soldAt), 'q-before-disable', 'cashier_disabled');
-    }
-
-    /** ‏وبائعٌ نُقل إلى متجرٍ آخر بعد بيعته: لا يُسمّى هنا حسابٌ صار في غيره — تنتظر */
-    public function test_a_sale_whose_cashier_left_the_shop_waits_for_the_owner(): void
-    {
-        $ticket = $this->ticketFor($this->ahmed);
-        $soldAt = now()->getTimestampMs();
-        $elsewhere = Business::create(['name' => 'متجرٌ آخر', 'type' => 'عام', 'status' => 'نشط']);
-
-        $this->travel(5)->minutes();
-        $this->ahmed->update(['business_id' => $elsewhere->id]);
-
-        $this->assertRefusedBeforeAnyWrite($this->replay($this->owner, 'q-cashier-left', $ticket, $soldAt), 'q-cashier-left', 'cashier_gone');
-    }
-
-    /**
-     * ‏وما يُتمّ بتذكرته بعد إلغائها — بأيّ سببٍ أُلغيت — لا يُشهد له، ولا يُكتب بلا
-     * بائع: يُردّ ويبقى على الجهاز حتى يقرّر صاحبُ النشاط.
+     * ‏كلُّ ما يُنهي تذكرةَ أحمد — وبيعةٌ وصلت بعده تُردّ ولو قالت ساعةُ الجهاز إنّها بيعت قبله:
+     * الخادمُ لا يعرف وقتَ البيعة إلّا من الجهاز، وساعةُ الجهاز لا تُثبت شيئًا (Y §1.1 و§1.3).
      *
-     * @return array<string, array{0: callable(self): void}>
+     * @return array<string, array{0: callable(self): void, 1: string}>
      */
-    public static function revocations(): array
+    public static function endings(): array
     {
         return [
-            'التعطيل' => [fn (self $t) => $t->ahmed->update(['status' => 'معطل'])],
-            'كلمة مرور جديدة' => [fn (self $t) => $t->ahmed->update(['password' => bcrypt('new-one')])],
-            'تغيّر الصلاحيّات' => [fn (self $t) => $t->ahmed->update(['permissions' => ['pos']])],
-            'تغيّر الدور' => [fn (self $t) => $t->ahmed->update(['role' => 'staff'])],
-            'الخروج' => [fn (self $t) => $t->post(route('logout'))],
+            'التعطيل' => [fn (self $t) => $t->ahmed->update(['status' => 'معطل']), 'disabled'],
+            'النقل إلى متجرٍ آخر' => [fn (self $t) => $t->ahmed->update(['business_id' => Business::create(['name' => 'متجرٌ آخر', 'type' => 'عام', 'status' => 'نشط'])->id]), 'moved'],
+            'كلمة مرور جديدة' => [fn (self $t) => $t->ahmed->update(['password' => bcrypt('new-one')]), 'password'],
+            'تغيّر الصلاحيّات' => [fn (self $t) => $t->ahmed->update(['permissions' => ['pos']]), 'permissions'],
+            'تغيّر الدور' => [fn (self $t) => $t->ahmed->update(['role' => 'staff']), 'permissions'],
+            'الخروج' => [fn (self $t) => $t->post(route('logout')), 'logout'],
         ];
     }
 
-    #[DataProvider('revocations')]
-    public function test_a_sale_rung_after_the_ticket_was_revoked_waits_for_the_owner(callable $revoke): void
+    #[DataProvider('endings')]
+    public function test_a_sale_that_arrives_after_its_ticket_ended_is_refused_even_if_the_device_says_earlier(callable $end, string $why): void
     {
         $ticket = $this->ticketFor($this->ahmed);
-        $revoke($this);
+        $soldAt = now()->getTimestampMs();
+
+        $this->travel(5)->minutes();
+        $end($this);
+        $this->assertSame($why, DB::table('pos_till_tickets')->where('cashier_id', $this->ahmed->id)->value('revoked_reason'));
+
+        // ‏ساعةُ الجهاز تقول «قبل الإلغاء» — ولا تُنقذها
+        $this->assertRefusedBeforeAnyWrite($this->replay($this->owner, 'q-before-'.$why, $ticket, $soldAt), 'q-before-'.$why, 'after_revoked');
+    }
+
+    #[DataProvider('endings')]
+    public function test_a_sale_rung_after_its_ticket_ended_is_refused(callable $end, string $why): void
+    {
+        $ticket = $this->ticketFor($this->ahmed);
+        $end($this);
         $this->travel(10)->minutes();
 
-        $this->assertRefusedBeforeAnyWrite($this->replay($this->salim, 'q-after', $ticket, now()->getTimestampMs()), 'q-after', 'after_revoked');
+        $this->assertRefusedBeforeAnyWrite($this->replay($this->salim, 'q-after-'.$why, $ticket, now()->getTimestampMs()), 'q-after-'.$why, 'after_revoked');
+    }
+
+    /** ‏وتبديلُ الكاشير: ما بقي في الطابور بتذكرة الأوّل يُردّ — لا يُكتب باسم أحد */
+    public function test_a_sale_with_the_first_cashiers_ticket_after_a_switch_is_refused(): void
+    {
+        $ticket = $this->ticketFor($this->owner);
+        $soldAt = now()->getTimestampMs();
+
+        $this->travel(5)->minutes();
+        $this->post(route('pos.cashier.select'), ['employee_id' => $this->ahmed->id]);
+        $this->assertSame('cashier_switch', DB::table('pos_till_tickets')->where('cashier_id', $this->owner->id)->value('revoked_reason'));
+
+        $this->assertRefusedBeforeAnyWrite($this->replay($this->salim, 'q-before-switch', $ticket, $soldAt), 'q-before-switch', 'after_revoked');
     }
 
     public function test_switching_the_cashier_ends_the_previous_ticket(): void
@@ -325,32 +328,70 @@ class AQueuedSaleIsWrittenInTheNameOfWhoRangItTest extends TestCase
         $this->assertSame('cashier_switch', DB::table('pos_till_tickets')->where('cashier_id', $this->owner->id)->value('revoked_reason'));
     }
 
-    // ————— المشروعةُ التي تعذّر إثباتُ بائعها (الصنف أ): تُكتب مرّةً بلا بائع —————
-
-    /** ‏كانت في طابور الجهاز قبل أن تبدأ التذاكرُ في المتجر: شاشتُها سبقتها */
-    public function test_a_sale_queued_before_tickets_began_is_written_once_without_a_cashier_for_review(): void
+    /** ‏التعطيلُ ثمّ إعادةُ التفعيل: التذكرةُ القديمة تبقى ملغاة (تُردّ)، والجديدةُ بعد العودة تُكتب باسمه */
+    public function test_disable_then_enable_keeps_the_old_ticket_dead_and_a_new_one_works(): void
     {
-        $this->replay($this->salim, 'q-legacy', null)->assertOk();
+        $old = $this->ticketFor($this->ahmed);
+        $this->ahmed->update(['status' => 'معطل']);
+        $this->travel(5)->minutes();
+        $this->ahmed->update(['status' => 'نشط']);
 
-        $order = $this->order('q-legacy');
-        $this->assertNull($order->user_id, 'لا تُنسب إلى المرسل ولا تُخمَّن');
-        $this->assertSame(TillTicket::UNVERIFIED, $order->attribution);
-        $this->assertSame($this->salim->id, (int) $order->sent_by_user_id);
-        $this->assertSame(98, (int) $this->product->fresh()->quantity, 'ولا يضيع مالُها ولا مخزونُها');
-        $this->assertSame(1, Transaction::where('order_id', $order->id)->count());
-        $this->assertTrue($this->reviewLines()->contains(fn ($d) => str_contains($d, '(no_ticket)') && str_contains($d, 'q-legacy')));
+        $this->assertRefusedBeforeAnyWrite($this->replay($this->salim, 'q-old-ticket', $old), 'q-old-ticket', 'after_revoked');
+
+        $new = $this->ticketFor($this->ahmed);
+        $this->replay($this->salim, 'q-new-ticket', $new)->assertOk();
+        $this->assertSame($this->ahmed->id, (int) $this->order('q-new-ticket')->user_id);
+        $this->assertSame(TillTicket::VERIFIED, $this->order('q-new-ticket')->attribution);
     }
 
-    /** ‏وما بيع قبل أوّل تذكرةٍ بساعة الجهاز يبقى مشروعًا ولو وصل بعدها */
-    public function test_a_sale_rung_before_the_first_ticket_and_sent_after_is_still_legacy(): void
+    /** ‏بائعٌ معطَّلٌ بلا إلغاءٍ لتذكرته (حالةٌ كُتبت من خارج النموذج): لا تُنسب إلى معطَّل */
+    public function test_a_cashier_disabled_outside_the_model_is_still_not_credited(): void
+    {
+        $ticket = $this->ticketFor($this->ahmed);
+        DB::table('users')->where('id', $this->ahmed->id)->update(['status' => 'معطل']);
+
+        $this->assertRefusedBeforeAnyWrite($this->replay($this->salim, 'q-disabled-raw', $ticket), 'q-disabled-raw', 'cashier_disabled');
+    }
+
+    /** ‏وبائعٌ حُذف: لا تضيع بيعتُه ولا تُنسب إلى غيره — تُردّ وتبقى على الجهاز */
+    public function test_a_sale_whose_cashier_was_deleted_is_refused_and_credited_to_no_one(): void
+    {
+        $ticket = $this->ticketFor($this->ahmed);
+        $this->ahmed->delete();
+
+        $this->assertRefusedBeforeAnyWrite($this->replay($this->owner, 'q-deleted-cashier', $ticket), 'q-deleted-cashier', 'cashier_gone');
+    }
+
+    /** ‏انقطاعٌ أطولُ من يوم: انتهى عمرُ التذكرة قبل وصولها — تُردّ وتبقى، ولا يُمدَّد العمر (Y §1.4) */
+    public function test_a_sale_that_arrives_after_its_ticket_expired_is_refused_and_the_ticket_is_not_extended(): void
+    {
+        $ticket = $this->ticketFor($this->ahmed);
+        $soldAt = now()->getTimestampMs();
+        $expires = DB::table('pos_till_tickets')->where('cashier_id', $this->ahmed->id)->value('expires_at');
+
+        $this->travel(TillTicket::LIFETIME_HOURS + 1)->hours();
+
+        $this->assertRefusedBeforeAnyWrite($this->replay($this->salim, 'q-long-offline', $ticket, $soldAt), 'q-long-offline', 'expired');
+        $this->assertSame($expires, DB::table('pos_till_tickets')->where('cashier_id', $this->ahmed->id)->value('expires_at'), 'ولا يُمدَّد عمرُها');
+        $this->assertSame(1, DB::table('pos_till_tickets')->count(), 'ولا تُصدر تذكرةٌ بدلها');
+    }
+
+    // ————— بلا تذكرة: لا كتابةَ ماليّة حتى يُعتمد تصميمُ الانتقال (Y §1.5) —————
+
+    /** ‏كانت في طابور الجهاز قبل أن تبدأ التذاكرُ في المتجر — تُردّ وتبقى، ولا تُكتب بلا بائع */
+    public function test_a_sale_queued_before_tickets_began_is_refused_until_the_transition_is_approved(): void
+    {
+        $this->assertRefusedBeforeAnyWrite($this->replay($this->salim, 'q-legacy', null), 'q-legacy', 'legacy_no_ticket');
+    }
+
+    /** ‏وما قبل أوّل تذكرةٍ بساعة الجهاز ووصل بعدها: الاسمُ يتغيّر لا النتيجة */
+    public function test_a_sale_rung_before_the_first_ticket_and_sent_after_is_refused_too(): void
     {
         $before = now()->getTimestampMs();
         $this->travel(10)->minutes();
         $this->ticketFor($this->ahmed);
 
-        $this->replay($this->salim, 'q-old-device', null, $before)->assertOk();
-
-        $this->assertSame(TillTicket::UNVERIFIED, $this->order('q-old-device')->attribution);
+        $this->assertRefusedBeforeAnyWrite($this->replay($this->salim, 'q-old-device', null, $before), 'q-old-device', 'legacy_no_ticket');
     }
 
     // ————— والمزوّرُ أو غيرُ المخوّل (الصنف ب): يُردّ قبل أيّ كتابة —————
@@ -397,15 +438,28 @@ class AQueuedSaleIsWrittenInTheNameOfWhoRangItTest extends TestCase
             'q-edited-srv', 'bad_signature');
     }
 
-    /** ‏قبل إصدار تذكرتها: إعادةُ تشغيلٍ خارج نافذتها (ب). وبعد عمرها: انقطاعٌ طويل — ينتظر صاحبَ النشاط */
-    public function test_a_sale_dated_outside_its_ticket_is_refused(): void
+    /** ‏صفُّ التذكرة يُعاد استعمالُه بعد أن عُدّل في القاعدة (نُقل إلى كاشيرٍ آخر): لا يتّسق مع توقيعها */
+    public function test_a_ticket_whose_row_was_reassigned_is_refused(): void
+    {
+        $ticket = $this->ticketFor($this->ahmed);
+        DB::table('pos_till_tickets')->update(['cashier_id' => $this->salim->id]);
+
+        $this->assertRefusedBeforeAnyWrite($this->replay($this->salim, 'q-reassigned', $ticket), 'q-reassigned', 'unknown_ticket');
+    }
+
+    /**
+     * ‏ساعةُ الجهاز تردّ ولا تقبل: وقتٌ قبل إصدار التذكرة، أو بعد عمرها والتذكرةُ قائمة،
+     * أو بلا وقت — عبثٌ أو ساعةٌ لا تُصدَّق.
+     */
+    public function test_a_device_time_that_does_not_fit_its_ticket_is_refused(): void
     {
         $ticket = $this->ticketFor($this->ahmed);
 
         $this->assertRefusedBeforeAnyWrite($this->replay($this->salim, 'q-before', $ticket, now()->subHour()->getTimestampMs()), 'q-before', 'before_ticket');
         $this->assertRefusedBeforeAnyWrite(
-            $this->replay($this->salim, 'q-late', $ticket, now()->addHours(TillTicket::LIFETIME_HOURS + 1)->getTimestampMs()),
-            'q-late', 'expired');
+            $this->replay($this->salim, 'q-ahead', $ticket, now()->addHours(TillTicket::LIFETIME_HOURS + 1)->getTimestampMs()),
+            'q-ahead', 'clock_outside_ticket');
+        $this->assertRefusedBeforeAnyWrite($this->replay($this->salim, 'q-no-time', $ticket, 0), 'q-no-time', 'no_time');
     }
 
     /** ‏ساعةُ جهازٍ متأخّرة ساعتين: يُصحَّح فرقُها بما قاله يومَ استلم التذكرة */
@@ -486,60 +540,6 @@ class AQueuedSaleIsWrittenInTheNameOfWhoRangItTest extends TestCase
         $this->assertSame('logout', DB::table('pos_till_tickets')->where('cashier_id', $this->ahmed->id)->value('revoked_reason'));
     }
 
-    // ————— ما باعه قبل أن تنتهي تذكرتُه يبقى باسمه، وهو قائمٌ في المتجر —————
-
-    /**
-     * ‏ما يُلغي تذكرةَ أحمد وهو باقٍ موظّفًا نشطًا — وما باعه قبله يبقى باسمه ولو أُرسل بعده.
-     * (والتعطيلُ والنقلُ قرارُهما لصاحب النشاط — أعلاه.)
-     *
-     * @return array<string, array{0: callable(self): void, 1: string}>
-     */
-    public static function endsAfterTheSale(): array
-    {
-        return [
-            'كلمة مرور جديدة' => [fn (self $t) => $t->ahmed->update(['password' => bcrypt('new-one')]), 'password'],
-            'تغيّر الصلاحيّات' => [fn (self $t) => $t->ahmed->update(['permissions' => ['pos']]), 'permissions'],
-            'تغيّر الدور' => [fn (self $t) => $t->ahmed->update(['role' => 'staff']), 'permissions'],
-            'الخروج' => [fn (self $t) => $t->post(route('logout')), 'logout'],
-        ];
-    }
-
-    #[DataProvider('endsAfterTheSale')]
-    public function test_a_sale_rung_before_its_ticket_ended_stays_its_cashiers(callable $end, string $reason): void
-    {
-        $ticket = $this->ticketFor($this->ahmed);
-        $soldAt = now()->getTimestampMs();
-
-        $this->travel(5)->minutes();
-        $end($this);
-        $this->assertSame($reason, DB::table('pos_till_tickets')->where('cashier_id', $this->ahmed->id)->value('revoked_reason'));
-
-        $this->replay($this->owner, 'q-before-'.$reason, $ticket, $soldAt)->assertOk();
-
-        $order = $this->order('q-before-'.$reason);
-        $this->assertSame($this->ahmed->id, (int) $order->user_id, 'ما باعه قبل أن تنتهي تذكرتُه باسمه');
-        $this->assertSame(TillTicket::VERIFIED, $order->attribution);
-        $this->assertSame($this->owner->id, (int) $order->sent_by_user_id, 'ومرسلُها صاحبُ النشاط، مكتوبًا وحده');
-    }
-
-    /** ‏وتبديلُ الكاشير: ما باعه الأوّلُ قبل التبديل باسمه، لا باسم من بُدّل إليه */
-    public function test_a_sale_rung_before_the_cashier_was_switched_stays_the_first_cashiers(): void
-    {
-        $ticket = $this->ticketFor($this->owner);
-        $soldAt = now()->getTimestampMs();
-
-        $this->travel(5)->minutes();
-        $this->post(route('pos.cashier.select'), ['employee_id' => $this->ahmed->id]);
-        $this->assertSame('cashier_switch', DB::table('pos_till_tickets')->where('cashier_id', $this->owner->id)->value('revoked_reason'));
-
-        $this->replay($this->salim, 'q-before-switch', $ticket, $soldAt)->assertOk();
-
-        $order = $this->order('q-before-switch');
-        $this->assertSame($this->owner->id, (int) $order->user_id);
-        $this->assertSame(TillTicket::VERIFIED, $order->attribution);
-        $this->assertSame($this->salim->id, (int) $order->sent_by_user_id);
-    }
-
     // ————— والتذكرةُ تشهد على جهازها وحده —————
 
     public function test_a_sale_sent_from_the_device_it_was_rung_on_is_believed(): void
@@ -611,10 +611,10 @@ class AQueuedSaleIsWrittenInTheNameOfWhoRangItTest extends TestCase
 
     // ————— حالاتُ المراجعة يراها صاحبُ النشاط وحده —————
 
-    /** ‏حالتان: بيعةٌ كُتبت بلا بائع أرسلها سالم، وأخرى رُدّت أرسلها صاحبُ النشاط نفسُه */
+    /** ‏حالتان مردودتان: أرسل إحداهما سالم، والأخرى صاحبُ النشاط نفسُه */
     private function twoReviewCases(): void
     {
-        $this->replay($this->salim, 'q-seen-legacy', null)->assertOk();
+        $this->replay($this->salim, 'q-seen-legacy', null)->assertStatus(422);
         $this->ticketFor($this->ahmed);
         $this->travel(10)->minutes();
         $this->replay($this->owner, 'q-seen-refused', null)->assertStatus(422);
@@ -656,37 +656,79 @@ class AQueuedSaleIsWrittenInTheNameOfWhoRangItTest extends TestCase
 
     // ————— ومعالجتُها اللاحقة أثرٌ في السجلّ لا قيدٌ ثانٍ —————
 
-    public function test_handling_a_review_case_later_is_logged_and_writes_no_second_entry(): void
+    public function test_handling_a_refused_sale_later_is_logged_and_writes_nothing(): void
     {
-        $this->replay($this->salim, 'q-handled', null)->assertOk();
-        $written = [Order::count(), Transaction::count(), DB::table('journal_entries')->count(), PointTransaction::count(), (int) $this->product->fresh()->quantity];
-
-        // ‏صاحبُ النشاط يعيد إرسالها من الجهاز: لا يُكتب شيء، ويُقيَّد
-        $this->replay($this->owner, 'q-handled', null)->assertOk()->assertJson(['duplicate' => true]);
-        $this->assertSame($written, [Order::count(), Transaction::count(), DB::table('journal_entries')->count(), PointTransaction::count(), (int) $this->product->fresh()->quantity]);
-        $this->assertSame(1, $this->reviewLines()->filter(fn ($d) => str_contains($d, 'أُعيد إرسال') && str_contains($d, 'q-handled'))->count());
-
-        // ‏ومردودةٌ تُعاد مرّتين: تُردّ مرّتين وتُقيَّد مرّتين، ولا تُكتب
         $this->ticketFor($this->ahmed);
         $this->travel(10)->minutes();
+
         $this->replay($this->salim, 'q-refused-twice', null)->assertStatus(422);
         $this->replay($this->owner, 'q-refused-twice', null)->assertStatus(422);
-        $this->assertSame(0, Order::where('client_uuid', 'q-refused-twice')->count());
-        $this->assertSame($written, [Order::count(), Transaction::count(), DB::table('journal_entries')->count(), PointTransaction::count(), (int) $this->product->fresh()->quantity]);
-        $this->assertSame(2, $this->reviewLines()->filter(fn ($d) => str_contains($d, '(no_ticket)') && str_contains($d, 'q-refused-twice'))->count());
+
+        $this->assertSame(0, Order::count());
+        $this->assertSame([0, 0, 0, 100], [Transaction::count(), DB::table('journal_entries')->count(), PointTransaction::count(), (int) $this->product->fresh()->quantity]);
+        $this->assertSame(2, $this->reviewLines()->filter(fn ($d) => str_contains($d, '(no_ticket)') && str_contains($d, 'q-refused-twice'))->count(), 'كلُّ معالجةٍ مقيَّدة');
     }
 
-    // ————— وأثرُ بيعةٍ بلا بائع: في المبيعات والصندوق، ولا لموظّف —————
+    // ————— وعبارةُ «للمراجعة» لصاحب النشاط وحده (Y §1.7) —————
 
     /**
-     * ‏بيعتان بعشرين: واحدةٌ مُثبَتةٌ لأحمد، وأخرى كانت في الطابور قبل التذاكر فكُتبت بلا بائع.
-     * وعلى main كانت الثانيةُ تُكتب باسم مرسلها (سالم) فتُحسب له.
+     * ‏#311 لا يكتب بيعةً بلا بائع بعد الموجز Y. فتُصنع هنا كما قد تكتبها آليةُ المراجعة يومًا
+     * («اعتمادٌ بلا بائع»): بيعةٌ مُثبَتة تُحوَّل في القاعدة إلى شكل البيعة بلا بائع.
+     */
+    private function anUnattributedOrder(string $uuid): Order
+    {
+        $this->replay($this->salim, $uuid, $this->ticketFor($this->ahmed))->assertOk();
+        Order::where('client_uuid', $uuid)->update(['user_id' => null, 'attribution' => TillTicket::UNVERIFIED, 'employee_name' => '—']);
+
+        return $this->order($uuid);
+    }
+
+    /** @return list<string> ما يراه هذا المستخدمُ في عمود البائع لهذا الطلب — في كلّ شاشةٍ تعرضه */
+    private function sellerSeenBy(User $viewer, Order $order): array
+    {
+        $this->actingAs($viewer->fresh());
+        session(['current_branch' => $this->branch->id]);
+
+        return [
+            OrdersList::row($order->fresh())['employee'],
+            collect(Demo::orders())->firstWhere('id', $order->number)['employee'],
+            Demo::orderDetails($order->number)['employee'],
+            collect(Demo::receipts(limit: 500))->firstWhere('number', $order->number)['employee'],
+        ];
+    }
+
+    public function test_the_review_label_is_seen_by_the_owner_alone_and_ordinary_orders_are_unchanged(): void
+    {
+        $unknown = $this->anUnattributedOrder('q-unknown');
+        $this->replay($this->salim, 'q-known', $this->ticketFor($this->ahmed))->assertOk();
+        $known = $this->order('q-known');
+        $manager = $this->staff('المدير', 'manager');
+
+        $label = 'بائع غير معروف — للمراجعة';
+        $this->assertSame(array_fill(0, 4, $label), $this->sellerSeenBy($this->owner, $unknown), 'صاحبُ النشاط يراها في كلّ شاشة');
+        $this->assertSame(array_fill(0, 4, '—'), $this->sellerSeenBy($manager, $unknown), 'ومديرُ الفرع فراغًا محايدًا');
+        $this->assertSame(array_fill(0, 4, '—'), $this->sellerSeenBy($this->salim, $unknown), 'والكاشير كذلك');
+
+        // ‏والطلبُ العاديّ كما كان لكلّ من يراه
+        foreach ([$this->owner, $manager, $this->salim] as $viewer) {
+            $this->assertSame(array_fill(0, 4, 'أحمد'), $this->sellerSeenBy($viewer, $known));
+        }
+
+        // ‏ولا تُكتب العبارةُ في المخزَّن: اسمٌ محايد يُنسخ إلى المستندات
+        $this->assertSame('—', PosCashier::attributeTo(null, fn () => PosCashier::name()));
+        $this->assertSame(0, DB::table('orders')->where('employee_name', 'like', '%للمراجعة%')->count());
+    }
+
+    // ————— وأثرُ بيعةٍ بلا بائع لو كُتبت: في المبيعات والصندوق، ولا لموظّف —————
+
+    /**
+     * ‏بيعتان بعشرين: واحدةٌ مُثبَتةٌ لأحمد، وأخرى بلا بائع (كما قد تكتبها آليةُ المراجعة).
+     * وعلى main كانت الثانيةُ تُكتب باسم مرسلها فتُحسب له.
      */
     public function test_an_unattributed_sale_counts_in_the_sales_and_the_till_but_for_no_employee(): void
     {
-        $this->replay($this->salim, 'q-nobody', null)->assertOk();
-        $ticket = $this->ticketFor($this->ahmed);
-        $this->replay($this->salim, 'q-ahmeds', $ticket)->assertOk();
+        $this->anUnattributedOrder('q-nobody');
+        $this->replay($this->salim, 'q-ahmeds', $this->ticketFor($this->ahmed))->assertOk();
 
         $this->actingAs($this->owner->fresh());
         session(['current_branch' => $this->branch->id]);
@@ -701,12 +743,56 @@ class AQueuedSaleIsWrittenInTheNameOfWhoRangItTest extends TestCase
         // ‏والمبيعاتُ بطرق الدفع: البيعتان
         $this->assertSame(40.0, (float) ReportData::payments($this->shop->id, [])['summary']['total']);
 
-        // ‏والصندوقُ اليوم (مدفوعات الفرع): البيعتان، والمجهولةُ بلافتتها
-        $till = collect(Demo::receipts(limit: 500, today: true));
-        $this->assertSame(40.0, (float) $till->sum('total'));
-        $this->assertStringContainsString('غير معروف', (string) $till->firstWhere('number', $this->order('q-nobody')->number)['employee']);
+        // ‏والصندوقُ اليوم (مدفوعات الفرع): البيعتان
+        $this->assertSame(40.0, (float) collect(Demo::receipts(limit: 500, today: true))->sum('total'));
 
-        // ‏والعمولات: لا عمولةَ موظّفٍ في النظام (رُفع `commission_rate` — `EmployeeController`)، فلا تُحسب لأحد
+        // ‏والعمولات: لا عمولةَ موظّفٍ في النظام (رُفع `commission_rate` — `EmployeeController`)
         $this->assertSame(['id', 'name', 'role', 'branch', 'status', 'sales', 'orders'], array_keys(Demo::staffPerformance('month', $this->shop->id)[0]));
+    }
+
+    // ————— بيعةٌ مشروعة تُكتب مرّةً واحدة: الطلب والتحصيل والقيد والمخزون والنقاط والضريبة والخصم والبوتيك —————
+
+    /**
+     * ‏متجرٌ بضريبةٍ وكوبونِ خصمٍ وقطعةِ بوتيك: البيعةُ نفسُها تُرسل ثلاث مرّات — من صاحب النشاط،
+     * ومن أحمد، ثمّ كأنّ ردَّ الخادم ضاع بعد الكتابة فأعاد الجهاز — فتُكتب مرّةً واحدة.
+     */
+    public function test_a_legitimate_sale_with_tax_discount_and_a_boutique_piece_is_written_exactly_once(): void
+    {
+        $this->shop->update(['boutiques_enabled' => true]);
+        foreach (['vat_enabled' => '1', 'vat_rate' => '5'] as $key => $value) {
+            Setting::updateOrCreate(['business_id' => $this->shop->id, 'key' => $key], ['value' => $value]);
+        }
+        Coupon::create(['business_id' => $this->shop->id, 'code' => 'TEN', 'type' => 'نسبة', 'value' => 10, 'active' => true]);
+        $boutique = Boutique::create(['business_id' => $this->shop->id, 'name' => 'بوتيك الطابور', 'commission_rate' => 20, 'active' => true]);
+        $piece = Product::create([
+            'business_id' => $this->shop->id, 'boutique_id' => $boutique->id, 'name' => 'قطعة', 'price' => 8, 'cost' => 0,
+            'quantity' => 10, 'alert_qty' => 0, 'active' => true,
+        ]);
+        $ticket = $this->ticketFor($this->ahmed);
+        $extra = ['coupon_code' => 'TEN', 'items' => [
+            ['id' => $this->product->id, 'name' => 'وردة', 'qty' => 2],
+            ['id' => $piece->id, 'name' => 'قطعة', 'qty' => 1],
+        ]];
+        $at = now()->getTimestampMs();
+
+        $first = $this->replay($this->owner, 'q-once', $ticket, $at, $extra)->assertOk()->json('invoice');
+        $this->replay($this->ahmed, 'q-once', $ticket, $at, $extra)->assertOk()->assertJson(['invoice' => $first, 'duplicate' => true]);
+        $this->replay($this->owner, 'q-once', $ticket, $at, $extra)->assertOk()->assertJson(['invoice' => $first, 'duplicate' => true]);
+
+        $order = $this->order('q-once');
+        $this->assertSame(1, Order::count(), 'الطلب');
+        $this->assertSame(1, Transaction::where('order_id', $order->id)->count(), 'التحصيل');
+        $this->assertGreaterThan(0.0, (float) $order->tax, 'وفيها ضريبة');
+        $this->assertGreaterThan(0.0, (float) $order->discount, 'وخصم');
+        $entries = DB::table('journal_entries')->where('sourceable_type', Order::class)->where('sourceable_id', $order->id);
+        $this->assertSame(2, (clone $entries)->count(), 'قيدُ البيع وقيدُ تكلفته، كلٌّ مرّة');
+        $lines = DB::table('journal_lines')->whereIn('journal_entry_id', (clone $entries)->pluck('id'));
+        $this->assertSame(round((float) (clone $lines)->sum('debit'), 3), round((float) (clone $lines)->sum('credit'), 3), 'ومتوازن');
+        $this->assertSame(98, (int) $this->product->fresh()->quantity, 'المخزون');
+        $this->assertSame(9, (int) $piece->fresh()->quantity);
+        $this->assertSame(1, PointTransaction::where('customer_id', $this->customer->id)->where('type', 'earn')->count(), 'النقاط');
+        $this->assertSame(1, (int) Coupon::where('code', 'TEN')->value('used_count'), 'استعمالُ الكوبون مرّة');
+        $this->assertSame(1, DB::table('order_items')->where('order_id', $order->id)->where('boutique_id', $boutique->id)->count(), 'وسطرُ البوتيك مرّة');
+        $this->assertSame(2, DB::table('order_items')->count());
     }
 }

@@ -184,16 +184,16 @@ PHP;
         $this->assertSame(1, PointTransaction::where('customer_id', $this->customer->id)->where('type', 'earn')->count(), 'والنقاطُ كُسبت مرّةً');
     }
     /**
-     * ‏والمشروعةُ التي تعذّر إثباتُ بائعها (الصنف أ — في الطابور قبل التذاكر) ترسلها يدان معًا:
-     * تُكتب مرّةً بلا بائع — طلبٌ وقيدٌ ومخزونٌ ونقاطٌ مرّةً واحدة.
+     * ‏وبيعةٌ بلا تذكرة كانت في الطابور قبل التذاكر ترسلها يدان معًا: لا تُكتب ماليًّا حتى يُعتمد
+     * تصميمُ الانتقال (موجز المالك Y §1.5) — تُردّ في الاثنين، ولا يُكتب شيء.
      */
-    public function test_a_legacy_sale_sent_by_two_at_once_is_written_once_without_a_cashier(): void
+    public function test_a_legacy_sale_sent_by_two_at_once_is_refused_in_both_and_writes_nothing(): void
     {
         $payload = [
             'items' => [['id' => $this->product->id, 'name' => 'باقة', 'qty' => 2]],
             'payment_method' => 'نقدي',
             'customer_id' => $this->customer->id,
-            'client_uuid' => 'legacy-once',
+            'client_uuid' => 'legacy-twice',
             'replay' => true,
             'queued_at' => now()->getTimestampMs(),
         ];
@@ -203,18 +203,15 @@ PHP;
             ['sender' => $this->ahmed->id, 'branch' => $this->branch->id, 'payload' => $payload],
         ]);
         foreach ($outs as $out) {
-            $this->assertStringStartsWith('200 ', $out, 'كلا الطلبين يُجاب بنجاح: '.$out);
+            $this->assertStringStartsWith('422 ', $out, 'كلاهما يُردّ: '.$out);
         }
 
-        $order = Order::where('business_id', $this->shop->id)->where('client_uuid', 'legacy-once')->sole();
-        $this->assertSame(1, Order::where('business_id', $this->shop->id)->count());
-        $this->assertNull($order->user_id, 'بلا بائع — لا يُنسب إلى أيٍّ من المرسلَين');
-        $this->assertSame(TillTicket::UNVERIFIED, $order->attribution);
-        $this->assertSame(8, (int) $this->product->fresh()->quantity, 'المخزونُ خُصم مرّةً واحدة');
-        $this->assertSame(1, Transaction::where('order_id', $order->id)->count(), 'ومعاملةٌ واحدة');
-        $this->assertSame(2, DB::table('journal_entries')->where('business_id', $this->shop->id)
-            ->where('sourceable_type', Order::class)->where('sourceable_id', $order->id)->count(), 'قيدُ البيع وقيدُ تكلفته، كلٌّ مرّةً');
-        $this->assertSame(1, PointTransaction::where('customer_id', $this->customer->id)->where('type', 'earn')->count(), 'والنقاطُ كُسبت مرّةً');
+        $this->assertSame(0, Order::where('business_id', $this->shop->id)->count());
+        $this->assertSame(10, (int) $this->product->fresh()->quantity);
+        $this->assertSame(0, Transaction::count());
+        $this->assertSame(0, PointTransaction::count());
+        $this->assertSame(2, DB::table('activity_logs')->where('subject_type', TillTicket::REVIEW_SUBJECT)
+            ->where('description', 'like', '%(legacy_no_ticket)%legacy-twice%')->count());
     }
 
     /**

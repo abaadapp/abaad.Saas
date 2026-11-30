@@ -8,6 +8,7 @@ use App\Support\InstagramPlatform;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Log;
 use Monolog\Formatter\LineFormatter;
+use Monolog\Formatter\NormalizerFormatter;
 use Monolog\Level;
 use Monolog\LogRecord;
 use Tests\TestCase;
@@ -205,6 +206,22 @@ class NoSecretReachesALogLineTest extends TestCase
         $this->assertStringNotContainsString($s['verify'], $out);
         $this->assertStringContainsString('أوّل REDACTED', $out);
         $this->assertStringContainsString('ثانٍ REDACTED', $out);
+    }
+
+    public function test_a_formatter_that_returns_arrays_is_cleaned_at_every_depth(): void
+    {
+        // ‏‏قنوات الملفّات اليوم نصّية (LineFormatter)؛ ومعالجٌ يُضاف غدًا بمُنسِّق مصفوفات يُمحى كذلك
+        $s = $this->plantSecrets();
+        $fmt = new RedactingFormatter(new NormalizerFormatter, RedactSecretsInLogs::configuredSecrets());
+
+        $out = $fmt->format(new LogRecord(new \DateTimeImmutable, 'test', Level::Error, "سطر {$s['app_secret']}",
+            ['a' => ['b' => ['c' => $s['verify']]], 'business_id' => 42])); // رقمٌ مقصود: سياقُ سطرٍ لا صفّ
+
+        $flat = json_encode($out, JSON_UNESCAPED_UNICODE);
+        $this->assertStringNotContainsString($s['app_secret'], $flat);
+        $this->assertStringNotContainsString($s['verify'], $flat);
+        $this->assertSame(42, $out['context']['business_id']);
+        $this->assertSame('REDACTED', $out['context']['a']['b']['c']);
     }
 
     public function test_a_short_or_plain_config_value_is_never_taken_for_a_secret(): void

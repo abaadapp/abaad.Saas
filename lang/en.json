@@ -12027,5 +12027,7 @@
     "مطابقة التقريب (لم يُعدَّل أي مبلغ)": "Rounding check (no amount was changed)",
     "العمولة هنا لكل بند بالبيسة: :lines": "Commission here, per line in baisa: :lines",
     "تقرير مبيعات البوتيك يقرّبها على المجموع: :report (فرق :d)": "The boutique sales report rounds it on the total: :report (difference :d)",
-    "ورقة التسوية لما لم يُسوَّ تحسب صافي البوتيك :sheet مقابل :lines هنا (فرق :d) — المعتمد للدفع الورقة حتى يُقرَّر.": "For what is not settled yet, the settlement sheet works out the boutique's net as :sheet against :lines here (difference :d) — the sheet is what gets paid until this is decided."
+    "ورقة التسوية لما لم يُسوَّ تحسب صافي البوتيك :sheet مقابل :lines هنا (فرق :d) — المعتمد للدفع الورقة حتى يُقرَّر.": "For what is not settled yet, the settlement sheet works out the boutique's net as :sheet against :lines here (difference :d) — the sheet is what gets paid until this is decided.",
+    "عرض حركات البوتيك": "View boutique movements",
+    "قراءة «حركات البوتيك»: ما سُجّل لكلّ بوتيكٍ وما سُدّد له وما رُدّ منه، بمستنده وقيده. تُفتح حين تُشغَّل سياسةُ صفوف مال البوتيكات وحدها. لصاحب النشاط، ولغيره باسمه — لا يرثها قسمٌ ولا دور.": "Read “Boutique movements”: what was recorded for each boutique, what was paid to it and what was returned from it, each with its document and journal entry. It opens only when the boutique money rows policy is turned on. For the business owner, and for anyone else by name — no section or role inherits it."
 }

@@ -28,6 +28,7 @@ use App\Support\BoutiqueSwitches;
 use App\Support\BoutiqueReturns;
 use App\Support\Boutiques;
 use App\Support\Ledger;
+use App\Support\Permissions;
 use App\Support\Lists\TransactionsList;
 use App\Support\OrderCorrection;
 use App\Support\ReportData;
@@ -510,8 +511,12 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
             $u = User::create(['business_id' => $this->shop->id, 'name' => "م$n", 'email' => "m$n@test.om", 'password' => bcrypt('x'), 'role' => 'custom', 'status' => 'نشط', 'permissions' => $permissions]);
             $this->actingAs($u)->getJson($url)->assertForbidden();
         }
-        $reader = User::create(['business_id' => $this->shop->id, 'name' => 'قارئ', 'email' => 'r@test.om', 'password' => bcrypt('x'), 'role' => 'custom', 'status' => 'نشط', 'permissions' => ['products', 'expenses']]);
-        $row = $this->actingAs($reader)->getJson($url)->assertOk()->json('rows.0');
+        // ومن يقرأ مالَ البوتيكات لا يصل السجلَّ بقسمه وحده: شاشةٌ ماليّةٌ جديدة تُمنح باسمها (U§8)
+        $money = User::create(['business_id' => $this->shop->id, 'name' => 'مال', 'email' => 'money@test.om', 'password' => bcrypt('x'), 'role' => 'custom', 'status' => 'نشط', 'permissions' => ['products', 'expenses']]);
+        $this->actingAs($money)->getJson($url)->assertForbidden();
+        $reader = User::create(['business_id' => $this->shop->id, 'name' => 'قارئ', 'email' => 'r@test.om', 'password' => bcrypt('x'), 'role' => 'custom', 'status' => 'نشط', 'permissions' => ['products', 'expenses', Permissions::BOUTIQUE_MOVEMENTS_VIEW]]);
+        $reader->forceFill(['permissions_known' => Permissions::ACTIONS_VERSION])->save();
+        $row = $this->actingAs($reader->fresh())->getJson($url)->assertOk()->json('rows.0');
         // يقرأ رقمَ الفاتورة ولا يُعطى بابَها: لا يملك المبيعات ولا الماليّة
         $this->assertNotNull($row['order']);
         $this->assertNull($row['order_url']);
@@ -815,7 +820,9 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
         }
         $this->assertNull($sheet->fresh()->transaction_id);
 
-        // والسجلُّ يقرأ المالَ من مستنده: كلُّ حركةٍ ماليّةٍ ظاهرةٌ بقيدها، صنفُها «مالٌ تحرّك»، بلا صفّ
+        // والسجلُّ لا وجودَ له والمفتاحُ مطفأ (٤٠٤). ثمّ يُشغَّل: ما جرى وهو مطفأ يُقرأ من مستنده، بقيده، بلا صفّ
+        $this->getJson(route('admin.boutiques.movements', ['id' => $this->reem->id, 'period' => '2027-02']))->assertNotFound();
+        $this->policyOn((int) $this->shop->id, BoutiqueSwitches::CASH_ROWS, true);
         foreach ([[$this->reem, ['pieces_paid', 'refund']], [$this->lama, ['receipt', 'receipt']]] as [$b, $kinds]) {
             $cash = collect($this->rows($b))->where('category', BoutiqueMovements::CAT_CASH)->whereIn('kind', $kinds);
             $this->assertCount(count($kinds), $cash, $b->name);
@@ -825,6 +832,7 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
             }
         }
         // ولا نداءَ يكتب صفًّا والمفتاحُ مطفأ — حارسُ `cash()` نفسِه، لكلٍّ من الثلاثة التي لم يكتبها main
+        $this->policyOn((int) $this->shop->id, BoutiqueSwitches::CASH_ROWS, false);
         foreach ([Transaction::BOUTIQUE_PIECES, Transaction::BOUTIQUE_REFUND, Transaction::BOUTIQUE_CLAIM] as $kind) {
             try {
                 BoutiqueMovements::cash($this->shop->id, $kind, 1, 'نقدي', 'x', now());
@@ -910,7 +918,20 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
         $this->assertSame(0, $snap['off']['boutique_rows']);
         $this->assertGreaterThan(0, $snap['on']['boutique_rows'], 'العاصفة لم تحرّك مالَ بوتيك');
         $this->assertSame($snap['off']['accounts'], $snap['on']['accounts'], 'المفتاحُ غيّر حسابًا في الدفتر');
-        $this->assertSame($snap['off']['register'], $snap['on']['register'], 'المفتاحُ غيّر ما يقوله السجلّ');
+        /*
+         * والسجلُّ شاشةٌ لا تُفتح والمفتاحُ مطفأ. وما يقوله من مالٍ واحدٌ في الحالين: الرصيدُ، وأثرُ كلّ صنف،
+         * ومجموعُ آثار الصفوف. وأثرُ تصحيح البند قبل ورقته («changed») يُكتب على صفّ التصحيح والمفتاحُ مشغّل
+         * وحده، ومطفأً يبقى صفُّ التصحيح كما يكتبه main (`TheBoutiqueCashStaysAsOnMainWhileItsKeyIsOffTest`).
+         */
+        // وبلا أثر التصحيح يُقرأ البندُ بكمّيّته بعد التصحيح لا قبله: فالصفوفُ تختلف عرضًا، والمالُ واحد
+        $money = fn (array $register) => collect($register)->map(fn ($r) => [
+            $r[0],
+            collect($r[1])->map(fn ($c) => $c['effect'] ?? $c)->all(),
+            round((float) collect($r[2])->sum(fn ($row) => $row[3]), 3),
+        ])->all();
+        $this->assertSame($money($snap['off']['register']), $money($snap['on']['register']), 'المفتاحُ غيّر ما يقوله السجلّ من مال');
+        $changed = fn (array $register) => collect($register)->sum(fn ($r) => collect($r[2])->where(0, 'changed')->count());
+        $this->assertSame(0, $changed($snap['off']['register']), 'كُتب أثرُ تصحيحٍ والمفتاحُ مطفأ');
     }
 
     /** صورةُ ما كان: كلُّ جدولٍ ماليٍّ وبوتيكيّ بأعمدته القديمة، والأرقامُ التي تقرؤها الشاشاتُ القائمة */

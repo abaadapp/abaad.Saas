@@ -97,7 +97,7 @@ return new class extends Migration
             .' AND NOT EXISTS (SELECT 1 FROM boutique_sheet_payments p WHERE p.expense_id = NEW.id)';
 
         if (DB::getDriverName() === 'pgsql') {
-            DB::unprepared('CREATE FUNCTION boutique_policy_sheet_is_paid_by_code_that_read_its_holds() RETURNS trigger LANGUAGE plpgsql AS $body$'
+            DB::unprepared('CREATE OR REPLACE FUNCTION boutique_policy_sheet_is_paid_by_code_that_read_its_holds() RETURNS trigger LANGUAGE plpgsql AS $body$'
                 ." BEGIN IF {$carries} THEN RAISE EXCEPTION '".self::POLICY_SHEET."' USING ERRCODE = 'check_violation'; END IF; RETURN NEW; END \$body\$");
             DB::unprepared('CREATE TRIGGER boutique_policy_sheet_holds_are_read BEFORE UPDATE OF status ON expenses FOR EACH ROW'
                 ." WHEN (NEW.status = 'مدفوع' AND OLD.status IS DISTINCT FROM NEW.status)"
@@ -109,6 +109,11 @@ return new class extends Migration
         }
     }
 
+    /*
+     * ‏والدوالُّ الثلاث هنا لهذه الهجرة وحدها، بأسمائها: «OR REPLACE» لا يمسّ دالّةَ هجرةٍ قبلها (دالّةُ
+     * 12_21_11 باسمها لا تُستبدل). وإنّما يُحتاج لأنّ PostgreSQL تُبقي الدوالَّ بعد `migrate:fresh` — يُسقط
+     * الجداولَ ومحفّزاتِها لا الدوالّ — فإعادةُ الهجرة على قاعدةٍ أُفرغت تجد دالّتَها قائمة.
+     */
     private function triggers(): void
     {
         $this->policySheetGuard();
@@ -118,7 +123,7 @@ return new class extends Migration
 
         if (DB::getDriverName() === 'pgsql') {
             // بندٌ يُختم بورقةٍ لا تقرأ التحصيل يُتخطّى، فتعدّه ورقةُ الكود الأقدم ناقصًا وتُردّ بسببها
-            DB::unprepared('CREATE FUNCTION boutique_policy_line_is_carried_by_code_that_reads_collection() RETURNS trigger LANGUAGE plpgsql AS $body$'
+            DB::unprepared('CREATE OR REPLACE FUNCTION boutique_policy_line_is_carried_by_code_that_reads_collection() RETURNS trigger LANGUAGE plpgsql AS $body$'
                 ." BEGIN IF NEW.boutique_settlement_id IS NOT NULL AND NOT {$reads} THEN RETURN NULL; END IF; RETURN NEW; END \$body\$");
             DB::unprepared('CREATE TRIGGER boutique_policy_lines_read_collection BEFORE UPDATE OF boutique_settlement_id ON order_items FOR EACH ROW'
                 .' WHEN (NEW.boutique_policy IS NOT NULL AND NEW.boutique_settlement_id IS DISTINCT FROM OLD.boutique_settlement_id)'
@@ -126,7 +131,7 @@ return new class extends Migration
             DB::unprepared('CREATE TRIGGER boutique_policy_pieces_read_collection BEFORE UPDATE OF boutique_settlement_id ON boutique_component_dues FOR EACH ROW'
                 .' WHEN (NEW.waits AND NEW.boutique_settlement_id IS DISTINCT FROM OLD.boutique_settlement_id)'
                 .' EXECUTE FUNCTION boutique_policy_line_is_carried_by_code_that_reads_collection()');
-            DB::unprepared('CREATE FUNCTION boutique_sheet_pieces_are_paid_by_code_that_read_their_holds() RETURNS trigger LANGUAGE plpgsql AS $body$'
+            DB::unprepared('CREATE OR REPLACE FUNCTION boutique_sheet_pieces_are_paid_by_code_that_read_their_holds() RETURNS trigger LANGUAGE plpgsql AS $body$'
                 ." BEGIN IF NEW.components_read_at IS NULL AND {$waits} THEN RAISE EXCEPTION '".self::PIECES."' USING ERRCODE = 'check_violation'; END IF; RETURN NEW; END \$body\$");
             DB::unprepared('CREATE TRIGGER boutique_sheet_pieces_holds_are_read BEFORE UPDATE OF components_paid_at ON boutique_settlements FOR EACH ROW'
                 .' WHEN (NEW.components_paid_at IS NOT NULL AND OLD.components_paid_at IS NULL)'

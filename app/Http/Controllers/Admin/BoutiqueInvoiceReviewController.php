@@ -23,10 +23,8 @@ class BoutiqueInvoiceReviewController extends Controller
         $business = Business::findOrFail((int) (auth()->user()->business_id ?? Demo::bid()));
         Boutiques::enforce($business);
         abort_unless((bool) auth()->user()?->allows('expenses'), 403);
-        // مراجعةُ ما لم يدخل حسابَ البوتيك لمتجرٍ أشعل مستحقَّ الفواتير وحده — لا شاشةَ لها في main
+        // وفعلُها سُئل على مساره (`may:`، ٤٠٣). ثمّ مراجعةُ ما لم يدخل حسابَ البوتيك لمتجرٍ أشعل مستحقَّ الفواتير وحده — لا شاشةَ لها في main
         abort_unless(\App\Support\BoutiqueInvoiceDues::used((int) $business->id), 404);
-        // ولمن سُمّي لها وحده: بابٌ جديدٌ لا يرثه قسم (U§8)
-        abort_unless((bool) auth()->user()?->may(\App\Support\Permissions::BOUTIQUE_INVOICE_MONEY), 403);
 
         $f = BoutiqueInvoiceReview::filters($request, (int) $business->id);
         $summary = BoutiqueInvoiceReview::summary((int) $business->id, $f);

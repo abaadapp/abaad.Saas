@@ -59,8 +59,6 @@ final class RestoreIsolation
             'boutique_id' => 'boutiques', 'boutique_settlement_id' => 'boutique_settlements',
         ],
         'order_edits' => ['order_item_id' => 'order_items', 'user_id' => 'users'],
-        // ‏و`removed_id` رقمُ صفٍّ حُذف فلا يشير إلى شيء؛ و`row_id` في روابطه متعدّدُ الجداول (`table_name`)
-        'order_line_removals' => ['order_edit_id' => 'order_edits', 'user_id' => 'users'],
         'boutique_component_dues' => [
             'boutique_id' => 'boutiques', 'product_id' => 'products', 'recipe_item_id' => 'recipe_items',
             'addon_id' => 'addons', 'reverses_id' => 'boutique_component_dues', 'user_id' => 'users',
@@ -77,6 +75,8 @@ final class RestoreIsolation
         'order_prep_checks' => ['user_id' => 'users'],
         'shifts' => ['user_id' => 'users', 'branch_id' => 'branches'],
         'shift_movements' => ['user_id' => 'users'],
+        // ‏و`removed_id` رقمُ صفٍّ حُذف فلا يشير إلى شيء؛ و`row_id` في روابطه متعدّدُ الجداول (`table_name`)
+        'order_line_removals' => ['order_edit_id' => 'order_edits', 'user_id' => 'users'],
     ];
 
     /** أعمدةُ مساراتِ الملفّات — يُقبل منها ما كان لهذا المتجر قبل الاستعادة */

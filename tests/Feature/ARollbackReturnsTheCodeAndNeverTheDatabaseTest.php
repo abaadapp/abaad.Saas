@@ -237,34 +237,6 @@ class ARollbackReturnsTheCodeAndNeverTheDatabaseTest extends TestCase
         $this->assertSame(0, $rc, $out);
     }
 
-    /** والقائمةُ تحمل هجرةَ مفتاح التحصيل — وهي هجرةٌ قائمة */
-    public function test_the_collection_key_is_listed_as_a_protection_no_code_rollback_crosses(): void
-    {
-        $file = (string) file_get_contents(base_path('deploy/rollback-barriers.txt'));
-        $this->assertMatchesRegularExpression('/^2026_12_07_090000_a_collection_is_written_once \S/m', $file);
-        $this->assertFileExists(base_path('database/migrations/2026_12_07_090000_a_collection_is_written_once.php'));
-        foreach (explode("\n", $file) as $line) {
-            if ($line === '' || str_starts_with($line, '#')) {
-                continue;
-            }
-            $this->assertFileExists(base_path('database/migrations/'.strtok($line, ' ').'.php'), "حمايةٌ لهجرةٍ لا وجودَ لها: $line");
-        }
-        $this->assertStringContainsString('deploy/rollback-barriers.txt', $this->code('scripts/rollback-code.sh'));
-    }
-
-    /**
-     * وصلاحيّةُ الأرقام الماليّة في اللوحة (#298) حمايةٌ كذلك.
-     *
-     * الكودُ القديم لا يقرأ `users.dashboard_money`: فرجوعٌ يعبرها يعيد المالَ
-     * لمن سحبه صاحبُ النشاط، ويُري الموظّفَ الجديد ما لم يُمنح.
-     */
-    public function test_the_dashboard_money_switch_is_listed_as_a_protection_no_code_rollback_crosses(): void
-    {
-        $file = (string) file_get_contents(base_path('deploy/rollback-barriers.txt'));
-        $this->assertMatchesRegularExpression('/^2026_12_10_090000_an_employee_sees_the_dashboard_money_only_when_granted \S/m', $file);
-        $this->assertFileExists(base_path('database/migrations/2026_12_10_090000_an_employee_sees_the_dashboard_money_only_when_granted.php'));
-    }
-
     /**
      * ‏وسجلُّ البند المُزال من البيعة حمايةٌ كذلك — بسطره الحقيقيّ في الملفّ الحقيقيّ.
      *
@@ -304,4 +276,33 @@ class ARollbackReturnsTheCodeAndNeverTheDatabaseTest extends TestCase
         $this->assertStringContainsString('git reset --hard '.$before, $out);
         $this->assertSame($head, $this->git('rev-parse --short HEAD'));
     }
+
+    /** والقائمةُ تحمل هجرةَ مفتاح التحصيل — وهي هجرةٌ قائمة */
+    public function test_the_collection_key_is_listed_as_a_protection_no_code_rollback_crosses(): void
+    {
+        $file = (string) file_get_contents(base_path('deploy/rollback-barriers.txt'));
+        $this->assertMatchesRegularExpression('/^2026_12_07_090000_a_collection_is_written_once \S/m', $file);
+        $this->assertFileExists(base_path('database/migrations/2026_12_07_090000_a_collection_is_written_once.php'));
+        foreach (explode("\n", $file) as $line) {
+            if ($line === '' || str_starts_with($line, '#')) {
+                continue;
+            }
+            $this->assertFileExists(base_path('database/migrations/'.strtok($line, ' ').'.php'), "حمايةٌ لهجرةٍ لا وجودَ لها: $line");
+        }
+        $this->assertStringContainsString('deploy/rollback-barriers.txt', $this->code('scripts/rollback-code.sh'));
+    }
+
+    /**
+     * وصلاحيّةُ الأرقام الماليّة في اللوحة (#298) حمايةٌ كذلك.
+     *
+     * الكودُ القديم لا يقرأ `users.dashboard_money`: فرجوعٌ يعبرها يعيد المالَ
+     * لمن سحبه صاحبُ النشاط، ويُري الموظّفَ الجديد ما لم يُمنح.
+     */
+    public function test_the_dashboard_money_switch_is_listed_as_a_protection_no_code_rollback_crosses(): void
+    {
+        $file = (string) file_get_contents(base_path('deploy/rollback-barriers.txt'));
+        $this->assertMatchesRegularExpression('/^2026_12_10_090000_an_employee_sees_the_dashboard_money_only_when_granted \S/m', $file);
+        $this->assertFileExists(base_path('database/migrations/2026_12_10_090000_an_employee_sees_the_dashboard_money_only_when_granted.php'));
+    }
+
 }

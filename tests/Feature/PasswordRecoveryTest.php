@@ -61,6 +61,16 @@ class PasswordRecoveryTest extends TestCase
 
     public function test_the_email_door_locks_after_five_wrong_tries(): void
     {
+        /*
+         * ‏القفلُ دقيقةٌ بساعة الجدار (`RateLimiter::hit($key, 60)`)، والمحاولاتُ الخمس في الاختبار
+         * تقع في أجزاءٍ من الثانية. لكنّ جهازًا ينام والحزمةُ في منتصف هذا الاختبار يوقف العمليّة
+         * ثمّ يوقظها والساعةُ تقدّمت ساعات: فينقضي القفلُ بين المحاولة الثالثة والتأكيد، ويُقرأ
+         * «لا قفل» — وقع ذلك مرّةً في حزمةٍ محلّيّة كاملة (`pmset -g log`: نومٌ 16:48–20:38).
+         * فتُجمَّد الساعة: المحاولاتُ كلُّها في الدقيقة نفسِها كما أراد الاختبار، ونومُ الجهاز لا
+         * يقرّر نتيجته. ومدّةُ القفل نفسُها يحرسها `test_the_lock_lifts_after_its_minute_and_not_before`.
+         */
+        $this->freezeTime();
+
         for ($i = 0; $i < 5; $i++) {
             $this->post(route('login.attempt'), [
                 'email' => $this->owner->email, 'password' => 'wrong'.$i,
@@ -79,6 +89,30 @@ class PasswordRecoveryTest extends TestCase
             'email' => $this->owner->email, 'password' => 'correct-horse',
         ])->assertSessionHasErrors('email');
         $this->assertGuest();
+    }
+
+    /** ‏والقفلُ دقيقةٌ لا أقلّ ولا أكثر: قائمٌ عند الثانية 59، ورُفع عند 61 فتمرّ الكلمةُ الصحيحة */
+    public function test_the_lock_lifts_after_its_minute_and_not_before(): void
+    {
+        $this->freezeTime();
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('login.attempt'), [
+                'email' => $this->owner->email, 'password' => 'wrong'.$i,
+            ])->assertSessionHasErrors('email');
+        }
+
+        $this->travel(59)->seconds();
+        $this->post(route('login.attempt'), [
+            'email' => $this->owner->email, 'password' => 'correct-horse',
+        ])->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $this->travel(2)->seconds();
+        $this->post(route('login.attempt'), [
+            'email' => $this->owner->email, 'password' => 'correct-horse',
+        ])->assertSessionHasNoErrors();
+        $this->assertAuthenticatedAs($this->owner);
     }
 
     public function test_a_correct_password_clears_the_counter(): void
@@ -189,6 +223,8 @@ class PasswordRecoveryTest extends TestCase
 
     public function test_repeated_requests_are_throttled(): void
     {
+        // ‏ربعُ ساعةٍ بساعة الجدار (`RateLimiter::hit($key, 900)`) — ونومُ الجهاز في منتصفه لا يرفعه هنا
+        $this->freezeTime();
         Mail::fake();
 
         for ($i = 0; $i < 3; $i++) {

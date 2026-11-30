@@ -115,6 +115,37 @@ class PasswordRecoveryTest extends TestCase
         $this->assertAuthenticatedAs($this->owner);
     }
 
+    /**
+     * ‏والحدُّ نفسُه: عند الثانية 60 تمامًا رُفع القفل.
+     *
+     * القفلُ عدّادٌ ومؤقّتٌ في المخزن المؤقّت عمرُهما 60 ثانية (`RateLimiter::hit($key, 60)`)،
+     * ويُعدّ المدخلُ منتهيًا متى بلغت الساعةُ موعدَه أو تجاوزته (`ArrayStore`: now >= expiresAt).
+     * فالقفلُ يغطّي [t، t+60) — قائمٌ عند 59.999 ومنتهٍ عند 60.000. وهذا ما يفعله الكودُ اليوم
+     * لا ما نختاره له: الاختبارُ يثبّته فقط.
+     *
+     * وتُجمَّد الساعةُ على ثانيةٍ تامّة: الموعدُ يُحسب بالأجزاء العشريّة (`t/1000 + 60`)، وعند
+     * أجزاءٍ عشريّةٍ اعتباطيّة قد يفترق `(t+60000)/1000` عن `t/1000+60` في آخر خانة، فيصير
+     * الحدُّ رهنَ الجزء من الثانية الذي بدأ فيه الاختبار. وعلى الثانية التامّة الحسابان واحد.
+     */
+    public function test_at_exactly_sixty_seconds_the_lock_has_lifted(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('login.attempt'), [
+                'email' => $this->owner->email, 'password' => 'wrong'.$i,
+            ])->assertSessionHasErrors('email');
+        }
+        $this->assertTrue(RateLimiter::tooManyAttempts('login:'.$this->owner->email.'|127.0.0.1', 5));
+
+        $this->travel(60)->seconds();
+        $this->assertFalse(RateLimiter::tooManyAttempts('login:'.$this->owner->email.'|127.0.0.1', 5), 'عند 60 تمامًا انتهى القفل');
+        $this->post(route('login.attempt'), [
+            'email' => $this->owner->email, 'password' => 'correct-horse',
+        ])->assertSessionHasNoErrors();
+        $this->assertAuthenticatedAs($this->owner);
+    }
+
     public function test_a_correct_password_clears_the_counter(): void
     {
         $this->post(route('login.attempt'), ['email' => $this->owner->email, 'password' => 'nope']);

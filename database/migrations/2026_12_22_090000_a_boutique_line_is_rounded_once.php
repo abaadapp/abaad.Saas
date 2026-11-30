@@ -50,6 +50,9 @@ return new class extends Migration
         $held = array_filter([
             'boutique_settlements.rounding' => Schema::hasColumn('boutique_settlements', 'rounding') ? DB::table('boutique_settlements')->whereNotNull('rounding')->count() : 0,
             'order_items.boutique_vat_rate' => Schema::hasColumn('order_items', 'boutique_vat_rate') ? DB::table('order_items')->whereNotNull('boutique_vat_rate')->count() : 0,
+            // وكلُّ عمودٍ يُسقطه: قاعدةُ مرتجعٍ حُفظت، وضريبةٌ أُخرجت من ورقةٍ بغير قيمتها الأولى (صفر)
+            'boutique_returns.rounding' => Schema::hasColumn('boutique_returns', 'rounding') ? DB::table('boutique_returns')->whereNotNull('rounding')->count() : 0,
+            'boutique_settlements.vat' => Schema::hasColumn('boutique_settlements', 'vat') ? DB::table('boutique_settlements')->where('vat', '<>', 0)->count() : 0,
         ]);
 
         if ($held !== []) {

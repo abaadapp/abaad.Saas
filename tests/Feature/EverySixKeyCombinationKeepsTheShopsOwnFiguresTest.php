@@ -285,7 +285,7 @@ class EverySixKeyCombinationKeepsTheShopsOwnFiguresTest extends TestCase
                     ->selectRaw('ROUND(SUM(l.debit), 3) as d, ROUND(SUM(l.credit), 3) as c')->first();
                 $this->assertSame(round((float) $sums->d, 3), round((float) $sums->c, 3), "{$label}: الدفترُ غيرُ متوازن");
                 $twice = DB::table('journal_entries')->where('business_id', $bid)->whereNull('reverses_id')->whereNull('reversed_at')->whereNotNull('sourceable_id')
-                    ->groupBy('sourceable_type', 'sourceable_id', 'source')->havingRaw('COUNT(*) > 1')->count();
+                    ->select('sourceable_type', 'sourceable_id', 'source')->groupBy('sourceable_type', 'sourceable_id', 'source')->havingRaw('COUNT(*) > 1')->get()->count();
                 $this->assertSame(0, $twice, "{$label}: مستندٌ قُيِّد مرّتين");
 
                 $seen[$mask] = $sheet === null ? null : round((float) $sheet->net, 3);

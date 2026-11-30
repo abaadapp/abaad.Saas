@@ -536,9 +536,11 @@ class ASheetIsPaidWithoutWhatWasNotCollectedTest extends TestCase
         $door = fn (string $n) => route('admin.boutiques.holds.'.$n, [$this->lama->id, $h->id]);
         foreach ([
             'products' => [['dashboard', 'products'], [403, 403, 403]],
-            'reads' => [['dashboard', 'products', 'expenses'], [403, 302, 403]],
-            'issues' => [['dashboard', 'products', 'expenses', Permissions::INVOICE_APPROVE], [403, 302, 403]],
-            'pays' => [['dashboard', 'products', 'expenses', Permissions::INVOICE_PAY], [302, 302, 302]],
+            // وبابُ المعلّق جديدٌ لا يرثه قسم (U§8): من يملك المالَ والسدادَ بلا اسمه لا يصله
+            'unnamed' => [['dashboard', 'products', 'expenses', Permissions::INVOICE_PAY], [403, 403, 403]],
+            'reads' => [['dashboard', 'products', 'expenses', Permissions::BOUTIQUE_HOLDS], [403, 302, 403]],
+            'issues' => [['dashboard', 'products', 'expenses', Permissions::INVOICE_APPROVE, Permissions::BOUTIQUE_HOLDS], [403, 302, 403]],
+            'pays' => [['dashboard', 'products', 'expenses', Permissions::INVOICE_PAY, Permissions::BOUTIQUE_HOLDS], [302, 302, 302]],
         ] as $who => [$keys, $want]) {
             $u = $this->user($who, 'sales', $keys);
             $got = [
@@ -548,7 +550,7 @@ class ASheetIsPaidWithoutWhatWasNotCollectedTest extends TestCase
             ];
             $this->assertSame($want, $got, $who);
             $props = $this->actingAs($u)->get(route('admin.boutiques.show', $this->lama->id))->viewData('page')['props'];
-            $who === 'products' ? $this->assertNull($props['holds']) : $this->assertCount(1, $props['holds']);
+            in_array($who, ['products', 'unnamed'], true) ? $this->assertNull($props['holds']) : $this->assertCount(1, $props['holds']);
         }
         $this->assertNull($this->hold()->closed_at);
 

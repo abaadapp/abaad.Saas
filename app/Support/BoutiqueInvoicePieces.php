@@ -48,6 +48,16 @@ use RuntimeException;
  */
 final class BoutiqueInvoicePieces
 {
+    /**
+     * أيُفتح بابُ القطع لهذا المتجر؟ — سياستُها مشغّلة، أو بقيت فيه قطعةٌ كُتبت وهي مشغّلة (تُسأل وتُسوّى).
+     * ومتجرٌ لم يُشغّلها قطّ لا بابَ له (٤٠٤).
+     */
+    public static function reachable(int $businessId): bool
+    {
+        return BoutiqueSwitches::on($businessId, BoutiqueSwitches::INVOICE_PIECES)
+            || BoutiqueInvoiceLine::where('business_id', $businessId)->where('kind', BoutiqueInvoiceLine::PIECE)->exists();
+    }
+
     /* ═══════════ الحساب ═══════════ */
 
     /**

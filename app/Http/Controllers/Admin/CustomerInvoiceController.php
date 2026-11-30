@@ -461,8 +461,10 @@ class CustomerInvoiceController extends Controller
                  * وبنودُ الإرجاع: لورقةٍ صادرةٍ لها أثرٌ في الولاء — إرجاعُها يسمّي بنودَه
                  * وكميّاتِها (`CustomerInvoices::returnLines`). وما رُدّ من كلّ بندٍ قبلُ لا
                  * يُرَدّ ثانيةً. والمبلغُ هنا للعرض، والخادمُ يحسبه ثانيةً عند الإصدار.
+                 *
+                 * ومطفأةً سياستُه (`loyalty_return_rules`) لا يُرسل المفتاحُ أصلًا — صفحةُ main حرفًا.
                  */
-                'return_lines' => $invoice->status === CustomerInvoice::ISSUED && InvoiceLoyalty::returnRulesOn((int) $invoice->business_id) && InvoiceLoyalty::touches($invoice)
+                ...(InvoiceLoyalty::returnRulesOn((int) $invoice->business_id) ? ['return_lines' => $invoice->status === CustomerInvoice::ISSUED && InvoiceLoyalty::touches($invoice)
                     ? (function () use ($invoice) {
                         $returned = CustomerInvoices::returnedQuantities($invoice);
 
@@ -477,7 +479,7 @@ class CustomerInvoiceController extends Controller
                             'refused' => CustomerInvoices::returnLineRefusal($invoice, $l),
                         ])->values()->all();
                     })()
-                    : null,
+                    : null] : []),
             ],
             /*
              * والورقةُ إلى جانب تفاصيلها — كأختيها: الطلبُ وأمرُ الشراء.

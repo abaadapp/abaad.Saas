@@ -211,6 +211,8 @@ export function reviewOf(entry: OutboxEntry): Review {
     const has = (...names: string[]) => fields.some((f) => names.some((n) => f === n || f.startsWith(`${n}.`)));
 
     if (has('resume_id')) return { safe, useful: false, manager: true, financial: true };
+    // ‏ردّها الخادمُ لأنّ بائعها لا يُثبت (`till_ticket` — موجز المالك X): قُبض ثمنُها ولم تُسجَّل، فقرارُها ماليّ
+    if (has('till_ticket')) return { safe, useful: false, manager: true, financial: true };
     if (has('coupon_code', 'redeem_points', 'redeem_discount', 'expected_total', 'credit', 'paid_now', 'due_at', 'credit_override_reason')) {
         return { safe, useful: false, manager: true, financial: true };
     }

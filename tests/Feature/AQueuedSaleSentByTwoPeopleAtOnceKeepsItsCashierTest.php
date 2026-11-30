@@ -183,4 +183,75 @@ PHP;
         $this->assertSame($expected, $entries, 'وقيدٌ واحد لكلّ أثر');
         $this->assertSame(1, PointTransaction::where('customer_id', $this->customer->id)->where('type', 'earn')->count(), 'والنقاطُ كُسبت مرّةً');
     }
+    /**
+     * ‏والمشروعةُ التي تعذّر إثباتُ بائعها (الصنف أ — في الطابور قبل التذاكر) ترسلها يدان معًا:
+     * تُكتب مرّةً بلا بائع — طلبٌ وقيدٌ ومخزونٌ ونقاطٌ مرّةً واحدة.
+     */
+    public function test_a_legacy_sale_sent_by_two_at_once_is_written_once_without_a_cashier(): void
+    {
+        $payload = [
+            'items' => [['id' => $this->product->id, 'name' => 'باقة', 'qty' => 2]],
+            'payment_method' => 'نقدي',
+            'customer_id' => $this->customer->id,
+            'client_uuid' => 'legacy-once',
+            'replay' => true,
+            'queued_at' => now()->getTimestampMs(),
+        ];
+
+        $outs = $this->race([
+            ['sender' => $this->owner->id, 'branch' => $this->branch->id, 'payload' => $payload],
+            ['sender' => $this->ahmed->id, 'branch' => $this->branch->id, 'payload' => $payload],
+        ]);
+        foreach ($outs as $out) {
+            $this->assertStringStartsWith('200 ', $out, 'كلا الطلبين يُجاب بنجاح: '.$out);
+        }
+
+        $order = Order::where('business_id', $this->shop->id)->where('client_uuid', 'legacy-once')->sole();
+        $this->assertSame(1, Order::where('business_id', $this->shop->id)->count());
+        $this->assertNull($order->user_id, 'بلا بائع — لا يُنسب إلى أيٍّ من المرسلَين');
+        $this->assertSame(TillTicket::UNVERIFIED, $order->attribution);
+        $this->assertSame(8, (int) $this->product->fresh()->quantity, 'المخزونُ خُصم مرّةً واحدة');
+        $this->assertSame(1, Transaction::where('order_id', $order->id)->count(), 'ومعاملةٌ واحدة');
+        $this->assertSame(2, DB::table('journal_entries')->where('business_id', $this->shop->id)
+            ->where('sourceable_type', Order::class)->where('sourceable_id', $order->id)->count(), 'قيدُ البيع وقيدُ تكلفته، كلٌّ مرّةً');
+        $this->assertSame(1, PointTransaction::where('customer_id', $this->customer->id)->where('type', 'earn')->count(), 'والنقاطُ كُسبت مرّةً');
+    }
+
+    /**
+     * ‏والمزوّرةُ (الصنف ب — تذكرةٌ نُزعت بعد أن بدأت التذاكر) ترسلها يدان معًا: تُردّ في
+     * الاثنين قبل أيّ كتابة — لا طلبَ ولا معاملةَ ولا قيدَ ولا مخزونَ ولا نقاط.
+     */
+    public function test_a_forged_sale_sent_by_two_at_once_is_refused_in_both_and_writes_nothing(): void
+    {
+        $this->actingAs($this->ahmed);
+        session(['current_branch' => $this->branch->id]);
+        $this->assertIsString(TillTicket::issue());
+        // ‏أوّلُ تذكرةٍ للمتجر قبل عشر دقائق — والعمليّتان بساعةٍ حقيقيّة لا تُسافر
+        DB::table('pos_till_tickets')->update(['issued_at' => now()->subMinutes(10)]);
+
+        $payload = [
+            'items' => [['id' => $this->product->id, 'name' => 'باقة', 'qty' => 2]],
+            'payment_method' => 'نقدي',
+            'customer_id' => $this->customer->id,
+            'client_uuid' => 'stripped-twice',
+            'replay' => true,
+            'queued_at' => now()->getTimestampMs(),
+        ];
+
+        $outs = $this->race([
+            ['sender' => $this->owner->id, 'branch' => $this->branch->id, 'payload' => $payload],
+            ['sender' => $this->ahmed->id, 'branch' => $this->branch->id, 'payload' => $payload],
+        ]);
+        foreach ($outs as $out) {
+            $this->assertStringStartsWith('422 ', $out, 'كلاهما يُردّ: '.$out);
+        }
+
+        $this->assertSame(0, Order::where('business_id', $this->shop->id)->count());
+        $this->assertSame(10, (int) $this->product->fresh()->quantity);
+        $this->assertSame(0, Transaction::count());
+        $this->assertSame(0, DB::table('journal_entries')->where('business_id', $this->shop->id)->where('sourceable_type', Order::class)->count());
+        $this->assertSame(0, PointTransaction::count());
+        $this->assertSame(2, DB::table('activity_logs')->where('subject_type', TillTicket::REVIEW_SUBJECT)
+            ->where('description', 'like', '%(no_ticket)%stripped-twice%')->count(), 'وكلُّ ردٍّ مقيَّدٌ بسببه');
+    }
 }

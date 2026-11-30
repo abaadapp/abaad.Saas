@@ -21,6 +21,7 @@ use App\Models\PointTransaction;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoicePreparations;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
@@ -115,7 +116,7 @@ class LoyaltyRedeemsAlikeWithTheReturnRulesOnTest extends TestCase
         $this->actingAs($this->owner);
 
         // نسخةُ main من هذا الملفّ تمرّ حرفًا بحرف والسياساتُ مطفأة؛ وهذه تختبر ما تغيّره مشغّلةً (#195 و#292)
-        $this->turnOnPolicy(\App\Models\Business::pluck('id')->all(), \App\Support\CustomerInvoiceEdits::POLICY, \App\Support\InvoiceLoyalty::RETURN_RULES);
+        $this->turnOnPolicy(Business::pluck('id')->all(), CustomerInvoiceEdits::POLICY, InvoiceLoyalty::RETURN_RULES);
     }
 
     protected function tearDown(): void

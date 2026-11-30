@@ -20,10 +20,12 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\BooksPeriod;
+use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoicePreparations;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
 use App\Support\Demo;
+use App\Support\InvoiceLoyalty;
 use App\Support\Ledger;
 use App\Support\Loyalty;
 use App\Support\OrderCorrection;
@@ -110,7 +112,7 @@ class LoyaltyRedeemsByAmountOrPercentWithTheReturnRulesOnTest extends TestCase
         $this->actingAs($this->owner);
 
         // نسخةُ main من هذا الملفّ تمرّ حرفًا بحرف والسياساتُ مطفأة؛ وهذه تختبر ما تغيّره مشغّلةً (#195 و#292)
-        $this->turnOnPolicy(\App\Models\Business::pluck('id')->all(), \App\Support\CustomerInvoiceEdits::POLICY, \App\Support\InvoiceLoyalty::RETURN_RULES);
+        $this->turnOnPolicy(Business::pluck('id')->all(), CustomerInvoiceEdits::POLICY, InvoiceLoyalty::RETURN_RULES);
     }
 
     protected function tearDown(): void

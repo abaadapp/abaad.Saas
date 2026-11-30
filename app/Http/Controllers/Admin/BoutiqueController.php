@@ -180,9 +180,11 @@ class BoutiqueController extends Controller
             'boutiqueOptions' => $seesSales ? Boutique::where('business_id', $business->id)->orderBy('name')->orderBy('id')
                 ->get(['id', 'name'])->map(fn (Boutique $b) => ['value' => (int) $b->id, 'label' => (string) $b->name])->all() : [],
             // تحصيلٌ أُلغي بعد صدور الورقة: ما عُلّق سدادُه وما سُدّد قبل تحصيله — انظر `BoutiqueHolds`
-            'holds' => $seesMoney ? BoutiqueHolds::of((int) $business->id, (int) $boutique->id) : null,
+            'holds' => $seesMoney && BoutiqueHolds::reachable((int) $business->id) && (bool) $user?->may(\App\Support\Permissions::BOUTIQUE_HOLDS)
+                ? BoutiqueHolds::of((int) $business->id, (int) $boutique->id) : null,
             // وفواتيرُ العملاء لمتجرٍ يقرؤها وحده — فما سواه يرى نصوصَ main وشاشاتِه (`BoutiqueInvoiceDues::used`)
-            'invoice_dues' => BoutiqueInvoiceDues::used((int) $business->id),
+            // ومالُ البوتيك من الفواتير: سياستُه استُعملت، ولقارئه فعلُه باسمه — وإلّا فالصفحةُ كما في main
+            'invoice_dues' => BoutiqueInvoiceDues::used((int) $business->id) && (bool) $user?->may(\App\Support\Permissions::BOUTIQUE_INVOICE_MONEY),
             // مرتجعاتٌ بعد الورقة وما ينتظر منها — انظر `BoutiqueReturns`
             'returns' => $seesMoney ? $this->returnsOf((int) $business->id, $boutique) : null,
             'period' => $period,
@@ -345,6 +347,9 @@ class BoutiqueController extends Controller
     public function salesInvoice(int $invoice)
     {
         $business = $this->salesShop();
+        // نافذةُ فاتورة العميل في قسم المبيعات: خلف مستحقّ بنود الفاتورة (#271)، ولمن سُمّي لها
+        abort_unless(BoutiqueInvoiceDues::used((int) $business->id), 404);
+        abort_unless((bool) auth()->user()?->may(\App\Support\Permissions::BOUTIQUE_INVOICE_MONEY), 403);
         $canOpen = (bool) auth()->user()?->allows('orders');
         $data = BoutiqueSales::customerInvoice((int) $business->id, $invoice, $canOpen);
         abort_if($data === null, 404);
@@ -527,6 +532,10 @@ class BoutiqueController extends Controller
 
     private function hold(Business $business, Boutique $boutique, int $hold): BoutiqueSheetHold
     {
+        // بابٌ خلف سياسته: لا وجودَ له لمتجرٍ لم يُكتب فيه معلّق (٤٠٤)، ولمن لم يُسمَّ له (٤٠٣)
+        abort_unless(BoutiqueHolds::reachable((int) $business->id), 404);
+        abort_unless((bool) auth()->user()?->may(\App\Support\Permissions::BOUTIQUE_HOLDS), 403);
+
         return BoutiqueSheetHold::where('business_id', $business->id)->where('boutique_id', $boutique->id)->findOrFail($hold);
     }
 

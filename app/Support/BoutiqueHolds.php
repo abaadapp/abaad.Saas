@@ -593,6 +593,17 @@ final class BoutiqueHolds
      *
      * @return list<array<string, mixed>>
      */
+    /**
+     * أتُفتح أبوابُ المعلّق لهذا المتجر؟ — سياسةٌ تكتبه مشغّلة، أو بقي فيه معلّقٌ كُتب وهي مشغّلة.
+     *
+     * والمعلّقُ لا يُكتب إلّا بسياسة: مستحقُّ بنود الفاتورة (#271). ومتجرٌ لم يُشغّلها قطّ لا بابَ له (٤٠٤).
+     */
+    public static function reachable(int $businessId): bool
+    {
+        return BoutiqueSwitches::on($businessId, BoutiqueSwitches::INVOICE_DUES)
+            || BoutiqueSheetHold::where('business_id', $businessId)->exists();
+    }
+
     public static function of(int $businessId, int $boutiqueId): array
     {
         return BoutiqueSheetHold::where('business_id', $businessId)->where('boutique_id', $boutiqueId)

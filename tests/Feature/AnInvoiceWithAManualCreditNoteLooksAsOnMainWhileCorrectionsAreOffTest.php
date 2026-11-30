@@ -123,6 +123,7 @@ class AnInvoiceWithAManualCreditNoteLooksAsOnMainWhileCorrectionsAreOffTest exte
         app()->setLocale('ar');
 
         $page = fn (string $url) => array_diff_key($this->get($url)->assertOk()->viewData('page')['props'], array_flip(self::SHARED));
+
         return self::plain([
             'papers' => $papers,
             'invoice_page' => $page(route('admin.customerInvoices.show', $invoice->id)),

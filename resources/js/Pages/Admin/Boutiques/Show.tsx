@@ -44,11 +44,14 @@ interface Props {
     };
     /** من يقرأ مالَ البوتيك — والخادمُ لا يُرسل لغيره الكشفَ والأوراقَ والأرصدة */
     canSeeMoney?: boolean;
+    canSeeMovements?: boolean;
     canIssue?: boolean;
     canPay?: boolean;
     /** مرتجعاتٌ بعد أوراقها — انظر `BoutiqueReturns` */
     /** تحصيلٌ أُلغي بعد صدور الورقة — `null` لمن لا يقرأ المال */
     holds?: SheetHold[] | null;
+    /** يقرأ المتجرُ مستحقَّ فواتير العملاء (#271)؟ — وإلّا فشاشاتُ main ونصوصُها */
+    invoice_dues?: boolean;
     returns?: BoutiqueReturnsPart | null;
     statement: {
         /** أتُصدَر على شهرٍ ما زال يبيع؟ — خبرٌ من الخادم لا حسبةٌ في المتصفّح */
@@ -100,7 +103,7 @@ interface Props {
  */
 export default function BoutiqueShow() {
     // غيابُ المفتاح يعني «كما كان»: الحارسُ الخادمُ وهو لا يُرسل الكشفَ أصلًا لمن لا يقرؤه
-    const { boutique, statement, canSeeMoney = true, canIssue = true, canPay = true, period, periods, settlement, history, products, catalog, q, ledger, holds, returns, context, boutiqueOptions, canSeeSales } =
+    const { boutique, statement, canSeeMoney = true, canSeeMovements = false, canIssue = true, canPay = true, period, periods, settlement, history, products, catalog, q, ledger, holds, returns, context, boutiqueOptions, canSeeSales, invoice_dues = false } =
         usePage<PageProps<Props>>().props;
     const [picking, setPicking] = useState(false);
     const t = useTranslate();
@@ -286,6 +289,7 @@ export default function BoutiqueShow() {
             */}
             {canSeeSales && (
                 <SalesPanel
+                    invoiceDues={invoice_dues}
                     boutiqueId={boutique.id}
                     boutiques={boutiqueOptions?.length ? boutiqueOptions : [{ value: boutique.id, label: boutique.name }]}
                     period={period}
@@ -296,7 +300,7 @@ export default function BoutiqueShow() {
             )}
 
             {/* وكلُّ حركةٍ بينه وبين المتجر بمستندها وقيدها — لمن يقرأ المال */}
-            {canSeeMoney && statement && <MovementsPanel boutiqueId={boutique.id} period={period} currency={currency} />}
+            {canSeeMoney && canSeeMovements && statement && <MovementsPanel boutiqueId={boutique.id} period={period} currency={currency} />}
 
             {/*
                 أصنافُ البوتيك — ما يحمله اليوم، لا ما بِيع منه في شهر.
@@ -471,7 +475,7 @@ export default function BoutiqueShow() {
             </Card>}
 
             {/* فواتيرُ عملاءٍ فيها صنفُه ولم تدخل هذا الكشف — للمراجعة */}
-            <InvoiceReviewPanel boutiqueId={boutique.id} currency={currency} />
+            {invoice_dues && <InvoiceReviewPanel boutiqueId={boutique.id} currency={currency} />}
 
             {/*
                 وما صدر من قبل — فيُقرأ تاريخُه بلا تنقّلٍ بين الشهور.

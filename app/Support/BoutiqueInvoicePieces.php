@@ -29,7 +29,8 @@ use RuntimeException;
  *
  * ═══ ومفتاحُ القطع كما هو ═══
  *
- * متجرٌ مفتاحُه مطفأ لا يُحسب له شيء، وما صدر وهو مطفأ لا يُحسب بعد فتحه. وما حُسب قبل
+ * سياسةٌ في سجلّ السياسات (`BoutiqueSwitches::INVOICE_PIECES`)، مطفأةٌ لكلّ متجرٍ وغيرُ متاحة، ومعها
+ * مفتاحُ مكوّنات الباقة القائم. متجرٌ مفتاحُه مطفأ لا يُحسب له شيء، وما صدر وهو مطفأ لا يُحسب بعد فتحه. وما حُسب قبل
  * إطفائه يُسوّى ويُسدَّد.
  *
  * ═══ واللقطةُ بندُ فاتورةٍ نوعُه `piece` ═══
@@ -111,7 +112,9 @@ final class BoutiqueInvoicePieces
      */
     public static function of(CustomerInvoice $invoice): array
     {
-        if ($invoice->coversOrders() || ! BoutiqueDues::active((int) $invoice->business_id)) {
+        // ومفتاحُ القطع في سجلّ السياسات مطفأٌ لكلّ متجر: لا لقطةَ ولا قيدَ ولا رفض — فاتورةُ العميل كما في main
+        if ($invoice->coversOrders() || ! BoutiqueDues::active((int) $invoice->business_id)
+            || ! BoutiqueSwitches::on((int) $invoice->business_id, BoutiqueSwitches::INVOICE_PIECES)) {
             return [];
         }
 

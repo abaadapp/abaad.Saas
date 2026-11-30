@@ -674,13 +674,15 @@ class CustomerInvoiceController extends Controller
         $boutiques = \App\Models\Boutique::where('business_id', $bid)
             ->whereIn('id', $products->pluck('boutique_id')->filter()->unique())->get(['id', 'name', 'name_en', 'commission_rate'])->keyBy('id');
         $seesRate = BoutiqueAccess::read(auth()->user());
+        // وملاحظةُ صنف البوتيك على بند الفاتورة لمتجرٍ أشعل مستحقَّها وحده — فما سواه كما في main
+        $owes = \App\Support\BoutiqueSwitches::on((int) $bid, \App\Support\BoutiqueSwitches::INVOICE_DUES);
 
         return $products->map(fn (Product $p) => [
             'id' => $p->id,
             'name' => $p->name,
             'name_en' => $p->name_en,
-            'boutique' => $p->boutique_id ? $boutiques->get($p->boutique_id)?->label() : null,
-            'boutique_rate' => $seesRate && $boutiques->has($p->boutique_id) ? round((float) $boutiques[$p->boutique_id]->commission_rate, 2) : null,
+            'boutique' => $owes && $p->boutique_id ? $boutiques->get($p->boutique_id)?->label() : null,
+            'boutique_rate' => $owes && $seesRate && $boutiques->has($p->boutique_id) ? round((float) $boutiques[$p->boutique_id]->commission_rate, 2) : null,
             'sku' => $p->sku,
             'barcode' => $p->barcode,
             'price' => (float) $p->price,

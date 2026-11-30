@@ -430,7 +430,7 @@ final class BoutiqueReturns
              * والمفتاحُ مطفأ (`BoutiqueMovements::writesCash`): كما في main حرفًا — لكلّ مطالبةٍ
              * استردادُها وقيدُها، ولا صفَّ في «الحركات». فلا يتغيّر «الداخل/الخارج» قبل المحاسب.
              */
-            if (! BoutiqueMovements::writesCash()) {
+            if (! BoutiqueMovements::writesCash((int) $business->id)) {
                 foreach ($taken as [$claim, $take]) {
                     $recovery = BoutiqueReturnRecovery::create([
                         'business_id' => $business->id, 'boutique_id' => $boutique->id, 'boutique_return_id' => $claim->id,
@@ -706,7 +706,10 @@ final class BoutiqueReturns
      */
     private static function share(array $line, float $gross, string $source): float
     {
-        if (BoutiqueSettlement::whereKey($line['settlement_id'])->value('rounding') === BoutiqueMoney::LINE) {
+        // وبندٌ حمل قاعدتَه بنفسه (ضريبةٌ قبل العمولة أو سعرٌ متّفق) حسبته ورقتُه بندًا بندًا في كلّ قاعدة تقريب
+        // (`BoutiqueMoney::carriesItsRule`) — فمرتجعُه كذلك
+        $ruled = ($line['vat_rate'] ?? null) !== null || ($line['agreed'] ?? null) !== null;
+        if ($ruled || BoutiqueSettlement::whereKey($line['settlement_id'])->value('rounding') === BoutiqueMoney::LINE) {
             // الإنقاصُ كتب البندَ بما بقي، والإلغاءُ تركه بإجماليّه: فيُطرح ما كُتب عنه من إشعارات الإلغاء
             $after = $source === BoutiqueReturn::QUANTITY
                 ? BoutiqueMoney::baisa(OrderItem::whereKey($line['item_id'])->value('total') ?? 0)
@@ -745,12 +748,16 @@ final class BoutiqueReturns
         $key = fn ($pid, $name, $variant, $rate) => ((int) $pid).'|'.$name.'|'.($variant ?? '').'|'.round((float) $rate, 2);
         $mine = $key($line['product_id'], $line['name'], $line['variant_name'], $line['rate']);
 
-        $group = (float) OrderItem::where('boutique_settlement_id', $line['settlement_id'])
-            ->get(['product_id', 'name', 'variant_name', 'boutique_rate', 'total'])
+        // والسطرُ المجمَّع بنودُه العاديّة وحدها: ما حمل قاعدتَه حسبته الورقةُ بندًا بندًا خارجه
+        $items = OrderItem::where('boutique_settlement_id', $line['settlement_id'])
+            ->get(['id', 'product_id', 'name', 'variant_name', 'boutique_rate', 'boutique_vat_rate', 'boutique_agreed_price', 'total']);
+        $ruledIds = $items->filter(fn ($i) => BoutiqueMoney::carriesItsRule($i))->pluck('id')->all();
+        $group = (float) $items->reject(fn ($i) => in_array($i->id, $ruledIds, true))
             ->filter(fn ($i) => $key($i->product_id, $i->name, $i->variant_name, $i->boutique_rate) === $mine)
             ->sum('total');
 
         $notes = BoutiqueReturn::where('boutique_settlement_id', $line['settlement_id'])
+            ->when($ruledIds !== [], fn ($q) => $q->where(fn ($w) => $w->whereNull('order_item_id')->orWhereNotIn('order_item_id', $ruledIds)))
             ->get(['product_id', 'name', 'variant_name', 'rate', 'gross', 'source'])
             ->filter(fn ($n) => $key($n->product_id, $n->name, $n->variant_name, $n->rate) === $mine);
 

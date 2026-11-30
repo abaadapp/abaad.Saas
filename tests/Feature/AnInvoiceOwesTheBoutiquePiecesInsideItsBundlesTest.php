@@ -38,6 +38,8 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ViewErrorBag;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\InvoiceDuesOn;
+use Tests\Support\InvoicePiecesOn;
 use Tests\TestCase;
 
 /**
@@ -48,7 +50,7 @@ use Tests\TestCase;
  */
 class AnInvoiceOwesTheBoutiquePiecesInsideItsBundlesTest extends TestCase
 {
-    use RefreshDatabase;
+    use InvoiceDuesOn, InvoicePiecesOn, RefreshDatabase;
 
     private Business $shop;
 

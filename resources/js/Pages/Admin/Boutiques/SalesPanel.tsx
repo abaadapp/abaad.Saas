@@ -86,7 +86,12 @@ export interface SalesSummary {
     hosting: boolean;
     /** مستحقُّ قطعٍ كُتب قبل إطفاء حسابها — معروضٌ محسوب ولم يُحذف */
     pieces_recorded: boolean;
-    /** أوراقٌ صدرت قبل توحيد القاعدة وفرقُها عن جمع بنودها — كما صدرت */
+    /** مطابقةُ التقريب بالبيسة: الفرقُ موجبٌ حين تقول دالّةُ النظام أكثر — بقواعد main (التقريبُ على البند مطفأ) */
+    rounding?: {
+        lines_commission: number; report_commission: number; report_difference: number;
+        lines_pending_net: number; sheet_pending_net: number; sheet_difference: number;
+    };
+    /** أوراقٌ صدرت قبل توحيد القاعدة وفرقُها عن جمع بنودها — كما صدرت (التقريبُ على البند مشغّل) */
     old_sheets?: { count: number; difference: number };
     settlement: {
         sheets: number; issued: number; paid: number; unpaid: number; remaining: number;
@@ -153,6 +158,8 @@ interface Props {
     periods: { value: string; label: string }[];
     onPeriodChange: (period: string) => void;
     currency: Currency;
+    /** المتجرُ يقرأ مستحقَّ فواتير العملاء (#271) — وإلّا فنصوصُ main وأرقامُه كما هي */
+    invoiceDues?: boolean;
 }
 
 export const TYPE_LABEL: Record<SaleType, string> = {
@@ -222,7 +229,7 @@ async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
     return (await res.json()) as T;
 }
 
-export default function SalesPanel({ boutiqueId, boutiques, period, periods, onPeriodChange, currency }: Props) {
+export default function SalesPanel({ boutiqueId, boutiques, period, periods, onPeriodChange, currency, invoiceDues = false }: Props) {
     const t = useTranslate();
     const isArchived = useArchivedBoutique();
     const [boutique, setBoutique] = useState<string>(String(boutiqueId));
@@ -287,12 +294,16 @@ export default function SalesPanel({ boutiqueId, boutiques, period, periods, onP
             <div className="border-b border-[var(--ui-border,#e8e8e8)] px-4 py-3">
                 <h2 className="text-sm font-semibold text-[#111]">{t('مبيعات البوتيك وفواتيره')}</h2>
                 <p className="mt-0.5 text-[12px] leading-5 text-[#6b7280]">
-                    {t('كل بيعٍ بفاتورته الأصلية: صنف البوتيك منفردًا، أو في فاتورة عميل، أو قطعته داخل منتج المتجر — دون احتساب البيع أو المستحق مرتين.')}
+                    {invoiceDues
+                        ? t('كل بيعٍ بفاتورته الأصلية: صنف البوتيك منفردًا، أو في فاتورة عميل، أو قطعته داخل منتج المتجر — دون احتساب البيع أو المستحق مرتين.')
+                        : t('كل بيعٍ بفاتورته الأصلية: صنف البوتيك منفردًا، أو قطعته داخل منتج المتجر — دون احتساب البيع أو المستحق مرتين.')}
                 </p>
                 {/* دائمٌ لا مشروط: يُقال قبل أوّل رقم، ولو سقط الملخّصُ أو خلا الشهر */}
                 <div role="note" className="mt-2 rounded-md border border-[#fcd34d] bg-[#fffbeb] px-3 py-2 text-[12px] leading-5 text-[#92400e]" data-testid="boutique-scope-note">
                     <p className="font-semibold">{t('للعرض والمتابعة فقط — لا تُعتمد هذه الأرقام وحدها أساسًا للتسوية المالية.')}</p>
-                    <p>{t('تشمل نقطة البيع والموقع، وما حُفظت حصة البوتيك على بنوده وقت إصداره من فواتير العملاء وطلبات واتساب. ولا تشمل: ما صدر منها قبل ذلك، وروابط الدفع المستقلة.')}</p>
+                    <p>{invoiceDues
+                        ? t('تشمل نقطة البيع والموقع، وما حُفظت حصة البوتيك على بنوده وقت إصداره من فواتير العملاء وطلبات واتساب. ولا تشمل: ما صدر منها قبل ذلك، وروابط الدفع المستقلة.')
+                        : t('تشمل فواتير نقطة البيع والموقع. ولا تشمل بعد: فواتير العملاء، وطلبات واتساب الآلية، وروابط الدفع المستقلة.')}</p>
                 </div>
             </div>
 
@@ -339,7 +350,7 @@ export default function SalesPanel({ boutiqueId, boutiques, period, periods, onP
                 </div>
             </div>
 
-            <SummaryBlock summary={summary} fmt={fmt} />
+            <SummaryBlock summary={summary} fmt={fmt} invoiceDues={invoiceDues} />
 
             {failed && (
                 <p className="px-4 py-3 text-[13px] text-[#b91c1c]">{t('تعذّر تحميل مبيعات البوتيك — أعد المحاولة.')}</p>
@@ -400,7 +411,7 @@ function Tile({ label, value, hint, tone }: { label: string; value: string; hint
     );
 }
 
-function SummaryBlock({ summary, fmt }: { summary: SalesSummary | null; fmt: (v: number) => string }) {
+function SummaryBlock({ summary, fmt, invoiceDues = false }: { summary: SalesSummary | null; fmt: (v: number) => string; invoiceDues?: boolean }) {
     const t = useTranslate();
 
     if (!summary) {
@@ -436,7 +447,7 @@ function SummaryBlock({ summary, fmt }: { summary: SalesSummary | null; fmt: (v:
                     <Tile
                         label={t('المستحق للبوتيك قبل التسوية')}
                         value={fmt(s.owed)}
-                        hint={t('صافي المنفرد وفواتير العملاء المحصّلة + مستحق القطع')}
+                        hint={invoiceDues ? t('صافي المنفرد وفواتير العملاء المحصّلة + مستحق القطع') : t('صافي المنفرد + مستحق القطع')}
                         tone="strong"
                     />
                 </div>
@@ -468,10 +479,31 @@ function SummaryBlock({ summary, fmt }: { summary: SalesSummary | null; fmt: (v:
                 </p>
                 {s.uncounted && s.uncounted.lines > 0 && (
                     <p className="mt-2 rounded-md bg-[#fef2f2] px-3 py-2 text-[12px] leading-5 text-[#b91c1c]" data-testid="boutique-uncounted-note">
-                        {t('وفي الشهر :lines بندًا في :invoices فاتورة عميل (كُتبت بمبلغ :amount) صدرت قبل أن تُحفظ حصة البوتيك على بنودها: لا تدخل المبيعات ولا المستحق، ولا يُحسب لها شيء بنسبة اليوم.', {
-                            lines: number(s.uncounted.lines), invoices: number(s.uncounted.invoices), amount: fmt(s.uncounted.amount),
-                        })}
+                        {invoiceDues
+                            ? t('وفي الشهر :lines بندًا في :invoices فاتورة عميل (كُتبت بمبلغ :amount) صدرت قبل أن تُحفظ حصة البوتيك على بنودها: لا تدخل المبيعات ولا المستحق، ولا يُحسب لها شيء بنسبة اليوم.', {
+                                lines: number(s.uncounted.lines), invoices: number(s.uncounted.invoices), amount: fmt(s.uncounted.amount),
+                            })
+                            : t('هذه الأرقام من فواتير نقطة البيع والموقع. وفي الشهر :lines بندًا في :invoices فاتورة عميل (كُتبت بمبلغ :amount) صنفها اليوم لبوتيك، ولا تدخل المبيعات ولا المستحق: فاتورة العميل لا تحفظ صاحب الصنف ولا نسبته.', {
+                                lines: number(s.uncounted.lines), invoices: number(s.uncounted.invoices), amount: fmt(s.uncounted.amount),
+                            })}
                     </p>
+                )}
+                {s.rounding && (s.rounding.report_difference !== 0 || s.rounding.sheet_difference !== 0) && (
+                    <div className="mt-2 rounded-md border border-dashed border-[var(--ui-border,#e8e8e8)] px-3 py-2 text-[12px] leading-5 text-[#4b4b4b]" data-testid="boutique-rounding-note">
+                        <p className="font-semibold">{t('مطابقة التقريب (لم يُعدَّل أي مبلغ)')}</p>
+                        <p>
+                            {t('العمولة هنا لكل بند بالبيسة: :lines', { lines: fmt(s.rounding.lines_commission) })}
+                            {s.rounding.report_difference !== 0 &&
+                                <> · {t('تقرير مبيعات البوتيك يقرّبها على المجموع: :report (فرق :d)', { report: fmt(s.rounding.report_commission), d: fmt(s.rounding.report_difference) })}</>}
+                        </p>
+                        {s.rounding.sheet_difference !== 0 && (
+                            <p>
+                                {t('ورقة التسوية لما لم يُسوَّ تحسب صافي البوتيك :sheet مقابل :lines هنا (فرق :d) — المعتمد للدفع الورقة حتى يُقرَّر.', {
+                                    sheet: fmt(s.rounding.sheet_pending_net), lines: fmt(s.rounding.lines_pending_net), d: fmt(s.rounding.sheet_difference),
+                                })}
+                            </p>
+                        )}
+                    </div>
                 )}
                 {s.old_sheets && s.old_sheets.count > 0 && (
                     <p className="mt-2 rounded-md border border-dashed border-[var(--ui-border,#e8e8e8)] px-3 py-2 text-[12px] leading-5 text-[#4b4b4b]" data-testid="boutique-rounding-note">

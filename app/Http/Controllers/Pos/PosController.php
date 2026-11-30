@@ -459,6 +459,14 @@ class PosController extends Controller
                 ->where('client_uuid', $data['client_uuid'])
                 ->first();
             if ($existing) {
+                /*
+                 * ‏وإعادةُ إرسال حالةِ مراجعة (بيعةٌ كُتبت بلا بائع) تُقيَّد ولا تكتب شيئًا:
+                 * الطلبُ قائمٌ بقيده ومخزونه ونقاطه، والمعالجةُ اللاحقة أثرٌ في السجلّ لا قيدٌ ثانٍ.
+                 */
+                if (! empty($data['replay']) && $existing->attribution === TillTicket::UNVERIFIED) {
+                    $this->logTillReview('أُعيد إرسال بيعة طابورٍ كُتبت بلا بائع ('.$existing->number.') — لم يُكتب شيءٌ جديد', $data, $existing->id);
+                }
+
                 return response()->json(['ok' => true, 'invoice' => $existing->number, 'duplicate' => true]);
             }
         }
@@ -477,15 +485,18 @@ class PosController extends Controller
          *
          * بيعةٌ تُرسل الآن من شاشتها: بائعُها الواقفُ على الصندوق (`PosCashier`)
          * كما كان. وبيعةٌ وصلت من الطابور بعد انقطاع: بائعُها صاحبُ تذكرتها
-         * إن صحّت (`TillTicket::attribute`) — لا من يقف الآن. وما لا يصحّ لا
-         * يُخمَّن: تُكتب بلا بائع وتُعرض للمراجعة. ومرسلُها يُكتب في الحالين.
+         * إن صحّت (`TillTicket::attribute`) — لا من يقف الآن. والمشروعةُ التي تعذّر
+         * إثباتُ بائعها تُكتب بلا بائع للمراجعة. والمزوّرةُ أو غيرُ المخوّلة — أو ما
+         * ينتظر قرارَ صاحب النشاط — تُردّ هنا قبل أيّ كتابة، وتبقى على الجهاز.
+         * ومرسلُها يُكتب في كلّ حال.
          */
         $till = $this->tillAttribution($data);
-        if ($till['mode'] === 'branch') {
-            // ‏بيعتْ في فرعٍ غيرِ فرع هذا الصندوق: لا تُكتب هنا فيُخصم مخزونُها من غير رفّها
-            throw ValidationException::withMessages([
-                'till_ticket' => __('هذه البيعة أُتمّت في فرعٍ آخر — تُرسل من صندوق فرعها، ولا تُكتب هنا فيُخصم مخزونها من غير رفّها.'),
-            ]);
+        if ($till['mode'] === TillTicket::REFUSED) {
+            $this->logTillReview('رُفضت بيعة طابورٍ قبل أي كتابة ('.$till['reason'].')'
+                .($till['claimed'] ? ' — تذكرتها لـ'.(\App\Models\User::where('business_id', $this->bid())->whereKey($till['claimed'])->value('name') ?? '—') : '')
+                .' — بقيت على الجهاز للمراجعة', $data);
+
+            throw ValidationException::withMessages(['till_ticket' => TillTicket::refusal((string) $till['reason'])]);
         }
         $this->till = ['mode' => $till['mode'], 'ticket_id' => $till['ticket_id'], 'reason' => $till['reason']];
 
@@ -533,9 +544,7 @@ class PosController extends Controller
         $order = $result['order'];
 
         if ($till['mode'] === TillTicket::UNVERIFIED) {
-            Activity::log('updated', 'بيعة '.$order->number.' وصلت من طابور الصندوق ولا يُعرف بائعها ('.$till['reason'].') — كُتبت بلا بائع للمراجعة، وأرسلها '.(auth()->user()?->name ?? '—'), [
-                'subject_id' => $order->id, 'subject_type' => 'order',
-            ]);
+            $this->logTillReview('بيعة '.$order->number.' وصلت من طابور الصندوق ولا يُعرف بائعها ('.$till['reason'].') — كُتبت بلا بائع للمراجعة', $data, $order->id);
         }
 
         // وسطرُ السجلّ يُقرأ في شاشة «النشاط» — فالمبلغُ بعملة المتجر لا مثبَّتًا
@@ -594,6 +603,19 @@ class PosController extends Controller
             Demo::activeBranchId(),
             PosTerminal::current()?->id,
         );
+    }
+
+    /**
+     * ‏سطرُ مراجعةٍ لطابور الصندوق في سجلّ النشاط — يراه صاحبُ النشاط وحده (`ActivityLog::booted`).
+     *
+     * بلا سرّ: لا تذكرةَ ولا توقيع. مفتاحُ البيعة (`client_uuid`) يربطه بما على الجهاز،
+     * ومرسلُها اسمُ صاحب الجلسة (`Activity::log`).
+     */
+    private function logTillReview(string $what, array $data, ?int $orderId = null): void
+    {
+        Activity::log('status', $what.' — مفتاحها '.($data['client_uuid'] ?? '—'), [
+            'subject_type' => TillTicket::REVIEW_SUBJECT, 'subject_id' => $orderId,
+        ]);
     }
 
     /**

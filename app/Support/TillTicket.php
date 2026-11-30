@@ -30,12 +30,20 @@ use Illuminate\Support\Str;
  * الخادمُ من التوقيع، والمتجر، والفرع، ومن أنّ البيعةَ أُتمّت في عمر التذكرة
  * قبل إلغائها — ثمّ يكتبها باسم بائعها، ويكتب مرسلَها في عمودٍ مستقلّ.
  *
- * ═══ وما لا يُتحقّق منه لا يُخمَّن ═══
+ * ═══ وما لا يُتحقّق منه لا يُخمَّن — ولا يُقبل مزوَّرٌ لأنّه بلا اسم ═══
  *
- * بيعةٌ بلا تذكرة (طابورُ شاشةٍ أقدم)، أو بتوقيعٍ لا يصحّ، أو أُتمّت بعد إلغاء
- * تذكرتها، أو بعد انتهائها: تُكتب كما قُبضت — لا يضيع مالُها — لكن **بلا
- * بائع** (`attribution = unverified`)، ويُكتب ذلك في سجلّ النشاط للمراجعة.
- * لا تُنسب إلى المرسل ولا إلى غيره.
+ * ثلاثُ نتائج لا اثنتان (موجز المالك X):
+ *
+ *   - **مُثبَتة** (`verified`): تُكتب باسم بائعها، ومرسلُها وحده.
+ *   - **مشروعةٌ تعذّر إثباتُ بائعها** (`unverified`، الصنف أ): بيعةٌ كانت في طابور
+ *     الجهاز قبل أن تبدأ التذاكر في هذا المتجر (`legacy`) — لا تحمل تذكرةً لأنّ
+ *     شاشتها سبقتها. تُكتب مرّةً كما قُبضت **بلا بائع**، وتُعرض للمراجعة. لا
+ *     تُنسب إلى المرسل ولا إلى غيره، ولا يُعاد كتابةُ ماضٍ.
+ *   - **مردودة** (`refused`): مزوّرةٌ أو غيرُ مخوّلة (الصنف ب — `FORGED`)، أو
+ *     قرارُها تجاريٌّ لم يُتّخذ بعد (`AWAITING_OWNER`). تُردّ **قبل أيّ كتابة**:
+ *     لا طلبَ ولا دفعةَ ولا قيدَ ولا مخزونَ ولا نقاط. ويُكتب الردُّ وسببُه في سجلّ
+ *     النشاط بلا سرّ، وتبقى البيعةُ في قائمة مراجعة الجهاز (الطابورُ لا يحذف
+ *     مردودًا — #243)، فلا تضيع بيعةٌ مشروعة.
  *
  * ═══ حدودُ الشهادة ═══
  *
@@ -64,6 +72,43 @@ final class TillTicket
     public const UNVERIFIED = 'unverified';
 
     public const LIVE = 'live';
+
+    /** ‏ردٌّ قبل أيّ كتابة — انظر `FORGED` و`AWAITING_OWNER` */
+    public const REFUSED = 'refused';
+
+    /**
+     * ‏الصنف ب: مزوّرٌ أو غيرُ مخوّل — لا يُقبل ولو بلا بائع.
+     *
+     *   - `bad_signature`/`unknown_ticket`: تذكرةٌ عُدّلت أو لا صفَّ لها؛
+     *   - `other_shop`/`other_device`/`other_branch`: تذكرةُ متجرٍ أو جهازٍ أو فرعٍ آخر؛
+     *   - `before_ticket`/`no_time`: وقتٌ قبل إصدار التذكرة أو بلا وقت — إعادةُ تشغيلٍ خارج نافذتها؛
+     *   - `no_ticket`: بلا تذكرة بعد أن بدأت التذاكرُ في هذا المتجر — نُزعت.
+     *   - `sender_not_allowed`: مرسلٌ لا يملك البيع (يُردّ بـ403 قبل المتحكّم — `CheckAbility`).
+     */
+    public const FORGED = ['bad_signature', 'unknown_ticket', 'other_shop', 'other_device', 'other_branch', 'before_ticket', 'no_time', 'no_ticket', 'sender_not_allowed'];
+
+    /**
+     * ‏قرارُها تجاريٌّ لصاحب النشاط ولم يُتّخذ — فتُردّ افتراضًا، ولا تُكتب ولا تضيع:
+     *
+     *   - `after_revoked`: أُتمّت بعد إلغاء التذكرة (خروج، تبديلُ كاشير، تعطيل، كلمةُ مرور، صلاحيّات)؛
+     *   - `expired`: أُتمّت بعد عمر التذكرة (انقطاعٌ أطولُ من يوم)؛
+     *   - `cashier_disabled`: أُتمّت قبل تعطيل بائعها، وهو اليوم معطَّل؛
+     *   - `cashier_gone`: بائعُها لم يعد من موظّفي المتجر (نُقل أو حُذف).
+     */
+    public const AWAITING_OWNER = ['after_revoked', 'expired', 'cashier_disabled', 'cashier_gone'];
+
+    /** ‏نوعُ موضوعها في سجلّ النشاط — يراه صاحبُ النشاط وحده (`ActivityLog::booted`) */
+    public const REVIEW_SUBJECT = 'till_review';
+
+    /** ‏رسالةُ الردّ للجهاز — تبقى البيعةُ عليه للمراجعة */
+    public static function refusal(string $reason): string
+    {
+        return match (true) {
+            $reason === 'other_branch' => __('هذه البيعة أُتمّت في فرعٍ آخر — تُرسل من صندوق فرعها، ولا تُكتب هنا فيُخصم مخزونها من غير رفّها.'),
+            in_array($reason, self::AWAITING_OWNER, true) => __('أُتمّت هذه البيعة بتذكرةٍ انتهت أو أُلغيت، أو لبائعٍ عُطّل أو لم يعد في المتجر — لم تُسجَّل، وبقيت على الجهاز حتى يقرّر صاحب النشاط.'),
+            default => __('لا تحمل هذه البيعة إثباتًا صالحًا لبائعها على هذا الجهاز وهذا المتجر — لم تُسجَّل، وبقيت على الجهاز للمراجعة.'),
+        };
+    }
 
     /**
      * ‏تذكرةُ من يقف على الصندوق الآن — أو `null` إن لم يكن من موظّفي المتجر
@@ -131,22 +176,32 @@ final class TillTicket
     /**
      * ‏من باع بيعةً وصلت من الطابور — بعد أن يُتحقَّق من تذكرتها.
      *
-     * @return array{mode: string, cashier: ?User, ticket_id: ?int, reason: ?string}
-     *                                                                               - `verified`: صحّت، فـ`cashier` بائعُها؛
-     *                                                                               - `unverified`: لا يُعرف بائعُها، و`reason` لماذا؛
-     *                                                                               - `branch`: صحّت لكنّها بيعتْ في فرعٍ غيرِ فرع هذا الصندوق — لا تُكتب هنا.
+     * @return array{mode: string, cashier: ?User, ticket_id: ?int, reason: ?string, claimed: ?int}
+     *                                                                                                - `verified`: صحّت، فـ`cashier` بائعُها؛
+     *                                                                                                - `unverified`: مشروعةٌ تعذّر إثباتُ بائعها (الصنف أ) — تُكتب بلا بائع للمراجعة؛
+     *                                                                                                - `refused`: مزوّرةٌ أو غيرُ مخوّلة (`FORGED`)، أو تنتظر قرار صاحب النشاط
+     *                                                                                                  (`AWAITING_OWNER`) — لا تُكتب. و`claimed` من تسمّيه التذكرةُ إن صحّ صفُّها.
      */
     public static function attribute(?string $token, ?int $queuedAtMs, ?int $seenAtMs, int $bid, ?int $branchId, ?int $deviceId): array
     {
-        $unknown = fn (string $why, ?int $ticket = null) => ['mode' => self::UNVERIFIED, 'cashier' => null, 'ticket_id' => $ticket, 'reason' => $why];
+        $refused = fn (string $why, ?object $row = null) => [
+            'mode' => self::REFUSED, 'cashier' => null, 'ticket_id' => $row ? (int) $row->id : null, 'reason' => $why,
+            'claimed' => $row ? (int) $row->cashier_id : null,
+        ];
 
+        /*
+         * ‏بلا تذكرة: مشروعةٌ إن كانت في طابور الجهاز قبل أن تبدأ التذاكرُ في هذا المتجر
+         * (شاشتُها سبقتها) — تُكتب بلا بائع. وبعد ذلك لا تأتي بيعةٌ بلا تذكرة إلّا نُزعت منها.
+         */
         if (! is_string($token) || $token === '') {
-            return $unknown('no_ticket');
+            return self::legacy($bid, $queuedAtMs)
+                ? ['mode' => self::UNVERIFIED, 'cashier' => null, 'ticket_id' => null, 'reason' => 'no_ticket', 'claimed' => null]
+                : $refused('no_ticket');
         }
 
         $claims = self::open($token);
         if ($claims === null) {
-            return $unknown('bad_signature');
+            return $refused('bad_signature');
         }
 
         $row = DB::table('pos_till_tickets')->where('id', $claims['t'])->first();
@@ -155,16 +210,32 @@ final class TillTicket
             || (int) $row->business_id !== (int) $claims['b']
             || (int) $row->user_id !== (int) $claims['u']
             || (int) $row->cashier_id !== (int) $claims['c']) {
-            return $unknown('unknown_ticket');
+            return $refused('unknown_ticket');
         }
 
         // ‏تذكرةُ متجرٍ آخر في صندوق هذا المتجر لا تشهد لشيءٍ فيه
         if ((int) $row->business_id !== $bid) {
-            return $unknown('other_shop', (int) $row->id);
+            return $refused('other_shop');
+        }
+
+        /*
+         * ‏والتذكرةُ تشهد على جهازها وحده. طابورُ البيعات يعيش في متصفّح الجهاز
+         * الذي أُتمّت عليه ولا ينتقل، فبيعةٌ تصل بتذكرةٍ من جهازٍ غيرِ هذا (أو
+         * من متصفّحٍ لم يُفعَّل، أو من جهازٍ أُلغي بعدها) حملها أحدٌ إليه بيده.
+         */
+        $ticketDevice = $row->pos_device_id === null ? null : (int) $row->pos_device_id;
+        if ($ticketDevice !== $deviceId) {
+            return $refused('other_device', $row);
+        }
+
+        // ‏وبيعتْ في فرعٍ غيرِ فرع هذا الصندوق: لا تُكتب هنا فيُخصم مخزونُها من غير رفّها
+        $ticketBranch = $row->branch_id === null ? null : (int) $row->branch_id;
+        if ($ticketBranch !== $branchId) {
+            return $refused('other_branch', $row);
         }
 
         if ($queuedAtMs === null || $queuedAtMs <= 0) {
-            return $unknown('no_time', (int) $row->id);
+            return $refused('no_time', $row);
         }
 
         /*
@@ -186,36 +257,48 @@ final class TillTicket
         $expires = Carbon::parse($row->expires_at)->getTimestamp();
         $until = $row->revoked_at ? min($expires, Carbon::parse($row->revoked_at)->getTimestamp()) : $expires;
 
+        // ‏قبل أن تُصدر تذكرتُها: إعادةُ تشغيلٍ خارج نافذتها — لا تقع بلا عبث
         if ($at < $issued - $skew) {
-            return $unknown('before_ticket', (int) $row->id);
-        }
-        if ($at > $until + $skew) {
-            return $unknown($row->revoked_at && Carbon::parse($row->revoked_at)->getTimestamp() < $expires ? 'after_revoked' : 'expired', (int) $row->id);
+            return $refused('before_ticket', $row);
         }
 
-        // ‏بائعُها يبقى بائعَها ولو عُطّل بعدها — يكفي أنّه من موظّفي المتجر
+        // ‏وما بعد إلغائها أو انتهائها، وبائعٌ لم يعد قائمًا: قرارٌ لصاحب النشاط — تُردّ وتبقى على الجهاز
+        if ($at > $until + $skew) {
+            return $refused($row->revoked_at && Carbon::parse($row->revoked_at)->getTimestamp() < $expires ? 'after_revoked' : 'expired', $row);
+        }
+
         $cashier = User::where('business_id', $bid)->find((int) $row->cashier_id);
         if (! $cashier) {
-            return $unknown('cashier_gone', (int) $row->id);
+            return $refused('cashier_gone', $row);
+        }
+        if ($cashier->status !== 'نشط') {
+            return $refused('cashier_disabled', $row);
         }
 
-        $ticketBranch = $row->branch_id === null ? null : (int) $row->branch_id;
-        if ($ticketBranch !== $branchId) {
-            return ['mode' => 'branch', 'cashier' => $cashier, 'ticket_id' => (int) $row->id, 'reason' => 'other_branch'];
+        return ['mode' => self::VERIFIED, 'cashier' => $cashier, 'ticket_id' => (int) $row->id, 'reason' => null, 'claimed' => (int) $row->cashier_id];
+    }
+
+    /**
+     * ‏أكانت هذه البيعةُ بلا تذكرة في طابور الجهاز قبل أن تبدأ التذاكرُ في هذا المتجر؟
+     *
+     * أوّلُ تذكرةٍ أُصدرت للمتجر هي أوّلُ صفحة صندوقٍ تحمل التذاكر. فبيعةٌ أُتمّت قبلها
+     * (بساعة الجهاز، بهامشٍ واسع) سبقتها شاشتُها — مشروعةٌ تعذّر إثباتُ بائعها. ومتجرٌ لم
+     * تُصدر له تذكرةٌ بعد لم يبدأ فيه شيء.
+     */
+    private static function legacy(int $bid, ?int $queuedAtMs): bool
+    {
+        if (! self::ready()) {
+            return true;
+        }
+        $first = DB::table('pos_till_tickets')->where('business_id', $bid)->min('issued_at');
+        if ($first === null) {
+            return true;
+        }
+        if ($queuedAtMs === null || $queuedAtMs <= 0) {
+            return false;
         }
 
-        /*
-         * ‏والتذكرةُ تشهد على جهازها وحده. طابورُ البيعات يعيش في متصفّح الجهاز
-         * الذي أُتمّت عليه ولا ينتقل، فبيعةٌ تصل بتذكرةٍ من جهازٍ غيرِ هذا (أو
-         * من متصفّحٍ لم يُفعَّل، أو من جهازٍ أُلغي بعدها) حملها أحدٌ إليه بيده —
-         * فلا تُكتب باسم صاحب التذكرة، بل بلا بائعٍ للمراجعة، ولا تضيع.
-         */
-        $ticketDevice = $row->pos_device_id === null ? null : (int) $row->pos_device_id;
-        if ($ticketDevice !== $deviceId) {
-            return $unknown('other_device', (int) $row->id);
-        }
-
-        return ['mode' => self::VERIFIED, 'cashier' => $cashier, 'ticket_id' => (int) $row->id, 'reason' => null];
+        return intdiv($queuedAtMs, 1000) <= Carbon::parse($first)->getTimestamp() + self::RAW_SKEW_SECONDS;
     }
 
     /** ‏التذكرةُ التي تشهد لبيعةٍ تُرسل الآن من جلستها — إن كانت لهذه الجلسة وكاشيرها */

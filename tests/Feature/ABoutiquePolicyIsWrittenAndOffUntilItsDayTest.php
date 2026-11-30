@@ -435,8 +435,16 @@ class ABoutiquePolicyIsWrittenAndOffUntilItsDayTest extends TestCase
     {
         $url = route('admin.boutiques.agreements.store', $this->lama->id);
         $row = ['product_id' => $this->ring->id, 'price' => 12, 'starts_on' => '2027-02-01', 'reference' => 'ع'];
+        // والسياسةُ مطفأة: لا بابَ لأحد — ولا لصاحب النشاط
+        $this->actingAs($this->owner)->post($url, $row)->assertNotFound();
+        $this->on();
         $reader = User::create(['business_id' => $this->shop->id, 'name' => 'قارئ', 'email' => 'r@pol.om', 'password' => bcrypt('x'), 'role' => 'custom', 'status' => 'نشط', 'permissions' => ['products', 'expenses']]);
         $this->actingAs($reader)->post($url, $row)->assertForbidden();
+        // وبابٌ جديدٌ لا يرثه قسم (U§8): من يُصدر الأوراقَ بلا اسمه لا يكتب اتّفاقًا، وباسمه يكتب
+        $issuer = User::create(['business_id' => $this->shop->id, 'name' => 'مُصدر', 'email' => 'i@pol.om', 'password' => bcrypt('x'), 'role' => 'custom', 'status' => 'نشط', 'permissions' => ['products', 'expenses', \App\Support\Permissions::INVOICE_APPROVE]]);
+        $this->actingAs($issuer)->post($url, $row)->assertForbidden();
+        $named = User::create(['business_id' => $this->shop->id, 'name' => 'مسمّى', 'email' => 'n@pol.om', 'password' => bcrypt('x'), 'role' => 'custom', 'status' => 'نشط', 'permissions' => ['products', 'expenses', \App\Support\Permissions::INVOICE_APPROVE, \App\Support\Permissions::BOUTIQUE_AGREEMENTS]]);
+        $this->actingAs($named)->post($url, ['product_id' => $this->bundle->id] + $row)->assertSessionHasErrors('product_id');
         $this->actingAs($this->owner)->post($url, ['product_id' => $this->bundle->id] + $row)->assertSessionHasErrors('product_id');
         $this->actingAs($this->owner)->post($url, $row)->assertSessionHasNoErrors();
         $this->assertSame(1, BoutiquePriceAgreement::count());
@@ -449,6 +457,7 @@ class ABoutiquePolicyIsWrittenAndOffUntilItsDayTest extends TestCase
      */
     public function test_the_same_agreed_price_sent_twice_is_written_once(): void
     {
+        $this->on();
         $url = route('admin.boutiques.agreements.store', $this->lama->id);
         $row = ['product_id' => $this->ring->id, 'price' => 12, 'starts_on' => '2027-02-01', 'reference' => 'عقد 7'];
         $logged = fn () => DB::table('activity_logs')->where('business_id', $this->shop->id)->where('description', 'like', 'سعر متفق عليه%')->count();

@@ -151,11 +151,23 @@ return new class extends Migration
     /** ولا يُتراجع عنها وقد بيع بها شيء — والقوادحُ تبقى ما بقي ما تحرسه */
     public function down(): void
     {
+        /*
+         * ‏وكلُّ عمودٍ وجدولٍ يُسقطه هذا التراجع يُسأل وحده — بغير قيمته الأولى: لا رجوعَ يمحو ما كُتب
+         * (الموجز S). فالسعرُ المحفوظُ على بندٍ بلا سياسة، وعلى بند فاتورة، والتسويةُ والقراءةُ على ورقة،
+         * ومعلّقٌ على بند فاتورةٍ يسمّي بندَ طلبٍ أو قطعة — كلٌّ يردّه.
+         */
         $held = array_filter([
             'boutique_price_agreements' => Schema::hasTable('boutique_price_agreements') ? DB::table('boutique_price_agreements')->count() : 0,
             'order_items.boutique_policy' => DB::table('order_items')->whereNotNull('boutique_policy')->count(),
+            'order_items.boutique_agreed_price' => DB::table('order_items')->whereNotNull('boutique_agreed_price')->count(),
+            'boutique_invoice_lines.agreed_price' => DB::table('boutique_invoice_lines')->whereNotNull('agreed_price')->count(),
             'boutique_component_dues.waits' => DB::table('boutique_component_dues')->where('waits', true)->count(),
+            'boutique_settlements.adjustment' => DB::table('boutique_settlements')->where('adjustment', '<>', 0)->count(),
+            'boutique_settlements.reads_collection' => DB::table('boutique_settlements')->where('reads_collection', true)->count(),
+            'boutique_settlements.components_read_at' => DB::table('boutique_settlements')->whereNotNull('components_read_at')->count(),
             'boutique_sheet_holds (orders)' => DB::table('boutique_sheet_holds')->whereNull('boutique_invoice_line_id')->count(),
+            'boutique_sheet_holds.order_item_id' => DB::table('boutique_sheet_holds')->whereNotNull('order_item_id')->count(),
+            'boutique_sheet_holds.boutique_component_due_id' => DB::table('boutique_sheet_holds')->whereNotNull('boutique_component_due_id')->count(),
         ]);
 
         if ($held !== []) {

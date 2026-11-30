@@ -334,7 +334,8 @@ class CustomerInvoiceController extends Controller
             'boutiquePieces' => BoutiqueInvoiceDues::pieces($invoice),
             'boutiqueShares' => BoutiqueAccess::read(auth()->user()) ? BoutiqueInvoiceDues::of($invoice) : [],
             // وقطعُ باقاتٍ لم يُتحقَّق منها — لمن يكتب الإشعار (`BoutiqueInvoicePieces::waiting`)
-            'boutiqueWaiting' => auth()->user()?->may(Permissions::CUSTOMER_CREDIT_NOTE) ? BoutiqueInvoicePieces::waiting($invoice) : [],
+            'boutiqueWaiting' => auth()->user()?->may(Permissions::CUSTOMER_CREDIT_NOTE) && auth()->user()?->may(Permissions::BOUTIQUE_INVOICE_MONEY)
+                && BoutiqueInvoicePieces::reachable((int) $invoice->business_id) ? BoutiqueInvoicePieces::waiting($invoice) : [],
             // ونافذةُ التحصيل هنا تسأل السؤال نفسه — انظر `create`
             'bank_accounts' => $this->bankAccounts(),
             /*
@@ -2417,6 +2418,9 @@ class CustomerInvoiceController extends Controller
      */
     public function boutiquePieces(Request $request, int|string $id)
     {
+        // بابٌ خلف سياسته (`boutique_invoice_pieces`): لا وجودَ له لمتجرٍ لم يُشغّلها، ولمن سُمّي له وحده (U§8)
+        abort_unless(BoutiqueInvoicePieces::reachable((int) (auth()->user()->business_id ?? 0)), 404);
+        abort_unless((bool) auth()->user()?->may(Permissions::BOUTIQUE_INVOICE_MONEY), 403);
         abort_if(! auth()->user()?->may(Permissions::CUSTOMER_CREDIT_NOTE), 403);
 
         $data = $request->validate([

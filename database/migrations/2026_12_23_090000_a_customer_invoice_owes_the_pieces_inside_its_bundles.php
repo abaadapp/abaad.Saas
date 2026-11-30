@@ -50,7 +50,15 @@ return new class extends Migration
     public function down(): void
     {
         $held = array_filter([
-            'boutique_invoice_lines (pieces)' => DB::table('boutique_invoice_lines')->where('kind', 'piece')->count(),
+            'boutique_invoice_lines (pieces)' => DB::table('boutique_invoice_lines')->where('kind', '<>', 'line')->count(),
+            // وكلُّ عمودٍ يُسقطه — بغير قيمته الأولى، ولو على بندٍ غير قطعة
+            'boutique_invoice_lines.source' => DB::table('boutique_invoice_lines')->whereNotNull('source')->count(),
+            'boutique_invoice_lines.recipe_item_id' => DB::table('boutique_invoice_lines')->whereNotNull('recipe_item_id')->count(),
+            'boutique_invoice_lines.addon_id' => DB::table('boutique_invoice_lines')->whereNotNull('addon_id')->count(),
+            'boutique_invoice_lines.parent_name' => DB::table('boutique_invoice_lines')->whereNotNull('parent_name')->count(),
+            'boutique_invoice_lines.unit_quantity' => DB::table('boutique_invoice_lines')->whereNotNull('unit_quantity')->count(),
+            'boutique_invoice_lines.asked_quantity' => DB::table('boutique_invoice_lines')->where('asked_quantity', '<>', 0)->count(),
+            'boutique_invoice_lines.lost_quantity' => DB::table('boutique_invoice_lines')->where('lost_quantity', '<>', 0)->count(),
             'boutiques.bundle_commission_rate' => DB::table('boutiques')->whereNotNull('bundle_commission_rate')->count(),
         ]);
 

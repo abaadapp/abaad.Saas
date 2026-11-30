@@ -20,6 +20,7 @@ use App\Support\DocumentPaper;
 use App\Support\DocumentRenderer;
 use App\Support\Ledger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
@@ -50,6 +51,17 @@ class AnInvoiceWithAManualCreditNoteLooksAsOnMainWhileCorrectionsAreOffTest exte
 
     /** ما يُشارَك في كلّ صفحة (`HandleInertiaRequests::share`) — لا يخصّ الفاتورة */
     private const SHARED = ['auth', 'context', 'posCashier', 'reportPages', 'notifications', 'supportBadge', 'crmBadge', 'crmLeadsBadge', 'whatsappInboxBadge', 'flash', 'csrf', 'locale', 'dir', 'translations', 'errors'];
+
+    /**
+     * وما يضيفه إلى صفحة الفاتورة طلبٌ آخرُ معتمدٌ يحمله الفرعُ نفسُه — ميزةٌ لا سياسةٌ مطفأة.
+     * كلُّ مسارٍ تُطابَق قيمتُه هنا نصًّا ثمّ يُرفع، ويُطابَق ما بقي بـmain حرفًا. فلا يُتخطّى
+     * مفتاح: ما لم يُذكر هنا يُطابَق بـmain، وما ذُكر يُطابَق بقيمته.
+     *
+     * وفي #195 وحده: فارغة.
+     *
+     * @var array<string, mixed>
+     */
+    private const ELSEWHERE = [];
 
     private Business $shop;
 
@@ -162,6 +174,14 @@ class AnInvoiceWithAManualCreditNoteLooksAsOnMainWhileCorrectionsAreOffTest exte
         if (($out = getenv('AS_MAIN_OUT')) !== false && $out !== '') {
             file_put_contents($out, json_encode($seen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_PRETTY_PRINT)."\n");
         }
+
+        $page = $seen['invoice_page'];
+        foreach (self::ELSEWHERE as $path => $value) {
+            $this->assertTrue(Arr::has($page, $path), $path.' غائبٌ وقد ذُكر أنّ طلبًا آخر يضيفه');
+            $this->assertSame($value, Arr::get($page, $path), $path.' ليس ما يكتبه الطلبُ الذي يضيفه');
+            Arr::forget($page, $path);
+        }
+        $seen['invoice_page'] = $page;
 
         $main = json_decode((string) file_get_contents(self::FIXTURE), true);
         foreach (['papers', 'invoice_page', 'credit_note_page', 'sales_page'] as $part) {

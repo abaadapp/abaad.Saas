@@ -7,13 +7,20 @@ use App\Models\Customer;
 use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceRevision;
+use App\Models\CustomerPayment;
+use App\Models\CustomerPaymentAllocation;
+use App\Models\JournalEntry;
+use App\Models\PointTransaction;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoices;
 use App\Support\Ledger;
+use App\Support\Receivables;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -27,7 +34,7 @@ use Tests\TestCase;
  */
 class ACorrectionAndANoteOnOneInvoiceAtOnceBothFinishTest extends TestCase
 {
-    use DatabaseTruncation;
+    use DatabaseTruncation, TurnsOnAccountingPolicies;
 
     private Business $shop;
 
@@ -66,6 +73,8 @@ class ACorrectionAndANoteOnOneInvoiceAtOnceBothFinishTest extends TestCase
             'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط',
         ]);
         $this->ministry = Customer::create(['business_id' => $this->shop->id, 'name' => 'وزارة', 'phone' => '92222222', 'allow_credit_sales' => true]);
+        // التصحيحُ خلف سياسته: صفُّها في القاعدة تراه اليدان، وإتاحتُها في السجلّ تُقال في كلّ عمليّة
+        $this->turnOnPolicy($this->shop->id, CustomerInvoiceEdits::POLICY);
     }
 
     /** عمليّةٌ مستقلّة: تُقلع التطبيق، وتنتظر اللحظة، ثمّ تُنفّذ `$body` — و`$ids` بين يديها */
@@ -126,13 +135,37 @@ PHP);
 
     public function test_a_correction_and_a_manual_credit_note_crossing_their_locks_both_finish(): void
     {
+        // التصحيحُ أوّلًا: يمسك المتجرَ والورقةَ ويتمهّل، والإشعارُ يبدأ بعده بربع ثانية فينتظره
+        $this->crossBoth(correctionAfter: 0, creditAfter: 250000);
+    }
+
+    public function test_a_manual_credit_note_first_and_a_correction_after_both_finish_once(): void
+    {
+        // والإشعارُ أوّلًا: يمسك المتجرَ ويتمهّل، والتصحيحُ يبدأ بعده بربع ثانية فينتظره —
+        // ثمّ يقرأ الورقةَ بعد الإشعار، والمجموعُ هو نفسُه في الاتّجاهين
+        $this->crossBoth(correctionAfter: 250000, creditAfter: 0);
+    }
+
+    /**
+     * يدان على الورقة نفسِها — تصحيحٌ من عشرٍ إلى خمس (إشعارٌ بخمسين) وإشعارٌ يدويٌّ بثلاثين —
+     * تبدأ كلٌّ منهما بعد مهلتها بالميكروثانية. ينتهيان كلاهما، وكلُّ أثرٍ مرّةً واحدة.
+     */
+    private function crossBoth(int $correctionAfter, int $creditAfter): void
+    {
         $invoice = CustomerInvoices::issue(CustomerInvoices::create($this->shop->id, $this->ministry, ['issued_at' => now()->toDateString()], [
             ['description' => 'توريد زهور', 'quantity' => 10, 'unit_price' => 10],
         ], $this->owner->id), $this->owner->id)->fresh('items');
 
-        $correct = <<<'PHP'
+        $correct = <<<PHP
+usleep({$correctionAfter});
+PHP.<<<'PHP'
+
 // يدُ التصحيح تمسك ما تمسكه ثمّ تتمهّل قبل أن تكتب تعديلَها وتطلب إشعارَها
 App\Models\CustomerInvoiceRevision::creating(function () { usleep(1000000); });
+// وهذه عمليّةٌ مستقلّة لا ترث سجلَّ الاختبار البديل: تُتاح فيها السياسةُ كما أُتيحت فيه
+$policies = App\Support\AccountingPolicies::registry();
+$policies[App\Support\CustomerInvoiceEdits::POLICY]['available'] = true;
+App\Support\AccountingPolicies::fake($policies);
 $invoice = App\Models\CustomerInvoice::findOrFail($ids['invoice']);
 try {
     App\Support\CustomerInvoiceEdits::apply($invoice, [
@@ -147,9 +180,11 @@ try {
     echo 'lock-error:'.$e->getCode();
 }
 PHP;
-        $credit = <<<'PHP'
-// يدُ الإشعار تبدأ وقد أمسك التصحيحُ ما يمسكه — ثمّ تمسك المتجرَ وتتمهّل قبل أن تكتب
-usleep(250000);
+        $credit = <<<PHP
+usleep({$creditAfter});
+PHP.<<<'PHP'
+
+// يدُ الإشعار تمسك المتجرَ وتتمهّل قبل أن تكتب
 App\Models\Business::retrieved(function () { usleep(1000000); });
 try {
     App\Support\CustomerInvoices::creditNote(App\Models\CustomerInvoice::findOrFail($ids['invoice']), 30, 0, 'خصم متفق عليه', $ids['owner'], basis: 'discount');
@@ -167,5 +202,24 @@ PHP;
         $this->assertSame(1, CustomerInvoiceRevision::where('customer_invoice_id', $invoice->id)->count());
         $this->assertSame(2, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count());
         $this->assertEqualsWithDelta(20.0, (float) $invoice->fresh()->effectiveTotal(), 0.0005);
+
+        // وكلُّ أثرٍ مرّةً واحدة: إشعارٌ بخمسين وآخرُ بثلاثين برقمين متتاليين، ولكلٍّ قيدُه وحده
+        $notes = CustomerCreditNote::where('customer_invoice_id', $invoice->id)->orderBy('amount')->get();
+        $this->assertSame([30.0, 50.0], $notes->map(fn ($n) => round((float) $n->amount, 3))->all());
+        $this->assertSame(['CN-000001', 'CN-000002'], $notes->pluck('number')->sort()->values()->all());
+        // والأسبقُ إلى القفل أسبقُ رقمًا — فالسباقُ وقع بالترتيب المقصود لا بغيره
+        $this->assertSame($correctionAfter < $creditAfter ? ['CN-000002', 'CN-000001'] : ['CN-000001', 'CN-000002'], $notes->pluck('number')->all(), 'لم يقع السباقُ بالترتيب المقصود');
+        foreach ($notes as $note) {
+            $this->assertSame(1, JournalEntry::where('sourceable_type', CustomerCreditNote::class)->where('sourceable_id', $note->id)->count(), 'قيدُ '.$note->number.' ليس واحدًا');
+        }
+        $this->assertSame(1, JournalEntry::where('sourceable_type', CustomerInvoice::class)->where('sourceable_id', $invoice->id)->count());
+        $this->assertSame(3, JournalEntry::where('business_id', $this->shop->id)->count(), 'قيدٌ زائد في الدفتر');
+        $this->assertTrue(Receivables::reconcile($this->shop->id)['balanced'], 'الذممُ لا تطابق الدفتر');
+        $this->assertEqualsWithDelta(20.0, Receivables::customerOutstanding($this->shop->id, $this->ministry->id), 0.0005);
+
+        // ولا تحصيلَ ولا تخصيصَ ولا نقطةَ ولا إرجاعَ مخزون — لم يقع شيءٌ منها
+        $this->assertSame(0, CustomerPayment::where('business_id', $this->shop->id)->count());
+        $this->assertSame(0, CustomerPaymentAllocation::query()->count());
+        $this->assertSame(0, PointTransaction::where('business_id', $this->shop->id)->count());
     }
 }

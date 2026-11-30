@@ -339,7 +339,8 @@ class CustomerInvoiceController extends Controller
              * وتعديلُ الورقة بحالها — ومن لا يملكه لا يُرسَم له زرّ. وسجلُّ
              * تعديلاتها لمن يقرأ السجلّ وحده، و`null` لغيره.
              */
-            'mayEdit' => CustomerInvoiceEdits::mayOpen(auth()->user(), $invoice),
+            // والزرُّ يُرسم حين تكون السياسةُ مشغّلةً لهذا المتجر وحدها — ومطفأةً تقول صفحتُه لماذا (`standing`)
+            'mayEdit' => CustomerInvoiceEdits::mayOpen(auth()->user(), $invoice) && CustomerInvoiceEdits::on((int) $invoice->business_id),
             'revisions' => $this->revisionsOf($invoice),
             // وطلباتُ التصحيح الماليّ على الورقة — حين يُشعل صاحبُ النشاط الاعتمادَ الثنائيّ
             'corrections' => $this->correctionsOf($invoice),

@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\TillsAndPaidInvoices;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -54,6 +55,7 @@ use Tests\TestCase;
 class AFiftyPaidThroughPaymobIsCorrectedEndToEndTest extends TestCase
 {
     use RefreshDatabase;
+    use TurnsOnAccountingPolicies;
     use TillsAndPaidInvoices;
 
     private int $tx = 7700;
@@ -75,6 +77,9 @@ class AFiftyPaidThroughPaymobIsCorrectedEndToEndTest extends TestCase
             ]),
             '*' => Http::response(['detail' => 'not expected'], 500),
         ]);
+
+        // تصحيحُ الفواتير سياسةٌ محاسبيّة مطفأةٌ افتراضًا — يختبرها هذا الملفُّ مشغّلةً لمتاجره (`CustomerInvoiceEdits::POLICY`)
+        $this->turnOnPolicy(\App\Models\Business::pluck('id')->all(), \App\Support\CustomerInvoiceEdits::POLICY);
     }
 
     protected function tearDown(): void

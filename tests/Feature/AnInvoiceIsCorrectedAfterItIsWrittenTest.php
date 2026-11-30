@@ -20,6 +20,7 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\AccountingPolicies;
 use App\Support\Books;
 use App\Support\BooksPeriod;
 use App\Support\CustomerInvoiceEdits;
@@ -35,6 +36,7 @@ use App\Support\ReportingPeriod;
 use App\Support\StandaloneInvoiceSales;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -56,6 +58,7 @@ use Tests\TestCase;
 class AnInvoiceIsCorrectedAfterItIsWrittenTest extends TestCase
 {
     use RefreshDatabase;
+    use TurnsOnAccountingPolicies;
 
     private Business $shop;
 
@@ -88,6 +91,9 @@ class AnInvoiceIsCorrectedAfterItIsWrittenTest extends TestCase
         $this->ministry = Customer::create([
             'business_id' => $this->shop->id, 'name' => 'وزارة الثقافة', 'phone' => '91234567', 'allow_credit_sales' => true,
         ]);
+
+        // تصحيحُ الفواتير سياسةٌ محاسبيّة مطفأةٌ افتراضًا — يختبرها هذا الملفُّ مشغّلةً لمتاجره (`CustomerInvoiceEdits::POLICY`)
+        $this->turnOnPolicy(Business::pluck('id')->all(), CustomerInvoiceEdits::POLICY);
     }
 
     protected function tearDown(): void
@@ -983,7 +989,7 @@ class AnInvoiceIsCorrectedAfterItIsWrittenTest extends TestCase
         $this->assertSame(0, CustomerCreditNote::count());
     }
 
-    public function test_a_new_merchant_finds_the_corrections_and_their_permissions_with_no_setup(): void
+    public function test_a_new_merchant_finds_the_corrections_off_until_the_policy_is_on_and_then_needs_no_other_setup(): void
     {
         $fresh = Business::create(['name' => 'متجرٌ جديد', 'type' => 'عام', 'status' => 'نشط']);
         Ledger::seedChart($fresh->id);
@@ -994,9 +1000,88 @@ class AnInvoiceIsCorrectedAfterItIsWrittenTest extends TestCase
         ], $owner->id), $owner->id);
 
         $this->actingAs($owner);
+
+        // متجرٌ جديد: السياسةُ مطفأة (الموجز T) — لا زرّ، والحفظُ يُردّ بسببه، ولا مستند
+        $this->assertFalse($this->get(route('admin.customerInvoices.show', $invoice->id))->assertOk()->viewData('page')['props']['mayEdit']);
+        $this->edit($invoice, $this->withLine($invoice, ['quantity' => 2]))->assertSessionHasErrors();
+        $this->assertSame(0, CustomerDebitNote::where('business_id', $fresh->id)->count());
+
+        // ومشغّلةً لمتجره: يجد التصحيحَ وصلاحياتِه بلا ضبطٍ آخر
+        $this->turnOnPolicy($fresh->id, CustomerInvoiceEdits::POLICY);
         $this->assertTrue($this->get(route('admin.customerInvoices.show', $invoice->id))->assertOk()->viewData('page')['props']['mayEdit']);
         $this->get(route('admin.customerInvoices.edit', $invoice->id))->assertOk();
         $this->edit($invoice, $this->withLine($invoice, ['quantity' => 2]))->assertSessionHasNoErrors();
         $this->assertSame('DN-000001', CustomerDebitNote::where('business_id', $fresh->id)->sole()->number);
+    }
+    /* ═══ السياسةُ المحاسبيّة — مطفأةً كما كان، ومشغّلةً ثمّ مطفأةً لا يُمسّ ما صدر (الموجزان T وU) ═══ */
+
+    /** كلُّ ما يُقرأ من مال الفاتورة ومستنداتها — بالبيسة */
+    private function written(CustomerInvoice $invoice): array
+    {
+        return [
+            'invoice' => CustomerInvoice::whereKey($invoice->id)->first(['status', 'total', 'tax_total', 'revision'])->toArray(),
+            'items' => $invoice->fresh('items')->items->map(fn ($i) => [(float) $i->quantity, (float) $i->unit_price, (float) $i->line_total])->all(),
+            'debits' => CustomerDebitNote::where('customer_invoice_id', $invoice->id)->orderBy('id')->get(['number', 'amount', 'tax_amount', 'issued_at'])->toArray(),
+            'credits' => CustomerCreditNote::where('customer_invoice_id', $invoice->id)->orderBy('id')->get(['number', 'amount', 'tax_amount', 'issued_at'])->toArray(),
+            'revisions' => CustomerInvoiceRevision::where('customer_invoice_id', $invoice->id)->count(),
+            'entries' => JournalEntry::where('business_id', $this->shop->id)->count(),
+            'owed' => $invoice->fresh()->outstanding(),
+            'receivable' => round(Ledger::balance($this->shop->id, 'receivable'), 3),
+        ];
+    }
+
+    private function policy(bool $on): void
+    {
+        AccountingPolicies::set($this->shop->id, CustomerInvoiceEdits::POLICY, $on, $this->owner, true);
+    }
+
+    public function test_with_the_policy_off_nothing_is_edited_corrected_or_replaced_and_the_screen_says_why(): void
+    {
+        $this->policy(false);
+        $draft = CustomerInvoices::create($this->shop->id, $this->ministry, ['issued_at' => '2025-09-10'], [['description' => 'توريد', 'quantity' => 1, 'unit_price' => 100]], $this->owner->id);
+        $issued = $this->issued('2025-09-10', 2, 50);
+        $other = Customer::create(['business_id' => $this->shop->id, 'name' => 'عميلٌ آخر', 'phone' => '92222222', 'allow_credit_sales' => true]);
+
+        foreach ([$draft, $issued] as $invoice) {
+            $before = $this->written($invoice);
+            $this->assertFalse($this->get(route('admin.customerInvoices.show', $invoice->id))->assertOk()->viewData('page')['props']['mayEdit'], 'رُسم زرُّ التعديل والسياسةُ مطفأة');
+            $this->assertArrayHasKey('paused', CustomerInvoiceEdits::standing($invoice->fresh()));
+            $this->edit($invoice, $this->withLine($invoice, ['quantity' => 3]))->assertSessionHasErrors();
+            $this->assertSame($before, $this->written($invoice), 'عُدّلت فاتورةٌ والسياسةُ مطفأة');
+        }
+
+        $before = $this->written($issued);
+        $this->post(route('admin.customerInvoices.replace', $issued->id), ['customer_id' => $other->id, 'reason' => 'عميلٌ آخر'])->assertSessionHasErrors();
+        $this->assertSame($before, $this->written($issued));
+        $this->assertSame(0, CustomerInvoice::where('customer_id', $other->id)->count(), 'صدرت بديلةٌ والسياسةُ مطفأة');
+    }
+
+    public function test_what_was_issued_while_on_stays_as_issued_after_off_and_corrections_resume_when_on_again(): void
+    {
+        // قبل التشغيل: فاتورةٌ صدرت والسياسةُ مطفأة
+        $this->policy(false);
+        $invoice = $this->issued('2025-09-10', 1, 100);
+        $this->edit($invoice, $this->withLine($invoice, ['quantity' => 2]))->assertSessionHasErrors();
+        $this->assertSame(0, CustomerDebitNote::count());
+
+        // أثناءه: تُصحَّح الفاتورةُ نفسُها التي صدرت قبله
+        $this->policy(true);
+        $this->edit($invoice, $this->withLine($invoice, ['quantity' => 2]))->assertSessionHasNoErrors();
+        $this->assertSame('DN-000001', CustomerDebitNote::sole()->number);
+        $during = $this->written($invoice);
+
+        // بعد الإطفاء: ما صدر باقٍ كما صدر — لا يُعاد احتسابُه ولا يُعكس — ولا تصحيحَ جديد
+        $this->policy(false);
+        $this->assertSame($during, $this->written($invoice), 'تغيّر ما صدر والسياسةُ مشغّلةٌ حين أُطفئت');
+        $this->assertTrue(Receivables::reconcile($this->shop->id)['balanced']);
+        $this->edit($invoice, $this->withLine($invoice, ['quantity' => 3]))->assertSessionHasErrors();
+        $this->assertSame($during, $this->written($invoice));
+
+        // وتشغيلُها ثانيةً يُكمل من حيث وقف — والمستندُ الأوّل كما هو
+        $this->policy(true);
+        $this->edit($invoice, $this->withLine($invoice, ['quantity' => 3]))->assertSessionHasNoErrors();
+        $this->assertSame(['DN-000001', 'DN-000002'], CustomerDebitNote::orderBy('id')->pluck('number')->all());
+        $this->assertSame($during['debits'][0], $this->written($invoice)['debits'][0]);
+        $this->assertTrue(Receivables::reconcile($this->shop->id)['balanced']);
     }
 }

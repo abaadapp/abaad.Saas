@@ -523,6 +523,68 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $this->assertSame([100.0, 100.0], [(float) $vase->fresh()->quantity, (float) $rose->fresh()->quantity], 'عاد ما خرج مرّةً واحدة');
     }
 
+    /**
+     * وطلبُ واتساب بباقةٍ وسياسةُ المخزون مشغّلة: الإصدارُ في المعاملة نفسِها يُخرج مكوّنَ الباقة،
+     * فيُقفل مع الصنف في النداء الأوّل — قبل الزبون الجديد وقبل المتجر — لا بعدهما.
+     */
+    public function test_a_whatsapp_invoice_that_takes_stock_locks_its_recipe_components_before_its_new_customer(): void
+    {
+        $this->policyOn((int) $this->shop->id, 'invoice_stock', true, '2027-02-01');
+        $this->shop->forceFill(['site_slug' => 'shelves-wa2', 'customer_invoice_preparation_enabled' => true, 'customer_invoice_preparation_enabled_at' => now()->subDay()])->save();
+        MarketingSettings::save((int) $this->shop->id, 'website', ['store_on' => '1', 'store_pay_cod' => '1', 'store_delivery_fee' => '0']);
+        $rose = $this->product('وردة', 1);
+        $bunch = $this->product('باقة', 10);
+        RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $bunch->id, 'component_product_id' => $rose->id, 'quantity' => 4, 'wastage_percent' => 0]);
+        $branch = Branch::where('business_id', $this->shop->id)->firstOrFail();
+        $chat = WhatsAppChat::create(['business_id' => $this->shop->id, 'phone_number_id' => 'PN-1', 'source_mode' => 'own', 'customer_phone' => '96891234569']);
+        $session = WhatsAppOrderSession::create([
+            'business_id' => $this->shop->id, 'chat_id' => $chat->id, 'customer_phone' => '96891234569', 'state' => WhatsAppOrderSession::CONFIRMING,
+            'cart' => [['product_id' => $bunch->id, 'qty' => 1, 'addons' => []]],
+            'details' => ['fulfil' => 'pickup', 'branch_id' => $branch->id, 'name' => 'مريم', 'recipient_self' => true], 'total' => 10,
+        ]);
+        $first = null;
+        DB::listen(function (QueryExecuted $q) use (&$first) {
+            if ($first === null && str_starts_with(strtolower($q->sql), 'select "id" from "products"') && str_contains(strtolower($q->sql), 'order by "id"')) {
+                $first = array_map('intval', $q->bindings);
+            }
+        });
+
+        [$shelf, $shop, $seen] = $this->order(fn () => WhatsAppOrderCheckout::invoice($this->shop->fresh(), $session));
+        $write = $this->firstWrite($seen);
+
+        $this->assertNotNull($write, 'الضابط: لم يُكتب شيء');
+        $this->assertLessThan($write, $shelf, 'طلبُ واتساب كتب قبل أن يقفل الرفّ');
+        $this->assertLessThan($shop, $shelf, 'طلبُ واتساب مسّ المتجرَ قبل أن يقفل الرفّ');
+        $this->assertContains((int) $rose->id, $first ?? [], 'مكوّنُ الباقة يخرج بالإصدار ولم يُقفل في النداء الأوّل قبل الزبون والمتجر');
+        $this->assertSame([96.0, 100.0], [(float) $rose->fresh()->quantity, (float) $bunch->fresh()->quantity], 'خرج المكوّنُ مرّةً، لا الباقة');
+    }
+
+    /** وفاتورةُ الشاشة تُكتب وتُصدَر في خطوةٍ والسياسةُ مشغّلة: أوّلُ قفلٍ يحمل مكوّنَ الباقة — قبل أيّ كتابة */
+    public function test_an_invoice_written_and_issued_at_once_with_stock_locks_its_recipe_components_first(): void
+    {
+        $this->policyOn((int) $this->shop->id, 'invoice_stock', true, '2027-02-01');
+        $rose = $this->product('وردة', 1);
+        $bunch = $this->product('باقة', 10);
+        RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $bunch->id, 'component_product_id' => $rose->id, 'quantity' => 4, 'wastage_percent' => 0]);
+        $company = Customer::create(['language' => 'ar', 'business_id' => $this->shop->id, 'name' => 'شركة', 'phone' => '92222225', 'allow_credit_sales' => true, 'payment_terms_days' => 30]);
+        $first = null;
+        DB::listen(function (QueryExecuted $q) use (&$first) {
+            if ($first === null && str_starts_with(strtolower($q->sql), 'select "id" from "products"') && str_contains(strtolower($q->sql), 'order by "id"')) {
+                $first = array_map('intval', $q->bindings);
+            }
+        });
+
+        [$shelf, $shop, $seen] = $this->order(fn () => $this->post(route('admin.customerInvoices.store'), [
+            'customer_id' => $company->id, 'payment_method' => 'آجل', 'issued_at' => '2027-02-10', 'issue' => true,
+            'items' => [['product_id' => $bunch->id, 'description' => 'باقة', 'quantity' => 1, 'unit_price' => 10]],
+        ])->assertSessionHasNoErrors());
+
+        $this->assertLessThan($this->firstWrite($seen), $shelf, 'الفاتورةُ كتبت قبل أن تقفل الرفّ');
+        $this->assertLessThan($shop, $shelf, 'الفاتورةُ مسّت المتجرَ قبل أن تقفل الرفّ');
+        $this->assertContains((int) $rose->id, $first ?? [], 'مكوّنُ الباقة يخرج بالإصدار ولم يُقفل في القفل الأوّل');
+        $this->assertSame(96.0, (float) $rose->fresh()->quantity);
+    }
+
     /** وكلُّ من ينادي `lockShelves` في التطبيق له حالةٌ هنا — بابٌ جديدٌ يُناديه يُسأل عن ترتيبه */
     public function test_every_caller_has_its_case(): void
     {

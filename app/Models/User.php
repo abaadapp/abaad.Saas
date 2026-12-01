@@ -274,11 +274,15 @@ class User extends Authenticatable
 
         $manual = $this->permissions;
 
-        if (is_array($manual)) {
-            return in_array($action, $manual, true);
-        }
+        $granted = is_array($manual)
+            ? in_array($action, $manual, true)
+            : \App\Support\Permissions::allowsAction($this->role, $action);
 
-        return \App\Support\Permissions::allowsAction($this->role, $action);
+        /*
+         * وعمليّةٌ كانت تُفتح بقسمها قبل أن تُسمّى فعلًا تبقى لمن كان يفعلها —
+         * ما لم يحفظ صاحبُ النشاط صلاحياتِه بعد تسميتها (`Permissions::inheritsFromSections`).
+         */
+        return $granted || \App\Support\Permissions::inheritsFromSections($this, $action);
     }
 
     /** هل صلاحياته مخصَّصة يدويًّا أم موروثة من الدور؟ */

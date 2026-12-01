@@ -32,8 +32,8 @@ const expense = (over: Record<string, unknown> = {}) => ({
     ...over,
 });
 
-const panel = (expenses: ReturnType<typeof expense>[]) => (
-    <TrashPanel products={[]} expenses={expenses} customers={[]} trashedBranches={[]} windowDays={90} />
+const panel = (expenses: ReturnType<typeof expense>[], mayRestoreExpenses = true) => (
+    <TrashPanel products={[]} expenses={expenses} customers={[]} trashedBranches={[]} windowDays={90} mayRestoreExpenses={mayRestoreExpenses} />
 );
 
 describe('محذوفاتُ المصروفات', () => {
@@ -69,5 +69,15 @@ describe('محذوفاتُ المصروفات', () => {
         expect(within(dialog).getByText(/لم يُقيَّد هذا المصروف في الدفتر قطّ/)).toBeInTheDocument();
         expect(within(dialog).getByLabelText(/بتاريخ المصروف \(2026-09-10\)/)).toBeDisabled();
         expect(within(dialog).queryByLabelText(/بتاريخ الحذف/)).not.toBeInTheDocument();
+    });
+
+    // ومن لا يملك «حذف مصروف واستعادته» يقرأ المحذوفات ولا يُرسم له استعادةٌ ولا محو (#294)
+    it('بلا الفعل: لا استعادة ولا محو — والمصروفُ يُقرأ', () => {
+        render(panel([expense({ id: 1, reference: 'EXP-1', kept: false })], false));
+
+        expect(screen.getByText('EXP-1')).toBeInTheDocument();
+        expect(screen.queryByTestId('trash-expense-actions')).toBeNull();
+        expect(screen.queryByRole('button', { name: /استعادة/ })).toBeNull();
+        expect(screen.queryByRole('button', { name: /محو نهائي/ })).toBeNull();
     });
 });

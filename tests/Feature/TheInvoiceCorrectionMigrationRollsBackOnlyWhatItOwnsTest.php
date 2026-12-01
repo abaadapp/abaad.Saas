@@ -27,6 +27,8 @@ use Tests\TestCase;
  *   - و`customer_credit_notes.items` تُسقطه بالمرآة مع هجرة السلسلة: لا يُسقط إن كانت
  *     السلسلةُ قائمة (هو لها)، ولا إن حمل إشعارٌ بنودًا.
  *   - وفيها مستندٌ وُلد من تصحيح: تُردّ ولا يتغيّر شيء.
+ *   - وفاتورةٌ حلّت محلَّ أخرى، أو عدّادُ تعديلٍ تحرّك — كلٌّ وحدَه بلا سجلّ تعديل: تُردّ
+ *     ويُقرأ الشاهدُ بعدها كما كُتب.
  *   - و`up()` فوق فواتيرَ وبنودٍ وإشعاراتٍ وتوزيعاتِ تحصيلٍ قائمة لا يمسّ صفًّا ولا عمودًا
  *     قديمًا — على SQLite كان إضافةُ القيد الأجنبيّ يعيد بناءَ الجدول فيحذفها بالتتابع.
  */
@@ -140,6 +142,71 @@ class TheInvoiceCorrectionMigrationRollsBackOnlyWhatItOwnsTest extends TestCase
             $this->assertSame($shape, $this->shape());
             $this->assertSame(1, DB::table('customer_debit_notes')->count());
             $this->assertSame($revision, DB::table('customer_invoice_revisions')->count());
+        });
+    }
+
+    /** شاهدُ العدّاد: غيرُ الصفر الافتراضيّ — يُكتب صريحًا ويُقرأ بعد الردّ */
+    private const REVISION_WITNESS = 7;
+
+    /** فاتورتان في متجرٍ واحد — بلا سجلِّ تعديلٍ ولا إشعارٍ يردّ التراجعَ قبل العمود المفحوص */
+    private function invoices(): array
+    {
+        $shop = Business::create(['name' => 'متجر الاستبدال', 'type' => 'عام', 'status' => 'نشط']);
+        $customer = Customer::create(['business_id' => $shop->id, 'name' => 'عميل', 'language' => 'ar']);
+
+        return collect(['CINV-1', 'CINV-2'])->map(fn (string $number) => CustomerInvoice::create([
+            'business_id' => $shop->id, 'customer_id' => $customer->id, 'number' => $number, 'status' => CustomerInvoice::ISSUED,
+            'issued_at' => now()->toDateString(), 'due_at' => now()->toDateString(), 'subtotal' => 10, 'tax_total' => 0, 'total' => 10,
+        ])->id)->all();
+    }
+
+    /** ولا شيءَ غيرُ العمود المفحوص يردّ التراجع — فالردُّ له وحده */
+    private function onlyTheColumnStandsInTheWay(): void
+    {
+        $this->assertSame(0, DB::table('customer_debit_notes')->count() + DB::table('customer_invoice_revisions')->count()
+            + DB::table('customer_credit_notes')->whereNotNull('revision_id')->count());
+    }
+
+    private function refuses(string $because): void
+    {
+        $shape = $this->shape();
+        try {
+            $this->migration()->down();
+            $this->fail('تراجعت فأسقطت عمودًا فيه قيمة');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString($because, $e->getMessage());
+            $this->assertStringContainsString('بالكود وحده', $e->getMessage());
+        }
+        $this->assertSame($shape, $this->shape());
+    }
+
+    public function test_an_invoice_that_replaced_another_refuses_and_keeps_its_link(): void
+    {
+        $this->alone(function () {
+            [$cancelled, $replacement] = $this->invoices();
+            DB::table('customer_invoices')->where('id', $replacement)->update(['replaces_invoice_id' => $cancelled]);
+            $this->assertSame($cancelled, (int) DB::table('customer_invoices')->where('id', $replacement)->value('replaces_invoice_id'), 'لم يُكتب الشاهد');
+            $this->assertSame(0, DB::table('customer_invoices')->where('revision', '<>', 0)->count(), 'العدّادُ تحرّك — فلا يُعرف أيُّ الحارسين ردّ');
+            $this->onlyTheColumnStandsInTheWay();
+
+            $this->refuses('حلّت محلَّ');
+
+            $this->assertSame($cancelled, (int) DB::table('customer_invoices')->where('id', $replacement)->value('replaces_invoice_id'), 'مُحيت صلةُ البديلة بأصلها');
+        });
+    }
+
+    public function test_an_invoice_whose_revision_moved_refuses_and_keeps_its_counter(): void
+    {
+        $this->alone(function () {
+            [$edited] = $this->invoices();
+            DB::table('customer_invoices')->where('id', $edited)->update(['revision' => self::REVISION_WITNESS]);
+            $this->assertSame(self::REVISION_WITNESS, (int) DB::table('customer_invoices')->where('id', $edited)->value('revision'), 'لم يُكتب الشاهد');
+            $this->assertSame(0, DB::table('customer_invoices')->whereNotNull('replaces_invoice_id')->count(), 'فاتورةٌ بديلة — فلا يُعرف أيُّ الحارسين ردّ');
+            $this->onlyTheColumnStandsInTheWay();
+
+            $this->refuses('عدّادَ تعديلاتها');
+
+            $this->assertSame(self::REVISION_WITNESS, (int) DB::table('customer_invoices')->where('id', $edited)->value('revision'), 'مُحي عدّادُ التعديل');
         });
     }
 

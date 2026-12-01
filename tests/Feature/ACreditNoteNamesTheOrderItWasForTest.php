@@ -162,6 +162,8 @@ class ACreditNoteNamesTheOrderItWasForTest extends TestCase
             // ونقاطُ العميل ومستحقّاتُ البوتيكات — لا يمسّها الربطُ ولا الإلغاءُ المرفوض
             [(int) DB::table('customers')->where('id', $this->company->id)->value('points'), DB::table('point_transactions')->where('business_id', $this->shop->id)->count()],
             array_map(fn (string $t) => DB::table($t)->count(), ['boutique_component_dues', 'boutique_returns', 'boutique_return_recoveries', 'boutique_credit_offsets', 'boutique_settlements']),
+            // وإعداداتُ المتجر كلُّها — ومنها مفاتيحُ سياساته المحاسبيّة: لا تشغّل التسميةُ شيئًا ولا تطفئه
+            DB::table('settings')->where('business_id', $this->shop->id)->orderBy('key')->pluck('value', 'key')->all(),
         ];
     }
 

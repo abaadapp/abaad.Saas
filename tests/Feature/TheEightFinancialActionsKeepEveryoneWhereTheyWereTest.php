@@ -438,4 +438,29 @@ class TheEightFinancialActionsKeepEveryoneWhereTheyWereTest extends TestCase
         $this->assertTrue(Permissions::mayTouch($lead, $accountant));
         $this->assertTrue(Permissions::mayAssignRole($lead, 'accountant'));
     }
+
+    public function test_the_migration_never_drops_a_saved_version_and_rolls_an_empty_column_back_and_forth(): void
+    {
+        $migration = require database_path('migrations/2026_12_11_090000_a_staff_list_remembers_the_actions_it_was_saved_with.php');
+        $saved = $this->user('accountant', [...Permissions::SECTIONS]);
+        $saved->forceFill(['permissions_known' => Permissions::ACTIONS_VERSION])->save();
+        $before = \Illuminate\Support\Facades\DB::table('users')->orderBy('id')->get()->map(fn ($r) => (array) $r)->all();
+
+        // قائمةٌ حُفظت بنسختها: إسقاطُ العمود يعيدها «كما كانت» فترث ما نُزع — فيُردّ
+        try {
+            $migration->down();
+            $this->fail('أُسقط عمودُ النسخة وفيه قائمةٌ محفوظة');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('أرجِع الكود وحده', $e->getMessage());
+        }
+        $this->assertSame($before, \Illuminate\Support\Facades\DB::table('users')->orderBy('id')->get()->map(fn ($r) => (array) $r)->all(), 'تغيّر صفٌّ برفض');
+        $this->assertFalse($saved->fresh()->may(Permissions::BOOKS_CLOSE), 'ورثت القائمةُ المحفوظة بعد الرفض');
+
+        // وفارغًا يُسقط ويعود كما كان
+        \Illuminate\Support\Facades\DB::table('users')->update(['permissions_known' => null]);
+        $migration->down();
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('users', 'permissions_known'));
+        $migration->up();
+        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('users', 'permissions_known'));
+    }
 }

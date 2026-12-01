@@ -218,7 +218,8 @@ class PurchaseOrderController extends Controller
             'can' => [
                 'receive' => (bool) $user?->may(Permissions::RECEIPT_CREATE)
                     && ! in_array($po->status, [PurchaseOrders::RECEIVED, 'ملغي'], true),
-                'delete' => $notes->isEmpty() && $invoices->isEmpty(),
+                // والحذفُ فعلٌ باسمه (`may:purchase.delete`) — فلا يُرسم لمن يردّه البابُ
+                'delete' => $notes->isEmpty() && $invoices->isEmpty() && (bool) $user?->may(Permissions::PURCHASE_DELETE),
             ],
             /*
              * والورقةُ إلى جانب تفاصيلها — HTML لا PDF.

@@ -26,7 +26,7 @@ export interface PermissionGroupDef {
 export const PERMISSION_GROUPS: PermissionGroupDef[] = [
     { id: 'overview', title: 'لوحة التحكم والتقارير', keys: ['dashboard', 'reports'] },
     { id: 'customers', title: 'العملاء', keys: ['customers', 'credit.override', 'customer.block_override', 'customerPoints.adjust'] },
-    { id: 'stock', title: 'المنتجات والمخزون', keys: ['products', 'inventory'] },
+    { id: 'stock', title: 'المنتجات والمخزون', keys: ['products', 'inventory', 'stock.adjust', 'stock.count'] },
     { id: 'sales', title: 'المبيعات ونقطة البيع', keys: ['orders', 'pos', 'order.edit', 'pos.movement'] },
     {
         id: 'invoices',
@@ -34,7 +34,14 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
         keys: [
             'customerInvoice.issue',
             'customerInvoice.cancel',
+            'customerInvoice.editDraft',
+            'customerInvoice.editIssued',
+            'customerInvoice.editPaid',
+            'customerInvoice.correctPeriod',
+            'customerInvoice.history',
+            'financialCorrection.approve',
             'customerCreditNote.create',
+            'customerCreditNote.link',
             'customerPayment.create',
             'customerPayment.cancel',
             'paymentLink.create',
@@ -56,6 +63,7 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
             'invoice.reject',
             'invoice.override',
             'invoice.pay',
+            'purchase.delete',
         ],
     },
     { id: 'staff', title: 'الرواتب والموظفون', keys: ['employees', 'payroll.view', 'payroll.approve', 'payroll.pay'] },
@@ -69,7 +77,7 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
         title: 'التسويق والموقع الإلكتروني',
         keys: ['marketing', 'website', 'website.configure', 'order.websiteNotify'],
     },
-    { id: 'settings', title: 'الإعدادات والتطبيقات التكاملية', keys: ['settings', 'integrations', 'business.export'] },
+    { id: 'settings', title: 'الإعدادات والتطبيقات التكاملية', keys: ['settings', 'integrations', 'books.close', 'business.export', 'accountingPolicy.toggle'] },
     {
         id: 'transfers',
         title: 'تحويلات الفروع والتزويد',
@@ -84,7 +92,11 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
             'supply.create',
         ],
     },
-    { id: 'money', title: 'المصاريف والعمليات المالية', keys: ['finance', 'expenses', 'attachment.view'] },
+    {
+        id: 'money',
+        title: 'المصاريف والعمليات المالية',
+        keys: ['finance', 'expenses', 'journal.reverse', 'bank.reconcile', 'paymob.settle', 'expense.delete', 'attachment.view', 'boutique.movements', 'boutique.invoiceMoney', 'boutique.holds', 'boutique.agreements'],
+    },
 ];
 
 /** ما أرسله الخادم ولم تذكره مجموعة */

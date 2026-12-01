@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
-import { FileText, MessageCircle, Paperclip, Trash2, Undo2 } from 'lucide-react';
+import { FileText, MessageCircle, Paperclip, Pencil, Trash2, Undo2 } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import DocumentMeta from '@/Components/DocumentMeta';
@@ -8,8 +8,11 @@ import DocumentPanel, { DocumentAside } from '@/Components/DocumentPanel';
 import SmartLink from '@/Components/SmartLink';
 import PaidLinkCollectionCard, { OrderLinks, type PaidCollection } from '@/Components/PaidLinkCollection';
 import PaymentLinksCard, { invoiceLinkView, InvoicePaymentLink, PaymentLinkRetry, type PaymentLinkFailure, type PaymentLinksPanel } from '@/Components/PaymentLinks';
+import { type BoutiqueShare, BoutiqueSharesCard } from './partials/BoutiqueLine';
 import PreparationPanel, { type PreparationPanelData } from './partials/PreparationPanel';
 import InvoiceLoyaltyPanel, { type InvoiceLoyaltyData } from './partials/InvoiceLoyaltyPanel';
+import InvoiceRevisions, { type InvoiceRevision } from './partials/InvoiceRevisions';
+import CorrectionRequests, { type CorrectionRequest } from './partials/CorrectionRequests';
 import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
 import { Input } from '@/Components/ui/input';
@@ -70,7 +73,80 @@ interface Invoice {
         line_total: number;
     }[];
     payments: { id: number; number: string; amount: number; method: string; at: string | null }[];
-    credit_notes: { id: number; number: string; amount: number; reason: string | null; at: string | null }[];
+    credit_notes: CreditNoteRow[];
+    /** الإشعاراتُ المدينة — زياداتٌ على الفاتورة كما صدرت، كلٌّ بمستنده */
+    debit_notes?: { id: number; number: string; amount: number; reason: string | null; at: string | null; revision?: number | null }[];
+    debited?: number;
+    /** ما على الورقة بعد مستندات تصحيحها — و`total` إجماليُّها كما صدرت */
+    effective_total?: number;
+    /** الفاتورةُ التي حلّت هذه محلَّها، والتي حلّت محلَّ هذه */
+    replaces?: { id: number; number: string | null } | null;
+    replaced_by?: { id: number; number: string | null; status: string }[];
+    /**
+     * الطلباتُ التي يُسمّى بها إشعارٌ وما بقي من كلٍّ منها (`CreditNoteOrders::choices`).
+     * فارغةٌ لورقةٍ لا تجمع طلبات.
+     */
+    link_orders?: LinkOrder[];
+    /**
+     * بنودُ الإرجاع لورقةٍ لها أثرٌ في الولاء — إرجاعُها يسمّي بنودَه وكميّاتِها
+     * (`CustomerInvoices::returnLines`). و`null` لغيرها.
+     */
+    return_lines?: ReturnLine[] | null;
+}
+
+interface ReturnLine {
+    key: string;
+    description: string;
+    quantity: number;
+    /** ما بقي منه بعد إرجاعاتٍ سبقت */
+    left: number;
+    line_total: number;
+    tax_amount: number;
+    /** سببٌ لا يُرجَع البندُ معه بإشعار (قطعةُ بوتيك من طلب) — من الخادم */
+    refused?: string | null;
+}
+
+/**
+ * ما يُردّ من بنودٍ بكميّاتها — بقاعدة الخادم نفسِها (`CustomerInvoices::returnLines`):
+ * نصيبُ «كلِّ ما رُدّ حتى الآن» من إجماليّ البند وضريبته ناقصًا نصيبَ ما قبله، والأخيرُ
+ * يأخذ ما بقي بالضبط. للعرض وحده — والخادمُ يحسبه ثانيةً عند الإصدار.
+ */
+export function returnTotals(lines: ReturnLine[], qty: Record<string, string>): { amount: number; tax: number } {
+    let amount = 0;
+    let tax = 0;
+    for (const l of lines) {
+        const q = Math.min(Number(qty[l.key] ?? 0) || 0, l.left);
+        // وبندٌ يردّه الخادم لا يُحسب في المعاينة ولا يُرسل
+        if (l.refused || q <= 0 || l.quantity <= 0) continue;
+        const before = round3(l.quantity - l.left);
+        const after = round3(before + q);
+        const upTo = (v: number, cum: number) => (Math.abs(cum - l.quantity) < 0.0005 ? round3(v) : round3((v * cum) / l.quantity));
+        amount += round3(upTo(l.line_total, after) - upTo(l.line_total, before));
+        tax += round3(upTo(l.tax_amount, after) - upTo(l.tax_amount, before));
+    }
+    return { amount: round3(amount), tax: round3(tax) };
+}
+
+interface CreditNoteRow {
+    id: number;
+    number: string;
+    amount: number;
+    reason: string | null;
+    at: string | null;
+    /** التصحيحُ الذي وُلد منه — إن وُلد من تصحيح الفاتورة (#195) */
+    revision?: number | null;
+    /** يدويٌّ — يُسمّى طلبُه إن لم يُسمَّ. وإشعارُ إلغاء الطلب طلبُه معروف */
+    manual?: boolean;
+    /** الطلبُ الذي سُمّي عنه، ومن سمّاه ومتى — ولماذا إن سُمّي بعد الإصدار */
+    order?: { number: string | null; by: string | null; at: string | null; reason: string | null } | null;
+}
+
+interface LinkOrder {
+    id: number;
+    number: string;
+    /** ما بقي من الطلب لإشعاراتٍ تُسمّى عنه */
+    room: number;
+    room_tax: number;
 }
 
 /**
@@ -90,14 +166,48 @@ interface May {
     issue: boolean;
     cancel: boolean;
     credit_note: boolean;
+    /** تسميةُ طلبِ إشعارٍ سابق — `customerCreditNote.link`، فعلٌ غيرُ الإصدار */
+    credit_note_link?: boolean;
     pay: boolean;
     /** طلبُ الدفع برابط — `paymentLink.create`، لا «المالية» */
     payment_link?: boolean;
 }
 
+/** قطعةُ بوتيكٍ باقيةٌ في الفاتورة — يُسأل عنها إشعارُ الدائن */
+interface BoutiquePiece {
+    /** «i12» صنفٌ منفرد، و«p34» قطعةٌ داخل باقة */
+    key: string;
+    item_id: number;
+    name: string;
+    boutique: string;
+    left: number;
+    /** ما تحمّله العميل عن الواحدة في هذه الورقة — يُقترح به مبلغُ الإشعار */
+    each: number;
+    /** حملتها ورقةُ تسوية */
+    on_sheet: boolean;
+    /** قطعةٌ داخل باقةٍ أو إضافة — يُسأل: عادت أم لا، ولا يُقترح بها مبلغ */
+    piece?: boolean;
+    parent?: string | null;
+}
+
+/** قطعٌ سُئل عنها بإشعارٍ ولم يُعرف أعادت — يُقال حالُها بعدُ */
+interface WaitingPiece {
+    id: number;
+    name: string;
+    parent: string;
+    boutique: string;
+    left: number;
+}
+
+interface PieceBack {
+    quantity?: string;
+    sellable?: string;
+    damaged?: string;
+}
+
 /** فاتورةُ عميل — بنودُها وتحصيلاتُها وما بقي منها */
 export default function CustomerInvoiceShow() {
-    const { invoice, may, bank_accounts, methods, bank_methods, paper, paymentLinks, paymentLinkFailure, preparation, loyalty, collection, mayOpenReceipts, context, flash } =
+    const { invoice, may, bank_accounts, methods, bank_methods, paper, paymentLinks, paymentLinkFailure, preparation, loyalty, collection, mayOpenReceipts, mayEdit, revisions, corrections, context, flash, boutiquePieces = [], boutiqueShares = [], boutiqueWaiting = [] } =
         usePage<
             PageProps<{
                 invoice: Invoice;
@@ -121,6 +231,18 @@ export default function CustomerInvoiceShow() {
                 collection?: PaidCollection | null;
                 /** سندُ القبض صفحةُ «المالية» — رابطُه لمن يفتحها */
                 mayOpenReceipts?: boolean;
+                /** تعديلُ الورقة بحالها — `CustomerInvoiceEdits::mayOpen` */
+                mayEdit?: boolean;
+                /** سجلُّ تعديلاتها — و`null` لمن لا يُمنح قراءته */
+                revisions?: InvoiceRevision[] | null;
+                /** طلباتُ التصحيح الماليّ عليها — لمقدّمها ولمن يعتمد ولمن يقرأ السجلّ */
+                corrections?: CorrectionRequest[];
+                /** قطعُ البوتيكات الباقيةُ فيها — لإشعار الدائن، بلا مال (`BoutiqueInvoiceDues::pieces`) */
+                boutiquePieces?: BoutiquePiece[];
+                /** أنصبةُ البوتيكات — فارغةٌ لمن لا يقرأ مالَها (`BoutiqueAccess`) */
+                boutiqueShares?: BoutiqueShare[];
+                /** قطعُ باقاتٍ لم يُتحقَّق منها — لمن يكتب الإشعار */
+                boutiqueWaiting?: WaitingPiece[];
             }>
         >().props;
     const t = useTranslate();
@@ -159,9 +281,24 @@ export default function CustomerInvoiceShow() {
         <AdminLayout title={label}>
             <PageHeader
                 title={label}
-                subtitle={`${invoice.customer} — ${invoice.state}`}
+                subtitle={`${invoice.customer} — ${t(invoice.state)}`}
                 actions={
                     <>
+                        {/*
+                            «تعديل الفاتورة» للمسودّة و«تصحيح الفاتورة» لما صدر —
+                            لمن يملك الفعلَ بحال الورقة. والصادرةُ لا تُعاد كتابتُها:
+                            تصحيحُها مستندٌ مستقلّ. والخادمُ يسأل السؤالَ نفسَه.
+                        */}
+                        {mayEdit && (
+                            <Button
+                                variant="outline"
+                                data-testid="edit-invoice"
+                                onClick={() => router.visit(route('admin.customerInvoices.edit', invoice.id))}
+                            >
+                                <Pencil />
+                                {invoice.status === 'مسودة' ? t('تعديل الفاتورة') : t('تصحيح خطأ في الفاتورة')}
+                            </Button>
+                        )}
                         {invoice.status === 'مسودة' && may.issue && (
                             <Button disabled={issue.processing} onClick={() => issue.post(`/admin/customer-invoices/${invoice.id}/issue`, { preserveScroll: true })}>
                                 {t('إصدار الفاتورة')}
@@ -236,6 +373,29 @@ export default function CustomerInvoiceShow() {
                 </Card>
             )}
 
+            {/* والاستبدالُ لعميلٍ آخر طريقٌ يُقرأ في الورقتين — لا إلغاءٌ بلا أثر */}
+            {(invoice.replaces || (invoice.replaced_by ?? []).length > 0) && (
+                <Card className="mb-4 p-3 text-[13px] text-[#4b4b4b]" data-testid="invoice-replacement">
+                    {invoice.replaces && (
+                        <p>
+                            {t('حلّت محلّ الفاتورة الملغاة')}{' '}
+                            <SmartLink routeName="admin.customerInvoices.show" href={route('admin.customerInvoices.show', invoice.replaces.id)} className="font-mono text-[#6d28d9] hover:underline">
+                                {invoice.replaces.number ?? `#${invoice.replaces.id}`}
+                            </SmartLink>
+                        </p>
+                    )}
+                    {(invoice.replaced_by ?? []).map((r) => (
+                        <p key={r.id}>
+                            {t('بديلتها')}{' '}
+                            <SmartLink routeName="admin.customerInvoices.show" href={route('admin.customerInvoices.show', r.id)} className="font-mono text-[#6d28d9] hover:underline">
+                                {r.number ?? `${t('مسودة')} #${r.id}`}
+                            </SmartLink>{' '}
+                            — {t(r.status)}
+                        </p>
+                    ))}
+                </Card>
+            )}
+
             {paying && (
                 <PayForm
                     invoice={invoice}
@@ -245,7 +405,7 @@ export default function CustomerInvoiceShow() {
                     onDone={() => setPaying(false)}
                 />
             )}
-            {crediting && <CreditNoteForm invoice={invoice} onDone={() => setCrediting(false)} />}
+            {crediting && <CreditNoteForm invoice={invoice} pieces={boutiquePieces} onDone={() => setCrediting(false)} />}
 
             {/* فُتحت من «المبيعات» على تحصيلٍ عبر رابط دفع: مبلغُه عند Paymob ويومُه ومرجعُه وسندُه */}
             {collection && (
@@ -265,7 +425,7 @@ export default function CustomerInvoiceShow() {
                     {/* ما يُعرَف به المستند في نظرة — والمالُ وحده في كتلته */}
                     <DocumentMeta
                         cells={[
-                            { label: 'الحالة', value: invoice.state },
+                            { label: 'الحالة', value: t(invoice.state) },
                             { label: 'الجهة', value: invoice.customer },
                             invoice.issued_at ? { label: 'تاريخ الإصدار', value: invoice.issued_at, ltr: true } : null,
                             invoice.due_at ? { label: 'الاستحقاق', value: invoice.due_at, ltr: true } : null,
@@ -366,10 +526,22 @@ export default function CustomerInvoiceShow() {
                             )}
                             {invoice.tax_total > 0 && <Row label={t('الضريبة')} value={m(invoice.tax_total)} />}
                             <Row label={t('الإجمالي')} value={m(invoice.total)} strong />
+                            {/*
+                                والإجماليُّ إجماليُّ الفاتورة كما صدرت — لا يتغيّر بتصحيح.
+                                وما صحّحته المستنداتُ سطرٌ تحته: المطلوبُ بعدها.
+                            */}
+                            {invoice.effective_total !== undefined && Math.abs(invoice.effective_total - invoice.total) >= 0.0005 && (
+                                <Row label={t('المطلوب بعد مستندات التصحيح')} value={m(invoice.effective_total)} strong />
+                            )}
                             <Row label={t('المسدَّد')} value={m(invoice.paid)} />
                             <Row label={t('الباقي')} value={m(invoice.outstanding)} strong />
                         </dl>
                     </Card>
+
+                    {/* سجلُّ تعديلات الورقة — لمن يُمنح قراءته وحده */}
+                    {/* طلباتُ التصحيح بانتظار شخصٍ ثانٍ وما قُرّر فيها — `FinancialCorrections` */}
+                    <CorrectionRequests requests={corrections ?? []} m={m} />
+                    {revisions && <InvoiceRevisions revisions={revisions} m={m} />}
 
                     {/*
                         والسطرُ يفتح سندَه.
@@ -431,22 +603,66 @@ export default function CustomerInvoiceShow() {
                     {/* ونقاطُ الولاء على سدادها برابط — لمن تُكسب على فاتورته وحده */}
                     {loyalty && <InvoiceLoyaltyPanel loyalty={loyalty} />}
 
-                    {invoice.credit_notes.length > 0 && (
-                        <Card className="p-4">
-                            <h3 className="mb-2 text-[13px] font-bold">{t('إشعارات دائن')}</h3>
-                            {invoice.credit_notes.map((n) => (
+                    {/* ونصيبُ البوتيكات في بنودها — لمن يقرأ مالَها، ولا يُطبع */}
+                    <BoutiqueSharesCard shares={boutiqueShares} currency={context!.currency} />
+                    <WaitingPiecesCard invoiceId={invoice.id} pieces={boutiqueWaiting} />
+
+                    {(invoice.debit_notes ?? []).length > 0 && (
+                        <Card className="p-4" data-testid="invoice-debit-notes">
+                            <h3 className="mb-2 text-[13px] font-bold">{t('إشعارات مدينة')}</h3>
+                            {(invoice.debit_notes ?? []).map((n) => (
                                 <SmartLink
                                     key={n.id}
-                                    routeName="admin.customerInvoices.creditNotes.show"
-                                    href={route('admin.customerInvoices.creditNotes.show', n.id)}
+                                    routeName="admin.customerInvoices.debitNotes.show"
+                                    href={route('admin.customerInvoices.debitNotes.show', n.id)}
                                     className="flex justify-between gap-3 border-t border-[var(--ui-border,#e8e8e8)] py-2 text-[13px] hover:bg-[#fafafa]"
                                 >
                                     <span className="min-w-0 truncate text-[#6d28d9]">
                                         {n.number}
                                         {n.reason ? ` — ${n.reason}` : ''}
                                     </span>
-                                    <span className="tabular-nums">{m(n.amount)}</span>
+                                    <span className="tabular-nums">+{m(n.amount)}</span>
                                 </SmartLink>
+                            ))}
+                        </Card>
+                    )}
+
+                    {invoice.credit_notes.length > 0 && (
+                        <Card className="p-4">
+                            <h3 className="mb-2 text-[13px] font-bold">{t('إشعارات دائن')}</h3>
+                            {invoice.credit_notes.map((n) => (
+                                <div key={n.id} className="border-t border-[var(--ui-border,#e8e8e8)] py-2 text-[13px]">
+                                    <SmartLink
+                                        routeName="admin.customerInvoices.creditNotes.show"
+                                        href={route('admin.customerInvoices.creditNotes.show', n.id)}
+                                        className="flex justify-between gap-3 hover:bg-[#fafafa]"
+                                    >
+                                        <span className="min-w-0 truncate text-[#6d28d9]">
+                                            {n.number}
+                                            {n.reason ? ` — ${n.reason}` : ''}
+                                        </span>
+                                        <span className="tabular-nums">{m(n.amount)}</span>
+                                    </SmartLink>
+                                    {/*
+                                        والطلبُ الذي كان عنه الإشعار — فلا يمنع إلغاءَ غيره
+                                        (`BilledOrderCancel`). وإشعارٌ يدويٌّ لم يُسمَّ على ورقةٍ
+                                        تجمع طلبات يُسمّى بعد التحقّق، لمن يملك إصدارَه.
+                                    */}
+                                    {n.order ? (
+                                        <p className="mt-1 text-[12px] text-[#6b7280]" data-testid={`credit-note-order-${n.id}`}>
+                                            {t('عن الطلب')} {n.order.number}
+                                            {n.order.by ? ` — ${n.order.by}` : ''}
+                                            {n.order.at ? ` · ${n.order.at}` : ''}
+                                            {n.order.reason ? ` · ${n.order.reason}` : ''}
+                                        </p>
+                                    ) : (
+                                        n.manual &&
+                                        may.credit_note_link &&
+                                        (invoice.link_orders ?? []).length > 0 && (
+                                            <NameCreditNoteOrder note={n} orders={invoice.link_orders ?? []} />
+                                        )
+                                    )}
+                                </div>
                             ))}
                         </Card>
                     )}
@@ -804,7 +1020,7 @@ export function PayForm({
  * على التاجر في الإقرار — يدفع عن بضاعةٍ رجعت إليه. وتبقى قابلةً للكتابة:
  * ما رُدّ قد يكون بندًا معفًى.
  */
-function CreditNoteForm({ invoice, onDone }: { invoice: Invoice; onDone: () => void }) {
+function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces: BoutiquePiece[]; onDone: () => void }) {
     const t = useTranslate();
     const { context } = usePage<PageProps>().props;
     const m = (v: number) => money(v, context!.currency);
@@ -812,6 +1028,9 @@ function CreditNoteForm({ invoice, onDone }: { invoice: Invoice; onDone: () => v
     /* ولا يتجاوز الإشعارُ ما بقي من قيمة الورقة بعد إشعاراتٍ سبقته */
     const cap = creditRoom(invoice);
     const share = invoice.total > 0 ? invoice.tax_total / invoice.total : 0;
+
+    /* والضريبةُ تتبع المبلغ ما لم تُكتب بيد — فمن غيّرها يملكها */
+    const [touched, setTouched] = useState(false);
 
     /*
      * وسببُ الإشعار يُختار ولا يُفترض (`CustomerCreditNote::BASES`): تصحيحُ خطأٍ
@@ -825,11 +1044,43 @@ function CreditNoteForm({ invoice, onDone }: { invoice: Invoice; onDone: () => v
         reason: '',
         basis: '',
         token,
+        order_id: '',
+        // ومن قطع البوتيك كم رُدّ من كلٍّ — للإرجاع وحده، بمفتاح القطعة (بندٌ أو قطعةُ باقة)
+        ...(pieces.length > 0 ? { pieces: {} as Record<string, PieceBack> } : {}),
     });
+    const back = (form.data.pieces ?? {}) as Record<string, PieceBack>;
+    /* ومبلغُ ما رُدّ يُقترح من الورقة ما لم يُكتب المبلغُ بيد */
+    const [typed, setTyped] = useState(false);
+    const setPiece = (id: string, part: Partial<PieceBack>) =>
+        form.setData((d) => {
+            const next = { ...((d.pieces ?? {}) as Record<string, PieceBack>), [id]: { ...back[id], ...part } };
+            // والمبلغُ يُقترح من الأصناف المنفردة وحدها: قطعةُ الباقة ثمنُها ليس ما دفعه العميل
+            const value = round3(pieces.reduce((sum, p) => sum + p.each * (Number(next[p.key]?.quantity) || 0), 0));
 
-    /* والضريبةُ تتبع المبلغ ما لم تُكتب بيد — فمن غيّرها يملكها */
-    const [touched, setTouched] = useState(false);
+            return {
+                ...d,
+                pieces: next,
+                ...(typed || value <= 0 ? {} : { amount: String(Math.min(cap, value)), ...(touched ? {} : { tax_amount: String(round3(Math.min(cap, value) * share)) }) }),
+            };
+        });
+
+    /*
+     * وإشعارُ الإرجاع يسمّي طلبَه إن شاء — على ورقةٍ تجمع طلبات (`CreditNoteOrders`).
+     * فلا يمنع إلغاءَ طلباتها الأخرى. وغيرُ الإرجاع لا يُسمّي طلبًا.
+     */
+    const orders = invoice.link_orders ?? [];
+    const naming = form.data.basis === 'return' && orders.length > 0;
+
+    /*
+     * وإرجاعٌ على ورقةٍ لها نقاط ولاء يسمّي بنودَه وكميّاتِها (قرارُ المالك): يُحسب مبلغُه
+     * وضريبتُه منها، فلا يُكتبان بيد — والخادمُ يحسبهما ثانيةً ويردّ ما يتجاوز ما بقي.
+     */
+    const returnable = invoice.return_lines ?? [];
+    const byLines = form.data.basis === 'return' && returnable.length > 0;
+    const [qty, setQty] = useState<Record<string, string>>({});
+    const preview = returnTotals(returnable, qty);
     const setAmount = (value: string) => {
+        setTyped(true);
         const next = Number(value);
         form.setData((d) => ({
             ...d,
@@ -838,38 +1089,140 @@ function CreditNoteForm({ invoice, onDone }: { invoice: Invoice; onDone: () => v
         }));
     };
 
+    const lineErrors = (form.errors as Record<string, string | undefined>).lines;
+
     return (
         <Card className="mb-4 flex flex-wrap items-end gap-3 p-4">
-            <label className="text-[13px]">
-                {t('المبلغ')}
-                <Input value={form.data.amount} onChange={(e) => setAmount(e.target.value)} />
-                <span className="mt-1 block text-[12px] text-[#9ca3af]">
-                    {t('الحدّ الأعلى')}: {m(cap)}
-                </span>
-                {form.errors.amount && <p className="text-[12px] text-[#b91c1c]">{form.errors.amount}</p>}
-            </label>
-            <label className="text-[13px]">
-                {t('منه ضريبة')}
-                <Input
-                    value={form.data.tax_amount}
-                    onChange={(e) => {
-                        setTouched(true);
-                        form.setData('tax_amount', e.target.value);
-                    }}
-                />
-                {form.errors.tax_amount && <p className="text-[12px] text-[#b91c1c]">{form.errors.tax_amount}</p>}
-            </label>
+            {pieces.length > 0 && (
+                <fieldset className="w-full space-y-2 text-[13px]" data-testid="credit-boutique">
+                    {/* سببُ الإشعار واحدٌ للفاتورة كلّها (`CREDIT_NOTE_BASES`): الإرجاعُ وحده يحمل القطعَ التي عادت */}
+                    <legend className="mb-1 font-medium">{t('في هذه الفاتورة قطع لبوتيكات')}</legend>
+                    {form.data.basis !== '' && form.data.basis !== 'return' && (
+                        <p className="text-[12px] text-[#6b7280]">{t('الخصم وتصحيح الخطأ على المتجر — لا ينقص بهما مستحق أي بوتيك.')}</p>
+                    )}
+                    {form.data.basis === '' && (
+                        <p className="text-[12px] text-[#6b7280]">{t('اختر سبب الإشعار: الإرجاع ينقص مستحق صاحب القطعة، والخصم وتصحيح الخطأ على المتجر.')}</p>
+                    )}
+                    {form.data.basis === 'return' && (
+                        <div className="space-y-2">
+                            <p className="text-[12px] text-[#6b7280]">{t('اكتب ما رُدّ من قطع البوتيكات، واترك الباقي فارغًا. ينقص به مستحق صاحب القطعة وحده.')}</p>
+                            {pieces.map((p) => (
+                                <div key={p.key} className="flex flex-wrap items-center gap-2" data-testid={p.piece ? 'credit-bundle-piece' : 'credit-piece'}>
+                                    <span className="min-w-40 flex-1">
+                                        {p.name} <span className="text-[#6b7280]">— {p.boutique}</span>
+                                        {p.piece && <span className="block text-[12px] text-[#6b7280]">{t('قطعة في «:parent»: كم شملها الإشعار، وكم عاد إلى الرف، وكم لن يعود', { parent: p.parent ?? '' })}</span>}
+                                    </span>
+                                    <Input className="w-28" type="number" min="0" max={p.left} step="any" dir="ltr" aria-label={t('رُدّ من :name', { name: p.name })}
+                                        placeholder={t('من :n', { n: String(p.left) })} value={back[p.key]?.quantity ?? ''} onChange={(e) => setPiece(p.key, { quantity: e.target.value })} />
+                                    {/* حملتها ورقةٌ — أو قطعةٌ في باقة: حالُها يُحسم به ما لصاحبها */}
+                                    {(p.on_sheet || p.piece) && (
+                                        <>
+                                            <Input className="w-28" type="number" min="0" max={p.left} step="any" dir="ltr" aria-label={t(p.piece ? 'عادت إلى الرف' : 'عاد سليمًا')} placeholder={t(p.piece ? 'عادت إلى الرف' : 'عاد سليمًا')}
+                                                value={back[p.key]?.sellable ?? ''} onChange={(e) => setPiece(p.key, { sellable: e.target.value })} />
+                                            <Input className="w-28" type="number" min="0" max={p.left} step="any" dir="ltr" aria-label={t('تالف أو لن يعود')} placeholder={t('تالف أو لن يعود')}
+                                                value={back[p.key]?.damaged ?? ''} onChange={(e) => setPiece(p.key, { damaged: e.target.value })} />
+                                        </>
+                                    )}
+                                </div>
+                            ))}
+                            {pieces.some((p) => p.piece) && (
+                                <p className="text-[12px] text-[#6b7280]">{t('قطعة الباقة التي لم تعد، أو لم يُتحقق منها، تبقى لصاحبها كما عند إلغاء طلب. وما عاد منها ينقص مستحقه.')}</p>
+                            )}
+                        </div>
+                    )}
+                    {(form.errors as Record<string, string>).pieces && <p className="text-[12px] text-[#b91c1c]">{(form.errors as Record<string, string>).pieces}</p>}
+                </fieldset>
+            )}
+            {!byLines && (
+                <>
+                    <label className="text-[13px]">
+                        {t('المبلغ')}
+                        <Input value={form.data.amount} onChange={(e) => setAmount(e.target.value)} />
+                        <span className="mt-1 block text-[12px] text-[#9ca3af]">
+                            {t('الحدّ الأعلى')}: {m(cap)}
+                        </span>
+                        {form.errors.amount && <p className="text-[12px] text-[#b91c1c]">{form.errors.amount}</p>}
+                    </label>
+                    <label className="text-[13px]">
+                        {t('منه ضريبة')}
+                        <Input
+                            value={form.data.tax_amount}
+                            onChange={(e) => {
+                                setTouched(true);
+                                form.setData('tax_amount', e.target.value);
+                            }}
+                        />
+                        {form.errors.tax_amount && <p className="text-[12px] text-[#b91c1c]">{form.errors.tax_amount}</p>}
+                    </label>
+                </>
+            )}
             <div className="text-[13px]" data-testid="credit-note-basis">
                 {t('سبب الإشعار')}
                 <Select
                     id="credit-note-basis"
                     value={form.data.basis}
-                    onChange={(e) => form.setData('basis', e.target.value)}
+                    onChange={(e) => {
+                        const basis = e.target.value;
+                        form.setData((d) => ({ ...d, basis, order_id: basis === 'return' ? d.order_id : '' }));
+                        // أُجيب السؤال: لا تبقى رسالتُه فوق الجواب
+                        form.clearErrors('basis' as never);
+                    }}
                     placeholder={t('اختر')}
                     options={CREDIT_NOTE_BASES.map((b) => ({ value: b.value, label: t(b.label) }))}
                 />
                 {form.errors.basis && <p className="text-[12px] text-[#b91c1c]">{form.errors.basis}</p>}
             </div>
+            {naming && (
+                // وقائمةُ الطلبات تُفتح بعرض زرّها: فيُعطى عرضًا يسع «رقمَ الطلب — بقي» في سطر
+                <div className="w-full text-[13px] sm:w-auto sm:min-w-[16rem]" data-testid="credit-note-order">
+                    {t('الطلب المُرجَع')}
+                    <Select
+                        id="credit-note-order"
+                        className="w-full"
+                        value={form.data.order_id}
+                        onChange={(e) => form.setData('order_id', e.target.value)}
+                        placeholder={t('بلا طلب محدّد')}
+                        options={orders.map((o) => ({ value: String(o.id), label: `${o.number} — ${t('بقي')} ${m(o.room)}` }))}
+                    />
+                    {form.errors.order_id && <p className="text-[12px] text-[#b91c1c]">{form.errors.order_id}</p>}
+                </div>
+            )}
+            {byLines && (
+                <div className="basis-full text-[13px]" data-testid="credit-note-return-lines">
+                    <p className="mb-2 text-[12px] text-[#6b7280]">
+                        {t('لهذه الفاتورة نقاط ولاء — حدّد البنود المُرجَعة وكمياتها، ويُحسب المبلغ والضريبة منها.')}
+                    </p>
+                    <div className="divide-y divide-[var(--ui-border,#e8e8e8)] rounded-[8px] border border-[var(--ui-border,#e8e8e8)]">
+                        {returnable.map((l) => (
+                            <div key={l.key} className="px-3 py-2">
+                                <div className="flex items-center justify-between gap-3">
+                                    <span className="min-w-0 flex-1 truncate">{l.description}</span>
+                                    <span className="text-[12px] text-[#9ca3af]">
+                                        {t('بقي')} {l.left}
+                                    </span>
+                                    <Input
+                                        aria-label={`${t('الكمية المُرجَعة')} — ${l.description}`}
+                                        className="w-24"
+                                        inputMode="decimal"
+                                        disabled={l.left <= 0 || !!l.refused}
+                                        value={l.refused ? '' : (qty[l.key] ?? '')}
+                                        onChange={(e) => setQty((q) => ({ ...q, [l.key]: e.target.value }))}
+                                    />
+                                </div>
+                                {l.refused && (
+                                    <p className="mt-1 text-[12px] text-[#92400e]" data-testid="credit-note-return-line-refused">
+                                        {l.refused}
+                                    </p>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                    <p className="mt-2 text-[12px]" data-testid="credit-note-return-total">
+                        {t('المبلغ')}: {m(preview.amount)} · {t('منه ضريبة')}: {m(preview.tax)}
+                    </p>
+                    {lineErrors && <p className="text-[12px] text-[#b91c1c]">{lineErrors}</p>}
+                </div>
+            )}
             <label className="flex-1 text-[13px]">
                 {t('السبب')}
                 <Input
@@ -881,16 +1234,93 @@ function CreditNoteForm({ invoice, onDone }: { invoice: Invoice; onDone: () => v
             </label>
             <Button
                 disabled={form.processing}
-                onClick={() =>
+                onClick={() => {
+                    // والإرجاعُ بالبنود يُرسل بنودَه وكميّاتِها — والمبلغُ والضريبةُ يحسبهما الخادم
+                    form.transform((d) =>
+                        byLines
+                            ? {
+                                  ...d,
+                                  amount: null,
+                                  tax_amount: null,
+                                  lines: returnable
+                                      .filter((l) => !l.refused && Number(qty[l.key] ?? 0) > 0)
+                                      .map((l) => ({ key: l.key, quantity: Number(qty[l.key]) })),
+                              }
+                            : d,
+                    );
                     form.post(`/admin/customer-invoices/${invoice.id}/credit-note`, {
                         preserveScroll: true,
                         onSuccess: onDone,
-                    })
-                }
+                    });
+                }}
             >
                 {t('حفظ الإشعار')}
             </Button>
         </Card>
+    );
+}
+
+/**
+ * تسميةُ طلبِ إشعارٍ صدر بلا طلب — بعد التحقّق، ولماذا (`CreditNoteOrders::link`).
+ *
+ * سطرٌ في سجلّ التدقيق لا يُعدَّل: لا يمسّ مبلغًا ولا قيدًا، ويُبقي إلغاءَ طلبات
+ * الفاتورة الأخرى ممكنًا. والطلبُ المسمّى لا يُلغى بعدها — ما بقي منه يُرَدّ
+ * بإشعار إرجاعٍ آخر.
+ */
+function NameCreditNoteOrder({ note, orders }: { note: CreditNoteRow; orders: LinkOrder[] }) {
+    const t = useTranslate();
+    const { context } = usePage<PageProps>().props;
+    const m = (v: number) => money(v, context!.currency);
+    const [open, setOpen] = useState(false);
+    const form = useForm({ order_id: '', reason: '' });
+
+    if (!open) {
+        return (
+            <button
+                type="button"
+                className="mt-1 text-[12px] font-medium text-[#6d28d9] hover:underline"
+                data-testid={`name-credit-note-order-${note.id}`}
+                onClick={() => setOpen(true)}
+            >
+                {t('تسمية الطلب')}
+            </button>
+        );
+    }
+
+    return (
+        <div className="mt-2 flex flex-wrap items-end gap-2" data-testid={`name-credit-note-order-form-${note.id}`}>
+            <div className="w-full text-[12px] sm:w-auto sm:min-w-[16rem]">
+                {t('الطلب')}
+                <Select
+                    id={`credit-note-${note.id}-order`}
+                    className="w-full"
+                    value={form.data.order_id}
+                    onChange={(e) => form.setData('order_id', e.target.value)}
+                    placeholder={t('اختر')}
+                    options={orders.map((o) => ({ value: String(o.id), label: `${o.number} — ${t('بقي')} ${m(o.room)}` }))}
+                />
+            </div>
+            {/* وعلى الهاتف سطرٌ كاملٌ للسبب: بجوار القائمة ينضغط حتى لا يُقرأ ما كُتب */}
+            <label className="w-full text-[12px] sm:w-auto sm:min-w-[12rem] sm:flex-1">
+                {t('لماذا هذا الطلب')}
+                <Input value={form.data.reason} onChange={(e) => form.setData('reason', e.target.value)} placeholder={t('مثال: رُدّت بضاعة هذا الطلب')} />
+            </label>
+            <Button
+                size="sm"
+                disabled={form.processing || form.data.order_id === '' || form.data.reason.trim() === ''}
+                onClick={() =>
+                    form.post(route('admin.customerInvoices.creditNotes.order', note.id), {
+                        preserveScroll: true,
+                        onSuccess: () => setOpen(false),
+                    })
+                }
+            >
+                {t('حفظ')}
+            </Button>
+            {(form.errors.order_id || form.errors.reason) && (
+                <p className="w-full text-[12px] text-[#b91c1c]">{form.errors.order_id || form.errors.reason}</p>
+            )}
+        </div>
     );
 }
 
@@ -917,4 +1347,41 @@ function creditRoom(invoice: Invoice): number {
 /** ثلاثُ خاناتٍ — كما يُخزَّن المال في هذا النظام */
 function round3(v: number): number {
     return Math.round(v * 1000) / 1000;
+}
+
+/** قطعُ باقاتٍ سُئل عنها ولم يُعرف أعادت — عادت فيُنقص مستحقُّها، أو لن تعود فتبقى لصاحبها */
+function WaitingPiecesCard({ invoiceId, pieces }: { invoiceId: number; pieces: WaitingPiece[] }) {
+    const t = useTranslate();
+    const form = useForm<{ reason: string; pieces: Record<number, { returned?: string; lost?: string }> }>({ reason: '', pieces: {} });
+    if (pieces.length === 0) return null;
+    const set = (id: number, part: { returned?: string; lost?: string }) =>
+        form.setData('pieces', { ...form.data.pieces, [id]: { ...form.data.pieces[id], ...part } });
+
+    return (
+        <Card className="p-4 text-[13px]" data-testid="boutique-waiting-pieces">
+            <h3 className="mb-1 text-[13px] font-bold">{t('قطع بوتيك لم يُتحقق منها')}</h3>
+            <p className="mb-2 text-[12px] text-[#6b7280]">{t('شملها إشعار دائن ولم يُقل أعادت. تبقى لصاحبها حتى يُقال.')}</p>
+            {pieces.map((p) => (
+                <div key={p.id} className="flex flex-wrap items-center gap-2 border-t border-[var(--ui-border,#e8e8e8)] py-2">
+                    <span className="min-w-40 flex-1">
+                        {p.name} <span className="text-[#6b7280]">— {p.boutique}</span>
+                        <span className="block text-[12px] text-[#6b7280]">{t('في «:parent» · لم يُتحقق من :n', { parent: p.parent, n: String(p.left) })}</span>
+                    </span>
+                    <Input className="w-28" type="number" min="0" max={p.left} step="1" dir="ltr" aria-label={t('عادت إلى الرف')} placeholder={t('عادت إلى الرف')}
+                        value={form.data.pieces[p.id]?.returned ?? ''} onChange={(e) => set(p.id, { returned: e.target.value })} />
+                    <Input className="w-28" type="number" min="0" max={p.left} step="1" dir="ltr" aria-label={t('لن تعود')} placeholder={t('لن تعود')}
+                        value={form.data.pieces[p.id]?.lost ?? ''} onChange={(e) => set(p.id, { lost: e.target.value })} />
+                </div>
+            ))}
+            <div className="mt-2 flex flex-wrap items-end gap-2">
+                <Input className="min-w-48 flex-1" aria-label={t('السبب')} placeholder={t('السبب')} value={form.data.reason} onChange={(e) => form.setData('reason', e.target.value)} />
+                <Button type="button" size="sm" disabled={form.processing}
+                    onClick={() => form.post(route('admin.customerInvoices.boutiquePieces', invoiceId), { preserveScroll: true, onSuccess: () => form.reset() })}>
+                    {t('سجّل حالها')}
+                </Button>
+            </div>
+            {(form.errors as Record<string, string>).pieces && <p className="mt-1 text-[12px] text-[#b91c1c]">{(form.errors as Record<string, string>).pieces}</p>}
+            {form.errors.reason && <p className="mt-1 text-[12px] text-[#b91c1c]">{form.errors.reason}</p>}
+        </Card>
+    );
 }

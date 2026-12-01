@@ -114,7 +114,15 @@ trait TwoFullShops
             'review' => $first('reviews'),
             'category' => $this->row('categories', ['business_id' => $bid, 'name' => "فئة {$tag}", 'card_image' => "/storage/website/{$bid}/card.jpg"]),
             'boutique' => $boutique = $this->row('boutiques', ['business_id' => $bid, 'name' => "بوتيك {$tag}"]),
-            'boutique_settlement' => $this->row('boutique_settlements', ['business_id' => $bid, 'boutique_id' => $boutique, 'number' => "BQ-{$tag}-1", 'period' => now()->format('Y-m'), 'components_due' => 5]),
+            'boutique_settlement' => $sheet = $this->row('boutique_settlements', ['business_id' => $bid, 'boutique_id' => $boutique, 'number' => "BQ-{$tag}-1", 'period' => now()->format('Y-m'), 'components_due' => 5]),
+            // حصّةٌ معلَّقة من ورقته: أُلغي تحصيلُ فاتورتها — تُطرق أبوابُ الإفراج والمراجعة والسداد
+            'boutique_hold' => $this->row('boutique_sheet_holds', [
+                'business_id' => $bid, 'boutique_id' => $boutique, 'boutique_settlement_id' => $sheet, 'customer_invoice_id' => $invoice, 'amount' => 5, 'why' => "تعليق {$tag}", 'live_key' => "hold-{$tag}",
+                'boutique_invoice_line_id' => $this->row('boutique_invoice_lines', [
+                    'business_id' => $bid, 'boutique_id' => $boutique, 'boutique_name' => "بوتيك {$tag}", 'customer_invoice_id' => $invoice, 'name' => "صنف {$tag}", 'rule' => 'as_recorded', 'boutique_settlement_id' => $sheet,
+                    'customer_invoice_item_id' => $this->row('customer_invoice_items', ['customer_invoice_id' => $invoice, 'description' => "بند {$tag}", 'quantity' => 1, 'unit_price' => 5]),
+                ]),
+            ]),
             // نوعُ الجزء في مسار «منتجات البوتيك» — كلمةٌ في الرابط لا صفّ
             'part_kind' => 'included',
             'season' => $season,
@@ -131,6 +139,8 @@ trait TwoFullShops
             'alert' => $this->row('custom_alerts', ['business_id' => $bid, 'type' => 'reminder', 'section' => 'inventory', 'message' => "تنبيه {$tag}", 'due_at' => now()->addDay()]),
             'template' => $template,
             'invoice' => $invoice,
+            // وإشعارٌ دائنٌ يدويٌّ عليها لم يُسمَّ طلبُه — يُطرق بابُ تسميته
+            'credit_note' => $this->row('customer_credit_notes', ['business_id' => $bid, 'customer_invoice_id' => $invoice, 'number' => "CN-{$tag}-1", 'amount' => 1, 'tax_amount' => 0, 'issued_at' => now()->toDateString(), 'source' => 'يدوي']),
             'invoice_attachment' => $this->row('customer_invoice_attachments', ['business_id' => $bid, 'customer_invoice_id' => $invoice, 'path' => $attachPath, 'name' => 'doc.pdf']),
             'attach_path' => $attachPath,
             'payment' => $payment = $this->row('customer_payments', ['business_id' => $bid, 'customer_id' => $customer, 'number' => "RC-{$tag}-1", 'amount' => 5, 'method' => 'cheque', 'occurred_at' => now()->toDateString()]),

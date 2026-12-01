@@ -24,6 +24,7 @@ import { money, number } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
+import ArchivedBoutiqueBadge from '@/Components/ArchivedBoutiqueBadge';
 
 interface Summary {
     sales: number;
@@ -59,6 +60,9 @@ interface BoutiqueTotals {
     quantity: number;
     orders: number;
     lines: number;
+    /** فواتيرُ العملاء بلا طلب، ومنها ما لم يكتمل تحصيلُه */
+    invoices?: number;
+    awaiting_net?: number;
 }
 
 /** النطاقُ المختار — `null` لكلّ المبيعات */
@@ -194,6 +198,9 @@ export default function ReportsSales() {
                 ...(boutiqueTotals.commission === undefined ? [] : [{ label: t('عمولة المتجر'), value: m(boutiqueTotals.commission), icon: 'trending-up', color: 'success' }]),
                 ...(boutiqueTotals.net === undefined ? [] : [{ label: t('المستحق للبوتيك'), value: m(boutiqueTotals.net), icon: 'arrow-down-circle', color: 'warning' }]),
                 { label: t('الكمية المباعة'), value: number(boutiqueTotals.quantity), icon: 'package', color: 'info' },
+                ...((boutiqueTotals.awaiting_net ?? 0) > 0
+                    ? [{ label: t('منه بانتظار التحصيل'), value: m(boutiqueTotals.awaiting_net ?? 0), icon: 'clock', color: 'info' }]
+                    : []),
             ];
 
     const stats = !summary ? scopedStats : [
@@ -333,6 +340,7 @@ export default function ReportsSales() {
                             data-testid={`boutique-${b.value}`}
                         >
                             {b.label}
+                            {!b.active && <> <ArchivedBoutiqueBadge id={b.value} /></>}
                         </button>
                     ))}
                 </div>

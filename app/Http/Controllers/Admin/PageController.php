@@ -22,6 +22,7 @@ use App\Support\BranchGoogle;
 use App\Support\DeliveryPaper;
 use App\Support\Demo;
 use App\Support\DocumentTemplates;
+use App\Support\FinancialCorrections;
 use App\Support\Emojis;
 use App\Support\InvoiceBranding;
 use App\Support\Lists\InMemory;
@@ -123,7 +124,7 @@ class PageController extends Controller
 
         /*
          * كم بيع وهامشُه وحركاتُه — لا تُرسل لمن يفتح المنتجاتِ وحدها في متجرٍ يؤوي
-         * بوتيكات: صاحبُ بوتيكٍ أُعطي حسابًا لأصنافه لا يقرأ مبيعاتٍ ولا ربحًا
+         * بوتيكات: موظّفُ المتجر الذي مُنح المنتجاتِ لأصناف البوتيكات لا يقرأ مبيعاتٍ ولا ربحًا
          * (`BoutiqueAccess::hidesSales`). ومتجرٌ بلا بوتيكٍ لا يتغيّر عليه شيء.
          */
         $hidden = BoutiqueAccess::hidesSales(auth()->user(), Business::find(auth()->user()->business_id ?? Demo::bid()));
@@ -173,6 +174,8 @@ class PageController extends Controller
 
         return Inertia::render('Admin/Products/Edit', [
             'product' => $product,
+            // وكميّةُ صنفٍ قائمٍ تسويةُ مخزون — تُقرأ ولا تُحرَّر لمن لا يملكها (`ProductController::update`)
+            'mayAdjustStock' => (bool) auth()->user()?->may(Permissions::STOCK_ADJUST),
             'categories' => Demo::categories(),
             /*
              * والوصفان من الصفّ نفسه — لا من `Demo::products` ولا وصفَ فيها.
@@ -1142,6 +1145,15 @@ class PageController extends Controller
                 ->map(fn ($m, $k) => ['key' => $k, 'label' => __($m['label']), 'unit' => $m['unit'], 'section' => $m['section']])
                 ->values()->all(),
             'alertSections' => Permissions::sectionLabels(),
+            /*
+             * والاعتمادُ الثنائيّ: يُشعله صاحبُ النشاط وحده، ويُقال له كم موظّفًا
+             * غيرَه يعتمد — مفتاحٌ يُشعل ولا أحدَ غيرُه يعتمد يُوقف تصحيحاته هو،
+             * فيردّه الخادم (`SettingController::dualApprovalRefusal`) وتقوله الشاشة قبله.
+             */
+            'dualApproval' => [
+                'owner' => Permissions::isOwner(auth()->user()),
+                'others' => FinancialCorrections::approvers(Demo::bid(), auth()->id()),
+            ],
             // قسم «صلاحيات الموظفين»: الموظفون الفعليون وحالة صلاحية كلٍّ منهم
             'staffPermissions' => User::where('business_id', Demo::bid())
                 ->where('role', '!=', 'super_admin')->orderBy('name')->get()
@@ -1219,6 +1231,8 @@ class PageController extends Controller
              * في الشهر مرّة — والقاعدةُ هنا قاعدةُ `activity` و`trash`
              * نفسُها: ما يُقرأ من القاعدة يُطلب بقسمه.
              */
+            // والسياساتُ المحاسبيّة الجديدة لمن يملك تبديلَها وحده — وإلّا قائمةٌ فارغة
+            'policies' => ['accountingPolicies' => \App\Support\AccountingPolicies::panel((int) Demo::bid(), $request->user())],
             'backup' => [
                 'archive' => BusinessArchiveController::panel(Demo::bid(), $request->user()),
                 // وآخرُ نسخةٍ على الخادم وتكرارُها — من القرص لا من القاعدة

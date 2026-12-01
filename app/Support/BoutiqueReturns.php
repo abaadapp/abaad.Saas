@@ -12,6 +12,7 @@ use App\Models\Business;
 use App\Models\Expense;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Transaction;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -148,7 +149,9 @@ final class BoutiqueReturns
             'name' => (string) $item->name,
             'variant_name' => $item->variant_name,
             'rate' => round((float) ($item->boutique_rate ?? 0), 2),
+            'vat_rate' => $item->boutique_vat_rate === null ? null : round((float) $item->boutique_vat_rate, 2),
             'unit_price' => round((float) $item->price, 3),
+            'agreed' => $item->boutique_agreed_price === null ? null : round((float) $item->boutique_agreed_price, 3),
         ];
     }
 
@@ -268,21 +271,29 @@ final class BoutiqueReturns
         if ($expense === null || $amount <= 0) {
             $note->update($decided + ['status' => BoutiqueReturn::REDUCED, 'booked_at' => now()->toDateString()]);
 
+            BoutiqueHolds::decided(null, $note->order_item_id);
+
             return;
         }
 
-        $accrued = Boutiques::accrual($expense) !== null;
+        // وورقةٌ حملت مالَ فواتيرٍ قُيّد يومَ إصدارها مقيَّدةٌ أيضًا (`Boutiques::accrued`)
+        $accrued = Boutiques::accrued($expense);
 
-        if (! $expense->isPaid() && (! $accrued || $amount <= self::payable($expense) + 0.0005)) {
+        // وما سُدّدت ورقتُه دونه (`BoutiqueHolds::withhold`) ما زال دَينًا في 2160: يُنقص منه، ولا مطالبةَ بما لم يُدفع
+        // والمعلَّقُ بندُ طلبٍ بِيع بالسياسة — ولا إشعارَ يحمل بندَ فاتورة (`BoutiqueInvoiceDues::afterSheetRefusal`)
+        if ((! $expense->isPaid() && (! $accrued || $amount <= self::payable($expense) + 0.0005))
+            || ($expense->isPaid() && $accrued && BoutiqueHolds::covers(null, $amount, $note->order_item_id))) {
             // ورقةٌ قديمةٌ لم تُسدَّد لا دَينَ لها في 2160: يُسدَّد صافيها ويدخل الأثرُ يومَ السداد
             $at = $accrued ? self::post($note, $expense, 'boutique_payable') : null;
             $note->update($decided + ['status' => BoutiqueReturn::REDUCED, 'booked_at' => $at?->toDateString()]);
+            BoutiqueHolds::decided(null, $note->order_item_id);
 
             return;
         }
 
         $at = self::post($note, $expense, 'boutique_receivable');
         $note->update($decided + ['status' => BoutiqueReturn::CLAIM, 'booked_at' => $at->toDateString()]);
+        BoutiqueHolds::decided(null, $note->order_item_id);
     }
 
     /**
@@ -301,6 +312,7 @@ final class BoutiqueReturns
             'decided_by' => auth()->id(),
             'decided_at' => now(),
         ]);
+        BoutiqueHolds::decided(null, $note->order_item_id);
 
         if ($note->condition === BoutiqueReturn::SELLABLE && ($order = Order::find($note->order_id))) {
             self::offShelf($order, (int) $note->product_id, (int) $note->quantity, __('مرتجعٌ تحمّله المتجر — خرج من رفّ البوتيك'));
@@ -391,6 +403,13 @@ final class BoutiqueReturns
                 throw new SettlementRefused(__('المطالَب به من :name :open — والاستلامُ لا يزيد عليه.', ['name' => $boutique->name, 'open' => number_format($open, 3)]));
             }
 
+            /*
+             * استلامٌ واحد: صفٌّ في «الحركات» وقيدٌ يقابله، ولو أطفأ مطالباتٍ عدّة.
+             *
+             * كان لكلّ مطالبةٍ قيدٌ ولا صفَّ لأيٍّ منها: مالٌ دخل الصندوقَ في الدفتر ولا تقرؤه
+             * «الحركات»، وإيداعٌ واحدٌ في كشف البنك لا يقابله صفّ.
+             */
+            $taken = [];
             $left = $amount;
             foreach ($claims as $claim) {
                 if ($left <= 0.0005) {
@@ -401,24 +420,62 @@ final class BoutiqueReturns
                     continue;
                 }
 
-                $row = BoutiqueReturnRecovery::create([
+                $taken[] = [$claim, $take];
+                $left = round($left - $take, 3);
+            }
+
+            $at = BooksPeriod::openOr((int) $business->id, now());
+
+            /*
+             * والمفتاحُ مطفأ (`BoutiqueMovements::writesCash`): كما في main حرفًا — لكلّ مطالبةٍ
+             * استردادُها وقيدُها، ولا صفَّ في «الحركات». فلا يتغيّر «الداخل/الخارج» قبل المحاسب.
+             */
+            if (! BoutiqueMovements::writesCash((int) $business->id)) {
+                foreach ($taken as [$claim, $take]) {
+                    $recovery = BoutiqueReturnRecovery::create([
+                        'business_id' => $business->id, 'boutique_id' => $boutique->id, 'boutique_return_id' => $claim->id,
+                        'kind' => BoutiqueReturnRecovery::RECEIPT, 'amount' => $take, 'method' => $method,
+                        'reference' => $reference, 'user_id' => auth()->id(),
+                    ]);
+
+                    Ledger::post(
+                        (int) $business->id,
+                        BooksPeriod::fit(__('استرداد مرتجع من البوتيك: ').$boutique->name, $reference),
+                        [
+                            ['account' => Books::payingAccount($method), 'debit' => $take],
+                            ['account' => 'boutique_receivable', 'credit' => $take, 'memo' => $claim->name],
+                        ],
+                        $at, self::SOURCE, null, auth()->id(), $recovery,
+                    );
+
+                    self::closeIfRecovered($claim);
+                }
+
+                return $amount;
+            }
+
+            $row = BoutiqueMovements::cash((int) $business->id, Transaction::BOUTIQUE_CLAIM, $amount, $method,
+                __('تحصيل مطالبة من بوتيك :name — :reference', ['name' => $boutique->name, 'reference' => $reference]), $at);
+
+            $entry = Ledger::post(
+                (int) $business->id,
+                BooksPeriod::fit(__('استرداد مرتجع من البوتيك: ').$boutique->name, $reference),
+                [
+                    ['account' => Books::payingAccount($method), 'debit' => $amount],
+                    ...array_map(fn (array $t) => ['account' => 'boutique_receivable', 'credit' => $t[1], 'memo' => $t[0]->name], $taken),
+                ],
+                $at, self::SOURCE, null, auth()->id(), $row,
+            );
+            $row->update(['journal_entry_id' => $entry->id]);
+
+            foreach ($taken as [$claim, $take]) {
+                BoutiqueReturnRecovery::create([
                     'business_id' => $business->id, 'boutique_id' => $boutique->id, 'boutique_return_id' => $claim->id,
                     'kind' => BoutiqueReturnRecovery::RECEIPT, 'amount' => $take, 'method' => $method,
-                    'reference' => $reference, 'user_id' => auth()->id(),
+                    'reference' => $reference, 'user_id' => auth()->id(), 'transaction_id' => $row->id,
                 ]);
 
-                Ledger::post(
-                    (int) $business->id,
-                    BooksPeriod::fit(__('استرداد مرتجع من البوتيك: ').$boutique->name, $reference),
-                    [
-                        ['account' => Books::payingAccount($method), 'debit' => $take],
-                        ['account' => 'boutique_receivable', 'credit' => $take, 'memo' => $claim->name],
-                    ],
-                    BooksPeriod::openOr((int) $business->id, now()), self::SOURCE, null, auth()->id(), $row,
-                );
-
                 self::closeIfRecovered($claim);
-                $left = round($left - $take, 3);
             }
 
             return $amount;
@@ -437,14 +494,15 @@ final class BoutiqueReturns
             $expense = $target->expense_id ? Expense::whereKey($target->expense_id)->lockForUpdate()->first() : null;
 
             if ((int) $target->business_id !== (int) $business->id || (int) $target->boutique_id !== (int) $boutique->id
-                || $expense === null || $expense->isPaid() || Boutiques::accrual($expense) === null) {
+                || $expense === null || $expense->isPaid() || ! Boutiques::accrued($expense)) {
                 throw new SettlementRefused(__('لا يُخصم إلّا من ورقةٍ لهذا البوتيك لم تُسدَّد وقُيّدت يومَ صدورها.'));
             }
 
             $claims = BoutiqueReturn::where('business_id', $business->id)->where('boutique_id', $boutique->id)
                 ->where('status', BoutiqueReturn::CLAIM)->orderBy('id')->lockForUpdate()->get();
 
-            $room = self::payable($expense);
+            // ولا يُخصم من معلَّقٍ لم يُراجَع
+            $room = BoutiqueHolds::payNow($expense);
             $total = 0.0;
 
             foreach ($claims as $claim) {
@@ -582,19 +640,14 @@ final class BoutiqueReturns
     /* ═══════════ الكتابة ═══════════ */
 
     /**
-     * إشعارٌ بحصّة `$qty` قطعة كما حملتها الورقة — بالفرق لا بالضرب.
-     *
-     * الورقةُ تقرّب على سطر الصنف ونسبته (`Boutiques::statement`). فحصّةُ ما
-     * عاد = صافي السطر قبل المرتجع ناقصًا صافيه بعده، بالتقريب نفسه. فمرتجعُ
-     * السطر كلِّه قطعةً قطعة يساوي صافيَه على الورقة بالفلس.
+     * إشعارٌ بحصّة `$qty` قطعة كما حملتها الورقة — بالفرق لا بالضرب (`share`).
      *
      * @param  array<string, mixed>  $line
      */
     private static function write(Order $order, array $line, int $qty, float $gross, string $source, string $condition, string $reason, ?int $editId): BoutiqueReturn
     {
-        [$group, $before] = self::groupGross($line, $source === BoutiqueReturn::QUANTITY ? $gross : 0.0);
         $rate = (float) $line['rate'];
-        $amount = round(self::netOf($group - $before, $rate) - self::netOf($group - $before - $gross, $rate), 3);
+        $amount = self::share($line, $gross, $source);
 
         return BoutiqueReturn::create([
             'business_id' => $order->business_id,
@@ -620,11 +673,69 @@ final class BoutiqueReturns
             'status' => BoutiqueReturn::AWAITING,
             'reason' => mb_substr($reason, 0, 255),
             'user_id' => PosCashier::id() ?? auth()->id(),
+            // قاعدةُ الورقة التي حُسبت بها حصّتُه — به يُعرف ما كتبه كودٌ أقدم (`olderRounding`)
+            'rounding' => BoutiqueSettlement::whereKey($line['settlement_id'])->value('rounding'),
         ]);
     }
 
     /**
-     * إجماليُّ سطر الورقة يومَ صدورها، وما عاد منه قبل هذا الإشعار.
+     * مرتجعاتٌ على أوراقٍ قُرّبت بندًا بندًا ولا تحمل قاعدتَها — كتبها كودٌ أقدم أثناء رجوعٍ بالكود.
+     *
+     * ذاك الكودُ يحسب حصّةَ المرتجع بتقريب الصنف مجموعًا، فقد تخالف قاعدةَ ورقتها ببيسة. فتُسمّى
+     * بعد العودة لتُراجَع بيد قبل سداد أوراقها أو استرداد مطالباتها — لا تُعدَّل وحدها.
+     *
+     * @return list<array{id: int, sheet: string, name: string, amount: float}>
+     */
+    public static function olderRounding(?int $businessId = null): array
+    {
+        return BoutiqueReturn::query()->join('boutique_settlements as s', 's.id', '=', 'boutique_returns.boutique_settlement_id')
+            ->where('s.rounding', BoutiqueMoney::LINE)->whereNull('boutique_returns.rounding')
+            ->when($businessId !== null, fn ($q) => $q->where('boutique_returns.business_id', $businessId))
+            ->orderBy('boutique_returns.id')->get(['boutique_returns.id', 's.number', 'boutique_returns.name', 'boutique_returns.amount'])
+            ->map(fn ($r) => ['id' => (int) $r->id, 'sheet' => (string) $r->number, 'name' => (string) $r->name, 'amount' => round((float) $r->amount, 3)])->all();
+    }
+
+    /**
+     * حصّةُ البوتيك ممّا عاد الآن من بند — بقاعدة ورقته هي.
+     *
+     * ورقةٌ قُرّبت بندًا بندًا (`rounding`): صافي البند قبل المرتجع ناقصًا صافيه بعده. وورقةٌ
+     * صدرت قبل ذلك قرّبت الصنفَ ونسبتَه معًا (`groupGross`): يُحسب مرتجعُها كذلك. فمرتجعُ
+     * البند كلِّه قطعةً قطعة يجمع إلى ما على ورقته بالبيسة في الحالين.
+     *
+     * @param  array<string, mixed>  $line
+     */
+    private static function share(array $line, float $gross, string $source): float
+    {
+        // وبندٌ حمل قاعدتَه بنفسه (ضريبةٌ قبل العمولة أو سعرٌ متّفق) حسبته ورقتُه بندًا بندًا في كلّ قاعدة تقريب
+        // (`BoutiqueMoney::carriesItsRule`) — فمرتجعُه كذلك
+        $ruled = ($line['vat_rate'] ?? null) !== null || ($line['agreed'] ?? null) !== null;
+        if ($ruled || BoutiqueSettlement::whereKey($line['settlement_id'])->value('rounding') === BoutiqueMoney::LINE) {
+            // الإنقاصُ كتب البندَ بما بقي، والإلغاءُ تركه بإجماليّه: فيُطرح ما كُتب عنه من إشعارات الإلغاء
+            $after = $source === BoutiqueReturn::QUANTITY
+                ? BoutiqueMoney::baisa(OrderItem::whereKey($line['item_id'])->value('total') ?? 0)
+                : BoutiqueMoney::baisa(OrderItem::whereKey($line['item_id'])->value('total') ?? 0)
+                    - BoutiqueMoney::baisa(BoutiqueReturn::where('order_item_id', $line['item_id'])->where('source', BoutiqueReturn::CANCEL)->sum('gross'))
+                    - BoutiqueMoney::baisa($gross);
+            /*
+             * وبندٌ بالسعر المتّفق عليه: حصّتُه من المتّفق عليه × ما بقي من كمّيّته — والبندُ مبلغُه
+             * سعرُه × كمّيّته، فتُقرأ الكمّيّةُ من المبلغ بلا تقريب.
+             */
+            $priceB = BoutiqueMoney::baisa($line['unit_price']);
+            $agreed = ($line['agreed'] ?? null) !== null && $priceB > 0;
+            $net = fn (int $totalB) => BoutiqueMoney::split($totalB, BoutiqueMoney::rate($line['rate']), BoutiqueMoney::rate($line['vat_rate'] ?? 0),
+                $agreed ? intdiv($totalB, $priceB) * BoutiqueMoney::baisa($line['agreed']) : null)['net'];
+
+            return Baisa::toMoney($net($after + BoutiqueMoney::baisa($gross)) - $net($after));
+        }
+
+        [$group, $before] = self::groupGross($line, $source === BoutiqueReturn::QUANTITY ? $gross : 0.0);
+        $rate = (float) $line['rate'];
+
+        return round(self::netOf($group - $before, $rate) - self::netOf($group - $before - $gross, $rate), 3);
+    }
+
+    /**
+     * إجماليُّ سطر الورقة يومَ صدورها، وما عاد منه قبل هذا الإشعار — لورقةٍ قرّبت الصنف.
      *
      * بنودُ الطلبات الملغاة باقيةٌ بإجماليّها، والمُنقَصةُ في يومها نقص
      * إجماليُّها — فيُردّ إليها ما نقص من إشعاراتها (`QUANTITY`).
@@ -637,12 +748,16 @@ final class BoutiqueReturns
         $key = fn ($pid, $name, $variant, $rate) => ((int) $pid).'|'.$name.'|'.($variant ?? '').'|'.round((float) $rate, 2);
         $mine = $key($line['product_id'], $line['name'], $line['variant_name'], $line['rate']);
 
-        $group = (float) OrderItem::where('boutique_settlement_id', $line['settlement_id'])
-            ->get(['product_id', 'name', 'variant_name', 'boutique_rate', 'total'])
+        // والسطرُ المجمَّع بنودُه العاديّة وحدها: ما حمل قاعدتَه حسبته الورقةُ بندًا بندًا خارجه
+        $items = OrderItem::where('boutique_settlement_id', $line['settlement_id'])
+            ->get(['id', 'product_id', 'name', 'variant_name', 'boutique_rate', 'boutique_vat_rate', 'boutique_agreed_price', 'total']);
+        $ruledIds = $items->filter(fn ($i) => BoutiqueMoney::carriesItsRule($i))->pluck('id')->all();
+        $group = (float) $items->reject(fn ($i) => in_array($i->id, $ruledIds, true))
             ->filter(fn ($i) => $key($i->product_id, $i->name, $i->variant_name, $i->boutique_rate) === $mine)
             ->sum('total');
 
         $notes = BoutiqueReturn::where('boutique_settlement_id', $line['settlement_id'])
+            ->when($ruledIds !== [], fn ($q) => $q->where(fn ($w) => $w->whereNull('order_item_id')->orWhereNotIn('order_item_id', $ruledIds)))
             ->get(['product_id', 'name', 'variant_name', 'rate', 'gross', 'source'])
             ->filter(fn ($n) => $key($n->product_id, $n->name, $n->variant_name, $n->rate) === $mine);
 
@@ -651,7 +766,7 @@ final class BoutiqueReturns
         return [round($group, 3), round((float) $notes->sum('gross'), 3)];
     }
 
-    /** صافي سطرٍ بتقريب الورقة نفسِه */
+    /** صافي سطرٍ بتقريب ورقةٍ قرّبت الصنفَ ونسبتَه معًا */
     private static function netOf(float $gross, float $rate): float
     {
         $gross = round($gross, 3);

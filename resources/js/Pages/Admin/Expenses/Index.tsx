@@ -31,6 +31,8 @@ interface ExpenseRow {
     status: string;
     /** ورقةُ بوتيكٍ لا يملك الجالسُ سدادَها — الخادمُ يردّه، فلا يُرسم الزرّ */
     payable?: boolean;
+    /** أُلغي تحصيلُ بعض ورقة البوتيك: ما يبقى معلَّقًا وما يخرج الآن (`BoutiqueHolds`) */
+    hold?: { held: number; now: number } | null;
     /** طريقةُ الدفع كما كُتبت — يفتح بها سؤالُ «تسجيل السداد» */
     method: string | null;
     attachment: string | null;
@@ -87,9 +89,11 @@ interface Props {
 
 export default function ExpensesIndex() {
     const { expenses, pagination, types, accountOptions, filters, sorts, totalAmount, totalCount, unpaidAmount, unpaidCount,
-        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, monthCount, months, today, branches, period, context } =
+        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, monthCount, months, today, branches, period, context, auth } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // حذفُ المصروف فعلٌ باسمه — كما يقبله الخادم (`may:expense.delete`)
+    const mayDelete = (auth?.mayActions ?? []).includes('expense.delete');
     const currency = context!.currency;
     const m = (v: number) => money(v, currency);
 
@@ -290,9 +294,9 @@ export default function ExpensesIndex() {
             align: 'end',
             cell: (e) => (
                 <RowActions
-                    destroy={e.correction.crosses ? undefined : { url: route('admin.expenses.destroy', e.id), message: 'حذف هذا المصروف؟' }}
+                    destroy={e.correction.crosses || !mayDelete ? undefined : { url: route('admin.expenses.destroy', e.id), message: 'حذف هذا المصروف؟' }}
                     extra={[
-                        ...(e.correction.crosses
+                        ...(e.correction.crosses && mayDelete
                             ? [{ label: 'حذف…', icon: <Trash2 className="size-4" />, danger: true, onSelect: () => openDelete(e) }]
                             : []),
                         {
@@ -749,6 +753,13 @@ export default function ExpensesIndex() {
                         </DialogTitle>
                     </DialogHeader>
                     <form onSubmit={submitPay} className="space-y-4 px-5 pb-5" data-testid="pay-dialog">
+                        {paying?.hold && (
+                            <p className="rounded-md bg-[#fffbeb] px-3 py-2 text-[13px] leading-6 text-[#92400e]" data-testid="pay-hold">
+                                {t('يُسدَّد الآن :now من :amount. ومعلّق :held: أُلغي تحصيل فاتورته، ويبقى للمراجعة في شاشة البوتيك.', {
+                                    now: m(paying.hold.now), amount: m(paying.amount), held: m(paying.hold.held),
+                                })}
+                            </p>
+                        )}
                         <PayMethodField
                             value={payForm.data.method}
                             onChange={(v) => payForm.setData('method', v)}

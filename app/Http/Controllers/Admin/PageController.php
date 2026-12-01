@@ -173,6 +173,8 @@ class PageController extends Controller
 
         return Inertia::render('Admin/Products/Edit', [
             'product' => $product,
+            // وكميّةُ صنفٍ قائمٍ تسويةُ مخزون — تُقرأ ولا تُحرَّر لمن لا يملكها (`ProductController::update`)
+            'mayAdjustStock' => (bool) auth()->user()?->may(Permissions::STOCK_ADJUST),
             'categories' => Demo::categories(),
             /*
              * والوصفان من الصفّ نفسه — لا من `Demo::products` ولا وصفَ فيها.

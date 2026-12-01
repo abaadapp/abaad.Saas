@@ -192,6 +192,7 @@ describe('المالية ← روابط الدفع', () => {
             // زرُّ التسوية لما ينتظر من مدفوعات — انظر a-paymob-payout-names-its-payments
             payouts: [{ key: 'link:2', type: 'link', id: 2, amount: 105, label: 'رابط دفع — تحصيل RCPT-000009', paid_at: '2026-10-12', booked: 'clearing', reason: null }],
             bankAccounts: [{ value: '4', label: 'بنك مسقط' }],
+            may_settle: true,
             ...over,
         });
 

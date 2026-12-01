@@ -2281,6 +2281,9 @@ Route::prefix('pos')->name('pos.')->middleware(['auth', 'export.tenant', 'tenant
     Route::get('/currency/{code}/switch', [CurrencyController::class, 'switch'])->name('currency.switch');
 
     Route::post('/checkout', [PosController::class, 'checkout'])->name('checkout');
+    // ‏تذكرةُ الصندوق لمن يقف عليه الآن — تُجدَّد ما دام متّصلًا (`TillTicket`)
+    Route::post('/till-ticket', [App\Http\Controllers\Pos\PageController::class, 'tillTicket'])
+        ->middleware('throttle:30,1,pos-till-ticket')->name('till-ticket');
     // ‏سجلُّ البيعات بمعرّفاتها — يُسأل قبل أن تُعاد بيعةٌ من الطابور أو يُحكم بردّها (`PosController::outboxStatus`)
     Route::post('/outbox/status', [PosController::class, 'outboxStatus'])
         ->middleware('throttle:60,1,pos-outbox-status')->name('outbox.status');

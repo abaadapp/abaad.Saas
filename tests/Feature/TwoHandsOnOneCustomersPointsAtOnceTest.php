@@ -19,6 +19,7 @@ use App\Support\Ledger;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\CarriesATillTicket;
 use Tests\TestCase;
 
 /**
@@ -43,6 +44,7 @@ use Tests\TestCase;
 class TwoHandsOnOneCustomersPointsAtOnceTest extends TestCase
 {
     use DatabaseTruncation;
+    use CarriesATillTicket;
 
     private Business $shop;
 
@@ -181,15 +183,17 @@ PHP);
     /** بيعةُ صندوقٍ بما عرضته الشاشة: مئةُ نقطةٍ بريال — و`$replay` بيعةٌ اكتملت ووصلت من الطابور */
     private function sell(int $redeem, bool $replay = false): TestResponse
     {
+        $this->actingAs($this->owner);
+
         return $this->actingAs($this->owner)->withSession(['current_branch' => $this->branch->id])
-            ->postJson(route('pos.checkout'), [
+            ->postJson(route('pos.checkout'), $this->withTillTicket([
                 'items' => [['id' => $this->product->id, 'name' => 'باقة', 'qty' => 1]],
                 'payment_method' => 'نقدي',
                 'customer_id' => $this->customer->id,
                 'client_uuid' => uniqid('race', true),
                 'redeem_points' => $redeem,
                 'redeem_discount' => round($redeem / 100, 3),
-            ] + ($replay ? ['replay' => true] : []));
+            ] + ($replay ? ['replay' => true] : []), $this->branch->id));
     }
 
     private function points(): int

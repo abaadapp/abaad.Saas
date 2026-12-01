@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Support\Ledger;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\CarriesATillTicket;
 use Tests\TestCase;
 
 /**
@@ -30,6 +31,7 @@ use Tests\TestCase;
 class TheSameQueuedSaleSentTwiceAtOnceIsWrittenOnceTest extends TestCase
 {
     use DatabaseTruncation;
+    use CarriesATillTicket;
 
     private Business $shop;
 
@@ -131,16 +133,17 @@ PHP;
 
     public function test_two_tabs_sending_one_queued_sale_at_once_write_one_invoice_take_the_stock_once_and_earn_once(): void
     {
+        $this->actingAs($this->owner);
         $outs = $this->race(2, [
             'owner' => $this->owner->id,
             'branch' => $this->branch->id,
-            'payload' => [
+            'payload' => $this->withTillTicket([
                 'items' => [['id' => $this->product->id, 'name' => 'باقة', 'qty' => 2]],
                 'payment_method' => 'نقدي',
                 'customer_id' => $this->customer->id,
                 'client_uuid' => 'queued-once',
                 'replay' => true,
-            ],
+            ], $this->branch->id),
         ]);
 
         $invoices = [];

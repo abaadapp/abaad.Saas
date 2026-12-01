@@ -462,6 +462,43 @@ interface Options {
      * يُؤكَّد كما كان — لا يُعاد تسعيرُ بندٍ في السلّة بلا الكاشير.
      */
     onPricesStale?: () => void;
+    /**
+     * ‏تذكرةُ من يقف على الصندوق، ومن يرى الشاشة — يقولهما الخادم (`TillTicket`).
+     *
+     * كلُّ بيعةٍ تحمل تذكرةَ من أتمّها، فإن وصلت من الطابور بعد انقطاع كتبها
+     * الخادمُ باسمه لا باسم من أرسلها. وبيعاتُ غيره على الجهاز يرى عددَها لا
+     * تفاصيلَها، إلّا صاحبُ النشاط (`seesOthers`). وغيابُه (اختبارٌ، أو صفحةٌ
+     * أقدم): الطابورُ كما كان.
+     */
+    till?: TillProps | null;
+}
+
+export interface TillViewer {
+    user: number | null;
+    cashier: number | null;
+    seesOthers: boolean;
+}
+
+export interface TillProps {
+    ticket: string | null;
+    viewer: TillViewer;
+}
+
+/** ‏من باع بيعةَ الطابور كما رآه الجهاز — للعرض وحده، والخادمُ لا يقرؤه */
+const ownerOf = (by: { user: number | null; cashier: number | null }) => by.cashier ?? by.user;
+
+/**
+ * ‏هل يرى هذا الواقفُ تفاصيلَ هذه البيعة؟
+ *
+ * بيعةٌ بلا بائعٍ مكتوب (كُتبت قبل التذكرة) تُعرض كما كانت. وبيعةُ غيره يرى
+ * عددَها وحده — إلّا صاحبَ النشاط.
+ */
+export function visibleTo(entry: OutboxEntry, viewer: TillViewer | null): boolean {
+    if (!viewer || !entry.by) return true;
+    if (viewer.seesOthers) return true;
+    const mine = viewer.cashier ?? viewer.user;
+
+    return mine !== null && ownerOf(entry.by) === mine;
 }
 
 /**
@@ -469,7 +506,7 @@ interface Options {
  * بنفس المعادلات والسلوك: الخصم، الضريبة، سقف نقاط الولاء، وطابور
  * الانقطاع (outbox) الذي يكتب البيع محليًا أولًا ثم يرفعه.
  */
-export function usePosCart({ products, customers: initialCustomers, customersScope = null, loyalty, vat, resume, currency, onToast, onSynced, onPricesStale }: Options) {
+export function usePosCart({ products, customers: initialCustomers, customersScope = null, loyalty, vat, resume, currency, onToast, onSynced, onPricesStale, till = null }: Options) {
     /*
      * إشعارات الكاشير تُترجَم هنا لا في موضع العرض.
      *
@@ -648,6 +685,44 @@ export function usePosCart({ products, customers: initialCustomers, customersSco
         (e: OutboxEntry) => customersScope === null || e.business === undefined || e.business === customersScope,
         [customersScope],
     );
+    /*
+     * ‏تذكرةُ الواقف الآن ومتى وصلت هذا الجهازَ بساعته — منها يُصحَّح فرقُ الساعة
+     * في الخادم (`TillTicket::attribute`). تأتي مع الصفحة وتُجدَّد كلَّ عشر دقائق.
+     */
+    const ticket = useRef<{ token: string | null; seen: number }>({ token: till?.ticket ?? null, seen: Date.now() });
+    const [viewer, setViewer] = useState<TillViewer | null>(till?.viewer ?? null);
+    useEffect(() => {
+        if (!till) return;
+        ticket.current = { token: till.ticket ?? null, seen: Date.now() };
+        setViewer(till.viewer);
+    }, [till]);
+    const visible = useCallback((e: OutboxEntry) => visibleTo(e, viewer), [viewer]);
+    const viewerRef = useRef<TillViewer | null>(viewer);
+    viewerRef.current = viewer;
+    useEffect(() => {
+        if (!till) return;
+        const renew = async () => {
+            if (!navigator.onLine) return;
+            try {
+                const res = await fetch('/pos/till-ticket', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', ...csrfHeaders() },
+                    body: '{}',
+                });
+                if (!res.ok) return;
+                const d = (await res.json()) as TillProps;
+                if (d && typeof d === 'object' && 'ticket' in d) {
+                    ticket.current = { token: d.ticket ?? null, seen: Date.now() };
+                    if (d.viewer) setViewer(d.viewer);
+                }
+            } catch {
+                /* بلا اتّصال: تبقى التذكرةُ التي معه */
+            }
+        };
+        const beat = setInterval(() => void renew(), 10 * 60_000);
+
+        return () => clearInterval(beat);
+    }, [till]);
     /** ‏ردّ الخادمُ بأنّ الجلسة انتهت (419) أو لا دخول (401) — الطابورُ ينتظر دخولًا جديدًا */
     const [sessionLost, setSessionLost] = useState(false);
     /** ‏وردّ بأنّ هذا المستخدمَ أو الجهازَ لا يملك البيع (403) — ينتظر مستخدمًا مخوّلًا */
@@ -1511,6 +1586,8 @@ export function usePosCart({ products, customers: initialCustomers, customersSco
     );
 
     const recordSynced = useCallback((entry: OutboxEntry, invoice: string | null, total: number | null) => {
+        // ‏بيعةُ غيره وصلت باسم بائعها — لا تُعرض فاتورتُها ولا مبلغُها لمن أرسلها
+        if (!visibleTo(entry, viewerRef.current)) return;
         const expected = typeof entry.payload.expected_total === 'number' ? entry.payload.expected_total : null;
         setSynced((list) => [{ uuid: entry.uuid, invoice, total, expected, at: Date.now() }, ...list.filter((s) => s.uuid !== entry.uuid)].slice(0, 20));
     }, []);
@@ -1705,7 +1782,8 @@ export function usePosCart({ products, customers: initialCustomers, customersSco
         async (uuid: string) => {
             if (flushing.current || inFlight.current.has(uuid)) return;
             const stored = storedSale(uuid);
-            if (!stored || !ownEntry(stored)) return;
+            // ‏وبيعةُ غيره لا تُعاد باليد ممّن لا يرى تفاصيلها
+            if (!stored || !ownEntry(stored) || !visible(stored)) return;
 
             flushing.current = true;
             let ok = false;
@@ -1738,7 +1816,7 @@ export function usePosCart({ products, customers: initialCustomers, customersSco
                 announce(ok ? 1 : 0);
             }
         },
-        [ownEntry, markSending, checkSaved, settle, recordSynced, sendOne, handleReply, announce],
+        [ownEntry, visible, markSending, checkSaved, settle, recordSynced, sendOne, handleReply, announce],
     );
     /** الاسمُ الأوّل لإعادة الإرسال باليد — يبقى لمن يناديه */
     const retryHeld = retryOne;
@@ -1863,6 +1941,11 @@ export function usePosCart({ products, customers: initialCustomers, customersSco
                 queued_at: Date.now(),
                 loyalty_rules: redeemPointsUsed > 0 ? loyaltyRules : null,
                 ...(details ?? {}),
+                /*
+                 * ‏وتذكرةُ من أتمّها — فإن وصلت من الطابور كتبها الخادمُ باسمه لا
+                 * باسم من أرسلها (`TillTicket`). بعد التفاصيل: لا يكتب فوقها حقلٌ منها.
+                 */
+                ...(ticket.current.token ? { till_ticket: ticket.current.token, till_ticket_seen: ticket.current.seen } : {}),
             };
 
             /*
@@ -1871,7 +1954,14 @@ export function usePosCart({ products, customers: initialCustomers, customersSco
              * فإن انطفأ الجهازُ أو انقطع الطريقُ قبل الردّ فالبيعةُ محفوظة. ومساحةٌ
              * ممتلئة لا توقف البيع: يُرسل كما هو، فإن كتبه الخادمُ فهو بيعٌ كأيّ بيع.
              */
-            const kept = keepSale({ uuid: id, payload, at: Date.now(), ...(customersScope !== null ? { business: customersScope } : {}) });
+            const kept = keepSale({
+                uuid: id,
+                payload,
+                at: Date.now(),
+                ...(customersScope !== null ? { business: customersScope } : {}),
+                // ‏ومن باعها كما يراه الجهاز — للعرض وحده (`visibleTo`)، والخادمُ يقرأ التذكرة
+                ...(viewer ? { by: { user: viewer.user, cashier: viewer.cashier } } : {}),
+            });
             if (kept) {
                 // ‏حُفظت بمعرّفها: سلّةٌ مثلُها بعدها بيعةٌ أخرى بمعرّفٍ جديد
                 unkept.current = null;
@@ -1998,7 +2088,7 @@ export function usePosCart({ products, customers: initialCustomers, customersSco
                 loyaltyChanged: changed,
             };
         },
-        [items, customer, customerId, selectedCustomer, needsLanguage, blocked, blockOverrideReason, resumeId, activeCoupon, redeemPointsUsed, redeemDiscount, total, confirmedTotal, cartSig, loyaltyRules, refresh, sendOne, onToast, onSynced, onPricesStale, customersScope, patchCustomer],
+        [items, customer, customerId, selectedCustomer, needsLanguage, blocked, blockOverrideReason, resumeId, activeCoupon, redeemPointsUsed, redeemDiscount, total, confirmedTotal, cartSig, loyaltyRules, refresh, sendOne, onToast, onSynced, onPricesStale, customersScope, patchCustomer, viewer],
     );
 
     /**
@@ -2109,15 +2199,17 @@ export function usePosCart({ products, customers: initialCustomers, customersSco
         redeemActive, online, customersStatus,
         // ما ينتظر الإرسال وحدَه من بيعات هذا المتجر؛ وما ردّه الخادمُ باقٍ على الجهاز في قائمته
         pendingCount: pending.filter((e) => ownEntry(e) && !e.held && !e.stuck).length,
-        /** ‏كلُّ ما على الجهاز لمتجر الجلسة ولم يؤكّده الخادم — المعلّقةُ والمرفوضةُ والعالقة */
-        unconfirmedCount: pending.filter(ownEntry).length,
+        /** ‏كلُّ ما على الجهاز لمتجر الجلسة ولم يؤكّده الخادم — المعلّقةُ والمرفوضةُ والعالقة — ممّا يرى تفاصيلَه */
+        unconfirmedCount: pending.filter((e) => ownEntry(e) && visible(e)).length,
         lastTry,
         room,
         persisted,
-        heldSales: pending.filter((e) => ownEntry(e) && e.held),
-        // ‏بيعاتُ هذا المتجر كلُّها في الطابور، وما يحتاج منها يدًا (مردودةٌ أو عالقة)
-        outbox: pending.filter(ownEntry),
-        reviewCount: pending.filter((e) => ownEntry(e) && (e.held || e.stuck)).length,
+        heldSales: pending.filter((e) => ownEntry(e) && visible(e) && e.held),
+        // ‏بيعاتُ هذا المتجر في الطابور ممّا يرى تفاصيلَه، وما يحتاج منها يدًا (مردودةٌ أو عالقة)
+        outbox: pending.filter((e) => ownEntry(e) && visible(e)),
+        reviewCount: pending.filter((e) => ownEntry(e) && visible(e) && (e.held || e.stuck)).length,
+        // ‏وبيعاتُ موظّفٍ آخر من هذا المتجر على الجهاز — عددُها وحده، وتُرسل باسم بائعها
+        othersPendingCount: pending.filter((e) => ownEntry(e) && !visible(e)).length,
         sending, synced, forbidden,
         sessionLost, retryHeld, retryOne,
         // ‏بيعاتٌ معلّقةٌ لمتجرٍ آخر على هذا الجهاز — محفوظةٌ لا تُرسَل من هنا

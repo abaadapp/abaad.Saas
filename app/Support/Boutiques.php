@@ -584,11 +584,12 @@ final class Boutiques
             'lines_count' => count($lines),
             'components' => $components,
             'payable' => round($gross - $commission + $components['net'], 3),
+        ] + (BoutiqueInvoiceDues::used($businessId) ? [
             // وما صدرت فواتيرُه ولم يكتمل تحصيلُها — خبرٌ لا يُجمع: لا تحمله ورقةٌ بعد
             'awaiting' => BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::awaiting($businessId, $boutiqueId)),
             // وما حملته ورقةٌ ثمّ أُلغي تحصيلُ فاتورته — يُراجَع بيد
             'reopened' => BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::reopened($businessId, $boutiqueId)),
-        ];
+        ] : []);  // ولمتجرٍ لم يقرأ مستحقَّ الفواتير قطّ: كشفُ main حرفًا، بلا مفتاحٍ فارغ
     }
 
     /* ═══════════ التسوية ═══════════ */

@@ -180,11 +180,12 @@ class BoutiqueController extends Controller
             'boutiqueOptions' => $seesSales ? Boutique::where('business_id', $business->id)->orderBy('name')->orderBy('id')
                 ->get(['id', 'name'])->map(fn (Boutique $b) => ['value' => (int) $b->id, 'label' => (string) $b->name])->all() : [],
             // تحصيلٌ أُلغي بعد صدور الورقة: ما عُلّق سدادُه وما سُدّد قبل تحصيله — انظر `BoutiqueHolds`
-            'holds' => $seesMoney && BoutiqueHolds::reachable((int) $business->id) && (bool) $user?->may(\App\Support\Permissions::BOUTIQUE_HOLDS)
-                ? BoutiqueHolds::of((int) $business->id, (int) $boutique->id) : null,
+            // ولا مفتاحَ في الصفحة لمتجرٍ لم يُكتب فيه معلّقٌ ولا سياسةَ تكتبه — كما في main
+            ...(BoutiqueHolds::reachable((int) $business->id) ? ['holds' => $seesMoney && (bool) $user?->may(\App\Support\Permissions::BOUTIQUE_HOLDS)
+                ? BoutiqueHolds::of((int) $business->id, (int) $boutique->id) : null] : []),
             // وفواتيرُ العملاء لمتجرٍ يقرؤها وحده — فما سواه يرى نصوصَ main وشاشاتِه (`BoutiqueInvoiceDues::used`)
             // ومالُ البوتيك من الفواتير: سياستُه استُعملت، ولقارئه فعلُه باسمه — وإلّا فالصفحةُ كما في main
-            'invoice_dues' => BoutiqueInvoiceDues::used((int) $business->id) && (bool) $user?->may(\App\Support\Permissions::BOUTIQUE_INVOICE_MONEY),
+            ...(BoutiqueInvoiceDues::used((int) $business->id) ? ['invoice_dues' => (bool) $user?->may(\App\Support\Permissions::BOUTIQUE_INVOICE_MONEY)] : []),
             // مرتجعاتٌ بعد الورقة وما ينتظر منها — انظر `BoutiqueReturns`
             'returns' => $seesMoney ? $this->returnsOf((int) $business->id, $boutique) : null,
             'period' => $period,

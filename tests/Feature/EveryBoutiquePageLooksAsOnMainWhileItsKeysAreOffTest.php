@@ -211,6 +211,9 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
     private function assertMain(array $seen, string $why): void
     {
         $main = json_decode((string) file_get_contents(self::FIXTURE), true);
+        if (($out = getenv('PROPS_DUMP')) !== false && $out !== '') {
+            file_put_contents($out, json_encode($seen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_PRETTY_PRINT)."\n");
+        }
         $seen = $this->withoutElsewhere($seen);
         $this->assertSame(array_keys($main), array_keys($seen));
         foreach ($main as $page => $props) {
@@ -291,5 +294,25 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
         Carbon::setTestNow('2027-02-10 10:00:00');
 
         $this->assertMain($this->scene(), 'ومتجرٌ مجاورٌ مفاتيحُه مشغّلة');
+    }
+
+    /** وما كُتب والسياسةُ مشغّلة يبقى يُقرأ بعد إطفائها — على سجلّه هو، لا على غيره */
+    public function test_an_invoice_written_while_its_key_was_on_keeps_showing_its_trace_after_it_is_off(): void
+    {
+        $this->policy((int) $this->shop->id, \App\Support\BoutiqueSwitches::INVOICE_DUES, true);
+        $traced = $this->invoice($this->shop, $this->owner, $this->company, [[$this->ring, 1]]);
+        $this->assertGreaterThan(0, \App\Models\BoutiqueInvoiceLine::where('customer_invoice_id', $traced->id)->count(), 'الضابط: لا أثر');
+        $this->policy((int) $this->shop->id, \App\Support\BoutiqueSwitches::INVOICE_DUES, false);
+
+        $page = $this->actingAs($this->owner)->get(route('admin.customerInvoices.show', $traced->id))->assertOk()->viewData('page')['props'];
+        $this->assertArrayHasKey('boutiqueShares', $page, 'أثرُ ما كُتب وهي مشغّلة غاب بعد إطفائها');
+        $this->assertNotSame([], $page['boutiqueShares']);
+        $this->assertArrayHasKey('boutiquePieces', $page);
+
+        // وفاتورةٌ صدرت بعد الإطفاء في المتجر نفسِه بلا أثر: كما في main
+        $plain = $this->invoice($this->shop, $this->owner, $this->company, [[$this->vase, 1]]);
+        $after = $this->actingAs($this->owner)->get(route('admin.customerInvoices.show', $plain->id))->assertOk()->viewData('page')['props'];
+        $this->assertArrayNotHasKey('boutiqueShares', $after);
+        $this->assertArrayNotHasKey('boutiquePieces', $after);
     }
 }

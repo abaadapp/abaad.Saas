@@ -44,6 +44,8 @@ class ATransferLineReadsTheBranchItLeavesFromTest extends TestCase
     public function test_the_picked_lines_read_the_branch_chosen_now_and_only_this_shop(): void
     {
         $theirs = $this->stocked('ورد الجار', 1.0, [], $this->neighbour);
+        // وصنفٌ من المتجر نفسه لم يُختر — لا يعود مع الأسطر
+        $this->stocked('شريط ذهبي', 0.5, [$this->muscat->id => 7]);
         $ids = [$this->rose->id, $this->wrap->id, $theirs->id];
 
         // بأرقامها لا بالمكتوب — والمكتوبُ هنا لا يطابق صنفًا، والأسطرُ تعود مع ذلك

@@ -693,4 +693,34 @@ class AnInvoiceOwesTheBoutiquePiecesInsideItsBundlesTest extends TestCase
         $this->actingAs($them)->post(route('admin.customerInvoices.boutiquePieces', $i->id), ['reason' => 'x', 'pieces' => [$line->id => ['returned' => 1]]])->assertNotFound();
         $this->assertSame(0.0, (float) $line->fresh()->returned_quantity);
     }
+
+    /**
+     * ‏لا طريقَ يعكس قيدَ تكلفة القطعة بـ`Ledger::reverse` — فلا يبقى في التقرير ما عُكس في الدفتر.
+     *
+     * قيدُها مستندُه بندُ الفاتورة (`BoutiqueInvoiceLine`)، ولا يعكس `Ledger::reverse` إلّا مستنداتٍ أخرى
+     * (الفاتورة بمصدرها، والطلب، والمصروف، والتحصيل…). والبابُ العامّ الوحيد — «عكس القيد» في الدفتر —
+     * يردّ كلَّ قيدٍ مصدرُه غيرُ «يدوي». وإلغاءُ الفاتورة يكتب قيدًا جديدًا بالمصدر نفسِه (`unaccrue`)،
+     * فتقرؤه `cost()`: التقريرُ والدفترُ (5100) رقمٌ واحدٌ بالبيسة قبل الإلغاء وبعده.
+     */
+    public function test_no_path_reverses_a_piece_cost_entry_and_the_report_matches_the_ledger(): void
+    {
+        $i = $this->invoice([[$this->bundle(17), 1]]);
+        $entry = \App\Models\JournalEntry::where('business_id', $this->shop->id)->where('source', BoutiqueInvoiceDues::PIECE_ACCRUAL)->sole();
+        $ledger = fn () => round((float) DB::table('journal_lines as l')->join('journal_entries as e', 'e.id', '=', 'l.journal_entry_id')
+            ->join('accounts as a', 'a.id', '=', 'l.account_id')->where('e.business_id', $this->shop->id)->where('a.system_key', 'cogs')
+            // والدفترُ بمستند القيد لا بمصدره: كلُّ قيدٍ على بند فاتورةٍ — وعكسُه يحمل مستندَ أصله (`Ledger::reverse`)
+            ->where(fn ($q) => $q->where('e.sourceable_type', BoutiqueInvoiceLine::class)->orWhere('e.source', BoutiqueReturns::SOURCE))->sum(DB::raw('l.debit - l.credit')), 3);
+        $report = fn () => round((float) BoutiqueInvoicePieces::cost($this->shop->id, null, null, null)->sum(DB::raw('journal_lines.debit - journal_lines.credit')), 3);
+        $this->assertSame([7.0, 7.0], [$report(), $ledger()]);
+
+        // «عكس القيد» في الدفتر — بيد صاحب النشاط نفسِه — يردّه، ولا يُكتب عكس
+        $this->actingAs($this->owner)->post(route('admin.finance.journal.reverse', $entry->id), ['reason' => 'تجربة'])->assertSessionHasErrors('entry');
+        $this->assertSame(0, \App\Models\JournalEntry::where('reverses_id', $entry->id)->count());
+        $this->assertNull($entry->fresh()->reversed_at);
+
+        // وإلغاءُ الفاتورة يردّ التكلفةَ بقيدٍ بالمصدر نفسِه: التقريرُ والدفترُ صفرٌ معًا
+        CustomerInvoices::cancel($i->fresh(), 'أُلغيت', $this->owner->id);
+        $this->assertSame([0.0, 0.0], [$report() + 0.0, $ledger() + 0.0]);
+        $this->assertSame(0, \App\Models\JournalEntry::where('reverses_id', $entry->id)->count(), 'عُكس قيدُ القطعة بـ Ledger::reverse');
+    }
 }

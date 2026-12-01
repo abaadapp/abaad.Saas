@@ -47,7 +47,13 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
      *
      * @var array<string, array<string, mixed>>
      */
-    private const ELSEWHERE = [];
+    private const ELSEWHERE = [
+        // #285 (تسمية طلب الإشعار الدائن) — كما يسمّيها اختبارُ e2 ‏`AnInvoiceWithAManualCreditNoteLooksAsOnMainWhileCorrectionsAreOffTest`
+        'host.invoice' => ['may.credit_note_link' => true, 'invoice.credit_notes.0.manual' => true, 'invoice.credit_notes.0.order' => null, 'invoice.link_orders' => []],
+        'plain.invoice' => ['may.credit_note_link' => true, 'invoice.credit_notes.0.manual' => true, 'invoice.credit_notes.0.order' => null, 'invoice.link_orders' => []],
+        'host.invoice_create' => ['may.credit_note_link' => true],
+        'plain.invoice_create' => ['may.credit_note_link' => true],
+    ];
 
     private Business $shop;
 

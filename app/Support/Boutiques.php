@@ -700,11 +700,12 @@ final class Boutiques
             'lines_count' => count($lines),
             'components' => $components,
             'payable' => round($gross - $commission - $vat + $components['net'], 3),
+        ] + (BoutiqueInvoiceDues::used($businessId) ? [
             // وما صدرت فواتيرُه ولم يكتمل تحصيلُها — خبرٌ لا يُجمع: لا تحمله ورقةٌ بعد
             'awaiting' => BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::awaiting($businessId, $boutiqueId)),
             // وما حملته ورقةٌ ثمّ أُلغي تحصيلُ فاتورته — يُراجَع بيد
             'reopened' => BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::reopened($businessId, $boutiqueId)),
-        ] + ($ruled === [] ? [] : ['vat' => round($vat, 3)]);
+        ] : []) + ($ruled === [] ? [] : ['vat' => round($vat, 3)]);  // ولمتجرٍ لم يقرأ مستحقَّ الفواتير قطّ: كشفُ main حرفًا
     }
 
     /** القرار 2 (ب): كلُّ بندٍ إلى أقرب بيسة ثمّ جمعُ بيساتٍ صحيحة (`BoutiqueMoney`) */

@@ -311,11 +311,14 @@ class CustomerInvoiceController extends Controller
              * وبنودُ البوتيكات في هذه الفاتورة: قطعُها لمن يكتب إشعارَ الدائن (بلا مال)،
              * وأنصبتُها لمن يقرأ مالَ البوتيكات وحده (`BoutiqueAccess`).
              */
-            'boutiquePieces' => BoutiqueInvoiceDues::pieces($invoice),
-            'boutiqueShares' => BoutiqueAccess::read(auth()->user()) ? BoutiqueInvoiceDues::of($invoice) : [],
-            // وقطعُ باقاتٍ لم يُتحقَّق منها — لمن يكتب الإشعار (`BoutiqueInvoicePieces::waiting`)
-            'boutiqueWaiting' => auth()->user()?->may(Permissions::CUSTOMER_CREDIT_NOTE) && auth()->user()?->may(Permissions::BOUTIQUE_INVOICE_MONEY)
-                && BoutiqueInvoicePieces::reachable((int) $invoice->business_id) ? BoutiqueInvoicePieces::waiting($invoice) : [],
+            // ومالُ البوتيك في الفاتورة: سياستُه مشغّلة، أو على الفاتورة أثرٌ كُتب وهي مشغّلة — وإلّا فصفحةُ main حرفًا
+            ...(BoutiqueInvoiceDues::readsOn($invoice) ? [
+                'boutiquePieces' => BoutiqueInvoiceDues::pieces($invoice),
+                'boutiqueShares' => BoutiqueAccess::read(auth()->user()) ? BoutiqueInvoiceDues::of($invoice) : [],
+            ] : []),
+            // وقطعُ باقاتٍ لم يُتحقَّق منها — لمن يكتب الإشعار (`BoutiqueInvoicePieces::waiting`)؛ ولا مفتاحَ لفاتورةٍ بلا قطع والسياسةُ مطفأة
+            ...(BoutiqueInvoicePieces::readsOn($invoice) ? ['boutiqueWaiting' => auth()->user()?->may(Permissions::CUSTOMER_CREDIT_NOTE) && auth()->user()?->may(Permissions::BOUTIQUE_INVOICE_MONEY)
+                ? BoutiqueInvoicePieces::waiting($invoice) : []] : []),
             // ونافذةُ التحصيل هنا تسأل السؤال نفسه — انظر `create`
             'bank_accounts' => $this->bankAccounts(),
             /*
@@ -556,8 +559,10 @@ class CustomerInvoiceController extends Controller
             'id' => $p->id,
             'name' => $p->name,
             'name_en' => $p->name_en,
-            'boutique' => $owes && $p->boutique_id ? $boutiques->get($p->boutique_id)?->label() : null,
-            'boutique_rate' => $owes && $seesRate && $boutiques->has($p->boutique_id) ? round((float) $boutiques[$p->boutique_id]->commission_rate, 2) : null,
+            ...($owes ? [
+                'boutique' => $p->boutique_id ? $boutiques->get($p->boutique_id)?->label() : null,
+                'boutique_rate' => $seesRate && $boutiques->has($p->boutique_id) ? round((float) $boutiques[$p->boutique_id]->commission_rate, 2) : null,
+            ] : []),
             'sku' => $p->sku,
             'barcode' => $p->barcode,
             'price' => (float) $p->price,

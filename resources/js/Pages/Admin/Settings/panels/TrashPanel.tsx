@@ -62,6 +62,8 @@ export interface TrashData {
        قسمها — انظر التعليق في TrashController::panelData */
     trashedBranches: TrashedBranch[];
     windowDays: number;
+    /** أيستعيد المصروفَ ويمحوه؟ — من الخادم (`expense.delete`) */
+    mayRestoreExpenses?: boolean;
 }
 
 type PurgeTarget = { type: 'product' | 'expense' | 'customer'; id: number; label: string };
@@ -72,7 +74,7 @@ type PurgeTarget = { type: 'product' | 'expense' | 'customer'; id: number; label
  * وهو الزرّ المقابل للحذف: كان حذف المنتج والمصروف محوًا نهائيًّا، فضغطةٌ
  * خاطئة تُذهب التكلفة والباركود والمرفق، والسجلّ يقيّد ما جرى ولا يردّه.
  */
-export default function TrashPanel({ products, expenses, customers, trashedBranches: branches, windowDays }: TrashData) {
+export default function TrashPanel({ products, expenses, customers, trashedBranches: branches, windowDays, mayRestoreExpenses }: TrashData) {
     const { context } = usePage<PageProps>().props;
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
@@ -241,8 +243,10 @@ export default function TrashPanel({ products, expenses, customers, trashedBranc
             key: 'actions',
             header: '',
             align: 'end',
-            cell: (e) => (
-                <div className="flex justify-end gap-2">
+            cell: (e) =>
+                // ومن لا يملك حذفَ المصروف لا يستعيده ولا يمحوه — يقرأ ما في المحذوفات
+                mayRestoreExpenses !== true ? null : (
+                <div className="flex justify-end gap-2" data-testid="trash-expense-actions">
                     <Button variant="outline" size="sm" onClick={() => restoreExpense(e)}>
                         <Undo2 className="size-4" />
                         {t('استعادة')}

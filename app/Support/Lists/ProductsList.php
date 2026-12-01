@@ -60,7 +60,12 @@ final class ProductsList
          * حديثًا في الصفحة العاشرة، والتاجر يُعاد بعد الحفظ إلى الأولى فيحسب
          * أن شيئًا لم يُحفظ. والملفُّ كان يصعد وحده — فصار يتبع الشاشة.
          */
-        Sort::apply($q, $request, self::SORTS, fn ($w) => $w->orderByDesc('id'));
+        /*
+         * ومع البحث: الأقربُ أوّلًا (`Search::rank`) — الرمزُ والباركودُ كما
+         * كُتبا، ثمّ الاسمُ التامّ، ثمّ ما يبدأ به — والأحدثُ بين المتساويين.
+         * ومن اختار ترتيبًا بنفسه فترتيبُه هو.
+         */
+        Sort::apply($q, $request, self::SORTS, fn ($w) => Search::rank($w, ['sku', 'barcode'], ['name', 'name_en'], Search::term($request))->orderByDesc('id'));
         $q->orderByDesc('id');
 
         return $q;

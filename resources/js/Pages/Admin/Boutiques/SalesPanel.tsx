@@ -430,7 +430,7 @@ function SummaryBlock({ summary, fmt }: { summary: SalesSummary | null; fmt: (v:
                 </p>
                 {s.uncounted && s.uncounted.lines > 0 && (
                     <p className="mt-2 rounded-md bg-[#fef2f2] px-3 py-2 text-[12px] leading-5 text-[#b91c1c]" data-testid="boutique-uncounted-note">
-                        {t('هذه الأرقام من فواتير نقطة البيع والموقع. وفي الشهر :lines بندًا في :invoices فاتورة عميل (كُتبت بمبلغ :amount) صنفها اليوم لبوتيك، ولا تدخل المبيعات ولا المستحق: فاتورة العميل لا تحفظ صاحب الصنف ولا نسبته.', {
+                        {t('توجد في هذا الشهر :lines بندًا في :invoices فاتورة عميل مرتبطةً حاليًا بمنتجات البوتيك، ولم تدخل في احتساب مستحقاته وفق آلية النظام الحالية. المبلغ المعروض (:amount) هو إجمالي قيمة هذه البنود للمراجعة، وليس مستحقًا نهائيًا للبوتيك ولا خسارةً مؤكدة. وارتباط المنتج الحالي بالبوتيك لا يثبت أنه كان له وقت البيع.', {
                             lines: number(s.uncounted.lines), invoices: number(s.uncounted.invoices), amount: fmt(s.uncounted.amount),
                         })}
                     </p>

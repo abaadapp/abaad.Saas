@@ -478,8 +478,8 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
     }
 
     /**
-     * وبسياسة المخزون (`InvoiceStock`): مسودّةٌ تُصدَر بعد كتابتها تقفل كلَّ ما ستُخرجه — الصنفَ
-     * ومكوّنَ وصفة الباقة — قبل المتجر. وإلغاؤها يقفل ما خرج فعلًا قبل المتجر. والرفُّ يخرج مرّةً
+     * وبسياسة المخزون (`InvoiceStock`): مسودّةٌ تُصدَر بعد كتابتها تقفل أصنافَ بنودها وكلَّ ما ستُخرجه
+     * — الصنفَ ومكوّنَ وصفة الباقة — بنداءٍ واحدٍ كالصندوق والموقع، قبل المتجر. وإلغاؤها يقفل ما خرج فعلًا قبل المتجر. والرفُّ يخرج مرّةً
      * ويعود مرّة.
      */
     public function test_an_invoice_that_takes_stock_locks_all_it_moves_before_the_shop_on_issue_and_on_cancel(): void
@@ -512,8 +512,10 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $this->assertNotNull($shop, 'الضابط: الإصدارُ لم يمسّ المتجر');
         $this->assertNotNull($shelf, 'الإصدارُ لم يقفل ما يُخرجه بـlockShelves');
         $this->assertLessThan($shop, $shelf, "الإصدارُ مسّ المتجرَ قبل أن يقفل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
-        $this->assertContains((int) $rose->id, $locked[0] ?? [], 'مكوّنُ الوصفة يتحرّك ولم يُقفل قبل المتجر');
-        $this->assertContains((int) $vase->id, $locked[0] ?? [], 'الصنفُ يتحرّك ولم يُقفل قبل المتجر');
+        // بنداءٍ واحدٍ كما يقفل الصندوقُ والموقع سلّتَهما: أصنافُ البنود وما تستهلكه معًا، بترتيب الرقم
+        $all = [(int) $vase->id, (int) $rose->id, (int) $bunch->id];
+        sort($all);
+        $this->assertSame($all, $locked[0] ?? [], 'القفلُ الأوّل لم يحمل أصنافَ البنود وما تستهلكه معًا');
         $this->assertSame([99.0, 90.0, 100.0], [(float) $vase->fresh()->quantity, (float) $rose->fresh()->quantity, (float) $bunch->fresh()->quantity], 'خرج الصنفُ ومكوّنُ الباقة، لا الباقةُ نفسُها');
 
         $locked = [];
@@ -557,7 +559,9 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $this->assertNotNull($write, 'الضابط: لم يُكتب شيء');
         $this->assertLessThan($write, $shelf, 'طلبُ واتساب كتب قبل أن يقفل الرفّ');
         $this->assertLessThan($shop, $shelf, 'طلبُ واتساب مسّ المتجرَ قبل أن يقفل الرفّ');
-        $this->assertContains((int) $rose->id, $first ?? [], 'مكوّنُ الباقة يخرج بالإصدار ولم يُقفل في النداء الأوّل قبل الزبون والمتجر');
+        $both = [(int) $bunch->id, (int) $rose->id];
+        sort($both);
+        $this->assertSame($both, $first ?? [], 'مكوّنُ الباقة يخرج بالإصدار ولم يُقفل مع صنفه في النداء الأوّل قبل الزبون والمتجر');
         $this->assertSame([96.0, 100.0], [(float) $rose->fresh()->quantity, (float) $bunch->fresh()->quantity], 'خرج المكوّنُ مرّةً، لا الباقة');
     }
 
@@ -584,7 +588,9 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
 
         $this->assertLessThan($this->firstWrite($seen), $shelf, 'الفاتورةُ كتبت قبل أن تقفل الرفّ');
         $this->assertLessThan($shop, $shelf, 'الفاتورةُ مسّت المتجرَ قبل أن تقفل الرفّ');
-        $this->assertContains((int) $rose->id, $first ?? [], 'مكوّنُ الباقة يخرج بالإصدار ولم يُقفل في القفل الأوّل');
+        $both = [(int) $bunch->id, (int) $rose->id];
+        sort($both);
+        $this->assertSame($both, $first ?? [], 'مكوّنُ الباقة يخرج بالإصدار ولم يُقفل مع صنفه في القفل الأوّل');
         $this->assertSame(96.0, (float) $rose->fresh()->quantity);
     }
 

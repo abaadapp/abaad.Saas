@@ -133,7 +133,21 @@ final class InvoiceStock
             return null;
         }
 
-        $ids = self::productIds(self::lines($invoice));
+        $lines = self::lines($invoice);
+
+        /*
+         * بنداءٍ واحدٍ كما يقفل الصندوقُ والموقع سلّتَهما (`SaleLines::lockShelves`): أصنافُ البنود
+         * وما تستهلكه معًا، بترتيب الرقم — فلا يمسك أحدٌ صنفًا وينتظر مكوّنَه وهو يمسكه الآخر
+         * (`MirroredBasketsAtOnceBothFinishTest`).
+         */
+        $ids = self::productIds($lines);
+        foreach ($lines as $l) {
+            if (($l['product'] ?? null) !== null) {
+                $ids[] = (int) $l['product']->id;
+            }
+        }
+        $ids = array_values(array_unique($ids));
+        sort($ids);
         StockLedger::lockShelves((int) $invoice->business_id, $ids);
 
         return $ids;

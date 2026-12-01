@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { router } from '@inertiajs/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -12,14 +12,15 @@ import { pageProps } from './setup';
  *
  * التحذيرُ يُعرض قبل التشغيل، والزرُّ لا يُرسل حتى يُؤشَّر «قرأت التحذير» — ويُرسَل
  * التأكيدُ نفسُه إلى الخادم الذي يسأله ثانيةً. وما لم يُتَح بعد اعتماد المحاسب يقول
- * «بانتظار اعتماد المحاسب» ولا يُشغَّل، والموقوفةُ من المنصّة كذلك. و«يحسن قبلها» يُعرض
- * ولا يشغّل شيئًا.
+ * «بانتظار اعتماد المحاسب» ولا يُشغَّل، والموقوفةُ من المنصّة كذلك. وما تعتمد عليه السياسةُ
+ * يُعرض بحاله، وما لا يُتاح تبديلُه يقول سببَه وزرُّه معطَّل — وسببُ ردّ الخادم يُعرض كذلك.
  */
 const policy = (over: Partial<AccountingPolicyRow> = {}): AccountingPolicyRow => ({
     key: 'alpha',
     label: 'سياسة ألف',
     warning: 'تحذير ألف: يتغيّر كذا من لحظة التشغيل',
     depends_on: [],
+    blocked: null,
     on: false,
     since: null,
     killed: false,
@@ -73,9 +74,45 @@ describe('السياسات المحاسبية', () => {
         expect(screen.getByTestId('accounting-policy-gamma-toggle')).toBeDisabled();
     });
 
-    it('«يحسن تشغيلها بعد» يُعرض ولا يقول إنّه يشغّل شيئًا', () => {
-        render(<AccountingPoliciesPanel policies={[policy({ key: 'beta', depends_on: [{ key: 'alpha', label: 'سياسة ألف' }] })]} />);
-        expect(screen.getByTestId('accounting-policy-beta')).toHaveTextContent('يحسن تشغيلها بعد: سياسة ألف');
-        expect(screen.getByTestId('accounting-policy-beta')).toHaveTextContent('لا يُشغَّل شيءٌ منها تلقائيًا');
+    it('ما تعتمد عليه يُعرض بحاله، وما لم يُشغَّل أساسُها تقول سببَها ولا تُشغَّل', () => {
+        const reason = 'لا تُشغَّل «سياسة باء» قبل «سياسة ألف»، فهي تعتمد عليها. شغّل «سياسة ألف» أوّلًا — ولا يُشغَّل شيءٌ تلقائيًّا.';
+        render(
+            <AccountingPoliciesPanel
+                policies={[policy({ key: 'beta', label: 'سياسة باء', depends_on: [{ key: 'alpha', label: 'سياسة ألف', on: false }], blocked: reason })]}
+            />,
+        );
+        expect(screen.getByTestId('accounting-policy-beta-depends')).toHaveTextContent('تعتمد على: سياسة ألف (مطفأة)');
+        expect(screen.getByTestId('accounting-policy-beta-blocked')).toHaveTextContent(reason);
+        expect(screen.getByTestId('accounting-policy-beta-toggle')).toBeDisabled();
+        fireEvent.click(screen.getByTestId('accounting-policy-beta-toggle'));
+        expect(screen.queryByTestId('accounting-policy-beta-warning')).toBeNull();
+        expect(router.post).not.toHaveBeenCalled();
+    });
+
+    it('والأساسُ وما يعتمد عليه مشغّل يقول سببَه ولا يُطفأ — وبلا سببٍ يُبدَّل كغيره', () => {
+        const reason = 'لا تُطفأ «سياسة ألف» و«سياسة باء» مشغّلة، فهي تعتمد عليها. أطفئ «سياسة باء» أوّلًا — ولا يُطفأ شيءٌ تلقائيًّا.';
+        render(
+            <AccountingPoliciesPanel
+                policies={[
+                    policy({ on: true, since: '2026-12-01T10:00:00+04:00', blocked: reason }),
+                    policy({ key: 'beta', on: true, since: '2026-12-01T10:05:00+04:00', depends_on: [{ key: 'alpha', label: 'سياسة ألف', on: true }] }),
+                ]}
+            />,
+        );
+        expect(screen.getByTestId('accounting-policy-alpha-blocked')).toHaveTextContent(reason);
+        expect(screen.getByTestId('accounting-policy-alpha-toggle')).toBeDisabled();
+        expect(screen.getByTestId('accounting-policy-beta-depends')).toHaveTextContent('سياسة ألف (مشغّلة)');
+        expect(screen.queryByTestId('accounting-policy-beta-blocked')).toBeNull();
+        expect(screen.getByTestId('accounting-policy-beta-toggle')).toBeEnabled();
+    });
+
+    it('وسببُ ردّ الخادم يُعرض تحت سياسته', () => {
+        render(<AccountingPoliciesPanel policies={[policy()]} />);
+        fireEvent.click(screen.getByTestId('accounting-policy-alpha-toggle'));
+        fireEvent.click(screen.getByTestId('accounting-policy-alpha-confirm'));
+        fireEvent.click(screen.getByTestId('accounting-policy-alpha-apply'));
+        const options = vi.mocked(router.post).mock.calls[0][2] as { onError: (e: Record<string, string>) => void };
+        act(() => options.onError({ enabled: 'رفضه الخادم بسببه' }));
+        expect(screen.getByTestId('accounting-policy-alpha-refused')).toHaveTextContent('رفضه الخادم بسببه');
     });
 });

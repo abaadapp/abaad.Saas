@@ -10,14 +10,23 @@ import { useTranslate } from '@/lib/i18n';
  *
  * لكلّ سياسةٍ اسمُها وحالُها ومنذ متى، وتحذيرُها — ما يتغيّر حين تُشغَّل. والتبديلُ
  * لا يقع بضغطة: يُفتح التحذيرُ ويُطلب تأكيدٌ صريح، والخادمُ يردّ الطلبَ بلا تأكيد
- * (`confirm`) كما تردّه الشاشة. و«يحسن قبلها» يُعرض ولا يشغّل شيئًا. والموقوفةُ من
- * المنصّة، وما لم يُتَح بعد اعتماد المحاسب، تُقالان ولا تُشغَّلان.
+ * (`confirm`) كما تردّه الشاشة. والموقوفةُ من المنصّة، وما لم يُتَح بعد اعتماد المحاسب،
+ * تُقالان ولا تُشغَّلان.
+ *
+ * ═══ والتبعيّة ═══
+ *
+ * ما تعتمد عليه السياسةُ يُعرض بحاله. وما لا يُتاح تبديلُه الآن — سياسةٌ قبل أساسها، أو
+ * أساسٌ وما يعتمد عليه مشغّل — يقول سببَه (`blocked`، من الخادم بلغة الصفحة) وزرُّه
+ * معطَّل. والخادمُ يردّ الطلبَ نفسَه بالسبب نفسِه، فيُعرض هنا إن وصل. ولا يُشغَّل شيءٌ
+ * ولا يُطفأ تلقائيًّا.
  */
 export interface AccountingPolicyRow {
     key: string;
     label: string;
     warning: string;
-    depends_on: { key: string; label: string }[];
+    depends_on: { key: string; label: string; on: boolean }[];
+    /** لماذا لا يُتاح تبديلُها الآن — من الخادم بلغة الصفحة — أو `null` */
+    blocked: string | null;
     on: boolean;
     since: string | null;
     killed: boolean;
@@ -30,6 +39,7 @@ export default function AccountingPoliciesPanel({ policies }: { policies: Accoun
     const [asking, setAsking] = useState<string | null>(null);
     const [understood, setUnderstood] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [refused, setRefused] = useState<{ key: string; message: string } | null>(null);
 
     if (policies.length === 0) {
         return (
@@ -50,7 +60,9 @@ export default function AccountingPoliciesPanel({ policies }: { policies: Accoun
                 onSuccess: () => {
                     setAsking(null);
                     setUnderstood(false);
+                    setRefused(null);
                 },
+                onError: (errors: Record<string, string>) => setRefused({ key: p.key, message: errors.enabled ?? errors.confirm ?? Object.values(errors)[0] ?? '' }),
             },
         );
     };
@@ -78,8 +90,18 @@ export default function AccountingPoliciesPanel({ policies }: { policies: Accoun
                         </span>
                     </div>
                     {p.depends_on.length > 0 && (
-                        <p className="mt-1 text-[12px] text-[#6b7280]">
-                            {t('يحسن تشغيلها بعد')}: {p.depends_on.map((d) => d.label).join('، ')} — {t('ولا يُشغَّل شيءٌ منها تلقائيًا.')}
+                        <p className="mt-1 text-[12px] text-[#6b7280]" data-testid={`accounting-policy-${p.key}-depends`}>
+                            {t('تعتمد على')}: {p.depends_on.map((d) => `${d.label} (${d.on ? t('مشغّلة') : t('مطفأة')})`).join('، ')}
+                        </p>
+                    )}
+                    {p.blocked && (
+                        <p className="mt-1 text-[12px] text-[#b45309]" data-testid={`accounting-policy-${p.key}-blocked`}>
+                            {p.blocked}
+                        </p>
+                    )}
+                    {refused?.key === p.key && refused.message !== '' && (
+                        <p className="mt-1 text-[12px] text-[#b91c1c]" role="alert" data-testid={`accounting-policy-${p.key}-refused`}>
+                            {refused.message}
                         </p>
                     )}
                     {asking === p.key ? (
@@ -115,7 +137,7 @@ export default function AccountingPoliciesPanel({ policies }: { policies: Accoun
                             size="sm"
                             variant="outline"
                             className="mt-2"
-                            disabled={!p.on && (p.killed || !p.available)}
+                            disabled={p.blocked !== null || (!p.on && (p.killed || !p.available))}
                             onClick={() => {
                                 setAsking(p.key);
                                 setUnderstood(false);

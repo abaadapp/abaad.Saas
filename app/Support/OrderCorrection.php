@@ -1867,7 +1867,7 @@ class OrderCorrection
              * `Books::unpostSale`.
              */
             // وما سُوّي بعد البيع قيدُه مصدرُه صفُّه — يُعكس معه قبل أن يُخفى الصفّ
-            Transaction::where('order_id', $order->id)->whereIn('kind', Transaction::SETTLEMENT_KINDS)->get()
+            Transaction::where('order_id', $order->id)->whereIn('kind', Transaction::SETTLEMENT_KINDS)->orderBy('id')->get()
                 ->each(fn (Transaction $t) => Books::liveEntriesFor($t)->each(
                     fn ($e) => Ledger::reverse($e, null, PosCashier::id() ?? auth()->id(), $reason ?: __('إلغاء الطلب'))
                 ));

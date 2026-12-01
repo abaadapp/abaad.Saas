@@ -44,6 +44,7 @@ const page = (over: Record<string, unknown> = {}) => {
         auth: { abilities: ['finance'], mayActions: [] }, flash: { toast: null, status: null },
         ready: true, can: true, can_cancel: true, settings_url: '/admin/integrations/paymob', links: [],
         status: null, counts: {}, customers: [], clearing: 50, payouts: PAYOUTS, settlements: [], bankAccounts: [{ value: '4', label: 'بنك مسقط' }],
+        may_settle: true,
         ...over,
     });
 
@@ -314,5 +315,27 @@ describe('تحويلٌ بمدفوعاتٍ كثيرة يُسجَّل على دف�
         expect(String(vi.mocked(router.post).mock.calls.at(-1)![0])).toContain('admin.finance.paymobSettlements.post/9');
         fireEvent.click(within(draft).getByTestId('paymob-settlement-drop-unsure'));
         expect(String(vi.mocked(router.post).mock.calls.at(-1)![0])).toContain('admin.finance.paymobSettlements.dropUnsure/9');
+    });
+});
+
+describe('ومن لا يملك «تسويات Paymob» يقرأ ولا يُسجّل (#294)', () => {
+    it('زرُّ التسجيل معطّلٌ بسببه، وأزرارُ المعلّقة والمسوّدة والقديمة لا تُرسم', () => {
+        const row = { settled_on: '2027-02-13', gross: 35, fee: 1.05, net: 33.95, bank: 'بنك مسقط', reference: 'PMB-9', notes: null, items: 2, hold_reason: 'سبب' };
+        page({
+            may_settle: false,
+            settlements: [
+                { ...row, id: 9, status: 'held' },
+                { ...row, id: 10, status: 'draft' },
+                { ...row, id: 11, status: 'legacy', open: 5 },
+            ],
+        });
+
+        expect(screen.getByTestId('paymob-settle-open')).toBeDisabled();
+        expect(screen.getByTestId('paymob-settle-not-granted')).toHaveTextContent('تُمنح بالاسم');
+        for (const id of ['paymob-settlement-retry', 'paymob-settlement-cancel', 'paymob-settlement-post', 'paymob-settlement-drop-unsure', 'paymob-settlement-name']) {
+            expect(screen.queryByTestId(id)).toBeNull();
+        }
+        // والقراءةُ باقية: الحالُ وسببُها
+        expect(screen.getAllByTestId('paymob-settlement-status')).toHaveLength(3);
     });
 });

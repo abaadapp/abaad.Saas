@@ -45,6 +45,11 @@ interface Props {
     /** بوتيكُ الصنف اليوم — في التعديل */
     boutiqueId?: number | null;
     /**
+     * أيسوّي كميّةَ صنفٍ قائم؟ — من الخادم (`stock.adjust`)، في التعديل. والكميّةُ
+     * الافتتاحيّةُ لصنفٍ جديد ليست تسوية: تُكتب في الإضافة دائمًا.
+     */
+    mayAdjustStock?: boolean;
+    /**
      * طريقةُ عرض الإضافات في نقطة البيع — إعدادٌ للنشاط لا للمنتج، ويُحفظ
      * بطلبه المستقلّ. انظر `AddonsLayoutSwitch`.
      */
@@ -247,9 +252,12 @@ export default function ProductForm({
     addonsDisplay,
     addonBoutiqueLinks,
     websiteStatus = null,
+    mayAdjustStock,
 }: Props) {
     const t = useTranslate();
     const editing = !!product;
+    // وكميّةُ صنفٍ قائمٍ تُقرأ ولا تُحرَّر لمن لا يسوّي المخزون — والخادمُ يردّ تغييرها على أيّ حال
+    const quantityLocked = editing && mayAdjustStock !== true;
     const [tab, setTab] = useState<TabKey>('basic');
     const [ask, confirmDialog] = useConfirm();
     /** أيُعرض حقلُ البوتيك؟ — ومن لا يُعرض له لا يُرسَل منه شيء */
@@ -1057,11 +1065,18 @@ export default function ProductForm({
 
                         {form.data.tracks_stock && (
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                            <Field label="الكمية المتوفرة" error={form.errors.quantity}>
+                            <Field
+                                label="الكمية المتوفرة"
+                                hint={quantityLocked ? 'تسوية كمية المخزون تُمنح بالاسم من «صلاحيات الموظفين» — تُحفظ الكمية كما هي.' : undefined}
+                                error={form.errors.quantity}
+                            >
                                 <Input
                                     type="number"
                                     min="0"
                                     dir="ltr"
+                                    readOnly={quantityLocked}
+                                    className={quantityLocked ? 'cursor-not-allowed bg-[#f3f4f6] text-[#6b7280]' : undefined}
+                                    data-testid="product-quantity"
                                     value={form.data.quantity}
                                     onChange={(e) => form.setData('quantity', e.target.value)}
                                     placeholder="0"

@@ -70,6 +70,8 @@ class HubController extends Controller
                 // ولا يُستنتج من القسم: من يفتح الموقع لا يعدّل المنتجات بالضرورة
                 'products' => (bool) $user?->allows('products'),
                 'configure' => (bool) $user?->may(Permissions::WEBSITE_CONFIGURE),
+                // وكميّةُ الصنف في التعديل السريع تسويةُ مخزون (`ProductController::quickUpdate`)
+                'adjust_stock' => (bool) $user?->may(Permissions::STOCK_ADJUST),
             ],
         ]);
     }
@@ -155,6 +157,8 @@ class HubController extends Controller
             'may' => [
                 'products' => (bool) $user?->allows('products'),
                 'configure' => (bool) $user?->may(Permissions::WEBSITE_CONFIGURE),
+                // وكميّةُ الصنف في التعديل السريع تسويةُ مخزون (`ProductController::quickUpdate`)
+                'adjust_stock' => (bool) $user?->may(Permissions::STOCK_ADJUST),
             ],
         ]);
     }

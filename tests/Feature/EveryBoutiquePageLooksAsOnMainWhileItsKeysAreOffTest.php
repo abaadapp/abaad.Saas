@@ -26,8 +26,8 @@ use Tests\TestCase;
 /**
  * ‏صفحاتُ البوتيك والفاتورة والماليّة كما في main حرفًا — والسياساتُ مطفأة (حالُ كلّ متجرٍ يومَ النشر).
  *
- * يُكتب ما تُرسله كلُّ صفحةٍ على main ‏0bfe60b6 بهذا الملفّ نفسِه (`PROPS_WRITE=1`) في
- * `fixtures/boutique-pages-on-main.json`، ثمّ يُقارَن هنا بايتًا ببايت: متجرٌ بلا بوتيكات، ومتجرٌ يُؤوي
+ * يُكتب ما تُرسله كلُّ صفحةٍ على main ‏0bfe60b6 بهذا الملفّ نفسِه (`PROPS_WRITE=1`)، على كلّ محرّك، في
+ * `fixtures/boutique-pages-on-main.{sqlite,pgsql}.json`، ثمّ يُقارَن هنا بايتًا ببايت: متجرٌ بلا بوتيكات، ومتجرٌ يُؤوي
  * بوتيكًا باعه الصندوقُ وفاتورةُ عميلٍ بإشعارٍ يدويّ وورقةٌ سُدّدت. والمعرّفاتُ «#».
  *
  * فلا تُرسل السلسلةُ خاصّيّةً جديدةً — ولو فارغةً أو `false` — إلّا وسياستُها مشغّلة، أو على سجلٍّ يحمل أثرًا
@@ -37,7 +37,11 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const FIXTURE = __DIR__.'/fixtures/boutique-pages-on-main.json';
+    /** ما كتبه main على كلّ محرّك — SQLite تقرأ المنطقيَّ 1 وPostgreSQL true، فلكلٍّ ملفُّه بايتًا ببايت */
+    private static function fixture(): string
+    {
+        return __DIR__.'/fixtures/boutique-pages-on-main.'.DB::getDriverName().'.json';
+    }
 
     /** ما يشاركه Inertia كلَّ صفحة — يتغيّر بين تشغيلين أو لا يخصّ الصفحة */
     private const SHARED = ['auth', 'context', 'posCashier', 'reportPages', 'notifications', 'supportBadge', 'crmBadge', 'crmLeadsBadge', 'whatsappInboxBadge', 'flash', 'csrf', 'locale', 'dir', 'translations', 'errors', 'ziggy'];
@@ -190,7 +194,15 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
         // ورمزُ النموذج (uuid) يُولَّد لكلّ فتحة — على main كما هنا
         $json = (string) preg_replace('~"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"~', '"#uuid"', $json);
 
-        return json_decode($json, true);
+        $plain = json_decode($json, true);
+        // وقيمةُ خيار البوتيك في مرشِّح المبيعات معرّفُه — يتقدّم عدّادُه على PostgreSQL بين حالتين في عمليّةٍ واحدة
+        foreach ($plain as $page => $props) {
+            if (is_array($props) && isset($props['boutiqueOptions']) && is_array($props['boutiqueOptions'])) {
+                $plain[$page]['boutiqueOptions'] = array_map(fn (array $o) => array_replace($o, ['value' => '#']), $props['boutiqueOptions']);
+            }
+        }
+
+        return $plain;
     }
 
     /** ما تضيفه طلباتٌ أخرى يُقبل بقيمته وحدها ثمّ يُرفع — وما سواه يُقارَن بـ main */
@@ -210,7 +222,7 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
 
     private function assertMain(array $seen, string $why): void
     {
-        $main = json_decode((string) file_get_contents(self::FIXTURE), true);
+        $main = json_decode((string) file_get_contents(self::fixture()), true);
         if (($out = getenv('PROPS_DUMP')) !== false && $out !== '') {
             file_put_contents($out, json_encode($seen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_PRETTY_PRINT)."\n");
         }
@@ -226,7 +238,7 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
         $seen = $this->scene();
 
         if (getenv('PROPS_WRITE') === '1') {
-            file_put_contents(self::FIXTURE, json_encode($seen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_PRETTY_PRINT)."\n");
+            file_put_contents(self::fixture(), json_encode($seen, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION | JSON_PRETTY_PRINT)."\n");
             $this->markTestIncomplete('كُتب ملفُّ main — يُكتب على main وحده');
         }
 

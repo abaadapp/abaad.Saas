@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { pageProps } from './setup';
 import { usePosCart } from '@/hooks/usePosCart';
+import DataTable from '@/Components/DataTable';
 
 vi.mock('@/Layouts/PosLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
 vi.mock('@/Layouts/AdminLayout', () => ({ default: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
@@ -32,11 +33,12 @@ function till(locale: 'ar' | 'en') {
     Object.assign(pageProps, {
         translations: {},
         products: [
+            // يسبق «حقيبة ورد» في الكتالوج ويحوي أرقامَ باركودها — فلا يتقدّمها إلّا الترتيبُ بالدرجة
+            product(5, 'باقة 16291041500213', { sku: 'BQ-16', barcode: '16291041500213' }),
             product(1, 'حقيبة ورد', { name_en: 'Flower Bag', label: label('حقيبة ورد', 'Flower Bag'), sku: 'BAG-2', barcode: '6291041500213' }),
             product(2, 'باقة ورد Large', { sku: 'BQ-3', barcode: null }),
             product(3, 'محمد ٢', { sku: null, barcode: null }),
             product(4, 'أحمد', { sku: null, barcode: null }),
-            product(5, 'باقة 16291041500213', { sku: 'BQ-16', barcode: '16291041500213' }),
         ],
         categories: [{ value: 'الكل', label: 'الكل' }, { value: 'باقات', label: 'باقات' }],
         seasons: [], customers: [], addons: [], addonsLayout: 'strip', coupons: [], resumeCart: null, settings: {},
@@ -124,5 +126,44 @@ describe('عملاءُ الصندوق', () => {
         expect(found(result, '96891234567')).toEqual([1]);
         expect(found(result, '99887766')).toEqual([2]);
         expect(found(result, '٩٩٨٨')).toEqual([2]);
+    });
+});
+
+describe('الجدولُ المحلّيّ (عملاءُ الصندوق ومدفوعاتُه وبقيّةُ الجداول المحلّيّة)', () => {
+    const rows = [
+        { id: 1, name: 'أحمد البلوشي', payment: 'نقدي' },
+        { id: 2, name: 'Flower Shop ورد', payment: 'بطاقة' },
+        { id: 3, name: 'مدرسة الورود', payment: 'تحويل' },
+    ];
+
+    function table() {
+        render(
+            <DataTable
+                rows={rows}
+                rowKey={(r) => r.id}
+                columns={[{ key: 'name', header: 'الاسم' }]}
+                searchPlaceholder="ابحث…"
+                searchable={(r) => `${r.name} ${r.payment}`}
+            />,
+        );
+    }
+    const type = (q: string) => fireEvent.change(screen.getByPlaceholderText('ابحث…'), { target: { value: q } });
+    const visible = () => rows.filter((r) => screen.queryByText(r.name) !== null).map((r) => r.id);
+
+    beforeEach(() => {
+        for (const k of Object.keys(pageProps)) delete (pageProps as Record<string, unknown>)[k];
+        Object.assign(pageProps, { translations: {}, context: { currency: { code: 'OMR', symbol: 'ر.ع', decimals: 3 } } });
+    });
+
+    it('بلا همزةٍ ولا تاءٍ مربوطة، وكلماتٌ بأيّ ترتيب', () => {
+        table();
+        type('احمد');
+        expect(visible()).toEqual([1]);
+        type('ورد flower');
+        expect(visible()).toEqual([2]);
+        type('مدرسه');
+        expect(visible()).toEqual([3]);
+        type('ورد تغليف');
+        expect(visible()).toEqual([]);
     });
 });

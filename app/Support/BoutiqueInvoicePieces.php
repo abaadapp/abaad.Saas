@@ -58,6 +58,13 @@ final class BoutiqueInvoicePieces
             || BoutiqueInvoiceLine::where('business_id', $businessId)->where('kind', BoutiqueInvoiceLine::PIECE)->exists();
     }
 
+    /** أتُعرض قطعُ هذه الفاتورة؟ — سياستُها مشغّلة، أو على الفاتورة قطعةٌ كُتبت وهي مشغّلة */
+    public static function readsOn(CustomerInvoice $invoice): bool
+    {
+        return BoutiqueSwitches::on((int) $invoice->business_id, BoutiqueSwitches::INVOICE_PIECES)
+            || BoutiqueInvoiceLine::where('customer_invoice_id', $invoice->id)->where('kind', BoutiqueInvoiceLine::PIECE)->exists();
+    }
+
     /* ═══════════ الحساب ═══════════ */
 
     /**

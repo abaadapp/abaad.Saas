@@ -35,9 +35,13 @@
     $issuerCap = 'المُصدِر';
     /* والإشعارُ المدين بالقالب نفسِه — يزيد ولا ينقص */
     $debit = ($doc['kind'] ?? 'credit') === 'debit';
+    /*
+     * واسمُ الورقة أدناه عربيٌّ كما في main: القالبُ يترجمه بنفسه، وعنوانٌ مترجَمٌ سلفًا
+     * (`$doc['title']`) يُطبع فارغًا مكانَ الاسم العربيّ على الورقة الإنجليزيّة.
+     */
 @endphp
 
-@section('type', $doc['title'] ?? 'إشعار دائن')
+@section('type', $debit ? 'إشعار مدين' : 'إشعار دائن')
 @section('number', $doc['number'])
 
 @section('parties')
@@ -58,17 +62,16 @@
 @endsection
 
 @section('body')
-    @if (! empty($doc['items']))
-        @include('documents.v1.partials.items', [
-            'items' => $doc['items'],
-            'showPrices' => true,
-            'itemsLabel' => 'البيان',
-            'qtyLabel' => 'الكمية',
-            'unitLabel' => 'قبل الضريبة',
-            'totalLabel' => 'الفرق',
-        ])
-    @endif
-
+@if (! empty($doc['items']))
+    @include('documents.v1.partials.items', [
+        'items' => $doc['items'],
+        'showPrices' => true,
+        'itemsLabel' => 'البيان',
+        'qtyLabel' => 'الكمية',
+        'unitLabel' => 'قبل الضريبة',
+        'totalLabel' => 'الفرق',
+    ])
+@endif
     @include('documents.v1.partials.totals', ['totals' => $doc['totals']])
 
     @include('documents.v1.partials.close', [

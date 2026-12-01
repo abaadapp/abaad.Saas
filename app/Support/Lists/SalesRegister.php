@@ -443,7 +443,8 @@ final class SalesRegister
             'date' => self::date($r->sold_at, $order),
             'amount' => round((float) $r->amount, 3),
             'credited' => $r->credited !== null ? round((float) $r->credited, 3) : null,
-            'debited' => round((float) ($r->debited ?? 0), 3),
+            // وما زادته الإشعاراتُ المدينة حين يكون وحده — فسطرُ فاتورةٍ بلا إشعارٍ مدين سطرُ main
+            ...(round((float) ($r->debited ?? 0), 3) > 0 ? ['debited' => round((float) $r->debited, 3)] : []),
             'pay_state' => $r->pay_state,
             // والمستندُ الذي يُحصَّل عليه — فاتورةٌ تغطّي الطلب
             'cover' => $order && $r->cover_id ? ['id' => (int) $r->cover_id, 'number' => $r->cover_number] : null,

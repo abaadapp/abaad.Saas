@@ -38,10 +38,16 @@ use Tests\TestCase;
  *
  * ═══ كيف يُثبَت على PostgreSQL ═══
  *
- * تحديثٌ لا يغيّر شيئًا (`set description = description`) يكتب للقيد الأوّل
- * نسخةً جديدة بعد الثاني في الصفحة، ثمّ يُمنع الفهرس داخل معاملة الاختبار
- * فتُقرأ الصفوفُ مسحًا بترتيب تخزينها. وشرطٌ قبل الإلغاء يُثبت أنّ القراءة
- * بلا ترتيبٍ تعيدهما مقلوبَين فعلًا — وإلّا لم يُثبت الاختبارُ شيئًا.
+ * يُعاد بناءُ الجدول داخل معاملة الاختبار مرتّبًا بالرقم تنازليًّا
+ * (`CLUSTER` بفهرسٍ مؤقّت `id desc`)، ثمّ يُمنع الفهرسُ والتوازي فتُقرأ الصفوفُ
+ * مسحًا بترتيب تخزينها — الأحدثُ أوّلًا، أيًّا كان ما تركته الاختباراتُ قبله
+ * في الصفحات من فراغ. وكلُّ ذلك يُلغى مع المعاملة في آخر الاختبار.
+ *
+ * (كان قبلها تحديثٌ لا يغيّر شيئًا يُرجى أن يكتب النسخةَ الجديدة بعد أختها —
+ * وفي قسمٍ طويلٍ من CI ملأت النسخةُ فراغًا قبلها فلم ينقلب الترتيب.)
+ *
+ * وشرطٌ قبل الإلغاء يُثبت أنّ القراءة بلا ترتيبٍ تعيدهما مقلوبَين فعلًا —
+ * وهو الآن صحيحٌ دائمًا، فإن سقط فقد تغيّر ما يقيسه الاختبار.
  * وعلى SQLite الترتيبُ ترتيبُ الرقم أصلًا، فيمرّ قبل الإصلاح وبعده.
  */
 class AReversalFollowsTheOrderOfWhatItReversesTest extends TestCase
@@ -103,8 +109,26 @@ class AReversalFollowsTheOrderOfWhatItReversesTest extends TestCase
     }
 
     /**
-     * يقلب ترتيبَ التخزين على PostgreSQL: القيدُ الأوّل وأوّلُ سطوره يُكتبان
-     * من جديد بعد غيرهما، ثمّ يُقرأ الجدولان مسحًا لا بالفهرس حتى آخر الاختبار.
+     * يقلب ترتيبَ التخزين على PostgreSQL قلبًا لا يتوقّف على فراغ الصفحات:
+     * يُعاد بناءُ الجداول مرتّبةً بالرقم تنازليًّا، ثمّ تُقرأ مسحًا بلا فهرسٍ
+     * ولا توازٍ حتى آخر الاختبار. ويُلغى كلُّه مع معاملة الاختبار.
+     */
+    private function storeNewestFirst(string ...$tables): void
+    {
+        foreach ($tables as $table) {
+            DB::statement("create index revorder_{$table}_desc on {$table} (id desc)");
+            DB::statement("cluster {$table} using revorder_{$table}_desc");
+        }
+
+        DB::statement('set local enable_indexscan = off');
+        DB::statement('set local enable_bitmapscan = off');
+        DB::statement('set local enable_indexonlyscan = off');
+        DB::statement('set local max_parallel_workers_per_gather = 0');
+        DB::statement('set local synchronize_seqscans = off');
+    }
+
+    /**
+     * قيدا البيعة وسطورُ أوّلهما مخزّنةٌ مقلوبة — والشرطُ يُثبت ذلك قبل الإلغاء.
      *
      * @param  list<int>  $ids
      */
@@ -114,13 +138,8 @@ class AReversalFollowsTheOrderOfWhatItReversesTest extends TestCase
             return;
         }
 
-        DB::update('update journal_entries set description = description where id = ?', [$ids[0]]);
         $firstLine = (int) JournalLine::where('journal_entry_id', $ids[0])->orderBy('id')->value('id');
-        DB::update('update journal_lines set memo = memo where id = ?', [$firstLine]);
-
-        DB::statement('set local enable_indexscan = off');
-        DB::statement('set local enable_bitmapscan = off');
-        DB::statement('set local enable_indexonlyscan = off');
+        $this->storeNewestFirst('journal_entries', 'journal_lines');
 
         // الشرط: القراءةُ بلا ترتيبٍ تعيدهما مقلوبَين — وإلّا فالاختبار لا يقيس شيئًا
         $heap = JournalEntry::where('sourceable_type', Order::class)->whereIn('id', $ids)->pluck('id')
@@ -128,7 +147,7 @@ class AReversalFollowsTheOrderOfWhatItReversesTest extends TestCase
         $this->assertSame(array_reverse($ids), $heap, 'لم ينقلب ترتيبُ التخزين — الاختبار لا يقيس ما يدّعيه');
 
         $lines = JournalLine::where('journal_entry_id', $ids[0])->pluck('id')->map(fn ($id) => (int) $id)->all();
-        $this->assertSame($firstLine, end($lines), 'لم ينتقل أوّلُ السطور إلى آخر الصفحة');
+        $this->assertSame($firstLine, end($lines), 'لم ينقلب ترتيبُ السطور — الاختبار لا يقيس ما يدّعيه');
     }
 
     private function seq(string $number): int
@@ -208,11 +227,8 @@ class AReversalFollowsTheOrderOfWhatItReversesTest extends TestCase
         $entries = $rows->pluck('journal_entry_id')->map(fn ($id) => (int) $id)->all();
 
         if ($this->pgsql()) {
-            // الصفُّ الأوّل يُكتب من جديد بعد الثاني، ويُقرأ الجدولُ مسحًا
-            DB::update('update transactions set description = description where id = ?', [$rows[0]->id]);
-            DB::statement('set local enable_indexscan = off');
-            DB::statement('set local enable_bitmapscan = off');
-            DB::statement('set local enable_indexonlyscan = off');
+            // الصفّان مخزّنان مقلوبَين، ويُقرأ الجدولُ مسحًا
+            $this->storeNewestFirst('transactions');
 
             $heap = Transaction::where('order_id', $order->id)->whereIn('kind', Transaction::SETTLEMENT_KINDS)
                 ->pluck('id')->map(fn ($id) => (int) $id)->all();

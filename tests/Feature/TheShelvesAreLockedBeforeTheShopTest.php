@@ -7,15 +7,21 @@ use App\Models\BoutiqueComponentDue;
 use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Currency;
+use App\Models\Customer;
+use App\Models\CustomerInvoice;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\RecipeItem;
 use App\Models\Setting;
 use App\Models\User;
+use App\Models\WhatsAppChat;
+use App\Models\WhatsAppOrderSession;
 use App\Support\BoutiqueDues;
 use App\Support\Ledger;
+use App\Support\MarketingSettings;
 use App\Support\OrderCorrection;
 use App\Support\StockLedger;
+use App\Support\WhatsAppOrderCheckout;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -40,6 +46,8 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
     private const CALLERS = [
         'app/Http/Controllers/Admin/BoutiqueController.php' => 'test_linking_goods_to_a_boutique_locks_their_shelves_before_the_boutique',
         'app/Support/BoutiqueDues.php' => 'test_a_piece_back_on_the_shelf_locks_its_shelf_before_the_shop',
+        'app/Support/CustomerInvoices.php' => 'test_an_invoice_locks_its_shelves_before_it_writes_or_touches_the_shop',
+        'app/Support/WhatsAppOrderCheckout.php' => 'test_a_whatsapp_invoice_locks_its_shelves_before_its_new_customer_and_the_shop',
     ];
 
     private Business $shop;
@@ -193,6 +201,79 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $this->assertNotNull($shelf, 'الفكُّ لم يقفل الرفّ');
         $this->assertSame([], array_values(array_filter($seen, fn ($q) => str_contains($q, 'from "boutiques"'))), 'الفكُّ سأل عن البوتيك في معاملته');
         $this->assertNull($a->fresh()->boutique_id);
+    }
+
+    /**
+     * وأوّلُ كتابةٍ في المعاملة — كتابةُ صفٍّ يشير إلى المتجر بمفتاحه تطلب صفَّه كما يطلبه القفل.
+     *
+     * @param  list<string>  $seen
+     */
+    private function firstWrite(array $seen): ?int
+    {
+        foreach ($seen as $i => $sql) {
+            if (preg_match('/^(insert|update|delete)\b/', $sql)) {
+                return $i;
+            }
+        }
+
+        return null;
+    }
+
+    /** وفاتورةٌ من الشاشة تُكتب وتُصدَر: تقفل أصنافَ بنودها قبل أن تكتب شيئًا أو تمسّ المتجر — والمالُ والرفُّ كما كانا */
+    public function test_an_invoice_locks_its_shelves_before_it_writes_or_touches_the_shop(): void
+    {
+        $item = $this->product('مزهريّة', 10);
+        $other = $this->product('شمعة', 3);
+        $company = Customer::create(['language' => 'ar', 'business_id' => $this->shop->id, 'name' => 'شركة', 'phone' => '92222222', 'allow_credit_sales' => true, 'payment_terms_days' => 30]);
+
+        [$shelf, $shop, $seen] = $this->order(fn () => $this->post(route('admin.customerInvoices.store'), [
+            'customer_id' => $company->id, 'payment_method' => 'آجل', 'issued_at' => '2027-02-10', 'issue' => true,
+            'items' => [
+                ['product_id' => $other->id, 'description' => 'شمعة', 'quantity' => 2, 'unit_price' => 3],
+                ['product_id' => $item->id, 'description' => 'مزهريّة', 'quantity' => 1, 'unit_price' => 10],
+            ],
+        ])->assertSessionHasNoErrors());
+        $write = $this->firstWrite($seen);
+
+        $this->assertNotNull($shop, 'الضابط: الإصدارُ لم يمسّ المتجر — الاختبارُ لا يقيس شيئًا');
+        $this->assertNotNull($write, 'الضابط: لم يُكتب شيء');
+        $this->assertNotNull($shelf, 'الفاتورةُ لم تقفل أصنافَ بنودها بـlockShelves');
+        $this->assertLessThan($shop, $shelf, "الفاتورةُ مسّت المتجرَ قبل أن تقفل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
+        $this->assertLessThan($write, $shelf, "الفاتورةُ كتبت قبل أن تقفل الرفّ:\n".implode("\n", array_slice($seen, 0, $write + 1)));
+        // والورقةُ كما كانت: صدرت بمبلغها، ولا يتحرّك بها رفّ
+        $paper = CustomerInvoice::where('business_id', $this->shop->id)->firstOrFail();
+        $this->assertSame([CustomerInvoice::ISSUED, '16.000'], [$paper->status, number_format((float) $paper->total, 3, '.', '')]);
+        $this->assertSame([100.0, 100.0], [(float) $item->fresh()->quantity, (float) $other->fresh()->quantity]);
+    }
+
+    /** وطلبُ واتساب من رقمٍ جديد: يقفل الرفَّ قبل أن يكتب زبونَه الجديد (وهو يشير إلى المتجر) وقبل المتجر */
+    public function test_a_whatsapp_invoice_locks_its_shelves_before_its_new_customer_and_the_shop(): void
+    {
+        $this->shop->forceFill(['site_slug' => 'shelves-wa', 'customer_invoice_preparation_enabled' => true, 'customer_invoice_preparation_enabled_at' => now()->subDay()])->save();
+        MarketingSettings::save((int) $this->shop->id, 'website', ['store_on' => '1', 'store_pay_cod' => '1', 'store_delivery_fee' => '0']);
+        $item = $this->product('مزهريّة', 10);
+        $branch = Branch::where('business_id', $this->shop->id)->firstOrFail();
+        $chat = WhatsAppChat::create(['business_id' => $this->shop->id, 'phone_number_id' => 'PN-1', 'source_mode' => 'own', 'customer_phone' => '96891234567']);
+        $session = WhatsAppOrderSession::create([
+            'business_id' => $this->shop->id, 'chat_id' => $chat->id, 'customer_phone' => '96891234567', 'state' => WhatsAppOrderSession::CONFIRMING,
+            'cart' => [['product_id' => $item->id, 'qty' => 1, 'addons' => []]],
+            'details' => ['fulfil' => 'pickup', 'branch_id' => $branch->id, 'name' => 'مريم', 'recipient_self' => true], 'total' => 10,
+        ]);
+        $this->assertSame(0, Customer::where('business_id', $this->shop->id)->count(), 'الضابط: لا زبونَ لهذا الرقم بعد');
+
+        [$shelf, $shop, $seen] = $this->order(fn () => WhatsAppOrderCheckout::invoice($this->shop->fresh(), $session));
+        $write = $this->firstWrite($seen);
+
+        $this->assertNotNull($shop, 'الضابط: الإصدارُ لم يمسّ المتجر');
+        $this->assertNotNull($write, 'الضابط: لم يُكتب شيء');
+        $this->assertStringStartsWith('insert into "customers"', $seen[$write], 'الضابط: أوّلُ ما يُكتب هو الزبونُ الجديد — حيث كان يُمسّ المتجرُ قبل الرفّ');
+        $this->assertNotNull($shelf, 'طلبُ واتساب لم يقفل الرفَّ بـlockShelves');
+        $this->assertLessThan($write, $shelf, "طلبُ واتساب كتب زبونَه قبل أن يقفل الرفّ:\n".implode("\n", array_slice($seen, 0, $write + 1)));
+        $this->assertLessThan($shop, $shelf, "طلبُ واتساب مسّ المتجرَ قبل أن يقفل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
+        // والورقةُ كما كانت: صدرت بما وافق عليه الزبون، والرفُّ كما هو
+        $paper = CustomerInvoice::where('business_id', $this->shop->id)->firstOrFail();
+        $this->assertSame([CustomerInvoice::ISSUED, '10.000'], [$paper->status, number_format((float) $paper->total, 3, '.', '')]);
+        $this->assertSame(100.0, (float) $item->fresh()->quantity);
     }
 
     /** وكلُّ من ينادي `lockShelves` في التطبيق له حالةٌ هنا — بابٌ جديدٌ يُناديه يُسأل عن ترتيبه */

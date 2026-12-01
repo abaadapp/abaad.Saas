@@ -13,6 +13,7 @@ use App\Support\BoutiqueHistory;
 use App\Support\Demo;
 use App\Support\Lists\ProductsList;
 use App\Support\Pagination;
+use App\Support\Permissions;
 use App\Support\PlanLimits;
 use App\Support\ProductImages;
 use App\Support\Sort;
@@ -221,6 +222,8 @@ class ProductController extends Controller
 
         return Inertia::render('Admin/Products/Index', [
             'products' => $products->items(),
+            // والكميّةُ في التعديل السريع تسويةُ مخزون — تُعرض ولا تُحرَّر لمن لا يملكها (`quickUpdate`)
+            'mayAdjustStock' => (bool) auth()->user()?->may(Permissions::STOCK_ADJUST),
             // الترقيم يبقى خادميًا: DataTable في وضعه الخادمي يقرأ هذه الحقول
             'pagination' => Pagination::meta($products),
             'categories' => Demo::categories(),
@@ -234,9 +237,12 @@ class ProductController extends Controller
                 ->orderBy('id')->get(['id', 'name']),
             'currentBranchId' => Demo::activeBranchId(),
             // زرّ التراجع لا يظهر إلا حين يكون له ما يتراجع عنه
-            'lastImport' => ImportBatch::lastUndoable($this->bid())?->only(
-                ['file', 'added', 'updated', 'created_at'],
-            ),
+            'lastImport' => ($batch = ImportBatch::lastUndoable($this->bid())) ? $batch->only(['file', 'added', 'updated', 'created_at']) + [
+                // والتراجعُ عن كميّاتٍ حرّكها الملفّ تسويةُ مخزون — يُعطَّل لمن لا يملكها (`ProductImportExportController::undo`)
+                'moves_stock' => collect($batch->payload['updated'] ?? [])->contains(
+                    fn ($u) => (int) ($u['moved'] ?? 0) !== 0 || array_filter(array_map('intval', $u['deltas'] ?? [])) !== [],
+                ),
+            ] : null,
         ]);
     }
 
@@ -578,6 +584,15 @@ class ProductController extends Controller
             if (! ($data['tracks_stock'] ?? $locked->tracksStock())) {
                 $data['quantity'] = $oldQty;
             }
+            /*
+             * وتغييرُ كميّة صنفٍ قائم تسويةُ مخزون — فعلٌ باسمه (`Permissions::STOCK_ADJUST`).
+             *
+             * يُسأل حين تتغيّر الكميّةُ وحدها: من يصحّح الاسمَ أو السعرَ يحفظ بالكميّة
+             * نفسِها فيمضي. ولا تُكتب الكميّةُ بلا إذنٍ ثمّ تُردّ: يُردّ الحفظُ كلُّه بسببه.
+             */
+            if ((int) $data['quantity'] !== $oldQty && ! auth()->user()?->may(Permissions::STOCK_ADJUST)) {
+                throw ValidationException::withMessages(['quantity' => __('ليس لديك صلاحية تسوية كمية المخزون — احفظ المنتج بكميته كما هي.')]);
+            }
             BranchStock::ensureAllocated($this->bid(), $locked->id, $oldQty);
             $locked->update($data);
             // مزامنة رصيد الفرع بفارق الكمية إن عُدّلت يدويًا من نموذج المنتج
@@ -707,6 +722,10 @@ class ProductController extends Controller
             }
 
             if (array_key_exists('quantity', $data) && $data['quantity'] !== null && $locked->tracksStock()) {
+                // وتغييرُها تسويةُ مخزون — كما في نموذج المنتج
+                if ((int) $data['quantity'] !== (int) $locked->quantity && ! auth()->user()?->may(Permissions::STOCK_ADJUST)) {
+                    throw ValidationException::withMessages(['quantity' => __('ليس لديك صلاحية تسوية كمية المخزون — احفظ المنتج بكميته كما هي.')]);
+                }
                 // الفارق يذهب إلى الفرع الحالي كما في نموذج المنتج، فيبقى
                 // «مجموع الفروع = كمية المنتج»
                 $old = (int) $locked->quantity;

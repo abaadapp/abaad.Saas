@@ -22,6 +22,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Tests\Support\ConfirmPermissionsChange;
 use Tests\TestCase;
 
 /**
@@ -572,10 +573,11 @@ class TheSettingsSectionAnswersForOneShopOnlyTest extends TestCase
             'email' => 'st2.a@abaad.om', 'password' => bcrypt('password'),
             'role' => 'cashier', 'job_title' => $title->name, 'status' => 'نشط']);
 
-        $this->actingAs($this->ownerA)->put('/admin/employees/'.$staff->id, [
+        // والانتقالُ إلى «خصّص» يغيّر ما يملكه — فيُؤكَّد كما يؤكّده صاحبُ النشاط (#294)
+        $this->actingAs($this->ownerA)->put('/admin/employees/'.$staff->id, ConfirmPermissionsChange::to($staff, [
             'name' => 'موظّف', 'email' => 'st2.a@abaad.om', 'job_title' => $title->name,
             'manual_permissions' => '1', 'permissions' => ['finance', 'reports'],
-        ])->assertSessionHasNoErrors();
+        ]))->assertSessionHasNoErrors();
 
         $got = $staff->fresh()->permissions ?? [];
         sort($got);

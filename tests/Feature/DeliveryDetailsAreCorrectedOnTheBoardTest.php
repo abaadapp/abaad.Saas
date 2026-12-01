@@ -24,6 +24,7 @@ use App\Support\PrintJobs;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Tests\Support\ConfirmPermissionsChange;
 use Tests\TestCase;
 
 /**
@@ -246,10 +247,10 @@ class DeliveryDetailsAreCorrectedOnTheBoardTest extends TestCase
         JobTitle::create(['business_id' => $this->shop->id, 'name' => 'سائق', 'role' => 'delivery']);
         $driver->forceFill(['job_title' => 'سائق'])->save();
         $kept = Permissions::roleGrants('delivery');
-        $this->actingAs($this->owner)->put(route('admin.employees.update', $driver->id), [
+        $this->actingAs($this->owner)->put(route('admin.employees.update', $driver->id), ConfirmPermissionsChange::to($driver, [
             'name' => $driver->name, 'job_title' => 'سائق', 'manual_permissions' => 1,
             'permissions' => [...$kept, Permissions::CUSTOMER_INVOICE_PREPARATION_EDIT],
-        ])->assertSessionHasNoErrors();
+        ]))->assertSessionHasNoErrors();
 
         $driver->refresh();
         $this->assertTrue($driver->may(Permissions::CUSTOMER_INVOICE_PREPARATION_EDIT));

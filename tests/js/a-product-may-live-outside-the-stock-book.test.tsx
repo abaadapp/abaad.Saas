@@ -10,7 +10,7 @@ import { pageProps } from './setup';
  * مضاءٌ افتراضًا (كلُّ ما سبقه كان بضاعة)، وحين يُطفأ تختفي الكميّةُ
  * وحدُّ التنبيه — لا معنى لهما — ويُقال ما يترتّب على الإطفاء.
  */
-const form = (product?: Record<string, unknown>) => {
+const form = (product?: Record<string, unknown>, mayAdjustStock?: boolean) => {
     Object.assign(pageProps, { context: { currency: { code: 'OMR', symbol: 'ر.ع', decimals: 3 } } });
 
     return render(
@@ -18,6 +18,7 @@ const form = (product?: Record<string, unknown>) => {
             categories={[]}
             currencyLabel="ر.ع"
             product={product as never}
+            mayAdjustStock={mayAdjustStock}
         />,
     );
 };
@@ -51,5 +52,36 @@ describe('ربطُ المنتج بالمخزون', () => {
 
         expect(screen.getByRole('switch', { name: 'ربط المنتج بالمخزون' })).toHaveAttribute('aria-checked', 'false');
         expect(screen.queryByText('الكمية المتوفرة')).toBeNull();
+    });
+});
+
+/**
+ * وكميّةُ صنفٍ قائمٍ تسويةُ مخزون (#294): تُقرأ ولا تُحرَّر لمن لا يملك «تسوية كمية
+ * المخزون» — والخادمُ يرسل الجوابَ (`mayAdjustStock`). والكميّةُ الافتتاحيّةُ لصنفٍ
+ * جديد ليست تسوية: تُكتب في الإضافة دائمًا.
+ */
+describe('كميّةُ المنتج و«تسوية كمية المخزون»', () => {
+    const saved = { id: 7, name: 'باقة ورد', price: 10, cost: 4, qty: 5, alert: 10, active: true, tracks_stock: true, tax: null, discount: 0 };
+
+    it('في التعديل بلا الفعل: الكميّةُ للقراءة ويُقال لماذا', () => {
+        form(saved, false);
+        openStockTab();
+
+        expect(screen.getByTestId('product-quantity')).toHaveAttribute('readonly');
+        expect(screen.getByText(/تسوية كمية المخزون تُمنح بالاسم/)).toBeInTheDocument();
+    });
+
+    it('وبالفعل: تُحرَّر', () => {
+        form(saved, true);
+        openStockTab();
+
+        expect(screen.getByTestId('product-quantity')).not.toHaveAttribute('readonly');
+    });
+
+    it('والكميّةُ الافتتاحيّةُ لصنفٍ جديد تُكتب ولو بلا الفعل', () => {
+        form(undefined, false);
+        openStockTab();
+
+        expect(screen.getByTestId('product-quantity')).not.toHaveAttribute('readonly');
     });
 });

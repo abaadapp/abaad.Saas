@@ -39,6 +39,14 @@ use LogicException;
  * قبلها. والتبديلُ يأخذ قفلَ المتجر — القفلَ الذي تأخذه كلُّ عمليّةٍ ماليّة قبل
  * قيدها (`Ledger::post`) — فلا يقع بين قراءتين في عمليّةٍ واحدة.
  *
+ * ═══ والتبعيّة: شرطٌ يُسأل في الخادم، ولا يُشغّل شيئًا ═══
+ *
+ * سياسةٌ تعتمد على أخرى (`depends_on`) لا تُشغَّل لمتجرٍ قبل أن تكون الأخرى مشغّلةً فيه
+ * فعلًا، والأساسُ لا يُطفأ وسياسةٌ تعتمد عليه مشغّلة (قرارُ المالك 2026-12-01). ويُسأل
+ * ذلك في الخادم تحت قفل المتجر، والسببُ يُقال بالعربيّة والإنجليزيّة في الشاشة وفي ردّ
+ * الخادم. ولا يُشغَّل شيءٌ ولا يُطفأ تلقائيًّا: يُرفض الطلبُ ولا يُكتب حرف. فلا تبقى
+ * سياسةٌ مشغّلةٌ لا تعمل، ولا تعود سياسةٌ تعمل وحدها.
+ *
  * ═══ وإيقافُ المنصّة ═══
  *
  * لكلّ سياسةٍ مقبضُ إيقافٍ بيد مدير المنصّة (صفٌّ بلا متجر). فالمنصّةُ تُطفئ ولا تشغّل.
@@ -67,7 +75,8 @@ final class AccountingPolicies
      * لكلّ مفتاح:
      *   - `label`: اسمُه كما يقرؤه صاحبُ النشاط (عربيّ، وله سطرٌ في `lang/en.json`).
      *   - `warning`: ما يتغيّر حين يُشغَّل — يُعرض قبل التأكيد.
-     *   - `depends_on` (اختياريّ): ما يحسن تشغيلُه قبله — **يُعرض فقط**، ولا يشغّل شيئًا.
+     *   - `depends_on` (اختياريّ): ما يلزم تشغيلُه قبله — شرطٌ يُسأل في الخادم (`set`): لا يُشغَّل
+     *     قبله، ولا يُطفأ الأساسُ وهو مشغّل. **ولا يشغّل شيئًا ولا يُطفئ شيئًا.**
      *   - `kill` (اختياريّ): مفتاحُ إيقاف المنصّة إن كان له صفٌّ قديم (مثل
      *     `InvoiceCorrectionsSwitch::KEY`) — وإلّا `KILL_PREFIX.<key>`.
      *   - `available`: أاعتُمدت فتُتاح للتشغيل؟ — `false` حتى يعتمدها المحاسبُ ويأذن المالك.
@@ -330,6 +339,12 @@ final class AccountingPolicies
                 return $was === null ? null : Carbon::parse($was);
             }
 
+            // والتبعيّةُ تُسأل هنا — بعد قفل المتجر، فلا يقع تبديلٌ آخرُ بين السؤال والكتابة
+            $blocked = $on ? self::waitingFor($businessId, $key) : self::dependentsOn($businessId, $key);
+            if ($blocked !== []) {
+                throw ValidationException::withMessages(['enabled' => $on ? self::cannotTurnOn($key, $blocked) : self::cannotTurnOff($key, $blocked)]);
+            }
+
             $now = $on ? now()->startOfSecond() : null;
             $value = $now?->format('Y-m-d\TH:i:sP');
 
@@ -361,7 +376,10 @@ final class AccountingPolicies
     /**
      * ما تعرضه شاشةُ «السياسات المحاسبية» — لمن يملك التبديل وحده، وإلّا لا شيء.
      *
-     * @return list<array{key: string, label: string, warning: string, depends_on: list<array{key: string, label: string}>, on: bool, since: ?string, killed: bool, available: bool}>
+     * ولكلّ سياسةٍ ما تعتمد عليه وحالُه، و`blocked`: لماذا لا يُتاح تبديلُها الآن — النصُّ نفسُه
+     * الذي يردّ به الخادمُ طلبًا مكتوبًا بيد.
+     *
+     * @return list<array{key: string, label: string, warning: string, depends_on: list<array{key: string, label: string, on: bool}>, blocked: ?string, on: bool, since: ?string, killed: bool, available: bool}>
      */
     public static function panel(int $businessId, ?User $user): array
     {
@@ -377,11 +395,82 @@ final class AccountingPolicies
             'key' => $key,
             'label' => __($registry[$key]['label']),
             'warning' => __($registry[$key]['warning']),
-            'depends_on' => array_map(fn (string $d) => ['key' => $d, 'label' => __($registry[$d]['label'] ?? $d)], $registry[$key]['depends_on'] ?? []),
+            'depends_on' => array_map(fn (string $d) => ['key' => $d, 'label' => __($registry[$d]['label'] ?? $d), 'on' => ($snap[$d] ?? null) !== null], $registry[$key]['depends_on'] ?? []),
+            'blocked' => self::blocked($businessId, $key, $snap[$key] !== null),
             'on' => $snap[$key] !== null,
             'since' => $snap[$key],
             'killed' => self::killed($key),
             'available' => self::available($key),
         ], $keys);
+    }
+    /* ═══ التبعيّة ═══ */
+
+    /** لماذا لا يُتاح تبديلُها الآن — أو `null` */
+    private static function blocked(int $businessId, string $key, bool $on): ?string
+    {
+        if ($on) {
+            $dependents = self::dependentsOn($businessId, $key);
+
+            return $dependents === [] ? null : self::cannotTurnOff($key, $dependents);
+        }
+
+        $waiting = self::waitingFor($businessId, $key);
+
+        return $waiting === [] ? null : self::cannotTurnOn($key, $waiting);
+    }
+
+    /**
+     * ما تعتمد عليه ولم يُشغَّل فعلًا لهذا المتجر — والموقوفُ من المنصّة وغيرُ المتاح مطفأ.
+     *
+     * @return list<string>
+     */
+    private static function waitingFor(int $businessId, string $key): array
+    {
+        $needs = self::entry($key)['depends_on'] ?? [];
+        $snap = self::snapshot($businessId, $needs);
+
+        return array_values(array_filter($needs, fn (string $d) => $snap[$d] === null));
+    }
+
+    /**
+     * ما يعتمد عليها وصفُّه مشغّلٌ لهذا المتجر — يُقرأ الصفُّ نفسُه، فالموقوفةُ من المنصّة
+     * تعود تعمل حين تُرفع، وأساسُها مطفأ.
+     *
+     * @return list<string>
+     */
+    private static function dependentsOn(int $businessId, string $key): array
+    {
+        $dependents = array_keys(array_filter(self::registry(), fn (array $e) => in_array($key, $e['depends_on'] ?? [], true)));
+        if ($dependents === []) {
+            return [];
+        }
+
+        $rows = DB::table('settings')->where('business_id', $businessId)
+            ->whereIn('key', array_map(fn (string $k) => self::PREFIX.$k, $dependents))
+            ->orderBy('id')->pluck('value', 'key');
+
+        return array_values(array_filter($dependents, fn (string $d) => self::parse($rows[self::PREFIX.$d] ?? null) !== null));
+    }
+
+    private static function cannotTurnOn(string $key, array $waiting): string
+    {
+        return __('لا تُشغَّل «:policy» قبل «:required»، فهي تعتمد عليها. شغّل «:required» أوّلًا — ولا يُشغَّل شيءٌ تلقائيًّا.', [
+            'policy' => __(self::entry($key)['label']),
+            'required' => self::labels($waiting),
+        ]);
+    }
+
+    private static function cannotTurnOff(string $key, array $dependents): string
+    {
+        return __('لا تُطفأ «:policy» و«:dependent» مشغّلة، فهي تعتمد عليها. أطفئ «:dependent» أوّلًا — ولا يُطفأ شيءٌ تلقائيًّا.', [
+            'policy' => __(self::entry($key)['label']),
+            'dependent' => self::labels($dependents),
+        ]);
+    }
+
+    /** @param  list<string>  $keys */
+    private static function labels(array $keys): string
+    {
+        return implode(app()->getLocale() === 'ar' ? '»، «' : '", "', array_map(fn (string $k) => __(self::entry($k)['label']), $keys));
     }
 }

@@ -254,22 +254,111 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
         $this->assertCount(4, AccountingPolicies::panel($other->id, $otherOwner));
     }
 
-    public function test_one_key_never_turns_another_on_and_depends_on_is_shown_only(): void
+    /*
+     * ═══ والتبعيّة (قرارُ المالك 2026-12-01، الموجز الثالث «ثالثًا») ═══
+     *
+     * كانت «تعتمد على» تُعرض ولا تُسأل. وقرّر المالكُ أن يُسأل الشرطُ في الخادم ويُقال سببُه
+     * بالعربيّة والإنجليزيّة، ولا يُشغَّل شيءٌ تلقائيًّا: فسياسةٌ لا تُشغَّل قبل أساسها، والأساسُ
+     * لا يُطفأ وهي مشغّلة — ويُردّ الطلبُ ولا يُكتب حرف.
+     */
+
+    public function test_a_policy_waits_for_what_it_depends_on_and_nothing_is_turned_on_for_it(): void
     {
-        $this->toggle('beta', true)->assertSessionHasNoErrors();
+        app()->setLocale('ar');
+        $reason = 'لا تُشغَّل «سياسة باء» قبل «سياسة ألف»، فهي تعتمد عليها. شغّل «سياسة ألف» أوّلًا — ولا يُشغَّل شيءٌ تلقائيًّا.';
 
-        $this->assertSame(['alpha' => false, 'beta' => true, 'gamma' => false], [
-            'alpha' => AccountingPolicies::on($this->shop->id, 'alpha'),
-            'beta' => AccountingPolicies::on($this->shop->id, 'beta'),
-            'gamma' => AccountingPolicies::on($this->shop->id, 'gamma'),
-        ]);
-        $snap = AccountingPolicies::snapshot($this->shop->id, ['alpha', 'beta', 'gamma']);
-        $this->assertNull($snap['alpha']);
-        $this->assertNotNull($snap['beta']);
-        $this->assertNull($snap['gamma']);
-
+        // الشاشةُ تقول السببَ قبل الضغط
         $beta = collect(AccountingPolicies::panel($this->shop->id, $this->owner))->firstWhere('key', 'beta');
-        $this->assertSame([['key' => 'alpha', 'label' => 'سياسة ألف']], $beta['depends_on']);
+        $this->assertSame([['key' => 'alpha', 'label' => 'سياسة ألف', 'on' => false]], $beta['depends_on']);
+        $this->assertSame($reason, $beta['blocked']);
+        $this->assertNull(collect(AccountingPolicies::panel($this->shop->id, $this->owner))->firstWhere('key', 'alpha')['blocked']);
+
+        // والخادمُ يردّ الطلبَ المكتوبَ بيدٍ بالسبب نفسِه — ولا يشغّل الأساسَ ولا يكتب حرفًا
+        $this->toggle('beta', true)->assertSessionHasErrors(['enabled' => $reason]);
+        $this->assertSame([], $this->rows(), 'كُتب صفٌّ لطلبٍ رُدّ');
+        $this->assertSame(0, ActivityLog::where('description', 'like', '%السياسة المحاسبية%')->count(), 'قُيّد تبديلٌ رُدّ');
+        $this->assertFalse(AccountingPolicies::on($this->shop->id, 'alpha'), 'شُغّل الأساسُ تلقائيًّا');
+        $this->assertFalse(AccountingPolicies::on($this->shop->id, 'beta'));
+
+        // وبالإنجليزيّة
+        app()->setLocale('en');
+        try {
+            AccountingPolicies::set($this->shop->id, 'beta', true, $this->owner, true);
+            $this->fail('شُغّلت سياسةٌ قبل أساسها');
+        } catch (ValidationException $e) {
+            $this->assertSame('"سياسة باء" can\'t be turned on before "سياسة ألف", because it depends on it. Turn on "سياسة ألف" first — nothing is turned on automatically.', $e->errors()['enabled'][0]);
+        }
+        app()->setLocale('ar');
+
+        // وأساسُ متجرٍ لا يفتحها لمتجرٍ آخر
+        [$other, $otherOwner] = $this->shopWith('متجر الجيران');
+        $this->toggle('alpha', true)->assertSessionHasNoErrors();
+        $this->actingAs($otherOwner)->toggle('beta', true)->assertSessionHasErrors('enabled');
+        $this->assertFalse(AccountingPolicies::on($other->id, 'beta'), 'فتح أساسُ متجرٍ سياسةَ جاره');
+        $this->actingAs($this->owner);
+
+        // وبعد أساسها تُشغَّل — ولا تمسّه
+        $alpha = DB::table('settings')->where('business_id', $this->shop->id)->where('key', AccountingPolicies::PREFIX.'alpha')->value('value');
+        $this->toggle('beta', true)->assertSessionHasNoErrors();
+        $this->assertTrue(AccountingPolicies::on($this->shop->id, 'beta'));
+        $this->assertSame($alpha, DB::table('settings')->where('business_id', $this->shop->id)->where('key', AccountingPolicies::PREFIX.'alpha')->value('value'));
+        $this->assertFalse(AccountingPolicies::on($this->shop->id, 'gamma'), 'شغّل مفتاحٌ مفتاحًا آخر');
+        $this->assertNull(collect(AccountingPolicies::panel($this->shop->id, $this->owner))->firstWhere('key', 'beta')['blocked']);
+    }
+
+    public function test_a_base_is_not_turned_off_under_what_depends_on_it_and_nothing_is_turned_off_for_it(): void
+    {
+        app()->setLocale('ar');
+        $this->toggle('alpha', true)->assertSessionHasNoErrors();
+        $this->toggle('beta', true)->assertSessionHasNoErrors();
+        $before = $this->rows();
+        $reason = 'لا تُطفأ «سياسة ألف» و«سياسة باء» مشغّلة، فهي تعتمد عليها. أطفئ «سياسة باء» أوّلًا — ولا يُطفأ شيءٌ تلقائيًّا.';
+
+        $panel = collect(AccountingPolicies::panel($this->shop->id, $this->owner))->keyBy('key');
+        $this->assertSame($reason, $panel['alpha']['blocked']);
+        $this->assertSame([['key' => 'alpha', 'label' => 'سياسة ألف', 'on' => true]], $panel['beta']['depends_on']);
+        $this->assertNull($panel['beta']['blocked'], 'لا يُتاح إطفاءُ ما لا يعتمد عليه شيء');
+
+        $this->toggle('alpha', false)->assertSessionHasErrors(['enabled' => $reason]);
+        $this->assertSame($before, $this->rows(), 'تغيّر صفٌّ بطلبٍ رُدّ');
+        $this->assertSame(2, ActivityLog::where('description', 'like', '%السياسة المحاسبية%')->count(), 'قُيّد تبديلٌ رُدّ');
+
+        app()->setLocale('en');
+        try {
+            AccountingPolicies::set($this->shop->id, 'alpha', false, $this->owner, true);
+            $this->fail('أُطفئ أساسٌ وما يعتمد عليه مشغّل');
+        } catch (ValidationException $e) {
+            $this->assertSame('"سياسة ألف" can\'t be turned off while "سياسة باء" is on, because it depends on it. Turn off "سياسة باء" first — nothing is turned off automatically.', $e->errors()['enabled'][0]);
+        }
+        app()->setLocale('ar');
+
+        // وما يعتمد عليها مطفأٌ موقوفًا من المنصّة صفُّه مشغّل: تعود تعمل حين يُرفع — فلا يُطفأ أساسُها
+        DB::table('settings')->insert(['business_id' => null, 'key' => AccountingPolicies::KILL_PREFIX.'beta', 'value' => '0', 'created_at' => now(), 'updated_at' => now()]);
+        $this->toggle('alpha', false)->assertSessionHasErrors('enabled');
+        DB::table('settings')->whereNull('business_id')->where('key', AccountingPolicies::KILL_PREFIX.'beta')->delete();
+
+        // وبالترتيب يُطفأ كلٌّ منهما بطلبه — ويُقيَّد كلٌّ مرّة
+        $this->toggle('beta', false)->assertSessionHasNoErrors();
+        $this->toggle('alpha', false)->assertSessionHasNoErrors();
+        $this->assertFalse(AccountingPolicies::on($this->shop->id, 'alpha'));
+        $this->assertFalse(AccountingPolicies::on($this->shop->id, 'beta'));
+        $this->assertSame(4, ActivityLog::where('description', 'like', '%السياسة المحاسبية%')->count());
+    }
+
+    public function test_a_paused_or_unavailable_base_counts_as_off(): void
+    {
+        $this->toggle('alpha', true)->assertSessionHasNoErrors();
+        DB::table('settings')->insert(['business_id' => null, 'key' => AccountingPolicies::KILL_PREFIX.'alpha', 'value' => '0', 'created_at' => now(), 'updated_at' => now()]);
+        $this->toggle('beta', true)->assertSessionHasErrors('enabled');
+        $this->assertFalse(AccountingPolicies::on($this->shop->id, 'beta'));
+        $this->assertSame([['key' => 'alpha', 'label' => 'سياسة ألف', 'on' => false]], collect(AccountingPolicies::panel($this->shop->id, $this->owner))->firstWhere('key', 'beta')['depends_on']);
+
+        AccountingPolicies::fake([
+            'base' => ['label' => 'سياسة أساس', 'warning' => 'تحذير', 'available' => false],
+            'leaf' => ['label' => 'سياسة فرع', 'warning' => 'تحذير', 'available' => true, 'depends_on' => ['base']],
+        ]);
+        $this->toggle('leaf', true)->assertSessionHasErrors('enabled');
+        $this->assertSame(0, DB::table('settings')->where('key', AccountingPolicies::PREFIX.'leaf')->count());
     }
 
     public function test_the_platform_only_turns_a_policy_off(): void
@@ -412,7 +501,23 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
             foreach ($entry['depends_on'] ?? [] as $dependency) {
                 $this->assertArrayHasKey($dependency, AccountingPolicies::REGISTRY, $key.' يعتمد على ما ليس في السجلّ');
             }
+            // ولا تعتمد سياسةٌ على نفسها ولو بواسطة — وإلّا لم تُشغَّل أبدًا
+            $seen = [];
+            $walk = $entry['depends_on'] ?? [];
+            while ($walk !== []) {
+                $d = array_shift($walk);
+                $this->assertNotSame($key, $d, $key.' تعتمد على نفسها');
+                if (! isset($seen[$d])) {
+                    $seen[$d] = true;
+                    $walk = [...$walk, ...(AccountingPolicies::REGISTRY[$d]['depends_on'] ?? [])];
+                }
+            }
         }
-        $this->assertTrue(true);
+        foreach ([
+            'لا تُشغَّل «:policy» قبل «:required»، فهي تعتمد عليها. شغّل «:required» أوّلًا — ولا يُشغَّل شيءٌ تلقائيًّا.',
+            'لا تُطفأ «:policy» و«:dependent» مشغّلة، فهي تعتمد عليها. أطفئ «:dependent» أوّلًا — ولا يُطفأ شيءٌ تلقائيًّا.',
+        ] as $reason) {
+            $this->assertArrayHasKey($reason, $en, 'سببٌ بلا إنجليزيّة');
+        }
     }
 }

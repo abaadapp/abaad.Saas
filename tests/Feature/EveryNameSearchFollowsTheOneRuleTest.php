@@ -48,7 +48,6 @@ class EveryNameSearchFollowsTheOneRuleTest extends TestCase
         'app/Http/Controllers/SuperAdmin/CrmConversationController.php',
         'app/Http/Controllers/SuperAdmin/UserController.php',
         'app/Support/BoutiqueSales.php',
-        'app/Support/Demo.php',
         'app/Support/ListFilters.php',
         'app/Support/Lists/BusinessesList.php',
         'app/Support/Lists/PaidLinksList.php',
@@ -68,12 +67,9 @@ class EveryNameSearchFollowsTheOneRuleTest extends TestCase
 
     /** ما بقي في الواجهة يطابق بتصغير الأحرف وحده */
     private const LEGACY_LOWER = [
-        'resources/js/Components/DataTable.tsx',
         'resources/js/Pages/Admin/Products/partials/AddonDialog.tsx',
         'resources/js/Pages/Admin/Reports/Index.tsx',
         'resources/js/Pages/Admin/Settings/Index.tsx',
-        'resources/js/Pages/Pos/partials/CustomArrangementDialog.tsx',
-        'resources/js/hooks/usePosCart.ts',
     ];
 
     /** @return list<string> الملفّاتُ التي يطابقها النمط، بمساراتٍ نسبيّة مرتّبة */

@@ -4303,13 +4303,16 @@ class Demo
 
         $term = $search !== null ? trim($search) : '';
         if ($term !== '') {
-            $op = Search::like();
-            // أسماء العملاء الذين يطابق هاتفهم كلمة البحث (للبحث برقم الهاتف)
-            $namesByPhone = Customer::where('business_id', $bid)
-                ->where('phone', $op, "%{$term}%")->pluck('name')->all();
-            $query->where(function ($w) use ($term, $namesByPhone, $op) {
-                $w->where('number', $op, "%{$term}%")
-                    ->orWhere('customer_name', $op, "%{$term}%");
+            /*
+             * برقم الفاتورة أو اسم العميل بقاعدة البحث الواحدة (`Search::match`):
+             * كلُّ كلمةٍ في أحدهما، بلا همزةٍ ولا حالة أحرف. وبهاتفه مطبَّعًا
+             * (`Customers::idsByPhone`) — كان يُطابَق كما خُزّن، فلا تجد «91234567»
+             * من حُفظ بـ«+968 9123 4567».
+             */
+            $ids = Customers::idsByPhone($bid, $term);
+            $namesByPhone = $ids === [] ? [] : Customer::where('business_id', $bid)->whereIn('id', $ids)->pluck('name')->all();
+            $query->where(function ($w) use ($term, $namesByPhone) {
+                $w->where(fn ($m) => Search::match($m, ['number', 'customer_name'], $term));
                 if ($namesByPhone) {
                     $w->orWhereIn('customer_name', $namesByPhone);
                 }

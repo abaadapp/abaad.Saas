@@ -19,6 +19,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\ConfirmPermissionsChange;
 use Tests\TestCase;
 
 /**
@@ -318,10 +319,10 @@ class APaymentLinkIsItsOwnPermissionTest extends TestCase
         // ولا يُمنح بالدور للبائع — يُمنح بالاسم من هنا
         $this->assertFalse($employee->may(Permissions::PAYMENT_LINK_CREATE));
 
-        $this->put(route('admin.employees.update', $employee->id), [
+        $this->put(route('admin.employees.update', $employee->id), ConfirmPermissionsChange::to($employee, [
             'name' => 'سالم', 'job_title' => 'بائع', 'manual_permissions' => true,
             'permissions' => ['dashboard', 'orders', 'customers', Permissions::CUSTOMER_INVOICE_ISSUE, Permissions::PAYMENT_LINK_CREATE],
-        ])->assertSessionHasNoErrors();
+        ]))->assertSessionHasNoErrors();
 
         $fresh = $employee->fresh();
         $this->assertTrue($fresh->may(Permissions::PAYMENT_LINK_CREATE));

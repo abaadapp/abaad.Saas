@@ -193,6 +193,32 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
         return ['بلا بوتيكات' => [false], 'يؤوي بوتيكًا ومفاتيحُه مطفأة' => [true]];
     }
 
+    /**
+     * المفاتيحُ وكلُّ أساسٍ قبل ما يعتمد عليه — فتُشغَّل بهذا الترتيب وتُطفأ بعكسه.
+     *
+     * @param  list<string>  $keys
+     * @return list<string>
+     */
+    private function inDependencyOrder(array $keys): array
+    {
+        $registry = AccountingPolicies::registry();
+        $out = [];
+        $visit = function (string $key) use (&$visit, &$out, $registry): void {
+            if (in_array($key, $out, true)) {
+                return;
+            }
+            foreach ($registry[$key]['depends_on'] ?? [] as $required) {
+                $visit($required);
+            }
+            $out[] = $key;
+        };
+        foreach ($keys as $key) {
+            $visit($key);
+        }
+
+        return $out;
+    }
+
     #[DataProvider('firstShops')]
     public function test_every_policy_on_and_at_work_in_one_shop_leaves_another_as_it_was_and_a_new_one_as_main(bool $hosts): void
     {
@@ -235,10 +261,12 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
         ])->assertSessionHasNoErrors();
         $this->assertSame(1, DB::table('customer_debit_notes')->where('business_id', $busy[0]->id)->count(), 'لم يعمل المتجرُ الآخر بسياساته');
 
-        // وإطفاءُ كلِّ سياساته ثمّ تشغيلُها ثانيةً لا يعيد احتسابَ شيءٍ ممّا صدر
+        // وإطفاءُ كلِّ سياساته ثمّ تشغيلُها ثانيةً لا يعيد احتسابَ شيءٍ ممّا صدر — بالباب نفسِه،
+        // فتُطفأ كلُّ سياسةٍ قبل أساسها وتُشغَّل بعده (التبعيّةُ تُسأل في الخادم)
         $books = $this->money((int) $busy[0]->id);
+        $ordered = $this->inDependencyOrder($keys);
         foreach ([false, true] as $on) {
-            foreach ($keys as $key) {
+            foreach ($on ? $ordered : array_reverse($ordered) as $key) {
                 AccountingPolicies::set((int) $busy[0]->id, $key, $on, $busy[1], true);
             }
             $this->assertSame($books, $this->money((int) $busy[0]->id), ($on ? 'أعاد التشغيلُ' : 'أعاد الإطفاءُ').' احتسابَ ما صدر');

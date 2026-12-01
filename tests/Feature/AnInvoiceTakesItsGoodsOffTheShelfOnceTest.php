@@ -397,6 +397,48 @@ class AnInvoiceTakesItsGoodsOffTheShelfOnceTest extends TestCase
 
     /* ═══ ٧ · الفهرسُ الفريد آخرُ الحرّاس ═══ */
 
+    /**
+     * ورقةٌ بلا فرع تُخرج من الفرع الرئيسيّ — لا من إجماليّ المتجر وحده.
+     *
+     * وُجد بسباقٍ على PostgreSQL ثمّ ثبت بلا سباق: الورقةُ أنقصت الإجماليَّ (1 ← 0) وبقي
+     * رصيدُ الفرع الرئيسيّ 1، فباع الصندوقُ من فرعه الشريطَ ثانيةً فصار الإجماليُّ ‎−١‎.
+     */
+    public function test_an_invoice_without_a_branch_takes_its_goods_from_the_main_branch_so_the_till_cannot_sell_them_again(): void
+    {
+        $this->stockOn();
+        $last = $this->product('آخر قطعة', 10, 4);
+        $last->forceFill(['quantity' => 1])->save();
+        $wrap = $this->product('شريط', 1, 1);
+        $wrap->forceFill(['quantity' => 1])->save();
+        $ribbon = Addon::create(['business_id' => $this->shop->id, 'name' => 'شريط', 'price' => 2, 'active' => true, 'scope' => Addon::SCOPE_ALL,
+            'inventory_product_id' => $wrap->id, 'inventory_quantity' => 1]);
+
+        $invoice = $this->store([$this->line($last, 1), $this->line($this->vase, 1, ['addons' => [['addon_id' => $ribbon->id, 'quantity' => 1]]])]);
+        $this->assertNull($invoice->branch_id, 'الضابط: ورقةٌ بلا فرع');
+
+        $main = (int) $this->branch->id;
+        $branchRow = fn (Product $p) => DB::table('branch_stocks')->where('product_id', $p->id)->pluck('quantity', 'branch_id')->map(fn ($q) => (int) $q)->all();
+        foreach ([$last, $wrap] as $p) {
+            $this->assertSame(0, (int) $p->fresh()->quantity, $p->name.': الإجماليّ');
+            $this->assertSame([$main => 0], $branchRow($p), $p->name.': والفرعُ الرئيسيّ معه — لا يبقى فيه ما خرج');
+        }
+        $this->assertSame([$main], InventoryMovement::where('source_type', InvoiceStock::SOURCE)->pluck('branch_id')->unique()->map(fn ($b) => (int) $b)->values()->all());
+
+        // والصندوقُ في فرعه لا يبيع ما خرج بالفاتورة: لا القطعةَ ولا الشريطَ تحت المزهريّة
+        $this->postJson('/pos/checkout', ['items' => [['id' => $last->id, 'name' => $last->name, 'qty' => 1, 'price' => 10.0]], 'payment_method' => 'نقدي'])
+            ->assertStatus(422);
+        $this->postJson('/pos/checkout', ['items' => [['id' => $this->vase->id, 'name' => $this->vase->name, 'qty' => 1, 'price' => 10.0,
+            'addons' => [['addon_id' => $ribbon->id, 'qty' => 1]]]], 'payment_method' => 'نقدي'])->assertStatus(422);
+        $this->assertSame([0, 0], [(int) $last->fresh()->quantity, (int) $wrap->fresh()->quantity], 'لا رفَّ سالب');
+
+        // والإلغاءُ يردّها إلى الفرع الذي خرجت منه
+        CustomerInvoices::cancel($invoice->fresh(), 'خطأ', $this->owner->id);
+        foreach ([$last, $wrap] as $p) {
+            $this->assertSame(1, (int) $p->fresh()->quantity);
+            $this->assertSame([$main => 1], $branchRow($p));
+        }
+    }
+
     public function test_the_database_refuses_a_second_movement_of_one_invoice_event_for_one_product(): void
     {
         $this->stockOn();

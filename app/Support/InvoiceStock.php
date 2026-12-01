@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Addon;
 use App\Models\Boutique;
 use App\Models\BoutiqueInvoiceLine;
+use App\Models\Branch;
 use App\Models\CustomerInvoice;
 use App\Models\InventoryMovement;
 use App\Models\JournalEntry;
@@ -180,8 +181,10 @@ final class InvoiceStock
                 throw new RuntimeException(__('تغيّرت بنود الفاتورة أثناء إصدارها — أعد الإصدار.'));
             }
 
-            // فحصُ الصندوق حرفًا: الكمّيّةُ كلُّها، ورصيدُ فرع الورقة، وإعدادُ السالب
-            (new SaleLines($bid))->assertStock($lines, $invoice->branch_id !== null ? (int) $invoice->branch_id : null);
+            $shelf = self::shelfBranch($invoice);
+
+            // فحصُ الصندوق حرفًا: الكمّيّةُ كلُّها، ورصيدُ الفرع الذي تخرج منه، وإعدادُ السالب
+            (new SaleLines($bid))->assertStock($lines, $shelf);
         } catch (ValidationException $e) {
             throw new RuntimeException((string) collect($e->errors())->flatten()->first(), 0, $e);
         }
@@ -190,7 +193,7 @@ final class InvoiceStock
         $source = ['type' => self::SOURCE, 'id' => (int) $invoice->id, 'event' => self::ISSUE];
 
         foreach (self::moves($lines) as $type => $units) {
-            StockLedger::move($bid, $invoice->branch_id, array_map(fn ($n) => -$n, $units), $type, $by, $invoice->number, $source);
+            StockLedger::move($bid, $shelf, array_map(fn ($n) => -$n, $units), $type, $by, $invoice->number, $source);
         }
 
         $cost = self::shelfCost($bid, $lines, self::piecesCounted($invoice));
@@ -210,6 +213,26 @@ final class InvoiceStock
                 $invoice,
             );
         }
+    }
+
+    /**
+     * الفرعُ الذي تخرج منه بضاعةُ الورقة: فرعُها، وإلّا الفرعُ الرئيسيّ.
+     *
+     * ورقةٌ بلا فرع كانت تُنقص إجماليَّ المتجر وحده (`StockLedger::move` بلا فرع)، ورصيدُ
+     * الفرع الرئيسيّ — وهو ما وُزّع عليه المخزونُ أوّلَ مرّة (`BranchStock::ensureAllocated`)
+     * — يبقى كما هو. فيقرأ الصندوقُ رفَّ فرعه قطعةً خرجت بالفاتورة ويبيعها ثانيةً، فيصير
+     * الإجماليُّ ‎−١‎. والرئيسيُّ هنا هو ما يرجع إليه الصندوقُ نفسُه بلا فرعٍ مختار
+     * (`Demo::activeBranchId`): الأوّلُ بالمعرّف. ومتجرٌ بلا فروع: الإجماليُّ هو الرفّ.
+     */
+    public static function shelfBranch(CustomerInvoice $invoice): ?int
+    {
+        if ($invoice->branch_id !== null) {
+            return (int) $invoice->branch_id;
+        }
+
+        $main = Branch::where('business_id', $invoice->business_id)->orderBy('id')->value('id');
+
+        return $main !== null ? (int) $main : null;
     }
 
     /* ═══════════ الإلغاء ═══════════ */

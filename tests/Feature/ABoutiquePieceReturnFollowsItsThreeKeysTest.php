@@ -30,6 +30,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -42,7 +43,14 @@ use Tests\TestCase;
  *   - `boutique_partial_returns` (#304): إرجاعُ قطعة البوتيك من طلبٍ مفوتَر بحالها.
  *   - `boutique_return_netting` (#304): خصمُ قطعةٍ لم تحملها ورقةٌ بعد من ورقتها القادمة.
  *
- * كلٌّ مطفأٌ لكلّ متجرٍ وغيرُ متاحٍ كما يُشحن، ولا يشغّل أحدُها غيرَه (`depends_on` يُعرض فقط).
+ * كلٌّ مطفأٌ لكلّ متجرٍ وغيرُ متاحٍ كما يُشحن، ولا يشغّل أحدُها غيرَه ولا يُطفئه.
+ *
+ * والتبعيّةُ (`depends_on`) شرطٌ يُسأل في الخادم منذ قرار المالك 2026-12-01: القطعةُ لا تُشغَّل
+ * قبل الإرجاع بالبنود، والخصمُ لا يُشغَّل قبل القطعة، والأساسُ لا يُطفأ تحتهما. فالتركيبةُ
+ * التي يردّها البابُ — سياسةٌ مشغّلةٌ وأساسُها مطفأ — لا تقع إلّا بإيقاف المنصّة لأساسها، فهكذا
+ * تُبلغ هنا؛ وردُّ الباب لها بالعربيّة والإنجليزيّة مثبتٌ في اختبارٍ وحده. وإطفاءُ الأساس بعد أن
+ * كتبت سياساتُه لا يُضيع حقًّا ولا يوقف ما بعدها: الخصمُ المكتوب يُطرح في الورقة التالية.
+ *
  * فلكلّ تركيبة: ما تعرضه الشاشة، وما يقوله الخادمُ بالعربيّة والإنجليزيّة، وأنّ الردَّ لا يكتب في أيّ
  * جدولٍ شيئًا — والقبولُ يكتب مرّةً واحدة، وإعادةُ النموذج نفسِه لا تكتب ثانية. والمطفأُ كلُّه هو
  * main: لا شاشةَ جديدة، والردُّ ردُّ #292 كما كان.
@@ -122,12 +130,37 @@ class ABoutiquePieceReturnFollowsItsThreeKeysTest extends TestCase
         return $p;
     }
 
-    /** صاحبُ النشاط يشغّل ما يشغّله ويُطفئ الباقي — كلٌّ وحده، من بابه الواحد */
+    /** المفاتيحُ الثلاثة — كلُّ أساسٍ قبل ما يعتمد عليه */
+    private const KEYS = [InvoiceLoyalty::RETURN_RULES, BoutiquePartialReturns::POLICY, BoutiquePartialReturns::NETTING];
+
+    /**
+     * صاحبُ النشاط يشغّل ما يشغّله ويُطفئ الباقي — كلٌّ وحده، من بابه الواحد: يُطفئ ما يعتمد على
+     * غيره أوّلًا، ويشغّل الأساسَ أوّلًا. وما لا يقبله البابُ — سياسةٌ وأساسُها مطفأ — لا يقع إلّا
+     * بإيقاف المنصّة لذلك الأساس، فيُبلغ هكذا.
+     */
     private function keys(bool $rules, bool $returns, bool $netting): void
     {
-        foreach ([InvoiceLoyalty::RETURN_RULES => $rules, BoutiquePartialReturns::POLICY => $returns, BoutiquePartialReturns::NETTING => $netting] as $key => $on) {
-            AccountingPolicies::set($this->shop->id, $key, $on, $this->owner, true);
+        $want = array_combine(self::KEYS, [$rules, $returns, $netting]);
+        // ما يحمله البابُ: كلُّ أساسٍ مشغّلٌ ما دام شيءٌ يعتمد عليه مطلوبًا
+        $door = array_combine(self::KEYS, [$rules || $returns || $netting, $returns || $netting, $netting]);
+
+        DB::table('settings')->whereNull('business_id')->whereIn('key', array_map(fn (string $k) => AccountingPolicies::KILL_PREFIX.$k, self::KEYS))->delete();
+        foreach (array_reverse(self::KEYS) as $key) {
+            if (! $door[$key]) {
+                AccountingPolicies::set($this->shop->id, $key, false, $this->owner, true);
+            }
         }
+        foreach (self::KEYS as $key) {
+            if ($door[$key]) {
+                AccountingPolicies::set($this->shop->id, $key, true, $this->owner, true);
+            }
+        }
+        foreach (self::KEYS as $key) {
+            if ($door[$key] && ! $want[$key]) {
+                DB::table('settings')->insert(['business_id' => null, 'key' => AccountingPolicies::KILL_PREFIX.$key, 'value' => '0', 'created_at' => now(), 'updated_at' => now()]);
+            }
+        }
+
         $this->assertSame([$rules, $returns, $netting], [
             AccountingPolicies::on($this->shop->id, InvoiceLoyalty::RETURN_RULES),
             AccountingPolicies::on($this->shop->id, BoutiquePartialReturns::POLICY),
@@ -367,6 +400,89 @@ class ABoutiquePieceReturnFollowsItsThreeKeysTest extends TestCase
         $this->assertSame([1, (int) $note->id], [BoutiqueReturnNetting::count(), (int) BoutiqueReturnNetting::sole()->customer_credit_note_id]);
     }
 
+    /* ═══ التبعيّة: الباب يردّ، ولا يُشغَّل شيءٌ ولا يُطفأ تلقائيًّا ═══ */
+
+    public function test_the_door_refuses_a_key_before_its_base_and_a_base_under_its_key_in_both_languages(): void
+    {
+        $label = fn (string $key) => __(AccountingPolicies::REGISTRY[$key]['label']);
+        $refused = function (string $key, bool $on): string {
+            try {
+                AccountingPolicies::set($this->shop->id, $key, $on, $this->owner, true);
+            } catch (ValidationException $e) {
+                return $e->errors()['enabled'][0];
+            }
+            $this->fail(($on ? 'شُغّل ' : 'أُطفئ ').$key.' والتبعيّةُ تمنعه');
+        };
+        $rows = fn () => DB::table('settings')->where('business_id', $this->shop->id)->where('key', 'like', AccountingPolicies::PREFIX.'%')->orderBy('id')->get(['key', 'value'])->map(fn ($r) => (array) $r)->all();
+
+        // قبل أساسها: الخصمُ قبل القطعة، والقطعةُ قبل الإرجاع بالبنود
+        foreach ([[BoutiquePartialReturns::NETTING, BoutiquePartialReturns::POLICY], [BoutiquePartialReturns::POLICY, InvoiceLoyalty::RETURN_RULES]] as [$key, $base]) {
+            $this->assertSame(__('لا تُشغَّل «:policy» قبل «:required»، فهي تعتمد عليها. شغّل «:required» أوّلًا — ولا يُشغَّل شيءٌ تلقائيًّا.', ['policy' => $label($key), 'required' => $label($base)]), $refused($key, true));
+        }
+        $this->assertSame([], $rows(), 'كتب طلبٌ رُدّ صفًّا، أو شُغّل أساسٌ تلقائيًّا');
+
+        // والشاشةُ تقول السببَ نفسَه قبل الضغط
+        $panel = collect(AccountingPolicies::panel($this->shop->id, $this->owner))->keyBy('key');
+        $this->assertStringContainsString('شغّل «'.$label(InvoiceLoyalty::RETURN_RULES).'» أوّلًا', (string) $panel[BoutiquePartialReturns::POLICY]['blocked']);
+        $this->assertStringContainsString('شغّل «'.$label(BoutiquePartialReturns::POLICY).'» أوّلًا', (string) $panel[BoutiquePartialReturns::NETTING]['blocked']);
+        $this->assertNull($panel[InvoiceLoyalty::RETURN_RULES]['blocked']);
+
+        // والأساسُ لا يُطفأ تحت ما يعتمد عليه
+        $this->keys(true, true, true);
+        $before = $rows();
+        foreach ([[InvoiceLoyalty::RETURN_RULES, BoutiquePartialReturns::POLICY], [BoutiquePartialReturns::POLICY, BoutiquePartialReturns::NETTING]] as [$base, $key]) {
+            $this->assertSame(__('لا تُطفأ «:policy» و«:dependent» مشغّلة، فهي تعتمد عليها. أطفئ «:dependent» أوّلًا — ولا يُطفأ شيءٌ تلقائيًّا.', ['policy' => $label($base), 'dependent' => $label($key)]), $refused($base, false));
+        }
+        $this->assertSame($before, $rows(), 'غيّر طلبٌ رُدّ صفًّا، أو أُطفئ شيءٌ تلقائيًّا');
+
+        // وبالإنجليزيّة
+        app()->setLocale('en');
+        $this->assertStringContainsString("can't be turned off while", $refused(InvoiceLoyalty::RETURN_RULES, false));
+        $this->assertDoesNotMatchRegularExpression('/\p{Arabic}{3,}/u', str_replace([$label(InvoiceLoyalty::RETURN_RULES), $label(BoutiquePartialReturns::POLICY)], '', $refused(InvoiceLoyalty::RETURN_RULES, false)));
+        app()->setLocale('ar');
+    }
+
+    public function test_turning_the_bases_off_after_they_wrote_keeps_every_right_and_the_old_work_goes_on(): void
+    {
+        $invoice = $this->billed();
+        $this->keys(true, true, true);
+        $this->giveBack($invoice, 'k-1')->assertSessionHasNoErrors();
+        $note = CustomerCreditNote::sole();
+        $statement = Boutiques::statement($this->shop->id, $this->lama->id, '2027-02');
+        $nettings = BoutiqueReturnNetting::orderBy('id')->get()->toArray();
+        $before = $this->everyTable();
+        $logs = DB::table('activity_logs')->count();
+
+        // الأساسُ يُطفأ بعد ما يعتمد عليه، كلٌّ بطلبه — فلا يبقى شيءٌ مشغّلًا
+        $this->keys(false, false, false);
+        $this->assertSame(0, DB::table('settings')->where('business_id', $this->shop->id)->where('key', 'like', AccountingPolicies::PREFIX.'%')->whereNotNull('value')->count());
+
+        // لا يضيع حقّ: الإشعارُ وصفُّ الخصم والمخزونُ والكشفُ كما كتبتها السياسات — ولا يُعاد احتسابُ شيء
+        $this->assertSame([...$before, 'activity_logs' => $logs + 3], $this->everyTable(), 'تغيّر بالإطفاء غيرُ سجلّ النشاط');
+        $this->assertSame($nettings, BoutiqueReturnNetting::orderBy('id')->get()->toArray());
+        $this->assertSame($statement, Boutiques::statement($this->shop->id, $this->lama->id, '2027-02'));
+        $this->assertSame($note->fresh()->toArray(), CustomerCreditNote::sole()->toArray());
+
+        // والجديدُ يُردّ بسببه، ولا يكتب شيئًا
+        $now = $this->everyTable();
+        $this->giveBack($invoice, 'k-2')->assertSessionHasErrors('lines');
+        $this->assertSame($this->rulesOff(), session('errors')->first('lines'));
+        $this->assertSame($now, $this->everyTable());
+
+        // ولا يتوقّف ما بعدها: ورقةُ الشهر تصدر والسياساتُ مطفأة، وتطرح الخصمَ المكتوب مرّةً
+        Carbon::setTestNow('2027-03-02 09:00:00');
+        $this->post(route('admin.boutiques.settle', $this->lama->id), ['period' => '2027-02'])->assertSessionHasNoErrors();
+        $sheet = BoutiqueSettlement::where('business_id', $this->shop->id)->sole();
+        $this->assertSame([1.0, 50.0, 40.0], [(float) $sheet->lines_count, (float) $sheet->gross, (float) $sheet->net], 'دُفع للبوتيك ثمنُ قطعةٍ رُدّت');
+        $row = BoutiqueReturnNetting::sole();
+        $this->assertSame([BoutiqueReturnNetting::NETTED, (int) $sheet->id], [$row->status, (int) $row->boutique_settlement_id], 'لم تحمل الورقةُ الخصمَ المكتوب');
+        $this->assertSame(49, (int) BranchStock::where('product_id', $this->bag->id)->value('quantity'), 'تحرّك المخزون');
+
+        // والإشعارُ ظاهرٌ على فاتورته بعد الإطفاء كما صدر
+        $shown = $this->get(route('admin.customerInvoices.show', $invoice->id))->assertOk()->viewData('page')['props']['invoice']['credit_notes'];
+        $this->assertSame([$note->number], array_column($shown, 'number'));
+    }
+
     /* ═══ الرسائل بالعربيّة والإنجليزيّة ═══ */
 
     public function test_each_refusal_reads_in_english_too(): void
@@ -389,7 +505,7 @@ class ABoutiquePieceReturnFollowsItsThreeKeysTest extends TestCase
                 $this->assertStringNotContainsString('BoutiquePartialReturnsSwitch', (string) file_get_contents($f->getPathname()), $f->getRelativePathname());
             }
         }
-        // والمفتاحان في السجلّ الواحد، غيرُ متاحَين كما يُشحنان، ولكلٍّ إيقافُه — و«يحسن قبله» يُعرض ولا يشغّل
+        // والمفتاحان في السجلّ الواحد، غيرُ متاحَين كما يُشحنان، ولكلٍّ إيقافُه — وأساسُ كلٍّ شرطٌ يُسأل ولا يشغّل
         AccountingPolicies::fake(null);
         foreach ([BoutiquePartialReturns::POLICY => [InvoiceLoyalty::RETURN_RULES], BoutiquePartialReturns::NETTING => [BoutiquePartialReturns::POLICY]] as $key => $after) {
             $entry = AccountingPolicies::REGISTRY[$key];

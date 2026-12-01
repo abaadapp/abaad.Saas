@@ -538,8 +538,9 @@ final class CustomerInvoices
              * قفلٌ وحده: لا يتغيّر مبلغٌ ولا قيدٌ ولا رفّ. وفي بيعٍ آجلٍ يكتب ورقتَه
              * (`fromOrder`) أصنافُه مقفلةٌ من قبلُ في معاملته نفسها، فلا ينتظر شيئًا.
              */
-            // ومع سياسة المخزون: ومكوّناتُ وصفاتها وأصنافُ إضافاتها — ما قد يُخرجه إصدارٌ في المعاملة نفسِها (`InvoiceStock::shelvesOf`)
-            StockLedger::lockShelves($businessId, InvoiceStock::shelvesOf($businessId, $lines));
+            StockLedger::lockShelves($businessId, array_column($lines, 'product_id'));
+            // ومع سياسة المخزون: ثمّ ما تستهلكه — مكوّناتُ وصفاتها وأصنافُ إضافاتها، بترتيب الصندوق والموقع (`InvoiceStock::consumedBy`)
+            StockLedger::lockShelves($businessId, InvoiceStock::consumedBy($businessId, $lines));
 
             /*
              * ═══ ونقاطُ الولاء تُحسب مع الورقة — وتُخصم عند إصدارها ═══

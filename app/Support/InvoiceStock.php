@@ -24,7 +24,7 @@ use RuntimeException;
  *
  * `invoice_stock` في سجلّ السياسات (`AccountingPolicies`): غيرُ متاحةٍ في الكود، ومطفأةٌ
  * لكلّ متجر. ومطفأةً لا يتغيّر شيء: الورقةُ لا تُخرج ولا تُفحص ولا تكتب تكلفةً كما في main،
- * والقفلُ في أوّل الكتابة كما وضعه #320 حرفًا (`shelvesOf`).
+ * والقفلُ في أوّل الكتابة كما وضعه #320 حرفًا (`consumedBy` فارغةٌ مطفأةً).
  *
  * ═══ لا آليّةَ موازية ═══
  *
@@ -35,8 +35,9 @@ use RuntimeException;
  * - **الخصم** بتقسيم الصندوق والموقع (`moves`): الصنفُ بلا وصفة، ومكوّناتُ الوصفة مجموعةً
  *   ثمّ مرفوعةً (`Recipe::units`)، وما تأكله الإضافات (`SaleLines::addonConsumption`) —
  *   عبر `StockLedger::move` بمستندها.
- * - **الأقفال** بالدالّة الواحدة (`StockLedger::lockShelves`، #309)، وكلُّ ما سيتحرّك في
- *   نداءٍ واحدٍ بترتيب المعرّف، قبل المتجر.
+ * - **الأقفال** بالدالّة الواحدة (`StockLedger::lockShelves`، #309)، وبترتيب الصندوق والموقع
+ *   نفسِه: أصنافُ البنود أوّلًا، ثمّ ما تستهلكه (مكوّناتُ الوصفات وأصنافُ الإضافات) — كلٌّ
+ *   بترتيب المعرّف، وكلاهما قبل المتجر (`consumedBy`، `lockForIssue`).
  * - **التكلفة** لقطةُ المتوسّط المرجّح المتحرّك ساعةَ الإصدار، بصيغة الصندوق (`shelfCost`).
  *
  * ═══ مرّةً واحدة ═══
@@ -86,23 +87,27 @@ final class InvoiceStock
     /* ═══════════ الأقفال ═══════════ */
 
     /**
-     * ما يُقفل في أوّل كتابة الورقة (`CustomerInvoices::create`، وطلبُ واتساب قبل زبونه).
+     * ما يُقفل في أوّل كتابة الورقة بعد أصناف بنودها (`CustomerInvoices::create`، وطلبُ واتساب
+     * قبل زبونه) — ما قد يُخرجه الإصدارُ في المعاملة نفسِها سوى البنود: مكوّناتُ وصفاتها بكلّ
+     * مقاساتها، وأصنافُ الإضافات المسمّاة فيها. ومطفأةً: لا شيء، فيبقى قفلُ #320 وحده حرفًا.
      *
-     * مطفأةً: أصنافُ البنود كما مرّرها #320 حرفًا. ومشغّلةً: ومعها مكوّناتُ وصفاتها بكلّ
-     * مقاساتها، وأصنافُ الإضافات المسمّاة فيها — كلُّ ما قد يُخرجه الإصدارُ في المعاملة
-     * نفسِها، فلا يُطلب صفٌّ منها بعد أن يُمسّ المتجر.
+     * ═══ في نداءٍ ثانٍ بعد أصناف البنود — لا معها ═══
+     *
+     * كذا يقفل الصندوقُ والموقع: أصنافَ السلّة (`SaleLines::priceItems`) ثمّ ما تستهلكه
+     * (`SaleLines::assertStock`). وكانت هنا في نداءٍ واحدٍ بترتيب المعرّف، فإذا سبق رقمُ الوردة
+     * رقمَ باقتها أمسكت الفاتورةُ الوردةَ وطلبت الباقة، والموقعُ يمسك الباقةَ ويطلب الوردة —
+     * فجمد الاثنان على PostgreSQL (سباقُ R6). وبالترتيب نفسِه يصطفّان على الباقة.
      *
      * @param  array<int, array<string, mixed>>  $lines  بنودُ الكتابة كما تصل `create`
-     * @return array<int, mixed>
+     * @return list<int>
      */
-    public static function shelvesOf(int $businessId, array $lines): array
+    public static function consumedBy(int $businessId, array $lines): array
     {
-        $ids = array_column($lines, 'product_id');
-
         if (! self::on($businessId)) {
-            return $ids;
+            return [];
         }
 
+        $ids = array_column($lines, 'product_id');
         $products = array_values(array_unique(array_filter(array_map('intval', $ids))));
         $components = $products === [] ? [] : RecipeItem::where('business_id', $businessId)
             ->whereIn('product_id', $products)->pluck('component_product_id')->all();
@@ -118,7 +123,7 @@ final class InvoiceStock
         $stocked = $addonIds === [] ? [] : Addon::where('business_id', $businessId)
             ->whereIn('id', $addonIds)->whereNotNull('inventory_product_id')->pluck('inventory_product_id')->all();
 
-        return array_merge($ids, $components, $stocked);
+        return array_values(array_map('intval', array_merge($components, $stocked)));
     }
 
     /**
@@ -133,10 +138,20 @@ final class InvoiceStock
             return null;
         }
 
-        $ids = self::productIds(self::lines($invoice));
-        StockLedger::lockShelves((int) $invoice->business_id, $ids);
+        $bid = (int) $invoice->business_id;
+        $lines = self::lines($invoice);
 
-        return $ids;
+        // بترتيب الصندوق والموقع: أصنافُ البنود، ثمّ ما تستهلكه — انظر `consumedBy`
+        $items = array_values(array_filter(array_map(fn (array $l) => isset($l['product']) ? (int) $l['product']->id : null, $lines)));
+        StockLedger::lockShelves($bid, $items);
+
+        $ids = self::productIds($lines);
+        StockLedger::lockShelves($bid, $ids);
+
+        $all = array_values(array_unique(array_merge($items, $ids)));
+        sort($all);
+
+        return $all;
     }
 
     /** قبل قفل المتجر في الإلغاء: يقفل ما خرج فعلًا بإصدارها — من الحركات المحفوظة */

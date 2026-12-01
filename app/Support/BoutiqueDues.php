@@ -380,6 +380,16 @@ class BoutiqueDues
     public static function returned(Order $order, string $reason, ?array $pieces = null): void
     {
         DB::transaction(function () use ($order, $reason, $pieces) {
+            /*
+             * والرفُّ قبل المتجر — كما يأخذه البيع (`StockLedger::lockShelves`).
+             *
+             * عكسُ القيد (`undo` ← `Ledger::reverse`) يمسك صفَّ المتجر، والقطعةُ تعود إلى الرفّ بعده
+             * (`StockLedger::move`). فكان بيعٌ لصنف القطعة يدخل الآن يمسك الرفَّ وينتظر المتجر،
+             * والإرجاعُ يمسك المتجرَ وينتظر الرفّ — جمود. فتُقفل أصنافُ القطع أوّلًا، ولا يتغيّر غيرُ الترتيب.
+             */
+            StockLedger::lockShelves((int) $order->business_id,
+                self::live()->where('order_id', $order->id)->whereNotNull('kept_reason')->pluck('product_id')->all());
+
             $rows = self::live()->where('order_id', $order->id)->whereNotNull('kept_reason')
                 ->lockForUpdate()->orderBy('id')->get();
 

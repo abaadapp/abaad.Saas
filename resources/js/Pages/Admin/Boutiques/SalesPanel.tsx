@@ -481,7 +481,7 @@ function SummaryBlock({ summary, fmt, invoiceDues = false }: { summary: SalesSum
                             ? t('وفي الشهر :lines بندًا في :invoices فاتورة عميل (كُتبت بمبلغ :amount) صدرت قبل أن تُحفظ حصة البوتيك على بنودها: لا تدخل المبيعات ولا المستحق، ولا يُحسب لها شيء بنسبة اليوم.', {
                                 lines: number(s.uncounted.lines), invoices: number(s.uncounted.invoices), amount: fmt(s.uncounted.amount),
                             })
-                            : t('هذه الأرقام من فواتير نقطة البيع والموقع. وفي الشهر :lines بندًا في :invoices فاتورة عميل (كُتبت بمبلغ :amount) صنفها اليوم لبوتيك، ولا تدخل المبيعات ولا المستحق: فاتورة العميل لا تحفظ صاحب الصنف ولا نسبته.', {
+                            : t('توجد في هذا الشهر :lines بندًا في :invoices فاتورة عميل مرتبطةً حاليًا بمنتجات البوتيك، ولم تدخل في احتساب مستحقاته وفق آلية النظام الحالية. المبلغ المعروض (:amount) هو إجمالي قيمة هذه البنود للمراجعة، وليس مستحقًا نهائيًا للبوتيك ولا خسارةً مؤكدة. وارتباط المنتج الحالي بالبوتيك لا يثبت أنه كان له وقت البيع.', {
                                 lines: number(s.uncounted.lines), invoices: number(s.uncounted.invoices), amount: fmt(s.uncounted.amount),
                             })}
                     </p>

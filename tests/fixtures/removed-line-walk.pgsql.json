@@ -384,7 +384,7 @@
             "{\"address\":null,\"created_at\":\"2027-02-10 10:00:00\",\"deleted_at\":null,\"name\":\"الرئيسي\",\"phone\":null,\"updated_at\":\"2027-02-10 10:00:00\"}"
         ],
         "users": [
-            "{\"allowances\":\"0.000\",\"avatar\":null,\"basic_salary\":\"0.000\",\"branch\":null,\"created_at\":\"2027-02-10 10:00:00\",\"dashboard_money\":null,\"deleted_at\":null,\"email\":\"walk-zero@abaad.om\",\"email_verified_at\":null,\"job_title\":null,\"last_login_at\":null,\"locale\":null,\"monthly_target\":\"0.000\",\"name\":\"المالك\",\"password\":\"$2y$04$abcdefghijklmnopqrstuuS0nFzEfpSpLvYbVrJGpD0w5Mb1WGZ6a\",\"permissions\":null,\"phone\":null,\"recovery_email\":null,\"recovery_email_verified_at\":null,\"remember_token\":null,\"role\":\"admin\",\"status\":\"نشط\",\"updated_at\":\"2027-02-10 10:00:00\",\"whatsapp_inbox\":null}"
+            "{\"allowances\":\"0.000\",\"avatar\":null,\"basic_salary\":\"0.000\",\"branch\":null,\"created_at\":\"2027-02-10 10:00:00\",\"dashboard_money\":null,\"deleted_at\":null,\"email\":\"walk-zero@abaad.om\",\"email_verified_at\":null,\"job_title\":null,\"last_login_at\":null,\"locale\":null,\"monthly_target\":\"0.000\",\"name\":\"المالك\",\"password\":\"$2y$04$abcdefghijklmnopqrstuuS0nFzEfpSpLvYbVrJGpD0w5Mb1WGZ6a\",\"permissions\":null,\"permissions_known\":null,\"phone\":null,\"recovery_email\":null,\"recovery_email_verified_at\":null,\"remember_token\":null,\"role\":\"admin\",\"status\":\"نشط\",\"updated_at\":\"2027-02-10 10:00:00\",\"whatsapp_inbox\":null}"
         ],
         "currencies": [
             "{\"active\":true,\"code\":\"OMR\",\"created_at\":\"2027-02-10 10:00:00\",\"is_base\":true,\"name\":\"ريال عماني\",\"rate\":\"1.000000\",\"symbol\":\"ر.ع\",\"updated_at\":\"2027-02-10 10:00:00\"}"

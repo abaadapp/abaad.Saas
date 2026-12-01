@@ -263,6 +263,34 @@ export default function EmployeeForm({
     const shown = form.data.manual_permissions ? form.data.permissions : roleGrants;
 
     /*
+     * ═══ وتبديلُ الوظيفة أو النمط يُقرأ قبل أن يُحفظ (#294) ═══
+     *
+     * من يبدّل وظيفةَ موظّفٍ أو ينقله بين «اتبع» و«خصّص» يرى ما يملكه الآن وما سيملكه
+     * بعد الحفظ: ما يُسحب وما يُمنح. والحفظُ يُردّ في الخادم ما لم يُؤكَّد صراحةً ببصمة
+     * المقارنة نفسِها (`Permissions::permissionsPlan`). والقائمتان من الخادم: ما يملكه
+     * الآن (`permissions` أو `role_permissions`) وما تمنحه الوظيفة (`titleGrants`).
+     */
+    const ownedNow = employee ? (employee.permissions ?? employee.role_permissions ?? []) : [];
+    const switching = editing
+        && (form.data.job_title !== (employee?.job_title ?? '') || form.data.manual_permissions !== (employee?.permissions != null));
+    const lost = switching ? ownedNow.filter((k) => !shown.includes(k)) : [];
+    const gained = switching ? shown.filter((k) => !ownedNow.includes(k)) : [];
+    const sortedSet = (keys: string[]) => [...new Set(keys)].sort().join(',');
+    const changePrint = lost.length > 0 || gained.length > 0 ? `v1:${sortedSet(ownedNow)}>${sortedSet(shown)}` : null;
+    const errorsOf = form.errors as Record<string, string | undefined>;
+    const [changeConfirmed, setChangeConfirmed] = useState(false);
+    // والبصمةُ كما حسبها الخادمُ حين ردّ — تُرسَل إن أكّد بعد أن قرأ ما قاله
+    const [serverPrint, setServerPrint] = useState<string | null>(null);
+    useEffect(() => {
+        if (errorsOf.permissions_change_fingerprint) setServerPrint(errorsOf.permissions_change_fingerprint);
+    }, [errorsOf.permissions_change_fingerprint]);
+    useEffect(() => {
+        setChangeConfirmed(false);
+        setServerPrint(null);
+    }, [changePrint]);
+    const keyLabel = (k: string) => t(actions?.[k] ?? sections?.[k] ?? k);
+
+    /*
      * والمربّعاتُ تُؤشَّر حين تُخصَّص وحدها.
      *
      * في «اتبع الوظيفة» هي عرضٌ لا مقبض: نقرةٌ عليها تُغيّر قائمةً لا تُقرأ
@@ -376,6 +404,11 @@ export default function EmployeeForm({
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        form.transform((d) =>
+            editing && (changePrint || serverPrint)
+                ? { ...d, permissions_change_confirmed: changeConfirmed, permissions_change_fingerprint: serverPrint ?? changePrint }
+                : d,
+        );
         if (editing) form.put(route('admin.employees.update', employee!.id));
         else form.post(route('admin.employees.store'));
     };
@@ -832,8 +865,48 @@ export default function EmployeeForm({
                 </Section>
             )}
 
+            {(changePrint || errorsOf.permissions_change) && (
+                <div
+                    data-testid="permissions-change"
+                    data-fingerprint={changePrint ?? ''}
+                    className="space-y-2 rounded-[12px] border border-[#fde68a] bg-[#fffbeb] p-4 text-[13px] text-[#92400e]"
+                >
+                    <p className="font-semibold">{t('هذا التبديل يغيّر صلاحيات الموظف — راجع المقارنة قبل الحفظ')}</p>
+                    {lost.length > 0 && (
+                        <div>
+                            <p className="font-semibold text-[#b91c1c]">{t('يُسحب منه')}</p>
+                            <ul data-testid="permissions-change-lost" className="list-inside list-disc">
+                                {lost.map((k) => (
+                                    <li key={k}>{keyLabel(k)}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                    {gained.length > 0 && (
+                        <div>
+                            <p className="font-semibold text-[#047857]">{t('يُمنح')}</p>
+                            <ul data-testid="permissions-change-gained" className="list-inside list-disc">
+                                {gained.map((k) => (
+                                    <li key={k}>{keyLabel(k)}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                    {errorsOf.permissions_change && <p className="text-[#b91c1c]">{errorsOf.permissions_change}</p>}
+                    <label className="flex items-center gap-2 font-medium text-[#111]">
+                        <input
+                            type="checkbox"
+                            data-testid="permissions-change-confirm"
+                            checked={changeConfirmed}
+                            onChange={(e) => setChangeConfirmed(e.target.checked)}
+                        />
+                        {t('أؤكد هذا التغيير في صلاحيات الموظف')}
+                    </label>
+                </div>
+            )}
+
             <div className="flex items-center gap-3">
-                <Button type="submit" loading={form.processing}>
+                <Button type="submit" loading={form.processing} disabled={!!changePrint && !changeConfirmed}>
                     <Check />
                     {editing ? t('حفظ التغييرات') : t('حفظ الموظف')}
                 </Button>

@@ -61,9 +61,11 @@ interface Props {
 export default function Adjustments() {
     const {
         adjustments, pagination, filters, sorts, reasons, products,
-        branches, currentBranchId, summary, today, context,
+        branches, currentBranchId, summary, today, context, auth,
     } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // تسويةُ المخزون فعلٌ باسمه — كما يقبله الخادم (`may:stock.adjust`)
+    const mayAdjust = (auth?.mayActions ?? []).includes('stock.adjust');
     const m = (v: number) => money(v, context!.currency);
 
     const [adding, setAdding] = useState(false);
@@ -186,7 +188,7 @@ export default function Adjustments() {
                 title="سجل المخزون"
                 subtitle={t('تلفٌ وفقدٌ وتصحيحُ عدّ — كلٌّ منها يُنقص المخزون ويُقيّد أثره في الدفتر')}
                 actions={
-                    <Button onClick={() => setAdding(true)} disabled={products.length === 0}>
+                    <Button onClick={() => setAdding(true)} disabled={products.length === 0 || !mayAdjust}>
                         <Plus />
                         {t('تعديل جديد')}
                     </Button>

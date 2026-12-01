@@ -9,6 +9,7 @@ use App\Support\Activity;
 use App\Support\Demo;
 use App\Support\Ledger;
 use App\Support\Pagination;
+use App\Support\Permissions;
 use App\Support\Search;
 use App\Support\Sort;
 use Illuminate\Http\Request;
@@ -90,9 +91,11 @@ class JournalController extends Controller
                  */
                 'reversed' => $e->reversed_at !== null,
                 'reverses' => $e->reverses_id !== null,
+                // ومن لا يملك الفعلَ لا يُرسم له الزرّ — والبابُ يردّه على أيّ حال (`may:journal.reverse`)
                 'mayReverse' => $e->source === 'يدوي'
                     && $e->reversed_at === null
-                    && $e->reverses_id === null,
+                    && $e->reverses_id === null
+                    && (bool) auth()->user()?->may(Permissions::JOURNAL_REVERSE),
                 /*
                  * والمجموعُ يُجمع من السطور المحمولة لا يُسأل عنه ثانيةً.
                  *

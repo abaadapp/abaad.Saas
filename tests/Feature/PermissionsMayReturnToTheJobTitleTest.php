@@ -9,6 +9,7 @@ use App\Models\Plan;
 use App\Models\User;
 use App\Support\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\ConfirmPermissionsChange;
 use Tests\TestCase;
 
 /**
@@ -76,9 +77,9 @@ class PermissionsMayReturnToTheJobTitleTest extends TestCase
 
     private function save(array $over = [])
     {
-        return $this->put(route('admin.employees.update', $this->emp->id), array_merge([
+        return $this->put(route('admin.employees.update', $this->emp->id), ConfirmPermissionsChange::to($this->emp, array_merge([
             'name' => 'موظّف', 'job_title' => 'كاشير',
-        ], $over));
+        ], $over)));
     }
 
     /* ─────────── الرجوع يقع ─────────── */
@@ -171,9 +172,9 @@ class PermissionsMayReturnToTheJobTitleTest extends TestCase
     /** ولا يُخصّص أحدٌ صلاحيات نفسه — ولا يرجع بها */
     public function test_no_one_touches_his_own_permissions(): void
     {
-        $this->put(route('admin.employees.update', $this->owner->id), [
+        $this->put(route('admin.employees.update', $this->owner->id), ConfirmPermissionsChange::to($this->owner, [
             'name' => 'المالك', 'job_title' => 'كاشير', 'manual_permissions' => 0,
-        ])->assertSessionHasErrors('permissions');
+        ]))->assertSessionHasErrors('permissions');
 
         $this->assertNull($this->owner->fresh()->permissions);
     }

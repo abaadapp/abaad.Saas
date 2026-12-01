@@ -221,6 +221,7 @@ interface Props {
     customers?: TrashData['customers'];
     expenses?: TrashData['expenses'];
     windowDays?: number;
+    mayRestoreExpenses?: boolean;
     accounts?: ChartData['accounts'];
     trial?: ChartData['trial'];
     types?: ChartData['types'];
@@ -335,7 +336,7 @@ const NOTIF_COLORS: Record<string, string> = {
 
 export default function SettingsIndex() {
     const { settings, settingsFields, business, recovery, mail, site, fieldStates, fulfilments, pageSections, store, templates, notificationsAll, customAlerts, alertMetrics, alertSections, staffPermissions, locale, branches, storeBranches, employees, jobTitles, devices, branchOptions, bankAccounts, peripheralTypes, drivableTypes, paperWidths,
-        logs, pagination, filters, products, expenses, customers: trashedCustomers, trashedBranches, windowDays,
+        logs, pagination, filters, products, expenses, customers: trashedCustomers, trashedBranches, windowDays, mayRestoreExpenses,
         accounts, trial, types, archive, backups, portalUrl } =
         usePage<PageProps<Props>>().props;
     const { auth, context } = usePage<PageProps>().props;
@@ -343,6 +344,8 @@ export default function SettingsIndex() {
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
     const abilities = auth?.abilities ?? [];
+    // وتاريخا الإقفال فعلٌ باسمه — يُرسلان كما هما ولا يُغيَّران بلا `books.close` (`SettingController::update`)
+    const mayCloseBooks = (auth?.mayActions ?? []).includes('books.close');
     // القسمُ مكتوبٌ مع البند لا هنا: مفتاحٌ يُسمّى في شرطٍ كان ينسى أخاه
     // والباقةُ فوقه — بطاقةٌ تُفتح على أبوابٍ تُردّ كلُّها أسوأُ من غيابها
     const licensed = (feature?: string) => !feature || (auth?.planFeatures?.[feature] ?? true);
@@ -1736,6 +1739,7 @@ export default function SettingsIndex() {
                     customers={trashedCustomers ?? []}
                     trashedBranches={trashedBranches ?? []}
                     windowDays={windowDays ?? 0}
+                    mayRestoreExpenses={mayRestoreExpenses}
                 />
             ) : tab === 'backup' ? (
                 <div className="space-y-6">
@@ -2057,6 +2061,7 @@ export default function SettingsIndex() {
                                             type="date"
                                             dir="ltr"
                                             value={form.data.vat_filed_through}
+                                            disabled={!mayCloseBooks}
                                             onChange={(e) => form.setData('vat_filed_through', e.target.value)}
                                         />
                                     </Field>
@@ -2069,6 +2074,7 @@ export default function SettingsIndex() {
                                             type="date"
                                             dir="ltr"
                                             value={form.data.books_closed_through}
+                                            disabled={!mayCloseBooks}
                                             onChange={(e) => form.setData('books_closed_through', e.target.value)}
                                         />
                                     </Field>

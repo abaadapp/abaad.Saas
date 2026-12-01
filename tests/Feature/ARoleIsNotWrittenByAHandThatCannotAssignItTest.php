@@ -8,6 +8,7 @@ use App\Models\JobTitle;
 use App\Models\User;
 use App\Support\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\ConfirmPermissionsChange;
 use Tests\TestCase;
 
 /**
@@ -106,9 +107,9 @@ class ARoleIsNotWrittenByAHandThatCannotAssignItTest extends TestCase
     public function test_a_narrowed_admin_does_not_raise_his_own_job_title(): void
     {
         $this->actingAs($this->narrowed)
-            ->put(route('admin.employees.update', $this->narrowed->id), [
+            ->put(route('admin.employees.update', $this->narrowed->id), ConfirmPermissionsChange::to($this->narrowed, [
                 'name' => 'شريك مُضيَّق', 'job_title' => 'مدير فرع',
-            ]);
+            ]));
 
         $this->assertSame('admin', $this->narrowed->fresh()->role);
         $this->assertSame('صاحب النشاط', $this->narrowed->fresh()->job_title);
@@ -131,9 +132,9 @@ class ARoleIsNotWrittenByAHandThatCannotAssignItTest extends TestCase
         ]);
 
         $this->actingAs($full)
-            ->put(route('admin.employees.update', $full->id), [
+            ->put(route('admin.employees.update', $full->id), ConfirmPermissionsChange::to($full, [
                 'name' => 'شريك واسع', 'job_title' => 'صاحب النشاط', 'basic_salary' => 9999,
-            ])->assertSessionHasErrors('job_title');
+            ]))->assertSessionHasErrors('job_title');
 
         $this->assertSame(100.0, (float) $full->fresh()->basic_salary);
     }
@@ -194,9 +195,9 @@ class ARoleIsNotWrittenByAHandThatCannotAssignItTest extends TestCase
         ]);
 
         $this->actingAs($this->owner)
-            ->put(route('admin.employees.update', $clerk->id), [
+            ->put(route('admin.employees.update', $clerk->id), ConfirmPermissionsChange::to($clerk, [
                 'name' => 'كاتب', 'job_title' => 'كاشير', 'phone' => '99887766',
-            ])->assertRedirect();
+            ]))->assertRedirect();
 
         $this->assertSame('cashier', $clerk->fresh()->role, 'تصحيحُ هاتفٍ رفع كاشيرًا إلى مدير فرع');
     }
@@ -249,9 +250,9 @@ class ARoleIsNotWrittenByAHandThatCannotAssignItTest extends TestCase
         $this->owner->update(['job_title' => $title->name]);
 
         $this->actingAs($this->owner)
-            ->put(route('admin.employees.update', $this->owner->id), [
+            ->put(route('admin.employees.update', $this->owner->id), ConfirmPermissionsChange::to($this->owner, [
                 'name' => 'المالك', 'job_title' => 'مدير فرع', 'phone' => '99887766',
-            ])->assertRedirect();
+            ]))->assertRedirect();
 
         $this->assertSame('admin', $this->owner->fresh()->role, 'حفظُ رقمِ هاتفٍ نزع صفةَ صاحب النشاط');
         $this->assertSame('99887766', $this->owner->fresh()->phone, 'الحفظُ لم يمضِ');
@@ -267,9 +268,9 @@ class ARoleIsNotWrittenByAHandThatCannotAssignItTest extends TestCase
         ]);
 
         $this->actingAs($this->owner)
-            ->put(route('admin.employees.update', $second->id), [
+            ->put(route('admin.employees.update', $second->id), ConfirmPermissionsChange::to($second, [
                 'name' => 'شريك', 'job_title' => 'كاشير',
-            ])->assertRedirect();
+            ]))->assertRedirect();
 
         $this->assertSame('admin', $second->fresh()->role);
         // والاسمُ المعروضُ يتبدّل — الوظيفةُ اسمٌ يُعرض لا صفةٌ تُنزع
@@ -286,9 +287,9 @@ class ARoleIsNotWrittenByAHandThatCannotAssignItTest extends TestCase
         ]);
 
         $this->actingAs($this->owner)
-            ->put(route('admin.employees.update', $clerk->id), [
+            ->put(route('admin.employees.update', $clerk->id), ConfirmPermissionsChange::to($clerk, [
                 'name' => 'كاتب', 'job_title' => 'بائع',
-            ])->assertRedirect();
+            ]))->assertRedirect();
 
         $this->assertSame('sales', $clerk->fresh()->role);
     }

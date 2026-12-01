@@ -414,7 +414,7 @@ final class SupplierInvoices
                 ->where('sourceable_type', SupplierInvoice::class)
                 ->where('sourceable_id', $locked->id)
                 ->where('source', 'سند مورّد')
-                ->whereNull('reversed_at')->get() as $entry) {
+                ->whereNull('reversed_at')->orderBy('id')->get() as $entry) {
                 Ledger::reverse($entry, null, $by?->id, __('إلغاء سند مورّد: ').$reason);
             }
 

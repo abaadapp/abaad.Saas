@@ -1,0 +1,1409 @@
+{
+    "host.invoice": {
+        "may": {
+            "issue": true,
+            "cancel": true,
+            "credit_note": true,
+            "brand": true,
+            "pay": true,
+            "payment_link": true
+        },
+        "paymentLinks": {
+            "ready": false,
+            "can": true,
+            "can_cancel": true,
+            "settings_url": "http://localhost/admin/integrations/paymob",
+            "links": []
+        },
+        "paymentLinkFailure": null,
+        "collection": null,
+        "mayOpenReceipts": true,
+        "preparation": null,
+        "loyalty": {
+            "on": true,
+            "rows": [],
+            "waiting": false
+        },
+        "bank_accounts": [],
+        "methods": [
+            "نقدي",
+            "بطاقة",
+            "تحويل",
+            "شيك"
+        ],
+        "bank_methods": [
+            "بطاقة",
+            "تحويل",
+            "شيك"
+        ],
+        "invoice": {
+            "id": "#",
+            "number": "CINV-000001",
+            "customer": "شركة",
+            "customer_phone": "92224455",
+            "customer_id": "#",
+            "status": "صادرة",
+            "state": "مدفوعة جزئيًا",
+            "issued_at": "2027-02-10",
+            "due_at": null,
+            "total": 22.0,
+            "paid": 10.0,
+            "outstanding": 10.0,
+            "days_overdue": 0,
+            "po_number": null,
+            "subtotal": 22.0,
+            "discount_total": 0.0,
+            "loyalty_points": 0,
+            "loyalty_discount": 0.0,
+            "loyalty_pending": false,
+            "loyalty_returned": 0,
+            "tax_total": 0.0,
+            "notes": null,
+            "internal_notes": null,
+            "contract_number": null,
+            "external_reference": null,
+            "department": null,
+            "cost_center": null,
+            "attention_to": null,
+            "orders": [],
+            "cancellation_reason": null,
+            "items": [
+                {
+                    "description": "خاتم",
+                    "child": false,
+                    "details": [],
+                    "included": [],
+                    "quantity": 1.0,
+                    "unit_price": 12.0,
+                    "discount": 0.0,
+                    "tax_rate": 0.0,
+                    "line_total": 12.0
+                },
+                {
+                    "description": "مزهرية",
+                    "child": false,
+                    "details": [],
+                    "included": [],
+                    "quantity": 1.0,
+                    "unit_price": 10.0,
+                    "discount": 0.0,
+                    "tax_rate": 0.0,
+                    "line_total": 10.0
+                }
+            ],
+            "payments": [
+                {
+                    "id": "#",
+                    "number": "RCPT-000001",
+                    "amount": 10.0,
+                    "method": "نقدي",
+                    "at": "2027-02-10"
+                }
+            ],
+            "may_read_attachments": true,
+            "attachments": [],
+            "credit_notes": [
+                {
+                    "id": "#",
+                    "number": "CN-000001",
+                    "amount": 2.0,
+                    "reason": "خصم",
+                    "at": "2027-02-10"
+                }
+            ]
+        },
+        "paper": {
+            "html": "<style>\n    :root {\n        --document-primary: #111827;\n        --document-accent: #585d68;\n        --document-primary-ink: #111827;\n        --document-accent-ink: #585d68;\n        --document-on-primary: #ffffff;\n        --document-on-accent: #ffffff;\n        --document-primary-wash: #f1f1f2;\n        --document-primary-tint: #e2e3e5;\n        --document-primary-edge: #cfd1d4;\n        --document-text: #354058;\n        --document-muted: #8a909e;\n        --document-faint: #aeb3bc;\n        --document-second: #8898b3;\n        --document-background: #ffffff;\n        --document-surface: #fafafa;\n        --document-border: #cbd5e1;\n        --document-rule: #cbd5e1;\n        --document-radius: 3pt;\n        --document-radius-lg: 6pt;\n        --document-spacing: 6pt;\n        --document-cover-height: 108pt;\n        --document-logo-height: 40pt;\n    }\n\n    /*\n        مقاسُ الصفحة للمتصفّح عند الطبع — وmpdf يتجاهله.\n\n        وهو داخل `@media print` عمدًا: مقاسُ mpdf يصله من\n        `format` وهوامشُه من `margin_*`، و`@page` عنده يُبطل\n        تذييلَ الصفحة فيختفي ترقيمُها. انظر `MpdfDriver::base`.\n    */\n    @media print {\n        @page {\n            size: 210mm 297mm;\n            margin: 14mm 13mm 20mm;\n        }\n\n        html, body { margin: 0; padding: 0; }\n\n        /* والحشوُ في `@page` لا في الصندوق: لئلّا يُحسب مرّتين */\n        .paper { width: auto; padding: 0; }\n\n        .paper {\n            display: flex;\n            flex-direction: column;\n            min-height: 263mm;\n        }\n    }\n\n    /*\n        وصندوقُ الورقة للشاشة وحدها — mpdf يقرأ `print` ويتجاهل هذه الكتلة.\n\n        وبها تُرى الورقةُ في المعاينة وفي الرابط بمقاسها وهوامشِها كما\n        ستُطبع تمامًا. ولو وُضعت خارج `@media screen` لتضاعف الحشو في\n        الـPDF: هامشُ المحرّك، ثمّ حشوُ الصندوق فوقه.\n    */\n    @media screen {\n        html, body { margin: 0; padding: 0; width: auto; }\n\n        .paper {\n            width: 210mm;\n            min-height: 297mm;\n            padding: 14mm 13mm 20mm;\n            margin: 0 auto;\n            background: #fff;\n        }\n    }\n\n    /*\n        و`border-box` على كلّ شيء — لا على الصندوق وحده.\n\n        بلا ذلك يُضاف الحشوُ إلى العرض المصرَّح به: عمودٌ عرضُه 20٪ وحشوُه\n        7pt يخرج أعرضَ من خُمس الورقة، فتتجاوز الأعمدةُ مجتمعةً حدَّها\n        ويُقلّص المحرّكُ الجدولَ ليُلائمه — وهو تصغيرٌ لا يطلبه أحد.\n    */\n@media screen {\n        @font-face {\n            font-family: 'IBM Plex Sans Arabic';\n            font-style: normal;\n            font-weight: 400;\n            font-display: swap;\n            src: url('/fonts/ibmpsa-5.woff2') format('woff2');\n            unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;\n        }\n        @font-face {\n            font-family: 'IBM Plex Sans Arabic';\n            font-style: normal;\n            font-weight: 400;\n            font-display: swap;\n            src: url('/fonts/ibmpsa-8.woff2') format('woff2');\n            unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;\n        }\n        @font-face {\n            font-family: 'IBM Plex Sans Arabic';\n            font-style: normal;\n            font-weight: 700;\n            font-display: swap;\n            src: url('/fonts/ibmpsa-17.woff2') format('woff2');\n            unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;\n        }\n        @font-face {\n            font-family: 'IBM Plex Sans Arabic';\n            font-style: normal;\n            font-weight: 700;\n            font-display: swap;\n            src: url('/fonts/ibmpsa-20.woff2') format('woff2');\n            unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;\n        }\n    }\n    \n    * { font-family: ibmplexsansarabic, 'IBM Plex Sans Arabic', sans-serif; box-sizing: border-box; }\n\n    body {\n        /* ولا هامشَ افتراضيًّا من المتصفّح: 8 بكسل تُزيح الورقة عن حدّها */\n        margin: 0;\n        padding: 0;\n        direction: rtl;\n        text-align: right;\n        color: var(--document-text); color: #354058;\n        background: var(--document-background); background: #ffffff;\n        font-size: 12pt;\n        line-height: 1.5;\n    }\n\n    /* ————————————————— النصّ ————————————————— */\n\n    .muted { color: var(--document-muted); color: #8a909e; }\n    .faint { color: var(--document-faint); color: #aeb3bc; }\n    .brandink { color: var(--document-primary-ink); color: #111827; }\n    .xs { font-size: 10pt; }\n    .sm { font-size: 11pt; }\n    .md { font-size: 13pt; }\n    .lg { font-size: 18pt; }\n    .b  { font-weight: bold; }\n    .c  { text-align: center; }\n\n    /*\n        ═══ سطرا التسمية: العربيّةُ فوق والإنجليزيّةُ تحتها ═══\n\n        هذا هو العنصرُ الأصغرُ في الورقة كلِّها، ومنه تُبنى الترويسةُ\n        وحقولُ المستند ورؤوسُ الجدول والمجاميع. ثلاثةُ أسطر:\n\n            .lbl   التسميةُ بلغة الورقة — داكنةٌ ثقيلة\n            .lbl2  التسميةُ باللغة الأخرى — أفتحُ وأخفّ\n            .val   القيمة — داكنةٌ خفيفة\n\n        والوزنُ هو ما يفصلها: لو تساوى السطران لقُرئت الورقةُ ضِعفَ ما\n        فيها. انظر `Paper::pair` — هي التي تأتي بالسطرين من جدول الترجمة\n        نفسِه الذي تقرؤه الشاشة.\n    */\n    .lbl  { font-weight: bold; color: var(--document-text); color: #354058; }\n    .lbl2 { color: var(--document-second); color: #8898b3; }\n    .val  { color: var(--document-text); color: #354058; }\n\n    /*\n        المبالغُ إلى الطرف المقابل دائمًا، ولا تنكسر.\n\n        مبلغٌ ومعه رمزُ العملة كان يُقسَم سطرين في عمودٍ ضيّق فيُقرأ رقمين.\n        و`direction: ltr` لأنّ الرقم يُقرأ من اليسار في اللغتين معًا.\n    */\n    .amt { text-align: left; white-space: nowrap; direction: ltr; }\n    .num { text-align: center; direction: ltr; }\n\n    /*\n        وكلُّ ما يُقرأ من اليسار داخل سطرٍ عربيّ يُعزَل.\n\n        رقمُ فاتورةٍ أو آيبانٌ أو بريدٌ داخل نصٍّ عربيّ يتبع اتّجاهَ السطر لا\n        اتّجاهَ نفسِه، فينقلب طرفاه. و`unicode-bidi: isolate` تفصله عمّا حوله\n        فيُقرأ كما كُتب.\n    */\n    .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }\n\n    \n    .bidi { text-align: right; }\n\n    /* ————————————————— أعلى الورقة ————————————————— */\n\n    .cover {\n        width: 100%;\n        height: 108pt;\n        overflow: hidden;\n        margin-bottom: 16pt;\n    }\n\n    /*\n        وخيطٌ واحدٌ بلون التاجر أعلى الورقة — وهو كلُّ ما يناله اللون.\n\n        ═══ ولمَ خيطٌ لا شريط ═══\n\n        المرجعُ المعتمد لا لونَ فيه إلّا في الشعار: الورقةُ بيضاء والحبرُ\n        كحليٌّ والخطوطُ رماديّة. وهو الصواب — «White يجب أن يبقى اللون\n        المسيطر». لكنّ تاجرًا لم يرفع شعارًا تخرج ورقتُه بلا أثرٍ منه\n        البتّة، وهويّةُ التاجر إعدادٌ قائمٌ في النظام لا يُلغى.\n\n        فخيطٌ بسُمك نقطةٍ واحدة أعلى الورقة: يقول «هذه ورقةُ فلان» بحبرٍ\n        لا يكاد يُذكر، ولا ينازع شيئًا. وهو «subtle line» في المواصفة —\n        ولا يقع لونُ التاجر في غيره على هذه الورقة.\n    */\n    .brandrule {\n        width: 100%;\n        height: 1pt;\n        background: var(--document-primary); background: #111827;\n        /* والفراغُ تحته هو فراغُ الأقسام نفسُه — رقمٌ واحدٌ يحكم إيقاعَ الورقة */\n        margin-bottom: 15pt;\n        font-size: 0;\n        line-height: 0;\n    }\n\n    /*\n        ═══ ترويسةٌ بثلاثة أعمدة ═══\n\n        من جهة البداية: عنوانُ المستند ثمّ الطرفُ الآخر — وهو أوّلُ ما\n        تقع عليه العين. وفي الوسط: حقولُ المستند. وفي الطرف المقابل:\n        الشعارُ وهويّةُ المُصدِر.\n\n        وهو ترتيبُ المرجع حرفًا بحرف، وله سببٌ يُقرأ: من يفتح الورقة يسأل\n        «ما هي؟» ثمّ «لمن؟» ثمّ «بأيّ رقمٍ وتاريخ؟» — وأخيرًا «ممّن؟».\n        والهويّةُ في الطرف المقابل مع الشعار حيث تعوّدت العينُ أن تجدها.\n    */\n    table.head { width: 100%; table-layout: fixed; border-collapse: collapse; }\n    table.head td { vertical-align: top; border: none; padding: 0; }\n    table.head td.gap { padding: 0; font-size: 0; line-height: 0; }\n\n    /*\n        وعنوانُ المستند سطران بمقاسٍ واحد ووزنين.\n\n        `فاتورة ضريبية` داكنةٌ ثقيلة، و`Tax Invoice` تحتها بالمقاس نفسِه\n        وبحبرٍ أفتحَ ووزنٍ عاديّ. فيُقرأ الأوّلُ عنوانًا والثاني ترجمةً —\n        بلا أن يصغر أحدُهما فيبدو حاشية.\n    */\n    .doctitle {\n        font-size: 28.8pt;\n        font-weight: bold;\n        line-height: 1.35;\n        color: var(--document-text); color: #354058;\n    }\n    .doctitle2 {\n        font-size: 28.8pt;\n        font-weight: normal;\n        line-height: 1.35;\n        color: var(--document-second); color: #8898b3;\n    }\n\n    /*\n        ═══ واسمُ المتجر أكبرُ من جسد الورقة ═══\n\n        في المرجع تُثبّت هويّةَ المُصدِر صورتُه: شعارٌ بارتفاعٍ يقارب ثلاثةَ\n        أضعاف سطرِ النصّ، والاسمُ تحته. وتاجرٌ لم يرفع شعارًا — وهم أكثرُ\n        مستعملي النظام — تبقى هويّتُه سطرًا بمقاس بقيّة السطور، فتُقرأ\n        الورقةُ بلا صاحب.\n\n        فيأخذ الاسمُ درجةً واحدةً فوق الجسد. لا صندوقَ حوله ولا أرضيّةَ\n        ولا لون — مقاسُه وحدَه يقول إنّه اسمُ من أصدر الورقة.\n    */\n    .shop {\n        font-size: 14pt;\n        font-weight: bold;\n        line-height: 1.3;\n    }\n\n    /*\n        ═══ رصُّ الحقول: صفٌّ لكلّ سطر ═══\n\n        قِيس في الـPDF: **mpdf يُسقط هوامشَ كتل الـ`div` وحشوَها داخل خليّة\n        جدول**، فتتراكم أسطرُ الحقل بلا فراغٍ بينها ويركب بعضُها على بعض.\n        وحشوُ خليّة الجدول يُحترم كاملًا. فما لا يُضبط بكتلةٍ يُضبط بصفّ.\n\n        والخطوتان مقيستان من المرجع: 13٫4 نقطة بين سطرَي الحقل الواحد،\n        و20٫7 بين حقلٍ وآخر. والفرقُ بينهما هو ما يجعل الحقولَ تُقرأ\n        مجموعات.\n    */\n    table.fields { width: 100%; border-collapse: collapse; }\n    table.fields td {\n        border: none;\n        padding: 0;\n        line-height: 1.217;\n        text-align: right;\n    }\n    /* والفراغُ بين الحقول حشوٌ أسفلَ القيمة — لا هامشٌ يسقط */\n    table.fields td.f-end { padding-bottom: 7pt; }\n    table.fields tr:last-child td { padding-bottom: 0; }\n    \n    table.fieldsend td { text-align: left; }\n\n    /*\n        ═══ وحقولُ المستند عمودان حين تكثر ═══\n\n        `table-layout: fixed` شرطٌ لا زينة: جدولٌ بعرض 100٪ داخل خليّةٍ\n        ضيّقةٍ يُفسد حسابَ العرض الأدنى عند mpdf فيخرج العمودان متداخلين —\n        وهي القاعدةُ نفسُها التي تحكم `table.head`.\n    */\n    table.metasplit { width: 100%; table-layout: fixed; border-collapse: collapse; }\n    table.metasplit td { border: none; padding: 0; vertical-align: top; }\n    table.metasplit td.gap { width: 14pt; padding: 0; font-size: 0; line-height: 0; }\n\n    /* وفراغٌ تحت عنوان المستند يفصله عن الطرف الذي يليه */\n    table.fields td.f-title { padding-bottom: 18pt; }\n\n    /*\n        ═══ الرقمُ الأهمّ على الورقة ═══\n\n        في المرجع: «الرصيد المستحق / Total due» ثمّ الرقمُ بمقاس العنوان\n        نفسِه. لا صندوقَ حوله ولا أرضيّةَ ولا لون — مقاسُه وحدَه يجعله\n        أوّلَ ما تقع عليه العين بعد عنوان المستند.\n\n        وهو ما يُبحث عنه أوّلًا في كلّ ورقةٍ ماليّة: كم؟ فيُعطى ما يستحقّ\n        من الوزن، ويُترك حوله بياضٌ يُظهره. والعملةُ بجانبه بمقاسٍ أصغر:\n        الرقمُ هو الخبر، والعملةُ وحدةُ قياسه.\n    */\n    /* وفراغُه حولَه هامشٌ: كتلةٌ في مجرى الورقة، والهوامشُ هنا تُحترم */\n    table.figwrap { margin-top: 13pt; margin-bottom: 11pt; page-break-inside: avoid; }\n    .fig {\n        font-size: 28.8pt;\n        font-weight: bold;\n        line-height: 1.25;\n        direction: ltr;\n        color: var(--document-text); color: #354058;\n    }\n    .fig-cur {\n        font-size: 14pt;\n        font-weight: normal;\n        color: var(--document-second); color: #8898b3;\n    }\n\n    /*\n        وحالُ المستند سطرٌ هادئ، لا خَتمٌ مؤطَّر.\n\n        المواصفة: «والحالة تظهر بشكل منفصل وبسيط». وإطارٌ حول كلمةٍ في\n        ورقةٍ نُزعت عنها الأطرُ كلُّها يعود صندوقًا خامسًا. فتُكتب الحالُ\n        سطرًا تحت الرقم بحبر التاجر — وهو «small status detail» الذي\n        تسمح به المواصفةُ للون.\n\n        ولا تُطبع حالٌ ليست في النموذج: خانةٌ خاويةٌ تُقرأ حقلًا نُسي.\n    */\n    .stamp {\n        font-size: 11pt;\n        font-weight: bold;\n        letter-spacing: 0.06em;\n        color: var(--document-primary-ink); color: #111827;\n    }\n\n    /* ————————————————— جدول الأصناف ————————————————— */\n\n    /*\n        ═══ جدولٌ بخطّين اثنين: تحت الرأس، وتحت كلّ صفّ ═══\n\n        لا أرضيّةَ للرأس ولا لونَ ولا حدودَ رأسيّةً ولا تناوبَ صفوف. وهذا\n        هو المرجعُ حرفيًّا، وهو ما تعنيه المواصفةُ بـ«ممنوع spreadsheet\n        appearance»: الجدولُ ليس شبكةً تُملأ، إنّما أسطرٌ تُقرأ.\n\n        ورأسُه سطران — تسميةٌ بلغة الورقة وأخرى تحتها — بالمقاس نفسِه الذي\n        تُكتب به الصفوف. يفصله عنها الوزنُ والخطُّ أسفله، لا صبغٌ ولا مقاس.\n\n        وارتفاعُ الصفّ 21٫5 نقطة مقيسًا: يكفي ليتنفّس السطرُ ولا يجعل\n        عشرةَ أصنافٍ تمتدّ صفحتين.\n    */\n    table.items { width: 100%; border-collapse: collapse; margin-bottom: 8pt; }\n    table.items th {\n        text-align: right;\n        vertical-align: bottom;\n        padding: 0 6pt 5pt;\n        font-size: 12pt;\n        font-weight: normal;\n        border-bottom: 0.74pt solid #cbd5e1;\n    }\n    table.items th.num { text-align: center; }\n    table.items th.amt { text-align: left; }\n    table.items td {\n        padding: 4pt 6pt 4pt;\n        font-size: 12pt;\n        border-bottom: 0.74pt solid #cbd5e1;\n        vertical-align: top;\n        \n        word-wrap: break-word;\n        overflow-wrap: break-word;\n    }\n    /* واسمُ الصنف أقوى من سطر وصفه — وهو ما يُبحث عنه في السطر */\n    table.items td.item { font-weight: bold; }\n    /*\n        وما يميّز البندَ تحته — ملاحظتُه وخياراتُه والمشمولُ في ثمنه — أخفُّ\n        منه ولا يُزاحمه (`InvoiceLineDetails::rows`). والإضافةُ المدفوعةُ صفٌّ\n        بمالها تحت صنفها، مزاحةً عنه بقدر ما تُقرأ تابعةً له لا صنفًا آخر.\n    */\n    table.items td.item .detail {\n        font-weight: normal;\n        color: var(--document-second); color: #8898b3;\n        padding-top: 1pt;\n    }\n    table.items tr.sub td.item { font-weight: normal; padding-right: 16pt; }\n\n    /*\n        الصفُّ لا ينكسر بين صفحتين، والرأسُ يتكرّر على كلّ صفحة.\n\n        سطرٌ نصفُه هنا ونصفُه هناك يُقرأ مرّتين، وجدولٌ يمتدّ ثلاثَ صفحاتٍ\n        بلا رؤوسِ أعمدةٍ في الثانية والثالثة يُقرأ بالتخمين: أيُّ عمودٍ\n        الكميّةُ وأيُّها السعر.\n    */\n    table.items tr { page-break-inside: avoid; }\n    table.items thead { display: table-header-group; }\n    table.items tfoot { display: table-footer-group; }\n    table.items td.empty {\n        text-align: center;\n        color: var(--document-second); color: #8898b3;\n        padding: 18pt 6pt;\n    }\n\n    /* ————————————————— المجاميع ————————————————— */\n\n    /*\n        ═══ المجاميعُ أسطرٌ تتبع الجدول، لا لوحةٌ بجانبه ═══\n\n        في المرجع تقع تحت الجدول مباشرة، بأعمدةٍ تحاذي أعمدتَه: المبلغُ\n        تحت «المجموع»، والتسميةُ تحت «السعر»، والعملةُ في الطرف. فتُقرأ\n        امتدادًا للجدول لا كتلةً ثانية.\n\n        ولا إطارَ ولا أرضيّةَ ولا خطَّ فوق الإجمالي: الخطُّ الأخيرُ من\n        الجدول يفصله عمّا قبله، والمقاسُ والوزنُ يقولان أيُّها الأهمّ.\n    */\n    table.totals { width: 100%; border-collapse: collapse; page-break-inside: avoid; }\n    table.totals td {\n        border: none;\n        padding: 3pt 6pt;\n        font-size: 12pt;\n        vertical-align: top;\n        text-align: right;\n    }\n    table.totals td.amt { text-align: left; }\n    \n    table.totals td.lblcell { line-height: 1.217; }\n    /* والإجماليُّ أثقلُ سطرٍ فيها — بالوزن وحده */\n    table.totals tr.grand td { font-weight: bold; }\n    table.totals tr.grand td.lblcell .lbl2 { font-weight: normal; }\n\n    /* ————————————————— كتلٌ متفرّقة ————————————————— */\n\n    /*\n        الملاحظاتُ والشروط — عنوانٌ صغيرٌ ونصٌّ تحته، بلا صندوق.\n\n        وتقع في الجهة المقابلة للمجاميع حيث كان نصفُ السطر خاليًا، والرمزُ\n        أسفلها. انظر `partials/close`: هي التي تبني العمودين لتسع أوراق.\n    */\n    table.stack { width: 100%; border-collapse: collapse; }\n    table.stack td { border: none; padding: 0 0 7pt 0; vertical-align: top; text-align: right; }\n    table.stack tr:last-child td { padding-bottom: 0; }\n    table.stack td.cap { padding-bottom: 2pt; }\n\n    /*\n        وخانةُ التوقيع خطٌّ يُوقَّع فوقه — لا صندوقٌ منقوطٌ حوله.\n\n        الفراغُ المحجوز ثمّ الخطُّ ثمّ اسمُ ما يُوقَّع تحته: وهو ما تستعمله\n        كلُّ استمارةٍ تُوقَّع، ويُقرأ موضعًا بلا إطار.\n    */\n    table.sign { width: 100%; border-collapse: collapse; margin-top: 22pt; page-break-inside: avoid; }\n    table.sign td.gap { width: 24pt; padding: 0; }\n    table.sign td.space { border: none; padding: 0; height: 26pt; font-size: 0; line-height: 0; }\n    table.sign td.box {\n        border-top: 0.74pt solid #cbd5e1;\n        padding: 5pt 0 0 0;\n        vertical-align: top;\n    }\n\n    /*\n        ═══ خاتمةُ الورقة: فاصلٌ يتمدّد، ثمّ كتلةٌ تقف في الأسفل ═══\n\n        `.pagespacer` لا ارتفاعَ له في الـPDF — هو **علامة**: عندها يشقّ\n        `MpdfDriver::sheet` الرسمَ شطرين ويكتب الفراغَ محسوبًا. وعلى\n        الشاشة يتمدّد بـflexbox لأنّ صندوقَ الورقة بمقاس A4 فعليًّا.\n\n        والخاتمةُ لا تنكسر بين صفحتين: رمزٌ في أسفل صفحةٍ وسطرُ شكرٍ في\n        أعلى التالية خاتمةٌ مقطوعة.\n    */\n    /*\n        و`flex` خارجَ الوسائط: يقرؤه المتصفّحُ على الشاشة **وعند الطبع**.\n\n        كان داخل `@media screen` وحدَها، فطبعُ الورقة من المتصفّح يُخرجها\n        بخاتمةٍ ملتصقةٍ بالمجاميع — قِيس بـChrome. وصندوقُ الورقة عمودٌ\n        مرن في الموضعين: `display: flex` هنا للشاشة، وفي كتلة `print`\n        بارتفاع منطقة المحتوى — انظر `PaperSize::css`.\n\n        وmpdf يتجاهل `flex` كلَّه: موضعُ الخاتمة عنده بالحساب لا بالتخطيط.\n    */\n    .pagespacer { flex: 1 1 auto; font-size: 0; line-height: 0; }\n    .closezone { page-break-inside: avoid; }\n\n    @media screen {\n        .paper { display: flex; flex-direction: column; }\n        .pagespacer { min-height: 18pt; }\n    }\n\n    /* والرمزُ لا يركب على الجدول: كتلةٌ محجوزةٌ كاملةً */\n    .qr-block { page-break-inside: avoid; margin-top: 4pt; }\n    .qr-block .c { text-align: center; }\n    .qr-cap {\n        font-size: 10pt;\n        color: var(--document-second); color: #8898b3;\n        margin-top: 2pt;\n        line-height: 1.35;\n    }\n\n    .foot {\n        margin-top: 8pt;\n        padding-top: 4pt;\n        border-top: 0.74pt solid #cbd5e1;\n        color: var(--document-second); color: #8898b3;\n        font-size: 11pt;\n        page-break-inside: avoid;\n    }\n\n    /*\n        ═══ تذييلُ الورقة: هادئٌ ولا ينافس — وللشاشة وحدها ═══\n\n        في المرجع سطرٌ واحدٌ صغيرٌ في أسفل الصفحة: اسمُ المُصدِر في طرف،\n        و«Page 1 of 1 - Server» في الآخر. لا خطَّ فوقه ولا وزن.\n\n        وفي الـPDF يرسم هذا السطرَ **كاملًا** `MpdfDriver::pageNumbers` في\n        تذييل كلّ صفحة: الاسمُ في طرفٍ والصفحةُ ورقمُ المستند في الآخر.\n        فكتلةٌ في مجرى الورقة تحمل الاسمَ كانت تطبعه مرّتين — واحدةً\n        فوق الأخرى بفارق سنتيمتر.\n\n        وأسوأُ من التكرار أثرُه على الصفحات: كتلةٌ في آخر المجرى لا يتّسع\n        لها ما بقي من الصفحة **تفتح صفحةً جديدة** — فاتورةٌ بثلاثين صنفًا\n        كانت تخرج ثلاثَ صفحات، ثالثتُها بيضاءُ إلّا من اسم المتجر.\n\n        والرابطُ العامُّ والمعاينةُ لا محرّكَ فيهما ولا تذييلَ صفحة، فتبقى\n        الكتلةُ لهما وحدهما — بالطريق نفسِه الذي يُرسَم به صندوقُ الورقة:\n        mpdf يقرأ `print` ويتجاهل `screen` كاملًا. انظر `PaperSize`.\n    */\n    /*\n        والإخفاءُ على كتلةٍ لا على جدول — قِيس في mpdf.\n\n        `display: none` على `<table>` يتجاهله المحرّكُ صامتًا فيُطبع\n        الجدولُ كما هو، ويحترمه على `<div>`. فالكتلةُ غلافٌ يُخفى،\n        والجدولُ في جوفها كما هو.\n    */\n    div.docfoot { display: none; }\n\n    @media screen {\n        div.docfoot { display: block; }\n\n        table.docfoot {\n            width: 100%;\n            border-collapse: collapse;\n            margin-top: 4pt;\n        }\n        table.docfoot td {\n            border: none;\n            padding: 0;\n            font-size: 10pt;\n            color: var(--document-second); color: #8898b3;\n            text-align: center;\n            line-height: 1.4;\n        }\n    }\n</style>\n\n\n<div class=\"paper\">\n\n<div class=\"brandrule\"></div>\n\n\n<table class=\"head\">\n    <tr>\n        \n        <td style=\"width:27%\">\n            \n            <table class=\"fields\">\n                <tr><td class=\"doctitle\">فاتورة</td></tr>\n                <tr><td class=\"doctitle2 f-title\">Invoice</td></tr>\n            </table>\n\n                <table class=\"fields\">\n        <tr><td class=\"lbl\" dir=\"rtl\">العميل</td></tr>\n                    <tr><td class=\"lbl2\" dir=\"ltr\">Customer</td></tr>\n                            \n            <tr><td class=\"val b f-end\"\n                    dir=\"rtl\">شركة</td></tr>\n            </table>\n        </td>\n        <td class=\"gap\" style=\"width:3%\"></td>\n\n        \n        <td style=\"width:40%\">\n            <table class=\"fields\">\n                                <tr><td class=\"lbl\" dir=\"rtl\">رقم الفاتورة</td></tr>\n                            \n                <tr><td class=\"lbl2\" dir=\"ltr\">Invoice no.</td></tr>\n                        \n            <tr><td class=\"val f-end\"\n                    dir=\"ltr\">CINV-000001</td></tr>\n                                <tr><td class=\"lbl\" dir=\"rtl\">تاريخ الإصدار</td></tr>\n                            \n                <tr><td class=\"lbl2\" dir=\"ltr\">Issued on</td></tr>\n                        \n            <tr><td class=\"val\"\n                    dir=\"ltr\">2027-02-10</td></tr>\n            </table>\n        </td>\n        <td class=\"gap\" style=\"width:3%\"></td>\n\n        \n        <td style=\"width:27%\">\n            <table class=\"fields fieldsend\">\n    \n                    <tr><td class=\"lbl\">البائع</td></tr>\n                    <tr><td class=\"lbl2\" dir=\"ltr\">Seller</td></tr>\n            \n    <tr><td class=\"shop\">متجر البوتيك</td></tr>\n\n            <tr><td class=\"lbl2\">محل ورد</td></tr>\n    \n    \n    </table>\n\n        </td>\n    </tr>\n</table>\n\n\n    \n    <table class=\"fields fieldsend figwrap\">\n        <tr><td class=\"lbl\">الرصيد المستحق</td></tr>\n                    <tr><td class=\"lbl2\" dir=\"ltr\">Total due</td></tr>\n                \n        <tr>\n            <td class=\"fig\">10.000 <span class=\"fig-cur\">ر.ع</span></td>\n        </tr>\n        \n            </table>\n\n        <table class=\"items\">\n        <thead>\n            <tr>\n                <th><span class=\"lbl\">البيان</span><br><span class=\"lbl2\">Description</span></th>\n                <th style=\"width:11%\" class=\"num\"><span class=\"lbl\">الكمية</span><br><span class=\"lbl2\">Quantity</span></th>\n                <th style=\"width:17%\" class=\"amt\"><span class=\"lbl\">سعر الوحدة</span><br><span class=\"lbl2\">Unit price</span></th>\n                <th style=\"width:15%\" class=\"amt\"><span class=\"lbl\">الضريبة</span><br><span class=\"lbl2\">Tax</span></th>\n                <th style=\"width:21%\" class=\"amt\"><span class=\"lbl\">المبلغ</span><br><span class=\"lbl2\">Amount</span></th>\n            </tr>\n        </thead>\n        <tbody>\n            \n                                            \n                <tr >\n                    \n                    \n                    <td class=\"bidi item\"><div class=\"bidi\" dir=\"rtl\">خاتم</div>\n                                                                    </td>\n                    <td class=\"num\">1</td>\n                    \n                    <td class=\"amt\"><span dir=\"ltr\">12.000</span></td>\n                    <td class=\"amt\"><span dir=\"ltr\">0.000</span></td>\n                    <td class=\"amt\"><span dir=\"ltr\">12.000</span></td>\n                </tr>\n                                            \n                <tr >\n                    \n                    \n                    <td class=\"bidi item\"><div class=\"bidi\" dir=\"rtl\">مزهرية</div>\n                                                                    </td>\n                    <td class=\"num\">1</td>\n                    \n                    <td class=\"amt\"><span dir=\"ltr\">10.000</span></td>\n                    <td class=\"amt\"><span dir=\"ltr\">0.000</span></td>\n                    <td class=\"amt\"><span dir=\"ltr\">10.000</span></td>\n                </tr>\n                    </tbody>\n    </table>\n\n    \n    <table class=\"totals\">\n                                <tr class=\"\">\n                <td style=\"width:58%\"></td>\n                <td style=\"width:18%\" class=\"lblcell\">\n                    <span class=\"lbl\">المجموع الفرعي</span>                                            <br><span class=\"lbl2\">Subtotal</span>\n                                    </td>\n                \n                <td style=\"width:24%\" class=\"amt\"><span dir=\"ltr\">22.000</span></td>\n            </tr>\n                                <tr class=\"grand\">\n                <td style=\"width:58%\"></td>\n                <td style=\"width:18%\" class=\"lblcell\">\n                    <span class=\"lbl\">الإجمالي</span>                                            <br><span class=\"lbl2\">Total</span>\n                                    </td>\n                \n                <td style=\"width:24%\" class=\"amt\"><span dir=\"ltr\">22.000 ر.ع</span></td>\n            </tr>\n                                <tr class=\"\">\n                <td style=\"width:58%\"></td>\n                <td style=\"width:18%\" class=\"lblcell\">\n                    <span class=\"lbl\">المسدَّد</span>                                            <br><span class=\"lbl2\">Paid</span>\n                                    </td>\n                \n                <td style=\"width:24%\" class=\"amt\"><span dir=\"ltr\">10.000</span></td>\n            </tr>\n                                <tr class=\"\">\n                <td style=\"width:58%\"></td>\n                <td style=\"width:18%\" class=\"lblcell\">\n                    <span class=\"lbl\">الباقي</span>                                            <br><span class=\"lbl2\">Outstanding</span>\n                                    </td>\n                \n                <td style=\"width:24%\" class=\"amt\"><span dir=\"ltr\">10.000 ر.ع</span></td>\n            </tr>\n            </table>\n\n    \n\n<div class=\"pagespacer\"></div><!--abaad:close-->\n<div class=\"closezone\">\n\n\n\n<div class=\"docfoot\">\n        <table class=\"docfoot\">\n            <tr><td>متجر البوتيك</td></tr>\n        </table>\n    </div>\n\n</div>\n\n</div>\n",
+            "size": "A4"
+        }
+    },
+    "host.invoice_create": {
+        "customers": [
+            {
+                "id": "#",
+                "name": "شركة",
+                "name_en": null,
+                "customer_type": "فرد",
+                "legal_name": null,
+                "tax_number": null,
+                "commercial_registration": null,
+                "phone": "92224455",
+                "contact_phone": null,
+                "email": null,
+                "contact_email": null,
+                "address": null,
+                "billing_address": null,
+                "department": null,
+                "customer_reference": null,
+                "contact_person": null,
+                "payment_terms_days": null,
+                "allow_credit_sales": 1,
+                "phone_keys": [
+                    "96892224455",
+                    "92224455"
+                ]
+            }
+        ],
+        "products": [
+            {
+                "id": "#",
+                "name": "باقة",
+                "name_en": null,
+                "sku": null,
+                "barcode": null,
+                "price": 40.0,
+                "variants": [],
+                "addon_ids": []
+            },
+            {
+                "id": "#",
+                "name": "خاتم",
+                "name_en": null,
+                "sku": null,
+                "barcode": null,
+                "price": 12.0,
+                "variants": [],
+                "addon_ids": []
+            },
+            {
+                "id": "#",
+                "name": "مزهرية",
+                "name_en": null,
+                "sku": null,
+                "barcode": null,
+                "price": 10.0,
+                "variants": [],
+                "addon_ids": []
+            }
+        ],
+        "catalog_truncated": false,
+        "addons": [],
+        "addons_truncated": false,
+        "tax_rate": 0.0,
+        "tax_inclusive": false,
+        "today": "2027-03-02",
+        "may": {
+            "issue": true,
+            "cancel": true,
+            "credit_note": true,
+            "brand": true,
+            "pay": true,
+            "payment_link": true
+        },
+        "payment_links_ready": false,
+        "form_token": "#uuid",
+        "methods": [
+            "آجل",
+            "نقدي",
+            "بطاقة",
+            "تحويل",
+            "شيك"
+        ],
+        "bank_methods": [
+            "بطاقة",
+            "تحويل",
+            "شيك"
+        ],
+        "bank_accounts": [],
+        "new_customer_id": null,
+        "default_customer_id": null,
+        "branding": {
+            "display_name": "",
+            "language": "ar",
+            "logo": null,
+            "default_customer_id": null,
+            "legal_name": "متجر البوتيك",
+            "show_logo": true,
+            "show_vat_no": true,
+            "show_notes": true,
+            "header": "",
+            "footer": "",
+            "font": "عادي"
+        },
+        "preparation": null
+    },
+    "host.finance_summary": {
+        "range": "month",
+        "cash": 64.8,
+        "bank": 0.0,
+        "accounts": [],
+        "period": {
+            "sales": 0.0,
+            "cogs": 0.0,
+            "gross_profit": 0.0,
+            "expenses": 0.0,
+            "profit": 0.0,
+            "tax": 0.0,
+            "in": 0.0,
+            "out": 19.2,
+            "transfers": 0.0
+        },
+        "settlements": {
+            "collections": {
+                "amount": 0.0,
+                "count": 0
+            },
+            "supplier_payments": {
+                "amount": 0.0,
+                "count": 0
+            }
+        },
+        "dues": {
+            "expenses": 0.0,
+            "invoices": 0.0,
+            "payroll": 0.0,
+            "total": 0.0,
+            "overdue": 0,
+            "overdue_count": 0,
+            "overdue_amount": 0.0,
+            "due_soon_amount": 0.0
+        },
+        "pending_invoices": {
+            "count": 0,
+            "total": 0.0
+        },
+        "receivables": {
+            "total": 10.0,
+            "uninvoiced": 0.0,
+            "overdue": 0.0,
+            "due_soon": 0.0,
+            "credit": 0.0,
+            "invoices": 1,
+            "customers": 1,
+            "invoiced": 10.0,
+            "net": 10.0
+        }
+    },
+    "host.finance_dues": {
+        "expenses": [],
+        "invoices": [],
+        "payroll": [],
+        "totals": {
+            "expenses": 0.0,
+            "invoices": 0.0,
+            "payroll": 0.0,
+            "total": 0.0,
+            "overdue": 0,
+            "overdue_count": 0,
+            "overdue_amount": 0.0,
+            "due_soon_amount": 0.0
+        }
+    },
+    "host.expenses": {
+        "expenses": [],
+        "branches": [
+            {
+                "id": "#",
+                "name": "الرئيسي"
+            }
+        ],
+        "pagination": {
+            "current_page": 1,
+            "last_page": 1,
+            "from": null,
+            "to": null,
+            "total": 0,
+            "prev_page_url": null,
+            "next_page_url": null
+        },
+        "types": [],
+        "accountOptions": [
+            {
+                "key": "rent",
+                "label": "الإيجار"
+            },
+            {
+                "key": "utilities",
+                "label": "الكهرباء والماء"
+            },
+            {
+                "key": "marketing",
+                "label": "التسويق والإعلان"
+            },
+            {
+                "key": "maintenance",
+                "label": "الصيانة"
+            },
+            {
+                "key": "transport",
+                "label": "النقل والتوصيل"
+            },
+            {
+                "key": "direct_purchases",
+                "label": "مشتريات مباشرة"
+            },
+            {
+                "key": "other_expenses",
+                "label": "مصروفات أخرى"
+            }
+        ],
+        "filters": {
+            "period": "month",
+            "month": "2027-03",
+            "sort": null,
+            "dir": "desc"
+        },
+        "sorts": [
+            "reference",
+            "due_date",
+            "type",
+            "amount",
+            "status"
+        ],
+        "month": "2027-03",
+        "period": {
+            "kind": "month",
+            "range": null,
+            "label": "مارس 2027",
+            "params": {
+                "period": "month",
+                "month": "2027-03"
+            },
+            "from": "2027-03-01",
+            "to": "2027-03-31",
+            "capabilities": {
+                "presets": [],
+                "previous_month": true,
+                "month": true,
+                "month_range": true,
+                "year": true,
+                "custom": true,
+                "all": true
+            },
+            "years": [
+                2027
+            ]
+        },
+        "monthTotal": 0.0,
+        "monthUnpaid": 0.0,
+        "monthCount": 0,
+        "months": [
+            "2027-03",
+            "2027-02"
+        ],
+        "totalAmount": 19.2,
+        "totalCount": 1,
+        "unpaidAmount": 0.0,
+        "unpaidCount": 0,
+        "dueSoonCount": 0,
+        "overdueCount": 0,
+        "today": "2027-03-02"
+    },
+    "plain.invoice": {
+        "may": {
+            "issue": true,
+            "cancel": true,
+            "credit_note": true,
+            "brand": true,
+            "pay": true,
+            "payment_link": true
+        },
+        "paymentLinks": {
+            "ready": false,
+            "can": true,
+            "can_cancel": true,
+            "settings_url": "http://localhost/admin/integrations/paymob",
+            "links": []
+        },
+        "paymentLinkFailure": null,
+        "collection": null,
+        "mayOpenReceipts": true,
+        "preparation": null,
+        "loyalty": {
+            "on": true,
+            "rows": [],
+            "waiting": false
+        },
+        "bank_accounts": [],
+        "methods": [
+            "نقدي",
+            "بطاقة",
+            "تحويل",
+            "شيك"
+        ],
+        "bank_methods": [
+            "بطاقة",
+            "تحويل",
+            "شيك"
+        ],
+        "invoice": {
+            "id": "#",
+            "number": "CINV-000001",
+            "customer": "فندق",
+            "customer_phone": "92224466",
+            "customer_id": "#",
+            "status": "صادرة",
+            "state": "مدفوعة جزئيًا",
+            "issued_at": "2027-02-10",
+            "due_at": null,
+            "total": 20.0,
+            "paid": 10.0,
+            "outstanding": 8.0,
+            "days_overdue": 0,
+            "po_number": null,
+            "subtotal": 20.0,
+            "discount_total": 0.0,
+            "loyalty_points": 0,
+            "loyalty_discount": 0.0,
+            "loyalty_pending": false,
+            "loyalty_returned": 0,
+            "tax_total": 0.0,
+            "notes": null,
+            "internal_notes": null,
+            "contract_number": null,
+            "external_reference": null,
+            "department": null,
+            "cost_center": null,
+            "attention_to": null,
+            "orders": [],
+            "cancellation_reason": null,
+            "items": [
+                {
+                    "description": "مزهرية",
+                    "child": false,
+                    "details": [],
+                    "included": [],
+                    "quantity": 2.0,
+                    "unit_price": 10.0,
+                    "discount": 0.0,
+                    "tax_rate": 0.0,
+                    "line_total": 20.0
+                }
+            ],
+            "payments": [
+                {
+                    "id": "#",
+                    "number": "RCPT-000001",
+                    "amount": 10.0,
+                    "method": "نقدي",
+                    "at": "2027-02-10"
+                }
+            ],
+            "may_read_attachments": true,
+            "attachments": [],
+            "credit_notes": [
+                {
+                    "id": "#",
+                    "number": "CN-000001",
+                    "amount": 2.0,
+                    "reason": "خصم",
+                    "at": "2027-02-10"
+                }
+            ]
+        },
+        "paper": {
+            "html": "<style>\n    :root {\n        --document-primary: #111827;\n        --document-accent: #585d68;\n        --document-primary-ink: #111827;\n        --document-accent-ink: #585d68;\n        --document-on-primary: #ffffff;\n        --document-on-accent: #ffffff;\n        --document-primary-wash: #f1f1f2;\n        --document-primary-tint: #e2e3e5;\n        --document-primary-edge: #cfd1d4;\n        --document-text: #354058;\n        --document-muted: #8a909e;\n        --document-faint: #aeb3bc;\n        --document-second: #8898b3;\n        --document-background: #ffffff;\n        --document-surface: #fafafa;\n        --document-border: #cbd5e1;\n        --document-rule: #cbd5e1;\n        --document-radius: 3pt;\n        --document-radius-lg: 6pt;\n        --document-spacing: 6pt;\n        --document-cover-height: 108pt;\n        --document-logo-height: 40pt;\n    }\n\n    /*\n        مقاسُ الصفحة للمتصفّح عند الطبع — وmpdf يتجاهله.\n\n        وهو داخل `@media print` عمدًا: مقاسُ mpdf يصله من\n        `format` وهوامشُه من `margin_*`، و`@page` عنده يُبطل\n        تذييلَ الصفحة فيختفي ترقيمُها. انظر `MpdfDriver::base`.\n    */\n    @media print {\n        @page {\n            size: 210mm 297mm;\n            margin: 14mm 13mm 20mm;\n        }\n\n        html, body { margin: 0; padding: 0; }\n\n        /* والحشوُ في `@page` لا في الصندوق: لئلّا يُحسب مرّتين */\n        .paper { width: auto; padding: 0; }\n\n        .paper {\n            display: flex;\n            flex-direction: column;\n            min-height: 263mm;\n        }\n    }\n\n    /*\n        وصندوقُ الورقة للشاشة وحدها — mpdf يقرأ `print` ويتجاهل هذه الكتلة.\n\n        وبها تُرى الورقةُ في المعاينة وفي الرابط بمقاسها وهوامشِها كما\n        ستُطبع تمامًا. ولو وُضعت خارج `@media screen` لتضاعف الحشو في\n        الـPDF: هامشُ المحرّك، ثمّ حشوُ الصندوق فوقه.\n    */\n    @media screen {\n        html, body { margin: 0; padding: 0; width: auto; }\n\n        .paper {\n            width: 210mm;\n            min-height: 297mm;\n            padding: 14mm 13mm 20mm;\n            margin: 0 auto;\n            background: #fff;\n        }\n    }\n\n    /*\n        و`border-box` على كلّ شيء — لا على الصندوق وحده.\n\n        بلا ذلك يُضاف الحشوُ إلى العرض المصرَّح به: عمودٌ عرضُه 20٪ وحشوُه\n        7pt يخرج أعرضَ من خُمس الورقة، فتتجاوز الأعمدةُ مجتمعةً حدَّها\n        ويُقلّص المحرّكُ الجدولَ ليُلائمه — وهو تصغيرٌ لا يطلبه أحد.\n    */\n@media screen {\n        @font-face {\n            font-family: 'IBM Plex Sans Arabic';\n            font-style: normal;\n            font-weight: 400;\n            font-display: swap;\n            src: url('/fonts/ibmpsa-5.woff2') format('woff2');\n            unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;\n        }\n        @font-face {\n            font-family: 'IBM Plex Sans Arabic';\n            font-style: normal;\n            font-weight: 400;\n            font-display: swap;\n            src: url('/fonts/ibmpsa-8.woff2') format('woff2');\n            unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;\n        }\n        @font-face {\n            font-family: 'IBM Plex Sans Arabic';\n            font-style: normal;\n            font-weight: 700;\n            font-display: swap;\n            src: url('/fonts/ibmpsa-17.woff2') format('woff2');\n            unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0897-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC;\n        }\n        @font-face {\n            font-family: 'IBM Plex Sans Arabic';\n            font-style: normal;\n            font-weight: 700;\n            font-display: swap;\n            src: url('/fonts/ibmpsa-20.woff2') format('woff2');\n            unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;\n        }\n    }\n    \n    * { font-family: ibmplexsansarabic, 'IBM Plex Sans Arabic', sans-serif; box-sizing: border-box; }\n\n    body {\n        /* ولا هامشَ افتراضيًّا من المتصفّح: 8 بكسل تُزيح الورقة عن حدّها */\n        margin: 0;\n        padding: 0;\n        direction: rtl;\n        text-align: right;\n        color: var(--document-text); color: #354058;\n        background: var(--document-background); background: #ffffff;\n        font-size: 12pt;\n        line-height: 1.5;\n    }\n\n    /* ————————————————— النصّ ————————————————— */\n\n    .muted { color: var(--document-muted); color: #8a909e; }\n    .faint { color: var(--document-faint); color: #aeb3bc; }\n    .brandink { color: var(--document-primary-ink); color: #111827; }\n    .xs { font-size: 10pt; }\n    .sm { font-size: 11pt; }\n    .md { font-size: 13pt; }\n    .lg { font-size: 18pt; }\n    .b  { font-weight: bold; }\n    .c  { text-align: center; }\n\n    /*\n        ═══ سطرا التسمية: العربيّةُ فوق والإنجليزيّةُ تحتها ═══\n\n        هذا هو العنصرُ الأصغرُ في الورقة كلِّها، ومنه تُبنى الترويسةُ\n        وحقولُ المستند ورؤوسُ الجدول والمجاميع. ثلاثةُ أسطر:\n\n            .lbl   التسميةُ بلغة الورقة — داكنةٌ ثقيلة\n            .lbl2  التسميةُ باللغة الأخرى — أفتحُ وأخفّ\n            .val   القيمة — داكنةٌ خفيفة\n\n        والوزنُ هو ما يفصلها: لو تساوى السطران لقُرئت الورقةُ ضِعفَ ما\n        فيها. انظر `Paper::pair` — هي التي تأتي بالسطرين من جدول الترجمة\n        نفسِه الذي تقرؤه الشاشة.\n    */\n    .lbl  { font-weight: bold; color: var(--document-text); color: #354058; }\n    .lbl2 { color: var(--document-second); color: #8898b3; }\n    .val  { color: var(--document-text); color: #354058; }\n\n    /*\n        المبالغُ إلى الطرف المقابل دائمًا، ولا تنكسر.\n\n        مبلغٌ ومعه رمزُ العملة كان يُقسَم سطرين في عمودٍ ضيّق فيُقرأ رقمين.\n        و`direction: ltr` لأنّ الرقم يُقرأ من اليسار في اللغتين معًا.\n    */\n    .amt { text-align: left; white-space: nowrap; direction: ltr; }\n    .num { text-align: center; direction: ltr; }\n\n    /*\n        وكلُّ ما يُقرأ من اليسار داخل سطرٍ عربيّ يُعزَل.\n\n        رقمُ فاتورةٍ أو آيبانٌ أو بريدٌ داخل نصٍّ عربيّ يتبع اتّجاهَ السطر لا\n        اتّجاهَ نفسِه، فينقلب طرفاه. و`unicode-bidi: isolate` تفصله عمّا حوله\n        فيُقرأ كما كُتب.\n    */\n    .ltr { direction: ltr; unicode-bidi: isolate; display: inline-block; }\n\n    \n    .bidi { text-align: right; }\n\n    /* ————————————————— أعلى الورقة ————————————————— */\n\n    .cover {\n        width: 100%;\n        height: 108pt;\n        overflow: hidden;\n        margin-bottom: 16pt;\n    }\n\n    /*\n        وخيطٌ واحدٌ بلون التاجر أعلى الورقة — وهو كلُّ ما يناله اللون.\n\n        ═══ ولمَ خيطٌ لا شريط ═══\n\n        المرجعُ المعتمد لا لونَ فيه إلّا في الشعار: الورقةُ بيضاء والحبرُ\n        كحليٌّ والخطوطُ رماديّة. وهو الصواب — «White يجب أن يبقى اللون\n        المسيطر». لكنّ تاجرًا لم يرفع شعارًا تخرج ورقتُه بلا أثرٍ منه\n        البتّة، وهويّةُ التاجر إعدادٌ قائمٌ في النظام لا يُلغى.\n\n        فخيطٌ بسُمك نقطةٍ واحدة أعلى الورقة: يقول «هذه ورقةُ فلان» بحبرٍ\n        لا يكاد يُذكر، ولا ينازع شيئًا. وهو «subtle line» في المواصفة —\n        ولا يقع لونُ التاجر في غيره على هذه الورقة.\n    */\n    .brandrule {\n        width: 100%;\n        height: 1pt;\n        background: var(--document-primary); background: #111827;\n        /* والفراغُ تحته هو فراغُ الأقسام نفسُه — رقمٌ واحدٌ يحكم إيقاعَ الورقة */\n        margin-bottom: 15pt;\n        font-size: 0;\n        line-height: 0;\n    }\n\n    /*\n        ═══ ترويسةٌ بثلاثة أعمدة ═══\n\n        من جهة البداية: عنوانُ المستند ثمّ الطرفُ الآخر — وهو أوّلُ ما\n        تقع عليه العين. وفي الوسط: حقولُ المستند. وفي الطرف المقابل:\n        الشعارُ وهويّةُ المُصدِر.\n\n        وهو ترتيبُ المرجع حرفًا بحرف، وله سببٌ يُقرأ: من يفتح الورقة يسأل\n        «ما هي؟» ثمّ «لمن؟» ثمّ «بأيّ رقمٍ وتاريخ؟» — وأخيرًا «ممّن؟».\n        والهويّةُ في الطرف المقابل مع الشعار حيث تعوّدت العينُ أن تجدها.\n    */\n    table.head { width: 100%; table-layout: fixed; border-collapse: collapse; }\n    table.head td { vertical-align: top; border: none; padding: 0; }\n    table.head td.gap { padding: 0; font-size: 0; line-height: 0; }\n\n    /*\n        وعنوانُ المستند سطران بمقاسٍ واحد ووزنين.\n\n        `فاتورة ضريبية` داكنةٌ ثقيلة، و`Tax Invoice` تحتها بالمقاس نفسِه\n        وبحبرٍ أفتحَ ووزنٍ عاديّ. فيُقرأ الأوّلُ عنوانًا والثاني ترجمةً —\n        بلا أن يصغر أحدُهما فيبدو حاشية.\n    */\n    .doctitle {\n        font-size: 28.8pt;\n        font-weight: bold;\n        line-height: 1.35;\n        color: var(--document-text); color: #354058;\n    }\n    .doctitle2 {\n        font-size: 28.8pt;\n        font-weight: normal;\n        line-height: 1.35;\n        color: var(--document-second); color: #8898b3;\n    }\n\n    /*\n        ═══ واسمُ المتجر أكبرُ من جسد الورقة ═══\n\n        في المرجع تُثبّت هويّةَ المُصدِر صورتُه: شعارٌ بارتفاعٍ يقارب ثلاثةَ\n        أضعاف سطرِ النصّ، والاسمُ تحته. وتاجرٌ لم يرفع شعارًا — وهم أكثرُ\n        مستعملي النظام — تبقى هويّتُه سطرًا بمقاس بقيّة السطور، فتُقرأ\n        الورقةُ بلا صاحب.\n\n        فيأخذ الاسمُ درجةً واحدةً فوق الجسد. لا صندوقَ حوله ولا أرضيّةَ\n        ولا لون — مقاسُه وحدَه يقول إنّه اسمُ من أصدر الورقة.\n    */\n    .shop {\n        font-size: 14pt;\n        font-weight: bold;\n        line-height: 1.3;\n    }\n\n    /*\n        ═══ رصُّ الحقول: صفٌّ لكلّ سطر ═══\n\n        قِيس في الـPDF: **mpdf يُسقط هوامشَ كتل الـ`div` وحشوَها داخل خليّة\n        جدول**، فتتراكم أسطرُ الحقل بلا فراغٍ بينها ويركب بعضُها على بعض.\n        وحشوُ خليّة الجدول يُحترم كاملًا. فما لا يُضبط بكتلةٍ يُضبط بصفّ.\n\n        والخطوتان مقيستان من المرجع: 13٫4 نقطة بين سطرَي الحقل الواحد،\n        و20٫7 بين حقلٍ وآخر. والفرقُ بينهما هو ما يجعل الحقولَ تُقرأ\n        مجموعات.\n    */\n    table.fields { width: 100%; border-collapse: collapse; }\n    table.fields td {\n        border: none;\n        padding: 0;\n        line-height: 1.217;\n        text-align: right;\n    }\n    /* والفراغُ بين الحقول حشوٌ أسفلَ القيمة — لا هامشٌ يسقط */\n    table.fields td.f-end { padding-bottom: 7pt; }\n    table.fields tr:last-child td { padding-bottom: 0; }\n    \n    table.fieldsend td { text-align: left; }\n\n    /*\n        ═══ وحقولُ المستند عمودان حين تكثر ═══\n\n        `table-layout: fixed` شرطٌ لا زينة: جدولٌ بعرض 100٪ داخل خليّةٍ\n        ضيّقةٍ يُفسد حسابَ العرض الأدنى عند mpdf فيخرج العمودان متداخلين —\n        وهي القاعدةُ نفسُها التي تحكم `table.head`.\n    */\n    table.metasplit { width: 100%; table-layout: fixed; border-collapse: collapse; }\n    table.metasplit td { border: none; padding: 0; vertical-align: top; }\n    table.metasplit td.gap { width: 14pt; padding: 0; font-size: 0; line-height: 0; }\n\n    /* وفراغٌ تحت عنوان المستند يفصله عن الطرف الذي يليه */\n    table.fields td.f-title { padding-bottom: 18pt; }\n\n    /*\n        ═══ الرقمُ الأهمّ على الورقة ═══\n\n        في المرجع: «الرصيد المستحق / Total due» ثمّ الرقمُ بمقاس العنوان\n        نفسِه. لا صندوقَ حوله ولا أرضيّةَ ولا لون — مقاسُه وحدَه يجعله\n        أوّلَ ما تقع عليه العين بعد عنوان المستند.\n\n        وهو ما يُبحث عنه أوّلًا في كلّ ورقةٍ ماليّة: كم؟ فيُعطى ما يستحقّ\n        من الوزن، ويُترك حوله بياضٌ يُظهره. والعملةُ بجانبه بمقاسٍ أصغر:\n        الرقمُ هو الخبر، والعملةُ وحدةُ قياسه.\n    */\n    /* وفراغُه حولَه هامشٌ: كتلةٌ في مجرى الورقة، والهوامشُ هنا تُحترم */\n    table.figwrap { margin-top: 13pt; margin-bottom: 11pt; page-break-inside: avoid; }\n    .fig {\n        font-size: 28.8pt;\n        font-weight: bold;\n        line-height: 1.25;\n        direction: ltr;\n        color: var(--document-text); color: #354058;\n    }\n    .fig-cur {\n        font-size: 14pt;\n        font-weight: normal;\n        color: var(--document-second); color: #8898b3;\n    }\n\n    /*\n        وحالُ المستند سطرٌ هادئ، لا خَتمٌ مؤطَّر.\n\n        المواصفة: «والحالة تظهر بشكل منفصل وبسيط». وإطارٌ حول كلمةٍ في\n        ورقةٍ نُزعت عنها الأطرُ كلُّها يعود صندوقًا خامسًا. فتُكتب الحالُ\n        سطرًا تحت الرقم بحبر التاجر — وهو «small status detail» الذي\n        تسمح به المواصفةُ للون.\n\n        ولا تُطبع حالٌ ليست في النموذج: خانةٌ خاويةٌ تُقرأ حقلًا نُسي.\n    */\n    .stamp {\n        font-size: 11pt;\n        font-weight: bold;\n        letter-spacing: 0.06em;\n        color: var(--document-primary-ink); color: #111827;\n    }\n\n    /* ————————————————— جدول الأصناف ————————————————— */\n\n    /*\n        ═══ جدولٌ بخطّين اثنين: تحت الرأس، وتحت كلّ صفّ ═══\n\n        لا أرضيّةَ للرأس ولا لونَ ولا حدودَ رأسيّةً ولا تناوبَ صفوف. وهذا\n        هو المرجعُ حرفيًّا، وهو ما تعنيه المواصفةُ بـ«ممنوع spreadsheet\n        appearance»: الجدولُ ليس شبكةً تُملأ، إنّما أسطرٌ تُقرأ.\n\n        ورأسُه سطران — تسميةٌ بلغة الورقة وأخرى تحتها — بالمقاس نفسِه الذي\n        تُكتب به الصفوف. يفصله عنها الوزنُ والخطُّ أسفله، لا صبغٌ ولا مقاس.\n\n        وارتفاعُ الصفّ 21٫5 نقطة مقيسًا: يكفي ليتنفّس السطرُ ولا يجعل\n        عشرةَ أصنافٍ تمتدّ صفحتين.\n    */\n    table.items { width: 100%; border-collapse: collapse; margin-bottom: 8pt; }\n    table.items th {\n        text-align: right;\n        vertical-align: bottom;\n        padding: 0 6pt 5pt;\n        font-size: 12pt;\n        font-weight: normal;\n        border-bottom: 0.74pt solid #cbd5e1;\n    }\n    table.items th.num { text-align: center; }\n    table.items th.amt { text-align: left; }\n    table.items td {\n        padding: 4pt 6pt 4pt;\n        font-size: 12pt;\n        border-bottom: 0.74pt solid #cbd5e1;\n        vertical-align: top;\n        \n        word-wrap: break-word;\n        overflow-wrap: break-word;\n    }\n    /* واسمُ الصنف أقوى من سطر وصفه — وهو ما يُبحث عنه في السطر */\n    table.items td.item { font-weight: bold; }\n    /*\n        وما يميّز البندَ تحته — ملاحظتُه وخياراتُه والمشمولُ في ثمنه — أخفُّ\n        منه ولا يُزاحمه (`InvoiceLineDetails::rows`). والإضافةُ المدفوعةُ صفٌّ\n        بمالها تحت صنفها، مزاحةً عنه بقدر ما تُقرأ تابعةً له لا صنفًا آخر.\n    */\n    table.items td.item .detail {\n        font-weight: normal;\n        color: var(--document-second); color: #8898b3;\n        padding-top: 1pt;\n    }\n    table.items tr.sub td.item { font-weight: normal; padding-right: 16pt; }\n\n    /*\n        الصفُّ لا ينكسر بين صفحتين، والرأسُ يتكرّر على كلّ صفحة.\n\n        سطرٌ نصفُه هنا ونصفُه هناك يُقرأ مرّتين، وجدولٌ يمتدّ ثلاثَ صفحاتٍ\n        بلا رؤوسِ أعمدةٍ في الثانية والثالثة يُقرأ بالتخمين: أيُّ عمودٍ\n        الكميّةُ وأيُّها السعر.\n    */\n    table.items tr { page-break-inside: avoid; }\n    table.items thead { display: table-header-group; }\n    table.items tfoot { display: table-footer-group; }\n    table.items td.empty {\n        text-align: center;\n        color: var(--document-second); color: #8898b3;\n        padding: 18pt 6pt;\n    }\n\n    /* ————————————————— المجاميع ————————————————— */\n\n    /*\n        ═══ المجاميعُ أسطرٌ تتبع الجدول، لا لوحةٌ بجانبه ═══\n\n        في المرجع تقع تحت الجدول مباشرة، بأعمدةٍ تحاذي أعمدتَه: المبلغُ\n        تحت «المجموع»، والتسميةُ تحت «السعر»، والعملةُ في الطرف. فتُقرأ\n        امتدادًا للجدول لا كتلةً ثانية.\n\n        ولا إطارَ ولا أرضيّةَ ولا خطَّ فوق الإجمالي: الخطُّ الأخيرُ من\n        الجدول يفصله عمّا قبله، والمقاسُ والوزنُ يقولان أيُّها الأهمّ.\n    */\n    table.totals { width: 100%; border-collapse: collapse; page-break-inside: avoid; }\n    table.totals td {\n        border: none;\n        padding: 3pt 6pt;\n        font-size: 12pt;\n        vertical-align: top;\n        text-align: right;\n    }\n    table.totals td.amt { text-align: left; }\n    \n    table.totals td.lblcell { line-height: 1.217; }\n    /* والإجماليُّ أثقلُ سطرٍ فيها — بالوزن وحده */\n    table.totals tr.grand td { font-weight: bold; }\n    table.totals tr.grand td.lblcell .lbl2 { font-weight: normal; }\n\n    /* ————————————————— كتلٌ متفرّقة ————————————————— */\n\n    /*\n        الملاحظاتُ والشروط — عنوانٌ صغيرٌ ونصٌّ تحته، بلا صندوق.\n\n        وتقع في الجهة المقابلة للمجاميع حيث كان نصفُ السطر خاليًا، والرمزُ\n        أسفلها. انظر `partials/close`: هي التي تبني العمودين لتسع أوراق.\n    */\n    table.stack { width: 100%; border-collapse: collapse; }\n    table.stack td { border: none; padding: 0 0 7pt 0; vertical-align: top; text-align: right; }\n    table.stack tr:last-child td { padding-bottom: 0; }\n    table.stack td.cap { padding-bottom: 2pt; }\n\n    /*\n        وخانةُ التوقيع خطٌّ يُوقَّع فوقه — لا صندوقٌ منقوطٌ حوله.\n\n        الفراغُ المحجوز ثمّ الخطُّ ثمّ اسمُ ما يُوقَّع تحته: وهو ما تستعمله\n        كلُّ استمارةٍ تُوقَّع، ويُقرأ موضعًا بلا إطار.\n    */\n    table.sign { width: 100%; border-collapse: collapse; margin-top: 22pt; page-break-inside: avoid; }\n    table.sign td.gap { width: 24pt; padding: 0; }\n    table.sign td.space { border: none; padding: 0; height: 26pt; font-size: 0; line-height: 0; }\n    table.sign td.box {\n        border-top: 0.74pt solid #cbd5e1;\n        padding: 5pt 0 0 0;\n        vertical-align: top;\n    }\n\n    /*\n        ═══ خاتمةُ الورقة: فاصلٌ يتمدّد، ثمّ كتلةٌ تقف في الأسفل ═══\n\n        `.pagespacer` لا ارتفاعَ له في الـPDF — هو **علامة**: عندها يشقّ\n        `MpdfDriver::sheet` الرسمَ شطرين ويكتب الفراغَ محسوبًا. وعلى\n        الشاشة يتمدّد بـflexbox لأنّ صندوقَ الورقة بمقاس A4 فعليًّا.\n\n        والخاتمةُ لا تنكسر بين صفحتين: رمزٌ في أسفل صفحةٍ وسطرُ شكرٍ في\n        أعلى التالية خاتمةٌ مقطوعة.\n    */\n    /*\n        و`flex` خارجَ الوسائط: يقرؤه المتصفّحُ على الشاشة **وعند الطبع**.\n\n        كان داخل `@media screen` وحدَها، فطبعُ الورقة من المتصفّح يُخرجها\n        بخاتمةٍ ملتصقةٍ بالمجاميع — قِيس بـChrome. وصندوقُ الورقة عمودٌ\n        مرن في الموضعين: `display: flex` هنا للشاشة، وفي كتلة `print`\n        بارتفاع منطقة المحتوى — انظر `PaperSize::css`.\n\n        وmpdf يتجاهل `flex` كلَّه: موضعُ الخاتمة عنده بالحساب لا بالتخطيط.\n    */\n    .pagespacer { flex: 1 1 auto; font-size: 0; line-height: 0; }\n    .closezone { page-break-inside: avoid; }\n\n    @media screen {\n        .paper { display: flex; flex-direction: column; }\n        .pagespacer { min-height: 18pt; }\n    }\n\n    /* والرمزُ لا يركب على الجدول: كتلةٌ محجوزةٌ كاملةً */\n    .qr-block { page-break-inside: avoid; margin-top: 4pt; }\n    .qr-block .c { text-align: center; }\n    .qr-cap {\n        font-size: 10pt;\n        color: var(--document-second); color: #8898b3;\n        margin-top: 2pt;\n        line-height: 1.35;\n    }\n\n    .foot {\n        margin-top: 8pt;\n        padding-top: 4pt;\n        border-top: 0.74pt solid #cbd5e1;\n        color: var(--document-second); color: #8898b3;\n        font-size: 11pt;\n        page-break-inside: avoid;\n    }\n\n    /*\n        ═══ تذييلُ الورقة: هادئٌ ولا ينافس — وللشاشة وحدها ═══\n\n        في المرجع سطرٌ واحدٌ صغيرٌ في أسفل الصفحة: اسمُ المُصدِر في طرف،\n        و«Page 1 of 1 - Server» في الآخر. لا خطَّ فوقه ولا وزن.\n\n        وفي الـPDF يرسم هذا السطرَ **كاملًا** `MpdfDriver::pageNumbers` في\n        تذييل كلّ صفحة: الاسمُ في طرفٍ والصفحةُ ورقمُ المستند في الآخر.\n        فكتلةٌ في مجرى الورقة تحمل الاسمَ كانت تطبعه مرّتين — واحدةً\n        فوق الأخرى بفارق سنتيمتر.\n\n        وأسوأُ من التكرار أثرُه على الصفحات: كتلةٌ في آخر المجرى لا يتّسع\n        لها ما بقي من الصفحة **تفتح صفحةً جديدة** — فاتورةٌ بثلاثين صنفًا\n        كانت تخرج ثلاثَ صفحات، ثالثتُها بيضاءُ إلّا من اسم المتجر.\n\n        والرابطُ العامُّ والمعاينةُ لا محرّكَ فيهما ولا تذييلَ صفحة، فتبقى\n        الكتلةُ لهما وحدهما — بالطريق نفسِه الذي يُرسَم به صندوقُ الورقة:\n        mpdf يقرأ `print` ويتجاهل `screen` كاملًا. انظر `PaperSize`.\n    */\n    /*\n        والإخفاءُ على كتلةٍ لا على جدول — قِيس في mpdf.\n\n        `display: none` على `<table>` يتجاهله المحرّكُ صامتًا فيُطبع\n        الجدولُ كما هو، ويحترمه على `<div>`. فالكتلةُ غلافٌ يُخفى،\n        والجدولُ في جوفها كما هو.\n    */\n    div.docfoot { display: none; }\n\n    @media screen {\n        div.docfoot { display: block; }\n\n        table.docfoot {\n            width: 100%;\n            border-collapse: collapse;\n            margin-top: 4pt;\n        }\n        table.docfoot td {\n            border: none;\n            padding: 0;\n            font-size: 10pt;\n            color: var(--document-second); color: #8898b3;\n            text-align: center;\n            line-height: 1.4;\n        }\n    }\n</style>\n\n\n<div class=\"paper\">\n\n<div class=\"brandrule\"></div>\n\n\n<table class=\"head\">\n    <tr>\n        \n        <td style=\"width:27%\">\n            \n            <table class=\"fields\">\n                <tr><td class=\"doctitle\">فاتورة</td></tr>\n                <tr><td class=\"doctitle2 f-title\">Invoice</td></tr>\n            </table>\n\n                <table class=\"fields\">\n        <tr><td class=\"lbl\" dir=\"rtl\">العميل</td></tr>\n                    <tr><td class=\"lbl2\" dir=\"ltr\">Customer</td></tr>\n                            \n            <tr><td class=\"val b f-end\"\n                    dir=\"rtl\">فندق</td></tr>\n            </table>\n        </td>\n        <td class=\"gap\" style=\"width:3%\"></td>\n\n        \n        <td style=\"width:40%\">\n            <table class=\"fields\">\n                                <tr><td class=\"lbl\" dir=\"rtl\">رقم الفاتورة</td></tr>\n                            \n                <tr><td class=\"lbl2\" dir=\"ltr\">Invoice no.</td></tr>\n                        \n            <tr><td class=\"val f-end\"\n                    dir=\"ltr\">CINV-000001</td></tr>\n                                <tr><td class=\"lbl\" dir=\"rtl\">تاريخ الإصدار</td></tr>\n                            \n                <tr><td class=\"lbl2\" dir=\"ltr\">Issued on</td></tr>\n                        \n            <tr><td class=\"val\"\n                    dir=\"ltr\">2027-02-10</td></tr>\n            </table>\n        </td>\n        <td class=\"gap\" style=\"width:3%\"></td>\n\n        \n        <td style=\"width:27%\">\n            <table class=\"fields fieldsend\">\n    \n                    <tr><td class=\"lbl\">البائع</td></tr>\n                    <tr><td class=\"lbl2\" dir=\"ltr\">Seller</td></tr>\n            \n    <tr><td class=\"shop\">متجر بلا بوتيكات</td></tr>\n\n            <tr><td class=\"lbl2\">محل ورد</td></tr>\n    \n    \n    </table>\n\n        </td>\n    </tr>\n</table>\n\n\n    \n    <table class=\"fields fieldsend figwrap\">\n        <tr><td class=\"lbl\">الرصيد المستحق</td></tr>\n                    <tr><td class=\"lbl2\" dir=\"ltr\">Total due</td></tr>\n                \n        <tr>\n            <td class=\"fig\">8.000 <span class=\"fig-cur\">ر.ع</span></td>\n        </tr>\n        \n            </table>\n\n        <table class=\"items\">\n        <thead>\n            <tr>\n                <th><span class=\"lbl\">البيان</span><br><span class=\"lbl2\">Description</span></th>\n                <th style=\"width:11%\" class=\"num\"><span class=\"lbl\">الكمية</span><br><span class=\"lbl2\">Quantity</span></th>\n                <th style=\"width:17%\" class=\"amt\"><span class=\"lbl\">سعر الوحدة</span><br><span class=\"lbl2\">Unit price</span></th>\n                <th style=\"width:15%\" class=\"amt\"><span class=\"lbl\">الضريبة</span><br><span class=\"lbl2\">Tax</span></th>\n                <th style=\"width:21%\" class=\"amt\"><span class=\"lbl\">المبلغ</span><br><span class=\"lbl2\">Amount</span></th>\n            </tr>\n        </thead>\n        <tbody>\n            \n                                            \n                <tr >\n                    \n                    \n                    <td class=\"bidi item\"><div class=\"bidi\" dir=\"rtl\">مزهرية</div>\n                                                                    </td>\n                    <td class=\"num\">2</td>\n                    \n                    <td class=\"amt\"><span dir=\"ltr\">10.000</span></td>\n                    <td class=\"amt\"><span dir=\"ltr\">0.000</span></td>\n                    <td class=\"amt\"><span dir=\"ltr\">20.000</span></td>\n                </tr>\n                    </tbody>\n    </table>\n\n    \n    <table class=\"totals\">\n                                <tr class=\"\">\n                <td style=\"width:58%\"></td>\n                <td style=\"width:18%\" class=\"lblcell\">\n                    <span class=\"lbl\">المجموع الفرعي</span>                                            <br><span class=\"lbl2\">Subtotal</span>\n                                    </td>\n                \n                <td style=\"width:24%\" class=\"amt\"><span dir=\"ltr\">20.000</span></td>\n            </tr>\n                                <tr class=\"grand\">\n                <td style=\"width:58%\"></td>\n                <td style=\"width:18%\" class=\"lblcell\">\n                    <span class=\"lbl\">الإجمالي</span>                                            <br><span class=\"lbl2\">Total</span>\n                                    </td>\n                \n                <td style=\"width:24%\" class=\"amt\"><span dir=\"ltr\">20.000 ر.ع</span></td>\n            </tr>\n                                <tr class=\"\">\n                <td style=\"width:58%\"></td>\n                <td style=\"width:18%\" class=\"lblcell\">\n                    <span class=\"lbl\">المسدَّد</span>                                            <br><span class=\"lbl2\">Paid</span>\n                                    </td>\n                \n                <td style=\"width:24%\" class=\"amt\"><span dir=\"ltr\">10.000</span></td>\n            </tr>\n                                <tr class=\"\">\n                <td style=\"width:58%\"></td>\n                <td style=\"width:18%\" class=\"lblcell\">\n                    <span class=\"lbl\">الباقي</span>                                            <br><span class=\"lbl2\">Outstanding</span>\n                                    </td>\n                \n                <td style=\"width:24%\" class=\"amt\"><span dir=\"ltr\">8.000 ر.ع</span></td>\n            </tr>\n            </table>\n\n    \n\n<div class=\"pagespacer\"></div><!--abaad:close-->\n<div class=\"closezone\">\n\n\n\n<div class=\"docfoot\">\n        <table class=\"docfoot\">\n            <tr><td>متجر بلا بوتيكات</td></tr>\n        </table>\n    </div>\n\n</div>\n\n</div>\n",
+            "size": "A4"
+        }
+    },
+    "plain.invoice_create": {
+        "customers": [
+            {
+                "id": "#",
+                "name": "فندق",
+                "name_en": null,
+                "customer_type": "فرد",
+                "legal_name": null,
+                "tax_number": null,
+                "commercial_registration": null,
+                "phone": "92224466",
+                "contact_phone": null,
+                "email": null,
+                "contact_email": null,
+                "address": null,
+                "billing_address": null,
+                "department": null,
+                "customer_reference": null,
+                "contact_person": null,
+                "payment_terms_days": null,
+                "allow_credit_sales": 1,
+                "phone_keys": [
+                    "96892224466",
+                    "92224466"
+                ]
+            }
+        ],
+        "products": [
+            {
+                "id": "#",
+                "name": "مزهرية",
+                "name_en": null,
+                "sku": null,
+                "barcode": null,
+                "price": 10.0,
+                "variants": [],
+                "addon_ids": []
+            }
+        ],
+        "catalog_truncated": false,
+        "addons": [],
+        "addons_truncated": false,
+        "tax_rate": 0.0,
+        "tax_inclusive": false,
+        "today": "2027-03-02",
+        "may": {
+            "issue": true,
+            "cancel": true,
+            "credit_note": true,
+            "brand": true,
+            "pay": true,
+            "payment_link": true
+        },
+        "payment_links_ready": false,
+        "form_token": "#uuid",
+        "methods": [
+            "آجل",
+            "نقدي",
+            "بطاقة",
+            "تحويل",
+            "شيك"
+        ],
+        "bank_methods": [
+            "بطاقة",
+            "تحويل",
+            "شيك"
+        ],
+        "bank_accounts": [],
+        "new_customer_id": null,
+        "default_customer_id": null,
+        "branding": {
+            "display_name": "",
+            "language": "ar",
+            "logo": null,
+            "default_customer_id": null,
+            "legal_name": "متجر بلا بوتيكات",
+            "show_logo": true,
+            "show_vat_no": true,
+            "show_notes": true,
+            "header": "",
+            "footer": "",
+            "font": "عادي"
+        },
+        "preparation": null
+    },
+    "plain.finance_summary": {
+        "range": "month",
+        "cash": 10.0,
+        "bank": 0.0,
+        "accounts": [],
+        "period": {
+            "sales": 0.0,
+            "cogs": 0.0,
+            "gross_profit": 0.0,
+            "expenses": 0.0,
+            "profit": 0.0,
+            "tax": 0.0,
+            "in": 0.0,
+            "out": 0.0,
+            "transfers": 0.0
+        },
+        "settlements": {
+            "collections": {
+                "amount": 0.0,
+                "count": 0
+            },
+            "supplier_payments": {
+                "amount": 0.0,
+                "count": 0
+            }
+        },
+        "dues": {
+            "expenses": 0.0,
+            "invoices": 0.0,
+            "payroll": 0.0,
+            "total": 0.0,
+            "overdue": 0,
+            "overdue_count": 0,
+            "overdue_amount": 0.0,
+            "due_soon_amount": 0.0
+        },
+        "pending_invoices": {
+            "count": 0,
+            "total": 0.0
+        },
+        "receivables": {
+            "total": 8.0,
+            "uninvoiced": 0.0,
+            "overdue": 0.0,
+            "due_soon": 0.0,
+            "credit": 0.0,
+            "invoices": 1,
+            "customers": 1,
+            "invoiced": 8.0,
+            "net": 8.0
+        }
+    },
+    "plain.finance_dues": {
+        "expenses": [],
+        "invoices": [],
+        "payroll": [],
+        "totals": {
+            "expenses": 0.0,
+            "invoices": 0.0,
+            "payroll": 0.0,
+            "total": 0.0,
+            "overdue": 0,
+            "overdue_count": 0,
+            "overdue_amount": 0.0,
+            "due_soon_amount": 0.0
+        }
+    },
+    "plain.expenses": {
+        "expenses": [],
+        "branches": [
+            {
+                "id": "#",
+                "name": "الرئيسي"
+            }
+        ],
+        "pagination": {
+            "current_page": 1,
+            "last_page": 1,
+            "from": null,
+            "to": null,
+            "total": 0,
+            "prev_page_url": null,
+            "next_page_url": null
+        },
+        "types": [],
+        "accountOptions": [
+            {
+                "key": "rent",
+                "label": "الإيجار"
+            },
+            {
+                "key": "utilities",
+                "label": "الكهرباء والماء"
+            },
+            {
+                "key": "marketing",
+                "label": "التسويق والإعلان"
+            },
+            {
+                "key": "maintenance",
+                "label": "الصيانة"
+            },
+            {
+                "key": "transport",
+                "label": "النقل والتوصيل"
+            },
+            {
+                "key": "direct_purchases",
+                "label": "مشتريات مباشرة"
+            },
+            {
+                "key": "other_expenses",
+                "label": "مصروفات أخرى"
+            }
+        ],
+        "filters": {
+            "period": "month",
+            "month": "2027-03",
+            "sort": null,
+            "dir": "desc"
+        },
+        "sorts": [
+            "reference",
+            "due_date",
+            "type",
+            "amount",
+            "status"
+        ],
+        "month": "2027-03",
+        "period": {
+            "kind": "month",
+            "range": null,
+            "label": "مارس 2027",
+            "params": {
+                "period": "month",
+                "month": "2027-03"
+            },
+            "from": "2027-03-01",
+            "to": "2027-03-31",
+            "capabilities": {
+                "presets": [],
+                "previous_month": true,
+                "month": true,
+                "month_range": true,
+                "year": true,
+                "custom": true,
+                "all": true
+            },
+            "years": [
+                2027
+            ]
+        },
+        "monthTotal": 0.0,
+        "monthUnpaid": 0.0,
+        "monthCount": 0,
+        "months": [
+            "2027-03"
+        ],
+        "totalAmount": 0.0,
+        "totalCount": 0,
+        "unpaidAmount": 0.0,
+        "unpaidCount": 0,
+        "dueSoonCount": 0,
+        "overdueCount": 0,
+        "today": "2027-03-02"
+    },
+    "host.boutiques": {
+        "boutiques": [
+            {
+                "id": "#",
+                "name": "لمى",
+                "name_en": null,
+                "phone": null,
+                "contact_person": null,
+                "active": true,
+                "products_count": 1,
+                "rate": 20.0,
+                "notes": null,
+                "returns_terms": null,
+                "returns_terms_ref": null,
+                "gross": 0.0,
+                "pending": 0.0,
+                "settled": false
+            }
+        ],
+        "canSeeMoney": true,
+        "period": "2027-03",
+        "periods": [
+            {
+                "value": "2027-03",
+                "label": "مارس 2027"
+            },
+            {
+                "value": "2027-02",
+                "label": "فبراير 2027"
+            },
+            {
+                "value": "2027-01",
+                "label": "يناير 2027"
+            },
+            {
+                "value": "2026-12",
+                "label": "ديسمبر 2026"
+            },
+            {
+                "value": "2026-11",
+                "label": "نوفمبر 2026"
+            },
+            {
+                "value": "2026-10",
+                "label": "أكتوبر 2026"
+            },
+            {
+                "value": "2026-09",
+                "label": "سبتمبر 2026"
+            },
+            {
+                "value": "2026-08",
+                "label": "أغسطس 2026"
+            },
+            {
+                "value": "2026-07",
+                "label": "يوليو 2026"
+            },
+            {
+                "value": "2026-06",
+                "label": "يونيو 2026"
+            },
+            {
+                "value": "2026-05",
+                "label": "مايو 2026"
+            },
+            {
+                "value": "2026-04",
+                "label": "أبريل 2026"
+            },
+            {
+                "value": "2026-03",
+                "label": "مارس 2026"
+            }
+        ]
+    },
+    "host.boutique": {
+        "boutique": {
+            "id": "#",
+            "name": "لمى",
+            "name_en": null,
+            "phone": null,
+            "contact_person": null,
+            "rate": 20.0,
+            "active": true,
+            "notes": null,
+            "returns_terms": null,
+            "returns_terms_ref": null
+        },
+        "canSeeMoney": true,
+        "canIssue": true,
+        "canPay": true,
+        "statement": {
+            "period": "2027-02",
+            "from": "2027-02-01",
+            "to": "2027-02-01",
+            "from_at": "2027-02-01 00:00:00",
+            "to_at": "2027-02-01 00:00:00",
+            "partial": false,
+            "lines": [],
+            "quantity": 0.0,
+            "gross": 0.0,
+            "commission": 0.0,
+            "net": 0.0,
+            "lines_count": 0,
+            "components": {
+                "lines": [],
+                "due": 0.0,
+                "credit": 0.0,
+                "credit_available": 0.0,
+                "net": 0.0,
+                "count": 0,
+                "from_at": null,
+                "to_at": null,
+                "ids": [],
+                "credit_plan": []
+            },
+            "payable": 0.0
+        },
+        "canSeeSales": true,
+        "boutiqueOptions": [
+            {
+                "value": 1,
+                "label": "لمى"
+            }
+        ],
+        "returns": {
+            "notes": [],
+            "open": 0.0,
+            "review": 0,
+            "targets": [],
+            "can_decide": true,
+            "can_receive": true
+        },
+        "period": "2027-02",
+        "periods": [
+            {
+                "value": "2027-03",
+                "label": "مارس 2027"
+            },
+            {
+                "value": "2027-02",
+                "label": "فبراير 2027"
+            },
+            {
+                "value": "2027-01",
+                "label": "يناير 2027"
+            },
+            {
+                "value": "2026-12",
+                "label": "ديسمبر 2026"
+            },
+            {
+                "value": "2026-11",
+                "label": "نوفمبر 2026"
+            },
+            {
+                "value": "2026-10",
+                "label": "أكتوبر 2026"
+            },
+            {
+                "value": "2026-09",
+                "label": "سبتمبر 2026"
+            },
+            {
+                "value": "2026-08",
+                "label": "أغسطس 2026"
+            },
+            {
+                "value": "2026-07",
+                "label": "يوليو 2026"
+            },
+            {
+                "value": "2026-06",
+                "label": "يونيو 2026"
+            },
+            {
+                "value": "2026-05",
+                "label": "مايو 2026"
+            },
+            {
+                "value": "2026-04",
+                "label": "أبريل 2026"
+            },
+            {
+                "value": "2026-03",
+                "label": "مارس 2026"
+            }
+        ],
+        "products": [
+            {
+                "id": "#",
+                "name": "خاتم",
+                "sku": null,
+                "active": true,
+                "quantity": 997,
+                "stock": "متوفر"
+            }
+        ],
+        "catalog": {
+            "rows": [
+                {
+                    "id": "#",
+                    "name": "باقة",
+                    "sku": null,
+                    "boutique_id": null,
+                    "boutique_name": null
+                },
+                {
+                    "id": "#",
+                    "name": "خاتم",
+                    "sku": null,
+                    "boutique_id": "#",
+                    "boutique_name": "لمى"
+                },
+                {
+                    "id": "#",
+                    "name": "مزهرية",
+                    "sku": null,
+                    "boutique_id": null,
+                    "boutique_name": null
+                }
+            ],
+            "more": false
+        },
+        "q": "",
+        "settlement": {
+            "id": "#",
+            "number": "BQ-2027-02-1",
+            "net": 19.2,
+            "gross": 24.0,
+            "commission": 4.8,
+            "issued_at": "2027-03-02 10:00",
+            "paid": false,
+            "expense_reference": "BQ-2027-02-1",
+            "kind": "settlement",
+            "components_due": 12.0,
+            "components_credit": 0.0,
+            "components_net": 12.0,
+            "components_paid": false,
+            "standalone_paid": true
+        },
+        "ledger": {
+            "owed_unsettled": 0.0,
+            "owed_issued": 12.0,
+            "owed": 12.0,
+            "standalone_unpaid": 0.0,
+            "credit": 0.0,
+            "movements": []
+        },
+        "history": [
+            {
+                "id": "#",
+                "number": "BQ-2027-02-1",
+                "period": "2027-02",
+                "gross": 24.0,
+                "commission": 4.8,
+                "net": 19.2,
+                "paid": false,
+                "kind": "settlement",
+                "components_due": 12.0,
+                "components_credit": 0.0,
+                "components_net": 12.0,
+                "components_paid": false,
+                "standalone_paid": true
+            }
+        ]
+    },
+    "host.boutique_now": {
+        "boutique": {
+            "id": "#",
+            "name": "لمى",
+            "name_en": null,
+            "phone": null,
+            "contact_person": null,
+            "rate": 20.0,
+            "active": true,
+            "notes": null,
+            "returns_terms": null,
+            "returns_terms_ref": null
+        },
+        "canSeeMoney": true,
+        "canIssue": true,
+        "canPay": true,
+        "statement": {
+            "period": "2027-03",
+            "from": "2027-03-01",
+            "to": "2027-03-01",
+            "from_at": "2027-03-01 00:00:00",
+            "to_at": "2027-03-01 00:00:00",
+            "partial": true,
+            "lines": [],
+            "quantity": 0.0,
+            "gross": 0.0,
+            "commission": 0.0,
+            "net": 0.0,
+            "lines_count": 0,
+            "components": {
+                "lines": [],
+                "due": 0.0,
+                "credit": 0.0,
+                "credit_available": 0.0,
+                "net": 0.0,
+                "count": 0,
+                "from_at": null,
+                "to_at": null,
+                "ids": [],
+                "credit_plan": []
+            },
+            "payable": 0.0
+        },
+        "canSeeSales": true,
+        "boutiqueOptions": [
+            {
+                "value": 1,
+                "label": "لمى"
+            }
+        ],
+        "returns": {
+            "notes": [],
+            "open": 0.0,
+            "review": 0,
+            "targets": [],
+            "can_decide": true,
+            "can_receive": true
+        },
+        "period": "2027-03",
+        "periods": [
+            {
+                "value": "2027-03",
+                "label": "مارس 2027"
+            },
+            {
+                "value": "2027-02",
+                "label": "فبراير 2027"
+            },
+            {
+                "value": "2027-01",
+                "label": "يناير 2027"
+            },
+            {
+                "value": "2026-12",
+                "label": "ديسمبر 2026"
+            },
+            {
+                "value": "2026-11",
+                "label": "نوفمبر 2026"
+            },
+            {
+                "value": "2026-10",
+                "label": "أكتوبر 2026"
+            },
+            {
+                "value": "2026-09",
+                "label": "سبتمبر 2026"
+            },
+            {
+                "value": "2026-08",
+                "label": "أغسطس 2026"
+            },
+            {
+                "value": "2026-07",
+                "label": "يوليو 2026"
+            },
+            {
+                "value": "2026-06",
+                "label": "يونيو 2026"
+            },
+            {
+                "value": "2026-05",
+                "label": "مايو 2026"
+            },
+            {
+                "value": "2026-04",
+                "label": "أبريل 2026"
+            },
+            {
+                "value": "2026-03",
+                "label": "مارس 2026"
+            }
+        ],
+        "products": [
+            {
+                "id": "#",
+                "name": "خاتم",
+                "sku": null,
+                "active": true,
+                "quantity": 997,
+                "stock": "متوفر"
+            }
+        ],
+        "catalog": {
+            "rows": [
+                {
+                    "id": "#",
+                    "name": "باقة",
+                    "sku": null,
+                    "boutique_id": null,
+                    "boutique_name": null
+                },
+                {
+                    "id": "#",
+                    "name": "خاتم",
+                    "sku": null,
+                    "boutique_id": "#",
+                    "boutique_name": "لمى"
+                },
+                {
+                    "id": "#",
+                    "name": "مزهرية",
+                    "sku": null,
+                    "boutique_id": null,
+                    "boutique_name": null
+                }
+            ],
+            "more": false
+        },
+        "q": "",
+        "settlement": null,
+        "ledger": {
+            "owed_unsettled": 0.0,
+            "owed_issued": 12.0,
+            "owed": 12.0,
+            "standalone_unpaid": 0.0,
+            "credit": 0.0,
+            "movements": []
+        },
+        "history": [
+            {
+                "id": "#",
+                "number": "BQ-2027-02-1",
+                "period": "2027-02",
+                "gross": 24.0,
+                "commission": 4.8,
+                "net": 19.2,
+                "paid": false,
+                "kind": "settlement",
+                "components_due": 12.0,
+                "components_credit": 0.0,
+                "components_net": 12.0,
+                "components_paid": false,
+                "standalone_paid": true
+            }
+        ]
+    },
+    "host.sales": {
+        "rows": [
+            {
+                "key": "bundle:#",
+                "type": "bundle",
+                "order_id": "#",
+                "order_number": "INV-000002",
+                "ordered_at": "2027-02-10 10:00",
+                "order_status": "مكتمل",
+                "channel": "نقطة البيع",
+                "invoice_state": "active",
+                "void": false,
+                "boutique_id": "#",
+                "boutique": "لمى",
+                "product": "خاتم",
+                "variant": null,
+                "parent": "باقة",
+                "parent_variant": null,
+                "parent_total": 40,
+                "addon": null,
+                "quantity": 1,
+                "unit_price": 12,
+                "amount": 12,
+                "rate": null,
+                "commission": 0,
+                "net": 12,
+                "credited": 0,
+                "kept_state": null,
+                "settle_state": "issued",
+                "settlement": "BQ-2027-02-1"
+            },
+            {
+                "key": "standalone:#",
+                "type": "standalone",
+                "order_id": "#",
+                "order_number": "INV-000001",
+                "ordered_at": "2027-02-10 10:00",
+                "order_status": "مكتمل",
+                "channel": "نقطة البيع",
+                "invoice_state": "active",
+                "void": false,
+                "boutique_id": "#",
+                "boutique": "لمى",
+                "product": "خاتم",
+                "variant": null,
+                "parent": null,
+                "parent_variant": null,
+                "parent_total": null,
+                "addon": null,
+                "quantity": 2,
+                "unit_price": 12,
+                "amount": 24,
+                "rate": 20,
+                "commission": 4.8,
+                "net": 19.2,
+                "credited": 0,
+                "kept_state": null,
+                "settle_state": "paid",
+                "settlement": "BQ-2027-02-1"
+            }
+        ],
+        "page": 1,
+        "last_page": 1,
+        "total": 2,
+        "per_page": 25
+    },
+    "host.sales_summary": {
+        "period": "2027-02",
+        "boutique": null,
+        "standalone": {
+            "gross": 24,
+            "commission": 4.8,
+            "net": 19.2,
+            "quantity": 2,
+            "lines": 1,
+            "orders": 1,
+            "taxed_orders": 0
+        },
+        "components": {
+            "bundle": 12,
+            "addon": 0,
+            "due": 12,
+            "quantity": 1
+        },
+        "bundles": {
+            "lines": 1,
+            "revenue": 40,
+            "boutiques_due": 12,
+            "shop_remaining": 28
+        },
+        "uncounted": {
+            "lines": 1,
+            "invoices": 1,
+            "amount": 12
+        },
+        "pieces": "on",
+        "hosting": true,
+        "pieces_recorded": true,
+        "owed": 31.2,
+        "rounding": {
+            "lines_commission": 4.8,
+            "report_commission": 4.8,
+            "report_difference": 0,
+            "lines_pending_net": 0,
+            "sheet_pending_net": 0,
+            "sheet_difference": 0
+        },
+        "settlement": {
+            "sheets": 1,
+            "issued": 31.2,
+            "paid": 19.2,
+            "unpaid": 12,
+            "pending": {
+                "standalone": 0,
+                "components": 0,
+                "credit": 0,
+                "total": 0
+            },
+            "remaining": 12
+        },
+        "returns": {
+            "notes": 0,
+            "amount": 0,
+            "reduced": 0,
+            "claims_open": 0,
+            "review": 0,
+            "shop": 0,
+            "component_credits": 0,
+            "cancelled_gross": 0
+        }
+    },
+    "host.sales_order": {
+        "full": true,
+        "order": {
+            "id": "#",
+            "number": "INV-000001",
+            "ordered_at": "2027-02-10 10:00",
+            "status": "مكتمل",
+            "channel": "نقطة البيع",
+            "invoice_state": "active",
+            "subtotal": 24,
+            "discount": 0,
+            "tax": 0,
+            "delivery_fee": 0,
+            "total": 24,
+            "tax_basis": "none"
+        },
+        "lines": [
+            {
+                "id": "#",
+                "name": "خاتم",
+                "variant": null,
+                "quantity": 2,
+                "price": 12,
+                "total": 24,
+                "addons_total": 0,
+                "boutique": {
+                    "name": "لمى",
+                    "rate": 20,
+                    "commission": 4.8,
+                    "net": 19.2,
+                    "settlement": "BQ-2027-02-1",
+                    "settle_state": "paid"
+                },
+                "pieces": [],
+                "dues": 0,
+                "shop_remaining": null,
+                "shop_share": 4.8
+            }
+        ],
+        "money": {
+            "lines": 24,
+            "discount": 0,
+            "discount_coupon": 0,
+            "discount_points": 0,
+            "after_discount": 24,
+            "tax": 0,
+            "tax_basis": "none",
+            "delivery_fee": 0,
+            "total": 24,
+            "paid": 24,
+            "balance": 0,
+            "boutiques_owed": 19.2,
+            "shop_after_discount": 4.8,
+            "shop_after_tax": 4.8
+        },
+        "shares": {
+            "boutiques": [
+                {
+                    "id": "#",
+                    "name": "لمى",
+                    "standalone_gross": 24,
+                    "commission": 4.8,
+                    "standalone_net": 19.2,
+                    "components_due": 0,
+                    "owed": 19.2
+                }
+            ],
+            "shop": 4.8,
+            "void": false,
+            "lines_total": 24,
+            "reconciles": true
+        },
+        "totals": {
+            "standalone_gross": 24,
+            "commission": 4.8,
+            "standalone_net": 19.2,
+            "components_due": 0,
+            "owed": 19.2
+        },
+        "edits": [],
+        "can_open": true,
+        "url": "http://localhost/admin/orders/INV-000001"
+    }
+}

@@ -606,7 +606,7 @@ class ASheetIsPaidWithoutWhatWasNotCollectedTest extends TestCase
         foreach (['release' => ['why' => 'سبب'], 'review' => ['why' => 'سبب'], 'pay' => ['method' => 'نقدي']] as $n => $data) {
             $this->actingAs($this->owner)->post(route('admin.boutiques.holds.'.$n, [$this->lama->id, 1]), $data)->assertNotFound();
         }
-        $this->assertNull($this->actingAs($this->owner)->get(route('admin.boutiques.show', $this->lama->id))->viewData('page')['props']['holds']);
+        $this->assertArrayNotHasKey('holds', $this->actingAs($this->owner)->get(route('admin.boutiques.show', $this->lama->id))->viewData('page')['props'], 'أُرسل مفتاحُ المعلّق يومَ النشر');
     }
 
     public function test_switching_the_feature_off_lets_no_held_part_through(): void

@@ -539,6 +539,8 @@ final class CustomerInvoices
              * (`fromOrder`) أصنافُه مقفلةٌ من قبلُ في معاملته نفسها، فلا ينتظر شيئًا.
              */
             StockLedger::lockShelves($businessId, array_column($lines, 'product_id'));
+            // ومع سياسة المخزون: ثمّ ما تستهلكه — مكوّناتُ وصفاتها وأصنافُ إضافاتها، بترتيب الصندوق والموقع (`InvoiceStock::consumedBy`)
+            StockLedger::lockShelves($businessId, InvoiceStock::consumedBy($businessId, $lines));
 
             /*
              * ═══ ونقاطُ الولاء تُحسب مع الورقة — وتُخصم عند إصدارها ═══
@@ -716,7 +718,11 @@ final class CustomerInvoices
              * ثمّ تجدها صادرةً فتخرج بها.
              *
              * والمتجرُ قبل الورقة — ترتيبُ الأقفال الواحد (`lockInOrder`).
+             *
+             * ومع سياسة المخزون: ما ستُخرجه الورقةُ يُقفل قبل المتجر — الرفُّ أوّلًا كما في
+             * الصندوق (`InvoiceStock::lockForIssue` ← `StockLedger::lockShelves`).
              */
+            $shelves = InvoiceStock::lockForIssue($invoice);
             $locked = self::lockInOrder($invoice);
 
             if ($locked->status === CustomerInvoice::CANCELLED) {
@@ -772,6 +778,9 @@ final class CustomerInvoices
             // وقطعُ البوتيك داخل باقاتها بحاسبة الصندوق — وما يرفضه يُرفض به الإصدار
             BoutiqueInvoicePieces::snapshot($locked);
             BoutiqueInvoiceDues::sync((int) $locked->id);
+
+            // وتُخرج أصنافَها من الرفّ وتقيّد تكلفتَها — مرّةً، وبفحص الصندوق، والسياسةُ مشغّلة (`InvoiceStock`)
+            InvoiceStock::issued($locked, $shelves, $userId);
 
             Activity::log('updated', 'أصدر فاتورة عميل '.$locked->number.' بمبلغ '.$locked->total, [
                 'subject_id' => $locked->id, 'subject_type' => 'customer_invoice', 'business_id' => (int) $locked->business_id,
@@ -938,7 +947,10 @@ final class CustomerInvoices
              * فاتورةٌ ملغاةٌ وذمّتُها وإيرادُها باقيان في الدفتر. فيُقفل الصفّ
              * (والإصدارُ يقفله أيضًا) ويُقرأ من جديد، وعليه يُبنى كلُّ ما بعده.
              * والمتجرُ قبل الورقة (`lockInOrder`).
+             *
+             * وما أخرجته من الرفّ يُقفل قبل المتجر — من حركاتها المحفوظة (`InvoiceStock`).
              */
+            InvoiceStock::lockForCancel($invoice);
             $invoice = self::lockInOrder($invoice);
 
             if ($invoice->status === CustomerInvoice::CANCELLED) {
@@ -981,6 +993,9 @@ final class CustomerInvoices
 
             // وما للبوتيكات فيها يسقط — وما حملته ورقةٌ يُكتب مرتجعُه إشعارًا
             BoutiqueInvoiceDues::cancelled($invoice, $reason);
+
+            // وما أخرجته من الرفّ يعود إليه مرّةً، ويُعكس قيدُ تكلفته — من حركاتها لا من حال السياسة اليوم
+            InvoiceStock::cancelled($invoice, $userId);
 
             Activity::log('deleted', 'ألغى فاتورة عميل '.$invoice->number.' — '.$reason, [
                 'subject_id' => $invoice->id, 'subject_type' => 'customer_invoice',

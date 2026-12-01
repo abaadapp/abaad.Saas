@@ -43,6 +43,10 @@ use Tests\TestCase;
  *
  * والأرقامُ المكتوبة أدناه حرفيّةٌ — أُخذت بتشغيل هذا الملفّ نفسِه على الإيداع الأب (3ea50630، سلسلة البوتيكات #306)
  * قبل أن تُمسّ الحاسبة، فما تقوله الحاسبةُ اليوم هو ما قالته قبلها.
+ *
+ * ثمّ أعادت السلسلةُ (91a2f5ea) ما كانت ترسله فوق main إلى مصدره: كتلتا «awaiting» و«reopened» في كشف
+ * كلّ بوتيك — وهما أصفارٌ كلّها هنا — لا تُرسلان ومفتاحُهما مطفأ. فنُزعت تلك الكتلُ الثماني وحدها، وتشغيلُ
+ * هذا الملفّ نفسِه على 91a2f5ea يكتب الثابتَ أدناه حرفًا بحرف، على SQLite وPostgreSQL.
  */
 class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
 {
@@ -264,7 +268,7 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
         $this->assertSame(self::EXPECTED, ['before' => $before, 'sheets' => $sheets, 'after' => $after]);
     }
 
-    /** ما قالته الحاسبةُ على 3ea50630 — بالبيسة، على SQLite وPostgreSQL سواءً */
+    /** ما قالته الحاسبةُ على 3ea50630، وما تقوله السلسلةُ على 91a2f5ea — بالبيسة، على SQLite وPostgreSQL سواءً */
     private const EXPECTED = [
         'before' => [
             'statement.lama' => [
@@ -323,22 +327,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'credit_plan' => [],
                 ],
                 'payable' => 150.0,
-                'awaiting' => [
-                    'lines' => 0.0,
-                    'invoices' => 0.0,
-                    'quantity' => 0.0,
-                    'gross' => 0.0,
-                    'commission' => 0.0,
-                    'net' => 0.0,
-                ],
-                'reopened' => [
-                    'lines' => 0.0,
-                    'invoices' => 0.0,
-                    'quantity' => 0.0,
-                    'gross' => 0.0,
-                    'commission' => 0.0,
-                    'net' => 0.0,
-                ],
                 'vat' => 0.0,
                 'adjustment' => 4.0,
             ],
@@ -553,22 +541,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'credit_plan' => [],
                 ],
                 'payable' => 40.604,
-                'awaiting' => [
-                    'lines' => 0.0,
-                    'invoices' => 0.0,
-                    'quantity' => 0.0,
-                    'gross' => 0.0,
-                    'commission' => 0.0,
-                    'net' => 0.0,
-                ],
-                'reopened' => [
-                    'lines' => 0.0,
-                    'invoices' => 0.0,
-                    'quantity' => 0.0,
-                    'gross' => 0.0,
-                    'commission' => 0.0,
-                    'net' => 0.0,
-                ],
                 'vat' => 0.635,
                 'adjustment' => 0.0,
             ],
@@ -1886,22 +1858,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'credit_plan' => [],
                 ],
                 'payable' => 0.0,
-                'awaiting' => [
-                    'lines' => 0.0,
-                    'invoices' => 0.0,
-                    'quantity' => 0.0,
-                    'gross' => 0.0,
-                    'commission' => 0.0,
-                    'net' => 0.0,
-                ],
-                'reopened' => [
-                    'lines' => 0.0,
-                    'invoices' => 0.0,
-                    'quantity' => 0.0,
-                    'gross' => 0.0,
-                    'commission' => 0.0,
-                    'net' => 0.0,
-                ],
             ],
             'sold.lama' => [
                 'gross' => 224.0,
@@ -2081,22 +2037,6 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                     'credit_plan' => [],
                 ],
                 'payable' => 0.0,
-                'awaiting' => [
-                    'lines' => 0.0,
-                    'invoices' => 0.0,
-                    'quantity' => 0.0,
-                    'gross' => 0.0,
-                    'commission' => 0.0,
-                    'net' => 0.0,
-                ],
-                'reopened' => [
-                    'lines' => 0.0,
-                    'invoices' => 0.0,
-                    'quantity' => 0.0,
-                    'gross' => 0.0,
-                    'commission' => 0.0,
-                    'net' => 0.0,
-                ],
             ],
             'sold.noor' => [
                 'gross' => 50.055,

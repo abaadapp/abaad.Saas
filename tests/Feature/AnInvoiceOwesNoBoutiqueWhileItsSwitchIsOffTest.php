@@ -120,7 +120,8 @@ class AnInvoiceOwesNoBoutiqueWhileItsSwitchIsOffTest extends TestCase
         $this->invoice();
 
         $props = $this->get(route('admin.boutiques.show', $this->lama->id))->assertOk()->viewData('page')['props'];
-        $this->assertFalse($props['invoice_dues']);
+        // ولا مفتاحَ لمالِ الفواتير في الصفحة أصلًا — كما في main
+        $this->assertArrayNotHasKey('invoice_dues', $props);
         $this->getJson(route('admin.boutiques.invoiceReview'))->assertNotFound();
 
         $summary = $this->getJson(route('admin.boutiques.sales.summary', ['period' => '2027-02']))->assertOk()->json();
@@ -131,7 +132,8 @@ class AnInvoiceOwesNoBoutiqueWhileItsSwitchIsOffTest extends TestCase
 
         $products = collect($this->get(route('admin.customerInvoices.create'))->assertOk()->viewData('page')['props']['products'] ?? []);
         $this->assertNotEmpty($products, 'الضابط: لم تُقرأ الأصناف');
-        $this->assertNull($products->firstWhere('id', $this->silver->id)['boutique'], 'ملاحظةُ بوتيكٍ على بند الفاتورة والمفتاحُ مطفأ');
+        // ولا مفتاحَ لبوتيك الصنف في نموذج الفاتورة أصلًا — كما في main (`EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest`)
+        $this->assertSame([], array_intersect(['boutique', 'boutique_rate'], array_keys($products->firstWhere('id', $this->silver->id))), 'ملاحظةُ بوتيكٍ على بند الفاتورة والمفتاحُ مطفأ');
     }
 
     /** ما صدر وهو مُشعَل يبقى مستحقًّا يُقرأ ويُسدَّد بعد إطفائه — ولا تُكتب لقطةٌ لما يصدر بعده */

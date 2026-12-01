@@ -75,6 +75,21 @@ class AnInvoiceOwesTheBoutiquePiecesInsideItsBundlesTest extends TestCase
 
     private ?ProductVariant $variant = null;
 
+    /** أسعارُ القطع الخمس، ووصفاتُ الباقات، والإضافات — مصدرٌ واحدٌ للمتجر ولحساب السلال من مواصفاتها */
+    private const PIECE_PRICES = [7, 15, 6.335, 0.335, 37];
+
+    /** الباقاتُ 0–3: [قطعة، كمّيّة]؛ والرابعةُ بلا قطعة */
+    private const RECIPES = [[[0, 1]], [[1, 1]], [[0, 2], [2, 1]], [[3, 4], [1, 1]]];
+
+    /** وصفةُ مقاس الباقة 0 — تحلّ محلّ وصفتها (`Recipe::forLine`) */
+    private const VARIANT_RECIPE = [[4, 1]];
+
+    /** الإضافاتُ المدفوعة: [قطعة، كمّيّةُ القطعة، السعر] */
+    private const PAID_ADDONS = [[0, 1, 7], [4, 1, 37], [2, 2, 20], [null, null, 3]];
+
+    /** الهديّة: [قطعة، كمّيّة] */
+    private const FREE_ADDON = [2, 1];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -98,11 +113,11 @@ class AnInvoiceOwesTheBoutiquePiecesInsideItsBundlesTest extends TestCase
         foreach (['لمى' => 20, 'ريم' => 10, 'سارة' => 0] as $n => $r) {
             $this->boutiques[] = Boutique::create(['business_id' => $this->shop->id, 'name' => $n, 'commission_rate' => $r, 'active' => true]);
         }
-        foreach ([7, 15, 6.335, 0.335, 37] as $i => $price) {
+        foreach (self::PIECE_PRICES as $i => $price) {
             $this->pieces[] = $this->product("قطعة $i", $price, $this->boutiques[$i % 3]);
         }
         $rose = $this->product('وردة', 1);
-        foreach ([[[0, 1]], [[1, 1]], [[0, 2], [2, 1]], [[3, 4], [1, 1]]] as $i => $recipe) {
+        foreach (self::RECIPES as $i => $recipe) {
             $b = $this->product("باقة $i", 60);
             foreach ($recipe as [$p, $q]) {
                 $this->recipe($b, $this->pieces[$p], $q);
@@ -111,12 +126,14 @@ class AnInvoiceOwesTheBoutiquePiecesInsideItsBundlesTest extends TestCase
             $this->bundles[] = $b;
         }
         $this->variant = ProductVariant::create(['business_id' => $this->shop->id, 'product_id' => $this->bundles[0]->id, 'name' => 'كبير', 'price' => 80, 'active' => true]);
-        $this->recipe($this->bundles[0], $this->pieces[4], 1, $this->variant);
+        foreach (self::VARIANT_RECIPE as [$p, $q]) {
+            $this->recipe($this->bundles[0], $this->pieces[$p], $q, $this->variant);
+        }
         $this->bundles[] = $this->product('باقة بلا قطعة', 20);
-        foreach ([[0, 1, 7], [4, 1, 37], [2, 2, 20], [null, null, 3]] as $i => [$p, $q, $price]) {
+        foreach (self::PAID_ADDONS as $i => [$p, $q, $price]) {
             $this->paid[] = Addon::create(['business_id' => $this->shop->id, 'name' => "إضافة $i", 'price' => $price, 'active' => true, 'scope' => Addon::SCOPE_ALL, 'inventory_product_id' => $p === null ? null : $this->pieces[$p]->id, 'inventory_quantity' => $q]);
         }
-        $this->free[] = Addon::create(['business_id' => $this->shop->id, 'name' => 'هديّة', 'price' => 0, 'active' => true, 'scope' => Addon::SCOPE_ALL, 'inventory_product_id' => $this->pieces[2]->id, 'inventory_quantity' => 1]);
+        $this->free[] = Addon::create(['business_id' => $this->shop->id, 'name' => 'هديّة', 'price' => 0, 'active' => true, 'scope' => Addon::SCOPE_ALL, 'inventory_product_id' => $this->pieces[self::FREE_ADDON[0]]->id, 'inventory_quantity' => self::FREE_ADDON[1]]);
     }
 
     protected function tearDown(): void
@@ -227,38 +244,109 @@ class AnInvoiceOwesTheBoutiquePiecesInsideItsBundlesTest extends TestCase
 
     /* ═══════════ القناةُ لا تغيّر المبلغ ═══════════ */
 
-    public function test_four_hundred_random_baskets_owe_the_same_from_the_till_and_from_an_invoice(): void
+    /**
+     * ‏السلالُ الأربعُمئة نفسُها من البذرة نفسِها — مواصفاتٍ بأرقامٍ لا نماذج، فتُبنى قبل أن يوجد المتجر.
+     *
+     * وما يُسأل عنه للسلال كلِّها (أكثرُ من 10,000 والنوعان) يُحسب من مواصفاتها في اختبارٍ وحده، ويُربط بالقاعدة
+ * سلّةً سلّة (`expected`). كانت السلالُ كلُّها في معاملةٍ واحدة: كلُّ بيعٍ وإصدارٍ نقطةُ حفظٍ فيها، فبلغت آلافَ المعاملات
+     * الفرعيّة (5,712 قفلَ معاملةٍ بعد ثلاث دقائق، والمعاملاتُ الفرعيّةُ «فاضت» بعد 64) — فتعطّل
+     * PostgreSQL المحلّيّ وامتلأ جدولُ أقفاله المشترك. فكلُّ سلّةٍ حالةٌ في معاملتها، والسحبُ هو هو:
+     * `array_rand` على أربعة مفاتيح كـ`$this->paid`.
+     *
+     * @return array<string, array{int, list<array{int, int, list<array{string, int, int}>}>}>
+     */
+    public static function baskets(): array
     {
         mt_srand(20270210);
-        $owed = 0.0;
-        $kinds = [];
+        $out = [];
         for ($i = 0; $i < 400; $i++) {
             $basket = [];
             for ($l = 0; $l <= mt_rand(0, 2); $l++) {
-                $b = $this->bundles[mt_rand(0, 4)];
+                $b = mt_rand(0, 4);
                 $addons = [];
-                foreach (mt_rand(0, 2) ? [] : (array) array_rand($this->paid, 2) as $a) {
-                    $addons[] = [$this->paid[$a], mt_rand(1, 3)];
+                foreach (mt_rand(0, 2) ? [] : (array) array_rand([0, 1, 2, 3], 2) as $a) {
+                    $addons[] = ['paid', $a, mt_rand(1, 3)];
                 }
                 if (mt_rand(0, 3) === 0) {
-                    $addons[] = [$this->free[0], mt_rand(1, 2)];
+                    $addons[] = ['free', 0, mt_rand(1, 2)];
                 }
-                $basket[] = [$b, mt_rand(1, 4), $addons, $b->id === $this->bundles[0]->id ? $this->variant : null];
+                $basket[] = [$b, mt_rand(1, 4), $addons];
             }
-            $till = $this->till($basket);
-            $invoice = $this->owed($this->invoice($basket));
-            $this->assertSame($till, $invoice, "سلّة $i: ".json_encode($till).' ≠ '.json_encode($invoice));
-            $owed += array_sum(array_column($till, 1));
-            foreach ($till as $k => $_) {
-                $kinds[explode(':', $k)[2]] = true;
+            $out[sprintf('سلّة %03d', $i)] = [$i, $basket];
+        }
+        mt_srand();
+
+        return $out;
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('baskets')]
+    public function test_four_hundred_random_baskets_owe_the_same_from_the_till_and_from_an_invoice(int $i, array $spec): void
+    {
+        $basket = array_map(fn ($l) => [
+            $this->bundles[$l[0]], $l[1],
+            array_map(fn ($a) => [$a[0] === 'paid' ? $this->paid[$a[1]] : $this->free[$a[1]], $a[2]], $l[2]),
+            $l[0] === 0 ? $this->variant : null,
+        ], $spec);
+
+        $till = $this->till($basket);
+        $invoice = $this->owed($this->invoice($basket));
+        $this->assertSame($till, $invoice, "سلّة $i: ".json_encode($till).' ≠ '.json_encode($invoice));
+        $owed = (float) array_sum(array_column($till, 1));
+
+        // والتكلفةُ في الدفتر ما للبوتيكات: من الصندوق ومن الفواتير — لكلّ سلّةٍ في معاملتها
+        $pieces = round((float) BoutiqueInvoiceLine::where('kind', 'piece')->sum('net'), 3);
+        $this->assertSame(round($owed * 2, 3), $this->payable(), "سلّة $i");
+        $this->assertSame($pieces, round((float) BoutiqueInvoicePieces::cost($this->shop->id, null, null, null)->sum(DB::raw('journal_lines.debit - journal_lines.credit')), 3), "سلّة $i");
+
+        // وما استُحقّ ومن أيّ نوعٍ هو ما تقوله مواصفاتُ السلّة نفسُها (`expected`) — فيُجمع منها بلا قاعدة
+        [$want, $kinds] = self::expected($spec);
+        $this->assertSame([$want, $kinds], [round($owed, 3), collect(array_keys($till))->map(fn ($k) => explode(':', $k)[2])->unique()->sort()->values()->all()], "سلّة $i");
+    }
+
+    /**
+     * ‏ما يُستحقّ من سلّةٍ بمواصفاتها وحدها، وأنواعُه — بالوصفات والأسعار التي يُبنى بها المتجر.
+     *
+     * @return array{float, list<string>}
+     */
+    private static function expected(array $spec): array
+    {
+        $amount = fn (array $recipe) => array_sum(array_map(fn ($r) => self::PIECE_PRICES[$r[0]] * $r[1], $recipe));
+        $owed = 0.0;
+        $kinds = [];
+        foreach ($spec as [$b, $q, $addons]) {
+            $recipe = $b === 0 ? self::VARIANT_RECIPE : (self::RECIPES[$b] ?? []);
+            if ($recipe !== []) {
+                $owed += $amount($recipe) * $q;
+                $kinds['recipe'] = true;
+            }
+            foreach ($addons as [$type, $a, $n]) {
+                [$piece, $count] = $type === 'paid' ? self::PAID_ADDONS[$a] : self::FREE_ADDON;
+                if ($piece !== null) {
+                    // والإضافةُ بكمّيّتها هي، لا بكمّيّة بندها (`BoutiqueDues`)
+                    $owed += self::PIECE_PRICES[$piece] * $count * $n;
+                    $kinds['addon'] = true;
+                }
             }
         }
+        ksort($kinds);
+
+        return [round($owed, 3), array_keys($kinds)];
+    }
+
+    /** والسلالُ الأربعُمئة كلُّها من مواصفاتها — بلا قاعدةٍ ولا ترتيبِ حالات: أكثرُ من 10,000، وفيها النوعان */
+    public function test_the_four_hundred_baskets_owe_more_than_ten_thousand_and_hold_both_kinds(): void
+    {
+        $all = self::baskets();
+        $this->assertCount(400, $all);
+        $owed = 0.0;
+        $kinds = [];
+        foreach ($all as [, $spec]) {
+            [$o, $k] = self::expected($spec);
+            $owed += $o;
+            $kinds = array_merge($kinds, $k);
+        }
         $this->assertGreaterThan(10000, $owed);
-        $this->assertSame(['addon', 'recipe'], collect($kinds)->keys()->sort()->values()->all());
-        // والتكلفةُ في الدفتر ما للبوتيكات: من الصندوق ومن الفواتير
-        $pieces = round((float) BoutiqueInvoiceLine::where('kind', 'piece')->sum('net'), 3);
-        $this->assertSame(round($owed * 2, 3), $this->payable());
-        $this->assertSame($pieces, round((float) BoutiqueInvoicePieces::cost($this->shop->id, null, null, null)->sum(DB::raw('journal_lines.debit - journal_lines.credit')), 3));
+        $this->assertSame(['addon', 'recipe'], collect($kinds)->unique()->sort()->values()->all());
     }
 
     /** نافذةُ الفاتورة في قسم المبيعات: لكلّ بوتيكٍ منفردُه وقطعُه، ونصيبُ المتجر ما بقي — لا قطعةٌ واحدةٌ من كلّ بند */

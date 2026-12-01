@@ -88,4 +88,19 @@ class TheInvoiceStockMigrationOnlyAddsTest extends TestCase
         }
         $this->assertSame('-1', (string) DB::table('inventory_movements')->where('id', $old->id)->value('quantity'), 'الصفُّ القديمُ كما هو');
     }
+
+    /**
+     * ولا يُرجَع بالكود وحده عبر هذه الهجرة: متجرٌ شُغّلت له السياسة أخرجت فواتيرُه من الرفّ،
+     * والكودُ القديم لا يقرأ حركاتها — يلغي الفاتورة ولا يردّ ما خرج، ويقرأ تقرير الربح بلا
+     * تكلفتها (وجده تمرينُ الرجوع: الرفّ −١ بعد إلغاءٍ بالكود القديم، والتكلفة 56 ← 54).
+     * فهي حمايةٌ في deploy/rollback-barriers.txt، و`rollback-code.sh` يردّ رجوعًا يعبرها ما لم
+     * تُسمَّ بقرار المالك (`ARollbackReturnsTheCodeAndNeverTheDatabaseTest` يشغّل السكربت على كلّ سطر).
+     */
+    public function test_a_code_rollback_past_the_invoice_stock_migration_is_barred(): void
+    {
+        $migration = '2026_12_27_090000_an_invoice_takes_its_goods_off_the_shelf_once';
+        $this->assertMatchesRegularExpression('/^'.$migration.' \S.*#323/m', (string) file_get_contents(base_path('deploy/rollback-barriers.txt')));
+        $this->assertFileExists(base_path('database/migrations/'.$migration.'.php'));
+        $this->assertTrue(Schema::hasColumn('inventory_movements', 'source_type'));
+    }
 }

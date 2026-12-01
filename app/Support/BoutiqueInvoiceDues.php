@@ -89,6 +89,17 @@ final class BoutiqueInvoiceDues
      * الكتابةُ تسأل المفتاحَ الساعة (`snapshot`). والقراءةُ تسأل هذه: ما صدر وهو مُشعَل يبقى
      * مستحقًّا يُقرأ ويُسدَّد ولو أُطفئ بعده. ومتجرٌ لم يُشعله قطّ يرى كلَّ شاشةٍ كما في main.
      */
+    /**
+     * أتُقرأ مستحقّاتُ البوتيك على هذه الفاتورة؟ — سياستُها مشغّلةٌ الآن، أو على الفاتورة أثرٌ كُتب وهي
+     * مشغّلة (بندٌ أو تعليق). وإلّا فصفحتُها كما في main: لا مفتاحَ فارغ.
+     */
+    public static function readsOn(CustomerInvoice $invoice): bool
+    {
+        return BoutiqueSwitches::on((int) $invoice->business_id, BoutiqueSwitches::INVOICE_DUES)
+            || BoutiqueInvoiceLine::where('customer_invoice_id', $invoice->id)->exists()
+            || \App\Models\BoutiqueSheetHold::where('customer_invoice_id', $invoice->id)->exists();
+    }
+
     public static function used(int $businessId): bool
     {
         return BoutiqueSwitches::on($businessId, BoutiqueSwitches::INVOICE_DUES)

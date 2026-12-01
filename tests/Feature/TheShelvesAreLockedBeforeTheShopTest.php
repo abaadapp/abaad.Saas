@@ -1,0 +1,254 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Boutique;
+use App\Models\BoutiqueComponentDue;
+use App\Models\Branch;
+use App\Models\Business;
+use App\Models\Currency;
+use App\Models\Customer;
+use App\Models\CustomerInvoice;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\RecipeItem;
+use App\Models\Setting;
+use App\Models\User;
+use App\Models\WhatsAppChat;
+use App\Models\WhatsAppOrderSession;
+use App\Support\BoutiqueDues;
+use App\Support\Ledger;
+use App\Support\MarketingSettings;
+use App\Support\OrderCorrection;
+use App\Support\StockLedger;
+use App\Support\WhatsAppOrderCheckout;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Tests\TestCase;
+
+/**
+ * عقدُ `StockLedger::lockShelves`: صفوفُ الأصناف بترتيب الرقم، داخل معاملة، وقبل صفّ المتجر.
+ *
+ * يُقرأ ما تسأله المعاملةُ نفسُها من القاعدة بترتيبه: أوّلُ سؤالٍ عن صفّ المتجر لا يسبق قفلَ الرفّ.
+ * وكلُّ من ينادي `lockShelves` في التطبيق له حالةٌ هنا — بابٌ جديدٌ يُناديه يُسقط
+ * `test_every_caller_has_its_case` حتى تُضاف حالتُه.
+ *
+ * وعلى SQLite وPostgreSQL كلتيهما. والسباقُ الحقيقيّ في `ABoutiquePieceReturnAndItsShelfAtOnceBothFinishTest`.
+ */
+class TheShelvesAreLockedBeforeTheShopTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /** من ينادي `lockShelves` — وحالتُه في هذا الملفّ */
+    private const CALLERS = [
+        'app/Support/BoutiqueDues.php' => 'test_a_piece_back_on_the_shelf_locks_its_shelf_before_the_shop',
+        'app/Support/CustomerInvoices.php' => 'test_an_invoice_locks_its_shelves_before_it_writes_or_touches_the_shop',
+        'app/Support/WhatsAppOrderCheckout.php' => 'test_a_whatsapp_invoice_locks_its_shelves_before_its_new_customer_and_the_shop',
+    ];
+
+    private Business $shop;
+
+    private User $owner;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow('2027-02-10 10:00:00');
+        $this->shop = Business::create(['name' => 'متجر', 'type' => 'عام', 'status' => 'نشط', 'boutiques_enabled' => true, 'boutique_components_enabled' => true]);
+        Currency::create(['business_id' => $this->shop->id, 'code' => 'OMR', 'name' => 'ريال', 'symbol' => 'ر.ع', 'rate' => 1, 'is_base' => true, 'active' => true]);
+        Ledger::seedChart($this->shop->id);
+        Branch::create(['business_id' => $this->shop->id, 'name' => 'الرئيسي']);
+        Setting::create(['business_id' => $this->shop->id, 'key' => 'vat_enabled', 'value' => '0']);
+        $this->owner = User::create(['business_id' => $this->shop->id, 'name' => 'المالك', 'email' => 'owner@shelves.om', 'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط']);
+        $this->actingAs($this->owner);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    private function product(string $name, float $price, ?Boutique $of = null): Product
+    {
+        return Product::create(['business_id' => $this->shop->id, 'name' => $name, 'price' => $price, 'cost' => 1, 'quantity' => 100, 'alert_qty' => 0, 'active' => true, 'published' => true, 'boutique_id' => $of?->id]);
+    }
+
+    /**
+     * ما سألته المعاملةُ (لا ما قبلها) بترتيبه — و`[أوّلُ قفلٍ للرفّ، أوّلُ سؤالٍ عن المتجر]`.
+     *
+     * والرفُّ قفلُ `lockShelves` بعينه: `select "id" from "products" … order by "id"`.
+     *
+     * @return array{0: ?int, 1: ?int, 2: list<string>}
+     */
+    private function order(callable $door): array
+    {
+        $base = DB::transactionLevel();
+        $seen = [];
+        DB::listen(function (QueryExecuted $q) use (&$seen, $base) {
+            if (DB::transactionLevel() > $base) {
+                $seen[] = strtolower($q->sql);
+            }
+        });
+        $door();
+
+        $shelf = $shop = null;
+        foreach ($seen as $i => $sql) {
+            if ($shelf === null && str_starts_with($sql, 'select "id" from "products"') && str_contains($sql, 'order by "id"')) {
+                $shelf = $i;
+            }
+            if ($shop === null && str_contains($sql, 'from "businesses"')) {
+                $shop = $i;
+            }
+        }
+
+        return [$shelf, $shop, $seen];
+    }
+
+    public function test_lock_shelves_locks_each_shelf_once_in_id_order_and_changes_nothing(): void
+    {
+        $a = $this->product('أ', 1);
+        $b = $this->product('ب', 1);
+        $other = Business::create(['name' => 'آخر', 'type' => 'عام', 'status' => 'نشط']);
+        $theirs = Product::create(['business_id' => $other->id, 'name' => 'لهم', 'price' => 1, 'cost' => 1, 'quantity' => 5, 'alert_qty' => 0]);
+        $bindings = [];
+        DB::listen(function (QueryExecuted $q) use (&$bindings) {
+            if (str_contains($q->sql, '"products"')) {
+                $bindings[] = [$q->sql, $q->bindings];
+            }
+        });
+
+        DB::transaction(function () use ($a, $b, $theirs) {
+            StockLedger::lockShelves((int) $this->shop->id, [(string) $b->id, null, 0, $a->id, $b->id, $theirs->id]);
+            StockLedger::lockShelves((int) $this->shop->id, []);
+        });
+
+        $this->assertCount(1, $bindings, 'قفلُ الرفّ سؤالٌ واحد — والفارغُ لا يسأل');
+        $this->assertSame([(int) $this->shop->id, (int) $a->id, (int) $b->id, (int) $theirs->id], array_map('intval', $bindings[0][1]), 'الأرقامُ لم تُفرز ولم تُصفَّ من التكرار والفراغ');
+        $this->assertStringContainsString('order by "id"', strtolower($bindings[0][0]));
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            $this->assertStringContainsString('for update', strtolower($bindings[0][0]));
+        }
+        // ومتجرٌ آخر لا يُقفل له صفٌّ برقمٍ أُرسل — والكمّيّاتُ كما هي
+        $this->assertSame([100.0, 100.0, 5.0], [(float) $a->fresh()->quantity, (float) $b->fresh()->quantity, (float) $theirs->fresh()->quantity]);
+    }
+
+    /** وإرجاعُ قطعةٍ إلى رفّها: يقفل رفَّها قبل أن يعكس قيدَها فيمسّ المتجر — والمالُ والرفُّ كما كانا */
+    public function test_a_piece_back_on_the_shelf_locks_its_shelf_before_the_shop(): void
+    {
+        $boutique = Boutique::create(['business_id' => $this->shop->id, 'name' => 'بوتيك أ', 'commission_rate' => 20, 'active' => true]);
+        $piece = $this->product('قطعة', 7, $boutique);
+        $bouquet = $this->product('باقة', 20);
+        RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $bouquet->id, 'component_product_id' => $piece->id, 'quantity' => 1, 'wastage_percent' => 0]);
+        $this->postJson('/pos/checkout', ['items' => [['id' => $bouquet->id, 'name' => 'باقة', 'qty' => 1, 'price' => 20]], 'payment_method' => 'نقدي'])->assertOk();
+        $order = Order::where('business_id', $this->shop->id)->orderByDesc('id')->firstOrFail();
+        OrderCorrection::cancel($order->fresh(), 'إلغاء بلا جواب');
+        $row = (int) collect(BoutiqueDues::piecesOf($order->fresh()))->first()['id'];
+        $this->assertSame(99.0, (float) $piece->fresh()->quantity, 'الضابط: القطعةُ خارج الرفّ');
+        $payable = round(Ledger::balance((int) $this->shop->id, 'boutique_payable'), 3);
+
+        [$shelf, $shop, $seen] = $this->order(fn () => $this->post(route('admin.orders.boutique-pieces', $order->number), ['action' => 'returned', 'pieces' => [$row => 1]])->assertSessionHasNoErrors());
+
+        $this->assertNotNull($shop, 'الضابط: الإرجاعُ لم يمسّ المتجر — الاختبارُ لا يقيس شيئًا');
+        $this->assertNotNull($shelf, 'الإرجاعُ لم يقفل رفَّ القطعة بـlockShelves');
+        $this->assertLessThan($shop, $shelf, "الإرجاعُ مسّ المتجرَ قبل أن يقفل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
+        // والقطعةُ عادت مرّة، ومستحقُّها عُكس مرّة — كما كان قبل الإصلاح
+        $this->assertSame(100.0, (float) $piece->fresh()->quantity);
+        $this->assertSame(round($payable - 7, 3), round(Ledger::balance((int) $this->shop->id, 'boutique_payable'), 3));
+        $this->assertSame(0.0, round((float) BoutiqueComponentDue::whereIn('kind', [BoutiqueComponentDue::DUE, BoutiqueComponentDue::REVERSAL])->sum('amount'), 3));
+    }
+
+    /**
+     * وأوّلُ كتابةٍ في المعاملة — كتابةُ صفٍّ يشير إلى المتجر بمفتاحه تطلب صفَّه كما يطلبه القفل.
+     *
+     * @param  list<string>  $seen
+     */
+    private function firstWrite(array $seen): ?int
+    {
+        foreach ($seen as $i => $sql) {
+            if (preg_match('/^(insert|update|delete)\b/', $sql)) {
+                return $i;
+            }
+        }
+
+        return null;
+    }
+
+    /** وفاتورةٌ من الشاشة تُكتب وتُصدَر: تقفل أصنافَ بنودها قبل أن تكتب شيئًا أو تمسّ المتجر — والمالُ والرفُّ كما كانا */
+    public function test_an_invoice_locks_its_shelves_before_it_writes_or_touches_the_shop(): void
+    {
+        $item = $this->product('مزهريّة', 10);
+        $other = $this->product('شمعة', 3);
+        $company = Customer::create(['language' => 'ar', 'business_id' => $this->shop->id, 'name' => 'شركة', 'phone' => '92222222', 'allow_credit_sales' => true, 'payment_terms_days' => 30]);
+
+        [$shelf, $shop, $seen] = $this->order(fn () => $this->post(route('admin.customerInvoices.store'), [
+            'customer_id' => $company->id, 'payment_method' => 'آجل', 'issued_at' => '2027-02-10', 'issue' => true,
+            'items' => [
+                ['product_id' => $other->id, 'description' => 'شمعة', 'quantity' => 2, 'unit_price' => 3],
+                ['product_id' => $item->id, 'description' => 'مزهريّة', 'quantity' => 1, 'unit_price' => 10],
+            ],
+        ])->assertSessionHasNoErrors());
+        $write = $this->firstWrite($seen);
+
+        $this->assertNotNull($shop, 'الضابط: الإصدارُ لم يمسّ المتجر — الاختبارُ لا يقيس شيئًا');
+        $this->assertNotNull($write, 'الضابط: لم يُكتب شيء');
+        $this->assertNotNull($shelf, 'الفاتورةُ لم تقفل أصنافَ بنودها بـlockShelves');
+        $this->assertLessThan($shop, $shelf, "الفاتورةُ مسّت المتجرَ قبل أن تقفل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
+        $this->assertLessThan($write, $shelf, "الفاتورةُ كتبت قبل أن تقفل الرفّ:\n".implode("\n", array_slice($seen, 0, $write + 1)));
+        // والورقةُ كما كانت: صدرت بمبلغها، ولا يتحرّك بها رفّ
+        $paper = CustomerInvoice::where('business_id', $this->shop->id)->firstOrFail();
+        $this->assertSame([CustomerInvoice::ISSUED, '16.000'], [$paper->status, number_format((float) $paper->total, 3, '.', '')]);
+        $this->assertSame([100.0, 100.0], [(float) $item->fresh()->quantity, (float) $other->fresh()->quantity]);
+    }
+
+    /** وطلبُ واتساب من رقمٍ جديد: يقفل الرفَّ قبل أن يكتب زبونَه الجديد (وهو يشير إلى المتجر) وقبل المتجر */
+    public function test_a_whatsapp_invoice_locks_its_shelves_before_its_new_customer_and_the_shop(): void
+    {
+        $this->shop->forceFill(['site_slug' => 'shelves-wa', 'customer_invoice_preparation_enabled' => true, 'customer_invoice_preparation_enabled_at' => now()->subDay()])->save();
+        MarketingSettings::save((int) $this->shop->id, 'website', ['store_on' => '1', 'store_pay_cod' => '1', 'store_delivery_fee' => '0']);
+        $item = $this->product('مزهريّة', 10);
+        $branch = Branch::where('business_id', $this->shop->id)->firstOrFail();
+        $chat = WhatsAppChat::create(['business_id' => $this->shop->id, 'phone_number_id' => 'PN-1', 'source_mode' => 'own', 'customer_phone' => '96891234567']);
+        $session = WhatsAppOrderSession::create([
+            'business_id' => $this->shop->id, 'chat_id' => $chat->id, 'customer_phone' => '96891234567', 'state' => WhatsAppOrderSession::CONFIRMING,
+            'cart' => [['product_id' => $item->id, 'qty' => 1, 'addons' => []]],
+            'details' => ['fulfil' => 'pickup', 'branch_id' => $branch->id, 'name' => 'مريم', 'recipient_self' => true], 'total' => 10,
+        ]);
+        $this->assertSame(0, Customer::where('business_id', $this->shop->id)->count(), 'الضابط: لا زبونَ لهذا الرقم بعد');
+
+        [$shelf, $shop, $seen] = $this->order(fn () => WhatsAppOrderCheckout::invoice($this->shop->fresh(), $session));
+        $write = $this->firstWrite($seen);
+
+        $this->assertNotNull($shop, 'الضابط: الإصدارُ لم يمسّ المتجر');
+        $this->assertNotNull($write, 'الضابط: لم يُكتب شيء');
+        $this->assertStringStartsWith('insert into "customers"', $seen[$write], 'الضابط: أوّلُ ما يُكتب هو الزبونُ الجديد — حيث كان يُمسّ المتجرُ قبل الرفّ');
+        $this->assertNotNull($shelf, 'طلبُ واتساب لم يقفل الرفَّ بـlockShelves');
+        $this->assertLessThan($write, $shelf, "طلبُ واتساب كتب زبونَه قبل أن يقفل الرفّ:\n".implode("\n", array_slice($seen, 0, $write + 1)));
+        $this->assertLessThan($shop, $shelf, "طلبُ واتساب مسّ المتجرَ قبل أن يقفل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
+        // والورقةُ كما كانت: صدرت بما وافق عليه الزبون، والرفُّ كما هو
+        $paper = CustomerInvoice::where('business_id', $this->shop->id)->firstOrFail();
+        $this->assertSame([CustomerInvoice::ISSUED, '10.000'], [$paper->status, number_format((float) $paper->total, 3, '.', '')]);
+        $this->assertSame(100.0, (float) $item->fresh()->quantity);
+    }
+
+    /** وكلُّ من ينادي `lockShelves` في التطبيق له حالةٌ هنا — بابٌ جديدٌ يُناديه يُسأل عن ترتيبه */
+    public function test_every_caller_has_its_case(): void
+    {
+        $callers = [];
+        foreach (File::allFiles(app_path()) as $file) {
+            $rel = 'app/'.str_replace('\\', '/', $file->getRelativePathname());
+            if ($file->getExtension() === 'php' && $rel !== 'app/Support/StockLedger.php' && str_contains((string) file_get_contents($file->getPathname()), 'StockLedger::lockShelves(')) {
+                $callers[] = $rel;
+            }
+        }
+        sort($callers);
+
+        $this->assertSame(array_keys(self::CALLERS), $callers, 'بابٌ ينادي lockShelves بلا حالةٍ تُثبت أنّه يقفل الرفَّ قبل المتجر — أضِفها إلى CALLERS');
+        foreach (self::CALLERS as $test) {
+            $this->assertTrue(method_exists($this, $test), "حالةُ {$test} غيرُ موجودة");
+        }
+    }
+}

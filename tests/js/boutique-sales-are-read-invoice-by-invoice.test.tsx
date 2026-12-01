@@ -346,9 +346,15 @@ describe('مبيعات البوتيك وفواتيره', () => {
         respond = (url) => (url.includes('summary') ? { ...summary, uncounted: { lines: 3, invoices: 2, amount: 36 } } : page([]));
         mount();
         const note = (await screen.findByTestId('boutique-uncounted-note')).textContent ?? '';
+        // الأرقامُ كما تحسبها الخدمة — لم يتغيّر إلّا الكلام حولها
         expect(note).toContain('3 بندًا في 2 فاتورة عميل');
         expect(note).toContain('36.000');
-        expect(note).toContain('ولا تدخل المبيعات ولا المستحق');
+        expect(note).toContain('ولم تدخل في احتساب مستحقاته وفق آلية النظام الحالية');
+        // والمبلغُ للمراجعة: لا يُسمّى مستحقًّا ولا خسارة، وربطُ اليوم لا يثبت مالكَ وقت البيع
+        expect(note).toContain('إجمالي قيمة هذه البنود للمراجعة');
+        expect(note).toContain('وليس مستحقًا نهائيًا للبوتيك ولا خسارةً مؤكدة');
+        expect(note).toContain('لا يثبت أنه كان له وقت البيع');
+        expect(note).not.toContain('صنفها اليوم لبوتيك');
     });
 
     it('الصفُّ يقول قناته، والبطاقةُ على الهاتف تقول كمّيّتَه وسعرَه ورقمَ ورقته', async () => {

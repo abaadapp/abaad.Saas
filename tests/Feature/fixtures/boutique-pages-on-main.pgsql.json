@@ -137,7 +137,7 @@
                 "customer_reference": null,
                 "contact_person": null,
                 "payment_terms_days": null,
-                "allow_credit_sales": 1,
+                "allow_credit_sales": true,
                 "phone_keys": [
                     "96892224455",
                     "92224455"
@@ -516,7 +516,7 @@
                 "customer_reference": null,
                 "contact_person": null,
                 "payment_terms_days": null,
-                "allow_credit_sales": 1,
+                "allow_credit_sales": true,
                 "phone_keys": [
                     "96892224466",
                     "92224466"
@@ -869,7 +869,7 @@
         "canSeeSales": true,
         "boutiqueOptions": [
             {
-                "value": 1,
+                "value": "#",
                 "label": "لمى"
             }
         ],
@@ -1061,7 +1061,7 @@
         "canSeeSales": true,
         "boutiqueOptions": [
             {
-                "value": 1,
+                "value": "#",
                 "label": "لمى"
             }
         ],

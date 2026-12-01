@@ -483,7 +483,11 @@ class CustomerInvoiceController extends Controller
                  *
                  * ومطفأةً سياستُه (`loyalty_return_rules`) لا يُرسل المفتاحُ أصلًا — صفحةُ main حرفًا.
                  */
-                ...(InvoiceLoyalty::returnRulesOn((int) $invoice->business_id) ? ['return_lines' => $invoice->status === CustomerInvoice::ISSUED && InvoiceLoyalty::touches($invoice)
+                ...(InvoiceLoyalty::returnRulesOn((int) $invoice->business_id) ? [
+                // وأسببُ الإرجاع بالبنود نقاطُ الولاء؟ — أم قطعُ البوتيك وحدها، فلا تقول الشاشةُ «لهذه الفاتورة نقاط ولاء»
+                'return_lines_for_loyalty' => $invoice->status === CustomerInvoice::ISSUED && InvoiceLoyalty::touches($invoice),
+                // ويُعرض لنقاط الولاء (#292)، ولقطع البوتيك حين يُشغَّل إرجاعُها (#304) — وهو يمرّ بقواعد نقاط الإرجاع (`BoutiquePartialReturns::offered`)
+                'return_lines' => $invoice->status === CustomerInvoice::ISSUED && (InvoiceLoyalty::touches($invoice) || \App\Support\BoutiquePartialReturns::offered($invoice))
                     ? (function () use ($invoice) {
                         $returned = CustomerInvoices::returnedQuantities($invoice);
 
@@ -494,8 +498,17 @@ class CustomerInvoiceController extends Controller
                             'left' => round((float) $l['quantity'] - (float) ($returned[$l['key']] ?? 0), 3),
                             'line_total' => round((float) $l['line_total'], 3),
                             'tax_amount' => round((float) ($l['tax_amount'] ?? 0), 3),
-                            // وبندٌ لا يُرجَع بإشعار يقول سببه قبل أن يُطلب (`returnLineRefusal`)
-                            'refused' => CustomerInvoices::returnLineRefusal($invoice, $l),
+                            // وبندٌ لا يُرجَع بإشعار يقول سببه قبل أن يُطلب، وقطعُ البوتيك فيه تُسأل حالُها
+                            ...(function () use ($invoice, $l) {
+                                $found = \App\Support\BoutiquePartialReturns::piecesOf($invoice, $l);
+
+                                return [
+                                    'refused' => $found['refused'],
+                                    'pieces' => $found['refused'] === null ? array_map(fn ($p) => [
+                                        'due' => $p['due'], 'name' => $p['name'], 'boutique' => $p['boutique'], 'per_unit' => $p['per_unit'],
+                                    ], $found['pieces']) : [],
+                                ];
+                            })(),
                         ])->values()->all();
                     })()
                     : null] : []),
@@ -1925,6 +1938,12 @@ class CustomerInvoiceController extends Controller
             'lines' => ['nullable', 'array', 'max:200', 'prohibited_unless:basis,'.CustomerCreditNote::RETURN],
             'lines.*.key' => ['required', 'string', 'max:40'],
             'lines.*.quantity' => ['required', 'numeric', 'min:0', 'max:999999'],
+            // وحالُ كلّ قطعة بوتيكٍ في البند — عادت أو تلفت أو لم تعد (`BoutiquePartialReturns::plan`)
+            'lines.*.pieces' => ['nullable', 'array', 'max:50'],
+            'lines.*.pieces.*.due' => ['nullable', 'integer'],
+            'lines.*.pieces.*.back' => ['nullable', 'integer', 'min:0', 'max:999999'],
+            'lines.*.pieces.*.damaged' => ['nullable', 'integer', 'min:0', 'max:999999'],
+            'lines.*.pieces.*.lost' => ['nullable', 'integer', 'min:0', 'max:999999'],
             'reason' => ['required', 'string', 'max:200'],
             // سببُ الإشعار — وما يمنعه سببُه تسأله الخدمةُ نفسُها (`ManualInvoiceAdjustments::assertCreditNote`)
             'basis' => ['required', Rule::in(CustomerCreditNote::BASES)],
@@ -1945,6 +1964,11 @@ class CustomerInvoiceController extends Controller
             'lines' => __('البنود المُرجَعة'),
             'lines.*.key' => __('البند'),
             'lines.*.quantity' => __('الكمية المُرجَعة'),
+            'lines.*.pieces' => __('قطع البوتيك'),
+            'lines.*.pieces.*.due' => __('قطعة البوتيك'),
+            'lines.*.pieces.*.back' => __('ما عاد إلى المخزون'),
+            'lines.*.pieces.*.damaged' => __('ما تلف'),
+            'lines.*.pieces.*.lost' => __('ما لم يعد'),
             'basis' => __('سبب الإشعار'), 'pieces' => __('قطع البوتيك المرتجعة'),
             'pieces.*.quantity' => __('الكمية المرتجعة'), 'pieces.*.sellable' => __('عاد سليمًا'), 'pieces.*.damaged' => __('تالف أو لن يعود'),
         ]);

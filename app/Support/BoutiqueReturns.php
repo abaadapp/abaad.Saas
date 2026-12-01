@@ -139,6 +139,28 @@ final class BoutiqueReturns
     }
 
     /** لقطةُ بندٍ يُكتب عنه إشعار — قبل أن يتغيّر أو يُحذف */
+    /**
+     * قطعةٌ حملتها ورقةٌ رُدّ مالُها بإشعار إرجاعٍ على فاتورة طلبها — لا بتعديل الطلب.
+     *
+     * طلبٌ صدرت له فاتورةُ عميل لا تُعدَّل بنودُه، ومالُه على الفاتورة: يُردّ للزبون بإشعار
+     * الإرجاع بالبنود (`BoutiquePartialReturns`). وحصّةُ البوتيك بعد ورقتها إشعارٌ كما في
+     * `onDecrease` — غيرَ أنّ بندَ الطلب لم ينقص ولم يعد شيءٌ إلى الرفّ معه، فلا يُرفع عنه
+     * شيء: ما عاد سليمًا يدخل الرفَّ باستلامه (`receive`)، وما لم يعد ينتظر.
+     * وتُحسم الحصّةُ بشرط الاتّفاقية الموثَّق، وبلا شرطٍ تنتظر قرارًا (`settle`).
+     */
+    public static function onCreditNote(Order $order, array $line, int $qty, float $gross, string $reason, int $creditNoteId, int $sellable, int $damaged): BoutiqueReturn
+    {
+        self::lockSheets([$line['settlement_id']]);
+
+        $note = self::write($order, $line, $qty, $gross, BoutiqueReturn::CREDIT_NOTE, BoutiqueReturn::PENDING, $reason, null, $creditNoteId);
+
+        if ($sellable + $damaged > 0) {
+            self::receive($note, $sellable, $damaged, $reason);
+        }
+
+        return $note->fresh();
+    }
+
     public static function snapshot(OrderItem $item): array
     {
         return [
@@ -644,10 +666,10 @@ final class BoutiqueReturns
      *
      * @param  array<string, mixed>  $line
      */
-    private static function write(Order $order, array $line, int $qty, float $gross, string $source, string $condition, string $reason, ?int $editId): BoutiqueReturn
+    private static function write(Order $order, array $line, int $qty, float $gross, string $source, string $condition, string $reason, ?int $editId, ?int $creditNoteId = null): BoutiqueReturn
     {
         $rate = (float) $line['rate'];
-        $amount = self::share($line, $gross, $source);
+        $amount = self::share($line, $gross, $source, (int) $order->business_id);
 
         return BoutiqueReturn::create([
             'business_id' => $order->business_id,
@@ -656,6 +678,8 @@ final class BoutiqueReturns
             'order_id' => $order->id,
             'order_item_id' => OrderItem::whereKey($line['item_id'])->exists() ? $line['item_id'] : null,
             'order_edit_id' => $editId,
+            // وإشعارُ الإرجاع الذي ردّ مالَها — إن رُدّ بإشعارٍ لا بتعديل (`onCreditNote`)
+            ...($creditNoteId !== null ? ['customer_credit_note_id' => $creditNoteId] : []),
             'branch_id' => $order->branch_id,
             'source' => $source,
             'product_id' => $line['product_id'],
@@ -704,17 +728,23 @@ final class BoutiqueReturns
      *
      * @param  array<string, mixed>  $line
      */
-    private static function share(array $line, float $gross, string $source): float
+    private static function share(array $line, float $gross, string $source, int $businessId): float
     {
         // وبندٌ حمل قاعدتَه بنفسه (ضريبةٌ قبل العمولة أو سعرٌ متّفق) حسبته ورقتُه بندًا بندًا في كلّ قاعدة تقريب
         // (`BoutiqueMoney::carriesItsRule`) — فمرتجعُه كذلك
         $ruled = ($line['vat_rate'] ?? null) !== null || ($line['agreed'] ?? null) !== null;
         if ($ruled || BoutiqueSettlement::whereKey($line['settlement_id'])->value('rounding') === BoutiqueMoney::LINE) {
             // الإنقاصُ كتب البندَ بما بقي، والإلغاءُ تركه بإجماليّه: فيُطرح ما كُتب عنه من إشعارات الإلغاء
+            // — وما رُدّ منه بإشعارٍ قبل ورقته لم تحمله الورقةُ أصلًا (`BoutiqueMoney::netted`)، وما رُدّ
+            // منه بإشعارات إرجاعٍ بعدها خرج منها قبل هذا: فيُحسب كلُّ إشعارٍ ممّا بقي، وتجمع البندَ بالبيسة
             $after = $source === BoutiqueReturn::QUANTITY
                 ? BoutiqueMoney::baisa(OrderItem::whereKey($line['item_id'])->value('total') ?? 0)
                 : BoutiqueMoney::baisa(OrderItem::whereKey($line['item_id'])->value('total') ?? 0)
                     - BoutiqueMoney::baisa(BoutiqueReturn::where('order_item_id', $line['item_id'])->where('source', BoutiqueReturn::CANCEL)->sum('gross'))
+                    - (BoutiqueMoney::netted($businessId, [(int) $line['item_id']])[(int) $line['item_id']]['gross_b'] ?? 0)
+                    - ($source === BoutiqueReturn::CREDIT_NOTE
+                        ? BoutiqueMoney::baisa(BoutiqueReturn::where('order_item_id', $line['item_id'])->where('source', BoutiqueReturn::CREDIT_NOTE)->sum('gross'))
+                        : 0)
                     - BoutiqueMoney::baisa($gross);
             /*
              * وبندٌ بالسعر المتّفق عليه: حصّتُه من المتّفق عليه × ما بقي من كمّيّته — والبندُ مبلغُه
@@ -752,9 +782,12 @@ final class BoutiqueReturns
         $items = OrderItem::where('boutique_settlement_id', $line['settlement_id'])
             ->get(['id', 'product_id', 'name', 'variant_name', 'boutique_rate', 'boutique_vat_rate', 'boutique_agreed_price', 'total']);
         $ruledIds = $items->filter(fn ($i) => BoutiqueMoney::carriesItsRule($i))->pluck('id')->all();
+        // وما رُدّ من بندٍ قبل ورقته لم تحمله الورقة: يُطرح من السطر كما طرحه كشفُها (`Boutiques::statementAsMain`)
+        // — فيُحسب المرتجعُ بعدها ممّا حملته هي، لا ممّا بِيع. وصفرٌ ما دام الخصمُ مطفأً
+        $netted = $items->isEmpty() ? [] : BoutiqueMoney::netted((int) BoutiqueSettlement::whereKey($line['settlement_id'])->value('business_id'), $items->pluck('id')->all());
         $group = (float) $items->reject(fn ($i) => in_array($i->id, $ruledIds, true))
             ->filter(fn ($i) => $key($i->product_id, $i->name, $i->variant_name, $i->boutique_rate) === $mine)
-            ->sum('total');
+            ->sum(fn ($i) => (float) $i->total - ($netted[(int) $i->id]['gross_b'] ?? 0) / 1000);
 
         $notes = BoutiqueReturn::where('boutique_settlement_id', $line['settlement_id'])
             ->when($ruledIds !== [], fn ($q) => $q->where(fn ($w) => $w->whereNull('order_item_id')->orWhereNotIn('order_item_id', $ruledIds)))

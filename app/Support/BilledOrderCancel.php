@@ -50,6 +50,14 @@ final class BilledOrderCancel
     /** ما يمنع إلغاءَ الطلب لأجل فاتورته — أو لا شيء */
     public static function refusal(Order $order): ?string
     {
+        /*
+         * وطلبٌ رُدّت منه قطعةُ بوتيكٍ بإشعارٍ قبل ورقتها لا يُلغى — ولو أُلغيت فاتورتُه بعد الإشعار:
+         * خُصم ما رُدّ من مستحقّ صاحبها وعاد السليمُ إلى الرفّ، فإلغاؤه يعكسهما ثانيةً (`BoutiquePartialReturns`).
+         */
+        if ($why = BoutiquePartialReturns::nettedRefusal($order)) {
+            return $why;
+        }
+
         $invoice = CustomerInvoice::where('business_id', $order->business_id)
             ->where('status', CustomerInvoice::ISSUED)
             ->whereHas('orders', fn ($q) => $q->whereKey($order->id))

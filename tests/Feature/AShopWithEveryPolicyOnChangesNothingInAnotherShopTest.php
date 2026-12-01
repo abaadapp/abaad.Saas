@@ -17,6 +17,7 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\AccountingPolicies;
+use App\Support\Boutiques;
 use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
@@ -245,7 +246,7 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
             $this->assertTrue(AccountingPolicies::on($busy[0]->id, $key), $key.' لم يُشغَّل للمتجر الآخر');
             $this->assertFalse(AccountingPolicies::on($first[0]->id, $key), $key.' شُغّل لمتجرٍ لم يشغّله');
         }
-        $this->sellInvoicePayAndNote($busy, $sold($busy), 'iso-sale');
+        [$busyInvoice] = $this->sellInvoicePayAndNote($busy, $sold($busy), 'iso-sale');
         // وتصحيحُ فاتورةٍ يدويّةٍ له بإشعارٍ مدين — والمولودةُ من طلبٍ يُصحَّح طلبُها لا هي
         $manual = CustomerInvoices::issue(CustomerInvoices::create($busy[0]->id, $busy[2], ['issued_at' => '2027-03-10'], [['description' => 'تنسيق قاعة', 'quantity' => 2, 'unit_price' => 40]], $busy[1]->id), $busy[1]->id)->fresh();
         $lines = array_map(fn (array $l) => [
@@ -260,6 +261,22 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
             'reason' => 'تصحيح الكمية', 'basis' => CustomerInvoiceRevision::ERROR, 'items' => $lines,
         ])->assertSessionHasNoErrors();
         $this->assertSame(1, DB::table('customer_debit_notes')->where('business_id', $busy[0]->id)->count(), 'لم يعمل المتجرُ الآخر بسياساته');
+
+        // وعلى فرعٍ يحمل السلسلةَ و#304: يُرجَع إلى الرفّ بالبنود قطعةُ بوتيكٍ قبل ورقتها فتُخصم منها، ثمّ تصدر ورقةُ تسويتها
+        $bagLine = collect(CustomerInvoiceEdits::state($busyInvoice->fresh())['lines'])->first(fn (array $l) => $l['description'] === 'حقيبة لمى' && $l['parent_key'] === null);
+        CustomerInvoices::creditNote($busyInvoice->fresh(), 0, 0, 'أعاد الفندق الحقيبة', $busy[1]->id, basis: CustomerCreditNote::RETURN,
+            returnLines: [['key' => $bagLine['key'], 'quantity' => 1, 'pieces' => [['due' => null, 'back' => 1]]]]);
+        // وحقيبةٌ أخرى تُباع نقدًا وتُسدَّد كاملةً — فللورقة ما تحمله
+        $this->actingAs($busy[1])->withSession(['current_branch' => $busy[3]->id])->postJson('/pos/checkout', [
+            'items' => [['id' => $busy[5]->id, 'name' => $busy[5]->name, 'qty' => 1, 'price' => 50.0]], 'payment_method' => 'نقدي', 'client_uuid' => 'iso-cash',
+        ])->assertOk();
+        Carbon::setTestNow('2027-04-02 09:00:00');
+        Boutiques::settle($busy[0], Boutique::where('business_id', $busy[0]->id)->sole(), '2027-03');
+        Carbon::setTestNow('2027-03-10 10:00:00');
+        $this->assertSame([1, 1], [
+            DB::table('boutique_return_nettings')->where('business_id', $busy[0]->id)->count(),
+            DB::table('boutique_settlements')->where('business_id', $busy[0]->id)->count(),
+        ], 'لم يُرجِع المتجرُ الآخرُ قطعتَه بالبنود أو لم تصدر ورقتُها');
 
         // وإطفاءُ كلِّ سياساته ثمّ تشغيلُها ثانيةً لا يعيد احتسابَ شيءٍ ممّا صدر — بالباب نفسِه،
         // فتُطفأ كلُّ سياسةٍ قبل أساسها وتُشغَّل بعده (التبعيّةُ تُسأل في الخادم)

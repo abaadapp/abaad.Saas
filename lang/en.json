@@ -6639,6 +6639,7 @@
     ":n مقاصّة رصيد على ورقة": ":n credit offsets against a sheet",
     ":n استلامًا عن مطالبة": ":n receipts against a claim",
     "«:name» موقوف — لا تُربط به أصنافٌ جديدة، وما رُبط به قبلُ يبقى. فعِّله من «تعديل» إن أردت ربطه.": "“:name” is deactivated — no new products can be linked to it, and what was linked before stays. Activate it from “Edit” if you want to link it.",
+    "حُذف هذا البوتيك قبل أن يصل حفظك — لم يُربط به شيء. اختر بوتيكًا آخر.": "This boutique was deleted before your save arrived — nothing was linked to it. Choose another boutique.",
     ":n ورقة تسوية، مسدَّدةً أو لا": ":n settlement sheets, paid or not",
     ":n قيدًا لقطعه في باقاتٍ أو إضافات": ":n records of its pieces in bundles or add-ons",
     ":n مرتجعًا أو مطالبة": ":n returns or claims",

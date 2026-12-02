@@ -44,6 +44,7 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
 
     /** من ينادي `lockShelves` — وحالتُه في هذا الملفّ */
     private const CALLERS = [
+        'app/Http/Controllers/Admin/BoutiqueController.php' => 'test_linking_goods_to_a_boutique_locks_their_shelves_before_the_boutique',
         'app/Support/BoutiqueDues.php' => 'test_a_piece_back_on_the_shelf_locks_its_shelf_before_the_shop',
         'app/Support/CustomerInvoices.php' => 'test_an_invoice_locks_its_shelves_before_it_writes_or_touches_the_shop',
         'app/Support/WhatsAppOrderCheckout.php' => 'test_a_whatsapp_invoice_locks_its_shelves_before_its_new_customer_and_the_shop',
@@ -159,6 +160,47 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $this->assertSame(100.0, (float) $piece->fresh()->quantity);
         $this->assertSame(round($payable - 7, 3), round(Ledger::balance((int) $this->shop->id, 'boutique_payable'), 3));
         $this->assertSame(0.0, round((float) BoutiqueComponentDue::whereIn('kind', [BoutiqueComponentDue::DUE, BoutiqueComponentDue::REVERSAL])->sum('amount'), 3));
+    }
+
+    /**
+     * وربطُ أصنافٍ ببوتيك من شاشته: يقفل رفوفَها أوّلًا ثمّ صفَّ البوتيك بالمشاركة ثمّ يكتب —
+     * ولا يمسّ المتجرَ قبل الرفّ. والفكُّ يقفل الرفوفَ ولا يسأل عن البوتيك.
+     */
+    public function test_linking_goods_to_a_boutique_locks_their_shelves_before_the_boutique(): void
+    {
+        $boutique = Boutique::create(['business_id' => $this->shop->id, 'name' => 'بوتيك ب', 'commission_rate' => 20, 'active' => true]);
+        $b = $this->product('ب', 1);
+        $a = $this->product('أ', 1);
+
+        [$shelf, $shop, $seen] = $this->order(fn () => $this->post(route('admin.boutiques.attach', $boutique->id), ['product_ids' => [$b->id, $a->id]])->assertSessionHasNoErrors());
+
+        $held = $write = null;
+        foreach ($seen as $i => $sql) {
+            if ($held === null && str_contains($sql, 'from "boutiques"')) {
+                $held = $i;
+            }
+            if ($write === null && str_starts_with($sql, 'update "products"')) {
+                $write = $i;
+            }
+        }
+        $this->assertNotNull($shelf, 'الربطُ لم يقفل رفوفَ أصنافه بـlockShelves');
+        $this->assertNotNull($held, 'الربطُ لم يُمسك صفَّ البوتيك في معاملته');
+        $this->assertNotNull($write, 'الضابط: الربطُ لم يكتب في معاملته');
+        $this->assertLessThan($held, $shelf, "الربطُ أمسك البوتيكَ قبل رفوف أصنافه:\n".implode("\n", $seen));
+        $this->assertLessThan($write, $held, "الربطُ كتب قبل أن يُمسك البوتيك:\n".implode("\n", $seen));
+        if ($shop !== null) {
+            $this->assertLessThan($shop, $shelf, 'الربطُ مسّ المتجرَ قبل الرفّ');
+        }
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            $this->assertStringContainsString('for share', $seen[$held], 'صفُّ البوتيك يُمسك بالمشاركة لا بالتعديل — فلا يردّ بيعًا يكتب إليه');
+        }
+        $this->assertSame([(int) $boutique->id, (int) $boutique->id], [(int) $a->fresh()->boutique_id, (int) $b->fresh()->boutique_id]);
+
+        // والفكُّ: رفوفٌ ولا سؤالَ عن البوتيك — بوتيكٌ حُذف يُفكّ عنه ما بقي بلا رفض
+        [$shelf, , $seen] = $this->order(fn () => $this->post(route('admin.boutiques.attach', $boutique->id), ['product_ids' => [$a->id], 'detach' => 1])->assertSessionHasNoErrors());
+        $this->assertNotNull($shelf, 'الفكُّ لم يقفل الرفّ');
+        $this->assertSame([], array_values(array_filter($seen, fn ($q) => str_contains($q, 'from "boutiques"'))), 'الفكُّ سأل عن البوتيك في معاملته');
+        $this->assertNull($a->fresh()->boutique_id);
     }
 
     /**

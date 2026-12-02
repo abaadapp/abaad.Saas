@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * بوتيكٌ له سجلٌّ ماليّ لا يُحذف نهائيًّا — ولو سُدِّد كلُّ ما له. يُؤرشَف بدلًا منه.
@@ -242,6 +243,64 @@ final class BoutiqueHistory
 
         $archived = Boutique::where('business_id', $businessId)->whereKey((int) $boutiqueId)->where('active', false)->first();
 
-        return $archived === null ? null : __('«:name» موقوف — لا تُربط به أصنافٌ جديدة، وما رُبط به قبلُ يبقى. فعِّله من «تعديل» إن أردت ربطه.', ['name' => $archived->name]);
+        return $archived === null ? null : self::archivedRefusal($archived);
+    }
+
+    private static function archivedRefusal(Boutique $archived): string
+    {
+        return __('«:name» موقوف — لا تُربط به أصنافٌ جديدة، وما رُبط به قبلُ يبقى. فعِّله من «تعديل» إن أردت ربطه.', ['name' => $archived->name]);
+    }
+
+    /**
+     * يمسك صفَّ البوتيك قبل أن يُربط به صنف — ويرفض ربطًا ببوتيكٍ حُذف أو أُرشف لحظتَها.
+     *
+     * ═══ لماذا ═══
+     *
+     * بابُ الربط يقرأ البوتيكَ ثمّ يكتب `products.boutique_id`. وحذفُ بوتيكٍ فارغٍ (`destroy`)
+     * قد يقع بين القراءة والكتابة: فتصل الكتابةُ إلى مفتاحٍ لم يبقَ، فتسقط بخطأ المفتاح
+     * الأجنبيّ صفحةَ خطأ (500). لم يُكتب شيء ولم يضع شيء، لكنّ التاجر لا يعرف ما جرى.
+     *
+     * فيُسأل الصفُّ هنا بقفل المشاركة (`FOR SHARE`) داخل معاملة الكتابة نفسها، قبل الكتابة:
+     *
+     *   - الحذفُ يقفل الصفَّ للتعديل (`FOR UPDATE`) فيتعارضان: من سبق انتظره الآخر.
+     *   - سبق الربطُ: يكتب ويُتمّ، ثمّ يصل الحذفُ فيرى الصنفَ المربوط فيُرفض برسالته (`refusal`).
+     *   - سبق الحذفُ: ينتظر الربطُ حتى يُتمّ الحذف، فلا يجد الصفّ فيُرفض برسالةٍ واضحة —
+     *     لا صفحةَ خطأ، ولا يُكتب شيء، ويبقى الصنفُ بلا بوتيك.
+     *   - والأرشفةُ تعديلٌ للصفّ يتعارض مع المشاركة أيضًا: فبوتيكٌ أُرشف لحظتَها يُسأل عنه
+     *     بعد قفله، فيُرفض الربطُ الجديد به كما يُرفض قبلها (`newLinkRefusal`).
+     *
+     * ولا يتعارض مع البيع: البيعُ يكتب إلى البوتيك بمفتاحه (`KEY SHARE`)، والمشاركةُ لا تردّه.
+     *
+     * ═══ العقد ═══
+     *
+     *   - داخل معاملة الكتابة — قفلٌ خارجها يُفكّ لحظةَ أخذه.
+     *   - قبل الكتابة، وبعد قفل رفوف الأصناف القائمة التي ستُكتب (`StockLedger::lockShelves`):
+     *     الترتيبُ الواحد، الرفوفُ أوّلًا. ويحرسه `TheShelvesAreLockedBeforeTheShopTest`.
+     *
+     * `$keep` بوتيكُ الصنف اليوم: حفظُ بطاقته بلا تغييرٍ ليس ربطًا جديدًا ببوتيكٍ مؤرشَف.
+     *
+     * @throws ValidationException
+     */
+    public static function holdForLink(int $businessId, mixed $boutiqueId, string $field, ?int $keep = null): void
+    {
+        if (DB::transactionLevel() === 0) {
+            throw new \LogicException('ربطُ صنفٍ ببوتيك يُمسك صفَّه داخل معاملة الكتابة، أو لا يُمسكه.');
+        }
+
+        if ($boutiqueId === null || $boutiqueId === '') {
+            return;
+        }
+
+        $held = Boutique::where('business_id', $businessId)->whereKey((int) $boutiqueId)->sharedLock()->first(['id', 'name', 'active']);
+
+        if ($held === null) {
+            throw ValidationException::withMessages([
+                $field => __('حُذف هذا البوتيك قبل أن يصل حفظك — لم يُربط به شيء. اختر بوتيكًا آخر.'),
+            ]);
+        }
+
+        if ((int) $held->id !== $keep && ! $held->active) {
+            throw ValidationException::withMessages([$field => self::archivedRefusal($held)]);
+        }
     }
 }

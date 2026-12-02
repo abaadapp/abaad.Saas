@@ -10,6 +10,7 @@ use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceItem;
 use App\Models\CustomerInvoiceRevision;
 use App\Models\CustomerPaymentLink;
+use App\Models\FinancialCorrection;
 use App\Models\PointTransaction;
 use App\Models\Product;
 use App\Models\User;
@@ -432,7 +433,7 @@ final class CustomerInvoiceEdits
      * @param  array<string, mixed>  $input  ما مرّ من `rules()`
      * @return array<string, mixed>
      */
-    public static function plan(CustomerInvoice $invoice, array $input, ?User $user): array
+    public static function plan(CustomerInvoice $invoice, array $input, ?User $user, ?FinancialCorrection $approving = null): array
     {
         if ($invoice->status === CustomerInvoice::CANCELLED) {
             throw new RuntimeException(__('الفاتورة ملغاة — لا تُعدَّل.'));
@@ -453,7 +454,8 @@ final class CustomerInvoiceEdits
             $plan['blockers'] = [$off, ...$plan['blockers']];
         }
 
-        return $plan;
+        // والاعتمادُ الثنائيّ حين يُشعله صاحبُ النشاط ويمسّ التصحيحُ المال (`FinancialCorrections`)
+        return FinancialCorrections::gate($invoice, $plan, $user, $approving);
     }
 
     /**
@@ -465,12 +467,12 @@ final class CustomerInvoiceEdits
      * @throws ValidationException سببٌ أو أساسٌ ناقص
      * @throws RuntimeException ما يمنع التعديل، بسببه
      */
-    public static function apply(CustomerInvoice $invoice, array $input, User $user): CustomerInvoiceRevision
+    public static function apply(CustomerInvoice $invoice, array $input, User $user, ?FinancialCorrection $approving = null): CustomerInvoiceRevision
     {
         $bid = (int) $invoice->business_id;
         $token = (string) $input['edit_token'];
 
-        return DB::transaction(function () use ($invoice, $input, $user, $bid, $token) {
+        return DB::transaction(function () use ($invoice, $input, $user, $bid, $token, $approving) {
             /*
              * والقفلُ قبل كلّ قراءة: موظّفان يحفظان الورقةَ نفسَها في اللحظة
              * نفسِها — الثاني ينتظر، ثمّ يجد العدّادَ قد تقدّم فيُردّ ولا يُصدر
@@ -494,11 +496,16 @@ final class CustomerInvoiceEdits
                 return $twin;
             }
 
+            // والنموذجُ نفسُه أُرسل للاعتماد من قبل: الطلبُ الأوّل هو الجواب (`FinancialCorrections::request`)
+            if ($approving === null && FinancialCorrection::where('business_id', $bid)->where('edit_token', $token)->exists()) {
+                throw new NeedsApproval(__('هذا التصحيح يحتاج اعتماد شخص ثانٍ — أُرسل للاعتماد ولم يُنفَّذ بعد.'));
+            }
+
             if ((int) $locked->revision !== (int) $input['expected_revision']) {
                 throw new RuntimeException(__('عُدّلت هذه الفاتورة بعد أن فتحتها (التعديل :n) — افتحها من جديد لترى ما تغيّر، ثمّ أعد تعديلك.', ['n' => (int) $locked->revision]));
             }
 
-            $plan = self::plan($locked, $input, $user);
+            $plan = self::plan($locked, $input, $user, $approving);
 
             if ($plan['missing_actions'] !== []) {
                 throw new AuthorizationException(__('لا تملك صلاحية هذا التعديل: :a', [
@@ -512,6 +519,17 @@ final class CustomerInvoiceEdits
 
             if (! $plan['changed']) {
                 throw new RuntimeException(__('لم يتغيّر شيء في الفاتورة.'));
+            }
+
+            /*
+             * والاعتمادُ الثنائيّ مُشعل والتصحيحُ يمسّ المال: لا يُكتب شيءٌ هنا.
+             *
+             * يُردّ قبل أوّل كتابة — والمتحكّمُ يحوّله طلبًا ينتظر غيرَ صاحبه
+             * (`FinancialCorrections::request`). ولا يُنفَّذ إلّا من `approve`،
+             * وهي تمرّر طلبَها المقفل هنا. فطلبٌ مباشرٌ إلى هذا الباب لا يتجاوزه.
+             */
+            if ($plan['approval']['required'] && ($approving === null || (int) $approving->customer_invoice_id !== (int) $locked->id)) {
+                throw new NeedsApproval(__('هذا التصحيح يحتاج اعتماد شخص ثانٍ — أُرسل للاعتماد ولم يُنفَّذ بعد.'));
             }
 
             $reason = trim((string) ($input['reason'] ?? ''));
@@ -550,7 +568,7 @@ final class CustomerInvoiceEdits
      * @throws AuthorizationException ما لا يملكه
      * @throws RuntimeException ما يمنعه، بسببه
      */
-    public static function replace(CustomerInvoice $invoice, Customer $customer, string $reason, User $user): CustomerInvoice
+    public static function replace(CustomerInvoice $invoice, Customer $customer, string $reason, User $user, ?FinancialCorrection $approving = null): CustomerInvoice
     {
         if (! self::on((int) $invoice->business_id)) {
             throw new RuntimeException(self::offReason((int) $invoice->business_id));
@@ -558,23 +576,14 @@ final class CustomerInvoiceEdits
 
         $bid = (int) $invoice->business_id;
 
-        $actions = [Permissions::CUSTOMER_INVOICE_CANCEL, Permissions::CUSTOMER_INVOICE_EDIT_ISSUED];
-        if ($invoice->status === CustomerInvoice::ISSUED && self::prior($invoice)) {
-            $actions[] = Permissions::CUSTOMER_INVOICE_CORRECT_PERIOD;
-        }
-
-        foreach ($actions as $action) {
-            if (! $user->may($action)) {
-                throw new AuthorizationException(__('لا تملك صلاحية هذا التعديل: :a', ['a' => Permissions::actionLabels()[$action] ?? $action]));
-            }
-        }
+        self::assertMayReplace($invoice, $user);
 
         $reason = trim($reason);
         if ($reason === '') {
             throw ValidationException::withMessages(['reason' => __('اكتب سبب استبدال الفاتورة — يُكتب على إلغائها.')]);
         }
 
-        return DB::transaction(function () use ($invoice, $customer, $reason, $user, $bid) {
+        return DB::transaction(function () use ($invoice, $customer, $reason, $user, $bid, $approving) {
             // المتجرُ قبل الورقة — كما في `apply`
             Business::whereKey($bid)->lockForUpdate()->first();
 
@@ -587,27 +596,20 @@ final class CustomerInvoiceEdits
             $locked = CustomerInvoice::where('business_id', $bid)->lockForUpdate()->findOrFail($invoice->id);
             $locked->loadMissing('items', 'orders', 'preparation');
 
-            if ($locked->status !== CustomerInvoice::ISSUED) {
-                throw new RuntimeException(__('الاستبدال لفاتورةٍ صادرة — والمسودّةُ يُغيَّر عميلُها من «تعديل الفاتورة».'));
-            }
-            if ((int) $customer->business_id !== $bid) {
-                throw ValidationException::withMessages(['customer_id' => __('هذا العميل ليس من عملاء متجرك.')]);
-            }
-            if ((int) $customer->id === (int) $locked->customer_id) {
-                throw ValidationException::withMessages(['customer_id' => __('هذا عميل الفاتورة نفسه — اختر العميل الصحيح.')]);
+            /*
+             * والاستبدالُ يلغي الفاتورةَ ويعكس قيدَها — مع الاعتماد الثنائيّ ينتظر
+             * غيرَ صاحبه. ويُسأل أوّلًا: الطلبُ (`FinancialCorrections::requestReplace`)
+             * يجد نموذجَه المرسَلَ مرّتين ويسأل ما يمنع بنفسه.
+             */
+            if (FinancialCorrections::required($bid) && ($approving === null || (int) $approving->customer_invoice_id !== (int) $locked->id)) {
+                throw new NeedsApproval(__('هذا الاستبدال يحتاج اعتماد شخص ثانٍ — أُرسل للاعتماد ولم يُنفَّذ بعد.'));
             }
 
-            $why = self::periodRefusal($locked) ?? match (true) {
-                $locked->orders->isNotEmpty() => __('هذه الفاتورة مولودة من طلب — يُصحَّح الطلب نفسه.'),
-                $locked->paidTotal() > 0 || $locked->allocations()->exists() => __('قُبض من هذه الفاتورة مال باسم عميلها — لا تُستبدل. أصدر إشعارًا دائنًا لعميلها، ثم فاتورة جديدة للعميل الصحيح.'),
-                $locked->creditNotes()->exists() || $locked->debitNotes()->exists() => __('على الفاتورة إشعارات تصحيح — لا تُستبدل. أصدر إشعارًا دائنًا بالباقي، ثم فاتورة جديدة للعميل الصحيح.'),
-                CustomerPaymentLink::where('business_id', $bid)->where('customer_invoice_id', $locked->id)->exists() => __('للفاتورة روابط دفع باسم عميلها — ألغها أوّلًا، أو أصدر إشعارًا دائنًا ثم فاتورة جديدة.'),
-                PointTransaction::where('customer_invoice_id', $locked->id)->exists() => __('للفاتورة نقاط ولاء باسم عميلها — لا تُستبدل.'),
-                $locked->preparation !== null => __('على الفاتورة طلب تجهيز — ألغه أوّلًا من صفحتها، فلا يُجهَّز لعميلٍ غير عميلها.'),
-                default => null,
-            };
+            if (FinancialCorrections::pendingFor($locked, $approving)) {
+                throw new RuntimeException(__('على هذه الفاتورة طلب تصحيح مالي بانتظار الاعتماد — يُعتمد أو يُرفض أو يُسحب أولًا.'));
+            }
 
-            if ($why !== null) {
+            if (($why = self::replaceRefusal($locked, $customer)) !== null) {
                 throw new RuntimeException($why);
             }
 
@@ -650,6 +652,58 @@ final class CustomerInvoiceEdits
 
             return $draft;
         });
+    }
+
+    /**
+     * من يستبدل الفاتورة: يملك إلغاءَها وتصحيحَ الصادرة — وتصحيحَ الفترة لفاتورةٍ من فترةٍ سابقة.
+     *
+     * @throws AuthorizationException
+     */
+    public static function assertMayReplace(CustomerInvoice $invoice, User $user): void
+    {
+        $actions = [Permissions::CUSTOMER_INVOICE_CANCEL, Permissions::CUSTOMER_INVOICE_EDIT_ISSUED];
+        if ($invoice->status === CustomerInvoice::ISSUED && self::prior($invoice)) {
+            $actions[] = Permissions::CUSTOMER_INVOICE_CORRECT_PERIOD;
+        }
+
+        foreach ($actions as $action) {
+            if (! $user->may($action)) {
+                throw new AuthorizationException(__('لا تملك صلاحية هذا التعديل: :a', ['a' => Permissions::actionLabels()[$action] ?? $action]));
+            }
+        }
+    }
+
+    /**
+     * ما يمنع استبدالَ هذه الفاتورة بهذا العميل — يُسأل تحت قفلها، عند الطلب وعند التنفيذ.
+     *
+     * @throws ValidationException عميلٌ ليس من المتجر، أو هو عميلُها نفسُه
+     */
+    public static function replaceRefusal(CustomerInvoice $locked, Customer $customer): ?string
+    {
+        $bid = (int) $locked->business_id;
+        $locked->loadMissing('items', 'orders', 'preparation');
+
+        if ($locked->status !== CustomerInvoice::ISSUED) {
+            return __('الاستبدال لفاتورةٍ صادرة — والمسودّةُ يُغيَّر عميلُها من «تعديل الفاتورة».');
+        }
+        if ((int) $customer->business_id !== $bid) {
+            throw ValidationException::withMessages(['customer_id' => __('هذا العميل ليس من عملاء متجرك.')]);
+        }
+        if ((int) $customer->id === (int) $locked->customer_id) {
+            throw ValidationException::withMessages(['customer_id' => __('هذا عميل الفاتورة نفسه — اختر العميل الصحيح.')]);
+        }
+
+        $why = self::periodRefusal($locked) ?? match (true) {
+            $locked->orders->isNotEmpty() => __('هذه الفاتورة مولودة من طلب — يُصحَّح الطلب نفسه.'),
+            $locked->paidTotal() > 0 || $locked->allocations()->exists() => __('قُبض من هذه الفاتورة مال باسم عميلها — لا تُستبدل. أصدر إشعارًا دائنًا لعميلها، ثم فاتورة جديدة للعميل الصحيح.'),
+            $locked->creditNotes()->exists() || $locked->debitNotes()->exists() => __('على الفاتورة إشعارات تصحيح — لا تُستبدل. أصدر إشعارًا دائنًا بالباقي، ثم فاتورة جديدة للعميل الصحيح.'),
+            CustomerPaymentLink::where('business_id', $bid)->where('customer_invoice_id', $locked->id)->exists() => __('للفاتورة روابط دفع باسم عميلها — ألغها أوّلًا، أو أصدر إشعارًا دائنًا ثم فاتورة جديدة.'),
+            PointTransaction::where('customer_invoice_id', $locked->id)->exists() => __('للفاتورة نقاط ولاء باسم عميلها — لا تُستبدل.'),
+            $locked->preparation !== null => __('على الفاتورة طلب تجهيز — ألغه أوّلًا من صفحتها، فلا يُجهَّز لعميلٍ غير عميلها.'),
+            default => null,
+        };
+
+        return $why;
     }
 
     /** فاتورةُ فترةٍ سابقة: قبل هذا الشهر، أو في دفاترَ أُقفلت — يُصحَّح مالُها ويُستبدل بصلاحيته */
@@ -1064,6 +1118,12 @@ final class CustomerInvoiceEdits
         $bid = (int) $invoice->business_id;
         $current = collect($state['lines'])->keyBy('key');
         $rates = $current->pluck('tax_rate')->map(fn ($r) => round((float) $r, 3))->unique()->values();
+        /*
+         * وبندٌ رُدّ منه شيءٌ بإرجاعٍ سمّى بنودَه (`CustomerInvoices::returnLines`) لا يُصحَّح
+         * بعده: المُرجَعُ حُسب من كمّيّته وسعره المحفوظين، وتصحيحُهما يُعيد حسابَ ما رُدّ أو
+         * يردّه مرّتين — مالًا ونقاطًا.
+         */
+        $returned = CustomerInvoices::returnedQuantities($invoice);
         $proposed = [];
         $blockers = [];
         $seen = [];
@@ -1088,6 +1148,10 @@ final class CustomerInvoiceEdits
                     $next['unit_price'] = round((float) $line['unit_price'], 3);
                 }
                 [$next['discount'], $next['loyalty_discount']] = self::pointsShareFollows($was, $next, (float) ($line['discount'] ?? 0));
+
+                if (($returned[$key] ?? 0) > 0 && self::lineDiffers($was, $next)) {
+                    $blockers[] = __('رُدّ من البند «:d» بإشعار إرجاع — لا يُصحَّح بعد إرجاعه.', ['d' => $was['description']]);
+                }
 
                 if (filled($line['description'] ?? null) && trim((string) $line['description']) !== (string) $was['description']) {
                     $blockers[] = __('وصف البند «:d» من بيانات الفاتورة المطبوعة — لا يتغيّر بعد الإصدار. احذف البند وأضف الصحيح، فيصدر بهما مستندا التصحيح.', ['d' => $was['description']]);
@@ -1161,6 +1225,11 @@ final class CustomerInvoiceEdits
         $removed = $current->keys()->reject(fn ($k) => isset($seen[$k]))->values()->all();
         if ($removed !== []) {
             $quantities = true;
+        }
+        foreach ($removed as $key) {
+            if (($returned[$key] ?? 0) > 0) {
+                $blockers[] = __('رُدّ من البند «:d» بإشعار إرجاع — لا يُصحَّح بعد إرجاعه.', ['d' => $current->get($key)['description']]);
+            }
         }
 
         // إضافةٌ مدفوعةٌ بلا صنفها — أو صنفٌ حُذف وبقيت إضافتُه

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * إشعارُ دائن — يُنقص الذمّة ولا يُعيد كتابة الفاتورة.
@@ -29,6 +30,11 @@ class CustomerCreditNote extends Model
 
     public const BASES = [self::ERROR, self::RETURN, self::DISCOUNT];
 
+    /** كيف حرّك الإشعارُ نقاطَ الولاء (`points_rule`، #292): بحصّة بنوده، أو لا شيء لمبلغٍ بلا بنود */
+    public const POINTS_BY_LINES = 'lines';
+
+    public const POINTS_NONE = 'none';
+
     public const BASIS_LABELS = [
         self::ERROR => 'تصحيح خطأ في المبلغ',
         self::RETURN => 'إرجاع أو إلغاء توريد',
@@ -43,6 +49,12 @@ class CustomerCreditNote extends Model
     public function invoice(): BelongsTo
     {
         return $this->belongsTo(CustomerInvoice::class, 'customer_invoice_id');
+    }
+
+    /** الطلبُ الذي سُمّي هذا الإشعارُ عنه — إن سُمّي (`CreditNoteOrders`) */
+    public function orderLink(): HasOne
+    {
+        return $this->hasOne(CustomerCreditNoteOrder::class, 'customer_credit_note_id');
     }
 
     public function revision(): BelongsTo

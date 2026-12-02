@@ -8,6 +8,7 @@ use App\Models\BoutiqueComponentDue;
 use App\Models\Branch;
 use App\Models\BranchStock;
 use App\Models\Business;
+use App\Models\Coupon;
 use App\Models\Currency;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
@@ -52,6 +53,7 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         'app/Support/BoutiqueDues.php' => 'test_a_piece_back_on_the_shelf_locks_its_shelf_before_the_shop',
         'app/Support/BranchTransfers.php' => 'test_a_transfer_carried_out_at_once_locks_its_shelves_before_it_numbers_under_the_shop',
         'app/Support/CustomerInvoices.php' => 'test_an_invoice_locks_its_shelves_before_it_writes_or_touches_the_shop',
+        'app/Support/OrderCorrection.php' => 'test_a_cancel_locks_every_shelf_it_returns_to_then_its_coupon_then_the_shop_before_it_writes',
         'app/Support/SaleLines.php' => 'test_a_till_a_website_and_a_corrected_line_lock_what_they_sell_and_what_it_consumes_at_once_before_the_shop',
         'app/Support/WhatsAppOrderCheckout.php' => 'test_a_whatsapp_invoice_locks_its_shelves_before_its_new_customer_and_the_shop',
     ];
@@ -353,6 +355,51 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         // وطلبٌ يُعتمد لاحقًا لا يقفل رفًّا الآن
         [$shelf] = $this->order(fn () => $carry(false));
         $this->assertNull($shelf, 'طلبُ تحويلٍ لا يُنفَّذ الآن قفل رفًّا لا يمسّه');
+    }
+
+    /**
+     * وإلغاءُ طلبٍ يردّ إلى الرفّ: يقفل كلَّ رفٍّ سيردّ إليه بنداءٍ واحد — الصنفَ ومكوّنَ وصفته،
+     * لا بترتيب البنود — ثمّ كوبونَه، ثمّ المتجر، قبل أوّل حركةٍ يكتبها. والمالُ والرفُّ كما كانا.
+     */
+    public function test_a_cancel_locks_every_shelf_it_returns_to_then_its_coupon_then_the_shop_before_it_writes(): void
+    {
+        $rose = $this->product('وردة', 2);
+        $vase = $this->product('مزهريّة', 10);
+        $ribbon = $this->product('شريط', 1);
+        $bouquet = $this->product('باقة', 15);
+        RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $bouquet->id, 'component_product_id' => $ribbon->id, 'quantity' => 1, 'wastage_percent' => 0]);
+        Coupon::create(['business_id' => $this->shop->id, 'code' => 'SAVE1', 'type' => 'مبلغ', 'value' => 1, 'min_order' => 0, 'active' => true, 'used_count' => 0]);
+        $branch = Branch::where('business_id', $this->shop->id)->firstOrFail();
+        // البنودُ بعكس الأرقام: الباقةُ ثمّ المزهريّةُ ثمّ الوردة
+        $this->withSession(['current_branch' => $branch->id])->postJson('/pos/checkout', [
+            'items' => array_map(fn (Product $p) => ['id' => $p->id, 'name' => $p->name, 'qty' => 1, 'price' => (float) $p->price], [$bouquet, $vase, $rose]),
+            'payment_method' => 'نقدي', 'client_uuid' => 'to-cancel', 'coupon_code' => 'SAVE1',
+        ])->assertOk();
+        $order = Order::where('business_id', $this->shop->id)->firstOrFail();
+
+        [$shelf, , $seen] = $this->order(fn () => OrderCorrection::cancel($order->fresh(), 'إلغاء'));
+        $write = $this->firstWrite($seen);
+        $pg = DB::connection()->getDriverName() === 'pgsql';
+        $coupon = $locked = null;
+        foreach ($seen as $i => $sql) {
+            if ($coupon === null && str_contains($sql, 'from "coupons"') && (! $pg || str_contains($sql, 'for update'))) {
+                $coupon = $i;
+            }
+            if ($locked === null && str_contains($sql, 'from "businesses"') && (! $pg || str_contains($sql, 'for update'))) {
+                $locked = $i;
+            }
+        }
+
+        $this->assertNotNull($write, 'الضابط: الإلغاءُ لم يكتب شيئًا');
+        $this->assertNotNull($shelf, 'الإلغاءُ لم يقفل رفوفَه بـlockShelves');
+        // الأصنافُ الأربعة في النداء الأوّل: الوردةُ والمزهريّةُ والباقةُ ومكوّنُها
+        $this->assertStringContainsString('in (?, ?, ?, ?)', $seen[$shelf], 'النداءُ الأوّل لم يقفل كلَّ رفٍّ سيردّ إليه:'."\n".$seen[$shelf]);
+        $this->assertNotNull($coupon, 'الإلغاءُ لم يقفل كوبونَه');
+        $this->assertNotNull($locked, 'الإلغاءُ لم يقفل المتجر');
+        $this->assertTrue($shelf < $coupon && $coupon < $locked && $locked < $write, "ترتيبُ الإلغاء ليس الرفوفَ ثمّ الكوبونَ ثمّ المتجرَ ثمّ الكتابة:\n".implode("\n", array_slice($seen, 0, $write + 1)));
+        // والإلغاءُ كما كان: عاد كلُّ شيءٍ إلى رفّه ورُدّ استعمالُ الكوبون
+        $this->assertSame([100.0, 100.0, 100.0], [(float) $rose->fresh()->quantity, (float) $vase->fresh()->quantity, (float) $ribbon->fresh()->quantity]);
+        $this->assertSame(0, (int) Coupon::where('business_id', $this->shop->id)->value('used_count'));
     }
 
     /** وكلُّ من ينادي `lockShelves` في التطبيق له حالةٌ هنا — بابٌ جديدٌ يُناديه يُسأل عن ترتيبه */

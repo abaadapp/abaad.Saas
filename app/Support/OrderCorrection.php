@@ -1545,14 +1545,17 @@ class OrderCorrection
             throw new RuntimeException(__('ملاحظة المنتج أطول من :max حرفًا.', ['max' => NotesAndEdits::PRODUCT_NOTE_MAX]));
         }
 
-        $lines = (new SaleLines((int) $order->business_id))->priceItems([[
+        $sale = new SaleLines((int) $order->business_id);
+        $lines = $sale->priceItems([[
             'id' => $productId,
             'variant_id' => ! empty($wanted['variant_id']) ? (int) $wanted['variant_id'] : null,
             'qty' => $qty,
             'name' => '',
             'note' => $note === '' ? null : $note,
             'addons' => array_values(array_filter((array) ($wanted['addons'] ?? []), fn ($a) => (int) ($a['qty'] ?? 0) > 0)),
-        ]], lock: true, channel: $order->channel === SalesChannel::POS ? SaleLines::POS : null);
+        ]], channel: $order->channel === SalesChannel::POS ? SaleLines::POS : null);
+        // ورفوفُ البند كلُّها بنداءٍ واحد قبل أن يُخصم منها — ما يُباع وما يستهلكه (`SaleLines::lockShelves`)
+        $sale->lockShelves($lines);
 
         $line = $lines[0];
 

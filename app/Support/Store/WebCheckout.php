@@ -289,7 +289,11 @@ final class WebCheckout
          * الدفع (`toCard`)، والمالُ قُبض. وردُّ الطلب هنا يتركه بلا طلب —
          * كما لا يردّه إغلاقُ الاستقبال (`accepts`). والرفُّ يُفحص كما كان.
          */
-        $lines = $sale->priceItems($items, $lock, $settling ? SaleLines::SETTLING : SaleLines::WEBSITE);
+        $lines = $sale->priceItems($items, $settling ? SaleLines::SETTLING : SaleLines::WEBSITE);
+        if ($lock) {
+            // رفوفُ السلّة كلُّها بنداءٍ واحد قبل المتجر — ما يُباع وما يستهلكه معًا (`SaleLines::lockShelves`)
+            $sale->lockShelves($lines);
+        }
         self::assertPublished($bid, $lines, $settling, $fromWhatsApp);
 
         /*

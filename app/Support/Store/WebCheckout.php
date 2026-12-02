@@ -34,6 +34,7 @@ use App\Support\StockLedger;
 use App\Support\Vat;
 use App\Support\Website\Shelf;
 use App\Support\WhatsAppPhone;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -911,8 +912,11 @@ final class WebCheckout
                 'occurred_at' => $order->ordered_at ?? now(),
             ]);
 
+            // والتزاحمُ يمضي كما هو — أبطل المعاملةَ كلَّها (انظر `PosController::completeSale`)
             try {
                 Books::recordSale($order);
+            } catch (DeadlockException $e) {
+                throw $e;
             } catch (\Throwable $e) {
                 Activity::log('updated', 'تعذّر ترحيل قيد البيع '.$order->number.': '.$e->getMessage(), [
                     'business_id' => $bid, 'subject_id' => $order->id, 'subject_type' => 'order',

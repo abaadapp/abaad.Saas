@@ -55,6 +55,7 @@ use App\Support\TillRedemption;
 use App\Support\TotalChanged;
 use App\Support\Vat;
 use App\Support\WhatsAppEvent;
+use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -991,9 +992,16 @@ class PosController extends Controller
              * حسابٌ أُغلق أو صار له فرعٌ تحته — تجعل `Ledger::post` ترفض،
              * ولو رُبط بها البيع لتوقّف الصندوق عن العمل والزبون واقف. فيُقيَّد
              * الإخفاق في السجلّ باسمه ليُستدرَك بأمر finance:post-missing-sales.
+             *
+             * إلّا التزاحم (جمودٌ، أو مهلةُ قفل): ليس رفضًا من الشجرة بل معاملةٌ
+             * أبطلتها قاعدةُ البيانات كلَّها — والقيدُ لا يُرجَع إلى نقطة حفظه فيه
+             * (`DeadlockException`)، فكلُّ سطرٍ بعده يُردّ بـ«المعاملة ملغاة»
+             * (25P02) ويُخفي السبب. فيمضي كما هو، وتسقط البيعةُ كلُّها بسببها.
              */
             try {
                 Books::recordSale($order);
+            } catch (DeadlockException $e) {
+                throw $e;
             } catch (\Throwable $e) {
                 Activity::log('updated', 'تعذّر ترحيل قيد البيع '.$order->number.': '.$e->getMessage(), [
                     'subject_id' => $order->id, 'subject_type' => 'order',

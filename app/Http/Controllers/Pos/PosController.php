@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pos;
 
+use App\Exceptions\LedgerRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PdfController;
 use App\Mail\NewOrderMail;
@@ -55,7 +56,6 @@ use App\Support\TillRedemption;
 use App\Support\TotalChanged;
 use App\Support\Vat;
 use App\Support\WhatsAppEvent;
-use Illuminate\Database\DeadlockException;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -993,16 +993,17 @@ class PosController extends Controller
              * ولو رُبط بها البيع لتوقّف الصندوق عن العمل والزبون واقف. فيُقيَّد
              * الإخفاق في السجلّ باسمه ليُستدرَك بأمر finance:post-missing-sales.
              *
-             * إلّا التزاحم (جمودٌ، أو مهلةُ قفل): ليس رفضًا من الشجرة بل معاملةٌ
-             * أبطلتها قاعدةُ البيانات كلَّها — والقيدُ لا يُرجَع إلى نقطة حفظه فيه
-             * (`DeadlockException`)، فكلُّ سطرٍ بعده يُردّ بـ«المعاملة ملغاة»
-             * (25P02) ويُخفي السبب. فيمضي كما هو، وتسقط البيعةُ كلُّها بسببها.
+             * ورفضُ الدفاتر وحده (`LedgerRefused`) — لا كلُّ خطأ. فما سواه يُسقط البيعة
+             * كلَّها بسببه، والطابورُ يعيد إرسالها بمفتاحها:
+             *   - التزاحم (جمود): القيدُ لا يُرجَع إلى نقطة حفظه فيه، فابتلاعُه يجعل كلَّ
+             *     سطرٍ بعده يُردّ بـ«المعاملة ملغاة» (25P02) ويُخفي السبب؛
+             *   - انقطاعُ الاتّصال: يُصفّر Laravel عدّادَ المعاملات، فيكتب سطرُ السجلّ
+             *     باتّصالٍ جديد ويُقال للكاشير «تمّت» عن بيعةٍ لم تُحفظ؛
+             *   - وعطبٌ في الكود: بيعةٌ بلا قيد لا يعلم بها أحد.
              */
             try {
                 Books::recordSale($order);
-            } catch (DeadlockException $e) {
-                throw $e;
-            } catch (\Throwable $e) {
+            } catch (LedgerRefused $e) {
                 Activity::log('updated', 'تعذّر ترحيل قيد البيع '.$order->number.': '.$e->getMessage(), [
                     'subject_id' => $order->id, 'subject_type' => 'order',
                 ]);

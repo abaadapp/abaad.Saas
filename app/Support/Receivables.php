@@ -86,13 +86,29 @@ final class Receivables
      */
     public static function orderBalances(int $businessId, ?int $customerId = null, ?int $branchId = null): float
     {
-        return round((float) Order::where('business_id', $businessId)
+        return round((float) self::orderBalanceQuery($businessId, $customerId, $branchId)->sum('balance_due'), 3);
+    }
+
+    /**
+     * الطلباتُ نفسُها التي يجمعها `orderBalances` — صفًّا صفًّا.
+     *
+     * يقرؤها «غير المحصّل» (`UncollectedList`) فيعرض ما يجمعه هذا الرقم، من
+     * الاستعلام نفسِه: لو كُتب الشرطُ مرّتين لافترق الصفُّ عن المجموع يومًا.
+     */
+    public static function orderBalanceRows(int $businessId, ?int $customerId = null, ?int $branchId = null): Collection
+    {
+        return self::orderBalanceQuery($businessId, $customerId, $branchId)
+            ->orderBy('ordered_at')->orderBy('id')->get();
+    }
+
+    private static function orderBalanceQuery(int $businessId, ?int $customerId, ?int $branchId)
+    {
+        return Order::where('business_id', $businessId)
             ->where('payment_status', '!=', 'غير مدفوع')
             ->where('status', '!=', Order::CANCELLED)
             ->where('balance_due', '>', 0)
             ->when($customerId !== null, fn ($q) => $q->where('customer_id', $customerId))
-            ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId))
-            ->sum('balance_due'), 3);
+            ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId));
     }
 
     /**
@@ -223,6 +239,23 @@ final class Receivables
             'invoices' => $open->count(),
             'customers' => $open->pluck('customer_id')->unique()->count(),
         ];
+    }
+
+    /**
+     * عمرُ دَينٍ واحد — مفتاحُ حدّه في `BUCKETS` بأيّام تأخّره، بالقاعدة التي يجمع بها `aging`.
+     *
+     * وما لا استحقاقَ له (طلبٌ لم يُفوتَر) تأخّرُه صفر: لم يُتّفق على موعد.
+     */
+    public static function bucketOf(int $daysOverdue): string
+    {
+        foreach (self::BUCKETS as $b) {
+            if (($b['from'] === null || $daysOverdue >= $b['from'])
+                && ($b['to'] === null || $daysOverdue <= $b['to'])) {
+                return $b['key'];
+            }
+        }
+
+        return self::BUCKETS[0]['key'];
     }
 
     /**

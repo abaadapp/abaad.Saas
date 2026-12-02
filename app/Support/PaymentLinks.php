@@ -13,7 +13,7 @@ use App\Support\Paymob\QuickLinkFailed;
 use App\Support\Store\Paymob;
 use App\Support\Store\PaymobSettings;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -793,8 +793,18 @@ final class PaymentLinks
 
                 return $payment;
             });
-        } catch (QueryException $e) {
-            // سبقَنا إشعارٌ بالعمليّة نفسِها إلى الفهرس الفريد — وهو نجاحٌ لا خطأ
+        } catch (UniqueConstraintViolationException $e) {
+            /*
+             * سبقَنا إشعارٌ بالعمليّة نفسِها إلى الفهرس الفريد — وهو نجاحٌ لا خطأ: العمليّةُ
+             * مسجَّلةٌ على رابط (هذا، أو رابطٍ دفعته العمليّةُ قبله فلا تدفع اثنين).
+             *
+             * والشاهدُ صفٌّ يحمل العمليّة، لا اسمُ الخطأ. وكان كلُّ خطأ قاعدةٍ يُقرأ «سُجّلت
+             * قبلُ» — تزاحمٌ، أو انقطاع، أو فهرسٌ آخر — فيُردّ على Paymob بنجاحٍ لا تعيد بعده،
+             * ويبقى المالُ عندها والرابطُ ينتظر، بلا تحصيلٍ ولا قيد. فما سوى ذلك يصعد بسببه.
+             */
+            if (! CustomerPaymentLink::where('provider_transaction_id', $transactionId)->exists()) {
+                throw $e;
+            }
             Log::info('paymob link: عمليّةٌ سُجّلت قبلُ', ['link' => $link->id]);
 
             return null;

@@ -3,6 +3,7 @@
 namespace Tests;
 
 use App\Models\Branch;
+use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 
 abstract class TestCase extends BaseTestCase
@@ -49,6 +50,48 @@ abstract class TestCase extends BaseTestCase
                 $c->billing_exempt = $c->owner_type === 'business';
             }
         });
+    }
+
+    /**
+     * ‏‏علامةُ «القاعدةُ مهاجَرة» لا تبقى على قاعدةٍ في الذاكرة لم يحفظ اتّصالَها أحد.
+     *
+     * `RefreshDatabaseState::$migrated` علامةٌ واحدةٌ للعمليّة كلّها، والقاعدةُ في
+     * الذاكرة (`:memory:`) تعيش ما عاش اتّصالُها. `RefreshDatabase` يهاجر ثمّ يحفظ
+     * الاتّصالَ ليُعيده لكلّ اختبارٍ بعده (`updateLocalCacheOfInMemoryDatabases`).
+     * أمّا `DatabaseTruncation` فإن سبق فهاجرَ على اتّصاله هو ورفع العلامة ولم يحفظ
+     * شيئًا (`truncateDatabaseTables`) — فيموت الاتّصالُ مع اختباره، ويجد كلُّ
+     * `RefreshDatabase` بعده العلامةَ مرفوعةً ولا اتّصالَ يُعيده: قاعدةٌ فارغة و«no
+     * such table». وملفّاتُ السباق كلُّها `DatabaseTruncation` تتخطّى SQLite — لكن
+     * بعد أن تعمل سماتُها، فالأثرُ باقٍ.
+     *
+     * فبعد أن تعمل سماتُ الاختبار: إن كانت القاعدةُ في الذاكرة ولا اتّصالَ محفوظًا لها
+     * نزلت العلامة — فيهاجر الاختبارُ التالي ويحفظ. ولا يتغيّر شيءٌ على PostgreSQL ولا
+     * على ملفّ: قاعدتُهما تبقى بعد الاتّصال والعلامةُ صادقة. ولا في الحزمة كاملةً على
+     * SQLite: أوّلُ ما يمسّ القاعدةَ فيها `RefreshDatabase` فالاتّصالُ محفوظٌ قبل أيّ
+     * تفريغ. السقوطُ كان حين يبدأ التشغيلُ بملفّ سباق — ملفٌّ وحده أو دفعةٌ أوّلُها هو.
+     *
+     * يحرسه `ATruncatingTestFirstLeavesTheNextTestADatabaseTest`.
+     *
+     * @return array<class-string, class-string>
+     */
+    protected function setUpTraits()
+    {
+        $uses = parent::setUpTraits();
+
+        if (static::anInMemoryMigrationNobodyKept()) {
+            RefreshDatabaseState::$migrated = false;
+        }
+
+        return $uses;
+    }
+
+    /** ‏‏القاعدةُ في الذاكرة ولم يحفظ اتّصالَها `RefreshDatabase` — فلا تصدق علامةُ الهجرة في الاختبار التالي */
+    protected static function anInMemoryMigrationNobodyKept(): bool
+    {
+        $name = config('database.default');
+
+        return config("database.connections.{$name}.database") === ':memory:'
+            && ! isset(RefreshDatabaseState::$inMemoryConnections[$name]);
     }
 
     /**

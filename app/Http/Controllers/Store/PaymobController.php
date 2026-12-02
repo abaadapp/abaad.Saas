@@ -4,13 +4,13 @@ namespace App\Http\Controllers\Store;
 
 use App\Http\Controllers\Controller;
 use App\Models\StorePaymentIntent;
+use App\Support\Contention;
 use App\Support\CouponLimits;
 use App\Support\PaymentLinks;
 use App\Support\Store\PaidIntents;
 use App\Support\Store\Paymob;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -215,24 +215,26 @@ class PaymobController extends Controller
      */
     private function settle(StorePaymentIntent $intent, string $transactionId): void
     {
-        try {
-            $claimed = DB::transaction(fn () => StorePaymentIntent::where('id', $intent->id)
-                ->whereNull('provider_transaction_id')
-                ->update([
-                    'provider_transaction_id' => $transactionId,
-                    'status' => StorePaymentIntent::PAID,
-                    'paid_at' => now(),
-                ]));
-        } catch (UniqueConstraintViolationException $e) {
-            /*
-             * سبقَنا إشعارٌ بالمعرّف نفسِه إلى نيّةٍ أخرى — وهو نجاحٌ لا خطأ، والشاهدُ صفُّها
-             * لا اسمُ الخطأ. وكان كلُّ خطأ قاعدةٍ يُقرأ كذلك، فيُردّ على Paymob بنجاحٍ لا تعيد
-             * بعده والدفعةُ لم تُثبت. فما سواه يصعد بسببه، وتعيده Paymob.
-             */
-            if (! StorePaymentIntent::where('provider_transaction_id', $transactionId)->exists()) {
-                throw $e;
-            }
+        $claimed = Contention::attemptOr(fn () => StorePaymentIntent::where('id', $intent->id)
+            ->whereNull('provider_transaction_id')
+            ->update([
+                'provider_transaction_id' => $transactionId,
+                'status' => StorePaymentIntent::PAID,
+                'paid_at' => now(),
+            ]), function (UniqueConstraintViolationException $e) use ($transactionId) {
+                /*
+                 * سبقَنا إشعارٌ بالمعرّف نفسِه إلى نيّةٍ أخرى — وهو نجاحٌ لا خطأ، والشاهدُ صفُّها
+                 * لا اسمُ الخطأ. وكان كلُّ خطأ قاعدةٍ يُقرأ كذلك، فيُردّ على Paymob بنجاحٍ لا تعيد
+                 * بعده والدفعةُ لم تُثبت. فما سواه يصعد بسببه، وتعيده Paymob.
+                 */
+                if (! StorePaymentIntent::where('provider_transaction_id', $transactionId)->exists()) {
+                    throw $e;
+                }
 
+                return null;
+            });
+
+        if ($claimed === null) {
             return;
         }
 

@@ -38,6 +38,7 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
             'customerPayment.create',
             'customerPayment.cancel',
             'paymentLink.create',
+            'receivables.uncollected.view',
         ],
     },
     {

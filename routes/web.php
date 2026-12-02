@@ -70,6 +70,7 @@ use App\Http\Controllers\Admin\SupplierController;
 use App\Http\Controllers\Admin\SupplierExportController;
 use App\Http\Controllers\Admin\TemplateController;
 use App\Http\Controllers\Admin\TrashController;
+use App\Http\Controllers\Admin\UncollectedController;
 use App\Http\Controllers\Admin\WasteAnalyticsController;
 use App\Http\Controllers\Admin\Website\BuilderController;
 use App\Http\Controllers\Admin\Website\DesignController;
@@ -1915,6 +1916,14 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
         ->whereNumber('id')->middleware('may:'.Permissions::PAYMOB_SETTLE)->name('finance.paymobSettlementItems.remove');
 
     Route::get('/finance/receivables', [ReceivablesController::class, 'index'])->name('finance.receivables');
+    /*
+     * «الطلبات والفواتير غير المحصّلة» — تبويبٌ بجوار الذمم، يُقرأ ولا يكتب.
+     *
+     * يسأل «المالية» من اسمه ثمّ فعلَه: لصاحب النشاط بدوره، ولا يرثه موظّفٌ بقسمٍ
+     * ولا بوظيفة — يُمنحه بالاسم (`Permissions::RECEIVABLES_UNCOLLECTED_VIEW`).
+     */
+    Route::get('/finance/uncollected', [UncollectedController::class, 'index'])
+        ->middleware('may:'.Permissions::RECEIVABLES_UNCOLLECTED_VIEW)->name('finance.uncollected');
     /*
      * و`finance.statement` مأخوذٌ لكشف الحساب البنكيّ — فاسمٌ آخر.
      *

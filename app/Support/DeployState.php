@@ -110,7 +110,7 @@ final class DeployState
 
         return collect($processes)
             ->filter(fn (array $p) => $p['pid'] !== $self && in_array(self::artisanCommand($p['argv']), $scheduled, true))
-            ->map(fn (array $p) => ['pid' => $p['pid'], 'command' => (string) self::artisanCommand($p['argv']), 'seconds' => max(0, time() - $p['started'])])
+            ->map(fn (array $p) => ['pid' => $p['pid'], 'command' => (string) self::artisanCommand($p['argv']), 'seconds' => max(0, self::now() - $p['started'])])
             ->sortBy('pid')->values()->all();
     }
 
@@ -223,7 +223,16 @@ final class DeployState
 
     private static function age(object $row): int
     {
-        return max(0, time() - (int) $row->reserved_at);
+        return max(0, self::now() - (int) $row->reserved_at);
+    }
+
+    /**
+     * الساعةُ التي تُحسب بها الأعمار — ساعةُ Laravel (`now()`)، لا `time()`:
+     * هي الساعةُ نفسُها على الخادم، والاختبارُ يثبّتها فلا تمرّ ثانيةٌ بين ما يزرعه وما يسأله.
+     */
+    private static function now(): int
+    {
+        return now()->getTimestamp();
     }
 
     private static function retryAfter(string $connection): int

@@ -123,7 +123,7 @@ class PageController extends Controller
 
         /*
          * كم بيع وهامشُه وحركاتُه — لا تُرسل لمن يفتح المنتجاتِ وحدها في متجرٍ يؤوي
-         * بوتيكات: صاحبُ بوتيكٍ أُعطي حسابًا لأصنافه لا يقرأ مبيعاتٍ ولا ربحًا
+         * بوتيكات: موظّفُ المتجر الذي مُنح المنتجاتِ لأصناف البوتيكات لا يقرأ مبيعاتٍ ولا ربحًا
          * (`BoutiqueAccess::hidesSales`). ومتجرٌ بلا بوتيكٍ لا يتغيّر عليه شيء.
          */
         $hidden = BoutiqueAccess::hidesSales(auth()->user(), Business::find(auth()->user()->business_id ?? Demo::bid()));
@@ -1221,6 +1221,8 @@ class PageController extends Controller
              * في الشهر مرّة — والقاعدةُ هنا قاعدةُ `activity` و`trash`
              * نفسُها: ما يُقرأ من القاعدة يُطلب بقسمه.
              */
+            // والسياساتُ المحاسبيّة الجديدة لمن يملك تبديلَها وحده — وإلّا قائمةٌ فارغة
+            'policies' => ['accountingPolicies' => \App\Support\AccountingPolicies::panel((int) Demo::bid(), $request->user())],
             'backup' => [
                 'archive' => BusinessArchiveController::panel(Demo::bid(), $request->user()),
                 // وآخرُ نسخةٍ على الخادم وتكرارُها — من القرص لا من القاعدة

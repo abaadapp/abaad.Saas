@@ -5,6 +5,7 @@ import { Card } from '@/Components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { Input } from '@/Components/ui/input';
 import { useTranslate } from '@/lib/i18n';
+import ArchivedBoutiqueBadge from '@/Components/ArchivedBoutiqueBadge';
 
 /**
  * قطعُ البوتيك في طلبٍ يُلغى — يُسأل عن كلّ قطعةٍ وكمّيّتها على حدة.
@@ -115,7 +116,7 @@ export function CancelWithPieces({ open, pieces, lines = [], onClose, onConfirm 
                         const a = answer[p.id] ?? { returned: 0, lost: 0 };
                         return (
                             <li key={p.id} className="rounded-[10px] border border-[var(--ui-border,#e8e8e8)] p-3" data-testid="cancel-piece">
-                                <p className="text-sm font-medium">{p.product} × {p.quantity} <span className="text-[#6b7280]">— {p.boutique}</span></p>
+                                <p className="text-sm font-medium">{p.product} × {p.quantity} <span className="text-[#6b7280]">— {p.boutique}</span> <ArchivedBoutiqueBadge name={p.boutique} /></p>
                                 <div className="mt-2 grid grid-cols-3 gap-2 text-[12px]">
                                     <label>{t('عادت')}
                                         <Input type="number" min="0" max={p.quantity} dir="ltr" value={String(a.returned)}
@@ -160,7 +161,7 @@ export function KeptPieces({ orderNumber, pieces }: { orderNumber: string; piece
                 {kept.map((p) => (
                     <li key={p.id} className="flex flex-wrap items-center justify-between gap-2">
                         <span>
-                            {p.product} × {p.quantity} — {p.boutique}
+                            {p.product} × {p.quantity} — {p.boutique} <ArchivedBoutiqueBadge name={p.boutique} />
                             <span className="text-[#6b7280]"> ({p.state === 'lost' ? t('لم تعد') : t('لم يُتحقَّق منها')})</span>
                         </span>
                         <span className="flex items-center gap-2">

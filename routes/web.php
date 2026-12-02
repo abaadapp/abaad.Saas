@@ -70,6 +70,7 @@ use App\Http\Controllers\Admin\SupplierController;
 use App\Http\Controllers\Admin\SupplierExportController;
 use App\Http\Controllers\Admin\TemplateController;
 use App\Http\Controllers\Admin\TrashController;
+use App\Http\Controllers\Admin\UncollectedController;
 use App\Http\Controllers\Admin\WasteAnalyticsController;
 use App\Http\Controllers\Admin\Website\BuilderController;
 use App\Http\Controllers\Admin\Website\DesignController;
@@ -1916,6 +1917,14 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
 
     Route::get('/finance/receivables', [ReceivablesController::class, 'index'])->name('finance.receivables');
     /*
+     * «الطلبات والفواتير غير المحصّلة» — تبويبٌ بجوار الذمم، يُقرأ ولا يكتب.
+     *
+     * يسأل «المالية» من اسمه ثمّ فعلَه: لصاحب النشاط بدوره، ولا يرثه موظّفٌ بقسمٍ
+     * ولا بوظيفة — يُمنحه بالاسم (`Permissions::RECEIVABLES_UNCOLLECTED_VIEW`).
+     */
+    Route::get('/finance/uncollected', [UncollectedController::class, 'index'])
+        ->middleware('may:'.Permissions::RECEIVABLES_UNCOLLECTED_VIEW)->name('finance.uncollected');
+    /*
      * و`finance.statement` مأخوذٌ لكشف الحساب البنكيّ — فاسمٌ آخر.
      *
      * اسمان لمسارين يجعل `route()` تُخرج عنوانَ أحدهما للآخر، ولا يُكتشف
@@ -2183,6 +2192,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::post('/settings', [App\Http\Controllers\Admin\SettingController::class, 'update'])->name('settings.update');
     // الشعار وحده: ملفٌّ يحتاج multipart، وخلطُه بنموذج الإعدادات يُرسل كل مقبضٍ نصًّا
     Route::post('/settings/logo', [App\Http\Controllers\Admin\SettingController::class, 'logo'])->name('settings.logo');
+    // والسياساتُ المحاسبيّة الجديدة: بابٌ واحدٌ لكلّ مفاتيحها، بالفعل والتأكيد (`AccountingPolicies`)
+    Route::post('/settings/accounting-policies', [App\Http\Controllers\Admin\AccountingPolicyController::class, 'update'])->name('settings.accountingPolicies.update');
 
     // المحذوفات — استعادة ما أذهبته ضغطة (انظر TrashController)
     /*

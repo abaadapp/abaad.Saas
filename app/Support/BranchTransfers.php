@@ -268,6 +268,19 @@ final class BranchTransfers
          * التحضير» لأنّ الضغطة الواحدة سقطت في آخرها.
          */
         return DB::transaction(function () use ($bid, $user, $requester, $from, $to, $lines, $responsible, $key, $data, $supplyRequestId, $preApproved) {
+            /*
+             * ورفوفُ أصنافه قبل المتجر — إن كان سيُخرجها الآن.
+             *
+             * `open` يقفل المتجرَ ليرقّم السند، ثمّ يُخرج الإرسالُ أصنافَه (`lockProducts`).
+             * والبيعُ يقفل رفوفَه ثمّ المتجر. فتحويلٌ يُنفَّذ لحظتَه وبيعٌ لصنفه معًا كان
+             * يمسك كلٌّ ما ينتظره الآخر، فتُسقط قاعدةُ البيانات البيعَ (40P01): «خطأ خادم»
+             * في الصندوق. انظر `AStockDoorAndATillSaleAtOnceBothFinishTest`. وطلبٌ لا يُنفَّذ
+             * الآن لا يمسّ رفًّا، فلا يقفله.
+             */
+            if (! empty($data['execute'])) {
+                StockLedger::lockShelves($bid, array_map(fn (array $l) => (int) $l['product']->id, $lines));
+            }
+
             $transfer = self::open($bid, $user, $requester, $from, $to, $lines, $responsible, $key, $data, $supplyRequestId, $preApproved);
 
             if (! empty($data['execute']) && $transfer->wasRecentlyCreated && $transfer->status === BranchTransfer::PENDING) {

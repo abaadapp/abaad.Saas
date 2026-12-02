@@ -8,12 +8,12 @@ use App\Models\Boutique;
 use App\Models\BoutiqueReturn;
 use App\Models\BoutiqueSettlement;
 use App\Models\Business;
-use App\Models\Expense;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Support\BoutiqueAccess;
 use App\Support\BoutiqueDues;
+use App\Support\BoutiqueHistory;
 use App\Support\BoutiqueReturns;
 use App\Support\BoutiqueSales;
 use App\Support\Boutiques;
@@ -233,8 +233,8 @@ class BoutiqueController extends Controller
     /*
      * ثلاثةُ أبوابٍ للقراءة وحدها. حارسُها ثلاثُ طبقات: المتجرُ يؤوي بوتيكات
      * (`shop`)، وصلاحيّةُ المنتجات على المسار (لتُفتح شاشةُ البوتيك أصلًا)،
-     * ثمّ إذنُ المال (`BoutiqueSales::mayRead`) — فمن مُنح المنتجاتِ ليُدخل
-     * أصناف بوتيك، أو صاحبُ بوتيكٍ أُعطي حسابًا ليرتّب قطعه، لا يقرأ عمولاتٍ
+     * ثمّ إذنُ المال (`BoutiqueSales::mayRead`) — فموظّفُ المتجر الذي مُنح المنتجاتِ
+     * ليُدخل أصنافَ البوتيكات ويرتّبها لا يقرأ عمولاتٍ
      * ولا مستحقّاتٍ ولا فواتير. وكلُّ استعلامٍ مقيَّدٌ بمتجر الجالس — والبوتيكُ
      * والفاتورةُ من متجرٍ آخر يُقرآن «لا شيء» (`filters` و`invoice`).
      */
@@ -325,10 +325,17 @@ class BoutiqueController extends Controller
     }
 
     /**
-     * يُحذف البوتيك — وتبقى أصنافُه على الرفّ وبيعاتُه في الدفتر.
+     * يُحذف البوتيك الذي لا سجلَّ له — وتبقى أصنافُه على الرفّ.
      *
      * فالبضاعةُ الموجودةُ فعلًا لا تُمحى بحذف صفٍّ إداريّ، والبيعةُ التي
      * وقعت تحمل اسمَه لقطةً فلا تفقد معناها.
+     *
+     * وبوتيكٌ له سجلٌّ ماليّ لا يُحذف — بيعٌ لم تحمله ورقة، أو ورقةٌ مسدَّدةٌ أو لا،
+     * أو قطعٌ في باقات، أو مرتجع (`BoutiqueHistory`). فحذفُه يمحو أوراقه بالمفتاح
+     * ويُضيّع ما له. والرسالةُ تقول السبب وتدلّ على الإيقاف بدلَه.
+     *
+     * ويُسأل تحت قفل أصنافه ثمّ المتجر (`BoutiqueHistory::destroy`): فلا يُقرأ السجلُّ
+     * فارغًا ثمّ يُكتب فيه قبل الحذف.
      */
     public function destroy(int $id)
     {
@@ -337,16 +344,11 @@ class BoutiqueController extends Controller
         $this->shop();
         $boutique = $this->find($id);
 
-        if (BoutiqueSettlement::where('boutique_id', $boutique->id)->whereHas('expense', fn ($q) => $q
-            ->where('status', '!=', Expense::PAID))->exists()) {
-            return back()->withErrors(['boutique' => __('عليه تسويةٌ لم تُسدَّد — سدّدها قبل حذفه.')]);
-        }
+        $refusal = BoutiqueHistory::destroy($boutique);
 
-        if (BoutiqueReturn::where('boutique_id', $boutique->id)->whereIn('status', BoutiqueReturn::OPEN)->exists()) {
-            return back()->withErrors(['boutique' => __('له مرتجعاتٌ لم تُحسم أو لم تُستردّ — أتمّها قبل حذفه.')]);
+        if ($refusal !== null) {
+            return back()->with('toast', ['msg' => $refusal, 'type' => 'danger'])->withErrors(['boutique' => $refusal]);
         }
-
-        $boutique->delete();
 
         return back()->with('toast', ['msg' => __('حُذف البوتيك — وبقيت أصنافه على الرفّ'), 'type' => 'success']);
     }
@@ -571,6 +573,11 @@ class BoutiqueController extends Controller
         ]);
 
         $detach = (bool) ($data['detach'] ?? false);
+
+        // وبوتيكٌ مؤرشَف لا تُربط به أصنافٌ جديدة — وفكُّ ما رُبط به مسموح (`BoutiqueHistory`)
+        if (! $detach && ! $boutique->active) {
+            return back()->withErrors(['product_ids' => BoutiqueHistory::newLinkRefusal((int) $business->id, $boutique->id)]);
+        }
 
         /*
          * ولا يُنقل صنفٌ من بوتيكٍ إلى بوتيكٍ في صمت.

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\LedgerRefused;
 use App\Models\ActivityLog;
 use App\Models\Branch;
 use App\Models\Business;
@@ -17,23 +18,27 @@ use App\Support\Store\WebCheckout;
 use Illuminate\Database\DeadlockException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use PDOException;
 use RuntimeException;
 use Tests\TestCase;
 use Throwable;
 
 /**
- * ═══ التزاحمُ وقتَ قيد البيعة يُسقطها بسببه — ولا يُبتلع كرفضٍ من الشجرة ═══
+ * ═══ رفضُ الدفاتر وحده يُمضي البيعةَ بلا قيدها — وكلُّ خطأٍ سواه يُسقطها بسببه ═══
  *
- * الصندوقُ والموقعُ يُمضيان البيعةَ إن رفضت الشجرةُ قيدَها (حسابٌ أُغلق…): يُقيَّد الإخفاقُ في
- * السجلّ ويُستدرَك بعدُ. والقيدُ معاملةٌ داخل معاملة البيعة: رفضٌ عاديّ يُرجَع إلى نقطة حفظه
- * وتبقى معاملةُ البيعة سليمة. أمّا التزاحم (جمودٌ، مهلةُ قفل) فلا يُرجَع إلى نقطة حفظه —
- * `DeadlockException` — لأنّ قاعدةَ البيانات أبطلت المعاملةَ كلَّها. فابتلاعُه يجعل كلَّ سطرٍ
- * بعده يُردّ بـ«المعاملة ملغاة» (25P02) فيُخفي السبب، وعلى SQLite يُمضي بيعةً بلا قيد.
+ * الصندوقُ والموقعُ يُمضيان البيعةَ إن ردّت الدفاترُ قيدَها (`LedgerRefused`: حسابٌ أُغلق، أو
+ * صار له فرع، أو فترةٌ مقفلة…): يُقيَّد الإخفاقُ في السجلّ ويُستدرَك بعدُ. وكان الالتقاطُ يأخذ
+ * كلَّ خطأ، فيمضي ما لا يجوز أن يمضي:
+ *   - التزاحم: القيدُ لا يُرجَع إلى نقطة حفظه فيه (`DeadlockException`)، فكلُّ سطرٍ بعده
+ *     يُردّ بـ«المعاملة ملغاة» (25P02) ويُخفي السبب؛ وعلى SQLite تمضي البيعةُ بلا قيد؛
+ *   - وعطبٌ في الكود: بيعةٌ بلا قيد لا يعلم بها أحد.
+ * وانقطاعُ الاتّصال في `ThePostingConnectionLostFailsTheSaleTest` (PostgreSQL وحدها).
  *
- * يُصنع الخطأُ في حدث إنشاء القيد بنصّ PostgreSQL نفسِه، فيمرّ بما يمرّ به جمودٌ حقيقيّ.
+ * والأخطاءُ تُصنع في حدث إنشاء القيد بنصوصها، فتمرّ بما يمرّ به الحقيقيّ. ورفضٌ حقيقيٌّ
+ * كذلك: حسابُ المبيعات مغلقٌ في الشجرة.
  */
-class AConflictWhilePostingASaleIsNotSwallowedTest extends TestCase
+class OnlyABooksRefusalLetsASaleThroughWithoutItsEntryTest extends TestCase
 {
     use RefreshDatabase;
 
@@ -65,7 +70,7 @@ class AConflictWhilePostingASaleIsNotSwallowedTest extends TestCase
         Currency::create(['business_id' => $this->shop->id, 'code' => 'OMR', 'name' => 'ريال', 'symbol' => 'ر.ع', 'rate' => 1, 'is_base' => true, 'active' => true]);
         Ledger::seedChart($this->shop->id);
         $this->branch = Branch::create(['business_id' => $this->shop->id, 'name' => 'الرئيسي']);
-        $this->owner = User::create(['business_id' => $this->shop->id, 'name' => 'المالك', 'email' => 'owner@posting-conflict.om', 'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط']);
+        $this->owner = User::create(['business_id' => $this->shop->id, 'name' => 'المالك', 'email' => 'owner@posting-refusal.om', 'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط']);
         MarketingSettings::save($this->shop->id, 'website', ['store_on' => '1', 'store_pay_cod' => '1', 'store_fulfil' => 'pickup']);
         Setting::create(['business_id' => $this->shop->id, 'key' => 'vat_enabled', 'value' => '0']);
         $this->rose = Product::create(['business_id' => $this->shop->id, 'name' => 'وردة', 'price' => 2, 'cost' => 1, 'quantity' => 10, 'tracks_stock' => true, 'active' => true, 'published' => true]);
@@ -111,23 +116,64 @@ class AConflictWhilePostingASaleIsNotSwallowedTest extends TestCase
         return ActivityLog::where('business_id', $this->shop->id)->where('description', 'like', self::NOT_POSTED)->count();
     }
 
-    public function test_a_conflict_while_posting_a_till_sale_fails_the_sale_with_its_cause(): void
+    private function closeTheSalesAccount(): void
     {
-        $this->postingFailsWith($this->deadlock());
-
-        $this->tillSale()->assertStatus(500);
-
-        $this->assertSame(0, $this->notPostedLogs(), 'ابتُلع التزاحمُ كأنّه رفضٌ من الشجرة');
+        DB::table('accounts')->where('business_id', $this->shop->id)->whereIn('system_key', ['sales', 'sales_website'])->update(['active' => false]);
     }
 
-    public function test_a_chart_refusal_while_posting_a_till_sale_still_lets_the_sale_through(): void
+    private function assertNotPostedAndNotLogged(): void
     {
-        $this->postingFailsWith(new RuntimeException('الحسابُ مغلق'));
+        $this->assertSame(0, $this->notPostedLogs(), 'ابتُلع الخطأُ كأنّه رفضٌ من الدفاتر');
+        $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->count());
+    }
+
+    public function test_a_closed_sales_account_lets_a_till_sale_through_and_logs_it(): void
+    {
+        $this->closeTheSalesAccount();
 
         $this->tillSale()->assertOk();
 
         $this->assertSame(1, $this->notPostedLogs());
         $this->assertSame(1, Order::where('business_id', $this->shop->id)->count());
+        $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->count());
+    }
+
+    public function test_a_books_refusal_while_posting_a_till_sale_lets_the_sale_through(): void
+    {
+        $this->postingFailsWith(new LedgerRefused('الحسابُ مغلق'));
+
+        $this->tillSale()->assertOk();
+
+        $this->assertSame(1, $this->notPostedLogs());
+        $this->assertSame(1, Order::where('business_id', $this->shop->id)->count());
+    }
+
+    public function test_a_conflict_while_posting_a_till_sale_fails_the_sale(): void
+    {
+        $this->postingFailsWith($this->deadlock());
+
+        $this->tillSale()->assertStatus(500);
+
+        $this->assertNotPostedAndNotLogged();
+    }
+
+    public function test_a_fault_in_the_code_while_posting_a_till_sale_fails_the_sale(): void
+    {
+        $this->postingFailsWith(new RuntimeException('خللٌ في حساب القيد'));
+
+        $this->tillSale()->assertStatus(500);
+
+        $this->assertNotPostedAndNotLogged();
+    }
+
+    public function test_a_closed_sales_account_lets_a_website_order_through_and_logs_it(): void
+    {
+        $this->closeTheSalesAccount();
+
+        $order = $this->webOrder();
+
+        $this->assertTrue($order->exists);
+        $this->assertSame(1, $this->notPostedLogs());
         $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->count());
     }
 
@@ -142,17 +188,20 @@ class AConflictWhilePostingASaleIsNotSwallowedTest extends TestCase
             // السببُ نفسُه — لا «المعاملة ملغاة»
         }
 
-        $this->assertSame(0, $this->notPostedLogs(), 'ابتُلع التزاحمُ كأنّه رفضٌ من الشجرة');
+        $this->assertNotPostedAndNotLogged();
     }
 
-    public function test_a_chart_refusal_while_posting_a_website_order_still_lets_the_order_through(): void
+    public function test_a_fault_in_the_code_while_posting_a_website_order_fails_the_order(): void
     {
-        $this->postingFailsWith(new RuntimeException('الحسابُ مغلق'));
+        $this->postingFailsWith(new RuntimeException('خللٌ في حساب القيد'));
 
-        $order = $this->webOrder();
+        try {
+            $this->webOrder();
+            $this->fail('مضى طلبُ الموقع وقيدُه سقط بعطب');
+        } catch (RuntimeException $e) {
+            $this->assertNotInstanceOf(LedgerRefused::class, $e);
+        }
 
-        $this->assertSame(1, $this->notPostedLogs());
-        $this->assertTrue($order->exists);
-        $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->count());
+        $this->assertNotPostedAndNotLogged();
     }
 }

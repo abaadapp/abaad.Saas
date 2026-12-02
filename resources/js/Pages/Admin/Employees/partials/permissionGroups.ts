@@ -38,6 +38,7 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
             'customerPayment.create',
             'customerPayment.cancel',
             'paymentLink.create',
+            'receivables.uncollected.view',
         ],
     },
     {
@@ -70,7 +71,7 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
         title: 'التسويق والموقع الإلكتروني',
         keys: ['marketing', 'website', 'website.configure', 'order.websiteNotify'],
     },
-    { id: 'settings', title: 'الإعدادات والتطبيقات التكاملية', keys: ['settings', 'integrations', 'books.close', 'business.export'] },
+    { id: 'settings', title: 'الإعدادات والتطبيقات التكاملية', keys: ['settings', 'integrations', 'books.close', 'business.export', 'accountingPolicy.toggle'] },
     {
         id: 'transfers',
         title: 'تحويلات الفروع والتزويد',

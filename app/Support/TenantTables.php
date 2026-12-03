@@ -176,7 +176,7 @@ class TenantTables
         'delivery_notes', 'delivery_note_items',
         'reviews',
         'shifts', 'shift_movements',
-        'payroll_runs', 'payroll_lines',
+        'payroll_runs', 'payroll_lines', 'employee_advances', 'payroll_deductions',
 
         /*
          * والموقعُ آخرًا: بينه وبين نسخِه حلقةٌ مفتاحيّة.

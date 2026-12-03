@@ -26,6 +26,7 @@ return new class extends Migration
                 $table->string('note', 255)->nullable();
                 $table->timestamps();
                 $table->index(['business_id', 'user_id']);
+                $table->index('user_id');
             });
         }
 
@@ -41,6 +42,8 @@ return new class extends Migration
                 $table->foreignId('employee_advance_id')->nullable()->constrained('employee_advances')->restrictOnDelete();
                 $table->timestamps();
                 $table->index('payroll_line_id');
+                $table->index('business_id');
+                $table->index('employee_advance_id');
                 $table->unique(['payroll_line_id', 'employee_advance_id']);
             });
         }

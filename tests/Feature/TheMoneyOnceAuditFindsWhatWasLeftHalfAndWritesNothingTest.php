@@ -7,11 +7,17 @@ use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Coupon;
 use App\Models\Currency;
+use App\Models\Customer;
+use App\Models\CustomerPaymentLink;
+use App\Models\JournalEntry;
+use App\Models\JournalLine;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\StorePaymentIntent;
+use App\Models\Transaction;
 use App\Models\User;
+use App\Support\Books;
 use App\Support\Ledger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -24,7 +30,8 @@ use Tests\TestCase;
  *
  * شرطُ المالك: لا يُمسّ تاريخٌ ولا رصيد؛ وإن احتُمل أن مضت عملياتٌ ناقصة فأداةٌ للقراءة وحدها
  * تُعرض نتيجتُها وطريقةُ علاجها قبل أن يُشغَّل شيء. فمتجرٌ فيه بيعةٌ بلا قيد، ودفعةُ موقعٍ بلا
- * طلب، وكوبونٌ عدّادُه غيرُ استعمالاته، وحسابُ نظامٍ مغلق — يُرى كلٌّ منها؛ ومتجرٌ سليمٌ لا يُرى؛
+ * طلب، وكوبونٌ عدّادُه غيرُ استعمالاته، وحسابُ نظامٍ مغلق، وقيدٌ مكرّر، وقيدٌ غيرُ متوازن، وحركتا
+ * نقدٍ بمفتاحٍ واحد، ورابطٌ مدفوعٌ بلا تحصيل — يُرى كلٌّ منها؛ ومتجرٌ سليمٌ لا يُرى؛
  * ولا أمرَ غيرُ القراءة يجري.
  */
 class TheMoneyOnceAuditFindsWhatWasLeftHalfAndWritesNothingTest extends TestCase
@@ -82,6 +89,35 @@ class TheMoneyOnceAuditFindsWhatWasLeftHalfAndWritesNothingTest extends TestCase
         ]);
         Coupon::create(['business_id' => $broken->id, 'code' => 'HALF', 'type' => 'مبلغ', 'value' => 1, 'min_order' => 0, 'active' => true, 'used_count' => 3]);
 
+        // ثمّ أُعيد فتحُه، وبيعةٌ ثانيةٌ بقيدها — كُتب قيدُها مرّتين، ونقص سطرٌ من توازنه
+        DB::table('accounts')->where('business_id', $broken->id)->where('system_key', 'sales')->update(['active' => true]);
+        $this->sell($owner, $branch, $rose);
+        $second = Order::where('business_id', $broken->id)->latest('id')->firstOrFail();
+        $entry = JournalEntry::where('business_id', $broken->id)->where('sourceable_id', $second->id)->where('source', Books::SALE)->firstOrFail();
+        $copy = $entry->replicate();
+        $copy->number = $entry->number.'-نسخة';
+        $copy->save();
+        $line = JournalLine::where('journal_entry_id', $entry->id)->where('debit', '>', 0)->firstOrFail()->replicate();
+        $line->debit = 1;
+        $line->save();
+
+        // وحركتا نقدٍ بمعرّف المتصفّح نفسِه، ورابطٌ حيٌّ مدفوعٌ بلا تحصيل
+        $cash = Transaction::where('business_id', $broken->id)->firstOrFail();
+        foreach ([1, 2] as $_) {
+            $twin = $cash->replicate();
+            $twin->client_uuid = 'movement-twice';
+            $twin->save();
+        }
+        $customer = Customer::create(['business_id' => $broken->id, 'name' => 'عميل', 'phone' => '95004412']);
+        CustomerPaymentLink::forceCreate([
+            'business_id' => $broken->id, 'customer_id' => $customer->id, 'reference' => 'pay-audit-1',
+            'amount' => 30, 'currency' => 'OMR', 'status' => CustomerPaymentLink::PAID, 'provider_link_id' => '1',
+            'provider_order_id' => '661299', 'provider_transaction_id' => 'TX-LINK-AUDIT', 'is_live' => true, 'expires_at' => now()->addDays(7),
+        ]);
+
+        // والحسابُ أُغلق ثانيةً — حسابُ نظامٍ يردّ الترحيل
+        DB::table('accounts')->where('business_id', $broken->id)->where('system_key', 'sales')->update(['active' => false]);
+
         $found = MoneyOnceAudit::collect(null);
 
         $this->assertSame([$number], $this->only($found['no-entry'], $broken)['sample'], 'لم تُرَ البيعةُ التي بلا قيد');
@@ -91,9 +127,10 @@ class TheMoneyOnceAuditFindsWhatWasLeftHalfAndWritesNothingTest extends TestCase
         foreach ($found as $check => $rows) {
             $this->assertNotContains((int) $sound->id, array_column($rows, 'business_id'), "رُئي المتجرُ السليم في «{$check}»");
         }
-        $this->assertSame([], $found['twice']);
-        $this->assertSame([], $found['unbalanced']);
-        $this->assertSame([], $found['movement-twice']);
+        $this->assertSame([(string) $second->number], $this->only($found['twice'], $broken)['sample'], 'لم يُرَ القيدُ المكرّر');
+        $this->assertSame([(string) $entry->number], $this->only($found['unbalanced'], $broken)['sample'], 'لم يُرَ القيدُ غيرُ المتوازن');
+        $this->assertSame(['movement-twice'], $this->only($found['movement-twice'], $broken)['sample']);
+        $this->assertSame(['pay-audit-1'], $this->only($found['link-no-collection'], $broken)['sample']);
 
         // ومتجرٌ واحد: لا يُقرأ غيرُه
         $this->assertSame([], array_merge(...array_values(MoneyOnceAudit::collect((int) $sound->id))));

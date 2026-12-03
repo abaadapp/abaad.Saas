@@ -2,7 +2,9 @@
 
 namespace App\Console\Commands;
 
+use App\Models\CustomerPaymentLink;
 use App\Models\Order;
+use App\Models\StorePaymentIntent;
 use App\Support\Books;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -103,11 +105,11 @@ class MoneyOnceAudit extends Command
                 ->orderBy('je.entry_date')->get(['je.business_id', 'je.number', 'je.entry_date']), 'number', 'entry_date'),
 
             'paid-no-order' => $group($shop(DB::table('store_payment_intents'))
-                ->where('status', 'paid')->whereNull('order_id')->whereNull('refund_status')
+                ->where('status', StorePaymentIntent::PAID)->whereNull('order_id')->whereNull('refund_status')
                 ->orderBy('paid_at')->get(['business_id', 'reference', 'paid_at', 'amount']), 'reference', 'paid_at'),
 
             'link-no-collection' => $group($shop(DB::table('customer_payment_links'))
-                ->where('status', 'paid')->where('is_live', true)->whereNull('customer_payment_id')
+                ->where('status', CustomerPaymentLink::PAID)->where('is_live', true)->whereNull('customer_payment_id')
                 ->orderBy('id')->get(['business_id', 'reference', 'updated_at']), 'reference', 'updated_at'),
 
             'coupon-count' => $group($shop(DB::table('coupons as c'), 'c.business_id')

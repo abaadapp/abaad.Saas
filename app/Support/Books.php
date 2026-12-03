@@ -48,6 +48,11 @@ class Books
 
     public const EXPENSE = 'مصروف';
 
+    /** مصروفٌ استُحقّ ولم يُسدَّد — مدينٌ مصروفه، دائنٌ «مصروفات مستحقّة» (مفتاح `expense_accrual`، مطفأ افتراضًا) */
+    public const EXPENSE_ACCRUAL = 'مصروف مستحق';
+
+    public const ACCRUAL_KEY = 'expense_accrual';
+
     /**
      * قيدا البيعة: الإيراد وتكلفتُه.
      *
@@ -380,6 +385,47 @@ class Books
 
     /* ------------------------------ المصروف ------------------------------ */
 
+    /** هل طلب هذا المتجر الاعترافَ بالمصروف المستحقّ قبل سداده؟ (`expense_accrual` = 1) */
+    public static function accrualOn(int $businessId): bool
+    {
+        return \App\Models\Setting::where('business_id', $businessId)->where('key', self::ACCRUAL_KEY)->value('value') === '1';
+    }
+
+    /** قيدُ استحقاقٍ حيٌّ لهذا المصروف؟ — يُسدَّد منه لا من نقدٍ جديد */
+    public static function hasAccrual(Expense $expense): bool
+    {
+        return JournalEntry::where('sourceable_type', $expense::class)->where('sourceable_id', $expense->id)
+            ->where('source', self::EXPENSE_ACCRUAL)->whereNull('reversed_at')->whereNull('reverses_id')->exists();
+    }
+
+    /**
+     * مصروفٌ غيرُ مدفوع يُقيَّد يومَ استحقاقه: مدينٌ مصروفُه، دائنٌ «مصروفات مستحقّة».
+     *
+     * فيقع في شهره لا في شهر سداده. وسدادُه لاحقًا يُطفئ الدائن (`recordExpense`)
+     * ولا يكتب مصروفًا ثانيًا. وبلا المفتاح لا يُستدعى، فكلُّ شيءٍ كما كان.
+     */
+    public static function accrueExpense(Expense $expense, ?int $userId = null): void
+    {
+        $amount = round((float) $expense->amount, 3);
+        if ($amount <= 0 || self::hasAccrual($expense) || self::hasEntry($expense) || self::postedElsewhere($expense)) {
+            return;
+        }
+
+        Ledger::post(
+            $expense->business_id,
+            __('مصروف مستحق: ').$expense->type,
+            [
+                ['account' => self::expenseAccount($expense->type, $expense->business_id), 'debit' => $amount, 'memo' => $expense->description],
+                ['account' => 'accrued_expenses', 'credit' => $amount],
+            ],
+            Carbon::parse($expense->spent_at ?? now()),
+            self::EXPENSE_ACCRUAL,
+            ExpenseScope::journalBranch($expense),
+            $userId,
+            $expense,
+        );
+    }
+
     /**
      * قيدُ المصروف — يوم خروج المال لا يوم تسجيل الورقة.
      *
@@ -399,7 +445,8 @@ class Books
          * يعكس قيدَيهما، فإذا استُعيد أحدهما لم يجد هذا قيدًا على المصروف
          * فكتب واحدًا — والمالُ نفسُه يخرج مرّتين في الدفتر.
          */
-        if (self::hasEntry($expense) || self::postedElsewhere($expense)) {
+        $settlesAccrual = self::hasAccrual($expense);
+        if (self::hasPaymentEntry($expense) || self::postedElsewhere($expense)) {
             return;
         }
 
@@ -423,10 +470,10 @@ class Books
             $expense->business_id,
             BooksPeriod::fit($accrued ? __('سداد تسوية بوتيك: ').$expense->reference : __('مصروف: ').$expense->type, $note),
             [
-                ['account' => $accrued ? 'boutique_payable' : self::expenseAccount($expense->type, $expense->business_id), 'debit' => $amount, 'memo' => $expense->description],
+                ['account' => $accrued ? 'boutique_payable' : ($settlesAccrual ? 'accrued_expenses' : self::expenseAccount($expense->type, $expense->business_id)), 'debit' => $amount, 'memo' => $expense->description],
                 ['account' => self::payingAccount($expense->method), 'credit' => $amount],
             ],
-            $at ?? ($accrued ? now() : Carbon::parse($expense->spent_at ?? now())),
+            $at ?? ($accrued || $settlesAccrual ? now() : Carbon::parse($expense->spent_at ?? now())),
             self::EXPENSE,
             // فرعُ المصروف المباشر — والموزَّعُ قيدٌ واحد للنشاط لا قيدٌ لكلّ فرع
             ExpenseScope::journalBranch($expense),
@@ -996,5 +1043,11 @@ class Books
     private static function hasEntry($model): bool
     {
         return self::liveEntriesFor($model)->isNotEmpty();
+    }
+
+    /** قيدُ دفعٍ حيّ للمصروف — لا قيدُ استحقاقه (`accrueExpense`)، فهذا ليس خروجَ مال */
+    private static function hasPaymentEntry(Expense $expense): bool
+    {
+        return self::liveEntriesFor($expense)->where('source', '!=', self::EXPENSE_ACCRUAL)->isNotEmpty();
     }
 }

@@ -245,6 +245,9 @@ class ExpenseController extends Controller
 
                 if ($expense->isPaid()) {
                     $this->postToLedger($expense);
+                } elseif (Books::accrualOn($expense->business_id)) {
+                    // مستحقّ لم يُسدَّد: يُقيَّد في شهر استحقاقه بمفتاح `expense_accrual` (مطفأ افتراضًا)
+                    Books::accrueExpense($expense, auth()->id());
                 }
 
                 return $expense;
@@ -281,7 +284,7 @@ class ExpenseController extends Controller
      * مصروفٌ لا يستطيع الدفترُ حملَه. والرسالةُ تصل من كتبه لا سجلًّا لا
      * يفتحه أحد.
      */
-    private function postToLedger(Expense $expense): void
+    private function postToLedger(Expense $expense, ?\Illuminate\Support\Carbon $paidAt = null): void
     {
         /*
          * وورقةُ البوتيك يخرج لها صافيها: مبلغُها ناقصًا ما خفّضه مرتجعٌ أو
@@ -310,7 +313,7 @@ class ExpenseController extends Controller
                 'kind' => $sheetRow ? Transaction::BOUTIQUE_SHEET : null,
                 'amount' => $amount,
                 'employee_name' => $expense->employee_name,
-                'occurred_at' => $accrued ? now() : $expense->spent_at,
+                'occurred_at' => $accrued ? now() : ($paidAt ?? $expense->spent_at),
             ]);
 
             $expense->update(['transaction_id' => $transaction->id]);
@@ -506,8 +509,10 @@ class ExpenseController extends Controller
                  * مصروفُها في شهر بيعها، فيبقى يومُها ولا تنتقل إلى شهر الدفع.
                  */
                 $accrued = Boutiques::accrued($locked);
-                $locked->update(['status' => Expense::PAID] + ($accrued ? [] : ['spent_at' => now()]) + ($method ? ['method' => $method] : []));
-                $this->postToLedger($locked->fresh());
+                // ومصروفٌ استُحقّ في قيدٍ يبقى في شهر استحقاقه: السدادُ يُطفئ المستحَقّ ولا ينقل المصروفَ (`Books::hasAccrual`)
+                $settlesAccrual = Books::hasAccrual($locked);
+                $locked->update(['status' => Expense::PAID] + ($accrued || $settlesAccrual ? [] : ['spent_at' => now()]) + ($method ? ['method' => $method] : []));
+                $this->postToLedger($locked->fresh(), $settlesAccrual ? now() : null);
                 // ومرتجعاتٌ خُفّض بها صافي ورقةٍ قديمة تدخل الدفترَ يومَ سدادها
                 BoutiqueReturns::onSheetPaid($locked, now());
                 // وما أُلغي تحصيلُه لم يُسدَّد: يبقى دَينًا في 2160 بصفّه حتّى يُراجَع

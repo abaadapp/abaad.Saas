@@ -88,7 +88,9 @@ class ACreditedInvoiceIsNotCancelledTwiceTest extends TestCase
         $entries = JournalEntry::where('business_id', $this->shop->id)->count();
 
         $this->actingAs($this->owner)
-            ->post(route('admin.customerInvoices.cancel', $invoice->id), ['reason' => 'أُلغي الطلب']);
+            ->post(route('admin.customerInvoices.cancel', $invoice->id), ['reason' => 'أُلغي الطلب'])
+            ->assertSessionHasErrors('invoice')
+            ->assertSessionHas('toast.type', 'danger'); // ولا يبقى الرفضُ صامتًا على الشاشة
 
         $this->assertSame(CustomerInvoice::ISSUED, $invoice->fresh()->status);
         $this->assertSame($entries, JournalEntry::where('business_id', $this->shop->id)->count(), 'no reversal may be posted');

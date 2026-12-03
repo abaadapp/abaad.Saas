@@ -1730,7 +1730,14 @@ class CustomerInvoiceController extends Controller
         try {
             CustomerInvoices::cancel($invoice, $data['reason'], auth()->id());
         } catch (RuntimeException $e) {
-            return back()->withErrors(['invoice' => $e->getMessage()]);
+            /*
+             * والرفضُ يُعرض: شاشةُ الفاتورة تعرض خطأَ «السبب» وحده، فكان رفضُ
+             * الإلغاء (سُدِّد منها، أو عليها إشعار، أو إقرارٌ قُدِّم) يعود
+             * إلى الشاشة بلا كلمة. التنبيهُ المشترك نفسُه الذي تعرضه سائرُ الشاشات.
+             */
+            return back()
+                ->withErrors(['invoice' => $e->getMessage()])
+                ->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
         }
 
         return back()->with('toast', ['msg' => __('أُلغيت الفاتورة'), 'type' => 'success']);

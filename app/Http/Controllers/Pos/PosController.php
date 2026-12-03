@@ -81,9 +81,9 @@ class PosController extends Controller
     }
 
     /** والصندوقُ بابُه: صنفٌ أُغلقت عنه نقطةُ البيع يُردّ هنا — بيعًا وتعليقًا (`SaleLines::POS`) */
-    private function priceItems(array $items, bool $lock = false): array
+    private function priceItems(array $items): array
     {
-        return $this->lines()->priceItems($items, $lock, SaleLines::POS);
+        return $this->lines()->priceItems($items, SaleLines::POS);
     }
 
     private function assertStock(array $lines, ?int $branchId = null): void
@@ -565,8 +565,10 @@ class PosController extends Controller
             }
 
             // بقفل: الفحص والخصم يجب أن يقعا على كمية لا تتغيّر تحتهما،
-            // وعلى رصيد الفرع الذي سيُخصم منه لا على مجموع الشركة
-            $lines = $this->priceItems($data['items'], lock: true);
+            // وعلى رصيد الفرع الذي سيُخصم منه لا على مجموع الشركة — والرفوفُ
+            // كلُّها بنداءٍ واحد، ما يُباع وما يستهلكه معًا (`SaleLines::lockShelves`)
+            $lines = $this->priceItems($data['items']);
+            $this->lines()->lockShelves($lines);
             $this->assertStock($lines, $branch['id']);
 
             /*

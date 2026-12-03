@@ -454,12 +454,12 @@ export default function PayrollIndex() {
                         onSubmit={(e) => {
                             e.preventDefault();
                             if (!editing) return;
-                            lineForm
-                                .transform((d) => ({ ...d, deductions: String(itemsTotal) }))
-                                .put(route('admin.payroll.lines.update', editing.id), {
-                                    preserveScroll: true,
-                                    onSuccess: () => setEditing(null),
-                                });
+                            // المجموع يُرسل مع البنود؛ الخادمُ يعيد حسابه منها ولا يثق به
+                            lineForm.transform((d) => ({ ...d, deductions: String(itemsTotal) }));
+                            lineForm.put(route('admin.payroll.lines.update', editing.id), {
+                                preserveScroll: true,
+                                onSuccess: () => setEditing(null),
+                            });
                         }}
                         className="space-y-4 px-5 pb-5"
                     >

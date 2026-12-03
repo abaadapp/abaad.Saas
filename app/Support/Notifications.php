@@ -82,6 +82,8 @@ class Notifications
         'wa-sender-down-' => [self::TASK, self::AUTO],
         'daily-' => [self::INFO, self::MANUAL],
         'archive-' => [self::INFO, self::MANUAL],
+        // أرشيفٌ تغيّر بعد تجهيزه (`BusinessArchive::changedSinceBuilt`) — خبرٌ يُقرأ ويُخفى
+        'archive-changed-' => [self::INFO, self::MANUAL],
         'grn-' => [self::TASK, self::AUTO],
         'low-' => [self::TASK, self::AUTO],
         // صندوقٌ لن يخرج منه إيصالُه — يُغلق وحده حين يُصلَح (`TillHealth::bellItems`)

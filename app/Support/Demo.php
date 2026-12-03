@@ -4905,6 +4905,28 @@ class Demo
                         'archive' => $archive->id,
                     ]),
                 ]);
+
+                /*
+                 * وأرشيفٌ جاهزٌ كُتبت في مداه قيودٌ بعد تجهيزه يُقال عنه ذلك
+                 * (`BusinessArchive::changedSinceBuilt`): رواتبُ الشهر تُعتمد عادةً
+                 * بعد بنائه، فيبقى الملفُّ بلاها ولا شيءَ يدلّ. لا يُعاد بناؤه
+                 * ولا يُمسّ — يُقال فقط، ومن شاء طلب نسخةً جديدة.
+                 */
+                if ($ready && $archive->changedSinceBuilt()) {
+                    $add('archive-changed-'.$archive->id, [
+                        'text' => $weekly
+                            ? __('الأرشيف الأسبوعي :period تغيّر بعد تجهيزه — سُجّلت قيود بتاريخ داخله بعد بنائه، فالملف لا يحملها.', ['period' => $period])
+                            : __('الأرشيف الشهري :period تغيّر بعد تجهيزه — سُجّلت قيود بتاريخ داخله بعد بنائه، فالملف لا يحملها.', ['period' => $period]),
+                        'time' => optional($archive->completed_at)->diffForHumans() ?? '—',
+                        'section' => 'settings',
+                        'icon' => 'triangle-alert',
+                        'color' => 'warning',
+                        'url' => route('admin.settings.index', [
+                            'section' => 'backup',
+                            'archive' => $archive->id,
+                        ]),
+                    ]);
+                }
             }
         }
 

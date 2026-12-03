@@ -51,6 +51,24 @@ final class Contention
     }
 
     /**
+     * كتابةٌ يُسأل صاحبُها حين تصطدم: `$collided` يأخذ الاستثناءَ فيعيد قيمةً أو يرميه.
+     *
+     * لِما تردّ كتابتُه `null` في نجاحٍ مشروع، أو لا يكفيه الاصطدامُ وحده شاهدًا: يقرأ
+     * صفًّا يثبت أنّ غيرَه سبقه، وإلّا رمى الاستثناءَ نفسَه بسببه — فلا يُقرأ فهرسٌ آخر
+     * «سُجّلت قبلُ». و`$collided` يُنادى بعد أن رجعت نقطةُ الحفظ، فما حولها حيّ.
+     *
+     * @param  callable(UniqueConstraintViolationException): mixed  $collided
+     */
+    public static function attemptOr(callable $write, callable $collided): mixed
+    {
+        try {
+            return DB::transaction($write, 1);
+        } catch (UniqueConstraintViolationException $e) {
+            return $collided($e);
+        }
+    }
+
+    /**
      * كتابةٌ تُعاد عند الاصطدام — كلُّ محاولةٍ في نقطة حفظها.
      *
      * وبلا ذلك كانت المحاولةُ الثانية تقع في معاملةٍ أجهضتها الأولى، فتفشل

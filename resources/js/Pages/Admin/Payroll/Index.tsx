@@ -74,6 +74,7 @@ const DEDUCTION_TYPES: { value: DeductionType; label: string }[] = [
 
 interface RunDetail extends RunRow {
     editable: boolean;
+    addable: { id: number; name: string; status: string; basic: number; allowances: number }[];
     approved_at: string | null;
     paid_at: string | null;
     lines: Line[];
@@ -108,6 +109,8 @@ export default function PayrollIndex() {
 
     const [opening, setOpening] = useState(false);
     const [editing, setEditing] = useState<Line | null>(null);
+    const [adding, setAdding] = useState(false);
+    const addForm = useForm({ user_id: '', basic: '', allowances: '0', overtime: '0', notes: '' });
 
     const openForm = useForm({ period: openPeriods[0] ?? '' });
     const lineForm = useForm<{
@@ -259,6 +262,19 @@ export default function PayrollIndex() {
                                     <div className="flex items-center gap-2">
                                         {current.editable && (
                                             <>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    disabled={current.addable.length === 0}
+                                                    onClick={() => {
+                                                        addForm.reset();
+                                                        addForm.clearErrors();
+                                                        setAdding(true);
+                                                    }}
+                                                >
+                                                    <Plus />
+                                                    {t('إضافة سطر')}
+                                                </Button>
                                                 <Button
                                                     variant="ghost"
                                                     size="sm"
@@ -613,6 +629,74 @@ export default function PayrollIndex() {
                                 {t('إلغاء')}
                             </Button>
                             <Button type="submit" loading={lineForm.processing}>
+                                <Check />
+                                {t('حفظ')}
+                            </Button>
+                        </div>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* ===== إضافة سطر (مغادر أو بلا سطر) ===== */}
+            <Dialog open={adding} onOpenChange={(o) => !o && setAdding(false)}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>{t('إضافة سطر')}</DialogTitle>
+                    </DialogHeader>
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!current) return;
+                            addForm.post(route('admin.payroll.lines.add', current.id), {
+                                preserveScroll: true,
+                                onSuccess: () => setAdding(false),
+                            });
+                        }}
+                        className="space-y-4 px-5 pb-5"
+                    >
+                        <Field label="الموظف" required error={addForm.errors.user_id}>
+                            <Select
+                                value={addForm.data.user_id}
+                                onChange={(e) => {
+                                    const u = current?.addable.find((x) => String(x.id) === e.target.value);
+                                    addForm.setData({
+                                        ...addForm.data,
+                                        user_id: e.target.value,
+                                        basic: u ? String(u.basic) : '',
+                                        allowances: u ? String(u.allowances) : '0',
+                                    });
+                                }}
+                                options={[
+                                    { value: '', label: t('اختر موظفًا') },
+                                    ...(current?.addable ?? []).map((u) => ({
+                                        value: String(u.id),
+                                        label: u.status === 'نشط' ? u.name : `${u.name} (${t(u.status)})`,
+                                    })),
+                                ]}
+                            />
+                        </Field>
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                            <Field label="الأساسي" required error={addForm.errors.basic}>
+                                <Input type="number" step="0.001" min="0" dir="ltr" value={addForm.data.basic}
+                                    onChange={(e) => addForm.setData('basic', e.target.value)} />
+                            </Field>
+                            <Field label="البدلات" required error={addForm.errors.allowances}>
+                                <Input type="number" step="0.001" min="0" dir="ltr" value={addForm.data.allowances}
+                                    onChange={(e) => addForm.setData('allowances', e.target.value)} />
+                            </Field>
+                            <Field label="عمل إضافي" required error={addForm.errors.overtime}>
+                                <Input type="number" step="0.001" min="0" dir="ltr" value={addForm.data.overtime}
+                                    onChange={(e) => addForm.setData('overtime', e.target.value)} />
+                            </Field>
+                        </div>
+                        <Field label="ملاحظة" error={addForm.errors.notes}>
+                            <Input value={addForm.data.notes} onChange={(e) => addForm.setData('notes', e.target.value)} />
+                        </Field>
+                        <div className="flex justify-end gap-2">
+                            <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
+                                {t('إلغاء')}
+                            </Button>
+                            <Button type="submit" loading={addForm.processing}>
                                 <Check />
                                 {t('حفظ')}
                             </Button>

@@ -255,6 +255,65 @@ class PayrollRunController extends Controller
         return back()->with('toast', ['msg' => __('حُفظ السطر'), 'type' => 'success']);
     }
 
+    /**
+     * إضافة سطرٍ لمسودّة — موظّفٌ غادر أو لم يكن له راتبٌ عند فتحها (المغادر يسقط).
+     *
+     * فتحُ المسيرة يأخذ «النشِطين براتب» فقط، فمن غادر في منتصف الشهر لا سطرَ له
+     * وتبقى أيّامُه المعمول بها بلا مستحقّ. فالسطرُ يُضاف بيد المسؤول: أيَّ موظّفٍ
+     * في المتجر (مغادرًا أو بلا راتب مسجَّل)، مرّةً واحدة في المسيرة، والمبالغُ تُكتب
+     * ولا تُقرأ من الموظّف. وغيرُ المسودّة لا يُلمس، ولا يضيف أحدٌ سطرَه هو إلّا صاحبُ النشاط.
+     */
+    public function addLine(Request $request, $id)
+    {
+        $this->mustRead();
+
+        $bid = $this->bid();
+        $run = PayrollRun::where('business_id', $bid)->findOrFail($id);
+
+        if (! $run->isEditable()) {
+            return back()->with('toast', ['msg' => __('المسيرة اعتُمدت — لا تُعدَّل سطورها'), 'type' => 'warning']);
+        }
+
+        $data = $request->validate([
+            'user_id' => ['required', 'integer'],
+            'basic' => ['required', 'numeric', 'min:0'],
+            'allowances' => ['required', 'numeric', 'min:0'],
+            'overtime' => ['required', 'numeric', 'min:0'],
+            'notes' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $employee = User::where('business_id', $bid)->find($data['user_id']);
+        if (! $employee) {
+            throw ValidationException::withMessages(['user_id' => __('اختر موظّفًا من المتجر.')]);
+        }
+        abort_if((int) $employee->id === (int) auth()->id() && ! Permissions::isOwner(auth()->user()), 403);
+
+        if ($run->lines()->where('user_id', $employee->id)->exists()) {
+            throw ValidationException::withMessages(['user_id' => __('للموظّف سطرٌ في هذه المسيرة أصلًا.')]);
+        }
+
+        if (round((float) $data['basic'] + (float) $data['allowances'] + (float) $data['overtime'], 3) <= 0) {
+            throw ValidationException::withMessages(['basic' => __('سطرٌ بلا مستحقّ لا يُضاف.')]);
+        }
+
+        DB::transaction(function () use ($run, $employee, $data) {
+            $line = new PayrollLine([
+                'payroll_run_id' => $run->id,
+                'user_id' => $employee->id,
+                'employee_name' => $employee->name,
+                'basic' => round((float) $data['basic'], 3),
+                'allowances' => round((float) $data['allowances'], 3),
+                'overtime' => round((float) $data['overtime'], 3),
+                'notes' => $data['notes'] ?? null,
+            ]);
+            $line->net = $line->computeNet();
+            $line->save();
+            $run->recalculate();
+        });
+
+        return back()->with('toast', ['msg' => __('أُضيف السطر'), 'type' => 'success']);
+    }
+
     /** حذف سطر من مسودة — موظّفٌ لا يستحقّ راتب هذا الشهر */
     public function destroyLine($id)
     {
@@ -509,6 +568,13 @@ class PayrollRunController extends Controller
             'period' => $run->period->format('Y-m'),
             'status' => $run->status,
             'editable' => $run->isEditable(),
+            // من يمكن إضافته: أيُّ موظّفٍ في المتجر بلا سطرٍ هنا (مغادرون وبلا راتب مسجَّل أيضًا)
+            'addable' => $run->isEditable()
+                ? User::where('business_id', $run->business_id)->whereNotIn('id', $run->lines->pluck('user_id')->filter())
+                    ->orderBy('name')->get(['id', 'name', 'status', 'basic_salary', 'allowances'])
+                    ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'status' => $u->status,
+                        'basic' => (float) $u->basic_salary, 'allowances' => (float) $u->allowances])->all()
+                : [],
             'gross' => (float) $run->gross,
             'deductions' => (float) $run->deductions,
             'net' => (float) $run->net,

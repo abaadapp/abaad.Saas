@@ -12222,5 +12222,11 @@
     "غياب": "Absence",
     "تأخير": "Lateness",
     "قسط سلفة": "Advance installment",
-    "جزاء": "Penalty"
+    "جزاء": "Penalty",
+    "إضافة سطر": "Add a line",
+    "اختر موظفًا": "Choose an employee",
+    "أُضيف السطر": "Line added",
+    "اختر موظّفًا من المتجر.": "Choose an employee from the shop.",
+    "للموظّف سطرٌ في هذه المسيرة أصلًا.": "This employee already has a line in this run.",
+    "سطرٌ بلا مستحقّ لا يُضاف.": "A line with nothing owed is not added."
 }

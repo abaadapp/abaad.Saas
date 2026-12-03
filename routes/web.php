@@ -1129,6 +1129,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::post('/payroll', [PayrollRunController::class, 'store'])->name('payroll.store');
     Route::post('/payroll/{id}/approve', [PayrollRunController::class, 'approve'])->name('payroll.approve');
     Route::delete('/payroll/{id}', [PayrollRunController::class, 'destroy'])->name('payroll.destroy');
+    Route::post('/payroll/{id}/lines', [PayrollRunController::class, 'addLine'])->name('payroll.lines.add');
     Route::put('/payroll/lines/{id}', [PayrollRunController::class, 'updateLine'])->name('payroll.lines.update');
     Route::delete('/payroll/lines/{id}', [PayrollRunController::class, 'destroyLine'])->name('payroll.lines.destroy');
     Route::get('/payroll/payments', [PayrollPaymentController::class, 'index'])->name('payroll.payments');

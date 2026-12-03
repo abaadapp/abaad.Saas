@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\Activity;
 use App\Support\Demo;
 use App\Support\Ledger;
+use App\Support\PayrollDraft;
 use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -106,37 +107,15 @@ class PayrollRunController extends Controller
             return back()->withErrors(['period' => __('لهذا الشهر مسيرةٌ مفتوحة أصلًا')]);
         }
 
-        $employees = $this->payableEmployees($bid);
-
-        if ($employees->isEmpty()) {
+        if (PayrollDraft::payableEmployees($bid)->isEmpty()) {
             return back()->withErrors(['period' => __('لا موظّف له راتبٌ مسجَّل — اضبط الرواتب في صفحة الموظفين أولًا')]);
         }
 
-        $run = DB::transaction(function () use ($bid, $period, $employees) {
-            $run = PayrollRun::create([
-                'business_id' => $bid,
-                'number' => PayrollRun::nextNumber($bid),
-                'period' => $period->toDateString(),
-                'created_by' => auth()->id(),
-            ]);
+        $run = PayrollDraft::open($bid, $period, auth()->id());
 
-            foreach ($employees as $employee) {
-                $line = new PayrollLine([
-                    'payroll_run_id' => $run->id,
-                    'user_id' => $employee->id,
-                    // الاسم يُنسخ: موظّفٌ يُحذف حسابه لا يُفرّغ مسيرةً مضت
-                    'employee_name' => $employee->name,
-                    'basic' => (float) $employee->basic_salary,
-                    'allowances' => (float) $employee->allowances,
-                ]);
-                $line->net = $line->computeNet();
-                $line->save();
-            }
-
-            $run->recalculate();
-
-            return $run;
-        });
+        if ($run === null) {
+            return back()->withErrors(['period' => __('لهذا الشهر مسيرةٌ مفتوحة أصلًا')]);
+        }
 
         Activity::log('created', 'فتح مسيرة رواتب '.$period->format('Y-m'));
 
@@ -546,10 +525,7 @@ class PayrollRunController extends Controller
     /** الموظّفون الذين لهم راتبٌ مسجَّل — من لا راتب له لا سطر له */
     private function payableEmployees(int $bid)
     {
-        return User::where('business_id', $bid)
-            ->where('status', 'نشط')
-            ->where(fn ($q) => $q->where('basic_salary', '>', 0)->orWhere('allowances', '>', 0))
-            ->orderBy('name')->get();
+        return PayrollDraft::payableEmployees($bid);
     }
 
     /** آخر ستّة شهور لم تُفتح لها مسيرة — والجاري أوّلها */

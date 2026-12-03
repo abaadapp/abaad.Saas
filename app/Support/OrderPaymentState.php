@@ -33,8 +33,8 @@ use Illuminate\Support\Facades\DB;
  *   - وإلّا فمن الطلب نفسه: غيرُ مدفوعٍ إن بيع آجلًا ولم يُفوتَر، وجزئيٌّ إن بقي عليه
  *     متبقٍّ بعد تصحيح، وإلّا مدفوع.
  *
- * وفوقها كلمتان لا غير، في الشارة نفسِها لا في مكانٍ جديد:
- *   - «شيك تحت التحصيل»: سُدّ بورقةٍ لم تُصرف. الدفترُ يعدّها مسدِّدة (`CustomerInvoice::paidSql`)
+ * وفوقها كلماتٌ ثلاث، تحلّ محلّ «مدفوع» في الشارة نفسِها لا في مكانٍ جديد:
+ *   - «شيك تحت التحصيل»: سُدّت الفاتورةُ كلُّها وبعضُها ورقةٌ لم تُصرف. الدفترُ يعدّها مسدِّدة (`CustomerInvoice::paidSql`)
  *     وتلك قاعدةٌ لا تُمسّ، لكنّ المال لم يصل فلا تُكتب «مدفوع».
  *   - «مسترد جزئيًا» / «مسترد بالكامل»: فرقٌ رُدّ للعميل نقدًا بعد تصحيح (`Transaction::ORDER_REFUND`).
  *     وإشعارُ الإرجاع على الفاتورة ليس ردَّ مال: لا يُسمّى استردادًا.
@@ -94,12 +94,6 @@ final class OrderPaymentState
         ];
     }
 
-    /** ما يُكتب على الشارة والإيصال نصًّا — الكلمةُ وعلامتاها بفاصلة، مترجمةً */
-    public static function text(array $pay): string
-    {
-        return implode(' · ', array_map(fn ($s) => __($s), array_filter([$pay['label'], $pay['marker'], $pay['cheque_marker']])));
-    }
-
     /** حالُ طلبٍ واحد */
     public static function of(Order $order): array
     {
@@ -109,12 +103,11 @@ final class OrderPaymentState
     /**
      * حالُ طلباتٍ كثيرة بأسئلةٍ معدودة — للوحة التجهيز والسجلّ وما يعرض قائمة.
      *
-     * يرجع للطلب: `state` (قاعدةُ السجلّ)، و`label` (ما يُكتب على الشارة)، و`marker` (كلمةُ
-     * استرداد نقديّ جزئيّ)، و`cheque_marker` (ورقةٌ لم تُصرف في فاتورةٍ سُدّ بعضُها).
-     * لا مبلغَ فيها.
+     * يرجع للطلب: `state` (قاعدةُ السجلّ)، و`label` (الكلمةُ الواحدة التي تُكتب على الشارة).
+     * لا مبلغَ فيها ولا كلمةَ ثانية.
      *
      * @param  array<int, int>  $orderIds
-     * @return array<int, array{state: string, label: string, marker: ?string, cheque_marker: ?string}>
+     * @return array<int, array{state: string, label: string}>
      */
     public static function forOrders(int $businessId, array $orderIds): array
     {
@@ -140,27 +133,18 @@ final class OrderPaymentState
         foreach ($rows as $r) {
             $state = (string) $r->pay_state;
             $label = $state;
-            $marker = $chequeMarker = null;
 
-            if ($state !== self::VOID) {
+            // كلمةٌ واحدة في الشارة: لا كلمتان ولا شارةٌ ثانية — فلا يتسع المكانُ ولا يتغيّر
+            if ($state === self::PAID) {
                 if ((float) ($refunds[$r->id] ?? 0) > 0.0005) {
                     // الطلبُ نقص بالتصحيح: إجماليُّه اليومَ ما بقي، والمردودُ فوقه
-                    if ((float) $r->total <= 0.0005) {
-                        $label = self::REFUNDED;
-                    } else {
-                        $marker = self::PARTLY_REFUNDED;
-                    }
-                }
-                if ($r->cover_id && ($cheques[(int) $r->cover_id] ?? 0.0) > 0.0005) {
-                    if ($label === self::PAID) {
-                        $label = self::CHEQUE_PENDING;
-                    } elseif ($state === self::PARTIAL) {
-                        $chequeMarker = self::CHEQUE_PENDING;
-                    }
+                    $label = (float) $r->total <= 0.0005 ? self::REFUNDED : self::PARTLY_REFUNDED;
+                } elseif ($r->cover_id && ($cheques[(int) $r->cover_id] ?? 0.0) > 0.0005) {
+                    $label = self::CHEQUE_PENDING;
                 }
             }
 
-            $out[(int) $r->id] = ['state' => $state, 'label' => $label, 'marker' => $marker, 'cheque_marker' => $chequeMarker];
+            $out[(int) $r->id] = ['state' => $state, 'label' => $label];
         }
 
         return $out;
@@ -170,23 +154,15 @@ final class OrderPaymentState
      * حالُ فواتيرَ مستقلّة كما يعرضها السجلّ — الشارةُ وعلامةُ الورقة.
      *
      * @param  array<int, string>  $states  الحالُ لكلّ فاتورة كما حسبها السجلّ
-     * @return array<int, array{state: string, label: string, marker: ?string, cheque_marker: ?string}>
+     * @return array<int, array{state: string, label: string}>
      */
     public static function forInvoices(array $states): array
     {
         $cheques = self::chequesPending(array_map('intval', array_keys($states)));
         $out = [];
         foreach ($states as $id => $state) {
-            $label = $state;
-            $mark = null;
-            if ($state !== self::VOID && ($cheques[(int) $id] ?? 0.0) > 0.0005) {
-                if ($state === self::PAID) {
-                    $label = self::CHEQUE_PENDING;
-                } elseif ($state === self::PARTIAL) {
-                    $mark = self::CHEQUE_PENDING;
-                }
-            }
-            $out[(int) $id] = ['state' => $state, 'label' => $label, 'marker' => null, 'cheque_marker' => $mark];
+            $label = $state === self::PAID && ($cheques[(int) $id] ?? 0.0) > 0.0005 ? self::CHEQUE_PENDING : $state;
+            $out[(int) $id] = ['state' => $state, 'label' => $label];
         }
 
         return $out;
@@ -216,6 +192,6 @@ final class OrderPaymentState
 
     private static function blank(): array
     {
-        return ['state' => self::PAID, 'label' => self::PAID, 'marker' => null, 'cheque_marker' => null];
+        return ['state' => self::PAID, 'label' => self::PAID];
     }
 }

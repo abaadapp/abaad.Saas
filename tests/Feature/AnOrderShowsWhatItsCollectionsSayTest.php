@@ -149,7 +149,7 @@ class AnOrderShowsWhatItsCollectionsSayTest extends TestCase
     }
 
     /** كلُّ شاشةٍ تقول الشيءَ نفسَه — والسجلُّ معها — ولا مبلغَ في ما يُرسل لها */
-    private function assertSays(Order $order, string $state, ?string $label = null, ?string $marker = null, ?string $chequeMarker = null, bool $onBoard = true): array
+    private function assertSays(Order $order, string $state, ?string $label = null, bool $onBoard = true): array
     {
         $before = $this->written();
         $s = $this->screens($order);
@@ -160,16 +160,13 @@ class AnOrderShowsWhatItsCollectionsSayTest extends TestCase
             $this->assertNotNull($pay, "لا حالَ سدادٍ في «{$where}»");
             $this->assertSame($state, $pay['state'], "«{$where}» تقول حالًا أخرى");
             $this->assertSame($label, $pay['label'], "«{$where}» تكتب على الشارة غيرَ ما يُقال");
-            $this->assertSame($marker, $pay['marker'], "«{$where}»: علامةُ الاسترداد");
-            $this->assertSame($chequeMarker, $pay['cheque_marker'], "«{$where}»: علامةُ الشيك");
-            // لا مبلغَ ولا حقلَ جديدًا: أربعةُ مفاتيحَ نصّيّة لا غير
-            $this->assertSame(['cheque_marker', 'label', 'marker', 'state'], collect(array_keys($pay))->sort()->values()->all(), "«{$where}» تُرسل غيرَ الكلمات");
+            // لا مبلغَ ولا حقلَ جديدًا ولا كلمةً ثانية: مفتاحان نصّيّان لا غير
+            $this->assertSame(['label', 'state'], collect(array_keys($pay))->sort()->values()->all(), "«{$where}» تُرسل غيرَ الكلمة");
         }
         $this->assertSame($state, $s['register'], 'سجلُّ كل المبيعات يقول غيرَ ما تقوله الشاشة');
         $this->assertSame($s['admin'], $s['registerPay'], 'ملفُّ السجلّ يكتب على الشارة غيرَ ما تكتبه صفحةُ الطلب');
         $this->assertSame($s['admin'], $s['registerScreen'], 'جدولُ السجلّ يكتب على الشارة غيرَ ما تكتبه صفحةُ الطلب');
-        $text = implode(' · ', array_filter([$label, $marker, $chequeMarker]));
-        $this->assertStringContainsString('<td class="l">'.$text.'</td>', $s['strip'], 'الإيصال يطبع كلمةً أخرى');
+        $this->assertStringContainsString('<td class="l">'.$label.'</td>', $s['strip'], 'الإيصال يطبع كلمةً أخرى');
         // وبلا سطرٍ جديدٍ على الإيصال: لا مبلغَ مقبوضًا ولا متبقّيًا ولا رصيدًا
         $this->assertStringNotContainsString('data-pay=', $s['strip'], 'الإيصال زاد سطرًا');
 
@@ -268,13 +265,12 @@ class AnOrderShowsWhatItsCollectionsSayTest extends TestCase
         $item = $order->items()->firstOrFail();
 
         OrderCorrection::setQuantity($order->fresh(), $item, 1, 'أعاد قطعتين', 'refunded', 'نقدي');
-        $this->assertSays($order, OrderPaymentState::PAID, marker: OrderPaymentState::PARTLY_REFUNDED, onBoard: false);
+        $this->assertSays($order, OrderPaymentState::PAID, OrderPaymentState::PARTLY_REFUNDED, onBoard: false);
 
         // وما رُدّ كلُّه (لم يبقَ من قيمته شيء) يُسمّى باسمه بدل «مدفوع»
         DB::table('orders')->where('id', $order->id)->update(['total' => 0]);
         $pay = OrderPaymentState::of($order->fresh());
         $this->assertSame('مسترد بالكامل', $pay['label']);
-        $this->assertNull($pay['marker']);
     }
 
     /* ═══════════ ٤) ما قُبض عند البيع ═══════════ */
@@ -336,14 +332,15 @@ class AnOrderShowsWhatItsCollectionsSayTest extends TestCase
         $this->assertSays($order, OrderPaymentState::PAID);
     }
 
-    public function test_a_partly_paid_invoice_with_a_pending_cheque_adds_the_cheque_word_to_the_same_badge(): void
+    public function test_a_partly_paid_invoice_with_a_pending_cheque_keeps_its_one_word(): void
     {
         $bank = $this->bank();
         $order = $this->cod();
         $invoice = $this->invoice($order);
         $this->collect($invoice, 10, ['method' => 'شيك', 'bank_account_id' => $bank->id, 'occurred_at' => now()->toDateString()]);
 
-        $this->assertSays($order, OrderPaymentState::PARTIAL, chequeMarker: OrderPaymentState::CHEQUE_PENDING);
+        // كلمةٌ واحدة في الشارة: «مدفوع جزئيًا» كما كانت — لا كلمةَ ثانيةً توسّع الشارة
+        $this->assertSays($order, OrderPaymentState::PARTIAL);
     }
 
     public function test_a_bounced_cheque_counts_nothing(): void
@@ -379,7 +376,6 @@ class AnOrderShowsWhatItsCollectionsSayTest extends TestCase
         $this->assertSame(OrderPaymentState::PAID, $rows[$whole->number]['pay_state'], 'مرشِّحُ السجلّ على قاعدة الدفتر');
         $this->assertSame(OrderPaymentState::CHEQUE_PENDING, $rows[$whole->number]['pay']['label']);
         $this->assertSame(OrderPaymentState::PARTIAL, $rows[$part->number]['pay']['label']);
-        $this->assertSame(OrderPaymentState::CHEQUE_PENDING, $rows[$part->number]['pay']['cheque_marker']);
 
         $cells = [];
         foreach ((SalesRegister::export(Request::create('/admin/sales', 'GET'))->rows)() as $line) {
@@ -387,7 +383,7 @@ class AnOrderShowsWhatItsCollectionsSayTest extends TestCase
         }
         $this->assertSame(OrderPaymentState::CHEQUE_PENDING, $cells[$order->fresh()->number]);
         $this->assertSame(OrderPaymentState::CHEQUE_PENDING, $cells[$whole->number]);
-        $this->assertSame(OrderPaymentState::PARTIAL.' · '.OrderPaymentState::CHEQUE_PENDING, $cells[$part->number]);
+        $this->assertSame(OrderPaymentState::PARTIAL, $cells[$part->number]);
 
         // وشيكٌ أُلغي تحصيلُه لا يُعدّ شيئًا
         $payment = CustomerPayment::where('business_id', $this->shop->id)->whereHas('allocations', fn ($q) => $q->where('customer_invoice_id', $whole->id))->firstOrFail();

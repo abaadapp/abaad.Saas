@@ -12,7 +12,7 @@ import type { PrepOrder } from '@/Pages/Admin/Preparation/partials/types';
  * قُبضت فاتورتُه. فالشارةُ تقول «مدفوع»، ولا يُزاد على البطاقة سطرٌ ولا شارةٌ ولا مبلغ.
  */
 
-const pay = (over: Partial<PayState> = {}): PayState => ({ state: 'مدفوع', label: 'مدفوع', marker: null, cheque_marker: null, ...over });
+const pay = (over: Partial<PayState> = {}): PayState => ({ state: 'مدفوع', label: 'مدفوع', ...over });
 
 const order = (over: Partial<PrepOrder> = {}): PrepOrder => ({
     number: 'WEB-9',
@@ -78,11 +78,10 @@ describe('كلمةُ السداد على الشارة', () => {
         expect(screen.getByTestId('prep-money')).toHaveTextContent('غير مدفوع');
     });
 
-    it('والكلماتُ في الشارة نفسِها بفاصلة', () => {
+    it('والكلمةُ واحدة: لا كلمتان في شارةٍ واحدة', () => {
         const t = (s: string) => s;
 
-        expect(payStateText(pay({ state: 'مدفوع جزئيًا', label: 'مدفوع جزئيًا', cheque_marker: 'شيك تحت التحصيل' }), t)).toBe('مدفوع جزئيًا · شيك تحت التحصيل');
-        expect(payStateText(pay({ marker: 'مسترد جزئيًا' }), t)).toBe('مدفوع · مسترد جزئيًا');
-        expect(payStateText(pay({ label: 'مسترد بالكامل' }), t)).toBe('مسترد بالكامل');
+        expect(payStateText(pay({ label: 'مسترد جزئيًا' }), t)).toBe('مسترد جزئيًا');
+        expect(payStateText(pay({ state: 'مدفوع جزئيًا', label: 'مدفوع جزئيًا' }), t)).toBe('مدفوع جزئيًا');
     });
 });

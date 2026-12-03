@@ -710,12 +710,7 @@ final class SalesRegister
     /** خليّةُ السداد في الملفّ — ما على الشارة، كما في الشاشة */
     private static function payCell(array $row): string
     {
-        $pay = $row['pay'];
-        if ($pay === null) {
-            return __((string) $row['pay_state']);
-        }
-
-        return OrderPaymentState::text($pay);
+        return __((string) ($row['pay']['label'] ?? $row['pay_state']));
     }
 
     /** المرشِّحاتُ الفعّالة كما يقرؤها التاجر */

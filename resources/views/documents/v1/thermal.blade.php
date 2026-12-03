@@ -278,7 +278,7 @@
     --}}
     @if ($show('tpl_show_payment_status', false) && filled($order->payment_status))
         @php($pay = $order->exists ? \App\Support\OrderPaymentState::of($order) : null)
-        <tr><td class="k">{{ __('حالة الدفع') }}</td><td class="l">{{ $pay ? \App\Support\OrderPaymentState::text($pay) : __($order->payment_status) }}</td></tr>
+        <tr><td class="k">{{ __('حالة الدفع') }}</td><td class="l">{{ __($pay ? $pay['label'] : $order->payment_status) }}</td></tr>
     @endif
     @if (($order->points_earned ?? 0) > 0)
         <tr><td class="k">{{ __('نقاط ولاء مكتسبة') }}</td><td class="l" dir="ltr">{{ $order->points_earned }}</td></tr>

@@ -1,132 +1,79 @@
-# النشر التلقائي — ولا يُنشر إلّا ما مرّ من البوابة.
+# النشر — بموافقة المالك الموقَّعة وحدها. لا يبدأ من دمج ولا من انتهاء CI.
 #
-# ═══ لمَ `workflow_run` لا `push` ═══
+# ═══ ما تغيّر ═══
 #
-# `push` على main يبدأ مع البوابة لا بعدها، فيُنشر ما لم يُثبَت بعدُ. فالبدايةُ
-# هي **انتهاء** «Main Gate» بنجاح.
+# كان `workflow_run` يطلق النشر عند نجاح CI على main، فكان كلُّ دمجٍ نشرًا ووسمًا
+# (وقع في #342 بلا موافقة منفصلة). الآن `workflow_dispatch` فقط: الدمجُ لا ينشر.
 #
-# ═══ والبوابةُ «Main Gate» لا CI ═══
+# ═══ وأين الحاجزُ الحقيقيّ ═══
 #
-# CI الكاملة صارت تعمل على الطلب وحده. و«Main Gate» على main لا يُعيدها: يُثبت
-# أنّ شجرة main هي بعينها الشجرةُ التي اجتازتها في الطلب (إثبات `pr-proof`)،
-# ويسقط على الدفعة المباشرة وعلى ما لا إثباتَ له — فلا يبدأ هذا النشر. انظر
-# `main-gate.yml`.
-#
-# ═══ وmain وحدها ═══
-#
-# الفرعُ يُفحص صراحةً: بوابةٌ خضراء على فرعٍ آخر لا تعني شيئًا للإنتاج.
-#
-# ═══ ويُوسَم ما نُشر لا ما نُوي نشرُه ═══
-#
-# `deploy.sh` تسحب رأس main. فالوسمُ يُوضع على البصمة التي قرأها **الخادم
-# بعد النشر** — الوسم يقول «هذا ما يعمل»، فلا يقوله عن شيءٍ آخر.
-#
-# ═══ ولا يُنشر رأسٌ لم تفحصه هذه البوابة ═══
-#
-# إن لحقت دفعتان كان رأسُ main أحدثَ من البصمة التي خضّرتها البوابة، وكانت
-# `deploy.sh` تسحبه كما هو: وقع في 2026-09-20 — خضّرت CI بصمةً ونُشرت
-# التي بعدها قبل أن تُفحص. فتُقارَن البصمتان، وما اختلفتا يُترَك للدفعة
-# الأحدث: بوابتُها هي التي تنشرها حين تخضرّ.
-#
-# ═══ والمفتاح لا يفتح صدفة ═══
-#
-# مفتاحُ النشر مقيَّدٌ في `authorized_keys` بـ`command=`: مهما أُرسل عبره
-# يُنفَّذ سكربتُ النشر وحدَه. فتسرّبُه يعني نشرَ ما على main — لا جذرًا على
-# خادمٍ يواجه الإنترنت. والمستودعُ عامّ، والأسرارُ لا تصل إلى طلبات الدمج
-# من النسخ المتفرّعة.
+# ليس في هذا الملفّ — فمن يملك توكن الحساب يستطيع تعديلَه أو تشغيلَ نسخةٍ من فرعٍ آخر.
+# الحاجزُ على الخادم: `/usr/local/sbin/abaad-deploy-gate` (deploy/abaad-deploy-gate.sh)
+# يرفض أيَّ أمرٍ لا يحمل توقيعَ المالك على هذا الإيداع بعينه، ويتحقّق بنفسه من
+# نجاح الفحوص الستة. فهذا السير ناقلٌ فقط: يحمل التوقيعَ ولا يقرّر.
 name: Deploy Main
 
 on:
-  workflow_run:
-    workflows: [Main Gate]
-    types: [completed]
-    branches: [main]
-  # وبابٌ يدويّ: نشرُ ما على main الآن بلا انتظار دفعةٍ جديدة
   workflow_dispatch:
+    inputs:
+      sha:
+        description: 'إيداع الدمج الكامل (٤٠ خانة) على main'
+        required: true
+        type: string
+      message_b64:
+        description: 'MESSAGE_B64 من scripts/sign-approval.sh deploy'
+        required: true
+        type: string
+      signature_b64:
+        description: 'SIGNATURE_B64 من الأداة نفسها'
+        required: true
+        type: string
 
-# نشرتان متوازيتان تسحبان الشجرة نفسها في آنٍ واحد — لا تُلغى الجارية،
-# تُنتظر: إلغاءُ نشرٍ في منتصفه يترك الخادم نصفَ محدَّث
 concurrency:
   group: deploy-production
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   deploy:
-    name: نشر على الإنتاج ووسمه
+    name: نشر على الإنتاج (بموافقة موقَّعة)
     runs-on: ubuntu-latest
-    # الشرطُ صريحٌ هنا لا في خطوة: وظيفةٌ تبدأ ثم تنسحب تُقرأ في القائمة
-    # كأنها نشرت. واليدويُّ يمرّ بلا `workflow_run`.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.head_branch == 'main')
-
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 0
-
-      - name: رأسُ main هو ما فحصته CI؟
-        if: github.event_name == 'workflow_run'
-        env:
-          CHECKED: ${{ github.event.workflow_run.head_sha }}
-        run: |
-          set -euo pipefail
-          HEAD=$(git rev-parse origin/main)
-          if [ "$HEAD" != "$CHECKED" ]; then
-            echo "::notice::رأس main ($HEAD) أحدث ممّا أثبتته البوابة ($CHECKED) — يُترك لدفعته"
-            echo "SKIP=1" >> "$GITHUB_ENV"
-          fi
-
       - name: تهيئة مفتاح النشر
-        if: env.SKIP != '1'
         env:
           KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           KNOWN: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
         run: |
           set -euo pipefail
-
-          # سرٌّ غائب يُقال بصراحة: وظيفةٌ تسقط بـ«Permission denied» بعد
-          # دقيقتين لا تقول للقارئ إنّ السرّ لم يُضَف أصلًا
           [ -n "$KEY" ]   || { echo "::error::السرّ DEPLOY_SSH_KEY غير مضبوط"; exit 1; }
           [ -n "$KNOWN" ] || { echo "::error::السرّ DEPLOY_KNOWN_HOSTS غير مضبوط"; exit 1; }
-
           mkdir -p ~/.ssh && chmod 700 ~/.ssh
           printf '%s\n' "$KEY"   > ~/.ssh/deploy_key
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
 
-      # ‏`command=` في authorized_keys تتجاهل ما يُرسَل وتُشغّل النشر، فلا
-      # أمرَ هنا. و`-T` لأنّ المفتاح يمنع الطرفية. والمخرجُ يُحفظ: السكربتُ
-      # يطبع «تمّ: من → إلى»، ومنه تُقرأ البصمةُ التي تعمل فعلًا.
-      #
-      # الاتّصالُ بحساب abaad-deploy لا root: النشرُ يجري بحساب يملك شجرةَ الكود،
-      # لا بحساب يملك الخادم. فلو تسرّب المفتاح لم يُعطِ root. والمفتاحُ نفسُه،
-      # نُقل من authorized_keys الخاصّ بـroot إلى الخاصّ بـabaad-deploy في
-      # الانتقال (DEPLOYMENT.md) — ولا يسري هذا السطر إلّا بعد أن يتمّ ذلك.
+      # الأمرُ يُرسَل عبر ssh فتقرؤه البوّابةُ من SSH_ORIGINAL_COMMAND. المدخلاتُ تمرّ
+      # بمتغيّراتِ بيئةٍ لا بالنصّ المباشر في السكربت، فلا حقنَ أوامر.
       - name: النشر
-        if: env.SKIP != '1'
+        env:
+          SHA: ${{ inputs.sha }}
+          MSG: ${{ inputs.message_b64 }}
+          SIG: ${{ inputs.signature_b64 }}
         run: |
           set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]        || { echo "::error::sha ليس ٤٠ خانة"; exit 1; }
+          [[ "$MSG" =~ ^[A-Za-z0-9+/=]+$ ]]     || { echo "::error::message_b64 غير صالح"; exit 1; }
+          [[ "$SIG" =~ ^[A-Za-z0-9+/=]+$ ]]     || { echo "::error::signature_b64 غير صالح"; exit 1; }
           ssh -T -i ~/.ssh/deploy_key \
               -o IdentitiesOnly=yes \
               -o StrictHostKeyChecking=yes \
               -o ConnectTimeout=30 \
-              abaad-deploy@165.227.145.219 2>&1 | tee deploy.log
+              abaad-deploy@165.227.145.219 "deploy $SHA $MSG $SIG" 2>&1 | tee deploy.log
           test "${PIPESTATUS[0]}" -eq 0
 
-      # الخادمُ فحص نفسه في `deploy.sh` (من داخله)؛ وهذا رأيٌ ثانٍ من الخارج.
-      # والعنوانُ مثبَّتٌ بالرقم: سقطت مرّةً خمسَ محاولاتٍ بـ`000` — لا ٥٠٢ ولا
-      # ٥٠٠ — ونجنكس لم يرَ طلبًا واحدًا؛ أي أنّ الاتّصال لم يُبنَ أصلًا (DNS
-      # على الأرجح، ووظيفةُ الوسم سُقطت معه). `--resolve` يُسقط DNS من المعادلة
-      # ويُبقي التحقّق من الشهادة باسم النطاق الحقيقيّ. و`-S` تُظهر السبب
-      # بدل رقمٍ أصمّ.
       - name: التحقّق من الموقع
-        if: env.SKIP != '1'
         run: |
           set -uo pipefail
           for i in 1 2 3 4 5 6; do
@@ -141,55 +88,8 @@ jobs:
           echo "::error::الموقع لا يردّ 200 بعد النشر"
           exit 1
 
-      # البصمةُ من الخادم لا من هنا: انظر ترويسة الملفّ. والسكربتُ يقولها
-      # في سطره الأخير «تمّ: من → إلى» — فتُقرأ منه، ولا تُخمَّن.
-      - name: قراءة ما يعمل على الخادم
-        if: env.SKIP != '1'
-        id: deployed
-        run: |
-          set -euo pipefail
-          short=$(sed 's/\x1b\[[0-9;]*m//g' deploy.log | grep -oE 'تمّ: [0-9a-f]+ → [0-9a-f]+' | tail -1 | awk '{print $4}' || true)
-
-          if [ -z "$short" ]; then
-            echo "::error::لم يقل السكربتُ ما نشر — لا وسمَ بلا بصمة"
-            exit 1
-          fi
-
-          git fetch --quiet origin main
-          sha=$(git rev-parse --verify "${short}^{commit}")
-          echo "deployed: $sha"
-          echo "sha=$sha" >> "$GITHUB_OUTPUT"
-
-      - name: الوسم
-        if: env.SKIP != '1'
-        env:
-          SHA: ${{ steps.deployed.outputs.sha }}
-        run: |
-          set -euo pipefail
-
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch --tags --quiet
-
-          # موسومٌ بـv6 أصلًا؟ نشرةٌ ثانية للبصمة نفسها لا تُنشئ رقمًا ثانيًا
-          existing=$(git tag --points-at "$SHA" | grep -E '^v6\.[0-9]+$' | head -1 || true)
-          if [ -n "$existing" ]; then
-            echo "موسوم أصلًا: $existing"
-            exit 0
-          fi
-
-          last=$(git tag -l 'v6.*' | sed -E 's/^v6\.//' | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
-          next="v6.$(( ${last:-0} + 1 ))"
-
-          git tag -a "$next" "$SHA" -m "نُشر على الإنتاج $(date -u +%Y-%m-%d\ %H:%M) UTC"
-          git push origin "$next"
-          echo "### نُشر ووُسم \`$next\` → \`$(git rev-parse --short "$SHA")\`" >> "$GITHUB_STEP_SUMMARY"
-
-      # وإن سقط شيءٌ هنا: حالُ الخادم والخطواتُ الآمنة في ملخّص التشغيل — أوّلَ ما يُرى.
-      # كما طبعها `scripts/deploy.sh` بين علامتيه (وكتبها في DEPLOY-FAILED.txt على الخادم)،
-      # لا تُخمَّن هنا. ومن سجلّ خطوة النشر نفسها — بلا سرٍّ جديد ولا اتّصالٍ ثانٍ بالخادم.
       - name: حال الخادم بعد السقوط
-        if: failure() && env.SKIP != '1'
+        if: failure()
         run: |
           set -uo pipefail
           {

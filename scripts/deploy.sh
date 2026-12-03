@@ -496,7 +496,16 @@ git fetch --tags --force --quiet origin
 
 # ولا هجرةَ قبل تركيب صلاحيات النشر: بلا إيقاف الطابور وسؤال التطبيق يجري العاملُ القديم
 # على القاعدة المهاجَرة، ولا يُعرف عند السقوط ما جرى — قرارُ المالك (الجولة 16)
-INCOMING_MIGRATIONS="$(git diff --name-only --diff-filter=A HEAD "origin/$BRANCH" -- database/migrations)"
+# ما يُنشر: الإيداعُ الذي وقّع المالك عليه (DEPLOY_SHA من بوابة الموافقة) لا «رأسُ main
+# لحظةَ التنفيذ». بلا DEPLOY_SHA (تشغيلٌ يدويّ على الخادم) يبقى السلوكُ القديم: رأسُ الفرع.
+TARGET_REF="origin/$BRANCH"
+if [[ -n "${DEPLOY_SHA:-}" ]]; then
+    [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]] || die "DEPLOY_SHA ليس إيداعًا كاملًا (٤٠ خانة) — لم يُلمس الكود"
+    git cat-file -e "$DEPLOY_SHA^{commit}" 2> /dev/null || die "الإيداع الموقَّع $DEPLOY_SHA غيرُ موجود بعد الجلب — لم يُلمس الكود"
+    git merge-base --is-ancestor "$DEPLOY_SHA" "origin/$BRANCH" || die "الإيداع الموقَّع $DEPLOY_SHA ليس على $BRANCH — لم يُلمس الكود"
+    TARGET_REF="$DEPLOY_SHA"
+fi
+INCOMING_MIGRATIONS="$(git diff --name-only --diff-filter=A HEAD "$TARGET_REF" -- database/migrations)"
 if (( FULL_RULES == 0 )) && [[ -n "$INCOMING_MIGRATIONS" ]]; then
     die "في هذا النشر هجرة، وصلاحياتُ النشر الجديدة غيرُ مثبّتة — لم يُلمس الكود:
 $(sed 's/^/    /' <<<"$INCOMING_MIGRATIONS")
@@ -506,7 +515,11 @@ fi
 # من هنا يتبدّل الكود: لا يُطلق الإيقافَ وقتٌ ولا سؤال، ولا يُطلق السقوطُ الطابور
 (( HELD == 0 )) || hold_schedule "نشر" swapping || true
 TREE_TOUCHED=1
-git pull --ff-only --quiet origin "$BRANCH"
+if [[ -n "${DEPLOY_SHA:-}" ]]; then
+    git merge --ff-only --quiet "$DEPLOY_SHA"
+else
+    git pull --ff-only --quiet origin "$BRANCH"
+fi
 TO_COMMIT="$(git rev-parse --short HEAD)"
 
 if [[ "$FROM_COMMIT" == "$TO_COMMIT" ]]; then

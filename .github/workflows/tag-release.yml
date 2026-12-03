@@ -1,0 +1,65 @@
+# الوسمُ بموافقةٍ منفصلة موقَّعة — لا يلي النشرَ تلقائيًا.
+#
+# الوسمُ بطاقةٌ على إيداعٍ لا تغيّر شيئًا في الإنتاج. فحمايتُه هنا (توقيعُ المالك على
+# `action=tag` لهذا الإيداع، يُتحقَّق منه بمفتاحه العامّ في deploy/approvers) ضبطٌ
+# لا حاجزٌ تقنيّ تامّ: من يملك توكن الحساب يدفع وسمًا بـgit. الحاجزُ التقنيُّ يقع
+# على ما يُنشر (البوّابة على الخادم) لا على البطاقات.
+name: Tag Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'الإيداع المنشور (٤٠ خانة)'
+        required: true
+        type: string
+      message_b64:
+        description: 'MESSAGE_B64 من scripts/sign-approval.sh tag'
+        required: true
+        type: string
+      signature_b64:
+        description: 'SIGNATURE_B64'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    name: وسم الإيداع المنشور
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: توقيعُ المالك صحيحٌ على هذا الوسم
+        env:
+          SHA: ${{ inputs.sha }}
+          MSG: ${{ inputs.message_b64 }}
+          SIG: ${{ inputs.signature_b64 }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha ليس ٤٠ خانة"; exit 1; }
+          printf '%s' "$MSG" | base64 -d > msg
+          printf '%s' "$SIG" | base64 -d > sig
+          ssh-keygen -Y verify -f deploy/approvers -I owner -n abaad-approval -s sig < msg
+          grep -qx 'action=tag' msg && grep -qx "sha=$SHA" msg || { echo "::error::الموافقةُ ليست على وسمِ هذا الإيداع"; exit 1; }
+          exp=$(sed -n 's/^expires=//p' msg); [ "$exp" -gt "$(date +%s)" ] || { echo "::error::انتهت الموافقة"; exit 1; }
+          git merge-base --is-ancestor "$SHA" origin/main || { echo "::error::ليس على main"; exit 1; }
+      - name: الوسم
+        env:
+          SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --tags --quiet
+          existing=$(git tag --points-at "$SHA" | grep -E '^v6\.[0-9]+$' | head -1 || true)
+          [ -z "$existing" ] || { echo "موسوم أصلًا: $existing"; exit 0; }
+          last=$(git tag -l 'v6.*' | sed -E 's/^v6\.//' | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
+          next="v6.$(( ${last:-0} + 1 ))"
+          git tag -a "$next" "$SHA" -m "نُشر على الإنتاج $(date -u +%Y-%m-%d\ %H:%M) UTC"
+          git push origin "$next"
+          echo "### وُسم \`$next\` → \`$(git rev-parse --short "$SHA")\`" >> "$GITHUB_STEP_SUMMARY"

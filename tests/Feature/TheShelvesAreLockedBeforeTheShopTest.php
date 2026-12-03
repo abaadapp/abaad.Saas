@@ -5,11 +5,13 @@ namespace Tests\Feature;
 use App\Models\Boutique;
 use App\Models\BoutiqueComponentDue;
 use App\Models\Branch;
+use App\Models\BranchStock;
 use App\Models\Business;
 use App\Models\Currency;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Models\Order;
+use App\Models\Plan;
 use App\Models\Product;
 use App\Models\RecipeItem;
 use App\Models\Setting;
@@ -17,9 +19,11 @@ use App\Models\User;
 use App\Models\WhatsAppChat;
 use App\Models\WhatsAppOrderSession;
 use App\Support\BoutiqueDues;
+use App\Support\BranchTransfers;
 use App\Support\Ledger;
 use App\Support\MarketingSettings;
 use App\Support\OrderCorrection;
+use App\Support\PlanFeatures;
 use App\Support\StockLedger;
 use App\Support\WhatsAppOrderCheckout;
 use Illuminate\Database\Events\QueryExecuted;
@@ -46,6 +50,7 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
     private const CALLERS = [
         'app/Http/Controllers/Admin/BoutiqueController.php' => 'test_linking_goods_to_a_boutique_locks_their_shelves_before_the_boutique',
         'app/Support/BoutiqueDues.php' => 'test_a_piece_back_on_the_shelf_locks_its_shelf_before_the_shop',
+        'app/Support/BranchTransfers.php' => 'test_a_transfer_carried_out_at_once_locks_its_shelves_before_it_numbers_under_the_shop',
         'app/Support/CustomerInvoices.php' => 'test_an_invoice_locks_its_shelves_before_it_writes_or_touches_the_shop',
         'app/Support/WhatsAppOrderCheckout.php' => 'test_a_whatsapp_invoice_locks_its_shelves_before_its_new_customer_and_the_shop',
     ];
@@ -274,6 +279,36 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $paper = CustomerInvoice::where('business_id', $this->shop->id)->firstOrFail();
         $this->assertSame([CustomerInvoice::ISSUED, '10.000'], [$paper->status, number_format((float) $paper->total, 3, '.', '')]);
         $this->assertSame(100.0, (float) $item->fresh()->quantity);
+    }
+
+    /**
+     * وتحويلٌ بين الفروع يُنفَّذ لحظتَه: يقفل أصنافَه قبل أن يقفل المتجرَ ليرقّم سنده — كما
+     * يفعل البيع — وإلّا أمسك المتجرَ وانتظر صنفًا يمسكه بيعٌ ينتظر المتجر
+     * (`AStockDoorAndATillSaleAtOnceBothFinishTest`). وطلبٌ لا يُنفَّذ الآن لا يقفل رفًّا.
+     */
+    public function test_a_transfer_carried_out_at_once_locks_its_shelves_before_it_numbers_under_the_shop(): void
+    {
+        $plan = Plan::create(['name' => 'المؤسسات', 'monthly_price' => 1, 'yearly_price' => 10, 'code' => Plan::CODE_ENTERPRISE, 'capabilities' => PlanFeatures::keys()]);
+        $this->shop->forceFill(['plan_id' => $plan->id])->save();
+        $muscat = Branch::where('business_id', $this->shop->id)->firstOrFail();
+        $salalah = Branch::create(['business_id' => $this->shop->id, 'name' => 'صلالة']);
+        $rose = $this->product('ورد', 1);
+        BranchStock::adjust((int) $this->shop->id, (int) $muscat->id, (int) $rose->id, 100);
+
+        $carry = fn (bool $execute) => BranchTransfers::create($this->owner->fresh(), [
+            'from_branch_id' => $muscat->id, 'to_branch_id' => $salalah->id,
+            'lines' => [['product_id' => $rose->id, 'quantity' => 5]], 'execute' => $execute, 'self_approve' => true,
+        ]);
+
+        [$shelf, $shop, $seen] = $this->order(fn () => $carry(true));
+        $this->assertNotNull($shop, 'الضابط: التحويلُ لم يمسّ المتجر');
+        $this->assertNotNull($shelf, 'التحويلُ المنفَّذ لم يقفل أصنافَه بـlockShelves');
+        $this->assertLessThan($shop, $shelf, "التحويلُ مسّ المتجرَ قبل أن يقفل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
+        $this->assertSame(95, (int) BranchStock::where('branch_id', $muscat->id)->where('product_id', $rose->id)->value('quantity'), 'الضابط: خرجت الخمسُ من مسقط');
+
+        // وطلبٌ يُعتمد لاحقًا لا يقفل رفًّا الآن
+        [$shelf] = $this->order(fn () => $carry(false));
+        $this->assertNull($shelf, 'طلبُ تحويلٍ لا يُنفَّذ الآن قفل رفًّا لا يمسّه');
     }
 
     /** وكلُّ من ينادي `lockShelves` في التطبيق له حالةٌ هنا — بابٌ جديدٌ يُناديه يُسأل عن ترتيبه */

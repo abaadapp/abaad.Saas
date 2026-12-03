@@ -437,11 +437,15 @@ class SettingController extends Controller
      * @param  array<string,string>  $before
      * @param  array<string,string>  $after
      */
+    /*
+     * وسطرُ السجلّ يُكتب بالعربيّة دائمًا كسائر أسطره (`Activity::log('settings','حدّث إعدادات النشاط')`):
+     * هو أثرُ تدقيقٍ يُقرأ بعد شهور، لا نصٌّ يُعرض بلغة من كتبه — فلا `__()` هنا.
+     */
     private function logPeriodDates(array $before, array $after): void
     {
         $labels = [
-            'books_closed_through' => __('الدفاتر مقفلة حتى'),
-            'vat_filed_through' => __('آخر إقرار قُدِّم'),
+            'books_closed_through' => 'الدفاتر مقفلة حتى',
+            'vat_filed_through' => 'آخر إقرار قُدِّم',
         ];
 
         foreach ($labels as $key => $label) {
@@ -452,14 +456,14 @@ class SettingController extends Controller
             }
 
             $opened = $was !== '' && ($now === '' || $now < $was);
-            $from = $was === '' ? __('بلا تاريخ') : $was;
-            $to = $now === '' ? __('بلا تاريخ') : $now;
+            $from = $was === '' ? 'بلا تاريخ' : $was;
+            $to = $now === '' ? 'بلا تاريخ' : $now;
 
             Activity::log(
                 'settings',
                 $opened
-                    ? __('فتح فترة مقفلة — «:l» من :f إلى :t', ['l' => $label, 'f' => $from, 't' => $to])
-                    : __('غيّر «:l» من :f إلى :t', ['l' => $label, 'f' => $from, 't' => $to]),
+                    ? "فتح فترة مقفلة — «{$label}» من {$from} إلى {$to}"
+                    : "غيّر «{$label}» من {$from} إلى {$to}",
                 $opened ? ['color' => 'warning'] : [],
             );
         }

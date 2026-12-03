@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Admin\Payroll;
 
 use App\Http\Controllers\Controller;
+use App\Models\EmployeeAdvance;
+use App\Models\PayrollDeduction;
 use App\Models\PayrollLine;
 use App\Models\PayrollRun;
 use App\Models\Setting;
@@ -14,6 +16,7 @@ use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -166,9 +169,20 @@ class PayrollRunController extends Controller
             'basic' => ['required', 'numeric', 'min:0'],
             'allowances' => ['required', 'numeric', 'min:0'],
             'overtime' => ['required', 'numeric', 'min:0'],
-            'deductions' => ['required', 'numeric', 'min:0'],
+            'deductions' => ['required_without:items', 'nullable', 'numeric', 'min:0'],
             'notes' => ['nullable', 'string', 'max:255'],
+            // بنودُ الخصم (اختياري): نوعٌ ومبلغٌ وسبب. غيابُها = الحقلُ الواحدُ القديم.
+            'items' => ['nullable', 'array', 'max:20'],
+            'items.*.type' => ['required', Rule::in(PayrollDeduction::TYPES)],
+            'items.*.amount' => ['required', 'numeric', 'gt:0'],
+            'items.*.reason' => ['nullable', 'string', 'max:255'],
+            'items.*.employee_advance_id' => ['nullable', 'integer'],
         ]);
+
+        $items = collect($data['items'] ?? [])->values();
+        if ($request->has('items')) {
+            $data['deductions'] = round((float) $items->sum('amount'), 3);
+        }
 
         /*
          * ولا يُخصم من أحدٍ أكثر ممّا استحقّ.
@@ -193,11 +207,50 @@ class PayrollRunController extends Controller
             ]);
         }
 
-        $line->fill($data);
-        $line->net = $line->computeNet();
-        $line->save();
+        if ($items->isNotEmpty()) {
+            $seen = [];
+            foreach ($items as $i => $item) {
+                if ($item['type'] !== 'advance_installment') {
+                    continue;
+                }
+                $advance = EmployeeAdvance::where('business_id', $bid)
+                    ->where('user_id', $line->user_id)->find($item['employee_advance_id'] ?? 0);
+                if (! $advance) {
+                    throw ValidationException::withMessages(["items.$i.employee_advance_id" => __('اختر سلفةً مسجَّلةً لهذا الموظّف.')]);
+                }
+                if (isset($seen[$advance->id])) {
+                    throw ValidationException::withMessages(["items.$i.amount" => __('قسطٌ واحدٌ للسلفة في السطر — لا قسطان.')]);
+                }
+                $seen[$advance->id] = true;
+                if (round((float) $item['amount'], 3) > $advance->reserved($line->id)) {
+                    throw ValidationException::withMessages(["items.$i.amount" => __('القسط أكبر من رصيد السلفة (:left) — لا يُسترد أكثر ممّا صُرف.', [
+                        'left' => Demo::money(max(0, $advance->reserved($line->id))),
+                    ])]);
+                }
+            }
+        }
 
-        $line->run->recalculate();
+        DB::transaction(function () use ($line, $data, $items, $request, $bid) {
+            $line->fill(collect($data)->except('items')->all());
+            $line->net = $line->computeNet();
+            $line->save();
+
+            if ($request->has('items')) {
+                PayrollDeduction::where('payroll_line_id', $line->id)->delete();
+                foreach ($items as $item) {
+                    PayrollDeduction::create([
+                        'business_id' => $bid, 'payroll_line_id' => $line->id, 'type' => $item['type'],
+                        'amount' => round((float) $item['amount'], 3), 'reason' => $item['reason'] ?? null,
+                        'employee_advance_id' => $item['type'] === 'advance_installment' ? $item['employee_advance_id'] : null,
+                    ]);
+                }
+            } else {
+                // الحقلُ الواحد القديم يكتب المجموع: بنودٌ سابقة لم تعد تصفه
+                PayrollDeduction::where('payroll_line_id', $line->id)->delete();
+            }
+
+            $line->run->recalculate();
+        });
 
         return back()->with('toast', ['msg' => __('حُفظ السطر'), 'type' => 'success']);
     }

@@ -497,6 +497,12 @@ class PayrollRunController extends Controller
 
     public static function runDetail(PayrollRun $run): array
     {
+        // بنودُ الخصم وسلفُ الموظّفين تُقرأ مرّة واحدة للمسيرة كلّها لا سطرًا سطرًا
+        $items = PayrollDeduction::whereIn('payroll_line_id', $run->lines->pluck('id'))->get()->groupBy('payroll_line_id');
+        $advances = $run->isEditable()
+            ? EmployeeAdvance::where('business_id', $run->business_id)->whereIn('user_id', $run->lines->pluck('user_id')->filter())->get()->groupBy('user_id')
+            : collect();
+
         return [
             'id' => $run->id,
             'number' => $run->number,
@@ -520,6 +526,16 @@ class PayrollRunController extends Controller
                 'paid_at' => optional($l->paid_at)->format('Y-m-d'),
                 'method' => $l->payment_method,
                 'notes' => $l->notes,
+                'items' => ($items[$l->id] ?? collect())->map(fn ($i) => [
+                    'type' => $i->type, 'amount' => (float) $i->amount, 'reason' => $i->reason,
+                    'employee_advance_id' => $i->employee_advance_id,
+                ])->values()->all(),
+                // رصيدُ كلّ سلفةٍ لهذا الموظّف يُظهَر عند اختيار قسط السلفة؛ يستثني أقساط هذا السطر نفسه
+                'advances' => ($advances[$l->user_id] ?? collect())
+                    ->map(fn ($a) => [
+                        'id' => $a->id, 'granted_on' => $a->granted_on->format('Y-m-d'), 'note' => $a->note,
+                        'left' => max(0, $a->reserved($l->id)),
+                    ])->filter(fn ($a) => $a['left'] > 0)->values()->all(),
             ])->values()->all(),
         ];
     }

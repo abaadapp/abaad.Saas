@@ -109,4 +109,18 @@ class APayrollLineKeepsEachDeductionWithItsTypeTest extends TestCase
         $this->save([['type' => 'penalty', 'amount' => 500]])->assertSessionHasErrors('deductions');
         $this->assertSame(0, PayrollDeduction::count());
     }
+
+    public function test_the_page_hands_the_items_and_each_advance_balance_to_the_form(): void
+    {
+        $a = $this->advance(100);
+        $this->save([['type' => 'advance_installment', 'amount' => 40, 'employee_advance_id' => $a->id, 'reason' => 'قسط 1']])
+            ->assertSessionHasNoErrors();
+
+        $this->get(route('admin.payroll.index'))->assertInertia(fn ($page) => $page
+            ->where('current.lines.0.items.0.type', 'advance_installment')
+            ->where('current.lines.0.items.0.reason', 'قسط 1')
+            // رصيدُ التعديل يستثني قسطَ السطر نفسِه: يظهر 100 لا 60 كي لا يُحجَب قسطٌ صحيح
+            ->where('current.lines.0.advances.0.left', 100)
+        );
+    }
 }

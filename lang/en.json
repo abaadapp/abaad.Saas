@@ -12214,5 +12214,13 @@
     "اختر سلفةً مسجَّلةً لهذا الموظّف.": "Choose an advance recorded for this employee.",
     "قسطٌ واحدٌ للسلفة في السطر — لا قسطان.": "One installment per advance on a line — not two.",
     "القسط أكبر من رصيد السلفة (:left) — لا يُسترد أكثر ممّا صُرف.": "The installment is larger than the advance balance (:left) — no more is recovered than was paid out.",
-    "أقساط سلف": "Advance installments"
+    "أقساط سلف": "Advance installments",
+    "اختر السلفة": "Choose the advance",
+    "رصيد السلفة": "Advance balance",
+    "بعد القسط": "After the installment",
+    "إضافة خصم": "Add a deduction",
+    "غياب": "Absence",
+    "تأخير": "Lateness",
+    "قسط سلفة": "Advance installment",
+    "جزاء": "Penalty"
 }

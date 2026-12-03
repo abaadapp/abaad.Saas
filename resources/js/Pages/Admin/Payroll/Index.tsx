@@ -1,17 +1,22 @@
-import { useState } from 'react';
-import { router, useForm, usePage } from '@inertiajs/react';
-import { BadgeCheck, Check, Plus, Trash2, Users } from 'lucide-react';
-import AdminLayout from '@/Layouts/AdminLayout';
-import PageHeader from '@/Components/PageHeader';
-import SectionTabs, { EMPLOYEE_TABS } from '@/Components/SectionTabs';
-import SmartLink from '@/Components/SmartLink';
-import StatCard from '@/Components/StatCard';
-import Field, { Select } from '@/Components/Field';
-import { Badge } from '@/Components/ui/badge';
-import { Button } from '@/Components/ui/button';
-import { Card } from '@/Components/ui/card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
-import { Input } from '@/Components/ui/input';
+import { useState } from "react";
+import { router, useForm, usePage } from "@inertiajs/react";
+import { BadgeCheck, Check, Plus, Trash2, Users } from "lucide-react";
+import AdminLayout from "@/Layouts/AdminLayout";
+import PageHeader from "@/Components/PageHeader";
+import SectionTabs, { EMPLOYEE_TABS } from "@/Components/SectionTabs";
+import SmartLink from "@/Components/SmartLink";
+import StatCard from "@/Components/StatCard";
+import Field, { Select } from "@/Components/Field";
+import { Badge } from "@/Components/ui/badge";
+import { Button } from "@/Components/ui/button";
+import { Card } from "@/Components/ui/card";
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+} from "@/Components/ui/dialog";
+import { Input } from "@/Components/ui/input";
 import {
     Table,
     TableBody,
@@ -20,12 +25,12 @@ import {
     TableHead,
     TableHeader,
     TableRow,
-} from '@/Components/ui/table';
-import { money, number } from '@/lib/format';
-import { useConfirm } from '@/Components/ConfirmDialog';
-import { useTranslate } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
-import type { PageProps } from '@/types';
+} from "@/Components/ui/table";
+import { money, number } from "@/lib/format";
+import { useConfirm } from "@/Components/ConfirmDialog";
+import { useTranslate } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+import type { PageProps } from "@/types";
 
 interface RunRow {
     id: number;
@@ -51,7 +56,32 @@ interface Line {
     paid_at: string | null;
     method: string | null;
     notes: string | null;
+    items: DeductionItem[];
+    advances: {
+        id: number;
+        granted_on: string;
+        note: string | null;
+        left: number;
+    }[];
 }
+
+type DeductionType =
+    "absence" | "lateness" | "advance_installment" | "penalty" | "other";
+
+interface DeductionItem {
+    type: DeductionType;
+    amount: number | string;
+    reason: string | null;
+    employee_advance_id: number | null;
+}
+
+const DEDUCTION_TYPES: { value: DeductionType; label: string }[] = [
+    { value: "absence", label: "غياب" },
+    { value: "lateness", label: "تأخير" },
+    { value: "advance_installment", label: "قسط سلفة" },
+    { value: "penalty", label: "جزاء" },
+    { value: "other", label: "أخرى" },
+];
 
 interface RunDetail extends RunRow {
     editable: boolean;
@@ -74,14 +104,21 @@ interface Props {
 }
 
 const STATUS_TONE: Record<string, string> = {
-    مسودة: 'neutral',
-    معتمدة: 'info',
-    مصروفة: 'success',
+    مسودة: "neutral",
+    معتمدة: "info",
+    مصروفة: "success",
 };
 
 export default function PayrollIndex() {
-    const { runs, current, openPeriods, employeeCount, canApprove, canPay, context } =
-        usePage<PageProps<Props>>().props;
+    const {
+        runs,
+        current,
+        openPeriods,
+        employeeCount,
+        canApprove,
+        canPay,
+        context,
+    } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
@@ -90,8 +127,33 @@ export default function PayrollIndex() {
     const [opening, setOpening] = useState(false);
     const [editing, setEditing] = useState<Line | null>(null);
 
-    const openForm = useForm({ period: openPeriods[0] ?? '' });
-    const lineForm = useForm({ basic: '', allowances: '', overtime: '', deductions: '', notes: '' });
+    const openForm = useForm({ period: openPeriods[0] ?? "" });
+    const lineForm = useForm<{
+        basic: string;
+        allowances: string;
+        overtime: string;
+        deductions: string;
+        notes: string;
+        items: DeductionItem[];
+    }>({
+        basic: "",
+        allowances: "",
+        overtime: "",
+        deductions: "",
+        notes: "",
+        items: [],
+    });
+
+    const items = lineForm.data.items;
+    const itemsTotal = items.reduce(
+        (a, i) => a + (parseFloat(String(i.amount)) || 0),
+        0,
+    );
+    const setItem = (idx: number, patch: Partial<DeductionItem>) =>
+        lineForm.setData(
+            "items",
+            items.map((it, i) => (i === idx ? { ...it, ...patch } : it)),
+        );
 
     const editLine = (line: Line) => {
         lineForm.clearErrors();
@@ -100,7 +162,24 @@ export default function PayrollIndex() {
             allowances: String(line.allowances),
             overtime: String(line.overtime),
             deductions: String(line.deductions),
-            notes: line.notes ?? '',
+            notes: line.notes ?? "",
+            // سطرٌ قديمٌ بمجموعٍ بلا بنود يظهر بندًا واحدًا «أخرى» — يُحفظ بالمعالجة نفسها
+            items:
+                line.items.length > 0
+                    ? line.items.map((i) => ({
+                          ...i,
+                          amount: String(i.amount),
+                      }))
+                    : line.deductions > 0
+                      ? [
+                            {
+                                type: "other",
+                                amount: String(line.deductions),
+                                reason: null,
+                                employee_advance_id: null,
+                            },
+                        ]
+                      : [],
         });
         setEditing(line);
     };
@@ -109,11 +188,16 @@ export default function PayrollIndex() {
         <AdminLayout title="مسيرة الرواتب">
             <PageHeader
                 title="مسيرة الرواتب"
-                subtitle={t('رواتب الشهر تُحضَّر ثم تُعتمد — والاعتماد يقيّد المستحقّ ولا يصرف مالًا')}
+                subtitle={t(
+                    "رواتب الشهر تُحضَّر ثم تُعتمد — والاعتماد يقيّد المستحقّ ولا يصرف مالًا",
+                )}
                 actions={
-                    <Button onClick={() => setOpening(true)} disabled={openPeriods.length === 0}>
+                    <Button
+                        onClick={() => setOpening(true)}
+                        disabled={openPeriods.length === 0}
+                    >
                         <Plus />
-                        {t('مسيرة شهر')}
+                        {t("مسيرة شهر")}
                     </Button>
                 }
             />
@@ -123,13 +207,20 @@ export default function PayrollIndex() {
             {employeeCount === 0 ? (
                 <Card className="px-5 py-16 text-center">
                     <Users className="mx-auto size-8 text-[#d1d5db]" />
-                    <p className="mt-3 font-medium text-[#111]">{t('لا موظّف له راتبٌ مسجَّل')}</p>
+                    <p className="mt-3 font-medium text-[#111]">
+                        {t("لا موظّف له راتبٌ مسجَّل")}
+                    </p>
                     <p className="mx-auto mt-1 max-w-md text-[13px] text-[#9ca3af]">
-                        {t('المسيرة تُملأ من رواتب الموظّفين — اضبط الراتب الأساسي والبدلات في صفحة الموظفين أولًا.')}
+                        {t(
+                            "المسيرة تُملأ من رواتب الموظّفين — اضبط الراتب الأساسي والبدلات في صفحة الموظفين أولًا.",
+                        )}
                     </p>
                     <Button className="mt-5" variant="outline" asChild>
-                        <SmartLink routeName="admin.employees.index" href={route('admin.employees.index')}>
-                            {t('الذهاب إلى الموظفين')}
+                        <SmartLink
+                            routeName="admin.employees.index"
+                            href={route("admin.employees.index")}
+                        >
+                            {t("الذهاب إلى الموظفين")}
                         </SmartLink>
                     </Button>
                 </Card>
@@ -138,11 +229,11 @@ export default function PayrollIndex() {
                     {/* ===== المسيرات ===== */}
                     <Card className="h-fit overflow-hidden">
                         <p className="border-b border-[var(--ui-border,#e8e8e8)] px-4 py-3 text-[13px] font-medium text-[#374151]">
-                            {t('المسيرات')}
+                            {t("المسيرات")}
                         </p>
                         {runs.length === 0 ? (
                             <p className="px-4 py-10 text-center text-[13px] text-[#9ca3af]">
-                                {t('لا مسيرة بعد')}
+                                {t("لا مسيرة بعد")}
                             </p>
                         ) : (
                             <ul>
@@ -151,24 +242,40 @@ export default function PayrollIndex() {
                                         <button
                                             type="button"
                                             onClick={() =>
-                                                router.get(route('admin.payroll.index'), { run: r.id }, {
-                                                    preserveState: true,
-                                                    preserveScroll: true,
-                                                    replace: true,
-                                                })
+                                                router.get(
+                                                    route(
+                                                        "admin.payroll.index",
+                                                    ),
+                                                    { run: r.id },
+                                                    {
+                                                        preserveState: true,
+                                                        preserveScroll: true,
+                                                        replace: true,
+                                                    },
+                                                )
                                             }
                                             className={cn(
-                                                'flex w-full items-center justify-between gap-2 border-b border-[var(--ui-border,#e8e8e8)] px-4 py-3 text-start transition-colors last:border-0',
-                                                current?.id === r.id ? 'bg-[#fafafa]' : 'hover:bg-[#fafafa]',
+                                                "flex w-full items-center justify-between gap-2 border-b border-[var(--ui-border,#e8e8e8)] px-4 py-3 text-start transition-colors last:border-0",
+                                                current?.id === r.id
+                                                    ? "bg-[#fafafa]"
+                                                    : "hover:bg-[#fafafa]",
                                             )}
                                         >
                                             <span className="min-w-0">
-                                                <span className="block font-medium text-[#111]">{r.period}</span>
+                                                <span className="block font-medium text-[#111]">
+                                                    {r.period}
+                                                </span>
                                                 <span className="block text-[12px] text-[#9ca3af]">
-                                                    {number(r.employees)} {t('موظّفًا')} · {m(r.net)}
+                                                    {number(r.employees)}{" "}
+                                                    {t("موظّفًا")} · {m(r.net)}
                                                 </span>
                                             </span>
-                                            <Badge variant={(STATUS_TONE[r.status] ?? 'neutral') as never}>
+                                            <Badge
+                                                variant={
+                                                    (STATUS_TONE[r.status] ??
+                                                        "neutral") as never
+                                                }
+                                            >
                                                 {t(r.status)}
                                             </Badge>
                                         </button>
@@ -181,24 +288,43 @@ export default function PayrollIndex() {
                     {/* ===== المسيرة المفتوحة ===== */}
                     {current === null ? (
                         <Card className="px-5 py-16 text-center">
-                            <p className="font-medium text-[#111]">{t('لا مسيرة مفتوحة')}</p>
+                            <p className="font-medium text-[#111]">
+                                {t("لا مسيرة مفتوحة")}
+                            </p>
                             <p className="mt-1 text-[13px] text-[#9ca3af]">
-                                {t('افتح مسيرة الشهر لتُملأ برواتب موظّفيك كما هي اليوم.')}
+                                {t(
+                                    "افتح مسيرة الشهر لتُملأ برواتب موظّفيك كما هي اليوم.",
+                                )}
                             </p>
                         </Card>
                     ) : (
                         <div>
                             <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
                                 <StatCard
-                                    stat={{ label: t('الإجمالي'), value: m(current.gross), icon: 'coins', color: 'secondary' }}
+                                    stat={{
+                                        label: t("الإجمالي"),
+                                        value: m(current.gross),
+                                        icon: "coins",
+                                        color: "secondary",
+                                    }}
                                     index={0}
                                 />
                                 <StatCard
-                                    stat={{ label: t('الخصومات'), value: m(current.deductions), icon: 'arrow-down-circle', color: 'warning' }}
+                                    stat={{
+                                        label: t("الخصومات"),
+                                        value: m(current.deductions),
+                                        icon: "arrow-down-circle",
+                                        color: "warning",
+                                    }}
                                     index={1}
                                 />
                                 <StatCard
-                                    stat={{ label: t('الصافي'), value: m(current.net), icon: 'wallet', color: 'primary' }}
+                                    stat={{
+                                        label: t("الصافي"),
+                                        value: m(current.net),
+                                        icon: "wallet",
+                                        color: "primary",
+                                    }}
                                     index={2}
                                 />
                             </div>
@@ -206,11 +332,19 @@ export default function PayrollIndex() {
                             <Card className="overflow-hidden">
                                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-border,#e8e8e8)] px-4 py-3">
                                     <div>
-                                        <span className="font-bold text-[#111]">{current.period}</span>
+                                        <span className="font-bold text-[#111]">
+                                            {current.period}
+                                        </span>
                                         <span className="ms-2 font-mono text-[12px] text-[#9ca3af]">
                                             {current.number}
                                         </span>
-                                        <Badge className="ms-2" variant={(STATUS_TONE[current.status] ?? 'neutral') as never}>
+                                        <Badge
+                                            className="ms-2"
+                                            variant={
+                                                (STATUS_TONE[current.status] ??
+                                                    "neutral") as never
+                                            }
+                                        >
                                             {t(current.status)}
                                         </Badge>
                                     </div>
@@ -223,38 +357,70 @@ export default function PayrollIndex() {
                                                     size="sm"
                                                     className="text-[#b91c1c]"
                                                     onClick={async () => {
-                                                        if (! await ask({ message: 'حذف المسيرة؟', danger: true, action: 'حذف' })) return;
-                                                        router.delete(route('admin.payroll.destroy', current.id));
+                                                        if (
+                                                            !(await ask({
+                                                                message:
+                                                                    "حذف المسيرة؟",
+                                                                danger: true,
+                                                                action: "حذف",
+                                                            }))
+                                                        )
+                                                            return;
+                                                        router.delete(
+                                                            route(
+                                                                "admin.payroll.destroy",
+                                                                current.id,
+                                                            ),
+                                                        );
                                                     }}
                                                 >
                                                     <Trash2 />
-                                                    {t('حذف')}
+                                                    {t("حذف")}
                                                 </Button>
                                                 {canApprove && (
                                                     <Button
                                                         size="sm"
                                                         onClick={async () => {
-                                                            if (! await ask({ message: 'اعتماد المسيرة؟ بعده لا تُعدَّل سطورها.', action: 'اعتماد' })) return;
+                                                            if (
+                                                                !(await ask({
+                                                                    message:
+                                                                        "اعتماد المسيرة؟ بعده لا تُعدَّل سطورها.",
+                                                                    action: "اعتماد",
+                                                                }))
+                                                            )
+                                                                return;
                                                             router.post(
-                                                                route('admin.payroll.approve', current.id),
+                                                                route(
+                                                                    "admin.payroll.approve",
+                                                                    current.id,
+                                                                ),
                                                                 {},
-                                                                { preserveScroll: true },
+                                                                {
+                                                                    preserveScroll: true,
+                                                                },
                                                             );
                                                         }}
                                                     >
                                                         <BadgeCheck />
-                                                        {t('اعتماد')}
+                                                        {t("اعتماد")}
                                                     </Button>
                                                 )}
                                             </>
                                         )}
                                         {!current.editable && canPay && (
-                                            <Button variant="outline" size="sm" asChild>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                asChild
+                                            >
                                                 <SmartLink
                                                     routeName="admin.payroll.payments"
-                                                    href={route('admin.payroll.payments', { run: current.id })}
+                                                    href={route(
+                                                        "admin.payroll.payments",
+                                                        { run: current.id },
+                                                    )}
                                                 >
-                                                    {t('الذهاب إلى الصرف')}
+                                                    {t("الذهاب إلى الصرف")}
                                                 </SmartLink>
                                             </Button>
                                         )}
@@ -264,38 +430,61 @@ export default function PayrollIndex() {
                                 <Table>
                                     <TableHeader>
                                         <TableRow className="hover:bg-transparent">
-                                            <TableHead>{t('الموظّف')}</TableHead>
-                                            <TableHead className="text-end">{t('الأساسي')}</TableHead>
-                                            <TableHead className="text-end">{t('البدلات')}</TableHead>
-                                            <TableHead className="text-end">{t('إضافي')}</TableHead>
-                                            <TableHead className="text-end">{t('خصومات')}</TableHead>
-                                            <TableHead className="text-end">{t('الصافي')}</TableHead>
-                                            <TableHead className="text-end">{t('إجراءات')}</TableHead>
+                                            <TableHead>{t("الموظّف")}</TableHead>
+                                            <TableHead className="text-end">
+                                                {t("الأساسي")}
+                                            </TableHead>
+                                            <TableHead className="text-end">
+                                                {t("البدلات")}
+                                            </TableHead>
+                                            <TableHead className="text-end">
+                                                {t("إضافي")}
+                                            </TableHead>
+                                            <TableHead className="text-end">
+                                                {t("خصومات")}
+                                            </TableHead>
+                                            <TableHead className="text-end">
+                                                {t("الصافي")}
+                                            </TableHead>
+                                            <TableHead className="text-end">
+                                                {t("إجراءات")}
+                                            </TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
                                         {current.lines.length === 0 ? (
-                                            <TableEmpty colSpan={7}>{t('لا سطور في المسيرة')}</TableEmpty>
+                                            <TableEmpty colSpan={7}>
+                                                {t("لا سطور في المسيرة")}
+                                            </TableEmpty>
                                         ) : (
                                             current.lines.map((l) => (
                                                 <TableRow key={l.id}>
                                                     <TableCell>
-                                                        <span className="font-medium text-[#111]">{l.name}</span>
+                                                        <span className="font-medium text-[#111]">
+                                                            {l.name}
+                                                        </span>
                                                         {l.paid && (
                                                             <span className="block text-[12px] text-[#047857]">
-                                                                {t('صُرف')} {l.paid_at}
+                                                                {t("صُرف")}{" "}
+                                                                {l.paid_at}
                                                             </span>
                                                         )}
                                                     </TableCell>
-                                                    <TableCell className="text-end tabular-nums">{m(l.basic)}</TableCell>
+                                                    <TableCell className="text-end tabular-nums">
+                                                        {m(l.basic)}
+                                                    </TableCell>
                                                     <TableCell className="text-end tabular-nums">
                                                         {m(l.allowances)}
                                                     </TableCell>
                                                     <TableCell className="text-end tabular-nums">
-                                                        {l.overtime > 0 ? m(l.overtime) : '—'}
+                                                        {l.overtime > 0
+                                                            ? m(l.overtime)
+                                                            : "—"}
                                                     </TableCell>
                                                     <TableCell className="text-end tabular-nums text-[#b45309]">
-                                                        {l.deductions > 0 ? m(l.deductions) : '—'}
+                                                        {l.deductions > 0
+                                                            ? m(l.deductions)
+                                                            : "—"}
                                                     </TableCell>
                                                     <TableCell className="text-end font-semibold tabular-nums text-[#111]">
                                                         {m(l.net)}
@@ -303,18 +492,41 @@ export default function PayrollIndex() {
                                                     <TableCell className="text-end">
                                                         {current.editable ? (
                                                             <div className="flex items-center justify-end gap-1">
-                                                                <Button variant="ghost" size="sm" onClick={() => editLine(l)}>
-                                                                    {t('تعديل')}
+                                                                <Button
+                                                                    variant="ghost"
+                                                                    size="sm"
+                                                                    onClick={() =>
+                                                                        editLine(
+                                                                            l,
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    {t("تعديل")}
                                                                 </Button>
                                                                 <Button
                                                                     variant="ghost"
                                                                     size="sm"
                                                                     className="text-[#b91c1c]"
                                                                     onClick={async () => {
-                                                                        if (! await ask({ message: 'حذف سطر الموظّف من المسيرة؟', danger: true, action: 'حذف' })) return;
+                                                                        if (
+                                                                            !(await ask(
+                                                                                {
+                                                                                    message:
+                                                                                        "حذف سطر الموظّف من المسيرة؟",
+                                                                                    danger: true,
+                                                                                    action: "حذف",
+                                                                                },
+                                                                            ))
+                                                                        )
+                                                                            return;
                                                                         router.delete(
-                                                                            route('admin.payroll.lines.destroy', l.id),
-                                                                            { preserveScroll: true },
+                                                                            route(
+                                                                                "admin.payroll.lines.destroy",
+                                                                                l.id,
+                                                                            ),
+                                                                            {
+                                                                                preserveScroll: true,
+                                                                            },
                                                                         );
                                                                     }}
                                                                 >
@@ -323,7 +535,12 @@ export default function PayrollIndex() {
                                                             </div>
                                                         ) : (
                                                             <span className="text-[12px] text-[#9ca3af]">
-                                                                {t(l.paid ? l.method ?? 'صُرف' : 'ينتظر الصرف')}
+                                                                {t(
+                                                                    l.paid
+                                                                        ? (l.method ??
+                                                                              "صُرف")
+                                                                        : "ينتظر الصرف",
+                                                                )}
                                                             </span>
                                                         )}
                                                     </TableCell>
@@ -336,7 +553,9 @@ export default function PayrollIndex() {
 
                             {!current.editable && (
                                 <p className="mt-3 text-[12px] text-[#9ca3af]">
-                                    {t('المسيرة معتمدة: مصروف الرواتب قُيّد والمستحقّ صار التزامًا على المتجر. والصرف يُنقص المستحقّ لا يُقيّد مصروفًا ثانيًا.')}
+                                    {t(
+                                        "المسيرة معتمدة: مصروف الرواتب قُيّد والمستحقّ صار التزامًا على المتجر. والصرف يُنقص المستحقّ لا يُقيّد مصروفًا ثانيًا.",
+                                    )}
                                 </p>
                             )}
                         </div>
@@ -348,13 +567,13 @@ export default function PayrollIndex() {
             <Dialog open={opening} onOpenChange={setOpening}>
                 <DialogContent className="sm:max-w-sm">
                     <DialogHeader>
-                        <DialogTitle>{t('فتح مسيرة شهر')}</DialogTitle>
+                        <DialogTitle>{t("فتح مسيرة شهر")}</DialogTitle>
                     </DialogHeader>
 
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
-                            openForm.post(route('admin.payroll.store'), {
+                            openForm.post(route("admin.payroll.store"), {
                                 onSuccess: () => setOpening(false),
                             });
                         }}
@@ -368,18 +587,31 @@ export default function PayrollIndex() {
                         >
                             <Select
                                 value={openForm.data.period}
-                                onChange={(e) => openForm.setData('period', e.target.value)}
-                                options={openPeriods.map((p) => ({ value: p, label: p }))}
+                                onChange={(e) =>
+                                    openForm.setData("period", e.target.value)
+                                }
+                                options={openPeriods.map((p) => ({
+                                    value: p,
+                                    label: p,
+                                }))}
                             />
                         </Field>
 
                         <div className="flex justify-end gap-2">
-                            <Button type="button" variant="ghost" onClick={() => setOpening(false)}>
-                                {t('إلغاء')}
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={() => setOpening(false)}
+                            >
+                                {t("إلغاء")}
                             </Button>
-                            <Button type="submit" loading={openForm.processing} disabled={!openForm.data.period}>
+                            <Button
+                                type="submit"
+                                loading={openForm.processing}
+                                disabled={!openForm.data.period}
+                            >
                                 <Check />
-                                {t('فتح')}
+                                {t("فتح")}
                             </Button>
                         </div>
                     </form>
@@ -387,7 +619,10 @@ export default function PayrollIndex() {
             </Dialog>
 
             {/* ===== تعديل سطر ===== */}
-            <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
+            <Dialog
+                open={editing !== null}
+                onOpenChange={(o) => !o && setEditing(null)}
+            >
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle>{editing?.name}</DialogTitle>
@@ -397,86 +632,309 @@ export default function PayrollIndex() {
                         onSubmit={(e) => {
                             e.preventDefault();
                             if (!editing) return;
-                            lineForm.put(route('admin.payroll.lines.update', editing.id), {
-                                preserveScroll: true,
-                                onSuccess: () => setEditing(null),
-                            });
+                            lineForm
+                                .transform((d) => ({
+                                    ...d,
+                                    deductions: String(itemsTotal),
+                                }))
+                                .put(
+                                    route(
+                                        "admin.payroll.lines.update",
+                                        editing.id,
+                                    ),
+                                    {
+                                        preserveScroll: true,
+                                        onSuccess: () => setEditing(null),
+                                    },
+                                );
                         }}
                         className="space-y-4 px-5 pb-5"
                     >
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <Field label="الأساسي" required error={lineForm.errors.basic}>
+                            <Field
+                                label="الأساسي"
+                                required
+                                error={lineForm.errors.basic}
+                            >
                                 <Input
                                     type="number"
                                     step="0.001"
                                     min="0"
                                     dir="ltr"
                                     value={lineForm.data.basic}
-                                    onChange={(e) => lineForm.setData('basic', e.target.value)}
+                                    onChange={(e) =>
+                                        lineForm.setData(
+                                            "basic",
+                                            e.target.value,
+                                        )
+                                    }
                                 />
                             </Field>
-                            <Field label="البدلات" required error={lineForm.errors.allowances}>
+                            <Field
+                                label="البدلات"
+                                required
+                                error={lineForm.errors.allowances}
+                            >
                                 <Input
                                     type="number"
                                     step="0.001"
                                     min="0"
                                     dir="ltr"
                                     value={lineForm.data.allowances}
-                                    onChange={(e) => lineForm.setData('allowances', e.target.value)}
+                                    onChange={(e) =>
+                                        lineForm.setData(
+                                            "allowances",
+                                            e.target.value,
+                                        )
+                                    }
                                 />
                             </Field>
-                            <Field label="عمل إضافي" required error={lineForm.errors.overtime}>
+                            <Field
+                                label="عمل إضافي"
+                                required
+                                error={lineForm.errors.overtime}
+                            >
                                 <Input
                                     type="number"
                                     step="0.001"
                                     min="0"
                                     dir="ltr"
                                     value={lineForm.data.overtime}
-                                    onChange={(e) => lineForm.setData('overtime', e.target.value)}
+                                    onChange={(e) =>
+                                        lineForm.setData(
+                                            "overtime",
+                                            e.target.value,
+                                        )
+                                    }
                                 />
                             </Field>
-                            <Field label="خصومات" required error={lineForm.errors.deductions}>
-                                <Input
-                                    type="number"
-                                    step="0.001"
-                                    min="0"
-                                    dir="ltr"
-                                    value={lineForm.data.deductions}
-                                    onChange={(e) => lineForm.setData('deductions', e.target.value)}
-                                />
-                            </Field>
+                        </div>
+
+                        {/* ===== بنودُ الخصم: نوعٌ ومبلغٌ وسبب — المجموع يحلّ محلّ الحقل الواحد ===== */}
+                        <div className="space-y-2">
+                            <div className="flex items-center justify-between text-sm">
+                                <span className="font-medium text-[#111]">
+                                    {t("خصومات")}
+                                </span>
+                                <span className="tabular-nums text-[#6b7280]">
+                                    {t("المجموع")} {m(itemsTotal)}
+                                </span>
+                            </div>
+                            {lineForm.errors.deductions && (
+                                <p className="text-xs text-[#dc2626]">
+                                    {lineForm.errors.deductions}
+                                </p>
+                            )}
+                            {items.map((it, idx) => {
+                                const adv = editing?.advances.find(
+                                    (a) => a.id === it.employee_advance_id,
+                                );
+                                const err = (k: string) =>
+                                    (
+                                        lineForm.errors as Record<
+                                            string,
+                                            string | undefined
+                                        >
+                                    )[`items.${idx}.${k}`];
+                                return (
+                                    <div
+                                        key={idx}
+                                        className="space-y-2 rounded-[12px] border border-[#e5e7eb] p-3"
+                                    >
+                                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[9rem_1fr_auto]">
+                                            <Select
+                                                value={it.type}
+                                                onChange={(e) =>
+                                                    setItem(idx, {
+                                                        type: e.target
+                                                            .value as DeductionType,
+                                                        employee_advance_id:
+                                                            null,
+                                                    })
+                                                }
+                                                options={DEDUCTION_TYPES.map(
+                                                    (d) => ({
+                                                        value: d.value,
+                                                        label: t(d.label),
+                                                    }),
+                                                )}
+                                            />
+                                            <Input
+                                                type="number"
+                                                step="0.001"
+                                                min="0"
+                                                dir="ltr"
+                                                aria-label={t("المبلغ")}
+                                                value={it.amount}
+                                                onChange={(e) =>
+                                                    setItem(idx, {
+                                                        amount: e.target.value,
+                                                    })
+                                                }
+                                            />
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                aria-label={t("حذف")}
+                                                onClick={() =>
+                                                    lineForm.setData(
+                                                        "items",
+                                                        items.filter(
+                                                            (_, i) => i !== idx,
+                                                        ),
+                                                    )
+                                                }
+                                            >
+                                                <Trash2 />
+                                            </Button>
+                                        </div>
+                                        <Input
+                                            aria-label={t("السبب")}
+                                            placeholder={t("السبب")}
+                                            value={it.reason ?? ""}
+                                            onChange={(e) =>
+                                                setItem(idx, {
+                                                    reason: e.target.value,
+                                                })
+                                            }
+                                        />
+                                        {it.type === "advance_installment" && (
+                                            <>
+                                                <Select
+                                                    value={String(
+                                                        it.employee_advance_id ??
+                                                            "",
+                                                    )}
+                                                    onChange={(e) =>
+                                                        setItem(idx, {
+                                                            employee_advance_id:
+                                                                e.target.value
+                                                                    ? Number(
+                                                                          e
+                                                                              .target
+                                                                              .value,
+                                                                      )
+                                                                    : null,
+                                                        })
+                                                    }
+                                                    options={[
+                                                        {
+                                                            value: "",
+                                                            label: t(
+                                                                "اختر السلفة",
+                                                            ),
+                                                        },
+                                                        ...(
+                                                            editing?.advances ??
+                                                            []
+                                                        ).map((a) => ({
+                                                            value: String(a.id),
+                                                            label: `${a.granted_on} — ${m(a.left)}`,
+                                                        })),
+                                                    ]}
+                                                />
+                                                {adv && (
+                                                    <p className="text-xs tabular-nums text-[#6b7280]">
+                                                        {t("رصيد السلفة")}{" "}
+                                                        {m(adv.left)} ·{" "}
+                                                        {t("بعد القسط")}{" "}
+                                                        {m(
+                                                            Math.max(
+                                                                0,
+                                                                adv.left -
+                                                                    (parseFloat(
+                                                                        String(
+                                                                            it.amount,
+                                                                        ),
+                                                                    ) || 0),
+                                                            ),
+                                                        )}
+                                                    </p>
+                                                )}
+                                                {err("employee_advance_id") && (
+                                                    <p className="text-xs text-[#dc2626]">
+                                                        {err(
+                                                            "employee_advance_id",
+                                                        )}
+                                                    </p>
+                                                )}
+                                            </>
+                                        )}
+                                        {err("amount") && (
+                                            <p className="text-xs text-[#dc2626]">
+                                                {err("amount")}
+                                            </p>
+                                        )}
+                                        {err("type") && (
+                                            <p className="text-xs text-[#dc2626]">
+                                                {err("type")}
+                                            </p>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={() =>
+                                    lineForm.setData("items", [
+                                        ...items,
+                                        {
+                                            type: "absence",
+                                            amount: "",
+                                            reason: null,
+                                            employee_advance_id: null,
+                                        },
+                                    ])
+                                }
+                            >
+                                <Plus />
+                                {t("إضافة خصم")}
+                            </Button>
                         </div>
 
                         <Field label="ملاحظة" error={lineForm.errors.notes}>
                             <Input
                                 value={lineForm.data.notes}
-                                onChange={(e) => lineForm.setData('notes', e.target.value)}
+                                onChange={(e) =>
+                                    lineForm.setData("notes", e.target.value)
+                                }
                             />
                         </Field>
 
                         {/* الصافي أمام العين: الخصم يُدخَل وأثره لا يُرى إلا بعد الحفظ */}
                         <div className="flex items-center justify-between rounded-[12px] bg-[#fafafa] px-4 py-3 text-sm">
-                            <span className="text-[#6b7280]">{t('الصافي')}</span>
+                            <span className="text-[#6b7280]">
+                                {t("الصافي")}
+                            </span>
                             <span className="font-semibold tabular-nums text-[#111]">
                                 {m(
                                     Math.max(
                                         0,
                                         (parseFloat(lineForm.data.basic) || 0) +
-                                            (parseFloat(lineForm.data.allowances) || 0) +
-                                            (parseFloat(lineForm.data.overtime) || 0) -
-                                            (parseFloat(lineForm.data.deductions) || 0),
+                                            (parseFloat(
+                                                lineForm.data.allowances,
+                                            ) || 0) +
+                                            (parseFloat(
+                                                lineForm.data.overtime,
+                                            ) || 0) -
+                                            itemsTotal,
                                     ),
                                 )}
                             </span>
                         </div>
 
                         <div className="flex justify-end gap-2">
-                            <Button type="button" variant="ghost" onClick={() => setEditing(null)}>
-                                {t('إلغاء')}
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={() => setEditing(null)}
+                            >
+                                {t("إلغاء")}
                             </Button>
                             <Button type="submit" loading={lineForm.processing}>
                                 <Check />
-                                {t('حفظ')}
+                                {t("حفظ")}
                             </Button>
                         </div>
                     </form>

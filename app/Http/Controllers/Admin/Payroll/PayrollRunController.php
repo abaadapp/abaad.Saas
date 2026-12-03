@@ -207,7 +207,23 @@ class PayrollRunController extends Controller
             ]);
         }
 
-        if ($items->isNotEmpty()) {
+        $saved = DB::transaction(function () use ($line, $data, $items, $request, $bid) {
+            /*
+             * المسيرة والسلف تُقفل قبل الفحص والكتابة.
+             *
+             * الاعتماد يقفل المسيرة ويقرأ البنود. بلا قفلٍ هنا يقرأ التعديلُ «مسودة»
+             * ثم يعتمدها غيره ثم يكتب بنودًا جديدة: قيدٌ يقول شيئًا وبنودٌ تقول غيره.
+             * والسلفةُ تُقفل كي لا يتجاوز قسطان في مسودّتين رصيدَها كلٌّ يراه كافيًا.
+             */
+            $run = PayrollRun::where('business_id', $bid)->lockForUpdate()->find($line->payroll_run_id);
+            if (! $run || ! $run->isEditable()) {
+                return false;
+            }
+            $advanceIds = $items->where('type', 'advance_installment')->pluck('employee_advance_id')->filter()->unique()->all();
+            if ($advanceIds) {
+                EmployeeAdvance::whereIn('id', $advanceIds)->orderBy('id')->lockForUpdate()->get();
+            }
+
             $seen = [];
             foreach ($items as $i => $item) {
                 if ($item['type'] !== 'advance_installment') {
@@ -228,9 +244,7 @@ class PayrollRunController extends Controller
                     ])]);
                 }
             }
-        }
 
-        DB::transaction(function () use ($line, $data, $items, $request, $bid) {
             $line->fill(collect($data)->except('items')->all());
             $line->net = $line->computeNet();
             $line->save();
@@ -249,8 +263,14 @@ class PayrollRunController extends Controller
                 PayrollDeduction::where('payroll_line_id', $line->id)->delete();
             }
 
-            $line->run->recalculate();
+            $run->recalculate();
+
+            return true;
         });
+
+        if (! $saved) {
+            return back()->with('toast', ['msg' => __('المسيرة اعتُمدت — لا تُعدَّل سطورها'), 'type' => 'warning']);
+        }
 
         return back()->with('toast', ['msg' => __('حُفظ السطر'), 'type' => 'success']);
     }
@@ -404,63 +424,71 @@ class PayrollRunController extends Controller
                 $lines = [];
 
                 /*
-                 * مفتاح معالجة الخصومات — مطفأ افتراضيًا لكل متجر (قرار 3).
-                 * الغياب = السلوك القائم: الخصم إيراد آخر (4800). `reduce_salaries`:
-                 * يُخفَّض مصروف كل موظف بخصمه (الدفتر يرفض طرفين على حساب واحد
-                 * في قيد واحد، فيُصافى الخصم في سطر الموظف نفسه). لا إعادة احتساب
-                 * لمسيرة اعتُمدت سابقًا، ولا واجهة للمفتاح قبل قرار المحاسب.
+                 * السطور والبنود تُقرأ بعد القفل لا قبله: تعديلٌ سبق الاعتماد بلحظة
+                 * يجب أن يظهر في القيد (والتعديل نفسه يقفل المسيرة فلا يتخلّل).
+                 */
+                $fresh->load('lines');
+                $advanceIds = PayrollDeduction::whereIn('payroll_line_id', $fresh->lines->pluck('id'))
+                    ->where('type', 'advance_installment')->pluck('employee_advance_id')->filter()->unique()->all();
+                if ($advanceIds) {
+                    foreach (EmployeeAdvance::whereIn('id', $advanceIds)->orderBy('id')->lockForUpdate()->get() as $adv) {
+                        $thisRun = (float) PayrollDeduction::where('employee_advance_id', $adv->id)
+                            ->whereIn('payroll_line_id', $fresh->lines->pluck('id'))->sum('amount');
+                        if (round($adv->remaining() - $thisRun, 3) < 0) {
+                            throw new RuntimeException(__('أقساط السلف في هذه المسيرة تتجاوز رصيد سلفةٍ — راجع الأقساط ثم اعتمد.'));
+                        }
+                    }
+                }
+
+                /*
+                 * معالجة الخصومات.
+                 *
+                 * قسطُ السلفة يخفّض «سلف الموظفين» دائمًا، أيًّا كان المفتاح: السلفةُ
+                 * قُيّدت أصلًا مدينةً في ذلك الحساب، واستردادُها إيرادًا يُضخّم الدخلَ
+                 * ويُبقي السلفةَ أصلًا للأبد.
+                 *
+                 * وبقيّة الخصم بمفتاح `payroll_deduction_treatment` (مطفأ افتراضيًا، قرار 3):
+                 *  - غيابُه = السلوك القائم: إيراد آخر 4800.
+                 *  - `reduce_salaries`: كلُّها تخفيضٌ لمصروف الموظف.
+                 *  - `by_type`: غيابٌ وتأخير تخفيضٌ لمصروفه، وجزاءٌ وأخرى (وما لا بنودَ له
+                 *    في مسيراتٍ قديمة) إيرادٌ آخر.
+                 * والدفترُ يرفض طرفين على حسابٍ واحد في قيدٍ، فيُصافى التخفيضُ في سطر الموظف.
+                 * لا إعادة احتساب لمسيرةٍ اعتُمدت، ولا واجهة للمفتاح قبل قرار المحاسب.
                  */
                 $mode = Setting::where('business_id', $bid)
                     ->where('key', 'payroll_deduction_treatment')->value('value');
-                $reduce = $mode === 'reduce_salaries';
-                $byType = $mode === 'by_type';
                 $toIncome = 0.0;
                 $toAdvances = 0.0;
+                $itemsByLine = PayrollDeduction::whereIn('payroll_line_id', $fresh->lines->pluck('id'))->get()->groupBy('payroll_line_id');
 
                 // سطرٌ لكل موظّف: بعد سنتين يُسأل «ممّ تكوّن مصروف الرواتب؟»
-                foreach ($run->lines as $line) {
+                foreach ($fresh->lines as $line) {
                     $gross = round((float) $line->basic + (float) $line->allowances + (float) $line->overtime, 3);
                     $ded = round((float) $line->deductions, 3);
-                    if ($reduce) {
-                        $gross = round($gross - $ded, 3);
-                    } elseif ($byType) {
-                        /*
-                         * `by_type`: لكل نوعٍ معالجتُه. غيابٌ وتأخير = تخفيض مصروف الموظّف؛
-                         * قسطُ سلفة = تخفيض «سلف الموظفين» (أصلٌ استُرد، لا إيراد)؛ جزاءٌ
-                         * وأخرى وما لا بنودَ له (مسيراتٌ قديمة) = إيراد آخر كما كان.
-                         */
-                        $typed = PayrollDeduction::where('payroll_line_id', $line->id)->get();
-                        $reducing = (float) $typed->whereIn('type', ['absence', 'lateness'])->sum('amount');
-                        $adv = (float) $typed->where('type', 'advance_installment')->sum('amount');
-                        $gross = round($gross - $reducing, 3);
-                        $toAdvances += $adv;
-                        $toIncome += round($ded - $reducing - $adv, 3);
-                    }
+                    $typed = $itemsByLine[$line->id] ?? collect();
+                    $adv = round((float) $typed->where('type', 'advance_installment')->sum('amount'), 3);
+                    $rest = round($ded - $adv, 3);
+                    $reducing = match ($mode) {
+                        'reduce_salaries' => $rest,
+                        'by_type' => round((float) $typed->whereIn('type', ['absence', 'lateness'])->sum('amount'), 3),
+                        default => 0.0,
+                    };
+                    $gross = round($gross - $reducing, 3);
+                    $toAdvances += $adv;
+                    $toIncome += round($rest - $reducing, 3);
                     if ($gross > 0) {
                         $lines[] = ['account' => 'salaries', 'debit' => $gross, 'memo' => $line->employee_name];
                     }
                 }
 
-                /*
-                 * الخصومات تُطرح من المستحقّ لا من المصروف (السلوك الافتراضي).
-                 *
-                 * ما استحقّه الموظّف هو إجماليه، وما يُدفع له بعد الخصم أقلّ —
-                 * والفرق مبلغٌ بقي عند المتجر. وطرحُه من المصروف يُخفي كلفة
-                 * العمالة الحقيقية.
-                 */
-                $deductions = round((float) $run->deductions, 3);
-                if ($byType) {
-                    if (round($toAdvances, 3) > 0) {
-                        $lines[] = ['account' => 'employee_advances', 'credit' => round($toAdvances, 3), 'memo' => __('أقساط سلف')];
-                    }
-                    if (round($toIncome, 3) > 0) {
-                        $lines[] = ['account' => 'other_income', 'credit' => round($toIncome, 3), 'memo' => __('خصومات المسيرة')];
-                    }
-                } elseif ($deductions > 0 && ! $reduce) {
-                    $lines[] = ['account' => 'other_income', 'credit' => $deductions, 'memo' => __('خصومات المسيرة')];
+                if (round($toAdvances, 3) > 0) {
+                    $lines[] = ['account' => 'employee_advances', 'credit' => round($toAdvances, 3), 'memo' => __('أقساط سلف')];
+                }
+                if (round($toIncome, 3) > 0) {
+                    $lines[] = ['account' => 'other_income', 'credit' => round($toIncome, 3), 'memo' => __('خصومات المسيرة')];
                 }
 
-                $lines[] = ['account' => 'salaries_payable', 'credit' => round((float) $run->net, 3)];
+                $lines[] = ['account' => 'salaries_payable', 'credit' => round((float) $fresh->net, 3)];
 
                 Ledger::post(
                     $bid,

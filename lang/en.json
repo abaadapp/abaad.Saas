@@ -12228,5 +12228,16 @@
     "أُضيف السطر": "Line added",
     "اختر موظّفًا من المتجر.": "Choose an employee from the shop.",
     "للموظّف سطرٌ في هذه المسيرة أصلًا.": "This employee already has a line in this run.",
-    "سطرٌ بلا مستحقّ لا يُضاف.": "A line with nothing owed is not added."
+    "سطرٌ بلا مستحقّ لا يُضاف.": "A line with nothing owed is not added.",
+    "سلفةٌ تُصرف وتُستردّ أقساطًا من المسيرة — بلا إيرادٍ ولا مصروف": "An advance is paid out and recovered in installments through payroll — no income, no expense",
+    "صرف سلفة": "Pay out an advance",
+    "صرف السلف غير مفعّل لهذا المتجر — يُفعَّل بعد اعتماد المحاسب لمعالجة استردادها.": "Paying out advances is not enabled for this shop — it is enabled after the accountant approves how they are recovered.",
+    "المُسترَد": "Recovered",
+    "الأقساط": "Installments",
+    "لا سلف": "No advances",
+    "مُسدَّدة": "Settled",
+    "أقساط السلف في هذه المسيرة تتجاوز رصيد سلفةٍ — راجع الأقساط ثم اعتمد.": "The advance installments in this run exceed an advance balance — review the installments, then approve.",
+    "صُرفت السلفة": "Advance paid out",
+    "سلف الموظفين": "Employee advances",
+    "السلف": "Advances"
 }

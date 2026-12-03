@@ -3,6 +3,7 @@ import { router, usePage } from '@inertiajs/react';
 import { Check, Clock, Gift, History, MapPin, Pencil, Phone, Printer, RotateCcw, StickyNote, Store, Truck, User, Wallet } from 'lucide-react';
 import PrintReceiptButton from '@/Components/PrintReceiptButton';
 import { Badge } from '@/Components/ui/badge';
+import { PayStateBadge } from '@/Components/OrderPaymentState';
 import { Button } from '@/Components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { money, number as fmt } from '@/lib/format';
@@ -386,7 +387,7 @@ export default function PrepDetails({
                                 <Wallet className="size-4" />
                                 {t('الإجمالي')}: {m(o.total)}
                             </span>
-                            {o.payment_status && <Badge status={o.payment_status}>{t(o.payment_status)}</Badge>}
+                            {(o.pay_state || o.payment_status) && <PayStateBadge pay={o.pay_state} fallback={o.payment_status} />}
                             {o.payment_method && <span className="text-[12px] text-[#6b7280]">{t(o.payment_method)}</span>}
                         </div>
                     )}

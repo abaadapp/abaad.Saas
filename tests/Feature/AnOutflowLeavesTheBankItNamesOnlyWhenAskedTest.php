@@ -138,4 +138,57 @@ class AnOutflowLeavesTheBankItNamesOnlyWhenAskedTest extends TestCase
         $this->assertSame(0.0, $this->balance($this->a));
         $this->assertSame($this->b->id, PayrollPayment::firstOrFail()->bank_account_id);
     }
+
+    private function approvedRun(): array
+    {
+        User::create(['business_id' => $this->shop->id, 'name' => 'سالم', 'password' => bcrypt('x'), 'role' => 'cashier', 'status' => 'نشط', 'basic_salary' => 300]);
+        $this->post(route('admin.payroll.store'), ['period' => now()->format('Y-m')])->assertSessionHasNoErrors();
+        $run = PayrollRun::firstOrFail();
+        $this->post(route('admin.payroll.approve', $run->id))->assertSessionHasNoErrors();
+
+        return [$run, PayrollLine::firstOrFail()];
+    }
+
+    public function test_payroll_refuses_another_shops_bank_and_moves_nothing(): void
+    {
+        $this->key();
+        $other = Business::create(['name' => 'آخر', 'type' => 'عام', 'status' => 'نشط']);
+        $theirs = BankAccount::create(['business_id' => $other->id, 'bank_name' => 'غريب', 'account_name' => 'x', 'opening_balance' => 0]);
+        [$run, $line] = $this->approvedRun();
+
+        $this->post(route('admin.payroll.pay', $run->id), [
+            'lines' => [$line->id], 'paid_at' => now()->toDateString(), 'from' => 'bank', 'bank_account_id' => $theirs->id,
+        ])->assertSessionHasErrors('bank_account_id');
+
+        $this->assertSame(0, PayrollPayment::count());
+        $this->assertSame(0.0, $this->balance($this->a));
+    }
+
+    public function test_a_bank_without_a_ledger_leaf_is_refused_not_replaced_by_the_primary(): void
+    {
+        $this->key();
+        [$run, $line] = $this->approvedRun();
+        BankAccount::whereKey($this->b->id)->update(['account_id' => null]);
+
+        $this->post(route('admin.payroll.pay', $run->id), [
+            'lines' => [$line->id], 'paid_at' => now()->toDateString(), 'from' => 'bank', 'bank_account_id' => $this->b->id,
+        ]);
+
+        $this->assertSame(0, PayrollPayment::count());
+        $this->assertFalse((bool) $line->fresh()->paid);
+        $this->assertSame(0.0, $this->balance($this->a));
+    }
+
+    public function test_a_double_submit_debits_the_chosen_bank_once(): void
+    {
+        $this->key();
+        [$run, $line] = $this->approvedRun();
+        $body = ['lines' => [$line->id], 'paid_at' => now()->toDateString(), 'from' => 'bank', 'bank_account_id' => $this->b->id];
+        $this->post(route('admin.payroll.pay', $run->id), $body);
+        $this->post(route('admin.payroll.pay', $run->id), $body);
+
+        $this->assertSame(-300.0, $this->balance($this->b));
+        $this->assertSame(0.0, $this->balance($this->a));
+        $this->assertSame(1, PayrollPayment::count());
+    }
 }

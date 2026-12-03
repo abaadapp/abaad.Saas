@@ -802,7 +802,8 @@ class Books
             throw new \RuntimeException(__('الحساب البنكي الذي خرج منه هذا المصروف لم يعد موجودًا — لا يُرحَّل إلى بنكٍ آخر بصمت. أعد تسمية الحساب أو راجع المحاسب.'));
         }
 
-        return Bank::leaf((int) $expense->business_id, $row->id) ?? 'bank';
+        return Bank::leaf((int) $expense->business_id, $row->id)
+            ?? throw new \RuntimeException(__('البنك المختار بلا حسابٍ في الدفتر — لا يُرحَّل إلى بنكٍ آخر بصمت. راجع حسابات البنوك.'));
     }
 
     /** من أين خرج المال — والافتراض الصندوق. والأسماءُ من `PaymentMethods::isBank` */

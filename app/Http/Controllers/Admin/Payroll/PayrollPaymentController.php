@@ -200,7 +200,7 @@ class PayrollPaymentController extends Controller
                 ])->all();
 
                 // البنكُ المسمّى إن سُمّي (ورقتُه في الدفتر)، وإلا ما كان: الصندوق أو البنك الأساسيّ
-                $entryLines[] = ['account' => $bankId ? (Bank::leaf($bid, $bankId) ?? 'bank') : $data['from'], 'credit' => $total];
+                $entryLines[] = ['account' => $bankId ? (Bank::leaf($bid, $bankId) ?? throw new RuntimeException(__('البنك المختار بلا حسابٍ في الدفتر — لا يُرحَّل إلى بنكٍ آخر بصمت. راجع حسابات البنوك.'))) : $data['from'], 'credit' => $total];
 
                 $entry = Ledger::post(
                     $bid,

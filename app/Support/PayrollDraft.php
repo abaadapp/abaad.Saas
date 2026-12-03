@@ -24,19 +24,60 @@ class PayrollDraft
 {
     public const AUTO_KEY = 'payroll_auto_draft';
 
+    /** القيمة الوحيدة المعتمدة: أيامُ التقويم. وغيابُ المفتاح = الراتب كاملًا كما كان. */
+    public const PRORATION_KEY = 'payroll_proration';
+
     /** هل طلب هذا المتجر الفتحَ التلقائيّ؟ */
     public static function autoEnabled(int $businessId): bool
     {
         return Setting::where('business_id', $businessId)->where('key', self::AUTO_KEY)->value('value') === '1';
     }
 
-    /** الموظّفون الذين لهم راتبٌ مسجَّل — من لا راتب له لا سطر له */
-    public static function payableEmployees(int $businessId)
+    /** هل طلب هذا المتجر حسابَ الشهر الجزئيّ من تاريخَي التعيين والمغادرة؟ */
+    public static function prorating(int $businessId): bool
     {
-        return User::where('business_id', $businessId)
-            ->where('status', 'نشط')
-            ->where(fn ($q) => $q->where('basic_salary', '>', 0)->orWhere('allowances', '>', 0))
-            ->orderBy('name')->get();
+        return Setting::where('business_id', $businessId)->where('key', self::PRORATION_KEY)->value('value') === 'calendar_days';
+    }
+
+    /**
+     * الموظّفون الذين لهم راتبٌ مسجَّل — من لا راتب له لا سطر له.
+     *
+     * وبمفتاح الحساب الجزئيّ وشهرٍ معلوم: من غادر قبل الشهر أو عُيّن بعده لا سطر له،
+     * ومن غادر **خلال** الشهر أو بعده يدخل ولو صارت حالتُه غيرَ نشط (كان يسقط من المسيرة).
+     */
+    public static function payableEmployees(int $businessId, ?Carbon $period = null)
+    {
+        $salaried = fn ($q) => $q->where('basic_salary', '>', 0)->orWhere('allowances', '>', 0);
+        $q = User::where('business_id', $businessId)->where($salaried);
+
+        if ($period !== null && self::prorating($businessId)) {
+            $start = $period->copy()->startOfMonth()->toDateString();
+            $end = $period->copy()->endOfMonth()->toDateString();
+            $q->where(fn ($w) => $w->where('status', 'نشط')->orWhere('left_on', '>=', $start))
+                ->where(fn ($w) => $w->whereNull('hired_on')->orWhere('hired_on', '<=', $end))
+                ->where(fn ($w) => $w->whereNull('left_on')->orWhere('left_on', '>=', $start));
+        } else {
+            $q->where('status', 'نشط');
+        }
+
+        return $q->orderBy('name')->get();
+    }
+
+    /**
+     * حصّةُ الشهر: أيامُ العمل الفعليّة ÷ أيامِ الشهر (تقويميّة). 1.0 = الشهرُ كاملًا.
+     *
+     * @return array{0: float, 1: int, 2: int} [النسبة، الأيام، أيام الشهر]
+     */
+    public static function share(User $employee, Carbon $period): array
+    {
+        $first = $period->copy()->startOfMonth();
+        $last = $period->copy()->endOfMonth();
+        $from = $employee->hired_on && $employee->hired_on->gt($first) ? $employee->hired_on->copy() : $first;
+        $to = $employee->left_on && $employee->left_on->lt($last) ? $employee->left_on->copy() : $last;
+        $total = $first->daysInMonth;
+        $days = $to->lt($from) ? 0 : min($total, (int) $from->startOfDay()->diffInDays($to->startOfDay()) + 1);
+
+        return [$days / $total, $days, $total];
     }
 
     /**
@@ -52,13 +93,14 @@ class PayrollDraft
             return null;
         }
 
-        $employees = self::payableEmployees($businessId);
+        $employees = self::payableEmployees($businessId, $period);
+        $prorate = self::prorating($businessId);
         if ($employees->isEmpty()) {
             return null;
         }
 
         try {
-            return DB::transaction(function () use ($businessId, $period, $employees, $createdBy) {
+            return DB::transaction(function () use ($businessId, $period, $employees, $createdBy, $prorate) {
                 $run = PayrollRun::create([
                     'business_id' => $businessId,
                     'number' => PayrollRun::nextNumber($businessId),
@@ -67,13 +109,16 @@ class PayrollDraft
                 ]);
 
                 foreach ($employees as $employee) {
+                    [$share, $days, $total] = $prorate ? self::share($employee, $period) : [1.0, 0, 0];
                     $line = new PayrollLine([
                         'payroll_run_id' => $run->id,
                         'user_id' => $employee->id,
                         // الاسم يُنسخ: موظّفٌ يُحذف حسابه لا يُفرّغ مسيرةً مضت
                         'employee_name' => $employee->name,
-                        'basic' => (float) $employee->basic_salary,
-                        'allowances' => (float) $employee->allowances,
+                        'basic' => round((float) $employee->basic_salary * $share, 3),
+                        'allowances' => round((float) $employee->allowances * $share, 3),
+                        // يُرى في السطر لماذا نقص: الراتبُ المسجَّل × أيامٌ من أيام الشهر
+                        'notes' => $share < 1.0 ? __('حصّة جزئية: :d من :t يومًا', ['d' => $days, 't' => $total]) : null,
                     ]);
                     $line->net = $line->computeNet();
                     $line->save();

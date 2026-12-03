@@ -12239,5 +12239,10 @@
     "أقساط السلف في هذه المسيرة تتجاوز رصيد سلفةٍ — راجع الأقساط ثم اعتمد.": "The advance installments in this run exceed an advance balance — review the installments, then approve.",
     "صُرفت السلفة": "Advance paid out",
     "سلف الموظفين": "Employee advances",
-    "السلف": "Advances"
+    "السلف": "Advances",
+    "حصّة جزئية: :d من :t يومًا": "Partial share: :d of :t days",
+    "تاريخ التعيين": "Hire date",
+    "اختياري — لحساب راتب شهر التعيين جزئيًا إن فُعِّل": "Optional — used to prorate the hiring month's pay if enabled",
+    "تاريخ المغادرة": "Leave date",
+    "اختياري — لا يدخل بعده في المسيرة، ويُحسب شهر المغادرة جزئيًا": "Optional — no payroll line after it, and the leaving month is prorated"
 }

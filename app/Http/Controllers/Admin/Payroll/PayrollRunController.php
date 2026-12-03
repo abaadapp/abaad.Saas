@@ -107,7 +107,7 @@ class PayrollRunController extends Controller
             return back()->withErrors(['period' => __('لهذا الشهر مسيرةٌ مفتوحة أصلًا')]);
         }
 
-        if (PayrollDraft::payableEmployees($bid)->isEmpty()) {
+        if (PayrollDraft::payableEmployees($bid, $period)->isEmpty()) {
             return back()->withErrors(['period' => __('لا موظّف له راتبٌ مسجَّل — اضبط الرواتب في صفحة الموظفين أولًا')]);
         }
 

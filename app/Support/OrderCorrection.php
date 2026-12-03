@@ -13,6 +13,7 @@ use App\Models\Order;
 use App\Models\OrderEdit;
 use App\Models\OrderItem;
 use App\Models\OrderItemAddon;
+use App\Models\OrderLineRemoval;
 use App\Models\PointTransaction;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -155,9 +156,12 @@ class OrderCorrection
             // ومستحقُّ البوتيك بالكمّيّة الجديدة وبسعر البيعة — عكسٌ ثمّ صفٌّ جديد
             BoutiqueDues::resizeItem($item, $newQty, $reason);
 
+            $removed = null;
             if ($newQty === 0) {
                 $item->loadMissing('addons.addon');
                 self::releaseAddons($order, $item);
+                // ‏ويُلتقط سجلُّه قبل أن يُحذف — الصفُّ وما يُمحى معه وما يشير إليه (`OrderLineRemovals`)
+                $removed = OrderLineRemovals::capture('order_items', (int) $item->id);
                 $item->delete();
             } else {
                 $item->update(['quantity' => $newQty, 'total' => round((float) $item->price * $newQty, 3)]);
@@ -185,6 +189,10 @@ class OrderCorrection
                 'user_id' => PosCashier::id() ?? auth()->id(),
                 'employee_name' => PosCashier::name() ?? auth()->user()?->name,
             ]);
+
+            if ($removed !== null) {
+                OrderLineRemovals::record($removed, $order, OrderLineRemoval::LINE, $edit, $reason);
+            }
 
             if ($sheetLine !== null) {
                 $grossAfter = $newQty === 0 ? 0.0 : round((float) $locked->price * $newQty, 3);
@@ -950,7 +958,10 @@ class OrderCorrection
 
             BoutiqueDues::resizeAddon($row, $newQty, $reason);
 
+            $removed = null;
             if ($newQty === 0) {
+                // ‏ويُلتقط سجلُّها قبل أن تُحذف (`OrderLineRemovals`)
+                $removed = OrderLineRemovals::capture('order_item_addons', (int) $row->id);
                 $row->delete();
             } else {
                 $row->update([
@@ -986,6 +997,10 @@ class OrderCorrection
                 'user_id' => PosCashier::id() ?? auth()->id(),
                 'employee_name' => PosCashier::name() ?? auth()->user()?->name,
             ]);
+
+            if ($removed !== null) {
+                OrderLineRemovals::record($removed, $order, OrderLineRemoval::ADDON, $edit, $reason);
+            }
 
             Activity::log('updated', $newQty === 0
                 ? 'حذف إضافة «'.$name.'» من الفاتورة '.$order->number.' — '.$reason
@@ -1176,6 +1191,8 @@ class OrderCorrection
             BoutiqueDues::resizeItem($locked, 0, $reason);
             $locked->loadMissing('addons.addon');
             self::releaseAddons($order, $locked);
+            // ‏ويُلتقط سجلُّ القديم قبل أن يُحذف (`OrderLineRemovals`)
+            $removed = OrderLineRemovals::capture('order_items', (int) $locked->id);
             $locked->delete();
 
             $item = self::writeLine($order, self::priceOne($order, $wanted));
@@ -1198,6 +1215,8 @@ class OrderCorrection
                 'value_before' => $oldDesc,
                 'value_after' => self::describe($item),
             ]);
+
+            OrderLineRemovals::record($removed, $order, OrderLineRemoval::REPLACE, $edit, $reason);
 
             Activity::log('updated', 'استبدل «'.$oldName.'» بـ«'.$item->displayName().'» في الفاتورة '.$order->number.' — '.$reason,
                 ['subject_id' => $order->id, 'subject_type' => 'order']);

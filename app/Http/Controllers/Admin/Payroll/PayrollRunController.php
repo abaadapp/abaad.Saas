@@ -240,7 +240,7 @@ class PayrollRunController extends Controller
         }
 
         if ($run->lines->isEmpty() || (float) $run->net <= 0) {
-            return back()->withErrors(['approve' => __('مسيرةٌ بلا صافٍ لا تُعتمد')]);
+            return $this->refuseApproval(__('مسيرةٌ بلا صافٍ لا تُعتمد'));
         }
 
         /*
@@ -254,9 +254,9 @@ class PayrollRunController extends Controller
             $earned = round((float) $line->basic + (float) $line->allowances + (float) $line->overtime, 3);
 
             if (round((float) $line->deductions, 3) > $earned) {
-                return back()->withErrors(['approve' => __('خصم :name أكبر من مستحقّه — صحّح سطره قبل الاعتماد.', [
+                return $this->refuseApproval(__('خصم :name أكبر من مستحقّه — صحّح سطره قبل الاعتماد.', [
                     'name' => $line->employee_name,
-                ])]);
+                ]));
             }
         }
 
@@ -328,7 +328,7 @@ class PayrollRunController extends Controller
                 return true;
             });
         } catch (RuntimeException $e) {
-            return back()->withErrors(['approve' => $e->getMessage()]);
+            return $this->refuseApproval($e->getMessage());
         }
 
         // ومن سبقه غيرُه لا يُكتب له اعتماد: الردُّ ردُّ «معتمدةٌ أصلًا» نفسُه
@@ -342,6 +342,23 @@ class PayrollRunController extends Controller
     }
 
     /** حذف مسيرة — ما دامت مسودة لم تدخل الدفتر */
+    /**
+     * رفضُ الاعتماد يُقال للمدير بصوتٍ يراه.
+     *
+     * كان الرفض يعود خطأً في حقلٍ اسمه approve، وصفحة المسيرة لا تعرض حقلًا
+     * بهذا الاسم — فيضغط المدير «اعتماد» ولا يرى شيئًا، ويظنّ أنّه اعتمد.
+     * وأخطرُ ذلك رفضُ الفترة المقفلة: يبقى الشهر بلا رواتب ولا يعلم أحد.
+     *
+     * فالرفض يصل الآن تنبيهًا أحمر بالنصّ نفسه — بالتنبيه الذي تعرضه كلّ
+     * صفحات أبعاد — ويبقى خطأ الحقل كما كان لمن يقرؤه.
+     */
+    private function refuseApproval(string $message)
+    {
+        return back()
+            ->withErrors(['approve' => $message])
+            ->with('toast', ['msg' => $message, 'type' => 'danger']);
+    }
+
     public function destroy($id)
     {
         $this->mustRead();

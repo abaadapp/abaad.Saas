@@ -175,6 +175,7 @@ class ExpenseController extends Controller
             'overdueCount' => Expense::where('business_id', $bid)->unpaid()
                 ->whereNotNull('due_date')->where('due_date', '<', now()->startOfDay())->count(),
             'today' => now()->format('Y-m-d'),
+            'prepaidOn' => Books::prepaidOn($bid),
         ]);
     }
 
@@ -191,6 +192,8 @@ class ExpenseController extends Controller
             // لا يرسله والخادم لا يقبله، فيقول «—» إلى الأبد
             'due_date' => ['nullable', 'date'],
             'status' => ['nullable', 'string', 'max:50'],
+            // مصروفٌ دُفع لأشهر (إيجار سنوي…): يُحرَّر على أشهره — بمفتاح `expense_prepaid` فقط
+            'prepaid_months' => ['nullable', 'integer', 'min:2', 'max:60'],
             'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
         ], [
             'attachment.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),
@@ -212,6 +215,16 @@ class ExpenseController extends Controller
             $attachmentName = $file->getClientOriginalName();
             // القرصُ الخاصّ: فاتورةُ مصروفٍ تقول كم يدفع المتجر ولمن
             $attachment = $file->store("expenses/{$bid}", 'local');
+        }
+
+        /*
+         * المقدَّم يُسجَّل مدفوعًا وبمفتاحه: بلا المفتاح يُهمَل الحقل فيبقى مصروفًا عاديًّا،
+         * ومقدَّمٌ غيرُ مدفوع لا معنى له (لم يخرج مالٌ بعد).
+         */
+        if (! Books::prepaidOn($bid)) {
+            $data['prepaid_months'] = null;
+        } elseif (! empty($data['prepaid_months']) && ($data['status'] ?? 'مدفوع') !== 'مدفوع') {
+            throw ValidationException::withMessages(['prepaid_months' => __('المصروف المدفوع مقدّمًا يُسجَّل مدفوعًا.')]);
         }
 
         $data['business_id'] = $bid;
@@ -245,7 +258,7 @@ class ExpenseController extends Controller
 
                 if ($expense->isPaid()) {
                     $this->postToLedger($expense);
-                } elseif (Books::accrualOn($expense->business_id)) {
+                } elseif (Books::accrualOn($expense->business_id) && ! $expense->prepaid_months) {
                     // مستحقّ لم يُسدَّد: يُقيَّد في شهر استحقاقه بمفتاح `expense_accrual` (مطفأ افتراضًا)
                     Books::accrueExpense($expense, auth()->id());
                 }

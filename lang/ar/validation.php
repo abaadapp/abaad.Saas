@@ -452,6 +452,7 @@ return [
         'amounts.*' => 'مبلغ الصرف',
         'hired_on' => 'تاريخ التعيين',
         'left_on' => 'تاريخ المغادرة',
+        'prepaid_months' => 'عدد أشهر التغطية',
         'items.*.type' => 'نوع الخصم',
         'items.*.amount' => 'مبلغ الخصم',
         'items.*.reason' => 'سبب الخصم',

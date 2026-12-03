@@ -53,6 +53,11 @@ class Books
 
     public const ACCRUAL_KEY = 'expense_accrual';
 
+    /** حصّةُ شهرٍ تُحرَّر من «مصروفات مدفوعة مقدّمًا» إلى مصروفها (مفتاح `expense_prepaid`، مطفأ افتراضًا) */
+    public const EXPENSE_RELEASE = 'تحرير مصروف مقدّم';
+
+    public const PREPAID_KEY = 'expense_prepaid';
+
     /**
      * قيدا البيعة: الإيراد وتكلفتُه.
      *
@@ -385,6 +390,91 @@ class Books
 
     /* ------------------------------ المصروف ------------------------------ */
 
+    public static function prepaidOn(int $businessId): bool
+    {
+        return \App\Models\Setting::where('business_id', $businessId)->where('key', self::PREPAID_KEY)->value('value') === '1';
+    }
+
+    /** مصروفٌ مدفوعٌ لأشهرٍ — فيُقيَّد أصلًا ويُحرَّر؟ */
+    public static function isPrepaid(Expense $expense): bool
+    {
+        return (int) $expense->prepaid_months >= 2;
+    }
+
+    /**
+     * جدولُ التحرير: المبلغُ على الأشهر من شهر الصرف، والأخيرُ يأخذ فرقَ التقريب فيُجمع المبلغُ كاملًا.
+     * idempotent — الفريدُ (مصروف، شهر) يمنع التكرار.
+     */
+    public static function schedulePrepaid(Expense $expense): void
+    {
+        $n = (int) $expense->prepaid_months;
+        $total = round((float) $expense->amount, 3);
+        $start = Carbon::parse($expense->spent_at ?? now())->startOfMonth();
+        $each = round($total / $n, 3);
+
+        for ($i = 0; $i < $n; $i++) {
+            $amount = $i === $n - 1 ? round($total - $each * ($n - 1), 3) : $each;
+            \App\Models\ExpensePrepaidRelease::firstOrCreate(
+                ['expense_id' => $expense->id, 'month' => $start->copy()->addMonthsNoOverflow($i)->toDateString()],
+                ['business_id' => $expense->business_id, 'amount' => $amount],
+            );
+        }
+    }
+
+    /**
+     * يحرّر ما حلّ من الأشهر: مصروفٌ مدين، «مدفوعة مقدّمًا» دائن — بتاريخ أوّل الشهر، أو اليومَ إن أُقفل.
+     *
+     * ولا يحرّر إلّا ما أصلُه قيدٌ حيّ: مصروفٌ حُذف أو استُعيد (فصار مصروفًا عاديًّا) تُمحى حصصُه
+     * غيرُ المحرَّرة ولا يُكتب لها شيء. ويعكسه حذفُ المصروف (`unpostExpense`) كلَّه.
+     *
+     * @return int عددُ الحصص المحرَّرة
+     */
+    public static function releasePrepaid(Expense $expense, ?Carbon $upTo = null): int
+    {
+        $upTo = ($upTo ?? now())->copy()->startOfMonth();
+        $rows = \App\Models\ExpensePrepaidRelease::where('expense_id', $expense->id)->whereNull('journal_entry_id')->orderBy('month')->get();
+        if ($rows->isEmpty()) {
+            return 0;
+        }
+
+        $live = self::hasPrepaidEntry($expense) && ! $expense->trashed();
+        if (! $live) {
+            \App\Models\ExpensePrepaidRelease::whereIn('id', $rows->pluck('id'))->delete();
+
+            return 0;
+        }
+
+        $done = 0;
+        foreach ($rows as $row) {
+            if ($row->month->gt($upTo)) {
+                break;
+            }
+            DB::transaction(function () use ($row, $expense, &$done) {
+                $locked = \App\Models\ExpensePrepaidRelease::whereKey($row->id)->lockForUpdate()->first();
+                if (! $locked || $locked->journal_entry_id !== null) {
+                    return;
+                }
+                $entry = Ledger::post(
+                    $expense->business_id,
+                    BooksPeriod::fit(__('تحرير مصروف مقدّم: ').$expense->type.' '.$row->month->format('Y-m')),
+                    [
+                        ['account' => self::expenseAccount($expense->type, $expense->business_id), 'debit' => (float) $locked->amount, 'memo' => $expense->description],
+                        ['account' => 'prepaid_expenses', 'credit' => (float) $locked->amount],
+                    ],
+                    BooksPeriod::openOr($expense->business_id, $row->month->copy()),
+                    self::EXPENSE_RELEASE,
+                    ExpenseScope::journalBranch($expense),
+                    null,
+                    $expense,
+                );
+                $locked->update(['journal_entry_id' => $entry->id]);
+                $done++;
+            });
+        }
+
+        return $done;
+    }
+
     /** هل طلب هذا المتجر الاعترافَ بالمصروف المستحقّ قبل سداده؟ (`expense_accrual` = 1) */
     public static function accrualOn(int $businessId): bool
     {
@@ -446,6 +536,8 @@ class Books
          * فكتب واحدًا — والمالُ نفسُه يخرج مرّتين في الدفتر.
          */
         $settlesAccrual = self::hasAccrual($expense);
+        // ولا يُقيَّد مقدَّمًا إلّا في السداد العاديّ: استعادةُ مصروفٍ محذوف (`$at`) تُعيده مصروفًا عاديًّا
+        $prepaid = $at === null && self::isPrepaid($expense) && ! $settlesAccrual && BoutiqueReturns::sheetOf($expense) === null;
         if (self::hasPaymentEntry($expense) || self::postedElsewhere($expense)) {
             return;
         }
@@ -470,7 +562,7 @@ class Books
             $expense->business_id,
             BooksPeriod::fit($accrued ? __('سداد تسوية بوتيك: ').$expense->reference : __('مصروف: ').$expense->type, $note),
             [
-                ['account' => $accrued ? 'boutique_payable' : ($settlesAccrual ? 'accrued_expenses' : self::expenseAccount($expense->type, $expense->business_id)), 'debit' => $amount, 'memo' => $expense->description],
+                ['account' => $accrued ? 'boutique_payable' : ($settlesAccrual ? 'accrued_expenses' : ($prepaid ? 'prepaid_expenses' : self::expenseAccount($expense->type, $expense->business_id))), 'debit' => $amount, 'memo' => $expense->description],
                 ['account' => self::payingAccount($expense->method), 'credit' => $amount],
             ],
             $at ?? ($accrued || $settlesAccrual ? now() : Carbon::parse($expense->spent_at ?? now())),
@@ -480,6 +572,12 @@ class Books
             $userId,
             $expense,
         );
+
+        // مدفوعٌ مقدّمًا: يُجدوَل ويُحرَّر ما حلّ من أشهره الآن، والباقي شهريًّا (`expenses:release-prepaid`)
+        if ($prepaid) {
+            self::schedulePrepaid($expense);
+            self::releasePrepaid($expense->fresh());
+        }
     }
 
     /**
@@ -1045,9 +1143,21 @@ class Books
         return self::liveEntriesFor($model)->isNotEmpty();
     }
 
+    /** قيدُ دفعٍ حيٌّ مدينُه «مدفوعة مقدّمًا» — وحدَه ما يجوز التحريرُ منه */
+    private static function hasPrepaidEntry(Expense $expense): bool
+    {
+        $ids = self::liveEntriesFor($expense)->whereNotIn('source', [self::EXPENSE_ACCRUAL, self::EXPENSE_RELEASE])->pluck('id');
+        if ($ids->isEmpty()) {
+            return false;
+        }
+
+        return \App\Models\JournalLine::whereIn('journal_entry_id', $ids)->where('debit', '>', 0)
+            ->whereHas('account', fn ($q) => $q->where('system_key', 'prepaid_expenses'))->exists();
+    }
+
     /** قيدُ دفعٍ حيّ للمصروف — لا قيدُ استحقاقه (`accrueExpense`)، فهذا ليس خروجَ مال */
     private static function hasPaymentEntry(Expense $expense): bool
     {
-        return self::liveEntriesFor($expense)->where('source', '!=', self::EXPENSE_ACCRUAL)->isNotEmpty();
+        return self::liveEntriesFor($expense)->whereNotIn('source', [self::EXPENSE_ACCRUAL, self::EXPENSE_RELEASE])->isNotEmpty();
     }
 }

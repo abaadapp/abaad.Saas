@@ -194,4 +194,31 @@ class BusinessArchive extends Model
     {
         return $this->archive_type === Period::WEEKLY;
     }
+
+    /**
+     * ═══ قيودٌ كُتبت في مداه بعد أن جُهِّز ═══
+     *
+     * الأرشيف الشهريّ يُبنى فجرَ اليوم الأوّل من الشهر التالي — قبل أن تُعتمد
+     * رواتبُ الشهر ويُرحَّل إهلاكُه وتُسجَّل فواتيرُه المتأخّرة. فيبقى صورةً
+     * ناقصةً بصمت: ملفٌّ يقول «نوفمبر» ولا يحمل رواتب نوفمبر، ولا شيءَ يقول
+     * إنّه تغيّر بعده.
+     *
+     * والجوابُ مشتقٌّ لا مخزَّن: قيدٌ تاريخُه داخل مدى الأرشيف وكُتب بعد
+     * اكتماله. لا عمودَ يُضاف، ولا يُمسّ الملفُّ ولا الدفتر — يُقال فقط.
+     * والحدّان لحظتان لا يومان: SQLite تخزّن التاريخ بوقته فيفوت اليومُ الأخير.
+     */
+    public function changedSinceBuilt(): bool
+    {
+        if ($this->status !== self::READY || ! $this->completed_at || ! $this->period_start || ! $this->period_end) {
+            return false;
+        }
+
+        return JournalEntry::where('business_id', $this->business_id)
+            ->whereBetween('entry_date', [
+                $this->period_start->copy()->startOfDay(),
+                $this->period_end->copy()->endOfDay(),
+            ])
+            ->where('created_at', '>', $this->completed_at)
+            ->exists();
+    }
 }

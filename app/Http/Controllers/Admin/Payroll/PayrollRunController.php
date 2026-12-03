@@ -593,6 +593,8 @@ class PayrollRunController extends Controller
                 'deductions' => (float) $l->deductions,
                 'net' => (float) $l->net,
                 'paid' => (bool) $l->paid,
+                'paid_amount' => (float) $l->paid_amount,
+                'remaining' => $l->remaining(),
                 'paid_at' => optional($l->paid_at)->format('Y-m-d'),
                 'method' => $l->payment_method,
                 'notes' => $l->notes,
@@ -613,6 +615,6 @@ class PayrollRunController extends Controller
     /** ما بقي غير مصروفٍ من المسيرة — يقرؤه الاعتماد وشاشة الصرف معًا */
     public static function unpaidNet(PayrollRun $run): float
     {
-        return round((float) $run->lines()->where('paid', false)->sum('net'), 3);
+        return round((float) $run->lines()->where('paid', false)->sum(DB::raw('net - paid_amount')), 3);
     }
 }

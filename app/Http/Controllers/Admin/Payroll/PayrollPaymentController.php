@@ -4,7 +4,9 @@ namespace App\Http\Controllers\Admin\Payroll;
 
 use App\Http\Controllers\Controller;
 use App\Models\PayrollLine;
+use App\Models\PayrollPayment;
 use App\Models\PayrollRun;
+use App\Models\Setting;
 use App\Support\Demo;
 use App\Support\Ledger;
 use App\Support\Permissions;
@@ -63,6 +65,7 @@ class PayrollPaymentController extends Controller
             'due' => round($runs->where('status', 'معتمدة')->sum(fn ($r) => PayrollRunController::unpaidNet($r)), 3),
             'today' => now()->format('Y-m-d'),
             'canPay' => (bool) auth()->user()?->may(Permissions::PAYROLL_PAY),
+            'partialOn' => Setting::where('business_id', $bid)->where('key', 'payroll_part_payment')->value('value') === '1',
         ]);
     }
 
@@ -86,7 +89,13 @@ class PayrollPaymentController extends Controller
             'lines.*' => ['integer'],
             'paid_at' => ['required', 'date'],
             'from' => ['required', Rule::in(['cash', 'bank'])],
+            // مبلغٌ لكلّ سطر (معرّفُه مفتاح) — يُقرأ بمفتاح `payroll_part_payment` فقط، وغيابُه = المتبقّي كلُّه
+            'amounts' => ['nullable', 'array'],
+            'amounts.*' => ['nullable', 'numeric', 'gt:0'],
         ]);
+        $amounts = Setting::where('business_id', $bid)->where('key', 'payroll_part_payment')->value('value') === '1'
+            ? array_filter($data['amounts'] ?? [], fn ($v) => $v !== null && $v !== '')
+            : [];
 
         $lines = PayrollLine::where('payroll_run_id', $run->id)
             ->whereIn('id', $data['lines'])->where('paid', false)->get();
@@ -95,7 +104,7 @@ class PayrollPaymentController extends Controller
             return back()->with('toast', ['msg' => __('لا سطور تنتظر الصرف'), 'type' => 'info']);
         }
 
-        $total = round($lines->sum(fn ($l) => (float) $l->net), 3);
+        $total = round($lines->sum(fn ($l) => $l->remaining()), 3);
 
         if ($total <= 0) {
             return back()->withErrors(['lines' => __('لا مبلغ يُصرف')]);
@@ -122,7 +131,7 @@ class PayrollPaymentController extends Controller
              *
              * فصارت المعاملةُ تردّ ما وقع فعلًا، ويُقال منه لا من نيّة ما قبله.
              */
-            $done = DB::transaction(function () use ($bid, $run, $lines, $data, $method) {
+            $done = DB::transaction(function () use ($bid, $run, $lines, $data, $method, $amounts) {
                 /*
                  * والسطور تُقرأ ثانيةً تحت قفل — لا من مجموعةٍ قُرئت قبلها.
                  *
@@ -140,18 +149,39 @@ class PayrollPaymentController extends Controller
                     return ['count' => 0, 'total' => 0.0];
                 }
 
-                $total = round($ready->sum(fn ($l) => (float) $l->net), 3);
-                $lines = $ready;
+                // ما يُصرف لكلّ سطر: المبلغُ المطلوب (بمفتاح الصرف الجزئيّ) أو المتبقّي كلُّه — ولا يتجاوز المتبقّي
+                $pay = [];
+                foreach ($ready as $l) {
+                    $remaining = $l->remaining();
+                    $amount = isset($amounts[$l->id]) ? round((float) $amounts[$l->id], 3) : $remaining;
+                    if ($amount > $remaining + 0.0005) {
+                        throw new RuntimeException(__('المبلغ المدخل لـ:name يتجاوز المتبقّي من راتبه (:left).', ['name' => $l->employee_name, 'left' => number_format($remaining, 3)]));
+                    }
+                    // ضغطتان متتاليتان على دفعةٍ جزئيّةٍ بمبلغٍ واحد: لا يكفي المتبقّي لردّ الثانية، فتُردّ بمثيلتها قبل لحظات
+                    if ($amount > 0 && $amount < $remaining - 0.0005 && PayrollPayment::where('payroll_line_id', $l->id)
+                        ->where('amount', $amount)->where('created_at', '>=', now()->subSeconds(15))->exists()) {
+                        throw new RuntimeException(__('سُجّلت دفعةٌ بالمبلغ نفسه لـ:name قبل لحظات — لم تُكرَّر.', ['name' => $l->employee_name]));
+                    }
+                    if ($amount > 0) {
+                        $pay[$l->id] = $amount;
+                    }
+                }
+                if ($pay === []) {
+                    return ['count' => 0, 'total' => 0.0];
+                }
+
+                $total = round(array_sum($pay), 3);
+                $lines = $ready->filter(fn ($l) => isset($pay[$l->id]));
 
                 $entryLines = $lines->map(fn ($l) => [
                     'account' => 'salaries_payable',
-                    'debit' => (float) $l->net,
+                    'debit' => $pay[$l->id],
                     'memo' => $l->employee_name,
                 ])->all();
 
                 $entryLines[] = ['account' => $data['from'], 'credit' => $total];
 
-                Ledger::post(
+                $entry = Ledger::post(
                     $bid,
                     __('صرف رواتب :m', ['m' => $run->period->format('Y-m')]),
                     $entryLines,
@@ -163,11 +193,17 @@ class PayrollPaymentController extends Controller
                 );
 
                 foreach ($lines as $line) {
-                    $line->update([
-                        'paid' => true,
-                        'paid_at' => Carbon::parse($data['paid_at']),
-                        'payment_method' => $method,
+                    $paidSoFar = round((float) $line->paid_amount + $pay[$line->id], 3);
+                    $complete = $paidSoFar >= round((float) $line->net, 3) - 0.0005;
+                    PayrollPayment::create([
+                        'business_id' => $bid, 'payroll_run_id' => $run->id, 'payroll_line_id' => $line->id,
+                        'amount' => $pay[$line->id], 'paid_on' => Carbon::parse($data['paid_at'])->toDateString(),
+                        'method' => $method, 'journal_entry_id' => $entry->id, 'created_by' => auth()->id(),
                     ]);
+                    $line->update([
+                        'paid_amount' => $paidSoFar,
+                        'payment_method' => $method,
+                    ] + ($complete ? ['paid' => true, 'paid_at' => Carbon::parse($data['paid_at'])] : []));
                 }
 
                 /*

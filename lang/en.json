@@ -12244,5 +12244,7 @@
     "تاريخ التعيين": "Hire date",
     "اختياري — لحساب راتب شهر التعيين جزئيًا إن فُعِّل": "Optional — used to prorate the hiring month's pay if enabled",
     "تاريخ المغادرة": "Leave date",
-    "اختياري — لا يدخل بعده في المسيرة، ويُحسب شهر المغادرة جزئيًا": "Optional — no payroll line after it, and the leaving month is prorated"
+    "اختياري — لا يدخل بعده في المسيرة، ويُحسب شهر المغادرة جزئيًا": "Optional — no payroll line after it, and the leaving month is prorated",
+    "المبلغ المدخل لـ:name يتجاوز المتبقّي من راتبه (:left).": "The amount entered for :name exceeds the rest of their pay (:left).",
+    "سُجّلت دفعةٌ بالمبلغ نفسه لـ:name قبل لحظات — لم تُكرَّر.": "A payment of the same amount was recorded for :name moments ago — it was not repeated."
 }

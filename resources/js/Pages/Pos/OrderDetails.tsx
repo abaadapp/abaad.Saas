@@ -5,6 +5,7 @@ import PosLayout from '@/Layouts/PosLayout';
 import ReceiptPreviewButton from './partials/ReceiptPreview';
 import PrintReceiptButton from '@/Components/PrintReceiptButton';
 import { Badge } from '@/Components/ui/badge';
+import { PayStateBadge, type PayState } from '@/Components/OrderPaymentState';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import {
@@ -52,6 +53,8 @@ interface OrderDetail {
     status: string;
     payment: string;
     payment_status: string;
+    /** اسمُ حالِ السداد من تحصيلاته — للشارة وحدها؛ والحقلُ فوقه لما يسأله التصحيح */
+    pay_state?: PayState | null;
     date: string;
     subtotal: number;
     discount: number;
@@ -100,7 +103,7 @@ export default function PosOrderDetails() {
                         </h1>
                         <div className="mt-1 flex items-center gap-2">
                             <Badge status={order.status} />
-                            <Badge status={order.payment_status} />
+                            <PayStateBadge pay={order.pay_state} fallback={order.payment_status} />
                         </div>
                     </div>
                     <div className="flex gap-2">

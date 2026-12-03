@@ -11892,5 +11892,7 @@
     "هذا التبديل يغيّر صلاحيات الموظف — راجع المقارنة قبل الحفظ": "This change alters the employee’s permissions — review the comparison before saving",
     "يُسحب منه": "Withdrawn",
     "يُمنح": "Granted",
-    "أؤكد هذا التغيير في صلاحيات الموظف": "I confirm this change to the employee’s permissions"
+    "أؤكد هذا التغيير في صلاحيات الموظف": "I confirm this change to the employee’s permissions",
+    "مسترد جزئيًا": "Partly refunded",
+    "مسترد بالكامل": "Fully refunded"
 }

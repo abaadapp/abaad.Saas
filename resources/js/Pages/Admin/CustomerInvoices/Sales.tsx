@@ -9,6 +9,7 @@ import SmartLink from '@/Components/SmartLink';
 import StatCard from '@/Components/StatCard';
 import DataTable, { type Column, type Filter, type ServerPagination } from '@/Components/DataTable';
 import { Badge } from '@/Components/ui/badge';
+import { payStateText, type PayState } from '@/Components/OrderPaymentState';
 import { money, number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
@@ -33,6 +34,8 @@ export interface SaleRow {
     amount: number;
     credited: number | null;
     pay_state: string;
+    /** ما يُكتب على الشارة كما في صفحة الطلب والصندوق ولوحة التجهيز (`OrderPaymentState`) — وإن غاب فالحال */
+    pay?: PayState | null;
     /** الفاتورةُ التي تغطّي الطلب — يُحصَّل عليها */
     cover: { id: number; number: string | null } | null;
     prep: string | null;
@@ -200,7 +203,7 @@ export default function CustomerInvoicesSales({
             header: 'السداد',
             cell: (r) => (
                 <>
-                    <span className={'whitespace-nowrap rounded-full px-2 py-1 text-[11px] ' + payTone(r.pay_state)}>{t(r.pay_state)}</span>
+                    <span className={'whitespace-nowrap rounded-full px-2 py-1 text-[11px] ' + payTone(r.pay_state)}>{r.pay ? payStateText(r.pay, t) : t(r.pay_state)}</span>
                     {r.cover && !r.cancelled && (
                         <div className="mt-1 text-[11px] text-[#9ca3af]">{t('عبر الفاتورة')}</div>
                     )}

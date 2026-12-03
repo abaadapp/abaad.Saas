@@ -128,4 +128,28 @@ class ACreditedInvoiceIsNotCancelledTwiceTest extends TestCase
         $this->assertSame(0.0, round($books['vat'], 3));
         $this->assertSame(0.0, round($books['ar'], 3));
     }
+
+    /**
+     * الطريقُ الصحيح لردّ الباقي: إشعارٌ بالباقي. وبعده تصفرُ الذمّةُ والضريبةُ
+     * وصافي المبيعات — كلٌّ مرّةً واحدة، وبالبيسة، في حسابه لا في غيره.
+     */
+    public function test_crediting_the_rest_nets_every_account_to_zero_exactly_once(): void
+    {
+        $invoice = $this->invoice(); // ١٠٠ + ضريبة ٥ = ١٠٥
+
+        foreach ([['credit-a', 21, 1], ['credit-b', 84, 4]] as [$token, $amount, $tax]) {
+            $this->actingAs($this->owner)->post(route('admin.customerInvoices.creditNote', $invoice->id), [
+                'basis' => 'return', 'token' => $token,
+                'amount' => $amount, 'tax_amount' => $tax, 'reason' => 'ردّ',
+            ])->assertSessionHasNoErrors();
+        }
+
+        $books = $this->books();
+        $this->assertSame(0.0, round($books['ar'], 3), 'الذمّة');
+        $this->assertSame(0.0, round($books['vat'], 3), 'الضريبة');
+        $this->assertSame(100.0, round($books['sales'], 3), 'المبيعاتُ تبقى كما سُجّلت');
+        $this->assertSame(100.0, round($books['returns'], 3), 'والمرتجعُ يقابلها — صافيها صفر');
+        $this->assertSame(0.0, round($books['sales'] - $books['returns'], 3));
+        $this->assertSame(105.0, round($invoice->fresh()->creditedTotal(), 3));
+    }
 }

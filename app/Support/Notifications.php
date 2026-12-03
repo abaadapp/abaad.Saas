@@ -72,6 +72,8 @@ class Notifications
         'sub-' => [self::INFO, self::MANUAL],
         // تسجيلٌ ذاتيٌّ من الموقع — خبرٌ لمدير المنصّة يُقرأ ويُخفى، لا شيءَ يُنجَز
         'self-signup-business-' => [self::INFO, self::MANUAL],
+        // لا نسخةَ احتياطيّةً ناجحةً منذ 36 ساعة — لمدير المنصّة وحدَه، ويُغلق حين تنجح نسخة (`BackupHealth`)
+        'backup-stale-' => [self::TASK, self::AUTO],
         'gbp-review-' => [self::TASK, self::MANUAL],
         'wa-delivery' => [self::TASK, self::AUTO],
         // ‏‏رقمٌ رُبط من رابطٍ أرسله فريقُ أبعاد — خبرٌ يُقرأ ويُخفى (`WhatsAppClientLinks`)

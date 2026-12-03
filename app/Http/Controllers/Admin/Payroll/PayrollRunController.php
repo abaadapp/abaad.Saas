@@ -351,14 +351,31 @@ class PayrollRunController extends Controller
                  * في قيد واحد، فيُصافى الخصم في سطر الموظف نفسه). لا إعادة احتساب
                  * لمسيرة اعتُمدت سابقًا، ولا واجهة للمفتاح قبل قرار المحاسب.
                  */
-                $reduce = Setting::where('business_id', $bid)
-                    ->where('key', 'payroll_deduction_treatment')->value('value') === 'reduce_salaries';
+                $mode = Setting::where('business_id', $bid)
+                    ->where('key', 'payroll_deduction_treatment')->value('value');
+                $reduce = $mode === 'reduce_salaries';
+                $byType = $mode === 'by_type';
+                $toIncome = 0.0;
+                $toAdvances = 0.0;
 
                 // سطرٌ لكل موظّف: بعد سنتين يُسأل «ممّ تكوّن مصروف الرواتب؟»
                 foreach ($run->lines as $line) {
                     $gross = round((float) $line->basic + (float) $line->allowances + (float) $line->overtime, 3);
+                    $ded = round((float) $line->deductions, 3);
                     if ($reduce) {
-                        $gross = round($gross - (float) $line->deductions, 3);
+                        $gross = round($gross - $ded, 3);
+                    } elseif ($byType) {
+                        /*
+                         * `by_type`: لكل نوعٍ معالجتُه. غيابٌ وتأخير = تخفيض مصروف الموظّف؛
+                         * قسطُ سلفة = تخفيض «سلف الموظفين» (أصلٌ استُرد، لا إيراد)؛ جزاءٌ
+                         * وأخرى وما لا بنودَ له (مسيراتٌ قديمة) = إيراد آخر كما كان.
+                         */
+                        $typed = PayrollDeduction::where('payroll_line_id', $line->id)->get();
+                        $reducing = (float) $typed->whereIn('type', ['absence', 'lateness'])->sum('amount');
+                        $adv = (float) $typed->where('type', 'advance_installment')->sum('amount');
+                        $gross = round($gross - $reducing, 3);
+                        $toAdvances += $adv;
+                        $toIncome += round($ded - $reducing - $adv, 3);
                     }
                     if ($gross > 0) {
                         $lines[] = ['account' => 'salaries', 'debit' => $gross, 'memo' => $line->employee_name];
@@ -373,7 +390,14 @@ class PayrollRunController extends Controller
                  * العمالة الحقيقية.
                  */
                 $deductions = round((float) $run->deductions, 3);
-                if ($deductions > 0 && ! $reduce) {
+                if ($byType) {
+                    if (round($toAdvances, 3) > 0) {
+                        $lines[] = ['account' => 'employee_advances', 'credit' => round($toAdvances, 3), 'memo' => __('أقساط سلف')];
+                    }
+                    if (round($toIncome, 3) > 0) {
+                        $lines[] = ['account' => 'other_income', 'credit' => round($toIncome, 3), 'memo' => __('خصومات المسيرة')];
+                    }
+                } elseif ($deductions > 0 && ! $reduce) {
                     $lines[] = ['account' => 'other_income', 'credit' => $deductions, 'memo' => __('خصومات المسيرة')];
                 }
 

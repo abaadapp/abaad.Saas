@@ -12207,5 +12207,12 @@
     "الخصم يأكل ما للبوتيكات عن قطعها في هذه الفاتورة — خفّف الخصم قبل الإصدار.": "The discount eats into what the boutiques are owed for their pieces on this invoice — reduce the discount before issuing.",
     "تتطلب تفعيل مكوّنات البوتيك في هذا المتجر — وهي مفعّلة.": "Requires boutique components to be enabled for this shop — they are enabled.",
     "تتطلب تفعيل مكوّنات البوتيك في هذا المتجر — وهي غير مفعّلة الآن، فإن شُغّلت السياسةُ لا يُكتب شيء حتى تُفعَّل.": "Requires boutique components to be enabled for this shop — they are not enabled now, so if the policy is switched on nothing is written until they are.",
-    "سُعّر باتفاق: :ref · :price · من :from": "Priced by agreement: :ref · :price · from :from"
+    "سُعّر باتفاق: :ref · :price · من :from": "Priced by agreement: :ref · :price · from :from",
+    "سلف الموظفين غير مفعّلة لهذا المتجر.": "Employee advances are not enabled for this shop.",
+    "مبلغ السلفة يجب أن يكون أكبر من صفر.": "The advance amount must be greater than zero.",
+    "سلفة موظّف": "Employee advance",
+    "اختر سلفةً مسجَّلةً لهذا الموظّف.": "Choose an advance recorded for this employee.",
+    "قسطٌ واحدٌ للسلفة في السطر — لا قسطان.": "One installment per advance on a line — not two.",
+    "القسط أكبر من رصيد السلفة (:left) — لا يُسترد أكثر ممّا صُرف.": "The installment is larger than the advance balance (:left) — no more is recovered than was paid out.",
+    "أقساط سلف": "Advance installments"
 }

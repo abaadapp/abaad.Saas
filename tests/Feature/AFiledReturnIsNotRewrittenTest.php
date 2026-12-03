@@ -13,6 +13,7 @@ use App\Support\OrderTransition;
 use App\Support\ReportData;
 use App\Support\Vat;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -37,9 +38,17 @@ class AFiledReturnIsNotRewrittenTest extends TestCase
 
     private User $owner;
 
+    /**
+     * يومٌ ثابت: بيعةُ «قبل أربعة أشهر» تقع في السنة نفسها، فيقرؤها تقريرُ السنة (`range=year`).
+     * وبلا تثبيت كان الاختبارُ يسقط من أوّل يناير إلى آخر أبريل كلَّ عام — البيعةُ في السنة
+     * الماضية، والتقريرُ يقرأ صفرًا — لا لأنّ الإقرارَ أُعيدت كتابتُه.
+     */
+    private const TODAY = '2026-10-15 10:00:00';
+
     protected function setUp(): void
     {
         parent::setUp();
+        Carbon::setTestNow(self::TODAY);
 
         $this->business = Business::create(['name' => 'ورود مسقط', 'type' => 'عام', 'status' => 'نشط']);
         Branch::create(['business_id' => $this->business->id, 'name' => 'الرئيسي']);
@@ -48,6 +57,12 @@ class AFiledReturnIsNotRewrittenTest extends TestCase
             'business_id' => $this->business->id, 'name' => 'المالك', 'email' => 'o@abaadapp.om',
             'password' => bcrypt('password'), 'role' => 'admin', 'status' => 'نشط',
         ]);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
     }
 
     private function bid(): int

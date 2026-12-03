@@ -20,7 +20,7 @@ class NoMigrationFlipsAFinancialPolicyTest extends TestCase
     /** هجرات قائمة مستثناة بالاسم، وكلُّ إضافةٍ هنا تحتاج موافقةَ المالك وسببًا مكتوبًا. */
     private const FROZEN_ALLOWLIST = [];
 
-    private const PROTECTED_KEYS = 'vat_enabled|vat_rate|vat_number|tax_mode|tax_rate|vat_filed_through|books_closed_through'
+    private const PROTECTED_KEYS = 'vat_enabled|vat_rate|vat_number|tax_mode|tax_rate|vat_filed_through|books_closed_through|payroll_deduction_treatment'
         .'|boutique_components_enabled|loyalty_[a-z_]+|invoice_stock[a-z_]*'
         .'|(?:accounting|payroll|pnl|vat|inventory|boutique|credit|statements|paymob|opening|pos|receivables|stocktake|expense|asset|tax)\.[a-z_.]+';
 

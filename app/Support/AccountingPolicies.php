@@ -83,7 +83,19 @@ final class AccountingPolicies
      *
      * @var array<string, array{label: string, warning: string, available: bool, depends_on?: list<string>, kill?: string}>
      */
-    public const REGISTRY = [];
+    public const REGISTRY = [
+        /*
+         * #195 — تعديلُ فاتورة العميل بعد كتابتها: المسودّةُ تُعدَّل، والصادرةُ تُصحَّح بإشعارٍ
+         * دائنٍ أو مدين بتاريخ اليوم، وتُلغى وتُستبدل لعميلٍ آخر. ينتظر أ1 وأ4–أ7 وأ9 وأ11.
+         * ومفتاحُ الطوارئ القديم على المنصّة (`InvoiceCorrectionsSwitch`) إيقافُها.
+         */
+        'invoice_corrections' => [
+            'label' => 'تعديل فواتير العملاء وتصحيحها بعد كتابتها',
+            'warning' => 'تُفتح للمسودّة شاشة تعديل، وتُصحَّح الفاتورة الصادرة بإشعار دائن لما نقص وإشعار مدين لما زاد بتاريخ اليوم وقيده وضريبته، وتُلغى الصادرة وتُصدر بديلتها لعميل آخر — لمن مُنح أفعالها. ما صدر قبل التشغيل لا يتغيّر.',
+            'available' => false,
+            'kill' => InvoiceCorrectionsSwitch::KEY,
+        ],
+    ];
 
     /** @var array<string, array{label: string, warning: string, available: bool, depends_on?: list<string>, kill?: string}>|null */
     private static ?array $fake = null;

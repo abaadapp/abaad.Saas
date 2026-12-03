@@ -85,13 +85,15 @@ interface Props {
     today: string;
     /** مفتاح «المصروف المقدَّم» — يُظهر حقلَ عدد الأشهر */
     prepaidOn?: boolean;
+    /** بنوكُ المتجر — تُرسَل بمفتاح «اختيار البنك» فقط؛ null = الأساسيّ كما كان */
+    bankChoice?: { value: string; label: string }[] | null;
     /** فروعُ المتجر — خياراتُ «فرع محدد» و«موزع على عدة فروع» */
     branches: BranchOption[];
 }
 
 export default function ExpensesIndex() {
     const { expenses, pagination, types, accountOptions, filters, sorts, totalAmount, totalCount, unpaidAmount, unpaidCount,
-        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, monthCount, months, today, prepaidOn, branches, period, context, auth } =
+        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, monthCount, months, today, prepaidOn, bankChoice, branches, period, context, auth } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // حذفُ المصروف فعلٌ باسمه — كما يقبله الخادم (`may:expense.delete`)
@@ -111,6 +113,7 @@ export default function ExpensesIndex() {
         due_date: string;
         prepaid_months: string;
         method: string;
+        bank_account_id: string;
         status: string;
         attachment: File | null;
     } & ScopeValue>({
@@ -121,6 +124,7 @@ export default function ExpensesIndex() {
         due_date: '',
         prepaid_months: '',
         method: 'نقدي',
+        bank_account_id: '',
         status: 'مدفوع',
         attachment: null,
         // للنشاط كلِّه افتراضًا — لا يتبع فرعَ الجلسة: إيجارُ المتجر لا يصير مصروفَ فرع الكاشير
@@ -171,7 +175,7 @@ export default function ExpensesIndex() {
      * تسويةٌ حُوّلت من البنك تُقيَّد من الصندوق. والسؤالُ يفتح على ما كُتب.
      */
     const [paying, setPaying] = useState<ExpenseRow | null>(null);
-    const payForm = useForm<{ method: string }>({ method: PAY_METHODS[0].value });
+    const payForm = useForm<{ method: string; bank_account_id: string }>({ method: PAY_METHODS[0].value, bank_account_id: '' });
 
     const openPay = (row: ExpenseRow) => {
         payForm.setData('method', payMethodFor(row.method));
@@ -626,6 +630,15 @@ export default function ExpensesIndex() {
                                     options={PAY_METHODS}
                                 />
                             </Field>
+                            {bankChoice && bankChoice.length > 1 && expense.data.method !== 'نقدي' && (
+                                <Field label="من أي بنك" error={expense.errors.bank_account_id}>
+                                    <Select
+                                        value={expense.data.bank_account_id}
+                                        onChange={(e) => expense.setData('bank_account_id', e.target.value)}
+                                        options={[{ label: 'البنك الأساسي', value: '' }, ...bankChoice]}
+                                    />
+                                </Field>
+                            )}
                         </div>
 
                         <ScopeFields
@@ -783,6 +796,15 @@ export default function ExpensesIndex() {
                             onChange={(v) => payForm.setData('method', v)}
                             error={payForm.errors.method}
                         />
+                        {bankChoice && bankChoice.length > 1 && payForm.data.method !== 'نقدي' && (
+                            <Field label="من أي بنك" error={payForm.errors.bank_account_id}>
+                                <Select
+                                    value={payForm.data.bank_account_id}
+                                    onChange={(e) => payForm.setData('bank_account_id', e.target.value)}
+                                    options={[{ label: 'البنك الأساسي', value: '' }, ...bankChoice]}
+                                />
+                            </Field>
+                        )}
                         <div className="flex justify-end gap-2 pt-1">
                             <Button type="button" variant="ghost" onClick={() => setPaying(null)}>
                                 {t('إلغاء')}

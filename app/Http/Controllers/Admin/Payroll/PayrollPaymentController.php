@@ -7,6 +7,9 @@ use App\Models\Business;
 use App\Models\PayrollLine;
 use App\Models\PayrollPayment;
 use App\Models\PayrollRun;
+use App\Support\Bank;
+use App\Support\Books;
+use App\Support\CustomerPayments;
 use App\Support\Demo;
 use App\Support\Ledger;
 use App\Support\PayrollSwitches;
@@ -66,6 +69,9 @@ class PayrollPaymentController extends Controller
             'due' => round($runs->where('status', 'معتمدة')->sum(fn ($r) => PayrollRunController::unpaidNet($r)), 3),
             'today' => now()->format('Y-m-d'),
             'canPay' => (bool) auth()->user()?->may(Permissions::PAYROLL_PAY),
+            'bankChoice' => Books::bankChoiceOn($bid) ? \App\Models\BankAccount::where('business_id', $bid)->where('active', true)
+                ->orderByDesc('is_primary')->orderBy('id')->get()
+                ->map(fn ($a) => ['value' => (string) $a->id, 'label' => $a->displayName()])->all() : null,
             'partialOn' => PayrollSwitches::on($bid, PayrollSwitches::PART_PAYMENT),
         ]);
     }
@@ -91,6 +97,8 @@ class PayrollPaymentController extends Controller
             'paid_at' => ['required', 'date'],
             'from' => ['required', Rule::in(['cash', 'bank'])],
             // مبلغٌ لكلّ سطر (معرّفُه مفتاح) — يُقرأ بسياسة `payroll_part_payment` فقط، وغيابُه = المتبقّي كلُّه
+            // البنكُ الذي خرج منه المال — بسياسة `outflow_bank_choice` فقط (وللصرف من البنك)
+            'bank_account_id' => ['nullable', 'integer'],
             'amounts' => ['nullable', 'array'],
             'amounts.*' => ['nullable', 'numeric', 'gt:0'],
         ]);
@@ -108,6 +116,15 @@ class PayrollPaymentController extends Controller
         }
 
         $method = $data['from'] === 'bank' ? 'تحويل بنكي' : 'نقدي';
+
+        $bankId = null;
+        if ($data['from'] === 'bank' && filled($data['bank_account_id'] ?? null) && Books::bankChoiceOn($bid)) {
+            try {
+                $bankId = CustomerPayments::accountFor($bid, $method, $data['bank_account_id']);
+            } catch (RuntimeException $e) {
+                return back()->withErrors(['bank_account_id' => $e->getMessage()]);
+            }
+        }
 
         try {
             /*
@@ -182,7 +199,8 @@ class PayrollPaymentController extends Controller
                     'memo' => $l->employee_name,
                 ])->all();
 
-                $entryLines[] = ['account' => $data['from'], 'credit' => $total];
+                // البنكُ المسمّى إن سُمّي (ورقتُه في الدفتر)، وإلا ما كان: الصندوق أو البنك الأساسيّ
+                $entryLines[] = ['account' => $bankId ? (Bank::leaf($bid, $bankId) ?? 'bank') : $data['from'], 'credit' => $total];
 
                 $entry = Ledger::post(
                     $bid,
@@ -201,7 +219,7 @@ class PayrollPaymentController extends Controller
                     PayrollPayment::create([
                         'business_id' => $bid, 'payroll_run_id' => $run->id, 'payroll_line_id' => $line->id,
                         'amount' => $pay[$line->id], 'paid_on' => Carbon::parse($data['paid_at'])->toDateString(),
-                        'method' => $method, 'journal_entry_id' => $entry->id, 'created_by' => auth()->id(),
+                        'method' => $method, 'bank_account_id' => $bankId, 'journal_entry_id' => $entry->id, 'created_by' => auth()->id(),
                     ]);
                     $line->update([
                         'paid_amount' => $paidSoFar,

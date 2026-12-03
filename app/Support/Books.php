@@ -563,7 +563,7 @@ class Books
             BooksPeriod::fit($accrued ? __('سداد تسوية بوتيك: ').$expense->reference : __('مصروف: ').$expense->type, $note),
             [
                 ['account' => $accrued ? 'boutique_payable' : ($settlesAccrual ? 'accrued_expenses' : ($prepaid ? 'prepaid_expenses' : self::expenseAccount($expense->type, $expense->business_id))), 'debit' => $amount, 'memo' => $expense->description],
-                ['account' => self::payingAccount($expense->method), 'credit' => $amount],
+                ['account' => self::payingLeaf($expense), 'credit' => $amount],
             ],
             $at ?? ($accrued || $settlesAccrual ? now() : Carbon::parse($expense->spent_at ?? now())),
             self::EXPENSE,
@@ -774,6 +774,35 @@ class Books
         }
 
         return self::TYPE_ACCOUNTS[$name] ?? 'other_expenses';
+    }
+
+    public const BANK_CHOICE_KEY = 'outflow_bank_choice';
+
+    public static function bankChoiceOn(int $businessId): bool
+    {
+        return \App\Models\Setting::where('business_id', $businessId)->where('key', self::BANK_CHOICE_KEY)->value('value') === '1';
+    }
+
+    /**
+     * من أين خرج مالُ هذا المصروف — البنكُ الذي سمّاه صاحبُه إن سمّى.
+     *
+     * فارغٌ = ما كان: `payingAccount` (البنكُ الأساسيّ أو الصندوق). ومسمًّى حُذف حسابُه لا يُحوَّل
+     * إلى الأساسيّ بصمت: يُرفض الترحيل برسالة، فلا يُخصم بنكٌ لم يخرج منه المال.
+     *
+     * @return Account|string
+     */
+    public static function payingLeaf(Expense $expense)
+    {
+        if (! $expense->bank_account_id || ! PaymentMethods::isBank($expense->method)) {
+            return self::payingAccount($expense->method);
+        }
+
+        $row = \App\Models\BankAccount::where('business_id', $expense->business_id)->whereKey($expense->bank_account_id)->first();
+        if (! $row) {
+            throw new \RuntimeException(__('الحساب البنكي الذي خرج منه هذا المصروف لم يعد موجودًا — لا يُرحَّل إلى بنكٍ آخر بصمت. أعد تسمية الحساب أو راجع المحاسب.'));
+        }
+
+        return Bank::leaf((int) $expense->business_id, $row->id) ?? 'bank';
     }
 
     /** من أين خرج المال — والافتراض الصندوق. والأسماءُ من `PaymentMethods::isBank` */

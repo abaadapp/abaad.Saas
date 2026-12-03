@@ -12261,5 +12261,8 @@
     "المصروف المدفوع مقدّمًا يُسجَّل مدفوعًا.": "A prepaid expense is recorded as paid.",
     "تحرير مصروف مقدّم: ": "Prepaid expense release: ",
     "يغطّي عدد أشهر": "Covers number of months",
-    "اختياري — إيجارٌ سنوي مثلًا: 12. يُحمَّل على أشهره بدل شهر الدفع": "Optional — e.g. annual rent: 12. It is charged to its months instead of the payment month"
+    "اختياري — إيجارٌ سنوي مثلًا: 12. يُحمَّل على أشهره بدل شهر الدفع": "Optional — e.g. annual rent: 12. It is charged to its months instead of the payment month",
+    "من أي بنك": "From which bank",
+    "البنك الأساسي": "Primary bank",
+    "الحساب البنكي الذي خرج منه هذا المصروف لم يعد موجودًا — لا يُرحَّل إلى بنكٍ آخر بصمت. أعد تسمية الحساب أو راجع المحاسب.": "The bank account this expense was paid from no longer exists — it is not silently posted to another bank. Restore the account or ask your accountant."
 }

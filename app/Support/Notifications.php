@@ -83,6 +83,12 @@ class Notifications
         'daily-' => [self::INFO, self::MANUAL],
         'archive-' => [self::INFO, self::MANUAL],
         'grn-' => [self::TASK, self::AUTO],
+        // أوّلُ الشهر (`Demo::monthStartReminders`): المسيرةُ والإهلاكُ يُغلقهما الاعتمادُ والترحيل،
+        // ومراجعةُ من انضمّ أو عُطّل لا دليلَ عليها في القاعدة — فيُصدَّق صاحبُها
+        'month-payroll-' => [self::TASK, self::AUTO],
+        'month-depreciation-' => [self::TASK, self::AUTO],
+        'month-joined-' => [self::TASK, self::MANUAL],
+        'month-left-' => [self::TASK, self::MANUAL],
         'low-' => [self::TASK, self::AUTO],
         // صندوقٌ لن يخرج منه إيصالُه — يُغلق وحده حين يُصلَح (`TillHealth::bellItems`)
         'till-printer-' => [self::TASK, self::AUTO],

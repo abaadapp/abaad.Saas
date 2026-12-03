@@ -22,6 +22,7 @@ use App\Models\CustomerPaymentLink;
 use App\Models\DismissedNotification;
 use App\Models\Expense;
 use App\Models\ExpenseType;
+use App\Models\FixedAsset;
 use App\Models\GoodsReceiptNote;
 use App\Models\GoogleBusinessReview;
 use App\Models\InventoryMovement;
@@ -30,6 +31,7 @@ use App\Models\Order;
 use App\Models\OrderEdit;
 use App\Models\OrderItem;
 use App\Models\OrderItemAddon;
+use App\Models\PayrollRun;
 use App\Models\Plan;
 use App\Models\PlatformDocument;
 use App\Models\Product;
@@ -4407,6 +4409,96 @@ class Demo
      * فحين يُسأل «أزال السبب؟» يُبنى بلا هذين المُرشِّحَين — يُسأل المصدرُ
      * نفسُه لا شاشةُ المستخدم. انظر `Notifications::sift`.
      */
+    /**
+     * ═══ أوّلُ الشهر: ما يحمله الشهرُ الماضي ولم يُقيَّد بعد ═══
+     *
+     * ربحُ الشهر لا يحمل رواتبه حتى تُعتمد مسيرتُه، ولا إهلاكَه حتى يُرحَّل —
+     * ولا شيءَ في أبعاد كان يذكّر بهما. فشهرٌ يُقرأ رابحًا وهو مدينٌ برواتبه،
+     * ثمّ يتغيّر رقمُه بعد أن قُرئ. والموظّفُ الذي انضمّ في منتصف الشهر يُحسب
+     * له شهرٌ كامل، ومن عُطّل حسابُه يخرج من المسيرة بلا أثر.
+     *
+     * فثلاثةُ تنبيهاتٍ في الجرس، مشتقّةٌ من الحال كأخواتها لا مخزَّنة: تظهر
+     * ما دام الأمرُ معلَّقًا وتختفي وحدها حين يُعتمد أو يُرحَّل. لا قيدَ يُكتب،
+     * ولا رقمَ يتغيّر، ولا شاشةَ جديدة — تذكيرٌ فقط، والتاجرُ يقرّر.
+     *
+     * والمسيرةُ لا يُنبَّه بها متجرٌ لم يستعمل الرواتب قبل الشهر الماضي: من لا
+     * مسيرةَ له لا يُقال له «لم تُعتمد».
+     */
+    private static function monthStartReminders(int $bid, ?User $u, bool $unfiltered, callable $add): void
+    {
+        $from = now()->subMonthNoOverflow()->startOfMonth();
+        $to = $from->copy()->endOfMonth();
+        $label = $from->format('Y-m');
+
+        if ($unfiltered || ($u && $u->may(Permissions::PAYROLL_APPROVE))) {
+            // بين بدايته ونهايته لا بتاريخه: SQLite تخزّن التاريخ بوقته فيفوت تطابقُ اليوم
+            $run = PayrollRun::where('business_id', $bid)->whereBetween('period', [$from, $to])->first();
+            $usedBefore = PayrollRun::where('business_id', $bid)->where('period', '<', $from)->exists();
+            $approved = $run && $run->status !== 'مسودة';
+
+            if (! $approved && ($run || $usedBefore)) {
+                $add('month-payroll-'.$label.'-'.($run ? 'draft' : 'none'), [
+                    'text' => $run
+                        ? __('مسيرة رواتب :m لم تُعتمد بعد — ربح الشهر لا يحمل رواتبه حتى تُعتمد.', ['m' => $label])
+                        : __('لم تُفتح مسيرة رواتب :m بعد — ربح الشهر لا يحمل رواتبه حتى تُفتح وتُعتمد.', ['m' => $label]),
+                    'time' => __('أول الشهر'),
+                    'section' => 'employees',
+                    'icon' => 'wallet', 'color' => 'warning',
+                    'url' => route('admin.payroll.index'),
+                ]);
+            }
+
+            // ومن انضمّ أو عُطّل خلال الشهر — ما دامت مسيرتُه لم تُعتمد
+            if (! $approved && ($run || $usedBefore)) {
+                $salaried = fn ($q) => $q->where('basic_salary', '>', 0)->orWhere('allowances', '>', 0);
+
+                $joined = User::where('business_id', $bid)->where('status', 'نشط')->where($salaried)
+                    ->where('created_at', '>', $from->copy()->endOfDay())->where('created_at', '<=', $to)
+                    ->orderBy('id')->limit(5)->get();
+                foreach ($joined as $e) {
+                    $add('month-joined-'.$label.'-'.$e->id, [
+                        'text' => __('انضمّ :n في :d — مسيرة :m تحسب له راتب شهر كامل، فراجع سطره قبل الاعتماد.', [
+                            'n' => $e->name, 'd' => $e->created_at->format('Y-m-d'), 'm' => $label,
+                        ]),
+                        'time' => __('أول الشهر'),
+                        'section' => 'employees',
+                        'icon' => 'user-plus', 'color' => 'info',
+                        'url' => route('admin.payroll.index'),
+                    ]);
+                }
+
+                $left = User::where('business_id', $bid)->where('status', '!=', 'نشط')->where($salaried)
+                    ->whereBetween('updated_at', [$from, $to])
+                    ->orderBy('id')->limit(5)->get();
+                foreach ($left as $e) {
+                    $add('month-left-'.$label.'-'.$e->id, [
+                        'text' => __('عُطّل حساب :n خلال :m — المسيرة لا تُدرج من عُطّل، فإن كان له مستحقّ عن أيّام عمله فراجعه قبل الاعتماد.', [
+                            'n' => $e->name, 'm' => $label,
+                        ]),
+                        'time' => __('أول الشهر'),
+                        'section' => 'employees',
+                        'icon' => 'user-minus', 'color' => 'info',
+                        'url' => route('admin.payroll.index'),
+                    ]);
+                }
+            }
+        }
+
+        $due = round((float) FixedAsset::where('business_id', $bid)->where('status', 'نشط')->get()
+            ->sum(fn (FixedAsset $a) => $a->dueThrough($to)), 3);
+        if ($due > 0) {
+            $add('month-depreciation-'.$label, [
+                'text' => __('إهلاك مستحقّ حتى نهاية :m لم يُرحَّل بعد (:a) — ربح الشهر لا يحمله حتى يُرحَّل.', [
+                    'm' => $label, 'a' => self::money($due),
+                ]),
+                'time' => __('أول الشهر'),
+                'section' => 'finance',
+                'icon' => 'building-2', 'color' => 'warning',
+                'url' => route('admin.finance.assets'),
+            ]);
+        }
+    }
+
     private static function buildNotifications(int $limit, bool $unfiltered = false): array
     {
         $u = auth()->user();
@@ -4939,6 +5031,9 @@ class Demo
                 ]);
             }
         }
+
+        // وأوّلُ الشهر: ما يحمله الشهرُ الماضي ولم يُقيَّد بعد (`monthStartReminders`)
+        self::monthStartReminders($bid, $u, $unfiltered, $add);
 
         $low = Product::where('business_id', $bid)->needsStockAlert()
             ->orderBy('quantity')->limit($limit)->get();

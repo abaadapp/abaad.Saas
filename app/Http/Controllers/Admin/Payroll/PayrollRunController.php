@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\Payroll;
 use App\Http\Controllers\Controller;
 use App\Models\PayrollLine;
 use App\Models\PayrollRun;
+use App\Models\Setting;
 use App\Models\User;
 use App\Support\Activity;
 use App\Support\Demo;
@@ -290,23 +291,36 @@ class PayrollRunController extends Controller
 
                 $lines = [];
 
+                /*
+                 * مفتاح معالجة الخصومات — مطفأ افتراضيًا لكل متجر (قرار 3).
+                 * الغياب = السلوك القائم: الخصم إيراد آخر (4800). `reduce_salaries`:
+                 * يُخفَّض مصروف كل موظف بخصمه (الدفتر يرفض طرفين على حساب واحد
+                 * في قيد واحد، فيُصافى الخصم في سطر الموظف نفسه). لا إعادة احتساب
+                 * لمسيرة اعتُمدت سابقًا، ولا واجهة للمفتاح قبل قرار المحاسب.
+                 */
+                $reduce = Setting::where('business_id', $bid)
+                    ->where('key', 'payroll_deduction_treatment')->value('value') === 'reduce_salaries';
+
                 // سطرٌ لكل موظّف: بعد سنتين يُسأل «ممّ تكوّن مصروف الرواتب؟»
                 foreach ($run->lines as $line) {
                     $gross = round((float) $line->basic + (float) $line->allowances + (float) $line->overtime, 3);
+                    if ($reduce) {
+                        $gross = round($gross - (float) $line->deductions, 3);
+                    }
                     if ($gross > 0) {
                         $lines[] = ['account' => 'salaries', 'debit' => $gross, 'memo' => $line->employee_name];
                     }
                 }
 
                 /*
-                 * الخصومات تُطرح من المستحقّ لا من المصروف.
+                 * الخصومات تُطرح من المستحقّ لا من المصروف (السلوك الافتراضي).
                  *
                  * ما استحقّه الموظّف هو إجماليه، وما يُدفع له بعد الخصم أقلّ —
                  * والفرق مبلغٌ بقي عند المتجر. وطرحُه من المصروف يُخفي كلفة
                  * العمالة الحقيقية.
                  */
                 $deductions = round((float) $run->deductions, 3);
-                if ($deductions > 0) {
+                if ($deductions > 0 && ! $reduce) {
                     $lines[] = ['account' => 'other_income', 'credit' => $deductions, 'memo' => __('خصومات المسيرة')];
                 }
 

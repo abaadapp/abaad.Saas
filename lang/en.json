@@ -12145,5 +12145,7 @@
     ":n سدادًا على أوراقه": ":n payment(s) on its sheets",
     "الأسعار المتفق عليها مع البوتيكات": "Prices agreed with boutiques",
     "كتابة سعرٍ متفقٍ عليه لصنف بوتيك بتاريخه ومرجعه. يُفتح حين تُشغَّل سياسة السعر المتفق عليه وحدها. لصاحب النشاط، ولغيره باسمه — لا يرثه قسمٌ ولا دور.": "Record a price agreed for a boutique product, with its date and reference. Opens only when the agreed-price policy is turned on. For the business owner, and for anyone else by name — no section or role inherits it.",
-    ":n سعرًا متّفقًا عليه": ":n agreed price(s)"
+    ":n سعرًا متّفقًا عليه": ":n agreed price(s)",
+    "بوتيك «:name»: مبيعاتٌ من :month لم تُسوَّ بعد — أصدر كشف التسوية للشهر.": "Boutique “:name”: sales from :month have not been settled yet — issue the month's settlement sheet.",
+    "تسوية بوتيك": "Boutique settlement"
 }

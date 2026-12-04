@@ -190,7 +190,7 @@ class TheChainsNewDoorsOpenOnlyBehindTheirPolicyAndActionTest extends TestCase
      * ‏أقسامُ المال وأفعالُه القائمة في main — يحملها صاحبُ الفعل الجديد ليُقاس الفعلُ وحده: سدادُ المعلّق
      * مالٌ يخرج (`BoutiqueAccess::pay`)، وكتابةُ الاتّفاق كإصدار الورقة، وتسجيلُ حال القطع كالإشعار الدائن.
      */
-    private const SECTIONS_AND_MONEY = ['products', 'expenses', 'finance', 'orders', Permissions::INVOICE_PAY, Permissions::INVOICE_APPROVE, Permissions::CUSTOMER_CREDIT_NOTE];
+    private const SECTIONS_AND_MONEY = ['products', 'expenses', 'finance', 'orders', Permissions::INVOICE_PAY, Permissions::INVOICE_APPROVE, Permissions::CUSTOMER_CREDIT_NOTE, Permissions::BOUTIQUE_VIEW, Permissions::BOUTIQUE_DUES, Permissions::BOUTIQUE_PAY, Permissions::BOUTIQUE_SETTLE, Permissions::BOUTIQUE_RETURNS];
 
     /** من سُمّي لأفعال السلسلة كلِّها ومعها أقسامُ المال — موظّفٌ لا المالك */
     private function holder(): User

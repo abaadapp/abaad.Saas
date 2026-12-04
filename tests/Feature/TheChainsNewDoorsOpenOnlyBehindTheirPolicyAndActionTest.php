@@ -44,6 +44,7 @@ class TheChainsNewDoorsOpenOnlyBehindTheirPolicyAndActionTest extends TestCase
         'admin.boutiques.holds.pay' => ['POST', Permissions::BOUTIQUE_HOLDS, BoutiqueSwitches::INVOICE_DUES],
         'admin.boutiques.holds.release' => ['POST', Permissions::BOUTIQUE_HOLDS, BoutiqueSwitches::INVOICE_DUES],
         'admin.boutiques.holds.review' => ['POST', Permissions::BOUTIQUE_HOLDS, BoutiqueSwitches::INVOICE_DUES],
+        'admin.customerInvoices.boutiquePieces' => ['POST', Permissions::BOUTIQUE_INVOICE_MONEY, BoutiqueSwitches::INVOICE_PIECES],
     ];
 
     private Business $shop;
@@ -98,6 +99,7 @@ class TheChainsNewDoorsOpenOnlyBehindTheirPolicyAndActionTest extends TestCase
             'admin.boutiques.invoiceReview' => [],
             'admin.boutiques.sales.invoice' => ['invoice' => $this->invoice],
             'admin.boutiques.holds.pay', 'admin.boutiques.holds.release', 'admin.boutiques.holds.review' => ['id' => $this->boutique->id, 'hold' => $this->hold],
+            'admin.customerInvoices.boutiquePieces' => ['id' => $this->invoice],
             default => ['id' => $this->boutique->id],
         };
         $url = route($name, $params);

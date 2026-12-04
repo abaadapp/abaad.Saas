@@ -139,7 +139,8 @@ final class BoutiqueSales
         $branches = array_values(array_filter([
             $f['type'] === null || $f['type'] === self::STANDALONE ? self::standalone($businessId, $f, $orders) : null,
             $f['type'] === null || in_array($f['type'], [self::BUNDLE, self::ADDON], true) ? self::pieces($businessId, $f, $orders) : null,
-            $f['type'] === null || $f['type'] === self::INVOICE ? self::invoiced($businessId, $f, $from, $to) : null,
+            // وفواتيرُ العملاء: بندٌ منفرد، أو قطعةٌ داخل باقةٍ أو إضافة — بنوعها
+            self::invoiced($businessId, $f, $from, $to),
         ]));
 
         $union = array_shift($branches);
@@ -162,9 +163,9 @@ final class BoutiqueSales
 
         $states = self::invoiceStates(collect($page->items())->pluck('order_id')->filter()->unique()->all());
         // وبندُ فاتورة العميل بأرقام لقطته هي — لا تُعاد من مبلغٍ ونسبة
-        $kept = BoutiqueInvoiceLine::whereIn('id', collect($page->items())->where('type', self::INVOICE)->pluck('ref_id'))->get()->keyBy('id');
+        $kept = BoutiqueInvoiceLine::whereIn('id', collect($page->items())->whereNotNull('invoice_id')->pluck('ref_id'))->get()->keyBy('id');
 
-        $page->setCollection(collect($page->items())->map(fn ($r) => $r->type === self::INVOICE
+        $page->setCollection(collect($page->items())->map(fn ($r) => $r->invoice_id !== null
             ? self::presentInvoice($r, $kept->get($r->ref_id))
             : self::present($r, $states)));
 
@@ -263,10 +264,15 @@ final class BoutiqueSales
             ->where('bil.business_id', $businessId)
             ->whereRaw('COALESCE(bil.collected_at, bil.issued_at) BETWEEN ? AND ?', [$from->toDateTimeString(), $to->toDateTimeString()])
             ->when($f['boutique'] !== null, fn ($q) => $q->where('bil.boutique_id', $f['boutique']))
-            ->selectRaw('? as type', [self::INVOICE])
+            ->when($f['type'] === self::INVOICE, fn ($q) => $q->where('bil.kind', BoutiqueInvoiceLine::LINE))
+            ->when($f['type'] === self::BUNDLE, fn ($q) => $q->where('bil.kind', BoutiqueInvoiceLine::PIECE)->where('bil.source', BoutiqueComponentDue::RECIPE))
+            ->when($f['type'] === self::ADDON, fn ($q) => $q->where('bil.kind', BoutiqueInvoiceLine::PIECE)->where('bil.source', BoutiqueComponentDue::ADDON))
+            ->when($f['type'] === self::STANDALONE, fn ($q) => $q->whereRaw('1 = 0'))
+            ->selectRaw("CASE WHEN bil.kind = ? THEN (CASE WHEN bil.source = ? THEN ? ELSE ? END) ELSE ? END as type",
+                [BoutiqueInvoiceLine::PIECE, BoutiqueComponentDue::RECIPE, self::BUNDLE, self::ADDON, self::INVOICE])
             ->selectRaw('bil.id as ref_id, CAST(NULL AS BIGINT) as order_id, ci.number as order_number, bil.issued_at as ordered_at, ci.status as order_status, NULL as channel')
             ->selectRaw('bil.boutique_id, bil.boutique_name, bil.name as product_name, NULL as variant')
-            ->selectRaw('NULL as parent_name, NULL as parent_variant, CAST(NULL AS DECIMAL) as parent_total, NULL as addon_name')
+            ->selectRaw('bil.parent_name as parent_name, NULL as parent_variant, CAST(NULL AS DECIMAL) as parent_total, NULL as addon_name')
             ->selectRaw('bil.quantity - bil.returned_quantity as quantity, bil.unit_price, bil.gross - bil.returned_gross as amount, bil.rate as rate, CAST(NULL AS DECIMAL) as vat_rate')
             ->selectRaw('0 as credited, NULL as kept_state, bil.boutique_settlement_id as settlement_id, bs.number as settlement_number')
             ->selectRaw('ci.id as invoice_id')
@@ -407,7 +413,7 @@ final class BoutiqueSales
 
         return [
             'key' => self::INVOICE.':'.$r->ref_id,
-            'type' => self::INVOICE,
+            'type' => $r->type,
             'order_id' => null,
             'invoice_id' => (int) $r->invoice_id,
             'order_number' => (string) $r->order_number,
@@ -420,7 +426,7 @@ final class BoutiqueSales
             'boutique' => (string) $r->boutique_name,
             'product' => (string) $r->product_name,
             'variant' => null,
-            'parent' => null,
+            'parent' => $r->parent_name,
             'parent_variant' => null,
             'parent_total' => null,
             'addon' => null,
@@ -1050,6 +1056,11 @@ final class BoutiqueSales
             'commission' => round((float) $row->commission, 3) + 0.0,
             'net' => round((float) $row->net, 3) + 0.0,
             'awaiting' => BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::awaiting($businessId)->whereIn('boutique_invoice_lines.boutique_id', $ids ?: [0])),
+            // ومنها قطعٌ داخل باقات: ثمنُها كاملًا بلا عمولة — لا بيعٌ للبوتيك
+            'pieces' => BoutiqueInvoiceDues::totals(BoutiqueInvoiceLine::query()->where('boutique_invoice_lines.business_id', $businessId)
+                ->whereIn('boutique_invoice_lines.boutique_id', $ids ?: [0])->where('boutique_invoice_lines.kind', BoutiqueInvoiceLine::PIECE)
+                ->whereNull('boutique_invoice_lines.voided_at')->whereColumn('boutique_invoice_lines.quantity', '>', 'boutique_invoice_lines.returned_quantity')
+                ->whereBetween('boutique_invoice_lines.collected_at', [$from, $to])),
             'reopened' => BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::reopened($businessId)->whereIn('boutique_invoice_lines.boutique_id', $ids ?: [0])),
         ];
     }
@@ -1357,11 +1368,18 @@ final class BoutiqueSales
     public static function customerInvoice(int $businessId, int $invoiceId, bool $full = true): ?array
     {
         $invoice = CustomerInvoice::where('business_id', $businessId)->with(['items', 'creditNotes'])->find($invoiceId);
-        $kept = $invoice === null ? collect() : BoutiqueInvoiceDues::lines($invoice)->keyBy('customer_invoice_item_id');
+        $all = $invoice === null ? collect() : BoutiqueInvoiceDues::lines($invoice);
 
-        if ($kept->isEmpty()) {
+        if ($all->isEmpty()) {
             return null;
         }
+
+        /*
+         * الصنفُ المنفرد صفٌّ واحدٌ لبنده، وقطعُ الباقة صفوفٌ كثيرةٌ لبندها نفسِه (`BoutiqueInvoicePieces`).
+         * فكان الفهرسُ برقم البند يُبقي آخرَ قطعةٍ ويُسقط ما قبلها — بوتيكٌ تغيب حصّتُه من النافذة كلِّها.
+         */
+        $kept = $all->where('kind', '!=', BoutiqueInvoiceLine::PIECE)->keyBy('customer_invoice_item_id');
+        $piecesOf = $all->where('kind', BoutiqueInvoiceLine::PIECE)->groupBy('customer_invoice_item_id');
 
         $void = $invoice->status === CustomerInvoice::CANCELLED;
         $left = fn (BoutiqueInvoiceLine $l, string $k) => self::baisa($l->{$k}) - self::baisa($l->{'returned_'.$k});
@@ -1376,6 +1394,8 @@ final class BoutiqueSales
             $discountB += self::baisa($item->discount);
             $paidLinesB += self::baisa($item->line_total);
             $l = $kept->get($item->id);
+            $pieces = $piecesOf->get($item->id, collect());
+            $duesB = $void ? 0 : (int) $pieces->sum(fn (BoutiqueInvoiceLine $p) => $left($p, 'net'));
 
             $lines[] = [
                 'id' => (int) $item->id,
@@ -1395,17 +1415,36 @@ final class BoutiqueSales
                     'settlement' => $l->settlement?->number,
                     'settle_state' => BoutiqueInvoiceDues::state($l),
                 ],
-                'pieces' => [],
-                'dues' => 0.0,
-                'shop_remaining' => null,
-                'shop_share' => self::money($void ? 0 : $itemGrossB - ($l === null ? 0 : self::baisa($l->net))),
+                // وقطعُ البوتيكات داخل باقته — كما تقولها نافذةُ الطلب، بما بقي بعد ما عاد منها
+                'pieces' => $pieces->map(fn (BoutiqueInvoiceLine $p) => [
+                    'boutique' => (string) $p->boutique_name,
+                    'product' => (string) $p->name,
+                    'type' => $p->source === BoutiqueComponentDue::RECIPE ? self::BUNDLE : self::ADDON,
+                    'addon' => null,
+                    'quantity' => round((float) $p->quantity - (float) $p->returned_quantity, 3),
+                    'unit_price' => round((float) $p->unit_price, 3),
+                    'amount' => self::money($void ? 0 : $left($p, 'net')),
+                    'credited' => 0.0,
+                    'kept_state' => null,
+                    'settlement' => $p->settlement?->number,
+                    'settle_state' => BoutiqueInvoiceDues::state($p),
+                ])->values()->all(),
+                'dues' => self::money($duesB),
+                'shop_remaining' => $pieces->isEmpty() ? null : self::money($itemGrossB - $duesB),
+                'shop_share' => self::money($void ? 0 : $itemGrossB - ($l === null ? 0 : self::baisa($l->net))
+                    - (int) $pieces->sum(fn (BoutiqueInvoiceLine $p) => self::baisa($p->net))),
             ];
         }
 
         $parties = [];
-        foreach ($kept as $l) {
+        foreach ($all as $l) {
             $id = (int) $l->boutique_id;
-            $parties[$id] ??= ['id' => $id, 'name' => (string) $l->boutique_name, 'gross' => 0, 'commission' => 0, 'net' => 0];
+            $parties[$id] ??= ['id' => $id, 'name' => (string) $l->boutique_name, 'gross' => 0, 'commission' => 0, 'net' => 0, 'components' => 0];
+            if ($l->kind === BoutiqueInvoiceLine::PIECE) {
+                $parties[$id]['components'] += $left($l, 'net');
+
+                continue;
+            }
             foreach (['gross', 'commission', 'net'] as $k) {
                 $parties[$id][$k] += $left($l, $k);
             }
@@ -1414,15 +1453,16 @@ final class BoutiqueSales
         $owedB = 0;
         $parties = array_values(array_map(function (array $p) use ($void, &$owedB) {
             $net = $void ? 0 : $p['net'];
-            $owedB += $net;
+            $components = $void ? 0 : $p['components'];
+            $owedB += $net + $components;
 
             return [
                 'id' => $p['id'], 'name' => $p['name'],
                 'standalone_gross' => self::money($void ? 0 : $p['gross']),
                 'commission' => self::money($void ? 0 : $p['commission']),
                 'standalone_net' => self::money($net),
-                'components_due' => 0.0,
-                'owed' => self::money($net),
+                'components_due' => self::money($components),
+                'owed' => self::money($net + $components),
             ];
         }, $parties));
         $sumOf = fn (string $k) => self::money((int) collect($parties)->sum(fn ($p) => self::baisa($p[$k])));
@@ -1444,13 +1484,13 @@ final class BoutiqueSales
         // ما رُدّ بإشعارٍ دائن بالأساس الذي كُتبت به البنود: شاملًا ضريبتَه أو قبلها
         $creditedB = (int) $invoice->creditNotes->sum(fn ($n) => self::baisa($n->amount) - ($basis === 'added' ? self::baisa($n->tax_amount) : 0));
         $linesB = $grossB - $creditedB;
-        $state = $void ? self::CANCELLED : ($kept->contains(fn ($l) => (float) $l->returned_quantity > 0) ? self::PARTIAL : self::ACTIVE);
+        $state = $void ? self::CANCELLED : ($all->contains(fn ($l) => (float) $l->returned_quantity > 0) ? self::PARTIAL : self::ACTIVE);
         $discount = self::money($discountB);
         $points = min($discount, round((float) $invoice->loyalty_discount, 3));
         $channel = __(self::INVOICE_DOORS[str_starts_with((string) $invoice->form_token, WhatsAppOrderCheckout::FORM_TOKEN) ? 'whatsapp' : 'manual']);
         $head = ['id' => (int) $invoice->id, 'number' => (string) $invoice->number, 'ordered_at' => optional($invoice->issued_by_at ?? $invoice->issued_at)->format('Y-m-d H:i'),
             'status' => (string) $invoice->status, 'channel' => $channel, 'invoice_state' => $state];
-        $totals = ['standalone_gross' => $sumOf('standalone_gross'), 'commission' => $sumOf('commission'), 'standalone_net' => $sumOf('standalone_net'), 'components_due' => 0.0, 'owed' => $sumOf('owed')];
+        $totals = ['standalone_gross' => $sumOf('standalone_gross'), 'commission' => $sumOf('commission'), 'standalone_net' => $sumOf('standalone_net'), 'components_due' => $sumOf('components_due'), 'owed' => $sumOf('owed')];
 
         if (! $full) {
             return [

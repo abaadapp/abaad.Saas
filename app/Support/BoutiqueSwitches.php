@@ -11,6 +11,7 @@ namespace App\Support;
  *
  * - `CASH_ROWS` (#276، القرار 15): سدادُ القطع واستردادُ الرصيد وقبضُ المطالبة صفوفٌ في «الحركات».
  * - `INVOICE_DUES` (#271، القرارات 6 و7 و8): فاتورةُ العميل بلا طلب تُستحقّ لبوتيكات أصنافها يومَ صدورها.
+ * - `INVOICE_PIECES` (#277، القرارات 10 و11 و14): قطعُ البوتيك داخل باقات فاتورة العميل تُستحقّ يومَ صدورها وتكلفتُها في 5100 — مستقلٌّ عن `INVOICE_DUES`.
  * - `LINE_ROUNDING` (#272، القرار 2 «ب»): كلُّ بندٍ إلى أقرب بيسة ثمّ الجمع — والورقةُ تحفظ قاعدتَها.
  * - `COMMISSION_BEFORE_VAT` (#272، القرار 1 «ب»): العمولةُ من مبلغ البند قبل ضريبته المشمولة.
  *
@@ -21,6 +22,8 @@ final class BoutiqueSwitches
     public const CASH_ROWS = 'boutique_cash_rows';
 
     public const INVOICE_DUES = 'boutique_invoice_dues';
+
+    public const INVOICE_PIECES = 'boutique_invoice_pieces';
 
     public const LINE_ROUNDING = 'boutique_line_rounding';
 

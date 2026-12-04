@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { useForm } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
+import type { PageProps } from '@/types';
 import { Check, Pencil, Plus, X } from 'lucide-react';
 import SmartLink from '@/Components/SmartLink';
 import Tabs from '@/Components/Tabs';
@@ -44,6 +45,11 @@ interface Props {
     boutiques?: BoutiqueOption[];
     /** بوتيكُ الصنف اليوم — في التعديل */
     boutiqueId?: number | null;
+    /**
+     * أيسوّي كميّةَ صنفٍ قائم؟ — من الخادم (`stock.adjust`)، في التعديل. والكميّةُ
+     * الافتتاحيّةُ لصنفٍ جديد ليست تسوية: تُكتب في الإضافة دائمًا.
+     */
+    mayAdjustStock?: boolean;
     /**
      * طريقةُ عرض الإضافات في نقطة البيع — إعدادٌ للنشاط لا للمنتج، ويُحفظ
      * بطلبه المستقلّ. انظر `AddonsLayoutSwitch`.
@@ -247,13 +253,18 @@ export default function ProductForm({
     addonsDisplay,
     addonBoutiqueLinks,
     websiteStatus = null,
+    mayAdjustStock,
 }: Props) {
     const t = useTranslate();
     const editing = !!product;
+    // وكميّةُ صنفٍ قائمٍ تُقرأ ولا تُحرَّر لمن لا يسوّي المخزون — والخادمُ يردّ تغييرها على أيّ حال
+    const quantityLocked = editing && mayAdjustStock !== true;
     const [tab, setTab] = useState<TabKey>('basic');
     const [ask, confirmDialog] = useConfirm();
     /** أيُعرض حقلُ البوتيك؟ — ومن لا يُعرض له لا يُرسَل منه شيء */
     const offersBoutiques = boutiques.length > 0;
+    // ونقلُ الصنف بين المحلّ وبوتيكٍ فعلُه — كما يسأله الخادم (`assertMayAssignBoutique`)
+    const mayAssignBoutique = (usePage<PageProps>().props.auth?.mayActions ?? []).includes('boutique.products');
     const initialBoutique = boutiqueId == null ? '' : String(boutiqueId);
 
     const form = useForm({
@@ -531,7 +542,8 @@ export default function ProductForm({
          * فيها لَفكّ صنفًا عن بوتيكه بحفظةِ سعر.
          */
         form.transform((data) => {
-            if (offersBoutiques) return data;
+            // ومن لا يملك فعلَ الربط لا يُرسل الحقلَ: يبقى الصنفُ على صاحبه كما حُفظ
+            if (offersBoutiques && mayAssignBoutique) return data;
 
             const { boutique_id: _omit, ...rest } = data;
 
@@ -754,8 +766,9 @@ export default function ProductForm({
                                             aria-label={t('البوتيك')}
                                             value={form.data.boutique_id}
                                             onChange={(e) => form.setData('boutique_id', e.target.value)}
+                                            disabled={!mayAssignBoutique}
                                             options={boutiques.map((b) => ({
-                                                label: b.active ? b.label : `${b.label} — ${t('موقوف')}`,
+                                                label: b.active ? b.label : `${b.label} — ${t('مؤرشف')}`,
                                                 value: b.value,
                                             }))}
                                             placeholder="بدون بوتيك"
@@ -1057,11 +1070,18 @@ export default function ProductForm({
 
                         {form.data.tracks_stock && (
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                            <Field label="الكمية المتوفرة" error={form.errors.quantity}>
+                            <Field
+                                label="الكمية المتوفرة"
+                                hint={quantityLocked ? 'تسوية كمية المخزون تُمنح بالاسم من «صلاحيات الموظفين» — تُحفظ الكمية كما هي.' : undefined}
+                                error={form.errors.quantity}
+                            >
                                 <Input
                                     type="number"
                                     min="0"
                                     dir="ltr"
+                                    readOnly={quantityLocked}
+                                    className={quantityLocked ? 'cursor-not-allowed bg-[#f3f4f6] text-[#6b7280]' : undefined}
+                                    data-testid="product-quantity"
                                     value={form.data.quantity}
                                     onChange={(e) => form.setData('quantity', e.target.value)}
                                     placeholder="0"

@@ -76,6 +76,8 @@ class PaymentLinkController extends Controller
             // ما يُرسَل في الطلب الواحد — والتحويلُ الأكبرُ يُجمع على دفعات
             'payouts_chunk' => PaymobSettlements::CHUNK,
             'payouts_paused' => PaymobSettlements::paused(),
+            // وتسجيلُ التسوية وترحيلُها وإلغاؤها وتحديدُ ما حمله تحويلٌ فعلٌ باسمه (`may:paymob.settle`) — فلا يُرسم بابٌ يُردّ
+            'may_settle' => (bool) auth()->user()?->may(Permissions::PAYMOB_SETTLE),
             'settlements' => PaymobSettlement::where('business_id', $bid)->with('bankAccount')->withCount('items')
                 ->latest('settled_on')->latest('id')->limit(50)->get()
                 ->map(fn (PaymobSettlement $s) => [

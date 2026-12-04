@@ -88,6 +88,14 @@ class AnOrderIsCollectedOnDeliveryOnceTest extends TestCase
         parent::tearDown();
     }
 
+    /** باقي فاتورة الطلب كما يقرؤه الدفتر — حالُ الطلب على الشارة لا تحمل مبلغًا */
+    private function remaining(Order $order): float
+    {
+        $id = DB::table('customer_invoice_orders')->where('order_id', $order->id)->value('customer_invoice_id');
+
+        return round((float) DB::table('customer_invoices')->where('id', $id)->selectRaw(CustomerInvoice::outstandingSql().' as o')->value('o'), 3);
+    }
+
     private function cod(string $phone = '96899130001'): Order
     {
         return WebCheckout::place($this->shop->fresh(), [
@@ -221,7 +229,7 @@ class AnOrderIsCollectedOnDeliveryOnceTest extends TestCase
         $this->collect($order, 10)->assertSessionHasNoErrors();
         $pay = OrderPaymentState::of($order->fresh());
         $this->assertSame(OrderPaymentState::PARTIAL, $pay['state']);
-        $this->assertSame(15.0, $pay['due']);
+        $this->assertSame(15.0, $this->remaining($order));
         $this->assertSame(15.0, $this->get(route('admin.orders.show', $order->number))->viewData('page')['props']['collectOnDelivery']['due']);
 
         // أكثرُ من الباقي بلا الخيار: يُردّ ولا يُكتب شيء
@@ -273,7 +281,7 @@ class AnOrderIsCollectedOnDeliveryOnceTest extends TestCase
 
         // «هذا تحصيل جديد»: قسطٌ ثانٍ حقيقيّ — يُكتب، ولا يتجاوز الباقي
         $this->collect($order, 10, null, ['confirm_new' => true])->assertSessionHasNoErrors();
-        $this->assertSame(5.0, OrderPaymentState::of($order->fresh())['due']);
+        $this->assertSame(5.0, $this->remaining($order));
         $this->assertSame($once['payments'] + 1, $this->books()['payments']);
     }
 
@@ -328,7 +336,7 @@ class AnOrderIsCollectedOnDeliveryOnceTest extends TestCase
             $this->collect($order, 10, $key)->assertSessionHasNoErrors()->assertSessionHas('toast.type', 'info');
         }
         $this->assertSame($once, $this->books(), 'الإعادةُ بالمفتاح نفسِه كتبت فاتورةً أو تحصيلًا');
-        $this->assertSame(15.0, OrderPaymentState::of($order->fresh())['due']);
+        $this->assertSame(15.0, $this->remaining($order));
     }
 
     /* ═══════════ ٣) الصلاحيات والفروع ═══════════ */

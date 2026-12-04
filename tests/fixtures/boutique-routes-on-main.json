@@ -1,0 +1,1915 @@
+{
+  "measured_on": "main 7135e4e4",
+  "legacy": {
+    "role:admin": {
+      "index": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": true
+        }
+      },
+      "show": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": true,
+          "canIssue": true,
+          "canPay": true,
+          "can_decide": true,
+          "can_receive": true
+        }
+      },
+      "sales": {
+        "status": 200,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 200,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 200,
+        "errors": []
+      },
+      "store": {
+        "status": 302,
+        "errors": []
+      },
+      "update.name": {
+        "status": 302,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 302,
+        "errors": []
+      },
+      "destroy": {
+        "status": 302,
+        "errors": []
+      },
+      "attach": {
+        "status": 302,
+        "errors": []
+      },
+      "detach": {
+        "status": 302,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 302,
+        "errors": []
+      },
+      "settle": {
+        "status": 302,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 302,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 302,
+        "errors": []
+      },
+      "refund": {
+        "status": 302,
+        "errors": [
+          "refund"
+        ]
+      },
+      "returns.review": {
+        "status": 302,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 302,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 302,
+        "errors": []
+      }
+    },
+    "role:manager": {
+      "index": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": true
+        }
+      },
+      "show": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": true,
+          "canIssue": true,
+          "canPay": true,
+          "can_decide": true,
+          "can_receive": true
+        }
+      },
+      "sales": {
+        "status": 200,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 200,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 200,
+        "errors": []
+      },
+      "store": {
+        "status": 302,
+        "errors": []
+      },
+      "update.name": {
+        "status": 302,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 302,
+        "errors": []
+      },
+      "destroy": {
+        "status": 302,
+        "errors": []
+      },
+      "attach": {
+        "status": 302,
+        "errors": []
+      },
+      "detach": {
+        "status": 302,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 302,
+        "errors": []
+      },
+      "settle": {
+        "status": 302,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 302,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 302,
+        "errors": []
+      },
+      "refund": {
+        "status": 302,
+        "errors": [
+          "refund"
+        ]
+      },
+      "returns.review": {
+        "status": 302,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 302,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 302,
+        "errors": []
+      }
+    },
+    "role:accountant": {
+      "index": {
+        "status": 403,
+        "errors": []
+      },
+      "show": {
+        "status": 403,
+        "errors": []
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 403,
+        "errors": []
+      },
+      "detach": {
+        "status": 403,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 403,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "role:inventory": {
+      "index": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": false
+        }
+      },
+      "show": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": false,
+          "canIssue": false,
+          "canPay": false
+        }
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 302,
+        "errors": []
+      },
+      "detach": {
+        "status": 302,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 302,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "role:sales": {
+      "index": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": false
+        }
+      },
+      "show": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": false,
+          "canIssue": false,
+          "canPay": false
+        }
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 302,
+        "errors": []
+      },
+      "detach": {
+        "status": 302,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 302,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "role:cashier": {
+      "index": {
+        "status": 403,
+        "errors": []
+      },
+      "show": {
+        "status": 403,
+        "errors": []
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 403,
+        "errors": []
+      },
+      "detach": {
+        "status": 403,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 403,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "role:delivery": {
+      "index": {
+        "status": 403,
+        "errors": []
+      },
+      "show": {
+        "status": 403,
+        "errors": []
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 403,
+        "errors": []
+      },
+      "detach": {
+        "status": 403,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 403,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "list:—": {
+      "index": {
+        "status": 403,
+        "errors": []
+      },
+      "show": {
+        "status": 403,
+        "errors": []
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 403,
+        "errors": []
+      },
+      "detach": {
+        "status": 403,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 403,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "list:invoice.approve": {
+      "index": {
+        "status": 403,
+        "errors": []
+      },
+      "show": {
+        "status": 403,
+        "errors": []
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 403,
+        "errors": []
+      },
+      "detach": {
+        "status": 403,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 403,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "list:invoice.pay": {
+      "index": {
+        "status": 403,
+        "errors": []
+      },
+      "show": {
+        "status": 403,
+        "errors": []
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 403,
+        "errors": []
+      },
+      "detach": {
+        "status": 403,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 403,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "list:invoice.approve+invoice.pay": {
+      "index": {
+        "status": 403,
+        "errors": []
+      },
+      "show": {
+        "status": 403,
+        "errors": []
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 403,
+        "errors": []
+      },
+      "detach": {
+        "status": 403,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 403,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "list:products": {
+      "index": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": false
+        }
+      },
+      "show": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": false,
+          "canIssue": false,
+          "canPay": false
+        }
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 302,
+        "errors": []
+      },
+      "detach": {
+        "status": 302,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 302,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "list:products+invoice.approve": {
+      "index": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": false
+        }
+      },
+      "show": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": false,
+          "canIssue": false,
+          "canPay": false
+        }
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 302,
+        "errors": []
+      },
+      "detach": {
+        "status": 302,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 302,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "list:products+invoice.pay": {
+      "index": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": false
+        }
+      },
+      "show": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": false,
+          "canIssue": false,
+          "canPay": false
+        }
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 302,
+        "errors": []
+      },
+      "detach": {
+        "status": 302,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 302,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "list:products+invoice.approve+invoice.pay": {
+      "index": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": false
+        }
+      },
+      "show": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": false,
+          "canIssue": false,
+          "canPay": false
+        }
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 302,
+        "errors": []
+      },
+      "detach": {
+        "status": 302,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 302,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "list:expenses": {
+      "index": {
+        "status": 403,
+        "errors": []
+      },
+      "show": {
+        "status": 403,
+        "errors": []
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 403,
+        "errors": []
+      },
+      "detach": {
+        "status": 403,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 403,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "list:expenses+invoice.approve": {
+      "index": {
+        "status": 403,
+        "errors": []
+      },
+      "show": {
+        "status": 403,
+        "errors": []
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 403,
+        "errors": []
+      },
+      "detach": {
+        "status": 403,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 403,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "list:expenses+invoice.pay": {
+      "index": {
+        "status": 403,
+        "errors": []
+      },
+      "show": {
+        "status": 403,
+        "errors": []
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 403,
+        "errors": []
+      },
+      "detach": {
+        "status": 403,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 403,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 302,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "list:expenses+invoice.approve+invoice.pay": {
+      "index": {
+        "status": 403,
+        "errors": []
+      },
+      "show": {
+        "status": 403,
+        "errors": []
+      },
+      "sales": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 403,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 403,
+        "errors": []
+      },
+      "store": {
+        "status": 403,
+        "errors": []
+      },
+      "update.name": {
+        "status": 403,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 403,
+        "errors": []
+      },
+      "destroy": {
+        "status": 403,
+        "errors": []
+      },
+      "attach": {
+        "status": 403,
+        "errors": []
+      },
+      "detach": {
+        "status": 403,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 403,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 302,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "list:products+expenses": {
+      "index": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": true
+        }
+      },
+      "show": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": true,
+          "canIssue": false,
+          "canPay": false,
+          "can_decide": true,
+          "can_receive": false
+        }
+      },
+      "sales": {
+        "status": 200,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 200,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 200,
+        "errors": []
+      },
+      "store": {
+        "status": 302,
+        "errors": []
+      },
+      "update.name": {
+        "status": 302,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 302,
+        "errors": []
+      },
+      "destroy": {
+        "status": 302,
+        "errors": []
+      },
+      "attach": {
+        "status": 302,
+        "errors": []
+      },
+      "detach": {
+        "status": 302,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 302,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 302,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "list:products+expenses+invoice.approve": {
+      "index": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": true
+        }
+      },
+      "show": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": true,
+          "canIssue": true,
+          "canPay": false,
+          "can_decide": true,
+          "can_receive": false
+        }
+      },
+      "sales": {
+        "status": 200,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 200,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 200,
+        "errors": []
+      },
+      "store": {
+        "status": 302,
+        "errors": []
+      },
+      "update.name": {
+        "status": 302,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 302,
+        "errors": []
+      },
+      "destroy": {
+        "status": 302,
+        "errors": []
+      },
+      "attach": {
+        "status": 302,
+        "errors": []
+      },
+      "detach": {
+        "status": 302,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 302,
+        "errors": []
+      },
+      "settle": {
+        "status": 302,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 403,
+        "errors": []
+      },
+      "refund": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.review": {
+        "status": 302,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 403,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 403,
+        "errors": []
+      }
+    },
+    "list:products+expenses+invoice.pay": {
+      "index": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": true
+        }
+      },
+      "show": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": true,
+          "canIssue": false,
+          "canPay": true,
+          "can_decide": true,
+          "can_receive": true
+        }
+      },
+      "sales": {
+        "status": 200,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 200,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 200,
+        "errors": []
+      },
+      "store": {
+        "status": 302,
+        "errors": []
+      },
+      "update.name": {
+        "status": 302,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 302,
+        "errors": []
+      },
+      "destroy": {
+        "status": 302,
+        "errors": []
+      },
+      "attach": {
+        "status": 302,
+        "errors": []
+      },
+      "detach": {
+        "status": 302,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 302,
+        "errors": []
+      },
+      "settle": {
+        "status": 403,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 302,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 302,
+        "errors": []
+      },
+      "refund": {
+        "status": 302,
+        "errors": [
+          "refund"
+        ]
+      },
+      "returns.review": {
+        "status": 302,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 302,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 302,
+        "errors": []
+      }
+    },
+    "list:products+expenses+invoice.approve+invoice.pay": {
+      "index": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": true
+        }
+      },
+      "show": {
+        "status": 200,
+        "errors": [],
+        "flags": {
+          "canSeeMoney": true,
+          "canIssue": true,
+          "canPay": true,
+          "can_decide": true,
+          "can_receive": true
+        }
+      },
+      "sales": {
+        "status": 200,
+        "errors": []
+      },
+      "sales.summary": {
+        "status": 200,
+        "errors": []
+      },
+      "sales.order": {
+        "status": 200,
+        "errors": []
+      },
+      "store": {
+        "status": 302,
+        "errors": []
+      },
+      "update.name": {
+        "status": 302,
+        "errors": []
+      },
+      "update.rate": {
+        "status": 302,
+        "errors": []
+      },
+      "destroy": {
+        "status": 302,
+        "errors": []
+      },
+      "attach": {
+        "status": 302,
+        "errors": []
+      },
+      "detach": {
+        "status": 302,
+        "errors": []
+      },
+      "product.form.unlink": {
+        "status": 302,
+        "errors": []
+      },
+      "settle": {
+        "status": 302,
+        "errors": []
+      },
+      "components.pay": {
+        "status": 302,
+        "errors": []
+      },
+      "expense.pay": {
+        "status": 302,
+        "errors": []
+      },
+      "refund": {
+        "status": 302,
+        "errors": [
+          "refund"
+        ]
+      },
+      "returns.review": {
+        "status": 302,
+        "errors": []
+      },
+      "returns.receipt": {
+        "status": 302,
+        "errors": []
+      },
+      "returns.offset": {
+        "status": 302,
+        "errors": []
+      }
+    }
+  }
+}

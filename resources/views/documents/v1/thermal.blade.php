@@ -272,46 +272,13 @@
         افتراضًا: لم يكن على الإيصال قطّ، فلا يُضاف إلى إيصال متجرٍ لم يطلبه.
     --}}
     {{--
-        والحالُ من تحصيلاته (`OrderPaymentState`) — لا الحقلُ الذي كُتب يومَ البيع: إيصالُ
-        طلبٍ قُبضت فاتورتُه يُطبع «مدفوع» لا «غير مدفوع». وطلبُ المعاينة لم يُحفظ، فحقلُه.
-    --}}
-    {{--
-        وتحتها ما قُبض فعلًا وما بقي — فلا يُحصّل أحدٌ مالًا قُبض. والشيكُ الذي لم يُصرف
-        سطرٌ باسمه لا «مقبوض». وطلبٌ تجمعه فاتورةٌ بغيره لا يُنسب له مال: يُطبع الباقي
-        على الفاتورة. وطلبٌ قُبض كلُّه لا يُزاد سطر: الحالُ تكفي.
+        والكلمةُ من تحصيلاته (`OrderPaymentState`) لا من الحقل الذي كُتب يومَ البيع: إيصالُ طلبٍ
+        قُبضت فاتورتُه يُطبع «مدفوع» لا «غير مدفوع»، والملغى «ملغى». الصفُّ نفسُه، بلا سطرٍ جديد.
+        وطلبُ المعاينة لم يُحفظ، فحقلُه.
     --}}
     @if ($show('tpl_show_payment_status', false) && filled($order->payment_status))
         @php($pay = $order->exists ? \App\Support\OrderPaymentState::of($order) : null)
         <tr><td class="k">{{ __('حالة الدفع') }}</td><td class="l">{{ __($pay ? $pay['label'] : $order->payment_status) }}</td></tr>
-        {{-- والملغى: ما قُبض قبل إلغائه وما عُكس عنده وما بقي رصيدًا — لا «ملغى» وحدها تُخفي المال --}}
-        @if ($pay && $pay['state'] === \App\Support\OrderPaymentState::VOID && $pay['cancelled'])
-            @if (($pay['cancelled']['collected'] ?? 0) > 0)
-                <tr data-pay="collected"><td class="k">{{ __('قُبض قبل الإلغاء') }}</td><td class="l"><span dir="ltr">{{ $money($pay['cancelled']['collected']) }}</span></td></tr>
-            @endif
-            @if (($pay['cancelled']['reversed'] ?? 0) > 0)
-                <tr data-pay="reversed"><td class="k">{{ __('عُكس قيدُه عند الإلغاء') }}</td><td class="l"><span dir="ltr">{{ $money($pay['cancelled']['reversed']) }}</span></td></tr>
-            @endif
-            @if ($pay['cancelled']['credit'] > 0)
-                <tr data-pay="credit"><td class="k">{{ __('قُبض وبقي رصيدًا للعميل — يُردّ بيد التاجر') }}</td><td class="l"><span dir="ltr">{{ $money($pay['cancelled']['credit']) }}</span></td></tr>
-            @endif
-        @endif
-        @if ($pay && $pay['state'] !== \App\Support\OrderPaymentState::VOID)
-            @if ($pay['estimated'])
-                @if (($pay['invoice']['due'] ?? 0) > 0)
-                    <tr data-pay="invoice-due"><td class="k">{{ __('المتبقّي على الفاتورة') }} <span dir="ltr">{{ $pay['invoice']['number'] }}</span></td><td class="l"><span dir="ltr">{{ $money($pay['invoice']['due']) }}</span></td></tr>
-                @endif
-            @else
-                @if ($pay['due'] > 0 && $pay['received'] > 0)
-                    <tr data-pay="received"><td class="k">{{ __('المقبوض فعلًا') }}</td><td class="l"><span dir="ltr">{{ $money($pay['received']) }}</span></td></tr>
-                @endif
-                @if ($pay['cheque_pending'] > 0)
-                    <tr data-pay="cheque"><td class="k">{{ __('شيك تحت التحصيل — لم يُصرف') }}</td><td class="l"><span dir="ltr">{{ $money($pay['cheque_pending']) }}</span></td></tr>
-                @endif
-                @if ($pay['due'] > 0)
-                    <tr data-pay="due"><td class="k">{{ __('المتبقّي على العميل') }}</td><td class="l"><span dir="ltr">{{ $money($pay['due']) }}</span></td></tr>
-                @endif
-            @endif
-        @endif
     @endif
     @if (($order->points_earned ?? 0) > 0)
         <tr><td class="k">{{ __('نقاط ولاء مكتسبة') }}</td><td class="l" dir="ltr">{{ $order->points_earned }}</td></tr>

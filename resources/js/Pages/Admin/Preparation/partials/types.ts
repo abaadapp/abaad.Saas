@@ -101,7 +101,7 @@ export interface PrepOrder {
     /** ما يُحصَّل عند التسليم: الإجماليُّ وحالُ الدفع ووسيلتُه */
     total?: number;
     payment_status?: string | null;
-    /** حالُ السداد من تحصيلاته — وما يُحصَّل عند التسليم هو باقيه لا الإجماليّ */
+    /** اسمُ حالِ السداد من تحصيلاته — للشارة وحدها */
     pay_state?: PayState | null;
     /** «قبض عند التسليم» لطلبٍ آجلٍ بقي عليه شيء — والوسائلُ للوحة كلِّها (`collectOptions`) */
     collect_on_delivery?: CollectOffer | null;

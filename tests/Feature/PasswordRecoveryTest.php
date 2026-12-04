@@ -61,6 +61,16 @@ class PasswordRecoveryTest extends TestCase
 
     public function test_the_email_door_locks_after_five_wrong_tries(): void
     {
+        /*
+         * ‏القفلُ دقيقةٌ بساعة الجدار (`RateLimiter::hit($key, 60)`)، والمحاولاتُ الخمس في الاختبار
+         * تقع في أجزاءٍ من الثانية. لكنّ جهازًا ينام والحزمةُ في منتصف هذا الاختبار يوقف العمليّة
+         * ثمّ يوقظها والساعةُ تقدّمت ساعات: فينقضي القفلُ بين المحاولة الثالثة والتأكيد، ويُقرأ
+         * «لا قفل» — وقع ذلك مرّةً في حزمةٍ محلّيّة كاملة (`pmset -g log`: نومٌ 16:48–20:38).
+         * فتُجمَّد الساعة: المحاولاتُ كلُّها في الدقيقة نفسِها كما أراد الاختبار، ونومُ الجهاز لا
+         * يقرّر نتيجته. ومدّةُ القفل نفسُها يحرسها `test_the_lock_lifts_after_its_minute_and_not_before`.
+         */
+        $this->freezeTime();
+
         for ($i = 0; $i < 5; $i++) {
             $this->post(route('login.attempt'), [
                 'email' => $this->owner->email, 'password' => 'wrong'.$i,
@@ -79,6 +89,61 @@ class PasswordRecoveryTest extends TestCase
             'email' => $this->owner->email, 'password' => 'correct-horse',
         ])->assertSessionHasErrors('email');
         $this->assertGuest();
+    }
+
+    /** ‏والقفلُ دقيقةٌ لا أقلّ ولا أكثر: قائمٌ عند الثانية 59، ورُفع عند 61 فتمرّ الكلمةُ الصحيحة */
+    public function test_the_lock_lifts_after_its_minute_and_not_before(): void
+    {
+        $this->freezeTime();
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('login.attempt'), [
+                'email' => $this->owner->email, 'password' => 'wrong'.$i,
+            ])->assertSessionHasErrors('email');
+        }
+
+        $this->travel(59)->seconds();
+        $this->post(route('login.attempt'), [
+            'email' => $this->owner->email, 'password' => 'correct-horse',
+        ])->assertSessionHasErrors('email');
+        $this->assertGuest();
+
+        $this->travel(2)->seconds();
+        $this->post(route('login.attempt'), [
+            'email' => $this->owner->email, 'password' => 'correct-horse',
+        ])->assertSessionHasNoErrors();
+        $this->assertAuthenticatedAs($this->owner);
+    }
+
+    /**
+     * ‏والحدُّ نفسُه: عند الثانية 60 تمامًا رُفع القفل.
+     *
+     * القفلُ عدّادٌ ومؤقّتٌ في المخزن المؤقّت عمرُهما 60 ثانية (`RateLimiter::hit($key, 60)`)،
+     * ويُعدّ المدخلُ منتهيًا متى بلغت الساعةُ موعدَه أو تجاوزته (`ArrayStore`: now >= expiresAt).
+     * فالقفلُ يغطّي [t، t+60) — قائمٌ عند 59.999 ومنتهٍ عند 60.000. وهذا ما يفعله الكودُ اليوم
+     * لا ما نختاره له: الاختبارُ يثبّته فقط.
+     *
+     * وتُجمَّد الساعةُ على ثانيةٍ تامّة: الموعدُ يُحسب بالأجزاء العشريّة (`t/1000 + 60`)، وعند
+     * أجزاءٍ عشريّةٍ اعتباطيّة قد يفترق `(t+60000)/1000` عن `t/1000+60` في آخر خانة، فيصير
+     * الحدُّ رهنَ الجزء من الثانية الذي بدأ فيه الاختبار. وعلى الثانية التامّة الحسابان واحد.
+     */
+    public function test_at_exactly_sixty_seconds_the_lock_has_lifted(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->post(route('login.attempt'), [
+                'email' => $this->owner->email, 'password' => 'wrong'.$i,
+            ])->assertSessionHasErrors('email');
+        }
+        $this->assertTrue(RateLimiter::tooManyAttempts('login:'.$this->owner->email.'|127.0.0.1', 5));
+
+        $this->travel(60)->seconds();
+        $this->assertFalse(RateLimiter::tooManyAttempts('login:'.$this->owner->email.'|127.0.0.1', 5), 'عند 60 تمامًا انتهى القفل');
+        $this->post(route('login.attempt'), [
+            'email' => $this->owner->email, 'password' => 'correct-horse',
+        ])->assertSessionHasNoErrors();
+        $this->assertAuthenticatedAs($this->owner);
     }
 
     public function test_a_correct_password_clears_the_counter(): void
@@ -189,6 +254,8 @@ class PasswordRecoveryTest extends TestCase
 
     public function test_repeated_requests_are_throttled(): void
     {
+        // ‏ربعُ ساعةٍ بساعة الجدار (`RateLimiter::hit($key, 900)`) — ونومُ الجهاز في منتصفه لا يرفعه هنا
+        $this->freezeTime();
         Mail::fake();
 
         for ($i = 0; $i < 3; $i++) {

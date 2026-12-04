@@ -38,6 +38,8 @@ interface Props {
     canSeeMoney?: boolean;
     canIssue?: boolean;
     canPay?: boolean;
+    /** يُسند ويَنزع؟ — فعلُه `boutique.products`، والخادمُ يردّ من لا يملكه */
+    canAttach?: boolean;
     /** مرتجعاتٌ بعد أوراقها — انظر `BoutiqueReturns` */
     returns?: BoutiqueReturnsPart | null;
     statement: {
@@ -84,7 +86,7 @@ interface Props {
  */
 export default function BoutiqueShow() {
     // غيابُ المفتاح يعني «كما كان»: الحارسُ الخادمُ وهو لا يُرسل الكشفَ أصلًا لمن لا يقرؤه
-    const { boutique, statement, canSeeMoney = true, canIssue = true, canPay = true, period, periods, settlement, history, products, catalog, q, ledger, returns, context, boutiqueOptions, canSeeSales } =
+    const { boutique, statement, canSeeMoney = true, canIssue = true, canPay = true, canAttach = true, period, periods, settlement, history, products, catalog, q, ledger, returns, context, boutiqueOptions, canSeeSales } =
         usePage<PageProps<Props>>().props;
     const [picking, setPicking] = useState(false);
     const t = useTranslate();
@@ -153,7 +155,7 @@ export default function BoutiqueShow() {
                     aria-label={t('الشهر')}
                     className="w-56"
                 />
-                {!boutique.active && <Badge variant="neutral">{t('غير نشط')}</Badge>}
+                {!boutique.active && <Badge variant="neutral" data-testid="archived-boutique">{t('مؤرشف')}</Badge>}
             </div>}
 
             {statement && <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -290,10 +292,12 @@ export default function BoutiqueShow() {
                             {number(products.length)}
                         </span>
                     </span>
-                    <Button type="button" size="sm" onClick={() => setPicking(true)}>
-                        <Plus />
-                        {t('إضافة منتجات')}
-                    </Button>
+                    {canAttach && (
+                        <Button type="button" size="sm" onClick={() => setPicking(true)}>
+                            <Plus />
+                            {t('إضافة منتجات')}
+                        </Button>
+                    )}
                 </div>
 
                 {products.length === 0 ? (
@@ -329,14 +333,16 @@ export default function BoutiqueShow() {
                                             </Badge>
                                         </td>
                                         <td className="px-4 py-2.5 text-end">
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="sm"
-                                                onClick={() => drop(p.id)}
-                                            >
-                                                {t('إزالة من البوتيك')}
-                                            </Button>
+                                            {canAttach && (
+                                                <Button
+                                                    type="button"
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    onClick={() => drop(p.id)}
+                                                >
+                                                    {t('إزالة من البوتيك')}
+                                                </Button>
+                                            )}
                                         </td>
                                     </tr>
                                 ))}

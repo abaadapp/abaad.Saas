@@ -45,9 +45,12 @@ import type { PageProps } from '@/types';
 import type { Category, Product } from '@/types/models';
 import type { BoutiqueOption } from './partials/boutique';
 import { CHANNEL_TAG, salesChannels } from './partials/channels';
+import ArchivedBoutiqueBadge from '@/Components/ArchivedBoutiqueBadge';
 
 interface Props {
     products: Product[];
+    /** أيسوّي الكميّةَ من التعديل السريع؟ — من الخادم (`stock.adjust`) */
+    mayAdjustStock?: boolean;
     pagination: ServerPagination;
     categories: Category[];
     filters: Record<string, string | null>;
@@ -55,7 +58,8 @@ interface Props {
     sorts: string[];
     branches: { id: number; name: string }[];
     currentBranchId: number | null;
-    lastImport: { file: string; added: number; updated: number; created_at: string } | null;
+    /** و`moves_stock`: يعيد التراجعُ كميّاتٍ حرّكها الملفّ — تسويةُ مخزون */
+    lastImport: { file: string; added: number; updated: number; created_at: string; moves_stock?: boolean } | null;
     /** بوتيكاتُ المتجر — فارغةٌ لمن لا بوتيكَ عنده فلا عمودَ ولا مُرشِّح */
     boutiques?: BoutiqueOption[];
 }
@@ -71,6 +75,7 @@ export default function ProductsIndex() {
         currentBranchId,
         lastImport,
         boutiques = [],
+        mayAdjustStock,
         context,
     } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
@@ -202,7 +207,10 @@ export default function ProductsIndex() {
                       header: 'التبعية',
                       cell: (p: Product) =>
                           p.boutique ? (
-                              <Badge variant="info">{p.boutique}</Badge>
+                              <span className="inline-flex flex-wrap items-center gap-1">
+                                  <Badge variant="info">{p.boutique}</Badge>
+                                  <ArchivedBoutiqueBadge name={p.boutique} />
+                              </span>
                           ) : (
                               <span className="text-[12px] text-[#6b7280]">{t('منتج المتجر')}</span>
                           ),
@@ -258,8 +266,11 @@ export default function ProductsIndex() {
                 /* ومن لا يُعدّ على رفٍّ لا كميّةَ له تُحرَّر */
                 p.tracks_stock === false ? (
                     <span className="text-[#9ca3af]">—</span>
-                ) : (
+                ) : mayAdjustStock === true ? (
                     <QuickCell id={p.id} field="quantity" value={p.qty} display={number(p.qty)} />
+                ) : (
+                    /* ومن لا يسوّي المخزون يقرأ الكميّة ولا يحرّرها — والخادمُ يردّ تغييرها */
+                    <span className="tabular-nums" data-testid="product-qty-readonly">{number(p.qty)}</span>
                 ),
         },
         { key: 'stock_status', header: 'المخزون', cell: (p) => <Badge status={p.stock_status} /> },
@@ -308,7 +319,7 @@ export default function ProductsIndex() {
                       param: 'boutique',
                       options: [
                           { label: 'منتجات المتجر', value: 'own' },
-                          ...boutiques.map((b) => ({ label: b.label, value: String(b.value) })),
+                          ...boutiques.map((b) => ({ label: b.active ? b.label : `${b.label} — ${t('مؤرشف')}`, value: String(b.value) })),
                       ],
                   } satisfies Filter<Product>,
               ]
@@ -635,6 +646,9 @@ export default function ProductsIndex() {
                             </Button>
                             <Button
                                 variant="danger"
+                                data-testid="import-undo"
+                                disabled={lastImport?.moves_stock === true && mayAdjustStock !== true}
+                                title={lastImport?.moves_stock === true && mayAdjustStock !== true ? t('التراجع يعيد كميات منتجات قائمة، وليس لديك صلاحية تسوية كمية المخزون.') : undefined}
                                 onClick={() =>
                                     router.post(
                                         route('admin.products.import.undo'),

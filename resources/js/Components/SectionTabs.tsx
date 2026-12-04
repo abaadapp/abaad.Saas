@@ -178,7 +178,8 @@ export const PRODUCT_TABS: SectionTab[] = [
      * ويُحسب من المفتاح **أو من بوتيكٍ قائمٍ عنده** (`Boutiques::holds`):
      * مفتاحٌ يُطفأ لا يحبس كشفَ مالٍ ما زال يُكتب.
      */
-    { label: 'البوتيكات', routeName: 'admin.boutiques.index', section: 'products', hosts: 'boutiques' },
+    // وفوق القسم فعلُ الشاشة — كما يسأله الخادم (`BoutiqueAccess::view`)
+    { label: 'البوتيكات', routeName: 'admin.boutiques.index', section: 'products', action: 'boutique.view', hosts: 'boutiques' },
 ];
 
 /*
@@ -198,6 +199,8 @@ export const FINANCE_TABS: SectionTab[] = [
     /* «ما لك» و«ما عليك» تبويبان متجاوران ولا يُجمعان في واحد: رقمان
        في شاشةٍ واحدة بلا فصل يجعل التاجر لا يعرف أدائنٌ هو أم مدين */
     { label: 'الذمم المدينة', routeName: 'admin.finance.receivables', section: 'finance' },
+    /* وما بقي منها صفًّا صفًّا — لصاحب النشاط، ولمن مُنح فعلَه بالاسم وحده */
+    { label: 'غير المحصّل', routeName: 'admin.finance.uncollected', section: 'finance', action: 'receivables.uncollected.view' },
     /* والشيكاتُ تبويبٌ مستقلّ: ورقةٌ في اليد ليست ذمّةً على عميلٍ ولا مالًا في بنك */
     { label: 'الشيكات', routeName: 'admin.finance.cheques', section: 'finance' },
     /* روابطُ الدفع وتسوياتُ Paymob — تحصيلٌ إلكترونيٌّ ينتظر التسوية، لا مالٌ في البنك */

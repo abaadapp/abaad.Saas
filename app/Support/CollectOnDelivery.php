@@ -68,7 +68,7 @@ final class CollectOnDelivery
             return null;
         }
 
-        $pay ??= OrderPaymentState::of($order);
+        $pay = self::facts($order, $pay['state'] ?? null);
         $due = $pay['invoice'] === null ? round((float) $order->total, 3) : $pay['due'];
         if ($pay['state'] === OrderPaymentState::PAID || ($due !== null && $due <= 0.0005)) {
             return null;
@@ -132,7 +132,7 @@ final class CollectOnDelivery
                 throw new CollectionRefused(__('الطلب :n بلا عميل — لا تُصدر له فاتورةٌ ولا يُحصَّل عليه.', ['n' => $order->number]));
             }
 
-            $pay = OrderPaymentState::of($order);
+            $pay = self::facts($order);
             $refusal = self::refusal($order, $user, $pay);
             if ($refusal !== null) {
                 throw new CollectionRefused($refusal);
@@ -177,6 +177,38 @@ final class CollectOnDelivery
     private static function deferred(Order $order): bool
     {
         return $order->status !== Order::CANCELLED && (string) $order->payment_status === 'غير مدفوع';
+    }
+
+    /**
+     * ما يلزم هذا البابَ من حال الطلب: حالُه كما تقوله `OrderPaymentState`، والفاتورةُ التي تغطّيه
+     * (رقمُها وكم طلبًا حيًّا تجمع) وباقيها، وباقيه هو حين لا فاتورة له.
+     *
+     * للقراءة وحدها، وبقاعدة الغطاء نفسِها (`OrderPaymentState::joinCover`): أقدمُ فاتورةٍ غيرِ ملغاة تضمّه.
+     *
+     * @return array{state: string, invoice: array{id: int, number: string, orders: int}|null, due: ?float}
+     */
+    private static function facts(Order $order, ?string $state = null): array
+    {
+        $r = OrderPaymentState::joinCover(DB::table('orders as o'))
+            ->where('o.business_id', $order->business_id)->where('o.id', $order->id)
+            ->selectRaw(implode(', ', [
+                'customer_invoices.id as cover_id',
+                'customer_invoices.number as cover_number',
+                CustomerInvoice::outstandingSql().' as outstanding',
+                '(SELECT COUNT(*) FROM customer_invoice_orders l JOIN orders mo ON mo.id = l.order_id'
+                    ." WHERE l.customer_invoice_id = customer_invoices.id AND mo.status <> '".OrderStatus::CANCELLED."') as live_orders",
+            ]))->first();
+
+        $state ??= OrderPaymentState::of($order)['state'];
+        if ($r === null || $r->cover_id === null) {
+            return ['state' => $state, 'invoice' => null, 'due' => null];
+        }
+
+        return [
+            'state' => $state,
+            'invoice' => ['id' => (int) $r->cover_id, 'number' => (string) $r->cover_number, 'orders' => (int) $r->live_orders],
+            'due' => round(max(0.0, (float) $r->outstanding), 3),
+        ];
     }
 
     /** لمَ لا يُقبض هذا الطلبُ بيد هذا الموظّف — أو `null` */

@@ -28,6 +28,13 @@ interface Props {
     /** المعرّف حين يكون تعديلًا — وغيابُه يعني إنشاءً */
     id?: number | null;
     initial?: BoutiqueFields | null;
+    /**
+     * أيغيّر الجالسُ النسبةَ وشرطَ المرتجع؟ — فعلُهما `boutique.terms`.
+     *
+     * ومن لا يملكه يراهما ولا يغيّرهما، ولا يُرسلان منه: الخادمُ يردّ قيمةً
+     * تختلف عمّا حُفظ، فلا يُرسَل ما لا يُقبل.
+     */
+    canTerms?: boolean;
 }
 
 const EMPTY: BoutiqueFields = {
@@ -41,7 +48,7 @@ const EMPTY: BoutiqueFields = {
  * ونافذةٌ واحدة للإنشاء والتعديل: شاشتان تفترقان عند أوّل حقلٍ يُضاف في
  * إحداهما، فيُنشأ بحقلٍ لا يُعدَّل به.
  */
-export default function BoutiqueDialog({ open, onOpenChange, id = null, initial = null }: Props) {
+export default function BoutiqueDialog({ open, onOpenChange, id = null, initial = null, canTerms = true }: Props) {
     const t = useTranslate();
     const form = useForm<BoutiqueFields>(initial ?? EMPTY);
 
@@ -55,6 +62,15 @@ export default function BoutiqueDialog({ open, onOpenChange, id = null, initial 
         e.preventDefault();
 
         const done = { onSuccess: () => onOpenChange(false), preserveScroll: true };
+
+        // ومن لا يملك فعلَ الشروط لا يُرسل النسبةَ ولا الشرط — يبقيان كما حُفظا
+        form.transform((data) => {
+            if (canTerms) return data;
+
+            const { commission_rate: _rate, returns_terms: _terms, returns_terms_ref: _ref, ...rest } = data;
+
+            return rest as typeof data;
+        });
 
         if (id) form.put(route('admin.boutiques.update', id), done);
         else form.post(route('admin.boutiques.store'), done);
@@ -118,6 +134,7 @@ export default function BoutiqueDialog({ open, onOpenChange, id = null, initial 
                                 step="0.01"
                                 value={form.data.commission_rate}
                                 onChange={(e) => form.setData('commission_rate', Number(e.target.value))}
+                                disabled={!canTerms}
                                 className="w-32"
                                 dir="ltr"
                             />
@@ -147,6 +164,7 @@ export default function BoutiqueDialog({ open, onOpenChange, id = null, initial 
                             <select
                                 value={form.data.returns_terms ?? ''}
                                 onChange={(e) => form.setData('returns_terms', e.target.value)}
+                                disabled={!canTerms}
                                 className="h-10 w-full rounded-[10px] border border-[var(--ui-border,#e8e8e8)] bg-white px-3 text-sm"
                                 data-testid="boutique-returns-terms"
                             >
@@ -164,6 +182,7 @@ export default function BoutiqueDialog({ open, onOpenChange, id = null, initial 
                             <Input
                                 value={form.data.returns_terms_ref ?? ''}
                                 onChange={(e) => form.setData('returns_terms_ref', e.target.value)}
+                                disabled={!canTerms}
                             />
                         </Field>
                     </div>

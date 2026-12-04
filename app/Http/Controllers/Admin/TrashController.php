@@ -127,6 +127,9 @@ class TrashController extends Controller
                         ->whereColumn('transactions.id', 'expenses.transaction_id')
                         ->whereNotNull('transactions.journal_entry_id'))
                     ->orWhere('expenses.method', StockLosses::EXPENSE_METHOD));
+            } elseif ($type === 'product') {
+                // وصنفٌ بِيع لبوتيك لا يُمحى (`BoutiqueHistory::productRefusal`) — فلا يُخفى بانقضاء المهلة
+                $q->where(fn ($w) => $w->where('deleted_at', '>=', $since)->orWhereRaw(\App\Support\BoutiqueHistory::productSoldSql()));
             } elseif (in_array($type, self::PURGEABLE, true)) {
                 $q->where('deleted_at', '>=', $since);
             }
@@ -216,6 +219,8 @@ class TrashController extends Controller
              */
             'trashedBranches' => $branches,
             'windowDays' => self::WINDOW_DAYS,
+            // واستعادةُ المصروف ومحوُه فعلٌ باسمه (`may:expense.delete`) — فلا يُرسم بابٌ يُردّ
+            'mayRestoreExpenses' => (bool) auth()->user()?->may(\App\Support\Permissions::EXPENSE_DELETE),
         ];
     }
 
@@ -463,6 +468,11 @@ class TrashController extends Controller
         // مصروفُ ورقة البوتيك دليلُ سدادها — يُسأل عنه قبل أن يُمحى ملفٌّ أو حركة
         if ($type === 'expense' && ($sheet = $row->sheetItSettles())) {
             throw new DomainException(Expense::sheetRefusal($sheet));
+        }
+
+        // وصنفٌ بِيع لبوتيك يبقى في المحذوفات بسجلّه (`BoutiqueHistory::productRefusal`)
+        if ($type === 'product' && ($why = \App\Support\BoutiqueHistory::productRefusal($row))) {
+            throw new DomainException($why);
         }
 
         // المصروفُ يُسأل عنه تحت قفل — انظر `purgeExpense`

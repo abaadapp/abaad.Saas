@@ -30,7 +30,7 @@ use Tests\TestCase;
 /**
  * صلاحيّةُ «المنتجات» تُدخل أصنافَ البوتيك — ولا تفتح مالَه.
  *
- * من يُضيف قطعًا أو صاحبُ بوتيكٍ أُعطي حسابًا لذلك لا يقرأ كشفًا ولا عمولةً ولا
+ * وموظّفُ المتجر الذي يُضيف قطعَ البوتيكات لا يقرأ كشفًا ولا عمولةً ولا
  * صافيًا، ولا يُصدر ورقةً ولا يسدّدها — على الخادم وفي الاستجابة وفي الرابط المباشر.
  * والقراءةُ (المصروفات) ليست إصدارًا، والإصدارُ (اعتماد السند) ليس سدادًا.
  */
@@ -163,6 +163,23 @@ class AProductsKeyOpensNoBoutiqueMoneyTest extends TestCase
         }
     }
 
+    /** ما يُعدّ تسريبًا في نصّ الاستجابة: النسبة، والملاحظة، وأسماء المال، ورقمُ الورقة (`BQS-`) */
+    private const LEAKS = ['17.5', 'شرطٌ سرّيّ', 'commission', 'payable', 'owed', '"net"', '"gross"', 'BQ'];
+
+    /**
+     * نصُّ الاستجابة كما يُفحص — بلا قيمة رمز الحماية وحدها (`csrf` في أعلى الخصائص).
+     *
+     * يُرسله `HandleInertiaRequests` لكلّ صفحة: أربعون حرفًا عشوائيًّا من 62، فيقع فيه «BQ» صدفةً
+     * نحو مرّةٍ في كلّ مئة صفحة، فيسقط الاختبارُ بلا تسريب. ولا يُستثنى غيرُه: لا مفتاحٌ آخر،
+     * ولا مفتاحٌ باسمه في عمقٍ آخر، ولا علامةٌ من العلامات.
+     */
+    private function scanned(array $props): string
+    {
+        unset($props['csrf']);
+
+        return (string) json_encode($props, JSON_UNESCAPED_UNICODE);
+    }
+
     public function test_what_reaches_the_products_key_carries_no_money(): void
     {
         $this->issued();
@@ -175,15 +192,70 @@ class AProductsKeyOpensNoBoutiqueMoneyTest extends TestCase
                     $this->assertTrue(! array_key_exists($k, $props) || $props[$k] === null, "{$k} في استجابةٍ لمن لا يقرأ المال");
                 }
                 $this->assertSame([], $props['history'] ?? []);
-                $json = json_encode($props, JSON_UNESCAPED_UNICODE);
+                $json = $this->scanned($props);
                 // لا نسبةٌ ولا ملاحظةٌ ولا رقمٌ من الكشف في نصّ الاستجابة
-                foreach (['17.5', 'شرطٌ سرّيّ', 'commission', 'payable', 'owed', '"net"', '"gross"', 'BQ'] as $leak) {
+                foreach (self::LEAKS as $leak) {
                     $this->assertStringNotContainsString($leak, $json, "تسريب «{$leak}» في {$url}");
                 }
             }
             $row = $this->actingAs($user)->get(route('admin.boutiques.index'))->viewData('page')['props']['boutiques'][0];
             $this->assertSame(['id', 'name', 'name_en', 'phone', 'contact_person', 'active', 'products_count'], array_values(array_intersect(['id', 'name', 'name_en', 'phone', 'contact_person', 'rate', 'active', 'notes', 'returns_terms', 'returns_terms_ref', 'products_count', 'gross', 'pending', 'settled'], array_keys($row))));
         }
+    }
+
+    /**
+     * رمزُ حمايةٍ وقع فيه «BQ» صدفةً ليس تسريبًا — والفحصُ كان يُسقطه.
+     *
+     * يُفرض الرمزُ في الجلسة فيصل في الخصائص كما يصل كلُّ رمز. ويُثبت الضابطُ أنّه في النصّ الكامل
+     * (فكان الفحصُ القديم يسقط)، وأنّ النصّ المفحوص لا يحمله.
+     */
+    public function test_a_csrf_token_that_happens_to_hold_bq_is_not_a_leak(): void
+    {
+        $this->issued();
+        $token = str_repeat('a', 19).'BQ'.str_repeat('b', 19);
+        foreach ([$this->user('p4', 'sales', ['dashboard', 'products']), $this->user('s4', 'sales', null)] as $user) {
+            foreach ([route('admin.boutiques.index', ['period' => self::PERIOD]), route('admin.boutiques.show', [$this->lama->id, 'period' => self::PERIOD])] as $url) {
+                $props = $this->actingAs($user)->withSession(['_token' => $token])->get($url)->assertOk()->viewData('page')['props'];
+                $this->assertSame($token, $props['csrf'], 'الضابط: الرمزُ المفروض لم يصل');
+                $this->assertStringContainsString('BQ', (string) json_encode($props, JSON_UNESCAPED_UNICODE), 'الضابط: كان الفحصُ القديم يسقط هنا');
+                foreach (self::LEAKS as $leak) {
+                    $this->assertStringNotContainsString($leak, $this->scanned($props), "تسريب «{$leak}» في {$url}");
+                }
+            }
+        }
+    }
+
+    /**
+     * والفحصُ يرى المالَ في كلّ موضعٍ غيرِ قيمة الرمز — في الأعلى، وفي العمق، وتحت مفتاحٍ باسم `csrf`
+     * في غير موضعه، وتحت `csrf_token`. ولكلّ علامةٍ حالةٌ تُثبت أنّها ما زالت تُرى.
+     */
+    public function test_the_scan_still_sees_money_everywhere_but_the_csrf_token(): void
+    {
+        $this->issued();
+        $props = $this->actingAs($this->user('p5', 'sales', ['dashboard', 'products']))
+            ->get(route('admin.boutiques.show', [$this->lama->id, 'period' => self::PERIOD]))->assertOk()->viewData('page')['props'];
+        $seen = fn (array $p) => array_values(array_filter(self::LEAKS, fn (string $leak) => str_contains($this->scanned($p), $leak)));
+        $this->assertSame([], $seen($props), 'الضابط: الصفحةُ نظيفةٌ قبل أن يُزرع فيها شيء');
+
+        $planted = [
+            'commission في الأعلى' => [['commission' => 1], 'commission'],
+            'نسبةٌ في العمق' => [['boutique' => ['rate' => 17.5] + (array) ($props['boutique'] ?? [])], '17.5'],
+            'ملاحظةٌ في قائمة' => [['rows' => [['notes' => 'شرطٌ سرّيّ']]], 'شرطٌ سرّيّ'],
+            'payable في العمق' => [['totals' => ['payable' => 3]], 'payable'],
+            'owed في العمق' => [['summary' => ['owed' => 3]], 'owed'],
+            '"net" في العمق' => [['x' => ['y' => ['net' => 1]]], '"net"'],
+            '"gross" في العمق' => [['x' => ['gross' => 1]], '"gross"'],
+            'رقمُ ورقةٍ تحت csrf في العمق' => [['auth' => ['csrf' => 'BQS-2027-02-1'] + (array) ($props['auth'] ?? [])], 'BQ'],
+            'رقمُ ورقةٍ تحت csrf_token' => [['csrf_token' => 'BQS-2027-02-1'], 'BQ'],
+            'رقمُ ورقةٍ تحت Csrf' => [['Csrf' => 'BQS-2027-02-1'], 'BQ'],
+        ];
+        foreach ($planted as $case => [$extra, $leak]) {
+            $this->assertContains($leak, $seen(array_replace($props, $extra)), "لم يرَ الفحصُ «{$leak}»: {$case}");
+        }
+        $this->assertEqualsCanonicalizing(self::LEAKS, array_values(array_unique(array_column($planted, 1))), 'علامةٌ بلا حالةٍ تُثبت أنّها تُرى');
+
+        // وقيمةُ الرمز وحدها هي ما لا يُفحص
+        $this->assertSame([], $seen(['csrf' => 'BQS-2027-02-1'] + $props));
     }
 
     /** ولا يُمنع من عمله: إدخالُ الأصناف وإسنادُها وشاشةُ المنتجات كما كانت */
@@ -393,7 +465,7 @@ class AProductsKeyOpensNoBoutiqueMoneyTest extends TestCase
     /**
      * كلُّ شاشةٍ يفتحها مفتاحُ المنتجات وحده معدودة — وشاشةٌ جديدةٌ تُفحص قبل أن تُضاف هنا.
      *
-     * صاحبُ بوتيكٍ أُعطي حسابًا لأصنافه هو هذا المفتاح: فما لا يُذكر هنا لا يبلغه.
+     * وموظّفُ المتجر الذي يُدخل أصنافَ البوتيكات هو هذا المفتاح: فما لا يُذكر هنا لا يبلغه.
      */
     public function test_every_screen_the_products_key_opens_is_known(): void
     {

@@ -9,9 +9,11 @@ use App\Models\Business;
 use App\Models\ImportBatch;
 use App\Models\Product;
 use App\Support\Activity;
+use App\Support\BoutiqueHistory;
 use App\Support\Demo;
 use App\Support\Lists\ProductsList;
 use App\Support\Pagination;
+use App\Support\Permissions;
 use App\Support\PlanLimits;
 use App\Support\ProductImages;
 use App\Support\Sort;
@@ -57,9 +59,33 @@ class ProductController extends Controller
      * ومن لا يُؤوي بوتيكاتٍ لا يُقبل منه الحقلُ أصلًا: `Rule::in([])` تردّ
      * كلَّ قيمة، فلا يُسند صنفٌ إلى بوتيكٍ في متجرٍ أُطفئ عنده البابُ.
      */
-    private function boutiqueRule(): array
+    /** `$keep` بوتيكُ الصنف اليوم — حفظُه بلا تغييرٍ ليس ربطًا جديدًا ببوتيكٍ مؤرشَف (`BoutiqueHistory::newLinkRefusal`) */
+    private function boutiqueRule(?int $keep = null): array
     {
-        return ['nullable', 'integer', Rule::exists('boutiques', 'id')->where('business_id', $this->bid())];
+        return ['nullable', 'integer', Rule::exists('boutiques', 'id')->where('business_id', $this->bid()),
+            function (string $attribute, mixed $value, \Closure $fail) use ($keep): void {
+                if ($why = BoutiqueHistory::newLinkRefusal($this->bid(), $value, $keep)) {
+                    $fail($why);
+                }
+            }];
+    }
+
+    /**
+     * من يُسند الصنفَ إلى بوتيك أو ينزعه منه — بفعله (`Permissions::BOUTIQUE_PRODUCTS`).
+     *
+     * يغيّر لمن يُستحقّ ثمنُ ما يُباع بعده، فلا يكفيه قسمُ «المنتجات». وحفظةٌ تُبقي
+     * الصنفَ على صاحبه تمرّ لكلّ أحد: من يُصحّح سعرًا لا يُسأل عن بوتيكٍ لم يمسّه.
+     */
+    private function assertMayAssignBoutique(mixed $before, mixed $after): void
+    {
+        $from = $before === null || $before === '' ? null : (int) $before;
+        $to = $after === null || $after === '' ? null : (int) $after;
+
+        if ($from !== $to && ! \App\Support\BoutiqueAccess::products(auth()->user())) {
+            throw ValidationException::withMessages([
+                'boutique_id' => __('ليس لديك صلاحية ربط المنتجات بالبوتيك أو فكّها.'),
+            ]);
+        }
     }
 
     private function categoryRule(): array
@@ -214,6 +240,8 @@ class ProductController extends Controller
 
         return Inertia::render('Admin/Products/Index', [
             'products' => $products->items(),
+            // والكميّةُ في التعديل السريع تسويةُ مخزون — تُعرض ولا تُحرَّر لمن لا يملكها (`quickUpdate`)
+            'mayAdjustStock' => (bool) auth()->user()?->may(Permissions::STOCK_ADJUST),
             // الترقيم يبقى خادميًا: DataTable في وضعه الخادمي يقرأ هذه الحقول
             'pagination' => Pagination::meta($products),
             'categories' => Demo::categories(),
@@ -227,9 +255,12 @@ class ProductController extends Controller
                 ->orderBy('id')->get(['id', 'name']),
             'currentBranchId' => Demo::activeBranchId(),
             // زرّ التراجع لا يظهر إلا حين يكون له ما يتراجع عنه
-            'lastImport' => ImportBatch::lastUndoable($this->bid())?->only(
-                ['file', 'added', 'updated', 'created_at'],
-            ),
+            'lastImport' => ($batch = ImportBatch::lastUndoable($this->bid())) ? $batch->only(['file', 'added', 'updated', 'created_at']) + [
+                // والتراجعُ عن كميّاتٍ حرّكها الملفّ تسويةُ مخزون — يُعطَّل لمن لا يملكها (`ProductImportExportController::undo`)
+                'moves_stock' => collect($batch->payload['updated'] ?? [])->contains(
+                    fn ($u) => (int) ($u['moved'] ?? 0) !== 0 || array_filter(array_map('intval', $u['deltas'] ?? [])) !== [],
+                ),
+            ] : null,
         ]);
     }
 
@@ -298,6 +329,9 @@ class ProductController extends Controller
         // مسوّدةُ التركيب ليست عمودًا في products؛ تُنحّى قبل الإنشاء وتُكتب بعده
         $composition = $data['composition'] ?? [];
         unset($data['composition']);
+
+        // وإسنادُ صنفٍ جديد إلى بوتيكٍ فعلُه — لا يُمنح بقسم «المنتجات» وحده (`BoutiqueAccess::products`)
+        $this->assertMayAssignBoutique(null, $data['boutique_id'] ?? null);
 
         /*
          * والصورُ بترتيبها: الرئيسيةُ أوّلًا ثمّ المعرض — كما تقرؤها الشاشاتُ كلُّها.
@@ -392,6 +426,8 @@ class ProductController extends Controller
 
         try {
             $product = \DB::transaction(function () use ($data, $paths, $composition) {
+                // وبوتيكُه يُمسك قبل الكتابة: حُذف لحظتَها رُفض الحفظُ برسالته لا بصفحة خطأ (`BoutiqueHistory::holdForLink`)
+                BoutiqueHistory::holdForLink($this->bid(), $data['boutique_id'] ?? null, 'boutique_id');
                 $product = Product::create(['image' => $paths[0] ?? null] + $data);
                 // إسناد الكمية الافتتاحية إلى الفرع الحالي/الأول ليبقى مجموع الفروع = كمية المنتج
                 BranchStock::adjust($this->bid(), $this->defaultBranchId(), $product->id, (int) ($data['quantity'] ?? 0));
@@ -466,7 +502,7 @@ class ProductController extends Controller
              * الإنشاء ويُنسى في التعديل يُسند صنفًا إلى بوتيكِ متجرٍ آخر
              * بتبديل رقمٍ في الطلب.
              */
-            'boutique_id' => $this->boutiqueRule(),
+            'boutique_id' => $this->boutiqueRule($product->boutique_id === null ? null : (int) $product->boutique_id),
             /*
              * الرمز والباركود فريدان داخل المتجر.
              *
@@ -502,6 +538,10 @@ class ProductController extends Controller
              */
         ], ['category_id.exists' => __('قسم غير معروف')]);
         $data['name_en'] = $data['name_en'] ?? null;
+        // ونقلُ الصنف بين المحلّ وبوتيكٍ فعلُه — وحفظةٌ تُبقيه حيث هو لا تُسأل
+        if (array_key_exists('boutique_id', $data)) {
+            $this->assertMayAssignBoutique($product->boutique_id, $data['boutique_id']);
+        }
         /*
          * ولا يُوقَظ صنفٌ أُوقف بحفظةٍ لم تُرسله — كالعرض والربط سواء.
          *
@@ -556,6 +596,8 @@ class ProductController extends Controller
         // والقفل نفسه هنا: النموذج يكتب كميةً مطلقة، وفارقُها يذهب إلى الفرع
         \DB::transaction(function () use ($product, $data) {
             $locked = Product::where('business_id', $this->bid())->lockForUpdate()->findOrFail($product->id);
+            // وبوتيكُه بعد رفّه وقبل الكتابة — ما بقي بوتيكَه لا يُسأل عن أرشفته (`BoutiqueHistory::holdForLink`)
+            BoutiqueHistory::holdForLink($this->bid(), $data['boutique_id'] ?? null, 'boutique_id', $locked->boutique_id === null ? null : (int) $locked->boutique_id);
             $oldQty = (int) $locked->quantity;
             /*
              * ومن فُكّ ربطُه تبقى كميّتُه كما هي ولا تُحرَّك.
@@ -566,6 +608,15 @@ class ProductController extends Controller
              */
             if (! ($data['tracks_stock'] ?? $locked->tracksStock())) {
                 $data['quantity'] = $oldQty;
+            }
+            /*
+             * وتغييرُ كميّة صنفٍ قائم تسويةُ مخزون — فعلٌ باسمه (`Permissions::STOCK_ADJUST`).
+             *
+             * يُسأل حين تتغيّر الكميّةُ وحدها: من يصحّح الاسمَ أو السعرَ يحفظ بالكميّة
+             * نفسِها فيمضي. ولا تُكتب الكميّةُ بلا إذنٍ ثمّ تُردّ: يُردّ الحفظُ كلُّه بسببه.
+             */
+            if ((int) $data['quantity'] !== $oldQty && ! auth()->user()?->may(Permissions::STOCK_ADJUST)) {
+                throw ValidationException::withMessages(['quantity' => __('ليس لديك صلاحية تسوية كمية المخزون — احفظ المنتج بكميته كما هي.')]);
             }
             BranchStock::ensureAllocated($this->bid(), $locked->id, $oldQty);
             $locked->update($data);
@@ -696,6 +747,10 @@ class ProductController extends Controller
             }
 
             if (array_key_exists('quantity', $data) && $data['quantity'] !== null && $locked->tracksStock()) {
+                // وتغييرُها تسويةُ مخزون — كما في نموذج المنتج
+                if ((int) $data['quantity'] !== (int) $locked->quantity && ! auth()->user()?->may(Permissions::STOCK_ADJUST)) {
+                    throw ValidationException::withMessages(['quantity' => __('ليس لديك صلاحية تسوية كمية المخزون — احفظ المنتج بكميته كما هي.')]);
+                }
                 // الفارق يذهب إلى الفرع الحالي كما في نموذج المنتج، فيبقى
                 // «مجموع الفروع = كمية المنتج»
                 $old = (int) $locked->quantity;

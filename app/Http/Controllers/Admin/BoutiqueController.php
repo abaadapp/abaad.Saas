@@ -8,19 +8,21 @@ use App\Models\Boutique;
 use App\Models\BoutiqueReturn;
 use App\Models\BoutiqueSettlement;
 use App\Models\Business;
-use App\Models\Expense;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Support\BoutiqueAccess;
 use App\Support\BoutiqueDues;
+use App\Support\BoutiqueHistory;
 use App\Support\BoutiqueReturns;
 use App\Support\BoutiqueSales;
 use App\Support\Boutiques;
 use App\Support\Demo;
 use App\Support\Search;
+use App\Support\StockLedger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
@@ -46,10 +48,20 @@ class BoutiqueController extends Controller
         return $business;
     }
 
-    /** حارسُ المال: القراءةُ لمن قسمُه المصروفات — والإصدارُ والسدادُ بإذنيهما (`BoutiqueAccess`) */
+    /** حارسُ المال: الكشوفُ والإصدارُ والسدادُ وقرارُ المرتجع — كلٌّ بفعله (`BoutiqueAccess`) */
     private function money(string $act = 'read'): void
     {
         abort_unless(BoutiqueAccess::{$act}(auth()->user()), 403, __('ليس لديك صلاحية على مال البوتيكات.'));
+    }
+
+    /**
+     * حارسُ العمليّة على الشاشة: العرضُ والإدارةُ والشروطُ والربط — كلٌّ بفعله (`BoutiqueAccess`).
+     *
+     * على الخادم لا في الزرّ: من لم يُمنح الفعلَ يُردّ ولو أرسل الطلبَ بنفسه.
+     */
+    private function may(string $act): void
+    {
+        abort_unless(BoutiqueAccess::{$act}(auth()->user()), 403, __('ليس لديك صلاحية على هذه العملية في البوتيكات.'));
     }
 
     private function find(int $id): Boutique
@@ -62,7 +74,9 @@ class BoutiqueController extends Controller
     public function index()
     {
         $business = $this->shop();
-        $seesMoney = BoutiqueAccess::read(auth()->user());
+        $this->may('view');
+        $user = auth()->user();
+        $seesMoney = BoutiqueAccess::read($user);
         $period = Boutiques::period(request()->query('period'));
 
         /*
@@ -117,6 +131,15 @@ class BoutiqueController extends Controller
         return Inertia::render('Admin/Boutiques/Index', [
             'boutiques' => $rows,
             'canSeeMoney' => $seesMoney,
+            /*
+             * وما يُرسم من أزرار — من السؤال نفسِه الذي يسأله الخادم (`BoutiqueAccess`).
+             *
+             * ونافذةُ البوتيك تحمل النسبةَ والشرطَ والملاحظات: لا تُفتح لتعديلٍ إلّا لمن
+             * يقرأ ما فيها — فحقلٌ لم يصله لا يُرسَل فارغًا فيُمحى.
+             */
+            'canCreate' => BoutiqueAccess::manage($user) && BoutiqueAccess::terms($user),
+            'canEdit' => BoutiqueAccess::manage($user) && $seesMoney,
+            'canTerms' => BoutiqueAccess::terms($user),
             'period' => $period,
             'periods' => $this->periodOptions(),
         ]);
@@ -127,6 +150,7 @@ class BoutiqueController extends Controller
     public function show(int $id)
     {
         $business = $this->shop();
+        $this->may('view');
         $boutique = $this->find($id);
         $period = Boutiques::period(request()->query('period'));
         $user = auth()->user();
@@ -162,6 +186,8 @@ class BoutiqueController extends Controller
             'canSeeMoney' => $seesMoney,
             'canIssue' => BoutiqueAccess::issue($user),
             'canPay' => BoutiqueAccess::pay($user),
+            // والربطُ والنزعُ فعلُهما — يُردّ على الخادم لمن لم يُمنحه (`attach`)
+            'canAttach' => BoutiqueAccess::products($user),
             'statement' => $statement,
             /*
              * «مبيعات البوتيك وفواتيره» لصاحب المتجر ومن أذن له بالمال وحده
@@ -233,8 +259,8 @@ class BoutiqueController extends Controller
     /*
      * ثلاثةُ أبوابٍ للقراءة وحدها. حارسُها ثلاثُ طبقات: المتجرُ يؤوي بوتيكات
      * (`shop`)، وصلاحيّةُ المنتجات على المسار (لتُفتح شاشةُ البوتيك أصلًا)،
-     * ثمّ إذنُ المال (`BoutiqueSales::mayRead`) — فمن مُنح المنتجاتِ ليُدخل
-     * أصناف بوتيك، أو صاحبُ بوتيكٍ أُعطي حسابًا ليرتّب قطعه، لا يقرأ عمولاتٍ
+     * ثمّ إذنُ المال (`BoutiqueSales::mayRead`) — فموظّفُ المتجر الذي مُنح المنتجاتِ
+     * ليُدخل أصنافَ البوتيكات ويرتّبها لا يقرأ عمولاتٍ
      * ولا مستحقّاتٍ ولا فواتير. وكلُّ استعلامٍ مقيَّدٌ بمتجر الجالس — والبوتيكُ
      * والفاتورةُ من متجرٍ آخر يُقرآن «لا شيء» (`filters` و`invoice`).
      */
@@ -242,6 +268,7 @@ class BoutiqueController extends Controller
     private function salesShop(): Business
     {
         $business = $this->shop();
+        $this->may('view');
         abort_unless(BoutiqueSales::mayRead(auth()->user()), 403);
 
         return $business;
@@ -289,8 +316,12 @@ class BoutiqueController extends Controller
 
     public function store(Request $request)
     {
-        // النسبةُ والاتّفاقيةُ مالٌ: لمن يقرأه (`BoutiqueAccess`)
-        $this->money();
+        /*
+         * الإنشاءُ إدارةٌ، ونسبةُ العمولة وشرطُ المرتجع فيه شروطٌ: يُسألان معًا —
+         * فلا يولد بوتيكٌ بنسبةٍ كتبها من لا يُغيّرها.
+         */
+        $this->may('manage');
+        $this->may('terms');
         $business = $this->shop();
 
         Boutique::create($this->validated($request) + ['business_id' => $business->id]);
@@ -300,10 +331,10 @@ class BoutiqueController extends Controller
 
     public function update(Request $request, int $id)
     {
-        // النسبةُ والاتّفاقيةُ مالٌ: لمن يقرأه (`BoutiqueAccess`)
-        $this->money();
+        $this->may('manage');
         $this->shop();
         $boutique = $this->find($id);
+        $user = auth()->user();
 
         /*
          * ═══ والنسبةُ تتغيّر لِما يأتي لا لِما مضى ═══
@@ -313,7 +344,24 @@ class BoutiqueController extends Controller
          * ومحروس — انظر ترويسة الهجرة.
          */
         $before = [$boutique->returns_terms, $boutique->returns_terms_ref];
-        $boutique->update($this->validated($request));
+        $data = $this->validated($request, BoutiqueAccess::terms($user));
+
+        /*
+         * ═══ والشروطُ فعلُها ═══
+         *
+         * من يُدير البوتيكَ بلا «تغيير نسبة العمولة» يُعدّل اسمَه وهاتفه وحاله —
+         * ويُرسل النسبةَ والشرطَ كما هما أو لا يُرسلهما. وقيمةٌ تختلف عمّا حُفظ تُردّ.
+         * والملاحظاتُ لا تبلغ من لا يقرأ الكشوف، فلا تُكتب منه: حقلٌ لم يصله لا يُمحى بفراغه.
+         */
+        if (! BoutiqueAccess::terms($user)) {
+            abort_if($this->changesTerms($request, $boutique), 403, __('ليس لديك صلاحية على هذه العملية في البوتيكات.'));
+            unset($data['commission_rate'], $data['returns_terms'], $data['returns_terms_ref']);
+        }
+        if (! BoutiqueAccess::read($user)) {
+            unset($data['notes']);
+        }
+
+        $boutique->update($data);
 
         // وشرطُ المرتجع يحسم مَن يتحمّل — فمن غيّره ومتى يُقرأ في السجلّ
         if ($before !== [$boutique->returns_terms, $boutique->returns_terms_ref]) {
@@ -325,28 +373,29 @@ class BoutiqueController extends Controller
     }
 
     /**
-     * يُحذف البوتيك — وتبقى أصنافُه على الرفّ وبيعاتُه في الدفتر.
+     * يُحذف البوتيك الذي لا سجلَّ له — وتبقى أصنافُه على الرفّ.
      *
      * فالبضاعةُ الموجودةُ فعلًا لا تُمحى بحذف صفٍّ إداريّ، والبيعةُ التي
      * وقعت تحمل اسمَه لقطةً فلا تفقد معناها.
+     *
+     * وبوتيكٌ له سجلٌّ ماليّ لا يُحذف — بيعٌ لم تحمله ورقة، أو ورقةٌ مسدَّدةٌ أو لا،
+     * أو قطعٌ في باقات، أو مرتجع (`BoutiqueHistory`). فحذفُه يمحو أوراقه بالمفتاح
+     * ويُضيّع ما له. والرسالةُ تقول السبب وتدلّ على الإيقاف بدلَه.
+     *
+     * ويُسأل تحت قفل أصنافه ثمّ المتجر (`BoutiqueHistory::destroy`): فلا يُقرأ السجلُّ
+     * فارغًا ثمّ يُكتب فيه قبل الحذف.
      */
     public function destroy(int $id)
     {
-        // النسبةُ والاتّفاقيةُ مالٌ: لمن يقرأه (`BoutiqueAccess`)
-        $this->money();
+        $this->may('manage');
         $this->shop();
         $boutique = $this->find($id);
 
-        if (BoutiqueSettlement::where('boutique_id', $boutique->id)->whereHas('expense', fn ($q) => $q
-            ->where('status', '!=', Expense::PAID))->exists()) {
-            return back()->withErrors(['boutique' => __('عليه تسويةٌ لم تُسدَّد — سدّدها قبل حذفه.')]);
-        }
+        $refusal = BoutiqueHistory::destroy($boutique);
 
-        if (BoutiqueReturn::where('boutique_id', $boutique->id)->whereIn('status', BoutiqueReturn::OPEN)->exists()) {
-            return back()->withErrors(['boutique' => __('له مرتجعاتٌ لم تُحسم أو لم تُستردّ — أتمّها قبل حذفه.')]);
+        if ($refusal !== null) {
+            return back()->with('toast', ['msg' => $refusal, 'type' => 'danger'])->withErrors(['boutique' => $refusal]);
         }
-
-        $boutique->delete();
 
         return back()->with('toast', ['msg' => __('حُذف البوتيك — وبقيت أصنافه على الرفّ'), 'type' => 'success']);
     }
@@ -422,9 +471,10 @@ class BoutiqueController extends Controller
      */
     public function reviewReturn(Request $request, int $id)
     {
+        // قرارٌ يحرّك المستحقَّ أو المطالبة — بفعله لا بالقراءة (`BoutiqueAccess::decide`)
+        $this->money('decide');
         $business = $this->shop();
         $boutique = $this->find($id);
-        abort_unless(auth()->user()?->allows('expenses'), 403);
 
         $data = $request->validate([
             'note' => ['required', 'integer'],
@@ -449,7 +499,6 @@ class BoutiqueController extends Controller
         $this->money('pay');
         $business = $this->shop();
         $boutique = $this->find($id);
-        abort_unless(auth()->user()?->allows('expenses'), 403);
 
         $data = $request->validate([
             'amount' => ['required', 'numeric', 'gt:0', 'max:1000000'],
@@ -472,7 +521,6 @@ class BoutiqueController extends Controller
         $this->money('pay');
         $business = $this->shop();
         $boutique = $this->find($id);
-        abort_unless(auth()->user()?->allows('expenses'), 403);
 
         $data = $request->validate(['settlement' => ['required', 'integer']]);
         $target = BoutiqueSettlement::where('business_id', $business->id)->where('boutique_id', $boutique->id)->findOrFail($data['settlement']);
@@ -524,7 +572,7 @@ class BoutiqueController extends Controller
             'open' => round(BoutiqueReturns::claims($businessId, (int) $boutique->id)->sum(fn ($c) => BoutiqueReturns::remaining($c)), 3),
             'review' => $notes->where('status', BoutiqueReturn::REVIEW)->count(),
             'targets' => $targets,
-            'can_decide' => (bool) auth()->user()?->allows('expenses'),
+            'can_decide' => BoutiqueAccess::decide(auth()->user()),
             // والاستلامُ والمقاصّةُ مالٌ: بإذن السداد لا بالقراءة
             'can_receive' => BoutiqueAccess::pay(auth()->user()),
         ];
@@ -562,6 +610,9 @@ class BoutiqueController extends Controller
     public function attach(Request $request, int $id)
     {
         $business = $this->shop();
+        // من الشاشة: يراها، ويُسند ويَنزع بفعله (`BoutiqueAccess::products`)
+        $this->may('view');
+        $this->may('products');
         $boutique = $this->find($id);
 
         $data = $request->validate([
@@ -571,6 +622,11 @@ class BoutiqueController extends Controller
         ]);
 
         $detach = (bool) ($data['detach'] ?? false);
+
+        // وبوتيكٌ مؤرشَف لا تُربط به أصنافٌ جديدة — وفكُّ ما رُبط به مسموح (`BoutiqueHistory`)
+        if (! $detach && ! $boutique->active) {
+            return back()->withErrors(['product_ids' => BoutiqueHistory::newLinkRefusal((int) $business->id, $boutique->id)]);
+        }
 
         /*
          * ولا يُنقل صنفٌ من بوتيكٍ إلى بوتيكٍ في صمت.
@@ -583,24 +639,39 @@ class BoutiqueController extends Controller
          * يراهما صاحبُهما، لا خطوةٌ واحدةٌ لا تُرى. والشاشةُ تمنع اختيارَه
          * أصلًا وتقول أين هو — وهذا الحاجزُ لمن لم يمرّ بالشاشة.
          */
-        if (! $detach) {
-            $held = Product::where('business_id', $business->id)
-                ->whereIn('id', $data['product_ids'])
-                ->whereNotNull('boutique_id')
-                ->where('boutique_id', '!=', $boutique->id)
-                ->count();
+        /*
+         * والكتابةُ في معاملةٍ واحدة، بالترتيب الواحد للأقفال: رفوفُ الأصناف أوّلًا
+         * (`StockLedger::lockShelves`)، ثمّ صفُّ البوتيك بالمشاركة (`BoutiqueHistory::holdForLink`)،
+         * ثمّ الفحصُ والكتابة.
+         *
+         * فحذفُ البوتيك لحظةَ الربط لا يُسقط الربطَ بصفحة خطأ: إن سبق الحذفُ رُفض الربطُ برسالته
+         * ولم يُكتب شيء، وإن سبق الربطُ رأى الحذفُ الصنفَ المربوط فرُفض. والفحصُ بعد قفل الرفوف:
+         * فربطان للصنف نفسه ببوتيكين يتتابعان، فيرى الثاني ما كتبه الأوّل.
+         */
+        $n = DB::transaction(function () use ($business, $boutique, $data, $detach): int {
+            StockLedger::lockShelves((int) $business->id, $data['product_ids']);
 
-            if ($held > 0) {
-                throw ValidationException::withMessages([
-                    'product_ids' => __(':n صنفًا مرتبطًا ببوتيكٍ آخر — انزعه من بوتيكه أوّلًا.', ['n' => $held]),
-                ]);
+            if (! $detach) {
+                BoutiqueHistory::holdForLink((int) $business->id, $boutique->id, 'product_ids');
+
+                $held = Product::where('business_id', $business->id)
+                    ->whereIn('id', $data['product_ids'])
+                    ->whereNotNull('boutique_id')
+                    ->where('boutique_id', '!=', $boutique->id)
+                    ->count();
+
+                if ($held > 0) {
+                    throw ValidationException::withMessages([
+                        'product_ids' => __(':n صنفًا مرتبطًا ببوتيكٍ آخر — انزعه من بوتيكه أوّلًا.', ['n' => $held]),
+                    ]);
+                }
             }
-        }
 
-        $n = Product::where('business_id', $business->id)
-            ->whereIn('id', $data['product_ids'])
-            ->when($detach, fn ($q) => $q->where('boutique_id', $boutique->id))
-            ->update(['boutique_id' => $detach ? null : $boutique->id]);
+            return Product::where('business_id', $business->id)
+                ->whereIn('id', $data['product_ids'])
+                ->when($detach, fn ($q) => $q->where('boutique_id', $boutique->id))
+                ->update(['boutique_id' => $detach ? null : $boutique->id]);
+        });
 
         return back()->with('toast', [
             'msg' => $detach
@@ -722,8 +793,29 @@ class BoutiqueController extends Controller
         return $out;
     }
 
+    /**
+     * أتغيّرت النسبةُ أو شرطُ المرتجع عمّا حُفظ؟ — لمن لا يملك فعلَ الشروط.
+     *
+     * حقلٌ لم يُرسَل لم يتغيّر. والنسبةُ تُقارَن رقمًا بثلاث خانات، والشرطُ نصًّا بعد التقليم
+     * — والفراغُ هو «غير موثَّق» نفسُه.
+     */
+    private function changesTerms(Request $request, Boutique $boutique): bool
+    {
+        if ($request->has('commission_rate') && round((float) $request->input('commission_rate'), 3) !== round((float) $boutique->commission_rate, 3)) {
+            return true;
+        }
+
+        foreach (['returns_terms', 'returns_terms_ref'] as $field) {
+            if ($request->has($field) && trim((string) $request->input($field)) !== trim((string) $boutique->{$field})) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** @return array<string, mixed> */
-    private function validated(Request $request): array
+    private function validated(Request $request, bool $terms = true): array
     {
         return $request->validate([
             'name' => ['required', 'string', 'max:120'],
@@ -737,7 +829,8 @@ class BoutiqueController extends Controller
              * سالبًا — دَينًا على البوتيك لا له. وهو رقمٌ يُكتب سهوًا
              * (١٢٠ بدل ١٢) ولا يُكتشف إلّا في كشف آخر الشهر.
              */
-            'commission_rate' => ['required', 'numeric', 'min:0', 'max:100'],
+            // ومن لا يملك فعلَ الشروط لا يُطلب منه رقمٌ لا يغيّره (`update`)
+            'commission_rate' => [$terms ? 'required' : 'nullable', 'numeric', 'min:0', 'max:100'],
             'active' => ['nullable', 'boolean'],
             'notes' => ['nullable', 'string', 'max:2000'],
             /*

@@ -232,8 +232,9 @@ class AnOrderStatusNeverMovesItsPaymentTest extends TestCase
         $pay = OrderPaymentState::of($order->fresh());
         $this->assertSame(OrderPaymentState::UNPAID, $pay['state']);
         $this->assertSame(OrderPaymentState::UNPAID, $pay['label']);
-        $this->assertSame(25.0, $pay['due']);
-        $this->assertSame(0.0, $pay['paid']);
+        // وما بقي عليه في الحقل كما كان: التسليمُ لا يقبض مالًا
+        $this->assertSame(25.0, (float) $order->fresh()->total);
+        $this->assertSame('غير مدفوع', $order->fresh()->payment_status);
         $page = $this->get(route('admin.orders.show', $order->number))->assertOk()->viewData('page')['props']['order']['pay_state'];
         $this->assertSame($pay, $page);
     }
@@ -252,7 +253,8 @@ class AnOrderStatusNeverMovesItsPaymentTest extends TestCase
         $this->assertSame($before, $this->snapshot($order));
         $pay = OrderPaymentState::of($order->fresh());
         $this->assertSame(OrderPaymentState::PARTIAL, $pay['state']);
-        $this->assertSame(15.0, $pay['due'], 'استُلم ولم يُقبض باقيه — يبقى الباقي');
+        // استُلم ولم يُقبض باقيه: يبقى «مدفوع جزئيًا» كما هو، والحقلُ كما كُتب
+        $this->assertSame('غير مدفوع', $order->fresh()->payment_status);
     }
 
     public function test_only_a_collection_moves_it(): void

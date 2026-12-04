@@ -51,7 +51,12 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
      *
      * @var array<string, array<string, mixed>>
      */
-    private const ELSEWHERE = [];
+    private const ELSEWHERE = [
+        // #307: الأفعالُ الثمانية على الشاشة — يرسلها main نفسُه لا السلسلة
+        'host.boutiques' => ['canCreate' => true, 'canEdit' => true, 'canTerms' => true],
+        'host.boutique' => ['canAttach' => true],
+        'host.boutique_now' => ['canAttach' => true],
+    ];
 
     private Business $shop;
 

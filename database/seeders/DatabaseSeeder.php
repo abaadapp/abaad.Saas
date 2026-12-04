@@ -10,6 +10,7 @@ use App\Models\JobTitle;
 use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\ProductionGuard;
 use App\Support\SeedData;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -40,6 +41,9 @@ class DatabaseSeeder extends Seeder
 
     public function run(): void
     {
+        // ‏بذرةٌ لا تُكتب على الإنتاج — ولو نوديت من غير `db:seed` (وهذا ممنوعٌ فيه قبلها)
+        ProductionGuard::assertNotProduction('DatabaseSeeder');
+
         /* ---------------- الباقات (يحتاجها إنشاء المتاجر والاشتراكات) ---------------- */
         $planId = null;
         foreach (SeedData::plans() as $p) {

@@ -45,6 +45,7 @@ import type { PageProps } from '@/types';
 import type { Category, Product } from '@/types/models';
 import type { BoutiqueOption } from './partials/boutique';
 import { CHANNEL_TAG, salesChannels } from './partials/channels';
+import ArchivedBoutiqueBadge from '@/Components/ArchivedBoutiqueBadge';
 
 interface Props {
     products: Product[];
@@ -206,7 +207,10 @@ export default function ProductsIndex() {
                       header: 'التبعية',
                       cell: (p: Product) =>
                           p.boutique ? (
-                              <Badge variant="info">{p.boutique}</Badge>
+                              <span className="inline-flex flex-wrap items-center gap-1">
+                                  <Badge variant="info">{p.boutique}</Badge>
+                                  <ArchivedBoutiqueBadge name={p.boutique} />
+                              </span>
                           ) : (
                               <span className="text-[12px] text-[#6b7280]">{t('منتج المتجر')}</span>
                           ),
@@ -315,7 +319,7 @@ export default function ProductsIndex() {
                       param: 'boutique',
                       options: [
                           { label: 'منتجات المتجر', value: 'own' },
-                          ...boutiques.map((b) => ({ label: b.label, value: String(b.value) })),
+                          ...boutiques.map((b) => ({ label: b.active ? b.label : `${b.label} — ${t('مؤرشف')}`, value: String(b.value) })),
                       ],
                   } satisfies Filter<Product>,
               ]

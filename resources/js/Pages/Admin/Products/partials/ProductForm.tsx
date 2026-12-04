@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { useForm } from '@inertiajs/react';
+import { useForm, usePage } from '@inertiajs/react';
+import type { PageProps } from '@/types';
 import { Check, Pencil, Plus, X } from 'lucide-react';
 import SmartLink from '@/Components/SmartLink';
 import Tabs from '@/Components/Tabs';
@@ -262,6 +263,8 @@ export default function ProductForm({
     const [ask, confirmDialog] = useConfirm();
     /** أيُعرض حقلُ البوتيك؟ — ومن لا يُعرض له لا يُرسَل منه شيء */
     const offersBoutiques = boutiques.length > 0;
+    // ونقلُ الصنف بين المحلّ وبوتيكٍ فعلُه — كما يسأله الخادم (`assertMayAssignBoutique`)
+    const mayAssignBoutique = (usePage<PageProps>().props.auth?.mayActions ?? []).includes('boutique.products');
     const initialBoutique = boutiqueId == null ? '' : String(boutiqueId);
 
     const form = useForm({
@@ -539,7 +542,8 @@ export default function ProductForm({
          * فيها لَفكّ صنفًا عن بوتيكه بحفظةِ سعر.
          */
         form.transform((data) => {
-            if (offersBoutiques) return data;
+            // ومن لا يملك فعلَ الربط لا يُرسل الحقلَ: يبقى الصنفُ على صاحبه كما حُفظ
+            if (offersBoutiques && mayAssignBoutique) return data;
 
             const { boutique_id: _omit, ...rest } = data;
 
@@ -762,8 +766,9 @@ export default function ProductForm({
                                             aria-label={t('البوتيك')}
                                             value={form.data.boutique_id}
                                             onChange={(e) => form.setData('boutique_id', e.target.value)}
+                                            disabled={!mayAssignBoutique}
                                             options={boutiques.map((b) => ({
-                                                label: b.active ? b.label : `${b.label} — ${t('موقوف')}`,
+                                                label: b.active ? b.label : `${b.label} — ${t('مؤرشف')}`,
                                                 value: b.value,
                                             }))}
                                             placeholder="بدون بوتيك"

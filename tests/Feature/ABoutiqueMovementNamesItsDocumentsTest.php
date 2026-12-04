@@ -514,7 +514,7 @@ class ABoutiqueMovementNamesItsDocumentsTest extends TestCase
         // ومن يقرأ مالَ البوتيكات لا يصل السجلَّ بقسمه وحده: شاشةٌ ماليّةٌ جديدة تُمنح باسمها (U§8)
         $money = User::create(['business_id' => $this->shop->id, 'name' => 'مال', 'email' => 'money@test.om', 'password' => bcrypt('x'), 'role' => 'custom', 'status' => 'نشط', 'permissions' => ['products', 'expenses']]);
         $this->actingAs($money)->getJson($url)->assertForbidden();
-        $reader = User::create(['business_id' => $this->shop->id, 'name' => 'قارئ', 'email' => 'r@test.om', 'password' => bcrypt('x'), 'role' => 'custom', 'status' => 'نشط', 'permissions' => ['products', 'expenses', Permissions::BOUTIQUE_MOVEMENTS_VIEW]]);
+        $reader = User::create(['business_id' => $this->shop->id, 'name' => 'قارئ', 'email' => 'r@test.om', 'password' => bcrypt('x'), 'role' => 'custom', 'status' => 'نشط', 'permissions' => ['products', 'expenses', Permissions::BOUTIQUE_DUES, Permissions::BOUTIQUE_MOVEMENTS_VIEW]]);
         $reader->forceFill(['permissions_known' => Permissions::ACTIONS_VERSION])->save();
         $row = $this->actingAs($reader->fresh())->getJson($url)->assertOk()->json('rows.0');
         // يقرأ رقمَ الفاتورة ولا يُعطى بابَها: لا يملك المبيعات ولا الماليّة

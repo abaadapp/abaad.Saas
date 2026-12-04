@@ -12,6 +12,7 @@ use App\Support\MerchantAccount;
 use App\Support\Permissions;
 use App\Support\PlanFeatures;
 use App\Support\PlanLimits;
+use App\Support\UserSessions;
 use App\Support\WhatsAppInbox;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -578,7 +579,8 @@ class EmployeeController extends Controller
                 'role_permissions' => Permissions::shownRoleGrants($employee),
             ],
             'sections' => Permissions::sectionLabels(),
-            'actions' => Permissions::actionLabels(),
+            // وأفعالُ البوتيكات لمحلٍّ يُؤويها وحده — عرضٌ لا نزع (`Permissions::actionLabelsFor`)
+            'actions' => Permissions::actionLabelsFor(auth()->user()?->business),
             'actionHints' => Permissions::actionHints(),
             // وما يملك الفاعلُ منحَه — سواه يُعطَّل بسببه مكتوبًا لا يُرفع
             'grantable' => Permissions::grantable(auth()->user()),
@@ -908,10 +910,17 @@ class EmployeeController extends Controller
             $employee->dashboard_money = $dashboardMoney;
         }
 
+        $statusBefore = $employee->status;
         $employee->update($data);
         Activity::log('updated', 'عدّل بيانات الموظف: '.$employee->name, ['subject_id' => $employee->id]);
         $this->logInboxGrant($employee, $inboxBefore, $employee->whatsapp_inbox);
         $this->logMoneyGrant($employee, $moneyBefore, $employee->dashboard_money);
+
+        // عُطّل الحسابُ أو غُيّرت كلمةُ مروره: يُخرَج من كلّ أجهزته (`UserSessions`) — لا حسابُ المحرِّر نفسِه
+        if ($employee->id !== auth()->id()
+            && (($statusBefore === 'نشط' && $employee->status !== 'نشط') || array_key_exists('password', $data))) {
+            UserSessions::end($employee);
+        }
 
         return redirect()->route('admin.employees.show', $employee->id)->with('toast', ['msg' => __('تم تحديث بيانات الموظف'), 'type' => 'success']);
     }
@@ -1233,6 +1242,10 @@ class EmployeeController extends Controller
         $employee->status = $employee->status === 'نشط' ? 'معطل' : 'نشط';
         $employee->save();
         $on = $employee->status === 'نشط';
+        if (! $on) {
+            // المعطَّلُ يُخرَج من كلّ أجهزته، و«تذكّرني» القديمةُ لا تُعيده بعد التفعيل
+            UserSessions::end($employee);
+        }
         Activity::log('status', ($on ? 'فعّل' : 'عطّل').' حساب الموظف: '.$employee->name, ['subject_id' => $employee->id]);
 
         return back()->with('toast', ['msg' => $on ? __('تم تفعيل الحساب') : __('تم تعطيل الحساب'), 'type' => $on ? 'success' : 'warning']);
@@ -1248,6 +1261,8 @@ class EmployeeController extends Controller
         $temp = MerchantAccount::temporaryPassword();
         $employee->password = Hash::make($temp);
         $employee->save();
+        // كلمةٌ جديدة: من عرف القديمةَ لا يبقى داخلًا بجلسته ولا بـ«تذكّرني»
+        UserSessions::end($employee);
         Activity::log('updated', 'أعاد تعيين كلمة مرور الموظف: '.$employee->name, ['subject_id' => $employee->id]);
 
         /*

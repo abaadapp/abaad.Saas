@@ -24,6 +24,7 @@ import { money, number } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
+import ArchivedBoutiqueBadge from '@/Components/ArchivedBoutiqueBadge';
 
 interface Summary {
     sales: number;
@@ -333,6 +334,7 @@ export default function ReportsSales() {
                             data-testid={`boutique-${b.value}`}
                         >
                             {b.label}
+                            {!b.active && <> <ArchivedBoutiqueBadge id={b.value} /></>}
                         </button>
                     ))}
                 </div>

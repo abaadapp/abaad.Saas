@@ -38,6 +38,10 @@ interface Props {
     boutiques: BoutiqueRow[];
     /** من يقرأ مالَ البوتيكات — والخادمُ لا يُرسل لغيره رقمًا */
     canSeeMoney?: boolean;
+    /** وما يُرسم من أزرار — من سؤال الخادم نفسِه (`BoutiqueAccess`) */
+    canCreate?: boolean;
+    canEdit?: boolean;
+    canTerms?: boolean;
     period: string;
     periods: { value: string; label: string }[];
 }
@@ -51,6 +55,8 @@ interface Props {
 export default function BoutiquesIndex() {
     // غيابُ المفتاح يعني «كما كان»: الحارسُ الخادمُ وهو لا يُرسل الرقمَ أصلًا لمن لا يقرؤه
     const { boutiques, canSeeMoney = true, period, periods, context } = usePage<PageProps<Props>>().props;
+    // وغيابُ الأزرار يعني «كما كان»: تتبع قراءةَ المال كما كانت قبل أن تُسمّى أفعالُها
+    const { canCreate = canSeeMoney, canEdit = canSeeMoney, canTerms = canSeeMoney } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // العملةُ من سياق المتجر — لا يُرسلها كلُّ متحكّم من جديد
     const currency = context!.currency;
@@ -117,7 +123,8 @@ export default function BoutiquesIndex() {
             header: 'الحالة',
             cell: (b) =>
                 !b.active ? (
-                    <Badge variant="neutral">{t('غير نشط')}</Badge>
+                    // مؤرشفٌ لا يُخفي شيئًا: مالُه وسجلُّه كما هما (`BoutiqueHistory`)
+                    <Badge variant="neutral" data-testid="archived-boutique">{t('مؤرشف')}</Badge>
                 ) : (b.pending ?? 0) > 0 ? (
                     /*
                         والانتظارُ يتقدّم الإصدار.
@@ -138,12 +145,12 @@ export default function BoutiquesIndex() {
             key: 'actions',
             header: 'إجراءات',
             align: 'end',
-            cell: (b) => (
+            cell: (b) => canEdit ? (
                 <Button variant="ghost" size="sm" onClick={() => edit(b)}>
                     <Pencil />
                     {t('تعديل')}
                 </Button>
-            ),
+            ) : null,
         },
     ];
 
@@ -165,7 +172,7 @@ export default function BoutiquesIndex() {
             <PageHeader
                 title="البوتيكات"
                 subtitle={t('من يبيع تحت سقف محلّك — ونسبتك ممّا يبيع')}
-                actions={canSeeMoney && (
+                actions={canCreate && (
                     <Button
                         onClick={() => {
                             setEditing(null);
@@ -217,6 +224,7 @@ export default function BoutiquesIndex() {
                 onOpenChange={setOpen}
                 id={editing?.id ?? null}
                 initial={editing ? fields(editing) : null}
+                canTerms={canTerms}
             />
         </AdminLayout>
     );

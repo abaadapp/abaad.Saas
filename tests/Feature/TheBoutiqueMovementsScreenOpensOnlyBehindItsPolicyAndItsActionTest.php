@@ -105,7 +105,7 @@ class TheBoutiqueMovementsScreenOpensOnlyBehindItsPolicyAndItsActionTest extends
     {
         $this->policyOn((int) $this->shop->id, BoutiqueSwitches::CASH_ROWS);
 
-        $named = $this->staff('accountant', ['products', 'expenses', Permissions::BOUTIQUE_MOVEMENTS_VIEW], Permissions::ACTIONS_VERSION);
+        $named = $this->staff('accountant', ['products', 'expenses', Permissions::BOUTIQUE_DUES, Permissions::BOUTIQUE_MOVEMENTS_VIEW], Permissions::ACTIONS_VERSION);
         $this->assertTrue($named->may(Permissions::BOUTIQUE_MOVEMENTS_VIEW));
         $this->assertSame(200, $this->open($named));
     }

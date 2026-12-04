@@ -125,6 +125,26 @@ final class Cheques
         ];
     }
 
+    /**
+     * ما خُصّص من شيكاتٍ تحت التحصيل لكلّ فاتورة — معرّفُ الفاتورة ← المبلغ.
+     *
+     * والفاتورةُ تقرأ هذا المبلغ مسدَّدًا (`CustomerInvoice::paidSql`): قيدُ القبض نقل
+     * الذمّةَ من العميل إلى «شيكات تحت التحصيل». فلا يُطرح من باقيها ثانيةً — يُقال
+     * بجواره، لأنّه وعدٌ لم يصل البنك بعد.
+     *
+     * @return array<int, float>
+     */
+    public static function pendingOnInvoices(int $businessId): array
+    {
+        return self::query($businessId, self::PENDING)
+            ->join('customer_payment_allocations as a', 'a.customer_payment_id', '=', 'customer_payments.id')
+            ->groupBy('a.customer_invoice_id')
+            ->selectRaw('a.customer_invoice_id as invoice_id, SUM(a.amount) as amount')
+            ->get()
+            ->mapWithKeys(fn ($r) => [(int) $r->invoice_id => round((float) $r->amount, 3)])
+            ->all();
+    }
+
     /* ═══════════════════ الحركة ═══════════════════ */
 
     /**

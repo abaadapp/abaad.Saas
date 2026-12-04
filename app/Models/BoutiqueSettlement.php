@@ -31,6 +31,7 @@ class BoutiqueSettlement extends Model
     {
         return [
             'gross' => 'decimal:3',
+            'vat' => 'decimal:3',
             'commission' => 'decimal:3',
             'net' => 'decimal:3',
             'accrued_at_sale' => 'decimal:3',

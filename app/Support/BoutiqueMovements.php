@@ -184,7 +184,7 @@ final class BoutiqueMovements
         return [
             'boutique_id' => (int) $item->boutique_id,
             'boutique_item_id' => (int) $item->id,
-            'boutique_share' => self::money(self::net($totalAfter, $item->boutique_rate) - self::net((float) $item->total, $item->boutique_rate)),
+            'boutique_share' => self::money(self::net($item, $totalAfter) - self::net($item, (float) $item->total)),
         ];
     }
 
@@ -754,19 +754,16 @@ final class BoutiqueMovements
 
     /* ═══════════ البيسة ═══════════ */
 
-    /** نصيبُ البوتيك من مبلغ بند، بالبيسات — القاعدةُ نفسُها في قسم المبيعات (`BoutiqueSales::commissionBaisa`) */
-    private static function net(float $total, float|string|null $rate): int
+    /** نصيبُ البوتيك من مبلغ بندِ طلب، بالبيسات — القاعدةُ الواحدة (`BoutiqueMoney`) */
+    private static function net(OrderItem $item, float $total): int
     {
-        return self::baisa($total) - BoutiqueSales::commissionBaisa(self::baisa($total), (int) round((float) $rate * 100));
+        return BoutiqueMoney::split(self::baisa($total), BoutiqueMoney::rate($item->boutique_rate), BoutiqueMoney::rate($item->boutique_vat_rate ?? 0))['net'];
     }
 
-    /** والقاعدةُ نفسُها بلغة القاعدة — بالبيسات الصحيحة لكلّ بند */
+    /** وبلغة القاعدة */
     private static function netSql(string $alias): string
     {
-        $total = self::b("{$alias}.total");
-        $rate = "CAST(ROUND(COALESCE({$alias}.boutique_rate, 0) * 100) AS BIGINT)";
-
-        return "({$total} - (({$total} * {$rate} + 5000) / 10000))";
+        return BoutiqueMoney::sql($alias)['net'];
     }
 
     private static function baisa(float|int|string|null $x): int

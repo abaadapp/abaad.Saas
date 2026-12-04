@@ -4980,6 +4980,18 @@ class Demo
         }
 
         /*
+         * ═══ ومبيعاتُ بوتيكٍ لم تُسوَّ ═══
+         *
+         * لمن يُصدر الكشفَ بفعله وحده (`BoutiqueAccess::issue`)، ولمتجرٍ يستضيف بوتيكات.
+         * تذكيرٌ يُقرأ ولا يُصدر شيئًا ولا يقيّد قيدًا — انظر `BoutiqueReminders`.
+         */
+        if ($unfiltered || ($u && BoutiqueAccess::issue($u))) {
+            foreach (BoutiqueReminders::bellItems((int) $bid) as $key => $item) {
+                $add($key, $item + ['section' => 'products']);
+            }
+        }
+
+        /*
          * ═══ وتنبيهاتُ الفروع — للمؤسسات ═══
          *
          * طلباتُ التزويد والنقل المعلّقة، والتحويلاتُ المتأخّرة، وفروقُ

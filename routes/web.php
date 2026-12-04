@@ -1975,6 +1975,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     // الملخّص المالي والمبالغ المستحقة — قراءتان لا تكتبان شيئًا
     Route::get('/finance/summary', [OverviewController::class, 'summary'])->name('finance.summary');
     Route::get('/finance/dues', [OverviewController::class, 'dues'])->name('finance.dues');
+    Route::get('/finance/balance-sheet', [OverviewController::class, 'balanceSheet'])->name('finance.balanceSheet');
 
     // شجرة الحسابات
     Route::get('/finance/chart', [ChartController::class, 'index'])->name('finance.chart');

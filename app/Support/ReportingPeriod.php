@@ -108,7 +108,40 @@ final class ReportingPeriod
     {
         $range = Demo::range($range, $fallback);
 
-        return new self($range, true, Demo::rangeStart($range), null, ['range' => $range]);
+        return new self($range, true, Demo::rangeStart($range), self::boundedEnd($range), ['range' => $range]);
+    }
+
+    /** مفتاح «بطاقات الفترة لها حدٌّ أعلى» — مطفأ افتراضًا (بلا حدٍّ كما كان) */
+    public const CARDS_BOUNDED_KEY = 'period_cards_bounded';
+
+    /**
+     * نهايةُ الزرّ السريع (مستثناة): بدايةُ اليوم/الأسبوع/الشهر/السنة التالية — فقط لمتجرٍ فعّل المفتاح.
+     *
+     * بلا المفتاح لا نهاية، فيدخل «هذا الشهر» ما قُيّد بتاريخٍ مستقبليّ (إيجارُ يناير أُدخل في ديسمبر).
+     */
+    private static function boundedEnd(string $range): ?Carbon
+    {
+        if ($range === 'all') {
+            return null;
+        }
+
+        try {
+            $bid = Demo::bid();
+        } catch (\Throwable) {
+            return null;
+        }
+
+        if (! $bid || \App\Models\Setting::where('business_id', $bid)->where('key', self::CARDS_BOUNDED_KEY)->value('value') !== '1') {
+            return null;
+        }
+
+        return match ($range) {
+            'today' => now()->addDay()->startOfDay(),
+            'week' => now()->startOfWeek(Demo::WEEK_START)->addWeek(),
+            'month' => now()->startOfMonth()->addMonth(),
+            'year' => now()->startOfYear()->addYear(),
+            default => null,
+        };
     }
 
     /**

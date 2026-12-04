@@ -617,7 +617,7 @@ class Ledger
 
         if ($through) {
             $q->join('journal_entries', 'journal_entries.id', '=', 'journal_lines.journal_entry_id')
-                ->where('journal_entries.entry_date', '<=', $through->toDateString());
+                ->where('journal_entries.entry_date', '<', $through->copy()->addDay()->toDateString());
         }
 
         $debit = (float) (clone $q)->sum('journal_lines.debit');
@@ -808,6 +808,12 @@ class Ledger
             ->mapWithKeys(fn ($r) => [(string) $r->bucket => (float) $r->v])->all();
     }
 
+    /**
+     * حتى تاريخٍ شاملًا — بحدٍّ أعلى حصريٍّ (اليوم التالي).
+     *
+     * `<=` على نصّ التاريخ كان يُسقط قيودَ اليوم نفسه في SQLite وحده (يخزّن `Y-m-d 00:00:00`)،
+     * ولا يغيّر PostgreSQL (عمودُه date): فالحدّ الحصريّ يوحّد المحرّكين.
+     */
     public static function trialBalance(int $businessId, ?Carbon $through = null): array
     {
         $rows = Account::where('accounts.business_id', $businessId)
@@ -815,7 +821,7 @@ class Ledger
             ->when($through, function ($q) use ($through) {
                 $q->leftJoin('journal_entries', 'journal_entries.id', '=', 'journal_lines.journal_entry_id')
                     ->where(fn ($w) => $w->whereNull('journal_entries.id')
-                        ->orWhere('journal_entries.entry_date', '<=', $through->toDateString()));
+                        ->orWhere('journal_entries.entry_date', '<', $through->copy()->addDay()->toDateString()));
             })
             ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.type', 'accounts.normal_side')
             ->orderBy('accounts.code')

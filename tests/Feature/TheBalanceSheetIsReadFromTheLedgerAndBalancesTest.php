@@ -81,4 +81,13 @@ class TheBalanceSheetIsReadFromTheLedgerAndBalancesTest extends TestCase
         $this->sheet()->assertInertia(fn ($p) => $p->where('totalAssets', 0));
         $this->assertSame($before, JournalEntry::count());
     }
+
+    public function test_an_entry_dated_on_the_as_of_day_is_included_on_both_engines(): void
+    {
+        $this->actingAs(User::where('email', 'o@abaad.om')->first());
+        Ledger::post($this->shop->id, 'اليوم', [['account' => 'cash', 'debit' => 40], ['account' => 'capital', 'credit' => 40]], now(), 'يدوي');
+
+        $this->sheet(now()->toDateString())->assertInertia(fn ($p) => $p->where('totalAssets', 40)->where('balanced', true));
+        $this->assertSame(40.0, Ledger::balance($this->shop->id, 'cash', now()));
+    }
 }

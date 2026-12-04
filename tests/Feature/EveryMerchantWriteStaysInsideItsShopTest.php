@@ -166,6 +166,8 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['تصحيح الطلب', 'post', 'admin.orders.items.replace', ['number' => 'order_number', 'item' => 'item'], ['number']],
                 ['تصحيح الطلب', 'put', 'admin.orders.items.note', ['number' => 'order_number', 'item' => 'item'], ['number']],
                 ['تصحيح الطلب', 'post', 'admin.orders.balance.collect', ['number' => 'order_number']],
+                // و«قبض عند التسليم» — طلبُ متجرٍ آخر لا يُقبض ولا تُصدر له فاتورة (`CollectOnDelivery`)
+                ['قبض عند التسليم', 'post', 'admin.orders.collectOnDelivery', ['number' => 'order_number']],
                 ['التجهيز', 'post', 'admin.preparation.check', ['number' => 'order_number']],
                 ['التجهيز', 'post', 'admin.preparation.move', ['number' => 'order_number']],
                 ['فواتير العملاء', 'post', 'admin.customerInvoices.issue', ['id' => 'invoice']],

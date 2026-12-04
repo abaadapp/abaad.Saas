@@ -38,6 +38,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import { Badge } from '@/Components/ui/badge';
 import { PayStateBadge, type PayState } from '@/Components/OrderPaymentState';
+import { CollectOnDeliveryButton, type CollectOffer, type CollectOptions } from '@/Components/CollectOnDelivery';
 import { Button } from '@/Components/ui/button';
 import PrintReceiptButton from '@/Components/PrintReceiptButton';
 import { Card } from '@/Components/ui/card';
@@ -172,10 +173,12 @@ interface OrderDetail {
  * صلاحيةُ `order.edit` ويومُ البيع، يقيسهما الخادم قبل الرسم وعند الكتابة.
  */
 export default function OrderShow() {
-    const { order, context, taxInvoice, googleReview, storeReview, statusNotice, paper, invoiceEdit, otherBranch, lineEdit, deliveryNote, boutiquePieces = [], boutiqueReturns } =
+    const { order, context, taxInvoice, googleReview, storeReview, statusNotice, paper, invoiceEdit, otherBranch, lineEdit, deliveryNote, boutiquePieces = [], boutiqueReturns, collectOnDelivery } =
         usePage<
         PageProps<{
             order: OrderDetail;
+            /** «قبض عند التسليم» — لطلبٍ آجلٍ بقي عليه شيء، و`null` لما سواه (`CollectOnDelivery::offer`) */
+            collectOnDelivery?: (CollectOffer & CollectOptions) | null;
             /** قطعُ البوتيك في الطلب — يُسأل عن كلٍّ منها عند الإلغاء (`BoutiqueDues::piecesOf`) */
             boutiquePieces?: BoutiquePiece[];
             /** بنودُ بوتيكٍ حملتها ورقةٌ، وإشعاراتٌ تنتظر استلامَ قطعها (`BoutiqueReturns`) */
@@ -989,6 +992,7 @@ export default function OrderShow() {
                                 <span className="text-sm text-[#6b7280]">{t('حالة الدفع')}</span>
                                 <PayStateBadge pay={order.pay_state} fallback={order.payment_status} variant="success" />
                             </div>
+                            {collectOnDelivery && <CollectOnDeliveryButton number={order.id} offer={collectOnDelivery} options={collectOnDelivery} m={m} />}
                             {/*
                                 وما بقي على العميل بعد صنفٍ أُضيف إلى فاتورةٍ مدفوعة — ذمّةٌ لا
                                 تُكتب مدفوعةً من نفسها، وتُحصَّل بقيدٍ بيومها.

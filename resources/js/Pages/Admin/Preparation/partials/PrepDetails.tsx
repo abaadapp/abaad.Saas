@@ -4,6 +4,7 @@ import { Check, Clock, Gift, History, MapPin, Pencil, Phone, Printer, RotateCcw,
 import PrintReceiptButton from '@/Components/PrintReceiptButton';
 import { Badge } from '@/Components/ui/badge';
 import { PayStateBadge } from '@/Components/OrderPaymentState';
+import { CollectOnDeliveryButton, type CollectOptions } from '@/Components/CollectOnDelivery';
 import { Button } from '@/Components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { money, number as fmt } from '@/lib/format';
@@ -66,6 +67,8 @@ export default function PrepDetails({
 }: Props) {
     const t = useTranslate();
     const currency = usePage<PageProps>().props.context?.currency;
+    // ووسائلُ «قبض عند التسليم» مرّةً للوحة — تُرسل حين تحمل بطاقةٌ زرَّه
+    const collectOptions = (usePage<PageProps>().props as { collectOptions?: CollectOptions | null }).collectOptions ?? null;
     const m = (v: number) => (currency ? money(v, currency) : String(v));
     const [events, setEvents] = useState<Timeline[] | null>(null);
     const [failed, setFailed] = useState(false);
@@ -390,6 +393,10 @@ export default function PrepDetails({
                             {(o.pay_state || o.payment_status) && <PayStateBadge pay={o.pay_state} fallback={o.payment_status} />}
                             {o.payment_method && <span className="text-[12px] text-[#6b7280]">{t(o.payment_method)}</span>}
                         </div>
+                    )}
+                    {/* و«قبض عند التسليم» — يكتب ما قبضه المندوبُ تحصيلًا؛ والتسليمُ وحده لا يكتب قبضًا */}
+                    {o.collect_on_delivery && collectOptions && (
+                        <CollectOnDeliveryButton number={o.number} offer={o.collect_on_delivery} options={collectOptions} m={m} />
                     )}
 
                     {/*

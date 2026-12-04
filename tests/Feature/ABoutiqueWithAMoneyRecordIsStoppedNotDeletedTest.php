@@ -7,6 +7,11 @@ use App\Http\Controllers\Admin\TrashController;
 use App\Models\Boutique;
 use App\Models\BoutiqueComponentDue;
 use App\Models\BoutiqueCreditOffset;
+use App\Models\BoutiqueInvoiceLine;
+use App\Models\BoutiquePriceAgreement;
+use App\Models\BoutiqueInvoiceReturn;
+use App\Models\BoutiqueSheetHold;
+use App\Models\BoutiqueSheetPayment;
 use App\Models\BoutiqueReturn;
 use App\Models\BoutiqueReturnRecovery;
 use App\Models\BoutiqueSettlement;
@@ -366,9 +371,15 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
         BoutiqueReturn::class, BoutiqueReturnRecovery::class,
     ];
 
+    /** مالُ فواتير العملاء وما عُلّق من الأوراق (#271) — يُعدّ وتُحرس نماذجُه، ويُحرس رفضُها في اختبارٍ يُنشئ صفوفَها */
+    private const INVOICE_MODELS = [
+        BoutiqueInvoiceLine::class, BoutiqueInvoiceReturn::class, BoutiqueSheetHold::class, BoutiqueSheetPayment::class,
+        BoutiquePriceAgreement::class,
+    ];
+
     public function test_every_boutique_money_table_has_a_model_that_refuses_hard_delete(): void
     {
-        $guarded = collect(self::MONEY_MODELS)->filter(fn (string $m) => in_array(KeepsBoutiqueHistory::class, class_uses_recursive($m), true))
+        $guarded = collect(array_merge(self::MONEY_MODELS, self::INVOICE_MODELS))->filter(fn (string $m) => in_array(KeepsBoutiqueHistory::class, class_uses_recursive($m), true))
             ->map(fn (string $m) => (new $m)->getTable())->values()->all();
         $money = array_values(array_filter(BoutiqueHistory::tables(), fn (string $t) => str_starts_with($t, 'boutique_')));
         sort($guarded);
@@ -412,7 +423,7 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
     /** والحذفُ الجماعيّ يتخطّى حدثَ النموذج — فلا يُكتب في الكود لجدولٍ من مال البوتيك */
     public function test_no_code_deletes_boutique_money_in_bulk(): void
     {
-        $models = 'BoutiqueSettlement|BoutiqueComponentDue|BoutiqueCreditOffset|BoutiqueReturn|BoutiqueReturnRecovery';
+        $models = 'BoutiqueSettlement|BoutiqueComponentDue|BoutiqueCreditOffset|BoutiqueReturn|BoutiqueReturnRecovery|BoutiqueInvoiceLine|BoutiqueInvoiceReturn|BoutiqueSheetHold|BoutiqueSheetPayment|BoutiquePriceAgreement';
         $bulk = '/(('.$models.')::(?:where|whereIn|whereKey|query)\b[^;]*->delete\(\)|DB::table\(\s*[\'"]boutique_[a-z_]+[\'"]\s*\)[^;]*->delete\(\))/s';
         $found = [];
         foreach (File::allFiles(app_path()) as $file) {

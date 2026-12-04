@@ -76,11 +76,18 @@ final class CollectOnDelivery
 
         $refusal = self::refusal($order, $user, $pay);
 
+        /*
+         * من لا يملك «تسجيل تحصيل من عميل» يُقال له ما ينقصه ولا يُكشف له مالٌ:
+         * لا المتبقّي على الفاتورة (يدلّ على ما قُبض) ولا رقمُ فاتورتها. فالمندوبُ يرى الزرَّ
+         * مردودًا بسببه، لا حالَ ذمّةِ العميل.
+         */
+        $mayCollect = $user->may(Permissions::CUSTOMER_PAYMENT_CREATE);
+
         return [
             'may' => $refusal === null,
             'refusal' => $refusal,
-            'due' => $due,
-            'invoice' => $pay['invoice']['number'] ?? null,
+            'due' => $mayCollect ? $due : null,
+            'invoice' => $mayCollect ? ($pay['invoice']['number'] ?? null) : null,
             // وطلبٌ بلا فاتورة: الزرُّ يُصدرها — يُقال قبل الضغط لا بعده
             'issues_invoice' => $pay['invoice'] === null,
         ];

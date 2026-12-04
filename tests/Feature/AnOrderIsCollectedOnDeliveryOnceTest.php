@@ -352,6 +352,9 @@ class AnOrderIsCollectedOnDeliveryOnceTest extends TestCase
         $offer = $this->get(route('admin.orders.show', $order->number))->assertOk()->viewData('page')['props']['collectOnDelivery'];
         $this->assertFalse($offer['may']);
         $this->assertStringContainsString('تسجيل تحصيل من عميل', $offer['refusal'], 'يُقال للمندوب ما ينقصه أوّلًا');
+        // ولا يُكشف له ما قُبض: لا المتبقّي ولا رقمُ فاتورة الطلب
+        $this->assertNull($offer['due']);
+        $this->assertNull($offer['invoice']);
         $this->collect($order, 25)->assertForbidden();
         // والخدمةُ نفسُها تردّه — لا البابُ وحده: من يناديها من موضعٍ آخر لا يتجاوز الصلاحية
         $orderInvoiced = $this->cod('96899130009');

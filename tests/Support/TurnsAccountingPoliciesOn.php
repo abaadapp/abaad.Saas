@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  */
 trait TurnsAccountingPoliciesOn
 {
-    protected function policyOn(int $businessId, string $key, bool $on = true): void
+    protected function policyOn(int $businessId, string $key, bool $on = true, ?string $since = null): void
     {
         AccountingPolicies::fake(array_map(fn (array $entry) => ['available' => true] + $entry, AccountingPolicies::REGISTRY));
 
@@ -22,7 +22,7 @@ trait TurnsAccountingPoliciesOn
         DB::table('settings')->where('business_id', $businessId)->where('key', $name)->delete();
         if ($on) {
             DB::table('settings')->insert([
-                'business_id' => $businessId, 'key' => $name, 'value' => now()->startOfSecond()->format('Y-m-d\TH:i:sP'),
+                'business_id' => $businessId, 'key' => $name, 'value' => ($since === null ? now()->startOfSecond() : \Illuminate\Support\Carbon::parse($since)->startOfDay())->format('Y-m-d\TH:i:sP'),
                 'created_at' => now(), 'updated_at' => now(),
             ]);
         }

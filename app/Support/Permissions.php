@@ -191,6 +191,12 @@ class Permissions
      */
     public const BOUTIQUE_HOLDS = 'boutique.holds';
 
+    /**
+     * كتابةُ سعرٍ متّفقٍ عليه لصنف بوتيك (#278) — شرطٌ تعاقديٌّ يغيّر حصّتَه من يومه. خلف سياسته،
+     * لصاحب النشاط بدوره ولغيره باسمه؛ لا يرثه قسم.
+     */
+    public const BOUTIQUE_AGREEMENTS = 'boutique.agreements';
+
     /** تسجيلُ تحصيل — مالٌ يدخل، وهو فعلٌ غيرُ الإصدار */
     public const CUSTOMER_PAYMENT_CREATE = 'customerPayment.create';
 
@@ -582,6 +588,7 @@ class Permissions
         self::BOUTIQUE_MOVEMENTS_VIEW => 'عرض حركات البوتيك',
         self::BOUTIQUE_INVOICE_MONEY => 'مال البوتيك من فواتير العملاء',
         self::BOUTIQUE_HOLDS => 'المعلّق من أوراق البوتيك',
+        self::BOUTIQUE_AGREEMENTS => 'الأسعار المتفق عليها مع البوتيكات',
         self::CUSTOMER_PAYMENT_CREATE => 'تسجيل تحصيل من عميل',
         self::CUSTOMER_PAYMENT_CANCEL => 'إلغاء تحصيل عميل',
         self::PAYMENT_LINK_CREATE => 'إنشاء روابط الدفع',
@@ -718,6 +725,7 @@ class Permissions
         self::BOUTIQUE_MOVEMENTS_VIEW => ['admin'],
         self::BOUTIQUE_INVOICE_MONEY => ['admin'],
         self::BOUTIQUE_HOLDS => ['admin'],
+        self::BOUTIQUE_AGREEMENTS => ['admin'],
         self::CUSTOMER_INVOICE_CANCEL => ['admin', 'manager'],
         self::PAYROLL_VIEW => ['admin', 'manager', 'accountant'],
         self::PAYROLL_APPROVE => ['admin', 'manager'],
@@ -1082,6 +1090,7 @@ class Permissions
         self::BOUTIQUE_MOVEMENTS_VIEW => 'قراءة «حركات البوتيك»: ما سُجّل لكلّ بوتيكٍ وما سُدّد له وما رُدّ منه، بمستنده وقيده. تُفتح حين تُشغَّل سياسةُ صفوف مال البوتيكات وحدها. لصاحب النشاط، ولغيره باسمه — لا يرثها قسمٌ ولا دور.',
         self::BOUTIQUE_INVOICE_MONEY => 'مراجعة ما لم يدخل حساب البوتيك من فواتير العملاء، ونافذة الفاتورة في قسم مبيعات البوتيك، وتسجيل حال قطع البوتيك في باقات الفواتير. تُفتح حين تُشغَّل سياستها وحدها. لصاحب النشاط، ولغيره باسمه — لا يرثها قسمٌ ولا دور.',
         self::BOUTIQUE_HOLDS => 'الإفراج عمّا عُلّق من أوراق البوتيك ومراجعته وسداده — مالٌ عُلّق لأنّ تحصيل بيعه أُلغي بعد الورقة. يُفتح حين تُشغَّل سياسته وحدها، أو بقي في المتجر معلّقٌ منها. لصاحب النشاط، ولغيره باسمه — لا يرثه قسمٌ ولا دور.',
+        self::BOUTIQUE_AGREEMENTS => 'كتابة سعرٍ متفقٍ عليه لصنف بوتيك بتاريخه ومرجعه. يُفتح حين تُشغَّل سياسة السعر المتفق عليه وحدها. لصاحب النشاط، ولغيره باسمه — لا يرثه قسمٌ ولا دور.',
         self::CUSTOMER_PAYMENT_CREATE => 'تسجيل مالٍ قُبض فعلًا من العميل (نقدًا أو ببطاقة أو تحويل أو شيك). غيرُ «إنشاء روابط الدفع».',
         self::BUSINESS_EXPORT => 'تنزيل النسخة الاحتياطية الكاملة وأرشيف الشهر والأسبوع: فيها كلّ الفروع والرواتب وأسعار الشراء والعملاء والدفتر. لصاحب النشاط وحده، ولا يُمنح بقسم «الإعدادات» ولا بالدور.',
         self::CUSTOMER_PAYMENT_CANCEL => 'إلغاء سند قبض مسجَّل بسببٍ يُكتب، وتسجيل ارتداد الشيك: يُعكس قيدُه ويعود الدَّين على العميل. لا يُمنح بقسم «المالية» ولا بتسجيل التحصيل.',

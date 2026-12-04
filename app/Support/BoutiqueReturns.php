@@ -151,6 +151,7 @@ final class BoutiqueReturns
             'rate' => round((float) ($item->boutique_rate ?? 0), 2),
             'vat_rate' => $item->boutique_vat_rate === null ? null : round((float) $item->boutique_vat_rate, 2),
             'unit_price' => round((float) $item->price, 3),
+            'agreed' => $item->boutique_agreed_price === null ? null : round((float) $item->boutique_agreed_price, 3),
         ];
     }
 
@@ -270,22 +271,29 @@ final class BoutiqueReturns
         if ($expense === null || $amount <= 0) {
             $note->update($decided + ['status' => BoutiqueReturn::REDUCED, 'booked_at' => now()->toDateString()]);
 
+            BoutiqueHolds::decided(null, $note->order_item_id);
+
             return;
         }
 
         // وورقةٌ حملت مالَ فواتيرٍ قُيّد يومَ إصدارها مقيَّدةٌ أيضًا (`Boutiques::accrued`)
         $accrued = Boutiques::accrued($expense);
 
-        if (! $expense->isPaid() && (! $accrued || $amount <= self::payable($expense) + 0.0005)) {
+        // وما سُدّدت ورقتُه دونه (`BoutiqueHolds::withhold`) ما زال دَينًا في 2160: يُنقص منه، ولا مطالبةَ بما لم يُدفع
+        // والمعلَّقُ بندُ طلبٍ بِيع بالسياسة — ولا إشعارَ يحمل بندَ فاتورة (`BoutiqueInvoiceDues::afterSheetRefusal`)
+        if ((! $expense->isPaid() && (! $accrued || $amount <= self::payable($expense) + 0.0005))
+            || ($expense->isPaid() && $accrued && BoutiqueHolds::covers(null, $amount, $note->order_item_id))) {
             // ورقةٌ قديمةٌ لم تُسدَّد لا دَينَ لها في 2160: يُسدَّد صافيها ويدخل الأثرُ يومَ السداد
             $at = $accrued ? self::post($note, $expense, 'boutique_payable') : null;
             $note->update($decided + ['status' => BoutiqueReturn::REDUCED, 'booked_at' => $at?->toDateString()]);
+            BoutiqueHolds::decided(null, $note->order_item_id);
 
             return;
         }
 
         $at = self::post($note, $expense, 'boutique_receivable');
         $note->update($decided + ['status' => BoutiqueReturn::CLAIM, 'booked_at' => $at->toDateString()]);
+        BoutiqueHolds::decided(null, $note->order_item_id);
     }
 
     /**
@@ -304,6 +312,7 @@ final class BoutiqueReturns
             'decided_by' => auth()->id(),
             'decided_at' => now(),
         ]);
+        BoutiqueHolds::decided(null, $note->order_item_id);
 
         if ($note->condition === BoutiqueReturn::SELLABLE && ($order = Order::find($note->order_id))) {
             self::offShelf($order, (int) $note->product_id, (int) $note->quantity, __('مرتجعٌ تحمّله المتجر — خرج من رفّ البوتيك'));
@@ -697,14 +706,24 @@ final class BoutiqueReturns
      */
     private static function share(array $line, float $gross, string $source): float
     {
-        if (BoutiqueSettlement::whereKey($line['settlement_id'])->value('rounding') === BoutiqueMoney::LINE) {
+        // وبندٌ حمل قاعدتَه بنفسه (ضريبةٌ قبل العمولة أو سعرٌ متّفق) حسبته ورقتُه بندًا بندًا في كلّ قاعدة تقريب
+        // (`BoutiqueMoney::carriesItsRule`) — فمرتجعُه كذلك
+        $ruled = ($line['vat_rate'] ?? null) !== null || ($line['agreed'] ?? null) !== null;
+        if ($ruled || BoutiqueSettlement::whereKey($line['settlement_id'])->value('rounding') === BoutiqueMoney::LINE) {
             // الإنقاصُ كتب البندَ بما بقي، والإلغاءُ تركه بإجماليّه: فيُطرح ما كُتب عنه من إشعارات الإلغاء
             $after = $source === BoutiqueReturn::QUANTITY
                 ? BoutiqueMoney::baisa(OrderItem::whereKey($line['item_id'])->value('total') ?? 0)
                 : BoutiqueMoney::baisa(OrderItem::whereKey($line['item_id'])->value('total') ?? 0)
                     - BoutiqueMoney::baisa(BoutiqueReturn::where('order_item_id', $line['item_id'])->where('source', BoutiqueReturn::CANCEL)->sum('gross'))
                     - BoutiqueMoney::baisa($gross);
-            $net = fn (int $totalB) => BoutiqueMoney::split($totalB, BoutiqueMoney::rate($line['rate']), BoutiqueMoney::rate($line['vat_rate'] ?? 0))['net'];
+            /*
+             * وبندٌ بالسعر المتّفق عليه: حصّتُه من المتّفق عليه × ما بقي من كمّيّته — والبندُ مبلغُه
+             * سعرُه × كمّيّته، فتُقرأ الكمّيّةُ من المبلغ بلا تقريب.
+             */
+            $priceB = BoutiqueMoney::baisa($line['unit_price']);
+            $agreed = ($line['agreed'] ?? null) !== null && $priceB > 0;
+            $net = fn (int $totalB) => BoutiqueMoney::split($totalB, BoutiqueMoney::rate($line['rate']), BoutiqueMoney::rate($line['vat_rate'] ?? 0),
+                $agreed ? intdiv($totalB, $priceB) * BoutiqueMoney::baisa($line['agreed']) : null)['net'];
 
             return Baisa::toMoney($net($after + BoutiqueMoney::baisa($gross)) - $net($after));
         }
@@ -729,12 +748,16 @@ final class BoutiqueReturns
         $key = fn ($pid, $name, $variant, $rate) => ((int) $pid).'|'.$name.'|'.($variant ?? '').'|'.round((float) $rate, 2);
         $mine = $key($line['product_id'], $line['name'], $line['variant_name'], $line['rate']);
 
-        $group = (float) OrderItem::where('boutique_settlement_id', $line['settlement_id'])
-            ->get(['product_id', 'name', 'variant_name', 'boutique_rate', 'total'])
+        // والسطرُ المجمَّع بنودُه العاديّة وحدها: ما حمل قاعدتَه حسبته الورقةُ بندًا بندًا خارجه
+        $items = OrderItem::where('boutique_settlement_id', $line['settlement_id'])
+            ->get(['id', 'product_id', 'name', 'variant_name', 'boutique_rate', 'boutique_vat_rate', 'boutique_agreed_price', 'total']);
+        $ruledIds = $items->filter(fn ($i) => BoutiqueMoney::carriesItsRule($i))->pluck('id')->all();
+        $group = (float) $items->reject(fn ($i) => in_array($i->id, $ruledIds, true))
             ->filter(fn ($i) => $key($i->product_id, $i->name, $i->variant_name, $i->boutique_rate) === $mine)
             ->sum('total');
 
         $notes = BoutiqueReturn::where('boutique_settlement_id', $line['settlement_id'])
+            ->when($ruledIds !== [], fn ($q) => $q->where(fn ($w) => $w->whereNull('order_item_id')->orWhereNotIn('order_item_id', $ruledIds)))
             ->get(['product_id', 'name', 'variant_name', 'rate', 'gross', 'source'])
             ->filter(fn ($n) => $key($n->product_id, $n->name, $n->variant_name, $n->rate) === $mine);
 

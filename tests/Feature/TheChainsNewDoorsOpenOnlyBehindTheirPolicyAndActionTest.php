@@ -45,6 +45,7 @@ class TheChainsNewDoorsOpenOnlyBehindTheirPolicyAndActionTest extends TestCase
         'admin.boutiques.holds.release' => ['POST', Permissions::BOUTIQUE_HOLDS, BoutiqueSwitches::INVOICE_DUES],
         'admin.boutiques.holds.review' => ['POST', Permissions::BOUTIQUE_HOLDS, BoutiqueSwitches::INVOICE_DUES],
         'admin.customerInvoices.boutiquePieces' => ['POST', Permissions::BOUTIQUE_INVOICE_MONEY, BoutiqueSwitches::INVOICE_PIECES],
+        'admin.boutiques.agreements.store' => ['POST', Permissions::BOUTIQUE_AGREEMENTS, BoutiqueSwitches::AGREED_PRICE],
     ];
 
     private Business $shop;

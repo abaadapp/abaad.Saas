@@ -187,16 +187,17 @@ final class BoutiqueSales
             ->selectRaw('oi.id as ref_id, o.id as order_id, o.number as order_number, o.ordered_at, o.status as order_status, o.channel as channel')
             ->selectRaw('oi.boutique_id, oi.boutique_name, oi.name as product_name, oi.variant_name as variant')
             ->selectRaw('NULL as parent_name, NULL as parent_variant, NULL as parent_total, NULL as addon_name')
-            ->selectRaw('oi.quantity as quantity, oi.price as unit_price, oi.total as amount, oi.boutique_rate as rate, oi.boutique_vat_rate as vat_rate')
+            ->selectRaw('oi.quantity as quantity, oi.price as unit_price, oi.total as amount, oi.boutique_rate as rate, oi.boutique_vat_rate as vat_rate, oi.boutique_agreed_price as agreed_price')
             ->selectRaw('0 as credited, NULL as kept_state, oi.boutique_settlement_id as settlement_id, bs.number as settlement_number')
             ->selectRaw('CAST(NULL AS BIGINT) as invoice_id, NULL as line_state, NULL as form_token')
             /*
              * وحالُ تسويته كما يقرؤها `BoutiqueSettlement::paid` لجزء المنفرد:
              * سُدِّد إن كان مصروفُ ورقته مدفوعًا — لا ما يُخمَّن من تاريخ.
              */
+            // وبيعٌ بالسياسة لم يكتمل تحصيلُ طلبه ينتظر كفاتورة العميل
             ->selectRaw(
-                'CASE WHEN oi.boutique_settlement_id IS NULL THEN ? WHEN e.status = ? THEN ? ELSE ? END as settle_state',
-                [self::PENDING, Expense::PAID, self::PAID, self::ISSUED],
+                'CASE WHEN oi.boutique_settlement_id IS NULL THEN (CASE WHEN oi.boutique_policy IS NOT NULL AND NOT '.BoutiquePolicy::orderCollectedSql('o').' THEN ? ELSE ? END) WHEN e.status = ? THEN ? ELSE ? END as settle_state',
+                [self::AWAITING, self::PENDING, Expense::PAID, self::PAID, self::ISSUED],
             );
     }
 
@@ -237,7 +238,7 @@ final class BoutiqueSales
             ->selectRaw('g.ref_id, o.id as order_id, o.number as order_number, o.ordered_at, o.status as order_status, o.channel as channel')
             ->selectRaw('g.boutique_id, g.boutique_name, g.product_name, NULL as variant')
             ->selectRaw('oi.name as parent_name, oi.variant_name as parent_variant, oi.total as parent_total, a.name as addon_name')
-            ->selectRaw('g.quantity, g.unit_price, g.amount, CAST(NULL AS DECIMAL) as rate, CAST(NULL AS DECIMAL) as vat_rate')
+            ->selectRaw('g.quantity, g.unit_price, g.amount, CAST(NULL AS DECIMAL) as rate, CAST(NULL AS DECIMAL) as vat_rate, CAST(NULL AS DECIMAL) as agreed_price')
             ->selectRaw('g.credited, g.kept_state, g.settlement_id, bs.number as settlement_number')
             ->selectRaw('CAST(NULL AS BIGINT) as invoice_id, NULL as line_state, NULL as form_token')
             /*
@@ -273,7 +274,7 @@ final class BoutiqueSales
             ->selectRaw('bil.id as ref_id, CAST(NULL AS BIGINT) as order_id, ci.number as order_number, bil.issued_at as ordered_at, ci.status as order_status, NULL as channel')
             ->selectRaw('bil.boutique_id, bil.boutique_name, bil.name as product_name, NULL as variant')
             ->selectRaw('bil.parent_name as parent_name, NULL as parent_variant, CAST(NULL AS DECIMAL) as parent_total, NULL as addon_name')
-            ->selectRaw('bil.quantity - bil.returned_quantity as quantity, bil.unit_price, bil.gross - bil.returned_gross as amount, bil.rate as rate, CAST(NULL AS DECIMAL) as vat_rate')
+            ->selectRaw('bil.quantity - bil.returned_quantity as quantity, bil.unit_price, bil.gross - bil.returned_gross as amount, bil.rate as rate, CAST(NULL AS DECIMAL) as vat_rate, bil.agreed_price as agreed_price')
             ->selectRaw('0 as credited, NULL as kept_state, bil.boutique_settlement_id as settlement_id, bs.number as settlement_number')
             ->selectRaw('ci.id as invoice_id')
             ->selectRaw('CASE WHEN bil.voided_at IS NOT NULL THEN ? WHEN bil.returned_quantity >= bil.quantity THEN ? WHEN bil.returned_quantity > 0 THEN ? ELSE ? END as line_state',
@@ -363,7 +364,8 @@ final class BoutiqueSales
         $standalone = $r->type === self::STANDALONE;
         $rateH = $standalone ? BoutiqueMoney::rate($r->rate) : 0;
         $rate = $standalone ? $rateH / 100 : null;
-        $part = BoutiqueMoney::split($amountB, $rateH, $standalone ? BoutiqueMoney::rate($r->vat_rate) : 0);
+        $part = BoutiqueMoney::split($amountB, $rateH, $standalone ? BoutiqueMoney::rate($r->vat_rate) : 0,
+            $standalone && $r->agreed_price !== null ? BoutiqueMoney::gross((float) $r->quantity, (float) $r->agreed_price) : null);
         $commissionB = $part['commission'];
         /*
          * فاتورةٌ ملغاةٌ لم تحملها ورقة: بندُها كما سُجّل ولا نصيبَ فيه لأحد — كما في
@@ -516,6 +518,9 @@ final class BoutiqueSales
         $commissionB = "(CASE WHEN {$ruled} THEN {$sql['commission']} ELSE (".$lineB.' * CAST(ROUND(COALESCE(order_items.boutique_rate, 0) * 100) AS BIGINT) + 5000) / 10000 END)';
         $netB = "(CASE WHEN {$ruled} THEN {$sql['net']} ELSE {$lineB} - ({$commissionB}) END)";
         $netSumB = 0;
+        // وما بيع بالسعر المتّفق عليه لا تحمله ورقةٌ قبل اكتمال تحصيل طلبه (#278) — والعاديُّ لا ينتظر
+        $collected = '(order_items.boutique_policy IS NULL OR order_items.order_id IN (SELECT orders.id FROM orders WHERE orders.business_id = '.(int) $businessId.' AND '.BoutiquePolicy::orderCollectedSql().'))';
+        $awaitingB = 0;
         $grossB = 0;
         $commB = 0;
         $pendingNetB = 0;
@@ -531,7 +536,8 @@ final class BoutiqueSales
             ->selectRaw("COALESCE(SUM($lineB), 0) as gross_b")
             ->selectRaw("COALESCE(SUM($commissionB), 0) as commission_b")
             ->selectRaw("COALESCE(SUM($netB), 0) as net_b")
-            ->selectRaw("COALESCE(SUM(CASE WHEN order_items.boutique_settlement_id IS NULL THEN $netB ELSE 0 END), 0) as pending_net_b")
+            ->selectRaw("COALESCE(SUM(CASE WHEN order_items.boutique_settlement_id IS NULL AND {$collected} THEN $netB ELSE 0 END), 0) as pending_net_b")
+            ->selectRaw("COALESCE(SUM(CASE WHEN order_items.boutique_settlement_id IS NULL AND NOT {$collected} THEN $netB ELSE 0 END), 0) as awaiting_net_b")
             // وما تقوله `Boutiques::soldTotals` لهذا البوتيك: المجموعُ مرّةً ثمّ التقريب
             ->selectRaw("COALESCE(SUM(CASE WHEN {$ruled} THEN {$sql['commission']} / 1000.0 ELSE order_items.total * COALESCE(order_items.boutique_rate, 0) / 100.0 END), 0) as report_commission")
             ->selectRaw('COALESCE(SUM(order_items.quantity), 0) as quantity')
@@ -542,6 +548,7 @@ final class BoutiqueSales
             $commB += (int) $row->commission_b;
             $netSumB += (int) $row->net_b;
             $pendingNetB += (int) $row->pending_net_b;
+            $awaitingB += (int) $row->awaiting_net_b;
             $quantity = round($quantity + (float) $row->quantity, 3);
             $lines += (int) $row->line_count;
             $reportCommB += self::baisa(round((float) $row->report_commission, 3));
@@ -553,6 +560,10 @@ final class BoutiqueSales
             'quantity' => $quantity,
             'lines' => $lines,
         ];
+        // وما ينتظر تحصيلَ طلبه — لمتجرٍ بيع فيه بالسياسة وحده؛ ومن لم يبع بها يرى ما في main حرفًا
+        if (BoutiquePolicy::on($businessId) || DB::table('order_items')->whereIn('order_id', $sold)->whereNotNull('boutique_policy')->exists()) {
+            $standalone['awaiting_net'] = self::money($awaitingB);
+        }
 
         $standalone['orders'] = $ids === [] ? 0 : (int) OrderItem::whereIn('order_id', $sold)
             ->whereIn('boutique_id', $ids)->distinct()->count('order_id');
@@ -761,6 +772,8 @@ final class BoutiqueSales
         $lines = 0;
         // استعلامٌ واحد لكلّ البوتيكات — لا اثنان لكلّ بوتيك
         $sold = Order::where('business_id', $businessId)->sold()->whereBetween('ordered_at', [$from, $to])->select('id');
+        $collected = '(order_items.boutique_policy IS NULL OR order_items.order_id IN (SELECT orders.id FROM orders WHERE orders.business_id = '.(int) $businessId.' AND '.BoutiquePolicy::orderCollectedSql().'))';
+        $awaitingB = 0;
         $perBoutique = $ids === [] ? collect() : DB::table('order_items')->whereIn('order_items.boutique_id', $ids)
             ->whereIn('order_items.order_id', $sold)
             ->groupBy('order_items.boutique_id')
@@ -768,8 +781,10 @@ final class BoutiqueSales
             ->selectRaw("COALESCE(SUM({$sql['gross']}), 0) as gross_b")
             ->selectRaw("COALESCE(SUM({$sql['commission']}), 0) as commission_b")
             ->selectRaw("COALESCE(SUM({$sql['net']}), 0) as net_b")
-            // وما لم تحمله ورقةٌ منها — وهو ما يقوله كشفُ البوتيك (`Boutiques::statement`)
-            ->selectRaw("COALESCE(SUM(CASE WHEN order_items.boutique_settlement_id IS NULL THEN {$sql['net']} ELSE 0 END), 0) as pending_net_b")
+            // وما لم تحمله ورقةٌ منها — وهو ما يقوله كشفُ البوتيك (`Boutiques::statement`): وما بيع بالسياسة بعد اكتمال تحصيل طلبه
+            ->selectRaw("COALESCE(SUM(CASE WHEN order_items.boutique_settlement_id IS NULL AND {$collected} THEN {$sql['net']} ELSE 0 END), 0) as pending_net_b")
+            // وما بيع بالسياسة ولم يكتمل تحصيلُه: بِيع، ولا تحمله ورقةٌ بعد (`BoutiquePolicy`)
+            ->selectRaw("COALESCE(SUM(CASE WHEN order_items.boutique_settlement_id IS NULL AND NOT {$collected} THEN {$sql['net']} ELSE 0 END), 0) as awaiting_net_b")
             ->selectRaw('COALESCE(SUM(order_items.quantity), 0) as quantity')
             ->selectRaw('COUNT(*) as line_count')
             ->get();
@@ -778,6 +793,7 @@ final class BoutiqueSales
             $commB += (int) $row->commission_b;
             $netB += (int) $row->net_b;
             $nets[(int) $row->boutique_id] = self::money((int) $row->pending_net_b);
+            $awaitingB += (int) $row->awaiting_net_b;
             $quantity = round($quantity + (float) $row->quantity, 3);
             $lines += (int) $row->line_count;
         }
@@ -787,6 +803,7 @@ final class BoutiqueSales
             'net' => self::money($netB),
             'quantity' => $quantity,
             'lines' => $lines,
+            'awaiting_net' => self::money($awaitingB),
         ];
 
         $standalone['orders'] = $ids === [] ? 0 : (int) OrderItem::whereIn('order_id', $sold)
@@ -848,6 +865,7 @@ final class BoutiqueSales
 
         // وما سُدّدت ورقتُه دونه لأنّ تحصيلَه أُلغي: صدر ولم يُسدَّد (`BoutiqueHolds::owed`)
         $withheld = BoutiqueHolds::owedOn($sheetIds);
+        $withheldPieces = BoutiqueHolds::owedOn($sheetIds, true);
 
         $issued = 0.0;
         $paid = 0.0;
@@ -865,10 +883,14 @@ final class BoutiqueSales
                 $unpaid = round($unpaid + $part, 3);
             }
 
+            // وقطعٌ سُدّدت ورقتُها دونها لأنّ تحصيلَ طلبها أُلغي: صدرت ولم تُسدَّد (`BoutiqueHolds::withholdPieces`)
             $componentsNet = round((float) $s->components_net, 3);
-            $s->components_paid_at !== null || (float) $s->components_due <= 0
-                ? $paid = round($paid + $componentsNet, 3)
-                : $unpaid = round($unpaid + $componentsNet, 3);
+            if ($s->components_paid_at !== null || (float) $s->components_due <= 0) {
+                $paid = round($paid + $componentsNet - ($withheldPieces[$s->id] ?? 0.0), 3);
+                $unpaid = round($unpaid + ($withheldPieces[$s->id] ?? 0.0), 3);
+            } else {
+                $unpaid = round($unpaid + $componentsNet, 3);
+            }
         }
 
         $pending = ['standalone' => 0.0, 'components' => 0.0, 'credit' => 0.0, 'total' => 0.0];
@@ -889,6 +911,8 @@ final class BoutiqueSales
         $dueByBoutique = $ids === [] ? collect() : BoutiqueComponentDue::where('business_id', $businessId)->whereIn('boutique_id', $ids)
             ->whereNull('boutique_settlement_id')
             ->whereIn('kind', [BoutiqueComponentDue::DUE, BoutiqueComponentDue::REVERSAL])
+            // وقطعةٌ بيعت بالسياسة تنتظر تحصيلَ طلبها — كما يقرؤها الكشف (`BoutiqueDues::statement`)
+            ->where(fn ($q) => $q->where('waits', false)->orWhereIn('order_id', Order::where('business_id', $businessId)->whereRaw(BoutiquePolicy::orderCollectedSql())->select('id')))
             ->whereBetween('period_at', [$from, $to])
             ->groupBy('boutique_id')->selectRaw('boutique_id, SUM(amount) as due')->pluck('due', 'boutique_id');
         $withCredit = $ids === [] ? [] : BoutiqueComponentDue::where('business_id', $businessId)->whereIn('boutique_id', $ids)
@@ -975,8 +999,13 @@ final class BoutiqueSales
             return [];
         }
 
-        $groups = DB::table('order_items')->whereIn('boutique_id', $ids)->whereNull('boutique_settlement_id')
-            ->whereIn('order_id', $sold)
+        // وما بيع بالسياسة لا تحمله ورقةٌ قبل اكتمال تحصيل طلبه (#278) — كما يقرؤه الكشف (`Boutiques::unsettled`)
+        $collected = '(order_items.boutique_policy IS NULL OR order_items.order_id IN (SELECT orders.id FROM orders WHERE orders.business_id = '.(int) $businessId.' AND '.BoutiquePolicy::orderCollectedSql().'))';
+        $ruled = BoutiqueMoney::carriesItsRuleSql();
+        $pending = fn () => DB::table('order_items')->whereIn('boutique_id', $ids)->whereNull('boutique_settlement_id')
+            ->whereIn('order_id', $sold)->whereRaw($collected);
+
+        $groups = $pending()->whereRaw("NOT {$ruled}")
             ->groupBy('boutique_id', 'product_id', 'name', 'variant_name', 'boutique_rate')
             ->selectRaw('boutique_id, COALESCE(boutique_rate, 0) as rate, SUM(total) as gross')
             ->get();
@@ -986,6 +1015,11 @@ final class BoutiqueSales
             $rate = round((float) $g->rate, 2);
             $gross = round((float) $g->gross, 3);
             $nets[(int) $g->boutique_id] = round(($nets[(int) $g->boutique_id] ?? 0.0) + $gross - round($gross * $rate / 100, 3), 3);
+        }
+
+        // وما حمل قاعدتَه بنفسه: صافيه بندًا بندًا بالبيسة (`BoutiqueMoney::carriesItsRule`)
+        foreach ($pending()->whereRaw($ruled)->groupBy('boutique_id')->selectRaw('boutique_id, COALESCE(SUM('.BoutiqueMoney::sql()['net'].'), 0) as net_b')->get() as $g) {
+            $nets[(int) $g->boutique_id] = round(($nets[(int) $g->boutique_id] ?? 0.0) + Baisa::toMoney((int) $g->net_b), 3);
         }
 
         return $nets;

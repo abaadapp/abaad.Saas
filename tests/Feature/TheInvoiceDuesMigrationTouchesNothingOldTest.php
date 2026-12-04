@@ -48,12 +48,23 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
         return self::$migration ??= require database_path('migrations/2026_12_21_090000_a_customer_invoice_line_owes_its_boutique.php');
     }
 
-    /** هجرةُ التعليق فوقها وتشير إلى جدولها: يُتراجع عنها أوّلًا وتُعاد بعدها — كما يفعل `migrate:rollback` */
+    /**
+     * هجرةُ التعليق فوقها وتشير إلى جدولها: يُتراجع عنها أوّلًا وتُعاد بعدها — كما يفعل `migrate:rollback`.
+     *
+     * وكذلك ما بعدها من هجرات السلسلة في الشجرة التي يجري فيها (12_22 إلى 12_24): قادحٌ منها يقرأ
+     * جداولَ هذه الهجرة، فيُتراجع عنه قبلها كما يفعل `migrate:rollback`. وعلى أساس main وحده لا شيءَ بعدها.
+     */
     private function undo(): void
     {
+        foreach (array_reverse($this->later()) as $later) {
+            $later->down();
+        }
         $this->guard()->down();
         $this->holds()->down();
         $this->migration()->down();
+        foreach (['boutiques', 'boutique_settlements', 'boutique_component_dues', 'customer_invoices', 'customer_invoice_items', 'customer_payments', 'customer_payment_allocations', 'orders', 'order_items', 'expenses', 'journal_entries', 'journal_lines', 'products'] as $t) {
+            $this->oldColumns[$t] = \Illuminate\Support\Facades\Schema::getColumnListing($t);
+        }
     }
 
     private function redo(): void
@@ -61,6 +72,24 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
         $this->migration()->up();
         $this->holds()->up();
         $this->guard()->up();
+        foreach ($this->later() as $later) {
+            $later->up();
+        }
+    }
+
+    /** @var list<Migration>|null */
+    private static ?array $later = null;
+
+    /** @return list<Migration> هجراتُ السلسلة بعد هذه، كما هي في الشجرة، بترتيب أسمائها */
+    private function later(): array
+    {
+        if (self::$later === null) {
+            $files = glob(database_path('migrations/2026_12_2[234]_*.php')) ?: [];
+            sort($files);
+            self::$later = array_map(fn (string $f) => require $f, $files);
+        }
+
+        return self::$later;
     }
 
     /** وفوقهما حمايةُ السداد: قادحُها يقرأ جدولَ هذه الهجرة */
@@ -106,7 +135,27 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
     {
         return collect(['boutiques', 'boutique_settlements', 'boutique_component_dues', 'customer_invoices', 'customer_invoice_items', 'customer_payments', 'customer_payment_allocations', 'orders', 'order_items', 'expenses', 'journal_entries', 'journal_lines', 'products'])
             ->mapWithKeys(fn ($t) => [$t => hash('sha256', json_encode(DB::table($t)->orderBy('id')->get()
-                ->map(fn ($r) => array_diff_key((array) $r, ['accrued_at_sale' => 1]))))])->all();
+                ->map(fn ($r) => array_diff_key($this->old($t, (array) $r), ['accrued_at_sale' => 1]))))])->all();
+    }
+
+    /** @var array<string, list<string>> أعمدةُ كلّ جدولٍ ساعةَ التراجع — ما كُتب قبل الهجرة */
+    private array $oldColumns = [];
+
+    /**
+     * الصفُّ بأعمدته التي كانت قبل الهجرة وحدها.
+     *
+     * وما تُعيده هجراتُ السلسلة بعدها (12_22 إلى 12_24) من أعمدةٍ يعود بقيمته الأولى — وليس ممّا
+     * كُتب قبلها. وعلى أساس main وحده لا هجرةَ بعدها: الأعمدةُ هي هي.
+     */
+    private function old(string $table, array $row): array
+    {
+        if (! isset($this->oldColumns[$table])) {
+            return $row;
+        }
+        // وعمودٌ جديدٌ كُتب في صفٍّ قديمٍ بغير قيمته الأولى يبقى في البصمة — فيُسقطها
+        $new = array_filter(array_diff_key($row, array_flip($this->oldColumns[$table])), fn ($v) => ! in_array($v, [null, false, 0, '0', '0.0', '0.00', '0.000', ''], true));
+
+        return array_intersect_key($row, array_flip($this->oldColumns[$table])) + $new;
     }
 
     /** مرتجعٌ قديمٌ بكمّيّته الصحيحة وطلبه — يبقى بهما بعد الهجرة */
@@ -145,7 +194,10 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
         $this->assertSame($before, $this->money(), 'الهجرةُ غيّرت ما كُتب قبلها');
         $this->assertSame(0, DB::table('boutique_invoice_lines')->count(), 'كُتب مستحقٌّ لفاتورةٍ صدرت قبلها');
         // والمرتجعُ القديم كما كان حرفًا: طلبُه وكمّيّتُه الصحيحة وكلُّ عمود
-        $this->assertSame((array) $old, (array) DB::table('boutique_returns')->find($note), 'مرتجعٌ قديمٌ تغيّر');
+        // (وما أعادته هجراتُ السلسلة بعدها من أعمدةٍ فارغٌ: بنيةٌ جديدةٌ لا قيمةَ قديمة)
+        $now = (array) DB::table('boutique_returns')->find($note);
+        $this->assertSame((array) $old, array_intersect_key($now, (array) $old), 'مرتجعٌ قديمٌ تغيّر');
+        $this->assertSame([], array_filter(array_diff_key($now, (array) $old), fn ($v) => $v !== null), 'عمودٌ جديدٌ كُتب في مرتجعٍ قديم');
 
         // وما بقي من الفاتورة القديمة يُحصَّل ولا يُكتب لها شيء
         CustomerPayments::record($this->shop->id, $this->company, 7, ['method' => 'نقدي'], [$invoice->id => 7]);

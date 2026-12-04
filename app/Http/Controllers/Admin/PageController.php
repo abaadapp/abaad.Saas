@@ -657,7 +657,8 @@ class PageController extends Controller
             'jobTitles' => self::jobTitles(),
             'currentBranchName' => Demo::currentBranchName(),
             'sections' => Permissions::sectionLabels(),
-            'actions' => Permissions::actionLabels(),
+            // وأفعالُ البوتيكات لمحلٍّ يُؤويها وحده — عرضٌ لا نزع (`Permissions::actionLabelsFor`)
+            'actions' => Permissions::actionLabelsFor(auth()->user()?->business),
             'actionHints' => Permissions::actionHints(),
             /*
              * وما يملك الفاعلُ منحَه — تُعطَّل سواه ولا تُرفع من الشاشة.

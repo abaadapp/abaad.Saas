@@ -178,7 +178,8 @@ export const PRODUCT_TABS: SectionTab[] = [
      * ويُحسب من المفتاح **أو من بوتيكٍ قائمٍ عنده** (`Boutiques::holds`):
      * مفتاحٌ يُطفأ لا يحبس كشفَ مالٍ ما زال يُكتب.
      */
-    { label: 'البوتيكات', routeName: 'admin.boutiques.index', section: 'products', hosts: 'boutiques' },
+    // وفوق القسم فعلُ الشاشة — كما يسأله الخادم (`BoutiqueAccess::view`)
+    { label: 'البوتيكات', routeName: 'admin.boutiques.index', section: 'products', action: 'boutique.view', hosts: 'boutiques' },
 ];
 
 /*

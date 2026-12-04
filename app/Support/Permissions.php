@@ -329,6 +329,45 @@ class Permissions
 
     public const STOCK_COUNT = 'stock.count';
 
+    /*
+     * ═══ ثمانيةُ أفعالٍ للبوتيكات (نسخة 2027-01) ═══
+     *
+     * كانت شاشةُ البوتيك تُفتح بـ«المنتجات»، وبها يُربط الصنفُ ويُفكّ. وبـ«المصروفات»
+     * فوقها يُنشأ البوتيكُ وتُغيَّر نسبتُه ويُحذف ويُقرَّر من يتحمّل المرتجع، وبـ«اعتماد
+     * سند المورّد» تُصدر الورقة وبـ«سداد سندات الموردين» تُسدَّد. فصار لكلٍّ فعلٌ باسمه.
+     *
+     * ومن حُفظت صلاحياتُه قبلها يبقى على ما كان بالضبط (`INHERITED_FROM_SECTIONS`):
+     * لا يتغيّر أحدٌ يومَ النشر. ومن يُحفظ بعدها يُقرأ حرفًا بحرف — فالقسمُ وحده لا
+     * يمنح الجديدَ عمليّةَ بوتيكٍ حسّاسة، ولا يمنحها إلّا صاحبُ النشاط بالاسم.
+     */
+    public const BOUTIQUE_VIEW = 'boutique.view';
+
+    public const BOUTIQUE_MANAGE = 'boutique.manage';
+
+    public const BOUTIQUE_TERMS = 'boutique.terms';
+
+    public const BOUTIQUE_PRODUCTS = 'boutique.products';
+
+    public const BOUTIQUE_DUES = 'boutique.dues';
+
+    public const BOUTIQUE_SETTLE = 'boutique.settle';
+
+    public const BOUTIQUE_PAY = 'boutique.pay';
+
+    public const BOUTIQUE_RETURNS = 'boutique.returns';
+
+    /** أفعالُ البوتيكات — تُعرض في «صلاحيات الموظفين» لمحلٍّ يُؤوي بوتيكاتٍ وحده */
+    public const BOUTIQUE_ACTIONS = [
+        self::BOUTIQUE_VIEW,
+        self::BOUTIQUE_MANAGE,
+        self::BOUTIQUE_TERMS,
+        self::BOUTIQUE_PRODUCTS,
+        self::BOUTIQUE_DUES,
+        self::BOUTIQUE_SETTLE,
+        self::BOUTIQUE_PAY,
+        self::BOUTIQUE_RETURNS,
+    ];
+
     /**
      * عرضُ «الطلبات والفواتير غير المحصّلة» — قائمةٌ تُقرأ ولا تكتب.
      *
@@ -350,8 +389,10 @@ class Permissions
      *
      * بصيغة «سنة-شهر» فتُقارَن نصًّا. وفعلٌ يُسمّى غدًا لعمليّةٍ قائمة يحمل نسخةً أحدث
      * (`since`)، فيرثه كلُّ من حُفظ قبلها ولا يرثه من حُفظ بعدها.
+     *
+     * «2027-01» سمّت أفعالَ البوتيكات الثمانية: من حُفظ بـ«2026-12» أو قبلها يرثها.
      */
-    public const ACTIONS_VERSION = '2026-12';
+    public const ACTIONS_VERSION = '2027-01';
 
     /**
      * ═══ ما كان القسمُ يفتحه قبل أن يُسمّى فعلًا — ولمن يبقى ═══
@@ -377,6 +418,27 @@ class Permissions
         // والكميّةُ تُكتب من «المخزون» ومن نموذج المنتج بقسم «المنتجات» — بابان بقسمين
         self::STOCK_ADJUST => ['since' => '2026-12', 'sections' => ['inventory', 'products']],
         self::STOCK_COUNT => ['since' => '2026-12', 'sections' => ['inventory']],
+
+        /*
+         * والبوتيكات — كلٌّ بما كان يفتحه أمسِ، لا أوسع:
+         *
+         *   - الشاشةُ والربطُ بـ«المنتجات»: هي بابُ الشاشة اليوم.
+         *   - الإنشاءُ والتعديلُ والنسبةُ والكشوفُ وقرارُ المرتجع بـ«المصروفات» — والبابُ
+         *     ما زال يسأل «المنتجات» فوقها، فلا يبلغها إلّا من كان يبلغها.
+         *   - والإصدارُ والسدادُ بفعليهما القائمين (`actions`): كانا «المصروفات» مع
+         *     «اعتماد سند المورّد» أو «سداد سندات الموردين»، والكشوفُ تُسأل قبلهما.
+         *
+         * وقرارُ «من يتحمّل المرتجع» كان يُفتح بقسم القراءة وحده. يبقى لمن كان يفعله —
+         * وهو سؤالٌ لصاحب النشاط أيبقى (PERMISSIONS-MATRIX)، فسطرُه وحده يُحذف إن قال لا.
+         */
+        self::BOUTIQUE_VIEW => ['since' => '2027-01', 'sections' => ['products']],
+        self::BOUTIQUE_MANAGE => ['since' => '2027-01', 'sections' => ['expenses']],
+        self::BOUTIQUE_TERMS => ['since' => '2027-01', 'sections' => ['expenses']],
+        self::BOUTIQUE_PRODUCTS => ['since' => '2027-01', 'sections' => ['products']],
+        self::BOUTIQUE_DUES => ['since' => '2027-01', 'sections' => ['expenses']],
+        self::BOUTIQUE_SETTLE => ['since' => '2027-01', 'sections' => [], 'actions' => [self::INVOICE_APPROVE]],
+        self::BOUTIQUE_PAY => ['since' => '2027-01', 'sections' => [], 'actions' => [self::INVOICE_PAY]],
+        self::BOUTIQUE_RETURNS => ['since' => '2027-01', 'sections' => ['expenses']],
     ];
 
     /**
@@ -515,6 +577,14 @@ class Permissions
         self::PURCHASE_DELETE => 'حذف أمر شراء',
         self::STOCK_ADJUST => 'تسوية كمية المخزون',
         self::STOCK_COUNT => 'اعتماد نتيجة الجرد',
+        self::BOUTIQUE_VIEW => 'عرض البوتيكات',
+        self::BOUTIQUE_MANAGE => 'إنشاء البوتيك وتعديل بياناته وأرشفته',
+        self::BOUTIQUE_TERMS => 'تغيير نسبة العمولة والسعر المتفق عليه',
+        self::BOUTIQUE_PRODUCTS => 'ربط المنتجات بالبوتيك وفك الربط',
+        self::BOUTIQUE_DUES => 'عرض مستحقات البوتيك وكشوفه',
+        self::BOUTIQUE_SETTLE => 'إصدار ورقة تسوية البوتيك',
+        self::BOUTIQUE_PAY => 'سداد مستحقات البوتيك',
+        self::BOUTIQUE_RETURNS => 'تحديد من يتحمّل مرتجع البوتيك',
         self::RECEIVABLES_UNCOLLECTED_VIEW => 'عرض الطلبات والفواتير غير المحصّلة',
     ];
 
@@ -648,6 +718,19 @@ class Permissions
         self::PURCHASE_DELETE => ['admin'],
         self::STOCK_ADJUST => ['admin'],
         self::STOCK_COUNT => ['admin'],
+        /*
+         * والبوتيكات: الشاشةُ لمن يفتح «المنتجات» بوظيفته كما اليوم، والسبعةُ الباقية
+         * لصاحب النشاط وحده بدوره. ومن كان يفعلها قبل تسميتها يبقى بقسمه
+         * (`INHERITED_FROM_SECTIONS`)، والجديدُ يُمنحها بالاسم إن أراد صاحبُ النشاط.
+         */
+        self::BOUTIQUE_VIEW => ['admin', 'manager', 'inventory', 'sales'],
+        self::BOUTIQUE_MANAGE => ['admin'],
+        self::BOUTIQUE_TERMS => ['admin'],
+        self::BOUTIQUE_PRODUCTS => ['admin'],
+        self::BOUTIQUE_DUES => ['admin'],
+        self::BOUTIQUE_SETTLE => ['admin'],
+        self::BOUTIQUE_PAY => ['admin'],
+        self::BOUTIQUE_RETURNS => ['admin'],
         // ولصاحب النشاط وحده بدوره — ولا يرثه أحدٌ بقسمٍ ولا بوظيفة (انظر `RECEIVABLES_UNCOLLECTED_VIEW`)
         self::RECEIVABLES_UNCOLLECTED_VIEW => ['admin'],
     ];
@@ -949,6 +1032,19 @@ class Permissions
     }
 
     /**
+     * أسماءُ الأفعال لشاشة «صلاحيات الموظفين» في هذا المحلّ.
+     *
+     * ومحلٌّ لا يُؤوي بوتيكاتٍ لا تُرسم له أفعالُها: لا يُسأل صاحبُه عمّا لا يعرف.
+     * والإخفاءُ عرضٌ لا نزع — ما في قائمة الموظّف منها يبقى ويُحفظ كما هو.
+     */
+    public static function actionLabelsFor(?\App\Models\Business $business): array
+    {
+        $labels = self::actionLabels();
+
+        return Boutiques::holds($business) ? $labels : array_diff_key($labels, array_flip(self::BOUTIQUE_ACTIONS));
+    }
+
+    /**
      * سطرٌ يشرح الفعلَ تحت اسمه في «صلاحيات الموظفين» — لما لا يكفيه اسمُه.
      *
      * عرضٌ لا قاعدة: لا يمنح ولا يمنع شيئًا.
@@ -972,6 +1068,14 @@ class Permissions
         self::SUPPLY_CREATE => 'طلب بضاعة لفرعٍ مسند إليه من الإدارة. لا يحرّك المخزون.',
         self::BOOKS_CLOSE => 'تغيير تاريخ «الدفاتر مقفلة حتى» وتاريخ «آخر إقرار قُدِّم» في الإعدادات. يحتاج معه قسم «الإعدادات»، وحفظ الإعدادات الأخرى لا يحتاجه.',
         self::STOCK_ADJUST => 'تسوية المخزون وحركته اليدوية، وتغيير كمية منتج قائم من نموذجه أو التعديل السريع أو الاستيراد. الكمية الافتتاحية لمنتج جديد لا تحتاجه.',
+        self::BOUTIQUE_VIEW => 'فتح شاشة البوتيكات وقائمة أصناف كل بوتيك. لا يعرض عمولةً ولا مستحقًّا ولا يغيّر شيئًا.',
+        self::BOUTIQUE_MANAGE => 'إضافة بوتيك، وتعديل اسمه وهاتفه وملاحظاته، وإيقافه أو أرشفته، وحذف بوتيك بلا سجلٍّ مالي. نسبةُ العمولة وشرطُ المرتجع فعلٌ آخر.',
+        self::BOUTIQUE_TERMS => 'تغيير نسبة عمولة المتجر من البوتيك، والسعر المتفق عليه، وشرط المرتجع في الاتفاقية. يسري على ما يُباع بعده وحده.',
+        self::BOUTIQUE_PRODUCTS => 'إسناد صنفٍ إلى بوتيك أو نزعه منه، من شاشة البوتيك أو من نموذج المنتج. يغيّر لمن يُستحقّ ثمنُ ما يُباع بعده.',
+        self::BOUTIQUE_DUES => 'قراءة كشف البوتيك ومستحقاته وأوراقه، والعمولة والصافي في التقارير. قراءةٌ لا تُصدر ولا تسدّد.',
+        self::BOUTIQUE_SETTLE => 'إصدار ورقة تسوية لشهر: تُقيَّد مستحقًّا على المتجر. يحتاج معه «عرض مستحقات البوتيك وكشوفه».',
+        self::BOUTIQUE_PAY => 'سداد ورقة البوتيك أو مستحقّ قطعه، واسترداد رصيده، واستلام المطالبة منه وخصمها من ورقة لاحقة. يحتاج معه «عرض مستحقات البوتيك وكشوفه».',
+        self::BOUTIQUE_RETURNS => 'تقرير من يتحمّل مرتجعًا بعد ورقته: البوتيك أو المتجر. يحرّك المستحق أو المطالبة. يحتاج معه «عرض مستحقات البوتيك وكشوفه».',
         self::RECEIVABLES_UNCOLLECTED_VIEW => 'قائمة للقراءة فقط بكل طلب وفاتورة لم يُحصَّلا كاملًا: الإجمالي والمدفوع والمتبقي وحالة التحصيل والمصدر. لا تحصّل ولا تعدّل ولا تلغي، فتلك صلاحيات منفصلة. يحتاج معها قسم «المالية»، ولا تُمنح بالقسم ولا بالوظيفة.',
     ];
 
@@ -1004,6 +1108,19 @@ class Permissions
 
         foreach ($rule['sections'] as $section) {
             if ($user->allows($section)) {
+                return true;
+            }
+        }
+
+        /*
+         * ووراثةٌ من فعلٍ قائم — لعمليّةٍ كان يفتحها فعلٌ لا قسم (إصدارُ ورقة البوتيك
+         * بـ«اعتماد سند المورّد»، وسدادُها بـ«سداد سندات الموردين»).
+         *
+         * والفعلُ المذكور لا قاعدةَ وراثةٍ له، ولا هو من أفعال المحادثات — يحرسه
+         * اختبار: فلا يدور السؤالُ على نفسه، ولا يصل إلى ما يمنحه صاحبُ النشاط وحده.
+         */
+        foreach ($rule['actions'] ?? [] as $held) {
+            if ($user->may($held)) {
                 return true;
             }
         }

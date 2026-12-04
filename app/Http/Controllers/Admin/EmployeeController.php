@@ -579,7 +579,8 @@ class EmployeeController extends Controller
                 'role_permissions' => Permissions::shownRoleGrants($employee),
             ],
             'sections' => Permissions::sectionLabels(),
-            'actions' => Permissions::actionLabels(),
+            // وأفعالُ البوتيكات لمحلٍّ يُؤويها وحده — عرضٌ لا نزع (`Permissions::actionLabelsFor`)
+            'actions' => Permissions::actionLabelsFor(auth()->user()?->business),
             'actionHints' => Permissions::actionHints(),
             // وما يملك الفاعلُ منحَه — سواه يُعطَّل بسببه مكتوبًا لا يُرفع
             'grantable' => Permissions::grantable(auth()->user()),

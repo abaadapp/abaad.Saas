@@ -237,6 +237,51 @@ class ARollbackReturnsTheCodeAndNeverTheDatabaseTest extends TestCase
         $this->assertSame(0, $rc, $out);
     }
 
+    /**
+     * وكلُّ حمايةٍ في القائمة الحقيقيّة — لا مثالٌ مزروع — يردّ السكربتُ عبورَها باسمها.
+     *
+     * تُزرع كلُّ هجرةٍ مسمّاةٍ في القائمة بين نسختين في مستودعٍ مؤقّت: تسميتُها في
+     * ALLOW_MIGRATIONS وحدها تُردّ، وتسميةُ غيرها في ALLOW_SECURITY_ROLLBACK تُردّ، وبالاسمين يمضي.
+     * فحمايةٌ تُضاف غدًا (مستحقُّ فواتير البوتيكات، وتعليقُ أوراقها) تُختبر بلا سطرٍ جديد هنا.
+     */
+    public function test_every_listed_protection_is_refused_by_its_own_name(): void
+    {
+        $names = [];
+        foreach (explode("\n", (string) file_get_contents(base_path('deploy/rollback-barriers.txt'))) as $line) {
+            if ($line !== '' && ! str_starts_with($line, '#')) {
+                $names[] = (string) strtok($line, ' ');
+            }
+        }
+        $this->assertContains('2026_12_21_090000_a_customer_invoice_line_owes_its_boutique', $names);
+        $this->assertContains('2026_12_21_110000_a_sheet_with_invoice_money_is_paid_only_by_code_that_read_its_holds', $names);
+        $this->assertContains('2026_12_22_090000_a_boutique_line_is_rounded_once', $names);
+        $this->assertContains('2026_12_23_090000_a_customer_invoice_owes_the_pieces_inside_its_bundles', $names);
+        $this->assertContains('2026_12_24_090000_a_boutique_share_follows_the_agreed_price_and_waits_for_its_collection', $names);
+
+        foreach ($names as $name) {
+            $h = $this->history();
+            mkdir($this->repo.'/deploy');
+            copy(base_path('deploy/rollback-barriers.txt'), $this->repo.'/deploy/rollback-barriers.txt');
+            file_put_contents($this->repo.'/database/migrations/'.$name.'.php', "<?php\n");
+            $this->git('add -A && git -c user.name=t -c user.email=t@t commit -qm '.escapeshellarg('protection '.$name));
+
+            [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => '2026_02_01_000000_c.php '.$name.'.php'], $h['b']);
+            $this->assertSame(1, $rc, $name.': '.$out);
+            $this->assertStringContainsString($name, $out);
+            $this->assertStringContainsString('ALLOW_SECURITY_ROLLBACK', $out);
+            $this->assertStringNotContainsString('git reset --hard', $out);
+
+            [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => '2026_02_01_000000_c.php '.$name.'.php', 'ALLOW_SECURITY_ROLLBACK' => '2026_02_01_000000_other'], $h['b']);
+            $this->assertSame(1, $rc, $name.' عُبرت بتسمية غيرها: '.$out);
+
+            [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => '2026_02_01_000000_c.php '.$name.'.php', 'ALLOW_SECURITY_ROLLBACK' => implode(' ', $names)], $h['b']);
+            $this->assertSame(0, $rc, $name.' لم تمضِ بالاسمين: '.$out);
+            $this->assertStringContainsString('git reset --hard '.$h['b'], $out);
+
+            exec('rm -rf '.escapeshellarg($this->repo));
+        }
+    }
+
     /** والقائمةُ تحمل هجرةَ مفتاح التحصيل — وهي هجرةٌ قائمة */
     public function test_the_collection_key_is_listed_as_a_protection_no_code_rollback_crosses(): void
     {

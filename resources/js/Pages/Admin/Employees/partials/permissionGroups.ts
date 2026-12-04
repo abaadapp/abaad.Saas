@@ -103,7 +103,7 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
     {
         id: 'money',
         title: 'المصاريف والعمليات المالية',
-        keys: ['finance', 'expenses', 'journal.reverse', 'bank.reconcile', 'paymob.settle', 'expense.delete', 'attachment.view'],
+        keys: ['finance', 'expenses', 'journal.reverse', 'bank.reconcile', 'paymob.settle', 'expense.delete', 'attachment.view', 'boutique.movements', 'boutique.invoiceMoney', 'boutique.holds', 'boutique.agreements'],
     },
 ];
 

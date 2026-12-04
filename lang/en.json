@@ -11912,5 +11912,7 @@
     "ليس لديك صلاحية على هذه العملية في البوتيكات.": "You don't have permission for this boutique operation.",
     "ليس لديك صلاحية ربط المنتجات بالبوتيك أو فكّها.": "You don't have permission to attach products to a boutique or detach them.",
     "مسترد جزئيًا": "Partly refunded",
-    "مسترد بالكامل": "Fully refunded"
+    "مسترد بالكامل": "Fully refunded",
+    "بوتيك «:name»: مبيعاتٌ من :month لم تُسوَّ بعد — أصدر كشف التسوية للشهر.": "Boutique “:name”: sales from :month have not been settled yet — issue the month's settlement sheet.",
+    "تسوية بوتيك": "Boutique settlement"
 }

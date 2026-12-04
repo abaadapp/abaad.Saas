@@ -82,6 +82,17 @@ final class BoutiqueHistory
             'boutique_returns' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n مرتجعًا أو مطالبة', ['n' => $n])],
             // ما استُلم منه عن مطالبة
             'boutique_return_recoveries' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n استلامًا عن مطالبة', ['n' => $n])],
+            // بنودُ فواتير العملاء التي له، وما رُدّ منها، وما عُلّق من أوراقه
+            'boutique_invoice_lines' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n بند مستحقّ في فواتير عملاء', ['n' => $n])],
+            'boutique_invoice_returns' => ['column' => 'boutique_invoice_line_id', 'by' => fn ($q, int $id) => $q->whereIn('boutique_invoice_line_id', DB::table('boutique_invoice_lines')->where('boutique_id', $id)->select('id')), 'scope' => $own, 'label' => fn (int $n) => __(':n مرتجع على بند في فاتورة عميل', ['n' => $n])],
+            'boutique_sheet_holds' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n مبلغًا معلّقًا من أوراقه', ['n' => $n])],
+            // سدادُ جزءٍ من ورقته — مفتاحُه الورقةُ لا البوتيك
+            'boutique_sheet_payments' => [
+                'column' => 'boutique_settlement_id',
+                'by' => fn ($q, int $id) => $q->whereIn('boutique_settlement_id', DB::table('boutique_settlements')->where('boutique_id', $id)->select('id')),
+                'scope' => $own,
+                'label' => fn (int $n) => __(':n سدادًا على أوراقه', ['n' => $n]),
+            ],
             // أثرُ تصحيحِ فاتورةٍ حصّةُ هذا البوتيكِ فيه (`order_edits.boutique_share`)
             'order_edits' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n أثر تصحيح فاتورة بحصّته', ['n' => $n])],
             // قيدٌ في الدفتر مصدرُه البوتيكُ نفسُه
@@ -121,7 +132,8 @@ final class BoutiqueHistory
         $why = [];
 
         foreach (self::checks($businessId) as $table => $check) {
-            $n = $check['scope'](DB::table($table)->where($check['column'], $id))->count();
+            $base = isset($check['by']) ? $check['by'](DB::table($table), $id) : DB::table($table)->where($check['column'], $id);
+            $n = $check['scope']($base)->count();
             if ($n > 0) {
                 $why[] = $check['label']($n);
             }

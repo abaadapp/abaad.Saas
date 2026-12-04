@@ -272,7 +272,8 @@ final class BoutiqueReturns
             return;
         }
 
-        $accrued = Boutiques::accrual($expense) !== null;
+        // وورقةٌ حملت مالَ فواتيرٍ قُيّد يومَ إصدارها مقيَّدةٌ أيضًا (`Boutiques::accrued`)
+        $accrued = Boutiques::accrued($expense);
 
         if (! $expense->isPaid() && (! $accrued || $amount <= self::payable($expense) + 0.0005)) {
             // ورقةٌ قديمةٌ لم تُسدَّد لا دَينَ لها في 2160: يُسدَّد صافيها ويدخل الأثرُ يومَ السداد
@@ -483,14 +484,15 @@ final class BoutiqueReturns
             $expense = $target->expense_id ? Expense::whereKey($target->expense_id)->lockForUpdate()->first() : null;
 
             if ((int) $target->business_id !== (int) $business->id || (int) $target->boutique_id !== (int) $boutique->id
-                || $expense === null || $expense->isPaid() || Boutiques::accrual($expense) === null) {
+                || $expense === null || $expense->isPaid() || ! Boutiques::accrued($expense)) {
                 throw new SettlementRefused(__('لا يُخصم إلّا من ورقةٍ لهذا البوتيك لم تُسدَّد وقُيّدت يومَ صدورها.'));
             }
 
             $claims = BoutiqueReturn::where('business_id', $business->id)->where('boutique_id', $boutique->id)
                 ->where('status', BoutiqueReturn::CLAIM)->orderBy('id')->lockForUpdate()->get();
 
-            $room = self::payable($expense);
+            // ولا يُخصم من معلَّقٍ لم يُراجَع
+            $room = BoutiqueHolds::payNow($expense);
             $total = 0.0;
 
             foreach ($claims as $claim) {

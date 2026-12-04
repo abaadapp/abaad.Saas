@@ -10,12 +10,15 @@ namespace App\Support;
  * بتحذيرٍ وتأكيدٍ وسجلّ. وهذا الصنفُ أسماءٌ وقراءةٌ تمرّ بذلك السجلّ لا غير.
  *
  * - `CASH_ROWS` (#276، القرار 15): سدادُ القطع واستردادُ الرصيد وقبضُ المطالبة صفوفٌ في «الحركات».
+ * - `INVOICE_DUES` (#271، القرارات 6 و7 و8): فاتورةُ العميل بلا طلب تُستحقّ لبوتيكات أصنافها يومَ صدورها.
  *
  * وما صدر وهو مُشعَل يبقى بما حُفظ له يومَها: القراءةُ تتبع المحفوظ لا المفتاحَ الساعة.
  */
 final class BoutiqueSwitches
 {
     public const CASH_ROWS = 'boutique_cash_rows';
+
+    public const INVOICE_DUES = 'boutique_invoice_dues';
 
     /** أمشغّلةٌ لهذا المتجر الآن؟ — والغائبُ وغيرُ المتاح والموقوفُ من المنصّة مطفأ */
     public static function on(int $businessId, string $key): bool

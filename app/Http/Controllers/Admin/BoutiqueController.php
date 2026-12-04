@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Admin;
 use App\Exceptions\SettlementRefused;
 use App\Http\Controllers\Controller;
 use App\Models\Boutique;
+use App\Models\BoutiqueInvoiceLine;
 use App\Models\BoutiqueReturn;
 use App\Models\BoutiqueSettlement;
+use App\Models\BoutiqueSheetHold;
 use App\Models\Business;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -14,6 +16,8 @@ use App\Models\Product;
 use App\Support\BoutiqueAccess;
 use App\Support\BoutiqueDues;
 use App\Support\BoutiqueHistory;
+use App\Support\BoutiqueHolds;
+use App\Support\BoutiqueInvoiceDues;
 use App\Support\BoutiqueMovements;
 use App\Support\BoutiqueReturns;
 use App\Support\BoutiqueSales;
@@ -201,6 +205,13 @@ class BoutiqueController extends Controller
             'canSeeSales' => $seesSales = BoutiqueSales::mayRead(auth()->user()),
             'boutiqueOptions' => $seesSales ? Boutique::where('business_id', $business->id)->orderBy('name')->orderBy('id')
                 ->get(['id', 'name'])->map(fn (Boutique $b) => ['value' => (int) $b->id, 'label' => (string) $b->name])->all() : [],
+            // تحصيلٌ أُلغي بعد صدور الورقة: ما عُلّق سدادُه وما سُدّد قبل تحصيله — انظر `BoutiqueHolds`
+            // ولا مفتاحَ في الصفحة لمتجرٍ لم يُكتب فيه معلّقٌ ولا سياسةَ تكتبه — كما في main
+            ...(BoutiqueHolds::reachable((int) $business->id) ? ['holds' => $seesMoney && (bool) $user?->may(\App\Support\Permissions::BOUTIQUE_HOLDS)
+                ? BoutiqueHolds::of((int) $business->id, (int) $boutique->id) : null] : []),
+            // وفواتيرُ العملاء لمتجرٍ يقرؤها وحده — فما سواه يرى نصوصَ main وشاشاتِه (`BoutiqueInvoiceDues::used`)
+            // ومالُ البوتيك من الفواتير: سياستُه استُعملت، ولقارئه فعلُه باسمه — وإلّا فالصفحةُ كما في main
+            ...(BoutiqueInvoiceDues::used((int) $business->id) ? ['invoice_dues' => (bool) $user?->may(\App\Support\Permissions::BOUTIQUE_INVOICE_MONEY)] : []),
             // مرتجعاتٌ بعد الورقة وما ينتظر منها — انظر `BoutiqueReturns`
             'returns' => $seesMoney ? $this->returnsOf((int) $business->id, $boutique) : null,
             'period' => $period,
@@ -332,6 +343,22 @@ class BoutiqueController extends Controller
         ]);
     }
 
+    /** فاتورةُ عميلٍ بلا طلب، بما لبوتيكاتها فيها — بالحارس نفسِه */
+    public function salesInvoice(int $invoice)
+    {
+        $business = $this->salesShop();
+        // فعلُها يُسأل أوّلًا على مساره (`may:`، ٤٠٣) — ثمّ سياستُها: مستحقُّ بنود الفاتورة (#271)، وإلّا فلا وجودَ لها (٤٠٤)
+        abort_unless(BoutiqueInvoiceDues::used((int) $business->id), 404);
+        $canOpen = (bool) auth()->user()?->allows('orders');
+        $data = BoutiqueSales::customerInvoice((int) $business->id, $invoice, $canOpen);
+        abort_if($data === null, 404);
+
+        return response()->json($data + [
+            'can_open' => $canOpen,
+            'url' => $canOpen ? route('admin.customerInvoices.show', $data['order']['id']) : null,
+        ]);
+    }
+
     /* ═══════════ الإنشاء والتعديل ═══════════ */
 
     public function store(Request $request)
@@ -410,6 +437,12 @@ class BoutiqueController extends Controller
         $this->may('manage');
         $this->shop();
         $boutique = $this->find($id);
+
+        // وما له في فواتير عملاء صدرت: بانتظار التحصيل، أو اكتمل ولم تحمله ورقة
+        if (BoutiqueInvoiceDues::awaiting((int) $boutique->business_id, (int) $boutique->id)->exists()
+            || BoutiqueInvoiceDues::ready((int) $boutique->business_id, (int) $boutique->id, null)->exists()) {
+            return back()->withErrors(['boutique' => __('له مستحقٌّ في فواتير عملاء لم تُسوَّ بعد — سوِّه قبل حذفه.')]);
+        }
 
         $refusal = BoutiqueHistory::destroy($boutique);
 
@@ -513,6 +546,67 @@ class BoutiqueController extends Controller
         return back()->with('toast', ['msg' => __('حُسم المرتجع'), 'type' => 'success']);
     }
 
+    /* ═══════════ تحصيلٌ أُلغي بعد الورقة — `BoutiqueHolds` ═══════════ */
+
+    private function hold(Business $business, Boutique $boutique, int $hold): BoutiqueSheetHold
+    {
+        // فعلُه يُسأل أوّلًا على مساره (`may:`، ٤٠٣) — ثمّ سياستُه: لا وجودَ له لمتجرٍ لم يُكتب فيه معلّق (٤٠٤)
+        abort_unless(BoutiqueHolds::reachable((int) $business->id), 404);
+
+        return BoutiqueSheetHold::where('business_id', $business->id)->where('boutique_id', $boutique->id)->findOrFail($hold);
+    }
+
+    /** يُفرج عن معلَّقٍ بسببٍ مكتوب — بإذن السداد: يُطلق مالًا لم يُقبض ثمنُه */
+    public function releaseHold(Request $request, int $id, int $hold)
+    {
+        $this->money('pay');
+        $business = $this->shop();
+        $row = $this->hold($business, $this->find($id), $hold);
+        $data = $request->validate(['why' => ['required', 'string', 'min:3', 'max:255']]);
+
+        try {
+            BoutiqueHolds::release($row, $data['why']);
+        } catch (SettlementRefused $e) {
+            return back()->withErrors(['holds' => $e->getMessage()]);
+        }
+
+        return back()->with('toast', ['msg' => __('أُفرج عن المعلّق — يُسدَّد الآن'), 'type' => 'success']);
+    }
+
+    /** «سُدّد قبل تحصيله» رُوجع — لا قيدَ ولا سداد */
+    public function reviewHold(Request $request, int $id, int $hold)
+    {
+        $this->money();
+        $business = $this->shop();
+        $row = $this->hold($business, $this->find($id), $hold);
+        $data = $request->validate(['why' => ['required', 'string', 'min:3', 'max:255']]);
+
+        try {
+            BoutiqueHolds::review($row, $data['why']);
+        } catch (SettlementRefused $e) {
+            return back()->withErrors(['holds' => $e->getMessage()]);
+        }
+
+        return back()->with('toast', ['msg' => __('حُفظت المراجعة'), 'type' => 'success']);
+    }
+
+    /** يُسدَّد ما سُدّدت الورقةُ دونه بعد أن فُكّ تعليقُه */
+    public function payHold(Request $request, int $id, int $hold)
+    {
+        $this->money('pay');
+        $business = $this->shop();
+        $row = $this->hold($business, $this->find($id), $hold);
+        $data = $request->validate(['method' => ['required', 'string', \Illuminate\Validation\Rule::in(self::METHODS)]]);
+
+        try {
+            $amount = BoutiqueHolds::pay($row, $data['method']);
+        } catch (SettlementRefused $e) {
+            return back()->withErrors(['holds' => $e->getMessage()]);
+        }
+
+        return back()->with('toast', ['msg' => __('سُدّد المعلّق :amount', ['amount' => number_format($amount, 3)]), 'type' => 'success']);
+    }
+
     /** استلامٌ من البوتيك بمستندٍ ومرجع — يُطفئ مطالباتِه الأقدمَ أوّلًا */
     public function returnReceipt(Request $request, int $id)
     {
@@ -567,8 +661,8 @@ class BoutiqueController extends Controller
         // أوراقٌ لم تُسدَّد قُيّدت يومَ صدورها — منها وحدها يُخصم
         $targets = BoutiqueSettlement::where('business_id', $businessId)->where('boutique_id', $boutique->id)
             ->where('kind', BoutiqueSettlement::SETTLEMENT)->whereNotNull('expense_id')->with('expense')->latest('id')->limit(24)->get()
-            ->filter(fn (BoutiqueSettlement $s) => $s->expense && ! $s->expense->isPaid() && Boutiques::accrual($s->expense) !== null)
-            ->map(fn (BoutiqueSettlement $s) => ['id' => $s->id, 'number' => $s->number, 'payable' => BoutiqueReturns::payable($s->expense)])
+            ->filter(fn (BoutiqueSettlement $s) => $s->expense && ! $s->expense->isPaid() && Boutiques::accrued($s->expense))
+            ->map(fn (BoutiqueSettlement $s) => ['id' => $s->id, 'number' => $s->number, 'payable' => BoutiqueHolds::payNow($s->expense)])
             ->values()->all();
 
         return [
@@ -790,7 +884,36 @@ class BoutiqueController extends Controller
             ->selectRaw('order_items.boutique_id, COALESCE(SUM(order_items.total), 0) as gross')
             ->groupBy('order_items.boutique_id')
             ->pluck('gross', 'boutique_id')
-            ->map(fn ($v) => (float) $v)->all();
+            ->map(fn ($v) => (float) $v)
+            ->pipe(fn ($sold) => $this->withInvoices($sold->all(), $businessId, $period, $pendingOnly));
+    }
+
+    /**
+     * وما اكتمل تحصيلُه في الشهر من فواتير العملاء — بما بقي منه، وما رُدّ بعد ورقته خارجٌ كبنود الطلبات.
+     *
+     * @param  array<int, float>  $sold
+     * @return array<int, float>
+     */
+    private function withInvoices(array $sold, int $businessId, string $period, bool $pendingOnly): array
+    {
+        $add = function ($rows) use (&$sold) {
+            foreach ($rows as $id => $gross) {
+                $sold[(int) $id] = round(($sold[(int) $id] ?? 0.0) + (float) $gross, 3);
+            }
+        };
+
+        $add(BoutiqueInvoiceDues::ready($businessId, null, $period)->toBase()
+            ->selectRaw('boutique_invoice_lines.boutique_id, SUM(boutique_invoice_lines.gross - returned_gross) as gross')
+            ->groupBy('boutique_invoice_lines.boutique_id')->pluck('gross', 'boutique_id'));
+
+        if (! $pendingOnly) {
+            $from = Carbon::createFromFormat('Y-m-d', $period.'-01')->startOfMonth();
+            $add(BoutiqueInvoiceLine::where('business_id', $businessId)->whereNotNull('boutique_settlement_id')
+                ->whereBetween('collected_at', [$from, (clone $from)->endOfMonth()])
+                ->groupBy('boutique_id')->selectRaw('boutique_id, SUM(gross - returned_gross) as gross')->pluck('gross', 'boutique_id'));
+        }
+
+        return $sold;
     }
 
     /**

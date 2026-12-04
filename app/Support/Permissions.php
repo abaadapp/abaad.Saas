@@ -161,6 +161,14 @@ class Permissions
      */
     public const CUSTOMER_POINTS_ADJUST = 'customerPoints.adjust';
 
+    /**
+     * تشغيلُ سياسةٍ محاسبيّةٍ جديدة لهذا المتجر أو إطفاؤها (`AccountingPolicies`) — الموجز T.
+     *
+     * قرارٌ يغيّر كيف تُحسب أموالُ المتجر من لحظته: لصاحب النشاط وحده بدوره، ولغيره
+     * باسمه بقرارٍ صريح. لا يرثه قسمٌ («الإعدادات» ولا غيرها)، ولا يُكتب في دورٍ آخر.
+     */
+    public const ACCOUNTING_POLICY_TOGGLE = 'accountingPolicy.toggle';
+
     /** تسجيلُ تحصيل — مالٌ يدخل، وهو فعلٌ غيرُ الإصدار */
     public const CUSTOMER_PAYMENT_CREATE = 'customerPayment.create';
 
@@ -361,6 +369,22 @@ class Permissions
     ];
 
     /**
+     * عرضُ «الطلبات والفواتير غير المحصّلة» — قائمةٌ تُقرأ ولا تكتب.
+     *
+     * ═══ ولمَ فعلٌ وقسمُ «المالية» يفتح الذمم ═══
+     *
+     * القائمةُ تسمّي العميلَ والمبلغَ والعمرَ والمصدرَ صفًّا صفًّا — ومن فُتحت
+     * له «المالية» ليقرأ رصيدَ البنك لم يُفتح له بذلك من يدين للمتجر وبكم.
+     * فهي لصاحب النشاط بدوره (`isOwner`)، ولا تُورَث بقسمٍ ولا بدور: ليست في
+     * `INHERITED_FROM_SECTIONS` ولا في `LEGACY_SECTION_ACTIONS`، ولا تمنحها
+     * هجرة. ومن أرادها صاحبُ النشاط أعطاه إيّاها بالاسم من «صلاحيات الموظفين».
+     *
+     * والبابُ يسأل «المالية» أوّلًا كأخواتها، ثمّ الفعل. والعرضُ لا يفتح غيرَه:
+     * التحصيلُ والتعديلُ والإلغاءُ أفعالُها كما كانت (`UncollectedList::actionsFor`).
+     */
+    public const RECEIVABLES_UNCOLLECTED_VIEW = 'receivables.uncollected.view';
+
+    /**
      * نسخةُ مفردات الأفعال — تُكتب على الموظّف حين تُحفظ صلاحياتُه (`users.permissions_known`).
      *
      * بصيغة «سنة-شهر» فتُقارَن نصًّا. وفعلٌ يُسمّى غدًا لعمليّةٍ قائمة يحمل نسخةً أحدث
@@ -532,6 +556,7 @@ class Permissions
         self::CUSTOMER_INVOICE_CANCEL => 'إلغاء فاتورة عميل صادرة',
         self::CUSTOMER_CREDIT_NOTE => 'إصدار إشعار دائن',
         self::CUSTOMER_POINTS_ADJUST => 'تصحيح رصيد نقاط العميل',
+        self::ACCOUNTING_POLICY_TOGGLE => 'تشغيل السياسات المحاسبية الجديدة وإطفاؤها',
         self::CUSTOMER_PAYMENT_CREATE => 'تسجيل تحصيل من عميل',
         self::CUSTOMER_PAYMENT_CANCEL => 'إلغاء تحصيل عميل',
         self::PAYMENT_LINK_CREATE => 'إنشاء روابط الدفع',
@@ -560,6 +585,7 @@ class Permissions
         self::BOUTIQUE_SETTLE => 'إصدار ورقة تسوية البوتيك',
         self::BOUTIQUE_PAY => 'سداد مستحقات البوتيك',
         self::BOUTIQUE_RETURNS => 'تحديد من يتحمّل مرتجع البوتيك',
+        self::RECEIVABLES_UNCOLLECTED_VIEW => 'عرض الطلبات والفواتير غير المحصّلة',
     ];
 
     /**
@@ -662,6 +688,8 @@ class Permissions
         self::CUSTOMER_CREDIT_NOTE => ['admin', 'manager', 'accountant'],
         // وتصحيحُ رصيد النقاط للمالك وحده بدوره — وغيرُه يُمنحه باسمه
         self::CUSTOMER_POINTS_ADJUST => ['admin'],
+        // وتشغيلُ السياسات المحاسبية الجديدة للمالك وحده بدوره — وغيرُه يُمنحه باسمه (`AccountingPolicies`)
+        self::ACCOUNTING_POLICY_TOGGLE => ['admin'],
         self::CUSTOMER_INVOICE_CANCEL => ['admin', 'manager'],
         self::PAYROLL_VIEW => ['admin', 'manager', 'accountant'],
         self::PAYROLL_APPROVE => ['admin', 'manager'],
@@ -703,6 +731,8 @@ class Permissions
         self::BOUTIQUE_SETTLE => ['admin'],
         self::BOUTIQUE_PAY => ['admin'],
         self::BOUTIQUE_RETURNS => ['admin'],
+        // ولصاحب النشاط وحده بدوره — ولا يرثه أحدٌ بقسمٍ ولا بوظيفة (انظر `RECEIVABLES_UNCOLLECTED_VIEW`)
+        self::RECEIVABLES_UNCOLLECTED_VIEW => ['admin'],
     ];
 
     /**
@@ -1020,6 +1050,7 @@ class Permissions
      * عرضٌ لا قاعدة: لا يمنح ولا يمنع شيئًا.
      */
     public const ACTION_HINTS = [
+        self::ACCOUNTING_POLICY_TOGGLE => 'تشغيل سياسةٍ محاسبيةٍ جديدة لهذا المتجر أو إطفاؤها من «الإعدادات ← السياسات المحاسبية»، بعد قراءة تحذيرها وتأكيده: تسري على ما يصدر من لحظتها، ولا تمسّ ما صدر قبلها. لصاحب النشاط وحده، ولا يُمنح بقسم «الإعدادات» ولا بالدور.',
         self::CUSTOMER_PAYMENT_CREATE => 'تسجيل مالٍ قُبض فعلًا من العميل (نقدًا أو ببطاقة أو تحويل أو شيك). غيرُ «إنشاء روابط الدفع».',
         self::BUSINESS_EXPORT => 'تنزيل النسخة الاحتياطية الكاملة وأرشيف الشهر والأسبوع: فيها كلّ الفروع والرواتب وأسعار الشراء والعملاء والدفتر. لصاحب النشاط وحده، ولا يُمنح بقسم «الإعدادات» ولا بالدور.',
         self::CUSTOMER_PAYMENT_CANCEL => 'إلغاء سند قبض مسجَّل بسببٍ يُكتب، وتسجيل ارتداد الشيك: يُعكس قيدُه ويعود الدَّين على العميل. لا يُمنح بقسم «المالية» ولا بتسجيل التحصيل.',
@@ -1045,6 +1076,7 @@ class Permissions
         self::BOUTIQUE_SETTLE => 'إصدار ورقة تسوية لشهر: تُقيَّد مستحقًّا على المتجر. يحتاج معه «عرض مستحقات البوتيك وكشوفه».',
         self::BOUTIQUE_PAY => 'سداد ورقة البوتيك أو مستحقّ قطعه، واسترداد رصيده، واستلام المطالبة منه وخصمها من ورقة لاحقة. يحتاج معه «عرض مستحقات البوتيك وكشوفه».',
         self::BOUTIQUE_RETURNS => 'تقرير من يتحمّل مرتجعًا بعد ورقته: البوتيك أو المتجر. يحرّك المستحق أو المطالبة. يحتاج معه «عرض مستحقات البوتيك وكشوفه».',
+        self::RECEIVABLES_UNCOLLECTED_VIEW => 'قائمة للقراءة فقط بكل طلب وفاتورة لم يُحصَّلا كاملًا: الإجمالي والمدفوع والمتبقي وحالة التحصيل والمصدر. لا تحصّل ولا تعدّل ولا تلغي، فتلك صلاحيات منفصلة. يحتاج معها قسم «المالية»، ولا تُمنح بالقسم ولا بالوظيفة.',
     ];
 
     /** @return array<string, string> */

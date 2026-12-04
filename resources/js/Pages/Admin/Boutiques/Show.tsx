@@ -155,7 +155,7 @@ export default function BoutiqueShow() {
                     aria-label={t('الشهر')}
                     className="w-56"
                 />
-                {!boutique.active && <Badge variant="neutral">{t('غير نشط')}</Badge>}
+                {!boutique.active && <Badge variant="neutral" data-testid="archived-boutique">{t('مؤرشف')}</Badge>}
             </div>}
 
             {statement && <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">

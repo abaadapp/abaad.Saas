@@ -181,6 +181,8 @@ export interface SharedProps {
          * أركانَه لبوتيكات). ويفتحها مديرُ المنصّة لمن طلبها.
          */
         hosted?: string[];
+        /** البوتيكاتُ المؤرشَفة — لشارة «مؤرشف» في شاشات التاجر (`BoutiqueHistory::archived`)؛ null لمتجرٍ لا يؤويها */
+        archivedBoutiques?: { ids: number[]; names: string[] } | null;
         /** رابط موقع التاجر المُطبَّع — null حين لم يُضبط بعد */
         website: string | null;
         branchId: number | null;

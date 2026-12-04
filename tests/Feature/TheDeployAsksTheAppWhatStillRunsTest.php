@@ -35,6 +35,9 @@ class TheDeployAsksTheAppWhatStillRunsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // ساعةٌ واحدة ثابتة: ما يُزرع («بدأ قبل 75 ثانية») وما يُسأل عنه يُحسبان على اللحظة نفسها —
+        // وإلّا مرّت ثانيةٌ بينهما تحت الحمل فقرأ الاختبارُ 76 (السببُ الجذريّ، لا تسامحٌ في الرقم)
+        $this->freezeTime();
         config(['queue.default' => 'database', 'queue.connections.database.retry_after' => 90]);
         // عمليّاتُ الخادم مزروعة: عاملٌ حيٌّ منذ ساعة، ولا مهمّةَ مجدولةً تجري
         DeployState::fakeProcesses([$this->worker(11, 3600)]);
@@ -52,7 +55,7 @@ class TheDeployAsksTheAppWhatStillRunsTest extends TestCase
     /** عمليّةُ عاملٍ كما تقرؤها DeployState من /proc */
     private function worker(int $pid, int $startedSecondsAgo): array
     {
-        return ['pid' => $pid, 'started' => time() - $startedSecondsAgo, 'argv' => ['/usr/bin/php', '/var/www/abaad/artisan', 'queue:work', '--queue=whatsapp,default']];
+        return ['pid' => $pid, 'started' => now()->getTimestamp() - $startedSecondsAgo, 'argv' => ['/usr/bin/php', '/var/www/abaad/artisan', 'queue:work', '--queue=whatsapp,default']];
     }
 
     /** مهمّةٌ في الطابور كما يكتبها Laravel — بحمولةٍ فيها ما لا يُطبع، ومهلتُها إن أعلنتها */
@@ -63,9 +66,9 @@ class TheDeployAsksTheAppWhatStillRunsTest extends TestCase
             'payload' => json_encode(['displayName' => $name, 'job' => 'Illuminate\\Queue\\CallQueuedHandler@call', 'timeout' => $timeout,
                 'data' => ['command' => 'O:28:"App\\Jobs\\SendWhatsAppMessage":1:{s:5:"phone";s:11:"96899112233";s:4:"text";s:9:"سرّ الزبون";}']]),
             'attempts' => $reservedSecondsAgo === null ? 0 : 1,
-            'reserved_at' => $reservedSecondsAgo === null ? null : time() - $reservedSecondsAgo,
-            'available_at' => time(),
-            'created_at' => time(),
+            'reserved_at' => $reservedSecondsAgo === null ? null : now()->getTimestamp() - $reservedSecondsAgo,
+            'available_at' => now()->getTimestamp(),
+            'created_at' => now()->getTimestamp(),
         ]);
     }
 
@@ -226,12 +229,12 @@ class TheDeployAsksTheAppWhatStillRunsTest extends TestCase
     {
         DeployState::fakeProcesses([
             $this->worker(11, 3600),
-            ['pid' => 201, 'started' => time() - 75, 'argv' => ['/usr/bin/php8.4', 'artisan', 'backup:run']],
-            ['pid' => 202, 'started' => time() - 3, 'argv' => ['php', 'artisan', 'schedule:run']],
+            ['pid' => 201, 'started' => now()->getTimestamp() - 75, 'argv' => ['/usr/bin/php8.4', 'artisan', 'backup:run']],
+            ['pid' => 202, 'started' => now()->getTimestamp() - 3, 'argv' => ['php', 'artisan', 'schedule:run']],
             // ليست مهامَّ مجدولة: جلسةُ tinker، وهذا السؤالُ نفسُه، وعمليّةٌ ليست artisan
-            ['pid' => 203, 'started' => time() - 900, 'argv' => ['php', 'artisan', 'tinker']],
-            ['pid' => getmypid(), 'started' => time(), 'argv' => ['php', 'artisan', 'abaad:deploy-state']],
-            ['pid' => 204, 'started' => time() - 10, 'argv' => ['php-fpm: pool www']],
+            ['pid' => 203, 'started' => now()->getTimestamp() - 900, 'argv' => ['php', 'artisan', 'tinker']],
+            ['pid' => getmypid(), 'started' => now()->getTimestamp(), 'argv' => ['php', 'artisan', 'abaad:deploy-state']],
+            ['pid' => 204, 'started' => now()->getTimestamp() - 10, 'argv' => ['php-fpm: pool www']],
         ]);
 
         [$rc, $out] = $this->ask();

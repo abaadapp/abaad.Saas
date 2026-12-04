@@ -9,6 +9,7 @@ use App\Models\Business;
 use App\Models\ImportBatch;
 use App\Models\Product;
 use App\Support\Activity;
+use App\Support\BoutiqueHistory;
 use App\Support\Demo;
 use App\Support\Lists\ProductsList;
 use App\Support\Pagination;
@@ -58,9 +59,15 @@ class ProductController extends Controller
      * ومن لا يُؤوي بوتيكاتٍ لا يُقبل منه الحقلُ أصلًا: `Rule::in([])` تردّ
      * كلَّ قيمة، فلا يُسند صنفٌ إلى بوتيكٍ في متجرٍ أُطفئ عنده البابُ.
      */
-    private function boutiqueRule(): array
+    /** `$keep` بوتيكُ الصنف اليوم — حفظُه بلا تغييرٍ ليس ربطًا جديدًا ببوتيكٍ مؤرشَف (`BoutiqueHistory::newLinkRefusal`) */
+    private function boutiqueRule(?int $keep = null): array
     {
-        return ['nullable', 'integer', Rule::exists('boutiques', 'id')->where('business_id', $this->bid())];
+        return ['nullable', 'integer', Rule::exists('boutiques', 'id')->where('business_id', $this->bid()),
+            function (string $attribute, mixed $value, \Closure $fail) use ($keep): void {
+                if ($why = BoutiqueHistory::newLinkRefusal($this->bid(), $value, $keep)) {
+                    $fail($why);
+                }
+            }];
     }
 
     /**
@@ -419,6 +426,8 @@ class ProductController extends Controller
 
         try {
             $product = \DB::transaction(function () use ($data, $paths, $composition) {
+                // وبوتيكُه يُمسك قبل الكتابة: حُذف لحظتَها رُفض الحفظُ برسالته لا بصفحة خطأ (`BoutiqueHistory::holdForLink`)
+                BoutiqueHistory::holdForLink($this->bid(), $data['boutique_id'] ?? null, 'boutique_id');
                 $product = Product::create(['image' => $paths[0] ?? null] + $data);
                 // إسناد الكمية الافتتاحية إلى الفرع الحالي/الأول ليبقى مجموع الفروع = كمية المنتج
                 BranchStock::adjust($this->bid(), $this->defaultBranchId(), $product->id, (int) ($data['quantity'] ?? 0));
@@ -493,7 +502,7 @@ class ProductController extends Controller
              * الإنشاء ويُنسى في التعديل يُسند صنفًا إلى بوتيكِ متجرٍ آخر
              * بتبديل رقمٍ في الطلب.
              */
-            'boutique_id' => $this->boutiqueRule(),
+            'boutique_id' => $this->boutiqueRule($product->boutique_id === null ? null : (int) $product->boutique_id),
             /*
              * الرمز والباركود فريدان داخل المتجر.
              *
@@ -587,6 +596,8 @@ class ProductController extends Controller
         // والقفل نفسه هنا: النموذج يكتب كميةً مطلقة، وفارقُها يذهب إلى الفرع
         \DB::transaction(function () use ($product, $data) {
             $locked = Product::where('business_id', $this->bid())->lockForUpdate()->findOrFail($product->id);
+            // وبوتيكُه بعد رفّه وقبل الكتابة — ما بقي بوتيكَه لا يُسأل عن أرشفته (`BoutiqueHistory::holdForLink`)
+            BoutiqueHistory::holdForLink($this->bid(), $data['boutique_id'] ?? null, 'boutique_id', $locked->boutique_id === null ? null : (int) $locked->boutique_id);
             $oldQty = (int) $locked->quantity;
             /*
              * ومن فُكّ ربطُه تبقى كميّتُه كما هي ولا تُحرَّك.

@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Support\CrmWebsiteInquiries;
 use App\Support\CrmWhatsApp;
 use App\Models\PosPeripheral;
+use App\Support\BoutiqueHistory;
 use App\Support\Boutiques;
 use App\Support\CustomerInvoicePreparations;
 use App\Support\Demo;
@@ -129,6 +130,8 @@ class HandleInertiaRequests extends Middleware
                     // وصندوقُ المحادثات — لكلّ متجرٍ يملك واتساب، ويُرى بصلاحية الموظّف (`WhatsAppInbox::available`)
                     WhatsAppInbox::available($user->business) ? 'whatsapp_inbox' : null,
                 ])),
+                // البوتيكاتُ المؤرشَفة — لشارة «مؤرشف» في شاشات التاجر (`BoutiqueHistory::archived`)، ولا شيءَ لمتجرٍ لا يؤويها
+                'archivedBoutiques' => Boutiques::holds($user->business) ? BoutiqueHistory::archived((int) $user->business_id) : null,
                 // رابط موقع التاجر — يستعمله زرّ «الموقع الإلكتروني» في الهيدر،
                 // فصار مشتركًا لا خاصًّا باللوحة. null حين لم يُضبط بعد.
                 'website' => Demo::websiteUrl(),

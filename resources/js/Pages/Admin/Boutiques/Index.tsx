@@ -123,7 +123,8 @@ export default function BoutiquesIndex() {
             header: 'الحالة',
             cell: (b) =>
                 !b.active ? (
-                    <Badge variant="neutral">{t('غير نشط')}</Badge>
+                    // مؤرشفٌ لا يُخفي شيئًا: مالُه وسجلُّه كما هما (`BoutiqueHistory`)
+                    <Badge variant="neutral" data-testid="archived-boutique">{t('مؤرشف')}</Badge>
                 ) : (b.pending ?? 0) > 0 ? (
                     /*
                         والانتظارُ يتقدّم الإصدار.

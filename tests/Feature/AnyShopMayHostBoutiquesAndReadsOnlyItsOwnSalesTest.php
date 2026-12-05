@@ -255,7 +255,7 @@ class AnyShopMayHostBoutiquesAndReadsOnlyItsOwnSalesTest extends TestCase
             'role' => 'sales', 'status' => 'نشط', 'permissions' => $permissions,
         ]);
         $plain = $staff('plain', ['dashboard', 'products']);
-        // صاحبُ بوتيكٍ أُعطي حسابًا لإدخال أصنافه: موظفٌ كغيره، لا صلاحيةَ له بملكيّته
+        // موظّفُ المتجر الذي يُدخل أصنافَ بوتيكٍ: موظفٌ كغيره، لا صلاحيةَ له بملكيّة البوتيك
         $boutiqueOwner = $staff('noor', ['dashboard', 'products']);
         $trusted = $staff('trusted', ['dashboard', 'products', 'expenses']);
 

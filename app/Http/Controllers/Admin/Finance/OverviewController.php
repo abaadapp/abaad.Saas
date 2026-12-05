@@ -11,6 +11,8 @@ use App\Models\PayrollRun;
 use App\Models\SupplierInvoice;
 use App\Models\Transaction;
 use App\Support\Bank;
+use App\Support\BoutiqueHolds;
+use App\Support\BoutiqueInvoiceDues;
 use App\Support\BoutiqueReturns;
 use App\Support\Demo;
 use App\Support\Ledger;
@@ -246,6 +248,17 @@ class OverviewController extends Controller
                 'amount' => round((float) $r->lines->where('paid', false)->sum('net'), 3),
                 'employees' => $r->lines->where('paid', false)->count(),
             ])->filter(fn ($r) => $r['amount'] > 0)->values()->all(),
+            // وما سُدّدت أوراقُه دونه لأنّ تحصيلَه أُلغي: دَينٌ في 2160 لا مصروفَ له — يُقال بصفّه (`BoutiqueHolds`)
+            ...(BoutiqueHolds::reachable($bid) || BoutiqueInvoiceDues::used($bid) ? ['holds' => BoutiqueHolds::dues($bid)] : []),
+            /*
+             * وما قُيّد للبوتيكات مع فواتير العملاء ولم تحمله ورقةٌ بعد: دَينٌ في 2160 لا يُسدَّد من هنا
+             * ولا يُجمع في «عليك الآن» — يُقال ليُقابَل رصيدُ الحساب بما في هذه الشاشة.
+             */
+            // ولمتجرٍ لم يقرأ مستحقَّ الفواتير ولا معلّقَه قطّ: صفحةُ main حرفًا، بلا مفتاحٍ فارغ
+            ...(BoutiqueInvoiceDues::used($bid) ? ['boutiqueAccrued' => [
+                'awaiting' => BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::accruedOpen($bid)->whereNull('boutique_invoice_lines.collected_at'))['net'],
+                'ready' => BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::accruedOpen($bid)->whereNotNull('boutique_invoice_lines.collected_at'))['net'],
+            ]] : []),
             'totals' => $this->dueTotals($bid),
         ]);
     }
@@ -277,7 +290,8 @@ class OverviewController extends Controller
     private function dueTotals(int $bid): array
     {
         $expenses = round((float) Expense::where('business_id', $bid)->unpaid()->sum('amount')
-            - array_sum(BoutiqueReturns::unpaidReductions($bid)), 3);
+            - array_sum(BoutiqueReturns::unpaidReductions($bid))
+            + collect(BoutiqueHolds::dues($bid))->sum('amount'), 3);
 
         $invoices = round((float) SupplierInvoice::where('business_id', $bid)
             ->owed()->whereColumn('paid', '<', 'total')

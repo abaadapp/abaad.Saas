@@ -11,9 +11,11 @@ use App\Models\PrintJob;
 use App\Models\Order;
 use App\Support\Activity;
 use App\Support\CustomArrangement;
+use App\Support\CollectOnDelivery;
 use App\Support\CustomerInvoicePreparations;
 use App\Support\DeliveryPaper;
 use App\Support\Demo;
+use App\Support\OrderPaymentState;
 use App\Support\FlowerOrder;
 use App\Support\OrderStatus;
 use App\Support\OrderTransition;
@@ -194,6 +196,8 @@ class PreparationController extends Controller
         $mayCancel = (bool) auth()->user()?->may(Permissions::PREPARATION_CANCEL);
         // ومفتاحُ سند الشريط يُقرأ مرّةً للوحة كلّها — لا مرّةً لكلّ بطاقة
         $thermal = DeliveryPaper::thermalOn($this->bid());
+        // وحالُ السداد من تحصيلاتها دفعةً واحدة — لا «غير مدفوع» عن طلبٍ قُبضت فاتورتُه (`OrderPaymentState`)
+        $paid = OrderPaymentState::forOrders($this->bid(), $orders->pluck('id')->all());
 
         /*
          * ═══ وفواتيرُ العملاء المسدَّدة بين الطلبات — بموعدها ═══
@@ -204,7 +208,7 @@ class PreparationController extends Controller
          */
         $cards = [];
         foreach ($orders as $o) {
-            $cards[$place['o'.$o->id]] = $this->card($o, $checks[$o->id] ?? [], $mayCancel, $thermal);
+            $cards[$place['o'.$o->id]] = $this->card($o, $checks[$o->id] ?? [], $mayCancel, $thermal, $paid[$o->id] ?? null);
         }
         foreach ($taskIds === [] ? [] : $this->invoiceCards($taskIds) as $id => $card) {
             $cards[$place['t'.$id]] = $card;
@@ -220,6 +224,8 @@ class PreparationController extends Controller
 
         return Inertia::render('Admin/Preparation/Index', [
             'orders' => $cards,
+            // ووسائلُ «قبض عند التسليم» مرّةً للوحة — لا لكلّ بطاقة، ولا إن لم تُعرض بطاقةٌ بها
+            'collectOptions' => collect($cards)->contains(fn ($c) => ! empty($c['collect_on_delivery'])) ? CollectOnDelivery::options($this->bid()) : null,
             'filters' => [
                 'when' => $filter,
                 'type' => $type,
@@ -493,8 +499,10 @@ class PreparationController extends Controller
      * وسعرُ كلّ بند (قرارُ المالك 2026-10-02). والتكلفةُ والربحُ لا يُرسلان:
      * ما يدفعه الزبون يُقال له، وما اشتراه المتجر به لا يُقال لأحد هنا.
      */
-    private function card(Order $o, array $checks = [], bool $mayCancel = false, bool $thermal = false): array
+    private function card(Order $o, array $checks = [], bool $mayCancel = false, bool $thermal = false, ?array $paid = null): array
     {
+        $paid ??= OrderPaymentState::of($o);
+
         return [
             // المفتاحُ مصنَّفًا — طلبٌ أم فاتورةُ عميل — فلا يتصادم رقمان على اللوحة
             'key' => 'order:'.$o->number,
@@ -513,6 +521,14 @@ class PreparationController extends Controller
             // ما يُحصَّل عند التسليم: الإجماليُّ وحالُ الدفع ووسيلتُه
             'total' => round((float) $o->total, 3),
             'payment_status' => $o->payment_status,
+            /*
+             * اسمُ حالِ السداد على الشارة من تحصيلاتها (`OrderPaymentState`). الحقلُ فوقه يُكتب
+             * يومَ البيع ولا يتغيّر: طلبُ الدفع عند الاستلام يبقى فيه «غير مدفوع» بعد أن
+             * قُبضت فاتورتُه كلُّها، فكانت البطاقةُ تُوحي للمندوب أن يحصّل مالًا دُفع.
+             */
+            'pay_state' => $paid,
+            // و«قبض عند التسليم» لطلبٍ آجلٍ بقي عليه شيء — والوسائلُ للوحة كلِّها (`collectOptions`)
+            'collect_on_delivery' => CollectOnDelivery::offer($o, $paid, auth()->user()),
             'payment_method' => $o->payment_method,
             'fulfillment' => $o->fulfillment_type,
             'scheduled_for' => optional($o->scheduled_for)->format('Y-m-d H:i'),

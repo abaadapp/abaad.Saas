@@ -27,6 +27,20 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
     { id: 'overview', title: 'لوحة التحكم والتقارير', keys: ['dashboard', 'reports'] },
     { id: 'customers', title: 'العملاء', keys: ['customers', 'credit.override', 'customer.block_override', 'customerPoints.adjust'] },
     { id: 'stock', title: 'المنتجات والمخزون', keys: ['products', 'inventory', 'stock.adjust', 'stock.count'] },
+    {
+        id: 'boutiques',
+        title: 'البوتيكات',
+        keys: [
+            'boutique.view',
+            'boutique.manage',
+            'boutique.terms',
+            'boutique.products',
+            'boutique.dues',
+            'boutique.settle',
+            'boutique.pay',
+            'boutique.returns',
+        ],
+    },
     { id: 'sales', title: 'المبيعات ونقطة البيع', keys: ['orders', 'pos', 'order.edit', 'pos.movement'] },
     {
         id: 'invoices',
@@ -39,6 +53,7 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
             'customerPayment.create',
             'customerPayment.cancel',
             'paymentLink.create',
+            'receivables.uncollected.view',
         ],
     },
     {
@@ -71,7 +86,7 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
         title: 'التسويق والموقع الإلكتروني',
         keys: ['marketing', 'website', 'website.configure', 'order.websiteNotify'],
     },
-    { id: 'settings', title: 'الإعدادات والتطبيقات التكاملية', keys: ['settings', 'integrations', 'books.close', 'business.export'] },
+    { id: 'settings', title: 'الإعدادات والتطبيقات التكاملية', keys: ['settings', 'integrations', 'books.close', 'business.export', 'accountingPolicy.toggle'] },
     {
         id: 'transfers',
         title: 'تحويلات الفروع والتزويد',
@@ -89,7 +104,7 @@ export const PERMISSION_GROUPS: PermissionGroupDef[] = [
     {
         id: 'money',
         title: 'المصاريف والعمليات المالية',
-        keys: ['finance', 'expenses', 'journal.reverse', 'bank.reconcile', 'paymob.settle', 'expense.delete', 'attachment.view'],
+        keys: ['finance', 'expenses', 'journal.reverse', 'bank.reconcile', 'paymob.settle', 'expense.delete', 'attachment.view', 'boutique.movements', 'boutique.invoiceMoney', 'boutique.holds', 'boutique.agreements'],
     },
 ];
 

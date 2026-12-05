@@ -25,6 +25,7 @@ use App\Models\Subscription;
 use App\Models\Supplier;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\ProductionGuard;
 use App\Support\SeedData;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
@@ -50,6 +51,9 @@ class DemoSeeder extends Seeder
      */
     public function run(): void
     {
+        // ‏بذرةٌ لا تُكتب على الإنتاج — ولو نوديت من غير `db:seed` (وهذا ممنوعٌ فيه قبلها)
+        ProductionGuard::assertNotProduction('DemoSeeder');
+
         // البذرة تُنشئ 13 نشاطًا وملّاكها دفعةً واحدة، فلا معنى لتشغيلها فوق
         // قاعدة عامرة: تنفجر عند أول بريد مكرّر بأثر مكدّس لا يشرح السبب.
         // المعاملة تُرجع الأثر، لكن الرسالة تبقى غامضة — فتُقال صراحةً.

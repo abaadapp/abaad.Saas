@@ -1,3 +1,5 @@
+import type { PayState } from '@/Components/OrderPaymentState';
+import type { CollectOffer } from '@/Components/CollectOnDelivery';
 import type { PreparationData, PreparationOptions } from '@/Components/CustomerInvoicePreparationFields';
 
 /**
@@ -99,6 +101,10 @@ export interface PrepOrder {
     /** ما يُحصَّل عند التسليم: الإجماليُّ وحالُ الدفع ووسيلتُه */
     total?: number;
     payment_status?: string | null;
+    /** اسمُ حالِ السداد من تحصيلاته — للشارة وحدها */
+    pay_state?: PayState | null;
+    /** «قبض عند التسليم» لطلبٍ آجلٍ بقي عليه شيء — والوسائلُ للوحة كلِّها (`collectOptions`) */
+    collect_on_delivery?: CollectOffer | null;
     payment_method?: string | null;
     fulfillment: string | null;
     scheduled_for: string | null;

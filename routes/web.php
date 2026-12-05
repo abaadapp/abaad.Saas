@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\BusinessArchiveController;
 use App\Http\Controllers\Admin\AddonController;
 use App\Http\Controllers\Admin\CatalogQuickAddController;
 use App\Http\Controllers\Admin\ChequeController;
+use App\Http\Controllers\Admin\CollectOnDeliveryController;
 use App\Http\Controllers\Admin\CouponController;
 use App\Http\Controllers\Admin\CurrencyController;
 use App\Http\Controllers\Admin\CustomAlertController;
@@ -14,6 +15,7 @@ use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CustomerImportExportController;
 use App\Http\Controllers\Admin\CustomerInvoiceController;
 use App\Http\Controllers\Admin\BoutiqueController;
+use App\Http\Controllers\Admin\BoutiqueInvoiceReviewController;
 use App\Http\Controllers\Admin\CustomOrderTemplateController;
 use App\Http\Controllers\Admin\DocumentPrintController;
 use App\Http\Controllers\Admin\EmployeeController;
@@ -70,6 +72,7 @@ use App\Http\Controllers\Admin\SupplierController;
 use App\Http\Controllers\Admin\SupplierExportController;
 use App\Http\Controllers\Admin\TemplateController;
 use App\Http\Controllers\Admin\TrashController;
+use App\Http\Controllers\Admin\UncollectedController;
 use App\Http\Controllers\Admin\WasteAnalyticsController;
 use App\Http\Controllers\Admin\Website\BuilderController;
 use App\Http\Controllers\Admin\Website\DesignController;
@@ -869,6 +872,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::get('/products/boutiques/sales', [BoutiqueController::class, 'sales'])->name('boutiques.sales');
     Route::get('/products/boutiques/sales/summary', [BoutiqueController::class, 'salesSummary'])->name('boutiques.sales.summary');
     Route::get('/products/boutiques/sales/orders/{order}', [BoutiqueController::class, 'salesOrder'])->whereNumber('order')->name('boutiques.sales.order');
+    Route::get('/products/boutiques/sales/invoices/{invoice}', [BoutiqueController::class, 'salesInvoice'])->whereNumber('invoice')->middleware('may:'.Permissions::BOUTIQUE_INVOICE_MONEY)->name('boutiques.sales.invoice');
+    // فواتيرُ عملاءٍ فيها صنفُ بوتيكٍ لم يدخل حسابَه — قراءةٌ للمراجعة (`BoutiqueInvoiceReview`)
+    Route::get('/products/boutiques/invoice-review', [BoutiqueInvoiceReviewController::class, 'index'])->middleware('may:'.Permissions::BOUTIQUE_INVOICE_MONEY)->name('boutiques.invoiceReview');
+    Route::get('/products/boutiques/{id}/movements', [BoutiqueController::class, 'movements'])->whereNumber('id')->middleware('may:'.Permissions::BOUTIQUE_MOVEMENTS_VIEW)->name('boutiques.movements');
+    Route::post('/products/boutiques/{id}/agreements', [BoutiqueController::class, 'agree'])->whereNumber('id')->middleware('may:'.Permissions::BOUTIQUE_AGREEMENTS)->name('boutiques.agreements.store');
     Route::get('/products/boutiques/{id}', [BoutiqueController::class, 'show'])->name('boutiques.show');
     Route::put('/products/boutiques/{id}', [BoutiqueController::class, 'update'])->name('boutiques.update');
     Route::delete('/products/boutiques/{id}', [BoutiqueController::class, 'destroy'])->name('boutiques.destroy');
@@ -880,6 +888,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     // مرتجعٌ بعد الورقة: قرارُ المحاسب، واستلامٌ من البوتيك بمستند، وخصمٌ من ورقةٍ لاحقة — انظر `BoutiqueReturns`
     Route::post('/products/boutiques/{id}/returns/review', [BoutiqueController::class, 'reviewReturn'])->whereNumber('id')->name('boutiques.returns.review');
     Route::post('/products/boutiques/{id}/returns/receipt', [BoutiqueController::class, 'returnReceipt'])->whereNumber('id')->name('boutiques.returns.receipt');
+    Route::post('/products/boutiques/{id}/holds/{hold}/release', [BoutiqueController::class, 'releaseHold'])->whereNumber('id')->whereNumber('hold')->middleware('may:'.Permissions::BOUTIQUE_HOLDS)->name('boutiques.holds.release');
+    Route::post('/products/boutiques/{id}/holds/{hold}/review', [BoutiqueController::class, 'reviewHold'])->whereNumber('id')->whereNumber('hold')->middleware('may:'.Permissions::BOUTIQUE_HOLDS)->name('boutiques.holds.review');
+    Route::post('/products/boutiques/{id}/holds/{hold}/pay', [BoutiqueController::class, 'payHold'])->whereNumber('id')->whereNumber('hold')->middleware('may:'.Permissions::BOUTIQUE_HOLDS)->name('boutiques.holds.pay');
     Route::post('/products/boutiques/{id}/returns/offset', [BoutiqueController::class, 'returnOffset'])->whereNumber('id')->name('boutiques.returns.offset');
     Route::get('/products/{id}', [PageController::class, 'productsShow'])->name('products.show');
     Route::post('/products/{id}/duplicate', [ProductController::class, 'duplicate'])->name('products.duplicate');
@@ -1023,6 +1034,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::post('/orders/{number}/items/{item}/replace', [OrderEditController::class, 'replace'])->name('orders.items.replace');
     Route::put('/orders/{number}/items/{item}/note', [OrderEditController::class, 'note'])->name('orders.items.note');
     Route::post('/orders/{number}/balance', [OrderEditController::class, 'collect'])->name('orders.balance.collect');
+    /*
+     * و«قبض عند التسليم» — مالُ طلبٍ آجلٍ قُبض عند بابه، بخدمة التحصيل نفسِها
+     * (`CollectOnDelivery`). والتسليمُ وحده لا يكتب قبضًا: هذا البابُ وحده يكتبه.
+     */
+    Route::post('/orders/{number}/collect-on-delivery', [CollectOnDeliveryController::class, 'store'])->name('orders.collectOnDelivery');
     // إرسالُ الفاتورة إلى الزبون — نصٌّ يُكتب في الخادم ويُفتح على واتساب التاجر
     Route::post('/orders/{number}/send', [OrderDetailController::class, 'send'])->name('orders.send');
     // رسالةٌ لمستلِم الهديّة ليُعرف موقعُه — تُجهَّز ولا تُرسَل (GiftOrders)
@@ -1840,6 +1856,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     // ويُسمّى طلبُ إشعارٍ صدر بلا طلب — بعد التحقّق، ولماذا (`CreditNoteOrders::link`)
     Route::post('/customer-invoices/credit-notes/{note}/order', [CustomerInvoiceController::class, 'creditNoteOrder'])
         ->whereNumber('note')->name('customerInvoices.creditNotes.order');
+    Route::post('/customer-invoices/{id}/boutique-pieces', [CustomerInvoiceController::class, 'boutiquePieces'])->middleware('may:'.Permissions::BOUTIQUE_INVOICE_MONEY)->name('customerInvoices.boutiquePieces');
     Route::get('/customer-invoices/{id}/pdf', [PdfController::class, 'customerInvoice'])->name('customerInvoices.pdf');
     /*
      * مرفقاتُ الفاتورة — على القرص الخاصّ، وتُقرأ ببابٍ يسأل.
@@ -1918,6 +1935,14 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
         ->whereNumber('id')->middleware('may:'.Permissions::PAYMOB_SETTLE)->name('finance.paymobSettlementItems.remove');
 
     Route::get('/finance/receivables', [ReceivablesController::class, 'index'])->name('finance.receivables');
+    /*
+     * «الطلبات والفواتير غير المحصّلة» — تبويبٌ بجوار الذمم، يُقرأ ولا يكتب.
+     *
+     * يسأل «المالية» من اسمه ثمّ فعلَه: لصاحب النشاط بدوره، ولا يرثه موظّفٌ بقسمٍ
+     * ولا بوظيفة — يُمنحه بالاسم (`Permissions::RECEIVABLES_UNCOLLECTED_VIEW`).
+     */
+    Route::get('/finance/uncollected', [UncollectedController::class, 'index'])
+        ->middleware('may:'.Permissions::RECEIVABLES_UNCOLLECTED_VIEW)->name('finance.uncollected');
     /*
      * و`finance.statement` مأخوذٌ لكشف الحساب البنكيّ — فاسمٌ آخر.
      *
@@ -2186,6 +2211,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::post('/settings', [App\Http\Controllers\Admin\SettingController::class, 'update'])->name('settings.update');
     // الشعار وحده: ملفٌّ يحتاج multipart، وخلطُه بنموذج الإعدادات يُرسل كل مقبضٍ نصًّا
     Route::post('/settings/logo', [App\Http\Controllers\Admin\SettingController::class, 'logo'])->name('settings.logo');
+    // والسياساتُ المحاسبيّة الجديدة: بابٌ واحدٌ لكلّ مفاتيحها، بالفعل والتأكيد (`AccountingPolicies`)
+    Route::post('/settings/accounting-policies', [App\Http\Controllers\Admin\AccountingPolicyController::class, 'update'])->name('settings.accountingPolicies.update');
 
     // المحذوفات — استعادة ما أذهبته ضغطة (انظر TrashController)
     /*

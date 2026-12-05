@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\KeepsBoutiqueHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -17,6 +18,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  */
 class BoutiqueSettlement extends Model
 {
+    use KeepsBoutiqueHistory;
+
     public const SETTLEMENT = 'settlement';
 
     /** سندُ استرداد رصيد المتجر على البوتيك — لا بيعَ فيه */
@@ -28,8 +31,13 @@ class BoutiqueSettlement extends Model
     {
         return [
             'gross' => 'decimal:3',
+            'vat' => 'decimal:3',
             'commission' => 'decimal:3',
             'net' => 'decimal:3',
+            'accrued_at_sale' => 'decimal:3',
+            'adjustment' => 'decimal:3',
+            'reads_collection' => 'boolean',
+            'components_read_at' => 'datetime',
             'components_due' => 'decimal:3',
             'components_credit' => 'decimal:3',
             'components_net' => 'decimal:3',

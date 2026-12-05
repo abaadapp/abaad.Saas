@@ -84,6 +84,8 @@ class Notifications
         'archive-' => [self::INFO, self::MANUAL],
         'grn-' => [self::TASK, self::AUTO],
         'low-' => [self::TASK, self::AUTO],
+        // مبيعاتُ بوتيكٍ من شهرٍ مضى لم تُسوَّ — يُغلق وحده حين تُصدَر ورقتُها (`BoutiqueReminders`)
+        'boutique-unsettled-' => [self::TASK, self::AUTO],
         // صندوقٌ لن يخرج منه إيصالُه — يُغلق وحده حين يُصلَح (`TillHealth::bellItems`)
         'till-printer-' => [self::TASK, self::AUTO],
         /*

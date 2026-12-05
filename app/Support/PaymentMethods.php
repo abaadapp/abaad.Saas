@@ -135,13 +135,24 @@ final class PaymentMethods
             return __('فيزا');
         }
 
-        if ($method === self::CASH
-            && $order->channel === SalesChannel::WEBSITE
-            && (string) $order->payment_status === 'غير مدفوع') {
+        if (self::awaitsCashOnDelivery($order)) {
             return __('الدفع عند الاستلام');
         }
 
         return __($method);
+    }
+
+    /**
+     * أهذا طلبُ موقعٍ «الدفع عند الاستلام» لم يُقبض بعد؟ — يقرؤه الإيصالُ و«غير المحصّل».
+     *
+     * الوسيلةُ المخزّنة `نقدي` والحالُ «غير مدفوع» والقناةُ الموقع (`WebCheckout::payments`).
+     * والبيعُ الآجل في الصندوق نقديٌّ «غير مدفوع» كذلك ولا استلامَ فيه — فالقناةُ شرط.
+     */
+    public static function awaitsCashOnDelivery(Order $order): bool
+    {
+        return (string) $order->payment_method === self::CASH
+            && $order->channel === SalesChannel::WEBSITE
+            && (string) $order->payment_status === 'غير مدفوع';
     }
 
     public static function creditAllowedFor(int $businessId): bool

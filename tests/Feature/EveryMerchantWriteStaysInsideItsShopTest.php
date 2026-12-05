@@ -109,11 +109,15 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['البوتيكات', 'delete', 'admin.boutiques.destroy', ['id' => 'boutique']],
                 ['البوتيكات', 'post', 'admin.boutiques.attach', ['id' => 'boutique']],
                 ['البوتيكات', 'post', 'admin.boutiques.settle', ['id' => 'boutique']],
+                ['البوتيكات', 'post', 'admin.boutiques.agreements.store', ['id' => 'boutique']],
                 ['البوتيكات', 'post', 'admin.boutiques.components.pay', ['id' => 'boutique', 'settlement' => 'boutique_settlement'], ['id'], ['method' => 'نقدي']],
                 ['البوتيكات', 'post', 'admin.boutiques.refund', ['id' => 'boutique'], [], ['method' => 'نقدي']],
                 ['البوتيكات', 'post', 'admin.boutiques.returns.review', ['id' => 'boutique'], [], ['note' => 1, 'bearer' => 'shop', 'why' => 'HACKED']],
                 ['البوتيكات', 'post', 'admin.boutiques.returns.receipt', ['id' => 'boutique'], [], ['method' => 'نقدي', 'reference' => 'HACKED']],
                 ['البوتيكات', 'post', 'admin.boutiques.returns.offset', ['id' => 'boutique'], [], ['settlement' => 1]],
+                ['البوتيكات', 'post', 'admin.boutiques.holds.release', ['id' => 'boutique', 'hold' => 'boutique_hold'], ['id'], ['why' => 'HACKED']],
+                ['البوتيكات', 'post', 'admin.boutiques.holds.review', ['id' => 'boutique', 'hold' => 'boutique_hold'], ['id'], ['why' => 'HACKED']],
+                ['البوتيكات', 'post', 'admin.boutiques.holds.pay', ['id' => 'boutique', 'hold' => 'boutique_hold'], ['id'], ['method' => 'نقدي']],
                 ['منتجات البوتيك', 'post', 'admin.products.boutique-parts.store', ['id' => 'product'], [], ['mode' => 'included', 'quantity' => 1]],
                 ['منتجات البوتيك', 'delete', 'admin.products.boutique-parts.destroy', ['id' => 'product', 'kind' => 'part_kind', 'part' => 'recipe'], ['id']],
                 ['الكوبونات', 'post', 'admin.coupons.toggle', ['id' => 'coupon']],
@@ -162,6 +166,8 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['تصحيح الطلب', 'post', 'admin.orders.items.replace', ['number' => 'order_number', 'item' => 'item'], ['number']],
                 ['تصحيح الطلب', 'put', 'admin.orders.items.note', ['number' => 'order_number', 'item' => 'item'], ['number']],
                 ['تصحيح الطلب', 'post', 'admin.orders.balance.collect', ['number' => 'order_number']],
+                // و«قبض عند التسليم» — طلبُ متجرٍ آخر لا يُقبض ولا تُصدر له فاتورة (`CollectOnDelivery`)
+                ['قبض عند التسليم', 'post', 'admin.orders.collectOnDelivery', ['number' => 'order_number']],
                 ['التجهيز', 'post', 'admin.preparation.check', ['number' => 'order_number']],
                 ['التجهيز', 'post', 'admin.preparation.move', ['number' => 'order_number']],
                 ['فواتير العملاء', 'post', 'admin.customerInvoices.issue', ['id' => 'invoice']],
@@ -169,6 +175,7 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['فواتير العملاء', 'post', 'admin.customerInvoices.creditNote', ['id' => 'invoice']],
                 // وتسميةُ طلبِ إشعارٍ دائن — الإشعارُ يُقرأ بمتجر الجلسة (`CreditNoteOrders`)
                 ['فواتير العملاء', 'post', 'admin.customerInvoices.creditNotes.order', ['note' => 'credit_note']],
+                ['فواتير العملاء', 'post', 'admin.customerInvoices.boutiquePieces', ['id' => 'invoice']],
                 ['فواتير العملاء', 'post', 'admin.customerInvoices.remind', ['id' => 'invoice']],
                 // ورابطُ دفع الفاتورة — على فاتورةٍ من المتجر نفسِه وحده
                 ['فواتير العملاء', 'post', 'admin.customerInvoices.paymentLink', ['id' => 'invoice']],

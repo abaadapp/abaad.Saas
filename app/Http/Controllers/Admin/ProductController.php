@@ -9,6 +9,7 @@ use App\Models\Business;
 use App\Models\ImportBatch;
 use App\Models\Product;
 use App\Support\Activity;
+use App\Support\BoutiqueHistory;
 use App\Support\Demo;
 use App\Support\Lists\ProductsList;
 use App\Support\Pagination;
@@ -58,9 +59,33 @@ class ProductController extends Controller
      * ومن لا يُؤوي بوتيكاتٍ لا يُقبل منه الحقلُ أصلًا: `Rule::in([])` تردّ
      * كلَّ قيمة، فلا يُسند صنفٌ إلى بوتيكٍ في متجرٍ أُطفئ عنده البابُ.
      */
-    private function boutiqueRule(): array
+    /** `$keep` بوتيكُ الصنف اليوم — حفظُه بلا تغييرٍ ليس ربطًا جديدًا ببوتيكٍ مؤرشَف (`BoutiqueHistory::newLinkRefusal`) */
+    private function boutiqueRule(?int $keep = null): array
     {
-        return ['nullable', 'integer', Rule::exists('boutiques', 'id')->where('business_id', $this->bid())];
+        return ['nullable', 'integer', Rule::exists('boutiques', 'id')->where('business_id', $this->bid()),
+            function (string $attribute, mixed $value, \Closure $fail) use ($keep): void {
+                if ($why = BoutiqueHistory::newLinkRefusal($this->bid(), $value, $keep)) {
+                    $fail($why);
+                }
+            }];
+    }
+
+    /**
+     * من يُسند الصنفَ إلى بوتيك أو ينزعه منه — بفعله (`Permissions::BOUTIQUE_PRODUCTS`).
+     *
+     * يغيّر لمن يُستحقّ ثمنُ ما يُباع بعده، فلا يكفيه قسمُ «المنتجات». وحفظةٌ تُبقي
+     * الصنفَ على صاحبه تمرّ لكلّ أحد: من يُصحّح سعرًا لا يُسأل عن بوتيكٍ لم يمسّه.
+     */
+    private function assertMayAssignBoutique(mixed $before, mixed $after): void
+    {
+        $from = $before === null || $before === '' ? null : (int) $before;
+        $to = $after === null || $after === '' ? null : (int) $after;
+
+        if ($from !== $to && ! \App\Support\BoutiqueAccess::products(auth()->user())) {
+            throw ValidationException::withMessages([
+                'boutique_id' => __('ليس لديك صلاحية ربط المنتجات بالبوتيك أو فكّها.'),
+            ]);
+        }
     }
 
     private function categoryRule(): array
@@ -305,6 +330,9 @@ class ProductController extends Controller
         $composition = $data['composition'] ?? [];
         unset($data['composition']);
 
+        // وإسنادُ صنفٍ جديد إلى بوتيكٍ فعلُه — لا يُمنح بقسم «المنتجات» وحده (`BoutiqueAccess::products`)
+        $this->assertMayAssignBoutique(null, $data['boutique_id'] ?? null);
+
         /*
          * والصورُ بترتيبها: الرئيسيةُ أوّلًا ثمّ المعرض — كما تقرؤها الشاشاتُ كلُّها.
          *
@@ -398,6 +426,8 @@ class ProductController extends Controller
 
         try {
             $product = \DB::transaction(function () use ($data, $paths, $composition) {
+                // وبوتيكُه يُمسك قبل الكتابة: حُذف لحظتَها رُفض الحفظُ برسالته لا بصفحة خطأ (`BoutiqueHistory::holdForLink`)
+                BoutiqueHistory::holdForLink($this->bid(), $data['boutique_id'] ?? null, 'boutique_id');
                 $product = Product::create(['image' => $paths[0] ?? null] + $data);
                 // إسناد الكمية الافتتاحية إلى الفرع الحالي/الأول ليبقى مجموع الفروع = كمية المنتج
                 BranchStock::adjust($this->bid(), $this->defaultBranchId(), $product->id, (int) ($data['quantity'] ?? 0));
@@ -472,7 +502,7 @@ class ProductController extends Controller
              * الإنشاء ويُنسى في التعديل يُسند صنفًا إلى بوتيكِ متجرٍ آخر
              * بتبديل رقمٍ في الطلب.
              */
-            'boutique_id' => $this->boutiqueRule(),
+            'boutique_id' => $this->boutiqueRule($product->boutique_id === null ? null : (int) $product->boutique_id),
             /*
              * الرمز والباركود فريدان داخل المتجر.
              *
@@ -508,6 +538,10 @@ class ProductController extends Controller
              */
         ], ['category_id.exists' => __('قسم غير معروف')]);
         $data['name_en'] = $data['name_en'] ?? null;
+        // ونقلُ الصنف بين المحلّ وبوتيكٍ فعلُه — وحفظةٌ تُبقيه حيث هو لا تُسأل
+        if (array_key_exists('boutique_id', $data)) {
+            $this->assertMayAssignBoutique($product->boutique_id, $data['boutique_id']);
+        }
         /*
          * ولا يُوقَظ صنفٌ أُوقف بحفظةٍ لم تُرسله — كالعرض والربط سواء.
          *
@@ -562,6 +596,8 @@ class ProductController extends Controller
         // والقفل نفسه هنا: النموذج يكتب كميةً مطلقة، وفارقُها يذهب إلى الفرع
         \DB::transaction(function () use ($product, $data) {
             $locked = Product::where('business_id', $this->bid())->lockForUpdate()->findOrFail($product->id);
+            // وبوتيكُه بعد رفّه وقبل الكتابة — ما بقي بوتيكَه لا يُسأل عن أرشفته (`BoutiqueHistory::holdForLink`)
+            BoutiqueHistory::holdForLink($this->bid(), $data['boutique_id'] ?? null, 'boutique_id', $locked->boutique_id === null ? null : (int) $locked->boutique_id);
             $oldQty = (int) $locked->quantity;
             /*
              * ومن فُكّ ربطُه تبقى كميّتُه كما هي ولا تُحرَّك.

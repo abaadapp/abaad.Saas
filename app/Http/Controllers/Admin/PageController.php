@@ -123,7 +123,7 @@ class PageController extends Controller
 
         /*
          * كم بيع وهامشُه وحركاتُه — لا تُرسل لمن يفتح المنتجاتِ وحدها في متجرٍ يؤوي
-         * بوتيكات: صاحبُ بوتيكٍ أُعطي حسابًا لأصنافه لا يقرأ مبيعاتٍ ولا ربحًا
+         * بوتيكات: موظّفُ المتجر الذي مُنح المنتجاتِ لأصناف البوتيكات لا يقرأ مبيعاتٍ ولا ربحًا
          * (`BoutiqueAccess::hidesSales`). ومتجرٌ بلا بوتيكٍ لا يتغيّر عليه شيء.
          */
         $hidden = BoutiqueAccess::hidesSales(auth()->user(), Business::find(auth()->user()->business_id ?? Demo::bid()));
@@ -353,6 +353,15 @@ class PageController extends Controller
              * لكلّ ما سواه — والجوابُ نفسُه الذي يسأله بابُ الشريط
              * (`DeliveryPaper::paperFor`)، فلا يُعرض زرٌّ يُردّ صاحبُه.
              */
+            /*
+             * و«قبض عند التسليم» — لطلبٍ آجلٍ بقي عليه شيء (`CollectOnDelivery`).
+             * ويُعرض معه سببُ ردّه إن لم يكن لهذا الموظّف أن يقبضه، فلا يُضغط زرٌّ يُردّ.
+             */
+            'collectOnDelivery' => ($cod = \App\Support\CollectOnDelivery::offer(
+                $model = Order::where('business_id', Demo::bid())->where('is_held', false)->where('number', $number)->first(),
+                $order['pay_state'] ?? null,
+                auth()->user(),
+            )) === null ? null : $cod + \App\Support\CollectOnDelivery::options((int) $model->business_id),
             'deliveryNote' => DeliveryPaper::paperFor(
                 Order::where('business_id', Demo::bid())->where('number', $number)->first()
             ),
@@ -657,7 +666,8 @@ class PageController extends Controller
             'jobTitles' => self::jobTitles(),
             'currentBranchName' => Demo::currentBranchName(),
             'sections' => Permissions::sectionLabels(),
-            'actions' => Permissions::actionLabels(),
+            // وأفعالُ البوتيكات لمحلٍّ يُؤويها وحده — عرضٌ لا نزع (`Permissions::actionLabelsFor`)
+            'actions' => Permissions::actionLabelsFor(auth()->user()?->business),
             'actionHints' => Permissions::actionHints(),
             /*
              * وما يملك الفاعلُ منحَه — تُعطَّل سواه ولا تُرفع من الشاشة.
@@ -1221,6 +1231,8 @@ class PageController extends Controller
              * في الشهر مرّة — والقاعدةُ هنا قاعدةُ `activity` و`trash`
              * نفسُها: ما يُقرأ من القاعدة يُطلب بقسمه.
              */
+            // والسياساتُ المحاسبيّة الجديدة لمن يملك تبديلَها وحده — وإلّا قائمةٌ فارغة
+            'policies' => ['accountingPolicies' => \App\Support\AccountingPolicies::panel((int) Demo::bid(), $request->user())],
             'backup' => [
                 'archive' => BusinessArchiveController::panel(Demo::bid(), $request->user()),
                 // وآخرُ نسخةٍ على الخادم وتكرارُها — من القرص لا من القاعدة

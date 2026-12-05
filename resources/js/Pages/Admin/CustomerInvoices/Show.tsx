@@ -87,6 +87,44 @@ interface Invoice {
     /** الفاتورةُ التي حلّت هذه محلَّها، والتي حلّت محلَّ هذه */
     replaces?: { id: number; number: string | null } | null;
     replaced_by?: { id: number; number: string | null; status: string }[];
+    /**
+     * بنودُ الإرجاع لورقةٍ لها أثرٌ في الولاء — إرجاعُها يسمّي بنودَه وكميّاتِها
+     * (`CustomerInvoices::returnLines`). و`null` لغيرها.
+     */
+    return_lines?: ReturnLine[] | null;
+}
+
+interface ReturnLine {
+    key: string;
+    description: string;
+    quantity: number;
+    /** ما بقي منه بعد إرجاعاتٍ سبقت */
+    left: number;
+    line_total: number;
+    tax_amount: number;
+    /** سببٌ لا يُرجَع البندُ معه بإشعار (قطعةُ بوتيك من طلب) — من الخادم */
+    refused?: string | null;
+}
+
+/**
+ * ما يُردّ من بنودٍ بكميّاتها — بقاعدة الخادم نفسِها (`CustomerInvoices::returnLines`):
+ * نصيبُ «كلِّ ما رُدّ حتى الآن» من إجماليّ البند وضريبته ناقصًا نصيبَ ما قبله، والأخيرُ
+ * يأخذ ما بقي بالضبط. للعرض وحده — والخادمُ يحسبه ثانيةً عند الإصدار.
+ */
+export function returnTotals(lines: ReturnLine[], qty: Record<string, string>): { amount: number; tax: number } {
+    let amount = 0;
+    let tax = 0;
+    for (const l of lines) {
+        const q = Math.min(Number(qty[l.key] ?? 0) || 0, l.left);
+        // وبندٌ يردّه الخادم لا يُحسب في المعاينة ولا يُرسل
+        if (l.refused || q <= 0 || l.quantity <= 0) continue;
+        const before = round3(l.quantity - l.left);
+        const after = round3(before + q);
+        const upTo = (v: number, cum: number) => (Math.abs(cum - l.quantity) < 0.0005 ? round3(v) : round3((v * cum) / l.quantity));
+        amount += round3(upTo(l.line_total, after) - upTo(l.line_total, before));
+        tax += round3(upTo(l.tax_amount, after) - upTo(l.tax_amount, before));
+    }
+    return { amount: round3(amount), tax: round3(tax) };
 }
 
 interface CreditNoteRow {
@@ -1032,6 +1070,15 @@ function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces:
     const orders = invoice.link_orders ?? [];
     const naming = form.data.basis === 'return' && orders.length > 0;
 
+    /*
+     * وإرجاعٌ على ورقةٍ لها نقاط ولاء يسمّي بنودَه وكميّاتِها (قرارُ المالك): يُحسب مبلغُه
+     * وضريبتُه منها، فلا يُكتبان بيد — والخادمُ يحسبهما ثانيةً ويردّ ما يتجاوز ما بقي.
+     */
+    const returnable = invoice.return_lines ?? [];
+    const byLines = form.data.basis === 'return' && returnable.length > 0;
+    const [qty, setQty] = useState<Record<string, string>>({});
+    const preview = returnTotals(returnable, qty);
+
     const setAmount = (value: string) => {
         setTyped(true);
         const next = Number(value);
@@ -1041,6 +1088,8 @@ function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces:
             tax_amount: touched || !Number.isFinite(next) ? d.tax_amount : String(round3(next * share)),
         }));
     };
+
+    const lineErrors = (form.errors as Record<string, string | undefined>).lines;
 
     return (
         <Card className="mb-4 flex flex-wrap items-end gap-3 p-4">
@@ -1103,6 +1152,29 @@ function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces:
                 />
                 {form.errors.tax_amount && <p className="text-[12px] text-[#b91c1c]">{form.errors.tax_amount}</p>}
             </label>
+            {!byLines && (
+                <>
+                    <label className="text-[13px]">
+                        {t('المبلغ')}
+                        <Input value={form.data.amount} onChange={(e) => setAmount(e.target.value)} />
+                        <span className="mt-1 block text-[12px] text-[#9ca3af]">
+                            {t('الحدّ الأعلى')}: {m(cap)}
+                        </span>
+                        {form.errors.amount && <p className="text-[12px] text-[#b91c1c]">{form.errors.amount}</p>}
+                    </label>
+                    <label className="text-[13px]">
+                        {t('منه ضريبة')}
+                        <Input
+                            value={form.data.tax_amount}
+                            onChange={(e) => {
+                                setTouched(true);
+                                form.setData('tax_amount', e.target.value);
+                            }}
+                        />
+                        {form.errors.tax_amount && <p className="text-[12px] text-[#b91c1c]">{form.errors.tax_amount}</p>}
+                    </label>
+                </>
+            )}
             <div className="text-[13px]" data-testid="credit-note-basis">
                 {t('سبب الإشعار')}
                 <Select
@@ -1134,6 +1206,42 @@ function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces:
                     {form.errors.order_id && <p className="text-[12px] text-[#b91c1c]">{form.errors.order_id}</p>}
                 </div>
             )}
+            {byLines && (
+                <div className="basis-full text-[13px]" data-testid="credit-note-return-lines">
+                    <p className="mb-2 text-[12px] text-[#6b7280]">
+                        {t('لهذه الفاتورة نقاط ولاء — حدّد البنود المُرجَعة وكمياتها، ويُحسب المبلغ والضريبة منها.')}
+                    </p>
+                    <div className="divide-y divide-[var(--ui-border,#e8e8e8)] rounded-[8px] border border-[var(--ui-border,#e8e8e8)]">
+                        {returnable.map((l) => (
+                            <div key={l.key} className="px-3 py-2">
+                                <div className="flex items-center justify-between gap-3">
+                                    <span className="min-w-0 flex-1 truncate">{l.description}</span>
+                                    <span className="text-[12px] text-[#9ca3af]">
+                                        {t('بقي')} {l.left}
+                                    </span>
+                                    <Input
+                                        aria-label={`${t('الكمية المُرجَعة')} — ${l.description}`}
+                                        className="w-24"
+                                        inputMode="decimal"
+                                        disabled={l.left <= 0 || !!l.refused}
+                                        value={l.refused ? '' : (qty[l.key] ?? '')}
+                                        onChange={(e) => setQty((q) => ({ ...q, [l.key]: e.target.value }))}
+                                    />
+                                </div>
+                                {l.refused && (
+                                    <p className="mt-1 text-[12px] text-[#92400e]" data-testid="credit-note-return-line-refused">
+                                        {l.refused}
+                                    </p>
+                                )}
+                            </div>
+                        ))}
+                    </div>
+                    <p className="mt-2 text-[12px]" data-testid="credit-note-return-total">
+                        {t('المبلغ')}: {m(preview.amount)} · {t('منه ضريبة')}: {m(preview.tax)}
+                    </p>
+                    {lineErrors && <p className="text-[12px] text-[#b91c1c]">{lineErrors}</p>}
+                </div>
+            )}
             <label className="flex-1 text-[13px]">
                 {t('السبب')}
                 <Input
@@ -1145,12 +1253,25 @@ function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces:
             </label>
             <Button
                 disabled={form.processing}
-                onClick={() =>
+                onClick={() => {
+                    // والإرجاعُ بالبنود يُرسل بنودَه وكميّاتِها — والمبلغُ والضريبةُ يحسبهما الخادم
+                    form.transform((d) =>
+                        byLines
+                            ? {
+                                  ...d,
+                                  amount: null,
+                                  tax_amount: null,
+                                  lines: returnable
+                                      .filter((l) => !l.refused && Number(qty[l.key] ?? 0) > 0)
+                                      .map((l) => ({ key: l.key, quantity: Number(qty[l.key]) })),
+                              }
+                            : d,
+                    );
                     form.post(`/admin/customer-invoices/${invoice.id}/credit-note`, {
                         preserveScroll: true,
                         onSuccess: onDone,
-                    })
-                }
+                    });
+                }}
             >
                 {t('حفظ الإشعار')}
             </Button>

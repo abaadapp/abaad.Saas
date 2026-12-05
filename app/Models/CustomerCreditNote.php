@@ -32,6 +32,11 @@ class CustomerCreditNote extends Model
 
     public const BASES = [self::ERROR, self::RETURN, self::DISCOUNT];
 
+    /** كيف حرّك الإشعارُ نقاطَ الولاء (`points_rule`، #292): بحصّة بنوده، أو لا شيء لمبلغٍ بلا بنود */
+    public const POINTS_BY_LINES = 'lines';
+
+    public const POINTS_NONE = 'none';
+
     public const BASIS_LABELS = [
         self::ERROR => 'تصحيح خطأ في المبلغ',
         self::RETURN => 'إرجاع أو إلغاء توريد',

@@ -85,8 +85,8 @@ class AFinancialCorrectionWaitsForASecondPersonTest extends TestCase
             'business_id' => $this->shop->id, 'name' => 'وزارة الثقافة', 'phone' => '91234567', 'allow_credit_sales' => true,
         ]);
 
-        // تصحيحُ الفواتير سياسةٌ مطفأةٌ افتراضًا — يختبرها هذا الملفُّ مشغّلة
-        $this->turnOnPolicy(\App\Models\Business::pluck('id')->all(), \App\Support\CustomerInvoiceEdits::POLICY);
+        // تصحيحُ الفواتير وقواعدُ نقاط الإرجاع سياستان مطفأتان افتراضًا — يختبرهما هذا الملفُّ مشغّلتين
+        $this->turnOnPolicy(\App\Models\Business::pluck('id')->all(), \App\Support\CustomerInvoiceEdits::POLICY, \App\Support\InvoiceLoyalty::RETURN_RULES);
     }
 
     protected function tearDown(): void

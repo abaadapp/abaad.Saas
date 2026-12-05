@@ -1118,6 +1118,12 @@ final class CustomerInvoiceEdits
         $bid = (int) $invoice->business_id;
         $current = collect($state['lines'])->keyBy('key');
         $rates = $current->pluck('tax_rate')->map(fn ($r) => round((float) $r, 3))->unique()->values();
+        /*
+         * وبندٌ رُدّ منه شيءٌ بإرجاعٍ سمّى بنودَه (`CustomerInvoices::returnLines`) لا يُصحَّح
+         * بعده: المُرجَعُ حُسب من كمّيّته وسعره المحفوظين، وتصحيحُهما يُعيد حسابَ ما رُدّ أو
+         * يردّه مرّتين — مالًا ونقاطًا.
+         */
+        $returned = CustomerInvoices::returnedQuantities($invoice);
         $proposed = [];
         $blockers = [];
         $seen = [];
@@ -1142,6 +1148,10 @@ final class CustomerInvoiceEdits
                     $next['unit_price'] = round((float) $line['unit_price'], 3);
                 }
                 [$next['discount'], $next['loyalty_discount']] = self::pointsShareFollows($was, $next, (float) ($line['discount'] ?? 0));
+
+                if (($returned[$key] ?? 0) > 0 && self::lineDiffers($was, $next)) {
+                    $blockers[] = __('رُدّ من البند «:d» بإشعار إرجاع — لا يُصحَّح بعد إرجاعه.', ['d' => $was['description']]);
+                }
 
                 if (filled($line['description'] ?? null) && trim((string) $line['description']) !== (string) $was['description']) {
                     $blockers[] = __('وصف البند «:d» من بيانات الفاتورة المطبوعة — لا يتغيّر بعد الإصدار. احذف البند وأضف الصحيح، فيصدر بهما مستندا التصحيح.', ['d' => $was['description']]);
@@ -1215,6 +1225,11 @@ final class CustomerInvoiceEdits
         $removed = $current->keys()->reject(fn ($k) => isset($seen[$k]))->values()->all();
         if ($removed !== []) {
             $quantities = true;
+        }
+        foreach ($removed as $key) {
+            if (($returned[$key] ?? 0) > 0) {
+                $blockers[] = __('رُدّ من البند «:d» بإشعار إرجاع — لا يُصحَّح بعد إرجاعه.', ['d' => $current->get($key)['description']]);
+            }
         }
 
         // إضافةٌ مدفوعةٌ بلا صنفها — أو صنفٌ حُذف وبقيت إضافتُه

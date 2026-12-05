@@ -1002,15 +1002,24 @@ final class CustomerInvoices
      * لا يصدر، ثمّ ثانيةً عند الاعتماد: التنفيذُ يمرّ بـ`creditNote` نفسِها، تحت القفل
      * وبالورقة كما هي ساعتَها. فقاعدةٌ تُضاف هنا تُسأل في الموضعين معًا.
      *
+     * و`$namesLines` لإشعارٍ يسمّي بنودَه (إشعارُ التصحيح، والإرجاعُ بالبنود): النقاطُ
+     * تتبع بنودَه، فلا يُسأل عن قاعدة «الإرجاعُ بالبنود» (`InvoiceLoyalty::assertReturnNamesItsLines`).
+     *
      * والورقةُ تُمرَّر مقروءةً تحت قفل المتجر.
      *
      * @return \App\Models\Order|null الطلبُ الذي يُسمّى عنه — إن سُمّي
      *
      * @throws ValidationException|CreditNoteOrderRefused ما يمنعه، بسببه
      */
-    public static function assertManualCreditNote(CustomerInvoice $invoice, float $amount, float $taxAmount, ?string $basis, ?int $forOrderId = null)
+    public static function assertManualCreditNote(CustomerInvoice $invoice, float $amount, float $taxAmount, ?string $basis, ?int $forOrderId = null, bool $namesLines = false)
     {
         ManualInvoiceAdjustments::assertCreditNote($invoice, round($amount, 3), round($taxAmount, 3), $basis);
+
+        // وإرجاعُ بضاعةٍ على ورقةٍ لها نقاط يسمّي بنودَه وكميّاتِها — لا مبلغًا تُخمَّن منه النقاط (#292)
+        // — حين تسري قواعدُ نقاط الإرجاع لهذا المتجر وحدها (`InvoiceLoyalty::returnRulesOn`)
+        if (! $namesLines && InvoiceLoyalty::returnRulesOn((int) $invoice->business_id)) {
+            InvoiceLoyalty::assertReturnNamesItsLines($invoice, $basis);
+        }
 
         if ($forOrderId === null) {
             return null;
@@ -1042,14 +1051,19 @@ final class CustomerInvoices
         ?int $forOrderId = null,
         // بنودُ الإشعار ونسختُه حين يولد من تصحيح الفاتورة (`CustomerInvoiceEdits`) — بالاسم لا بالموضع
         ?int $revisionId = null,
+        // وإرجاعٌ يسمّي بنودَه وكميّاتِها (`returnLines`): المبلغُ والضريبةُ منها لا من النموذج
+        ?array $returnLines = null,
     ): CustomerCreditNote {
         $amount = round($amount, 3);
 
-        if ($amount <= 0) {
+        if ($returnLines !== null && ($source !== self::NOTE_MANUAL || $revisionId !== null || $items !== null || $basis !== CustomerCreditNote::RETURN)) {
+            throw new RuntimeException(__('البنود المُرجَعة لإشعار إرجاع يدوي وحده.'));
+        }
+        if ($amount <= 0 && $returnLines === null) {
             throw new RuntimeException(__('مبلغ إشعار الدائن يجب أن يكون أكبر من صفر.'));
         }
 
-        return DB::transaction(function () use ($invoice, $amount, $taxAmount, $reason, $userId, $source, $orderId, $items, $basis, $forOrderId, $revisionId) {
+        return DB::transaction(function () use ($invoice, $amount, $taxAmount, $reason, $userId, $source, $orderId, $items, $basis, $forOrderId, $revisionId, $returnLines) {
             /*
              * والحدُّ يُقرأ تحت قفل المتجر، من الورقة كما هي الآن.
              *
@@ -1085,10 +1099,25 @@ final class CustomerInvoices
                 FinancialCorrections::guard($invoice, FinancialCorrection::CREDIT_NOTE);
             }
 
+            /*
+             * وقواعدُ نقاط الإرجاع (#292) تُقرأ مرّةً هنا تحت قفل المتجر، وتُكتب على الإشعار
+             * (`points_rule`). ومطفأةً: لا إرجاعَ بالبنود، والنقاطُ كما كانت قبلها.
+             */
+            $rules = InvoiceLoyalty::returnRulesOn((int) $invoice->business_id);
+            if ($returnLines !== null && ! $rules) {
+                throw ValidationException::withMessages(['lines' => __('الإرجاع بالبنود وأثره في النقاط مطفأ لهذا المتجر — سياسة محاسبية تنتظر اعتماد المحاسب. أصدر الإشعار بمبلغه كما كان.')]);
+            }
+
+            // والإرجاعُ بالبنود: مبلغُه وضريبتُه من قيم البنود المحفوظة، تحت القفل (`returnLines`)
+            if ($returnLines !== null) {
+                $ret = self::returnLines($invoice, $returnLines);
+                [$amount, $taxAmount, $items] = [$ret['amount'], $ret['tax'], $ret['items']];
+            }
+
             // والإشعارُ اليدويّ يُسأل هنا لا في شاشته وحدها — بقواعده كلّها في موضعٍ واحد (`assertManualCreditNote`)
             $forOrder = null;
             if ($source === self::NOTE_MANUAL) {
-                $forOrder = self::assertManualCreditNote($invoice, $amount, $taxAmount, $basis, $forOrderId);
+                $forOrder = self::assertManualCreditNote($invoice, $amount, $taxAmount, $basis, $forOrderId, namesLines: $revisionId !== null || $returnLines !== null);
             } elseif ($forOrderId !== null) {
                 throw new CreditNoteOrderRefused(__('يُسمّى الطلبُ في إشعار الإرجاع وحده.'));
             } elseif ($amount > round($invoice->outstanding() + $invoice->paidTotal(), 3)) {
@@ -1110,6 +1139,13 @@ final class CustomerInvoices
                 'items' => $items,
                 'basis' => $basis,
                 'revision_id' => $revisionId,
+                // بأيّ القاعدتين حُرّكت نقاطُه — بالبنود، أو لا شيء لمبلغٍ بلا بنود (#292)
+                'points_rule' => match (true) {
+                    ! $rules => null,
+                    $revisionId !== null || $returnLines !== null => CustomerCreditNote::POINTS_BY_LINES,
+                    $source === self::NOTE_MANUAL => CustomerCreditNote::POINTS_NONE,
+                    default => null,
+                },
                 'created_by' => $userId,
             ]);
 
@@ -1117,8 +1153,34 @@ final class CustomerInvoices
                 CreditNoteOrders::record($note, $forOrder, CustomerCreditNoteOrder::AT_ISSUE, $reason, $userId);
             }
 
-            // وما صُرف عليها من نقاطٍ يعود بنسبة ما رُدّ — في المعاملة نفسِها
-            self::returnPointsForCredit($invoice, $note);
+            /*
+             * ═══ النقاطُ تتبع البنود، لا المبلغ ═══
+             *
+             * إشعارُ تصحيحٍ يسمّي بنودَه (`revision_id`): يعود ممّا صُرف عليها بحصّة ما
+             * نقص من بنوده، ويتبع ما كسبه العميلُ برابطٍ صافيَ مشترياته — في المعاملة
+             * نفسِها (`InvoiceLoyalty::followNet`).
+             *
+             * والإشعارُ اليدويّ بمبلغٍ بلا بنود لا يحرّك نقطة: لا يُعرف منه بندٌ، والنسبةُ
+             * من المبلغ تخمين (قرارُ المالك 2026-11-28). ويُكتب أنّه لم يحرّكها. وإرجاعُ
+             * البضاعة بإشعارٍ كهذا رُدّ قبله (`assertReturnNamesItsLines`). وما أُعيد بالنسبة
+             * قبل هذا يبقى كما هو — لا يُعاد حسابُ نقاطٍ قديمة.
+             *
+             * وإشعارُ إلغاء طلبٍ لا هذا ولا ذاك: لا نقاطَ على ورقةٍ تجمع طلبات، ونقاطُ الطلب
+             * يعكسها تصحيحُ الطلب نفسُه (`OrderCorrection`).
+             */
+            if (! $rules) {
+                // وقواعدُ نقاط الإرجاع مطفأة: كما كان قبلها — تعود المستبدلةُ بحصّة مبلغ الإشعار،
+                // وإشعارُ التصحيح (#195، بسياسته) بحصّة بنوده
+                $revisionId !== null ? self::returnPointsForCredit($invoice, $note) : self::returnPointsByAmount($invoice, $note);
+            } elseif ($revisionId !== null) {
+                self::returnPointsForCredit($invoice, $note);
+                InvoiceLoyalty::followNet($invoice, -$amount, 'cn:'.$note->id, 'إشعار دائن '.$note->number, $userId);
+            } elseif ($returnLines !== null) {
+                self::returnPointsForReturn($invoice, $note);
+                InvoiceLoyalty::followNet($invoice, -$amount, 'cn:'.$note->id, 'إشعار إرجاع '.$note->number, $userId);
+            } elseif ($source === self::NOTE_MANUAL) {
+                InvoiceLoyalty::noteLeavesPoints($invoice, $note);
+            }
 
             /*
              * وما رُدّ من بنود البوتيكات يُنقص ما لأصحابها وحدهم. والإشعارُ بلا بنودٍ
@@ -1248,6 +1310,15 @@ final class CustomerInvoices
             Activity::log('created', 'أصدر إشعار مدين '.$note->number.' بمبلغ '.$amount.' على '.$invoice->number, [
                 'subject_id' => $note->id, 'subject_type' => 'customer_debit_note',
             ]);
+
+            /*
+             * ولا يمنح الإشعارُ المدين نقاطًا مستبدلة ولا مكتسبة بنفسه: الزيادةُ تُكسب
+             * نقاطُها حين تُسدَّد برابط، بالقاعدة نفسِها (`InvoiceLoyalty::decide`). وما
+             * سُحب من المكتسَب بإشعارٍ دائنٍ قبله يعود إن عاد الصافي فوق المدفوع.
+             */
+            if (InvoiceLoyalty::returnRulesOn((int) $invoice->business_id)) {
+                InvoiceLoyalty::followNet($invoice, $amount, 'dn:'.$note->id, 'إشعار مدين '.$note->number, $userId);
+            }
 
             return $note;
         });
@@ -1870,9 +1941,12 @@ final class CustomerInvoices
     }
 
     /**
-     * يعيد بنسبة إشعارٍ دائنٍ صدر الآن — تحت قفل الورقة، مرّةً لكلّ إشعار.
+     * يعيد ممّا صُرف على الورقة بنسبة مبالغ إشعاراتها — كما كان قبل قواعد نقاط الإرجاع (#292).
+     *
+     * هو جسمُ main نفسُه بلا تغيير: يسري ما دامت السياسةُ `loyalty_return_rules` مطفأةً
+     * لهذا المتجر (`InvoiceLoyalty::returnRulesOn`)، فلا يتغيّر شيءٌ يومَ النشر.
      */
-    private static function returnPointsForCredit(CustomerInvoice $invoice, CustomerCreditNote $note): void
+    private static function returnPointsByAmount(CustomerInvoice $invoice, CustomerCreditNote $note): void
     {
         $locked = CustomerInvoice::where('business_id', $invoice->business_id)->lockForUpdate()->find($invoice->id);
         if (! $locked || (int) $locked->loyalty_points <= 0) {
@@ -1889,6 +1963,262 @@ final class CustomerInvoices
 
         self::givePoints($locked, $give, self::redeemKey($locked).':cn:'.$note->id,
             'إعادة نقاط مستبدلة بنسبة إشعار الدائن '.$note->number.' — فاتورة '.$locked->number);
+    }
+
+    /**
+     * يعيد بنسبة إشعارٍ دائنٍ صدر الآن — تحت قفل الورقة، مرّةً لكلّ إشعار.
+     */
+    private static function returnPointsForCredit(CustomerInvoice $invoice, CustomerCreditNote $note): void
+    {
+        $locked = CustomerInvoice::where('business_id', $invoice->business_id)->lockForUpdate()->find($invoice->id);
+        if (! $locked || (int) $locked->loyalty_points <= 0) {
+            return;
+        }
+
+        $spent = self::pointsSpent($locked);
+        if ($spent <= 0) {
+            return;
+        }
+
+        /*
+         * ما تستحقّه البنودُ الآن ناقصًا ما أعادته تصحيحاتٌ قبله — ولا يتجاوز ما بقي
+         * من المصروف بعد كلّ ما أُعيد. فما أعادته إشعاراتٌ يدويّةٌ بالنسبة قبل هذه
+         * القاعدة يبقى له ولا يُسترجع، ولا يُعطى فوقه ما يتجاوز المصروف: لا نقطةَ مرّتين.
+         */
+        $give = min(
+            self::pointsDueBackFor($locked, $spent) - self::pointsReturnedByLines($locked),
+            $spent - self::pointsReturned($locked),
+        );
+
+        self::givePoints($locked, $give, self::redeemKey($locked).':cn:'.$note->id,
+            'إعادة نقاط مستبدلة بحصة ما رُدّ في إشعار الدائن '.$note->number.' — فاتورة '.$locked->number);
+    }
+
+    /**
+     * كم يحقّ للعميل أن يعود إليه من نقاطٍ صرفها على الورقة — حتى الآن، تراكميًّا.
+     *
+     * ═══ بحصّة البنود لا بنسبة المبلغ ═══
+     *
+     * خصمُ النقاط موزَّعٌ على البنود (`loyalty_discount`)، والتصحيحُ يُنقص حصّةَ كلّ بندٍ
+     * بنسبة ما بقي منه (`CustomerInvoiceEdits::pointsShareFollows`) — والبندُ الذي أضافه
+     * إشعارٌ مدين لا حصّةَ له. فيعود من المصروف بقدر ما نقص من الحصص:
+     *
+     *     المصروف × (الحصصُ كما صدرت − الحصصُ الآن) ÷ الحصصُ كما صدرت
+     *
+     * فبندٌ أُضيف بإشعارٍ مدين ثمّ رُدّ بدائنٍ لا يعيد نقطة: لم يُصرف عليه شيء. وكانت
+     * النسبةُ من المبلغ (ما رُدّ ÷ إجماليّ الورقة) تعيد نصفَ النقاط على ردّ بندٍ كهذا.
+     *
+     * والإشعارُ الدائن اليدويّ بمبلغٍ بلا بنود لا يُعرف بندُه، فلا يدخل هنا (قرارُ المالك
+     * 2026-11-28): لا يُخمَّن من مبلغه. والمجموعُ لا يتجاوز المصروف، والقسمةُ بالبيسات.
+     */
+    public static function pointsDueBackFor(CustomerInvoice $invoice, int $spent): int
+    {
+        $issued = (int) round(((float) $invoice->items()->sum('loyalty_discount')) * 1000);
+        if ($spent <= 0 || $issued <= 0) {
+            return 0;
+        }
+
+        // والحالُ الآن من آخر تصحيح — وبلا تصحيحٍ هي البنودُ كما صدرت، فلا يعود منها شيء.
+        // (ولا يُسأل عدّادُ الورقة: التصحيحُ يكتب مراجعتَه ويصدر إشعاره قبل أن يتقدّم العدّاد)
+        $now = (int) round(array_sum(array_map(fn ($l) => (float) ($l['loyalty_discount'] ?? 0), CustomerInvoiceEdits::state($invoice)['lines'])) * 1000);
+
+        return min($spent, BigInteger::of($spent)->multipliedBy(max(0, $issued - $now))->quotient($issued)->toInt());
+    }
+
+    /** كم أعادت منها إشعاراتُ التصحيح بالبنود — لا اليدويّةُ ولا الإلغاء */
+    private static function pointsReturnedByLines(CustomerInvoice $invoice): int
+    {
+        $keys = CustomerCreditNote::where('business_id', $invoice->business_id)->where('customer_invoice_id', $invoice->id)
+            ->whereNotNull('revision_id')->pluck('id')->map(fn ($id) => self::redeemKey($invoice).':cn:'.$id)->all();
+
+        return $keys === [] ? 0 : (int) PointTransaction::where('business_id', $invoice->business_id)
+            ->where('customer_invoice_id', $invoice->id)->whereIn('source_key', $keys)->sum('points');
+    }
+
+    /* ═══════════ الإرجاعُ بالبنود ═══════════ */
+
+    /**
+     * ما يُردّ بإرجاعٍ يسمّي بنودَه وكميّاتِها — من قيم البنود المحفوظة، لا من سعر اليوم.
+     *
+     * قرارُ المالك (2026-11-28): إشعارُ الإرجاع على ورقةٍ لها أثرٌ في الولاء يحدّد البنودَ
+     * وكميّاتِها، فتعود النقاطُ وتُسحب بحصّتها. وهو الإشعارُ الدائن اليدويّ نفسُه الذي يصدر
+     * اليوم بسبب «إرجاع» — بقواعده وفترته وضريبته كما هي (`ManualInvoiceAdjustments`) —
+     * غيرَ أنّ مبلغَه وضريبتَه تُحسبان من البنود بدل أن تُكتبا بيد.
+     *
+     * ═══ لكلّ بندٍ ما بقي منه، والتقريبُ تراكميّ ═══
+     *
+     * البندُ من حال الورقة بعد آخر تصحيح (`CustomerInvoiceEdits::state`)، وما رُدّ منه
+     * بإرجاعاتٍ قبله (`returnedQuantities`) لا يُردّ ثانية. ونصيبُ الكمّيّة من إجماليّ البند
+     * وضريبته يُحسب تراكميًّا — ما يخصّ «كلَّ ما رُدّ حتى الآن» ناقصًا ما خصّ ما قبله —
+     * فثلاثةُ أثلاثٍ تجمع البندَ بالبيسة، والأخيرُ يأخذ ما بقي منه بالضبط.
+     *
+     * @param  array<int, array{key?: mixed, quantity?: mixed}>  $wanted
+     * @return array{amount: float, tax: float, items: list<array<string, mixed>>}
+     *
+     * @throws ValidationException
+     */
+    public static function returnLines(CustomerInvoice $invoice, array $wanted): array
+    {
+        $state = collect(CustomerInvoiceEdits::state($invoice)['lines'])->keyBy('key');
+        $returned = self::returnedQuantities($invoice);
+        $items = [];
+        $seen = [];
+
+        foreach ($wanted as $w) {
+            $key = (string) ($w['key'] ?? '');
+            $q = round((float) ($w['quantity'] ?? 0), 3);
+            if ($q <= 0) {
+                continue;
+            }
+
+            $line = $state->get($key);
+            if (! $line || isset($seen[$key])) {
+                throw ValidationException::withMessages(['lines' => __('بندٌ ليس من هذه الفاتورة.')]);
+            }
+            $seen[$key] = true;
+
+            if (($piece = self::returnLineRefusal($invoice, $line)) !== null) {
+                throw ValidationException::withMessages(['lines' => $piece]);
+            }
+
+            $qty = round((float) $line['quantity'], 3);
+            $before = round((float) ($returned[$key] ?? 0), 3);
+            $left = round($qty - $before, 3);
+            if ($q > $left + 0.0005) {
+                throw ValidationException::withMessages(['lines' => __('لا يُرجَع من «:d» أكثر مما بقي منه (:n).', [
+                    'd' => $line['description'], 'n' => rtrim(rtrim(number_format(max(0, $left), 3, '.', ''), '0'), '.'),
+                ])]);
+            }
+
+            $after = round($before + $q, 3);
+            $upTo = fn (float $value, float $cum): float => abs($cum - $qty) < 0.0005 ? round($value, 3) : round($value * $cum / $qty, 3);
+            $total = round($upTo((float) $line['line_total'], $after) - $upTo((float) $line['line_total'], $before), 3);
+            $tax = round($upTo((float) ($line['tax_amount'] ?? 0), $after) - $upTo((float) ($line['tax_amount'] ?? 0), $before), 3);
+
+            $items[] = [
+                'key' => $key,
+                'change' => 'returned',
+                'description' => (string) $line['description'],
+                // ما بقي من البند قبل هذا الإرجاع وبعده — كما يقرؤه المستندُ المطبوع (`DocumentPaper`)
+                'quantity_before' => $left,
+                'quantity_after' => round($qty - $after, 3),
+                'line_quantity' => $qty,
+                'returned_before' => $before,
+                'quantity_returned' => $q,
+                'unit_price' => round((float) $line['unit_price'], 3),
+                'tax_rate' => round((float) $line['tax_rate'], 3),
+                'taxable' => round($total - $tax, 3),
+                'tax' => $tax,
+                'total' => $total,
+            ];
+        }
+
+        if ($items === []) {
+            throw ValidationException::withMessages(['lines' => __('حدّد البنود المُرجَعة وكمياتها.')]);
+        }
+
+        return [
+            'amount' => round(array_sum(array_column($items, 'total')), 3),
+            'tax' => round(array_sum(array_column($items, 'tax')), 3),
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * بندٌ جاء من طلبٍ فيه قطعةُ بوتيك — لا يُرجَع بإشعار.
+     *
+     * قاعدةُ المالك المعتمدة لإرجاع قطعة البوتيك (مراجعة #177، 2026-10-26) تسأل عن كلّ
+     * قطعةٍ وحدها: أعادت إلى الرفّ؟ فيُعكس مستحقُّ صاحبها بسعره المحفوظ — أم لم تعد؟
+     * فيبقى له وتتحمّل المتجرُ الخسارة. وهي على مسار الطلب (`order_items.boutique_*`
+     * و`boutique_component_dues`)، وهو وحده يسأل. والإشعارُ يردّ المالَ للعميل ولا يسأل،
+     * فيبقى المستحقُّ قائمًا عن قطعةٍ رُدّت، أو يُعكس مرّتين إن صُحّح الطلبُ أيضًا.
+     * فيُردّ هنا بسببه، وبابُه إلغاءُ الطلب نفسِه.
+     *
+     * وبندُ الفاتورة اليدويّة لا مستحقَّ عليه في main أصلًا — فلا يُمنع.
+     * وتقرؤه الشاشةُ أيضًا فتعطّل البندَ وتقول سببه قبل أن يُطلب.
+     *
+     * @param  array<string, mixed>  $line
+     */
+    public static function returnLineRefusal(CustomerInvoice $invoice, array $line): ?string
+    {
+        $item = (int) ($line['order_item_id'] ?? 0);
+        if ($item === 0) {
+            return null;
+        }
+
+        $piece = DB::table('order_items')->where('id', $item)->whereNotNull('boutique_id')->exists()
+            || DB::table('boutique_component_dues')->where('business_id', $invoice->business_id)->where('order_item_id', $item)->exists();
+
+        return $piece ? __('«:d» فيه قطعة بوتيك من طلب — لا تُرجَع بإشعار: الإشعار لا يسأل أعادت القطعة إلى الرف، ولا يعكس مستحق صاحبها. أرجِعها بإلغاء طلبها فيُسأل عن كل قطعة.', [
+            'd' => $line['description'],
+        ]) : null;
+    }
+
+    /**
+     * كم رُدّ من كلّ بندٍ بإرجاعاتٍ سمّت بنودَها — بمفتاح البند في حال الورقة.
+     *
+     * @return array<string, float>
+     */
+    public static function returnedQuantities(CustomerInvoice $invoice): array
+    {
+        $out = [];
+        foreach (self::returnNotes($invoice)->pluck('items') as $rows) {
+            foreach ((array) $rows as $row) {
+                if (($row['change'] ?? null) === 'returned') {
+                    $out[(string) $row['key']] = round(($out[(string) $row['key']] ?? 0) + (float) $row['quantity_returned'], 3);
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /** إشعاراتُ الإرجاع بالبنود على الورقة — يدويّةٌ بلا تصحيح، وفي بنودها ما رُدّ */
+    private static function returnNotes(CustomerInvoice $invoice)
+    {
+        return CustomerCreditNote::where('business_id', $invoice->business_id)->where('customer_invoice_id', $invoice->id)
+            ->whereNull('revision_id')->whereNotNull('items')->where('source', self::NOTE_MANUAL)->orderBy('id')->get(['id', 'items']);
+    }
+
+    /**
+     * يعيد من النقاط المصروفة بحصّة البنود المُرجَعة — تحت قفل الورقة، مرّةً لكلّ إشعار.
+     *
+     * حصّةُ كلّ بندٍ من خصم النقاط (`loyalty_discount`، كما في حال الورقة) بنسبة ما رُدّ
+     * منه تراكميًّا، ثمّ يُعطى الفرقُ عمّا أعادته إرجاعاتٌ قبله — ولا يتجاوز ما بقي من
+     * المصروف بعد كلّ ما أُعيد (تصحيحًا أو إرجاعًا أو بالقاعدة القديمة): لا نقطةَ مرّتين.
+     */
+    private static function returnPointsForReturn(CustomerInvoice $invoice, CustomerCreditNote $note): void
+    {
+        $locked = CustomerInvoice::where('business_id', $invoice->business_id)->lockForUpdate()->find($invoice->id);
+        if (! $locked || (int) $locked->loyalty_points <= 0) {
+            return;
+        }
+
+        $spent = self::pointsSpent($locked);
+        $issued = (int) round(((float) $locked->items()->sum('loyalty_discount')) * 1000);
+        if ($spent <= 0 || $issued <= 0) {
+            return;
+        }
+
+        $state = collect(CustomerInvoiceEdits::state($locked)['lines'])->keyBy('key');
+        $shareB = 0;
+        foreach (self::returnedQuantities($locked) as $key => $q) {
+            $line = $state->get($key);
+            $qty = round((float) ($line['quantity'] ?? 0), 3);
+            if (! $line || $qty <= 0) {
+                continue;
+            }
+            $share = (float) ($line['loyalty_discount'] ?? 0);
+            $shareB += (int) round((abs($q - $qty) < 0.0005 ? $share : $share * $q / $qty) * 1000);
+        }
+
+        $due = min($spent, BigInteger::of($spent)->multipliedBy(min($shareB, $issued))->quotient($issued)->toInt());
+        $keys = self::returnNotes($locked)->pluck('id')->map(fn ($id) => self::redeemKey($locked).':cn:'.$id)->all();
+        $byReturns = (int) PointTransaction::where('business_id', $locked->business_id)
+            ->where('customer_invoice_id', $locked->id)->whereIn('source_key', $keys)->sum('points');
+
+        self::givePoints($locked, min($due - $byReturns, $spent - self::pointsReturned($locked)), self::redeemKey($locked).':cn:'.$note->id,
+            'إعادة نقاط مستبدلة بحصة البنود المُرجَعة في إشعار الدائن '.$note->number.' — فاتورة '.$locked->number);
     }
 
     /**

@@ -303,7 +303,8 @@ final class FinancialCorrections
     {
         $bid = (int) $invoice->business_id;
         $token = 'credit-note:'.(string) $data['token'];
-        $amount = round((float) $data['amount'], 3);
+        // والإرجاعُ بالبنود بلا مبلغٍ مكتوب — يُحسب من بنوده تحت القفل
+        $amount = round((float) ($data['amount'] ?? 0), 3);
         $tax = round((float) ($data['tax_amount'] ?? 0), 3);
         $reason = trim((string) $data['reason']);
 
@@ -327,14 +328,20 @@ final class FinancialCorrections
              * الاعتماد: التنفيذُ يمرّ بـ`CustomerInvoices::creditNote` نفسِها (`assertManualCreditNote`).
              */
             $forOrder = isset($data['order_id']) && $data['order_id'] !== null && $data['order_id'] !== '' ? (int) $data['order_id'] : null;
-            CustomerInvoices::assertManualCreditNote($locked, $amount, $tax, (string) $data['basis'], $forOrder);
+            // والإرجاعُ بالبنود يُحسب مبلغُه وضريبتُه الآن من بنوده، ويُحسب ثانيةً عند الاعتماد (`CustomerInvoices::returnLines`)
+            $lines = ! empty($data['lines']) ? array_values($data['lines']) : null;
+            if ($lines !== null) {
+                $ret = CustomerInvoices::returnLines($locked, $lines);
+                [$amount, $tax] = [$ret['amount'], $ret['tax']];
+            }
+            CustomerInvoices::assertManualCreditNote($locked, $amount, $tax, (string) $data['basis'], $forOrder, namesLines: $lines !== null);
 
             if (($why = self::nobodyToApprove($bid, $user)) !== null) {
                 throw new RuntimeException($why);
             }
 
             return self::open($locked, FinancialCorrection::CREDIT_NOTE,
-                ['amount' => $amount, 'tax_amount' => $tax, 'reason' => $reason, 'basis' => (string) $data['basis'], 'order_id' => $forOrder], [
+                ['amount' => $amount, 'tax_amount' => $tax, 'reason' => $reason, 'basis' => (string) $data['basis'], 'order_id' => $forOrder, 'lines' => $lines], [
                     'kind' => FinancialCorrection::CREDIT_NOTE,
                     'number' => $locked->number,
                     'basis' => (string) $data['basis'],
@@ -506,6 +513,8 @@ final class FinancialCorrections
             basis: (string) $row->payload['basis'],
             // والطلبُ الذي سُمّي عنه — يُسأل عن سعته ثانيةً ويُسمّى عند الإصدار
             forOrderId: isset($row->payload['order_id']) ? (int) $row->payload['order_id'] : null,
+            // والبنودُ المُرجَعة — يُعاد حسابُ مبلغها من حال الورقة ساعةَ الاعتماد
+            returnLines: ! empty($row->payload['lines']) ? $row->payload['lines'] : null,
         );
     }
 

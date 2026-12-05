@@ -6,7 +6,9 @@ use App\Models\ActivityLog;
 use App\Models\Customer;
 use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
+use App\Models\Order;
 use App\Models\PointTransaction;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -52,19 +54,31 @@ final class EarnedPointsOnReturn
         return (int) $invoice->orders()->sum('orders.points_earned');
     }
 
+    /** مفتاحُ حركة عكسٍ لإشعارٍ وطلب — والعجزُ بلاحقة `:short` */
+    private static function key(CustomerInvoice $invoice, CustomerCreditNote $note, int $orderId): string
+    {
+        return 'cinv:'.$invoice->id.':earned:cn:'.$note->id.':o'.$orderId;
+    }
+
+    /** ما يبقى من مكتسَبٍ بعد ما رُدّ (بالبيسة): ⌊المكتسَب × (الإجماليّ − المرتجَع) ÷ الإجماليّ⌋ */
+    private static function kept(int $earned, int $totalB, int $returnedB): int
+    {
+        return intdiv($earned * max(0, min($totalB, $totalB - $returnedB)), $totalB);
+    }
+
     /**
-     * يعكس من المكتسَب بنسبة ما رُدّ بهذا الإشعار — مرّةً واحدةً له، في معاملته.
+     * يعكس من المكتسَب بنسبة ما رُدّ بهذا الإشعار — مرّةً واحدةً له، في معاملته، لكلّ طلبٍ في الفاتورة بحصّته.
      */
     public static function reverse(CustomerInvoice $invoice, CustomerCreditNote $note, ?int $userId = null): void
     {
-        $earned = self::earned($invoice);
         $totalB = (int) round((float) $invoice->total * 1000);
-        if ($earned <= 0 || $totalB <= 0 || ! $invoice->customer_id) {
+        $orders = $invoice->orders()->where('orders.points_earned', '>', 0)->orderBy('orders.id')->get(['orders.id', 'orders.points_earned']);
+        if ($orders->isEmpty() || $totalB <= 0 || ! $invoice->customer_id) {
             return;
         }
 
-        $key = 'cinv:'.$invoice->id.':earned:cn:'.$note->id;
-        if (PointTransaction::where('source_key', $key)->orWhere('source_key', $key.':short')->exists()) {
+        $prefix = 'cinv:'.$invoice->id.':earned:cn:'.$note->id.':';
+        if (PointTransaction::where('source_key', 'like', $prefix.'%')->exists()) {
             return;
         }
 
@@ -74,33 +88,103 @@ final class EarnedPointsOnReturn
             ->where('basis', CustomerCreditNote::RETURN)->whereNull('revision_id')->where('id', '<', $note->id)->sum('amount') * 1000);
         $afterB = $beforeB + (int) round((float) $note->amount * 1000);
 
-        $keep = fn (int $returnedB): int => intdiv($earned * max(0, min($totalB, $totalB - $returnedB)), $totalB);
-        $due = $keep($beforeB) - $keep($afterB);
-        if ($due <= 0) {
-            return;
-        }
-
         $customer = Customer::withTrashed()->where('business_id', $invoice->business_id)->whereKey($invoice->customer_id)->lockForUpdate()->first();
         if (! $customer) {
             return;
         }
 
-        $take = min($due, max(0, (int) $customer->points));
-        if ($take > 0) {
-            $customer->decrement('points', $take);
-            PointTransaction::create([
-                'business_id' => $invoice->business_id, 'customer_id' => $customer->id, 'customer_invoice_id' => $invoice->id,
-                'order_id' => $invoice->orders()->count() === 1 ? (int) $invoice->orders()->value('orders.id') : null,
-                'type' => 'redeem', 'points' => -$take, 'balance_after' => (int) $customer->points,
-                // «عكس نقاط» صدرُها: تقرؤها البوابةُ عكسًا لا استعمالًا (`RibbonPortal\Account::move`)
-                'note' => Str::limit('عكس نقاط مكتسبة عند البيع بقدر ما رُدّ من الفاتورة '.$invoice->number.' بإشعار الدائن '.$note->number, 250, ''),
-                'source_key' => $key,
-            ]);
+        foreach ($orders as $order) {
+            $earned = (int) $order->points_earned;
+            // كلُّ طلبٍ بحصّته: ما كان يبقى منه قبل هذا الإشعار ناقصًا ما يبقى بعده
+            $due = self::kept($earned, $totalB, $beforeB) - self::kept($earned, $totalB, $afterB);
+            if ($due <= 0) {
+                continue;
+            }
+
+            $key = self::key($invoice, $note, (int) $order->id);
+            $take = min($due, max(0, (int) $customer->points));
+            if ($take > 0) {
+                $customer->decrement('points', $take);
+                PointTransaction::create([
+                    'business_id' => $invoice->business_id, 'customer_id' => $customer->id, 'customer_invoice_id' => $invoice->id,
+                    'order_id' => (int) $order->id,
+                    'type' => 'redeem', 'points' => -$take, 'balance_after' => (int) $customer->points,
+                    // «عكس نقاط» صدرُها: تقرؤها البوابةُ عكسًا لا استعمالًا (`RibbonPortal\Account::move`)
+                    'note' => Str::limit('عكس نقاط مكتسبة عند البيع بقدر ما رُدّ من الفاتورة '.$invoice->number.' بإشعار الدائن '.$note->number, 250, ''),
+                    'source_key' => $key,
+                ]);
+            }
+
+            if ($due > $take) {
+                self::onShortfall($customer, $invoice, $note, (int) $order->id, $due - $take, $key.':short', $userId);
+            }
+        }
+    }
+
+    /**
+     * ما يُعرف عن نقاط البيع في طلبٍ بعد الإرجاعات: الأصلُ، والمكتسَبُ الحاليّ، والمعكوسُ فعلًا، والعجزُ، والباقي.
+     *
+     * - `original`: ما كُتب لحظةَ البيع (أوّلُ حركة كسبٍ للطلب) — لا يتغيّر بتصحيحٍ ولا إرجاع.
+     * - `earned`: `orders.points_earned` — المكتسَبُ الذي يتتبّعه تصحيحُ الطلب.
+     * - `reversed`: مجموعُ ما سُحب بالإرجاعات (حركاتُها الفريدةُ لكلّ إشعارٍ وطلب).
+     * - `shortfall`: ما عُجز عن عكسه لأنّ العميل أنفقه (من حركات العجز).
+     * - `remaining`: ما يُمسَك الآن بحقّ = المكتسَب − المعكوس − العجز.
+     *
+     * @return array{original: int, earned: int, reversed: int, shortfall: int, remaining: int}
+     */
+    public static function ledger(Order $order): array
+    {
+        $rows = PointTransaction::where('order_id', $order->id)->where('source_key', 'like', 'cinv:%:earned:cn:%');
+        $reversed = -(int) (clone $rows)->where('source_key', 'not like', '%:short')->sum('points');
+        $shortfall = (int) (clone $rows)->where('source_key', 'like', '%:short')->sum('shortfall');
+        $first = PointTransaction::where('order_id', $order->id)->where('type', 'earn')->whereNull('source_key')->orderBy('id')->value('points');
+        $earned = (int) $order->points_earned;
+
+        return [
+            'original' => (int) ($first ?? $earned), 'earned' => $earned,
+            'reversed' => $reversed, 'shortfall' => $shortfall,
+            'remaining' => max(0, $earned - $reversed - $shortfall),
+        ];
+    }
+
+    /** ما عُكس أو عُجز عن عكسه من نقاط هذا الطلب — يُنقَص من مكتسَبه عند تصحيحه أو إلغائه */
+    public static function dueOf(Order $order): int
+    {
+        $l = self::ledger($order);
+
+        return $l['reversed'] + $l['shortfall'];
+    }
+
+    /**
+     * ما يجب أن يُمسَكَ الآن من نقاط طلبٍ بعد تصحيحه إلى `$should`: بنسبة ما لم يُرَدّ من قيمته — أو `null`
+     * حين لا إرجاعَ مكتوبًا أو قواعدُ نقاط الإرجاع مطفأة (فيبقى الحسابُ كما كان).
+     */
+    public static function heldAfterReturns(Order $order, int $should): ?int
+    {
+        if (! InvoiceLoyalty::returnRulesOn((int) $order->business_id) || self::dueOf($order) <= 0) {
+            return null;
         }
 
-        if ($due > $take) {
-            self::onShortfall($customer, $invoice, $note, $due - $take, $key.':short', $userId);
+        $totalB = (int) round((float) $order->total * 1000);
+        if ($totalB <= 0) {
+            return 0;
         }
+
+        // ما رُدّ من قيمة هذا الطلب: إشعاراتُ الإرجاع على فواتيره بنسبة حصّته من كلّ فاتورة
+        $returnedB = 0;
+        foreach ($order->customerInvoices()->get(['customer_invoices.id', 'customer_invoices.total']) as $invoice) {
+            // حصّةُ هذا الطلب من الفاتورة: بين طلباتها لا بإجماليّها — فالفاتورة لا تتبع تصحيحَ الطلب
+            $invB = (int) round((float) DB::table('customer_invoice_orders as cio')->join('orders as o', 'o.id', '=', 'cio.order_id')
+                ->where('cio.customer_invoice_id', $invoice->id)->where('o.id', '!=', $order->id)->sum('o.total') * 1000) + $totalB;
+            if ($invB <= 0) {
+                continue;
+            }
+            $notesB = (int) round((float) CustomerCreditNote::where('business_id', $order->business_id)->where('customer_invoice_id', $invoice->id)
+                ->where('source', CustomerInvoices::NOTE_MANUAL)->where('basis', CustomerCreditNote::RETURN)->whereNull('revision_id')->sum('amount') * 1000);
+            $returnedB += intdiv($notesB * min($totalB, $invB), $invB);
+        }
+
+        return self::kept($should, $totalB, $returnedB);
     }
 
     /**
@@ -110,10 +194,11 @@ final class EarnedPointsOnReturn
      * (فمجموعُ الأرصدة = مجموعُ الحركات) وسطرًا في سجلّ النشاط بانتظار قراره. والبدائلُ في تقرير التسليم:
      * رصيدٌ سالبٌ يُستوفى من الاكتساب القادم، أو دَينُ نقاطٍ موثَّقٌ، أو ردُّ المال بقدر ما لا يُعكس.
      */
-    private static function onShortfall(Customer $customer, CustomerInvoice $invoice, CustomerCreditNote $note, int $shortfall, string $key, ?int $userId): void
+    private static function onShortfall(Customer $customer, CustomerInvoice $invoice, CustomerCreditNote $note, int $orderId, int $shortfall, string $key, ?int $userId): void
     {
         PointTransaction::create([
-            'business_id' => $invoice->business_id, 'customer_id' => $customer->id, 'customer_invoice_id' => $invoice->id,
+            'business_id' => $invoice->business_id, 'customer_id' => $customer->id, 'customer_invoice_id' => $invoice->id, 'order_id' => $orderId,
+            'shortfall' => $shortfall,
             'type' => 'redeem', 'points' => 0, 'balance_after' => (int) $customer->points,
             'note' => Str::limit('لم يُعكس '.$shortfall.' نقطة مكتسبة من الفاتورة '.$invoice->number.' بإشعار الدائن '.$note->number.' لأن الرصيد لا يكفي — بانتظار قرار صاحب النشاط', 250, ''),
             'source_key' => $key,

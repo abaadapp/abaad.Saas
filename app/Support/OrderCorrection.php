@@ -1975,7 +1975,9 @@ class OrderCorrection
         $earned = (int) $order->points_earned;
         $redeemed = (int) $order->redeemed_points;
 
-        if ($earned > 0) {
+        // وما عكسه إرجاعٌ قبل الإلغاء لا يُسحب ثانيةً: الباقي فقط (`EarnedPointsOnReturn::ledger`)
+        $earned = max(0, $earned - EarnedPointsOnReturn::dueOf($order));
+        if ($earned > 0 || (int) $order->points_earned > 0) {
             $take = min($earned, (int) $customer->points);
             if ($take > 0) {
                 $customer->decrement('points', $take);
@@ -2064,7 +2066,14 @@ class OrderCorrection
             ->where('key', 'loyalty_enabled')->value('value') ?? '1') !== '0';
 
         $should = ($enabled && $rate > 0) ? (int) floor((float) $order->total * $rate) : 0;
-        $delta = $should - (int) $order->points_earned;
+        /*
+         * وما عكسه الإرجاعُ من نقاط البيع لا يُمنح من جديد ولا يُسحب مرّتين: المُمسَكُ الآن = المكتسَب − المعكوس − العجز،
+         * والمطلوبُ إمساكُه بعد التصحيح بنسبة ما لم يُرَدّ من قيمة الطلب (`EarnedPointsOnReturn`). ولا إرجاعَ: كما كان.
+         */
+        $held = EarnedPointsOnReturn::heldAfterReturns($order, $should);
+        $delta = $held === null
+            ? $should - (int) $order->points_earned
+            : $held - max(0, (int) $order->points_earned - EarnedPointsOnReturn::dueOf($order));
 
         if ($delta === 0) {
             return;

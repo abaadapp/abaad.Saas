@@ -222,6 +222,20 @@ class InventoryController extends Controller
                 ];
 
                 $adjusted++;
+                // وقطعةُ الأمانة كميةٌ لا مخزونُ المحلّ: لا تدخل فاقدَ الجرد ولا زيادتَه (`StockLosses::consigned`)
+                if (StockLosses::consigned(
+                    $product,
+                    $delta,
+                    null,
+                    __('فاقد جرد — :branch (:n صنفًا)', ['branch' => $branch->name, 'n' => 1]).' — '.$product->name,
+                    now(),
+                    $branch->id,
+                    auth()->id(),
+                    auth()->user()->name,
+                )) {
+                    continue;
+                }
+
                 if ($delta < 0) {
                     $shortage += abs($delta) * $cost;
                 } else {

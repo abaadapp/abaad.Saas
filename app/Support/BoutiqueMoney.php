@@ -80,6 +80,24 @@ final class BoutiqueMoney
         return $x >= 0 ? intdiv($x + 5000, 10000) : -intdiv(-$x + 5000, 10000);
     }
 
+    /**
+     * عمولةُ مجموعِ صنفٍ ريالاتٍ — نصفٌ إلى أعلى بالبيسات الصحيحة (قاعدةُ main: الصنفُ يُجمع ثمّ يُقرَّب).
+     *
+     * لا ضربَ عائمًا للمبلغ في النسبة: ٧٫٠٣٥ × ١٠ ÷ ١٠٠ = ٠٫٧٠٣٤٩٩٩… بالعائم فتقع ٠٫٧٠٣ بدل ٠٫٧٠٤.
+     */
+    public static function groupCommission(float|int|string $gross, float|int|string|null $rate): float
+    {
+        return Baisa::toMoney(self::commission(self::baisa($gross), self::rate($rate)));
+    }
+
+    /** صافي مجموعِ صنفٍ ريالاتٍ — بالطرح من الإجماليّ، لا تقريبَ ثالث */
+    public static function groupNet(float|int|string $gross, float|int|string|null $rate): float
+    {
+        $g = self::baisa($gross);
+
+        return Baisa::toMoney($g - self::commission($g, self::rate($rate)));
+    }
+
     /** الكمّيّةُ × السعر بالبيسات، نصفٌ إلى أعلى — كما يحسبهما بندُ الفاتورة (`CustomerInvoices::compute`) */
     public static function gross(float|string $quantity, float|string $unitPrice): int
     {

@@ -818,11 +818,11 @@ class ABoutiqueSalesAreReadInvoiceByInvoiceTest extends TestCase
         $this->assertEquals(10000.203, $reem['standalone']['commission'], '٠٫١٠١ + ٠٫١٠٢ + ١٠٠٠٠');
         $this->assertEquals(round(1.005 + 1.015 + 99999.999 - 10000.203, 3), $reem['standalone']['net']);
 
-        // وورقةُ التسوية اليوم تضرب بالكسر العائم: ٠٫١٠٠ و٠٫١٠١ — بيستان للبوتيك فوق الحساب الصحيح.
-        // لا يُصلَح هنا (تغييرٌ في مبلغ الورقة) — يُعرض فرقًا ويُرفع قرارًا
+        // وورقةُ التسوية كانت تضرب بالكسر العائم: ٠٫١٠٠ و٠٫١٠١ — بيستان للبوتيك فوق الحساب الصحيح.
+        // وأُصلحت: النصفُ إلى أعلى بالبيسات الصحيحة (`BoutiqueMoney::groupCommission`) فهي ٠٫١٠١ و٠٫١٠٢ كالبند، ولا فرقَ يُعرض
         $sheet = Boutiques::statement($this->shop->id, $this->reem->id, self::PERIOD);
-        $this->assertEquals(10000.201, $sheet['commission'], 'إن تغيّر هذا فقد أُصلحت الورقة — حدِّث الاختبار والتقرير');
-        $this->assertEquals(0.002, $reem['rounding']['sheet_difference']);
+        $this->assertEquals(10000.203, $sheet['commission'], 'ورقةُ main بلا كسرٍ عائم: ٠٫١٠١ + ٠٫١٠٢ + ١٠٠٠٠');
+        $this->assertEquals(0.0, $reem['rounding']['sheet_difference']);
         $this->assertEquals(round($sheet['net'], 3), $reem['rounding']['sheet_pending_net']);
 
         // والفاتورةُ: الأنصبةُ بالبيسة تجمع إلى البنود بلا كسر

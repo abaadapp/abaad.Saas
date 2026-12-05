@@ -1014,7 +1014,7 @@ final class BoutiqueSales
         foreach ($groups as $g) {
             $rate = round((float) $g->rate, 2);
             $gross = round((float) $g->gross, 3);
-            $nets[(int) $g->boutique_id] = round(($nets[(int) $g->boutique_id] ?? 0.0) + $gross - round($gross * $rate / 100, 3), 3);
+            $nets[(int) $g->boutique_id] = round(($nets[(int) $g->boutique_id] ?? 0.0) + BoutiqueMoney::groupNet($gross, $rate), 3);
         }
 
         // وما حمل قاعدتَه بنفسه: صافيه بندًا بندًا بالبيسة (`BoutiqueMoney::carriesItsRule`)

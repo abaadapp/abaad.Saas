@@ -115,6 +115,23 @@ class AnInvoiceOwesNoBoutiqueWhileItsSwitchIsOffTest extends TestCase
         }
     }
 
+    /** متجرٌ لا يُؤوي بوتيكات شغّل المفتاحين المعتمَدين: لا لقطةَ ولا قيدَ ولا ورقة — كما main حرفًا */
+    public function test_a_shop_that_hosts_no_boutiques_gains_nothing_by_turning_the_two_approved_keys_on(): void
+    {
+        $this->shop->forceFill(['boutiques_enabled' => false])->save();
+        $this->policyOn((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES);
+        $this->policyOn((int) $this->shop->id, BoutiqueSwitches::LINE_ROUNDING);
+        $this->assertTrue(BoutiqueSwitches::on((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES));
+        $this->assertTrue(BoutiqueSwitches::on((int) $this->shop->id, BoutiqueSwitches::LINE_ROUNDING));
+
+        $invoice = $this->invoice();
+        CustomerPayments::record($this->shop->id, $this->company, 12, ['method' => 'نقدي'], [$invoice->id => 12], $this->owner->id);
+
+        $this->assertSame(0, BoutiqueInvoiceLine::count());
+        $this->assertSame(0.0, $this->payable());
+        $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->where('source', BoutiqueInvoiceDues::ACCRUAL)->count());
+    }
+
     public function test_every_screen_reads_as_main_while_it_is_off(): void
     {
         $this->invoice();

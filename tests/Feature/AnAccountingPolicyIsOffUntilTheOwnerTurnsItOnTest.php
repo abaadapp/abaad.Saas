@@ -410,13 +410,27 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
         $this->toggle('delta', false)->assertSessionHasNoErrors();
     }
 
-    public function test_every_policy_in_the_real_registry_ships_unavailable(): void
+    public function test_only_the_approved_policies_in_the_real_registry_are_available(): void
     {
         AccountingPolicies::fake(null);
 
         // إتاحةُ سياسةٍ طلبٌ يعدّل السجلَّ وهذا الحارسَ معًا — بعد اعتماد المحاسب وإذن المالك
+        // والمعتمَدُ وحدَه: مستحقّ فواتير العملاء وتقريبُ البند. وغيرُهما يبقى غيرَ متاحٍ حتى يعتمده المحاسب (`=== false` صارمة: لا يُغني عنها «ليس صفرًا»)
+        $approved = ['boutique_invoice_dues', 'boutique_line_rounding'];
         $available = array_keys(array_filter(AccountingPolicies::REGISTRY, fn (array $p) => ($p['available'] ?? false) !== false));
-        $this->assertSame([], $available, 'سياسةٌ أُتيحت في الكود قبل اعتمادها');
+        $this->assertSame($approved, $available, 'سياسةٌ أُتيحت في الكود قبل اعتمادها، أو اعتُمدت وأُغلقت');
+        foreach (AccountingPolicies::REGISTRY as $key => $entry) {
+            $this->assertSame(in_array($key, $approved, true), $entry['available'] === true, $key.': الإتاحةُ منطقيّةٌ صريحة');
+        }
+        foreach (['boutique_cash_rows', 'boutique_invoice_pieces', 'boutique_agreed_price', 'boutique_commission_before_vat'] as $key) {
+            $this->assertFalse(AccountingPolicies::REGISTRY[$key]['available'], $key.' أُتيحت قبل اعتمادها');
+            $this->assertFalse(AccountingPolicies::available($key), $key.' أُتيحت قبل اعتمادها');
+        }
+        // والمعتمَدتان تُتاحان للتشغيل في الباب، ولا تُشغَّلان بنفسهما لمتجرٍ
+        foreach ($approved as $key) {
+            $this->assertTrue(AccountingPolicies::available($key));
+            $this->assertFalse(AccountingPolicies::on($this->shop->id, $key), $key.' مشغّلةٌ لمتجرٍ لم يشغّلها');
+        }
 
         // ولا يفتحها متغيّرُ بيئةٍ ولا إعداد: الصنفُ لا يقرأ `env` ولا `config`
         $source = (string) file_get_contents(app_path('Support/AccountingPolicies.php'));
@@ -513,6 +527,42 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
         $this->assertSame(9000, \App\Support\BoutiqueMoney::split(10500, 1000, 500)['net']);
         $this->assertSame(8400, \App\Support\BoutiqueMoney::split(10500, 2000)['net']);
         $this->assertSame(8000, \App\Support\BoutiqueMoney::split(10500, 2000, 500)['net']);
+    }
+
+    /** السجلُّ الحقيقيّ عبر البابِ نفسه: المعتمَدتان تظهران لصاحب النشاط بتحذيرهما وتُشغَّلان بتأكيد، وغيرُهما يُرفض، ومقبضُ المنصّة يوقفهما */
+    public function test_the_two_approved_policies_work_through_the_real_door_and_the_rest_stay_refused(): void
+    {
+        AccountingPolicies::fake(null);
+        $this->assertSame([], $this->rows(), 'لا متجرَ يحمل صفَّ سياسةٍ قبل أن يشغّلها صاحبه');
+
+        $panel = collect(AccountingPolicies::panel($this->shop->id, $this->owner))->keyBy('key');
+        $this->assertSame(['boutique_invoice_dues', 'boutique_line_rounding'], $panel->filter(fn ($r) => $r['available'])->keys()->all());
+        foreach (['boutique_invoice_dues', 'boutique_line_rounding'] as $key) {
+            $this->assertFalse($panel[$key]['on']);
+            $this->assertSame(__(AccountingPolicies::REGISTRY[$key]['warning']), $panel[$key]['warning']);
+        }
+
+        // بلا صلاحية التبديل لا يرى شيئًا
+        $this->assertSame([], AccountingPolicies::panel($this->shop->id, $this->staff($this->shop, 'manager')));
+
+        $this->toggle('boutique_invoice_dues', true)->assertSessionHasNoErrors();
+        $this->assertSame(['accounting_policy.boutique_invoice_dues'], array_column($this->rows(), 'key'));
+        $this->assertTrue(AccountingPolicies::on($this->shop->id, 'boutique_invoice_dues'));
+        $this->assertFalse(AccountingPolicies::on($this->shop->id, 'boutique_line_rounding'));
+
+        // غيرُ المعتمَدة تُرفض ولا يُكتب لها صفّ
+        foreach (['boutique_cash_rows', 'boutique_invoice_pieces', 'boutique_agreed_price', 'boutique_commission_before_vat'] as $key) {
+            $this->toggle($key, true)->assertSessionHasErrors();
+        }
+        $this->assertSame(['accounting_policy.boutique_invoice_dues'], array_column($this->rows(), 'key'));
+
+        // مقبضُ المنصّة: يوقفها فتقرأ مطفأةً ويُرفض تشغيلُها ويبقى الإطفاءُ مسموحًا
+        DB::table('settings')->insert(['business_id' => null, 'key' => AccountingPolicies::KILL_PREFIX.'boutique_invoice_dues', 'value' => '0', 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertFalse(AccountingPolicies::on($this->shop->id, 'boutique_invoice_dues'));
+        $this->toggle('boutique_invoice_dues', false)->assertSessionHasNoErrors();
+        $this->toggle('boutique_invoice_dues', true)->assertSessionHasErrors('enabled');
+        $this->toggle('boutique_line_rounding', true)->assertSessionHasNoErrors();
+        $this->assertTrue(AccountingPolicies::on($this->shop->id, 'boutique_line_rounding'));
     }
 
     /** وتحذيراتُ المفاتيح الأخرى تذكر ما يخفى: أثرُ الأوراق القديمة، وغيابُ شاشة الاتفاقات، والمكوّنات، وعدمُ التعبئة */

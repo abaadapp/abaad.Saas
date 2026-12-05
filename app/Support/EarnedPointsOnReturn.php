@@ -57,7 +57,16 @@ final class EarnedPointsOnReturn
     /** مفتاحُ حركة عكسٍ لإشعارٍ وطلب — والعجزُ بلاحقة `:short` */
     private static function key(CustomerInvoice $invoice, CustomerCreditNote $note, int $orderId): string
     {
-        return 'cinv:'.$invoice->id.':earned:cn:'.$note->id.':o'.$orderId;
+        return self::fit('cinv:'.$invoice->id.':earned:cn:'.$note->id.':o'.$orderId, 6);
+    }
+
+    /**
+     * `point_transactions.source_key` عمودٌ بطول ٦٤ (PostgreSQL تُنفّذه، وSQLite لا): ما طال يُختصر بتجزئةٍ حتميّة فيبقى فريدًا
+     * وتبقى إعادتُه هي نفسُها. `$room` ما تضيفه اللاحقةُ بعده (`:short`). والمعتادُ أقصرُ بكثير فلا يُمسّ.
+     */
+    public static function fit(string $key, int $room = 0): string
+    {
+        return strlen($key) + $room <= 64 ? $key : 'ep:'.sha1($key);
     }
 
     /** ما يبقى من مكتسَبٍ بعد ما رُدّ (بالبيسة): ⌊المكتسَب × (الإجماليّ − المرتجَع) ÷ الإجماليّ⌋ */
@@ -204,8 +213,8 @@ final class EarnedPointsOnReturn
             'source_key' => $key,
         ]);
 
-        Activity::log('updated', 'لم يُسحب '.$shortfall.' نقطة مكتسبة بسبب '.$what
-            .': رصيد العميل لا يكفي. تمّ الإجراء كاملًا، والعجز بانتظار قرار صاحب النشاط.', [
+        Activity::log('updated', Str::limit('لم يُسحب '.$shortfall.' نقطة مكتسبة بسبب '.$what
+            .': رصيد العميل لا يكفي. تمّ الإجراء كاملًا، والعجز بانتظار قرار صاحب النشاط.', 250, ''), [
                 'subject_id' => $invoiceId ?? $orderId, 'subject_type' => $invoiceId ? 'customer_invoice' : 'order', 'business_id' => $businessId,
             ]);
     }
@@ -226,12 +235,12 @@ final class EarnedPointsOnReturn
             return;
         }
 
-        self::onShortfall($customer, (int) $order->business_id, null, (int) $order->id, $new, 'order:'.$order->id.':correction-short:'.Str::uuid(), 'تصحيح الطلب '.$order->number);
+        self::onShortfall($customer, (int) $order->business_id, null, (int) $order->id, $new, self::fit('order:'.$order->id.':cs:'.(PointTransaction::where('order_id', $order->id)->where('source_key', 'like', 'order:%:cs:%')->count() + 1)), 'تصحيح الطلب '.$order->number);
     }
 
     /** ما عُجز عن سحبه بتصحيحات الطلب — منفصلٌ عن عجز الإرجاع في `ledger` */
     public static function correctionShortfallOf(Order $order): int
     {
-        return (int) PointTransaction::where('order_id', $order->id)->where('source_key', 'like', 'order:%:correction-short:%')->sum('shortfall');
+        return (int) PointTransaction::where('order_id', $order->id)->where('source_key', 'like', 'order:%:cs:%')->sum('shortfall');
     }
 }

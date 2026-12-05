@@ -2021,7 +2021,7 @@ class CustomerInvoiceController extends Controller
 
             // والنموذجُ نفسُه أُرسل للاعتماد من قبل: طلبُه هو الجواب، لا رفضٌ بأنّ على الورقة طلبًا
             if (FinancialCorrection::where('business_id', $this->bid())->where('customer_invoice_id', $invoice->id)
-                ->where('edit_token', 'credit-note:'.$data['token'])->exists()) {
+                ->where('edit_token', FinancialCorrections::creditNoteToken((string) $data['token']))->exists()) {
                 return redirect()->route('admin.customerInvoices.show', $invoice->id)->with('toast', [
                     'msg' => __('أُرسل إشعار الدائن على الفاتورة :n للاعتماد — لا يصدر حتى يعتمده موظف آخر.', ['n' => $invoice->number]), 'type' => 'info',
                 ]);

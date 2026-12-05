@@ -419,7 +419,7 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
         $this->bagQty(1);
 
         $this->assertSame(0, $this->points());
-        $row = PointTransaction::where('source_key', 'like', 'order:%:correction-short:%')->sole();
+        $row = PointTransaction::where('source_key', 'like', 'order:%:cs:%')->sole();
         $this->assertSame([0, 150, $this->order()->id], [(int) $row->points, (int) $row->shortfall, (int) $row->order_id]);
         $this->assertSame(150, EarnedPointsOnReturn::correctionShortfallOf($this->order()));
         $this->assertTrue(\App\Models\ActivityLog::where('description', 'like', '%150%')->exists(), 'العجزُ لم يُكتب في سجلّ النشاط');
@@ -437,7 +437,7 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
         $sync->invoke(null, $this->order());
         $sync->invoke(null, $this->order());
 
-        $this->assertSame(1, PointTransaction::where('source_key', 'like', 'order:%:correction-short:%')->count());
+        $this->assertSame(1, PointTransaction::where('source_key', 'like', 'order:%:cs:%')->count());
         $this->assertSame(0, $this->points());
     }
 
@@ -453,7 +453,7 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
         $this->bagQty(3);
 
         $this->assertSame(350, $this->points());
-        $this->assertSame(1, PointTransaction::where('source_key', 'like', 'order:%:correction-short:%')->count());
+        $this->assertSame(1, PointTransaction::where('source_key', 'like', 'order:%:cs:%')->count());
     }
 
     public function test_with_the_return_rules_off_a_correction_behaves_as_before_and_records_nothing(): void
@@ -464,7 +464,7 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
         $this->bagQty(1);
 
         $this->assertSame(0, $this->points());
-        $this->assertSame(0, PointTransaction::where('source_key', 'like', 'order:%:correction-short:%')->count());
+        $this->assertSame(0, PointTransaction::where('source_key', 'like', 'order:%:cs:%')->count());
     }
 
     public function test_a_return_shortfall_and_a_correction_shortfall_are_kept_apart(): void

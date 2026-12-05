@@ -302,7 +302,7 @@ final class FinancialCorrections
     public static function requestCreditNote(CustomerInvoice $invoice, array $data, User $user): FinancialCorrection
     {
         $bid = (int) $invoice->business_id;
-        $token = 'credit-note:'.(string) $data['token'];
+        $token = self::creditNoteToken((string) $data['token']);
         // والإرجاعُ بالبنود بلا مبلغٍ مكتوب — يُحسب من بنوده تحت القفل
         $amount = round((float) ($data['amount'] ?? 0), 3);
         $tax = round((float) ($data['tax_amount'] ?? 0), 3);
@@ -664,6 +664,15 @@ final class FinancialCorrections
             'may_decide' => self::mayDecide($viewer, $row),
             'may_withdraw' => $viewer !== null && $row->isPending() && (int) $viewer->id === (int) $row->requested_by,
         ];
+    }
+
+    /**
+     * رمزُ نموذج الإشعار في عمود `edit_token` (٦٤): الرمزُ حتى ٦٤ حرفًا و«credit-note:» قبله — فما طال يُجزَّأ حتميًّا
+     * ليبقى فريدًا ولا يُقصّ فيضيع التوأم.
+     */
+    public static function creditNoteToken(string $token): string
+    {
+        return strlen('credit-note:'.$token) <= 64 ? 'credit-note:'.$token : 'credit-note:'.substr(sha1($token), 0, 40);
     }
 
     /** النموذجُ نفسُه أُرسل مرّتين: الطلبُ الأوّل هو الجواب */

@@ -72,7 +72,7 @@ final class ManualInvoiceAdjustments
      *
      * @throws ValidationException
      */
-    public static function assertCreditNote(CustomerInvoice $invoice, float $amount, float $tax, ?string $basis): void
+    public static function assertCreditNote(CustomerInvoice $invoice, float $amount, float $tax, ?string $basis, bool $namesLines = false): void
     {
         $refuse = fn (string $field, string $why) => throw ValidationException::withMessages([$field => $why]);
 
@@ -113,6 +113,19 @@ final class ManualInvoiceAdjustments
         }
 
         $rate = $invoice->items()->max('tax_rate');
+        /*
+         * وإشعارُ دائنٍ بضريبةٍ صفرٍ على فاتورةٍ ضريبيةٍ ممنوع (اللائحة التنفيذية م155: الإشعار يحمل تعديلَ الضريبة).
+         * كان يصدر فيبقى ما على الفاتورة من ضريبةٍ في 2300 بلا ما يقابله. ولا يُسأل عنه إشعارٌ يسمّي بنودَه (تُحسب ضريبتُه من نسب
+         * بنوده — وبندٌ بنسبة صفرٍ ضريبتُه صفر)، ولا فاتورةٌ فيها بندٌ بنسبة صفرٍ (لا يُعرف من المبلغ وحده ما رُدّ)، ولا ما لم يبقَ
+         * على الفاتورة من ضريبة. ومبلغٌ لا تبلغ ضريبتُه بيسةً يمرّ.
+         */
+        if (! $namesLines && $rate !== null && (float) $rate > 0 && (float) $invoice->items()->min('tax_rate') > 0 && $tax <= 0
+            && $invoice->taxLeft() > self::ROUNDING && round($amount * (float) $rate / (100 + (float) $rate), 3) >= 0.001) {
+            $refuse('tax_amount', __('إشعار الدائن على فاتورة ضريبية يحمل تعديل ضريبتها (اللائحة التنفيذية م155) — اكتب ضريبة الإشعار، وأقصاها :n.', [
+                'n' => number_format(round($amount * (float) $rate / (100 + (float) $rate), 3), 3),
+            ]));
+        }
+
         if ($rate !== null) {
             $most = round($amount * (float) $rate / (100 + (float) $rate), 3);
             if ($tax > $most + self::ROUNDING) {

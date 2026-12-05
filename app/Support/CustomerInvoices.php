@@ -1013,7 +1013,7 @@ final class CustomerInvoices
      */
     public static function assertManualCreditNote(CustomerInvoice $invoice, float $amount, float $taxAmount, ?string $basis, ?int $forOrderId = null, bool $namesLines = false)
     {
-        ManualInvoiceAdjustments::assertCreditNote($invoice, round($amount, 3), round($taxAmount, 3), $basis);
+        ManualInvoiceAdjustments::assertCreditNote($invoice, round($amount, 3), round($taxAmount, 3), $basis, $namesLines);
 
         // وإرجاعُ بضاعةٍ على ورقةٍ لها نقاط يسمّي بنودَه وكميّاتِها — لا مبلغًا تُخمَّن منه النقاط (#292)
         // — حين تسري قواعدُ نقاط الإرجاع لهذا المتجر وحدها (`InvoiceLoyalty::returnRulesOn`)

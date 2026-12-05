@@ -157,8 +157,9 @@ final class StockLosses
                     ['account' => 'inventory', 'credit' => $value],
                 ]
                 : [
+                    // وردُّ البضاعة وزيادةُ العدّ تُخفّضان تكلفةَ ما بِيع (5100) لا «مصروفاتٍ أخرى» (IAS 2)
                     ['account' => 'inventory', 'debit' => $value],
-                    ['account' => 'other_expenses', 'credit' => $value],
+                    ['account' => 'cogs', 'credit' => $value],
                 ],
             $when,
             self::SOURCE,

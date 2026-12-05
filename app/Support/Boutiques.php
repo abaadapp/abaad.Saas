@@ -620,7 +620,7 @@ final class Boutiques
         foreach ($lines as $k => $l) {
             // والتقريبُ على السطر لا على المجموع: السطرُ هو ما يُراجَع ويُجمَع بيدٍ
             $lineGross = round($l['gross'], 3);
-            $lineCommission = round($lineGross * $l['rate'] / 100, 3);
+            $lineCommission = BoutiqueMoney::groupCommission($lineGross, $l['rate']);
 
             $lines[$k]['gross'] = $lineGross;
             $lines[$k]['commission'] = $lineCommission;
@@ -1264,7 +1264,7 @@ final class Boutiques
             $mils[$branch] ??= 0;
             foreach ($lines as $l) {
                 $gross = round($l['gross'], 3);
-                $mils[$branch] += (int) round(($gross - round($gross * $l['rate'] / 100, 3)) * 1000);
+                $mils[$branch] += (int) round(BoutiqueMoney::groupNet($gross, $l['rate']) * 1000);
             }
         }
 

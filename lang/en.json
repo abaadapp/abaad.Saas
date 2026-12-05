@@ -12215,5 +12215,9 @@
     "أصيل — تكلفة بضاعة الأمانة (5110)": "Principal — cost of consigned goods (5110)",
     "يُطبَّق على ما يُباع بعد اليوم فقط، ولا يغيّر ما قُيّد.": "Applies to what is sold from now on only; it does not change what was already recorded.",
     "فرق تقريب": "Rounding difference",
-    "حصة بوتيك يوم البيع — فاتورة ": "Boutique share on the day of sale — invoice "
+    "حصة بوتيك يوم البيع — فاتورة ": "Boutique share on the day of sale — invoice ",
+    "لا نسخة احتياطية ناجحة منذ أكثر من 36 ساعة، وآخر محاولة فشلت (:step).": "No successful backup for over 36 hours, and the last attempt failed (:step).",
+    "لا نسخة احتياطية ناجحة منذ أكثر من 36 ساعة — لم تُسجَّل محاولة جديدة.": "No successful backup for over 36 hours — no new attempt was recorded.",
+    "آخر نجاح: :t (UTC)": "Last success: :t (UTC)",
+    "لم يُسجَّل نجاح": "No success recorded"
 }

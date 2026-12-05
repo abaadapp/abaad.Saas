@@ -771,9 +771,7 @@ final class BoutiqueReturns
     /** صافي سطرٍ بتقريب ورقةٍ قرّبت الصنفَ ونسبتَه معًا */
     private static function netOf(float $gross, float $rate): float
     {
-        $gross = round($gross, 3);
-
-        return round($gross - round($gross * $rate / 100, 3), 3);
+        return BoutiqueMoney::groupNet(round($gross, 3), $rate);
     }
 
     /**

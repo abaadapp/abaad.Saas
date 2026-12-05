@@ -491,6 +491,40 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('accountingPolicies', []));
     }
 
+    /** تحذيرُ «العمولة قبل الضريبة» يصف الاتجاه الصحيح — ينقص مستحقُّ البوتيك — بمثاله، فلا ينقلب بصمت */
+    public function test_the_commission_before_vat_warning_states_the_real_direction_with_its_example(): void
+    {
+        $warning = AccountingPolicies::REGISTRY['boutique_commission_before_vat']['warning'];
+        $this->assertStringContainsString('فينقص مستحقُّ البوتيك ولا يزيد', $warning);
+        $this->assertStringNotContainsString('فيزيد', $warning);
+        foreach (['10.500', '9.450', '9.000', '8.400', '8.000', 'ضريبتُه مفعّلة', 'موافقة المحاسب ونصّ العقد'] as $part) {
+            $this->assertStringContainsString($part, $warning);
+        }
+
+        $en = json_decode((string) file_get_contents(lang_path('en.json')), true)[$warning];
+        $this->assertStringContainsString('owed less, not more', $en);
+        $this->assertStringNotContainsString('owed more', $en);
+        foreach (['10.500', '9.450', '9.000', '8.400', '8.000'] as $part) {
+            $this->assertStringContainsString($part, $en);
+        }
+
+        // والمثالُ نفسُه يطابق المحرّك: العمولةُ بعد إخراج ضريبة 5٪ المشمولة
+        $this->assertSame(9450, \App\Support\BoutiqueMoney::split(10500, 1000)['net']);
+        $this->assertSame(9000, \App\Support\BoutiqueMoney::split(10500, 1000, 500)['net']);
+        $this->assertSame(8400, \App\Support\BoutiqueMoney::split(10500, 2000)['net']);
+        $this->assertSame(8000, \App\Support\BoutiqueMoney::split(10500, 2000, 500)['net']);
+    }
+
+    /** وتحذيراتُ المفاتيح الأخرى تذكر ما يخفى: أثرُ الأوراق القديمة، وغيابُ شاشة الاتفاقات، والمكوّنات، وعدمُ التعبئة */
+    public function test_the_other_boutique_warnings_state_their_hidden_conditions(): void
+    {
+        $w = fn (string $k) => AccountingPolicies::REGISTRY[$k]['warning'];
+        $this->assertStringContainsString('أصدر الأوراق القديمة أوّلًا', $w('boutique_line_rounding'));
+        $this->assertStringContainsString('لا شاشةَ بعدُ لإدخال الاتّفاقات', $w('boutique_agreed_price'));
+        $this->assertStringContainsString('مكوّنات البوتيك في الباقات', $w('boutique_invoice_pieces'));
+        $this->assertStringContainsString('لا يُعبَّأ به ما صدر قبل التشغيل', $w('boutique_invoice_dues'));
+    }
+
     /** وكلُّ مفتاحٍ في السجلّ الحقيقيّ له اسمٌ وتحذيرٌ بالإنجليزية */
     public function test_every_registered_policy_speaks_both_languages(): void
     {

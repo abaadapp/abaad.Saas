@@ -177,12 +177,13 @@ class ExpenseController extends Controller
             'overdueCount' => Expense::where('business_id', $bid)->unpaid()
                 ->whereNotNull('due_date')->where('due_date', '<', now()->startOfDay())->count(),
             'today' => now()->format('Y-m-d'),
-            'prepaidOn' => Books::prepaidOn($bid),
+        // ولا تُرسَل خاصيّتا المقدَّم واختيار البنك إلا حين يُشغَّل مفتاحُهما: بالمفتاح مطفأً تبقى الصفحةُ كما في main
+        ] + (Books::prepaidOn($bid) ? ['prepaidOn' => true] : []) + (Books::bankChoiceOn($bid) ? [
             // البنكُ الذي يخرج منه المال — يُعرض بمفتاحه فقط
-            'bankChoice' => Books::bankChoiceOn($bid) ? \App\Models\BankAccount::where('business_id', $bid)->where('active', true)
+            'bankChoice' => \App\Models\BankAccount::where('business_id', $bid)->where('active', true)
                 ->orderByDesc('is_primary')->orderBy('id')->get()
-                ->map(fn ($a) => ['value' => (string) $a->id, 'label' => $a->displayName()])->all() : null,
-        ]);
+                ->map(fn ($a) => ['value' => (string) $a->id, 'label' => $a->displayName()])->all(),
+        ] : []));
     }
 
     public function store(Request $request)

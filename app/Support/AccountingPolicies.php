@@ -374,6 +374,7 @@ final class AccountingPolicies
             'since' => $snap[$key],
             'killed' => self::killed($key),
             'available' => self::available($key),
+            'note' => AccountingPolicyNotes::for($businessId, $key),
         ], $keys);
     }
     /* ═══ التبعيّة ═══ */

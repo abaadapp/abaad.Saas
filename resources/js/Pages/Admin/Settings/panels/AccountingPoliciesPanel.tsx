@@ -32,6 +32,8 @@ export interface AccountingPolicyRow {
     killed: boolean;
     /** أُتيحت في الكود بعد اعتماد المحاسب — وإلّا «بانتظار اعتماد المحاسب» ولا تُشغَّل */
     available: boolean;
+    /** شرطٌ آخر غيرُ السياساتِ تعتمد عليه — من الخادم بلغة الصفحة، أو `null` */
+    note?: string | null;
 }
 
 export default function AccountingPoliciesPanel({ policies }: { policies: AccountingPolicyRow[] }) {
@@ -92,6 +94,11 @@ export default function AccountingPoliciesPanel({ policies }: { policies: Accoun
                     {p.depends_on.length > 0 && (
                         <p className="mt-1 text-[12px] text-[#6b7280]" data-testid={`accounting-policy-${p.key}-depends`}>
                             {t('تعتمد على')}: {p.depends_on.map((d) => `${d.label} (${d.on ? t('مشغّلة') : t('مطفأة')})`).join('، ')}
+                        </p>
+                    )}
+                    {p.note && (
+                        <p className="mt-1 text-[12px] text-[#6b7280]" data-testid={`accounting-policy-${p.key}-note`}>
+                            {p.note}
                         </p>
                     )}
                     {p.blocked && (

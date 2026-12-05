@@ -73,9 +73,9 @@ final class BoutiqueInvoicePieces
      *
      * @return array<int, array<string, mixed>>
      */
-    private static function lines(CustomerInvoice $invoice): array
+    private static function lines(CustomerInvoice $invoice, ?Collection $items = null): array
     {
-        $items = CustomerInvoiceItem::where('customer_invoice_id', $invoice->id)->whereNull('order_item_id')->orderBy('sort_order')->orderBy('id')->get();
+        $items ??= CustomerInvoiceItem::where('customer_invoice_id', $invoice->id)->whereNull('order_item_id')->orderBy('sort_order')->orderBy('id')->get();
         $bid = (int) $invoice->business_id;
         // ولو حُذف الصنفُ بين كتابة المسودّة وإصدارها
         $products = Product::withTrashed()->where('business_id', $bid)->whereIn('id', $items->pluck('product_id')->filter()->unique())->get()->keyBy('id');
@@ -127,16 +127,17 @@ final class BoutiqueInvoicePieces
      *
      * @throws ValidationException بنصّ رفض الصندوق نفسِه
      */
-    public static function of(CustomerInvoice $invoice): array
+    public static function of(CustomerInvoice $invoice, ?Collection $items = null): array
     {
         // ومفتاحُ القطع في سجلّ السياسات مطفأٌ لكلّ متجر: لا لقطةَ ولا قيدَ ولا رفض — فاتورةُ العميل كما في main
-        if ($invoice->coversOrders() || ! BoutiqueDues::active((int) $invoice->business_id)
+        // (`$items` بنودُ مسوّدةٍ لم تُحفظ — للمعاينة وحدها: لا طلبَ لها بعد)
+        if (($items === null && $invoice->coversOrders()) || ! BoutiqueDues::active((int) $invoice->business_id)
             || ! BoutiqueSwitches::on((int) $invoice->business_id, BoutiqueSwitches::INVOICE_PIECES)) {
             return [];
         }
 
         $out = [];
-        foreach (BoutiqueDues::price((int) $invoice->business_id, self::lines($invoice)) as $l) {
+        foreach (BoutiqueDues::price((int) $invoice->business_id, self::lines($invoice, $items)) as $l) {
             $add = function (array $d, float $times, string $key, int $itemId) use (&$out, $l) {
                 $out[] = ['item_id' => $itemId, 'line' => $l['item_id'], 'parent' => $l['description'], 'key' => $key, 'due' => $d, 'quantity' => self::whole($d, $times)];
             };
@@ -175,10 +176,10 @@ final class BoutiqueInvoicePieces
      *
      * @param  list<array<string, mixed>>  $pieces
      */
-    private static function assertCovered(CustomerInvoice $invoice, array $pieces): void
+    private static function assertCovered(CustomerInvoice $invoice, array $pieces, ?Collection $items = null): void
     {
         $currency = Money::of((int) $invoice->business_id);
-        $paid = collect(self::lines($invoice))->keyBy('item_id');
+        $paid = collect(self::lines($invoice, $items))->keyBy('item_id');
         $left = fn (int $b) => Money::format(Baisa::toMoney($b), $currency);
 
         foreach (collect($pieces)->groupBy('line') as $line => $group) {
@@ -205,6 +206,76 @@ final class BoutiqueInvoicePieces
     private static function amountB(array $due, float $quantity): int
     {
         return BoutiqueMoney::gross($quantity, $due['unit_price']);
+    }
+
+    /* ═══════════ المعاينة قبل الإصدار ═══════════ */
+
+    /**
+     * ما ستكتبه الفاتورةُ لقطعها وما سيرفضه إصدارُها — قراءةٌ بلا أثر، وبالدالّتين نفسيهما (`of` و`assertCovered`).
+     *
+     * مسوّدةٌ محفوظة (`$items = null`: بنودُها من القاعدة) أو معاينةٌ لم تُحفظ (`CustomerInvoices::draft`).
+     * و`null` حين لا شيءَ يُقال: السياسةُ مطفأةٌ، أو لا باقةَ في الفاتورة فيها قطعةُ بوتيك.
+     * والرفضُ نصُّه نصُّ الإصدار لمن يقرأ مالَ البوتيكات؛ ولغيره جملةٌ بلا أرقام. والإصدارُ يُعيد السؤالَ في الخادم.
+     *
+     * ومعها `inactive`: السياسةُ مشغّلةٌ والمتجرُ لم يفعّل مكوّنات البوتيك — فلا قطعةَ تُكتب (`BoutiqueDues::active`).
+     *
+     * @return array{bundles: list<array{name: string, boutiques: list<string>, pieces: int}>, refusal: ?string, inactive: bool}|null
+     */
+    public static function preview(CustomerInvoice $invoice, bool $seesMoney, bool $unsaved = false): ?array
+    {
+        $bid = (int) $invoice->business_id;
+        if (! BoutiqueSwitches::on($bid, BoutiqueSwitches::INVOICE_PIECES)) {
+            return null;
+        }
+        if (! BoutiqueDues::active($bid)) {
+            return ['bundles' => [], 'refusal' => null, 'inactive' => DB::table('businesses')->where('id', $bid)->where('boutiques_enabled', true)->exists()];
+        }
+
+        $items = $unsaved ? self::unsaved($invoice) : null;
+
+        try {
+            $pieces = self::of($invoice, $items);
+            if ($pieces === []) {
+                return null;
+            }
+        } catch (ValidationException $e) {
+            return ['bundles' => [], 'refusal' => $seesMoney ? (string) collect($e->errors())->flatten()->first() : __('تعذّر حساب قطع البوتيك في هذه الفاتورة — راجع بنودها قبل الإصدار.'), 'inactive' => false];
+        }
+
+        try {
+            self::assertCovered($invoice, $pieces, $items);
+            $refusal = null;
+        } catch (ValidationException $e) {
+            $refusal = $seesMoney ? (string) collect($e->errors())->flatten()->first()
+                : __('الخصم يأكل ما للبوتيكات عن قطعها في هذه الفاتورة — خفّف الخصم قبل الإصدار.');
+        }
+
+        $bundles = collect($pieces)->groupBy('line')->map(fn ($g) => [
+            'name' => (string) $g->first()['parent'],
+            'boutiques' => $g->pluck('due.boutique_name')->map(fn ($n) => (string) $n)->unique()->values()->all(),
+            'pieces' => (int) round($g->sum('quantity')),
+        ])->values()->all();
+
+        return ['bundles' => $bundles, 'refusal' => $refusal, 'inactive' => false];
+    }
+
+    /** بنودُ مسوّدةٍ لم تُحفظ بأرقامٍ تسلسليّة وإضافاتُها مربوطةٌ بأصنافها — كما تكتبها `CustomerInvoices::store` */
+    private static function unsaved(CustomerInvoice $draft): Collection
+    {
+        $items = $draft->items->filter(fn ($i) => $i->order_item_id === null)->values()->map(fn ($i, $n) => (clone $i)->forceFill(['id' => $n + 1, 'parent_item_id' => null]));
+        $groups = [];
+        foreach ($items as $i) {
+            if (($g = $i->getAttribute('group')) !== null) {
+                $groups[$g] = $i->id;
+            }
+        }
+        foreach ($items as $i) {
+            if (($p = $i->getAttribute('parent')) !== null) {
+                $i->parent_item_id = $groups[$p] ?? null;
+            }
+        }
+
+        return $items;
     }
 
     /* ═══════════ اللقطة ═══════════ */

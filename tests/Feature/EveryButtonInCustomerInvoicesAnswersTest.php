@@ -18,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -32,6 +33,7 @@ use Tests\TestCase;
 class EveryButtonInCustomerInvoicesAnswersTest extends TestCase
 {
     use RefreshDatabase;
+    use TurnsOnAccountingPolicies;
 
     private Business $business;
 
@@ -59,6 +61,9 @@ class EveryButtonInCustomerInvoicesAnswersTest extends TestCase
             'business_id' => $this->business->id, 'name' => 'وزارة الثقافة',
             'phone' => '91234567', 'allow_credit_sales' => true,
         ]);
+
+        // تصحيحُ الفواتير سياسةٌ محاسبيّة مطفأةٌ افتراضًا — يختبرها هذا الملفُّ مشغّلةً لمتاجره (`CustomerInvoiceEdits::POLICY`)
+        $this->turnOnPolicy(\App\Models\Business::pluck('id')->all(), \App\Support\CustomerInvoiceEdits::POLICY);
     }
 
     private function invoice(bool $issued = true): CustomerInvoice
@@ -103,6 +108,8 @@ class EveryButtonInCustomerInvoicesAnswersTest extends TestCase
          * ولا يقول أحدٌ إنّ العطبَ في الاسم.
          */
         $note = CustomerInvoices::creditNote($invoice, 10.0, 0.0, 'ردّ صنف', $this->owner->id, basis: 'return');
+        // وإشعارٌ مدينٌ حقيقيّ — `{note}` تحت `debit-notes` يُقرأ منه لا من الدائن
+        $debit = CustomerInvoices::debitNote($invoice, 5.0, 0.0, 'زيادة صنف', [], null, null, $this->owner->id);
 
         $bindings = [
             'id' => $invoice->id,
@@ -121,7 +128,7 @@ class EveryButtonInCustomerInvoicesAnswersTest extends TestCase
 
             $params = [];
             foreach ($route->parameterNames() as $p) {
-                $params[$p] = $bindings[$p] ?? 1;
+                $params[$p] = $p === 'note' && str_contains($name, 'debitNotes') ? $debit->id : ($bindings[$p] ?? 1);
             }
 
             // وملفُّ النشاط كلِّه يحمل توقُّعَ نشاطه كما يحمله من الشاشة (`TenantExportGuard::REQUIRED`)

@@ -9,8 +9,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 /**
  * إشعارُ دائن — يُنقص الذمّة ولا يُعيد كتابة الفاتورة.
  *
- * و`items` بنودُه حين يُسمّى ما رُدّ (`BoutiqueInvoiceDues::noteItems`)، و`basis` سببُه.
- * والإشعاراتُ السابقة وإشعاراتُ إلغاء الطلبات بلا سبب.
+ * و`items` بنودُه حين يُسمّى ما رُدّ (`BoutiqueInvoiceDues::noteItems`)، و`basis` سببُه — أو حين يولد من تصحيح
+ * الفاتورة (`CustomerInvoiceEdits`): ما نقص من كلّ بندٍ وضريبتُه. والإشعاراتُ السابقة وإشعاراتُ إلغاء الطلبات بلا سبب،
+ * والإشعارُ الذي يكتبه التاجر بمبلغٍ وحده بلا بنود.
  */
 class CustomerCreditNote extends Model
 {
@@ -39,7 +40,10 @@ class CustomerCreditNote extends Model
 
     protected $guarded = [];
 
-    protected $casts = ['issued_at' => 'date', 'items' => 'array'];
+    protected $casts = [
+        'issued_at' => 'date',
+        'items' => 'array',
+    ];
 
     public function invoice(): BelongsTo
     {
@@ -50,5 +54,10 @@ class CustomerCreditNote extends Model
     public function orderLink(): HasOne
     {
         return $this->hasOne(CustomerCreditNoteOrder::class, 'customer_credit_note_id');
+    }
+
+    public function revision(): BelongsTo
+    {
+        return $this->belongsTo(CustomerInvoiceRevision::class, 'revision_id');
     }
 }

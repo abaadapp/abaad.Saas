@@ -149,6 +149,11 @@ class TenantTables
          */
         'customer_invoice_attachments',
         'customer_payments', 'customer_payment_allocations',
+        /*
+         * وسجلُّ تصحيحات الفاتورة قبل الإشعارين: كلاهما يشير إلى الفاتورة
+         * وإلى التصحيح الذي أصدره (`revision_id`) — والسجلُّ لا يشير إليهما.
+         */
+        'customer_invoice_revisions',
         'customer_credit_notes',
         // وتسميةُ طلب الإشعار بعده وبعد الطلبات والفواتير التي تشير إليها (`CreditNoteOrders`)
         'customer_credit_note_orders',
@@ -158,6 +163,7 @@ class TenantTables
         'boutique_sheet_holds',
         // وما سُدّد منها بعد قراءة المعلَّق: يشير إلى ورقته ومصروفها
         'boutique_sheet_payments',
+        'customer_debit_notes',
         /*
          * وحركاتُ النقاط بعد التحصيلات: نقاطُ سداد الفاتورة برابطٍ تشير إلى
          * فاتورتها وتحصيلها (`InvoiceLoyalty`).

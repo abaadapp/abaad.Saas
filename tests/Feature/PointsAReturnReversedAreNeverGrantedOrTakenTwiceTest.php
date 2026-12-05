@@ -405,4 +405,106 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
         $this->assertSame($before, $this->points());
         $this->assertSame(0, PointTransaction::where('source_key', 'like', 'cinv:%:earned:%')->count());
     }
+
+    /* ═══ تصحيحٌ يحتاج نقاطًا لم يعد العميل يملكها ═══ */
+
+    public function test_a_correction_that_needs_points_the_customer_spent_records_the_shortfall_and_never_blocks(): void
+    {
+        $this->on();
+        $this->sold();
+        // أنفق العميل نقاطه إلّا مئة
+        Customer::whereKey($this->hotel->id)->update(['points' => 100]);
+
+        // ٧٠ بعد ١٢٠: يُطلب سحب ٢٥٠ وفي الرصيد مئة
+        $this->bagQty(1);
+
+        $this->assertSame(0, $this->points());
+        $row = PointTransaction::where('source_key', 'like', 'order:%:correction-short:%')->sole();
+        $this->assertSame([0, 150, $this->order()->id], [(int) $row->points, (int) $row->shortfall, (int) $row->order_id]);
+        $this->assertSame(150, EarnedPointsOnReturn::correctionShortfallOf($this->order()));
+        $this->assertTrue(\App\Models\ActivityLog::where('description', 'like', '%150%')->exists(), 'العجزُ لم يُكتب في سجلّ النشاط');
+        $this->assertGreaterThanOrEqual(0, $this->points());
+    }
+
+    public function test_the_same_gap_is_recorded_once_even_if_the_sync_runs_again(): void
+    {
+        $this->on();
+        $this->sold();
+        Customer::whereKey($this->hotel->id)->update(['points' => 100]);
+        $this->bagQty(1);
+
+        $sync = new \ReflectionMethod(OrderCorrection::class, 'syncLoyalty');
+        $sync->invoke(null, $this->order());
+        $sync->invoke(null, $this->order());
+
+        $this->assertSame(1, PointTransaction::where('source_key', 'like', 'order:%:correction-short:%')->count());
+        $this->assertSame(0, $this->points());
+    }
+
+    public function test_a_correction_up_after_a_shortfall_grants_only_the_net_value_and_records_nothing(): void
+    {
+        $this->on();
+        $this->sold();
+        Customer::whereKey($this->hotel->id)->update(['points' => 100]);
+        $this->bagQty(1);
+        $this->assertSame(0, $this->points());
+
+        // ١٧٠: القيمةُ الصافيةُ زادت ٥٠ عمّا كانت (١٢٠) = ٢٥٠ نقطة — لا ما لم يُسحب منه
+        $this->bagQty(3);
+
+        $this->assertSame(350, $this->points());
+        $this->assertSame(1, PointTransaction::where('source_key', 'like', 'order:%:correction-short:%')->count());
+    }
+
+    public function test_with_the_return_rules_off_a_correction_behaves_as_before_and_records_nothing(): void
+    {
+        $this->sold();
+        Customer::whereKey($this->hotel->id)->update(['points' => 100]);
+
+        $this->bagQty(1);
+
+        $this->assertSame(0, $this->points());
+        $this->assertSame(0, PointTransaction::where('source_key', 'like', 'order:%:correction-short:%')->count());
+    }
+
+    public function test_a_return_shortfall_and_a_correction_shortfall_are_kept_apart(): void
+    {
+        $this->on();
+        $invoice = $this->sold();
+        Customer::whereKey($this->hotel->id)->update(['points' => 100]);
+        $this->returnAmount($invoice, 50)->assertSessionHasNoErrors();
+        $this->assertSame(0, $this->points());
+
+        $this->bagQty(1);
+
+        $ledger = EarnedPointsOnReturn::ledger($this->order());
+        $this->assertSame([100, 150], [$ledger['reversed'], $ledger['shortfall']]);
+        $this->assertSame(250, EarnedPointsOnReturn::correctionShortfallOf($this->order()));
+    }
+
+    public function test_a_multi_order_invoice_splits_each_return_across_its_orders_by_their_earned_share(): void
+    {
+        $this->on();
+        $first = $this->sold();
+        // طلبٌ ثانٍ (٥٠ = ٢٥٠ نقطة) يُضمّ إلى الفاتورة نفسها
+        $second = $this->billed([[$this->bag, 1]]);
+        $o2 = Order::where('business_id', $this->shop->id)->orderByDesc('id')->firstOrFail();
+        \DB::table('customer_invoice_orders')->insert(['customer_invoice_id' => $first->id, 'order_id' => $o2->id]);
+        \DB::table('customer_invoices')->where('id', $first->id)->update(['total' => 170]);
+        $this->assertSame(850, $this->points());
+
+        $note = CustomerCreditNote::create([
+            'business_id' => $this->shop->id, 'customer_invoice_id' => $first->id, 'number' => 'CN-SPLIT-1', 'amount' => 85, 'tax_amount' => 0,
+            'issued_at' => now()->toDateString(), 'reason' => 'نصف', 'source' => CustomerInvoices::NOTE_MANUAL, 'basis' => CustomerCreditNote::RETURN,
+        ]);
+        EarnedPointsOnReturn::reverse($first->fresh(), $note, $this->owner->id);
+
+        // نصفُ ما اكتُسب في كلٍّ: ٣٠٠ و١٢٥
+        $o1 = $this->order();
+        $this->assertSame([300, 125], [EarnedPointsOnReturn::ledger($o1)['reversed'], EarnedPointsOnReturn::ledger($o2)['reversed']]);
+        $this->assertSame(425, $this->points());
+        // وإعادةُ العكس نفسِه لا تكتب شيئًا
+        EarnedPointsOnReturn::reverse($first->fresh(), $note, $this->owner->id);
+        $this->assertSame(425, $this->points());
+    }
 }

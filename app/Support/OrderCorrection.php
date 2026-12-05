@@ -2079,7 +2079,9 @@ class OrderCorrection
             return;
         }
 
-        // ولا تُدفع نقاطه إلى ما دون الصفر بتصحيحٍ لاحق
+        // ولا تُدفع نقاطه إلى ما دون الصفر بتصحيحٍ لاحق — وما لا يُسحب لأنّه أنفقه يُسجَّل عجزًا ظاهرًا لا يُسقَط بصمت
+        $unreversible = $delta < 0 ? max(0, -$delta - max(0, (int) $customer->points)) : 0;
+        EarnedPointsOnReturn::recordCorrectionShortfall($customer, $order, $unreversible, $should);
         $delta = max($delta, -(int) $customer->points);
         if ($delta === 0) {
             return;

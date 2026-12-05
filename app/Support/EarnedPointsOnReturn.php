@@ -116,7 +116,7 @@ final class EarnedPointsOnReturn
             }
 
             if ($due > $take) {
-                self::onShortfall($customer, $invoice, $note, (int) $order->id, $due - $take, $key.':short', $userId);
+                self::onShortfall($customer, (int) $invoice->business_id, (int) $invoice->id, (int) $order->id, $due - $take, $key.':short', 'الفاتورة '.$invoice->number.' بإشعار الدائن '.$note->number);
             }
         }
     }
@@ -194,19 +194,44 @@ final class EarnedPointsOnReturn
      * (فمجموعُ الأرصدة = مجموعُ الحركات) وسطرًا في سجلّ النشاط بانتظار قراره. والبدائلُ في تقرير التسليم:
      * رصيدٌ سالبٌ يُستوفى من الاكتساب القادم، أو دَينُ نقاطٍ موثَّقٌ، أو ردُّ المال بقدر ما لا يُعكس.
      */
-    private static function onShortfall(Customer $customer, CustomerInvoice $invoice, CustomerCreditNote $note, int $orderId, int $shortfall, string $key, ?int $userId): void
+    public static function onShortfall(Customer $customer, int $businessId, ?int $invoiceId, int $orderId, int $shortfall, string $key, string $what): void
     {
         PointTransaction::create([
-            'business_id' => $invoice->business_id, 'customer_id' => $customer->id, 'customer_invoice_id' => $invoice->id, 'order_id' => $orderId,
+            'business_id' => $businessId, 'customer_id' => $customer->id, 'customer_invoice_id' => $invoiceId, 'order_id' => $orderId,
             'shortfall' => $shortfall,
             'type' => 'redeem', 'points' => 0, 'balance_after' => (int) $customer->points,
-            'note' => Str::limit('لم يُعكس '.$shortfall.' نقطة مكتسبة من الفاتورة '.$invoice->number.' بإشعار الدائن '.$note->number.' لأن الرصيد لا يكفي — بانتظار قرار صاحب النشاط', 250, ''),
+            'note' => Str::limit('لم يُسحب '.$shortfall.' نقطة مكتسبة بسبب '.$what.' لأن الرصيد لا يكفي — بانتظار قرار صاحب النشاط', 250, ''),
             'source_key' => $key,
         ]);
 
-        Activity::log('updated', 'لم يُعكس '.$shortfall.' نقطة مكتسبة من الفاتورة '.$invoice->number.' بإشعار الدائن '.$note->number
-            .': رصيد العميل لا يكفي. أُصدر الإشعار كاملًا، والعجز بانتظار قرار صاحب النشاط.', [
-                'subject_id' => $invoice->id, 'subject_type' => 'customer_invoice', 'business_id' => (int) $invoice->business_id,
+        Activity::log('updated', 'لم يُسحب '.$shortfall.' نقطة مكتسبة بسبب '.$what
+            .': رصيد العميل لا يكفي. تمّ الإجراء كاملًا، والعجز بانتظار قرار صاحب النشاط.', [
+                'subject_id' => $invoiceId ?? $orderId, 'subject_type' => $invoiceId ? 'customer_invoice' : 'order', 'business_id' => $businessId,
             ]);
+    }
+
+    /**
+     * تصحيحُ طلبٍ يحتاج سحبَ ما لم يعد في رصيد العميل: يُسجَّل العجزُ كما في الإرجاع (`onShortfall`)، ولا يُمنع التصحيح.
+     * مفتاحُه يحمل المكتسَبَ والمطلوب فلا يُكتب العجزُ نفسُه مرّتين ولو أُعيد الحساب. ولا شيءَ والقواعدُ مطفأة.
+     */
+    public static function recordCorrectionShortfall(Customer $customer, Order $order, int $shortfall, int $should): void
+    {
+        if ($shortfall <= 0 || ! InvoiceLoyalty::returnRulesOn((int) $order->business_id)) {
+            return;
+        }
+
+        // العجزُ يبقى قائمًا في المكتسَب بعد التصحيح (لم يُسحب منه إلّا المتاح) فيُرى ثانيةً عند كلّ حساب: يُكتب ما زاد على المسجَّل وحده
+        $new = $shortfall - self::correctionShortfallOf($order);
+        if ($new <= 0) {
+            return;
+        }
+
+        self::onShortfall($customer, (int) $order->business_id, null, (int) $order->id, $new, 'order:'.$order->id.':correction-short:'.Str::uuid(), 'تصحيح الطلب '.$order->number);
+    }
+
+    /** ما عُجز عن سحبه بتصحيحات الطلب — منفصلٌ عن عجز الإرجاع في `ledger` */
+    public static function correctionShortfallOf(Order $order): int
+    {
+        return (int) PointTransaction::where('order_id', $order->id)->where('source_key', 'like', 'order:%:correction-short:%')->sum('shortfall');
     }
 }

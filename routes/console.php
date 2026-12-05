@@ -70,6 +70,9 @@ Schedule::command('backup:run')->dailyAt('02:00')->withoutOverlapping();
 // مسودّةُ مسيرة الشهر لمن طلبها (مفتاح `payroll_auto_draft` مطفأ افتراضًا) — أوّلَ الشهر 06:00، بعد الأرشيف والنسخ
 Schedule::command('payroll:open-drafts')->monthlyOn(1, '06:00')->withoutOverlapping();
 
+// وحصصُ المصروف المدفوع مقدّمًا التي حلّت تُحرَّر إلى مصروفها (مفتاح `expense_prepaid`) — أوّلَ الشهر 05:30
+Schedule::command('expenses:release-prepaid')->monthlyOn(1, '05:30')->withoutOverlapping();
+
 Schedule::command('archive:monthly')->monthlyOn(1, '03:00')->withoutOverlapping();
 
 /*

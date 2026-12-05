@@ -60,10 +60,11 @@ interface Props {
     canPay: boolean;
     /** مفتاح «الصرف الجزئي» — يُظهر مبلغًا لكلّ سطر */
     partialOn?: boolean;
+    bankChoice?: { value: string; label: string }[] | null;
 }
 
 export default function PayrollPayments() {
-    const { runs, current, remaining, due, today, canPay, partialOn, context } = usePage<PageProps<Props>>().props;
+    const { runs, current, remaining, due, today, canPay, partialOn, bankChoice, context } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
 
@@ -71,10 +72,11 @@ export default function PayrollPayments() {
     const [picked, setPicked] = useState<number[]>([]);
     const [paying, setPaying] = useState(false);
 
-    const form = useForm<{ lines: number[]; paid_at: string; from: string; amounts: Record<string, string> }>({
+    const form = useForm<{ lines: number[]; paid_at: string; from: string; bank_account_id: string; amounts: Record<string, string> }>({
         lines: [],
         paid_at: today,
         from: 'cash',
+        bank_account_id: '',
         amounts: {},
     });
 
@@ -86,7 +88,7 @@ export default function PayrollPayments() {
 
     const openPay = (ids: number[]) => {
         form.clearErrors();
-        form.setData({ lines: ids, paid_at: today, from: 'cash', amounts: {} });
+        form.setData({ lines: ids, paid_at: today, from: 'cash', bank_account_id: '', amounts: {} });
         setPicked(ids);
         setPaying(true);
     };
@@ -376,6 +378,15 @@ export default function PayrollPayments() {
                                     ]}
                                 />
                             </Field>
+                            {bankChoice && bankChoice.length > 1 && form.data.from === 'bank' && (
+                                <Field label="من أي بنك" error={form.errors.bank_account_id}>
+                                    <Select
+                                        value={form.data.bank_account_id}
+                                        onChange={(e) => form.setData('bank_account_id', e.target.value)}
+                                        options={[{ label: 'البنك الأساسي', value: '' }, ...bankChoice]}
+                                    />
+                                </Field>
+                            )}
                         </div>
 
                         {form.errors.lines && <p className="text-[12px] text-[#b91c1c]">{form.errors.lines}</p>}

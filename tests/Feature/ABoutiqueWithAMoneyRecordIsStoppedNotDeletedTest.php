@@ -8,6 +8,7 @@ use App\Models\Boutique;
 use App\Models\BoutiqueComponentDue;
 use App\Models\BoutiqueCreditOffset;
 use App\Models\BoutiqueInvoiceLine;
+use App\Models\BoutiqueReturnNetting;
 use App\Models\BoutiquePriceAgreement;
 use App\Models\BoutiqueInvoiceReturn;
 use App\Models\BoutiqueSheetHold;
@@ -377,9 +378,12 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
         BoutiquePriceAgreement::class,
     ];
 
+    /** وما رُدّ قبل الورقة ليُخصم منها (#304) */
+    private const PARTIAL_RETURN_MODELS = [BoutiqueReturnNetting::class];
+
     public function test_every_boutique_money_table_has_a_model_that_refuses_hard_delete(): void
     {
-        $guarded = collect(array_merge(self::MONEY_MODELS, self::INVOICE_MODELS))->filter(fn (string $m) => in_array(KeepsBoutiqueHistory::class, class_uses_recursive($m), true))
+        $guarded = collect(array_merge(self::MONEY_MODELS, self::INVOICE_MODELS, self::PARTIAL_RETURN_MODELS))->filter(fn (string $m) => in_array(KeepsBoutiqueHistory::class, class_uses_recursive($m), true))
             ->map(fn (string $m) => (new $m)->getTable())->values()->all();
         $money = array_values(array_filter(BoutiqueHistory::tables(), fn (string $t) => str_starts_with($t, 'boutique_')));
         sort($guarded);

@@ -271,8 +271,9 @@ final class BoutiqueMovements
     public static function balance(int $businessId, int $boutiqueId): array
     {
         $net = self::netSql('order_items');
-        $unsettled = (int) DB::table('order_items')->where('boutique_id', $boutiqueId)->whereNull('boutique_settlement_id')
-            ->whereIn('order_id', Order::where('business_id', $businessId)->sold()->select('id'))
+        // وما رُدّ من بندٍ بإشعارٍ قبل ورقته يُطرح منه — بالحاسبة الواحدة (`BoutiqueMoney::netted`)
+        $unsettled = (int) BoutiqueMoney::joinNetted(DB::table('order_items'), $businessId)->where('order_items.boutique_id', $boutiqueId)->whereNull('order_items.boutique_settlement_id')
+            ->whereIn('order_items.order_id', Order::where('business_id', $businessId)->sold()->select('id'))
             ->selectRaw("COALESCE(SUM({$net}), 0) as b")->value('b');
         $invoiced = self::baisa(DB::table('boutique_invoice_lines')->where('business_id', $businessId)->where('boutique_id', $boutiqueId)
             ->whereNull('boutique_settlement_id')->whereNull('voided_at')->selectRaw('COALESCE(SUM(net - returned_net), 0) as v')->value('v'));
@@ -372,10 +373,11 @@ final class BoutiqueMovements
         $changes = '(SELECT COALESCE(SUM('.self::b('x.boutique_share').'), 0) FROM order_edits x WHERE x.boutique_item_id = oi.id AND x.boutique_share IS NOT NULL)';
         $sum = '('.self::netSql('oi').' + '.self::backToSheet('oi')." - {$changes})";
 
+        // وما رُدّ منه بإشعارٍ قبل ورقته: يُقرأ البندُ بما بقي منه، ولا صفَّ له في السجلّ — ليس مالًا خرج ولا دخل
         return self::columns(
-            DB::table('order_items as oi')->join('orders as o', 'o.id', '=', 'oi.order_id')
+            BoutiqueMoney::joinNetted(DB::table('order_items as oi'), $businessId, 'oi')->join('orders as o', 'o.id', '=', 'oi.order_id')
                 ->where('o.business_id', $businessId)->where('o.is_held', false)->where('oi.boutique_id', $boutiqueId),
-            self::RECORDED, 1, 'o.ordered_at', 'oi.id', 'oi.boutique_settlement_id', 'o.id', 'oi.name', 'oi.quantity', $sum, $sum, self::cat(self::CAT_DUES),
+            self::RECORDED, 1, 'o.ordered_at', 'oi.id', 'oi.boutique_settlement_id', 'o.id', 'oi.name', BoutiqueMoney::sql('oi', true)['quantity'], $sum, $sum, self::cat(self::CAT_DUES),
         );
     }
 
@@ -422,10 +424,10 @@ final class BoutiqueMovements
         $net = '(0 - '.self::netSql('oi').')';
 
         return self::columns(
-            DB::table('order_items as oi')->join('orders as o', 'o.id', '=', 'oi.order_id')
+            BoutiqueMoney::joinNetted(DB::table('order_items as oi'), $businessId, 'oi')->join('orders as o', 'o.id', '=', 'oi.order_id')
                 ->where('o.business_id', $businessId)->where('o.is_held', false)->where('o.status', Order::CANCELLED)
                 ->where('oi.boutique_id', $boutiqueId)->whereNull('oi.boutique_settlement_id'),
-            self::CANCELLED, 3, $at, 'oi.id', 'NULL', 'o.id', 'oi.name', '0 - oi.quantity', $net, $net, self::cat(self::CAT_DUES),
+            self::CANCELLED, 3, $at, 'oi.id', 'NULL', 'o.id', 'oi.name', '0 - '.BoutiqueMoney::sql('oi', true)['quantity'], $net, $net, self::cat(self::CAT_DUES),
         );
     }
 
@@ -455,7 +457,8 @@ final class BoutiqueMovements
     /** صدورُ ورقة: لا يغيّر ما للبوتيك إلّا بفرق تقريبها عن جمع بنودها */
     private static function sheets(int $businessId, int $boutiqueId)
     {
-        $carried = '(SELECT COALESCE(SUM('.self::netSql('oi').' + '.self::backToSheet('oi').'), 0) FROM order_items oi WHERE oi.boutique_settlement_id = bs.id)';
+        $carried = '(SELECT COALESCE(SUM('.self::netSql('oi').' + '.self::backToSheet('oi').'), 0) FROM order_items oi'
+            .BoutiqueMoney::joinNettedSql($businessId, 'oi').' WHERE oi.boutique_settlement_id = bs.id)';
         $gone = '(SELECT COALESCE(SUM('.self::b('r.amount')."), 0) FROM boutique_returns r WHERE r.boutique_settlement_id = bs.id AND r.source = '".BoutiqueReturn::QUANTITY."'"
             .' AND NOT EXISTS (SELECT 1 FROM order_items g WHERE g.id = r.order_item_id))';
 
@@ -772,7 +775,7 @@ final class BoutiqueMovements
     /** وبلغة القاعدة */
     private static function netSql(string $alias): string
     {
-        return BoutiqueMoney::sql($alias)['net'];
+        return BoutiqueMoney::sql($alias, true)['net'];
     }
 
     private static function baisa(float|int|string|null $x): int

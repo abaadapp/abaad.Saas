@@ -10,6 +10,7 @@ use App\Models\CustomerCreditNote;
 use App\Models\CustomerCreditNoteOrder;
 use App\Models\CustomerDebitNote;
 use App\Models\CustomerInvoice;
+use App\Models\FinancialCorrection;
 use App\Models\CustomerInvoiceItem;
 use App\Models\JournalEntry;
 use App\Models\Order;
@@ -942,6 +943,10 @@ final class CustomerInvoices
             if ($invoice->status === CustomerInvoice::CANCELLED) {
                 return $invoice;
             }
+            // وإلغاءُ الصادرة يعكس قيدَها — يحتاج اعتمادًا حين يُشعل، ولا يقع فوق طلبٍ معلّق (`FinancialCorrections::guard`)
+            if ($invoice->status === CustomerInvoice::ISSUED) {
+                FinancialCorrections::guard($invoice, FinancialCorrection::INVOICE_CANCEL);
+            }
             if ($invoice->paidTotal() > 0) {
                 throw new RuntimeException(__('سُدِّد من هذه الفاتورة :n — ألغِ التحصيل أو أصدر إشعار دائن قبل الإلغاء.', ['n' => $invoice->paidTotal()]));
             }
@@ -982,6 +987,39 @@ final class CustomerInvoices
 
             return $invoice->fresh();
         });
+    }
+
+    /**
+     * ما يُسأل عنه الإشعارُ الدائن اليدويّ قبل أن يصدر — في موضعٍ واحد.
+     *
+     * سببُه وفترتُه ورابطُ الدفع المعلّق ومبلغُه وضريبتُه (`ManualInvoiceAdjustments`)،
+     * والطلبُ الذي يُسمّى عنه الإرجاعُ بما بقي منه (`CreditNoteOrders`، #285). فيُعرف
+     * أنّه عن ذلك الطلب وحده، ويبقى إلغاءُ طلبات الفاتورة الأخرى ممكنًا.
+     *
+     * ═══ مرّتين مع الاعتماد الثنائيّ ═══
+     *
+     * يُسأل عند طلب الاعتماد (`FinancialCorrections::requestCreditNote`) فلا يُكتب طلبٌ
+     * لا يصدر، ثمّ ثانيةً عند الاعتماد: التنفيذُ يمرّ بـ`creditNote` نفسِها، تحت القفل
+     * وبالورقة كما هي ساعتَها. فقاعدةٌ تُضاف هنا تُسأل في الموضعين معًا.
+     *
+     * والورقةُ تُمرَّر مقروءةً تحت قفل المتجر.
+     *
+     * @return \App\Models\Order|null الطلبُ الذي يُسمّى عنه — إن سُمّي
+     *
+     * @throws ValidationException|CreditNoteOrderRefused ما يمنعه، بسببه
+     */
+    public static function assertManualCreditNote(CustomerInvoice $invoice, float $amount, float $taxAmount, ?string $basis, ?int $forOrderId = null)
+    {
+        ManualInvoiceAdjustments::assertCreditNote($invoice, round($amount, 3), round($taxAmount, 3), $basis);
+
+        if ($forOrderId === null) {
+            return null;
+        }
+        if ($basis !== CustomerCreditNote::RETURN) {
+            throw new CreditNoteOrderRefused(__('يُسمّى الطلبُ في إشعار الإرجاع وحده.'));
+        }
+
+        return CreditNoteOrders::assertFits($invoice, $forOrderId, round($amount, 3), round($taxAmount, 3));
     }
 
     /**
@@ -1037,25 +1075,25 @@ final class CustomerInvoices
                 throw new RuntimeException($why);
             }
 
-            // والإشعارُ اليدويّ يُسأل هنا لا في شاشته وحدها — سببُه وفترتُه ورابطُه ومبلغُه وضريبتُه (`ManualInvoiceAdjustments`)
+            /*
+             * والاعتمادُ الثنائيّ يُسأل هنا لا في الشاشة وحدها: إشعارٌ يدويّ لا يصدر
+             * حين يُشعله صاحبُ النشاط إلّا باعتماد طلبه، ولا فوق طلبٍ معلّقٍ على الورقة
+             * ولو أُطفئ (`FinancialCorrections::guard`). وإشعارُ التصحيح (`$revisionId`)
+             * يُسأل عند حفظ التصحيح نفسه (`CustomerInvoiceEdits::apply`).
+             */
+            if ($source === self::NOTE_MANUAL && $revisionId === null) {
+                FinancialCorrections::guard($invoice, FinancialCorrection::CREDIT_NOTE);
+            }
+
+            // والإشعارُ اليدويّ يُسأل هنا لا في شاشته وحدها — بقواعده كلّها في موضعٍ واحد (`assertManualCreditNote`)
+            $forOrder = null;
             if ($source === self::NOTE_MANUAL) {
-                ManualInvoiceAdjustments::assertCreditNote($invoice, $amount, round($taxAmount, 3), $basis);
+                $forOrder = self::assertManualCreditNote($invoice, $amount, $taxAmount, $basis, $forOrderId);
+            } elseif ($forOrderId !== null) {
+                throw new CreditNoteOrderRefused(__('يُسمّى الطلبُ في إشعار الإرجاع وحده.'));
             } elseif ($amount > round($invoice->outstanding() + $invoice->paidTotal(), 3)) {
                 // وإشعارُ إلغاء الطلب مرآةُ قيدٍ عُكس (`Books::unpostSale`) — حدُّه كما كان (`onOrderCancelled`)
                 throw new RuntimeException(__('لا يتجاوز إشعارُ الدائن قيمةَ الفاتورة.'));
-            }
-
-            /*
-             * وإشعارُ الإرجاع يسمّي طلبَه إن سُمّي — تحت القفل نفسِه، وبما بقي من
-             * الطلب بعد إشعاراتٍ سُمّيت عنه (`CreditNoteOrders`). فيُعرف أنّه عن
-             * ذلك الطلب وحده، ويبقى إلغاءُ طلبات الفاتورة الأخرى ممكنًا.
-             */
-            $forOrder = null;
-            if ($forOrderId !== null) {
-                if ($source !== self::NOTE_MANUAL || $basis !== CustomerCreditNote::RETURN) {
-                    throw new CreditNoteOrderRefused(__('يُسمّى الطلبُ في إشعار الإرجاع وحده.'));
-                }
-                $forOrder = CreditNoteOrders::assertFits($invoice, $forOrderId, $amount, round($taxAmount, 3));
             }
 
             $note = CustomerCreditNote::create([

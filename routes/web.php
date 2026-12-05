@@ -14,6 +14,7 @@ use App\Http\Controllers\Admin\CustomAlertController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CustomerImportExportController;
 use App\Http\Controllers\Admin\CustomerInvoiceController;
+use App\Http\Controllers\Admin\FinancialCorrectionController;
 use App\Http\Controllers\Admin\BoutiqueController;
 use App\Http\Controllers\Admin\BoutiqueInvoiceReviewController;
 use App\Http\Controllers\Admin\CustomOrderTemplateController;
@@ -1849,6 +1850,18 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
      * فعلًا `Route::pattern('id', '[0-9]+')` في أعلى الملفّ، والترتيبُ
      * احتياطٌ ثانٍ — كما في «create».
      */
+    /*
+     * طلباتُ التصحيح الماليّ بانتظار شخصٍ ثانٍ — حين يُشعل صاحبُ النشاط
+     * الاعتمادَ الثنائيّ (`FinancialCorrections`). قبل `{id}` فلا تُقرأ «corrections» رقمَ فاتورة.
+     */
+    Route::get('/customer-invoices/corrections', [FinancialCorrectionController::class, 'index'])
+        ->name('customerInvoices.corrections.index');
+    Route::post('/customer-invoices/corrections/{correction}/approve', [FinancialCorrectionController::class, 'approve'])
+        ->whereNumber('correction')->middleware('throttle:30,1,financial-correction')->name('customerInvoices.corrections.approve');
+    Route::post('/customer-invoices/corrections/{correction}/reject', [FinancialCorrectionController::class, 'reject'])
+        ->whereNumber('correction')->middleware('throttle:30,1,financial-correction')->name('customerInvoices.corrections.reject');
+    Route::post('/customer-invoices/corrections/{correction}/withdraw', [FinancialCorrectionController::class, 'withdraw'])
+        ->whereNumber('correction')->middleware('throttle:30,1,financial-correction')->name('customerInvoices.corrections.withdraw');
     Route::get('/customer-invoices/credit-notes/{note}', [CustomerInvoiceController::class, 'creditNoteShow'])
         ->whereNumber('note')->name('customerInvoices.creditNotes.show');
     Route::get('/customer-invoices/credit-notes/{note}/pdf', [DocumentPrintController::class, 'creditNote'])
@@ -1863,9 +1876,6 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::post('/customer-invoices/{id}/issue', [CustomerInvoiceController::class, 'issue'])->name('customerInvoices.issue');
     Route::post('/customer-invoices/{id}/cancel', [CustomerInvoiceController::class, 'cancel'])->name('customerInvoices.cancel');
     Route::post('/customer-invoices/{id}/credit-note', [CustomerInvoiceController::class, 'creditNote'])->name('customerInvoices.creditNote');
-    // ويُسمّى طلبُ إشعارٍ صدر بلا طلب — بعد التحقّق، ولماذا (`CreditNoteOrders::link`)
-    Route::post('/customer-invoices/credit-notes/{note}/order', [CustomerInvoiceController::class, 'creditNoteOrder'])
-        ->whereNumber('note')->name('customerInvoices.creditNotes.order');
     Route::post('/customer-invoices/{id}/boutique-pieces', [CustomerInvoiceController::class, 'boutiquePieces'])->middleware('may:'.Permissions::BOUTIQUE_INVOICE_MONEY)->name('customerInvoices.boutiquePieces');
     /*
      * تعديلُ الفاتورة وتصحيحُها — والفعلُ يُسأل بحال الورقة في المتحكّم
@@ -1880,6 +1890,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     // وعميلٌ آخر لفاتورةٍ صدرت: تُلغى وتُكتب بديلتُها مسودّة (`CustomerInvoiceEdits::replace`)
     Route::post('/customer-invoices/{id}/replace', [CustomerInvoiceController::class, 'replace'])
         ->whereNumber('id')->middleware('throttle:30,1,customer-invoice-edit')->name('customerInvoices.replace');
+    // ويُسمّى طلبُ إشعارٍ صدر بلا طلب — بعد التحقّق، ولماذا (`CreditNoteOrders::link`)
+    Route::post('/customer-invoices/credit-notes/{note}/order', [CustomerInvoiceController::class, 'creditNoteOrder'])
+        ->whereNumber('note')->name('customerInvoices.creditNotes.order');
     Route::get('/customer-invoices/{id}/pdf', [PdfController::class, 'customerInvoice'])->name('customerInvoices.pdf');
     /*
      * مرفقاتُ الفاتورة — على القرص الخاصّ، وتُقرأ ببابٍ يسأل.

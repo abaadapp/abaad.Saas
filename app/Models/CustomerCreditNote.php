@@ -37,6 +37,9 @@ class CustomerCreditNote extends Model
 
     public const POINTS_NONE = 'none';
 
+    /** إرجاعٌ على فاتورةٍ من طلب: عُكست المكتسَبةُ عند البيع بنسبة ما رُدّ (`EarnedPointsOnReturn`) */
+    public const POINTS_EARNED = 'earned';
+
     public const BASIS_LABELS = [
         self::ERROR => 'تصحيح خطأ في المبلغ',
         self::RETURN => 'إرجاع أو إلغاء توريد',

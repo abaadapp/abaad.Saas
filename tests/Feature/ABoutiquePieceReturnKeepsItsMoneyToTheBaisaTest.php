@@ -346,11 +346,10 @@ class ABoutiquePieceReturnKeepsItsMoneyToTheBaisaTest extends TestCase
     /* ═══ النقاط مع قطعة البوتيك في الإرجاع نفسه ═══ */
 
     /*
-     * ما يفعله النظامُ اليوم، لا ما يُتمنّى: نقاطُ فاتورةٍ جاءت من طلبٍ اكتُسبت عند بيعه، لا برابط
-     * (`InvoiceLoyalty::touches` صفرٌ لها). فإشعارُ الإرجاع بالبنود — بقطعة البوتيك والورد معًا —
-     * يصدر بمبلغه من البنود ولا يحرّك نقطةً. يحرس هذا الاختبارُ ذلك، ليُرى حين يُقرَّر غيرُه.
+     * نقاطُ فاتورةٍ جاءت من طلبٍ اكتُسبت عند بيعه لا برابط: يعكس إرجاعُها بالبنود — بقطعة البوتيك والورد معًا — منها
+     * بنسبة ما رُدّ من قيمتها (`EarnedPointsOnReturn`)، ولا تتحرّك حركاتُ الرابط (`followNet`). مفصَّلٌ في `PointsEarnedAtTheSaleFollowAReturnTest`.
      */
-    public function test_a_mixed_return_on_an_order_invoice_moves_no_points_because_its_points_were_earned_at_the_sale(): void
+    public function test_a_mixed_return_on_an_order_invoice_reverses_its_sale_points_by_the_value_returned(): void
     {
         $this->on();
         $invoice = $this->billed([[$this->bag, 2], [$this->rose, 2]]);
@@ -369,8 +368,9 @@ class ABoutiquePieceReturnKeepsItsMoneyToTheBaisaTest extends TestCase
         $note = CustomerCreditNote::sole();
         $this->assertSame([60.0, CustomerCreditNote::POINTS_BY_LINES], [round((float) $note->amount, 3), $note->points_rule]);
         $this->assertSame(['earned' => 0, 'net' => 0, 'returned' => 0], $this->moves($invoice));
-        $this->assertSame(600, (int) $this->hotel->fresh()->points);
-        $this->assertSame(600, (int) PointTransaction::where('business_id', $this->shop->id)->sum('points'));
+        // ٦٠ من ١٢٠: يبقى نصفُ ما اكتُسب
+        $this->assertSame(300, (int) $this->hotel->fresh()->points);
+        $this->assertSame(300, (int) PointTransaction::where('business_id', $this->shop->id)->sum('points'));
         $this->assertSame($shelf + 1, $this->shelf($this->bag));
     }
 }

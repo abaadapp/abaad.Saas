@@ -1186,6 +1186,7 @@ final class CustomerInvoices
                 'points_rule' => match (true) {
                     ! $rules => null,
                     $revisionId !== null || $returnLines !== null || $piecesNameIt => CustomerCreditNote::POINTS_BY_LINES,
+                    EarnedPointsOnReturn::applies($invoice, $basis, $source, $revisionId) => CustomerCreditNote::POINTS_EARNED,
                     $source === self::NOTE_MANUAL => CustomerCreditNote::POINTS_NONE,
                     default => null,
                 },
@@ -1223,6 +1224,11 @@ final class CustomerInvoices
                 InvoiceLoyalty::followNet($invoice, -$amount, 'cn:'.$note->id, 'إشعار إرجاع '.$note->number, $userId);
             } elseif ($source === self::NOTE_MANUAL) {
                 InvoiceLoyalty::noteLeavesPoints($invoice, $note);
+            }
+
+            // والمكتسَبةُ عند بيع الطلب تعود بنسبة ما رُدّ (مبدأ المالك) — لإرجاعٍ على فاتورةٍ من طلب، وقواعدُ نقاط الإرجاع مشغّلة
+            if ($rules && EarnedPointsOnReturn::applies($invoice, $basis, $source, $revisionId)) {
+                EarnedPointsOnReturn::reverse($invoice, $note, $userId);
             }
 
             /*

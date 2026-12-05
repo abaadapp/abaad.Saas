@@ -81,7 +81,7 @@ class TwoApproversOfOneCorrectionAtOnceDecideItOnceTest extends TestCase
 
         Setting::updateOrCreate(['business_id' => $this->shop->id, 'key' => FinancialCorrections::SETTING], ['value' => '1']);
         $this->row = FinancialCorrections::requestCreditNote($invoice, [
-            'amount' => 20, 'tax_amount' => 0, 'reason' => 'خصمٌ متّفق عليه', 'basis' => CustomerCreditNote::ERROR, 'token' => 'race-1',
+            'amount' => 20, 'tax_amount' => \Tests\Support\ReturnNote::taxOf($invoice, 20), 'reason' => 'خصمٌ متّفق عليه', 'basis' => CustomerCreditNote::ERROR, 'token' => 'race-1',
         ], $this->owner);
     }
 

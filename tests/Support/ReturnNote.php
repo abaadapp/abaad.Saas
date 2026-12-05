@@ -34,7 +34,18 @@ final class ReturnNote
 
     public static function issue(CustomerInvoice $invoice, float $amount, ?int $userId = null): CustomerCreditNote
     {
-        return CustomerInvoices::creditNote($invoice, $amount, 0.0, 'إرجاع', $userId, ...self::basis());
+        return CustomerInvoices::creditNote($invoice, $amount, self::taxOf($invoice, $amount), 'إرجاع', $userId, ...self::basis());
+    }
+
+    /**
+     * ضريبةُ إشعارٍ بمبلغ — إشعارٌ بضريبةٍ صفرٍ على فاتورةٍ ضريبيةٍ ممنوع (م155)، فيحمل الإشعارُ ما يحمله مبلغُه بنسبة الفاتورة.
+     * وفاتورةٌ بلا ضريبةٍ ولا بنودٍ بنسبة صفر: صفر.
+     */
+    public static function taxOf(CustomerInvoice $invoice, float $amount): float
+    {
+        $rate = (float) $invoice->items()->max('tax_rate');
+
+        return $rate > 0 && (float) $invoice->items()->min('tax_rate') > 0 ? round($amount * $rate / (100 + $rate), 3) : 0.0;
     }
 
     /**
@@ -54,7 +65,7 @@ final class ReturnNote
     /** إشعارٌ يدويٌّ بخصمٍ متّفقٍ عليه — مبلغٌ بلا بنود */
     public static function discount(CustomerInvoice $invoice, float $amount, ?int $userId = null): CustomerCreditNote
     {
-        return CustomerInvoices::creditNote($invoice, $amount, 0.0, 'خصم متفق عليه', $userId, basis: CustomerCreditNote::DISCOUNT);
+        return CustomerInvoices::creditNote($invoice, $amount, self::taxOf($invoice, $amount), 'خصم متفق عليه', $userId, basis: CustomerCreditNote::DISCOUNT);
     }
 
     /**

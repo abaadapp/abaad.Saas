@@ -663,7 +663,7 @@ class AFinancialCorrectionWaitsForASecondPersonTest extends TestCase
     private function creditNote(CustomerInvoice $invoice, float $amount, string $token, ?User $by = null)
     {
         return $this->actingAs($by ?? $this->owner)->post(route('admin.customerInvoices.creditNote', $invoice->id), [
-            'amount' => $amount, 'tax_amount' => 0, 'reason' => 'خصمٌ متّفق عليه', 'basis' => CustomerCreditNote::ERROR, 'token' => $token,
+            'amount' => $amount, 'tax_amount' => \Tests\Support\ReturnNote::taxOf($invoice, $amount), 'reason' => 'خصمٌ متّفق عليه', 'basis' => CustomerCreditNote::ERROR, 'token' => $token,
         ]);
     }
 
@@ -722,7 +722,7 @@ class AFinancialCorrectionWaitsForASecondPersonTest extends TestCase
         $this->dualOn();
 
         foreach ([
-            fn () => CustomerInvoices::creditNote($invoice, 10, 0, 'مباشر', $this->owner->id, basis: CustomerCreditNote::ERROR),
+            fn () => CustomerInvoices::creditNote($invoice, 10, \Tests\Support\ReturnNote::taxOf($invoice, 10), 'مباشر', $this->owner->id, basis: CustomerCreditNote::ERROR),
             fn () => CustomerInvoices::cancel($invoice, 'مباشر', $this->owner->id),
         ] as $direct) {
             try {

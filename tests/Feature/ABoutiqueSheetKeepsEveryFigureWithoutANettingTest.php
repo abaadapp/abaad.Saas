@@ -1331,6 +1331,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                             'net' => 16.0,
                             'settlement' => null,
                             'settle_state' => 'pending',
+                            // وما سُعّر باتفاق يذكر اتفاقَه (#352) — مفتاحٌ يُضاف ولا يغيّر رقمًا
+                            'agreement' => [
+                                'reference' => 'اتفاق الخاتم',
+                                'price' => 10.0,
+                                'starts_on' => '2027-02-01',
+                                'ends_on' => null,
+                            ],
                         ],
                         'pieces' => [],
                         'dues' => 0.0,
@@ -2825,6 +2832,13 @@ class ABoutiqueSheetKeepsEveryFigureWithoutANettingTest extends TestCase
                             'net' => 16.0,
                             'settlement' => 'BQ-2027-02-1',
                             'settle_state' => 'issued',
+                            // وما سُعّر باتفاق يذكر اتفاقَه (#352) — مفتاحٌ يُضاف ولا يغيّر رقمًا
+                            'agreement' => [
+                                'reference' => 'اتفاق الخاتم',
+                                'price' => 10.0,
+                                'starts_on' => '2027-02-01',
+                                'ends_on' => null,
+                            ],
                         ],
                         'pieces' => [],
                         'dues' => 0.0,

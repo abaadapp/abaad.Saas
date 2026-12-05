@@ -107,7 +107,7 @@ class ARepeatedReturnOnOneOrderMovesEachThingOnceTest extends TestCase
         static $n = 0;
 
         return $this->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
-            'amount' => $amount, 'tax_amount' => $tax, 'order_id' => $orderId,
+            'amount' => $amount, 'tax_amount' => $tax > 0 ? $tax : \Tests\Support\ReturnNote::taxOf($invoice, $amount), 'order_id' => $orderId,
             'reason' => 'رُدّت باقات', 'basis' => CustomerCreditNote::RETURN, 'token' => 'rep-'.(++$n),
         ]);
     }

@@ -225,6 +225,11 @@ class StockLedger
             'note' => $note,
         ]);
 
+        // وقطعةُ الأمانة كميةٌ لا مخزونُ المحلّ — فلا قيدَ 1400 لها، ولو حملت بطاقتُها تكلفةً (`StockLosses::consigned`)
+        if ($type === self::MANUAL && StockLosses::consigned($product, $delta, null, __('تعديل يدوي: ').$product->name.($note !== null && trim($note) !== '' ? ' — '.$note : ''), now(), $branchId, auth()->id(), $employeeName, $movement)) {
+            return;
+        }
+
         $value = round(abs($delta) * (float) $product->cost, 3);
 
         /* وصنفٌ بلا تكلفةٍ لا قيدَ له: لا مبلغَ يُقيَّد — كما في شاشة التسويات */

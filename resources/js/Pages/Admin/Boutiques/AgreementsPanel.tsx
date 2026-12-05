@@ -3,6 +3,7 @@ import { useForm } from '@inertiajs/react';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { Input } from '@/Components/ui/input';
 import Field, { Select } from '@/Components/Field';
 import { money } from '@/lib/format';
@@ -25,13 +26,18 @@ export interface PriceAgreement {
     reference: string;
     by: string | null;
     at: string | null;
-    state: 'upcoming' | 'active' | 'ended';
+    /** آخرُ يومٍ يسري فيه فعلًا — نهايتُه المكتوبة أو إنهاؤه أو حلولُ دائمٍ أحدثَ محلَّه */
+    last_day: string | null;
+    ending: { effective_on: string; reference: string; by: string | null; at: string | null } | null;
+    can_end: boolean;
+    state: 'upcoming' | 'active' | 'ending' | 'ended';
 }
 
 const STATE: Record<PriceAgreement['state'], [string, 'warning' | 'success' | 'neutral']> = {
-    upcoming: ['لم يبدأ بعد', 'warning'],
+    upcoming: ['لم يبدأ', 'warning'],
     active: ['ساري', 'success'],
-    ended: ['انتهى', 'neutral'],
+    ending: ['سينتهي', 'warning'],
+    ended: ['منتهٍ', 'neutral'],
 };
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -44,6 +50,8 @@ export default function AgreementsPanel({ boutiqueId, agreements, products, curr
 }) {
     const t = useTranslate();
     const [open, setOpen] = useState(false);
+    const [ending, setEnding] = useState<PriceAgreement | null>(null);
+    const endForm = useForm({ effective_on: '', reference: '' });
     const form = useForm({ product_id: '', price: '', starts_on: today(), ends_on: '', reference: '' });
     const m = (v: number) => money(v, currency);
 
@@ -59,13 +67,28 @@ export default function AgreementsPanel({ boutiqueId, agreements, products, curr
         });
     };
 
+    const closeEnd = () => {
+        endForm.reset();
+        endForm.clearErrors();
+        setEnding(null);
+    };
+
+    const saveEnd = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (endForm.processing || !ending) return;
+        endForm.post(route('admin.boutiques.agreements.end', [boutiqueId, ending.id]), {
+            preserveScroll: true,
+            onSuccess: closeEnd,
+        });
+    };
+
     return (
         <Card className="mb-5 overflow-hidden" data-testid="boutique-agreements">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--ui-border,#e8e8e8)] px-4 py-3">
                 <div className="min-w-0 flex-1">
                     <h2 className="text-sm font-semibold text-[#111]">{t('الأسعار المتفق عليها')}</h2>
                     <p className="mt-0.5 text-[12px] leading-5 text-[#6b7280]" data-testid="agreements-explain">
-                        {t('السعر المتفق عليه هو السعر الذي تُحسب منه حصة البوتيك لصنفٍ من أصنافه، بدل السعر المكتوب في الفاتورة؛ فالخصم على المتجر وما زاد عن المتفق عليه للمتجر. يسري على ما يُباع بعد تسجيله فقط، ولا يغيّر شيئًا مما بيع قبله ولا ما صدر من ورقات. السطر لا يُعدَّل ولا يُحذف: لتغيير السعر سجّل سطرًا جديدًا بتاريخ سريانه، وللعرض المؤقت حدّد تاريخ نهايته عند التسجيل. ولا أثر لهذه الأسعار إلا ما دامت سياسة «السعر المتفق عليه» مشغّلة لمتجرك.')}
+                        {t('السعر المتفق عليه هو السعر الذي تُحسب منه حصة البوتيك لصنفٍ من أصنافه، بدل السعر المكتوب في الفاتورة؛ فالخصم على المتجر وما زاد عن المتفق عليه للمتجر. يسري على ما يُباع بعد تسجيله فقط، ولا يغيّر شيئًا مما بيع قبله ولا ما صدر من ورقات. السطر لا يُعدَّل ولا يُحذف: لتغيير السعر سجّل سطرًا جديدًا بتاريخ سريانه، وللعرض المؤقت حدّد تاريخ نهايته عند التسجيل. ولا أثر لهذه الأسعار إلا ما دامت سياسة «السعر المتفق عليه» مشغّلة لمتجرك. وبعد انتهاء الاتفاق أو إنهائه تعود القطعة لسعرها وعمولتها العاديين ولا يُستخدم السعر المتفق عليه. وإن تعارض عرض مؤقت مع سعر دائم غلب المؤقت داخل مدته ثم عاد الدائم بعدها، وسعر دائم جديد يحلّ محلّ الدائم القديم من يوم بدايته.')}
                     </p>
                 </div>
                 {!open && (
@@ -138,11 +161,58 @@ export default function AgreementsPanel({ boutiqueId, agreements, products, curr
                                     {' · '}{t('المرجع: :ref', { ref: a.reference })}
                                     {' · '}{t('سجّله :by في :at', { by: a.by ?? '—', at: a.at ?? '' })}
                                 </p>
+                                {a.state === 'ending' && a.last_day && (
+                                    <p className="text-[12px] text-[#92400e]">{t('آخر يوم للاتفاق: :day', { day: a.last_day })}</p>
+                                )}
+                                {a.ending && (
+                                    <p className="text-[12px] text-[#4b4b4b]" data-testid={`agreement-ending-${a.id}`}>
+                                        {t('أُنهي: يسري الإنهاء من :day · المرجع: :ref · سجّله :by في :at', { day: a.ending.effective_on, ref: a.ending.reference, by: a.ending.by ?? '—', at: a.ending.at ?? '' })}
+                                    </p>
+                                )}
+                                {a.can_end && (
+                                    <Button size="sm" variant="outline" onClick={() => setEnding(a)} data-testid={`agreement-end-${a.id}`}>
+                                        {t('إنهاء')}
+                                    </Button>
+                                )}
                             </li>
                         );
                     })}
                 </ul>
             )}
+        
+            <Dialog open={ending !== null} onOpenChange={(v) => { if (!v) closeEnd(); }}>
+                <DialogContent className="sm:max-w-lg">
+                    <DialogHeader>
+                        <DialogTitle>{t('إنهاء السعر المتفق عليه')}</DialogTitle>
+                    </DialogHeader>
+                    <form onSubmit={saveEnd} className="space-y-4" data-testid="agreement-end-form">
+                        {ending && (
+                            <p className="text-[13px] text-[#111]">{ending.product ?? '—'}{ending.variant ? ` · ${ending.variant}` : ''} · <span className="tabular-nums">{m(ending.price)}</span></p>
+                        )}
+                        <p className="text-[12px] leading-5 text-[#6b7280]">
+                            {t('يسري الإنهاء من يوم كذا — آخر يوم للاتفاق هو اليوم السابق. بعد الإنهاء تعود القطعة لسعرها وعمولتها العاديين ولا يُستخدم السعر المتفق عليه. ولا يُحذف الاتفاق ولا يُعدَّل: يبقى في السجل.')}
+                        </p>
+                        <Field label="يسري الإنهاء من" required error={endForm.errors.effective_on}>
+                            <Input
+                                type="date"
+                                min={ending ? (ending.starts_on > today() ? ending.starts_on : today()) : undefined}
+                                value={endForm.data.effective_on}
+                                onChange={(e) => endForm.setData('effective_on', e.target.value)}
+                                dir="ltr"
+                                aria-label={t('يسري الإنهاء من')}
+                            />
+                        </Field>
+                        <Field label="مرجع الإنهاء" required hint="رقم الرسالة أو القرار الذي اتُّفق فيه على الإنهاء" error={endForm.errors.reference}>
+                            <Input value={endForm.data.reference} onChange={(e) => endForm.setData('reference', e.target.value)} maxLength={255} aria-label={t('مرجع الإنهاء')} />
+                        </Field>
+                        {(endForm.errors as Record<string, string>).agreement && <p className="text-[13px] text-[#b91c1c]" role="alert">{(endForm.errors as Record<string, string>).agreement}</p>}
+                        <DialogFooter>
+                            <Button type="button" variant="outline" onClick={closeEnd}>{t('إلغاء')}</Button>
+                            <Button type="submit" disabled={endForm.processing || !endForm.data.effective_on || !endForm.data.reference.trim()}>{t('أنهِ الاتفاق')}</Button>
+                        </DialogFooter>
+                    </form>
+                </DialogContent>
+            </Dialog>
         </Card>
     );
 }

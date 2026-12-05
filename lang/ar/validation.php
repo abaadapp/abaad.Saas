@@ -783,6 +783,7 @@ return [
         'component_product_id' => 'صنف البوتيك',
         'starts_on' => 'يسري من',
         'ends_on' => 'حتى',
+        'effective_on' => 'يسري الإنهاء من',
         'addon_price' => 'سعر الإضافة للعميل',
         'pieces' => 'قطع البوتيك',
         'pieces.*' => 'قطعة البوتيك',

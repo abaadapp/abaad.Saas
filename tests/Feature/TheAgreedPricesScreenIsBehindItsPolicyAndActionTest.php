@@ -172,7 +172,9 @@ class TheAgreedPricesScreenIsBehindItsPolicyAndActionTest extends TestCase
         BoutiquePolicy::record((int) $foreignShop->id, $foreignBoutique, ['product_id' => $foreignRing->id, 'price' => 6, 'starts_on' => '2027-02-01', 'reference' => 'غ'], null);
 
         $rows = $this->props($this->owner)['agreements'];
-        $this->assertSame(['upcoming', 'active', 'ended'], array_column($rows, 'state'));
+        // والدائمُ الذي حلّ محلَّه دائمٌ أحدثُ منه يُقال «سينتهي» حتّى آخر يومٍ له، لا «ساري»
+        $this->assertSame(['upcoming', 'ending', 'ended'], array_column($rows, 'state'));
+        $this->assertSame([null, '2027-02-28', '2027-01-31'], array_column($rows, 'last_day'));
         $this->assertSame([9.0, 8.0, 7.0], array_column($rows, 'price'));
         $this->assertSame(['خاتم'], array_values(array_unique(array_column($rows, 'product'))));
         $this->assertSame($this->owner->name, $rows[0]['by']);
@@ -222,7 +224,7 @@ class TheAgreedPricesScreenIsBehindItsPolicyAndActionTest extends TestCase
     public function test_a_line_is_never_edited_or_deleted_and_its_end_date_stops_it(): void
     {
         $this->on();
-        $this->agree($this->owner, $this->body(['starts_on' => '2027-02-01', 'ends_on' => '2027-02-12', 'price' => '8']))->assertRedirect();
+        BoutiquePolicy::record((int) $this->shop->id, $this->boutique, ['product_id' => $this->ring->id, 'price' => 8, 'starts_on' => '2027-02-01', 'ends_on' => '2027-02-12', 'reference' => 'م'], $this->owner->id);
         $row = BoutiquePriceAgreement::firstOrFail();
 
         $day = fn (string $d) => BoutiquePolicy::agreed((int) $this->shop->id, $this->ring, null, Carbon::parse($d.' 12:00'));
@@ -247,8 +249,8 @@ class TheAgreedPricesScreenIsBehindItsPolicyAndActionTest extends TestCase
         $this->actingAs($this->owner);
         $before = OrderItem::where('order_id', Order::latest('id')->value('id'))->first()->only(['boutique_agreed_price', 'boutique_policy', 'total']);
 
-        // اتفاقٌ يسري من بداية الشهر — أي قبل البيع — يُسجَّل بعده
-        $this->agree($this->owner, $this->body(['starts_on' => '2027-02-01', 'price' => '7']))->assertRedirect();
+        // اتفاقٌ يسري من اليوم — واليومُ فيه البيعُ الأوّل — يُسجَّل بعده
+        $this->agree($this->owner, $this->body(['starts_on' => '2027-02-10', 'price' => '7']))->assertRedirect();
         $after = OrderItem::where('order_id', Order::latest('id')->value('id'))->first()->only(['boutique_agreed_price', 'boutique_policy', 'total']);
         $this->assertEquals($before, $after);
         $this->assertNull($after['boutique_agreed_price']);

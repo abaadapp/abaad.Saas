@@ -434,7 +434,7 @@ class ABoutiquePolicyIsWrittenAndOffUntilItsDayTest extends TestCase
     public function test_an_agreement_is_written_by_who_issues_sheets_for_this_boutiques_own_products(): void
     {
         $url = route('admin.boutiques.agreements.store', $this->lama->id);
-        $row = ['product_id' => $this->ring->id, 'price' => 12, 'starts_on' => '2027-02-01', 'reference' => 'ع'];
+        $row = ['product_id' => $this->ring->id, 'price' => 12, 'starts_on' => '2027-02-10', 'reference' => 'ع'];
         // والسياسةُ مطفأة: لا بابَ لأحد — ولا لصاحب النشاط
         $this->actingAs($this->owner)->post($url, $row)->assertNotFound();
         $this->on();
@@ -459,7 +459,7 @@ class ABoutiquePolicyIsWrittenAndOffUntilItsDayTest extends TestCase
     {
         $this->on();
         $url = route('admin.boutiques.agreements.store', $this->lama->id);
-        $row = ['product_id' => $this->ring->id, 'price' => 12, 'starts_on' => '2027-02-01', 'reference' => 'عقد 7'];
+        $row = ['product_id' => $this->ring->id, 'price' => 12, 'starts_on' => '2027-02-10', 'reference' => 'عقد 7'];
         $logged = fn () => DB::table('activity_logs')->where('business_id', $this->shop->id)->where('description', 'like', 'سعر متفق عليه%')->count();
 
         $this->actingAs($this->owner)->post($url, $row)->assertSessionHasNoErrors();
@@ -472,8 +472,8 @@ class ABoutiquePolicyIsWrittenAndOffUntilItsDayTest extends TestCase
         $this->actingAs($this->owner)->post($url, $offer)->assertSessionHasNoErrors();
         $this->assertSame(2, BoutiquePriceAgreement::count());
 
-        // وسعرٌ آخرُ في اليوم نفسه ليس تكرارًا: سطرٌ جديد — والتداخلُ قرارُ المحاسب (القرار 4) لا يُمسّ
-        $this->actingAs($this->owner)->post($url, ['price' => 11] + $row)->assertSessionHasNoErrors();
-        $this->assertSame(3, BoutiquePriceAgreement::count());
+        // وسعرٌ آخرُ ببداية اليوم نفسه من النوع نفسه غامضٌ: يُردّ (قرار المالك: قواعد التعارض، #349)
+        $this->actingAs($this->owner)->post($url, ['price' => 11] + $row)->assertSessionHasErrors('starts_on');
+        $this->assertSame(2, BoutiquePriceAgreement::count());
     }
 }

@@ -110,6 +110,7 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['البوتيكات', 'post', 'admin.boutiques.attach', ['id' => 'boutique']],
                 ['البوتيكات', 'post', 'admin.boutiques.settle', ['id' => 'boutique']],
                 ['البوتيكات', 'post', 'admin.boutiques.agreements.store', ['id' => 'boutique']],
+                ['البوتيكات', 'post', 'admin.boutiques.agreements.end', ['id' => 'boutique', 'agreement' => 'boutique_price_agreement'], ['id'], ['effective_on' => '2099-01-01', 'reference' => 'HACKED']],
                 ['البوتيكات', 'post', 'admin.boutiques.components.pay', ['id' => 'boutique', 'settlement' => 'boutique_settlement'], ['id'], ['method' => 'نقدي']],
                 ['البوتيكات', 'post', 'admin.boutiques.refund', ['id' => 'boutique'], [], ['method' => 'نقدي']],
                 ['البوتيكات', 'post', 'admin.boutiques.returns.review', ['id' => 'boutique'], [], ['note' => 1, 'bearer' => 'shop', 'why' => 'HACKED']],

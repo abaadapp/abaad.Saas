@@ -185,7 +185,7 @@ export default function AgreementsPanel({ boutiqueId, agreements, products, curr
                     <DialogHeader>
                         <DialogTitle>{t('إنهاء السعر المتفق عليه')}</DialogTitle>
                     </DialogHeader>
-                    <form onSubmit={saveEnd} className="space-y-4" data-testid="agreement-end-form">
+                    <form onSubmit={saveEnd} className="space-y-4 px-5 pb-5" data-testid="agreement-end-form">
                         {ending && (
                             <p className="text-[13px] text-[#111]">{ending.product ?? '—'}{ending.variant ? ` · ${ending.variant}` : ''} · <span className="tabular-nums">{m(ending.price)}</span></p>
                         )}

@@ -113,7 +113,7 @@ export default function ExpensesIndex() {
         due_date: string;
         prepaid_months: string;
         method: string;
-        bank_account_id: string;
+        bank_account_id?: string;
         status: string;
         attachment: File | null;
     } & ScopeValue>({
@@ -124,7 +124,6 @@ export default function ExpensesIndex() {
         due_date: '',
         prepaid_months: '',
         method: 'نقدي',
-        bank_account_id: '',
         status: 'مدفوع',
         attachment: null,
         // للنشاط كلِّه افتراضًا — لا يتبع فرعَ الجلسة: إيجارُ المتجر لا يصير مصروفَ فرع الكاشير
@@ -175,7 +174,7 @@ export default function ExpensesIndex() {
      * تسويةٌ حُوّلت من البنك تُقيَّد من الصندوق. والسؤالُ يفتح على ما كُتب.
      */
     const [paying, setPaying] = useState<ExpenseRow | null>(null);
-    const payForm = useForm<{ method: string; bank_account_id: string }>({ method: PAY_METHODS[0].value, bank_account_id: '' });
+    const payForm = useForm<{ method: string; bank_account_id?: string }>({ method: PAY_METHODS[0].value });
 
     const openPay = (row: ExpenseRow) => {
         payForm.setData('method', payMethodFor(row.method));
@@ -633,7 +632,7 @@ export default function ExpensesIndex() {
                             {bankChoice && bankChoice.length > 1 && expense.data.method !== 'نقدي' && (
                                 <Field label="من أي بنك" error={expense.errors.bank_account_id}>
                                     <Select
-                                        value={expense.data.bank_account_id}
+                                        value={expense.data.bank_account_id ?? ''}
                                         onChange={(e) => expense.setData('bank_account_id', e.target.value)}
                                         options={[{ label: 'البنك الأساسي', value: '' }, ...bankChoice]}
                                     />
@@ -799,7 +798,7 @@ export default function ExpensesIndex() {
                         {bankChoice && bankChoice.length > 1 && payForm.data.method !== 'نقدي' && (
                             <Field label="من أي بنك" error={payForm.errors.bank_account_id}>
                                 <Select
-                                    value={payForm.data.bank_account_id}
+                                    value={payForm.data.bank_account_id ?? ''}
                                     onChange={(e) => payForm.setData('bank_account_id', e.target.value)}
                                     options={[{ label: 'البنك الأساسي', value: '' }, ...bankChoice]}
                                 />

@@ -336,12 +336,21 @@ final class FinancialCorrections
             }
             CustomerInvoices::assertManualCreditNote($locked, $amount, $tax, (string) $data['basis'], $forOrder, namesLines: $lines !== null);
 
+            /*
+             * وقطعُ البوتيك (#271) تُحفظ مع الطلب كاملةً بكمّياتها وأحوالها، وتُسأل الآن كما يسألها الإصدارُ المباشر،
+             * وتُسأل ثانيةً عند الاعتماد بحال اليوم (`issueApprovedCreditNote`) — فلا يصدر المعتمَدُ بلا بنوده.
+             */
+            $pieces = ($data['basis'] === CustomerCreditNote::RETURN && ! empty($data['pieces'])) ? (array) $data['pieces'] : null;
+            if ($data['basis'] === CustomerCreditNote::RETURN && ($why = BoutiqueInvoiceDues::returnRefusal($locked, $pieces ?? [], $lines === null ? $amount : null)) !== null) {
+                throw new RuntimeException($why);
+            }
+
             if (($why = self::nobodyToApprove($bid, $user)) !== null) {
                 throw new RuntimeException($why);
             }
 
             return self::open($locked, FinancialCorrection::CREDIT_NOTE,
-                ['amount' => $amount, 'tax_amount' => $tax, 'reason' => $reason, 'basis' => (string) $data['basis'], 'order_id' => $forOrder, 'lines' => $lines], [
+                ['amount' => $amount, 'tax_amount' => $tax, 'reason' => $reason, 'basis' => (string) $data['basis'], 'order_id' => $forOrder, 'lines' => $lines, 'pieces' => $pieces], [
                     'kind' => FinancialCorrection::CREDIT_NOTE,
                     'number' => $locked->number,
                     'basis' => (string) $data['basis'],
@@ -504,6 +513,23 @@ final class FinancialCorrections
             throw new AuthorizationException(Permissions::actionLabels()[Permissions::CUSTOMER_CREDIT_NOTE] ?? Permissions::CUSTOMER_CREDIT_NOTE);
         }
 
+        /*
+         * وقطعُ البوتيك تُبنى بنودُها الآن من حال اليوم لا من حال الطلب: ما رُدّ منذئذٍ، وورقةٌ حملت القطعة، وما بقي منها —
+         * كلُّه يُسأل في الإصدار نفسِه، فيُردّ الاعتمادُ بسببه ولا يُكتب شيء (المعاملةُ كلُّها تتراجع).
+         */
+        $pieces = ! empty($row->payload['pieces']) ? (array) $row->payload['pieces'] : null;
+        $items = null;
+        if ((string) $row->payload['basis'] === CustomerCreditNote::RETURN && ($pieces !== null || BoutiqueInvoiceDues::lines($invoice)->isNotEmpty())) {
+            $returnLines = ! empty($row->payload['lines']) ? $row->payload['lines'] : null;
+            if (($why = BoutiqueInvoiceDues::returnRefusal($invoice, $pieces ?? [], $returnLines === null ? (float) $row->payload['amount'] : null)) !== null) {
+                throw new RuntimeException($why);
+            }
+            if ($pieces !== null && $returnLines === null) {
+                $items = BoutiqueInvoiceDues::noteItems($invoice, $pieces);
+                $items = $items === [] ? null : $items;
+            }
+        }
+
         return CustomerInvoices::creditNote(
             $invoice,
             (float) $row->payload['amount'],
@@ -511,6 +537,7 @@ final class FinancialCorrections
             (string) $row->payload['reason'],
             (int) $requester->id,
             basis: (string) $row->payload['basis'],
+            items: $items,
             // والطلبُ الذي سُمّي عنه — يُسأل عن سعته ثانيةً ويُسمّى عند الإصدار
             forOrderId: isset($row->payload['order_id']) ? (int) $row->payload['order_id'] : null,
             // والبنودُ المُرجَعة — يُعاد حسابُ مبلغها من حال الورقة ساعةَ الاعتماد

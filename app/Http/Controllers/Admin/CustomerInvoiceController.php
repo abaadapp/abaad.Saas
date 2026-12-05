@@ -1987,29 +1987,8 @@ class CustomerInvoiceController extends Controller
          * بالإرجاع أكثرُ ممّا سُمّي: لا شيءَ غيرُ القطع يُرجَع منها.
          */
         if ($data['basis'] === CustomerCreditNote::RETURN) {
-            $named = array_map('intval', array_keys($data['pieces'] ?? []));
-            $lines = BoutiqueInvoiceDues::lines($invoice)->filter(fn ($l) => $l->voided_at === null);
-            $live = $lines->filter(fn ($l) => round((float) $l->quantity - (float) $l->returned_quantity, 3) > 0);
-            $unnamed = $live->reject(fn ($l) => in_array((int) $l->customer_invoice_item_id, $named, true));
-
-            if ($unnamed->isNotEmpty()) {
-                return back()->withErrors(['pieces' => __('إرجاعٌ على فاتورةٍ فيها قطعُ بوتيك يقول كم عاد من كلٍّ منها — والصفرُ جوابٌ مقبول: :names', [
-                    'names' => $unnamed->pluck('name')->unique()->implode('، '),
-                ])])->withInput();
-            }
-
-            $boutiqueOnly = $lines->isNotEmpty() && ! $invoice->items()->whereNotIn('id', $lines->pluck('customer_invoice_item_id'))->exists();
-            if ($boutiqueOnly) {
-                try {
-                    $named = collect(BoutiqueInvoiceDues::noteItems($invoice, $data['pieces'] ?? []))->sum('total');
-                } catch (RuntimeException $e) {
-                    return back()->withErrors(['pieces' => $e->getMessage()])->withInput();
-                }
-                if (round((float) $data['amount'], 3) > round((float) $named, 3) + 0.0005) {
-                    return back()->withErrors(['pieces' => __('كلُّ بنود هذه الفاتورة للبوتيكات: لا يُرجَع منها أكثرُ من قيمة القطع المسمّاة (:value).', [
-                        'value' => number_format((float) $named, 3),
-                    ])])->withInput();
-                }
+            if ($why = BoutiqueInvoiceDues::returnRefusal($invoice, (array) ($data['pieces'] ?? []), isset($data['amount']) ? (float) $data['amount'] : null)) {
+                return back()->withErrors(['pieces' => $why])->withInput();
             }
         }
 

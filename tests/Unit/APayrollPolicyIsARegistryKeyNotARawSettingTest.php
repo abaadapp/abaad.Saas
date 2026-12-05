@@ -19,6 +19,9 @@ class APayrollPolicyIsARegistryKeyNotARawSettingTest extends TestCase
         'payroll_auto_draft',
         'payroll_proration',
         'payroll_part_payment',
+        'payroll_eosb',
+        'payroll_social_protection',
+        'payroll_penalty_liability',
     ];
 
     public function test_each_payroll_key_is_in_the_registry_unavailable_and_explained(): void

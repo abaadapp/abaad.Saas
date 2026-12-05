@@ -9,12 +9,17 @@ use App\Models\PayrollDeduction;
 use App\Models\PayrollLine;
 use App\Models\PayrollRun;
 use App\Models\User;
+use App\Support\AccountingPolicies;
 use App\Support\Activity;
 use App\Support\Demo;
+use App\Support\EndOfService;
 use App\Support\Ledger;
 use App\Support\PayrollDraft;
+use App\Support\PayrollMoney;
 use App\Support\PayrollSwitches;
+use App\Support\PenaltyRules;
 use App\Support\Permissions;
+use App\Support\SocialProtection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -157,6 +162,10 @@ class PayrollRunController extends Controller
             'items.*.amount' => ['required', 'numeric', 'gt:0'],
             'items.*.reason' => ['nullable', 'string', 'max:255'],
             'items.*.employee_advance_id' => ['nullable', 'integer'],
+            // حقولُ الجزاء الإداريّ — تُلزَم بالمفتاح `payroll_penalty_liability` تحت القفل في الحفظ لا هنا
+            'items.*.penalty_notice_on' => ['nullable', 'date'],
+            'items.*.penalty_hearing_on' => ['nullable', 'date'],
+            'items.*.penalty_days' => ['nullable', 'numeric', 'gt:0', 'max:5'],
         ]);
 
         $items = collect($data['items'] ?? [])->values();
@@ -204,6 +213,31 @@ class PayrollRunController extends Controller
                 EmployeeAdvance::whereIn('id', $advanceIds)->orderBy('id')->lockForUpdate()->get();
             }
 
+            /*
+             * الجزاءُ الإداريّ: حقولُه إلزاميّةٌ حين يكون المفتاح مشغّلًا — يُقرأ مرّةً هنا بعد قفل المتجر.
+             * أساسُ الحساب أساسيُّ السطر المحفوظ الآن، وأيامُ الشهر تقويميّة.
+             */
+            Business::whereKey($bid)->lockForUpdate()->first();
+            if (PayrollSwitches::on($bid, PayrollSwitches::PENALTY_LIABILITY)) {
+                $basicBaisa = PayrollMoney::of($data['basic']);
+                $daysInMonth = $run->period->daysInMonth;
+                $penaltyDays100 = 0;
+                foreach ($items as $i => $item) {
+                    if ($item['type'] !== 'penalty') {
+                        continue;
+                    }
+                    $problem = PenaltyRules::problem($item, $basicBaisa, $daysInMonth);
+                    $penaltyDays100 += intdiv(PayrollMoney::of($item['penalty_days'] ?? 0), 10);
+                    if ($problem === null && $penaltyDays100 > 500) {
+                        $problem = ['penalty_days', __('أيام الجزاء لا تزيد على 5 أيام في الشهر.')];
+                    }
+                    if ($problem !== null) {
+                        [$field, $problem] = $problem;
+                        throw ValidationException::withMessages(["items.$i.$field" => $problem]);
+                    }
+                }
+            }
+
             $seen = [];
             foreach ($items as $i => $item) {
                 if ($item['type'] !== 'advance_installment') {
@@ -236,6 +270,10 @@ class PayrollRunController extends Controller
                         'business_id' => $bid, 'payroll_line_id' => $line->id, 'type' => $item['type'],
                         'amount' => round((float) $item['amount'], 3), 'reason' => $item['reason'] ?? null,
                         'employee_advance_id' => $item['type'] === 'advance_installment' ? $item['employee_advance_id'] : null,
+                        // حقولُ الجزاء لا تُحفظ إلا لبند جزاء
+                        'penalty_notice_on' => $item['type'] === 'penalty' ? ($item['penalty_notice_on'] ?? null) : null,
+                        'penalty_hearing_on' => $item['type'] === 'penalty' ? ($item['penalty_hearing_on'] ?? null) : null,
+                        'penalty_days' => $item['type'] === 'penalty' ? ($item['penalty_days'] ?? null) : null,
                     ]);
                 }
             } else {
@@ -436,10 +474,34 @@ class PayrollRunController extends Controller
                  */
                 // المفتاحُ يُقرأ مرّةً هنا، بعد قفل المسيرة وقفل المتجر — كما تقرؤه كلُّ عمليّةٍ ماليّة
                 Business::whereKey($bid)->lockForUpdate()->first();
-                $byType = PayrollSwitches::on($bid, PayrollSwitches::DEDUCTION_TREATMENT);
+                $policy = AccountingPolicies::snapshot($bid, [
+                    PayrollSwitches::DEDUCTION_TREATMENT, PayrollSwitches::EOSB,
+                    PayrollSwitches::SOCIAL_PROTECTION, PayrollSwitches::PENALTY_LIABILITY,
+                ]);
+                $byType = $policy[PayrollSwitches::DEDUCTION_TREATMENT] !== null;
+                $eosbOn = $policy[PayrollSwitches::EOSB] !== null;
+                $spOn = $policy[PayrollSwitches::SOCIAL_PROTECTION] !== null;
+                $penaltyOn = $policy[PayrollSwitches::PENALTY_LIABILITY] !== null;
                 $toIncome = 0.0;
                 $toAdvances = 0.0;
                 $itemsByLine = PayrollDeduction::whereIn('payroll_line_id', $fresh->lines->pluck('id'))->get()->groupBy('payroll_line_id');
+
+                /*
+                 * ═══ مكافأة الخدمة والحماية الاجتماعية والجزاء — أعدادٌ صحيحة بالبيسة، ولا تعمل إلا بمفاتيحها ═══
+                 * ما قيّده كلُّ بابٍ يُكتب على السطر (`NULL` = المفتاحُ مطفأ ساعةَ الاعتماد، `0` = مشغّلٌ ولم يُقيَّد شيء).
+                 */
+                $flags = ($eosbOn || $spOn)
+                    ? User::where('business_id', $bid)->whereIn('id', $fresh->lines->pluck('user_id')->filter())
+                        ->get(['id', 'covered_by_art61', 'social_protection_covered'])->keyBy('id')
+                    : collect();
+                $rates = collect();
+                if ($spOn) {
+                    $rates = SocialProtection::rowsOn($bid, $run->period->copy()->endOfMonth());
+                    SocialProtection::assertUnambiguous($rates);
+                }
+                $extra = [];
+                $post = ['eosb' => [], 'sp_employer' => [], 'sp_employee' => [], 'penalty' => 0];
+                $totalEmployee = 0;
 
                 // سطرٌ لكل موظّف: بعد سنتين يُسأل «ممّ تكوّن مصروف الرواتب؟»
                 foreach ($fresh->lines as $line) {
@@ -457,6 +519,66 @@ class PayrollRunController extends Controller
                     if ($gross > 0) {
                         $lines[] = ['account' => 'salaries', 'debit' => $gross, 'memo' => $line->employee_name];
                     }
+
+                    $record = [];
+                    if ($penaltyOn) {
+                        // الجزاءُ المحتجز يخرج من «إيراد آخر»: يقرؤه الاعتمادُ التزامًا مؤقّتًا
+                        $penBaisa = (int) $typed->where('type', 'penalty')->sum(fn ($i) => PayrollMoney::of($i->amount));
+                        foreach ($typed->where('type', 'penalty') as $i) {
+                            $problem = PenaltyRules::problem([
+                                'amount' => $i->amount, 'penalty_notice_on' => $i->penalty_notice_on, 'penalty_hearing_on' => $i->penalty_hearing_on,
+                                'penalty_days' => $i->penalty_days,
+                            ], PayrollMoney::of($line->basic), $run->period->daysInMonth);
+                            if ($problem !== null) {
+                                throw new RuntimeException($line->employee_name.': '.$problem[1]);
+                            }
+                        }
+                        $toIncome -= PayrollMoney::amount($penBaisa);
+                        $post['penalty'] += $penBaisa;
+                        $record['penalty_held'] = PayrollMoney::dec($penBaisa);
+                    }
+                    $flag = $flags[$line->user_id] ?? null;
+                    if ($eosbOn) {
+                        $accrual = $flag && $flag->covered_by_art61 ? EndOfService::accrual(PayrollMoney::of($line->basic)) : 0;
+                        $record['eosb_accrued'] = PayrollMoney::dec($accrual);
+                        if ($accrual > 0) {
+                            $post['eosb'][] = ['memo' => $line->employee_name, 'amount' => $accrual];
+                        }
+                    }
+                    if ($spOn) {
+                        $sp = $flag && $flag->social_protection_covered
+                            ? SocialProtection::compute($rates, PayrollMoney::of($line->basic), PayrollMoney::of($line->allowances))
+                            : ['employer' => 0, 'employee' => 0];
+                        if ($sp['employee'] > PayrollMoney::of($line->net)) {
+                            throw new RuntimeException(__('حصّة :name من الحماية الاجتماعية أكبر من صافي راتبه — صحّح سطره قبل الاعتماد.', ['name' => $line->employee_name]));
+                        }
+                        $record['sp_employer'] = PayrollMoney::dec($sp['employer']);
+                        $record['sp_employee'] = PayrollMoney::dec($sp['employee']);
+                        if ($sp['employer'] > 0) {
+                            $post['sp_employer'][] = ['memo' => $line->employee_name, 'amount' => $sp['employer']];
+                        }
+                        $totalEmployee += $sp['employee'];
+                    }
+                    if ($record) {
+                        $extra[$line->id] = $record;
+                    }
+                }
+
+                // مدينٌ في المصروف ودائنٌ في المخصّص/المستحقّ — قبل سطر 2200 الأخير، ولا شيء منها بمفاتيحَ مطفأة
+                foreach ($post['eosb'] as $e) {
+                    $lines[] = ['account' => 'eosb_expense', 'debit' => PayrollMoney::amount($e['amount']), 'memo' => $e['memo']];
+                }
+                if ($post['eosb']) {
+                    $lines[] = ['account' => 'eosb_provision', 'credit' => PayrollMoney::amount(array_sum(array_column($post['eosb'], 'amount'))), 'memo' => __('استحقاق مكافأة نهاية الخدمة')];
+                }
+                foreach ($post['sp_employer'] as $e) {
+                    $lines[] = ['account' => 'social_protection_expense', 'debit' => PayrollMoney::amount($e['amount']), 'memo' => $e['memo']];
+                }
+                if ($post['sp_employer']) {
+                    $lines[] = ['account' => 'social_protection_payable', 'credit' => PayrollMoney::amount(array_sum(array_column($post['sp_employer'], 'amount'))), 'memo' => __('حصة صاحب العمل')];
+                }
+                if ($totalEmployee > 0) {
+                    $lines[] = ['account' => 'social_protection_payable', 'credit' => PayrollMoney::amount($totalEmployee), 'memo' => __('حصة الموظفين المحجوزة')];
                 }
 
                 if (round($toAdvances, 3) > 0) {
@@ -466,7 +588,13 @@ class PayrollRunController extends Controller
                     $lines[] = ['account' => 'other_income', 'credit' => round($toIncome, 3), 'memo' => __('خصومات المسيرة')];
                 }
 
-                $lines[] = ['account' => 'salaries_payable', 'credit' => round((float) $fresh->net, 3)];
+                if ($post['penalty'] > 0) {
+                    $lines[] = ['account' => 'penalties_held', 'credit' => PayrollMoney::amount($post['penalty']), 'memo' => __('جزاءات محتجزة')];
+                }
+
+                // حصّةُ الموظف من الحماية الاجتماعية تنقص ما يُستحقّ له — لا ما يُصرف من الأجر المقيَّد مصروفًا
+                $netBaisa = PayrollMoney::of($fresh->net) - $totalEmployee;
+                $lines[] = ['account' => 'salaries_payable', 'credit' => PayrollMoney::amount($netBaisa)];
 
                 Ledger::post(
                     $bid,
@@ -478,6 +606,20 @@ class PayrollRunController extends Controller
                     auth()->id(),
                     $run,
                 );
+
+                // ما قُيّد يُكتب على السطر؛ وصافي السطر ينقص بحجز الحماية الاجتماعية فيتبعه الصرفُ والمجاميع
+                foreach ($fresh->lines as $line) {
+                    $record = $extra[$line->id] ?? null;
+                    if ($record) {
+                        if (isset($record['sp_employee'])) {
+                            $record['net'] = PayrollMoney::dec(PayrollMoney::of($line->net) - PayrollMoney::of($record['sp_employee']));
+                        }
+                        $line->update($record);
+                    }
+                }
+                if ($extra) {
+                    $run->recalculate();
+                }
 
                 $run->update(['status' => 'معتمدة', 'approved_at' => now()]);
 
@@ -565,11 +707,24 @@ class PayrollRunController extends Controller
             ? EmployeeAdvance::where('business_id', $run->business_id)->whereIn('user_id', $run->lines->pluck('user_id')->filter())->get()->groupBy('user_id')
             : collect();
 
+        // حقولُ ما تُقيّده الحماية الاجتماعية: المحفوظُ على سطرٍ معتمد، أو معاينةٌ لمسودّة (لا تُحفظ ولا تُقيَّد)
+        $spOn = PayrollSwitches::on($run->business_id, PayrollSwitches::SOCIAL_PROTECTION);
+        $rates = $spOn ? SocialProtection::rowsOn($run->business_id, $run->period->copy()->endOfMonth()) : collect();
+        $flags = $spOn && $run->isEditable()
+            ? User::where('business_id', $run->business_id)->whereIn('id', $run->lines->pluck('user_id')->filter())->pluck('social_protection_covered', 'id')
+            : collect();
+
         return [
             'id' => $run->id,
             'number' => $run->number,
             'period' => $run->period->format('Y-m'),
             'status' => $run->status,
+            'compliance' => [
+                'social_protection' => $spOn,
+                'social_protection_rates' => $rates->count(),
+                'eosb' => PayrollSwitches::on($run->business_id, PayrollSwitches::EOSB),
+                'penalty_liability' => PayrollSwitches::on($run->business_id, PayrollSwitches::PENALTY_LIABILITY),
+            ],
             'editable' => $run->isEditable(),
             // من يمكن إضافته: أيُّ موظّفٍ في المتجر بلا سطرٍ هنا (مغادرون وبلا راتب مسجَّل أيضًا)
             'addable' => $run->isEditable()
@@ -597,9 +752,20 @@ class PayrollRunController extends Controller
                 'paid_at' => optional($l->paid_at)->format('Y-m-d'),
                 'method' => $l->payment_method,
                 'notes' => $l->notes,
+                // ما حُجز من الموظف للحماية الاجتماعية: المقيَّدُ على سطرٍ معتمد، أو معاينةٌ لمسودّة (null = لا شيء)
+                'sp_employee' => $l->sp_employee !== null ? (float) $l->sp_employee
+                    : ($spOn && ($flags[$l->user_id] ?? false)
+                        ? PayrollMoney::amount(SocialProtection::compute($rates, PayrollMoney::of($l->basic), PayrollMoney::of($l->allowances))['employee'])
+                        : null),
+                'sp_employer' => $l->sp_employer !== null ? (float) $l->sp_employer : null,
+                'eosb_accrued' => $l->eosb_accrued !== null ? (float) $l->eosb_accrued : null,
+                'penalty_held' => $l->penalty_held !== null ? (float) $l->penalty_held : null,
                 'items' => ($items[$l->id] ?? collect())->map(fn ($i) => [
                     'type' => $i->type, 'amount' => (float) $i->amount, 'reason' => $i->reason,
                     'employee_advance_id' => $i->employee_advance_id,
+                    'penalty_notice_on' => $i->penalty_notice_on?->format('Y-m-d'),
+                    'penalty_hearing_on' => $i->penalty_hearing_on?->format('Y-m-d'),
+                    'penalty_days' => $i->penalty_days !== null ? (float) $i->penalty_days : null,
                 ])->values()->all(),
                 // رصيدُ كلّ سلفةٍ لهذا الموظّف يُظهَر عند اختيار قسط السلفة؛ يستثني أقساط هذا السطر نفسه
                 'advances' => ($advances[$l->user_id] ?? collect())

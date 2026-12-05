@@ -14,6 +14,7 @@ class PayrollLine extends Model
         'basic' => 'decimal:3', 'allowances' => 'decimal:3', 'overtime' => 'decimal:3',
         'deductions' => 'decimal:3', 'net' => 'decimal:3', 'paid_amount' => 'decimal:3',
         'paid' => 'boolean', 'paid_at' => 'datetime',
+        'eosb_accrued' => 'decimal:3', 'sp_employer' => 'decimal:3', 'sp_employee' => 'decimal:3', 'penalty_held' => 'decimal:3',
     ];
 
     public function run(): BelongsTo { return $this->belongsTo(PayrollRun::class, 'payroll_run_id'); }
@@ -31,6 +32,7 @@ class PayrollLine extends Model
     {
         $gross = (float) $this->basic + (float) $this->allowances + (float) $this->overtime;
 
-        return round(max(0, $gross - (float) $this->deductions), 3);
+        // وحصّةُ الموظف المحجوزة للحماية الاجتماعية (تُكتب عند الاعتماد وحده) تنقص الصافي — NULL قبله
+        return round(max(0, $gross - (float) $this->deductions - (float) ($this->sp_employee ?? 0)), 3);
     }
 }

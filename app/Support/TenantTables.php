@@ -177,6 +177,7 @@ class TenantTables
         'reviews',
         'shifts', 'shift_movements',
         'payroll_runs', 'payroll_lines', 'employee_advances', 'payroll_deductions', 'payroll_payments',
+        'social_protection_rates', 'eosb_settlements',
 
         /*
          * والموقعُ آخرًا: بينه وبين نسخِه حلقةٌ مفتاحيّة.

@@ -43,6 +43,8 @@ export interface EmployeeFormValues {
     allowances?: number | string | null;
     hired_on?: string | null;
     left_on?: string | null;
+    covered_by_art61?: boolean | null;
+    social_protection_covered?: boolean | null;
     /** null تعني «اتبع الدور»؛ مصفوفة تعني قائمة يدوية */
     permissions?: string[] | null;
     /** ما يمنحه الدور — يُعرض حين تكون الصلاحيات موروثة */
@@ -220,6 +222,8 @@ export default function EmployeeForm({
         allowances: Number(employee?.allowances ?? 0) ? String(employee!.allowances) : '',
         hired_on: employee?.hired_on ?? '',
         left_on: employee?.left_on ?? '',
+        covered_by_art61: !!employee?.covered_by_art61,
+        social_protection_covered: !!employee?.social_protection_covered,
         /*
          * علمٌ يُرسل دائمًا: مصفوفة فارغة تسقط من طلب HTTP، فبدونه لا يميّز
          * الخادم «لم تُرسل الصلاحيات» من «أُرسلت فارغة» — ولا يستطيع رفضها.
@@ -695,6 +699,21 @@ export default function EmployeeForm({
                             onChange={(e) => form.setData('left_on', e.target.value)}
                         />
                     </Field>
+
+                    <div className="md:col-span-2">
+                        <Toggle
+                            on={form.data.covered_by_art61}
+                            onChange={(v) => form.setData('covered_by_art61', v)}
+                            label="مشمول بمكافأة نهاية الخدمة (م61)"
+                            hint="لغير المنتفعين بقانون الحماية الاجتماعية. لا أثر ما لم تُشغَّل سياسة مكافأة نهاية الخدمة"
+                        />
+                        <Toggle
+                            on={form.data.social_protection_covered}
+                            onChange={(v) => form.setData('social_protection_covered', v)}
+                            label="مشمول بالحماية الاجتماعية"
+                            hint="تُحسب عليه الاشتراكات من جدول النسب. لا أثر ما لم تُشغَّل سياسة الحماية الاجتماعية"
+                        />
+                    </div>
                 </div>
             </Section>
 

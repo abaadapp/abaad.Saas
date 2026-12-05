@@ -52,6 +52,11 @@ interface Line {
     method: string | null;
     notes: string | null;
     items: DeductionItem[];
+    /** ما يُحجز من الموظف للحماية الاجتماعية: مقيَّدٌ بعد الاعتماد أو معاينةٌ لمسودّة (null = لا شيء) */
+    sp_employee: number | null;
+    sp_employer: number | null;
+    eosb_accrued: number | null;
+    penalty_held: number | null;
     advances: { id: number; granted_on: string; note: string | null; left: number }[];
 }
 
@@ -62,6 +67,10 @@ interface DeductionItem {
     amount: number | string;
     reason: string | null;
     employee_advance_id: number | null;
+    /** حقولُ الجزاء الإداريّ الإلزاميّة حين تُشغَّل سياسةُ احتجاز الجزاءات */
+    penalty_notice_on?: string | null;
+    penalty_hearing_on?: string | null;
+    penalty_days?: number | string | null;
 }
 
 const DEDUCTION_TYPES: { value: DeductionType; label: string }[] = [
@@ -77,6 +86,12 @@ interface RunDetail extends RunRow {
     addable: { id: number; name: string; status: string; basic: number; allowances: number }[];
     approved_at: string | null;
     paid_at: string | null;
+    compliance: {
+        social_protection: boolean;
+        social_protection_rates: number;
+        eosb: boolean;
+        penalty_liability: boolean;
+    };
     lines: Line[];
 }
 
@@ -326,13 +341,16 @@ export default function PayrollIndex() {
                                             <TableHead className="text-end">{t('البدلات')}</TableHead>
                                             <TableHead className="text-end">{t('إضافي')}</TableHead>
                                             <TableHead className="text-end">{t('خصومات')}</TableHead>
+                                            {current.compliance.social_protection && (
+                                                <TableHead className="text-end">{t('حجز الحماية الاجتماعية')}</TableHead>
+                                            )}
                                             <TableHead className="text-end">{t('الصافي')}</TableHead>
                                             <TableHead className="text-end">{t('إجراءات')}</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
                                         {current.lines.length === 0 ? (
-                                            <TableEmpty colSpan={7}>{t('لا سطور في المسيرة')}</TableEmpty>
+                                            <TableEmpty colSpan={current.compliance.social_protection ? 8 : 7}>{t('لا سطور في المسيرة')}</TableEmpty>
                                         ) : (
                                             current.lines.map((l) => (
                                                 <TableRow key={l.id}>
@@ -354,6 +372,16 @@ export default function PayrollIndex() {
                                                     <TableCell className="text-end tabular-nums text-[#b45309]">
                                                         {l.deductions > 0 ? m(l.deductions) : '—'}
                                                     </TableCell>
+                                                    {current.compliance.social_protection && (
+                                                        <TableCell className="text-end tabular-nums text-[#b45309]">
+                                                            {l.sp_employee != null && l.sp_employee > 0 ? m(l.sp_employee) : '—'}
+                                                            {current.editable && l.sp_employee != null && l.sp_employee > 0 && (
+                                                                <span className="block text-[11px] text-[#9ca3af]">
+                                                                    {t('معاينة — يُحجز عند الاعتماد')}
+                                                                </span>
+                                                            )}
+                                                        </TableCell>
+                                                    )}
                                                     <TableCell className="text-end font-semibold tabular-nums text-[#111]">
                                                         {m(l.net)}
                                                     </TableCell>
@@ -390,6 +418,12 @@ export default function PayrollIndex() {
                                     </TableBody>
                                 </Table>
                             </Card>
+
+                            {current.compliance.social_protection && current.compliance.social_protection_rates === 0 && (
+                                <p className="mt-3 rounded-[10px] bg-[#fffbeb] p-3 text-[12px] text-[#b45309]">
+                                    {t('لا صفوف سارية في جدول نسب الحماية الاجتماعية لهذا الشهر — لا يُقيَّد ولا يُحجز شيء منها.')}
+                                </p>
+                            )}
 
                             {!current.editable && (
                                 <p className="mt-3 text-[12px] text-[#9ca3af]">
@@ -553,6 +587,37 @@ export default function PayrollIndex() {
                                             value={it.reason ?? ''}
                                             onChange={(e) => setItem(idx, { reason: e.target.value })}
                                         />
+                                        {it.type === 'penalty' && current?.compliance.penalty_liability && (
+                                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                                <Field label="تاريخ الإخطار الكتابي" required error={err('penalty_notice_on')}>
+                                                    <Input
+                                                        type="date"
+                                                        dir="ltr"
+                                                        value={it.penalty_notice_on ?? ''}
+                                                        onChange={(e) => setItem(idx, { penalty_notice_on: e.target.value })}
+                                                    />
+                                                </Field>
+                                                <Field label="تاريخ سماع العامل" required error={err('penalty_hearing_on')}>
+                                                    <Input
+                                                        type="date"
+                                                        dir="ltr"
+                                                        value={it.penalty_hearing_on ?? ''}
+                                                        onChange={(e) => setItem(idx, { penalty_hearing_on: e.target.value })}
+                                                    />
+                                                </Field>
+                                                <Field label="أيام الجزاء (حتى 5)" required error={err('penalty_days')}>
+                                                    <Input
+                                                        type="number"
+                                                        step="0.25"
+                                                        min="0"
+                                                        max="5"
+                                                        dir="ltr"
+                                                        value={it.penalty_days ?? ''}
+                                                        onChange={(e) => setItem(idx, { penalty_days: e.target.value })}
+                                                    />
+                                                </Field>
+                                            </div>
+                                        )}
                                         {it.type === 'advance_installment' && (
                                             <>
                                                 <Select

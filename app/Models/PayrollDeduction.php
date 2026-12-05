@@ -12,7 +12,7 @@ class PayrollDeduction extends Model
 
     protected $guarded = [];
 
-    protected $casts = ['amount' => 'decimal:3'];
+    protected $casts = ['amount' => 'decimal:3', 'penalty_notice_on' => 'date', 'penalty_hearing_on' => 'date', 'penalty_days' => 'decimal:2'];
 
     public function line(): BelongsTo
     {

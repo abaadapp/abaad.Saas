@@ -14,6 +14,9 @@ namespace App\Support;
  * - `AUTO_DRAFT`: مسودّةُ مسيرة الشهر تُفتح وحدها أوّلَ الشهر.
  * - `PRORATION`: الشهرُ الجزئيّ بأيام التقويم من تاريخَي التعيين والمغادرة.
  * - `PART_PAYMENT`: صرفُ راتب السطر على دفعات.
+ * - `EOSB`: استحقاقُ مكافأة نهاية الخدمة (م61) لمن عُلِّم «مشمولًا» فقط.
+ * - `SOCIAL_PROTECTION`: اشتراكاتُ الحماية الاجتماعية من جدول نسبٍ يكتبه المحاسب.
+ * - `PENALTY_LIABILITY`: الجزاءُ الإداريّ التزامٌ مؤقّت في 2230 لا إيرادٌ آخر.
  */
 final class PayrollSwitches
 {
@@ -26,6 +29,12 @@ final class PayrollSwitches
     public const PRORATION = 'payroll_proration';
 
     public const PART_PAYMENT = 'payroll_part_payment';
+
+    public const EOSB = 'payroll_eosb';
+
+    public const SOCIAL_PROTECTION = 'payroll_social_protection';
+
+    public const PENALTY_LIABILITY = 'payroll_penalty_liability';
 
     /** أمشغّلةٌ لهذا المتجر الآن؟ — والغائبُ وغيرُ المتاح والموقوفُ من المنصّة مطفأ */
     public static function on(int $businessId, string $key): bool

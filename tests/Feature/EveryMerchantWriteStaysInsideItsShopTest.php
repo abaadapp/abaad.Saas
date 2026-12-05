@@ -250,6 +250,8 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['سطور الرواتب', 'post', 'admin.payroll.lines.add', ['id' => 'payroll']],
                 ['سطور الرواتب', 'put', 'admin.payroll.lines.update', ['id' => 'payroll_line']],
                 ['سطور الرواتب', 'delete', 'admin.payroll.lines.destroy', ['id' => 'payroll_line']],
+                ['نسب الحماية الاجتماعية', 'put', 'admin.payroll.social.update', ['id' => 'social_rate'], [], ['branch_code' => 'HACKED', 'party' => 'employee', 'rate_percent' => 9, 'wage_basis' => 'gross', 'effective_from' => '2030-01-01']],
+                ['نسب الحماية الاجتماعية', 'delete', 'admin.payroll.social.destroy', ['id' => 'social_rate']],
             ],
             'staff' => [
                 ['الموظفون', 'put', 'admin.employees.update', ['id' => 'employee']],

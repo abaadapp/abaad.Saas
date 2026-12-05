@@ -225,9 +225,14 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
     {
         DB::table('boutique_invoice_lines')->delete();
         $this->undo();
+        // وبعد أن صار #195 في الشجرة نفسِها: يبقى `items` و`revision_id` له بعد نزول هجرتنا، فلا تُضاف ثانيةً
         Schema::table('customer_credit_notes', function ($table) {
-            $table->json('items')->nullable();
-            $table->unsignedBigInteger('revision_id')->nullable();
+            if (! Schema::hasColumn('customer_credit_notes', 'items')) {
+                $table->json('items')->nullable();
+            }
+            if (! Schema::hasColumn('customer_credit_notes', 'revision_id')) {
+                $table->unsignedBigInteger('revision_id')->nullable();
+            }
         });
         $this->redo();
         $this->assertSame([true, true, true, true, false, true], $this->standing());

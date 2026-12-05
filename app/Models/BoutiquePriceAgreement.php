@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\KeepsBoutiqueHistory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * سعرٌ متّفقٌ عليه بين المتجر وبوتيكٍ لصنف — بتاريخ سريانه ومرجع اتّفاقه (`BoutiquePolicy`).
@@ -19,6 +20,11 @@ class BoutiquePriceAgreement extends Model
     protected function casts(): array
     {
         return ['price' => 'decimal:3', 'starts_on' => 'date', 'ends_on' => 'date'];
+    }
+
+    public function ending(): HasOne
+    {
+        return $this->hasOne(BoutiquePriceAgreementEnding::class, 'boutique_price_agreement_id');
     }
 
     protected static function booted(): void

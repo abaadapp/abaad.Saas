@@ -2,7 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\Boutique;
 use App\Models\Expense;
+use App\Models\Product;
 use Illuminate\Support\Carbon;
 
 /**
@@ -51,6 +53,74 @@ final class StockLosses
      */
     public const EXPENSE_METHOD = 'قيد داخلي';
 
+    /** نوعُ مصروف فقد قطعة أمانةٍ تحمّله المحلّ — غيرُ «فاقد جرد» فلا يلتقطه `PostMissingStockLosses` */
+    public const CONSIGNED_TYPE = 'فقد قطعة أمانة';
+
+    /**
+     * قطعةُ أمانة؟ — فالفقدُ والزيادةُ فيها كميةٌ لا مال، إلّا أن يتحمّل المحلُّ الفقدَ.
+     *
+     * بضاعةُ البوتيك خارجَ الميزانية (`Boutiques::CONSIGNED_COST`): لم تدخل 1400 يومَ وردت، فلا تخرج منها
+     * بتكلفة بطاقتها. فلا قيدَ للزيادة، ولا للنقص ما لم يتحمّله المحلّ، وإن تحمّله فمدين «فاقد وتلف» (5120)
+     * ودائن مستحقّات البوتيكات (2160) بحصّة البوتيك من القطعة (سعرُها ناقصَ عمولته) لا بتكلفةٍ لا تخصّ المحلّ.
+     *
+     * @param  int  $delta  الفرق الموقَّع للقطع — السالبُ نقص
+     * @param  bool|null  $shopBears  بيانٌ صريحٌ لهذا التعديل؛ `null`: ما على بطاقة البوتيك (`boutiques.shop_bears_loss`)
+     * @return bool  هل هي أمانة — فيُترك المنادي ولا يكتب قيد المخزون العاديّ
+     */
+    public static function consigned(
+        Product $product,
+        int $delta,
+        ?bool $shopBears,
+        string $description,
+        Carbon $when,
+        ?int $branchId = null,
+        ?int $userId = null,
+        ?string $employeeName = null,
+        $sourceable = null,
+    ): bool {
+        if (! $product->boutique_id) {
+            return false;
+        }
+
+        if ($delta >= 0) {
+            return true;
+        }
+
+        $boutique = Boutique::where('business_id', $product->business_id)->find($product->boutique_id);
+        $bears = $shopBears ?? (bool) ($boutique?->shop_bears_loss ?? false);
+
+        if (! $bears || ! $boutique) {
+            return true;
+        }
+
+        $net = BoutiqueMoney::split(BoutiqueMoney::baisa($product->price), BoutiqueMoney::rate($boutique->commission_rate))['net'];
+        $value = Baisa::toMoney($net * abs($delta));
+
+        if ($value <= 0) {
+            return true;
+        }
+
+        $businessId = (int) $product->business_id;
+
+        Ledger::post(
+            $businessId,
+            $description,
+            [
+                ['account' => 'stock_loss', 'debit' => $value],
+                ['account' => 'boutique_payable', 'credit' => $value],
+            ],
+            $when,
+            self::SOURCE,
+            $branchId,
+            $userId,
+            $sourceable,
+        );
+
+        self::expense($businessId, $value, $description, $when, $branchId, $employeeName, self::CONSIGNED_TYPE);
+
+        return true;
+    }
+
     /**
      * كتابةُ الحدث في الدفترين.
      *
@@ -87,8 +157,9 @@ final class StockLosses
                     ['account' => 'inventory', 'credit' => $value],
                 ]
                 : [
+                    // وردُّ البضاعة وزيادةُ العدّ تُخفّضان تكلفةَ ما بِيع (5100) لا «مصروفاتٍ أخرى» (IAS 2)
                     ['account' => 'inventory', 'debit' => $value],
-                    ['account' => 'other_expenses', 'credit' => $value],
+                    ['account' => 'cogs', 'credit' => $value],
                 ],
             $when,
             self::SOURCE,
@@ -101,6 +172,11 @@ final class StockLosses
             return;
         }
 
+        self::expense($businessId, $value, $description, $when, $branchId, $employeeName, $expenseType);
+    }
+
+    private static function expense(int $businessId, float $value, string $description, Carbon $when, ?int $branchId, ?string $employeeName, string $expenseType): void
+    {
         Expense::create([
             'business_id' => $businessId,
             /*

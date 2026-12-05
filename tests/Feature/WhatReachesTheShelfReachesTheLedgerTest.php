@@ -235,7 +235,9 @@ class WhatReachesTheShelfReachesTheLedgerTest extends TestCase
         StockLedger::note($this->shop->id, $this->branch->id, $this->product->fresh(), 5, StockLedger::MANUAL, 'المالك');
 
         $this->assertSame(10.0, $this->balance('inventory'));
-        $this->assertSame(-10.0, $this->balance('other_expenses'));
+        // وردُّ البضاعة يُخفّض تكلفةَ ما بِيع (5100) لا «مصروفاتٍ أخرى» (5900)
+        $this->assertSame(-10.0, $this->balance('cogs'));
+        $this->assertSame(0.0, $this->balance('other_expenses'));
         $this->assertSame(0.0, $this->balance('capital'));
     }
 

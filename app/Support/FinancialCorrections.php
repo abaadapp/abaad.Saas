@@ -524,7 +524,7 @@ final class FinancialCorrections
             if (($why = BoutiqueInvoiceDues::returnRefusal($invoice, $pieces ?? [], $returnLines === null ? (float) $row->payload['amount'] : null)) !== null) {
                 throw new RuntimeException($why);
             }
-            if ($pieces !== null && $returnLines === null) {
+            if ($pieces !== null) {
                 $items = BoutiqueInvoiceDues::noteItems($invoice, $pieces);
                 $items = $items === [] ? null : $items;
             }

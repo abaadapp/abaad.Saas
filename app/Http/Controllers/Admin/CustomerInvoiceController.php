@@ -1931,7 +1931,7 @@ class CustomerInvoiceController extends Controller
 
         $data = $request->validate([
             // والإرجاعُ بالبنود يُحسب مبلغُه وضريبتُه من بنوده — فلا يُطلب المبلغُ معه (`CustomerInvoices::returnLines`)
-            'amount' => ['required_without:lines', 'nullable', 'numeric', 'gt:0'],
+            'amount' => ['required_without_all:lines,pieces', 'nullable', 'numeric', 'gt:0'],
             // والضريبةُ جزءٌ من المبلغ لا فوقه — وإلّا سقط على ميزان الدفتر برسالةٍ لا تسمّي الحقل
             'tax_amount' => ['nullable', 'numeric', 'min:0', 'lte:amount'],
             // البنودُ المُرجَعة وكميّاتُها — لإشعار الإرجاع وحده

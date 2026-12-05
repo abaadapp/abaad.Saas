@@ -846,6 +846,8 @@ final class BoutiqueInvoiceDues
                 'description' => (string) $item->description,
                 'quantity_before' => $before,
                 'quantity_after' => round($before - $qty, 3),
+                'line_quantity' => round((float) $item->quantity, 3),
+                'returned_before' => round((float) $item->quantity - $before, 3),
                 'unit_price_before' => round((float) $item->unit_price, 3),
                 'unit_price_after' => round((float) $item->unit_price, 3),
                 'discount_before' => round((float) $item->discount, 3),

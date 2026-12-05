@@ -1056,10 +1056,11 @@ final class CustomerInvoices
     ): CustomerCreditNote {
         $amount = round($amount, 3);
 
-        if ($returnLines !== null && ($source !== self::NOTE_MANUAL || $revisionId !== null || $items !== null || $basis !== CustomerCreditNote::RETURN)) {
+        if ($returnLines !== null && ($source !== self::NOTE_MANUAL || $revisionId !== null || $basis !== CustomerCreditNote::RETURN)) {
             throw new RuntimeException(__('البنود المُرجَعة لإشعار إرجاع يدوي وحده.'));
         }
-        if ($amount <= 0 && $returnLines === null) {
+        // وقطعُ البوتيك المسمّاة تحمل قيمتَها (`pieces`): مبلغُ ما رُدّ بها يُحسب منها حين تتبع النقاطُ بنودَ الإرجاع
+        if ($amount <= 0 && $returnLines === null && $items === null) {
             throw new RuntimeException(__('مبلغ إشعار الدائن يجب أن يكون أكبر من صفر.'));
         }
 
@@ -1117,7 +1118,12 @@ final class CustomerInvoices
             // والإرجاعُ بالبنود: مبلغُه وضريبتُه من قيم البنود المحفوظة، تحت القفل (`returnLines`)
             if ($returnLines !== null) {
                 $ret = self::returnLines($invoice, $returnLines, $boutiquePolicy);
-                [$amount, $taxAmount, $items] = [$ret['amount'], $ret['tax'], $ret['items']];
+                [$amount, $taxAmount, $items] = [$ret['amount'], $ret['tax'], self::mergePieces($ret['items'], $items)];
+                // والبنودُ تسمّي بنودَها والقطعُ قطعَها: مبلغُ الجميع ما سُمّي لا ما كُتب بيد
+                if ($pieceItems = array_values(array_filter($items, fn ($r) => ($r['change'] ?? null) === 'returned' && ! empty($r['piece_item'])))) {
+                    $amount = round($amount + array_sum(array_column($pieceItems, 'total')), 3);
+                    $taxAmount = round($taxAmount + array_sum(array_column($pieceItems, 'tax')), 3);
+                }
 
                 // وإرجاعُ قطع بوتيكٍ يُسمّى بطلبها — فلا يُلغى ذلك الطلبُ بعده فيُعكس مستحقُّها مرّتين (#285)
                 if (($piecesOrder = BoutiquePartialReturns::orderOf($invoice, $items)) !== null) {
@@ -1128,6 +1134,24 @@ final class CustomerInvoices
                 }
             }
 
+            /*
+             * وقطعُ بوتيكٍ مسمّاةٌ على ورقةٍ لها أثرٌ في الولاء: تُحسب قيمتُها من القطع نفسِها لا من مبلغٍ يُكتب بيد،
+             * فتتبع النقاطُ ما عاد فعلًا (كالإرجاع بالبنود) — ومبلغٌ غيرُ قيمتها يُردّ بسببه.
+             */
+            $piecesNameIt = $returnLines === null && $items !== null && $items !== [] && $rules && $source === self::NOTE_MANUAL
+                && $revisionId === null && $basis === CustomerCreditNote::RETURN && InvoiceLoyalty::touches($invoice);
+            if ($piecesNameIt) {
+                $items = self::mergePieces([], $items);
+                $named = round(array_sum(array_column($items, 'total')), 3);
+                if ($amount > 0 && abs($amount - $named) > 0.0005) {
+                    throw ValidationException::withMessages(['amount' => __('لهذه الفاتورة نقاط ولاء — مبلغ إرجاع القطع يُحسب من القطع المسمّاة (:value) لا من مبلغٍ يُكتب.', ['value' => number_format($named, 3)])]);
+                }
+                [$amount, $taxAmount] = [$named, round(array_sum(array_column($items, 'tax')), 3)];
+            }
+            if ($amount <= 0) {
+                throw new RuntimeException(__('مبلغ إشعار الدائن يجب أن يكون أكبر من صفر.'));
+            }
+
             // وما سمّاه من بنود بوتيكٍ حملتها ورقة — بإشعارٍ أو بتصحيحٍ أو بالبنود: مرتجعُه بعد ورقته ينتظر قرار المالك، يُردّ قبل أن يُكتب شيء
             if ($why = BoutiqueInvoiceDues::afterSheetRefusal($invoice, BoutiqueInvoiceDues::returnedItemIds($items ?? []))) {
                 throw new RuntimeException($why);
@@ -1136,7 +1160,7 @@ final class CustomerInvoices
             // والإشعارُ اليدويّ يُسأل هنا لا في شاشته وحدها — بقواعده كلّها في موضعٍ واحد (`assertManualCreditNote`)
             $forOrder = null;
             if ($source === self::NOTE_MANUAL) {
-                $forOrder = self::assertManualCreditNote($invoice, $amount, $taxAmount, $basis, $forOrderId, namesLines: $revisionId !== null || $returnLines !== null);
+                $forOrder = self::assertManualCreditNote($invoice, $amount, $taxAmount, $basis, $forOrderId, namesLines: $revisionId !== null || $returnLines !== null || $piecesNameIt);
             } elseif ($forOrderId !== null) {
                 throw new CreditNoteOrderRefused(__('يُسمّى الطلبُ في إشعار الإرجاع وحده.'));
             } elseif ($amount > round($invoice->outstanding() + $invoice->paidTotal(), 3)) {
@@ -1161,7 +1185,7 @@ final class CustomerInvoices
                 // بأيّ القاعدتين حُرّكت نقاطُه — بالبنود، أو لا شيء لمبلغٍ بلا بنود (#292)
                 'points_rule' => match (true) {
                     ! $rules => null,
-                    $revisionId !== null || $returnLines !== null => CustomerCreditNote::POINTS_BY_LINES,
+                    $revisionId !== null || $returnLines !== null || $piecesNameIt => CustomerCreditNote::POINTS_BY_LINES,
                     $source === self::NOTE_MANUAL => CustomerCreditNote::POINTS_NONE,
                     default => null,
                 },
@@ -1194,7 +1218,7 @@ final class CustomerInvoices
             } elseif ($revisionId !== null) {
                 self::returnPointsForCredit($invoice, $note);
                 InvoiceLoyalty::followNet($invoice, -$amount, 'cn:'.$note->id, 'إشعار دائن '.$note->number, $userId);
-            } elseif ($returnLines !== null) {
+            } elseif ($returnLines !== null || $piecesNameIt) {
                 self::returnPointsForReturn($invoice, $note);
                 InvoiceLoyalty::followNet($invoice, -$amount, 'cn:'.$note->id, 'إشعار إرجاع '.$note->number, $userId);
             } elseif ($source === self::NOTE_MANUAL) {
@@ -2060,6 +2084,46 @@ final class CustomerInvoices
     }
 
     /* ═══════════ الإرجاعُ بالبنود ═══════════ */
+
+    /**
+     * يضمّ بنودَ الإرجاع بالبنود إلى قطع البوتيك المسمّاة في الإشعار نفسه — فلا يُعدّ بندٌ ولا قطعةٌ مرّتين.
+     *
+     * قطعةُ بندٍ منفردٍ (`i…`) تُكتب بشكل بند الإرجاع (`change = returned`) فتقرؤها حسابُ النقاط ورصيدُ
+     * ما رُدّ كأيّ بندٍ مُرجَع، وتحمل `piece_item` ليُجمع مبلغُها. وبندٌ مُرجَعٌ بالبنود وبالقطع معًا يُردّ
+     * بسببه صريحًا — لا يُخمَّن ولا يُحذف أحدُهما بصمت. وقطعُ الباقات (`p…`) لا مالَ فيها: حالٌ فقط.
+     *
+     * @param  list<array<string, mixed>>  $lineItems
+     * @param  list<array<string, mixed>>|null  $pieceItems  من `BoutiqueInvoiceDues::noteItems`
+     * @return list<array<string, mixed>>
+     *
+     * @throws ValidationException
+     */
+    private static function mergePieces(array $lineItems, ?array $pieceItems): array
+    {
+        $taken = array_column($lineItems, 'key');
+        $out = $lineItems;
+
+        foreach ($pieceItems ?? [] as $row) {
+            if (! empty($row['piece_item']) || ! preg_match('/^i\d+$/', (string) ($row['key'] ?? ''))) {
+                $out[] = $row;
+
+                continue;
+            }
+            if (in_array($row['key'], $taken, true)) {
+                throw ValidationException::withMessages(['lines' => __('«:d» مُرجَعٌ بالبنود وبالقطع معًا — يُرجَع بأحدهما فلا يُعدّ مرّتين.', ['d' => (string) ($row['description'] ?? '')])]);
+            }
+            $qty = round((float) $row['quantity_before'] - (float) $row['quantity_after'], 3);
+            $out[] = $row + [
+                'change_was' => $row['change'] ?? null,
+            ] + [];
+            $last = array_key_last($out);
+            $out[$last]['change'] = 'returned';
+            $out[$last]['piece_item'] = true;
+            $out[$last]['quantity_returned'] = $qty;
+        }
+
+        return array_values($out);
+    }
 
     /**
      * ما يُردّ بإرجاعٍ يسمّي بنودَه وكميّاتِها — من قيم البنود المحفوظة، لا من سعر اليوم.

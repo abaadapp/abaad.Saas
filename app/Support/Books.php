@@ -185,6 +185,9 @@ class Books
                     $order,
                 );
             }
+
+            // وحصّةُ بنود البوتيك يومَ البيع — خلف مفتاحها، ولكلّ بندٍ قيدُه (`BoutiqueSaleAccrual`)
+            BoutiqueSaleAccrual::accrue($order, $at);
         });
     }
 
@@ -233,6 +236,9 @@ class Books
         self::liveEntriesFor($order)->each(
             fn (JournalEntry $e) => Ledger::reverse($e, null, $userId, $reason)
         );
+
+        // وما قُيّد لبنود البوتيك يومَ البيع ولم تحمله ورقةٌ بعدُ يُعكس معها — وما حملته ورقةٌ يبقى (إشعارُ المرتجع يُنقصه)
+        BoutiqueSaleAccrual::releaseOrder($order, $userId, $reason);
     }
 
     /**
@@ -982,6 +988,8 @@ class Books
             ->where('sourceable_id', $model->id)
             ->whereNull('reversed_at')
             ->whereNull('reverses_id')
+            // قيودُ حصص البوتيك يومَ البيع لكلّ بندٍ دورةُ حياةٍ مستقلّة (`BoutiqueSaleAccrual`): لا يعكسها عكسُ البيعة كلِّها ولا تمنع إعادةَ ترحيلها
+            ->when($model instanceof Order, fn ($q) => $q->where('source', '<>', BoutiqueSaleAccrual::SOURCE))
             ->orderBy('id')
             ->get();
     }

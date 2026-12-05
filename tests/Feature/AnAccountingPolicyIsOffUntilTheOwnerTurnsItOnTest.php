@@ -523,6 +523,14 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
         $this->assertStringContainsString('لا شاشةَ بعدُ لإدخال الاتّفاقات', $w('boutique_agreed_price'));
         $this->assertStringContainsString('مكوّنات البوتيك في الباقات', $w('boutique_invoice_pieces'));
         $this->assertStringContainsString('لا يُعبَّأ به ما صدر قبل التشغيل', $w('boutique_invoice_dues'));
+
+        // وقيدُ الحصّة يومَ البيع يقول ما يكتبه الكودُ حرفًا: حساباه، وطرفُه 2160، وأنّ 4100 و2300 لا يُمسّان، وطريقُه الواحد، وما قبل التشغيل
+        $accrual = $w('boutique_sale_accrual');
+        foreach (['4190', '5110', '2160', '4100', '2300', 'يومَ البيع', 'مرّةً واحدة', 'طريقٍ واحد', 'لا يُعاد قيدُ ما بيع قبل التشغيل', 'مستحق البوتيكات من فواتير العملاء', '5900'] as $needle) {
+            $this->assertStringContainsString($needle, $accrual, $needle);
+        }
+        $this->assertSame(['boutique_invoice_dues'], AccountingPolicies::REGISTRY['boutique_sale_accrual']['depends_on']);
+        $this->assertFalse(AccountingPolicies::REGISTRY['boutique_sale_accrual']['available']);
     }
 
     /** وكلُّ مفتاحٍ في السجلّ الحقيقيّ له اسمٌ وتحذيرٌ بالإنجليزية */

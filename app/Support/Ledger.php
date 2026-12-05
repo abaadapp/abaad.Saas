@@ -176,9 +176,13 @@ class Ledger
             ['4800', 'إيرادات أخرى', 'إيراد', 'credit', 'other_income'],
             // إيرادٌ طبيعته مدينة: يُنقص الإيراد لا يزيده
             ['4900', 'مردودات المبيعات', 'إيراد', 'debit', 'sales_returns'],
+            // حصّةُ البوتيك المقيَّدةُ يومَ البيع في عرض الوكيل (`BoutiqueSaleAccrual`): تُنقص الإيراد فيُقرأ صافيًا، و4100 و2300 لا يُمسّان
+            ['4190', 'حصص البوتيك (مقابل إيراد)', 'إيراد', 'debit', 'boutique_shares'],
         ]],
         ['5', 'المصروفات', 'مصروف', 'debit', null, [
             ['5100', 'تكلفة البضاعة المباعة', 'مصروف', 'debit', 'cogs'],
+            // حصّةُ البوتيك المقيَّدةُ يومَ البيع في عرض الأصيل (`BoutiqueSaleAccrual`): تكلفةُ بضاعةٍ لا مصروفٌ تشغيليّ
+            ['5110', 'تكلفة بضاعة الأمانة', 'مصروف', 'debit', 'consigned_cogs'],
             ['5200', 'الرواتب والأجور', 'مصروف', 'debit', 'salaries'],
             ['5300', 'الإيجار', 'مصروف', 'debit', 'rent'],
             ['5400', 'مصروف الإهلاك', 'مصروف', 'debit', 'depreciation'],
@@ -681,7 +685,7 @@ class Ledger
         return self::postedLines($businessId, $start, $end, $branchId)
             ->where('accounts.type', self::EXPENSE_TYPE)
             // `IS NULL OR <>`: حسابٌ بلا مفتاح (أنشأه التاجر) مصروفٌ تشغيليّ، و`<>` وحدها تُسقطه
-            ->where(fn ($q) => $q->whereNull('accounts.system_key')->orWhere('accounts.system_key', '<>', 'cogs'));
+            ->where(fn ($q) => $q->whereNull('accounts.system_key')->orWhereNotIn('accounts.system_key', ['cogs', 'consigned_cogs']));
     }
 
     /**
@@ -743,6 +747,30 @@ class Ledger
     {
         return self::postedLines($businessId, $start, $end, $branchId)
             ->where('accounts.type', self::REVENUE_TYPE);
+    }
+
+    /**
+     * حصصُ البوتيكات المقيَّدةُ يومَ البيع في عرض الوكيل (4190) — مدينٌ ناقصَ دائن.
+     *
+     * تُنقص `netRevenue` بالبناء (حسابُها إيراد طبيعتُه مدينة)، فيُردّ إليها هنا ما يُظهر الإجماليّ:
+     * «المبيعات» = صافي الإيراد + الضريبة + هذه، و«صافي الإيراد» = المبيعات − الضريبة − هذه.
+     */
+    public static function boutiqueShares(int $businessId, ?Carbon $start = null, ?Carbon $end = null, ?int $branchId = null): float
+    {
+        return round((float) self::boutiqueShareLines($businessId, $start, $end, $branchId)
+            ->sum(DB::raw('journal_lines.debit - journal_lines.credit')), 3);
+    }
+
+    /** @return Builder */
+    public static function boutiqueShareLines(int $businessId, ?Carbon $start = null, ?Carbon $end = null, ?int $branchId = null)
+    {
+        return self::postedLines($businessId, $start, $end, $branchId)->where('accounts.system_key', 'boutique_shares');
+    }
+
+    /** تكلفةُ بضاعة الأمانة المقيَّدةُ يومَ البيع في عرض الأصيل (5110) — تُقرأ مع تكلفة البضاعة لا المصروفات التشغيليّة */
+    public static function consignedCostLines(int $businessId, ?Carbon $start = null, ?Carbon $end = null, ?int $branchId = null)
+    {
+        return self::postedLines($businessId, $start, $end, $branchId)->where('accounts.system_key', 'consigned_cogs');
     }
 
     /**

@@ -1092,6 +1092,16 @@ final class Boutiques
             BoutiqueDues::claim((int) $settlement->id, $components);
 
             /*
+             * وما قُيّد من حصص بنودها يومَ بيعها (`BoutiqueSaleAccrual`) — يُقرأ بعد أن حملتها الورقة لا قبلها:
+             * قيدٌ يلحق بندًا قبل لحظةٍ من حملها يُرى هنا، وما لحقه بعدها لم يُقيَّد أصلًا (شرطُه أنّ الورقة لم تحمله).
+             * وهو من «ما قُيّد قبل الورقة» مع فواتيرها: لا تقيّده الورقةُ ثانيةً، وسدادُها يُطفئ دَينَها (`accrued`).
+             */
+            $itemsAccrued = BoutiqueSaleAccrual::accruedOn($ids);
+            if ($itemsAccrued > 0) {
+                $settlement->update(['accrued_at_sale' => round($accruedAtSale + $itemsAccrued / 1000, 3)]);
+            }
+
+            /*
              * ═══ والورقةُ تُقيَّد يومَ صدورها — لا يومَ سدادها ═══
              *
              * كان مصروفُها لا يدخل الدفترَ حتّى يُسدَّد، فيُقيَّد بيوم السداد:
@@ -1113,10 +1123,12 @@ final class Boutiques
                     ExpenseScope::apply($expense, $scope);
                 }
 
-                // والباقي منها بعد ما قُيّد مع فواتيره — وورقةٌ كلُّها قُيّدت قبلها لا قيدَ لصدورها
-                $rest = round((float) $expense->amount - $accruedAtSale, 3);
+                // والباقي منها بعد ما قُيّد مع فواتيره وبيوم بيع بنودها — وورقةٌ كلُّها قُيّدت قبلها لا قيدَ لصدورها
+                $rest = round((float) $expense->amount - $accruedAtSale - $itemsAccrued / 1000, 3);
 
-                if ($rest > 0) {
+                if ($itemsAccrued > 0) {
+                    self::settleAccruedSheet($business, $boutique, $settlement, $expense, $ids, $invoiceLines, $itemsAccrued, $accruedAtSale, $number, $postedAt);
+                } elseif ($rest > 0) {
                     Ledger::post(
                         (int) $business->id,
                         __('استحقاق تسوية بوتيك — ورقة ').$number,
@@ -1139,6 +1151,55 @@ final class Boutiques
 
             return $settlement;
         });
+    }
+
+    /**
+     * قيدُ ورقةٍ حملت بنودًا قُيّدت يومَ بيعها — ما بقي ممّا لم يُقيَّد فقط، وبفرق التقريب في حساب عرضها.
+     *
+     * صافي الورقة = ما قُيّد يومَ البيع + ما قُيّد مع فواتيرها + الباقي. والباقي: بنودٌ لم تُقيَّد (طريقُها القديم، مصروفُها
+     * في حساب نوعه) وفرقُ تقريبٍ بين قاعدة الورقة وقاعدة البند (بيساتٌ، وهو صفرٌ بتقريب البند). فالمصروفُ القديم يُقيَّد
+     * بما بقي من بنوده وحدها، والفرقُ في حساب العرض (مدينًا أو دائنًا)، ودائنُ 2160 هو الباقي كلُّه بإشارته — فيبلغ 2160
+     * صافيَ الورقة بالبيسة، ويُسدَّد بلا بقيّة.
+     *
+     * @param  list<int>  $ids
+     * @param  list<int>  $invoiceLines
+     */
+    private static function settleAccruedSheet(
+        Business $business, Boutique $boutique, BoutiqueSettlement $settlement, Expense $expense, array $ids, array $invoiceLines,
+        int $itemsAccruedB, float $accruedAtSale, string $number, Carbon $postedAt,
+    ): void {
+        $oldB = OrderItem::query()->whereIn('id', $ids)->whereNull('boutique_accrued')
+            ->get(['total', 'quantity', 'boutique_rate', 'boutique_vat_rate', 'boutique_agreed_price'])
+            ->sum(fn ($i) => BoutiqueMoney::item($i)['net']);
+        $oldB += $invoiceLines === [] ? 0 : BoutiqueMoney::baisa(BoutiqueInvoiceDues::totals(
+            BoutiqueInvoiceLine::query()->whereIn('boutique_invoice_lines.id', $invoiceLines)->whereNull('accrued_on'))['net']);
+
+        $restB = BoutiqueMoney::baisa($expense->amount) - BoutiqueMoney::baisa($accruedAtSale) - $itemsAccruedB;
+        $driftB = $restB - $oldB;
+        $shares = BoutiqueSaleAccrual::accountFor((int) $business->id, (int) $boutique->id);
+
+        $lines = array_values(array_filter([
+            $oldB > 0 ? ['account' => Books::expenseAccount(self::EXPENSE_TYPE, (int) $business->id), 'debit' => $oldB / 1000, 'memo' => $expense->description] : null,
+            $driftB > 0 ? ['account' => $shares, 'debit' => $driftB / 1000, 'memo' => __('فرق تقريب')] : null,
+            $driftB < 0 ? ['account' => $shares, 'credit' => -$driftB / 1000, 'memo' => __('فرق تقريب')] : null,
+            $restB > 0 ? ['account' => 'boutique_payable', 'credit' => $restB / 1000] : null,
+            $restB < 0 ? ['account' => 'boutique_payable', 'debit' => -$restB / 1000] : null,
+        ]));
+
+        if (count($lines) < 2) {
+            return;
+        }
+
+        Ledger::post(
+            (int) $business->id,
+            __('استحقاق تسوية بوتيك — ورقة ').$number,
+            $lines,
+            $postedAt,
+            self::ACCRUAL,
+            ExpenseScope::journalBranch($expense),
+            auth()->id(),
+            $settlement,
+        );
     }
 
     /**

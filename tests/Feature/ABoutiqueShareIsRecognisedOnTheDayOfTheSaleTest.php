@@ -404,6 +404,29 @@ class ABoutiqueShareIsRecognisedOnTheDayOfTheSaleTest extends TestCase
         $this->balanced();
     }
 
+    #[DataProvider('presentations')]
+    public function test_issuing_a_sheet_of_accrued_items_posts_no_entry_to_4190_5110_or_5900_and_payment_ends_2160_at_zero(?string $presentation): void
+    {
+        $this->on();
+        $this->lama->update(['presentation' => $presentation]);
+        $this->sell(2);
+        $this->sell(1);
+        $before = JournalEntry::where('business_id', $this->shop->id)->count();
+        $debited = fn () => [$this->debits('boutique_shares'), $this->debits('consigned_cogs'), $this->debits('other_expenses')];
+        $was = $debited();
+
+        $sheet = $this->issue();
+
+        $this->assertSame($before, JournalEntry::where('business_id', $this->shop->id)->count(), 'الورقةُ لا تكتب قيدًا');
+        $this->assertSame($was, $debited(), 'ولا شيءَ مدينًا في 4190 أو 5110 أو 5900 بعد الإصدار');
+        $this->assertSame(120.0, $this->bal('boutique_payable'));
+
+        $this->pay($sheet);
+        $this->assertSame($was, $debited(), 'ولا عند السداد');
+        $this->assertSame(0.0, $this->bal('boutique_payable'));
+        $this->balanced();
+    }
+
     /* ═══════════ ٤ · الإلغاءُ والإنقاصُ قبل الورقة ═══════════ */
 
     public function test_cancelling_before_the_sheet_reverses_the_entry_exactly_once(): void

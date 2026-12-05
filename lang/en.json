@@ -12506,5 +12506,7 @@
     ":n سعرًا متّفقًا عليه": ":n agreed price(s)",
     "بوتيك «:name»: مبيعاتٌ من :month لم تُسوَّ بعد — أصدر كشف التسوية للشهر.": "Boutique “:name”: sales from :month have not been settled yet — issue the month's settlement sheet.",
     "تسوية بوتيك": "Boutique settlement",
-    "«:d» قطعة بوتيك على هذه الفاتورة — تُرجَع من «قطع البوتيك» في الإشعار نفسه: يُسأل عن كل قطعة، ويُعكس مستحق صاحبها بنسبته المحفوظة.": "“:d” is a boutique piece on this invoice — return it under “Boutique pieces” in the same note: each piece is asked about, and its owner’s due is reversed at its saved rate."
+    "«:d» قطعة بوتيك على هذه الفاتورة — تُرجَع من «قطع البوتيك» في الإشعار نفسه: يُسأل عن كل قطعة، ويُعكس مستحق صاحبها بنسبته المحفوظة.": "“:d” is a boutique piece on this invoice — return it under “Boutique pieces” in the same note: each piece is asked about, and its owner’s due is reversed at its saved rate.",
+    "لهذه الفاتورة نقاط ولاء — مبلغ إرجاع القطع يُحسب من القطع المسمّاة (:value) لا من مبلغٍ يُكتب.": "This invoice has loyalty points — the amount returned for pieces is worked out from the named pieces (:value), not typed.",
+    "«:d» مُرجَعٌ بالبنود وبالقطع معًا — يُرجَع بأحدهما فلا يُعدّ مرّتين.": "“:d” is returned both by lines and by pieces — return it by one of them so it is not counted twice."
 }

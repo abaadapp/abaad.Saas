@@ -18,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -117,15 +118,6 @@ class PayrollPaymentController extends Controller
 
         $method = $data['from'] === 'bank' ? 'تحويل بنكي' : 'نقدي';
 
-        $bankId = null;
-        if ($data['from'] === 'bank' && filled($data['bank_account_id'] ?? null) && Books::bankChoiceOn($bid)) {
-            try {
-                $bankId = CustomerPayments::accountFor($bid, $method, $data['bank_account_id']);
-            } catch (RuntimeException $e) {
-                return back()->withErrors(['bank_account_id' => $e->getMessage()]);
-            }
-        }
-
         try {
             /*
              * ═══ وما يُقال للتاجر هو ما وقع تحت القفل ═══
@@ -165,6 +157,16 @@ class PayrollPaymentController extends Controller
 
                 // سياسةُ الصرف الجزئيّ تُقرأ مرّةً هنا، بعد قفل السطور وقفل المتجر — لا قبلهما
                 Business::whereKey($bid)->lockForUpdate()->first();
+
+                // والبنكُ المسمّى بسياسة `outflow_bank_choice` — يُسأل هنا أيضًا بعد القفل، فلا يُقرأ المفتاحُ مرّتين في عمليّةٍ واحدة
+                $bankId = null;
+                if ($data['from'] === 'bank' && filled($data['bank_account_id'] ?? null) && Books::bankChoiceOn($bid)) {
+                    try {
+                        $bankId = CustomerPayments::accountFor($bid, $method, $data['bank_account_id']);
+                    } catch (RuntimeException $e) {
+                        throw ValidationException::withMessages(['bank_account_id' => $e->getMessage()]);
+                    }
+                }
                 $amounts = PayrollSwitches::on($bid, PayrollSwitches::PART_PAYMENT)
                     ? array_filter($data['amounts'] ?? [], fn ($v) => $v !== null && $v !== '')
                     : [];

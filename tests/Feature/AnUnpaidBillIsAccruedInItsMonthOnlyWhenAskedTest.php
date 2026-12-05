@@ -7,11 +7,11 @@ use App\Models\Business;
 use App\Models\Expense;
 use App\Models\JournalEntry;
 use App\Models\JournalLine;
-use App\Models\Setting;
 use App\Models\User;
 use App\Support\Ledger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /**
@@ -20,7 +20,7 @@ use Tests\TestCase;
  */
 class AnUnpaidBillIsAccruedInItsMonthOnlyWhenAskedTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, TurnsAccountingPoliciesOn;
 
     private Business $shop;
 
@@ -37,13 +37,14 @@ class AnUnpaidBillIsAccruedInItsMonthOnlyWhenAskedTest extends TestCase
 
     protected function tearDown(): void
     {
+        $this->tearDownTurnsAccountingPoliciesOn();
         Carbon::setTestNow();
         parent::tearDown();
     }
 
     private function key(): void
     {
-        Setting::create(['business_id' => $this->shop->id, 'key' => 'expense_accrual', 'value' => '1']);
+        $this->policyOn($this->shop->id, 'expense_accrual');
     }
 
     private function bill(string $on = '2026-11-25'): Expense
@@ -77,6 +78,18 @@ class AnUnpaidBillIsAccruedInItsMonthOnlyWhenAskedTest extends TestCase
         $this->assertSame(90.0, $this->net('rent'));
         $this->assertSame(0.0, $this->net('accrued_expenses'));
         $this->assertSame('2026-11-28', $bill->fresh()->spent_at->toDateString(), 'cash basis: the date moves to the payment day, as before');
+    }
+
+    public function test_as_shipped_the_policy_is_unavailable_so_a_row_or_the_old_raw_key_changes_nothing(): void
+    {
+        \App\Support\AccountingPolicies::fake(null);
+        foreach (['expense_accrual' => '1', \App\Support\AccountingPolicies::PREFIX.'expense_accrual' => now()->startOfSecond()->format('Y-m-d\TH:i:sP')] as $key => $value) {
+            \Illuminate\Support\Facades\DB::table('settings')->insert(['business_id' => $this->shop->id, 'key' => $key, 'value' => $value, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $bill = $this->bill();
+
+        $this->assertSame(0, JournalEntry::where('sourceable_id', $bill->id)->count(), 'a policy that is not available accrued a bill');
+        $this->assertSame(0.0, $this->net('accrued_expenses'));
     }
 
     public function test_with_the_key_the_bill_is_expensed_in_its_own_month_and_payment_only_clears_the_accrual(): void

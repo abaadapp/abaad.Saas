@@ -9,10 +9,10 @@ use App\Models\Expense;
 use App\Models\ExpensePrepaidRelease;
 use App\Models\JournalEntry;
 use App\Models\JournalLine;
-use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /**
@@ -20,7 +20,7 @@ use Tests\TestCase;
  */
 class AnExpensePaidAheadIsReleasedOverItsMonthsOnlyWhenAskedTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, TurnsAccountingPoliciesOn;
 
     private Business $shop;
 
@@ -37,13 +37,14 @@ class AnExpensePaidAheadIsReleasedOverItsMonthsOnlyWhenAskedTest extends TestCas
 
     protected function tearDown(): void
     {
+        $this->tearDownTurnsAccountingPoliciesOn();
         Carbon::setTestNow();
         parent::tearDown();
     }
 
     private function key(): void
     {
-        Setting::create(['business_id' => $this->shop->id, 'key' => 'expense_prepaid', 'value' => '1']);
+        $this->policyOn($this->shop->id, 'expense_prepaid');
     }
 
     private function annualRent(array $over = []): Expense
@@ -68,6 +69,19 @@ class AnExpensePaidAheadIsReleasedOverItsMonthsOnlyWhenAskedTest extends TestCas
         $this->assertNull($e->prepaid_months);
         $this->assertSame(1200.0, $this->net('rent'));
         $this->assertSame(0.0, $this->net('prepaid_expenses'));
+        $this->assertSame(0, ExpensePrepaidRelease::count());
+    }
+
+    public function test_as_shipped_the_policy_is_unavailable_so_a_row_or_the_old_raw_key_changes_nothing(): void
+    {
+        \App\Support\AccountingPolicies::fake(null);
+        foreach (['expense_prepaid' => '1', \App\Support\AccountingPolicies::PREFIX.'expense_prepaid' => now()->startOfSecond()->format('Y-m-d\TH:i:sP')] as $key => $value) {
+            \Illuminate\Support\Facades\DB::table('settings')->insert(['business_id' => $this->shop->id, 'key' => $key, 'value' => $value, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $e = $this->annualRent();
+
+        $this->assertNull($e->prepaid_months);
+        $this->assertSame(1200.0, $this->net('rent'));
         $this->assertSame(0, ExpensePrepaidRelease::count());
     }
 

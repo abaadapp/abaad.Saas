@@ -10,12 +10,12 @@ use App\Models\Expense;
 use App\Models\PayrollLine;
 use App\Models\PayrollPayment;
 use App\Models\PayrollRun;
-use App\Models\Setting;
 use App\Models\Transaction;
 use App\Models\User;
 use App\Support\Books;
 use App\Support\Ledger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /**
@@ -23,7 +23,7 @@ use Tests\TestCase;
  */
 class AnOutflowLeavesTheBankItNamesOnlyWhenAskedTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, TurnsAccountingPoliciesOn;
 
     private Business $shop;
 
@@ -54,7 +54,7 @@ class AnOutflowLeavesTheBankItNamesOnlyWhenAskedTest extends TestCase
 
     private function key(): void
     {
-        Setting::create(['business_id' => $this->shop->id, 'key' => 'outflow_bank_choice', 'value' => '1']);
+        $this->policyOn($this->shop->id, 'outflow_bank_choice');
     }
 
     private function balance(BankAccount $x): float
@@ -70,6 +70,19 @@ class AnOutflowLeavesTheBankItNamesOnlyWhenAskedTest extends TestCase
     public function test_without_the_key_the_named_bank_is_ignored_and_the_primary_pays(): void
     {
         $this->spend(['bank_account_id' => $this->b->id])->assertSessionHasNoErrors();
+        $this->assertNull(Expense::firstOrFail()->bank_account_id);
+        $this->assertSame(-50.0, $this->balance($this->a));
+        $this->assertSame(0.0, $this->balance($this->b));
+    }
+
+    public function test_as_shipped_the_policy_is_unavailable_so_a_row_or_the_old_raw_key_changes_nothing(): void
+    {
+        \App\Support\AccountingPolicies::fake(null);
+        foreach (['outflow_bank_choice' => '1', \App\Support\AccountingPolicies::PREFIX.'outflow_bank_choice' => now()->startOfSecond()->format('Y-m-d\TH:i:sP')] as $key => $value) {
+            \Illuminate\Support\Facades\DB::table('settings')->insert(['business_id' => $this->shop->id, 'key' => $key, 'value' => $value, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $this->spend(['bank_account_id' => $this->b->id])->assertSessionHasNoErrors();
+
         $this->assertNull(Expense::firstOrFail()->bank_account_id);
         $this->assertSame(-50.0, $this->balance($this->a));
         $this->assertSame(0.0, $this->balance($this->b));
@@ -190,5 +203,11 @@ class AnOutflowLeavesTheBankItNamesOnlyWhenAskedTest extends TestCase
         $this->assertSame(-300.0, $this->balance($this->b));
         $this->assertSame(0.0, $this->balance($this->a));
         $this->assertSame(1, PayrollPayment::count());
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownTurnsAccountingPoliciesOn();
+        parent::tearDown();
     }
 }

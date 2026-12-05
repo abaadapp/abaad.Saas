@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Expense;
 use App\Models\Transaction;
+use App\Support\AccountingPolicies;
 use App\Support\Activity;
 use App\Support\Books;
 use App\Support\BooksPeriod;
@@ -187,6 +188,8 @@ class ExpenseController extends Controller
     public function store(Request $request)
     {
         $bid = $this->bid();
+        // سياساتُ المصروف تُقرأ مرّةً واحدة هنا — وما كتبه المصروفُ على نفسه (أشهرُه، بنكُه، قيدُ استحقاقه) هو ما تتبعه العمليّاتُ بعده
+        $policy = array_map(fn ($since) => $since !== null, AccountingPolicies::snapshot($bid, [Books::PREPAID_KEY, Books::BANK_CHOICE_KEY, Books::ACCRUAL_KEY]));
         $data = $request->validate([
             'type' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:255'],
@@ -197,9 +200,9 @@ class ExpenseController extends Controller
             // لا يرسله والخادم لا يقبله، فيقول «—» إلى الأبد
             'due_date' => ['nullable', 'date'],
             'status' => ['nullable', 'string', 'max:50'],
-            // مصروفٌ دُفع لأشهر (إيجار سنوي…): يُحرَّر على أشهره — بمفتاح `expense_prepaid` فقط
+            // مصروفٌ دُفع لأشهر (إيجار سنوي…): يُحرَّر على أشهره — بسياسة `expense_prepaid` فقط
             'prepaid_months' => ['nullable', 'integer', 'min:2', 'max:60'],
-            // البنكُ الذي خرج منه المال — بمفتاح `outflow_bank_choice` فقط، وفارغُه البنكُ الأساسيّ
+            // البنكُ الذي خرج منه المال — بسياسة `outflow_bank_choice` فقط، وفارغُه البنكُ الأساسيّ
             'bank_account_id' => ['nullable', 'integer'],
             'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
         ], [
@@ -228,14 +231,14 @@ class ExpenseController extends Controller
          * المقدَّم يُسجَّل مدفوعًا وبمفتاحه: بلا المفتاح يُهمَل الحقل فيبقى مصروفًا عاديًّا،
          * ومقدَّمٌ غيرُ مدفوع لا معنى له (لم يخرج مالٌ بعد).
          */
-        if (! Books::prepaidOn($bid)) {
+        if (! $policy[Books::PREPAID_KEY]) {
             $data['prepaid_months'] = null;
         } elseif (! empty($data['prepaid_months']) && ($data['status'] ?? 'مدفوع') !== 'مدفوع') {
             throw ValidationException::withMessages(['prepaid_months' => __('المصروف المدفوع مقدّمًا يُسجَّل مدفوعًا.')]);
         }
 
         $data['method'] = $data['method'] ?? 'نقدي';
-        $data['bank_account_id'] = $this->chosenBank($bid, $data['method'], $data['bank_account_id'] ?? null);
+        $data['bank_account_id'] = $this->chosenBank($bid, $data['method'], $data['bank_account_id'] ?? null, $policy[Books::BANK_CHOICE_KEY]);
 
         $data['business_id'] = $bid;
         $data['status'] = $data['status'] ?? 'مدفوع';
@@ -261,14 +264,14 @@ class ExpenseController extends Controller
         $data['branch_id'] = $scope['branch_id'];
 
         try {
-            $expense = DB::transaction(function () use ($data, $scope) {
+            $expense = DB::transaction(function () use ($data, $scope, $policy) {
                 $expense = Expense::create($data);
                 ExpenseScope::apply($expense, $scope);
 
                 if ($expense->isPaid()) {
                     $this->postToLedger($expense);
-                } elseif (Books::accrualOn($expense->business_id) && ! $expense->prepaid_months) {
-                    // مستحقّ لم يُسدَّد: يُقيَّد في شهر استحقاقه بمفتاح `expense_accrual` (مطفأ افتراضًا)
+                } elseif ($policy[Books::ACCRUAL_KEY] && ! $expense->prepaid_months) {
+                    // مستحقّ لم يُسدَّد: يُقيَّد في شهر استحقاقه بسياسة `expense_accrual` (مطفأة وغيرُ متاحة)
                     Books::accrueExpense($expense, auth()->id());
                 }
 
@@ -291,9 +294,9 @@ class ExpenseController extends Controller
     /**
      * البنكُ المختار لصرفٍ بنكيّ — أو null (الأساسيّ). يُهمَل بلا المفتاح وللنقد، ويُرفض حسابٌ ليس من حسابات المتجر.
      */
-    private function chosenBank(int $bid, string $method, mixed $given): ?int
+    private function chosenBank(int $bid, string $method, mixed $given, bool $bankChoiceOn): ?int
     {
-        if ($given === null || $given === '' || ! Books::bankChoiceOn($bid) || ! PaymentMethods::isBank($method)) {
+        if ($given === null || $given === '' || ! $bankChoiceOn || ! PaymentMethods::isBank($method)) {
             return null;
         }
 
@@ -511,7 +514,7 @@ class ExpenseController extends Controller
             'bank_account_id' => ['nullable', 'integer'],
         ]);
         $method = $valid['method'] ?? null;
-        $bank = $this->chosenBank((int) $expense->business_id, $method ?? (string) $expense->method, $valid['bank_account_id'] ?? null);
+        $bank = $this->chosenBank((int) $expense->business_id, $method ?? (string) $expense->method, $valid['bank_account_id'] ?? null, Books::bankChoiceOn((int) $expense->business_id));
 
         if ($expense->isPaid()) {
             return back()->with('toast', ['msg' => __('الفاتورة مسدَّدة أصلًا'), 'type' => 'info']);

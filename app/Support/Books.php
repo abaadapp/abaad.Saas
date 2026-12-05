@@ -48,12 +48,12 @@ class Books
 
     public const EXPENSE = 'مصروف';
 
-    /** مصروفٌ استُحقّ ولم يُسدَّد — مدينٌ مصروفه، دائنٌ «مصروفات مستحقّة» (مفتاح `expense_accrual`، مطفأ افتراضًا) */
+    /** مصروفٌ استُحقّ ولم يُسدَّد — مدينٌ مصروفه، دائنٌ «مصروفات مستحقّة» (سياسة `expense_accrual` في السجلّ، مطفأة) */
     public const EXPENSE_ACCRUAL = 'مصروف مستحق';
 
     public const ACCRUAL_KEY = 'expense_accrual';
 
-    /** حصّةُ شهرٍ تُحرَّر من «مصروفات مدفوعة مقدّمًا» إلى مصروفها (مفتاح `expense_prepaid`، مطفأ افتراضًا) */
+    /** حصّةُ شهرٍ تُحرَّر من «مصروفات مدفوعة مقدّمًا» إلى مصروفها (سياسة `expense_prepaid` في السجلّ، مطفأة) */
     public const EXPENSE_RELEASE = 'تحرير مصروف مقدّم';
 
     public const PREPAID_KEY = 'expense_prepaid';
@@ -392,7 +392,7 @@ class Books
 
     public static function prepaidOn(int $businessId): bool
     {
-        return \App\Models\Setting::where('business_id', $businessId)->where('key', self::PREPAID_KEY)->value('value') === '1';
+        return AccountingPolicies::on($businessId, self::PREPAID_KEY);
     }
 
     /** مصروفٌ مدفوعٌ لأشهرٍ — فيُقيَّد أصلًا ويُحرَّر؟ */
@@ -475,10 +475,10 @@ class Books
         return $done;
     }
 
-    /** هل طلب هذا المتجر الاعترافَ بالمصروف المستحقّ قبل سداده؟ (`expense_accrual` = 1) */
+    /** هل طلب هذا المتجر الاعترافَ بالمصروف المستحقّ قبل سداده؟ (سياسة `expense_accrual`) */
     public static function accrualOn(int $businessId): bool
     {
-        return \App\Models\Setting::where('business_id', $businessId)->where('key', self::ACCRUAL_KEY)->value('value') === '1';
+        return AccountingPolicies::on($businessId, self::ACCRUAL_KEY);
     }
 
     /** قيدُ استحقاقٍ حيٌّ لهذا المصروف؟ — يُسدَّد منه لا من نقدٍ جديد */
@@ -780,7 +780,7 @@ class Books
 
     public static function bankChoiceOn(int $businessId): bool
     {
-        return \App\Models\Setting::where('business_id', $businessId)->where('key', self::BANK_CHOICE_KEY)->value('value') === '1';
+        return AccountingPolicies::on($businessId, self::BANK_CHOICE_KEY);
     }
 
     /**

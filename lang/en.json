@@ -12207,5 +12207,9 @@
     "الخصم يأكل ما للبوتيكات عن قطعها في هذه الفاتورة — خفّف الخصم قبل الإصدار.": "The discount eats into what the boutiques are owed for their pieces on this invoice — reduce the discount before issuing.",
     "تتطلب تفعيل مكوّنات البوتيك في هذا المتجر — وهي مفعّلة.": "Requires boutique components to be enabled for this shop — they are enabled.",
     "تتطلب تفعيل مكوّنات البوتيك في هذا المتجر — وهي غير مفعّلة الآن، فإن شُغّلت السياسةُ لا يُكتب شيء حتى تُفعَّل.": "Requires boutique components to be enabled for this shop — they are not enabled now, so if the policy is switched on nothing is written until they are.",
-    "سُعّر باتفاق: :ref · :price · من :from": "Priced by agreement: :ref · :price · from :from"
+    "سُعّر باتفاق: :ref · :price · من :from": "Priced by agreement: :ref · :price · from :from",
+    "لا نسخة احتياطية ناجحة منذ أكثر من 36 ساعة، وآخر محاولة فشلت (:step).": "No successful backup for over 36 hours, and the last attempt failed (:step).",
+    "لا نسخة احتياطية ناجحة منذ أكثر من 36 ساعة — لم تُسجَّل محاولة جديدة.": "No successful backup for over 36 hours — no new attempt was recorded.",
+    "آخر نجاح: :t (UTC)": "Last success: :t (UTC)",
+    "لم يُسجَّل نجاح": "No success recorded"
 }

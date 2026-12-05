@@ -27,7 +27,7 @@ import { fold } from '@/lib/pages';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { PageProps } from '@/types';
-import { BoutiqueLineNote, listedPrice } from './partials/BoutiqueLine';
+import { BoutiqueLineNote, BoutiquePiecesHint, type BoutiquePiecesPreview, listedPrice } from './partials/BoutiqueLine';
 import LineDetails, { detailsCount, type LineDetailsValue, type VariantRow } from './partials/LineDetails';
 import CustomerInvoicePreparationFields, {
     EMPTY_PREPARATION,
@@ -565,6 +565,8 @@ export default function CustomerInvoiceCreate({
      */
     const [loyaltyOffer, setLoyaltyOffer] = useState<LoyaltyOffer | null>(null);
     const [serverTotals, setServerTotals] = useState<ServerTotals | null>(null);
+    /* وقطعُ البوتيك داخل الباقات وما سيرفضه الإصدار — من الخادم مع المعاينة؛ ولا مفتاحَ والسياسةُ مطفأة */
+    const [piecesHint, setPiecesHint] = useState<BoutiquePiecesPreview | null>(null);
     const [redeem, setRedeem] = useState<'ask' | 'use' | 'skip'>('ask');
     /*
      * ═══ وما وافق عليه التاجرُ يُحفظ كما رآه ═══
@@ -686,6 +688,7 @@ export default function CustomerInvoiceCreate({
                 setHtml(typeof body.html === 'string' ? body.html : '');
                 setLoyaltyOffer(body.loyalty ?? null);
                 setServerTotals(body.totals ?? null);
+                setPiecesHint(body.boutique_pieces ?? null);
             }
         } catch {
             /* شبكةٌ انقطعت: تبقى آخر صورةٍ رُسمت، ولا تُمحى الورقة أمام صاحبها */
@@ -1345,6 +1348,8 @@ export default function CustomerInvoiceCreate({
                             <Plus />
                             {t('إضافة بند')}
                         </Button>
+
+                        <BoutiquePiecesHint preview={piecesHint} />
 
                         {form.errors.items && <Err msg={form.errors.items} />}
                     </Card>

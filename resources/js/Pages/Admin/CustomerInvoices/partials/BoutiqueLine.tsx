@@ -55,6 +55,44 @@ export function BoutiqueLineNote({ boutique, rate, gross, discount, price, liste
     );
 }
 
+/** ما تقوله المعاينةُ عن قطع البوتيك داخل الباقات قبل الإصدار — من الخادم (`BoutiqueInvoicePieces::preview`)، ولا يُحسب هنا شيء */
+export interface BoutiquePiecesPreview {
+    bundles: { name: string; boutiques: string[]; pieces: number }[];
+    refusal: string | null;
+    /** السياسةُ مشغّلةٌ ومكوّناتُ البوتيك غيرُ مفعّلةٍ في المتجر: لا قطعةَ تُكتب */
+    inactive: boolean;
+}
+
+export function BoutiquePiecesHint({ preview }: { preview: BoutiquePiecesPreview | null | undefined }) {
+    const t = useTranslate();
+    if (!preview) return null;
+    if (preview.inactive) {
+        return (
+            <p data-testid="invoice-pieces-inactive" className="mt-2 px-1 text-[12px] leading-5 text-[#b45309]">
+                {t('تتطلب قطع البوتيك داخل الباقات تفعيل مكوّنات البوتيك في هذا المتجر. وهي غير مفعّلة الآن، فلن تُحتسب قطعها.')}
+            </p>
+        );
+    }
+    if (preview.bundles.length === 0 && !preview.refusal) return null;
+
+    return (
+        <div className="mt-2 space-y-0.5 px-1 text-[12px] leading-5" data-testid="invoice-pieces-hint">
+            {preview.bundles.map((b) => (
+                <p key={b.name} data-testid="invoice-pieces-bundle" className="text-[#6b7280]">
+                    {t('باقة «:name» فيها :n من قطع البوتيك (:boutiques): تدخل حسابها حين تُسدَّد الفاتورة كاملة. وخصم البند على المتجر.', {
+                        name: b.name, n: String(b.pieces), boutiques: b.boutiques.join('، '),
+                    })}
+                </p>
+            ))}
+            {preview.refusal && (
+                <p data-testid="invoice-pieces-refusal" role="alert" className="text-[#b91c1c]">
+                    {t('لن تُصدَر هذه الفاتورة كما هي:')} {preview.refusal}
+                </p>
+            )}
+        </div>
+    );
+}
+
 export interface BoutiqueShare {
     id: number; item_id: number; boutique_id: number; boutique: string; name: string;
     /** صنفٌ منفرد، أو قطعةٌ داخل باقةٍ بثمنها كاملًا — وباقتُها */

@@ -319,6 +319,10 @@ class CustomerInvoiceController extends Controller
             // وقطعُ باقاتٍ لم يُتحقَّق منها — لمن يكتب الإشعار (`BoutiqueInvoicePieces::waiting`)؛ ولا مفتاحَ لفاتورةٍ بلا قطع والسياسةُ مطفأة
             ...(BoutiqueInvoicePieces::readsOn($invoice) ? ['boutiqueWaiting' => auth()->user()?->may(Permissions::CUSTOMER_CREDIT_NOTE) && auth()->user()?->may(Permissions::BOUTIQUE_INVOICE_MONEY)
                 ? BoutiqueInvoicePieces::waiting($invoice) : []] : []),
+            // ومسوّدةٌ لم تُصدَر: ما ستكتبه لقطعها وما سيرفضه إصدارُها — قبل أن يضغط
+            ...($invoice->status === CustomerInvoice::DRAFT && ($pieces = BoutiqueInvoicePieces::preview($invoice, BoutiqueAccess::read(auth()->user()))) !== null ? ['boutiquePiecesPreview' => $pieces] : []),
+            // ومن لا يملك البابَ كلَّه: أيُّ صلاحيةٍ تنقصه — بلا مال ولا أسماء
+            ...(($missing = $this->missingForWaiting($invoice)) !== null ? ['boutiqueWaitingNeeds' => $missing] : []),
             // ونافذةُ التحصيل هنا تسأل السؤال نفسه — انظر `create`
             'bank_accounts' => $this->bankAccounts(),
             /*
@@ -918,6 +922,8 @@ class CustomerInvoiceController extends Controller
                 'loyalty_points' => (int) $invoice->loyalty_points,
                 'loyalty_discount' => (float) $invoice->loyalty_discount,
             ],
+            // وقطعُ البوتيك داخل الباقات وما سيرفضه الإصدارُ — معاينةٌ بالحاسبة نفسِها؛ ولا مفتاحَ والسياسةُ مطفأة
+            ...(($pieces = BoutiqueInvoicePieces::preview($invoice, BoutiqueAccess::read(auth()->user()), unsaved: true)) !== null ? ['boutique_pieces' => $pieces] : []),
             'html' => InvoiceBranding::render(
                 $bid,
                 $data['lang'] ?? null,
@@ -1870,6 +1876,29 @@ class CustomerInvoiceController extends Controller
     }
 
     /**
+     * قطعٌ تنتظر أن يُقال حالُها، ومن يراها يفتقد صلاحيةً من اثنتين — فتُسمّى له: `null` لمن لا يفتقد شيئًا أو لا قطعَ تنتظر.
+     *
+     * عددٌ لا غير: لا اسمَ ولا بوتيكَ ولا مبلغ لمن لا يملك البابَ كلَّه.
+     *
+     * @return array{count: int, missing: list<string>}|null
+     */
+    private function missingForWaiting(CustomerInvoice $invoice): ?array
+    {
+        if (! BoutiqueInvoicePieces::readsOn($invoice)) {
+            return null;
+        }
+
+        $user = auth()->user();
+        $missing = array_values(array_map(fn (string $p) => __(Permissions::ACTIONS[$p]),
+            array_filter([Permissions::CUSTOMER_CREDIT_NOTE, Permissions::BOUTIQUE_INVOICE_MONEY], fn (string $p) => ! $user?->may($p))));
+        if ($missing === [] || ! ($count = count(BoutiqueInvoicePieces::waiting($invoice)))) {
+            return null;
+        }
+
+        return ['count' => $count, 'missing' => $missing];
+    }
+
+    /**
      * قطعُ بوتيكٍ في باقةٍ شملها إشعارٌ ولم يُعرف حالُها: عادت (يُنقص مستحقُّها) أم لن تعود (تبقى).
      *
      * بإذن الإشعار الدائن نفسِه: هو من سأل عنها أوّلَ مرّة.
@@ -1878,7 +1907,9 @@ class CustomerInvoiceController extends Controller
     {
         // وفعلُه سُئل على مساره (`may:`، ٤٠٣ كسائر أبواب القسم). ثمّ سياستُه (`boutique_invoice_pieces`): لا وجودَ له لمتجرٍ لم يُشغّلها (٤٠٤)
         abort_unless(BoutiqueInvoicePieces::reachable((int) (auth()->user()->business_id ?? 0)), 404);
-        abort_if(! auth()->user()?->may(Permissions::CUSTOMER_CREDIT_NOTE), 403);
+        abort_if(! auth()->user()?->may(Permissions::CUSTOMER_CREDIT_NOTE), 403, __('تسجيل حال قطع البوتيك يحتاج صلاحيتين معًا: «:a» و«:b». ينقصك «:a».', [
+            'a' => __(Permissions::ACTIONS[Permissions::CUSTOMER_CREDIT_NOTE]), 'b' => __(Permissions::ACTIONS[Permissions::BOUTIQUE_INVOICE_MONEY]),
+        ]));
 
         $data = $request->validate([
             'reason' => ['required', 'string', 'max:200'],

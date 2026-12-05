@@ -120,7 +120,9 @@ export interface InvoiceDetails {
     };
     lines: {
         id: number; name: string; variant: string | null; quantity: number; price: number | null; total: number | null; addons_total: number | null;
-        boutique: { name: string; rate: number; commission: number; net: number; settlement: string | null; settle_state: SettleState | 'returned' | 'void' } | null;
+        boutique: { name: string; rate: number; commission: number; net: number; settlement: string | null; settle_state: SettleState | 'returned' | 'void';
+            /** الاتّفاقُ الذي سعّر البند — مرجعٌ للتدقيق، وفارغٌ لما بيع بالقاعدة القائمة */
+            agreement?: { reference: string; price: number; starts_on: string; ends_on: string | null } | null } | null;
         /** لبند فاتورة العميل: خصمُه (على المتجر)، وما رُدّ منه بإشعار */
         discount?: number | null;
         returned?: number;
@@ -835,6 +837,11 @@ function InvoiceDialog({ url, onClose, fmt }: { url: string | null; onClose: () 
                                         {l.boutique.settle_state !== 'void' && l.boutique.settle_state !== 'returned' && (
                                             <span className="ms-1"><Badge variant={SETTLE_VARIANT[l.boutique.settle_state]}>{t(SETTLE_LABEL[l.boutique.settle_state])}</Badge></span>
                                         )}
+                                    </p>
+                                )}
+                                {l.boutique?.agreement && (
+                                    <p className="mt-0.5 text-[12px] text-[#6b7280]" data-testid="line-agreement">
+                                        {t('سُعّر باتفاق: :ref · :price · من :from', { ref: l.boutique.agreement.reference, price: fmt(l.boutique.agreement.price), from: l.boutique.agreement.starts_on })}
                                     </p>
                                 )}
                                 {((l.discount ?? 0) > 0 || (l.returned ?? 0) > 0) && (

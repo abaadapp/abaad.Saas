@@ -184,7 +184,7 @@ final class BoutiqueInvoiceDues
                 'commission' => Baisa::toMoney($split['commission']),
                 'net' => Baisa::toMoney($split['net']),
                 'issued_at' => $now,
-            ] + ($agreed === null ? [] : ['agreed_price' => $agreed]));
+            ] + ($agreed === null ? [] : ['agreed_price' => $agreed, 'price_agreement_id' => $owner['agreement'] ?? null]));
 
             self::accrue($line, $invoice);
         }

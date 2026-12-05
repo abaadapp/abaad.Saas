@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Boutique;
 use App\Models\BoutiqueComponentDue;
 use App\Models\BoutiqueInvoiceLine;
+use App\Models\BoutiquePriceAgreement;
 use App\Models\BoutiqueReturn;
 use App\Models\BoutiqueReturnRecovery;
 use App\Models\BoutiqueSettlement;
@@ -18,6 +19,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -1171,6 +1173,7 @@ final class BoutiqueSales
         $items = OrderItem::where('order_id', $order->id)
             ->with(['addons:id,order_item_id,name,total,quantity'])
             ->orderBy('id')->get();
+        $agreements = self::agreementsOf($businessId, $items->pluck('boutique_price_agreement_id'));
         $standalone = $items->whereNotNull('boutique_id');
         // وما رُدّ من بنود البوتيك بإشعارٍ قبل ورقتها — قراءةٌ واحدة، تطرحه القسمةُ (`BoutiqueMoney::item`)
         BoutiqueMoney::preloadNetted($standalone, $businessId);
@@ -1215,7 +1218,8 @@ final class BoutiqueSales
                     'settlement' => $sheet?->number,
                     'settle_state' => $sheet === null ? self::PENDING
                         : ($sheet->expense?->status === Expense::PAID ? self::PAID : self::ISSUED),
-                ];
+                    // ولا مفتاحَ لبندٍ بيع بالقاعدة القائمة: النافذةُ كما في main
+                ] + ($agreements->has($item->boutique_price_agreement_id) ? ['agreement' => $agreements->get($item->boutique_price_agreement_id)] : []);
             }
 
             $live = $pieces->whereIn('kind', [BoutiqueComponentDue::DUE, BoutiqueComponentDue::REVERSAL]);
@@ -1406,6 +1410,24 @@ final class BoutiqueSales
     }
 
     /**
+     * مرجعُ الاتّفاق الذي سعّر البند — للتدقيق وحده، لا يقرؤه حساب.
+     *
+     * يُقرأ بمعرّفه في المتجر نفسِه فقط: مرجعٌ لا يُرى إلّا في متجره. والفارغُ فارغ: بيعٌ بالقاعدة القائمة.
+     *
+     * @return Collection<int, array{reference: string, price: float, starts_on: string, ends_on: ?string}>
+     */
+    private static function agreementsOf(int $businessId, Collection $ids): Collection
+    {
+        $ids = $ids->filter()->map(fn ($i) => (int) $i)->unique()->values();
+
+        return $ids->isEmpty() ? collect() : BoutiquePriceAgreement::where('business_id', $businessId)->whereIn('id', $ids)->get()
+            ->mapWithKeys(fn ($a) => [(int) $a->id => [
+                'reference' => (string) $a->reference, 'price' => round((float) $a->price, 3),
+                'starts_on' => $a->starts_on->toDateString(), 'ends_on' => $a->ends_on?->toDateString(),
+            ]]);
+    }
+
+    /**
      * فاتورةُ عميلٍ بلا طلب كما تُقرأ من شاشة البوتيك — بالشكل نفسِه الذي تُقرأ به فاتورةُ الطلب.
      *
      * أنصبةُ البوتيكات من لقطة بنودها (ناقصًا ما رُدّ منها)، وللمتجر ما بقي من البنود بعد
@@ -1437,6 +1459,7 @@ final class BoutiqueSales
         $paidLinesB = 0;
         $lines = [];
 
+        $agreements = self::agreementsOf($businessId, $all->pluck('price_agreement_id'));
         foreach ($invoice->items as $item) {
             $itemGrossB = BoutiqueMoney::gross($item->quantity, $item->unit_price);
             $grossB += $itemGrossB;
@@ -1463,7 +1486,7 @@ final class BoutiqueSales
                     'net' => self::money($void ? 0 : $left($l, 'net')),
                     'settlement' => $l->settlement?->number,
                     'settle_state' => BoutiqueInvoiceDues::state($l),
-                ],
+                ] + ($agreements->has($l->price_agreement_id) ? ['agreement' => $agreements->get($l->price_agreement_id)] : []),
                 // وقطعُ البوتيكات داخل باقته — كما تقولها نافذةُ الطلب، بما بقي بعد ما عاد منها
                 'pieces' => $pieces->map(fn (BoutiqueInvoiceLine $p) => [
                     'boutique' => (string) $p->boutique_name,

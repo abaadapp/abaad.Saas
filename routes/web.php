@@ -47,6 +47,7 @@ use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\OrderDetailController;
 use App\Http\Controllers\Admin\PageController;
 use App\Http\Controllers\Admin\PaymentRequestController;
+use App\Http\Controllers\Admin\Payroll\EmployeeAdvanceController;
 use App\Http\Controllers\Admin\Payroll\PayrollPaymentController;
 use App\Http\Controllers\Admin\Payroll\PayrollRunController;
 use App\Http\Controllers\Admin\PreparationController;
@@ -1129,8 +1130,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::post('/payroll', [PayrollRunController::class, 'store'])->name('payroll.store');
     Route::post('/payroll/{id}/approve', [PayrollRunController::class, 'approve'])->name('payroll.approve');
     Route::delete('/payroll/{id}', [PayrollRunController::class, 'destroy'])->name('payroll.destroy');
+    Route::post('/payroll/{id}/lines', [PayrollRunController::class, 'addLine'])->name('payroll.lines.add');
     Route::put('/payroll/lines/{id}', [PayrollRunController::class, 'updateLine'])->name('payroll.lines.update');
     Route::delete('/payroll/lines/{id}', [PayrollRunController::class, 'destroyLine'])->name('payroll.lines.destroy');
+    Route::get('/payroll/advances', [EmployeeAdvanceController::class, 'index'])->name('payroll.advances');
+    Route::post('/payroll/advances', [EmployeeAdvanceController::class, 'store'])->name('payroll.advances.store');
     Route::get('/payroll/payments', [PayrollPaymentController::class, 'index'])->name('payroll.payments');
     Route::post('/payroll/{id}/pay', [PayrollPaymentController::class, 'pay'])->name('payroll.pay');
 

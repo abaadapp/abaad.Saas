@@ -286,6 +286,7 @@ export const EMPLOYEE_TABS: SectionTab[] = [
     { label: 'الموظفين', routeName: 'admin.employees.index', section: 'employees' },
     { label: 'مسيرة الرواتب', routeName: 'admin.payroll.index', section: 'employees', action: 'payroll.view' },
     { label: 'صرف الرواتب', routeName: 'admin.payroll.payments', section: 'employees', action: 'payroll.view' },
+    { label: 'السلف', routeName: 'admin.payroll.advances', section: 'employees', action: 'payroll.view' },
 ];
 
 /*

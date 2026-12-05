@@ -67,6 +67,9 @@ Schedule::command('backup:run')->dailyAt('02:00')->withoutOverlapping();
  * و`withoutOverlapping` تحرس الطلبَ نفسَه؛ وتكرارَ الأرشيف يحرسه فهرسٌ
  * فريد في القاعدة — انظر `Archives::request`.
  */
+// مسودّةُ مسيرة الشهر لمن طلبها (مفتاح `payroll_auto_draft` مطفأ افتراضًا) — أوّلَ الشهر 06:00، بعد الأرشيف والنسخ
+Schedule::command('payroll:open-drafts')->monthlyOn(1, '06:00')->withoutOverlapping();
+
 Schedule::command('archive:monthly')->monthlyOn(1, '03:00')->withoutOverlapping();
 
 /*

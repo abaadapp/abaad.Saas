@@ -31,6 +31,9 @@ interface Line {
     name: string;
     net: number;
     paid: boolean;
+    /** ما صُرف منه حتى الآن، وما بقي (الصرف الجزئي) */
+    paid_amount?: number;
+    remaining?: number;
     paid_at: string | null;
     method: string | null;
 }
@@ -55,10 +58,12 @@ interface Props {
     today: string;
     /** والصرفُ فعلٌ غيرُ القراءة: هذه الشاشةُ تُقرأ ولا يُخرج منها مالٌ بلا منح */
     canPay: boolean;
+    /** مفتاح «الصرف الجزئي» — يُظهر مبلغًا لكلّ سطر */
+    partialOn?: boolean;
 }
 
 export default function PayrollPayments() {
-    const { runs, current, remaining, due, today, canPay, context } = usePage<PageProps<Props>>().props;
+    const { runs, current, remaining, due, today, canPay, partialOn, context } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
 
@@ -66,21 +71,22 @@ export default function PayrollPayments() {
     const [picked, setPicked] = useState<number[]>([]);
     const [paying, setPaying] = useState(false);
 
-    const form = useForm<{ lines: number[]; paid_at: string; from: string }>({
+    const form = useForm<{ lines: number[]; paid_at: string; from: string; amounts: Record<string, string> }>({
         lines: [],
         paid_at: today,
         from: 'cash',
+        amounts: {},
     });
 
     const selected = unpaid.filter((l) => picked.includes(l.id));
-    const total = selected.reduce((s, l) => s + l.net, 0);
+    const total = selected.reduce((s, l) => s + (l.remaining ?? l.net), 0);
 
     const toggle = (id: number) =>
         setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
     const openPay = (ids: number[]) => {
         form.clearErrors();
-        form.setData({ lines: ids, paid_at: today, from: 'cash' });
+        form.setData({ lines: ids, paid_at: today, from: 'cash', amounts: {} });
         setPicked(ids);
         setPaying(true);
     };
@@ -249,6 +255,11 @@ export default function PayrollPayments() {
                                                 <TableCell className="font-medium text-[#111]">{l.name}</TableCell>
                                                 <TableCell className="text-end font-semibold tabular-nums">
                                                     {m(l.net)}
+                                                    {!l.paid && (l.paid_amount ?? 0) > 0 && (
+                                                        <div className="text-[11px] font-normal text-[#9ca3af]">
+                                                            {t('صُرف')} {m(l.paid_amount ?? 0)} · {t('المتبقّي')} {m(l.remaining ?? 0)}
+                                                        </div>
+                                                    )}
                                                 </TableCell>
                                                 <TableCell>
                                                     {l.paid ? (
@@ -259,7 +270,7 @@ export default function PayrollPayments() {
                                                             </span>
                                                         </>
                                                     ) : (
-                                                        <Badge variant="warning">{t('ينتظر')}</Badge>
+                                                        <Badge variant="warning">{(l.paid_amount ?? 0) > 0 ? t('مدفوع جزئيًا') : t('ينتظر')}</Badge>
                                                     )}
                                                 </TableCell>
                                             </TableRow>
@@ -312,10 +323,39 @@ export default function PayrollPayments() {
                                 {m(
                                     (current?.lines ?? [])
                                         .filter((l) => form.data.lines.includes(l.id))
-                                        .reduce((s, l) => s + l.net, 0),
+                                        .reduce((s, l) => {
+                                            const typed = partialOn ? form.data.amounts[String(l.id)] : '';
+                                            return s + (typed !== undefined && typed !== '' ? Number(typed) || 0 : (l.remaining ?? l.net));
+                                        }, 0),
                                 )}
                             </span>
                         </div>
+
+                        {/* الصرف الجزئي: مبلغٌ لكلّ سطر، وفارغُه = المتبقّي كلُّه */}
+                        {partialOn && (
+                            <div className="space-y-2">
+                                {(current?.lines ?? [])
+                                    .filter((l) => form.data.lines.includes(l.id))
+                                    .map((l) => (
+                                        <Field
+                                            key={l.id}
+                                            label={l.name}
+                                            hint={`${t('المتبقّي')}: ${m(l.remaining ?? l.net)}`}
+                                            error={(form.errors as Record<string, string>)[`amounts.${l.id}`]}
+                                        >
+                                            <Input
+                                                inputMode="decimal"
+                                                dir="ltr"
+                                                placeholder={String(l.remaining ?? l.net)}
+                                                value={form.data.amounts[String(l.id)] ?? ''}
+                                                onChange={(e) =>
+                                                    form.setData('amounts', { ...form.data.amounts, [String(l.id)]: e.target.value })
+                                                }
+                                            />
+                                        </Field>
+                                    ))}
+                            </div>
+                        )}
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <Field label="تاريخ الصرف" required error={form.errors.paid_at}>

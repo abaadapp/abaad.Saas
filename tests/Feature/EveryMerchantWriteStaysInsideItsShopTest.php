@@ -247,6 +247,7 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['الرواتب', 'post', 'admin.payroll.approve', ['id' => 'payroll']],
                 ['الرواتب', 'post', 'admin.payroll.pay', ['id' => 'payroll']],
                 ['الرواتب', 'delete', 'admin.payroll.destroy', ['id' => 'payroll']],
+                ['سطور الرواتب', 'post', 'admin.payroll.lines.add', ['id' => 'payroll']],
                 ['سطور الرواتب', 'put', 'admin.payroll.lines.update', ['id' => 'payroll_line']],
                 ['سطور الرواتب', 'delete', 'admin.payroll.lines.destroy', ['id' => 'payroll_line']],
             ],

@@ -16,6 +16,7 @@ import ProductsDialog, { type PickRow } from './ProductsDialog';
 import ComponentsPanel, { type BoutiqueLedger, type ComponentsPart, type SettlementComponents } from './ComponentsPanel';
 import HoldsPanel, { type SheetHold } from './HoldsPanel';
 import MovementsPanel from './MovementsPanel';
+import AgreementsPanel, { type PriceAgreement } from './AgreementsPanel';
 import ReturnsPanel, { type BoutiqueReturnsPart } from './ReturnsPanel';
 import SalesPanel from './SalesPanel';
 import InvoiceReviewPanel from './InvoiceReviewPanel';
@@ -54,6 +55,8 @@ interface Props {
     holds?: SheetHold[] | null;
     /** يقرأ المتجرُ مستحقَّ فواتير العملاء (#271)؟ — وإلّا فشاشاتُ main ونصوصُها */
     invoice_dues?: boolean;
+    /** الأسعارُ المتّفق عليها — مفتاحٌ يغيب ما لم تُشغَّل السياسةُ ولمن لا يملك فعلَها */
+    agreements?: PriceAgreement[];
     returns?: BoutiqueReturnsPart | null;
     statement: {
         /** أتُصدَر على شهرٍ ما زال يبيع؟ — خبرٌ من الخادم لا حسبةٌ في المتصفّح */
@@ -105,7 +108,7 @@ interface Props {
  */
 export default function BoutiqueShow() {
     // غيابُ المفتاح يعني «كما كان»: الحارسُ الخادمُ وهو لا يُرسل الكشفَ أصلًا لمن لا يقرؤه
-    const { boutique, statement, canSeeMoney = true, canSeeMovements = false, canIssue = true, canPay = true, canAttach = true, period, periods, settlement, history, products, catalog, q, ledger, holds, returns, context, boutiqueOptions, canSeeSales, invoice_dues = false } =
+    const { boutique, statement, canSeeMoney = true, canSeeMovements = false, canIssue = true, canPay = true, canAttach = true, period, periods, settlement, history, products, catalog, q, ledger, holds, returns, context, boutiqueOptions, canSeeSales, invoice_dues = false, agreements } =
         usePage<PageProps<Props>>().props;
     const [picking, setPicking] = useState(false);
     const t = useTranslate();
@@ -302,6 +305,8 @@ export default function BoutiqueShow() {
             )}
 
             {/* وكلُّ حركةٍ بينه وبين المتجر بمستندها وقيدها — لمن يقرأ المال */}
+            {agreements && <AgreementsPanel boutiqueId={boutique.id} agreements={agreements} products={products} currency={currency} />}
+
             {canSeeMoney && canSeeMovements && statement && <MovementsPanel boutiqueId={boutique.id} period={period} currency={currency} />}
 
             {/*

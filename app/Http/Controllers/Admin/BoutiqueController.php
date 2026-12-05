@@ -6,6 +6,7 @@ use App\Exceptions\SettlementRefused;
 use App\Http\Controllers\Controller;
 use App\Models\Boutique;
 use App\Models\BoutiqueInvoiceLine;
+use App\Models\BoutiquePriceAgreement;
 use App\Models\BoutiqueReturn;
 use App\Models\BoutiqueSettlement;
 use App\Models\BoutiqueSheetHold;
@@ -194,6 +195,8 @@ class BoutiqueController extends Controller
             ...(BoutiqueMovements::writesCash((int) $boutique->business_id)
                 ? ['canSeeMovements' => $seesMoney && (bool) $user?->may(\App\Support\Permissions::BOUTIQUE_MOVEMENTS_VIEW)] : []),
             'canIssue' => BoutiqueAccess::issue($user),
+            // والأسعارُ المتّفق عليها: لا مفتاحَ في الصفحة والسياسةُ مطفأة ولا لمن لا يملك فعلَها — كما في main
+            ...($this->mayAgree((int) $business->id) ? ['agreements' => $this->agreementsOf((int) $business->id, (int) $boutique->id)] : []),
             'canPay' => BoutiqueAccess::pay($user),
             // والربطُ والنزعُ فعلُهما — يُردّ على الخادم لمن لم يُمنحه (`attach`)
             'canAttach' => BoutiqueAccess::products($user),
@@ -335,7 +338,8 @@ class BoutiqueController extends Controller
         $boutique = $this->find($id);
         $data = $request->validate([
             'product_id' => ['required', 'integer'],
-            'variant_id' => ['nullable', 'integer'],
+            // مقاسُ هذا الصنف وحده — لا مقاسُ صنفٍ آخر ولا متجرٍ آخر
+            'variant_id' => ['nullable', 'integer', \Illuminate\Validation\Rule::exists('product_variants', 'id')->where('product_id', (int) $request->input('product_id'))],
             'price' => ['required', 'numeric', 'gt:0', 'max:1000000'],
             'starts_on' => ['required', 'date_format:Y-m-d'],
             'ends_on' => ['nullable', 'date_format:Y-m-d'],
@@ -839,6 +843,45 @@ class BoutiqueController extends Controller
      *
      * @return list<array<string, mixed>>
      */
+    /** يُرسم قسمُ الأسعار المتّفق عليها؟ — بشرط بابِ كتابتها نفسِه: السياسةُ مشغّلة، وفعلُها، وإذنُ الإصدار */
+    private function mayAgree(int $businessId): bool
+    {
+        $user = auth()->user();
+
+        return BoutiquePolicy::on($businessId) && $user !== null
+            && $user->may(\App\Support\Permissions::BOUTIQUE_AGREEMENTS) && BoutiqueAccess::issue($user);
+    }
+
+    /**
+     * سطورُ الاتّفاق لهذا البوتيك — الأحدثُ سريانًا أوّلًا، بحالها اليوم. تاريخٌ يُقرأ ولا يُعدَّل.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function agreementsOf(int $businessId, int $boutiqueId): array
+    {
+        $today = now()->toDateString();
+
+        return BoutiquePriceAgreement::where('business_id', $businessId)->where('boutique_id', $boutiqueId)
+            ->orderByDesc('starts_on')->orderByDesc('id')->limit(200)->get()
+            ->map(function (BoutiquePriceAgreement $a) use ($businessId, $today) {
+                $from = $a->starts_on->toDateString();
+                $to = $a->ends_on?->toDateString();
+
+                return [
+                    'id' => $a->id,
+                    'product' => Product::withTrashed()->where('business_id', $businessId)->whereKey($a->product_id)->value('name'),
+                    'variant' => $a->variant_id ? \App\Models\ProductVariant::where('product_id', $a->product_id)->whereKey($a->variant_id)->value('name') : null,
+                    'price' => (float) $a->price,
+                    'starts_on' => $from,
+                    'ends_on' => $to,
+                    'reference' => $a->reference,
+                    'by' => $a->created_by ? \App\Models\User::where('business_id', $businessId)->whereKey($a->created_by)->value('name') : null,
+                    'at' => $a->created_at?->format('Y-m-d H:i'),
+                    'state' => $from > $today ? 'upcoming' : ($to !== null && $to < $today ? 'ended' : 'active'),
+                ];
+            })->all();
+    }
+
     private function attached(int $businessId, int $boutiqueId): array
     {
         return Product::where('business_id', $businessId)

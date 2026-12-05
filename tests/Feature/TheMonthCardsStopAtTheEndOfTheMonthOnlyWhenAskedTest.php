@@ -5,18 +5,18 @@ namespace Tests\Feature;
 use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Currency;
-use App\Models\Setting;
 use App\Models\User;
 use App\Support\Demo;
 use App\Support\Ledger;
 use App\Support\ReportingPeriod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /** بطاقات «هذا الشهر» بحدٍّ أعلى — بمفتاح `period_cards_bounded` (مطفأ افتراضًا). */
 class TheMonthCardsStopAtTheEndOfTheMonthOnlyWhenAskedTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, TurnsAccountingPoliciesOn;
 
     private Business $shop;
 
@@ -34,7 +34,7 @@ class TheMonthCardsStopAtTheEndOfTheMonthOnlyWhenAskedTest extends TestCase
 
     private function key(): void
     {
-        Setting::create(['business_id' => $this->shop->id, 'key' => 'period_cards_bounded', 'value' => '1']);
+        $this->policyOn($this->shop->id, 'period_cards_bounded');
     }
 
     public function test_without_the_key_a_quick_period_has_no_upper_bound(): void
@@ -42,6 +42,15 @@ class TheMonthCardsStopAtTheEndOfTheMonthOnlyWhenAskedTest extends TestCase
         foreach (['today', 'week', 'month', 'year'] as $r) {
             $this->assertNull(ReportingPeriod::preset($r)->end, $r);
         }
+    }
+
+    public function test_as_shipped_the_policy_is_unavailable_so_a_row_or_the_old_raw_key_changes_nothing(): void
+    {
+        \App\Support\AccountingPolicies::fake(null);
+        foreach (['period_cards_bounded' => '1', \App\Support\AccountingPolicies::PREFIX.'period_cards_bounded' => now()->startOfSecond()->format('Y-m-d\TH:i:sP')] as $key => $value) {
+            \Illuminate\Support\Facades\DB::table('settings')->insert(['business_id' => $this->shop->id, 'key' => $key, 'value' => $value, 'created_at' => now(), 'updated_at' => now()]);
+        }
+        $this->assertNull(ReportingPeriod::preset('month')->end);
     }
 
     public function test_with_the_key_each_quick_period_ends_where_the_next_begins(): void
@@ -67,7 +76,13 @@ class TheMonthCardsStopAtTheEndOfTheMonthOnlyWhenAskedTest extends TestCase
     public function test_another_shops_key_does_not_bound_this_shop(): void
     {
         $other = Business::create(['name' => 'آخر', 'type' => 'عام', 'status' => 'نشط']);
-        Setting::create(['business_id' => $other->id, 'key' => 'period_cards_bounded', 'value' => '1']);
+        $this->policyOn($other->id, 'period_cards_bounded');
         $this->assertNull(ReportingPeriod::preset('month')->end);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownTurnsAccountingPoliciesOn();
+        parent::tearDown();
     }
 }

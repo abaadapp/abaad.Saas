@@ -12216,5 +12216,7 @@
     "الأصول": "Assets",
     "الخصوم": "Liabilities",
     "حقوق الملكية": "Equity",
-    "نتيجة الفترة (الإيرادات − المصروفات)": "Period result (revenue − expenses)"
+    "نتيجة الفترة (الإيرادات − المصروفات)": "Period result (revenue − expenses)",
+    "أزرار الفترة السريعة تقف عند نهاية الفترة": "Quick period buttons stop at the end of their period",
+    "من يوم التشغيل تقف أزرارُ الفترة السريعة (اليوم، الأسبوع، الشهر، السنة) في التقارير والبطاقات عند نهاية فترتها: فلا يدخل «هذا الشهر» ما قُيّد بتاريخٍ مستقبليّ (إيجارُ يناير أُدخل في ديسمبر)، وكان يدخله لأنّ الزرّ بلا نهاية. أمّا «الكل» والفترةُ المخصّصة بتواريخ فكما كانتا. عرضٌ فقط: لا يتغيّر قيدٌ ولا رصيدٌ، وتتغيّر الأرقامُ المعروضة في البطاقات لمتجرٍ له قيودٌ بتاريخٍ مستقبليّ. لا أثر على عمليّة.": "From the day it is turned on, the quick period buttons (today, this week, this month, this year) in reports and cards stop at the end of their period: \"this month\" no longer includes what was dated in the future (January's rent entered in December), which it did because the button had no end. \"All\" and a custom date range are unchanged. Display only: no entry or balance changes, only the figures shown on the cards for a shop that has entries dated in the future. It has no effect on any operation."
 }

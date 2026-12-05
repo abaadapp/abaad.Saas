@@ -111,13 +111,13 @@ final class ReportingPeriod
         return new self($range, true, Demo::rangeStart($range), self::boundedEnd($range), ['range' => $range]);
     }
 
-    /** مفتاح «بطاقات الفترة لها حدٌّ أعلى» — مطفأ افتراضًا (بلا حدٍّ كما كان) */
+    /** سياسةُ «بطاقات الفترة لها حدٌّ أعلى» في سجلّ السياسات — مطفأة وغيرُ متاحة (بلا حدٍّ كما كان) */
     public const CARDS_BOUNDED_KEY = 'period_cards_bounded';
 
     /**
-     * نهايةُ الزرّ السريع (مستثناة): بدايةُ اليوم/الأسبوع/الشهر/السنة التالية — فقط لمتجرٍ فعّل المفتاح.
+     * نهايةُ الزرّ السريع (مستثناة): بدايةُ اليوم/الأسبوع/الشهر/السنة التالية — فقط لمتجرٍ شغّل السياسة.
      *
-     * بلا المفتاح لا نهاية، فيدخل «هذا الشهر» ما قُيّد بتاريخٍ مستقبليّ (إيجارُ يناير أُدخل في ديسمبر).
+     * بلا السياسة لا نهاية، فيدخل «هذا الشهر» ما قُيّد بتاريخٍ مستقبليّ (إيجارُ يناير أُدخل في ديسمبر).
      */
     private static function boundedEnd(string $range): ?Carbon
     {
@@ -131,7 +131,7 @@ final class ReportingPeriod
             return null;
         }
 
-        if (! $bid || \App\Models\Setting::where('business_id', $bid)->where('key', self::CARDS_BOUNDED_KEY)->value('value') !== '1') {
+        if (! $bid || ! AccountingPolicies::on((int) $bid, self::CARDS_BOUNDED_KEY)) {
             return null;
         }
 

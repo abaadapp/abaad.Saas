@@ -253,6 +253,14 @@ describe('مبيعات البوتيك وفواتيره', () => {
         return screen.findByTestId('boutique-invoice');
     };
 
+    it('بندٌ سُعّر باتفاق يذكر مرجعه، وما بيع بالقاعدة القائمة لا يذكر شيئًا', async () => {
+        const data = invoice();
+        data.lines[1] = { ...data.lines[1], boutique: { name: 'بوتيك لمى', rate: 20, commission: 1, net: 4, settlement: null, settle_state: 'pending', agreement: { reference: 'اتفاق 7', price: 4, starts_on: '2027-02-01', ends_on: null } } };
+        const box = await openInvoice(data);
+        expect(within(box).getAllByTestId('line-agreement')).toHaveLength(1);
+        expect(within(box).getByTestId('line-agreement').textContent).toContain('اتفاق 7');
+    });
+
     it('تفاصيلُ الفاتورة: بنودُها كلُّها، ونصيبُ كلّ جهةٍ يجمع إلى مجموع البنود', async () => {
         const box = await openInvoice(invoice());
         expect(calls).toContain('/admin.boutiques.sales.order/11');

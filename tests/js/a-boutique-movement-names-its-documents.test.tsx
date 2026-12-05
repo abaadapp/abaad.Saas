@@ -70,6 +70,11 @@ const open = async (body?: MovementsPage) => {
 };
 
 describe('حركات البوتيك', () => {
+    it('تقول إنّ صفوف المال تدخل «الداخل والخارج» وإنّ القيود لا تتغيّر', async () => {
+        await open();
+        expect(await screen.findByTestId('boutique-register-cash-note')).toHaveTextContent('تدخل «الداخل والخارج» وملخّص المالية من يوم التشغيل؛ القيود لا تتغيّر');
+    });
+
     it('المستحقُّ بفاتورته وأثره ورصيده، ويقول إنّه يُقيَّد مع ورقته', async () => {
         await open();
         const line = (await screen.findByText(KIND.recorded)).closest('tr')!;

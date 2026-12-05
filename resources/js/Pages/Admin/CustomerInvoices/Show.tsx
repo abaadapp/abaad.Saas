@@ -8,7 +8,7 @@ import DocumentPanel, { DocumentAside } from '@/Components/DocumentPanel';
 import SmartLink from '@/Components/SmartLink';
 import PaidLinkCollectionCard, { OrderLinks, type PaidCollection } from '@/Components/PaidLinkCollection';
 import PaymentLinksCard, { invoiceLinkView, InvoicePaymentLink, PaymentLinkRetry, type PaymentLinkFailure, type PaymentLinksPanel } from '@/Components/PaymentLinks';
-import { type BoutiqueShare, BoutiqueSharesCard } from './partials/BoutiqueLine';
+import { BoutiquePiecesHint, type BoutiquePiecesPreview, type BoutiqueShare, BoutiqueSharesCard } from './partials/BoutiqueLine';
 import PreparationPanel, { type PreparationPanelData } from './partials/PreparationPanel';
 import InvoiceLoyaltyPanel, { type InvoiceLoyaltyData } from './partials/InvoiceLoyaltyPanel';
 import InvoiceRevisions, { type InvoiceRevision } from './partials/InvoiceRevisions';
@@ -244,7 +244,7 @@ interface PieceBack {
 
 /** فاتورةُ عميل — بنودُها وتحصيلاتُها وما بقي منها */
 export default function CustomerInvoiceShow() {
-    const { invoice, may, bank_accounts, methods, bank_methods, paper, paymentLinks, paymentLinkFailure, preparation, loyalty, collection, mayOpenReceipts, boutiquePieces = [], boutiqueShares = [], boutiqueWaiting = [], mayEdit, revisions, corrections, context, flash } =
+    const { invoice, may, bank_accounts, methods, bank_methods, paper, paymentLinks, paymentLinkFailure, preparation, loyalty, collection, mayOpenReceipts, boutiquePieces = [], boutiqueShares = [], boutiqueWaiting = [], mayEdit, revisions, corrections, boutiquePiecesPreview = null, boutiqueWaitingNeeds = null, context, flash } =
         usePage<
             PageProps<{
                 invoice: Invoice;
@@ -280,6 +280,10 @@ export default function CustomerInvoiceShow() {
                 revisions?: InvoiceRevision[] | null;
                 /** طلباتُ التصحيح الماليّ عليها — لمقدّمها ولمن يعتمد ولمن يقرأ السجلّ */
                 corrections?: CorrectionRequest[];
+                /** مسوّدةٌ: ما ستكتبه لقطعها وما سيرفضه إصدارُها — بالحاسبة نفسِها، بلا مبلغٍ لمن لا يقرأ مالَ البوتيكات */
+                boutiquePiecesPreview?: BoutiquePiecesPreview | null;
+                /** قطعٌ تنتظر حالَها وتنقصه صلاحيةٌ: كم، وأيُّ صلاحية — بلا مال */
+                boutiqueWaitingNeeds?: { count: number; missing: string[] } | null;
             }>
         >().props;
     const t = useTranslate();
@@ -401,6 +405,13 @@ export default function CustomerInvoiceShow() {
             {(issue.errors as Record<string, string | undefined>).invoice && (
                 <Card role="alert" data-testid="issue-refused" className="mb-4 border-[#fecaca] bg-[#fef2f2] p-3 text-[13px] text-[#b91c1c]">
                     {(issue.errors as Record<string, string | undefined>).invoice}
+                </Card>
+            )}
+
+            {/* وقطعُ البوتيك في باقات المسودّة وما سيرفضه إصدارُها — قبل الضغط، والإصدارُ يعيد السؤال في الخادم */}
+            {invoice.status === 'مسودة' && boutiquePiecesPreview && (
+                <Card className="mb-4 p-3" data-testid="draft-pieces-preview">
+                    <BoutiquePiecesHint preview={boutiquePiecesPreview} />
                 </Card>
             )}
 
@@ -643,6 +654,17 @@ export default function CustomerInvoiceShow() {
                     {/* ونصيبُ البوتيكات في بنودها — لمن يقرأ مالَها، ولا يُطبع */}
                     <BoutiqueSharesCard shares={boutiqueShares} currency={context!.currency} />
                     <WaitingPiecesCard invoiceId={invoice.id} pieces={boutiqueWaiting} />
+                    {boutiqueWaitingNeeds && (
+                        <Card className="p-4 text-[13px]" data-testid="boutique-waiting-needs">
+                            <h3 className="mb-1 text-[13px] font-bold">{t('قطع بوتيك لم يُتحقق منها')}</h3>
+                            <p className="text-[12px] leading-5 text-[#6b7280]">
+                                {t('في هذه الفاتورة :n قطعة بوتيك تنتظر أن يُقال حالها. لتسجيل حالها تحتاج صلاحيتي «إصدار إشعار دائن» و«مال البوتيك من فواتير العملاء» معًا، وتنقصك: :missing. اطلبها من صاحب النشاط.', {
+                                    n: String(boutiqueWaitingNeeds.count), missing: boutiqueWaitingNeeds.missing.map((x) => `«${x}»`).join('، '),
+                                })}
+                            </p>
+                        </Card>
+                    )}
+
                     {(invoice.debit_notes ?? []).length > 0 && (
                         <Card className="p-4" data-testid="invoice-debit-notes">
                             <h3 className="mb-2 text-[13px] font-bold">{t('إشعارات مدينة')}</h3>

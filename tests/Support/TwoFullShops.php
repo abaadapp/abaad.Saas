@@ -123,6 +123,7 @@ trait TwoFullShops
                     'customer_invoice_item_id' => $this->row('customer_invoice_items', ['customer_invoice_id' => $invoice, 'description' => "بند {$tag}", 'quantity' => 1, 'unit_price' => 5]),
                 ]),
             ]),
+            'boutique_price_agreement' => $this->row('boutique_price_agreements', ['business_id' => $bid, 'boutique_id' => $boutique, 'product_id' => $product, 'price' => 5, 'starts_on' => '2027-01-01', 'reference' => "اتفاق {$tag}"]),
             // نوعُ الجزء في مسار «منتجات البوتيك» — كلمةٌ في الرابط لا صفّ
             'part_kind' => 'included',
             'season' => $season,

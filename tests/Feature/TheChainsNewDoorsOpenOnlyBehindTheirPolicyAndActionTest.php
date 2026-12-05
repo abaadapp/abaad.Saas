@@ -46,6 +46,7 @@ class TheChainsNewDoorsOpenOnlyBehindTheirPolicyAndActionTest extends TestCase
         'admin.boutiques.holds.review' => ['POST', Permissions::BOUTIQUE_HOLDS, BoutiqueSwitches::INVOICE_DUES],
         'admin.customerInvoices.boutiquePieces' => ['POST', Permissions::BOUTIQUE_INVOICE_MONEY, BoutiqueSwitches::INVOICE_PIECES],
         'admin.boutiques.agreements.store' => ['POST', Permissions::BOUTIQUE_AGREEMENTS, BoutiqueSwitches::AGREED_PRICE],
+        'admin.boutiques.agreements.end' => ['POST', Permissions::BOUTIQUE_AGREEMENTS, BoutiqueSwitches::AGREED_PRICE],
     ];
 
     private Business $shop;
@@ -60,6 +61,8 @@ class TheChainsNewDoorsOpenOnlyBehindTheirPolicyAndActionTest extends TestCase
     private int $hold = 1;
 
     private int $invoice = 1;
+
+    private int $agreement = 1;
 
     protected function setUp(): void
     {
@@ -101,6 +104,7 @@ class TheChainsNewDoorsOpenOnlyBehindTheirPolicyAndActionTest extends TestCase
             'admin.boutiques.sales.invoice' => ['invoice' => $this->invoice],
             'admin.boutiques.holds.pay', 'admin.boutiques.holds.release', 'admin.boutiques.holds.review' => ['id' => $this->boutique->id, 'hold' => $this->hold],
             'admin.customerInvoices.boutiquePieces' => ['id' => $this->invoice],
+            'admin.boutiques.agreements.end' => ['id' => $this->boutique->id, 'agreement' => $this->agreement],
             default => ['id' => $this->boutique->id],
         };
         $url = route($name, $params);
@@ -174,6 +178,11 @@ class TheChainsNewDoorsOpenOnlyBehindTheirPolicyAndActionTest extends TestCase
         $this->hold = (int) \Illuminate\Support\Facades\DB::table('boutique_sheet_holds')->insertGetId([
             'business_id' => $this->shop->id, 'boutique_id' => $this->boutique->id, 'boutique_settlement_id' => $sheet, 'customer_invoice_id' => $invoice->id,
             'boutique_invoice_line_id' => $line, 'amount' => 8, 'why' => 'أُلغي التحصيل', 'live_key' => 'door-hold', 'opened_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->agreement = (int) \Illuminate\Support\Facades\DB::table('boutique_price_agreements')->insertGetId([
+            'business_id' => $this->shop->id, 'boutique_id' => $this->boutique->id, 'product_id' => $ring->id, 'price' => 8, 'starts_on' => now()->toDateString(),
+            'reference' => 'د', 'created_at' => now(), 'updated_at' => now(),
         ]);
 
         foreach (self::CHAIN as $name => [, $action]) {

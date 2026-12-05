@@ -113,6 +113,7 @@ class TenantTables
         'boutique_returns', 'boutique_return_recoveries',
         // والسعرُ المتّفق عليه مع البوتيك — بند اتّفاقه (`BoutiquePolicy`)
         'boutique_price_agreements',
+        'boutique_price_agreement_endings',
         /*
          * ونيّاتُ الدفع بعد الطلبات: كلُّ نيّةٍ نجحت تشير إلى طلبها.
          *

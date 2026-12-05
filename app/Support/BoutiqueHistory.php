@@ -97,6 +97,8 @@ final class BoutiqueHistory
             ],
             // سعرٌ متّفقٌ عليه لصنفٍ بتاريخه ومرجعه — يحكم ما استُحقّ له بعده (`boutique_price_agreements`)
             'boutique_price_agreements' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n سعرًا متّفقًا عليه', ['n' => $n])],
+            // إنهاءُ سعرٍ متّفقٍ عليه — سطرٌ يُضاف (`boutique_price_agreement_endings`)
+            'boutique_price_agreement_endings' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n إنهاءً لسعر متّفقٍ عليه', ['n' => $n])],
             // أثرُ تصحيحِ فاتورةٍ حصّةُ هذا البوتيكِ فيه (`order_edits.boutique_share`)
             'order_edits' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n أثر تصحيح فاتورة بحصّته', ['n' => $n])],
             // قيدٌ في الدفتر مصدرُه البوتيكُ نفسُه

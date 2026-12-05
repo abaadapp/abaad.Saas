@@ -375,7 +375,7 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
     /** مالُ فواتير العملاء وما عُلّق من الأوراق (#271) — يُعدّ وتُحرس نماذجُه، ويُحرس رفضُها في اختبارٍ يُنشئ صفوفَها */
     private const INVOICE_MODELS = [
         BoutiqueInvoiceLine::class, BoutiqueInvoiceReturn::class, BoutiqueSheetHold::class, BoutiqueSheetPayment::class,
-        BoutiquePriceAgreement::class,
+        BoutiquePriceAgreement::class, \App\Models\BoutiquePriceAgreementEnding::class,
     ];
 
     /** وما رُدّ قبل الورقة ليُخصم منها (#304) */
@@ -427,7 +427,7 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
     /** والحذفُ الجماعيّ يتخطّى حدثَ النموذج — فلا يُكتب في الكود لجدولٍ من مال البوتيك */
     public function test_no_code_deletes_boutique_money_in_bulk(): void
     {
-        $models = 'BoutiqueSettlement|BoutiqueComponentDue|BoutiqueCreditOffset|BoutiqueReturn|BoutiqueReturnRecovery|BoutiqueInvoiceLine|BoutiqueInvoiceReturn|BoutiqueSheetHold|BoutiqueSheetPayment|BoutiquePriceAgreement';
+        $models = 'BoutiqueSettlement|BoutiqueComponentDue|BoutiqueCreditOffset|BoutiqueReturn|BoutiqueReturnRecovery|BoutiqueInvoiceLine|BoutiqueInvoiceReturn|BoutiqueSheetHold|BoutiqueSheetPayment|BoutiquePriceAgreement|BoutiquePriceAgreementEnding';
         $bulk = '/(('.$models.')::(?:where|whereIn|whereKey|query)\b[^;]*->delete\(\)|DB::table\(\s*[\'"]boutique_[a-z_]+[\'"]\s*\)[^;]*->delete\(\))/s';
         $found = [];
         foreach (File::allFiles(app_path()) as $file) {

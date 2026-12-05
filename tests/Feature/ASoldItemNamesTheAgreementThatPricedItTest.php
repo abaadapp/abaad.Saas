@@ -151,7 +151,7 @@ class ASoldItemNamesTheAgreementThatPricedItTest extends TestCase
         $item = OrderItem::firstOrFail();
         $item->forceFill(['boutique_price_agreement_id' => $theirs->id])->save();
         $data = BoutiqueSales::invoice((int) $this->shop->id, (int) $item->order_id);
-        $this->assertNull($data['lines'][0]['boutique']['agreement']);
+        $this->assertArrayNotHasKey('agreement', $data['lines'][0]['boutique']);
     }
 
     public function test_the_invoice_dialog_data_carries_the_reference_for_the_audit(): void

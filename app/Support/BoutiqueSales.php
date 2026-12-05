@@ -1203,8 +1203,8 @@ final class BoutiqueSales
                     'settlement' => $sheet?->number,
                     'settle_state' => $sheet === null ? self::PENDING
                         : ($sheet->expense?->status === Expense::PAID ? self::PAID : self::ISSUED),
-                    'agreement' => $agreements->get($item->boutique_price_agreement_id),
-                ];
+                    // ولا مفتاحَ لبندٍ بيع بالقاعدة القائمة: النافذةُ كما في main
+                ] + ($agreements->has($item->boutique_price_agreement_id) ? ['agreement' => $agreements->get($item->boutique_price_agreement_id)] : []);
             }
 
             $live = $pieces->whereIn('kind', [BoutiqueComponentDue::DUE, BoutiqueComponentDue::REVERSAL]);
@@ -1471,8 +1471,7 @@ final class BoutiqueSales
                     'net' => self::money($void ? 0 : $left($l, 'net')),
                     'settlement' => $l->settlement?->number,
                     'settle_state' => BoutiqueInvoiceDues::state($l),
-                    'agreement' => $agreements->get($l->price_agreement_id),
-                ],
+                ] + ($agreements->has($l->price_agreement_id) ? ['agreement' => $agreements->get($l->price_agreement_id)] : []),
                 // وقطعُ البوتيكات داخل باقته — كما تقولها نافذةُ الطلب، بما بقي بعد ما عاد منها
                 'pieces' => $pieces->map(fn (BoutiqueInvoiceLine $p) => [
                     'boutique' => (string) $p->boutique_name,

@@ -164,6 +164,10 @@
                 "amount": 250.0,
                 "credited": null,
                 "pay_state": "مدفوع جزئيًا",
+                "pay": {
+                    "state": "مدفوع جزئيًا",
+                    "label": "مدفوع جزئيًا"
+                },
                 "cover": {
                     "id": "#",
                     "number": "CINV-000001"

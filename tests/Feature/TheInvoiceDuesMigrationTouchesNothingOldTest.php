@@ -184,7 +184,8 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
 
         $this->undo();
         // وسببُ الإشعار (`basis`) يبقى: هو لهجرة main (#202)، لا لهذه
-        $this->assertSame([false, false, false, true, false, false], $this->standing());
+        // `items` يبقى بعد النزول: ملكُ #195 الذي صار في الشجرة
+        $this->assertSame([false, false, true, true, false, false], $this->standing());
         $before = $this->money();
         $old = DB::table('boutique_returns')->find($note);
         $this->assertSame([77, 2], [(int) $old->order_id, (int) $old->quantity]);
@@ -252,7 +253,8 @@ class TheInvoiceDuesMigrationTouchesNothingOldTest extends TestCase
         $basis = DB::table('customer_credit_notes')->pluck('basis', 'id')->all();
         DB::table('boutique_invoice_lines')->delete();
         $this->undo();
-        $this->assertFalse(Schema::hasColumn('customer_credit_notes', 'items'));
+        // وبنودُ الإشعار ملكُ #195 الآن: لا تُسقطها هجرتُنا
+        $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'items'));
         $this->assertTrue(Schema::hasColumn('customer_credit_notes', 'basis'));
         $this->assertSame($basis, DB::table('customer_credit_notes')->pluck('basis', 'id')->all(), 'تغيّر سببُ إشعارٍ قديم');
         $this->redo();

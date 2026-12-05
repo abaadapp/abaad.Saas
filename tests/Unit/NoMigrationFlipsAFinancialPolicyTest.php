@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Support\AccountingPolicies;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -20,9 +21,19 @@ class NoMigrationFlipsAFinancialPolicyTest extends TestCase
     /** هجرات قائمة مستثناة بالاسم، وكلُّ إضافةٍ هنا تحتاج موافقةَ المالك وسببًا مكتوبًا. */
     private const FROZEN_ALLOWLIST = [];
 
-    private const PROTECTED_KEYS = 'vat_enabled|vat_rate|vat_number|tax_mode|tax_rate|vat_filed_through|books_closed_through|payroll_deduction_treatment|payroll_auto_draft|payroll_proration|employee_advances_enabled'
+    /**
+     * كلُّ مفتاحٍ في سجلّ السياسات المحاسبيّة محميّ بحكم وجوده فيه — فلا تُضاف سياسةٌ إلى السجلّ
+     * ثمّ تُنسى هنا. وما تخزّنه السياساتُ نفسُه (`accounting_policy.*` وإيقافُ المنصّة) محميٌّ كذلك.
+     */
+    private const OTHER_PROTECTED_KEYS = 'vat_enabled|vat_rate|vat_number|tax_mode|tax_rate|vat_filed_through|books_closed_through'
         .'|boutique_components_enabled|loyalty_[a-z_]+|invoice_stock[a-z_]*'
+        .'|accounting_policy(?:_kill)?\.[a-z_]+'
         .'|(?:accounting|payroll|pnl|vat|inventory|boutique|credit|statements|paymob|opening|pos|receivables|stocktake|expense|asset|tax)\.[a-z_.]+';
+
+    public static function protectedKeys(): string
+    {
+        return implode('|', array_map('preg_quote', array_keys(AccountingPolicies::REGISTRY))).'|'.self::OTHER_PROTECTED_KEYS;
+    }
 
     public static function touchesAProtectedKey(string $code): bool
     {
@@ -32,7 +43,7 @@ class NoMigrationFlipsAFinancialPolicyTest extends TestCase
         );
 
         return $touchesSettings
-            && (bool) preg_match('/[\'"](?:'.self::PROTECTED_KEYS.')[\'"]/', $code);
+            && (bool) preg_match('/[\'"](?:'.self::protectedKeys().')[\'"]/', $code);
     }
 
     public function test_no_migration_writes_a_protected_finance_key(): void
@@ -58,6 +69,11 @@ class NoMigrationFlipsAFinancialPolicyTest extends TestCase
             "DB::statement(\"update settings set value = '1' where key = 'books_closed_through'\");",
             "DB::table('settings')->insert(['key' => 'accounting.advances', 'value' => 'on']);",
             "DB::table('settings')->insert(['key' => 'loyalty_redeem_points', 'value' => '5']);",
+            // مفاتيحُ السجلّ وصفوفُه: كانت الرواتبُ مفاتيحَ خامًا خارجه
+            "DB::table('settings')->insert(['key' => 'payroll_part_payment', 'value' => '1']);",
+            "Setting::where('key', 'payroll_deduction_treatment')->update(['value' => 'by_type']);",
+            "DB::table('settings')->insert(['key' => 'accounting_policy.payroll_auto_draft', 'value' => '2026-12-01T00:00:00+00:00']);",
+            "DB::table('settings')->where('key', 'accounting_policy_kill.employee_advances_enabled')->update(['value' => '1']);",
         ];
         foreach ($bad as $code) {
             $this->assertTrue(self::touchesAProtectedKey($code), 'must be caught: '.$code);

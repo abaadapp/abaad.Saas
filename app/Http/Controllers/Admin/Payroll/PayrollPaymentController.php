@@ -3,12 +3,13 @@
 namespace App\Http\Controllers\Admin\Payroll;
 
 use App\Http\Controllers\Controller;
+use App\Models\Business;
 use App\Models\PayrollLine;
 use App\Models\PayrollPayment;
 use App\Models\PayrollRun;
-use App\Models\Setting;
 use App\Support\Demo;
 use App\Support\Ledger;
+use App\Support\PayrollSwitches;
 use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -65,7 +66,7 @@ class PayrollPaymentController extends Controller
             'due' => round($runs->where('status', 'معتمدة')->sum(fn ($r) => PayrollRunController::unpaidNet($r)), 3),
             'today' => now()->format('Y-m-d'),
             'canPay' => (bool) auth()->user()?->may(Permissions::PAYROLL_PAY),
-            'partialOn' => Setting::where('business_id', $bid)->where('key', 'payroll_part_payment')->value('value') === '1',
+            'partialOn' => PayrollSwitches::on($bid, PayrollSwitches::PART_PAYMENT),
         ]);
     }
 
@@ -89,14 +90,10 @@ class PayrollPaymentController extends Controller
             'lines.*' => ['integer'],
             'paid_at' => ['required', 'date'],
             'from' => ['required', Rule::in(['cash', 'bank'])],
-            // مبلغٌ لكلّ سطر (معرّفُه مفتاح) — يُقرأ بمفتاح `payroll_part_payment` فقط، وغيابُه = المتبقّي كلُّه
+            // مبلغٌ لكلّ سطر (معرّفُه مفتاح) — يُقرأ بسياسة `payroll_part_payment` فقط، وغيابُه = المتبقّي كلُّه
             'amounts' => ['nullable', 'array'],
             'amounts.*' => ['nullable', 'numeric', 'gt:0'],
         ]);
-        $amounts = Setting::where('business_id', $bid)->where('key', 'payroll_part_payment')->value('value') === '1'
-            ? array_filter($data['amounts'] ?? [], fn ($v) => $v !== null && $v !== '')
-            : [];
-
         $lines = PayrollLine::where('payroll_run_id', $run->id)
             ->whereIn('id', $data['lines'])->where('paid', false)->get();
 
@@ -131,7 +128,7 @@ class PayrollPaymentController extends Controller
              *
              * فصارت المعاملةُ تردّ ما وقع فعلًا، ويُقال منه لا من نيّة ما قبله.
              */
-            $done = DB::transaction(function () use ($bid, $run, $lines, $data, $method, $amounts) {
+            $done = DB::transaction(function () use ($bid, $run, $lines, $data, $method) {
                 /*
                  * والسطور تُقرأ ثانيةً تحت قفل — لا من مجموعةٍ قُرئت قبلها.
                  *
@@ -149,7 +146,13 @@ class PayrollPaymentController extends Controller
                     return ['count' => 0, 'total' => 0.0];
                 }
 
-                // ما يُصرف لكلّ سطر: المبلغُ المطلوب (بمفتاح الصرف الجزئيّ) أو المتبقّي كلُّه — ولا يتجاوز المتبقّي
+                // سياسةُ الصرف الجزئيّ تُقرأ مرّةً هنا، بعد قفل السطور وقفل المتجر — لا قبلهما
+                Business::whereKey($bid)->lockForUpdate()->first();
+                $amounts = PayrollSwitches::on($bid, PayrollSwitches::PART_PAYMENT)
+                    ? array_filter($data['amounts'] ?? [], fn ($v) => $v !== null && $v !== '')
+                    : [];
+
+                // ما يُصرف لكلّ سطر: المبلغُ المطلوب (بسياسة الصرف الجزئيّ) أو المتبقّي كلُّه — ولا يتجاوز المتبقّي
                 $pay = [];
                 foreach ($ready as $l) {
                     $remaining = $l->remaining();

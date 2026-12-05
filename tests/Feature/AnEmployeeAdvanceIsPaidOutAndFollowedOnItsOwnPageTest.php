@@ -5,16 +5,16 @@ namespace Tests\Feature;
 use App\Models\Branch;
 use App\Models\Business;
 use App\Models\EmployeeAdvance;
-use App\Models\Setting;
 use App\Models\User;
 use App\Support\Ledger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /** صفحة السلف: لا صرف قبل المفتاح، وصرفٌ بقيد صحيح بعده، وأرصدةٌ تُقرأ منها (قرار 4). */
 class AnEmployeeAdvanceIsPaidOutAndFollowedOnItsOwnPageTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, TurnsAccountingPoliciesOn;
 
     private Business $business;
 
@@ -42,8 +42,8 @@ class AnEmployeeAdvanceIsPaidOutAndFollowedOnItsOwnPageTest extends TestCase
 
     private function turnOn(): void
     {
-        foreach (['payroll_deduction_treatment' => 'by_type', 'employee_advances_enabled' => '1'] as $k => $v) {
-            Setting::create(['business_id' => $this->business->id, 'key' => $k, 'value' => $v]);
+        foreach (['payroll_deduction_treatment', 'employee_advances_enabled'] as $key) {
+            $this->policyOn($this->business->id, $key);
         }
     }
 
@@ -56,7 +56,7 @@ class AnEmployeeAdvanceIsPaidOutAndFollowedOnItsOwnPageTest extends TestCase
 
     public function test_one_key_without_the_other_is_still_refused(): void
     {
-        Setting::create(['business_id' => $this->business->id, 'key' => 'employee_advances_enabled', 'value' => '1']);
+        $this->policyOn($this->business->id, 'employee_advances_enabled');
         $this->grant()->assertSessionHas('toast.type', 'danger');
         $this->assertSame(0, EmployeeAdvance::count());
     }
@@ -100,5 +100,11 @@ class AnEmployeeAdvanceIsPaidOutAndFollowedOnItsOwnPageTest extends TestCase
         $this->post(route('admin.payroll.advances.store'), ['user_id' => $x->id, 'amount' => 10, 'granted_on' => now()->toDateString()])
             ->assertSessionHasErrors('user_id');
         $this->assertSame(0, EmployeeAdvance::count());
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownTurnsAccountingPoliciesOn();
+        parent::tearDown();
     }
 }

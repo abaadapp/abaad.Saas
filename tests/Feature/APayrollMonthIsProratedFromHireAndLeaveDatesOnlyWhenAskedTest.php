@@ -4,11 +4,11 @@ namespace Tests\Feature;
 
 use App\Models\Business;
 use App\Models\PayrollRun;
-use App\Models\Setting;
 use App\Models\User;
 use App\Support\PayrollDraft;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /**
@@ -16,7 +16,7 @@ use Tests\TestCase;
  */
 class APayrollMonthIsProratedFromHireAndLeaveDatesOnlyWhenAskedTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, TurnsAccountingPoliciesOn;
 
     private Business $shop;
 
@@ -43,7 +43,7 @@ class APayrollMonthIsProratedFromHireAndLeaveDatesOnlyWhenAskedTest extends Test
 
     private function key(): void
     {
-        Setting::create(['business_id' => $this->shop->id, 'key' => 'payroll_proration', 'value' => 'calendar_days']);
+        $this->policyOn($this->shop->id, 'payroll_proration');
     }
 
     public function test_without_the_key_the_dates_are_ignored_and_pay_is_full(): void
@@ -113,5 +113,11 @@ class APayrollMonthIsProratedFromHireAndLeaveDatesOnlyWhenAskedTest extends Test
         $this->actingAs($owner)->put(route('admin.employees.update', $e->id), [
             'name' => 'موظف', 'job_title' => 'كاشير', 'hired_on' => '2026-11-16', 'left_on' => '2026-11-01',
         ])->assertSessionHasErrors('left_on');
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownTurnsAccountingPoliciesOn();
+        parent::tearDown();
     }
 }

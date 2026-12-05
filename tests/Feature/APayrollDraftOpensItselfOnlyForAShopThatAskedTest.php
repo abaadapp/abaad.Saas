@@ -5,10 +5,10 @@ namespace Tests\Feature;
 use App\Models\Business;
 use App\Models\JournalEntry;
 use App\Models\PayrollRun;
-use App\Models\Setting;
 use App\Models\User;
 use App\Support\PayrollDraft;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /**
@@ -16,7 +16,7 @@ use Tests\TestCase;
  */
 class APayrollDraftOpensItselfOnlyForAShopThatAskedTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, TurnsAccountingPoliciesOn;
 
     private function shop(string $name, bool $auto): Business
     {
@@ -24,7 +24,7 @@ class APayrollDraftOpensItselfOnlyForAShopThatAskedTest extends TestCase
         User::create(['business_id' => $b->id, 'name' => 'موظف '.$name, 'email' => uniqid().'@x.om', 'password' => bcrypt('x'),
             'role' => 'staff', 'status' => 'نشط', 'basic_salary' => 300, 'allowances' => 50]);
         if ($auto) {
-            Setting::create(['business_id' => $b->id, 'key' => 'payroll_auto_draft', 'value' => '1']);
+            $this->policyOn($b->id, 'payroll_auto_draft');
         }
 
         return $b;
@@ -72,5 +72,11 @@ class APayrollDraftOpensItselfOnlyForAShopThatAskedTest extends TestCase
     public function test_the_key_is_off_by_default(): void
     {
         $this->assertFalse(PayrollDraft::autoEnabled($this->shop('بلا مفتاح', false)->id));
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownTurnsAccountingPoliciesOn();
+        parent::tearDown();
     }
 }

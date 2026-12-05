@@ -10,18 +10,18 @@ use App\Models\JournalLine;
 use App\Models\PayrollDeduction;
 use App\Models\PayrollLine;
 use App\Models\PayrollRun;
-use App\Models\Setting;
 use App\Models\User;
 use App\Support\EmployeeAdvances;
 use App\Support\Ledger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use RuntimeException;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /** كلُّ نوع خصمٍ بمعالجته (مفتاح by_type مطفأ افتراضيًا) وسلفةٌ تُصرف وتُستردّ دون إيراد (قراران 3 و4). */
 class APayrollDeductionsPostByTheirTypeTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, TurnsAccountingPoliciesOn;
 
     private Business $business;
 
@@ -42,7 +42,7 @@ class APayrollDeductionsPostByTheirTypeTest extends TestCase
 
     private function set(string $k, string $v): void
     {
-        Setting::create(['business_id' => $this->business->id, 'key' => $k, 'value' => $v]);
+        $this->policyOn($this->business->id, $k);
     }
 
     private function approveWith(array $items): void
@@ -106,14 +106,16 @@ class APayrollDeductionsPostByTheirTypeTest extends TestCase
 
     public function test_an_installment_never_posts_as_income_whatever_the_key(): void
     {
-        foreach ([null, 'reduce_salaries', 'by_type'] as $mode) {
+        foreach ([null, 'by_type'] as $mode) {
             JournalEntry::query()->delete();
             JournalLine::query()->delete();
             PayrollRun::query()->each(fn ($r) => $r->lines()->each(fn ($l) => PayrollDeduction::where('payroll_line_id', $l->id)->delete()));
             PayrollLine::query()->delete();
             PayrollRun::query()->delete();
             EmployeeAdvance::query()->delete();
-            Setting::where('business_id', $this->business->id)->whereIn('key', ['payroll_deduction_treatment', 'employee_advances_enabled'])->delete();
+            foreach (['payroll_deduction_treatment', 'employee_advances_enabled'] as $key) {
+                $this->policyOn($this->business->id, $key, false);
+            }
 
             // السلفة تُنشأ مباشرةً (مصروفةً قبل أن يُقفل المفتاح) والمفتاح بعدها يتبدّل
             $adv = EmployeeAdvance::create(['business_id' => $this->business->id, 'user_id' => $this->emp->id, 'amount' => 100, 'granted_on' => now()->toDateString()]);
@@ -164,5 +166,11 @@ class APayrollDeductionsPostByTheirTypeTest extends TestCase
 
         $this->assertSame(10.0, (float) PayrollDeduction::where('payroll_line_id', $line->id)->sum('amount'));
         $this->assertSame(10.0, (float) $line->fresh()->deductions);
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownTurnsAccountingPoliciesOn();
+        parent::tearDown();
     }
 }

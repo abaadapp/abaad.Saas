@@ -9,10 +9,10 @@ use App\Models\JournalLine;
 use App\Models\PayrollLine;
 use App\Models\PayrollPayment;
 use App\Models\PayrollRun;
-use App\Models\Setting;
 use App\Models\User;
 use App\Support\Ledger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /**
@@ -21,7 +21,7 @@ use Tests\TestCase;
  */
 class APayrollLineCanBePaidInPartsOnlyWhenAskedTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, TurnsAccountingPoliciesOn;
 
     private Business $shop;
 
@@ -53,7 +53,7 @@ class APayrollLineCanBePaidInPartsOnlyWhenAskedTest extends TestCase
 
     private function key(): void
     {
-        Setting::create(['business_id' => $this->shop->id, 'key' => 'payroll_part_payment', 'value' => '1']);
+        $this->policyOn($this->shop->id, 'payroll_part_payment');
     }
 
     private function pay(array $lines, array $amounts = [], string $from = 'cash')
@@ -138,5 +138,11 @@ class APayrollLineCanBePaidInPartsOnlyWhenAskedTest extends TestCase
         $this->assertSame(2, PayrollPayment::whereNotNull('journal_entry_id')->count());
         $this->assertSame(0.0, round((float) JournalLine::sum('debit') - (float) JournalLine::sum('credit'), 3));
         $this->assertSame(-520.5, $this->net('bank'));
+    }
+
+    protected function tearDown(): void
+    {
+        $this->tearDownTurnsAccountingPoliciesOn();
+        parent::tearDown();
     }
 }

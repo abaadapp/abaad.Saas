@@ -3,16 +3,17 @@
 namespace App\Http\Controllers\Admin\Payroll;
 
 use App\Http\Controllers\Controller;
+use App\Models\Business;
 use App\Models\EmployeeAdvance;
 use App\Models\PayrollDeduction;
 use App\Models\PayrollLine;
 use App\Models\PayrollRun;
-use App\Models\Setting;
 use App\Models\User;
 use App\Support\Activity;
 use App\Support\Demo;
 use App\Support\Ledger;
 use App\Support\PayrollDraft;
+use App\Support\PayrollSwitches;
 use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -426,16 +427,16 @@ class PayrollRunController extends Controller
                  * قُيّدت أصلًا مدينةً في ذلك الحساب، واستردادُها إيرادًا يُضخّم الدخلَ
                  * ويُبقي السلفةَ أصلًا للأبد.
                  *
-                 * وبقيّة الخصم بمفتاح `payroll_deduction_treatment` (مطفأ افتراضيًا، قرار 3):
-                 *  - غيابُه = السلوك القائم: إيراد آخر 4800.
-                 *  - `reduce_salaries`: كلُّها تخفيضٌ لمصروف الموظف.
-                 *  - `by_type`: غيابٌ وتأخير تخفيضٌ لمصروفه، وجزاءٌ وأخرى (وما لا بنودَ له
+                 * وبقيّة الخصم بسياسة `payroll_deduction_treatment` في سجلّ السياسات (مطفأة، قرار 3):
+                 *  - مطفأة = السلوك القائم: إيراد آخر 4800.
+                 *  - مشغّلة (`by_type`): غيابٌ وتأخير تخفيضٌ لمصروفه، وجزاءٌ وأخرى (وما لا بنودَ له
                  *    في مسيراتٍ قديمة) إيرادٌ آخر.
                  * والدفترُ يرفض طرفين على حسابٍ واحد في قيدٍ، فيُصافى التخفيضُ في سطر الموظف.
                  * لا إعادة احتساب لمسيرةٍ اعتُمدت، ولا واجهة للمفتاح قبل قرار المحاسب.
                  */
-                $mode = Setting::where('business_id', $bid)
-                    ->where('key', 'payroll_deduction_treatment')->value('value');
+                // المفتاحُ يُقرأ مرّةً هنا، بعد قفل المسيرة وقفل المتجر — كما تقرؤه كلُّ عمليّةٍ ماليّة
+                Business::whereKey($bid)->lockForUpdate()->first();
+                $byType = PayrollSwitches::on($bid, PayrollSwitches::DEDUCTION_TREATMENT);
                 $toIncome = 0.0;
                 $toAdvances = 0.0;
                 $itemsByLine = PayrollDeduction::whereIn('payroll_line_id', $fresh->lines->pluck('id'))->get()->groupBy('payroll_line_id');
@@ -447,11 +448,9 @@ class PayrollRunController extends Controller
                     $typed = $itemsByLine[$line->id] ?? collect();
                     $adv = round((float) $typed->where('type', 'advance_installment')->sum('amount'), 3);
                     $rest = round($ded - $adv, 3);
-                    $reducing = match ($mode) {
-                        'reduce_salaries' => $rest,
-                        'by_type' => round((float) $typed->whereIn('type', ['absence', 'lateness'])->sum('amount'), 3),
-                        default => 0.0,
-                    };
+                    $reducing = $byType
+                        ? round((float) $typed->whereIn('type', ['absence', 'lateness'])->sum('amount'), 3)
+                        : 0.0;
                     $gross = round($gross - $reducing, 3);
                     $toAdvances += $adv;
                     $toIncome += round($rest - $reducing, 3);

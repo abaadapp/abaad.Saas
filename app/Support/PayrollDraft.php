@@ -2,9 +2,9 @@
 
 namespace App\Support;
 
+use App\Models\Business;
 use App\Models\PayrollLine;
 use App\Models\PayrollRun;
-use App\Models\Setting;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
@@ -22,21 +22,21 @@ use Illuminate\Support\Facades\DB;
  */
 class PayrollDraft
 {
-    public const AUTO_KEY = 'payroll_auto_draft';
+    public const AUTO_KEY = PayrollSwitches::AUTO_DRAFT;
 
     /** القيمة الوحيدة المعتمدة: أيامُ التقويم. وغيابُ المفتاح = الراتب كاملًا كما كان. */
-    public const PRORATION_KEY = 'payroll_proration';
+    public const PRORATION_KEY = PayrollSwitches::PRORATION;
 
     /** هل طلب هذا المتجر الفتحَ التلقائيّ؟ */
     public static function autoEnabled(int $businessId): bool
     {
-        return Setting::where('business_id', $businessId)->where('key', self::AUTO_KEY)->value('value') === '1';
+        return PayrollSwitches::on($businessId, PayrollSwitches::AUTO_DRAFT);
     }
 
     /** هل طلب هذا المتجر حسابَ الشهر الجزئيّ من تاريخَي التعيين والمغادرة؟ */
     public static function prorating(int $businessId): bool
     {
-        return Setting::where('business_id', $businessId)->where('key', self::PRORATION_KEY)->value('value') === 'calendar_days';
+        return PayrollSwitches::on($businessId, PayrollSwitches::PRORATION);
     }
 
     /**
@@ -45,12 +45,12 @@ class PayrollDraft
      * وبمفتاح الحساب الجزئيّ وشهرٍ معلوم: من غادر قبل الشهر أو عُيّن بعده لا سطر له،
      * ومن غادر **خلال** الشهر أو بعده يدخل ولو صارت حالتُه غيرَ نشط (كان يسقط من المسيرة).
      */
-    public static function payableEmployees(int $businessId, ?Carbon $period = null)
+    public static function payableEmployees(int $businessId, ?Carbon $period = null, ?bool $prorate = null)
     {
         $salaried = fn ($q) => $q->where('basic_salary', '>', 0)->orWhere('allowances', '>', 0);
         $q = User::where('business_id', $businessId)->where($salaried);
 
-        if ($period !== null && self::prorating($businessId)) {
+        if ($period !== null && ($prorate ?? self::prorating($businessId))) {
             $start = $period->copy()->startOfMonth()->toDateString();
             $end = $period->copy()->endOfMonth()->toDateString();
             $q->where(fn ($w) => $w->where('status', 'نشط')->orWhere('left_on', '>=', $start))
@@ -93,14 +93,16 @@ class PayrollDraft
             return null;
         }
 
-        $employees = self::payableEmployees($businessId, $period);
-        $prorate = self::prorating($businessId);
-        if ($employees->isEmpty()) {
-            return null;
-        }
-
         try {
-            return DB::transaction(function () use ($businessId, $period, $employees, $createdBy, $prorate) {
+            return DB::transaction(function () use ($businessId, $period, $createdBy) {
+                // السياسةُ تُقرأ مرّةً هنا تحت قفل المتجر، ويُبنى بها من يدخل المسيرة وحصّةُ كلّ سطر معًا
+                Business::whereKey($businessId)->lockForUpdate()->first();
+                $prorate = self::prorating($businessId);
+                $employees = self::payableEmployees($businessId, $period, $prorate);
+                if ($employees->isEmpty()) {
+                    return null;
+                }
+
                 $run = PayrollRun::create([
                     'business_id' => $businessId,
                     'number' => PayrollRun::nextNumber($businessId),

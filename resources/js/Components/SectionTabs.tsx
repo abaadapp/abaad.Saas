@@ -210,6 +210,7 @@ export const FINANCE_TABS: SectionTab[] = [
     { label: 'الحسابات البنكية', routeName: 'admin.finance.index', section: 'finance' },
     { label: 'القيود اليومية', routeName: 'admin.finance.journal', section: 'finance' },
     { label: 'شجرة الحسابات', routeName: 'admin.finance.chart', section: 'finance' },
+    { label: 'الميزانية العمومية', routeName: 'admin.finance.balanceSheet', section: 'finance' },
     { label: 'أصول ثابتة', routeName: 'admin.finance.assets', section: 'finance' },
 ];
 

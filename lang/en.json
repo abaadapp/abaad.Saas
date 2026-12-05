@@ -12196,5 +12196,15 @@
     "سُجّل إنهاء السعر المتفق عليه": "The agreed price was ended",
     "رقم الرسالة أو القرار الذي اتُّفق فيه على الإنهاء": "The number of the message or decision in which the ending was agreed",
     "لم يبدأ": "Not started",
-    "سينتهي": "Ending"
+    "سينتهي": "Ending",
+    "صفوف مال البوتيكات هذه تدخل «الداخل والخارج» وملخّص المالية من يوم التشغيل؛ القيود لا تتغيّر.": "These boutique money rows enter “Money in and out” and the finance summary from the day the policy was switched on; the ledger entries do not change.",
+    "تتطلب قطع البوتيك داخل الباقات تفعيل مكوّنات البوتيك في هذا المتجر. وهي غير مفعّلة الآن، فلن تُحتسب قطعها.": "Boutique pieces inside bundles require boutique components to be enabled for this shop. They are not enabled now, so these pieces will not be counted.",
+    "باقة «:name» فيها :n من قطع البوتيك (:boutiques): تدخل حسابها حين تُسدَّد الفاتورة كاملة. وخصم البند على المتجر.": "Bundle “:name” contains :n boutique piece(s) (:boutiques): they enter the boutique's account once the invoice is paid in full. The line's discount is on the shop.",
+    "لن تُصدَر هذه الفاتورة كما هي:": "This invoice will not be issued as it is:",
+    "في هذه الفاتورة :n قطعة بوتيك تنتظر أن يُقال حالها. لتسجيل حالها تحتاج صلاحيتي «إصدار إشعار دائن» و«مال البوتيك من فواتير العملاء» معًا، وتنقصك: :missing. اطلبها من صاحب النشاط.": "This invoice has :n boutique piece(s) waiting to be marked as back or not. Recording them needs both permissions, “Issue a credit note” and “Boutique money from customer invoices”, and you are missing: :missing. Ask the business owner for it.",
+    "تسجيل حال قطع البوتيك يحتاج صلاحيتين معًا: «:a» و«:b». ينقصك «:a».": "Recording the state of boutique pieces needs two permissions together: “:a” and “:b”. You are missing “:a”.",
+    "تعذّر حساب قطع البوتيك في هذه الفاتورة — راجع بنودها قبل الإصدار.": "The boutique pieces on this invoice could not be worked out — review its lines before issuing.",
+    "الخصم يأكل ما للبوتيكات عن قطعها في هذه الفاتورة — خفّف الخصم قبل الإصدار.": "The discount eats into what the boutiques are owed for their pieces on this invoice — reduce the discount before issuing.",
+    "تتطلب تفعيل مكوّنات البوتيك في هذا المتجر — وهي مفعّلة.": "Requires boutique components to be enabled for this shop — they are enabled.",
+    "تتطلب تفعيل مكوّنات البوتيك في هذا المتجر — وهي غير مفعّلة الآن، فإن شُغّلت السياسةُ لا يُكتب شيء حتى تُفعَّل.": "Requires boutique components to be enabled for this shop — they are not enabled now, so if the policy is switched on nothing is written until they are."
 }

@@ -180,6 +180,10 @@ export default function MovementsPanel({ boutiqueId, period, currency }: Props) 
                 />
             </div>
 
+            <p className="border-b border-[var(--ui-border,#e8e8e8)] px-4 py-2 text-[12px] leading-5 text-[#6b7280]" data-testid="boutique-register-cash-note">
+                {t('صفوف مال البوتيكات هذه تدخل «الداخل والخارج» وملخّص المالية من يوم التشغيل؛ القيود لا تتغيّر.')}
+            </p>
+
             {failed && <p className="px-4 py-6 text-center text-[13px] text-[#b91c1c]">{t('تعذّر تحميل الحركات — أعد المحاولة.')}</p>}
 
             {data && !failed && (

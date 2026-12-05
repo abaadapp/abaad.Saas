@@ -609,6 +609,72 @@ class ABoutiqueShareIsRecognisedOnTheDayOfTheSaleTest extends TestCase
         $this->assertSame([], $this->entries(BoutiqueSaleAccrual::SOURCE));
     }
 
+    /* ═══════════ ٧ب · الإعدادُ الذي يعمل فعلًا: المفتاحان معًا وثلاثةُ مصادر في ورقةٍ واحدة ═══ */
+
+    public function test_one_sheet_carries_a_pre_key_item_an_accrued_item_and_a_collected_invoice_line_and_posts_only_the_old_one(): void
+    {
+        $this->policyOn((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES, true, '2027-02-15');
+        $this->on('2027-02-15');
+        $customer = Customer::create(['language' => 'ar', 'business_id' => $this->shop->id, 'name' => 'شركة', 'phone' => '92222222', 'allow_credit_sales' => true]);
+
+        $old = $this->sell(1);                                  // 10 فبراير: قبل التشغيل — حصّتها 40 على طريق الورقة
+        Carbon::setTestNow('2027-02-16 10:00:00');
+        $new = $this->sell(2);                                  // بعده: حصّتها 80 يومَ البيع
+        $invoice = CustomerInvoices::issue(CustomerInvoices::create($this->shop->id, $customer, ['branch_id' => $this->main->id], [
+            ['product_id' => $this->theirs->id, 'description' => $this->theirs->name, 'quantity' => 1, 'unit_price' => 50],
+        ], $this->owner->id), $this->owner->id);
+        \App\Support\CustomerPayments::record($this->shop->id, $customer, 50, ['method' => 'نقدي'], [$invoice->id => 50], $this->owner->id);
+
+        $this->assertNull($this->line($old)->boutique_accrued);
+        $this->assertSame(80.0, (float) $this->line($new)->boutique_accrued);
+        $this->assertSame(120.0, $this->bal('boutique_payable'), '80 مع البيع و40 مع الفاتورة');
+
+        $sheet = $this->issue();
+
+        $this->assertSame(160.0, (float) $sheet->net);
+        $this->assertSame(120.0, (float) $sheet->accrued_at_sale);
+        $this->assertSame([[['other_expenses', 40.0, 0.0], ['boutique_payable', 0.0, 40.0]]], $this->entries(Boutiques::ACCRUAL), 'القديمُ وحدَه');
+        $this->assertSame(160.0, $this->bal('boutique_payable'));
+        $this->assertSame(80.0, $this->bal('boutique_shares'));
+        $this->assertSame(80.0, $this->bal('other_expenses'), '40 الفاتورة + 40 القديم');
+
+        $this->pay($sheet);
+        $this->assertSame(0.0, $this->bal('boutique_payable'));
+        $this->balanced();
+
+        $whole = Profitability::summary((int) $this->shop->id, null);
+        $branch = Profitability::summary((int) $this->shop->id, null, null, $this->main->id);
+        $this->assertSame($whole['net_profit'], $branch['net_profit'], 'ربحُ الفرع = ربحُ المتجر');
+    }
+
+    public function test_the_dues_screen_says_what_is_recorded_and_not_yet_on_a_sheet(): void
+    {
+        $this->actingAs($this->owner);
+        $this->assertArrayNotHasKey('boutiqueAccrued', $this->get(route('admin.finance.dues'))->assertOk()->viewData('page')['props'], 'مطفأةً: كما كانت');
+
+        $this->on();
+        $this->sell(2);
+        $props = $this->get(route('admin.finance.dues'))->assertOk()->viewData('page')['props'];
+        $this->assertEquals(['awaiting' => 0.0, 'ready' => 80.0], $props['boutiqueAccrued']);
+
+        $this->issue();
+        $this->assertArrayNotHasKey('boutiqueAccrued', $this->get(route('admin.finance.dues'))->assertOk()->viewData('page')['props']);
+    }
+
+    public function test_the_vat_return_still_reads_the_whole_sale_with_the_key_on(): void
+    {
+        $this->set('vat_enabled', '1');
+        $this->set('vat_rate', '5');
+        $this->set('tax_mode', 'exclusive');
+        $this->on();
+        $this->sell(2);   // 100 بلا ضريبة مضافة 5.000
+        $vat = \App\Support\ReportData::vat((int) $this->shop->id, ['range' => 'year']);
+
+        $this->assertSame(100.0, $vat['summary']['taxable'], 'الوعاءُ كاملُ البيع لا ناقصَ حصص البوتيكات');
+        $this->assertSame(5.0, $vat['summary']['output']);
+        $this->assertSame(80.0, $this->bal('boutique_shares'));
+    }
+
     /* ═══════════ ٨ · العزل ═══════════ */
 
     public function test_one_shops_key_never_accrues_another_shops_sale_and_a_foreign_item_is_never_touched(): void

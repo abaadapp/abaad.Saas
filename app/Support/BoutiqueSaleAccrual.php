@@ -193,6 +193,26 @@ final class BoutiqueSaleAccrual
         return ' · oi:'.$itemId;
     }
 
+    /**
+     * ما قُيّد لبنود الطلبات يومَ بيعها ولم تحمله ورقةٌ بعد — دَينٌ في 2160 لا يُسدَّد من شاشة المستحقّات.
+     *
+     * يُقال مع ما قُيّد من فواتير العملاء (`OverviewController`) ليُقابَل رصيدُ الحساب بما في الشاشة: «ينتظر التحصيل» لبندٍ
+     * بيع بالسياسة وطلبُه لم يكتمل تحصيلُه، و«ينتظر ورقته» لما سواه.
+     *
+     * @return array{awaiting: float, ready: float}
+     */
+    public static function open(int $businessId): array
+    {
+        $sold = Order::where('business_id', $businessId)->sold()->select('id');
+        $open = OrderItem::query()->whereNotNull('boutique_accrued')->whereNull('boutique_settlement_id')->whereIn('order_id', $sold);
+        $total = BoutiqueMoney::baisa((clone $open)->sum('boutique_accrued'));
+        $awaiting = BoutiqueMoney::baisa((clone $open)->whereNotNull('boutique_policy')
+            ->whereNotIn('order_id', Order::where('business_id', $businessId)->whereRaw(BoutiquePolicy::orderCollectedSql())->select('id'))
+            ->sum('boutique_accrued'));
+
+        return ['awaiting' => $awaiting / 1000, 'ready' => ($total - $awaiting) / 1000];
+    }
+
     /** حسابُ العرض الحاليّ لبوتيك — لما يُقيَّد من فروق التقريب في الورقة */
     public static function accountFor(int $businessId, int $boutiqueId): string
     {

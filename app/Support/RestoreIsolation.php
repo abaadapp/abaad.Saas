@@ -57,6 +57,7 @@ final class RestoreIsolation
         'order_items' => [
             'product_id' => 'products', 'season_id' => 'seasons',
             'boutique_id' => 'boutiques', 'boutique_settlement_id' => 'boutique_settlements',
+            'boutique_price_agreement_id' => 'boutique_price_agreements',
         ],
         'order_edits' => ['order_item_id' => 'order_items', 'user_id' => 'users', 'boutique_id' => 'boutiques'],
         'boutique_settlements' => ['transaction_id' => 'transactions'],
@@ -73,7 +74,7 @@ final class RestoreIsolation
         ],
         'boutique_invoice_lines' => [
             'boutique_id' => 'boutiques', 'branch_id' => 'branches', 'product_id' => 'products',
-            'boutique_settlement_id' => 'boutique_settlements',
+            'boutique_settlement_id' => 'boutique_settlements', 'price_agreement_id' => 'boutique_price_agreements',
         ],
         // مرتجعُ بند الفاتورة في جدوله هو — لا في `boutique_returns` (هجرةُ الفواتير لا تمسّ جدولًا قائمًا)
         'boutique_invoice_returns' => ['user_id' => 'users', 'boutique_invoice_line_id' => 'boutique_invoice_lines'],

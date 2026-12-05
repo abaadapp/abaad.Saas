@@ -396,6 +396,10 @@ final class Boutiques
         foreach (array_values($lines) as $i => $l) {
             $b = $boutiques->get((int) (($l['product'] ?? null)?->boutique_id ?? 0));
             $variant = $l['variant'] ?? null;
+            // الاتّفاقُ يُحلّ مرّةً واحدة: سعرُه وهويّتُه من السطر نفسِه — فلا يفترق المرجعُ عن السعر
+            $agreement = $policy && $b !== null
+                ? BoutiquePolicy::applying($businessId, $l['product'] ?? null, is_object($variant) ? (int) $variant->id : (is_numeric($variant) ? (int) $variant : null))
+                : null;
 
             $out[$i] = $b === null ? null : [
                 'id' => (int) $b->id,
@@ -405,7 +409,8 @@ final class Boutiques
                 // وما يُخرَج من سعره قبل العمولة — `null` في القاعدة القائمة (`BoutiqueMoney`)
                 'vat' => BoutiqueMoney::vatInside($businessId, $l['product'] ?? null, $rule),
                 // وبالسياسة: سعرُ الاتّفاق ساعةَ البيع، وحصّتُه تنتظر تحصيلَ بيعها
-                'agreed' => $policy ? BoutiquePolicy::agreed($businessId, $l['product'] ?? null, is_object($variant) ? (int) $variant->id : (is_numeric($variant) ? (int) $variant : null)) : null,
+                'agreed' => $agreement === null ? null : round((float) $agreement->price, 3),
+                'agreement' => $agreement?->id === null ? null : (int) $agreement->id,
                 'policy' => $policy ? BoutiquePolicy::COLLECTED : null,
             ];
         }
@@ -427,7 +432,7 @@ final class Boutiques
     public static function itemColumns(?array $at, float $cost): array
     {
         if ($at === null) {
-            return ['boutique_id' => null, 'boutique_name' => null, 'boutique_rate' => null, 'boutique_vat_rate' => null, 'boutique_agreed_price' => null, 'boutique_policy' => null, 'cost' => $cost];
+            return ['boutique_id' => null, 'boutique_name' => null, 'boutique_rate' => null, 'boutique_vat_rate' => null, 'boutique_agreed_price' => null, 'boutique_price_agreement_id' => null, 'boutique_policy' => null, 'cost' => $cost];
         }
 
         return [
@@ -436,6 +441,8 @@ final class Boutiques
             'boutique_rate' => $at['rate'],
             'boutique_vat_rate' => $at['vat'] ?? null,
             'boutique_agreed_price' => $at['agreed'] ?? null,
+            // أيُّ اتّفاقٍ سعّره — مرجعٌ للتدقيق لا يقرؤه حساب
+            'boutique_price_agreement_id' => $at['agreement'] ?? null,
             'boutique_policy' => $at['policy'] ?? null,
             'cost' => self::CONSIGNED_COST,
         ];

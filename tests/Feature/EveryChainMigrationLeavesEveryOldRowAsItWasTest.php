@@ -61,7 +61,13 @@ class EveryChainMigrationLeavesEveryOldRowAsItWasTest extends TestCase
 
         // قاعدةٌ جديدة بشكل main من هجراته وحدها — لا تثق بـ`down()` هجرةٍ قد لا تُرجع ما غيّرته
         $this->onFreshDatabase(function () use ($files) {
-            $this->migrate(array_values(array_diff(glob(database_path('migrations/*.php')) ?: [], $files)));
+            // وما بعد النافذة (12_25 فصاعدًا) لطلباتٍ أخرى تحرس نفسَها وقد تعتمد على جداول النافذة (كمرجع الاتفاق على بند الفاتورة):
+            // لا تدخل القاعدةَ القبليّة، وإلّا عملت قبل جداولها
+            $base = array_filter(
+                array_diff(glob(database_path('migrations/*.php')) ?: [], $files),
+                fn ($f) => strcmp(basename($f), '2026_12_25') < 0,
+            );
+            $this->migrate(array_values($base));
 
             $targets = $this->targets($files);
             foreach ($targets as $table) {

@@ -1177,25 +1177,6 @@ function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces:
                     {(form.errors as Record<string, string>).pieces && <p className="text-[12px] text-[#b91c1c]">{(form.errors as Record<string, string>).pieces}</p>}
                 </fieldset>
             )}
-            <label className="text-[13px]">
-                {t('المبلغ')}
-                <Input value={form.data.amount} onChange={(e) => setAmount(e.target.value)} />
-                <span className="mt-1 block text-[12px] text-[#9ca3af]">
-                    {t('الحدّ الأعلى')}: {m(cap)}
-                </span>
-                {form.errors.amount && <p className="text-[12px] text-[#b91c1c]">{form.errors.amount}</p>}
-            </label>
-            <label className="text-[13px]">
-                {t('منه ضريبة')}
-                <Input
-                    value={form.data.tax_amount}
-                    onChange={(e) => {
-                        setTouched(true);
-                        form.setData('tax_amount', e.target.value);
-                    }}
-                />
-                {form.errors.tax_amount && <p className="text-[12px] text-[#b91c1c]">{form.errors.tax_amount}</p>}
-            </label>
             {!byLines && (
                 <>
                     <label className="text-[13px]">

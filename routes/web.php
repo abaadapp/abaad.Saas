@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\BusinessArchiveController;
 use App\Http\Controllers\Admin\AddonController;
 use App\Http\Controllers\Admin\CatalogQuickAddController;
 use App\Http\Controllers\Admin\ChequeController;
+use App\Http\Controllers\Admin\CollectOnDeliveryController;
 use App\Http\Controllers\Admin\CouponController;
 use App\Http\Controllers\Admin\CurrencyController;
 use App\Http\Controllers\Admin\CustomAlertController;
@@ -1033,6 +1034,11 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::post('/orders/{number}/items/{item}/replace', [OrderEditController::class, 'replace'])->name('orders.items.replace');
     Route::put('/orders/{number}/items/{item}/note', [OrderEditController::class, 'note'])->name('orders.items.note');
     Route::post('/orders/{number}/balance', [OrderEditController::class, 'collect'])->name('orders.balance.collect');
+    /*
+     * و«قبض عند التسليم» — مالُ طلبٍ آجلٍ قُبض عند بابه، بخدمة التحصيل نفسِها
+     * (`CollectOnDelivery`). والتسليمُ وحده لا يكتب قبضًا: هذا البابُ وحده يكتبه.
+     */
+    Route::post('/orders/{number}/collect-on-delivery', [CollectOnDeliveryController::class, 'store'])->name('orders.collectOnDelivery');
     // إرسالُ الفاتورة إلى الزبون — نصٌّ يُكتب في الخادم ويُفتح على واتساب التاجر
     Route::post('/orders/{number}/send', [OrderDetailController::class, 'send'])->name('orders.send');
     // رسالةٌ لمستلِم الهديّة ليُعرف موقعُه — تُجهَّز ولا تُرسَل (GiftOrders)

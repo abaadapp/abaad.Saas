@@ -555,6 +555,12 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
             $this->assertStringContainsString($needle, $dues, $needle);
         }
         $this->assertStringNotContainsString('مدين 5900', $dues);
+        // ويقولان صراحةً ما لم يُبنَ: بيعُ البوتيك باسمه على الورقة، ولا ضريبةَ مدخلات (1250)، وشطبُ الدين يدويّ
+        foreach ([$dues, $accrual] as $text) {
+            foreach (['يبقى على مسار الورقة (لا يُرفض', 'ضريبة المدخلات (1250)', 'يدويٌّ بقيدٍ من المحاسب'] as $needle) {
+                $this->assertStringContainsString($needle, $text, $needle);
+            }
+        }
         $this->assertArrayNotHasKey('depends_on', AccountingPolicies::REGISTRY['boutique_invoice_dues']);
         $this->assertSame(['boutique_invoice_dues'], AccountingPolicies::REGISTRY['boutique_invoice_pieces']['depends_on']);
     }

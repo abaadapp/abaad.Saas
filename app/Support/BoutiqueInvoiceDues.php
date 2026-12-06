@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -209,14 +210,15 @@ final class BoutiqueInvoiceDues
         }
 
         $piece = $line->kind === BoutiqueInvoiceLine::PIECE;
-        $debit = $piece ? 'cogs' : self::debitFor($line);
+        $at = Carbon::parse($invoice->issued_at);
+        $decision = $piece ? null : self::debitFor($line, $at);
+        $debit = $piece ? 'cogs' : ($decision['account'] ?? null);
 
-        // وما يبيعه البوتيكُ باسمه يبقى على الورقة: لا اعترافَ مع الفاتورة (`BoutiqueSaleAccrual::recognisable`)
+        // وما يبيعه البوتيكُ باسمه يبقى على الورقة: لا اعترافَ مع الفاتورة (`BoutiqueSaleAccrual::accountKeyFor`)
         if ($debit === null) {
             return;
         }
 
-        $at = Carbon::parse($invoice->issued_at);
         Ledger::post(
             (int) $line->business_id,
             ($piece ? __('تكلفة قطعة بوتيك — فاتورة ') : __('استحقاق بوتيك — فاتورة ')).$invoice->number,
@@ -232,29 +234,23 @@ final class BoutiqueInvoiceDues
             $line,
         );
 
-        $line->update(['accrued_on' => $at->toDateString()]);
+        $line->update(['accrued_on' => $at->toDateString()] + (Schema::hasColumn('boutique_invoice_lines', 'accrued_class') ? ['accrued_class' => $decision['class'] ?? null] : []));
     }
 
     /**
      * حسابُ اعتراف نصيب بندٍ يُصدَر الآن — أو `null` فلا اعتراف.
      *
-     * مفتاحُ «قيد حصة البوتيك يوم البيع» مطفأ: 5900 كما كان حرفًا. ومشغّلٌ: عرضُ البوتيك نفسُه الذي تُقيَّد به
-     * بنودُ الطلبات — 4190 وكيلًا (الافتراضيّ) أو 5110 أصيلًا — ولبوتيكٍ يبيع المتجرُ باسمه وحده؛ وما يبيعه
-     * البوتيكُ باسمه لا يُقيَّد (يبقى على الورقة). فبيعٌ واحدٌ بعرضٍ واحد في أيّ بابٍ دخل.
-     * ويُقرأ المفتاحُ هنا مرّةً داخل معاملة الإصدار تحت قفل المتجر، والحسابُ بعدها يُقرأ من القيد (`account`).
+     * عرضُ البوتيك نفسُه الذي تُقيَّد به بنودُ الطلبات (`BoutiqueSaleAccrual::accountKeyFor`): 4190 لوكيلٍ، 5110 لأصيلٍ اعتمده مرخّص —
+     * أيًّا كان مفتاحُ «قيد حصة البوتيك يوم البيع»، لا 5900 أبدًا. وبوتيكٌ غيرُ مصنَّف أو يبيع باسمه لا يُقيَّد له شيءٌ
+     * مع الفاتورة: يبقى على الورقة (5900 يومَ صدورها) كما كان. فبيعٌ واحدٌ بعرضٍ واحد في أيّ بابٍ دخل،
+     * والحسابُ بعدها يُقرأ من القيد (`account`) لا من التصنيف الحاليّ.
      */
-    private static function debitFor(BoutiqueInvoiceLine $line): Account|string|null
+    private static function debitFor(BoutiqueInvoiceLine $line, Carbon $at): ?array
     {
-        $bid = (int) $line->business_id;
-        $boutique = Boutique::where('business_id', $bid)->whereKey($line->boutique_id)->first(['id', 'presentation', 'sold_in_name']);
-
-        if (! BoutiqueSaleAccrual::recognisable($boutique?->sold_in_name)) {
-            return null;
-        }
-
-        return BoutiqueSaleAccrual::on($bid)
-            ? BoutiqueSaleAccrual::accountKey($boutique?->presentation)
-            : Books::expenseAccount(Boutiques::EXPENSE_TYPE, $bid);
+        return BoutiqueSaleAccrual::decide(
+            Boutique::where('business_id', (int) $line->business_id)->whereKey($line->boutique_id)->first(['id', 'accrual_class', 'sold_in_name']),
+            $at,
+        );
     }
 
     /** يُردّ من القيد ما سقط من النصيب قبل ورقته — بيومه في الفترة المفتوحة */

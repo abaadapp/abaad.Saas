@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\DB;
  */
 trait TurnsAccountingPoliciesOn
 {
+    use ClassifiesLegacyBoutiques;
+
     protected function policyOn(int $businessId, string $key, bool $on = true, ?string $since = null): void
     {
         AccountingPolicies::fake(array_map(fn (array $entry) => ['available' => true] + $entry, AccountingPolicies::REGISTRY));

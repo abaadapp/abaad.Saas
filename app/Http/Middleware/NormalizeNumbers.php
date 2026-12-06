@@ -85,6 +85,8 @@ class NormalizeNumbers
         'wastage_percent', 'threshold', 'monthly_target',
         // ونسبةُ المحلّ من بوتيكٍ يبيع تحت سقفه — يكتبها بلوحةٍ عربيّة كغيرها
         'commission_rate',
+        // وجدولُ الحماية الاجتماعية: النسبةُ والسقفُ يكتبهما المحاسبُ بلوحةٍ عربيّة
+        'rate_percent', 'ceiling',
 
         // الكميّات — عشريّةٌ في التركيب والاستلام
         'quantity', 'inventory_quantity',

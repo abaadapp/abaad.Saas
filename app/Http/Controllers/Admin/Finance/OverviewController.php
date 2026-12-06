@@ -366,4 +366,52 @@ class OverviewController extends Controller
             'due_soon_amount' => round($soon, 3),
         ];
     }
+
+    /**
+     * الميزانية العمومية — قراءةٌ من الدفتر لا تكتب شيئًا ولا تُقفل شيئًا.
+     *
+     * الأصولُ = الخصوم + حقوق الملكية + نتيجةُ الفترة (الإيرادات − المصروفات حتى التاريخ)،
+     * فتوازنُها هو توازنُ ميزان المراجعة نفسِه. كلُّ حسابٍ يُقرأ على جهته الطبيعيّة
+     * بحسب نوعه، فحسابُ مجمّع الإهلاك (أصلٌ دائن) يظهر سالبًا داخل الأصول لا موجبًا.
+     */
+    public function balanceSheet(Request $request): Response
+    {
+        $bid = $this->bid();
+        Ledger::ensureSystemAccounts($bid);
+
+        $asOf = $request->query('as_of');
+        $through = $asOf && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $asOf) ? \Illuminate\Support\Carbon::parse($asOf)->endOfDay() : now();
+        $tb = Ledger::trialBalance($bid, $through);
+
+        $net = fn (array $a, bool $debitSide) => round($debitSide ? $a['debit'] - $a['credit'] : $a['credit'] - $a['debit'], 3);
+        $group = function (string $type, bool $debitSide) use ($tb, $net) {
+            return collect($tb['accounts'])->where('type', $type)
+                ->map(fn ($a) => ['id' => $a['id'], 'code' => $a['code'], 'name' => $a['name'], 'amount' => $net($a, $debitSide)])
+                ->filter(fn ($a) => abs($a['amount']) >= 0.0005)->values()->all();
+        };
+
+        $assets = $group('أصل', true);
+        $liabilities = $group('خصم', false);
+        $equity = $group('حقوق ملكية', false);
+        $revenue = collect($tb['accounts'])->where('type', 'إيراد')->sum(fn ($a) => $net($a, false));
+        $expenses = collect($tb['accounts'])->where('type', 'مصروف')->sum(fn ($a) => $net($a, true));
+        $result = round($revenue - $expenses, 3);
+
+        $sum = fn (array $rows) => round(collect($rows)->sum('amount'), 3);
+        $totalAssets = $sum($assets);
+        $totalRight = round($sum($liabilities) + $sum($equity) + $result, 3);
+
+        return Inertia::render('Admin/Finance/BalanceSheet', [
+            'asOf' => $through->toDateString(),
+            'assets' => $assets,
+            'liabilities' => $liabilities,
+            'equity' => $equity,
+            'periodResult' => $result,
+            'totalAssets' => $totalAssets,
+            'totalLiabilities' => $sum($liabilities),
+            'totalEquity' => round($sum($equity) + $result, 3),
+            'totalRight' => $totalRight,
+            'balanced' => abs($totalAssets - $totalRight) < 0.0015,
+        ]);
+    }
 }

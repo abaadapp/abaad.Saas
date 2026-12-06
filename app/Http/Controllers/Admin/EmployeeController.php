@@ -91,6 +91,12 @@ class EmployeeController extends Controller
              */
             'basic_salary' => ['nullable', 'numeric', 'min:0'],
             'allowances' => ['nullable', 'numeric', 'min:0'],
+            // تاريخا التعيين والمغادرة: منهما تُحسب حصّةُ الشهر الجزئيّ حين يُفعَّل `payroll_proration`
+            'hired_on' => ['nullable', 'date'],
+            'left_on' => array_filter(['nullable', 'date', $request->filled('hired_on') ? 'after_or_equal:hired_on' : null]),
+            // مشمولٌ بمكافأة م61 (غير المنتفعين بالحماية الاجتماعية) ومشمولٌ بالحماية الاجتماعية — الافتراض: لا (ولا يُكتبان إلا لمن يقرأ الرواتب)
+            'covered_by_art61' => ['sometimes', 'boolean'],
+            'social_protection_covered' => ['sometimes', 'boolean'],
             /*
              * الصلاحيات إلزامية: قسمٌ واحد على الأقل. موظفٌ بلا صلاحية حسابٌ
              * يدخل ولا يجد شيئًا — يُحفظ بنجاح ثمّ يُكتشف عطله عند أوّل دخول.
@@ -199,6 +205,10 @@ class EmployeeController extends Controller
             // العمودان لا يقبلان NULL، والحقل الفارغ يعني صفرًا لا فراغًا
             'basic_salary' => $data['basic_salary'] ?? 0,
             'allowances' => $data['allowances'] ?? 0,
+            'hired_on' => $data['hired_on'] ?? null,
+            'left_on' => $data['left_on'] ?? null,
+            'covered_by_art61' => (bool) ($data['covered_by_art61'] ?? false),
+            'social_protection_covered' => (bool) ($data['social_protection_covered'] ?? false),
             /*
              * الوظيفة تُقترح ولا تُلزم: صاحب النشاط يحدّد ما يفتحه الموظف منذ
              * لحظة إضافته. NULL تعني «اتبع الوظيفة» فتتغيّر صلاحياته معها،
@@ -387,6 +397,13 @@ class EmployeeController extends Controller
             return __('لا يمكنك تغيير وظيفتك بنفسك.');
         }
 
+        // ومن يضع على نفسه علمَ مكافأة م61 يرفع ما يُقيَّد له في الدفتر — مثلُ الراتب
+        foreach (['covered_by_art61', 'social_protection_covered'] as $flag) {
+            if ($this->readsPayroll() && $request->has($flag) && $request->boolean($flag) !== (bool) $employee->{$flag}) {
+                return __('لا يمكنك تغيير علم المكافأة أو الحماية الاجتماعية لنفسك.');
+            }
+        }
+
         foreach (['basic_salary' => $employee->basic_salary,
             'allowances' => $employee->allowances] as $field => $current) {
             if ($request->has($field) && (float) $request->input($field) > (float) $current) {
@@ -506,7 +523,7 @@ class EmployeeController extends Controller
             return $data;
         }
 
-        unset($data['basic_salary'], $data['allowances']);
+        unset($data['basic_salary'], $data['allowances'], $data['hired_on'], $data['left_on'], $data['covered_by_art61'], $data['social_protection_covered']);
 
         return $data;
     }
@@ -568,6 +585,10 @@ class EmployeeController extends Controller
                  */
                 'basic_salary' => $this->readsPayroll() ? $employee->basic_salary : null,
                 'allowances' => $this->readsPayroll() ? $employee->allowances : null,
+                'hired_on' => $this->readsPayroll() ? $employee->hired_on?->format('Y-m-d') : null,
+                'left_on' => $this->readsPayroll() ? $employee->left_on?->format('Y-m-d') : null,
+                'covered_by_art61' => $this->readsPayroll() ? (bool) $employee->covered_by_art61 : null,
+                'social_protection_covered' => $this->readsPayroll() ? (bool) $employee->social_protection_covered : null,
                 /*
                  * null تعني «اتبع الدور»؛ مصفوفة تعني قائمة يدوية.
                  *
@@ -652,6 +673,12 @@ class EmployeeController extends Controller
              */
             'basic_salary' => ['nullable', 'numeric', 'min:0'],
             'allowances' => ['nullable', 'numeric', 'min:0'],
+            // تاريخا التعيين والمغادرة: منهما تُحسب حصّةُ الشهر الجزئيّ حين يُفعَّل `payroll_proration`
+            'hired_on' => ['nullable', 'date'],
+            'left_on' => array_filter(['nullable', 'date', $request->filled('hired_on') ? 'after_or_equal:hired_on' : null]),
+            // مشمولٌ بمكافأة م61 (غير المنتفعين بالحماية الاجتماعية) ومشمولٌ بالحماية الاجتماعية — الافتراض: لا (ولا يُكتبان إلا لمن يقرأ الرواتب)
+            'covered_by_art61' => ['sometimes', 'boolean'],
+            'social_protection_covered' => ['sometimes', 'boolean'],
             /*
              * الصلاحيات إلزامية: قسمٌ واحد على الأقل. موظفٌ بلا صلاحية حسابٌ
              * يدخل ولا يجد شيئًا — يُحفظ بنجاح ثمّ يُكتشف عطله عند أوّل دخول.
@@ -804,6 +831,11 @@ class EmployeeController extends Controller
         $data = $this->withoutPayrollFields($data);
 
         // الأرقام الفارغة تعني «بلا هدف» لا صفرًا مفروضًا
+        foreach (['hired_on', 'left_on'] as $date) {
+            if (array_key_exists($date, $data) && $data[$date] === '') {
+                $data[$date] = null;
+            }
+        }
         foreach (['monthly_target', 'basic_salary', 'allowances'] as $numeric) {
             if (array_key_exists($numeric, $data)) {
                 $data[$numeric] = $data[$numeric] === null || $data[$numeric] === '' ? 0 : $data[$numeric];

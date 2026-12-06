@@ -79,6 +79,10 @@ class Ledger
              */
             ['1370', 'مستحقّ على البوتيكات', 'أصل', 'debit', 'boutique_receivable'],
             ['1400', 'المخزون', 'أصل', 'debit', 'inventory'],
+            // سلفٌ صُرفت لموظّفين وتُستردّ من رواتبهم: أصلٌ لا مصروف ولا إيراد
+            ['1450', 'سلف الموظفين', 'أصل', 'debit', 'employee_advances'],
+            // مصروفٌ دُفع لأشهرٍ قادمة — بمفتاح `expense_prepaid` فقط (`Books::recordExpense`)
+            ['1460', 'مصروفات مدفوعة مقدّمًا', 'أصل', 'debit', 'prepaid_expenses'],
             ['1500', 'الأصول الثابتة', 'أصل', 'debit', 'fixed_assets'],
             // أصلٌ طبيعته دائنة — ولهذا لا تُشتقّ الطبيعة من النوع
             ['1590', 'مجمّع الإهلاك', 'أصل', 'credit', 'accumulated_depreciation'],
@@ -86,6 +90,12 @@ class Ledger
         ['2', 'الخصوم', 'خصم', 'credit', null, [
             ['2100', 'ذمم الموردين', 'خصم', 'credit', 'payable'],
             ['2200', 'رواتب مستحقّة', 'خصم', 'credit', 'salaries_payable'],
+            // مصروفٌ استُحقّ ولم يُسدَّد بعد — بمفتاح `expense_accrual` فقط (`Books::accrueExpense`)
+            ['2210', 'مصروفات مستحقّة', 'خصم', 'credit', 'accrued_expenses'],
+            // الرواتب (سياساتٌ مطفأة): اشتراكاتُ الحماية الاجتماعية المستحقّة للجهة، والجزاءاتُ المحتجزة حتى يُقرَّر مآلُها، ومخصّصُ مكافأة نهاية الخدمة
+            ['2220', 'تأمينات اجتماعية مستحقة', 'خصم', 'credit', 'social_protection_payable'],
+            ['2230', 'غرامات محتجزة (التزام مؤقت)', 'خصم', 'credit', 'penalties_held'],
+            ['2250', 'مخصص مكافأة نهاية الخدمة', 'خصم', 'credit', 'eosb_provision'],
             ['2300', 'ضريبة مستحقّة', 'خصم', 'credit', 'tax_payable'],
             /*
              * بضاعةٌ على الرفّ لم تصل فاتورتُها بعد — خصمٌ حقيقيٌّ لا وهميّ.
@@ -180,6 +190,8 @@ class Ledger
         ['5', 'المصروفات', 'مصروف', 'debit', null, [
             ['5100', 'تكلفة البضاعة المباعة', 'مصروف', 'debit', 'cogs'],
             ['5200', 'الرواتب والأجور', 'مصروف', 'debit', 'salaries'],
+            ['5210', 'مصروف مكافأة نهاية الخدمة', 'مصروف', 'debit', 'eosb_expense'],
+            ['5220', 'مصروف تأمينات اجتماعية', 'مصروف', 'debit', 'social_protection_expense'],
             ['5300', 'الإيجار', 'مصروف', 'debit', 'rent'],
             ['5400', 'مصروف الإهلاك', 'مصروف', 'debit', 'depreciation'],
             /*
@@ -619,7 +631,7 @@ class Ledger
 
         if ($through) {
             $q->join('journal_entries', 'journal_entries.id', '=', 'journal_lines.journal_entry_id')
-                ->where('journal_entries.entry_date', '<=', $through->toDateString());
+                ->where('journal_entries.entry_date', '<', $through->copy()->addDay()->toDateString());
         }
 
         $debit = (float) (clone $q)->sum('journal_lines.debit');
@@ -810,6 +822,12 @@ class Ledger
             ->mapWithKeys(fn ($r) => [(string) $r->bucket => (float) $r->v])->all();
     }
 
+    /**
+     * حتى تاريخٍ شاملًا — بحدٍّ أعلى حصريٍّ (اليوم التالي).
+     *
+     * `<=` على نصّ التاريخ كان يُسقط قيودَ اليوم نفسه في SQLite وحده (يخزّن `Y-m-d 00:00:00`)،
+     * ولا يغيّر PostgreSQL (عمودُه date): فالحدّ الحصريّ يوحّد المحرّكين.
+     */
     public static function trialBalance(int $businessId, ?Carbon $through = null): array
     {
         $rows = Account::where('accounts.business_id', $businessId)
@@ -817,7 +835,7 @@ class Ledger
             ->when($through, function ($q) use ($through) {
                 $q->leftJoin('journal_entries', 'journal_entries.id', '=', 'journal_lines.journal_entry_id')
                     ->where(fn ($w) => $w->whereNull('journal_entries.id')
-                        ->orWhere('journal_entries.entry_date', '<=', $through->toDateString()));
+                        ->orWhere('journal_entries.entry_date', '<', $through->copy()->addDay()->toDateString()));
             })
             ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.type', 'accounts.normal_side')
             ->orderBy('accounts.code')

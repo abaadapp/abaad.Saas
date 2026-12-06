@@ -111,6 +111,7 @@ trait TwoFullShops
             'journal' => $first('journal_entries'),
             'payroll' => $first('payroll_runs'),
             'payroll_line' => $first('payroll_lines'),
+            'social_rate' => $this->row('social_protection_rates', ['business_id' => $bid, 'branch_code' => "فرع {$tag}", 'party' => 'employer', 'rate_percent' => 1, 'wage_basis' => 'gross', 'effective_from' => '2027-01-01']),
             'review' => $first('reviews'),
             'category' => $this->row('categories', ['business_id' => $bid, 'name' => "فئة {$tag}", 'card_image' => "/storage/website/{$bid}/card.jpg"]),
             'boutique' => $boutique = $this->row('boutiques', ['business_id' => $bid, 'name' => "بوتيك {$tag}"]),

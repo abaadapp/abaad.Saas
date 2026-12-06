@@ -19,7 +19,7 @@ return new class extends Migration
     {
         Schema::create('boutique_classifications', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('business_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('business_id')->index()->constrained()->cascadeOnDelete();
             $table->foreignId('boutique_id')->constrained()->cascadeOnDelete();
             $table->string('accrual_class', 16);
             $table->json('answers')->nullable();

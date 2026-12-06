@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\ApprovedPolicyAvailability;
 use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
@@ -234,7 +235,8 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
         $busy = $this->shop('busy@isolation.om', true);
         $keys = array_keys(AccountingPolicies::registry());
         foreach ($keys as $key) {
-            $this->assertFalse(AccountingPolicies::available($key), $key.' متاحةٌ قبل اعتماد المحاسب');
+            // والمعتمَدةُ وحدَها متاحة (`ApprovedPolicyAvailability`): ولا واحدةَ منها مشغّلةٌ لأحد
+            $this->assertSame(in_array($key, ApprovedPolicyAvailability::keys(), true), AccountingPolicies::available($key), $key.' متاحةٌ قبل اعتماد المحاسب');
             foreach ([$first, $busy] as $shop) {
                 $this->assertFalse(AccountingPolicies::on($shop[0]->id, $key), $key.' مشغّلةٌ لمتجرٍ قائمٍ لم يشغّلها');
             }

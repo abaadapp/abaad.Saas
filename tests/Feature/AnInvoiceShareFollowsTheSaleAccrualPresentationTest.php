@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Account;
 use App\Models\Boutique;
 use App\Models\BoutiqueInvoiceLine;
 use App\Models\BoutiqueSettlement;
@@ -33,9 +34,10 @@ use Tests\TestCase;
 
 /**
  * لجنة المحاسبة (و2): حصّةُ بند فاتورة العميل تُقيَّد في **عرض الوكيل/الأصيل نفسِه** الذي تُقيَّد به بنودُ الطلبات
- * (4190 / 5110) لا في 5900 — حين تعمل `boutique_sale_accrual`، ولبوتيكٍ يبيع باسم المتجر وحده.
+ * (4190 / 5110) لا في 5900 — بمفتاح `boutique_invoice_dues` وحده، أيًّا كان `boutique_sale_accrual`، ولبوتيكٍ يبيع باسم المتجر وحده.
  *
- * وحين تُطفأ تبقى 5900 حرفًا. والبندُ يُقيَّد مرّةً، والورقةُ تُسوّي ما قُيّد، والعكسُ على الحساب الذي قُيّد إليه.
+ * ولا يبقى 5900 للفواتير: ما يبيعه البوتيكُ باسمه يبقى على الورقة (5900 عند صدورها)، وسطرٌ قُيّد في 5900 قبل التغيير
+ * (لم يُقيَّد شيءٌ منه في الإنتاج) يُعكس إلى حسابه المسجَّل. والبندُ يُقيَّد مرّةً، والورقةُ تُسوّي ما قُيّد.
  */
 class AnInvoiceShareFollowsTheSaleAccrualPresentationTest extends TestCase
 {
@@ -163,16 +165,18 @@ class AnInvoiceShareFollowsTheSaleAccrualPresentationTest extends TestCase
         $this->assertSame(number_format($t['total_debit'], 3), number_format($t['total_credit'], 3), "$why: ميزانُ المراجعة");
     }
 
-    /* ═══════════ المفتاحُ مطفأ: 5900 حرفًا ═══════════ */
+    /* ═══════════ مستحقّ الفواتير وحده: عرضُ البوتيك لا 5900 ═══════════ */
 
-    public function test_with_the_accrual_switch_off_the_invoice_share_stays_on_5900(): void
+    public function test_with_the_accrual_switch_off_the_invoice_share_is_still_in_the_presentation_never_5900(): void
     {
         $this->mixed();
 
-        $this->assertSame(['5900', '5900'], [$this->debitCode($this->line($this->agent)), $this->debitCode($this->line($this->principal))]);
-        $this->assertSame(0.0, $this->net('4190'));
-        $this->assertSame(0.0, $this->net('5110'));
-        $this->assertSame(18.6, $this->net('5900'));
+        $this->assertSame(['4190', '5110'], [$this->debitCode($this->line($this->agent)), $this->debitCode($this->line($this->principal))]);
+        $this->assertSame(9.6, $this->net('4190'));
+        $this->assertSame(9.0, $this->net('5110'));
+        $this->assertSame(0.0, $this->net('5900'));
+        $this->assertSame(-18.6, $this->net('2160'));
+        $this->balanced('مستحقّ الفواتير وحده');
         // والبوتيك الذي يبيع باسمه لا يُقيَّد عند الفاتورة أبدًا (البوابة): يبقى على الورقة
         $this->assertNull($this->line($this->own)->accrued_on);
     }
@@ -215,12 +219,13 @@ class AnInvoiceShareFollowsTheSaleAccrualPresentationTest extends TestCase
         $this->mixed();
         $both = $this->trial();
 
-        // الفاتورتان متماثلتان: 4100 و2300 ضعفٌ، لا فرقَ بين ما قُيّد بـ5900 وما قُيّد بـ4190
+        // الفاتورتان متماثلتان: 4100 و2300 ضعفٌ، ولا فرقَ بين مفتاح يوم البيع مطفأً ومشغّلًا
         $this->assertSame(round($off['4100'][1] * 2, 3), $both['4100'][1]);
         $this->assertSame(round($off['2300'][1] * 2, 3), $both['2300'][1]);
         $this->assertGreaterThan(0, $off['2300'][1]);
-        $this->assertSame('5900', $this->debitCode(BoutiqueInvoiceLine::where('boutique_id', $this->agent->id)->orderBy('id')->first()));
+        $this->assertSame('4190', $this->debitCode(BoutiqueInvoiceLine::where('boutique_id', $this->agent->id)->orderBy('id')->first()));
         $this->assertSame('4190', $this->debitCode(BoutiqueInvoiceLine::where('boutique_id', $this->agent->id)->orderByDesc('id')->first()));
+        $this->assertSame(0.0, $both['5900'][0] ?? 0.0);
         $this->balanced('ضريبة');
     }
 
@@ -274,9 +279,9 @@ class AnInvoiceShareFollowsTheSaleAccrualPresentationTest extends TestCase
 
     public function test_a_line_accrued_while_the_switch_was_on_is_reversed_to_its_account_after_the_switch_goes_off(): void
     {
-        $this->accrualOn();
         $invoice = $this->invoice([[$this->silver, 2]]);
-        $this->accrualOn(false);
+        $this->policyOn((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES, false);
+        $this->assertSame(9.6, $this->net('4190'));
 
         Carbon::setTestNow('2027-02-12 10:00:00');
         CustomerInvoices::cancel($invoice, 'خطأ', $this->owner->id);
@@ -287,13 +292,37 @@ class AnInvoiceShareFollowsTheSaleAccrualPresentationTest extends TestCase
         $this->balanced('إلغاء');
     }
 
+    /** سطرٌ قُيّد في 5900 قبل التغيير (لم يُقيَّد شيءٌ منه في الإنتاج: المفتاحُ غيرُ متاح) يُعكس إلى حسابه المسجَّل لا إلى عرض البوتيك الآن */
+    private function legacyTo5900(BoutiqueInvoiceLine $line): void
+    {
+        $entry = JournalEntry::where('sourceable_type', BoutiqueInvoiceLine::class)->where('sourceable_id', $line->id)->where('source', BoutiqueInvoiceDues::ACCRUAL)->sole();
+        $legacy = Account::where('business_id', $this->shop->id)->where('code', '5900')->firstOrFail();
+        $entry->lines()->where('debit', '>', 0)->update(['account_id' => $legacy->id]);
+    }
+
+    public function test_a_legacy_5900_line_is_reversed_to_5900_and_a_new_one_to_the_presentation_account(): void
+    {
+        $old = $this->invoice([[$this->silver, 1]]);
+        $this->legacyTo5900($this->line($this->agent));
+        $this->assertSame('5900', $this->debitCode($this->line($this->agent)));
+        $this->assertSame(4.8, $this->net('5900'));
+
+        Carbon::setTestNow('2027-02-12 10:00:00');
+        CustomerInvoices::cancel($old, 'خطأ', $this->owner->id);
+
+        // العكسُ على المسجَّل (5900) لا على 4190 الذي يُقيَّد فيه اليوم
+        $this->assertSame(0.0, $this->net('5900'));
+        $this->assertSame(0.0, $this->net('4190'));
+        $this->assertSame(0.0, $this->net('2160'));
+        $this->balanced('عكس قديم');
+    }
+
     /* ═══════════ الورقةُ تُسوّي ما قُيّد ═══════════ */
 
-    public function test_a_sheet_settles_what_was_accrued_once_and_the_old_path_beside_it(): void
+    public function test_a_sheet_settles_what_was_accrued_once_and_a_legacy_line_beside_it(): void
     {
-        // سطرٌ قديم: قُيّد والمفتاحُ مطفأ — 5900
         $old = $this->invoice([[$this->silver, 1]]);
-        $this->accrualOn();
+        $this->legacyTo5900($this->line($this->agent));
         $new = $this->invoice([[$this->silver, 2]]);
         $this->assertSame(['5900', '4190'], BoutiqueInvoiceLine::where('boutique_id', $this->agent->id)->orderBy('id')->get()->map(fn ($l) => $this->debitCode($l))->all());
 
@@ -390,10 +419,12 @@ class AnInvoiceShareFollowsTheSaleAccrualPresentationTest extends TestCase
 
     /* ═══════════ التبعيّة: شرطٌ يُسأل في الخادم ═══════════ */
 
-    public function test_the_pieces_and_the_sale_accrual_wait_for_the_invoice_dues_on_the_server(): void
+    public function test_the_pieces_wait_for_the_invoice_dues_on_the_server_and_the_sale_accrual_and_the_dues_are_independent(): void
     {
         $this->assertSame(['boutique_invoice_dues'], AccountingPolicies::REGISTRY['boutique_invoice_pieces']['depends_on']);
-        $this->assertSame(['boutique_invoice_dues'], AccountingPolicies::REGISTRY['boutique_sale_accrual']['depends_on']);
+        // يوم البيع لا يعتمد على مستحقّ الفواتير ولا العكس: وسومُهما منفصلة، وأيٌّ منهما وحده يعمل (`ABoutiqueShareIsRecognisedOnOneAccountWhicheverPolicyIsOnTest`)
+        $this->assertArrayNotHasKey('depends_on', AccountingPolicies::REGISTRY['boutique_sale_accrual']);
+        $this->assertArrayNotHasKey('depends_on', AccountingPolicies::REGISTRY['boutique_invoice_dues']);
 
         $bid = (int) $this->shop->id;
         // سجلٌّ حقيقيّ متاحٌ كلُّه، وصفُّ المتجر فارغٌ: لا تبديلَ إلا بالباب
@@ -401,7 +432,13 @@ class AnInvoiceShareFollowsTheSaleAccrualPresentationTest extends TestCase
         AccountingPolicies::fake(array_map(fn (array $e) => ['available' => true] + $e, AccountingPolicies::REGISTRY));
         $set = fn (string $key, bool $on) => AccountingPolicies::set($bid, $key, $on, $this->owner, true);
 
-        foreach (['boutique_invoice_pieces', 'boutique_sale_accrual'] as $key) {
+        // وقيدُ يوم البيع يُشغَّل وحدَه بلا مستحقّ الفواتير، ويُطفأ وحدَه
+        $set('boutique_sale_accrual', true);
+        $this->assertTrue(AccountingPolicies::on($bid, 'boutique_sale_accrual'));
+        $this->assertFalse(AccountingPolicies::on($bid, 'boutique_invoice_dues'));
+        $set('boutique_sale_accrual', false);
+
+        foreach (['boutique_invoice_pieces'] as $key) {
             try {
                 $set($key, true);
                 $this->fail($key.' شُغّلت بلا أساسها');
@@ -413,10 +450,13 @@ class AnInvoiceShareFollowsTheSaleAccrualPresentationTest extends TestCase
 
         // والشاشةُ تقول ما تنتظره ولماذا لا يُتاح
         $panel = collect(AccountingPolicies::panel($bid, $this->owner))->keyBy('key');
-        foreach (['boutique_invoice_pieces', 'boutique_sale_accrual'] as $key) {
+        foreach (['boutique_invoice_pieces'] as $key) {
             $this->assertSame([['key' => 'boutique_invoice_dues', 'label' => 'مستحق البوتيكات من فواتير العملاء', 'on' => false]], $panel[$key]['depends_on']);
             $this->assertStringContainsString('لا تُشغَّل', (string) $panel[$key]['blocked']);
         }
+
+        $this->assertSame([], $panel['boutique_sale_accrual']['depends_on']);
+        $this->assertNull($panel['boutique_sale_accrual']['blocked']);
 
         $set('boutique_invoice_dues', true);
         $set('boutique_invoice_pieces', true);

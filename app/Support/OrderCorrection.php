@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Account;
 use App\Models\Addon;
 use App\Models\BranchStock;
+use App\Models\Business;
 use App\Models\Coupon;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
@@ -1859,6 +1860,25 @@ class OrderCorrection
 
             $order->loadMissing('items.addons.addon', 'items.components');
 
+            /*
+             * ═══ والأقفالُ كلُّها قبل أوّل كتابة — بترتيب البيع ═══
+             *
+             * كان الإلغاءُ يقفل رفَّ كلِّ بندٍ حين يردّه (بترتيب البنود لا الأرقام)، ويكتب
+             * حركتَه — فيمسك المتجرَ بمفتاحها الأجنبيّ (FOR KEY SHARE) — ثمّ يقفل الكوبون،
+             * ولا يقفل المتجرَ إلّا قبل القيد. فبيعٌ في اللحظة نفسها:
+             *   - على صنفين من بنوده يقفلهما بترتيب الرقم، والإلغاءُ بالعكس: جمود؛
+             *   - أو بكوبونه يقفله ثمّ يطلب المتجر، والإلغاءُ يمسك المتجرَ ويطلب الكوبون: جمود؛
+             *   - أو كتب صفوفَه ثمّ طلب المتجر كالإلغاء: يرقّي كلٌّ إمساكَه وينتظر الآخر.
+             *
+             * فيُقفل هنا ما سيُردّ إليه من الرفوف بنداءٍ واحد بترتيب الرقم، ثمّ الكوبون، ثمّ
+             * المتجر — ترتيبُ الصندوق والموقع — والردُّ والقيدُ بعدُ على صفوفٍ ممسوكة.
+             */
+            StockLedger::lockShelves((int) $order->business_id, self::shelvesOf($order, $order->items));
+            if (filled($order->coupon_code)) {
+                Coupon::where('business_id', $order->business_id)->where('code', $order->coupon_code)->lockForUpdate()->get();
+            }
+            Business::whereKey($order->business_id)->lockForUpdate()->first();
+
             // ما بيع يعود إلى الرفّ — بالطريق نفسه الذي خرج به
             $gather = ['recipe' => [], 'addon' => []];
             foreach ($order->items as $item) {
@@ -1935,6 +1955,41 @@ class OrderCorrection
              */
             BoutiqueReturns::onCancel($fresh, $boutiqueLines, $reason ?: __('إلغاء الطلب'), (int) $edit->id);
         });
+    }
+
+    /**
+     * الرفوفُ التي قد يردّ إليها ردُّ هذه البنود — كلُّ صنفٍ يسلكه `moveStock` و`releaseAddons`:
+     * الصنفُ نفسُه ومكوّناتُ وصفته، وموادُّ الطلب المخصَّص، وصنفُ مخزون الإضافة المبيعة وحدها،
+     * وما تستهلكه إضافاتُ البند.
+     *
+     * والزيادةُ لا تضرّ: قفلٌ على رفٍّ لا يتحرّك لا ينتظره أحد. والنقصُ يعيد القفلَ إلى ترتيب
+     * البنود، فيُحسب بالدوالّ التي يردّ بها الردُّ نفسُه.
+     *
+     * @param  iterable<OrderItem>  $items
+     * @return list<int>
+     */
+    private static function shelvesOf(Order $order, iterable $items): array
+    {
+        $ids = [];
+        foreach ($items as $item) {
+            if ($item->isCustom()) {
+                foreach ($item->components as $c) {
+                    $ids[] = (int) $c->product_id;
+                }
+            } elseif (! $item->product_id && $item->standalone_addon_id) {
+                $ids[] = (int) Addon::where('business_id', $order->business_id)->whereKey($item->standalone_addon_id)->value('inventory_product_id');
+            } elseif ($item->product_id) {
+                $ids[] = (int) $item->product_id;
+                $product = Product::where('business_id', $order->business_id)->find($item->product_id);
+                if ($product) {
+                    $variant = $item->variant_id ? ProductVariant::withTrashed()->find($item->variant_id) : null;
+                    $ids = array_merge($ids, array_map('intval', array_keys(Recipe::consumptionFor($product, $variant, 1))));
+                }
+            }
+            $ids = array_merge($ids, array_map('intval', array_keys(AddonStock::consumedBy($item->addons))));
+        }
+
+        return $ids;
     }
 
     /**

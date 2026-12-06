@@ -37,6 +37,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\ApprovedPolicyAvailability;
 use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
@@ -225,12 +226,16 @@ class ABoutiqueShareIsRecognisedOnTheDayOfTheSaleTest extends TestCase
         $this->balanced();
     }
 
-    public function test_the_policy_row_alone_is_not_enough_while_it_is_unavailable_in_code(): void
+    public function test_the_policy_row_alone_is_not_enough_unless_the_key_is_available_and_not_killed(): void
     {
-        // السجلُّ الحقيقيّ غيرُ متاح: صفٌّ في الإعدادات لا يشغّلها
+        // السجلُّ الحقيقيّ: غيرُ المتاح لا يشغّله صفُّ المتجر، والمتاحُ (بعد اعتماده) يشغّله الصفُّ ويوقفه مقبضُ المنصّة
         AccountingPolicies::fake(null);
         DB::table('settings')->insert(['business_id' => $this->shop->id, 'key' => AccountingPolicies::PREFIX.BoutiqueSwitches::SALE_ACCRUAL, 'value' => '2027-02-01T00:00:00+00:00', 'created_at' => now(), 'updated_at' => now()]);
 
+        $approved = in_array(BoutiqueSwitches::SALE_ACCRUAL, ApprovedPolicyAvailability::keys(), true);
+        $this->assertSame($approved, BoutiqueSaleAccrual::on((int) $this->shop->id));
+
+        DB::table('settings')->insert(['business_id' => null, 'key' => AccountingPolicies::KILL_PREFIX.BoutiqueSwitches::SALE_ACCRUAL, 'value' => '0', 'created_at' => now(), 'updated_at' => now()]);
         $this->assertFalse(BoutiqueSaleAccrual::on((int) $this->shop->id));
         $order = $this->sell(1);
         $this->assertNull($this->line($order)->boutique_accrued);

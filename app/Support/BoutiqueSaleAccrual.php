@@ -69,6 +69,15 @@ final class BoutiqueSaleAccrual
         return BoutiqueSwitches::on($businessId, BoutiqueSwitches::SALE_ACCRUAL);
     }
 
+    /**
+     * أيُسأل عن عرض البوتيك (وكيل/أصيل) لهذا المتجر؟ — أحدُ البابين مفتوح: قيدُ يوم البيع، أو مستحقُّ فواتير العملاء
+     * (فكلاهما يقيّد الحصّةَ في حساب العرض، ومستقلّان: لا يشترط أحدُهما الآخر).
+     */
+    public static function presentationOpen(int $businessId): bool
+    {
+        return self::on($businessId) || BoutiqueSwitches::on($businessId, BoutiqueSwitches::INVOICE_DUES);
+    }
+
     /** مفتاحُ حساب العرض — الفراغُ وكلُّ ما لا يُعرف: وكيل */
     public static function accountKey(?string $presentation): string
     {

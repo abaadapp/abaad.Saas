@@ -95,9 +95,9 @@ class BoutiqueController extends Controller
          * فتح الشاشة آخرَ الشهر يسأل الثاني. فيُقرآن معًا بلا فتح كلّ صفّ.
          */
         $sold = $seesMoney ? $this->monthlyGross($business->id, $period) : [];
-        $presentation = $seesMoney && BoutiqueSaleAccrual::on((int) $business->id);
+        $presentation = $seesMoney && BoutiqueSaleAccrual::presentationOpen((int) $business->id);
         // وباسم من يبيع: يظهر حين يُشغَّل أحدُ بابَي الاعتراف (يوم البيع أو مع الفاتورة)، وإلّا بقيت الصفحةُ بحالها حرفًا
-        $soldInName = $seesMoney && (BoutiqueSaleAccrual::on((int) $business->id) || BoutiqueSwitches::on((int) $business->id, BoutiqueSwitches::INVOICE_DUES));
+        $soldInName = $seesMoney && BoutiqueSaleAccrual::presentationOpen((int) $business->id);
 
         /*
          * وما ينتظر ورقةً غيرُ ما بِيع.
@@ -1090,7 +1090,7 @@ class BoutiqueController extends Controller
     }
 
     /**
-     * عرضُ حصّته المحاسبيّ — يُقبل لمتجرٍ شغّل قيدَ الحصّة يومَ البيع ولمن يملك فعلَ الشروط وحدَه.
+     * عرضُ حصّته المحاسبيّ — يُقبل لمتجرٍ شغّل أحدَ بابَي الاعتراف (قيدَ الحصّة يومَ البيع أو مستحقَّ فواتير العملاء) ولمن يملك فعلَ الشروط وحدَه.
      *
      * وغيرُ ذلك يسقط من الطلب: لا يُكتب لمن لا يراه، ولا قبل المفتاح (فلا أثرَ ولا عمودَ يُكتب عبثًا).
      * ويسري على ما يُباع بعده فقط — ما قُيّد يبقى بحسابه.
@@ -1099,7 +1099,7 @@ class BoutiqueController extends Controller
      */
     private function presentation(array &$data, int $businessId, bool $terms): void
     {
-        if (! $terms || ! BoutiqueSaleAccrual::on($businessId)) {
+        if (! $terms || ! BoutiqueSaleAccrual::presentationOpen($businessId)) {
             unset($data['presentation']);
 
             return;
@@ -1117,7 +1117,7 @@ class BoutiqueController extends Controller
      */
     private function soldInName(array &$data, int $businessId, bool $terms): void
     {
-        if (! $terms || ! (BoutiqueSaleAccrual::on($businessId) || BoutiqueSwitches::on($businessId, BoutiqueSwitches::INVOICE_DUES))) {
+        if (! $terms || ! BoutiqueSaleAccrual::presentationOpen($businessId)) {
             unset($data['sold_in_name']);
 
             return;

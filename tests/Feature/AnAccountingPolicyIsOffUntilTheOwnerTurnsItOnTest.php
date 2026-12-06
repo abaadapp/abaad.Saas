@@ -7,13 +7,16 @@ use App\Models\Business;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\AccountingPolicies;
+use App\Support\BoutiqueMoney;
 use App\Support\Permissions;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Validation\ValidationException;
 use LogicException;
+use Tests\Support\ApprovedPolicyAvailability;
 use Tests\TestCase;
 
 /**
@@ -410,13 +413,28 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
         $this->toggle('delta', false)->assertSessionHasNoErrors();
     }
 
-    public function test_every_policy_in_the_real_registry_ships_unavailable(): void
+    public function test_only_the_approved_policies_in_the_real_registry_are_available(): void
     {
         AccountingPolicies::fake(null);
 
-        // إتاحةُ سياسةٍ طلبٌ يعدّل السجلَّ وهذا الحارسَ معًا — بعد اعتماد المحاسب وإذن المالك
+        /*
+         * إتاحةُ سياسةٍ طلبٌ يعدّل السجلَّ وملفَّها في `tests/fixtures/approved-policy-availability` معًا، بعد اعتماد المحاسب وإذن المالك
+         * (`Tests\Support\ApprovedPolicyAvailability`): ملفٌّ لكلّ مفتاح، فلا يتعارض طلبان. والمتاحُ يساوي المعتمَدَ تمامًا:
+         * متاحٌ بلا ملفّه أو ملفٌّ بلا إتاحة يُحمرّان. و`=== false` صارمة: لا يُغني عنها «ليس صفرًا».
+         */
+        $approved = ApprovedPolicyAvailability::keys();
         $available = array_keys(array_filter(AccountingPolicies::REGISTRY, fn (array $p) => ($p['available'] ?? false) !== false));
-        $this->assertSame([], $available, 'سياسةٌ أُتيحت في الكود قبل اعتمادها');
+        sort($available);
+        $this->assertSame($approved, $available, 'سياسةٌ أُتيحت في الكود قبل اعتمادها، أو اعتُمدت ولم تُتَح');
+        foreach ($approved as $key) {
+            $this->assertArrayHasKey($key, AccountingPolicies::REGISTRY, 'ملفُّ اعتمادٍ لمفتاحٍ ليس في السجلّ');
+        }
+        foreach (AccountingPolicies::REGISTRY as $key => $entry) {
+            $this->assertSame(in_array($key, $approved, true), $entry['available'] === true, $key.': الإتاحةُ منطقيّةٌ صريحة');
+            $this->assertSame(in_array($key, $approved, true), AccountingPolicies::available($key), $key);
+            // ولا واحدةَ منها مشغّلةٌ لمتجرٍ لم يشغّلها صاحبُه
+            $this->assertFalse(AccountingPolicies::on($this->shop->id, $key), $key.' مشغّلةٌ لمتجرٍ لم يشغّلها');
+        }
 
         // ولا يفتحها متغيّرُ بيئةٍ ولا إعداد: الصنفُ لا يقرأ `env` ولا `config`
         $source = (string) file_get_contents(app_path('Support/AccountingPolicies.php'));
@@ -447,7 +465,7 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
         }
 
         // ولا يستعمله كودُ التطبيق: لا ذكرَ له خارج صنفه
-        $callers = collect(\Illuminate\Support\Facades\File::allFiles(app_path()))
+        $callers = collect(File::allFiles(app_path()))
             ->filter(fn ($f) => str_contains((string) file_get_contents($f->getPathname()), 'AccountingPolicies::fake'))
             ->map(fn ($f) => $f->getRelativePathname())->values()->all();
         $this->assertSame(['Support/AccountingPolicies.php'], $callers);
@@ -509,10 +527,10 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
         }
 
         // والمثالُ نفسُه يطابق المحرّك: العمولةُ بعد إخراج ضريبة 5٪ المشمولة
-        $this->assertSame(9450, \App\Support\BoutiqueMoney::split(10500, 1000)['net']);
-        $this->assertSame(9000, \App\Support\BoutiqueMoney::split(10500, 1000, 500)['net']);
-        $this->assertSame(8400, \App\Support\BoutiqueMoney::split(10500, 2000)['net']);
-        $this->assertSame(8000, \App\Support\BoutiqueMoney::split(10500, 2000, 500)['net']);
+        $this->assertSame(9450, BoutiqueMoney::split(10500, 1000)['net']);
+        $this->assertSame(9000, BoutiqueMoney::split(10500, 1000, 500)['net']);
+        $this->assertSame(8400, BoutiqueMoney::split(10500, 2000)['net']);
+        $this->assertSame(8000, BoutiqueMoney::split(10500, 2000, 500)['net']);
     }
 
     /** وتحذيراتُ المفاتيح الأخرى تذكر ما يخفى: أثرُ الأوراق القديمة، وغيابُ شاشة الاتفاقات، والمكوّنات، وعدمُ التعبئة */
@@ -529,8 +547,16 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
         foreach (['4190', '5110', '2160', '4100', '2300', 'يومَ البيع', 'مرّةً واحدة', 'طريقٍ واحد', 'لا يُعاد قيدُ ما بيع قبل التشغيل', 'مستحق البوتيكات من فواتير العملاء', '5900'] as $needle) {
             $this->assertStringContainsString($needle, $accrual, $needle);
         }
-        $this->assertSame(['boutique_invoice_dues'], AccountingPolicies::REGISTRY['boutique_sale_accrual']['depends_on']);
-        $this->assertFalse(AccountingPolicies::REGISTRY['boutique_sale_accrual']['available']);
+        // ومستقلٌّ عن مستحقّ الفواتير: لا depends_on (وسومُهما منفصلة)، والتحذيران يقولان ذلك ويقولان إن 5900 لا يُقيَّد فيها للفواتير
+        $this->assertArrayNotHasKey('depends_on', AccountingPolicies::REGISTRY['boutique_sale_accrual']);
+        $this->assertStringContainsString('مستقلٌّ لا يشترطه هذا المفتاحُ ولا يشترط هذا المفتاحَ', $accrual);
+        $dues = $w('boutique_invoice_dues');
+        foreach (['4190', '5110', '2160', 'لا 5900', '4100', '2300', 'مستقلٌّ عن «قيد حصة البوتيك يوم البيع»', 'المحاسب المرخّص'] as $needle) {
+            $this->assertStringContainsString($needle, $dues, $needle);
+        }
+        $this->assertStringNotContainsString('مدين 5900', $dues);
+        $this->assertArrayNotHasKey('depends_on', AccountingPolicies::REGISTRY['boutique_invoice_dues']);
+        $this->assertSame(['boutique_invoice_dues'], AccountingPolicies::REGISTRY['boutique_invoice_pieces']['depends_on']);
     }
 
     /** وكلُّ مفتاحٍ في السجلّ الحقيقيّ له اسمٌ وتحذيرٌ بالإنجليزية */

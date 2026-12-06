@@ -410,17 +410,69 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
         $this->toggle('delta', false)->assertSessionHasNoErrors();
     }
 
-    public function test_every_policy_in_the_real_registry_ships_unavailable(): void
+    public function test_only_the_approved_policies_in_the_real_registry_are_available(): void
     {
         AccountingPolicies::fake(null);
 
         // إتاحةُ سياسةٍ طلبٌ يعدّل السجلَّ وهذا الحارسَ معًا — بعد اعتماد المحاسب وإذن المالك
+        // والمعتمَدُ وحدَه: مستحقّ فواتير العملاء وتقريبُ البند وقيدُ الحصّة يومَ البيع. وغيرُها يبقى غيرَ متاحٍ (`=== false` صارمة: لا يُغني عنها «ليس صفرًا»)
+        $approved = ['boutique_invoice_dues', 'boutique_line_rounding', 'boutique_sale_accrual'];
         $available = array_keys(array_filter(AccountingPolicies::REGISTRY, fn (array $p) => ($p['available'] ?? false) !== false));
-        $this->assertSame([], $available, 'سياسةٌ أُتيحت في الكود قبل اعتمادها');
+        $this->assertSame($approved, $available, 'سياسةٌ أُتيحت في الكود قبل اعتمادها، أو اعتُمدت وأُغلقت');
+        foreach (AccountingPolicies::REGISTRY as $key => $entry) {
+            $this->assertSame(in_array($key, $approved, true), $entry['available'] === true, $key.': الإتاحةُ منطقيّةٌ صريحة');
+        }
+        foreach (['boutique_cash_rows', 'boutique_invoice_pieces', 'boutique_agreed_price', 'boutique_commission_before_vat'] as $key) {
+            $this->assertFalse(AccountingPolicies::REGISTRY[$key]['available'], $key.' أُتيحت قبل اعتمادها');
+            $this->assertFalse(AccountingPolicies::available($key), $key.' أُتيحت قبل اعتمادها');
+        }
+        // والمعتمَدةُ تُتاح للتشغيل في الباب، ولا تُشغَّل بنفسها لمتجر
+        foreach ($approved as $key) {
+            $this->assertTrue(AccountingPolicies::available($key));
+            $this->assertFalse(AccountingPolicies::on($this->shop->id, $key), $key.' مشغّلةٌ لمتجرٍ لم يشغّلها');
+        }
 
         // ولا يفتحها متغيّرُ بيئةٍ ولا إعداد: الصنفُ لا يقرأ `env` ولا `config`
         $source = (string) file_get_contents(app_path('Support/AccountingPolicies.php'));
         $this->assertDoesNotMatchRegularExpression('/\b(env|config)\s*\(/', $source);
+    }
+
+    /** السجلُّ الحقيقيّ عبر البابِ نفسه: الثلاثُ تُشغَّل بتأكيد وبترتيب تبعيّتها، وغيرُها يُرفض، ومقبضُ المنصّة يوقفها */
+    public function test_the_three_approved_policies_work_through_the_real_door_in_dependency_order(): void
+    {
+        AccountingPolicies::fake(null);
+        $this->assertSame([], $this->rows(), 'لا متجرَ يحمل صفَّ سياسةٍ قبل أن يشغّلها صاحبه');
+
+        $panel = collect(AccountingPolicies::panel($this->shop->id, $this->owner))->keyBy('key');
+        $this->assertSame(['boutique_invoice_dues', 'boutique_line_rounding', 'boutique_sale_accrual'], $panel->filter(fn ($r) => $r['available'])->keys()->all());
+        // وقيدُ يوم البيع ينتظر مستحقَّ الفواتير ويقول ذلك
+        $this->assertSame(['boutique_invoice_dues'], array_column($panel['boutique_sale_accrual']['depends_on'], 'key'));
+        $this->assertNotNull($panel['boutique_sale_accrual']['blocked']);
+        $this->assertNull($panel['boutique_invoice_dues']['blocked']);
+
+        $this->toggle('boutique_sale_accrual', true)->assertSessionHasErrors('enabled');
+        $this->assertSame([], $this->rows(), 'رُفض ولم يُكتب صفّ');
+
+        $this->toggle('boutique_invoice_dues', true)->assertSessionHasNoErrors();
+        $this->toggle('boutique_sale_accrual', true)->assertSessionHasNoErrors();
+        $this->toggle('boutique_line_rounding', true)->assertSessionHasNoErrors();
+        $this->assertTrue(AccountingPolicies::on($this->shop->id, 'boutique_sale_accrual'));
+
+        // والأساسُ لا يُطفأ وتحته مشغَّل
+        $this->toggle('boutique_invoice_dues', false)->assertSessionHasErrors('enabled');
+        $this->toggle('boutique_sale_accrual', false)->assertSessionHasNoErrors();
+        $this->toggle('boutique_invoice_dues', false)->assertSessionHasNoErrors();
+
+        // غيرُ المعتمَدة تُرفض ولا يُكتب لها صفّ
+        foreach (['boutique_cash_rows', 'boutique_invoice_pieces', 'boutique_agreed_price', 'boutique_commission_before_vat'] as $key) {
+            $this->toggle($key, true)->assertSessionHasErrors();
+        }
+        $this->assertNotContains('accounting_policy.boutique_invoice_pieces', array_column($this->rows(), 'key'));
+
+        // مقبضُ المنصّة: يوقفها فتقرأ مطفأةً ويُرفض تشغيلُها ويبقى الإطفاءُ مسموحًا
+        DB::table('settings')->insert(['business_id' => null, 'key' => AccountingPolicies::KILL_PREFIX.'boutique_invoice_dues', 'value' => '0', 'created_at' => now(), 'updated_at' => now()]);
+        $this->toggle('boutique_invoice_dues', true)->assertSessionHasErrors('enabled');
+        $this->assertFalse(AccountingPolicies::on($this->shop->id, 'boutique_invoice_dues'));
     }
 
     public function test_the_test_registry_opens_nothing_outside_the_testing_environment(): void
@@ -530,7 +582,7 @@ class AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest extends TestCase
             $this->assertStringContainsString($needle, $accrual, $needle);
         }
         $this->assertSame(['boutique_invoice_dues'], AccountingPolicies::REGISTRY['boutique_sale_accrual']['depends_on']);
-        $this->assertFalse(AccountingPolicies::REGISTRY['boutique_sale_accrual']['available']);
+        $this->assertTrue(AccountingPolicies::REGISTRY['boutique_sale_accrual']['available']);
     }
 
     /** وكلُّ مفتاحٍ في السجلّ الحقيقيّ له اسمٌ وتحذيرٌ بالإنجليزية */

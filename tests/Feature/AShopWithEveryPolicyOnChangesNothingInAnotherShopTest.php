@@ -234,7 +234,8 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
         $busy = $this->shop('busy@isolation.om', true);
         $keys = array_keys(AccountingPolicies::registry());
         foreach ($keys as $key) {
-            $this->assertFalse(AccountingPolicies::available($key), $key.' متاحةٌ قبل اعتماد المحاسب');
+            // والمعتمَدةُ وحدَها متاحة (`AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest`): ولا واحدةَ منها مشغّلةٌ لأحد
+            $this->assertSame(in_array($key, ['boutique_invoice_dues', 'boutique_line_rounding', 'boutique_sale_accrual'], true), AccountingPolicies::available($key), $key.' متاحةٌ قبل اعتماد المحاسب');
             foreach ([$first, $busy] as $shop) {
                 $this->assertFalse(AccountingPolicies::on($shop[0]->id, $key), $key.' مشغّلةٌ لمتجرٍ قائمٍ لم يشغّلها');
             }

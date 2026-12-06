@@ -179,8 +179,8 @@ class ABundleSaysItsBoutiquePiecesBeforeTheInvoiceIsIssuedTest extends TestCase
 
         $this->shop->update(['boutique_components_enabled' => false]);
         $this->assertStringContainsString('غير مفعّلة الآن', collect(AccountingPolicies::panel($this->shop->id, $this->owner))->keyBy('key')['boutique_invoice_pieces']['note']);
-        // ولا مفتاحَ صار متاحًا بعد هذا الطلب
-        $this->assertSame([], array_filter(AccountingPolicies::REGISTRY, fn ($e) => $e['available']));
+        // وقطعُ الباقات لم تُتَح: المتاحُ غيرُها فقط (`AnAccountingPolicyIsOffUntilTheOwnerTurnsItOnTest`)
+        $this->assertFalse(AccountingPolicies::REGISTRY['boutique_invoice_pieces']['available']);
     }
 
     public function test_the_waiting_pieces_door_says_which_permission_is_missing_and_shows_no_money(): void

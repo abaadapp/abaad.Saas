@@ -225,11 +225,14 @@ class ABoutiqueShareIsRecognisedOnTheDayOfTheSaleTest extends TestCase
         $this->balanced();
     }
 
-    public function test_the_policy_row_alone_is_not_enough_while_it_is_unavailable_in_code(): void
+    public function test_the_policy_row_is_not_enough_while_the_platform_kill_switch_is_set(): void
     {
-        // السجلُّ الحقيقيّ غيرُ متاح: صفٌّ في الإعدادات لا يشغّلها
+        // السجلُّ الحقيقيّ: المفتاحُ متاحٌ، وصفُّ المتجر يشغّله — ومقبضُ المنصّة (`accounting_policy_kill.<key>` = 0) يوقفه
         AccountingPolicies::fake(null);
         DB::table('settings')->insert(['business_id' => $this->shop->id, 'key' => AccountingPolicies::PREFIX.BoutiqueSwitches::SALE_ACCRUAL, 'value' => '2027-02-01T00:00:00+00:00', 'created_at' => now(), 'updated_at' => now()]);
+        $this->assertTrue(BoutiqueSaleAccrual::on((int) $this->shop->id));
+
+        DB::table('settings')->insert(['business_id' => null, 'key' => AccountingPolicies::KILL_PREFIX.BoutiqueSwitches::SALE_ACCRUAL, 'value' => '0', 'created_at' => now(), 'updated_at' => now()]);
 
         $this->assertFalse(BoutiqueSaleAccrual::on((int) $this->shop->id));
         $order = $this->sell(1);

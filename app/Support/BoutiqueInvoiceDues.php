@@ -22,6 +22,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -233,7 +234,7 @@ final class BoutiqueInvoiceDues
             $line,
         );
 
-        $line->update(['accrued_on' => $at->toDateString(), 'accrued_class' => $decision['class'] ?? null]);
+        $line->update(['accrued_on' => $at->toDateString()] + (Schema::hasColumn('boutique_invoice_lines', 'accrued_class') ? ['accrued_class' => $decision['class'] ?? null] : []));
     }
 
     /**

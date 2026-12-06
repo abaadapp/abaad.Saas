@@ -8,6 +8,7 @@ use App\Support\BoutiqueHistory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
 /**
  * بوتيكٌ يبيع تحت سقف المحلّ — ويأخذ المحلُّ نسبةً ممّا باع.
@@ -34,25 +35,11 @@ class Boutique extends Model
          * وكلُّ تغيّرٍ في الإجابات أو التصنيف يُضاف إلى سجلّه (`boutique_classifications`) — صفٌّ جديدٌ بلقطة الإجابات وسببه وتاريخ سريانه.
          * وبوتيكٌ لم تُكتب له إجابةٌ قطّ لا صفَّ له: غيرُ مصنَّف كما هو، بلا أيّ أثرٍ جديد.
          */
-        static::saved(function (Boutique $boutique): void {
-            $changed = array_intersect(array_merge(self::CLASSIFICATION_FIELDS, ['accrual_class']), array_keys($boutique->getChanges()));
-            if ($changed === []) {
-                return;
+        static::created(fn (Boutique $boutique) => $boutique->appendClassification());
+        static::updated(function (Boutique $boutique): void {
+            if (array_intersect(array_merge(self::CLASSIFICATION_FIELDS, ['accrual_class']), array_keys($boutique->getChanges())) !== []) {
+                $boutique->appendClassification();
             }
-            $answers = $boutique->only(self::CLASSIFICATION_FIELDS);
-            if ($boutique->accrual_class === self::CLASS_UNCLASSIFIED && array_filter($answers, fn ($v) => $v !== null && $v !== '') === [] && ! BoutiqueClassification::where('boutique_id', $boutique->id)->exists()) {
-                return;
-            }
-            BoutiqueClassification::create([
-                'business_id' => $boutique->business_id,
-                'boutique_id' => $boutique->id,
-                'accrual_class' => $boutique->accrual_class,
-                'answers' => $answers,
-                'contract_reference' => $boutique->contract_ref,
-                'effective_from' => $boutique->classificationEffectiveFrom ?? now()->toDateString(),
-                'reason' => $boutique->classificationReason,
-                'created_by' => auth()->id(),
-            ]);
         });
 
         static::deleting(function (Boutique $boutique): void {
@@ -136,13 +123,32 @@ class Boutique extends Model
      *
      * بلا صفٍّ في سجلّه (لم تُكتب له إجابة) فهو غيرُ مصنَّف مهما كان عمودُه.
      */
-    public function classAt(?\Illuminate\Support\Carbon $at = null): string
+    public function classAt(?Carbon $at = null): string
     {
         $row = BoutiqueClassification::where('boutique_id', $this->id)
             ->where('effective_from', '<=', ($at ?? now())->toDateString())
             ->orderByDesc('effective_from')->orderByDesc('id')->first(['accrual_class']);
 
         return $row?->accrual_class ?? self::CLASS_UNCLASSIFIED;
+    }
+
+    /** يضيف صفًّا إلى سجلّ التصنيف بما هو الآن — ولا يكتب لبوتيكٍ لم تُكتب له إجابةٌ بعدُ ولا سجلَّ له */
+    public function appendClassification(): void
+    {
+        $answers = $this->only(self::CLASSIFICATION_FIELDS);
+        if ($this->accrual_class === self::CLASS_UNCLASSIFIED && array_filter($answers, fn ($v) => $v !== null && $v !== '') === [] && ! BoutiqueClassification::where('boutique_id', $this->id)->exists()) {
+            return;
+        }
+        BoutiqueClassification::create([
+            'business_id' => $this->business_id,
+            'boutique_id' => $this->id,
+            'accrual_class' => $this->accrual_class,
+            'answers' => $answers,
+            'contract_reference' => $this->contract_ref,
+            'effective_from' => $this->classificationEffectiveFrom ?? now()->toDateString(),
+            'reason' => $this->classificationReason,
+            'created_by' => auth()->id(),
+        ]);
     }
 
     /** يكتب التصنيفَ المحسوب — الموضعُ الوحيد الذي يكتب `accrual_class` */

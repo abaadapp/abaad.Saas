@@ -753,25 +753,27 @@ class ABoutiqueShareIsRecognisedOnTheDayOfTheSaleTest extends TestCase
 
     /* ═══════════ ٩ · الشاشة ═══════════ */
 
-    public function test_the_presentation_field_exists_only_while_the_key_is_on_and_only_for_who_may_change_terms(): void
+    public function test_the_classification_fields_exist_only_while_the_key_is_on_and_only_for_who_may_change_terms(): void
     {
         $this->actingAs($this->owner);
         $props = fn () => $this->get(route('admin.boutiques.index'))->assertOk()->viewData('page')['props']['boutiques'][0];
+        $answers = ['contract_ref' => 'ع 9', 'accrual_q1' => 'yes', 'accrual_q2' => 'yes', 'accrual_q3' => 'yes', 'accrual_q4' => 'no', 'accrual_q5' => 'no', 'accrual_q6' => 'yes', 'accrual_signoff_ref' => 'اعتماد 4'];
+        $put = fn (array $extra) => $this->put(route('admin.boutiques.update', $this->lama->id), ['name' => 'بوتيك لمى', 'commission_rate' => 20, 'active' => 1] + $extra);
 
-        $this->assertArrayNotHasKey('presentation', $props(), 'مطفأةً: الصفحةُ بحالها');
+        $this->assertArrayNotHasKey('accrual_class', $props(), 'مطفأةً: الصفحةُ بحالها');
 
-        // وطلبٌ يحمل الحقلَ والمفتاحُ مطفأ لا يكتب شيئًا
-        $this->put(route('admin.boutiques.update', $this->lama->id), ['name' => 'بوتيك لمى', 'commission_rate' => 20, 'active' => 1, 'presentation' => 'principal'])->assertSessionHasNoErrors();
-        $this->assertNull($this->lama->fresh()->presentation);
+        // وطلبٌ يحمل الإجاباتِ والمفتاحُ مطفأ لا يكتب شيئًا
+        $before = $this->lama->fresh()->contract_ref;
+        $put($answers)->assertSessionHasNoErrors();
+        $this->assertSame($before, $this->lama->fresh()->contract_ref);
 
         $this->on();
-        $this->assertSame('agent', $props()['presentation']);
-        $this->put(route('admin.boutiques.update', $this->lama->id), ['name' => 'بوتيك لمى', 'commission_rate' => 20, 'active' => 1, 'presentation' => 'principal'])->assertSessionHasNoErrors();
-        $this->assertSame('principal', $this->lama->fresh()->presentation);
-        $this->assertSame('principal', $props()['presentation']);
+        $this->assertSame('agent', $props()['accrual_class']);
+        $put($answers)->assertSessionHasNoErrors();
+        $this->assertSame(['principal', 'principal'], [$this->lama->fresh()->accrual_class, $props()['accrual_class']]);
 
         // وقيمةٌ غريبة تُردّ
-        $this->put(route('admin.boutiques.update', $this->lama->id), ['name' => 'بوتيك لمى', 'commission_rate' => 20, 'active' => 1, 'presentation' => 'weird'])->assertSessionHasErrors('presentation');
+        $put(['accrual_q1' => 'weird'])->assertSessionHasErrors('accrual_q1');
     }
 
     public function test_a_change_of_presentation_applies_to_later_sales_only(): void

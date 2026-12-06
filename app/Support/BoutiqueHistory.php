@@ -80,6 +80,8 @@ final class BoutiqueHistory
             'boutique_credit_offsets' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n مقاصّة رصيد على ورقة', ['n' => $n])],
             // مرتجعٌ بعد الورقة، أو مطالبةٌ عليه في 1370
             'boutique_returns' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n مرتجعًا أو مطالبة', ['n' => $n])],
+            // قطعةٌ له رُدّت بإشعارٍ قبل ورقتها، تُخصم من ورقته القادمة أو خُصمت منها (#304)
+            'boutique_return_nettings' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n قطعةً رُدّت قبل ورقتها لتُخصم منها', ['n' => $n])],
             // ما استُلم منه عن مطالبة
             'boutique_return_recoveries' => ['column' => 'boutique_id', 'scope' => $own, 'label' => fn (int $n) => __(':n استلامًا عن مطالبة', ['n' => $n])],
             // بنودُ فواتير العملاء التي له، وما رُدّ منها، وما عُلّق من أوراقه

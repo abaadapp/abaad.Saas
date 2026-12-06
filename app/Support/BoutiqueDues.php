@@ -422,6 +422,71 @@ class BoutiqueDues
         });
     }
 
+    /**
+     * قطعُ مكوّنٍ من بندٍ رُدّ بعضُه بإشعار إرجاعٍ على فاتورة طلبه — ما عاد منها يُعكس.
+     *
+     * الطلبُ لم يُلغَ ولم يُعكس قيدُ بيعه: فتكلفةُ القطع في «تكلفة المبيعات» ودائنُها
+     * «مستحقّات البوتيكات» كما قُيّدت (`Books::recordSale`). فما عاد منها يُعكس مستحقُّه
+     * بسعره يومَ بيع (`undo` — ورصيدٌ للمتجر على البوتيك إن كانت ورقتُه قد صدرت)، ويُقيَّد
+     * عكسُ حصّته من تكلفة البيع (مدين المستحقّات / دائن التكلفة)، ويعود إلى الرفّ مرّةً.
+     * وما بقي من الصفّ يُكتب صفًّا حيًّا بقطعه ومفتاحه. وما لم يعد أو تلف لا يُمسّ: مستحقُّه
+     * باقٍ وتكلفتُه على المتجر في قيد البيع نفسِه — فلا قيدَ خسارةٍ ثانٍ كما في الإلغاء.
+     */
+    public static function returnPieces(Order $order, int $rowId, int $back, string $reason): void
+    {
+        if ($back <= 0) {
+            return;
+        }
+
+        $row = self::live()->where('business_id', $order->business_id)->where('order_id', $order->id)
+            ->whereNull('kept_reason')->whereKey($rowId)->lockForUpdate()->first();
+        $qty = $row ? (int) round((float) $row->quantity) : 0;
+        if (! $row || $back > $qty) {
+            throw ValidationException::withMessages([
+                'lines' => __('قطع البوتيك في هذا البند تغيّرت قبل لحظة — افتح الفاتورة من جديد.'),
+            ]);
+        }
+
+        $key = (string) $row->live_key;
+        $settled = $row->boutique_settlement_id !== null;
+        $amount = round((float) $row->unit_price * $back, 3);
+        self::undo($row, $reason);
+
+        if ($qty > $back) {
+            BoutiqueComponentDue::create([
+                'business_id' => $row->business_id, 'order_id' => $row->order_id,
+                'order_item_id' => $row->order_item_id, 'order_item_addon_id' => $row->order_item_addon_id,
+                'boutique_id' => $row->boutique_id, 'boutique_name' => $row->boutique_name,
+                'source' => $row->source, 'recipe_item_id' => $row->recipe_item_id, 'addon_id' => $row->addon_id,
+                'product_id' => $row->product_id, 'product_name' => $row->product_name,
+                'unit_price' => $row->unit_price, 'unit_quantity' => $row->unit_quantity,
+                'quantity' => $qty - $back,
+                'amount' => round((float) $row->unit_price * ($qty - $back), 3),
+                'kind' => BoutiqueComponentDue::DUE,
+                'live_key' => $key,
+                'user_id' => auth()->id(),
+                'occurred_at' => now(),
+                'period_at' => $settled ? now() : $row->period_at,
+            ]);
+        }
+
+        $reversal = BoutiqueComponentDue::where('reverses_id', $row->id)->firstOrFail();
+        if ($amount > 0) {
+            Ledger::post(
+                (int) $order->business_id,
+                __('قطعة بوتيك عادت بإشعار إرجاع — :product، فاتورة :number', ['product' => $row->product_name, 'number' => $order->number]),
+                [
+                    ['account' => 'boutique_payable', 'debit' => $amount],
+                    ['account' => 'cogs', 'credit' => $amount],
+                ],
+                now(), self::SOURCE, $order->branch_id, PosCashier::id() ?? auth()->id(), $reversal,
+            );
+        }
+
+        StockLedger::move((int) $order->business_id, $order->branch_id, [(int) $row->product_id => $back], StockLedger::CORRECTION,
+            PosCashier::name() ?? auth()->user()?->name, $order->number.' — '.$reason);
+    }
+
     /** ما لم يُتحقَّق منه تأكّد أنّه لن يعود — تتغيّر حالُه وسببُه، ولا يتغيّر مالٌ ولا رفّ */
     public static function confirmLost(Order $order, array $rowIds): void
     {

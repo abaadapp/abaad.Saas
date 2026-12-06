@@ -762,6 +762,45 @@ final class BoutiqueInvoiceDues
     }
 
     /**
+     * ما يمنع إرجاعَ فاتورةٍ فيها قطعُ بوتيك بالقطع — أو `null` إن صحّ.
+     *
+     * قاعدتان: الإرجاعُ يقول كم عاد من كلٍّ من القطع الباقية (والصفرُ جوابٌ مقبول)، وفاتورةٌ كلُّ بنودها
+     * للبوتيكات لا يُرجَع منها أكثرُ من قيمة القطع المسمّاة. يسألهما الإصدارُ المباشر، ويسألهما الاعتمادُ
+     * ثانيةً بحال اليوم (`FinancialCorrections`) — فلا يُصدر الاعتمادُ ما لم يكن الإصدارُ ليقبله.
+     *
+     * @param  array<int|string, mixed>  $pieces
+     * @param  float|null  $amount  مبلغُ الإشعار؛ و`null` حين يُحسب من البنود فلا يُقارَن
+     */
+    public static function returnRefusal(CustomerInvoice $invoice, array $pieces, ?float $amount): ?string
+    {
+        $named = array_map('intval', array_keys($pieces));
+        $lines = self::lines($invoice)->filter(fn ($l) => $l->voided_at === null);
+        $live = $lines->filter(fn ($l) => round((float) $l->quantity - (float) $l->returned_quantity, 3) > 0);
+        $unnamed = $live->reject(fn ($l) => in_array((int) $l->customer_invoice_item_id, $named, true));
+
+        if ($unnamed->isNotEmpty()) {
+            return __('إرجاعٌ على فاتورةٍ فيها قطعُ بوتيك يقول كم عاد من كلٍّ منها — والصفرُ جوابٌ مقبول: :names', [
+                'names' => $unnamed->pluck('name')->unique()->implode('، '),
+            ]);
+        }
+
+        $boutiqueOnly = $lines->isNotEmpty() && ! $invoice->items()->whereNotIn('id', $lines->pluck('customer_invoice_item_id'))->exists();
+        if (! $boutiqueOnly || $amount === null) {
+            return null;
+        }
+
+        try {
+            $total = collect(self::noteItems($invoice, $pieces))->sum('total');
+        } catch (RuntimeException $e) {
+            return $e->getMessage();
+        }
+
+        return round($amount, 3) > round((float) $total, 3) + 0.0005
+            ? __('كلُّ بنود هذه الفاتورة للبوتيكات: لا يُرجَع منها أكثرُ من قيمة القطع المسمّاة (:value).', ['value' => number_format((float) $total, 3)])
+            : null;
+    }
+
+    /**
      * الكمّيّاتُ المرتجعة كما تُكتب على الإشعار — من بنود الفاتورة، لا ممّا أرسلته الشاشة.
      *
      * @param  array<int|string, mixed>  $pieces  `[رقمُ البند => ['quantity', 'sellable', 'damaged']]`
@@ -807,6 +846,8 @@ final class BoutiqueInvoiceDues
                 'description' => (string) $item->description,
                 'quantity_before' => $before,
                 'quantity_after' => round($before - $qty, 3),
+                'line_quantity' => round((float) $item->quantity, 3),
+                'returned_before' => round((float) $item->quantity - $before, 3),
                 'unit_price_before' => round((float) $item->unit_price, 3),
                 'unit_price_after' => round((float) $item->unit_price, 3),
                 'discount_before' => round((float) $item->discount, 3),

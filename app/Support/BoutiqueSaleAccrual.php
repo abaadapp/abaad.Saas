@@ -80,6 +80,9 @@ final class BoutiqueSaleAccrual
 
         $presentation = Boutique::where('business_id', $bid)->whereIn('id', $items->pluck('boutique_id')->unique())->pluck('presentation', 'id');
 
+        // وما رُدّ من القطع قبل ورقتها يُخصم من حصّتها كما تفعل الورقة (`BoutiqueMoney::preloadNetted`): فالقيدُ يوافق الكشفَ حين يُعاد حسابُ بندٍ صُحّح بعد إرجاع
+        BoutiqueMoney::preloadNetted($items, $bid);
+
         foreach ($items as $item) {
             // ما بيع قبل التشغيل يبقى على طريق الورقة — ولا يُملأ بأثرٍ رجعيّ ولو صُحّح الطلبُ بعده
             if ($item->created_at !== null && $item->created_at->lt($since)) {

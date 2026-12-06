@@ -22,6 +22,9 @@ class BoutiqueReturn extends Model
 
     public const QUANTITY = 'quantity';
 
+    /** رُدّ مالُها بإشعار إرجاعٍ على فاتورة الطلب — وبندُ الطلب كما هو (`BoutiqueReturns::onCreditNote`) */
+    public const CREDIT_NOTE = 'credit_note';
+
     /** لم تُستلم القطعةُ بعد — خارجَ الرفّ حتّى تُستلم */
     public const PENDING = 'pending';
 

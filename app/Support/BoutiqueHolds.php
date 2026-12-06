@@ -109,7 +109,10 @@ final class BoutiqueHolds
             return;
         }
 
-        $targets = OrderItem::whereIn('order_id', $orders)->whereNotNull('boutique_policy')->whereNotNull('boutique_settlement_id')->orderBy('id')->get()
+        $items = OrderItem::whereIn('order_id', $orders)->whereNotNull('boutique_policy')->whereNotNull('boutique_settlement_id')->orderBy('id')->get();
+        // وما رُدّ من البند بإشعارٍ قبل ورقته لم تحمله الورقة — فلا يُعلَّق (`BoutiqueMoney::item`)
+        BoutiqueMoney::preloadNetted($items, (int) CustomerInvoice::whereKey($invoiceId)->value('business_id'));
+        $targets = $items
             ->map(fn (OrderItem $i) => ['item:'.$i->id, ['order_item_id' => $i->id], $i])
             ->concat(BoutiqueComponentDue::whereIn('order_id', $orders)->where('waits', true)->where('kind', BoutiqueComponentDue::DUE)
                 ->whereNotNull('boutique_settlement_id')->orderBy('id')->get()

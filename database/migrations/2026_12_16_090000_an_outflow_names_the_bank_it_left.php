@@ -27,7 +27,11 @@ return new class extends Migration
     {
         foreach (['expenses', 'payroll_payments'] as $table) {
             if (Schema::hasColumn($table, 'bank_account_id')) {
-                Schema::table($table, fn (Blueprint $t) => $t->dropColumn('bank_account_id'));
+                Schema::table($table, function (Blueprint $t) {
+                    // الفهرسُ قبل العمود: SQLite يرفض إسقاطَ عمودٍ عليه فهرس (والرجوعُ يُختبَر في الحارس)
+                    $t->dropIndex(['bank_account_id']);
+                    $t->dropColumn('bank_account_id');
+                });
             }
         }
     }

@@ -144,6 +144,11 @@ class OrderCorrection
                 throw new RuntimeException(__('تغيّر هذا البند من جهازٍ آخر — أعد فتح الفاتورة ثمّ صحّحها.'));
             }
 
+            // وقطعةُ بوتيكٍ رُدّ منها بإشعارٍ قبل ورقتها خُصمت من مستحقّها — تغييرُ كمّيّتها يعكسها ثانيةً (`BoutiquePartialReturns`)
+            if ($why = BoutiquePartialReturns::nettedRefusal($order, $locked)) {
+                throw new RuntimeException($why);
+            }
+
             $totalBefore = (float) $order->total;
             $itemName = $item->name;
             $itemId = $item->id;
@@ -1169,6 +1174,10 @@ class OrderCorrection
             if (! $locked || $locked->order_id !== $order->id) {
                 throw new RuntimeException(__('حُذف هذا البند من الفاتورة قبل أن يصل تصحيحك.'));
             }
+            // ولا يُستبدل بندٌ رُدّ منه بإشعارٍ قبل ورقته: حذفُه يعيد إلى الرفّ ما عاد إليه (`BoutiquePartialReturns`)
+            if ($why = BoutiquePartialReturns::nettedRefusal($order, $locked)) {
+                throw new RuntimeException($why);
+            }
 
             $totalBefore = (float) $order->total;
             $oldName = $locked->displayName();
@@ -1969,7 +1978,9 @@ class OrderCorrection
         $earned = (int) $order->points_earned;
         $redeemed = (int) $order->redeemed_points;
 
-        if ($earned > 0) {
+        // وما عكسه إرجاعٌ قبل الإلغاء لا يُسحب ثانيةً: الباقي فقط (`EarnedPointsOnReturn::ledger`)
+        $earned = max(0, $earned - EarnedPointsOnReturn::dueOf($order));
+        if ($earned > 0 || (int) $order->points_earned > 0) {
             $take = min($earned, (int) $customer->points);
             if ($take > 0) {
                 $customer->decrement('points', $take);
@@ -2058,13 +2069,22 @@ class OrderCorrection
             ->where('key', 'loyalty_enabled')->value('value') ?? '1') !== '0';
 
         $should = ($enabled && $rate > 0) ? (int) floor((float) $order->total * $rate) : 0;
-        $delta = $should - (int) $order->points_earned;
+        /*
+         * وما عكسه الإرجاعُ من نقاط البيع لا يُمنح من جديد ولا يُسحب مرّتين: المُمسَكُ الآن = المكتسَب − المعكوس − العجز،
+         * والمطلوبُ إمساكُه بعد التصحيح بنسبة ما لم يُرَدّ من قيمة الطلب (`EarnedPointsOnReturn`). ولا إرجاعَ: كما كان.
+         */
+        $held = EarnedPointsOnReturn::heldAfterReturns($order, $should);
+        $delta = $held === null
+            ? $should - (int) $order->points_earned
+            : $held - max(0, (int) $order->points_earned - EarnedPointsOnReturn::dueOf($order));
 
         if ($delta === 0) {
             return;
         }
 
-        // ولا تُدفع نقاطه إلى ما دون الصفر بتصحيحٍ لاحق
+        // ولا تُدفع نقاطه إلى ما دون الصفر بتصحيحٍ لاحق — وما لا يُسحب لأنّه أنفقه يُسجَّل عجزًا ظاهرًا لا يُسقَط بصمت
+        $unreversible = $delta < 0 ? max(0, -$delta - max(0, (int) $customer->points)) : 0;
+        EarnedPointsOnReturn::recordCorrectionShortfall($customer, $order, $unreversible, $should);
         $delta = max($delta, -(int) $customer->points);
         if ($delta === 0) {
             return;

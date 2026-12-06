@@ -56,6 +56,11 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
         'host.boutiques' => ['canCreate' => true, 'canEdit' => true, 'canTerms' => true],
         'host.boutique' => ['canAttach' => true],
         'host.boutique_now' => ['canAttach' => true],
+        // #285: فعلُ تسمية طلب الإشعار، وما في سطر الإشعار من اسم طلبه، وطلباتُ الفاتورة التي يُختار منها
+        'host.invoice' => ['may.credit_note_link' => true, 'invoice.credit_notes.0.manual' => true, 'invoice.credit_notes.0.order' => null, 'invoice.link_orders' => []],
+        'plain.invoice' => ['may.credit_note_link' => true, 'invoice.credit_notes.0.manual' => true, 'invoice.credit_notes.0.order' => null, 'invoice.link_orders' => []],
+        'host.invoice_create' => ['may.credit_note_link' => true],
+        'plain.invoice_create' => ['may.credit_note_link' => true],
     ];
 
     private Business $shop;

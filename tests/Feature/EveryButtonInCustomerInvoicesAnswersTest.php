@@ -18,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -32,6 +33,7 @@ use Tests\TestCase;
 class EveryButtonInCustomerInvoicesAnswersTest extends TestCase
 {
     use RefreshDatabase;
+    use TurnsOnAccountingPolicies;
 
     private Business $business;
 
@@ -59,6 +61,9 @@ class EveryButtonInCustomerInvoicesAnswersTest extends TestCase
             'business_id' => $this->business->id, 'name' => 'وزارة الثقافة',
             'phone' => '91234567', 'allow_credit_sales' => true,
         ]);
+
+        // تصحيحُ الفواتير سياسةٌ محاسبيّة مطفأةٌ افتراضًا — يختبرها هذا الملفُّ مشغّلةً لمتاجره (`CustomerInvoiceEdits::POLICY`)
+        $this->turnOnPolicy(\App\Models\Business::pluck('id')->all(), \App\Support\CustomerInvoiceEdits::POLICY);
     }
 
     private function invoice(bool $issued = true): CustomerInvoice
@@ -102,7 +107,9 @@ class EveryButtonInCustomerInvoicesAnswersTest extends TestCase
          * البادئة يُقرأ فاتورةً، فيُفتح بمعرّفٍ لا يخصّه ويُردّ ٤٠٤ —
          * ولا يقول أحدٌ إنّ العطبَ في الاسم.
          */
-        $note = CustomerInvoices::creditNote($invoice, 10.0, 0.0, 'ردّ صنف', $this->owner->id, basis: 'return');
+        $note = CustomerInvoices::creditNote($invoice, 10.0, \Tests\Support\ReturnNote::taxOf($invoice, 10.0), 'ردّ صنف', $this->owner->id, basis: 'return');
+        // وإشعارٌ مدينٌ حقيقيّ — `{note}` تحت `debit-notes` يُقرأ منه لا من الدائن
+        $debit = CustomerInvoices::debitNote($invoice, 5.0, 0.0, 'زيادة صنف', [], null, null, $this->owner->id);
 
         $bindings = [
             'id' => $invoice->id,
@@ -121,7 +128,7 @@ class EveryButtonInCustomerInvoicesAnswersTest extends TestCase
 
             $params = [];
             foreach ($route->parameterNames() as $p) {
-                $params[$p] = $bindings[$p] ?? 1;
+                $params[$p] = $p === 'note' && str_contains($name, 'debitNotes') ? $debit->id : ($bindings[$p] ?? 1);
             }
 
             // وملفُّ النشاط كلِّه يحمل توقُّعَ نشاطه كما يحمله من الشاشة (`TenantExportGuard::REQUIRED`)
@@ -232,7 +239,7 @@ class EveryButtonInCustomerInvoicesAnswersTest extends TestCase
 
         $this->actingAs($this->owner)->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
             'basis' => 'return', 'token' => 'every-button-1',
-            'amount' => 30, 'tax_amount' => 0, 'reason' => 'بضاعة مردودة',
+            'amount' => 30, 'tax_amount' => \Tests\Support\ReturnNote::taxOf($invoice, 30), 'reason' => 'بضاعة مردودة',
         ])->assertSessionHasNoErrors();
 
         $this->assertSame(75.0, $invoice->fresh()->outstanding());
@@ -266,17 +273,17 @@ class EveryButtonInCustomerInvoicesAnswersTest extends TestCase
 
         $this->actingAs($this->owner)->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
             'basis' => 'return', 'token' => 'every-button-3',
-            'amount' => 200, 'tax_amount' => 0, 'reason' => 'مبالغة',
+            'amount' => 200, 'tax_amount' => \Tests\Support\ReturnNote::taxOf($invoice, 200), 'reason' => 'مبالغة',
         ])->assertSessionHasErrors('amount');
 
         $this->actingAs($this->owner)->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
             'basis' => 'return', 'token' => 'every-button-4',
-            'amount' => 100, 'tax_amount' => 0, 'reason' => 'مرتجع',
+            'amount' => 100, 'tax_amount' => \Tests\Support\ReturnNote::taxOf($invoice, 100), 'reason' => 'مرتجع',
         ])->assertSessionHasNoErrors();
 
         $this->actingAs($this->owner)->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
             'basis' => 'return', 'token' => 'every-button-5',
-            'amount' => 10, 'tax_amount' => 0, 'reason' => 'مرتجع ثانٍ',
+            'amount' => 10, 'tax_amount' => \Tests\Support\ReturnNote::taxOf($invoice, 10), 'reason' => 'مرتجع ثانٍ',
         ])->assertSessionHasErrors('amount');
 
         $this->assertSame(5.0, $invoice->fresh()->outstanding());
@@ -294,7 +301,7 @@ class EveryButtonInCustomerInvoicesAnswersTest extends TestCase
 
         $this->actingAs($this->owner)->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
             'basis' => 'return', 'token' => 'every-button-6',
-            'amount' => 10, 'tax_amount' => 0, 'reason' => 'مرتجع',
+            'amount' => 10, 'tax_amount' => \Tests\Support\ReturnNote::taxOf($invoice, 10), 'reason' => 'مرتجع',
         ])->assertSessionHasErrors('amount');
 
         $this->assertSame(0, $invoice->creditNotes()->count());
@@ -307,7 +314,7 @@ class EveryButtonInCustomerInvoicesAnswersTest extends TestCase
 
         $this->actingAs($this->owner)->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
             'basis' => 'return', 'token' => 'every-button-7',
-            'amount' => 10, 'tax_amount' => 0,
+            'amount' => 10, 'tax_amount' => \Tests\Support\ReturnNote::taxOf($invoice, 10),
         ])->assertSessionHasErrors('reason');
     }
 
@@ -382,7 +389,7 @@ class EveryButtonInCustomerInvoicesAnswersTest extends TestCase
 
         $this->actingAs($this->owner)->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
             'basis' => 'return', 'token' => 'every-button-8',
-            'amount' => 15, 'tax_amount' => 0, 'reason' => 'خصم متأخر',
+            'amount' => 15, 'tax_amount' => \Tests\Support\ReturnNote::taxOf($invoice, 15), 'reason' => 'خصم متأخر',
         ]);
 
         $this->actingAs($this->owner)->get('/admin/finance/receivables')

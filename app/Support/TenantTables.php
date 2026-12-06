@@ -150,13 +150,25 @@ class TenantTables
          */
         'customer_invoice_attachments',
         'customer_payments', 'customer_payment_allocations',
+        /*
+         * وسجلُّ تصحيحات الفاتورة قبل الإشعارين: كلاهما يشير إلى الفاتورة
+         * وإلى التصحيح الذي أصدره (`revision_id`) — والسجلُّ لا يشير إليهما.
+         */
+        'customer_invoice_revisions',
         'customer_credit_notes',
+        // وتسميةُ طلب الإشعار بعده وبعد الطلبات والفواتير التي تشير إليها (`CreditNoteOrders`)
+        'customer_credit_note_orders',
         // وما للبوتيكات في بنودها وما رُدّ منه بعد الإشعارات: يشيران إلى الفاتورة وبندها وإشعارها
         'boutique_invoice_lines', 'boutique_invoice_returns',
+        // وقطعُ البوتيك المنفردة التي رُدّت بإشعارٍ قبل ورقتها: تشير إلى البند والإشعار والورقة التي خصمتها
+        'boutique_return_nettings',
         // وما عُلّق سدادُه من أوراقها: يشير إلى بندها
         'boutique_sheet_holds',
         // وما سُدّد منها بعد قراءة المعلَّق: يشير إلى ورقته ومصروفها
         'boutique_sheet_payments',
+        'customer_debit_notes',
+        // وطلباتُ التصحيح الماليّ بعد الفواتير وتصحيحاتها التي تشير إليها (`FinancialCorrections`)
+        'financial_corrections',
         /*
          * وحركاتُ النقاط بعد التحصيلات: نقاطُ سداد الفاتورة برابطٍ تشير إلى
          * فاتورتها وتحصيلها (`InvoiceLoyalty`).

@@ -98,10 +98,11 @@ class ACancelOrCreditNoteKeepsTheTaxReturnTrueTest extends TestCase
 
     private int $n = 0;
 
-    private function credit(CustomerInvoice $invoice, float $amount, float $tax, ?string $basis = CustomerCreditNote::RETURN, ?string $token = null)
+    private function credit(CustomerInvoice $invoice, float $amount, float $tax, ?string $basis = CustomerCreditNote::RETURN, ?string $token = null, bool $raw = false)
     {
         return $this->post(route('admin.customerInvoices.creditNote', $invoice->id), array_filter([
-            'amount' => $amount, 'tax_amount' => $tax, 'reason' => 'رُدّت باقة', 'basis' => $basis,
+            // وإشعارٌ بضريبةٍ صفرٍ على فاتورةٍ ضريبيةٍ ممنوع (م155): ما كُتب صفرًا يحمل ضريبةَ مبلغه — وما لا ضريبةَ لها يبقى صفرًا
+            'amount' => $amount, 'tax_amount' => $raw || $tax > 0 ? $tax : \Tests\Support\ReturnNote::taxOf($invoice, $amount), 'reason' => 'رُدّت باقة', 'basis' => $basis,
             'token' => $token ?? 'form-'.(++$this->n),
         ], fn ($v) => $v !== null));
     }
@@ -218,8 +219,8 @@ class ACancelOrCreditNoteKeepsTheTaxReturnTrueTest extends TestCase
         $this->assertEquals(5.0, $this->outputTax());
 
         $this->credit($invoice, 10, 0.476)->assertSessionHasNoErrors();
-        // وبندٌ معفًى يُردّ بلا ضريبة — يكتبه التاجر بيده
-        $this->credit($invoice, 10, 0)->assertSessionHasNoErrors();
+        // وبضريبةٍ صفرٍ على فاتورةٍ ضريبيةٍ كلُّها خاضعة: ممنوع (م155) — البندُ المعفى يكون في فاتورةٍ فيها بندٌ معفى (أدناه)
+        $this->credit($invoice, 10, 0, raw: true)->assertSessionHasErrors('tax_amount');
         $this->assertEquals(4.524, round($this->outputTax(), 3));
 
         // فاتورةٌ بنسبتين: ضريبتُها خمسة — والإشعاراتُ معًا لا تتجاوزها
@@ -334,7 +335,7 @@ class ACancelOrCreditNoteKeepsTheTaxReturnTrueTest extends TestCase
 
         // ولا يتجاوزه استدعاءٌ آخر للخدمة
         try {
-            CustomerInvoices::creditNote($invoice->fresh(), 60, 0, 'استدعاء مباشر', $this->owner->id, basis: CustomerCreditNote::RETURN);
+            CustomerInvoices::creditNote($invoice->fresh(), 60, \Tests\Support\ReturnNote::taxOf($invoice, 60), 'استدعاء مباشر', $this->owner->id, basis: CustomerCreditNote::RETURN);
             $this->fail('صدر إشعارٌ فوق ما بقي من الفاتورة');
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('amount', $e->errors());
@@ -410,12 +411,12 @@ class ACancelOrCreditNoteKeepsTheTaxReturnTrueTest extends TestCase
         // إشعارُ إلغاء الطلب يُعدّ فيما رُدّ — فلا يُردّ مبلغُه ثانيةً بإشعارٍ يدويّ
         $invoice = $this->hundred();
         $stale = $invoice->fresh();
-        CustomerInvoices::creditNote($invoice->fresh(), 60, 0, 'إلغاء طلب', null, CustomerInvoices::NOTE_ORDER_CANCELLED);
+        CustomerInvoices::creditNote($invoice->fresh(), 60, \Tests\Support\ReturnNote::taxOf($invoice, 60), 'إلغاء طلب', null, CustomerInvoices::NOTE_ORDER_CANCELLED);
         $this->credit($invoice, 60, 0)->assertSessionHasErrors('amount');
 
         // ونسخةٌ قُرئت قبل الإشعار لا تُعيد الحدَّ إلى ما كان: يُقرأ من جديد
         try {
-            CustomerInvoices::creditNote($stale, 41, 0, 'نسخة قديمة', $this->owner->id, basis: CustomerCreditNote::RETURN);
+            CustomerInvoices::creditNote($stale, 41, \Tests\Support\ReturnNote::taxOf($stale, 41), 'نسخة قديمة', $this->owner->id, basis: CustomerCreditNote::RETURN);
             $this->fail('مرّ إشعارٌ بحدٍّ قُرئ قبل إشعارٍ صدر');
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('amount', $e->errors());
@@ -440,7 +441,7 @@ class ACancelOrCreditNoteKeepsTheTaxReturnTrueTest extends TestCase
             $seen[] = strtolower($q->sql);
         });
 
-        CustomerInvoices::creditNote($invoice, 10, 0, 'تحت القفل', $this->owner->id, basis: CustomerCreditNote::RETURN);
+        CustomerInvoices::creditNote($invoice, 10, \Tests\Support\ReturnNote::taxOf($invoice, 10), 'تحت القفل', $this->owner->id, basis: CustomerCreditNote::RETURN);
 
         $lock = collect($seen)->search(fn ($s) => str_contains($s, 'from "businesses"') && str_contains($s, 'for update'));
         $read = collect($seen)->search(fn ($s) => str_contains($s, 'from "customer_credit_notes"'));

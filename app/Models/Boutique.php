@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * بوتيكٌ يبيع تحت سقف المحلّ — ويأخذ المحلُّ نسبةً ممّا باع.
@@ -130,6 +131,25 @@ class Boutique extends Model
             ->orderByDesc('effective_from')->orderByDesc('id')->first(['accrual_class']);
 
         return $row?->accrual_class ?? self::CLASS_UNCLASSIFIED;
+    }
+
+    /**
+     * يحفظ تعديلَ بوتيكٍ تحت قفل صفّه — الموضعُ الوحيد الذي يكتب إجاباتِ التصنيف من بابٍ (الشاشة).
+     *
+     * حفظان معًا يتتابعان: يقرأ الثاني ما كتبه الأوّل ويكتب فوقه، فيبقى في سجلّ التصنيف صفٌّ لكلٍّ منهما بترتيب الحفظ،
+     * والأحدثُ هو النافذ وعمودُ التصنيف وإجاباتُه يوافقانه (لا كتابةَ ضائعة ولا مزيج).
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function updateLocked(int $businessId, int $id, array $data, ?string $reason = null): self
+    {
+        return DB::transaction(function () use ($businessId, $id, $data, $reason) {
+            $locked = self::where('business_id', $businessId)->lockForUpdate()->findOrFail($id);
+            $locked->classificationReason = $reason;
+            $locked->update($data);
+
+            return $locked;
+        });
     }
 
     /** يضيف صفًّا إلى سجلّ التصنيف بما هو الآن — ولا يكتب لبوتيكٍ لم تُكتب له إجابةٌ بعدُ ولا سجلَّ له */

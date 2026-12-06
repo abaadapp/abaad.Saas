@@ -486,13 +486,7 @@ class BoutiqueController extends Controller
          */
         $reason = trim((string) ($data['classification_reason'] ?? ''));
         unset($data['classification_reason']);
-        $boutique = \Illuminate\Support\Facades\DB::transaction(function () use ($boutique, $data, $reason) {
-            $locked = Boutique::where('business_id', $boutique->business_id)->lockForUpdate()->findOrFail($boutique->id);
-            $locked->classificationReason = $reason !== '' ? mb_substr($reason, 0, 500) : null;
-            $locked->update($data);
-
-            return $locked;
-        });
+        $boutique = Boutique::updateLocked((int) $boutique->business_id, (int) $boutique->id, $data, $reason !== '' ? mb_substr($reason, 0, 500) : null);
 
         // وشرطُ المرتجع يحسم مَن يتحمّل — فمن غيّره ومتى يُقرأ في السجلّ
         if ($before !== [$boutique->returns_terms, $boutique->returns_terms_ref]) {

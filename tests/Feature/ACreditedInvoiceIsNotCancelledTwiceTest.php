@@ -154,4 +154,37 @@ class ACreditedInvoiceIsNotCancelledTwiceTest extends TestCase
         $this->assertSame(0.0, round($books['sales'] - $books['returns'], 3));
         $this->assertSame(105.0, round($invoice->fresh()->creditedTotal(), 3));
     }
+
+    /**
+     * فاتورةٌ 105 مقبوضٌ منها 80 (تبقّى 25 على العميل)، ثمّ يُردّ كلُّها بإشعارين مرقَّمين: الذمّةُ تصير −80 (للعميل
+     * ما دفعه فوق ما يستحقّ)، لا +25 ولا صفرًا خاطئًا؛ والإلغاءُ بعد أوّل إشعارٍ مرفوضٌ ولا يغيّر الدفتر.
+     */
+    public function test_a_partly_paid_invoice_credited_in_full_leaves_the_customer_owed_what_he_paid(): void
+    {
+        $invoice = $this->invoice(); // ١٠٥
+        \App\Support\CustomerPayments::record($this->shop->id, $this->customer, 80, ['method' => 'نقدي'], [$invoice->id => 80], $this->owner->id);
+        $this->assertSame(25.0, round($this->books()['ar'], 3), 'الباقي على العميل قبل أيّ إشعار');
+
+        $this->actingAs($this->owner)->post(route('admin.customerInvoices.creditNote', $invoice->id), [
+            'basis' => 'return', 'token' => 'p-a', 'amount' => 21, 'tax_amount' => 1, 'reason' => 'ردّ',
+        ])->assertSessionHasNoErrors();
+        $before = $this->books();
+
+        try {
+            \App\Support\CustomerInvoices::cancel($invoice->fresh(), 'طلب العميل');
+            $this->fail('أُلغيت فاتورةٌ عليها إشعارٌ دائن');
+        } catch (\Throwable $e) {
+            $this->assertStringContainsString('إشعار', $e->getMessage());
+        }
+        $this->assertSame($before, $this->books(), 'الرفضُ لا يكتب شيئًا في الدفتر');
+
+        $this->actingAs($this->owner)->post(route('admin.customerInvoices.creditNote', $invoice->id), [
+            'basis' => 'return', 'token' => 'p-b', 'amount' => 84, 'tax_amount' => 4, 'reason' => 'ردّ الباقي',
+        ])->assertSessionHasNoErrors();
+
+        $after = $this->books();
+        $this->assertSame(-80.0, round($after['ar'], 3), 'للعميل ما دفعه، لا +25');
+        $this->assertSame(0.0, round($after['vat'], 3));
+        $this->assertSame(0.0, round($after['sales'] - $after['returns'], 3));
+    }
 }

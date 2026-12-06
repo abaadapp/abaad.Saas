@@ -12734,5 +12734,11 @@
     "سبب تغيير الإجابات (اختياري)": "Reason for changing the answers (optional)",
     "يُسجَّل مع التصنيف وتاريخ اليوم؛ ويسري على ما يُباع بعد الحفظ ولا يغيّر ما قُيّد.": "Recorded with the classification and today's date; it applies to what is sold after saving and does not change what was recorded.",
     "هذا الاستبيان سجلُّ إجاباتك وليس اعتمادًا مهنيًّا: لا يغني عن تصنيف محاسب مرخّص لعقد البوتيك.": "This questionnaire records your answers and is not a professional approval: it does not replace a licensed accountant's classification of the boutique contract.",
-    "سجلُّ تصنيف البوتيك يُضاف إليه ولا يُعدَّل — صحّح بتصنيفٍ جديد بتاريخ سريانه.": "A boutique classification record is only added to, never edited - correct it with a new classification and its effective date."
+    "سجلُّ تصنيف البوتيك يُضاف إليه ولا يُعدَّل — صحّح بتصنيفٍ جديد بتاريخ سريانه.": "A boutique classification record is only added to, never edited - correct it with a new classification and its effective date.",
+    "مسيرة رواتب :m لم تُعتمد بعد — ربح الشهر لا يحمل رواتبه حتى تُعتمد.": "The :m payroll run has not been approved yet — the month’s profit does not carry its salaries until it is approved.",
+    "لم تُفتح مسيرة رواتب :m بعد — ربح الشهر لا يحمل رواتبه حتى تُفتح وتُعتمد.": "The :m payroll run has not been opened yet — the month’s profit does not carry its salaries until it is opened and approved.",
+    "أول الشهر": "Start of the month",
+    "انضمّ :n في :d — مسيرة :m تحسب له راتب شهر كامل، فراجع سطره قبل الاعتماد.": "Joined :n on :d — the :m run counts a full month’s salary, so review the line before approving.",
+    "عُطّل حساب :n خلال :m — المسيرة لا تُدرج من عُطّل، فإن كان له مستحقّ عن أيّام عمله فراجعه قبل الاعتماد.": "The account of :n was deactivated during :m — the run does not include deactivated staff, so if they are owed for the days they worked, review before approving.",
+    "إهلاك مستحقّ حتى نهاية :m لم يُرحَّل بعد (:a) — ربح الشهر لا يحمله حتى يُرحَّل.": "Depreciation due through the end of :m has not been posted yet (:a) — the month’s profit does not carry it until it is posted."
 }

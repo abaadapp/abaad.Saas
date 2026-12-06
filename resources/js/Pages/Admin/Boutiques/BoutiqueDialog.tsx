@@ -20,6 +20,8 @@ export interface BoutiqueFields {
     /** شرطُ المرتجع في الاتّفاقية: `sellable` أو `all`، والفراغُ غيرُ موثَّق — انظر `BoutiqueReturns` */
     returns_terms?: string | null;
     returns_terms_ref?: string | null;
+    /** عرضُ حصّته المحاسبيّ: `agent` أو `principal` — لا يصل إلا لمتجرٍ شغّل قيدَ الحصّة يومَ البيع، وغيابُه يُخفي الحقل */
+    presentation?: string;
 }
 
 interface Props {
@@ -67,7 +69,7 @@ export default function BoutiqueDialog({ open, onOpenChange, id = null, initial 
         form.transform((data) => {
             if (canTerms) return data;
 
-            const { commission_rate: _rate, returns_terms: _terms, returns_terms_ref: _ref, ...rest } = data;
+            const { commission_rate: _rate, returns_terms: _terms, returns_terms_ref: _ref, presentation: _presentation, ...rest } = data;
 
             return rest as typeof data;
         });
@@ -186,6 +188,26 @@ export default function BoutiqueDialog({ open, onOpenChange, id = null, initial 
                             />
                         </Field>
                     </div>
+
+                    {/* عرضُ حصّته في الدفتر — يظهر لمتجرٍ شغّل قيدَها يومَ البيع وحده، ويسري على ما يُباع بعد حفظه */}
+                    {initial?.presentation !== undefined && (
+                        <Field
+                            label="عرض حصة البوتيك"
+                            hint="يُطبَّق على ما يُباع بعد اليوم فقط، ولا يغيّر ما قُيّد."
+                            error={form.errors.presentation}
+                        >
+                            <select
+                                value={form.data.presentation ?? 'agent'}
+                                onChange={(e) => form.setData('presentation', e.target.value)}
+                                disabled={!canTerms}
+                                className="h-10 w-full rounded-[10px] border border-[var(--ui-border,#e8e8e8)] bg-white px-3 text-sm"
+                                data-testid="boutique-presentation"
+                            >
+                                <option value="agent">{t('وكيل — حصّته مقابل الإيراد (4190)')}</option>
+                                <option value="principal">{t('أصيل — تكلفة بضاعة الأمانة (5110)')}</option>
+                            </select>
+                        </Field>
+                    )}
 
                     <label className="flex cursor-pointer items-center gap-2.5">
                         <input

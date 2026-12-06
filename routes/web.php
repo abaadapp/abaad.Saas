@@ -48,6 +48,9 @@ use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\OrderDetailController;
 use App\Http\Controllers\Admin\PageController;
 use App\Http\Controllers\Admin\PaymentRequestController;
+use App\Http\Controllers\Admin\Payroll\EmployeeAdvanceController;
+use App\Http\Controllers\Admin\Payroll\EndOfServiceController;
+use App\Http\Controllers\Admin\Payroll\SocialProtectionRateController;
 use App\Http\Controllers\Admin\Payroll\PayrollPaymentController;
 use App\Http\Controllers\Admin\Payroll\PayrollRunController;
 use App\Http\Controllers\Admin\PreparationController;
@@ -1135,10 +1138,19 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::post('/payroll', [PayrollRunController::class, 'store'])->name('payroll.store');
     Route::post('/payroll/{id}/approve', [PayrollRunController::class, 'approve'])->name('payroll.approve');
     Route::delete('/payroll/{id}', [PayrollRunController::class, 'destroy'])->name('payroll.destroy');
+    Route::post('/payroll/{id}/lines', [PayrollRunController::class, 'addLine'])->name('payroll.lines.add');
     Route::put('/payroll/lines/{id}', [PayrollRunController::class, 'updateLine'])->name('payroll.lines.update');
     Route::delete('/payroll/lines/{id}', [PayrollRunController::class, 'destroyLine'])->name('payroll.lines.destroy');
+    Route::get('/payroll/advances', [EmployeeAdvanceController::class, 'index'])->name('payroll.advances');
+    Route::post('/payroll/advances', [EmployeeAdvanceController::class, 'store'])->name('payroll.advances.store');
     Route::get('/payroll/payments', [PayrollPaymentController::class, 'index'])->name('payroll.payments');
     Route::post('/payroll/{id}/pay', [PayrollPaymentController::class, 'pay'])->name('payroll.pay');
+    Route::get('/payroll/end-of-service', [EndOfServiceController::class, 'index'])->name('payroll.eosb');
+    Route::post('/payroll/end-of-service', [EndOfServiceController::class, 'settle'])->name('payroll.eosb.settle');
+    Route::get('/payroll/social-protection', [SocialProtectionRateController::class, 'index'])->name('payroll.social');
+    Route::post('/payroll/social-protection', [SocialProtectionRateController::class, 'store'])->name('payroll.social.store');
+    Route::put('/payroll/social-protection/{id}', [SocialProtectionRateController::class, 'update'])->name('payroll.social.update');
+    Route::delete('/payroll/social-protection/{id}', [SocialProtectionRateController::class, 'destroy'])->name('payroll.social.destroy');
 
     // الوظائف
     Route::post('/job-titles', [JobTitleController::class, 'store'])->name('jobTitles.store');
@@ -2014,6 +2026,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     // الملخّص المالي والمبالغ المستحقة — قراءتان لا تكتبان شيئًا
     Route::get('/finance/summary', [OverviewController::class, 'summary'])->name('finance.summary');
     Route::get('/finance/dues', [OverviewController::class, 'dues'])->name('finance.dues');
+    Route::get('/finance/balance-sheet', [OverviewController::class, 'balanceSheet'])->name('finance.balanceSheet');
 
     // شجرة الحسابات
     Route::get('/finance/chart', [ChartController::class, 'index'])->name('finance.chart');

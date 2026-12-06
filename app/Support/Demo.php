@@ -2584,6 +2584,12 @@ class Demo
              * `SalesChannel`، فلا تُعدّ لقناةٍ بعينها.
              */
             $entryBucket = $unit === null ? "'all'" : self::bucketSql('journal_entries.entry_date', $unit);
+            // وحصّةُ البوتيك المقيَّدةُ يومَ البيع في عرض الأصيل (5110): تكلفةُ بضاعةٍ تُقرأ هنا لا في المصروفات التشغيليّة
+            Ledger::consignedCostLines($bid, $start, $end, $branchId)
+                ->selectRaw("{$entryBucket} as bucket, SUM(journal_lines.debit - journal_lines.credit) as cost")->groupBy('bucket')->get()
+                ->each(function ($r) use (&$cogs) {
+                    $cogs[(string) $r->bucket] = ($cogs[(string) $r->bucket] ?? 0.0) + (float) $r->cost;
+                });
             BoutiqueInvoicePieces::cost($bid, $start, $end, $branchId)
                 ->selectRaw("{$entryBucket} as bucket, SUM(journal_lines.debit - journal_lines.credit) as cost")->groupBy('bucket')->get()
                 ->each(function ($r) use (&$cogs) {
@@ -2914,7 +2920,8 @@ class Demo
          */
         $net = Ledger::netRevenue($bid, $start);
         $tax = Ledger::outputTax($bid, $start);
-        $total = $net + $tax;
+        // والإجماليُّ لا تنقصه حصصُ البوتيكات المقيَّدةُ يومَ البيع (4190) — ينقص بها صافي الإيراد وحده
+        $total = $net + $tax + Ledger::boutiqueShares($bid, $start);
         $cash = (float) Transaction::where('business_id', $bid)->notCancelled()->where('type', 'دخل')
             ->when($start, fn ($q) => $q->where('occurred_at', '>=', $start))
             ->where('method', 'نقدي')->sum('amount');
@@ -2926,7 +2933,7 @@ class Demo
             // والفترةُ السابقة تُقاس بالمقياس نفسه، وإلا كان الاتجاهُ فرقَ تعريفين
             $pNet = Ledger::netRevenue($bid, $prev[0], $prev[1]);
             $pTax = Ledger::outputTax($bid, $prev[0], $prev[1]);
-            $pTotal = $pNet + $pTax;
+            $pTotal = $pNet + $pTax + Ledger::boutiqueShares($bid, $prev[0], $prev[1]);
             $pCash = (float) Transaction::where('business_id', $bid)->notCancelled()->where('type', 'دخل')
                 ->whereBetween('occurred_at', $prev)->where('method', 'نقدي')->sum('amount');
         }
@@ -3720,7 +3727,8 @@ class Demo
         } else {
             $netRevenue = Ledger::netRevenue($bid, $start, $end, $branchId);
             $tax = Ledger::outputTax($bid, $start, $end, $branchId);
-            $sales = round($netRevenue + $tax, 3);
+            // والمبيعاتُ إجماليٌّ لا تنقصه حصصُ البوتيكات المقيَّدةُ يومَ البيع (4190): صافي الإيراد ينقص بها والمبيعات لا
+            $sales = round($netRevenue + $tax + Ledger::boutiqueShares($bid, $start, $end, $branchId), 3);
         }
 
         /*

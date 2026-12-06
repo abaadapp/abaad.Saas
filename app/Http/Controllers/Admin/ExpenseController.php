@@ -9,6 +9,7 @@ use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Expense;
 use App\Models\Transaction;
+use App\Support\AccountingPolicies;
 use App\Support\Activity;
 use App\Support\Books;
 use App\Support\BooksPeriod;
@@ -16,6 +17,7 @@ use App\Support\BoutiqueAccess;
 use App\Support\BoutiqueHolds;
 use App\Support\BoutiqueReturns;
 use App\Support\Boutiques;
+use App\Support\CustomerPayments;
 use App\Support\Demo;
 use App\Support\ExpenseScope;
 use App\Support\ListFilters;
@@ -175,12 +177,20 @@ class ExpenseController extends Controller
             'overdueCount' => Expense::where('business_id', $bid)->unpaid()
                 ->whereNotNull('due_date')->where('due_date', '<', now()->startOfDay())->count(),
             'today' => now()->format('Y-m-d'),
-        ]);
+        // ولا تُرسَل خاصيّتا المقدَّم واختيار البنك إلا حين يُشغَّل مفتاحُهما: بالمفتاح مطفأً تبقى الصفحةُ كما في main
+        ] + (Books::prepaidOn($bid) ? ['prepaidOn' => true] : []) + (Books::bankChoiceOn($bid) ? [
+            // البنكُ الذي يخرج منه المال — يُعرض بمفتاحه فقط
+            'bankChoice' => \App\Models\BankAccount::where('business_id', $bid)->where('active', true)
+                ->orderByDesc('is_primary')->orderBy('id')->get()
+                ->map(fn ($a) => ['value' => (string) $a->id, 'label' => $a->displayName()])->all(),
+        ] : []));
     }
 
     public function store(Request $request)
     {
         $bid = $this->bid();
+        // سياساتُ المصروف تُقرأ مرّةً واحدة هنا — وما كتبه المصروفُ على نفسه (أشهرُه، بنكُه، قيدُ استحقاقه) هو ما تتبعه العمليّاتُ بعده
+        $policy = array_map(fn ($since) => $since !== null, AccountingPolicies::snapshot($bid, [Books::PREPAID_KEY, Books::BANK_CHOICE_KEY, Books::ACCRUAL_KEY]));
         $data = $request->validate([
             'type' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:255'],
@@ -191,6 +201,10 @@ class ExpenseController extends Controller
             // لا يرسله والخادم لا يقبله، فيقول «—» إلى الأبد
             'due_date' => ['nullable', 'date'],
             'status' => ['nullable', 'string', 'max:50'],
+            // مصروفٌ دُفع لأشهر (إيجار سنوي…): يُحرَّر على أشهره — بسياسة `expense_prepaid` فقط
+            'prepaid_months' => ['nullable', 'integer', 'min:2', 'max:60'],
+            // البنكُ الذي خرج منه المال — بسياسة `outflow_bank_choice` فقط، وفارغُه البنكُ الأساسيّ
+            'bank_account_id' => ['nullable', 'integer'],
             'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
         ], [
             'attachment.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),
@@ -214,8 +228,20 @@ class ExpenseController extends Controller
             $attachment = $file->store("expenses/{$bid}", 'local');
         }
 
-        $data['business_id'] = $bid;
+        /*
+         * المقدَّم يُسجَّل مدفوعًا وبمفتاحه: بلا المفتاح يُهمَل الحقل فيبقى مصروفًا عاديًّا،
+         * ومقدَّمٌ غيرُ مدفوع لا معنى له (لم يخرج مالٌ بعد).
+         */
+        if (! $policy[Books::PREPAID_KEY]) {
+            $data['prepaid_months'] = null;
+        } elseif (! empty($data['prepaid_months']) && ($data['status'] ?? 'مدفوع') !== 'مدفوع') {
+            throw ValidationException::withMessages(['prepaid_months' => __('المصروف المدفوع مقدّمًا يُسجَّل مدفوعًا.')]);
+        }
+
         $data['method'] = $data['method'] ?? 'نقدي';
+        $data['bank_account_id'] = $this->chosenBank($bid, $data['method'], $data['bank_account_id'] ?? null, $policy[Books::BANK_CHOICE_KEY]);
+
+        $data['business_id'] = $bid;
         $data['status'] = $data['status'] ?? 'مدفوع';
         $data['spent_at'] = $data['spent_at'] ?? now();
         $data['employee_name'] = auth()->user()->name;
@@ -239,12 +265,15 @@ class ExpenseController extends Controller
         $data['branch_id'] = $scope['branch_id'];
 
         try {
-            $expense = DB::transaction(function () use ($data, $scope) {
+            $expense = DB::transaction(function () use ($data, $scope, $policy) {
                 $expense = Expense::create($data);
                 ExpenseScope::apply($expense, $scope);
 
                 if ($expense->isPaid()) {
                     $this->postToLedger($expense);
+                } elseif ($policy[Books::ACCRUAL_KEY] && ! $expense->prepaid_months) {
+                    // مستحقّ لم يُسدَّد: يُقيَّد في شهر استحقاقه بسياسة `expense_accrual` (مطفأة وغيرُ متاحة)
+                    Books::accrueExpense($expense, auth()->id());
                 }
 
                 return $expense;
@@ -261,6 +290,22 @@ class ExpenseController extends Controller
         Activity::log('created', 'سجّل مصروف '.$data['type'].' بقيمة '.$data['amount']);
 
         return redirect()->route('admin.expenses.index')->with('toast', ['msg' => __('تم تسجيل المصروف بنجاح'), 'type' => 'success']);
+    }
+
+    /**
+     * البنكُ المختار لصرفٍ بنكيّ — أو null (الأساسيّ). يُهمَل بلا المفتاح وللنقد، ويُرفض حسابٌ ليس من حسابات المتجر.
+     */
+    private function chosenBank(int $bid, string $method, mixed $given, bool $bankChoiceOn): ?int
+    {
+        if ($given === null || $given === '' || ! $bankChoiceOn || ! PaymentMethods::isBank($method)) {
+            return null;
+        }
+
+        try {
+            return CustomerPayments::accountFor($bid, $method, $given);
+        } catch (\RuntimeException $e) {
+            throw ValidationException::withMessages(['bank_account_id' => $e->getMessage()]);
+        }
     }
 
     /**
@@ -281,7 +326,7 @@ class ExpenseController extends Controller
      * مصروفٌ لا يستطيع الدفترُ حملَه. والرسالةُ تصل من كتبه لا سجلًّا لا
      * يفتحه أحد.
      */
-    private function postToLedger(Expense $expense): void
+    private function postToLedger(Expense $expense, ?\Illuminate\Support\Carbon $paidAt = null): void
     {
         /*
          * وورقةُ البوتيك يخرج لها صافيها: مبلغُها ناقصًا ما خفّضه مرتجعٌ أو
@@ -305,12 +350,13 @@ class ExpenseController extends Controller
                 // الوصف اختياريّ فقد يغيب عن الطلب أصلًا — لا يكفي أن يكون nullable
                 'description' => $expense->type.(($expense->description ?? '') !== '' ? ' — '.$expense->description : ''),
                 'method' => $expense->method,
+                'bank_account_id' => $expense->bank_account_id,
                 'type' => 'مصروف',
                 // وورقةُ البوتيك تُسمّى بنوعها — وسائرُ المصروفات كما كانت
                 'kind' => $sheetRow ? Transaction::BOUTIQUE_SHEET : null,
                 'amount' => $amount,
                 'employee_name' => $expense->employee_name,
-                'occurred_at' => $accrued ? now() : $expense->spent_at,
+                'occurred_at' => $accrued ? now() : ($paidAt ?? $expense->spent_at),
             ]);
 
             $expense->update(['transaction_id' => $transaction->id]);
@@ -464,9 +510,12 @@ class ExpenseController extends Controller
          * الصندوق — الدرجُ ينقص مالًا لم يخرج منه، والبنكُ يبقى بمالٍ خرج.
          * والغيابُ يُبقي ما كُتب، كما كان.
          */
-        $method = $request->validate([
+        $valid = $request->validate([
             'method' => ['nullable', 'string', Rule::in(PaymentMethods::ALL)],
-        ])['method'] ?? null;
+            'bank_account_id' => ['nullable', 'integer'],
+        ]);
+        $method = $valid['method'] ?? null;
+        $bank = $this->chosenBank((int) $expense->business_id, $method ?? (string) $expense->method, $valid['bank_account_id'] ?? null, Books::bankChoiceOn((int) $expense->business_id));
 
         if ($expense->isPaid()) {
             return back()->with('toast', ['msg' => __('الفاتورة مسدَّدة أصلًا'), 'type' => 'info']);
@@ -477,7 +526,7 @@ class ExpenseController extends Controller
          * الدفتر هو العطبُ نفسُه الذي في `store`.
          */
         try {
-            $paid = DB::transaction(function () use ($expense, $method) {
+            $paid = DB::transaction(function () use ($expense, $method, $bank) {
                 /*
                  * ويُسأل ثانيةً تحت قفل — «أهي مسدَّدة؟» أعلاه تُسأل بلا قفل.
                  *
@@ -506,8 +555,10 @@ class ExpenseController extends Controller
                  * مصروفُها في شهر بيعها، فيبقى يومُها ولا تنتقل إلى شهر الدفع.
                  */
                 $accrued = Boutiques::accrued($locked);
-                $locked->update(['status' => Expense::PAID] + ($accrued ? [] : ['spent_at' => now()]) + ($method ? ['method' => $method] : []));
-                $this->postToLedger($locked->fresh());
+                // ومصروفٌ استُحقّ في قيدٍ يبقى في شهر استحقاقه: السدادُ يُطفئ المستحَقّ ولا ينقل المصروفَ (`Books::hasAccrual`)
+                $settlesAccrual = Books::hasAccrual($locked);
+                $locked->update(['status' => Expense::PAID] + ($accrued || $settlesAccrual ? [] : ['spent_at' => now()]) + ($method ? ['method' => $method] : []) + ($bank ? ['bank_account_id' => $bank] : []));
+                $this->postToLedger($locked->fresh(), $settlesAccrual ? now() : null);
                 // ومرتجعاتٌ خُفّض بها صافي ورقةٍ قديمة تدخل الدفترَ يومَ سدادها
                 BoutiqueReturns::onSheetPaid($locked, now());
                 // وما أُلغي تحصيلُه لم يُسدَّد: يبقى دَينًا في 2160 بصفّه حتّى يُراجَع

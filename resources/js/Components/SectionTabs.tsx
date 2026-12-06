@@ -210,6 +210,7 @@ export const FINANCE_TABS: SectionTab[] = [
     { label: 'الحسابات البنكية', routeName: 'admin.finance.index', section: 'finance' },
     { label: 'القيود اليومية', routeName: 'admin.finance.journal', section: 'finance' },
     { label: 'شجرة الحسابات', routeName: 'admin.finance.chart', section: 'finance' },
+    { label: 'الميزانية العمومية', routeName: 'admin.finance.balanceSheet', section: 'finance' },
     { label: 'أصول ثابتة', routeName: 'admin.finance.assets', section: 'finance' },
 ];
 
@@ -286,6 +287,9 @@ export const EMPLOYEE_TABS: SectionTab[] = [
     { label: 'الموظفين', routeName: 'admin.employees.index', section: 'employees' },
     { label: 'مسيرة الرواتب', routeName: 'admin.payroll.index', section: 'employees', action: 'payroll.view' },
     { label: 'صرف الرواتب', routeName: 'admin.payroll.payments', section: 'employees', action: 'payroll.view' },
+    { label: 'السلف', routeName: 'admin.payroll.advances', section: 'employees', action: 'payroll.view' },
+    { label: 'نهاية الخدمة', routeName: 'admin.payroll.eosb', section: 'employees', action: 'payroll.view' },
+    { label: 'نسب الحماية الاجتماعية', routeName: 'admin.payroll.social', section: 'employees', action: 'payroll.view' },
 ];
 
 /*

@@ -27,6 +27,7 @@ export interface BoutiqueRow {
     notes?: string | null;
     returns_terms?: string | null;
     returns_terms_ref?: string | null;
+    presentation?: string;
     /** ما بِيع له في الشهر المختار — من الخادم لا من عدٍّ في الشاشة */
     gross?: number;
     settled?: boolean;
@@ -68,6 +69,7 @@ export default function BoutiquesIndex() {
         name: b.name, name_en: b.name_en, phone: b.phone, contact_person: b.contact_person,
         commission_rate: b.rate ?? 0, active: b.active, notes: b.notes ?? null,
         returns_terms: b.returns_terms ?? null, returns_terms_ref: b.returns_terms_ref ?? null,
+        ...(b.presentation !== undefined ? { presentation: b.presentation } : {}),
     });
 
     const edit = (b: BoutiqueRow) => {

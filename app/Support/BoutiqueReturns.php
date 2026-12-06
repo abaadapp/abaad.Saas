@@ -352,7 +352,9 @@ final class BoutiqueReturns
             BooksPeriod::fit(__('مرتجع بوتيك — ورقة ').$number, $note->name.' × '.$note->quantity),
             [
                 ['account' => $side, 'debit' => round((float) $note->amount, 3)],
-                ['account' => self::shareAccount($expense), 'credit' => round((float) $note->amount, 3), 'memo' => $note->name],
+                // وبندٌ قُيّدت حصّتُه يومَ بيعه (`BoutiqueSaleAccrual`) يُردّ إلى حسابه هو — لا إلى حساب مصروف الورقة
+                ['account' => BoutiqueSaleAccrual::accountOf((int) $note->business_id, (int) $note->order_id, $note->order_item_id ? (int) $note->order_item_id : null, (string) $note->name) ?? self::shareAccount($expense),
+                    'credit' => round((float) $note->amount, 3), 'memo' => $note->name],
             ],
             $at,
             self::SOURCE,

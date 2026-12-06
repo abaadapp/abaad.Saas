@@ -83,13 +83,17 @@ interface Props {
     /** الشهور التي فيها مصروفٌ فعلًا — أحدثها أوّلًا */
     months: string[];
     today: string;
+    /** مفتاح «المصروف المقدَّم» — يُظهر حقلَ عدد الأشهر */
+    prepaidOn?: boolean;
+    /** بنوكُ المتجر — تُرسَل بمفتاح «اختيار البنك» فقط؛ null = الأساسيّ كما كان */
+    bankChoice?: { value: string; label: string }[] | null;
     /** فروعُ المتجر — خياراتُ «فرع محدد» و«موزع على عدة فروع» */
     branches: BranchOption[];
 }
 
 export default function ExpensesIndex() {
     const { expenses, pagination, types, accountOptions, filters, sorts, totalAmount, totalCount, unpaidAmount, unpaidCount,
-        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, monthCount, months, today, branches, period, context, auth } =
+        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, monthCount, months, today, prepaidOn, bankChoice, branches, period, context, auth } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // حذفُ المصروف فعلٌ باسمه — كما يقبله الخادم (`may:expense.delete`)
@@ -107,7 +111,9 @@ export default function ExpensesIndex() {
         description: string;
         spent_at: string;
         due_date: string;
+        prepaid_months: string;
         method: string;
+        bank_account_id?: string;
         status: string;
         attachment: File | null;
     } & ScopeValue>({
@@ -116,6 +122,7 @@ export default function ExpensesIndex() {
         description: '',
         spent_at: today,
         due_date: '',
+        prepaid_months: '',
         method: 'نقدي',
         status: 'مدفوع',
         attachment: null,
@@ -167,7 +174,7 @@ export default function ExpensesIndex() {
      * تسويةٌ حُوّلت من البنك تُقيَّد من الصندوق. والسؤالُ يفتح على ما كُتب.
      */
     const [paying, setPaying] = useState<ExpenseRow | null>(null);
-    const payForm = useForm<{ method: string }>({ method: PAY_METHODS[0].value });
+    const payForm = useForm<{ method: string; bank_account_id?: string }>({ method: PAY_METHODS[0].value });
 
     const openPay = (row: ExpenseRow) => {
         payForm.setData('method', payMethodFor(row.method));
@@ -622,6 +629,15 @@ export default function ExpensesIndex() {
                                     options={PAY_METHODS}
                                 />
                             </Field>
+                            {bankChoice && bankChoice.length > 1 && expense.data.method !== 'نقدي' && (
+                                <Field label="من أي بنك" error={expense.errors.bank_account_id}>
+                                    <Select
+                                        value={expense.data.bank_account_id ?? ''}
+                                        onChange={(e) => expense.setData('bank_account_id', e.target.value)}
+                                        options={[{ label: 'البنك الأساسي', value: '' }, ...bankChoice]}
+                                    />
+                                </Field>
+                            )}
                         </div>
 
                         <ScopeFields
@@ -647,6 +663,20 @@ export default function ExpensesIndex() {
                                 ]}
                             />
                         </Field>
+
+                        {/* مدفوعٌ مقدّمًا: يغطّي أشهرًا قادمة فيُحرَّر عليها — بمفتاحه ولمصروفٍ مدفوع فقط */}
+                        {prepaidOn && expense.data.status === 'مدفوع' && (
+                            <Field label="يغطّي عدد أشهر" hint="اختياري — إيجارٌ سنوي مثلًا: 12. يُحمَّل على أشهره بدل شهر الدفع" error={expense.errors.prepaid_months}>
+                                <Input
+                                    type="number"
+                                    min={2}
+                                    max={60}
+                                    dir="ltr"
+                                    value={expense.data.prepaid_months}
+                                    onChange={(e) => expense.setData('prepaid_months', e.target.value)}
+                                />
+                            </Field>
+                        )}
 
                         {/* تاريخ الاستحقاق لا معنى له على فاتورةٍ سُدِّدت */}
                         {expense.data.status !== 'مدفوع' && (
@@ -765,6 +795,15 @@ export default function ExpensesIndex() {
                             onChange={(v) => payForm.setData('method', v)}
                             error={payForm.errors.method}
                         />
+                        {bankChoice && bankChoice.length > 1 && payForm.data.method !== 'نقدي' && (
+                            <Field label="من أي بنك" error={payForm.errors.bank_account_id}>
+                                <Select
+                                    value={payForm.data.bank_account_id ?? ''}
+                                    onChange={(e) => payForm.setData('bank_account_id', e.target.value)}
+                                    options={[{ label: 'البنك الأساسي', value: '' }, ...bankChoice]}
+                                />
+                            </Field>
+                        )}
                         <div className="flex justify-end gap-2 pt-1">
                             <Button type="button" variant="ghost" onClick={() => setPaying(null)}>
                                 {t('إلغاء')}

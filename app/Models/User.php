@@ -33,6 +33,10 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'hired_on' => 'date',
+            'left_on' => 'date',
+            'covered_by_art61' => 'boolean',
+            'social_protection_covered' => 'boolean',
             /*
              * ختم بريد الاستعادة.
              *

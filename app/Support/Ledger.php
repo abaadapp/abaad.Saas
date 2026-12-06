@@ -79,6 +79,10 @@ class Ledger
              */
             ['1370', 'مستحقّ على البوتيكات', 'أصل', 'debit', 'boutique_receivable'],
             ['1400', 'المخزون', 'أصل', 'debit', 'inventory'],
+            // سلفٌ صُرفت لموظّفين وتُستردّ من رواتبهم: أصلٌ لا مصروف ولا إيراد
+            ['1450', 'سلف الموظفين', 'أصل', 'debit', 'employee_advances'],
+            // مصروفٌ دُفع لأشهرٍ قادمة — بمفتاح `expense_prepaid` فقط (`Books::recordExpense`)
+            ['1460', 'مصروفات مدفوعة مقدّمًا', 'أصل', 'debit', 'prepaid_expenses'],
             ['1500', 'الأصول الثابتة', 'أصل', 'debit', 'fixed_assets'],
             // أصلٌ طبيعته دائنة — ولهذا لا تُشتقّ الطبيعة من النوع
             ['1590', 'مجمّع الإهلاك', 'أصل', 'credit', 'accumulated_depreciation'],
@@ -86,6 +90,12 @@ class Ledger
         ['2', 'الخصوم', 'خصم', 'credit', null, [
             ['2100', 'ذمم الموردين', 'خصم', 'credit', 'payable'],
             ['2200', 'رواتب مستحقّة', 'خصم', 'credit', 'salaries_payable'],
+            // مصروفٌ استُحقّ ولم يُسدَّد بعد — بمفتاح `expense_accrual` فقط (`Books::accrueExpense`)
+            ['2210', 'مصروفات مستحقّة', 'خصم', 'credit', 'accrued_expenses'],
+            // الرواتب (سياساتٌ مطفأة): اشتراكاتُ الحماية الاجتماعية المستحقّة للجهة، والجزاءاتُ المحتجزة حتى يُقرَّر مآلُها، ومخصّصُ مكافأة نهاية الخدمة
+            ['2220', 'تأمينات اجتماعية مستحقة', 'خصم', 'credit', 'social_protection_payable'],
+            ['2230', 'غرامات محتجزة (التزام مؤقت)', 'خصم', 'credit', 'penalties_held'],
+            ['2250', 'مخصص مكافأة نهاية الخدمة', 'خصم', 'credit', 'eosb_provision'],
             ['2300', 'ضريبة مستحقّة', 'خصم', 'credit', 'tax_payable'],
             /*
              * بضاعةٌ على الرفّ لم تصل فاتورتُها بعد — خصمٌ حقيقيٌّ لا وهميّ.
@@ -176,10 +186,16 @@ class Ledger
             ['4800', 'إيرادات أخرى', 'إيراد', 'credit', 'other_income'],
             // إيرادٌ طبيعته مدينة: يُنقص الإيراد لا يزيده
             ['4900', 'مردودات المبيعات', 'إيراد', 'debit', 'sales_returns'],
+            // حصّةُ البوتيك المقيَّدةُ يومَ البيع في عرض الوكيل (`BoutiqueSaleAccrual`): تُنقص الإيراد فيُقرأ صافيًا، و4100 و2300 لا يُمسّان
+            ['4190', 'حصص البوتيك (مقابل إيراد)', 'إيراد', 'debit', 'boutique_shares'],
         ]],
         ['5', 'المصروفات', 'مصروف', 'debit', null, [
             ['5100', 'تكلفة البضاعة المباعة', 'مصروف', 'debit', 'cogs'],
+            // حصّةُ البوتيك المقيَّدةُ يومَ البيع في عرض الأصيل (`BoutiqueSaleAccrual`): تكلفةُ بضاعةٍ لا مصروفٌ تشغيليّ
+            ['5110', 'تكلفة بضاعة الأمانة', 'مصروف', 'debit', 'consigned_cogs'],
             ['5200', 'الرواتب والأجور', 'مصروف', 'debit', 'salaries'],
+            ['5210', 'مصروف مكافأة نهاية الخدمة', 'مصروف', 'debit', 'eosb_expense'],
+            ['5220', 'مصروف تأمينات اجتماعية', 'مصروف', 'debit', 'social_protection_expense'],
             ['5300', 'الإيجار', 'مصروف', 'debit', 'rent'],
             ['5400', 'مصروف الإهلاك', 'مصروف', 'debit', 'depreciation'],
             /*
@@ -619,7 +635,7 @@ class Ledger
 
         if ($through) {
             $q->join('journal_entries', 'journal_entries.id', '=', 'journal_lines.journal_entry_id')
-                ->where('journal_entries.entry_date', '<=', $through->toDateString());
+                ->where('journal_entries.entry_date', '<', $through->copy()->addDay()->toDateString());
         }
 
         $debit = (float) (clone $q)->sum('journal_lines.debit');
@@ -683,7 +699,7 @@ class Ledger
         return self::postedLines($businessId, $start, $end, $branchId)
             ->where('accounts.type', self::EXPENSE_TYPE)
             // `IS NULL OR <>`: حسابٌ بلا مفتاح (أنشأه التاجر) مصروفٌ تشغيليّ، و`<>` وحدها تُسقطه
-            ->where(fn ($q) => $q->whereNull('accounts.system_key')->orWhere('accounts.system_key', '<>', 'cogs'));
+            ->where(fn ($q) => $q->whereNull('accounts.system_key')->orWhereNotIn('accounts.system_key', ['cogs', 'consigned_cogs']));
     }
 
     /**
@@ -745,6 +761,30 @@ class Ledger
     {
         return self::postedLines($businessId, $start, $end, $branchId)
             ->where('accounts.type', self::REVENUE_TYPE);
+    }
+
+    /**
+     * حصصُ البوتيكات المقيَّدةُ يومَ البيع في عرض الوكيل (4190) — مدينٌ ناقصَ دائن.
+     *
+     * تُنقص `netRevenue` بالبناء (حسابُها إيراد طبيعتُه مدينة)، فيُردّ إليها هنا ما يُظهر الإجماليّ:
+     * «المبيعات» = صافي الإيراد + الضريبة + هذه، و«صافي الإيراد» = المبيعات − الضريبة − هذه.
+     */
+    public static function boutiqueShares(int $businessId, ?Carbon $start = null, ?Carbon $end = null, ?int $branchId = null): float
+    {
+        return round((float) self::boutiqueShareLines($businessId, $start, $end, $branchId)
+            ->sum(DB::raw('journal_lines.debit - journal_lines.credit')), 3);
+    }
+
+    /** @return Builder */
+    public static function boutiqueShareLines(int $businessId, ?Carbon $start = null, ?Carbon $end = null, ?int $branchId = null)
+    {
+        return self::postedLines($businessId, $start, $end, $branchId)->where('accounts.system_key', 'boutique_shares');
+    }
+
+    /** تكلفةُ بضاعة الأمانة المقيَّدةُ يومَ البيع في عرض الأصيل (5110) — تُقرأ مع تكلفة البضاعة لا المصروفات التشغيليّة */
+    public static function consignedCostLines(int $businessId, ?Carbon $start = null, ?Carbon $end = null, ?int $branchId = null)
+    {
+        return self::postedLines($businessId, $start, $end, $branchId)->where('accounts.system_key', 'consigned_cogs');
     }
 
     /**
@@ -810,6 +850,12 @@ class Ledger
             ->mapWithKeys(fn ($r) => [(string) $r->bucket => (float) $r->v])->all();
     }
 
+    /**
+     * حتى تاريخٍ شاملًا — بحدٍّ أعلى حصريٍّ (اليوم التالي).
+     *
+     * `<=` على نصّ التاريخ كان يُسقط قيودَ اليوم نفسه في SQLite وحده (يخزّن `Y-m-d 00:00:00`)،
+     * ولا يغيّر PostgreSQL (عمودُه date): فالحدّ الحصريّ يوحّد المحرّكين.
+     */
     public static function trialBalance(int $businessId, ?Carbon $through = null): array
     {
         $rows = Account::where('accounts.business_id', $businessId)
@@ -817,7 +863,7 @@ class Ledger
             ->when($through, function ($q) use ($through) {
                 $q->leftJoin('journal_entries', 'journal_entries.id', '=', 'journal_lines.journal_entry_id')
                     ->where(fn ($w) => $w->whereNull('journal_entries.id')
-                        ->orWhere('journal_entries.entry_date', '<=', $through->toDateString()));
+                        ->orWhere('journal_entries.entry_date', '<', $through->copy()->addDay()->toDateString()));
             })
             ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.type', 'accounts.normal_side')
             ->orderBy('accounts.code')

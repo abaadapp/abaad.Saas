@@ -86,7 +86,7 @@ class TenantTables
          * وتوزيعُ المصروف على الفروع بعد مصروفه: كلُّ صفٍّ يشير إليه. ومن
          * استعاد نسختَه بلاه يجد إيجارَه الموزَّع «للنشاط كلِّه» من جديد.
          */
-        'expense_branch_allocations',
+        'expense_branch_allocations', 'expense_prepaid_releases',
         /*
          * وتسوياتُ البوتيكات بعد المصروفات: كلُّ تسويةٍ تشير إلى مصروفها،
          * وهو المستحقُّ الذي يُسدَّد به ما للبوتيك.
@@ -188,7 +188,8 @@ class TenantTables
         'delivery_notes', 'delivery_note_items',
         'reviews',
         'shifts', 'shift_movements',
-        'payroll_runs', 'payroll_lines',
+        'payroll_runs', 'payroll_lines', 'employee_advances', 'payroll_deductions', 'payroll_payments',
+        'social_protection_rates', 'eosb_settlements',
 
         /*
          * والموقعُ آخرًا: بينه وبين نسخِه حلقةٌ مفتاحيّة.

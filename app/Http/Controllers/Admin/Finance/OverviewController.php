@@ -13,6 +13,7 @@ use App\Models\Transaction;
 use App\Support\Bank;
 use App\Support\BoutiqueHolds;
 use App\Support\BoutiqueInvoiceDues;
+use App\Support\BoutiqueSaleAccrual;
 use App\Support\BoutiqueReturns;
 use App\Support\Demo;
 use App\Support\Ledger;
@@ -255,12 +256,30 @@ class OverviewController extends Controller
              * ولا يُجمع في «عليك الآن» — يُقال ليُقابَل رصيدُ الحساب بما في هذه الشاشة.
              */
             // ولمتجرٍ لم يقرأ مستحقَّ الفواتير ولا معلّقَه قطّ: صفحةُ main حرفًا، بلا مفتاحٍ فارغ
-            ...(BoutiqueInvoiceDues::used($bid) ? ['boutiqueAccrued' => [
-                'awaiting' => BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::accruedOpen($bid)->whereNull('boutique_invoice_lines.collected_at'))['net'],
-                'ready' => BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::accruedOpen($bid)->whereNotNull('boutique_invoice_lines.collected_at'))['net'],
-            ]] : []),
+            ...($this->boutiqueAccrued($bid)),
             'totals' => $this->dueTotals($bid),
         ]);
+    }
+
+    /**
+     * ما قُيّد للبوتيكات قبل ورقته — مع فواتير العملاء ومع بيع بنود الطلبات (`BoutiqueSaleAccrual`).
+     *
+     * ويظهر لمتجرٍ قرأ مستحقَّ الفواتير، أو بقي له بيعٌ قُيّد ولم تحمله ورقة. وغيرُهما: لا مفتاح.
+     *
+     * @return array<string, array{awaiting: float, ready: float}>
+     */
+    private function boutiqueAccrued(int $bid): array
+    {
+        $orders = BoutiqueSaleAccrual::open($bid);
+
+        if (! BoutiqueInvoiceDues::used($bid) && $orders['awaiting'] + $orders['ready'] <= 0) {
+            return [];
+        }
+
+        $awaiting = BoutiqueInvoiceDues::used($bid) ? BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::accruedOpen($bid)->whereNull('boutique_invoice_lines.collected_at'))['net'] : 0.0;
+        $ready = BoutiqueInvoiceDues::used($bid) ? BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::accruedOpen($bid)->whereNotNull('boutique_invoice_lines.collected_at'))['net'] : 0.0;
+
+        return ['boutiqueAccrued' => ['awaiting' => round($awaiting + $orders['awaiting'], 3), 'ready' => round($ready + $orders['ready'], 3)]];
     }
 
     /**
@@ -346,5 +365,53 @@ class OverviewController extends Controller
             'overdue_amount' => round((float) $late[0]->s + (float) $late[1]->s, 3),
             'due_soon_amount' => round($soon, 3),
         ];
+    }
+
+    /**
+     * الميزانية العمومية — قراءةٌ من الدفتر لا تكتب شيئًا ولا تُقفل شيئًا.
+     *
+     * الأصولُ = الخصوم + حقوق الملكية + نتيجةُ الفترة (الإيرادات − المصروفات حتى التاريخ)،
+     * فتوازنُها هو توازنُ ميزان المراجعة نفسِه. كلُّ حسابٍ يُقرأ على جهته الطبيعيّة
+     * بحسب نوعه، فحسابُ مجمّع الإهلاك (أصلٌ دائن) يظهر سالبًا داخل الأصول لا موجبًا.
+     */
+    public function balanceSheet(Request $request): Response
+    {
+        $bid = $this->bid();
+        Ledger::ensureSystemAccounts($bid);
+
+        $asOf = $request->query('as_of');
+        $through = $asOf && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $asOf) ? \Illuminate\Support\Carbon::parse($asOf)->endOfDay() : now();
+        $tb = Ledger::trialBalance($bid, $through);
+
+        $net = fn (array $a, bool $debitSide) => round($debitSide ? $a['debit'] - $a['credit'] : $a['credit'] - $a['debit'], 3);
+        $group = function (string $type, bool $debitSide) use ($tb, $net) {
+            return collect($tb['accounts'])->where('type', $type)
+                ->map(fn ($a) => ['id' => $a['id'], 'code' => $a['code'], 'name' => $a['name'], 'amount' => $net($a, $debitSide)])
+                ->filter(fn ($a) => abs($a['amount']) >= 0.0005)->values()->all();
+        };
+
+        $assets = $group('أصل', true);
+        $liabilities = $group('خصم', false);
+        $equity = $group('حقوق ملكية', false);
+        $revenue = collect($tb['accounts'])->where('type', 'إيراد')->sum(fn ($a) => $net($a, false));
+        $expenses = collect($tb['accounts'])->where('type', 'مصروف')->sum(fn ($a) => $net($a, true));
+        $result = round($revenue - $expenses, 3);
+
+        $sum = fn (array $rows) => round(collect($rows)->sum('amount'), 3);
+        $totalAssets = $sum($assets);
+        $totalRight = round($sum($liabilities) + $sum($equity) + $result, 3);
+
+        return Inertia::render('Admin/Finance/BalanceSheet', [
+            'asOf' => $through->toDateString(),
+            'assets' => $assets,
+            'liabilities' => $liabilities,
+            'equity' => $equity,
+            'periodResult' => $result,
+            'totalAssets' => $totalAssets,
+            'totalLiabilities' => $sum($liabilities),
+            'totalEquity' => round($sum($equity) + $result, 3),
+            'totalRight' => $totalRight,
+            'balanced' => abs($totalAssets - $totalRight) < 0.0015,
+        ]);
     }
 }

@@ -27,6 +27,7 @@ trait ClassifiesLegacyBoutiques
             if ($b->contract_ref !== null && ! $b->isDirty('presentation')) {
                 return;
             }
+            $b->classificationEffectiveFrom = '2000-01-01';
             $principal = $b->presentation === Boutique::CLASS_PRINCIPAL;
             foreach (['accrual_q1', 'accrual_q2', 'accrual_q3', 'accrual_q6'] as $q) {
                 $b->{$q} = Boutique::YES;

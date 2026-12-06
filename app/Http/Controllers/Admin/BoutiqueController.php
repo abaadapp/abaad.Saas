@@ -440,6 +440,7 @@ class BoutiqueController extends Controller
         $this->classification($data, (int) $business->id, true);
         $this->soldInName($data, (int) $business->id, true);
 
+        unset($data['classification_reason']);
         Boutique::create($data + ['business_id' => $business->id]);
 
         return back()->with('toast', ['msg' => __('أُضيف البوتيك'), 'type' => 'success']);
@@ -479,7 +480,19 @@ class BoutiqueController extends Controller
             unset($data['notes']);
         }
 
-        $boutique->update($data);
+        /*
+         * والتعديلُ تحت قفل صفّ البوتيك: حفظان معًا للإجابات يتتابعان، فيبقى في سجلّ التصنيف الأحدثُ واحدًا
+         * وعمودُ التصنيف يوافقه. (بيعٌ يقع في اللحظة نفسها يقرأ تصنيفًا واحدًا ويختمه على بنده كاملًا — قديمًا أو جديدًا، لا مزيجًا.)
+         */
+        $reason = trim((string) ($data['classification_reason'] ?? ''));
+        unset($data['classification_reason']);
+        $boutique = \Illuminate\Support\Facades\DB::transaction(function () use ($boutique, $data, $reason) {
+            $locked = Boutique::where('business_id', $boutique->business_id)->lockForUpdate()->findOrFail($boutique->id);
+            $locked->classificationReason = $reason !== '' ? mb_substr($reason, 0, 500) : null;
+            $locked->update($data);
+
+            return $locked;
+        });
 
         // وشرطُ المرتجع يحسم مَن يتحمّل — فمن غيّره ومتى يُقرأ في السجلّ
         if ($before !== [$boutique->returns_terms, $boutique->returns_terms_ref]) {
@@ -1100,7 +1113,7 @@ class BoutiqueController extends Controller
      */
     private function classification(array &$data, int $businessId, bool $terms): void
     {
-        $fields = Boutique::CLASSIFICATION_FIELDS;
+        $fields = [...Boutique::CLASSIFICATION_FIELDS, 'classification_reason'];
 
         if (! $terms || ! BoutiqueSaleAccrual::presentationOpen($businessId)) {
             $data = array_diff_key($data, array_flip($fields));
@@ -1166,6 +1179,7 @@ class BoutiqueController extends Controller
             'tax_registration_no' => ['nullable', 'string', 'max:60'],
             'tax_registered_on' => ['nullable', 'date'],
             'accrual_signoff_ref' => ['nullable', 'string', 'max:190'],
+            'classification_reason' => ['nullable', 'string', 'max:500'],
             // وباسم من يبيع: المتجرُ (الفراغ) أو البوتيك — ويسقط ما لم يُشغَّل أحدُ بابَي الاعتراف (`soldInName`)
             'sold_in_name' => ['nullable', \Illuminate\Validation\Rule::in(BoutiqueSaleAccrual::SOLD_IN_NAMES)],
         ], [

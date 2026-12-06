@@ -205,29 +205,24 @@ class ABoutiqueShareIsRecognisedOnOneAccountWhicheverPolicyIsOnTest extends Test
         $this->assertTrue(Ledger::trialBalance((int) $this->shop->id)['balanced'], 'ميزانُ المراجعة مختلّ');
     }
 
-    /** وعرضُ الوكيل/الأصيل يُسأل ويُحفظ بمستحقّ الفواتير وحدَه — وإلّا بقي كلُّ بوتيكٍ وكيلًا ولم يُختر 5110 قطّ */
-    public function test_the_presentation_is_asked_and_kept_with_either_door_open_and_hidden_with_neither(): void
+    /** والتصنيفُ (وكيل/أصيل) يُسأل ويُحفظ بأحد البابين — وإلّا لم يُصنَّف بوتيكٌ قطّ فلم يُقيَّد له شيء */
+    public function test_the_classification_is_asked_and_kept_with_either_door_open_and_hidden_with_neither(): void
     {
         $props = fn () => $this->get(route('admin.boutiques.index'))->assertOk()->viewData('page')['props']['boutiques'];
-        $update = fn (Boutique $b) => $this->put(route('admin.boutiques.update', $b->id), ['name' => $b->name, 'commission_rate' => (int) $b->commission_rate, 'active' => 1, 'presentation' => 'principal'])->assertSessionHasNoErrors();
+        $answers = ['contract_ref' => 'ع 7', 'accrual_q1' => 'yes', 'accrual_q2' => 'yes', 'accrual_q3' => 'yes', 'accrual_q4' => 'yes', 'accrual_q5' => 'yes', 'accrual_q6' => 'yes'];
+        $update = fn (Boutique $b) => $this->put(route('admin.boutiques.update', $b->id), ['name' => $b->name, 'commission_rate' => (int) $b->commission_rate, 'active' => 1] + $answers)->assertSessionHasNoErrors();
 
         $this->turn(false, false);
-        $this->assertArrayNotHasKey('presentation', $props()[0]);
+        $this->assertArrayNotHasKey('accrual_class', $props()[0]);
         $update($this->b['agent']);
-        $this->assertNull($this->b['agent']->fresh()->presentation);
+        $this->assertSame('ع 1', $this->b['agent']->fresh()->contract_ref, 'كُتبت إجاباتٌ والبابان مغلقان');
 
         foreach ([[true, false], [false, true]] as [$dues, $accrual]) {
-            Boutique::whereKey($this->b['agent']->id)->update(['presentation' => null]);
+            Boutique::whereKey($this->b['agent']->id)->update(['contract_ref' => 'ع 1']);
             $this->turn($dues, $accrual);
-            $this->assertSame('agent', collect($props())->firstWhere('id', $this->b['agent']->id)['presentation']);
+            $this->assertArrayHasKey('accrual_class', collect($props())->firstWhere('id', $this->b['agent']->id));
             $update($this->b['agent']);
-            $this->assertSame('principal', $this->b['agent']->fresh()->presentation);
+            $this->assertSame(['agent', 'ع 7'], [$this->b['agent']->fresh()->accrual_class, $this->b['agent']->fresh()->contract_ref]);
         }
-
-        // ومع مستحقّ الفواتير وحدَه تُقيَّد حصّةُ الأصيل في 5110 يومَ الإصدار
-        Boutique::whereKey($this->b['agent']->id)->update(['presentation' => 'principal']);
-        $this->turn(true, false);
-        $this->invoice();
-        $this->assertSame(['5110', '5110'], array_slice($this->debitCodes(BoutiqueInvoiceDues::ACCRUAL), 0, 2));
     }
 }

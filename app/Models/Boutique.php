@@ -30,6 +30,31 @@ class Boutique extends Model
         // والتصنيفُ يُحسب عند كلّ حفظ: ما كُتب يدويًّا في عموده يُمحى. (عمودُ `presentation` القديمُ لا يقرؤه المحرّك بعد: العرضُ من التصنيف)
         static::saving(fn (Boutique $boutique) => $boutique->refreshClassification());
 
+        /*
+         * وكلُّ تغيّرٍ في الإجابات أو التصنيف يُضاف إلى سجلّه (`boutique_classifications`) — صفٌّ جديدٌ بلقطة الإجابات وسببه وتاريخ سريانه.
+         * وبوتيكٌ لم تُكتب له إجابةٌ قطّ لا صفَّ له: غيرُ مصنَّف كما هو، بلا أيّ أثرٍ جديد.
+         */
+        static::saved(function (Boutique $boutique): void {
+            $changed = array_intersect(array_merge(self::CLASSIFICATION_FIELDS, ['accrual_class']), array_keys($boutique->getChanges()));
+            if ($changed === []) {
+                return;
+            }
+            $answers = $boutique->only(self::CLASSIFICATION_FIELDS);
+            if ($boutique->accrual_class === self::CLASS_UNCLASSIFIED && array_filter($answers, fn ($v) => $v !== null && $v !== '') === [] && ! BoutiqueClassification::where('boutique_id', $boutique->id)->exists()) {
+                return;
+            }
+            BoutiqueClassification::create([
+                'business_id' => $boutique->business_id,
+                'boutique_id' => $boutique->id,
+                'accrual_class' => $boutique->accrual_class,
+                'answers' => $answers,
+                'contract_reference' => $boutique->contract_ref,
+                'effective_from' => $boutique->classificationEffectiveFrom ?? now()->toDateString(),
+                'reason' => $boutique->classificationReason,
+                'created_by' => auth()->id(),
+            ]);
+        });
+
         static::deleting(function (Boutique $boutique): void {
             if ($why = BoutiqueHistory::refusal($boutique)) {
                 throw new BoutiqueKeepsItsHistory($why);
@@ -99,6 +124,25 @@ class Boutique extends Model
         }
 
         return self::CLASS_UNCLASSIFIED;
+    }
+
+    /** سببُ هذا التغيير وتاريخُ سريانه — يضعهما البابُ قبل الحفظ؛ يُكتبان في سجلّ التصنيف لا في الصفّ */
+    public ?string $classificationReason = null;
+
+    public ?string $classificationEffectiveFrom = null;
+
+    /**
+     * تصنيفُه النافذ في يومٍ بعينه — الأحدثُ سريانًا حتى ذلك اليوم، وإلّا غيرُ مصنَّف.
+     *
+     * بلا صفٍّ في سجلّه (لم تُكتب له إجابة) فهو غيرُ مصنَّف مهما كان عمودُه.
+     */
+    public function classAt(?\Illuminate\Support\Carbon $at = null): string
+    {
+        $row = BoutiqueClassification::where('boutique_id', $this->id)
+            ->where('effective_from', '<=', ($at ?? now())->toDateString())
+            ->orderByDesc('effective_from')->orderByDesc('id')->first(['accrual_class']);
+
+        return $row?->accrual_class ?? self::CLASS_UNCLASSIFIED;
     }
 
     /** يكتب التصنيفَ المحسوب — الموضعُ الوحيد الذي يكتب `accrual_class` */

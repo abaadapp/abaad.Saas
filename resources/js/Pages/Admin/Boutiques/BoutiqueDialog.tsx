@@ -37,6 +37,8 @@ export interface BoutiqueFields {
     tax_registration_no?: string | null;
     tax_registered_on?: string | null;
     accrual_signoff_ref?: string | null;
+    /** سببُ تغيير الإجابات — يُكتب في سجلّ التصنيف مع تاريخ اليوم */
+    classification_reason?: string;
     /** باسم من يبيع: `shop` (الافتراضيّ) أو `boutique` — لا يصل إلا لمتجرٍ شغّل أحدَ بابَي الاعتراف، وغيابُه يُخفي الحقل */
     sold_in_name?: string;
 }
@@ -58,7 +60,7 @@ interface Props {
 
 const CLASSIFICATION_KEYS = [
     'accrual_class', 'contract_ref', 'accrual_q1', 'accrual_q2', 'accrual_q3', 'accrual_q4', 'accrual_q5', 'accrual_q6', 'accrual_q7', 'accrual_q8',
-    'tax_registration_no', 'tax_registered_on', 'accrual_signoff_ref',
+    'tax_registration_no', 'tax_registered_on', 'accrual_signoff_ref', 'classification_reason',
 ];
 
 /** أسئلةُ الاستبيان — صياغةُ لجنة المحاسبة؛ الجوابُ نعم / لا / لا أعرف (الافتراضيّ) */
@@ -282,6 +284,16 @@ export default function BoutiqueDialog({ open, onOpenChange, id = null, initial 
                                     disabled={!canTerms}
                                 />
                             </Field>
+                            <Field label="سبب تغيير الإجابات (اختياري)" hint="يُسجَّل مع التصنيف وتاريخ اليوم؛ ويسري على ما يُباع بعد الحفظ ولا يغيّر ما قُيّد." error={form.errors.classification_reason}>
+                                <Input
+                                    value={form.data.classification_reason ?? ''}
+                                    onChange={(e) => form.setData('classification_reason', e.target.value)}
+                                    disabled={!canTerms}
+                                />
+                            </Field>
+                            <p className="text-xs text-[#6b7280]" data-testid="boutique-classification-note">
+                                {t('هذا الاستبيان سجلُّ إجاباتك وليس اعتمادًا مهنيًّا: لا يغني عن تصنيف محاسب مرخّص لعقد البوتيك.')}
+                            </p>
                             <p className="rounded-[8px] bg-[#f6f6f6] px-3 py-2 text-sm text-[#374151]" data-testid="boutique-accrual-class">
                                 {t('التصنيف الحالي')}: {t(CLASS_WORDS[initial.accrual_class] ?? CLASS_WORDS.unclassified)}
                             </p>

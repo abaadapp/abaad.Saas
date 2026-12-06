@@ -209,14 +209,15 @@ final class BoutiqueInvoiceDues
         }
 
         $piece = $line->kind === BoutiqueInvoiceLine::PIECE;
-        $debit = $piece ? 'cogs' : self::debitFor($line);
+        $at = Carbon::parse($invoice->issued_at);
+        $decision = $piece ? null : self::debitFor($line, $at);
+        $debit = $piece ? 'cogs' : ($decision['account'] ?? null);
 
         // وما يبيعه البوتيكُ باسمه يبقى على الورقة: لا اعترافَ مع الفاتورة (`BoutiqueSaleAccrual::accountKeyFor`)
         if ($debit === null) {
             return;
         }
 
-        $at = Carbon::parse($invoice->issued_at);
         Ledger::post(
             (int) $line->business_id,
             ($piece ? __('تكلفة قطعة بوتيك — فاتورة ') : __('استحقاق بوتيك — فاتورة ')).$invoice->number,
@@ -232,7 +233,7 @@ final class BoutiqueInvoiceDues
             $line,
         );
 
-        $line->update(['accrued_on' => $at->toDateString()]);
+        $line->update(['accrued_on' => $at->toDateString(), 'accrued_class' => $decision['class'] ?? null]);
     }
 
     /**
@@ -243,10 +244,11 @@ final class BoutiqueInvoiceDues
      * مع الفاتورة: يبقى على الورقة (5900 يومَ صدورها) كما كان. فبيعٌ واحدٌ بعرضٍ واحد في أيّ بابٍ دخل،
      * والحسابُ بعدها يُقرأ من القيد (`account`) لا من التصنيف الحاليّ.
      */
-    private static function debitFor(BoutiqueInvoiceLine $line): ?string
+    private static function debitFor(BoutiqueInvoiceLine $line, Carbon $at): ?array
     {
-        return BoutiqueSaleAccrual::accountKeyFor(
+        return BoutiqueSaleAccrual::decide(
             Boutique::where('business_id', (int) $line->business_id)->whereKey($line->boutique_id)->first(['id', 'accrual_class', 'sold_in_name']),
+            $at,
         );
     }
 

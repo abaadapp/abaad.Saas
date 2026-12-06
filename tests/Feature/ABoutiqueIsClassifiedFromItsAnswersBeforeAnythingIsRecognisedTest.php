@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\BoutiqueKeepsItsHistory;
 use App\Models\Account;
 use App\Models\Boutique;
+use App\Models\BoutiqueClassification;
 use App\Models\BoutiqueInvoiceLine;
 use App\Models\Branch;
 use App\Models\BranchStock;
@@ -349,5 +351,94 @@ class ABoutiqueIsClassifiedFromItsAnswersBeforeAnythingIsRecognisedTest extends 
         $this->assertSame(['agent', 'unclassified'], [$this->b['agent']->fresh()->accrual_class, $theirs->fresh()->accrual_class]);
         $this->assertNull(BoutiqueSaleAccrual::accountKeyFor($theirs->fresh()));
         $this->assertSame('boutique_shares', BoutiqueSaleAccrual::accountKeyFor($this->b['agent']->fresh()));
+    }
+
+    public function test_every_change_is_appended_to_the_history_and_a_boutique_never_asked_has_no_row(): void
+    {
+        $this->assertSame(0, BoutiqueClassification::count(), 'بوتيكاتٌ لم يُسأل عنها لا سجلَّ لها');
+
+        $b = $this->b['agent'];
+        $b->classificationReason = 'أُجيب الاستبيان';
+        $b->update($this->agentAnswers());
+        $b->classificationReason = null;
+        $b->update(['name' => 'اسمٌ آخر']);
+        $this->assertSame(1, BoutiqueClassification::count(), 'تعديلٌ لا يمسّ الإجابات كتب سجلًّا');
+
+        $row = BoutiqueClassification::sole();
+        $this->assertSame(['agent', 'ع 7', 'أُجيب الاستبيان', '2027-02-10'], [$row->accrual_class, $row->contract_reference, $row->reason, $row->effective_from->toDateString()]);
+        $this->assertSame('yes', $row->answers['accrual_q4']);
+        $this->assertSame([(int) $this->shop->id, (int) $b->id], [(int) $row->business_id, (int) $row->boutique_id]);
+
+        // لا يُعدَّل ولا يُحذف
+        foreach ([fn () => $row->update(['accrual_class' => 'principal']), fn () => $row->delete()] as $try) {
+            try {
+                $try();
+                $this->fail('سجلُّ التصنيف عُدّل أو حُذف');
+            } catch (BoutiqueKeepsItsHistory) {
+                $this->assertTrue(true);
+            }
+        }
+        $this->assertSame('agent', $row->fresh()->accrual_class);
+    }
+
+    public function test_the_class_in_force_at_the_sale_date_is_the_one_stamped_and_a_later_change_never_rewrites_it(): void
+    {
+        $b = $this->b['agent'];
+        $b->classificationEffectiveFrom = '2027-02-10';
+        $b->update($this->agentAnswers());
+        $this->turn();
+
+        // ما بيع قبل سريان التصنيف غيرُ مصنَّف، وبعده وكيل
+        $this->assertSame('unclassified', Boutique::find($b->id)->classAt(Carbon::parse('2027-02-09')));
+        $this->assertSame('agent', Boutique::find($b->id)->classAt(Carbon::parse('2027-02-10')));
+
+        $this->sell();
+        $this->invoice();
+        $this->assertSame(['agent'], OrderItem::whereNotNull('boutique_accrued')->pluck('boutique_accrual_class')->all());
+        $this->assertSame(['agent'], BoutiqueInvoiceLine::whereNotNull('accrued_on')->pluck('accrued_class')->all());
+
+        // تصنيفٌ جديد بتاريخ لاحق: القديمُ باقٍ بختمه، والجديدُ يُختم على ما بعده
+        $b = Boutique::find($b->id);
+        $b->classificationEffectiveFrom = '2027-02-11';
+        $b->classificationReason = 'العقد الجديد';
+        $b->update(['accrual_q4' => 'no', 'accrual_q5' => 'no', 'accrual_signoff_ref' => 'اعتماد 9']);
+        $this->assertSame('principal', Boutique::find($b->id)->fresh()->accrual_class);
+        $this->assertSame('agent', Boutique::find($b->id)->classAt(Carbon::parse('2027-02-10 23:00')));
+        $this->assertSame(['agent'], OrderItem::whereNotNull('boutique_accrued')->pluck('boutique_accrual_class')->all());
+
+        Carbon::setTestNow('2027-02-12 10:00:00');
+        $this->sell();
+        $this->assertEqualsCanonicalizing(['agent', 'principal'], OrderItem::whereNotNull('boutique_accrued')->pluck('boutique_accrual_class')->all());
+        $this->assertSame([80.0, 40.0], [$this->net('4190'), $this->net('5110')]);
+        $this->assertTrue(Ledger::trialBalance((int) $this->shop->id)['balanced']);
+    }
+
+    public function test_two_saves_leave_one_current_class_the_latest_and_the_column_agrees_with_it(): void
+    {
+        $b = $this->b['agent'];
+        $first = Boutique::find($b->id);
+        $second = Boutique::find($b->id);   // قُرئا معًا، كيدين
+        $first->classificationReason = 'الأولى';
+        $first->update($this->agentAnswers());
+        $second->classificationReason = 'الثانية';
+        $second->update(['accrual_q4' => 'no', 'accrual_q5' => 'no', 'accrual_signoff_ref' => 'اعتماد', 'contract_ref' => 'ع 9'] + $this->agentAnswers());
+
+        $current = Boutique::find($b->id);
+        $this->assertSame(2, BoutiqueClassification::where('boutique_id', $b->id)->count());
+        $this->assertSame($current->accrual_class, $current->classAt(), 'عمودُ التصنيف يخالف أحدثَ صفٍّ في سجلّه');
+        $this->assertSame('الثانية', BoutiqueClassification::where('boutique_id', $b->id)->orderByDesc('id')->value('reason'));
+    }
+
+    public function test_a_boutique_that_cannot_be_classified_keeps_every_door_working_without_a_new_error(): void
+    {
+        $this->turn();
+        // بيعٌ وفاتورةٌ وورقةٌ ومرتجعٌ لبوتيكٍ غيرِ مصنَّف: لا رفضَ ولا استثناء
+        $order = $this->sell();
+        $invoice = $this->invoice();
+        CustomerPayments::record($this->shop->id, $this->company, 50.0, ['method' => 'نقدي'], [$invoice->id => 50.0], $this->owner->id);
+        Boutiques::settle($this->shop->fresh(), $this->b['agent'], '2027-02');
+        $this->assertSame(0, BoutiqueClassification::count());
+        $this->assertTrue(Ledger::trialBalance((int) $this->shop->id)['balanced']);
+        $this->assertSame(Order::class, $order::class);
     }
 }

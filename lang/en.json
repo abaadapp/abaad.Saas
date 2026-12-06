@@ -12730,5 +12730,8 @@
     "لا يُعدّ البوتيك أصيلًا بلا اعتماد مرخّص لعقده.": "A boutique is not treated as a principal without a licensed approval of its contract.",
     "وكيل — تُقيَّد حصته يوم البيع في 4190": "Agent - its share is recorded on the day of the sale in 4190",
     "أصيل — تُقيَّد حصته يوم البيع في 5110 (باعتماد المحاسب المرخّص)": "Principal - its share is recorded on the day of the sale in 5110 (with a licensed accountant approval)",
-    "غير مصنَّف — لا يُقيَّد له شيء يوم البيع ولا مع الفاتورة، وحصته تبقى على ورقة التسوية": "Unclassified - nothing is recorded for it on the day of the sale or with the invoice, and its share stays on the settlement sheet"
+    "غير مصنَّف — لا يُقيَّد له شيء يوم البيع ولا مع الفاتورة، وحصته تبقى على ورقة التسوية": "Unclassified - nothing is recorded for it on the day of the sale or with the invoice, and its share stays on the settlement sheet",
+    "سبب تغيير الإجابات (اختياري)": "Reason for changing the answers (optional)",
+    "يُسجَّل مع التصنيف وتاريخ اليوم؛ ويسري على ما يُباع بعد الحفظ ولا يغيّر ما قُيّد.": "Recorded with the classification and today's date; it applies to what is sold after saving and does not change what was recorded.",
+    "هذا الاستبيان سجلُّ إجاباتك وليس اعتمادًا مهنيًّا: لا يغني عن تصنيف محاسب مرخّص لعقد البوتيك.": "This questionnaire records your answers and is not a professional approval: it does not replace a licensed accountant's classification of the boutique contract."
 }

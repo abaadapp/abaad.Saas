@@ -59,15 +59,26 @@ final class BoutiqueSaleAccrual
      * وحده (لجنة المحاسبة، ت7). فالفراغُ والمجهولُ وغيرُ المصنَّف وما يبيعه البوتيكُ باسمه: على طريق الورقة القديم، لا 4190 ولا 5110 ولا 5900.
      * وبابا الاعتراف (يوم البيع ومع الفاتورة) يسألان هذا السؤالَ نفسَه.
      */
-    public static function accountKeyFor(?Boutique $boutique): ?string
+    public static function accountKeyFor(?Boutique $boutique, ?Carbon $at = null): ?string
+    {
+        return self::decide($boutique, $at)['account'] ?? null;
+    }
+
+    /**
+     * ما يُقيَّد لبندٍ بيع (أو فاتورةٍ صدرت) في يومٍ بعينه: حسابُه وتصنيفُه النافذ يومَها — أو `null`.
+     * والتصنيفُ يُختم على البند ساعةَ قيده فلا يغيّره ما بعدُ.
+     *
+     * @return array{account: string, class: string}|null
+     */
+    public static function decide(?Boutique $boutique, ?Carbon $at = null): ?array
     {
         if ($boutique === null || $boutique->sold_in_name === self::SOLD_BY_BOUTIQUE) {
             return null;
         }
 
-        return match ($boutique->accrual_class) {
-            Boutique::CLASS_AGENT => 'boutique_shares',
-            Boutique::CLASS_PRINCIPAL => 'consigned_cogs',
+        return match ($boutique->classAt($at)) {
+            Boutique::CLASS_AGENT => ['account' => 'boutique_shares', 'class' => Boutique::CLASS_AGENT],
+            Boutique::CLASS_PRINCIPAL => ['account' => 'consigned_cogs', 'class' => Boutique::CLASS_PRINCIPAL],
             default => null,
         };
     }
@@ -121,10 +132,11 @@ final class BoutiqueSaleAccrual
             }
 
             // وما لم يُصنَّف أو يبيعه البوتيكُ باسمه يبقى على الورقة: لا قيدَ يومَ البيع (`accountKeyFor`)
-            $account = self::accountKeyFor($boutiques->get($item->boutique_id));
-            if ($account === null) {
+            $decision = self::decide($boutiques->get($item->boutique_id), $at);
+            if ($decision === null) {
                 continue;
             }
+            $account = $decision['account'];
 
             $net = BoutiqueMoney::item($item)['net'];
 
@@ -139,7 +151,7 @@ final class BoutiqueSaleAccrual
              * منّا (طريقها القديم)، فنتركه. وبلا هذا الشرط يُقيَّد بندٌ حملته ورقةٌ قبل لحظة — مرّتين.
              */
             $marked = OrderItem::whereKey($item->id)->whereNull('boutique_settlement_id')->whereNull('boutique_accrual_entry_id')
-                ->update(['boutique_accrued' => $amount]);
+                ->update(['boutique_accrued' => $amount, 'boutique_accrual_class' => $decision['class']]);
 
             if ($marked !== 1) {
                 continue;
@@ -180,7 +192,7 @@ final class BoutiqueSaleAccrual
             Ledger::reverse($entry, null, $userId, $reason);
         }
 
-        OrderItem::whereKey($item->id)->whereNull('boutique_settlement_id')->update(['boutique_accrued' => null, 'boutique_accrual_entry_id' => null]);
+        OrderItem::whereKey($item->id)->whereNull('boutique_settlement_id')->update(['boutique_accrued' => null, 'boutique_accrual_entry_id' => null, 'boutique_accrual_class' => null]);
     }
 
     /** يعكس كلَّ ما قُيّد لبنود هذا الطلب قبل ورقتها — إلغاؤه أو إعادةُ ترحيل بيعته */

@@ -22,6 +22,8 @@ export interface BoutiqueFields {
     returns_terms_ref?: string | null;
     /** عرضُ حصّته المحاسبيّ: `agent` أو `principal` — لا يصل إلا لمتجرٍ شغّل قيدَ الحصّة يومَ البيع، وغيابُه يُخفي الحقل */
     presentation?: string;
+    /** باسم من يبيع: `shop` (الافتراضيّ) أو `boutique` — لا يصل إلا لمتجرٍ شغّل أحدَ بابَي الاعتراف، وغيابُه يُخفي الحقل */
+    sold_in_name?: string;
 }
 
 interface Props {
@@ -69,7 +71,7 @@ export default function BoutiqueDialog({ open, onOpenChange, id = null, initial 
         form.transform((data) => {
             if (canTerms) return data;
 
-            const { commission_rate: _rate, returns_terms: _terms, returns_terms_ref: _ref, presentation: _presentation, ...rest } = data;
+            const { commission_rate: _rate, returns_terms: _terms, returns_terms_ref: _ref, presentation: _presentation, sold_in_name: _soldInName, ...rest } = data;
 
             return rest as typeof data;
         });
@@ -205,6 +207,26 @@ export default function BoutiqueDialog({ open, onOpenChange, id = null, initial 
                             >
                                 <option value="agent">{t('وكيل — حصّته مقابل الإيراد (4190)')}</option>
                                 <option value="principal">{t('أصيل — تكلفة بضاعة الأمانة (5110)')}</option>
+                            </select>
+                        </Field>
+                    )}
+
+                    {/* باسم من يبيع — يظهر لمتجرٍ شغّل قيدَ الحصّة يومَ البيع أو مع الفاتورة وحده؛ والمُباع باسم البوتيك يبقى على الورقة */}
+                    {initial?.sold_in_name !== undefined && (
+                        <Field
+                            label="يُباع باسم"
+                            hint="لا يُقيَّد يومَ البيع ولا مع الفاتورة إلا ما يبيعه المتجرُ باسمه. ومعالجةُ ضريبة ما يبيعه البوتيكُ باسمه غيرُ مبنيّة بعد: يبقى على الورقة."
+                            error={form.errors.sold_in_name}
+                        >
+                            <select
+                                value={form.data.sold_in_name ?? 'shop'}
+                                onChange={(e) => form.setData('sold_in_name', e.target.value)}
+                                disabled={!canTerms}
+                                className="h-10 w-full rounded-[10px] border border-[var(--ui-border,#e8e8e8)] bg-white px-3 text-sm"
+                                data-testid="boutique-sold-in-name"
+                            >
+                                <option value="shop">{t('المتجر — وكيلٌ مستتر')}</option>
+                                <option value="boutique">{t('البوتيك — بوكالة رسمية (يبقى على الورقة)')}</option>
                             </select>
                         </Field>
                     )}

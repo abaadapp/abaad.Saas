@@ -21,14 +21,17 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\AccountingPolicies;
+use App\Support\BoutiqueInvoiceDues;
 use App\Support\BoutiqueReturns;
 use App\Support\Boutiques;
 use App\Support\BoutiqueSaleAccrual;
 use App\Support\BoutiqueSwitches;
 use App\Support\CustomerInvoices;
+use App\Support\CustomerPayments;
 use App\Support\Ledger;
 use App\Support\OrderCorrection;
 use App\Support\Profitability;
+use App\Support\ReportData;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -614,7 +617,7 @@ class ABoutiqueShareIsRecognisedOnTheDayOfTheSaleTest extends TestCase
         $this->assertSame($before[0], $this->bal('boutique_payable'));
     }
 
-    public function test_a_standalone_invoice_line_is_recognised_by_invoice_dues_alone_and_never_touches_4190(): void
+    public function test_a_standalone_invoice_line_is_recognised_once_by_invoice_dues_in_the_same_presentation_as_a_sale(): void
     {
         $this->on();
         $this->policyOn((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES, true, '2027-02-01');
@@ -626,10 +629,12 @@ class ABoutiqueShareIsRecognisedOnTheDayOfTheSaleTest extends TestCase
         ], $this->owner->id), $this->owner->id);
 
         $this->assertSame(80.0, $this->bal('boutique_payable'));
-        $this->assertSame(0.0, $this->bal('boutique_shares'), 'بندُ فاتورةٍ بلا طلب لا يمرّ من هذا المفتاح');
-        $this->assertSame(80.0, $this->bal('other_expenses'), 'وحسابُه 5900 كما هو');
+        // لجنة المحاسبة: بيعٌ واحدٌ بعرضٍ واحد — بندُ الفاتورة يُقيَّد بـ4190 كبند الطلب، بقيدِ الفاتورة لا بقيد البيع
+        $this->assertSame(80.0, $this->bal('boutique_shares'));
+        $this->assertSame(0.0, $this->bal('other_expenses'), 'لا 5900 والمفتاحُ مشغّل');
         $this->assertSame(1, BoutiqueInvoiceLine::where('business_id', $this->shop->id)->count());
-        $this->assertSame([], $this->entries(BoutiqueSaleAccrual::SOURCE));
+        $this->assertSame([], $this->entries(BoutiqueSaleAccrual::SOURCE), 'مصدرُ قيد الطلبات لا يُكتب لبند فاتورة');
+        $this->assertSame(1, count($this->entries(BoutiqueInvoiceDues::ACCRUAL)));
     }
 
     /* ═══════════ ٧ب · الإعدادُ الذي يعمل فعلًا: المفتاحان معًا وثلاثةُ مصادر في ورقةٍ واحدة ═══ */
@@ -646,7 +651,7 @@ class ABoutiqueShareIsRecognisedOnTheDayOfTheSaleTest extends TestCase
         $invoice = CustomerInvoices::issue(CustomerInvoices::create($this->shop->id, $customer, ['branch_id' => $this->main->id], [
             ['product_id' => $this->theirs->id, 'description' => $this->theirs->name, 'quantity' => 1, 'unit_price' => 50],
         ], $this->owner->id), $this->owner->id);
-        \App\Support\CustomerPayments::record($this->shop->id, $customer, 50, ['method' => 'نقدي'], [$invoice->id => 50], $this->owner->id);
+        CustomerPayments::record($this->shop->id, $customer, 50, ['method' => 'نقدي'], [$invoice->id => 50], $this->owner->id);
 
         $this->assertNull($this->line($old)->boutique_accrued);
         $this->assertSame(80.0, (float) $this->line($new)->boutique_accrued);
@@ -658,8 +663,8 @@ class ABoutiqueShareIsRecognisedOnTheDayOfTheSaleTest extends TestCase
         $this->assertSame(120.0, (float) $sheet->accrued_at_sale);
         $this->assertSame([[['other_expenses', 40.0, 0.0], ['boutique_payable', 0.0, 40.0]]], $this->entries(Boutiques::ACCRUAL), 'القديمُ وحدَه');
         $this->assertSame(160.0, $this->bal('boutique_payable'));
-        $this->assertSame(80.0, $this->bal('boutique_shares'));
-        $this->assertSame(80.0, $this->bal('other_expenses'), '40 الفاتورة + 40 القديم');
+        $this->assertSame(120.0, $this->bal('boutique_shares'), '80 الطلب + 40 الفاتورة: كلاهما بعرض الوكيل');
+        $this->assertSame(40.0, $this->bal('other_expenses'), 'القديمُ وحدَه على 5900');
 
         $this->pay($sheet);
         $this->assertSame(0.0, $this->bal('boutique_payable'));
@@ -691,7 +696,7 @@ class ABoutiqueShareIsRecognisedOnTheDayOfTheSaleTest extends TestCase
         $this->set('tax_mode', 'exclusive');
         $this->on();
         $this->sell(2);   // 100 بلا ضريبة مضافة 5.000
-        $vat = \App\Support\ReportData::vat((int) $this->shop->id, ['range' => 'year']);
+        $vat = ReportData::vat((int) $this->shop->id, ['range' => 'year']);
 
         $this->assertSame(100.0, $vat['summary']['taxable'], 'الوعاءُ كاملُ البيع لا ناقصَ حصص البوتيكات');
         $this->assertSame(5.0, $vat['summary']['output']);
@@ -803,5 +808,50 @@ class ABoutiqueShareIsRecognisedOnTheDayOfTheSaleTest extends TestCase
     public static function presentations(): array
     {
         return ['وكيل' => [null], 'أصيل' => [BoutiqueSaleAccrual::PRINCIPAL]];
+    }
+
+    /* ═══════════ باسم من يبيع (لجنة المحاسبة، ت7) ═══════════ */
+
+    public function test_an_item_of_a_boutique_that_sells_in_its_own_name_is_not_recorded_on_the_day_of_the_sale(): void
+    {
+        $this->on();
+        $this->lama->update(['sold_in_name' => 'boutique']);
+        $order = $this->sell(2);
+
+        $this->assertNull($this->line($order)->boutique_accrued);
+        $this->assertSame([], $this->entries(BoutiqueSaleAccrual::SOURCE));
+        $this->assertSame(0.0, $this->bal('boutique_payable'));
+
+        // ويبقى على طريق الورقة القديم: 5900 / 2160 عند صدورها
+        $sheet = $this->issue();
+        $this->assertSame([80.0, 0.0], [(float) $sheet->net, (float) $sheet->accrued_at_sale]);
+        $this->assertSame(80.0, $this->bal('other_expenses'));
+        $this->assertSame(0.0, $this->bal('boutique_shares'));
+        $this->balanced();
+
+        // وفراغُ الحقل = المتجر
+        $this->lama->update(['sold_in_name' => null]);
+        $this->assertSame(80.0, (float) $this->line($this->sell(2))->boutique_accrued);
+    }
+
+    public function test_the_sold_in_name_field_exists_only_while_a_sale_policy_is_on_and_only_for_who_may_change_terms(): void
+    {
+        $this->actingAs($this->owner);
+        $props = fn () => $this->get(route('admin.boutiques.index'))->assertOk()->viewData('page')['props']['boutiques'][0];
+        $send = fn (string $v) => $this->put(route('admin.boutiques.update', $this->lama->id), ['name' => 'بوتيك لمى', 'commission_rate' => 20, 'active' => 1, 'sold_in_name' => $v]);
+
+        $this->assertArrayNotHasKey('sold_in_name', $props(), 'مطفأةً: الصفحةُ بحالها');
+        $send('boutique')->assertSessionHasNoErrors();
+        $this->assertNull($this->lama->fresh()->sold_in_name, 'والمفتاحُ مطفأ لا يكتب شيئًا');
+
+        // مستحقّ الفواتير وحدَه يفتح الحقل
+        $this->policyOn((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES, true, '2027-02-01');
+        $this->assertSame('shop', $props()['sold_in_name']);
+        $send('boutique')->assertSessionHasNoErrors();
+        $this->assertSame('boutique', $this->lama->fresh()->sold_in_name);
+        $this->assertSame('boutique', $props()['sold_in_name']);
+        $send('weird')->assertSessionHasErrors('sold_in_name');
+        $send('shop')->assertSessionHasNoErrors();
+        $this->assertNull($this->lama->fresh()->sold_in_name, 'المتجرُ هو الفراغ');
     }
 }

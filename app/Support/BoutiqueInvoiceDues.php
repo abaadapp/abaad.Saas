@@ -3,9 +3,11 @@
 namespace App\Support;
 
 use App\Models\Account;
+use App\Models\Boutique;
 use App\Models\BoutiqueInvoiceLine;
 use App\Models\BoutiqueInvoiceReturn;
 use App\Models\BoutiqueSettlement;
+use App\Models\BoutiqueSheetHold;
 use App\Models\Business;
 use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
@@ -101,7 +103,7 @@ final class BoutiqueInvoiceDues
         return BoutiqueSwitches::on((int) $invoice->business_id, BoutiqueSwitches::INVOICE_DUES)
             || BoutiqueSwitches::on((int) $invoice->business_id, BoutiqueSwitches::INVOICE_PIECES)
             || BoutiqueInvoiceLine::where('customer_invoice_id', $invoice->id)->exists()
-            || \App\Models\BoutiqueSheetHold::where('customer_invoice_id', $invoice->id)->exists();
+            || BoutiqueSheetHold::where('customer_invoice_id', $invoice->id)->exists();
     }
 
     public static function used(int $businessId): bool
@@ -206,13 +208,20 @@ final class BoutiqueInvoiceDues
             return;
         }
 
-        $at = Carbon::parse($invoice->issued_at);
         $piece = $line->kind === BoutiqueInvoiceLine::PIECE;
+        $debit = $piece ? 'cogs' : self::debitFor($line);
+
+        // وما يبيعه البوتيكُ باسمه يبقى على الورقة: لا اعترافَ مع الفاتورة (`BoutiqueSaleAccrual::recognisable`)
+        if ($debit === null) {
+            return;
+        }
+
+        $at = Carbon::parse($invoice->issued_at);
         Ledger::post(
             (int) $line->business_id,
             ($piece ? __('تكلفة قطعة بوتيك — فاتورة ') : __('استحقاق بوتيك — فاتورة ')).$invoice->number,
             [
-                ['account' => $piece ? 'cogs' : Books::expenseAccount(Boutiques::EXPENSE_TYPE, (int) $line->business_id), 'debit' => $net,
+                ['account' => $debit, 'debit' => $net,
                     'memo' => $line->boutique_name.' — '.$line->name.($piece ? ' / '.$line->parent_name : '')],
                 ['account' => 'boutique_payable', 'credit' => $net],
             ],
@@ -224,6 +233,28 @@ final class BoutiqueInvoiceDues
         );
 
         $line->update(['accrued_on' => $at->toDateString()]);
+    }
+
+    /**
+     * حسابُ اعتراف نصيب بندٍ يُصدَر الآن — أو `null` فلا اعتراف.
+     *
+     * مفتاحُ «قيد حصة البوتيك يوم البيع» مطفأ: 5900 كما كان حرفًا. ومشغّلٌ: عرضُ البوتيك نفسُه الذي تُقيَّد به
+     * بنودُ الطلبات — 4190 وكيلًا (الافتراضيّ) أو 5110 أصيلًا — ولبوتيكٍ يبيع المتجرُ باسمه وحده؛ وما يبيعه
+     * البوتيكُ باسمه لا يُقيَّد (يبقى على الورقة). فبيعٌ واحدٌ بعرضٍ واحد في أيّ بابٍ دخل.
+     * ويُقرأ المفتاحُ هنا مرّةً داخل معاملة الإصدار تحت قفل المتجر، والحسابُ بعدها يُقرأ من القيد (`account`).
+     */
+    private static function debitFor(BoutiqueInvoiceLine $line): Account|string|null
+    {
+        $bid = (int) $line->business_id;
+        $boutique = Boutique::where('business_id', $bid)->whereKey($line->boutique_id)->first(['id', 'presentation', 'sold_in_name']);
+
+        if (! BoutiqueSaleAccrual::recognisable($boutique?->sold_in_name)) {
+            return null;
+        }
+
+        return BoutiqueSaleAccrual::on($bid)
+            ? BoutiqueSaleAccrual::accountKey($boutique?->presentation)
+            : Books::expenseAccount(Boutiques::EXPENSE_TYPE, $bid);
     }
 
     /** يُردّ من القيد ما سقط من النصيب قبل ورقته — بيومه في الفترة المفتوحة */
@@ -280,6 +311,11 @@ final class BoutiqueInvoiceDues
             ->join('accounts', 'accounts.id', '=', 'journal_lines.account_id')
             ->where('journal_entries.business_id', $businessId)->where('journal_entries.posted', true)
             ->where('journal_entries.source', self::ACCRUAL)->where('accounts.system_key', 'boutique_payable')
+            // وما اعتُرف به بعرض الوكيل/الأصيل (4190/5110) يُقرأ من الدفتر كبنود الطلبات، لا مصروفًا ثانيًا
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('journal_lines as pl')
+                ->join('accounts as pa', 'pa.id', '=', 'pl.account_id')
+                ->whereColumn('pl.journal_entry_id', 'journal_entries.id')
+                ->whereIn('pa.system_key', ['boutique_shares', 'consigned_cogs']))
             ->when($start, fn ($q) => $q->where('journal_entries.entry_date', '>=', $start->toDateString()))
             ->when($end, fn ($q) => $q->where('journal_entries.entry_date', '<', $end->toDateString()));
     }

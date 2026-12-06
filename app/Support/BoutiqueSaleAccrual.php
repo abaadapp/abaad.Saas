@@ -44,6 +44,25 @@ final class BoutiqueSaleAccrual
 
     public const PRESENTATIONS = [self::AGENT, self::PRINCIPAL];
 
+    /** يبيع المتجرُ باسمه وكيلًا مستترًا — الافتراضيّ، والفراغُ يعني هذا */
+    public const SOLD_BY_SHOP = 'shop';
+
+    /** يبيع البوتيكُ باسمه بوكالةٍ رسميّة: توريدُ الضريبة له، ولا يُقيَّد له شيءٌ يومَ البيع (معالجةُ ضريبته غيرُ مبنيّة) */
+    public const SOLD_BY_BOUTIQUE = 'boutique';
+
+    public const SOLD_IN_NAMES = [self::SOLD_BY_SHOP, self::SOLD_BY_BOUTIQUE];
+
+    /**
+     * أيُقيَّد لهذا البوتيك يومَ البيع ومع فاتورته؟ — لما يبيعه المتجرُ باسمه وحده (لجنة المحاسبة، ت7).
+     *
+     * الفراغُ وكلُّ ما لا يُعرف: المتجر (كما كان كلُّ بوتيكٍ قبل الحقل). وما يبيعه البوتيكُ باسمه يبقى
+     * على طريق الورقة القديم: لا قيدَ يومَ البيع ولا مع الفاتورة.
+     */
+    public static function recognisable(?string $soldInName): bool
+    {
+        return $soldInName !== self::SOLD_BY_BOUTIQUE;
+    }
+
     /** أمشغّلةٌ لهذا المتجر؟ */
     public static function on(int $businessId): bool
     {
@@ -78,7 +97,8 @@ final class BoutiqueSaleAccrual
             return;
         }
 
-        $presentation = Boutique::where('business_id', $bid)->whereIn('id', $items->pluck('boutique_id')->unique())->pluck('presentation', 'id');
+        $boutiques = Boutique::where('business_id', $bid)->whereIn('id', $items->pluck('boutique_id')->unique())->get(['id', 'presentation', 'sold_in_name'])->keyBy('id');
+        $presentation = $boutiques->map(fn ($b) => $b->presentation);
 
         // وما رُدّ من القطع قبل ورقتها يُخصم من حصّتها كما تفعل الورقة (`BoutiqueMoney::preloadNetted`): فالقيدُ يوافق الكشفَ حين يُعاد حسابُ بندٍ صُحّح بعد إرجاع
         BoutiqueMoney::preloadNetted($items, $bid);
@@ -86,6 +106,11 @@ final class BoutiqueSaleAccrual
         foreach ($items as $item) {
             // ما بيع قبل التشغيل يبقى على طريق الورقة — ولا يُملأ بأثرٍ رجعيّ ولو صُحّح الطلبُ بعده
             if ($item->created_at !== null && $item->created_at->lt($since)) {
+                continue;
+            }
+
+            // وما يبيعه البوتيكُ باسمه يبقى على الورقة: لا قيدَ يومَ البيع (`recognisable`)
+            if (! self::recognisable($boutiques->get($item->boutique_id)?->sold_in_name)) {
                 continue;
             }
 

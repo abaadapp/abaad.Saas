@@ -23,6 +23,7 @@ use App\Support\BoutiqueMovements;
 use App\Support\BoutiquePolicy;
 use App\Support\BoutiqueReturns;
 use App\Support\BoutiqueSaleAccrual;
+use App\Support\BoutiqueSwitches;
 use App\Support\BoutiqueSales;
 use App\Support\Boutiques;
 use App\Support\Demo;
@@ -95,6 +96,8 @@ class BoutiqueController extends Controller
          */
         $sold = $seesMoney ? $this->monthlyGross($business->id, $period) : [];
         $presentation = $seesMoney && BoutiqueSaleAccrual::on((int) $business->id);
+        // وباسم من يبيع: يظهر حين يُشغَّل أحدُ بابَي الاعتراف (يوم البيع أو مع الفاتورة)، وإلّا بقيت الصفحةُ بحالها حرفًا
+        $soldInName = $seesMoney && (BoutiqueSaleAccrual::on((int) $business->id) || BoutiqueSwitches::on((int) $business->id, BoutiqueSwitches::INVOICE_DUES));
 
         /*
          * وما ينتظر ورقةً غيرُ ما بِيع.
@@ -130,6 +133,7 @@ class BoutiqueController extends Controller
                     'returns_terms_ref' => $b->returns_terms_ref,
                     // وعرضُ حصّته (وكيل/أصيل) لا يُرسَل إلّا لمتجرٍ شغّل قيدَها يومَ البيع — وإلّا بقيت الصفحةُ بحالها حرفًا
                     ...($presentation ? ['presentation' => $b->presentation ?? BoutiqueSaleAccrual::AGENT] : []),
+                    ...($soldInName ? ['sold_in_name' => $b->sold_in_name ?? BoutiqueSaleAccrual::SOLD_BY_SHOP] : []),
                     'gross' => round((float) ($sold[$b->id] ?? 0), 3),
                     // وكم ينتظر ورقةً منه — به يُعرف الصفُّ الذي يُفتح
                     'pending' => round((float) ($pending[$b->id] ?? 0), 3),
@@ -434,6 +438,7 @@ class BoutiqueController extends Controller
 
         $data = $this->validated($request);
         $this->presentation($data, (int) $business->id, true);
+        $this->soldInName($data, (int) $business->id, true);
 
         Boutique::create($data + ['business_id' => $business->id]);
 
@@ -457,6 +462,7 @@ class BoutiqueController extends Controller
         $before = [$boutique->returns_terms, $boutique->returns_terms_ref];
         $data = $this->validated($request, BoutiqueAccess::terms($user));
         $this->presentation($data, (int) $boutique->business_id, BoutiqueAccess::terms($user));
+        $this->soldInName($data, (int) $boutique->business_id, BoutiqueAccess::terms($user));
 
         /*
          * ═══ والشروطُ فعلُها ═══
@@ -1104,6 +1110,24 @@ class BoutiqueController extends Controller
         }
     }
 
+    /**
+     * باسم من يبيع — يُكتب لمن يغيّر الشروط وحده، والبابُ مفتوح (مستحقّ الفواتير أو يوم البيع). والمتجرُ فراغٌ.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function soldInName(array &$data, int $businessId, bool $terms): void
+    {
+        if (! $terms || ! (BoutiqueSaleAccrual::on($businessId) || BoutiqueSwitches::on($businessId, BoutiqueSwitches::INVOICE_DUES))) {
+            unset($data['sold_in_name']);
+
+            return;
+        }
+
+        if (array_key_exists('sold_in_name', $data)) {
+            $data['sold_in_name'] = $data['sold_in_name'] === BoutiqueSaleAccrual::SOLD_BY_BOUTIQUE ? BoutiqueSaleAccrual::SOLD_BY_BOUTIQUE : null;
+        }
+    }
+
     /** @return array<string, mixed> */
     private function validated(Request $request, bool $terms = true): array
     {
@@ -1133,6 +1157,8 @@ class BoutiqueController extends Controller
             'returns_terms_ref' => ['nullable', 'required_with:returns_terms', 'string', 'max:255'],
             // وعرضُه المحاسبيّ: الوكيلُ فراغٌ (الافتراضيّ)، والأصيلُ `principal` — ويسقط ما لم يُشغَّل المفتاح (`presentation`)
             'presentation' => ['nullable', \Illuminate\Validation\Rule::in(BoutiqueSaleAccrual::PRESENTATIONS)],
+            // وباسم من يبيع: المتجرُ (الفراغ) أو البوتيك — ويسقط ما لم يُشغَّل أحدُ بابَي الاعتراف (`soldInName`)
+            'sold_in_name' => ['nullable', \Illuminate\Validation\Rule::in(BoutiqueSaleAccrual::SOLD_IN_NAMES)],
         ], [
             'name.required' => __('اسم البوتيك مطلوب'),
             'commission_rate.max' => __('النسبة لا تتجاوز ١٠٠٪ — وإلا صار الصافي دَينًا على البوتيك.'),

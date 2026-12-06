@@ -2,6 +2,7 @@
 
 namespace App\Support\Store;
 
+use App\Exceptions\LedgerRefused;
 use App\Models\Business;
 use App\Models\Coupon;
 use App\Models\Customer;
@@ -915,9 +916,10 @@ final class WebCheckout
                 'occurred_at' => $order->ordered_at ?? now(),
             ]);
 
+            // ورفضُ الدفاتر وحده يُمضي الطلب — وما سواه يُسقطه بسببه (انظر `PosController::completeSale`)
             try {
                 Books::recordSale($order);
-            } catch (\Throwable $e) {
+            } catch (LedgerRefused $e) {
                 Activity::log('updated', 'تعذّر ترحيل قيد البيع '.$order->number.': '.$e->getMessage(), [
                     'business_id' => $bid, 'subject_id' => $order->id, 'subject_type' => 'order',
                 ]);

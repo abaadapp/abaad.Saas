@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pos;
 
+use App\Exceptions\LedgerRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PdfController;
 use App\Mail\NewOrderMail;
@@ -1009,10 +1010,18 @@ class PosController extends Controller
              * حسابٌ أُغلق أو صار له فرعٌ تحته — تجعل `Ledger::post` ترفض،
              * ولو رُبط بها البيع لتوقّف الصندوق عن العمل والزبون واقف. فيُقيَّد
              * الإخفاق في السجلّ باسمه ليُستدرَك بأمر finance:post-missing-sales.
+             *
+             * ورفضُ الدفاتر وحده (`LedgerRefused`) — لا كلُّ خطأ. فما سواه يُسقط البيعة
+             * كلَّها بسببه، والطابورُ يعيد إرسالها بمفتاحها:
+             *   - التزاحم (جمود): القيدُ لا يُرجَع إلى نقطة حفظه فيه، فابتلاعُه يجعل كلَّ
+             *     سطرٍ بعده يُردّ بـ«المعاملة ملغاة» (25P02) ويُخفي السبب؛
+             *   - انقطاعُ الاتّصال: يُصفّر Laravel عدّادَ المعاملات، فيكتب سطرُ السجلّ
+             *     باتّصالٍ جديد ويُقال للكاشير «تمّت» عن بيعةٍ لم تُحفظ؛
+             *   - وعطبٌ في الكود: بيعةٌ بلا قيد لا يعلم بها أحد.
              */
             try {
                 Books::recordSale($order);
-            } catch (\Throwable $e) {
+            } catch (LedgerRefused $e) {
                 Activity::log('updated', 'تعذّر ترحيل قيد البيع '.$order->number.': '.$e->getMessage(), [
                     'subject_id' => $order->id, 'subject_type' => 'order',
                 ]);

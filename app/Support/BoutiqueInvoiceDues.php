@@ -211,7 +211,7 @@ final class BoutiqueInvoiceDues
         $piece = $line->kind === BoutiqueInvoiceLine::PIECE;
         $debit = $piece ? 'cogs' : self::debitFor($line);
 
-        // وما يبيعه البوتيكُ باسمه يبقى على الورقة: لا اعترافَ مع الفاتورة (`BoutiqueSaleAccrual::recognisable`)
+        // وما يبيعه البوتيكُ باسمه يبقى على الورقة: لا اعترافَ مع الفاتورة (`BoutiqueSaleAccrual::accountKeyFor`)
         if ($debit === null) {
             return;
         }
@@ -238,21 +238,16 @@ final class BoutiqueInvoiceDues
     /**
      * حسابُ اعتراف نصيب بندٍ يُصدَر الآن — أو `null` فلا اعتراف.
      *
-     * عرضُ البوتيك نفسُه الذي تُقيَّد به بنودُ الطلبات: 4190 وكيلًا (الافتراضيّ) أو 5110 أصيلًا — أيًّا كان مفتاحُ
-     * «قيد حصة البوتيك يوم البيع» (قرار لجنة المحاسبة: يُعتمد مستحقُّ الفواتير بعد نقل مدينه عن 5900، ولا يُقيَّد بعدها فيه).
-     * ولبوتيكٍ يبيع المتجرُ باسمه وحده؛ وما يبيعه البوتيكُ باسمه لا يُقيَّد (يبقى على الورقة وتقيّده في 5900 يومَ صدورها).
-     * فبيعٌ واحدٌ بعرضٍ واحد في أيّ بابٍ دخل. والحسابُ بعدها يُقرأ من القيد (`account`) لا من العرض الحاليّ.
+     * عرضُ البوتيك نفسُه الذي تُقيَّد به بنودُ الطلبات (`BoutiqueSaleAccrual::accountKeyFor`): 4190 لوكيلٍ، 5110 لأصيلٍ اعتمده مرخّص —
+     * أيًّا كان مفتاحُ «قيد حصة البوتيك يوم البيع»، لا 5900 أبدًا. وبوتيكٌ غيرُ مصنَّف أو يبيع باسمه لا يُقيَّد له شيءٌ
+     * مع الفاتورة: يبقى على الورقة (5900 يومَ صدورها) كما كان. فبيعٌ واحدٌ بعرضٍ واحد في أيّ بابٍ دخل،
+     * والحسابُ بعدها يُقرأ من القيد (`account`) لا من التصنيف الحاليّ.
      */
-    private static function debitFor(BoutiqueInvoiceLine $line): Account|string|null
+    private static function debitFor(BoutiqueInvoiceLine $line): ?string
     {
-        $bid = (int) $line->business_id;
-        $boutique = Boutique::where('business_id', $bid)->whereKey($line->boutique_id)->first(['id', 'presentation', 'sold_in_name']);
-
-        if (! BoutiqueSaleAccrual::recognisable($boutique?->sold_in_name)) {
-            return null;
-        }
-
-        return BoutiqueSaleAccrual::accountKey($boutique?->presentation);
+        return BoutiqueSaleAccrual::accountKeyFor(
+            Boutique::where('business_id', (int) $line->business_id)->whereKey($line->boutique_id)->first(['id', 'accrual_class', 'sold_in_name']),
+        );
     }
 
     /** يُردّ من القيد ما سقط من النصيب قبل ورقته — بيومه في الفترة المفتوحة */

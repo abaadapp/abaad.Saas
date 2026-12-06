@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\DB;
  */
 trait TurnsOnAccountingPolicies
 {
+    use ClassifiesLegacyBoutiques;
+
     /** @param  int|list<int>  $businessIds */
     protected function turnOnPolicy(int|array $businessIds, string ...$keys): void
     {

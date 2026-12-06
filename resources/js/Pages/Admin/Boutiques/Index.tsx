@@ -27,7 +27,19 @@ export interface BoutiqueRow {
     notes?: string | null;
     returns_terms?: string | null;
     returns_terms_ref?: string | null;
-    presentation?: string;
+    accrual_class?: string;
+    contract_ref?: string | null;
+    accrual_q1?: string | null;
+    accrual_q2?: string | null;
+    accrual_q3?: string | null;
+    accrual_q4?: string | null;
+    accrual_q5?: string | null;
+    accrual_q6?: string | null;
+    accrual_q7?: string | null;
+    accrual_q8?: string | null;
+    tax_registration_no?: string | null;
+    tax_registered_on?: string | null;
+    accrual_signoff_ref?: string | null;
     sold_in_name?: string;
     /** ما بِيع له في الشهر المختار — من الخادم لا من عدٍّ في الشاشة */
     gross?: number;
@@ -70,7 +82,12 @@ export default function BoutiquesIndex() {
         name: b.name, name_en: b.name_en, phone: b.phone, contact_person: b.contact_person,
         commission_rate: b.rate ?? 0, active: b.active, notes: b.notes ?? null,
         returns_terms: b.returns_terms ?? null, returns_terms_ref: b.returns_terms_ref ?? null,
-        ...(b.presentation !== undefined ? { presentation: b.presentation } : {}),
+        ...(b.accrual_class !== undefined ? {
+            accrual_class: b.accrual_class, contract_ref: b.contract_ref ?? null,
+            accrual_q1: b.accrual_q1 ?? null, accrual_q2: b.accrual_q2 ?? null, accrual_q3: b.accrual_q3 ?? null, accrual_q4: b.accrual_q4 ?? null,
+            accrual_q5: b.accrual_q5 ?? null, accrual_q6: b.accrual_q6 ?? null, accrual_q7: b.accrual_q7 ?? null, accrual_q8: b.accrual_q8 ?? null,
+            tax_registration_no: b.tax_registration_no ?? null, tax_registered_on: b.tax_registered_on ?? null, accrual_signoff_ref: b.accrual_signoff_ref ?? null,
+        } : {}),
         ...(b.sold_in_name !== undefined ? { sold_in_name: b.sold_in_name } : {}),
     });
 

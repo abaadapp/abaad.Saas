@@ -27,6 +27,9 @@ class Boutique extends Model
      */
     protected static function booted(): void
     {
+        // والتصنيفُ يُحسب عند كلّ حفظ: ما كُتب يدويًّا في عموده يُمحى. (عمودُ `presentation` القديمُ لا يقرؤه المحرّك بعد: العرضُ من التصنيف)
+        static::saving(fn (Boutique $boutique) => $boutique->refreshClassification());
+
         static::deleting(function (Boutique $boutique): void {
             if ($why = BoutiqueHistory::refusal($boutique)) {
                 throw new BoutiqueKeepsItsHistory($why);
@@ -45,6 +48,63 @@ class Boutique extends Model
                 ]);
             }
         });
+    }
+
+    /** تصنيفُ الاعتراف — محسوبٌ من الإجابات، لا يُكتب يدويًّا */
+    public const CLASS_AGENT = 'agent';
+
+    public const CLASS_PRINCIPAL = 'principal';
+
+    public const CLASS_UNCLASSIFIED = 'unclassified';
+
+    public const YES = 'yes';
+
+    public const NO = 'no';
+
+    /** ما يُسأل عنه المالكُ — الفراغُ «لا أعرف» */
+    public const ANSWERS = ['accrual_q1', 'accrual_q2', 'accrual_q3', 'accrual_q4', 'accrual_q5', 'accrual_q6', 'accrual_q7', 'accrual_q8'];
+
+    /** وما يُخزَّن معها ولا يغيّر التصنيف (Q7 وQ8 وتسجيلُ الضريبة) أو يُشترط له (مرجعُ العقد، واعتمادُ المرخّص للأصيل) */
+    public const CLASSIFICATION_FIELDS = ['contract_ref', 'accrual_q1', 'accrual_q2', 'accrual_q3', 'accrual_q4', 'accrual_q5', 'accrual_q6', 'accrual_q7', 'accrual_q8', 'tax_registration_no', 'tax_registered_on', 'accrual_signoff_ref'];
+
+    /**
+     * التصنيفُ من الإجابات — قاعدةُ اللجنة (أوّلُ انطباقٍ يحسم):
+     *   1) لا مرجعَ عقد، أو أيُّ «لا أعرف» في Q1–Q6 ← غيرُ مصنَّف.
+     *   2) Q1 لا (ليست أمانة)، Q2 لا (يبيع باسم البوتيك)، Q3 لا (لا يقبض المتجر)، Q6 لا (الخصمُ على البوتيك) ← غيرُ مصنَّف.
+     *   3) Q4 نعم وQ5 نعم ← وكيل.
+     *   4) Q4 لا وQ5 لا ← أصيلٌ **إن اعتمده مرخّصٌ بمرجعه** (`accrual_signoff_ref`)، وإلّا غيرُ مصنَّف.
+     *   5) Q4 ≠ Q5 ← غيرُ مصنَّف.
+     * وQ7 وQ8 تُخزَّنان ولا تغيّران شيئًا.
+     */
+    public function deriveClassification(): string
+    {
+        $a = fn (string $q): ?string => in_array($this->{$q}, [self::YES, self::NO], true) ? $this->{$q} : null;
+
+        if (trim((string) $this->contract_ref) === '') {
+            return self::CLASS_UNCLASSIFIED;
+        }
+        foreach (['accrual_q1', 'accrual_q2', 'accrual_q3', 'accrual_q4', 'accrual_q5', 'accrual_q6'] as $q) {
+            if ($a($q) === null) {
+                return self::CLASS_UNCLASSIFIED;
+            }
+        }
+        if ($a('accrual_q1') !== self::YES || $a('accrual_q2') !== self::YES || $a('accrual_q3') !== self::YES || $a('accrual_q6') !== self::YES) {
+            return self::CLASS_UNCLASSIFIED;
+        }
+        if ($a('accrual_q4') === self::YES && $a('accrual_q5') === self::YES) {
+            return self::CLASS_AGENT;
+        }
+        if ($a('accrual_q4') === self::NO && $a('accrual_q5') === self::NO && trim((string) $this->accrual_signoff_ref) !== '') {
+            return self::CLASS_PRINCIPAL;
+        }
+
+        return self::CLASS_UNCLASSIFIED;
+    }
+
+    /** يكتب التصنيفَ المحسوب — الموضعُ الوحيد الذي يكتب `accrual_class` */
+    public function refreshClassification(): void
+    {
+        $this->accrual_class = $this->deriveClassification();
     }
 
     protected function casts(): array

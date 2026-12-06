@@ -53,14 +53,23 @@ final class BoutiqueSaleAccrual
     public const SOLD_IN_NAMES = [self::SOLD_BY_SHOP, self::SOLD_BY_BOUTIQUE];
 
     /**
-     * أيُقيَّد لهذا البوتيك يومَ البيع ومع فاتورته؟ — لما يبيعه المتجرُ باسمه وحده (لجنة المحاسبة، ت7).
+     * حسابُ حصّة هذا البوتيك حين تُقيَّد — أو `null` فلا قيد ولا مع الفاتورة (حصّتُه على الورقة كما هي).
      *
-     * الفراغُ وكلُّ ما لا يُعرف: المتجر (كما كان كلُّ بوتيكٍ قبل الحقل). وما يبيعه البوتيكُ باسمه يبقى
-     * على طريق الورقة القديم: لا قيدَ يومَ البيع ولا مع الفاتورة.
+     * لا يُقيَّد إلّا بوتيكٌ **صُنِّف** (`Boutique::deriveClassification`: وكيلٌ أو أصيلٌ بإجابات المالك ومرجع عقده)، ويبيعه المتجرُ باسمه
+     * وحده (لجنة المحاسبة، ت7). فالفراغُ والمجهولُ وغيرُ المصنَّف وما يبيعه البوتيكُ باسمه: على طريق الورقة القديم، لا 4190 ولا 5110 ولا 5900.
+     * وبابا الاعتراف (يوم البيع ومع الفاتورة) يسألان هذا السؤالَ نفسَه.
      */
-    public static function recognisable(?string $soldInName): bool
+    public static function accountKeyFor(?Boutique $boutique): ?string
     {
-        return $soldInName !== self::SOLD_BY_BOUTIQUE;
+        if ($boutique === null || $boutique->sold_in_name === self::SOLD_BY_BOUTIQUE) {
+            return null;
+        }
+
+        return match ($boutique->accrual_class) {
+            Boutique::CLASS_AGENT => 'boutique_shares',
+            Boutique::CLASS_PRINCIPAL => 'consigned_cogs',
+            default => null,
+        };
     }
 
     /** أمشغّلةٌ لهذا المتجر؟ */
@@ -76,12 +85,6 @@ final class BoutiqueSaleAccrual
     public static function presentationOpen(int $businessId): bool
     {
         return self::on($businessId) || BoutiqueSwitches::on($businessId, BoutiqueSwitches::INVOICE_DUES);
-    }
-
-    /** مفتاحُ حساب العرض — الفراغُ وكلُّ ما لا يُعرف: وكيل */
-    public static function accountKey(?string $presentation): string
-    {
-        return $presentation === self::PRINCIPAL ? 'consigned_cogs' : 'boutique_shares';
     }
 
     /**
@@ -106,8 +109,7 @@ final class BoutiqueSaleAccrual
             return;
         }
 
-        $boutiques = Boutique::where('business_id', $bid)->whereIn('id', $items->pluck('boutique_id')->unique())->get(['id', 'presentation', 'sold_in_name'])->keyBy('id');
-        $presentation = $boutiques->map(fn ($b) => $b->presentation);
+        $boutiques = Boutique::where('business_id', $bid)->whereIn('id', $items->pluck('boutique_id')->unique())->get(['id', 'accrual_class', 'sold_in_name'])->keyBy('id');
 
         // وما رُدّ من القطع قبل ورقتها يُخصم من حصّتها كما تفعل الورقة (`BoutiqueMoney::preloadNetted`): فالقيدُ يوافق الكشفَ حين يُعاد حسابُ بندٍ صُحّح بعد إرجاع
         BoutiqueMoney::preloadNetted($items, $bid);
@@ -118,8 +120,9 @@ final class BoutiqueSaleAccrual
                 continue;
             }
 
-            // وما يبيعه البوتيكُ باسمه يبقى على الورقة: لا قيدَ يومَ البيع (`recognisable`)
-            if (! self::recognisable($boutiques->get($item->boutique_id)?->sold_in_name)) {
+            // وما لم يُصنَّف أو يبيعه البوتيكُ باسمه يبقى على الورقة: لا قيدَ يومَ البيع (`accountKeyFor`)
+            $account = self::accountKeyFor($boutiques->get($item->boutique_id));
+            if ($account === null) {
                 continue;
             }
 
@@ -146,7 +149,7 @@ final class BoutiqueSaleAccrual
                 $bid,
                 __('حصة بوتيك يوم البيع — فاتورة ').$order->number,
                 [
-                    ['account' => self::accountKey($presentation[$item->boutique_id] ?? null), 'debit' => $amount, 'memo' => $item->name.self::tag($item->id)],
+                    ['account' => $account, 'debit' => $amount, 'memo' => $item->name.self::tag($item->id)],
                     ['account' => 'boutique_payable', 'credit' => $amount],
                 ],
                 $at,
@@ -250,9 +253,22 @@ final class BoutiqueSaleAccrual
         return ['awaiting' => $awaiting / 1000, 'ready' => ($total - $awaiting) / 1000];
     }
 
-    /** حسابُ العرض الحاليّ لبوتيك — لما يُقيَّد من فروق التقريب في الورقة */
-    public static function accountFor(int $businessId, int $boutiqueId): string
+    /**
+     * حسابُ العرض لفرق التقريب في ورقةٍ حملت بنودًا قُيّدت يومَ بيعها — حسابُ ما قُيّد لها فعلًا (لا ما يقوله التصنيفُ اليوم)،
+     * وإلّا فالتصنيفُ الحاليّ (وكيلٌ إن لم يُعرف).
+     *
+     * @param  list<int>  $itemIds
+     */
+    public static function accountFor(int $businessId, int $boutiqueId, array $itemIds = []): string
     {
-        return self::accountKey(Boutique::where('business_id', $businessId)->whereKey($boutiqueId)->value('presentation'));
+        if ($itemIds !== []) {
+            $entryId = OrderItem::whereIn('id', $itemIds)->whereNotNull('boutique_accrual_entry_id')->orderBy('id')->value('boutique_accrual_entry_id');
+            $key = $entryId === null ? null : JournalEntry::find($entryId)?->lines()->where('debit', '>', 0)->with('account')->first()?->account?->system_key;
+            if (in_array($key, ['boutique_shares', 'consigned_cogs'], true)) {
+                return $key;
+            }
+        }
+
+        return self::accountKeyFor(Boutique::where('business_id', $businessId)->whereKey($boutiqueId)->first(['id', 'accrual_class', 'sold_in_name'])) ?? 'boutique_shares';
     }
 }

@@ -1924,7 +1924,14 @@ class CustomerInvoiceController extends Controller
             return $this->requestCorrection(fn () => FinancialCorrections::requestCancel($invoice, $data['reason'], auth()->user()), $invoice, 'invoice',
                 __('أُرسل إلغاء الفاتورة :n للاعتماد — لا تُلغى حتى يعتمده موظف آخر.', ['n' => $invoice->number]));
         } catch (RuntimeException $e) {
-            return back()->withErrors(['invoice' => $e->getMessage()]);
+            /*
+             * والرفضُ يُعرض: شاشةُ الفاتورة تعرض خطأَ «السبب» وحده، فكان رفضُ
+             * الإلغاء (سُدِّد منها، أو عليها إشعار، أو إقرارٌ قُدِّم) يعود
+             * إلى الشاشة بلا كلمة. التنبيهُ المشترك نفسُه الذي تعرضه سائرُ الشاشات.
+             */
+            return back()
+                ->withErrors(['invoice' => $e->getMessage()])
+                ->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
         }
 
         return back()->with('toast', ['msg' => __('أُلغيت الفاتورة'), 'type' => 'success']);

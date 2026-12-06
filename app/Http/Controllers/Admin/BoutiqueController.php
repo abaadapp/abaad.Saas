@@ -131,8 +131,8 @@ class BoutiqueController extends Controller
                     'notes' => $b->notes,
                     'returns_terms' => $b->returns_terms,
                     'returns_terms_ref' => $b->returns_terms_ref,
-                    // وعرضُ حصّته (وكيل/أصيل) لا يُرسَل إلّا لمتجرٍ شغّل قيدَها يومَ البيع — وإلّا بقيت الصفحةُ بحالها حرفًا
-                    ...($presentation ? ['presentation' => $b->presentation ?? BoutiqueSaleAccrual::AGENT] : []),
+                    // وتصنيفُه المحاسبيّ (وكيل/أصيل/غير مصنَّف) وإجاباتُه لا تُرسَل إلّا لمتجرٍ شغّل أحدَ بابَي الاعتراف — وإلّا بقيت الصفحةُ بحالها حرفًا
+                    ...($presentation ? ['accrual_class' => $b->accrual_class ?? Boutique::CLASS_UNCLASSIFIED] + $b->only(Boutique::CLASSIFICATION_FIELDS) : []),
                     ...($soldInName ? ['sold_in_name' => $b->sold_in_name ?? BoutiqueSaleAccrual::SOLD_BY_SHOP] : []),
                     'gross' => round((float) ($sold[$b->id] ?? 0), 3),
                     // وكم ينتظر ورقةً منه — به يُعرف الصفُّ الذي يُفتح
@@ -437,9 +437,10 @@ class BoutiqueController extends Controller
         $business = $this->shop();
 
         $data = $this->validated($request);
-        $this->presentation($data, (int) $business->id, true);
+        $this->classification($data, (int) $business->id, true);
         $this->soldInName($data, (int) $business->id, true);
 
+        unset($data['classification_reason']);
         Boutique::create($data + ['business_id' => $business->id]);
 
         return back()->with('toast', ['msg' => __('أُضيف البوتيك'), 'type' => 'success']);
@@ -461,7 +462,7 @@ class BoutiqueController extends Controller
          */
         $before = [$boutique->returns_terms, $boutique->returns_terms_ref];
         $data = $this->validated($request, BoutiqueAccess::terms($user));
-        $this->presentation($data, (int) $boutique->business_id, BoutiqueAccess::terms($user));
+        $this->classification($data, (int) $boutique->business_id, BoutiqueAccess::terms($user));
         $this->soldInName($data, (int) $boutique->business_id, BoutiqueAccess::terms($user));
 
         /*
@@ -479,7 +480,13 @@ class BoutiqueController extends Controller
             unset($data['notes']);
         }
 
-        $boutique->update($data);
+        /*
+         * والتعديلُ تحت قفل صفّ البوتيك: حفظان معًا للإجابات يتتابعان، فيبقى في سجلّ التصنيف الأحدثُ واحدًا
+         * وعمودُ التصنيف يوافقه. (بيعٌ يقع في اللحظة نفسها يقرأ تصنيفًا واحدًا ويختمه على بنده كاملًا — قديمًا أو جديدًا، لا مزيجًا.)
+         */
+        $reason = trim((string) ($data['classification_reason'] ?? ''));
+        unset($data['classification_reason']);
+        $boutique = Boutique::updateLocked((int) $boutique->business_id, (int) $boutique->id, $data, $reason !== '' ? mb_substr($reason, 0, 500) : null);
 
         // وشرطُ المرتجع يحسم مَن يتحمّل — فمن غيّره ومتى يُقرأ في السجلّ
         if ($before !== [$boutique->returns_terms, $boutique->returns_terms_ref]) {
@@ -1090,23 +1097,28 @@ class BoutiqueController extends Controller
     }
 
     /**
-     * عرضُ حصّته المحاسبيّ — يُقبل لمتجرٍ شغّل أحدَ بابَي الاعتراف (قيدَ الحصّة يومَ البيع أو مستحقَّ فواتير العملاء) ولمن يملك فعلَ الشروط وحدَه.
+     * عقدُه وإجاباتُه عن الاستبيان — تُقبل لمتجرٍ شغّل أحدَ بابَي الاعتراف (قيدَ الحصّة يومَ البيع أو مستحقَّ فواتير العملاء)
+     * ولمن يملك فعلَ الشروط وحدَه. والتصنيفُ **محسوبٌ** منها (`Boutique::deriveClassification`) لا يُكتب، ولا يُقبل حقلٌ باسمه.
      *
-     * وغيرُ ذلك يسقط من الطلب: لا يُكتب لمن لا يراه، ولا قبل المفتاح (فلا أثرَ ولا عمودَ يُكتب عبثًا).
-     * ويسري على ما يُباع بعده فقط — ما قُيّد يبقى بحسابه.
+     * وغيرُ ذلك يسقط من الطلب: لا يُكتب لمن لا يراه، ولا قبل المفتاح. والإجابةُ الفارغةُ أو «لا أعرف» فراغ.
+     * وتغيّرُ الإجابات يسري على ما يُباع بعده فقط — ما قُيّد يبقى بحسابه.
      *
      * @param  array<string, mixed>  $data
      */
-    private function presentation(array &$data, int $businessId, bool $terms): void
+    private function classification(array &$data, int $businessId, bool $terms): void
     {
+        $fields = [...Boutique::CLASSIFICATION_FIELDS, 'classification_reason'];
+
         if (! $terms || ! BoutiqueSaleAccrual::presentationOpen($businessId)) {
-            unset($data['presentation']);
+            $data = array_diff_key($data, array_flip($fields));
 
             return;
         }
 
-        if (array_key_exists('presentation', $data)) {
-            $data['presentation'] = $data['presentation'] === BoutiqueSaleAccrual::PRINCIPAL ? BoutiqueSaleAccrual::PRINCIPAL : null;
+        foreach (Boutique::ANSWERS as $q) {
+            if (array_key_exists($q, $data)) {
+                $data[$q] = in_array($data[$q], [Boutique::YES, Boutique::NO], true) ? $data[$q] : null;
+            }
         }
     }
 
@@ -1155,8 +1167,13 @@ class BoutiqueController extends Controller
              */
             'returns_terms' => ['nullable', \Illuminate\Validation\Rule::in(BoutiqueReturns::TERMS)],
             'returns_terms_ref' => ['nullable', 'required_with:returns_terms', 'string', 'max:255'],
-            // وعرضُه المحاسبيّ: الوكيلُ فراغٌ (الافتراضيّ)، والأصيلُ `principal` — ويسقط ما لم يُشغَّل المفتاح (`presentation`)
-            'presentation' => ['nullable', \Illuminate\Validation\Rule::in(BoutiqueSaleAccrual::PRESENTATIONS)],
+            // وعقدُه وإجاباتُه عن استبيان التصنيف (نعم/لا/لا أعرف)، ويسقط ما لم يُشغَّل أحدُ بابَي الاعتراف (`classification`)
+            'contract_ref' => ['nullable', 'string', 'max:190'],
+            ...array_fill_keys(Boutique::ANSWERS, ['nullable', \Illuminate\Validation\Rule::in([Boutique::YES, Boutique::NO, 'unknown'])]),
+            'tax_registration_no' => ['nullable', 'string', 'max:60'],
+            'tax_registered_on' => ['nullable', 'date'],
+            'accrual_signoff_ref' => ['nullable', 'string', 'max:190'],
+            'classification_reason' => ['nullable', 'string', 'max:500'],
             // وباسم من يبيع: المتجرُ (الفراغ) أو البوتيك — ويسقط ما لم يُشغَّل أحدُ بابَي الاعتراف (`soldInName`)
             'sold_in_name' => ['nullable', \Illuminate\Validation\Rule::in(BoutiqueSaleAccrual::SOLD_IN_NAMES)],
         ], [

@@ -1205,7 +1205,7 @@ final class Boutiques
 
         $restB = BoutiqueMoney::baisa($expense->amount) - BoutiqueMoney::baisa($accruedAtSale) - $itemsAccruedB;
         $driftB = $restB - $oldB;
-        $shares = BoutiqueSaleAccrual::accountFor((int) $business->id, (int) $boutique->id);
+        $shares = BoutiqueSaleAccrual::accountFor((int) $business->id, (int) $boutique->id, $ids);
 
         $lines = array_values(array_filter([
             $oldB > 0 ? ['account' => Books::expenseAccount(self::EXPENSE_TYPE, (int) $business->id), 'debit' => $oldB / 1000, 'memo' => $expense->description] : null,

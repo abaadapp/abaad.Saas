@@ -114,6 +114,8 @@ class TenantTables
         // والسعرُ المتّفق عليه مع البوتيك — بند اتّفاقه (`BoutiquePolicy`)
         'boutique_price_agreements',
         'boutique_price_agreement_endings',
+        // تصنيفُ البوتيك المحاسبيّ — سجلٌّ لا يُعدَّل يشير إلى بوتيكه
+        'boutique_classifications',
         /*
          * ونيّاتُ الدفع بعد الطلبات: كلُّ نيّةٍ نجحت تشير إلى طلبها.
          *

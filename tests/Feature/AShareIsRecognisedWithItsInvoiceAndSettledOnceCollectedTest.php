@@ -31,6 +31,7 @@ use App\Support\BoutiqueInvoiceDues;
 use App\Support\BoutiqueMovements;
 use App\Support\BoutiqueReturns;
 use App\Support\Boutiques;
+use App\Support\BoutiqueSwitches;
 use App\Support\Cheques;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
@@ -56,7 +57,7 @@ use Tests\TestCase;
  */
 class AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest extends TestCase
 {
-    use RefreshDatabase, InvoiceDuesOn;
+    use InvoiceDuesOn, RefreshDatabase;
 
     private Business $shop;
 
@@ -138,13 +139,20 @@ class AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest extends TestCa
         return round(Ledger::balance($this->shop->id, 'boutique_payable'), 3) + 0.0;
     }
 
-    /** @return array{0: float, 1: float} إيرادُ الشهر ومصروفُه من الدفتر */
+    /**
+     * @return array{0: float, 1: float} إيرادُ الشهر قبل حصص البوتيكات، ونصيبُ البوتيكات المقيَّدُ فيه من الدفتر
+     *
+     * النصيبُ يُقيَّد اليومَ في عرض الوكيل (4190: ناقصَ إيراد) لا مصروفًا في 5900 (قرارُ اللجنة): فيُرجَع إلى الإيراد ما نقصه
+     * ويُجمع إلى المصروف ما قُيّد في 4190، فتبقى الأرقامُ كما كانت (الربحُ لا يتغيّر) ويبقى السؤالُ: في أيّ شهر قُيّد النصيب.
+     * وأنّه في 4190 لا 5900 يحرسه `ABoutiqueShareIsRecognisedOnOneAccountWhicheverPolicyIsOnTest`.
+     */
     private function month(string $m): array
     {
         $from = Carbon::parse($m.'-01');
         $to = $from->copy()->addMonth();
+        $shares = Ledger::boutiqueShares($this->shop->id, $from, $to);
 
-        return [round(Ledger::netRevenue($this->shop->id, $from, $to), 3) + 0.0, round(Ledger::operatingExpenses($this->shop->id, $from, $to), 3) + 0.0];
+        return [round(Ledger::netRevenue($this->shop->id, $from, $to) + $shares, 3) + 0.0, round(Ledger::operatingExpenses($this->shop->id, $from, $to) + $shares, 3) + 0.0];
     }
 
     private function note(CustomerInvoice $i, Product $p, float $qty, float $amount, array $state = []): CustomerCreditNote
@@ -317,7 +325,7 @@ class AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest extends TestCa
         $this->assertSame([-9.6], $rows->where('kind', 'voided')->pluck('effect')->all());
         // والفاتورةُ بابُها في السجلّ لمن يفتح المبيعات
         // وسجلُّ الحركات شاشةُ سياسته (`CASH_ROWS`): تُشغَّل لتُقرأ، ولا تكتب ولا تُعيد حسبةَ ما مضى
-        $this->policyOn((int) $this->shop->id, \App\Support\BoutiqueSwitches::CASH_ROWS);
+        $this->policyOn((int) $this->shop->id, BoutiqueSwitches::CASH_ROWS);
         $invoiced = collect($this->getJson(route('admin.boutiques.movements', ['id' => $this->lama->id, 'period' => '2027-02']))->assertOk()->json('rows'))->firstWhere('kind', 'invoiced');
         $this->assertSame([$invoice->number, route('admin.customerInvoices.show', $invoice->id)], [$invoiced['invoice'], $invoiced['order_url']]);
         $this->assertNotNull($rows->firstWhere('kind', 'voided')['entry']);
@@ -460,8 +468,11 @@ class AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest extends TestCa
             $sum = round($main['expenses'] + $other['expenses'] + $main['unallocated'], 3);
             $this->assertSame(number_format($whole['expenses'], 3), number_format($sum, 3), "مصروف $m");
         }
-        $feb = fn (Branch $x) => Profitability::summary($this->shop->id, Carbon::parse('2027-02-01'), Carbon::parse('2027-03-01'), $x->id)['expenses'];
+        $febOf = fn (Branch $x) => Profitability::summary($this->shop->id, Carbon::parse('2027-02-01'), Carbon::parse('2027-03-01'), $x->id);
+        // نصيبُ كلّ فرعٍ يُقرأ في 4190 (حصص البوتيكات) لا في مصروفه — وهو على فرع فاتورته
+        $feb = fn (Branch $x) => round($febOf($x)['expenses'] + ($febOf($x)['boutique_shares'] ?? 0.0), 3);
         $this->assertSame([18.6, 9.6], [$feb($this->main), $feb($this->bausher)]);
+        $this->assertSame([0.0, 0.0], [$febOf($this->main)['expenses'] + 0.0, $febOf($this->bausher)['expenses'] + 0.0], 'لا مصروفَ في 5900');
 
         // وصفوفُ الزمن تجمع إلى جملتها
         foreach ([null, $this->main->id, $this->bausher->id] as $branch) {
@@ -480,8 +491,9 @@ class AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest extends TestCa
         $this->paySheet($sheet);
 
         $feb = fn (?Branch $x) => Profitability::summary($this->shop->id, Carbon::parse('2027-02-01'), Carbon::parse('2027-03-01'), $x?->id);
-        $this->assertSame([18.6, 18.6, 0.0], [$feb($this->bausher)['expenses'], $feb($this->bausher)['unallocated'], $feb($this->main)['expenses'] + 0.0]);
-        $this->assertSame(37.2, $feb(null)['expenses']);
+        // نصيبُ الفاتورتين في 4190: لفرع بوشر 18.6 (فاتورتُه)، والعامُّ لا فرعَ له، وكلُّها لا مصروفَ في 5900
+        $this->assertSame([18.6, 0.0, 0.0], [$feb($this->bausher)['boutique_shares'], $feb($this->bausher)['expenses'] + 0.0, $feb($this->main)['expenses'] + 0.0]);
+        $this->assertSame([37.2, 0.0], [$feb(null)['boutique_shares'], $feb(null)['expenses'] + 0.0]);
     }
 
     /** ورقةٌ كلُّها قُيّدت مع فواتيرها تُسدَّد كما تُسدَّد ورقةٌ قُيّدت يومَ صدورها */

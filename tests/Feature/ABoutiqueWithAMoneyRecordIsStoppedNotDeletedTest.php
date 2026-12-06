@@ -8,14 +8,15 @@ use App\Models\Boutique;
 use App\Models\BoutiqueComponentDue;
 use App\Models\BoutiqueCreditOffset;
 use App\Models\BoutiqueInvoiceLine;
-use App\Models\BoutiqueReturnNetting;
-use App\Models\BoutiquePriceAgreement;
 use App\Models\BoutiqueInvoiceReturn;
-use App\Models\BoutiqueSheetHold;
-use App\Models\BoutiqueSheetPayment;
+use App\Models\BoutiquePriceAgreement;
+use App\Models\BoutiquePriceAgreementEnding;
 use App\Models\BoutiqueReturn;
+use App\Models\BoutiqueReturnNetting;
 use App\Models\BoutiqueReturnRecovery;
 use App\Models\BoutiqueSettlement;
+use App\Models\BoutiqueSheetHold;
+use App\Models\BoutiqueSheetPayment;
 use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Category;
@@ -317,7 +318,7 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
             $this->assertTrue(Schema::hasColumn($table, (string) BoutiqueHistory::column($table)), "«{$table}» يُعدّ بعمودٍ ليس فيه");
             $this->assertNotContains($table, array_keys(BoutiqueHistory::NOT_MONEY), "«{$table}» يُعدّ ويُستثنى معًا");
         }
-        $this->assertSame(['boutiques'], array_keys(BoutiqueHistory::NOT_MONEY), 'تغيّرت قائمةُ ما لا مالَ فيه — كلُّ اسمٍ جديدٍ فيها يُسأل عنه');
+        $this->assertSame(['boutiques', 'boutique_classifications'], array_keys(BoutiqueHistory::NOT_MONEY), 'تغيّرت قائمةُ ما لا مالَ فيه — كلُّ اسمٍ جديدٍ فيها يُسأل عنه');
         $this->assertContains('products', BoutiqueHistory::tables(), 'الصنفُ المربوطُ سجلٌّ تجاريّ');
     }
 
@@ -375,7 +376,7 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
     /** مالُ فواتير العملاء وما عُلّق من الأوراق (#271) — يُعدّ وتُحرس نماذجُه، ويُحرس رفضُها في اختبارٍ يُنشئ صفوفَها */
     private const INVOICE_MODELS = [
         BoutiqueInvoiceLine::class, BoutiqueInvoiceReturn::class, BoutiqueSheetHold::class, BoutiqueSheetPayment::class,
-        BoutiquePriceAgreement::class, \App\Models\BoutiquePriceAgreementEnding::class,
+        BoutiquePriceAgreement::class, BoutiquePriceAgreementEnding::class,
     ];
 
     /** وما رُدّ قبل الورقة ليُخصم منها (#304) */

@@ -115,3 +115,30 @@ export function search<T>(
         .sort((a, b) => a.r - b.r || a.i - b.i)
         .map(({ row }) => row);
 }
+
+/**
+ * ما كتبه الباحثُ أرقامًا — أو `null` إن لم يكن رقمَ هاتف.
+ *
+ * قاعدةُ `Customers::phoneNeedle` في الخادم نفسُها: نصٌّ فيه حرفٌ ليس هاتفًا
+ * ليس رقمًا، و«00» تسقط، وأقلُّ من ثلاث خانات لا يُبحث به. وكانت في نافذة
+ * الفاتورة وحدها؛ صارت هنا ليقرأها الصندوقُ أيضًا.
+ */
+export function phoneNeedle(q: string): string | null {
+    const western = fold(q);
+    if (!/^[\d\s+().\/-]+$/.test(western)) return null;
+
+    let digits = western.replace(/\D+/g, '');
+    if (digits.startsWith('00')) digits = digits.slice(2);
+
+    return digits.length >= 3 ? digits : null;
+}
+
+/**
+ * أرقامُ الهاتف المخزَّن وحدها — كما كُتب: «+968 9123 4567» و«٩١٢٣-٤٥٦٧».
+ *
+ * فـ«91234567» تجد الأوّل، و«9123» تجد الثاني. ولا يُكتب منه شيء: الهاتفُ
+ * يُعرض كما حُفظ.
+ */
+export function phoneDigits(phone: string | null | undefined): string {
+    return fold(phone).replace(/\D+/g, '');
+}

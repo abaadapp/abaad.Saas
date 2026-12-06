@@ -23,7 +23,7 @@ import { attemptDone, attemptScope, pendingToken } from '@/lib/collection-attemp
 import { money } from '@/lib/format';
 import { invoiceTotals, withAddons } from '@/lib/invoice-totals';
 import { loyaltyReasonText, type LoyaltyReason } from '@/lib/loyalty';
-import { fold, matches, search } from '@/lib/search';
+import { fold, matches, phoneNeedle, search } from '@/lib/search';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { PageProps } from '@/types';
@@ -59,23 +59,8 @@ interface CustomerRow {
     phone_keys?: string[];
 }
 
-/**
- * ما كتبه الباحثُ أرقامًا — أو `null` إن لم يكن رقمَ هاتف.
- *
- * قاعدةُ `Customers::phoneNeedle` نفسُها: نصٌّ فيه حرفٌ ليس هاتفًا، و«00» تسقط،
- * وأقلُّ من ثلاث خانات لا يُبحث به. والرقمُ المخزَّن طُبِّع في الخادم
- * (`phone_keys`)، فلا يُعاد تطبيعُه هنا: «+968 9123 4567» و«91234567» و«٩١٢٣»
- * كلُّها أرقامٌ داخل مفتاحه.
- */
-export function phoneNeedle(q: string): string | null {
-    const western = fold(q);
-    if (!/^[\d\s+().\/-]+$/.test(western)) return null;
-
-    let digits = western.replace(/\D+/g, '');
-    if (digits.startsWith('00')) digits = digits.slice(2);
-
-    return digits.length >= 3 ? digits : null;
-}
+// ‏وقاعدةُ رقم الهاتف في البحث صارت في `lib/search` (يقرؤها الصندوقُ أيضًا) — وتبقى تُستورد من هنا
+export { phoneNeedle } from '@/lib/search';
 
 /** هل يطابق العميلُ ما كُتب — باسمه العربيّ أو الإنجليزيّ، أو برقمه */
 export function customerMatches(c: Pick<CustomerRow, 'name' | 'name_en' | 'phone_keys'>, q: string): boolean {

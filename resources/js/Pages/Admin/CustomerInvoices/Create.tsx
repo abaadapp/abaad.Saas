@@ -23,7 +23,7 @@ import { attemptDone, attemptScope, pendingToken } from '@/lib/collection-attemp
 import { money } from '@/lib/format';
 import { invoiceTotals, withAddons } from '@/lib/invoice-totals';
 import { loyaltyReasonText, type LoyaltyReason } from '@/lib/loyalty';
-import { fold } from '@/lib/pages';
+import { fold, matches, search } from '@/lib/search';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { PageProps } from '@/types';
@@ -79,9 +79,9 @@ export function phoneNeedle(q: string): string | null {
 
 /** هل يطابق العميلُ ما كُتب — باسمه العربيّ أو الإنجليزيّ، أو برقمه */
 export function customerMatches(c: Pick<CustomerRow, 'name' | 'name_en' | 'phone_keys'>, q: string): boolean {
-    const needle = fold(q);
-    if (needle === '') return true;
-    if (fold(c.name).includes(needle) || fold(c.name_en ?? '').includes(needle)) return true;
+    if (fold(q) === '') return true;
+    // بقاعدة البحث الواحدة: كلُّ كلمةٍ في أحد الاسمين، بأيّ ترتيب — `lib/search`
+    if (matches(q, c.name, c.name_en)) return true;
 
     const digits = phoneNeedle(q);
 
@@ -2452,22 +2452,23 @@ export function ProductDialog({
      * فنجت المطفرة: الثانيةُ كانت تحرسها. وشرطان يقولان الشيء نفسه يفترقان
      * يومًا، فيقول العدّادُ «من ٤٠» وتعرض القائمةُ غيرها.
      */
-    const matched = useMemo(() => {
-        const needle = fold(q);
-
-        if (needle === '') {
-            return products;
-        }
-
-        return products.filter(
-            (p) =>
-                fold(p.name).includes(needle) ||
-                // وبالاسم الإنجليزيّ: من يكتب «Rose» يجد «وردة» إن كُتب لها اسمُها
-                fold(p.name_en ?? '').includes(needle) ||
-                fold(p.sku ?? '').includes(needle) ||
-                fold(p.barcode ?? '').includes(needle),
-        );
-    }, [products, q]);
+    /*
+     * بقاعدة البحث الواحدة (`lib/search`): الاسمان والرمز والباركود، كلُّ كلمةٍ
+     * في أحدها بأيّ ترتيب. وبالاسم الإنجليزيّ: من يكتب «Rose» يجد «وردة» إن
+     * كُتب لها اسمُها. والأقربُ أوّلًا — الرمزُ أو الباركودُ كما كُتب تمامًا
+     * في رأس القائمة، فـEnter بعد قارئ الباركود يأخذ صنفَه لا أوّلَ ما يحويه.
+     */
+    const matched = useMemo(
+        () =>
+            search(
+                products,
+                q,
+                (p) => [p.name, p.name_en, p.sku, p.barcode],
+                (p) => [p.sku, p.barcode],
+                (p) => [p.name, p.name_en],
+            ),
+        [products, q],
+    );
 
     const shown = useMemo(() => matched.slice(0, SHOWN), [matched]);
     const total = matched.length;
@@ -2666,15 +2667,7 @@ export function AddonDialog({
     }, [open]);
 
     // ‏والاسمان: «Chocolate» يجدها كما تجدها «شوكولاتة»
-    const matched = useMemo(() => {
-        const needle = fold(q);
-
-        if (needle === '') {
-            return addons;
-        }
-
-        return addons.filter((a) => fold(a.name).includes(needle) || fold(a.name_en ?? '').includes(needle));
-    }, [addons, q]);
+    const matched = useMemo(() => search(addons, q, (a) => [a.name, a.name_en], () => [], (a) => [a.name, a.name_en]), [addons, q]);
 
     const shown = useMemo(() => matched.slice(0, SHOWN), [matched]);
     const total = matched.length;

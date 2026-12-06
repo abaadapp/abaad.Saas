@@ -13,6 +13,7 @@ use App\Models\Transaction;
 use App\Support\Bank;
 use App\Support\BoutiqueHolds;
 use App\Support\BoutiqueInvoiceDues;
+use App\Support\BoutiqueSaleAccrual;
 use App\Support\BoutiqueReturns;
 use App\Support\Demo;
 use App\Support\Ledger;
@@ -255,12 +256,30 @@ class OverviewController extends Controller
              * ولا يُجمع في «عليك الآن» — يُقال ليُقابَل رصيدُ الحساب بما في هذه الشاشة.
              */
             // ولمتجرٍ لم يقرأ مستحقَّ الفواتير ولا معلّقَه قطّ: صفحةُ main حرفًا، بلا مفتاحٍ فارغ
-            ...(BoutiqueInvoiceDues::used($bid) ? ['boutiqueAccrued' => [
-                'awaiting' => BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::accruedOpen($bid)->whereNull('boutique_invoice_lines.collected_at'))['net'],
-                'ready' => BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::accruedOpen($bid)->whereNotNull('boutique_invoice_lines.collected_at'))['net'],
-            ]] : []),
+            ...($this->boutiqueAccrued($bid)),
             'totals' => $this->dueTotals($bid),
         ]);
+    }
+
+    /**
+     * ما قُيّد للبوتيكات قبل ورقته — مع فواتير العملاء ومع بيع بنود الطلبات (`BoutiqueSaleAccrual`).
+     *
+     * ويظهر لمتجرٍ قرأ مستحقَّ الفواتير، أو بقي له بيعٌ قُيّد ولم تحمله ورقة. وغيرُهما: لا مفتاح.
+     *
+     * @return array<string, array{awaiting: float, ready: float}>
+     */
+    private function boutiqueAccrued(int $bid): array
+    {
+        $orders = BoutiqueSaleAccrual::open($bid);
+
+        if (! BoutiqueInvoiceDues::used($bid) && $orders['awaiting'] + $orders['ready'] <= 0) {
+            return [];
+        }
+
+        $awaiting = BoutiqueInvoiceDues::used($bid) ? BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::accruedOpen($bid)->whereNull('boutique_invoice_lines.collected_at'))['net'] : 0.0;
+        $ready = BoutiqueInvoiceDues::used($bid) ? BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::accruedOpen($bid)->whereNotNull('boutique_invoice_lines.collected_at'))['net'] : 0.0;
+
+        return ['boutiqueAccrued' => ['awaiting' => round($awaiting + $orders['awaiting'], 3), 'ready' => round($ready + $orders['ready'], 3)]];
     }
 
     /**

@@ -22,6 +22,7 @@ use App\Support\BoutiqueInvoiceDues;
 use App\Support\BoutiqueMovements;
 use App\Support\BoutiquePolicy;
 use App\Support\BoutiqueReturns;
+use App\Support\BoutiqueSaleAccrual;
 use App\Support\BoutiqueSales;
 use App\Support\Boutiques;
 use App\Support\Demo;
@@ -93,6 +94,7 @@ class BoutiqueController extends Controller
          * فتح الشاشة آخرَ الشهر يسأل الثاني. فيُقرآن معًا بلا فتح كلّ صفّ.
          */
         $sold = $seesMoney ? $this->monthlyGross($business->id, $period) : [];
+        $presentation = $seesMoney && BoutiqueSaleAccrual::on((int) $business->id);
 
         /*
          * وما ينتظر ورقةً غيرُ ما بِيع.
@@ -126,6 +128,8 @@ class BoutiqueController extends Controller
                     'notes' => $b->notes,
                     'returns_terms' => $b->returns_terms,
                     'returns_terms_ref' => $b->returns_terms_ref,
+                    // وعرضُ حصّته (وكيل/أصيل) لا يُرسَل إلّا لمتجرٍ شغّل قيدَها يومَ البيع — وإلّا بقيت الصفحةُ بحالها حرفًا
+                    ...($presentation ? ['presentation' => $b->presentation ?? BoutiqueSaleAccrual::AGENT] : []),
                     'gross' => round((float) ($sold[$b->id] ?? 0), 3),
                     // وكم ينتظر ورقةً منه — به يُعرف الصفُّ الذي يُفتح
                     'pending' => round((float) ($pending[$b->id] ?? 0), 3),
@@ -428,7 +432,10 @@ class BoutiqueController extends Controller
         $this->may('terms');
         $business = $this->shop();
 
-        Boutique::create($this->validated($request) + ['business_id' => $business->id]);
+        $data = $this->validated($request);
+        $this->presentation($data, (int) $business->id, true);
+
+        Boutique::create($data + ['business_id' => $business->id]);
 
         return back()->with('toast', ['msg' => __('أُضيف البوتيك'), 'type' => 'success']);
     }
@@ -449,6 +456,7 @@ class BoutiqueController extends Controller
          */
         $before = [$boutique->returns_terms, $boutique->returns_terms_ref];
         $data = $this->validated($request, BoutiqueAccess::terms($user));
+        $this->presentation($data, (int) $boutique->business_id, BoutiqueAccess::terms($user));
 
         /*
          * ═══ والشروطُ فعلُها ═══
@@ -1075,6 +1083,27 @@ class BoutiqueController extends Controller
         return false;
     }
 
+    /**
+     * عرضُ حصّته المحاسبيّ — يُقبل لمتجرٍ شغّل قيدَ الحصّة يومَ البيع ولمن يملك فعلَ الشروط وحدَه.
+     *
+     * وغيرُ ذلك يسقط من الطلب: لا يُكتب لمن لا يراه، ولا قبل المفتاح (فلا أثرَ ولا عمودَ يُكتب عبثًا).
+     * ويسري على ما يُباع بعده فقط — ما قُيّد يبقى بحسابه.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function presentation(array &$data, int $businessId, bool $terms): void
+    {
+        if (! $terms || ! BoutiqueSaleAccrual::on($businessId)) {
+            unset($data['presentation']);
+
+            return;
+        }
+
+        if (array_key_exists('presentation', $data)) {
+            $data['presentation'] = $data['presentation'] === BoutiqueSaleAccrual::PRINCIPAL ? BoutiqueSaleAccrual::PRINCIPAL : null;
+        }
+    }
+
     /** @return array<string, mixed> */
     private function validated(Request $request, bool $terms = true): array
     {
@@ -1102,6 +1131,8 @@ class BoutiqueController extends Controller
              */
             'returns_terms' => ['nullable', \Illuminate\Validation\Rule::in(BoutiqueReturns::TERMS)],
             'returns_terms_ref' => ['nullable', 'required_with:returns_terms', 'string', 'max:255'],
+            // وعرضُه المحاسبيّ: الوكيلُ فراغٌ (الافتراضيّ)، والأصيلُ `principal` — ويسقط ما لم يُشغَّل المفتاح (`presentation`)
+            'presentation' => ['nullable', \Illuminate\Validation\Rule::in(BoutiqueSaleAccrual::PRESENTATIONS)],
         ], [
             'name.required' => __('اسم البوتيك مطلوب'),
             'commission_rate.max' => __('النسبة لا تتجاوز ١٠٠٪ — وإلا صار الصافي دَينًا على البوتيك.'),

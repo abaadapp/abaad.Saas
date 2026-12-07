@@ -670,8 +670,14 @@ class LoyaltyRedeemsByAFixedAmountOrAPercentTest extends TestCase
         $this->assertSame(CustomerInvoice::DRAFT, $b->fresh()->status);
     }
 
-    /** إشعارٌ بنصف الورقة يعيد نصفَ النقاط، والإلغاءُ يعيد الباقي — مرّةً */
-    public function test_a_credit_then_a_cancel_return_the_points_once(): void
+    /**
+     * إشعارٌ بنصف الورقة يعيد نصفَ النقاط، وإشعارٌ بالنصف الثاني يعيد الباقي — مرّةً.
+     *
+     * (كان الثاني إلغاءً. صار الإلغاءُ بعد إشعارٍ مرفوضًا لأنه يعكس القيدَ كلَّه
+     * فيُنقص الإيرادَ والضريبةَ والذمّةَ مرّتين؛ والغرضُ هنا — ما صُرف يعود
+     * مرّةً لا أكثر — باقٍ كما هو.)
+     */
+    public function test_a_credit_then_a_credit_of_the_rest_return_the_points_once(): void
     {
         $this->percent();
         $this->vat();
@@ -682,9 +688,8 @@ class LoyaltyRedeemsByAFixedAmountOrAPercentTest extends TestCase
         $this->assertSame(250, CustomerInvoices::pointsReturned($invoice->fresh()));
         $this->assertSame(750, (int) $this->customer->fresh()->points);
 
-        CustomerInvoices::cancel($invoice->fresh(), 'طلب العميل');
-        CustomerInvoices::cancel($invoice->fresh(), 'مكرّر');
-        CustomerInvoices::returnPoints($invoice->fresh());
+        ReturnNote::issue($invoice->fresh(), 26.25, $this->owner->id);
+        CustomerInvoices::returnPoints($invoice->fresh()); // لا تعيد ما أُعيد: مفتاحُها وحسابُها يمنعان
 
         $this->assertSame(500, CustomerInvoices::pointsReturned($invoice->fresh()));
         $this->assertSame(1000, (int) $this->customer->fresh()->points, 'عاد ما صُرف كلُّه، لا أكثر');

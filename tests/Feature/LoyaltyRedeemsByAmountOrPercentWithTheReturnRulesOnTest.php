@@ -677,8 +677,8 @@ class LoyaltyRedeemsByAmountOrPercentWithTheReturnRulesOnTest extends TestCase
         $this->assertSame(CustomerInvoice::DRAFT, $b->fresh()->status);
     }
 
-    /** إشعارٌ بنصف الورقة يعيد نصفَ النقاط، والإلغاءُ يعيد الباقي — مرّةً */
-    public function test_a_credit_then_a_cancel_return_the_points_once(): void
+    /** إشعارٌ بنصف الورقة يعيد نصفَ النقاط، وإشعارٌ مستقلٌّ بالباقي يعيد الباقي — مرّةً؛ والإلغاءُ بعد الإشعار مرفوض (#338) */
+    public function test_a_credit_then_a_credit_for_the_rest_return_the_points_once(): void
     {
         $this->percent();
         $this->vat();
@@ -690,8 +690,18 @@ class LoyaltyRedeemsByAmountOrPercentWithTheReturnRulesOnTest extends TestCase
         $this->assertSame(250, CustomerInvoices::pointsReturned($invoice->fresh()));
         $this->assertSame(750, (int) $this->customer->fresh()->points);
 
-        CustomerInvoices::cancel($invoice->fresh(), 'طلب العميل');
-        CustomerInvoices::cancel($invoice->fresh(), 'مكرّر');
+        // الإلغاءُ بعد إشعارٍ يعكس القيدَ كلَّه فيُنقص ما أنقصه الإشعارُ مرّةً ثانية: يُرفض، ولا يتغيّر شيء
+        try {
+            CustomerInvoices::cancel($invoice->fresh(), 'طلب العميل');
+            $this->fail('أُلغيت فاتورةٌ عليها إشعارٌ دائن');
+        } catch (\Throwable $e) {
+            $this->assertStringContainsString('إشعار', $e->getMessage());
+        }
+        $this->assertSame(250, CustomerInvoices::pointsReturned($invoice->fresh()));
+        $this->assertSame(750, (int) $this->customer->fresh()->points);
+
+        // والباقي بإشعارٍ دائنٍ مستقلٍّ ومرقَّم: النصفُ الثاني من النقاط يعود مرّةً
+        ReturnNote::lines($invoice->fresh(), [0 => 1], $this->owner->id);
         CustomerInvoices::returnPoints($invoice->fresh());
 
         $this->assertSame(500, CustomerInvoices::pointsReturned($invoice->fresh()));

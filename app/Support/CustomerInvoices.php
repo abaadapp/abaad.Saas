@@ -2290,8 +2290,9 @@ final class CustomerInvoices
         }
 
         $state = collect(CustomerInvoiceEdits::state($locked)['lines'])->keyBy('key');
+        $returned = self::returnedQuantities($locked);
         $shareB = 0;
-        foreach (self::returnedQuantities($locked) as $key => $q) {
+        foreach ($returned as $key => $q) {
             $line = $state->get($key);
             $qty = round((float) ($line['quantity'] ?? 0), 3);
             if (! $line || $qty <= 0) {
@@ -2302,6 +2303,16 @@ final class CustomerInvoices
         }
 
         $due = min($spent, BigInteger::of($spent)->multipliedBy(min($shareB, $issued))->quotient($issued)->toInt());
+
+        /*
+         * وإن رَدَّ هذا الإشعارُ كلَّ ما بقي من كلّ بندٍ فقد رُدّت الورقةُ كلُّها: يعود الباقي من المصروف
+         * كلُّه — لا حصّةٌ مقرَّبةٌ تأكل نقطةً (ثلاثةُ أثلاثٍ تعيد 166 + 167 + 166 = 499). وهذا ما كان
+         * يفعله الإلغاءُ بعد إشعار (#338 يرفضه)، وما يفعله ردُّ الإجماليّ بالمبلغ (`pointsDueBack`).
+         */
+        $remaining = $state->filter(fn ($line) => round((float) ($line['quantity'] ?? 0), 3) > 0);
+        if ($remaining->isNotEmpty() && $remaining->every(fn ($line, $key) => ($returned[(string) $key] ?? 0) + 0.0005 >= round((float) $line['quantity'], 3))) {
+            $due = $spent;
+        }
         $keys = self::returnNotes($locked)->pluck('id')->map(fn ($id) => self::redeemKey($locked).':cn:'.$id)->all();
         $byReturns = (int) PointTransaction::where('business_id', $locked->business_id)
             ->where('customer_invoice_id', $locked->id)->whereIn('source_key', $keys)->sum('points');

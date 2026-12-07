@@ -199,11 +199,17 @@ class ACancelOrCreditNoteKeepsTheTaxReturnTrueTest extends TestCase
         $this->credit($invoice, 10, 0.476)->assertSessionHasNoErrors();
         $this->credit($invoice, 50, 2.381)->assertSessionHasErrors('amount');
 
-        // ورابطُ التجربة لا يُحصِّل مالًا (#178) — لا يمنع
+        // وفاتورةٌ عليها إشعارٌ دائن لا تُلغى: الإلغاء يعكس قيدها كلّه فيُنقَص ما أنقصه الإشعار مرّتين
         CustomerPaymentLink::where('customer_invoice_id', $invoice->id)->update(['status' => CustomerPaymentLink::CANCELLED]);
-        $this->link($invoice, 95, live: false);
-        $this->cancel($invoice)->assertSessionHasNoErrors();
-        $this->assertSame(CustomerInvoice::CANCELLED, $invoice->fresh()->status);
+        $this->cancel($invoice)->assertSessionHasErrors('invoice');
+        $this->assertStringContainsString('إشعار دائن', session('errors')->first('invoice'));
+        $this->assertSame(CustomerInvoice::ISSUED, $invoice->fresh()->status);
+
+        // ورابطُ التجربة لا يُحصِّل مالًا (#178) — لا يمنع (على فاتورةٍ بلا إشعار)
+        $fresh = $this->issued();
+        $this->link($fresh, 95, live: false);
+        $this->cancel($fresh)->assertSessionHasNoErrors();
+        $this->assertSame(CustomerInvoice::CANCELLED, $fresh->fresh()->status);
     }
 
     /* ═══════════ ٣ · ضريبةُ الإشعار ═══════════ */

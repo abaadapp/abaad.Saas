@@ -407,6 +407,9 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
         $this->post(route('admin.purchases.invoices.payments.reverse', [$invoice->id, $entry->id]), ['reason' => 'x'])
             ->assertNotFound();
 
+        // ولا صفَّ «سداد سند مورّد» في حركته الماليّة — كما كان
+        $this->assertSame(0, \App\Models\Transaction::where('business_id', $other->id)->where('kind', \App\Models\Transaction::SUPPLIER_PAYMENT)->count());
+
         $this->get(route('admin.expenses.index'))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->missing('supplierPurchases'));
         $this->get(route('admin.purchases.invoices.show', $invoice->id))->assertOk()
@@ -450,5 +453,43 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
         $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['amount' => 50] + $over)->assertSessionHasNoErrors();
         $this->assertSame(3, $this->paymentEntries($invoice)->count());
         $this->assertSame(750.0, $this->balance($this->second));
+    }
+
+    /** السدادُ عند الاعتماد وبعده يظهر في «الحركة الماليّة» خارجًا مرّةً — ويخرج من مجموعها إن عُكس ويبقى صفُّه */
+    public function test_every_payment_shows_once_in_the_financial_movement_and_a_reversal_leaves_the_total(): void
+    {
+        $finance = fn () => \App\Support\Lists\TransactionsList::filtered(\Illuminate\Http\Request::create('/finance/transactions'));
+        $rows = fn () => \App\Models\Transaction::where('business_id', $this->saud->id)->where('kind', \App\Models\Transaction::SUPPLIER_PAYMENT)->orderBy('id')->get();
+
+        $invoice = $this->invoice();
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), ['pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id, 'pay_amount' => 100])
+            ->assertSessionHasNoErrors();
+        // اعتمادٌ ثانٍ لا يكتب صفًّا
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), ['pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id]);
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['amount' => 50, 'paid_at' => now()->toDateString(), 'from' => 'cash'])->assertSessionHasNoErrors();
+
+        $this->assertCount(2, $rows());
+        [$bankRow, $cashRow] = $rows()->all();
+        $paid = (float) $invoice->fresh()->paid;
+        $this->assertSame('مصروف', $bankRow->type);
+        $this->assertSame($this->second->id, (int) $bankRow->bank_account_id);
+        $this->assertSame(\App\Support\PaymentMethods::TRANSFER, $bankRow->method);
+        $this->assertSame(\App\Support\PaymentMethods::CASH, $cashRow->method);
+        $this->assertNull($cashRow->bank_account_id);
+        $this->assertEqualsWithDelta($paid, (float) $bankRow->amount + (float) $cashRow->amount, 0.0005, 'صفوفُ الحركة = ما سُدّد على السند');
+        $this->assertStringContainsString($invoice->supplier_ref, $bankRow->description);
+        $this->assertStringContainsString('ورد الخليج', $bankRow->description);
+        $this->assertSame($this->paymentEntries($invoice)->pluck('id')->sort()->values()->all(), $rows()->pluck('journal_entry_id')->sort()->values()->all(), 'كلُّ صفٍّ لقيد سداده — لا قيدَ ثانٍ');
+        $this->assertEqualsWithDelta($paid, (float) $finance()->notCancelled()->where('kind', \App\Models\Transaction::SUPPLIER_PAYMENT)->sum('amount'), 0.0005);
+        $this->assertEqualsWithDelta(1000.0 - (float) $bankRow->amount, $this->balance($this->second), 0.0005, 'البنكُ نقص بالقيد وحده — الصفُّ لا يحرّكه');
+        // ولا مصروفَ ولا تكلفة
+        $this->assertSame(0, Expense::withTrashed()->where('business_id', $this->saud->id)->count());
+
+        // والعكسُ يُخرجه من المجموع ويبقيه موسومًا
+        $this->post(route('admin.purchases.invoices.payments.reverse', [$invoice->id, $bankRow->journal_entry_id]), ['reason' => 'خطأ'])->assertSessionHasNoErrors();
+        $this->assertCount(2, $rows());
+        $this->assertTrue($bankRow->fresh()->isCancelled());
+        $this->assertFalse($cashRow->fresh()->isCancelled());
+        $this->assertEqualsWithDelta((float) $cashRow->amount, (float) $finance()->notCancelled()->where('kind', \App\Models\Transaction::SUPPLIER_PAYMENT)->sum('amount'), 0.0005);
     }
 }

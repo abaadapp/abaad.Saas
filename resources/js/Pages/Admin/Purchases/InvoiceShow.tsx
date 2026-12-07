@@ -387,7 +387,7 @@ export default function SupplierInvoiceShow() {
                         <Card className="p-4 sm:p-5">
                             <h2 className="mb-3 font-bold text-[#111]">{t('السدادات')}</h2>
                             {errors?.amount && <p className="mb-2 text-[12px] text-[#b91c1c]">{errors.amount}</p>}
-                            <div className="overflow-x-auto">
+                            <div className="no-scrollbar overflow-x-auto">
                                 <table className="w-full min-w-[420px] text-[13px]">
                                     <thead className="text-[12px] text-[#71717a]">
                                         <tr>

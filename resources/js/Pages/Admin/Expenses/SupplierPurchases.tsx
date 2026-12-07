@@ -71,7 +71,7 @@ export default function SupplierPurchases({
                     {t("لا مشتريات معتمدة في هذه الفترة")}
                 </p>
             ) : (
-                <div className="overflow-x-auto">
+                <div className="no-scrollbar overflow-x-auto">
                     <table className="w-full min-w-[760px] text-[13px]">
                         <thead className="bg-[#fafafa] text-[12px] text-[#71717a]">
                             <tr>

@@ -12796,5 +12796,6 @@
     "عُكست الدفعة وعاد المبلغ إلى مصدره": "Payment reversed and the amount returned to its source",
     "مشتريات الموردين": "Supplier purchases",
     "بنك السند أو الرئيسي": "The invoice's bank, or the primary",
-    "هذا السداد سُجّل من قبل — لم يُقيَّد ثانيةً.": "This payment was already recorded — it was not posted again."
+    "هذا السداد سُجّل من قبل — لم يُقيَّد ثانيةً.": "This payment was already recorded — it was not posted again.",
+    "سداد سند مورّد": "Supplier invoice payment"
 }

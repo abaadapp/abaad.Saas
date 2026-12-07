@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\BankAccount;
 use App\Models\JournalEntry;
 use App\Models\SupplierInvoice;
+use App\Models\Transaction;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -213,6 +214,31 @@ final class SaudPurchases
 
             $locked->update(['paid' => round((float) $locked->paid + $amount, 3)]);
             $locked->syncStatus();
+
+            /*
+             * وفي «الحركة الماليّة» خارجٌ يومَ السداد — صفٌّ واحدٌ لقيد السداد نفسِه، في المعاملة
+             * نفسِها: لا قيدَ ثانٍ ولا مصروفَ ولا تكلفة. والمسجّلُ بالقيد (`journal_entry_id`) لا يتكرّر.
+             */
+            $at = $paidAt->copy();
+            if ($at->isToday() && $at->format('H:i:s') === '00:00:00') {
+                $at = now();
+            }
+            Transaction::firstOrCreate(
+                ['business_id' => $bid, 'kind' => Transaction::SUPPLIER_PAYMENT, 'journal_entry_id' => $entry->id],
+                [
+                    'reference' => Transaction::nextReference($bid),
+                    'description' => mb_substr(__('سداد سند مورّد').' '.$locked->supplier_ref
+                        .($locked->supplier?->name ? ' — '.$locked->supplier->name : '')
+                        .' — '.__('قيد').' '.$entry->number, 0, 255),
+                    'type' => 'مصروف',
+                    'method' => $from === 'cash' ? PaymentMethods::CASH : PaymentMethods::TRANSFER,
+                    'bank_account_id' => $from === 'cash' ? null : ($bank->id ?? null),
+                    'amount' => $amount,
+                    'tax_amount' => 0,
+                    'employee_name' => $by?->name,
+                    'occurred_at' => $at,
+                ],
+            );
 
             Activity::log('updated', 'سدّد '.$amount.' على السند '.$locked->supplier_ref
                 .($bankName ? ' من '.$bankName : ' نقدًا').' — قيد '.$entry->number, [

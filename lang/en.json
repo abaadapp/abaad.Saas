@@ -12751,5 +12751,15 @@
     "الأرشيف الأسبوعي :period تغيّر بعد تجهيزه — سُجّلت قيود بتاريخ داخله بعد بنائه، فالملف لا يحملها.": "The weekly archive :period changed after it was built — entries dated inside it were posted after it was built, so the file does not carry them.",
     "الأرشيف الشهري :period تغيّر بعد تجهيزه — سُجّلت قيود بتاريخ داخله بعد بنائه، فالملف لا يحملها.": "The monthly archive :period changed after it was built — entries dated inside it were posted after it was built, so the file does not carry them.",
     "على الفاتورة إشعار دائن بـ :c — إلغاؤها يعكس قيدها كلّه فيُنقص ما أنقصه الإشعار مرّة ثانية. لردّ الباقي أصدر إشعارًا دائنًا بـ :r.": "This invoice has a credit note for :c — cancelling it would reverse its whole entry and reduce what the credit note already reduced a second time. To return the rest, issue a credit note for :r.",
-    "لا يوجد منتج بهذا الباركود: :code": "No product with this barcode: :code"
+    "لا يوجد منتج بهذا الباركود: :code": "No product with this barcode: :code",
+    "إجمالي الفواتير": "Total invoiced",
+    "عدد المتأخرة": "Overdue invoices",
+    "مبلغ المتأخر": "Overdue amount",
+    "الأرقام أعلاه للفواتير الصادرة في الفترة وبحسب المرشِّحات (بلا المسودّات والملغاة)، والمحصّل ما خُصّص لها من دفعات حتى اليوم.": "The figures above cover invoices issued in the period and matching the filters (drafts and cancelled excluded); collected is what was allocated to them to date.",
+    "المقبوض في الفترة (دفعات قُبضت فيها على أيّ فاتورة مطابقة): :v": "Received in the period (payments collected in it on any matching invoice): :v",
+    "الذمم الحالية للمتجر كلّه (لا تتبع الفترة ولا المرشِّحات)": "Current receivables for the whole shop (not tied to the period or filters)",
+    "مبيعات فواتير العملاء": "Customer-invoice sales",
+    "متوسط قيمة البيع": "Average sale value",
+    "منها :n بيعة بلا مصدر محفوظ بقيمة :v — لا تُنسب إلى الصندوق ولا الموقع.": ":n sales (:v) have no saved source — they are not attributed to the till or the website.",
+    "عدد المبيعات (بلا الملغاة): :n — والمتوسط = قيمة المبيعات ÷ هذا العدد.": "Sales count (excluding cancelled): :n — the average is sales value divided by this count."
 }

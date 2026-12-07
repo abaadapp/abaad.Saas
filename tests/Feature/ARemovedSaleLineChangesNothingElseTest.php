@@ -201,6 +201,37 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
         return $out;
     }
 
+    /** إدراجُ `orders` بلا أعمدة بيعة الطابور الثلاثة (#311) — وعددُ العلامات يُطوى في الطرفين فتبقى قائمةُ الأعمدة هي المقارَنة */
+    private function withoutTheQueuedSaleColumns(string $sql): string
+    {
+        if (! str_starts_with($sql, 'insert into "orders" (')) {
+            return $sql;
+        }
+
+        $sql = str_replace('"sent_by_user_id", "till_ticket_id", "attribution", ', '', $sql);
+
+        return (string) preg_replace('/values \((\?, )+\?\)/', 'values (?)', $sql);
+    }
+
+    /** @param array<string, list<string>> $state */
+    private function withoutAttribution(array $state): array
+    {
+        foreach ($state as $table => $rows) {
+            $state[$table] = array_map(function (string $row): string {
+                $r = json_decode($row, true);
+                if (is_array($r)) {
+                    unset($r['attribution']);
+
+                    return json_encode($r, JSON_UNESCAPED_UNICODE);
+                }
+
+                return $row;
+            }, $rows);
+        }
+
+        return $state;
+    }
+
     public function test_the_walk_writes_and_leaves_exactly_what_main_does_besides_the_record(): void
     {
         $this->walk();
@@ -215,6 +246,9 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
         $this->assertFileExists($file, 'لقطةُ main غائبة');
         $main = json_decode((string) file_get_contents($file), true);
         $this->assertGreaterThan(100, count($main['writes']), 'لقطةٌ فارغة');
+        // ‏وأعمدةُ #311 الثلاثة (من باع ومن أرسل وبأيّ تذكرة) تدخل إدراجَ `orders` وحدَه — لا يُقارَن بها، ويُقارَن بكلّ ما عداها
+        $now = ['writes' => array_map([$this, 'withoutTheQueuedSaleColumns'], $now['writes']), 'state' => $this->withoutAttribution($now['state'])];
+        $main = ['writes' => array_map([$this, 'withoutTheQueuedSaleColumns'], $main['writes']), 'state' => $this->withoutAttribution($main['state'])];
         $this->assertSame($main['writes'], $now['writes'], 'كتابةٌ في جدولٍ غيرِ السجلّ تغيّرت عمّا يكتبه main');
         $this->assertSame($main['state'], $now['state'], 'صفٌّ للمتجر يختلف عمّا يتركه main');
 

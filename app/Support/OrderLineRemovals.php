@@ -68,6 +68,8 @@ final class OrderLineRemovals
                 'reviews' => 'order_item_id',
                 'boutique_returns' => 'order_item_id',
                 'order_edits' => 'order_item_id',
+                'boutique_return_nettings' => 'order_item_id',
+                'boutique_sheet_holds' => 'order_item_id',
             ],
         ],
         'order_item_addons' => [

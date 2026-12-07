@@ -649,7 +649,8 @@ class Books
      */
     public static function postedElsewhere(Expense $expense): bool
     {
-        return $expense->method === StockLosses::EXPENSE_METHOD || self::movementEntryIsLive($expense);
+        // ومصروفُ الراتب قيدُه قيدُ المسيرة (اعتمادًا وصرفًا) — لا قيدَ ثانيَ له من هنا
+        return $expense->payroll_key !== null || $expense->method === StockLosses::EXPENSE_METHOD || self::movementEntryIsLive($expense);
     }
 
     /** هل قيدُ الحركة التي وُلد منها المصروفُ حيّ؟ فهو قيدُه، وإن خلا المصروفُ من قيد */

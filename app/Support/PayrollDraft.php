@@ -94,7 +94,7 @@ class PayrollDraft
         }
 
         try {
-            return DB::transaction(function () use ($businessId, $period, $createdBy) {
+            $opened = DB::transaction(function () use ($businessId, $period, $createdBy) {
                 // السياسةُ تُقرأ مرّةً هنا تحت قفل المتجر، ويُبنى بها من يدخل المسيرة وحصّةُ كلّ سطر معًا
                 Business::whereKey($businessId)->lockForUpdate()->first();
                 $prorate = self::prorating($businessId);
@@ -130,6 +130,13 @@ class PayrollDraft
 
                 return $run;
             });
+
+            // ومصروفُ راتب كلّ موظّفٍ في الشهر يتبع سطرَه من الآن
+            if ($opened) {
+                PayrollAccruals::safely($businessId, $period);
+            }
+
+            return $opened;
         } catch (QueryException) {
             // فتحها آخرُ في اللحظة نفسها (فريدُ المتجر والشهر) — لا شيءَ يُكرَّر
             return null;

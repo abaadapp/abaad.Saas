@@ -71,6 +71,8 @@ final class ExpensesList
             'status' => $e->status,
             'method' => $e->method,
             'employee' => $e->employee_name,
+            // رواتبُ الموظفين صفوفٌ لا مجاميع — قيدُها قيدُ المسيرة
+            'payroll' => $e->isPayroll(),
         ])->all();
     }
 
@@ -84,13 +86,18 @@ final class ExpensesList
     {
         $period = ListFilters::expensePeriod($request);
         $filtered = self::filtered($request);
-        $paid = round((float) (clone $filtered)->paid()->sum('amount'), 3);
-        $unpaid = round((float) (clone $filtered)->unpaid()->sum('amount'), 3);
+        // رواتبُ الموظفين (لمن يقرؤها) صفوفٌ في الملف لا في إجماليّ المدفوع وغير المدفوع: قيدُها قيدُ المسيرة — وتُجمع على حدة
+        $paid = round((float) (clone $filtered)->notPayroll()->paid()->sum('amount'), 3);
+        $unpaid = round((float) (clone $filtered)->notPayroll()->unpaid()->sum('amount'), 3);
+        $payroll = round((float) (clone $filtered)->whereNotNull('expenses.payroll_key')->sum('amount'), 3);
         $count = (clone $filtered)->count();
 
         $totals = [[Workbook::money('إجمالي المصروفات المسجلة والمدفوعة'), $paid]];
         if ($unpaid > 0) {
             $totals[] = [Workbook::money('إجمالي غير المدفوع'), $unpaid];
+        }
+        if ($payroll > 0) {
+            $totals[] = [Workbook::money('رواتب الموظفين (مستحقة ومدفوعة — خارج الإجماليات أعلاه)'), $payroll];
         }
         $totals[] = [__('عدد السجلات'), $count, Workbook::INT];
 

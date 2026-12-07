@@ -20,6 +20,7 @@ import { money, number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { PageProps } from '@/types';
+import SupplierPurchases, { type SupplierPurchasesData } from './SupplierPurchases';
 import ScopeFields, { EMPTY_SCOPE, scopeMovesTheEntry, scopeReady, type BranchOption, type ExpenseScopeKind, type ScopeValue } from './ScopeFields';
 
 interface ExpenseRow {
@@ -107,11 +108,13 @@ interface Props {
     bankChoice?: { value: string; label: string }[] | null;
     /** فروعُ المتجر — خياراتُ «فرع محدد» و«موزع على عدة فروع» */
     branches: BranchOption[];
+    /** مشترياتُ الموردين — لمتجر سعود وحده (`SaudPurchases`)؛ وغيرُه لا تصله فتبقى الشاشة كما كانت */
+    supplierPurchases?: SupplierPurchasesData;
 }
 
 export default function ExpensesIndex() {
     const { expenses, pagination, types, accountOptions, filters, sorts, totalAmount, totalCount, unpaidAmount, unpaidCount,
-        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, payrollSummary, monthCount, months, today, prepaidOn, bankChoice, branches, period, context, auth } =
+        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, payrollSummary, monthCount, months, today, prepaidOn, bankChoice, branches, period, context, auth, supplierPurchases } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // حذفُ المصروف فعلٌ باسمه — كما يقبله الخادم (`may:expense.delete`)
@@ -627,6 +630,8 @@ export default function ExpensesIndex() {
                     </div>
                 </Card>
             )}
+
+            {tab === 'expenses' && supplierPurchases && <SupplierPurchases data={supplierPurchases} currency={currency} />}
 
             {/* مصروف جديد */}
             <Dialog open={addingExpense} onOpenChange={setAddingExpense}>

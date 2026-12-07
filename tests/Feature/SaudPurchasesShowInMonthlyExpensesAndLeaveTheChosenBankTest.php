@@ -1,0 +1,430 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\BankAccount;
+use App\Models\Branch;
+use App\Models\Business;
+use App\Models\Expense;
+use App\Models\JournalEntry;
+use App\Models\Product;
+use App\Models\PurchaseOrder;
+use App\Models\Setting;
+use App\Models\Supplier;
+use App\Models\SupplierInvoice;
+use App\Models\User;
+use App\Support\Bank;
+use App\Support\Ledger;
+use App\Support\SaudPurchases;
+use App\Support\SupplierInvoices;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+/**
+ * مشترياتُ الموردين في «المصروفات الشهرية» وسدادُها من بنكٍ يُختار — لمتجر سعود وحده.
+ *
+ * ما يُحرَس: يُخصم البنكُ المختار مرّةً واحدة وعند السداد وحده؛ والآجلُ مستحقٌّ بلا خصم؛
+ * والمعلَّقُ لا أثرَ له؛ وأمرُ الشراء لا يُضاعف شيئًا؛ والعكسُ يُعيد المالَ ويُبقي الأثر؛
+ * ولا يدخل شيءٌ منها مصروفاتِ الربح. ومتجرٌ ليس في القائمة يبقى كما كان حرفًا.
+ */
+class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Business $saud;
+
+    private User $owner;
+
+    private Supplier $supplier;
+
+    private BankAccount $primary;
+
+    private BankAccount $second;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        app()->setLocale('ar');
+        Carbon::setTestNow('2027-02-10 10:00:00');
+
+        [$this->saud, $this->owner, $this->supplier, $this->primary, $this->second] = $this->shop('saud@abaad.om');
+        config(['storefront.saud_purchases_expense_link_businesses' => [$this->saud->id]]);
+        $this->actingAs($this->owner);
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    /** @return array{0: Business, 1: User, 2: Supplier, 3: BankAccount, 4: BankAccount} */
+    private function shop(string $email): array
+    {
+        $shop = Business::create(['name' => 'متجر '.$email, 'type' => 'عام', 'status' => 'نشط']);
+        Branch::create(['business_id' => $shop->id, 'name' => 'الرئيسي']);
+        Ledger::seedChart($shop->id);
+        Setting::create(['business_id' => $shop->id, 'key' => 'vat_enabled', 'value' => '0']);
+        $owner = User::create([
+            'business_id' => $shop->id, 'name' => 'المالك', 'email' => $email,
+            'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط',
+        ]);
+        $supplier = Supplier::create(['business_id' => $shop->id, 'name' => 'ورد الخليج']);
+
+        $this->actingAs($owner);
+        $this->post(route('admin.finance.banks.store'), [
+            'bank_name' => 'بنك مسقط', 'opening_balance' => 1000, 'opening_date' => '2027-01-01',
+        ])->assertSessionHasNoErrors();
+        $this->post(route('admin.finance.banks.store'), [
+            'bank_name' => 'بنك ظفار', 'opening_balance' => 1000, 'opening_date' => '2027-01-01',
+        ])->assertSessionHasNoErrors();
+
+        $banks = BankAccount::where('business_id', $shop->id)->orderBy('id')->get();
+
+        return [$shop, $owner, $supplier, $banks[0], $banks[1]];
+    }
+
+    private function balance(BankAccount $bank): float
+    {
+        return round(Bank::leaf((int) $bank->business_id, $bank->id)->balance(), 3);
+    }
+
+    private function invoice(array $over = [], ?Business $shop = null, ?Supplier $supplier = null): SupplierInvoice
+    {
+        $shop ??= $this->saud;
+        $supplier ??= $this->supplier;
+
+        $this->post(route('admin.purchases.invoices.store'), $over + [
+            'supplier_id' => $supplier->id,
+            'supplier_ref' => 'S-'.random_int(10000, 99999),
+            'issued_at' => now()->toDateString(),
+            'subtotal' => 300, 'tax' => 0,
+        ])->assertSessionHasNoErrors();
+
+        return SupplierInvoice::where('business_id', $shop->id)->latest('id')->firstOrFail();
+    }
+
+    private function paymentEntries(SupplierInvoice $invoice)
+    {
+        return JournalEntry::where('business_id', $invoice->business_id)
+            ->where('sourceable_type', SupplierInvoice::class)->where('sourceable_id', $invoice->id)
+            ->where('source', 'سداد مورّد');
+    }
+
+    /** @return array<string, mixed> */
+    private function purchasesOnExpensesScreen(): array
+    {
+        $props = null;
+        $this->get(route('admin.expenses.index'))->assertOk()
+            ->assertInertia(function (Assert $page) use (&$props) {
+                $page->has('supplierPurchases');
+                $props = $page->toArray()['props'];
+            });
+
+        return $props;
+    }
+
+    /* ---------------------------- الاعتمادُ مع السداد ---------------------------- */
+
+    public function test_approval_paid_now_leaves_the_chosen_bank_once_and_shows_in_monthly_expenses(): void
+    {
+        $invoice = $this->invoice();
+
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), [
+            'pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id,
+        ])->assertSessionHasNoErrors();
+
+        $invoice->refresh();
+        $this->assertSame(SupplierInvoices::APPROVED, $invoice->approval_status);
+        $this->assertSame('مدفوع', $invoice->status);
+        $this->assertSame(300.0, (float) $invoice->paid);
+        $this->assertSame($this->second->id, (int) $invoice->bank_account_id);
+
+        // البنكُ المختار وحده نقص، ومرّةً واحدة — والرئيسيُّ لم يُمسّ
+        $this->assertSame(700.0, $this->balance($this->second));
+        $this->assertSame(1000.0, $this->balance($this->primary));
+        $this->assertSame(1, $this->paymentEntries($invoice)->count());
+        $this->assertSame(0.0, Ledger::balance($this->saud->id, 'payable'));
+        $this->assertTrue(Ledger::trialBalance($this->saud->id)['balanced']);
+
+        // ولا مصروفَ مكتوب: الثمنُ مخزونٌ لا مصروفُ تشغيل
+        $this->assertSame(0, Expense::withTrashed()->where('business_id', $this->saud->id)->count());
+        $this->assertSame(300.0, Ledger::balance($this->saud->id, 'inventory'));
+
+        $props = $this->purchasesOnExpensesScreen();
+        $this->assertSame(0.0, (float) $props['monthTotal'], 'دخلت المشترياتُ مجموعَ المصروفات');
+        $p = $props['supplierPurchases'];
+        $this->assertSame(SaudPurchases::CATEGORY, $p['category']);
+        $this->assertCount(1, $p['rows']);
+        $row = $p['rows'][0];
+        $this->assertSame('ورد الخليج', $row['supplier']);
+        $this->assertSame(300.0, (float) $row['total']);
+        $this->assertSame('مدفوع', $row['status']);
+        $this->assertSame($this->second->displayName(), $row['bank']);
+        $this->assertSame([$this->second->displayName()], $row['paid_from']);
+        $this->assertSame($invoice->supplier_ref, $row['reference']);
+        $this->assertNotNull($row['entry'], 'بلا رقم قيد الاعتماد');
+        $this->assertStringEndsWith('/purchases/invoices/'.$invoice->id, $row['url']);
+        $this->assertEquals(['count' => 1, 'total' => 300.0, 'paid' => 300.0, 'outstanding' => 0.0], $p['totals']);
+    }
+
+    public function test_approve_now_on_writing_pays_from_the_chosen_bank_in_the_same_step(): void
+    {
+        $this->post(route('admin.purchases.invoices.store'), [
+            'supplier_id' => $this->supplier->id, 'supplier_ref' => 'S-NOW',
+            'issued_at' => now()->toDateString(), 'subtotal' => 80, 'tax' => 0,
+            'approve_now' => 1, 'pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id,
+        ])->assertSessionHasNoErrors();
+
+        $invoice = SupplierInvoice::where('supplier_ref', 'S-NOW')->firstOrFail();
+        $this->assertSame('مدفوع', $invoice->status);
+        $this->assertSame(920.0, $this->balance($this->second));
+        $this->assertSame(1, $this->paymentEntries($invoice)->count());
+    }
+
+    public function test_approving_twice_or_paying_in_full_twice_moves_the_money_once(): void
+    {
+        $invoice = $this->invoice();
+        $payload = ['pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id];
+
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), $payload)->assertSessionHasNoErrors();
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), $payload)->assertSessionHasErrors('approve');
+
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+            'amount' => 300, 'paid_at' => now()->toDateString(), 'from' => 'bank', 'bank_account_id' => $this->second->id,
+        ])->assertSessionHasErrors('amount');
+
+        $this->assertSame(1, $this->paymentEntries($invoice)->count());
+        $this->assertSame(700.0, $this->balance($this->second));
+        $this->assertSame(300.0, (float) $invoice->fresh()->paid);
+    }
+
+    public function test_a_payment_that_fails_takes_the_approval_back_with_it(): void
+    {
+        $invoice = $this->invoice();
+
+        // أكثرُ من السند — يسقط السدادُ فيسقط الاعتمادُ معه
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), [
+            'pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id, 'pay_amount' => 999,
+        ])->assertSessionHasErrors('approve');
+
+        $this->assertSame(SupplierInvoices::PENDING, $invoice->fresh()->approval_status);
+        $this->assertSame(0, JournalEntry::where('business_id', $this->saud->id)
+            ->where('sourceable_type', SupplierInvoice::class)->count());
+        $this->assertSame(1000.0, $this->balance($this->second));
+    }
+
+    public function test_another_shops_bank_is_refused_and_nothing_is_approved(): void
+    {
+        [, , , $foreignBank] = $this->shop('other@abaad.om');
+        $this->actingAs($this->owner);
+        $invoice = $this->invoice();
+
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), [
+            'pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $foreignBank->id,
+        ])->assertSessionHasErrors('approve');
+
+        $this->assertSame(SupplierInvoices::PENDING, $invoice->fresh()->approval_status);
+        $this->assertSame(1000.0, $this->balance($foreignBank));
+    }
+
+    /* ---------------------------- الآجلُ والمعلَّق ---------------------------- */
+
+    public function test_a_credit_purchase_shows_as_due_without_touching_any_bank_until_paid(): void
+    {
+        $invoice = $this->invoice(['due_at' => now()->addDays(30)->toDateString()]);
+
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), [
+            'pay_now' => 0, 'bank_account_id' => $this->second->id,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(1000.0, $this->balance($this->second));
+        $this->assertSame(1000.0, $this->balance($this->primary));
+        $this->assertSame(0, $this->paymentEntries($invoice)->count());
+        $this->assertSame(300.0, Ledger::balance($this->saud->id, 'payable'));
+
+        $row = $this->purchasesOnExpensesScreen()['supplierPurchases']['rows'][0];
+        $this->assertSame('غير مدفوع', $row['status']);
+        $this->assertSame(300.0, (float) $row['outstanding']);
+        $this->assertSame($this->second->displayName(), $row['bank']);
+        $this->assertSame([], $row['paid_from']);
+
+        // جزءٌ ثمّ الباقي — من البنك المحفوظ على السند بلا أن يُسمّى ثانيةً
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+            'amount' => 100, 'paid_at' => now()->toDateString(), 'from' => 'bank',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('جزئي', $invoice->fresh()->status);
+        $this->assertSame(900.0, $this->balance($this->second));
+
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+            'amount' => 200, 'paid_at' => now()->toDateString(), 'from' => 'bank',
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('مدفوع', $invoice->fresh()->status);
+        $this->assertSame(700.0, $this->balance($this->second));
+        $this->assertSame(1000.0, $this->balance($this->primary));
+        $this->assertSame(0.0, Ledger::balance($this->saud->id, 'payable'));
+    }
+
+    public function test_a_draft_has_no_effect_anywhere(): void
+    {
+        $this->invoice();
+
+        $this->assertSame(0, JournalEntry::where('business_id', $this->saud->id)
+            ->where('sourceable_type', SupplierInvoice::class)->count());
+        $this->assertSame(1000.0, $this->balance($this->primary));
+        $this->assertSame(1000.0, $this->balance($this->second));
+        $this->assertSame([], $this->purchasesOnExpensesScreen()['supplierPurchases']['rows']);
+    }
+
+    /* ---------------------------- أمرُ الشراء ---------------------------- */
+
+    public function test_an_invoice_on_a_received_order_is_deducted_once_and_inventory_is_not_doubled(): void
+    {
+        $product = Product::create(['business_id' => $this->saud->id, 'name' => 'باقة', 'price' => 10, 'cost' => 3, 'quantity' => 0]);
+        $po = PurchaseOrder::create([
+            'business_id' => $this->saud->id,
+            'branch_id' => Branch::where('business_id', $this->saud->id)->value('id'),
+            'number' => 'PO-7001', 'supplier_id' => $this->supplier->id, 'supplier_name' => $this->supplier->name,
+            'status' => 'مُرسل', 'total' => 300, 'ordered_at' => now(),
+        ]);
+        $po->items()->create(['product_id' => $product->id, 'name' => 'باقة', 'cost' => 3, 'quantity' => 100]);
+
+        $this->post(route('admin.purchases.receive', $po->id), [
+            'items' => [['id' => $po->items()->first()->id, 'quantity' => 100]],
+        ])->assertSessionHasNoErrors();
+        $this->approvePendingReceipts($this->saud->id, $this->owner);
+
+        // الاستلامُ لا يمسّ بنكًا
+        $this->assertSame(1000.0, $this->balance($this->primary));
+        $this->assertSame(1000.0, $this->balance($this->second));
+
+        $invoice = $this->invoice(['purchase_order_id' => $po->id]);
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), [
+            'pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->primary->id,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(700.0, $this->balance($this->primary));
+        $this->assertSame(1000.0, $this->balance($this->second));
+        $this->assertSame(1, $this->paymentEntries($invoice)->count());
+        $this->assertSame(300.0, Ledger::balance($this->saud->id, 'inventory'), 'تضاعف المخزون');
+        $this->assertSame(0.0, Ledger::balance($this->saud->id, 'goods_received_not_invoiced'));
+
+        $p = $this->purchasesOnExpensesScreen()['supplierPurchases'];
+        $this->assertCount(1, $p['rows'], 'الأمرُ وسندُه صفّان');
+        $this->assertSame('PO-7001', $p['rows'][0]['order']);
+        $this->assertEquals(300.0, $p['totals']['total']);
+    }
+
+    /* ---------------------------- العكسُ والإلغاء ---------------------------- */
+
+    public function test_reversing_the_payment_returns_the_money_and_then_the_invoice_cancels_keeping_its_trail(): void
+    {
+        $invoice = $this->invoice();
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), [
+            'pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id,
+        ])->assertSessionHasNoErrors();
+
+        // المدفوعُ لا يُلغى قبل عكس سداده
+        $this->post(route('admin.purchases.invoices.cancel', $invoice->id), ['reason' => 'خطأ'])
+            ->assertSessionHasErrors('approve');
+
+        $entry = $this->paymentEntries($invoice)->firstOrFail();
+        $this->post(route('admin.purchases.invoices.payments.reverse', [$invoice->id, $entry->id]), ['reason' => 'دُفع خطأً'])
+            ->assertSessionHasNoErrors();
+        // والعكسُ لا يقع مرّتين
+        $this->post(route('admin.purchases.invoices.payments.reverse', [$invoice->id, $entry->id]), ['reason' => 'ثانية'])
+            ->assertSessionHasErrors('amount');
+
+        $this->assertSame(1000.0, $this->balance($this->second));
+        $this->assertSame(0.0, (float) $invoice->fresh()->paid);
+        $this->assertSame('غير مدفوع', $invoice->fresh()->status);
+        $this->assertSame(300.0, Ledger::balance($this->saud->id, 'payable'));
+
+        $this->post(route('admin.purchases.invoices.cancel', $invoice->id), ['reason' => 'سندٌ مكرّر'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(0.0, Ledger::balance($this->saud->id, 'payable'));
+        $this->assertSame(0.0, Ledger::balance($this->saud->id, 'inventory'));
+        // الأثرُ باقٍ: اعتمادٌ وعكسُه، وسدادٌ وعكسُه
+        $this->assertSame(4, JournalEntry::where('business_id', $this->saud->id)
+            ->where('sourceable_type', SupplierInvoice::class)->where('sourceable_id', $invoice->id)->count());
+        $this->assertTrue(Ledger::trialBalance($this->saud->id)['balanced']);
+
+        $p = $this->purchasesOnExpensesScreen()['supplierPurchases'];
+        $this->assertSame(SupplierInvoices::CANCELLED, $p['rows'][0]['status']);
+        $this->assertEquals(['count' => 0, 'total' => 0.0, 'paid' => 0.0, 'outstanding' => 0.0], $p['totals']);
+    }
+
+    public function test_the_invoice_page_lists_each_payment_with_its_bank_and_reversal(): void
+    {
+        $invoice = $this->invoice();
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), [
+            'pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id, 'pay_amount' => 120,
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(880.0, $this->balance($this->second));
+        $this->assertSame('جزئي', $invoice->fresh()->status);
+
+        $this->get(route('admin.purchases.invoices.show', $invoice->id))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('saudPurchases.bank_account_id', (string) $this->second->id)
+                ->has('saudPurchases.banks', 2)
+                ->where('saudPurchases.payments.0.amount', 120)
+                ->where('saudPurchases.payments.0.from', $this->second->displayName())
+                ->where('saudPurchases.payments.0.reversed', false));
+    }
+
+    /* ---------------------------- متجرٌ آخر كما كان ---------------------------- */
+
+    public function test_another_merchant_is_untouched_even_when_it_sends_the_new_fields(): void
+    {
+        [$other, $owner, $supplier, $primary, $second] = $this->shop('plain@abaad.om');
+        $this->actingAs($owner);
+
+        $invoice = $this->invoice([], $other, $supplier);
+
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), [
+            'pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $second->id,
+        ])->assertSessionHasNoErrors();
+
+        // اعتمادٌ كما كان: لا سداد، ولا بنكٌ محفوظ
+        $invoice->refresh();
+        $this->assertSame(SupplierInvoices::APPROVED, $invoice->approval_status);
+        $this->assertNull($invoice->bank_account_id);
+        $this->assertSame(0, $this->paymentEntries($invoice)->count());
+        $this->assertSame(1000.0, $this->balance($second));
+
+        // والسدادُ «من البنك» يذهب إلى الرئيسيّ كما كان، ولو سُمّي غيرُه
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+            'amount' => 50, 'paid_at' => now()->toDateString(), 'from' => 'bank', 'bank_account_id' => $second->id,
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(950.0, $this->balance($primary));
+        $this->assertSame(1000.0, $this->balance($second));
+
+        $entry = $this->paymentEntries($invoice)->firstOrFail();
+        $this->post(route('admin.purchases.invoices.payments.reverse', [$invoice->id, $entry->id]), ['reason' => 'x'])
+            ->assertNotFound();
+
+        $this->get(route('admin.expenses.index'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->missing('supplierPurchases'));
+        $this->get(route('admin.purchases.invoices.show', $invoice->id))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->missing('saudPurchases'));
+        $this->get(route('admin.purchases.invoices'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->missing('saudPurchases'));
+    }
+
+    public function test_the_list_is_by_id_only_and_the_shop_in_it_sees_its_banks_on_the_invoices_screen(): void
+    {
+        $this->assertTrue(SaudPurchases::allowed($this->saud->id));
+        $this->assertFalse(SaudPurchases::allowed($this->saud->id + 1));
+
+        config(['storefront.saud_purchases_expense_link_businesses' => []]);
+        $this->assertFalse(SaudPurchases::allowed($this->saud->id));
+
+        config(['storefront.saud_purchases_expense_link_businesses' => [$this->saud->id]]);
+        $this->get(route('admin.purchases.invoices'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('saudPurchases.banks', 2));
+    }
+}

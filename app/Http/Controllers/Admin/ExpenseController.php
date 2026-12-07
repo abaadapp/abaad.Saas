@@ -199,6 +199,14 @@ class ExpenseController extends Controller
             'bankChoice' => \App\Models\BankAccount::where('business_id', $bid)->where('active', true)
                 ->orderByDesc('is_primary')->orderBy('id')->get()
                 ->map(fn ($a) => ['value' => (string) $a->id, 'label' => $a->displayName()])->all(),
+        ] : []) + (\App\Support\SaudPurchases::allowed($bid) ? [
+            /*
+             * ومشترياتُ الموردين — لمتجر سعود وحده (`SaudPurchases::forExpenses`).
+             *
+             * صفوفٌ مشتقّةٌ من السندات المعتمَدة لا مصروفاتٌ مكتوبة: لا تدخل `monthTotal` ولا
+             * `totalAmount` ولا الربح — ثمنُها في المخزون ويخرج تكلفةً للمباع.
+             */
+            'supplierPurchases' => \App\Support\SaudPurchases::forExpenses($bid, $period),
         ] : []));
     }
 

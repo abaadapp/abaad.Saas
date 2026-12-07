@@ -1315,6 +1315,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     // والمعتمَدُ يُلغى بعكس قيده لا يُحذف — مستندٌ ماليٌّ صدر يبقى مقروءًا
     Route::post('/purchases/invoices/{id}/cancel', [SupplierInvoiceController::class, 'cancel'])->name('purchases.invoices.cancel');
     Route::post('/purchases/invoices/{id}/pay', [SupplierInvoiceController::class, 'pay'])->name('purchases.invoices.pay');
+    // عكسُ دفعةٍ على سند — لمتجر سعود وحده (`SaudPurchases`)، وغيرُه 404
+    Route::post('/purchases/invoices/{id}/payments/{entry}/reverse', [SupplierInvoiceController::class, 'reversePayment'])
+        ->whereNumber(['id', 'entry'])->name('purchases.invoices.payments.reverse');
     Route::delete('/purchases/invoices/{id}', [SupplierInvoiceController::class, 'destroy'])->name('purchases.invoices.destroy');
     /*
      * وصفحةُ السند بعد أفعاله جميعًا — فلا يبتلع `{id}` مسارًا ثابتًا.

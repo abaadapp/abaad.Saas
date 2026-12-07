@@ -81,12 +81,14 @@ interface Props {
     canCreate: boolean;
     canPay: boolean;
     canSeeAttachment: boolean;
+    /** بنوكُ المتجر للاعتماد والسداد — لمتجر سعود وحده (`SaudPurchases`)؛ وغيرُه لا تصله */
+    saudPurchases?: { banks: { value: string; label: string; primary: boolean }[] };
 }
 
 export default function SupplierInvoices() {
     const { invoices, pagination, filters, sorts, suppliers, orders, summary, today,
         pendingCount, canApprove, canOverride, canReject, canCreate, canPay,
-        canSeeAttachment, context } = usePage<PageProps<Props>>().props;
+        canSeeAttachment, context, saudPurchases } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // وروابطُ الملفّات تحمل نشاطَ هذه الصفحة — انظر `TenantExportGuard`
     const tenant = useTenantLink();
@@ -120,6 +122,13 @@ export default function SupplierInvoices() {
     });
 
     const payForm = useForm({ amount: '', paid_at: today, from: 'cash' });
+
+    // ولمتجر سعود: أيُّ بنكٍ يُخصم منه، وأيُسدَّد عند الاعتماد أم يبقى آجلًا
+    const firstBank = saudPurchases?.banks[0]?.value ?? '';
+    // وفارغُه = البنكُ المحفوظ على السند عند اعتماده، أو الرئيسيّ — يختاره الخادم (`SaudPurchases::pay`)
+    const [payBank, setPayBank] = useState('');
+    const [saudApproval, setSaudApproval] = useState({ pay_now: false, pay_from: 'bank', bank_account_id: firstBank });
+    const bankOptions = (saudPurchases?.banks ?? []).map((b) => ({ value: b.value, label: b.label }));
 
     // الإجمالي يُحسب أمام العين: الفرق بين ما يُكتب وما يُحفظ يُكتشف بعد الحفظ
     const total = useMemo(
@@ -269,6 +278,7 @@ export default function SupplierInvoices() {
                     onPay={() => {
                         payForm.clearErrors();
                         payForm.setData({ amount: String(i.outstanding), paid_at: today, from: 'cash' });
+                        setPayBank('');
                         setPaying(i);
                     }}
                     onCancel={() => {
@@ -527,6 +537,9 @@ export default function SupplierInvoices() {
                         onSubmit={(e) => {
                             e.preventDefault();
                             if (!paying) return;
+                            if (saudPurchases) {
+                                payForm.transform((d) => ({ ...d, bank_account_id: d.from === 'bank' && payBank !== '' ? payBank : null }));
+                            }
                             payForm.post(route('admin.purchases.invoices.pay', paying.id), {
                                 preserveScroll: true,
                                 onSuccess: () => setPaying(null),
@@ -580,6 +593,17 @@ export default function SupplierInvoices() {
                                 />
                             </Field>
                         </div>
+
+                        {saudPurchases && payForm.data.from === 'bank' && (
+                            <Field label="الحساب البنكي" required error={(payForm.errors as Record<string, string>).bank_account_id}>
+                                <Select
+                                    value={payBank}
+                                    onChange={(e) => setPayBank(e.target.value)}
+                                    placeholder="بنك السند أو الرئيسي"
+                                    options={bankOptions}
+                                />
+                            </Field>
+                        )}
 
                         <div className="flex justify-end gap-2 pt-2">
                             <Button type="button" variant="ghost" onClick={() => setPaying(null)}>
@@ -669,6 +693,49 @@ export default function SupplierInvoices() {
                                 )
                             )}
 
+                            {/* ولمتجر سعود: يُسدَّد عند الاعتماد من بنكٍ يُختار، أو يبقى آجلًا بلا خصم */}
+                            {saudPurchases && canApprove && (
+                                <div className="space-y-3 rounded-[12px] border border-[var(--ui-border,#e8e8e8)] p-3">
+                                    <label className="flex items-center gap-2 text-[13px]">
+                                        <input
+                                            type="checkbox"
+                                            checked={saudApproval.pay_now}
+                                            onChange={(e) => setSaudApproval({ ...saudApproval, pay_now: e.target.checked })}
+                                        />
+                                        <span>{t('دُفع الآن')}</span>
+                                    </label>
+                                    {!saudApproval.pay_now && (
+                                        <p className="text-[12px] text-[#92400e]">
+                                            {t('آجل: يبقى مستحقًّا ولا يُخصم من أيّ حسابٍ حتّى يُسدَّد.')}
+                                        </p>
+                                    )}
+                                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                        {saudApproval.pay_now && (
+                                            <Field label="دُفع من">
+                                                <Select
+                                                    value={saudApproval.pay_from}
+                                                    onChange={(e) => setSaudApproval({ ...saudApproval, pay_from: e.target.value })}
+                                                    options={[
+                                                        { value: 'bank', label: 'البنك' },
+                                                        { value: 'cash', label: 'الصندوق' },
+                                                    ]}
+                                                />
+                                            </Field>
+                                        )}
+                                        {(saudApproval.pay_from === 'bank' || !saudApproval.pay_now) && (
+                                            <Field label="الحساب البنكي">
+                                                <Select
+                                                    value={saudApproval.bank_account_id}
+                                                    onChange={(e) => setSaudApproval({ ...saudApproval, bank_account_id: e.target.value })}
+                                                    placeholder={saudApproval.pay_now ? undefined : 'يُحدَّد عند السداد'}
+                                                    options={bankOptions}
+                                                />
+                                            </Field>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+
                             {canReject && (
                                 <Field label="سبب الرفض" hint="يُكتب إن رفضتَ السند" error={decide.errors.reason}>
                                     <Input
@@ -713,7 +780,11 @@ export default function SupplierInvoices() {
                                 <Button
                                     disabled={decide.processing || (deciding.match_status === BLOCKED && !canOverride)}
                                     onClick={() => {
-                                        decide.transform((d) => ({ override_reason: d.override_reason }));
+                                        decide.transform((d) => ({
+                                            override_reason: d.override_reason,
+                                            // ولمتجر سعود وحده: البنكُ والسدادُ عند الاعتماد
+                                            ...(saudPurchases ? saudApproval : {}),
+                                        }));
                                         decide.post(route('admin.purchases.invoices.approve', deciding.id), {
                                             preserveScroll: true,
                                             onSuccess: () => setDeciding(null),

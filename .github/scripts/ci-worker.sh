@@ -27,10 +27,16 @@ run() {  # run <filter-or-empty> files...
   fi
 }
 
-plain=()
+plain=() trunc=()
 while IFS=$'\t' read -r file filter; do
   [ -n "$file" ] || continue
-  if [ -z "${filter:-}" ]; then plain+=("$file"); else run "$filter" "$file"; fi
+  if [ -n "${filter:-}" ]; then run "$filter" "$file"
+  # Files using DatabaseTruncation empty every table and (on PostgreSQL) restart the id counters, so any
+  # test after them in the same database sees ids from 1 and a fresh heap. The old whole-suite run was
+  # exposed to that by alphabet; here they run LAST in each worker so they can only disturb each other.
+  elif grep -q 'DatabaseTruncation' "$file"; then trunc+=("$file")
+  else plain+=("$file"); fi
 done < "$list"
 [ "${#plain[@]}" -eq 0 ] || run "" "${plain[@]}"
+[ "${#trunc[@]}" -eq 0 ] || run "" "${trunc[@]}"
 exit $rc

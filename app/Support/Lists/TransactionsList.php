@@ -33,7 +33,7 @@ final class TransactionsList
     public static function filtered(Request $request): Builder
     {
         $q = Transaction::where('business_id', auth()->user()->business_id ?? Demo::bid())
-            ->with('order:id,status,number');
+            ->with('order:id,status,number', 'customerPayment:id,cancelled_at');
 
         // والمعامل من المحرّك لا مكتوبًا بيدٍ: `like` تفرّق في PostgreSQL وحدها
         if ($s = Search::term($request)) {

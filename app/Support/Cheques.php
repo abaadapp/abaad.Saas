@@ -205,7 +205,7 @@ final class Cheques
 
             $leaf = Bank::leaf((int) $payment->business_id, $account) ?? 'bank';
 
-            Ledger::post(
+            $entry = Ledger::post(
                 (int) $payment->business_id,
                 __('تحصيل شيك ').$payment->number,
                 [
@@ -224,6 +224,9 @@ final class Cheques
                 'cheque_settled_at' => $date,
                 'bank_account_id' => $account,
             ])->save();
+
+            // وصرفُه دخلٌ في «الحركة المالية» يومَ الصرف وبحسابه البنكيّ — مشيرًا إلى قيد الصرف
+            CollectionRows::record($fresh->fresh(), $entry, $date);
 
             // وشيكٌ صُرف مالٌ قُبض: فاتورتُه قد يكون اكتمل تحصيلُها به
             BoutiqueInvoiceDues::syncPayment($fresh);

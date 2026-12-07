@@ -44,6 +44,8 @@ interface Props {
         margin: number | null;
         branch_expenses: number;
         unallocated: number;
+        unallocated_general: number;
+        unallocated_ledger: number;
         stock_quantity: number;
         stock_value: number;
         in_transit_quantity: number;
@@ -180,6 +182,17 @@ export default function ReportsBranches() {
                     </TableBody>
                 </Table>
             </Card>
+
+            <dl className="mt-3 divide-y divide-[#f3f4f6] rounded-lg border border-[#e5e7eb] bg-white px-3 text-[13px]" data-testid="branches-unallocated-split">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2" data-testid="branches-unallocated-general">
+                    <dt className="text-[#374151]">{t('مصروفات عامة غير موزّعة (على مستوى المتجر)')}</dt>
+                    <dd className="tabular-nums text-[#b91c1c]">{m(summary.unallocated_general)}</dd>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2" data-testid="branches-unallocated-ledger">
+                    <dt className="text-[#374151]">{t('تسويات الدفتر غير المنسوبة لفرع (رواتب، إهلاك)')}</dt>
+                    <dd className="tabular-nums text-[#b91c1c]">{m(summary.unallocated_ledger)}</dd>
+                </div>
+            </dl>
 
             <p className="mt-3 text-[12px] text-[#6b7280]">
                 {t('صافي ربح النشاط = مجموع صافي أرباح الفروع + مجمل ربح ما لم يُنسب إلى فرع − المصروفات العامة غير الموزعة. المخزون قيد النقل ليس في أي فرع حتى يُستلم.')}

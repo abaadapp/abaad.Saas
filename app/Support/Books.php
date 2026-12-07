@@ -902,6 +902,8 @@ class Books
         Transaction::WEB_SALE => 'مبيعات الموقع الإلكتروني',
         // ما بقي على فاتورةٍ مدفوعة ثمّ حُصِّل — من تفاصيل الطلب (`OrderCorrection::collectBalance`)
         Transaction::ORDER_BALANCE => 'تحصيل متبقّي فاتورة',
+        // تحصيلُ فاتورةِ عميلٍ لا طلبَ وراءها — يومَ القبض (`CollectionRows`)
+        Transaction::CUSTOMER_COLLECTION => 'تحصيل فاتورة عميل',
         // وما نقص منها فرُدّ للعميل بيد الموظّف — لا استردادَ آليًّا
         Transaction::ORDER_REFUND => 'ردّ فرق فاتورة',
         // ومالُ البوتيكات — من مستنداتها (`BoutiqueMovements::cash`)

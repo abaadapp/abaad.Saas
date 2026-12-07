@@ -67,6 +67,14 @@ class Transaction extends Model
 
     public const BOUTIQUE_KINDS = [self::BOUTIQUE_SHEET, self::BOUTIQUE_PIECES, self::BOUTIQUE_REFUND, self::BOUTIQUE_CLAIM, self::BOUTIQUE_HELD];
 
+    /**
+     * تحصيلُ فاتورةِ عميلٍ لا طلبَ وراءها — دخلٌ يومَ القبض لا يومَ الإصدار.
+     *
+     * والفاتورةُ التي تغطّي طلبًا لا تُكتب لها حركةٌ هنا: دخلُها في صفّ بيعتها
+     * (`Transaction::SALE`) منذ يومها. انظر `CollectionRows`.
+     */
+    public const CUSTOMER_COLLECTION = 'customer_collection';
+
     /** ما سُوّي على فاتورةٍ بعد بيعتها — لا يُكتب فوقه صفُّ البيعة */
     public const SETTLEMENT_KINDS = [self::ORDER_BALANCE, self::ORDER_REFUND];
 
@@ -75,6 +83,9 @@ class Transaction extends Model
 
     /** الطلب الذي ولّد هذه الحركة — إن كانت بيعة */
     public function order(): BelongsTo { return $this->belongsTo(Order::class); }
+
+    /** التحصيل الذي ولّد هذه الحركة — إن كانت تحصيلَ فاتورة عميل */
+    public function customerPayment(): BelongsTo { return $this->belongsTo(CustomerPayment::class); }
 
     /**
      * المبيعات وحدها — لا كلُّ ما دخل، ولا ما أُلغي منها.
@@ -99,12 +110,19 @@ class Transaction extends Model
      */
     public function scopeNotCancelled($query)
     {
-        return $query->whereDoesntHave('order', fn ($q) => $q->where('status', Order::CANCELLED));
+        return $query
+            ->whereDoesntHave('order', fn ($q) => $q->where('status', Order::CANCELLED))
+            // وتحصيلٌ أُلغي يخرج دخلُه من المجموع ويبقى صفُّه في السجلّ
+            ->whereDoesntHave('customerPayment', fn ($q) => $q->whereNotNull('cancelled_at'));
     }
 
     /** هل أُلغيت فاتورتها؟ — تُوسم في الشاشة ولا تُحذف */
     public function isCancelled(): bool
     {
+        if ($this->customer_payment_id !== null && $this->customerPayment?->cancelled_at !== null) {
+            return true;
+        }
+
         return $this->order_id !== null && $this->order?->status === Order::CANCELLED;
     }
 

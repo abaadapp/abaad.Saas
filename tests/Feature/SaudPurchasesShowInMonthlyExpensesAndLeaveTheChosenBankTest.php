@@ -170,6 +170,20 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
         $this->assertEquals(['count' => 1, 'total' => 300.0, 'paid' => 300.0, 'outstanding' => 0.0], $p['totals']);
     }
 
+    public function test_approve_now_on_writing_pays_from_the_chosen_bank_in_the_same_step(): void
+    {
+        $this->post(route('admin.purchases.invoices.store'), [
+            'supplier_id' => $this->supplier->id, 'supplier_ref' => 'S-NOW',
+            'issued_at' => now()->toDateString(), 'subtotal' => 80, 'tax' => 0,
+            'approve_now' => 1, 'pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id,
+        ])->assertSessionHasNoErrors();
+
+        $invoice = SupplierInvoice::where('supplier_ref', 'S-NOW')->firstOrFail();
+        $this->assertSame('مدفوع', $invoice->status);
+        $this->assertSame(920.0, $this->balance($this->second));
+        $this->assertSame(1, $this->paymentEntries($invoice)->count());
+    }
+
     public function test_approving_twice_or_paying_in_full_twice_moves_the_money_once(): void
     {
         $invoice = $this->invoice();

@@ -88,7 +88,7 @@ final class OrdersList
             // والاسمُ كما كُتب، كما يقرؤه كلُّ قارئٍ آخر: صفحةُ الطلب والورقة
             // والتصدير — بأيّ لغةٍ كانت الواجهة (Customers::asEntered)
             'customer' => Demo::customerLabel($o->customer_name),
-            'employee' => $o->employee_name ?? '—',
+            'employee' => $o->sellerForViewer() ?? '—',
             /*
              * ومن أكّده — غيرُ من أنشأه. `employee_name` يقول البابَ («الموقع
              * الإلكتروني» أو الكاشير) ولا يُكتب فوقه؛ والمؤكِّدُ من `confirmed_*`.

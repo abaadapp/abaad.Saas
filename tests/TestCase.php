@@ -40,6 +40,39 @@ abstract class TestCase extends BaseTestCase
         config(['storefront.subdomain_businesses' => []]);
 
         /*
+         * ‏‏وميزاتُ RIBBON المربوطةُ بمعرّفٍ حرفيّ (5) لا تُشعَل لمتجرٍ لأنّ رقمَه صادف 5.
+         *
+         * في PostgreSQL لا يعود عدّادُ المعرّفات إلى الصفر بين اختبارين، وفي ملفٍّ يجري وحده على قاعدةٍ
+         * جديدة يصير خامسُ متجرٍ يُنشأ «RIBBON» — فينقلب سلوكُ متجرٍ لا شأنَ له بالميزة (الإنجليزيّةُ
+         * وحدها في الدفع، وحجبُ ما نفد…). والاختبارُ الذي يحتاج ميزةً يضبط قائمتَها بمعرّف المتجر الذي
+         * زرعه هو، ولا يعتمد على ما يصادفه عدّادُ القاعدة.
+         */
+        foreach ([
+            'storefront.ribbon_catalog_editor_businesses',
+            'storefront.ribbon_curated_new_arrivals_businesses',
+            'storefront.ribbon_shelf_order_businesses',
+            'storefront.ribbon_picks_businesses',
+            'storefront.ribbon_free_gift_card_message_businesses',
+            'storefront.ribbon_gift_card_product_businesses',
+            'storefront.ribbon_english_checkout_businesses',
+            'storefront.ribbon_product_page_without_delivery_note_businesses',
+            'storefront.ribbon_floating_whatsapp_businesses',
+            'storefront.website_sold_out_businesses',
+            'storefront.ribbon_product_upsells',
+            'whatsapp.ribbon_businesses',
+            'whatsapp.conversations_businesses',
+            'whatsapp.inbox_businesses',
+            // ‏‏ومتغيّرا البيئة الافتراضيّان '5': الطلباتُ الآليّة وإشعاراتُ مهامّ الفواتير
+            'whatsapp.guided_orders_businesses',
+            'whatsapp.invoice_task_notices_businesses',
+        ] as $list) {
+            config([$list => []]);
+        }
+
+        // ‏‏وبوّابةُ عملاء RIBBON تُسمّي متجرَها بمعرّفٍ حرفيّ كذلك — فلا متجرَ لها حتى يسمّيه اختبارُها
+        config(['storefront.ribbon_customer_portal.business' => null]);
+
+        /*
          * ‏‏وصلةُ واتساب يكتبها اختبارٌ بيده وصلةٌ قائمةٌ قبل قفل الفوترة — ما لم يقل غير ذلك.
          *
          * القفلُ يشمل كلَّ وصلةٍ تُكتب بعده (`WhatsAppBillingLock`)، وأبوابُ الربط تكتب العمودَ صراحةً. والاختباراتُ

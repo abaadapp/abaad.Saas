@@ -190,6 +190,13 @@ class PageController extends Controller
              */
             'customersScope' => Demo::bid(),
             /*
+             * ‏تذكرةُ من يقف على الصندوق الآن — تحملها كلُّ بيعةٍ يُتمّها، فإن
+             * وصلت من الطابور بعد انقطاع كُتبت باسمه لا باسم من أرسلها (`TillTicket`).
+             * ومن يرى هذه الشاشة: بيعاتُ غيره على الجهاز يرى عددَها لا تفاصيلَها،
+             * إلّا صاحبُ النشاط.
+             */
+            'till' => self::tillProps(),
+            /*
              * ‏‏ومتجرُ كميّاتها وفرعُها — يُعيده الصندوقُ مع سؤاله عن المخزون، فإن
              * بُدّل الفرعُ أو المتجر في تبويبٍ آخر قيل له ولم تُعرض عليه كميّاتُ غيره
              * (`PosController::stockFeed`). ولا يُقرأ به شيء: الجلسةُ هي ما يُقرأ.
@@ -230,6 +237,33 @@ class PageController extends Controller
                 'cardMax' => FlowerOrder::CARD_MAX,
             ],
         ]);
+    }
+
+    /**
+     * ‏التذكرةُ ومن يرى الشاشة — للصفحة ولتجديدها كلّ عشر دقائق (`pos.till-ticket`).
+     *
+     * @return array{ticket: ?string, viewer: array{user: ?int, cashier: ?int, seesOthers: bool}}
+     */
+    public static function tillProps(): array
+    {
+        $user = auth()->user();
+
+        return [
+            'ticket' => \App\Support\TillTicket::issue(),
+            'viewer' => [
+                'user' => $user?->id,
+                'cashier' => PosCashier::current()?->id,
+                // ‏صاحبُ النشاط وحده يرى تفاصيلَ بيعات غيره المعلّقة — ولا فعلَ جديدًا يُمنح بغير نظام الصلاحيّات
+                'seesOthers' => \App\Support\Permissions::isOwner($user),
+            ],
+        ];
+    }
+
+    /** ‏تذكرةٌ جديدة لمن يقف الآن — تُطلب كلَّ عشر دقائق ما دام الصندوقُ متّصلًا */
+    public function tillTicket()
+    {
+        return response()->json(self::tillProps(), 200, [], JSON_UNESCAPED_SLASHES)
+            ->header('Cache-Control', 'no-store, private');
     }
 
     /**

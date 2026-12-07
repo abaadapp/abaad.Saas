@@ -8,8 +8,7 @@ use App\Models\FixedAsset;
 use App\Models\JournalEntry;
 use App\Models\User;
 use App\Support\Ledger;
-use Illuminate\Foundation\Testing\DatabaseTruncation;
-use Illuminate\Support\Facades\Artisan;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -19,26 +18,16 @@ use Tests\TestCase;
  * كانت `dispose` تقرأ الأصلَ وتفحص «نشط» قبل المعاملة وبلا قفل، فطلبان معًا
  * يمرّان كلاهما ويرحّلان قيدَ الاستبعاد مرّتين.
  *
- * ما يُثبته SQLite هنا: النتيجةُ الصحيحة (قيدٌ واحد، متوازن، الأصلُ مستبعدٌ مرّة)
- * والعزلُ بين المتاجر. وما لا يُثبته: السباقُ نفسُه — لا صفوفَ تُقفل في SQLite
- * ولا معاملتين مفتوحتين معًا. فهو في اختبار PostgreSQL أدناه (يُتخطّى محليًّا ويجري في CI).
+ * ما يُثبته هذا الملف: النتيجةُ الصحيحة (قيدٌ واحد، متوازن، الأصلُ مستبعدٌ مرّة)
+ * والعزلُ بين المتاجر. السباقُ نفسُه في `ADisposedAssetRaceOnPostgresTest` (PostgreSQL وحدها).
  */
 class ADisposedAssetIsDisposedOnceTest extends TestCase
 {
-    use DatabaseTruncation;
+    use RefreshDatabase;
 
     private Business $business;
 
     private User $owner;
-
-    protected function tearDown(): void
-    {
-        if (DB::connection()->getDriverName() === 'pgsql') {
-            Artisan::call('migrate:fresh', ['--force' => true]);
-        }
-
-        parent::tearDown();
-    }
 
     protected function setUp(): void
     {
@@ -146,87 +135,5 @@ class ADisposedAssetIsDisposedOnceTest extends TestCase
         $this->assertSame('نشط', $other->fresh()->status, 'استبعادُ أصلي مسّ أصلَ متجرٍ آخر');
         $this->assertSame(0, $this->disposals($otherShop->id));
         $this->assertSame(1, $this->disposals($this->business->id));
-    }
-
-    /**
-     * السباقُ الحقيقيّ — PostgreSQL وحدها. طلبان من عمليّتين، كلٌّ تتمهّل داخل
-     * المعاملة بعد القفل لتتقاطعا: يجب أن يُرحَّل قيدٌ واحد.
-     */
-    public function test_two_disposals_at_once_post_one_entry_on_postgres(): void
-    {
-        if (DB::connection()->getDriverName() !== 'pgsql') {
-            $this->markTestSkipped('يُثبَت على PostgreSQL وحدها — SQLite لا تُبقي معاملتين مفتوحتين معًا');
-        }
-
-        $asset = $this->asset();
-        $body = <<<'PHP'
-// تتمهّل كلُّ يدٍ عند كتابة القيد (بعد أخذ القفل) فتقعان معًا
-App\Models\JournalEntry::creating(function () { usleep(800000); });
-auth()->setUser(App\Models\User::findOrFail($ids['owner']));
-try {
-    app(App\Http\Controllers\Admin\Finance\FixedAssetController::class)->dispose(
-        Illuminate\Http\Request::create('/x', 'POST', ['disposed_at' => date('Y-m-d'), 'amount' => 0]), $ids['asset']);
-    echo 'ok';
-} catch (Throwable $e) {
-    echo 'err:'.get_class($e).':'.$e->getMessage();
-}
-PHP;
-
-        $outs = $this->race($body, 2, ['owner' => $this->owner->id, 'asset' => $asset->id]);
-
-        $this->assertSame(['ok', 'ok'], $outs, implode(' | ', $outs));
-        $this->assertSame(1, $this->disposals($this->business->id), 'الطلبان المتزامنان رحّلا قيدَين');
-        $this->assertSame('مستبعد', $asset->fresh()->status);
-        $this->assertSame(0.0, Ledger::account($this->business->id, 'fixed_assets')->balance());
-        $this->balanced($this->business->id);
-    }
-
-    /** @return list<string> */
-    private function race(string $body, int $hands, array $ids): array
-    {
-        $c = DB::connection()->getConfig();
-        $env = [
-            'PATH' => getenv('PATH'), 'HOME' => sys_get_temp_dir(),
-            'APP_ENV' => 'testing', 'APP_KEY' => (string) config('app.key'), 'APP_DEBUG' => 'false',
-            'DB_CONNECTION' => 'pgsql', 'DB_HOST' => (string) $c['host'], 'DB_PORT' => (string) ($c['port'] ?? 5432),
-            'DB_DATABASE' => (string) $c['database'], 'DB_USERNAME' => (string) $c['username'], 'DB_PASSWORD' => (string) ($c['password'] ?? ''),
-            'CACHE_STORE' => 'array', 'QUEUE_CONNECTION' => 'sync', 'MAIL_MAILER' => 'array', 'SESSION_DRIVER' => 'array',
-            'BROADCAST_CONNECTION' => 'null', 'LOG_CHANNEL' => 'null',
-        ];
-
-        $at = microtime(true) + 2.0;
-        $runs = [];
-        foreach (range(1, $hands) as $_) {
-            $script = tempnam(sys_get_temp_dir(), 'dispose');
-            file_put_contents($script, <<<PHP
-<?php
-[\$self, \$root, \$at, \$ids] = \$argv;
-\$ids = json_decode(\$ids, true);
-require \$root.'/vendor/autoload.php';
-\$app = require \$root.'/bootstrap/app.php';
-\$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();
-app()->setLocale('ar');
-while (microtime(true) < (float) \$at) { usleep(200); }
-{$body}
-PHP);
-            $proc = proc_open([PHP_BINARY, $script, base_path(), (string) $at, json_encode($ids)],
-                [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, base_path(), $env);
-            $this->assertIsResource($proc);
-            $runs[] = [$proc, $pipes, $script];
-        }
-
-        $outs = [];
-        foreach ($runs as [$proc, $pipes, $script]) {
-            $out = trim(stream_get_contents($pipes[1]).stream_get_contents($pipes[2]));
-            fclose($pipes[1]);
-            fclose($pipes[2]);
-            $code = proc_close($proc);
-            @unlink($script);
-            $this->assertSame(0, $code, 'سقطت عمليّة: '.$out);
-            $outs[] = $out;
-        }
-        sort($outs);
-
-        return $outs;
     }
 }

@@ -328,7 +328,7 @@ class ABoutiqueReturnMatrixLinesNoteDoorTest extends TestCase
             '2160' => [90.0, 45.0], 'sales_returns' => [0.0, 50.0], 'receivable' => [0.0, -50.0],
             'entries' => [$before['entries'], $before['entries'] + 2], 'journal_lines' => [$before['journal_lines'], $before['journal_lines'] + 4],
             'notes' => [0, 1], 'invoice_returns' => [0, 1],
-            'invoice_lines' => [$before['invoice_lines'], [['returned_quantity' => 1, 'returned_net' => 45, 'voided_at' => null, 'boutique_settlement_id' => null]]],
+            'invoice_lines' => [$before['invoice_lines'], [['returned_quantity' => 1.0, 'returned_net' => 45.0, 'voided_at' => null, 'boutique_settlement_id' => null]]],
             'statement' => [['qty' => 2.0, 'gross' => 100.0, 'commission' => 10.0, 'net' => 90.0, 'lines' => 1], ['qty' => 1.0, 'gross' => 50.0, 'commission' => 5.0, 'net' => 45.0, 'lines' => 1]],
         ];
         $moved = $this->moved($before, $once);

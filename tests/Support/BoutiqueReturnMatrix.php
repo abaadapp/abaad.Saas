@@ -146,7 +146,9 @@ trait BoutiqueReturnMatrix
             'boutique_returns' => BoutiqueReturn::where('business_id', $this->shop->id)->count(),
             'nettings' => BoutiqueReturnNetting::where('business_id', $this->shop->id)->count(),
             'invoice_returns' => BoutiqueInvoiceReturn::where('business_id', $this->shop->id)->count(),
-            'invoice_lines' => BoutiqueInvoiceLine::where('business_id', $this->shop->id)->orderBy('id')->get(['returned_quantity', 'returned_net', 'voided_at', 'boutique_settlement_id'])->toArray(),
+            'invoice_lines' => BoutiqueInvoiceLine::where('business_id', $this->shop->id)->orderBy('id')->get(['returned_quantity', 'returned_net', 'voided_at', 'boutique_settlement_id'])
+                // PostgreSQL يُرجع الأعمدة العشرية نصًّا ('1.000') وSQLite رقمًا: نوحّدها عددًا عشريًّا
+                ->map(fn ($l) => ['returned_quantity' => (float) $l->returned_quantity, 'returned_net' => (float) $l->returned_net] + $l->only(['voided_at', 'boutique_settlement_id']))->all(),
             'expenses' => Expense::where('business_id', $this->shop->id)->count(),
             // ما يُدفع فعلًا لكلّ ورقة بعد ما خُفّض عنها، ومرتجعاتُ ما بعد الورقة: [حالة، مبلغ، شرط]
             'payable' => BoutiqueSettlement::where('business_id', $this->shop->id)->orderBy('id')->get()->map(fn ($s) => BoutiqueReturns::payable(Expense::findOrFail($s->expense_id)))->all(),
@@ -175,7 +177,7 @@ trait BoutiqueReturnMatrix
             // الحيُّ وحده: ما عُكس وعاكسُه زوجٌ مشروع (تصحيحُ فاتورةٍ يعكس قيدَها ويكتب بديلًا)، والمكرَّرُ هو حيّان لمصدرٍ واحد
             ->whereNull('reversed_at')->whereNull('reverses_id')
             ->select('source', 'sourceable_type', 'sourceable_id', DB::raw('COUNT(*) as n'))
-            ->groupBy('source', 'sourceable_type', 'sourceable_id')->having('n', '>', 1)->get();
+            ->groupBy('source', 'sourceable_type', 'sourceable_id')->havingRaw('COUNT(*) > 1')->get();
         $this->assertCount(0, $dupes, 'قيدٌ مكرَّر '.$when.': '.$dupes->toJson());
     }
 

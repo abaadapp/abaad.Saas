@@ -222,7 +222,7 @@ class ABoutiqueJourneyFromGoodsToPayoutKeepsEveryBooksTest extends TestCase
         // لا قيدَ مشتركًا مرّتين، ولا ورقةَ بلا قيدها الواحد
         $dupes = JournalEntry::where('business_id', $this->shop->id)->whereNotNull('sourceable_id')
             ->select('source', 'sourceable_type', 'sourceable_id', DB::raw('COUNT(*) as n'))
-            ->groupBy('source', 'sourceable_type', 'sourceable_id')->having('n', '>', 1)->get();
+            ->groupBy('source', 'sourceable_type', 'sourceable_id')->havingRaw('COUNT(*) > 1')->get();
         $this->assertCount(0, $dupes, 'قيدٌ مشتركٌ مرّتين: '.$dupes->toJson());
         $this->assertSame(1, JournalEntry::where('business_id', $this->shop->id)->where('source', Boutiques::ACCRUAL)->count());
         $this->assertTrue(Receivables::reconcile($this->shop->id)['balanced']);

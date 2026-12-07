@@ -1,4 +1,4 @@
-@extends('portal.ribbon.layout')
+@extends($inSite ? 'portal.ribbon.site' : 'portal.ribbon.layout')
 
 @section('style')
     .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 14px; } .bar .acts { display: flex; flex-wrap: wrap; gap: 8px; }

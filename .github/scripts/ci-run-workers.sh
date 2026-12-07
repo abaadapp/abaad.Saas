@@ -36,6 +36,7 @@ pids=() ks=()
 for k in $(seq 0 $((workers - 1))); do
   list=$out/w$k.txt
   [ -s "$list" ] || { echo "worker $k: empty list, skipped"; continue; }
+  list=$(cd "$(dirname "$list")" && pwd)/$(basename "$list")
   if [ "$k" -eq 0 ]; then
     dir=$root
   else
@@ -47,7 +48,7 @@ for k in $(seq 0 $((workers - 1))); do
     cd "$dir" || exit 97
     export TMPDIR=$work/tmp$k
     [ "$engine" = pgsql ] && export DB_DATABASE=testing_w$k
-    exec php artisan test --no-ansi --log-junit="$out/junit-$k.xml" $(cat "$list")
+    exec bash "$root/.github/scripts/ci-worker.sh" "$list" "$out/junit-$k"
   ) > "$out/w$k.log" 2>&1 &
   pids+=($!); ks+=("$k")
   echo "worker $k started: $(wc -l < "$list") files"
@@ -70,6 +71,8 @@ for i in "${!pids[@]}"; do
   echo "::endgroup::"
 done
 
+# a heavy file cut into method chunks: its chunks must list exactly what the whole file lists
+python3 .github/scripts/ci-split-check.py "$out" || fail=1
 python3 .github/scripts/ci-junit-count.py "$out" "${GITHUB_STEP_SUMMARY:-/dev/null}" || fail=1
 cp -r "$out" "$root/ci-out" 2>/dev/null || true
 exit $fail

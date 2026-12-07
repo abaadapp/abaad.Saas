@@ -5,6 +5,12 @@ Greedy bin-packing by weight (seconds per file, from .github/ci-weights.json):
 files sorted by weight desc, each goes to the currently lightest bin.
 Deterministic: every job computes the same split from the same tree + weights.
 
+A file heavier than SPLIT_OVER seconds is cut into method chunks (weights file
+`_methods`), each chunk = "file<TAB>/::(m1|m2)(?: |$)/" run as its own `--filter`
+invocation; one catch-all chunk (negative lookahead of every known method) keeps a
+method that is NOT in the weights file from being lost. ci-run-workers.sh checks that
+the chunks of a file list exactly as many tests as the file does.
+
 Usage:
   ci-split.py plan   <engine> <shards> [--weights F]      print + verify whole plan (guard)
   ci-split.py shard  <engine> <shards> <shard> <workers> <outdir>
@@ -16,6 +22,7 @@ Refresh weights: run CI with profile=true (workflow_dispatch), then
 """
 import json, os, statistics, subprocess, sys
 
+SPLIT_OVER = 45.0   # seconds; heavier files are split by method
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 WEIGHTS = os.path.join(ROOT, '.github', 'ci-weights.json')
 
@@ -27,6 +34,12 @@ def all_tests():
             if f.endswith('Test.php'):
                 out.append(os.path.relpath(os.path.join(base, f), ROOT))
     return sorted(out)
+
+
+def methods_for(engine, path=WEIGHTS):
+    if os.path.exists(path):
+        return json.load(open(path)).get('_methods', {}).get(engine, {})
+    return {}
 
 
 def weights_for(engine, files, path=WEIGHTS):
@@ -49,6 +62,27 @@ def pack(items, weights, n):
     return bins, load
 
 
+def chunk_items(engine, files, w):
+    """-> (items, weights): item = 'file' or 'file\\t/regex/'. Heavy files become method chunks."""
+    methods = methods_for(engine)
+    items, iw = [], {}
+    for f in files:
+        m = methods.get(f)
+        if w[f] <= SPLIT_OVER or not m:
+            items.append(f); iw[f] = w[f]
+            continue
+        k = max(2, int(-(-sum(m.values()) // SPLIT_OVER)))
+        bins, load = pack(list(m), m, k)
+        known = '|'.join(sorted(m))
+        for i, (b, l) in enumerate(zip(bins, load)):
+            if b:
+                it = f"{f}\t/::(?:{'|'.join(sorted(b))})(?: |$)/"
+                items.append(it); iw[it] = l
+        it = f"{f}\t/::(?!(?:{known})(?: |$))/"  # anything the weights file has never seen
+        items.append(it); iw[it] = 1.0
+    return items, iw
+
+
 def verify(parts, whole, label):
     flat = [f for p in parts for f in p]
     dup = sorted({f for f in flat if flat.count(f) > 1})
@@ -63,20 +97,21 @@ def main(a):
     cmd, engine, shards = a[0], a[1], int(a[2])
     files = all_tests()
     w = weights_for(engine, files)
-    sh, load = pack(files, w, shards)
-    verify(sh, files, f"{engine} shards")
+    items, iw = chunk_items(engine, files, w)
+    sh, load = pack(items, iw, shards)
+    verify(sh, items, f"{engine} shards")
     if cmd == 'plan':
-        print(f"{engine}: {len(files)} files in {shards} shards; load/shard (s): " + ' '.join(f"{x:.0f}" for x in load))
+        print(f"{engine}: {len(files)} files ({len(items)} items) in {shards} shards; load/shard (s): " + ' '.join(f"{x:.0f}" for x in load))
         return
     shard, workers, outdir = int(a[3]), int(a[4]), a[5]
     os.makedirs(outdir, exist_ok=True)
     mine = sh[shard]
-    wk, wl = pack(mine, w, workers)
+    wk, wl = pack(mine, iw, workers)
     verify(wk, mine, f"{engine} shard {shard} workers")
     open(f"{outdir}/shard.txt", 'w').write('\n'.join(sorted(mine)) + '\n')
     for k, lst in enumerate(wk):
         open(f"{outdir}/w{k}.txt", 'w').write('\n'.join(lst) + ('\n' if lst else ''))
-    print(f"{engine} shard {shard}/{shards}: {len(mine)} files, est {sum(w[f] for f in mine):.0f}; workers: "
+    print(f"{engine} shard {shard}/{shards}: {len(mine)} items, est {sum(iw[f] for f in mine):.0f}; workers: "
           + ', '.join(f"w{k}={len(l)}f/{wl[k]:.0f}" for k, l in enumerate(wk)))
 
 

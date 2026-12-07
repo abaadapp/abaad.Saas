@@ -7,6 +7,8 @@ use App\Models\JournalEntry;
 use App\Models\Order;
 use App\Support\Books;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * يستدرك قيود المبيعات التي لم تصل إلى دفتر الأستاذ.
@@ -75,6 +77,7 @@ class PostMissingSales extends Command
             }
 
             $bar = $this->output->createProgressBar($orders->count());
+            $refused = [];
 
             foreach ($orders as $order) {
                 try {
@@ -83,12 +86,34 @@ class PostMissingSales extends Command
                 } catch (\Throwable $e) {
                     $this->newLine();
                     $this->warn("  {$order->number}: {$e->getMessage()}");
+                    $refused[] = ['number' => (string) $order->number, 'at' => (string) $order->ordered_at, 'why' => Str::limit($e->getMessage(), 200)];
                 }
                 $bar->advance();
             }
 
             $bar->finish();
             $this->newLine();
+
+            /*
+             * ═══ وما بقي بلا قيدٍ يُقال كلَّ ليلة — لا في الطرفيّة وحدها ═══
+             *
+             * كان سببُ الإخفاق يُطبع في طرفيّةٍ لا يقرؤها أحد: الأمرُ يجري من الجدول في الواحدة
+             * والنصف. فبيعةٌ ترفضها الدفاترُ (فترةٌ أُقفلت بعدها، حسابٌ أُغلق) تبقى خارج الدفتر
+             * ولا يعلم بها أحد. فيُكتب لكلّ متجرٍ سطرٌ واحدٌ في سجلّ الخادم بمستوى «خطأ» — وهو
+             * المستوى الذي يُبقيه الإنتاج — بعددها وأقدمها وأسبابها. ولا يمسّ دفترًا ولا شاشة.
+             */
+            if ($refused !== []) {
+                $why = array_count_values(array_column($refused, 'why'));
+                arsort($why);
+
+                Log::error('finance:post-missing-sales: بيعاتٌ ما زالت بلا قيد', [
+                    'business' => (int) $business->id,
+                    'failed' => count($refused),
+                    'oldest' => min(array_column($refused, 'at')),
+                    'orders' => array_slice(array_column($refused, 'number'), 0, 10),
+                    'why' => array_slice($why, 0, 5, true),
+                ]);
+            }
         }
 
         $this->info($dry ? 'عدٌّ بلا كتابة — لم يُكتب شيء' : "رُحّلت {$totalPosted} فاتورة");

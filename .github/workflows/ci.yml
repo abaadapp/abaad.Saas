@@ -15,6 +15,11 @@ name: CI
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      profile:
+        description: 'ارفع junit كل عامل (لتحديث .github/ci-weights.json)'
+        type: boolean
+        default: false
 
 concurrency:
   # دفعة جديدة تُلغي فحص الدفعة السابقة لنفس الفرع — لا داعي لانتظار القديم
@@ -25,9 +30,20 @@ jobs:
   # ---------------------------------------------------------------------
   # الاختبارات على SQLite — سريعة، وهي محرّك التطوير الحالي
   # ---------------------------------------------------------------------
-  tests-sqlite:
-    name: الاختبارات (SQLite)
+  sqlite-shards:
     runs-on: ubuntu-latest
+
+    # ═══ أقسامٌ متوازية، وفي كلّ قسمٍ أربعةُ عمّال ═══
+    #
+    # كانت الحزمةُ كلُّها في عمليّةٍ واحدة (~٢٤ دقيقة) على جهازٍ بأربعة معالجات
+    # لا يعمل منها إلّا واحد. الآن تُوزَّع الملفّاتُ على الأقسام ثمّ على العمّال
+    # بحشوٍ جشعٍ حسب أوزانٍ مقيسة (.github/ci-weights.json)، ولكلّ عاملٍ عمليّةٌ
+    # ونسخةُ شجرةٍ ومجلّدُ TMPDIR وقاعدةٌ (:memory:) له. انظر ci-run-workers.sh.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+
     steps:
       - uses: actions/checkout@v4
 
@@ -64,22 +80,23 @@ jobs:
           npm ci
           npx vite build
 
-      # الحزمةُ كلُّها في عمليّة PHP واحدة، وسقفُها في phpunit.xml. فتُطبع
-      # مواردُ الجهاز قبلها وذروةُ ذاكرة العمليّة بعدها — ليُعرف كم بقي قبل
-      # السقف وقبل ذاكرة الجهاز، لا أن يُكتشف بسقوطٍ يُنسب لغير سببه.
       - name: موارد الجهاز
         run: |
           echo "المعالجات: $(nproc)"
           free -m
           df -h .
 
-      - name: الاختبارات
-        run: |
-          if [ -x /usr/bin/time ]; then
-            /usr/bin/time -f 'ذروة ذاكرة عمليّة الاختبارات: %M KB' php artisan test
-          else
-            php artisan test
-          fi
+      - name: الاختبارات (٤ عمّال متوازين)
+        run: bash .github/scripts/ci-run-workers.sh sqlite ${{ matrix.shard }} ${{ strategy.job-total }} 4
+
+      - name: junit العمّال
+        if: always() && (failure() || inputs.profile)
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-sqlite-${{ matrix.shard }}
+          path: ci-out
+          retention-days: 7
+          if-no-files-found: ignore
 
   # ---------------------------------------------------------------------
   # الاختبارات على PostgreSQL — محرّك الإنتاج المقصود.
@@ -88,26 +105,28 @@ jobs:
   # متزامنة. والانتقال يكسر SQL خاصًّا بـSQLite (strftime، النصوص بعلامات
   # مزدوجة) بصمت — فيُكتشف عند التاجر لا عندنا. هذه الوظيفة تمنع ذلك.
   #
-  # ═══ وثلاثةُ أقسامٍ متوازية لا عمليّةٌ واحدة ═══
+  # ═══ أقسامٌ متوازية لا عمليّةٌ واحدة ═══
   #
   # الحزمةُ كلُّها في عمليّةٍ واحدة على PostgreSQL كانت تأخذ ٣٠–٤٥ دقيقة، ثمّ
   # صارت تعلق في أواخرها: اختبارُ تصدير التقارير — ٤ ثوانٍ في أوّلها ومحلّيًّا —
   # بلغ ٧١٨ ثانية ثمّ ١٦٣٩ ثمّ تجاوز الساعة (PR #82). ما يتراكم عبر ستّة آلاف
   # اختبارٍ في عمليّةٍ واحدة وقاعدةٍ واحدة يُبطئ آخرَها، ولا يظهر في اختبارٍ وحده.
   #
-  # فتُقسَم ملفّاتُ الاختبار ثلاثةً بترتيبها (`NR % 3`)، كلُّ قسمٍ في وظيفةٍ
-  # وقاعدةٍ وعمليّةٍ له. والأقسامُ معًا هي الحزمةُ كلُّها بلا نقص — والخطوةُ
-  # تتحقّق من ذلك بعدِّ ما تقول PHPUnit إنّه فيها قبل أن تبدأ.
+  # فتُقسَم ملفّاتُ الاختبار على أقسامٍ (حشوٌ جشعٌ بأوزانٍ مقيسة، لا `NR % n`
+  # الذي أعطى قسمًا بـ١٩٦٥ ثانية وآخرَ بـ١٢٧٣)، كلُّ قسمٍ في وظيفةٍ وخادمٍ له،
+  # وفي القسم أربعةُ عمّالٍ كلٌّ بقاعدةٍ `testing_w<k>` منسوخةٍ من المهاجَرة.
+  # والأقسامُ معًا هي الحزمةُ كلُّها بلا نقص ولا تكرار — يتحقّق منه ci-split.py
+  # في كلّ وظيفةٍ، وتتحقّق وظيفةُ `suite-guard` أنّ ما يجده `find` هو كلُّ ما
+  # تقول PHPUnit إنّه في الحزمة.
   # ---------------------------------------------------------------------
-  tests-postgres:
-    name: الاختبارات (PostgreSQL ${{ matrix.shard }}/3)
+  pg-shards:
     runs-on: ubuntu-latest
 
     strategy:
       # قسمٌ يسقط لا يُلغي أخويه — يُرى ما سقط كلُّه في دفعةٍ واحدة
       fail-fast: false
       matrix:
-        shard: [0, 1, 2]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8]
 
     services:
       postgres:
@@ -195,6 +214,20 @@ jobs:
           [ "$(psql -h 127.0.0.1 -U abaad -d testing -Atc 'show autovacuum')" = "off" ] \
             || { echo "::error::لم يُطفأ autovacuum"; exit 1; }
 
+      # خادمٌ مؤقّت للاختبار وحده: لا حاجة لمتانة الكتابة (fsync وما شاكلها)
+      # فيما يُمحى بعد دقائق. لا يغيّر ما يُختبر — يُسرّع الإثباتَ فحسب.
+      - name: تخفيف المتانة في خادم الاختبار
+        env:
+          PGPASSWORD: secret
+        run: |
+          psql -h 127.0.0.1 -U abaad -d testing -v ON_ERROR_STOP=1 \
+            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
+            -c "ALTER SYSTEM SET full_page_writes = off" -c "ALTER SYSTEM SET jit = off" \
+            -c "SELECT pg_reload_conf()"
+          sleep 1
+          [ "$(psql -h 127.0.0.1 -U abaad -d testing -Atc 'show fsync')" = "off" ] \
+            || { echo "::error::لم يُطفأ fsync"; exit 1; }
+
       - name: الهجرات تعمل على PostgreSQL
         run: php artisan migrate --force
 
@@ -208,22 +241,18 @@ jobs:
           npm ci
           npx vite build
 
-      # ملفّاتُ هذا القسم — وأقسامٌ ثلاثةٌ تجمع الحزمةَ كلَّها، لا ملفًّا أقلّ
-      - name: ملفّات هذا القسم
-        run: |
-          find tests -name '*Test.php' | sort > all-tests.txt
-          awk -v s=${{ matrix.shard }} 'NR % 3 == s' all-tests.txt > shard-tests.txt
-          full=$(vendor/bin/phpunit --list-tests | grep -c '^ - ')
-          sum=0
-          for s in 0 1 2; do
-            n=$(vendor/bin/phpunit --list-tests $(awk -v s=$s 'NR % 3 == s' all-tests.txt) | grep -c '^ - ')
-            sum=$((sum + n))
-          done
-          echo "الحزمة: $full اختبارًا — الأقسام معًا: $sum"
-          [ "$full" -eq "$sum" ] || { echo "الأقسامُ لا تغطّي الحزمة كلَّها"; exit 1; }
+      # ملفّاتُ هذا القسم ثمّ عمّالُه — كلّ عاملٍ بقاعدته (انظر ci-run-workers.sh)
+      - name: الاختبارات (٤ عمّال متوازين)
+        run: bash .github/scripts/ci-run-workers.sh pgsql ${{ matrix.shard }} ${{ strategy.job-total }} 4
 
-      - name: الاختبارات
-        run: php artisan test $(cat shard-tests.txt)
+      - name: junit العمّال
+        if: always() && (failure() || inputs.profile)
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-pgsql-${{ matrix.shard }}
+          path: ci-out
+          retention-days: 7
+          if-no-files-found: ignore
 
   # ---------------------------------------------------------------------
   # الواجهة: أنواع TypeScript، وسلوكُ المكوّنات، والبناء
@@ -231,8 +260,9 @@ jobs:
   # واختباراتُ الواجهة هنا لا في وظيفتَي PHP: لا تمسّ قاعدةً ولا تحتاج
   # composer، فتشغيلُها مرّتين على محرّكين إهدارُ دقائق على كلّ دفعة.
   # ---------------------------------------------------------------------
-  frontend:
-    name: الواجهة (أنواع + اختبارات + بناء)
+  # أنواعٌ وبناءٌ في وظيفةٍ، واختباراتُ المكوّنات (vitest) في ثلاثة أقسامٍ
+  # متوازية (`--shard`) — كانت ٢٤٤ ثانية في عمليّةٍ واحدة.
+  frontend-static:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -247,13 +277,93 @@ jobs:
       - name: فحص الأنواع
         run: npx tsc --noEmit
 
+      - name: البناء
+        run: npx vite build
+
+  frontend-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
       # ما لا يُشغّله إلّا متصفّح: السهم ينقل المؤشّر، والنافذة تبقى مفتوحة،
       # وزرُّ حذفٍ لا يُرسم على سندٍ يردّه الخادم. انظر DEC-002.
       - name: اختبارات الواجهة
-        run: npm test
+        run: npx vitest run --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
-      - name: البناء
-        run: npx vite build
+  # ---------------------------------------------------------------------
+  # حارسُ التغطية: ما يجده `find` هو كلُّ ما تقول PHPUnit إنّه في الحزمة، وأقسامُ
+  # SQLite وPostgreSQL كلٌّ منها يغطّي الملفّاتِ كلَّها بلا نقصٍ ولا تكرار.
+  # (التقسيمُ يتحقّق من نفسه أيضًا داخل كلّ وظيفة — ci-split.py.)
+  # ---------------------------------------------------------------------
+  suite-guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_sqlite, mbstring, intl, bcmath, gd, zip
+          coverage: none
+
+      - run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: تغطية الأقسام للحزمة كلّها
+        run: |
+          # الأعدادُ هي أعدادُ مصفوفتَي الوظيفتين أعلاه
+          python3 .github/scripts/ci-split.py plan sqlite 3
+          python3 .github/scripts/ci-split.py plan pgsql 9
+          find tests -name '*Test.php' | sort > all-tests.txt
+          full=$(vendor/bin/phpunit --list-tests | grep -c '^ - ')
+          listed=$(vendor/bin/phpunit --list-tests $(cat all-tests.txt) | grep -c '^ - ')
+          echo "الحزمة: $full اختبارًا — ما في الملفّات المعدودة: $listed"
+          [ "$full" -gt 0 ] && [ "$full" -eq "$listed" ] || { echo "::error::الملفّات المعدودة لا تغطّي الحزمة كلَّها"; exit 1; }
+          echo "- full suite: $full tests in $(wc -l < all-tests.txt) files" >> "$GITHUB_STEP_SUMMARY"
+
+  # ---------------------------------------------------------------------
+  # وظائفُ الاسم — وجهُ البوّابة
+  #
+  # «Main Gate» يطلب وظائفَ بأسمائها الحرفيّة (REQUIRED_JOBS في
+  # main-gate-verify.sh) ويحرسها TheGateReadsSuccessFromTheRunNotFromGitHubsIndexTest
+  # بأن تطابق ما في ci.yml. فالعملُ الحقيقيُّ — الأقسامُ والعمّال أعلاه — في
+  # وظائفَ بلا `name:` (لا يعدّها الحارس)، وهذه وظائفُ خفيفةٌ تنتظرها كلَّها
+  # وتحمل الأسماءَ التي تعرفها البوّابة. لا شرطَ `if` عليها: فإن سقط قسمٌ
+  # تُتخطّى فيسقط التشغيلُ كلُّه، ولا تنجح إلّا والأقسامُ كلُّها نجحت.
+  # ---------------------------------------------------------------------
+  tests-sqlite:
+    name: الاختبارات (SQLite)
+    needs: [sqlite-shards, suite-guard]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "أقسام SQLite الثلاثة وحارس التغطية نجحت"
+
+  tests-postgres:
+    name: الاختبارات (PostgreSQL ${{ matrix.shard }}/3)
+    needs: [pg-shards, suite-guard]
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        shard: [0, 1, 2]
+    steps:
+      - run: echo "أقسام PostgreSQL التسعة وحارس التغطية نجحت"
+
+  frontend:
+    name: الواجهة (أنواع + اختبارات + بناء)
+    needs: [frontend-static, frontend-tests]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "الأنواع والبناء وأقسام vitest الثلاثة نجحت"
 
   # ---------------------------------------------------------------------
   # إثباتُ الشجرة التي اجتازت — يقرؤه «Main Gate» بعد الدمج بدل إعادة الاختبارات

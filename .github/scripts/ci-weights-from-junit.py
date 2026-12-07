@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""Build/refresh .github/ci-weights.json from junit files.
+
+  ci-weights-from-junit.py <engine> <dir-with-junit-*.xml (searched recursively)>
+Seconds per test FILE (sum of its testcases' time), merged into the engine's section.
+Run CI via workflow_dispatch with profile=true, download the `junit-*` artifacts, run this, commit.
+"""
+import glob, json, os, re, sys, collections
+import xml.etree.ElementTree as ET
+
+engine, d = sys.argv[1], sys.argv[2]
+root = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+path = os.path.join(root, '.github', 'ci-weights.json')
+acc = collections.defaultdict(float)
+for f in glob.glob(f"{d}/**/junit-*.xml", recursive=True):
+    for tc in ET.parse(f).getroot().iter('testcase'):
+        m = re.search(r'(tests/.*Test\.php)$', tc.get('file', ''))
+        if m:
+            acc[m.group(1)] += float(tc.get('time', 0))
+data = json.load(open(path)) if os.path.exists(path) else {}
+data[engine] = {k: round(v, 2) for k, v in sorted(acc.items())}
+json.dump(data, open(path, 'w'), indent=1, ensure_ascii=False, sort_keys=True)
+print(f"{engine}: {len(acc)} files, total {sum(acc.values()):.0f}s")

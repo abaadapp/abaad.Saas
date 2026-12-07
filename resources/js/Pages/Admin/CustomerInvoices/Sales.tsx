@@ -54,7 +54,18 @@ interface Props {
     period?: PeriodState;
     /** مصدرُ التبويب — `null` لـ«جميع عمليات البيع» */
     source: 'pos' | 'website' | null;
-    totals: { count: number; sales: number; collected: number; outstanding: number; cancelled: number };
+    totals: {
+        count: number;
+        sales: number;
+        collected: number;
+        outstanding: number;
+        cancelled: number;
+        /** غيرُ الملغى — أساسُ المتوسّط */
+        live_count?: number;
+        average?: number;
+        /** مبيعاتُ كلّ بابٍ وعددُها — من الاستعلام نفسِه، ومجموعُها `sales` */
+        by_source?: Record<'pos' | 'website' | 'invoice' | 'unknown', { count: number; sales: number }>;
+    };
     sellers: { value: string; label: string }[];
     paymentStates: string[];
     prepStages: Record<string, string>;
@@ -377,6 +388,27 @@ export default function CustomerInvoicesSales({
                 <StatCard stat={{ label: t('المحصّل'), value: m(totals.collected), icon: 'banknote', color: 'success' }} index={2} />
                 <StatCard stat={{ label: t('المتبقي'), value: m(totals.outstanding), icon: 'alert-triangle', color: 'warning' }} index={3} />
             </div>
+            {totals.by_source && (
+                <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="sales-source-cards">
+                    <StatCard stat={{ label: t('مبيعات نقطة البيع'), value: m(totals.by_source.pos.sales), icon: 'store', color: 'primary' }} index={4} />
+                    <StatCard stat={{ label: t('مبيعات الموقع الإلكتروني'), value: m(totals.by_source.website.sales), icon: 'shopping-cart', color: 'info' }} index={5} />
+                    <StatCard stat={{ label: t('مبيعات فواتير العملاء'), value: m(totals.by_source.invoice.sales), icon: 'file-text', color: 'secondary' }} index={6} />
+                    <StatCard stat={{ label: t('متوسط قيمة البيع'), value: m(totals.average ?? 0), icon: 'calculator', color: 'success' }} index={7} />
+                </div>
+            )}
+            {totals.by_source && (totals.by_source.unknown.sales !== 0 || totals.by_source.unknown.count > 0) && (
+                <p className="-mt-2 mb-3 text-[12px] text-[#9ca3af]" data-testid="sales-unknown-source">
+                    {t('منها :n بيعة بلا مصدر محفوظ بقيمة :v — لا تُنسب إلى الصندوق ولا الموقع.', {
+                        n: number(totals.by_source.unknown.count),
+                        v: m(totals.by_source.unknown.sales),
+                    })}
+                </p>
+            )}
+            {totals.live_count !== undefined && (
+                <p className="-mt-2 mb-3 text-[12px] text-[#9ca3af]" data-testid="sales-live-count">
+                    {t('عدد المبيعات (بلا الملغاة): :n — والمتوسط = قيمة المبيعات ÷ هذا العدد.', { n: number(totals.live_count) })}
+                </p>
+            )}
             {totals.cancelled > 0 && (
                 <p className="-mt-2 mb-3 text-[12px] text-[#9ca3af]">
                     {t('منها :n ملغاة — تُعرض ولا تدخل قيمة المبيعات.', { n: number(totals.cancelled) })}

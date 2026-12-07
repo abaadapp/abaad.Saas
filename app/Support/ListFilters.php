@@ -89,15 +89,12 @@ class ListFilters
     /** المنتجات — كما ترشّحها شاشة «المنتجات» */
     public static function products(Builder $q, Request $request): Builder
     {
-        if ($s = Search::term($request)) {
-            $like = Search::like();
-            // والباركود من البحث: من اعتاد الماسح يمرّره هنا
-            // وبالاسمين: الصنفُ يُوجَد باسمه الإنجليزيّ كما يُوجَد بالعربيّ
-            $q->where(fn ($w) => $w->where('name', $like, "%{$s}%")
-                ->orWhere('name_en', $like, "%{$s}%")
-                ->orWhere('sku', $like, "%{$s}%")
-                ->orWhere('barcode', $like, "%{$s}%"));
-        }
+        /*
+         * بالاسمين والرمز والباركود — بقاعدة البحث الواحدة (`Search::match`):
+         * كلُّ كلمةٍ في أحدها، بلا حالةِ أحرفٍ ولا تشكيلٍ ولا همزة، أيًّا كانت
+         * لغةُ الشاشة. والباركودُ هنا لأنّ من اعتاد الماسح يمرّره في البحث.
+         */
+        Search::match($q, ['name', 'name_en', 'sku', 'barcode'], Search::term($request));
 
         if ($c = $request->query('category')) {
             $q->whereHas('category', fn ($w) => $w->where('name', $c));

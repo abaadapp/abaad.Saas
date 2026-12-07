@@ -5,6 +5,7 @@ import { loyaltyCap, loyaltyPercentOf, loyaltyQuote, loyaltyWorth, phpRound, typ
 import { phoneRefusal } from '@/lib/customer-phone';
 import { tillTax } from '@/lib/vat-lines';
 import { useTranslate } from '@/lib/i18n';
+import { haystack, hasWords, phoneDigits, phoneNeedle, words } from '@/lib/search';
 import { freshCustomer, loadCache, syncCustomers, toPosCustomer } from '@/lib/till-customers';
 import { classify, dependsOn, due, entryDelay, fresh, keysOf, MAX_AUTO_ATTEMPTS, pauseDelay, withQueueLock, type OutboxEntry } from '@/lib/outbox';
 import type { SalePortal } from '@/lib/ribbon-portal';
@@ -976,20 +977,22 @@ export function usePosCart({ products, customers: initialCustomers, customersSco
     );
     const hasStockWarning = useMemo(() => items.some(overStock), [items, overStock]);
 
+    /*
+     * بقاعدة البحث الواحدة (`lib/search`) — والنصُّ لكلّ عميلٍ يُحسب مرّةً لا مع كلّ حرف.
+     *
+     * الاسمان (واللاتينيُّ المحفوظ قبلُ — لم يعد يُعرض، لكنّه ما زال يُبحث به)،
+     * كلُّ كلمةٍ في أحدهما بلا همزةٍ ولا حالة أحرف. والهاتفُ بأرقامه: كان يُطابَق
+     * كما خُزّن، فلا تجد «91234567» من حُفظ بـ«+968 9123 4567» — والآن قاعدةُ
+     * نافذة الفاتورة نفسُها (`phoneNeedle`).
+     */
+    const customerHay = useMemo(() => customers.map((c) => ({ hay: haystack(c.label, c.name, c.name_en), phone: phoneDigits(c.phone) })), [customers]);
     const filteredCustomers = useMemo(() => {
-        const q = customerSearch.trim().toLowerCase();
-        const list = q
-            ? customers.filter(
-                  (c) =>
-                      (c.label || '').toLowerCase().includes(q) ||
-                      (c.name || '').toLowerCase().includes(q) ||
-                      // والاسمُ اللاتينيّ المحفوظ قبلُ — لم يعد يُعرض، لكنّه ما زال يُبحث به
-                      (c.name_en || '').toLowerCase().includes(q) ||
-                      (c.phone || '').toLowerCase().includes(q),
-              )
-            : customers;
-        return list.slice(0, 50);
-    }, [customers, customerSearch]);
+        const ws = words(customerSearch);
+        if (ws.length === 0) return customers.slice(0, 50);
+        const digits = phoneNeedle(customerSearch);
+
+        return customers.filter((_, i) => hasWords(customerHay[i].hay, ws) || (digits !== null && customerHay[i].phone.includes(digits))).slice(0, 50);
+    }, [customers, customerHay, customerSearch]);
 
     /* --------------------------- تعديل السلة --------------------------- */
 
@@ -1115,14 +1118,14 @@ export function usePosCart({ products, customers: initialCustomers, customersSco
                         (x.sku && String(x.sku).toLowerCase() === c.toLowerCase())),
             );
             if (!p) {
-                onToast(`لا يوجد منتج بهذا الباركود: ${c}`, 'warning');
+                onToast(t('لا يوجد منتج بهذا الباركود: :code', { code: c }), 'warning');
                 setBarcode('');
                 return;
             }
             add({ key: `p${p.id}`, id: p.id, name: p.label, price: p.price, image: p.image, stock: p.stock, tax: p.tax });
             setBarcode('');
         },
-        [products, add, onToast],
+        [products, add, onToast, t],
     );
 
     /* ------------------------------ الكوبون ------------------------------ */

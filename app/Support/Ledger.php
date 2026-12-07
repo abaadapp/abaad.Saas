@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Exceptions\LedgerRefused;
 use App\Models\Account;
 use App\Models\Business;
 use App\Models\JournalEntry;
@@ -389,7 +390,7 @@ class Ledger
         bool $unwinding = false,
     ): JournalEntry {
         if (count($lines) < 2) {
-            throw new RuntimeException(__('القيد يحتاج سطرين على الأقل: مدين ودائن'));
+            throw new LedgerRefused(__('القيد يحتاج سطرين على الأقل: مدين ودائن'));
         }
 
         self::assertOwnSource($businessId, $sourceable);
@@ -438,7 +439,7 @@ class Ledger
                     : self::resolve($businessId, (string) $line['account']);
 
                 if (! $account) {
-                    throw new RuntimeException(__('حسابٌ غير موجود في الشجرة: :key', ['key' => (string) $line['account']]));
+                    throw new LedgerRefused(__('حسابٌ غير موجود في الشجرة: :key', ['key' => (string) $line['account']]));
                 }
 
                 /*
@@ -459,7 +460,7 @@ class Ledger
                  * مبنيّةٌ من قيدٍ مُرحَّلٍ قائم — لا من حمولةٍ تصل من متصفّح.
                  */
                 if (! $unwinding && ! $account->isPostable()) {
-                    throw new RuntimeException(__('لا يُرحَّل إلى «:name»: حسابٌ مغلق أو له حسابات فرعية', ['name' => $account->name]));
+                    throw new LedgerRefused(__('لا يُرحَّل إلى «:name»: حسابٌ مغلق أو له حسابات فرعية', ['name' => $account->name]));
                 }
 
                 $debit = round((float) ($line['debit'] ?? 0), 3);
@@ -467,7 +468,7 @@ class Ledger
 
                 // سطرٌ بطرفين أو بلا طرف يمرّ من التوازن ويُفسد دفتر الأستاذ
                 if (($debit > 0) === ($credit > 0)) {
-                    throw new RuntimeException(__('كل سطر إمّا مدينٌ وإمّا دائن — لا كلاهما ولا واحدَ منهما'));
+                    throw new LedgerRefused(__('كل سطر إمّا مدينٌ وإمّا دائن — لا كلاهما ولا واحدَ منهما'));
                 }
 
                 /*
@@ -486,7 +487,7 @@ class Ledger
                 $seen = $sides[$account->id] ?? null;
 
                 if ($seen !== null && $seen !== $side) {
-                    throw new RuntimeException(__('«:name» في طرفي القيد معًا — مدينًا ودائنًا: قيدٌ يُلغي نفسه ولا يحرّك رصيدًا.', ['name' => $account->name]));
+                    throw new LedgerRefused(__('«:name» في طرفي القيد معًا — مدينًا ودائنًا: قيدٌ يُلغي نفسه ولا يحرّك رصيدًا.', ['name' => $account->name]));
                 }
 
                 $sides[$account->id] = $side;

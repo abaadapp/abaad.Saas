@@ -190,29 +190,15 @@ final class SaleLines
      * بـ0.001 أو بسعر سالب يقيّد "دخلًا" سالبًا في المالية. كل بند هنا يجب أن
      * يطابق منتجًا أو إضافة ضمن نفس النشاط، وإلا رُفض الطلب كله.
      *
-     * @param  bool  $lock  يقفل صفوف المنتجات حتى نهاية المعاملة.
-     *
-     * الكمية كانت تُقرأ بلا قفل ثم يُحكم عليها في assertStock ثم تُخصم —
-     * وبين القراءة والخصم نافذة. كاشيران يبيعان آخر قطعة في اللحظة نفسها
-     * يقرآن كلاهما «المتوفر 1»، فيمرّان معًا ويصير المخزون سالبًا وقد بيعت
-     * قطعة لا وجود لها.
-     *
-     * لم يظهر ذلك على SQLite لأنها تقفل القاعدة كلها عند الكتابة فتُسلسِل
-     * العمليات — القفل من المحرّك لا من الكود. وعلى PostgreSQL (وجهة النقل)
-     * القراءات لا تتعارض، فالنافذة مفتوحة على مصراعيها.
+     * ولا يقفل شيئًا: من سيخصم يقفل رفوفَ السلّة كلَّها بعده بنداءٍ واحد
+     * (`lockShelves`) — ما يُباع وما يستهلكه معًا. انظر هناك لماذا.
      */
-    public function priceItems(array $items, bool $lock = false, ?string $channel = null): array
+    public function priceItems(array $items, ?string $channel = null): array
     {
         $bid = $this->bid();
-        $query = Product::where('business_id', $bid)
-            ->whereIn('id', collect($items)->pluck('id')->filter()->unique()->all());
-
-        if ($lock) {
-            // ترتيب ثابت: قفل الصفوف بترتيب مختلف بين عمليتين يُنتج تعارضًا دائريًا
-            $query->orderBy('id')->lockForUpdate();
-        }
-
-        $products = $query->get()->keyBy('id');
+        $products = Product::where('business_id', $bid)
+            ->whereIn('id', collect($items)->pluck('id')->filter()->unique()->all())
+            ->get()->keyBy('id');
         $addons = Addon::where('business_id', $bid)->get();
 
         // تُحمَّل مرّةً واحدة لكلّ السلّة: بلا هذا كان كلّ بندٍ يستعلم عن
@@ -744,6 +730,54 @@ final class SaleLines
             'inventory_product_id' => $a['inventory_product_id'] ?? null,
             'inventory_quantity' => ($a['inventory_product_id'] ?? null) ? $a['each'] : null,
         ];
+    }
+
+    /**
+     * ═══ رفوفُ السلّة كلُّها بقفلٍ واحد — ما يُباع وما يستهلكه معًا ═══
+     *
+     * الكمّيّةُ تُقرأ ثمّ يُحكم عليها (`assertStock`) ثمّ تُخصم — وبين القراءة
+     * والخصم نافذة: كاشيران يبيعان آخرَ قطعةٍ في اللحظة نفسها يقرآن كلاهما
+     * «المتوفر 1» فيمرّان معًا، ويصير الرفُّ سالبًا وقد بيعت قطعةٌ لا وجود لها.
+     * فمن سيخصم يقفل رفوفَه قبل أن يحكم، حتى نهاية المعاملة. (ولم يظهر ذلك على
+     * SQLite لأنها تقفل القاعدةَ كلَّها عند الكتابة؛ وعلى PostgreSQL القراءاتُ
+     * لا تتعارض.)
+     *
+     * وكان القفلُ على دفعتين: أصنافُ البنود عند التسعير، ثمّ ما تستهلكه —
+     * مكوّنُ الوصفة، ومادّةُ الطلب المخصَّص، وبضاعةُ الإضافة — عند الفحص. فصنفٌ
+     * هو بندٌ في سلّة ومستهلَكٌ في أخرى يعكس الترتيب: مزهريّةٌ بإضافةِ شوكولاتة
+     * تقفل المزهريّةَ ثمّ الشوكولاتة، وشوكولاتةٌ بإضافةِ مزهريّة تقفل الشوكولاتةَ
+     * ثمّ المزهريّة — فيمسك كلٌّ ما ينتظره الآخر، وتُسقط قاعدةُ البيانات أحدَهما
+     * (40P01) فيرى الكاشيرُ «خطأ خادم». جمدا 12 جولةً من 12، صندوقين وموقعًا
+     * وصندوقًا. انظر `MirroredBasketsAtOnceBothFinishTest`.
+     *
+     * فالرفوفُ كلُّها بنداءٍ واحد، بترتيب الرقم (`StockLedger::lockShelves`)،
+     * قبل المتجر — وهي ما يحكم عليه الفحصُ ويخصمه الخصمُ نفسُه (`shelvesOf`).
+     * وقفلُ `assertStock` بعده يأخذ صفوفًا ممسوكةً أصلًا، فلا ينتظر أحدًا.
+     *
+     * @param  array<int, array<string, mixed>>  $lines  كما يعيدها `priceItems`
+     */
+    public function lockShelves(array $lines): void
+    {
+        StockLedger::lockShelves($this->bid(), $this->shelvesOf($lines));
+    }
+
+    /**
+     * كلُّ رفٍّ تمسّه السلّة: أصنافُ بنودها، وكلُّ ما يحكم عليه الفحصُ ويخصمه
+     * الخصم — بالدالّة نفسها (`demand`)، لا بقائمةٍ ثانيةٍ تفترق عنها يومًا.
+     *
+     * @param  array<int, array<string, mixed>>  $lines
+     * @return array<int, int>
+     */
+    public function shelvesOf(array $lines): array
+    {
+        $ids = array_keys($this->demand($lines));
+        foreach ($lines as $l) {
+            if (($l['product'] ?? null) !== null) {
+                $ids[] = (int) $l['product']->id;
+            }
+        }
+
+        return array_values(array_unique(array_map('intval', $ids)));
     }
 
     /** يمنع البيع بما يتجاوز المتوفر — إلا إذا سمح النشاط بالمخزون السالب صراحةً */

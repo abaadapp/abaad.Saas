@@ -4,13 +4,12 @@ namespace App\Exceptions;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use RuntimeException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
  * قيدٌ بتاريخٍ في فترةٍ مقفلة — رُدّ قبل أن يُكتب منه حرف.
  *
- * ═══ ولمَ `RuntimeException` ═══
+ * ═══ ولمَ `LedgerRefused` (وهو `RuntimeException`) ═══
  *
  * هو عقدُ `Ledger::post` منذ كان: قيدٌ مختلّ، أو حسابٌ مغلق، أو مرجعُ متجرٍ
  * آخر — كلُّها `RuntimeException` يلتقطها المستدعي ويعرض رسالتها. فهذا
@@ -20,7 +19,7 @@ use Symfony\Component\HttpFoundation\Response;
  * وصنفُه الخاصّ لما لا يلتقطه أحد: يُعرض جوابًا مفهومًا (`render`) لا
  * صفحةَ خطأ خادم، ولا يُسجَّل عطبًا (`report`) — هو جوابٌ لا عطب.
  */
-class ClosedPeriod extends RuntimeException
+class ClosedPeriod extends LedgerRefused
 {
     public function __construct(
         public readonly Carbon $date,

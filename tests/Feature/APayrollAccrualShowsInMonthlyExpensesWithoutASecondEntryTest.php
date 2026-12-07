@@ -83,17 +83,14 @@ class APayrollAccrualShowsInMonthlyExpensesWithoutASecondEntryTest extends TestC
 
     public function test_adding_an_employee_from_the_screen_creates_the_row_at_once(): void
     {
+        \App\Models\JobTitle::create(['business_id' => $this->shop->id, 'name' => 'كاشير', 'role' => 'cashier']);
         $this->post(route('admin.employees.store'), [
-            'name' => 'ريم', 'email' => 'reem@x.om', 'job_title' => 'كاشير', 'password' => 'Abcd1234',
+            'name' => 'ريم', 'login_username' => 'reem', 'job_title' => 'كاشير', 'password' => 'Abcd1234xyz',
             'basic_salary' => 400, 'allowances' => 25,
-        ]);
-        $row = $this->rows()->first();
-        if ($row === null) {
-            // الواجهة قد ترفض حقلًا لا علاقة له بالمرآة — فنختبر بابَ الموظّف نفسَه مباشرةً
-            $u = $this->staff('ريم', 400, 25);
-            PayrollAccruals::syncEmployee($u);
-            $row = $this->rows()->sole();
-        }
+        ])->assertSessionHasNoErrors();
+        // من باب الشاشة نفسِه — لا نداءَ يدويّ: الصفُّ ولد من حفظ الموظّف
+        $row = $this->rows()->sole();
+        $this->assertSame('ريم', $row->employee_name);
         $this->assertEqualsWithDelta(425.0, (float) $row->amount, 0.0001);
     }
 
@@ -255,14 +252,11 @@ class APayrollAccrualShowsInMonthlyExpensesWithoutASecondEntryTest extends TestC
             'role' => 'cashier', 'status' => 'نشط', 'permissions' => ['expenses']]);
         $this->actingAs($clerk);
         $this->assertFalse($clerk->may(Permissions::PAYROLL_VIEW));
-        $res = $this->get(route('admin.expenses.index'));
-        if ($res->status() === 200) {
-            $page = $res->viewData('page')['props'];
-            $this->assertSame(0, collect($page['expenses'])->whereNotNull('payroll')->count());
-            $this->assertNull($page['payrollSummary']);
-        } else {
-            $this->assertSame(403, $res->status());
-        }
+        // يفتح المصروفاتِ بصلاحيّته، ولا يرى صفَّ راتبٍ ولا ملخّصًا ولا يجده بالبحث
+        $page = $this->get(route('admin.expenses.index'))->assertOk()->viewData('page')['props'];
+        $this->assertSame(0, collect($page['expenses'])->whereNotNull('payroll')->count());
+        $this->assertNull($page['payrollSummary']);
+        $this->assertStringNotContainsString('سالم', json_encode($page['expenses'], JSON_UNESCAPED_UNICODE));
     }
 
     public function test_salary_rows_do_not_enter_dues_or_branch_profit_readers(): void

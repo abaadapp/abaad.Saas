@@ -12751,5 +12751,6 @@
     "الأرشيف الأسبوعي :period تغيّر بعد تجهيزه — سُجّلت قيود بتاريخ داخله بعد بنائه، فالملف لا يحملها.": "The weekly archive :period changed after it was built — entries dated inside it were posted after it was built, so the file does not carry them.",
     "الأرشيف الشهري :period تغيّر بعد تجهيزه — سُجّلت قيود بتاريخ داخله بعد بنائه، فالملف لا يحملها.": "The monthly archive :period changed after it was built — entries dated inside it were posted after it was built, so the file does not carry them.",
     "على الفاتورة إشعار دائن بـ :c — إلغاؤها يعكس قيدها كلّه فيُنقص ما أنقصه الإشعار مرّة ثانية. لردّ الباقي أصدر إشعارًا دائنًا بـ :r.": "This invoice has a credit note for :c — cancelling it would reverse its whole entry and reduce what the credit note already reduced a second time. To return the rest, issue a credit note for :r.",
-    "لا يوجد منتج بهذا الباركود: :code": "No product with this barcode: :code"
+    "لا يوجد منتج بهذا الباركود: :code": "No product with this barcode: :code",
+    "على هذه الفاتورة قطعة بوتيك: لا يُرجَع مبلغٌ وحده — سمِّ القطع المُرجَعة بالبنود، أو ألغِ الطلب. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.": "This invoice carries a boutique piece: a bare amount cannot be returned. Name the returned pieces by line, or cancel the order. Otherwise the boutique would be paid for a piece that came back."
 }

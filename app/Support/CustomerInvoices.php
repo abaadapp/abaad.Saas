@@ -10,8 +10,8 @@ use App\Models\CustomerCreditNote;
 use App\Models\CustomerCreditNoteOrder;
 use App\Models\CustomerDebitNote;
 use App\Models\CustomerInvoice;
-use App\Models\FinancialCorrection;
 use App\Models\CustomerInvoiceItem;
+use App\Models\FinancialCorrection;
 use App\Models\JournalEntry;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -1007,7 +1007,7 @@ final class CustomerInvoices
      *
      * والورقةُ تُمرَّر مقروءةً تحت قفل المتجر.
      *
-     * @return \App\Models\Order|null الطلبُ الذي يُسمّى عنه — إن سُمّي
+     * @return Order|null الطلبُ الذي يُسمّى عنه — إن سُمّي
      *
      * @throws ValidationException|CreditNoteOrderRefused ما يمنعه، بسببه
      */
@@ -1029,6 +1029,13 @@ final class CustomerInvoices
         }
 
         return CreditNoteOrders::assertFits($invoice, $forOrderId, round($amount, 3), round($taxAmount, 3));
+    }
+
+    /** أتغطّي الفاتورةُ طلبًا فيه بندُ بوتيك؟ (`order_items.boutique_id`) */
+    private static function coversBoutiqueItems(CustomerInvoice $invoice): bool
+    {
+        return OrderItem::whereIn('order_id', DB::table('customer_invoice_orders')->where('customer_invoice_id', $invoice->id)->select('order_id'))
+            ->whereNotNull('boutique_id')->exists();
     }
 
     /**
@@ -1088,6 +1095,17 @@ final class CustomerInvoices
             // والمسودّةُ لا ذمّةَ عليها تُنقص، والملغاةُ عُكس قيدُها كلُّه — والحالُ من الورقة تحت القفل لا من نسخةٍ في اليد
             if ($invoice->status !== CustomerInvoice::ISSUED) {
                 throw new RuntimeException(__('لا يتجاوز إشعارُ الدائن قيمةَ الفاتورة.'));
+            }
+
+            /*
+             * وإشعارُ مبلغٍ وحده سببُه «إرجاع» على فاتورةٍ تغطّي طلبًا فيه قطعةُ بوتيك يُردّ قبل أن يُكتب شيء:
+             * لا يمسّ حصّةَ البوتيك ولا ورقتَه ولا 2160 ولا 1370 ولا الرفّ، فيُدفع للبوتيك ثمنُ قطعةٍ رُدّت بلا مطالبة.
+             * وبالبنود (`returnLines`) والتصحيحُ (`revisionId`) وإلغاءُ الطلب (غيرُ اليدويّ) والبنودُ المسمّاة (`items`) تعالجها
+             * مساراتُها، والخصمُ (`DISCOUNT`) قرارُه عند المالك والمحاسب. يُفحص بعد قفل المتجر والفاتورة وقبل الاعتماد والكتابة.
+             */
+            if ($returnLines === null && $items === null && $revisionId === null && $source === self::NOTE_MANUAL
+                && $basis === CustomerCreditNote::RETURN && self::coversBoutiqueItems($invoice)) {
+                throw new RuntimeException(__('على هذه الفاتورة قطعة بوتيك: لا يُرجَع مبلغٌ وحده — سمِّ القطع المُرجَعة بالبنود، أو ألغِ الطلب. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.'));
             }
 
             /*
@@ -1283,8 +1301,8 @@ final class CustomerInvoices
             Activity::log('created', 'أصدر إشعار دائن '.$note->number.' بمبلغ '.$amount.' على '.$invoice->number
                 .($basis ? ' — '.(CustomerCreditNote::BASIS_LABELS[$basis] ?? $basis) : '')
                 .($forOrder ? ' — عن الطلب '.$forOrder->number : '').' — '.$reason, [
-                'subject_id' => $note->id, 'subject_type' => 'customer_credit_note',
-            ]);
+                    'subject_id' => $note->id, 'subject_type' => 'customer_credit_note',
+                ]);
 
             return $note;
         });

@@ -401,7 +401,13 @@ class TheSummaryCountsMoneyCollectedAndPaidInItsPeriodTest extends TestCase
 
     /* ═══════════════ لا يمسّ ما فوقه ═══════════════ */
 
-    /** ١٩ إلى ٢٦ و٢٩: الربحُ وما يتكوّن منه وحركةُ المال — كما كانت قبل التحصيل والسداد */
+    /**
+     * ١٩ إلى ٢٦ و٢٩: الربحُ وما يتكوّن منه — كما كان قبل التحصيل والسداد.
+     *
+     * وحركةُ المال: قرارُ المالك (2026-12-07) أنّ تحصيلَ فاتورة العميل دخلٌ في «الحركة المالية»
+     * يومَ قبضه (`CollectionRows`) — فيزيد «الداخل» بما قُبض وحده، ولا يمسّ المبيعاتِ ولا الربحَ
+     * ولا الضريبةَ ولا التكلفة. وسدادُ المورّد لمتجرٍ ليس في قائمة سعود لا حركةَ له كما كان.
+     */
     public function test_collecting_and_paying_change_no_profit_figure_or_money_movement(): void
     {
         $this->soldAtAProfit();
@@ -417,7 +423,10 @@ class TheSummaryCountsMoneyCollectedAndPaidInItsPeriodTest extends TestCase
 
         $after = $this->summary();
 
-        $this->assertSame($before, $after['period'], 'تبدّل رقمٌ من نتيجة المدة أو حركة المال بتحصيلٍ أو سداد');
+        $profit = fn (array $p) => array_diff_key($p, ['in' => true]);
+        $this->assertSame($profit($before), $profit($after['period']), 'تبدّل رقمٌ من نتيجة المدة أو من الخارج والتحويل بتحصيلٍ أو سداد');
+        $this->assertSame(round($before['in'] + 1000.0, 3), $after['period']['in'], 'الداخلُ يزيد بما قُبض من العميل وحده — مرّةً واحدة');
+        $this->assertSame($before['out'], $after['period']['out'], 'سدادُ المورّد لا يصير خارجًا لمتجرٍ غير سعود');
         $this->assertSame(1000.0, $after['period']['sales']);
         $this->assertSame(50.0, $after['period']['tax']);
         $this->assertSame(600.0, $after['period']['cogs'], 'سدادُ المورّد غيّر تكلفةَ البضاعة');
@@ -428,8 +437,10 @@ class TheSummaryCountsMoneyCollectedAndPaidInItsPeriodTest extends TestCase
         $this->assertSame(['amount' => 1000.0, 'count' => 2], $after['settlements']['collections']);
         $this->assertSame(['amount' => 800.0, 'count' => 2], $after['settlements']['supplier_payments']);
 
-        // ولا مصروفَ ولا حركةَ ماليّة تولد من السداد
+        // ولا مصروفَ يولد من التحصيل ولا من السداد، ولا حركةَ ماليّة من السداد
         $this->assertSame(1, Expense::where('business_id', $this->business->id)->count());
+        // وصفُّ دخلٍ واحدٌ لكلّ تحصيل — لا ثالثَ ولا مكرَّر
+        $this->assertSame(2, \App\Models\Transaction::where('business_id', $this->business->id)->where('kind', \App\Models\Transaction::CUSTOMER_COLLECTION)->count());
     }
 
     /** ٢٧ و٢٨: رصيدا الذمم والموردين كما يحسبهما بابُهما — لا يمسّهما العرض */

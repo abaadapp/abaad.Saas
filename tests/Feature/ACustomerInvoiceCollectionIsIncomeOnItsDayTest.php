@@ -310,4 +310,33 @@ class ACustomerInvoiceCollectionIsIncomeOnItsDayTest extends TestCase
         $this->assertCount(1, $this->rows(), 'الملغى والشيكُ المعلّق لا يُكتبان');
         $this->assertCount(0, $this->rows($this->other), 'خرج الأمرُ عن المتجر المحصور');
     }
+
+    /**
+     * صفُّ الحركة عرضٌ لقيد التحصيل لا قيدٌ ثانٍ: الصندوقُ والبنكُ يزيدان بما قُبض مرّةً واحدة،
+     * والإيرادُ لا يتحرّك بالتحصيل (قُيّد يومَ الإصدار) — ولا يحرّك الاستدراكُ رصيدًا.
+     */
+    public function test_cash_and_bank_balances_move_once_and_revenue_never_moves_on_collection(): void
+    {
+        $a = $this->invoice(100);
+        $b = $this->invoice(50);
+        $balance = fn (string $key) => round((float) Ledger::account($this->shop->id, $key)?->balance(), 3);
+        [$cash0, $bank0, $sales0] = [$balance('cash'), \App\Support\Bank::total($this->shop->id), $balance('sales')];
+
+        $this->collect(70, [$a->id => 70]);
+        $this->collect(30, [$a->id => 30], 'تحويل', ['bank_account_id' => $this->bank->id]);
+        $this->collect(50, [$b->id => 50], 'تحويل', ['bank_account_id' => $this->bank->id]);
+
+        $after = fn () => [$balance('cash') - $cash0, \App\Support\Bank::total($this->shop->id) - $bank0, $balance('sales') - $sales0];
+        $this->assertEqualsWithDelta([70.0, 80.0, 0.0], $after(), 0.0005, 'الصندوقُ والبنكُ بما قُبض مرّةً، والإيرادُ لا يتحرّك');
+        $this->assertSame(150.0, $this->summary()['in']);
+        $this->assertSame(80.0, round((float) $this->rows()->whereNotNull('bank_account_id')->sum('amount'), 3), 'وصفوفُ البنك تطابق رصيدَه');
+
+        // والاستدراكُ بعد ضياع الصفوف لا يحرّك رصيدًا ولا يكتب صفًّا فوق موجود
+        $this->wipeRows();
+        $this->artisan('finance:backfill-collections', ['--business' => $this->shop->id, '--apply' => true])->assertSuccessful();
+        $this->artisan('finance:backfill-collections', ['--business' => $this->shop->id, '--apply' => true])->assertSuccessful();
+        $this->assertCount(3, $this->rows());
+        $this->assertEqualsWithDelta([70.0, 80.0, 0.0], $after(), 0.0005, 'الاستدراكُ حرّك رصيدًا');
+        $this->assertSame(150.0, $this->summary()['in']);
+    }
 }

@@ -74,6 +74,11 @@ class ExpenseController extends Controller
         // ولا يقصّ السؤال — «كم أنفقتُ هذا الشهر؟» جوابُه واحدٌ مهما تصفّحت
         $base = $period->bound(Expense::where('business_id', $bid)->notPayroll(), 'spent_at', date: true);
 
+        // رواتبُ الفترة وكلُّها — لمن يقرأ الرواتب وحده (`PayrollAccruals::summary`)، وإلّا لا شيء
+        $salaries = auth()->user()?->may(Permissions::PAYROLL_VIEW)
+            ? ['month' => PayrollAccruals::summary($bid, $period), 'all' => PayrollAccruals::summary($bid, null)]
+            : [];
+
         // الاستعلامُ نفسُه الذي تقرؤه ملفّاتُ التصدير الثلاثة — انظر `ExpensesList`
         $q = ExpensesList::query($request);
 
@@ -161,17 +166,23 @@ class ExpenseController extends Controller
             // والفترةُ كما تقرؤها الواجهة — شهرٌ أو نطاقٌ أو سنةٌ أو الكلّ
             // بلا أزرارٍ سريعة: الشاشةُ شهريّة، و«هذا الشهر» افتراضيُّها
             'period' => $period->screen($bid, ['presets' => []] + ReportingPeriod::EVERYTHING),
-            'monthTotal' => $bounded ? (float) (clone $base)->paid()->sum('amount') : null,
-            'monthUnpaid' => $bounded ? (float) (clone $base)->unpaid()->sum('amount') : null,
-            'monthCount' => $bounded ? (clone $base)->count() : null,
+            /*
+             * والرواتبُ داخل المجاميع المعروضة (قرارُ المالك 2026-12-07) — لمن يقرأ الرواتب وحده:
+             * المدفوعُ منها في «المدفوع»، وباقيها في «المستحقّ». وتُجمع من عمودَيها (`payroll_paid`
+             * والباقي) لا من `amount` — صفٌّ مدفوعٌ جزئيًّا نصفُه هنا ونصفُه هناك. وهذا عرضٌ وحده:
+             * الربحُ والقيودُ تقرأ المسيرةَ المعتمدة مرّةً واحدة، وصفُّ الراتب خارجها (`notPayroll`).
+             */
+            'monthTotal' => $bounded ? round((float) (clone $base)->paid()->sum('amount') + ($salaries['month']['paid'] ?? 0.0), 3) : null,
+            'monthUnpaid' => $bounded ? round((float) (clone $base)->unpaid()->sum('amount') + ($salaries['month']['remaining'] ?? 0.0), 3) : null,
+            'monthCount' => $bounded ? (clone $base)->count() + ($salaries['month']['count'] ?? 0) : null,
             // الشهور التي فيها مصروفٌ فعلًا — قائمةٌ لا تعرض شهورًا فارغة
             'months' => $this->months($bid),
             // المدفوع وحده هو المصروف — والمستحقّ يُعرض إلى جانبه لا يختفي:
             // رقمٌ خرج من حسابٍ بلا أن يظهر في آخر يضيع
-            'totalAmount' => (float) Expense::where('business_id', $bid)->notPayroll()->paid()->sum('amount'),
-            'totalCount' => Expense::where('business_id', $bid)->notPayroll()->count(),
-            'unpaidAmount' => (float) Expense::where('business_id', $bid)->notPayroll()->unpaid()->sum('amount'),
-            'unpaidCount' => Expense::where('business_id', $bid)->notPayroll()->unpaid()->count(),
+            'totalAmount' => round((float) Expense::where('business_id', $bid)->notPayroll()->paid()->sum('amount') + ($salaries['all']['paid'] ?? 0.0), 3),
+            'totalCount' => Expense::where('business_id', $bid)->notPayroll()->count() + ($salaries['all']['count'] ?? 0),
+            'unpaidAmount' => round((float) Expense::where('business_id', $bid)->notPayroll()->unpaid()->sum('amount') + ($salaries['all']['remaining'] ?? 0.0), 3),
+            'unpaidCount' => Expense::where('business_id', $bid)->notPayroll()->unpaid()->count() + ($salaries['all']['open'] ?? 0),
             // ما يستحقّ خلال أسبوع — ليُرى قبل أن يفوت لا بعده
             'dueSoonCount' => Expense::where('business_id', $bid)->notPayroll()->unpaid()
                 ->whereNotNull('due_date')
@@ -181,7 +192,7 @@ class ExpenseController extends Controller
                 ->whereNotNull('due_date')->where('due_date', '<', now()->startOfDay())->count(),
             'today' => now()->format('Y-m-d'),
             // رواتبُ الشهر المعروض: المستحقّ والمدفوع والباقي — بمعزلٍ عن مجاميع المصروفات أعلاه (قيدُها قيدُ المسيرة)
-            'payrollSummary' => auth()->user()?->may(Permissions::PAYROLL_VIEW) ? PayrollAccruals::summary($bid, $period) : null,
+            'payrollSummary' => $salaries['month'] ?? null,
         // ولا تُرسَل خاصيّتا المقدَّم واختيار البنك إلا حين يُشغَّل مفتاحُهما: بالمفتاح مطفأً تبقى الصفحةُ كما في main
         ] + (Books::prepaidOn($bid) ? ['prepaidOn' => true] : []) + (Books::bankChoiceOn($bid) ? [
             // البنكُ الذي يخرج منه المال — يُعرض بمفتاحه فقط

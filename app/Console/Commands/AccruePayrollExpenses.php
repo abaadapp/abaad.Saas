@@ -32,6 +32,12 @@ class AccruePayrollExpenses extends Command
         $dry = (bool) $this->option('dry');
         $created = 0;
 
+        if (! \App\Support\PayrollExpenseSwitch::on()) {
+            $this->warn('الرواتب في المصاريف الشهرية موقوفةٌ من مدير المنصّة — لم يُكتب شيء.');
+
+            return self::SUCCESS;
+        }
+
         Business::where('status', 'نشط')->chunkById(200, function ($businesses) use ($period, $dry, &$created) {
             foreach ($businesses as $business) {
                 if ($dry) {

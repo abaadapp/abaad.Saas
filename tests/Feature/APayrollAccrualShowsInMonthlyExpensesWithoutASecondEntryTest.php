@@ -245,7 +245,7 @@ class APayrollAccrualShowsInMonthlyExpensesWithoutASecondEntryTest extends TestC
         $page = $this->get(route('admin.expenses.index'))->assertOk()->viewData('page')['props'];
         $this->assertSame(1, collect($page['expenses'])->whereNotNull('payroll')->count());
         $this->assertEqualsWithDelta(300.0, $page['payrollSummary']['due'], 0.0001);
-        $this->assertEqualsWithDelta(0.0, (float) $page['monthUnpaid'], 0.0001, 'salaries stay out of the generic unpaid total');
+        $this->assertEqualsWithDelta(300.0, (float) $page['monthUnpaid'], 0.0001, 'الرواتبُ داخل المستحقّ المعروض لمن يقرأ الرواتب (قرار المالك 2026-12-07)');
 
         // ومن لا يقرأ الرواتب لا يرى صفًّا ولا مجموعًا
         $clerk = User::create(['business_id' => $this->shop->id, 'name' => 'كاتب', 'email' => 'c@x.om', 'password' => bcrypt('x'),
@@ -266,5 +266,70 @@ class APayrollAccrualShowsInMonthlyExpensesWithoutASecondEntryTest extends TestC
         $unpaid = Expense::where('business_id', $this->shop->id)->notPayroll()->unpaid()->sum('amount');
         $this->assertEqualsWithDelta(0.0, (float) $unpaid, 0.0001);
         $this->assertSame(0, Profitability::expenses($this->shop->id, null)->count());
+    }
+
+    /* ═══════════ قرارُ المالك 2026-12-07: الرواتبُ داخل المجاميع المعروضة، والربحُ من المسيرة مرّةً، ومفتاحُ إيقافٍ للمنصّة ═══════════ */
+
+    public function test_salaries_enter_the_shown_totals_by_paid_and_remaining_and_profit_counts_the_run_once(): void
+    {
+        $this->staff('سالم', 300);
+        $this->policyOn($this->shop->id, 'payroll_part_payment');
+        Expense::create(['business_id' => $this->shop->id, 'type' => 'إيجار', 'amount' => 50, 'spent_at' => now()->startOfMonth()->addDay(), 'status' => Expense::PAID]);
+        $this->post(route('admin.payroll.store'), ['period' => now()->format('Y-m')]);
+        $run = PayrollRun::firstOrFail();
+        $this->post(route('admin.payroll.approve', $run->id));
+        $line = PayrollLine::firstOrFail();
+        $this->post(route('admin.payroll.pay', $run->id), ['lines' => [$line->id], 'paid_at' => now()->toDateString(), 'from' => 'cash',
+            'amounts' => [$line->id => 100]])->assertSessionHasNoErrors();
+
+        $page = $this->get(route('admin.expenses.index'))->assertOk()->viewData('page')['props'];
+        $this->assertEqualsWithDelta(150.0, (float) $page['monthTotal'], 0.0001, 'المدفوع = الإيجار + ما صُرف من الراتب');
+        $this->assertEqualsWithDelta(200.0, (float) $page['monthUnpaid'], 0.0001, 'المستحقّ = باقي الراتب وحده');
+        $this->assertSame(2, $page['monthCount']);
+        $this->assertEqualsWithDelta(150.0, (float) $page['totalAmount'], 0.0001);
+        $this->assertEqualsWithDelta(200.0, (float) $page['unpaidAmount'], 0.0001);
+        $this->assertSame(['count' => 1, 'due' => 300.0, 'paid' => 100.0, 'remaining' => 200.0, 'open' => 1], $page['payrollSummary']);
+
+        // والربحُ لا يقرأ صفَّ الراتب: مصروفُ الرواتب من قيد المسيرة المعتمدة مرّةً واحدة
+        $this->assertSame(1, Profitability::expenses($this->shop->id, null)->count(), 'الإيجار وحده — لا صفَّ راتب');
+        $this->assertSame(1, JournalEntry::where('business_id', $this->shop->id)->where('source', 'رواتب')->count(), 'قيدُ مصروف الرواتب واحد: قيدُ اعتماد المسيرة');
+        $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->where('source', 'expense')->count(), 'صفُّ الراتب لم يُقيَّد مصروفًا');
+    }
+
+    public function test_the_platform_switch_stops_new_rows_keeps_old_ones_and_never_touches_payroll(): void
+    {
+        $this->staff('سالم', 300);
+        $this->artisan('payroll:accrue-expenses')->assertSuccessful();
+        $this->assertSame(1, $this->rows()->count());
+
+        $super = User::create(['name' => 'مدير المنصة', 'email' => 'super@abaad.test', 'password' => bcrypt('x'), 'role' => 'super_admin', 'status' => 'نشط']);
+        // صاحبُ المتجر لا يبلغه
+        $this->post(route('super-admin.payroll-expenses.update'), ['enabled' => false]);
+        $this->assertTrue(\App\Support\PayrollExpenseSwitch::on(), 'تاجرٌ أوقف المفتاح');
+
+        $this->actingAs($super)->post(route('super-admin.payroll-expenses.update'), ['enabled' => false])->assertSessionHasNoErrors();
+        $this->assertFalse(\App\Support\PayrollExpenseSwitch::on());
+        $this->assertFalse($this->get(route('super-admin.settings.index'))->assertOk()->viewData('page')['props']['payrollExpenses']['on']);
+
+        // موقوفًا: موظّفٌ جديدٌ لا صفَّ له، والقديمُ باقٍ كما هو، والمسيرةُ تُفتح وتُعتمد وتُصرف كما كانت
+        $kept = $this->rows()->sole()->only(['id', 'amount', 'status']);
+        $this->staff('ريم', 400);
+        $this->artisan('payroll:accrue-expenses')->assertSuccessful();
+        $this->actingAs($this->owner);
+        $this->post(route('admin.payroll.store'), ['period' => now()->format('Y-m')])->assertSessionHasNoErrors();
+        $run = PayrollRun::firstOrFail();
+        $this->post(route('admin.payroll.approve', $run->id))->assertSessionHasNoErrors();
+        $entries = JournalEntry::count();
+        $lines = PayrollLine::pluck('id')->all();
+        $this->post(route('admin.payroll.pay', $run->id), ['lines' => $lines, 'paid_at' => now()->toDateString(), 'from' => 'cash'])->assertSessionHasNoErrors();
+        $this->assertGreaterThan($entries, JournalEntry::count(), 'الصرفُ قُيّد كما كان');
+        $this->assertSame([$kept], $this->rows()->map->only(['id', 'amount', 'status'])->all(), 'لا صفَّ جديد ولا يُمسّ القديم');
+
+        // ويعود فيُشفى الشهرُ من الأمر المجدول — بلا تكرار
+        $this->actingAs($super)->post(route('super-admin.payroll-expenses.update'), ['enabled' => true]);
+        $this->artisan('payroll:accrue-expenses')->assertSuccessful();
+        $this->artisan('payroll:accrue-expenses')->assertSuccessful();
+        $this->assertSame(2, $this->rows()->count());
+        $this->assertSame([Expense::PAID, Expense::PAID], $this->rows()->pluck('status')->all());
     }
 }

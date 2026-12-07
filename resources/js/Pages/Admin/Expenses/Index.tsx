@@ -96,7 +96,7 @@ interface Props {
     monthTotal: number | null;
     monthUnpaid: number | null;
     /** رواتبُ الشهر — منفصلةً عن المجاميع، لمن يقرأ الرواتب وحده */
-    payrollSummary?: { count: number; due: number; paid: number; remaining: number } | null;
+    payrollSummary?: { count: number; due: number; paid: number; remaining: number; open?: number } | null;
     monthCount: number | null;
     /** الشهور التي فيها مصروفٌ فعلًا — أحدثها أوّلًا */
     months: string[];
@@ -570,7 +570,7 @@ export default function ExpensesIndex() {
                                 <span className="font-semibold">{m(payrollSummary.due)}</span> — {t('المدفوع')}:{' '}
                                 <span className="font-semibold">{m(payrollSummary.paid)}</span> — {t('المتبقي')}:{' '}
                                 <span className="font-semibold text-[#b45309]">{m(payrollSummary.remaining)}</span>
-                                <span className="text-[#9ca3af]"> — {t('خارج المجاميع أعلاه: قيدها قيد المسيرة')}</span>
+                                <span className="text-[#9ca3af]"> — {t('داخل المجاميع أعلاه للعرض؛ والربح والقيود من المسيرة المعتمدة مرة واحدة')}</span>
                             </div>
                         )}
                         <div className="border-t border-[var(--ui-border,#e8e8e8)] px-4 py-3 text-sm text-[#6b7280]">

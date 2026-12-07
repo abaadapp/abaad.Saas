@@ -12761,5 +12761,17 @@
     "مبيعات فواتير العملاء": "Customer-invoice sales",
     "متوسط قيمة البيع": "Average sale value",
     "منها :n بيعة بلا مصدر محفوظ بقيمة :v — لا تُنسب إلى الصندوق ولا الموقع.": ":n sales (:v) have no saved source — they are not attributed to the till or the website.",
-    "عدد المبيعات (بلا الملغاة): :n — والمتوسط = قيمة المبيعات ÷ هذا العدد.": "Sales count (excluding cancelled): :n — the average is sales value divided by this count."
+    "عدد المبيعات (بلا الملغاة): :n — والمتوسط = قيمة المبيعات ÷ هذا العدد.": "Sales count (excluding cancelled): :n — the average is sales value divided by this count.",
+    "تعذّرت قراءة المفتاح من القاعدة، فلا يُكتب صفُّ راتبٍ حتى يُقرأ.": "The switch could not be read from the database, so no salary row is written until it can be.",
+    "إيقاف الرواتب في المصاريف الشهرية": "Stop salaries in monthly expenses",
+    "تشغيل الرواتب في المصاريف الشهرية": "Turn on salaries in monthly expenses",
+    "الرواتب": "Payroll",
+    "الرواتب في المصاريف الشهرية": "Salaries in monthly expenses",
+    "أُوقفت الرواتب في المصاريف الشهرية. لا يُكتب صفُّ راتبٍ جديد، وما كُتب يبقى كما هو، والمسيراتُ لا تتأثّر.": "Salaries in monthly expenses stopped. No new salary row is written, existing rows stay as they are, and payroll runs are unaffected.",
+    "تعود رواتب الموظّفين إلى المصاريف الشهرية لكلّ التجّار، ويوفّق الأمرُ المجدول الشهرَ الجاري في تشغيله التالي.": "Employee salaries return to monthly expenses for every merchant, and the scheduled command reconciles the current month on its next run.",
+    "شُغّلت الرواتب في المصاريف الشهرية. يوفّق الأمرُ المجدول ما فات في تشغيله التالي.": "Salaries in monthly expenses turned on. The scheduled command catches up on its next run.",
+    "لا يُكتب صفُّ راتبٍ جديد في المصاريف الشهرية لأيّ تاجر. ما كُتب يبقى كما هو، والمسيرات واعتمادها وصرفها وقيودها لا تتأثّر.": "No new salary row is written to monthly expenses for any merchant. Existing rows stay as they are, and payroll runs, approvals, payments and journal entries are unaffected.",
+    "يظهر راتبُ كلّ موظّفٍ في مصاريف شهره مستحقًّا غير مدفوع، ويصير مدفوعًا حين تُصرف المسيرة. الصفُّ للعرض وحده: الربحُ والقيودُ من المسيرة المعتمدة مرّةً واحدة.": "Each employee's salary appears in their month's expenses as due and unpaid, and becomes paid when the payroll run is paid. The row is for display only: profit and journal entries come from the approved run, once.",
+    "الرواتب في المصاريف الشهرية كما هي — لم يتغيّر شيء.": "Salaries in monthly expenses unchanged — nothing changed.",
+    "داخل المجاميع أعلاه للعرض؛ والربح والقيود من المسيرة المعتمدة مرة واحدة": "Included in the totals above for display; profit and journal entries come from the approved payroll run, once."
 }

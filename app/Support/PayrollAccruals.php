@@ -70,6 +70,11 @@ final class PayrollAccruals
      */
     public static function syncMonth(int $bid, Carbon $period, ?int $onlyUser = null): int
     {
+        // مفتاحُ مدير المنصّة (`PayrollExpenseSwitch`): موقوفًا لا يُكتب صفٌّ ولا يُمسّ ما كُتب
+        if (! PayrollExpenseSwitch::on()) {
+            return 0;
+        }
+
         $period = $period->copy()->startOfMonth();
         $created = 0;
 
@@ -246,15 +251,21 @@ final class PayrollAccruals
     /**
      * مستحقُّ رواتب الفترة المعروضة ومدفوعُها وباقيها — بمعزلٍ عن مجاميع المصروفات.
      *
-     * @return array{count: int, due: float, paid: float, remaining: float}
+     * @return array{count: int, due: float, paid: float, remaining: float, open: int}
      */
     public static function summary(int $bid, $period): array
     {
-        $rows = $period->bound(Expense::where('business_id', $bid)->whereNotNull('payroll_key'), 'spent_at', date: true);
+        // وبلا فترةٍ (`null`) — رواتبُ المتجر كلُّها
+        $rows = Expense::where('business_id', $bid)->whereNotNull('payroll_key');
+        $rows = $period === null ? $rows : $period->bound($rows, 'spent_at', date: true);
         $due = round((float) (clone $rows)->sum('amount'), 3);
         $paid = round((float) (clone $rows)->sum('payroll_paid'), 3);
 
-        return ['count' => (clone $rows)->count(), 'due' => $due, 'paid' => $paid, 'remaining' => round(max(0, $due - $paid), 3)];
+        return [
+            'count' => (clone $rows)->count(), 'due' => $due, 'paid' => $paid, 'remaining' => round(max(0, $due - $paid), 3),
+            // صفوفٌ لم تُصرف كاملةً بعد — تُعدّ في «المستحقّ»
+            'open' => (clone $rows)->where('status', '!=', Expense::PAID)->count(),
+        ];
     }
 
     /** نوعُ «رواتب» في قائمة أنواع المتجر — لا يُنشأ ثانيةً إن وُجد */

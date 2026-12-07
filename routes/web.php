@@ -574,6 +574,8 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
      * (`TillCatalogSwitch`).
      */
     Route::post('/pos-catalog', [App\Http\Controllers\SuperAdmin\TillCatalogSwitchController::class, 'update'])->name('pos-catalog.update');
+    // ‏‏ومفتاحُ إيقاف الرواتب في المصاريف الشهرية — يُقيَّد من بدّله (`PayrollExpenseSwitch`)
+    Route::post('/payroll-expenses', [App\Http\Controllers\SuperAdmin\PayrollExpenseSwitchController::class, 'update'])->name('payroll-expenses.update');
     /*
      * ‏‏ومفتاحُ إيقاف تعديل فواتير العملاء وتصحيحها — خطّةُ الرجوع بعد أوّل مستند تصحيح
      * (`InvoiceCorrectionsSwitch`): يُوقف الإصدار ويُبقي القراءة، بلا نشرٍ ولا `.env`.

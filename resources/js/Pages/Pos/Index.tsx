@@ -45,6 +45,7 @@ import { Input } from '@/Components/ui/input';
 import { decimalsFor, money as fmtMoney } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { loyaltyReasonText } from '@/lib/loyalty';
+import { haystack, hasWords, rank, words } from '@/lib/search';
 import { cn } from '@/lib/utils';
 import useLiveStock from '@/hooks/useLiveStock';
 import {
@@ -531,18 +532,30 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
      * يُعاد بناءُ عشرة آلاف نصٍّ مع كلّ تحديثٍ للمخزون. والترتيبُ واحد
      * (`useLiveStock` يُبقي الأصنافَ بترتيبها وعددها)، فيقرأ كلُّ صنفٍ نصَّه.
      */
-    const haystacks = useMemo(() => serverProducts.map((p) => `${p.name} ${p.name_en ?? ''} ${p.label}`.toLowerCase()), [serverProducts]);
+    const haystacks = useMemo(() => serverProducts.map((p) => haystack(p.name, p.name_en, p.label, p.sku, p.barcode)), [serverProducts]);
     const visibleProducts = useMemo(() => {
-        // وبالاسمين وبلا حالة أحرف: «rose» تجد «Rose Bouquet»، والعربيُّ يجد الإنجليزيّ
-        const needle = q.trim().toLowerCase();
-        return products.filter((p, i) => {
+        /*
+         * بقاعدة البحث الواحدة (`lib/search`): الاسمان والرمز والباركود — والحقلُ
+         * يقول «بالاسم أو الرمز» فصار يفعل. كلُّ كلمةٍ في أحدها بأيّ ترتيب، وبلا
+         * حالةِ أحرفٍ ولا همزةٍ ولا تشكيل. «rose» تجد «Rose Bouquet»، والعربيُّ
+         * يجد الإنجليزيّ، أيًّا كانت لغةُ الواجهة.
+         */
+        const ws = words(q);
+        const shown = products.filter((p, i) => {
             // الموقوفُ وما أُغلقت عنه نقطةُ البيع لا يُعرضان — والخادمُ يردّهما كذلك (`SaleLines::POS`)
             if (p.active === false || p.pos_enabled === false) return false;
             const inCat = cat === 'الكل' || cat === p.cat;
             const inSeason = season === null || seasonIds.has(p.id);
-            const inSearch = !needle || haystacks[i].includes(needle);
+            const inSearch = ws.length === 0 || hasWords(haystacks[i], ws);
             return inCat && inSeason && inSearch;
         });
+        if (ws.length === 0) return shown;
+
+        // والأقربُ أوّلًا: الرمزُ أو الباركودُ كما كُتب، ثمّ الاسمُ التامّ، ثمّ ما يبدأ به
+        return shown
+            .map((p, i) => ({ p, i, r: rank(q, [p.sku, p.barcode], [p.name, p.name_en, p.label]) }))
+            .sort((a, b) => a.r - b.r || a.i - b.i)
+            .map(({ p }) => p);
     }, [products, haystacks, cat, q, season, seasonIds]);
 
     // والبرنامجُ كما ردّه الخادمُ آخرَ مرّة — أُطفئ والصندوقُ مفتوح فيختفي سطرُه

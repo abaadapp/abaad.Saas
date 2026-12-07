@@ -119,13 +119,26 @@ class BranchTransferController extends Controller
         $branch = (int) $request->query('branch');
 
         $q = Product::where('business_id', $bid)->where('tracks_stock', true)->whereDoesntHave('recipeItems');
-        if ($s = Search::term($request)) {
+
+        /*
+         * أو أصنافٌ بأرقامها — رصيدُ أسطر السند المختارة في الفرع المختار الآن.
+         *
+         * كانت الشاشةُ تلتقطه من نتائج البحث، فسطرٌ ليس في النتائج الظاهرة
+         * يبقى برصيد الفرع السابق بعد تبديل المصدر. والأرقامُ من هذا النشاط
+         * وحده (`business_id` أعلاه): رقمُ صنفٍ لمتجرٍ آخر لا يعود بشيء.
+         */
+        $ids = collect(explode(',', (string) $request->query('ids', '')))
+            ->map(fn ($v) => (int) $v)->filter(fn ($v) => $v > 0)->unique()->take(200)->values()->all();
+
+        if ($ids !== []) {
+            $q->whereIn('id', $ids);
+        } elseif ($s = Search::term($request)) {
             $like = Search::like();
             $q->where(fn ($w) => $w->where('name', $like, "%{$s}%")->orWhere('name_en', $like, "%{$s}%")
                 ->orWhere('sku', $like, "%{$s}%")->orWhere('barcode', $like, "%{$s}%"));
         }
 
-        $products = $q->orderBy('name')->limit(20)->get(['id', 'name', 'sku', 'quantity']);
+        $products = $q->orderBy('name')->limit($ids !== [] ? 200 : 20)->get(['id', 'name', 'sku', 'quantity']);
         $books = BranchStock::books($bid);
 
         return response()->json(['products' => $products->map(fn ($p) => [

@@ -125,7 +125,8 @@ export default function SupplierInvoices() {
 
     // ولمتجر سعود: أيُّ بنكٍ يُخصم منه، وأيُسدَّد عند الاعتماد أم يبقى آجلًا
     const firstBank = saudPurchases?.banks[0]?.value ?? '';
-    const [payBank, setPayBank] = useState(firstBank);
+    // وفارغُه = البنكُ المحفوظ على السند عند اعتماده، أو الرئيسيّ — يختاره الخادم (`SaudPurchases::pay`)
+    const [payBank, setPayBank] = useState('');
     const [saudApproval, setSaudApproval] = useState({ pay_now: false, pay_from: 'bank', bank_account_id: firstBank });
     const bankOptions = (saudPurchases?.banks ?? []).map((b) => ({ value: b.value, label: b.label }));
 
@@ -277,6 +278,7 @@ export default function SupplierInvoices() {
                     onPay={() => {
                         payForm.clearErrors();
                         payForm.setData({ amount: String(i.outstanding), paid_at: today, from: 'cash' });
+                        setPayBank('');
                         setPaying(i);
                     }}
                     onCancel={() => {
@@ -536,7 +538,7 @@ export default function SupplierInvoices() {
                             e.preventDefault();
                             if (!paying) return;
                             if (saudPurchases) {
-                                payForm.transform((d) => ({ ...d, bank_account_id: d.from === 'bank' ? payBank : null }));
+                                payForm.transform((d) => ({ ...d, bank_account_id: d.from === 'bank' && payBank !== '' ? payBank : null }));
                             }
                             payForm.post(route('admin.purchases.invoices.pay', paying.id), {
                                 preserveScroll: true,
@@ -594,7 +596,12 @@ export default function SupplierInvoices() {
 
                         {saudPurchases && payForm.data.from === 'bank' && (
                             <Field label="الحساب البنكي" required error={(payForm.errors as Record<string, string>).bank_account_id}>
-                                <Select value={payBank} onChange={(e) => setPayBank(e.target.value)} options={bankOptions} />
+                                <Select
+                                    value={payBank}
+                                    onChange={(e) => setPayBank(e.target.value)}
+                                    placeholder="بنك السند أو الرئيسي"
+                                    options={bankOptions}
+                                />
                             </Field>
                         )}
 
@@ -720,7 +727,8 @@ export default function SupplierInvoices() {
                                                 <Select
                                                     value={saudApproval.bank_account_id}
                                                     onChange={(e) => setSaudApproval({ ...saudApproval, bank_account_id: e.target.value })}
-                                                    options={saudApproval.pay_now ? bankOptions : [{ value: '', label: 'يُحدَّد عند السداد' }, ...bankOptions]}
+                                                    placeholder={saudApproval.pay_now ? undefined : 'يُحدَّد عند السداد'}
+                                                    options={bankOptions}
                                                 />
                                             </Field>
                                         )}

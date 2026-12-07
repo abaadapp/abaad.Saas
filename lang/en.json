@@ -12772,5 +12772,6 @@
     "عُكست هذه الدفعة من قبل.": "This payment has already been reversed.",
     "اعتُمد السند :n وسُجّل سداده": "Invoice :n approved and its payment recorded",
     "عُكست الدفعة وعاد المبلغ إلى مصدره": "Payment reversed and the amount returned to its source",
-    "مشتريات الموردين": "Supplier purchases"
+    "مشتريات الموردين": "Supplier purchases",
+    "بنك السند أو الرئيسي": "The invoice's bank, or the primary"
 }

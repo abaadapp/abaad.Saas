@@ -427,4 +427,28 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
         $this->get(route('admin.purchases.invoices'))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->has('saudPurchases.banks', 2));
     }
+
+    /** سدادٌ جزئيٌّ بضغطتين أو بإعادة إرسالٍ بعد ردٍّ ضاع — رمزُ المحاولة نفسُه يُقيَّد مرّة؛ ورمزٌ جديدٌ سدادٌ جديد */
+    public function test_a_repeated_partial_payment_with_the_same_attempt_key_moves_the_money_once(): void
+    {
+        $invoice = $this->invoice();
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), ['pay_now' => 0, 'bank_account_id' => $this->second->id])->assertSessionHasNoErrors();
+
+        $once = ['amount' => 100, 'paid_at' => now()->toDateString(), 'from' => 'bank', 'request_key' => 'attempt-1'];
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), $once)->assertSessionHasNoErrors();
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), $once)->assertSessionHasNoErrors();
+        $this->assertSame(1, $this->paymentEntries($invoice)->count(), 'الرمزُ نفسُه قُيّد مرّتين');
+        $this->assertSame(900.0, $this->balance($this->second));
+
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => 'attempt-2'] + $once)->assertSessionHasNoErrors();
+        $this->assertSame(2, $this->paymentEntries($invoice)->count(), 'سدادٌ جديدٌ برمزٍ جديد');
+        $this->assertSame(800.0, $this->balance($this->second));
+
+        // وفشلٌ يفكّ الرمز: يُعاد به فيُقيَّد
+        $over = ['amount' => 5000, 'request_key' => 'attempt-3'] + $once;
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), $over)->assertSessionHasErrors('amount');
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['amount' => 50] + $over)->assertSessionHasNoErrors();
+        $this->assertSame(3, $this->paymentEntries($invoice)->count());
+        $this->assertSame(750.0, $this->balance($this->second));
+    }
 }

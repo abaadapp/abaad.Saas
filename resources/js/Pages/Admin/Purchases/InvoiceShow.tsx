@@ -8,6 +8,7 @@ import DocumentMeta from '@/Components/DocumentMeta';
 import DocumentPanel, { DocumentAside } from '@/Components/DocumentPanel';
 import PageHeader from '@/Components/PageHeader';
 import SmartLink from '@/Components/SmartLink';
+import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
@@ -525,15 +526,18 @@ export default function SupplierInvoiceShow() {
                         onSubmit={(e) => {
                             e.preventDefault();
                             // ولمتجر سعود: البنكُ المختار يُرسَل معه — وغيرُه يُرسل ما كان يُرسل
+                            // ورمزُ المحاولة: ضغطتان أو إعادةُ إرسالٍ تُقيَّدان سدادًا واحدًا (`collection-attempt`)
+                            const payScope = attemptScope(null, null, `saud-supplier-pay:${invoice.id}`);
                             if (saudPurchases) {
-                                pay.transform((d) => ({
-                                    ...d,
-                                    bank_account_id: d.from === 'bank' ? saudPayBank : null,
-                                }));
+                                pay.transform((d) => {
+                                    const sent = { ...d, bank_account_id: d.from === 'bank' ? saudPayBank : null };
+                                    return { ...sent, request_key: attemptKey(payScope, sent) };
+                                });
                             }
                             pay.post(route('admin.purchases.invoices.pay', invoice.id), {
                                 preserveScroll: true,
                                 onSuccess: () => {
+                                    if (saudPurchases) attemptDone(payScope);
                                     pay.reset();
                                     setPaying(false);
                                 },

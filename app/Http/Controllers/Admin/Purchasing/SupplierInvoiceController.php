@@ -570,13 +570,34 @@ class SupplierInvoiceController extends Controller
          * (`SaudPurchases::pay`). وغيرُه يمضي أدناه كما كان حرفًا.
          */
         if (SaudPurchases::allowed($bid)) {
-            $extra = $request->validate(['bank_account_id' => ['nullable', 'integer']]);
+            $extra = $request->validate([
+                'bank_account_id' => ['nullable', 'integer'],
+                'request_key' => ['nullable', 'string', 'max:64'],
+            ]);
+
+            /*
+             * ومنعُ التكرار: النموذجُ يحمل رمزَ محاولته (`collection-attempt`) — ضغطتان أو إعادةُ
+             * إرسالٍ بعد ردٍّ ضاع تحملان الرمزَ نفسَه، فيُقيَّد السدادُ مرّةً. يُحجز الرمزُ قبل القيد
+             * حجزًا ذرّيًّا (`Cache::add`)، ويُفكّ إن فشل القيد فيُعاد بالرمز نفسه.
+             */
+            $key = filled($extra['request_key'] ?? null)
+                ? 'saud-supplier-pay:'.$bid.':'.$invoice->id.':'.hash('sha256', (string) $extra['request_key'])
+                : null;
+            if ($key !== null && ! \Illuminate\Support\Facades\Cache::add($key, true, now()->addDay())) {
+                return back()->with('toast', ['msg' => __('هذا السداد سُجّل من قبل — لم يُقيَّد ثانيةً.'), 'type' => 'info']);
+            }
 
             try {
                 SaudPurchases::pay($invoice, $amount, Carbon::parse($data['paid_at']), $data['from'],
                     $extra['bank_account_id'] ?? null, auth()->user());
-            } catch (RuntimeException $e) {
-                return back()->withErrors(['amount' => $e->getMessage()]);
+            } catch (\Throwable $e) {
+                if ($key !== null) {
+                    \Illuminate\Support\Facades\Cache::forget($key);
+                }
+                if ($e instanceof RuntimeException) {
+                    return back()->withErrors(['amount' => $e->getMessage()]);
+                }
+                throw $e;
             }
 
             return back()->with('toast', ['msg' => __('سُجّل السداد'), 'type' => 'success']);

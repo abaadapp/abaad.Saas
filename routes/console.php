@@ -183,6 +183,14 @@ Schedule::command('report:daily-summary')->dailyAt('23:55')->withoutOverlapping(
 Schedule::command('finance:post-missing-sales')->dailyAt('01:30')->withoutOverlapping();
 
 /*
+ * دفعاتُ الموقع المقبوضة بلا طلب لعطبٍ في القاعدة (كلَّ خمس دقائق) — يُعاد إنشاءُ طلبها.
+ *
+ * Paymob لا تعيد إشعارًا رُدّ عليه بنجاح، وإنشاءُ الطلب بعد تثبيت الدفعة قد يسقط بجمودٍ أو
+ * انقطاع. فيُعاد في نصف الساعة الأولى ما سقط لعطبٍ لا لقرارٍ تجاريّ (`PaidIntents::retryable`).
+ */
+Schedule::command('store:fulfil-paid-intents')->everyFiveMinutes()->withoutOverlapping();
+
+/*
  * جاهزيّةُ الحذف النهائيّ (06:10) — تُقرأ قبل أن تُطلب، لا حين تُطلب.
  *
  * البوّاباتُ تردُّ المحوَ إن غاب المفتاحُ أو التخزينُ المستقلُّ أو العامل.

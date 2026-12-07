@@ -64,6 +64,23 @@ class Order extends Model
      */
     public const CANCELLED = OrderStatus::CANCELLED;
 
+    /**
+     * ‏من باعها كما تعرضه شاشاتُ الإدارة — بيعةٌ كُتبت بلا بائع (`attribution = unverified`)
+     * تُسمّى «بائع غير معروف — للمراجعة» لصاحب النشاط وحده، وغيرُه يرى فراغًا محايدًا
+     * (موجز المالك Y §1.7). وما سواها يُعرض كما كان لكلّ من يراه.
+     *
+     * لا تقرؤه مستنداتُ العميل (الإيصال والفاتورة — `DocumentPaper`): تطبع الاسمَ المخزَّن،
+     * وهو محايدٌ لمثلها (`PosCashier::name`). و#311 لا يكتب اليوم بيعةً بلا بائع أصلًا.
+     */
+    public function sellerForViewer(): ?string
+    {
+        if ($this->attribution !== \App\Support\TillTicket::UNVERIFIED) {
+            return $this->employee_name;
+        }
+
+        return \App\Support\Permissions::isOwner(auth()->user()) ? __('بائع غير معروف — للمراجعة') : null;
+    }
+
     public function business(): BelongsTo
     {
         return $this->belongsTo(Business::class);

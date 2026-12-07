@@ -39,6 +39,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\CarriesATillTicket;
 use Tests\Support\ReturnNote;
 use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
@@ -63,6 +64,7 @@ use Tests\TestCase;
  */
 class LoyaltyRedeemsByAmountOrPercentWithTheReturnRulesOnTest extends TestCase
 {
+    use CarriesATillTicket;
     use RefreshDatabase;
     use TurnsOnAccountingPolicies;
 
@@ -147,12 +149,12 @@ class LoyaltyRedeemsByAmountOrPercentWithTheReturnRulesOnTest extends TestCase
         $product ??= $this->product;
 
         return $this->withSession(['current_branch' => $this->branch->id])
-            ->postJson(route('pos.checkout'), array_merge([
+            ->postJson(route('pos.checkout'), $this->withTillTicket(array_merge([
                 'items' => [['id' => $product->id, 'name' => $product->name, 'qty' => $qty]],
                 'payment_method' => 'نقدي',
                 'customer_id' => $this->customer->id,
                 'client_uuid' => uniqid('p', true),
-            ], $extra));
+            ], $extra), $this->branch->id));
     }
 
     private function sell(array $extra = [], ?Product $product = null, float $qty = 1): Order

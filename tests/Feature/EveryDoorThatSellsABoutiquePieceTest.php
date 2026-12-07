@@ -35,6 +35,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Symfony\Component\Finder\Finder;
+use Tests\Support\CarriesATillTicket;
 use Tests\Support\RibbonShopAtCheckout;
 use Tests\Support\InvoiceDuesOn;
 use Tests\TestCase;
@@ -56,6 +57,7 @@ use Tests\TestCase;
  */
 class EveryDoorThatSellsABoutiquePieceTest extends TestCase
 {
+    use CarriesATillTicket;
     use RefreshDatabase, InvoiceDuesOn;
     use RibbonShopAtCheckout;
 
@@ -230,6 +232,9 @@ class EveryDoorThatSellsABoutiquePieceTest extends TestCase
             'items' => [['id' => $this->silver->id, 'name' => $this->silver->name, 'qty' => 1, 'price' => 12]],
             'payment_method' => 'نقدي', 'client_uuid' => 'offline-door', 'replay' => true,
         ];
+        // بيعةُ الطابور لا تُكتب بلا تذكرة صندوق (#311): تُصدَر بجلسة صاحب الصندوق قبل الإرسال
+        $this->actingAs($this->owner);
+        $body = $this->withTillTicket($body);
         foreach (range(1, 4) as $_) {
             $this->actingAs($this->owner)->postJson('/pos/checkout', $body)->assertOk();
         }

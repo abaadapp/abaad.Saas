@@ -19,6 +19,12 @@ export interface OutboxEntry {
     /** متجرُ البيعة — تُرسل من صندوقه وحده (انظر `ownEntry` في `usePosCart`) */
     business?: number;
     /**
+     * ‏من باعها كما رآه الجهازُ يومئذٍ — للعرض وحده: بيعةُ غيره يُرى عددُها لا
+     * تفاصيلُها (`visibleTo` في `usePosCart`). والخادمُ لا يقرؤه: يقرأ التذكرةَ
+     * الموقَّعة في حمولتها (`till_ticket`). وغيابُه: كُتبت قبل التذكرة.
+     */
+    by?: { user: number | null; cashier: number | null };
+    /**
      * ‏ردّها الخادمُ لسببٍ في بياناتها (422) أو لتعارض (409) — بعد أن سُئل سجلُّه
      * فلم يجدها. تبقى بسببها، ولا تُعاد وحدَها: السببُ لا يزول بالانتظار.
      * و`fields` أسماءُ الحقول المردودة (`items`، `coupon_code`…) — منها يُعرف السبب.
@@ -205,6 +211,8 @@ export function reviewOf(entry: OutboxEntry): Review {
     const has = (...names: string[]) => fields.some((f) => names.some((n) => f === n || f.startsWith(`${n}.`)));
 
     if (has('resume_id')) return { safe, useful: false, manager: true, financial: true };
+    // ‏ردّها الخادمُ لأنّ بائعها لا يُثبت (`till_ticket` — موجز المالك X): قُبض ثمنُها ولم تُسجَّل، فقرارُها ماليّ
+    if (has('till_ticket')) return { safe, useful: false, manager: true, financial: true };
     if (has('coupon_code', 'redeem_points', 'redeem_discount', 'expected_total', 'credit', 'paid_now', 'due_at', 'credit_override_reason')) {
         return { safe, useful: false, manager: true, financial: true };
     }

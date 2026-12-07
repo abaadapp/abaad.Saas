@@ -14,6 +14,7 @@ use App\Models\Order;
 use App\Models\OrderEdit;
 use App\Models\OrderItem;
 use App\Models\OrderItemAddon;
+use App\Models\OrderLineRemoval;
 use App\Models\PointTransaction;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -60,6 +61,7 @@ class OrderCorrection
 
         self::assertSameDay($order);
         self::assertTaxStands($order);
+        self::assertNotBilled($order);
 
         if ($newQty > (int) $item->quantity) {
             self::assertNotOnBoutiqueSheet($order, $item);
@@ -108,6 +110,8 @@ class OrderCorrection
              * `ACorrectionSettlesFromTheTotalItLockedTest`.
              */
             $order = self::lockOrder($order);
+            // ويُسأل ثانيةً تحت قفل الطلب: الضمُّ إلى فاتورةٍ يقفل طلباتِه قبل أن يكتبها (`CustomerInvoices::consolidate`)
+            self::assertNotBilled($order);
             // وما اشترته نقاطُها يُكتب قبل أن يتغيّر بند — أو يُرفض التعديل (`TillRedemption`)
             TillRedemption::pin($order);
             if ($newQty > $oldQty) {
@@ -165,9 +169,12 @@ class OrderCorrection
             // وحصّتُه المقيَّدةُ يومَ البيع تُعكس قبل أن يتغيّر أو يُحذف — وتُقيَّد من جديد بما يصير إليه مع قيد البيعة (`syncBooks`)
             BoutiqueSaleAccrual::release($item, PosCashier::id() ?? auth()->id(), $reason);
 
+            $removed = null;
             if ($newQty === 0) {
                 $item->loadMissing('addons.addon');
                 self::releaseAddons($order, $item);
+                // ‏ويُلتقط سجلُّه قبل أن يُحذف — الصفُّ وما يُمحى معه وما يشير إليه (`OrderLineRemovals`)
+                $removed = OrderLineRemovals::capture('order_items', (int) $item->id);
                 $item->delete();
             } else {
                 $item->update(['quantity' => $newQty, 'total' => round((float) $item->price * $newQty, 3)]);
@@ -195,6 +202,10 @@ class OrderCorrection
                 'user_id' => PosCashier::id() ?? auth()->id(),
                 'employee_name' => PosCashier::name() ?? auth()->user()?->name,
             ] + $share);
+
+            if ($removed !== null) {
+                OrderLineRemovals::record($removed, $order, OrderLineRemoval::LINE, $edit, $reason);
+            }
 
             if ($sheetLine !== null) {
                 $grossAfter = $newQty === 0 ? 0.0 : round((float) $locked->price * $newQty, 3);
@@ -895,6 +906,7 @@ class OrderCorrection
 
         self::assertSameDay($order);
         self::assertTaxStands($order);
+        self::assertNotBilled($order);
 
         if ($newQty < 0) {
             throw new RuntimeException(__('الكمية لا تكون سالبة.'));
@@ -915,6 +927,7 @@ class OrderCorrection
 
             // والفاتورةُ مقفلةً وغيرَ ملغاة قبل الإضافة، وبنسختها المقفلة — كما في `setQuantity`
             $order = self::lockOrder($order);
+            self::assertNotBilled($order);
             // وما اشترته نقاطُها يُكتب قبل أن يتغيّر بند — أو يُرفض التعديل (`TillRedemption`)
             TillRedemption::pin($order);
 
@@ -960,7 +973,10 @@ class OrderCorrection
 
             BoutiqueDues::resizeAddon($row, $newQty, $reason);
 
+            $removed = null;
             if ($newQty === 0) {
+                // ‏ويُلتقط سجلُّها قبل أن تُحذف (`OrderLineRemovals`)
+                $removed = OrderLineRemovals::capture('order_item_addons', (int) $row->id);
                 $row->delete();
             } else {
                 $row->update([
@@ -996,6 +1012,10 @@ class OrderCorrection
                 'user_id' => PosCashier::id() ?? auth()->id(),
                 'employee_name' => PosCashier::name() ?? auth()->user()?->name,
             ]);
+
+            if ($removed !== null) {
+                OrderLineRemovals::record($removed, $order, OrderLineRemoval::ADDON, $edit, $reason);
+            }
 
             Activity::log('updated', $newQty === 0
                 ? 'حذف إضافة «'.$name.'» من الفاتورة '.$order->number.' — '.$reason
@@ -1192,6 +1212,8 @@ class OrderCorrection
             BoutiqueSaleAccrual::release($locked, PosCashier::id() ?? auth()->id(), $reason);
             $locked->loadMissing('addons.addon');
             self::releaseAddons($order, $locked);
+            // ‏ويُلتقط سجلُّ القديم قبل أن يُحذف (`OrderLineRemovals`)
+            $removed = OrderLineRemovals::capture('order_items', (int) $locked->id);
             $locked->delete();
 
             $item = self::writeLine($order, self::priceOne($order, $wanted));
@@ -1214,6 +1236,8 @@ class OrderCorrection
                 'value_before' => $oldDesc,
                 'value_after' => self::describe($item),
             ] + $share);
+
+            OrderLineRemovals::record($removed, $order, OrderLineRemoval::REPLACE, $edit, $reason);
 
             Activity::log('updated', 'استبدل «'.$oldName.'» بـ«'.$item->displayName().'» في الفاتورة '.$order->number.' — '.$reason,
                 ['subject_id' => $order->id, 'subject_type' => 'order']);
@@ -1492,6 +1516,27 @@ class OrderCorrection
         self::assertNotFiled($order);
         self::assertTaxStands($order);
 
+        self::assertNotBilled($order);
+    }
+
+    /**
+     * ═══ وطلبٌ صدرت له فاتورةُ عميلٍ لا يُنقص بندُه ولا إضافتُه ═══
+     *
+     * مالُه صار على الفاتورة: هي ما يُطالَب به العميل، وذممُها تُقرأ منها. وكان
+     * الإنقاصُ في يوم البيع يمرّ — والإضافةُ والاستبدالُ يُردّان. فطلبٌ بثمانين
+     * على فاتورةٍ بمئةٍ وستّةٍ وثلاثين ونصف يُنقص إلى عشرين: يعكس الدفترُ إيرادَه
+     * وضريبتَه ونقاطَه ويردّ الرفَّ، والفاتورةُ تطالب بما كانت تطالب — فلا تطابق
+     * الذممُ الدفترَ (فرقُ ٦٣). وإشعارُ إرجاعٍ بعده عن البضاعة نفسها يُنقص
+     * الإيرادَ مرّةً ثانية.
+     *
+     * فالطريقُ الواحد بعد الفاتورة مستندُها: إشعارٌ دائنٌ على الفاتورة يسمّي
+     * طلبَه، أو إلغاءُ الطلب كلّه بإشعاره (`BilledOrderCancel`). وفاتورةٌ أُلغيت
+     * تُعيد الطلبَ إلى ما كان: يُصحَّح كما يُصحَّح غيرُه.
+     *
+     * @throws RuntimeException برسالةٍ تُعرض كما هي
+     */
+    private static function assertNotBilled(Order $order): void
+    {
         if ($order->customerInvoices()->where('status', '!=', CustomerInvoice::CANCELLED)->exists()) {
             throw new RuntimeException(__('صدرت لهذا الطلب فاتورة عميل — صحّحها بإشعار دائن لا بتعديل البنود.'));
         }

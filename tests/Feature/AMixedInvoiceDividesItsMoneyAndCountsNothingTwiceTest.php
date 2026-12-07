@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\CarriesATillTicket;
 use Tests\TestCase;
 
 /**
@@ -39,6 +40,7 @@ use Tests\TestCase;
 class AMixedInvoiceDividesItsMoneyAndCountsNothingTwiceTest extends TestCase
 {
     use RefreshDatabase;
+    use CarriesATillTicket;
 
     private const PERIOD = '2027-02';
 
@@ -677,6 +679,8 @@ class AMixedInvoiceDividesItsMoneyAndCountsNothingTwiceTest extends TestCase
             ['id' => $this->mine->id, 'name' => 'باقة التاجر', 'qty' => 1, 'price' => 20],
             ['id' => $this->silver->id, 'name' => 'قطعة فضّة', 'qty' => 2, 'price' => 6],
         ], 'payment_method' => 'نقدي', 'client_uuid' => 'offline-1', 'replay' => true];
+        $this->actingAs($this->owner);
+        $body = $this->withTillTicket($body);
         $this->actingAs($this->owner)->postJson('/pos/checkout', $body)->assertOk();
         foreach (range(1, 3) as $_) {
             $this->actingAs($this->owner)->postJson('/pos/checkout', $body)->assertOk();

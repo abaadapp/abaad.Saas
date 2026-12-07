@@ -152,10 +152,23 @@
             .rb-head-in { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); grid-template-areas: "lang logo cart" "search search search"; padding: 12px 16px 14px; gap: 12px 8px; min-height: 0; }
             .rb-right { display: contents; }
             .rb-lang { grid-area: lang; justify-self: start; } .rb-cartbtn { grid-area: cart; justify-self: end; }
-            .rb-cartgrp { grid-area: cart; justify-self: end; gap: 8px; } .rb-portalbtn { width: 44px; padding: 0; justify-content: center; } .rb-portal-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+            /*
+             * وزرُّ البوابة على الهاتف تحت السلّة في صفّ البحث — لا يزاحم الشعارَ ولا يصغّره.
+             * خمسةُ أعمدةٍ متناظرة فيبقى الشعارُ في الوسط، والسلّةُ واللغةُ في مكانيهما. ولمتجر
+             * البوابة وحده (`rb-has-portal`): من سواه كما كان.
+             */
+            .rb-head-in.rb-has-portal { grid-template-columns: 44px minmax(0,1fr) auto minmax(0,1fr) 44px; grid-template-areas: "lang lang logo cart cart" "search search search search portal"; }
+            .rb-has-portal .rb-cartgrp { display: contents; }
+            .rb-has-portal .rb-portalbtn { grid-area: portal; justify-self: end; width: 44px; height: 46px; padding: 0; justify-content: center; }
+            .rb-portal-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
             /* وفراغٌ حول الشعار على الهاتف: بين زرّ السلّة وزرّ اللغة مساحةٌ ضيّقة */
             .rb-logo img { width: clamp(118px, 29vw, 190px); }
             .rb-search { max-width: none; }
+        }
+        /* وعلى أضيق الهواتف (٣٢٠): هوامشُ الترويسة وحشوُ أزرارها أصغرُ قليلًا — والشعارُ بمقاسه، وزرُّ البوابة ٤٤ */
+        @media (max-width: 340px) {
+            .rb-head-in.rb-has-portal { padding-left: 12px; padding-right: 12px; column-gap: 6px; }
+            .rb-has-portal .rb-hbtn:not(.rb-portalbtn) { padding: 0 10px; }
         }
 
         /* قائمةُ الصفحات — شريطٌ تحت الترويسة، بحروف الواجهة ومسافاتها */
@@ -426,7 +439,7 @@
             <p class="rb-ann-in rb-ann-{{ $announcement['align'] }}" style="margin:0">{{ $announcement['text'] }}</p>
         </div>
     @endif
-    <div class="rb-head-in">
+    <div class="rb-head-in{{ ($portalHref ?? null) ? ' rb-has-portal' : '' }}">
         <form class="rb-search" action="{{ $base }}/shop" method="get" role="search">
             <span></span>
             <input name="q" placeholder="{{ $t['search'] }}" value="{{ request()->query('q', '') }}" aria-label="{{ $t['search'] }}">

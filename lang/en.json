@@ -12785,7 +12785,7 @@
     "سبب العكس": "Reason for reversal",
     "من سندات الموردين المعتمدة — تُفتح من سندها ولا تُعدَّل هنا": "From approved supplier invoices — opened from their invoice, not edited here",
     "لا مشتريات معتمدة في هذه الفترة": "No approved purchases in this period",
-    "لا تدخل في إجمالي المصروفات ولا في الربح: ثمن البضاعة في المخزون ويُحسب تكلفةً عند البيع.": "Not included in total expenses or profit: the goods' price sits in inventory and is counted as cost when sold.",
+    "داخل إجماليات المصروفات المعروضة أعلاه (المدفوع والمستحق) للعرض فقط، ولا تدخل الربح: ثمن البضاعة في المخزون ويُحسب تكلفةً عند البيع مرة واحدة.": "Included in the expense totals above (paid and due) for display only, and not in profit: the goods' price sits in inventory and is costed once when sold.",
     "لا حساب بنكيًّا للمتجر — أضفه من «المالية» أوّلًا.": "The shop has no bank account — add one from “Finance” first.",
     "هذا الباب ليس لمتجرك.": "This action is not available for your shop.",
     "مبلغ السداد يجب أن يكون أكبر من صفر": "The payment amount must be greater than zero",

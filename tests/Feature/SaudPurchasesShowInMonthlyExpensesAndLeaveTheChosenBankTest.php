@@ -154,7 +154,10 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
         $this->assertSame(300.0, Ledger::balance($this->saud->id, 'inventory'));
 
         $props = $this->purchasesOnExpensesScreen();
-        $this->assertSame(0.0, (float) $props['monthTotal'], 'دخلت المشترياتُ مجموعَ المصروفات');
+        // داخل المجاميع المعروضة (قرارُ المالك 2026-12-07): المدفوعُ في «المدفوع» — عرضًا لا قيدًا
+        $this->assertSame(300.0, (float) $props['monthTotal'], 'المشترياتُ المدفوعة في مجموع الشهر المعروض');
+        $this->assertSame(0.0, (float) $props['monthUnpaid']);
+        $this->assertSame(1, $props['monthCount']);
         $p = $props['supplierPurchases'];
         $this->assertSame(SaudPurchases::CATEGORY, $p['category']);
         $this->assertCount(1, $p['rows']);
@@ -491,5 +494,47 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
         $this->assertTrue($bankRow->fresh()->isCancelled());
         $this->assertFalse($cashRow->fresh()->isCancelled());
         $this->assertEqualsWithDelta((float) $cashRow->amount, (float) $finance()->notCancelled()->where('kind', \App\Models\Transaction::SUPPLIER_PAYMENT)->sum('amount'), 0.0005);
+    }
+
+    /**
+     * المشترياتُ في مجاميع المصروفات المعروضة — المدفوعُ والمستحقّ والباقي — ولا تتضاعف بها القيود
+     * ولا تكلفةُ البضاعة ولا الربح. وتاجرٌ آخر بسنداتٍ مثلها مجاميعُه كما كانت.
+     */
+    public function test_purchases_enter_the_shown_monthly_totals_without_a_second_entry_or_cost(): void
+    {
+        Expense::create(['business_id' => $this->saud->id, 'type' => 'إيجار', 'amount' => 40, 'spent_at' => now()->startOfMonth()->addDay(), 'status' => Expense::PAID]);
+        $paidNow = $this->invoice();
+        $this->post(route('admin.purchases.invoices.approve', $paidNow->id), ['pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id])->assertSessionHasNoErrors();
+        $credit = $this->invoice(['supplier_ref' => 'INV-CREDIT']);
+        $this->post(route('admin.purchases.invoices.approve', $credit->id), ['pay_now' => 0])->assertSessionHasNoErrors();
+        $this->post(route('admin.purchases.invoices.pay', $credit->id), ['amount' => 100, 'paid_at' => now()->toDateString(), 'from' => 'cash'])->assertSessionHasNoErrors();
+        $draft = $this->invoice(['supplier_ref' => 'INV-DRAFT']);
+
+        $entries = JournalEntry::where('business_id', $this->saud->id)->count();
+        $props = $this->purchasesOnExpensesScreen();
+        $this->assertSame(440.0, (float) $props['monthTotal'], 'المدفوع = الإيجار + ٣٠٠ + ١٠٠');
+        $this->assertSame(200.0, (float) $props['monthUnpaid'], 'المستحقّ = باقي الآجل وحده — لا المسودّة');
+        $this->assertSame(3, $props['monthCount']);
+        $this->assertSame(440.0, (float) $props['totalAmount']);
+        $this->assertSame(200.0, (float) $props['unpaidAmount']);
+        $this->assertEquals(['count' => 2, 'total' => 600.0, 'paid' => 400.0, 'outstanding' => 200.0], $props['supplierPurchases']['totals']);
+
+        // ولا قيدَ ولا مصروفَ يولد من العرض، والمخزونُ مرّةً، ولا تكلفةَ قبل البيع، والربحُ لا يقرأ المشتريات
+        $this->assertSame($entries, JournalEntry::where('business_id', $this->saud->id)->count(), 'فتحُ الشاشة كتب قيدًا');
+        $this->assertSame(1, Expense::where('business_id', $this->saud->id)->count(), 'الإيجارُ وحده مصروفٌ مكتوب');
+        $this->assertSame(600.0, Ledger::balance($this->saud->id, 'inventory'));
+        $this->assertSame(0.0, (float) Ledger::balance($this->saud->id, 'cogs'));
+        $this->assertSame(1, \App\Support\Profitability::expenses($this->saud->id, null)->count());
+        $this->assertTrue(Ledger::trialBalance($this->saud->id)['balanced']);
+        $this->assertNotNull($draft->fresh());
+
+        // وتاجرٌ آخر: سندٌ معتمدٌ مثلُه لا يدخل مجاميعَه
+        [$other, $owner, $supplier] = $this->shop('plain2@abaad.om');
+        $this->actingAs($owner);
+        $theirs = $this->invoice([], $other, $supplier);
+        $this->post(route('admin.purchases.invoices.approve', $theirs->id), ['pay_now' => 1, 'pay_from' => 'bank'])->assertSessionHasNoErrors();
+        $this->get(route('admin.expenses.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('monthTotal', fn ($v) => (float) $v === 0.0)->where('monthUnpaid', fn ($v) => (float) $v === 0.0)
+            ->where('totalAmount', fn ($v) => (float) $v === 0.0)->missing('supplierPurchases'));
     }
 }

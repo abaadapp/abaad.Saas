@@ -90,6 +90,6 @@ describe('مشترياتُ الموردين في المصروفات الشهري
         expect(within(card).getByText('مدفوع')).toBeInTheDocument();
         expect(within(card).getByText('غير مدفوع')).toBeInTheDocument();
         expect(within(card).getByText(/PO-7001/)).toBeInTheDocument();
-        expect(within(card).getByText(/لا تدخل في إجمالي المصروفات/)).toBeInTheDocument();
+        expect(within(card).getByText(/داخل إجماليات المصروفات المعروضة أعلاه/)).toBeInTheDocument();
     });
 });

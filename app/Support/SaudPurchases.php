@@ -386,13 +386,33 @@ final class SaudPurchases
         return [
             'category' => self::CATEGORY,
             'rows' => $rows->all(),
-            'totals' => [
-                'count' => $live->count(),
-                'total' => round((float) $live->sum('total'), 3),
-                'paid' => round((float) $live->sum('paid'), 3),
-                'outstanding' => round((float) $live->sum('outstanding'), 3),
-            ],
+            // والمجاميعُ من السندات كلِّها في الفترة — لا من الصفوف المعروضة (حدُّها ٥٠٠)
+            'totals' => self::totals($businessId, $period),
         ];
+    }
+
+    /**
+     * مجموعُ مشتريات الفترة: المعتمَدُ غيرُ الملغى، بتاريخ السند — عددُه وإجماليُّه ومدفوعُه وباقيه.
+     *
+     * يُعرض في مجاميع المصروفات الشهريّة (قرارُ المالك 2026-12-07) عرضًا وحده: لا يُكتب مصروفًا
+     * ولا يقرؤه ربحٌ ولا تكلفة — الثمنُ قُيّد مخزونًا بالاعتماد، ويخرج تكلفةً للمباع مرّةً.
+     *
+     * @return array{count: int, total: float, paid: float, outstanding: float}
+     */
+    public static function totals(int $businessId, ReportingPeriod $period): array
+    {
+        $q = $period->bound(
+            SupplierInvoice::where('business_id', $businessId)
+                ->where('approval_status', SupplierInvoices::APPROVED)
+                ->whereNotNull('approved_at'),
+            'issued_at', date: true,
+        );
+        $total = round((float) (clone $q)->sum('total'), 3);
+        $paid = round((float) (clone $q)->sum('paid'), 3);
+        // والباقي لكلّ سندٍ على حدة لا يقلّ عن صفر — كما في `SupplierInvoice::outstanding`
+        $outstanding = round((float) (clone $q)->selectRaw('COALESCE(SUM(CASE WHEN total > paid THEN total - paid ELSE 0 END), 0) as o')->value('o'), 3);
+
+        return ['count' => (clone $q)->count(), 'total' => $total, 'paid' => $paid, 'outstanding' => $outstanding];
     }
 
     /** ورقةُ كلّ حسابٍ بنكيّ ← اسمُه — لقراءة «من أين خرج» من سطر القيد */

@@ -74,6 +74,11 @@ class ExpenseController extends Controller
         // ولا يقصّ السؤال — «كم أنفقتُ هذا الشهر؟» جوابُه واحدٌ مهما تصفّحت
         $base = $period->bound(Expense::where('business_id', $bid)->notPayroll(), 'spent_at', date: true);
 
+        // ومشترياتُ سعود في الفترة وكلُّها — لمتجره وحده (`SaudPurchases::allowed`)، وإلّا لا شيء
+        $purchases = \App\Support\SaudPurchases::allowed($bid)
+            ? ['month' => \App\Support\SaudPurchases::totals($bid, $period), 'all' => \App\Support\SaudPurchases::totals($bid, ReportingPeriod::all())]
+            : [];
+
         // رواتبُ الفترة وكلُّها — لمن يقرأ الرواتب وحده (`PayrollAccruals::summary`)، وإلّا لا شيء
         $salaries = auth()->user()?->may(Permissions::PAYROLL_VIEW)
             ? ['month' => PayrollAccruals::summary($bid, $period), 'all' => PayrollAccruals::summary($bid, null)]
@@ -172,16 +177,16 @@ class ExpenseController extends Controller
              * والباقي) لا من `amount` — صفٌّ مدفوعٌ جزئيًّا نصفُه هنا ونصفُه هناك. وهذا عرضٌ وحده:
              * الربحُ والقيودُ تقرأ المسيرةَ المعتمدة مرّةً واحدة، وصفُّ الراتب خارجها (`notPayroll`).
              */
-            'monthTotal' => $bounded ? round((float) (clone $base)->paid()->sum('amount') + ($salaries['month']['paid'] ?? 0.0), 3) : null,
-            'monthUnpaid' => $bounded ? round((float) (clone $base)->unpaid()->sum('amount') + ($salaries['month']['remaining'] ?? 0.0), 3) : null,
-            'monthCount' => $bounded ? (clone $base)->count() + ($salaries['month']['count'] ?? 0) : null,
+            'monthTotal' => $bounded ? round((float) (clone $base)->paid()->sum('amount') + ($salaries['month']['paid'] ?? 0.0) + ($purchases['month']['paid'] ?? 0.0), 3) : null,
+            'monthUnpaid' => $bounded ? round((float) (clone $base)->unpaid()->sum('amount') + ($salaries['month']['remaining'] ?? 0.0) + ($purchases['month']['outstanding'] ?? 0.0), 3) : null,
+            'monthCount' => $bounded ? (clone $base)->count() + ($salaries['month']['count'] ?? 0) + ($purchases['month']['count'] ?? 0) : null,
             // الشهور التي فيها مصروفٌ فعلًا — قائمةٌ لا تعرض شهورًا فارغة
             'months' => $this->months($bid),
             // المدفوع وحده هو المصروف — والمستحقّ يُعرض إلى جانبه لا يختفي:
             // رقمٌ خرج من حسابٍ بلا أن يظهر في آخر يضيع
-            'totalAmount' => round((float) Expense::where('business_id', $bid)->notPayroll()->paid()->sum('amount') + ($salaries['all']['paid'] ?? 0.0), 3),
-            'totalCount' => Expense::where('business_id', $bid)->notPayroll()->count() + ($salaries['all']['count'] ?? 0),
-            'unpaidAmount' => round((float) Expense::where('business_id', $bid)->notPayroll()->unpaid()->sum('amount') + ($salaries['all']['remaining'] ?? 0.0), 3),
+            'totalAmount' => round((float) Expense::where('business_id', $bid)->notPayroll()->paid()->sum('amount') + ($salaries['all']['paid'] ?? 0.0) + ($purchases['all']['paid'] ?? 0.0), 3),
+            'totalCount' => Expense::where('business_id', $bid)->notPayroll()->count() + ($salaries['all']['count'] ?? 0) + ($purchases['all']['count'] ?? 0),
+            'unpaidAmount' => round((float) Expense::where('business_id', $bid)->notPayroll()->unpaid()->sum('amount') + ($salaries['all']['remaining'] ?? 0.0) + ($purchases['all']['outstanding'] ?? 0.0), 3),
             'unpaidCount' => Expense::where('business_id', $bid)->notPayroll()->unpaid()->count() + ($salaries['all']['open'] ?? 0),
             // ما يستحقّ خلال أسبوع — ليُرى قبل أن يفوت لا بعده
             'dueSoonCount' => Expense::where('business_id', $bid)->notPayroll()->unpaid()
@@ -203,8 +208,9 @@ class ExpenseController extends Controller
             /*
              * ومشترياتُ الموردين — لمتجر سعود وحده (`SaudPurchases::forExpenses`).
              *
-             * صفوفٌ مشتقّةٌ من السندات المعتمَدة لا مصروفاتٌ مكتوبة: لا تدخل `monthTotal` ولا
-             * `totalAmount` ولا الربح — ثمنُها في المخزون ويخرج تكلفةً للمباع.
+             * صفوفٌ مشتقّةٌ من السندات المعتمَدة لا مصروفاتٌ مكتوبة. تدخل المجاميعَ المعروضة أعلاه
+             * (`monthTotal` و`monthUnpaid` و`totalAmount` — قرارُ المالك 2026-12-07) عرضًا وحده، ولا
+             * تدخل الربح: ثمنُها في المخزون ويخرج تكلفةً للمباع مرّةً.
              */
             'supplierPurchases' => \App\Support\SaudPurchases::forExpenses($bid, $period),
         ] : []));

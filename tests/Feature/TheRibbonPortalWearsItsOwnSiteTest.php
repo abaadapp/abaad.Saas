@@ -118,6 +118,7 @@ class TheRibbonPortalWearsItsOwnSiteTest extends TheRibbonPortalOpensToItsOwnerA
     {
         $home = (string) $this->visitor(null)->get('http://ribbon.abaadapp.om/')->assertOk()->getContent();
         $this->assertStringContainsString('data-testid="rb-portal-btn"', $home);
+        $this->assertStringContainsString('class="rb-head-in rb-has-portal"', $home, 'وعلى الهاتف تحت السلّة في صفّ البحث');
         $this->assertMatchesRegularExpression('#data-testid="rb-cartgrp">\s*<a class="rb-hbtn rb-portalbtn" href="/my"#', $home, 'رابطٌ نسبيٌّ على نطاق البوابة');
         $this->assertStringContainsString(RibbonTexts::for('ar')['portal'], $home);
         $this->assertStringNotContainsString('nonce=', $home, 'صفحاتُ المتجر كما كانت');
@@ -128,6 +129,7 @@ class TheRibbonPortalWearsItsOwnSiteTest extends TheRibbonPortalOpensToItsOwnerA
         $this->assertStringContainsString('data-testid="rb-cart-btn"', $theirs);
         $this->assertStringNotContainsString('data-testid="rb-portal-btn"', $theirs);
         $this->assertStringNotContainsString('data-testid="rb-cartgrp"', $theirs);
+        $this->assertStringNotContainsString('rb-head-in rb-has-portal', $theirs, 'ترويسةُ الهاتف كما كانت لمن سواه');
         $this->assertStringNotContainsString('href="/my"', $theirs);
         $this->assertStringNotContainsString('ribbon.abaadapp.om/my', $theirs);
 

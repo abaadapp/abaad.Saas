@@ -3,16 +3,14 @@
 namespace App\Http\Controllers\Store;
 
 use App\Http\Controllers\Controller;
-use App\Models\Business;
 use App\Models\StorePaymentIntent;
+use App\Support\Contention;
 use App\Support\CouponLimits;
 use App\Support\PaymentLinks;
+use App\Support\Store\PaidIntents;
 use App\Support\Store\Paymob;
-use App\Support\Store\PriceMovedAfterPayment;
-use App\Support\Store\WebCheckout;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -217,68 +215,45 @@ class PaymobController extends Controller
      */
     private function settle(StorePaymentIntent $intent, string $transactionId): void
     {
-        try {
-            $claimed = DB::transaction(fn () => StorePaymentIntent::where('id', $intent->id)
-                ->whereNull('provider_transaction_id')
-                ->update([
-                    'provider_transaction_id' => $transactionId,
-                    'status' => StorePaymentIntent::PAID,
-                    'paid_at' => now(),
-                ]));
-        } catch (QueryException) {
-            // سبقَنا إشعارٌ بالمعرّف نفسِه — وهو نجاحٌ لا خطأ
-            return;
-        }
+        $claimed = Contention::attemptOr(fn () => StorePaymentIntent::where('id', $intent->id)
+            ->whereNull('provider_transaction_id')
+            ->update([
+                'provider_transaction_id' => $transactionId,
+                'status' => StorePaymentIntent::PAID,
+                'paid_at' => now(),
+            ]), function (UniqueConstraintViolationException $e) use ($transactionId) {
+                /*
+                 * سبقَنا إشعارٌ بالمعرّف نفسِه إلى نيّةٍ أخرى — وهو نجاحٌ لا خطأ، والشاهدُ صفُّها
+                 * لا اسمُ الخطأ. وكان كلُّ خطأ قاعدةٍ يُقرأ كذلك، فيُردّ على Paymob بنجاحٍ لا تعيد
+                 * بعده والدفعةُ لم تُثبت. فما سواه يصعد بسببه، وتعيده Paymob.
+                 */
+                if (! StorePaymentIntent::where('provider_transaction_id', $transactionId)->exists()) {
+                    throw $e;
+                }
 
-        if ($claimed === 0) {
-            return;
-        }
+                return null;
+            });
 
-        $business = Business::find($intent->business_id);
-
-        if ($business === null) {
+        if ($claimed === null) {
             return;
         }
 
         /*
-         * ═══ والمالُ وصل — فلا يُردّ إنشاءُ الطلب بصمت ═══
+         * ═══ والمالُ وصل — فيُنشأ طلبُه، أو يُعاد إنشاؤه ═══
          *
-         * قد ينفد الصنفُ بين لحظةِ الدفع ولحظةِ التصديق، فتردّ `place`
-         * الطلبَ والمالُ مقبوض. ولا تُحلّ في كود: يردُّ صاحبُ المحلّ المالَ
-         * أو يجهّز بديلًا، وكلاهما قرارُه. فتُحفظ الدفعةُ بلا طلبٍ ويُقال
-         * له في جرسه (انظر `StorePaymentIntent::strayPayment`).
+         * الإشعارُ الأوّل يُنشئه. والمكرّرُ — الدفعةُ ثبتت قبلُ بالعمليّة نفسِها — يُعيد ما سقط
+         * بعطبٍ في القاعدة ولم يُنشأ له طلب (`PaidIntents::retryable`). وقد ينفد الصنفُ بين لحظةِ
+         * الدفع ولحظةِ التصديق فتردّ `place` الطلبَ والمالُ مقبوض: يردُّ صاحبُ المحلّ المالَ أو
+         * يجهّز بديلًا، وكلاهما قرارُه. فتُحفظ الدفعةُ بلا طلبٍ ويُقال له في جرسه (انظر
+         * `StorePaymentIntent::strayPayment`).
          */
-        try {
-            $order = WebCheckout::place($business, (array) $intent->payload, (string) $intent->lang, paid: true, intent: $intent);
-
-            $intent->fill(['order_id' => $order->id, 'error' => null])->save();
-        } catch (PriceMovedAfterPayment $e) {
-            /*
-             * ═══ وتبدُّلُ المبلغ لا قرارَ فيه — يُردّ المال ═══
-             *
-             * الزبونُ وافق على سعرٍ ودفعه. فلا يُكتب له طلبٌ بغيره، ولا
-             * يُحتجز مالُه على طلبٍ لن يُكتب حتّى يفتح صاحبُ المحلّ جرسَه.
-             *
-             * ويقع هذا حين ينقضي حجزُ الكوبون قبل أن يصل تصديقُ الدفع —
-             * تأكيدٌ متأخّرٌ على فرصةٍ أُفرِج عنها — أو حين يتبدّل سعرُ صنفٍ
-             * في أثناء الدفع.
-             *
-             * والردُّ مرّةً واحدةً: `Paymob::refund` تُطالب بالحال في القاعدة
-             * قبل الإرسال، فإشعارٌ أُعيد إرسالُه لا يردّ ثانيةً. وإن لم تقبل
-             * البوّابةُ الردَّ بقي الجرسُ يرنّ لصاحب المحلّ ليردّ بيده —
-             * ولا يُكتب «رُدّ» إلّا إن قالت البوّابةُ ذلك.
-             */
-            Log::warning('paymob: تبدّل المبلغ بعد الدفع — يُردّ المال', [
-                'intent' => $intent->id, 'charged' => $e->charged, 'now' => $e->now,
-            ]);
-
-            $intent->fill(['error' => Str::limit($e->getMessage(), 500)])->save();
-
-            Paymob::refund($intent->refresh(), 'تبدّل مبلغُ الطلب بعد الدفع');
-        } catch (\Throwable $e) {
-            Log::error('paymob: دُفع ولم يُنشأ طلب', ['intent' => $intent->id, 'why' => $e->getMessage()]);
-
-            $intent->fill(['error' => Str::limit($e->getMessage(), 500)])->save();
+        if ($claimed === 0) {
+            $intent->refresh();
+            if ($intent->provider_transaction_id !== $transactionId || ! PaidIntents::isRetryable($intent)) {
+                return;
+            }
         }
+
+        PaidIntents::fulfil($intent);
     }
 }

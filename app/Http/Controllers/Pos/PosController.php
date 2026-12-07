@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pos;
 
+use App\Exceptions\LedgerRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PdfController;
 use App\Mail\NewOrderMail;
@@ -81,9 +82,9 @@ class PosController extends Controller
     }
 
     /** والصندوقُ بابُه: صنفٌ أُغلقت عنه نقطةُ البيع يُردّ هنا — بيعًا وتعليقًا (`SaleLines::POS`) */
-    private function priceItems(array $items, bool $lock = false): array
+    private function priceItems(array $items): array
     {
-        return $this->lines()->priceItems($items, $lock, SaleLines::POS);
+        return $this->lines()->priceItems($items, SaleLines::POS);
     }
 
     private function assertStock(array $lines, ?int $branchId = null): void
@@ -565,8 +566,10 @@ class PosController extends Controller
             }
 
             // بقفل: الفحص والخصم يجب أن يقعا على كمية لا تتغيّر تحتهما،
-            // وعلى رصيد الفرع الذي سيُخصم منه لا على مجموع الشركة
-            $lines = $this->priceItems($data['items'], lock: true);
+            // وعلى رصيد الفرع الذي سيُخصم منه لا على مجموع الشركة — والرفوفُ
+            // كلُّها بنداءٍ واحد، ما يُباع وما يستهلكه معًا (`SaleLines::lockShelves`)
+            $lines = $this->priceItems($data['items']);
+            $this->lines()->lockShelves($lines);
             $this->assertStock($lines, $branch['id']);
 
             /*
@@ -619,6 +622,22 @@ class PosController extends Controller
 
             // موعدٌ في المستقبل يعني طلبًا يُجهَّز لا بيعةً انتهت — انظر 'status' أدناه
             $scheduled = filled($data['scheduled_for'] ?? null);
+
+            /*
+             * ═══ والمتجرُ يُقفل هنا — قبل أوّل كتابة، لا عند القيد ═══
+             *
+             * كان صفُّه يُطلب أوّلَ مرّةٍ في `Ledger::post` آخرَ المعاملة. وقبله
+             * كتبت البيعةُ طلبَها وبنودَها وحركاتِها، وكلُّ صفٍّ منها يشير إلى
+             * المتجر بمفتاحٍ أجنبيّ فيأخذ على صفّه FOR KEY SHARE. فبابان فعلا ذلك
+             * معًا — بيعةٌ وإلغاءٌ أعاد رفًّا — يمسك كلٌّ منهما المشترك، ثمّ يطلب
+             * القفلَ الكامل فينتظر صاحبَه: جمودٌ تُسقط فيه قاعدةُ البيانات أحدَهما
+             * (40P01)، والكاشيرُ يرى «خطأ خادم».
+             *
+             * وبابٌ يأخذ القفلَ الكامل قبل أن يكتب لا يُرقّي قفلًا أبدًا. والترتيبُ
+             * ترتيبُ الموقع (`WebCheckout::place`): الرفوفُ ثمّ الكوبون ثمّ المتجر
+             * ثمّ الزبون — و`Ledger::post` بعدُ يجد القفلَ في يده.
+             */
+            Business::whereKey($bid)->lockForUpdate()->first();
 
             $customer = $this->customerFor($data['customer'] ?? null, $data['customer_id'] ?? null, $data['customer_phone'] ?? null);
             /*
@@ -991,10 +1010,18 @@ class PosController extends Controller
              * حسابٌ أُغلق أو صار له فرعٌ تحته — تجعل `Ledger::post` ترفض،
              * ولو رُبط بها البيع لتوقّف الصندوق عن العمل والزبون واقف. فيُقيَّد
              * الإخفاق في السجلّ باسمه ليُستدرَك بأمر finance:post-missing-sales.
+             *
+             * ورفضُ الدفاتر وحده (`LedgerRefused`) — لا كلُّ خطأ. فما سواه يُسقط البيعة
+             * كلَّها بسببه، والطابورُ يعيد إرسالها بمفتاحها:
+             *   - التزاحم (جمود): القيدُ لا يُرجَع إلى نقطة حفظه فيه، فابتلاعُه يجعل كلَّ
+             *     سطرٍ بعده يُردّ بـ«المعاملة ملغاة» (25P02) ويُخفي السبب؛
+             *   - انقطاعُ الاتّصال: يُصفّر Laravel عدّادَ المعاملات، فيكتب سطرُ السجلّ
+             *     باتّصالٍ جديد ويُقال للكاشير «تمّت» عن بيعةٍ لم تُحفظ؛
+             *   - وعطبٌ في الكود: بيعةٌ بلا قيد لا يعلم بها أحد.
              */
             try {
                 Books::recordSale($order);
-            } catch (\Throwable $e) {
+            } catch (LedgerRefused $e) {
                 Activity::log('updated', 'تعذّر ترحيل قيد البيع '.$order->number.': '.$e->getMessage(), [
                     'subject_id' => $order->id, 'subject_type' => 'order',
                 ]);

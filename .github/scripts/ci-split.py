@@ -110,6 +110,7 @@ def main(a):
     verify(wk, mine, f"{engine} shard {shard} workers")
     open(f"{outdir}/shard.txt", 'w').write('\n'.join(sorted(mine)) + '\n')
     for k, lst in enumerate(wk):
+        lst = sorted(lst)  # alphabetical inside a worker, like the old whole-suite run (order-dependent tests)
         open(f"{outdir}/w{k}.txt", 'w').write('\n'.join(lst) + ('\n' if lst else ''))
     print(f"{engine} shard {shard}/{shards}: {len(mine)} items, est {sum(iw[f] for f in mine):.0f}; workers: "
           + ', '.join(f"w{k}={len(l)}f/{wl[k]:.0f}" for k, l in enumerate(wk)))

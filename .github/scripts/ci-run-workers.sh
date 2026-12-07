@@ -29,6 +29,11 @@ if [ "$engine" = pgsql ]; then
     psql_ -d postgres -c "CREATE DATABASE $db TEMPLATE testing" || exit 1
     psql_ -d postgres -c "ALTER DATABASE $db SET jit = off" || exit 1
     [ "$(psql_ -d "$db" -Atc 'show jit')" = off ] || { echo "::error::JIT not off in $db"; exit 1; }
+    # PostgreSQL sequences survive rollbacks, so in the old whole-suite run the shop ids were far
+    # past 5 by the time most tests ran; config/storefront.php gives business id 5 special rules
+    # (English-only checkout, RIBBON). A fresh worker DB would hand id 5 to an unrelated test's
+    # shop just by landing it early. Start the ids where a long run would have them.
+    psql_ -d "$db" -c "SELECT setval(pg_get_serial_sequence('businesses','id'), 1000)" >/dev/null || exit 1
   done
 fi
 

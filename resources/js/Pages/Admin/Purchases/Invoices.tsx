@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { Check, FileText, Plus, ShieldAlert, Trash2, Undo2, Wallet, X } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { PURCHASE_TABS } from '@/Components/SectionTabs';
 import StatCard from '@/Components/StatCard';
@@ -86,7 +87,7 @@ interface Props {
 export default function SupplierInvoices() {
     const { invoices, pagination, filters, sorts, suppliers, orders, summary, today,
         pendingCount, canApprove, canOverride, canReject, canCreate, canPay,
-        canSeeAttachment, context } = usePage<PageProps<Props>>().props;
+        canSeeAttachment, context, auth } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // وروابطُ الملفّات تحمل نشاطَ هذه الصفحة — انظر `TenantExportGuard`
     const tenant = useTenantLink();
@@ -527,9 +528,16 @@ export default function SupplierInvoices() {
                         onSubmit={(e) => {
                             e.preventDefault();
                             if (!paying) return;
+                            // مفتاحُ المحاولة يُرسل خفيًّا ويبقى حتّى يُرى النجاح — فالإعادةُ لا تُكتب مرّتين
+                            const scope = attemptScope(auth?.user?.businessId, auth?.user?.id, `supplier-pay:${paying.id}`);
+                            const requestKey = attemptKey(scope, { ...payForm.data });
+                            payForm.transform((d) => ({ ...d, request_key: requestKey }));
                             payForm.post(route('admin.purchases.invoices.pay', paying.id), {
                                 preserveScroll: true,
-                                onSuccess: () => setPaying(null),
+                                onSuccess: () => {
+                                    attemptDone(scope);
+                                    setPaying(null);
+                                },
                             });
                         }}
                         className="space-y-4 px-5 pb-5"

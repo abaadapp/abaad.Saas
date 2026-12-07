@@ -55,6 +55,7 @@ import {
     type LoyaltySettings,
     type PosCustomer,
     type ResumeCart,
+    type TillProps,
     type VatSettings,
     whatBlocksPayment,
 } from '@/hooks/usePosCart';
@@ -84,6 +85,8 @@ interface Props {
      * يُقرؤون من الجهاز ويُزامَنون بما تغيّر (`lib/till-customers.ts`).
      */
     customersScope?: number | null;
+    /** ‏تذكرةُ من يقف على الصندوق ومن يرى الشاشة (`TillTicket`) — تحملها كلُّ بيعة */
+    till?: TillProps | null;
     /** قائمةٌ جاهزة بدل النسخة — لا يرسلها الخادم؛ تمرّرها الاختبارات */
     customers?: PosCustomer[];
     addons: Addon[];
@@ -211,7 +214,7 @@ function CatalogGate({ scope, fallback }: { scope: string; fallback: TillProduct
 }
 
 function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog: TillCatalogState | null }) {
-    const { categories, seasons = [], customersScope = null, stockScope = null, stock = null, customers, addons, addonsLayout, coupons, resumeCart, settings, orderOptions, customOrder, movement, context } =
+    const { categories, seasons = [], customersScope = null, till = null, stockScope = null, stock = null, customers, addons, addonsLayout, coupons, resumeCart, settings, orderOptions, customOrder, movement, context } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // ‏الاسمُ المعروض الغائبُ هو الاسم — يُكمَل هنا مرّةً، قبل أن يقرأ الأصنافَ أيُّ مكوّن
@@ -296,6 +299,7 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
         products: cartProducts,
         customers,
         customersScope: customers ? null : customersScope,
+        till,
         coupons,
         loyalty: settings,
         vat: settings.vat,
@@ -597,6 +601,14 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
             {cart.foreignPendingCount > 0 && (
                 <p className="mx-auto mt-2 w-fit rounded-full border border-[#fde68a] bg-[#fffbeb] px-3 py-1 text-xs font-medium text-[#b45309]" data-testid="foreign-pending">
                     {t('على هذا الجهاز :n بيعة معلّقة لمتجر آخر — محفوظة، وتُرسل حين يُفتح صندوق متجرها', { n: cart.foreignPendingCount })}
+                </p>
+            )}
+            {/* ‏وبيعاتُ موظّفٍ آخر من هذا المتجر على الجهاز — عددُها وحده، وتُرسل باسم من باعها لا باسم الواقف */}
+            {cart.othersPendingCount > 0 && (
+                <p className="mx-auto mt-2 w-fit max-w-[calc(100%-2rem)] rounded-full border border-[#fde68a] bg-[#fffbeb] px-3 py-1 text-center text-xs font-medium text-[#b45309]" data-testid="others-pending">
+                    {cart.othersPendingCount === 1
+                        ? t('على هذا الجهاز بيعة معلّقة لموظف آخر — تُرسل باسم من باعها، ولا تُعرض تفاصيلها هنا')
+                        : t('على هذا الجهاز :n بيعات معلّقة لموظف آخر — تُرسل باسم من باعها، ولا تُعرض تفاصيلها هنا', { n: cart.othersPendingCount })}
                 </p>
             )}
             {/*

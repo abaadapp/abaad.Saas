@@ -1632,7 +1632,7 @@ class Demo
         return $query->when($limit, fn ($q) => $q->limit($limit))->get()->map(fn ($o) => [
             'id' => $o->number,
             'customer' => self::customerLabel($o->customer_name),
-            'employee' => $o->employee_name ?? '—',
+            'employee' => $o->sellerForViewer() ?? '—',
             'branch' => $o->branch,
             'items_count' => $o->items_count,
             'total' => (float) $o->total,
@@ -1751,7 +1751,7 @@ class Demo
             'customer_alert' => $o->customer
                 ? CustomerFlags::context($o->customer, CustomerFlags::settings(self::bid()))['alert']
                 : null,
-            'employee' => $o->employee_name ?? '—',
+            'employee' => $o->sellerForViewer() ?? '—',
             'branch' => $o->branch ?? __('الفرع الرئيسي'),
             'status' => $o->status,
             'payment' => $o->payment_method,
@@ -4397,7 +4397,7 @@ class Demo
             'delivery_fee' => (float) $o->delivery_fee,
             'payment' => $o->payment_method,
             'time' => optional($o->ordered_at)->format('Y-m-d H:i') ?? '—',
-            'employee' => $o->employee_name ?? '—',
+            'employee' => $o->sellerForViewer() ?? '—',
             'lines' => $o->items->map(fn ($it) => [
                 // الاسم بمقاسه من لقطة البند لا من علاقةٍ حيّة: مقاسٌ
                 // أُعيد تسميته لا يُغيّر فاتورةً طُبعت — انظر OrderItem::displayName

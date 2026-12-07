@@ -53,7 +53,8 @@ final class RestoreIsolation
         'transactions' => ['order_id' => 'orders'],
         'inventory_movements' => ['product_id' => 'products'],
         'purchase_order_items' => ['product_id' => 'products'],
-        'orders' => ['user_id' => 'users', 'branch_id' => 'branches', 'shift_id' => 'shifts'],
+        // ‏و`sent_by_user_id` من أرسل بيعةَ الطابور (`TillTicket`)؛ و`till_ticket_id` يشير إلى جدولٍ لا يُنسخ (`TenantTables::NOT_MINE`)
+        'orders' => ['user_id' => 'users', 'branch_id' => 'branches', 'shift_id' => 'shifts', 'sent_by_user_id' => 'users'],
         'order_items' => [
             'product_id' => 'products', 'season_id' => 'seasons',
             'boutique_id' => 'boutiques', 'boutique_settlement_id' => 'boutique_settlements',

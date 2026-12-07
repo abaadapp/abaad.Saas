@@ -85,7 +85,12 @@ class ActivityController extends Controller
 
         $logs = self::shape(
             ActivityLog::where('business_id', $bid)
-                ->whereNotIn('user_id', $notStaff)
+                /*
+                 * ‏إلّا حالاتِ مراجعة طابور الصندوق: يراها صاحبُ النشاط ولو كان هو مرسلَها —
+                 * بيعةُ موظّفٍ أرسلها المالكُ من الجهاز بعد الانقطاع حالتُه هو أن يراها.
+                 * ولا يراها غيرُه أصلًا (`ActivityLog::booted`).
+                 */
+                ->where(fn ($q) => $q->whereNotIn('user_id', $notStaff)->orWhere('subject_type', \App\Support\TillTicket::REVIEW_SUBJECT))
                 // فعلٌ جرى عبر انتحال الدعم: صاحبه الدعم لا الموظّف الذي
                 // يحمل السجلُّ اسمه، فلا يُحسب على الفريق
                 ->whereNull('impersonator_id'),

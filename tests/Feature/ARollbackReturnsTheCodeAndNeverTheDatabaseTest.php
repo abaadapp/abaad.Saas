@@ -311,6 +311,53 @@ class ARollbackReturnsTheCodeAndNeverTheDatabaseTest extends TestCase
     }
 
     /**
+     * ‏وبيعةُ الطابور باسم من باعها (#311) حمايةٌ كذلك — بسطرها الحقيقيّ في الملفّ الحقيقيّ.
+     *
+     * الكودُ القديم لا يقرأ تذكرةَ الصندوق: فرجوعٌ يعبرها يكتب بيعةَ الانقطاع باسم من
+     * أرسلها، ويُري الموظّفَ الآخر تفاصيلَ بيعات غيره. فيُردّ الرجوعُ بتسمية الهجرة
+     * وحدها، ويُردّ بتسمية حمايةٍ غيرها، ويمضي بالاسمين معًا (بقرار المالك).
+     */
+    public function test_the_queued_sale_cashier_is_a_protection_no_code_rollback_crosses_without_naming_it(): void
+    {
+        $name = '2026_12_10_100000_a_queued_sale_remembers_who_rang_it';
+        $file = (string) file_get_contents(base_path('deploy/rollback-barriers.txt'));
+        $this->assertMatchesRegularExpression('/^'.$name.' \S/m', $file);
+        $this->assertFileExists(base_path('database/migrations/'.$name.'.php'));
+
+        // ‏تاريخٌ صغير: الكودُ قبلها، ثمّ هجرتُها بملفّ الحمايات الحقيقيّ كما في main بعدها
+        $this->repo = sys_get_temp_dir().'/abaad-rollback-311-'.bin2hex(random_bytes(4));
+        mkdir($this->repo.'/database/migrations', 0777, true);
+        mkdir($this->repo.'/deploy');
+        $this->git('init -q');
+        file_put_contents($this->repo.'/app.txt', "before\n");
+        file_put_contents($this->repo.'/database/migrations/2026_01_01_000000_a.php', "<?php\n");
+        $this->git('add -A && git -c user.name=t -c user.email=t@t commit -qm before');
+        $before = $this->git('rev-parse --short HEAD');
+        file_put_contents($this->repo.'/app.txt', "after\n");
+        file_put_contents($this->repo.'/database/migrations/'.$name.'.php', "<?php\n");
+        copy(base_path('deploy/rollback-barriers.txt'), $this->repo.'/deploy/rollback-barriers.txt');
+        $this->git('add -A && git -c user.name=t -c user.email=t@t commit -qm after');
+        $head = $this->git('rev-parse --short HEAD');
+
+        // ‏تسميةُ الهجرة وحدها: يُردّ، ويقول ما تحرسه
+        [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => $name.'.php'], $before);
+        $this->assertSame(1, $rc, $out);
+        $this->assertStringContainsString('حمايةً لا يُرجَع عنها بالكود وحده', $out);
+        $this->assertStringContainsString($name.' — بيعة الطابور باسم من باعها', $out);
+        $this->assertStringNotContainsString('git reset --hard', $out);
+
+        // ‏وتسميةُ حمايةٍ أخرى لا تفتحها
+        [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => $name.'.php', 'ALLOW_SECURITY_ROLLBACK' => '2026_12_07_090000_a_collection_is_written_once'], $before);
+        $this->assertSame(1, $rc, $out);
+
+        // ‏وبالاسمين معًا يمضي (التجربةُ الجافّة) — ولا يمسّ الكود
+        [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => $name.'.php', 'ALLOW_SECURITY_ROLLBACK' => $name], $before);
+        $this->assertSame(0, $rc, $out);
+        $this->assertStringContainsString('git reset --hard '.$before, $out);
+        $this->assertSame($head, $this->git('rev-parse --short HEAD'));
+    }
+
+    /**
      * والاعتمادُ الثنائيّ (#196) حمايةٌ كذلك: يحرس الإشعارَ الدائنَ اليدويّ وإلغاءَ الفاتورة —
      * وهما في main بلا سياسة — فرجوعٌ يعبره يعيدهما بيدٍ واحدة في متجرٍ أشعله صاحبُه.
      */

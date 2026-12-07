@@ -24,6 +24,15 @@ class PosCashier
     private const KEY = 'pos_cashier_id';
 
     /**
+     * ‏بائعُ بيعةٍ وصلت من الطابور — يُكتب باسمه ما تكتبه هذه البيعة وحدها.
+     *
+     * `null`: لا بيعةَ تُنسب الآن، فالواقفُ على الصندوق هو البائع كما كان.
+     * و`['user' => null]`: بيعةٌ لا يُعرف بائعُها (`TillTicket::UNVERIFIED`) —
+     * لا تُنسب إلى المرسل ولا إلى غيره. انظر `attributeTo`.
+     */
+    private static ?array $as = null;
+
+    /**
      * الموظف الواقف على الصندوق الآن — والافتراض أنّه الداخل بحسابه.
      *
      * لا تُسأل الشاشة «من على الصندوق؟» عند كل فتح: من فتح الصندوق بحسابه
@@ -36,6 +45,10 @@ class PosCashier
      */
     public static function current(): ?User
     {
+        if (self::$as !== null) {
+            return self::$as['user'];
+        }
+
         $id = session(self::KEY);
 
         if ($id) {
@@ -71,6 +84,8 @@ class PosCashier
         $user = self::selectable()->firstWhere('id', $id);
 
         if ($user) {
+            // ‏تبديلُ الكاشير يُنهي تذكرةَ من قبله: ما يُتمّ بعده لا يُشهد له (`TillTicket`)
+            TillTicket::revokeSession('cashier_switch');
             session([self::KEY => $user->id]);
         }
 
@@ -79,7 +94,33 @@ class PosCashier
 
     public static function forget(): void
     {
+        TillTicket::revokeSession('cashier_switch');
         session()->forget(self::KEY);
+    }
+
+    /**
+     * ‏تُكتب هذه البيعةُ وحدها باسم بائعها — لا باسم من أرسلها من الطابور.
+     *
+     * كلُّ ما يكتبه البيعُ من اسمٍ ومعرّف (الطلب، وحركةُ المخزون، والمعاملة)
+     * يقرأ `current()` و`name()` و`id()`، فيقرأ البائعَ هنا. والصلاحيّاتُ تبقى
+     * لمن أرسل: `auth()->user()` لا يتغيّر. و`null`: بائعٌ لا يُعرف.
+     */
+    public static function attributeTo(?User $creator, callable $fn): mixed
+    {
+        $previous = self::$as;
+        self::$as = ['user' => $creator];
+
+        try {
+            return $fn();
+        } finally {
+            self::$as = $previous;
+        }
+    }
+
+    /** ‏هل البيعةُ الجارية تُكتب ببائعٍ لا يُعرف — لا يُستبدل به اسمُ المرسل */
+    public static function unknown(): bool
+    {
+        return self::$as !== null && self::$as['user'] === null;
     }
 
     /**
@@ -108,12 +149,26 @@ class PosCashier
          * مجدول أو عاملِ طابور — لا جلسة فيه — يُسقط العملية كلّها بـ«قراءة
          * خاصيّة من null» بدل أن يكتب اسمًا مجهولًا في سطرٍ واحد.
          */
+        /*
+         * ‏وبيعةٌ بلا بائعٍ يُكتب لها اسمٌ محايد — لا عبارةُ المراجعة: الاسمُ يُنسخ إلى الطلب
+         * والحركة والمعاملة ويُطبع على مستندات العميل، وعبارةُ «للمراجعة» لصاحب النشاط وحده
+         * (موجز المالك Y §1.7 — `Order::sellerForViewer`).
+         */
+        if (self::unknown()) {
+            return '—';
+        }
+
         return self::current()?->name ?? auth()->user()?->name ?? __('غير معروف');
     }
 
     /** معرّف الموظف للطلب — يُبنى عليه تقرير أداء الموظفين */
     public static function id(): ?int
     {
+        // ‏بائعٌ لا يُعرف لا يُكتب مكانَه المرسل
+        if (self::unknown()) {
+            return null;
+        }
+
         return self::current()?->id ?? auth()->id();
     }
 }

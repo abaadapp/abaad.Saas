@@ -298,6 +298,46 @@ class ARollbackReturnsTheCodeAndNeverTheDatabaseTest extends TestCase
     }
 
     /**
+     * ‏وسجلُّ البند المُزال من البيعة حمايةٌ كذلك — بسطره الحقيقيّ في الملفّ الحقيقيّ.
+     *
+     * الكودُ القديم يحذف البندَ المصحَّح إلى صفر وإضافتَه والصنفَ المستبدَل بلا سجلّ:
+     * فرجوعٌ يعبر الهجرة يُعيد محوَ ما يُمحى معه وتفريغَ ربط مستحقّه وسطرِ فاتورته
+     * لكلّ تصحيحٍ بعده. فيُردّ الرجوعُ بتسمية الهجرة وحدها، ويمضي بالاسمين معًا.
+     */
+    public function test_the_removed_line_record_is_a_protection_no_code_rollback_crosses_without_naming_it(): void
+    {
+        $name = '2026_12_27_090000_a_removed_sale_line_keeps_its_record';
+        $file = (string) file_get_contents(base_path('deploy/rollback-barriers.txt'));
+        $this->assertMatchesRegularExpression('/^'.$name.' \S/m', $file);
+        $this->assertFileExists(base_path('database/migrations/'.$name.'.php'));
+
+        $this->repo = sys_get_temp_dir().'/abaad-rollback-zero-'.bin2hex(random_bytes(4));
+        mkdir($this->repo.'/database/migrations', 0777, true);
+        mkdir($this->repo.'/deploy');
+        $this->git('init -q');
+        file_put_contents($this->repo.'/app.txt', "before\n");
+        file_put_contents($this->repo.'/database/migrations/2026_01_01_000000_a.php', "<?php\n");
+        $this->git('add -A && git -c user.name=t -c user.email=t@t commit -qm before');
+        $before = $this->git('rev-parse --short HEAD');
+        file_put_contents($this->repo.'/app.txt', "after\n");
+        file_put_contents($this->repo.'/database/migrations/'.$name.'.php', "<?php\n");
+        copy(base_path('deploy/rollback-barriers.txt'), $this->repo.'/deploy/rollback-barriers.txt');
+        $this->git('add -A && git -c user.name=t -c user.email=t@t commit -qm after');
+        $head = $this->git('rev-parse --short HEAD');
+
+        [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => $name.'.php'], $before);
+        $this->assertSame(1, $rc, $out);
+        $this->assertStringContainsString('حمايةً لا يُرجَع عنها بالكود وحده', $out);
+        $this->assertStringContainsString($name.' — سجلّ البند المُزال من البيعة', $out);
+        $this->assertStringNotContainsString('git reset --hard', $out);
+
+        [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => $name.'.php', 'ALLOW_SECURITY_ROLLBACK' => $name], $before);
+        $this->assertSame(0, $rc, $out);
+        $this->assertStringContainsString('git reset --hard '.$before, $out);
+        $this->assertSame($head, $this->git('rev-parse --short HEAD'));
+    }
+
+    /**
      * وصلاحيّةُ الأرقام الماليّة في اللوحة (#298) حمايةٌ كذلك.
      *
      * الكودُ القديم لا يقرأ `users.dashboard_money`: فرجوعٌ يعبرها يعيد المالَ

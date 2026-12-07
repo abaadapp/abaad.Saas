@@ -107,6 +107,8 @@ class TenantTables
         // ونسخُ الصفحات القانونيّة — لا يشير إليها شيء، وتُستعاد كاملةً كنسخ الشروط
         'store_legal_versions',
         'orders', 'order_items', 'order_item_addons', 'order_item_components', 'order_edits',
+        // ‏وسجلُّ ما أُزيل من البيعة بعد أثر تصحيحه — يشير إلى طلبه، وروابطُه إليه (`OrderLineRemovals`)
+        'order_line_removals', 'order_line_removal_links',
         'boutique_component_dues',
         'boutique_credit_offsets',
         // ومرتجعُ ما بعد الورقة بعد الطلبات والأوراق: يشير إليهما — واستردادُه بعده
@@ -291,6 +293,7 @@ class TenantTables
         // موادُّ الطلب المخصَّص — تتبع بندَها كما تتبعه إضافاتُه
         'order_item_components' => ['order_items', 'order_item_id'],
         'order_items' => ['orders', 'order_id'],
+        'order_line_removal_links' => ['order_line_removals', 'order_line_removal_id'],
         'order_prep_checks' => ['orders', 'order_id'],
         'customer_invoice_items' => ['customer_invoices', 'customer_invoice_id'],
         'customer_invoice_orders' => ['customer_invoices', 'customer_invoice_id'],

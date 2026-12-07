@@ -123,7 +123,7 @@ final class Profitability
      */
     public static function expenses(int $bid, ?Carbon $start, ?Carbon $end = null)
     {
-        return Expense::where('expenses.business_id', $bid)
+        return Expense::where('expenses.business_id', $bid)->notPayroll()
             ->where(fn ($q) => $q->paid()->orWhereIn('expenses.id', Boutiques::accruedExpenseIds($bid)))
             ->when($start, fn ($q) => $q->where('spent_at', '>=', $start->toDateString()))
             ->when($end, fn ($q) => $q->where('spent_at', '<', $end->toDateString()));

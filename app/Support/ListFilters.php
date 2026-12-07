@@ -195,6 +195,9 @@ class ListFilters
         // `spent_at` تاريخٌ بلا ساعة
         self::expensePeriod($request)->bound($q, 'spent_at', date: true);
 
+        // ومصروفاتُ رواتب الموظفين لمن يقرأ الرواتب وحده
+        $q->payrollVisible();
+
         if ($s = Search::term($request)) {
             $like = Search::like();
             $q->where(fn ($w) => $w->where('reference', $like, "%{$s}%")

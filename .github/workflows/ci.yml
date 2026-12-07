@@ -321,6 +321,7 @@ jobs:
 
       - name: تغطية الأقسام للحزمة كلّها
         run: |
+          cp .env.example .env && php artisan key:generate
           # الأعدادُ هي أعدادُ مصفوفتَي الوظيفتين أعلاه
           python3 .github/scripts/ci-split.py plan sqlite 3
           python3 .github/scripts/ci-split.py plan pgsql 9
@@ -329,6 +330,7 @@ jobs:
           listed=$(vendor/bin/phpunit --list-tests $(cat all-tests.txt) | grep -c '^ - ')
           echo "الحزمة: $full اختبارًا — ما في الملفّات المعدودة: $listed"
           [ "$full" -gt 0 ] && [ "$full" -eq "$listed" ] || { echo "::error::الملفّات المعدودة لا تغطّي الحزمة كلَّها"; exit 1; }
+          python3 .github/scripts/ci-split-check.py sqlite pgsql
           echo "- full suite: $full tests in $(wc -l < all-tests.txt) files" >> "$GITHUB_STEP_SUMMARY"
 
   # ---------------------------------------------------------------------

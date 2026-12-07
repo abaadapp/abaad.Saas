@@ -64,6 +64,7 @@ for i in "${!pids[@]}"; do
   if [ "$rc" -ne 0 ]; then
     fail=1
     echo "::error::worker $k failed (exit $rc)"
+    grep -E '^\[call|::error' "$out/w$k.log"
     tail -n 300 "$out/w$k.log"
   else
     tail -n 6 "$out/w$k.log"
@@ -71,8 +72,6 @@ for i in "${!pids[@]}"; do
   echo "::endgroup::"
 done
 
-# a heavy file cut into method chunks: its chunks must list exactly what the whole file lists
-python3 .github/scripts/ci-split-check.py "$out" || fail=1
 python3 .github/scripts/ci-junit-count.py "$out" "${GITHUB_STEP_SUMMARY:-/dev/null}" || fail=1
 cp -r "$out" "$root/ci-out" 2>/dev/null || true
 exit $fail

@@ -3,7 +3,10 @@
 namespace Tests\Feature;
 
 use App\Models\PaymentGateway;
+use App\Support\ChannelAutomationsSwitch;
+use App\Support\InstagramPlatform;
 use App\Support\ReportColumns;
+use App\Support\WhatsAppCampaignsSwitch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -45,13 +48,13 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
          * ‏‏وأتمتةُ الردود بالكلمات مفتوحةٌ هنا (`ChannelAutomationsSwitch`): مقفلةً تردّ صفحتُها وأبوابُها ٤٠٤
          * قبل أن يُسأل سؤالُ هذا الاختبار — فتمرّ بلا حارس.
          */
-        \App\Support\ChannelAutomationsSwitch::set(\App\Support\ChannelAutomationsSwitch::ALL);
-        \App\Support\WhatsAppCampaignsSwitch::set(\App\Support\WhatsAppCampaignsSwitch::ALL);
+        ChannelAutomationsSwitch::set(ChannelAutomationsSwitch::ALL);
+        WhatsAppCampaignsSwitch::set(WhatsAppCampaignsSwitch::ALL);
         /*
          * ‏‏وإنستقرام مفتوحٌ هنا (`InstagramPlatform`): مقفلًا تردّ صفحتُه ٤٠٤ قبل أن يُسأل سؤالُ هذا الاختبار.
          */
-        \App\Support\InstagramPlatform::setCredentials('1234567890', 'test-instagram-secret');
-        \App\Support\InstagramPlatform::setMode(\App\Support\InstagramPlatform::ALL);
+        InstagramPlatform::setCredentials('1234567890', 'test-instagram-secret');
+        InstagramPlatform::setMode(InstagramPlatform::ALL);
 
         /*
          * والمتجران فُتحت فيهما روابطُ الدفع (`PaymentLinks::ready`): فتُقرأ «كل
@@ -230,6 +233,8 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
         'admin.orders.pdf' => ['number' => 'order_number'],
         'admin.orders.receipt' => ['number' => 'order_number'],
         'admin.orders.taxInvoice' => ['number' => 'order_number'],
+        // سؤالُ حال قطع البوتيك ساعةَ «حذف البيعة» — بنطاق شاشة الطلب (`OrderDetailController::find`)
+        'admin.orders.cancelQuestion' => ['number' => 'order_number'],
         'admin.preparation.giftcard' => ['id' => 'order'],
         'admin.preparation.deliveryNote' => ['number' => 'order_number'],
         'admin.preparation.deliveryNoteThermal' => ['number' => 'order_number'],
@@ -237,6 +242,8 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
         'admin.preparation.timeline' => ['number' => 'order_number'],
         // «ورقة تجهيز داخلية» — بحصر اللوحة نفسِه (`PreparationController::sheet`)
         'admin.preparation.sheet' => ['number' => 'order_number'],
+        // سؤالُه نفسُه من لوحة التجهيز — بحصر اللوحة (`PreparationController::scope`)
+        'admin.preparation.cancelQuestion' => ['number' => 'order_number'],
         'admin.boutiques.show' => ['id' => 'boutique'],
         'admin.boutiques.movements' => ['id' => 'boutique'],
         // فاتورةٌ بما لبوتيكاتها فيها — بمتجر الجالس وحده (`BoutiqueSales::invoice`)

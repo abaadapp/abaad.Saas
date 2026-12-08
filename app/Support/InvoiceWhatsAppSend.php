@@ -27,6 +27,7 @@ final class InvoiceWhatsAppSend
 
     /** أسبابُ الامتناع بما يُفعل بها — ولكلٍّ منها بابُ إصلاحه */
     public const REASONS = [
+        'switch_off' => 'الإرسال الآلي للفواتير غير مفعّل بعد — شارك الرابط يدويًا.',
         'not_issued' => 'الفاتورة لم تُصدَر بعد — تُرسَل بعد إصدارها.',
         'cancelled' => 'الفاتورة ملغاة — لا تُرسَل.',
         'no_recipient' => 'لا رقم واتساب لهذا العميل — أضِفه في بطاقته.',
@@ -38,6 +39,11 @@ final class InvoiceWhatsAppSend
     /** رمزُ سبب الامتناع، أو null إن جاز الإرسال */
     public static function unavailable(CustomerInvoice $invoice): ?string
     {
+        // المفتاحُ العامّ أوّلًا: مطفأٌ حتى يوافق المالك صراحةً — ولو اعتُمد القالب عند ميتا
+        if (! config('whatsapp.invoice_send_enabled', false)) {
+            return 'switch_off';
+        }
+
         if ($invoice->status === CustomerInvoice::CANCELLED) {
             return 'cancelled';
         }

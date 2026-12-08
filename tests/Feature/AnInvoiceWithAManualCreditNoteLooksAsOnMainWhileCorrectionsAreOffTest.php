@@ -72,7 +72,7 @@ class AnInvoiceWithAManualCreditNoteLooksAsOnMainWhileCorrectionsAreOffTest exte
         'invoice.credit_notes.0.order' => null,
         'invoice.link_orders' => [['id' => '#', 'number' => 'INV-000001', 'room' => 250.0, 'room_tax' => 0.0]],
         // «إرسال الفاتورة عبر واتساب» لكلّ التجّار (إعادة بناء #70): لوحةُ الزرّ بقيمتها هنا — واتساب مطفأ لهذا المتجر
-        'whatsappSend' => ['available' => false, 'reason' => 'إشعارات واتساب مُطفأةٌ لمتجرك — تُشعَل من «التطبيقات التكاملية ‹ واتساب».', 'last' => null],
+        'whatsappSend' => ['available' => false, 'reason' => 'الإرسال الآلي للفواتير غير مفعّل بعد — شارك الرابط يدويًا.', 'last' => null],
     ];
 
     private Business $shop;

@@ -13,6 +13,8 @@ use App\Models\WhatsAppConnection;
 use App\Models\WhatsAppMessage;
 use App\Models\WhatsAppTemplateMapping;
 use App\Support\PublicDocument;
+use App\Support\InvoiceWhatsAppSend;
+use App\Support\WhatsAppConnections;
 use App\Support\WhatsAppEvent;
 use App\Support\WhatsAppMode;
 use App\Support\WhatsAppQuota;
@@ -45,7 +47,7 @@ class AnInvoiceIsSentOnWhatsAppFromItsScreenTest extends TestCase
         parent::setUp();
         app()->setLocale('ar');
         Http::preventStrayRequests();
-        config(['whatsapp.ribbon_businesses' => [], 'whatsapp.invoice_task_notices_businesses' => []]);
+        config(['whatsapp.invoice_send_enabled' => true, 'whatsapp.ribbon_businesses' => [], 'whatsapp.invoice_task_notices_businesses' => []]);
 
         $this->shop = Business::create(['name' => 'محل الورد', 'type' => 'محل ورود', 'status' => 'نشط', 'whatsapp_enabled' => true]);
         Currency::create(['business_id' => $this->shop->id, 'code' => 'OMR', 'name' => 'ريال', 'symbol' => 'ر.ع', 'rate' => 1, 'is_base' => true, 'active' => true]);
@@ -270,6 +272,103 @@ class AnInvoiceIsSentOnWhatsAppFromItsScreenTest extends TestCase
         $this->actingAs($this->owner)->get('/admin/customer-invoices/'.$invoice->id)
             ->assertInertia(fn ($page) => $page->where('whatsappSend.last.status', WhatsAppStatus::QUEUED)
                 ->where('whatsappSend.last.label', WhatsAppStatus::label(WhatsAppStatus::QUEUED)));
+    }
+
+    public function test_the_global_switch_is_off_by_default_in_config(): void
+    {
+        $this->assertFalse((bool) (require base_path('config/whatsapp.php'))['invoice_send_enabled']);
+    }
+
+    public function test_with_the_switch_off_an_approved_template_and_a_ready_line_still_refuse_and_write_nothing(): void
+    {
+        Queue::fake();
+        Http::fake();
+        config(['whatsapp.invoice_send_enabled' => false]);
+        $this->line();
+        $this->template();
+        $invoice = $this->invoice();
+
+        $this->assertSame('switch_off', InvoiceWhatsAppSend::unavailable($invoice));
+
+        $this->send($invoice)->assertSessionHas('toast', fn ($t) => $t['type'] === 'danger'
+            && str_contains($t['msg'], 'غير مفعّل بعد') && isset($t['link']));
+        $this->send($invoice);
+
+        $this->assertSame(0, WhatsAppMessage::count());
+        Queue::assertNothingPushed();
+        Http::assertNothingSent();
+
+        $this->actingAs($this->owner)->get('/admin/customer-invoices/'.$invoice->id)
+            ->assertInertia(fn ($page) => $page->where('whatsappSend.available', false)
+                ->where('whatsappSend.reason', 'الإرسال الآلي للفواتير غير مفعّل بعد — شارك الرابط يدويًا.'));
+    }
+
+    public function test_the_off_reason_has_an_english_key(): void
+    {
+        app()->setLocale('en');
+        $this->assertSame('Automatic invoice sending is not enabled yet — share the link manually.', InvoiceWhatsAppSend::reason('switch_off'));
+    }
+
+    public function test_with_the_switch_on_one_message_is_queued_and_a_double_click_gives_one(): void
+    {
+        Queue::fake();
+        config(['whatsapp.invoice_send_enabled' => true]);
+        $this->line();
+        $this->template();
+        $invoice = $this->invoice();
+
+        $this->send($invoice);
+        $this->send($invoice);
+
+        $this->assertSame(1, WhatsAppMessage::where('customer_invoice_id', $invoice->id)->count());
+        Queue::assertPushed(SendWhatsAppMessage::class, 1);
+    }
+
+    private function ownLine(Business $shop): WhatsAppConnection
+    {
+        return WhatsAppConnection::create([
+            'owner_type' => WhatsAppMode::OWNER_BUSINESS, 'business_id' => $shop->id, 'purpose' => WhatsAppMode::PURPOSE_NOTIFICATIONS,
+            'phone_number_id' => 'PN-'.$shop->id, 'waba_id' => 'WABA-'.$shop->id, 'display_phone_number' => '+968 7000 000'.$shop->id,
+            'access_token' => 'tok-own-'.$shop->id, 'status' => WhatsAppConnection::ACTIVE, 'connected_at' => now(),
+        ]);
+    }
+
+    public function test_a_shops_invoice_never_resolves_another_shops_connection(): void
+    {
+        $b = Business::create(['name' => 'متجر ب', 'type' => 'عام', 'status' => 'نشط', 'whatsapp_enabled' => true,
+            'whatsapp_mode' => WhatsAppMode::BUSINESS_OWN, 'whatsapp_shared_allowed' => false]);
+        $bLine = $this->ownLine($b);
+        $this->shop->forceFill(['whatsapp_mode' => WhatsAppMode::BUSINESS_OWN, 'whatsapp_shared_allowed' => false])->save();
+
+        // المتجر أ بلا وصلةٍ لنفسه: لا يرى وصلة ب ولا وصلة أبعاد
+        $this->line();
+        $this->assertNull(WhatsAppConnections::resolve($this->shop->fresh()));
+        $this->assertSame($bLine->id, WhatsAppConnections::resolve($b->fresh())?->id);
+
+        $this->template();
+        Queue::fake();
+        $invoice = $this->invoice();
+        $this->assertNotNull(InvoiceWhatsAppSend::unavailable($invoice));
+        $this->send($invoice);
+        $this->assertSame(0, WhatsAppMessage::count());
+        Queue::assertNothingPushed();
+    }
+
+    public function test_a_shop_whose_mode_forbids_the_shared_number_is_unavailable_not_falling_back(): void
+    {
+        Queue::fake();
+        $this->line(); // رقم أبعاد جاهز
+        $this->template();
+        $this->shop->forceFill(['whatsapp_shared_allowed' => false])->save();
+        $invoice = $this->invoice();
+
+        $this->assertSame(WhatsAppMode::BUSINESS_OWN, \App\Support\WhatsAppFeature::effectiveMode($this->shop->fresh()));
+        $this->assertNull(WhatsAppConnections::resolve($this->shop->fresh()));
+        $this->assertNotNull(InvoiceWhatsAppSend::unavailable($invoice));
+
+        $this->send($invoice)->assertSessionHas('toast', fn ($t) => $t['type'] === 'danger');
+        $this->assertSame(0, WhatsAppMessage::count());
+        Queue::assertNothingPushed();
     }
 
     public function test_the_manual_remind_button_is_untouched(): void

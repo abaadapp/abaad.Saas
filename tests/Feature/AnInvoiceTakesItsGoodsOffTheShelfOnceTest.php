@@ -243,6 +243,7 @@ class AnInvoiceTakesItsGoodsOffTheShelfOnceTest extends TestCase
         $order = Order::where('business_id', $this->shop->id)->firstOrFail();
         $invoice = CustomerInvoice::where('business_id', $this->shop->id)->firstOrFail();
         $this->assertTrue($invoice->coversOrders(), 'الضابط: البيعُ الآجل كتب فاتورتَه من طلبه');
+        $this->assertFalse(InvoiceStock::applies($invoice->fresh()), 'ورقةٌ تغطّي طلبًا لا تُخرج من الرفّ — الحارسُ الأوّل');
         $this->assertSame(CustomerInvoice::ISSUED, $invoice->status);
         $this->assertSame(99.0, (float) $this->vase->fresh()->quantity, 'خرجت مرّةً بالبيع، ولم تخرج بالفاتورة');
         $this->assertSame([], $this->moved($invoice));
@@ -273,6 +274,7 @@ class AnInvoiceTakesItsGoodsOffTheShelfOnceTest extends TestCase
         $invoice = CustomerInvoices::consolidate(Customer::findOrFail($order->customer_id), [$order->id], [], (int) $this->owner->id);
 
         $this->assertTrue($invoice->coversOrders(), 'الضابط: الورقةُ تغطّي الطلب');
+        $this->assertFalse(InvoiceStock::applies($invoice->fresh()), 'ورقةٌ تغطّي طلبًا لا تُخرج من الرفّ — الحارسُ الأوّل');
         $this->assertSame(CustomerInvoice::ISSUED, $invoice->fresh()->status, 'الضابط: الورقةُ صدرت');
         $this->assertSame($sold, [(float) $this->vase->fresh()->quantity, (float) $this->rose->fresh()->quantity, (float) $this->piece->fresh()->quantity], 'الورقةُ أخرجت من الرفّ ما أخرجه طلبُها');
         $this->assertSame([], $this->moved($invoice));

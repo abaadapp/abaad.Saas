@@ -29,6 +29,7 @@ use App\Support\BoutiqueInvoiceDues;
 use App\Support\BoutiqueInvoicePieces;
 use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoicePreparations;
+use App\Support\Contention;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
 use App\Support\Lists\PaidLinksList;
@@ -2032,7 +2033,9 @@ class CustomerInvoiceController extends Controller
             }
 
             $items = $data['basis'] === CustomerCreditNote::RETURN ? BoutiqueInvoiceDues::noteItems($invoice, $data['pieces'] ?? []) : [];
-            $note = CustomerInvoices::creditNote(
+            // والفهرسُ الفريد (متجر، رمز) قد يسبق القفلَ إلى الجواب: الكتابةُ في نقطة حفظها (`Contention`) فلا يُجهض الاصطدامُ ما حولها على PostgreSQL
+            $collision = null;
+            $note = Contention::attemptOr(fn () => CustomerInvoices::creditNote(
                 $invoice,
                 (float) ($data['amount'] ?? 0),
                 (float) ($data['tax_amount'] ?? 0),
@@ -2044,8 +2047,14 @@ class CustomerInvoiceController extends Controller
                 returnLines: $returnLines,
                 requestKey: $requestKey,
                 requestFingerprint: $fingerprint,
-            );
-            Cache::put($key, $note->number, now()->addDay());
+            ), function (UniqueConstraintViolationException $e) use (&$collision) {
+                $collision = $e;
+
+                return null;
+            });
+            if ($note !== null) {
+                Cache::put($key, $note->number, now()->addDay());
+            }
         } catch (NeedsApproval) {
             // والاعتمادُ الثنائيّ مُشعَل: يُكتب طلبُ الإشعار ولا يصدر شيء (`FinancialCorrections::requestCreditNote`)
             return $this->requestCorrection(fn () => FinancialCorrections::requestCreditNote($invoice, $data, auth()->user()), $invoice, 'amount',
@@ -2054,17 +2063,19 @@ class CustomerInvoiceController extends Controller
             return back()->withErrors(['amount' => __('يُصدر هذا الإشعار الآن — انتظر لحظة ثم أعد فتح الفاتورة.')]);
         } catch (CreditNoteOrderRefused $e) {
             return back()->withErrors(['order_id' => $e->getMessage()]);
-        } catch (UniqueConstraintViolationException $e) {
-            // والفهرسُ الفريد (متجر، رمز) سبق القفلَ إلى الجواب: الإشعارُ الذي كتبه الآخرُ هو الجواب
-            if (($written = CustomerInvoices::writtenByKey($this->bid(), $requestKey, $fingerprint)) === null) {
-                throw $e;
-            }
-
-            return $this->creditNoteWritten($requestKey, $written);
         } catch (RuntimeException $e) {
             return back()->withErrors(['amount' => $e->getMessage()]);
         } finally {
             $lock->release();
+        }
+
+        // الإشعارُ الذي كتبه الآخرُ برمزه هو الجواب — وإن لم يُوجد فالاصطدامُ بغيره يُرمى كما هو
+        if ($collision !== null) {
+            if (($written = CustomerInvoices::writtenByKey($this->bid(), $requestKey, $fingerprint)) === null) {
+                throw $collision;
+            }
+
+            return $this->creditNoteWritten($requestKey, $written);
         }
 
         return back()->with('toast', [

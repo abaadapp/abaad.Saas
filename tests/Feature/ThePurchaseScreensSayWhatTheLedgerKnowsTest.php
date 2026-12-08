@@ -173,7 +173,7 @@ class ThePurchaseScreensSayWhatTheLedgerKnowsTest extends TestCase
         $inv = $this->invoice('S-PAY', 100);
         SupplierInvoices::approve($inv, $this->owner);
 
-        $this->actingAs($this->owner)->post(route('admin.purchases.invoices.pay', $inv->id), [
+        $this->actingAs($this->owner)->post(route('admin.purchases.invoices.pay', $inv->id), ['request_key' => uniqid('pay-', true), 
             'amount' => 100, 'paid_at' => now()->toDateString(), 'from' => 'cash',
         ])->assertSessionHasNoErrors();
 

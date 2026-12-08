@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\Purchasing;
 
 use App\Http\Controllers\Controller;
+use App\Models\Business;
 use App\Models\JournalEntry;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
@@ -494,6 +495,35 @@ class SupplierInvoiceController extends Controller
     }
 
     /**
+     * بصمةُ ما طُلب بالمفتاح: المتجرُ والسندُ والمبلغُ بالبيسة والتاريخُ والجهةُ التي خرج منها المال.
+     *
+     * المفتاحُ نفسُه بالبصمة نفسِها هو الطلبُ نفسُه أُعيد؛ وبغيرها يُردّ — فلا يصير مفتاحٌ أُعيد
+     * استعمالُه (نافذةٌ عُدّلت، أو مفتاحٌ نُسخ) بابًا لسدادٍ آخر.
+     */
+    private static function fingerprint(int $bid, SupplierInvoice $invoice, float $amount, array $data): string
+    {
+        return hash('sha256', implode('|', [
+            $bid, (int) $invoice->id, (int) round($amount * 1000),
+            Carbon::parse($data['paid_at'])->toDateString(), (string) $data['from'],
+        ]));
+    }
+
+    /**
+     * سدادٌ كُتب بهذا المفتاح في هذا المتجر؟ `null` لم يُكتب، و`true` كُتب بالبصمة نفسِها،
+     * و`false` كُتب لطلبٍ آخر.
+     */
+    private static function written(int $bid, string $requestKey, string $fingerprint): ?bool
+    {
+        $held = JournalEntry::where('business_id', $bid)->where('request_key', $requestKey)->first(['id', 'request_fingerprint']);
+
+        if ($held === null) {
+            return null;
+        }
+
+        return hash_equals((string) $held->request_fingerprint, $fingerprint);
+    }
+
+    /**
      * تسجيل دفعة على سند — كاملةً أو جزءًا.
      *
      * وهو فعلٌ ثالثٌ غيرُ الكتابة وغيرُ الاعتماد: مالٌ يخرج من الصندوق. وكان
@@ -512,7 +542,29 @@ class SupplierInvoiceController extends Controller
             'amount' => ['required', 'numeric', 'min:0.001'],
             'paid_at' => ['required', 'date'],
             'from' => ['required', Rule::in(['cash', 'bank'])],
+            // مفتاحُ المحاولة من نافذة السداد — بلا مفتاحٍ لا سداد (`written`)
+            'request_key' => ['required', 'string', 'max:64'],
+        ], [
+            'request_key.required' => __('حدّث الصفحة ثم أعد تسجيل السداد.'),
         ]);
+
+        $requestKey = trim((string) $data['request_key']);
+        $amount = round((float) $data['amount'], 3);
+
+        /*
+         * ═══ والمحاولةُ نفسُها تُجاب بما كُتب — قبل أيّ فحص ═══
+         *
+         * إعادةُ إرسالٍ بعد ردٍّ ضاع تحمل المفتاحَ نفسَه. وسدادٌ كاملٌ كُتب أوّلَ مرّة جعل المستحقَّ
+         * صفرًا: فلو سُئل المستحقُّ قبل المفتاح لقيل للتاجر «المستحقّ صفر» عن سدادٍ تمّ. فالمفتاحُ
+         * يُسأل أوّلًا، ويُجاب بما أُجيب به أوّلَ مرّة. ويُسأل ثانيةً تحت القفل لمن وصلا معًا.
+         */
+        $fingerprint = self::fingerprint($bid, $invoice, $amount, $data);
+
+        if (($written = self::written($bid, $requestKey, $fingerprint)) !== null) {
+            return $written
+                ? back()->with('toast', ['msg' => __('سُجّل السداد'), 'type' => 'success'])
+                : back()->withErrors(['amount' => __('حدّث الصفحة ثم أعد تسجيل السداد.')]);
+        }
 
         /*
          * ولا يُدفع على سندٍ لم يُعتمد.
@@ -526,8 +578,6 @@ class SupplierInvoiceController extends Controller
                 'amount' => __('لا يُسدَّد سندٌ لم يُعتمد — اعتمده أوّلًا.'),
             ]);
         }
-
-        $amount = round((float) $data['amount'], 3);
 
         /*
          * لا يُدفع أكثر ممّا عليه.
@@ -543,7 +593,10 @@ class SupplierInvoiceController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($bid, $invoice, $amount, $data) {
+            $repeated = DB::transaction(function () use ($bid, $invoice, $amount, $data, $requestKey, $fingerprint) {
+                // والمتجرُ أوّلًا، قبل أيّ صفٍّ يُقفل أو يُكتب — ترتيبُ الأقفال متجر ثمّ مستند كما في `Ledger::post`
+                Business::whereKey($bid)->lockForUpdate()->firstOrFail();
+
                 /*
                  * والمستحقّ يُقرأ ثانيةً تحت قفل.
                  *
@@ -556,13 +609,29 @@ class SupplierInvoiceController extends Controller
                 $locked = SupplierInvoice::where('business_id', $bid)
                     ->lockForUpdate()->findOrFail($invoice->id);
 
+                /*
+                 * ═══ والطلبُ نفسُه مرّتين — يُكتب مرّة ═══
+                 *
+                 * نافذةُ السداد ترسل مفتاحًا يبقى حتّى يُرى النجاح. فطلبان بالمفتاح نفسِه في اللحظة نفسها
+                 * يصطفّان على قفل المتجر، فيجد الثاني قيدَ الأوّل فيُجاب بما كُتب. والمفتاحُ على سدادٍ
+                 * آخر يُردّ ولا يُكتب شيء. ومفتاحٌ جديدٌ سدادٌ جديد ولو طابق ما قبله: فسدادان حقيقيّان
+                 * متطابقان لا يُدمجان صامتين. والفهرسُ الفريد (متجر، مفتاح) حارسٌ في القاعدة نفسها.
+                 */
+                $written = self::written($bid, $requestKey, $fingerprint);
+                if ($written === false) {
+                    throw new RuntimeException(__('حدّث الصفحة ثم أعد تسجيل السداد.'));
+                }
+                if ($written === true) {
+                    return true;
+                }
+
                 if ($amount - $locked->outstanding() > 0.0005) {
                     throw new RuntimeException(__('المستحقّ على هذا السند :v فقط', [
                         'v' => number_format($locked->outstanding(), 3),
                     ]));
                 }
 
-                Ledger::post(
+                $entry = Ledger::post(
                     $bid,
                     __('سداد سند مورّد: ').$invoice->supplier_ref,
                     [
@@ -576,12 +645,21 @@ class SupplierInvoiceController extends Controller
                     $invoice,
                 );
 
+                // والمفتاحُ وبصمتُه على القيد نفسِه، في معاملته — يُكتبان معه أو لا يُكتب شيء
+                $entry->forceFill(['request_key' => $requestKey, 'request_fingerprint' => $fingerprint])->save();
+
                 $locked->update(['paid' => round((float) $locked->paid + $amount, 3)]);
                 $locked->syncStatus();
                 $invoice->setAttribute('paid', $locked->paid);
+
+                return false;
             });
         } catch (RuntimeException $e) {
             return back()->withErrors(['amount' => $e->getMessage()]);
+        }
+
+        if ($repeated) {
+            return back()->with('toast', ['msg' => __('سُجّل السداد'), 'type' => 'success']);
         }
 
         Activity::log('updated', 'سدّد '.$amount.' على السند '.$invoice->supplier_ref, ['subject_id' => $invoice->id]);

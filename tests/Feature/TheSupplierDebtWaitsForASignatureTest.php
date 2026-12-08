@@ -364,7 +364,7 @@ class TheSupplierDebtWaitsForASignatureTest extends TestCase
         $this->actingAs($this->clerk)->post(route('admin.purchases.invoices.store'), $this->payload());
         $invoice = SupplierInvoice::firstOrFail();
 
-        $this->actingAs($this->owner)->post(route('admin.purchases.invoices.pay', $invoice->id), [
+        $this->actingAs($this->owner)->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => uniqid('pay-', true), 
             'amount' => 100, 'paid_at' => now()->toDateString(), 'from' => 'cash',
         ])->assertSessionHasErrors('amount');
 

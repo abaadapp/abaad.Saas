@@ -92,7 +92,7 @@ interface Active {
     nextFollowUpAt: string | null;
     notesSummary: string | null;
     url: string;
-    business: { name: string; url: string } | null;
+    business: { name: string; url: string | null } | null;
     windowOpen: boolean;
     windowEndsAt: string | null;
     /** لمَ لا يخرج ردٌّ الآن — و`null` إن كان يخرج */
@@ -340,9 +340,11 @@ export default function CrmConversations() {
                                 <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[#f3f4f6] bg-[#eff6ff] px-3 py-2 text-[12px] text-[#1e40af]">
                                     <Building2 className="size-3.5 shrink-0" />
                                     <span>{t('مشترك — :name', { name: active.business.name })}</span>
-                                    <SmartLink routeName="super-admin.businesses.show" href={active.business.url} className="underline">
-                                        {t('افتح ملفّ المتجر')}
-                                    </SmartLink>
+                                    {active.business.url && (
+                                        <SmartLink routeName="super-admin.businesses.show" href={active.business.url} className="underline">
+                                            {t('افتح ملفّ المتجر')}
+                                        </SmartLink>
+                                    )}
                                 </div>
                             )}
 

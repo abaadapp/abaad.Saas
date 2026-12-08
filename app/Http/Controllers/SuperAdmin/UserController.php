@@ -144,7 +144,8 @@ class UserController extends Controller
             return __('بلا بريد — لا باب يدخل منه');
         }
 
-        if ($user->role !== 'super_admin' && ! $user->business_id) {
+        // وحسابُ المنصّة لا نشاطَ له أصلًا — مديرُها وموظّفُ مبيعاتها (`Roles::PLATFORM`)
+        if (! in_array($user->role, \App\Support\Roles::PLATFORM, true) && ! $user->business_id) {
             return __('بلا نشاط مربوط — يدخل إلى نظام فارغ');
         }
 
@@ -163,7 +164,13 @@ class UserController extends Controller
      */
     private function rules(Request $request, ?User $user = null): array
     {
-        $isSuper = $request->input('role') === 'super_admin';
+        /*
+         * وحسابُ المنصّة — مديرُها أو موظّفُ مبيعاتها — بلا نشاط وعلى نطاق أبعاد.
+         *
+         * موظّفُ مبيعات المنصّة (`platform_sales`) يقرأ عملاءَ أبعاد المحتملين
+         * ويكتب إليهم: حسابُه حسابُ فريق أبعاد لا حسابُ تاجر، فيُعامَل كذلك.
+         */
+        $isSuper = in_array($request->input('role'), \App\Support\Roles::PLATFORM, true);
 
         return [
             'name' => ['required', 'string', 'max:255'],
@@ -224,7 +231,7 @@ class UserController extends Controller
             'email' => $data['email'],
             'phone' => $data['phone'] ?? null,
             'role' => $data['role'],
-            'business_id' => $data['role'] === 'super_admin' ? null : $data['business_id'],
+            'business_id' => in_array($data['role'], \App\Support\Roles::PLATFORM, true) ? null : $data['business_id'],
             'status' => 'نشط',
             // ولا صورة تُخترع — انظر `EmployeeController::store` والسبب نفسه
             'password' => \Illuminate\Support\Facades\Hash::make($data['password']),
@@ -232,6 +239,9 @@ class UserController extends Controller
             'dashboard_money' => in_array($data['role'], ['admin', 'super_admin'], true) ? null : false,
         ]);
         \App\Support\Activity::log('created', 'أضاف مستخدمًا للمنصة: ' . $data['name']);
+        if ($data['role'] === 'platform_sales') {
+            \App\Support\Activity::log('updated', 'منح صلاحية مبيعات المنصة (CRM) للمستخدم: ' . $data['name']);
+        }
 
         return back()->with('toast', ['msg' => __('تم إضافة المستخدم بنجاح'), 'type' => 'success']);
     }
@@ -261,10 +271,24 @@ class UserController extends Controller
         $password = $data['password'] ?? null;
         unset($data['password']);
 
-        // مدير المنصّة لا نشاط له — وإن جاء رقمٌ في الطلب طُرح
-        $data['business_id'] = $data['role'] === 'super_admin' ? null : $data['business_id'];
+        // حسابُ المنصّة لا نشاط له — وإن جاء رقمٌ في الطلب طُرح
+        $data['business_id'] = in_array($data['role'], \App\Support\Roles::PLATFORM, true) ? null : $data['business_id'];
+
+        $wasSales = $user->role === 'platform_sales';
 
         $user->update($data);
+
+        /*
+         * ومنحُ صلاحية مبيعات المنصّة وسحبُها سطرٌ مسمًّى في السجلّ — لا يُقرأ من
+         * «عدّل بيانات المستخدم» وحدها. ويسري من الطلب التالي: حارسُ الدور يقرأ
+         * العمودَ في كلّ طلب (`CheckRole`).
+         */
+        $isSales = $data['role'] === 'platform_sales';
+        if ($isSales !== $wasSales) {
+            \App\Support\Activity::log('updated', ($isSales
+                ? 'منح صلاحية مبيعات المنصة (CRM) للمستخدم: '
+                : 'سحب صلاحية مبيعات المنصة (CRM) من المستخدم: ') . $user->name, ['subject_id' => $user->id]);
+        }
 
         if (filled($password)) {
             $user->password = $password; // cast hashed

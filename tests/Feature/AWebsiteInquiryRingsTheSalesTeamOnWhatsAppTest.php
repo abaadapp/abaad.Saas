@@ -59,8 +59,17 @@ class AWebsiteInquiryRingsTheSalesTeamOnWhatsAppTest extends TestCase
 
         Http::preventStrayRequests();
 
-        // البريدُ على HOLD كما على الإنتاج — `log` لا يُرسل، فلا يُصفّ إشعارُه
-        config(['mail.default' => 'log', 'contact.leads_whatsapp_to' => self::TEAM]);
+        /*
+         * البريدُ على HOLD كما على الإنتاج — `log` لا يُرسل، فلا يُصفّ إشعارُه.
+         *
+         * ومفتاحُ المالك مفتوحٌ هنا عمدًا: هذا الملفّ يحرس ما يقع **بعد** الموافقة.
+         * والمطفأُ — وهو الافتراض — يحرسه `TheWebsiteLeadAlertWaitsForTheOwnerSwitchTest`.
+         */
+        config([
+            'mail.default' => 'log',
+            'contact.leads_whatsapp_to' => self::TEAM,
+            'contact.leads_whatsapp_enabled' => true,
+        ]);
 
         $this->notices = WhatsAppConnection::create([
             'owner_type' => WhatsAppMode::OWNER_PLATFORM,

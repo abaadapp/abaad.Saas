@@ -266,7 +266,9 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
     /* ولا يُعرض إن لم يكن ثمّ خبرٌ يُخفى */
     const hasNews = (feed?.items ?? []).some((i) => i.kind !== 'task');
 
-    const isPlatform = auth?.user.role === 'super_admin';
+    /* وموظّفُ مبيعات المنصّة في لوحة المنصّة — لكنّ أبوابَه داخل CRM وحدَه */
+    const crmOnly = auth?.user.crmOnly === true;
+    const isPlatform = auth?.user.role === 'super_admin' || crmOnly;
     const abilities = auth?.abilities ?? [];
 
     /**
@@ -274,7 +276,8 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
      * فربط الزر به وحده كان يخفي بحث المنصة رغم وجود مساره.
      */
     const searchUrl =
-        isPlatform ? route('super-admin.search')
+        crmOnly ? null
+        : isPlatform ? route('super-admin.search')
         : auth?.user.businessId ? route('admin.search')
         : null;
 
@@ -285,8 +288,8 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
      * والشريط العلوي يُعاد رسمه مع كل استطلاعٍ للجرس، أي مرّتين في الدقيقة.
      */
     const pages = useMemo(
-        () => visibleTo(isPlatform ? platformPages() : adminPages(reportPages ?? []), auth, context?.hosted ?? []),
-        [isPlatform, reportPages, auth, context?.hosted],
+        () => visibleTo(isPlatform ? platformPages(crmOnly) : adminPages(reportPages ?? []), auth, context?.hosted ?? []),
+        [isPlatform, crmOnly, reportPages, auth, context?.hosted],
     );
 
     /**
@@ -723,7 +726,11 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
                                 onSelect={() => {
                                     if (code === locale) return;
                                     router.post(
-                                        route(isPlatform ? 'super-admin.language.update' : 'admin.language.update'),
+                                        route(
+                                            crmOnly ? 'super-admin.crm.language.update'
+                                            : isPlatform ? 'super-admin.language.update'
+                                            : 'admin.language.update',
+                                        ),
                                         { locale: code },
                                         { preserveScroll: true },
                                     );

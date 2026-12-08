@@ -311,6 +311,78 @@ Route::middleware('auth')->group(function () {
 });
 
 /* --------------------------- Super Admin --------------------------- */
+/*
+ * CRM — دفترُ مبيعات أبعادٍ نفسِها.
+ *
+ * داخل `role:super_admin` لا خارجه: ما يُقرأ هنا عملاءُ المنصّة المحتملون
+ * وملاحظاتُ فريقها الداخليّة، وبابٌ يحرسه إخفاءُ بندٍ في القائمة ليس بابًا.
+ *
+ * وليس دفترَ زبائنِ التجّار: لا مسارَ في هذه المجموعة يبلغ `customers`
+ * ولا `orders` ولا `whatsapp_messages` — انظر `CrmStaysOutOfTenantDataTest`.
+ */
+Route::prefix('super-admin/crm')->name('super-admin.crm.')->middleware(['auth', 'role:platform_sales'])->group(function () {
+    Route::get('/', [CrmController::class, 'dashboard'])->name('dashboard');
+    Route::get('/pipeline', [CrmController::class, 'pipeline'])->name('pipeline');
+    Route::get('/tasks', [CrmController::class, 'tasks'])->name('tasks');
+    Route::get('/reports', [CrmController::class, 'reports'])->name('reports');
+
+    Route::get('/leads', [CrmController::class, 'index'])->name('leads.index');
+    Route::post('/leads', [CrmController::class, 'store'])->name('leads.store');
+    Route::get('/leads/{id}', [CrmController::class, 'show'])->name('leads.show');
+    Route::put('/leads/{id}', [CrmController::class, 'update'])->name('leads.update');
+
+    Route::post('/leads/{id}/stage', [CrmController::class, 'stage'])->name('leads.stage');
+    Route::post('/leads/{id}/lose', [CrmController::class, 'lose'])->name('leads.lose');
+    Route::post('/leads/{id}/reopen', [CrmController::class, 'reopen'])->name('leads.reopen');
+    Route::post('/leads/{id}/assign', [CrmController::class, 'assign'])->name('leads.assign');
+    Route::post('/leads/{id}/notes', [CrmController::class, 'note'])->name('leads.note');
+    Route::post('/leads/{id}/tasks', [CrmController::class, 'storeTask'])->name('leads.tasks.store');
+    Route::post('/tasks/{task}', [CrmController::class, 'updateTask'])->name('tasks.update');
+
+    /*
+     * المحادثات — واتسابُ مبيعات أبعاد.
+     *
+     * وليست مركزَ المحادثات: ذاك دفترُ الدعم مع تاجرٍ قائم، وهذا دفترُ
+     * البيع مع من يريد أن يشتري. ولا مسارَ هنا يبلغ `support_conversations`.
+     */
+    Route::get('/conversations', [CrmConversationController::class, 'index'])->name('conversations');
+    Route::post('/conversations/start', [CrmConversationController::class, 'start'])->name('conversations.start');
+    Route::post('/conversations/{id}/reply', [CrmConversationController::class, 'reply'])->name('conversations.reply');
+    /*
+     * وبابُ المرفق قبل `/{id}` المفتوحة — وإلّا التقطتها هي.
+     *
+     * ولا يُقرأ إلّا من فريق أبعاد: المسارُ تحت `role:platform_sales`،
+     * والمتحكّمُ يسأل ثانيةً — انظر `CrmAttachmentController`.
+     */
+    Route::get('/conversations/{id}/files/{attachment}', CrmAttachmentController::class)
+        ->name('conversations.attachment');
+    /*
+     * المساعدُ يقترح — ولا يُرسل.
+     *
+     * بابان لا باب: `suggest` يُولّد نصًّا يعود إلى الشاشة، و`reply`
+     * يُخرجه. ودمجُهما يجعل ضغطةً واحدةً ترسل ما لم يقرأه أحد.
+     */
+    Route::post('/conversations/{id}/suggest', [CrmConversationController::class, 'suggest'])->name('conversations.suggest');
+    Route::post('/conversations/{id}/feedback', [CrmConversationController::class, 'feedback'])->name('conversations.feedback');
+    /*
+     * جرسُ موظّف مبيعات المنصّة ولغتُه — نسخةٌ من أبواب الجرس داخل CRM.
+     *
+     * أبوابُ جرس مدير المنصّة (`super-admin.notifications.*`) في مجموعته بحرسها،
+     * وموظّفُ المبيعات لا يبلغها. فنسخةٌ هنا بالمتحكّم نفسِه (`NotificationController`)
+     * وقاعدتُها تُسلَّم من الخادم (`Demo::bellDoor`). وجرسُه لا يحمل إلّا طلبات
+     * الموقع (`Demo::buildNotifications`)، ولا متجرَ له فلا يُكتب له صفُّ حالة.
+     */
+    Route::get('/notifications/feed', [NotificationController::class, 'feed'])->name('notifications.feed');
+    Route::post('/notifications/dismiss', [NotificationController::class, 'dismiss'])->name('notifications.dismiss');
+    Route::post('/notifications/clear', [NotificationController::class, 'clear'])->name('notifications.clear');
+    Route::post('/notifications/open', [NotificationController::class, 'open'])->name('notifications.open');
+    Route::post('/notifications/done', [NotificationController::class, 'done'])->name('notifications.done');
+    Route::post('/notifications/snooze', [NotificationController::class, 'snooze'])->name('notifications.snooze');
+    Route::post('/notifications/reopen', [NotificationController::class, 'reopen'])->name('notifications.reopen');
+    Route::get('/notifications/history', [NotificationController::class, 'history'])->name('notifications.history');
+    Route::post('/language', [LanguageController::class, 'update'])->name('language.update');
+});
+
 Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:super_admin'])->group(function () {
     Route::get('/dashboard', [SuperAdminPageController::class, 'dashboard'])->name('dashboard');
     Route::get('/dashboard/stats', [DashboardController::class, 'superStats'])->name('dashboard.stats');
@@ -532,60 +604,13 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
         ->name('conversations.attachment');
 
     /*
-     * CRM — دفترُ مبيعات أبعادٍ نفسِها.
+     * CRM — مجموعتُه خارج هذه، تحت `role:platform_sales` (انظر أعلى مجموعة المنصّة).
      *
-     * داخل `role:super_admin` لا خارجه: ما يُقرأ هنا عملاءُ المنصّة المحتملون
-     * وملاحظاتُ فريقها الداخليّة، وبابٌ يحرسه إخفاءُ بندٍ في القائمة ليس بابًا.
-     *
-     * وليس دفترَ زبائنِ التجّار: لا مسارَ في هذه المجموعة يبلغ `customers`
-     * ولا `orders` ولا `whatsapp_messages` — انظر `CrmStaysOutOfTenantDataTest`.
+     * إلّا ربطَ عميلٍ محتمَلٍ بمتجر: يقرأ قائمةَ متاجر المنصّة ويكتب على ملفّ
+     * تاجر — فهو لمدير المنصّة وحدَه، والاسمُ والعنوانُ كما كانا.
      */
-    Route::prefix('crm')->name('crm.')->group(function () {
-        Route::get('/', [CrmController::class, 'dashboard'])->name('dashboard');
-        Route::get('/pipeline', [CrmController::class, 'pipeline'])->name('pipeline');
-        Route::get('/tasks', [CrmController::class, 'tasks'])->name('tasks');
-        Route::get('/reports', [CrmController::class, 'reports'])->name('reports');
+    Route::post('/crm/leads/{id}/convert', [CrmController::class, 'convert'])->name('crm.leads.convert');
 
-        Route::get('/leads', [CrmController::class, 'index'])->name('leads.index');
-        Route::post('/leads', [CrmController::class, 'store'])->name('leads.store');
-        Route::get('/leads/{id}', [CrmController::class, 'show'])->name('leads.show');
-        Route::put('/leads/{id}', [CrmController::class, 'update'])->name('leads.update');
-
-        Route::post('/leads/{id}/stage', [CrmController::class, 'stage'])->name('leads.stage');
-        Route::post('/leads/{id}/lose', [CrmController::class, 'lose'])->name('leads.lose');
-        Route::post('/leads/{id}/reopen', [CrmController::class, 'reopen'])->name('leads.reopen');
-        Route::post('/leads/{id}/assign', [CrmController::class, 'assign'])->name('leads.assign');
-        Route::post('/leads/{id}/notes', [CrmController::class, 'note'])->name('leads.note');
-        Route::post('/leads/{id}/convert', [CrmController::class, 'convert'])->name('leads.convert');
-        Route::post('/leads/{id}/tasks', [CrmController::class, 'storeTask'])->name('leads.tasks.store');
-        Route::post('/tasks/{task}', [CrmController::class, 'updateTask'])->name('tasks.update');
-
-        /*
-         * المحادثات — واتسابُ مبيعات أبعاد.
-         *
-         * وليست مركزَ المحادثات: ذاك دفترُ الدعم مع تاجرٍ قائم، وهذا دفترُ
-         * البيع مع من يريد أن يشتري. ولا مسارَ هنا يبلغ `support_conversations`.
-         */
-        Route::get('/conversations', [CrmConversationController::class, 'index'])->name('conversations');
-        Route::post('/conversations/start', [CrmConversationController::class, 'start'])->name('conversations.start');
-        Route::post('/conversations/{id}/reply', [CrmConversationController::class, 'reply'])->name('conversations.reply');
-        /*
-         * وبابُ المرفق قبل `/{id}` المفتوحة — وإلّا التقطتها هي.
-         *
-         * ولا يُقرأ إلّا من فريق أبعاد: المسارُ تحت `role:super_admin`،
-         * والمتحكّمُ يسأل ثانيةً — انظر `CrmAttachmentController`.
-         */
-        Route::get('/conversations/{id}/files/{attachment}', CrmAttachmentController::class)
-            ->name('conversations.attachment');
-        /*
-         * المساعدُ يقترح — ولا يُرسل.
-         *
-         * بابان لا باب: `suggest` يُولّد نصًّا يعود إلى الشاشة، و`reply`
-         * يُخرجه. ودمجُهما يجعل ضغطةً واحدةً ترسل ما لم يقرأه أحد.
-         */
-        Route::post('/conversations/{id}/suggest', [CrmConversationController::class, 'suggest'])->name('conversations.suggest');
-        Route::post('/conversations/{id}/feedback', [CrmConversationController::class, 'feedback'])->name('conversations.feedback');
-    });
 
     Route::get('/activity', [ActivityController::class, 'superIndex'])->name('activity.index');
     Route::get('/settings', [SuperAdminPageController::class, 'settings'])->name('settings.index');

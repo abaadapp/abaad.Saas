@@ -20,4 +20,13 @@ return [
      */
     'leads_whatsapp_to' => env('WEBSITE_LEAD_WHATSAPP_TO'),
 
+    /*
+     * مفتاحُ المالك لتنبيه واتساب — مطفأٌ حتى يوافق المالك صراحةً.
+     *
+     * ولو اعتمدت ميتا القالبَ وكُتب المستلم: لا يُرسَل تنبيهٌ ولا تُسأل ميتا عن
+     * القالب (ولا من الجدولة الساعيّة) ما دام هذا `false`. انظر
+     * `WebsiteLeadWhatsAppAlert::enabled`. والطلبُ في CRM والجرس على كلّ حال.
+     */
+    'leads_whatsapp_enabled' => (bool) env('WEBSITE_LEAD_WHATSAPP_ENABLED', false),
+
 ];

@@ -12853,5 +12853,7 @@
     "المرحلة: :s": "Stage: :s",
     "المسؤول: :n": "Assignee: :n",
     "بلا مسؤول": "Unassigned",
-    "المهمة التالية: :d": "Next task: :d"
+    "المهمة التالية: :d": "Next task: :d",
+    "مبيعات المنصة": "Platform sales",
+    "مبيعات المنصة: يفتح CRM وحده — العملاء المحتملون وطلبات الموقع والملاحظات والمهام والمتابعة، ويُسند إليه العملاء. لا يبلغ المتاجر ولا الباقات ولا المالية ولا الإعدادات، ولا يدخل باسم أحد. وتُسحب الصلاحية بإيقاف الحساب أو تغيير دوره.": "Platform sales: opens the CRM only — leads, website inquiries, notes, tasks and follow-up, and can be assigned leads. No access to shops, plans, finance or settings, and no impersonation. Revoke it by suspending the account or changing its role."
 }

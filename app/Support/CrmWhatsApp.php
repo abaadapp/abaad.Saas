@@ -191,7 +191,7 @@ final class CrmWhatsApp
      */
     public static function badge(User $user): int
     {
-        if (! $user->isSuperAdmin()) {
+        if (! $user->usesCrm()) {
             return 0;
         }
 

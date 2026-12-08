@@ -151,6 +151,9 @@ class AWebsiteInquiryRingsTheBellTest extends TestCase
 
     public function test_the_hourly_template_sync_does_not_call_meta_without_a_recipient(): void
     {
+        // والمفتاحُ مفتوح: هنا يُحرس سببُ «لا مستلم» وحده — والمطفأُ له حارسُه
+        config(['contact.leads_whatsapp_enabled' => true]);
+
         $this->assertSame(0, \Illuminate\Support\Facades\Artisan::call('crm:sync-website-lead-alert'));
 
         Http::assertNothingSent();

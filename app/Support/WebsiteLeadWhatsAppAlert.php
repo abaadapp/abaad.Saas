@@ -52,6 +52,9 @@ final class WebsiteLeadWhatsAppAlert
     /** الرسالةُ في التنبيه سطرٌ مقصوص — كاملُها في CRM */
     public const MESSAGE_LIMIT = 300;
 
+    /** مفتاحُ المالك مطفأ — لا إرسالَ ولا سؤالَ لميتا، أيًّا كان حالُ القالب */
+    public const SKIP_DISABLED = 'disabled_by_owner_switch';
+
     public const SKIP_NO_RECIPIENT = 'recipient_not_configured';
 
     public const SKIP_BAD_RECIPIENT = 'recipient_invalid';
@@ -96,6 +99,11 @@ final class WebsiteLeadWhatsAppAlert
      */
     public static function ready(): array
     {
+        // مفتاحُ المالك قبل كلّ شيء — قالبٌ اعتمدته ميتا لا يُرسل به ما لم يُفتح
+        if (! self::enabled()) {
+            return ['skip' => self::SKIP_DISABLED];
+        }
+
         $raw = trim((string) config('contact.leads_whatsapp_to'));
 
         if ($raw === '') {
@@ -124,6 +132,18 @@ final class WebsiteLeadWhatsAppAlert
         }
 
         return ['line' => $line, 'to' => $to];
+    }
+
+    /**
+     * مفتاحُ المالك (`contact.leads_whatsapp_enabled`) — مطفأٌ افتراضًا.
+     *
+     * اعتمادُ ميتا للقالب ووجودُ المستلم لا يكفيان: الإرسالُ ينتظر موافقةَ المالك
+     * الصريحة، يفتحها بسطرٍ في ملفّ الخادم. ويُسأل قبل الصفّ وقبل التنفيذ
+     * (`ready`) وقبل سؤال ميتا عن القالب (`syncTemplate`).
+     */
+    public static function enabled(): bool
+    {
+        return filter_var(config('contact.leads_whatsapp_enabled', false), FILTER_VALIDATE_BOOL);
     }
 
     /**
@@ -234,6 +254,11 @@ final class WebsiteLeadWhatsAppAlert
      */
     public static function syncTemplate(): array
     {
+        // والمفتاحُ المطفأ لا يسأل ميتا أصلًا — ولا من الجدولة الساعيّة
+        if (! self::enabled()) {
+            return ['ok' => false, 'status' => null, 'reason' => self::SKIP_DISABLED];
+        }
+
         // لا مستلمَ = لا إرسالَ مؤجَّل — ولا اتّصالَ بميتا من الجدولة الساعيّة
         if (blank(config('contact.leads_whatsapp_to'))) {
             return ['ok' => false, 'status' => null, 'reason' => self::SKIP_NO_RECIPIENT];
@@ -283,6 +308,7 @@ final class WebsiteLeadWhatsAppAlert
         $ready = self::ready();
 
         return [
+            'Owner switch enabled' => self::enabled() ? 'yes' : 'no',
             'CRM sales line connected' => $connection ? 'yes' : 'no',
             'CRM sales line usable' => $connection?->isUsable() ? 'yes' : 'no',
             'WABA id available' => filled($connection?->waba_id) ? 'yes' : 'no',

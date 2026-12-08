@@ -1,0 +1,69 @@
+# الوسمُ بموافقةٍ منفصلة موقَّعة — لا يلي النشرَ تلقائيًّا.
+#
+# الوسمُ بطاقةٌ على إيداعٍ لا تغيّر شيئًا في الإنتاج. فحمايتُه هنا ضبطٌ لا حاجزٌ تامّ: من يملك
+# توكن الحساب يدفع وسمًا بـgit. التحقّقُ كلُّه في deploy/verify-tag-approval.sh (من main):
+# المفاتيحُ العامّة في deploy/approvers على main (غائبٌ = لا وسم)، وخمسةُ أسطرٍ بالصيغة نفسها،
+# و`action=tag` على الإيداع نفسه، وصلاحيةٌ لا تتجاوز ساعة، ورقمٌ لم يُستعمل (يُكتب في رسالة الوسم).
+name: Tag Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'الإيداع المنشور (٤٠ خانة)'
+        required: true
+        type: string
+      message_b64:
+        description: 'MESSAGE_B64 من scripts/sign-approval.sh tag'
+        required: true
+        type: string
+      signature_b64:
+        description: 'SIGNATURE_B64'
+        required: true
+        type: string
+
+concurrency:
+  group: tag-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    name: وسم الإيداع المنشور
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: توقيعُ المالك صحيحٌ على هذا الوسم
+        id: verify
+        env:
+          SHA: ${{ inputs.sha }}
+          MSG: ${{ inputs.message_b64 }}
+          SIG: ${{ inputs.signature_b64 }}
+        run: |
+          set -euo pipefail
+          git fetch --tags --force --quiet origin
+          bash deploy/verify-tag-approval.sh "$SHA" "$MSG" "$SIG" >> "$GITHUB_OUTPUT"
+
+      - name: الوسم
+        env:
+          SHA: ${{ inputs.sha }}
+          NONCE: ${{ steps.verify.outputs.nonce }}
+        run: |
+          set -euo pipefail
+          [[ "$NONCE" =~ ^[0-9a-f]{32}$ ]] || { echo "::error::لا رقمَ موافقة"; exit 1; }
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          existing=$(git tag --points-at "$SHA" | grep -E '^v6\.[0-9]+$' | head -1 || true)
+          [ -z "$existing" ] || { echo "موسوم أصلًا: $existing"; exit 0; }
+          last=$(git tag -l 'v6.*' | sed -E 's/^v6\.//' | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
+          next="v6.$(( ${last:-0} + 1 ))"
+          git tag -a "$next" "$SHA" -m "نُشر على الإنتاج $(date -u +%Y-%m-%d\ %H:%M) UTC" -m "approval-nonce=$NONCE"
+          git push origin "$next"
+          echo "### وُسم \`$next\` → \`$(git rev-parse --short "$SHA")\`" >> "$GITHUB_STEP_SUMMARY"

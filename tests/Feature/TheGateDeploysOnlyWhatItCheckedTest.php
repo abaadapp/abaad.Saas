@@ -5,20 +5,20 @@ namespace Tests\Feature;
 use Tests\TestCase;
 
 /**
- * لا يُنشر رأسٌ لم تفحصه البوّابة.
+ * لا يُنشر إلّا ما وقّع عليه المالك — والسيرُ ناقلٌ لا يقرّر.
  *
- * ═══ العطب ═══
+ * ═══ ما كان هنا ═══
  *
- * «Deploy Main» تنطلق حين تكتمل CI، وتسحب رأسَ main كما هو ساعتَها. فدفعتان
- * متتاليتان: تكتمل CI للأولى، تنطلق النشرةُ، فتسحب **الثانية** — التي لم
- * تُفحص بعد — وتضعها على الإنتاج. وقع فعلًا (36f7b6f2 نُشرت قبل CI).
+ * كان «Deploy Main» ينطلق بـ`workflow_run` حين يخضرّ «Main Gate»، فحُرس أنّه يقارن رأسَ
+ * main بما فحصته البوابة ويرفع `SKIP`. استُبدل الحارسان في طلب تبديل الآليّة (PR-B، بموافقة
+ * المالك): المقارنةُ انتقلت إلى البوّابة على الخادم (deploy/abaad-deploy-gate.sh) وتحرسها
+ * TheDeployNeedsTheOwnersSignatureTest — فلم يعد في هذا الملفّ ما يُقارَن.
  *
- * ═══ وما يُحرس هنا ═══
+ * ═══ وما يُحرس الآن ═══
  *
- * الملفُّ YAML على GitHub ولا يُشغَّل محلّيًّا، فيُقرأ نصًّا: خطوةُ
- * المقارنة موجودةٌ وتقارن رأسَ main بما فحصته CI وترفع `SKIP` عند
- * الاختلاف، وكلُّ خطوةٍ بعدها — وأوّلُها مفتاحُ النشر — مشروطةٌ بألّا يكون
- * `SKIP` مرفوعًا. خطوةٌ واحدة بلا الشرط تنشر ما لم يُفحص.
+ * الملفُّ YAML على GitHub ولا يُشغَّل محلّيًّا، فيُقرأ نصًّا: لا مُطلِقَ آليًّا (دمج/دفع/جدول/
+ * انتهاء سير)، والمدخلاتُ الثلاثة ممرَّرةٌ إلى ssh بالأمر الذي تفهمه البوّابة، وبمفتاح البوّابة
+ * لا المفتاح القديم، ولا كتابةَ في المستودع (لا وسمَ ولا دفع).
  */
 class TheGateDeploysOnlyWhatItCheckedTest extends TestCase
 {
@@ -27,52 +27,58 @@ class TheGateDeploysOnlyWhatItCheckedTest extends TestCase
         return (string) file_get_contents(base_path('.github/workflows/deploy-main.yml'));
     }
 
-    public function test_the_gate_compares_the_head_of_main_with_what_ci_checked(): void
+    private function onBlock(string $wf): string
     {
-        $yml = $this->workflow();
+        $this->assertSame(1, preg_match('/^on:\n(.*?)^\S/ms', $wf, $m), 'لا مفتاحَ on');
 
-        $gate = strpos($yml, 'رأسُ main هو ما فحصته CI؟');
-        $this->assertNotFalse($gate, 'خطوةُ المقارنة غائبة');
-
-        $body = substr($yml, $gate, strpos($yml, "\n      - name:", $gate + 1) - $gate);
-        $this->assertStringContainsString('github.event.workflow_run.head_sha', $body, 'لا تقرأ ما فحصته CI');
-        $this->assertStringContainsString('git rev-parse origin/main', $body, 'لا تقرأ رأسَ main');
-        $this->assertMatchesRegularExpression('/if \[ "\$HEAD" != "\$CHECKED" \]/', $body, 'لا تقارنهما');
-        $this->assertStringContainsString('echo "SKIP=1" >> "$GITHUB_ENV"', $body, 'لا ترفع SKIP عند الاختلاف');
+        return $m[1];
     }
 
-    public function test_every_step_after_the_gate_is_skipped_when_the_head_differs(): void
+    public function test_nothing_starts_a_deploy_but_a_manual_dispatch(): void
     {
-        $yml = $this->workflow();
-        // ما بعد خطوة المقارنة — سطرُها نفسُه يُقصّ فلا يُعدّ خطوة
-        $after = substr($yml, strpos($yml, 'رأسُ main هو ما فحصته CI؟'));
-
-        preg_match_all('/^      - name: (.+)\n((?:        .*\n)*)/m', $after, $steps, PREG_SET_ORDER);
-
-        $this->assertGreaterThanOrEqual(4, count($steps), 'خطواتُ النشر لم تُقرأ');
-
-        foreach ($steps as [$all, $name, $body]) {
-            // والشرطُ SKIP وحده، أو بعد دالّة حالٍ بـ&& (ملخّصُ السقوط يجري بعد خطوةٍ سقطت) — لا بـ||
-            $this->assertMatchesRegularExpression(
-                "/^        if: (?:(?:failure|always)\\(\\) && )?env\\.SKIP != '1'\$/m", $body,
-                "الخطوة «{$name}» تعمل ولو اختلف الرأسُ عمّا فُحص",
-            );
+        $on = $this->onBlock($this->workflow());
+        $this->assertStringContainsString('workflow_dispatch:', $on);
+        foreach (['workflow_run', 'push', 'pull_request', 'schedule', 'repository_dispatch', 'workflow_call'] as $auto) {
+            $this->assertStringNotContainsString($auto, $on, "مُطلِقٌ آليّ للنشر: $auto");
         }
-
-        $names = array_column($steps, 1);
-        $this->assertContains('تهيئة مفتاح النشر', $names);
-        $this->assertContains('النشر', $names);
-        $this->assertContains('الوسم', $names);
-        // وإن سقط شيء: حالُ الخادم في ملخّص التشغيل — من العلامتين اللتين يطبعهما deploy.sh
-        $this->assertContains('حال الخادم بعد السقوط', $names);
-        // ولا يجري إلّا بعد سقوط — ولا يجري إن اختلف الرأس
-        $summary = array_values(array_filter($steps, fn ($s) => $s[1] === 'حال الخادم بعد السقوط'))[0][2];
-        $this->assertMatchesRegularExpression("/^        if: failure\\(\\) && env\\.SKIP != '1'\$/m", $summary);
-        $deploy = (string) file_get_contents(base_path('scripts/deploy.sh'));
-        foreach (['=== حال الخادم بعد سقوط النشر ===', '=== نهاية حال الخادم ==='] as $marker) {
-            $this->assertStringContainsString($marker, $yml, "ملخّصُ السقوط لا يقرأ العلامة: $marker");
-            $this->assertStringContainsString("printf '".$marker."\\n'", $deploy, "deploy.sh لا يطبع العلامة: $marker");
+        foreach (['sha', 'message_b64', 'signature_b64'] as $in) {
+            $this->assertMatchesRegularExpression("/^      {$in}:\n(?:        .*\n)*?        required: true\$/m", $on, "مدخلٌ غيرُ مطلوب: $in");
         }
-        $this->assertStringContainsString('GITHUB_STEP_SUMMARY', $yml);
+    }
+
+    public function test_the_signature_travels_to_the_gate_with_the_gate_key(): void
+    {
+        $wf = $this->workflow();
+        foreach (['sha', 'message_b64', 'signature_b64'] as $in) {
+            $this->assertStringContainsString('${{ inputs.'.$in.' }}', $wf);
+        }
+        $this->assertStringContainsString('abaad-deploy@165.227.145.219 "deploy $SHA $MSG $SIG"', $wf);
+        $this->assertStringContainsString('secrets.DEPLOY_GATE_SSH_KEY', $wf);
+        $this->assertStringNotContainsString('secrets.DEPLOY_SSH_KEY', $wf, 'المفتاحُ القديم ينشر رأسَ main بلا توقيع');
+        // المدخلاتُ لا تُلصق في نصّ السكربت (حقن أوامر): تُقرأ من env وحدها
+        foreach (explode("\n      - ", $wf) as $step) {
+            $at = strpos($step, 'run: |');
+            if ($at !== false) {
+                $this->assertStringNotContainsString('${{ inputs.', substr($step, $at), 'مدخلٌ ملصوقٌ في نصّ السكربت');
+            }
+        }
+        $this->assertMatchesRegularExpression("/^    if: github\\.ref == 'refs\\/heads\\/main'\$/m", $wf);
+    }
+
+    public function test_the_deploy_workflow_never_writes_to_the_repository(): void
+    {
+        $wf = $this->workflow();
+        $this->assertMatchesRegularExpression('/^permissions:\n  contents: read$/m', $wf);
+        foreach (['git tag', 'git push', 'contents: write', 'actions/checkout'] as $w) {
+            $this->assertStringNotContainsString($w, $wf, "السيرُ يكتب أو يسحب ما لا يلزمه: $w");
+        }
+    }
+
+    public function test_the_failure_summary_still_runs_after_a_failed_step(): void
+    {
+        $wf = $this->workflow();
+        $at = strpos($wf, '- name: حال الخادم بعد السقوط');
+        $this->assertNotFalse($at);
+        $this->assertMatchesRegularExpression('/^        if: failure\(\)$/m', substr($wf, $at));
     }
 }

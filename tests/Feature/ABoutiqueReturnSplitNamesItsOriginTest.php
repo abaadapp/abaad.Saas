@@ -223,6 +223,39 @@ class ABoutiqueReturnSplitNamesItsOriginTest extends TestCase
         $this->assertSame($before, [$this->notes()->toArray(), $this->balances(), $this->shelf()]);
     }
 
+    public function test_a_credit_note_return_split_now_and_later_keeps_its_money_and_names_its_chain(): void
+    {
+        $order = $this->sell(3);
+        $sheet = $this->issue();
+        $item = $this->line($order);
+        Carbon::setTestNow('2027-03-10 12:00:00');
+
+        // ثلاثُ قطعٍ بالإشعار: واحدةٌ عادت سليمةً الساعة — فيُقسم في الإشعار نفسِه بسببه
+        $origin = BoutiqueReturns::onCreditNote($order, BoutiqueReturns::snapshot($item), 3, 150.0, 'إشعار إرجاع CN-3', 9003, 1, 0);
+        $child = $this->notes()->where('condition', BoutiqueReturn::PENDING)->sole();
+        // ثمّ تُستلم واحدةٌ تالفة — فيُقسم الجزءُ بسبب الاستلام
+        $this->receive($order, $child, 0, 1)->assertSessionHasNoErrors();
+        $grandchild = $this->notes()->where('condition', BoutiqueReturn::PENDING)->sole();
+
+        // المالُ كما كان: مرّ على الكود قبل الإصلاح
+        $this->assertSame(
+            [[BoutiqueReturn::SELLABLE, 1, 40.0, 50.0, BoutiqueReturn::REDUCED], [BoutiqueReturn::DAMAGED, 1, 40.0, 50.0, BoutiqueReturn::REVIEW], [BoutiqueReturn::PENDING, 1, 40.0, 50.0, BoutiqueReturn::AWAITING]],
+            $this->notes()->map(fn ($n) => [$n->condition, (int) $n->quantity, (float) $n->amount, (float) $n->gross, $n->status])->all(),
+        );
+        $expense = Expense::findOrFail($sheet->expense_id);
+        $this->assertSame([120.0, 80.0, 80.0], [round((float) $expense->amount, 3), BoutiqueReturns::payable($expense), Ledger::balance($this->shop->id, 'boutique_payable')]);
+        $this->assertSame([120.0, 150.0], [round((float) $this->notes()->sum('amount'), 3), round((float) $this->notes()->sum('gross'), 3)]);
+        // بِيعت ثلاثٌ من خمسين، وعادت السليمةُ وحدها إلى الرفّ
+        $this->assertSame(48, $this->shelf());
+
+        // والسلسلة: كلُّ جزءٍ يسمّي ما قُسم منه وسببَه، والمفتاحُ على الأصل وحده
+        $this->assertSame(
+            [[null, 'إشعار إرجاع CN-3', 'credit_note:9003:'.$item->id], [$origin->id, 'إشعار إرجاع CN-3', null], [$child->id, self::RECEIVED, null]],
+            $this->notes()->map(fn ($n) => [$n->split_from_id === null ? null : (int) $n->split_from_id, $n->reason, $n->origin_key])->all(),
+        );
+        $this->assertSame([$origin->id, $child->id, $grandchild->id], $this->notes()->pluck('id')->all());
+    }
+
     /* ═══════════ أصلٌ واحدٌ لكلّ مستندٍ وبند ═══════════ */
 
     public function test_a_replayed_credit_note_cannot_write_a_second_original_row(): void

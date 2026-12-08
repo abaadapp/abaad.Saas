@@ -27,7 +27,10 @@ return new class extends Migration
             throw new RuntimeException('Refusing to drop supplier_invoices.bank_account_id: invoices already carry it.');
         }
         Schema::table('supplier_invoices', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('bank_account_id');
+            // الفهرسُ قبل العمود: SQLite يرفض إسقاطَ عمودٍ عليه فهرس
+            $table->dropForeign(['bank_account_id']);
+            $table->dropIndex(['bank_account_id']);
+            $table->dropColumn('bank_account_id');
         });
     }
 };

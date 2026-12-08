@@ -126,7 +126,7 @@ jobs:
       # قسمٌ يسقط لا يُلغي أخويه — يُرى ما سقط كلُّه في دفعةٍ واحدة
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
 
     env:
       DB_CONNECTION: pgsql
@@ -235,24 +235,6 @@ jobs:
   # ---------------------------------------------------------------------
   # أنواعٌ وبناءٌ في وظيفةٍ، واختباراتُ المكوّنات (vitest) في ثلاثة أقسامٍ
   # متوازية (`--shard`) — كانت ٢٤٤ ثانية في عمليّةٍ واحدة.
-  frontend-static:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
-
-      - run: npm ci
-
-      - name: فحص الأنواع
-        run: npx tsc --noEmit
-
-      - name: البناء
-        run: npx vite build
-
   frontend-tests:
     runs-on: ubuntu-latest
     strategy:
@@ -292,12 +274,25 @@ jobs:
 
       - run: composer install --prefer-dist --no-interaction --no-progress
 
+      # أنواعٌ وبناءٌ (كانت وظيفةً قائمةً بذاتها — ٢٠ ثانية لا تستحقّ مشغِّلًا كاملًا
+      # يزاحم أقسامَ الاختبار على حدّ العشرين وظيفةً متزامنة)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: فحص الأنواع والبناء
+        run: |
+          npm ci
+          npx tsc --noEmit
+          npx vite build
+
       - name: تغطية الأقسام للحزمة كلّها
         run: |
           cp .env.example .env && php artisan key:generate
           # الأعدادُ هي أعدادُ مصفوفتَي الوظيفتين أعلاه
           python3 .github/scripts/ci-split.py plan sqlite 4
-          python3 .github/scripts/ci-split.py plan pgsql 12
+          python3 .github/scripts/ci-split.py plan pgsql 13
           find tests -name '*Test.php' | sort > all-tests.txt
           full=$(vendor/bin/phpunit --list-tests | grep -c '^ - ')
           listed=$(vendor/bin/phpunit --list-tests $(cat all-tests.txt) | grep -c '^ - ')
@@ -331,11 +326,11 @@ jobs:
       matrix:
         shard: [0, 1, 2]
     steps:
-      - run: echo "أقسام PostgreSQL الاثنا عشر وحارس التغطية نجحت"
+      - run: echo "أقسام PostgreSQL الثلاثة عشر وحارس التغطية نجحت"
 
   frontend:
     name: الواجهة (أنواع + اختبارات + بناء)
-    needs: [frontend-static, frontend-tests]
+    needs: [suite-guard, frontend-tests]
     runs-on: ubuntu-latest
     steps:
       - run: echo "الأنواع والبناء وقسما vitest نجحت"
@@ -358,7 +353,7 @@ jobs:
     if: github.event_name == 'pull_request'
     # يعتمد على الأقسام نفسها لا على وظائف الاسم: تلك تنتظر الأقسام ثمّ يأتي الإثبات بعدها
     # فكان مسارًا من قفزتين (كلُّ قفزةٍ مشغِّلٌ جديد). الآن تبدأ الوظائفُ كلُّها فور انتهاء آخر قسم.
-    needs: [sqlite-shards, pg-shards, frontend-static, frontend-tests, suite-guard]
+    needs: [sqlite-shards, pg-shards, frontend-tests, suite-guard]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

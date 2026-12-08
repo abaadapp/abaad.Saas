@@ -52,8 +52,17 @@ class PlatformSalesReachesOnlyTheCrmTest extends TestCase
     /** مساراتُ CRM التي يبلغها — وما سواها تحت `super-admin` ممنوع */
     private const CRM = 'super-admin.crm.';
 
-    /** ومن CRM ما هو لمدير المنصّة وحدَه */
-    private const BOSS_ONLY_CRM = ['super-admin.crm.leads.convert'];
+    /**
+     * ومن CRM ما هو لمدير المنصّة وحدَه: الربطُ بمتجر، وكلُّ ما يُرسل من خطّ
+     * المبيعات أو يُعدّ للإرسال أو ينادي المساعد. والقراءةُ تبقى لموظّف المبيعات.
+     */
+    private const BOSS_ONLY_CRM = [
+        'super-admin.crm.leads.convert',
+        'super-admin.crm.conversations.start',
+        'super-admin.crm.conversations.reply',
+        'super-admin.crm.conversations.suggest',
+        'super-admin.crm.conversations.feedback',
+    ];
 
     protected function setUp(): void
     {
@@ -138,7 +147,8 @@ class PlatformSalesReachesOnlyTheCrmTest extends TestCase
         foreach ([
             'super-admin.dashboard', 'super-admin.businesses.index', 'super-admin.businesses.store',
             'super-admin.users.update', 'super-admin.settings.update', 'super-admin.search',
-            'super-admin.notifications.feed', 'super-admin.crm.leads.convert', 'super-admin.activity.index',
+            'super-admin.notifications.feed', 'super-admin.activity.index',
+            ...self::BOSS_ONLY_CRM,
         ] as $must) {
             $this->assertContains($must, $names, "{$must} يُمشى عليه");
         }
@@ -216,7 +226,17 @@ class PlatformSalesReachesOnlyTheCrmTest extends TestCase
             $this->assertNotContains('role:super_admin', $route->gatherMiddleware(), $route->getName());
         }
 
-        $this->assertContains('role:super_admin', Route::getRoutes()->getByName('super-admin.crm.leads.convert')->gatherMiddleware());
+        foreach (self::BOSS_ONLY_CRM as $name) {
+            $route = Route::getRoutes()->getByName($name);
+            $this->assertNotNull($route, "{$name} موجود باسمه");
+            $this->assertContains('role:super_admin', $route->gatherMiddleware(), $name);
+            $this->assertNotContains('role:platform_sales', $route->gatherMiddleware(), $name);
+        }
+
+        // والقراءةُ والمرفقُ لموظّف المبيعات
+        foreach (['super-admin.crm.conversations', 'super-admin.crm.conversations.attachment'] as $name) {
+            $this->assertContains('role:platform_sales', Route::getRoutes()->getByName($name)->gatherMiddleware(), $name);
+        }
     }
 
     /* ═══════════════════ ما يفعله — المسارُ كاملًا ═══════════════════ */
@@ -282,6 +302,13 @@ class PlatformSalesReachesOnlyTheCrmTest extends TestCase
         $this->actingAs($this->seller)->post(route('super-admin.crm.leads.convert', $lead->id), ['business_id' => $this->shopOwner->business_id])
             ->assertForbidden();
         $this->assertNull($lead->fresh()->converted_business_id);
+
+        // ويقرأ المحادثات ولا يُرسل منها ولا ينادي المساعد
+        $this->actingAs($this->seller)->get(route('super-admin.crm.conversations', ['lead' => $lead->id]))->assertOk();
+        $this->actingAs($this->seller)->post(route('super-admin.crm.conversations.reply', $lead->id), ['body' => 'مرحبًا'])->assertForbidden();
+        $this->actingAs($this->seller)->post(route('super-admin.crm.conversations.suggest', $lead->id))->assertForbidden();
+        $this->actingAs($this->seller)->post(route('super-admin.crm.conversations.feedback', $lead->id), [])->assertForbidden();
+        $this->actingAs($this->seller)->post(route('super-admin.crm.conversations.start'), ['phone' => '9123 4567'])->assertForbidden();
     }
 
     public function test_the_platform_manager_assigns_leads_and_tasks_to_platform_sales_and_never_to_a_merchant(): void
@@ -383,7 +410,7 @@ class PlatformSalesReachesOnlyTheCrmTest extends TestCase
         // ونطاقُ أبعاد لازمٌ لحساب المنصّة
         $this->actingAs($this->boss)->post(route('super-admin.users.store'), [
             'name' => 'غريب', 'email' => 'x@gmail.com', 'role' => 'platform_sales', 'password' => 'long-enough-1',
-        ])->assertSessionHasErrors('email');
+        ])->assertSessionHasErrors(['email' => 'بريد فريق المنصة يجب أن يكون على @abaadapp.om']);
 
         $this->actingAs($khalid)->get(route('super-admin.crm.leads.index'))->assertOk();
 

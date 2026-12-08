@@ -161,6 +161,11 @@ export default function CrmConversations() {
      * ما لم يقرأه أحد.
      */
     const suggestion = (usePage().props as unknown as { suggestion?: Suggestion }).suggestion;
+    /*
+     * وموظّفُ مبيعات المنصّة يقرأ ولا يُرسل — الإرسالُ والمساعدُ لمدير المنصّة
+     * وحدَه (`routes/web.php`)، فلا يُرسم له مُحرِّرٌ يردّه بـ٤٠٣.
+     */
+    const crmOnly = usePage<PageProps>().props.auth?.user.crmOnly === true;
     const t = useTranslate();
     const [query, setQuery] = useState(filters.q ?? '');
     const [pane, setPane] = useState<Pane>(active ? 'thread' : 'list');
@@ -407,14 +412,20 @@ export default function CrmConversations() {
                                 </ConversationThread>
                             )}
 
-                            <CrmComposer
-                                active={active}
-                                assistant={assistant}
-                                suggestion={suggestion}
-                                maxFiles={maxFiles}
-                                maxKb={maxKb}
-                                extensions={extensions}
-                            />
+                            {crmOnly ? (
+                                <p className="shrink-0 border-t border-[#f3f4f6] px-3 py-2.5 text-[12px] text-[#6b7280]">
+                                    {t('قراءة فقط — الردّ من خطّ المبيعات لمدير المنصة.')}
+                                </p>
+                            ) : (
+                                <CrmComposer
+                                    active={active}
+                                    assistant={assistant}
+                                    suggestion={suggestion}
+                                    maxFiles={maxFiles}
+                                    maxKb={maxKb}
+                                    extensions={extensions}
+                                />
+                            )}
                         </>
                     )
                 }

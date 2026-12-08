@@ -346,8 +346,7 @@ Route::prefix('super-admin/crm')->name('super-admin.crm.')->middleware(['auth', 
      * البيع مع من يريد أن يشتري. ولا مسارَ هنا يبلغ `support_conversations`.
      */
     Route::get('/conversations', [CrmConversationController::class, 'index'])->name('conversations');
-    Route::post('/conversations/start', [CrmConversationController::class, 'start'])->name('conversations.start');
-    Route::post('/conversations/{id}/reply', [CrmConversationController::class, 'reply'])->name('conversations.reply');
+    // والبدءُ والردُّ والمساعدُ لمدير المنصّة وحدَه — في مجموعته تحت (`role:super_admin`)
     /*
      * وبابُ المرفق قبل `/{id}` المفتوحة — وإلّا التقطتها هي.
      *
@@ -356,14 +355,6 @@ Route::prefix('super-admin/crm')->name('super-admin.crm.')->middleware(['auth', 
      */
     Route::get('/conversations/{id}/files/{attachment}', CrmAttachmentController::class)
         ->name('conversations.attachment');
-    /*
-     * المساعدُ يقترح — ولا يُرسل.
-     *
-     * بابان لا باب: `suggest` يُولّد نصًّا يعود إلى الشاشة، و`reply`
-     * يُخرجه. ودمجُهما يجعل ضغطةً واحدةً ترسل ما لم يقرأه أحد.
-     */
-    Route::post('/conversations/{id}/suggest', [CrmConversationController::class, 'suggest'])->name('conversations.suggest');
-    Route::post('/conversations/{id}/feedback', [CrmConversationController::class, 'feedback'])->name('conversations.feedback');
     /*
      * جرسُ موظّف مبيعات المنصّة ولغتُه — نسخةٌ من أبواب الجرس داخل CRM.
      *
@@ -610,6 +601,18 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
      * تاجر — فهو لمدير المنصّة وحدَه، والاسمُ والعنوانُ كما كانا.
      */
     Route::post('/crm/leads/{id}/convert', [CrmController::class, 'convert'])->name('crm.leads.convert');
+
+    /*
+     * ومحادثاتُ واتساب المبيعات: القراءةُ في CRM لموظّف المبيعات، أمّا ما يُرسل
+     * أو يُعدّ للإرسال أو ينادي المساعد فلمدير المنصّة وحدَه — لم يُعتمد لغيره.
+     *
+     * المساعدُ يقترح — ولا يُرسل. بابان لا باب: `suggest` يُولّد نصًّا يعود
+     * إلى الشاشة، و`reply` يُخرجه. ودمجُهما يجعل ضغطةً واحدةً ترسل ما لم يقرأه أحد.
+     */
+    Route::post('/crm/conversations/start', [CrmConversationController::class, 'start'])->name('crm.conversations.start');
+    Route::post('/crm/conversations/{id}/reply', [CrmConversationController::class, 'reply'])->name('crm.conversations.reply');
+    Route::post('/crm/conversations/{id}/suggest', [CrmConversationController::class, 'suggest'])->name('crm.conversations.suggest');
+    Route::post('/crm/conversations/{id}/feedback', [CrmConversationController::class, 'feedback'])->name('crm.conversations.feedback');
 
 
     Route::get('/activity', [ActivityController::class, 'superIndex'])->name('activity.index');

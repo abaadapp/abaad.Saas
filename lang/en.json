@@ -2010,6 +2010,8 @@
     "بريد المُرسِل": "Sender email",
     "بريد غير صالح — يُتجاهل": "Invalid email — skipped",
     "بريد مدير المنصة يكون على نطاق :domain وحده — مثال: admin@:domain": "A platform admin's email must be on the :domain domain only — for example: admin@:domain",
+    "بريد فريق المنصة يجب أن يكون على @:domain": "A platform team email must be on @:domain",
+    "قراءة فقط — الردّ من خطّ المبيعات لمدير المنصة.": "Read only — replies from the sales line are for the platform admin.",
     "بصيغة ZATCA الخليجية. لا يظهر بلا رقم ضريبي. راجع جهاز الضرائب قبل الاعتماد عليه": "Gulf ZATCA format. Hidden when no tax number is set. Check with the Tax Authority before relying on it.",
     "بصيغة دولية بلا +": "International format without +",
     "بصيغة دولية بلا + ولا مسافات — مثل: 96890000000": "International format, no + and no spaces — e.g. 96890000000",

@@ -191,6 +191,25 @@ class AnInvoiceWithAManualCreditNoteLooksAsOnMainWhileCorrectionsAreOffTest exte
         }
         $seen['invoice_page'] = $page;
 
+        /*
+         * وبطاقاتُ صفحة المبيعات (القسمان 4 و5 المعتمدان لكلّ التجّار) تضيف حقولًا تُقبل بقيمها هذه
+         * وحدها ثمّ تُرفع: الفترةُ المختارة تعود في المرشّحات، وعددُ الحيّ والمتوسّطُ والتوزيعُ بحسب
+         * المصدر لبيعة الصندوق الواحدة (225). وكلُّ ما عداها يُقارَن بـmain كما كان.
+         */
+        $cards = [
+            'filters.period' => 'all',
+            'totals.live_count' => 1,
+            'totals.average' => 225.0,
+            'totals.by_source' => ['pos' => ['count' => 1, 'sales' => 225.0], 'website' => ['count' => 0, 'sales' => 0.0], 'invoice' => ['count' => 0, 'sales' => 0.0], 'unknown' => ['count' => 0, 'sales' => 0.0]],
+        ];
+        $sales = $seen['sales_page'];
+        foreach ($cards as $path => $value) {
+            $this->assertTrue(Arr::has($sales, $path), $path.' غائبٌ من صفحة المبيعات');
+            $this->assertSame($value, Arr::get($sales, $path), $path.' ليس قيمتَه في البطاقات');
+            Arr::forget($sales, $path);
+        }
+        $seen['sales_page'] = $sales;
+
         $main = json_decode((string) file_get_contents(self::FIXTURE), true);
         foreach (['papers', 'invoice_page', 'credit_note_page', 'sales_page'] as $part) {
             $this->assertSame($main[$part], $seen[$part], $part.' ليس كما في main والسياسةُ مطفأة');

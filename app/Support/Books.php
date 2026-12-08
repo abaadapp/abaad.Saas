@@ -649,7 +649,8 @@ class Books
      */
     public static function postedElsewhere(Expense $expense): bool
     {
-        return $expense->method === StockLosses::EXPENSE_METHOD || self::movementEntryIsLive($expense);
+        // ومصروفُ الراتب قيدُه قيدُ المسيرة (اعتمادًا وصرفًا) — لا قيدَ ثانيَ له من هنا
+        return $expense->payroll_key !== null || $expense->method === StockLosses::EXPENSE_METHOD || self::movementEntryIsLive($expense);
     }
 
     /** هل قيدُ الحركة التي وُلد منها المصروفُ حيّ؟ فهو قيدُه، وإن خلا المصروفُ من قيد */
@@ -902,6 +903,9 @@ class Books
         Transaction::WEB_SALE => 'مبيعات الموقع الإلكتروني',
         // ما بقي على فاتورةٍ مدفوعة ثمّ حُصِّل — من تفاصيل الطلب (`OrderCorrection::collectBalance`)
         Transaction::ORDER_BALANCE => 'تحصيل متبقّي فاتورة',
+        // تحصيلُ فاتورةِ عميلٍ لا طلبَ وراءها — يومَ القبض (`CollectionRows`)
+        Transaction::CUSTOMER_COLLECTION => 'تحصيل فاتورة عميل',
+        Transaction::SUPPLIER_PAYMENT => 'سداد سند مورّد',
         // وما نقص منها فرُدّ للعميل بيد الموظّف — لا استردادَ آليًّا
         Transaction::ORDER_REFUND => 'ردّ فرق فاتورة',
         // ومالُ البوتيكات — من مستنداتها (`BoutiqueMovements::cash`)

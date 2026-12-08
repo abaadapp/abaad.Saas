@@ -3,7 +3,7 @@
 
     تفتح به صفحةُ صاحبه ويُذكر الجهاز (`RibbonPortal\Access::enter`).
 --}}
-@extends('portal.ribbon.layout')
+@extends($inSite ? 'portal.ribbon.site' : 'portal.ribbon.layout')
 
 @section('style')
     .door { max-width: 440px; margin: 5vh auto 0; text-align: center; }

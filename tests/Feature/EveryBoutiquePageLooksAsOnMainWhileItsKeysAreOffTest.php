@@ -61,6 +61,12 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
         'plain.invoice' => ['may.credit_note_link' => true, 'invoice.credit_notes.0.manual' => true, 'invoice.credit_notes.0.order' => null, 'invoice.link_orders' => []],
         'host.invoice_create' => ['may.credit_note_link' => true],
         'plain.invoice_create' => ['may.credit_note_link' => true],
+        /*
+         * الرواتبُ في المصاريف الشهرية (القسم 3 المعتمد لكلّ التجّار): ملخّصُ الشهر لمن يرى الرواتب —
+         * ولا موظّفَ في هذا المشهد، فقيمُه أصفارٌ بالضبط. وأيُّ مبلغٍ غيرُها يُسقط الاختبار.
+         */
+        'host.expenses' => ['payrollSummary' => ['count' => 0, 'due' => 0.0, 'paid' => 0.0, 'remaining' => 0.0, 'open' => 0]],
+        'plain.expenses' => ['payrollSummary' => ['count' => 0, 'due' => 0.0, 'paid' => 0.0, 'remaining' => 0.0, 'open' => 0]],
     ];
 
     private Business $shop;

@@ -54,8 +54,8 @@ use App\Support\Pagination;
 use App\Support\Paper;
 use App\Support\Permissions;
 use App\Support\PrintJobs;
+use App\Support\Lists\CustomerInvoiceList;
 use App\Support\Receivables;
-use App\Support\Search;
 use App\Support\Vat;
 use App\Support\WhatsAppPhone;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -149,32 +149,12 @@ class CustomerInvoiceController extends Controller
         $per = (int) $request->integer('per_page');
         $per = in_array($per, self::PER_PAGE, true) ? $per : self::PER_PAGE[0];
 
-        $page = CustomerInvoice::where('business_id', $bid)->with('customer')
-            // والمعاملُ من `Search::like` لا مكتوبًا بيده: `like` على Postgres
-            // حسّاسٌ لحالة الأحرف و`ilike` ليس كذلك — ومن كتبه بيده أصاب في
-            // شاشةٍ وأخطأ في أخرى
-            /*
-             * وبرقم هاتف العميل أيضًا — كاملًا أو جزءًا، بمفتاح عُمان أو بدونه،
-             * وبالهاتف أو رقم التواصل. والرقمُ يُطابَق مطبَّعًا لا كما كُتب
-             * (`Customers::idsByPhone`)، ومن عملاء هذا المتجر وحده.
-             */
-            ->when($request->string('q')->toString(), fn ($q, $s) => $q->where(
-                fn ($w) => $w->where('number', Search::like(), "%{$s}%")
-                    ->orWhere('po_number', Search::like(), "%{$s}%")
-                    ->orWhereHas('customer', fn ($c) => $c->where('name', Search::like(), "%{$s}%")
-                        ->orWhere('name_en', Search::like(), "%{$s}%"))
-                    ->when(Customers::idsByPhone($bid, $s), fn ($w, $ids) => $w->orWhereIn('customer_id', $ids))
-            ))
-            ->when($request->integer('customer_id'), fn ($q, $id) => $q->where('customer_id', $id))
-            // حالُ المستند: مسودة / صادرة / ملغاة
-            ->when($request->string('status')->toString(), fn ($q, $s) => $q->where('status', $s))
-            // وحالُ السداد غيرُها: مدفوعة / جزئيًا / غير مدفوعة / متأخرة
-            ->when($request->string('state')->toString(), fn ($q, $s) => $q->paymentState($s))
-            ->when($request->boolean('overdue'), fn ($q) => $q->overdue())
-            ->when($request->date('from'), fn ($q, $d) => $q->whereDate('issued_at', '>=', $d))
-            ->when($request->date('to'), fn ($q, $d) => $q->whereDate('issued_at', '<=', $d))
-            ->when($request->date('due_from'), fn ($q, $d) => $q->whereDate('due_at', '>=', $d))
-            ->when($request->date('due_to'), fn ($q, $d) => $q->whereDate('due_at', '<=', $d))
+        /*
+         * والاستعلامُ من `CustomerInvoiceList` — يقرؤه الجدولُ وبطاقاتُه معًا
+         * فلا يُكتب شرطٌ مرّتين فيفترق الصفُّ عن المجموع. والفترةُ فترةُ الإصدار.
+         */
+        $period = CustomerInvoiceList::period($request);
+        $page = CustomerInvoiceList::filtered($request, $bid)->with('customer')
             ->orderByDesc('id')
             ->paginate($per)
             ->withQueryString();
@@ -190,8 +170,10 @@ class CustomerInvoiceController extends Controller
              */
             'pagination' => Pagination::meta($page),
             'filters' => $request->only(
-                'q', 'customer_id', 'status', 'state', 'from', 'to', 'due_from', 'due_to', 'overdue', 'per_page',
-            ),
+                'q', 'customer_id', 'status', 'state', 'due_from', 'due_to', 'overdue', 'per_page',
+            ) + $period->params(),
+            'period' => $period->screen($bid),
+            'stats' => CustomerInvoiceList::stats($request, $bid),
             'states' => ['غير مدفوعة', 'مدفوعة جزئيًا', 'مدفوعة', 'متأخرة'],
             'statuses' => [CustomerInvoice::DRAFT, CustomerInvoice::ISSUED, CustomerInvoice::CANCELLED],
             'customers' => Customer::where('business_id', $bid)->orderBy('name')->get(['id', 'name'])->all(),

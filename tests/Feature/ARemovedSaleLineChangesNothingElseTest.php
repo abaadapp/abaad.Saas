@@ -240,6 +240,30 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
         return $state;
     }
 
+    /**
+     * أعمدةُ مرآة الرواتب في المصروف (القسم 3 المعتمد لكلّ التجّار) — تُقبل فارغةً وحدها ثمّ تُرفع:
+     * مصروفٌ ليس راتبًا لا يحمل منها قيمة. وأيُّ قيمةٍ فيها تُسقط الاختبار. والأعمدةُ المنتهية بـ`_id`
+     * يرفعها `state()` أصلًا.
+     *
+     * @param  array<string, list<string>>  $state
+     */
+    private function withoutAnEmptyPayrollMirror(array $state): array
+    {
+        $columns = ['payroll_key', 'payroll_period', 'payroll_basic', 'payroll_allowances', 'payroll_deductions', 'payroll_paid'];
+        foreach ($state['expenses'] ?? [] as $i => $row) {
+            $r = json_decode($row, true);
+            foreach ($columns as $c) {
+                if (array_key_exists($c, $r)) {
+                    $this->assertNull($r[$c], "expenses[{$i}].{$c}: مصروفٌ ليس راتبًا كُتبت فيه مرآةُ الرواتب");
+                    unset($r[$c]);
+                }
+            }
+            $state['expenses'][$i] = json_encode($r, JSON_UNESCAPED_UNICODE);
+        }
+
+        return $state;
+    }
+
     public function test_the_walk_writes_and_leaves_exactly_what_main_does_besides_the_record(): void
     {
         $this->walk();
@@ -255,7 +279,7 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
         $main = json_decode((string) file_get_contents($file), true);
         $this->assertGreaterThan(100, count($main['writes']), 'لقطةٌ فارغة');
         // ‏وأعمدةُ #311 الثلاثة (من باع ومن أرسل وبأيّ تذكرة) تدخل إدراجَ `orders` وحدَه — لا يُقارَن بها، ويُقارَن بكلّ ما عداها
-        $now = ['writes' => array_map([$this, 'withoutTheQueuedSaleColumns'], $now['writes']), 'state' => $this->withoutAttribution($now['state'])];
+        $now = ['writes' => array_map([$this, 'withoutTheQueuedSaleColumns'], $now['writes']), 'state' => $this->withoutAnEmptyPayrollMirror($this->withoutAttribution($now['state']))];
         $main = ['writes' => array_map([$this, 'withoutTheQueuedSaleColumns'], $main['writes']), 'state' => $this->withoutAttribution($main['state'])];
         $this->assertSame($main['writes'], $now['writes'], 'كتابةٌ في جدولٍ غيرِ السجلّ تغيّرت عمّا يكتبه main');
         $this->assertSame($main['state'], $now['state'], 'صفٌّ للمتجر يختلف عمّا يتركه main');

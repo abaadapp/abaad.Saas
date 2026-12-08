@@ -20,6 +20,7 @@ import { money, number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { PageProps } from '@/types';
+import SupplierPurchases, { type SupplierPurchasesData } from './SupplierPurchases';
 import ScopeFields, { EMPTY_SCOPE, scopeMovesTheEntry, scopeReady, type BranchOption, type ExpenseScopeKind, type ScopeValue } from './ScopeFields';
 
 interface ExpenseRow {
@@ -31,6 +32,22 @@ interface ExpenseRow {
     status: string;
     /** ورقةُ بوتيكٍ لا يملك الجالسُ سدادَها — الخادمُ يردّه، فلا يُرسم الزرّ */
     payable?: boolean;
+    /** راتبُ موظّف (مرآةٌ للمسيرة) — لمن يقرأ الرواتب وحده؛ يُصرف من شاشة الرواتب لا من هنا */
+    payroll?: {
+        employee: string | null;
+        period: string | null;
+        expected: boolean;
+        run_id: number | null;
+        run_number: string | null;
+        run_status: string | null;
+        basic: number;
+        allowances: number;
+        deductions: number;
+        net: number;
+        paid: number;
+        remaining: number;
+        pay_url: string | null;
+    } | null;
     /** أُلغي تحصيلُ بعض ورقة البوتيك: ما يبقى معلَّقًا وما يخرج الآن (`BoutiqueHolds`) */
     hold?: { held: number; now: number } | null;
     /** طريقةُ الدفع كما كُتبت — يفتح بها سؤالُ «تسجيل السداد» */
@@ -79,6 +96,8 @@ interface Props {
     /** مجموع الشهر المعروض — يُحسب على الشهر كلّه لا على صفحته */
     monthTotal: number | null;
     monthUnpaid: number | null;
+    /** رواتبُ الشهر — منفصلةً عن المجاميع، لمن يقرأ الرواتب وحده */
+    payrollSummary?: { count: number; due: number; paid: number; remaining: number; open?: number } | null;
     monthCount: number | null;
     /** الشهور التي فيها مصروفٌ فعلًا — أحدثها أوّلًا */
     months: string[];
@@ -89,11 +108,13 @@ interface Props {
     bankChoice?: { value: string; label: string }[] | null;
     /** فروعُ المتجر — خياراتُ «فرع محدد» و«موزع على عدة فروع» */
     branches: BranchOption[];
+    /** مشترياتُ الموردين — لمتجر سعود وحده (`SaudPurchases`)؛ وغيرُه لا تصله فتبقى الشاشة كما كانت */
+    supplierPurchases?: SupplierPurchasesData;
 }
 
 export default function ExpensesIndex() {
     const { expenses, pagination, types, accountOptions, filters, sorts, totalAmount, totalCount, unpaidAmount, unpaidCount,
-        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, monthCount, months, today, prepaidOn, bankChoice, branches, period, context, auth } =
+        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, payrollSummary, monthCount, months, today, prepaidOn, bankChoice, branches, period, context, auth, supplierPurchases } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // حذفُ المصروف فعلٌ باسمه — كما يقبله الخادم (`may:expense.delete`)
@@ -294,7 +315,33 @@ export default function ExpensesIndex() {
                     <span className="text-[#d1d5db]">—</span>
                 ),
         },
-        { key: 'description', header: 'ملاحظات', cell: (e) => e.description || '—' },
+        {
+            key: 'description',
+            header: 'ملاحظات',
+            cell: (e) =>
+                e.payroll ? (
+                    <div className="text-xs leading-5 text-[#4b4b4b]">
+                        <div>{e.description}</div>
+                        <div>
+                            {t('الأساسي')} {m(e.payroll.basic)} + {t('البدلات')} {m(e.payroll.allowances)} − {t('الخصومات')} {m(e.payroll.deductions)} = {t('الصافي')}{' '}
+                            <span className="font-semibold">{m(e.payroll.net)}</span>
+                        </div>
+                        <div>
+                            {t('المدفوع')} {m(e.payroll.paid)} — {t('المتبقي')} <span className="font-semibold text-[#b45309]">{m(e.payroll.remaining)}</span>
+                            {e.payroll.pay_url && (
+                                <>
+                                    {' — '}
+                                    <a href={e.payroll.pay_url} className="text-[var(--primary,#1d4ed8)] hover:underline">
+                                        {t('صرف الرواتب')}
+                                    </a>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                ) : (
+                    e.description || '—'
+                ),
+        },
         {
             key: 'actions',
             header: '',
@@ -520,6 +567,15 @@ export default function ExpensesIndex() {
                                 <span className="text-[#9ca3af]"> ({number(monthCount ?? 0)})</span>
                             </div>
                         )}
+                        {month && payrollSummary && payrollSummary.count > 0 && (
+                            <div className="border-t border-[var(--ui-border,#e8e8e8)] bg-[#fafafa] px-4 py-3 text-sm text-[#374151]">
+                                {t('رواتب الموظفين')} ({number(payrollSummary.count)}) — {t('المستحق')}:{' '}
+                                <span className="font-semibold">{m(payrollSummary.due)}</span> — {t('المدفوع')}:{' '}
+                                <span className="font-semibold">{m(payrollSummary.paid)}</span> — {t('المتبقي')}:{' '}
+                                <span className="font-semibold text-[#b45309]">{m(payrollSummary.remaining)}</span>
+                                <span className="text-[#9ca3af]"> — {t('داخل المجاميع أعلاه للعرض؛ والربح والقيود من المسيرة المعتمدة مرة واحدة')}</span>
+                            </div>
+                        )}
                         <div className="border-t border-[var(--ui-border,#e8e8e8)] px-4 py-3 text-sm text-[#6b7280]">
                             {t('كل الشهور')}: {number(totalCount)} — {t('إجمالي المصروفات المسجلة والمدفوعة')}:{' '}
                             <span className="font-semibold text-[#111]">{m(totalAmount)}</span>
@@ -574,6 +630,8 @@ export default function ExpensesIndex() {
                     </div>
                 </Card>
             )}
+
+            {tab === 'expenses' && supplierPurchases && <SupplierPurchases data={supplierPurchases} currency={currency} />}
 
             {/* مصروف جديد */}
             <Dialog open={addingExpense} onOpenChange={setAddingExpense}>

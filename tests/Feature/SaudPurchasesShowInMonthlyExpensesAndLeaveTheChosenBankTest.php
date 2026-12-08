@@ -195,7 +195,7 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
         $this->post(route('admin.purchases.invoices.approve', $invoice->id), $payload)->assertSessionHasNoErrors();
         $this->post(route('admin.purchases.invoices.approve', $invoice->id), $payload)->assertSessionHasErrors('approve');
 
-        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => uniqid('pay', true),
             'amount' => 300, 'paid_at' => now()->toDateString(), 'from' => 'bank', 'bank_account_id' => $this->second->id,
         ])->assertSessionHasErrors('amount');
 
@@ -255,13 +255,13 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
         $this->assertSame([], $row['paid_from']);
 
         // جزءٌ ثمّ الباقي — من البنك المحفوظ على السند بلا أن يُسمّى ثانيةً
-        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => uniqid('pay', true),
             'amount' => 100, 'paid_at' => now()->toDateString(), 'from' => 'bank',
         ])->assertSessionHasNoErrors();
         $this->assertSame('جزئي', $invoice->fresh()->status);
         $this->assertSame(900.0, $this->balance($this->second));
 
-        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => uniqid('pay', true),
             'amount' => 200, 'paid_at' => now()->toDateString(), 'from' => 'bank',
         ])->assertSessionHasNoErrors();
         $this->assertSame('مدفوع', $invoice->fresh()->status);
@@ -400,7 +400,7 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
         $this->assertSame(1000.0, $this->balance($second));
 
         // والسدادُ «من البنك» يذهب إلى الرئيسيّ كما كان، ولو سُمّي غيرُه
-        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => uniqid('pay', true),
             'amount' => 50, 'paid_at' => now()->toDateString(), 'from' => 'bank', 'bank_account_id' => $second->id,
         ])->assertSessionHasNoErrors();
         $this->assertSame(950.0, $this->balance($primary));
@@ -453,6 +453,12 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
         // والرمزُ نفسُه بمبلغٍ آخر طلبٌ آخر: يُردّ ولا يُكتب شيء
         $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['amount' => 40] + $once)->assertSessionHasErrors('amount');
         $this->assertSame(1, $this->paymentEntries($invoice)->count());
+        // وببنكٍ آخر كذلك — البنكُ داخلَ البصمة
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['bank_account_id' => $this->primary->id] + $once)->assertSessionHasErrors('amount');
+        $this->assertSame(1, $this->paymentEntries($invoice)->count());
+        // والمفتاحُ على القيد بآليّة main الواحدة (#380)، لا في صفّ الحركة
+        $this->assertSame('attempt-1', $this->paymentEntries($invoice)->sole()->request_key);
+        $this->assertSame(0, \App\Models\Transaction::whereNotNull('client_uuid')->where('kind', \App\Models\Transaction::SUPPLIER_PAYMENT)->count());
 
         $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => 'attempt-2'] + $once)->assertSessionHasNoErrors();
         $this->assertSame(2, $this->paymentEntries($invoice)->count(), 'سدادٌ جديدٌ برمزٍ جديد');
@@ -477,7 +483,7 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
             ->assertSessionHasNoErrors();
         // اعتمادٌ ثانٍ لا يكتب صفًّا
         $this->post(route('admin.purchases.invoices.approve', $invoice->id), ['pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id]);
-        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['amount' => 50, 'paid_at' => now()->toDateString(), 'from' => 'cash'])->assertSessionHasNoErrors();
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => uniqid('pay', true), 'amount' => 50, 'paid_at' => now()->toDateString(), 'from' => 'cash'])->assertSessionHasNoErrors();
 
         $this->assertCount(2, $rows());
         [$bankRow, $cashRow] = $rows()->all();
@@ -515,7 +521,7 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
         $this->post(route('admin.purchases.invoices.approve', $paidNow->id), ['pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id])->assertSessionHasNoErrors();
         $credit = $this->invoice(['supplier_ref' => 'INV-CREDIT']);
         $this->post(route('admin.purchases.invoices.approve', $credit->id), ['pay_now' => 0])->assertSessionHasNoErrors();
-        $this->post(route('admin.purchases.invoices.pay', $credit->id), ['amount' => 100, 'paid_at' => now()->toDateString(), 'from' => 'cash'])->assertSessionHasNoErrors();
+        $this->post(route('admin.purchases.invoices.pay', $credit->id), ['request_key' => uniqid('pay', true), 'amount' => 100, 'paid_at' => now()->toDateString(), 'from' => 'cash'])->assertSessionHasNoErrors();
         $draft = $this->invoice(['supplier_ref' => 'INV-DRAFT']);
 
         $entries = JournalEntry::where('business_id', $this->saud->id)->count();
@@ -686,7 +692,7 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
     {
         $invoice = $this->invoice(['issued_at' => '2027-01-20']);
         $this->post(route('admin.purchases.invoices.approve', $invoice->id), ['pay_now' => 0, 'bank_account_id' => $this->second->id])->assertSessionHasNoErrors();
-        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => uniqid('pay', true),
             'amount' => 100, 'paid_at' => '2027-02-10', 'from' => 'bank', 'request_key' => 'rec-1',
         ])->assertSessionHasNoErrors();
 

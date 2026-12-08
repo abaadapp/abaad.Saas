@@ -3,12 +3,12 @@ import { router, useForm, usePage } from '@inertiajs/react';
 import { Check, FileText, Paperclip, Wallet, X } from 'lucide-react';
 
 import AdminLayout from '@/Layouts/AdminLayout';
+import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import BackLink from '@/Components/BackLink';
 import DocumentMeta from '@/Components/DocumentMeta';
 import DocumentPanel, { DocumentAside } from '@/Components/DocumentPanel';
 import PageHeader from '@/Components/PageHeader';
 import SmartLink from '@/Components/SmartLink';
-import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
@@ -105,7 +105,7 @@ const APPROVED = 'معتمد';
  * يُفتح من الترويسة كما رُفع.
  */
 export default function SupplierInvoiceShow() {
-    const { invoice, payments, order, paper, can, today, context, saudPurchases, errors } =
+    const { invoice, payments, order, paper, can, today, context, saudPurchases, errors, auth } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
@@ -525,19 +525,16 @@ export default function SupplierInvoiceShow() {
                         className="space-y-3 px-5 pb-2"
                         onSubmit={(e) => {
                             e.preventDefault();
-                            // ولمتجر سعود: البنكُ المختار يُرسَل معه — وغيرُه يُرسل ما كان يُرسل
-                            // ورمزُ المحاولة: ضغطتان أو إعادةُ إرسالٍ تُقيَّدان سدادًا واحدًا (`collection-attempt`)
-                            const payScope = attemptScope(null, null, `saud-supplier-pay:${invoice.id}`);
-                            if (saudPurchases) {
-                                pay.transform((d) => {
-                                    const sent = { ...d, bank_account_id: d.from === 'bank' ? saudPayBank : null };
-                                    return { ...sent, request_key: attemptKey(payScope, sent) };
-                                });
-                            }
+                            // مفتاحُ المحاولة يُرسل خفيًّا ويبقى حتّى يُرى النجاح — فالإعادةُ لا تُكتب مرّتين
+                            // ولمتجر سعود وحده: البنكُ المختار يُرسل معه وداخلَ بصمته — وغيرُه يُرسل ما يُرسله main
+                            const scope = attemptScope(auth?.user?.businessId, auth?.user?.id, `supplier-pay:${invoice.id}`);
+                            const bank: Record<string, string | null> = saudPurchases ? { bank_account_id: pay.data.from === 'bank' ? saudPayBank : null } : {};
+                            const requestKey = attemptKey(scope, { ...pay.data, ...bank });
+                            pay.transform((d) => ({ ...d, ...bank, request_key: requestKey }));
                             pay.post(route('admin.purchases.invoices.pay', invoice.id), {
                                 preserveScroll: true,
                                 onSuccess: () => {
-                                    if (saudPurchases) attemptDone(payScope);
+                                    attemptDone(scope);
                                     pay.reset();
                                     setPaying(false);
                                 },

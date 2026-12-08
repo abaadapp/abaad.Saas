@@ -177,10 +177,12 @@ final class SaudPurchases
             throw new RuntimeException(__('مبلغ السداد يجب أن يكون أكبر من صفر'));
         }
 
-        $held = self::heldKey($requestKey);
+        $requestKey = trim((string) $requestKey);
+        $requestKey = $requestKey === '' ? null : $requestKey;
+        $fingerprint = self::fingerprint($bid, (int) $invoice->id, $amount, $paidAt, $from, $bankAccountId);
         $replayed = false;
 
-        return DB::transaction(function () use ($bid, $invoice, $amount, $paidAt, $from, $bankAccountId, $by, $held, &$replayed) {
+        return DB::transaction(function () use ($bid, $invoice, $amount, $paidAt, $from, $bankAccountId, $by, $requestKey, $fingerprint, &$replayed) {
             /*
              * المتجرُ أوّلًا ثمّ السند — ترتيبُ الأقفال الواحد (`Ledger::post` يطلب المتجر). وكان السندُ
              * يُقفل أوّلًا: فسدادٌ وكاتبٌ يمسك المتجرَ ثمّ السندَ يتقاطعان (deadlock على PostgreSQL).
@@ -190,17 +192,15 @@ final class SaudPurchases
                 ->lockForUpdate()->findOrFail($invoice->id);
 
             /*
-             * والمحاولةُ نفسُها (رمزُ نافذة السداد) تُكتب مرّة — يُسأل عنها في القاعدة تحت القفل نفسِه،
-             * لا في الكاش: فطلبان بالرمز نفسِه يصطفّان، ويجد الثاني صفَّ الأوّل فيُجاب بقيده ولا يُكتب
-             * شيء. والرمزُ نفسُه بمبلغٍ آخر أو على سندٍ آخر يُردّ.
+             * والمحاولةُ نفسُها تُكتب مرّة — بآليّة main الواحدة لسداد الموردين (#380): المفتاحُ وبصمتُه
+             * على القيد (`journal_entries.request_key` فريدٌ لكلّ متجر)، يُسأل عنه تحت القفل نفسِه.
+             * فطلبان بالمفتاح نفسِه يصطفّان، ويجد الثاني قيدَ الأوّل فيُجاب به ولا يُكتب شيء. والمفتاحُ
+             * نفسُه بمبلغٍ أو يومٍ أو مصدرٍ أو بنكٍ آخر، أو على سندٍ آخر، يُردّ.
              */
-            if ($held !== null) {
-                $done = Transaction::where('business_id', $bid)->where('kind', Transaction::SUPPLIER_PAYMENT)
-                    ->where('client_uuid', $held)->first(['id', 'amount', 'journal_entry_id']);
-                if ($done !== null) {
-                    $prior = JournalEntry::where('business_id', $bid)->whereKey($done->journal_entry_id)->first();
-                    if ($prior === null || (int) $prior->sourceable_id !== (int) $locked->id
-                        || abs((float) $done->amount - $amount) > 0.0005) {
+            if ($requestKey !== null) {
+                $prior = JournalEntry::where('business_id', $bid)->where('request_key', $requestKey)->first();
+                if ($prior !== null) {
+                    if (! hash_equals((string) $prior->request_fingerprint, $fingerprint)) {
                         throw new RuntimeException(__('حدّث الصفحة ثم أعد تسجيل السداد.'));
                     }
 
@@ -245,6 +245,11 @@ final class SaudPurchases
                 $locked,
             );
 
+            // والمفتاحُ وبصمتُه على القيد نفسِه، في معاملته — كما في باب main (`SupplierInvoiceController::pay`)
+            if ($requestKey !== null) {
+                $entry->forceFill(['request_key' => $requestKey, 'request_fingerprint' => $fingerprint])->save();
+            }
+
             $locked->update(['paid' => round((float) $locked->paid + $amount, 3)]);
             $locked->syncStatus();
 
@@ -270,7 +275,6 @@ final class SaudPurchases
                     'tax_amount' => 0,
                     'employee_name' => $by?->name,
                     'occurred_at' => $at,
-                    'client_uuid' => $held,
                 ],
             );
 
@@ -335,13 +339,15 @@ final class SaudPurchases
     }
 
     /**
-     * رمزُ المحاولة كما يُحفظ في صفّ الحركة (`client_uuid`) — مبصومًا لا نصًّا، ومعلَّمًا بصنفه.
+     * بصمةُ سداد سعود: بصمةُ باب main نفسُها (متجر، سند، مبلغ، يوم، مصدر) ومعها البنكُ المختار —
+     * فالمفتاحُ نفسُه ببنكٍ آخر سدادٌ آخر يُردّ، لا إعادةٌ تُجاب.
      */
-    public static function heldKey(?string $requestKey): ?string
+    public static function fingerprint(int $bid, int $invoiceId, float $amount, Carbon $paidAt, string $from, int|string|null $bankAccountId): string
     {
-        $requestKey = trim((string) $requestKey);
-
-        return $requestKey === '' ? null : 'sp:'.substr(hash('sha256', $requestKey), 0, 61);
+        return hash('sha256', implode('|', [
+            $bid, $invoiceId, (int) round($amount * 1000), $paidAt->toDateString(), $from,
+            $from === 'cash' ? '' : (string) (int) $bankAccountId,
+        ]));
     }
 
     /**

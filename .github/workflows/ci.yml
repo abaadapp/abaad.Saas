@@ -87,7 +87,7 @@ jobs:
           df -h .
 
       - name: الاختبارات (٤ عمّال متوازين)
-        run: bash .github/scripts/ci-run-workers.sh sqlite ${{ matrix.shard }} ${{ strategy.job-total }} 5
+        run: bash .github/scripts/ci-run-workers.sh sqlite ${{ matrix.shard }} ${{ strategy.job-total }} 4
 
       - name: junit العمّال
         if: always() && (failure() || inputs.profile)
@@ -128,21 +128,6 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
 
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: testing
-          POSTGRES_USER: abaad
-          POSTGRES_PASSWORD: secret
-        ports: ['5432:5432']
-        # لا نبدأ الاختبارات قبل أن تجهز القاعدة فعلًا
-        options: >-
-          --health-cmd="pg_isready -U abaad"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
-
     env:
       DB_CONNECTION: pgsql
       DB_HOST: 127.0.0.1
@@ -153,6 +138,15 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      # يبدأ الخادمُ الآن ويجهز أثناء تثبيت PHP والاعتماديات (انظر «تشغيل PostgreSQL للاختبار» أدناه)
+      - name: بدء حاوية PostgreSQL
+        run: |
+          docker run -d --name pg -p 5432:5432 \
+            -e POSTGRES_DB=testing -e POSTGRES_USER=abaad -e POSTGRES_PASSWORD=secret \
+            postgres:16 \
+            -c max_locks_per_transaction=256 -c jit=off -c autovacuum=off \
+            -c fsync=off -c synchronous_commit=off -c full_page_writes=off
 
       - uses: shivammathur/setup-php@v2
         with:
@@ -179,54 +173,33 @@ jobs:
                   file_put_contents($f, $s);'
           grep -q 'DB_CONNECTION' phpunit.xml && { echo "لم تُنزع القيمة"; exit 1; } || true
 
-      # ‏JIT يُطفأ في قاعدة الاختبار — كان يُضاعف زمن القسم أضعافًا.
+      # ═══ خادمُ PostgreSQL يُشغَّل هنا لا كـ«service» ═══
       #
-      # صورةُ postgres:16 مبنيّةٌ بـLLVM فـJIT فيها يعمل، ويُترجم كلَّ استعلامٍ
-      # تتجاوز كلفتُه المقدَّرة `jit_above_cost`. واختبارُ عزل المتاجر يفتح كلَّ
-      # شاشةٍ على متجرين كاملين وجداولُه منتفخةٌ بصفوفِ ما تراجعت عنه
-      # الاختباراتُ قبله، فتُقدَّر استعلاماتُه غاليةً وتُترجم واحدًا واحدًا:
-      # بلغ اختباران فيه ٧٢ دقيقة من ٨٠ في القسم 2/3، وهما عشرُ ثوانٍ على
-      # PostgreSQL بلا JIT. والإطفاءُ للاختبار وحده: لا يمسّ الإنتاج ولا الهجرات.
-      - name: إطفاء JIT في قاعدة الاختبار
-        env:
-          PGPASSWORD: secret
+      # الـservice لا يقبل وسائطَ للخادم، وأحدُها لازمٌ ولا يُضبط بلا إعادة تشغيل:
+      # `max_locks_per_transaction`. تفريغُ الجداول (DatabaseTruncation) يقفل
+      # كلَّ جدولٍ في معاملةٍ واحدة، ومع أربعة عمّالٍ على قواعدَ شتّى تنفد ذاكرةُ
+      # الأقفال المشتركة (SQLSTATE 53200 «out of shared memory») فتسقط اختباراتٌ
+      # عشوائيًّا بحسب من صادف من. هنا تُرفع إلى ٢٥٦ مع باقي الإعدادات المؤقّتة:
+      #  - jit=off: JIT كان يُضاعف زمن القسم أضعافًا (اختبارا عزل المتاجر: ٧٢ دقيقة
+      #    من ٨٠ على استعلاماتٍ تُترجَم واحدًا واحدًا).
+      #  - autovacuum=off: ANALYZE التلقائي يرى الجداول فارغةً (كلّ اختبارٍ في
+      #    معاملةٍ تُتراجع) فيخطّط لصفرِ صفٍّ والجدول يحمل آلافًا داخل المعاملة.
+      #  - fsync/synchronous_commit/full_page_writes=off: خادمٌ يُمحى بعد دقائق.
+      # لا شيءَ منها يمسّ ما يُختبر ولا الإنتاج.
+      - name: PostgreSQL جاهز ومضبوط
         run: |
+          for i in $(seq 1 60); do
+            PGPASSWORD=secret psql -h 127.0.0.1 -U abaad -d testing -Atc 'select 1' >/dev/null 2>&1 && break
+            sleep 1
+          done
+          export PGPASSWORD=secret
+          for k in jit autovacuum fsync synchronous_commit full_page_writes; do
+            [ "$(psql -h 127.0.0.1 -U abaad -d testing -Atc "show $k")" = "off" ] \
+              || { echo "::error::$k لم يُطفأ"; exit 1; }
+          done
+          [ "$(psql -h 127.0.0.1 -U abaad -d testing -Atc 'show max_locks_per_transaction')" = "256" ] \
+            || { echo "::error::max_locks_per_transaction لم يُرفع"; exit 1; }
           psql -h 127.0.0.1 -U abaad -d testing -v ON_ERROR_STOP=1 -c "ALTER DATABASE testing SET jit = off"
-          # جلسةٌ جديدة تقرأ الإعداد كما ستقرؤه الاختبارات
-          [ "$(psql -h 127.0.0.1 -U abaad -d testing -Atc 'show jit')" = "off" ] \
-            || { echo "::error::لم يُطفأ JIT"; exit 1; }
-
-      # ‏والتنظيفُ التلقائيّ (autovacuum) يُطفأ في خادم الاختبار — هو ما بقي.
-      #
-      # كلُّ اختبارٍ يكتب بياناته داخل معاملةٍ لا تُثبَّت ثمّ تُتراجع. فإن جرى
-      # `ANALYZE` التلقائيّ أثناء القسم رأى الجداولَ فارغةً وكتب ذلك في
-      # إحصاءاتها، فيخطّط المحرّكُ لجداولَ فارغةٍ وهي تحمل آلافَ الصفوف داخل
-      # المعاملة: حلقاتٌ متداخلة تمسح الجدولَ لكلّ صفّ. وبسجلّ الاستعلامات
-      # البطيئة على هذا الفحص نفسه: استعلامُ دفترٍ واحد بلغ ٣٢٠ ثانية، و٦٣
-      # استعلامًا كهذا أخذت ٨٣ دقيقة من ٩٢ في القسم 0/3. وبلا تحليلٍ تلقائيّ
-      # تبقى الإحصاءاتُ «غيرَ معروفة» فيُقدَّر الحجمُ من صفحات الجدول نفسه.
-      # والإطفاءُ للخادم المؤقّت في الفحص وحده — لا يمسّ الإنتاج.
-      - name: إطفاء التحليل التلقائيّ في خادم الاختبار
-        env:
-          PGPASSWORD: secret
-        run: |
-          psql -h 127.0.0.1 -U abaad -d testing -v ON_ERROR_STOP=1 -c "ALTER SYSTEM SET autovacuum = off" -c "SELECT pg_reload_conf()"
-          [ "$(psql -h 127.0.0.1 -U abaad -d testing -Atc 'show autovacuum')" = "off" ] \
-            || { echo "::error::لم يُطفأ autovacuum"; exit 1; }
-
-      # خادمٌ مؤقّت للاختبار وحده: لا حاجة لمتانة الكتابة (fsync وما شاكلها)
-      # فيما يُمحى بعد دقائق. لا يغيّر ما يُختبر — يُسرّع الإثباتَ فحسب.
-      - name: تخفيف المتانة في خادم الاختبار
-        env:
-          PGPASSWORD: secret
-        run: |
-          psql -h 127.0.0.1 -U abaad -d testing -v ON_ERROR_STOP=1 \
-            -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
-            -c "ALTER SYSTEM SET full_page_writes = off" -c "ALTER SYSTEM SET jit = off" \
-            -c "SELECT pg_reload_conf()"
-          sleep 1
-          [ "$(psql -h 127.0.0.1 -U abaad -d testing -Atc 'show fsync')" = "off" ] \
-            || { echo "::error::لم يُطفأ fsync"; exit 1; }
 
       - name: الهجرات تعمل على PostgreSQL
         run: php artisan migrate --force
@@ -243,7 +216,7 @@ jobs:
 
       # ملفّاتُ هذا القسم ثمّ عمّالُه — كلّ عاملٍ بقاعدته (انظر ci-run-workers.sh)
       - name: الاختبارات (٤ عمّال متوازين)
-        run: bash .github/scripts/ci-run-workers.sh pgsql ${{ matrix.shard }} ${{ strategy.job-total }} 6
+        run: bash .github/scripts/ci-run-workers.sh pgsql ${{ matrix.shard }} ${{ strategy.job-total }} 4
 
       - name: junit العمّال
         if: always() && (failure() || inputs.profile)

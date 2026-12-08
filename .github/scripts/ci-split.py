@@ -22,6 +22,7 @@ Refresh weights: run CI with profile=true (workflow_dispatch), then
 """
 import json, os, statistics, subprocess, sys
 
+TRUNC_FLOOR = 3.5   # seconds per DatabaseTruncation file on SQLite (measured wall, not junit)
 SPLIT_OVER = 45.0   # seconds; heavier files are split by method
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 WEIGHTS = os.path.join(ROOT, '.github', 'ci-weights.json')
@@ -49,7 +50,14 @@ def weights_for(engine, files, path=WEIGHTS):
     if not known:  # no measurement yet: file size is a fair proxy
         return {f: float(os.path.getsize(os.path.join(ROOT, f))) for f in files}
     med = statistics.median(known.values())
-    return {f: float(known.get(f, med)) for f in files}
+    w = {f: float(known.get(f, med)) for f in files}
+    if engine == 'sqlite':
+        # DatabaseTruncation empties every table in setUp, outside the testcase time junit reports:
+        # 52 such files weighed 3.6s in junit and took 192s on the wall. Count them at their real cost.
+        for f in files:
+            if f in w and 'DatabaseTruncation' in open(os.path.join(ROOT, f), errors='ignore').read():
+                w[f] = max(w[f], TRUNC_FLOOR)
+    return w
 
 
 def pack(items, weights, n):

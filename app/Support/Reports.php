@@ -435,7 +435,7 @@ class Reports
     /**
      * ما تختاره الواجهةُ من الفترات لتقرير.
      *
-     * @return array{presets: list<string>, previous_month: bool, month: bool, month_range: bool, year: bool, custom: bool, all: bool}
+     * @return array{presets: list<string>, yesterday: bool, previous_week: bool, previous_month: bool, previous_year: bool, month: bool, month_range: bool, year: bool, custom: bool, all: bool}
      */
     public static function periodCapabilities(string $key): array
     {
@@ -443,7 +443,10 @@ class Reports
 
         return [
             'presets' => $dates ? ['today', 'week', 'month', 'year'] : Demo::RANGES,
+            'yesterday' => true,
+            'previous_week' => true,
             'previous_month' => true,
+            'previous_year' => true,
             'month' => true,
             'month_range' => true,
             'year' => true,

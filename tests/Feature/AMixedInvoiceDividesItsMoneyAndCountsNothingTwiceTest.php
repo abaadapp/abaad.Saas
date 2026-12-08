@@ -279,6 +279,9 @@ class AMixedInvoiceDividesItsMoneyAndCountsNothingTwiceTest extends TestCase
         $this->assertSame([false, null], [$part['can_open'], $part['url']]);
         $json = json_encode($part, JSON_UNESCAPED_UNICODE);
         $this->assertStringNotContainsString('باقة التاجر', $json);
+        // معرّفات الصفوف ليست مالًا: تتبع موضعَ المتتالية في القاعدة (على PostgreSQL تعتمد على ما سبق الاختبارَ في العامل)
+        // فقد يصادف معرّفُ سطرٍ الرقمَ 44 فيُظنّ تسرّبًا. تُنزع مفاتيحُ المعرّفات قبل البحث.
+        $json = preg_replace('/"(?:[a-z_]*_)?id":\d+/', '', $json);
         foreach (['44', '26.6', '20.0', '23.6'] as $leak) {
             $this->assertStringNotContainsString(':'.$leak, $json, 'رقمٌ من مال المتجر');
         }

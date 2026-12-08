@@ -262,4 +262,24 @@ class TheRibbonPortalWearsItsOwnSiteTest extends TheRibbonPortalOpensToItsOwnerA
         \Illuminate\Support\Facades\Notification::assertNothingSent();
         \Illuminate\Support\Facades\Http::assertNothingSent();
     }
+
+    /**
+     * هاتفُ المتجر وواتسابُه في تذييل البوابة هما هاتفُ متجرها وواتسابُه — من النطاق المثبَّت
+     * (`RibbonPortalGate`) لا من الطلب. ورقمُ متجرٍ آخر لا يظهر ولو كان على RIBBON مثله.
+     */
+    public function test_the_footer_contacts_are_the_portals_own_shop_and_never_a_neighbours(): void
+    {
+        $this->ribbon->forceFill(['phone' => '24111111'])->save();
+        MarketingSettings::save((int) $this->ribbon->id, 'website', ['store_on' => '1', 'store_whatsapp' => '96891111111']);
+        $this->neighbour->forceFill(['phone' => '24999999'])->save();
+        $this->wearRibbon($this->neighbour);
+        MarketingSettings::save((int) $this->neighbour->id, 'website', ['store_on' => '1', 'store_whatsapp' => '96899999999']);
+
+        foreach ([$this->my(), $this->my('', $this->signedIn())] as $res) {
+            $html = (string) $res->assertOk()->getContent();
+            $this->assertStringContainsString('wa.me/96891111111', $html, 'واتسابُ متجر البوابة');
+            $this->assertStringNotContainsString('96899999999', $html, 'رقمُ متجرٍ آخر في بوابة سعود');
+            $this->assertStringNotContainsString('24999999', $html);
+        }
+    }
 }

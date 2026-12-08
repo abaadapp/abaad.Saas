@@ -339,4 +339,33 @@ class ACustomerInvoiceCollectionIsIncomeOnItsDayTest extends TestCase
         $this->assertEqualsWithDelta([70.0, 80.0, 0.0], $after(), 0.0005, 'الاستدراكُ حرّك رصيدًا');
         $this->assertSame(150.0, $this->summary()['in']);
     }
+
+    /**
+     * إشعارُ دائنٍ بعد التحصيل عكسُ إيرادٍ لا ردُّ مال: الإيرادُ ينقص في الدفتر بقدره، ويصير للعميل
+     * رصيدٌ دائن، وصفُّ التحصيل يبقى بما قُبض فعلًا — لا صفَّ ثانٍ ولا صفَّ سالب. وإلغاءُ التحصيل
+     * (ردُّ المال) يُخرج صفَّه من المجموع ويُعيد الصندوق — مرّةً واحدة.
+     */
+    public function test_a_credit_note_reverses_revenue_and_a_cancelled_collection_returns_cash_without_double_counting(): void
+    {
+        $invoice = $this->invoice(100);
+        $balance = fn (string $key) => round((float) Ledger::account($this->shop->id, $key)?->balance(), 3);
+        $revenue0 = Ledger::netRevenue($this->shop->id);
+        $cash0 = $balance('cash');
+
+        $payment = $this->collect(100, [$invoice->id => 100]);
+        $this->assertSame(100.0, $this->summary()['in']);
+
+        \App\Support\CustomerInvoices::creditNote($invoice->fresh(), 30.0, \Tests\Support\ReturnNote::taxOf($invoice->fresh(), 30.0), 'أُعيد صنف', $this->owner->id, basis: 'return');
+
+        $this->assertEqualsWithDelta(-30.0, Ledger::netRevenue($this->shop->id) - $revenue0, 0.0005, 'الإشعارُ لم يعكس صافي الإيراد في الدفتر');
+        $this->assertEqualsWithDelta(100.0, $balance('cash') - $cash0, 0.0005, 'الإشعارُ حرّك الصندوق');
+        $this->assertCount(1, $this->rows(), 'الإشعارُ كتب صفًّا في الحركة');
+        $this->assertSame(100.0, $this->summary()['in'], 'المقبوضُ فعلًا لا يتغيّر بالإشعار');
+        $this->assertEqualsWithDelta(30.0, \App\Support\Receivables::credit($this->shop->id), 0.0005, 'الزائدُ بعد الإشعار رصيدٌ للعميل');
+
+        \App\Support\CustomerPayments::cancel($payment->fresh(), 'رُدّ المال للعميل', $this->owner->id);
+        $this->assertSame(0.0, $this->summary()['in'], 'التحصيلُ الملغى بقي في المجموع');
+        $this->assertCount(1, $this->rows(), 'صفُّ التحصيل الملغى يبقى مقروءًا');
+        $this->assertEqualsWithDelta(0.0, $balance('cash') - $cash0, 0.0005, 'المالُ لم يعد من الصندوق مرّةً واحدة');
+    }
 }

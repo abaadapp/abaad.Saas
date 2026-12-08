@@ -653,4 +653,59 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
             \PhpOffice\PhpSpreadsheet\IOFactory::load(tap(tempnam(sys_get_temp_dir(), 'xlsx'), fn ($p) => file_put_contents($p, $res->streamedContent())))
                 ->getActiveSheet()->toArray(null, false, false), JSON_UNESCAPED_UNICODE));
     }
+
+    /** أمرُ شراءٍ أُرسل — ولو استُلم — بلا سند مورّد: ليس مصروفًا ولا يدخل المجاميع؛ يُعترف بالشراء بسنده */
+    public function test_a_purchase_order_without_its_supplier_invoice_is_not_an_expense(): void
+    {
+        $product = Product::create(['business_id' => $this->saud->id, 'name' => 'باقة', 'price' => 10, 'cost' => 3, 'quantity' => 0]);
+        $po = PurchaseOrder::create([
+            'business_id' => $this->saud->id, 'branch_id' => Branch::where('business_id', $this->saud->id)->value('id'),
+            'number' => 'PO-7002', 'supplier_id' => $this->supplier->id, 'supplier_name' => $this->supplier->name,
+            'status' => 'مُرسل', 'total' => 300, 'ordered_at' => now(),
+        ]);
+        $po->items()->create(['product_id' => $product->id, 'name' => 'باقة', 'cost' => 3, 'quantity' => 100]);
+
+        $props = $this->purchasesOnExpensesScreen();
+        $this->assertSame([], $props['supplierPurchases']['rows']);
+        $this->assertEquals(0.0, $props['monthTotal']);
+        $this->assertEquals(0.0, $props['monthUnpaid']);
+
+        $this->post(route('admin.purchases.receive', $po->id), ['items' => [['id' => $po->items()->first()->id, 'quantity' => 100]]])->assertSessionHasNoErrors();
+        $this->approvePendingReceipts($this->saud->id, $this->owner);
+        $props = $this->purchasesOnExpensesScreen();
+        $this->assertSame([], $props['supplierPurchases']['rows'], 'الاستلامُ بلا سندٍ ليس مصروفًا');
+        $this->assertEquals(0.0, $props['monthUnpaid']);
+        $this->assertSame(1000.0, $this->balance($this->primary));
+    }
+
+    /**
+     * يومُ الاعتراف غيرُ يوم الدفع: السندُ في شهر إصداره على شاشة المصروفات، والسدادُ في «الحركة
+     * الماليّة» وفي البنك يومَ سداده — ولا يظهر السندُ في شهر سداده مصروفًا ثانيًا.
+     */
+    public function test_a_purchase_is_recognised_on_its_issue_day_and_its_payment_moves_money_on_its_own_day(): void
+    {
+        $invoice = $this->invoice(['issued_at' => '2027-01-20']);
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), ['pay_now' => 0, 'bank_account_id' => $this->second->id])->assertSessionHasNoErrors();
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+            'amount' => 100, 'paid_at' => '2027-02-10', 'from' => 'bank', 'request_key' => 'rec-1',
+        ])->assertSessionHasNoErrors();
+
+        $january = null;
+        $this->get(route('admin.expenses.index', ['month' => '2027-01']))->assertOk()
+            ->assertInertia(function (Assert $page) use (&$january) { $january = $page->toArray()['props']; });
+        $this->assertCount(1, $january['supplierPurchases']['rows']);
+        $this->assertEquals(100.0, $january['monthTotal']);
+        $this->assertEquals(200.0, $january['monthUnpaid']);
+
+        $february = null;
+        $this->get(route('admin.expenses.index', ['month' => '2027-02']))->assertOk()
+            ->assertInertia(function (Assert $page) use (&$february) { $february = $page->toArray()['props']; });
+        $this->assertSame([], $february['supplierPurchases']['rows'], 'السندُ ظهر في شهر سداده مصروفًا ثانيًا');
+        $this->assertEquals(0.0, $february['monthTotal']);
+
+        $row = \App\Models\Transaction::where('business_id', $this->saud->id)->where('kind', \App\Models\Transaction::SUPPLIER_PAYMENT)->sole();
+        $this->assertSame('2027-02-10', $row->occurred_at->toDateString());
+        $this->assertSame('2027-02-10', $this->paymentEntries($invoice)->sole()->entry_date->toDateString());
+        $this->assertSame(900.0, $this->balance($this->second));
+    }
 }

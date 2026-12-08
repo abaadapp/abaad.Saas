@@ -3,10 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\PaymentGateway;
-use App\Support\ChannelAutomationsSwitch;
-use App\Support\InstagramPlatform;
 use App\Support\ReportColumns;
-use App\Support\WhatsAppCampaignsSwitch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -48,13 +45,13 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
          * ‏‏وأتمتةُ الردود بالكلمات مفتوحةٌ هنا (`ChannelAutomationsSwitch`): مقفلةً تردّ صفحتُها وأبوابُها ٤٠٤
          * قبل أن يُسأل سؤالُ هذا الاختبار — فتمرّ بلا حارس.
          */
-        ChannelAutomationsSwitch::set(ChannelAutomationsSwitch::ALL);
-        WhatsAppCampaignsSwitch::set(WhatsAppCampaignsSwitch::ALL);
+        \App\Support\ChannelAutomationsSwitch::set(\App\Support\ChannelAutomationsSwitch::ALL);
+        \App\Support\WhatsAppCampaignsSwitch::set(\App\Support\WhatsAppCampaignsSwitch::ALL);
         /*
          * ‏‏وإنستقرام مفتوحٌ هنا (`InstagramPlatform`): مقفلًا تردّ صفحتُه ٤٠٤ قبل أن يُسأل سؤالُ هذا الاختبار.
          */
-        InstagramPlatform::setCredentials('1234567890', 'test-instagram-secret');
-        InstagramPlatform::setMode(InstagramPlatform::ALL);
+        \App\Support\InstagramPlatform::setCredentials('1234567890', 'test-instagram-secret');
+        \App\Support\InstagramPlatform::setMode(\App\Support\InstagramPlatform::ALL);
 
         /*
          * والمتجران فُتحت فيهما روابطُ الدفع (`PaymentLinks::ready`): فتُقرأ «كل

@@ -504,9 +504,20 @@ class BoutiqueDues
     /** ما لم يُتحقَّق منه تأكّد أنّه لن يعود — تتغيّر حالُه وسببُه، ولا يتغيّر مالٌ ولا رفّ */
     public static function confirmLost(Order $order, array $rowIds): void
     {
+        self::confirm($order, $rowIds, self::LOST);
+    }
+
+    /**
+     * ما لم يُتحقَّق منه تأكّدت حالُه: لم تعد، أو عادت تالفة — وكلاهما خارجَ الرفّ بالقيد نفسِه (`keep`)،
+     * فتتغيّر الحالُ والسببُ وحدهما. ومرّةً: ما لم يعد «لم يُتحقَّق منه» لا يُمسّ.
+     */
+    public static function confirm(Order $order, array $rowIds, string $state): void
+    {
+        abort_unless(in_array($state, [self::LOST, self::DAMAGED], true), 422);
+
         self::live()->where('order_id', $order->id)->whereIn('id', $rowIds)
             ->where('kept_state', self::UNVERIFIED)
-            ->update(['kept_state' => self::LOST, 'kept_reason' => self::why(self::LOST)]);
+            ->update(['kept_state' => $state, 'kept_reason' => self::why($state)]);
     }
 
     /**

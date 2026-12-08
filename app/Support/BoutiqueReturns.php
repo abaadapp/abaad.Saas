@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Exceptions\SettlementRefused;
 use App\Models\Account;
 use App\Models\Boutique;
+use App\Models\BoutiquePieceCheck;
 use App\Models\BoutiqueReturn;
 use App\Models\BoutiqueReturnRecovery;
 use App\Models\BoutiqueSettlement;
@@ -15,6 +16,7 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Transaction;
+use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -134,36 +136,48 @@ final class BoutiqueReturns
     }
 
     /**
+     * ما يُسأل عن حاله منها: صنفٌ يعود هو نفسُه إلى الرفّ بالإلغاء (`returnsItself`).
+     * وصنفٌ بوصفةٍ أو بندٌ مخصّصٌ لا رفَّ له يعود إليه — فلا سؤال.
+     */
+    public static function askableLines(Order $order): Collection
+    {
+        return self::unsettledLines($order)->filter(fn (OrderItem $i) => self::returnsItself($order, $i))->values();
+    }
+
+    /**
      * إلغاءُ طلبٍ فيه قطعُ بوتيكٍ منفردةٌ لم تحملها ورقة — حالُ القطعة وحدَه، والمالُ كما هو.
      *
      * الإلغاءُ ردّ كلَّ بندٍ إلى الرفّ (`OrderCorrection::moveStock`)، والطلبُ يخرج من
      * الورقة القادمة لأنّه لم يعد مَبيعًا (`Order::scopeSold`) — فلا إشعارَ ولا قيد هنا.
-     * ويُرفع عن الرفّ ثانيةً ما عاد تالفًا أو لم يعد، بحركة «تعديل فاتورة» تسمّي حالَه —
-     * هي سجلُّه، ولا حسابَ جديدًا ولا قيدَ مخزون (`StockLedger::move` كمّيّةٌ وحدها).
+     * ويُرفع عن الرفّ ثانيةً ما ليس سليمًا، بحركة «تعديل فاتورة» تسمّي حالَه (كمّيّةٌ وحدها،
+     * `StockLedger::move`)، ويُكتب له صفٌّ في `boutique_piece_checks` بلا مال.
+     *
+     * ═══ ولا حالَ تُفترض بعد خروج القطعة (قرار المالك) ═══
+     *
+     *   - **قبل خروجها من المحلّ** (`OrderStatus::leftShop` لا تصدق على الحال قبل الإلغاء):
+     *     لم تغادر الرفّ — فما لم يُذكر سليمٌ باقٍ عليه، ولا سؤال.
+     *   - **بعد خروجها** (مع السائق، أو بلغت الزبون، أو بيعةُ منضدة): ما لم يُذكر
+     *     **لم يُتحقَّق منه** — لا سليمٌ ولا مفقود: خارجَ الرفّ وله صفٌّ يُستلم منه بعدُ
+     *     مرّةً واحدة (`receiveChecked`). فالبابُ الذي لا يسأل (لوحةٌ قديمة، حذفُ البيعة،
+     *     نداءٌ باليد) لا يقرّر عن أحد.
      *
      * `$answers`: `[رقمُ البند => ['sellable' => n, 'damaged' => n, 'lost' => n]]` — بشكل جواب
-     * البنود التي حملتها ورقة (`onCancel`). **وما لم يُذكر سليم** — ويُخالف هذا عمدًا
-     * «لم يُستلم» هناك و«لم يُتحقَّق منه» في المكوّنات: لتلك صفٌّ يُستلم منه بعدُ (`receive`،
-     * `BoutiqueDues::returned`)، ولهذه لا صفّ؛ فرفعُها افتراضًا يُضيّع القطعةَ بلا باب رجوع.
-     * وهو أيضًا ما يفعله الإلغاءُ اليوم من الأبواب التي لا تسأل (لوحة التجهيز، حذف البيعة).
+     * البنود التي حملتها ورقة (`onCancel`)، ويُرسلان معًا في `lines`.
      *
      * يُنادى داخل معاملة الإلغاء بعد ردّ الرفوف — ورفوفُ هذه البنود مقفلةٌ قبل المتجر
      * (`OrderCorrection::shelvesOf`).
      *
      * @param  array<int, array{sellable?: int, damaged?: int, lost?: int}>|null  $answers
      */
-    public static function onCancelBeforeSheet(Order $order, ?array $answers): void
+    public static function onCancelBeforeSheet(Order $order, ?array $answers, bool $leftShop, string $reason, ?int $editId): void
     {
-        if (! $answers) {
-            return;
-        }
-
-        foreach (self::unsettledLines($order) as $item) {
+        foreach (self::askableLines($order) as $item) {
             $qty = (int) $item->quantity;
-            $damaged = (int) ($answers[$item->id]['damaged'] ?? 0);
-            $lost = (int) ($answers[$item->id]['lost'] ?? 0);
-            $sellable = array_key_exists('sellable', (array) ($answers[$item->id] ?? []))
-                ? (int) $answers[$item->id]['sellable'] : $qty - $damaged - $lost;
+            $a = (array) ($answers[$item->id] ?? []);
+            $damaged = (int) ($a['damaged'] ?? 0);
+            $lost = (int) ($a['lost'] ?? 0);
+            // قبل الخروج الباقي سليم، وبعده لا سليمَ إلّا ما قيل
+            $sellable = array_key_exists('sellable', $a) ? (int) $a['sellable'] : ($leftShop ? 0 : $qty - $damaged - $lost);
 
             if ($sellable < 0 || $damaged < 0 || $lost < 0 || $sellable + $damaged + $lost > $qty) {
                 throw ValidationException::withMessages([
@@ -171,14 +185,128 @@ final class BoutiqueReturns
                 ]);
             }
 
-            // وما بعد السليم والتالف وما لم يعد سليمٌ أيضًا — انظر أعلاه
-            if ($damaged + $lost === 0 || ! self::returnsItself($order, $item)) {
-                continue;
+            $parts = array_filter([
+                BoutiquePieceCheck::DAMAGED => $damaged,
+                BoutiquePieceCheck::LOST => $lost,
+                BoutiquePieceCheck::UNVERIFIED => $qty - $sellable - $damaged - $lost,
+            ]);
+
+            foreach ($parts as $condition => $n) {
+                self::offShelf($order, (int) $item->product_id, $n, self::checkWhy($condition));
+                BoutiquePieceCheck::create([
+                    'business_id' => $order->business_id,
+                    'boutique_id' => $item->boutique_id,
+                    'order_id' => $order->id,
+                    'order_item_id' => $item->id,
+                    'order_edit_id' => $editId,
+                    'branch_id' => $order->branch_id,
+                    'product_id' => $item->product_id,
+                    'name' => (string) $item->name,
+                    'quantity' => $n,
+                    'condition' => $condition,
+                    'condition_at' => $condition === BoutiquePieceCheck::UNVERIFIED ? null : now(),
+                    'reason' => mb_substr($reason, 0, 255),
+                    'user_id' => PosCashier::id() ?? auth()->id(),
+                ]);
+            }
+        }
+    }
+
+    /**
+     * قطعٌ لم يُتحقَّق منها بعد الإلغاء استُلمت: كم سليمةً وكم تالفةً وكم لم تعد — كلُّها معًا.
+     *
+     * السليمةُ وحدها تعود إلى الرفّ، والتالفةُ والتي لم تعد تبقى خارجَه. ولا مال.
+     * ومرّةً واحدة: الصفُّ يُقرأ مقفلًا ويُردّ إن لم يعد «لم يُتحقَّق منه». والأقفالُ
+     * بترتيب البيع: الرفُّ ثمّ المتجرُ ثمّ الصفّ.
+     */
+    public static function receiveChecked(BoutiquePieceCheck $row, int $sellable, int $damaged, int $lost, string $reason): void
+    {
+        DB::transaction(function () use ($row, $sellable, $damaged, $lost, $reason) {
+            StockLedger::lockShelves((int) $row->business_id, array_filter([(int) $row->product_id]));
+            Business::whereKey($row->business_id)->lockForUpdate()->first();
+            $locked = BoutiquePieceCheck::whereKey($row->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->condition !== BoutiquePieceCheck::UNVERIFIED) {
+                throw new SettlementRefused(__('حالُ هذه القطع سُجّل قبل لحظة — افتح الطلب من جديد.'));
             }
 
-            self::offShelf($order, (int) $item->product_id, $damaged, __('مرتجع بوتيك تالف'));
-            self::offShelf($order, (int) $item->product_id, $lost, __('مرتجع بوتيك لم يعد'));
+            $qty = (int) $locked->quantity;
+            if ($sellable < 0 || $damaged < 0 || $lost < 0 || $sellable + $damaged + $lost !== $qty) {
+                throw ValidationException::withMessages([
+                    'pieces' => __('«:name»: السليمُ والتالفُ وما لم يعد معًا :qty قطعة.', ['name' => $locked->name, 'qty' => $qty]),
+                ]);
+            }
+
+            $first = true;
+            foreach (array_filter([BoutiquePieceCheck::SELLABLE => $sellable, BoutiquePieceCheck::DAMAGED => $damaged, BoutiquePieceCheck::LOST => $lost]) as $condition => $n) {
+                $fields = ['quantity' => $n, 'condition' => $condition, 'condition_at' => now()];
+                if ($first) {
+                    $locked->update($fields);
+                    $first = false;
+                } else {
+                    BoutiquePieceCheck::create($fields + collect($locked->getAttributes())
+                        ->except(['id', 'created_at', 'updated_at', ...array_keys($fields)])->all()
+                        + ['split_from_id' => $locked->id, 'reason' => mb_substr($reason, 0, 255), 'user_id' => PosCashier::id() ?? auth()->id()]);
+                }
+            }
+
+            $order = Order::find($locked->order_id);
+            if ($sellable > 0 && $order && $locked->product_id) {
+                StockLedger::move((int) $order->business_id, $order->branch_id, [(int) $locked->product_id => $sellable],
+                    StockLedger::CORRECTION, PosCashier::name() ?? auth()->user()?->name, $order->number.' — '.__('استُلمت قطعة البوتيك سليمة'));
+            }
+        });
+    }
+
+    /**
+     * ما يُسأل عنه عند إلغاء طلب — لكلّ بابٍ يُلغي: شاشةُ الطلب، ولوحةُ التجهيز، وقائمةُ المبيعات.
+     *
+     *   - `pieces`: قطعُ الباقات الحيّة (`BoutiqueDues::piecesOf`)، بلا سعرٍ لمن لا يقرأ مالَ البوتيك.
+     *   - `lines`: بنودٌ حملتها ورقة (`onCancel`).
+     *   - `unsettled`: بنودٌ منفردةٌ بلا ورقة — بعد خروج الطلب من المحلّ وحده (`onCancelBeforeSheet`).
+     *
+     * @return array{pieces: list<array<string, mixed>>, lines: list<array<string, mixed>>, unsettled: list<array<string, mixed>>, left_shop: bool}
+     */
+    public static function cancelQuestion(Order $order, ?User $user): array
+    {
+        if ($order->status === OrderStatus::CANCELLED) {
+            return ['pieces' => [], 'lines' => [], 'unsettled' => [], 'left_shop' => false];
         }
+
+        $settled = self::settledLines($order);
+        $sheets = BoutiqueSettlement::where('business_id', $order->business_id)
+            ->whereIn('id', $settled->pluck('boutique_settlement_id')->unique()->all() ?: [0])->pluck('number', 'id');
+        $pieces = BoutiqueDues::reachableFor($order)
+            ? array_values(array_filter(BoutiqueDues::piecesOf($order), fn (array $p) => $p['state'] === null))
+            : [];
+        $leftShop = OrderStatus::leftShop($order->status);
+
+        return [
+            'pieces' => BoutiqueAccess::pieces($pieces, $user),
+            'lines' => $settled
+                ->map(fn (OrderItem $i) => ['id' => $i->id, 'name' => $i->name, 'quantity' => (int) $i->quantity, 'sheet' => $sheets[$i->boutique_settlement_id] ?? null])
+                ->values()->all(),
+            'unsettled' => $leftShop
+                ? self::askableLines($order)->map(fn (OrderItem $i) => ['id' => $i->id, 'name' => $i->name, 'quantity' => (int) $i->quantity])->values()->all()
+                : [],
+            'left_shop' => $leftShop,
+        ];
+    }
+
+    /** ما لم يُتحقَّق منه من قطع طلبٍ — يُستلم بعدُ (`receiveChecked`) */
+    public static function uncheckedOf(Order $order): Collection
+    {
+        return BoutiquePieceCheck::where('business_id', $order->business_id)->where('order_id', $order->id)
+            ->where('condition', BoutiquePieceCheck::UNVERIFIED)->orderBy('id')->get();
+    }
+
+    private static function checkWhy(string $condition): string
+    {
+        return match ($condition) {
+            BoutiquePieceCheck::DAMAGED => __('مرتجع بوتيك تالف'),
+            BoutiquePieceCheck::LOST => __('مرتجع بوتيك لم يعد'),
+            default => __('مرتجع بوتيك لم يُتحقَّق منه'),
+        };
     }
 
     /**

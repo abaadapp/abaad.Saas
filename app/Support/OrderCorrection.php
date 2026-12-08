@@ -1870,8 +1870,9 @@ class OrderCorrection
      *
      * و`$boutiqueLines` مثلُه لبنود البوتيك المنفردة التي حملتها ورقة:
      * `[رقمُ البند => ['sellable' => n, 'damaged' => n]]` — انظر `BoutiqueReturns::onCancel`.
-     * ومثلُه لبنود البوتيك المنفردة التي لم تحملها ورقةٌ بعد — `sellable` و`damaged` و`lost`،
-     * وما لم يُذكر منها سليمٌ يبقى على الرفّ. انظر `BoutiqueReturns::onCancelBeforeSheet`.
+     * ومثلُه لبنود البوتيك المنفردة التي لم تحملها ورقةٌ بعد — `sellable` و`damaged` و`lost`؛
+     * وما لم يُذكر منها سليمٌ قبل خروج الطلب من المحلّ، و«لم يُتحقَّق منه» بعده.
+     * انظر `BoutiqueReturns::onCancelBeforeSheet`.
      */
     public static function cancel(Order $order, ?string $reason = null, bool|array|null $boutiqueReturned = null, ?array $boutiqueLines = null): void
     {
@@ -1902,6 +1903,9 @@ class OrderCorrection
             if (! $fresh || $fresh->status === OrderStatus::CANCELLED) {
                 return;
             }
+
+            // أخرجت القطعُ من المحلّ قبل الإلغاء؟ — تُقرأ مقفلةً قبل أن تُكتب «ملغي» (`BoutiqueReturns::onCancelBeforeSheet`)
+            $leftShop = OrderStatus::leftShop($fresh->status);
 
             $totalBefore = (float) $order->total;
 
@@ -2002,8 +2006,11 @@ class OrderCorrection
              */
             BoutiqueReturns::onCancel($fresh, $boutiqueLines, $reason ?: __('إلغاء الطلب'), (int) $edit->id);
 
-            // وقطعُ البوتيك المنفردةُ التي لم تحملها ورقة: السليمُ يبقى على الرفّ، والتالفُ وما لم يعد يُرفع عنه — والمالُ كما هو
-            BoutiqueReturns::onCancelBeforeSheet($fresh, $boutiqueLines);
+            /*
+             * وقطعُ البوتيك المنفردةُ التي لم تحملها ورقة: السليمةُ تبقى على الرفّ وغيرُها يُرفع عنه — والمالُ كما هو.
+             * وبعد خروجها من المحلّ ما لم يُقل حالُه «لم يُتحقَّق منه» يُستلم بعدُ — لا سليمٌ افتراضًا.
+             */
+            BoutiqueReturns::onCancelBeforeSheet($fresh, $boutiqueLines, $leftShop, $reason ?: __('إلغاء الطلب'), (int) $edit->id);
         });
     }
 

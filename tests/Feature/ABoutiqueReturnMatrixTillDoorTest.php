@@ -61,11 +61,16 @@ class ABoutiqueReturnMatrixTillDoorTest extends TestCase
     }
 
     /** يُنفَّذ الإرجاعُ بالبابِ الحقيقيّ — والمكرّرُ بالطلب نفسِه */
-    private function doReturn(Order $order, OrderItem $item, string $kind)
+    private function doReturn(Order $order, OrderItem $item, string $kind, string $timing = 'before')
     {
+        /*
+         * وبيعةُ الصندوق خرجت ساعةَ بيعها: حذفُها قبل الورقة يقول حالَ القطعتين — عادتا سليمتين
+         * إلى الرفّ؛ وبلا جوابٍ «لم يُتحقَّق منهما» (`BoutiqueReturns::onCancelBeforeSheet`، قرار المالك).
+         * وبعد الورقة ما لم يُستلم ينتظر كما كان.
+         */
         return $kind === 'partial'
             ? $this->put(route('admin.orders.items.update', [$order->number, $item->id]), ['quantity' => 1, 'reason' => 'رُدّت قطعة', 'settle' => 'refunded', 'payment_method' => 'نقدي'])
-            : $this->delete(route('admin.orders.destroy', $order->number));
+            : $this->delete(route('admin.orders.destroy', $order->number), $timing === 'before' ? ['lines' => [$item->id => ['sellable' => 2]]] : []);
     }
 
     #[DataProvider('cells')]
@@ -97,7 +102,7 @@ class ABoutiqueReturnMatrixTillDoorTest extends TestCase
         $before = $this->snap();
         $q = $kind === 'partial' ? 1 : 2;           // قطعٌ رُدّت
 
-        $this->doReturn($order, $item, $kind)->assertSessionHasNoErrors();
+        $this->doReturn($order, $item, $kind, $timing)->assertSessionHasNoErrors();
         $once = $this->snap();
 
         if ($timing === 'before') {
@@ -127,7 +132,7 @@ class ABoutiqueReturnMatrixTillDoorTest extends TestCase
         $this->assertBooksSound('بعد الإرجاع من الصندوق');
 
         // والضغطةُ المكرّرة (الطلبُ نفسُه ثانيةً) لا تكتب
-        $this->doReturn($order, $item, $kind);
+        $this->doReturn($order, $item, $kind, $timing);
         $this->assertSame($once, $this->snap(), 'المكرَّر كتب');
         $this->assertBooksSound('بعد المكرَّر');
 

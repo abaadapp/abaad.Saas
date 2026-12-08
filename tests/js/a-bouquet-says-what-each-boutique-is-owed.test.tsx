@@ -222,4 +222,10 @@ describe('الإلغاءُ قطعةً قطعة', () => {
         fireEvent.click(screen.getByText('عادت إلى الرفّ'));
         expect(router.post).toHaveBeenCalledWith('/admin.orders.boutique-pieces/WEB-7', { action: 'returned', pieces: { 41: 1 } }, expect.anything());
     });
+
+    it('وما لم يُتحقَّق منه يُؤكَّد بعدُ تالفًا — خارجَ الرفّ', () => {
+        render(<KeptPieces orderNumber="WEB-7" pieces={[{ ...piece, quantity: 2, state: 'unverified' }]} />);
+        fireEvent.click(screen.getByText('عادت تالفة'));
+        expect(router.post).toHaveBeenCalledWith('/admin.orders.boutique-pieces/WEB-7', { action: 'damaged', pieces: { 41: 2 } }, expect.anything());
+    });
 });

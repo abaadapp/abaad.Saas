@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Addon;
 use App\Models\Boutique;
 use App\Models\BoutiqueComponentDue;
+use App\Models\BoutiquePieceCheck;
 use App\Models\Branch;
 use App\Models\BranchStock;
 use App\Models\Business;
@@ -52,6 +53,7 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
     private const CALLERS = [
         'app/Http/Controllers/Admin/BoutiqueController.php' => 'test_linking_goods_to_a_boutique_locks_their_shelves_before_the_boutique',
         'app/Support/BoutiqueDues.php' => 'test_a_piece_back_on_the_shelf_locks_its_shelf_before_the_shop',
+        'app/Support/BoutiqueReturns.php' => 'test_an_unverified_boutique_piece_received_later_locks_its_shelf_then_the_shop_then_its_row',
         'app/Support/BranchTransfers.php' => 'test_a_transfer_carried_out_at_once_locks_its_shelves_before_it_numbers_under_the_shop',
         'app/Support/CustomerInvoices.php' => 'test_an_invoice_locks_its_shelves_before_it_writes_or_touches_the_shop',
         'app/Support/OrderCorrection.php' => 'test_a_cancel_locks_every_shelf_it_returns_to_then_its_coupon_then_the_shop_before_it_writes',
@@ -169,6 +171,35 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $this->assertSame(100.0, (float) $piece->fresh()->quantity);
         $this->assertSame(round($payable - 7, 3), round(Ledger::balance((int) $this->shop->id, 'boutique_payable'), 3));
         $this->assertSame(0.0, round((float) BoutiqueComponentDue::whereIn('kind', [BoutiqueComponentDue::DUE, BoutiqueComponentDue::REVERSAL])->sum('amount'), 3));
+    }
+
+    /**
+     * وقطعةُ بوتيكٍ منفردةٌ أُلغيت بيعتُها بعد خروجها و«لم يُتحقَّق منها» ثمّ استُلمت:
+     * رفُّها أوّلًا، ثمّ المتجر، ثمّ صفُّها — قبل أوّل كتابة. والقطعةُ عادت مرّة.
+     */
+    public function test_an_unverified_boutique_piece_received_later_locks_its_shelf_then_the_shop_then_its_row(): void
+    {
+        $boutique = Boutique::create(['business_id' => $this->shop->id, 'name' => 'بوتيك ب', 'commission_rate' => 20, 'active' => true]);
+        $piece = $this->product('شمعة', 7, $boutique);
+        $this->postJson('/pos/checkout', ['items' => [['id' => $piece->id, 'name' => 'شمعة', 'qty' => 2, 'price' => 7]], 'payment_method' => 'نقدي'])->assertOk();
+        $order = Order::where('business_id', $this->shop->id)->orderByDesc('id')->firstOrFail();
+        OrderCorrection::cancel($order->fresh(), 'إلغاء بلا جواب');
+        $check = BoutiquePieceCheck::where('order_id', $order->id)->sole();
+        $this->assertSame(98.0, (float) $piece->fresh()->quantity, 'الضابط: القطعتان خارج الرفّ');
+
+        [$shelf, $shop, $seen] = $this->order(fn () => $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'sellable' => 2, 'damaged' => 0, 'lost' => 0])->assertSessionHasNoErrors());
+
+        $row = null;
+        foreach ($seen as $i => $sql) {
+            if ($row === null && str_contains($sql, 'from "boutique_piece_checks"')) {
+                $row = $i;
+            }
+        }
+        $this->assertNotNull($shelf, 'الاستلامُ لم يقفل رفَّ القطعة بـlockShelves');
+        $this->assertNotNull($shop, 'الضابط: الاستلامُ لم يمسّ المتجر');
+        $this->assertLessThan($shop, $shelf, "مسّ المتجرَ قبل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
+        $this->assertLessThan($row, $shop, 'قرأ صفَّ القطعة قبل أن يقفل المتجر');
+        $this->assertSame(100.0, (float) $piece->fresh()->quantity);
     }
 
     /**

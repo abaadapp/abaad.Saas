@@ -74,6 +74,11 @@ final class RestoreIsolation
             'split_from_id' => 'boutique_returns', 'user_id' => 'users', 'decided_by' => 'users',
             'customer_credit_note_id' => 'customer_credit_notes',
         ],
+        'boutique_piece_checks' => [
+            'boutique_id' => 'boutiques', 'order_id' => 'orders', 'order_item_id' => 'order_items',
+            'order_edit_id' => 'order_edits', 'branch_id' => 'branches', 'product_id' => 'products',
+            'split_from_id' => 'boutique_piece_checks', 'user_id' => 'users',
+        ],
         'boutique_return_nettings' => [
             'boutique_id' => 'boutiques', 'order_id' => 'orders', 'order_item_id' => 'order_items',
             'customer_credit_note_id' => 'customer_credit_notes', 'boutique_settlement_id' => 'boutique_settlements', 'created_by' => 'users',

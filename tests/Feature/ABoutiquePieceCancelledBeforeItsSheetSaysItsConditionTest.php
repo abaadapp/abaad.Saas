@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\SettlementRefused;
 use App\Models\Boutique;
 use App\Models\BoutiqueComponentDue;
+use App\Models\BoutiquePieceCheck;
 use App\Models\BoutiqueReturn;
 use App\Models\Branch;
 use App\Models\BranchStock;
@@ -18,10 +20,12 @@ use App\Models\RecipeItem;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\BoutiqueDues;
+use App\Support\BoutiqueReturns;
+use App\Support\Boutiques;
+use App\Support\FlowerOrder;
 use App\Support\Ledger;
 use App\Support\OrderCorrection;
 use App\Support\OrderStatus;
-use App\Support\OrderTransition;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -34,10 +38,13 @@ use Tests\TestCase;
  *
  * ═══ ما يُحرس ═══
  *
- *   - قطعةٌ منفردةٌ لم تحملها ورقة: السليمةُ تعود إلى الرفّ، والتالفةُ والتي لم تعد
- *     لا تدخله (`BoutiqueReturns::onCancelBeforeSheet`). وكلُّ رصيدٍ في الدفتر —
- *     الذمم والمبيعات والضريبة و2160 و1370 والتكلفة — كما يكتبه الإلغاءُ بلا سؤال.
- *   - وما لم يُسأل عنه سليمٌ: لوحةُ التجهيز وحذفُ البيعة كما كانا.
+ *   - قطعةٌ منفردةٌ لم تحملها ورقة، أُلغي طلبُها بعد خروجها من المحلّ (`OrderStatus::LEFT_SHOP`):
+ *     السليمةُ وحدها تعود إلى الرفّ، والتالفةُ والتي لم تعد لا تدخله، وما لم يُقل حالُه
+ *     «لم يُتحقَّق منه» — خارجَ الرفّ وله صفٌّ يُستلم منه بعدُ مرّةً (`BoutiqueReturns::receiveChecked`).
+ *     لا حالَ تُفترض (قرار المالك) — من شاشة الطلب ولوحة التجهيز وحذف البيعة ونداءٍ باليد.
+ *   - وقبل خروجها لم تغادر الرفّ: لا سؤال، وتبقى عليه.
+ *   - وكلُّ رصيدٍ في الدفتر — الذمم والمبيعات والضريبة و2160 و1370 والتكلفة — كما يكتبه
+ *     الإلغاءُ بلا سؤال، والورقةُ لا تحمل الملغى بأيّ حال.
  *   - قطعةُ المكوّن «تالفة»: خارجَ الرفّ، وقيدُها قيدُ «لم تعد» حرفًا (`BoutiqueDues::DAMAGED`).
  *     والمحاسبُ قد يغيّر المعالجة لاحقًا — هذا الحارسُ يحرس اليوم.
  *   - الإلغاءُ الثاني لا يكتب شيئًا.
@@ -161,47 +168,188 @@ class ABoutiquePieceCancelledBeforeItsSheetSaysItsConditionTest extends TestCase
         return $this->delta($before, $this->books());
     }
 
-    /* ═══════════ القطعةُ المنفردة قبل ورقتها ═══════════ */
+    /* ═══════════ القطعةُ المنفردة قبل ورقتها: بعد خروجها ═══════════ */
 
-    /** @return array<string, array{array<string, int>, int}> */
-    public static function conditions(): array
+    /** صفوفُ الحال لطلب: [الحال => الكمّيّة] */
+    private function checks(Order $order): array
+    {
+        return BoutiquePieceCheck::where('order_id', $order->id)->orderBy('id')->get()
+            ->groupBy('condition')->map(fn ($g) => (int) $g->sum('quantity'))->sortKeys()->all();
+    }
+
+    private function at(Order $order, string $status): Order
+    {
+        DB::table('orders')->where('id', $order->id)->update(['status' => $status]);
+
+        return $order->fresh();
+    }
+
+    /** @return array<string, array{array<string, int>|null, int, array<string, int>}> */
+    public static function afterDelivery(): array
     {
         return [
-            'كلّها سليمة' => [['sellable' => 3], 0],
-            'تالفة' => [['damaged' => 2], 2],
-            'لم تعد' => [['lost' => 3], 3],
-            'سليمة وتالفة ولم تعد' => [['sellable' => 1, 'damaged' => 1, 'lost' => 1], 2],
-            'التالف وحده والباقي سليم' => [['damaged' => 1], 1],
+            'كلّها سليمة' => [['sellable' => 3], 0, []],
+            'تالفتان والثالثة لم يُتحقَّق منها' => [['damaged' => 2], 3, ['damaged' => 2, 'unverified' => 1]],
+            'لم تعد' => [['lost' => 3], 3, ['lost' => 3]],
+            'سليمة وتالفة ولم تعد' => [['sellable' => 1, 'damaged' => 1, 'lost' => 1], 2, ['damaged' => 1, 'lost' => 1]],
+            'سليمةٌ والباقي لم يُتحقَّق منه' => [['sellable' => 1], 2, ['unverified' => 2]],
+            'بلا جواب — لا سليمة ولا مفقودة' => [null, 3, ['unverified' => 3]],
         ];
     }
 
-    /** @param  array<string, int>  $answer */
-    #[DataProvider('conditions')]
-    public function test_only_sound_pieces_go_back_on_the_shelf_and_the_money_is_as_today(array $answer, int $off): void
+    /**
+     * بيعةُ المنضدة تُسلَّم ساعةَ بيعها («مكتمل») — فإلغاؤها مرتجعٌ يُسأل عنه.
+     *
+     * @param  array<string, int>|null  $answer
+     * @param  array<string, int>  $rows
+     */
+    #[DataProvider('afterDelivery')]
+    public function test_after_delivery_only_sound_pieces_go_back_and_the_rest_is_recorded_and_the_money_is_as_today(?array $answer, int $off, array $rows): void
     {
         $today = $this->todayDelta($this->perfume, 3);
-        $this->assertSame([50, 50], $this->shelf($this->perfume), 'الإلغاءُ بلا سؤال يردّ كلَّ القطع');
 
         $order = $this->sell($this->perfume, 3);
+        $this->assertSame(OrderStatus::COMPLETED, $order->status, 'بيعةُ المنضدة «مكتمل»');
         $before = $this->books();
-        OrderCorrection::cancel($order->fresh(), 'أُلغي', null, [$this->line($order)->id => $answer]);
+        $shelf = $this->shelf($this->perfume);
+        OrderCorrection::cancel($order->fresh(), 'أُلغي', null, $answer === null ? null : [$this->line($order)->id => $answer]);
 
         $this->assertSame(OrderStatus::CANCELLED, $order->fresh()->status);
-        $this->assertSame([50 - $off, 50 - $off], $this->shelf($this->perfume), 'ما تلف أو لم يعد لا يدخل الرفّ القابل للبيع');
+        $this->assertSame([$shelf[0] + 3 - $off, $shelf[1] + 3 - $off], $this->shelf($this->perfume), 'السليمةُ وحدها تعود إلى الرفّ');
+        $this->assertSame($rows, $this->checks($order));
         $this->assertSame($today, $this->delta($before, $this->books()), 'كلُّ رصيدٍ وعددُ القيود كالإلغاء اليوم');
         $this->assertNotEquals(0.0, $today['tax_payable'], 'الضريبةُ مقيَّدةٌ فعلًا — المقارنةُ ليست بين صفرين');
         $this->assertCount(0, BoutiqueReturn::all(), 'لا ورقةَ فلا إشعار');
     }
 
-    public function test_damaged_and_lost_are_named_on_the_stock_movement_that_takes_them_off(): void
+    /** @return array<string, array{string}> */
+    public static function leftTheShop(): array
     {
-        $order = $this->sell($this->perfume, 3);
-        OrderCorrection::cancel($order->fresh(), 'أُلغي', null, [$this->line($order)->id => ['damaged' => 1, 'lost' => 1]]);
+        return array_combine(OrderStatus::LEFT_SHOP, array_map(fn ($s) => [$s], OrderStatus::LEFT_SHOP));
+    }
 
-        $notes = InventoryMovement::where('product_id', $this->perfume->id)->where('quantity', '-1')->pluck('note')->all();
-        $this->assertCount(2, $notes);
-        $this->assertStringContainsString('مرتجع بوتيك تالف', implode('|', $notes));
-        $this->assertStringContainsString('مرتجع بوتيك لم يعد', implode('|', $notes));
+    #[DataProvider('leftTheShop')]
+    public function test_every_status_after_the_piece_left_the_shop_asks_and_a_missing_answer_is_unverified(string $status): void
+    {
+        $order = $this->at($this->sell($this->perfume, 2), $status);
+        OrderCorrection::cancel($order, 'أُلغي');
+
+        $this->assertSame([48, 48], $this->shelf($this->perfume), 'لا سليمَ افتراضًا');
+        $this->assertSame(['unverified' => 2], $this->checks($order));
+    }
+
+    /* ═══════════ قبل خروجها: لم تغادر الرفّ ═══════════ */
+
+    /** @return array<string, array{string}> */
+    public static function stillInTheShop(): array
+    {
+        $in = [OrderStatus::PENDING, OrderStatus::CONFIRMED, OrderStatus::PREPARING, OrderStatus::READY];
+
+        return array_combine($in, array_map(fn ($s) => [$s], $in));
+    }
+
+    #[DataProvider('stillInTheShop')]
+    public function test_before_delivery_no_question_is_needed_and_the_piece_stays_on_the_shelf(string $status): void
+    {
+        $today = $this->todayDelta($this->perfume, 2);
+        $shelf = $this->shelf($this->perfume);
+        $order = $this->at($this->sell($this->perfume, 2), $status);
+        $before = $this->books();
+        OrderCorrection::cancel($order, 'أُلغي');
+
+        $this->assertSame($shelf, $this->shelf($this->perfume), 'لم تغادر الرفّ — فتعود إليه كلُّها');
+        $this->assertSame([], $this->checks($order));
+        $this->assertSame($today, $this->delta($before, $this->books()));
+    }
+
+    public function test_before_delivery_an_explicit_damaged_answer_is_still_kept_off_the_shelf(): void
+    {
+        $order = $this->at($this->sell($this->perfume, 3), OrderStatus::READY);
+        OrderCorrection::cancel($order, 'أُلغي', null, [$this->line($order)->id => ['damaged' => 1]]);
+
+        $this->assertSame([49, 49], $this->shelf($this->perfume), 'ما قيل تالفًا لا يدخل الرفّ، والباقي سليم');
+        $this->assertSame(['damaged' => 1], $this->checks($order));
+    }
+
+    /* ═══════════ كلُّ الأبواب ═══════════ */
+
+    public function test_the_order_screen_sends_the_condition_after_delivery_and_without_it_records_unverified(): void
+    {
+        $answered = $this->at($this->sell($this->perfume, 3), OrderStatus::OUT_FOR_DELIVERY);
+        $this->post(route('admin.orders.status', $answered->number), [
+            'status' => OrderStatus::CANCELLED,
+            'lines' => [$this->line($answered)->id => ['sellable' => 1, 'damaged' => 1, 'lost' => 1]],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(OrderStatus::CANCELLED, $answered->fresh()->status);
+        $this->assertSame(['damaged' => 1, 'lost' => 1], $this->checks($answered));
+
+        $silent = $this->at($this->sell($this->perfume, 2), OrderStatus::DELIVERY_FAILED);
+        $this->post(route('admin.orders.status', $silent->number), ['status' => OrderStatus::CANCELLED])->assertSessionHasNoErrors();
+        $this->assertSame(['unverified' => 2], $this->checks($silent));
+        $this->assertSame([46, 46], $this->shelf($this->perfume));
+    }
+
+    private function onBoard(Order $order, string $status): Order
+    {
+        DB::table('orders')->where('id', $order->id)->update([
+            'status' => $status, 'fulfillment_type' => FlowerOrder::DELIVERY, 'scheduled_for' => now(),
+        ]);
+
+        return $order->fresh();
+    }
+
+    public function test_the_preparation_board_sends_the_condition_after_delivery_and_without_it_records_unverified(): void
+    {
+        $answered = $this->onBoard($this->sell($this->perfume, 3), OrderStatus::OUT_FOR_DELIVERY);
+        $this->withSession(['current_branch' => $this->main->id])->post(route('admin.preparation.move', $answered->number), [
+            'status' => OrderStatus::CANCELLED,
+            'lines' => [$this->line($answered)->id => ['sellable' => 2, 'lost' => 1]],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(OrderStatus::CANCELLED, $answered->fresh()->status);
+        $this->assertSame(['lost' => 1], $this->checks($answered));
+
+        $silent = $this->onBoard($this->sell($this->perfume, 2), OrderStatus::OUT_FOR_DELIVERY);
+        $this->withSession(['current_branch' => $this->main->id])->post(route('admin.preparation.move', $silent->number), ['status' => OrderStatus::CANCELLED])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(OrderStatus::CANCELLED, $silent->fresh()->status);
+        $this->assertSame(['unverified' => 2], $this->checks($silent));
+        $this->assertSame([47, 47], $this->shelf($this->perfume));
+    }
+
+    public function test_deleting_the_sale_sends_the_condition_and_without_it_records_unverified(): void
+    {
+        $answered = $this->sell($this->perfume, 3);
+        $this->delete(route('admin.orders.destroy', $answered->number), [
+            'lines' => [$this->line($answered)->id => ['sellable' => 1, 'damaged' => 2]],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame(OrderStatus::CANCELLED, $answered->fresh()->status);
+        $this->assertSame(['damaged' => 2], $this->checks($answered));
+
+        $silent = $this->sell($this->perfume, 2);
+        $this->delete(route('admin.orders.destroy', $silent->number))->assertSessionHasNoErrors();
+        $this->assertSame(OrderStatus::CANCELLED, $silent->fresh()->status);
+        $this->assertSame(['unverified' => 2], $this->checks($silent));
+        $this->assertSame([46, 46], $this->shelf($this->perfume));
+    }
+
+    public function test_every_door_is_told_what_to_ask_and_nothing_before_delivery(): void
+    {
+        $inShop = $this->onBoard($this->sell($this->perfume, 2), OrderStatus::READY);
+        $out = $this->onBoard($this->sell($this->perfume, 1), OrderStatus::OUT_FOR_DELIVERY);
+
+        foreach (['admin.orders.cancelQuestion', 'admin.preparation.cancelQuestion'] as $name) {
+            $this->withSession(['current_branch' => $this->main->id])->getJson(route($name, $inShop->number))->assertOk()
+                ->assertJsonPath('unsettled', [])->assertJsonPath('left_shop', false);
+            $this->withSession(['current_branch' => $this->main->id])->getJson(route($name, $out->number))->assertOk()
+                ->assertJsonPath('unsettled.0.id', $this->line($out)->id)->assertJsonPath('unsettled.0.quantity', 1)
+                ->assertJsonPath('left_shop', true);
+        }
+
+        $this->withoutVite();
+        $this->get(route('admin.orders.show', $out->number))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('boutiqueReturns.unsettled.0.id', $this->line($out)->id));
+        $this->get(route('admin.orders.show', $inShop->number))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('boutiqueReturns.unsettled', []));
     }
 
     public function test_more_than_were_sold_is_refused_and_nothing_moves(): void
@@ -218,63 +366,134 @@ class ABoutiquePieceCancelledBeforeItsSheetSaysItsConditionTest extends TestCase
         $this->assertNotSame(OrderStatus::CANCELLED, $order->fresh()->status);
         $this->assertSame([48, 48], $this->shelf($this->perfume));
         $this->assertSame($before, $this->books());
+        $this->assertSame([], $this->checks($order));
     }
 
     public function test_a_second_cancel_writes_nothing(): void
     {
         $order = $this->sell($this->perfume, 3);
-        $answer = [$this->line($order)->id => ['damaged' => 1]];
+        $answer = [$this->line($order)->id => ['sellable' => 2, 'damaged' => 1]];
         OrderCorrection::cancel($order->fresh(), 'أُلغي', null, $answer);
         $books = $this->books();
         $moves = InventoryMovement::count();
 
         OrderCorrection::cancel($order->fresh(), 'مرّة ثانية', null, $answer);
         OrderCorrection::cancel(Order::find($order->id), 'وثالثة', null, [$this->line($order)->id => ['lost' => 3]]);
+        $this->delete(route('admin.orders.destroy', $order->number));
 
         $this->assertSame([49, 49], $this->shelf($this->perfume));
         $this->assertSame($books, $this->books());
         $this->assertSame($moves, InventoryMovement::count());
+        $this->assertSame(['damaged' => 1], $this->checks($order));
     }
 
-    public function test_the_order_screen_sends_the_condition_and_it_is_kept(): void
+    public function test_the_movements_name_each_condition_taken_off_the_shelf(): void
     {
         $order = $this->sell($this->perfume, 3);
-        DB::table('orders')->where('id', $order->id)->update(['status' => OrderStatus::PREPARING]);
+        OrderCorrection::cancel($order->fresh(), 'أُلغي', null, [$this->line($order)->id => ['damaged' => 1, 'lost' => 1]]);
 
-        $this->post(route('admin.orders.status', $order->number), [
-            'status' => OrderStatus::CANCELLED,
-            'lines' => [$this->line($order)->id => ['sellable' => 1, 'damaged' => 1, 'lost' => 1]],
-        ])->assertSessionHasNoErrors();
+        $notes = implode('|', InventoryMovement::where('product_id', $this->perfume->id)->where('quantity', '-1')->pluck('note')->all());
+        $this->assertStringContainsString('مرتجع بوتيك تالف', $notes);
+        $this->assertStringContainsString('مرتجع بوتيك لم يعد', $notes);
+        $this->assertStringContainsString('مرتجع بوتيك لم يُتحقَّق منه', $notes);
+    }
 
-        $this->assertSame(OrderStatus::CANCELLED, $order->fresh()->status);
+    public function test_the_sheet_never_carries_a_cancelled_piece_whatever_its_condition(): void
+    {
+        $kept = $this->sell($this->perfume, 1);
+        $period = Carbon::now()->format('Y-m');
+        $sheet = Boutiques::statement($this->shop->id, $this->lama->id, $period);
+
+        foreach ([null, ['sellable' => 1], ['damaged' => 2], ['lost' => 1, 'sellable' => 1]] as $answer) {
+            $order = $this->sell($this->perfume, 2);
+            OrderCorrection::cancel($order->fresh(), 'أُلغي', null, $answer === null ? null : [$this->line($order)->id => $answer]);
+            $this->assertEquals($sheet, Boutiques::statement($this->shop->id, $this->lama->id, $period), 'الورقةُ كما هي بلا الملغى');
+        }
+        $this->assertNotSame(OrderStatus::CANCELLED, $kept->fresh()->status);
+    }
+
+    /* ═══════════ «لم يُتحقَّق منها» تُستلم بعدُ مرّةً ═══════════ */
+
+    /** @return array<string, array{array<string, int>, int}> */
+    public static function receivedAs(): array
+    {
+        return [
+            'سليمة' => [['sellable' => 3, 'damaged' => 0, 'lost' => 0], 3],
+            'تالفة' => [['sellable' => 0, 'damaged' => 3, 'lost' => 0], 0],
+            'لم تعد' => [['sellable' => 0, 'damaged' => 0, 'lost' => 3], 0],
+            'مختلطة' => [['sellable' => 1, 'damaged' => 1, 'lost' => 1], 1],
+        ];
+    }
+
+    /** @param  array<string, int>  $answer */
+    #[DataProvider('receivedAs')]
+    public function test_an_unverified_piece_is_received_later_once_and_only_sound_goes_on_the_shelf(array $answer, int $back): void
+    {
+        $order = $this->sell($this->perfume, 3);
+        OrderCorrection::cancel($order->fresh(), 'أُلغي');
+        $this->assertSame([47, 47], $this->shelf($this->perfume));
+        $check = BoutiquePieceCheck::where('order_id', $order->id)->sole();
+        $books = $this->books();
+
+        $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id] + $answer)->assertSessionHasNoErrors();
+
+        $this->assertSame([47 + $back, 47 + $back], $this->shelf($this->perfume));
+        $expected = array_filter($answer);
+        ksort($expected);
+        $this->assertSame($expected, $this->checks($order), 'كلُّ حالٍ بكمّيّتها');
+        $this->assertSame([], BoutiqueReturns::uncheckedOf($order)->all());
+        $this->assertSame($books, $this->books(), 'الاستلامُ لا يمسّ مالًا');
+
+        // والثاني يُردّ ولا يكتب
+        $moves = InventoryMovement::count();
+        $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'sellable' => 3, 'damaged' => 0, 'lost' => 0])
+            ->assertSessionHasErrors('pieces');
+        $this->assertSame([47 + $back, 47 + $back], $this->shelf($this->perfume));
+        $this->assertSame($moves, InventoryMovement::count());
+    }
+
+    public function test_receiving_must_name_every_piece_and_is_for_those_who_may_cancel(): void
+    {
+        $order = $this->sell($this->perfume, 2);
+        OrderCorrection::cancel($order->fresh(), 'أُلغي');
+        $check = BoutiquePieceCheck::where('order_id', $order->id)->sole();
+
+        $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'sellable' => 1, 'damaged' => 0, 'lost' => 0])
+            ->assertSessionHasErrors('pieces');
+        $this->assertSame(BoutiquePieceCheck::UNVERIFIED, $check->fresh()->condition);
+
+        $cashier = User::create(['business_id' => $this->shop->id, 'name' => 'كاشير', 'email' => 'cash@abaad.om', 'password' => bcrypt('x'), 'role' => 'cashier', 'status' => 'نشط']);
+        $this->actingAs($cashier)->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'sellable' => 2, 'damaged' => 0, 'lost' => 0])
+            ->assertForbidden();
         $this->assertSame([48, 48], $this->shelf($this->perfume));
     }
 
-    public function test_the_screen_is_asked_about_unsettled_pieces_until_the_order_is_cancelled(): void
+    public function test_receiving_in_code_is_once_only(): void
     {
         $order = $this->sell($this->perfume, 2);
+        OrderCorrection::cancel($order->fresh(), 'أُلغي');
+        $check = BoutiquePieceCheck::where('order_id', $order->id)->sole();
+
+        BoutiqueReturns::receiveChecked($check, 2, 0, 0, 'عادت');
+        try {
+            BoutiqueReturns::receiveChecked($check, 2, 0, 0, 'مرّة ثانية');
+            $this->fail('استُلمت القطعُ مرّتين');
+        } catch (SettlementRefused) {
+        }
+
+        $this->assertSame([50, 50], $this->shelf($this->perfume));
+    }
+
+    public function test_the_order_screen_offers_unverified_pieces_after_the_cancel(): void
+    {
+        $order = $this->sell($this->perfume, 2);
+        OrderCorrection::cancel($order->fresh(), 'أُلغي');
+        $check = BoutiquePieceCheck::where('order_id', $order->id)->sole();
         $this->withoutVite();
 
         $this->get(route('admin.orders.show', $order->number))->assertOk()
-            ->assertInertia(fn ($page) => $page->where('boutiqueReturns.unsettled.0.id', $this->line($order)->id)
-                ->where('boutiqueReturns.unsettled.0.quantity', 2)
-                ->where('boutiqueReturns.lines', []));
-
-        OrderCorrection::cancel($order->fresh(), 'أُلغي');
-
-        $this->get(route('admin.orders.show', $order->number))->assertOk()
-            ->assertInertia(fn ($page) => $page->where('boutiqueReturns.unsettled', []));
-    }
-
-    public function test_a_door_that_does_not_ask_returns_every_piece_as_today(): void
-    {
-        $order = $this->sell($this->perfume, 3);
-        DB::table('orders')->where('id', $order->id)->update(['status' => OrderStatus::PREPARING]);
-
-        $from = null;
-        $this->assertNull(OrderTransition::apply($order->fresh(), OrderStatus::CANCELLED, $from));
-
-        $this->assertSame([50, 50], $this->shelf($this->perfume));
+            ->assertInertia(fn ($page) => $page->where('boutiqueReturns.unsettled', [])
+                ->where('boutiqueReturns.unchecked.0.id', $check->id)->where('boutiqueReturns.unchecked.0.quantity', 2));
     }
 
     /* ═══════════ قطعةُ المكوّن: «تالفة» ═══════════ */
@@ -368,5 +587,25 @@ class ABoutiquePieceCancelledBeforeItsSheetSaysItsConditionTest extends TestCase
 
         $this->assertSame([49, 49], $this->shelf($this->silver));
         $this->assertSame(BoutiqueDues::DAMAGED, BoutiqueComponentDue::where('order_id', $order->id)->whereNotNull('live_key')->value('kept_state'));
+    }
+
+    public function test_an_unverified_component_can_later_be_confirmed_damaged_and_the_money_does_not_move(): void
+    {
+        $this->noVat();
+        $order = $this->sell($this->bouquet, 1);
+        OrderCorrection::cancel($order->fresh(), 'أُلغي');
+        $books = $this->books();
+
+        $this->post(route('admin.orders.boutique-pieces', $order->number), ['action' => 'damaged', 'pieces' => [$this->piece($order) => 2]])
+            ->assertSessionHasNoErrors();
+
+        $row = BoutiqueComponentDue::where('order_id', $order->id)->whereNotNull('live_key')->sole();
+        $this->assertSame(BoutiqueDues::DAMAGED, $row->kept_state);
+        $this->assertSame([48, 48], $this->shelf($this->silver), 'التالفُ لا يدخل الرفّ');
+        $this->assertSame($books, $this->books(), 'الحالُ وحدها تتغيّر');
+
+        // ومرّةً: ما لم يعد «لم يُتحقَّق منه» لا يُمسّ ثانيةً
+        $this->post(route('admin.orders.boutique-pieces', $order->number), ['action' => 'lost', 'pieces' => [$row->id => 2]]);
+        $this->assertSame(BoutiqueDues::DAMAGED, $row->fresh()->kept_state);
     }
 }

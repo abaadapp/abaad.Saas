@@ -56,7 +56,7 @@ import { useTranslate } from "@/lib/i18n";
 import { prepareWebsiteConfirmPrint, websiteConfirmPrintCallbacks } from '@/lib/website-confirm-print';
 import { useTenantLink } from '@/lib/exportLink';
 import type { PageProps } from '@/types';
-import { AwaitingReturns, CancelWithPieces, KeptPieces, type BoutiquePiece, type SheetLine, type UnsettledLine } from './BoutiquePieces';
+import { AwaitingReturns, CancelWithPieces, KeptPieces, UncheckedPieces, type BoutiquePiece, type SheetLine, type UnsettledLine } from './BoutiquePieces';
 import { AddonRows, IncludedAddons, lineAmount, type AddonsMode, type ItemAddon } from './ItemAddons';
 
 interface OrderDetail {
@@ -182,7 +182,8 @@ export default function OrderShow() {
             /** قطعُ البوتيك في الطلب — يُسأل عن كلٍّ منها عند الإلغاء (`BoutiqueDues::piecesOf`) */
             boutiquePieces?: BoutiquePiece[];
             /** بنودُ بوتيكٍ حملتها ورقةٌ، وإشعاراتٌ تنتظر استلامَ قطعها (`BoutiqueReturns`) */
-            boutiqueReturns?: { lines: SheetLine[]; unsettled?: UnsettledLine[]; awaiting: SheetLine[] };
+            /** و`unsettled` بنودٌ بلا ورقة يُسأل عنها بعد خروج الطلب وحده، و`unchecked` ما لم يُتحقَّق منه بعد الإلغاء — يُستلم بعدُ */
+            boutiqueReturns?: { lines: SheetLine[]; unsettled?: UnsettledLine[]; awaiting: SheetLine[]; unchecked?: UnsettledLine[] };
             /** إضافةُ صنفٍ واستبدالُه وملاحظتُه — `null` لنشاطٍ لم تُفتح له (`NotesAndEdits::screen`) */
             lineEdit?: LineEdit | null;
             /** أيُصحَّح متنُ الفاتورة الآن — وإن لم يُصحَّح فلمَ. يُقاس في الخادم */
@@ -1093,6 +1094,7 @@ export default function OrderShow() {
                         />
                         {order.status === 'ملغي' && <KeptPieces orderNumber={String(order.id)} pieces={boutiquePieces} />}
                         <AwaitingReturns orderNumber={String(order.id)} notes={boutiqueReturns?.awaiting ?? []} />
+                        <UncheckedPieces orderNumber={String(order.id)} checks={boutiqueReturns?.unchecked ?? []} />
 
                         {order.notes && (
                             <Card className="p-6">

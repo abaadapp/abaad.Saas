@@ -38,22 +38,44 @@ export type SheetLine = { id: number; name: string; quantity: number; sheet: str
 type LineAnswer = Record<number, { sellable: number; damaged: number }>;
 
 /**
- * بندُ بوتيكٍ منفردٌ لم تحمله ورقةٌ بعد — يُسأل عن حاله ولا إشعارَ له (`BoutiqueReturns::onCancelBeforeSheet`):
- * السليمُ يبقى على الرفّ، والتالفُ وما لم يعد لا يدخله. والمالُ كما هو.
+ * بندُ بوتيكٍ منفردٌ لم تحمله ورقةٌ بعد، في طلبٍ خرج من المحلّ — يُسأل عن حاله ولا إشعارَ له
+ * (`BoutiqueReturns::onCancelBeforeSheet`): السليمةُ وحدها تعود إلى الرفّ، والتالفةُ والتي لم تعد
+ * لا تدخله، وما لم يُقل حالُه «لم يُتحقَّق منها» — خارجَ الرفّ تُستلم بعدُ. والمالُ كما هو.
+ * وقبل خروج الطلب لا يُرسله الخادم أصلًا: القطعةُ لم تغادر الرفّ.
  */
 export type UnsettledLine = { id: number; name: string; quantity: number };
 
-type UnsettledKey = 'damaged' | 'lost';
+type UnsettledKey = 'sellable' | 'damaged' | 'lost';
 type UnsettledAnswer = Record<number, Record<UnsettledKey, number>>;
 
-/** جوابُ البنود المنفردة يُرسل مع بنود الورقة في `lines` — أرقامُ البنود لا تتقاطع، والسليمُ ما بقي */
+const NO_UNSETTLED = { sellable: 0, damaged: 0, lost: 0 };
+
+/** جوابُ البنود المنفردة يُرسل مع بنود الورقة في `lines` — أرقامُ البنود لا تتقاطع. ولا سليمَ إلّا ما كُتب */
 export function linesPayload(lineAnswer: LineAnswer, unsettled: UnsettledLine[], unsettledAnswer: UnsettledAnswer) {
     const out: Record<number, { sellable: number; damaged: number; lost?: number }> = { ...lineAnswer };
     for (const l of unsettled) {
-        const a = unsettledAnswer[l.id] ?? { damaged: 0, lost: 0 };
-        out[l.id] = { sellable: l.quantity - a.damaged - a.lost, damaged: a.damaged, lost: a.lost };
+        const a = unsettledAnswer[l.id] ?? NO_UNSETTLED;
+        out[l.id] = { sellable: a.sellable, damaged: a.damaged, lost: a.lost };
     }
     return out;
+}
+
+/** ما يُسأل عنه عند الإلغاء من بابٍ لا يحمل القطع — يُطلب ساعةَ الضغط (`BoutiqueReturns::cancelQuestion`) */
+export type CancelQuestion = { pieces: BoutiquePiece[]; lines: SheetLine[]; unsettled: UnsettledLine[]; left_shop: boolean };
+
+export const asksSomething = (q: CancelQuestion | null) =>
+    !!q && (q.pieces.length > 0 || q.lines.length > 0 || q.unsettled.length > 0);
+
+export async function fetchCancelQuestion(url: string): Promise<CancelQuestion | null> {
+    try {
+        const res = await fetch(url, {
+            headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            credentials: 'same-origin',
+        });
+        return res.ok ? ((await res.json()) as CancelQuestion) : null;
+    } catch {
+        return null;
+    }
 }
 
 const clamp = (n: number, max: number) => Math.max(0, Math.min(max, Math.floor(Number.isFinite(n) ? n : 0)));
@@ -80,8 +102,8 @@ export function CancelWithPieces({ open, pieces, lines = [], unsettled = [], onC
 
     const setUnsettled = (l: UnsettledLine, key: UnsettledKey, raw: string) =>
         setUnsettledAnswer((a) => {
-            const cur = a[l.id] ?? { damaged: 0, lost: 0 };
-            const other = key === 'damaged' ? cur.lost : cur.damaged;
+            const cur = a[l.id] ?? NO_UNSETTLED;
+            const other = cur.sellable + cur.damaged + cur.lost - cur[key];
             return { ...a, [l.id]: { ...cur, [key]: clamp(Number(raw), l.quantity - other) } };
         });
 
@@ -114,18 +136,19 @@ export function CancelWithPieces({ open, pieces, lines = [], unsettled = [], onC
                 {unsettled.length > 0 && (
                     <>
                         <p className="mt-3 text-[13px] text-[#6b7280]" data-testid="cancel-unsettled-lines-hint">
-                            {t('قطع بوتيك لم تدخل ورقة تسوية بعد: السليمة تعود إلى الرف، والتالفة أو التي لم تعد لا تدخله. ولا يتغيّر شيء من المال.')}
+                            {t('قطع بوتيك خرجت إلى الزبون ولم تدخل ورقة تسوية: السليمة وحدها تعود إلى الرف، والتالفة والتي لم تعد لا تدخله، وما لم يُتحقَّق منه يبقى خارج الرف حتى يُستلم. ولا يتغيّر شيء من المال.')}
                         </p>
                         <ul className="mt-3 space-y-3">
                             {unsettled.map((l) => {
-                                const a = unsettledAnswer[l.id] ?? { damaged: 0, lost: 0 };
+                                const a = unsettledAnswer[l.id] ?? NO_UNSETTLED;
                                 return (
                                     <li key={l.id} className="rounded-[10px] border border-[var(--ui-border,#e8e8e8)] p-3" data-testid="cancel-unsettled-line">
                                         <p className="text-sm font-medium">{l.name} × {l.quantity}</p>
-                                        <div className="mt-2 grid grid-cols-3 gap-2 text-[12px]">
-                                            <p className="self-end pb-2" data-testid="cancel-unsettled-line-sound">
-                                                {t('سليمة تعود إلى الرف')}: {l.quantity - a.damaged - a.lost}
-                                            </p>
+                                        <div className="mt-2 grid grid-cols-2 gap-2 text-[12px] sm:grid-cols-4">
+                                            <label>{t('سليمة تعود إلى الرف')}
+                                                <Input type="number" min="0" max={l.quantity} dir="ltr" value={String(a.sellable)}
+                                                    onChange={(e) => setUnsettled(l, 'sellable', e.target.value)} aria-label={t('سليمة تعود إلى الرف')} />
+                                            </label>
                                             <label>{t('تالفة')}
                                                 <Input type="number" min="0" max={l.quantity} dir="ltr" value={String(a.damaged)}
                                                     onChange={(e) => setUnsettled(l, 'damaged', e.target.value)} aria-label={t('تالفة')} />
@@ -134,6 +157,9 @@ export function CancelWithPieces({ open, pieces, lines = [], unsettled = [], onC
                                                 <Input type="number" min="0" max={l.quantity} dir="ltr" value={String(a.lost)}
                                                     onChange={(e) => setUnsettled(l, 'lost', e.target.value)} aria-label={t('لم تعد')} />
                                             </label>
+                                            <p className="self-end pb-2" data-testid="cancel-unsettled-line-open">
+                                                {t('لم يُتحقَّق منها')}: {l.quantity - a.sellable - a.damaged - a.lost}
+                                            </p>
                                         </div>
                                     </li>
                                 );
@@ -215,7 +241,7 @@ export function KeptPieces({ orderNumber, pieces }: { orderNumber: string; piece
     const kept = pieces.filter((p) => p.state !== null);
     if (kept.length === 0) return null;
 
-    const post = (action: 'returned' | 'lost', id: number, qty: number) =>
+    const post = (action: 'returned' | 'lost' | 'damaged', id: number, qty: number) =>
         router.post(route('admin.orders.boutique-pieces', orderNumber), { action, pieces: { [id]: qty } }, { preserveScroll: true });
 
     return (
@@ -236,7 +262,10 @@ export function KeptPieces({ orderNumber, pieces }: { orderNumber: string; piece
                                 {t('عادت إلى الرفّ')}
                             </Button>
                             {p.state === 'unverified' && (
-                                <Button size="sm" variant="ghost" onClick={() => post('lost', p.id, p.quantity)}>{t('لن تعود')}</Button>
+                                <>
+                                    <Button size="sm" variant="ghost" onClick={() => post('damaged', p.id, p.quantity)}>{t('عادت تالفة')}</Button>
+                                    <Button size="sm" variant="ghost" onClick={() => post('lost', p.id, p.quantity)}>{t('لن تعود')}</Button>
+                                </>
                             )}
                         </span>
                     </li>
@@ -276,6 +305,54 @@ export function AwaitingReturns({ orderNumber, notes }: { orderNumber: string; n
                                 <Button size="sm" variant="outline" disabled={a.sellable + a.damaged === 0}
                                     onClick={() => router.post(route('admin.orders.boutique-returns', orderNumber),
                                         { note: n.id, sellable: a.sellable, damaged: a.damaged }, { preserveScroll: true })}>
+                                    {t('سجّل الاستلام')}
+                                </Button>
+                            </span>
+                        </li>
+                    );
+                })}
+            </ul>
+        </Card>
+    );
+}
+
+/**
+ * بعد الإلغاء: قطعُ بوتيكٍ منفردةٌ خرجت إلى الزبون و«لم يُتحقَّق منها» — تُستلم مرّةً:
+ * كم سليمةً (تعود إلى الرفّ)، وكم تالفةً، وكم لم تعد — معًا بكمّيّتها (`BoutiqueReturns::receiveChecked`).
+ */
+export function UncheckedPieces({ orderNumber, checks }: { orderNumber: string; checks: UnsettledLine[] }) {
+    const t = useTranslate();
+    const [answer, setAnswer] = useState<UnsettledAnswer>({});
+    if (checks.length === 0) return null;
+
+    const set = (c: UnsettledLine, key: UnsettledKey, raw: string) =>
+        setAnswer((a) => {
+            const cur = a[c.id] ?? NO_UNSETTLED;
+            const other = cur.sellable + cur.damaged + cur.lost - cur[key];
+            return { ...a, [c.id]: { ...cur, [key]: clamp(Number(raw), c.quantity - other) } };
+        });
+
+    return (
+        <Card className="p-4" data-testid="unchecked-boutique-pieces">
+            <p className="mb-2 text-sm font-semibold text-[#111]">{t('قطع بوتيك لم يُتحقَّق منها بعد الإلغاء')}</p>
+            <p className="mb-2 text-[12px] text-[#6b7280]">{t('السليمة وحدها تعود إلى الرف. ولا يتغيّر شيء من المال.')}</p>
+            <ul className="space-y-2 text-sm">
+                {checks.map((c) => {
+                    const a = answer[c.id] ?? NO_UNSETTLED;
+                    const total = a.sellable + a.damaged + a.lost;
+                    return (
+                        <li key={c.id} className="flex flex-wrap items-center justify-between gap-2" data-testid="unchecked-boutique-piece">
+                            <span>{c.name} × {c.quantity}</span>
+                            <span className="flex flex-wrap items-center gap-2">
+                                <Input className="w-16" type="number" min="0" max={c.quantity} dir="ltr" value={String(a.sellable)}
+                                    aria-label={t('سليمة تعود إلى الرف')} onChange={(e) => set(c, 'sellable', e.target.value)} />
+                                <Input className="w-16" type="number" min="0" max={c.quantity} dir="ltr" value={String(a.damaged)}
+                                    aria-label={t('تالفة')} onChange={(e) => set(c, 'damaged', e.target.value)} />
+                                <Input className="w-16" type="number" min="0" max={c.quantity} dir="ltr" value={String(a.lost)}
+                                    aria-label={t('لم تعد')} onChange={(e) => set(c, 'lost', e.target.value)} />
+                                <Button size="sm" variant="outline" disabled={total !== c.quantity}
+                                    onClick={() => router.post(route('admin.orders.boutique-checks', orderNumber),
+                                        { check: c.id, sellable: a.sellable, damaged: a.damaged, lost: a.lost }, { preserveScroll: true })}>
                                     {t('سجّل الاستلام')}
                                 </Button>
                             </span>

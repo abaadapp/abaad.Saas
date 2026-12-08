@@ -42,6 +42,7 @@ use App\Support\RedemptionChanged;
 use App\Support\OrderNumbers;
 use App\Support\OrderStatus;
 use App\Support\PosCashier;
+use App\Support\TillTicket;
 use App\Support\PosTerminal;
 use App\Support\ProductAddons;
 use App\Support\ReceiptVisibility;
@@ -65,6 +66,13 @@ use Illuminate\Validation\ValidationException;
 
 class PosController extends Controller
 {
+    /**
+     * ‏من باع البيعةَ الجارية وكيف عُرف — يُكتب مع الطلب (`TillTicket`).
+     *
+     * @var array{mode: string, ticket_id: ?int, reason: ?string}|null
+     */
+    private ?array $till = null;
+
     private function bid(): int
     {
         return auth()->user()->business_id ?? Demo::bid();
@@ -400,6 +408,13 @@ class PosController extends Controller
             'resume_id' => ['nullable', 'integer'],
             'coupon_code' => ['nullable', 'string', 'max:40'],
             'client_uuid' => ['nullable', 'string', 'max:64'],
+            /*
+             * ‏تذكرةُ من كان واقفًا على الصندوق يومَ أُتمّت البيعة، ومتى استلمها
+             * الجهازُ بساعته — انظر `TillTicket`. اختياريّتان: طابورُ شاشةٍ أقدم
+             * لا يحملهما، ورفضُه يُسقط بيعةً قُبض ثمنُها.
+             */
+            'till_ticket' => ['nullable', 'string', 'max:2048'],
+            'till_ticket_seen' => ['nullable', 'integer', 'min:0'],
             'redeem_points' => ['nullable', 'integer', 'min:0'],
             /*
              * وما وافق عليه الكاشيرُ من خصم النقاط، وأهي بيعةٌ تُرسل الآن أم
@@ -458,8 +473,29 @@ class PosController extends Controller
          * ليس عطبًا بل الحارس يعمل. فيُقرأ كما يُقرأ الفحص: بيعةٌ واحدة،
          * وفاتورةٌ واحدة تُطبع، ولا مخزونَ يُخصم مرّتين ولا دخلَ يُقيَّد مرّتين.
          */
+        /*
+         * ═══ ومن باعها؟ — يقوله الخادمُ لا الطابور ═══
+         *
+         * بيعةٌ تُرسل الآن من شاشتها: بائعُها الواقفُ على الصندوق (`PosCashier`)
+         * كما كان. وبيعةٌ وصلت من الطابور بعد انقطاع: بائعُها صاحبُ تذكرتها
+         * إن صحّت بوقائع الخادم (`TillTicket::attribute`) — لا من يقف الآن. وما لا
+         * يُثبَت بائعُه — مزوّرًا أو غيرَ مخوّل، أو قرارُه لصاحب النشاط — يُردّ هنا قبل
+         * أيّ كتابة ويبقى على الجهاز (موجز المالك Y). ومرسلُها يُكتب مع ما يُكتب.
+         */
+        $till = $this->tillAttribution($data);
+        if ($till['mode'] === TillTicket::REFUSED) {
+            $this->logTillReview('رُفضت بيعة طابورٍ قبل أي كتابة ('.$till['reason'].')'
+                .($till['claimed'] ? ' — تذكرتها لـ'.(\App\Models\User::where('business_id', $this->bid())->whereKey($till['claimed'])->value('name') ?? '—') : '')
+                .' — بقيت على الجهاز للمراجعة', $data);
+
+            throw ValidationException::withMessages(['till_ticket' => TillTicket::refusal((string) $till['reason'])]);
+        }
+        $this->till = ['mode' => $till['mode'], 'ticket_id' => $till['ticket_id'], 'reason' => $till['reason']];
+
         try {
-            $result = $this->completeSale($data);
+            $result = $till['mode'] === TillTicket::LIVE
+                ? $this->completeSale($data)
+                : PosCashier::attributeTo($till['cashier'], fn () => $this->completeSale($data));
         } catch (TotalChanged $e) {
             /*
              * والمبلغُ الصحيح يُردّ مع الرفض — يؤكّده الكاشيرُ ثمّ يدفع.
@@ -528,6 +564,46 @@ class PosController extends Controller
             'points_balance' => $result['loyalty']['balance'],
             // الرابطُ الواحد واعتمادُ جهاز عميل البيعة — لمتجر سعود ومن يعمل على بوابته، ولبيعةٍ لها عميلٌ مسجَّل
         ] + \App\Support\RibbonPortal\Portal::sale($request->user(), $order));
+    }
+
+    /**
+     * ‏كيف يُعرف بائعُ هذه البيعة — انظر `TillTicket`.
+     *
+     * @return array{mode: string, cashier: ?\App\Models\User, ticket_id: ?int, reason: ?string}
+     */
+    private function tillAttribution(array $data): array
+    {
+        if (empty($data['replay'])) {
+            return [
+                'mode' => TillTicket::LIVE,
+                'cashier' => null,
+                'ticket_id' => TillTicket::forThisSession($data['till_ticket'] ?? null),
+                'reason' => null,
+            ];
+        }
+
+        return TillTicket::attribute(
+            $data['till_ticket'] ?? null,
+            isset($data['queued_at']) ? (int) $data['queued_at'] : null,
+            isset($data['till_ticket_seen']) ? (int) $data['till_ticket_seen'] : null,
+            $this->bid(),
+            // ‏بالقراءة نفسِها التي أُصدرت بها التذكرة (`TillTicket::issue`)
+            Demo::activeBranchId(),
+            PosTerminal::current()?->id,
+        );
+    }
+
+    /**
+     * ‏سطرُ مراجعةٍ لطابور الصندوق في سجلّ النشاط — يراه صاحبُ النشاط وحده (`ActivityLog::booted`).
+     *
+     * بلا سرّ: لا تذكرةَ ولا توقيع. مفتاحُ البيعة (`client_uuid`) يربطه بما على الجهاز،
+     * ومرسلُها اسمُ صاحب الجلسة (`Activity::log`).
+     */
+    private function logTillReview(string $what, array $data, ?int $orderId = null): void
+    {
+        Activity::log('status', $what.' — مفتاحها '.($data['client_uuid'] ?? '—'), [
+            'subject_type' => TillTicket::REVIEW_SUBJECT, 'subject_id' => $orderId,
+        ]);
     }
 
     /**
@@ -751,6 +827,10 @@ class PosController extends Controller
                 // المعرّف لا الاسم وحده: لوحة أداء الموظفين تجمع المبيعات
                 // على user_id، وكان لا يُكتب أصلًا فتظهر الأرقام أصفارًا
                 'user_id' => PosCashier::id(),
+                // ‏ومن أرسلها، وبأيّ تذكرة، وكيف عُرف بائعُها — منفصلًا عن بائعها (`TillTicket`)
+                'sent_by_user_id' => auth()->id(),
+                'till_ticket_id' => $this->till['ticket_id'] ?? null,
+                'attribution' => $this->till['mode'] ?? null,
                 'branch_id' => $branch['id'],
                 'branch' => $branch['name'],
                 /*

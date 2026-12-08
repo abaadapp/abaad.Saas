@@ -53,7 +53,8 @@ final class RestoreIsolation
         'transactions' => ['order_id' => 'orders'],
         'inventory_movements' => ['product_id' => 'products'],
         'purchase_order_items' => ['product_id' => 'products'],
-        'orders' => ['user_id' => 'users', 'branch_id' => 'branches', 'shift_id' => 'shifts'],
+        // ‏و`sent_by_user_id` من أرسل بيعةَ الطابور (`TillTicket`)؛ و`till_ticket_id` يشير إلى جدولٍ لا يُنسخ (`TenantTables::NOT_MINE`)
+        'orders' => ['user_id' => 'users', 'branch_id' => 'branches', 'shift_id' => 'shifts', 'sent_by_user_id' => 'users'],
         'order_items' => [
             'product_id' => 'products', 'season_id' => 'seasons',
             'boutique_id' => 'boutiques', 'boutique_settlement_id' => 'boutique_settlements',
@@ -97,6 +98,8 @@ final class RestoreIsolation
         'order_prep_checks' => ['user_id' => 'users'],
         'shifts' => ['user_id' => 'users', 'branch_id' => 'branches'],
         'shift_movements' => ['user_id' => 'users'],
+        // ‏و`removed_id` رقمُ صفٍّ حُذف فلا يشير إلى شيء؛ و`row_id` في روابطه متعدّدُ الجداول (`table_name`)
+        'order_line_removals' => ['order_edit_id' => 'order_edits', 'user_id' => 'users'],
     ];
 
     /** أعمدةُ مساراتِ الملفّات — يُقبل منها ما كان لهذا المتجر قبل الاستعادة */

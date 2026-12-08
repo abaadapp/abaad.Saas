@@ -364,6 +364,8 @@ class SellingOpensTheScreenIssuingMakesTheDebtTest extends TestCase
                 'admin.customerInvoices.store',
                 'admin.customerInvoices.storeCustomer',
                 'admin.customerInvoices.remind',
+                // وإرسالُ الفاتورة على واتساب أخو «ذكّره» في القسم: يُرسَل لا يمسّ الورقةَ ولا المال
+                'admin.customerInvoices.whatsappSend',
                 'admin.customerInvoices.attach',
                 'admin.customerInvoices.detach',
                 'admin.customerInvoices.preview',

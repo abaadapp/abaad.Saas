@@ -34,6 +34,7 @@ import {
 import { Input } from '@/Components/ui/input';
 import { initials } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
+import { PLATFORM_ROLES } from '@/lib/nav';
 import type { PageProps } from '@/types';
 
 interface PlatformUser {
@@ -86,7 +87,7 @@ export default function UserShow() {
     const blocked =
         !user.email
             ? t('هذا الحساب بلا بريد — لا باب يدخل منه. أضِف بريدًا من زرّ «تعديل».')
-            : user.role_key !== 'super_admin' && !user.business_id
+            : !PLATFORM_ROLES.includes(user.role_key ?? '') && !user.business_id
               ? t('هذا الحساب غير مربوط بنشاط تجاري — يدخل إلى نظام فارغ. اربطه من زرّ «تعديل».')
               : null;
 
@@ -330,7 +331,7 @@ function EditUserDialog({
         business_id: user.business_id ? String(user.business_id) : '',
         password: '',
     });
-    const isPlatform = form.data.role === 'super_admin';
+    const isPlatform = PLATFORM_ROLES.includes(form.data.role);
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -395,6 +396,13 @@ function EditUserDialog({
                             />
                         </Field>
                     </div>
+
+                    {/* موظّفُ مبيعات المنصّة — ما يفتحه وما لا يفتحه يُقال قبل الحفظ */}
+                    {form.data.role === 'platform_sales' && (
+                        <p className="rounded-lg border border-[#bfdbfe] bg-[#eff6ff] p-3 text-[12px] leading-6 text-[#1e40af]">
+                            {t('مبيعات المنصة: يفتح CRM وحده — العملاء المحتملون وطلبات الموقع والملاحظات والمهام والمتابعة، ويُسند إليه العملاء. لا يبلغ المتاجر ولا الباقات ولا المالية ولا الإعدادات، ولا يدخل باسم أحد. وتُسحب الصلاحية بإيقاف الحساب أو تغيير دوره.')}
+                        </p>
+                    )}
 
                     {/* كلمة المرور: الفارغ يعني «لا تغيّرها». ولولا الحقل لما
                         كان لمن فقد كلمته مخرجٌ من هذه الشاشة أصلًا. */}

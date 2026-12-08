@@ -127,6 +127,9 @@ Schedule::command('invoices:remind')->dailyAt('09:00')->withoutOverlapping();
  */
 Schedule::command('whatsapp:sync-templates')->hourly()->withoutOverlapping();
 
+// وقالبُ تنبيه طلبات الموقع على خطّ المبيعات — حسابٌ غيرُ حساب الإشعارات
+Schedule::command('crm:sync-website-lead-alert')->hourly()->withoutOverlapping();
+
 /*
  * فوترةُ وصلات تطبيقات التجّار كما رُوجعت؟ — قراءةٌ يوميّة عند ميتا.
  *

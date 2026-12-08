@@ -114,7 +114,7 @@ class CrmConversationController extends Controller
             'filters' => $filters,
             'counts' => $this->counts($request->user()),
             'stages' => Crm::options(Crm::STAGES, fn ($s) => Crm::stageLabel($s)),
-            'staff' => User::where('role', 'super_admin')->orderBy('name')->get(['id', 'name'])
+            'staff' => User::whereIn('role', \App\Support\Roles::PLATFORM)->orderBy('name')->get(['id', 'name'])
                 ->map(fn (User $u) => ['value' => (string) $u->id, 'label' => $u->name])->all(),
             'active' => $open ? $this->detail($open) : null,
             'messages' => $open ? $this->thread($open) : [],
@@ -433,7 +433,7 @@ class CrmConversationController extends Controller
             /* والمتجرُ إن صار مشتركًا — ورابطُه، فمن يكلّمنا قد يكون عميلَنا */
             'business' => $lead->business ? [
                 'name' => $lead->business->name,
-                'url' => route('super-admin.businesses.show', $lead->business->id),
+                'url' => CrmController::businessUrl($lead->business->id),
             ] : null,
             /*
              * ونافذةُ ميتا: مفتوحةٌ أو لا، ومتى تُغلق، ولمَ لا يخرج شيء.

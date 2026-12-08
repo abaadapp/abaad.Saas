@@ -31,7 +31,7 @@ class PlatformEmailDomain implements ValidationRule
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
         if (! self::matches(is_string($value) ? $value : null)) {
-            $fail(__('بريد مدير المنصة يكون على نطاق :domain وحده — مثال: admin@:domain', [
+            $fail(__('بريد فريق المنصة يجب أن يكون على @:domain', [
                 'domain' => self::DOMAIN,
             ]));
         }

@@ -830,4 +830,31 @@ class ABoutiquePieceCancelledBeforeItsSheetSaysItsConditionTest extends TestCase
         $this->get(route('admin.orders.show', $in->number))->assertOk()
             ->assertInertia(fn ($page) => $page->where('order.items.0.asks_condition', false));
     }
+
+    /* ═══════════ هجرةُ وقت الخروج: لا تُسقط ما لا يُعرف إلّا منها ═══════════ */
+
+    public function test_the_exit_stamp_migration_refuses_to_drop_a_stamp_that_only_it_knows_and_its_list_is_the_codes(): void
+    {
+        $migration = require database_path('migrations/2026_12_31_110100_an_order_remembers_it_left_the_shop.php');
+        $source = (string) file_get_contents(database_path('migrations/2026_12_31_110100_an_order_remembers_it_left_the_shop.php'));
+        foreach (OrderStatus::LEFT_SHOP as $status) {
+            $this->assertStringContainsString("'{$status}'", $source, 'قائمةُ الهجرة هي قائمةُ الكود');
+        }
+
+        $back = $this->backFromAFailedDelivery(1);
+        try {
+            $migration->down();
+            $this->fail('سقط وقتُ خروجِ طلبٍ عاد إلى «جاهز»');
+        } catch (\RuntimeException) {
+        }
+        $this->assertNotNull($back->fresh()->left_shop_at, 'بقي العمودُ وقيمتُه');
+
+        // وما حالُه حالُ خروجٍ يقولها بنفسه — فيسقط العمودُ ويعود
+        DB::table('orders')->where('id', $back->id)->update(['status' => OrderStatus::DELIVERED]);
+        $migration->down();
+        $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('orders', 'left_shop_at'));
+        $migration->up();
+        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('orders', 'left_shop_at'));
+    }
+
 }

@@ -25,9 +25,16 @@ return new class extends Migration
         });
     }
 
+    /**
+     * لا يُتراجع عنه وفيه ما لا يُعرف إلّا منه: طلبٌ خرج ثمّ عاد إلى حالٍ قبل الخروج («تعذّر التوصيل» ثمّ «جاهز»).
+     * وما حالُه اليومَ حالُ خروجٍ (`OrderStatus::LEFT_SHOP`) لا يفقد شيئًا بسقوط العمود — حالُه تقوله.
+     */
     public function down(): void
     {
-        if (Schema::hasColumn('orders', 'left_shop_at') && DB::table('orders')->whereNotNull('left_shop_at')->exists()) {
+        $left = ['خرج للتوصيل', 'تعذّر التوصيل', 'تم التسليم', 'تم الاستلام', 'مكتمل'];
+
+        if (Schema::hasColumn('orders', 'left_shop_at')
+            && DB::table('orders')->whereNotNull('left_shop_at')->whereNotIn('status', $left)->exists()) {
             throw new RuntimeException(
                 'لا يُتراجع عن وقت خروج الطلب من المحلّ وفيه قيم — ارجع بالكود وحده (scripts/rollback-code.sh مع ALLOW_MIGRATIONS) فيبقى العمود وقيمه.'
             );

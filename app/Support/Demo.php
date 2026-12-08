@@ -4801,6 +4801,31 @@ class Demo
             }
 
             /*
+             * طلباتُ «تواصل معنا» من الموقع التي لم يقرأها هذا الموظّف — صفٌّ لكلّ عميل.
+             *
+             * مشتقٌّ من `CrmWebsiteInquiries::unreadMap` كما الشارةُ، فيختفي حين يُفتح
+             * الملفّ. ويعمل بلا قالب ميتا ولا واتساب: الطلبُ في الدفتر قبل أيّ إرسال.
+             * والبابُ `canSee` نفسُه: لا تاجرَ ولا موظّفَ متجرٍ يصله طلبُ منصّة.
+             */
+            foreach (CrmWebsiteInquiries::unreadLeads($u, $limit) as $lead) {
+                $add('crm-inquiry-'.$lead->id.'-'.$lead->latest_inquiry_note, [
+                    'text' => implode(' · ', array_filter([
+                        __('طلب تواصل جديد من الموقع: :name', ['name' => $lead->displayName()]),
+                        __('المرحلة: :s', ['s' => Crm::stageLabel($lead->stage)]),
+                        $lead->assignee
+                            ? __('المسؤول: :n', ['n' => $lead->assignee->name])
+                            : __('بلا مسؤول'),
+                        $lead->next_task_due
+                            ? __('المهمة التالية: :d', ['d' => \Illuminate\Support\Carbon::parse($lead->next_task_due)->format('Y-m-d H:i')])
+                            : null,
+                    ])),
+                    'time' => __('غير مقروء'),
+                    'icon' => 'globe', 'color' => 'info',
+                    'url' => route('super-admin.crm.leads.show', $lead->id),
+                ]);
+            }
+
+            /*
              * ‏‏ومتجرٌ ربط رقمَه من رابطٍ أرسله الفريق — من أرسله ينتظر الخبر (`WhatsAppClientLinks`).
              */
             /*

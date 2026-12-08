@@ -234,6 +234,11 @@ final class WebsiteLeadWhatsAppAlert
      */
     public static function syncTemplate(): array
     {
+        // لا مستلمَ = لا إرسالَ مؤجَّل — ولا اتّصالَ بميتا من الجدولة الساعيّة
+        if (blank(config('contact.leads_whatsapp_to'))) {
+            return ['ok' => false, 'status' => null, 'reason' => self::SKIP_NO_RECIPIENT];
+        }
+
         $line = self::line();
 
         if ($line === null) {

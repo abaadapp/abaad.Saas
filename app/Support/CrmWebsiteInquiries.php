@@ -356,6 +356,53 @@ final class CrmWebsiteInquiries
     }
 
     /**
+     * من يرى طلباتِ الموقع (الشارةَ وصفَّ الجرس) — بابٌ واحدٌ لا شرطان متفرّقان.
+     *
+     * اليومَ هو بابُ دفتر المبيعات نفسُه: مديرُ المنصّة (`role:super_admin`)، وفريقُ
+     * أبعاد كلُّه منهم. وإن جاء يومٌ لصلاحيّة موظّفِ مبيعاتٍ على المنصّة تغيّر هذا
+     * الموضعُ وحده — والتاجرُ وموظّفُه لا يدخلان أبدًا.
+     */
+    public static function canSee(User $user): bool
+    {
+        return $user->isSuperAdmin();
+    }
+
+    /**
+     * عملاءُ لهم طلبُ موقعٍ لم يقرأه هذا الموظّف — لصفوف الجرس، الأحدثُ أوّلًا.
+     *
+     * المرشّحون أحدثُ العملاء طلبًا، ثمّ `unreadMap` تحكم بالقراءة: موضعٌ واحدٌ
+     * للحكم فلا تفترق الشارةُ والجرس. وبلا موظّفٍ مخوَّل لا شيء.
+     *
+     * @return list<CrmLead>
+     */
+    public static function unreadLeads(User $user, int $limit): array
+    {
+        if (! self::canSee($user)) {
+            return [];
+        }
+
+        $latest = self::inquiryNotes()
+            ->groupBy('crm_notes.lead_id')
+            ->selectRaw('crm_notes.lead_id as lead_id, max(crm_notes.id) as latest')
+            ->orderByRaw('max(crm_notes.id) desc')
+            ->limit(max($limit * 5, 30))
+            ->pluck('latest', 'lead_id');
+        $ids = $latest->keys()->map(fn ($id) => (int) $id)->all();
+
+        $unread = array_keys(array_filter(self::unreadMap($ids, $user)));
+        $order = array_flip($unread);
+
+        return CrmLead::with(['assignee:id,name'])
+            ->withMin(['tasks as next_task_due' => fn ($q) => $q->where('status', 'open')], 'due_at')
+            ->whereIn('id', $unread)->get()
+            ->sortBy(fn (CrmLead $l) => $order[$l->id])
+            ->take($limit)->values()
+            // آخرُ طلبٍ في المفتاح: طلبٌ جديدٌ بعد إخفاءٍ يرنّ من جديد
+            ->each(fn (CrmLead $l) => $l->setAttribute('latest_inquiry_note', (int) $latest[$l->id]))
+            ->all();
+    }
+
+    /**
      * شارةُ «العملاء المحتملون» — كم عميلًا له طلبُ موقعٍ لم يقرأه هذا الموظّف.
      *
      * عددُ العملاء لا عددُ الطلبات: من كتب ثلاثًا ولم يُفتح ملفُّه واحدٌ ينتظر،
@@ -364,7 +411,7 @@ final class CrmWebsiteInquiries
      */
     public static function badge(User $user): int
     {
-        if (! $user->isSuperAdmin()) {
+        if (! self::canSee($user)) {
             return 0;
         }
 

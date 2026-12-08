@@ -735,6 +735,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
      */
     Route::get('/preparation', [PreparationController::class, 'index'])->name('preparation.index');
     Route::post('/preparation/{number}/move', [PreparationController::class, 'move'])->name('preparation.move');
+    // وما يُسأل عنه ساعةَ الإلغاء من اللوحة — حالُ قطع البوتيك (`BoutiqueReturns::cancelQuestion`)
+    Route::get('/preparation/{number}/cancel-question', [PreparationController::class, 'cancelQuestion'])->name('preparation.cancelQuestion');
     /*
      * وسندُ التسليم يُطبع من اللوحة — ورقةٌ بلا أسعار يضعها المجهِّزُ في
      * الصندوق. واسمُه `preparation.*` فيتبع قسمَها لا «المبيعات»؛ ونسختُه
@@ -1054,6 +1056,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::post('/orders/{number}/status', [OrderDetailController::class, 'status'])->name('orders.status');
     Route::post('/orders/{number}/boutique-pieces', [OrderDetailController::class, 'boutiquePieces'])->name('orders.boutique-pieces');
     Route::post('/orders/{number}/boutique-returns', [OrderDetailController::class, 'boutiqueReturns'])->name('orders.boutique-returns');
+    // وقطعٌ منفردةٌ أُلغي طلبُها بعد خروجها ولم يُتحقَّق منها — تُستلم مرّةً (`BoutiqueReturns::receiveChecked`)
+    Route::post('/orders/{number}/boutique-checks', [OrderDetailController::class, 'boutiqueChecks'])->name('orders.boutique-checks');
+    // وما يُسأل عنه ساعةَ «حذف البيعة» من القائمة — حالُ قطع البوتيك (`BoutiqueReturns::cancelQuestion`)
+    Route::get('/orders/{number}/cancel-question', [OrderDetailController::class, 'cancelQuestion'])->name('orders.cancelQuestion');
     /*
      * تصحيح الفاتورة من شاشة المبيعات — الكتابةُ نفسُها التي يُصحّح بها الكاشير.
      *

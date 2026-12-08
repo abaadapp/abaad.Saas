@@ -351,7 +351,10 @@ class TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest extends TestCase
             $order = Order::where('business_id', $this->shop->id)->orderByDesc('id')->firstOrFail();
             $door = [$method, $method === 'DELETE' ? route('admin.boutiques.destroy', $b->id, false) : route('admin.boutiques.update', $b->id, false), $form + ($form ? ['name' => $b->name] : [])];
 
-            [$first, $second] = $this->both($door, ['DELETE', route('admin.orders.destroy', $order->number, false), []]);
+            // بيعةُ الصندوق خرجت ساعةَ بيعها: حذفُها قبل الورقة يقول حالَ القطعة — عادت سليمةً إلى الرفّ؛
+            // وبلا جوابٍ «لم يُتحقَّق منها» ولا تعود (`BoutiqueReturns::onCancelBeforeSheet`، قرار المالك)
+            $line = $order->items()->firstOrFail();
+            [$first, $second] = $this->both($door, ['DELETE', route('admin.orders.destroy', $order->number, false), ['lines' => [$line->id => ['sellable' => 1]]]]);
 
             $this->assertSame(['302', '302'], [$first, $second], "{$method}: بابٌ سقط");
             $this->assertNotNull($b->fresh(), "{$method}: حُذف بوتيكٌ لحظةَ إرجاع بيعته");

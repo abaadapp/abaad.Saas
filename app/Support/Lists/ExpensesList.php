@@ -71,6 +71,8 @@ final class ExpensesList
             'status' => $e->status,
             'method' => $e->method,
             'employee' => $e->employee_name,
+            // رواتبُ الموظفين صفوفٌ لا مجاميع — قيدُها قيدُ المسيرة
+            'payroll' => $e->isPayroll(),
         ])->all();
     }
 
@@ -84,15 +86,26 @@ final class ExpensesList
     {
         $period = ListFilters::expensePeriod($request);
         $filtered = self::filtered($request);
-        $paid = round((float) (clone $filtered)->paid()->sum('amount'), 3);
-        $unpaid = round((float) (clone $filtered)->unpaid()->sum('amount'), 3);
+        // رواتبُ الموظفين (لمن يقرؤها) صفوفٌ في الملف، تُجمع على حدة؛ وتدخل «مجاميع الفترة» أدناه كما تدخل بطاقات الشاشة
+        $paid = round((float) (clone $filtered)->notPayroll()->paid()->sum('amount'), 3);
+        $unpaid = round((float) (clone $filtered)->notPayroll()->unpaid()->sum('amount'), 3);
+        $payroll = round((float) (clone $filtered)->whereNotNull('expenses.payroll_key')->sum('amount'), 3);
         $count = (clone $filtered)->count();
 
         $totals = [[Workbook::money('إجمالي المصروفات المسجلة والمدفوعة'), $paid]];
         if ($unpaid > 0) {
             $totals[] = [Workbook::money('إجمالي غير المدفوع'), $unpaid];
         }
+        if ($payroll > 0) {
+            $totals[] = [Workbook::money('رواتب الموظفين في الصفوف (مستحقة ومدفوعة)'), $payroll];
+        }
         $totals[] = [__('عدد السجلات'), $count, Workbook::INT];
+
+        /*
+         * ومجاميعُ الفترة كما في بطاقات الشاشة — من المصدر نفسِه وبالفترة نفسِها (`ExpenseTotals`):
+         * المصروفاتُ والرواتبُ (لمن يقرؤها) ومشترياتُ سعود (لمتجره). فالملفُّ والشاشةُ رقمٌ واحد.
+         */
+        array_push($totals, ...\App\Support\ExpenseTotals::exportLines(\App\Support\ExpenseTotals::of(self::bid(), $period, auth()->user())));
 
         return new Dataset(
             title: __('المصروفات المسجلة'),

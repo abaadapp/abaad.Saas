@@ -24,6 +24,7 @@ use App\Support\ListFilters;
 use App\Support\Lists\ExpensesList;
 use App\Support\Pagination;
 use App\Support\PaymentMethods;
+use App\Support\PayrollAccruals;
 use App\Support\Permissions;
 use App\Support\ReportingPeriod;
 use App\Support\Sort;
@@ -69,9 +70,13 @@ class ExpenseController extends Controller
         // `Y-m` لشهرٍ واحد — يقرؤه منتقي الشهر القديم؛ وفارغٌ لغيره
         $month = (string) ExpensesList::month($request);
 
-        // مجموع الفترة يُحسب على الفترة كلّها لا على صفحتها: الترقيم يقصّ الصفوف
-        // ولا يقصّ السؤال — «كم أنفقتُ هذا الشهر؟» جوابُه واحدٌ مهما تصفّحت
-        $base = $period->bound(Expense::where('business_id', $bid), 'spent_at', date: true);
+        /*
+         * مجموع الفترة يُحسب على الفترة كلّها لا على صفحتها: الترقيم يقصّ الصفوف ولا يقصّ السؤال —
+         * «كم أنفقتُ هذا الشهر؟» جوابُه واحدٌ مهما تصفّحت. ومن مصدرٍ واحدٍ تقرؤه ملفّاتُ التصدير
+         * بالفترة نفسِها (`ExpenseTotals`): المصروفاتُ، والرواتبُ لمن يقرؤها، ومشترياتُ سعود لمتجره.
+         */
+        $inPeriod = \App\Support\ExpenseTotals::of($bid, $period, auth()->user());
+        $ever = \App\Support\ExpenseTotals::of($bid, ReportingPeriod::all(), auth()->user());
 
         // الاستعلامُ نفسُه الذي تقرؤه ملفّاتُ التصدير الثلاثة — انظر `ExpensesList`
         $q = ExpensesList::query($request);
@@ -116,7 +121,9 @@ class ExpenseController extends Controller
                 'type' => $e->type,
                 'amount' => (float) $e->amount,
                 'status' => $e->status,
-                'payable' => ! in_array((int) $e->id, $sheets, true),
+                'payable' => ! $e->isPayroll() && ! in_array((int) $e->id, $sheets, true),
+                // وراتبُ موظّفٍ: يظهر لمن يقرأ الرواتب وحده (والقائمةُ تُسقط سواه) — بتفصيله وما دُفع وما بقي، ويُصرف من شاشة الرواتب
+                'payroll' => $e->isPayroll() ? PayrollAccruals::describe($e) : null,
                 'hold' => $held[$e->id] ?? null,
                 // وطريقتُه — يفتح بها سؤالُ «تسجيل السداد» على ما كُتب
                 'method' => $e->method,
@@ -158,31 +165,48 @@ class ExpenseController extends Controller
             // والفترةُ كما تقرؤها الواجهة — شهرٌ أو نطاقٌ أو سنةٌ أو الكلّ
             // بلا أزرارٍ سريعة: الشاشةُ شهريّة، و«هذا الشهر» افتراضيُّها
             'period' => $period->screen($bid, ['presets' => []] + ReportingPeriod::EVERYTHING),
-            'monthTotal' => $bounded ? (float) (clone $base)->paid()->sum('amount') : null,
-            'monthUnpaid' => $bounded ? (float) (clone $base)->unpaid()->sum('amount') : null,
-            'monthCount' => $bounded ? (clone $base)->count() : null,
+            /*
+             * والرواتبُ داخل المجاميع المعروضة (قرارُ المالك 2026-12-07) — لمن يقرأ الرواتب وحده:
+             * المدفوعُ منها في «المدفوع»، وباقيها في «المستحقّ». وتُجمع من عمودَيها (`payroll_paid`
+             * والباقي) لا من `amount` — صفٌّ مدفوعٌ جزئيًّا نصفُه هنا ونصفُه هناك. وهذا عرضٌ وحده:
+             * الربحُ والقيودُ تقرأ المسيرةَ المعتمدة مرّةً واحدة، وصفُّ الراتب خارجها (`notPayroll`).
+             */
+            'monthTotal' => $bounded ? $inPeriod['paid'] : null,
+            'monthUnpaid' => $bounded ? $inPeriod['unpaid'] : null,
+            'monthCount' => $bounded ? $inPeriod['count'] : null,
             // الشهور التي فيها مصروفٌ فعلًا — قائمةٌ لا تعرض شهورًا فارغة
             'months' => $this->months($bid),
             // المدفوع وحده هو المصروف — والمستحقّ يُعرض إلى جانبه لا يختفي:
             // رقمٌ خرج من حسابٍ بلا أن يظهر في آخر يضيع
-            'totalAmount' => (float) Expense::where('business_id', $bid)->paid()->sum('amount'),
-            'totalCount' => Expense::where('business_id', $bid)->count(),
-            'unpaidAmount' => (float) Expense::where('business_id', $bid)->unpaid()->sum('amount'),
-            'unpaidCount' => Expense::where('business_id', $bid)->unpaid()->count(),
+            'totalAmount' => $ever['paid'],
+            'totalCount' => $ever['count'],
+            'unpaidAmount' => $ever['unpaid'],
+            'unpaidCount' => $ever['open'],
             // ما يستحقّ خلال أسبوع — ليُرى قبل أن يفوت لا بعده
-            'dueSoonCount' => Expense::where('business_id', $bid)->unpaid()
+            'dueSoonCount' => Expense::where('business_id', $bid)->notPayroll()->unpaid()
                 ->whereNotNull('due_date')
                 ->whereBetween('due_date', [now()->startOfDay(), now()->addDays(7)->endOfDay()])
                 ->count(),
-            'overdueCount' => Expense::where('business_id', $bid)->unpaid()
+            'overdueCount' => Expense::where('business_id', $bid)->notPayroll()->unpaid()
                 ->whereNotNull('due_date')->where('due_date', '<', now()->startOfDay())->count(),
             'today' => now()->format('Y-m-d'),
+            // رواتبُ الشهر المعروض: المستحقّ والمدفوع والباقي — بمعزلٍ عن مجاميع المصروفات أعلاه (قيدُها قيدُ المسيرة)
+            'payrollSummary' => $inPeriod['salaries'],
         // ولا تُرسَل خاصيّتا المقدَّم واختيار البنك إلا حين يُشغَّل مفتاحُهما: بالمفتاح مطفأً تبقى الصفحةُ كما في main
         ] + (Books::prepaidOn($bid) ? ['prepaidOn' => true] : []) + (Books::bankChoiceOn($bid) ? [
             // البنكُ الذي يخرج منه المال — يُعرض بمفتاحه فقط
             'bankChoice' => \App\Models\BankAccount::where('business_id', $bid)->where('active', true)
                 ->orderByDesc('is_primary')->orderBy('id')->get()
                 ->map(fn ($a) => ['value' => (string) $a->id, 'label' => $a->displayName()])->all(),
+        ] : []) + (\App\Support\SaudPurchases::allowed($bid) ? [
+            /*
+             * ومشترياتُ الموردين — لمتجر سعود وحده (`SaudPurchases::forExpenses`).
+             *
+             * صفوفٌ مشتقّةٌ من السندات المعتمَدة لا مصروفاتٌ مكتوبة. تدخل المجاميعَ المعروضة أعلاه
+             * (`monthTotal` و`monthUnpaid` و`totalAmount` — قرارُ المالك 2026-12-07) عرضًا وحده، ولا
+             * تدخل الربح: ثمنُها في المخزون ويخرج تكلفةً للمباع مرّةً.
+             */
+            'supplierPurchases' => \App\Support\SaudPurchases::forExpenses($bid, $period),
         ] : []));
     }
 
@@ -423,6 +447,11 @@ class ExpenseController extends Controller
         $bid = $this->bid();
         $expense = Expense::where('business_id', $bid)->findOrFail($id);
 
+        // مصروفُ راتبٍ: نطاقُه نطاقُ المسيرة — لا يُعاد من هنا
+        if ($expense->isPayroll()) {
+            return back()->withErrors(['scope' => Expense::payrollRefusal()]);
+        }
+
         /*
          * وورقةُ البوتيك المقيَّدة يومَ صدورها نطاقُها من فروع مبيعاتها
          * (`Boutiques::branchScope`)، وقيدُها كُتب بفرعها. فتغييرُه هنا يُفرّق
@@ -490,6 +519,14 @@ class ExpenseController extends Controller
     public function markPaid(Request $request, $id)
     {
         $expense = Expense::where('business_id', $this->bid())->findOrFail($id);
+
+        /*
+         * والراتبُ يُسدَّد من شاشة صرف الرواتب وحدَها: هي التي تخصم الصندوق أو البنك وتقيّد الصرف
+         * وتوسم السطر. وسدادُه من هنا يُخرج المالَ مرّتين ولا يوسم سطرَ المسيرة.
+         */
+        if ($expense->isPayroll()) {
+            return back()->withErrors(['pay' => Expense::payrollRefusal(), 'method' => Expense::payrollRefusal()]);
+        }
 
         /*
          * وورقةُ البوتيك تُسدَّد بإذن السداد، لا بقراءة المصروفات.
@@ -606,6 +643,10 @@ class ExpenseController extends Controller
         try {
             [$why, $at] = DB::transaction(function () use ($bid, $id, $correction) {
                 $expense = Expense::where('business_id', $bid)->lockForUpdate()->findOrFail($id);
+
+                if ($expense->isPayroll()) {
+                    throw ValidationException::withMessages(['expense' => Expense::payrollRefusal()]);
+                }
 
                 // ومصروفُ ورقة البوتيك يُسأل عنه أوّلًا، قبل أن يُمسّ صندوقٌ أو قيد — انظر `Expense::booted`
                 if ($sheet = $expense->sheetItSettles()) {

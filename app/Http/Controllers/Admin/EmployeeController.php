@@ -228,6 +228,8 @@ class EmployeeController extends Controller
             'dashboard_money' => $dashboardMoney,
         ]);
         $this->syncBranches($employee, $data['branches'] ?? []);
+        // راتبُه المسجَّل يظهر مستحقًّا في مصروفات الشهر من لحظة إضافته
+        \App\Support\PayrollAccruals::syncEmployee($employee);
         Activity::log('created', 'أضاف موظفًا: '.$data['name']);
         $this->logInboxGrant($employee, null, $inbox);
         $this->logMoneyGrant($employee, null, $dashboardMoney);
@@ -944,6 +946,8 @@ class EmployeeController extends Controller
 
         $statusBefore = $employee->status;
         $employee->update($data);
+        // تغيّر الراتب أو الحالة أو التاريخان: يتبعها المتوقَّعُ الجاري وحدَه — المعتمدُ والماضي لا يُمسّان
+        \App\Support\PayrollAccruals::syncEmployee($employee->fresh());
         Activity::log('updated', 'عدّل بيانات الموظف: '.$employee->name, ['subject_id' => $employee->id]);
         $this->logInboxGrant($employee, $inboxBefore, $employee->whatsapp_inbox);
         $this->logMoneyGrant($employee, $moneyBefore, $employee->dashboard_money);
@@ -1273,6 +1277,7 @@ class EmployeeController extends Controller
 
         $employee->status = $employee->status === 'نشط' ? 'معطل' : 'نشط';
         $employee->save();
+        \App\Support\PayrollAccruals::syncEmployee($employee);
         $on = $employee->status === 'نشط';
         if (! $on) {
             // المعطَّلُ يُخرَج من كلّ أجهزته، و«تذكّرني» القديمةُ لا تُعيده بعد التفعيل

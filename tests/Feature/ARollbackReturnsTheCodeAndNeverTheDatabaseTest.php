@@ -412,4 +412,51 @@ class ARollbackReturnsTheCodeAndNeverTheDatabaseTest extends TestCase
         $this->assertStringContainsString('FinancialCorrections::guard($invoice, FinancialCorrection::CREDIT_NOTE)', $code);
         $this->assertStringContainsString('FinancialCorrections::guard($invoice, FinancialCorrection::INVOICE_CANCEL)', $code);
     }
+
+    /**
+     * ‏ومرآةُ الرواتب في المصاريف الشهريّة (#383) حمايةٌ كذلك — بسطرها الحقيقيّ في الملفّ الحقيقيّ.
+     *
+     * الكودُ القديم لا يعرف أعمدةَ `payroll_*`: فرجوعٌ يعبرها يقرأ صفوفَ الرواتب مصروفاتٍ عاديّةً
+     * غيرَ مدفوعة — تُعدّ مرّتين مع المسيرة، وتظهر لمن لا يقرأ الرواتب، وتُسدَّد أو تُحذف من شاشة
+     * المصاريف. فيُردّ الرجوعُ بتسمية الهجرة وحدها، ولا يُمسّ بشيءٍ في القاعدة، ويمضي بالاسمين.
+     */
+    public function test_the_payroll_mirror_is_a_protection_no_code_rollback_crosses_without_naming_it(): void
+    {
+        $name = '2026_12_20_090000_an_expense_can_mirror_a_payroll_accrual';
+        $file = (string) file_get_contents(base_path('deploy/rollback-barriers.txt'));
+        $this->assertMatchesRegularExpression('/^'.$name.' \S/m', $file);
+        $this->assertFileExists(base_path('database/migrations/'.$name.'.php'));
+
+        $this->repo = sys_get_temp_dir().'/abaad-rollback-383-'.bin2hex(random_bytes(4));
+        mkdir($this->repo.'/database/migrations', 0777, true);
+        mkdir($this->repo.'/deploy');
+        $this->git('init -q');
+        file_put_contents($this->repo.'/app.txt', "before\n");
+        file_put_contents($this->repo.'/database/migrations/2026_01_01_000000_a.php', "<?php\n");
+        $this->git('add -A && git -c user.name=t -c user.email=t@t commit -qm before');
+        $before = $this->git('rev-parse --short HEAD');
+        file_put_contents($this->repo.'/app.txt', "after\n");
+        file_put_contents($this->repo.'/database/migrations/'.$name.'.php', "<?php\n");
+        copy(base_path('deploy/rollback-barriers.txt'), $this->repo.'/deploy/rollback-barriers.txt');
+        $this->git('add -A && git -c user.name=t -c user.email=t@t commit -qm after');
+        $head = $this->git('rev-parse --short HEAD');
+
+        [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => $name.'.php'], $before);
+        $this->assertSame(1, $rc, $out);
+        $this->assertStringContainsString('حمايةً لا يُرجَع عنها بالكود وحده', $out);
+        $this->assertStringContainsString($name.' — مرآة الرواتب في المصاريف الشهرية', $out);
+        $this->assertStringNotContainsString('git reset --hard', $out);
+        // ولا يلمس القاعدة: الرجوعُ بالكود وحده، فلا هجرةَ تُرجَع ولا صفَّ يُحذف
+        $this->assertStringNotContainsString('migrate:rollback', $out);
+        $this->assertSame($head, $this->git('rev-parse --short HEAD'));
+
+        [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => $name.'.php', 'ALLOW_SECURITY_ROLLBACK' => '2026_12_07_090000_a_collection_is_written_once'], $before);
+        $this->assertSame(1, $rc, $out);
+
+        [$rc, $out] = $this->rollbackWith(['ALLOW_MIGRATIONS' => $name.'.php', 'ALLOW_SECURITY_ROLLBACK' => $name], $before);
+        $this->assertSame(0, $rc, $out);
+        $this->assertStringContainsString('git reset --hard '.$before, $out);
+        $this->assertStringNotContainsString('migrate:rollback', $out);
+        $this->assertSame($head, $this->git('rev-parse --short HEAD'));
+    }
 }

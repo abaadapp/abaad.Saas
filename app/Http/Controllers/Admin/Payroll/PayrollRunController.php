@@ -14,6 +14,7 @@ use App\Support\Activity;
 use App\Support\Demo;
 use App\Support\EndOfService;
 use App\Support\Ledger;
+use App\Support\PayrollAccruals;
 use App\Support\PayrollDraft;
 use App\Support\PayrollMoney;
 use App\Support\PayrollSwitches;
@@ -290,6 +291,9 @@ class PayrollRunController extends Controller
             return back()->with('toast', ['msg' => __('المسيرة اعتُمدت — لا تُعدَّل سطورها'), 'type' => 'warning']);
         }
 
+        // صفُّ مصروف راتبه يتبع السطر (المسودّة وحدها تُعدَّل)
+        PayrollAccruals::safely($bid, $line->run->period);
+
         return back()->with('toast', ['msg' => __('حُفظ السطر'), 'type' => 'success']);
     }
 
@@ -349,6 +353,8 @@ class PayrollRunController extends Controller
             $run->recalculate();
         });
 
+        PayrollAccruals::safely($bid, $run->period);
+
         return back()->with('toast', ['msg' => __('أُضيف السطر'), 'type' => 'success']);
     }
 
@@ -367,6 +373,7 @@ class PayrollRunController extends Controller
         $run = $line->run;
         $line->delete();
         $run->recalculate();
+        PayrollAccruals::safely($bid, $run->period);
 
         return back()->with('toast', ['msg' => __('حُذف السطر'), 'type' => 'warning']);
     }
@@ -634,6 +641,9 @@ class PayrollRunController extends Controller
             return back()->with('toast', ['msg' => __('المسيرة معتمدةٌ أصلًا'), 'type' => 'info']);
         }
 
+        // الاعتماد يثبّت أرقامَ الصفوف كما اعتُمدت (صافي السطر بعد حصّة الحماية الاجتماعية)
+        PayrollAccruals::safely($bid, $run->period);
+
         Activity::log('updated', 'اعتمد مسيرة '.$run->period->format('Y-m'), ['subject_id' => $run->id]);
 
         return back()->with('toast', ['msg' => __('اعتُمدت المسيرة وقُيّد المستحقّ'), 'type' => 'success']);
@@ -673,6 +683,8 @@ class PayrollRunController extends Controller
 
         Activity::log('deleted', 'حذف مسيرة '.$run->period->format('Y-m'), ['subject_id' => $run->id]);
         $run->delete();
+        // وبلا مسيرةٍ يعود صفُّ كلّ موظّفٍ متوقَّعًا من راتبه
+        PayrollAccruals::safely($bid, $run->period);
 
         return redirect()->route('admin.payroll.index')
             ->with('toast', ['msg' => __('حُذفت المسيرة'), 'type' => 'warning']);

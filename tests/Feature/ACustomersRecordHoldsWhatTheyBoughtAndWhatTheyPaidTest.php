@@ -306,6 +306,7 @@ class ACustomersRecordHoldsWhatTheyBoughtAndWhatTheyPaidTest extends TestCase
         $this->assertSame(['kind' => 'invoice', 'id' => $invoice->id, 'number' => $invoice->number, 'amount' => 100.0, 'date' => '2027-02-10'], $row['last_purchase']);
         $this->assertSame('غير مدفوع', $this->page($this->customer)['history'][0]['pay_state']);
 
+        // وحقولُ البطاقات (القسم 5 المعتمد) بقيمها الدقيقة: بيعةٌ حيّةٌ واحدة، متوسّطُها مئة، ومصدرُها فاتورة
         // دفعةٌ جزئيّة برابط — ثمّ الإشعارُ نفسُه مرّةً ثانية
         $first = $this->link($invoice, 40);
         $obj = $this->obj($first);
@@ -314,7 +315,7 @@ class ACustomersRecordHoldsWhatTheyBoughtAndWhatTheyPaidTest extends TestCase
 
         $page = $this->page($this->customer);
         $this->assertSame('مدفوع جزئيًا', $page['history'][0]['pay_state']);
-        $this->assertSame(['count' => 1, 'sales' => 100.0, 'collected' => 40.0, 'outstanding' => 60.0, 'cancelled' => 0], $page['historyTotals']);
+        $this->assertSame(['count' => 1, 'live_count' => 1, 'average' => 100.0, 'by_source' => ['pos' => ['count' => 0, 'sales' => 0.0], 'website' => ['count' => 0, 'sales' => 0.0], 'invoice' => ['count' => 1, 'sales' => 100.0], 'unknown' => ['count' => 0, 'sales' => 0.0]], 'sales' => 100.0, 'collected' => 40.0, 'outstanding' => 60.0, 'cancelled' => 0], $page['historyTotals']);
         $this->assertCount(1, $page['collections'], 'إشعارٌ مكرّرٌ كتب تحصيلًا ثانيًا');
         $this->assertSame(1, CustomerPayment::where('customer_id', $this->customer->id)->count());
         $this->assertSame('Paymob', $page['collections'][0]['method']);
@@ -327,7 +328,7 @@ class ACustomersRecordHoldsWhatTheyBoughtAndWhatTheyPaidTest extends TestCase
 
         $page = $this->page($this->customer);
         $this->assertSame('مدفوع', $page['history'][0]['pay_state']);
-        $this->assertSame(['count' => 1, 'sales' => 100.0, 'collected' => 100.0, 'outstanding' => 0.0, 'cancelled' => 0], $page['historyTotals']);
+        $this->assertSame(['count' => 1, 'live_count' => 1, 'average' => 100.0, 'by_source' => ['pos' => ['count' => 0, 'sales' => 0.0], 'website' => ['count' => 0, 'sales' => 0.0], 'invoice' => ['count' => 1, 'sales' => 100.0], 'unknown' => ['count' => 0, 'sales' => 0.0]], 'sales' => 100.0, 'collected' => 100.0, 'outstanding' => 0.0, 'cancelled' => 0], $page['historyTotals']);
         $this->assertSame(1, $page['customer']['orders']);
         $this->assertSame(100.0, $page['customer']['total_spent']);
         $this->assertCount(2, $page['collections']);

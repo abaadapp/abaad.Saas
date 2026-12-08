@@ -12,6 +12,8 @@ use App\Models\Business;
 use App\Models\Expense;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\Transaction;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -119,6 +121,82 @@ final class BoutiqueReturns
                 self::settle($note);
             }
         }
+    }
+
+    /* ═══════════ قطعٌ منفردةٌ لم تحملها ورقةٌ بعد ═══════════ */
+
+    /** بنودُ البوتيك المنفردة في الطلب التي لم تحملها ورقةٌ بعد */
+    public static function unsettledLines(Order $order): Collection
+    {
+        return OrderItem::where('order_id', $order->id)
+            ->whereNotNull('boutique_id')->whereNull('boutique_settlement_id')
+            ->orderBy('id')->get();
+    }
+
+    /**
+     * إلغاءُ طلبٍ فيه قطعُ بوتيكٍ منفردةٌ لم تحملها ورقة — حالُ القطعة وحدَه، والمالُ كما هو.
+     *
+     * الإلغاءُ ردّ كلَّ بندٍ إلى الرفّ (`OrderCorrection::moveStock`)، والطلبُ يخرج من
+     * الورقة القادمة لأنّه لم يعد مَبيعًا (`Order::scopeSold`) — فلا إشعارَ ولا قيد هنا.
+     * ويُرفع عن الرفّ ثانيةً ما عاد تالفًا أو لم يعد، بحركة «تعديل فاتورة» تسمّي حالَه —
+     * هي سجلُّه، ولا حسابَ جديدًا ولا قيدَ مخزون (`StockLedger::move` كمّيّةٌ وحدها).
+     *
+     * `$answers`: `[رقمُ البند => ['sellable' => n, 'damaged' => n, 'lost' => n]]` — بشكل جواب
+     * البنود التي حملتها ورقة (`onCancel`). **وما لم يُذكر سليم** — ويُخالف هذا عمدًا
+     * «لم يُستلم» هناك و«لم يُتحقَّق منه» في المكوّنات: لتلك صفٌّ يُستلم منه بعدُ (`receive`،
+     * `BoutiqueDues::returned`)، ولهذه لا صفّ؛ فرفعُها افتراضًا يُضيّع القطعةَ بلا باب رجوع.
+     * وهو أيضًا ما يفعله الإلغاءُ اليوم من الأبواب التي لا تسأل (لوحة التجهيز، حذف البيعة).
+     *
+     * يُنادى داخل معاملة الإلغاء بعد ردّ الرفوف — ورفوفُ هذه البنود مقفلةٌ قبل المتجر
+     * (`OrderCorrection::shelvesOf`).
+     *
+     * @param  array<int, array{sellable?: int, damaged?: int, lost?: int}>|null  $answers
+     */
+    public static function onCancelBeforeSheet(Order $order, ?array $answers): void
+    {
+        if (! $answers) {
+            return;
+        }
+
+        foreach (self::unsettledLines($order) as $item) {
+            $qty = (int) $item->quantity;
+            $damaged = (int) ($answers[$item->id]['damaged'] ?? 0);
+            $lost = (int) ($answers[$item->id]['lost'] ?? 0);
+            $sellable = array_key_exists('sellable', (array) ($answers[$item->id] ?? []))
+                ? (int) $answers[$item->id]['sellable'] : $qty - $damaged - $lost;
+
+            if ($sellable < 0 || $damaged < 0 || $lost < 0 || $sellable + $damaged + $lost > $qty) {
+                throw ValidationException::withMessages([
+                    'lines' => __('«:name»: السليمُ والتالفُ وما لم يعد أكثرُ من :qty قطعة في الطلب.', ['name' => $item->name, 'qty' => $qty]),
+                ]);
+            }
+
+            // وما بعد السليم والتالف وما لم يعد سليمٌ أيضًا — انظر أعلاه
+            if ($damaged + $lost === 0 || ! self::returnsItself($order, $item)) {
+                continue;
+            }
+
+            self::offShelf($order, (int) $item->product_id, $damaged, __('مرتجع بوتيك تالف'));
+            self::offShelf($order, (int) $item->product_id, $lost, __('مرتجع بوتيك لم يعد'));
+        }
+    }
+
+    /**
+     * هل ردّ الإلغاءُ الصنفَ نفسَه إلى الرفّ؟ — صنفٌ بوصفةٍ تعود مكوّناته لا هو (`moveStock`)،
+     * فلا يُرفع عنه ما لم يُردّ إليه.
+     */
+    private static function returnsItself(Order $order, OrderItem $item): bool
+    {
+        if (! $item->product_id || $item->isCustom()) {
+            return false;
+        }
+        $product = Product::where('business_id', $order->business_id)->find($item->product_id);
+        if (! $product) {
+            return false;
+        }
+        $variant = $item->variant_id ? ProductVariant::withTrashed()->find($item->variant_id) : null;
+
+        return Recipe::forLine($product, $variant)->isEmpty();
     }
 
     /**

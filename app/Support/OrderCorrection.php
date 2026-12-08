@@ -1870,6 +1870,8 @@ class OrderCorrection
      *
      * و`$boutiqueLines` مثلُه لبنود البوتيك المنفردة التي حملتها ورقة:
      * `[رقمُ البند => ['sellable' => n, 'damaged' => n]]` — انظر `BoutiqueReturns::onCancel`.
+     * ومثلُه لبنود البوتيك المنفردة التي لم تحملها ورقةٌ بعد — `sellable` و`damaged` و`lost`،
+     * وما لم يُذكر منها سليمٌ يبقى على الرفّ. انظر `BoutiqueReturns::onCancelBeforeSheet`.
      */
     public static function cancel(Order $order, ?string $reason = null, bool|array|null $boutiqueReturned = null, ?array $boutiqueLines = null): void
     {
@@ -1999,6 +2001,9 @@ class OrderCorrection
              * الملغى باقيةٌ بلا إشعار. وما لم يُقَل حالُه من القطع ينتظر استلامه.
              */
             BoutiqueReturns::onCancel($fresh, $boutiqueLines, $reason ?: __('إلغاء الطلب'), (int) $edit->id);
+
+            // وقطعُ البوتيك المنفردةُ التي لم تحملها ورقة: السليمُ يبقى على الرفّ، والتالفُ وما لم يعد يُرفع عنه — والمالُ كما هو
+            BoutiqueReturns::onCancelBeforeSheet($fresh, $boutiqueLines);
         });
     }
 

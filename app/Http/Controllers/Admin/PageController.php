@@ -265,13 +265,13 @@ class PageController extends Controller
      * بنودُ البوتيك التي حملتها ورقةٌ في طلب — يُسأل عن حالها عند الإلغاء —
      * وإشعاراتُ مرتجعٍ تنتظر استلامَ قطعها بعده. انظر `BoutiqueReturns`.
      *
-     * @return array{lines: list<array<string, mixed>>, awaiting: list<array<string, mixed>>}
+     * @return array{lines: list<array<string, mixed>>, unsettled: list<array<string, mixed>>, awaiting: list<array<string, mixed>>}
      */
     private function boutiqueReturns(string $number): array
     {
         $order = \App\Models\Order::where('business_id', Demo::bid())->where('number', $number)->first();
         if (! $order) {
-            return ['lines' => [], 'awaiting' => []];
+            return ['lines' => [], 'unsettled' => [], 'awaiting' => []];
         }
 
         $sheets = \App\Models\BoutiqueSettlement::where('business_id', $order->business_id)
@@ -281,6 +281,10 @@ class PageController extends Controller
         return [
             'lines' => $order->status === Order::CANCELLED ? [] : \App\Support\BoutiqueReturns::settledLines($order)
                 ->map(fn ($i) => ['id' => $i->id, 'name' => $i->name, 'quantity' => (int) $i->quantity, 'sheet' => $sheets[$i->boutique_settlement_id] ?? null])
+                ->values()->all(),
+            // والمنفردةُ التي لم تحملها ورقةٌ بعد: سليمةٌ إلى الرفّ أو تالفةٌ أو لم تعد (`BoutiqueReturns::onCancelBeforeSheet`)
+            'unsettled' => $order->status === Order::CANCELLED ? [] : \App\Support\BoutiqueReturns::unsettledLines($order)
+                ->map(fn ($i) => ['id' => $i->id, 'name' => $i->name, 'quantity' => (int) $i->quantity])
                 ->values()->all(),
             'awaiting' => \App\Models\BoutiqueReturn::where('business_id', $order->business_id)->where('order_id', $order->id)
                 ->where('status', \App\Models\BoutiqueReturn::AWAITING)->orderBy('id')->get()

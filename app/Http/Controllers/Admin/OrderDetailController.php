@@ -468,14 +468,17 @@ class OrderDetailController extends Controller
 
         $data = $request->validate([
             'status' => ['required', 'string', Rule::in(OrderStatus::ALL)],
-            // حالُ كلّ قطعة بوتيك عند الإلغاء: [رقمُ الصفّ => عادت، لم تعد] — والباقي لم يُتحقَّق منه
+            // حالُ كلّ قطعة بوتيك عند الإلغاء: [رقمُ الصفّ => عادت، تالفة، لم تعد] — والباقي لم يُتحقَّق منه
             'pieces' => ['nullable', 'array'],
             'pieces.*.returned' => ['nullable', 'integer', 'min:0', 'max:1000'],
             'pieces.*.lost' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'pieces.*.damaged' => ['nullable', 'integer', 'min:0', 'max:1000'],
             // وبنودُ البوتيك التي حملتها ورقة: [رقمُ البند => سليم، تالف] — والباقي لم يُستلم (`BoutiqueReturns::onCancel`)
+            // والمنفردةُ التي لم تحملها ورقة: [رقمُ البند => سليم، تالف، لم تعد] — والباقي سليم (`BoutiqueReturns::onCancelBeforeSheet`)
             'lines' => ['nullable', 'array'],
             'lines.*.sellable' => ['nullable', 'integer', 'min:0', 'max:1000'],
             'lines.*.damaged' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'lines.*.lost' => ['nullable', 'integer', 'min:0', 'max:1000'],
         ]);
 
         /*

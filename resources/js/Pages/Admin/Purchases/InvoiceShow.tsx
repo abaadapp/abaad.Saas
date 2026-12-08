@@ -3,6 +3,7 @@ import { router, useForm, usePage } from '@inertiajs/react';
 import { Check, FileText, Paperclip, Wallet, X } from 'lucide-react';
 
 import AdminLayout from '@/Layouts/AdminLayout';
+import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import BackLink from '@/Components/BackLink';
 import DocumentMeta from '@/Components/DocumentMeta';
 import DocumentPanel, { DocumentAside } from '@/Components/DocumentPanel';
@@ -84,7 +85,7 @@ const APPROVED = 'معتمد';
  * يُفتح من الترويسة كما رُفع.
  */
 export default function SupplierInvoiceShow() {
-    const { invoice, payments, order, paper, can, today, context } = usePage<PageProps<Props>>().props;
+    const { invoice, payments, order, paper, can, today, context, auth } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
 
@@ -426,9 +427,14 @@ export default function SupplierInvoiceShow() {
                         className="space-y-3 px-5 pb-2"
                         onSubmit={(e) => {
                             e.preventDefault();
+                            // مفتاحُ المحاولة يُرسل خفيًّا ويبقى حتّى يُرى النجاح — فالإعادةُ لا تُكتب مرّتين
+                            const scope = attemptScope(auth?.user?.businessId, auth?.user?.id, `supplier-pay:${invoice.id}`);
+                            const requestKey = attemptKey(scope, { ...pay.data });
+                            pay.transform((d) => ({ ...d, request_key: requestKey }));
                             pay.post(route('admin.purchases.invoices.pay', invoice.id), {
                                 preserveScroll: true,
                                 onSuccess: () => {
+                                    attemptDone(scope);
                                     pay.reset();
                                     setPaying(false);
                                 },

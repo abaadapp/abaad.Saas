@@ -24,7 +24,7 @@ use Illuminate\Support\Facades\Cache;
  * وإلّا صارت نبضةُ جهاز نقطة البيع كلَّ ثوانٍ إعادةَ حسابٍ لكلّ تبويب.
  *
  * وما لا يُعرف متجرُه (طلبُ الموقع من زائر، ردُّ بوّابة الدفع، مهمّةٌ في الطابور)
- * يحرّك الختمَ العامّ، فتتحدّث كلُّ المتاجر مرّة — أسلمُ من أن يُنسى بيعُ موقعٍ.
+ * يحرّك الختمَ العامّ إن مسّ بيعًا أو مالًا أو مخزونًا (`GLOBAL_LOUD`)، فتتحدّث كلُّ المتاجر مرّة — أسلمُ من أن يُنسى بيعُ موقعٍ.
  *
  * ═══ ولا أثرَ على الطلب نفسه ═══
  *
@@ -50,6 +50,24 @@ final class LiveStamp
         'instagram_events',
     ];
 
+    /**
+     * وما لا يُعرف متجرُه (زائرُ المتجر الإلكترونيّ، ردُّ بوّابة الدفع، مهمّةُ الطابور، أمرُ
+     * الجدولة) يحرّك الختمَ العامّ — فيتحدّث كلُّ تبويبٍ لكلّ تاجر. فلا يحرّكه إلّا ما يمسّ
+     * رقمًا في بطاقة: البيعُ والتحصيلُ والقيدُ والمصروفُ والراتبُ والمخزون. وأوامرُ الجدولة
+     * الدوريّة (حملاتُ واتساب كلَّ دقيقة، تحسينُ الصور، مزامنةُ القوالب) وكتاباتُ الزائر
+     * العابرة لا تحرّكه — وإلّا صار الختمُ لا يُصفّي شيئًا.
+     */
+    public const GLOBAL_LOUD = [
+        'orders', 'order_items', 'order_edits', 'order_line_removals', 'store_payment_intents',
+        'customer_invoices', 'customer_invoice_items', 'customer_invoice_orders',
+        'customer_payments', 'customer_payment_allocations', 'customer_payment_links',
+        'customer_credit_notes', 'customer_debit_notes', 'customers', 'point_transactions', 'coupon_redemptions',
+        'transactions', 'journal_entries', 'journal_lines',
+        'expenses', 'expense_prepaid_releases', 'payroll_runs', 'payroll_lines', 'payroll_payments',
+        'branch_stocks', 'inventory_movements', 'stock_adjustments',
+        'supplier_invoices', 'purchase_orders', 'boutique_settlements', 'boutique_invoice_lines', 'paymob_settlements',
+    ];
+
     private const PREFIX = 'live-stamp:';
 
     /** @var array<int, true> متاجرُ كتبت في هذا الطلب — `0` لما لا يُعرف متجرُه */
@@ -69,8 +87,13 @@ final class LiveStamp
             return;
         }
 
+        $bid = self::businessId();
+        if ($bid === 0 && ! in_array($table, self::GLOBAL_LOUD, true)) {
+            return;
+        }
+
         // ويُكتب الختمُ عند انتهاء الطلب أو الأمر (`terminating`) أو المهمّة (`Queue::after`) — انظر `AppServiceProvider`
-        self::$dirty[self::businessId()] = true;
+        self::$dirty[$bid] = true;
     }
 
     /** اسمُ الجدول المكتوب فيه — أو `null` لقراءة */

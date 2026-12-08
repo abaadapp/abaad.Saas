@@ -8,6 +8,7 @@ use App\Models\Currency;
 use App\Models\User;
 use App\Support\Ledger;
 use App\Support\LiveStamp;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -84,6 +85,32 @@ class EveryOpenScreenLearnsOfAChangeFromItsOwnShopsStampTest extends TestCase
         }
         foreach (['orders', 'customer_invoices', 'customer_payments', 'expenses', 'transactions', 'journal_entries', 'payroll_runs', 'stock_adjustments', 'supplier_invoices'] as $loud) {
             $this->assertNotContains($loud, LiveStamp::QUIET, $loud.' تؤثّر في البطاقات');
+        }
+    }
+
+    /**
+     * ما لا يُعرف متجرُه (زائرٌ، بوّابةُ دفع، طابور، جدولة) يحرّك الختمَ العامّ — فيتحدّث كلُّ تاجر.
+     * فلا يحرّكه إلّا بيعٌ أو مالٌ أو مخزون؛ وأمرُ حملات واتساب كلَّ دقيقة وتحسينُ الصور لا.
+     */
+    public function test_an_unknown_shops_write_moves_every_tab_only_for_a_sale_or_money(): void
+    {
+        $this->assertTrue(auth()->guest());
+        $global = fn () => explode('.', LiveStamp::current(999))[1];
+        $write = function (string $sql) {
+            LiveStamp::observe(new QueryExecuted($sql, [], 1.0, DB::connection()));
+            LiveStamp::flush();
+        };
+
+        $before = $global();
+        foreach (['update "whatsapp_campaigns" set "status" = ?', 'update "products" set "image" = ?', 'update "product_images" set "path" = ?', 'insert into "activity_logs" ("a") values (?)', 'update "store_sites" set "a" = ?'] as $quiet) {
+            $write($quiet);
+            $this->assertSame($before, $global(), 'كتابةٌ دوريّةٌ بلا متجر حرّكت كلَّ التبويبات: '.$quiet);
+        }
+
+        foreach (['insert into "orders" ("total") values (?)', 'update "store_payment_intents" set "status" = ?', 'insert into "journal_entries" ("a") values (?)'] as $loud) {
+            $write($loud);
+            $this->assertNotSame($before, $now = $global(), 'بيعٌ أو قيدٌ بلا متجر لم يصل التبويبات: '.$loud);
+            $before = $now;
         }
     }
 

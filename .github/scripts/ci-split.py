@@ -101,7 +101,9 @@ def verify(parts, whole, label):
         sys.exit(1)
 
 
-GRAIN = 12.0  # seconds of estimated work per queue entry (one artisan call each)
+GRAIN_MIN = 14.0   # est. seconds of work in the smallest queue entry (the tail of the queue)
+GRAIN_MAX = 60.0  # ...and in the largest. Each entry is one artisan call, and every call pays a fixed
+                   # start-up (migrations on a fresh database), so big entries first, small ones at the end.
 
 
 def kind_of(item, late):
@@ -114,7 +116,7 @@ def kind_of(item, late):
     return 1, 'plain'
 
 
-def make_grains(items, iw):
+def make_grains(items, iw, workers=4):
     """Queue entries in run order: method chunks, plain files, late files, DatabaseTruncation files.
     Workers claim them in this order, so a worker only meets a trunc entry after every plain one is taken
     (the order each worker used to have). Heavy first inside a kind; small files are packed up to GRAIN."""
@@ -126,11 +128,14 @@ def make_grains(items, iw):
     out = []
     for k in (0, 1, 2, 3):
         cur, w = [], 0.0
-        for it in sorted(by[k], key=lambda x: (-iw[x], x)):
+        order = sorted(by[k], key=lambda x: (-iw[x], x))
+        left = sum(iw[x] for x in order)
+        for it in order:
             if k == 0 or k == 2:  # one call each: a chunk has its own --filter; the late file must come alone
                 out.append([it]); continue
-            cur.append(it); w += iw[it]
-            if w >= GRAIN:
+            target = min(GRAIN_MAX, max(GRAIN_MIN, left / (2 * workers)))  # guided self-scheduling
+            cur.append(it); w += iw[it]; left -= iw[it]
+            if w >= target:
                 out.append(cur); cur, w = [], 0.0
         if cur:
             out.append(cur)
@@ -150,7 +155,7 @@ def main(a):
     shard, workers, outdir = int(a[3]), int(a[4]), a[5]
     os.makedirs(outdir, exist_ok=True)
     mine = sh[shard]
-    grains = make_grains(mine, iw)
+    grains = make_grains(mine, iw, workers)
     verify([g for g in grains], mine, f"{engine} shard {shard} grains")
     gd = f"{outdir}/grains"
     os.makedirs(gd, exist_ok=True)

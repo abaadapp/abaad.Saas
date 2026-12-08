@@ -25,7 +25,7 @@ class TheInvoiceStockMigrationOnlyAddsTest extends TestCase
 
     private function migration(): object
     {
-        return require database_path('migrations/2026_12_27_090000_an_invoice_takes_its_goods_off_the_shelf_once.php');
+        return require database_path('migrations/2027_01_04_090000_an_invoice_takes_its_goods_off_the_shelf_once.php');
     }
 
     private function movement(array $extra = []): InventoryMovement
@@ -98,7 +98,7 @@ class TheInvoiceStockMigrationOnlyAddsTest extends TestCase
      */
     public function test_a_code_rollback_past_the_invoice_stock_migration_is_barred(): void
     {
-        $migration = '2026_12_27_090000_an_invoice_takes_its_goods_off_the_shelf_once';
+        $migration = '2027_01_04_090000_an_invoice_takes_its_goods_off_the_shelf_once';
         $this->assertMatchesRegularExpression('/^'.$migration.' \S.*#323/m', (string) file_get_contents(base_path('deploy/rollback-barriers.txt')));
         $this->assertFileExists(base_path('database/migrations/'.$migration.'.php'));
         $this->assertTrue(Schema::hasColumn('inventory_movements', 'source_type'));

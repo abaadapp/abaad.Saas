@@ -12815,5 +12815,7 @@
     "مجاميع الفترة كما في الشاشة": "Period totals as on screen",
     "رواتب الموظفين في الصفوف (مستحقة ومدفوعة)": "Employee salaries in the rows (due and paid)",
     "حدّث الصفحة ثم أعد تسجيل السداد.": "Refresh the page, then record the payment again.",
-    "السداد يحتاج صلاحية سداد السندات — اعتمد السند بلا سداد أو اطلبه ممن يملكها.": "Paying needs the supplier-invoice payment permission — approve the invoice without paying, or ask someone who has it."
+    "السداد يحتاج صلاحية سداد السندات — اعتمد السند بلا سداد أو اطلبه ممن يملكها.": "Paying needs the supplier-invoice payment permission — approve the invoice without paying, or ask someone who has it.",
+    "قطعُ البوتيك التي لم تُرجَع بهذا الإشعار يبقى ثمنها (:kept) على الفاتورة: لا يُرجَع أكثرُ من :room.": "The boutique pieces not returned on this note keep their price (:kept) on the invoice: no more than :room can be returned.",
+    "هذا النموذج أصدر إشعارًا بطلبٍ آخر — حدّث الصفحة ثم أعد إصدار الإشعار.": "This form already issued a note for a different request — refresh the page and issue the note again."
 }

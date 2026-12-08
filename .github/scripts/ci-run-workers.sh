@@ -72,6 +72,7 @@ for i in "${!pids[@]}"; do
     grep -E '^\[call|::error' "$out/w$k.log"
     tail -n 300 "$out/w$k.log"
   else
+    grep -E '^\[call .*(took|files=)' "$out/w$k.log"
     tail -n 6 "$out/w$k.log"
   fi
   echo "::endgroup::"

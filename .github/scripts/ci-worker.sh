@@ -19,7 +19,9 @@ run() {  # run <filter-or-empty> files...
   echo "[call $n] files=${#args[@]} filter='${filter}' expected=$expected"
   # a catch-all chunk with nothing to catch: PHPUnit would exit non-zero on "no tests"
   if [ "$expected" = 0 ] && [ -n "$filter" ]; then echo "[call $n] matches no test: skipped"; return; fi
+  local t0=$SECONDS
   php artisan test --no-ansi --log-junit="${prefix}-$n.xml" ${fa[@]+"${fa[@]}"} "${args[@]}" || { echo "::error::call $n exited non-zero"; rc=1; }
+  echo "[call $n] took $((SECONDS - t0))s (listing+run incl.)"
   local got
   got=$(python3 -c "import sys,xml.etree.ElementTree as E;r=E.parse(sys.argv[1]).getroot();s=r if r.tag=='testsuite' else r.find('testsuite');print(s.get('tests'))" "${prefix}-$n.xml" 2>/dev/null || echo missing)
   if [ "$got" != "$expected" ]; then

@@ -492,7 +492,8 @@ class OrderDetailController extends Controller
     public function cancelQuestion(string $number)
     {
         abort_unless(auth()->user()?->may(Permissions::PREPARATION_CANCEL), 403);
-        $order = Order::where('business_id', $this->bid())->where('is_held', false)->where('number', $number)->firstOrFail();
+        // بنطاق شاشة الطلب نفسِه — فرعُ المستخدم الحاليّ (`find`)
+        $order = $this->find($number);
 
         return response()->json(BoutiqueReturns::cancelQuestion($order, auth()->user()));
     }

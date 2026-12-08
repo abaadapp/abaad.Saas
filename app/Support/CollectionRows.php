@@ -6,6 +6,7 @@ use App\Models\Customer;
 use App\Models\CustomerPayment;
 use App\Models\JournalEntry;
 use App\Models\Transaction;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -134,7 +135,21 @@ final class CollectionRows
 
         $method = (string) $payment->method;
 
-        $row = Transaction::create([
+        /*
+         * والإدراجُ في نقطة حفظٍ داخل المعاملة: عمليّتان تكتبان صفَّ التحصيل نفسَه معًا (صرفُ شيكٍ مع
+         * أمر الاستدراك) — الفهرسُ الفريد (`customer_payment_id`) يردّ الثانية، فتعود بصفّ الأولى ولا
+         * تُسقط معاملتَها كلَّها (على PostgreSQL خطأٌ واحد يُبطل المعاملةَ بلا نقطة حفظ).
+         */
+        try {
+            return DB::transaction(fn () => self::insert($payment, $amount, $description, $method, $when, $entry));
+        } catch (UniqueConstraintViolationException) {
+            return Transaction::withTrashed()->where('customer_payment_id', $payment->id)->first();
+        }
+    }
+
+    private static function insert(CustomerPayment $payment, float $amount, string $description, string $method, Carbon $when, ?JournalEntry $entry): Transaction
+    {
+        return Transaction::create([
             'business_id' => $payment->business_id,
             'customer_payment_id' => $payment->id,
             'reference' => $payment->number,
@@ -151,7 +166,5 @@ final class CollectionRows
             'occurred_at' => $when,
             'journal_entry_id' => $entry?->id,
         ]);
-
-        return $row;
     }
 }

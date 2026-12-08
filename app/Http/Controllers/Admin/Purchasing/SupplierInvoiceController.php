@@ -577,27 +577,18 @@ class SupplierInvoiceController extends Controller
 
             /*
              * ومنعُ التكرار: النموذجُ يحمل رمزَ محاولته (`collection-attempt`) — ضغطتان أو إعادةُ
-             * إرسالٍ بعد ردٍّ ضاع تحملان الرمزَ نفسَه، فيُقيَّد السدادُ مرّةً. يُحجز الرمزُ قبل القيد
-             * حجزًا ذرّيًّا (`Cache::add`)، ويُفكّ إن فشل القيد فيُعاد بالرمز نفسه.
+             * إرسالٍ بعد ردٍّ ضاع تحملان الرمزَ نفسَه. يُسأل عنه في القاعدة تحت قفل المتجر والسند
+             * (`SaudPurchases::pay`) لا في الكاش: فيُقيَّد السدادُ مرّةً ولو مُسح الكاش أو انقضى يومه.
              */
-            $key = filled($extra['request_key'] ?? null)
-                ? 'saud-supplier-pay:'.$bid.':'.$invoice->id.':'.hash('sha256', (string) $extra['request_key'])
-                : null;
-            if ($key !== null && ! \Illuminate\Support\Facades\Cache::add($key, true, now()->addDay())) {
-                return back()->with('toast', ['msg' => __('هذا السداد سُجّل من قبل — لم يُقيَّد ثانيةً.'), 'type' => 'info']);
+            try {
+                $entry = SaudPurchases::pay($invoice, $amount, Carbon::parse($data['paid_at']), $data['from'],
+                    $extra['bank_account_id'] ?? null, auth()->user(), $extra['request_key'] ?? null, $replayed);
+            } catch (RuntimeException $e) {
+                return back()->withErrors(['amount' => $e->getMessage()]);
             }
 
-            try {
-                SaudPurchases::pay($invoice, $amount, Carbon::parse($data['paid_at']), $data['from'],
-                    $extra['bank_account_id'] ?? null, auth()->user());
-            } catch (\Throwable $e) {
-                if ($key !== null) {
-                    \Illuminate\Support\Facades\Cache::forget($key);
-                }
-                if ($e instanceof RuntimeException) {
-                    return back()->withErrors(['amount' => $e->getMessage()]);
-                }
-                throw $e;
+            if ($replayed) {
+                return back()->with('toast', ['msg' => __('هذا السداد سُجّل من قبل — لم يُقيَّد ثانيةً.'), 'type' => 'info']);
             }
 
             return back()->with('toast', ['msg' => __('سُجّل السداد'), 'type' => 'success']);
@@ -695,7 +686,7 @@ class SupplierInvoiceController extends Controller
     /**
      * ما يُطلب عند الاعتماد في متجر سعود: أيُسدَّد الآن، ومن أين، وبكم.
      *
-     * @return array{now: bool, from: string, bank_account_id: ?int, amount: ?string}
+     * @return array{now: bool, from: string, bank_account_id: ?int, amount: ?string, request_key: ?string}
      */
     private function saudPayAtApproval(Request $request): array
     {
@@ -704,6 +695,7 @@ class SupplierInvoiceController extends Controller
             'pay_from' => ['nullable', Rule::in(['cash', 'bank'])],
             'bank_account_id' => ['nullable', 'integer'],
             'pay_amount' => ['nullable', 'numeric', 'min:0.001'],
+            'request_key' => ['nullable', 'string', 'max:64'],
         ]);
 
         return [
@@ -711,6 +703,7 @@ class SupplierInvoiceController extends Controller
             'from' => $data['pay_from'] ?? 'bank',
             'bank_account_id' => isset($data['bank_account_id']) ? (int) $data['bank_account_id'] : null,
             'amount' => isset($data['pay_amount']) ? (string) $data['pay_amount'] : null,
+            'request_key' => $data['request_key'] ?? null,
         ];
     }
 

@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\BankAccount;
+use App\Models\Business;
 use App\Models\JournalEntry;
 use App\Models\SupplierInvoice;
 use App\Models\Transaction;
@@ -132,7 +133,10 @@ final class SaudPurchases
             $bank = self::bankAccount($bid, $given);
         }
 
-        return DB::transaction(function () use ($invoice, $by, $overrideReason, $bank, $now, $from, $pay) {
+        return DB::transaction(function () use ($bid, $invoice, $by, $overrideReason, $bank, $now, $from, $pay) {
+            // المتجرُ قبل السند — ترتيبُ الأقفال الواحد (متجر ← مستند) كما في `Ledger::post`
+            Business::whereKey($bid)->lockForUpdate()->firstOrFail();
+
             $approved = SupplierInvoices::approve($invoice, $by, $overrideReason);
 
             if ($bank) {
@@ -144,7 +148,7 @@ final class SaudPurchases
                     ? round((float) $pay['amount'], 3)
                     : $approved->outstanding();
 
-                self::pay($approved, $amount, now(), $from, $bank?->id, $by);
+                self::pay($approved, $amount, now(), $from, $bank?->id, $by, $pay['request_key'] ?? null);
             }
 
             return $approved->fresh();
@@ -160,7 +164,7 @@ final class SaudPurchases
      *
      * @throws RuntimeException
      */
-    public static function pay(SupplierInvoice $invoice, float $amount, Carbon $paidAt, string $from, int|string|null $bankAccountId, ?User $by): JournalEntry
+    public static function pay(SupplierInvoice $invoice, float $amount, Carbon $paidAt, string $from, int|string|null $bankAccountId, ?User $by, ?string $requestKey = null, ?bool &$replayed = null): JournalEntry
     {
         $bid = (int) $invoice->business_id;
 
@@ -173,9 +177,38 @@ final class SaudPurchases
             throw new RuntimeException(__('مبلغ السداد يجب أن يكون أكبر من صفر'));
         }
 
-        return DB::transaction(function () use ($bid, $invoice, $amount, $paidAt, $from, $bankAccountId, $by) {
+        $held = self::heldKey($requestKey);
+        $replayed = false;
+
+        return DB::transaction(function () use ($bid, $invoice, $amount, $paidAt, $from, $bankAccountId, $by, $held, &$replayed) {
+            /*
+             * المتجرُ أوّلًا ثمّ السند — ترتيبُ الأقفال الواحد (`Ledger::post` يطلب المتجر). وكان السندُ
+             * يُقفل أوّلًا: فسدادٌ وكاتبٌ يمسك المتجرَ ثمّ السندَ يتقاطعان (deadlock على PostgreSQL).
+             */
+            Business::whereKey($bid)->lockForUpdate()->firstOrFail();
             $locked = SupplierInvoice::where('business_id', $bid)->with('supplier')
                 ->lockForUpdate()->findOrFail($invoice->id);
+
+            /*
+             * والمحاولةُ نفسُها (رمزُ نافذة السداد) تُكتب مرّة — يُسأل عنها في القاعدة تحت القفل نفسِه،
+             * لا في الكاش: فطلبان بالرمز نفسِه يصطفّان، ويجد الثاني صفَّ الأوّل فيُجاب بقيده ولا يُكتب
+             * شيء. والرمزُ نفسُه بمبلغٍ آخر أو على سندٍ آخر يُردّ.
+             */
+            if ($held !== null) {
+                $done = Transaction::where('business_id', $bid)->where('kind', Transaction::SUPPLIER_PAYMENT)
+                    ->where('client_uuid', $held)->first(['id', 'amount', 'journal_entry_id']);
+                if ($done !== null) {
+                    $prior = JournalEntry::where('business_id', $bid)->whereKey($done->journal_entry_id)->first();
+                    if ($prior === null || (int) $prior->sourceable_id !== (int) $locked->id
+                        || abs((float) $done->amount - $amount) > 0.0005) {
+                        throw new RuntimeException(__('حدّث الصفحة ثم أعد تسجيل السداد.'));
+                    }
+
+                    $replayed = true;
+
+                    return $prior;
+                }
+            }
 
             if ($locked->approval_status !== SupplierInvoices::APPROVED) {
                 throw new RuntimeException(__('لا يُسدَّد سندٌ لم يُعتمد — اعتمده أوّلًا.'));
@@ -237,6 +270,7 @@ final class SaudPurchases
                     'tax_amount' => 0,
                     'employee_name' => $by?->name,
                     'occurred_at' => $at,
+                    'client_uuid' => $held,
                 ],
             );
 
@@ -266,6 +300,8 @@ final class SaudPurchases
         }
 
         return DB::transaction(function () use ($bid, $invoice, $entryId, $reason, $by) {
+            // المتجرُ قبل السند — كما في `pay`
+            Business::whereKey($bid)->lockForUpdate()->firstOrFail();
             $locked = SupplierInvoice::where('business_id', $bid)->lockForUpdate()->findOrFail($invoice->id);
 
             $entry = JournalEntry::where('business_id', $bid)
@@ -296,6 +332,16 @@ final class SaudPurchases
 
             return $reversal;
         });
+    }
+
+    /**
+     * رمزُ المحاولة كما يُحفظ في صفّ الحركة (`client_uuid`) — مبصومًا لا نصًّا، ومعلَّمًا بصنفه.
+     */
+    public static function heldKey(?string $requestKey): ?string
+    {
+        $requestKey = trim((string) $requestKey);
+
+        return $requestKey === '' ? null : 'sp:'.substr(hash('sha256', $requestKey), 0, 61);
     }
 
     /**

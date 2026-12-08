@@ -441,10 +441,18 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
         $this->post(route('admin.purchases.invoices.approve', $invoice->id), ['pay_now' => 0, 'bank_account_id' => $this->second->id])->assertSessionHasNoErrors();
 
         $once = ['amount' => 100, 'paid_at' => now()->toDateString(), 'from' => 'bank', 'request_key' => 'attempt-1'];
-        $this->post(route('admin.purchases.invoices.pay', $invoice->id), $once)->assertSessionHasNoErrors();
-        $this->post(route('admin.purchases.invoices.pay', $invoice->id), $once)->assertSessionHasNoErrors();
+        // الأوّلُ يُقال له «سُجّل»، والمعادُ «سُجّل من قبل» — والرمزُ محفوظٌ في القاعدة لا في الكاش
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), $once)->assertSessionHasNoErrors()
+            ->assertSessionHas('toast', fn ($t) => $t['msg'] === 'سُجّل السداد');
+        \Illuminate\Support\Facades\Cache::flush();
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), $once)->assertSessionHasNoErrors()
+            ->assertSessionHas('toast', fn ($t) => str_contains($t['msg'], 'سُجّل من قبل'));
         $this->assertSame(1, $this->paymentEntries($invoice)->count(), 'الرمزُ نفسُه قُيّد مرّتين');
         $this->assertSame(900.0, $this->balance($this->second));
+
+        // والرمزُ نفسُه بمبلغٍ آخر طلبٌ آخر: يُردّ ولا يُكتب شيء
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['amount' => 40] + $once)->assertSessionHasErrors('amount');
+        $this->assertSame(1, $this->paymentEntries($invoice)->count());
 
         $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => 'attempt-2'] + $once)->assertSessionHasNoErrors();
         $this->assertSame(2, $this->paymentEntries($invoice)->count(), 'سدادٌ جديدٌ برمزٍ جديد');

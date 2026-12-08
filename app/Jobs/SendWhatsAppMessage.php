@@ -217,7 +217,8 @@ class SendWhatsAppMessage implements ShouldQueue
          * يمسّ ما يُرسَل: المتغيّراتُ تُقرأ ولا تُغيَّر. و`null` إن لم تُعرف
          * الصيغة — لا نصَّ مخترَعًا. ويُحفظ مع ما يليه من حفظٍ في كلّ مخرج.
          */
-        $message->body_snapshot = WhatsAppTemplates::snapshot(
+        // وإرسالُ الفاتورة اليدويّ لا يحفظ نصَّه: فيه رابطُها الآمن، ورابطٌ حاملُه يفتح الفاتورة لا يُترك في سجلّ الرسائل
+        $message->body_snapshot = $message->event_type === WhatsAppEvent::INVOICE_SEND ? null : WhatsAppTemplates::snapshot(
             $message->source_mode === WhatsAppMode::BUSINESS_OWN ? WhatsAppMode::OWNER_BUSINESS : WhatsAppMode::OWNER_PLATFORM,
             $message->source_mode === WhatsAppMode::BUSINESS_OWN ? (int) $business->id : null,
             $message->template_name,

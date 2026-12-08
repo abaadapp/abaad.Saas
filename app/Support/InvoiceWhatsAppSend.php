@@ -88,14 +88,19 @@ final class InvoiceWhatsAppSend
         return __(self::REASONS[$code] ?? WhatsAppStatus::reason($code) ?? 'الإرسال التلقائيّ غير متاح الآن.');
     }
 
-    /** رسالةٌ لهذه الفاتورة أُدرجت أو خرجت في النافذة — لا تُكرَّر */
+    /**
+     * رسالةٌ لهذه الفاتورة لا تُكرَّر: مُدرَجةٌ لم تخرج (مهما طال انتظارُها — العاملُ قد يتأخّر)،
+     * أو خرجت في النافذة. فالمُدرَجةُ العالقةُ تُخرجها الوظيفةُ يومًا، ورسالةٌ ثانيةٌ تُدرَج فوقها
+     * تصير فاتورتين للزبون.
+     */
     public static function recent(CustomerInvoice $invoice): ?WhatsAppMessage
     {
         return WhatsAppMessage::where('business_id', $invoice->business_id)
             ->where('customer_invoice_id', $invoice->id)
             ->where('event_type', WhatsAppEvent::INVOICE_SEND)
-            ->whereIn('status', self::LIVE)
-            ->where('created_at', '>=', now()->subMinutes(self::WINDOW_MINUTES))
+            ->where(fn ($q) => $q->where('status', WhatsAppStatus::QUEUED)
+                ->orWhere(fn ($q) => $q->whereIn('status', self::LIVE)
+                    ->where('created_at', '>=', now()->subMinutes(self::WINDOW_MINUTES))))
             ->latest('id')->first();
     }
 
@@ -115,7 +120,8 @@ final class InvoiceWhatsAppSend
             'status' => (string) $m->status,
             'label' => WhatsAppStatus::label((string) $m->status),
             'at' => $m->created_at?->format('Y-m-d H:i'),
-            'reason' => in_array($m->status, [WhatsAppStatus::FAILED, WhatsAppStatus::SKIPPED, WhatsAppStatus::QUOTA_EXCEEDED], true)
+            // سببُ ما لم يخرج بنصّه إن عرفناه — ورمزُ ميتا الرقميُّ لا نصَّ له عندنا فيُكتفى بالحال
+            'reason' => $m->error_code !== null && (isset(self::REASONS[$m->error_code]) || WhatsAppStatus::reason($m->error_code) !== null)
                 ? self::reason($m->error_code) : null,
         ];
     }

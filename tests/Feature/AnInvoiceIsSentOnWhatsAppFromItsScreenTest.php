@@ -74,6 +74,7 @@ class AnInvoiceIsSentOnWhatsAppFromItsScreenTest extends TestCase
             'scope_type' => WhatsAppMode::OWNER_PLATFORM, 'business_id' => null,
             'event_type' => WhatsAppEvent::INVOICE_SEND, 'template_name' => WhatsAppEvent::INVOICE_SEND_TEMPLATE,
             'language_code' => 'ar', 'enabled' => true, 'meta_status' => $metaStatus,
+            'body_by_language' => ['ar' => 'فاتورتك {{2}} من {{1}}: {{3}}'],
             'variable_mapping' => ['1' => 'business_name', '2' => 'invoice_number', '3' => 'invoice_link'],
         ]);
     }
@@ -170,6 +171,26 @@ class AnInvoiceIsSentOnWhatsAppFromItsScreenTest extends TestCase
         Queue::assertPushed(SendWhatsAppMessage::class, 2);
     }
 
+    public function test_a_stuck_queued_message_still_blocks_a_second_click_after_the_window(): void
+    {
+        Queue::fake();
+        $this->line();
+        $this->template();
+        $invoice = $this->invoice();
+
+        $this->send($invoice);
+        WhatsAppMessage::query()->update(['created_at' => now()->subMinutes(11)]);
+        $this->send($invoice)->assertSessionHas('toast', fn ($t) => $t['type'] === 'info');
+
+        $this->assertSame(1, WhatsAppMessage::count());
+        Queue::assertPushed(SendWhatsAppMessage::class, 1);
+
+        // وبعد أن خرجت وانقضت النافذة تُرسَل ثانيةً بقرار التاجر
+        WhatsAppMessage::query()->update(['status' => WhatsAppStatus::SENT]);
+        $this->send($invoice)->assertSessionHas('toast', fn ($t) => $t['type'] === 'success');
+        $this->assertSame(2, WhatsAppMessage::count());
+    }
+
     public function test_the_job_sends_the_secure_link_and_the_log_says_so_only_after_it_left(): void
     {
         $this->line();
@@ -184,6 +205,9 @@ class AnInvoiceIsSentOnWhatsAppFromItsScreenTest extends TestCase
         (new SendWhatsAppMessage($message->id))->handle();
 
         $this->assertSame(WhatsAppStatus::SENT, $message->fresh()->status);
+        // ولا نصَّ يُحفظ في السجلّ — فيه الرابطُ الآمن
+        $this->assertNull($message->fresh()->body_snapshot);
+        $this->assertStringNotContainsString((string) PublicDocument::token($invoice), json_encode($message->fresh()->getAttributes(), JSON_UNESCAPED_SLASHES));
         $url = PublicDocument::url($invoice->fresh());
         Http::assertSent(fn ($r) => str_contains(json_encode($r->data(), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $url)
             && $r->data()['template']['name'] === WhatsAppEvent::INVOICE_SEND_TEMPLATE);

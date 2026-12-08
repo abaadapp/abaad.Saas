@@ -307,14 +307,23 @@ class BoutiqueDues
     public const UNVERIFIED = 'unverified';
 
     /**
+     * عادت تالفةً: لا تدخل الرفَّ القابلَ للبيع.
+     *
+     * وماليًّا كـ`LOST` تمامًا — يبقى مستحقُّها وخسارتُها على المتجر بالقيد نفسِه (`keep`)؛
+     * وقد يغيّر المحاسبُ معالجتَها لاحقًا، وهذا الفصلُ حالُ مخزونٍ لا قرارٌ ماليّ.
+     */
+    public const DAMAGED = 'damaged';
+
+    /**
      * الطلبُ أُلغي — والسؤالُ لكلّ قطعة: هل تعود إلى الرفّ فعلًا؟
      *
      * يُجاب لكلّ مكوّنٍ وبكمّيّته، لا للطلب جملةً: باقةٌ فيها فضّةٌ عادت
      * وعطرٌ تلف ليستا حالًا واحدة. و`$pieces`:
      *
      *   - `true`  كلُّ القطع عادت، و`false` كلُّها لم تعد، و`null` لم يُتحقَّق من شيء.
-     *   - أو `[رقمُ صفّ المستحقّ => ['returned' => n, 'lost' => m]]` — وما بقي
+     *   - أو `[رقمُ صفّ المستحقّ => ['returned' => n, 'lost' => m, 'damaged' => d]]` — وما بقي
      *     من كمّيّة الصفّ لم يُتحقَّق منه. وصفٌّ لم يُذكر لم يُتحقَّق منه.
+     *     والتالفُ كالذي لم يعد مالًا وقيدًا، ولا يدخل الرفَّ (`DAMAGED`).
      *
      * ما عاد يُعكس مستحقُّه (ويبقى على الرفّ الذي ردّه إليه الإلغاء). وما لم
      * يعد أو لم يُتحقَّق منه **لا يُعكس تلقائيًّا**: يبقى للبوتيك بسببه
@@ -322,7 +331,7 @@ class BoutiqueDues
      * (مدين «مصروفات أخرى» / دائن 2160 — كما `StockLosses`). فإن عاد بعدُ
      * فـ`returned` يعكسه بقيدٍ موثَّق.
      *
-     * @param  bool|array<int, array{returned?: int, lost?: int}>|null  $pieces
+     * @param  bool|array<int, array{returned?: int, lost?: int, damaged?: int}>|null  $pieces
      */
     public static function cancel(Order $order, ?string $reason = null, bool|array|null $pieces = null): void
     {
@@ -330,21 +339,26 @@ class BoutiqueDues
 
         foreach ($rows as $row) {
             $qty = (int) round((float) $row->quantity);
-            [$back, $lost] = match (true) {
-                $pieces === true => [$qty, 0],
-                $pieces === false => [0, $qty],
-                is_array($pieces) => [(int) ($pieces[$row->id]['returned'] ?? 0), (int) ($pieces[$row->id]['lost'] ?? 0)],
-                default => [0, 0],
+            [$back, $lost, $damaged] = match (true) {
+                $pieces === true => [$qty, 0, 0],
+                $pieces === false => [0, $qty, 0],
+                is_array($pieces) => [
+                    (int) ($pieces[$row->id]['returned'] ?? 0),
+                    (int) ($pieces[$row->id]['lost'] ?? 0),
+                    (int) ($pieces[$row->id]['damaged'] ?? 0),
+                ],
+                default => [0, 0, 0],
             };
 
-            if ($back < 0 || $lost < 0 || $back + $lost > $qty) {
+            if ($back < 0 || $lost < 0 || $damaged < 0 || $back + $lost + $damaged > $qty) {
                 throw ValidationException::withMessages([
-                    'pieces' => __('«:name»: ما عاد وما لم يعد أكثرُ من :qty قطعة في الطلب.', ['name' => $row->product_name, 'qty' => $qty]),
+                    'pieces' => __('«:name»: ما عاد وما تلف وما لم يعد أكثرُ من :qty قطعة في الطلب.', ['name' => $row->product_name, 'qty' => $qty]),
                 ]);
             }
 
-            $open = $qty - $back - $lost;
-            $states = array_filter([self::LOST => $lost, self::UNVERIFIED => $open]);
+            $open = $qty - $back - $lost - $damaged;
+            // والتالفُ يُكتب كالذي لم يعد (`keep`) — خارجَ الرفّ بالقيد نفسِه
+            $states = array_filter([self::LOST => $lost, self::DAMAGED => $damaged, self::UNVERIFIED => $open]);
 
             // حالٌ واحدةٌ للصفّ كلِّه: يُعكس كلُّه أو يبقى كما هو — بلا صفوفٍ جديدة
             if ($back === $qty) {
@@ -1043,9 +1057,11 @@ class BoutiqueDues
 
     private static function why(string $state): string
     {
-        return $state === self::LOST
-            ? __('أُلغي الطلب ولم تعد القطعة إلى الرفّ')
-            : __('أُلغي الطلب ولم يُؤكَّد رجوعُ القطعة إلى الرفّ');
+        return match ($state) {
+            self::LOST => __('أُلغي الطلب ولم تعد القطعة إلى الرفّ'),
+            self::DAMAGED => __('أُلغي الطلب وعادت القطعة تالفة — لا تدخل الرفّ'),
+            default => __('أُلغي الطلب ولم يُؤكَّد رجوعُ القطعة إلى الرفّ'),
+        };
     }
 
     /**
@@ -1057,7 +1073,7 @@ class BoutiqueDues
     private static function part(BoutiqueComponentDue $from, string $liveKey, int $pieces, string $state): BoutiqueComponentDue
     {
         // مفتاحُ الأصل بلا لاحقة حالٍ سابقة، ثمّ الحالُ ورقمُ الصفّ الذي انقسم — فريدٌ دائمًا
-        $key = preg_replace('/:(lost|unverified)\d+$/', '', $liveKey).':'.$state.$from->id;
+        $key = preg_replace('/:(lost|damaged|unverified)\d+$/', '', $liveKey).':'.$state.$from->id;
 
         return BoutiqueComponentDue::create([
             'business_id' => $from->business_id,

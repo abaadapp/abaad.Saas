@@ -15,6 +15,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderItemAddon;
 use App\Models\Product;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -176,6 +177,20 @@ final class BoutiquePartialReturns
         }
 
         return ['pieces' => $pieces, 'refused' => null];
+    }
+
+    /**
+     * أفي طلبٍ تغطّيه الفاتورةُ قطعةُ بوتيكٍ يُستحقّ لصاحبها عنها شيء؟ — بتعريف `piecesOf` نفسِه لا بقاعدةٍ ثانية:
+     * بندٌ منفرد (`order_items.boutique_id`)، أو قطعةٌ في باقته أو إضافته مستحقُّها قائم (`liveDues`،
+     * ولا يُكتب إلّا ومفتاحُ مكوّنات الباقة مشغّل). ويُقرأ بطلبات الفاتورة (`customer_invoice_orders`) لا ببنودها،
+     * فلا يفوته بندٌ لم يُحفظ عليه `order_item_id`. يسأله إشعارُ الإرجاع بمبلغٍ وحده (`CustomerInvoices::bareReturnRefusal`).
+     */
+    public static function ordersCarryPieces(CustomerInvoice $invoice): bool
+    {
+        $orders = fn () => DB::table('customer_invoice_orders')->where('customer_invoice_id', $invoice->id)->select('order_id');
+
+        return OrderItem::whereIn('order_id', $orders())->whereNotNull('boutique_id')->exists()
+            || self::liveDues($invoice)->whereIn('order_id', $orders())->exists();
     }
 
     /**

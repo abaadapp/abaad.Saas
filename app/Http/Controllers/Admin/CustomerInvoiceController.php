@@ -2045,6 +2045,8 @@ class CustomerInvoiceController extends Controller
                 basis: $data['basis'],
                 forOrderId: isset($data['order_id']) ? (int) $data['order_id'] : null,
                 returnLines: $returnLines,
+                // وجوابُ قطع البوتيك نفسُه يُسأل ثانيةً تحت القفل (`CustomerInvoices::bareReturnRefusal`)
+                boutiquePieces: $data['basis'] === CustomerCreditNote::RETURN ? (array) ($data['pieces'] ?? []) : null,
             );
             Cache::put($key, $note->number, now()->addDay());
         } catch (NeedsApproval) {

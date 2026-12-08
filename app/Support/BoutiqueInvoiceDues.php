@@ -766,6 +766,16 @@ final class BoutiqueInvoiceDues
             ->concat(BoutiqueInvoicePieces::askable($all))->all();
     }
 
+    /**
+     * أبقي على هذه الفاتورة (بلا طلب) بندُ بوتيكٍ أو قطعةٌ في باقتها لم تُرَدّ؟ — ما يقرؤه `returnRefusal` «باقيًا»،
+     * وما يسأل عنه `BoutiquePartialReturns::piecesOf` لبند الفاتورة. لا يُكتب إلّا بمفتاحه (`snapshot`)، فلا شيءَ لفاتورةٍ صدرت وهو مطفأ.
+     */
+    public static function carriesLivePieces(CustomerInvoice $invoice): bool
+    {
+        return BoutiqueInvoiceLine::where('customer_invoice_id', $invoice->id)->whereNull('voided_at')
+            ->whereRaw('quantity - returned_quantity > 0.0005')->exists();
+    }
+
     /** @return Collection<int, BoutiqueInvoiceLine> */
     public static function lines(CustomerInvoice $invoice): Collection
     {

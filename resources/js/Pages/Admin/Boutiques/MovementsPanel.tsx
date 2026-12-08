@@ -111,7 +111,7 @@ const CATEGORY_TONE: Record<MovementCategory, string> = {
 /** من يتحمّل المرتجعَ، وحالُ القطعة */
 const STATE: Record<string, string> = {
     awaiting: 'ينتظر القطعة', review: 'ينتظر قرار المحاسب', shop: 'على المتجر', reduced: 'على البوتيك',
-    claim: 'مطالبة على البوتيك', recovered: 'استُردّت', lost: 'لم تعد', unverified: 'لم يُتحقق منها',
+    claim: 'مطالبة على البوتيك', recovered: 'استُردّت', lost: 'لم تعد', damaged: 'تالفة', unverified: 'لم يُتحقق منها',
     recollected: 'أُعيد التحصيل', returned: 'حُسم مرتجعها', released: 'أُفرج عنها بقرار', reviewed: 'رُوجعت',
 };
 

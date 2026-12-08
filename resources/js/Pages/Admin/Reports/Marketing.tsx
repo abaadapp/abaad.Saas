@@ -49,7 +49,7 @@ export default function ReportsMarketing() {
     const m = (v: number) => money(v, context!.currency);
 
     const stats = [
-        { label: t('عدد الكوبونات'), value: number(summary.coupons), icon: 'ticket-percent', color: 'info' },
+        { label: t('عدد الكوبونات'), value: number(summary.coupons), icon: 'ticket-percent', color: 'info', hint: 'رصيد حالي' },
         { label: t('استُخدم منها'), value: `${number(summary.used)} / ${number(summary.coupons)}`, icon: 'percent', color: 'primary' },
         { label: t('مرات الاستخدام'), value: number(summary.uses), icon: 'shopping-cart', color: 'success' },
         { label: t('قيمة الخصومات'), value: m(summary.discount), icon: 'arrow-down-circle', color: 'warning' },

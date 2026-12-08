@@ -217,14 +217,17 @@ class ABoutiqueReturnAfterItsSheetIsANoteTest extends TestCase
         $kept = $this->sell();
         $cancelled = $this->sell();
 
-        $this->delete(route('admin.orders.destroy', $cancelled->number))->assertSessionHasNoErrors();
+        // بيعةُ المنضدة خرجت ساعةَ بيعها — فحالُ قطعها تُقال: عادتا سليمتين (بلا جوابٍ «لم يُتحقَّق منهما»، `BoutiqueReturns::onCancelBeforeSheet`)
+        $this->delete(route('admin.orders.destroy', $cancelled->number), [
+            'lines' => [$this->line($cancelled)->id => ['sellable' => 2]],
+        ])->assertSessionHasNoErrors();
         $sheet = $this->issue();
 
         $this->assertSame([100.0, 80.0], [(float) $sheet->gross, (float) $sheet->net]);
         $this->assertSame((int) $sheet->id, (int) $this->line($kept)->boutique_settlement_id);
         $this->assertNull($this->line($cancelled)->boutique_settlement_id);
         $this->assertCount(0, $this->notes());
-        $this->assertSame(48, $this->shelf(), 'قطعتا الطلب الملغى عادتا إلى الرفّ');
+        $this->assertSame(48, $this->shelf(), 'قطعتا الطلب الملغى عادتا سليمتين إلى الرفّ');
     }
 
     /* ═══════════ ورقةٌ لم تُسدَّد ═══════════ */

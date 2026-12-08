@@ -160,7 +160,14 @@ class AShopWithoutBoutiquesKeepsEveryFigureTest extends TestCase
     {
         // وكلُّ جملةِ كتابةٍ بفعلها وجدولها: الصفوفُ نفسُها بالعدد نفسِه من الجمل — لا قادحَ ولا بابَ يكتب زيادة
         $writes = [];
-        DB::listen(function ($q) use (&$writes) {
+        // وإدراجُ صفّ التحصيل (القسم 6 المعتمد لكلّ التجّار) يُعدّ وحدَه ويُقرأ أدناه — وكلُّ جملةٍ غيرُه تُقارَن بـmain كما كانت
+        $collectionInserts = 0;
+        DB::listen(function ($q) use (&$writes, &$collectionInserts) {
+            if (preg_match('/^\s*insert into\s+"?transactions"?/i', $q->sql) && in_array(\App\Models\Transaction::CUSTOMER_COLLECTION, $q->bindings, true)) {
+                $collectionInserts++;
+
+                return;
+            }
             if (preg_match('/^\s*(insert into|update|delete from)\s+"?([a-z_]+)"?/i', $q->sql, $m)) {
                 $key = strtolower($m[1]).' '.$m[2];
                 $writes[$key] = ($writes[$key] ?? 0) + 1;
@@ -218,6 +225,17 @@ class AShopWithoutBoutiquesKeepsEveryFigureTest extends TestCase
 
         $figures = $this->figures();
         $this->assertNotEmpty($figures['journal_lines']);
+
+        /*
+         * صفوفُ التحصيل بقيمها: صفٌّ واحدٌ لكلّ تحصيلٍ على فاتورةٍ بلا طلب، بوسيلته وحصّته —
+         * عشرةٌ نقدًا وثمانيةٌ وعشرون تحويلًا على (أ)، وثمانيةَ عشرَ بطاقةً على (ب)، وفاتورةُ
+         * واتساب، والتحصيلُ عند الإصدار. والدفعةُ المقدّمة (15) رصيدٌ لا دخل فلا صفَّ لها.
+         * وإدراجٌ واحدٌ لكلّ صفّ: لا تكرارَ ولا تعديلَ لاحق.
+         */
+        $collections = DB::table('transactions')->where('business_id', $this->shop->id)->where('kind', \App\Models\Transaction::CUSTOMER_COLLECTION)
+            ->orderBy('id')->get(['type', 'method', 'amount'])->map(fn ($r) => [$r->type, $r->method, (int) round(((float) $r->amount) * 1000)])->all();
+        $this->assertSame([['دخل', 'نقدي', 10000], ['دخل', 'تحويل بنكي', 28000], ['دخل', 'بطاقة', 18000], ['دخل', 'نقدي', 28000], ['دخل', 'نقدي', 8000]], $collections);
+        $this->assertSame(count($collections), $collectionInserts, 'صفُّ تحصيلٍ أُدرج أكثرَ من مرّة');
         ksort($writes);
         $this->assertNotEmpty($writes);
         // وعددُ الجمل لكلّ قاعدةٍ كما كتبه main عليها: PostgreSQL تكتب في main نفسِه تحديثًا للفاتورة لا تكتبه SQLite
@@ -265,7 +283,10 @@ class AShopWithoutBoutiquesKeepsEveryFigureTest extends TestCase
             'customer_invoices' => DB::table('customer_invoices')->where('business_id', $bid)->orderBy('id')->get(['number', 'status', 'total'])->map(fn ($r) => [$r->number, $r->status, $baisa($r->total)])->all(),
             'outstanding' => CustomerInvoice::where('business_id', $bid)->orderBy('id')->get()->map(fn ($i) => [$i->number, $baisa($i->paidTotal()), $baisa($i->outstanding())])->all(),
             'customer_payments' => DB::table('customer_payments')->where('business_id', $bid)->orderBy('id')->get(['number', 'amount', 'method', 'cancelled_at'])->map(fn ($r) => [$r->number, $baisa($r->amount), $r->method, $r->cancelled_at !== null])->all(),
-            'transactions' => DB::table('transactions')->where('business_id', $bid)->orderBy('id')->get(['type', 'method', 'amount'])->map(fn ($r) => [$r->type, $r->method, $baisa($r->amount)])->all(),
+            // عدا صفوف التحصيل — تُقرأ وحدَها في الاختبار بقيمها
+            'transactions' => DB::table('transactions')->where('business_id', $bid)
+                ->where(fn ($q) => $q->whereNull('kind')->orWhere('kind', '!=', \App\Models\Transaction::CUSTOMER_COLLECTION))
+                ->orderBy('id')->get(['type', 'method', 'amount'])->map(fn ($r) => [$r->type, $r->method, $baisa($r->amount)])->all(),
             'boutique' => [
                 'component_dues' => DB::table('boutique_component_dues')->where('business_id', $bid)->count(),
                 'settlements' => DB::table('boutique_settlements')->where('business_id', $bid)->count(),

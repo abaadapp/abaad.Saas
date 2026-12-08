@@ -276,16 +276,51 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
         return (int) $this->hotel->fresh()->points;
     }
 
-    /** تصحيحُ كمّيّة الحقيبة — يمرّ بـ`syncLoyalty` */
-    private function bagQty(int $qty): void
+    /** كلُّ ما يمكن أن يحرّكه تصحيحٌ: النقاطُ ودفترُها والقيودُ والمخزونُ ومجاميعُ الطلب */
+    private function snapshot(): array
     {
-        $order = $this->order()->load('items');
-        try {
-            OrderCorrection::setQuantity($order, $order->items->first(), $qty, 'تصحيح كمية');
-        } catch (\RuntimeException $e) {
-            // ضغطةٌ ثانيةٌ بالكمّيّة نفسِها: تُردّ بلا أثر
-            $this->assertSame(__('لم تتغيّر الكمية.'), $e->getMessage());
+        $order = $this->order();
+
+        return [
+            'points' => $this->points(),
+            'point_rows' => DB::table('point_transactions')->orderBy('id')->get()->map(fn ($r) => (array) $r)->all(),
+            'ledger' => EarnedPointsOnReturn::ledger($order),
+            'correction_shortfall' => EarnedPointsOnReturn::correctionShortfallOf($order),
+            'journal' => DB::table('journal_entries')->where('business_id', $this->shop->id)->count(),
+            'journal_lines' => [round((float) DB::table('journal_lines')->sum('debit'), 3), round((float) DB::table('journal_lines')->sum('credit'), 3)],
+            'sales' => round($this->balance('sales'), 3),
+            'receivable' => round($this->balance('receivable'), 3),
+            'shelf' => [$this->shelf($this->bag), $this->shelf($this->rose)],
+            'stock' => [(int) $this->bag->fresh()->quantity, (int) $this->rose->fresh()->quantity],
+            'movements' => DB::table('inventory_movements')->where('business_id', $this->shop->id)->count(),
+            'lines' => DB::table('order_items')->orderBy('id')->get(['quantity', 'total'])->map(fn ($r) => (array) $r)->all(),
+            'orders' => Order::where('business_id', $this->shop->id)->orderBy('id')->get(['total', 'tax', 'status'])->toArray(),
+            'edits' => DB::table('order_edits')->count(),
+            'activity' => DB::table('activity_logs')->count(),
+        ];
+    }
+
+    /**
+     * تصحيحُ كمّيّة الحقيبة على طلبٍ صدرت فاتورتُه (#308): يُردّ برسالة الإشعار الدائن، ولا يتحرّك شيء —
+     * ولا إعادةُ الطلب نفسِه. تُرجع الحالةَ بعد الرفض لمقارنتها.
+     */
+    private function refuseBagQty(int $qty): array
+    {
+        $before = $this->snapshot();
+        $message = 'صدرت لهذا الطلب فاتورة عميل — صحّحها بإشعار دائن لا بتعديل البنود.';
+
+        foreach ([1, 2] as $attempt) {
+            $order = $this->order()->load('items');
+            try {
+                OrderCorrection::setQuantity($order, $order->items->first(), $qty, 'تصحيح كمية');
+                $this->fail('التصحيحُ على طلبٍ مفوتَر لم يُردّ (المحاولة '.$attempt.')');
+            } catch (\RuntimeException $e) {
+                $this->assertSame($message, $e->getMessage());
+            }
+            $this->assertSame($before, $this->snapshot(), 'تحرّك شيءٌ بعد التصحيح المردود (المحاولة '.$attempt.')');
         }
+
+        return $before;
     }
 
     public function test_the_ledger_tells_original_reversed_shortfall_and_remaining_per_order(): void
@@ -312,41 +347,60 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
         $this->assertSame(0, $this->points());
     }
 
-    public function test_a_correction_after_returns_follows_the_share_not_returned_and_is_idempotent(): void
+    public function test_a_correction_after_a_return_is_refused_behind_the_invoice_and_the_return_is_reversed_once(): void
     {
         $this->on();
         $invoice = $this->sold();
         $this->returnAmount($invoice, 50)->assertSessionHasNoErrors();
         $this->assertSame(350, $this->points());
+        $this->assertSame(250, EarnedPointsOnReturn::ledger($this->order())['reversed']);
 
-        // ٧٠ بعد أن كانت ١٢٠ (بقي منها ٢٠ لم يُرَدّ): ⌊٣٥٠ × ٢٠ ÷ ٧٠⌋ = ١٠٠ — فيُسحب ٢٥٠
-        $this->bagQty(1);
-        $this->assertSame(100, $this->points());
-        // وإعادةُ الضغط نفسِها لا تغيّر شيئًا
-        $this->bagQty(1);
-        $this->assertSame(100, $this->points());
-        // ثمّ تُرفع إلى ثلاث: ١٧٠ — يبقى ⌊٨٥٠ × ١٢٠ ÷ ١٧٠⌋ = ٦٠٠
-        $this->bagQty(3);
-        $this->assertSame(600, $this->points());
-        $this->bagQty(3);
-        $this->assertSame(600, $this->points());
+        // التصحيحُ (إنقاصًا ثمّ رفعًا) يُردّ برسالة الإشعار — ولا نقاطَ ولا دفترَها ولا القيودَ ولا الرفَّ تتحرّك
+        $this->refuseBagQty(1);
+        $this->refuseBagQty(3);
+
+        $this->assertSame(350, $this->points());
+        $this->assertSame(['original' => 600, 'earned' => 600, 'reversed' => 250, 'shortfall' => 0, 'remaining' => 350], EarnedPointsOnReturn::ledger($this->order()));
+    }
+
+    public function test_repeating_a_credit_note_with_the_same_token_reverses_its_points_once(): void
+    {
+        $this->on();
+        $invoice = $this->sold();
+
+        $this->returnAmount($invoice, 50, 'same-token')->assertSessionHasNoErrors();
+        $this->assertSame(350, $this->points());
+        $rows = PointTransaction::count();
+        $notes = CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count();
+
+        // ضغطةٌ ثانيةٌ بالرمز نفسِه: لا إشعارَ ثانيًا ولا عكسَ ثانيًا
+        $this->returnAmount($invoice, 50, 'same-token');
+
+        $this->assertSame($notes, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count());
+        $this->assertSame($rows, PointTransaction::count());
+        $this->assertSame(350, $this->points());
         $this->assertSame(250, EarnedPointsOnReturn::ledger($this->order())['reversed']);
     }
 
-    public function test_a_change_of_the_earning_rate_never_grants_points_for_the_returned_part(): void
+    public function test_a_change_of_the_earning_rate_never_changes_what_a_return_reverses_and_a_correction_is_refused(): void
     {
         $this->on();
         $invoice = $this->sold();
         $this->returnAmount($invoice, 50)->assertSessionHasNoErrors();
         Setting::updateOrCreate(['business_id' => $this->shop->id, 'key' => 'loyalty_earn_rate'], ['value' => '6']);
 
-        // ٧٠ بمعدّل ٦ = ٤٢٠ نقطة؛ يبقى منها بنسبة ٢٠ من ٧٠: ⌊٤٢٠ × ٢٠ ÷ ٧٠⌋ = ١٢٠ — لا ١٧٠ (التي تُمنح لو قورن بالمكتسَب كاملًا)
-        $this->bagQty(1);
+        // التصحيحُ لا يمرّ (فلا يُحسب بالمعدّل الجديد ولا يُمنح شيء)
+        $this->refuseBagQty(1);
+        $this->assertSame(350, $this->points());
 
-        $this->assertSame(120, $this->points());
+        // وإرجاعٌ ثانٍ بعد تغيّر المعدّل يعكس بنسبة ما اكتُسب فعلًا (٦٠٠ بمعدّل ٥): ٧٠ من ١٢٠ مرتجعة ⇒ يبقى ⌊٦٠٠ × ٥٠ ÷ ١٢٠⌋ = ٢٥٠ — لا ٣٠٠ (معدّل ٦)
+        $this->returnAmount($invoice, 20)->assertSessionHasNoErrors();
+        $this->assertSame(250, $this->points());
+        $this->assertSame(600, EarnedPointsOnReturn::ledger($this->order())['earned']);
+        $this->assertSame(350, EarnedPointsOnReturn::ledger($this->order())['reversed']);
     }
 
-    public function test_after_a_full_return_a_correction_earns_only_for_the_value_not_returned(): void
+    public function test_after_a_full_return_a_correction_is_refused_and_no_point_is_granted_back(): void
     {
         $this->on();
         $invoice = $this->sold();
@@ -354,13 +408,13 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
         $this->assertSame(0, $this->points());
         $this->assertSame(600, EarnedPointsOnReturn::ledger($this->order())['reversed']);
 
-        // ١٧٠ منها ١٢٠ مرتجعة: ⌊٨٥٠ × ٥٠ ÷ ١٧٠⌋ = ٢٥٠ لا ٨٥٠
-        $this->bagQty(3);
+        $this->refuseBagQty(3);
 
-        $this->assertSame(250, $this->points());
+        $this->assertSame(0, $this->points());
+        $this->assertSame(600, EarnedPointsOnReturn::ledger($this->order())['reversed']);
     }
 
-    public function test_a_shortfall_then_a_correction_does_not_regrant_what_was_never_held(): void
+    public function test_a_shortfall_then_a_correction_is_refused_and_regrants_nothing(): void
     {
         $this->on();
         $invoice = $this->sold();
@@ -368,12 +422,12 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
         $this->returnAmount($invoice, 50)->assertSessionHasNoErrors();
         $this->assertSame(0, $this->points());
 
-        // ويُصحَّح إلى ٧٠: المطلوبُ إمساكه ١٠٠ والمُمسَكُ ٣٥٠ (٦٠٠ − ٢٥٠) — لا يُسحب أكثرُ من رصيده (صفر)
-        $this->bagQty(1);
+        // لا إنقاصَ ولا رفعَ — فلا يُمنح ما لم يُمسَك ولا يتغيّر العجز
+        $this->refuseBagQty(1);
+        $this->refuseBagQty(3);
+
         $this->assertSame(0, $this->points());
-        // ثمّ تُرفع إلى ١٧٠: المطلوبُ ⌊٨٥٠ × ١٢٠ ÷ ١٧٠⌋ = ٦٠٠ والمُمسَكُ بحقّ ٣٥٠ (٦٠٠ − ٢٥٠ عُكست أو عُجز عنها) — فيُمنح ٢٥٠ لا ٥٠٠
-        $this->bagQty(3);
-        $this->assertSame(250, $this->points());
+        $this->assertSame(['original' => 600, 'earned' => 600, 'reversed' => 100, 'shortfall' => 150, 'remaining' => 350], EarnedPointsOnReturn::ledger($this->order()));
     }
 
     public function test_cancelling_after_a_return_takes_only_what_remains(): void
@@ -408,66 +462,66 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
 
     /* ═══ تصحيحٌ يحتاج نقاطًا لم يعد العميل يملكها ═══ */
 
-    public function test_a_correction_that_needs_points_the_customer_spent_records_the_shortfall_and_never_blocks(): void
+    public function test_a_correction_that_would_need_spent_points_is_refused_and_records_no_shortfall(): void
     {
         $this->on();
         $this->sold();
         // أنفق العميل نقاطه إلّا مئة
         Customer::whereKey($this->hotel->id)->update(['points' => 100]);
 
-        // ٧٠ بعد ١٢٠: يُطلب سحب ٢٥٠ وفي الرصيد مئة
-        $this->bagQty(1);
+        // ٧٠ بعد ١٢٠ كان يطلب سحب ٢٥٠ — الآن يُردّ التصحيحُ ولا يُسجَّل عجزٌ ولا يُسحب شيء
+        $this->refuseBagQty(1);
 
-        $this->assertSame(0, $this->points());
-        $row = PointTransaction::where('source_key', 'like', 'order:%:cs:%')->sole();
-        $this->assertSame([0, 150, $this->order()->id], [(int) $row->points, (int) $row->shortfall, (int) $row->order_id]);
-        $this->assertSame(150, EarnedPointsOnReturn::correctionShortfallOf($this->order()));
-        $this->assertTrue(\App\Models\ActivityLog::where('description', 'like', '%150%')->exists(), 'العجزُ لم يُكتب في سجلّ النشاط');
-        $this->assertGreaterThanOrEqual(0, $this->points());
+        $this->assertSame(100, $this->points());
+        $this->assertSame(0, PointTransaction::where('source_key', 'like', 'order:%:cs:%')->count());
+        $this->assertSame(0, EarnedPointsOnReturn::correctionShortfallOf($this->order()));
     }
 
-    public function test_the_same_gap_is_recorded_once_even_if_the_sync_runs_again(): void
+    public function test_a_refused_correction_records_no_gap_and_a_sync_run_adds_none(): void
     {
         $this->on();
         $this->sold();
         Customer::whereKey($this->hotel->id)->update(['points' => 100]);
-        $this->bagQty(1);
+        $this->refuseBagQty(1);
 
+        // والمزامنةُ نفسُها (ولو شُغّلت ثانيةً) لا تكتب شيئًا ما دام الطلبُ لم يتغيّر
+        $before = $this->snapshot();
         $sync = new \ReflectionMethod(OrderCorrection::class, 'syncLoyalty');
         $sync->invoke(null, $this->order());
         $sync->invoke(null, $this->order());
 
-        $this->assertSame(1, PointTransaction::where('source_key', 'like', 'order:%:cs:%')->count());
-        $this->assertSame(0, $this->points());
+        $this->assertSame($before, $this->snapshot());
+        $this->assertSame(0, PointTransaction::where('source_key', 'like', 'order:%:cs:%')->count());
+        $this->assertSame(100, $this->points());
     }
 
-    public function test_a_correction_up_after_a_shortfall_grants_only_the_net_value_and_records_nothing(): void
+    public function test_a_correction_up_after_a_shortfall_is_refused_and_grants_nothing(): void
     {
         $this->on();
         $this->sold();
         Customer::whereKey($this->hotel->id)->update(['points' => 100]);
-        $this->bagQty(1);
-        $this->assertSame(0, $this->points());
+        $this->refuseBagQty(1);
+        $this->assertSame(100, $this->points());
 
-        // ١٧٠: القيمةُ الصافيةُ زادت ٥٠ عمّا كانت (١٢٠) = ٢٥٠ نقطة — لا ما لم يُسحب منه
-        $this->bagQty(3);
+        // الرفعُ إلى ١٧٠ يُردّ أيضًا: لا نقاطَ تُمنح ولا يُسجَّل شيء
+        $this->refuseBagQty(3);
 
-        $this->assertSame(350, $this->points());
-        $this->assertSame(1, PointTransaction::where('source_key', 'like', 'order:%:cs:%')->count());
+        $this->assertSame(100, $this->points());
+        $this->assertSame(0, PointTransaction::where('source_key', 'like', 'order:%:cs:%')->count());
     }
 
-    public function test_with_the_return_rules_off_a_correction_behaves_as_before_and_records_nothing(): void
+    public function test_with_the_return_rules_off_a_correction_of_a_billed_order_is_still_refused_and_records_nothing(): void
     {
         $this->sold();
         Customer::whereKey($this->hotel->id)->update(['points' => 100]);
 
-        $this->bagQty(1);
+        $this->refuseBagQty(1);
 
-        $this->assertSame(0, $this->points());
+        $this->assertSame(100, $this->points());
         $this->assertSame(0, PointTransaction::where('source_key', 'like', 'order:%:cs:%')->count());
     }
 
-    public function test_a_return_shortfall_and_a_correction_shortfall_are_kept_apart(): void
+    public function test_a_return_shortfall_is_kept_and_a_refused_correction_adds_no_correction_shortfall(): void
     {
         $this->on();
         $invoice = $this->sold();
@@ -475,11 +529,11 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
         $this->returnAmount($invoice, 50)->assertSessionHasNoErrors();
         $this->assertSame(0, $this->points());
 
-        $this->bagQty(1);
+        $this->refuseBagQty(1);
 
         $ledger = EarnedPointsOnReturn::ledger($this->order());
         $this->assertSame([100, 150], [$ledger['reversed'], $ledger['shortfall']]);
-        $this->assertSame(250, EarnedPointsOnReturn::correctionShortfallOf($this->order()));
+        $this->assertSame(0, EarnedPointsOnReturn::correctionShortfallOf($this->order()));
     }
 
     public function test_a_multi_order_invoice_splits_each_return_across_its_orders_by_their_earned_share(): void

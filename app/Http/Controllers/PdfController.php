@@ -472,13 +472,17 @@ class PdfController extends Controller
         }
         // صفوفُ الشاشة كلُّها بترتيبها، والمدفوعُ والمستحقُّ منفصلان — `ExpensesList`
         $expenses = ExpensesList::rows(request());
-        $paid = array_sum(array_map(fn ($e) => $e['status'] === Expense::PAID ? (float) $e['amount'] : 0.0, $expenses));
+        $plain = array_filter($expenses, fn ($e) => empty($e['payroll']));
+        $paid = array_sum(array_map(fn ($e) => $e['status'] === Expense::PAID ? (float) $e['amount'] : 0.0, $plain));
         $html = view('pdf.expenses-report', [
             'business' => TenantExportGuard::business(),
             'branch' => Demo::scopeName(false),
             'expenses' => $expenses,
             'total' => $paid,
-            'unpaid' => array_sum(array_column($expenses, 'amount')) - $paid,
+            'unpaid' => array_sum(array_column($plain, 'amount')) - $paid,
+            // ومجاميعُ الفترة كما في بطاقات الشاشة — المصدرُ نفسُه (`ExpenseTotals`)
+            'periodTotals' => \App\Support\ExpenseTotals::exportLines(\App\Support\ExpenseTotals::of(
+                TenantExportGuard::businessId(), \App\Support\ListFilters::expensePeriod(request()), auth()->user())),
             'generatedAt' => now()->format('Y-m-d H:i'),
         ])->render();
 

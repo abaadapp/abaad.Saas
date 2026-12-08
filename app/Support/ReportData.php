@@ -585,7 +585,7 @@ class ReportData
         $status = self::pick($filters, 'status');
 
         // `spent_at` تاريخٌ بلا ساعة
-        $base = $period->bound(Expense::where('business_id', $bid), 'spent_at', date: true)
+        $base = $period->bound(Expense::where('business_id', $bid)->notPayroll(), 'spent_at', date: true)
             ->when($type, fn ($q) => $q->where('type', $type))
             ->when($status, fn ($q) => $q->where('status', $status));
 

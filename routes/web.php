@@ -1,10 +1,14 @@
 <?php
 
 use App\Http\Controllers\ActivityController;
+use App\Http\Controllers\Admin\AccountingPolicyController;
+use App\Http\Controllers\Admin\AddonController;
 use App\Http\Controllers\Admin\BankStatementController;
+use App\Http\Controllers\Admin\BoutiqueController;
+use App\Http\Controllers\Admin\BoutiqueInvoiceReviewController;
+use App\Http\Controllers\Admin\BoutiquePartsController;
 use App\Http\Controllers\Admin\BranchController;
 use App\Http\Controllers\Admin\BusinessArchiveController;
-use App\Http\Controllers\Admin\AddonController;
 use App\Http\Controllers\Admin\CatalogQuickAddController;
 use App\Http\Controllers\Admin\ChequeController;
 use App\Http\Controllers\Admin\CollectOnDeliveryController;
@@ -14,9 +18,6 @@ use App\Http\Controllers\Admin\CustomAlertController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CustomerImportExportController;
 use App\Http\Controllers\Admin\CustomerInvoiceController;
-use App\Http\Controllers\Admin\FinancialCorrectionController;
-use App\Http\Controllers\Admin\BoutiqueController;
-use App\Http\Controllers\Admin\BoutiqueInvoiceReviewController;
 use App\Http\Controllers\Admin\CustomOrderTemplateController;
 use App\Http\Controllers\Admin\DocumentPrintController;
 use App\Http\Controllers\Admin\EmployeeController;
@@ -27,14 +28,16 @@ use App\Http\Controllers\Admin\Finance\ChartController;
 use App\Http\Controllers\Admin\Finance\FixedAssetController;
 use App\Http\Controllers\Admin\Finance\JournalController;
 use App\Http\Controllers\Admin\Finance\OverviewController;
+use App\Http\Controllers\Admin\Finance\PaymentLinkController;
 use App\Http\Controllers\Admin\FinanceController;
 use App\Http\Controllers\Admin\FinancialAttachmentController;
-use App\Http\Controllers\Admin\OrderAttachmentController;
+use App\Http\Controllers\Admin\FinancialCorrectionController;
 use App\Http\Controllers\Admin\GoalController;
 use App\Http\Controllers\Admin\GoogleBusinessController;
 use App\Http\Controllers\Admin\HelpController;
+use App\Http\Controllers\Admin\InstagramAutomationsController;
+use App\Http\Controllers\Admin\InstagramController;
 use App\Http\Controllers\Admin\IntegrationsController;
-use App\Http\Controllers\Admin\WhatsAppOnboardingController;
 use App\Http\Controllers\Admin\Inventory\BranchTransferController;
 use App\Http\Controllers\Admin\Inventory\GoodsReceiptNoteController;
 use App\Http\Controllers\Admin\Inventory\StockAdjustmentController;
@@ -42,20 +45,21 @@ use App\Http\Controllers\Admin\Inventory\SupplyRequestController;
 use App\Http\Controllers\Admin\InventoryController;
 use App\Http\Controllers\Admin\JobTitleController;
 use App\Http\Controllers\Admin\LanguageController;
+use App\Http\Controllers\Admin\LiveStampController;
 use App\Http\Controllers\Admin\Marketing\MarketingController;
 use App\Http\Controllers\Admin\Marketing\ReviewController;
+use App\Http\Controllers\Admin\OrderAttachmentController;
 use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\OrderDetailController;
 use App\Http\Controllers\Admin\PageController;
 use App\Http\Controllers\Admin\PaymentRequestController;
 use App\Http\Controllers\Admin\Payroll\EmployeeAdvanceController;
 use App\Http\Controllers\Admin\Payroll\EndOfServiceController;
-use App\Http\Controllers\Admin\Payroll\SocialProtectionRateController;
 use App\Http\Controllers\Admin\Payroll\PayrollPaymentController;
 use App\Http\Controllers\Admin\Payroll\PayrollRunController;
+use App\Http\Controllers\Admin\Payroll\SocialProtectionRateController;
 use App\Http\Controllers\Admin\PreparationController;
 use App\Http\Controllers\Admin\ProductCompositionController;
-use App\Http\Controllers\Admin\BoutiquePartsController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\ProductImageController;
 use App\Http\Controllers\Admin\ProductImportExportController;
@@ -68,6 +72,7 @@ use App\Http\Controllers\Admin\ReportDownloadController;
 use App\Http\Controllers\Admin\ReportExportController;
 use App\Http\Controllers\Admin\ReportFeedController;
 use App\Http\Controllers\Admin\ReportPageController;
+use App\Http\Controllers\Admin\RibbonPortalController as RibbonPortalAdminController;
 use App\Http\Controllers\Admin\SalesRegisterController;
 use App\Http\Controllers\Admin\SeasonController;
 use App\Http\Controllers\Admin\SetupController;
@@ -82,15 +87,19 @@ use App\Http\Controllers\Admin\Website\BuilderController;
 use App\Http\Controllers\Admin\Website\DesignController;
 use App\Http\Controllers\Admin\Website\DomainController;
 use App\Http\Controllers\Admin\Website\EditorController;
-use App\Http\Controllers\Admin\Website\MediaController;
 use App\Http\Controllers\Admin\Website\LegalPagesController;
+use App\Http\Controllers\Admin\Website\MediaController;
 use App\Http\Controllers\Admin\Website\SettingsController;
 use App\Http\Controllers\Admin\Website\StorePublishController;
+use App\Http\Controllers\Admin\WhatsAppAutomationsController;
+use App\Http\Controllers\Admin\WhatsAppInboxController;
+use App\Http\Controllers\Admin\WhatsAppOnboardingController;
 use App\Http\Controllers\Auth\AccountRecoveryController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\PasswordResetController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\BackupController;
+use App\Http\Controllers\ContractSigningController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\HealthController;
@@ -99,26 +108,29 @@ use App\Http\Controllers\PdfController;
 use App\Http\Controllers\Pos\CashierController;
 use App\Http\Controllers\Pos\DeviceController;
 use App\Http\Controllers\Pos\MeController;
+use App\Http\Controllers\Pos\MovementController;
 use App\Http\Controllers\Pos\OrderEditController;
 use App\Http\Controllers\Pos\PeripheralController;
 use App\Http\Controllers\Pos\PosController;
+use App\Http\Controllers\Pos\PrintJobController;
+use App\Http\Controllers\Pos\TillCatalogController;
+use App\Http\Controllers\Pos\TillCustomerController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicDocumentController;
 use App\Http\Controllers\PublishedSiteController;
-use App\Http\Controllers\ContractSigningController;
 use App\Http\Controllers\ReviewInviteController;
+use App\Http\Controllers\RouteGroupController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\Store\PaymobController;
-use App\Http\Controllers\Admin\Finance\PaymentLinkController;
-use App\Http\Controllers\Store\SitemapController;
-use App\Http\Controllers\Admin\RibbonPortalController as RibbonPortalAdminController;
 use App\Http\Controllers\Store\RibbonPortalController;
+use App\Http\Controllers\Store\SitemapController;
 use App\Http\Controllers\Store\StorefrontController;
 use App\Http\Controllers\Store\StoreOldCartBridgeController;
 use App\Http\Controllers\SubscriptionExpiredController;
 use App\Http\Controllers\SuperAdmin\AddonController as SubscriptionAddonCatalogController;
 use App\Http\Controllers\SuperAdmin\BillingController;
 use App\Http\Controllers\SuperAdmin\BusinessController;
+use App\Http\Controllers\SuperAdmin\ChannelAutomationsController;
 use App\Http\Controllers\SuperAdmin\ConversationController;
 use App\Http\Controllers\SuperAdmin\CrmAttachmentController;
 use App\Http\Controllers\SuperAdmin\CrmController;
@@ -127,21 +139,32 @@ use App\Http\Controllers\SuperAdmin\DemoController;
 use App\Http\Controllers\SuperAdmin\DocumentController;
 use App\Http\Controllers\SuperAdmin\DocumentTemplateController;
 use App\Http\Controllers\SuperAdmin\ImpersonationController;
+use App\Http\Controllers\SuperAdmin\InstagramPlatformController;
+use App\Http\Controllers\SuperAdmin\InvoiceCorrectionsSwitchController;
 use App\Http\Controllers\SuperAdmin\PageController as SuperAdminPageController;
+use App\Http\Controllers\SuperAdmin\PayrollExpenseSwitchController;
 use App\Http\Controllers\SuperAdmin\PlanController;
 use App\Http\Controllers\SuperAdmin\RecoveryController;
 use App\Http\Controllers\SuperAdmin\SectorController;
+use App\Http\Controllers\SuperAdmin\SelfSignupController;
 use App\Http\Controllers\SuperAdmin\SettingController;
 use App\Http\Controllers\SuperAdmin\SubscriptionController;
+use App\Http\Controllers\SuperAdmin\TillCatalogSwitchController;
 use App\Http\Controllers\SuperAdmin\UserController;
+use App\Http\Controllers\SuperAdmin\WhatsAppBillingController;
+use App\Http\Controllers\SuperAdmin\WhatsAppCampaignsController;
+use App\Http\Controllers\SuperAdmin\WhatsAppClientLinkController;
 use App\Http\Controllers\SuperAdmin\WhatsAppController;
+use App\Http\Controllers\SuperAdmin\WhatsAppMerchantLinkController;
 use App\Http\Controllers\SupportAttachmentController;
 use App\Http\Controllers\WebsiteContactController;
+use App\Http\Controllers\WhatsApp\ClientLinkController;
 use App\Http\Controllers\WhatsApp\WebhookController;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RibbonPortalGate;
 use App\Http\Middleware\StoreLivesOnItsSubdomain;
 use App\Support\Permissions;
+use App\Support\RibbonPortal\Portal;
 use App\Support\Storefront;
 use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Session\Middleware\StartSession;
@@ -204,7 +227,7 @@ Route::post('/forget-device', [LoginController::class, 'forgetDevice'])->name('d
  */
 Route::get('/health', HealthController::class)->name('health');
 // ‏مساراتُ واجهةٍ يضمّها المتصفّحُ حين ينتقل إليها بلا تحميل — انظر `config/ziggy.php`
-Route::get('/route-groups/{group}', App\Http\Controllers\RouteGroupController::class)
+Route::get('/route-groups/{group}', RouteGroupController::class)
     ->where('group', '[a-z]+')->middleware('throttle:60,1,route-groups')->name('routeGroups.show');
 
 /*
@@ -369,7 +392,7 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     Route::get('/businesses/purges/{runId}/download', [BusinessController::class, 'purgeDownload'])->name('businesses.purgeDownload');
     Route::get('/businesses/create', [SuperAdminPageController::class, 'businessesCreate'])->name('businesses.create');
     // التسجيلاتُ الذاتيّة — بلا بابٍ في الشريط، تُبلغ من قسمها في صفحة الشركات (و`{id}` رقميٌّ فلا يلتقطها)
-    Route::get('/businesses/self-signups', [\App\Http\Controllers\SuperAdmin\SelfSignupController::class, 'index'])->name('businesses.self-signups.index');
+    Route::get('/businesses/self-signups', [SelfSignupController::class, 'index'])->name('businesses.self-signups.index');
     Route::post('/businesses', [BusinessController::class, 'store'])->name('businesses.store');
     Route::get('/businesses/{id}', [SuperAdminPageController::class, 'businessesShow'])->name('businesses.show');
     Route::get('/businesses/{id}/edit', [SuperAdminPageController::class, 'businessesEdit'])->name('businesses.edit');
@@ -573,12 +596,14 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
      * من بدّله وكان ماذا وصار ماذا، ويسري من الطلب التالي بلا نشرٍ ولا `.env`
      * (`TillCatalogSwitch`).
      */
-    Route::post('/pos-catalog', [App\Http\Controllers\SuperAdmin\TillCatalogSwitchController::class, 'update'])->name('pos-catalog.update');
+    Route::post('/pos-catalog', [TillCatalogSwitchController::class, 'update'])->name('pos-catalog.update');
+    // ‏‏ومفتاحُ إيقاف الرواتب في المصاريف الشهرية — يُقيَّد من بدّله (`PayrollExpenseSwitch`)
+    Route::post('/payroll-expenses', [PayrollExpenseSwitchController::class, 'update'])->name('payroll-expenses.update');
     /*
      * ‏‏ومفتاحُ إيقاف تعديل فواتير العملاء وتصحيحها — خطّةُ الرجوع بعد أوّل مستند تصحيح
      * (`InvoiceCorrectionsSwitch`): يُوقف الإصدار ويُبقي القراءة، بلا نشرٍ ولا `.env`.
      */
-    Route::post('/invoice-corrections', [App\Http\Controllers\SuperAdmin\InvoiceCorrectionsSwitchController::class, 'update'])->name('invoice-corrections.update');
+    Route::post('/invoice-corrections', [InvoiceCorrectionsSwitchController::class, 'update'])->name('invoice-corrections.update');
     /*
      * ولا مفتاحَ لخرائط Google هنا: يربطها كلُّ تاجرٍ بمفتاحه من مشروعه في
      * Google Cloud (`admin.integrations.google.key`). لا مفتاحَ لأبعاد يقع على أحد.
@@ -609,26 +634,26 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
      * ‏‏وكيف يربط التجّارُ الجدد واتسابهم (تطبيقُهم أو تطبيقُ أبعاد بضغطة)، ورقمُ إعداد الربط
      * المدمج — صفّان في القاعدة يُقيَّد تبديلُهما، ويسريان من الطلب التالي (`WhatsAppMerchantLink`).
      */
-    Route::post('/whatsapp/merchant-link', [App\Http\Controllers\SuperAdmin\WhatsAppMerchantLinkController::class, 'mode'])->name('whatsapp.merchant-link.mode');
-    Route::post('/whatsapp/merchant-link/config', [App\Http\Controllers\SuperAdmin\WhatsAppMerchantLinkController::class, 'configId'])->name('whatsapp.merchant-link.config');
+    Route::post('/whatsapp/merchant-link', [WhatsAppMerchantLinkController::class, 'mode'])->name('whatsapp.merchant-link.mode');
+    Route::post('/whatsapp/merchant-link/config', [WhatsAppMerchantLinkController::class, 'configId'])->name('whatsapp.merchant-link.config');
     // ‏‏وخيارُ «أبقِ رقمك في تطبيق واتساب للأعمال» — يُفتح بعد نقل التجّار إلى تطبيق أبعاد (`WhatsAppMerchantLink::setCoexistence`)
-    Route::post('/whatsapp/merchant-link/coexistence', [App\Http\Controllers\SuperAdmin\WhatsAppMerchantLinkController::class, 'coexistence'])->name('whatsapp.merchant-link.coexistence');
+    Route::post('/whatsapp/merchant-link/coexistence', [WhatsAppMerchantLinkController::class, 'coexistence'])->name('whatsapp.merchant-link.coexistence');
     // ‏‏ومتاجرُ تجربةٍ تربط عبر تطبيق أبعاد قبل أن يُنقل إليه غيرُها (`WhatsAppMerchantLink::setPilot`)
-    Route::post('/whatsapp/merchant-link/pilot', [App\Http\Controllers\SuperAdmin\WhatsAppMerchantLinkController::class, 'pilot'])->name('whatsapp.merchant-link.pilot');
+    Route::post('/whatsapp/merchant-link/pilot', [WhatsAppMerchantLinkController::class, 'pilot'])->name('whatsapp.merchant-link.pilot');
     // ‏‏ومفتاحُ اعتماد رقم التاجر رقمًا للإرسال آليًّا (`WhatsAppSender::enabled`)
-    Route::post('/whatsapp/merchant-link/auto-sender', [App\Http\Controllers\SuperAdmin\WhatsAppMerchantLinkController::class, 'autoSender'])->name('whatsapp.merchant-link.auto-sender');
+    Route::post('/whatsapp/merchant-link/auto-sender', [WhatsAppMerchantLinkController::class, 'autoSender'])->name('whatsapp.merchant-link.auto-sender');
     // ‏‏وتطبيقُ إنستقرام ولمن يُفتح ربطُه (`InstagramPlatform`)
-    Route::post('/instagram/credentials', [App\Http\Controllers\SuperAdmin\InstagramPlatformController::class, 'credentials'])->name('instagram.credentials');
-    Route::post('/instagram/mode', [App\Http\Controllers\SuperAdmin\InstagramPlatformController::class, 'mode'])->name('instagram.mode');
+    Route::post('/instagram/credentials', [InstagramPlatformController::class, 'credentials'])->name('instagram.credentials');
+    Route::post('/instagram/mode', [InstagramPlatformController::class, 'mode'])->name('instagram.mode');
     // ‏‏ولمن تُفتح أتمتةُ الردود بالكلمات: مقفلة، أو لمتاجر تجربة، أو للجميع (`ChannelAutomationsSwitch`)
-    Route::post('/automations/switch', [App\Http\Controllers\SuperAdmin\ChannelAutomationsController::class, 'switch'])->name('automations.switch');
+    Route::post('/automations/switch', [ChannelAutomationsController::class, 'switch'])->name('automations.switch');
     // ‏‏ولمن تُفتح حملاتُ واتساب: مقفلة، أو لمتاجر تجربة، أو للجميع (`WhatsAppCampaignsSwitch`)
-    Route::post('/whatsapp-campaigns/switch', [App\Http\Controllers\SuperAdmin\WhatsAppCampaignsController::class, 'switch'])->name('whatsappCampaigns.switch');
+    Route::post('/whatsapp-campaigns/switch', [WhatsAppCampaignsController::class, 'switch'])->name('whatsappCampaigns.switch');
     Route::put('/businesses/{id}/whatsapp', [WhatsAppController::class, 'updateBusiness'])->name('businesses.whatsapp.update');
     // ‏‏«أرسل رابطًا لعميلك» — يربط صاحبُ المتجر رقمَه من الرابط بلا دخول (`WhatsAppClientLinks`)
-    Route::post('/businesses/{id}/whatsapp/client-link', [App\Http\Controllers\SuperAdmin\WhatsAppClientLinkController::class, 'store'])
+    Route::post('/businesses/{id}/whatsapp/client-link', [WhatsAppClientLinkController::class, 'store'])
         ->middleware('throttle:20,1,whatsapp-client-link')->name('businesses.whatsapp.clientLink.store');
-    Route::delete('/businesses/{id}/whatsapp/client-link', [App\Http\Controllers\SuperAdmin\WhatsAppClientLinkController::class, 'destroy'])->name('businesses.whatsapp.clientLink.destroy');
+    Route::delete('/businesses/{id}/whatsapp/client-link', [WhatsAppClientLinkController::class, 'destroy'])->name('businesses.whatsapp.clientLink.destroy');
     // فحصُ ربط المتجر عند ميتا — قراءةٌ لا غير، ونداءاتٌ إلى ميتا فلا تُترك بلا حدّ
     Route::post('/businesses/{id}/whatsapp/check', [WhatsAppController::class, 'checkBusinessLink'])
         ->middleware('throttle:20,1,whatsapp-link-check')->name('businesses.whatsapp.check');
@@ -638,20 +663,20 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
      * ‏‏وقفلُ الفوترة: مراجعةُ متجرٍ بعينه، وتجربةُ متجرٍ واحد، وإعادةُ القفل (`WhatsAppBillingLock`).
      * وما يُنادي Meta بحدٍّ باسمه.
      */
-    Route::post('/businesses/{id}/whatsapp/billing/read', [App\Http\Controllers\SuperAdmin\WhatsAppBillingController::class, 'read'])
+    Route::post('/businesses/{id}/whatsapp/billing/read', [WhatsAppBillingController::class, 'read'])
         ->middleware('throttle:20,1,whatsapp-billing-read')->name('businesses.whatsapp.billing.read');
-    Route::post('/businesses/{id}/whatsapp/billing/reopen', [App\Http\Controllers\SuperAdmin\WhatsAppBillingController::class, 'reopen'])->name('businesses.whatsapp.billing.reopen');
-    Route::post('/businesses/{id}/whatsapp/billing/retry', [App\Http\Controllers\SuperAdmin\WhatsAppBillingController::class, 'retry'])
+    Route::post('/businesses/{id}/whatsapp/billing/reopen', [WhatsAppBillingController::class, 'reopen'])->name('businesses.whatsapp.billing.reopen');
+    Route::post('/businesses/{id}/whatsapp/billing/retry', [WhatsAppBillingController::class, 'retry'])
         ->middleware('throttle:10,10,whatsapp-billing-retry')->name('businesses.whatsapp.billing.retry');
-    Route::post('/businesses/{id}/whatsapp/billing/estimate', [App\Http\Controllers\SuperAdmin\WhatsAppBillingController::class, 'estimate'])
+    Route::post('/businesses/{id}/whatsapp/billing/estimate', [WhatsAppBillingController::class, 'estimate'])
         ->middleware('throttle:10,1,whatsapp-billing-estimate')->name('businesses.whatsapp.billing.estimate');
-    Route::post('/whatsapp/billing-trial', [App\Http\Controllers\SuperAdmin\WhatsAppBillingController::class, 'open'])
+    Route::post('/whatsapp/billing-trial', [WhatsAppBillingController::class, 'open'])
         ->middleware('throttle:10,10,whatsapp-billing-trial')->name('whatsapp.billing-trial.open');
-    Route::delete('/whatsapp/billing-trial/{trial}', [App\Http\Controllers\SuperAdmin\WhatsAppBillingController::class, 'close'])->whereNumber('trial')->name('whatsapp.billing-trial.close');
-    Route::post('/whatsapp/billing-trial/{trial}/pass', [App\Http\Controllers\SuperAdmin\WhatsAppBillingController::class, 'pass'])
+    Route::delete('/whatsapp/billing-trial/{trial}', [WhatsAppBillingController::class, 'close'])->whereNumber('trial')->name('whatsapp.billing-trial.close');
+    Route::post('/whatsapp/billing-trial/{trial}/pass', [WhatsAppBillingController::class, 'pass'])
         ->whereNumber('trial')->middleware('throttle:10,10,whatsapp-billing-trial')->name('whatsapp.billing-trial.pass');
-    Route::post('/whatsapp/billing-lock/relock', [App\Http\Controllers\SuperAdmin\WhatsAppBillingController::class, 'relock'])->name('whatsapp.billing-lock.relock');
-    Route::post('/whatsapp/shared-cost', [App\Http\Controllers\SuperAdmin\WhatsAppBillingController::class, 'sharedCost'])
+    Route::post('/whatsapp/billing-lock/relock', [WhatsAppBillingController::class, 'relock'])->name('whatsapp.billing-lock.relock');
+    Route::post('/whatsapp/shared-cost', [WhatsAppBillingController::class, 'sharedCost'])
         ->middleware('throttle:10,1,whatsapp-shared-cost')->name('whatsapp.shared-cost');
     // وإعدادُ الإشعارات في تطبيق أبعاد نفسه — واحدٌ لكلّ المتاجر، وقراءةٌ لا غير
     Route::post('/whatsapp/app-webhook/check', [WhatsAppController::class, 'checkAppWebhook'])
@@ -697,6 +722,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::get('/setup', [SetupController::class, 'index'])->name('setup.index');
     Route::post('/setup/confirm', [SetupController::class, 'confirm'])->name('setup.confirm');
     Route::get('/dashboard/stats', [DashboardController::class, 'adminStats'])->name('dashboard.stats');
+    // ختمُ التغيّر — تسأله صفحاتُ البطاقات المفتوحة قبل أن تعيد الحساب (`LiveStamp`)
+    Route::get('/live/stamp', [LiveStampController::class, 'show'])
+        ->middleware('throttle:240,1')->name('live.stamp');
     // إغلاقُ تنبيه بيانات العملاء إلى آخر الجلسة — قسمُه `dashboard` من اسمه
     Route::post('/dashboard/phone-review/dismiss', [DashboardController::class, 'dismissPhoneReview'])->name('dashboard.phoneReview.dismiss');
 
@@ -707,6 +735,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
      */
     Route::get('/preparation', [PreparationController::class, 'index'])->name('preparation.index');
     Route::post('/preparation/{number}/move', [PreparationController::class, 'move'])->name('preparation.move');
+    // وما يُسأل عنه ساعةَ الإلغاء من اللوحة — حالُ قطع البوتيك (`BoutiqueReturns::cancelQuestion`)
+    Route::get('/preparation/{number}/cancel-question', [PreparationController::class, 'cancelQuestion'])->name('preparation.cancelQuestion');
     /*
      * وسندُ التسليم يُطبع من اللوحة — ورقةٌ بلا أسعار يضعها المجهِّزُ في
      * الصندوق. واسمُه `preparation.*` فيتبع قسمَها لا «المبيعات»؛ ونسختُه
@@ -1026,6 +1056,10 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::post('/orders/{number}/status', [OrderDetailController::class, 'status'])->name('orders.status');
     Route::post('/orders/{number}/boutique-pieces', [OrderDetailController::class, 'boutiquePieces'])->name('orders.boutique-pieces');
     Route::post('/orders/{number}/boutique-returns', [OrderDetailController::class, 'boutiqueReturns'])->name('orders.boutique-returns');
+    // وقطعٌ منفردةٌ أُلغي طلبُها بعد خروجها ولم يُتحقَّق منها — تُستلم مرّةً (`BoutiqueReturns::receiveChecked`)
+    Route::post('/orders/{number}/boutique-checks', [OrderDetailController::class, 'boutiqueChecks'])->name('orders.boutique-checks');
+    // وما يُسأل عنه ساعةَ «حذف البيعة» من القائمة — حالُ قطع البوتيك (`BoutiqueReturns::cancelQuestion`)
+    Route::get('/orders/{number}/cancel-question', [OrderDetailController::class, 'cancelQuestion'])->name('orders.cancelQuestion');
     /*
      * تصحيح الفاتورة من شاشة المبيعات — الكتابةُ نفسُها التي يُصحّح بها الكاشير.
      *
@@ -1313,6 +1347,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     // والمعتمَدُ يُلغى بعكس قيده لا يُحذف — مستندٌ ماليٌّ صدر يبقى مقروءًا
     Route::post('/purchases/invoices/{id}/cancel', [SupplierInvoiceController::class, 'cancel'])->name('purchases.invoices.cancel');
     Route::post('/purchases/invoices/{id}/pay', [SupplierInvoiceController::class, 'pay'])->name('purchases.invoices.pay');
+    // عكسُ دفعةٍ على سند — لمتجر سعود وحده (`SaudPurchases`)، وغيرُه 404
+    Route::post('/purchases/invoices/{id}/payments/{entry}/reverse', [SupplierInvoiceController::class, 'reversePayment'])
+        ->whereNumber(['id', 'entry'])->name('purchases.invoices.payments.reverse');
     Route::delete('/purchases/invoices/{id}', [SupplierInvoiceController::class, 'destroy'])->name('purchases.invoices.destroy');
     /*
      * وصفحةُ السند بعد أفعاله جميعًا — فلا يبتلع `{id}` مسارًا ثابتًا.
@@ -1475,7 +1512,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
             Route::get('/design', [DesignController::class, 'index'])->name('design');
             Route::put('/design', [DesignController::class, 'update'])->name('design.update');
             Route::put('/design/palette', [DesignController::class, 'palette'])->name('design.palette');
-        Route::put('/design/layout', [DesignController::class, 'structure'])->name('design.layout');
+            Route::put('/design/layout', [DesignController::class, 'structure'])->name('design.layout');
 
             Route::get('/shop', [SettingsController::class, 'store'])->name('shop');
             Route::put('/shop', [SettingsController::class, 'saveStore'])->name('shop.save');
@@ -1663,37 +1700,37 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
          * ‏‏وإنستقرام — لمتجرٍ فتحته له المنصّة وحده (`InstagramPlatform`). والرجوعُ من صفحة إنستقرام GET:
          * Meta تعيد التاجرَ بمتصفّحه وجلستِه إلى هذا العنوان، والختمُ لمرّةٍ واحدة يحرسه (`InstagramLink::connect`).
          */
-        Route::get('/instagram', [App\Http\Controllers\Admin\InstagramController::class, 'show'])->name('instagram');
-        Route::post('/instagram/connect', [App\Http\Controllers\Admin\InstagramController::class, 'connect'])
+        Route::get('/instagram', [InstagramController::class, 'show'])->name('instagram');
+        Route::post('/instagram/connect', [InstagramController::class, 'connect'])
             ->middleware('throttle:10,1,instagram-link')->name('instagram.connect');
-        Route::get('/instagram/callback', [App\Http\Controllers\Admin\InstagramController::class, 'callback'])
+        Route::get('/instagram/callback', [InstagramController::class, 'callback'])
             ->middleware('throttle:10,1,instagram-link')->name('instagram.callback');
-        Route::post('/instagram/disconnect', [App\Http\Controllers\Admin\InstagramController::class, 'disconnect'])->name('instagram.disconnect');
+        Route::post('/instagram/disconnect', [InstagramController::class, 'disconnect'])->name('instagram.disconnect');
         // ‏‏وأتمتتُه — لمتجرٍ فُتح له إنستقرامُ والأتمتةُ معًا (`InstagramAutomations::available`)
-        Route::get('/instagram/automations', [App\Http\Controllers\Admin\InstagramAutomationsController::class, 'index'])->name('instagram.automations');
-        Route::get('/instagram/automations/posts', [App\Http\Controllers\Admin\InstagramAutomationsController::class, 'posts'])
+        Route::get('/instagram/automations', [InstagramAutomationsController::class, 'index'])->name('instagram.automations');
+        Route::get('/instagram/automations/posts', [InstagramAutomationsController::class, 'posts'])
             ->middleware('throttle:30,1,instagram-automations')->name('instagram.automations.posts');
-        Route::post('/instagram/automations', [App\Http\Controllers\Admin\InstagramAutomationsController::class, 'store'])
+        Route::post('/instagram/automations', [InstagramAutomationsController::class, 'store'])
             ->middleware('throttle:30,1,instagram-automations')->name('instagram.automations.store');
-        Route::put('/instagram/automations/{automation}', [App\Http\Controllers\Admin\InstagramAutomationsController::class, 'update'])
+        Route::put('/instagram/automations/{automation}', [InstagramAutomationsController::class, 'update'])
             ->whereNumber('automation')->middleware('throttle:60,1,instagram-automations')->name('instagram.automations.update');
-        Route::post('/instagram/automations/{automation}/status', [App\Http\Controllers\Admin\InstagramAutomationsController::class, 'status'])
+        Route::post('/instagram/automations/{automation}/status', [InstagramAutomationsController::class, 'status'])
             ->whereNumber('automation')->middleware('throttle:60,1,instagram-automations')->name('instagram.automations.status');
-        Route::delete('/instagram/automations/{automation}', [App\Http\Controllers\Admin\InstagramAutomationsController::class, 'destroy'])
+        Route::delete('/instagram/automations/{automation}', [InstagramAutomationsController::class, 'destroy'])
             ->whereNumber('automation')->name('instagram.automations.destroy');
 
         /*
          * ‏‏وأتمتةُ الردود بالكلمات — لمتجرٍ فتحتها له المنصّة وحده (`ChannelAutomationsSwitch`).
          * وحدُّها باسمها: حدٌّ بلا اسم يشارك عدّادَ كلّ حدٍّ بلا اسمٍ للمستخدم نفسه (حدُّ الحزم خمسٌ في الساعة).
          */
-        Route::get('/whatsapp/automations', [App\Http\Controllers\Admin\WhatsAppAutomationsController::class, 'index'])->name('whatsapp.automations');
-        Route::post('/whatsapp/automations', [App\Http\Controllers\Admin\WhatsAppAutomationsController::class, 'store'])
+        Route::get('/whatsapp/automations', [WhatsAppAutomationsController::class, 'index'])->name('whatsapp.automations');
+        Route::post('/whatsapp/automations', [WhatsAppAutomationsController::class, 'store'])
             ->middleware('throttle:30,1,whatsapp-automations')->name('whatsapp.automations.store');
-        Route::put('/whatsapp/automations/{automation}', [App\Http\Controllers\Admin\WhatsAppAutomationsController::class, 'update'])
+        Route::put('/whatsapp/automations/{automation}', [WhatsAppAutomationsController::class, 'update'])
             ->whereNumber('automation')->middleware('throttle:60,1,whatsapp-automations')->name('whatsapp.automations.update');
-        Route::post('/whatsapp/automations/{automation}/status', [App\Http\Controllers\Admin\WhatsAppAutomationsController::class, 'status'])
+        Route::post('/whatsapp/automations/{automation}/status', [WhatsAppAutomationsController::class, 'status'])
             ->whereNumber('automation')->middleware('throttle:60,1,whatsapp-automations')->name('whatsapp.automations.status');
-        Route::delete('/whatsapp/automations/{automation}', [App\Http\Controllers\Admin\WhatsAppAutomationsController::class, 'destroy'])
+        Route::delete('/whatsapp/automations/{automation}', [WhatsAppAutomationsController::class, 'destroy'])
             ->whereNumber('automation')->name('whatsapp.automations.destroy');
 
         /*
@@ -1762,30 +1799,30 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
      */
     Route::prefix('whatsapp-inbox')->name('whatsappInbox.')
         ->middleware('may:'.Permissions::INBOX_VIEW)->group(function () {
-            Route::get('/', [App\Http\Controllers\Admin\WhatsAppInboxController::class, 'index'])->name('index');
-            Route::get('/poll', [App\Http\Controllers\Admin\WhatsAppInboxController::class, 'poll'])
+            Route::get('/', [WhatsAppInboxController::class, 'index'])->name('index');
+            Route::get('/poll', [WhatsAppInboxController::class, 'poll'])
                 ->middleware('throttle:60,1,whatsapp-inbox-poll')->name('poll');
-            Route::get('/{chat}/older', [App\Http\Controllers\Admin\WhatsAppInboxController::class, 'older'])
+            Route::get('/{chat}/older', [WhatsAppInboxController::class, 'older'])
                 ->whereNumber('chat')->name('older');
-            Route::post('/{chat}/reply', [App\Http\Controllers\Admin\WhatsAppInboxController::class, 'reply'])
+            Route::post('/{chat}/reply', [WhatsAppInboxController::class, 'reply'])
                 ->whereNumber('chat')->middleware(['may:'.Permissions::INBOX_REPLY, 'throttle:30,1,whatsapp-inbox-reply'])->name('reply');
             // وخارج نافذة ميتا: قالبُ المتابعة المعتمَد وحده — بفعل الردّ نفسِه
-            Route::post('/{chat}/follow-up', [App\Http\Controllers\Admin\WhatsAppInboxController::class, 'followUp'])
+            Route::post('/{chat}/follow-up', [WhatsAppInboxController::class, 'followUp'])
                 ->whereNumber('chat')->middleware(['may:'.Permissions::INBOX_REPLY, 'throttle:10,1,whatsapp-inbox-follow-up'])->name('followUp');
             // والطلبُ الآليّ في المحادثة: يتسلّمها موظّف، أو يُنهى — بفعل الردّ نفسِه
-            Route::post('/{chat}/order/take-over', [App\Http\Controllers\Admin\WhatsAppInboxController::class, 'takeOverOrder'])
+            Route::post('/{chat}/order/take-over', [WhatsAppInboxController::class, 'takeOverOrder'])
                 ->whereNumber('chat')->middleware('may:'.Permissions::INBOX_REPLY)->name('order.takeOver');
-            Route::post('/{chat}/order/close', [App\Http\Controllers\Admin\WhatsAppInboxController::class, 'closeOrder'])
+            Route::post('/{chat}/order/close', [WhatsAppInboxController::class, 'closeOrder'])
                 ->whereNumber('chat')->middleware('may:'.Permissions::INBOX_REPLY)->name('order.close');
             // وما لم يصل الزبونَ من رسالتَيه يُعاد: رابطُ الدفع نفسُه، أو تأكيدُ الدفع — بلا فاتورةٍ ولا رابطٍ ثانٍ
-            Route::post('/{chat}/order/resend-link', [App\Http\Controllers\Admin\WhatsAppInboxController::class, 'resendOrderLink'])
+            Route::post('/{chat}/order/resend-link', [WhatsAppInboxController::class, 'resendOrderLink'])
                 ->whereNumber('chat')->middleware(['may:'.Permissions::INBOX_REPLY, 'throttle:10,1,whatsapp-order-resend'])->name('order.resendLink');
-            Route::post('/{chat}/order/resend-paid', [App\Http\Controllers\Admin\WhatsAppInboxController::class, 'resendOrderPaid'])
+            Route::post('/{chat}/order/resend-paid', [WhatsAppInboxController::class, 'resendOrderPaid'])
                 ->whereNumber('chat')->middleware(['may:'.Permissions::INBOX_REPLY, 'throttle:10,1,whatsapp-order-resend'])->name('order.resendPaid');
             // محادثةُ زبونٍ لم يكتب بعد — تُفتح من رسالةٍ خرجت إليه
-            Route::get('/from/{message}', [App\Http\Controllers\Admin\WhatsAppInboxController::class, 'open'])
+            Route::get('/from/{message}', [WhatsAppInboxController::class, 'open'])
                 ->whereNumber('message')->name('open');
-            Route::get('/attachments/{attachment}', [App\Http\Controllers\Admin\WhatsAppInboxController::class, 'attachment'])
+            Route::get('/attachments/{attachment}', [WhatsAppInboxController::class, 'attachment'])
                 ->whereNumber('attachment')->name('attachment');
         });
 
@@ -2262,7 +2299,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     // الشعار وحده: ملفٌّ يحتاج multipart، وخلطُه بنموذج الإعدادات يُرسل كل مقبضٍ نصًّا
     Route::post('/settings/logo', [App\Http\Controllers\Admin\SettingController::class, 'logo'])->name('settings.logo');
     // والسياساتُ المحاسبيّة الجديدة: بابٌ واحدٌ لكلّ مفاتيحها، بالفعل والتأكيد (`AccountingPolicies`)
-    Route::post('/settings/accounting-policies', [App\Http\Controllers\Admin\AccountingPolicyController::class, 'update'])->name('settings.accountingPolicies.update');
+    Route::post('/settings/accounting-policies', [AccountingPolicyController::class, 'update'])->name('settings.accountingPolicies.update');
 
     // المحذوفات — استعادة ما أذهبته ضغطة (انظر TrashController)
     /*
@@ -2361,6 +2398,9 @@ Route::prefix('pos')->name('pos.')->middleware(['auth', 'export.tenant', 'tenant
     Route::get('/currency/{code}/switch', [CurrencyController::class, 'switch'])->name('currency.switch');
 
     Route::post('/checkout', [PosController::class, 'checkout'])->name('checkout');
+    // ‏تذكرةُ الصندوق لمن يقف عليه الآن — تُجدَّد ما دام متّصلًا (`TillTicket`)
+    Route::post('/till-ticket', [App\Http\Controllers\Pos\PageController::class, 'tillTicket'])
+        ->middleware('throttle:30,1,pos-till-ticket')->name('till-ticket');
     // ‏سجلُّ البيعات بمعرّفاتها — يُسأل قبل أن تُعاد بيعةٌ من الطابور أو يُحكم بردّها (`PosController::outboxStatus`)
     Route::post('/outbox/status', [PosController::class, 'outboxStatus'])
         ->middleware('throttle:60,1,pos-outbox-status')->name('outbox.status');
@@ -2370,13 +2410,13 @@ Route::prefix('pos')->name('pos.')->middleware(['auth', 'export.tenant', 'tenant
      * الوصفةُ وصفةُ شاشة المالية نفسُها (`Books::recordMovement`)، والفعلُ
      * `pos.movement` يُسأل في المتحكّم: القسمُ وحده يفتح البيع لا الدرج.
      */
-    Route::post('/movements', [App\Http\Controllers\Pos\MovementController::class, 'store'])->name('movements.store');
+    Route::post('/movements', [MovementController::class, 'store'])->name('movements.store');
     Route::post('/coupon', [PosController::class, 'applyCoupon'])->name('coupon.apply');
     Route::post('/hold', [PosController::class, 'hold'])->name('hold');
     // ‏‏GET: الكميّاتُ كلُّها (صندوقٌ بنسخةٍ أقدم). POST: ما تغيّر عمّا يعرفه الصندوق — انظر `TillStock`
     Route::match(['get', 'post'], '/stock-feed', [PosController::class, 'stockFeed'])->name('stock-feed');
     // ‏‏كتالوجُ الصندوق للجهاز — ما تغيّر منذ ما حفظ (`TillCatalog`)
-    Route::post('/catalog-feed', [App\Http\Controllers\Pos\TillCatalogController::class, 'feed'])
+    Route::post('/catalog-feed', [TillCatalogController::class, 'feed'])
         ->middleware('throttle:60,1,pos-catalog-feed')->name('catalog-feed');
     Route::get('/orders', [App\Http\Controllers\Pos\PageController::class, 'orders'])->name('orders');
     Route::get('/orders/{id}/resume', [PosController::class, 'resume'])->name('orders.resume');
@@ -2419,14 +2459,14 @@ Route::prefix('pos')->name('pos.')->middleware(['auth', 'export.tenant', 'tenant
      * ورقةً، وينزّلها بجلسته، ويقول ما جرى (`PrintJobs`). والحجزُ والردُّ
      * POST: لا يُكتب شيءٌ بطلب قراءة.
      */
-    Route::get('/print-jobs', [App\Http\Controllers\Pos\PrintJobController::class, 'index'])->name('printJobs.index');
-    Route::post('/print-jobs/claim', [App\Http\Controllers\Pos\PrintJobController::class, 'claim'])->name('printJobs.claim');
-    Route::get('/print-jobs/{id}/pdf', [App\Http\Controllers\Pos\PrintJobController::class, 'pdf'])
+    Route::get('/print-jobs', [PrintJobController::class, 'index'])->name('printJobs.index');
+    Route::post('/print-jobs/claim', [PrintJobController::class, 'claim'])->name('printJobs.claim');
+    Route::get('/print-jobs/{id}/pdf', [PrintJobController::class, 'pdf'])
         ->whereNumber('id')->name('printJobs.pdf');
-    Route::post('/print-jobs/{id}/ack', [App\Http\Controllers\Pos\PrintJobController::class, 'ack'])
+    Route::post('/print-jobs/{id}/ack', [PrintJobController::class, 'ack'])
         ->whereNumber('id')->name('printJobs.ack');
     // «خرجت» أو «لم تخرج» — لورقةٍ فتح الصندوقُ حوارَها: فتحُه ليس ورقًا
-    Route::post('/print-jobs/{id}/confirm', [App\Http\Controllers\Pos\PrintJobController::class, 'confirm'])
+    Route::post('/print-jobs/{id}/confirm', [PrintJobController::class, 'confirm'])
         ->whereNumber('id')->name('printJobs.confirm');
     /*
      * ونصُّ الورقة لمن يريد أن يراها ولا يغادر صندوقَه — انظر `receiptPaper`.
@@ -2442,9 +2482,9 @@ Route::prefix('pos')->name('pos.')->middleware(['auth', 'export.tenant', 'tenant
      * (POST لأنّ البصمات تُرسَل في الجسم — ولا يُكتب شيء)، ويسأل عن المختار
      * منهم حين يُختار. انظر `TillCustomers`.
      */
-    Route::post('/till-customers/sync', [App\Http\Controllers\Pos\TillCustomerController::class, 'sync'])
+    Route::post('/till-customers/sync', [TillCustomerController::class, 'sync'])
         ->middleware('throttle:60,1,pos-till-customers-sync')->name('tillCustomers.sync');
-    Route::get('/till-customers/{customer}', [App\Http\Controllers\Pos\TillCustomerController::class, 'show'])
+    Route::get('/till-customers/{customer}', [TillCustomerController::class, 'show'])
         ->whereNumber('customer')->middleware('throttle:240,1,pos-till-customer')->name('tillCustomers.show');
     // مناسبةٌ جديدة تُضاف من نافذة الدفع نفسها — تُحفظ للمتجر وتظهر في قائمته
     Route::post('/occasions', [PosController::class, 'storeOccasion'])->name('occasions.store');
@@ -2468,8 +2508,8 @@ Route::prefix('pos')->name('pos.')->middleware(['auth', 'export.tenant', 'tenant
  * لكلّ طلب. ولكلّ بابٍ عدّادُه: الدخولُ أضيقُها، والقراءةُ واسعةٌ — عملاءُ على شبكة المحلّ يخرجون
  * من عنوانٍ واحد ولكلٍّ نبضتُه كلَّ ثلاثين ثانية، ولا يبلغها من لا جلسةَ له.
  */
-if (($portalHost = App\Support\RibbonPortal\Portal::host()) !== null) {
-    Route::domain($portalHost)->prefix(App\Support\RibbonPortal\Portal::PATH)->name('my.')->middleware(RibbonPortalGate::class)
+if (($portalHost = Portal::host()) !== null) {
+    Route::domain($portalHost)->prefix(Portal::PATH)->name('my.')->middleware(RibbonPortalGate::class)
         ->controller(RibbonPortalController::class)->group(function () {
             Route::get('/', 'index')->middleware('throttle:120,1,ribbon-portal-page')->name('index');
             Route::post('/session', 'login')->middleware('throttle:10,1,ribbon-portal-login')->name('login');
@@ -2748,13 +2788,13 @@ Route::get('/sign/{token}/pdf', [ContractSigningController::class, 'pdf'])
  * أربعون حرفًا لا تُخمَّن، لمرّةٍ واحدة وثلاثة أيّام. والعنوانُ الذي فيه الرمز يحوّل إلى صفحةٍ بلا رمز:
  * نافذةُ Meta ترسل عنوانَ الصفحة إليها. انظر `WhatsAppClientLinks`.
  */
-Route::get('/connect/whatsapp', [App\Http\Controllers\WhatsApp\ClientLinkController::class, 'show'])
+Route::get('/connect/whatsapp', [ClientLinkController::class, 'show'])
     ->middleware('throttle:60,1,client-link-page')->name('clientLink.show');
-Route::post('/connect/whatsapp', [App\Http\Controllers\WhatsApp\ClientLinkController::class, 'connect'])
+Route::post('/connect/whatsapp', [ClientLinkController::class, 'connect'])
     ->middleware('throttle:10,1,client-link-connect')->name('clientLink.connect');
-Route::post('/connect/whatsapp/register', [App\Http\Controllers\WhatsApp\ClientLinkController::class, 'register'])
+Route::post('/connect/whatsapp/register', [ClientLinkController::class, 'register'])
     ->middleware('throttle:5,10,client-link-register')->name('clientLink.register');
-Route::get('/connect/whatsapp/{token}', [App\Http\Controllers\WhatsApp\ClientLinkController::class, 'open'])
+Route::get('/connect/whatsapp/{token}', [ClientLinkController::class, 'open'])
     ->where('token', '[A-Za-z0-9]{40}')->middleware('throttle:30,1,client-link-open')->name('clientLink.open');
 
 /*

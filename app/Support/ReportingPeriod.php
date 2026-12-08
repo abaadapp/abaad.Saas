@@ -42,6 +42,7 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  *
  *   ?range=today|week|month|year|all          أزرارُ الفترات السريعة — كما كانت
  *   ?period=previous_month                     الشهر السابق
+ *   ?period=yesterday|previous_week|previous_year   أمس، الأسبوع السابق، السنة السابقة
  *   ?period=month&month=2025-09                شهرٌ بعينه
  *   ?period=month_range&month_from=2025-03&month_to=2025-08
  *   ?period=year&year=2024                     سنةٌ كاملة
@@ -70,9 +71,18 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
  *
  * ═══ ولا تغيير في الحساب ═══
  *
- * الأزرارُ السريعة تعطي البدايةَ نفسَها (`Demo::rangeStart`) بلا نهاية — كما
- * كانت حرفًا بحرف، فلا يتغيّر رقمٌ في رابطٍ قديم. والفتراتُ الجديدة تمرّر
- * حدّيها إلى الحساب نفسه (`Ledger`، `Profitability`…) — الحدودُ وحدها تتغيّر.
+ * الأزرارُ السريعة تعطي البدايةَ نفسَها (`Demo::rangeStart`)، ونهايتُها بدايةُ
+ * الفترة التالية (مستثناة). والفتراتُ كلُّها تمرّر حدّيها إلى الحساب نفسه
+ * (`Ledger`، `Profitability`…) — الحدودُ وحدها تتغيّر.
+ *
+ * ═══ ولا زرَّ سريعًا بلا نهاية (قرار المالك 2026-12-08) ═══
+ *
+ * كانت الأزرارُ بلا حدٍّ أعلى إلّا لمتجرٍ شغّل سياسة `period_cards_bounded`
+ * (ولم تكن متاحة). فكان «هذا الشهر (1 — 8 ديسمبر)» يحمل إيجارَ يناير المسجَّلَ
+ * مسبقًا. فصار لكلّ زرٍّ نهايةٌ لجميع التجار: اليومُ عند منتصف الليل، والأسبوعُ
+ * عند الأحد التالي، والشهرُ عند أوّل التالي، والسنةُ عند أوّل يناير — بتوقيت
+ * التطبيق (Asia/Muscat). عرضٌ وتقاريرُ فقط: لا قيدَ ولا رصيدَ يتغيّر. ورُفعت
+ * السياسةُ من السجلّ لأنّ ما كانت تختاره صار للجميع.
  */
 final class ReportingPeriod
 {
@@ -80,7 +90,10 @@ final class ReportingPeriod
     public const KEYS = ['range', 'period', 'month', 'month_from', 'month_to', 'year', 'from', 'to'];
 
     /** أنواعُ `period=` */
-    public const KINDS = ['previous_month', 'month', 'month_range', 'year', 'custom', 'all'];
+    public const KINDS = ['yesterday', 'previous_week', 'previous_month', 'previous_year', 'month', 'month_range', 'year', 'custom', 'all'];
+
+    /** أنواعٌ تُقاس من «الآن» فتنتقل وحدها عند حدّها — كالأزرار السريعة، لكنّها ماضيةٌ لا تُستطلع */
+    private const RELATIVE = ['yesterday', 'previous_week', 'previous_month', 'previous_year'];
 
     /** أقصى عددِ أشهرٍ في النطاق — قرنٌ لا يُطلب من شاشة */
     private const MAX_MONTHS = 1200;
@@ -95,6 +108,15 @@ final class ReportingPeriod
         /** ما يُكتب في الرابط لهذه الفترة وحدها */
         private readonly array $params,
     ) {}
+
+    /**
+     * افتراضيُّ الشاشة حين لا يختار الرابطُ فترة — يُحسب من «الآن» فينتقل وحده.
+     *
+     * «هذا الشهر» في المصروفات شهرٌ بعينه (`month(now)`) ورابطُه بلا فترة: فإن بقيت
+     * الصفحةُ مفتوحةً حتى أوّل الشهر التالي أعاد الخادمُ حسابَه بالشهر الجديد. فحدُّه
+     * منتصفُ الليل التالي (`nextBoundary`). أمّا الشهرُ المختارُ صراحةً فثابت.
+     */
+    private bool $default = false;
 
     /* ============================== القراءة ============================== */
 
@@ -111,30 +133,14 @@ final class ReportingPeriod
         return new self($range, true, Demo::rangeStart($range), self::boundedEnd($range), ['range' => $range]);
     }
 
-    /** سياسةُ «بطاقات الفترة لها حدٌّ أعلى» في سجلّ السياسات — مطفأة وغيرُ متاحة (بلا حدٍّ كما كان) */
-    public const CARDS_BOUNDED_KEY = 'period_cards_bounded';
-
     /**
-     * نهايةُ الزرّ السريع (مستثناة): بدايةُ اليوم/الأسبوع/الشهر/السنة التالية — فقط لمتجرٍ شغّل السياسة.
+     * نهايةُ الزرّ السريع (مستثناة): بدايةُ اليوم/الأسبوع/الشهر/السنة التالية — لجميع التجار.
      *
-     * بلا السياسة لا نهاية، فيدخل «هذا الشهر» ما قُيّد بتاريخٍ مستقبليّ (إيجارُ يناير أُدخل في ديسمبر).
+     * فلا يدخل «هذا الشهر» ما قُيّد بتاريخٍ في الشهر القادم (إيجارُ يناير أُدخل في ديسمبر).
+     * و«الكل» بلا حدّ.
      */
     private static function boundedEnd(string $range): ?Carbon
     {
-        if ($range === 'all') {
-            return null;
-        }
-
-        try {
-            $bid = Demo::bid();
-        } catch (\Throwable) {
-            return null;
-        }
-
-        if (! $bid || ! AccountingPolicies::on((int) $bid, self::CARDS_BOUNDED_KEY)) {
-            return null;
-        }
-
         return match ($range) {
             'today' => now()->addDay()->startOfDay(),
             'week' => now()->startOfWeek(Demo::WEEK_START)->addWeek(),
@@ -173,14 +179,24 @@ final class ReportingPeriod
             return self::preset($range, $default instanceof self ? 'month' : $default);
         }
 
-        return $default instanceof self ? $default : self::preset($default);
+        if ($default instanceof self) {
+            $rolling = clone $default;
+            $rolling->default = true;
+
+            return $rolling;
+        }
+
+        return self::preset($default);
     }
 
     /** `period=…` وما يتبعه */
     private static function canonical(string $kind, callable $get): self
     {
         return match ($kind) {
+            'yesterday' => self::yesterday(),
+            'previous_week' => self::previousWeek(),
             'previous_month' => self::previousMonth(),
+            'previous_year' => self::previousYear(),
             'month' => self::month($get('month') ?? self::refuse(__('اختر الشهر.'))),
             'month_range' => self::monthRange(
                 $get('month_from') ?? self::refuse(__('اختر شهر البداية.')),
@@ -199,6 +215,30 @@ final class ReportingPeriod
     public static function all(): self
     {
         return new self('all', false, null, null, ['period' => 'all']);
+    }
+
+    /** أمس — من منتصف ليله إلى منتصف ليل اليوم */
+    public static function yesterday(): self
+    {
+        $start = now()->startOfDay()->subDay();
+
+        return new self('yesterday', false, $start, $start->copy()->addDay(), ['period' => 'yesterday']);
+    }
+
+    /** الأسبوعُ السابق — من الأحد إلى الأحد (`Demo::WEEK_START`) */
+    public static function previousWeek(): self
+    {
+        $start = now()->startOfWeek(Demo::WEEK_START)->subWeek();
+
+        return new self('previous_week', false, $start, $start->copy()->addWeek(), ['period' => 'previous_week']);
+    }
+
+    /** السنةُ السابقة كاملة */
+    public static function previousYear(): self
+    {
+        $start = now()->startOfYear()->subYear();
+
+        return new self('previous_year', false, $start, $start->copy()->addYear(), ['period' => 'previous_year']);
     }
 
     public static function previousMonth(): self
@@ -342,6 +382,33 @@ final class ReportingPeriod
         return $this->preset;
     }
 
+    /**
+     * متى تنتقل هذه الفترةُ وحدها — بدايةُ اليوم/الأسبوع/الشهر/السنة التالية — أو `null`.
+     *
+     * «اليوم» عند منتصف الليل، و«أمس» معه، و«الأسبوع» و«الأسبوع السابق» عند الأحد،
+     * والشهرُ والشهرُ السابق عند أوّل الشهر، والسنةُ والسنةُ السابقة عند أوّل يناير —
+     * بتوقيت التطبيق. والفترةُ بتاريخٍ معيّن (شهرٌ أو سنةٌ أو مخصّصة) والكلُّ لا تنتقل.
+     *
+     * لحظةٌ مطلقة (ISO-8601 بإزاحتها) فلا يحسبها المتصفّحُ بساعةٍ غير ساعة المتجر.
+     */
+    public function nextBoundary(): ?Carbon
+    {
+        $key = $this->preset ? $this->kind : (in_array($this->kind, self::RELATIVE, true) ? $this->kind : null);
+
+        // الافتراضيُّ المحسوبُ من «الآن» يُعاد حسابُه عند منتصف الليل — وبه ينتقل يومُه أو شهرُه
+        if ($key === null && $this->default && ($this->start !== null || $this->end !== null)) {
+            return now()->startOfDay()->addDay();
+        }
+
+        return match ($key) {
+            'today', 'yesterday' => now()->startOfDay()->addDay(),
+            'week', 'previous_week' => now()->startOfWeek(Demo::WEEK_START)->addWeek(),
+            'month', 'previous_month' => now()->startOfMonth()->addMonthNoOverflow(),
+            'year', 'previous_year' => now()->startOfYear()->addYear(),
+            default => null,
+        };
+    }
+
     /** الزرُّ السريع المختار — أو `null` لفترةٍ غيره */
     public function range(): ?string
     {
@@ -357,6 +424,11 @@ final class ReportingPeriod
     /** آخرُ يومٍ داخل الفترة — `Y-m-d` — ولزرٍّ سريعٍ اليوم */
     public function toDate(): ?string
     {
+        // والزرُّ السريع يُقال إلى اليوم كما كان — ونهايتُه الداخليّة لا تغيّر ما يُكتب
+        if ($this->preset) {
+            return $this->start !== null ? now()->toDateString() : null;
+        }
+
         if ($this->end !== null) {
             return $this->end->copy()->subDay()->toDateString();
         }
@@ -426,7 +498,12 @@ final class ReportingPeriod
         $month = fn (Carbon $c) => $c->translatedFormat('F Y');
         $day = fn (Carbon $c) => $c->translatedFormat('j F Y');
 
+        $span = fn () => $day($this->start).' – '.$day($this->end->copy()->subDay());
+
         return match ($this->kind) {
+            'yesterday' => __('أمس').' ('.$day($this->start).')',
+            'previous_week' => __('الأسبوع السابق').' ('.$span().')',
+            'previous_year' => __('السنة السابقة').' ('.$this->start->year.')',
             'previous_month', 'month' => $month($this->start),
             'month_range' => $this->start->format('Y-m') === $this->end->copy()->subMonthNoOverflow()->format('Y-m')
                 ? $month($this->start)
@@ -461,6 +538,9 @@ final class ReportingPeriod
         }
 
         return match ($this->kind) {
+            'yesterday' => [$this->start->toDateString()],
+            'previous_week' => [$this->start->toDateString(), 'to', $this->end->copy()->subDay()->toDateString()],
+            'previous_year' => [(string) $this->start->year],
             'previous_month', 'month' => [$this->start->format('Y-m')],
             'month_range' => $this->params['month_from'] === $this->params['month_to']
                 ? [$this->params['month_from']]
@@ -480,7 +560,7 @@ final class ReportingPeriod
     /**
      * ما تقرؤه الواجهة.
      *
-     * @return array{kind: string, range: ?string, label: string, params: array<string, string>, from: ?string, to: ?string}
+     * @return array{kind: string, range: ?string, label: string, params: array<string, string>, from: ?string, to: ?string, live: bool, next_boundary: ?string}
      */
     public function toArray(): array
     {
@@ -491,12 +571,16 @@ final class ReportingPeriod
             'params' => $this->params,
             'from' => $this->fromDate(),
             'to' => $this->toDate(),
+            // تُستطلع؟ (الأزرارُ السريعة) — ومتى تنتقل وحدها (`useLiveRefresh`)
+            'live' => $this->isLive(),
+            'next_boundary' => $this->nextBoundary()?->toIso8601String(),
         ];
     }
 
     /** كلُّ ما يختاره المنتقي — الأزرارُ الخمسة والأنواعُ كلُّها */
     public const EVERYTHING = [
-        'presets' => Demo::RANGES, 'previous_month' => true, 'month' => true,
+        'presets' => Demo::RANGES, 'yesterday' => true, 'previous_week' => true,
+        'previous_month' => true, 'previous_year' => true, 'month' => true,
         'month_range' => true, 'year' => true, 'custom' => true, 'all' => true,
     ];
 

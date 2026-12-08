@@ -7,6 +7,8 @@ import PeriodControls, { PeriodButton, withPeriod, type PeriodState } from '@/Co
 import BackToReports from '@/Components/BackToReports';
 import ExportMenu from '@/Components/ExportMenu';
 import StatCard from '@/Components/StatCard';
+import { useReportLive } from '@/Components/ReportScreen';
+import LiveUpdated from '@/Components/LiveUpdated';
 import BarChart from '@/Components/charts/BarChart';
 import { Select } from '@/Components/Field';
 import { Badge } from '@/Components/ui/badge';
@@ -93,6 +95,7 @@ export default function WasteAnalytics() {
     } = usePage<PageProps<Props>>().props;
 
     const t = useTranslate();
+    const { updatedAt, refreshing } = useReportLive(period);
     // نافذةُ الفترة واحدة: يفتحها زرُّ الرأس بجوار «تصدير»، وتُرسم في `PeriodControls`
     const [picking, setPicking] = useState(false);
     const m = (v: number) => money(v, context!.currency);
@@ -228,6 +231,7 @@ export default function WasteAnalytics() {
                     }}
                 />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-2 mb-4" />
 
             {/* الملاحظات أوّلًا: الأرقام تُقرأ، والجملة تُفهم */}
             {insights.length > 0 && (

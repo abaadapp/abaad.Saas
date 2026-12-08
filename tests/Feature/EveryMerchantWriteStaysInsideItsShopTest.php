@@ -151,6 +151,7 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['الطلبات', 'post', 'admin.orders.status', ['number' => 'order_number']],
                 ['الطلبات', 'post', 'admin.orders.boutique-pieces', ['number' => 'order_number'], [], ['action' => 'returned', 'pieces' => [1 => 1]]],
                 ['الطلبات', 'post', 'admin.orders.boutique-returns', ['number' => 'order_number'], [], ['note' => 1, 'sellable' => 1, 'damaged' => 0]],
+                ['الطلبات', 'post', 'admin.orders.boutique-checks', ['number' => 'order_number'], [], ['check' => 1, 'sellable' => 1, 'damaged' => 0, 'lost' => 0]],
                 ['الطلبات', 'post', 'admin.orders.send', ['number' => 'order_number']],
                 // رسالةٌ لمستلِم الهديّة ليُعرف موقعُه — لا تبلغ طلبَ متجرٍ آخر (GiftOrders)
                 ['الطلبات', 'post', 'admin.orders.contactRecipient', ['number' => 'order_number']],
@@ -220,6 +221,8 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['فواتير الموردين', 'post', 'admin.purchases.invoices.reject', ['id' => 'supplier_invoice']],
                 ['فواتير الموردين', 'post', 'admin.purchases.invoices.cancel', ['id' => 'supplier_invoice']],
                 ['فواتير الموردين', 'post', 'admin.purchases.invoices.pay', ['id' => 'supplier_invoice']],
+                // عكسُ سداد سند المورّد (متجر سعود): السندُ والقيدُ كلاهما من المتجر B، والسببُ حاضرٌ كي لا يُردّ عند التحقّق
+                ['فواتير الموردين', 'post', 'admin.purchases.invoices.payments.reverse', ['id' => 'supplier_invoice', 'entry' => 'journal'], [], ['reason' => 'HACKED']],
                 ['فواتير الموردين', 'delete', 'admin.purchases.invoices.destroy', ['id' => 'supplier_invoice']],
                 ['إذونات الاستلام', 'post', 'admin.inventory.receipts.approve', ['id' => 'grn']],
                 ['إذونات الاستلام', 'post', 'admin.inventory.receipts.reject', ['id' => 'grn']],

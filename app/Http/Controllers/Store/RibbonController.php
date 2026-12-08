@@ -22,6 +22,7 @@ use App\Support\ImageVariants;
 use App\Support\MarketingSettings;
 use App\Support\Money;
 use App\Support\PaymentMethods;
+use App\Support\RibbonPortal\Portal;
 use App\Support\Seo;
 use App\Support\Store\StoreBranches;
 use App\Support\Store\BestSellers;
@@ -1129,7 +1130,37 @@ class RibbonController extends Controller
             'showFloatingWhatsapp' => $wa !== '',
             'floatingWhatsappUrl' => null,
             'floatingWhatsappSized' => null,
+            /*
+             * وزرُّ «بوابة العملاء» بجانب السلّة — لمتجرٍ كُتبت له البوابةُ وحده (`RibbonPortal\Portal::on`:
+             * معرّفُه في `storefront.ribbon_customer_portal` ونطاقُه مثبَّت). ومن يلبس واجهةَ RIBBON
+             * غيرُه لا يرى شيئًا. والرابطُ نسبيٌّ على نطاق البوابة نفسِه، وإلّا كاملٌ إليه.
+             */
+            'portalHref' => Portal::on($bid)
+                ? (strtolower(request()->getHost()) === Portal::host() ? '/'.Portal::PATH : Portal::url())
+                : null,
         ];
+    }
+
+    /**
+     * إطارُ المتجر لصفحات بوابة العملاء — ترويستُه وتذييلُه وقائمتُه وسلّتُه، كما في صفحاته.
+     *
+     * يقرؤه `RibbonPortalController` وحده، وبعد أن سأل `RibbonPortalGate` عن المتجر والنطاق.
+     * ولا يُرسل منه إلى البوابة ما لا يليق بصفحةٍ شخصيّة: لا أداةَ قياسٍ ولا بكسلَ (`analytics`)
+     * — بياناتُ العميل لا تقرؤها أداةُ غير الصفحة — ولا شريطَ مجموعاتٍ ولا زرَّ واتساب يحمل
+     * عنوانَ الصفحة، ولا فهرسةَ ولا عنوانَ أصليًّا.
+     *
+     * @return array<string, mixed>
+     */
+    public function portalChrome(Business $business, string $lang): array
+    {
+        $ctx = $this->context($business, '', $lang, 'my');
+
+        $ctx['analytics'] = '';
+        $ctx['visualBar'] = [];
+        $ctx['showFloatingWhatsapp'] = false;
+        $ctx['seo'] = ['index' => false, 'canonical' => null] + $ctx['seo'];
+
+        return $ctx;
     }
 
     /**

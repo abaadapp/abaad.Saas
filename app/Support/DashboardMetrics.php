@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Order;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -33,25 +34,51 @@ class DashboardMetrics
      * نفسِها: النبضةُ التي تأتي بعد سحب الصلاحيّة تُخبر الصفحةَ المفتوحة أن
      * تُسقط ما بقي فيها من مالٍ أُرسل قبل السحب.
      *
-     * @return array{stats: array, salesSeries: ?array, paymentDistribution: ?array, moneyHidden: bool}
+     * ═══ والفترةُ فترةُ اللوحة (قرار المالك 2026-12-08) ═══
+     *
+     * بطاقاتُ النشاط والرسمان يتبعون الفترة المختارة (`PeriodControls`) —
+     * والافتراضيُّ «هذا الشهر». والصفحةُ تُرسل الفترةَ معها (`period`).
+     *
+     * @return array{stats: array, salesSeries: ?array, paymentDistribution: ?array, moneyHidden: bool, period: array}
      */
-    public static function snapshot(bool $money = true): array
+    public static function snapshot(bool $money = true, ?ReportingPeriod $period = null): array
     {
+        $period ??= self::period();
+        $screen = $period->screen((int) Demo::bid());
+
         if (! $money) {
             return [
-                'stats' => Demo::adminStats(false),
+                'stats' => Demo::adminStats(false, $period),
                 'salesSeries' => null,
                 'paymentDistribution' => null,
                 'moneyHidden' => true,
+                'period' => $screen,
             ];
         }
 
         return [
-            'stats' => Demo::adminStats(),
-            'salesSeries' => self::salesYear(),
-            'paymentDistribution' => self::paymentDistribution(),
+            'stats' => Demo::adminStats(true, $period),
+            'salesSeries' => self::salesSeries($period),
+            'paymentDistribution' => self::paymentDistribution($period),
             'moneyHidden' => false,
+            'period' => $screen,
         ];
+    }
+
+    /** فترةُ اللوحة من الرابط — والافتراضيُّ «هذا الشهر» */
+    public static function period(): ReportingPeriod
+    {
+        return ReportingPeriod::fromQuery(request()->query(), 'month');
+    }
+
+    /**
+     * مخطّطُ المبيعات للفترة — بالأيّام لشهرٍ أو أسبوع، وبالأشهر لسنة (`Demo::salesTrend`):
+     * الطلباتُ وفواتيرُ العملاء بلا طلب، في الفرع المختار. و«هذه السنة» هي مخطّطُ
+     * «مبيعات هذه السنة حسب الشهر» كما كان.
+     */
+    public static function salesSeries(ReportingPeriod $period): array
+    {
+        return $period->range() === 'year' ? self::salesYear() : Demo::salesTrend($period, null, Demo::currentBranchId());
     }
 
     /** مخطط مبيعات السنة الجارية، مع فراغ الأشهر المستقبلية كما في Demo::salesTrend. */
@@ -131,14 +158,13 @@ class DashboardMetrics
      * — صورةٌ أحسنُ من الحقيقة. والشريطُ نفسُه لا يُرسم سالبًا (`BarChart`):
      * يُكتب الرقمُ بلا عرضٍ ولا نسبة.
      */
-    public static function paymentDistribution(): array
+    public static function paymentDistribution(?ReportingPeriod $period = null): array
     {
+        $period ??= ReportingPeriod::preset('month');
         $branch = Demo::currentBranchId();
-        $month = now()->startOfMonth();
-        $rows = Order::where('business_id', Demo::bid())
+        $rows = $period->bound(Order::where('business_id', Demo::bid())
             ->sold()
-            ->when($branch, fn ($q) => $q->where('branch_id', $branch))
-            ->where('ordered_at', '>=', $month)
+            ->when($branch, fn ($q) => $q->where('branch_id', $branch)), 'ordered_at')
             ->selectRaw('payment_method, SUM(total) as s')
             ->groupBy('payment_method')
             ->orderByDesc('s')
@@ -146,7 +172,7 @@ class DashboardMetrics
             ->map(fn ($row) => [Demo::methodLabel((string) $row->payment_method), round((float) $row->s, 3)]);
 
         // والصفرُ وحده بلا شريط: لا يُغيّر المجموع، ولا فاتورةَ له في الشهر تُقال
-        $invoices = StandaloneInvoiceSales::total(Demo::bid(), $month, $month->copy()->addMonthNoOverflow(), $branch);
+        $invoices = StandaloneInvoiceSales::total(Demo::bid(), $period->start ?? Carbon::create(1970, 1, 1), $period->end, $branch);
         if ($invoices != 0.0) {
             $rows = $rows->push([__('فواتير العملاء'), $invoices])->sortByDesc(1)->values();
         }

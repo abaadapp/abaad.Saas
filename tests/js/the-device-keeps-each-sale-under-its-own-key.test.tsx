@@ -145,7 +145,7 @@ describe('ما تحتاجه البيعةُ المرفوضة', () => {
     });
 
     it('كوبونٌ وآجلٌ ونقاطٌ وسلّةٌ أُتمّت من جهازٍ آخر: مراجعةٌ ماليّة — ومخزونٌ وعميلٌ موقوف: مسؤولٌ مخوّل', () => {
-        for (const f of ['coupon_code', 'credit', 'paid_now', 'redeem_points', 'resume_id', 'expected_total']) {
+        for (const f of ['coupon_code', 'credit', 'paid_now', 'redeem_points', 'resume_id', 'expected_total', 'till_ticket']) {
             expect(reviewOf(held([f]))).toMatchObject({ financial: true, manager: true, useful: false });
         }
         for (const f of ['items', 'items.0.qty', 'block_override_reason', 'customer']) {

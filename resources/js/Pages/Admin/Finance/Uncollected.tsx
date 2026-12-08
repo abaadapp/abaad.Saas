@@ -8,6 +8,8 @@ import { Badge } from '@/Components/ui/badge';
 import { Card } from '@/Components/ui/card';
 import { money } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import type { PageProps } from '@/types';
 
 export type UncollectedStatus = 'unpaid' | 'partial' | 'cheque_pending' | 'cod_awaiting';
@@ -81,6 +83,11 @@ export function rowsOf(rows: UncollectedRow[], status: UncollectedStatus | 'all'
  */
 export default function Uncollected({ rows, totals, flags, statuses, sources, buckets, scope }: Props) {
     const { context } = usePage<PageProps>().props;
+    // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['rows', 'totals', 'flags'],
+        interval: 30000,
+    });
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
     const [status, setStatus] = useState<UncollectedStatus | 'all'>('all');
@@ -97,15 +104,16 @@ export default function Uncollected({ rows, totals, flags, statuses, sources, bu
 
             <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <div data-testid="uc-total-remaining">
-                    <StatCard stat={{ label: t('المتبقي على العملاء'), value: m(totals.remaining), icon: 'wallet', color: 'warning' }} index={0} />
+                    <StatCard stat={{ label: t('المتبقي على العملاء'), value: m(totals.remaining), hint: 'رصيد حالي', icon: 'wallet', color: 'warning' }} index={0} />
                 </div>
                 <div data-testid="uc-total-cheques">
-                    <StatCard stat={{ label: t('شيكات تحت التحصيل'), value: m(totals.cheques), icon: 'hourglass', color: 'info' }} index={1} />
+                    <StatCard stat={{ label: t('شيكات تحت التحصيل'), value: m(totals.cheques), hint: 'رصيد حالي', icon: 'hourglass', color: 'info' }} index={1} />
                 </div>
                 <div data-testid="uc-total-count">
-                    <StatCard stat={{ label: t('عدد العمليات'), value: String(totals.count), icon: 'file-text', color: 'primary' }} index={2} />
+                    <StatCard stat={{ label: t('عدد العمليات'), value: String(totals.count), hint: 'رصيد حالي', icon: 'file-text', color: 'primary' }} index={2} />
                 </div>
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-2 mb-4" />
 
             <Card className="mb-4 p-3 text-[13px] text-[#4b4b4b]" data-testid="uc-explain">
                 <p>{t('المتبقي هنا هو «مستحقات العملاء» نفسها. الطلب الذي صدرت له فاتورة يظهر في فاتورته وحدها فلا يُعدّ مرتين.')}</p>

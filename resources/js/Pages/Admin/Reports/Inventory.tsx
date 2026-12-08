@@ -55,10 +55,10 @@ export default function ReportsInventory() {
     ];
 
     const stats = [
-        { label: t('الأصناف'), value: number(summary.items), icon: 'package', color: 'info' },
-        { label: t('إجمالي الكمية'), value: number(summary.quantity), icon: 'boxes', color: 'primary' },
-        { label: t('قيمة المخزون'), value: m(summary.value), icon: 'wallet', color: 'success' },
-        { label: t('تحت الحدّ'), value: number(summary.below), icon: 'circle-alert', color: summary.below > 0 ? 'warning' : 'success' },
+        { label: t('الأصناف'), value: number(summary.items), icon: 'package', color: 'info', hint: 'رصيد حالي' },
+        { label: t('إجمالي الكمية'), value: number(summary.quantity), icon: 'boxes', color: 'primary', hint: 'رصيد حالي' },
+        { label: t('قيمة المخزون'), value: m(summary.value), icon: 'wallet', color: 'success', hint: 'رصيد حالي' },
+        { label: t('تحت الحدّ'), value: number(summary.below), icon: 'circle-alert', color: summary.below > 0 ? 'warning' : 'success', hint: 'رصيد حالي' },
     ];
 
     return (

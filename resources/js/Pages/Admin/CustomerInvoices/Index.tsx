@@ -2,9 +2,12 @@ import { usePage } from '@inertiajs/react';
 import { Plus } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
+import PeriodControls, { type PeriodState } from '@/Components/PeriodControls';
 import SectionTabs, { CUSTOMER_INVOICE_TABS } from '@/Components/SectionTabs';
 import SmartLink from '@/Components/SmartLink';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import DataTable, { type Column, type Filter, type ServerPagination } from '@/Components/DataTable';
 import { Button } from '@/Components/ui/button';
 import { money, number } from '@/lib/format';
@@ -37,7 +40,18 @@ interface Props {
     states: string[];
     statuses: string[];
     customers: { id: number; name: string }[];
-    totals: { total: number; overdue: number; due_soon: number; credit: number; invoices: number; customers: number };
+    /** فترةُ الإصدار — ما يختاره المنتقي ويقرؤه الجدولُ وبطاقاتُه معًا */
+    period?: PeriodState;
+    /** بطاقاتُ الاستعلام المرشَّح كلِّه (لا الصفحة) — الصادرةُ وحدها */
+    stats?: {
+        count: number;
+        invoiced: number;
+        collected: number;
+        remaining: number;
+        overdue_count: number;
+        overdue_amount: number;
+        collected_in_period: number;
+    };
 }
 
 /** حالُ السداد لونًا — والمتأخّرةُ وحدها حمراء */
@@ -60,13 +74,20 @@ export default function CustomerInvoicesIndex({
     states,
     statuses,
     customers,
-    totals,
+    period,
+    stats,
 }: Props) {
     const { context, auth, pendingCorrections } = usePage<PageProps<{ pendingCorrections?: number | null }>>().props;
     // طلباتُ التصحيح الماليّ — لمن يعتمدها ولمن يقرأ سجلّ التعديلات (`FinancialCorrectionController::index`)
     const readsCorrections = ['financialCorrection.approve', 'customerInvoice.history'].some((a) => auth?.mayActions?.includes(a) ?? false);
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
+    // البطاقاتُ والجدولُ يتحدّثان وحدهما بالفترة والمرشِّحات نفسها (`useLiveRefresh`)
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['stats', 'invoices', 'pagination', 'period', 'pendingCorrections'],
+        interval: 20000,
+        boundary: period?.next_boundary ?? null,
+    });
 
     const columns: Column<Row>[] = [
         {
@@ -172,8 +193,6 @@ export default function CustomerInvoicesIndex({
             param: 'customer_id',
             options: customers.map((c) => ({ label: c.name, value: String(c.id) })),
         },
-        { label: 'صدرت من', type: 'date', param: 'from' },
-        { label: 'صدرت إلى', type: 'date', param: 'to' },
         { label: 'تستحق من', type: 'date', param: 'due_from' },
         { label: 'تستحق إلى', type: 'date', param: 'due_to' },
         {
@@ -225,12 +244,25 @@ export default function CustomerInvoicesIndex({
 
             <SectionTabs tabs={CUSTOMER_INVOICE_TABS} current="admin.customerInvoices.index" />
 
-            <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <StatCard stat={{ label: t('إجمالي الذمم'), value: m(totals.total), icon: 'wallet', color: 'primary' }} index={0} />
-                <StatCard stat={{ label: t('المتأخر'), value: m(totals.overdue), icon: 'alert-triangle', color: 'danger' }} index={1} />
-                <StatCard stat={{ label: t('يستحق خلال ٧ أيام'), value: m(totals.due_soon), icon: 'calendar', color: 'warning' }} index={2} />
-                <StatCard stat={{ label: t('رصيد دائن للعملاء'), value: m(totals.credit), icon: 'coins', color: 'success' }} index={3} />
-            </div>
+            {period && <PeriodControls period={period} params={filters} />}
+
+            {stats && (
+                <>
+                    <div className="mb-2 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6" data-testid="invoice-stats">
+                        <StatCard stat={{ label: t('عدد الفواتير'), value: number(stats.count), icon: 'file-text', color: 'info' }} index={0} />
+                        <StatCard stat={{ label: t('إجمالي الفواتير'), value: m(stats.invoiced), icon: 'receipt', color: 'primary' }} index={1} />
+                        <StatCard stat={{ label: t('المحصّل'), value: m(stats.collected), icon: 'banknote', color: 'success' }} index={2} />
+                        <StatCard stat={{ label: t('المتبقي'), value: m(stats.remaining), icon: 'wallet', color: 'warning' }} index={3} />
+                        <StatCard stat={{ label: t('عدد المتأخرة'), value: number(stats.overdue_count), icon: 'clock', color: 'danger' }} index={4} />
+                        <StatCard stat={{ label: t('مبلغ المتأخر'), value: m(stats.overdue_amount), icon: 'alert-triangle', color: 'danger' }} index={5} />
+                    </div>
+                    <p className="mb-4 text-[12px] leading-5 text-[#6b7280]" data-testid="invoice-stats-note">
+                        {t('الأرقام أعلاه للفواتير الصادرة في الفترة وبحسب المرشِّحات (بلا المسودّات والملغاة)، والمحصّل ما خُصّص لها من دفعات حتى اليوم.')}{' '}
+                        {t('المقبوض في الفترة (دفعات قُبضت فيها على أيّ فاتورة مطابقة): :v', { v: m(stats.collected_in_period) })}
+                    </p>
+                    <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-2 mb-4" />
+                </>
+            )}
 
             <DataTable
                 rows={invoices}

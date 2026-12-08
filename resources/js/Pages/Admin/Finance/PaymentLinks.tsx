@@ -18,6 +18,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { money } from '@/lib/format';
 import { csrfHeaders } from '@/lib/csrf';
 import { useTranslate } from '@/lib/i18n';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import type { PageProps } from '@/types';
 
 interface Option {
@@ -102,6 +104,11 @@ const FILTERS: Array<{ key: PaymentLinkRow['status'] | null; label: string }> = 
 export default function PaymentLinksPage() {
     const props = usePage<PageProps<Props>>().props;
     const { links, ready, can, can_cancel, settings_url, status, counts, customers, clearing, settlements, bankAccounts, context } = props;
+    // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['links', 'counts', 'clearing', 'settlements'],
+        interval: 20000,
+    });
     const t = useTranslate();
     // وما لا يملكه لا يُرسم له بابُه — يُقال له لماذا (`paymob.settle`)
     const maySettle = props.may_settle === true;
@@ -280,10 +287,11 @@ export default function PaymentLinksPage() {
 
                 <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <StatCard
-                        stat={{ label: t('Paymob تحت التسوية'), value: m(clearing), icon: 'wallet', color: 'warning', hint: t('قبضه عملاؤك ولم يصل بنكك بعد') }}
+                        stat={{ label: t('Paymob تحت التسوية'), value: m(clearing), icon: 'wallet', color: 'warning', hint: `${t('رصيد حالي')} — ${t('قبضه عملاؤك ولم يصل بنكك بعد')}` }}
                         index={0}
                     />
                 </div>
+                <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-2 mb-4" />
 
                 <Card className="overflow-x-auto no-scrollbar p-0">
                     <Table data-testid="paymob-settlements-table">

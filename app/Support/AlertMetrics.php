@@ -112,7 +112,7 @@ class AlertMetrics
                 ->whereDate('ordered_at', today())->sum('total')
                 + StandaloneInvoiceSales::total($businessId, today(), today()->addDay()),
 
-            'monthly_expenses' => (float) Expense::where('business_id', $businessId)
+            'monthly_expenses' => (float) Expense::where('business_id', $businessId)->notPayroll()
                 ->whereBetween('spent_at', [now()->startOfMonth(), now()->endOfMonth()])
                 ->sum('amount'),
 
@@ -172,7 +172,7 @@ class AlertMetrics
                 .' else coalesce(products.cost, 0) end * order_items.quantity'
             ));
 
-        $expenses = (float) Expense::where('business_id', $businessId)
+        $expenses = (float) Expense::where('business_id', $businessId)->notPayroll()
             ->whereDate('spent_at', today())->sum('amount');
 
         return round($revenue - $cost - $expenses, 3);

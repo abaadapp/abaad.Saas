@@ -3,6 +3,7 @@ import { router, useForm, usePage } from '@inertiajs/react';
 import { Check, FileText, Paperclip, Wallet, X } from 'lucide-react';
 
 import AdminLayout from '@/Layouts/AdminLayout';
+import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import BackLink from '@/Components/BackLink';
 import DocumentMeta from '@/Components/DocumentMeta';
 import DocumentPanel, { DocumentAside } from '@/Components/DocumentPanel';
@@ -53,12 +54,32 @@ interface Payment {
     amount: number;
 }
 
+/** دفعةٌ كما يقرؤها متجرُ سعود — ومن أين خرجت، وهل عُكست */
+interface SaudPayment extends Payment {
+    id: number;
+    from: string | null;
+    reversed: boolean;
+}
+
+/**
+ * مشترياتُ الموردين وبنكُها — لمتجر سعود وحده (`SaudPurchases`).
+ *
+ * لا تصل غيرَه، فتبقى صفحتُه كما كانت حرفًا.
+ */
+interface SaudPurchases {
+    banks: { value: string; label: string; primary: boolean }[];
+    bank_account_id: string | null;
+    payments: SaudPayment[];
+    category: string;
+}
+
 interface Props {
     invoice: Invoice;
     payments: Payment[];
+    saudPurchases?: SaudPurchases;
     order: { id: number; number: string; total: number; received_value: number | null } | null;
     paper: { html: string; size: string; url: string };
-    can: { approve: boolean; reject: boolean; pay: boolean };
+    can: { approve: boolean; reject: boolean; pay: boolean; reverse?: boolean };
     today: string;
 }
 
@@ -84,7 +105,8 @@ const APPROVED = 'معتمد';
  * يُفتح من الترويسة كما رُفع.
  */
 export default function SupplierInvoiceShow() {
-    const { invoice, payments, order, paper, can, today, context } = usePage<PageProps<Props>>().props;
+    const { invoice, payments, order, paper, can, today, context, saudPurchases, errors, auth } =
+        usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
 
@@ -95,11 +117,36 @@ export default function SupplierInvoiceShow() {
 
     const pay = useForm({ amount: '', paid_at: today, from: 'cash' });
 
+    // ولمتجر سعود: البنكُ الذي يُخصم منه — المحفوظُ على السند، أو الرئيسيّ
+    const saudBank = saudPurchases?.bank_account_id ?? saudPurchases?.banks[0]?.value ?? '';
+    const [saudPayBank, setSaudPayBank] = useState(saudBank);
+    const [approving, setApproving] = useState(false);
+    const approval = useForm({ pay_now: false, pay_from: 'bank', bank_account_id: saudBank, pay_amount: '' });
+    const [reversing, setReversing] = useState<SaudPayment | null>(null);
+    const [reverseReason, setReverseReason] = useState('');
+
     const pending = invoice.approval_status === PENDING;
     const approved = invoice.approval_status === APPROVED;
 
     const approve = () =>
-        router.post(route('admin.purchases.invoices.approve', invoice.id), {}, { preserveScroll: true });
+        saudPurchases
+            ? setApproving(true)
+            : router.post(route('admin.purchases.invoices.approve', invoice.id), {}, { preserveScroll: true });
+
+    const reverse = () => {
+        if (!reversing) return;
+        router.post(
+            route('admin.purchases.invoices.payments.reverse', [invoice.id, reversing.id]),
+            { reason: reverseReason },
+            {
+                preserveScroll: true,
+                onFinish: () => {
+                    setReversing(null);
+                    setReverseReason('');
+                },
+            },
+        );
+    };
 
     const reject = () =>
         router.post(
@@ -336,7 +383,59 @@ export default function SupplierInvoiceShow() {
                         «سُدّد ٣٠ من ١٠٠» لا يكفي في مراجعة: متى، وبأيّ قيد،
                         ومن أيّ صندوق. وهذه الأسطرُ هي القيودُ نفسُها.
                     */}
-                    {payments.length > 0 && (
+                    {saudPurchases && saudPurchases.payments.length > 0 && (
+                        <Card className="p-4 sm:p-5">
+                            <h2 className="mb-3 font-bold text-[#111]">{t('السدادات')}</h2>
+                            {errors?.amount && <p className="mb-2 text-[12px] text-[#b91c1c]">{errors.amount}</p>}
+                            <div className="no-scrollbar overflow-x-auto">
+                                <table className="w-full min-w-[420px] text-[13px]">
+                                    <thead className="text-[12px] text-[#71717a]">
+                                        <tr>
+                                            <th className="p-2 text-start">{t('التاريخ')}</th>
+                                            <th className="p-2 text-start">{t('رقم القيد')}</th>
+                                            <th className="p-2 text-start">{t('من')}</th>
+                                            <th className="p-2 text-end">{t('المبلغ')}</th>
+                                            <th className="p-2" />
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {saudPurchases.payments.map((p) => (
+                                            <tr key={p.id} className="border-t border-[var(--ui-border,#e8e8e8)]">
+                                                <td className="p-2" dir="ltr">
+                                                    {p.at ?? '—'}
+                                                </td>
+                                                <td className="p-2 font-mono text-[12px] text-[#6b7280]">{p.number}</td>
+                                                <td className="p-2">{p.from ?? '—'}</td>
+                                                <td
+                                                    className={`p-2 text-end font-semibold tabular-nums ${p.reversed ? 'text-[#9ca3af] line-through' : ''}`}
+                                                >
+                                                    {m(p.amount)}
+                                                </td>
+                                                <td className="p-2 text-end">
+                                                    {p.reversed ? (
+                                                        <Badge variant="warning">{t('معكوسة')}</Badge>
+                                                    ) : (
+                                                        can.reverse && (
+                                                            <Button
+                                                                size="sm"
+                                                                variant="outline"
+                                                                className="text-[#b91c1c]"
+                                                                onClick={() => setReversing(p)}
+                                                            >
+                                                                {t('عكس الدفعة')}
+                                                            </Button>
+                                                        )
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </Card>
+                    )}
+
+                    {!saudPurchases && payments.length > 0 && (
                         <Card className="p-4 sm:p-5">
                             <h2 className="mb-3 font-bold text-[#111]">{t('السدادات')}</h2>
                             <table className="w-full text-[13px]">
@@ -426,9 +525,16 @@ export default function SupplierInvoiceShow() {
                         className="space-y-3 px-5 pb-2"
                         onSubmit={(e) => {
                             e.preventDefault();
+                            // مفتاحُ المحاولة يُرسل خفيًّا ويبقى حتّى يُرى النجاح — فالإعادةُ لا تُكتب مرّتين
+                            // ولمتجر سعود وحده: البنكُ المختار يُرسل معه وداخلَ بصمته — وغيرُه يُرسل ما يُرسله main
+                            const scope = attemptScope(auth?.user?.businessId, auth?.user?.id, `supplier-pay:${invoice.id}`);
+                            const bank: Record<string, string | null> = saudPurchases ? { bank_account_id: pay.data.from === 'bank' ? saudPayBank : null } : {};
+                            const requestKey = attemptKey(scope, { ...pay.data, ...bank });
+                            pay.transform((d) => ({ ...d, ...bank, request_key: requestKey }));
                             pay.post(route('admin.purchases.invoices.pay', invoice.id), {
                                 preserveScroll: true,
                                 onSuccess: () => {
+                                    attemptDone(scope);
                                     pay.reset();
                                     setPaying(false);
                                 },
@@ -473,6 +579,24 @@ export default function SupplierInvoiceShow() {
                             </select>
                         </label>
 
+                        {/* ولمتجر سعود: أيُّ حسابٍ بنكيٍّ يُخصم منه — لا الرئيسيُّ دائمًا */}
+                        {saudPurchases && pay.data.from === 'bank' && (
+                            <label className="block text-[13px]">
+                                <span className="text-[#6b7280]">{t('الحساب البنكي')}</span>
+                                <select
+                                    className="mt-1 h-9 w-full rounded-md border border-[var(--ui-border,#e8e8e8)] px-2 text-[13px]"
+                                    value={saudPayBank}
+                                    onChange={(e) => setSaudPayBank(e.target.value)}
+                                >
+                                    {saudPurchases.banks.map((b) => (
+                                        <option key={b.value} value={b.value}>
+                                            {b.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                        )}
+
                         <DialogFooter>
                             <Button type="button" variant="ghost" onClick={() => setPaying(false)}>
                                 {t('إلغاء')}
@@ -484,6 +608,145 @@ export default function SupplierInvoiceShow() {
                     </form>
                 </DialogContent>
             </Dialog>
+
+            {/*
+                الاعتمادُ في متجر سعود: يُسدَّد الآن من بنكٍ يُختار، أو يبقى آجلًا مستحقًّا.
+
+                ولا يُخصم شيءٌ قبل هذه الضغطة، ولا يُخصم من الآجل شيءٌ حتّى يُسدَّد.
+            */}
+            {saudPurchases && (
+                <Dialog open={approving} onOpenChange={(v) => !v && setApproving(false)}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>
+                                {t('اعتماد السند')} — {invoice.reference}
+                            </DialogTitle>
+                        </DialogHeader>
+                        <form
+                            className="space-y-3 px-5 pb-2"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                approval.post(route('admin.purchases.invoices.approve', invoice.id), {
+                                    preserveScroll: true,
+                                    onSuccess: () => setApproving(false),
+                                });
+                            }}
+                        >
+                            <p className="text-[13px] leading-relaxed text-[#6b7280]">
+                                {t('يظهر السند في المصروفات الشهرية تحت «مشتريات الموردين».')}
+                            </p>
+
+                            <label className="flex items-center gap-2 text-[13px]">
+                                <input
+                                    type="checkbox"
+                                    checked={approval.data.pay_now}
+                                    onChange={(e) => approval.setData('pay_now', e.target.checked)}
+                                />
+                                <span>{t('دُفع الآن')}</span>
+                            </label>
+                            {!approval.data.pay_now && (
+                                <p className="text-[12px] text-[#92400e]">
+                                    {t('آجل: يبقى مستحقًّا ولا يُخصم من أيّ حسابٍ حتّى يُسدَّد.')}
+                                </p>
+                            )}
+
+                            {approval.data.pay_now && (
+                                <label className="block text-[13px]">
+                                    <span className="text-[#6b7280]">{t('من')}</span>
+                                    <select
+                                        className="mt-1 h-9 w-full rounded-md border border-[var(--ui-border,#e8e8e8)] px-2 text-[13px]"
+                                        value={approval.data.pay_from}
+                                        onChange={(e) => approval.setData('pay_from', e.target.value)}
+                                    >
+                                        <option value="bank">{t('البنك')}</option>
+                                        <option value="cash">{t('الصندوق')}</option>
+                                    </select>
+                                </label>
+                            )}
+
+                            {(approval.data.pay_from === 'bank' || !approval.data.pay_now) && (
+                                <label className="block text-[13px]">
+                                    <span className="text-[#6b7280]">{t('الحساب البنكي')}</span>
+                                    <select
+                                        className="mt-1 h-9 w-full rounded-md border border-[var(--ui-border,#e8e8e8)] px-2 text-[13px]"
+                                        value={approval.data.bank_account_id}
+                                        onChange={(e) => approval.setData('bank_account_id', e.target.value)}
+                                    >
+                                        {!approval.data.pay_now && <option value="">{t('يُحدَّد عند السداد')}</option>}
+                                        {saudPurchases.banks.map((b) => (
+                                            <option key={b.value} value={b.value}>
+                                                {b.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            )}
+
+                            {approval.data.pay_now && (
+                                <label className="block text-[13px]">
+                                    <span className="text-[#6b7280]">
+                                        {t('المبلغ')} — {t('فارغٌ يعني كامل السند')} {m(invoice.total)}
+                                    </span>
+                                    <Input
+                                        type="number"
+                                        step="0.001"
+                                        min="0.001"
+                                        max={invoice.total}
+                                        value={approval.data.pay_amount}
+                                        onChange={(e) => approval.setData('pay_amount', e.target.value)}
+                                    />
+                                </label>
+                            )}
+
+                            {(errors?.approve || approval.errors.bank_account_id || approval.errors.pay_amount) && (
+                                <p className="text-[12px] text-[#b91c1c]">
+                                    {errors?.approve ?? approval.errors.bank_account_id ?? approval.errors.pay_amount}
+                                </p>
+                            )}
+
+                            <DialogFooter>
+                                <Button type="button" variant="ghost" onClick={() => setApproving(false)}>
+                                    {t('إلغاء')}
+                                </Button>
+                                <Button type="submit" variant="success" disabled={approval.processing}>
+                                    {t('اعتماد السند')}
+                                </Button>
+                            </DialogFooter>
+                        </form>
+                    </DialogContent>
+                </Dialog>
+            )}
+
+            {saudPurchases && (
+                <Dialog open={reversing !== null} onOpenChange={(v) => !v && setReversing(null)}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>
+                                {t('عكس الدفعة')} — {reversing?.number}
+                            </DialogTitle>
+                        </DialogHeader>
+                        <div className="space-y-3 px-5 pb-2">
+                            <p className="text-[13px] leading-relaxed text-[#6b7280]">
+                                {t('يعود المبلغ إلى مصدره بقيدٍ عكسيّ، ويبقى القيدان في الدفتر.')}
+                            </p>
+                            <Input
+                                value={reverseReason}
+                                onChange={(e) => setReverseReason(e.target.value)}
+                                placeholder={t('سبب العكس')}
+                                aria-label={t('سبب العكس')}
+                            />
+                        </div>
+                        <DialogFooter>
+                            <Button variant="ghost" onClick={() => setReversing(null)}>
+                                {t('إلغاء')}
+                            </Button>
+                            <Button variant="danger" disabled={reverseReason.trim() === ''} onClick={reverse}>
+                                {t('عكس الدفعة')}
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            )}
         </AdminLayout>
     );
 }

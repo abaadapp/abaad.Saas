@@ -17,6 +17,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/u
 import { money } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import type { PageProps } from '@/types';
 
 interface Row {
@@ -81,6 +83,12 @@ const SIGN: Record<string, string> = { دخل: '+', مصروف: '−' };
 export default function Transactions() {
     const { rows, pagination, filters, sorts, movements, kinds, expenseTypes, summary, today, period, context } =
         usePage<PageProps<Props>>().props;
+    // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['rows', 'pagination', 'summary', 'period', 'today'],
+        interval: 20000,
+        boundary: period?.next_boundary ?? null,
+    });
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
 
@@ -307,6 +315,7 @@ export default function Transactions() {
                     index={2}
                 />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-5" />
 
             {/*
                 والجدولُ يضيق ولا يُستبدل.

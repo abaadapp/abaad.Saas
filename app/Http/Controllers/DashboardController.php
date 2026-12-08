@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\AlertMetrics;
+use App\Support\CustomerPhone;
 use App\Support\DashboardMetrics;
 use App\Support\Demo;
 use App\Support\Permissions;
 use App\Support\PlatformMetrics;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Inertia\Inertia;
 
 /**
@@ -99,11 +102,13 @@ class DashboardController extends Controller
          * وما يبقى عددٌ لا مال. انظر `Permissions::seesDashboardMoney`.
          */
         $money = Permissions::seesDashboardMoney(auth()->user());
+        // فترةُ اللوحة من الرابط (`PeriodControls`) — والافتراضيُّ «هذا الشهر»
+        $period = DashboardMetrics::period();
 
-        return Inertia::render('Admin/Dashboard', DashboardMetrics::snapshot($money) + [
+        return Inertia::render('Admin/Dashboard', DashboardMetrics::snapshot($money, $period) + [
             // بطاقات اختيارية من مقاييس التقارير — تُرسل كاملةً وتختار الواجهة
             // منها: سبعة تجميعات خفيفة، وطلبُ الخادم عند كل إضافة أثقل منها
-            'statCatalog' => \App\Support\AlertMetrics::catalog(Demo::bid(), $money),
+            'statCatalog' => AlertMetrics::catalog(Demo::bid(), $money),
             /*
              * تنبيهُ بيانات العملاء — عددُ من تحتاج أرقامُهم مراجعة، من متجره وحده.
              *
@@ -114,7 +119,7 @@ class DashboardController extends Controller
              * ومن أغلقه في جلسته هذه لا يُرسل إليه حتّى يخرج ويدخل (`dismissPhoneReview`).
              */
             'customerPhoneReview' => auth()->user()?->allows('customers') && ! session()->has(self::phoneReviewKey())
-                ? \App\Support\CustomerPhone::reviewCount(Demo::bid())
+                ? CustomerPhone::reviewCount(Demo::bid())
                 : 0,
             // والبطاقاتُ والرسمان في اللقطة أعلاه: تتبع الفرعَ المختار كأحدث
             // الطلبات، وتتحدّث معًا في نبضة `adminStats`. والتقارير العامة
@@ -135,8 +140,9 @@ class DashboardController extends Controller
             // وبلا مال: الطلباتُ بلا إجماليّها، والأصنافُ والموظّفون بمبيعاتهم لا يُحسبون أصلًا
             'recentOrders' => $money
                 ? Demo::orders(null, 6)
-                : array_map(fn (array $order) => \Illuminate\Support\Arr::except($order, ['total']), Demo::orders(null, 6)),
-            'topProducts' => $money ? Demo::topSellingProducts(5, 'month', Demo::currentBranchId()) : [],
+                : array_map(fn (array $order) => Arr::except($order, ['total']), Demo::orders(null, 6)),
+            // وأفضلُ الأصناف في فترة اللوحة نفسِها
+            'topProducts' => $money ? Demo::topSellingProducts(5, $period, Demo::currentBranchId()) : [],
             /*
              * والترتيبُ بما حقّقه هذا الشهر — **في الفرع المختار**.
              *
@@ -146,7 +152,7 @@ class DashboardController extends Controller
              * على أيّ نطاق.
              */
             'topEmployees' => $money
-                ? collect(Demo::employees(Demo::currentBranchId()))->sortByDesc('achieved')->take(5)->values()->all()
+                ? collect(Demo::employees(Demo::currentBranchId(), $period))->sortByDesc('achieved')->take(5)->values()->all()
                 : [],
         ]);
     }

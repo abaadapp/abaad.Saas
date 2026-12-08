@@ -642,6 +642,8 @@ class PageController extends Controller
             'posCatalog' => TillCatalogSwitch::state(),
             // ‏‏ومفتاحُ إيقاف تعديل فواتير العملاء — خطّةُ الرجوع (`InvoiceCorrectionsSwitch`)
             'invoiceCorrections' => \App\Support\InvoiceCorrectionsSwitch::state(),
+            // ‏‏ومفتاحُ إيقاف الرواتب في المصاريف الشهرية (`PayrollExpenseSwitch`) — مشغَّلٌ افتراضًا
+            'payrollExpenses' => \App\Support\PayrollExpenseSwitch::state(),
             /*
              * ‏‏وكيف يربط التجّارُ الجدد واتسابهم، وجاهزيّةُ الربط بضغطة عبر تطبيق أبعاد — وآخرُ ما
              * تبدّل فيهما. ولا سرَّ فيه: سرُّ التطبيق يُقال «موجود» أو «ناقص» (`WhatsAppMerchantLink`).

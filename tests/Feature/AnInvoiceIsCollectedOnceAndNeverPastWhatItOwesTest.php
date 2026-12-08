@@ -174,7 +174,16 @@ class AnInvoiceIsCollectedOnceAndNeverPastWhatItOwesTest extends TestCase
             'payments' => CustomerPayment::where('business_id', $bid)->count(),
             'live' => round((float) CustomerPayment::where('business_id', $bid)->whereNull('cancelled_at')->sum('amount'), 3) + 0.0,
             'entries' => JournalEntry::where('business_id', $bid)->count(),
-            'transactions' => Transaction::where('business_id', $bid)->count(),
+            /*
+             * الحركةُ المالية عدا صفوف التحصيل — معناها كما كان: لا يحرّكها التحصيل.
+             * وصفوفُ التحصيل (القسم 6 المعتمد) تُقرأ وحدَها بمبلغها ونوعها ودفعتها: صفٌّ
+             * واحدٌ لكلّ تحصيلٍ ناجح بحصّته المخصَّصة، ولا صفَّ لمرفوضٍ ولا لمكرَّر.
+             */
+            'transactions' => Transaction::where('business_id', $bid)
+                ->where(fn ($q) => $q->whereNull('kind')->orWhere('kind', '!=', Transaction::CUSTOMER_COLLECTION))->count(),
+            'collection_rows' => Transaction::where('business_id', $bid)->where('kind', Transaction::CUSTOMER_COLLECTION)
+                ->orderBy('id')->get(['amount', 'type', 'customer_payment_id'])
+                ->map(fn ($r) => [round((float) $r->amount, 3) + 0.0, (string) $r->type, (int) $r->customer_payment_id])->all(),
             'points' => PointTransaction::count(),
             'stock' => (int) Product::where('business_id', $bid)->sum('quantity'),
             'balanced' => round((float) $lines->d - (float) $lines->c, 3) + 0.0,
@@ -196,6 +205,9 @@ class AnInvoiceIsCollectedOnceAndNeverPastWhatItOwesTest extends TestCase
 
         $this->collect($invoice, 25)->assertSessionHasNoErrors();
         $paid = $this->books($invoice);
+        $this->assertSame([], $start['collection_rows']);
+        $this->assertSame([[25.0, 'دخل', CustomerPayment::where('business_id', $this->shop->id)->sole()->id]], $paid['collection_rows'],
+            'التحصيلُ الناجح ليس صفَّ دخلٍ واحدًا بمبلغه');
         $this->assertSame(25.0, $paid['cash']);
         $this->assertSame(0.0, $paid['receivable']);
         $this->assertSame(25.0, $paid['paid']);
@@ -811,6 +823,9 @@ class AnInvoiceIsCollectedOnceAndNeverPastWhatItOwesTest extends TestCase
         $this->assertSame(20.0, round((float) $payment->amount, 3));
         $this->assertSame(15.0, round((float) $payment->allocations()->sum('amount'), 3), 'لم يُخصَّص الباقي وحده');
         $this->assertSame(5.0, $payment->unallocated());
+        // صفُّ دخلٍ واحدٌ للتحصيل الجديد بحصّته المخصَّصة (15) — والزائدُ رصيدٌ لا دخل
+        $this->assertCount(1, $before['collection_rows']);
+        $this->assertSame([...$before['collection_rows'], [15.0, 'دخل', $payment->id]], $after['collection_rows']);
         $this->assertSame(30.0, $after['cash']);
         $this->assertSame(25.0, $after['paid']);
         $this->assertSame(0.0, $after['left']);
@@ -905,6 +920,7 @@ class AnInvoiceIsCollectedOnceAndNeverPastWhatItOwesTest extends TestCase
         $first = CustomerPayment::where('request_key', $key)->sole();
         $once = $this->books($invoice);
         $this->assertSame(15.0, $once['left']);
+        $this->assertSame([[10.0, 'دخل', $first->id]], $once['collection_rows']);
 
         $this->collectWith($invoice, $key)->assertSessionHasNoErrors()
             ->assertSessionHas('toast', fn ($t) => str_contains($t['msg'], 'سُجّل من قبل'));
@@ -925,6 +941,9 @@ class AnInvoiceIsCollectedOnceAndNeverPastWhatItOwesTest extends TestCase
         $this->assertSame(2, $after['payments']);
         $this->assertSame(5.0, $after['left']);
         $this->assertSame(20.0, $after['cash']);
+        // المكرَّرُ والمسؤولُ عنه لم يكتبا صفًّا؛ والمؤكَّدُ صفُّه الثاني وحده
+        $second = CustomerPayment::where('business_id', $this->shop->id)->whereKeyNot($first->id)->sole();
+        $this->assertSame([[10.0, 'دخل', $first->id], [10.0, 'دخل', $second->id]], $after['collection_rows']);
         $this->assertSame(0.0, $after['credit']);
         $this->assertSame(0.0, $after['balanced']);
         foreach (['revenue', 'boutique_payable', 'boutique_dues', 'points', 'stock', 'transactions'] as $k) {
@@ -1029,6 +1048,7 @@ class AnInvoiceIsCollectedOnceAndNeverPastWhatItOwesTest extends TestCase
         $this->refusedWith($this->collectWith($invoice, $key), 'بتفاصيل أخرى');
         $this->assertSame($twice, $this->books($invoice));
         $this->assertSame(5.0, $twice['left']);
+        $this->assertSame([10.0, 10.0], array_column($twice['collection_rows'], 0));
 
         $this->refusedWith($this->collectWith($invoice, (string) Str::uuid(), ['confirm_new' => '1']), '5.000');
         $this->collectWith($invoice, (string) Str::uuid(), ['confirm_new' => '1', 'leave_excess' => '1'])->assertSessionHasNoErrors();
@@ -1036,6 +1056,10 @@ class AnInvoiceIsCollectedOnceAndNeverPastWhatItOwesTest extends TestCase
         $this->assertSame(0.0, $last['left']);
         $this->assertSame(5.0, $last['credit']);
         $this->assertSame(30.0, $last['cash']);
+        // ثلاثةُ تحصيلاتٍ ناجحة = ثلاثةُ صفوف: عشرة، عشرة، وخمسةٌ هي ما خُصّص من الأخيرة (والباقي رصيد)
+        $this->assertSame([10.0, 10.0, 5.0], array_column($last['collection_rows'], 0));
+        $this->assertSame(['دخل'], array_values(array_unique(array_column($last['collection_rows'], 1))));
+        $this->assertCount(3, array_unique(array_column($last['collection_rows'], 2)));
         foreach (['revenue', 'boutique_payable', 'boutique_dues', 'points', 'stock', 'transactions'] as $k) {
             $this->assertSame($once[$k], $last[$k], "التحصيلُ حرّك {$k}");
         }

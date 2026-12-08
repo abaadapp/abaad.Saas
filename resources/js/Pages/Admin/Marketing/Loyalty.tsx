@@ -4,6 +4,8 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import PageHeader from '@/Components/PageHeader';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import SmartLink from '@/Components/SmartLink';
 import Toggle from '@/Components/Toggle';
 import Field from '@/Components/Field';
@@ -53,6 +55,8 @@ interface Props {
 export default function Loyalty() {
     const { settings, summary, top, recent } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // تحديثٌ حيّ للبطاقات وآخر الحركات — لا الإعدادات (يكتبها المستخدم)
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['summary', 'top', 'recent'], interval: 30000 });
 
     const form = useForm({
         loyalty_enabled: settings.loyalty_enabled === '1',
@@ -141,11 +145,12 @@ export default function Loyalty() {
             />
 
             <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <StatCard stat={{ label: t('أعضاء لهم رصيد'), value: number(summary.members), icon: 'users', color: 'primary' }} index={0} />
-                <StatCard stat={{ label: t('النقاط القائمة'), value: number(summary.points), icon: 'star', color: 'info' }} index={1} />
-                <StatCard stat={{ label: t('نقاط مُكتسبة'), value: number(summary.earned), icon: 'trending-up', color: 'success' }} index={2} />
-                <StatCard stat={{ label: t('نقاط مُستبدلة'), value: number(summary.redeemed), icon: 'trending-down', color: 'secondary' }} index={3} />
+                <StatCard stat={{ label: t('أعضاء لهم رصيد'), value: number(summary.members), icon: 'users', color: 'primary', hint: 'رصيد حالي' }} index={0} />
+                <StatCard stat={{ label: t('النقاط القائمة'), value: number(summary.points), icon: 'star', color: 'info', hint: 'رصيد حالي' }} index={1} />
+                <StatCard stat={{ label: t('نقاط مُكتسبة'), value: number(summary.earned), icon: 'trending-up', color: 'success', hint: 'منذ البداية' }} index={2} />
+                <StatCard stat={{ label: t('نقاط مُستبدلة'), value: number(summary.redeemed), icon: 'trending-down', color: 'secondary', hint: 'منذ البداية' }} index={3} />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-4" />
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <form

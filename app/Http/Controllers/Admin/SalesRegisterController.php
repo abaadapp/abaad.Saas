@@ -54,7 +54,8 @@ class SalesRegisterController extends Controller
         return Inertia::render('Admin/CustomerInvoices/Sales', [
             'rows' => $page->items(),
             'pagination' => Pagination::meta($page),
-            'filters' => $request->only('q', 'seller', 'source', 'payment_state', 'prep', 'state', 'per_page'),
+            'filters' => $request->only('q', 'seller', 'source', 'payment_state', 'prep', 'state', 'per_page')
+                + SalesRegister::period($request)->params(),
             'period' => SalesRegister::period($request)->screen($bid),
             'source' => $fixed,
             'totals' => SalesRegister::totals($request, $fixed),

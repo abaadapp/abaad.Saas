@@ -2,13 +2,14 @@
 
 namespace App\Http\Middleware;
 
-use App\Support\CrmWebsiteInquiries;
-use App\Support\CrmWhatsApp;
 use App\Models\PosPeripheral;
 use App\Support\BoutiqueHistory;
 use App\Support\Boutiques;
+use App\Support\CrmWebsiteInquiries;
+use App\Support\CrmWhatsApp;
 use App\Support\CustomerInvoicePreparations;
 use App\Support\Demo;
+use App\Support\LiveStamp;
 use App\Support\Permissions;
 use App\Support\PlanFeatures;
 use App\Support\PosCashier;
@@ -77,7 +78,7 @@ class HandleInertiaRequests extends Middleware
                  */
                 'impersonating' => $request->session()->has('impersonator_id'),
                 // وإن كان الحسابُ ممنوعًا على صاحبه فالدعمُ فيه للعرض وحده — والسببُ من قاعدة الحارس نفسِها
-                'impersonationLimit' => $request->session()->has('impersonator_id') ? \App\Support\Tenancy::supportViewOnly($user) : null,
+                'impersonationLimit' => $request->session()->has('impersonator_id') ? Tenancy::supportViewOnly($user) : null,
                 // الأقسام المسموح بها — الواجهة تخفي ما لا يُسمح به بدل تخمينه
                 'abilities' => collect(Permissions::sections())
                     ->filter(fn ($section) => $user->allows($section))
@@ -367,6 +368,8 @@ class HandleInertiaRequests extends Middleware
             'csrf' => fn () => csrf_token(),
 
             'locale' => fn () => app()->getLocale(),
+            // ختمُ التغيّر لمتجر المستخدم ووقتُ الخادم — نقطةُ بداية `useLiveRefresh` (`LiveStamp`)
+            'liveStamp' => fn () => $user?->business_id ? LiveStamp::payload((int) $user->business_id) : null,
             'dir' => fn () => app()->getLocale() === 'en' ? 'ltr' : 'rtl',
 
             // قاموس الترجمة — نفس lang/en.json الذي يقرأه __() في Blade.

@@ -35,7 +35,6 @@ class EveryNameSearchFollowsTheOneRuleTest extends TestCase
     private const LEGACY_LIKE = [
         'app/Console/Commands/SeedSalesHistory.php',
         'app/Http/Controllers/Admin/BoutiqueController.php',
-        'app/Http/Controllers/Admin/CustomerInvoiceController.php',
         'app/Http/Controllers/Admin/Inventory/BranchTransferController.php',
         'app/Http/Controllers/Admin/Inventory/GoodsReceiptNoteController.php',
         'app/Http/Controllers/Admin/Inventory/StockAdjustmentController.php',
@@ -50,6 +49,8 @@ class EveryNameSearchFollowsTheOneRuleTest extends TestCase
         'app/Support/BoutiqueSales.php',
         'app/Support/ListFilters.php',
         'app/Support/Lists/BusinessesList.php',
+        // نُقل حرفًا من CustomerInvoiceController (البطاقاتُ والجدولُ يرشّحان بالشرط نفسه)
+        'app/Support/Lists/CustomerInvoiceList.php',
         'app/Support/Lists/PaidLinksList.php',
         'app/Support/Lists/SelfSignupsList.php',
         'app/Support/Seasons.php',

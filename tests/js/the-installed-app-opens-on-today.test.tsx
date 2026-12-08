@@ -52,7 +52,10 @@ describe('the installed app opens on today', () => {
         expect(screen.queryByRole('link')).toBeNull();
     });
 
-    it('refreshes the cards and the buttons — by the button and when the app comes back to the screen', () => {
+    it('refreshes the cards and the buttons — by the button and when the app comes back to the screen', async () => {
+        // العودةُ إلى الشاشة تمرّ بالآليّة الموحّدة: يُسأل ختمُ التغيّر، فإن تغيّر أُعيدت الخصائصُ نفسُها
+        const fetched = vi.fn(async () => ({ ok: true, json: async () => ({ v: 'v1', at: '10:00:00', now: '2027-02-10T10:00:00+04:00' }) }));
+        vi.stubGlobal('fetch', fetched);
         render(<AppHome cards={cards} links={links} fullUrl="/admin/dashboard" />);
 
         act(() => screen.getByRole('button', { name: 'تحديث' }).click());
@@ -60,12 +63,20 @@ describe('the installed app opens on today', () => {
 
         vi.mocked(router.reload).mockClear();
         Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
-        act(() => document.dispatchEvent(new Event('visibilitychange')));
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+        await act(async () => {
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
         expect(router.reload).not.toHaveBeenCalled();
+        expect(fetched).not.toHaveBeenCalled();
 
         Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
-        act(() => document.dispatchEvent(new Event('visibilitychange')));
-        expect(router.reload).toHaveBeenCalledWith({ only: ['cards', 'links', 'moneyHidden'] });
+        Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+        await act(async () => {
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        expect(router.reload).toHaveBeenCalledWith(expect.objectContaining({ only: ['cards', 'links', 'moneyHidden', 'liveStamp'] }));
+        vi.unstubAllGlobals();
     });
 
     it('tells a phone from an iPad or a laptop by the shorter side of the screen, either way round', () => {

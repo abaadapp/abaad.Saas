@@ -34,6 +34,8 @@ interface OrderItem {
     note?: string | null;
     /** بندُ كرت هدية: نصُّه رسالةٌ لا ملاحظةُ منتج (`GiftCardProduct::cardLine`) */
     card_line?: boolean;
+    /** قطعةُ بوتيكٍ خرجت من المحلّ بلا ورقة — يُسأل عن حالها عند التصحيح والاستبدال */
+    asks_condition?: boolean;
     addons?: { name: string; qty: number; total: number }[];
     /** وصفُ الطلب المخصَّص كما بيع — `null` لبند الكتالوج */
     custom?: {
@@ -416,6 +418,7 @@ export default function PosOrderDetails() {
                         paid={order.payment_status !== 'غير مدفوع'}
                         methods={order.payment_methods}
                         replacing={replacing.name}
+                        replacingAsks={replacing.asks_condition ? replacing.qty : undefined}
                         format={m}
                         onClose={() => setReplacing(null)}
                     />

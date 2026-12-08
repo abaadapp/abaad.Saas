@@ -230,6 +230,8 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
         'admin.orders.pdf' => ['number' => 'order_number'],
         'admin.orders.receipt' => ['number' => 'order_number'],
         'admin.orders.taxInvoice' => ['number' => 'order_number'],
+        // سؤالُ حال قطع البوتيك ساعةَ «حذف البيعة» — بنطاق شاشة الطلب (`OrderDetailController::find`)
+        'admin.orders.cancelQuestion' => ['number' => 'order_number'],
         'admin.preparation.giftcard' => ['id' => 'order'],
         'admin.preparation.deliveryNote' => ['number' => 'order_number'],
         'admin.preparation.deliveryNoteThermal' => ['number' => 'order_number'],
@@ -237,6 +239,8 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
         'admin.preparation.timeline' => ['number' => 'order_number'],
         // «ورقة تجهيز داخلية» — بحصر اللوحة نفسِه (`PreparationController::sheet`)
         'admin.preparation.sheet' => ['number' => 'order_number'],
+        // سؤالُه نفسُه من لوحة التجهيز — بحصر اللوحة (`PreparationController::scope`)
+        'admin.preparation.cancelQuestion' => ['number' => 'order_number'],
         'admin.boutiques.show' => ['id' => 'boutique'],
         'admin.boutiques.movements' => ['id' => 'boutique'],
         // فاتورةٌ بما لبوتيكاتها فيها — بمتجر الجالس وحده (`BoutiqueSales::invoice`)

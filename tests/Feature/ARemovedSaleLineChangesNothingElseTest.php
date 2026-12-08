@@ -148,7 +148,8 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
         // ٣) وردةٌ واحدة بدل اثنتين — تصحيحٌ لا يُزيل
         OrderCorrection::setQuantity($a->fresh(), $this->line($a, $this->p['rose']), 1, 'أعاد وردة', 'refunded', 'نقدي');
         // ٤) قطعةُ بوتيكٍ واحدة بدل اثنتين
-        OrderCorrection::setQuantity($a->fresh(), $this->line($a, $this->p['piece']), 1, 'أعاد قطعة', 'refunded', 'نقدي');
+        // ‏وقطعةُ البوتيك خرجت ساعةَ بيعها: تصحيحُها يقول حالَ الناقصة — عادت سليمةً كما يفترض main (#386)
+        OrderCorrection::setQuantity($a->fresh(), $this->line($a, $this->p['piece']), 1, 'أعاد قطعة', 'refunded', 'نقدي', ['sellable' => 1]);
 
         // ٥) بيعٌ ثانٍ: إضافتُه إلى صفر، ثمّ مزهريتُه تُستبدل بوردة
         $b = $this->sell([
@@ -210,6 +211,8 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
         }
 
         $sql = str_replace('"sent_by_user_id", "till_ticket_id", "attribution", ', '', $sql);
+        // ‏ووقتُ خروج الطلب من المحلّ (#386) يُكتب مع بيعة المنضدة «المكتملة» — عمودٌ جديدٌ يُقارَن في الصفّ (`withoutTheExitStamp`)
+        $sql = str_replace('"left_shop_at", ', '', $sql);
 
         return (string) preg_replace('/values \((\?, )+\?\)/', 'values (?)', $sql);
     }
@@ -240,6 +243,51 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
         return $state;
     }
 
+    /**
+     * أعمدةُ مرآة الرواتب في المصروف (القسم 3 المعتمد لكلّ التجّار) — تُقبل فارغةً وحدها ثمّ تُرفع:
+     * مصروفٌ ليس راتبًا لا يحمل منها قيمة. وأيُّ قيمةٍ فيها تُسقط الاختبار. والأعمدةُ المنتهية بـ`_id`
+     * يرفعها `state()` أصلًا.
+     *
+     * @param  array<string, list<string>>  $state
+     */
+    private function withoutAnEmptyPayrollMirror(array $state): array
+    {
+        $columns = ['payroll_key', 'payroll_period', 'payroll_basic', 'payroll_allowances', 'payroll_deductions', 'payroll_paid'];
+        foreach ($state['expenses'] ?? [] as $i => $row) {
+            $r = json_decode($row, true);
+            foreach ($columns as $c) {
+                if (array_key_exists($c, $r)) {
+                    $this->assertNull($r[$c], "expenses[{$i}].{$c}: مصروفٌ ليس راتبًا كُتبت فيه مرآةُ الرواتب");
+                    unset($r[$c]);
+                }
+            }
+            $state['expenses'][$i] = json_encode($r, JSON_UNESCAPED_UNICODE);
+        }
+
+        return $state;
+    }
+
+    /**
+     * وقتُ خروج الطلب من المحلّ (#386) عمودٌ جديدٌ في `orders`: بيعةُ المنضدة تُسلَّم ساعةَ بيعها، فيُختم بوقت
+     * إنشائها وحدَه — وأيُّ قيمةٍ أخرى تُسقط الاختبار — ثمّ يُرفع ليُقارَن الصفُّ بما يتركه main.
+     *
+     * @param  array<string, list<string>>  $state
+     */
+    private function withoutTheExitStamp(array $state): array
+    {
+        foreach ($state['orders'] ?? [] as $i => $row) {
+            $r = json_decode($row, true);
+            if (array_key_exists('left_shop_at', $r)) {
+                $this->assertContains($r['left_shop_at'], [null, $r['created_at']], "orders[{$i}].left_shop_at: خُتم خروجٌ بغير وقت البيعة");
+                unset($r['left_shop_at']);
+            }
+            $state['orders'][$i] = json_encode($r, JSON_UNESCAPED_UNICODE);
+        }
+        $state['orders'] = array_values(collect($state['orders'] ?? [])->sort()->values()->all());
+
+        return $state;
+    }
+
     public function test_the_walk_writes_and_leaves_exactly_what_main_does_besides_the_record(): void
     {
         $this->walk();
@@ -255,7 +303,7 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
         $main = json_decode((string) file_get_contents($file), true);
         $this->assertGreaterThan(100, count($main['writes']), 'لقطةٌ فارغة');
         // ‏وأعمدةُ #311 الثلاثة (من باع ومن أرسل وبأيّ تذكرة) تدخل إدراجَ `orders` وحدَه — لا يُقارَن بها، ويُقارَن بكلّ ما عداها
-        $now = ['writes' => array_map([$this, 'withoutTheQueuedSaleColumns'], $now['writes']), 'state' => $this->withoutAttribution($now['state'])];
+        $now = ['writes' => array_map([$this, 'withoutTheQueuedSaleColumns'], $now['writes']), 'state' => $this->withoutTheExitStamp($this->withoutAnEmptyPayrollMirror($this->withoutAttribution($now['state'])))];
         $main = ['writes' => array_map([$this, 'withoutTheQueuedSaleColumns'], $main['writes']), 'state' => $this->withoutAttribution($main['state'])];
         $this->assertSame($main['writes'], $now['writes'], 'كتابةٌ في جدولٍ غيرِ السجلّ تغيّرت عمّا يكتبه main');
         $this->assertSame($main['state'], $now['state'], 'صفٌّ للمتجر يختلف عمّا يتركه main');

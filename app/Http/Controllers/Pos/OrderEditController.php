@@ -93,7 +93,7 @@ class OrderEditController extends Controller
              * شيئًا آخر — والفرق بين الثلاثة هو كلّ ما يهمّه.
              */
             'reason' => ['required', 'string', 'min:3', 'max:255'],
-        ] + $this->settleRules(), [
+        ] + $this->piecesRules() + $this->settleRules(), [
             'reason.required' => __('اكتب سبب التعديل — بدونه لا يُعرف لماذا تغيّرت الفاتورة.'),
             'reason.min' => __('السبب قصير جدًّا — اكتب ما يفهمه من يقرأ الفاتورة لاحقًا.'),
         ]);
@@ -108,9 +108,13 @@ class OrderEditController extends Controller
 
         try {
             OrderCorrection::setQuantity($order, $item, (int) $data['quantity'], trim($data['reason']),
-                $data['settle'] ?? null, $data['payment_method'] ?? null);
+                $data['settle'] ?? null, $data['payment_method'] ?? null,
+                self::pieces($data));
         } catch (RuntimeException $e) {
             return back()->withErrors(['quantity' => $e->getMessage()]);
+        } catch (ValidationException $e) {
+            // حالُ القطع أكثرُ ممّا نقص — يُقال تحت خاناتها
+            return back()->withErrors(['pieces' => collect($e->errors())->flatten()->first()]);
         }
 
         return back()->with('toast', [
@@ -201,6 +205,23 @@ class OrderEditController extends Controller
         abort_unless(NotesAndEdits::on($this->bid()), 404);
     }
 
+    /** حالُ ما يخرج من الفاتورة من قطعة بوتيكٍ خرجت من المحلّ — وما لم يُذكر «لم يُتحقَّق منه» (`BoutiqueReturns::onDecreaseBeforeSheet`) */
+    private function piecesRules(): array
+    {
+        return [
+            'pieces' => ['nullable', 'array:sellable,damaged,lost'],
+            'pieces.sellable' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'pieces.damaged' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'pieces.lost' => ['nullable', 'integer', 'min:0', 'max:9999'],
+        ];
+    }
+
+    /** @return array{sellable?: int, damaged?: int, lost?: int}|null */
+    private static function pieces(array $data): ?array
+    {
+        return isset($data['pieces']) ? array_map('intval', array_filter($data['pieces'], fn ($n) => $n !== null)) : null;
+    }
+
     /** @return array<string, array<int, mixed>> */
     private function lineRules(): array
     {
@@ -281,7 +302,7 @@ class OrderEditController extends Controller
     public function replace(Request $request, string $number, int $itemId)
     {
         $this->feature();
-        $data = $request->validate($this->lineRules(), $this->reasonMessages());
+        $data = $request->validate($this->lineRules() + $this->piecesRules(), $this->reasonMessages());
 
         $order = $this->find($number);
         $item = OrderItem::where('order_id', $order->id)->findOrFail($itemId);
@@ -291,7 +312,7 @@ class OrderEditController extends Controller
         }
 
         try {
-            OrderCorrection::replaceLine($order, $item, $data, trim($data['reason']), $data['settle'] ?? null, $data['payment_method'] ?? null);
+            OrderCorrection::replaceLine($order, $item, $data, trim($data['reason']), $data['settle'] ?? null, $data['payment_method'] ?? null, self::pieces($data));
         } catch (RuntimeException|ValidationException $e) {
             return $this->failed($e);
         }

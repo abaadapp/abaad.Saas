@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { router } from '@inertiajs/react';
+
 import { pageProps } from './setup';
 
 vi.mock('@/Layouts/AdminLayout', () => ({
@@ -102,26 +104,45 @@ describe('لوحةُ التاجر تُحدِّث رسميها مع بطاقات�
         topEmployees: [],
     };
 
+    /*
+     * اللوحةُ اليوم على الآليّة الموحّدة (`useLiveRefresh`): تسأل ختمَ المتجر، وحين
+     * يتغيّر تعيد الخادمَ بالبطاقات والرسمين معًا في طلبٍ جزئيّ واحد (`only`) —
+     * فلا يتحرّك رقمٌ فوق ويبقى العمودُ تحت.
+     */
     it('بيعةٌ والصفحةُ مفتوحة تصل الرسمين — بلا تنقّلٍ ولا إعادة تحميل', async () => {
-        reset({ ...initial, context: { currency: { code: 'OMR', symbol: 'ر.ع', decimals: 3 }, businessName: 'متجري' } });
-
-        const fetch = pulse({
-            stats: [{ label: 'مبيعات اليوم', value: '35', icon: 'wallet', color: 'primary' }],
-            salesSeries: { labels: MONTHS, full: MONTHS, data: year(35), counts: year(2) },
-            paymentDistribution: { labels: ['بطاقة (فيزا)', 'نقدي'], series: [25, 10] },
-            updated_at: '10:00:15',
+        reset({
+            ...initial,
+            context: { currency: { code: 'OMR', symbol: 'ر.ع', decimals: 3 }, businessName: 'متجري' },
+            liveStamp: { v: 'v1', at: '10:00:00', now: new Date(Date.now()).toISOString() },
         });
-        vi.stubGlobal('fetch', fetch);
 
-        const { container } = render(<AdminDashboard />);
+        const fetch = pulse({ v: 'v2', at: '10:00:15', now: new Date(Date.now()).toISOString() });
+        vi.stubGlobal('fetch', fetch);
+        vi.mocked(router.reload).mockReset();
+        vi.mocked(router.reload).mockImplementation(((opts: { onSuccess?: () => void; onFinish?: () => void }) => {
+            Object.assign(pageProps, {
+                stats: [{ label: 'مبيعات اليوم', value: '35', icon: 'wallet', color: 'primary' }],
+                salesSeries: { labels: MONTHS, full: MONTHS, data: year(35), counts: year(2) },
+                paymentDistribution: { labels: ['بطاقة (فيزا)', 'نقدي'], series: [25, 10] },
+                liveStamp: { v: 'v2', at: '10:00:15', now: new Date(Date.now()).toISOString() },
+            });
+            opts.onSuccess?.();
+            opts.onFinish?.();
+        }) as never);
+
+        const { container, rerender } = render(<AdminDashboard />);
 
         expect(screen.queryByText('بطاقة (فيزا)')).toBeNull();
 
         await beat(15000);
+        rerender(<AdminDashboard />);
 
-        // من بابٍ واحد: البطاقاتُ والرسمان في طلبٍ واحد
-        expect(fetch).toHaveBeenCalledTimes(1);
-        expect((fetch.mock.calls[0] as unknown as [string])[0]).toBe('/admin.dashboard.stats');
+        // من بابٍ واحد: سؤالُ الختم، ثمّ البطاقاتُ والرسمان في طلبٍ جزئيٍّ واحد
+        expect((fetch.mock.calls[0] as unknown as [string])[0]).toBe('/admin.live.stamp');
+        expect(router.reload).toHaveBeenCalledTimes(1);
+        const only = (vi.mocked(router.reload).mock.calls[0][0] as { only: string[] }).only;
+        expect(only).toEqual(expect.arrayContaining(['stats', 'salesSeries', 'paymentDistribution', 'moneyHidden', 'period']));
+        expect(router.visit).not.toHaveBeenCalled();
 
         expect(screen.getByTestId('stats')).toHaveTextContent('مبيعات اليوم: 35');
         expect(screen.getByText('بطاقة (فيزا)')).toBeInTheDocument();

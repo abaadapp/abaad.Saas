@@ -16,6 +16,7 @@ import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { useTenantLink } from '@/lib/exportLink';
 import type { PageProps } from '@/types';
+import { CancelWithPieces, asksSomething, fetchCancelQuestion, type CancelQuestion } from '../Orders/BoutiquePieces';
 import PrepCard from './partials/PrepCard';
 import PrepDetails from './partials/PrepDetails';
 import { checkProgress, type PrepOrder, type PrepProps, idOf } from './partials/types';
@@ -55,6 +56,7 @@ const COLUMN_LABELS: Record<string, string> = {
 
 /** الحالةُ التي تُسأل عندها قائمةُ التحقّق — وتُسأل لا تمنع */
 const READY = 'جاهز';
+const CANCELLED = 'ملغي';
 
 /** تفضيلاتُ العرض تخصّ الجهاز لا الحساب: شاشةُ الطاولة تُضبط مرّةً وتبقى */
 function remembered(key: string, fallback: string): string {
@@ -80,6 +82,8 @@ export default function PreparationIndex() {
     // وروابطُ الملفّات تحمل نشاطَ هذه الصفحة — انظر `TenantExportGuard`
     const tenant = useTenantLink();
     const [ask, confirmDialog] = useConfirm();
+    // إلغاءُ بطاقةٍ فيها قطعُ بوتيك يسأل عن حالها أوّلًا — كشاشة الطلب (`BoutiqueReturns::cancelQuestion`)
+    const [cancelAsk, setCancelAsk] = useState<{ order: PrepOrder; question: CancelQuestion } | null>(null);
 
     /*
      * قيمٌ بديلة لكل خاصيّة — لا لأنّ الخادم قد ينساها، بل لأنّ نسخة الشاشة
@@ -204,7 +208,7 @@ export default function PreparationIndex() {
      * أن يقرأ من يجهّز رفضًا سبّبه هو.
      */
     const move = useCallback(
-        (o: PrepOrder, status: string, print: PrintAttempt | null = null) => {
+        (o: PrepOrder, status: string, print: PrintAttempt | null = null, answers: Record<string, unknown> = {}) => {
             const id = idOf(o);
             setBusy((b) => (b.includes(id) ? b : [...b, id]));
             setWriting((n) => n + 1);
@@ -217,7 +221,7 @@ export default function PreparationIndex() {
                 o.kind === 'invoice' && o.prep_id
                     ? route('admin.preparation.invoiceMove', o.prep_id)
                     : route('admin.preparation.move', o.number),
-                { status },
+                { status, ...answers },
                 {
                     preserveScroll: true,
                     onSuccess: printing.onSuccess,
@@ -258,6 +262,19 @@ export default function PreparationIndex() {
                         values: { n: total - done, total },
                     });
                     if (! ok) return;
+                }
+            }
+
+            /*
+             * والإلغاءُ يسأل عن قطع البوتيك قبل أن يُرسل — بطاقةٌ لا تحمل قطعَها فتُطلب الآن.
+             * فإن لم يُجب الخادمُ مضى الإلغاءُ بلا جواب، والخادمُ لا يفترض بعدها حالًا
+             * (ما خرج من المحلّ ولم يُقل حالُه «لم يُتحقَّق منه»).
+             */
+            if (status === CANCELLED && o.kind !== 'invoice') {
+                const question = await fetchCancelQuestion(route('admin.preparation.cancelQuestion', o.number));
+                if (question && asksSomething(question)) {
+                    setCancelAsk({ order: o, question });
+                    return;
                 }
             }
 
@@ -646,6 +663,21 @@ export default function PreparationIndex() {
             />
 
             {confirmDialog}
+            {cancelAsk && (
+                <CancelWithPieces
+                    open
+                    pieces={cancelAsk.question.pieces}
+                    lines={cancelAsk.question.lines}
+                    unsettled={cancelAsk.question.unsettled}
+                    maybeLeft={cancelAsk.question.maybe_left}
+                    onClose={() => setCancelAsk(null)}
+                    onConfirm={(pieces, lines) => {
+                        const o = cancelAsk.order;
+                        setCancelAsk(null);
+                        move(o, CANCELLED, null, { pieces, lines });
+                    }}
+                />
+            )}
         </AdminLayout>
     );
 }

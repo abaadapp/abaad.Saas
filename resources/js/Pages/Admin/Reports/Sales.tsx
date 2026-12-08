@@ -17,7 +17,8 @@ import {
     TableHeader,
     TableRow,
 } from '@/Components/ui/table';
-import useLiveFeed from '@/hooks/useLiveFeed';
+import { useReportLive } from '@/Components/ReportScreen';
+import LiveUpdated from '@/Components/LiveUpdated';
 import RangeTabs, { type ReportRange } from '@/Components/RangeTabs';
 import PeriodControls, { PeriodButton, type PeriodState } from '@/Components/PeriodControls';
 import { money, number } from '@/lib/format';
@@ -105,19 +106,16 @@ const CHART_TITLE: Record<ReportRange, string> = {
 export default function ReportsSales() {
     const { context, ...server } = usePage<PageProps<Props>>().props;
 
-    /* التقرير يُحتسب لحظة الفتح ثم يتجمّد. صفحة تُترك مفتوحة على مكتب التاجر
-       كانت تعرض أرقام الصباح بعد يوم بيع كامل — وعليها يُبنى قرار. */
-    /* الفترة تُمرَّر إلى التغذية أيضًا، وإلا انقلبت أرقام «اليوم» إلى أرقام
-       الشهر بعد أوّل تحديث تلقائيّ بلا أن يلمس التاجر شيئًا */
     /*
-     * والقناةُ تُمرَّر إلى التغذية كما تُمرَّر الفترة — وإلّا انقلبت أرقامُ
-     * الموقع إلى أرقام المتجر كلِّه بعد أوّل تحديثٍ تلقائيّ بلا أن يلمس
-     * التاجر شيئًا. وهو العطبُ نفسُه المكتوب فوقه في الفترة.
+     * التحديثُ الحيّ إعادةُ تحميلٍ جزئيّة للصفحة نفسِها بالرابط نفسِه (`useLiveRefresh`):
+     * الفترةُ والقناةُ والبوتيكُ تُحمل كلُّها في الرابط، فلا تنقلب أرقامُ «اليوم»
+     * إلى أرقام الشهر ولا أرقامُ بوتيكٍ إلى المتجر كلِّه بعد أوّل تحديث.
      */
+    const { updatedAt, refreshing } = useReportLive(server.period);
+
     /*
-     * والبوتيكُ كالقناة: يُحمل في كلّ رابطٍ يخرج من الشاشة — التغذيةِ
-     * والفترةِ والقناةِ والملفّاتِ الثلاثة. وإلّا انقلبت أرقامُ بوتيكٍ إلى
-     * أرقام المتجر كلِّه بعد أوّل تحديثٍ أو أوّل ضغطة.
+     * والبوتيكُ كالقناة: يُحمل في كلّ رابطٍ يخرج من الشاشة — الفترةِ
+     * والقناةِ والملفّاتِ الثلاثة.
      */
     const boutiques = server.boutiques ?? [];
     const boutiqueParam = server.boutique
@@ -132,12 +130,7 @@ export default function ReportsSales() {
     const periodParams: Record<string, string> = server.period?.params ?? (server.range ? { range: server.range } : {});
     const params = { ...periodParams, channel: server.channel ?? undefined, boutique: boutiqueParam };
 
-    /*
-     * والتحديثُ الحيّ للأزرار السريعة وحدها: فترةٌ مضت لا يتغيّر فيها شيء،
-     * وتحديثٌ يصلها لا يُضيف إلّا خطر أن يقلبها إلى الشهر الجاري.
-     */
-    const { data: live, updatedAt } = useLiveFeed<Props>(route('admin.reports.feed', params), 20000, server.range !== null);
-    const { summary, salesSeries, paymentDistribution, topSellingProducts, boutiqueTotals } = live ?? server;
+    const { summary, salesSeries, paymentDistribution, topSellingProducts, boutiqueTotals } = server;
 
     const t = useTranslate();
     // نافذةُ الفترة واحدة: يفتحها زرُّ الرأس بجوار «تصدير»، وتُرسم في `PeriodControls`
@@ -232,11 +225,12 @@ export default function ReportsSales() {
 
     // حالُ المتجر الآن لا حصيلةُ نطاق — فلا تُعرض بنطاق بوتيك
     const counters = !summary ? [] : [
-        { label: 'المنتجات', value: summary.products },
-        { label: 'تنبيهات المخزون', value: summary.inventory_alerts },
-        { label: 'الموظفون', value: summary.employees },
-        { label: 'العملاء', value: summary.customers },
-        { label: 'وسائل الدفع', value: summary.payment_methods },
+        { label: 'المنتجات', value: summary.products, now: true },
+        { label: 'تنبيهات المخزون', value: summary.inventory_alerts, now: true },
+        { label: 'الموظفون', value: summary.employees, now: true },
+        { label: 'العملاء', value: summary.customers, now: true },
+        // وسائلُ الدفع تُعدّ من طلبات الفترة والقناة (`Demo::reportSummary`) — فلا تُوسم «رصيدًا حالّيًا»
+        { label: 'وسائل الدفع', value: summary.payment_methods, now: false },
     ];
 
 
@@ -263,12 +257,6 @@ export default function ReportsSales() {
             {/* شريط أقسامٍ لتقريرٍ واحد لا معنى له — والعودة إلى الفهرس تُقال زرًّا */}
             {/* رجوعٌ واحد بشكلٍ واحد في التقارير كلّها */}
             <BackToReports />
-
-            {updatedAt && (
-                <p className="mb-3 text-[12px] text-[#9ca3af]">
-                    {t('الأرقام محدّثة حتى')} <span dir="ltr">{updatedAt}</span>
-                </p>
-            )}
 
             {/* والفترةُ تحمل القناةَ معها — وإلّا فُقد المُرشِّحُ عند كلّ تبديل */}
             {server.period ? (
@@ -379,6 +367,7 @@ export default function ReportsSales() {
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-4" />
 
             {/*
                 «منها إضافات» سطرٌ تحت البطاقات لا بطاقةٌ بجانبها: بطاقةٌ
@@ -440,6 +429,7 @@ export default function ReportsSales() {
                     <Card key={c.label} className="p-4 text-center">
                         <p className="text-[22px] font-bold tabular-nums text-[#111]">{number(c.value)}</p>
                         <p className="mt-0.5 text-[12px] text-[#9ca3af]">{t(c.label)}</p>
+                        {c.now && <p className="text-[11px] text-[#9ca3af]">{t('رصيد حالي')}</p>}
                     </Card>
                 ))}
             </div>

@@ -25,6 +25,8 @@ import { money, number } from '@/lib/format';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import type { PageProps } from '@/types';
 
 interface StatementRow {
@@ -96,6 +98,11 @@ type TabKey = (typeof TABS)[number]['key'];
 export default function FinanceStatement() {
     const { account, accounts, statement, lines, reconciliation, today, context, auth } =
         usePage<PageProps<Props>>().props;
+    // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['statement', 'lines', 'reconciliation', 'today'],
+        interval: 30000,
+    });
     const t = useTranslate();
     // استيرادُ الكشف ومطابقتُه وحذفُه فعلٌ باسمه — كما يقبله الخادم (`may:bank.reconcile`)
     const mayReconcile = (auth?.mayActions ?? []).includes('bank.reconcile');
@@ -183,6 +190,7 @@ export default function FinanceStatement() {
                             <StatCard key={s.label} stat={s} index={i} />
                         ))}
                     </div>
+                    <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-5" />
 
                     <Card className="overflow-hidden">
                         <Table>
@@ -342,6 +350,7 @@ export default function FinanceStatement() {
                                     <StatCard key={s.label} stat={s} index={i} />
                                 ))}
                             </div>
+                                <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-5" />
 
                             <Card className="overflow-hidden">
                                 <Table>

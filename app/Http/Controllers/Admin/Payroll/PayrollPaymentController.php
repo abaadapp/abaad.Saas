@@ -256,6 +256,9 @@ class PayrollPaymentController extends Controller
             return back()->with('toast', ['msg' => __('لا سطور تنتظر الصرف'), 'type' => 'info']);
         }
 
+        // حالةُ صفّ كلّ موظّفٍ في المصروفات تتبع ما صُرف فعلًا (مدفوع/جزئيّ) — دون قيدٍ ثانٍ: القيدُ قيدُ الصرف أعلاه
+        \App\Support\PayrollAccruals::safely($bid, $run->period);
+
         \App\Support\Activity::log(
             'updated',
             'صرف رواتب '.$run->period->format('Y-m').' لـ'.$done['count'].' موظّفًا بقيمة '.$done['total'],

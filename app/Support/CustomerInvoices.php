@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\CustomerCreditNote;
 use App\Models\CustomerCreditNoteOrder;
 use App\Models\CustomerDebitNote;
+use App\Models\BoutiqueInvoiceLine;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceItem;
 use App\Models\FinancialCorrection;
@@ -1041,8 +1042,9 @@ final class CustomerInvoices
      *     `items` — فبنودُ `BoutiqueInvoiceDues::noteItems` لا تصل قطعَ الطلب، وكانت بابًا جانبيًّا. وطريقُه
      *     الإرجاعُ بالبنود (يسأل عن كلّ قطعة) حين تسري قواعدُ نقاط الإرجاع، وإلغاءُ الطلب في كلّ حال.
      *   - **فاتورةٌ بلا طلب لها قطعُ بوتيكٍ باقية** (`BoutiqueInvoiceDues::carriesLivePieces`): تُسأل كلُّ قطعةٍ كم عاد
-     *     منها (`returnRefusal`، والصفرُ جوابٌ — التدقيق F-04) تحت القفل. ومن لم يمرّر جوابَ القطع (`$boutiquePieces`)
-     *     ولم يسمِّها (`$items`) يُردّ.
+     *     منها (`returnRefusal`، والصفرُ جوابٌ — التدقيق F-04) تحت القفل. ومن لم يمرّر جوابَ القطع فصمتُه صفرٌ
+     *     عن البند المنفرد ويحدّه حدُّ الفاتورة المختلطة (`BoutiqueInvoiceDues::mixedCapRefusal`، #387)، ويُردّ إن بقيت
+     *     قطعةُ باقةٍ لا ثمنَ لها يُحجز.
      *
      * @param  array<int|string, mixed>|null  $boutiquePieces  ما قيل عن قطع الفاتورة بلا طلب — `null`: لم يُسأل
      */
@@ -1067,12 +1069,59 @@ final class CustomerInvoices
             if ($boutiquePieces !== null) {
                 return BoutiqueInvoiceDues::returnRefusal($invoice, $boutiquePieces, $amount);
             }
-            if ($items === null) {
+            // وبلا جوابٍ عن القطع: البندُ المنفرد يحميه حدُّ الفاتورة المختلطة (#387، `BoutiqueInvoiceDues::mixedCapRefusal`)
+            // بعده تحت القفل نفسِه — الصمتُ صفرٌ وثمنُه محجوز. أمّا قطعةُ الباقة فلا ثمنَ لها يُحجز، فلا تُترك بلا جواب
+            if ($items === null && BoutiqueInvoiceLine::where('customer_invoice_id', $invoice->id)->where('kind', BoutiqueInvoiceLine::PIECE)
+                ->whereNull('voided_at')->whereRaw('quantity - returned_quantity > 0.0005')->exists()) {
                 return __('على هذه الفاتورة قطعة بوتيك: لا يُرجَع مبلغٌ وحده — قل في «قطع البوتيك» كم عاد من كل قطعة (والصفر جواب). وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.');
             }
         }
 
         return null;
+    }
+
+    /**
+     * بصمةُ ما طُلب برمز نموذج إشعار الدائن: المتجرُ والفاتورةُ والسببُ والمبلغُ والضريبةُ بالبيسة
+     * والطلبُ المسمّى والبنودُ وقطعُ البوتيك بكمّيّاتها وأحوالها.
+     *
+     * الرمزُ نفسُه بالبصمة نفسِها هو الطلبُ نفسُه أُعيد؛ وبغيرها يُردّ. ونصُّ «السبب» الحرّ خارجها:
+     * تعديلُ كلمةٍ فيه ليس إشعارًا آخر.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function creditNoteFingerprint(int $businessId, int $invoiceId, array $data): string
+    {
+        $baisa = fn ($v) => $v === null || $v === '' ? null : (int) round((float) $v * 1000);
+        $canon = function ($v) use (&$canon) {
+            if (! is_array($v)) {
+                return is_numeric($v) ? round((float) $v, 3) : $v;
+            }
+            $out = [];
+            foreach ($v as $k => $x) {
+                $out[(string) $k] = $canon($x);
+            }
+            ksort($out, SORT_STRING);
+
+            return $out;
+        };
+
+        return hash('sha256', json_encode([
+            $businessId, $invoiceId, (string) ($data['basis'] ?? ''),
+            $baisa($data['amount'] ?? null), $baisa($data['tax_amount'] ?? null),
+            isset($data['order_id']) && $data['order_id'] !== '' ? (int) $data['order_id'] : null,
+            $canon(array_values((array) ($data['lines'] ?? []))), $canon((array) ($data['pieces'] ?? [])),
+        ]));
+    }
+
+    /**
+     * إشعارٌ كُتب بهذا الرمز في هذا المتجر؟ `null` لم يُكتب، و`true` كُتب بالبصمة نفسِها،
+     * و`false` كُتب لطلبٍ آخر.
+     */
+    public static function writtenByKey(int $businessId, string $requestKey, string $fingerprint): ?bool
+    {
+        $held = CustomerCreditNote::where('business_id', $businessId)->where('request_key', $requestKey)->first(['id', 'request_fingerprint']);
+
+        return $held === null ? null : hash_equals((string) $held->request_fingerprint, $fingerprint);
     }
 
     /**
@@ -1099,6 +1148,9 @@ final class CustomerInvoices
         ?array $returnLines = null,
         // وما قيل عن قطع البوتيك في فاتورةٍ بلا طلب (`BoutiqueInvoiceDues::returnRefusal`) — يُسأل ثانيةً تحت القفل (`bareReturnRefusal`)
         ?array $boutiquePieces = null,
+        // ورمزُ النموذج وبصمةُ ما طُلب به (`creditNoteFingerprint`): الرمزُ نفسُه يُكتب به إشعارٌ واحد في المتجر
+        ?string $requestKey = null,
+        ?string $requestFingerprint = null,
     ): CustomerCreditNote {
         $amount = round($amount, 3);
 
@@ -1110,7 +1162,7 @@ final class CustomerInvoices
             throw new RuntimeException(__('مبلغ إشعار الدائن يجب أن يكون أكبر من صفر.'));
         }
 
-        return DB::transaction(function () use ($invoice, $amount, $taxAmount, $reason, $userId, $source, $orderId, $items, $basis, $forOrderId, $revisionId, $returnLines, $boutiquePieces) {
+        return DB::transaction(function () use ($invoice, $amount, $taxAmount, $reason, $userId, $source, $orderId, $items, $basis, $forOrderId, $revisionId, $returnLines, $boutiquePieces, $requestKey, $requestFingerprint) {
             /*
              * والحدُّ يُقرأ تحت قفل المتجر، من الورقة كما هي الآن.
              *
@@ -1130,6 +1182,22 @@ final class CustomerInvoices
 
             Business::whereKey($invoice->business_id)->lockForUpdate()->first();
             $invoice = CustomerInvoice::where('business_id', $invoice->business_id)->findOrFail($invoice->id);
+
+            /*
+             * ═══ والنموذجُ نفسُه مرّتين — يُكتب مرّة ═══
+             *
+             * يُسأل الرمزُ قبل أيّ فحص: إشعارٌ كاملٌ كُتب أوّلَ مرّة جعل الباقي صفرًا، فلو سُئل الحدُّ قبله
+             * لرُدّ النموذجُ المُعاد عن إشعارٍ صدر. وطلبان بالرمز نفسِه يصطفّان على قفل المتجر: يجد الثاني
+             * إشعارَ الأوّل فيُجاب به. والرمزُ على طلبٍ آخر (بصمةٌ أخرى) يُردّ ولا يُكتب شيء. والفهرسُ
+             * الفريد (متجر، رمز) حارسٌ في القاعدة نفسها.
+             */
+            if ($requestKey !== null && ($written = self::writtenByKey((int) $invoice->business_id, $requestKey, (string) $requestFingerprint)) !== null) {
+                if ($written === false) {
+                    throw new RuntimeException(__('هذا النموذج أصدر إشعارًا بطلبٍ آخر — حدّث الصفحة ثم أعد إصدار الإشعار.'));
+                }
+
+                return CustomerCreditNote::where('business_id', $invoice->business_id)->where('request_key', $requestKey)->firstOrFail();
+            }
 
             // والمسودّةُ لا ذمّةَ عليها تُنقص، والملغاةُ عُكس قيدُها كلُّه — والحالُ من الورقة تحت القفل لا من نسخةٍ في اليد
             if ($invoice->status !== CustomerInvoice::ISSUED) {
@@ -1209,6 +1277,12 @@ final class CustomerInvoices
                 throw new RuntimeException(__('مبلغ إشعار الدائن يجب أن يكون أكبر من صفر.'));
             }
 
+            // وإرجاعٌ بمبلغٍ على فاتورةٍ مختلطة: ثمنُ قطع البوتيك التي لم تُرجَع به لا يُردّ — يُسأل ثانيةً هنا تحت القفل (`BoutiqueInvoiceDues::mixedCapRefusal`)
+            if ($source === self::NOTE_MANUAL && $revisionId === null && $returnLines === null && $basis === CustomerCreditNote::RETURN
+                && ($why = BoutiqueInvoiceDues::mixedCapRefusal($invoice, $items ?? [], $amount)) !== null) {
+                throw ValidationException::withMessages(['pieces' => $why]);
+            }
+
             // وما سمّاه من بنود بوتيكٍ حملتها ورقة — بإشعارٍ أو بتصحيحٍ أو بالبنود: مرتجعُه بعد ورقته ينتظر قرار المالك، يُردّ قبل أن يُكتب شيء
             if ($why = BoutiqueInvoiceDues::afterSheetRefusal($invoice, BoutiqueInvoiceDues::returnedItemIds($items ?? []))) {
                 throw new RuntimeException($why);
@@ -1248,6 +1322,9 @@ final class CustomerInvoices
                     default => null,
                 },
                 'created_by' => $userId,
+                // والرمزُ وبصمتُه على الإشعار نفسِه، في معاملته — يُكتبان معه أو لا يُكتب شيء
+                'request_key' => $requestKey,
+                'request_fingerprint' => $requestKey === null ? null : $requestFingerprint,
             ]);
 
             if ($forOrder) {

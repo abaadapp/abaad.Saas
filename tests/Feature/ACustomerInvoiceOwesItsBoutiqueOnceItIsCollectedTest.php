@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Exceptions\SettlementRefused;
+use App\Models\Addon;
 use App\Models\Boutique;
 use App\Models\BoutiqueInvoiceLine;
 use App\Models\BoutiqueInvoiceReturn;
@@ -27,15 +28,19 @@ use App\Support\Boutiques;
 use App\Support\Cheques;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
+use App\Support\InvoiceLineDetails;
 use App\Support\Ledger;
 use App\Support\Loyalty;
+use App\Support\SalesChannel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Validation\ValidationException;
 use LogicException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Symfony\Component\Finder\Finder;
 use Tests\Support\InvoiceDuesOn;
 use Tests\TestCase;
 
@@ -52,7 +57,7 @@ use Tests\TestCase;
  */
 class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
 {
-    use RefreshDatabase, InvoiceDuesOn;
+    use InvoiceDuesOn, RefreshDatabase;
 
     private const PERIOD = '2027-02';
 
@@ -275,8 +280,8 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
 
     public function test_a_shops_addon_on_a_boutique_piece_and_the_shops_own_lines_are_the_shops(): void
     {
-        $addon = \App\Models\Addon::create(['business_id' => $this->shop->id, 'name' => 'تغليف', 'price' => 3, 'active' => true, 'scope' => \App\Models\Addon::SCOPE_ALL]);
-        $items = \App\Support\InvoiceLineDetails::expand((int) $this->shop->id, [[
+        $addon = Addon::create(['business_id' => $this->shop->id, 'name' => 'تغليف', 'price' => 3, 'active' => true, 'scope' => Addon::SCOPE_ALL]);
+        $items = InvoiceLineDetails::expand((int) $this->shop->id, [[
             'product_id' => $this->silver->id, 'description' => $this->silver->name, 'quantity' => 1, 'unit_price' => 6, 'addons' => [['addon_id' => $addon->id, 'quantity' => 1]],
         ]]);
         $invoice = CustomerInvoices::issue(CustomerInvoices::create((int) $this->shop->id, $this->company, [], $items));
@@ -521,7 +526,7 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
         $r = Boutiques::soldTotals((int) $this->shop->id, $this->lama);
         $this->assertSame([12.0, 2.4, 9.6, 1, 9.6], [$r['gross'], $r['commission'], $r['net'], $r['invoices'], $r['awaiting_net']]);
         // ومع قناةٍ بعينها لا تُقرأ: فاتورةُ العميل ليست قناة
-        $this->assertSame(0.0, Boutiques::soldTotals((int) $this->shop->id, $this->lama, channel: \App\Support\SalesChannel::POS)['gross']);
+        $this->assertSame(0.0, Boutiques::soldTotals((int) $this->shop->id, $this->lama, channel: SalesChannel::POS)['gross']);
         // وخارج مدّتها لا تُعدّ
         $this->assertSame(0.0, Boutiques::soldTotals((int) $this->shop->id, $this->lama, Carbon::parse('2027-03-01'))['gross']);
     }
@@ -689,6 +694,95 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
         $this->assertStands($this->lama, 0.0, 4.8, 'الخصمُ على المتجر');
     }
 
+    /**
+     * وفاتورةٌ مختلطة يُجاب فيها بالصفر عن كلّ قطعة: ما يُرجَع بمبلغٍ لا يمسّ ثمنَ القطع الباقية.
+     *
+     * الفاتورةُ 42: لمى 12 وريم 10 والمتجرُ 20. بالصفر عن القطعتين يبقى ثمنُهما 22 على الورقة،
+     * فلا يُرجَع أكثرُ من 20 — وكان يُقبل أيُّ مبلغٍ حتّى 42.
+     */
+    public function test_a_mixed_zero_answer_returns_no_more_than_the_shops_own_value_and_a_refusal_writes_nothing(): void
+    {
+        $invoice = $this->mixed();
+        $url = route('admin.customerInvoices.creditNote', $invoice->id);
+        $zero = ['reason' => 'مرتجع', 'basis' => CustomerCreditNote::RETURN,
+            'pieces' => [$this->itemOf($invoice, $this->silver) => ['quantity' => 0], $this->itemOf($invoice, $this->scent) => ['quantity' => 0]]];
+        $state = fn () => [CustomerCreditNote::count(), JournalEntry::count(), BoutiqueInvoiceReturn::count(),
+            BoutiqueInvoiceLine::orderBy('id')->get(['returned_quantity', 'returned_net'])->toArray(), round($this->payable(), 3) + 0.0];
+        $before = $state();
+
+        foreach ([20.001, 21, 42] as $n => $amount) {
+            $this->actingAs($this->owner)->post($url, $zero + ['amount' => $amount, 'token' => 'zero-over-'.$n])->assertSessionHasErrors('pieces');
+        }
+        $this->assertSame($before, $state(), 'رُدّ الإشعار وبقي أثرُه');
+
+        $this->actingAs($this->owner)->post($url, $zero + ['amount' => 20, 'token' => 'zero-ok'])->assertSessionHasNoErrors();
+        $this->assertSame(20.0, (float) CustomerCreditNote::sole()->amount);
+        $this->assertStands($this->lama, 0.0, 9.6, 'لم تعد قطعتُها');
+        $this->assertStands($this->reem, 0.0, 9.0, 'لم تعد قطعتُها');
+
+        // وما بقي بعده ثمنُ القطعتين وحده: لا يُرجَع منه شيءٌ بالصفر
+        $this->actingAs($this->owner)->post($url, $zero + ['amount' => 0.001, 'token' => 'zero-after'])->assertSessionHasErrors('pieces');
+        $this->assertSame(1, CustomerCreditNote::count());
+    }
+
+    /** وقطعةٌ سُمّيت وأخرى بالصفر: الباقي ثمنُ ما لم يُرجَع — يُقبل حتّى حدّه ويُردّ فوقه */
+    public function test_a_mixed_partial_answer_keeps_the_price_of_what_did_not_come_back(): void
+    {
+        $invoice = $this->mixed();
+        $url = route('admin.customerInvoices.creditNote', $invoice->id);
+        $form = ['reason' => 'مرتجع', 'basis' => CustomerCreditNote::RETURN,
+            'pieces' => [$this->itemOf($invoice, $this->silver) => ['quantity' => 1], $this->itemOf($invoice, $this->scent) => ['quantity' => 0]]];
+
+        // باقي لمى قطعةٌ بستّة، وريم عشرة: 42 − 16 = 26
+        $this->actingAs($this->owner)->post($url, $form + ['amount' => 26.001, 'token' => 'part-over'])->assertSessionHasErrors('pieces');
+        $this->assertSame(0, CustomerCreditNote::count());
+        $this->actingAs($this->owner)->post($url, $form + ['amount' => 26, 'token' => 'part-ok'])->assertSessionHasNoErrors();
+        $this->assertStands($this->lama, 0.0, 4.8, 'عادت واحدة');
+        $this->assertStands($this->reem, 0.0, 9.0, 'بالصفر');
+    }
+
+    /** وبالضريبة شاملةً أو مضافة: ثمنُ القطع الباقية بضريبته محجوزٌ بالبيسة — يُقبل ما دونه ويُردّ ما فوقه ببيسة */
+    #[DataProvider('mixedCapTaxModes')]
+    public function test_the_mixed_cap_holds_the_pieces_price_with_its_tax(string $mode): void
+    {
+        Setting::where('business_id', $this->shop->id)->where('key', 'vat_enabled')->update(['value' => '1']);
+        Setting::create(['business_id' => $this->shop->id, 'key' => 'vat_rate', 'value' => '5']);
+        Setting::create(['business_id' => $this->shop->id, 'key' => 'tax_mode', 'value' => $mode]);
+        $invoice = $this->mixed();
+        $items = $invoice->items()->get();
+        $this->assertGreaterThan(0.0, (float) $invoice->tax_total, 'الضابط: على الفاتورة ضريبة');
+        $this->assertEqualsWithDelta((float) $invoice->total, (float) $items->sum('line_total'), 0.0005, 'الضابط: إجماليُّ البنود بضريبتها إجماليُّ الفاتورة');
+
+        $kept = round((float) $items->whereIn('product_id', [$this->silver->id, $this->scent->id])->sum('line_total'), 3);
+        $room = round($invoice->amountLeft() - $kept, 3);
+        $zero = [$this->itemOf($invoice, $this->silver) => ['quantity' => 0], $this->itemOf($invoice, $this->scent) => ['quantity' => 0]];
+
+        $this->assertNotNull(BoutiqueInvoiceDues::returnRefusal($invoice->fresh(), $zero, $room + 0.001));
+        $this->assertNull(BoutiqueInvoiceDues::returnRefusal($invoice->fresh(), $zero, $room));
+    }
+
+    public static function mixedCapTaxModes(): array
+    {
+        return ['مضافة' => ['exclusive'], 'شاملة' => ['inclusive']];
+    }
+
+    /** والخدمةُ نفسُها تسأله تحت القفل — لا الشاشةُ وحدها */
+    public function test_the_mixed_cap_is_asked_again_under_the_lock_and_a_refusal_writes_nothing(): void
+    {
+        $invoice = $this->mixed();
+        $before = [CustomerCreditNote::count(), JournalEntry::count()];
+        try {
+            $this->credit($invoice, 21);
+            $this->fail('قُبل إرجاعٌ بمبلغٍ يمسّ ثمنَ قطع البوتيك الباقية');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('pieces', $e->errors());
+        }
+        $this->assertSame($before, [CustomerCreditNote::count(), JournalEntry::count()]);
+        $this->assertSame(20.0, (float) $this->credit($invoice, 20)->amount);
+        // والخصمُ لا يسأل عن القطع كما كان
+        $this->assertSame(10.0, (float) $this->credit($invoice, 10, [], CustomerCreditNote::DISCOUNT)->amount);
+    }
+
     public function test_the_whole_piece_returned_leaves_nothing_to_settle(): void
     {
         $invoice = $this->mixed();
@@ -818,7 +912,7 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
         $sheet = $this->settle($this->lama);
 
         $this->refusedAfterSheet(fn () => $this->credit($invoice, 12, [$this->itemOf($invoice, $this->silver) => ['quantity' => 2]]));
-        $this->assertFalse(\Illuminate\Support\Facades\Route::has('admin.boutiques.returns.receive'));
+        $this->assertFalse(Route::has('admin.boutiques.returns.receive'));
         $this->assertEquals(9.6, BoutiqueReturns::payable(Expense::find($sheet->expense_id)));
         $this->assertSame(500, (int) $this->silver->fresh()->quantity);
     }
@@ -973,7 +1067,7 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
     public function test_every_writer_of_a_collection_answers_for_the_boutiques(): void
     {
         $writers = [];
-        foreach (\Symfony\Component\Finder\Finder::create()->files()->in(app_path())->name('*.php') as $file) {
+        foreach (Finder::create()->files()->in(app_path())->name('*.php') as $file) {
             $code = $file->getContents();
             if (preg_match("/CustomerPaymentAllocation::(query\(\)->)?(create|insert|forceCreate)\(|CustomerCreditNote::(query\(\)->)?(create|insert|forceCreate)\(|'cheque_status' => self::(CLEARED|BOUNCED)|\$(payment|invoice)->update\(\[\s*('status' => CustomerInvoice::CANCELLED,\s*)?'cancelled_at' => now\(\)/", $code)) {
                 $writers[str_replace('\\', '/', $file->getRelativePathname())] = str_contains($code, 'BoutiqueInvoiceDues::');

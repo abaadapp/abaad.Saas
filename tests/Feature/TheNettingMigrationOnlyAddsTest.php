@@ -88,7 +88,9 @@ class TheNettingMigrationOnlyAddsTest extends TestCase
         $boutique = $this->fill('boutiques', ['business_id' => $bid, 'name' => 'بوتيك الهجرة']);
         $sheet = $this->fill('boutique_settlements', ['business_id' => $bid, 'boutique_id' => $boutique, 'number' => 'BQ-M-1', 'period' => '2027-01', 'expense_id' => null, 'transaction_id' => null]);
         foreach (range(1, 3) as $i) {
-            $this->fill('boutique_returns', ['business_id' => $bid, 'boutique_settlement_id' => $sheet, 'name' => "مرتجع {$i}", 'quantity' => $i, 'gross' => 10.005 * $i, 'amount' => 8.004 * $i]);
+            // ومفتاحُ الأصل (هجرةٌ لاحقة) فارغٌ في الصفّ القديم كما هو في كلّ صفٍّ قبلها — وفريدٌ فلا تُملأ الثلاثةُ بقيمةٍ واحدة
+            $this->fill('boutique_returns', ['business_id' => $bid, 'boutique_settlement_id' => $sheet, 'name' => "مرتجع {$i}", 'quantity' => $i, 'gross' => 10.005 * $i, 'amount' => 8.004 * $i]
+                + (Schema::hasColumn('boutique_returns', 'origin_key') ? ['origin_key' => null] : []));
         }
         $schema = $this->schema();
         $before = ['boutique_returns' => $this->rows('boutique_returns'), 'boutique_settlements' => $this->rows('boutique_settlements'), 'boutiques' => $this->rows('boutiques'), 'businesses' => $this->rows('businesses')];

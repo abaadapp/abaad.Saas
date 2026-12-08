@@ -132,8 +132,11 @@ class TheBoardTracksWorkAndMovesNoMoneyTest extends TestCase
         Status::READY, Status::PREPARING, Status::CONFIRMED, Status::PREPARING, Status::READY, Status::PICKED_UP,
     ];
 
-    /** ما يكتبه نقلُ الطلب في صفّه: الحالُ ووقتُها، ومن قَبِله أوّلَ مرّة (`OrderTransition::confirmation`) */
-    private const ORDER_MOVE_COLUMNS = ['status', 'updated_at', 'confirmed_at', 'confirmed_by', 'confirmed_by_name'];
+    /**
+     * ما يكتبه نقلُ الطلب في صفّه: الحالُ ووقتُها، ومن قَبِله أوّلَ مرّة (`OrderTransition::confirmation`)،
+     * وأوّلُ خروجٍ لقطعه من المحلّ (`Order::hasLeftShop`، #386) — وقتٌ لا مال.
+     */
+    private const ORDER_MOVE_COLUMNS = ['status', 'updated_at', 'confirmed_at', 'confirmed_by', 'confirmed_by_name', 'left_shop_at'];
 
     /** وما يكتبه نقلُ المهمّة في صفّها (`CustomerInvoicePreparations::move`) */
     private const TASK_MOVE_COLUMNS = ['status', 'status_changed_at', 'updated_at'];

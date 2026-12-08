@@ -369,7 +369,9 @@ class ABareReturnOnABoutiqueInvoiceIsRefusedEverywhereTest extends TestCase
         $this->assertSame(OrderStatus::COMPLETED, $order->status);
         $this->assertNotNull(OrderTransition::apply($order, OrderStatus::CANCELLED));
         session()->forget('errors');
-        $this->delete(route('admin.orders.destroy', $order->number))->assertSessionHasNoErrors();
+        // والبيعةُ المكتملة خرجت من المحلّ: لا «سليمة» بلا جواب (#386) — فتُقال صراحةً
+        $bagLine = (int) $order->items()->where('product_id', $this->bag->id)->value('id');
+        $this->delete(route('admin.orders.destroy', $order->number), ['lines' => [$bagLine => ['sellable' => 2]]])->assertSessionHasNoErrors();
 
         $this->assertSame(OrderStatus::CANCELLED, $order->fresh()->status);
         $note = CustomerCreditNote::where('customer_invoice_id', $invoice->id)->sole();

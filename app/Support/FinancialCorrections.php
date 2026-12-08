@@ -551,6 +551,9 @@ final class FinancialCorrections
             // والبنودُ المُرجَعة — يُعاد حسابُ مبلغها من حال الورقة ساعةَ الاعتماد
             returnLines: ! empty($row->payload['lines']) ? $row->payload['lines'] : null,
             boutiquePieces: $answered,
+            // ورمزُ الطلب وبصمتُه على الإشعار: الطلبُ الواحد يُصدر إشعارًا واحدًا ولو نُفّذ اعتمادُه مرّتين
+            requestKey: (string) $row->edit_token,
+            requestFingerprint: CustomerInvoices::creditNoteFingerprint((int) $invoice->business_id, (int) $invoice->id, (array) $row->payload),
         );
     }
 

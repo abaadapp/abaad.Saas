@@ -16,6 +16,7 @@ import type { PageProps } from '@/types';
 import OwnNumbersHealth, { type OwnNumberRow } from './partials/OwnNumbersHealth';
 import InvoiceCorrectionsSwitch, { type InvoiceCorrectionsState } from './partials/InvoiceCorrectionsSwitch';
 import PosCatalogSwitch, { type PosCatalogState } from './partials/PosCatalogSwitch';
+import PayrollExpenseSwitch, { type PayrollExpenseState } from './partials/PayrollExpenseSwitch';
 import InstagramPlatformCard, { type InstagramPlatformState } from '@/Pages/Platform/Settings/partials/InstagramPlatformCard';
 import ChannelAutomationsSwitch, { type ChannelAutomationsState } from '@/Pages/Platform/Settings/partials/ChannelAutomationsSwitch';
 import WhatsappCampaignsSwitch, { type WhatsappCampaignsState } from '@/Pages/Platform/Settings/partials/WhatsappCampaignsSwitch';
@@ -125,14 +126,17 @@ const TABS = [
     { key: 'archive', label: 'أرشفة البيانات' },
     { key: 'pos', label: 'نقطة البيع' },
     { key: 'invoices', label: 'فواتير العملاء' },
+    { key: 'payroll', label: 'الرواتب' },
 ];
 
 export default function PlatformSettings() {
-    const { settings, locale, mail, plans, whatsapp, salesWhatsapp, whatsappTemplates, crmLine, aiProvider, supportReach, googleHealth, ownNumbers, posCatalog, invoiceCorrections, whatsappLink, whatsappSharedCost, channelAutomations, whatsappCampaigns, instagram } =
+    const { settings, locale, mail, plans, whatsapp, salesWhatsapp, whatsappTemplates, crmLine, aiProvider, supportReach, googleHealth, ownNumbers, posCatalog, payrollExpenses, invoiceCorrections, whatsappLink, whatsappSharedCost, channelAutomations, whatsappCampaigns, instagram } =
         usePage<PageProps<{
             settings: Settings;
             /* ‏‏مفتاحُ كتالوج الصندوق على الجهاز — انظر TillCatalogSwitch::state */
             posCatalog?: PosCatalogState;
+            /* ‏‏مفتاحُ إيقاف الرواتب في المصاريف الشهرية — انظر PayrollExpenseSwitch::state */
+            payrollExpenses?: PayrollExpenseState;
             /* ‏‏مفتاحُ إيقاف تعديل فواتير العملاء — انظر InvoiceCorrectionsSwitch::state */
             invoiceCorrections?: InvoiceCorrectionsState;
             /* ‏‏وكيف يربط التجّارُ الجدد واتسابهم — انظر WhatsAppMerchantLink::state */
@@ -1169,6 +1173,7 @@ export default function PlatformSettings() {
             */}
             {tab === 'pos' && posCatalog && <PosCatalogSwitch state={posCatalog} locale={locale} />}
             {tab === 'invoices' && invoiceCorrections && <InvoiceCorrectionsSwitch state={invoiceCorrections} locale={locale} />}
+            {tab === 'payroll' && payrollExpenses && <PayrollExpenseSwitch state={payrollExpenses} locale={locale} />}
 
             {tab === 'language' && (
                 <Card className="p-6">

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ExternalLink, FileText, Search } from 'lucide-react';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -10,6 +10,7 @@ import { money, number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { Currency } from '@/types';
+import LiveUpdated from '@/Components/LiveUpdated';
 import ArchivedBoutiqueBadge, { useArchivedBoutique } from '@/Components/ArchivedBoutiqueBadge';
 
 /**
@@ -248,6 +249,56 @@ export default function SalesPanel({ boutiqueId, boutiques, period, periods, onP
     const [failed, setFailed] = useState(false);
     const [opened, setOpened] = useState<string | null>(null);
 
+    // التحديثُ الحيّ للملخّص: يُسأل ختمُ التغيّر، ولا يُعاد الجلبُ إلا إن تغيّر
+    const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+    const seenStamp = useRef<string | null>(null);
+    const liveCtl = useRef<AbortController | null>(null);
+    const keyRef = useRef({ period, boutique });
+
+    useEffect(() => {
+        const check = async () => {
+            // التبويبُ المخفيّ لا يطلب شيئًا، وطلبٌ واحدٌ في كلّ لحظة
+            if (document.hidden || liveCtl.current) return;
+            const ctl = new AbortController();
+            liveCtl.current = ctl;
+            try {
+                const stamp = await getJson<{ v: string; at: string; now: string }>(route('admin.live.stamp'), ctl.signal);
+                if (ctl.signal.aborted) return;
+                if (seenStamp.current === null) {
+                    seenStamp.current = stamp.v;
+                    setUpdatedAt(stamp.at);
+                } else if (stamp.v !== seenStamp.current) {
+                    const { period: p, boutique: b } = keyRef.current;
+                    const next = await getJson<SalesSummary>(
+                        route('admin.boutiques.sales.summary', salesQuery({ period: p, boutique: b, type: '', settle: '', q: '' })),
+                        ctl.signal,
+                    );
+                    if (ctl.signal.aborted) return;
+                    // الختمُ يُحفظ بعد نجاح الجلب — فشلُه لا يُضيع التحديث
+                    seenStamp.current = stamp.v;
+                    setSummary(next);
+                    setUpdatedAt(stamp.at);
+                }
+            } catch {
+                // انقطاعٌ عابر — الدورةُ التالية
+            } finally {
+                if (liveCtl.current === ctl) liveCtl.current = null;
+            }
+        };
+        void check();
+        const id = window.setInterval(() => void check(), 20000);
+        const onVisible = () => {
+            if (!document.hidden) void check();
+        };
+        document.addEventListener('visibilitychange', onVisible);
+
+        return () => {
+            window.clearInterval(id);
+            document.removeEventListener('visibilitychange', onVisible);
+            liveCtl.current?.abort();
+        };
+    }, []);
+
     // البحثُ بعد أن يكفّ الكاتب — لا طلبٌ لكلّ حرف
     useEffect(() => {
         const id = window.setTimeout(() => setTerm(q), 300);
@@ -260,11 +311,16 @@ export default function SalesPanel({ boutiqueId, boutiques, period, periods, onP
     // الملخّصُ للشهر والبوتيك وحدهما — لا يتبدّل بالبحث ولا بالصفحة
     useEffect(() => {
         const ctl = new AbortController();
+        keyRef.current = { period, boutique };
         setSummary(null);
         getJson<SalesSummary>(route('admin.boutiques.sales.summary', salesQuery({ period, boutique, type: '', settle: '', q: '' })), ctl.signal)
             .then(setSummary)
             .catch((e) => e?.name !== 'AbortError' && setFailed(true));
-        return () => ctl.abort();
+        return () => {
+            ctl.abort();
+            // وطلبُ التحديث الحيّ الجاري بالفترة القديمة يُلغى — فلا يكتب قديمٌ فوق جديد
+            liveCtl.current?.abort();
+        };
     }, [period, boutique]);
 
     useEffect(() => {
@@ -353,6 +409,7 @@ export default function SalesPanel({ boutiqueId, boutiques, period, periods, onP
             </div>
 
             <SummaryBlock summary={summary} fmt={fmt} invoiceDues={invoiceDues} />
+            <LiveUpdated at={updatedAt} className="mt-0 px-4 pb-2" />
 
             {failed && (
                 <p className="px-4 py-3 text-[13px] text-[#b91c1c]">{t('تعذّر تحميل مبيعات البوتيك — أعد المحاولة.')}</p>

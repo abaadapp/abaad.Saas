@@ -1621,6 +1621,16 @@ class Permissions
             return route('super-admin.dashboard');
         }
 
+        /*
+         * وموظّفُ مبيعات المنصّة إلى العملاء المحتملين — بابُه الوحيد.
+         *
+         * لا متجرَ له ولا يبلغ لوحةَ المنصّة: إرسالُه إلى أيٍّ منهما دخولٌ
+         * ينتهي إلى ٤٠٣. وقائمةُ العملاء هي ما تضيئه شارةُ طلبات الموقع.
+         */
+        if ($user->isPlatformSales()) {
+            return route('super-admin.crm.leads.index');
+        }
+
         $panel = self::entersPanel($user);
 
         if (self::entersBySections($user) && $user->allows('dashboard')) {

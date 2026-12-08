@@ -191,7 +191,7 @@ final class CrmWhatsApp
      */
     public static function badge(User $user): int
     {
-        if (! $user->isSuperAdmin()) {
+        if (! $user->usesCrm()) {
             return 0;
         }
 
@@ -260,6 +260,16 @@ final class CrmWhatsApp
         $from = (string) ($message['from'] ?? '');
 
         if (WhatsAppPhone::normalize($from) === null) {
+            return;
+        }
+
+        /*
+         * ورقمُ فريق أبعاد الذي يصله تنبيهُ طلبات الموقع ليس عميلًا محتمَلًا.
+         *
+         * موظّفٌ يردّ «تمام» على تنبيهٍ وصله من هذا الخطّ لا يُفتح له ملفٌّ في
+         * الدفتر. وهو رقمٌ واحدٌ من ملفّ الخادم — انظر `WebsiteLeadWhatsAppAlert`.
+         */
+        if (WebsiteLeadWhatsAppAlert::isInternalRecipient($from)) {
             return;
         }
 

@@ -26,6 +26,21 @@ class WhatsAppEvent
 
     public const INVOICE_PAID = 'invoice_paid';
 
+    /**
+     * إرسالُ الفاتورة بيد التاجر من شاشتها — حدثٌ يدويٌّ لا تلقائيّ.
+     *
+     * ولذا خارجَ `ALL` و`DEFAULT_EVENTS` و`SETTING_KEYS`: لا مقبضَ له في «إشعارات
+     * واتساب» ولا دورةَ تُطلقه، فلا يمرّ من مفتاح حدثٍ ولا من ملفّ RIBBON. يضغطه
+     * إنسانٌ، ويُقرّر فيه `WhatsAppAutomation::sendInvoiceNow` بالمسار نفسِه.
+     */
+    public const INVOICE_SEND = 'invoice_send';
+
+    /** الأحداث اليدويّة — تُربط قوالبُها يومَ تعتمدها ميتا (`WhatsAppTemplates::adopt`) */
+    public const MANUAL = [self::INVOICE_SEND];
+
+    /** اسمُ قالب الفاتورة اليدويّ عند ميتا — واحدٌ لكلّ الحسابات (أبعاد والمتاجر) */
+    public const INVOICE_SEND_TEMPLATE = 'abaad_customer_invoice';
+
     /** كلّ الأحداث التي يعرفها المرسل — لا يعني أنّ كلّ متجر يستعملها كلّها. */
     public const ALL = [
         self::ORDER_RECEIVED,
@@ -175,6 +190,7 @@ class WhatsAppEvent
         self::INVOICE_DUE_SOON => 'اقتراب استحقاق فاتورة',
         self::INVOICE_OVERDUE => 'تأخّر سداد فاتورة',
         self::INVOICE_PAID => 'إرسال الفاتورة بعد دفعها برابط الدفع',
+        self::INVOICE_SEND => 'إرسال الفاتورة عبر واتساب',
         self::ORDER_PAYMENT_LINK => 'رابط دفع طلب واتساب',
         self::ORDER_PAID => 'تأكيد دفع طلب واتساب',
     ];

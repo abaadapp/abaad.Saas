@@ -1958,6 +1958,15 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
         ->name('customerInvoices.detach');
     Route::post('/customer-invoices/{id}/remind', [CustomerInvoiceController::class, 'remind'])->name('customerInvoices.remind');
     /*
+     * إرسالُ الفاتورة نفسِها عبر واتساب المتجر — بالمسار القائم (`WhatsAppAutomation`) وسجلّه.
+     *
+     * وليس بديلَ «ذكّره بواتسابك» أعلاه: ذاك يفتح واتساب التاجر ليضغط هو، وهذا يُدرج
+     * رسالةً بقالبٍ معتمَد من رقم المتجر. وبابُه بابُ قسمه (`orders`) كأخيه، ويُرسَل
+     * مرّةً لكلّ نافذة (`InvoiceWhatsAppSend`).
+     */
+    Route::post('/customer-invoices/{id}/whatsapp-send', [CustomerInvoiceController::class, 'sendWhatsApp'])
+        ->whereNumber('id')->middleware('throttle:20,1,customer-invoice-whatsapp')->name('customerInvoices.whatsappSend');
+    /*
      * ورابطُ دفعٍ لباقي الفاتورة — من صفحتها، بفعل الطلب وحده لا بقسم «المالية»
      * (`PaymentRequestController`). والقائمُ بالمبلغ نفسِه يُعاد لا يُكرَّر.
      */

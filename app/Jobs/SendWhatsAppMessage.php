@@ -191,6 +191,8 @@ class SendWhatsAppMessage implements ShouldQueue
             $invoice !== null && $paid => isset(($message->metadata ?? [])['amount'])
                 ? WhatsAppTemplates::paidVariables($business, $invoice, (float) $message->metadata['amount'])
                 : null,
+            // وإرسالُ الفاتورة بيد التاجر: المحلّ والرقمُ والرابطُ الآمن — بلا رابطٍ لا يُرسَل
+            $invoice !== null && $message->event_type === WhatsAppEvent::INVOICE_SEND => WhatsAppTemplates::invoiceSendVariables($business, $invoice),
             $invoice !== null => WhatsAppTemplates::invoiceVariables($business, $invoice),
             /*
              * ولا مصدرَ لها: لا تُرسَل نصفَ مملوءة.

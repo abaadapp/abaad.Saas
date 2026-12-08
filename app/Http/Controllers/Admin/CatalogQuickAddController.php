@@ -7,6 +7,7 @@ use App\Models\Addon;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Setting;
+use App\Support\Boutiques;
 use App\Support\Demo;
 use App\Support\Permissions;
 use App\Support\PosAddonsLayout;
@@ -185,8 +186,8 @@ class CatalogQuickAddController extends Controller
             'image.max' => __('أقصى حجمٍ للصورة ٤ ميغابايت'),
         ]);
 
-        $path = $request->file('image')->store('website/'.$bid, 'public');
-        $model->update(['card_image' => \Illuminate\Support\Facades\Storage::url($path)]);
+        // ‏تُقرأ من محتواها وتُدار وتُصغَّر كصور المحرّر — لا تُحفظ كما رُفعت
+        $model->update(['card_image' => \App\Support\Store\StoreImageUpload::store($bid, $request->file('image'))['url']]);
 
         \App\Support\Activity::log('updated', 'وضع صورةً لبطاقة قسم «'.$model->name.'»', ['subject_id' => $model->id]);
 
@@ -264,10 +265,14 @@ class CatalogQuickAddController extends Controller
         $bid = $this->bid();
 
         $data = $request->validate(self::noOwnership() + self::addonRules($bid), self::addonMessages());
+        self::assertWholeBoutiquePieces($bid, $data);
 
-        $addon = Addon::create(\App\Support\Lexicon::fill(collect($data)->only(['name', 'name_en', 'price'])->all()) + [
+        // والاسمُ الإنجليزيّ ما كتبه التاجر — لا يُملأ من المعجم: «شوكولاتة بلجيكية» اسمُ بضاعته
+        $addon = Addon::create(collect($data)->only(['name', 'name_en', 'price'])->all() + [
             'business_id' => $bid,
-            'active' => true,
+            // فعّالةً ما لم يُطلب غيرُ ذلك — ومن صفحة الإضافات قد تُنشأ موقوفةً لتُجهَّز ثمّ تُفتح
+            'active' => array_key_exists('active', $data) && $data['active'] !== null ? (bool) $data['active'] : true,
+        ] + self::channelAttributes($data, null) + [
             // لا مالك: بابُ الإضافة الخاصّة بمنتجٍ مغلقٌ — انظر `noOwnership`
             'product_id' => null,
         ] + self::stockAttributes($data) + self::scopeAttributes($data, null));
@@ -331,16 +336,40 @@ class CatalogQuickAddController extends Controller
             self::ownershipStays($owner) + self::addonRules($bid, $model->id, $owner),
             self::addonMessages(),
         );
+        self::assertWholeBoutiquePieces($bid, $data);
 
-        $model->update(\App\Support\Lexicon::fill(collect($data)->only(['name', 'name_en', 'price'])->all()) + [
+        // والاسمُ الإنجليزيّ كما أُرسل: ما خُزّن يبقى إن لم يُرسَل، ولا يُملأ من المعجم إن فرغ
+        $model->update(collect($data)->only(['name', 'name_en', 'price'])->all() + [
             'active' => array_key_exists('active', $data) ? (bool) $data['active'] : (bool) $model->active,
-        ] + self::stockAttributes($data) + self::scopeAttributes($data, $owner));
+        ] + self::channelAttributes($data, $model) + self::stockAttributes($data) + self::scopeAttributes($data, $owner));
 
         self::syncScopeProducts($model, $bid, $data);
 
         \App\Support\Activity::log('updated', 'عدّل إضافة «'.$model->name.'»', ['subject_id' => $model->id]);
 
         return response()->json(['ok' => true, 'addon' => self::addonPayload($model->fresh())]);
+    }
+
+    /**
+     * أين تُباع الإضافة — نقطةُ البيع، والموقع، أو كلاهما، أو لا شيء.
+     *
+     * والجديدةُ بلا جوابٍ تُباع في الصندوق وحدَه: هو ما تفعله كلُّ إضافةٍ قائمة
+     * (`an_addon_chooses_where_it_is_sold`)، والموقعُ يُفتح لها بقرارٍ لا بغياب.
+     * والقائمةُ بلا جوابٍ تبقى على ما كانت: حفظُ سعرها لا يفتحها للموقع ولا
+     * يغلقها عن الصندوق.
+     *
+     * @return array{pos_enabled: bool, web_enabled: bool}
+     */
+    private static function channelAttributes(array $data, ?Addon $current): array
+    {
+        return [
+            'pos_enabled' => array_key_exists('pos_enabled', $data) && $data['pos_enabled'] !== null
+                ? (bool) $data['pos_enabled']
+                : (bool) ($current?->pos_enabled ?? true),
+            'web_enabled' => array_key_exists('web_enabled', $data) && $data['web_enabled'] !== null
+                ? (bool) $data['web_enabled']
+                : (bool) ($current?->web_enabled ?? false),
+        ];
     }
 
     /**
@@ -355,6 +384,8 @@ class CatalogQuickAddController extends Controller
     private static function addonRules(int $bid, ?int $ignore = null, ?int $owner = null): array
     {
         $ofBusiness = fn () => Rule::exists('products', 'id')->where('business_id', $bid)->whereNull('deleted_at');
+        // ربطُ الإضافة القائمُ ببضاعتها — يُحفظ كما هو ولو كان صنفَ بوتيك
+        $kept = $ignore ? Addon::where('business_id', $bid)->whereKey($ignore)->value('inventory_product_id') : null;
 
         return [
             'name' => [
@@ -368,9 +399,16 @@ class CatalogQuickAddController extends Controller
             'name_en' => ['nullable', 'string', 'max:100'],
             'price' => ['required', 'numeric', 'min:0'],
             'active' => ['nullable', 'boolean'],
+            // أين تُباع — انظر `channelAttributes`
+            'pos_enabled' => ['nullable', 'boolean'],
+            'web_enabled' => ['nullable', 'boolean'],
             // ولا قاعدةَ لـ`product_id` هنا: الوجهتان كلتاهما تمنعه، فقاعدةُ
             // «من هذا المتجر» لا تُقرأ أبدًا — انظر `noOwnership`
-            'inventory_product_id' => ['nullable', $ofBusiness()],
+            /*
+             * وصنفُ البوتيك لا يُربط بإضافةٍ جديدة بعد (`Boutiques::refuseNewLink`) —
+             * والربطُ القائمُ يُحفظ كما هو.
+             */
+            'inventory_product_id' => ['nullable', $ofBusiness(), Boutiques::refuseNewLink($bid, $kept === null ? null : (int) $kept)],
             /*
              * الكمية المستهلَكة لا تُقبل صفرًا — وغيابُها واحدة.
              *
@@ -469,6 +507,33 @@ class CatalogQuickAddController extends Controller
         ];
     }
 
+    /**
+     * قطعةُ البوتيك تُؤخذ قطعًا كاملة — يُقال ذلك عند الحفظ لا عند كلّ بيعة.
+     *
+     * المستحقُّ ثمنُ القطعة × عددها (`BoutiqueDues::due`)، وكسرُ القطعة لا
+     * مستحقَّ له يُعرف: فالبيعُ يردّه (`BoutiqueDues::refusal`). وكانت الإضافةُ
+     * تُحفظ بكمّيّة ١٫٥ ثمّ تُردّ كلُّ بيعةٍ لها في الصندوق والموقع — والتاجرُ
+     * لا يعرف أنّ العيب في إضافةٍ حفظها أمس.
+     *
+     * @throws ValidationException
+     */
+    private static function assertWholeBoutiquePieces(int $bid, array $data): void
+    {
+        $pid = $data['inventory_product_id'] ?? null;
+        if ($pid === null || $pid === '') {
+            return;
+        }
+
+        $owned = Product::where('business_id', $bid)->whereKey((int) $pid)->whereNotNull('boutique_id')->exists();
+        $each = (float) ($data['inventory_quantity'] ?? 1);
+
+        if ($owned && abs($each - round($each)) > 0.0001) {
+            throw ValidationException::withMessages([
+                'inventory_quantity' => __('قطعةُ البوتيك تُؤخذ قطعًا كاملة — اكتب عددًا صحيحًا.'),
+            ]);
+        }
+    }
+
     /** المدى يُكتب فراغًا حين يكون «مع الجميع» — والفراغ هو مدى كلّ إضافةٍ قديمة */
     private static function scopeAttributes(array $data, ?int $owner): array
     {
@@ -503,10 +568,15 @@ class CatalogQuickAddController extends Controller
         $ids = array_values(array_unique(array_map('intval', $data['product_ids'] ?? [])));
 
         \Illuminate\Support\Facades\DB::transaction(function () use ($addon, $bid, $ids) {
+            // حفظان للإضافة نفسها يتعاقبان لا يتداخلان: الثاني ينتظر الأوّل ثمّ
+            // يمحو ما كتبه — وإلّا بقيت القائمتان معًا. والقفلُ «بلا مفتاح»:
+            // لا يحجز من يكتب صفًّا يشير إلى الإضافة (فحصُ المفتاح الأجنبيّ)
+            \Illuminate\Support\Facades\DB::table('addons')->where('id', $addon->id)->lock('for no key update')->first();
             \Illuminate\Support\Facades\DB::table('product_addons')->where('addon_id', $addon->id)->delete();
 
+            // وربطٌ وصل في اللحظة نفسها بالزوج نفسه لا يُسقط الحفظ — انظر `AddonController::link`
             foreach ($ids as $i => $productId) {
-                \Illuminate\Support\Facades\DB::table('product_addons')->insert([
+                \Illuminate\Support\Facades\DB::table('product_addons')->insertOrIgnore([
                     'business_id' => $bid,
                     'product_id' => $productId,
                     'addon_id' => $addon->id,
@@ -516,6 +586,37 @@ class CatalogQuickAddController extends Controller
                 ]);
             }
         });
+    }
+
+    /**
+     * من أين الإضافة — خدمةٌ من المتجر، أو صنفٌ من رفّه، أو قطعةٌ من رفّ بوتيك.
+     *
+     * والمستحقُّ المعروض قاعدةُ `BoutiqueDues::due` نفسُها: ثمنُ القطعة اليوم ×
+     * عددها في كلّ إضافة. للشاشة وحدها — ما يُكتب يُحسب عند البيع ويُثبَّت
+     * في لقطته، فتغييرُ ثمن القطعة غدًا لا يمسّ بيعةً مضت. ولا يُعرض الفرقُ
+     * بين سعر الزبون والمستحقّ ربحًا: تكاليفُ المتجر الأخرى لا يعرفها هنا أحد.
+     *
+     * @return array{source: string, stock_name: ?string, boutique_id: ?int, boutique_name: ?string, boutique_due: ?float}
+     */
+    private static function sourceOf(Addon $addon): array
+    {
+        $item = $addon->inventory_product_id ? $addon->inventoryProduct : null;
+
+        if (! $item) {
+            return ['source' => 'shop', 'stock_name' => null, 'boutique_id' => null, 'boutique_name' => null, 'boutique_due' => null];
+        }
+
+        if ($item->boutique_id === null) {
+            return ['source' => 'stock', 'stock_name' => $item->name, 'boutique_id' => null, 'boutique_name' => null, 'boutique_due' => null];
+        }
+
+        return [
+            'source' => 'boutique',
+            'stock_name' => $item->name,
+            'boutique_id' => (int) $item->boutique_id,
+            'boutique_name' => $item->boutique?->label(),
+            'boutique_due' => round((float) $item->price * (float) \App\Support\AddonStock::each($addon), 3),
+        ];
     }
 
     /**
@@ -531,6 +632,8 @@ class CatalogQuickAddController extends Controller
             'name_en' => $addon->name_en,
             'price' => (float) $addon->price,
             'active' => (bool) $addon->active,
+            'pos_enabled' => (bool) ($addon->pos_enabled ?? true),
+            'web_enabled' => (bool) ($addon->web_enabled ?? false),
             'private' => $addon->product_id !== null,
             'product_id' => $addon->product_id,
             'scope' => $addon->scopeName(),
@@ -538,6 +641,7 @@ class CatalogQuickAddController extends Controller
             'inventory_quantity' => $addon->inventory_product_id
                 ? (float) \App\Support\AddonStock::each($addon)
                 : null,
+        ] + self::sourceOf($addon) + [
             'product_ids' => $addon->scopeName() === Addon::SCOPE_SELECTED
                 ? \Illuminate\Support\Facades\DB::table('product_addons')->where('addon_id', $addon->id)
                     ->orderBy('sort_order')->pluck('product_id')->map(fn ($i) => (int) $i)->all()

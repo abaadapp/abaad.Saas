@@ -91,7 +91,7 @@ class AThemedStoreDraftsBeforeItPublishesTest extends TestCase
     /* ═══════════ العقد: أيُّ مفتاحٍ في أيّ مجموعة ═══════════ */
 
     /**
-     * ثمانيةٌ وأربعون مفتاحًا، لا يسقط منها واحدٌ ولا يقع في مجموعتين.
+     * تسعةٌ وأربعون مفتاحًا، لا يسقط منها واحدٌ ولا يقع في مجموعتين.
      *
      * ═══ ولمَ يُحرَس العدد ═══
      *
@@ -116,9 +116,24 @@ class AThemedStoreDraftsBeforeItPublishesTest extends TestCase
         // وإيصالُ الدفع للزبون (`PaidReceipt`) قرارُ دفعٍ كأخواته في الإتمام — يسري فورًا
         // ونصوصُ صفحة الشكر (ثمانية: أربعةٌ لكلّ لغة) تُضبط في «الدفع والاستلام» بجانب
         // مفتاح الإيصال، وتُقرأ في صفحة التأكيد كتنبيه الصورة — تسري فورًا كأخواتها هناك
-        $this->assertCount(83, $all, 'تبدّل عددُ مفاتيح المتجر — أقرِّر موضعَ الجديد');
-        $this->assertCount(38, $versioned, 'تبدّل عددُ ما يُنشر');
-        $this->assertCount(45, $live, 'تبدّل عددُ ما يسري فورًا');
+        // ومجموعاتُ المتجر (`StoreCollections`) وشريطُها المصوّر (`StoreVisualBar`) — اثنان،
+        // رفوفٌ وبطاقاتٌ يراها الزائر ولا تمسّ مالًا ولا وصولًا — تُنشر
+        // وترتيبُ صفّ المتجر والقائمةُ الرئيسيّة والصفحاتُ المخصّصة (ثلاثة)، وطرقُ عرض
+        // الصور (أربعة: المنتجات والواجهة والشريط والقسم) — شكلٌ يراه الزائر، تُنشر
+        // واستقبالُ الطلبات وجدولُه ورسالتا الإغلاق، واشتراطُ الشروط، وجدولُ التسليم (ثمانية) —
+        // تشغيلٌ يسري على زبونٍ يشتري الآن، فيسري فورًا ولا ينتظر نشرَ التصميم
+        // وترتيبُ الرفّ اليدويّ (`store_shelf_order`، واحد) ترتيبٌ يراه الزائر — يُنشر (#139)
+        // ورسالتا عدم توفّر التوصيل (اثنتان) تُقرآن في الإتمام كأخواتهما — تسريان فورًا (#137)
+        // وفرعُ طلبات الموقع واختيارُ الزبون فرعَ استلامه (اثنان) — منهما يُخصم المخزون
+        // ويُنسب الطلب، تشغيلٌ لا تصميم — يسريان فورًا (`Store\StoreBranches`)
+        // ونصوصُ «الظهور في البحث» الأربعة خرجت من النشر ومعها وقتُ حفظها (خمسة) — تسري
+        // بالحفظ كإذن الفهرسة: من كتب عنوانَه في غوغل لا ينتظر نشرةَ تصميم، ونشرُ مسوّدةٍ
+        // قديمة لا يُعيده (`Store\StoreSeo::save`، `StoreContent::RETIRED`)
+        // والاسمُ القانونيّ وبريدُ التواصل وعلَمُ «الشروطُ صفحةٌ عامّة» (ثلاثة) — تسري فورًا:
+        // الصفحاتُ القانونيّة لها نشرُها ونسخُها في شاشتها، لا في نشرة التصميم (`Store\StoreLegal`، #211)
+        $this->assertCount(110, $all, 'تبدّل عددُ مفاتيح المتجر — أقرِّر موضعَ الجديد');
+        $this->assertCount(45, $versioned, 'تبدّل عددُ ما يُنشر');
+        $this->assertCount(65, $live, 'تبدّل عددُ ما يسري فورًا');
 
         $this->assertSame([], array_diff($versioned, $all),
             'مفتاحٌ في العقد وليس في المجموعة: '.implode(', ', array_diff($versioned, $all)));
@@ -141,9 +156,19 @@ class AThemedStoreDraftsBeforeItPublishesTest extends TestCase
             'store_allow_orders', 'store_pay_cod', 'store_pay_transfer', 'store_bank',
             // توصيل واستلام
             'store_delivery_areas', 'store_delivery_slots', 'store_fulfil', 'store_max_days',
+            // ومن أيّ فرعٍ يُنفَّذ الطلبُ ويُخصم رفُّه — `Store\StoreBranches`
+            'store_branch_id', 'store_pickup_branch_choice',
             'store_delivery_note', 'store_delivery_note_en', 'store_image_note', 'store_image_note_en', 'store_gift_card',
             // وتنبيها نطاق التوصيل — سطرٌ في قسم التوصيل يقرؤه زبونٌ يشتري الآن
             'store_delivery_area_note', 'store_delivery_area_note_en',
+            // استقبالُ الطلبات وجدولُه ورسالتا الإغلاق — مغلقٌ صباحًا يجب ألّا يبيع حتّى يُنشر
+            'store_order_schedule_on', 'store_order_schedule',
+            'store_closed_message_on', 'store_closed_message', 'store_closed_message_en',
+            // واشتراطُ الموافقة على الشروط — إلزامٌ قانونيّ لا تصميم
+            'store_terms_on',
+            // وجدولُ أيّام التسليم وفتراتِه، وما يُقال حين لا موعدَ فيه
+            'store_delivery_schedule_on', 'store_delivery_schedule',
+            'store_delivery_unavailable', 'store_delivery_unavailable_en',
             // حقولُ الإتمام
             'store_field_area', 'store_field_address', 'store_field_date',
             'store_field_slot', 'store_field_recipient', 'store_field_promo',
@@ -151,8 +176,9 @@ class AThemedStoreDraftsBeforeItPublishesTest extends TestCase
             'site_on', 'site_domain', 'site_domain_mode', 'site_path', 'store_on',
             // تواصلٌ تشغيليّ — رقمٌ خطأ أو ساعةٌ خطأ يُصحَّحان الآن
             'store_whatsapp', 'store_hours', 'store_hours_en', 'store_instagram',
-            // وإذنُ الفهرسة: «لا تُفهرسني» طلبٌ يُستعجَل
-            'store_seo_index',
+            // و«الظهور في البحث» كلُّه: «لا تُفهرسني» طلبٌ يُستعجَل، وعنوانُ غوغل لا ينتظر نشرة
+            'store_seo_index', 'store_seo_title', 'store_seo_desc', 'store_seo_title_en', 'store_seo_desc_en',
+            'store_seo_saved_at',
             // وقرارٌ تجاريٌّ قد يُتَّخذ فجأة
             'store_show_prices',
             // والقالبُ لا يُنشر ولا يُستعاد
@@ -164,7 +190,7 @@ class AThemedStoreDraftsBeforeItPublishesTest extends TestCase
                 'المفتاح «'.$key.'» دخل النشر — وهو يسري على زبونٍ يشتري الآن.');
         }
 
-        $this->assertCount(36, $mustStayLive, 'قائمةُ الحيّ ناقصةٌ أو زائدة');
+        $this->assertCount(53, $mustStayLive, 'قائمةُ الحيّ ناقصةٌ أو زائدة');
         $this->assertSame([], array_diff($mustStayLive, array_keys(MarketingSettings::GROUPS['website'])));
     }
 
@@ -178,7 +204,6 @@ class AThemedStoreDraftsBeforeItPublishesTest extends TestCase
             'store_new_arrivals_mode', 'store_new_arrivals',
             'store_block_on', 'store_block_title', 'store_block_text',
             'store_block_image', 'store_block_cta', 'store_block_href',
-            'store_seo_title', 'store_seo_desc',
             'store_announcement_ar', 'store_announcement_en', 'store_announcement_align',
             'store_shop_nav_categories',
         ] as $key) {

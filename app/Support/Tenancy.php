@@ -27,6 +27,8 @@ class Tenancy
 
     public const SUBSCRIPTION_EXPIRED = 'subscription_expired';
 
+    public const AWAITING_PAYMENT = 'awaiting_payment';
+
     /** حالات الحساب التي تعني «موقوف» — الواجهة تكتبها بأكثر من لفظ */
     private const BLOCKED_USER = ['موقوف', 'معطل', 'معطّل'];
 
@@ -74,6 +76,11 @@ class Tenancy
             return self::BUSINESS_DISABLED;
         }
 
+        // اشتراكٌ مدفوعٌ فُتح ولم تُسدَّد فاتورتُه — يُفتح بسدادها لا قبله
+        if ((string) $business->status === Business::AWAITING_PAYMENT) {
+            return self::AWAITING_PAYMENT;
+        }
+
         // بعد المهلة لا عندها: المهلة موجودة كي لا يقف متجرٌ لتأخّر حوالةٍ يومًا
         if (self::locked($business)) {
             return self::SUBSCRIPTION_EXPIRED;
@@ -107,6 +114,39 @@ class Tenancy
         return max(0, (int) self::platform('grace_days', 7));
     }
 
+    /**
+     * تجربةٌ ذاتيّةٌ مجّانيّة لم تُدفع؟ — أربعةَ عشر يومًا، لا يومَ بعدها.
+     *
+     * من فتح متجره بنفسه من `/register` (متجرٌ حقيقيّ لا تجريبيّ) ولم
+     * يُسدَّد له اشتراكٌ قطّ (`Billing::hasPaidSubscription`). مدّتُه
+     * `Signup::TRIAL_DAYS` بحرفها: لا مهلةَ بعدها (`graceDaysFor`)، ولا يُبقيه
+     * إطفاءُ الإقفال التلقائيّ يعمل (`locked`).
+     *
+     * وما سواه كما كان: اليدويّ والقديم (`registration_source` فارغ)
+     * والتجريبيّ، ومن سجّل بنفسه ثمّ دفع اشتراكًا — هذا عميلٌ يدفع، ومهلتُه
+     * وإقفالُه مهلةُ العملاء وإقفالُهم.
+     */
+    public static function isUnpaidSelfSignup(?Business $business): bool
+    {
+        return $business !== null
+            && $business->registration_source === Business::SOURCE_SELF_SIGNUP
+            && ! $business->is_demo
+            && ! Billing::hasPaidSubscription($business);
+    }
+
+    /**
+     * مهلةُ هذا المتجر بعينه — العامّةُ، إلّا لتجربةٍ ذاتيّةٍ لم تُدفع.
+     *
+     * المهلةُ وُضعت لعميلٍ يدفع كي لا يقف صندوقُه لتأخّر حوالة. والتجربةُ
+     * الذاتيّة غيرُ المدفوعة لم يدفع صاحبُها شيئًا تتأخّر حوالتُه: بالمهلة
+     * العامّة صارت أربعةُ عشر يومًا واحدًا وعشرين. فلا مهلةَ لها — وتُقفل
+     * حيث تقول `expired`.
+     */
+    public static function graceDaysFor(?Business $business): int
+    {
+        return self::isUnpaidSelfSignup($business) ? 0 : self::graceDays();
+    }
+
     /** إعدادٌ من إعدادات المنصة (business_id = null) */
     public static function platform(string $key, $default = null)
     {
@@ -127,10 +167,42 @@ class Tenancy
         return (string) self::platform('maintenance_mode', '0') === '1';
     }
 
-    /** آخر لحظةٍ يعمل فيها المتجر — نهاية الاشتراك زائدَ المهلة */
+    /**
+     * لماذا تكون جلسةُ الدعم داخل هذا الحساب للعرض وحده — أو null.
+     *
+     * الدعمُ يدخل المتجرَ المعطَّل ومنتهي الاشتراك ليرى ما يشكو منه صاحبه
+     * (`CheckTenantStatus`). لكنّ الرؤيةَ غيرُ العمل: صاحبُه لا يبيع ولا
+     * يحفظ شيئًا فيه، فلا يفعل ذلك أحدٌ باسمه — لا بيعٌ في متجرٍ أُوقف، ولا
+     * عملٌ في اشتراكٍ لم يُسدَّد. فكلُّ ما يمنع صاحبَ الحساب يجعل الدعمَ
+     * فيه قارئًا لا كاتبًا. والصيانةُ كذلك: القاعدةُ تُهاجَر تحتها.
+     *
+     * وقاعدةٌ واحدة: الحارسُ يقرؤها قبل كلّ طلب كتابة، والشريطُ الأحمر يقرؤها
+     * ليقول ذلك قبل أن يُضغط زرٌّ ويُردّ.
+     */
+    public static function supportViewOnly(?User $user): ?string
+    {
+        if ($user === null) {
+            return null;
+        }
+
+        if (self::maintenance()) {
+            return __('النظام في وضع الصيانة');
+        }
+
+        return match (self::blockReason($user)) {
+            self::USER_SUSPENDED => __('الحساب موقوف'),
+            self::USER_REMOVED => __('الحساب محذوف'),
+            self::BUSINESS_DISABLED => __('المتجر معطَّل'),
+            self::SUBSCRIPTION_EXPIRED => __('اشتراك المتجر منتهٍ'),
+            self::AWAITING_PAYMENT => __('اشتراك المتجر بانتظار السداد'),
+            default => null,
+        };
+    }
+
+    /** آخر لحظةٍ يعمل فيها المتجر — نهاية الاشتراك زائدَ مهلتِه (`graceDaysFor`) */
     public static function locksAt(?Business $business): ?Carbon
     {
-        return $business?->ends_at?->endOfDay()->addDays(self::graceDays());
+        return $business?->ends_at?->endOfDay()->addDays(self::graceDaysFor($business));
     }
 
     /**
@@ -142,6 +214,28 @@ class Tenancy
      */
     public static function locked(?Business $business): bool
     {
+        /*
+         * ما لم ينتهِ لا يُقفل — ولا يُسأل عن شيءٍ بعده.
+         *
+         * المهلةُ لا تقلّ عن صفر، فـ`locksAt` لا يسبق نهايةَ يوم الانتهاء: هذا
+         * لا يغيّر جوابًا. وإنّما يُغني متجرًا في اشتراكه عن سؤال الفواتير
+         * (`isUnpaidSelfSignup`) مع كلّ طلب.
+         */
+        if (! self::expired($business)) {
+            return false;
+        }
+
+        /*
+         * والتجربةُ الذاتيّة غيرُ المدفوعة تقف حين تنتهي — ولو أُطفئ الإقفال.
+         *
+         * إطفاءُ `auto_suspend` قرارُ المشغّل أن يتابع عملاءه بيده قبل أن
+         * يقف صندوقُ أحدهم. ومن لم يدفع شيئًا ليس عميلًا يُتابَع: تجربتُه أربعةَ
+         * عشر يومًا بحرفها. ومن دفع بعدها خرج من هذا وتبع المقبضَ كغيره.
+         */
+        if (self::isUnpaidSelfSignup($business)) {
+            return true;
+        }
+
         /*
          * الإقفال التلقائي مقبضٌ للمشغّل.
          *
@@ -196,6 +290,7 @@ class Tenancy
             self::USER_REMOVED => __('لم يعد هذا الحساب موجودًا. راجع صاحب النشاط.'),
             self::BUSINESS_DISABLED => __('حساب المتجر معطَّل. تواصل مع الدعم.'),
             self::SUBSCRIPTION_EXPIRED => __('انتهى اشتراك المتجر. جدّده لمتابعة العمل.'),
+            self::AWAITING_PAYMENT => __('اشتراك متجرك بانتظار السداد — يُفتح حسابك حين يُسجَّل سداد فاتورته. تواصل مع أبعاد على واتساب 71141624.'),
             default => __('لا يمكن الدخول الآن.'),
         };
     }

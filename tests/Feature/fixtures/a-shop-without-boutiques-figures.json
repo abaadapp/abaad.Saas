@@ -1,0 +1,849 @@
+{
+    "journal_lines": [
+        [
+            "JV-000001",
+            "2027-02-10",
+            "مبيعات",
+            "Order",
+            true,
+            "1100",
+            40000,
+            0
+        ],
+        [
+            "JV-000001",
+            "2027-02-10",
+            "مبيعات",
+            "Order",
+            true,
+            "4100",
+            0,
+            40000
+        ],
+        [
+            "JV-000002",
+            "2027-02-10",
+            "تكلفة مبيعات",
+            "Order",
+            true,
+            "5100",
+            7000,
+            0
+        ],
+        [
+            "JV-000002",
+            "2027-02-10",
+            "تكلفة مبيعات",
+            "Order",
+            true,
+            "1400",
+            0,
+            7000
+        ],
+        [
+            "JV-000003",
+            "2027-02-10",
+            "مبيعات",
+            "Order",
+            true,
+            "1200",
+            20000,
+            0
+        ],
+        [
+            "JV-000003",
+            "2027-02-10",
+            "مبيعات",
+            "Order",
+            true,
+            "4100",
+            0,
+            20000
+        ],
+        [
+            "JV-000004",
+            "2027-02-10",
+            "تكلفة مبيعات",
+            "Order",
+            true,
+            "5100",
+            8000,
+            0
+        ],
+        [
+            "JV-000004",
+            "2027-02-10",
+            "تكلفة مبيعات",
+            "Order",
+            true,
+            "1400",
+            0,
+            8000
+        ],
+        [
+            "JV-000005",
+            "2027-02-10",
+            "مبيعات",
+            "Order",
+            true,
+            "1300",
+            20000,
+            0
+        ],
+        [
+            "JV-000005",
+            "2027-02-10",
+            "مبيعات",
+            "Order",
+            true,
+            "4100",
+            0,
+            20000
+        ],
+        [
+            "JV-000006",
+            "2027-02-10",
+            "تكلفة مبيعات",
+            "Order",
+            true,
+            "5100",
+            3000,
+            0
+        ],
+        [
+            "JV-000006",
+            "2027-02-10",
+            "تكلفة مبيعات",
+            "Order",
+            true,
+            "1400",
+            0,
+            3000
+        ],
+        [
+            "JV-000007",
+            "2027-02-10",
+            "تحصيل عميل",
+            "CustomerPayment",
+            true,
+            "1100",
+            5000,
+            0
+        ],
+        [
+            "JV-000007",
+            "2027-02-10",
+            "تحصيل عميل",
+            "CustomerPayment",
+            true,
+            "1300",
+            0,
+            5000
+        ],
+        [
+            "JV-000008",
+            "2027-02-10",
+            "مبيعات",
+            "Order",
+            true,
+            "1100",
+            18000,
+            0
+        ],
+        [
+            "JV-000008",
+            "2027-02-10",
+            "مبيعات",
+            "Order",
+            true,
+            "4100",
+            0,
+            18000
+        ],
+        [
+            "JV-000009",
+            "2027-02-10",
+            "تكلفة مبيعات",
+            "Order",
+            true,
+            "5100",
+            4000,
+            0
+        ],
+        [
+            "JV-000009",
+            "2027-02-10",
+            "تكلفة مبيعات",
+            "Order",
+            true,
+            "1400",
+            0,
+            4000
+        ],
+        [
+            "JV-000010",
+            "2027-02-10",
+            "عكس مبيعات",
+            "Order",
+            true,
+            "1100",
+            0,
+            18000
+        ],
+        [
+            "JV-000010",
+            "2027-02-10",
+            "عكس مبيعات",
+            "Order",
+            true,
+            "4100",
+            18000,
+            0
+        ],
+        [
+            "JV-000011",
+            "2027-02-10",
+            "عكس تكلفة مبيعات",
+            "Order",
+            true,
+            "5100",
+            0,
+            4000
+        ],
+        [
+            "JV-000011",
+            "2027-02-10",
+            "عكس تكلفة مبيعات",
+            "Order",
+            true,
+            "1400",
+            4000,
+            0
+        ],
+        [
+            "JV-000012",
+            "2027-02-10",
+            "مبيعات",
+            "Order",
+            true,
+            "1300",
+            28000,
+            0
+        ],
+        [
+            "JV-000012",
+            "2027-02-10",
+            "مبيعات",
+            "Order",
+            true,
+            "4150",
+            0,
+            28000
+        ],
+        [
+            "JV-000013",
+            "2027-02-10",
+            "تكلفة مبيعات",
+            "Order",
+            true,
+            "5100",
+            3000,
+            0
+        ],
+        [
+            "JV-000013",
+            "2027-02-10",
+            "تكلفة مبيعات",
+            "Order",
+            true,
+            "1400",
+            0,
+            3000
+        ],
+        [
+            "JV-000014",
+            "2027-02-10",
+            "فاتورة عميل",
+            "CustomerInvoice",
+            true,
+            "1300",
+            38000,
+            0
+        ],
+        [
+            "JV-000014",
+            "2027-02-10",
+            "فاتورة عميل",
+            "CustomerInvoice",
+            true,
+            "4100",
+            0,
+            38000
+        ],
+        [
+            "JV-000015",
+            "2027-02-10",
+            "تحصيل عميل",
+            "CustomerPayment",
+            true,
+            "1100",
+            10000,
+            0
+        ],
+        [
+            "JV-000015",
+            "2027-02-10",
+            "تحصيل عميل",
+            "CustomerPayment",
+            true,
+            "1300",
+            0,
+            10000
+        ],
+        [
+            "JV-000016",
+            "2027-02-10",
+            "تحصيل عميل",
+            "CustomerPayment",
+            true,
+            "1200",
+            28000,
+            0
+        ],
+        [
+            "JV-000016",
+            "2027-02-10",
+            "تحصيل عميل",
+            "CustomerPayment",
+            true,
+            "1300",
+            0,
+            28000
+        ],
+        [
+            "JV-000017",
+            "2027-02-10",
+            "فاتورة عميل",
+            "CustomerInvoice",
+            true,
+            "1300",
+            26000,
+            0
+        ],
+        [
+            "JV-000017",
+            "2027-02-10",
+            "فاتورة عميل",
+            "CustomerInvoice",
+            true,
+            "4100",
+            0,
+            26000
+        ],
+        [
+            "JV-000018",
+            "2027-02-10",
+            "إشعار دائن",
+            "CustomerCreditNote",
+            true,
+            "4900",
+            8000,
+            0
+        ],
+        [
+            "JV-000018",
+            "2027-02-10",
+            "إشعار دائن",
+            "CustomerCreditNote",
+            true,
+            "1300",
+            0,
+            8000
+        ],
+        [
+            "JV-000019",
+            "2027-02-10",
+            "تحصيل عميل",
+            "CustomerPayment",
+            true,
+            "1200",
+            18000,
+            0
+        ],
+        [
+            "JV-000019",
+            "2027-02-10",
+            "تحصيل عميل",
+            "CustomerPayment",
+            true,
+            "1300",
+            0,
+            18000
+        ],
+        [
+            "JV-000020",
+            "2027-02-10",
+            "فاتورة عميل",
+            "CustomerInvoice",
+            true,
+            "1300",
+            28000,
+            0
+        ],
+        [
+            "JV-000020",
+            "2027-02-10",
+            "فاتورة عميل",
+            "CustomerInvoice",
+            true,
+            "4100",
+            0,
+            28000
+        ],
+        [
+            "JV-000021",
+            "2027-02-10",
+            "تحصيل عميل",
+            "CustomerPayment",
+            true,
+            "1100",
+            28000,
+            0
+        ],
+        [
+            "JV-000021",
+            "2027-02-10",
+            "تحصيل عميل",
+            "CustomerPayment",
+            true,
+            "1300",
+            0,
+            28000
+        ],
+        [
+            "JV-000022",
+            "2027-02-10",
+            "تحصيل عميل",
+            "CustomerPayment",
+            true,
+            "1100",
+            15000,
+            0
+        ],
+        [
+            "JV-000022",
+            "2027-02-10",
+            "تحصيل عميل",
+            "CustomerPayment",
+            true,
+            "1300",
+            0,
+            15000
+        ],
+        [
+            "JV-000023",
+            "2027-02-10",
+            "فاتورة عميل",
+            "CustomerInvoice",
+            true,
+            "1300",
+            8000,
+            0
+        ],
+        [
+            "JV-000023",
+            "2027-02-10",
+            "فاتورة عميل",
+            "CustomerInvoice",
+            true,
+            "4100",
+            0,
+            8000
+        ],
+        [
+            "JV-000024",
+            "2027-02-10",
+            "تحصيل عميل",
+            "CustomerPayment",
+            true,
+            "1100",
+            8000,
+            0
+        ],
+        [
+            "JV-000024",
+            "2027-02-10",
+            "تحصيل عميل",
+            "CustomerPayment",
+            true,
+            "1300",
+            0,
+            8000
+        ]
+    ],
+    "stock": [
+        [
+            "باقة",
+            100000
+        ],
+        [
+            "خاتم",
+            95000
+        ],
+        [
+            "مزهرية",
+            97000
+        ],
+        [
+            "وردة",
+            91000
+        ]
+    ],
+    "points": [
+        [
+            "earn",
+            20,
+            20
+        ]
+    ],
+    "customer_points": [
+        [
+            "شركة",
+            20
+        ],
+        [
+            "مريم",
+            0
+        ]
+    ],
+    "orders": [
+        [
+            "INV-000001",
+            40000,
+            "نقدي",
+            "مدفوع",
+            "مكتمل"
+        ],
+        [
+            "INV-000002",
+            20000,
+            "بطاقة",
+            "مدفوع",
+            "مكتمل"
+        ],
+        [
+            "INV-000003",
+            20000,
+            "نقدي",
+            "غير مدفوع",
+            "مكتمل"
+        ],
+        [
+            "INV-000004",
+            18000,
+            "نقدي",
+            "مدفوع",
+            "ملغي"
+        ],
+        [
+            "INV-000005",
+            28000,
+            "نقدي",
+            "غير مدفوع",
+            "جديد"
+        ]
+    ],
+    "order_items": [
+        [
+            "INV-000001",
+            "مزهرية",
+            1000,
+            10000,
+            null,
+            null,
+            null,
+            false
+        ],
+        [
+            "INV-000001",
+            "خاتم",
+            1000,
+            8000,
+            "بوتيك قديم",
+            "بوتيك قديم",
+            20000,
+            false
+        ],
+        [
+            "INV-000001",
+            "باقة",
+            1000,
+            20000,
+            null,
+            null,
+            null,
+            false
+        ],
+        [
+            "INV-000002",
+            "مزهرية",
+            2000,
+            10000,
+            null,
+            null,
+            null,
+            false
+        ],
+        [
+            "INV-000003",
+            "باقة",
+            1000,
+            20000,
+            null,
+            null,
+            null,
+            false
+        ],
+        [
+            "INV-000004",
+            "خاتم",
+            1000,
+            8000,
+            "بوتيك قديم",
+            "بوتيك قديم",
+            20000,
+            false
+        ],
+        [
+            "INV-000004",
+            "مزهرية",
+            1000,
+            10000,
+            null,
+            null,
+            null,
+            false
+        ],
+        [
+            "INV-000005",
+            "باقة",
+            1000,
+            20000,
+            null,
+            null,
+            null,
+            false
+        ],
+        [
+            "INV-000005",
+            "خاتم",
+            1000,
+            8000,
+            "بوتيك قديم",
+            "بوتيك قديم",
+            20000,
+            false
+        ]
+    ],
+    "customer_invoices": [
+        [
+            "CINV-000001",
+            "صادرة",
+            20000
+        ],
+        [
+            "CINV-000002",
+            "صادرة",
+            38000
+        ],
+        [
+            "CINV-000003",
+            "صادرة",
+            26000
+        ],
+        [
+            "CINV-000004",
+            "صادرة",
+            28000
+        ],
+        [
+            "CINV-000005",
+            "صادرة",
+            8000
+        ]
+    ],
+    "outstanding": [
+        [
+            "CINV-000001",
+            20000,
+            0
+        ],
+        [
+            "CINV-000002",
+            38000,
+            0
+        ],
+        [
+            "CINV-000003",
+            18000,
+            0
+        ],
+        [
+            "CINV-000004",
+            28000,
+            0
+        ],
+        [
+            "CINV-000005",
+            8000,
+            0
+        ]
+    ],
+    "customer_payments": [
+        [
+            "RCPT-000001",
+            5000,
+            "نقدي",
+            false
+        ],
+        [
+            "RCPT-000002",
+            10000,
+            "نقدي",
+            false
+        ],
+        [
+            "RCPT-000003",
+            28000,
+            "تحويل",
+            false
+        ],
+        [
+            "RCPT-000004",
+            18000,
+            "بطاقة",
+            false
+        ],
+        [
+            "RCPT-000005",
+            28000,
+            "نقدي",
+            false
+        ],
+        [
+            "RCPT-000006",
+            15000,
+            "نقدي",
+            false
+        ],
+        [
+            "RCPT-000007",
+            8000,
+            "نقدي",
+            false
+        ]
+    ],
+    "transactions": [
+        [
+            "دخل",
+            "نقدي",
+            40000
+        ],
+        [
+            "دخل",
+            "بطاقة",
+            20000
+        ],
+        [
+            "دخل",
+            "نقدي",
+            20000
+        ],
+        [
+            "دخل",
+            "نقدي",
+            18000
+        ],
+        [
+            "دخل",
+            "نقدي",
+            28000
+        ]
+    ],
+    "boutique": {
+        "component_dues": 0,
+        "settlements": 0,
+        "returns": 0,
+        "invoice_lines": 0,
+        "sheet_holds": 0
+    },
+    "balance": 0,
+    "writes": {
+        "pgsql": {
+            "insert into activity_logs": 27,
+            "insert into branch_stocks": 3,
+            "insert into customer_credit_notes": 1,
+            "insert into customer_invoice_items": 9,
+            "insert into customer_invoice_orders": 1,
+            "insert into customer_invoice_preparations": 1,
+            "insert into customer_invoices": 5,
+            "insert into customer_payment_allocations": 7,
+            "insert into customer_payments": 7,
+            "insert into customers": 1,
+            "insert into inventory_movements": 14,
+            "insert into journal_entries": 24,
+            "insert into journal_lines": 48,
+            "insert into order_edits": 1,
+            "insert into order_item_addons": 1,
+            "insert into order_items": 9,
+            "insert into orders": 5,
+            "insert into point_transactions": 1,
+            "insert into print_jobs": 1,
+            "insert into transactions": 5,
+            "insert into whatsapp_chats": 1,
+            "insert into whatsapp_order_sessions": 1,
+            "update branch_stocks": 14,
+            "update customer_invoice_preparations": 1,
+            "update customer_invoices": 8,
+            "update customers": 1,
+            "update journal_entries": 28,
+            "update orders": 2,
+            "update products": 14,
+            "update transactions": 1,
+            "update whatsapp_order_sessions": 1
+        },
+        "sqlite": {
+            "insert into activity_logs": 27,
+            "insert into branch_stocks": 3,
+            "insert into customer_credit_notes": 1,
+            "insert into customer_invoice_items": 9,
+            "insert into customer_invoice_orders": 1,
+            "insert into customer_invoice_preparations": 1,
+            "insert into customer_invoices": 5,
+            "insert into customer_payment_allocations": 7,
+            "insert into customer_payments": 7,
+            "insert into customers": 1,
+            "insert into inventory_movements": 14,
+            "insert into journal_entries": 24,
+            "insert into journal_lines": 48,
+            "insert into order_edits": 1,
+            "insert into order_item_addons": 1,
+            "insert into order_items": 9,
+            "insert into orders": 5,
+            "insert into point_transactions": 1,
+            "insert into print_jobs": 1,
+            "insert into transactions": 5,
+            "insert into whatsapp_chats": 1,
+            "insert into whatsapp_order_sessions": 1,
+            "update branch_stocks": 14,
+            "update customer_invoice_preparations": 1,
+            "update customer_invoices": 7,
+            "update customers": 1,
+            "update journal_entries": 28,
+            "update orders": 2,
+            "update products": 14,
+            "update transactions": 1,
+            "update whatsapp_order_sessions": 1
+        }
+    }
+}

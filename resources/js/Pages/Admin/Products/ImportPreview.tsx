@@ -20,6 +20,7 @@ import { money, number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { PageProps } from '@/types';
+import { CHANNEL_TAG, salesChannels } from './partials/channels';
 
 interface Row {
     name: string | null;
@@ -36,12 +37,26 @@ interface Row {
     active: boolean;
     /** مرتبطٌ بالمخزون — و`false` يُقال في خانة الكميّة بدل رقمٍ لا معنى له */
     tracksStock?: boolean;
+    /** قناتا البيع كما قرأهما الخادم — ويُوسَم الصفُّ إن ذكرهما الملفُّ وأغلق إحداهما */
+    posEnabled?: boolean;
+    published?: boolean;
+    stated?: Record<string, boolean>;
     status: 'new' | 'update' | 'invalid' | 'dup_file';
     note?: string | null;
 }
 
+/** وسمُ القناة لصفٍّ ذكر قناتَيه — وما لم يذكرهما يبقى كما هو فلا يُوسَم (`stated`) */
+function channelTag(r: Row): string | null {
+    if (!r.stated?.pos_enabled && !r.stated?.published) return null;
+    const where = salesChannels({ active: r.active, pos_enabled: r.posEnabled, published: r.published });
+
+    return where === 'both' ? null : CHANNEL_TAG[where];
+}
+
 interface Props {
     rows: Row[];
+    /** أيغيّر كميّاتِ أصنافٍ قائمة؟ — من الخادم (`stock.adjust`) */
+    mayAdjustStock?: boolean;
     counts: { total: number; new: number; update: number; skip: number };
     /** حقولٌ لا يذكرها الملفّ — تبقى كما هي في المنتجات المحدَّثة */
     untouched: string[];
@@ -71,9 +86,12 @@ const STATUS: Record<Row['status'], { row: string; variant: 'success' | 'info' |
 export default function ProductImportPreview() {
     const {
         rows, counts, untouched, branchName, newCategories, file, fileColumns, mapping, fields,
-        options, hasHeader, branchColumns, branchNames, taxRate, truncated, sheets, context,
+        options, hasHeader, branchColumns, branchNames, taxRate, truncated, sheets, mayAdjustStock, context,
     } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // ملفٌّ يغيّر كميّةَ صنفٍ قائم تسويةُ مخزون — يُردّ تأكيدُه لمن لا يملكها (`importRows`)
+    const changesStock = rows.some((r) => r.status === 'update' && r.currentQty !== null && r.currentQty !== r.quantity);
+    const stockRefused = changesStock && mayAdjustStock !== true;
     const currency = context!.currency;
     const [confirming, setConfirming] = useState(false);
 
@@ -136,7 +154,12 @@ export default function ProductImportPreview() {
                             <X />
                             {t('إلغاء')}
                         </Button>
-                        <Button disabled={applyCount === 0} onClick={() => setConfirming(true)}>
+                        {stockRefused && (
+                            <span className="text-[12px] text-[#b45309]" data-testid="import-stock-refused">
+                                {t('الملف يغيّر كمية منتجات قائمة، وليس لديك صلاحية تسوية كمية المخزون. احذف عمود الكمية من الملف أو اطلب الصلاحية.')}
+                            </span>
+                        )}
+                        <Button disabled={applyCount === 0 || stockRefused} onClick={() => setConfirming(true)} data-testid="import-apply">
                             <Check />
                             {t('تأكيد الاستيراد')} ({number(applyCount)})
                         </Button>
@@ -318,6 +341,9 @@ export default function ProductImportPreview() {
                                                 <span className="mt-0.5 block text-[11px] text-[#9ca3af]">
                                                     {t('معطّل')}
                                                 </span>
+                                            )}
+                                            {r.active && channelTag(r) && (
+                                                <span className="mt-0.5 block text-[11px] text-[#6b7280]">{t(channelTag(r)!)}</span>
                                             )}
                                         </TableCell>
                                         <TableCell className="text-[#4b4b4b]">

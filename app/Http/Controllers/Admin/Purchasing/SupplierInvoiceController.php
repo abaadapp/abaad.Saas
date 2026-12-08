@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\Purchasing;
 
 use App\Http\Controllers\Controller;
+use App\Models\Business;
 use App\Models\JournalEntry;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
@@ -17,6 +18,7 @@ use App\Support\Ledger;
 use App\Support\Pagination;
 use App\Support\Permissions;
 use App\Support\Search;
+use App\Support\SaudPurchases;
 use App\Support\Sort;
 use App\Support\SupplierInvoices;
 use Illuminate\Http\Request;
@@ -186,7 +188,10 @@ class SupplierInvoiceController extends Controller
             'canCreate' => (bool) auth()->user()?->may(Permissions::INVOICE_CREATE),
             'canPay' => (bool) auth()->user()?->may(Permissions::INVOICE_PAY),
             'canSeeAttachment' => (bool) auth()->user()?->may(Permissions::ATTACHMENT_VIEW),
-        ]);
+        // ولمتجر سعود وحده: البنوكُ التي يُخصم منها عند الاعتماد والسداد
+        ] + (SaudPurchases::allowed($bid) ? ['saudPurchases' => [
+            'banks' => SaudPurchases::bankOptions($bid),
+        ]] : []));
     }
 
     /**
@@ -313,9 +318,18 @@ class SupplierInvoiceController extends Controller
                 'approve' => (bool) auth()->user()?->may(Permissions::INVOICE_APPROVE),
                 'reject' => (bool) auth()->user()?->may(Permissions::INVOICE_REJECT),
                 'pay' => (bool) auth()->user()?->may(Permissions::INVOICE_PAY),
-            ],
+            // عكسُ الدفعة لمتجر سعود وحده، وفعلٌ غيرُ السداد: السدادُ وعكسُ القيد معًا (`reversePayment`)
+            ] + (SaudPurchases::allowed($bid) ? [
+                'reverse' => (bool) (auth()->user()?->may(Permissions::INVOICE_PAY) && auth()->user()?->may(Permissions::JOURNAL_REVERSE)),
+            ] : []),
             'today' => now()->format('Y-m-d'),
-        ]);
+        // ولمتجر سعود وحده: البنوكُ والبنكُ المختار وسداداتٌ تُعكس — وغيرُه لا يُرسَل له شيءٌ منها
+        ] + (SaudPurchases::allowed($bid) ? ['saudPurchases' => [
+            'banks' => SaudPurchases::bankOptions($bid),
+            'bank_account_id' => $invoice->bank_account_id ? (string) $invoice->bank_account_id : null,
+            'payments' => SaudPurchases::payments($invoice),
+            'category' => SaudPurchases::CATEGORY,
+        ]] : []));
     }
 
     public function store(Request $request)
@@ -373,6 +387,10 @@ class SupplierInvoiceController extends Controller
             ]);
         }
 
+        // يُقرأ قبل رفع المرفق: طلبٌ مرفوضٌ لا يترك ملفًّا بلا صفّ — ولغير سعود لا يُقرأ شيء
+        $saudPay = SaudPurchases::allowed($bid) && $request->boolean('approve_now')
+            ? $this->saudPayAtApproval($request) : [];
+
         $stored = null;
         if ($request->hasFile('attachment')) {
             $file = $request->file('attachment');
@@ -391,12 +409,28 @@ class SupplierInvoiceController extends Controller
              *
              * و«اعتمِد الآن» لمن يملك الفعل: متجرٌ صاحبُه محاسبُه لا يُلزَم
              * بضغطتين على ورقةٍ كتبها بيده.
+             *
+             * ═══ والاثنان معًا أو لا شيء ═══
+             *
+             * كان السندُ يلتزم ثمّ يُرفض اعتمادُه — بفترةٍ مقفلة أو بغيرها —
+             * فيبقى السندُ معلّقًا ويُحذف مرفقُه من القرص تحته (السطر التالي)،
+             * ويُردّ إعادةُ الإرسال بـ«رقم السند مكرّر». فصار الرفضُ يُرجع
+             * الصفحةَ كما كانت: لا سندَ كُتب، والنموذجُ بقيمه.
              */
-            $invoice = SupplierInvoices::create($bid, $data, auth()->user());
+            $invoice = DB::transaction(function () use ($bid, $data, $request, $saudPay) {
+                $invoice = SupplierInvoices::create($bid, $data, auth()->user());
 
-            if ($request->boolean('approve_now') && auth()->user()?->may(Permissions::INVOICE_APPROVE)) {
-                SupplierInvoices::approve($invoice, auth()->user(), $request->input('override_reason'));
-            }
+                if ($request->boolean('approve_now') && auth()->user()?->may(Permissions::INVOICE_APPROVE)) {
+                    // ولمتجر سعود وحده: البنكُ والسدادُ عند الاعتماد — انظر `SaudPurchases::approve`
+                    if (SaudPurchases::allowed($bid)) {
+                        SaudPurchases::approve($invoice, auth()->user(), $request->input('override_reason'), $saudPay);
+                    } else {
+                        SupplierInvoices::approve($invoice, auth()->user(), $request->input('override_reason'));
+                    }
+                }
+
+                return $invoice;
+            });
         } catch (RuntimeException $e) {
             if ($stored) {
                 Storage::disk('local')->delete($stored);
@@ -422,6 +456,23 @@ class SupplierInvoiceController extends Controller
 
         $data = $request->validate(['override_reason' => ['nullable', 'string', 'max:200']]);
         $invoice = SupplierInvoice::where('business_id', $this->bid())->findOrFail($id);
+
+        // متجرُ سعود وحده: البنكُ والسدادُ عند الاعتماد (`SaudPurchases`) — وغيرُه كما كان حرفًا
+        if (SaudPurchases::allowed($this->bid())) {
+            $pay = $this->saudPayAtApproval($request);
+
+            try {
+                SaudPurchases::approve($invoice, auth()->user(), $data['override_reason'] ?? null, $pay);
+            } catch (RuntimeException $e) {
+                return back()->withErrors(['approve' => $e->getMessage()]);
+            }
+
+            return back()->with('toast', [
+                'msg' => $pay['now'] ? __('اعتُمد السند :n وسُجّل سداده', ['n' => $invoice->supplier_ref])
+                    : __('اعتُمد السند :n', ['n' => $invoice->supplier_ref]),
+                'type' => 'success',
+            ]);
+        }
 
         try {
             SupplierInvoices::approve($invoice, auth()->user(), $data['override_reason'] ?? null);
@@ -483,6 +534,35 @@ class SupplierInvoiceController extends Controller
     }
 
     /**
+     * بصمةُ ما طُلب بالمفتاح: المتجرُ والسندُ والمبلغُ بالبيسة والتاريخُ والجهةُ التي خرج منها المال.
+     *
+     * المفتاحُ نفسُه بالبصمة نفسِها هو الطلبُ نفسُه أُعيد؛ وبغيرها يُردّ — فلا يصير مفتاحٌ أُعيد
+     * استعمالُه (نافذةٌ عُدّلت، أو مفتاحٌ نُسخ) بابًا لسدادٍ آخر.
+     */
+    private static function fingerprint(int $bid, SupplierInvoice $invoice, float $amount, array $data): string
+    {
+        return hash('sha256', implode('|', [
+            $bid, (int) $invoice->id, (int) round($amount * 1000),
+            Carbon::parse($data['paid_at'])->toDateString(), (string) $data['from'],
+        ]));
+    }
+
+    /**
+     * سدادٌ كُتب بهذا المفتاح في هذا المتجر؟ `null` لم يُكتب، و`true` كُتب بالبصمة نفسِها،
+     * و`false` كُتب لطلبٍ آخر.
+     */
+    private static function written(int $bid, string $requestKey, string $fingerprint): ?bool
+    {
+        $held = JournalEntry::where('business_id', $bid)->where('request_key', $requestKey)->first(['id', 'request_fingerprint']);
+
+        if ($held === null) {
+            return null;
+        }
+
+        return hash_equals((string) $held->request_fingerprint, $fingerprint);
+    }
+
+    /**
      * تسجيل دفعة على سند — كاملةً أو جزءًا.
      *
      * وهو فعلٌ ثالثٌ غيرُ الكتابة وغيرُ الاعتماد: مالٌ يخرج من الصندوق. وكان
@@ -501,7 +581,36 @@ class SupplierInvoiceController extends Controller
             'amount' => ['required', 'numeric', 'min:0.001'],
             'paid_at' => ['required', 'date'],
             'from' => ['required', Rule::in(['cash', 'bank'])],
+            // مفتاحُ المحاولة من نافذة السداد — بلا مفتاحٍ لا سداد (`written`)
+            'request_key' => ['required', 'string', 'max:64'],
+        ], [
+            'request_key.required' => __('حدّث الصفحة ثم أعد تسجيل السداد.'),
         ]);
+
+        $requestKey = trim((string) $data['request_key']);
+        $amount = round((float) $data['amount'], 3);
+
+        /*
+         * ═══ والمحاولةُ نفسُها تُجاب بما كُتب — قبل أيّ فحص ═══
+         *
+         * إعادةُ إرسالٍ بعد ردٍّ ضاع تحمل المفتاحَ نفسَه. وسدادٌ كاملٌ كُتب أوّلَ مرّة جعل المستحقَّ
+         * صفرًا: فلو سُئل المستحقُّ قبل المفتاح لقيل للتاجر «المستحقّ صفر» عن سدادٍ تمّ. فالمفتاحُ
+         * يُسأل أوّلًا، ويُجاب بما أُجيب به أوّلَ مرّة. ويُسأل ثانيةً تحت القفل لمن وصلا معًا.
+         */
+        // ولمتجر سعود وحده: البنكُ المختار داخلَ البصمة (`SaudPurchases::fingerprint`) — وغيرُه بصمةُ main حرفًا
+        $saud = SaudPurchases::allowed($bid);
+        $saudBank = $saud ? $request->validate(['bank_account_id' => ['nullable', 'integer']])['bank_account_id'] ?? null : null;
+        $fingerprint = $saud
+            ? SaudPurchases::fingerprint($bid, (int) $invoice->id, $amount, Carbon::parse($data['paid_at']), $data['from'], $saudBank)
+            : self::fingerprint($bid, $invoice, $amount, $data);
+
+        if (($written = self::written($bid, $requestKey, $fingerprint)) !== null) {
+            return $written
+                ? back()->with('toast', $saud
+                    ? ['msg' => __('هذا السداد سُجّل من قبل — لم يُقيَّد ثانيةً.'), 'type' => 'info']
+                    : ['msg' => __('سُجّل السداد'), 'type' => 'success'])
+                : back()->withErrors(['amount' => __('حدّث الصفحة ثم أعد تسجيل السداد.')]);
+        }
 
         /*
          * ولا يُدفع على سندٍ لم يُعتمد.
@@ -516,7 +625,25 @@ class SupplierInvoiceController extends Controller
             ]);
         }
 
-        $amount = round((float) $data['amount'], 3);
+        /*
+         * ولمتجر سعود وحده: الدفعةُ من البنك الذي يُختار لا من الرئيسيّ — بالقيد نفسِه ومصدرِه
+         * (`SaudPurchases::pay`). وغيرُه يمضي أدناه كما كان حرفًا.
+         */
+        if ($saud) {
+            // والمفتاحُ نفسُه يُسأل ثانيةً تحت قفل المتجر والسند داخل `SaudPurchases::pay` — بآليّة main نفسِها
+            try {
+                $entry = SaudPurchases::pay($invoice, $amount, Carbon::parse($data['paid_at']), $data['from'],
+                    $saudBank, auth()->user(), $requestKey, $replayed);
+            } catch (RuntimeException $e) {
+                return back()->withErrors(['amount' => $e->getMessage()]);
+            }
+
+            if ($replayed) {
+                return back()->with('toast', ['msg' => __('هذا السداد سُجّل من قبل — لم يُقيَّد ثانيةً.'), 'type' => 'info']);
+            }
+
+            return back()->with('toast', ['msg' => __('سُجّل السداد'), 'type' => 'success']);
+        }
 
         /*
          * لا يُدفع أكثر ممّا عليه.
@@ -532,7 +659,10 @@ class SupplierInvoiceController extends Controller
         }
 
         try {
-            DB::transaction(function () use ($bid, $invoice, $amount, $data) {
+            $repeated = DB::transaction(function () use ($bid, $invoice, $amount, $data, $requestKey, $fingerprint) {
+                // والمتجرُ أوّلًا، قبل أيّ صفٍّ يُقفل أو يُكتب — ترتيبُ الأقفال متجر ثمّ مستند كما في `Ledger::post`
+                Business::whereKey($bid)->lockForUpdate()->firstOrFail();
+
                 /*
                  * والمستحقّ يُقرأ ثانيةً تحت قفل.
                  *
@@ -545,13 +675,29 @@ class SupplierInvoiceController extends Controller
                 $locked = SupplierInvoice::where('business_id', $bid)
                     ->lockForUpdate()->findOrFail($invoice->id);
 
+                /*
+                 * ═══ والطلبُ نفسُه مرّتين — يُكتب مرّة ═══
+                 *
+                 * نافذةُ السداد ترسل مفتاحًا يبقى حتّى يُرى النجاح. فطلبان بالمفتاح نفسِه في اللحظة نفسها
+                 * يصطفّان على قفل المتجر، فيجد الثاني قيدَ الأوّل فيُجاب بما كُتب. والمفتاحُ على سدادٍ
+                 * آخر يُردّ ولا يُكتب شيء. ومفتاحٌ جديدٌ سدادٌ جديد ولو طابق ما قبله: فسدادان حقيقيّان
+                 * متطابقان لا يُدمجان صامتين. والفهرسُ الفريد (متجر، مفتاح) حارسٌ في القاعدة نفسها.
+                 */
+                $written = self::written($bid, $requestKey, $fingerprint);
+                if ($written === false) {
+                    throw new RuntimeException(__('حدّث الصفحة ثم أعد تسجيل السداد.'));
+                }
+                if ($written === true) {
+                    return true;
+                }
+
                 if ($amount - $locked->outstanding() > 0.0005) {
                     throw new RuntimeException(__('المستحقّ على هذا السند :v فقط', [
                         'v' => number_format($locked->outstanding(), 3),
                     ]));
                 }
 
-                Ledger::post(
+                $entry = Ledger::post(
                     $bid,
                     __('سداد سند مورّد: ').$invoice->supplier_ref,
                     [
@@ -565,17 +711,84 @@ class SupplierInvoiceController extends Controller
                     $invoice,
                 );
 
+                // والمفتاحُ وبصمتُه على القيد نفسِه، في معاملته — يُكتبان معه أو لا يُكتب شيء
+                $entry->forceFill(['request_key' => $requestKey, 'request_fingerprint' => $fingerprint])->save();
+
                 $locked->update(['paid' => round((float) $locked->paid + $amount, 3)]);
                 $locked->syncStatus();
                 $invoice->setAttribute('paid', $locked->paid);
+
+                return false;
             });
         } catch (RuntimeException $e) {
             return back()->withErrors(['amount' => $e->getMessage()]);
         }
 
+        if ($repeated) {
+            return back()->with('toast', ['msg' => __('سُجّل السداد'), 'type' => 'success']);
+        }
+
         Activity::log('updated', 'سدّد '.$amount.' على السند '.$invoice->supplier_ref, ['subject_id' => $invoice->id]);
 
         return back()->with('toast', ['msg' => __('سُجّل السداد'), 'type' => 'success']);
+    }
+
+    /**
+     * عكسُ دفعةٍ على سند — لمتجر سعود وحده (`SaudPurchases::reversePayment`).
+     *
+     * يعود المالُ إلى البنك الذي خرج منه بقيدٍ يعكس قيدَ السداد، ويبقى الاثنان في الدفتر.
+     */
+    public function reversePayment(Request $request, $id, $entry)
+    {
+        /*
+         * عكسُ الدفعة غيرُ سدادها: من يسدّد لا يعكس إلّا وهو يملك عكسَ القيد أيضًا
+         * (`JOURNAL_REVERSE` — صلاحيّةٌ قائمة، لصاحب النشاط افتراضًا). فيدٌ واحدةٌ تسدّد
+         * لا تمحو ما سدّدته بلا من يملك العكس.
+         */
+        if (! auth()->user()?->may(Permissions::INVOICE_PAY) || ! auth()->user()?->may(Permissions::JOURNAL_REVERSE)) {
+            abort(403);
+        }
+
+        $bid = $this->bid();
+        abort_unless(SaudPurchases::allowed($bid), 404);
+
+        $data = $request->validate(['reason' => ['required', 'string', 'max:200']], [], [
+            'reason' => __('سبب العكس'),
+        ]);
+
+        $invoice = SupplierInvoice::where('business_id', $bid)->findOrFail($id);
+
+        try {
+            SaudPurchases::reversePayment($invoice, (int) $entry, $data['reason'], auth()->user());
+        } catch (RuntimeException $e) {
+            return back()->withErrors(['amount' => $e->getMessage()]);
+        }
+
+        return back()->with('toast', ['msg' => __('عُكست الدفعة وعاد المبلغ إلى مصدره'), 'type' => 'warning']);
+    }
+
+    /**
+     * ما يُطلب عند الاعتماد في متجر سعود: أيُسدَّد الآن، ومن أين، وبكم.
+     *
+     * @return array{now: bool, from: string, bank_account_id: ?int, amount: ?string, request_key: ?string}
+     */
+    private function saudPayAtApproval(Request $request): array
+    {
+        $data = $request->validate([
+            'pay_now' => ['nullable', 'boolean'],
+            'pay_from' => ['nullable', Rule::in(['cash', 'bank'])],
+            'bank_account_id' => ['nullable', 'integer'],
+            'pay_amount' => ['nullable', 'numeric', 'min:0.001'],
+            'request_key' => ['nullable', 'string', 'max:64'],
+        ]);
+
+        return [
+            'now' => (bool) ($data['pay_now'] ?? false),
+            'from' => $data['pay_from'] ?? 'bank',
+            'bank_account_id' => isset($data['bank_account_id']) ? (int) $data['bank_account_id'] : null,
+            'amount' => isset($data['pay_amount']) ? (string) $data['pay_amount'] : null,
+            'request_key' => $data['request_key'] ?? null,
+        ];
     }
 
     public function destroy($id)

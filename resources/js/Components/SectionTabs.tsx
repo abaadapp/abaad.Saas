@@ -2,7 +2,7 @@ import { usePage } from '@inertiajs/react';
 import SmartLink from '@/Components/SmartLink';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import type { PageProps } from '@/types';
+import type { PageProps, PlanFeatureKey } from '@/types';
 
 export interface SectionTab {
     label: string;
@@ -34,6 +34,10 @@ export interface SectionTab {
      * فمن لا يُؤجّر ركنًا لبوتيك لا يُزاد في شريطه تبويبٌ يسأل عمّا لا يعرف.
      */
     hosts?: string;
+    /** قدرةُ الباقة — تبويبٌ تقفله الباقةُ لا يُعرض (`PlanFeatures::map`) */
+    feature?: PlanFeatureKey;
+    /** أيُّ فعلٍ من هذه يكفي — لشاشةٍ تجمع مراحلَ يملك كلَّ واحدةٍ منها موظّفٌ غيرُ الآخر */
+    anyAction?: string[];
 }
 
 interface Props {
@@ -64,6 +68,8 @@ export default function SectionTabs({ tabs: all, current, className }: Props) {
         (tb) =>
             (!tb.section || (auth?.abilities.includes(tb.section) ?? false)) &&
             (!tb.action || (auth?.mayActions?.includes(tb.action) ?? false)) &&
+            (!tb.anyAction || tb.anyAction.some((a) => auth?.mayActions?.includes(a) ?? false)) &&
+            (!tb.feature || (auth?.planFeatures?.[tb.feature] ?? false)) &&
             (!tb.hosts || (context?.hosted?.includes(tb.hosts) ?? false)),
     );
 
@@ -135,14 +141,31 @@ export const CUSTOMER_TABS: SectionTab[] = [
     { label: 'الموردين', routeName: 'admin.suppliers.index', section: 'suppliers' },
 ];
 
-/**
- * قسم المنتجات — مدخلٌ واحد.
+/*
+ * فواتيرُ العملاء — الفواتيرُ وحدها بمسوّداتها.
  *
- * الأقسام والإضافات حُذفتا، والشريط يختفي من نفسه حين لا يبقى إلا تبويب
- * (انظر SectionTabs: تبويبٌ واحد ليس شريطًا).
+ * كانت معها ثلاثةُ تبويباتٍ من سجلّ البيع (`SalesRegister`): جميع عمليات
+ * البيع، ومبيعات نقطة البيع، وطلبات الموقع. رُفعت من الواجهة بقرار المالك،
+ * ومساراتُها وملفّاتُها باقية: رابطٌ قديمٌ محفوظٌ يُفتح ولا يردّ 404. وتبويبٌ
+ * واحدٌ لا يُرسم شريطًا (`SectionTabs`)، فتعود الصفحةُ كما كانت قبلها.
+ */
+export const CUSTOMER_INVOICE_TABS: SectionTab[] = [
+    { label: 'فواتير العملاء', routeName: 'admin.customerInvoices.index', section: 'orders' },
+];
+
+/**
+ * قسم المنتجات — والإضافاتُ والمواسمُ بجانبها.
+ *
+ * والأقسامُ حُذفت: تُدار من حقلها في نموذج المنتج.
  */
 export const PRODUCT_TABS: SectionTab[] = [
     { label: 'المنتجات', routeName: 'admin.products.index', section: 'products' },
+    /*
+     * والإضافاتُ — قائمتُها كلُّها لكلّ متجر. كانت تبويبًا ثمّ أُزيلت إلى نموذج
+     * المنتج وحده، فلم يبقَ مكانٌ يقول أيّها موقوفة أو من بوتيك أو أين تُباع
+     * دون فتح كلّ واحدةٍ من منتجٍ ما. وتعديلُها بالنافذة نفسِها في الموضعين.
+     */
+    { label: 'الإضافات', routeName: 'admin.addons.index', section: 'products' },
     /* والمواسمُ تبويبٌ بجانبها لا قسمٌ في الشريط: طبقةٌ فوق الأصناف لا تُعيد تعريفها */
     { label: 'المواسم', routeName: 'admin.seasons.index', section: 'products' },
     /*
@@ -155,7 +178,8 @@ export const PRODUCT_TABS: SectionTab[] = [
      * ويُحسب من المفتاح **أو من بوتيكٍ قائمٍ عنده** (`Boutiques::holds`):
      * مفتاحٌ يُطفأ لا يحبس كشفَ مالٍ ما زال يُكتب.
      */
-    { label: 'البوتيكات', routeName: 'admin.boutiques.index', section: 'products', hosts: 'boutiques' },
+    // وفوق القسم فعلُ الشاشة — كما يسأله الخادم (`BoutiqueAccess::view`)
+    { label: 'البوتيكات', routeName: 'admin.boutiques.index', section: 'products', action: 'boutique.view', hosts: 'boutiques' },
 ];
 
 /*
@@ -175,6 +199,8 @@ export const FINANCE_TABS: SectionTab[] = [
     /* «ما لك» و«ما عليك» تبويبان متجاوران ولا يُجمعان في واحد: رقمان
        في شاشةٍ واحدة بلا فصل يجعل التاجر لا يعرف أدائنٌ هو أم مدين */
     { label: 'الذمم المدينة', routeName: 'admin.finance.receivables', section: 'finance' },
+    /* وما بقي منها صفًّا صفًّا — لصاحب النشاط، ولمن مُنح فعلَه بالاسم وحده */
+    { label: 'غير المحصّل', routeName: 'admin.finance.uncollected', section: 'finance', action: 'receivables.uncollected.view' },
     /* والشيكاتُ تبويبٌ مستقلّ: ورقةٌ في اليد ليست ذمّةً على عميلٍ ولا مالًا في بنك */
     { label: 'الشيكات', routeName: 'admin.finance.cheques', section: 'finance' },
     /* روابطُ الدفع وتسوياتُ Paymob — تحصيلٌ إلكترونيٌّ ينتظر التسوية، لا مالٌ في البنك */
@@ -184,6 +210,7 @@ export const FINANCE_TABS: SectionTab[] = [
     { label: 'الحسابات البنكية', routeName: 'admin.finance.index', section: 'finance' },
     { label: 'القيود اليومية', routeName: 'admin.finance.journal', section: 'finance' },
     { label: 'شجرة الحسابات', routeName: 'admin.finance.chart', section: 'finance' },
+    { label: 'الميزانية العمومية', routeName: 'admin.finance.balanceSheet', section: 'finance' },
     { label: 'أصول ثابتة', routeName: 'admin.finance.assets', section: 'finance' },
 ];
 
@@ -213,10 +240,11 @@ export const WEBSITE_TABS: SectionTab[] = [
     { label: 'المتجر والطلبات', routeName: 'admin.website.shop', section: 'website' },
     { label: 'الدومين', routeName: 'admin.website.domain', section: 'website' },
     { label: 'الظهور في البحث', routeName: 'admin.website.seo', section: 'website' },
+    { label: 'الصفحات القانونية', routeName: 'admin.website.legal', section: 'website' },
 ];
 
 /*
- * ═══ ومن لبس واجهةً خاصّة — الشريطُ نفسُه، ستّةً ═══
+ * ═══ ومن لبس واجهةً خاصّة — الشريطُ نفسُه، سبعةً ═══
  *
  * والمساراتُ هي مساراتُ جاره حرفًا: `site` و`design` و`pages` و`shop`
  * و`domain` و`seo`. وإنّما تُكتب قائمةً على حدة لا `WEBSITE_TABS` نفسِها،
@@ -245,6 +273,7 @@ export const THEME_TABS: SectionTab[] = [
     { label: 'المتجر والطلبات', routeName: 'admin.website.shop', section: 'website' },
     { label: 'الدومين', routeName: 'admin.website.domain', section: 'website' },
     { label: 'الظهور في البحث', routeName: 'admin.website.seo', section: 'website' },
+    { label: 'الصفحات القانونية', routeName: 'admin.website.legal', section: 'website' },
 ];
 
 /*
@@ -258,6 +287,9 @@ export const EMPLOYEE_TABS: SectionTab[] = [
     { label: 'الموظفين', routeName: 'admin.employees.index', section: 'employees' },
     { label: 'مسيرة الرواتب', routeName: 'admin.payroll.index', section: 'employees', action: 'payroll.view' },
     { label: 'صرف الرواتب', routeName: 'admin.payroll.payments', section: 'employees', action: 'payroll.view' },
+    { label: 'السلف', routeName: 'admin.payroll.advances', section: 'employees', action: 'payroll.view' },
+    { label: 'نهاية الخدمة', routeName: 'admin.payroll.eosb', section: 'employees', action: 'payroll.view' },
+    { label: 'نسب الحماية الاجتماعية', routeName: 'admin.payroll.social', section: 'employees', action: 'payroll.view' },
 ];
 
 /*
@@ -279,9 +311,18 @@ export const PURCHASE_TABS: SectionTab[] = [
  * بابان في قسمين. والتحويل بين الفروع وحركات المخزون قراءاتٌ من قراءات
  * «المنتجات»، فلا تُفرد لهما تبويبات.
  */
+/** أفعالُ عمليات الفروع — كما في `Permissions::TRANSFER_ACTIONS` */
+export const TRANSFER_ACTIONS = [
+    'transfer.view', 'transfer.viewAll', 'transfer.create', 'transfer.approve',
+    'transfer.dispatch', 'transfer.receive', 'transfer.resolve', 'supply.create',
+];
+
 export const INVENTORY_TABS: SectionTab[] = [
     { label: 'المنتجات', routeName: 'admin.inventory.index', section: 'inventory' },
     { label: 'عمليات جرد المخزون', routeName: 'admin.inventory.stocktake', section: 'inventory' },
     { label: 'سجل المخزون', routeName: 'admin.inventory.adjustments', section: 'inventory' },
     { label: 'إشعار استلام بضاعة', routeName: 'admin.inventory.receipts', section: 'inventory', action: 'receipt.view' },
+    // للمؤسسات — ولمن له فعلٌ في التحويلات (`Permissions::TRANSFER_ACTIONS`)
+    { label: 'نقل المخزون بين الفروع', routeName: 'admin.inventory.transfers', section: 'inventory', feature: 'enterprise_transfers', anyAction: TRANSFER_ACTIONS },
+    { label: 'طلبات تزويد الفروع', routeName: 'admin.inventory.supply', section: 'inventory', feature: 'enterprise_replenishment', anyAction: TRANSFER_ACTIONS },
 ];

@@ -14,6 +14,7 @@ use App\Models\JournalEntry;
 use App\Models\Order;
 use App\Models\PaymentGateway;
 use App\Models\PaymobSettlement;
+use App\Models\Setting;
 use App\Models\User;
 use App\Support\Bank;
 use App\Support\CustomerInvoices;
@@ -73,6 +74,8 @@ class APaymentLinkCollectsAndNeverSellsTest extends TestCase
         app()->setLocale('ar');
 
         $this->shop = Business::create(['name' => 'ورود مسقط', 'type' => 'عام', 'status' => 'نشط']);
+        // متجرٌ مسجَّل يجبي الضريبة — بالتفعيل الصريح، فالغيابُ إطفاء (`Vat::enabled`)
+        Setting::updateOrCreate(['business_id' => $this->shop->id, 'key' => 'vat_enabled'], ['value' => '1']);
         $this->other = Business::create(['name' => 'متجر الجار', 'type' => 'عام', 'status' => 'نشط']);
         Ledger::seedChart($this->shop->id);
         Ledger::seedChart($this->other->id);
@@ -104,7 +107,7 @@ class APaymentLinkCollectsAndNeverSellsTest extends TestCase
 
     /* ============================== أدوات ============================== */
 
-    private function gateway(Business $shop, string $hmac, ?string $api, string $mode = PaymentGateway::TEST): PaymentGateway
+    private function gateway(Business $shop, string $hmac, ?string $api, string $mode = PaymentGateway::LIVE): PaymentGateway
     {
         return PaymentGateway::create([
             'business_id' => $shop->id, 'provider' => PaymentGateway::PAYMOB, 'active' => true,
@@ -156,7 +159,7 @@ class APaymentLinkCollectsAndNeverSellsTest extends TestCase
             'order' => ['id' => (int) $link->provider_order_id, 'merchant_order_id' => null],
             'owner' => 1, 'pending' => false,
             'source_data' => ['pan' => '2346', 'sub_type' => 'MasterCard', 'type' => 'card'],
-            'success' => true, 'is_live' => false,
+            'success' => true, 'is_live' => true,
         ], $over);
     }
 
@@ -211,7 +214,7 @@ class APaymentLinkCollectsAndNeverSellsTest extends TestCase
         $page = $this->get(route('admin.integrations.paymob'))->assertOk();
         $props = $page->viewData('page')['props']['gateway'];
         $this->assertTrue($props['has_api_key']);
-        $this->assertSame('test', $props['mode']);
+        $this->assertSame('live', $props['mode']);
         $this->assertTrue($props['links_ready']);
         $this->assertStringNotContainsString('api-shop', json_encode($page->viewData('page')));
 
@@ -220,9 +223,9 @@ class APaymentLinkCollectsAndNeverSellsTest extends TestCase
             'active' => true, 'public_key' => 'pk_1', 'card_integration_id' => '111',
             'omannet_integration_id' => '222', 'apple_pay_integration_id' => '333',
         ]);
-        $save(['mode' => 'live'])->assertSessionHasNoErrors();
+        $save(['mode' => 'test'])->assertSessionHasNoErrors();
         $this->assertSame('api-shop', $gateway->fresh()->api_key);
-        $this->assertSame('live', $gateway->fresh()->mode);
+        $this->assertSame('test', $gateway->fresh()->mode);
         $save(['api_key' => 'api-new'])->assertSessionHasNoErrors();
         $this->assertSame('api-new', $gateway->fresh()->api_key);
         $save(['mode' => 'production'])->assertSessionHasErrors('mode');
@@ -237,6 +240,7 @@ class APaymentLinkCollectsAndNeverSellsTest extends TestCase
 
     public function test_test_and_live_are_never_mixed_apple_pay_rides_only_with_live(): void
     {
+        PaymentGateway::where('business_id', $this->shop->id)->update(['mode' => PaymentGateway::TEST]);
         $this->link($this->invoice());
 
         Http::assertSent(function (HttpRequest $r) {
@@ -365,24 +369,33 @@ class APaymentLinkCollectsAndNeverSellsTest extends TestCase
 
     public function test_a_paymob_failure_gives_no_link_and_says_why_without_secrets(): void
     {
-        $invoice = $this->invoice();
-
+        /*
+         * وكلُّ فشلٍ على فاتورته: فشلٌ «لا نعرف» (خطأُ خادمٍ عند Paymob، أو
+         * جوابٌ لا يُقرأ، أو انقطاع) يمنع إعادةَ الطلب وحده على فاتورته — انظر
+         * `AnInvoiceIsIssuedAndAskedForPaymentInOneStepTest`. والرفضُ الصريح لا يمنع.
+         */
         foreach ([
-            [fn () => Http::fake(['*/api/auth/tokens' => Http::response(['detail' => 'Incorrect api key'], 401)]), 'رفضت Paymob مفتاح API'],
-            [fn () => Http::fake(['*/api/auth/tokens' => Http::response(['token' => 't']), '*/payment-links' => Http::response(['detail' => 'boom'], 500)]), 'Paymob غير متاحة'],
-            [fn () => Http::fake(['*/api/auth/tokens' => Http::response(['token' => 't']), '*/payment-links' => Http::response(['detail' => 'x'], 404)]), 'لا يطابق بيئة الحساب'],
-            [fn () => Http::fake(['*/api/auth/tokens' => Http::response(['token' => 't']), '*/payment-links' => Http::response(['id' => 1, 'shorten_url' => ''])]), 'بلا رابطٍ صالح'],
-            [fn () => Http::fake(['*/api/auth/tokens' => Http::response(['token' => 't']), '*/payment-links' => Http::response('not json')]), 'بما لا يُقرأ'],
-            [fn () => Http::fake(['*' => fn () => throw new ConnectionException('timeout')]), 'تعذّر الاتصال'],
-        ] as [$fake, $why]) {
+            [fn () => Http::fake(['*/api/auth/tokens' => Http::response(['detail' => 'Incorrect api key'], 401)]), 'رفضت Paymob مفتاح API', false],
+            [fn () => Http::fake(['*/api/auth/tokens' => Http::response(['token' => 't']), '*/payment-links' => Http::response(['detail' => 'boom'], 500)]), 'Paymob غير متاحة', true],
+            [fn () => Http::fake(['*/api/auth/tokens' => Http::response(['token' => 't']), '*/payment-links' => Http::response(['detail' => 'x'], 404)]), 'لا يطابق بيئة الحساب', false],
+            [fn () => Http::fake(['*/api/auth/tokens' => Http::response(['token' => 't']), '*/payment-links' => Http::response(['id' => 1, 'shorten_url' => ''])]), 'بلا رابطٍ صالح', true],
+            [fn () => Http::fake(['*/api/auth/tokens' => Http::response(['token' => 't']), '*/payment-links' => Http::response('not json')]), 'بما لا يُقرأ', true],
+            [fn () => Http::fake(['*' => fn () => throw new ConnectionException('timeout')]), 'تعذّر الاتصال', false],
+            [fn () => Http::fake(['*/api/auth/tokens' => Http::response(['token' => 't']), '*/payment-links' => fn () => throw new ConnectionException('timeout')]), 'تعذّر الاتصال', true],
+        ] as [$fake, $why, $uncertain]) {
             app()->forgetInstance(Factory::class);
             Http::swap(new Factory);
             $fake();
+            $invoice = $this->invoice();
 
             $res = $this->post(route('admin.finance.paymentLinks.store'), ['customer_id' => $this->ministry->id, 'customer_invoice_id' => $invoice->id]);
             $res->assertSessionHasErrors('amount');
             $this->assertStringContainsString($why, session('errors')->first('amount'));
             $this->assertStringNotContainsString('api-shop', session('errors')->first('amount'));
+
+            // وما لا تُعرف نتيجتُه يُوسَم كذلك — وطلبُ الرمز وحده لا يُنشئ شيئًا هناك
+            $failed = CustomerPaymentLink::where('customer_invoice_id', $invoice->id)->sole();
+            $this->assertSame($uncertain, (bool) (($failed->meta ?? [])['uncertain'] ?? false), $why);
         }
 
         // صفوفُ «تعذّر» للتدقيق — بلا رابطٍ يُرسَل، ولا تُعرض في القوائم
@@ -444,7 +457,7 @@ class APaymentLinkCollectsAndNeverSellsTest extends TestCase
         $this->hook($this->obj($link, ['is_voided' => true]));                               // أُلغيت
         $this->hook($this->obj($link, ['is_refunded' => true]));                             // استُرجعت
         $this->hook($this->obj($link, ['success' => false, 'data' => ['message' => 'Declined']])); // رُدّت
-        $this->hook($this->obj($link, ['is_live' => true]));                                 // بيئةٌ أخرى
+        $this->hook($this->obj($link, ['is_live' => false]));                                 // بيئةٌ أخرى
 
         $this->assertSame(0, CustomerPayment::count());
         $this->assertSame(CustomerPaymentLink::PENDING, $link->fresh()->status);
@@ -575,8 +588,9 @@ class APaymentLinkCollectsAndNeverSellsTest extends TestCase
         $opex = Ledger::operatingExpenses($this->shop->id);
         $bankBefore = Bank::total($this->shop->id);
 
+        // التحويلُ يسمّي مدفوعاتِه، والإجماليُّ مجموعُها (١٠٥)
         $this->post(route('admin.finance.paymobSettlements.store'), [
-            'gross' => 105, 'fee' => 2, 'net' => 103, 'settled_on' => '2026-10-13', 'bank_account_id' => $bank->id, 'reference' => 'PMB-77',
+            'items' => ['link:'.$link->id], 'fee' => 2, 'net' => 103, 'settled_on' => '2026-10-13', 'bank_account_id' => $bank->id, 'reference' => 'PMB-77',
         ])->assertSessionHasNoErrors();
 
         $settlement = PaymobSettlement::firstOrFail();
@@ -594,17 +608,47 @@ class APaymentLinkCollectsAndNeverSellsTest extends TestCase
 
     public function test_a_settlement_must_add_up_and_cannot_exceed_what_waits(): void
     {
-        $this->hook($this->obj($this->link($this->invoice())));
+        $this->hook($this->obj($link = $this->link($this->invoice())));
         $foreign = BankAccount::create(['business_id' => $this->other->id, 'label' => 'بنك الجار', 'active' => true]);
 
-        $send = fn (array $d) => $this->post(route('admin.finance.paymobSettlements.store'), $d + ['settled_on' => '2026-10-13']);
+        $send = fn (array $d) => $this->post(route('admin.finance.paymobSettlements.store'), $d + ['items' => ['link:'.$link->id], 'settled_on' => '2026-10-13']);
 
-        $send(['gross' => 105, 'fee' => 2, 'net' => 100])->assertSessionHasErrors(['gross' => 'الإجمالي يجب أن يساوي الصافي + الرسوم.']);
-        $send(['gross' => 200, 'fee' => 0, 'net' => 200])->assertSessionHasErrors('gross');
-        $send(['gross' => 105, 'fee' => 2, 'net' => 103, 'bank_account_id' => $foreign->id])->assertSessionHasErrors('gross');
+        // الإجماليُّ مجموعُ المدفوعات المختارة (١٠٥) — والصافي والرسومُ يساويانه
+        $send(['fee' => 2, 'net' => 100])->assertSessionHasErrors(['items' => 'مجموعُ المدفوعات المختارة (105.000) لا يساوي الصافيَ والرسوم (102.000).']);
+        $send(['fee' => 0, 'net' => 200])->assertSessionHasErrors('items');
+        $send(['fee' => 2, 'net' => 103, 'bank_account_id' => $foreign->id])->assertSessionHasErrors('items');
+        $send(['items' => [], 'fee' => 2, 'net' => 103])->assertSessionHasErrors('items');
 
         $this->assertSame(0, PaymobSettlement::count());
         $this->assertEquals(105.0, $this->balance('paymob_clearing'));
+    }
+
+    /**
+     * والإيقافُ المؤقّت (`PAYMOB_SETTLEMENTS_PAUSED`) يسري في هذا الإصدار أيضًا.
+     *
+     * يُضبط قبل نشر #168 فلا تُكتب تسويةٌ في نافذة الانتقال — والبيعُ والدفعُ
+     * يمضيان. والاستعادةُ تكتب بلا نموذج فلا تُردّ.
+     */
+    public function test_while_settling_is_paused_no_settlement_is_written_but_a_link_is_still_paid(): void
+    {
+        config(['services.paymob.settlements_paused' => true]);
+        $this->hook($this->obj($link = $this->link($this->invoice())));
+        $this->assertSame(CustomerPaymentLink::PAID, $link->fresh()->status);
+        $this->assertEquals(105.0, $this->balance('paymob_clearing'));
+
+        try {
+            PaymobSettlement::create(['business_id' => $this->shop->id, 'gross' => 105, 'fee' => 2, 'net' => 103, 'settled_on' => '2026-10-13']);
+            $this->fail('كُتبت تسويةٌ والتسجيلُ موقوف');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('موقوف مؤقّتًا', $e->getMessage());
+        }
+        $this->assertSame(0, PaymobSettlement::count());
+        $this->assertEquals(105.0, $this->balance('paymob_clearing'));
+
+        \Illuminate\Support\Facades\DB::table('paymob_settlements')->insert([
+            'business_id' => $this->shop->id, 'gross' => 1, 'fee' => 0, 'net' => 1, 'settled_on' => '2026-10-13', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $this->assertSame(1, PaymobSettlement::count(), 'رُدّت الاستعادة');
     }
 
     /* ═══════════ ٦ · الإلغاء والانتهاء ═══════════ */

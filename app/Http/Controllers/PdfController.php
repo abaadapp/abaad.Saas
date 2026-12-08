@@ -25,6 +25,8 @@ use App\Support\Lists\BusinessesList;
 use App\Support\Lists\ExpensesList;
 use App\Support\Lists\InventoryList;
 use App\Support\Lists\OrdersList;
+use App\Support\Lists\AllSalesList;
+use App\Support\Lists\PaidLinksList;
 use App\Support\Lists\PlatformInvoicesList;
 use App\Support\Lists\ProductsList;
 use App\Support\Lists\TransactionsList;
@@ -37,6 +39,7 @@ use App\Support\Receivables;
 use App\Support\Reports;
 use App\Support\SalesChannel;
 use App\Support\ShopIdentity;
+use App\Support\TenantExportGuard;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
@@ -52,7 +55,7 @@ class PdfController extends Controller
         $report = Reports::salesReport($range, request()->query('channel'), request()->query('boutique'));
 
         $html = view('pdf.sales-report', [
-            'business' => Demo::business(auth()->user()->business_id ?? Demo::bid()),
+            'business' => TenantExportGuard::business(),
             // وصار تقريرُ المبيعات يرشّح بالفرع فعلًا، فجاز أن يُسمّيه —
             // وقبلها كانت أرقامُه للمتجر كلِّه فكانت الترويسة «كل الفروع»
             'branch' => $report['branchName'],
@@ -107,9 +110,15 @@ class PdfController extends Controller
      */
     public function orderReceipt($number)
     {
-        $bid = auth()->user()->business_id ?? Demo::bid();
+        $bid = TenantExportGuard::businessId();
         $order = Order::where('business_id', $bid)->where('number', $number)->with('items')->firstOrFail();
 
+        return self::salePdf($bid, $order);
+    }
+
+    /** فاتورةُ البيع ملفًّا — يطبعها الموظّفُ هنا ويفتحها عميلُها في بوّابته (`RibbonPortal\Paper`) */
+    public static function salePdf(int $bid, Order $order): Response
+    {
         ['html' => $html, 'paper' => $paper] = self::saleHtml($bid, $order);
 
         return Pdf::sheet(
@@ -135,8 +144,9 @@ class PdfController extends Controller
      */
     public function orderThermal($number)
     {
-        $bid = auth()->user()->business_id ?? Demo::bid();
-        $order = Order::where('business_id', $bid)->where('number', $number)->with('items')->firstOrFail();
+        $bid = TenantExportGuard::businessId();
+        // وإضافاتُ الأصناف معها — تُطبع تحتها (`ItemAddons`)، بلا استعلامٍ لكلّ صنف
+        $order = Order::where('business_id', $bid)->where('number', $number)->with('items.addons')->firstOrFail();
 
         return self::thermal($bid, $order);
     }
@@ -242,6 +252,18 @@ class PdfController extends Controller
     }
 
     /**
+     * عرضُ الشريط لمتجرٍ من هذا الصندوق — طابعتُه أوّلًا، ثمّ قالبُ البيع.
+     *
+     * والإيصالُ وسندُ التسليم الحراريّ يخرجان من الطابعة نفسِها، فعرضُهما
+     * واحدٌ من هنا: سندٌ بعرضٍ غيرِ عرض الإيصال يخرج مقصوصًا من الحافّة
+     * على ورقٍ لم يُضبط له. انظر `DeliveryPaper::strip`.
+     */
+    public static function receiptWidth(int $bid): int
+    {
+        return self::stripWidth((string) (DocumentTemplates::settings($bid, 'sale')['strip'] ?? PaperSize::T80));
+    }
+
+    /**
      * عرضُ ورق هذه الطابعة بالمليمتر.
      *
      * وطابعةُ هذا الصندوق تغلب قالب المتجر: القالب إعدادٌ واحد للمتجر كلّه،
@@ -253,10 +275,10 @@ class PdfController extends Controller
      */
     private static function stripWidth(string $paper): int
     {
-        $terminal = PosTerminal::current()
-            ?->peripherals()->where('active', true)
-            ->where('type', PosPeripheral::PRINTER)
-            ->value('paper_width');
+        // طابعةُ الإيصال بقاعدتها الواحدة — لا أوّلُ صفٍّ يقرؤه PostgreSQL بلا ترتيب
+        $terminal = PosPeripheral::receiptAmong(
+            PosTerminal::current()?->peripherals()->where('active', true)->get() ?? [],
+        )?->paper_width;
 
         return (int) ($terminal ?: ($paper === '58mm' ? 58 : 80));
     }
@@ -278,7 +300,7 @@ class PdfController extends Controller
         $period = TransactionsList::period($request);
 
         $html = view('pdf.finance-report', [
-            'business' => Demo::business(auth()->user()->business_id ?? Demo::bid()),
+            'business' => TenantExportGuard::business(),
             'branch' => Demo::scopeName(false),
             'stats' => [
                 ['label' => 'الدخل', 'value' => Demo::moneyBase($summary['in'])],
@@ -319,23 +341,23 @@ class PdfController extends Controller
     /** كشف حساب عميل (PDF) */
     public function customerStatement($id)
     {
-        $bid = auth()->user()->business_id ?? Demo::bid();
+        $bid = TenantExportGuard::businessId();
         $customer = Customer::where('business_id', $bid)->findOrFail($id);
 
-        $orders = Order::where('business_id', $bid)->where('customer_id', $customer->id)->sold()
-            ->orderBy('ordered_at')->get();
-        $returns = collect();
-
-        $totalSpent = (float) $orders->sum('total');
-        $totalReturned = 0.0;
+        /*
+         * مشترياتُه كما يقولها سجلُّه في صفحته — الطلبُ والفاتورةُ المستقلّة،
+         * من الأقدم — ومجموعُها رقمُه في قائمة العملاء (`CustomerPurchases`).
+         * وكانت الورقةُ تعدّ الطلبات وحدها، فتقول لوزارةٍ اشترت بفاتورة «٠».
+         */
+        $rows = array_reverse(\App\Support\Lists\SalesRegister::customerRows($bid, (int) $customer->id));
+        $totals = \App\Support\Lists\SalesRegister::customerTotals($bid, (int) $customer->id);
 
         $html = view('pdf.customer-statement', [
             'customer' => $customer,
-            'orders' => $orders,
-            'returns' => $returns,
-            'totalSpent' => $totalSpent,
-            'totalReturned' => $totalReturned,
-            'net' => $totalSpent - $totalReturned,
+            'rows' => $rows,
+            'totalSpent' => $totals['sales'],
+            'collected' => $totals['collected'],
+            'outstanding' => $totals['outstanding'],
             'business' => Demo::business($bid),
             'generatedAt' => now()->format('Y-m-d H:i'),
         ])->render();
@@ -348,26 +370,58 @@ class PdfController extends Controller
     /** تقرير قائمة الطلبات (PDF) */
     public function ordersReport()
     {
-        if ($refused = PdfRows::refuse(OrdersList::filtered(request())->count())) {
+        // و«رابط دفع» في مُرشِّح المصدر تحصيلاتٌ لا طلبات — ورقتُها ما في شاشتها
+        if (PaidLinksList::chosen(request())) {
+            return $this->paidLinksReport();
+        }
+
+        // و«كل المصادر» بتحصيلاتها حين تعرضها الشاشة — انظر `AllSalesList`
+        $merged = AllSalesList::merges(request());
+
+        if ($refused = PdfRows::refuse($merged ? AllSalesList::count(request()) : OrdersList::filtered(request())->count())) {
             return $refused;
         }
-        // صفوفُ الشاشة كلُّها بترتيبها — `OrdersList` الذي ترقّمه الشاشة
-        $orders = OrdersList::rows(request());
+        // صفوفُ الشاشة كلُّها بترتيبها — `OrdersList` الذي ترقّمه الشاشة، أو اتّحادُها بالتحصيلات
+        $rows = $merged ? AllSalesList::rows(request()) : OrdersList::rows(request());
+        $orders = array_values(array_filter($rows, fn ($r) => ($r['kind'] ?? AllSalesList::ORDER) === AllSalesList::ORDER));
         $html = view('pdf.orders-report', [
-            'business' => Demo::business(auth()->user()->business_id ?? Demo::bid()),
+            'business' => TenantExportGuard::business(),
             'branch' => Demo::scopeName(true),
-            'orders' => $orders,
+            'rows' => $rows,
+            'ordersCount' => count($orders),
             // الملغى خارج المجموع كما في الشاشة — انظر ReportExportController::ordersXlsx
             'total' => array_sum(array_map(
                 fn ($o) => $o['status'] === OrderStatus::CANCELLED ? 0.0 : (float) $o['total'],
                 $orders,
             )),
+            // والتحصيلُ مجموعُه وحده — ليس من المبيعات
+            'links' => $merged ? PaidLinksList::totals(request()) : null,
             'generatedAt' => now()->format('Y-m-d H:i'),
         ])->render();
 
         Activity::log('report', 'صدّر قائمة الطلبات (PDF)');
 
         return $this->pdf($html, 'orders-report-'.now()->format('Y-m-d'));
+    }
+
+    /** تحصيلاتُ روابط الدفع (PDF) — صفوفُ مُرشِّح «رابط دفع» في «المبيعات» */
+    private function paidLinksReport()
+    {
+        if ($refused = PdfRows::refuse(PaidLinksList::filtered(request())->count())) {
+            return $refused;
+        }
+
+        $html = view('pdf.payment-link-collections', [
+            'business' => TenantExportGuard::business(),
+            'branch' => Demo::scopeName(true),
+            'rows' => PaidLinksList::rows(request()),
+            'totals' => PaidLinksList::totals(request()),
+            'generatedAt' => now()->format('Y-m-d H:i'),
+        ])->render();
+
+        Activity::log('report', 'صدّر تحصيلات روابط الدفع (PDF)');
+
+        return $this->pdf($html, 'payment-link-collections-'.now()->format('Y-m-d'));
     }
 
     /** تقرير المنتجات (PDF) */
@@ -379,7 +433,7 @@ class PdfController extends Controller
         // صفوفُ الشاشة كلُّها بترتيبها — `ProductsList`
         $products = ProductsList::rows(request());
         $html = view('pdf.products-report', [
-            'business' => Demo::business(auth()->user()->business_id ?? Demo::bid()),
+            'business' => TenantExportGuard::business(),
             'branch' => Demo::scopeName(false),
             'products' => $products,
             'generatedAt' => now()->format('Y-m-d H:i'),
@@ -399,7 +453,7 @@ class PdfController extends Controller
             return $refused;
         }
         $html = view('pdf.inventory-report', [
-            'business' => Demo::business(auth()->user()->business_id ?? Demo::bid()),
+            'business' => TenantExportGuard::business(),
             'branch' => Demo::scopeName(true),
             'inventory' => $inventory,
             'generatedAt' => now()->format('Y-m-d H:i'),
@@ -418,13 +472,17 @@ class PdfController extends Controller
         }
         // صفوفُ الشاشة كلُّها بترتيبها، والمدفوعُ والمستحقُّ منفصلان — `ExpensesList`
         $expenses = ExpensesList::rows(request());
-        $paid = array_sum(array_map(fn ($e) => $e['status'] === Expense::PAID ? (float) $e['amount'] : 0.0, $expenses));
+        $plain = array_filter($expenses, fn ($e) => empty($e['payroll']));
+        $paid = array_sum(array_map(fn ($e) => $e['status'] === Expense::PAID ? (float) $e['amount'] : 0.0, $plain));
         $html = view('pdf.expenses-report', [
-            'business' => Demo::business(auth()->user()->business_id ?? Demo::bid()),
+            'business' => TenantExportGuard::business(),
             'branch' => Demo::scopeName(false),
             'expenses' => $expenses,
             'total' => $paid,
-            'unpaid' => array_sum(array_column($expenses, 'amount')) - $paid,
+            'unpaid' => array_sum(array_column($plain, 'amount')) - $paid,
+            // ومجاميعُ الفترة كما في بطاقات الشاشة — المصدرُ نفسُه (`ExpenseTotals`)
+            'periodTotals' => \App\Support\ExpenseTotals::exportLines(\App\Support\ExpenseTotals::of(
+                TenantExportGuard::businessId(), \App\Support\ListFilters::expensePeriod(request()), auth()->user())),
             'generatedAt' => now()->format('Y-m-d H:i'),
         ])->render();
 
@@ -483,7 +541,7 @@ class PdfController extends Controller
      */
     public function taxInvoice($number)
     {
-        $bid = auth()->user()->business_id ?? Demo::bid();
+        $bid = TenantExportGuard::businessId();
         $order = Order::where('business_id', $bid)->where('number', $number)->with('items')->firstOrFail();
 
         if (! ShopIdentity::confirmed(BusinessModel::find($bid))) {
@@ -545,15 +603,21 @@ class PdfController extends Controller
      */
     public function customerInvoice($id)
     {
-        $bid = auth()->user()->business_id ?? Demo::bid();
+        $bid = TenantExportGuard::businessId();
         $invoice = CustomerInvoice::where('business_id', $bid)->whereKey($id)
             ->with('items')->firstOrFail();
 
-        $html = self::customerInvoiceHtml($bid, $invoice);
+        $pdf = self::customerInvoicePdf($bid, $invoice);
 
         Activity::log('report', 'صدّر فاتورة عميل: '.$invoice->number, ['subject_id' => $invoice->id]);
 
-        return $this->pdf($html, 'customer-invoice-'.$invoice->number);
+        return $pdf;
+    }
+
+    /** وورقةُ فاتورة العميل ملفًّا — للبابين كذلك */
+    public static function customerInvoicePdf(int $bid, CustomerInvoice $invoice): Response
+    {
+        return Pdf::a4(self::customerInvoiceHtml($bid, $invoice), 'customer-invoice-'.$invoice->number);
     }
 
     /**
@@ -594,7 +658,7 @@ class PdfController extends Controller
     /** كشفُ حساب عميل (PDF) — رصيدٌ افتتاحيٌّ ثمّ حركةٌ برصيدٍ جارٍ */
     public function customerAccountStatement(Request $request, $customer)
     {
-        $bid = auth()->user()->business_id ?? Demo::bid();
+        $bid = TenantExportGuard::businessId();
         $customer = Customer::where('business_id', $bid)->whereKey($customer)->firstOrFail();
 
         $from = $request->date('from') ?? now()->startOfYear();

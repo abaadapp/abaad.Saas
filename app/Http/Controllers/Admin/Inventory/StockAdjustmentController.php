@@ -80,7 +80,8 @@ class StockAdjustmentController extends Controller
             'adjustments' => collect($adjustments->items())->map(fn ($a) => [
                 'id' => $a->id,
                 'number' => $a->number,
-                'product' => $a->product?->name ?? '—',
+                // والصنفُ بلغة الشاشة — والقيدُ نفسُه لا يتغيّر
+                'product' => $a->product ? \App\Support\Demo::ln($a->product->name, $a->product->name_en) : '—',
                 'sku' => $a->product?->sku,
                 'branch' => $a->branch?->name,
                 'delta' => (float) $a->quantity_delta,
@@ -167,6 +168,8 @@ class StockAdjustmentController extends Controller
             'reason' => ['required', Rule::in(StockAdjustment::REASONS)],
             'notes' => ['nullable', 'string', 'max:500'],
             'adjusted_at' => ['required', 'date'],
+            // قطعةُ أمانةٍ يتحمّل المحلُّ فقدَها بنصّ الاتّفاق — يُقيَّد للبوتيك لا من المخزون (`StockLosses::consigned`)
+            'shop_bears_loss' => ['sometimes', 'nullable', 'boolean'],
         ], [
             'quantity_delta.not_in' => __('تعديلٌ بصفرٍ لا يُغيّر شيئًا'),
             'quantity_delta.integer' => __('الكمية أعدادٌ صحيحة — لا كسور'),
@@ -293,6 +296,20 @@ class StockAdjustmentController extends Controller
                  *
                  * ومنتجٌ بلا تكلفة لا قيد له — لا مبلغ يُقيَّد.
                  */
+                if (StockLosses::consigned(
+                    $product,
+                    $delta,
+                    isset($data['shop_bears_loss']) ? (bool) $data['shop_bears_loss'] : null,
+                    __('تعديل مخزون: ').$data['reason'].' — '.$product->name,
+                    Carbon::parse($data['adjusted_at']),
+                    $branch->id,
+                    auth()->id(),
+                    auth()->user()?->name,
+                    $adjustment,
+                )) {
+                    return;
+                }
+
                 StockLosses::record(
                     $bid,
                     $value,

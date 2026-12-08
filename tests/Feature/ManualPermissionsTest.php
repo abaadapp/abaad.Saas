@@ -7,6 +7,7 @@ use App\Models\JobTitle;
 use App\Models\User;
 use App\Support\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Support\ConfirmPermissionsChange;
 use Tests\TestCase;
 
 /**
@@ -46,9 +47,9 @@ class ManualPermissionsTest extends TestCase
 
     private function save(array $extra)
     {
-        return $this->actingAs($this->owner)->put(route('admin.employees.update', $this->cashier->id), array_merge([
+        return $this->actingAs($this->owner)->put(route('admin.employees.update', $this->cashier->id), ConfirmPermissionsChange::to($this->cashier, array_merge([
             'name' => 'أحمد', 'email' => 'c@abaad.om', 'job_title' => 'كاشير',
-        ], $extra));
+        ], $extra)));
     }
 
     /* -------------------------- الافتراضي -------------------------- */
@@ -267,10 +268,10 @@ class ManualPermissionsTest extends TestCase
     public function test_you_cannot_edit_your_own_permissions(): void
     {
         $this->actingAs($this->owner)
-            ->put(route('admin.employees.update', $this->owner->id), [
+            ->put(route('admin.employees.update', $this->owner->id), ConfirmPermissionsChange::to($this->owner, [
                 'name' => 'المالك', 'email' => 'o@abaad.om', 'job_title' => 'كاشير',
                 'manual_permissions' => 1, 'permissions' => ['dashboard'],
-            ])
+            ]))
             ->assertSessionHasErrors('permissions');
 
         $this->assertNull($this->owner->fresh()->permissions, 'أقفل المدير الباب على نفسه');

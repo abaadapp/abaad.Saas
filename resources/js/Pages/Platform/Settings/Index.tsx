@@ -13,6 +13,15 @@ import { PasswordInput } from '@/Components/ui/password-input';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { PageProps } from '@/types';
+import OwnNumbersHealth, { type OwnNumberRow } from './partials/OwnNumbersHealth';
+import InvoiceCorrectionsSwitch, { type InvoiceCorrectionsState } from './partials/InvoiceCorrectionsSwitch';
+import PosCatalogSwitch, { type PosCatalogState } from './partials/PosCatalogSwitch';
+import PayrollExpenseSwitch, { type PayrollExpenseState } from './partials/PayrollExpenseSwitch';
+import InstagramPlatformCard, { type InstagramPlatformState } from '@/Pages/Platform/Settings/partials/InstagramPlatformCard';
+import ChannelAutomationsSwitch, { type ChannelAutomationsState } from '@/Pages/Platform/Settings/partials/ChannelAutomationsSwitch';
+import WhatsappCampaignsSwitch, { type WhatsappCampaignsState } from '@/Pages/Platform/Settings/partials/WhatsappCampaignsSwitch';
+import WhatsAppSharedCost, { type SharedCost } from '@/Pages/Platform/Settings/partials/WhatsAppSharedCost';
+import WhatsAppMerchantLinkSwitch, { type WhatsAppLinkState } from './partials/WhatsAppMerchantLinkSwitch';
 
 type Settings = Record<string, string>;
 
@@ -68,6 +77,10 @@ const FIELD_TAB: Record<string, string> = {
     official_email: 'platform',
     phone: 'platform',
     website: 'platform',
+    legal_name: 'platform',
+    legal_trade_name: 'platform',
+    legal_cr: 'platform',
+    legal_address: 'platform',
 
     trial_days: 'subscriptions',
     grace_days: 'subscriptions',
@@ -107,15 +120,31 @@ const TABS = [
     { key: 'taxes', label: 'الضريبة الافتراضية' },
     { key: 'mail', label: 'البريد' },
     { key: 'whatsapp', label: 'واتساب' },
+    { key: 'instagram', label: 'إنستقرام' },
     { key: 'google', label: 'خرائط Google' },
     { key: 'ai', label: 'المساعد الذكي' },
     { key: 'archive', label: 'أرشفة البيانات' },
+    { key: 'pos', label: 'نقطة البيع' },
+    { key: 'invoices', label: 'فواتير العملاء' },
+    { key: 'payroll', label: 'الرواتب' },
 ];
 
 export default function PlatformSettings() {
-    const { settings, locale, mail, plans, whatsapp, salesWhatsapp, whatsappTemplates, crmLine, aiProvider, supportReach, googleHealth } =
+    const { settings, locale, mail, plans, whatsapp, salesWhatsapp, whatsappTemplates, crmLine, aiProvider, supportReach, googleHealth, ownNumbers, posCatalog, payrollExpenses, invoiceCorrections, whatsappLink, whatsappSharedCost, channelAutomations, whatsappCampaigns, instagram } =
         usePage<PageProps<{
             settings: Settings;
+            /* ‏‏مفتاحُ كتالوج الصندوق على الجهاز — انظر TillCatalogSwitch::state */
+            posCatalog?: PosCatalogState;
+            /* ‏‏مفتاحُ إيقاف الرواتب في المصاريف الشهرية — انظر PayrollExpenseSwitch::state */
+            payrollExpenses?: PayrollExpenseState;
+            /* ‏‏مفتاحُ إيقاف تعديل فواتير العملاء — انظر InvoiceCorrectionsSwitch::state */
+            invoiceCorrections?: InvoiceCorrectionsState;
+            /* ‏‏وكيف يربط التجّارُ الجدد واتسابهم — انظر WhatsAppMerchantLink::state */
+            whatsappLink?: WhatsAppLinkState;
+            whatsappSharedCost?: SharedCost;
+            channelAutomations?: ChannelAutomationsState;
+            whatsappCampaigns?: WhatsappCampaignsState;
+            instagram?: InstagramPlatformState;
             mail?: MailStatus;
             plans: SelectOption[];
             whatsapp?: SharedConnection | null;
@@ -129,6 +158,8 @@ export default function PlatformSettings() {
                 rows: { event: string; name: string; status: string | null }[];
             };
             crmLine?: { shared: boolean; onNoticeLine: boolean; connected: boolean };
+            /* وأرقامُ المتاجر المستقلّة: أيصلنا ما يكتبه زبائنُها؟ — انظر WhatsAppLinkHealth::fleet */
+            ownNumbers?: OwnNumberRow[];
             /* وحالُ مزوّد الذكاء — وجودُه لا قيمتُه */
             aiProvider?: { ready: boolean; name: string } | null;
             supportReach?: { reachable: number; total: number; ambiguous: number };
@@ -140,6 +171,7 @@ export default function PlatformSettings() {
                 gbpConfigured?: boolean;
                 gbpConnected?: number;
                 gbpErrors?: number;
+                gbpBlocked?: number;
             };
         }>>().props;
     const t = useTranslate();
@@ -177,6 +209,10 @@ export default function PlatformSettings() {
         official_email: get('official_email'),
         phone: get('phone'),
         website: get('website'),
+        legal_name: get('legal_name'),
+        legal_trade_name: get('legal_trade_name'),
+        legal_cr: get('legal_cr'),
+        legal_address: get('legal_address'),
 
         trial_days: get('trial_days'),
         grace_days: get('grace_days'),
@@ -324,6 +360,15 @@ export default function PlatformSettings() {
                 </div>
             )}
 
+            {/*
+                ‏‏وطريقُ ربط واتساب للتجّار الجدد خارج النموذج وفوقه — هو أوّل قرارٍ في التبويب: بابُه `super-admin.whatsapp.merchant-link.*`،
+                يُقيَّد فيه من بدّله وكان ماذا وصار ماذا (`WhatsAppMerchantLink`).
+            */}
+            {tab === 'whatsapp' && whatsappLink && <WhatsAppMerchantLinkSwitch state={whatsappLink} locale={locale} />}
+            {tab === 'whatsapp' && whatsappSharedCost && <WhatsAppSharedCost cost={whatsappSharedCost} />}
+            {tab === 'whatsapp' && channelAutomations && <ChannelAutomationsSwitch state={channelAutomations} />}
+            {tab === 'whatsapp' && whatsappCampaigns && <WhatsappCampaignsSwitch state={whatsappCampaigns} />}
+            {tab === 'instagram' && instagram && <InstagramPlatformCard state={instagram} />}
             <form onSubmit={submit}>
                 {tab === 'general' && (
                     <Card className="p-6">
@@ -362,6 +407,20 @@ export default function PlatformSettings() {
                             <p className="text-[12px] text-[#9ca3af]">
                                 {t('هذه البيانات يراها التاجر في صفحة انتهاء الاشتراك ليتواصل معك — لا تُعرض في غيرها.')}
                             </p>
+                            <div className="space-y-3 border-t border-[#f0f0f0] pt-5" data-testid="legal-provider">
+                                <div>
+                                    <div className="text-[14px] font-semibold text-[#111]">{t('مقدّم الخدمة في العقود')}</div>
+                                    <p className="text-[12px] text-[#9ca3af]">
+                                        {t('الطرف الأول في كل مستند يوقّعه العميل. ما يُكتب هنا يظهر في العقد، وما يبقى فارغًا لا يُطبع. يُنسخ في المستند ساعة إصداره، فتعديله لا يغيّر عقدًا صدر.')}
+                                    </p>
+                                </div>
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    {text('legal_name', 'الاسم القانوني')}
+                                    {text('legal_trade_name', 'الاسم التجاري')}
+                                    {text('legal_cr', 'رقم السجل التجاري', { ltr: true })}
+                                    {text('legal_address', 'العنوان القانوني')}
+                                </div>
+                            </div>
                         </div>
                         {saveBar}
                     </Card>
@@ -981,6 +1040,9 @@ export default function PlatformSettings() {
                     </Card>
                 )}
 
+                {/* وأرقامُ المتاجر المستقلّة تحت رقمَي أبعاد — كلٌّ يقول أيصله ما يكتبه زبائنُه */}
+                {tab === 'whatsapp' && <OwnNumbersHealth rows={ownNumbers ?? []} />}
+
                 {tab === 'ai' && (
                     <Card className="p-6">
                         <h3 className="mb-1 text-[18px] font-bold text-[#111]">{t('مساعد أبعاد الذكي')}</h3>
@@ -1082,6 +1144,11 @@ export default function PlatformSettings() {
                                             : t('عميل OAuth للمنصة غير مهيّأ — اضبط GOOGLE_BUSINESS_CLIENT_ID وGOOGLE_BUSINESS_CLIENT_SECRET وGOOGLE_BUSINESS_REDIRECT على الخادم.')}
                                     </li>
                                     <li>{t(':n متجرًا ربط حسابه في Google.', { n: googleHealth.gbpConnected ?? 0 })}</li>
+                                    {(googleHealth.gbpBlocked ?? 0) > 0 && (
+                                        <li className="font-medium text-[#b91c1c]">
+                                            {t('Google لم تعتمد واجهات Business Profile لمشروع أبعاد — :n متجرًا ينتظر.', { n: googleHealth.gbpBlocked ?? 0 })}
+                                        </li>
+                                    )}
                                     {(googleHealth.gbpErrors ?? 0) > 0 && (
                                         <li className="text-[#b45309]">
                                             {t(':n متجرًا آخر سحبٍ له تعثّر.', { n: googleHealth.gbpErrors ?? 0 })}
@@ -1100,6 +1167,14 @@ export default function PlatformSettings() {
                 وتبويب «عامة» فيه «اللغة الافتراضية» وهي شيء آخر: لغة المنصة
                 لمن لم يختر بعد، لا لغة من يقرأ هذه الشاشة الآن.
             */}
+            {/*
+                ‏‏ومفتاحُ كتالوج الصندوق خارج النموذج أيضًا: له بابُه (`super-admin.pos-catalog.update`)،
+                يُقيَّد فيه من بدّله وكان ماذا وصار ماذا — لا حقلٌ يُحفظ مع غيره.
+            */}
+            {tab === 'pos' && posCatalog && <PosCatalogSwitch state={posCatalog} locale={locale} />}
+            {tab === 'invoices' && invoiceCorrections && <InvoiceCorrectionsSwitch state={invoiceCorrections} locale={locale} />}
+            {tab === 'payroll' && payrollExpenses && <PayrollExpenseSwitch state={payrollExpenses} locale={locale} />}
+
             {tab === 'language' && (
                 <Card className="p-6">
                     <h3 className="mb-1 text-[18px] font-bold text-[#111]">{t('لغة واجهتك')}</h3>

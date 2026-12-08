@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from '@inertiajs/react';
-import { Check, KeyRound, Plus, ShieldCheck, Target, UserRound, Wallet } from 'lucide-react';
+import { Check, KeyRound, MessagesSquare, Plus, ShieldCheck, Target, UserRound, Wallet } from 'lucide-react';
 import SmartLink from '@/Components/SmartLink';
 import Field, { Select } from '@/Components/Field';
 import Toggle from '@/Components/Toggle';
@@ -21,6 +21,9 @@ import { cn } from '@/lib/utils';
 import { useTranslate } from '@/lib/i18n';
 import { usePlanFeature } from '@/lib/plan';
 import type { Branch } from '@/types/models';
+import DashboardMoneyField, { type DashboardMoneyAccess } from './DashboardMoneyField';
+import InboxAccessField, { type InboxAccess } from './InboxAccessField';
+import PermissionBoard from './PermissionBoard';
 
 export interface EmployeeFormValues {
     id?: number;
@@ -38,6 +41,10 @@ export interface EmployeeFormValues {
     monthly_target?: number | string | null;
     basic_salary?: number | string | null;
     allowances?: number | string | null;
+    hired_on?: string | null;
+    left_on?: string | null;
+    covered_by_art61?: boolean | null;
+    social_protection_covered?: boolean | null;
     /** null تعني «اتبع الدور»؛ مصفوفة تعني قائمة يدوية */
     permissions?: string[] | null;
     /** ما يمنحه الدور — يُعرض حين تكون الصلاحيات موروثة */
@@ -90,6 +97,19 @@ interface Props {
      * والخادمُ يرفع الحقلين من الحمولة كذلك، فلا يكفي إخفاؤهما.
      */
     mayReadPayroll?: boolean;
+    /**
+     * «محادثات واتساب» — لمتجرٍ فُتح له الصندوق، وإلّا لا شيء.
+     *
+     * والحقلُ لا يُرسل حين لا يُعرض: موظّفٌ مُنح الصندوقَ ثمّ أُغلق عن المتجر
+     * لا تُمحى صلاحيتُه بحفظِ رقم هاتفه.
+     */
+    inbox?: InboxAccess | null;
+    /**
+     * «عرض الأرقام المالية في لوحة التحكم» — لكلّ الباقات (`EmployeeController::moneyField`).
+     *
+     * يُرسم تحت «لوحة التحكم» في لوحة الصلاحيات، ويُرسل كما وصل ما لم يُبدَّل.
+     */
+    dashboardMoney?: DashboardMoneyAccess | null;
 }
 
 /** قسم داخل النموذج: عنوان وشرح سطر، ثم حقوله */
@@ -145,6 +165,8 @@ export default function EmployeeForm({
     titleGrants,
     canEditPermissions = true,
     mayReadPayroll = true,
+    inbox = null,
+    dashboardMoney = null,
 }: Props) {
     const t = useTranslate();
     /*
@@ -198,6 +220,10 @@ export default function EmployeeForm({
         monthly_target: Number(employee?.monthly_target ?? 0) ? String(employee!.monthly_target) : '',
         basic_salary: Number(employee?.basic_salary ?? 0) ? String(employee!.basic_salary) : '',
         allowances: Number(employee?.allowances ?? 0) ? String(employee!.allowances) : '',
+        hired_on: employee?.hired_on ?? '',
+        left_on: employee?.left_on ?? '',
+        covered_by_art61: !!employee?.covered_by_art61,
+        social_protection_covered: !!employee?.social_protection_covered,
         /*
          * علمٌ يُرسل دائمًا: مصفوفة فارغة تسقط من طلب HTTP، فبدونه لا يميّز
          * الخادم «لم تُرسل الصلاحيات» من «أُرسلت فارغة» — ولا يستطيع رفضها.
@@ -224,6 +250,8 @@ export default function EmployeeForm({
          */
         manual_permissions: employee ? employee.permissions != null : false,
         permissions: employee?.permissions ?? employee?.role_permissions ?? [],
+        ...(inbox ? { whatsapp_inbox: inbox.level } : {}),
+        ...(dashboardMoney ? { dashboard_money: dashboardMoney.value } : {}),
     });
 
     /*
@@ -241,6 +269,34 @@ export default function EmployeeForm({
 
     // ما يُعرض مؤشَّرًا: المخصَّصُ قائمتُه، والمتبِعُ قائمةَ وظيفته
     const shown = form.data.manual_permissions ? form.data.permissions : roleGrants;
+
+    /*
+     * ═══ وتبديلُ الوظيفة أو النمط يُقرأ قبل أن يُحفظ (#294) ═══
+     *
+     * من يبدّل وظيفةَ موظّفٍ أو ينقله بين «اتبع» و«خصّص» يرى ما يملكه الآن وما سيملكه
+     * بعد الحفظ: ما يُسحب وما يُمنح. والحفظُ يُردّ في الخادم ما لم يُؤكَّد صراحةً ببصمة
+     * المقارنة نفسِها (`Permissions::permissionsPlan`). والقائمتان من الخادم: ما يملكه
+     * الآن (`permissions` أو `role_permissions`) وما تمنحه الوظيفة (`titleGrants`).
+     */
+    const ownedNow = employee ? (employee.permissions ?? employee.role_permissions ?? []) : [];
+    const switching = editing
+        && (form.data.job_title !== (employee?.job_title ?? '') || form.data.manual_permissions !== (employee?.permissions != null));
+    const lost = switching ? ownedNow.filter((k) => !shown.includes(k)) : [];
+    const gained = switching ? shown.filter((k) => !ownedNow.includes(k)) : [];
+    const sortedSet = (keys: string[]) => [...new Set(keys)].sort().join(',');
+    const changePrint = lost.length > 0 || gained.length > 0 ? `v1:${sortedSet(ownedNow)}>${sortedSet(shown)}` : null;
+    const errorsOf = form.errors as Record<string, string | undefined>;
+    const [changeConfirmed, setChangeConfirmed] = useState(false);
+    // والبصمةُ كما حسبها الخادمُ حين ردّ — تُرسَل إن أكّد بعد أن قرأ ما قاله
+    const [serverPrint, setServerPrint] = useState<string | null>(null);
+    useEffect(() => {
+        if (errorsOf.permissions_change_fingerprint) setServerPrint(errorsOf.permissions_change_fingerprint);
+    }, [errorsOf.permissions_change_fingerprint]);
+    useEffect(() => {
+        setChangeConfirmed(false);
+        setServerPrint(null);
+    }, [changePrint]);
+    const keyLabel = (k: string) => t(actions?.[k] ?? sections?.[k] ?? k);
 
     /*
      * والمربّعاتُ تُؤشَّر حين تُخصَّص وحدها.
@@ -281,6 +337,21 @@ export default function EmployeeForm({
             form.data.permissions.includes(key)
                 ? form.data.permissions.filter((k) => k !== key)
                 : [...form.data.permissions, key],
+        );
+
+    /*
+     * «تحديد الكل» و«إلغاء التحديد» في مجموعة: تُضاف المفاتيحُ أو تُنزع هي وحدها.
+     *
+     * وما سواها في القائمة يبقى بترتيبه — مفتاحٌ لا تعرضه الشاشةُ اليوم يُرسَل
+     * كما جاء، فلا يُنزع عن موظّفٍ شيءٌ لم يره أحد. وما يمسّه هذا تختاره
+     * اللوحة: أقسامٌ يملك الفاعلُ منحَها، لا فعلٌ حسّاس (`PermissionBoard`).
+     */
+    const setPermissions = (keys: string[], on: boolean) =>
+        form.setData(
+            'permissions',
+            on
+                ? [...form.data.permissions, ...keys.filter((k) => !form.data.permissions.includes(k))]
+                : form.data.permissions.filter((k) => !keys.includes(k)),
         );
 
     // الاسم وحده: الصلاحيات تُحدَّد لهذا الموظف بعينه في القسم أدناه، فلا معنى
@@ -341,6 +412,11 @@ export default function EmployeeForm({
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
+        form.transform((d) =>
+            editing && (changePrint || serverPrint)
+                ? { ...d, permissions_change_confirmed: changeConfirmed, permissions_change_fingerprint: serverPrint ?? changePrint }
+                : d,
+        );
         if (editing) form.put(route('admin.employees.update', employee!.id));
         else form.post(route('admin.employees.store'));
     };
@@ -605,6 +681,39 @@ export default function EmployeeForm({
                             placeholder="0"
                         />
                     </Field>
+
+                    <Field label="تاريخ التعيين" hint="اختياري — لحساب راتب شهر التعيين جزئيًا إن فُعِّل" error={form.errors.hired_on}>
+                        <Input
+                            type="date"
+                            dir="ltr"
+                            value={form.data.hired_on}
+                            onChange={(e) => form.setData('hired_on', e.target.value)}
+                        />
+                    </Field>
+
+                    <Field label="تاريخ المغادرة" hint="اختياري — لا يدخل بعده في المسيرة، ويُحسب شهر المغادرة جزئيًا" error={form.errors.left_on}>
+                        <Input
+                            type="date"
+                            dir="ltr"
+                            value={form.data.left_on}
+                            onChange={(e) => form.setData('left_on', e.target.value)}
+                        />
+                    </Field>
+
+                    <div className="md:col-span-2">
+                        <Toggle
+                            on={form.data.covered_by_art61}
+                            onChange={(v) => form.setData('covered_by_art61', v)}
+                            label="مشمول بمكافأة نهاية الخدمة (م61)"
+                            hint="لغير المنتفعين بقانون الحماية الاجتماعية. لا أثر ما لم تُشغَّل سياسة مكافأة نهاية الخدمة"
+                        />
+                        <Toggle
+                            on={form.data.social_protection_covered}
+                            onChange={(v) => form.setData('social_protection_covered', v)}
+                            label="مشمول بالحماية الاجتماعية"
+                            hint="تُحسب عليه الاشتراكات من جدول النسب. لا أثر ما لم تُشغَّل سياسة الحماية الاجتماعية"
+                        />
+                    </div>
                 </div>
             </Section>
 
@@ -744,76 +853,35 @@ export default function EmployeeForm({
                                 </p>
                             )}
 
-                            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                                {Object.entries(sections).map(([key, label]) => (
-                                    <label
-                                        key={key}
-                                        title={mayGrant(key) ? undefined : t('لا تملك هذه الصلاحية — ولا تُمنح ما لا تملك.')}
-                                        className={cn(
-                                            'flex items-center gap-2.5',
-                                            boxesLive && mayGrant(key)
-                                                ? 'cursor-pointer'
-                                                : 'cursor-not-allowed opacity-60',
-                                        )}
-                                    >
-                                        {/* والمعروضُ من المصدر المختار: قائمتُه هو، أو قائمةُ وظيفته */}
-                                        <input
-                                            type="checkbox"
-                                            checked={shown.includes(key)}
-                                            onChange={() => togglePermission(key)}
-                                            disabled={! boxesLive || ! mayGrant(key)}
-                                            className="size-4 rounded border-[#d1d5db] accent-[#111]"
-                                        />
-                                        <span className="text-sm text-[#374151]">{label}</span>
-                                    </label>
-                                ))}
-                            </div>
-
-                            {actions && Object.keys(actions).length > 0 && (
-                                <div className="space-y-2.5 border-t border-[#e5e7eb] pt-4">
-                                    {/*
-                                        والفعلُ يُعرض تحت عنوانه لا مع الأقسام: «المبيعات»
-                                        تفتح شاشة، و«تعديل فواتير المبيعات» تعيد كتابة مستندٍ
-                                        ضريبيّ — وصفٌّ واحد يجمعهما يجعل الثانية تُعلَّم سهوًا.
-                                    */}
-                                    <p className="text-[13px] font-semibold text-[#374151]">
-                                        {t('أفعالٌ حسّاسة')}
-                                    </p>
-                                    <p className="text-[12px] text-[#6b7280]">
-                                        {t('تُمنح بالاسم — ولا يفتح أيٌّ منها شاشةً بنفسه.')}
-                                    </p>
-
-                                    {Object.entries(actions).map(([key, label]) => (
-                                        <label
-                                            key={key}
-                                            title={mayGrant(key) ? undefined : t('لا تملك هذه الصلاحية — ولا تُمنح ما لا تملك.')}
-                                            className={cn(
-                                                'flex gap-2.5',
-                                                actionHints[key] ? 'items-start' : 'items-center',
-                                                boxesLive && mayGrant(key)
-                                                    ? 'cursor-pointer'
-                                                    : 'cursor-not-allowed opacity-60',
-                                            )}
-                                        >
-                                            <input
-                                                type="checkbox"
-                                                checked={shown.includes(key)}
-                                                onChange={() => togglePermission(key)}
-                                                disabled={! boxesLive || ! mayGrant(key)}
-                                                className={cn('size-4 rounded border-[#d1d5db] accent-[#111]', actionHints[key] && 'mt-0.5')}
-                                            />
-                                            <span>
-                                                <span className="block text-sm text-[#374151]">{label}</span>
-                                                {actionHints[key] && (
-                                                    <span className="mt-0.5 block text-[12px] leading-5 text-[#6b7280]" data-testid={`action-hint-${key}`}>
-                                                        {actionHints[key]}
-                                                    </span>
-                                                )}
-                                            </span>
-                                        </label>
-                                    ))}
-                                </div>
-                            )}
+                            {/*
+                                بطاقةٌ لكلّ مجموعة، وبحثٌ وتصفية — والمعروضُ من المصدر
+                                المختار: قائمتُه هو، أو قائمةُ وظيفته. والمجموعاتُ عرضٌ
+                                لا يُرسَل؛ القائمةُ هي هي (`permissionGroups`).
+                            */}
+                            <PermissionBoard
+                                sections={sections}
+                                actions={actions}
+                                actionHints={actionHints}
+                                checked={shown}
+                                live={boxesLive}
+                                mayGrant={mayGrant}
+                                onToggle={togglePermission}
+                                onSetMany={setPermissions}
+                                under={
+                                    dashboardMoney
+                                        ? {
+                                              dashboard: (
+                                                  <DashboardMoneyField
+                                                      access={dashboardMoney}
+                                                      value={form.data.dashboard_money ?? dashboardMoney.value}
+                                                      onChange={(on) => form.setData('dashboard_money', on)}
+                                                      error={(form.errors as Record<string, string | undefined>).dashboard_money}
+                                                  />
+                                              ),
+                                          }
+                                        : undefined
+                                }
+                            />
 
                             {form.errors.permissions && (
                                 <p className="text-[12px] text-[#b91c1c]">{form.errors.permissions}</p>
@@ -823,8 +891,63 @@ export default function EmployeeForm({
                 </Section>
             )}
 
+            {inbox && (
+                <Section
+                    icon={MessagesSquare}
+                    title="محادثات واتساب"
+                    hint="من يقرأ محادثات العملاء ومن يردّ عليها — لا تُمنح مع أيّ قسم ولا مع الوظيفة"
+                >
+                    <InboxAccessField
+                        value={form.data.whatsapp_inbox ?? inbox.level}
+                        canGrant={inbox.can_grant}
+                        onChange={(level) => form.setData('whatsapp_inbox', level)}
+                        error={(form.errors as Record<string, string | undefined>).whatsapp_inbox}
+                    />
+                </Section>
+            )}
+
+            {(changePrint || errorsOf.permissions_change) && (
+                <div
+                    data-testid="permissions-change"
+                    data-fingerprint={changePrint ?? ''}
+                    className="space-y-2 rounded-[12px] border border-[#fde68a] bg-[#fffbeb] p-4 text-[13px] text-[#92400e]"
+                >
+                    <p className="font-semibold">{t('هذا التبديل يغيّر صلاحيات الموظف — راجع المقارنة قبل الحفظ')}</p>
+                    {lost.length > 0 && (
+                        <div>
+                            <p className="font-semibold text-[#b91c1c]">{t('يُسحب منه')}</p>
+                            <ul data-testid="permissions-change-lost" className="list-inside list-disc">
+                                {lost.map((k) => (
+                                    <li key={k}>{keyLabel(k)}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                    {gained.length > 0 && (
+                        <div>
+                            <p className="font-semibold text-[#047857]">{t('يُمنح')}</p>
+                            <ul data-testid="permissions-change-gained" className="list-inside list-disc">
+                                {gained.map((k) => (
+                                    <li key={k}>{keyLabel(k)}</li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                    {errorsOf.permissions_change && <p className="text-[#b91c1c]">{errorsOf.permissions_change}</p>}
+                    <label className="flex items-center gap-2 font-medium text-[#111]">
+                        <input
+                            type="checkbox"
+                            data-testid="permissions-change-confirm"
+                            checked={changeConfirmed}
+                            onChange={(e) => setChangeConfirmed(e.target.checked)}
+                        />
+                        {t('أؤكد هذا التغيير في صلاحيات الموظف')}
+                    </label>
+                </div>
+            )}
+
             <div className="flex items-center gap-3">
-                <Button type="submit" loading={form.processing}>
+                <Button type="submit" loading={form.processing} disabled={!!changePrint && !changeConfirmed}>
                     <Check />
                     {editing ? t('حفظ التغييرات') : t('حفظ الموظف')}
                 </Button>

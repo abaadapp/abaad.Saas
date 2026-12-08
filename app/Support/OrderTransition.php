@@ -49,11 +49,15 @@ final class OrderTransition
      * @param  string|null  $from  تُملأ بالحال التي كان عليها الطلبُ حقًّا
      * @return string|null  null تعني أنّ النقل تمّ
      */
-    public static function apply(Order $order, string $to, ?string &$from = null): ?string
+    /**
+     * و`$boutiquePieces` حالُ كلّ قطعة بوتيك حين يُلغى الطلب — انظر `BoutiqueDues::cancel`.
+     * ومن لم يُرسلها (لوحةُ التجهيز، وحذفُ البيعة) فقطعُه «لم يُتحقَّق منها».
+     */
+    public static function apply(Order $order, string $to, ?string &$from = null, ?array $boutiquePieces = null, ?array $boutiqueLines = null): ?string
     {
         $from = null;
 
-        return DB::transaction(function () use ($order, $to, &$from) {
+        return DB::transaction(function () use ($order, $to, &$from, $boutiquePieces, $boutiqueLines) {
             // الحال تُقرأ تحت قفل: ما قرأه المتصفّح قد تجاوزه غيرُه
             $fresh = Order::whereKey($order->id)->lockForUpdate()->first();
 
@@ -85,12 +89,12 @@ final class OrderTransition
                  * منها يصير خمسمئةً على موظّفٍ ضغط زرًّا مشروعًا.
                  */
                 try {
-                    OrderCorrection::cancel($fresh);
+                    OrderCorrection::cancel($fresh, null, $boutiquePieces, $boutiqueLines);
                 } catch (\RuntimeException $e) {
                     return $e->getMessage();
                 }
             } else {
-                $fresh->update(['status' => $to]);
+                $fresh->update(['status' => $to] + self::confirmation($fresh, $from, $to));
             }
 
             // ونسخةُ المنادي تُساير ما وقع، فلا يُقيَّد في السجلّ حالٌ قديمة
@@ -99,5 +103,75 @@ final class OrderTransition
 
             return null;
         });
+    }
+
+    /**
+     * جوابُ «ما حالُ قطع البوتيك؟» عند الإلغاء — بقواعدَ واحدةٍ لكلّ باب: شاشةُ الطلب،
+     * ولوحةُ التجهيز، وحذفُ البيعة. و`pieces` لقطع الباقات (`BoutiqueDues::cancel`)،
+     * و`lines` لبنود البوتيك المنفردة — حملتها ورقةٌ (`BoutiqueReturns::onCancel`) أو لم
+     * تحملها (`BoutiqueReturns::onCancelBeforeSheet`). وما لم يُجب عنه لا يُفترض سليمًا
+     * بعد خروج الطلب من المحلّ.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function boutiqueAnswerRules(): array
+    {
+        return [
+            'pieces' => ['nullable', 'array'],
+            'pieces.*.returned' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'pieces.*.lost' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'pieces.*.damaged' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'lines' => ['nullable', 'array'],
+            'lines.*.sellable' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'lines.*.damaged' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'lines.*.lost' => ['nullable', 'integer', 'min:0', 'max:1000'],
+        ];
+    }
+
+    /**
+     * الجوابُ المُتحقَّق منه أعدادًا: `[قطعُ الباقات، البنودُ المنفردة]` — `null` لما لم يُرسل.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{0: array<int, array<string, int>>|null, 1: array<int, array<string, int>>|null}
+     */
+    public static function boutiqueAnswers(array $data): array
+    {
+        $ints = fn (string $k) => isset($data[$k]) ? array_map(fn ($p) => array_map('intval', (array) $p), (array) $data[$k]) : null;
+
+        return [$ints('pieces'), $ints('lines')];
+    }
+
+    /**
+     * أهذا النقلُ هو التأكيدُ الأوّل؟ — خروجُ الطلب من «جديد» إلى العمل.
+     *
+     * «مؤكّد» أو «قيد التجهيز» مباشرةً (`OrderStatus::NEXT` يجيزها): كلاهما
+     * قبولٌ للطلب. والإلغاءُ من «جديد» ليس تأكيدًا.
+     *
+     * ═══ والأوّلُ وحده ═══
+     *
+     * «من أكّده؟» يُسأل عن قبول الطلب لا عن آخر من حرّكه: الطلبُ يعود من
+     * «قيد التجهيز» إلى «مؤكّد» ثمّ يمضي، ولا يُكتب فوق الأوّل. والسؤالُ
+     * على النسخة المقفلة — موظّفان يقبلانه في اللحظة نفسها يكتب أحدُهما.
+     */
+    public static function confirms(?string $from, string $to): bool
+    {
+        return $from === OrderStatus::PENDING && in_array($to, [OrderStatus::CONFIRMED, OrderStatus::PREPARING], true);
+    }
+
+    /** أعمدةُ التأكيد الأوّل — فارغةٌ لكلّ نقلٍ آخر */
+    private static function confirmation(Order $fresh, ?string $from, string $to): array
+    {
+        if (! self::confirms($from, $to) || $fresh->confirmed_at !== null) {
+            return [];
+        }
+
+        $user = auth()->user();
+
+        return [
+            'confirmed_at' => now(),
+            'confirmed_by' => $user?->id,
+            // والاسمُ لقطة: يبقى على الطلب ولو حُذف الحساب
+            'confirmed_by_name' => $user?->name !== null ? mb_substr((string) $user->name, 0, 120) : null,
+        ];
     }
 }

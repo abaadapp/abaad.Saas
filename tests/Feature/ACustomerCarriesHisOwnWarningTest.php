@@ -23,6 +23,7 @@ use App\Support\WhatsAppEvent;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
+use Tests\Support\ReadsTheTillsCustomers;
 use Tests\TestCase;
 
 /**
@@ -38,6 +39,7 @@ use Tests\TestCase;
  */
 class ACustomerCarriesHisOwnWarningTest extends TestCase
 {
+    use ReadsTheTillsCustomers;
     use RefreshDatabase;
 
     private Business $shop;
@@ -106,12 +108,12 @@ class ACustomerCarriesHisOwnWarningTest extends TestCase
         return $this->withCookie(PosTerminal::COOKIE, $device->id.'|'.$raw)->actingAs($as ?? $this->cashier);
     }
 
-    /** صفُّ الزبون كما يصل الصندوق */
-    private function tillRow(Customer $customer, ?User $as = null): array
+    /** صفُّ الزبون كما يصل الصندوق — من مزامنة زبائنه (`TillCustomers`) */
+    private function tillRow(Customer $customer, ?User $as = null): ?array
     {
-        $rows = $this->till($as)->get(route('pos.index'))->viewData('page')['props']['customers'];
+        $this->till($as);
 
-        return collect($rows)->firstWhere('id', $customer->id);
+        return $this->asTillReadsIt(collect($this->tillCustomers())->firstWhere('id', $customer->id));
     }
 
     /* ═════════════ الإعدادات ═════════════ */
@@ -364,7 +366,8 @@ class ACustomerCarriesHisOwnWarningTest extends TestCase
 
         $this->actingAs($this->owner)->get(route('admin.customers.show', $theirs->id))->assertNotFound();
 
-        $rows = $this->till($this->owner)->get(route('pos.index'))->viewData('page')['props']['customers'];
+        $this->till($this->owner);
+        $rows = $this->tillCustomers();
         $this->assertNull(collect($rows)->firstWhere('id', $theirs->id), 'زبونُ متجرٍ آخر وصل الصندوق');
         $this->assertStringNotContainsString('سرّهم', json_encode($rows, JSON_UNESCAPED_UNICODE));
 
@@ -419,7 +422,7 @@ class ACustomerCarriesHisOwnWarningTest extends TestCase
         $c = $this->customer(['birth_day' => 12, 'birth_month' => 3, 'alert_type' => 'block', 'alert_reason' => 'سرّ', 'notes' => 'ملاحظةٌ سرّيّة']);
         Customer::create(['business_id' => $this->shop->id, 'name' => 'بسنة', 'phone' => '99770002', 'language' => 'ar', 'birth_day' => 1, 'birth_month' => 1, 'birth_year' => 1990]);
 
-        $body = $this->actingAs($this->owner)->get(route('admin.customers.export.xlsx'))->assertOk()->streamedContent();
+        $body = $this->actingAs($this->owner)->get($this->exportRoute('admin.customers.export.xlsx'))->assertOk()->streamedContent();
         $path = tempnam(sys_get_temp_dir(), 'exp').'.xlsx';
         file_put_contents($path, $body);
         $rows = Sheet::rows($path);

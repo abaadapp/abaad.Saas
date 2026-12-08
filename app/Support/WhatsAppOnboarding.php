@@ -20,7 +20,15 @@ use Illuminate\Support\Facades\Log;
  *   ٢ · فحصِ الرمز: أصالحٌ هو؟ وأيّ صلاحياتٍ يحمل؟ ولأيّ حساباتٍ؟ ومتى ينتهي؟
  *   ٣ · تثبيتِ حساب الأعمال من **الرمز** لا من المتصفّح.
  *   ٤ · قراءةِ أرقام الحساب من ميتا، والتحقّقِ أنّ الرقم المختار منها.
- *   ٥ · الاشتراكِ في الإشعارات إن لم يكن مشتركًا.
+ *   ٥ · معرفةِ نوع الرقم: مستقلٌّ أكّدته ميتا، أو على تطبيق الأعمال والتعايشُ
+ *       مختار. ونوعٌ لم يُعرف يُردّ (`WhatsAppLinkCheck::numberType`).
+ *   ٦ · الاشتراكِ في الإشعارات إن قالت قراءةٌ ناجحةٌ إنّه غائب — ثمّ قراءةِ
+ *       `subscribed_apps` والتحقّقِ أنّ تطبيقَ أبعاد بعينه فيها
+ *       (`WhatsAppLinkCheck::subscribe`). وقراءةٌ فشلت توقف الربط بلا نداء.
+ *
+ * والرمزُ يُفحص بالباب نفسه الذي يمرّ به الربطُ اليدويّ (`WhatsAppLinkCheck`):
+ * مُصدرُه تطبيقُ أبعاد، وصلاحياتُه، وحسابُه. وما يُكتب في القاعدة يُكتب
+ * بعد ذلك كلِّه — فربطٌ يفشل لا يمسّ وصلةً قائمة.
  *
  * وما دون ذلك يُردّ برسالةٍ عربيّةٍ تقول ما العمل، ولا يُكتب «متّصل».
  *
@@ -35,22 +43,58 @@ use Illuminate\Support\Facades\Log;
  */
 class WhatsAppOnboarding
 {
+    /** رقمُ Cloud API مستقلّ — المسارُ الافتراضيّ */
+    public const CLOUD_API = 'cloud_api';
+
+    /** رقمٌ يبقى على تطبيق واتساب للأعمال في الهاتف — باختيارٍ صريح وحده */
+    public const COEXISTENCE = 'coexistence';
+
+    public const TYPES = [self::CLOUD_API, self::COEXISTENCE];
+
+    /** رقمٌ رُبط ولم يُسجَّل في Cloud API بعد — ينتظر رمزَ التحقّق بخطوتين */
+    public const NEEDS_REGISTRATION = 'needs_registration';
+
+    /**
+     * أمفتوحٌ مسارُ التعايش على هذا الخادم؟
+     *
+     * مطفأٌ ما لم يُشعَل: التعايشُ عند ميتا يحتاج حقولَ إشعاراتٍ في التطبيق
+     * (`smb_message_echoes` و`history` و`smb_app_state_sync` و`account_update`)
+     * ومزامنةً خلال أربعٍ وعشرين ساعة لا تُعاد — ولا شيءَ منها مبنيٌّ عندنا
+     * بعد. وربطُ رقمٍ بالتعايش بلاها يُضيّع تاريخَ محادثاته مرّةً واحدةً
+     * وإلى الأبد.
+     */
+    public static function coexistenceOpen(): bool
+    {
+        // ‏‏يُفتح من شاشة مدير المنصّة، وبلا قرارٍ منه ما في إعداد الخادم (`WhatsAppMerchantLink::coexistence`)
+        return WhatsAppMerchantLink::coexistence();
+    }
+
     /**
      * يربط رقمَ هذا المتجر بما أعادته ميتا.
      *
      * ومعرّفُ المتجر يصل من المتحكّم الذي قرأه من الجلسة — لا من الطلب.
-     * وما يصل من المتصفّح (`$wabaId`, `$phoneNumberId`) اقتراحٌ يُفحص، لا
-     * أمرٌ يُنفَّذ.
+     * وما يصل من المتصفّح (`$wabaId`, `$phoneNumberId`, `$type`) اقتراحٌ
+     * يُفحص، لا أمرٌ يُنفَّذ.
      *
-     * @return array{ok:bool, connection:?WhatsAppConnection, field:?string, message:?string, pending:bool}
+     * @return array{ok:bool, connection:?WhatsAppConnection, field:?string, message:?string, pending:bool, webhook:?string}
      */
     public static function connect(
         Business $business,
-        User $actor,
+        ?User $actor,
         string $code,
         ?string $wabaId = null,
         ?string $phoneNumberId = null,
+        string $type = self::CLOUD_API,
     ): array {
+        /*
+         * ‏‏ووصلةُ تطبيق التاجر لا يبدّلها إذنٌ من تطبيق أبعاد — من أيّ بابٍ جاء، وقبل أيّ نداءٍ إلى ميتا.
+         * ولا يُكتب عليها فشلٌ: لم يقع فيها شيء (`WhatsAppOwnApp::onOwnApp`).
+         */
+        if (WhatsAppOwnApp::holds(WhatsAppConnections::forBusiness($business->id))) {
+            return ['ok' => false, 'connection' => null, 'field' => 'code', 'pending' => false, 'webhook' => null,
+                'message' => __('متجرك مربوط بتطبيقك الخاص على Meta — لا يبدّله الربط عبر تطبيق أبعاد. إن أردت الانتقال فافصل التكامل أوّلًا.')];
+        }
+
         $exchange = WhatsAppEmbeddedSignup::exchange($code);
 
         if (! $exchange['ok']) {
@@ -59,51 +103,26 @@ class WhatsAppOnboarding
 
         $token = (string) $exchange['token'];
 
-        $inspect = WhatsAppEmbeddedSignup::inspect($token);
-
-        if (! $inspect['ok']) {
-            return self::fail($business, 'code', __('تعذّر التحقّق من التفويض — أعد المحاولة.'), $inspect);
-        }
-
-        $missing = array_diff(WhatsAppEmbeddedSignup::REQUIRED_SCOPES, $inspect['scopes']);
-
-        if ($missing !== []) {
-            return self::fail($business, 'code', __('التفويض ناقص — أعد الربط واقبل كلّ الأذونات المطلوبة.'), [
-                'code' => 'missing_scopes',
-                'message' => 'missing: '.implode(',', $missing),
-            ]);
-        }
-
         /*
-         * ═══ حسابُ الأعمال: ما مُنحناه، لا ما قيل لنا ═══
+         * ═══ الرمز: من تطبيق أبعاد، بصلاحياته، ولحسابٍ مُنحه ═══
          *
-         * `granular_scopes` تُسمّي الحسابات التي يملك هذا الرمزُ إدارتَها.
-         * فإن أرسل المتصفّح معرّفًا ليس فيها — خطأً أو عبثًا — رُدّ. وإن لم
-         * يرسل شيئًا وكان المُنح حسابًا واحدًا أُخذ. وإن كانت عدّةً ولم
-         * يُسمَّ واحدٌ منها لم يُخمَّن: الخطأُ هنا أن نربط حسابَ تاجرٍ بآخر.
+         * والكودُ بُدّل بسرّ تطبيقنا فرمزُه منّا — لكنّ الفحص لا يُفترض:
+         * `debug_token` يقولها. والبابُ نفسُه يحرس الربطَ اليدويّ
+         * (`WhatsAppLinkCheck::token`)، فلا يتباعد الطريقان.
          */
-        $granted = $inspect['waba_ids'];
+        $check = WhatsAppLinkCheck::token($token, $wabaId);
 
-        /*
-         * ولا يُستبدل ما أرسله المتصفّح بغيره.
-         *
-         * أوّلُ كتابةٍ لهذا السطر كانت تُسقط المرسَل وتأخذ «الوحيدَ الممنوح»
-         * حين لا يُطابق. وذاك يبتلع تناقضًا: المتصفّح رأى حسابًا والرمزُ مُنح
-         * لآخر. ولو وقع ذلك حقًّا — بخطأٍ عند ميتا أو بعبثٍ في الحمولة —
-         * لَرُبط التاجر بحسابٍ لم يره قطّ، ولَخرجت رسائلُه منه.
-         *
-         * فما أُرسل يُطابَق أو يُردّ. وما لم يُرسل شيءٌ يُؤخذ الوحيدُ الممنوح.
-         */
-        $waba = filled($wabaId)
-            ? (in_array((string) $wabaId, $granted, true) ? (string) $wabaId : null)
-            : (count($granted) === 1 ? $granted[0] : null);
+        if (! $check['ok']) {
+            $field = $check['problem'] === WhatsAppLinkCheck::WABA_NOT_GRANTED ? 'waba_id' : 'code';
+            $message = $check['problem'] === WhatsAppLinkCheck::UNVERIFIABLE
+                ? __('تعذّر التحقّق من التفويض — أعد المحاولة.')
+                : (string) $check['message'];
 
-        if ($waba === null) {
-            return self::fail($business, 'waba_id', __('لم نتعرّف على حساب واتساب للأعمال الذي مُنحنا إدارته — أعد الربط.'), [
-                'code' => 'waba_mismatch',
-                'message' => 'sent='.(string) $wabaId.' granted='.implode(',', $granted),
-            ]);
+            return self::fail($business, $field, $message, $check['meta'] + ['problem' => $check['problem']]);
         }
+
+        $waba = (string) $check['waba'];
+        $existing = WhatsAppConnections::forBusiness($business->id);
 
         $numbers = WhatsAppEmbeddedSignup::phoneNumbers($waba, $token);
 
@@ -121,7 +140,7 @@ class WhatsAppOnboarding
          * وانتظارُه انتظارُ ما لا يأتي.
          */
         if ($chosen === null && filled($phoneNumberId)) {
-            return self::fail($business, 'phone_number_id', __('الرقم الذي اخترته ليس ضمن حسابك عند ميتا — أعد الربط.'), [
+            return self::fail($business, 'phone_number_id', WhatsAppLinkCheck::say(WhatsAppLinkCheck::NUMBER_NOT_IN_WABA), [
                 'code' => 'number_mismatch',
                 'message' => 'sent='.(string) $phoneNumberId,
             ]);
@@ -132,45 +151,97 @@ class WhatsAppOnboarding
          *
          * في مسار تطبيق واتساب للأعمال تُعيد ميتا حسابَ الأعمال أوّلًا، وقد
          * لا يظهر الرقمُ في قائمته إلّا بعد دقائق. والتفويضُ في يدنا صحيحٌ
-         * كاملٌ — فضياعُه لأنّ قائمةً تأخّرت خسارةٌ بلا سبب، ويعود التاجر
-         * يربط من أوّله.
+         * كاملٌ — فضياعُه لأنّ قائمةً تأخّرت خسارةٌ بلا سبب.
+         *
+         * إلّا أن يكون للمتجر رقمٌ يُرسل اليوم: «بانتظار ميتا» فوقه يُطفئ
+         * رسائلَه ليصير لا شيء. فيبقى ما كان، ويُقال للتاجر لماذا.
          */
         if ($chosen === null) {
+            if ($existing?->isConnected()) {
+                return self::fail($business, 'phone_number_id', __('تمّ التفويض، ولم يُظهر حسابك رقمًا بعد — بقي ربطك الحاليّ كما هو. أعد الربط بعد دقائق.'), [
+                    'code' => 'no_number_yet', 'message' => 'kept existing connection',
+                ]);
+            }
+
+            $hook = WhatsAppLinkCheck::subscribe($waba, $token);
+
+            if ($refusal = WhatsAppLinkCheck::subscriptionRefusal($hook, $existing)) {
+                return self::fail($business, 'code', WhatsAppLinkCheck::say($refusal), $hook['meta'] + ['problem' => $refusal]);
+            }
+
             $connection = self::save($business, $actor, [
                 'waba_id' => $waba,
                 'meta_business_id' => WhatsAppEmbeddedSignup::ownerBusinessId($waba, $token),
                 'access_token' => $token,
-                'token_expires_at' => $inspect['expires_at'] ?? $exchange['expires_at'],
+                'token_expires_at' => $check['expires_at'] ?? $exchange['expires_at'],
                 'status' => WhatsAppConnection::PENDING,
                 'last_error_code' => null,
                 'last_error_message' => null,
                 'last_error_at' => null,
-            ]);
+            ] + WhatsAppLinkCheck::stamp($check['app_id'], $hook['state']));
 
-            self::subscribeOnce($waba, $token, $connection);
-
-            return ['ok' => true, 'connection' => $connection, 'field' => null, 'pending' => true,
+            return ['ok' => true, 'connection' => $connection, 'field' => null, 'pending' => true, 'webhook' => $hook['state'],
                 'message' => __('تمّ التفويض — وحسابك لم يُظهر رقمًا بعد. نتابع، وستكتمل خلال دقائق.')];
         }
 
         $numberId = (string) $chosen['id'];
 
-        /*
-         * ورقمٌ يملكه متجرٌ آخر لا يُنتزع منه.
-         *
-         * الفهرسُ الفريد يرفض على كلّ حال، لكنّه يرفض بخطأِ قاعدةِ بيانات.
-         * وهذا يقول للتاجر ما جرى بلغةٍ يفهمها — وهو الحارسُ نفسُه الذي
-         * يحرس الربط اليدويّ.
-         */
-        $existing = WhatsAppConnections::forBusiness($business->id);
-
-        $clash = WhatsAppConnection::where('phone_number_id', $numberId)
-            ->when($existing, fn ($q) => $q->where('id', '!=', $existing->id))->exists();
-
-        if ($clash) {
-            return self::fail($business, 'phone_number_id', __('هذا الرقم مربوطٌ بحسابٍ آخر.'), [
+        // ورقمٌ يملكه متجرٌ آخر لا يُنتزع منه — الحارسُ نفسُه في الربط اليدويّ
+        if (WhatsAppLinkCheck::taken($numberId, $existing?->id)) {
+            return self::fail($business, 'phone_number_id', WhatsAppLinkCheck::say(WhatsAppLinkCheck::NUMBER_TAKEN), [
                 'code' => 'number_taken', 'message' => 'phone_number_id already bound',
             ]);
+        }
+
+        /*
+         * ═══ والتعايشُ باختيارٍ صريحٍ وحده ═══
+         *
+         * ميتا منذ v4 تفتح مسارَ تطبيق الأعمال من تلقاء نفسها حين يُدخَل رقمٌ
+         * عليه. فلا يُقرأ من الاختيار وحده: يُسأل الرقمُ نفسُه. ورقمٌ على
+         * التطبيق والتاجرُ اختار «رقمًا مستقلًّا» — أو المسارُ مطفأٌ عندنا —
+         * لا يُربط ولا يُعلن. ورقمٌ لم تقل ميتا ما نوعُه لا يُربط أصلًا.
+         */
+        $kind = WhatsAppLinkCheck::numberType($chosen, $token, $type === self::COEXISTENCE && self::coexistenceOpen());
+
+        if ($kind['problem']) {
+            return self::fail($business, 'code', WhatsAppLinkCheck::say($kind['problem']), [
+                'code' => $kind['problem'], 'message' => 'type='.$type,
+            ]);
+        }
+
+        /*
+         * ═══ ورقمٌ جديدٌ على Cloud API يحتاج تسجيلًا ═══
+         *
+         * ميتا تقولها في الرقم نفسِه: `platform_type` = `NOT_APPLICABLE`.
+         * فيُحفظ الربطُ «بانتظار التفعيل» ولا يُرسل، ويكتب التاجرُ رمزَ
+         * التحقّق بخطوتين فيُسجَّل (`register`). ورقمٌ مسجَّلٌ أصلًا — رقمُ
+         * تاجرٍ يعمل على تطبيقه الخاصّ — لا يُسجَّل ثانيةً: لا شيء يمسّ ما
+         * يعمل عنده. ورقمُ التعايش لا يُسجَّل أبدًا (انظر رأس الملفّ).
+         *
+         * ولا يحلّ رقمٌ لم يُفعَّل محلَّ رقمٍ يُرسل اليوم — كما في «لا رقمَ بعد».
+         */
+        $unregistered = $kind['on_app'] === false
+            && ($chosen['platform_type'] ?? null) === WhatsAppEmbeddedSignup::PLATFORM_NOT_APPLICABLE;
+
+        if ($unregistered && $existing?->isConnected() && $existing->phone_number_id !== $numberId) {
+            return self::fail($business, 'phone_number_id', __('الرقم الجديد لم يُفعَّل في واتساب للأعمال بعد — بقي ربطك الحاليّ كما هو. افصله ثمّ أعد الربط لتفعيل الرقم الجديد.'), [
+                'code' => self::NEEDS_REGISTRATION, 'message' => 'kept existing connection',
+            ]);
+        }
+
+        if ($why = self::wouldSilence($business, $existing, $waba, $numberId)) {
+            return self::fail($business, 'phone_number_id', $why, ['code' => WhatsAppBillingLock::UNPROVEN, 'message' => 'kept existing connection']);
+        }
+
+        $hook = WhatsAppLinkCheck::subscribe($waba, $token);
+
+        /*
+         * ولا يُحفظ ربطٌ على اشتراكٍ لم يُقرأ، ولا يحلّ ربطٌ لم يثبت اشتراكُه
+         * محلَّ ربطٍ يُرسل اليوم: لو حُفظ لَصار رقمُ المتجر يُرسل ولا يستقبل،
+         * ولَضاع رمزُه القديم.
+         */
+        if ($refusal = WhatsAppLinkCheck::subscriptionRefusal($hook, $existing)) {
+            return self::fail($business, 'code', WhatsAppLinkCheck::say($refusal), $hook['meta'] + ['problem' => $refusal]);
         }
 
         $connection = self::save($business, $actor, [
@@ -178,25 +249,126 @@ class WhatsAppOnboarding
             'meta_business_id' => WhatsAppEmbeddedSignup::ownerBusinessId($waba, $token),
             'phone_number_id' => $numberId,
             'display_phone_number' => $chosen['display_phone_number'] ?? null,
-            'coexistence' => ($chosen['platform_type'] ?? null) === WhatsAppEmbeddedSignup::PLATFORM_SMB_APP,
+            'coexistence' => $kind['on_app'] === true,
             'access_token' => $token,
-            'token_expires_at' => $inspect['expires_at'] ?? $exchange['expires_at'],
+            'token_expires_at' => $check['expires_at'] ?? $exchange['expires_at'],
+            'status' => $unregistered ? WhatsAppConnection::PENDING : WhatsAppConnection::ACTIVE,
+            'last_error_code' => $unregistered ? self::NEEDS_REGISTRATION : null,
+            'last_error_message' => null,
+            'last_error_at' => null,
+        ] + WhatsAppLinkCheck::stamp($check['app_id'], $hook['state'], WhatsAppLinkCheck::routing($numberId, $token)['state'])
+          + ($existing && $existing->phone_number_id !== $numberId ? WhatsAppLinkHealth::UNHEARD : []));
+
+        if ($hook['state'] !== WhatsAppLinkCheck::SUBSCRIBED) {
+            self::log('subscribe_unproven', $business->id, $hook['meta'] + ['code' => $hook['state']]);
+        }
+
+        // قوالب المحلّ تُهيَّأ بأسمائها الافتراضية — كما في الربط اليدويّ
+        WhatsAppTemplates::seedBusinessDefaults($business->id);
+
+        // ‏‏ومتجرُه صريح: من ربط من رابطٍ لا حسابَ له في أبعاد، وسطرُه يبقى في سجلّ المتجر
+        Activity::log('settings', 'واتساب — ربط رقم المتجر بالتسجيل المدمج ('
+            .($chosen['display_phone_number'] ?? $numberId).')', ['business_id' => $business->id]);
+
+        /*
+         * ‏‏ورقمٌ بقي في تطبيق واتساب للأعمال: تُطلب جهاتُه ومحادثاتُه السابقة الآن — Meta تقبلها
+         * مرّةً واحدة خلال ٢٤ ساعة من الربط (`WhatsAppCoexistence::start`).
+         */
+        WhatsAppCoexistence::start($connection);
+
+        if ($unregistered) {
+            return ['ok' => true, 'connection' => $connection, 'field' => null, 'pending' => true, 'webhook' => $hook['state'],
+                'message' => __('تمّ التفويض — بقيت خطوةٌ واحدة: فعّل رقمك برمز التحقّق بخطوتين (ستّة أرقام) أدناه.')];
+        }
+
+        // ‏‏ويُفتح صفُّ جهة رسومه، ولا يُرسل قبل أن تثبت (`WhatsAppBillingLock`)
+        WhatsAppBillingLock::linked($connection);
+
+        // ‏‏ورقمٌ اكتمل ربطُه يصير رقمَ إرسال متجره حين تثبت جاهزيّتُه — بلا يدِ أحد (`WhatsAppSender`)
+        WhatsAppSender::linked($connection, $actor === null ? WhatsAppSender::VIA_CLIENT_LINK : WhatsAppSender::VIA_EMBEDDED, $actor);
+
+        return ['ok' => true, 'connection' => $connection, 'field' => null, 'pending' => false, 'webhook' => $hook['state'],
+            'message' => self::withSender($business, self::linkedMessage($hook['state']))];
+    }
+
+    /**
+     * ‏‏أيُسكت هذا الربطُ رقمًا يُرسل اليوم؟ — لا يحلّ حسابٌ لم تثبت جهةُ رسومه محلَّ رقمٍ يعمل.
+     *
+     * فيبقى ما كان ويُقال لماذا. ومن عاد إلى حسابه ورقمه قبل القفل، أو ثبت حسابُه، يمضي.
+     */
+    public static function wouldSilence(Business $business, ?WhatsAppConnection $existing, string $waba, string $phone): ?string
+    {
+        return $existing?->isUsable()
+            && ! WhatsAppBillingLock::staysExempt($existing, $waba, $phone)
+            && ! WhatsAppBillingLock::accountMaySend((int) $business->id, $waba, $phone)
+            ? __('لم تثبت جهة رسوم هذا الحساب بعد — بقي ربطك الحاليّ كما هو لئلا تتوقف رسائلك. راجع أبعاد لإثباتها، أو افصل رقمك الحالي أولًا.')
+            : null;
+    }
+
+    /** أينتظر رقمُ هذه الوصلة تسجيلَه في Cloud API؟ */
+    public static function awaitsRegistration(?WhatsAppConnection $connection): bool
+    {
+        return $connection !== null
+            && $connection->status === WhatsAppConnection::PENDING
+            && $connection->last_error_code === self::NEEDS_REGISTRATION
+            && filled($connection->phone_number_id)
+            && filled($connection->access_token);
+    }
+
+    /**
+     * يُسجّل رقمَ المتجر في Cloud API برمزٍ يكتبه صاحبُه — ثمّ يُرسل منه.
+     *
+     * لا يُنادى إلّا لوصلةٍ قال الربطُ إنّ رقمها ينتظر (`awaitsRegistration`):
+     * فلا يُسجَّل رقمٌ يعمل، ولا رقمُ متجرٍ آخر — الوصلةُ وصلةُ متجر الجلسة.
+     *
+     * @return array{ok:bool, message:string}
+     */
+    public static function register(Business $business, string $pin): array
+    {
+        $connection = WhatsAppConnections::forBusiness($business->id);
+
+        if (! self::awaitsRegistration($connection)) {
+            return ['ok' => false, 'message' => __('لا رقمَ ينتظر التفعيل — أعد الربط من زرّ «ربط واتساب API».')];
+        }
+
+        $done = WhatsAppEmbeddedSignup::register((string) $connection->phone_number_id, (string) $connection->access_token, $pin);
+
+        if (! $done['ok']) {
+            self::log('register_failed', $business->id, ['code' => $done['code'], 'message' => $done['message']]);
+
+            return ['ok' => false, 'message' => $done['code'] === WhatsAppEmbeddedSignup::PIN_MISMATCH
+                ? __('الرمز لا يطابق رمز التحقّق بخطوتين المضبوط لرقمك — اكتب رمزه الحاليّ.')
+                : __('لم تقبل ميتا تفعيل الرقم — لم يتغيّر شيء. أعد المحاولة بعد قليل.')];
+        }
+
+        $connection->update([
             'status' => WhatsAppConnection::ACTIVE,
             'last_error_code' => null,
             'last_error_message' => null,
             'last_error_at' => null,
         ]);
 
-        self::subscribeOnce($waba, $token, $connection);
+        Activity::log('settings', 'واتساب — تفعيل رقم المتجر في Cloud API ('
+            .($connection->display_phone_number ?? $connection->phone_number_id).')', ['business_id' => $business->id]);
 
-        // قوالب المحلّ تُهيَّأ بأسمائها الافتراضية — كما في الربط اليدويّ
-        WhatsAppTemplates::seedBusinessDefaults($business->id);
+        WhatsAppBillingLock::linked($connection->refresh());
+        WhatsAppSender::linked($connection, WhatsAppSender::VIA_REGISTERED, auth()->user());
 
-        Activity::log('settings', 'واتساب — ربط رقم المتجر بالتسجيل المدمج ('
-            .($chosen['display_phone_number'] ?? $numberId).')');
+        return ['ok' => true, 'message' => self::withSender($business, self::linkedMessage((string) $connection->webhook_state))];
+    }
 
-        return ['ok' => true, 'connection' => $connection, 'field' => null, 'pending' => false,
-            'message' => __('تمّ ربط رقمك بنجاح.')];
+    /** ‏‏ومن بقيت رسائلُه من رقم أبعاد حتى يجهز رقمُه يُقال له */
+    public static function withSender(Business $business, string $message): string
+    {
+        return trim($message.' '.WhatsAppSender::said($business));
+    }
+
+    /** ما يُقال بعد ربطٍ قُبل — والاستقبالُ لا يُدّعى قبل أن يثبت */
+    public static function linkedMessage(string $webhook): string
+    {
+        return $webhook === WhatsAppLinkCheck::SUBSCRIBED
+            ? __('تمّ ربط رقمك بنجاح، وتطبيق أبعاد مشترك في إشعاراته. يثبت استقبال الرسائل بأوّل رسالةٍ تصل.')
+            : __('رُبط رقمك للإرسال، لكنّ اشتراك أبعاد في إشعاراته لم يثبت — رسائل زبائنك لن تصل بعد. اضغط «فحص الربط» أو أعد الربط.');
     }
 
     /**
@@ -230,32 +402,6 @@ class WhatsAppOnboarding
     }
 
     /**
-     * الاشتراك في إشعارات الحساب — مرّةً، ولا يُكسر قائمٌ.
-     *
-     * وفشلُه لا يُفشل الربط: التاجرُ يستطيع أن يُرسل بلا إشعارات، وما ينقصه
-     * حالاتُ التسليم. فيُقيَّد السببُ على الوصلة ويُعرض، ولا تُهدم وصلةٌ
-     * صحيحةٌ من أجله.
-     */
-    private static function subscribeOnce(string $waba, string $token, WhatsAppConnection $connection): void
-    {
-        if (WhatsAppEmbeddedSignup::subscribed($waba, $token) === true) {
-            return;
-        }
-
-        $result = WhatsAppEmbeddedSignup::subscribe($waba, $token);
-
-        if (! $result['ok']) {
-            $connection->forceFill([
-                'last_error_code' => (string) $result['code'],
-                'last_error_message' => mb_substr((string) $result['message'], 0, 500),
-                'last_error_at' => now(),
-            ])->save();
-
-            self::log('subscribe_failed', $connection->business_id, $result);
-        }
-    }
-
-    /**
      * كتابةُ الوصلة — تحديثًا لصفّ المتجر أو إنشاءً له.
      *
      * والرمزُ يمرّ بـ`encrypted` cast قبل أن يمسّ القاعدة (انظر
@@ -263,19 +409,23 @@ class WhatsAppOnboarding
      *
      * @param  array<string, mixed>  $attributes
      */
-    private static function save(Business $business, User $actor, array $attributes): WhatsAppConnection
+    private static function save(Business $business, ?User $actor, array $attributes): WhatsAppConnection
     {
         $existing = WhatsAppConnections::forBusiness($business->id);
 
+        // ‏‏ومن فصل تطبيقه يُنزع من صفّه ما يخصّ تطبيقه (`leave`) — فلا تصير الوصلةُ نصفين
         $attributes = array_merge([
             'owner_type' => WhatsAppMode::OWNER_BUSINESS,
             'business_id' => $business->id,
             'provider' => 'meta_cloud',
             'purpose' => WhatsAppMode::PURPOSE_NOTIFICATIONS,
             'connected_at' => now(),
-            'connected_by_user_id' => $actor->id,
+            // ‏‏وبلا مستخدمٍ: رُبط من رابطٍ أرسله فريقُ أبعاد (`WhatsAppClientLinks`)
+            'connected_by_user_id' => $actor?->id,
             'disconnected_at' => null,
-        ], $attributes);
+            // ‏‏وكلُّ ربطٍ مقفلٌ حتى تثبت جهةُ رسومه — إلّا ما كان قبل القفل وعاد إلى حسابه ورقمه
+            'billing_exempt' => WhatsAppBillingLock::staysExempt($existing, (string) ($attributes['waba_id'] ?? ''), (string) ($attributes['phone_number_id'] ?? '')),
+        ], WhatsAppOwnApp::leave($existing), $attributes);
 
         return $existing ? tap($existing)->update($attributes) : WhatsAppConnection::create($attributes);
     }

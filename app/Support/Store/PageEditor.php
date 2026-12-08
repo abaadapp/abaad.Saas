@@ -54,6 +54,39 @@ final class PageEditor
     public const UPSELLS = 'upsells';
 
     /**
+     * ومجموعاتُ المتجر — رفوفٌ يختار أصنافَها بيده، غيرُ الفئات. لكلّ من يلبس
+     * الواجهة، وفارغةٌ حتّى يكتبها. ليست قسمًا في الرئيسية: تُفتح من صفّ
+     * خيارات المتجر ومن الشريط المصوّر. انظر `StoreCollections`.
+     */
+    public const COLLECTIONS = 'collections';
+
+    /**
+     * وشريطُها المصوّر — بطاقاتٌ بصورها فوق قائمة الصفحات، أوّلُ ما يُرى في
+     * الصفحة. مطفأٌ حتّى يُشغَّل وينشر. انظر `StoreVisualBar`.
+     */
+    public const VISUAL_BAR = 'vbar';
+
+    /**
+     * والقائمةُ الرئيسيّة وصفحاتُها — الصفحاتُ الأربعُ بترتيب صاحبها، وبينها
+     * أقسامُه: عنوانٌ لا يُضغط، أو صفحةٌ يكتبها هنا (كتابة، صور، منتجات…)،
+     * أو رابط. والصفحةُ تُنشأ مع اسمها في القائمة ويُكتب محتواها في مكانه —
+     * لا صفٌّ ثانٍ يُبحث فيه عنها. انظر `StoreNav::menu` و`StoreCustomPages`.
+     */
+    public const MENU = 'menu';
+
+    /**
+     * وعرضُ الصور — صورُ المنتجات والفئات كاملةً أو تملأ إطارها. وسائرُ الصور
+     * يُختار عرضُها إلى جانبها في صفّها. انظر `StoreMedia::fit`.
+     */
+    public const IMAGES = 'images';
+
+    /** بابٌ من أبواب المحرّر الأولى — يُرى أوّلَ ما يُفتح */
+    public const MAIN = 'main';
+
+    /** وما يُضبط مرّةً ثمّ يُترك — مطويٌّ تحت «إعدادات متقدّمة» */
+    public const ADVANCED = 'advanced';
+
+    /**
      * مقابضُ الصفحة البسيطة — لا تُحرّك واجهةً خاصّة فلا تُعرض لصاحبها.
      *
      * `store_theme` لونُ `store.show.blade`، و`store_show_prices` مفتاحُها
@@ -79,15 +112,38 @@ final class PageEditor
      *
      * و`align` ثلاثةُ أزرارٍ مغلقة (`StoreHeader::ALIGNS`)، و`shortcuts`
      * تختار فئاتٍ من متجره وترتّبها — معرّفاتٍ لا روابط. و`products` تختار
-     * أصنافًا من المعروض وترتّبها إلى `max`.
+     * أصنافًا من المعروض وترتّبها إلى `max`. و`collections` قائمةُ مجموعاتٍ
+     * نصًّا بصيغة JSON — حتّى `max` مجموعة، في كلٍّ حتّى `max_products` صنفًا.
+     * و`visualbar` بطاقاتُ الشريط المصوّر نصًّا بصيغة JSON — حتّى `max` بطاقة.
+     * و`menu` القائمةُ الرئيسيّة نصَّ JSON — حتّى `max` عنصرًا بين صفحاتها الأربع،
+     * ويكتب معها الصفحاتِ المخصّصة (`owns`): حتّى `max_pages` صفحة، في كلٍّ
+     * `max_blocks` وحدة. و`pages` تلك الصفحاتُ نصَّ JSON — لا مقبضَ لها وحدها.
+     * و`footer` أعمدةُ التذييل وسطرُه نصَّ JSON، ويكتب معها ما في `owns`.
+     * و`owns` مفاتيحُ يرسمها الحقلُ نفسُه في مواضعها منه — فلا تُرسم ثانيةً.
+     * و`shoprow` ترتيبُ أزرار صفّ المتجر كلِّها رموزًا. و`catalogfit` طريقةُ عرض
+     * صور المنتجات والفئات. و`fit` على حقل `image` مفتاحُ طريقة عرض صورته.
      *
      * والنصُّ الذي يكتبه صاحبُ المحلّ لزبونه حقلان: عربيٌّ وإنجليزيّ (`_en`)،
      * لا يقع أحدُهما على الآخر. ونصوصُ القالب نفسِه (الأزرارُ وأسماءُ الأقسام)
      * ليست هنا — هي في `RibbonTexts`.
      *
-     * @var array<string, list<array{key: string, kind: string, label: string, hint?: string, dir?: string, gate?: string, max?: int}>>
+     * @var array<string, list<array{key: string, kind: string, label: string, hint?: string, dir?: string, gate?: string, max?: int, max_products?: int, max_pages?: int, max_blocks?: int, owns?: list<string>, fit?: string, ratio?: string}>>
      */
     public const FIELDS = [
+        self::VISUAL_BAR => [
+            ['key' => StoreVisualBar::KEY, 'kind' => 'visualbar', 'label' => 'بطاقات الشريط', 'hint' => 'كلُّ بطاقةٍ صورةٌ واسمٌ لكلّ لغة وتفتح مجموعةً أو فئةً أو منتجًا أو صفحة — شغّله وانشر ليظهر', 'max' => StoreVisualBar::MAX_CARDS],
+        ],
+        self::COLLECTIONS => [
+            ['key' => StoreCollections::KEY, 'kind' => 'collections', 'label' => 'المجموعات', 'hint' => 'رفوفٌ تختار منتجاتها من أيّ فئة — ويبقى كلُّ منتجٍ في فئته. انشر لتظهر لزبائنك', 'max' => StoreCollections::MAX, 'max_products' => StoreCollections::MAX_PRODUCTS],
+            ['key' => StoreHeader::ROW, 'kind' => 'shoprow', 'label' => 'ترتيب شريط المتجر', 'hint' => 'رتّب «كل المنتجات» و«الأكثر مبيعًا» ومجموعاتك وفئاتك كما تريدها في الشريط — و«كل المنتجات» يبقى دائمًا'],
+        ],
+        self::MENU => [
+            ['key' => StoreNav::MENU, 'kind' => 'menu', 'label' => 'عناصر القائمة', 'hint' => 'أضف قسمًا أو صفحة ورتّبها بين الرئيسية والمتجر ومن نحن وتواصل معنا — بلا رابطٍ تكتبه', 'max' => StoreNav::MAX_LINKS, 'max_pages' => StoreCustomPages::MAX, 'max_blocks' => StoreCustomPages::MAX_BLOCKS, 'owns' => [StoreCustomPages::KEY]],
+            ['key' => StoreCustomPages::KEY, 'kind' => 'pages', 'label' => 'الصفحات', 'hint' => 'تُكتب في القائمة نفسِها — كلُّ صفحةٍ مع اسمها'],
+        ],
+        self::IMAGES => [
+            ['key' => 'store_catalog_fit', 'kind' => 'catalogfit', 'label' => 'صور المنتجات والفئات', 'hint' => 'في بطاقات المتجر وصفحة المنتج والسلّة — «كاملة» تُري الصورةَ كلَّها بلا قصّ، و«ملء الإطار» تقصّ أطرافها لتملأ البطاقة'],
+        ],
         self::HEAD => [
             ['key' => 'store_announcement_ar', 'kind' => 'text', 'label' => 'نص الشريط بالعربية', 'hint' => 'أعلى كلّ صفحةٍ عربيّة — واتركه فارغًا فلا شريط'],
             ['key' => 'store_announcement_en', 'kind' => 'text', 'label' => 'Announcement text in English', 'hint' => 'أعلى كلّ صفحةٍ إنجليزيّة — ولا يُترجَم النصُّ العربيّ إليها', 'dir' => 'ltr'],
@@ -99,7 +155,7 @@ final class PageEditor
             ['key' => 'store_hero_title_en', 'kind' => 'text', 'label' => 'Hero title — English', 'hint' => 'للصفحة الإنجليزيّة — ولا يُترجَم العنوانُ العربيّ إليها', 'dir' => 'ltr'],
             ['key' => 'store_hero_sub', 'kind' => 'textarea', 'label' => 'وصف الواجهة — العربية', 'hint' => 'تحت العنوان — واتركه فارغًا فيبقى الوصفُ الأصليّ'],
             ['key' => 'store_hero_sub_en', 'kind' => 'textarea', 'label' => 'Hero description — English', 'hint' => 'للصفحة الإنجليزيّة — واتركه فارغًا فيبقى الوصفُ الإنجليزيّ الأصليّ', 'dir' => 'ltr'],
-            ['key' => 'store_hero_image', 'kind' => 'image', 'label' => 'صورة الواجهة', 'hint' => 'إلى جانب العنوان — وبلا اختيارك تُؤخذ من أوّل صنفٍ مبيعًا'],
+            ['key' => 'store_hero_image', 'kind' => 'image', 'label' => 'صورة الواجهة', 'hint' => 'إلى جانب العنوان — وبلا اختيارك تُؤخذ من أوّل صنفٍ مبيعًا', 'fit' => 'store_hero_image_fit', 'ratio' => '5/4'],
         ],
         'cats' => [],
         'best' => [
@@ -107,7 +163,7 @@ final class PageEditor
         ],
         'new' => [],
         'banner' => [
-            ['key' => 'store_banner_image', 'kind' => 'image', 'label' => 'صورة الشريط', 'hint' => 'الشريطُ يَعِد بباقةٍ وكرتِ هدية — وبلا صورةٍ يبقى إلى جانب وعده مستطيلٌ مخطَّط'],
+            ['key' => 'store_banner_image', 'kind' => 'image', 'label' => 'صورة الشريط', 'hint' => 'الشريطُ يَعِد بباقةٍ وكرتِ هدية — وبلا صورةٍ يبقى إلى جانب وعده مستطيلٌ مخطَّط', 'fit' => 'store_banner_image_fit', 'ratio' => '4/3'],
         ],
         'block' => [
             ['key' => 'store_block_on', 'kind' => 'toggle', 'label' => 'اكتب قسمك', 'hint' => 'لِما لا تقوله بضاعتك: اشتراكٌ شهريّ، تنسيقُ أعراس، توصيلٌ إلى ولايتك'],
@@ -115,7 +171,7 @@ final class PageEditor
             ['key' => 'store_block_title_en', 'kind' => 'text', 'label' => 'Title — English', 'hint' => 'للصفحة الإنجليزيّة — وبلا عنوانٍ ونصٍّ إنجليزيَّين لا يظهر القسمُ فيها', 'dir' => 'ltr', 'gate' => 'store_block_on'],
             ['key' => 'store_block_text', 'kind' => 'textarea', 'label' => 'النصّ — العربية', 'hint' => 'أسطرُك تبقى أسطرًا كما تكتبها', 'gate' => 'store_block_on'],
             ['key' => 'store_block_text_en', 'kind' => 'textarea', 'label' => 'Text — English', 'dir' => 'ltr', 'gate' => 'store_block_on'],
-            ['key' => 'store_block_image', 'kind' => 'image', 'label' => 'صورة القسم', 'hint' => 'اختيارية — واحدةٌ للّغتين', 'gate' => 'store_block_on'],
+            ['key' => 'store_block_image', 'kind' => 'image', 'label' => 'صورة القسم', 'hint' => 'اختيارية — واحدةٌ للّغتين', 'gate' => 'store_block_on', 'fit' => 'store_block_image_fit', 'ratio' => '4/3'],
             ['key' => 'store_block_cta', 'kind' => 'text', 'label' => 'نصّ الزرّ — العربية', 'hint' => 'اتركه فارغًا فلا زرّ', 'gate' => 'store_block_on'],
             ['key' => 'store_block_cta_en', 'kind' => 'text', 'label' => 'Button text — English', 'hint' => 'اتركه فارغًا فلا زرّ في الصفحة الإنجليزيّة', 'dir' => 'ltr', 'gate' => 'store_block_on'],
             ['key' => 'store_block_href', 'kind' => 'text', 'label' => 'وجهة الزرّ', 'hint' => 'رابطٌ كامل أو /shop — واحدةٌ للّغتين', 'dir' => 'ltr', 'gate' => 'store_block_on'],
@@ -134,6 +190,7 @@ final class PageEditor
             ['key' => RibbonUpsells::KEY, 'kind' => 'products', 'label' => 'أضف مع طلبك', 'hint' => 'أصنافٌ تُقترح في صفحة كلّ منتج قبل زرّ السلّة — وبلا اختيارٍ تبقى من قسم الإضافات كما كانت', 'max' => 6],
         ],
         self::FOOT => [
+            ['key' => StoreFooter::KEY, 'kind' => 'footer', 'label' => 'أعمدة التذييل', 'hint' => 'رتّب الأعمدة وسمّها واختر ما يظهر فيها — والشعارُ يبقى أوّلَها', 'max' => StoreFooter::MAX_TEXT, 'owns' => ['store_tagline', 'store_tagline_en', 'store_whatsapp', 'store_instagram', 'store_hours', 'store_hours_en']],
             ['key' => 'store_tagline', 'kind' => 'text', 'label' => 'سطر التذييل', 'hint' => 'أسفل كلّ صفحة — واتركه فارغًا فلا يُكتب سطر'],
             ['key' => 'store_tagline_en', 'kind' => 'text', 'label' => 'سطر التذييل (English)', 'hint' => 'للصفحة الإنجليزيّة — واتركه فارغًا فلا يُكتب فيها سطر', 'dir' => 'ltr'],
             ['key' => 'store_whatsapp', 'kind' => 'text', 'label' => 'واتساب', 'hint' => 'زرٌّ في التذييل يفتح محادثةً — ورقمُ متجرك إن تركته فارغًا', 'dir' => 'ltr'],
@@ -154,6 +211,10 @@ final class PageEditor
      */
     public const ROWS = [
         self::HEAD => ['label' => 'رأس المتجر', 'hint' => 'شريطُ إعلانٍ أعلى كلّ صفحة، واختصاراتُ الفئات في صفحة المتجر', 'fixed' => true, 'source' => null],
+        self::VISUAL_BAR => ['label' => 'الشريط المصوّر', 'hint' => 'بطاقاتٌ بصورها فوق قائمة الصفحات — مطفأٌ حتى تشغّله', 'fixed' => true, 'source' => null],
+        self::COLLECTIONS => ['label' => 'مجموعات المتجر', 'hint' => 'هدايا التخرّج، عروضٌ خاصّة… رفوفٌ تختار منتجاتها بيدك وتظهر بجانب «كل المنتجات»', 'fixed' => true, 'source' => null],
+        self::MENU => ['label' => 'القائمة الرئيسية والصفحات', 'hint' => 'الرئيسية | المتجر | المناسبات | من نحن — أضف أقسامك وصفحاتك ورتّبها', 'fixed' => true, 'source' => null],
+        self::IMAGES => ['label' => 'عرض الصور', 'hint' => 'صور المنتجات والفئات كاملةً بلا قصّ، أو تملأ إطارها', 'fixed' => true, 'source' => null],
         self::HERO => ['label' => 'الواجهة', 'hint' => 'أعلى الصفحة — عنوانٌ وصورةٌ وزرُّ تسوّق', 'fixed' => true, 'source' => null],
         'cats' => ['label' => 'تسوّق حسب الفئة', 'hint' => 'فئاتُك التي فيها بضاعةٌ معروضة، كلٌّ ببطاقتها', 'fixed' => false, 'source' => ['الأصناف والفئات', 'admin.products.index']],
         'best' => ['label' => 'الأكثر مبيعًا', 'hint' => 'أربعةُ أصنافٍ تتصدّر — محسوبةً من بيعك أو مختارةً بيدك', 'fixed' => false, 'source' => null],
@@ -164,7 +225,7 @@ final class PageEditor
         'about' => ['label' => 'عنّا', 'hint' => 'نبذتُك إلى جانب شعارك', 'fixed' => false, 'source' => null],
         'reviews' => ['label' => 'آراء الزبائن', 'hint' => 'ما نشرتَه من آراءٍ وصلتك', 'fixed' => false, 'source' => ['آراء الزبائن', 'admin.marketing.reviews']],
         self::UPSELLS => ['label' => 'أضف مع طلبك', 'hint' => 'في صفحة المنتج — أصنافٌ تختارها بيدك بدل قسم الإضافات', 'fixed' => true, 'source' => null],
-        self::FOOT => ['label' => 'التذييل', 'hint' => 'أسفل كلّ صفحة — لا الرئيسية وحدها', 'fixed' => true, 'source' => ['هاتفك وبريدك وعنوانك', 'admin.settings.index']],
+        self::FOOT => ['label' => 'التذييل', 'hint' => 'أسفل كلّ صفحة — أعمدتُه وعناوينُها وسطرُه الأخير', 'fixed' => true, 'source' => ['هاتفك وبريدك وعنوانك', 'admin.settings.index']],
     ];
 
     /**
@@ -192,7 +253,7 @@ final class PageEditor
      *
      * @param  list<array<string, mixed>>|null  $fields  حقولُه إن خالفت `FIELDS` (حدٌّ يُقرأ من القائمة)
      */
-    private static function row(string $key, bool $on, ?string $silent, ?array $fields = null): array
+    private static function row(string $key, bool $on, ?string $silent, ?array $fields = null, string $group = self::ADVANCED): array
     {
         $spec = self::ROWS[$key];
 
@@ -201,6 +262,7 @@ final class PageEditor
             'label' => $spec['label'],
             'hint' => $spec['hint'],
             'fixed' => $spec['fixed'],
+            'group' => $group,
             'on' => $on,
             'silent' => $silent,
             'source' => $spec['source'] === null
@@ -230,6 +292,11 @@ final class PageEditor
         foreach (self::FIELDS as $fields) {
             foreach ($fields as $field) {
                 $keys[] = $field['key'];
+
+                // وطريقةُ عرض الصورة تُكتب إلى جانبها في المحرّر — لا في بطاقة الإعدادات
+                if (isset($field['fit'])) {
+                    $keys[] = $field['fit'];
+                }
             }
         }
 
@@ -250,8 +317,8 @@ final class PageEditor
      */
     public static function rows(int $businessId): array
     {
-        $site = MarketingSettings::group($businessId, 'website');
-        $order = StorePage::order($businessId);
+        // والصفوفُ كما يحرّرها — المسوّدةُ إن كانت، كالقيم (`values`) والترتيب
+        $site = array_merge(MarketingSettings::group($businessId, 'website'), StoreContent::draft($businessId));
 
         /*
          * و«ما يُعرض» هنا هو تعريفُ الواجهة نفسِه: فعّالٌ ومعروض (انظر
@@ -292,20 +359,40 @@ final class PageEditor
             RibbonPicks::SECTION => $picksShown ? null : self::SILENT[RibbonPicks::SECTION],
         ];
 
-        $sections = $picksOn ? StorePage::SECTIONS : StorePage::DEFAULT_ORDER;
+        /*
+         * ═══ أربعةُ أبوابٍ أوّلًا، وما سواها تحت «إعدادات متقدّمة» ═══
+         *
+         * الواجهةُ، ومجموعاتُ المتجر، والقائمةُ وصفحاتُها، والتذييل — ما يبني
+         * به صاحبُ المتجر متجرَه. وما يُضبط مرّةً ثمّ يُترك (رأسُ المتجر،
+         * وأقسامُ الرئيسية بترتيبها، وعرضُ الصور، و«أضف مع طلبك») تحت
+         * «إعدادات متقدّمة» — لا يُحذف ولا يتبدّل، يُطوى.
+         *
+         * والشريطُ المصوّر بين الأبواب الأولى ما دام مشغَّلًا في مسوّدته — فوقها
+         * كما هو فوق الترويسة. فإن أطفأه وحفظ نزل تحت «إعدادات متقدّمة»
+         * ببطاقاته وصوره كما حُفظت: لا يُحذف منها شيء، ولا يُطفأ لتاجرٍ غيره.
+         */
+        $barOn = StoreVisualBar::switchedOn((string) (StoreContent::draft($businessId)[StoreVisualBar::KEY] ?? ''));
 
-        // والرأسُ فوق الواجهة: هو أوّلُ ما يُرى في كلّ صفحة
-        $rows = [self::row(self::HEAD, true, null), self::row(self::HERO, true, null)];
+        $rows = [
+            ...($barOn ? [self::row(self::VISUAL_BAR, true, null, null, self::MAIN)] : []),
+            self::row(self::HERO, true, null, null, self::MAIN),
+            self::row(self::COLLECTIONS, true, null, null, self::MAIN),
+            self::row(self::MENU, true, null, null, self::MAIN),
+            self::row(self::FOOT, true, null, null, self::MAIN),
+            self::row(self::HEAD, true, null),
+        ];
 
-        // المختارُ بترتيبه، ثمّ المطفأُ بترتيبه الأصليّ — كما في `StorePage::SECTIONS`
-        foreach (array_merge($order, array_values(array_diff($sections, $order))) as $key) {
-            $on = in_array($key, $order, true);
-
+        /*
+         * الأقسامُ بترتيب المسوّدة كلِّه: المطفأُ في موضعه إن حُفظ له موضع
+         * (`StorePage::draftLayout`)، وإلّا بعد المشغَّل بترتيبه الأصليّ كما كان.
+         */
+        foreach (StorePage::draftLayout($businessId) as ['key' => $key, 'on' => $on]) {
             // ولا يُقال «لا يظهر» لقسمٍ أطفأه صاحبُه: هو يعرف لمَ أطفأه
             $rows[] = self::row($key, $on, $on ? $silent[$key] : null);
         }
 
-        $rows[] = self::row(self::FOOT, true, null);
+        // وعرضُ الصور ليس قسمًا في الرئيسية
+        $rows[] = self::row(self::IMAGES, true, null);
 
         /*
          * و«أضف مع طلبك» لمن له القسم وحده — وحدُّه حدُّ القائمة نفسُها
@@ -316,6 +403,10 @@ final class PageEditor
                 fn (array $f) => ['max' => $upsells['limit']] + $f,
                 self::FIELDS[self::UPSELLS],
             ));
+        }
+
+        if (! $barOn) {
+            $rows[] = self::row(self::VISUAL_BAR, true, null);
         }
 
         return $rows;
@@ -340,12 +431,16 @@ final class PageEditor
         return match ($key) {
             'store_pages' => 'الصفحات',
             'store_sections' => 'ترتيب الأقسام',
+            'store_shelf_order' => 'ترتيب المنتجات',
             'store_about_image' => 'صورة «من نحن»',
             'store_seo_title' => 'عنوان البحث',
             'store_seo_desc' => 'وصف البحث',
             'store_seo_title_en' => 'عنوان البحث بالإنجليزية',
             'store_seo_desc_en' => 'وصف البحث بالإنجليزية',
             'store_headline' => 'العنوان الكبير',
+            'store_hero_image_fit' => 'عرض صورة الواجهة',
+            'store_banner_image_fit' => 'عرض صورة الشريط',
+            'store_block_image_fit' => 'عرض صورة القسم',
             default => '',
         };
     }
@@ -373,6 +468,10 @@ final class PageEditor
         foreach (self::FIELDS as $fields) {
             foreach ($fields as $field) {
                 $out[$field['key']] = (string) ($site[$field['key']] ?? '');
+
+                if (isset($field['fit'])) {
+                    $out[$field['fit']] = (string) ($site[$field['fit']] ?? '');
+                }
             }
         }
 

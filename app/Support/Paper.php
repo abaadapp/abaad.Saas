@@ -22,7 +22,7 @@ class Paper
      * @param  array<string,mixed>|Business|null  $business
      * @return array{name: string, sub: string, logo: ?string, lines: array<int, string>}
      */
-    public static function brand(mixed $business, string $vatNumber = ''): array
+    public static function brand(mixed $business, string $vatNumber = '', ?string $unnamed = null): array
     {
         $get = static fn (string $key): string => trim((string) (is_array($business)
             ? ($business[$key] ?? '')
@@ -75,11 +75,14 @@ class Paper
          * وحده تفترق عن أخواتها يومَ تُبدَّل إحداها.
          *
          * وفارغٌ يعني «لم يُسجَّل»: يردّ العربيَّ ولا يُترجم اسمًا قانونيًّا.
+         *
+         * ومتجرٌ بلا اسمٍ تُطبع ورقتُه باسم النظام. وورقةٌ لا تقبل اسمًا بديلًا
+         * (عقدُ المنصّة مع عميلها) تمرّر `$unnamed = ''` فتبقى بلا اسم.
          */
         $name = Demo::ln($get('name'), $get('name_en'));
 
         return [
-            'name' => $name !== '' ? $name : __('نظام Abad POS'),
+            'name' => $name !== '' ? $name : ($unnamed ?? __('نظام Abad POS')),
             'sub' => implode(' — ', $sub),
             'logo' => ($logo = $get('logo')) !== '' ? $logo : null,
             'lines' => $lines,
@@ -98,6 +101,48 @@ class Paper
      * ولا تُكتب في كلّ قالب: اثنان وعشرون ملفًّا يقرؤون الاتجاه، وشرطٌ
      * يُكتب في كلٍّ منها يفترق عند أوّل لغةٍ تُضاف.
      */
+    /**
+     * نصٌّ يلتفّ عند الفراغ وحده — HTML جاهزٌ للورقة، وأسطرُ كاتبه محفوظة.
+     *
+     * ═══ العطب ═══
+     *
+     * mpdf يكسر السطرَ العربيَّ أحيانًا **داخل الكلمة** قبل تائها المربوطة:
+     * «والبوابة الخلفي» ثمّ «ة مفتوحة». قِسناه بالخطّ وحده وبلا تشكيل،
+     * وبإطفاء الكشيدة وبالضبط: يقع في كلّها. وفي الجدول يرى المحرّكُ الجملةَ
+     * العربيّةَ كتلةً لا تنكسر، فيصغّر الجدولَ كلَّه ليتّسع لها على سطرٍ واحد.
+     *
+     * والكلمةُ في `nowrap` تُصلح الاثنين: لا يكسر المحرّكُ داخلها، ويرى بينها
+     * فراغاتٍ يلتفّ عندها. وتُترك الكلمةُ الطويلةُ جدًّا بلا `nowrap` — رابطُ
+     * خرائطَ في عنوانٍ لا فراغَ فيه ينكسر حيث يلزم ولا يخرج من عرض الشريط.
+     *
+     * ═══ وسببُه وُجد بعدها: الخطّ ═══
+     *
+     * دمجُ مقاطع الخطّ ترك قاعدة `locl` تُبدّل كلَّ مسافةٍ بنسخةٍ لا رقمَ
+     * يونيكود لها، فيكتبها mpdf رمزًا خاصًّا (U+E28D) لا يراه مقطِّعُ أسطره
+     * مسافة — فلا موضعَ كسرٍ في السطر كلِّه. أُصلح في الخطّ نفسِه (`keep_spaces`
+     * في `scripts/build-document-font.py`)، فصار كلُّ نصٍّ في كلّ ورقةٍ يلتفّ
+     * بين كلماته. وتبقى هذه حيث كُتبت: تحفظ أسطرَ كاتبها (`<br>`) وتترك
+     * الرابطَ الطويل ينكسر — ولا تُضاف إلى شريط الصندوق: تُضاعف حجمَ الورقة.
+     */
+    public static function keepWords(?string $text): string
+    {
+        $lines = preg_split('/\r\n|\r|\n/u', trim((string) $text)) ?: [];
+
+        return implode('<br>', array_map(function (string $line) {
+            $words = preg_split('/[ \t]+/u', trim($line), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+            return implode(' ', array_map(
+                fn (string $w) => mb_strlen($w) <= self::KEEP_WORD
+                    ? '<span style="white-space:nowrap">'.e($w).'</span>'
+                    : e($w),
+                $words,
+            ));
+        }, $lines));
+    }
+
+    /** أطولُ كلمةٍ تُحفظ من الكسر — وما فوقها رابطٌ أو رمزٌ ينكسر حيث يلزم */
+    private const KEEP_WORD = 24;
+
     /**
      * اتّجاهُ نصٍّ يكتبه بشر — من أوّل حرفٍ قويٍّ فيه.
      *

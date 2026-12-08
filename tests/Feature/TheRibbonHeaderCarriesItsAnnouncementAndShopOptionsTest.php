@@ -746,7 +746,9 @@ class TheRibbonHeaderCarriesItsAnnouncementAndShopOptionsTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($p) => $p
                 ->component('Admin/Website/ThemeEditor')
-                ->where('rows.0.key', PageEditor::HEAD)
+                // ورأسُ المتجر أوّلُ «إعدادات متقدّمة» — بعد الأبواب الأربعة (`PageEditor::rows`)
+                ->where('rows.4.key', PageEditor::HEAD)
+                ->where('rows.4.group', PageEditor::ADVANCED)
                 ->where('maxShortcuts', StoreHeader::MAX_SHORTCUTS)
                 ->where('shortcutCategories', [
                     ['id' => $this->addons->id, 'name' => 'إضافات', 'shown' => 0],

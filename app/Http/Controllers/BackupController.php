@@ -13,6 +13,7 @@ use App\Support\Permissions;
 use App\Support\RestoreCrossesTenant;
 use App\Support\RestoreIsolation;
 use App\Support\TenantTables;
+use App\Support\TenantExportGuard;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -35,7 +36,7 @@ use Illuminate\Validation\ValidationException;
  */
 class BackupController extends Controller
 {
-    private function bid(): int { return auth()->user()->business_id ?? Demo::bid(); }
+    private function bid(): int { return TenantExportGuard::businessId(); }
 
     public function download()
     {
@@ -70,6 +71,8 @@ class BackupController extends Controller
              * الخادم (`ownerOnly`) هو ما يمنع، وهذا ما يُخفي فقط.
              */
             'can_restore' => Permissions::isOwner(auth()->user()),
+            // وأيُنزّل؟ — من الفعل الذي يقيسه المسار (`may:business.export`) لا من قاعدةٍ ثانية
+            'can_download' => (bool) auth()->user()?->may(Permissions::BUSINESS_EXPORT),
             'latest' => $latest === null ? null : [
                 'name' => $latest['name'],
                 'created_at' => $latest['created_at']->format('Y-m-d H:i'),
@@ -196,8 +199,9 @@ class BackupController extends Controller
      *
      * هي تمحو المتجرَ كلَّه ثمّ تكتبه من ملفّ. وقسمُ «الإعدادات» يُمنح لموظّفٍ
      * يضبط الطابعةَ أو ساعاتِ العمل، ومديرُ الفرع يملكه بـ`'*'` — فلو كفى
-     * القسمُ لَمحا المتجرَ من لم يُرِد صاحبُه أن يملك ذلك. والإنشاءُ والتحميلُ
-     * يبقيان على القسم: لا يمحوان شيئًا.
+     * القسمُ لَمحا المتجرَ من لم يُرِد صاحبُه أن يملك ذلك. والإنشاءُ يبقى على
+     * القسم: لا يمحو شيئًا ولا يُخرج شيئًا. والتحميلُ خلف `business.export`
+     * في المسار — يُخرج المتجرَ كلَّه إلى جهازٍ آخر.
      *
      * ويُسأل أوّلَ شيء — قبل التحقّق وقبل قراءة الملفّ — فلا يُقرأ ملفٌّ ولا
      * تُكتب نسخةُ أمانٍ لمن سيُردّ. والشاشةُ تُخفي الزرّ، ولا يُعتمد عليها:

@@ -44,6 +44,22 @@ final class PaymentMethods
     public const ALL = [self::CASH, self::CARD, self::TRANSFER];
 
     /**
+     * أسماءُ الوسائل التي يمرّ مالُها بالبنك — كما تكتبها شاشاتُ النظام كلُّها.
+     *
+     * التحويلُ اسمُه «تحويل بنكي» في نقطة البيع والموقع وشاشة المصروفات، و«تحويل»
+     * في تحصيل العميل وسداد البوتيك. وكان المصروفُ يسأل قائمةً فيها الثاني وحده،
+     * فمصروفٌ دُفع بـ«تحويل بنكي» يُرحَّل من الصندوق: يقرأ الدرجُ نقصًا لم يقع
+     * والبنكُ مالًا خرج منه. فالقائمةُ هنا واحدةٌ لكلّ من يسأل.
+     */
+    public const BANK_METHODS = [self::CARD, self::TRANSFER, 'تحويل', 'شيك', 'بنك'];
+
+    /** هل مرّ مالُ هذه الوسيلة بالبنك؟ وما لا يُعرف فنقد — كما كان */
+    public static function isBank(?string $method): bool
+    {
+        return in_array(trim((string) $method), self::BANK_METHODS, true);
+    }
+
+    /**
      * البيعُ الآجل — مقبضٌ في «طرق الدفع» وليس وسيلةً منها.
      *
      * الوسيلةُ تقول بمَ دُخل المالُ إلى الدرج، والآجلُ يقول إنّ بعضَه لم
@@ -119,13 +135,24 @@ final class PaymentMethods
             return __('فيزا');
         }
 
-        if ($method === self::CASH
-            && $order->channel === SalesChannel::WEBSITE
-            && (string) $order->payment_status === 'غير مدفوع') {
+        if (self::awaitsCashOnDelivery($order)) {
             return __('الدفع عند الاستلام');
         }
 
         return __($method);
+    }
+
+    /**
+     * أهذا طلبُ موقعٍ «الدفع عند الاستلام» لم يُقبض بعد؟ — يقرؤه الإيصالُ و«غير المحصّل».
+     *
+     * الوسيلةُ المخزّنة `نقدي` والحالُ «غير مدفوع» والقناةُ الموقع (`WebCheckout::payments`).
+     * والبيعُ الآجل في الصندوق نقديٌّ «غير مدفوع» كذلك ولا استلامَ فيه — فالقناةُ شرط.
+     */
+    public static function awaitsCashOnDelivery(Order $order): bool
+    {
+        return (string) $order->payment_method === self::CASH
+            && $order->channel === SalesChannel::WEBSITE
+            && (string) $order->payment_status === 'غير مدفوع';
     }
 
     public static function creditAllowedFor(int $businessId): bool

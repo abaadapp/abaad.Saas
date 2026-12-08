@@ -2,9 +2,14 @@
 
 namespace App\Http\Middleware;
 
-use App\Support\CrmWhatsApp;
+use App\Models\PosPeripheral;
+use App\Support\BoutiqueHistory;
 use App\Support\Boutiques;
+use App\Support\CrmWebsiteInquiries;
+use App\Support\CrmWhatsApp;
+use App\Support\CustomerInvoicePreparations;
 use App\Support\Demo;
+use App\Support\LiveStamp;
 use App\Support\Permissions;
 use App\Support\PlanFeatures;
 use App\Support\PosCashier;
@@ -14,7 +19,7 @@ use App\Support\ShopIdentity;
 use App\Support\Support;
 use App\Support\Tenancy;
 use App\Support\WebsiteConfirmPrint;
-use App\Support\WhatsAppConversations;
+use App\Support\WhatsAppInbox;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -72,9 +77,14 @@ class HandleInertiaRequests extends Middleware
                  * غيره يعدّل بيانات تاجرٍ ظنًّا أنها بياناته.
                  */
                 'impersonating' => $request->session()->has('impersonator_id'),
+                // وإن كان الحسابُ ممنوعًا على صاحبه فالدعمُ فيه للعرض وحده — والسببُ من قاعدة الحارس نفسِها
+                'impersonationLimit' => $request->session()->has('impersonator_id') ? Tenancy::supportViewOnly($user) : null,
                 // الأقسام المسموح بها — الواجهة تخفي ما لا يُسمح به بدل تخمينه
                 'abilities' => collect(Permissions::sections())
                     ->filter(fn ($section) => $user->allows($section))
+                    // ومن دخل اللوحة بالمحادثات وحدها لا تُرسم له أقسامُ دوره فيها — انظر `Permissions::entersBySections`
+                    ->when(! Permissions::entersBySections($user) && WhatsAppInbox::canView($user),
+                        fn ($sections) => $sections->filter(fn ($section) => in_array($section, Permissions::OUTSIDE_PANEL, true)))
                     ->values()
                     ->all(),
                 /*
@@ -85,7 +95,8 @@ class HandleInertiaRequests extends Middleware
                  * «المشتريات» — ومن يملك القسم ولا يملك الفعل كان سيرى تبويبها
                  * ويصطدم بـ403. فتُرسل ليُخفى ما لا يُفتح.
                  */
-                'mayActions' => collect(Permissions::actions())
+                // ومعها فعلا محادثات واتساب — يُحفظان في عمودهما لا في القائمة (`Permissions::INBOX_VIEW`)
+                'mayActions' => collect([...Permissions::actions(), ...Permissions::INBOX_ACTIONS])
                     ->filter(fn ($action) => $user->may($action))
                     ->values()
                     ->all(),
@@ -117,9 +128,11 @@ class HandleInertiaRequests extends Middleware
                  */
                 'hosted' => array_values(array_filter([
                     Boutiques::holds($user->business) ? 'boutiques' : null,
-                    // «محادثات واتساب» بدل «سجلّ رسائل واتساب» في الشريط — والخادمُ هو الحارس
-                    $user->business && WhatsAppConversations::enabled($user->business) ? 'whatsapp_conversations' : null,
+                    // وصندوقُ المحادثات — لكلّ متجرٍ يملك واتساب، ويُرى بصلاحية الموظّف (`WhatsAppInbox::available`)
+                    WhatsAppInbox::available($user->business) ? 'whatsapp_inbox' : null,
                 ])),
+                // البوتيكاتُ المؤرشَفة — لشارة «مؤرشف» في شاشات التاجر (`BoutiqueHistory::archived`)، ولا شيءَ لمتجرٍ لا يؤويها
+                'archivedBoutiques' => Boutiques::holds($user->business) ? BoutiqueHistory::archived((int) $user->business_id) : null,
                 // رابط موقع التاجر — يستعمله زرّ «الموقع الإلكتروني» في الهيدر،
                 // فصار مشتركًا لا خاصًّا باللوحة. null حين لم يُضبط بعد.
                 'website' => Demo::websiteUrl(),
@@ -135,12 +148,31 @@ class HandleInertiaRequests extends Middleware
                  * والماسح ليُوجَّه التركيز إلى حقل الباركود من أول الشاشة.
                  * وتُرسل النشطة فقط: ملحقٌ عُطِّل من الإعدادات لأنه معطوب يجب
                  * ألّا يُطبع عليه.
+                 *
+                 * ═══ وطريقُ الطابعة كاملًا ═══
+                 *
+                 * تطبيقُ أبعاد على الجهاز اللوحيّ يطبع مباشرةً على طابعة الشبكة
+                 * — انظر `lib/printing` و`mobile/PROTOCOL.md`. فيحتاج عنوانَها
+                 * ومنفذَها وطريقةَ توصيلها لا عرضَ ورقها وحده. والعنوانُ والمنفذ
+                 * لطابعة الشبكة وحدها: ما بقي منهما على غيرها لا يُرسل.
+                 * و`notes` لا تُرسل — ملاحظاتُ التركيب ليست ممّا يحتاجه الصندوق.
                  */
                 'peripherals' => PosTerminal::current()
-                    ?->peripherals()->where('active', true)->get()
-                    ->map(fn ($p) => [
+                    ?->peripherals()->where('active', true)->orderBy('id')->get()
+                    ->pipe(fn ($till) => $till->map(fn ($p) => [
+                        'id' => $p->id,
+                        /*
+                         * طابعةُ إيصال البيع — يحسبها الخادمُ وحده، والشاشةُ تقرأ
+                         * العلامة (`PosPeripheral::receiptAmong`). وكانت «أوّلَ
+                         * طابعة» في قائمةٍ بلا ترتيب.
+                         */
+                        'receipt' => $p->is(PosPeripheral::receiptAmong($till)),
                         'type' => $p->type,
                         'name' => $p->name,
+                        'model' => $p->model,
+                        'connection' => $p->connection,
+                        'address' => $p->connection === 'network' ? $p->address : null,
+                        'port' => $p->connection === 'network' ? $p->port : null,
                         'paperWidth' => $p->paper_width,
                         'autoPrint' => $p->auto_print,
                         /*
@@ -152,7 +184,16 @@ class HandleInertiaRequests extends Middleware
                          */
                         'autoPrintWebsite' => (bool) $p->auto_print_website_confirm
                             && (int) $p->business_id === (int) $user->business_id,
-                    ])->values()->all() ?? [],
+                        /*
+                         * وفواتيرُ العملاء المسدَّدة — الصندوقُ يسأل طابورَه (`PrintJobs`).
+                         * وبالشرط نفسِه: صندوقُ متجرٍ آخر لا يسأل طابورَ هذا. ومتجرٌ
+                         * أُغلق له التجهيزُ بعد السداد لا يسأل أصلًا — والخادمُ يردّ
+                         * «لا شيء» لو سأل (`PrintJobs::serves`).
+                         */
+                        'autoPrintCustomerInvoices' => (bool) $p->auto_print_customer_invoices
+                            && (int) $p->business_id === (int) $user->business_id
+                            && CustomerInvoicePreparations::on((int) $user->business_id),
+                    ])->values()->all()) ?? [],
                 'currency' => Demo::displayCurrency(),
                 'currencies' => collect(Demo::currencies())->where('active', true)->values()->all(),
                 /*
@@ -172,6 +213,14 @@ class HandleInertiaRequests extends Middleware
                          * الصندوق، ومن لا يعرف الموعد يؤجّل إلى أن يفاجئه.
                          */
                         'graceLeft' => Tenancy::graceLeft($user->business),
+                        /*
+                         * والتجربةُ المجّانيّة تُقال باسمها وباسم باقتها من أوّل يوم —
+                         * لا «ينتهي اشتراكُك» في أسبوعها الأخير وحده. من لا يعرف أنّه
+                         * يجرّب لا يعرف أنّ عليه أن يشترك، ولا لماذا لا يجد نقطةَ البيع.
+                         */
+                        'trial' => Tenancy::isUnpaidSelfSignup($user->business),
+                        'plan' => $user->business->plan?->name,
+                        'trialWithoutPos' => Tenancy::isUnpaidSelfSignup($user->business) && ! PlanFeatures::allows($user->business, 'pos'),
                     ]
                     : null,
 
@@ -256,6 +305,25 @@ class HandleInertiaRequests extends Middleware
                 ? CrmWhatsApp::badge($user)
                 : 0,
 
+            /*
+             * وشارةُ «العملاء المحتملون» — طلباتُ «تواصل معنا» من الموقع.
+             *
+             * أختُ `crmBadge` لا هي: تلك محادثاتُ واتساب، وهذه عملاءُ لهم طلبُ
+             * موقعٍ لم يقرأه هذا الموظّف. ولا تُجمعان في رقمٍ واحد.
+             */
+            'crmLeadsBadge' => fn () => $user && $user->isSuperAdmin()
+                ? CrmWebsiteInquiries::badge($user)
+                : 0,
+
+            /*
+             * وشارةُ «محادثات واتساب» — رسائلُ زبائنَ لم يقرأها هذا الموظّف.
+             *
+             * لمن يقرأ الصندوقَ وحده: من لا يُرى له لا يُعدّ له.
+             */
+            'whatsappInboxBadge' => fn () => WhatsAppInbox::canView($user)
+                ? WhatsAppInbox::unreadTotal($user)
+                : 0,
+
             // رسائل الجلسة — الواجهة تعرضها كـtoast
             'flash' => fn () => [
                 'toast' => $request->session()->get('toast'),
@@ -277,6 +345,8 @@ class HandleInertiaRequests extends Middleware
                  * الصورةُ وتُحفظ على القرص، ولا يظهر في الشاشة شيء.
                  */
                 'uploaded' => $request->session()->get('uploaded'),
+                // وأبعادُها كما قُرئت من الملفّ — يُريها حقلُ الصورة بنسبتها (`StoreImageUpload`)
+                'uploaded_meta' => $request->session()->get('uploaded_meta'),
                 /*
                  * رقمُ طلب الموقع الذي أُكّد الآن من «جديد» — تطبع عليه طابعةُ
                  * الصندوق إن ضُبطت. ويمرّ في الردّ الذي يلي النقلَ وحده.
@@ -287,6 +357,10 @@ class HandleInertiaRequests extends Middleware
                  * صفٌّ للعرض (`PaymentLinks::row`) لا سرَّ فيه.
                  */
                 'paymentLink' => $request->session()->get('paymentLink'),
+                // ‏‏رابطُ ربط واتساب الذي أُنشئ الآن — يمرّ مرّةً ولا يُحفظ (`WhatsAppClientLinks`)
+                'whatsappClientLink' => $request->session()->get('whatsappClientLink'),
+                // وأكان مع إصدار الفاتورة نفسِه — «تم إصدار الفاتورة وإنشاء رابط الدفع»
+                'paymentLinkIssued' => (bool) $request->session()->get('paymentLinkIssued'),
             ],
 
             // الرمز الخام مع كل استجابة: وسم <meta> يُطبع مرّة عند أول تحميل
@@ -294,6 +368,8 @@ class HandleInertiaRequests extends Middleware
             'csrf' => fn () => csrf_token(),
 
             'locale' => fn () => app()->getLocale(),
+            // ختمُ التغيّر لمتجر المستخدم ووقتُ الخادم — نقطةُ بداية `useLiveRefresh` (`LiveStamp`)
+            'liveStamp' => fn () => $user?->business_id ? LiveStamp::payload((int) $user->business_id) : null,
             'dir' => fn () => app()->getLocale() === 'en' ? 'ltr' : 'rtl',
 
             // قاموس الترجمة — نفس lang/en.json الذي يقرأه __() في Blade.

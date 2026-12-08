@@ -40,12 +40,17 @@ import useLiveStock from '@/hooks/useLiveStock';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { useTenantLink } from '@/lib/exportLink';
 import type { PageProps } from '@/types';
 import type { Category, Product } from '@/types/models';
 import type { BoutiqueOption } from './partials/boutique';
+import { CHANNEL_TAG, salesChannels } from './partials/channels';
+import ArchivedBoutiqueBadge from '@/Components/ArchivedBoutiqueBadge';
 
 interface Props {
     products: Product[];
+    /** أيسوّي الكميّةَ من التعديل السريع؟ — من الخادم (`stock.adjust`) */
+    mayAdjustStock?: boolean;
     pagination: ServerPagination;
     categories: Category[];
     filters: Record<string, string | null>;
@@ -53,7 +58,8 @@ interface Props {
     sorts: string[];
     branches: { id: number; name: string }[];
     currentBranchId: number | null;
-    lastImport: { file: string; added: number; updated: number; created_at: string } | null;
+    /** و`moves_stock`: يعيد التراجعُ كميّاتٍ حرّكها الملفّ — تسويةُ مخزون */
+    lastImport: { file: string; added: number; updated: number; created_at: string; moves_stock?: boolean } | null;
     /** بوتيكاتُ المتجر — فارغةٌ لمن لا بوتيكَ عنده فلا عمودَ ولا مُرشِّح */
     boutiques?: BoutiqueOption[];
 }
@@ -69,9 +75,12 @@ export default function ProductsIndex() {
         currentBranchId,
         lastImport,
         boutiques = [],
+        mayAdjustStock,
         context,
     } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // وروابطُ الملفّات تحمل نشاطَ هذه الصفحة — انظر `TenantExportGuard`
+    const tenant = useTenantLink();
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
     const currency = context!.currency;
@@ -184,7 +193,7 @@ export default function ProductsIndex() {
                 </div>
             ),
         },
-        { key: 'cat', header: 'القسم', cell: (p) => p.cat || '—' },
+        { key: 'cat', header: 'القسم', cell: (p) => p.cat_label ?? (p.cat || '—') },
         /*
          * لمن الصنف — والعمودُ لمن عنده بوتيكات وحده.
          *
@@ -198,7 +207,10 @@ export default function ProductsIndex() {
                       header: 'التبعية',
                       cell: (p: Product) =>
                           p.boutique ? (
-                              <Badge variant="info">{p.boutique}</Badge>
+                              <span className="inline-flex flex-wrap items-center gap-1">
+                                  <Badge variant="info">{p.boutique}</Badge>
+                                  <ArchivedBoutiqueBadge name={p.boutique} />
+                              </span>
                           ) : (
                               <span className="text-[12px] text-[#6b7280]">{t('منتج المتجر')}</span>
                           ),
@@ -254,17 +266,38 @@ export default function ProductsIndex() {
                 /* ومن لا يُعدّ على رفٍّ لا كميّةَ له تُحرَّر */
                 p.tracks_stock === false ? (
                     <span className="text-[#9ca3af]">—</span>
-                ) : (
+                ) : mayAdjustStock === true ? (
                     <QuickCell id={p.id} field="quantity" value={p.qty} display={number(p.qty)} />
+                ) : (
+                    /* ومن لا يسوّي المخزون يقرأ الكميّة ولا يحرّرها — والخادمُ يردّ تغييرها */
+                    <span className="tabular-nums" data-testid="product-qty-readonly">{number(p.qty)}</span>
                 ),
         },
         { key: 'stock_status', header: 'المخزون', cell: (p) => <Badge status={p.stock_status} /> },
         {
             key: 'active',
             header: 'الحالة',
-            cell: (p) => (
-                <Badge variant={p.active ? 'success' : 'neutral'}>{p.active ? t('مفعّل') : t('غير مفعّل')}</Badge>
-            ),
+            cell: (p) => {
+                // والقناةُ تحت الحالة حين لا تكون «كلتاهما» — صنفٌ نشطٌ لا يراه الكاشير يُقال
+                const where = salesChannels(p);
+
+                return (
+                    <div className="flex flex-col items-start gap-1">
+                        <Badge variant={p.active ? 'success' : 'neutral'}>{p.active ? t('مفعّل') : t('غير مفعّل')}</Badge>
+                        {p.active && where !== 'both' && (
+                            <span className="text-[11px] text-[#6b7280]" data-testid={`product-channel-${p.id}`}>
+                                {t(CHANNEL_TAG[where])}
+                            </span>
+                        )}
+                        {/* ونفدت كمّيّتُه في الموقع — يُرى هناك بشارته ولا يُطلب */}
+                        {p.active && p.published !== false && p.website_sold_out && (
+                            <span className="text-[11px] font-medium text-[#b45309]" data-testid={`product-soldout-${p.id}`}>
+                                {t('نفدت الكمية في الموقع')}
+                            </span>
+                        )}
+                    </div>
+                );
+            },
         },
         { key: 'actions', header: 'إجراءات', align: 'end', cell: actionsFor },
     ];
@@ -273,7 +306,7 @@ export default function ProductsIndex() {
         {
             label: 'كل الأقسام',
             param: 'category',
-            options: categories.map((c) => ({ label: c.name, value: c.name })),
+            options: categories.map((c) => ({ label: c.label ?? c.name, value: c.name })),
         },
         /*
          * ولمن الصنف — يُرشَّح في الخادم لا في الصفحة: الترقيمُ خادميّ، ومُرشِّحٌ
@@ -286,7 +319,7 @@ export default function ProductsIndex() {
                       param: 'boutique',
                       options: [
                           { label: 'منتجات المتجر', value: 'own' },
-                          ...boutiques.map((b) => ({ label: b.label, value: String(b.value) })),
+                          ...boutiques.map((b) => ({ label: b.active ? b.label : `${b.label} — ${t('مؤرشف')}`, value: String(b.value) })),
                       ],
                   } satisfies Filter<Product>,
               ]
@@ -340,7 +373,7 @@ export default function ProductsIndex() {
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-72">
                                 <DropdownMenuItem asChild>
-                                    <a href={route('admin.products.export.pdf')} target="_blank" rel="noreferrer">
+                                    <a href={tenant(route('admin.products.export.pdf'))} target="_blank" rel="noreferrer">
                                         <FileText className="text-[#dc2626]" />
                                         {t('الكتالوج كاملًا (PDF)')}
                                     </a>
@@ -484,7 +517,7 @@ export default function ProductsIndex() {
                                                       >
                                                           {p.label ?? p.name}
                                                       </SmartLink>
-                                                      <span className="text-[12px] text-[#9ca3af]">{p.cat || '—'}</span>
+                                                      <span className="text-[12px] text-[#9ca3af]">{p.cat_label ?? (p.cat || '—')}</span>
                                                       <div className="mt-auto flex items-center justify-between pt-2">
                                                           <span className="font-semibold tabular-nums">
                                                               {money(p.price, currency)}
@@ -613,6 +646,9 @@ export default function ProductsIndex() {
                             </Button>
                             <Button
                                 variant="danger"
+                                data-testid="import-undo"
+                                disabled={lastImport?.moves_stock === true && mayAdjustStock !== true}
+                                title={lastImport?.moves_stock === true && mayAdjustStock !== true ? t('التراجع يعيد كميات منتجات قائمة، وليس لديك صلاحية تسوية كمية المخزون.') : undefined}
                                 onClick={() =>
                                     router.post(
                                         route('admin.products.import.undo'),
@@ -642,7 +678,7 @@ export default function ProductsIndex() {
                                 onChange={(e) => bulkForm.setData('category_id', e.target.value)}
                                 options={[
                                     { label: 'بلا قسم', value: '' },
-                                    ...categories.map((c) => ({ label: c.name, value: String(c.id) })),
+                                    ...categories.map((c) => ({ label: c.label ?? c.name, value: String(c.id) })),
                                 ]}
                             />
                         </Field>

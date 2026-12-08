@@ -4,11 +4,26 @@
 <section class="rb-screen rb-wrap" style="padding:40px 24px" data-testid="rb-checkout-page">
     <h1 class="rb-h1" style="margin-bottom:28px">{{ $t['checkoutTitle'] }}</h1>
     @if (! $accepts)
-        <div class="rb-box" data-testid="rb-closed">{{ $t['closed'] }}</div>
+        {{--
+            رسالةُ صاحب المتجر بلغة الصفحة إن أغلق استقبالَه (`OrderWindow::message`)،
+            وإلّا نصُّ النظام. تُطبع نصًّا لا وسمًا، وأسطرُها كما كتبها.
+        --}}
+        <div class="rb-box" data-testid="rb-closed" role="status" style="white-space:pre-line">{{ $closedSays }}</div>
     @else
     {{-- الاسمان والعنوانُ بالإنجليزيّة لمن في قائمتها — والخادمُ يحرسها (`EnglishCheckout`) --}}
     @php
         $en = ($englishOnly ?? false) ? 'dir="ltr" lang="en"' : '';
+        /*
+            والطريقةُ الأولى «توصيل» متى فُتح — قاعدةُ الخادم نفسُها
+            (`WebCheckout::quote`) والزرُّ المضيءُ نفسُه.
+
+            وكانت الصفحةُ تبدأ بأوّل ما في القائمة، والقائمةُ تبدأ بالاستلام
+            (`FlowerOrder::FULFILLMENT`): فيضيء «توصيل» وتُسعَّر الصفحةُ
+            استلامًا، ومن لم يلمس الزرّين يُرسَل طلبُه استلامًا من المحلّ.
+        */
+        $rbFulfil = in_array(\App\Support\FlowerOrder::DELIVERY, $fulfilments, true)
+            ? \App\Support\FlowerOrder::DELIVERY
+            : ($fulfilments[0] ?? \App\Support\FlowerOrder::DELIVERY);
     @endphp
     <form data-rb-form novalidate style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:48px;align-items:start">
         <div style="display:flex;flex-direction:column;gap:36px;min-width:0">
@@ -53,8 +68,8 @@
                 {{-- ولا تُعرض طريقةٌ أغلقها صاحبُ المحلّ — ومن بقيت وحدَها لا تُسأل --}}
                 @if (count($fulfilments) > 1)
                     <div style="display:flex;gap:8px;margin-bottom:14px" data-rb-fulfil>
-                        <button type="button" class="rb-pill on" data-v="delivery" style="flex:1;height:46px">{{ $t['delivery'] }}</button>
-                        <button type="button" class="rb-pill" data-v="pickup" style="flex:1;height:46px">{{ $t['pickup'] }}</button>
+                        <button type="button" class="rb-pill{{ $rbFulfil === 'delivery' ? ' on' : '' }}" data-v="delivery" aria-pressed="{{ $rbFulfil === 'delivery' ? 'true' : 'false' }}" style="flex:1;height:46px" data-testid="rb-fulfil-delivery">{{ $t['delivery'] }}</button>
+                        <button type="button" class="rb-pill{{ $rbFulfil === 'pickup' ? ' on' : '' }}" data-v="pickup" aria-pressed="{{ $rbFulfil === 'pickup' ? 'true' : 'false' }}" style="flex:1;height:46px" data-testid="rb-fulfil-pickup">{{ $t['pickup'] }}</button>
                     </div>
                 @endif
                 <div data-rb-delivery style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">
@@ -83,7 +98,48 @@
                     @endif
                 </div>
                 <div data-rb-pickup style="display:none;border:1px solid var(--rb-line);border-radius:var(--rb-r);background:#fff;padding:14px;font-size:14px;line-height:1.7">{{ $t['pickupAddr'] }}@if ($identity['address'] !== '') — {{ $identity['address'] }}@endif @if ($hours !== '') · {{ $hours }}@endif</div>
-                @if ($shows('date') || ($shows('slot') && count($delivery['slots'])))
+                {{--
+                    وفرعُ الاستلام — لمتجرٍ فتح الاختيار وله أكثرُ من فرع (`StoreBranches`).
+                    والخادمُ يردّ فرعًا ليس في القائمة، ويخصم المخزونَ من الفرع المختار.
+                --}}
+                @if (! empty($pickupBranches))
+                    <div data-rb-pickup-branch style="display:none;margin-top:10px">
+                        <select class="rb-input" name="pickup_branch" aria-label="{{ $t['pickupBranch'] }}" data-testid="rb-pickup-branch" required>
+                            <option value="">{{ $t['pickupBranchChoose'] }}</option>
+                            @foreach ($pickupBranches as $b)
+                                <option value="{{ $b['id'] }}">{{ $b['name'] }}@if ($b['address']) — {{ $b['address'] }}@endif</option>
+                            @endforeach
+                        </select>
+                        <div class="rb-error" data-err="pickup_branch"></div>
+                    </div>
+                @endif
+                @if ($schedule !== null)
+                    {{--
+                        ═══ وموعدٌ من جدول المتجر — المتاحُ وحدَه ═══
+
+                        يومٌ من قائمةٍ لا تقويمٌ حرّ: لا يُعرض يومٌ مُغلق ولا فترةٌ
+                        مضت. والأيّامُ لطريقة الاستلام المختارة، والفتراتُ لليوم
+                        المختار — يملؤها `ribbon-schedule.js` ممّا أرسله الخادم.
+                        والخادمُ يحرس الشيءَ نفسَه (`DeliverySchedule::pick`).
+                    --}}
+                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:12px" data-testid="rb-schedule">
+                        <div>
+                            <label for="rb-day" style="font-size:13px">{{ $t['date'] }} *</label>
+                            <select id="rb-day" class="rb-input" name="date" data-rb-day aria-required="true" style="margin-top:6px"><option value="">{{ $t['pickDay'] }}</option></select>
+                            <div class="rb-error" data-err="date"></div>
+                        </div>
+                        <div>
+                            <label for="rb-slot" style="font-size:13px">{{ $t['slot'] }} *</label>
+                            <select id="rb-slot" class="rb-input" name="slot" data-rb-slot aria-required="true" disabled style="margin-top:6px"><option value="">{{ $t['pickSlot'] }}</option></select>
+                            <div class="rb-error" data-err="slot"></div>
+                        </div>
+                        {{--
+                            ولا مواعيدَ للطريقة المختارة: نصُّ النظام، وللتوصيل ما كتبه صاحبُ
+                            المتجر إن كتب (`data-delivery`) — يضعه السكربتُ نصًّا لا وسمًا.
+                        --}}
+                        <p class="rb-note" data-rb-no-days hidden data-testid="rb-no-days" @if (filled($noDeliverySays ?? null)) data-delivery="{{ $noDeliverySays }}" @endif style="grid-column:1/-1;margin:0;white-space:pre-line">{{ $t['noDays'] }}</p>
+                    </div>
+                @elseif ($shows('date') || ($shows('slot') && count($delivery['slots'])))
                     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:12px">
                         @if ($shows('date'))
                             <div>
@@ -228,6 +284,10 @@
                         <div style="font-size:13px">{{ $t['cardFile'] }}</div>
                         <input type="file" data-rb-cardfile accept="{{ $giftCard['accept'] }}" aria-label="{{ $t['cardFile'] }}" style="margin-top:8px;font-size:13px;max-width:100%">
                         <div style="font-size:12px;margin-top:6px">{{ $t['cardFileHint'] }}</div>
+                        @if ($cardConsent['on'] ?? false)
+                            {{-- والملفُّ لا يُقرأ: تذكيرٌ عامّ لمن أخفى اسمَه — انظر `js/store/ribbon-card-consent.js` --}}
+                            <p class="rb-note" data-rb-card-file-privacy hidden data-testid="rb-card-file-privacy" style="margin:8px 0 0">{{ $t['cardFilePrivacy'] }}</p>
+                        @endif
                         <div data-rb-cardfilemsg style="font-size:12px;margin-top:6px"></div>
                         <div class="rb-error" data-err="card_file"></div>
                         </div>
@@ -300,7 +360,7 @@
         </div>
         <aside class="rb-box">
             <h2 style="margin:0 0 16px;font-size:17px;font-weight:500">{{ $t['summary'] }}</h2>
-            <div data-rb-summary style="display:flex;flex-direction:column;gap:12px;border-bottom:1px solid var(--rb-line);padding-bottom:16px;font-size:14px"></div>
+            <div data-rb-summary aria-live="polite" style="display:flex;flex-direction:column;gap:12px;border-bottom:1px solid var(--rb-line);padding-bottom:16px;font-size:14px"></div>
             @if ($shows('promo'))
                 <div style="display:flex;gap:8px;margin:16px 0">
                     <input class="rb-input" name="promo" placeholder="{{ $t['promo'] }}" aria-label="{{ $t['promo'] }}" style="flex:1">
@@ -312,7 +372,16 @@
                 <div style="display:flex;justify-content:space-between"><span>{{ $t['subtotal'] }}</span><span data-rb-subtotal></span></div>
                 <div style="display:none;justify-content:space-between" data-rb-discount-row><span>{{ $t['discount'] }}</span><span data-rb-discount></span></div>
                 <div style="display:none;justify-content:space-between" data-rb-tax-row><span>{{ $t['tax'] }}</span><span data-rb-tax></span></div>
-                <div style="display:flex;justify-content:space-between"><span>{{ $t['shipping'] }}</span><span data-rb-ship></span></div>
+                {{--
+                    وصفُّ التوصيل لا يُرسم للاستلام — لا «مجاني» ولا فراغ.
+
+                    يُطوى حتّى تعود التسعيرة، ثمّ يقرّره `RBQuote.shipping` من
+                    طريقة الاستلام التي سعّرها الخادم: الرسمُ، أو «مجاني» لتوصيلٍ
+                    رسمُه صفرٌ حقًّا. والرسمُ نفسُه صفرٌ للاستلام في الخادم كما كان.
+                --}}
+                <div style="display:none;justify-content:space-between" data-rb-ship-row data-testid="rb-ship-row"><span>{{ $t['shipping'] }}</span><span data-rb-ship></span></div>
+                {{-- والموعدُ المختارُ من جدول المتجر — يومُه وفترتُه بلغة الصفحة --}}
+                <div style="display:none;justify-content:space-between;gap:12px" data-rb-when-row data-testid="rb-when-row"><span>{{ $t['when'] }}</span><span data-rb-when style="text-align:end"></span></div>
                 <div style="display:flex;justify-content:space-between;border-top:1px solid var(--rb-line);padding-top:12px;font-size:16px"><span>{{ $t['total'] }}</span><strong data-rb-total></strong></div>
             </div>
             {{--
@@ -324,6 +393,25 @@
             --}}
             @if ($imageNote !== '')
                 <p class="rb-note" data-testid="rb-image-note">{{ $imageNote }}</p>
+            @endif
+            {{--
+                ═══ والشروطُ والأحكام — فوق الزرّ، بلغة الصفحة وحدها ═══
+
+                نصُّ صاحب المتجر كاملًا في صندوقٍ يُمرَّر ويُبسط، لا رابطٌ يُتخطّى.
+                والخانةُ غيرُ محدّدة حتّى يضغطها الزبون، ومعها رقمُ النسخة التي رآها.
+                ويُطبع النصُّ نصًّا لا وسمًا. والخادمُ يحرس الموافقة (`StoreTerms::check`).
+            --}}
+            @if ($terms)
+                <div data-rb-terms data-version="{{ $terms['id'] }}" data-testid="rb-terms" style="margin-top:16px;border:1px solid var(--rb-line);border-radius:var(--rb-r);background:#fff;padding:14px">
+                    <p style="margin:0 0 8px;font-weight:500;font-size:15px">{{ $t['termsTitle'] }}</p>
+                    <div data-rb-terms-text data-testid="rb-terms-text" tabindex="0" role="region" aria-label="{{ $t['termsTitle'] }}" style="max-height:180px;overflow:auto;white-space:pre-line;font-size:13px;line-height:1.8;color:var(--rb-ink-soft,#4b4b4b);overscroll-behavior:contain">{{ $terms['text'] }}</div>
+                    <button type="button" data-rb-terms-toggle aria-expanded="false" style="margin-top:8px;background:none;border:0;padding:0;font-size:13px;text-decoration:underline;cursor:pointer;color:inherit">{{ $t['termsMore'] }}</button>
+                    <label style="display:flex;gap:10px;align-items:flex-start;margin-top:12px;font-size:14px;line-height:1.6;cursor:pointer">
+                        <input type="checkbox" data-rb-terms-accept data-testid="rb-terms-accept" style="margin-top:4px;width:18px;height:18px;flex:none;accent-color:var(--rb-olive)">
+                        <span>{{ $t['termsAgree'] }}</span>
+                    </label>
+                    <div class="rb-error" data-err="terms"></div>
+                </div>
             @endif
             <div class="rb-error" data-rb-form-error style="margin-top:12px"></div>
 
@@ -345,6 +433,28 @@
                 </div>
             </div>
 
+            {{--
+                ═══ و«لا تذكر اسمي» ورسالةٌ تقول الاسم — يُسأل، ولا تُعدَّل الرسالة ═══
+
+                يفتحه ردُّ الخادم وحدَه (`CardIdentity`): لا طلبَ قبل الجواب، ولا
+                دفعة. «تعديل الرسالة» يُعيده إلى خانتها — أو يفتح رسائلَ الكروت في
+                السلّة هنا — و«إرسال الرسالة كما هي» يُقرّ ويُعيد الإرسال.
+            --}}
+            @if ($cardConsent['on'] ?? false)
+                <style>[data-rb-consent-box][hidden], [data-rb-cardlines][hidden], [data-rb-consent-save][hidden], [data-rb-card-file-privacy][hidden] { display: none !important; }</style>
+                <div data-rb-consent-box hidden role="alert" data-testid="rb-card-identity" style="margin-top:14px;border:1px solid var(--rb-line);border-radius:var(--rb-r);padding:14px;background:var(--rb-sand,#faf8f5)">
+                    <p style="margin:0 0 6px;font-weight:500">{{ $t['cardIdentityTitle'] }}</p>
+                    <p style="margin:0 0 4px;font-size:14px;color:var(--rb-ink-soft,#6b6b6b)">{{ $t['cardIdentityBody'] }}</p>
+                    <p style="margin:0 0 12px;font-size:14px;color:var(--rb-ink-soft,#6b6b6b)">{{ $t['cardIdentityAsk'] }}</p>
+                    <div data-rb-cardlines hidden style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px"></div>
+                    <div style="display:flex;gap:8px;flex-wrap:wrap">
+                        <button type="button" class="rb-btn" data-rb-consent-save hidden style="flex:1;min-width:160px">{{ $t['cardIdentitySave'] }}</button>
+                        <button type="button" class="rb-btn-ghost" data-rb-consent-edit data-testid="rb-card-identity-edit" style="flex:1;min-width:140px">{{ $t['cardIdentityEdit'] }}</button>
+                        <button type="button" class="rb-btn" data-rb-consent-send data-testid="rb-card-identity-send" style="flex:1;min-width:160px">{{ $t['cardIdentitySend'] }}</button>
+                    </div>
+                </div>
+            @endif
+
             <button type="submit" class="rb-btn" style="width:100%;margin-top:16px" data-testid="rb-place"><span data-rb-place-label>{{ $t['place'] }}</span></button>
         </aside>
     </form>
@@ -353,6 +463,7 @@
 @endsection
 @section('scripts')
 @if ($accepts)
+<script>{!! file_get_contents(resource_path('js/store/ribbon-quote.js')) !!}</script>
 @if ($giftCard['message_only'])
 <script>{!! file_get_contents(resource_path('js/store/ribbon-card-message.js')) !!}</script>
 @endif
@@ -362,10 +473,19 @@
 @if ($orderNotes['on'] ?? false)
 <script>{!! file_get_contents(resource_path('js/store/ribbon-notes.js')) !!}</script>
 @endif
+@if ($cardConsent['on'] ?? false)
+<script>{!! file_get_contents(resource_path('js/store/ribbon-card-consent.js')) !!}</script>
+@endif
+@if ($schedule !== null)
+<script>{!! file_get_contents(resource_path('js/store/ribbon-schedule.js')) !!}</script>
+@endif
+@if ($terms)
+<script>{!! file_get_contents(resource_path('js/store/ribbon-terms.js')) !!}</script>
+@endif
 <script>
 (function () {
     // والطريقةُ الابتدائيّة من المفتوح لا من ظنٍّ في الشاشة
-    var T = @json($t), fulfil = @json($fulfilments[0] ?? 'delivery'), pay = @json($payments[0] ?? null), promo = '';
+    var T = @json($t), fulfil = @json($rbFulfil), pay = @json($payments[0] ?? null), promo = '';
     /*
      * الإجماليُّ الذي عُرض للزبون آخرَ مرّة — يُرسَل مع الطلب.
      *
@@ -387,20 +507,42 @@
         });
         $('[data-rb-banknote]').style.display = pay === 'transfer' ? 'block' : 'none';
     }
+    /*
+     * والتسعيرةُ الأخيرة وحدها تُرسم — وما سبقها يُطرح (`RBQuote.latest`).
+     *
+     * والزرُّ مقفلٌ ما دامت في الطريق، و`shownTotal` فارغٌ حتّى تُرسم: لا
+     * يُرسَل طلبٌ بإجماليٍّ لطريقةِ استلامٍ تُركت، ولا يُقال «وافق على كذا»
+     * عن رقمٍ لم يُرسم بعد. والخادمُ يحرس الشيءَ نفسَه (`WebCheckout::assertAgreed`).
+     */
+    var quoting = RBQuote.latest(function (extra) { return RB.quote(extra); });
+    function busy(on) {
+        $('[data-rb-summary]').setAttribute('aria-busy', on ? 'true' : 'false');
+        $('[data-testid=rb-place]').disabled = on;
+        if (on) $('[data-rb-place-label]').textContent = T.quoting;
+    }
     function refresh() {
         if (!RB.read().length) { location.href = RB.base + '/cart'; return; }
-        RB.quote({ fulfil: fulfil, promo: promo, gift_card: gift }).then(function (q) {
+        shownTotal = null;
+        busy(true);
+        quoting.run({ fulfil: fulfil, promo: promo, gift_card: gift }).then(function (q) {
+            if (q === null) return;
+            busy(false);
             var msg = $('[data-rb-promo-msg]'); msg.textContent = '';
-            if (!q.ok) { $('[data-rb-form-error]').textContent = Object.values(q.errors || {}).flat().join(' · '); return; }
+            if (!q.ok) { $('[data-rb-place-label]').textContent = T.place; $('[data-rb-form-error]').textContent = Object.values(q.errors || {}).flat().join(' · '); return; }
             $('[data-rb-summary]').innerHTML = q.lines.map(function (l) {
-                return '<div style="display:flex;justify-content:space-between;gap:12px"><span>' + esc(l.name) + (l.variant ? ' · ' + esc(l.variant) : '') + ' × ' + l.qty + '</span><span>' + esc(l.line_text) + '</span></div>';
+                // وإضافاتُ البند تحته بأسمائها وكمّيّاتها — والمبلغُ إلى جانبه يحملها (`WebCheckout::quote`)
+                return '<div style="display:flex;justify-content:space-between;gap:12px"><span>' + esc(l.name) + (l.variant ? ' · ' + esc(l.variant) : '') + ' × ' + l.qty + '</span><span>' + esc(l.line_text) + '</span></div>'
+                    + ((l.addons || []).length ? '<div style="font-size:12px;margin-top:-4px;color:#555" data-testid="rb-summary-addons">+ ' + l.addons.map(function (a) { return esc(a.name) + (a.qty > 1 ? ' × ' + a.qty : ''); }).join('، ') + '</div>' : '');
             }).join('');
             $('[data-rb-subtotal]').textContent = q.subtotal_text;
             $('[data-rb-discount-row]').style.display = q.discount > 0 ? 'flex' : 'none'; $('[data-rb-discount]').textContent = '− ' + q.discount_text;
             $('[data-rb-tax-row]').style.display = q.tax > 0 ? 'flex' : 'none'; $('[data-rb-tax]').textContent = q.tax_text;
-            $('[data-rb-ship]').textContent = q.delivery > 0 ? q.delivery_text : T.free;
+            var ship = RBQuote.shipping(q, T);
+            $('[data-rb-ship-row]').style.display = ship.show ? 'flex' : 'none';
+            $('[data-rb-ship]').textContent = ship.text;
             $('[data-rb-total]').textContent = q.total_text;
             shownTotal = q.total;
+            if (consent) consent.lines(q.lines);
             $('[data-rb-place-label]').textContent = T.place + ' · ' + q.total_text;
             if (q.promo_error) { msg.textContent = q.promo_error; } else if (q.coupon) { msg.style.color = 'var(--rb-olive)'; msg.textContent = '✓ ' + q.coupon; }
         });
@@ -532,20 +674,53 @@
     */
     var giftOrderToggle = form.querySelector('[data-rb-gift]');
     var giftOrder = giftOrderToggle ? RBGiftOrder.mount(form, giftOrderToggle) : null;
+    /*
+        و«لا تذكر اسمي» ورسالةُ البطاقة — انظر `js/store/ribbon-card-consent.js`.
+        وحيث لم يُفتح الطرحُ لا صندوقَ ولا رمز.
+    */
+    var consentBox = form.querySelector('[data-rb-consent-box]');
+    var consent = consentBox ? RBCardConsent.mount(form, consentBox, RB, {
+        max: {{ (int) ($cardConsent['max'] ?? 0) }},
+        onSend: function () { form.dispatchEvent(new Event('submit', { cancelable: true })); },
+        onSaved: function () { refresh(); },
+    }) : null;
+    var filePrivacy = form.querySelector('[data-rb-card-file-privacy]');
+    function paintFilePrivacy() {
+        if (!filePrivacy) return;
+        var hideBox = form.querySelector('[data-rb-hide-sender]');
+        filePrivacy.hidden = !RBCardConsent.fileReminder({
+            gift: !!(giftOrderToggle && giftOrderToggle.checked), hidden: !!(hideBox && hideBox.checked), card: gift, way: cardWay,
+        });
+    }
+    form.addEventListener('change', paintFilePrivacy);
+    form.addEventListener('click', paintFilePrivacy);
+    /*
+        وأيّامُ التسليم وفتراتُه من جدول المتجر — انظر `js/store/ribbon-schedule.js`.
+        والشروطُ والأحكام — انظر `js/store/ribbon-terms.js`. وحيث لا جدولَ ولا
+        شروطَ يبقيان `null` ولا يُرسَل منهما شيء.
+    */
+    var scheduleBox = form.querySelector('[data-rb-day]');
+    var schedule = scheduleBox ? RBSchedule.mount(form, @json($schedule), T) : null;
+    var termsBox = form.querySelector('[data-rb-terms]');
+    var terms = termsBox ? RBTerms.mount(termsBox, T) : null;
     function paintFulfil() {
         var d = form.querySelector('[data-rb-delivery]');
         var p = form.querySelector('[data-rb-pickup]');
         // والهديّةُ تُوصَّل كأيّ طلب: العنوانُ هنا عنوانُ المستلِم
         if (d) d.style.display = fulfil === 'delivery' ? 'grid' : 'none';
         if (p) p.style.display = fulfil === 'pickup' ? 'block' : 'none';
+        var pb = form.querySelector('[data-rb-pickup-branch]');
+        if (pb) pb.style.display = fulfil === 'pickup' ? 'block' : 'none';
         if (giftOrder) giftOrder.fulfil(fulfil);
+        // والاستلامُ قد يكون له جدولُه — فتُبدَّل الأيّامُ مع الطريقة
+        if (schedule) schedule.fulfil(fulfil);
     }
     if (giftOrder) giftOrder.onChange(paintFulfil);
     if (fulfilPills) {
         fulfilPills.addEventListener('click', function (e) {
             var b = e.target.closest('button'); if (!b) return;
             fulfil = b.dataset.v;
-            form.querySelectorAll('[data-rb-fulfil] button').forEach(function (x) { x.classList.toggle('on', x === b); });
+            form.querySelectorAll('[data-rb-fulfil] button').forEach(function (x) { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
             paintFulfil();
             refresh();
         });
@@ -560,12 +735,16 @@
      */
     var agreeBtn = $('[data-rb-agree]'), agreeNo = $('[data-rb-agree-no]');
     if (agreeBtn) agreeBtn.addEventListener('click', function () {
+        // والإقرارُ على الإجماليّ الجديد بعد أن يُرسم — لا قبله
+        if (quoting.pending()) return;
         $('[data-rb-agree-box]').style.display = 'none';
         form.dispatchEvent(new Event('submit', { cancelable: true }));
     });
     if (agreeNo) agreeNo.addEventListener('click', function () { $('[data-rb-agree-box]').style.display = 'none'; });
     form.addEventListener('submit', function (e) {
         e.preventDefault();
+        // وتسعيرةٌ في الطريق تُنتظر — `Enter` في حقلٍ يُرسل النموذجَ ولو أُقفل الزرّ
+        if (quoting.pending()) return;
         form.querySelectorAll('[data-err]').forEach(function (d) { d.textContent = ''; });
         form.querySelectorAll('.rb-input').forEach(function (i) { i.classList.remove('err'); });
         $('[data-rb-form-error]').textContent = '';
@@ -578,6 +757,8 @@
             notes = RBNotes.mount(notesField, form.querySelector('[data-err="notes"]'), T.noteEnglishOnly, {{ (int) ($orderNotes['max'] ?? 0) }}).take();
             if (notes === null) { notesField.classList.add('err'); return; }
         }
+        // ولا يُرسَل طلبٌ بلا موافقةٍ على الشروط — والخادمُ يحرسها ولو تُجووز هذا
+        if (terms && !terms.ready()) { $('[data-rb-form-error]').textContent = T.errReq; return; }
         var btn = $('[data-testid=rb-place]'); btn.disabled = true;
         var payload = {
             items: RB.read(), fulfil: fulfil, pay: pay, promo: promo,
@@ -586,6 +767,8 @@
             address: $('[name=address]') ? $('[name=address]').value : '',
             date: $('[name=date]') ? $('[name=date]').value : '',
             slot: $('[name=slot]') ? $('[name=slot]').value : '',
+            // وفرعُ الاستلام لمن اختار الاستلام وحده — والتوصيلُ من فرع طلبات الموقع
+            pickup_branch: (fulfil === 'pickup' && $('[name=pickup_branch]')) ? $('[name=pickup_branch]').value : '',
             card: cardMsg ? cardMsg.card() : ((cardWay === 'text' && $('[name=card]')) ? $('[name=card]').value : ''),
             recipient_name: $('[name=recipient_name]') ? $('[name=recipient_name]').value : '',
             recipient_phone: $('[name=recipient_phone]') ? $('[name=recipient_phone]').value : '',
@@ -596,18 +779,34 @@
             card_file_name: cardWay === 'file' ? cardFileName : null,
         };
         if (notesField) payload.notes = notes;
+        // والإقرارُ برسالة البطاقة — رمزٌ من الخادم، يُنسى متى تبدّل ما أُقرّ عليه
+        if (consent) payload.card_identity_ack = consent.ack();
         // وحقولُ الهديّة إن كانت هديّة — وإلّا `is_gift: false` وحدها
         if (giftOrder) Object.assign(payload, giftOrder.payload());
+        // واليومُ والفترةُ من جدول المتجر بمعرّفها — والموافقةُ ورقمُ النسخة التي رآها
+        if (schedule) Object.assign(payload, schedule.payload());
+        if (terms) Object.assign(payload, terms.payload());
         RB.post('/checkout', payload).then(function (r) {
             btn.disabled = false;
+            // ورسالةٌ تقول اسمَ من أخفاه — يُسأل، ولا طلبَ ولا دفعة قبل جوابه
+            if (r && r.card_identity && consent) { consent.warn(r.card_identity); return; }
+            // وشروطٌ حُدّثت والصفحةُ مفتوحة — يُعرض نصُّها الجديد وتُفرغ الموافقة (`TermsChanged`)
+            if (r && r.terms && terms) { terms.replace(r.terms, [].concat((r.errors || {}).terms || []).join(' ')); return; }
+            // وفترةٌ مضى وقتُها والصفحةُ مفتوحة — تُطرح فلا تُختار ثانية، ويُقال لماذا تحتها
+            if (r && r.errors && r.errors.slot && schedule && payload.slot) schedule.drop(payload);
             /*
              * وخطأُ الكود يُقرأ تحت حقله، ويُفتح صندوقُ الموافقة بالسبب
              * والإجماليّ الجديد. ولا يُرسَل الطلبُ من نفسه: الإقرارُ ضغطةٌ.
              */
-            if (r && r.errors && r.errors.promo) {
-                var why = [].concat(r.errors.promo).join(' · ');
+            /*
+                وإجماليٌّ تبدّل لغير الخصم — رسمُ توصيلٍ أو سعرُ صنف — يُقال
+                بالصندوق نفسِه (`WebCheckout::assertAgreed`): السببُ والإجماليُّ
+                الجديد، والإقرارُ ضغطة.
+            */
+            if (r && r.errors && (r.errors.promo || r.errors.total)) {
+                var why = [].concat(r.errors.promo || r.errors.total).join(' · ');
                 var pm = $('[data-rb-promo-msg]');
-                if (pm) { pm.style.color = 'var(--rb-clay, #b91c1c)'; pm.textContent = why; }
+                if (pm && r.errors.promo) { pm.style.color = 'var(--rb-clay, #b91c1c)'; pm.textContent = why; }
                 var box = $('[data-rb-agree-box]');
                 if (box) { $('[data-rb-agree-why]').textContent = why; box.style.display = 'block'; }
                 // وتُعاد التسعيرةُ ليقرأ في الملخّص ما سيدفعه فعلًا

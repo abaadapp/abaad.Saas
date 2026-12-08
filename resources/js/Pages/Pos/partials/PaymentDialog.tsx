@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { usePage } from '@inertiajs/react';
 import { toast } from 'sonner';
-import { Banknote, Check, CheckCircle, ChevronDown, CreditCard, Landmark, Plus, Printer, X } from 'lucide-react';
+import { Banknote, Check, CheckCircle, ChevronDown, CreditCard, Landmark, Plus, Printer, Share, X } from 'lucide-react';
 import Field, { Select } from '@/Components/Field';
 import { Button } from '@/Components/ui/button';
 import {
@@ -15,9 +14,14 @@ import { Input } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { useTenantLink } from '@/lib/exportLink';
+import { abandonAutoPrint, commitAutoPrint, prepareAutoPrint } from '@/lib/printing/printer-service';
+import PrintStatus from '@/Components/PrintStatus';
+import { SHARE_LABEL } from '@/Components/PrintReceiptButton';
+import useReceiptPrint from '@/hooks/useReceiptPrint';
+import { PortalSale } from '@/Components/RibbonPortalSale';
 import ReceiptPreviewButton from './ReceiptPreview';
 import type { CheckoutResult } from '@/hooks/usePosCart';
-import type { PageProps } from '@/types';
 
 const ALL_METHODS = [
     { value: 'نقدي', label: 'نقدي', icon: Banknote },
@@ -76,9 +80,17 @@ export default function PaymentDialog({
     creditSale = true,
 }: Props) {
     const t = useTranslate();
-    const { context } = usePage<PageProps>().props;
-    // طابعة هذا الصندوق وحدها — لا طابعة صندوقٍ آخر في الفرع نفسه
-    const printer = context?.peripherals?.find((x) => x.type === 'طابعة');
+    // وروابطُ الملفّات تحمل نشاطَ هذه الصفحة — انظر `TenantExportGuard`
+    const tenant = useTenantLink();
+    /*
+     * طابعة هذا الصندوق وحدها — لا طابعة صندوقٍ آخر في الفرع نفسه.
+     *
+     * والطباعةُ كلُّها من `lib/printing`: في تطبيق أبعاد مع طابعة شبكة تُرسل
+     * مباشرةً. وفي المتصفّح: «طباعة الفاتورة» تطلب حوارَ الطباعة في مكانها
+     * (`inPage`)، والطباعةُ التلقائيّة على نافذتها المحضَّرة كما كانت —
+     * `run` تُنادى منها بلا `inPage`.
+     */
+    const printing = useReceiptPrint('pos.receipt.pdf', { inPage: true });
     const METHODS = methods?.length
         ? ALL_METHODS.filter((m) => methods.includes(m.value))
         : ALL_METHODS;
@@ -99,6 +111,8 @@ export default function PaymentDialog({
     const [methodError, setMethodError] = useState(false);
     const [busy, setBusy] = useState(false);
     const [result, setResult] = useState<CheckoutResult | null>(null);
+    /** ‏لم يحفظها الجهازُ ولم يكتبها الخادم — يبقى السببُ فوق الزرّ لا رسالةً تختفي */
+    const [notSaved, setNotSaved] = useState(false);
     /*
      * تفاصيل طلب الورد — مطويّةٌ افتراضيًّا.
      *
@@ -155,15 +169,29 @@ export default function PaymentDialog({
     };
 
     // كل فتح جديد يبدأ من خطوة الدفع
+    const resetPrinting = printing.reset;
     useEffect(() => {
         if (open) {
             setStep('pay');
             setResult(null);
+            setNotSaved(false);
             setFlowerError(null);
             setMethod('');
             setMethodError(false);
+            resetPrinting();
         }
-    }, [open]);
+    }, [open, resetPrinting]);
+
+    /*
+     * وفي الآيفون والآيباد يُجهَّز إيصالُ البيعة لقائمة المشاركة حين تظهر
+     * شاشةُ النجاح — فتفتحها ضغطةُ «طباعة أو مشاركة PDF» بلا انتظار. تنزيلٌ
+     * لا غير: لا قائمةَ تُفتح وحدها، ولا شأنَ له بالطباعة التلقائيّة.
+     */
+    const prepareReceipt = printing.prepare;
+    const saleInvoice = result?.synced ? result.invoice : null;
+    useEffect(() => {
+        if (saleInvoice && printing.mode === 'share') void prepareReceipt(saleInvoice, true);
+    }, [saleInvoice, printing.mode, prepareReceipt]);
 
     // خيارات الخادم تسبق المحليّة: إعادة تحميل الصفحة تعيد القائمة الصحيحة
     useEffect(() => {
@@ -272,12 +300,12 @@ export default function PaymentDialog({
          * ويرى شاشةَ النجاح، ولا يخرج من الطابعة شيء — ولا رسالةَ تقول لمَ.
          * فتُفتح فارغةً هنا، ويُكتب فيها العنوانُ حين يُعرف رقمُ الفاتورة.
          *
-         * وبلا `noopener` عن ضرورة: المواصفةُ تجعل `open` تردّ `null` معه،
-         * فلا يبقى مقبضٌ تُوجَّه به النافذة بعد الانتظار. والوجهةُ مسارُنا
-         * نفسُه على أصلنا نفسِه — فلا صفحةَ غريبةٍ تُمنح `opener`.
+         * وبلا `noopener` عن ضرورة — انظر `prepareAutoPrint`.
+         *
+         * وفي تطبيق أبعاد لا نافذة: الطباعةُ المباشرة لا تحتاج إيماءة، فتُرسل
+         * بعد أن يردّ الخادم برقم الفاتورة.
          */
-        const sheet = printer?.autoPrint ? window.open('', '_blank') : null;
-        let printed = false;
+        const attempt = prepareAutoPrint(printing.printer);
 
         setBusy(true);
         try {
@@ -299,47 +327,71 @@ export default function PaymentDialog({
                 if (overrideReason.trim() !== '') details.credit_override_reason = overrideReason;
             }
 
+            // ما قُبض يُثبَّت الآن — السلّةُ تُحسب من جديد بعد البيعة (`CheckoutResult.total`)
+            const charged = total;
             const res = await onCheckout(method, details);
-            setResult(res);
+            setNotSaved(!!res.notSaved);
+
+            /*
+             * ═══ وبيعةٌ رُدّت لا تُعرض «تمّ الدفع» ═══
+             *
+             * كانت ورقةُ النجاح تُفتح لكلّ ردّ، فيقرأ الكاشيرُ «حُفظ البيع
+             * وسيُرسَل» عن بيعةٍ أسقطها الخادم. يبقى على ورقة الدفع ورسالةُ
+             * السبب أمامه. وعرضُ نقاطٍ تغيّر يُعيده إلى السلّة: هناك الرصيدُ
+             * والخصمُ الجديدان، ويختار من جديد قبل أن يدفع.
+             */
+            if (res.rejected) {
+                if (res.loyaltyChanged) {
+                    onOpenChange(false);
+                }
+                return;
+            }
+
+            setResult({ ...res, total: res.total ?? charged });
             setStep('success');
 
             /*
              * الطباعة التلقائية — إن كانت مضبوطة على طابعة هذا الصندوق.
              *
-             * ومشروطةٌ بـres.invoice: البيع بلا اتصال يُحفظ في الطابور بلا رقم
-             * فاتورة بعد، وفتحُ نافذةٍ على رابطٍ لا وجود له يعطي الكاشير صفحة
-             * خطأ عند رأس الزبون. يطبع حين يوجد ما يُطبع — وتُغلق الفارغةُ
-             * حين لا يوجد، فلا يُترك للكاشير لسانٌ أبيضُ يسأل عنه.
+             * ومشروطةٌ برقم فاتورةٍ حقيقيّ: البيع بلا اتصال يُحفظ في الطابور
+             * بلا رقم فاتورة بعد، فلا إيصالَ رسميًّا يُطبع ولا رقمَ يُخترع.
+             * وتُغلق النافذةُ الفارغة حينها، فلا يُترك للكاشير لسانٌ أبيض.
              *
-             * ونافذةٌ منفصلة لا طباعةٌ في مكانها: الشاشة نفسها لا تزال تعرض
-             * تأكيد البيع، وحوارُ الطباعة يجمّد ما تحته.
-             *
-             * و`replace` لا `href`: الصفحةُ الفارغة لا تدخل تاريخَ اللسان،
-             * فرجوعُ الكاشير من الورقة لا يقف على بياض.
+             * والبيعُ والطباعةُ نتيجتان منفصلتان: الطباعةُ المباشرة لا تُنتظر
+             * هنا، وفشلُها لا يمسّ بيعًا حُفظ — يُقال في شاشة النجاح ومعه
+             * «إعادة الطباعة».
              */
-            if (sheet && res.synced && res.invoice) {
-                sheet.location.replace(route('pos.receipt.pdf', res.invoice));
-                printed = true;
-            } else if (!sheet && printer?.autoPrint && res.synced && res.invoice) {
-                /*
-                 * ومُنعت رغم الإيماءة — فيُقال، ولا يُسكت عنه.
-                 *
-                 * «طباعة تلقائية» مقبضٌ وعد، وصمتُه يجعل الكاشير يسلّم الزبونَ
-                 * بلا إيصالٍ وهو يظنّ أنّه خرج. وزرُّ الطباعة أمامه في الشاشة
-                 * نفسِها، فالرسالةُ تدلّه عليه.
-                 */
-                toast.warning(t('منع المتصفح فتح نافذة الطباعة — اطبع الفاتورة من الزر أدناه.'));
+            const invoice = res.synced ? res.invoice : null;
+            if (attempt.mode !== 'none' && invoice) {
+                void printing
+                    .run(invoice, (onProgress) =>
+                        commitAutoPrint(attempt, invoice, () => tenant(route('pos.receipt.pdf', invoice)), onProgress),
+                    )
+                    .then((outcome) => {
+                        /*
+                         * ومُنعت رغم الإيماءة — فيُقال، ولا يُسكت عنه.
+                         *
+                         * «طباعة تلقائية» مقبضٌ وعد، وصمتُه يجعل الكاشير يسلّم
+                         * الزبونَ بلا إيصالٍ وهو يظنّ أنّه خرج. وزرُّ الطباعة
+                         * أمامه في الشاشة نفسِها، فالرسالةُ تدلّه عليه.
+                         */
+                        if (outcome && !outcome.ok && outcome.code === 'POPUP_BLOCKED') {
+                            toast.warning(t('منع المتصفح فتح نافذة الطباعة — اطبع الفاتورة من الزر أدناه.'));
+                        }
+                    });
+            } else {
+                void commitAutoPrint(attempt, null, () => '');
             }
         } finally {
             setBusy(false);
             /*
              * وما فُتح ولم يُوجَّه يُغلق — أيًّا كان الطريق.
              *
-             * بيعةٌ حُفظت بلا اتصال، أو سقطت بخطأ: يبقى لسانٌ أبيضُ مفتوحٌ
-             * أمام الكاشير لا يعرف ما هو ولا لمَ فُتح. و`finally` لا `catch`
-             * كي لا يتبدّل ما يقع عند الخطأ عمّا كان — يُغلق اللسان لا غير.
+             * بيعةٌ سقطت بخطأ: يبقى لسانٌ أبيضُ مفتوحٌ أمام الكاشير لا يعرف ما
+             * هو ولا لمَ فُتح. و`finally` لا `catch` كي لا يتبدّل ما يقع عند
+             * الخطأ عمّا كان — يُغلق اللسان لا غير.
              */
-            if (sheet && !printed) sheet.close();
+            abandonAutoPrint(attempt);
         }
     };
 
@@ -666,6 +718,11 @@ export default function PaymentDialog({
 
                     {/* زرّ الدفع خارج المجرى: لا يُمرَّر بعيدًا مهما طال ما فوقه */}
                     <div className="shrink-0 border-t border-gray-100 px-5 pb-5 pt-4">
+                        {notSaved && (
+                            <p role="alert" data-testid="sale-not-saved" className="mb-3 rounded-xl bg-[#fef2f2] px-3 py-2 text-[12px] font-medium text-[#b91c1c]">
+                                {t('لم تُحفظ البيعة: مساحة التخزين في هذا المتصفح لا تتسع لها، ولم يؤكدها الخادم. لا تعدّها مسجّلة — أعد المحاولة حين يعود الاتصال.')}
+                            </p>
+                        )}
                         <Button variant="success" size="lg" className="w-full rounded-full touch:h-14 touch:text-base" disabled={busy} onClick={confirm}>
                             {busy ? '…' : t('تأكيد الدفع')}
                         </Button>
@@ -686,7 +743,7 @@ export default function PaymentDialog({
                             )}
                             <div className="flex justify-between">
                                 <span className="text-gray-500">{t('المبلغ')}</span>
-                                <span className="font-bold text-[#111]">{money(total)}</span>
+                                <span data-testid="paid-total" className="font-bold text-[#111]">{money(result?.total ?? total)}</span>
                             </div>
                             <div className="flex justify-between">
                                 <span className="text-gray-500">{t('وسيلة الدفع')}</span>
@@ -737,6 +794,18 @@ export default function PaymentDialog({
                             </div>
                         )}
 
+                        {/*
+                            حالُ الطباعة المباشرة — والبيعُ محفوظٌ أيًّا كانت.
+                        */}
+                        {result?.synced && result.invoice && (
+                            <PrintStatus
+                                state={printing.state}
+                                headline={t('تم حفظ البيع، لكن تعذرت طباعة الإيصال.')}
+                                onRetry={() => void printing.retry()}
+                                onOpen={() => void printing.openPdf()}
+                            />
+                        )}
+
                         <div className="grid grid-cols-2 gap-3">
                             {/*
                                 والمعاينةُ قبل الطباعة — ترتيبًا ومعنًى.
@@ -752,20 +821,23 @@ export default function PaymentDialog({
                                 <Button
                                     variant="outline"
                                     className="rounded-full"
+                                    disabled={printing.busy}
                                     /*
-                                     * والطباعةُ كما كانت: لسانٌ جديد لا ملاحةٌ
-                                     * في مكانها. و`route()` لا رابطٌ مكتوبٌ
-                                     * باليد — نسخةٌ ثانية للمسار تفترق يومًا
-                                     * يُبدَّل. و`noopener` كمسار الطباعة
-                                     * التلقائية فوق.
+                                     * والطباعةُ من `lib/printing`: مباشرةً في
+                                     * التطبيق، وحوارُ الطباعة في مكانه في المتصفّح
+                                     * — والكاشيرُ في شاشة النجاح لا يغادرها.
+                                     * و`route()` لا رابطٌ مكتوبٌ باليد — نسخةٌ
+                                     * ثانية للمسار تفترق يومًا يُبدَّل.
                                      */
-                                    onClick={() =>
-                                        window.open(route('pos.receipt.pdf', result.invoice!), '_blank', 'noopener')
-                                    }
+                                    onClick={() => void printing.print(result.invoice!)}
                                 >
-                                    <Printer />
-                                    {t('طباعة الفاتورة')}
+                                    {printing.mode === 'share' ? <Share /> : <Printer />}
+                                    {printing.mode === 'share' ? t(SHARE_LABEL) : t('طباعة الفاتورة')}
                                 </Button>
+                            )}
+                            {/* رابطُ بوابة العملاء واعتمادُ جهاز العميل — لمتجر RIBBON وحده، ولا يمسّ بيعةً تمّت ولا طباعتَها */}
+                            {result?.synced && result.invoice && result.portal && (
+                                <PortalSale portal={result.portal} className="col-span-2" />
                             )}
                             <Button
                                 className={cn('rounded-full', 'col-span-2')}

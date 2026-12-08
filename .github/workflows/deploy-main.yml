@@ -103,6 +103,11 @@ jobs:
       # ‏`command=` في authorized_keys تتجاهل ما يُرسَل وتُشغّل النشر، فلا
       # أمرَ هنا. و`-T` لأنّ المفتاح يمنع الطرفية. والمخرجُ يُحفظ: السكربتُ
       # يطبع «تمّ: من → إلى»، ومنه تُقرأ البصمةُ التي تعمل فعلًا.
+      #
+      # الاتّصالُ بحساب abaad-deploy لا root: النشرُ يجري بحساب يملك شجرةَ الكود،
+      # لا بحساب يملك الخادم. فلو تسرّب المفتاح لم يُعطِ root. والمفتاحُ نفسُه،
+      # نُقل من authorized_keys الخاصّ بـroot إلى الخاصّ بـabaad-deploy في
+      # الانتقال (DEPLOYMENT.md) — ولا يسري هذا السطر إلّا بعد أن يتمّ ذلك.
       - name: النشر
         if: env.SKIP != '1'
         run: |
@@ -111,7 +116,7 @@ jobs:
               -o IdentitiesOnly=yes \
               -o StrictHostKeyChecking=yes \
               -o ConnectTimeout=30 \
-              root@165.227.145.219 2>&1 | tee deploy.log
+              abaad-deploy@165.227.145.219 2>&1 | tee deploy.log
           test "${PIPESTATUS[0]}" -eq 0
 
       # الخادمُ فحص نفسه في `deploy.sh` (من داخله)؛ وهذا رأيٌ ثانٍ من الخارج.
@@ -179,3 +184,29 @@ jobs:
           git tag -a "$next" "$SHA" -m "نُشر على الإنتاج $(date -u +%Y-%m-%d\ %H:%M) UTC"
           git push origin "$next"
           echo "### نُشر ووُسم \`$next\` → \`$(git rev-parse --short "$SHA")\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # وإن سقط شيءٌ هنا: حالُ الخادم والخطواتُ الآمنة في ملخّص التشغيل — أوّلَ ما يُرى.
+      # كما طبعها `scripts/deploy.sh` بين علامتيه (وكتبها في DEPLOY-FAILED.txt على الخادم)،
+      # لا تُخمَّن هنا. ومن سجلّ خطوة النشر نفسها — بلا سرٍّ جديد ولا اتّصالٍ ثانٍ بالخادم.
+      - name: حال الخادم بعد السقوط
+        if: failure() && env.SKIP != '1'
+        run: |
+          set -uo pipefail
+          {
+            echo "## ✗ سقط النشر — حالُ الخادم والخطواتُ الآمنة"
+            echo
+            block=""
+            [ -s deploy.log ] && block="$(sed 's/\x1b\[[0-9;]*m//g' deploy.log | sed -n '/^=== حال الخادم بعد سقوط النشر ===$/,/^=== نهاية حال الخادم ===$/p')"
+            if [ -n "$block" ]; then
+              echo '```'
+              printf '%s\n' "$block"
+              echo '```'
+            elif [ -s deploy.log ]; then
+              echo "سقط بعد أن أنهى السكربتُ عمله (التحقّق من الموقع أو الوسم). آخرُ سجلّ النشر:"
+              echo '```'
+              sed 's/\x1b\[[0-9;]*m//g' deploy.log | tail -25
+              echo '```'
+            else
+              echo "لا سجلَّ للنشر — لم يُبنَ الاتّصالُ بالخادم، فلم يتغيّر عليه شيء."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\CustomerCreditNote;
+use App\Models\CustomerDebitNote;
 use App\Models\CustomerPayment;
 use App\Models\GoodsReceiptNote;
 use App\Models\Order;
@@ -14,6 +15,7 @@ use App\Support\DeliveryPaper;
 use App\Support\Demo;
 use App\Support\DocumentPaper;
 use App\Support\DocumentRenderer;
+use App\Support\Permissions;
 
 /**
  * أوراقُ النظام تخرج على ورق.
@@ -43,6 +45,21 @@ class DocumentPrintController extends Controller
         return DeliveryPaper::pdf($bid, $order);
     }
 
+    /**
+     * وسندُ التسليم على شريط طابعة الصندوق — لطلب موقعٍ في متجرٍ فُتح له.
+     *
+     * والسؤالُ في `DeliveryPaper::stripPdf` لا هنا وحدَه: البابان يمرّان منه،
+     * فطلبٌ من غير الموقع أو متجرٌ لم يُفتح له يُردّ بـ404 من أيّهما جاء.
+     */
+    public function deliveryThermal(string $number)
+    {
+        $bid = $this->bid();
+        $order = Order::where('business_id', $bid)->where('number', $number)
+            ->with('items')->firstOrFail();
+
+        return DeliveryPaper::stripPdf($bid, $order);
+    }
+
     public function purchase(int $id)
     {
         $bid = $this->bid();
@@ -61,6 +78,8 @@ class DocumentPrintController extends Controller
     /** فاتورة مورّد — سندُ ما على المتجر لمورّده */
     public function supplierInvoice(int $id)
     {
+        // وورقتُها ما تقرؤه شاشتُها — بفعلها لا بقسم «المشتريات» وحده (`SupplierInvoiceController`)
+        abort_unless(auth()->user()?->may(Permissions::INVOICE_VIEW), 403);
         $bid = $this->bid();
         $invoice = SupplierInvoice::where('business_id', $bid)->whereKey($id)
             ->with('supplier', 'purchaseOrder')->firstOrFail();
@@ -95,6 +114,26 @@ class DocumentPrintController extends Controller
         );
     }
 
+    /**
+     * إشعار مدين — ورقةُ ما زاد على فاتورةٍ صدرت، بقالب الإشعار الدائن وعنوانه.
+     *
+     * والقيدُ على `business_id` كأخيه: رقمٌ مُخمَّن في العنوان لا يفتح إشعارَ جار.
+     */
+    public function debitNote(int $note)
+    {
+        $bid = $this->bid();
+        $note = CustomerDebitNote::where('business_id', $bid)->whereKey($note)
+            ->with('invoice')->firstOrFail();
+
+        Activity::log('report', 'طبع إشعار مدين: '.$note->number, ['subject_id' => $note->id]);
+
+        return DocumentRenderer::pdf(
+            DocumentRenderer::generic($bid, 'credit_note', DocumentPaper::forDebitNote($note)),
+            'debit-note-'.$note->number,
+            __('إشعار مدين').' '.$note->number,
+        );
+    }
+
     /** سند قبض — إقرارٌ بقبض مبلغٍ من عميل */
     public function customerReceipt(int $id)
     {
@@ -113,6 +152,8 @@ class DocumentPrintController extends Controller
 
     public function grn(int $id)
     {
+        // وسندُ الاستلام بتكاليفه — بفعل قراءته كشاشته (`Permissions::RECEIPT_VIEW`)
+        abort_unless(auth()->user()?->may(Permissions::RECEIPT_VIEW), 403);
         $bid = $this->bid();
         $note = GoodsReceiptNote::where('business_id', $bid)->whereKey($id)
             ->with('items', 'supplier', 'branch', 'purchaseOrder')->firstOrFail();

@@ -25,6 +25,8 @@ import {
 } from "@/Components/ui/table";
 import { money } from "@/lib/format";
 import { useTranslate } from "@/lib/i18n";
+import LiveUpdated from "@/Components/LiveUpdated";
+import useLiveRefresh from "@/hooks/useLiveRefresh";
 import type { PageProps } from "@/types";
 
 interface Cheque {
@@ -75,7 +77,21 @@ export default function Cheques() {
         cheques,
         bankAccounts,
         context,
+        auth,
     } = usePage<PageProps<Props>>().props;
+    /*
+     * كلُّ زرٍّ بفعله — كما يقبلهما الخادم (`ChequeController`).
+     *
+     * «صُرِف» تمامُ التحصيل، فلمن يسجّله. و«ارتدّ» يعكس قيدَ القبض ويُعيد
+     * الذمّةَ على العميل كإلغاء السند، فلمن يملك الإلغاء — لا لمن يسجّل وحده.
+     */
+    const mayClear = (auth?.mayActions ?? []).includes("customerPayment.create");
+    const mayBounce = (auth?.mayActions ?? []).includes("customerPayment.cancel");
+    // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['summary', 'cheques', 'soonDays'],
+        interval: 20000,
+    });
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
 
@@ -110,6 +126,7 @@ export default function Cheques() {
                     stat={{
                         label: t("تحت التحصيل"),
                         value: m(summary.pending_total),
+                        hint: "رصيد حالي",
                         icon: "hourglass",
                         color: "info",
                     }}
@@ -125,6 +142,7 @@ export default function Cheques() {
                     stat={{
                         label: t("تأخّر استحقاقه"),
                         value: m(summary.overdue_total),
+                        hint: "رصيد حالي",
                         icon: "alert-triangle",
                         color: "danger",
                     }}
@@ -134,12 +152,14 @@ export default function Cheques() {
                     stat={{
                         label: t("يستحقّ خلال :n أيام", { n: soonDays }),
                         value: String(summary.soon_count),
+                        hint: "رصيد حالي",
                         icon: "banknote",
                         color: "warning",
                     }}
                     index={2}
                 />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-5" />
 
             <div className="mb-4 flex flex-wrap gap-2">
                 {statuses.map((s) => (
@@ -231,13 +251,17 @@ export default function Cheques() {
 
                                 {c.status === "تحت التحصيل" ? (
                                     <TableCell>
+                                        {(mayClear || mayBounce) && (
                                         <div className="flex gap-2">
+                                            {mayClear && (
                                             <Button
                                                 size="sm"
                                                 onClick={() => setClearing(c)}
                                             >
                                                 {t("صُرِف")}
                                             </Button>
+                                            )}
+                                            {mayBounce && (
                                             <Button
                                                 size="sm"
                                                 variant="danger"
@@ -246,7 +270,9 @@ export default function Cheques() {
                                                 <Undo2 />
                                                 {t("ارتدّ")}
                                             </Button>
+                                            )}
                                         </div>
+                                        )}
                                     </TableCell>
                                 ) : (
                                     <TableCell className="text-[12px]">

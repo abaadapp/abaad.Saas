@@ -25,6 +25,10 @@ export interface PageEntry {
     section?: string;
     /** قدرة الباقة — يُخفى ما لم يشمله اشتراك المتجر */
     feature?: string;
+    /** فعلٌ يحرسه بدل القسم — «محادثات واتساب» (انظر `NavItem.action`) */
+    action?: string;
+    /** ما يجب أن يُؤويه المحلّ ليُفتح — من `context.hosted` */
+    hosts?: string[];
 }
 
 /** تقريرٌ كما يرسله الخادم في المشترَك — انظر HandleInertiaRequests */
@@ -48,24 +52,11 @@ export interface ReportLink {
  * — وقارئُ الباركود لا يكتب إلا لاتينيّة. فتُردّ الأرقام إلى شكلٍ واحد،
  * وإلّا كان الرقمُ نفسُه حاجزًا بين من يبحث وما يبحث عنه.
  */
-const DIGITS: Record<string, string> = {
-    '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4',
-    '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
-    '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4',
-    '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9',
-};
-
-export function fold(text: string): string {
-    return text
-        .toLowerCase()
-        .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => DIGITS[d] ?? d)
-        .replace(/[ً-ْـ]/g, '')
-        .replace(/[آأإٱ]/g, 'ا')
-        .replace(/ى/g, 'ي')
-        .replace(/ة/g, 'ه')
-        .replace(/\s+/g, ' ')
-        .trim();
-}
+/*
+ * والقاعدةُ نفسُها صارت قاعدةَ البحث في النظام كلّه — انتقلت إلى `lib/search`
+ * (ونظيرتُها في الخادم `Search::fold`)، وتبقى تُستورد من هنا كما كانت.
+ */
+export { fold } from './search';
 
 /** أوراقُ القائمة: العنصر نفسه، أو أبناؤه إن كان قائمةً منسدلة لا وجهةَ لها */
 const leaves = (groups: NavGroup[]): NavItem[] =>
@@ -135,6 +126,8 @@ export function adminPages(reports: ReportLink[] = []): PageEntry[] {
             group: 'أقسام النظام',
             section: item.section,
             feature: item.feature,
+            action: item.action,
+            hosts: item.hosts ? [item.hosts].flat() : undefined,
         });
     }
 
@@ -160,7 +153,7 @@ export function adminPages(reports: ReportLink[] = []): PageEntry[] {
     }
 
     // نقطة البيع — شاشةٌ خارج اللوحة، فلا مدخل لها في القائمة الجانبية
-    add({ label: 'نقطة البيع', icon: Store, href: route('pos.index'), group: 'أقسام النظام', section: 'pos' });
+    add({ label: 'نقطة البيع', icon: Store, href: route('pos.index'), group: 'أقسام النظام', section: 'pos', feature: 'pos' });
 
     /*
      * وأقسام الإعدادات تُفتح بـ`?section=` لا بالمرساة.
@@ -220,10 +213,13 @@ export function platformPages(): PageEntry[] {
  * والغائب مفتوح: صفحةٌ قديمة في المتصفّح لا تحمل خريطة الباقة يجب ألّا
  * تُخفي على صاحبها ما اشتراه، والخادم هو الحارس على كل حال.
  */
-export function visibleTo(pages: PageEntry[], auth: SharedProps['auth']): PageEntry[] {
+export function visibleTo(pages: PageEntry[], auth: SharedProps['auth'], hosted: string[] = []): PageEntry[] {
     return pages.filter(
         (p) =>
             (!p.section || (auth?.abilities.includes(p.section) ?? false)) &&
-            (!p.feature || (auth?.planFeatures?.[p.feature] ?? true)),
+            (!p.feature || (auth?.planFeatures?.[p.feature] ?? true)) &&
+            // وما يحرسه فعلٌ أو ميزةٌ لمحلٍّ بعينه — كما يفعل الشريط الجانبيّ
+            (!p.action || (auth?.mayActions?.includes(p.action) ?? false)) &&
+            (!p.hosts || p.hosts.every((h) => hosted.includes(h))),
     );
 }

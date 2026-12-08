@@ -2,11 +2,13 @@
 
 namespace App\Support;
 
+use App\Models\Account;
 use App\Models\Expense;
 use App\Models\ExpenseType;
 use App\Models\JournalEntry;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\StorePaymentIntent;
 use App\Models\Transaction;
 use App\Support\SalesChannel;
 use Illuminate\Support\Carbon;
@@ -46,6 +48,16 @@ class Books
 
     public const EXPENSE = 'مصروف';
 
+    /** مصروفٌ استُحقّ ولم يُسدَّد — مدينٌ مصروفه، دائنٌ «مصروفات مستحقّة» (سياسة `expense_accrual` في السجلّ، مطفأة) */
+    public const EXPENSE_ACCRUAL = 'مصروف مستحق';
+
+    public const ACCRUAL_KEY = 'expense_accrual';
+
+    /** حصّةُ شهرٍ تُحرَّر من «مصروفات مدفوعة مقدّمًا» إلى مصروفها (سياسة `expense_prepaid` في السجلّ، مطفأة) */
+    public const EXPENSE_RELEASE = 'تحرير مصروف مقدّم';
+
+    public const PREPAID_KEY = 'expense_prepaid';
+
     /**
      * قيدا البيعة: الإيراد وتكلفتُه.
      *
@@ -79,7 +91,7 @@ class Books
          *
          * فصار الصفرُ يمنع قيدَ الإيراد وحدَه — وتكلفةُ ما خرج تُكتب.
          */
-        if ($total <= 0 && $cost <= 0) {
+        if ($total <= 0 && $cost <= 0 && BoutiqueDues::owedFor($order) <= 0) {
             return;
         }
 
@@ -101,6 +113,7 @@ class Books
         $debit = match (true) {
             (string) $order->payment_status === 'غير مدفوع' => 'receivable',
             in_array((string) $order->payment_method, ['نقدي', 'كاش'], true) => 'cash',
+            self::paidThroughPaymob($order) => self::paymobDebit($order),
             default => Bank::leaf((int) $order->business_id, $order->bank_account_id) ?? 'bank',
         };
 
@@ -152,16 +165,29 @@ class Books
                 );
             }
 
-            // البضاعة تخرج من المخزون بتكلفتها لا بثمنها — وبلا هذا القيد
-            // ينتفخ المخزون في الميزانية بكلّ ما بيع منه
-            if ($cost > 0) {
+            /*
+             * البضاعة تخرج من المخزون بتكلفتها لا بثمنها — وبلا هذا القيد
+             * ينتفخ المخزون في الميزانية بكلّ ما بيع منه.
+             *
+             * ═══ وما للبوتيك منها لا يخرج من مخزون المتجر ═══
+             *
+             * صنفُ بوتيكٍ دخل الباقة أمانةٌ لم يشترها المتجر: تكلفتُه في
+             * اللقطة ثمنُه الذي يُستحقّ لصاحبه، ودائنُه «مستحقّات البوتيكات»
+             * لا «المخزون». والسدادُ يُدين ذاك الحساب — فلا مصروفَ ثانٍ.
+             */
+            $owed = BoutiqueDues::owedFor($order);
+            $shelf = round(max(0.0, $cost - $owed), 3);
+            $charged = round($shelf + $owed, 3);
+
+            if ($charged > 0) {
                 Ledger::post(
                     $order->business_id,
                     __('تكلفة بيع — فاتورة ').$order->number,
-                    [
-                        ['account' => 'cogs', 'debit' => $cost],
-                        ['account' => 'inventory', 'credit' => $cost],
-                    ],
+                    array_values(array_filter([
+                        ['account' => 'cogs', 'debit' => $charged],
+                        $shelf > 0 ? ['account' => 'inventory', 'credit' => $shelf] : null,
+                        $owed > 0 ? ['account' => 'boutique_payable', 'credit' => $owed] : null,
+                    ])),
                     $at,
                     self::SALE_COST,
                     $order->branch_id,
@@ -169,6 +195,9 @@ class Books
                     $order,
                 );
             }
+
+            // وحصّةُ بنود البوتيك يومَ البيع — خلف مفتاحها، ولكلّ بندٍ قيدُه (`BoutiqueSaleAccrual`)
+            BoutiqueSaleAccrual::accrue($order, $at);
         });
     }
 
@@ -217,6 +246,82 @@ class Books
         self::liveEntriesFor($order)->each(
             fn (JournalEntry $e) => Ledger::reverse($e, null, $userId, $reason)
         );
+
+        // وما قُيّد لبنود البوتيك يومَ البيع ولم تحمله ورقةٌ بعدُ يُعكس معها — وما حملته ورقةٌ يبقى (إشعارُ المرتجع يُنقصه)
+        BoutiqueSaleAccrual::releaseOrder($order, $userId, $reason);
+    }
+
+    /**
+     * بيعةُ الموقع بالبطاقة — مالُها عند Paymob لا في البنك.
+     *
+     * الموقعُ لا يقبل البطاقةَ إلّا عبر Paymob، ولا يُكتب طلبُها حتّى يصل
+     * إشعارُ الدفع (`PaymobController::settle`). وPaymob لا تحوّل المالَ يومَه:
+     * تجمعه أيّامًا وتحوّله ناقصًا رسومَها. وكانت البيعةُ تُدين البنكَ
+     * بإجماليّها يومَ البيع، ثمّ تأتي التسويةُ (`PaymobSettlements::record`)
+     * فتُدينه بصافيها ثانيةً من «Paymob تحت التسوية»: المالُ نفسُه يدخل البنك
+     * مرّتين، وتُستنزف التسويةُ تحصيلاتِ روابطٍ لم تُسوَّ، والرسومُ لا تُقيَّد.
+     * فبيعةُ الموقع بالبطاقة تُدين حسابَ التسوية (1360) كتحصيل الرابط، والتسويةُ
+     * تنقلها إلى البنك بالصافي والرسوم.
+     */
+    private static function paidThroughPaymob(Order $order): bool
+    {
+        return (string) $order->channel === SalesChannel::WEBSITE
+            && (string) $order->payment_method === PaymentMethods::CARD;
+    }
+
+    /**
+     * أين يُدان مالُ بيعةِ موقعٍ بالبطاقة.
+     *
+     * حسابُ التسوية — إلّا بيعةً رُحّلت قبل هذا إلى البنك ثمّ أُعيد ترحيلُها
+     * بعد تصحيح (`OrderCorrection`): تعود إلى حيث رُحّلت أوّلَ مرّة. فالتصحيحُ
+     * لا ينقل مالًا قديمًا من البنك إلى التسوية بصمت؛ ذاك قرارٌ لصاحب المتجر.
+     *
+     * وإعادةُ الترحيل تسأل Paymob نفسَها: طلبُ موقعٍ دُفع عند التسليم ثمّ
+     * صُحّحت وسيلتُه إلى «بطاقة» (جهازُ الشبكة عند الباب) لا نيّةَ دفعٍ
+     * مدفوعةً له — مالُه في البنك كبطاقة الصندوق، لا عند Paymob ولا في الدرج.
+     * وأوّلُ ترحيلٍ لا يسأل: يقع قبل أن تُربط النيّةُ بطلبها
+     * (`PaymobController::settle`)، والموقعُ لا يكتب طلبَ بطاقةٍ بلا إشعارها.
+     */
+    private static function paymobDebit(Order $order): Account|string
+    {
+        $first = JournalEntry::where('business_id', $order->business_id)
+            ->where('sourceable_type', Order::class)
+            ->where('sourceable_id', $order->id)
+            ->where('source', self::SALE)
+            ->whereNull('reverses_id')
+            ->orderBy('id')->with('lines.account')->first();
+
+        if ($first && ! StorePaymentIntent::where('business_id', $order->business_id)
+            ->where('order_id', $order->id)->where('status', StorePaymentIntent::PAID)->exists()) {
+            return Bank::leaf((int) $order->business_id, $order->bank_account_id) ?? 'bank';
+        }
+
+        $took = $first?->lines
+            ->first(fn ($l) => (float) $l->debit > 0 && $l->account?->system_key !== 'receivable')?->account;
+
+        if (! $took || $took->system_key === 'paymob_clearing') {
+            return 'paymob_clearing';
+        }
+
+        return $took->isPostable() ? $took : (Bank::leaf((int) $order->business_id, $order->bank_account_id) ?? 'bank');
+    }
+
+    /**
+     * أمالُ هذا الطلب عند Paymob؟ — مدينُ بيعته الأولى «Paymob تحت التسوية».
+     *
+     * يسأله ردُّ الفرق بالبطاقة (`OrderCorrection::refund`): Paymob تردّ للزبون
+     * من رصيدها وتُنقص به تحويلَها القادم، فالردُّ يخرج من التسوية لا من البنك.
+     */
+    public static function heldByPaymob(Order $order): bool
+    {
+        return JournalEntry::where('business_id', $order->business_id)
+            ->where('sourceable_type', Order::class)
+            ->where('sourceable_id', $order->id)
+            ->where('source', self::SALE)
+            ->whereNull('reverses_id')
+            ->orderBy('id')->first()
+            ?->lines()->where('debit', '>', 0)
+            ->whereHas('account', fn ($q) => $q->where('system_key', 'paymob_clearing'))->exists() ?? false;
     }
 
     /**
@@ -291,45 +396,311 @@ class Books
 
     /* ------------------------------ المصروف ------------------------------ */
 
-    /**
-     * قيدُ المصروف — يوم خروج المال لا يوم تسجيل الورقة.
-     *
-     * فاتورةٌ سُجّلت اليوم وتُدفع بعد أسبوع ليست نقدًا خرج من الدرج، ولذلك
-     * يُنادى هذا عند السداد لا عند التسجيل.
-     */
-    public static function recordExpense(Expense $expense): void
+    public static function prepaidOn(int $businessId): bool
     {
-        if (self::hasEntry($expense)) {
-            return;
+        return AccountingPolicies::on($businessId, self::PREPAID_KEY);
+    }
+
+    /** مصروفٌ مدفوعٌ لأشهرٍ — فيُقيَّد أصلًا ويُحرَّر؟ */
+    public static function isPrepaid(Expense $expense): bool
+    {
+        return (int) $expense->prepaid_months >= 2;
+    }
+
+    /**
+     * جدولُ التحرير: المبلغُ على الأشهر من شهر الصرف، والأخيرُ يأخذ فرقَ التقريب فيُجمع المبلغُ كاملًا.
+     * idempotent — الفريدُ (مصروف، شهر) يمنع التكرار.
+     */
+    public static function schedulePrepaid(Expense $expense): void
+    {
+        $n = (int) $expense->prepaid_months;
+        $total = round((float) $expense->amount, 3);
+        $start = Carbon::parse($expense->spent_at ?? now())->startOfMonth();
+        $each = round($total / $n, 3);
+
+        for ($i = 0; $i < $n; $i++) {
+            $amount = $i === $n - 1 ? round($total - $each * ($n - 1), 3) : $each;
+            \App\Models\ExpensePrepaidRelease::firstOrCreate(
+                ['expense_id' => $expense->id, 'month' => $start->copy()->addMonthsNoOverflow($i)->toDateString()],
+                ['business_id' => $expense->business_id, 'amount' => $amount],
+            );
+        }
+    }
+
+    /**
+     * يحرّر ما حلّ من الأشهر: مصروفٌ مدين، «مدفوعة مقدّمًا» دائن — بتاريخ أوّل الشهر، أو اليومَ إن أُقفل.
+     *
+     * ولا يحرّر إلّا ما أصلُه قيدٌ حيّ: مصروفٌ حُذف أو استُعيد (فصار مصروفًا عاديًّا) تُمحى حصصُه
+     * غيرُ المحرَّرة ولا يُكتب لها شيء. ويعكسه حذفُ المصروف (`unpostExpense`) كلَّه.
+     *
+     * @return int عددُ الحصص المحرَّرة
+     */
+    public static function releasePrepaid(Expense $expense, ?Carbon $upTo = null): int
+    {
+        $upTo = ($upTo ?? now())->copy()->startOfMonth();
+        $rows = \App\Models\ExpensePrepaidRelease::where('expense_id', $expense->id)->whereNull('journal_entry_id')->orderBy('month')->get();
+        if ($rows->isEmpty()) {
+            return 0;
         }
 
+        $live = self::hasPrepaidEntry($expense) && ! $expense->trashed();
+        if (! $live) {
+            \App\Models\ExpensePrepaidRelease::whereIn('id', $rows->pluck('id'))->delete();
+
+            return 0;
+        }
+
+        $done = 0;
+        foreach ($rows as $row) {
+            if ($row->month->gt($upTo)) {
+                break;
+            }
+            DB::transaction(function () use ($row, $expense, &$done) {
+                $locked = \App\Models\ExpensePrepaidRelease::whereKey($row->id)->lockForUpdate()->first();
+                if (! $locked || $locked->journal_entry_id !== null) {
+                    return;
+                }
+                $entry = Ledger::post(
+                    $expense->business_id,
+                    BooksPeriod::fit(__('تحرير مصروف مقدّم: ').$expense->type.' '.$row->month->format('Y-m')),
+                    [
+                        ['account' => self::expenseAccount($expense->type, $expense->business_id), 'debit' => (float) $locked->amount, 'memo' => $expense->description],
+                        ['account' => 'prepaid_expenses', 'credit' => (float) $locked->amount],
+                    ],
+                    BooksPeriod::openOr($expense->business_id, $row->month->copy()),
+                    self::EXPENSE_RELEASE,
+                    ExpenseScope::journalBranch($expense),
+                    null,
+                    $expense,
+                );
+                $locked->update(['journal_entry_id' => $entry->id]);
+                $done++;
+            });
+        }
+
+        return $done;
+    }
+
+    /** هل طلب هذا المتجر الاعترافَ بالمصروف المستحقّ قبل سداده؟ (سياسة `expense_accrual`) */
+    public static function accrualOn(int $businessId): bool
+    {
+        return AccountingPolicies::on($businessId, self::ACCRUAL_KEY);
+    }
+
+    /** قيدُ استحقاقٍ حيٌّ لهذا المصروف؟ — يُسدَّد منه لا من نقدٍ جديد */
+    public static function hasAccrual(Expense $expense): bool
+    {
+        return JournalEntry::where('sourceable_type', $expense::class)->where('sourceable_id', $expense->id)
+            ->where('source', self::EXPENSE_ACCRUAL)->whereNull('reversed_at')->whereNull('reverses_id')->exists();
+    }
+
+    /**
+     * مصروفٌ غيرُ مدفوع يُقيَّد يومَ استحقاقه: مدينٌ مصروفُه، دائنٌ «مصروفات مستحقّة».
+     *
+     * فيقع في شهره لا في شهر سداده. وسدادُه لاحقًا يُطفئ الدائن (`recordExpense`)
+     * ولا يكتب مصروفًا ثانيًا. وبلا المفتاح لا يُستدعى، فكلُّ شيءٍ كما كان.
+     */
+    public static function accrueExpense(Expense $expense, ?int $userId = null): void
+    {
         $amount = round((float) $expense->amount, 3);
-        if ($amount <= 0) {
+        if ($amount <= 0 || self::hasAccrual($expense) || self::hasEntry($expense) || self::postedElsewhere($expense)) {
             return;
         }
 
         Ledger::post(
             $expense->business_id,
-            __('مصروف: ').$expense->type,
+            __('مصروف مستحق: ').$expense->type,
             [
                 ['account' => self::expenseAccount($expense->type, $expense->business_id), 'debit' => $amount, 'memo' => $expense->description],
-                ['account' => self::payingAccount($expense->method), 'credit' => $amount],
+                ['account' => 'accrued_expenses', 'credit' => $amount],
             ],
             Carbon::parse($expense->spent_at ?? now()),
-            self::EXPENSE,
-            // فرعُ المصروف المباشر — والموزَّعُ قيدٌ واحد للنشاط لا قيدٌ لكلّ فرع
+            self::EXPENSE_ACCRUAL,
             ExpenseScope::journalBranch($expense),
-            null,
+            $userId,
             $expense,
         );
     }
 
-    /** وحذفُ المصروف كإلغاء البيعة: عكسٌ لا محو — القاعدة واحدة في الدفتر */
-    public static function unpostExpense(Expense $expense, ?int $userId = null, ?string $reason = null): void
+    /**
+     * قيدُ المصروف — يوم خروج المال لا يوم تسجيل الورقة.
+     *
+     * فاتورةٌ سُجّلت اليوم وتُدفع بعد أسبوع ليست نقدًا خرج من الدرج، ولذلك
+     * يُنادى هذا عند السداد لا عند التسجيل.
+     *
+     * و`$at` لقيدٍ يُعاد بعد عكسه: الاستعادةُ وتغييرُ النطاق يكتبانه بتاريخ
+     * ما يقابله لا بتاريخ المصروف — انظر `BooksPeriod`. ومعه كاتبُه وسببُه
+     * (`$userId` و`$note`): القيدُ المعاد تصحيحٌ، ومن يقرؤه يسأل مَن ولماذا.
+     */
+    public static function recordExpense(Expense $expense, ?Carbon $at = null, ?int $userId = null, ?string $note = null): void
+    {
+        /*
+         * ومصروفٌ قيدُه في مكانٍ آخر لا يُكتب له قيدٌ ثانٍ.
+         *
+         * الحذفُ القديم كان يُخفي مصروفَ شاشة المالية وصفَّ هالك المخزون ولا
+         * يعكس قيدَيهما، فإذا استُعيد أحدهما لم يجد هذا قيدًا على المصروف
+         * فكتب واحدًا — والمالُ نفسُه يخرج مرّتين في الدفتر.
+         */
+        $settlesAccrual = self::hasAccrual($expense);
+        // ولا يُقيَّد مقدَّمًا إلّا في السداد العاديّ: استعادةُ مصروفٍ محذوف (`$at`) تُعيده مصروفًا عاديًّا
+        $prepaid = $at === null && self::isPrepaid($expense) && ! $settlesAccrual && BoutiqueReturns::sheetOf($expense) === null;
+        if (self::hasPaymentEntry($expense) || self::postedElsewhere($expense)) {
+            return;
+        }
+
+        // وورقةُ بوتيكٍ خُفّض مستحقُّها بمرتجعٍ أو خصمٍ يُسدَّد صافيها، وما أُلغي تحصيلُه منها موقوف — انظر `BoutiqueHolds::payNow`
+        $amount = BoutiqueReturns::sheetOf($expense) !== null
+            ? BoutiqueHolds::payNow($expense)
+            : round((float) $expense->amount, 3);
+        if ($amount <= 0) {
+            return;
+        }
+
+        /*
+         * وورقةُ بوتيكٍ قُيّدت يومَ صدورها كُتب مصروفُها هناك ودَينُها في 2160
+         * (`Boutiques::write`). فسدادُها يُطفئ الدَّين ولا يكتب المصروفَ ثانيةً —
+         * وإلّا خُصمت حصّةُ البوتيك من الربح مرّتين. ويُكتب بيوم خروج المال:
+         * `spent_at` يبقى يومَ الورقة، والبنكُ لا ينقص في الماضي.
+         */
+        $accrued = Boutiques::accrued($expense);
+
+        Ledger::post(
+            $expense->business_id,
+            BooksPeriod::fit($accrued ? __('سداد تسوية بوتيك: ').$expense->reference : __('مصروف: ').$expense->type, $note),
+            [
+                ['account' => $accrued ? 'boutique_payable' : ($settlesAccrual ? 'accrued_expenses' : ($prepaid ? 'prepaid_expenses' : self::expenseAccount($expense->type, $expense->business_id))), 'debit' => $amount, 'memo' => $expense->description],
+                ['account' => self::payingLeaf($expense), 'credit' => $amount],
+            ],
+            $at ?? ($accrued || $settlesAccrual ? now() : Carbon::parse($expense->spent_at ?? now())),
+            self::EXPENSE,
+            // فرعُ المصروف المباشر — والموزَّعُ قيدٌ واحد للنشاط لا قيدٌ لكلّ فرع
+            ExpenseScope::journalBranch($expense),
+            $userId,
+            $expense,
+        );
+
+        // مدفوعٌ مقدّمًا: يُجدوَل ويُحرَّر ما حلّ من أشهره الآن، والباقي شهريًّا (`expenses:release-prepaid`)
+        if ($prepaid) {
+            self::schedulePrepaid($expense);
+            self::releasePrepaid($expense->fresh());
+        }
+    }
+
+    /**
+     * وحذفُ المصروف كإلغاء البيعة: عكسٌ لا محو — القاعدة واحدة في الدفتر.
+     *
+     * و`$at` تاريخُ العكس المحاسبيّ إن اختير صراحةً (`BooksPeriod::resolve`)،
+     * وإلّا فيومُه كما كان.
+     */
+    public static function unpostExpense(Expense $expense, ?int $userId = null, ?string $reason = null, ?Carbon $at = null): void
     {
         self::liveEntriesFor($expense)->each(
-            fn (JournalEntry $e) => Ledger::reverse($e, null, $userId, $reason)
+            fn (JournalEntry $e) => Ledger::reverse($e, $at, $userId, $reason)
         );
+    }
+
+    /** تاريخُ قيد المصروف الحيّ — ما يُصحَّح فعلًا، وقد يخالف `spent_at` بعد استعادة */
+    public static function expenseEntryDate(Expense $expense): ?Carbon
+    {
+        $date = self::liveEntriesFor($expense)->min('entry_date');
+
+        return $date ? Carbon::parse($date) : null;
+    }
+
+    /**
+     * تاريخُ آخر عكسٍ لقيد هذا المصروف — أي يومُ حذفه في الدفتر.
+     *
+     * والاستعادةُ تُعيد القيدَ بهذا التاريخ: العكسُ وإعادتُه يتقابلان في
+     * فترةٍ واحدة، ويبقى القيدُ الأصليّ في شهره كما كان.
+     */
+    public static function lastExpenseReversalDate(Expense $expense): ?Carbon
+    {
+        $date = JournalEntry::where('sourceable_type', $expense::class)
+            ->where('sourceable_id', $expense->id)
+            ->whereNotNull('reverses_id')
+            ->orderByDesc('id')
+            ->value('entry_date');
+
+        return $date ? Carbon::parse($date) : null;
+    }
+
+    /**
+     * هل كُتب لهذا المصروف قيدٌ قطّ — حيًّا أو معكوسًا؟ وهو دليلٌ لا يُمحى.
+     *
+     * وقيدُ مصروف شاشة المالية على حركته (`recordMovement`): محوُ المصروف
+     * يمحو الحركةَ معه، ويبقى قيدُها يشير إلى لا شيء.
+     */
+    public static function expenseHasHistory(Expense $expense): bool
+    {
+        return JournalEntry::where('sourceable_type', $expense::class)
+            ->where('sourceable_id', $expense->id)
+            ->exists()
+            || ($expense->transaction_id && Transaction::withTrashed()->whereKey($expense->transaction_id)
+                ->whereNotNull('journal_entry_id')->exists())
+            // وصفُّ الهالك يعرض قيدًا على حركة المخزون — هو وجهُه في المصروفات
+            || $expense->method === StockLosses::EXPENSE_METHOD;
+    }
+
+    /**
+     * هل قيدُ هذا المصروف يُكتب في مكانٍ آخر — حركةُ مالية أو هالكُ مخزون؟
+     *
+     * فلا يُبنى قيدُه من نوعه ووسيلته هنا: «قيد داخلي» ليست وسيلةً يعرفها
+     * `payingAccount` فيقع على الصندوق، وقيدُ الحركة حيٌّ أصلًا.
+     */
+    public static function postedElsewhere(Expense $expense): bool
+    {
+        // ومصروفُ الراتب قيدُه قيدُ المسيرة (اعتمادًا وصرفًا) — لا قيدَ ثانيَ له من هنا
+        return $expense->payroll_key !== null || $expense->method === StockLosses::EXPENSE_METHOD || self::movementEntryIsLive($expense);
+    }
+
+    /** هل قيدُ الحركة التي وُلد منها المصروفُ حيّ؟ فهو قيدُه، وإن خلا المصروفُ من قيد */
+    public static function movementEntryIsLive(Expense $expense): bool
+    {
+        if (! $expense->transaction_id) {
+            return false;
+        }
+
+        $entryId = Transaction::withTrashed()->whereKey($expense->transaction_id)->value('journal_entry_id');
+
+        return $entryId !== null && JournalEntry::whereKey($entryId)->whereNull('reversed_at')->exists();
+    }
+
+    /**
+     * ما تكتبه استعادةُ هذا المصروف في الدفتر، وبأيّ تاريخٍ يُقاس — أو لا شيء.
+     *
+     * يُكتب قيدٌ حين يكون مدفوعًا ولا قيدَ حيًّا له في أيّ مكان: لا عليه، ولا
+     * على حركته، ولا على المخزون. وتاريخُه يومُ عكسه إن عُكس (`deletion`)،
+     * وإلّا فتاريخُ صرفه: مصروفٌ لم يُقيَّد قطّ يدخل الدفترَ أوّلَ مرّة.
+     *
+     * وما لا يُكتب له شيءٌ لا يُسأل عن فترته: السؤالُ عن تاريخِ قيدٍ لن يُكتب
+     * يطلب سببًا لا يُحفظ في أيّ مكان.
+     *
+     * @return array{at: Carbon, deletion: bool}|null
+     */
+    public static function restorePosting(Expense $expense): ?array
+    {
+        if (! $expense->isPaid() || self::hasEntry($expense) || self::postedElsewhere($expense)) {
+            return null;
+        }
+
+        $reversal = self::lastExpenseReversalDate($expense);
+
+        return ['at' => $reversal ?? Carbon::parse($expense->spent_at ?? now()), 'deletion' => $reversal !== null];
+    }
+
+    /**
+     * مصروفٌ محذوفٌ ما زال محسوبًا في الدفتر — بقيّةُ حذفٍ قديم.
+     *
+     * الحذفُ قبل أن يصير يعكس القيد، والحذفُ القديم لمصروف شاشة المالية
+     * ولهالك المخزون: يُخفي الصفَّ ويُبقي قيدَه حيًّا. فتقرأ الشاشةُ صفرًا
+     * والدفترُ مبلغًا. ولا يُصحَّح من تلقاء نفسه — أيُّ عكسٍ تلقائيّ قيدٌ في
+     * شهرٍ لم يختره أحد. يُعرض، واستعادتُه تُعيد الصفَّ إلى ما في الدفتر بلا
+     * قيدٍ جديد (`restorePosting`).
+     */
+    public static function stillCounts(Expense $expense): bool
+    {
+        return self::hasEntry($expense) || self::movementEntryIsLive($expense)
+            || ($expense->method === StockLosses::EXPENSE_METHOD && self::lastExpenseReversalDate($expense) === null);
     }
 
     /**
@@ -412,10 +783,40 @@ class Books
         return self::TYPE_ACCOUNTS[$name] ?? 'other_expenses';
     }
 
-    /** من أين خرج المال — والافتراض الصندوق */
+    public const BANK_CHOICE_KEY = 'outflow_bank_choice';
+
+    public static function bankChoiceOn(int $businessId): bool
+    {
+        return AccountingPolicies::on($businessId, self::BANK_CHOICE_KEY);
+    }
+
+    /**
+     * من أين خرج مالُ هذا المصروف — البنكُ الذي سمّاه صاحبُه إن سمّى.
+     *
+     * فارغٌ = ما كان: `payingAccount` (البنكُ الأساسيّ أو الصندوق). ومسمًّى حُذف حسابُه لا يُحوَّل
+     * إلى الأساسيّ بصمت: يُرفض الترحيل برسالة، فلا يُخصم بنكٌ لم يخرج منه المال.
+     *
+     * @return Account|string
+     */
+    public static function payingLeaf(Expense $expense)
+    {
+        if (! $expense->bank_account_id || ! PaymentMethods::isBank($expense->method)) {
+            return self::payingAccount($expense->method);
+        }
+
+        $row = \App\Models\BankAccount::where('business_id', $expense->business_id)->whereKey($expense->bank_account_id)->first();
+        if (! $row) {
+            throw new \RuntimeException(__('الحساب البنكي الذي خرج منه هذا المصروف لم يعد موجودًا — لا يُرحَّل إلى بنكٍ آخر بصمت. أعد تسمية الحساب أو راجع المحاسب.'));
+        }
+
+        return Bank::leaf((int) $expense->business_id, $row->id)
+            ?? throw new \RuntimeException(__('البنك المختار بلا حسابٍ في الدفتر — لا يُرحَّل إلى بنكٍ آخر بصمت. راجع حسابات البنوك.'));
+    }
+
+    /** من أين خرج المال — والافتراض الصندوق. والأسماءُ من `PaymentMethods::isBank` */
     public static function payingAccount(?string $method): string
     {
-        return in_array(trim((string) $method), ['تحويل', 'بطاقة', 'شيك', 'بنك'], true) ? 'bank' : 'cash';
+        return PaymentMethods::isBank($method) ? 'bank' : 'cash';
     }
 
     /* ============================ الحركة المالية ============================ */
@@ -502,8 +903,17 @@ class Books
         Transaction::WEB_SALE => 'مبيعات الموقع الإلكتروني',
         // ما بقي على فاتورةٍ مدفوعة ثمّ حُصِّل — من تفاصيل الطلب (`OrderCorrection::collectBalance`)
         Transaction::ORDER_BALANCE => 'تحصيل متبقّي فاتورة',
+        // تحصيلُ فاتورةِ عميلٍ لا طلبَ وراءها — يومَ القبض (`CollectionRows`)
+        Transaction::CUSTOMER_COLLECTION => 'تحصيل فاتورة عميل',
+        Transaction::SUPPLIER_PAYMENT => 'سداد سند مورّد',
         // وما نقص منها فرُدّ للعميل بيد الموظّف — لا استردادَ آليًّا
         Transaction::ORDER_REFUND => 'ردّ فرق فاتورة',
+        // ومالُ البوتيكات — من مستنداتها (`BoutiqueMovements::cash`)
+        Transaction::BOUTIQUE_SHEET => 'سداد ورقة بوتيك',
+        Transaction::BOUTIQUE_PIECES => 'سداد قطع بوتيك',
+        Transaction::BOUTIQUE_REFUND => 'استرداد رصيد من بوتيك',
+        Transaction::BOUTIQUE_CLAIM => 'تحصيل مطالبة من بوتيك',
+        Transaction::BOUTIQUE_HELD => 'سداد معلّق لبوتيك',
     ];
 
     /**
@@ -745,6 +1155,11 @@ class Books
      * ومعلنةٌ لأنّ غيرَ هذا الصنف يسأل السؤال نفسه — `Bank::syncOpening`
      * تسأله عن قيد الرصيد الافتتاحيّ. وسؤالٌ واحدٌ له قارئان يفترقان يوم
      * يُبدَّل أحدهما، فيبقى قيدٌ معكوسٌ محسوبًا حيًّا عند أحدهما دون الآخر.
+     *
+     * وبترتيب الرقم: من يعكسها (`unpostSale` وأخواتها) يعكسها بالترتيب الذي
+     * تُقرأ به، فيأخذ كلُّ عكسٍ رقمَه من التسلسل بترتيب أصله. وبلا ترتيبٍ
+     * تعيد PostgreSQL الصفوفَ بترتيب تخزينها، فيتبدّل رقما عكسَي المبيعات
+     * والتكلفة بين مرّةٍ وأخرى والمبالغُ هي هي.
      */
     public static function liveEntriesFor($model)
     {
@@ -752,6 +1167,9 @@ class Books
             ->where('sourceable_id', $model->id)
             ->whereNull('reversed_at')
             ->whereNull('reverses_id')
+            // قيودُ حصص البوتيك يومَ البيع لكلّ بندٍ دورةُ حياةٍ مستقلّة (`BoutiqueSaleAccrual`): لا يعكسها عكسُ البيعة كلِّها ولا تمنع إعادةَ ترحيلها
+            ->when($model instanceof Order, fn ($q) => $q->where('source', '<>', BoutiqueSaleAccrual::SOURCE))
+            ->orderBy('id')
             ->get();
     }
 
@@ -765,5 +1183,23 @@ class Books
     private static function hasEntry($model): bool
     {
         return self::liveEntriesFor($model)->isNotEmpty();
+    }
+
+    /** قيدُ دفعٍ حيٌّ مدينُه «مدفوعة مقدّمًا» — وحدَه ما يجوز التحريرُ منه */
+    private static function hasPrepaidEntry(Expense $expense): bool
+    {
+        $ids = self::liveEntriesFor($expense)->whereNotIn('source', [self::EXPENSE_ACCRUAL, self::EXPENSE_RELEASE])->pluck('id');
+        if ($ids->isEmpty()) {
+            return false;
+        }
+
+        return \App\Models\JournalLine::whereIn('journal_entry_id', $ids)->where('debit', '>', 0)
+            ->whereHas('account', fn ($q) => $q->where('system_key', 'prepaid_expenses'))->exists();
+    }
+
+    /** قيدُ دفعٍ حيّ للمصروف — لا قيدُ استحقاقه (`accrueExpense`)، فهذا ليس خروجَ مال */
+    private static function hasPaymentEntry(Expense $expense): bool
+    {
+        return self::liveEntriesFor($expense)->whereNotIn('source', [self::EXPENSE_ACCRUAL, self::EXPENSE_RELEASE])->isNotEmpty();
     }
 }

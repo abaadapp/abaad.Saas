@@ -15,6 +15,7 @@ import {
     BarChart3,
     Blocks,
     FileText,
+    FileSignature,
     Boxes,
     Building2,
     ClipboardList,
@@ -34,6 +35,7 @@ import {
     Package,
     RefreshCw,
     Settings,
+    Shapes,
     ShoppingCart,
     Star,
     TicketPercent,
@@ -53,6 +55,13 @@ export interface NavItem {
      * (role:super_admin) لا صلاحيات الأقسام، فلا معنى لتصفيتها هنا.
      */
     section?: string;
+    /**
+     * فعلٌ يحرس العنصر بدل القسم — يُخفى إن لم يُمنحه المستخدم (`auth.mayActions`).
+     *
+     * «محادثات واتساب» لا قسمَ لها: تُمنح بالاسم، ولا يفتحها «مدير الفرع»
+     * بـ`'*'` ولا «أدوات التسويق». والخادمُ يسأل الفعلَ نفسَه (`Permissions::ACTION_ROUTES`).
+     */
+    action?: string;
     /**
      * قدرةُ الباقة التي يفتحها هذا العنصر — يُخفى إن لم تشمله باقة المتجر.
      *
@@ -75,13 +84,13 @@ export interface NavItem {
      * في القائمة يقول الشيءَ نفسه أبدًا. فالحقلُ يقول «لهذا العنصر شارة»
      * والقيمةُ تأتي من الخادم في كلّ طلب.
      */
-    badge?: 'support' | 'crm';
+    badge?: 'support' | 'crm' | 'crmLeads' | 'whatsappInbox';
     /**
      * يظهر لمن يُؤوي محلُّه هذا الشيء وحده — من `context.hosted`.
      *
      * ميزةٌ يفتحها مديرُ المنصّة لنشاطٍ بعينه (كـ`SectionTabs.hosts`).
      */
-    hosts?: string;
+    hosts?: string | string[];
     /** ويُخفى عمّن يُؤويه — لبندٍ يحلّ محلَّه بند `hosts` */
     unlessHosts?: string;
     /**
@@ -131,6 +140,22 @@ export const NAV: NavGroup[] = [
                 section: 'customers',
                 covers: covers(CUSTOMER_TABS),
             },
+            /*
+                «محادثات واتساب» — صندوقُ المتجر مع زبائنه.
+
+                بفعلٍ لا بقسم: يراه من مُنح المشاهدة أو الردّ باسمه، ولمتجرٍ
+                يملك واتساب (`whatsapp_inbox` — `WhatsAppInbox::available`). والشارةُ رسائلُ لم
+                يقرأها هذا الموظّف.
+            */
+            {
+                label: 'محادثات واتساب',
+                icon: MessagesSquare,
+                route: 'admin.whatsappInbox.index',
+                action: 'whatsapp.inbox.view',
+                feature: 'whatsapp',
+                hosts: 'whatsapp_inbox',
+                badge: 'whatsappInbox',
+            },
         ],
     },
     {
@@ -162,7 +187,14 @@ export const NAV: NavGroup[] = [
                 icon: FileText,
                 route: 'admin.customerInvoices.index',
                 section: 'orders',
-                covers: ['admin.customerInvoices.show', 'admin.customerInvoices.create'],
+                // وتبويباتُ سجلّ البيع فيها — «جميع عمليات البيع» ومبيعاتُ الصندوق والموقع
+                covers: [
+                    'admin.customerInvoices.show',
+                    'admin.customerInvoices.create',
+                    'admin.customerInvoices.sales',
+                    'admin.customerInvoices.posSales',
+                    'admin.customerInvoices.websiteOrders',
+                ],
             },
             // لوحة التجهيز — قسمٌ مستقلّ، فمن مُنحه وحده يراه ولا يرى المبيعات
             { label: 'لوحة التجهيز', icon: ClipboardList, route: 'admin.preparation.index', section: 'preparation' },
@@ -232,13 +264,9 @@ export const NAV: NavGroup[] = [
 
                         من يسأل «لماذا لم تصل رسالةُ زبوني؟» لا يبدأ من شاشة
                         المقابض ليجد زرًّا فيها — يفتح القائمة ويبحث عن سجلّ.
+                        وهو واحدٌ لكلّ متجر: المحادثاتُ في الصندوق، والدفترُ هنا.
                     */
-                    { label: 'سجلّ رسائل واتساب', icon: ScrollText, route: 'admin.marketing.whatsapp.log', section: 'marketing', feature: 'whatsapp', unlessHosts: 'whatsapp_conversations' },
-                    /*
-                        والمسارُ نفسُه محادثاتٍ لمن فُتحت له — `WhatsAppConversations`.
-                        والخادمُ يقرّر ما يُرسم خلفه، والشريطُ يسمّيه.
-                    */
-                    { label: 'محادثات واتساب', icon: MessagesSquare, route: 'admin.marketing.whatsapp.log', section: 'marketing', feature: 'whatsapp', hosts: 'whatsapp_conversations' },
+                    { label: 'سجلّ رسائل واتساب', icon: ScrollText, route: 'admin.marketing.whatsapp.log', section: 'marketing', feature: 'whatsapp' },
                 ],
             },
         ],
@@ -309,6 +337,8 @@ export const NAV: NavGroup[] = [
                 covers: ['admin.help.show'],
                 badge: 'support',
             },
+            /* «إضافات متجرك» — يطلب منها صاحبُ النشاط، ويقرؤها من يفتح الإعدادات */
+            { label: 'إضافات متجرك', icon: Package, route: 'admin.subscription.addons', section: 'settings' },
             {
                 label: 'الإعدادات',
                 icon: Settings,
@@ -332,10 +362,24 @@ export const PLATFORM_NAV: NavGroup[] = [
     {
         heading: 'الإدارة',
         items: [
+            /*
+             * القطاعاتُ مدخلٌ يجمع باقاتِ كلِّ قطاعٍ وشركاتِه واشتراكاتِها — ولا يحلّ
+             * محلَّ ما تحته: «الشركات» و«الباقات» و«الاشتراكات» تبقى كما هي.
+             */
+            { label: 'القطاعات', icon: Shapes, route: 'super-admin.sectors.index', covers: ['super-admin.sectors.show'] },
             { label: 'الشركات', icon: Building2, route: 'super-admin.businesses.index' },
             { label: 'الاشتراكات', icon: RefreshCw, route: 'super-admin.subscriptions.index' },
             { label: 'الباقات', icon: Layers, route: 'super-admin.subscriptions.plans' },
+            /* إضافاتُ الاشتراكات — كتالوجُها وطلباتُها وإطلاقُ سياستها للمتاجر الجديدة */
+            { label: 'إضافات الاشتراكات', icon: Package, route: 'super-admin.subscriptions.addons' },
             { label: 'المستخدمون', icon: Users, route: 'super-admin.users.index' },
+            /* عقودُ أبعاد مع عملائها — تُرسَل برابطٍ وتُوقَّع من الهاتف */
+            {
+                label: 'المستندات',
+                icon: FileSignature,
+                route: 'super-admin.documents.index',
+                covers: ['super-admin.documents.show', 'super-admin.documents.templates'],
+            },
         ],
     },
     {
@@ -373,6 +417,8 @@ export const PLATFORM_NAV: NavGroup[] = [
                 icon: Contact,
                 route: 'super-admin.crm.leads.index',
                 covers: ['super-admin.crm.leads.show'],
+                /* عملاءُ لهم طلبُ «تواصل معنا» لم يُقرأ — غيرُ شارة المحادثات */
+                badge: 'crmLeads',
             },
             /*
              * والمحادثاتُ هنا واتسابُ **المبيعات** لا مركزَ الدعم.

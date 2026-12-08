@@ -7,6 +7,8 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import BackLink from '@/Components/BackLink';
 import PageHeader from '@/Components/PageHeader';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import Tabs from '@/Components/Tabs';
 import SmartLink from '@/Components/SmartLink';
 import { Badge } from '@/Components/ui/badge';
@@ -31,9 +33,17 @@ import {
 import { money, number } from '@/lib/format';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import { useTranslate } from '@/lib/i18n';
+import { useTenantLink } from '@/lib/exportLink';
 import type { PageProps } from '@/types';
-import type { Customer, Order } from '@/types/models';
+import type { Customer } from '@/types/models';
+import { PhoneStatusBadge } from '@/Components/CustomerPhoneReview';
+import { CustomerPortalCard } from '@/Components/RibbonPortal';
+import type { PortalCustomerState } from '@/lib/ribbon-portal';
+import { phoneRefusal, phoneStatus } from '@/lib/customer-phone';
 import PaymentLinksCard, { type PaymentLinksPanel } from '@/Components/PaymentLinks';
+import {
+    CollectionHistory, PurchaseHistory, type CollectionRow, type CollectionTotals, type PurchaseRow, type PurchaseTotals,
+} from '@/Components/CustomerHistory';
 
 interface Address {
     id: number;
@@ -47,13 +57,38 @@ interface Address {
 interface Props {
     customer: Customer & { address?: string | null; notes?: string | null; branch_id?: number | null; language?: string | null };
     branches?: { id: number; name: string }[];
-    orders: Order[];
+    /** سجلُّ مشترياته — صفوفُ سجلّ عمليات البيع له وحده (`SalesRegister::customerRows`) */
+    history: PurchaseRow[];
+    historyTotals: PurchaseTotals;
+    /** وسجلُّ تحصيلاته — كلُّ دفعةٍ ببابها ومستندها (`CustomerCollections::rows`) */
+    collections: CollectionRow[];
+    collectionTotals: CollectionTotals;
     addresses: Address[];
     /** ما أذنت به «الإعدادات ← العملاء» — المُطفأ يُخفى ولا يُمحى */
     customerFlags: { alerts: boolean; blocking: boolean; birthdays: boolean };
     /** «طلب دفعة» — روابطُ دفع هذا العميل وحالُ Paymob (`PaymentLinks::panel`) */
     paymentLinks?: PaymentLinksPanel;
+    /** سجلُّ نقاط الولاء — آخرُ الحركات، ومصدرُ كلٍّ منها: فاتورةٌ سُدّدت برابط، أو طلب، أو يد */
+    pointHistory?: PointRow[];
+    /** حالُ رابطه إلى بوابة RIBBON — يصل لمتجرها ومن يشارك فيه وحدهم */
+    portalCustomer?: PortalCustomerState;
 }
+
+interface PointRow {
+    id: number;
+    type: 'earn' | 'redeem' | 'adjust';
+    points: number;
+    balance_after: number;
+    note: string | null;
+    at: string | null;
+    invoice: { id: number; number: string | null } | null;
+    order: string | null;
+}
+
+type Tab = 'purchases' | 'collections' | 'addresses' | 'points';
+
+const NO_TOTALS: PurchaseTotals = { count: 0, sales: 0, collected: 0, outstanding: 0, cancelled: 0 };
+const NO_RECEIPTS: CollectionTotals = { received: 0, pending: 0 };
 
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 
@@ -68,13 +103,31 @@ export function birthdayLabel(c: { birth_day?: number | null; birth_month?: numb
 const BLANK = { address_id: '', label: '', city: '', area: '', street: '' };
 
 export default function CustomerShow() {
-    const { customer, orders, addresses, context, branches = [], customerFlags, paymentLinks } = usePage<PageProps<Props>>().props;
+    const {
+        customer, history = [], historyTotals = NO_TOTALS, collections = [], collectionTotals = NO_RECEIPTS, addresses, context, branches = [],
+        customerFlags, paymentLinks, pointHistory = [], portalCustomer, auth,
+    } = usePage<PageProps<Props>>().props;
+    /*
+     * ورفعُ حظر البيع لمن يملك تجاوزَه — كما يقبله الخادم (`CustomerController::internal`).
+     * فلا يُرسم مفتاحٌ يُطفئ الحظرَ لمن يُردّ عنه: يُقال له من يرفعه.
+     */
+    const blockLocked = customer.alert_type === 'block' && !(auth?.mayActions ?? []).includes('customer.block_override');
     const t = useTranslate();
+    // تحديثٌ حيّ للبطاقات والسجلّات (قراءةٌ فقط) — لا الفروع ولا الأعلام
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['customer', 'history', 'historyTotals', 'collections', 'collectionTotals', 'pointHistory'],
+        interval: 20000,
+    });
+    // وروابطُ الملفّات تحمل نشاطَ هذه الصفحة — انظر `TenantExportGuard`
+    const tenant = useTenantLink();
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
     const currency = context!.currency;
     const m = (v: number) => money(v, currency);
     const [redeeming, setRedeeming] = useState(false);
+    const mayAdjustPoints = (auth?.mayActions ?? []).includes('customerPoints.adjust');
+    // ولا نوعَ مختارًا سلفًا: «إنقاص» افتراضًا أنقص رصيدَ من أُريد تعويضُه — فيُختار صراحةً
+    const adjust = useForm({ direction: '' as '' | 'add' | 'deduct', points: '', reason: '' });
     const [editingProfile, setEditingProfile] = useState(false);
 
     /*
@@ -86,13 +139,12 @@ export default function CustomerShow() {
      */
     const edit = useForm({
         name: customer.name ?? '',
-        name_en: customer.name_en ?? '',
         phone: customer.phone ?? '',
         email: customer.email ?? '',
         language: customer.language ?? '',
         branch_id: customer.branch_id ? String(customer.branch_id) : '',
     });
-    const [tab, setTab] = useState<'orders' | 'addresses'>('orders');
+    const [tab, setTab] = useState<Tab>('purchases');
 
     const notes = useForm({ notes: customer.notes ?? '' });
 
@@ -119,6 +171,22 @@ export default function CustomerShow() {
 
     /** نموذج واحد للإضافة والتعديل: address_id فارغ = عنوان جديد */
     const [editing, setEditing] = useState(false);
+
+    /*
+     * وحالةُ الرقم المحفوظ بجانب حقله — من القاعدة نفسِها التي يعدّ بها التنبيه.
+     * والرقمُ القديم لا يمنع حفظَ الاسم أو العنوان: يُسأل الرقمُ إن تغيّر وحده.
+     */
+    const savedPhoneStatus = phoneStatus(customer.phone, customer.contact_phone, customer.name);
+    const savedPhoneHint =
+        savedPhoneStatus === 'missing'
+            ? 'لا رقم هاتف لهذا العميل — أضفه ليصل إليه ما يُرسل وتتبعه نقاطه.'
+            : savedPhoneStatus === 'incomplete'
+              ? 'رقم الهاتف المحفوظ أقصر من ثماني خانات — صحّحه من «تعديل».'
+              : savedPhoneStatus === 'invalid'
+                ? 'رقم الهاتف المحفوظ لا يطابق القواعد — صحّحه من «تعديل».'
+                : savedPhoneStatus === 'country'
+                  ? 'الرقم محفوظ بلا مفتاح دولة وأطول من ثماني خانات — إن كان عُمانيًّا فاكتبه ثماني خانات، وإن كان لدولةٍ أخرى فاكتبه بـ + أو 00 ثمّ مفتاحها. لا يمنع البيع ولا الفاتورة.'
+                  : '';
     const address = useForm({ ...BLANK });
 
     const openAdd = () => { address.setData({ ...BLANK }); address.clearErrors(); setEditing(true); };
@@ -142,10 +210,11 @@ export default function CustomerShow() {
     };
 
     const stats = [
-        { label: t('عدد الطلبات'), value: String(customer.orders), icon: 'shopping-bag', color: 'primary' },
+        // الطلبُ والفاتورةُ المستقلّة — تعريفُ قائمة العملاء نفسُه (`CustomerPurchases`)
+        { label: t('عدد المشتريات'), value: String(customer.orders), icon: 'shopping-bag', color: 'primary' },
         { label: t('إجمالي المشتريات'), value: m(customer.total_spent), icon: 'wallet', color: 'success' },
         {
-            label: t('متوسط الطلب'),
+            label: t('متوسط قيمة الشراء'),
             value: m(customer.orders > 0 ? customer.total_spent / customer.orders : 0),
             icon: 'calculator', color: 'info',
         },
@@ -172,13 +241,18 @@ export default function CustomerShow() {
                 actions={
                     <>
                         <Button variant="outline" asChild>
-                            <a href={route('admin.customers.statement', customer.id)} target="_blank" rel="noreferrer">
+                            <a href={tenant(route('admin.customers.statement', customer.id))} target="_blank" rel="noreferrer">
                                 <Receipt />{t('كشف حساب')}
                             </a>
                         </Button>
-                        {customer.points > 0 && (
-                            <Button onClick={() => setRedeeming(true)}>
-                                <Award />{t('صرف النقاط')}
+                        {/*
+                            تصحيحُ الرصيد لا «صرفُ النقاط»: الصرفُ مقابل خصمٍ
+                            بابُه الصندوقُ وفاتورةُ العميل بقواعد التاجر. وهذا
+                            لمن مُنح فعلَه باسمه، وبسببٍ مكتوب.
+                        */}
+                        {mayAdjustPoints && (
+                            <Button variant="outline" onClick={() => setRedeeming(true)}>
+                                <Award />{t('تصحيح رصيد النقاط')}
                             </Button>
                         )}
                         {/*
@@ -222,6 +296,7 @@ export default function CustomerShow() {
             <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {stats.map((s, i) => <StatCard key={s.label} stat={s} index={i} />)}
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-4" />
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 <div className="space-y-6">
@@ -231,9 +306,6 @@ export default function CustomerShow() {
                             {(customer.label || customer.name).slice(0, 1)}
                         </span>
                         <h2 className="mt-4 text-[17px] font-bold text-[#111]">{customer.label || customer.name}</h2>
-                        {customer.name_en && customer.label !== customer.name && (
-                            <p className="text-[12px] text-[#9ca3af]">{customer.name}</p>
-                        )}
                         <p className="mt-1 font-mono text-[12px] text-[#9ca3af]">#{customer.id}</p>
                         {customer.points > 0 && (
                             <Badge variant="warning" className="mt-3">
@@ -252,7 +324,16 @@ export default function CustomerShow() {
                                 </li>
                             ))}
                         </ul>
+                        {savedPhoneStatus && (
+                            <p data-testid="customer-phone-problem" className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-[#92400e]">
+                                <PhoneStatusBadge status={savedPhoneStatus} />
+                                {t(savedPhoneHint)}
+                            </p>
+                        )}
                     </Card>
+
+                    {/* ومفتاحُه حالُه: رقمٌ صُحّح من هذه الصفحة يُغلق دخولَه، فيُرسم كما صار */}
+                    {portalCustomer && <CustomerPortalCard key={JSON.stringify(portalCustomer)} state={portalCustomer} />}
 
                     {showInternal && (
                         <Card className="p-6">
@@ -286,7 +367,12 @@ export default function CustomerShow() {
                                     </Field>
                                 )}
 
-                                {customerFlags.alerts && (
+                                {customerFlags.alerts && blockLocked && (
+                                    <p data-testid="customer-block-locked" className="rounded-xl border border-[#fecaca] bg-[#fef2f2] p-3 text-[13px] text-[#b91c1c]">
+                                        {t('البيع محظور على هذا العميل — يرفعه من يملك «تجاوز حظر البيع على عميل».')}
+                                    </p>
+                                )}
+                                {customerFlags.alerts && !blockLocked && (
                                     <div className="space-y-3 rounded-xl border border-[var(--ui-border,#e8e8e8)] p-3">
                                         <Toggle
                                             on={internal.data.alert_enabled}
@@ -366,15 +452,48 @@ export default function CustomerShow() {
                     {/* داخل بطاقة: الحشو يُبعد التبويبات عن حدّها */}
                     <Tabs
                         tabs={[
-                            { key: 'orders', label: 'سجل الطلبات' },
+                            { key: 'purchases', label: 'سجل المشتريات', count: history.length },
+                            { key: 'collections', label: 'سجل التحصيلات', count: collections.length },
                             { key: 'addresses', label: 'العناوين', count: addresses.length },
+                            { key: 'points', label: 'نقاط الولاء', count: pointHistory.length },
                         ]}
                         current={tab}
-                        onChange={(k) => setTab(k as 'orders' | 'addresses')}
+                        onChange={(k) => setTab(k as Tab)}
                         className="px-5"
                     />
 
-                    {tab === 'addresses' ? (
+                    {tab === 'points' ? (
+                        /* كلُّ حركةٍ بمصدرها والرصيدِ بعدها — كما كُتبت، لا محسوبةً هنا */
+                        <Table data-testid="customer-points">
+                            <TableHeader>
+                                <TableRow className="hover:bg-transparent">
+                                    {['التاريخ', 'الحركة', 'الرصيد بعدها', 'المصدر'].map((h) => (
+                                        <TableHead key={h}>{t(h)}</TableHead>
+                                    ))}
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {pointHistory.length === 0 ? (
+                                    <TableEmpty colSpan={4}>{t('لا حركات نقاط لهذا العميل بعد')}</TableEmpty>
+                                ) : pointHistory.map((p) => (
+                                    <TableRow key={p.id} data-testid="customer-point-row">
+                                        <TableCell className="text-[#6b7280]">{p.at}</TableCell>
+                                        <TableCell className={p.points >= 0 ? 'tabular-nums font-semibold text-[#15803d]' : 'tabular-nums font-semibold text-[#b45309]'}>
+                                            {p.points > 0 ? '+' : ''}{number(p.points)}
+                                        </TableCell>
+                                        <TableCell className="tabular-nums">{number(p.balance_after)}</TableCell>
+                                        <TableCell className="text-[#4b4b4b]">
+                                            {p.invoice ? (
+                                                <SmartLink routeName="admin.customerInvoices.show" href={route('admin.customerInvoices.show', p.invoice.id)}
+                                                    className="font-medium text-[#6d28d9] hover:underline">{p.invoice.number ?? `#${p.invoice.id}`}</SmartLink>
+                                            ) : p.order ? <span className="font-medium">{p.order}</span> : null}
+                                            {p.note && <span className="block text-[12px] text-[#9ca3af]">{p.note}</span>}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    ) : tab === 'addresses' ? (
                         <div className="p-5">
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 {addresses.map((a) => (
@@ -437,33 +556,10 @@ export default function CustomerShow() {
                                 </button>
                             </div>
                         </div>
+                    ) : tab === 'collections' ? (
+                        <CollectionHistory rows={collections} totals={collectionTotals} money={m} />
                     ) : (
-                    <Table>
-                        <TableHeader>
-                            <TableRow className="hover:bg-transparent">
-                                {['رقم الطلب', 'المنتجات', 'الإجمالي', 'الدفع', 'الحالة', 'التاريخ'].map((h) => (
-                                    <TableHead key={h}>{t(h)}</TableHead>
-                                ))}
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {orders.length === 0 ? (
-                                <TableEmpty colSpan={6}>{t('لا توجد طلبات لهذا العميل بعد')}</TableEmpty>
-                            ) : orders.map((o) => (
-                                <TableRow key={o.id}>
-                                    <TableCell>
-                                        <SmartLink routeName="admin.orders.show" href={route('admin.orders.show', o.id)}
-                                            className="font-medium text-[#111] hover:underline">{o.id}</SmartLink>
-                                    </TableCell>
-                                    <TableCell className="tabular-nums text-[#4b4b4b]">{number(o.items_count)}</TableCell>
-                                    <TableCell className="tabular-nums font-medium">{m(o.total)}</TableCell>
-                                    <TableCell>{t(o.payment === 'بطاقة' ? 'فيزا' : o.payment)}</TableCell>
-                                    <TableCell><Badge status={o.status}>{t(o.status)}</Badge></TableCell>
-                                    <TableCell className="text-[#6b7280]">{o.date}</TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
+                        <PurchaseHistory rows={history} totals={historyTotals} money={m} />
                     )}
                 </Card>
             </div>
@@ -519,19 +615,60 @@ export default function CustomerShow() {
 
             <Dialog open={redeeming} onOpenChange={setRedeeming}>
                 <DialogContent className="max-w-sm">
-                    <DialogHeader><DialogTitle>{t('صرف النقاط')}</DialogTitle></DialogHeader>
-                    <div className="px-5 pb-5">
+                    <DialogHeader><DialogTitle>{t('تصحيح رصيد النقاط')}</DialogTitle></DialogHeader>
+                    <form
+                        data-testid="points-adjust"
+                        className="space-y-3 px-5 pb-5"
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            adjust.post(route('admin.customers.points.adjust', customer.id), {
+                                preserveScroll: true,
+                                onSuccess: () => {
+                                    adjust.reset();
+                                    setRedeeming(false);
+                                },
+                            });
+                        }}
+                    >
                         <p className="text-sm text-[#4b4b4b]">
-                            {t('سيتم صرف')} {number(customer.points)} {t('نقطة')} ({m(customer.points / 100)}).
+                            {t('الرصيد الحالي:')} {number(customer.points)} {t('نقطة')}
                         </p>
-                        <div className="mt-5 flex justify-end gap-2">
-                            <Button variant="outline" onClick={() => setRedeeming(false)}>{t('إلغاء')}</Button>
-                            <Button onClick={() => router.post(route('admin.customers.redeem', customer.id),
-                                { points: customer.points }, { onFinish: () => setRedeeming(false) })}>
-                                {t('صرف')}
-                            </Button>
+                        <p className="text-[12px] text-[#6b7280]">
+                            {t('تصحيحٌ إداريّ للرصيد — لا يُنتج خصمًا ولا مالًا. الاستبدال مقابل خصم يتمّ من الصندوق أو فاتورة العميل.')}
+                        </p>
+                        <Field label="نوع التصحيح" error={adjust.errors.direction}>
+                            <Select
+                                value={adjust.data.direction}
+                                placeholder="اختر: زيادة أم إنقاص"
+                                options={[
+                                    { value: 'deduct', label: t('إنقاص') },
+                                    { value: 'add', label: t('زيادة') },
+                                ]}
+                                onChange={(e) => adjust.setData('direction', e.target.value as '' | 'add' | 'deduct')}
+                            />
+                        </Field>
+                        <Field label="عدد النقاط" error={adjust.errors.points}>
+                            <Input
+                                type="number"
+                                min="1"
+                                step="1"
+                                dir="ltr"
+                                value={adjust.data.points}
+                                onChange={(e) => adjust.setData('points', e.target.value)}
+                            />
+                        </Field>
+                        <Field label="السبب" error={adjust.errors.reason}>
+                            <Input
+                                value={adjust.data.reason}
+                                onChange={(e) => adjust.setData('reason', e.target.value)}
+                                placeholder={t('مثال: نقاط مُنحت بالخطأ في الفاتورة ٣٢')}
+                            />
+                        </Field>
+                        <div className="flex justify-end gap-2 pt-1">
+                            <Button type="button" variant="outline" onClick={() => setRedeeming(false)}>{t('إلغاء')}</Button>
+                            <Button type="submit" loading={adjust.processing}>{t('حفظ التصحيح')}</Button>
                         </div>
-                    </div>
+                    </form>
                 </DialogContent>
             </Dialog>
 
@@ -550,26 +687,43 @@ export default function CustomerShow() {
                         }}
                         className="space-y-4 px-5 pb-5"
                     >
-                        <Field label="اسم العميل" required error={edit.errors.name}>
-                            <Input value={edit.data.name} onChange={(e) => edit.setData('name', e.target.value)} required />
-                        </Field>
-                        {/* يُكتب بيدٍ حين لا يُشتقّ: الاسم اللاتينيّ يُنقل إلى
-                            العربية تلقائيًّا، أمّا العربيّ فلا صورة له تُخمَّن */}
                         <Field
-                            label="الاسم بالإنجليزية (اختياري)"
-                            hint="يظهر عند تشغيل الواجهة بالإنجليزية"
-                            error={edit.errors.name_en}
+                            label="اسم العميل"
+                            required
+                            hint="يُحفظ ويظهر كما تكتبه — بالعربية أو بالإنجليزية"
+                            error={edit.errors.name}
                         >
-                            <Input
-                                dir="ltr"
-                                value={edit.data.name_en}
-                                onChange={(e) => edit.setData('name_en', e.target.value)}
-                            />
+                            <Input dir="auto" value={edit.data.name} onChange={(e) => edit.setData('name', e.target.value)} required />
                         </Field>
+                        {/*
+                            ═══ واسمٌ لاتينيّ حُفظ قبلُ — يُعرض ولا يُفرض ═══
+
+                            كان الاسمُ اللاتينيّ يُنقل آليًّا إلى العربية في `name`،
+                            والأصلُ يُنحّى إلى `name_en`. ولا يُعاد شيءٌ من ذلك وحده:
+                            الصفُّ لا يقول أكُتب الأصلُ بيدٍ أم نُقل. فيُعرض هنا
+                            لمن يعرف صاحبَه، وضغطةٌ تجعله الاسم — ثمّ «حفظ».
+                        */}
+                        {customer.name_en && customer.name_en.trim() !== edit.data.name.trim() && (
+                            <div className="flex flex-wrap items-center gap-2 rounded-lg bg-[#f9fafb] px-3 py-2 text-[12px] text-[#6b7280]" data-testid="customer-earlier-name">
+                                <span>{t('محفوظ سابقًا بالإنجليزية:')}</span>
+                                <bdi dir="ltr" className="font-medium text-[#111]">{customer.name_en}</bdi>
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => edit.setData('name', customer.name_en ?? '')}
+                                >
+                                    {t('استعمله اسمًا')}
+                                </Button>
+                            </div>
+                        )}
                         <Field
                             label="رقم الهاتف"
-                            hint="نقاط الولاء تتبع الرقم — تغييره ينقلها معه"
-                            error={edit.errors.phone}
+                            hint={savedPhoneStatus && edit.data.phone === (customer.phone ?? '') ? savedPhoneHint : 'نقاط الولاء تتبع الرقم — تغييره ينقلها معه'}
+                            error={
+                                edit.errors.phone ||
+                                (edit.data.phone !== (customer.phone ?? '') && phoneRefusal(edit.data.phone) ? t(phoneRefusal(edit.data.phone)!) : undefined)
+                            }
                         >
                             <Input dir="ltr" value={edit.data.phone} onChange={(e) => edit.setData('phone', e.target.value)} />
                         </Field>

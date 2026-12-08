@@ -2,6 +2,7 @@
 
 namespace App\Support\Store;
 
+use App\Exceptions\LedgerRefused;
 use App\Models\Business;
 use App\Models\Coupon;
 use App\Models\Customer;
@@ -11,10 +12,14 @@ use App\Models\Setting;
 use App\Models\StorePaymentIntent;
 use App\Models\Transaction;
 use App\Support\Activity;
+use App\Support\AddonStock;
 use App\Support\Books;
+use App\Support\BoutiqueDues;
 use App\Support\CouponLimits;
+use App\Support\CustomerPhone;
 use App\Support\Customers;
 use App\Support\FlowerOrder;
+use App\Support\ImageVariants;
 use App\Support\MarketingSettings;
 use App\Support\Money;
 use App\Support\NotesAndEdits;
@@ -65,6 +70,16 @@ final class WebCheckout
 
     public const MAX_QTY = 50;
 
+    /**
+     * أقصى إضافاتٍ مختلفة على بندٍ واحد، وأقصى كمّيّةٍ لكلّ إضافة.
+     *
+     * حمايةٌ من حمولةٍ كتبها أحدٌ بيده — لا حدٌّ يلمسه زبون: صفحةُ الصنف لا
+     * تعرض أكثرَ ممّا فُتح للموقع، وعدّادُها يقف عند `MAX_ADDON_QTY`.
+     */
+    public const MAX_ADDONS = 20;
+
+    public const MAX_ADDON_QTY = 20;
+
     public const PAY_COD = 'cod';
 
     public const PAY_TRANSFER = 'transfer';
@@ -77,6 +92,26 @@ final class WebCheckout
      * المفاتيح نفسِها (انظر `PaymentGateway::ready`).
      */
     public const PAY_CARD = 'card';
+
+    /** لقطةُ الفترة المختارة في حمولة نيّة الدفع — يكتبها الخادم لا المتصفّح */
+    public const SLOT = '_slot';
+
+    /**
+     * والفرعُ الذي فُحص رفُّه قبل صفحة البنك — يُكتب منه الطلبُ المدفوع.
+     *
+     * يكتبه الخادم في `toCard` (`StoreBranches::resolve`)، فلا يتبدّل فرعُ
+     * الطلب بين الدفع والإشعار ولا يأتي من المتصفّح.
+     */
+    public const BRANCH = '_branch';
+
+    /**
+     * أسعارُ قطع البوتيك وأصحابُها ساعةَ فُتحت صفحةُ البنك.
+     *
+     * يتغيّر سعرُ القطعة والزبونُ عند البنك — فيُكتب مستحقُّها بما فُحص
+     * قبل الدفع (`BoutiqueDues::assertCovered`) لا بسعرٍ لم يره أحد. ومفتاحٌ
+     * يبدأ بشرطةٍ سفليّة: لا يقبله الخادمُ من المتصفّح (`untrusted`).
+     */
+    public const BOUTIQUE_PRICES = '_boutique_prices';
 
     /** أقصى أيامٍ يُحجز الموعدُ بعدها */
     public const MAX_DAYS_AHEAD = 60;
@@ -164,12 +199,61 @@ final class WebCheckout
                 ->exists();
     }
 
-    /** أيقبل هذا المتجر طلبًا من موقعه الآن؟ */
+    /**
+     * أيقبل هذا المتجر طلبًا من موقعه الآن؟
+     *
+     * ═══ واستقبالُ الطلبات يُسأل عنه الطلبُ الجديد وحدَه ═══
+     *
+     * مفتاحُه اليدويّ وجدولُه في `OrderWindow`. ودفعةٌ قُبضت (`$settling`، وقد
+     * صدّقت `settles` القاعدةَ أنّها مدفوعةٌ لهذا المتجر بإشعارٍ موقَّع) تُتمّ
+     * طلبَها ولو أُغلق الاستقبالُ والزبونُ عند البنك: فُتحت صفحتُها والمتجرُ
+     * يستقبل (`toCard` سأل)، والمالُ خرج. وردُّها الآن مالٌ بلا طلب.
+     *
+     * ولا يفتح وجودُ النيّة وحدَه شيئًا: نيّةٌ لم يُقبض مالُها، أو لمتجرٍ آخر،
+     * لا تُعفى. والقالبُ يبقى شرطًا للجميع — متجرٌ رُفع عنه لا يكتب طلبًا.
+     */
     public static function accepts(Business $business, ?StorePaymentIntent $settling = null): bool
     {
+        $bid = (int) $business->id;
+
         return $business->storefrontTheme() !== null
-            && self::settings((int) $business->id)['allow_orders']
-            && self::payments((int) $business->id, $settling) !== [];
+            && (self::settles($bid, $settling) || OrderWindow::open($bid))
+            && self::payments($bid, $settling) !== [];
+    }
+
+    /**
+     * يُردّ الطلبُ إن لم يُستقبل — برسالة صاحب المتجر حين يكون السببُ إغلاقَه.
+     *
+     * فمتجرٌ أغلق استقبالَه يقول لزبونه ما كتبه هو، بلغة صفحته (`OrderWindow::message`).
+     * وما سوى ذلك — قالبٌ رُفع أو لا وسيلةَ دفع — يُقال بنصّه القائم.
+     */
+    private static function assertAccepting(Business $business, string $lang, ?StorePaymentIntent $settling = null): void
+    {
+        if (self::accepts($business, $settling)) {
+            return;
+        }
+
+        $bid = (int) $business->id;
+        $closed = ! self::settles($bid, $settling) && ! OrderWindow::open($bid);
+
+        throw ValidationException::withMessages([
+            'items' => $closed ? OrderWindow::message($bid, $lang) : __('المتجر لا يستقبل طلبات من الموقع الآن.'),
+        ]);
+    }
+
+    /**
+     * حمولةُ المتصفّح بلا ما يكتبه الخادمُ وحدَه.
+     *
+     * ما بدأ بشرطةٍ سفليّة (`_terms`، `_slot`) لقطةٌ يكتبها الخادمُ في نيّة الدفع
+     * بعد أن يفحص. فلو قُبلت من المتصفّح لَكتب زبونٌ في طلبه موافقةً لم يُسأل
+     * عنها، أو فترةً لم يُعطَها.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private static function untrusted(array $payload): array
+    {
+        return array_filter($payload, fn ($key) => ! str_starts_with((string) $key, '_'), ARRAY_FILTER_USE_KEY);
     }
 
     /* ═══════════ التسعير ═══════════ */
@@ -180,17 +264,54 @@ final class WebCheckout
      * تُقرأ في صفحة السلّة وصفحة إتمام الطلب معًا، وتُعاد قراءتُها عند
      * الإتمام تحت قفل. والخطأُ يُقال بندًا بندًا كما يقوله الصندوق.
      *
+     * ═══ و«نفدت الكمية» اليدويّة للموقع وحده ═══
+     *
+     * محادثةُ واتساب تسعّر من هنا (`WhatsAppOrderCheckout::quote`) فتمرّ
+     * `fromWhatsApp: true` — ويبقى عليها ما سواه كلُّه: المنشور، والرفّ،
+     * والإضافات. والقناةُ وسيطٌ يكتبه المنادي لا حقلٌ في الحمولة: لا يبلغه
+     * متصفّح، وكلُّ بابٍ للموقع ينادي بلا هذا الوسيط فيبقى ممنوعًا.
+     *
      * @param  array<string, mixed>  $payload  حمولةُ المتصفّح كما وصلت — لا يُوثَق بشكلها
      * @return array{lines: list<array>, subtotal: float, discount: float, delivery: float, tax: float, total: float, coupon: ?string, promo_error: ?string, free_over: ?float}
      */
-    public static function quote(Business $business, array $payload, bool $lock = false): array
+    public static function quote(Business $business, array $payload, bool $lock = false, bool $settling = false, bool $fromWhatsApp = false): array
     {
         $bid = (int) $business->id;
         $items = self::items($payload['items'] ?? []);
         $sale = new SaleLines($bid);
+        if ($settling) {
+            $sale->pinBoutiquePrices((array) ($payload[self::BOUTIQUE_PRICES] ?? []));
+        }
 
-        $lines = $sale->priceItems($items, $lock);
-        self::assertPublished($bid, $lines);
+        /*
+         * ═══ ودفعةٌ قُبضت لا يُسأل صنفُها عن حاله بعد الدفع ═══
+         *
+         * أُخفي من الموقع أو أُوقف والزبونُ عند البنك؟ فُحص حين فُتحت صفحةُ
+         * الدفع (`toCard`)، والمالُ قُبض. وردُّ الطلب هنا يتركه بلا طلب —
+         * كما لا يردّه إغلاقُ الاستقبال (`accepts`). والرفُّ يُفحص كما كان.
+         */
+        $lines = $sale->priceItems($items, $settling ? SaleLines::SETTLING : SaleLines::WEBSITE);
+        if ($lock) {
+            // رفوفُ السلّة كلُّها بنداءٍ واحد قبل المتجر — ما يُباع وما يستهلكه معًا (`SaleLines::lockShelves`)
+            $sale->lockShelves($lines);
+        }
+        self::assertPublished($bid, $lines, $settling, $fromWhatsApp);
+
+        /*
+         * ═══ وإضافةٌ نفد رفُّها تُقال قبل صفحة البنك ═══
+         *
+         * الصنفُ يُسأل عن رفّه هنا (`assertPublished`)، والإضافةُ المرتبطةُ
+         * ببضاعةٍ تُسأل بالقاعدة التي يخصم بها الطلب (`assertStock`) — على
+         * إضافاتها وحدَها. فلا يدفع زبونٌ ثمنَ شوكولاتةٍ ثمّ يُردّ طلبُه بعد
+         * أن قُبض المال. والطلبُ نفسُه يُفحص كلُّه ثانيةً تحت القفل (`place`).
+         *
+         * ودفعةٌ قُبضت لا تُردّ هنا: يُفحص رفُّها في `place` كما كان.
+         */
+        if (! $settling) {
+            $sale->assertStock(array_map(fn ($l) => [
+                'product' => null, 'qty' => (int) $l['qty'], 'addons' => $l['addons'] ?? [],
+            ], $lines), StoreBranches::resolve($bid, self::text($payload['fulfil'] ?? ''), $payload[StoreBranches::FIELD] ?? null, strict: false)?->id);
+        }
         // ونصُّ كرت الهدية مع بنده — يُردّ الكرتُ بلا نصّ، ويُمحى عمّا سواه
         $lines = GiftCardProduct::settle($bid, $lines);
 
@@ -210,7 +331,14 @@ final class WebCheckout
             $lines[] = GiftCard::line($bid);
         }
 
-        $subtotal = round(collect($lines)->sum(fn ($l) => $l['price'] * $l['qty']), 3);
+        /*
+         * والإضافاتُ داخل المجموع الفرعيّ — بقاعدة الصندوق نفسِها.
+         *
+         * `price × qty + addons_total`: ثمنُ الإضافة يُضاف مرّةً للبند لا
+         * لكلّ قطعة (`SaleLines::addonConsumption`)، ويدخل وعاءَ الضريبة
+         * (`taxFor`) وأساسَ الكوبون وحدَّ التوصيل المجّانيّ كما يدخلها هناك.
+         */
+        $subtotal = round(collect($lines)->sum(fn ($l) => $l['price'] * $l['qty'] + ($l['addons_total'] ?? 0)), 3);
 
         /*
          * وكودُ الخصم يُقرأ لمن أبقى حقلَه.
@@ -222,6 +350,11 @@ final class WebCheckout
         $promo = CheckoutFields::shows($bid, 'promo') ? self::text($payload['promo'] ?? null) : null;
 
         [$coupon, $discount, $promoError] = self::coupon($bid, $promo, $subtotal, $lock);
+
+        // والمتجرُ يتحمّل خصمَه — ويُقال ذلك قبل البنك لا بعده. وما قبضه البنكُ يُقبل
+        if (! $settling) {
+            BoutiqueDues::assertCovered($bid, $lines, $subtotal, $discount);
+        }
 
         $tax = $sale->taxFor($lines, $subtotal, $discount);
         if (Vat::inclusive($bid)) {
@@ -260,10 +393,24 @@ final class WebCheckout
                 'name_en' => $l['product']->name_en,
                 'variant' => $l['variant']?->name,
                 'variant_en' => $l['variant']?->name_en,
-                'image' => $l['product']->image,
+                // ‏المصغّرةُ — السلّةُ ترسمها بعرض ثمانٍ وثمانين
+                'image' => ImageVariants::url((string) $l['product']->getRawOriginal('image'), ImageVariants::THUMB),
                 'price' => (float) $l['price'],
                 'qty' => (int) $l['qty'],
-                'line' => round($l['price'] * $l['qty'], 3),
+                // إجماليُّ البند بإضافاته — هو ما يدخل المجموعَ الفرعيّ فوقه
+                'line' => round($l['price'] * $l['qty'] + ($l['addons_total'] ?? 0), 3),
+                /*
+                 * وإضافاتُه بأسعار القاعدة — تعود إلى السلّة لتُرسم تحت بندها
+                 * وتُعرف بها هويّتُه (`RBLines.same`). ولا تكلفةَ فيها ولا رفّ.
+                 */
+                'addons' => array_map(fn ($a) => [
+                    'id' => (int) $a['addon']->id,
+                    'name' => $a['addon']->name,
+                    'name_en' => $a['addon']->name_en,
+                    'qty' => (int) $a['qty'],
+                    'price' => (float) $a['price'],
+                    'total' => (float) $a['total'],
+                ], array_values($l['addons'] ?? [])),
                 // نصُّ الكرت يعود إلى السلّة لتُراجعه — ولا نصَّ لبندٍ سواه
                 'gift_card' => (bool) ($l['gift_card'] ?? false),
                 // ونصُّ الكرت لبنده، وملاحظةُ المنتج لبندها حين تُفتح الميزة (`NotesAndEdits`)
@@ -307,13 +454,58 @@ final class WebCheckout
     public static function toCard(Business $business, array $payload, string $lang = 'ar'): string
     {
         $bid = (int) $business->id;
+        $payload = self::untrusted($payload);
 
-        if (! self::accepts($business)) {
-            throw ValidationException::withMessages(['items' => __('المتجر لا يستقبل طلبات من الموقع الآن.')]);
-        }
+        // ومتجرٌ أُغلق استقبالُه لا تُفتح فيه دفعةٌ جديدة — ولا تُكتب نيّةٌ ولا يُطرق بنك
+        self::assertAccepting($business, $lang);
 
         $form = self::validated($bid, $payload);
         $quote = self::quote($business, $payload + ['fulfil' => $form['fulfil']]);
+
+        // ولا تُفتح صفحةُ البنك بمبلغٍ غيرِ الذي رآه — انظر `assertAgreed`
+        self::assertAgreed($bid, $form, $quote);
+
+        /*
+         * ═══ والرفُّ كلُّه يُسأل قبل صفحة البنك — بالمجموع لا بندًا بندًا ═══
+         *
+         * `place` يفحص السلّةَ كلَّها تحت القفل، لكنّه في هذا المسار يأتي بعد أن
+         * يُقبض المال. وصنفٌ وإضافةٌ يأكلان رفًّا واحدًا — «علبة شوكولاتة» تُباع
+         * وحدَها و«شوكولاتة» إضافةً على باقة — أو إضافتان من رفٍّ واحد، أو وصفةٌ
+         * وإضافةٌ من الورد نفسِه: كلٌّ منها يكفيه الرفُّ وحدَه، ومجموعُها لا.
+         * فيُسأل المجموعُ بالدالّة التي يخصم بها الطلب (`assertStock` ← `demand`)
+         * قبل أن تُكتب نيّةٌ أو يُطرق بنك — ويُقال للزبون ما ينقص قبل أن يدفع.
+         *
+         * وما بين هذا السؤال ووصول المال دقائقُ قد يبيع فيها الصندوقُ القطعةَ
+         * الأخيرة. ذاك يُردّ في `place` ويُحفظ مالًا بلا طلبٍ يُقال لصاحب المحلّ
+         * (`StorePaymentIntent::strayPayment`) — كما كان قبل هذا السطر.
+         */
+        // ومن فرعه: فرعُ الاستلام الذي اختاره الزبون، أو فرعُ طلبات الموقع (`StoreBranches`)
+        $branch = StoreBranches::resolve($bid, $form['fulfil'], $form[StoreBranches::FIELD] ?? null);
+        (new SaleLines($bid))->assertStock($quote['_lines'], $branch?->id);
+
+        /*
+         * ورسالةُ بطاقةٍ تقول اسمَ من أخفى اسمَه — يُسأل قبل أن تُفتح دفعة.
+         *
+         * والإقرارُ في الحمولة نفسِها، فيمضي معها إلى نيّة الدفع ويعود منها
+         * إلى `place` كما هو. انظر `CardIdentity`.
+         */
+        CardIdentity::check($bid, $form, $quote['_lines']);
+
+        // والشروطُ قبل صفحة البنك لا بعدها — انظر `StoreTerms`
+        StoreTerms::check($bid, $payload, $lang);
+
+        /*
+         * ═══ وما فُحص الآن يمضي مع النيّة كما فُحص ═══
+         *
+         * الموافقةُ على الشروط والفترةُ المختارة تُكتبان في حمولة النيّة لقطتين
+         * يكتبهما الخادم. فإن عدّل صاحبُ المتجر شروطَه أو جدولَ مواعيده والزبونُ
+         * عند البنك، يُكتب الطلبُ المدفوعُ بما وافق عليه واختاره — لا يُردّ
+         * لأنّ نصًّا أو فترةً تبدّلت بعد أن دفع.
+         */
+        $payload[StoreTerms::STAMP] = StoreTerms::stamp($bid, $lang);
+        $payload[self::SLOT] = self::chosenSlot($bid, $form);
+        $payload[self::BRANCH] = $branch?->id;
+        $payload[self::BOUTIQUE_PRICES] = BoutiqueDues::pinned($quote['_lines']);
 
         /*
          * ═══ وحدُّ الكوبون يُفحص هنا قبل صفحة الدفع، ثمّ تُحجز فرصتُه ═══
@@ -326,19 +518,44 @@ final class WebCheckout
          * فيها غيرُه آخرَ فرصةٍ في الكود — من هذا الباب أو من الدفع عند
          * الاستلام. فتُحجز الفرصةُ باسم هذه النيّة، وتُحسب في الحدّين حتّى
          * تصير استعمالًا أو تنقضي مدّتُها.
+         *
+         * ═══ والفحصُ والحجزُ معًا، تحت القفل، قبل البنك ═══
+         *
+         * كان الفحصُ هنا والحجزُ بعد أن يعود البنك. وبينهما ثانيةٌ أو أكثر يصل
+         * فيها زبونٌ آخر فيجد الفرصةَ حرّةً ويحجزها — ثمّ يعود هذا فيحجزها
+         * ثانيةً. فتُكتب النيّةُ ويُحجز لها في معاملةٍ واحدة تحت قفل صفّ الكوبون
+         * (`CouponLimits::hold`). وإن نفدت الفرصةُ رُدّ الطلبُ وسقطت النيّةُ معه:
+         * لا تبقى نيّةُ دفعٍ لطلبٍ رُدّ.
          */
         $customer = $quote['_coupon'] ? self::existingCustomer($bid, $form['phone']) : null;
         $couponKey = $quote['_coupon'] ? CouponLimits::identity($customer, $form['phone']) : null;
 
-        if ($quote['_coupon'] && $why = CouponLimits::refusal($quote['_coupon'], $couponKey, $customer?->id)) {
-            throw ValidationException::withMessages(['promo' => $why]);
+        $intent = DB::transaction(function () use ($business, $payload, $quote, $lang, $couponKey, $customer) {
+            $intent = Paymob::prepare($business, $payload, $quote, $lang);
+
+            if ($quote['_coupon'] && $why = CouponLimits::hold($quote['_coupon'], $intent, $couponKey, $customer?->id)) {
+                throw ValidationException::withMessages(['promo' => $why]);
+            }
+
+            return $intent;
+        });
+
+        /*
+         * ═══ ثمّ يُطرق البنكُ والمعاملةُ مغلقة ═══
+         *
+         * الطَّرقُ يأخذ حتّى عشرين ثانية، ولو بقي القفلُ في اليد طوالها لَانتظر
+         * كلُّ صندوقٍ يبيع بالكود نفسِه جوابَ البنك.
+         *
+         * وإن لم تُفتح الصفحةُ — ردّها البنك، أو لم يُجب — عادت الفرصةُ في
+         * حينها: لا صفحةَ دفعٍ يُمسكها عليها أحد.
+         */
+        try {
+            return Paymob::start($business, $intent, $payload, $quote)['url'];
+        } catch (\Throwable $e) {
+            CouponLimits::releaseReservation($intent);
+
+            throw $e;
         }
-
-        $opened = Paymob::open($business, $payload, $quote, $lang);
-
-        CouponLimits::reserve($quote['_coupon'], $opened['intent'], $couponKey, $customer?->id);
-
-        return $opened['url'];
     }
 
     /**
@@ -347,23 +564,89 @@ final class WebCheckout
     public static function place(Business $business, array $payload, string $lang = 'ar', bool $paid = false, ?StorePaymentIntent $intent = null): Order
     {
         $bid = (int) $business->id;
-        // دفعةٌ قُبضت تُتمّ طلبَها ولو رُفع المتجرُ من قائمة Paymob بعد فتحها — انظر `payments`
-        $settling = $paid ? $intent : null;
+        /*
+         * دفعةٌ قُبضت تُتمّ طلبَها ولو رُفع المتجرُ من قائمة Paymob بعد فتحها — انظر `payments`.
+         *
+         * و«قُبضت» تُسأل عنها القاعدةُ لا العَلَم (`settles`): نيّةٌ لم يُثبَّت
+         * قبضُها تُعامَل طلبًا جديدًا — يُسأل عن الإغلاق والقناة **والفترة وآخر
+         * حجزها** كأيّ طلب. كان العَلَمُ وحده يُعفيها من فحص الجدول ويقرأ فترتَها
+         * من لقطتها، فتمرّ فترةٌ انقضى حجزُها بنيّةٍ لم يُدفع لها شيء. والمسارُ
+         * الحقيقيّ لا يتغيّر: `PaymobController::settle` يُثبّت القبضَ قبل أن ينادي.
+         */
+        $settling = $paid && self::settles($bid, $intent) ? $intent : null;
 
-        if (! self::accepts($business, $settling)) {
-            throw ValidationException::withMessages(['items' => __('المتجر لا يستقبل طلبات من الموقع الآن.')]);
+        /*
+         * وحمولةُ المتصفّح لا تحمل لقطاتِ الخادم — وحمولةُ النيّة المدفوعة
+         * تحملها: كتبها `toCard` بعد أن فحص، وقُرئت من القاعدة لا من المتصفّح.
+         */
+        if (! $paid) {
+            $payload = self::untrusted($payload);
         }
+
+        self::assertAccepting($business, $lang, $settling);
 
         $form = self::validated($bid, $payload, $settling);
 
-        return DB::transaction(function () use ($business, $bid, $payload, $form, $lang, $paid, $intent, $settling) {
+        /*
+         * والشروطُ والفترةُ لطلبٍ جديد تُفحص الآن — ولدفعةٍ قُبضت تُقرآن من
+         * لقطتيهما في النيّة، لا تُعادان على نصٍّ أو جدولٍ تبدّل بعد الدفع.
+         */
+        if (! $paid) {
+            StoreTerms::check($bid, $payload, $lang);
+        }
+        $terms = StoreTerms::columns($bid, $paid ? ($payload[StoreTerms::STAMP] ?? null) : StoreTerms::stamp($bid, $lang));
+        $slot = $paid
+            ? (DeliverySchedule::fromSnapshot($payload[self::SLOT] ?? null) ?? self::chosenSlot($bid, $form, settling: true))
+            : self::chosenSlot($bid, $form);
+
+        return DB::transaction(function () use ($business, $bid, $payload, $form, $lang, $paid, $intent, $settling, $terms, $slot) {
             // بقفل: الفحصُ والخصم على كميّةٍ لا تتغيّر تحتهما — كما في الصندوق
-            $q = self::quote($business, $payload + ['fulfil' => $form['fulfil']], lock: true);
+            $q = self::quote($business, $payload + ['fulfil' => $form['fulfil']], lock: true, settling: self::settles($bid, $settling));
             $lines = $q['_lines'];
-            $branchId = $business->branches()->orderBy('id')->value('id');
-            $branchName = $business->branches()->orderBy('id')->value('name') ?? 'الفرع الرئيسي';
+
+            /*
+             * ═══ ورسالةُ البطاقة ومن أخفى اسمَه — يُسأل قبل أن يُكتب شيء ═══
+             *
+             * لا يُكتب طلبٌ ولا يُخصم رفٌّ ولا يُحجز كوبون حتّى يُعدّلها أو
+             * يُقرّ بها (`CardIdentity`).
+             *
+             * ولا يُسأل في دفعةٍ قُبضت: سُئل قبل أن تُفتح (`toCard`)، وإقرارُه
+             * في الحمولة. وسؤالٌ هنا — مفتاحٌ فُتح للمتجر بين الدفع والإشعار
+             * مثلًا — يردّ طلبًا دُفع ثمنُه: مالٌ بلا طلب.
+             */
+            if (! $paid) {
+                CardIdentity::check($bid, $form, $lines);
+            }
+            /*
+             * ═══ والفرعُ الذي يُنفَّذ منه — لا أوّلُ الفروع دائمًا ═══
+             *
+             * طلبٌ جديد: فرعُ الاستلام الذي اختاره الزبون (ويُردّ فرعٌ ليس في
+             * القائمة)، أو فرعُ طلبات الموقع. ودفعةٌ قُبضت: الفرعُ الذي فُحص
+             * رفُّه قبل صفحة البنك (`BRANCH`) — وإن حُذف بعدها ففرعُ طلبات الموقع،
+             * لا مالٌ بلا طلب. انظر `StoreBranches`.
+             */
+            $branch = $paid
+                ? (StoreBranches::live($bid)->firstWhere('id', (int) ($payload[self::BRANCH] ?? 0))
+                    ?? StoreBranches::resolve($bid, $form['fulfil'], $form[StoreBranches::FIELD] ?? null, strict: false))
+                : StoreBranches::resolve($bid, $form['fulfil'], $form[StoreBranches::FIELD] ?? null);
+            $branchId = $branch?->id;
+            $branchName = $branch?->name ?? 'الفرع الرئيسي';
 
             (new SaleLines($bid))->assertStock($lines, $branchId);
+
+            /*
+             * ═══ وزبونٌ جديد يُكتب مرّةً ولو وصل طلباه معًا ═══
+             *
+             * البحثُ بالرقم ثمّ الكتابة خطوتان: طلبان من رقمٍ جديد في اللحظة
+             * نفسها — نقرتان، أو إشعارا Paymob لسلّتين — كانا يقرآن «لا أحد»
+             * كلاهما فيكتبان زبونين، ويتفرّق سجلُّ مشترياته على صفّين. ولا فهرسَ
+             * فريدًا يمنعه: الرقمُ يُطابَق مطبَّعًا لا كما كُتب.
+             *
+             * فيُقفل صفُّ المتجر قبل السؤال، والثاني ينتظر ثمّ يجد الأوّل. وهو
+             * القفلُ الذي يأخذه قيدُ البيعة بعد أسطر (`Ledger::post`)، بعد
+             * أقفال الرفّ كما كان — فلا ترتيبَ أقفالٍ جديد.
+             */
+            Business::whereKey($bid)->lockForUpdate()->first();
 
             $customer = self::customer($bid, $form, $lang);
 
@@ -417,6 +700,11 @@ final class WebCheckout
                 }
             }
 
+            // وما سوى الخصم ممّا يُبدّل الإجماليّ — انظر `assertAgreed`
+            if (! $paid) {
+                self::assertAgreed($bid, $form, $q);
+            }
+
             /*
              * ═══ وما يُكتب هو ما قُبض — أو لا يُكتب ═══
              *
@@ -449,7 +737,12 @@ final class WebCheckout
             }
 
             $method = self::payments($bid, $settling)[$form['pay']];
-            $scheduled = self::scheduledFor($form);
+            /*
+             * والموعدُ من فترة الجدول إن اختيرت منه: بدايتُها ونهايتُها بساعة
+             * المتجر، ومعرّفُها الثابت — لا ساعةٌ تُستخرج من نصٍّ بظنّ. ومتجرٌ
+             * بلا جدولٍ يُقرأ موعدُه كما كان (`scheduledFor`).
+             */
+            [$scheduled, $until] = $slot !== null ? DeliverySchedule::bounds($slot) : [self::scheduledFor($form), null];
             // وقد دخل الكرتُ الأسطرَ في `quote` — وهنا تُكتب أعمدتُه على الطلب
             $wantsCard = GiftCard::wanted($bid, $payload);
 
@@ -485,7 +778,12 @@ final class WebCheckout
                 'status' => OrderStatus::PENDING,
                 // ملاحظاتُ الطلب كما كتبها العميل — لا الداخليّة ولا تعليماتُ التوصيل
                 'notes' => filled($form['notes'] ?? null) ? trim(str_replace("\r\n", "\n", (string) $form['notes'])) : null,
+                // والفترةُ التي اختارها من جدول المتجر — معرّفُها ونهايتُها (`DeliverySchedule`)
+                'delivery_slot' => $slot['id'] ?? null,
+                'scheduled_until' => $until?->toDateTimeString(),
             ]
+            // والشروطُ التي وافق عليها — نسختُها ووقتُها ولغتُها وبصمتُها (`StoreTerms`)
+            + $terms
             // والهديّةُ لغير مشتريها — ولا شيءَ لطلبٍ ليس هديّة (`GiftOrders`)
             + GiftOrders::columns($bid, $form)
             + GiftCard::columns(
@@ -519,14 +817,18 @@ final class WebCheckout
                 'delivery_address' => $form['fulfil'] === FlowerOrder::DELIVERY
                     ? trim(($form['area'] ?? '').' — '.($form['address'] ?? ''), " —\t")
                     : null,
-                'delivery_notes' => $form['slot'] ?? null,
+                /*
+                 * وتعليماتُ التوصيل التي يقرؤها المحلّ: اسمُ الفترة بالعربيّة
+                 * وساعتاها — لا معرّفُها. ومتجرٌ بلا جدولٍ نصُّ فترته كما كان.
+                 */
+                'delivery_notes' => $slot !== null ? DeliverySchedule::label($slot, 'ar') : ($form['slot'] ?? null),
             ]), (new OrderNumbers($bid))->salePrefix(), max(1, (int) (Setting::where('business_id', $bid)->where('key', 'inv_start')->value('value') ?? 1)));
 
             // وصاحبُ الصنف ونسبتُه — القاعدةُ نفسُها التي يقرأ بها الصندوق
             $boutiqueOf = Boutiques::attribute($bid, $lines);
 
             foreach (array_values($lines) as $idx => $l) {
-                $order->items()->create([
+                $item = $order->items()->create([
                     'product_id' => $l['product']?->id,
                     'variant_id' => $l['variant']?->id,
                     'variant_name' => $l['variant']?->name,
@@ -542,9 +844,19 @@ final class WebCheckout
                     // نصُّ كرت الهدية، أو ملاحظةُ المنتج حين تُفتح الميزة (`GiftCardProduct::settle`)
                     'note' => $l['note'] ?? null,
                     'total' => round($l['price'] * $l['qty'], 3),
-                    'addons_total' => 0,
+                    // وإضافاتُه فوق ثمنه — بالعمود الذي يكتبه الصندوق ويقرؤه كلُّ تقرير
+                    'addons_total' => (float) ($l['addons_total'] ?? 0),
                     'custom_details' => null,
                 ]);
+
+                BoutiqueDues::forItem($order, $item, $l);
+
+                // ولقطاتُها كما يكتبها الصندوق — اسمٌ وسعرٌ وكمّيّةٌ وتكلفةٌ وما أُخذ من الرفّ،
+                // ومستحقُّ البوتيك عن إضافةٍ من رفّه كما في الصندوق
+                foreach ($l['addons'] ?? [] as $a) {
+                    $row = $item->addons()->create(SaleLines::addonRow($a));
+                    BoutiqueDues::forAddon($order, $item, $row, $a);
+                }
             }
 
             // الرفُّ يُخصم للسلّة كلِّها — وذو الوصفة بمكوّناته لا بنفسه (كما في الصندوق)
@@ -571,6 +883,11 @@ final class WebCheckout
             $by = __('الموقع الإلكتروني');
             StockLedger::move($bid, $branchId, array_map(fn ($n) => -$n, $sale), 'بيع', $by);
             StockLedger::move($bid, $branchId, array_map(fn ($n) => -Recipe::units($n), $recipeUse), StockLedger::RECIPE, $by, $order->number);
+            /*
+             * وما تأكله الإضافاتُ من الرفّ — بالدالّة التي فحص بها `assertStock`
+             * قبل قليل، وبحركةٍ من نوعها كما في الصندوق. فلا يُفحص رقمٌ ويُخصم غيرُه.
+             */
+            StockLedger::move($bid, $branchId, array_map(fn ($n) => -$n, AddonStock::units(SaleLines::addonConsumption($lines))), StockLedger::ADDON, $by, $order->number);
 
             if ($q['_coupon']) {
                 $q['_coupon']->increment('used_count');
@@ -599,9 +916,10 @@ final class WebCheckout
                 'occurred_at' => $order->ordered_at ?? now(),
             ]);
 
+            // ورفضُ الدفاتر وحده يُمضي الطلب — وما سواه يُسقطه بسببه (انظر `PosController::completeSale`)
             try {
                 Books::recordSale($order);
-            } catch (\Throwable $e) {
+            } catch (LedgerRefused $e) {
                 Activity::log('updated', 'تعذّر ترحيل قيد البيع '.$order->number.': '.$e->getMessage(), [
                     'business_id' => $bid, 'subject_id' => $order->id, 'subject_type' => 'order',
                 ]);
@@ -613,6 +931,45 @@ final class WebCheckout
 
             return $order;
         });
+    }
+
+    /**
+     * الإجماليُّ الذي رآه الزبونُ هو ما يُطلب — أو يُقال له قبل أن يُكتب شيء.
+     *
+     * ═══ والعطبُ الذي وُضع لأجله ═══
+     *
+     * الصفحةُ تُعيد التسعيرَ مع كلّ تبديل: توصيلٌ أو استلام، كرتٌ أو لا. فمن
+     * بدّل إلى التوصيل وضغط «تأكيد» قبل أن تعود التسعيرة رأى إجماليَّ
+     * الاستلام على الزرّ، ويُكتب طلبُه بإجماليّ التوصيل — رسمٌ لم يره. وكذلك
+     * سعرُ صنفٍ رفعه صاحبُ المحلّ بين التسعيرة والضغطة.
+     *
+     * فإن أرسلت الصفحةُ ما رآه (`agreed_total`) وخالف ما صار إليه يُردّ
+     * الطلبُ بالإجماليّ الجديد، ويُقرّ به الزبونُ بضغطة — كما يُقرّ بخصمٍ سقط.
+     * ومن لم يرسل شيئًا (صفحةٌ قديمةٌ في متصفّح، أو بابٌ لا يعرض إجماليًّا)
+     * يمضي كما كان: لا يُخترع له إقرارٌ لم يُطلب.
+     *
+     * ولا يقع في دفعةٍ قُبضت: هناك المبلغُ مقبوضٌ وحسابُه `PriceMovedAfterPayment`.
+     *
+     * @param  array<string, mixed>  $form
+     * @param  array<string, mixed>  $quote
+     */
+    private static function assertAgreed(int $bid, array $form, array $quote): void
+    {
+        $agreed = $form['agreed_total'] ?? null;
+
+        if ($agreed === null || $agreed === '') {
+            return;
+        }
+
+        if ((int) round(((float) $agreed) * 1000) === (int) round(((float) $quote['total']) * 1000)) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'total' => __('تغيّر إجمالي طلبك إلى :total — راجعه ثمّ أكّد الطلب مرّة أخرى.', [
+                'total' => Money::format((float) $quote['total'], Money::of($bid)),
+            ]),
+        ]);
     }
 
     /** رمزُ صفحة التأكيد — لا يُفتح طلبٌ بمعرّفه وحده */
@@ -674,8 +1031,27 @@ final class WebCheckout
      */
     private static function items(mixed $raw): array
     {
+        $raw = array_values(is_array($raw) ? $raw : []);
+
+        /*
+         * ═══ وسلّةٌ فوق الحدّ تُردّ — لا يُقصّ آخرُها بصمت ═══
+         *
+         * كانت البنودُ بعد الأربعين تُطرح بلا كلمة: يرى الزبونُ في ملخّص
+         * الإتمام أربعين، ويُكتب طلبُه بها، ثمّ تُفرَّغ سلّتُه — وما بعدها
+         * لم يُطلب ولا أحدَ قال له. والصفحةُ لا تكتب سلّةً فوق الحدّ
+         * (`RBLines.merge`)، فمن بلغ هذا السطرَ يُقال له.
+         *
+         * والعدُّ على ما يصل لا على ما يصحّ منه: الحدُّ حمايةٌ من الإغراق
+         * قبل أن يكون حدَّ سلّة.
+         */
+        if (count($raw) > self::MAX_LINES) {
+            throw ValidationException::withMessages([
+                'items' => __('السلة لا تتّسع لأكثر من :max صنفًا مختلفًا — احذف صنفًا ثم أعد المحاولة.', ['max' => self::MAX_LINES]),
+            ]);
+        }
+
         $items = [];
-        foreach (array_slice(array_values(is_array($raw) ? $raw : []), 0, self::MAX_LINES) as $i) {
+        foreach ($raw as $i) {
             $id = (int) ($i['id'] ?? 0);
             $qty = (int) ($i['qty'] ?? 0);
             if ($id <= 0 || $qty <= 0) {
@@ -688,6 +1064,8 @@ final class WebCheckout
                 'name' => '',
                 // نصُّ كرت الهدية لبنده، وملاحظةُ المنتج لسواه حين تُفتح الميزة — ويُمحى ما عداهما (`GiftCardProduct::settle`)
                 'note' => GiftCardProduct::message($i['note'] ?? null),
+                // وإضافاتُه — يأذن بها ويسعّرها `SaleLines::pickAddons` من القاعدة
+                'addons' => self::addons($i['addons'] ?? null),
             ];
         }
 
@@ -698,15 +1076,73 @@ final class WebCheckout
         return $items;
     }
 
-    /** ما لا يُعرض للزبون لا يُباع له: `published` شرطُ الموقع فوق شرط الصندوق */
-    private static function assertPublished(int $bid, array $lines): void
+    /**
+     * إضافاتُ بندٍ كما يقبلها `SaleLines::pickAddons` — معرّفٌ وكمّيّة، لا سعر.
+     *
+     * والمعرّفُ مرّتين يُجمع في سطرٍ واحد: حمولةٌ كُتبت بيدٍ ترسل «شوكولاتة ١»
+     * و«شوكولاتة ١» فتُحسب اثنتين كما أُرسلتا، ولا تُكتب لقطتان لإضافةٍ واحدة.
+     *
+     * والكمّيّةُ تقف عند حدّها كما تقف كمّيّةُ الصنف (`MAX_QTY`)، وما فوق
+     * عدد الإضافات المختلفة يُردّ ولا يُقصّ بصمت. وما ليس قائمةً فلا إضافاتَ فيه.
+     *
+     * @return list<array{addon_id: int, qty: int}>
+     */
+    private static function addons(mixed $raw): array
+    {
+        $qty = [];
+
+        foreach (is_array($raw) ? $raw : [] as $a) {
+            $id = is_array($a) ? (int) ($a['id'] ?? 0) : 0;
+            $n = is_array($a) ? (int) ($a['qty'] ?? 1) : 0;
+            if ($id > 0 && $n > 0) {
+                $qty[$id] = min(self::MAX_ADDON_QTY, ($qty[$id] ?? 0) + $n);
+            }
+        }
+
+        if (count($qty) > self::MAX_ADDONS) {
+            throw ValidationException::withMessages([
+                'items' => __('لا يتّسع الصنفُ الواحد لأكثر من :max إضافة.', ['max' => self::MAX_ADDONS]),
+            ]);
+        }
+
+        return array_map(fn ($id, $n) => ['addon_id' => $id, 'qty' => $n], array_keys($qty), $qty);
+    }
+
+    /**
+     * ما لا يُعرض للزبون لا يُباع له: `published` شرطُ الموقع فوق شرط الصندوق.
+     * وما علّمه صاحبُه «نفدت الكمية» يُعرض ولا يُباع (`website_sold_out`).
+     *
+     * إلّا دفعةً قُبضت (`$settling`): عُرض حين فُتح دفعُها — انظر `quote`.
+     */
+    private static function assertPublished(int $bid, array $lines, bool $settling = false, bool $fromWhatsApp = false): void
     {
         $ids = collect($lines)->map(fn ($l) => $l['product']?->id)->filter()->unique()->values();
-        $shown = Product::where('business_id', $bid)->whereIn('id', $ids)->where('published', true)->pluck('id')->all();
+        $shown = $settling
+            ? $ids->all()
+            : Product::where('business_id', $bid)->whereIn('id', $ids)->where('published', true)->pluck('id')->all();
         $hidden = $ids->diff($shown);
 
         if ($hidden->isNotEmpty() || collect($lines)->contains(fn ($l) => ! $l['product'])) {
             throw ValidationException::withMessages(['items' => __('صنفٌ في سلّتك لم يعد متاحًا — أزله وأعد المحاولة.')]);
+        }
+
+        /*
+         * و«نفدت الكمية» بيد التاجر — يُرى الصنفُ ولا يُطلب (`WebsiteSoldOut`).
+         *
+         * من سلّةٍ قديمة، أو بطلبٍ يتجاوز الصفحة، أو قبل صفحة البنك: كلُّها
+         * تمرّ من هنا. ودفعةٌ قُبضت لا تُردّ به — كالمخفيّ فوقه سواء.
+         *
+         * وطلبُ واتساب لا يُردّ به: العلَمُ قرارُ الموقع، والمحادثةُ تبيع
+         * بقواعدها كما كانت — انظر `quote`.
+         */
+        if (! $settling && ! $fromWhatsApp && WebsiteSoldOut::allowed($bid)) {
+            $out = Product::where('business_id', $bid)->whereIn('id', $ids)->where('website_sold_out', true)->pluck('id')->all();
+
+            foreach ($lines as $l) {
+                if (in_array((int) $l['product']->id, $out, true)) {
+                    throw ValidationException::withMessages(['items' => __('«:name» نفدت كميته — أزله من سلّتك ثمّ أكمل الطلب.', ['name' => $l['name']])]);
+                }
+            }
         }
 
         /* وما نفد من الرفّ يُقال هنا قبل الإتمام — بقاعدة الموقع نفسِها */
@@ -791,10 +1227,19 @@ final class WebCheckout
             default => array_merge(['nullable'], $rules),
         };
 
+        /*
+         * ═══ ودفعةٌ قُبضت لا تُسأل عمّا يضبطه صاحبُ المتجر بعدها ═══
+         *
+         * طريقةُ الاستلام والموعدُ وفترتُه فُحصت كلُّها قبل أن تُفتح صفحةُ البنك
+         * (`toCard`)، والحمولةُ هي هي. فلو سُئلت ثانيةً عند الإشعار لَردّ الطلبَ
+         * المدفوعَ يومٌ مضى (دفع قبل منتصف الليل ووصل الإشعارُ بعده)، أو فترةٌ
+         * حذفها صاحبُ المتجر، أو طريقةٌ أطفأها — والمالُ خرج. فتُقرأ لدفعةٍ
+         * قُبضت بشكلها وحدَه.
+         */
         $rules = array_filter([
             'name' => EnglishCheckout::rules($bid, ['required', 'string', 'max:120'], EnglishCheckout::NAME),
             'phone' => ['required', 'string', 'max:32', 'regex:/^[0-9+()\-\s]{8,}$/'],
-            'fulfil' => ['required', 'in:'.implode(',', CheckoutFields::fulfilments($bid))],
+            'fulfil' => ['required', 'in:'.implode(',', $settling !== null ? FlowerOrder::FULFILLMENT : CheckoutFields::fulfilments($bid))],
             /*
              * ═══ والعنوانُ والمنطقةُ لا يُشترطان هنا ═══
              *
@@ -807,13 +1252,15 @@ final class WebCheckout
              */
             'area' => CheckoutFields::shows($bid, 'area') ? ['nullable', 'string', 'max:120'] : null,
             'address' => EnglishCheckout::rules($bid, CheckoutFields::shows($bid, 'address') ? ['nullable', 'string', 'max:500'] : null, EnglishCheckout::ADDRESS),
-            'date' => $field('date', [
+            'date' => $settling !== null ? ['nullable', 'date'] : $field('date', [
                 'date', 'after_or_equal:today',
                 'before_or_equal:'.today()->addDays(CheckoutFields::maxDays($bid))->toDateString(),
             ]),
-            'slot' => $field('slot', ['string', 'max:60']),
+            'slot' => $settling !== null ? ['nullable', 'string', 'max:60'] : $field('slot', ['string', 'max:60']),
             'card' => ['nullable', 'string', 'max:'.FlowerOrder::CARD_MAX],
             'pay' => ['required', 'in:'.implode(',', array_keys($payments) ?: ['-'])],
+            // فرعُ الاستلام — شكلُه هنا، وأنّه من فروع المتجر الحيّة في `StoreBranches::resolve`
+            StoreBranches::FIELD => ['nullable', 'integer', 'min:1'],
 
             /*
              * ═══ والمستلِمُ غيرُ المشتري ═══
@@ -868,7 +1315,7 @@ final class WebCheckout
             'card_align' => ['nullable', 'in:'.implode(',', GiftCard::ALIGNS)],
             'card_file' => ['nullable', 'string', 'max:64'],
             'card_file_name' => ['nullable', 'string', 'max:160'],
-        ] + GiftOrders::rules($bid) + NotesAndEdits::checkoutRules($bid));
+        ] + GiftOrders::rules($bid) + CardIdentity::rules($bid) + NotesAndEdits::checkoutRules($bid));
 
         /*
          * ═══ وقائمةُ القواعد هي الحارسُ وحدَها ═══
@@ -881,16 +1328,48 @@ final class WebCheckout
          * يحرس. وقد نجا من الطفرات لأنّه لا يحرس شيئًا: عُطِّل فلم يتغيّر
          * شيء. فالحارسُ واحد، والقواعدُ أقربُ إلى ما يُقرأ.
          */
+        /*
+         * والنمطُ يردّ ما دون ثماني خاناتٍ قبل أن تُسأل القاعدةُ المشتركة — فكان
+         * رقمٌ عُمانيٌّ من سبعٍ يُقال له «غير صحيح» بلا سبب. فإن كان للقاعدة
+         * سببٌ قيل هو (`CustomerPhone::refusal`)، وإلّا بقي النصُّ العامّ.
+         */
+        $phoneWhy = $settling === null && is_string($payload['phone'] ?? null)
+            ? CustomerPhone::refusal($payload['phone'])
+            : null;
+
         $v = validator($payload, $rules, [
             'name.required' => __('اكتب اسمك.'),
             'phone.required' => __('اكتب رقم هاتفك.'),
-            'phone.regex' => __('رقم الهاتف غير صحيح.'),
+            'phone.regex' => $phoneWhy ?? __('رقم الهاتف غير صحيح.'),
             'date.required' => __('اختر موعد التسليم.'),
             'date.after_or_equal' => __('الموعد لا يكون في الماضي.'),
             'pay.in' => __('اختر وسيلة الدفع.'),
         ] + EnglishCheckout::messages() + NotesAndEdits::checkoutMessages());
 
-        $v->after(function ($v) use ($bid, $payload, $settings) {
+        $v->after(function ($v) use ($bid, $payload, $settings, $settling) {
+            /*
+             * ═══ والهاتفُ رقمٌ يُقرأ — لا رموزٌ بطوله ═══
+             *
+             * النمطُ أعلاه يعدّ الخاناتِ لا الأرقام: «((((((((» ثمانيةُ رموزٍ تمرّ
+             * منه ولا رقمَ فيها. فيُكتب طلبٌ لزبونٍ لا يُتّصل به ولا تصله رسالةُ
+             * طلبه، ولا يُعرف به صاحبُه: فلا يُحجز له كوبونٌ محدود عند صفحة الدفع
+             * (`CouponLimits::hold`).
+             *
+             * فيُسأل بالقاعدة التي يُقرأ بها الرقمُ في كلّ موضع (`WhatsAppPhone`):
+             * تقبل المحلّيَّ والدوليَّ بأيّ شكلٍ كُتب — بمسافاتٍ وشرطاتٍ وأقواس،
+             * بـ+ أو بصفرين — وتردّ ما لا رقمَ فيه، وما يطول عن أطول رقمٍ في الدنيا.
+             *
+             * ولا يُسأل في دفعةٍ قُبضت: فُتحت صفحتُها على قاعدة يومها، والمالُ عند
+             * صاحب المحلّ — وردُّها الآن مالٌ بلا طلب.
+             */
+            if ($settling === null && ! $v->errors()->has('phone') && ! WhatsAppPhone::isValid((string) $payload['phone'])) {
+                $v->errors()->add('phone', __('رقم الهاتف غير صحيح.'));
+            }
+            // والرقمُ العُمانيّ ثماني خانات، والدوليّ بمفتاح دولته — القاعدةُ نفسُها في كلّ باب (`CustomerPhone`)
+            elseif ($settling === null && ! $v->errors()->has('phone') && ($why = CustomerPhone::refusal((string) $payload['phone'])) !== null) {
+                $v->errors()->add('phone', $why);
+            }
+
             /*
              * وكرتٌ يُطلب من متجرٍ أطفأه يُردّ — لا يُبتلع صامتًا.
              *
@@ -950,15 +1429,75 @@ final class WebCheckout
             // والهديّةُ تشترط مستلِمَها — انظر `GiftOrders::after`
             GiftOrders::after($v, $bid, $payload);
 
+            /*
+             * ولا تُسأل القائمةُ في دفعةٍ قُبضت — فُحصت قبل البنك، وقائمةٌ عُدّلت
+             * بعده لا تردّ مالًا خرج. والفترةُ في متجرٍ له جدولٌ معرّفٌ لا نصّ،
+             * فيُسأل عنها جدولُه أدناه لا قائمةُ السطور.
+             */
+            $scheduled = DeliverySchedule::on($bid);
+
             foreach (['area' => ['areas', __('اختر المنطقة.')], 'slot' => ['slots', __('اختر وقت التسليم.')]] as $f => [$list, $msg]) {
+                if ($settling !== null || ($f === 'slot' && $scheduled)) {
+                    continue;
+                }
                 if ($settings[$list] !== [] && CheckoutFields::shows($bid, $f)
                     && filled($payload[$f] ?? null) && ! in_array(trim((string) $payload[$f]), $settings[$list], true)) {
                     $v->errors()->add($f, $msg);
                 }
             }
+
+            /*
+             * ═══ والجدولُ يُسأل في الخادم لا في الصفحة ═══
+             *
+             * الصفحةُ لا تعرض إلّا المتاح، لكنّ حمولةً تُكتب بيدها تُرسل يومًا
+             * مُغلقًا أو فترةً مضت أو معرّفًا مصنوعًا. فيُردّ اليومُ الذي لا
+             * يُسلَّم فيه، ثمّ الفترةُ التي ليست فيه الآن (`DeliverySchedule::days`).
+             */
+            if ($settling === null && $scheduled && ! $v->errors()->hasAny(['fulfil', 'date', 'slot'])) {
+                $days = DeliverySchedule::days($bid, self::text($payload['fulfil'] ?? ''));
+                $day = collect($days)->firstWhere('date', self::text($payload['date'] ?? ''));
+
+                if ($day === null) {
+                    $v->errors()->add('date', __('اختر يومًا متاحًا للتسليم.'));
+                } elseif (! collect($day['slots'])->contains('id', self::text($payload['slot'] ?? ''))) {
+                    $v->errors()->add('slot', __('هذه الفترة لم تعد متاحة — اختر فترة أخرى.'));
+                }
+            }
         });
 
         return $v->validate();
+    }
+
+    /**
+     * الفترةُ المختارة من جدول المتجر — لقطتُها، أو لا شيء لمتجرٍ بلا جدول.
+     *
+     * لطلبٍ جديد تُطلب متاحةً الآن (`DeliverySchedule::pick`): يومٌ مُغلق أو
+     * فترةٌ مضت تُردّ ولو أُرسلت بيدها. والحارسُ الأوّل في `validated` يقولها
+     * بجانب أخواتها، وهذا يمسك فترةً انقضت بين الفحص والكتابة.
+     *
+     * ولدفعةٍ قُبضت بلا لقطة (نيّةٌ فُتحت قبل أن يُكتب هذا) تُقرأ الفترةُ
+     * بمعرّفها من الجدول القائم بلا حكم الوقت: المالُ قُبض، والردُّ الآن مالٌ
+     * بلا طلب.
+     *
+     * @param  array<string, mixed>  $form
+     * @return array{id: string, date: string, from: string, to: string, ar: string, en: string}|null
+     */
+    private static function chosenSlot(int $bid, array $form, bool $settling = false): ?array
+    {
+        if (! DeliverySchedule::on($bid)) {
+            return null;
+        }
+
+        $fulfil = (string) ($form['fulfil'] ?? '');
+        $date = $form['date'] ?? null;
+        $id = $form['slot'] ?? null;
+
+        if ($settling) {
+            return DeliverySchedule::lookup($bid, $fulfil, $date, $id);
+        }
+
+        return DeliverySchedule::pick($bid, $fulfil, $date, $id)
+            ?? throw ValidationException::withMessages(['slot' => __('هذه الفترة لم تعد متاحة — اختر فترة أخرى.')]);
     }
 
     /** موعدُ التسليم: اليومُ المختار، وأوّلُ ساعةٍ من فترته إن كُتبت بساعة */
@@ -1030,7 +1569,8 @@ final class WebCheckout
             return $existing->refresh();
         }
 
-        $data = Customers::localizeName([
+        // الاسمُ كما كتبه الزبون — انظر Customers::asEntered
+        $data = Customers::asEntered([
             'business_id' => $bid,
             'name' => trim($form['name']),
             'phone' => trim($form['phone']),

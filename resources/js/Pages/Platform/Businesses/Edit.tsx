@@ -2,6 +2,7 @@ import { usePage } from '@inertiajs/react';
 import PlatformLayout from '@/Layouts/PlatformLayout';
 import PageHeader from '@/Components/PageHeader';
 import BusinessForm, { type BusinessOptions } from './partials/BusinessForm';
+import { BusinessDocuments, type BusinessDocumentsData } from './partials/BusinessDocuments';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 
@@ -16,6 +17,8 @@ interface EditableBusiness {
     phone: string | null;
     email: string | null;
     plan_id: number | null;
+    /** قطاعُ الشركة — والباقةُ من قطاعه (`Sectors`) */
+    sector_id?: number | null;
     status: string | null;
     starts_at: string | null;
     ends_at: string | null;
@@ -23,15 +26,20 @@ interface EditableBusiness {
     storefront_theme: string | null;
     /** يُؤوي بوتيكات — منطقٌ يُرسله `PageController::businessesEdit` */
     boutiques_enabled: boolean;
+    boutique_components_enabled?: boolean;
     /** الإهداءُ في المتجر الإلكترونيّ — يفتحه مديرُ المنصّة وحده */
     gift_orders_enabled: boolean;
     order_notes_and_edits_enabled: boolean;
+    thermal_delivery_note_enabled: boolean;
+    customer_invoice_preparation_enabled: boolean;
     logo_url: string | null;
     owner_email: string | null;
+    /** يُسأل عن منحةٍ إداريّة — `AdminGrants::asked` */
+    grantable?: boolean;
 }
 
 export default function BusinessEdit() {
-    const { business, options } = usePage<PageProps<{ business: EditableBusiness; options: BusinessOptions }>>().props;
+    const { business, options, documents } = usePage<PageProps<{ business: EditableBusiness; options: BusinessOptions; documents?: BusinessDocumentsData }>>().props;
     const t = useTranslate();
 
     return (
@@ -55,6 +63,7 @@ export default function BusinessEdit() {
                     phone: business.phone ?? '',
                     email: business.email ?? '',
                     plan_id: business.plan_id ? String(business.plan_id) : '',
+                    sector_id: business.sector_id ? String(business.sector_id) : '',
                     status: business.status ?? '',
                     starts_at: business.starts_at ?? '',
                     ends_at: business.ends_at ?? '',
@@ -70,16 +79,23 @@ export default function BusinessEdit() {
                         الحفظُ سليمًا.
                     */
                     boutiques_enabled: business.boutiques_enabled ?? false,
+                    boutique_components_enabled: business.boutique_components_enabled ?? false,
                     gift_orders_enabled: business.gift_orders_enabled ?? false,
                     order_notes_and_edits_enabled: business.order_notes_and_edits_enabled ?? false,
+                    thermal_delivery_note_enabled: business.thermal_delivery_note_enabled ?? false,
+                    customer_invoice_preparation_enabled: business.customer_invoice_preparation_enabled ?? false,
                 }}
                 logoUrl={business.logo_url}
                 ownerEmail={business.owner_email}
+                grantable={business.grantable ?? false}
                 action={route('super-admin.businesses.update', business.id)}
                 method="put"
                 submitLabel="حفظ التعديلات"
                 cancelHref={route('super-admin.businesses.index')}
             />
+
+            {/* مستنداتُ الشركة بعد النموذج وأزراره — روابطُها في تبويبٍ جديد فلا يضيع ما لم يُحفظ */}
+            {documents && <BusinessDocuments documents={documents} newTab />}
         </PlatformLayout>
     );
 }

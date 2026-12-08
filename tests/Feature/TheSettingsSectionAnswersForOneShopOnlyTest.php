@@ -22,6 +22,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
+use Tests\Support\ConfirmPermissionsChange;
 use Tests\TestCase;
 
 /**
@@ -519,7 +520,7 @@ class TheSettingsSectionAnswersForOneShopOnlyTest extends TestCase
         Customer::create(['business_id' => $this->a->id, 'name' => 'زبونُ مسقط', 'phone' => '9911']);
         Customer::create(['business_id' => $this->b->id, 'name' => 'زبونُ صلالة', 'phone' => '9922']);
 
-        $r = $this->actingAs($this->ownerA)->get('/admin/backup/download');
+        $r = $this->actingAs($this->ownerA)->get(\App\Support\TenantExportGuard::url('/admin/backup/download', (int) $this->ownerA->business_id));
 
         $this->assertContains($r->status(), [200, 302], 'تنزيلُ النسخة ردّ '.$r->status());
 
@@ -572,10 +573,11 @@ class TheSettingsSectionAnswersForOneShopOnlyTest extends TestCase
             'email' => 'st2.a@abaad.om', 'password' => bcrypt('password'),
             'role' => 'cashier', 'job_title' => $title->name, 'status' => 'نشط']);
 
-        $this->actingAs($this->ownerA)->put('/admin/employees/'.$staff->id, [
+        // والانتقالُ إلى «خصّص» يغيّر ما يملكه — فيُؤكَّد كما يؤكّده صاحبُ النشاط (#294)
+        $this->actingAs($this->ownerA)->put('/admin/employees/'.$staff->id, ConfirmPermissionsChange::to($staff, [
             'name' => 'موظّف', 'email' => 'st2.a@abaad.om', 'job_title' => $title->name,
             'manual_permissions' => '1', 'permissions' => ['finance', 'reports'],
-        ])->assertSessionHasNoErrors();
+        ]))->assertSessionHasNoErrors();
 
         $got = $staff->fresh()->permissions ?? [];
         sort($got);

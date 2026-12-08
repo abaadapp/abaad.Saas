@@ -2,13 +2,17 @@
 
 namespace App\Support;
 
+use App\Exceptions\LedgerRefused;
 use App\Models\Account;
+use App\Models\Business;
 use App\Models\JournalEntry;
 use App\Models\JournalLine;
 use App\Models\Order;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use RuntimeException;
 
 /**
@@ -67,7 +71,19 @@ class Ledger
              * من هنا بالتسوية (`PaymobSettlements::record`).
              */
             ['1360', 'Paymob تحت التسوية', 'أصل', 'debit', 'paymob_clearing'],
+            /*
+             * ما للمتجر على بوتيكٍ سدّد له المتجرُ ثمنَ قطعةٍ ثمّ أُلغيت بيعتُها وعادت.
+             *
+             * ليس التزامًا سالبًا في 2160: ذاك يقرؤه المحاسبُ «لا شيء للبوتيكات»
+             * وهو في الحقيقة مالٌ للمتجر عند غيره. فيُنقل هنا بقيدٍ مسمّى،
+             * ويُقاصّ بما يُستحقّ للبوتيك بعدُ أو يُستردّ نقدًا — انظر `BoutiqueDues`.
+             */
+            ['1370', 'مستحقّ على البوتيكات', 'أصل', 'debit', 'boutique_receivable'],
             ['1400', 'المخزون', 'أصل', 'debit', 'inventory'],
+            // سلفٌ صُرفت لموظّفين وتُستردّ من رواتبهم: أصلٌ لا مصروف ولا إيراد
+            ['1450', 'سلف الموظفين', 'أصل', 'debit', 'employee_advances'],
+            // مصروفٌ دُفع لأشهرٍ قادمة — بمفتاح `expense_prepaid` فقط (`Books::recordExpense`)
+            ['1460', 'مصروفات مدفوعة مقدّمًا', 'أصل', 'debit', 'prepaid_expenses'],
             ['1500', 'الأصول الثابتة', 'أصل', 'debit', 'fixed_assets'],
             // أصلٌ طبيعته دائنة — ولهذا لا تُشتقّ الطبيعة من النوع
             ['1590', 'مجمّع الإهلاك', 'أصل', 'credit', 'accumulated_depreciation'],
@@ -75,6 +91,12 @@ class Ledger
         ['2', 'الخصوم', 'خصم', 'credit', null, [
             ['2100', 'ذمم الموردين', 'خصم', 'credit', 'payable'],
             ['2200', 'رواتب مستحقّة', 'خصم', 'credit', 'salaries_payable'],
+            // مصروفٌ استُحقّ ولم يُسدَّد بعد — بمفتاح `expense_accrual` فقط (`Books::accrueExpense`)
+            ['2210', 'مصروفات مستحقّة', 'خصم', 'credit', 'accrued_expenses'],
+            // الرواتب (سياساتٌ مطفأة): اشتراكاتُ الحماية الاجتماعية المستحقّة للجهة، والجزاءاتُ المحتجزة حتى يُقرَّر مآلُها، ومخصّصُ مكافأة نهاية الخدمة
+            ['2220', 'تأمينات اجتماعية مستحقة', 'خصم', 'credit', 'social_protection_payable'],
+            ['2230', 'غرامات محتجزة (التزام مؤقت)', 'خصم', 'credit', 'penalties_held'],
+            ['2250', 'مخصص مكافأة نهاية الخدمة', 'خصم', 'credit', 'eosb_provision'],
             ['2300', 'ضريبة مستحقّة', 'خصم', 'credit', 'tax_payable'],
             /*
              * بضاعةٌ على الرفّ لم تصل فاتورتُها بعد — خصمٌ حقيقيٌّ لا وهميّ.
@@ -98,6 +120,19 @@ class Ledger
              * الحقيقيّة — انظر `SupplierInvoices::approve`.
              */
             ['2150', 'بضاعة مستلمة بلا فاتورة', 'خصم', 'credit', 'goods_received_not_invoiced'],
+            /*
+             * ما للبوتيكات عن أصنافها التي دخلت باقةً أو أُضيفت إليها.
+             *
+             * يُقيَّد دائنًا ساعةَ البيع بثمن الصنف، ومقابلُه تكلفةُ البضاعة
+             * المباعة — فالباقةُ تُحمَّل ثمنَ ما فيها يومَ بيعها. ويُدان عند
+             * السداد، فلا يُكتب عن المال نفسِه مصروفٌ ثانٍ.
+             *
+             * وحصّةُ البوتيك من الصنف المنفرد تمرّ من هنا كذلك منذ صارت
+             * الورقةُ تُقيَّد يومَ صدورها (`Boutiques::write`): دائنًا بصافيها،
+             * ومدينًا يومَ سدادها (`Books::recordExpense`). وورقةٌ صدرت قبل ذلك
+             * لا تمرّ من هنا: مصروفُها يُقيَّد يومَ سداده كما كان.
+             */
+            ['2160', 'مستحقّات البوتيكات', 'خصم', 'credit', 'boutique_payable'],
         ]],
         ['3', 'حقوق الملكية', 'حقوق ملكية', 'credit', null, [
             ['3100', 'رأس المال', 'حقوق ملكية', 'credit', 'capital'],
@@ -152,10 +187,16 @@ class Ledger
             ['4800', 'إيرادات أخرى', 'إيراد', 'credit', 'other_income'],
             // إيرادٌ طبيعته مدينة: يُنقص الإيراد لا يزيده
             ['4900', 'مردودات المبيعات', 'إيراد', 'debit', 'sales_returns'],
+            // حصّةُ البوتيك المقيَّدةُ يومَ البيع في عرض الوكيل (`BoutiqueSaleAccrual`): تُنقص الإيراد فيُقرأ صافيًا، و4100 و2300 لا يُمسّان
+            ['4190', 'حصص البوتيك (مقابل إيراد)', 'إيراد', 'debit', 'boutique_shares'],
         ]],
         ['5', 'المصروفات', 'مصروف', 'debit', null, [
             ['5100', 'تكلفة البضاعة المباعة', 'مصروف', 'debit', 'cogs'],
+            // حصّةُ البوتيك المقيَّدةُ يومَ البيع في عرض الأصيل (`BoutiqueSaleAccrual`): تكلفةُ بضاعةٍ لا مصروفٌ تشغيليّ
+            ['5110', 'تكلفة بضاعة الأمانة', 'مصروف', 'debit', 'consigned_cogs'],
             ['5200', 'الرواتب والأجور', 'مصروف', 'debit', 'salaries'],
+            ['5210', 'مصروف مكافأة نهاية الخدمة', 'مصروف', 'debit', 'eosb_expense'],
+            ['5220', 'مصروف تأمينات اجتماعية', 'مصروف', 'debit', 'social_protection_expense'],
             ['5300', 'الإيجار', 'مصروف', 'debit', 'rent'],
             ['5400', 'مصروف الإهلاك', 'مصروف', 'debit', 'depreciation'],
             /*
@@ -174,6 +215,8 @@ class Ledger
             ['5700', 'الصيانة', 'مصروف', 'debit', 'maintenance'],
             ['5800', 'النقل والتوصيل', 'مصروف', 'debit', 'transport'],
             ['5150', 'مشتريات مباشرة', 'مصروف', 'debit', 'direct_purchases'],
+            // فقدُ قطعةِ أمانةٍ يتحمّله المحلّ بنصّ الاتّفاق — مقابلَ 2160، لا مخزونَ المحلّ (`StockLosses::consigned`)
+            ['5120', 'فاقد وتلف', 'مصروف', 'debit', 'stock_loss'],
             // ما تقتطعه بوّابةُ الدفع من التسوية — مصروفٌ لا نقصٌ في التحصيل
             ['5850', 'رسوم بوابات الدفع', 'مصروف', 'debit', 'payment_gateway_fees'],
             ['5900', 'مصروفات أخرى', 'مصروف', 'debit', 'other_expenses'],
@@ -333,7 +376,7 @@ class Ledger
      * والمعاملة تلفّ الكل: قيدٌ يُكتب رأسُه ثم تسقط سطوره يترك في الدفتر
      * رأسًا بلا مبلغ — يظهر في القوائم ولا يعني شيئًا، ولا يُعرف ما كان.
      *
-     * @throws RuntimeException إن اختلّ التوازن أو غاب حسابٌ أو كان غير قابلٍ للترحيل
+     * @throws RuntimeException إن اختلّ التوازن أو غاب حسابٌ أو كان غير قابلٍ للترحيل، أو كان المرجعُ لغير متجر القيد
      */
     public static function post(
         int $businessId,
@@ -347,12 +390,29 @@ class Ledger
         bool $unwinding = false,
     ): JournalEntry {
         if (count($lines) < 2) {
-            throw new RuntimeException(__('القيد يحتاج سطرين على الأقل: مدين ودائن'));
+            throw new LedgerRefused(__('القيد يحتاج سطرين على الأقل: مدين ودائن'));
         }
+
+        self::assertOwnSource($businessId, $sourceable);
 
         return DB::transaction(function () use (
             $businessId, $description, $lines, $date, $source, $branchId, $userId, $sourceable, $unwinding
         ) {
+            /*
+             * ═══ والفترةُ المقفلة تُسأل هنا، تحت قفل المتجر ═══
+             *
+             * هنا لا في المتحكّمات: كلُّ قيدٍ يمرّ من هذا الباب — يدويٌّ أو
+             * عكسٌ أو إلغاءٌ أو ترحيلٌ تلقائيّ — فبابٌ يُنسى فيه الفحصُ لا
+             * يكتب. انظر `BooksPeriod::assertOpen`.
+             *
+             * وتحت القفل لا قبله: حفظُ تاريخ الإقفال يأخذ صفَّ المتجر نفسه
+             * (`SettingController::update`). فقيدٌ يُكتب والإقفالُ يُحفظ معًا
+             * لا يقرأ «مفتوحة» ثمّ يُكتب في فترةٍ أُقفلت قبل أن يلتزم: إمّا
+             * سبقه القيدُ فكُتب قبل الإقفال، وإمّا سبقه الإقفالُ فقرأه القيد.
+             */
+            Business::whereKey($businessId)->lockForUpdate()->first();
+            BooksPeriod::assertOpen($businessId, $date ?? now());
+
             /*
              * ورقمُ القيد يُقرأ تحت قفل — انظر `JournalEntry::nextNumber`.
              *
@@ -379,7 +439,7 @@ class Ledger
                     : self::resolve($businessId, (string) $line['account']);
 
                 if (! $account) {
-                    throw new RuntimeException(__('حسابٌ غير موجود في الشجرة: :key', ['key' => (string) $line['account']]));
+                    throw new LedgerRefused(__('حسابٌ غير موجود في الشجرة: :key', ['key' => (string) $line['account']]));
                 }
 
                 /*
@@ -400,7 +460,7 @@ class Ledger
                  * مبنيّةٌ من قيدٍ مُرحَّلٍ قائم — لا من حمولةٍ تصل من متصفّح.
                  */
                 if (! $unwinding && ! $account->isPostable()) {
-                    throw new RuntimeException(__('لا يُرحَّل إلى «:name»: حسابٌ مغلق أو له حسابات فرعية', ['name' => $account->name]));
+                    throw new LedgerRefused(__('لا يُرحَّل إلى «:name»: حسابٌ مغلق أو له حسابات فرعية', ['name' => $account->name]));
                 }
 
                 $debit = round((float) ($line['debit'] ?? 0), 3);
@@ -408,7 +468,7 @@ class Ledger
 
                 // سطرٌ بطرفين أو بلا طرف يمرّ من التوازن ويُفسد دفتر الأستاذ
                 if (($debit > 0) === ($credit > 0)) {
-                    throw new RuntimeException(__('كل سطر إمّا مدينٌ وإمّا دائن — لا كلاهما ولا واحدَ منهما'));
+                    throw new LedgerRefused(__('كل سطر إمّا مدينٌ وإمّا دائن — لا كلاهما ولا واحدَ منهما'));
                 }
 
                 /*
@@ -427,7 +487,7 @@ class Ledger
                 $seen = $sides[$account->id] ?? null;
 
                 if ($seen !== null && $seen !== $side) {
-                    throw new RuntimeException(__('«:name» في طرفي القيد معًا — مدينًا ودائنًا: قيدٌ يُلغي نفسه ولا يحرّك رصيدًا.', ['name' => $account->name]));
+                    throw new LedgerRefused(__('«:name» في طرفي القيد معًا — مدينًا ودائنًا: قيدٌ يُلغي نفسه ولا يحرّك رصيدًا.', ['name' => $account->name]));
                 }
 
                 $sides[$account->id] = $side;
@@ -464,6 +524,42 @@ class Ledger
      *
      * @return JournalEntry|null القيد العكسيّ — أو null إن كان معكوسًا أصلًا
      */
+    /**
+     * مرجعُ القيد مستندٌ من متجر القيد نفسه — وإلّا لا يُكتب شيء.
+     *
+     * كان `sourceable` يُكتب كما وصل: قيدٌ في متجرٍ مصدرُه مصروفُ متجرٍ آخر
+     * يمرّ بلا اعتراض، فتقرأ شاشاتُ الجار «قيدُه حيّ» عن مصروفٍ لم يُقيّده هو.
+     * وكلُّ مستدعٍ اليوم يمرّر مستنده، فهذا حارسُ ما يُكتب غدًا أو يُستدعى
+     * مباشرةً — لا فحصٌ في متحكّمٍ يُنسى في غيره.
+     *
+     * والقاعدةُ عامّةٌ لا قائمة: كلُّ نوعٍ يُرحَّل عليه اليوم (مصروف، حركة، طلب،
+     * فاتورة، سند، ورقة بوتيك، حركة مخزون، تسوية Paymob، أصل، رواتب، حساب بنك…)
+     * صفُّه يحمل `business_id`. وما لا يُعرف متجرُه — نموذجٌ بلا العمود، أو لم
+     * يُحفظ، أو ليس نموذجًا — لا يُفترض آمنًا. والرسالةُ لا تذكر المستند ولا
+     * صاحبه: لا تؤكّد لأحدٍ أنّ رقمًا ما موجودٌ عند غيره.
+     */
+    private static function assertOwnSource(int $businessId, mixed $sourceable): void
+    {
+        if ($sourceable === null) {
+            return;
+        }
+
+        $owner = null;
+
+        if ($sourceable instanceof Model && $sourceable->exists && $sourceable->getKey() !== null) {
+            $owner = array_key_exists('business_id', $sourceable->getAttributes())
+                ? $sourceable->getAttribute('business_id')
+                // نموذجٌ قُرئت بعضُ أعمدته: يُسأل الصفُّ نفسُه، لا يُفترض
+                : (Schema::hasColumn($sourceable->getTable(), 'business_id')
+                    ? $sourceable->newQueryWithoutScopes()->whereKey($sourceable->getKey())->value('business_id')
+                    : null);
+        }
+
+        if ($owner === null || (int) $owner !== $businessId) {
+            throw new RuntimeException(__('مرجعُ هذا القيد لا يتبع هذا النشاط، فلم يُكتب القيد.'));
+        }
+    }
+
     public static function reverse(
         JournalEntry $entry,
         ?Carbon $date = null,
@@ -488,9 +584,17 @@ class Ledger
                 return null;
             }
 
+            /*
+             * والسببُ يبقى كاملًا: يُقصَّر وصفُ الأصل لا سببُ العكس.
+             *
+             * كان القطعُ من الآخر — فأصلٌ طويلُ الوصف يمحو السببَ من عكسه،
+             * وهو وحده ما يقول لماذا عُكس.
+             */
+            $tail = $reason ? ' — '.$reason : '';
+
             $reversal = self::post(
                 $original->business_id,
-                mb_substr(__('عكس: ').$original->description.($reason ? ' — '.$reason : ''), 0, 255),
+                mb_substr(mb_substr(__('عكس: ').$original->description, 0, max(0, 255 - mb_strlen($tail))).$tail, 0, 255),
                 $lines,
                 $date ?? now(),
                 mb_substr(__('عكس ').$original->source, 0, 30),
@@ -532,7 +636,7 @@ class Ledger
 
         if ($through) {
             $q->join('journal_entries', 'journal_entries.id', '=', 'journal_lines.journal_entry_id')
-                ->where('journal_entries.entry_date', '<=', $through->toDateString());
+                ->where('journal_entries.entry_date', '<', $through->copy()->addDay()->toDateString());
         }
 
         $debit = (float) (clone $q)->sum('journal_lines.debit');
@@ -596,7 +700,7 @@ class Ledger
         return self::postedLines($businessId, $start, $end, $branchId)
             ->where('accounts.type', self::EXPENSE_TYPE)
             // `IS NULL OR <>`: حسابٌ بلا مفتاح (أنشأه التاجر) مصروفٌ تشغيليّ، و`<>` وحدها تُسقطه
-            ->where(fn ($q) => $q->whereNull('accounts.system_key')->orWhere('accounts.system_key', '<>', 'cogs'));
+            ->where(fn ($q) => $q->whereNull('accounts.system_key')->orWhereNotIn('accounts.system_key', ['cogs', 'consigned_cogs']));
     }
 
     /**
@@ -658,6 +762,30 @@ class Ledger
     {
         return self::postedLines($businessId, $start, $end, $branchId)
             ->where('accounts.type', self::REVENUE_TYPE);
+    }
+
+    /**
+     * حصصُ البوتيكات المقيَّدةُ يومَ البيع في عرض الوكيل (4190) — مدينٌ ناقصَ دائن.
+     *
+     * تُنقص `netRevenue` بالبناء (حسابُها إيراد طبيعتُه مدينة)، فيُردّ إليها هنا ما يُظهر الإجماليّ:
+     * «المبيعات» = صافي الإيراد + الضريبة + هذه، و«صافي الإيراد» = المبيعات − الضريبة − هذه.
+     */
+    public static function boutiqueShares(int $businessId, ?Carbon $start = null, ?Carbon $end = null, ?int $branchId = null): float
+    {
+        return round((float) self::boutiqueShareLines($businessId, $start, $end, $branchId)
+            ->sum(DB::raw('journal_lines.debit - journal_lines.credit')), 3);
+    }
+
+    /** @return Builder */
+    public static function boutiqueShareLines(int $businessId, ?Carbon $start = null, ?Carbon $end = null, ?int $branchId = null)
+    {
+        return self::postedLines($businessId, $start, $end, $branchId)->where('accounts.system_key', 'boutique_shares');
+    }
+
+    /** تكلفةُ بضاعة الأمانة المقيَّدةُ يومَ البيع في عرض الأصيل (5110) — تُقرأ مع تكلفة البضاعة لا المصروفات التشغيليّة */
+    public static function consignedCostLines(int $businessId, ?Carbon $start = null, ?Carbon $end = null, ?int $branchId = null)
+    {
+        return self::postedLines($businessId, $start, $end, $branchId)->where('accounts.system_key', 'consigned_cogs');
     }
 
     /**
@@ -723,6 +851,12 @@ class Ledger
             ->mapWithKeys(fn ($r) => [(string) $r->bucket => (float) $r->v])->all();
     }
 
+    /**
+     * حتى تاريخٍ شاملًا — بحدٍّ أعلى حصريٍّ (اليوم التالي).
+     *
+     * `<=` على نصّ التاريخ كان يُسقط قيودَ اليوم نفسه في SQLite وحده (يخزّن `Y-m-d 00:00:00`)،
+     * ولا يغيّر PostgreSQL (عمودُه date): فالحدّ الحصريّ يوحّد المحرّكين.
+     */
     public static function trialBalance(int $businessId, ?Carbon $through = null): array
     {
         $rows = Account::where('accounts.business_id', $businessId)
@@ -730,7 +864,7 @@ class Ledger
             ->when($through, function ($q) use ($through) {
                 $q->leftJoin('journal_entries', 'journal_entries.id', '=', 'journal_lines.journal_entry_id')
                     ->where(fn ($w) => $w->whereNull('journal_entries.id')
-                        ->orWhere('journal_entries.entry_date', '<=', $through->toDateString()));
+                        ->orWhere('journal_entries.entry_date', '<', $through->copy()->addDay()->toDateString()));
             })
             ->groupBy('accounts.id', 'accounts.code', 'accounts.name', 'accounts.type', 'accounts.normal_side')
             ->orderBy('accounts.code')

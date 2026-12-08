@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
-import { Eye, Globe, Plus, Store, Trash2 } from 'lucide-react';
+import { Eye, Globe, Link2, Plus, Store, Trash2 } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import PageHeader from '@/Components/PageHeader';
@@ -7,18 +8,21 @@ import ExportMenu from '@/Components/ExportMenu';
 import PeriodControls, { type PeriodState } from '@/Components/PeriodControls';
 import DataTable, { type Column, type Filter, type ServerPagination } from '@/Components/DataTable';
 import SmartLink from '@/Components/SmartLink';
+import { collectionHref, type PaidCollection } from '@/Components/PaidLinkCollection';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
 import { money, number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
-import type { Order } from '@/types/models';
+import type { Order, SaleConfirmation, SaleHandover, SaleProducts } from '@/types/models';
+import { CancelWithPieces, asksSomething, fetchCancelQuestion, type CancelQuestion } from './BoutiquePieces';
 
 interface Props {
     /** الفترةُ على تاريخ الطلب (`ListFilters::orderPeriod`) — من/إلى القديمة أو شهرٌ أو سنة */
     period?: PeriodState;
-    orders: Order[];
+    /** صفوفُ الصفحة — طلباتٌ، ومعها تحصيلاتُ الروابط في «كل المصادر» حين `withLinks` */
+    orders: SaleRow[];
     pagination: ServerPagination;
     filters: Record<string, string | null>;
     /** أعمدة يرتّبها الخادم — مصدرها `Sort::keys` في المتحكّم */
@@ -35,33 +39,99 @@ interface Props {
     channelOptions: { value: string; label: string }[];
     /** زرُّ «حذف» لصاحب النشاط وحده (`role === 'admin'`) — والخادمُ يردّ غيرَه بـ403 */
     mayDelete: boolean;
+    /** تحصيلاتُ روابط الدفع حين يُختار مصدرُها «رابط دفع» — `PaidLinksList` */
+    collections?: Collection[];
+    collectionTotals?: {
+        count: number;
+        amount: number;
+        on_invoices: { count: number; amount: number };
+        standalone: { count: number; amount: number };
+    };
+    /** سندُ القبض صفحةُ «المالية» — زرُّه لمن يفتحها */
+    mayOpenReceipts?: boolean;
+    /** عددُ تحصيلات الروابط ومبلغُها تحت إجمالي «كل المصادر» — ليست منه */
+    linkCollections?: { count: number; amount: number } | null;
+    /** أفي جدول «كل المصادر» تحصيلاتٌ بين الطلبات؟ — `AllSalesList::merges` */
+    withLinks?: boolean;
 }
+
+/**
+ * صفُّ «كل المصادر»: طلبٌ، أو تحصيلٌ عبر رابط دفع بين الطلبات بيوم دفعه
+ * (`AllSalesList`). والطلبُ بلا `kind` هو الطلبُ كما كان.
+ */
+export type SaleRow = (Order & { kind?: 'order' }) | (Collection & { kind: 'link' });
+
+const isLink = (r: SaleRow): r is Collection & { kind: 'link' } => r.kind === 'link';
+
+/** تحصيلٌ عبر رابط دفع — مالٌ قُبض عن بيعٍ محسوبٍ في فاتورته، لا طلب (`PaidLinksList::row`) */
+export type Collection = PaidCollection;
+
+const PAYMENT_LINK = 'payment_link';
 
 export default function OrdersIndex() {
     const {
         orders, pagination, filters, sorts, totalAmount, totalCount, cancelledCount, period,
         websiteCount, websiteAmount, statusOptions, channelOptions, mayDelete, context,
+        collections, collectionTotals, mayOpenReceipts, linkCollections, withLinks, auth,
     } = usePage<PageProps<Props>>().props;
+    // «إنشاء طلب» يفتح نقطةَ البيع — ومتجرٌ لا يملكها لا يُعرض له بابٌ يردّه الخادم (`CheckPlanFeature`)
+    const hasPos = auth?.planFeatures?.pos !== false;
     const t = useTranslate();
     const currency = context!.currency;
     const [ask, confirmDialog] = useConfirm();
+    // «حذف البيعة» إلغاءٌ — فيسأل عن قطع البوتيك كشاشة الطلب (`BoutiqueReturns::cancelQuestion`)
+    const [removeAsk, setRemoveAsk] = useState<{ id: string | number; question: CancelQuestion } | null>(null);
+    // «رابط دفع» — الجدولُ تحصيلاتٌ من الخادم لا طلبات (`PaidLinksList`)
+    const onLinks = filters.channel === PAYMENT_LINK && collections !== undefined;
 
     /*
      * «حذف» البيعة إلغاؤها ماليًّا — `OrderController::destroy` ← `OrderCorrection::cancel`.
      * والصفُّ يبقى بحالة «ملغي»: الصفحةُ تُعاد من الخادم بالترشيح نفسه.
      */
-    const remove = async (o: Order) => {
+    const remove = async (o: SaleRow) => {
         const ok = await ask({
             title: 'حذف البيعة',
             message: 'هل تريد حذف هذه البيعة؟ سيُلغى أثرها المالي ويُعاد المخزون.',
             action: 'حذف البيعة',
             danger: true,
         });
-        if (ok) router.delete(route('admin.orders.destroy', o.id), { preserveScroll: true });
+        if (!ok) return;
+        /*
+         * وقطعُ البوتيك يُسأل عن حالها قبل الإرسال. وإن لم يُجب الخادمُ مضى الحذفُ بلا جواب،
+         * والخادمُ لا يفترض بعدها حالًا: ما خرج من المحلّ ولم يُقل حالُه «لم يُتحقَّق منه».
+         */
+        const question = await fetchCancelQuestion(route('admin.orders.cancelQuestion', o.id));
+        if (question && asksSomething(question)) {
+            setRemoveAsk({ id: o.id, question });
+            return;
+        }
+        router.delete(route('admin.orders.destroy', o.id), { preserveScroll: true });
     };
 
-    const columns: Column<Order>[] = [
-        { key: 'id', header: 'رقم الطلب', cell: (o) => <span className="font-medium text-[#111]">{o.id}</span> },
+    /*
+     * ═══ صفُّ التحصيل بين الطلبات ═══
+     *
+     * في «كل المصادر» لمتجرٍ فُتحت فيه روابطُ الدفع يقع التحصيلُ بين الطلبات
+     * بيوم دفعه (`AllSalesList`). وهو مالٌ قُبض عن بيعٍ محسوبٍ في فاتورته: لا
+     * منتجاتَ له ولا موظّفَ ولا موعد، ومبلغُه «محصّل» لا إجماليُّ بيع، ولا «حذف».
+     * و«عرض» يفتح فاتورتَه الأصليّة — أو تحصيلَه حين لا فاتورة.
+     */
+    const columns: Column<SaleRow>[] = [
+        {
+            key: 'id',
+            header: 'رقم الطلب',
+            cell: (o) =>
+                isLink(o) ? (
+                    <span className="flex flex-col">
+                        <span className="font-medium text-[#111]">{o.id}</span>
+                        <span className="text-[11px] text-[#9ca3af]" dir="ltr">
+                            Paymob · {o.reference}
+                        </span>
+                    </span>
+                ) : (
+                    <span className="font-medium text-[#111]">{o.id}</span>
+                ),
+        },
         { key: 'customer', header: 'العميل', cell: (o) => o.customer || '—' },
         {
             /*
@@ -79,7 +149,17 @@ export default function OrdersIndex() {
             key: 'channel',
             header: 'المصدر',
             cell: (o) =>
-                o.channel === 'website' ? (
+                isLink(o) ? (
+                    <span className="flex flex-col items-start gap-0.5" data-testid="collection-type">
+                        <Badge variant="primary">
+                            <Link2 className="size-3" />
+                            {t('رابط دفع')}
+                        </Badge>
+                        <span className="text-[11px] text-[#6b7280]">
+                            {o.invoice ? `${t('تحصيل فاتورة')} ${o.invoice.number}` : t('دون فاتورة')}
+                        </span>
+                    </span>
+                ) : o.channel === 'website' ? (
                     <Badge variant="primary">
                         <Globe className="size-3" />
                         {t('الموقع الإلكتروني')}
@@ -94,32 +174,102 @@ export default function OrdersIndex() {
                 ),
         },
         {
+            /*
+             * ═══ الموظف — من أنشأ، ومن أكّد، ومن أنشأ الرابط ═══
+             *
+             * بيعةُ الصندوق: الكاشير، وتحته من أكّدها إن انتظرت تأكيدًا. وطلبُ
+             * الموقع لا بائعَ له (المصدرُ قاله)، فيُقرأ فيه من أكّده — أو أنّه
+             * «بانتظار التأكيد»، أو «مؤكّد — الموظف غير معروف» لطلبٍ أُكّد قبل
+             * أن يُحفظ المؤكِّد. والتحصيلُ: منشئُ رابطه، لا مؤكِّدُ طلب.
+             */
             key: 'employee',
             header: 'الموظف',
-            cell: (o) => (o.channel === 'website' ? <span className="text-[#9ca3af]">—</span> : o.employee || '—'),
+            cell: (o) =>
+                isLink(o) ? (
+                    o.creator ? (
+                        <span className="flex flex-col" data-testid="link-creator">
+                            <span className="text-[11px] text-[#9ca3af]">{t('أنشأ الرابط')}</span>
+                            <span>{o.creator}</span>
+                        </span>
+                    ) : (
+                        <span className="text-[#9ca3af]">—</span>
+                    )
+                ) : o.channel === 'website' ? (
+                    o.confirmation ? <Confirmed c={o.confirmation} /> : <span className="text-[#9ca3af]">—</span>
+                ) : (
+                    <span className="flex flex-col">
+                        <span>{o.employee || '—'}</span>
+                        {o.confirmation && <Confirmed c={o.confirmation} />}
+                    </span>
+                ),
         },
-        { key: 'branch', header: 'الفرع', cell: (o) => o.branch || '—' },
         {
+            key: 'branch',
+            header: 'الفرع',
+            cell: (o) =>
+                isLink(o) && o.branches && o.branches.length > 0 ? (
+                    <span className="flex flex-col" data-testid="link-branches" title={o.branches.join('، ')}>
+                        <span>{o.branch}</span>
+                        <span className="text-[11px] text-[#9ca3af]">{o.branches.join('، ')}</span>
+                    </span>
+                ) : (
+                    o.branch || '—'
+                ),
+        },
+        {
+            /*
+             * «منتجان — 5 قطع» — بنودُ المنتجات المختلفة وقطعُها، والإضافاتُ
+             * المبيعةُ سطرًا في سطرها (`SaleCells::products`). والتحصيلُ: بنودُ
+             * فاتورته — لا بنودُ طلباتها فوقها — أو «لا توجد منتجات مرتبطة».
+             */
             key: 'items_count',
             header: 'المنتجات',
-            align: 'end',
-            cell: (o) => (
-                <span className="tabular-nums">
-                    {number(o.items_count)} {t('منتج')}
-                </span>
-            ),
+            cell: (o) =>
+                isLink(o) ? (
+                    o.products ? (
+                        <Bought p={o.products} />
+                    ) : (
+                        <span className="text-[12px] text-[#9ca3af]" data-testid="no-products">
+                            {t('لا توجد منتجات مرتبطة')}
+                        </span>
+                    )
+                ) : o.products ? (
+                    <Bought p={o.products} />
+                ) : (
+                    <span className="tabular-nums">
+                        {number(o.items_count)} {t('منتج')}
+                    </span>
+                ),
         },
         {
             key: 'total',
             header: 'الإجمالي',
             align: 'end',
-            cell: (o) => <span className="tabular-nums font-medium">{money(o.total, currency)}</span>,
+            cell: (o) =>
+                isLink(o) ? (
+                    // محصّلٌ لا إجماليُّ بيع — لا يُجمع مع الطلبات
+                    <span className="flex flex-col items-end" data-testid="collection-amount">
+                        <span className="tabular-nums font-medium text-[#6d28d9]">{money(o.amount, currency)}</span>
+                        <span className="text-[11px] text-[#9ca3af]">{t('محصّل')}</span>
+                    </span>
+                ) : (
+                    <span className="tabular-nums font-medium">{money(o.total, currency)}</span>
+                ),
         },
         {
             key: 'payment',
             header: 'الدفع',
             // "بطاقة" تُعرض "فيزا" كما في القالب الأصلي
-            cell: (o) => <Badge status={o.payment}>{t(o.payment === 'بطاقة' ? 'فيزا' : o.payment)}</Badge>,
+            cell: (o) =>
+                isLink(o) ? (
+                    o.review ? (
+                        <Badge variant="warning">{t('مدفوع — يحتاج مراجعة')}</Badge>
+                    ) : (
+                        <Badge variant="neutral">Paymob</Badge>
+                    )
+                ) : (
+                    <Badge status={o.payment}>{t(o.payment === 'بطاقة' ? 'فيزا' : o.payment)}</Badge>
+                ),
         },
         { key: 'date', header: 'التاريخ', cell: (o) => <span className="text-[#6b7280]">{o.date}</span> },
         {
@@ -136,27 +286,37 @@ export default function OrdersIndex() {
              * والوسمُ من الخادم لا من مقارنةِ نصٍّ في المتصفّح: `Order::isLate`
              * هي قاعدةُ المُرشِّح نفسُها، فلا يفترق ما يُرشَّح عمّا يُوسَم.
              */
+            /*
+             * و«التسليم / الاستلام» — نوعُ التنفيذ دائمًا، ثمّ موعدُه بطرفي فترته
+             * أو «لم يُحدد موعد». و«متأخّر» وسمٌ بجانب النوع لا بدلَه.
+             */
             key: 'scheduled',
-            header: 'موعد التسليم',
-            cell: (o) =>
-                o.scheduled && o.scheduled !== '—' ? (
-                    <span className="flex flex-col">
-                        <span className={o.late ? 'font-medium text-[#b91c1c]' : 'text-[#4b4b4b]'}>
-                            {o.scheduled}
-                        </span>
-                        <span className="text-[11px] text-[#9ca3af]">
-                            {o.late ? t('متأخّر') : o.fulfillment ? t(o.fulfillment) : ''}
-                        </span>
-                    </span>
-                ) : (
-                    <span className="text-[#9ca3af]">—</span>
-                ),
+            header: 'التسليم / الاستلام',
+            cell: (o) => <Handover h={o.handover ?? null} late={!isLink(o) && !!o.late} />,
         },
         {
             key: 'actions',
             header: 'إجراءات',
             align: 'end',
-            cell: (o) => (
+            cell: (o) =>
+                isLink(o) ? (
+                    <div className="flex items-center justify-end gap-1">
+                        {/* «عرض» يفتح الفاتورةَ الأصليّة نفسَها — لا سندَ القبض */}
+                        <Button variant="ghost" size="sm" asChild>
+                            <SmartLink {...collectionHref(o)} data-testid="collection-view">
+                                <Eye />
+                                {t('عرض')}
+                            </SmartLink>
+                        </Button>
+                        {mayOpenReceipts && (
+                            <Button variant="ghost" size="sm" asChild>
+                                <SmartLink routeName="admin.customerPayments.show" href={route('admin.customerPayments.show', o.payment.id)}>
+                                    {t('سند القبض')}
+                                </SmartLink>
+                            </Button>
+                        )}
+                    </div>
+                ) : (
                 <div className="flex items-center justify-end gap-1">
                     <Button variant="ghost" size="sm" asChild>
                         <SmartLink routeName="admin.orders.show" href={route('admin.orders.show', o.id)}>
@@ -178,11 +338,11 @@ export default function OrdersIndex() {
                         </Button>
                     )}
                 </div>
-            ),
+                ),
         },
     ];
 
-    const tableFilters: Filter<Order>[] = [
+    const tableFilters: Filter<SaleRow>[] = [
         {
             /*
              * والقناةُ أوّلُ مُرشِّحٍ لا آخرُه: «كم باع الموقع؟» سؤالٌ يُسأل
@@ -237,8 +397,125 @@ export default function OrdersIndex() {
             : ([
                   { label: 'من', type: 'date', param: 'from' },
                   { label: 'إلى', type: 'date', param: 'to' },
-              ] as Filter<Order>[])),
+              ] as Filter<SaleRow>[])),
     ];
+
+    /*
+     * ═══ «رابط دفع» — تحصيلٌ لا طلب ═══
+     *
+     * مالٌ قبضته Paymob عن فاتورةٍ (بيعُها محسوبٌ فيها) أو رصيدًا للعميل. فلا
+     * عمودَ منتجاتٍ ولا موظّفَ ولا موعدَ تسليم، ولا «حذف»: إلغاءُ التحصيل
+     * بابُه سندُ القبض في «المالية». ومُرشِّحاتُ الطلب (الحالة والوسيلة والموعد)
+     * تُرفع هنا — الخادمُ لا يسألها عن تحصيل.
+     */
+    const collectionColumns: Column<Collection>[] = [
+        {
+            key: 'id',
+            header: 'رقم السند',
+            cell: (c) => (
+                <span className="flex flex-col">
+                    <span className="font-medium text-[#111]">{c.id}</span>
+                    <span className="text-[11px] text-[#9ca3af]" dir="ltr">
+                        Paymob · {c.reference}
+                    </span>
+                </span>
+            ),
+        },
+        { key: 'customer', header: 'العميل', cell: (c) => c.customer || '—' },
+        { key: 'employee', header: 'أنشأ الرابط', cell: (c) => c.creator || <span className="text-[#9ca3af]">—</span> },
+        {
+            key: 'branch',
+            header: 'الفرع',
+            cell: (c) => (c.branches && c.branches.length > 0 ? `${c.branch}: ${c.branches.join('، ')}` : c.branch || '—'),
+        },
+        {
+            key: 'items_count',
+            header: 'المنتجات',
+            cell: (c) =>
+                c.products ? <Bought p={c.products} /> : <span className="text-[12px] text-[#9ca3af]">{t('لا توجد منتجات مرتبطة')}</span>,
+        },
+        { key: 'scheduled', header: 'التسليم / الاستلام', cell: (c) => <Handover h={c.handover ?? null} late={false} /> },
+        {
+            key: 'channel',
+            header: 'المصدر',
+            cell: () => (
+                <Badge variant="primary">
+                    <Link2 className="size-3" />
+                    {t('رابط دفع')}
+                </Badge>
+            ),
+        },
+        {
+            key: 'type',
+            header: 'النوع',
+            cell: (c) => (
+                <span className="flex flex-col" data-testid="collection-type">
+                    <span>{t(c.type)}</span>
+                    {c.invoice && (
+                        <SmartLink
+                            routeName="admin.customerInvoices.show"
+                            href={route('admin.customerInvoices.show', c.invoice.id)}
+                            className="text-[12px] text-[#6d28d9] hover:underline"
+                        >
+                            {c.invoice.number}
+                        </SmartLink>
+                    )}
+                    {c.orders.length > 0 && (
+                        <span className="text-[11px] text-[#9ca3af]">
+                            {t('عن الطلب :n', { n: c.orders.join('، ') })}
+                        </span>
+                    )}
+                </span>
+            ),
+        },
+        {
+            key: 'total',
+            header: 'المبلغ',
+            align: 'end',
+            cell: (c) => <span className="tabular-nums font-medium">{money(c.amount, currency)}</span>,
+        },
+        { key: 'payment', header: 'الدفع', cell: () => <Badge variant="neutral">Paymob</Badge> },
+        { key: 'date', header: 'تاريخ الدفع', cell: (c) => <span className="text-[#6b7280]">{c.date}</span> },
+        {
+            key: 'status',
+            header: 'الحالة',
+            cell: (c) =>
+                c.review ? <Badge variant="warning">{t('مدفوع — يحتاج مراجعة')}</Badge> : <Badge status="مدفوع">{t('مدفوع')}</Badge>,
+        },
+        {
+            key: 'actions',
+            header: 'إجراءات',
+            align: 'end',
+            cell: (c) => (
+                <div className="flex items-center justify-end gap-1">
+                    {/* «عرض» يفتح الفاتورةَ الأصليّة نفسَها — أو تحصيلَه حين لا فاتورة */}
+                    <Button variant="ghost" size="sm" asChild>
+                        <SmartLink {...collectionHref(c)} data-testid="collection-view">
+                            <Eye />
+                            {t('عرض')}
+                        </SmartLink>
+                    </Button>
+                    {mayOpenReceipts && (
+                        <Button variant="ghost" size="sm" asChild>
+                            <SmartLink routeName="admin.customerPayments.show" href={route('admin.customerPayments.show', c.payment.id)}>
+                                {t('سند القبض')}
+                            </SmartLink>
+                        </Button>
+                    )}
+                </div>
+            ),
+        },
+    ];
+    const collectionFilters: Filter<Collection>[] = tableFilters
+        .filter((f) => f.param === 'channel' || f.type === 'date')
+        .map(({ label, type, options, param }) => ({ label, type, options, param }));
+
+    // الرابطُ من سطر «كل المصادر» إلى مُرشِّحه — بالبحث والفترة نفسَيهما
+    const linkParams = Object.fromEntries(
+        Object.entries(filters).filter(
+            ([k, v]) => v !== null && v !== '' && !['channel', 'status', 'payment', 'when', 'sort', 'dir', 'page'].includes(k),
+        ),
+    );
 
     return (
         <AdminLayout title="المبيعات">
@@ -252,12 +529,14 @@ export default function OrdersIndex() {
                             pdf={route('admin.orders.exportPdf')}
                             csv={route('admin.export.orders')}
                         />
-                        <Button asChild>
-                            <SmartLink routeName="pos.index" href={route('pos.index')}>
-                                <Plus />
-                                {t('إنشاء طلب')}
-                            </SmartLink>
-                        </Button>
+                        {hasPos && (
+                            <Button asChild>
+                                <SmartLink routeName="pos.index" href={route('pos.index')} data-testid="orders-new-pos">
+                                    <Plus />
+                                    {t('إنشاء طلب')}
+                                </SmartLink>
+                            </Button>
+                        )}
                     </>
                 }
             />
@@ -265,11 +544,43 @@ export default function OrdersIndex() {
             {/* الفترةُ على تاريخ الطلب — و«موعد التسليم» مُرشِّحٌ آخر على عموده (`when`) */}
             {period && <PeriodControls period={period} params={filters} />}
 
+            {onLinks ? (
+                <Card className="overflow-hidden">
+                    <DataTable
+                        rows={collections ?? []}
+                        columns={collectionColumns}
+                        rowKey={(c) => c.key}
+                        searchPlaceholder="ابحث برقم السند أو العميل أو الفاتورة أو مرجع Paymob…"
+                        searchable={() => ''}
+                        filters={collectionFilters}
+                        empty="لا توجد تحصيلات ناجحة عبر روابط الدفع"
+                        server={{ pagination, params: filters, sorts }}
+                    />
+                    {/*
+                        المحصَّلُ لا «الإجمالي»: هذه أموالٌ قُبضت عن مبيعاتٍ محسوبةٍ
+                        في فواتيرها، أو رصيدٌ للعميل — ولا يُضاف شيءٌ منها إلى المبيعات.
+                    */}
+                    <div
+                        className="border-t border-[var(--ui-border,#e8e8e8)] px-4 py-3 text-sm text-[#6b7280]"
+                        data-testid="collection-totals"
+                    >
+                        {t('تحصيلات عبر روابط الدفع')}: {number(collectionTotals?.count ?? 0)} — {t('المحصّل')}:{' '}
+                        <span className="font-semibold text-[#111]">{money(collectionTotals?.amount ?? 0, currency)}</span>
+                        <span className="mt-1 block">
+                            {t('منه على فواتير')}: {money(collectionTotals?.on_invoices.amount ?? 0, currency)} —{' '}
+                            {t('منه دون فاتورة')}: {money(collectionTotals?.standalone.amount ?? 0, currency)}
+                        </span>
+                        <span className="mt-1 block text-[#9ca3af]">
+                            {t('تحصيلٌ لا بيعٌ جديد: البيعُ محسوبٌ في فاتورته، ولا يُضاف هذا إلى إجمالي المبيعات.')}
+                        </span>
+                    </div>
+                </Card>
+            ) : (
             <Card className="overflow-hidden">
                 <DataTable
                     rows={orders}
                     columns={columns}
-                    rowKey={(o) => o.id}
+                    rowKey={(o) => (isLink(o) ? o.key : o.id)}
                     searchPlaceholder="ابحث برقم الطلب أو العميل أو الموظف…"
                     searchable={() => ''}
                     filters={tableFilters}
@@ -281,8 +592,10 @@ export default function OrdersIndex() {
                     والملغى يُذكر صراحةً كي لا يُقرأ الفرقُ خطأً في الجمع.
                 */}
                 <div className="border-t border-[var(--ui-border,#e8e8e8)] px-4 py-3 text-sm text-[#6b7280]">
-                    {t('الفواتير')}: {number(totalCount)} — {t('الإجمالي')}:{' '}
-                    <span className="font-semibold text-[#111]">{money(totalAmount, currency)}</span>
+                    {t('الفواتير')}: {number(totalCount)} — {withLinks ? t('إجمالي المبيعات') : t('الإجمالي')}:{' '}
+                    <span className="font-semibold text-[#111]" data-testid="sales-total">
+                        {money(totalAmount, currency)}
+                    </span>
                     {cancelledCount > 0 && (
                         <span className="text-[#9ca3af]">
                             {' '}
@@ -301,9 +614,96 @@ export default function OrdersIndex() {
                             <span className="font-semibold">{money(websiteAmount, currency)}</span>
                         </span>
                     )}
+                    {/*
+                        وتحصيلاتُ روابط الدفع خارج الإجمالي — تُذكر ولا تُجمع:
+                        مالٌ قُبض عن بيعٍ محسوبٍ في فاتورته. ويُفتح بمُرشِّحه.
+                    */}
+                    {linkCollections && (
+                        <span className="mt-1 block" data-testid="link-collections">
+                            {withLinks
+                                ? t('مجموع التحصيلات عبر روابط الدفع (صفوفها في الجدول، وليست من إجمالي المبيعات)')
+                                : t('وتحصيلات عبر روابط الدفع (ليست ضمن الإجمالي)')}
+                            : {number(linkCollections.count)} —{' '}
+                            <span className="font-semibold">{money(linkCollections.amount, currency)}</span>{' '}
+                            <SmartLink
+                                routeName="admin.orders.index"
+                                href={route('admin.orders.index', { ...linkParams, channel: PAYMENT_LINK })}
+                                className="text-[#6d28d9] hover:underline"
+                            >
+                                {t('عرضها')}
+                            </SmartLink>
+                        </span>
+                    )}
                 </div>
             </Card>
+            )}
             {confirmDialog}
+            {removeAsk && (
+                <CancelWithPieces
+                    open
+                    pieces={removeAsk.question.pieces}
+                    lines={removeAsk.question.lines}
+                    unsettled={removeAsk.question.unsettled}
+                    maybeLeft={removeAsk.question.maybe_left}
+                    onClose={() => setRemoveAsk(null)}
+                    onConfirm={(pieces, lines) => {
+                        const id = removeAsk.id;
+                        setRemoveAsk(null);
+                        router.delete(route('admin.orders.destroy', id), { data: { pieces, lines }, preserveScroll: true });
+                    }}
+                />
+            )}
         </AdminLayout>
+    );
+}
+
+/** من أكّد الطلب — والجملةُ من الخادم (`SaleCells::confirmation`) */
+function Confirmed({ c }: { c: SaleConfirmation }) {
+    const tone =
+        c.state === 'pending' ? 'text-[#b45309]' : c.state === 'confirmed' && c.by ? 'text-[#166534]' : 'text-[#6b7280]';
+
+    return (
+        <span className={`block max-w-[8rem] text-[12px] ${tone}`} data-testid="order-confirmation" data-state={c.state}>
+            {c.label}
+        </span>
+    );
+}
+
+/** «منتجان — 5 قطع» وتحتها الإضافات — من الخادم (`SaleCells::products`) */
+function Bought({ p }: { p: SaleProducts }) {
+    return (
+        // يلتفّ على سطرين ولا يمدّ الجدول: عمودٌ عريضٌ يُخرج «عرض» من الشاشة على 1366
+        <span className="flex max-w-[6.5rem] flex-col" data-testid="order-products">
+            <span className="tabular-nums">{p.label}</span>
+            {p.addons_label && <span className="text-[11px] text-[#9ca3af]">{p.addons_label}</span>}
+        </span>
+    );
+}
+
+/** نوعُ التنفيذ دائمًا، و«متأخّر» بجانبه، ثمّ الموعدُ أو «لم يُحدد موعد» (`SaleCells::handover`) */
+function Handover({ h, late }: { h: SaleHandover | null; late: boolean }) {
+    const t = useTranslate();
+
+    if (!h) {
+        return <span className="text-[#9ca3af]">—</span>;
+    }
+
+    return (
+        <span className="flex flex-col" data-testid="handover" data-kind={h.kind ?? ''}>
+            {(h.type || late) && (
+                <span className="flex flex-wrap items-center gap-1">
+                    {h.type && <span className="font-medium text-[#111]">{h.type}</span>}
+                    {late && <Badge variant="danger">{t('متأخّر')}</Badge>}
+                </span>
+            )}
+            <span className={late ? 'text-[11.5px] font-medium text-[#b91c1c]' : 'text-[11.5px] text-[#4b4b4b]'} dir="auto">
+                {h.when ?? (h.type ? t('لم يُحدد موعد') : h.label)}
+            </span>
+            {h.details && h.details.length > 0 && (
+                <span className="text-[11px] text-[#9ca3af]" data-testid="handover-details">
+                    {h.details.join(' · ')}
+                </span>
+            )}
+        </span>
     );
 }

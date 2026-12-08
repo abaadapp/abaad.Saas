@@ -18,6 +18,8 @@ class Activity
         // اسمٍ لها تُعرض في شاشة النشاط بمفتاحها اللاتينيّ
         'shift' => 'clock', 'report' => 'file-text', 'backup' => 'database-backup', 'restore' => 'database',
         'return' => 'undo-2',
+        // طلبُ كتابةٍ جرى أثناء دخول الدعم باسم غيره — انظر `CheckTenantStatus::support`
+        'support' => 'shield-alert',
     ];
 
     private const COLORS = [
@@ -25,7 +27,7 @@ class Activity
         'login' => 'primary', 'logout' => 'gray', 'checkout' => 'success',
         'status' => 'warning', 'settings' => 'primary', 'hold' => 'warning',
         'shift' => 'info', 'report' => 'info', 'backup' => 'primary', 'restore' => 'warning',
-        'return' => 'danger',
+        'return' => 'danger', 'support' => 'warning',
     ];
 
     public static function log(string $action, string $description, array $opts = []): void
@@ -63,14 +65,25 @@ class Activity
 
         ActivityLog::create([
             'business_id' => $opts['business_id'] ?? $u?->business_id,
-            'user_id' => $u?->id,
-            'user_name' => $u?->name ?? 'زائر',
+            // ‏‏وما فعله النظامُ وحده من الجدول يُسمّى باسمه (`by`) — لا «زائر» لم يزر شيئًا ولا من كان داخلًا ساعتَها
+            'user_id' => isset($opts['by']) ? null : $u?->id,
+            'user_name' => $opts['by'] ?? $u?->name ?? 'زائر',
             'impersonator_id' => $impersonator?->id,
             'impersonator_name' => $impersonator?->name,
             'action' => $action,
             'subject_type' => $opts['subject_type'] ?? null,
             'subject_id' => $opts['subject_id'] ?? null,
-            'description' => $description,
+            /*
+             * والسطرُ عمودٌ بـ255 حرفًا — يُقصَّر ولا يُسقط الطلب.
+             *
+             * كثيرٌ من السطور يُبنى ممّا كتبه التاجر: «سجّل مصروف <النوع>»،
+             * والنوعُ يُقبل حتى 255 حرفًا. فعلى PostgreSQL يسقط الإدراجُ
+             * (`22001`) بعد أن وقع الفعلُ نفسُه — فيرى التاجرُ خطأً عن مصروفٍ
+             * حُفظ، ولا يبقى في السجلّ أنّه حُفظ. وSQLite لا تحدّ الطول، فلا
+             * يظهر إلّا هناك. ومن يحتاج ذيلَ سطره كاملًا يُقصّر صدرَه بنفسه
+             * (`BooksPeriod::fit`).
+             */
+            'description' => mb_substr($description, 0, 255),
             'icon' => $opts['icon'] ?? (self::ICONS[$action] ?? 'activity'),
             'color' => $opts['color'] ?? (self::COLORS[$action] ?? 'primary'),
             'ip' => request()->ip(),

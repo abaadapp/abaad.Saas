@@ -5,21 +5,32 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PdfController;
 use App\Models\ActivityLog;
+use App\Models\CustomerInvoice;
+use App\Models\CustomerInvoicePreparation;
+use App\Models\PrintJob;
 use App\Models\Order;
 use App\Support\Activity;
+use App\Support\BoutiqueReturns;
 use App\Support\CustomArrangement;
+use App\Support\CollectOnDelivery;
+use App\Support\CustomerInvoicePreparations;
 use App\Support\DeliveryPaper;
 use App\Support\Demo;
+use App\Support\OrderPaymentState;
 use App\Support\FlowerOrder;
 use App\Support\OrderStatus;
 use App\Support\OrderTransition;
 use App\Support\Permissions;
 use App\Support\PrepChecklist;
+use App\Support\PrepSheet;
+use App\Support\PreparationScope;
+use App\Support\PrintJobs;
 use App\Support\Store\GiftCardProduct;
 use App\Support\Store\GiftOrders;
 use App\Support\WebsiteConfirmPrint;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 /**
@@ -42,6 +53,14 @@ class PreparationController extends Controller
 {
     /** أقصى ما يُرسم على اللوحة دفعةً واحدة — وما زاد يُقال عددُه لا يُبتلع */
     private const BOARD_LIMIT = 200;
+
+    /**
+     * وسقفُ «عرض المزيد» — ما يحمله متصفّحٌ على جهاز طاولة ويستطلعه كلّ عشرين ثانية.
+     *
+     * وليس سقفَ ما يُبلغ: ما بعده نوافذُ بطوله (`from`)، «التالي» و«السابق» —
+     * فلا طلبَ ينتظر لا يصل إليه من يجهّز مهما كثرت.
+     */
+    public const BOARD_MAX = 1000;
 
     /**
      * أعمدةُ اللوحة — تجميعُ حالاتٍ قائمة، لا حالاتٌ جديدة.
@@ -95,32 +114,33 @@ class PreparationController extends Controller
             : null;
 
         /*
+         * ونطاقُ اللوحة صلاحيّةٌ لا جلسة — انظر `PreparationScope`.
+         *
+         * كلُّ ما يُجهَّز في فروعه، أيًّا كان من أنشأه أو قبض ثمنَه. والفرعُ
+         * المختار مُرشِّحٌ في العنوان كأخويه (`?branch=`): يُكتب فوق اللوحة
+         * ويُلغى منها، ولا يبقى في جلسةٍ تُخفي طلبًا بعد شهر.
+         */
+        $own = $this->scope();
+        $scope = $own->filtered($request->query('branch'));
+
+        // و«عرض المزيد» في العنوان كذلك: الاستطلاعُ يسأل عنه بما فيه فلا ترتدّ اللوحةُ إلى سقفها
+        $limit = max(self::BOARD_LIMIT, min(self::BOARD_MAX, (int) $request->query('show')));
+
+        /*
          * الاستعلام لا يحمل تاريخًا لا يلزم.
          *
          * `awaitingPreparation` يستبعد المغلق والمعلَّق وبيعةَ المنضدة، فلا
          * تُحمَّل ستّمئة فاتورةٍ أُغلقت منذ شهور. والفهرس المركّب
          * [business_id, scheduled_for] يخدم الترشيح والترتيب معًا.
-         *
-         * و`with('items')` لا حلقةٌ على الطلبات: بدونها استعلامٌ لكل طلب —
-         * عشرون طلبًا على اللوحة تعني واحدًا وعشرين استعلامًا.
          */
-        $q = $this->base()
-            ->when($type, fn ($w) => $w->where('fulfillment_type', $type))
-            ->with([
-                // `variant_name` في الانتقاء وإلّا عاد الاسم بلا مقاسه:
-                // عمودٌ لم يُنتقَ يُقرأ فارغًا لا مفقودًا، فيصمت العطب
-                'items:id,order_id,name,variant_name,quantity,note,product_id,custom_details,price,total',
-                // موادُّ الطلب المخصَّص — تُحمَّل مع البنود لا باستعلامٍ لكلّ بطاقة
-                'items.components',
-                // الصورة من المنتج — لا سعرَه اليوم ولا تكلفتَه: سعرُ البيع على البند
-                // والعلامةُ والمتجرُ معها: بندُ الكرت يُعرف بها بلا سؤالٍ لكلّ بند (`GiftCardProduct::cardLine`)
-                'items.product:id,business_id,image,is_gift_card,tracks_stock',
-                'items.addons',
-                // وهاتفُ صاحب الطلب — من سجلّ العميل، فالطلبُ لا يحمله
-                'customer:id,phone',
-            ]);
-
+        $q = $this->base($scope)->when($type, fn ($w) => $w->where('fulfillment_type', $type));
         $this->applyWindow($q, $filter);
+
+        $tasks = null;
+        if ($this->invoicesOn()) {
+            $tasks = $this->invoiceBase($scope)->when($type, fn ($w) => $w->where('fulfillment_type', $type));
+            $this->applyWindow($tasks, $filter);
+        }
 
         /*
          * السقف يبقى، والصمتُ عنه لا يبقى.
@@ -135,21 +155,36 @@ class PreparationController extends Controller
          * شاشة.
          *
          * فيُقال العدد صراحةً ويُدلّ على المرشّح الذي يُظهر الباقي — والعدّ
-         * على الاستعلام نفسه بنافذته ومرشّحه، لا على «الكلّ» فوقه.
+         * على الاستعلام نفسه بنافذته ومرشّحه، لا على «الكلّ» فوقه. ويُبلغ
+         * كلُّه: «عرض المزيد» يرفع السقفَ في العنوان (`show`) حتّى `BOARD_MAX`،
+         * وما بعده نوافذُ بطوله (`from`).
          */
-        $total = (clone $q)->count();
+        $total = (clone $q)->count() + ($tasks ? (clone $tasks)->count() : 0);
+
+        // ونافذةٌ خلت — سُلّم ما فيها — تردّ إلى آخر نافذةٍ فيها شيء، لا إلى لوحةٍ فارغة
+        $from = max(0, (int) $request->query('from'));
+        $from = min(intdiv($from, $limit), intdiv(max(0, $total - 1), $limit)) * $limit;
+
+        [$orderIds, $taskIds, $place] = $this->boardPage($q, $tasks, $from, $limit);
+
         /*
-         * والترتيبُ بالموعد، ومن لا موعدَ له بساعة وصوله.
-         *
-         * `orderBy('scheduled_for')` وحدَها تُرتّب الفراغَ بما يقوله المحرّك:
-         * PostgreSQL تضعه آخرًا وSQLite أوّلًا. فطلبُ الموقع بلا موعد يقف على
-         * الإنتاج في ذيلٍ يقصّه `BOARD_LIMIT` — يظهر في العدّاد ولا يُرى.
-         *
-         * و`coalesce` لا تبدّل ترتيبَ ما هو على اللوحة اليوم: كلُّ بطاقةٍ
-         * عليها لها موعد، فتقرأ موعدَها نفسَه.
+         * و`with('items')` لا حلقةٌ على الطلبات: بدونها استعلامٌ لكل طلب —
+         * عشرون طلبًا على اللوحة تعني واحدًا وعشرين استعلامًا.
          */
-        $orders = $q->orderByRaw('coalesce(scheduled_for, ordered_at)')
-            ->limit(self::BOARD_LIMIT)->get();
+        $orders = Order::where('business_id', $this->bid())->whereKey($orderIds)
+            ->with([
+                // `variant_name` في الانتقاء وإلّا عاد الاسم بلا مقاسه:
+                // عمودٌ لم يُنتقَ يُقرأ فارغًا لا مفقودًا، فيصمت العطب
+                'items:id,order_id,name,variant_name,quantity,note,product_id,custom_details,price,total',
+                // موادُّ الطلب المخصَّص — تُحمَّل مع البنود لا باستعلامٍ لكلّ بطاقة
+                'items.components',
+                // الصورة من المنتج — لا سعرَه اليوم ولا تكلفتَه: سعرُ البيع على البند
+                // والعلامةُ والمتجرُ معها: بندُ الكرت يُعرف بها بلا سؤالٍ لكلّ بند (`GiftCardProduct::cardLine`)
+                'items.product:id,business_id,image,is_gift_card,tracks_stock',
+                'items.addons',
+                // وهاتفُ صاحب الطلب — من سجلّ العميل، فالطلبُ لا يحمله
+                'customer:id,phone',
+            ])->get();
 
         /*
          * والعلاماتُ تُقرأ دفعةً واحدة.
@@ -160,13 +195,53 @@ class PreparationController extends Controller
          */
         $checks = PrepChecklist::forOrders($orders->pluck('id')->all());
         $mayCancel = (bool) auth()->user()?->may(Permissions::PREPARATION_CANCEL);
+        // ومفتاحُ سند الشريط يُقرأ مرّةً للوحة كلّها — لا مرّةً لكلّ بطاقة
+        $thermal = DeliveryPaper::thermalOn($this->bid());
+        // وحالُ السداد من تحصيلاتها دفعةً واحدة — لا «غير مدفوع» عن طلبٍ قُبضت فاتورتُه (`OrderPaymentState`)
+        $paid = OrderPaymentState::forOrders($this->bid(), $orders->pluck('id')->all());
+
+        /*
+         * ═══ وفواتيرُ العملاء المسدَّدة بين الطلبات — بموعدها ═══
+         *
+         * بطاقةٌ لكلّ مهمّة، بمفتاحٍ مصنَّف (`customer-invoice:{id}`) لا برقم:
+         * فلا تتصادم بطلبٍ. وتُرتَّب مع الطلبات بموعدها كأنّها منها، والسقفُ
+         * سقفُ اللوحة كلّها (`boardPage`). ولمتجرٍ لم يُفتح له: الطلباتُ وحدها.
+         */
+        $cards = [];
+        foreach ($orders as $o) {
+            $cards[$place['o'.$o->id]] = $this->card($o, $checks[$o->id] ?? [], $mayCancel, $thermal, $paid[$o->id] ?? null);
+        }
+        foreach ($taskIds === [] ? [] : $this->invoiceCards($taskIds) as $id => $card) {
+            $cards[$place['t'.$id]] = $card;
+        }
+        ksort($cards);
+        $cards = array_values($cards);
+
+        // وما لا فرعَ له لا يراه من قُيِّد بفروع — فيُقال عددُه لمن يراه (`PreparationScope`)
+        $mine = $own->branches();
+        $unassigned = $scope->allowed === null && $scope->chosen === null && count($mine) > 1
+            ? array_sum($this->summed($scope, fn ($base) => ['n' => $base->whereNull('branch_id')->count()]))
+            : 0;
 
         return Inertia::render('Admin/Preparation/Index', [
-            'orders' => $orders->map(fn ($o) => $this->card($o, $checks[$o->id] ?? [], $mayCancel))->values()->all(),
-            'filters' => ['when' => $filter, 'type' => $type],
-            'counts' => $this->counts($type),
-            'typeCounts' => $this->typeCounts($filter),
-            'columnCounts' => $this->columnCounts($filter, $type),
+            'orders' => $cards,
+            // ووسائلُ «قبض عند التسليم» مرّةً للوحة — لا لكلّ بطاقة، ولا إن لم تُعرض بطاقةٌ بها
+            'collectOptions' => collect($cards)->contains(fn ($c) => ! empty($c['collect_on_delivery'])) ? CollectOnDelivery::options($this->bid()) : null,
+            'filters' => [
+                'when' => $filter,
+                'type' => $type,
+                'branch' => $scope->chosen,
+                'show' => $limit > self::BOARD_LIMIT ? $limit : null,
+                'from' => $from > 0 ? $from : null,
+            ],
+            // والمُرشِّحُ لمن له أكثرُ من فرع — فرعٌ واحدٌ لا يُرشَّح به شيء
+            'branches' => count($mine) > 1 ? $mine : [],
+            // ومن قُيِّد بفروعٍ يُقال له ما تعرضه لوحتُه — لا لوحةٌ ناقصةٌ بلا سبب
+            'limited' => $own->limits($mine),
+            'unassigned' => $unassigned,
+            'counts' => $this->counts($scope, $type),
+            'typeCounts' => $this->typeCounts($scope, $filter),
+            'columnCounts' => $this->columnCounts($scope, $filter, $type),
             /*
              * وخريطةُ الأعمدة تصل من الخادم لا تُكتب في الشاشة.
              *
@@ -175,8 +250,16 @@ class PreparationController extends Controller
              * فيُرسم عمودٌ عدّادُه صفرٌ أبدًا.
              */
             'columns' => self::COLUMNS,
-            'truncated' => $total > self::BOARD_LIMIT
-                ? ['shown' => $orders->count(), 'total' => $total]
+            'truncated' => $total > count($cards)
+                ? [
+                    'shown' => count($cards),
+                    'total' => $total,
+                    'from' => $from,
+                    // «عرض المزيد» حتّى السقف، ثمّ نوافذُ بطوله — حتّى آخر بطاقة
+                    'more' => $from === 0 && $limit < self::BOARD_MAX ? min(self::BOARD_MAX, $limit + self::BOARD_LIMIT) : null,
+                    'next' => ($from > 0 || $limit >= self::BOARD_MAX) && $from + $limit < $total ? $from + $limit : null,
+                    'prev' => $from > 0 ? max(0, $from - $limit) : null,
+                ]
                 : null,
             /*
              * وختمُ القراءة — به تقيس الشاشةُ عمرَ ما تعرض.
@@ -185,7 +268,25 @@ class PreparationController extends Controller
              * لوحةٍ توقّف استطلاعُها منذ عشر دقائق وهو لا يعلم.
              */
             'fetchedAt' => now()->toIso8601String(),
+            /*
+             * «تعديل تفاصيل التسليم» لمهمّة الفاتورة — لمن يملك الفعلَ باسمه.
+             * والفروعُ فروعُه وحدها: لا يُعرض فرعٌ يردّه الخادمُ عنه.
+             */
+            'invoiceDetails' => $this->invoicesOn() && $this->mayEditDetails()
+                ? ['options' => CustomerInvoicePreparations::options($this->bid(), auth()->user())]
+                : null,
         ]);
+    }
+
+    /**
+     * أيعدّل هذا المستخدمُ بيانات التسليم؟
+     *
+     * يُسأل في كلّ طلبٍ ولا يُحفظ على المتحكّم: المتحكّمُ نفسُه قد يخدم طلبين
+     * لمستخدمين — فيصل جوابُ الأوّل إلى الثاني.
+     */
+    private function mayEditDetails(): bool
+    {
+        return (bool) auth()->user()?->may(Permissions::CUSTOMER_INVOICE_PREPARATION_EDIT);
     }
 
     /**
@@ -201,9 +302,14 @@ class PreparationController extends Controller
      *
      * @return array<string, int>
      */
-    private function columnCounts(?string $when, ?string $type): array
+    private function columnCounts(PreparationScope $scope, ?string $when, ?string $type): array
     {
-        $q = $this->base()->when($type, fn ($w) => $w->where('fulfillment_type', $type));
+        return $this->summed($scope, fn ($base) => $this->columnCountsOf($base, $when, $type));
+    }
+
+    private function columnCountsOf($base, ?string $when, ?string $type): array
+    {
+        $q = $base->when($type, fn ($w) => $w->where('fulfillment_type', $type));
         $this->applyWindow($q, $when);
 
         $select = ['count(*) as all_count'];
@@ -230,12 +336,62 @@ class PreparationController extends Controller
         return $out;
     }
 
-    /** ما تنتظره اللوحة: متجرُ المستخدم، وفرعُه، وما لم يُغلق بعد */
-    private function base()
+    /** نطاقُ هذا المستخدم على اللوحة — متجرُه وفروعُه، بلا ترشيح (`PreparationScope`) */
+    private function scope(): PreparationScope
     {
-        return Order::where('business_id', $this->bid())
-            ->awaitingPreparation()
-            ->when(Demo::currentBranchId(), fn ($w) => $w->where('branch_id', Demo::currentBranchId()));
+        return PreparationScope::of(auth()->user(), $this->bid());
+    }
+
+    /**
+     * ما تنتظره اللوحة: متجرُ المستخدم، وفروعُه، وما لم يُغلق بعد.
+     *
+     * وبلا نطاقٍ مُمرَّرٍ فهو نطاقُه كلُّه: النقلُ والعلامةُ والورقةُ والسجلُّ
+     * تبلغ كلَّ ما يراه، والترشيحُ عرضٌ لا باب.
+     */
+    private function base(?PreparationScope $scope = null)
+    {
+        return ($scope ?? $this->scope())->orders()->awaitingPreparation();
+    }
+
+    /**
+     * مهامُّ فواتير العملاء — في متجره وفروعه، بالنطاق نفسِه.
+     *
+     * ظهرت بسدادٍ كاملٍ ولم تُغلق (`CustomerInvoicePreparations::board`). وأعمدتُها
+     * بأسماء أعمدة الطلب (`status` و`scheduled_for` و`fulfillment_type`): فالعدُّ
+     * والنوافذُ والتبويبات تُقرأ بالدوالّ نفسِها لا بنسخةٍ ثانية.
+     */
+    private function invoiceBase(?PreparationScope $scope = null)
+    {
+        return CustomerInvoicePreparations::board($this->bid(), $scope ?? $this->scope());
+    }
+
+    private ?bool $invoicesOn = null;
+
+    /** أفُتح التجهيزُ بعد السداد لهذا المتجر؟ — يُقرأ مرّةً للطلب */
+    private function invoicesOn(): bool
+    {
+        return $this->invoicesOn ??= CustomerInvoicePreparations::on($this->bid());
+    }
+
+    /**
+     * العدُّ للطلبات، ثمّ لمهامّ الفواتير إن فُتح لها — مجموعين.
+     *
+     * ولمتجرٍ لم يُفتح له: استعلامُ الطلبات وحده كما كان، لا استعلامَ زائد.
+     *
+     * @param  callable(mixed): array<string, int>  $count
+     * @return array<string, int>
+     */
+    private function summed(PreparationScope $scope, callable $count): array
+    {
+        $out = $count($this->base($scope));
+
+        if ($this->invoicesOn()) {
+            foreach ($count($this->invoiceBase($scope)) as $k => $v) {
+                $out[$k] = ($out[$k] ?? 0) + $v;
+            }
+        }
+
+        return $out;
     }
 
     /** نافذة الوقت المطلوبة — والمجهول يعني «الكلّ» لا يعني خطأً */
@@ -266,11 +422,16 @@ class PreparationController extends Controller
      *
      * @return array<string, int>
      */
-    private function counts(?string $type): array
+    private function counts(PreparationScope $scope, ?string $type): array
+    {
+        return $this->summed($scope, fn ($base) => $this->countsOf($base, $type));
+    }
+
+    private function countsOf($base, ?string $type): array
     {
         $when = fn (string $expr) => "sum(case when {$expr} then 1 else 0 end)";
 
-        $row = $this->base()
+        $row = $base
             ->when($type, fn ($w) => $w->where('fulfillment_type', $type))
             ->selectRaw(
                 'count(*) as all_count, '
@@ -301,9 +462,14 @@ class PreparationController extends Controller
      *
      * @return array<string, int>
      */
-    private function typeCounts(?string $when): array
+    private function typeCounts(PreparationScope $scope, ?string $when): array
     {
-        $q = $this->base();
+        return $this->summed($scope, fn ($base) => $this->typeCountsOf($base, $when));
+    }
+
+    private function typeCountsOf($base, ?string $when): array
+    {
+        $q = $base;
         $this->applyWindow($q, $when);
 
         // قيمتان ثابتتان، ومع ذلك تُربَط لا تُدمَج: راويةُ SQL لا تُفتح لعادة
@@ -334,13 +500,20 @@ class PreparationController extends Controller
      * وسعرُ كلّ بند (قرارُ المالك 2026-10-02). والتكلفةُ والربحُ لا يُرسلان:
      * ما يدفعه الزبون يُقال له، وما اشتراه المتجر به لا يُقال لأحد هنا.
      */
-    private function card(Order $o, array $checks = [], bool $mayCancel = false): array
+    private function card(Order $o, array $checks = [], bool $mayCancel = false, bool $thermal = false, ?array $paid = null): array
     {
+        $paid ??= OrderPaymentState::of($o);
+
         return [
+            // المفتاحُ مصنَّفًا — طلبٌ أم فاتورةُ عميل — فلا يتصادم رقمان على اللوحة
+            'key' => 'order:'.$o->number,
+            'kind' => 'order',
             'number' => $o->number,
             'status' => $o->status,
             // قناةُ الطلب — انظر `WebsiteConfirmPrint`: تُفتح نافذةُ الطباعة في ضغطة «مؤكّد»
             'channel' => $o->channel,
+            // وأيُّ سندِ تسليمٍ يُطبع منها — الجوابُ نفسُه الذي يسأله بابُ الشريط (`DeliveryPaper::paperFor`)
+            'delivery_paper' => DeliveryPaper::paperFor($o, $thermal),
             // اسم العميل — صاحبُ الطلب لا مستلِمُه. وكانا يُخلطان: بطاقةٌ
             // تعرض المستلِم وحدها لا تقول لمن تُسلَّم عند الاستلام من المحل
             'customer' => $o->customer_name,
@@ -349,6 +522,14 @@ class PreparationController extends Controller
             // ما يُحصَّل عند التسليم: الإجماليُّ وحالُ الدفع ووسيلتُه
             'total' => round((float) $o->total, 3),
             'payment_status' => $o->payment_status,
+            /*
+             * اسمُ حالِ السداد على الشارة من تحصيلاتها (`OrderPaymentState`). الحقلُ فوقه يُكتب
+             * يومَ البيع ولا يتغيّر: طلبُ الدفع عند الاستلام يبقى فيه «غير مدفوع» بعد أن
+             * قُبضت فاتورتُه كلُّها، فكانت البطاقةُ تُوحي للمندوب أن يحصّل مالًا دُفع.
+             */
+            'pay_state' => $paid,
+            // و«قبض عند التسليم» لطلبٍ آجلٍ بقي عليه شيء — والوسائلُ للوحة كلِّها (`collectOptions`)
+            'collect_on_delivery' => CollectOnDelivery::offer($o, $paid, auth()->user()),
             'payment_method' => $o->payment_method,
             'fulfillment' => $o->fulfillment_type,
             'scheduled_for' => optional($o->scheduled_for)->format('Y-m-d H:i'),
@@ -447,7 +628,8 @@ class PreparationController extends Controller
                 'image' => $i->product?->image,
                 'addons' => $i->addons->map(fn ($a) => [
                     'id' => $a->id,
-                    'name' => $a->name,
+                    // باسمها في لغة الشاشة من لقطة البيع — لا اسمُ الكتالوج اليوم ولا ترجمةٌ لم تُحفظ
+                    'name' => Demo::ln($a->name, $a->name_en),
                     'qty' => (int) $a->quantity,
                 ])->all(),
                 /*
@@ -531,7 +713,7 @@ class PreparationController extends Controller
      *
      * ═══ والحصرُ حصرُ اللوحة نفسِها ═══
      *
-     * `base()` لا `Order::where(...)`: متجرُه، وفرعُه المختار، وما لم يُغلق
+     * `base()` لا `Order::where(...)`: متجرُه، وفروعُه، وما لم يُغلق
      * بعدُ. فلا يطبع سندَ طلبٍ ليس على لوحته — ولا سندَ طلبٍ سُلّم وأُغلق.
      * و«خرج للتوصيل» ليست من `CLOSED`، فالورقةُ تبقى في متناوله بعد الضغطة.
      */
@@ -540,6 +722,14 @@ class PreparationController extends Controller
         $order = $this->base()->where('number', $number)->with('items')->firstOrFail();
 
         return DeliveryPaper::pdf($this->bid(), $order);
+    }
+
+    /** وسندُ التسليم على شريط طابعة الصندوق — بحصر اللوحة نفسِه (`base()`)، ولطلب الموقع وحده (`DeliveryPaper::stripPdf`) */
+    public function deliveryNoteThermal(string $number)
+    {
+        $order = $this->base()->where('number', $number)->with('items')->firstOrFail();
+
+        return DeliveryPaper::stripPdf($this->bid(), $order);
     }
 
     /**
@@ -559,7 +749,7 @@ class PreparationController extends Controller
      * و`DocumentRenderer` نفسُه، وعرضُ طابعة الصندوق (٥٨ أو ٨٠). لا نسخةَ
      * هنا تفترق عنها يوم يُضاف إلى الإيصال سطر.
      *
-     * والحصرُ حصرُ اللوحة (`base()`) قبلها: متجرُه، وفرعُه المختار، وما لم
+     * والحصرُ حصرُ اللوحة (`base()`) قبلها: متجرُه، وفروعُه، وما لم
      * يُغلق — كسند التسليم أعلاه.
      */
     public function receipt(string $number)
@@ -567,6 +757,26 @@ class PreparationController extends Controller
         $this->base()->where('number', $number)->firstOrFail();
 
         return app(PdfController::class)->orderThermal($number);
+    }
+
+    /**
+     * «ورقة تجهيز داخلية» لطلبٍ على اللوحة — بحصر اللوحة نفسِه (`base()`).
+     *
+     * تقرأ العلاماتِ ولا تكتبها، ولا تنقل حالًا، ولا تُكتب في طابور الصندوق.
+     * والحمولةُ بلا مال (`PrepSheet::forOrder`).
+     */
+    public function sheet(string $number)
+    {
+        $order = $this->base()->where('number', $number)
+            ->with(['items.addons', 'items.components', 'items.product', 'customer'])->firstOrFail();
+
+        return PrepSheet::pdf(
+            $this->bid(),
+            PrepSheet::forOrder($order, PrepChecklist::of($order)),
+            'prep-'.$order->number,
+            (int) $order->id,
+            'order',
+        );
     }
 
     /**
@@ -581,7 +791,7 @@ class PreparationController extends Controller
      *
      * ═══ وحارسان لا واحد ═══
      *
-     * الطلبُ من `base()`: متجرُه وفرعُه وما لم يُغلق. والمفتاحُ من الطلب نفسِه
+     * الطلبُ من `base()`: متجرُه وفروعُه وما لم يُغلق. والمفتاحُ من الطلب نفسِه
      * (`PrepChecklist::allows`) — فلا يُؤشَّر بندُ طلبٍ آخر برقمٍ يُبدَّل في
      * الطلب، ولا مفتاحٌ مخترَعٌ يُكتب في الجدول فيتراكم ما لا يُعرض.
      */
@@ -668,6 +878,18 @@ class PreparationController extends Controller
         FlowerOrder::DELIVERY => [OrderStatus::PICKED_UP],
     ];
 
+    /**
+     * ما يُسأل عنه ساعةَ إلغاء بطاقة — حالُ قطع البوتيك (`BoutiqueReturns::cancelQuestion`).
+     * يُطلب عند الضغط لا يُحمل في كلّ بطاقة، وبنطاق البطاقات نفسِه.
+     */
+    public function cancelQuestion(string $number)
+    {
+        abort_unless(auth()->user()?->may(Permissions::PREPARATION_CANCEL), 403);
+        $order = $this->scope()->orders()->toPrepare()->where('number', $number)->firstOrFail();
+
+        return response()->json(BoutiqueReturns::cancelQuestion($order, auth()->user()));
+    }
+
     /** أزرارُ الحال على اللوحة: الانتقالاتُ المسموحة، بلا ما لا يناسب النوع، وبلا الإلغاء لمن لا يملكه */
     private static function nextOnBoard(Order $o, bool $mayCancel): array
     {
@@ -700,13 +922,12 @@ class PreparationController extends Controller
     {
         $data = $request->validate([
             'status' => ['required', 'string', Rule::in(OrderStatus::ALL)],
+            // وحالُ قطع البوتيك عند الإلغاء — بقواعد شاشة الطلب نفسِها (`OrderTransition::boutiqueAnswerRules`)
+            ...OrderTransition::boutiqueAnswerRules(),
         ]);
 
-        $order = Order::where('business_id', $this->bid())
-            ->where('is_held', false)
-            ->when(Demo::currentBranchId(), fn ($w) => $w->where('branch_id', Demo::currentBranchId()))
-            ->where('number', $number)
-            ->firstOrFail();
+        // بنطاق البطاقات نفسِه، ومغلقُها معها: طلبٌ سُلّم قبل لحظةٍ يُردّ نقلُه برسالته لا بـ٤٠٤
+        $order = $this->scope()->orders()->toPrepare()->where('number', $number)->firstOrFail();
 
         /*
          * و«من» تُقرأ مقفلةً داخل النقل لا هنا.
@@ -730,7 +951,8 @@ class PreparationController extends Controller
                 ->withErrors(['status' => $refusal]);
         }
 
-        if ($error = OrderTransition::apply($order, $data['status'], $from)) {
+        [$pieces, $lines] = OrderTransition::boutiqueAnswers($data);
+        if ($error = OrderTransition::apply($order, $data['status'], $from, $pieces, $lines)) {
             /*
              * والرفض يُرى — واللوحة لا تعرض إلّا `flash.toast`.
              *
@@ -755,5 +977,367 @@ class PreparationController extends Controller
                 'type' => 'success',
             ],
         ] + WebsiteConfirmPrint::flash($order, $from, $data['status']));
+    }
+
+    /* ═══════════════════════ مهامُّ فواتير العملاء ═══════════════════════ */
+
+    /**
+     * بطاقاتُ مهامّ الفواتير — بمعرّفاتها في نافذة اللوحة.
+     *
+     * والاستعلاماتُ ثابتةٌ مهما كثرت: الفاتورةُ وبنودُها وعميلُها وفرعُها
+     * محمَّلةٌ معًا، وباقيها محسوبٌ في الاستعلام نفسِه، وآخرُ ورقةٍ لكلّ مهمّة
+     * في استعلامٍ واحد.
+     *
+     * @param  list<int>  $ids
+     * @return array<int, array<string, mixed>>
+     */
+    private function invoiceCards(array $ids): array
+    {
+        $tasks = CustomerInvoicePreparation::where('business_id', $this->bid())->whereKey($ids)->with([
+            'invoice' => fn ($i) => $i->select('customer_invoices.*')
+                ->selectRaw(CustomerInvoice::outstandingSql().' as board_outstanding')
+                ->with(['items', 'customer:id,phone']),
+            'branch:id,name',
+        ])->get();
+
+        // وما انقضت مهلةُ حجزه يُعرض «لم يؤكَّد» بأزراره، لا «يطبعها الصندوق الآن» أبدًا
+        PrintJobs::expireClaims((int) $this->bid());
+
+        $jobs = PrintJob::where('business_id', $this->bid())
+            ->where('subject_type', 'customer_invoice_preparation')
+            ->whereIn('subject_id', $ids)
+            ->orderBy('id')->get()->keyBy('subject_id');
+
+        // ويُسأل مرّةً للوحة كلّها — لا مرّةً لكلّ بطاقة
+        $mayEdit = $this->mayEditDetails();
+
+        return $tasks->filter(fn (CustomerInvoicePreparation $p) => $p->invoice !== null)
+            ->mapWithKeys(fn (CustomerInvoicePreparation $p) => [(int) $p->id => $this->invoiceCard($p, $jobs->get($p->id), $mayEdit)])
+            ->all();
+    }
+
+    /**
+     * نافذةٌ من اللوحة — معرّفاتُ بطاقاتها من الجدولين وموضعُ كلٍّ منها.
+     *
+     * ═══ ولمَ معرّفاتٌ أوّلًا ═══
+     *
+     * جدولان يُرتَّبان بموعدٍ واحد، والنافذةُ الثانيةُ تحتاج ما قبلها من
+     * الجدولين ليُعرف أين تبدأ. فتُقرأ المعرّفاتُ وحدها — عمودان — ثمّ تُحمَّل
+     * بطاقاتُ النافذة بنودًا وصورًا، لا بطاقاتُ ما قبلها.
+     *
+     * ═══ والترتيبُ لا يتأرجح ═══
+     *
+     * بالموعد، ومن لا موعدَ له بساعة وصوله: `orderBy('scheduled_for')` وحدَها
+     * تُرتّب الفراغَ بما يقوله المحرّك — PostgreSQL آخرًا وSQLite أوّلًا — فيقف
+     * طلبُ الموقع بلا موعدٍ في ذيلٍ يقصّه السقف. ثمّ بالمعرّف: موعدان سواء
+     * يقعان في نافذتين أو في واحدةٍ مرّتين إن لم يُحسم بينهما.
+     *
+     * @return array{0: list<int>, 1: list<int>, 2: array<string, int>}
+     */
+    private function boardPage($orders, $tasks, int $from, int $limit): array
+    {
+        $keys = [];
+        $read = function ($q, string $kind, string $at) use (&$keys, $from, $limit) {
+            $rows = (clone $q)->toBase()->select('id')->selectRaw($at.' as board_at')
+                ->orderByRaw($at)->orderBy('id')->limit($from + $limit)->get();
+
+            foreach ($rows as $r) {
+                // نصٌّ من القاعدة في الجدولين (`Y-m-d H:i:s`) — يُقارن كما هو، والفراغُ آخرًا
+                $keys[] = [$r->board_at !== null ? (string) $r->board_at : '~', $kind, (int) $r->id];
+            }
+        };
+
+        $read($orders, 'o', 'coalesce(scheduled_for, ordered_at, created_at)');
+        if ($tasks) {
+            $read($tasks, 't', 'coalesce(scheduled_for, activated_at)');
+        }
+
+        sort($keys);
+        $page = array_slice($keys, $from, $limit);
+
+        $ids = ['o' => [], 't' => []];
+        $place = [];
+        foreach ($page as $i => [, $kind, $id]) {
+            $ids[$kind][] = $id;
+            $place[$kind.$id] = $i;
+        }
+
+        return [$ids['o'], $ids['t'], $place];
+    }
+
+    /**
+     * بطاقةُ مهمّة فاتورة — بشكل بطاقة الطلب، ومعها ما يخصّها.
+     *
+     * «فاتورة عميل» مصدرًا، ورقمُ الفاتورة، والمستلِمُ والموعد، والبنودُ من
+     * الفاتورة بكميّاتها، وحالُ السداد كما يُقرأ الآن ومن أين ثبت. ولا تكلفةَ
+     * ولا ربحَ ولا «مجموع فرعي»: من يجهّز يرى ما يُحصَّل، لا ما كلّف.
+     */
+    private function invoiceCard(CustomerInvoicePreparation $p, ?PrintJob $job, bool $mayEdit = false): array
+    {
+        $invoice = $p->invoice;
+        $paid = $invoice->status === CustomerInvoice::ISSUED && (float) $invoice->board_outstanding <= 0.0005;
+        $at = $p->scheduled_for;
+
+        return [
+            'key' => 'customer-invoice:'.$p->id,
+            'kind' => 'invoice',
+            'prep_id' => $p->id,
+            'source_label' => __('فاتورة عميل'),
+            'number' => (string) $invoice->number,
+            'status' => $p->status,
+            'channel' => 'customer_invoice',
+            // سندُ تسليمها شريطٌ حراريٌّ دائمًا — ويُطبع بيدٍ وحدها
+            'delivery_paper' => 'thermal',
+            'customer' => $invoice->customer_name,
+            'customer_phone' => $invoice->customer?->phone,
+            'total' => round((float) $invoice->total, 3),
+            'payment_status' => $paid ? __('مدفوعة') : __($invoice->paymentState()),
+            'payment_method' => null,
+            // ثبت السدادُ بماذا — لا يُقال «مدفوعة» عن فاتورةٍ أُلغيت دفعتُها بعد الظهور
+            'payment_verified' => $paid,
+            'payment_source' => match ($p->activation_source) {
+                CustomerInvoicePreparations::FROM_PAYMOB, CustomerInvoicePreparations::FROM_RECONCILE => __('عبر رابط الدفع'),
+                CustomerInvoicePreparations::FROM_PAYMENT => __('بتحصيل مسجَّل'),
+                CustomerInvoicePreparations::FROM_HAND => __('أرسلها موظف بعد السداد'),
+                default => null,
+            },
+            'fulfillment' => $p->fulfillment_type,
+            'scheduled_for' => optional($at)->format('Y-m-d H:i'),
+            'scheduled' => $at ? [
+                'date' => $at->format('Y-m-d'),
+                'time' => $at->format('H:i'),
+                'day' => match (true) {
+                    $at->isToday() => 'today',
+                    $at->isTomorrow() => 'tomorrow',
+                    $at->isYesterday() => 'yesterday',
+                    default => null,
+                },
+                'minutes_left' => (int) round(now()->diffInMinutes($at)),
+            ] : null,
+            'overdue' => $at && $at->isPast(),
+            'recipient' => $p->recipient_name,
+            'recipient_phone' => $p->recipient_phone,
+            'address' => $p->delivery_address,
+            'is_gift' => (bool) $p->is_gift,
+            'location_label' => null,
+            'occasion' => $p->occasion_type === 'other' && filled($p->occasion_text)
+                ? __('أخرى').': '.$p->occasion_text
+                : FlowerOrder::occasionLabel($p->occasion_type),
+            'card_message' => $p->card_message,
+            'card_align' => null,
+            'card_file' => null,
+            'card_file_name' => null,
+            'sender' => $p->sender_name,
+            'hide_sender' => (bool) $p->hide_sender,
+            'delivery_notes' => $p->delivery_notes,
+            'internal_notes' => $p->internal_notes,
+            'order_notes' => $invoice->notes,
+            'branch' => $p->branch?->name,
+            'items' => $invoice->items->map(fn ($line) => [
+                'id' => $line->id,
+                'name' => (string) $line->description,
+                'qty' => (float) $line->quantity,
+                'price' => round((float) $line->unit_price, 3),
+                'total' => round((float) $line->line_total, 3),
+                'note' => null,
+                'card_line' => false,
+                'image' => null,
+                'addons' => [],
+                'components' => [],
+                'custom' => null,
+            ])->values()->all(),
+            'next' => CustomerInvoicePreparations::next($p),
+            // ما يملأ نموذجَ «تعديل تفاصيل التسليم» — لمن يملكه وحده
+            'details' => $mayEdit ? CustomerInvoicePreparations::formData($p) : null,
+            // قائمةُ التحقّق لبنود الطلبات وحدها — مهمّةُ الفاتورة بلا علاماتٍ مخزَّنة
+            'checks' => [],
+            // حالُ ورقة الصندوق وما يجوز فيها — من الخادم وحده (`PrintJobs::card`)
+            'print' => PrintJobs::card($job),
+        ];
+    }
+
+    /** مهمّةُ فاتورةٍ في اللوحة — في متجره وفروعه، ظهرت ولم تُغلق */
+    private function invoiceTask(int $id): CustomerInvoicePreparation
+    {
+        abort_unless($this->invoicesOn(), 404);
+
+        return $this->invoiceBase()->whereKey($id)->with('invoice.items')->firstOrFail();
+    }
+
+    /**
+     * ينقل مهمّةَ الفاتورة — بانتقالاتها المسموحة وحدها، وتحت قفل.
+     *
+     * ولا يمسّ الفاتورةَ ولا تحصيلَها ولا دفترًا ولا مخزونًا: التسليمُ حدثٌ
+     * على الطاولة. انظر `CustomerInvoicePreparations::move`.
+     */
+    public function invoiceMove(Request $request, int $id)
+    {
+        abort_unless($this->invoicesOn(), 404);
+
+        $data = $request->validate([
+            'status' => ['required', 'string', Rule::in(OrderStatus::ALL)],
+        ]);
+
+        $from = null;
+        if ($error = CustomerInvoicePreparations::move($this->bid(), $id, $this->scope(), $data['status'], $from)) {
+            return back()
+                ->with('toast', ['msg' => $error, 'type' => 'danger'])
+                ->withErrors(['status' => $error]);
+        }
+
+        $number = CustomerInvoicePreparation::whereKey($id)->with('invoice:id,number')->first()?->invoice?->number;
+
+        Activity::log('status', 'التجهيز: نقل مهمّة الفاتورة '.$number.' من «'.$from.'» إلى «'.$data['status'].'»', [
+            'subject_id' => $id,
+            'subject_type' => 'customer_invoice_preparation',
+        ]);
+
+        return back()->with('toast', [
+            'msg' => __('حالة المهمّة: :status', ['status' => $data['status']]),
+            'type' => 'success',
+        ]);
+    }
+
+    /**
+     * «تعديل تفاصيل التسليم» من اللوحة — الموعدُ والمستلِمُ والعنوانُ والفرعُ والبطاقة.
+     *
+     * ═══ من يعدّل وماذا ═══
+     *
+     * من يملك `customerInvoice.preparation.edit` باسمه (والمسارُ يسأله قبل
+     * هذا: `may:`)، لمهمّةٍ ظهرت في لوحة متجره وفرعه ولم تُسلَّم — ولو سُدّدت
+     * عبر Paymob. والكتابةُ بابُ صفحة الفاتورة نفسُه (`CustomerInvoicePreparations::save`):
+     * حقولُ التجهيز وحدها، فلا بندَ ولا سعرَ ولا ضريبةَ ولا تحصيلَ يمرّ منه ولو أُرسل.
+     *
+     * ═══ والفرع ═══
+     *
+     * لا تُنقل المهمّةُ من فرعٍ ولا إليه إلّا ممّن يعمل فيه (`User::worksAt`) —
+     * كما لا تُنقل فاتورةٌ بين فرعين إلّا ممّن يعمل فيهما.
+     */
+    public function invoiceDetails(Request $request, int $id)
+    {
+        abort_unless($this->invoicesOn(), 404);
+        $user = auth()->user();
+
+        // ظهرت في لوحة متجره وفروعه — والمسلَّمةُ تُردّ بسببها تحت القفل لا بـ٤٠٤
+        $prep = $this->scope()->apply(
+            CustomerInvoicePreparation::where('business_id', $this->bid())->whereNotNull('activated_at')
+        )->whereKey($id)->with('invoice')->firstOrFail();
+
+        $request->merge(['preparation' => array_merge((array) $request->input('preparation'), ['enabled' => true])]);
+        $data = $request->validate(
+            CustomerInvoicePreparations::rules($this->bid()),
+            [],
+            CustomerInvoicePreparations::attributes(),
+        )['preparation'] ?? [];
+
+        foreach (array_unique(array_filter([(int) $prep->branch_id, (int) $data['branch_id']])) as $branch) {
+            if (! $user->worksAt($branch)) {
+                throw ValidationException::withMessages([
+                    'preparation.branch_id' => __('لست مُسنَدًا إلى هذا الفرع — لا تُنقل المهمّة إليه ولا منه إلّا ممّن يعمل فيه.'),
+                ]);
+            }
+        }
+
+        $effect = null;
+        CustomerInvoicePreparations::save($prep->invoice, $data, (int) $user->id, $effect);
+
+        return back()->with('toast', match (true) {
+            $effect['changed'] === [] => ['msg' => __('لم يتغيّر شيء في بيانات التسليم.'), 'type' => 'info'],
+            $effect['reprinted'] => ['msg' => __('حُفظت بيانات التسليم — وكُتبت ورقة داخلية جديدة لطابور الصندوق، فالمطبوعة قبل التعديل لم تعد صحيحة.'), 'type' => 'success'],
+            default => ['msg' => __('حُفظت بيانات التسليم: :what', ['what' => implode('، ', $effect['changed'])]), 'type' => 'success'],
+        });
+    }
+
+    /** سندُ التسليم شريطًا حراريًّا — بيدٍ وحدها، وبحمولةٍ آمنةٍ للمستلِم */
+    public function invoiceDeliveryNote(int $id)
+    {
+        $prep = $this->invoiceTask($id);
+
+        return CustomerInvoicePreparations::deliveryPdf($prep, $prep->invoice);
+    }
+
+    /** «فاتورة عميل — نسخة داخلية» — إعادةُ طباعتها بيدٍ من اللوحة */
+    public function invoiceInternal(int $id)
+    {
+        $prep = $this->invoiceTask($id);
+
+        return CustomerInvoicePreparations::internalPdf($prep, $prep->invoice);
+    }
+
+    /** «ورقة تجهيز داخلية» لمهمّة فاتورة — بحصر مهامّ اللوحة (`invoiceTask`)، بلا مال */
+    public function invoiceSheet(int $id)
+    {
+        $prep = $this->invoiceTask($id);
+
+        return PrepSheet::pdf(
+            $this->bid(),
+            PrepSheet::forInvoiceTask($prep->loadMissing('branch'), $prep->invoice),
+            'prep-'.$prep->invoice->number,
+            (int) $prep->id,
+            'customer_invoice_preparation',
+        );
+    }
+
+    /** سجلُّ المهمّة — ظهورُها وانتقالاتُها، كسجلّ الطلب */
+    public function invoiceTimeline(int $id)
+    {
+        $prep = $this->invoiceTask($id);
+
+        $rows = ActivityLog::where('business_id', $this->bid())
+            ->where('subject_type', 'customer_invoice_preparation')
+            ->where('subject_id', $prep->id)
+            // وتعديلُ بيانات التسليم معها — من غيّر الموعدَ أو العنوانَ ومتى
+            ->whereIn('action', ['status', 'created', 'updated'])
+            // والمعرّفُ بعد الوقت: خطوتان في الثانية نفسِها تُقرآن بترتيب وقوعهما
+            ->orderBy('created_at')
+            ->orderBy('id')
+            ->limit(50)
+            ->get(['description', 'user_name', 'created_at']);
+
+        return response()->json([
+            'events' => $rows->map(fn ($r) => [
+                'text' => $r->description,
+                'by' => $r->user_name,
+                'at' => optional($r->created_at)->format('Y-m-d H:i'),
+            ])->values()->all(),
+        ]);
+    }
+
+    /**
+     * يُعيد ورقةَ الصندوق إلى الطابور — بعد أن نظر من يجهّز في الطابعة.
+     *
+     * ما فشل، أو فُتح حوارُه ولم يُؤكَّد، أو أُلغي. ولا تُعاد ورقةٌ يطبعها
+     * صندوقٌ الآن، ولا ورقةٌ ثبت خروجُها (`PrintJobs::requeue`). والسجلُّ
+     * يُكتب هناك، باسم من أعادها.
+     */
+    public function invoiceRequeue(int $id)
+    {
+        $prep = $this->invoiceTask($id);
+        $job = PrintJobs::forPreparation($prep);
+
+        if (! $job || ! PrintJobs::requeue($job, (int) auth()->id())) {
+            return back()->with('toast', ['msg' => __('الورقة تُطبع الآن أو خرجت أو لم تُكتب بعد — لا تُعاد.'), 'type' => 'danger']);
+        }
+
+        return back()->with('toast', ['msg' => __('أُعيدت الورقة إلى طابور الصندوق'), 'type' => 'success']);
+    }
+
+    /**
+     * «خرجت الورقة» من اللوحة — فلا يطبعها الصندوقُ بعدُ.
+     *
+     * لمن طبعها بيده من زرّ «طباعة الفاتورة الداخلية»، أو رآها خرجت بعد
+     * حوارٍ لم يُؤكَّد أو فشلٍ لا يُعرف. ولا لورقةٍ يحجزها صندوقٌ الآن: الشرطُ
+     * في الكتابة نفسِها (`PrintJobs::confirmPrinted`).
+     */
+    public function invoicePrintConfirm(int $id)
+    {
+        $prep = $this->invoiceTask($id);
+        $job = PrintJobs::forPreparation($prep);
+
+        if (! $job || ! PrintJobs::confirmPrinted($job, (int) auth()->id())) {
+            return back()->with('toast', ['msg' => __('الورقة تُطبع الآن أو خرجت أو لم تُكتب بعد.'), 'type' => 'danger']);
+        }
+
+        return back()->with('toast', ['msg' => __('سُجّل خروج الورقة — لن تُطبع على الصندوق'), 'type' => 'success']);
     }
 }

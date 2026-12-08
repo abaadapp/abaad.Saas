@@ -13,6 +13,7 @@ import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { Input } from '@/Components/ui/input';
+import AdminGrantField from '@/Pages/Platform/Businesses/partials/AdminGrantField';
 import { money } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import type { Currency, PageProps } from '@/types';
@@ -21,6 +22,8 @@ interface Subscription {
     id: number;
     business_id: number;
     plan_id: number | null;
+    /** قطاعُ المتجر — والباقاتُ من قطاعه وحده، والخادمُ يردّ غيرَها */
+    sector_id?: number | null;
     business: string;
     plan: string;
     start: string;
@@ -28,6 +31,8 @@ interface Subscription {
     amount: number;
     payment: string;
     status: string;
+    /** يُسأل متجرُه عن منحةٍ إداريّة — `AdminGrants::asked`، والغائبُ لا */
+    grantable?: boolean;
 }
 
 interface Props {
@@ -50,6 +55,7 @@ export default function SubscriptionsIndex() {
         amount: '',
         payment_status: 'غير مدفوع',
         status: 'نشط',
+        grant_reason: '',
     });
 
     /*
@@ -69,6 +75,7 @@ export default function SubscriptionsIndex() {
             amount: String(editing.amount),
             payment_status: editing.payment || 'غير مدفوع',
             status: editing.status || 'نشط',
+            grant_reason: '',
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [editing?.id]);
@@ -82,7 +89,7 @@ export default function SubscriptionsIndex() {
     };
 
     /** سعر الباقة المختارة — يملأ المبلغ ولا يفرضه (الخصم يبقى ممكنًا) */
-    const suggest = (cycle: 'monthly' | 'yearly') => {
+    const suggest = (cycle: 'monthly' | 'semiannual' | 'yearly') => {
         const plan = planOptions.find((p) => String(p.value) === form.data.plan_id);
         if (plan) form.setData('amount', String(plan[cycle]));
     };
@@ -112,18 +119,30 @@ export default function SubscriptionsIndex() {
                         href: route('super-admin.businesses.show', s.business_id),
                         routeName: 'super-admin.businesses.show',
                     }}
-                    destroy={{
-                        url: route('super-admin.subscriptions.destroy', s.id),
-                        message:
-                            'سيُحذف سجلّ هذه الدورة، ويعود تاريخ انتهاء المتجر إلى الدورة السابقة. هل تريد المتابعة؟',
-                    }}
-                    extra={[
-                        {
-                            label: 'تعديل',
-                            icon: <Pencil className="size-4" />,
-                            onSelect: () => setEditing(s),
-                        },
-                    ]}
+                    /*
+                        تجديدٌ بانتظار السداد لا يُعدَّل ولا يُحذف من هنا: يُسدَّد أو
+                        تُلغى فاتورته من شاشة المتجر. والتعديلُ كان سيمنح مدّته بلا سداد.
+                    */
+                    destroy={
+                        s.status === 'بانتظار السداد'
+                            ? undefined
+                            : {
+                                  url: route('super-admin.subscriptions.destroy', s.id),
+                                  message:
+                                      'سيُحذف سجلّ هذه الدورة، ويعود تاريخ انتهاء المتجر إلى الدورة السابقة. هل تريد المتابعة؟',
+                              }
+                    }
+                    extra={
+                        s.status === 'بانتظار السداد' || s.status === 'ملغى'
+                            ? []
+                            : [
+                                  {
+                                      label: 'تعديل',
+                                      icon: <Pencil className="size-4" />,
+                                      onSelect: () => setEditing(s),
+                                  },
+                              ]
+                    }
                 />
             ),
         },
@@ -222,7 +241,9 @@ export default function SubscriptionsIndex() {
                             <Select
                                 value={form.data.plan_id}
                                 onChange={(e) => form.setData('plan_id', e.target.value)}
-                                options={planOptions.map((p) => ({ label: p.label, value: String(p.value) }))}
+                                options={planOptions
+                                    .filter((p) => !editing?.sector_id || p.sector_id == null || p.sector_id === editing.sector_id)
+                                    .map((p) => ({ label: p.label, value: String(p.value) }))}
                                 placeholder="اختر الباقة…"
                             />
                             {/*
@@ -268,6 +289,13 @@ export default function SubscriptionsIndex() {
                                 </button>
                                 <button
                                     type="button"
+                                    onClick={() => suggest('semiannual')}
+                                    className="rounded-[8px] bg-[#f2f2f0] px-2.5 py-1 text-[12px] text-[#4b4b4b] transition-colors hover:bg-[#e8e8e6]"
+                                >
+                                    {t('سعر نصف السنة')}
+                                </button>
+                                <button
+                                    type="button"
                                     onClick={() => suggest('yearly')}
                                     className="rounded-[8px] bg-[#f2f2f0] px-2.5 py-1 text-[12px] text-[#4b4b4b] transition-colors hover:bg-[#e8e8e6]"
                                 >
@@ -306,6 +334,20 @@ export default function SubscriptionsIndex() {
                         <p className="text-[12px] text-[#9ca3af] sm:col-span-2">
                             {t('تعديل أحدث دورة يُحدّث باقة المتجر وتاريخ انتهائه.')}
                         </p>
+
+                        {/*
+                            باقةٌ أعلى أو تاريخٌ أبعد يردّهما الخادم لمتجر التسعير الجديد
+                            (`AdminGrants`) — يُرقّى ويُجدَّد بفاتورته، أو يُكتب سببُ المنحة هنا.
+                        */}
+                        <AdminGrantField
+                            key={editing?.id}
+                            grantable={!!editing?.grantable}
+                            value={form.data.grant_reason}
+                            error={form.errors.grant_reason}
+                            onChange={(v) => form.setData('grant_reason', v)}
+                            testId="subscription-grant"
+                            className="sm:col-span-2"
+                        />
 
                         <div className="flex justify-end gap-2 sm:col-span-2">
                             <Button type="button" variant="ghost" onClick={() => setEditing(null)}>

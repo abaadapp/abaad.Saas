@@ -65,8 +65,22 @@
 
     $totals = [['label' => 'المجموع الفرعي', 'value' => $amount($invoice->subtotal)]];
 
-    if ((float) $invoice->discount_total > 0) {
-        $totals[] = ['label' => 'الخصم', 'value' => '− '.$amount($invoice->discount_total)];
+    /*
+        وخصمُ النقاط سطرٌ مستقلّ بعددها وقيمتها، و«الخصم» فوقه ما سواه —
+        فمجموعُ السطرين خصمُ الورقة كلُّه، ولا يُعدّ أحدُهما مرّتين.
+    */
+    $ownDiscount = round((float) $invoice->discount_total - (float) $invoice->loyalty_discount, 3);
+
+    if ($ownDiscount > 0) {
+        $totals[] = ['label' => 'الخصم', 'value' => '− '.$amount($ownDiscount)];
+    }
+
+    if ((float) $invoice->loyalty_discount > 0) {
+        $totals[] = [
+            'label' => 'خصم نقاط الولاء',
+            'value' => '− '.$amount($invoice->loyalty_discount),
+            'hint' => (int) $invoice->loyalty_points.' '.__('نقطة'),
+        ];
     }
 
     if ((float) $invoice->tax_total > 0) {
@@ -74,6 +88,24 @@
     }
 
     $totals[] = ['label' => 'الإجمالي', 'value' => $money($invoice->total), 'grand' => true];
+    /*
+     * وما صُحّحت به بعد صدورها يُطبع بين إجماليّها وما سُدِّد، بأرقام مستنداته.
+     * الفاتورةُ نفسُها كما صدرت، و«الباقي» يقرأ الإشعارات (`outstanding()`) —
+     * فورقةٌ بلا هذين السطرين تقول «50 − 50 = 5».
+     *
+     * وحين تُعرض مستنداتُ التصحيح وحدها (`CustomerInvoiceEdits::correctionsShown`): والسياسةُ مطفأة
+     * وليس على الفاتورة أثرُ تصحيح، الورقةُ ورقةُ main حرفًا — والإشعارُ اليدويُّ لا يُطبع هنا.
+     */
+    if ($invoice->status !== \App\Models\CustomerInvoice::DRAFT && \App\Support\CustomerInvoiceEdits::correctionsShown($invoice)) {
+        $debits = $invoice->debitNotes()->orderBy('id')->get(['number', 'amount']);
+        $credits = $invoice->creditNotes()->orderBy('id')->get(['number', 'amount']);
+        if ($debits->isNotEmpty()) {
+            $totals[] = ['label' => 'إشعارات مدينة', 'hint' => $debits->pluck('number')->implode('، '), 'value' => '+ '.$amount($debits->sum('amount'))];
+        }
+        if ($credits->isNotEmpty()) {
+            $totals[] = ['label' => 'إشعارات دائنة', 'hint' => $credits->pluck('number')->implode('، '), 'value' => '− '.$amount($credits->sum('amount'))];
+        }
+    }
     $totals[] = ['label' => 'المسدَّد', 'value' => $amount($paid)];
     $totals[] = ['label' => 'الباقي', 'value' => $money($outstanding), 'due' => true];
 
@@ -144,11 +176,26 @@
             </tr>
         </thead>
         <tbody>
-            @forelse ($invoice->items as $i => $item)
+            {{--
+                والبنودُ مرتّبةً: الصنفُ، ثمّ ما يميّزه، ثمّ إضافاتُه المدفوعةُ تحته
+                بمالها — والاسمُ بلغة الورقة من لقطته (`InvoiceLineDetails::rows`).
+                والفاتورةُ القديمةُ بلا تفاصيل تُرسم كما كانت سطرًا سطرًا.
+            --}}
+            @forelse (\App\Support\InvoiceLineDetails::rows($invoice->items) as $row)
+                @php($item = $row['item'])
                 {{-- ولا زِبرةَ: شعرةٌ فاصلةٌ تكفي — انظر `partials/items` --}}
-                <tr>
+                <tr @if ($row['child']) class="sub" data-line="addon" @endif>
                     {{-- والبيانُ يحمل اتّجاهَه: بندٌ إنجليزيٌّ في فاتورةٍ عربيّة لا تنقلب نقطتُه --}}
-                    <td class="bidi item" dir="{{ \App\Support\Paper::dirOf($item->description) }}">{{ $item->description }}</td>
+                    {{-- والخليّةُ باتّجاه الورقة والبيانُ وحده باتّجاهه: mpdf يُلبس ما تحت الخليّة اتّجاهَها، فتنقلب تفاصيلُ البند --}}
+                    <td class="bidi item"><div class="bidi" dir="{{ \App\Support\Paper::dirOf($row['label']) }}">@if ($row['child'])+ @endif{{ $row['label'] }}</div>
+                        @foreach ($row['subs'] as $sub)
+                            {{-- التسميةُ باتّجاه الورقة، والقيمةُ معزولةٌ باتّجاهها هي — فلا تنقلب «Product note: قبل العاشرة» --}}
+                            <div class="detail" data-detail dir="{{ \App\Support\Paper::rtl() ? 'rtl' : 'ltr' }}">{{ $sub['label'] }}: <span dir="{{ \App\Support\Paper::dirOf($sub['text']) }}">{{ $sub['text'] }}</span></div>
+                        @endforeach
+                        @foreach ($row['included'] as $inc)
+                            <div class="detail" data-detail="included">+ <span dir="{{ \App\Support\Paper::dirOf($inc['name']) }}">{{ $inc['name'] }}</span> × <span dir="ltr">{{ $inc['qty'] }}</span> — {{ __('ضمن السعر') }}</div>
+                        @endforeach
+                    </td>
                     <td class="num">{{ rtrim(rtrim(number_format((float) $item->quantity, 3, '.', ''), '0'), '.') }}</td>
                     {{-- والمبالغُ معزولةٌ عن اتّجاه السطر: انظر `partials/items` --}}
                     <td class="amt"><span dir="ltr">{{ $amount($item->unit_price) }}</span></td>

@@ -12,6 +12,8 @@ use App\Support\Lists\CustomersList;
 use App\Support\Lists\ExpensesList;
 use App\Support\Lists\InventoryList;
 use App\Support\Lists\OrdersList;
+use App\Support\Lists\AllSalesList;
+use App\Support\Lists\PaidLinksList;
 use App\Support\Lists\PlatformInvoicesList;
 use App\Support\Lists\ProductsList;
 use App\Support\Lists\SuppliersList;
@@ -19,6 +21,7 @@ use App\Support\Lists\TransactionsList;
 use App\Support\ReportingPeriod;
 use App\Support\Reports;
 use App\Support\SalesChannel;
+use App\Support\TenantExportGuard;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
@@ -61,7 +64,7 @@ class ReportExportController extends Controller
      */
     private function sheet(Spreadsheet $spreadsheet, string $reportTitle, string|ReportingPeriod|null $range = null, bool $perBranch = false): array
     {
-        $business = Demo::business(auth()->user()->business_id ?? Demo::bid());
+        $business = TenantExportGuard::business();
 
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setRightToLeft(true);
@@ -286,9 +289,17 @@ class ReportExportController extends Controller
      */
     public function ordersXlsx()
     {
+        // و«رابط دفع» في مُرشِّح المصدر تحصيلاتٌ لا طلبات — ملفُّها ما في شاشتها
+        if (PaidLinksList::chosen(request())) {
+            Activity::log('report', 'صدّر تحصيلات روابط الدفع (Excel)');
+
+            return Exports::xlsx(PaidLinksList::export(request()));
+        }
+
         Activity::log('report', 'صدّر قائمة الطلبات (Excel)');
 
-        return Exports::xlsx(OrdersList::export(request()));
+        // و«كل المصادر» بتحصيلاتها حين تعرضها الشاشة — انظر `AllSalesList`
+        return Exports::xlsx(AllSalesList::merges(request()) ? AllSalesList::export(request()) : OrdersList::export(request()));
     }
 
     /**

@@ -2,23 +2,39 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\SettlementRefused;
 use App\Http\Controllers\Controller;
+use App\Models\BoutiqueSettlement;
 use App\Models\Branch;
+use App\Models\Business;
 use App\Models\Expense;
 use App\Models\Transaction;
+use App\Support\AccountingPolicies;
 use App\Support\Activity;
 use App\Support\Books;
+use App\Support\BooksPeriod;
+use App\Support\BoutiqueAccess;
+use App\Support\BoutiqueHolds;
+use App\Support\BoutiqueReturns;
+use App\Support\Boutiques;
+use App\Support\CustomerPayments;
 use App\Support\Demo;
 use App\Support\ExpenseScope;
 use App\Support\ListFilters;
 use App\Support\Lists\ExpensesList;
 use App\Support\Pagination;
+use App\Support\PaymentMethods;
+use App\Support\PayrollAccruals;
 use App\Support\Permissions;
 use App\Support\ReportingPeriod;
 use App\Support\Sort;
+use App\Support\StockLosses;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Throwable;
@@ -54,9 +70,13 @@ class ExpenseController extends Controller
         // `Y-m` لشهرٍ واحد — يقرؤه منتقي الشهر القديم؛ وفارغٌ لغيره
         $month = (string) ExpensesList::month($request);
 
-        // مجموع الفترة يُحسب على الفترة كلّها لا على صفحتها: الترقيم يقصّ الصفوف
-        // ولا يقصّ السؤال — «كم أنفقتُ هذا الشهر؟» جوابُه واحدٌ مهما تصفّحت
-        $base = $period->bound(Expense::where('business_id', $bid), 'spent_at', date: true);
+        /*
+         * مجموع الفترة يُحسب على الفترة كلّها لا على صفحتها: الترقيم يقصّ الصفوف ولا يقصّ السؤال —
+         * «كم أنفقتُ هذا الشهر؟» جوابُه واحدٌ مهما تصفّحت. ومن مصدرٍ واحدٍ تقرؤه ملفّاتُ التصدير
+         * بالفترة نفسِها (`ExpenseTotals`): المصروفاتُ، والرواتبُ لمن يقرؤها، ومشترياتُ سعود لمتجره.
+         */
+        $inPeriod = \App\Support\ExpenseTotals::of($bid, $period, auth()->user());
+        $ever = \App\Support\ExpenseTotals::of($bid, ReportingPeriod::all(), auth()->user());
 
         // الاستعلامُ نفسُه الذي تقرؤه ملفّاتُ التصدير الثلاثة — انظر `ExpensesList`
         $q = ExpensesList::query($request);
@@ -66,6 +86,33 @@ class ExpenseController extends Controller
 
         $mayRead = (bool) auth()->user()?->may(Permissions::ATTACHMENT_VIEW);
 
+        /*
+         * وتاريخُ قيد كلّ مصروفٍ حيّ — سؤالٌ واحدٌ للصفحة كلّها.
+         *
+         * به تعرف الشاشةُ قبل الضغط أنّ حذفَ مصروفٍ أو تغييرَ نطاقه يعبر حدَّ
+         * شهر، فتسأل أين يُسجَّل التصحيح بدل أن يُردّ الطلب. وهو تاريخُ القيد
+         * لا `spent_at`: المصروفُ المستعاد قيدُه بيوم حذفه — انظر `BooksPeriod`.
+         */
+        $entryDates = DB::table('journal_entries')
+            ->where('business_id', $bid)
+            ->where('sourceable_type', Expense::class)
+            ->whereIn('sourceable_id', collect($expenses->items())->pluck('id'))
+            ->whereNull('reversed_at')->whereNull('reverses_id')
+            ->selectRaw('sourceable_id, MIN(entry_date) as d')->groupBy('sourceable_id')
+            ->pluck('d', 'sourceable_id');
+        $books = BooksPeriod::context($bid, auth()->user());
+
+        // وأوراقُ البوتيك في هذه الصفحة لمن لا يسدّدها — لا يُرسم له زرٌّ يردّه الخادم (`markPaid`)
+        $sheets = BoutiqueAccess::pay(auth()->user()) ? [] : BoutiqueSettlement::where('business_id', $bid)
+            ->whereIn('expense_id', collect($expenses->items())->pluck('id'))
+            ->pluck('expense_id')->map(fn ($id) => (int) $id)->all();
+
+        // وما أُلغي تحصيلُه من ورقةٍ لم تُسدَّد: يُقال في سؤال السداد ما يخرج الآن وما يبقى معلَّقًا
+        $held = ! BoutiqueAccess::read(auth()->user()) ? collect() : collect($expenses->items())
+            ->filter(fn (Expense $e) => ! $e->isPaid() && $e->type === Boutiques::EXPENSE_TYPE)
+            ->mapWithKeys(fn (Expense $e) => [$e->id => BoutiqueHolds::heldOn(BoutiqueReturns::sheetOf($e)?->id)])->filter()
+            ->map(fn (float $h, int $id) => ['held' => $h, 'now' => BoutiqueHolds::payNow(collect($expenses->items())->firstWhere('id', $id))]);
+
         return Inertia::render('Admin/Expenses/Index', [
             'expenses' => collect($expenses->items())->map(fn ($e) => [
                 'id' => $e->id,
@@ -74,6 +121,12 @@ class ExpenseController extends Controller
                 'type' => $e->type,
                 'amount' => (float) $e->amount,
                 'status' => $e->status,
+                'payable' => ! $e->isPayroll() && ! in_array((int) $e->id, $sheets, true),
+                // وراتبُ موظّفٍ: يظهر لمن يقرأ الرواتب وحده (والقائمةُ تُسقط سواه) — بتفصيله وما دُفع وما بقي، ويُصرف من شاشة الرواتب
+                'payroll' => $e->isPayroll() ? PayrollAccruals::describe($e) : null,
+                'hold' => $held[$e->id] ?? null,
+                // وطريقتُه — يفتح بها سؤالُ «تسجيل السداد» على ما كُتب
+                'method' => $e->method,
                 /*
                  * ورابطُ المرفق بابٌ يسأل — لا مسارٌ على القرص العامّ.
                  *
@@ -94,6 +147,8 @@ class ExpenseController extends Controller
                     'branch' => $a->branch?->name,
                     'amount' => (float) $a->amount,
                 ])->values()->all(),
+                'correction' => BooksPeriod::describe($books,
+                    isset($entryDates[$e->id]) ? Carbon::parse($entryDates[$e->id]) : null),
             ])->all(),
             // فروعُ المتجر — خياراتُ «فرع محدّد» و«موزَّع على عدة فروع»
             'branches' => Branch::where('business_id', $bid)->orderBy('id')
@@ -110,31 +165,56 @@ class ExpenseController extends Controller
             // والفترةُ كما تقرؤها الواجهة — شهرٌ أو نطاقٌ أو سنةٌ أو الكلّ
             // بلا أزرارٍ سريعة: الشاشةُ شهريّة، و«هذا الشهر» افتراضيُّها
             'period' => $period->screen($bid, ['presets' => []] + ReportingPeriod::EVERYTHING),
-            'monthTotal' => $bounded ? (float) (clone $base)->paid()->sum('amount') : null,
-            'monthUnpaid' => $bounded ? (float) (clone $base)->unpaid()->sum('amount') : null,
-            'monthCount' => $bounded ? (clone $base)->count() : null,
+            /*
+             * والرواتبُ داخل المجاميع المعروضة (قرارُ المالك 2026-12-07) — لمن يقرأ الرواتب وحده:
+             * المدفوعُ منها في «المدفوع»، وباقيها في «المستحقّ». وتُجمع من عمودَيها (`payroll_paid`
+             * والباقي) لا من `amount` — صفٌّ مدفوعٌ جزئيًّا نصفُه هنا ونصفُه هناك. وهذا عرضٌ وحده:
+             * الربحُ والقيودُ تقرأ المسيرةَ المعتمدة مرّةً واحدة، وصفُّ الراتب خارجها (`notPayroll`).
+             */
+            'monthTotal' => $bounded ? $inPeriod['paid'] : null,
+            'monthUnpaid' => $bounded ? $inPeriod['unpaid'] : null,
+            'monthCount' => $bounded ? $inPeriod['count'] : null,
             // الشهور التي فيها مصروفٌ فعلًا — قائمةٌ لا تعرض شهورًا فارغة
             'months' => $this->months($bid),
             // المدفوع وحده هو المصروف — والمستحقّ يُعرض إلى جانبه لا يختفي:
             // رقمٌ خرج من حسابٍ بلا أن يظهر في آخر يضيع
-            'totalAmount' => (float) Expense::where('business_id', $bid)->paid()->sum('amount'),
-            'totalCount' => Expense::where('business_id', $bid)->count(),
-            'unpaidAmount' => (float) Expense::where('business_id', $bid)->unpaid()->sum('amount'),
-            'unpaidCount' => Expense::where('business_id', $bid)->unpaid()->count(),
+            'totalAmount' => $ever['paid'],
+            'totalCount' => $ever['count'],
+            'unpaidAmount' => $ever['unpaid'],
+            'unpaidCount' => $ever['open'],
             // ما يستحقّ خلال أسبوع — ليُرى قبل أن يفوت لا بعده
-            'dueSoonCount' => Expense::where('business_id', $bid)->unpaid()
+            'dueSoonCount' => Expense::where('business_id', $bid)->notPayroll()->unpaid()
                 ->whereNotNull('due_date')
                 ->whereBetween('due_date', [now()->startOfDay(), now()->addDays(7)->endOfDay()])
                 ->count(),
-            'overdueCount' => Expense::where('business_id', $bid)->unpaid()
+            'overdueCount' => Expense::where('business_id', $bid)->notPayroll()->unpaid()
                 ->whereNotNull('due_date')->where('due_date', '<', now()->startOfDay())->count(),
             'today' => now()->format('Y-m-d'),
-        ]);
+            // رواتبُ الشهر المعروض: المستحقّ والمدفوع والباقي — بمعزلٍ عن مجاميع المصروفات أعلاه (قيدُها قيدُ المسيرة)
+            'payrollSummary' => $inPeriod['salaries'],
+        // ولا تُرسَل خاصيّتا المقدَّم واختيار البنك إلا حين يُشغَّل مفتاحُهما: بالمفتاح مطفأً تبقى الصفحةُ كما في main
+        ] + (Books::prepaidOn($bid) ? ['prepaidOn' => true] : []) + (Books::bankChoiceOn($bid) ? [
+            // البنكُ الذي يخرج منه المال — يُعرض بمفتاحه فقط
+            'bankChoice' => \App\Models\BankAccount::where('business_id', $bid)->where('active', true)
+                ->orderByDesc('is_primary')->orderBy('id')->get()
+                ->map(fn ($a) => ['value' => (string) $a->id, 'label' => $a->displayName()])->all(),
+        ] : []) + (\App\Support\SaudPurchases::allowed($bid) ? [
+            /*
+             * ومشترياتُ الموردين — لمتجر سعود وحده (`SaudPurchases::forExpenses`).
+             *
+             * صفوفٌ مشتقّةٌ من السندات المعتمَدة لا مصروفاتٌ مكتوبة. تدخل المجاميعَ المعروضة أعلاه
+             * (`monthTotal` و`monthUnpaid` و`totalAmount` — قرارُ المالك 2026-12-07) عرضًا وحده، ولا
+             * تدخل الربح: ثمنُها في المخزون ويخرج تكلفةً للمباع مرّةً.
+             */
+            'supplierPurchases' => \App\Support\SaudPurchases::forExpenses($bid, $period),
+        ] : []));
     }
 
     public function store(Request $request)
     {
         $bid = $this->bid();
+        // سياساتُ المصروف تُقرأ مرّةً واحدة هنا — وما كتبه المصروفُ على نفسه (أشهرُه، بنكُه، قيدُ استحقاقه) هو ما تتبعه العمليّاتُ بعده
+        $policy = array_map(fn ($since) => $since !== null, AccountingPolicies::snapshot($bid, [Books::PREPAID_KEY, Books::BANK_CHOICE_KEY, Books::ACCRUAL_KEY]));
         $data = $request->validate([
             'type' => ['required', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:255'],
@@ -145,6 +225,10 @@ class ExpenseController extends Controller
             // لا يرسله والخادم لا يقبله، فيقول «—» إلى الأبد
             'due_date' => ['nullable', 'date'],
             'status' => ['nullable', 'string', 'max:50'],
+            // مصروفٌ دُفع لأشهر (إيجار سنوي…): يُحرَّر على أشهره — بسياسة `expense_prepaid` فقط
+            'prepaid_months' => ['nullable', 'integer', 'min:2', 'max:60'],
+            // البنكُ الذي خرج منه المال — بسياسة `outflow_bank_choice` فقط، وفارغُه البنكُ الأساسيّ
+            'bank_account_id' => ['nullable', 'integer'],
             'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
         ], [
             'attachment.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),
@@ -168,8 +252,20 @@ class ExpenseController extends Controller
             $attachment = $file->store("expenses/{$bid}", 'local');
         }
 
-        $data['business_id'] = $bid;
+        /*
+         * المقدَّم يُسجَّل مدفوعًا وبمفتاحه: بلا المفتاح يُهمَل الحقل فيبقى مصروفًا عاديًّا،
+         * ومقدَّمٌ غيرُ مدفوع لا معنى له (لم يخرج مالٌ بعد).
+         */
+        if (! $policy[Books::PREPAID_KEY]) {
+            $data['prepaid_months'] = null;
+        } elseif (! empty($data['prepaid_months']) && ($data['status'] ?? 'مدفوع') !== 'مدفوع') {
+            throw ValidationException::withMessages(['prepaid_months' => __('المصروف المدفوع مقدّمًا يُسجَّل مدفوعًا.')]);
+        }
+
         $data['method'] = $data['method'] ?? 'نقدي';
+        $data['bank_account_id'] = $this->chosenBank($bid, $data['method'], $data['bank_account_id'] ?? null, $policy[Books::BANK_CHOICE_KEY]);
+
+        $data['business_id'] = $bid;
         $data['status'] = $data['status'] ?? 'مدفوع';
         $data['spent_at'] = $data['spent_at'] ?? now();
         $data['employee_name'] = auth()->user()->name;
@@ -193,12 +289,15 @@ class ExpenseController extends Controller
         $data['branch_id'] = $scope['branch_id'];
 
         try {
-            $expense = DB::transaction(function () use ($data, $scope) {
+            $expense = DB::transaction(function () use ($data, $scope, $policy) {
                 $expense = Expense::create($data);
                 ExpenseScope::apply($expense, $scope);
 
                 if ($expense->isPaid()) {
                     $this->postToLedger($expense);
+                } elseif ($policy[Books::ACCRUAL_KEY] && ! $expense->prepaid_months) {
+                    // مستحقّ لم يُسدَّد: يُقيَّد في شهر استحقاقه بسياسة `expense_accrual` (مطفأة وغيرُ متاحة)
+                    Books::accrueExpense($expense, auth()->id());
                 }
 
                 return $expense;
@@ -215,6 +314,22 @@ class ExpenseController extends Controller
         Activity::log('created', 'سجّل مصروف '.$data['type'].' بقيمة '.$data['amount']);
 
         return redirect()->route('admin.expenses.index')->with('toast', ['msg' => __('تم تسجيل المصروف بنجاح'), 'type' => 'success']);
+    }
+
+    /**
+     * البنكُ المختار لصرفٍ بنكيّ — أو null (الأساسيّ). يُهمَل بلا المفتاح وللنقد، ويُرفض حسابٌ ليس من حسابات المتجر.
+     */
+    private function chosenBank(int $bid, string $method, mixed $given, bool $bankChoiceOn): ?int
+    {
+        if ($given === null || $given === '' || ! $bankChoiceOn || ! PaymentMethods::isBank($method)) {
+            return null;
+        }
+
+        try {
+            return CustomerPayments::accountFor($bid, $method, $given);
+        } catch (\RuntimeException $e) {
+            throw ValidationException::withMessages(['bank_account_id' => $e->getMessage()]);
+        }
     }
 
     /**
@@ -235,23 +350,41 @@ class ExpenseController extends Controller
      * مصروفٌ لا يستطيع الدفترُ حملَه. والرسالةُ تصل من كتبه لا سجلًّا لا
      * يفتحه أحد.
      */
-    private function postToLedger(Expense $expense): void
+    private function postToLedger(Expense $expense, ?\Illuminate\Support\Carbon $paidAt = null): void
     {
-        $transaction = Transaction::create([
-            'business_id' => $expense->business_id,
-            // فرعُ المصروف المباشر — والموزَّعُ دفعةٌ واحدة للنشاط (`ExpenseScope::journalBranch`)
-            'branch_id' => ExpenseScope::journalBranch($expense),
-            'reference' => Transaction::nextReference($expense->business_id),
-            // الوصف اختياريّ فقد يغيب عن الطلب أصلًا — لا يكفي أن يكون nullable
-            'description' => $expense->type.(($expense->description ?? '') !== '' ? ' — '.$expense->description : ''),
-            'method' => $expense->method,
-            'type' => 'مصروف',
-            'amount' => $expense->amount,
-            'employee_name' => $expense->employee_name,
-            'occurred_at' => $expense->spent_at,
-        ]);
+        /*
+         * وورقةُ البوتيك يخرج لها صافيها: مبلغُها ناقصًا ما خفّضه مرتجعٌ أو
+         * خصمٌ بعد صدورها وما أُلغي تحصيلُه (`BoutiqueHolds::payNow`). ويومُ الحركة يومُ خروج
+         * المال: ورقةٌ قُيّدت يومَ صدورها يبقى `spent_at` يومَها، والدرجُ لا
+         * ينقص في شهرٍ مضى.
+         */
+        $sheet = BoutiqueReturns::sheetOf($expense) !== null;
+        // وصفُّ الورقة في «الحركات» بنوعها وقيده سياسةٌ (`BoutiqueMovements::writesCash`) — مطفأةً كما في main حرفًا
+        $sheetRow = $sheet && \App\Support\BoutiqueMovements::writesCash((int) $expense->business_id);
+        $amount = $sheet ? BoutiqueHolds::payNow($expense) : (float) $expense->amount;
+        $accrued = $sheet && Boutiques::accrued($expense);
 
-        $expense->update(['transaction_id' => $transaction->id]);
+        // ورقةٌ استُنفد صافيها لا حركةَ لها — وسائرُ المصروفات كما كانت
+        if (! $sheet || $amount > 0) {
+            $transaction = Transaction::create([
+                'business_id' => $expense->business_id,
+                // فرعُ المصروف المباشر — والموزَّعُ دفعةٌ واحدة للنشاط (`ExpenseScope::journalBranch`)
+                'branch_id' => ExpenseScope::journalBranch($expense),
+                'reference' => Transaction::nextReference($expense->business_id),
+                // الوصف اختياريّ فقد يغيب عن الطلب أصلًا — لا يكفي أن يكون nullable
+                'description' => $expense->type.(($expense->description ?? '') !== '' ? ' — '.$expense->description : ''),
+                'method' => $expense->method,
+                'bank_account_id' => $expense->bank_account_id,
+                'type' => 'مصروف',
+                // وورقةُ البوتيك تُسمّى بنوعها — وسائرُ المصروفات كما كانت
+                'kind' => $sheetRow ? Transaction::BOUTIQUE_SHEET : null,
+                'amount' => $amount,
+                'employee_name' => $expense->employee_name,
+                'occurred_at' => $accrued ? now() : ($paidAt ?? $expense->spent_at),
+            ]);
+
+            $expense->update(['transaction_id' => $transaction->id]);
+        }
 
         /*
          * وقيدٌ مزدوج معه.
@@ -261,6 +394,13 @@ class ExpenseController extends Controller
          * يقابله من مصروفات المحلّ، فيُقرأ ربحٌ لم يتحقّق.
          */
         Books::recordExpense($expense->fresh());
+
+        // وحركةُ سداد ورقة البوتيك تحمل قيدَها — فلا تُقرأ «غير مُرحَّلة» وقيدُها في الدفتر
+        if ($sheetRow && $expense->transaction_id) {
+            Transaction::whereKey($expense->transaction_id)->update([
+                'journal_entry_id' => Books::liveEntriesFor($expense)->last()?->id,
+            ]);
+        }
     }
 
     /**
@@ -269,7 +409,7 @@ class ExpenseController extends Controller
      * وسببُ الفشل يُقيَّد **خارج** المعاملة الساقطة: `Activity::log` داخلها
      * يسقط معها، فيضيع الخبرُ الذي من أجله كُتب.
      */
-    private function postingFailed(Throwable $e): string
+    private function postingFailed(Throwable $e, ?string $fallback = null): string
     {
         Activity::log('updated', 'تعذّر ترحيل قيد مصروف: '.$e->getMessage(), [
             'subject_type' => 'expense',
@@ -277,7 +417,7 @@ class ExpenseController extends Controller
 
         return $e instanceof \RuntimeException
             ? $e->getMessage()
-            : __('تعذّر ترحيل المصروف إلى الدفتر — لم يُسجَّل شيء.');
+            : ($fallback ?? __('تعذّر ترحيل المصروف إلى الدفتر — لم يُسجَّل شيء.'));
     }
 
     /**
@@ -307,27 +447,66 @@ class ExpenseController extends Controller
         $bid = $this->bid();
         $expense = Expense::where('business_id', $bid)->findOrFail($id);
 
+        // مصروفُ راتبٍ: نطاقُه نطاقُ المسيرة — لا يُعاد من هنا
+        if ($expense->isPayroll()) {
+            return back()->withErrors(['scope' => Expense::payrollRefusal()]);
+        }
+
+        /*
+         * وورقةُ البوتيك المقيَّدة يومَ صدورها نطاقُها من فروع مبيعاتها
+         * (`Boutiques::branchScope`)، وقيدُها كُتب بفرعها. فتغييرُه هنا يُفرّق
+         * تقريرَ الفروع عن الدفتر — ولا يُعاد قيدُ الاستحقاق من هذا الباب.
+         */
+        if (Boutiques::accrued($expense)) {
+            return back()->withErrors(['scope' => __('نطاق ورقة البوتيك يُقرأ من فروع مبيعاتها — لا يُغيَّر يدويًّا.')]);
+        }
+
         $scope = ExpenseScope::read($bid, $request->all(), (float) $expense->amount);
-        $before = ExpenseScope::journalBranch($expense);
+        $correction = $this->correction($request);
 
         try {
-            DB::transaction(function () use ($expense, $scope, $before) {
+            DB::transaction(function () use ($bid, $id, $scope, $correction) {
+                /*
+                 * ويُقرأ المصروفُ ثانيةً تحت قفل، وفرعُ قيده معه.
+                 *
+                 * كان «قبل» يُقرأ خارج المعاملة: طلبان على النطاق نفسه يقرآن
+                 * الفرعَ القديم كلاهما، فيعكس الثاني قيدًا عكسه الأوّل ويُرحّل
+                 * فوقه — قيدان حيّان لمصروفٍ واحد.
+                 */
+                $expense = Expense::where('business_id', $bid)->lockForUpdate()->findOrFail($id);
+                $before = ExpenseScope::journalBranch($expense);
+
                 ExpenseScope::apply($expense, $scope);
                 $expense->refresh();
 
                 $after = ExpenseScope::journalBranch($expense);
-                $own = Books::liveEntriesFor($expense)->isNotEmpty();
+                $entryDate = Books::expenseEntryDate($expense);
 
-                if ($own && $before !== $after) {
-                    Books::unpostExpense($expense, auth()->id(), __('تغيير نطاق المصروف'));
-                    Books::recordExpense($expense);
+                if ($entryDate && $before !== $after) {
+                    /*
+                     * والعكسُ وإعادةُ الترحيل بتاريخٍ واحد.
+                     *
+                     * كانت إعادةُ الترحيل بتاريخ المصروف والعكسُ بيوم التغيير:
+                     * مصروفُ سبتمبر يُعاد نطاقُه في أكتوبر فيُطرح من أكتوبر
+                     * ويُضاف إلى سبتمبر ثانيةً. فالشهرُ نفسُه إن لم يُعبَر حدّ،
+                     * وإلّا فما يختاره التاجرُ صراحةً — انظر `BooksPeriod`.
+                     */
+                    $at = BooksPeriod::resolve($bid, $entryDate, $correction['mode'], $correction['reason'], auth()->user());
+                    $why = BooksPeriod::reason(__('تغيير نطاق المصروف'), $entryDate, $at, $correction['reason']);
+
+                    Books::unpostExpense($expense, auth()->id(), $why, $at);
+                    Books::recordExpense($expense, $at ?? BooksPeriod::openOr($bid, $entryDate), auth()->id(), $why);
                 }
 
                 // والحركةُ التي أنشأها المصروفُ نفسُه تتبعه — لا حركةُ المالية
-                if ($own && $expense->transaction_id) {
+                if ($entryDate && $expense->transaction_id) {
                     Transaction::whereKey($expense->transaction_id)->update(['branch_id' => $after]);
                 }
             });
+        } catch (ValidationException $e) {
+            throw $e;
+        } catch (ModelNotFoundException $e) {
+            abort(404);
         } catch (Throwable $e) {
             return back()->withErrors(['scope' => $this->postingFailed($e)]);
         }
@@ -337,9 +516,43 @@ class ExpenseController extends Controller
         return back()->with('toast', ['msg' => __('حُفظ نطاق المصروف'), 'type' => 'success']);
     }
 
-    public function markPaid($id)
+    public function markPaid(Request $request, $id)
     {
         $expense = Expense::where('business_id', $this->bid())->findOrFail($id);
+
+        /*
+         * والراتبُ يُسدَّد من شاشة صرف الرواتب وحدَها: هي التي تخصم الصندوق أو البنك وتقيّد الصرف
+         * وتوسم السطر. وسدادُه من هنا يُخرج المالَ مرّتين ولا يوسم سطرَ المسيرة.
+         */
+        if ($expense->isPayroll()) {
+            return back()->withErrors(['pay' => Expense::payrollRefusal(), 'method' => Expense::payrollRefusal()]);
+        }
+
+        /*
+         * وورقةُ البوتيك تُسدَّد بإذن السداد، لا بقراءة المصروفات.
+         *
+         * هذا هو البابُ الذي تُسدَّد منه الورقةُ فعلًا: مصروفُها هنا، وشاشةُ البوتيك
+         * لا تسدّد إلّا جزءَ المكوّنات. فلو كفت «المصروفات» لَسدّد كلُّ من أُعطي القراءة
+         * — والقراءةُ ليست سدادًا (`BoutiqueAccess`). ومصروفٌ ليس ورقةً لا يتغيّر عليه شيء.
+         */
+        abort_if($expense->sheetItSettles() !== null && ! BoutiqueAccess::pay(auth()->user()), 403,
+            __('ليس لديك صلاحية على مال البوتيكات.'));
+
+        /*
+         * ومن أين خرج المال — يُسأل ساعةَ السداد.
+         *
+         * المصروفُ غيرُ المدفوع قد كُتب قبل أن يُعرف كيف يُدفع، ومصروفُ ورقة
+         * البوتيك يُكتب بلا طريقةٍ أصلًا فتبقى «نقدي». وكان الزرُّ يرسل طلبًا
+         * فارغًا والخادمُ لا يقرأ شيئًا: فتسويةٌ حُوّلت من البنك تُقيَّد من
+         * الصندوق — الدرجُ ينقص مالًا لم يخرج منه، والبنكُ يبقى بمالٍ خرج.
+         * والغيابُ يُبقي ما كُتب، كما كان.
+         */
+        $valid = $request->validate([
+            'method' => ['nullable', 'string', Rule::in(PaymentMethods::ALL)],
+            'bank_account_id' => ['nullable', 'integer'],
+        ]);
+        $method = $valid['method'] ?? null;
+        $bank = $this->chosenBank((int) $expense->business_id, $method ?? (string) $expense->method, $valid['bank_account_id'] ?? null, Books::bankChoiceOn((int) $expense->business_id));
 
         if ($expense->isPaid()) {
             return back()->with('toast', ['msg' => __('الفاتورة مسدَّدة أصلًا'), 'type' => 'info']);
@@ -350,12 +563,58 @@ class ExpenseController extends Controller
          * الدفتر هو العطبُ نفسُه الذي في `store`.
          */
         try {
-            DB::transaction(function () use ($expense) {
-                $expense->update(['status' => Expense::PAID, 'spent_at' => now()]);
-                $this->postToLedger($expense->fresh());
+            $paid = DB::transaction(function () use ($expense, $method, $bank) {
+                /*
+                 * ويُسأل ثانيةً تحت قفل — «أهي مسدَّدة؟» أعلاه تُسأل بلا قفل.
+                 *
+                 * ثلاثُ ضغطاتٍ متزامنة على PostgreSQL وجدتها غيرَ مسدَّدة كلُّها،
+                 * فكتبت كلٌّ حركتَها: قيدٌ واحد في الدفتر، وثلاثُ حركاتٍ في الصندوق —
+                 * ولورقة بوتيكٍ: مستحقًّا دُفع ثلاث مرّات.
+                 */
+                // وورقةُ البوتيك: المتجرُ أوّلًا — وإلغاءُ التحصيل يمسكه قبل أن يعلّق حصّتَها (`BoutiqueHolds::sync`)
+                if ($expense->sheetItSettles() !== null) {
+                    Business::whereKey($expense->business_id)->lockForUpdate()->first();
+                }
+
+                $locked = Expense::whereKey($expense->id)->lockForUpdate()->firstOrFail();
+
+                if ($locked->isPaid()) {
+                    return false;
+                }
+
+                // ورقةٌ كلُّ ما بقي منها معلَّق لا تُوسم مسدَّدة
+                BoutiqueHolds::assertSomethingToPay($locked);
+                // وصفُّ السداد قبل الوسم: قاعدةُ البيانات لا تقبل وسمَ ورقةٍ لم يُقرأ ما عُلّق منها
+                BoutiqueHolds::paying($locked);
+
+                /*
+                 * ويومُ المصروف يومُ سداده — إلّا ورقةَ بوتيكٍ قُيّدت يومَ صدورها:
+                 * مصروفُها في شهر بيعها، فيبقى يومُها ولا تنتقل إلى شهر الدفع.
+                 */
+                $accrued = Boutiques::accrued($locked);
+                // ومصروفٌ استُحقّ في قيدٍ يبقى في شهر استحقاقه: السدادُ يُطفئ المستحَقّ ولا ينقل المصروفَ (`Books::hasAccrual`)
+                $settlesAccrual = Books::hasAccrual($locked);
+                $locked->update(['status' => Expense::PAID] + ($accrued || $settlesAccrual ? [] : ['spent_at' => now()]) + ($method ? ['method' => $method] : []) + ($bank ? ['bank_account_id' => $bank] : []));
+                $this->postToLedger($locked->fresh(), $settlesAccrual ? now() : null);
+                // ومرتجعاتٌ خُفّض بها صافي ورقةٍ قديمة تدخل الدفترَ يومَ سدادها
+                BoutiqueReturns::onSheetPaid($locked, now());
+                // وما أُلغي تحصيلُه لم يُسدَّد: يبقى دَينًا في 2160 بصفّه حتّى يُراجَع
+                BoutiqueHolds::withhold($locked);
+
+                return true;
             });
+        } catch (ModelNotFoundException $e) {
+            // حُذفت بين قراءتها والقفل — لا تُسدَّد فاتورةٌ في المحذوفات
+            abort(404);
+        } catch (SettlementRefused $e) {
+            // رفضٌ بسببه — لا عطبَ يُسجَّل
+            return back()->withErrors(['pay' => $e->getMessage(), 'method' => $e->getMessage()]);
         } catch (Throwable $e) {
             return back()->withErrors(['pay' => $this->postingFailed($e)]);
+        }
+
+        if (! $paid) {
+            return back()->with('toast', ['msg' => __('الفاتورة مسدَّدة أصلًا'), 'type' => 'info']);
         }
 
         Activity::log('updated', 'سدّد المصروف: '.$expense->reference, ['subject_id' => $expense->id]);
@@ -363,36 +622,142 @@ class ExpenseController extends Controller
         return back()->with('toast', ['msg' => __('سُجّل السداد'), 'type' => 'success']);
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
-        $expense = Expense::where('business_id', $this->bid())->findOrFail($id);
+        $bid = $this->bid();
+        $correction = $this->correction($request);
 
         /*
-         * القيد يتبع مصروفه.
+         * ═══ أربعُ خطواتٍ تقع معًا أو لا يقع منها شيء ═══
          *
-         * كان الحذف يُخفي المصروف ويترك سطره في دفتر المالية: تقرأ
-         * المصروفات فترى صفرًا، وتقرأ المالية فترى ٣٠٠. والقيد اليتيم يدخل
-         * المطابقة البنكية كأنّ مبلغًا خرج.
+         * حذفُ حركة المالية، وعكسُ القيد، وحذفُ المصروف — كانت متتاليةً خارج
+         * معاملة، وكلُّ عكسٍ في معاملته وحده. فإن سقط العكسُ بعد حذف الحركة
+         * اختفى المالُ من شاشة المالية وبقي في الدفتر، وإن سقط حذفُ المصروف
+         * بعد العكس بقي مصروفٌ ظاهرٌ لا يعدّه الدفتر. وكلاهما لا يظهر إلّا
+         * لمن يطابق الشاشتين.
+         *
+         * ويُقرأ المصروفُ تحت قفل: ضغطتان على «حذف» لا تمرّان كلتاهما — الثانية
+         * تنتظر الأولى ثمّ لا تجد مصروفًا حيًّا فتُردّ ٤٠٤. وسجلُّ النشاط بعد
+         * نجاح المعاملة، كي لا يقول «حُذف» عن شيءٍ لم يُحذف.
          */
-        $expense->transaction()->delete();
-        // وقيدُ الدفتر يُعكس لا يُمحى: أثرُه صفرٌ في الرصيد، وتاريخُه مقروء
-        Books::unpostExpense($expense, auth()->id(), __('حذف المصروف'));
-        Activity::log('deleted', 'حذف المصروف: '.$expense->reference, ['subject_id' => $expense->id, 'subject_type' => 'expense']);
+        try {
+            [$why, $at] = DB::transaction(function () use ($bid, $id, $correction) {
+                $expense = Expense::where('business_id', $bid)->lockForUpdate()->findOrFail($id);
 
-        /*
-         * المرفق يبقى مع المصروف المحذوف.
-         *
-         * صار الحذف ناعمًا يُستدرَك من «المحذوفات»، ومصروفٌ يعود بلا فاتورته
-         * نصفُ استعادة: القيد يظهر في التقرير ولا شيء يُقدَّم للمحاسب.
-         * والملفات تُنظَّف مع المسح النهائي لا مع الإخفاء.
-         */
-        $expense->delete();
+                if ($expense->isPayroll()) {
+                    throw ValidationException::withMessages(['expense' => Expense::payrollRefusal()]);
+                }
+
+                // ومصروفُ ورقة البوتيك يُسأل عنه أوّلًا، قبل أن يُمسّ صندوقٌ أو قيد — انظر `Expense::booted`
+                if ($sheet = $expense->sheetItSettles()) {
+                    throw ValidationException::withMessages(['expense' => Expense::sheetRefusal($sheet)]);
+                }
+
+                /*
+                 * ومصروفٌ وُلد من حركةٍ في شاشة المالية لا يُحذف من هنا.
+                 *
+                 * قيدُه على حركته لا عليه (`Books::recordMovement`)، فلا يجد
+                 * `unpostExpense` ما يعكسه: كان الحذفُ يُخفي المصروفَ والحركةَ
+                 * ويترك قيدَهما حيًّا — مالٌ يقرؤه الدفترُ خارجًا ولا تقرؤه
+                 * شاشة. والردُّ أسلمُ من محوٍ نصفيّ.
+                 *
+                 * ولا يُدَلّ على بابٍ لا يُفتح: شاشةُ القيود لا تعكس إلّا اليدويّ،
+                 * ولا حذفَ لحركة المالية بعدُ — فالرسالةُ تقول ما هو، لا ما لا يُفعل.
+                 */
+                if ($this->bornOfAMovement($expense)) {
+                    throw ValidationException::withMessages(['expense' => __(
+                        'هذا المصروف سُجّل من حركةٍ في شاشة المالية، وقيدُه على الحركة لا عليه — فلا يُحذف من هنا، كي لا يبقى قيدُه حيًّا بلا مصروف.',
+                    )]);
+                }
+
+                /*
+                 * وكذلك صفُّ هالك المخزون: قيدُه على حركة المخزون (مدين مصروفاتٌ
+                 * أخرى، دائن المخزون)، والصفُّ هنا وجهُه في الشاشة. حذفُه من هنا
+                 * يُخفي الهالكَ ويُبقيه في الدفتر، واستعادتُه كانت تُعيده نقدًا
+                 * من الصندوق (`Books::postedElsewhere`).
+                 */
+                if ($expense->method === StockLosses::EXPENSE_METHOD) {
+                    throw ValidationException::withMessages(['expense' => __(
+                        'هذا هالكُ مخزونٍ قُيّد من الجرد، وقيدُه على المخزون لا على الصندوق — فلا يُحذف من شاشة المصروفات، كي لا يختفي من هنا ويبقى في الدفتر.',
+                    )]);
+                }
+
+                $why = __('حذف المصروف');
+                $at = null;
+
+                if ($entryDate = Books::expenseEntryDate($expense)) {
+                    $at = BooksPeriod::resolve($bid, $entryDate, $correction['mode'], $correction['reason'], auth()->user());
+                    $why = BooksPeriod::reason($why, $entryDate, $at, $correction['reason']);
+                }
+
+                /*
+                 * القيد يتبع مصروفه.
+                 *
+                 * كان الحذف يُخفي المصروف ويترك سطره في دفتر المالية: تقرأ
+                 * المصروفات فترى صفرًا، وتقرأ المالية فترى ٣٠٠. والقيد اليتيم يدخل
+                 * المطابقة البنكية كأنّ مبلغًا خرج.
+                 */
+                $expense->transaction()->delete();
+                // وقيدُ الدفتر يُعكس لا يُمحى: أثرُه صفرٌ في الرصيد، وتاريخُه مقروء
+                Books::unpostExpense($expense, auth()->id(), $why, $at);
+
+                /*
+                 * المرفق يبقى مع المصروف المحذوف.
+                 *
+                 * صار الحذف ناعمًا يُستدرَك من «المحذوفات»، ومصروفٌ يعود بلا فاتورته
+                 * نصفُ استعادة: القيد يظهر في التقرير ولا شيء يُقدَّم للمحاسب.
+                 * والملفات تُنظَّف مع المسح النهائي لا مع الإخفاء.
+                 */
+                $expense->delete();
+
+                return [$why, $at];
+            });
+        } catch (ValidationException $e) {
+            return back()->withErrors($e->errors())
+                ->with('toast', ['msg' => collect($e->errors())->flatten()->first(), 'type' => 'danger']);
+        } catch (ModelNotFoundException $e) {
+            abort(404);
+        } catch (Throwable $e) {
+            return back()->with('toast', ['msg' => $this->postingFailed($e, __('تعذّر حذف المصروف — لم يتغيّر شيء.')), 'type' => 'danger']);
+        }
+
+        $expense = Expense::withTrashed()->where('business_id', $bid)->findOrFail($id);
+        // والسطرُ عمودٌ بـ255 حرفًا — يُقصَّر صدرُه ويبقى السببُ، ولا يسقط على PostgreSQL بعد أن تمّ الحذف
+        Activity::log('deleted', BooksPeriod::fit('حذف المصروف: '.$expense->reference, $why !== __('حذف المصروف') ? $why : null),
+            ['subject_id' => $expense->id, 'subject_type' => 'expense']);
 
         return back()->with('toast', [
             'msg' => __('تم حذف المصروف'),
             'type' => 'warning',
-            'undo' => ['url' => route('admin.expenses.restore', $expense->id), 'label' => $expense->reference ?: $expense->type],
+            /*
+             * و«تراجع» لا يُعرض لعكسٍ وقع في شهرٍ مضى: الإشعارُ يُرسل الاستعادةَ
+             * بلا اختيارٍ ولا سبب، والخادمُ يردّها حينئذٍ دائمًا. فالاستعادةُ من
+             * «المحذوفات» حيث يُسأل عنهما.
+             */
+            'undo' => $at && BooksPeriod::crosses($at) ? null
+                : ['url' => route('admin.expenses.restore', $expense->id), 'label' => $expense->reference ?: $expense->type],
         ]);
+    }
+
+    /**
+     * اختيارُ تصحيح الفترة السابقة وسببُه — يُرسَلان حين يعبر التصحيحُ حدَّ شهر.
+     *
+     * @return array{mode: ?string, reason: ?string}
+     */
+    private function correction(Request $request): array
+    {
+        $data = $request->validate([
+            'correction' => ['nullable', 'string', Rule::in(BooksPeriod::MODES)],
+            'correction_reason' => ['nullable', 'string', 'max:'.BooksPeriod::REASON_MAX],
+        ]);
+
+        return ['mode' => $data['correction'] ?? null, 'reason' => $data['correction_reason'] ?? null];
+    }
+
+    /** هل قيدُ هذا المصروف على حركته في شاشة المالية لا عليه؟ */
+    private function bornOfAMovement(Expense $expense): bool
+    {
+        return Books::liveEntriesFor($expense)->isEmpty() && Books::movementEntryIsLive($expense);
     }
 
     /**

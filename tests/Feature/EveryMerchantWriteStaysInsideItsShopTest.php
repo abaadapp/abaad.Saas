@@ -35,6 +35,20 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
     {
         parent::setUp();
         $this->buildTwoShops();
+        // وبوابةُ عملاء RIBBON للمتجر A — معرّفُه ونطاقُه (`RibbonPortal\Portal`)
+        config(['storefront.ribbon_customer_portal' => ['business' => (int) $this->a->id, 'enabled' => true], 'storefront.subdomain_businesses' => [(int) $this->a->id => 'ribbon']]);
+        // ومستحقّاتُ مكوّنات البوتيك مفتوحةٌ للمتجرين: بلاها تُردّ أبوابُها بـ404 قبل أن يُسأل عن الملكيّة
+        \Illuminate\Support\Facades\DB::table('businesses')->whereIn('id', [$this->a->id, $this->b->id])
+            ->update(['boutiques_enabled' => true, 'boutique_components_enabled' => true]);
+        /*
+         * ‏‏وأتمتةُ الردود بالكلمات مفتوحةٌ هنا (`ChannelAutomationsSwitch`): مقفلةً تردّ صفحتُها وأبوابُها ٤٠٤
+         * قبل أن يُسأل سؤالُ هذا الاختبار — فتمرّ بلا حارس.
+         */
+        \App\Support\ChannelAutomationsSwitch::set(\App\Support\ChannelAutomationsSwitch::ALL);
+        \App\Support\WhatsAppCampaignsSwitch::set(\App\Support\WhatsAppCampaignsSwitch::ALL);
+        // ‏‏وإنستقرام مفتوحٌ هنا (`InstagramPlatform`) — أبوابُ أتمتته تردّ ٤٠٤ بلا مفتاحه
+        \App\Support\InstagramPlatform::setCredentials('1234567890', 'test-instagram-secret');
+        \App\Support\InstagramPlatform::setMode(\App\Support\InstagramPlatform::ALL);
     }
 
     /**
@@ -51,12 +65,14 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
             'catalog' => [
                 ['المنتجات', 'put', 'admin.products.update', ['id' => 'product']],
                 ['المنتجات', 'patch', 'admin.products.quick', ['id' => 'product']],
+                ['المنتجات', 'patch', 'admin.products.websiteStatus', ['id' => 'product']],
                 ['المنتجات', 'post', 'admin.products.toggle', ['id' => 'product']],
                 ['المنتجات', 'post', 'admin.products.duplicate', ['id' => 'product']],
                 ['المنتجات', 'delete', 'admin.products.destroy', ['id' => 'product']],
                 ['المنتجات', 'post', 'admin.products.restore', ['id' => 'product']],
                 ['المنتجات', 'delete', 'admin.products.purge', ['id' => 'product']],
                 ['صور المنتج', 'post', 'admin.products.images.store', ['id' => 'product']],
+                ['صور المنتج', 'put', 'admin.products.images.order', ['id' => 'product']],
                 ['صور المنتج', 'post', 'admin.products.images.promote', ['id' => 'product', 'imageId' => 'image'], ['id']],
                 ['صور المنتج', 'delete', 'admin.products.images.destroy', ['id' => 'product', 'imageId' => 'image'], ['id']],
                 ['صور المنتج', 'delete', 'admin.products.images.destroyMain', ['id' => 'product']],
@@ -69,6 +85,12 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['الإضافات', 'put', 'admin.products.addons.sync', ['id' => 'product']],
                 ['الإضافات', 'delete', 'admin.products.addons.destroy', ['id' => 'product', 'addon' => 'addon'], ['id']],
                 ['الإضافات', 'put', 'admin.products.addons.update', ['addon' => 'addon']],
+                // وصفحةُ الإضافات: الإيقافُ، ومنتجٌ يدخل مدى إضافةٍ مخصّصة أو يخرج منه — بالاتّجاهين
+                ['الإضافات', 'put', 'admin.addons.active', ['addon' => 'addon'], [], ['active' => false]],
+                ['الإضافات', 'put', 'admin.products.addons.link', ['id' => 'product', 'addon' => 'addon'], ['id']],
+                ['الإضافات', 'put', 'admin.products.addons.link', ['id' => 'product', 'addon' => 'addon'], ['addon']],
+                ['الإضافات', 'delete', 'admin.products.addons.unlink', ['id' => 'product', 'addon' => 'addon'], ['id']],
+                ['الإضافات', 'delete', 'admin.products.addons.unlink', ['id' => 'product', 'addon' => 'addon'], ['addon']],
                 ['الأقسام', 'patch', 'admin.products.categories.update', ['category' => 'category'], [], ['name' => 'مسروق', 'name_en' => 'Stolen']],
                 ['الأقسام', 'delete', 'admin.products.categories.destroy', ['category' => 'category']],
                 ['بطاقة القسم', 'patch', 'admin.products.categories.card', ['category' => 'category'], [], ['card_hidden' => true]],
@@ -87,6 +109,18 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['البوتيكات', 'delete', 'admin.boutiques.destroy', ['id' => 'boutique']],
                 ['البوتيكات', 'post', 'admin.boutiques.attach', ['id' => 'boutique']],
                 ['البوتيكات', 'post', 'admin.boutiques.settle', ['id' => 'boutique']],
+                ['البوتيكات', 'post', 'admin.boutiques.agreements.store', ['id' => 'boutique']],
+                ['البوتيكات', 'post', 'admin.boutiques.agreements.end', ['id' => 'boutique', 'agreement' => 'boutique_price_agreement'], ['id'], ['effective_on' => '2099-01-01', 'reference' => 'HACKED']],
+                ['البوتيكات', 'post', 'admin.boutiques.components.pay', ['id' => 'boutique', 'settlement' => 'boutique_settlement'], ['id'], ['method' => 'نقدي']],
+                ['البوتيكات', 'post', 'admin.boutiques.refund', ['id' => 'boutique'], [], ['method' => 'نقدي']],
+                ['البوتيكات', 'post', 'admin.boutiques.returns.review', ['id' => 'boutique'], [], ['note' => 1, 'bearer' => 'shop', 'why' => 'HACKED']],
+                ['البوتيكات', 'post', 'admin.boutiques.returns.receipt', ['id' => 'boutique'], [], ['method' => 'نقدي', 'reference' => 'HACKED']],
+                ['البوتيكات', 'post', 'admin.boutiques.returns.offset', ['id' => 'boutique'], [], ['settlement' => 1]],
+                ['البوتيكات', 'post', 'admin.boutiques.holds.release', ['id' => 'boutique', 'hold' => 'boutique_hold'], ['id'], ['why' => 'HACKED']],
+                ['البوتيكات', 'post', 'admin.boutiques.holds.review', ['id' => 'boutique', 'hold' => 'boutique_hold'], ['id'], ['why' => 'HACKED']],
+                ['البوتيكات', 'post', 'admin.boutiques.holds.pay', ['id' => 'boutique', 'hold' => 'boutique_hold'], ['id'], ['method' => 'نقدي']],
+                ['منتجات البوتيك', 'post', 'admin.products.boutique-parts.store', ['id' => 'product'], [], ['mode' => 'included', 'quantity' => 1]],
+                ['منتجات البوتيك', 'delete', 'admin.products.boutique-parts.destroy', ['id' => 'product', 'kind' => 'part_kind', 'part' => 'recipe'], ['id']],
                 ['الكوبونات', 'post', 'admin.coupons.toggle', ['id' => 'coupon']],
                 ['الكوبونات', 'patch', 'admin.coupons.limits', ['id' => 'coupon']],
                 ['الكوبونات', 'delete', 'admin.coupons.destroy', ['id' => 'coupon']],
@@ -101,12 +135,23 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['العملاء', 'post', 'admin.customers.internal', ['id' => 'customer']],
                 ['العملاء', 'post', 'admin.customers.language', ['id' => 'customer']],
                 ['العملاء', 'post', 'admin.customers.note', ['id' => 'customer']],
-                ['العملاء', 'post', 'admin.customers.redeem', ['id' => 'customer']],
+                // وتصحيحُ رصيد النقاط — لعميلٍ من المتجر نفسِه وحده (`CustomerController::adjustPoints`)
+                ['العملاء', 'post', 'admin.customers.points.adjust', ['id' => 'customer']],
+                // وطلبُ دفعةٍ برابط — لعميلٍ من المتجر نفسِه وحده (`PaymentRequestController`)
+                ['العملاء', 'post', 'admin.customers.paymentLink', ['id' => 'customer']],
+                // وبوابةُ عملاء RIBBON — مفتوحةٌ هنا للمتجر A: مغلقةً تردّ أبوابُها ٤٠٤ قبل أن يُسأل لمن العميل
+                ['بوابة العملاء', 'delete', 'admin.customers.portal.stop', ['id' => 'customer']],
+                ['بوابة العملاء', 'post', 'admin.customers.portal.allow', ['id' => 'customer']],
+                ['بوابة العملاء', 'delete', 'admin.settings.portal.link', ['link' => 'portal_link']],
+                ['بوابة العملاء', 'post', 'admin.settings.portal.allow', ['link' => 'portal_link']],
                 ['عناوين العميل', 'post', 'admin.customers.addresses.save', ['id' => 'customer']],
                 ['عناوين العميل', 'post', 'admin.customers.addresses.default', ['id' => 'customer', 'addressId' => 'address'], ['id']],
                 ['عناوين العميل', 'delete', 'admin.customers.addresses.delete', ['id' => 'customer', 'addressId' => 'address'], ['id']],
                 ['الطلبات', 'put', 'admin.orders.details.update', ['number' => 'order_number']],
                 ['الطلبات', 'post', 'admin.orders.status', ['number' => 'order_number']],
+                ['الطلبات', 'post', 'admin.orders.boutique-pieces', ['number' => 'order_number'], [], ['action' => 'returned', 'pieces' => [1 => 1]]],
+                ['الطلبات', 'post', 'admin.orders.boutique-returns', ['number' => 'order_number'], [], ['note' => 1, 'sellable' => 1, 'damaged' => 0]],
+                ['الطلبات', 'post', 'admin.orders.boutique-checks', ['number' => 'order_number'], [], ['check' => 1, 'sellable' => 1, 'damaged' => 0, 'lost' => 0]],
                 ['الطلبات', 'post', 'admin.orders.send', ['number' => 'order_number']],
                 // رسالةٌ لمستلِم الهديّة ليُعرف موقعُه — لا تبلغ طلبَ متجرٍ آخر (GiftOrders)
                 ['الطلبات', 'post', 'admin.orders.contactRecipient', ['number' => 'order_number']],
@@ -123,12 +168,28 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['تصحيح الطلب', 'post', 'admin.orders.items.replace', ['number' => 'order_number', 'item' => 'item'], ['number']],
                 ['تصحيح الطلب', 'put', 'admin.orders.items.note', ['number' => 'order_number', 'item' => 'item'], ['number']],
                 ['تصحيح الطلب', 'post', 'admin.orders.balance.collect', ['number' => 'order_number']],
+                // و«قبض عند التسليم» — طلبُ متجرٍ آخر لا يُقبض ولا تُصدر له فاتورة (`CollectOnDelivery`)
+                ['قبض عند التسليم', 'post', 'admin.orders.collectOnDelivery', ['number' => 'order_number']],
                 ['التجهيز', 'post', 'admin.preparation.check', ['number' => 'order_number']],
                 ['التجهيز', 'post', 'admin.preparation.move', ['number' => 'order_number']],
                 ['فواتير العملاء', 'post', 'admin.customerInvoices.issue', ['id' => 'invoice']],
                 ['فواتير العملاء', 'post', 'admin.customerInvoices.cancel', ['id' => 'invoice']],
                 ['فواتير العملاء', 'post', 'admin.customerInvoices.creditNote', ['id' => 'invoice']],
+                ['فواتير العملاء', 'post', 'admin.customerInvoices.boutiquePieces', ['id' => 'invoice']],
+                // وتعديلُ الورقة بعد كتابتها — المعاينةُ لا تكتب، والحفظُ يكتب: كلاهما من متجره وحده
+                ['فواتير العملاء', 'post', 'admin.customerInvoices.editPreview', ['id' => 'invoice']],
+                ['فواتير العملاء', 'put', 'admin.customerInvoices.update', ['id' => 'invoice']],
+                // و«إلغاء وإصدار بديلة» — يُلغي فاتورةً ويكتب مسودّة: من متجره وحده
+                ['فواتير العملاء', 'post', 'admin.customerInvoices.replace', ['id' => 'invoice']],
+                // وتسميةُ طلبِ إشعارٍ دائن — الإشعارُ يُقرأ بمتجر الجلسة (`CreditNoteOrders`)
+                ['فواتير العملاء', 'post', 'admin.customerInvoices.creditNotes.order', ['note' => 'credit_note']],
                 ['فواتير العملاء', 'post', 'admin.customerInvoices.remind', ['id' => 'invoice']],
+                // ورابطُ دفع الفاتورة — على فاتورةٍ من المتجر نفسِه وحده
+                ['فواتير العملاء', 'post', 'admin.customerInvoices.paymentLink', ['id' => 'invoice']],
+                // والتجهيزُ بعد السداد — على فاتورةٍ من المتجر نفسِه وحده
+                ['فواتير العملاء', 'post', 'admin.customerInvoices.preparation.save', ['id' => 'invoice']],
+                ['فواتير العملاء', 'delete', 'admin.customerInvoices.preparation.remove', ['id' => 'invoice']],
+                ['فواتير العملاء', 'post', 'admin.customerInvoices.preparation.activate', ['id' => 'invoice']],
                 ['فواتير العملاء', 'post', 'admin.customerInvoices.attach', ['id' => 'invoice']],
                 ['فواتير العملاء', 'delete', 'admin.customerInvoices.detach', ['id' => 'invoice', 'attachment' => 'invoice_attachment'], ['id']],
                 ['سندات القبض', 'post', 'admin.customerPayments.cancel', ['id' => 'payment']],
@@ -137,6 +198,15 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['الشيكات', 'post', 'admin.finance.cheques.clear', ['id' => 'payment']],
                 ['الشيكات', 'post', 'admin.finance.cheques.bounce', ['id' => 'payment']],
                 ['روابط الدفع', 'post', 'admin.finance.paymentLinks.cancel', ['id' => 'payment_link']],
+                ['روابط الدفع', 'post', 'admin.finance.paymobSettlements.retry', ['id' => 'paymob_settlement']],
+                ['روابط الدفع', 'post', 'admin.finance.paymobSettlements.cancel', ['id' => 'paymob_settlement']],
+                ['روابط الدفع', 'post', 'admin.finance.paymobSettlements.attribute', ['id' => 'paymob_settlement'], [], ['items' => ['link:1'], 'note' => 'كشف Paymob']],
+                ['روابط الدفع', 'post', 'admin.finance.paymobSettlements.items.store', ['id' => 'paymob_settlement'], [], ['items' => ['link:1']]],
+                ['روابط الدفع', 'post', 'admin.finance.paymobSettlements.waiting', ['id' => 'paymob_settlement'], [], ['through' => '2027-01-01']],
+                ['روابط الدفع', 'post', 'admin.finance.paymobSettlements.items.remove', ['id' => 'paymob_settlement'], [], ['items' => ['link:1']]],
+                ['روابط الدفع', 'post', 'admin.finance.paymobSettlements.dropUnsure', ['id' => 'paymob_settlement']],
+                ['روابط الدفع', 'post', 'admin.finance.paymobSettlements.post', ['id' => 'paymob_settlement']],
+                ['روابط الدفع', 'post', 'admin.finance.paymobSettlementItems.remove', ['id' => 'paymob_settlement_item']],
                 ['المراجعات', 'post', 'admin.marketing.reviews.status', ['id' => 'review']],
                 ['المراجعات', 'post', 'admin.marketing.reviews.reply', ['id' => 'review']],
                 ['المراجعات', 'delete', 'admin.marketing.reviews.destroy', ['id' => 'review']],
@@ -151,9 +221,21 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['فواتير الموردين', 'post', 'admin.purchases.invoices.reject', ['id' => 'supplier_invoice']],
                 ['فواتير الموردين', 'post', 'admin.purchases.invoices.cancel', ['id' => 'supplier_invoice']],
                 ['فواتير الموردين', 'post', 'admin.purchases.invoices.pay', ['id' => 'supplier_invoice']],
+                // عكسُ سداد سند المورّد (متجر سعود): السندُ والقيدُ كلاهما من المتجر B، والسببُ حاضرٌ كي لا يُردّ عند التحقّق
+                ['فواتير الموردين', 'post', 'admin.purchases.invoices.payments.reverse', ['id' => 'supplier_invoice', 'entry' => 'journal'], [], ['reason' => 'HACKED']],
                 ['فواتير الموردين', 'delete', 'admin.purchases.invoices.destroy', ['id' => 'supplier_invoice']],
                 ['إذونات الاستلام', 'post', 'admin.inventory.receipts.approve', ['id' => 'grn']],
                 ['إذونات الاستلام', 'post', 'admin.inventory.receipts.reject', ['id' => 'grn']],
+                ['نقل المخزون', 'post', 'admin.inventory.transfers.approve', ['id' => 'transfer'], [], ['self_approve' => 1]],
+                ['نقل المخزون', 'post', 'admin.inventory.transfers.reject', ['id' => 'transfer'], [], ['reason' => 'محاولة من متجرٍ آخر']],
+                ['نقل المخزون', 'post', 'admin.inventory.transfers.prepare', ['id' => 'transfer']],
+                ['نقل المخزون', 'post', 'admin.inventory.transfers.dispatch', ['id' => 'transfer']],
+                ['نقل المخزون', 'post', 'admin.inventory.transfers.receive', ['id' => 'transfer'], [], ['quantities' => [1 => 1]]],
+                ['نقل المخزون', 'post', 'admin.inventory.transfers.resolve', ['id' => 'transfer'], [], ['line_id' => 1, 'kind' => 'returned', 'quantity' => 1, 'reason' => 'محاولة من متجرٍ آخر']],
+                ['نقل المخزون', 'post', 'admin.inventory.transfers.cancel', ['id' => 'transfer'], [], ['reason' => 'محاولة من متجرٍ آخر']],
+                ['طلبات التزويد', 'post', 'admin.inventory.supply.approve', ['id' => 'supply'], [], ['supply' => [1 => ['source_branch_id' => 1, 'quantity' => 1]]]],
+                ['طلبات التزويد', 'post', 'admin.inventory.supply.reject', ['id' => 'supply'], [], ['reason' => 'محاولة من متجرٍ آخر']],
+                ['طلبات التزويد', 'post', 'admin.inventory.supply.cancel', ['id' => 'supply'], [], ['reason' => 'محاولة من متجرٍ آخر']],
                 ['المصروفات', 'post', 'admin.expenses.paid', ['id' => 'expense']],
                 ['المصروفات', 'put', 'admin.expenses.scope', ['id' => 'expense'], [], ['scope' => 'business']],
                 ['المصروفات', 'delete', 'admin.expenses.destroy', ['id' => 'expense']],
@@ -175,8 +257,11 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['الرواتب', 'post', 'admin.payroll.approve', ['id' => 'payroll']],
                 ['الرواتب', 'post', 'admin.payroll.pay', ['id' => 'payroll']],
                 ['الرواتب', 'delete', 'admin.payroll.destroy', ['id' => 'payroll']],
+                ['سطور الرواتب', 'post', 'admin.payroll.lines.add', ['id' => 'payroll']],
                 ['سطور الرواتب', 'put', 'admin.payroll.lines.update', ['id' => 'payroll_line']],
                 ['سطور الرواتب', 'delete', 'admin.payroll.lines.destroy', ['id' => 'payroll_line']],
+                ['نسب الحماية الاجتماعية', 'put', 'admin.payroll.social.update', ['id' => 'social_rate'], [], ['branch_code' => 'HACKED', 'party' => 'employee', 'rate_percent' => 9, 'wage_basis' => 'gross', 'effective_from' => '2030-01-01']],
+                ['نسب الحماية الاجتماعية', 'delete', 'admin.payroll.social.destroy', ['id' => 'social_rate']],
             ],
             'staff' => [
                 ['الموظفون', 'put', 'admin.employees.update', ['id' => 'employee']],
@@ -200,6 +285,22 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 ['Google', 'delete', 'admin.integrations.google.branch.unlink', ['branch' => 'branch']],
                 ['Google Business', 'post', 'admin.integrations.googleBusiness.branch.link', ['branch' => 'branch']],
                 ['Google Business', 'post', 'admin.integrations.googleBusiness.branch.sync', ['branch' => 'branch']],
+                ['محادثات واتساب', 'post', 'admin.whatsappInbox.reply', ['chat' => 'whatsapp_chat']],
+                ['محادثات واتساب', 'post', 'admin.whatsappInbox.followUp', ['chat' => 'whatsapp_chat']],
+                ['محادثات واتساب', 'post', 'admin.whatsappInbox.order.takeOver', ['chat' => 'whatsapp_chat']],
+                ['محادثات واتساب', 'post', 'admin.whatsappInbox.order.close', ['chat' => 'whatsapp_chat']],
+                ['محادثات واتساب', 'post', 'admin.whatsappInbox.order.resendLink', ['chat' => 'whatsapp_chat']],
+                ['محادثات واتساب', 'post', 'admin.whatsappInbox.order.resendPaid', ['chat' => 'whatsapp_chat']],
+                ['أتمتة واتساب', 'put', 'admin.integrations.whatsapp.automations.update', ['automation' => 'channel_automation']],
+                ['أتمتة واتساب', 'post', 'admin.integrations.whatsapp.automations.status', ['automation' => 'channel_automation'], [], ['status' => 'paused']],
+                ['أتمتة واتساب', 'delete', 'admin.integrations.whatsapp.automations.destroy', ['automation' => 'channel_automation']],
+                ['قوالب العروض', 'delete', 'admin.marketing.whatsapp.campaigns.templates.destroy', ['template' => 'campaign_template']],
+                ['حملات واتساب', 'post', 'admin.marketing.whatsapp.campaigns.pause', ['campaign' => 'campaign']],
+                ['حملات واتساب', 'post', 'admin.marketing.whatsapp.campaigns.resume', ['campaign' => 'campaign']],
+                ['حملات واتساب', 'post', 'admin.marketing.whatsapp.campaigns.cancel', ['campaign' => 'campaign']],
+                ['أتمتة إنستقرام', 'put', 'admin.integrations.instagram.automations.update', ['automation' => 'instagram_automation']],
+                ['أتمتة إنستقرام', 'post', 'admin.integrations.instagram.automations.status', ['automation' => 'instagram_automation'], [], ['status' => 'paused']],
+                ['أتمتة إنستقرام', 'delete', 'admin.integrations.instagram.automations.destroy', ['automation' => 'instagram_automation']],
             ],
             'website' => [
                 ['صفحات الموقع', 'put', 'admin.website.pages.update', ['id' => 'page']],
@@ -364,6 +465,20 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
         'admin.settings.templates.preview' => 'مثلُه',
         'admin.help.reply' => 'محادثاتُ الدعم تُقرأ بـ`Support::visibleTo` — حارسُها في اختبارات الدعم',
         'admin.integrations.googleBusiness.reply' => '{review} مراجعةُ Google لا تُنشأ بلا حسابٍ مربوط — مقيّدةٌ بفروع المتجر (GoogleBusinessController:164)',
+        'admin.preparation.invoiceMove' => '{id} مهمّةُ تجهيزِ فاتورةٍ تظهر بسدادٍ موثَّق — مقيّدةٌ بمتجر الجلسة وفرعه (CustomerInvoicePreparations::board)، وحارسُها `TheBoardPreparesAPaidCustomerInvoiceTest::test_another_shop_neither_sees_nor_touches_the_task`',
+        'admin.preparation.invoiceRequeue' => 'مثلُه — والورقةُ من مهمّة المتجر نفسِه (`APaidCustomerInvoicePrintsOnceAtItsTillTest`)',
+        'admin.preparation.invoicePrintConfirm' => 'مثلُه — وحارسُها `APaperNeverWaitsOnAGoneTillTest::test_a_neighbours_till_is_never_a_target_and_its_cookie_opens_nothing_here`',
+        'admin.preparation.invoiceDetails' => 'مثلُه — مهمّةٌ ظهرت في لوحة متجر الجلسة وفرعه، وحارسُها `DeliveryDetailsAreCorrectedOnTheBoardTest::test_another_shops_task_is_not_found`',
+        'admin.customerInvoices.corrections.approve' => '{correction} طلبُ تصحيحٍ يُقرأ بمتجر الجلسة (`FinancialCorrectionController::find`) ثمّ يُقفل بمتجره (`FinancialCorrections::lockPending`) — وحارسُها `AFinancialCorrectionWaitsForASecondPersonTest::test_another_shop_neither_sees_nor_decides_a_request`',
+        'admin.customerInvoices.corrections.reject' => 'مثلُه',
+        'admin.customerInvoices.corrections.withdraw' => 'مثلُه',
+        'pos.printJobs.ack' => '{id} ورقةُ طابورٍ يحجزها صندوقٌ — لا يكتب عليها إلّا صندوقُها ومتجرُها (`PrintJobs::acknowledge`)، وحارسُها `APaidCustomerInvoicePrintsOnceAtItsTillTest::test_two_tills_never_share_one_paper`',
+        'admin.subscription.addons.renews' => '{id} استحقاقُ إضافةٍ يُقرأ بمتجر الجلسة (`SubscriptionAddonController::renews`) — وحارسُها `TheOwnerAloneBuysAddonsForHisOwnShopTest::test_a_shop_never_reaches_another_shops_addons_requests_or_invoices`',
+        'admin.website.legal.draft' => '{kind} نوعُ صفحةٍ قانونيّة من قائمةٍ ثابتة (`StoreLegal::KINDS`) لا صفّ — والكتابةُ بمتجر الجلسة، وحارسُها `EveryStoreGetsItsLegalPagesWithoutCodeTest::test_one_store_never_shows_another_stores_pages_or_data`',
+        'admin.website.legal.publish' => 'مثلُه',
+        'admin.website.legal.restore' => 'مثلُه',
+        'admin.website.legal.preview' => 'مثلُه — ولا يكتب شيئًا',
+        'pos.printJobs.confirm' => '{id} ورقةٌ فتح صندوقٌ حوارَها — لا يجيب عنها إلّا صندوقُها ومتجرُها (`PrintJobs::confirmPrinted`·`notPrinted`)، وحارسُها `AnOpenedPrintDialogIsNotAPrintedPaperTest::test_only_the_till_that_opened_the_dialog_answers_for_it`',
     ];
 
     public function test_no_id_door_is_left_out(): void

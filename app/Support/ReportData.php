@@ -144,7 +144,7 @@ class ReportData
     private static function categoryOptions(int $bid): array
     {
         return Category::where('business_id', $bid)->orderBy('name')
-            ->get(['id', 'name'])->map(fn ($c) => ['value' => (string) $c->id, 'label' => $c->name])->all();
+            ->get(['id', 'name', 'name_en'])->map(fn ($c) => ['value' => (string) $c->id, 'label' => CategoryName::display($c->name, $c->name_en, app()->getLocale())])->all();
     }
 
     /* ==================== ضريبة القيمة المضافة ==================== */
@@ -189,10 +189,26 @@ class ReportData
          * وضريبتُه على الشاشة كي لا يُقرأ الرقمُ ناقصًا بلا سبب.
          */
         $bought = (clone $invoices)->where('approval_status', SupplierInvoices::APPROVED)
-            ->get(['issued_at', 'subtotal', 'tax']);
+            ->get(['id', 'issued_at', 'subtotal', 'tax']);
 
-        $waiting = (clone $invoices)->where('approval_status', SupplierInvoices::PENDING)
-            ->get(['tax']);
+        /*
+         * ═══ والمخصومُ ما رحّله الدفتر إلى «ضريبة المدخلات»، لا المكتوبُ على السند ═══
+         *
+         * السندُ يحمل ضريبةَ المورّد مكتوبةً أيًّا كان حالُ المتجر. لكنّ الاعتمادَ
+         * يسأل `Vat::enabled` يومَه: متجرٌ غير مسجَّلٍ تدخل الضريبةُ في كلفة
+         * بضاعته ولا يُقيَّد منها شيءٌ في 1250 (`SupplierInvoices::approve`).
+         * فكان الإقرارُ يخصم ما لا يملك المتجرُ خصمَه، ويخالف الدفترَ بالفرق.
+         * فيُقرأ لكلّ سندٍ ما رُحّل منه فعلًا — وعكسُه إن أُلغي يُنقصه.
+         *
+         * وسندٌ معتمَدٌ لا قيدَ له أصلًا (سبق الدفترَ) لا يقول الدفترُ عنه
+         * شيئًا، فتبقى ضريبتُه المكتوبة كما كانت.
+         */
+        $posted = self::postedInputTax($bid, $bought->pluck('id'));
+
+        // والمعلَّقُ يُذكر بضريبته متى كانت ستُخصم عند اعتماده — لا والضريبةُ مطفأة
+        $waiting = Vat::enabled($bid)
+            ? (clone $invoices)->where('approval_status', SupplierInvoices::PENDING)->get(['tax'])
+            : collect();
 
         /*
          * الصفوف شهريّة لا يوميّة.
@@ -247,7 +263,7 @@ class ReportData
             $key = optional($invoice->issued_at)->format('Y-m') ?? '—';
             $months[$key] ??= self::vatRow($key);
             $months[$key]['purchases'] += (float) $invoice->subtotal;
-            $months[$key]['input'] += (float) $invoice->tax;
+            $months[$key]['input'] += $posted[$invoice->id] ?? (float) $invoice->tax;
         }
 
         krsort($months);
@@ -288,6 +304,41 @@ class ReportData
             ],
             'options' => [],
         ]);
+    }
+
+    /**
+     * ضريبةُ المدخلات التي رحّلها الدفترُ لكلّ سند مورّد: سندٌ ← مبلغ.
+     *
+     * من سطور «ضريبة المدخلات» (`tax_input`) في قيود السند نفسه — اعتمادُه
+     * وعكسُه إن أُلغي (العكسُ يحمل مصدرَ أصله). ومن دفتر هذا المتجر وحده.
+     * وكلُّ سندٍ له قيدٌ يُذكر ولو بصفر: صفرٌ قاله الدفتر، والغائبُ لم يقل.
+     *
+     * وسندٌ اعتُمد قبل 2026-09-19 (42c2ccea) رحّل ضريبتَه مدينةً على «ضريبة
+     * مستحقّة» (`tax_payable`) لا على حسابها — فهي في الدفتر، تُنقص المستحقَّ
+     * مباشرة. فتُقرأ من الحسابين، وإلّا سقطت من الإقرار ضريبةٌ رحّلها الدفتر.
+     *
+     * @param  Collection<int, int>  $ids
+     * @return array<int, float>
+     */
+    private static function postedInputTax(int $bid, Collection $ids): array
+    {
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        return DB::table('journal_lines')
+            ->join('journal_entries', 'journal_entries.id', '=', 'journal_lines.journal_entry_id')
+            ->join('accounts', 'accounts.id', '=', 'journal_lines.account_id')
+            ->where('journal_entries.business_id', $bid)
+            ->where('accounts.business_id', $bid)
+            ->where('journal_entries.posted', true)
+            ->where('journal_entries.sourceable_type', SupplierInvoice::class)
+            ->whereIn('journal_entries.sourceable_id', $ids->all())
+            ->groupBy('journal_entries.sourceable_id')
+            ->selectRaw("journal_entries.sourceable_id as invoice_id, sum(case when accounts.system_key in ('tax_input', 'tax_payable') then journal_lines.debit - journal_lines.credit else 0 end) as tax")
+            ->pluck('tax', 'invoice_id')
+            ->map(fn ($tax) => round((float) $tax, 3))
+            ->all();
     }
 
     /** صفُّ شهرٍ فارغ — والاسم يُقرأ بالعربية لا «2026-08» */
@@ -482,8 +533,16 @@ class ReportData
          */
         $live = (clone $base)->notCancelled();
 
+        /*
+         * والتحويلُ بين الصندوق والبنك لا دخلٌ ولا صرف.
+         *
+         * مالٌ انتقل من جيبٍ إلى جيبٍ للتاجر نفسه، وصفُّه نوعُه «تحويل». وكان
+         * كلُّ ما ليس «دخلًا» يُجمع في المدفوعات، فإيداعُ ٥٠ من الدرج في البنك
+         * يُقرأ ٥٠ دفعها التاجر وصافيًا ناقصًا بها. يبقى في الجدول ولا يُجمع —
+         * كما تفعل شاشةُ «الحركة المالية».
+         */
         $income = (float) (clone $live)->where('type', 'دخل')->sum('amount');
-        $outgo = (float) (clone $live)->where('type', '!=', 'دخل')->sum('amount');
+        $outgo = (float) (clone $live)->whereNotIn('type', ['دخل', 'تحويل'])->sum('amount');
         $total = (clone $base)->count();
 
         $rows = (clone $base)->with('order:id,status')
@@ -526,7 +585,7 @@ class ReportData
         $status = self::pick($filters, 'status');
 
         // `spent_at` تاريخٌ بلا ساعة
-        $base = $period->bound(Expense::where('business_id', $bid), 'spent_at', date: true)
+        $base = $period->bound(Expense::where('business_id', $bid)->notPayroll(), 'spent_at', date: true)
             ->when($type, fn ($q) => $q->where('type', $type))
             ->when($status, fn ($q) => $q->where('status', $status));
 
@@ -670,6 +729,26 @@ class ReportData
      * يقول «لا مبيعات» وهو لم يُسأل، والثاني يُعرض تحت اسمٍ لم يُختر. والمحذوفُ
      * حذفًا ناعمًا يبقى مقروءًا — تاريخُه تاريخُه.
      */
+    /*
+     * ═══ تقاريرُ المؤسسات عن الفروع — حسابُها في `BranchReports` ═══
+     *
+     * وهنا بابُها الذي يقرؤه متحكّما الشاشة والتنزيل باسم التقرير.
+     */
+    public static function branches(int $bid, array $filters): array
+    {
+        return BranchReports::branches($bid, self::period($filters));
+    }
+
+    public static function branchesWeekly(int $bid, array $filters): array
+    {
+        return BranchReports::weekly($bid, self::pick($filters, 'week'));
+    }
+
+    public static function transfers(int $bid, array $filters): array
+    {
+        return BranchReports::transfers($bid, self::period($filters), self::pick($filters, 'branch_id'), self::pick($filters, 'status'), self::cap());
+    }
+
     public static function profit(int $bid, array $filters): array
     {
         $period = self::period($filters);
@@ -943,8 +1022,9 @@ class ReportData
 
             return [
                 'id' => $p->id,
-                'name' => $p->name,
-                'category' => $p->category?->name,
+                // الصنفُ وقسمُه من الكتالوج الحيّ — بلغة الشاشة، ولا تُخترع ترجمةٌ لما لم يُكتب
+                'name' => Demo::ln($p->name, $p->name_en),
+                'category' => $p->category ? CategoryName::display($p->category->name, $p->category->name_en, app()->getLocale()) : null,
                 'price' => round((float) $p->price, 3),
                 'quantity' => (int) $p->quantity,
                 'units' => $units,
@@ -980,16 +1060,24 @@ class ReportData
             ->when($category, fn ($q) => $q->where('category_id', $category))
             ->with('category')->orderBy('name')->get();
 
+        /*
+         * وما لا رفَّ له (`tracks_stock = false`) يبقى صفًّا بكميّته القديمة —
+         * ولا قيمةَ له ولا «تحت الحدّ»: ليس بضاعة. و«تحت الحدّ» قاعدةُ اللوحة
+         * نفسُها (`needsStockAlert`): أقلُّ من الحدّ لا يساويه — كان `<=` هنا،
+         * فصنفٌ على حدّه «متوفر» على اللوحة و«تحت الحدّ» في التقرير.
+         */
         $rows = $products->map(fn ($p) => [
             'id' => $p->id,
-            'name' => $p->name,
+            'name' => Demo::ln($p->name, $p->name_en),
             'sku' => $p->sku,
-            'category' => $p->category?->name,
+            'category' => $p->category ? CategoryName::display($p->category->name, $p->category->name_en, app()->getLocale()) : null,
             'quantity' => (int) $p->quantity,
             'alert' => (int) $p->alert_qty,
             'cost' => round((float) $p->cost, 3),
-            'value' => round((float) $p->cost * (int) $p->quantity, 3),
-            'below' => (int) $p->quantity <= (int) $p->alert_qty,
+            // وأمانةُ البوتيك على الرفّ ولا قيمةَ لها في مال المحلّ (`Boutiques::CONSIGNED_COST`)
+            'value' => $p->tracksStock() && ! $p->boutique_id ? round((float) $p->cost * (int) $p->quantity, 3) : 0.0,
+            'below' => $p->tracksStock() && (int) $p->quantity < (int) $p->alert_qty,
+            'tracked' => $p->tracksStock(),
         ]);
 
         /*
@@ -999,7 +1087,7 @@ class ReportData
         $below = $rows->where('below', true)->count();
         $summary = [
             'items' => $rows->count(),
-            'quantity' => (int) $rows->sum('quantity'),
+            'quantity' => (int) $rows->where('tracked', true)->sum('quantity'),
             'value' => round((float) $rows->sum('value'), 3),
             'below' => $below,
             /*
@@ -1120,7 +1208,7 @@ class ReportData
                 'id' => $a->id,
                 'user' => $a->user_name,
                 'action' => $a->action,
-                'description' => $a->description,
+                'description' => BoutiqueAccess::activity($a->subject_type, $a->description, auth()->user()),
                 'at' => optional($a->created_at)->format('Y-m-d H:i'),
             ]);
 
@@ -1195,12 +1283,12 @@ class ReportData
             ->map(fn ($a) => $a->branch_id.'|'.$a->adjusted_at)
             ->unique()->count();
 
-        $rows = (clone $base)->with(['product:id,name', 'branch:id,name'])
+        $rows = (clone $base)->with(['product:id,name,name_en', 'branch:id,name'])
             ->orderByDesc('adjusted_at')->orderByDesc('id')->limit(self::cap())->get()
             ->map(fn ($a) => [
                 'id' => $a->id,
                 'number' => $a->number,
-                'product' => $a->product?->name,
+                'product' => $a->product ? Demo::ln($a->product->name, $a->product->name_en) : null,
                 'branch' => $a->branch?->name,
                 'reason' => $a->reason,
                 'delta' => (int) $a->quantity_delta,

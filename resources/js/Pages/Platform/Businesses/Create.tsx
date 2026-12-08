@@ -6,7 +6,8 @@ import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 
 export default function BusinessCreate() {
-    const { options } = usePage<PageProps<{ options: BusinessOptions }>>().props;
+    // والقطاعُ محدَّدٌ سلفًا — من صفحة القطاع، أو الوحيدُ النشط (`PageController::businessesCreate`)
+    const { options, sectorId } = usePage<PageProps<{ options: BusinessOptions; sectorId?: number | null }>>().props;
     const t = useTranslate();
 
     return (
@@ -28,6 +29,7 @@ export default function BusinessCreate() {
                     phone: '',
                     email: '',
                     plan_id: '',
+                    sector_id: sectorId ? String(sectorId) : '',
                     tier: '',
                     storefront_theme: '',
                     status: 'نشط',
@@ -35,9 +37,19 @@ export default function BusinessCreate() {
                     ends_at: '',
                     // مطفأٌ صراحةً — ومفتاحٌ غائبٌ عن الحمولة لا يُقرأ «أُطفئ»
                     boutiques_enabled: false,
+                    boutique_components_enabled: false,
                     gift_orders_enabled: false,
                     order_notes_and_edits_enabled: false,
+                    thermal_delivery_note_enabled: false,
+                    customer_invoice_preparation_enabled: false,
+                    // أضيقُ الطرق افتراضًا: تجربةُ الأساسية — والمدفوعُ والمنحةُ يُختاران صراحةً
+                    subscription_mode: 'trial',
+                    cycle: '',
+                    grant_until: '',
+                    grant_reason: '',
+                    addons: [],
                 }}
+                sectorId={sectorId}
                 action={route('super-admin.businesses.store')}
                 method="post"
                 submitLabel="حفظ الشركة"

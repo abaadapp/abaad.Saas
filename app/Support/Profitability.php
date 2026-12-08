@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Expense;
 use App\Models\Order;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 
 /**
  * صافي الربح — للنشاط كلِّه أو لفرعٍ بعينه، من موضعٍ واحد.
@@ -46,7 +47,9 @@ final class Profitability
         // البيعةُ والفاتورةُ تُقيَّدان بفرعهما، ولا توزيعَ للإيراد كما للمصروف
         $revenue = Ledger::netRevenue($bid, $start, $end, $branchId);
         $tax = Ledger::outputTax($bid, $start, $end, $branchId);
-        $sales = $revenue + $tax;
+        // وحصصُ البوتيكات المقيَّدةُ يومَ البيع في عرض الوكيل (4190) تُنقص الإيراد: المبيعاتُ إجماليٌّ لا تنقصه، وصافي الإيراد = المبيعات − الضريبة − الحصص
+        $shares = Ledger::boutiqueShares($bid, $start, $end, $branchId);
+        $sales = $revenue + $tax + $shares;
         $cogs = Demo::cogsFor($bid, $start, $end, $branchId);
 
         /*
@@ -64,7 +67,7 @@ final class Profitability
         // والعامُّ غيرُ الموزّع يُقال للفرع ولا يُطرح منه — وللنشاط هو من مصروفاته أصلًا
         $unallocated = $branchId === null ? null : self::unallocated($bid, $start, $end);
 
-        return self::derive($sales, $tax, $cogs, $expenses) + [
+        return self::derive($sales, $tax, $cogs, $expenses, $shares) + [
             'unallocated' => round((float) ($unallocated['amount'] ?? 0), 3),
             'unallocated_count' => (int) ($unallocated['count'] ?? 0),
         ];
@@ -79,9 +82,9 @@ final class Profitability
      *
      * @return array{sales: float, tax: float, net_revenue: float, cogs: float, gross_profit: float, expenses: float, net_profit: float, margin: ?float}
      */
-    public static function derive(float $sales, float $tax, float $cogs, float $expenses): array
+    public static function derive(float $sales, float $tax, float $cogs, float $expenses, float $shares = 0.0): array
     {
-        $netRevenue = round($sales - $tax, 3);
+        $netRevenue = round($sales - $tax - $shares, 3);
         $gross = round($netRevenue - $cogs, 3);
         $net = round($gross - $expenses, 3);
 
@@ -94,7 +97,7 @@ final class Profitability
             'expenses' => round($expenses, 3),
             'net_profit' => $net,
             'margin' => $netRevenue > 0 ? round($net / $netRevenue * 100, 1) : null,
-        ];
+        ] + (abs($shares) >= 0.0005 ? ['boutique_shares' => round($shares, 3)] : []);
     }
 
     /** الطلباتُ المباعة في الفترة والنطاق */
@@ -109,30 +112,101 @@ final class Profitability
     /**
      * المصروفاتُ المدفوعة في الفترة — كلُّ مصروفٍ مرّةً واحدة.
      *
+     * ومعها ورقةُ البوتيك التي قُيّدت يومَ صدورها (`Boutiques::accruedExpenseIds`)
+     * ولو لم تُسدَّد: مصروفُها في الدفتر من يومها، وربحُ المتجر يعدّه منه، فلو
+     * انتظر الفرعُ سدادَها لَقرأ ربحًا أعلى من ربح متجره. وسدادُها لا يُضيف
+     * صفًّا ولا يغيّر يومَها، فلا تُعدّ مرّتين.
+     *
      * والتاريخُ يُقارَن تاريخًا: `spent_at` عمودُ يوم، وقياسُه ببداية الفترة
      * ساعةً (`00:00:00`) يُسقط على SQLite مصروفَ اليوم الأوّل — نصٌّ أقصرُ من
      * نصّ — وعلى PostgreSQL لا يُسقطه. فالمقارنةُ بالتاريخ وحده تصدق على الاثنين.
      */
     public static function expenses(int $bid, ?Carbon $start, ?Carbon $end = null)
     {
-        return Expense::where('expenses.business_id', $bid)->paid()
+        return Expense::where('expenses.business_id', $bid)->notPayroll()
+            ->where(fn ($q) => $q->paid()->orWhereIn('expenses.id', Boutiques::accruedExpenseIds($bid)))
             ->when($start, fn ($q) => $q->where('spent_at', '>=', $start->toDateString()))
             ->when($end, fn ($q) => $q->where('spent_at', '<', $end->toDateString()));
     }
 
-    /** مصروفاتُ الفرع: المباشرُ عليه وحصّتُه من الموزَّع */
+    /** مصروفاتُ الفرع: المباشرُ عليه وحصّتُه من الموزَّع — ناقصًا ما ردّه مرتجعُ بوتيك */
     public static function attributed(int $bid, ?Carbon $start, ?Carbon $end, int $branchId): float
     {
         $direct = (float) self::expenses($bid, $start, $end)->where('expenses.branch_id', $branchId)->sum('amount');
+        $returned = (float) self::returned($bid, $start, $end, $branchId)->sum('amount');
 
-        return round($direct + (float) self::shares($bid, $start, $end, $branchId)->sum('a.amount'), 3);
+        return round($direct + (float) self::shares($bid, $start, $end, $branchId)->sum('a.amount') - $returned
+            + (float) self::atSale($bid, $start, $end, $branchId)->sum(DB::raw('journal_lines.credit - journal_lines.debit'))
+            - (float) self::atSaleOnSheets($bid, $start, $end, $branchId)->sum('l.settled_net')
+            - (float) self::itemsAtSaleOnSheets($bid, $start, $end, $branchId)->sum('oi.boutique_accrued'), 3);
+    }
+
+    /**
+     * وما في مصروفات الأوراق ممّا قُيّد يومَ بيع بنودها (`BoutiqueSaleAccrual`) — بفرع طلب البند حيث حُمّلت الورقةُ على فروعها.
+     *
+     * الدفترُ يقرؤه يومَ البيع: في الإيراد بعرض الوكيل (4190) وفي تكلفة البضاعة بعرض الأصيل (5110) بفرع القيد،
+     * فيُطرح من مصروف الورقة التي حملته — فلا يُعدّ مرّتين ولا في شهر الورقة.
+     */
+    public static function itemsAtSaleOnSheets(int $bid, ?Carbon $start, ?Carbon $end, ?int $branchId)
+    {
+        $scoped = fn ($q) => $q->whereNotNull('expenses.branch_id')
+            ->orWhereExists(fn ($a) => $a->selectRaw('1')->from('expense_branch_allocations as eba')->whereColumn('eba.expense_id', 'expenses.id'));
+
+        return self::expenses($bid, $start, $end)->toBase()
+            ->join('boutique_settlements as bs', 'bs.expense_id', '=', 'expenses.id')
+            ->join('order_items as oi', 'oi.boutique_settlement_id', '=', 'bs.id')
+            ->whereNotNull('oi.boutique_accrued')
+            // وفرعُ البند فرعُ طلبه — بلا ربطٍ بجدول الطلبات: `status` فيه يُربك مقياسَ «المدفوع» في المصروفات
+            ->when($branchId !== null,
+                fn ($q) => $q->whereIn('oi.order_id', Order::where('business_id', $bid)->where('branch_id', $branchId)->select('id'))->where($scoped),
+                fn ($q) => $q->whereNot($scoped));
+    }
+
+    /**
+     * نصيبُ البوتيكات المقيَّدُ مع فواتير العملاء — بيوم قيده وفرعِ فاتورته، بعد ما رُدّ منه.
+     *
+     * الدفترُ يعدّه مصروفًا من يومها (`BoutiqueInvoiceDues::accrue`)، والفرعُ يقرأ جدولَ
+     * المصروفات: ولا صفَّ له فيه حتّى تحمله ورقة. فيُقرأ من قيده هنا، ويُطرح من مصروف
+     * الورقة التي تحمله (`atSaleOnSheets`) — فلا يُعدّ مرّتين ولا في شهر الورقة.
+     */
+    public static function atSale(int $bid, ?Carbon $start, ?Carbon $end, ?int $branchId)
+    {
+        return BoutiqueInvoiceDues::recognised($bid, $start, $end)
+            ->when($branchId !== null, fn ($q) => $q->where('journal_entries.branch_id', $branchId), fn ($q) => $q->whereNull('journal_entries.branch_id'));
+    }
+
+    /** وما في مصروفات الأوراق منه — بفرع بنده حيث حُمّلت الورقةُ على فروعها، وعامًّا في ورقةٍ عامّة */
+    public static function atSaleOnSheets(int $bid, ?Carbon $start, ?Carbon $end, ?int $branchId)
+    {
+        $scoped = fn ($q) => $q->whereNotNull('expenses.branch_id')
+            ->orWhereExists(fn ($a) => $a->selectRaw('1')->from('expense_branch_allocations as eba')->whereColumn('eba.expense_id', 'expenses.id'));
+
+        return self::expenses($bid, $start, $end)->toBase()
+            ->join('boutique_settlements as bs', 'bs.expense_id', '=', 'expenses.id')
+            ->join('boutique_invoice_lines as l', 'l.boutique_settlement_id', '=', 'bs.id')
+            ->whereNotNull('l.accrued_on')
+            ->when($branchId !== null, fn ($q) => $q->where('l.branch_id', $branchId)->where($scoped), fn ($q) => $q->whereNot($scoped));
+    }
+
+    /**
+     * مرتجعاتُ بوتيكٍ بعد أوراقها دخل أثرُها الدفترَ — بيوم دخوله وفرعِ ورقتها.
+     *
+     * الإشعارُ يُنقص حصّةَ البوتيك من مصروفات النشاط في الدفتر (دائن حساب
+     * الحصّة). والفرعُ يقرأ جدولَ المصروفات لا الدفتر، فيُنقص منه هنا — وإلّا
+     * حمل الفرعُ حصّةَ بيعٍ أُلغي وقرأ ربحًا أقلّ من ربح متجره. و`null` لورقةٍ
+     * عامّةٍ بلا توزيع: يُنقص من العامّ.
+     */
+    public static function returned(int $bid, ?Carbon $start, ?Carbon $end, ?int $branchId)
+    {
+        return BoutiqueReturns::booked($bid, $start, $end)
+            ->when($branchId !== null, fn ($q) => $q->where('branch_id', $branchId), fn ($q) => $q->whereNull('branch_id'));
     }
 
     /**
      * حصصُ فرعٍ من المصروفات الموزَّعة المدفوعة — والمحذوفُ لا حصّةَ له.
      *
      * الحصّةُ لا تُحسب وحدها: تُقرأ من مصروفها الأب، فما حُذف منه (`deleted_at`)
-     * أو لم يُدفع بعد لا يُقرأ له شيء.
+     * أو لم يُدفع بعد لا يُقرأ له شيء — إلّا ورقةَ بوتيكٍ قُيّدت (انظر `expenses`).
      */
     public static function shares(int $bid, ?Carbon $start, ?Carbon $end, int $branchId)
     {
@@ -149,8 +223,14 @@ final class Profitability
     public static function unallocated(int $bid, ?Carbon $start, ?Carbon $end = null): array
     {
         $q = self::expenses($bid, $start, $end)->whereNull('expenses.branch_id')->whereDoesntHave('allocations');
+        $returned = (float) self::returned($bid, $start, $end, null)->sum('amount');
 
-        return ['amount' => round((float) (clone $q)->sum('amount'), 3), 'count' => (clone $q)->count()];
+        // وما قُيّد مع فاتورةٍ بلا فرع، ناقصًا ما حُمّل منه على ورقةٍ عامّة
+        $atSale = (float) self::atSale($bid, $start, $end, null)->sum(DB::raw('journal_lines.credit - journal_lines.debit'))
+            - (float) self::atSaleOnSheets($bid, $start, $end, null)->sum('l.settled_net')
+            - (float) self::itemsAtSaleOnSheets($bid, $start, $end, null)->sum('oi.boutique_accrued');
+
+        return ['amount' => round((float) (clone $q)->sum('amount') - $returned + $atSale, 3), 'count' => (clone $q)->count()];
     }
 
     /**
@@ -176,6 +256,8 @@ final class Profitability
         // الإيرادُ وضريبتُه من الدفتر — كجملتهما في `summary`، فيساوي مجموعُ الصفوف جملتَها
         $revenue = Ledger::creditByBucket(Ledger::revenueLines($bid, $start, $end, $branchId), $unit);
         $taxes = Ledger::creditByBucket(Ledger::outputTaxLines($bid, $start, $end, $branchId), $unit);
+        // حصصُ البوتيكات المقيَّدةُ يومَ البيع — تُردّ إلى المبيعات وتُطرح من صافي الإيراد، كجملتها في `summary`
+        $shares = array_map(fn (float $v) => -$v, Ledger::creditByBucket(Ledger::boutiqueShareLines($bid, $start, $end, $branchId), $unit));
 
         $cogs = Demo::cogsByBucket($bid, $start, $end, $branchId, null, $unit);
 
@@ -192,6 +274,25 @@ final class Profitability
         if ($branchId !== null) {
             foreach (self::bucketSums(self::shares($bid, $start, $end, $branchId)->selectRaw("{$expenseBucket} as bucket, SUM(a.amount) as v")) as $key => $v) {
                 $expenses[$key] = ($expenses[$key] ?? 0.0) + $v;
+            }
+
+            // ومرتجعُ البوتيك في عمود يوم دخوله الدفترَ — كجملته في `attributed`
+            $returnBucket = $unit === 'hour' ? "'00'" : Demo::bucketSql('booked_at', $unit);
+            foreach (self::bucketSums(self::returned($bid, $start, $end, $branchId)->selectRaw("{$returnBucket} as bucket, SUM(amount) as v")) as $key => $v) {
+                $expenses[$key] = ($expenses[$key] ?? 0.0) - $v;
+            }
+
+            // وما قُيّد للبوتيكات مع فواتيرها في عمود يوم قيده، ويُطرح من عمود ورقته
+            $entryBucket = $unit === 'hour' ? "'00'" : Demo::bucketSql('journal_entries.entry_date', $unit);
+            foreach (self::bucketSums(self::atSale($bid, $start, $end, $branchId)->selectRaw("{$entryBucket} as bucket, SUM(journal_lines.credit - journal_lines.debit) as v")) as $key => $v) {
+                $expenses[$key] = ($expenses[$key] ?? 0.0) + $v;
+            }
+            $sheetBucket = $unit === 'hour' ? "'00'" : Demo::bucketSql('expenses.spent_at', $unit);
+            foreach (self::bucketSums(self::atSaleOnSheets($bid, $start, $end, $branchId)->selectRaw("{$sheetBucket} as bucket, SUM(l.settled_net) as v")) as $key => $v) {
+                $expenses[$key] = ($expenses[$key] ?? 0.0) - $v;
+            }
+            foreach (self::bucketSums(self::itemsAtSaleOnSheets($bid, $start, $end, $branchId)->selectRaw("{$sheetBucket} as bucket, SUM(oi.boutique_accrued) as v")) as $key => $v) {
+                $expenses[$key] = ($expenses[$key] ?? 0.0) - $v;
             }
         }
 
@@ -219,10 +320,11 @@ final class Profitability
             }
 
             $rows[] = ['key' => $key, 'period' => $label] + self::derive(
-                (float) ($revenue[$key] ?? 0) + $tax,
+                (float) ($revenue[$key] ?? 0) + $tax + (float) ($shares[$key] ?? 0),
                 $tax,
                 (float) ($cogs[$key] ?? 0),
                 $spent,
+                (float) ($shares[$key] ?? 0),
             );
 
             $first = false;

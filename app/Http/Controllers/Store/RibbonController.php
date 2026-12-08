@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Store;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PdfController;
+use App\Models\Addon;
 use App\Models\Business;
 use App\Models\Category;
 use App\Models\Order;
@@ -12,12 +13,18 @@ use App\Models\StorePaymentIntent;
 use App\Models\Review;
 use App\Support\CategoryName;
 use App\Support\NotesAndEdits;
+use App\Support\ProductAddons;
+use App\Support\ProductDescription;
 use App\Support\ProductName;
+use App\Support\SaleLines;
 use App\Support\FlowerOrder;
+use App\Support\ImageVariants;
 use App\Support\MarketingSettings;
 use App\Support\Money;
 use App\Support\PaymentMethods;
+use App\Support\RibbonPortal\Portal;
 use App\Support\Seo;
+use App\Support\Store\StoreBranches;
 use App\Support\Store\BestSellers;
 use App\Support\Store\RibbonPicks;
 use App\Support\Store\RibbonTexts;
@@ -30,18 +37,35 @@ use App\Support\Store\GiftOrders;
 use App\Support\Store\NewArrivals;
 use App\Support\Store\ProductReviews;
 use App\Support\Store\PaidReceipt;
+use App\Support\Store\ShelfOrder;
 use App\Support\Store\ThankYouPage;
+use App\Support\Store\StoreCollections;
+use App\Support\Store\StoreCustomPages;
+use App\Support\Store\StoreMedia;
+use App\Support\Store\StoreFooter;
 use App\Support\Store\StoreHeader;
 use App\Support\Store\StoreNav;
 use App\Support\Store\StoreSeo;
+use App\Support\Store\StoreVisualBar;
+use App\Support\Store\StoreWhatsapp;
 use App\Support\Store\StorePage;
+use App\Support\Store\CardIdentity;
+use App\Support\Store\CardIdentityUnconfirmed;
+use App\Support\Store\DeliverySchedule;
+use App\Support\Store\OrderWindow;
+use App\Support\Store\ShopClock;
+use App\Support\Store\StoreLegal;
+use App\Support\Store\StoreTerms;
+use App\Support\Store\TermsChanged;
 use App\Support\Store\WebCheckout;
+use App\Support\Store\WebsiteSoldOut;
 use App\Support\Storefront;
 use App\Support\Website\MerchantData;
 use App\Support\Website\Shelf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -65,7 +89,7 @@ class RibbonController extends Controller
      * وهي من مسارات المتجر لا بابًا على حدة: فتُبنى لها الترويسةُ والتذييل
      * وتُقرأ بلغتها كأيّ صفحة، ويصحّ رابطُها على الطرق الثلاث إلى العنوان.
      */
-    private const PATHS = ['shop', 'about', 'contact', 'cart', 'checkout', 'p', 'done', 'paying', 'receipt'];
+    private const PATHS = ['shop', 'about', 'contact', 'cart', 'checkout', 'p', 'done', 'paying', 'receipt', StoreCustomPages::PATH];
 
     /**
      * ما يتبعه مقطعٌ ثانٍ — وما سواه لا يقبله.
@@ -81,9 +105,9 @@ class RibbonController extends Controller
      * يكتشف أحدٌ أنّه خطأ حتّى يُوزَّع.
      *
      * والصفحاتُ التي تقبله تحتاجه: صنفٌ بمعرّفه، وتأكيدٌ برقم طلبه، وعودةٌ
-     * من البوّابة بمرجعها، وإيصالُ الدفع برقم طلبه.
+     * من البوّابة بمرجعها، وإيصالُ الدفع برقم طلبه، وصفحةٌ مخصّصةٌ باسمها.
      */
-    private const TAKES_ID = ['p', 'done', 'paying', 'receipt'];
+    private const TAKES_ID = ['p', 'done', 'paying', 'receipt', StoreCustomPages::PATH];
 
     /* ═══════════ الصفحات ═══════════ */
 
@@ -118,7 +142,13 @@ class RibbonController extends Controller
             return $this->receipt($business, (string) $second);
         }
 
-        $ctx = $this->context($business, $base, $lang, $first ?? StoreNav::HOME);
+        /*
+         * والصفحةُ المخصّصة تُقرأ قبل الترويسة — ليُضاء رابطُها في القائمة،
+         * ويُردّ «غير موجود» لما لا يُعرف أو أُخفي قبل أن يُبنى شيء.
+         */
+        $custom = $first === StoreCustomPages::PATH ? $this->customPage($business, (string) $second) : null;
+
+        $ctx = $this->context($business, $base, $lang, $first ?? StoreNav::HOME, $this->here($first, $second, $custom));
 
         return match ($first) {
             null => $this->render('store.ribbon.home', $ctx + $this->home($business, $lang)),
@@ -127,10 +157,148 @@ class RibbonController extends Controller
             'contact' => $this->render('store.ribbon.contact', $ctx + $this->contact($business, $lang)),
             'p' => $this->render('store.ribbon.product', $ctx + $this->product($business, (int) $second, $lang)),
             'cart' => $this->render('store.ribbon.cart', $ctx),
-            'checkout' => $this->render('store.ribbon.checkout', $ctx + $this->checkoutData($business)),
+            'checkout' => $this->render('store.ribbon.checkout', $ctx + $this->checkoutData($business, $lang)),
             'done' => $this->render('store.ribbon.done', $ctx + $this->done($business, (int) $second, $lang)),
             'paying' => $this->paying($business, (string) $second, $ctx),
+            StoreCustomPages::PATH => $this->render('store.ribbon.page', $this->customPageData($business, $custom, $ctx, $lang, $base)),
         };
+    }
+
+    /**
+     * صفحةٌ قانونيّة — بترويسة المتجر وتذييله وألوانه، لا بقالبٍ آخر.
+     *
+     * يناديها `StorefrontController` قبل `page`: روابطُها (`StoreLegal::PATHS`)
+     * لكلّ متجرٍ على الطرق الثلاث، لا مساراتٌ من مسارات هذه الواجهة. وما لم
+     * ينشره صاحبُه «غير موجود» — لا قالبٌ لم يراجعه.
+     */
+    public function legal(Business $business, string $kind, string $base): Response
+    {
+        $lang = $this->lang();
+        $bid = (int) $business->id;
+        $published = StoreLegal::published($bid, $kind);
+
+        abort_if($published === null, 404);
+
+        $ctx = $this->context($business, $base, $lang, StoreLegal::PATHS[$kind]);
+
+        return $this->render('store.ribbon.legal', $ctx + [
+            'legalTitle' => StoreLegal::title($kind, $lang),
+            'legalBlocks' => StoreLegal::blocks(StoreLegal::bodyFor($published, $lang)),
+            'legalUpdated' => $published['at']?->timezone(config('app.timezone'))->format('Y/m/d'),
+            'legalVersion' => $published['version'],
+        ]);
+    }
+
+    /**
+     * ما يقف عليه الزائر — وجهةً تُقاس عليها روابطُ القائمة (`StoreTarget::same`).
+     *
+     * @return array{type: string, value: string|int}|null
+     */
+    private function here(?string $first, ?string $second, ?array $custom): ?array
+    {
+        $q = request()->query();
+
+        return match ($first) {
+            null => ['type' => 'home', 'value' => ''],
+            'shop' => match (true) {
+                ($q['view'] ?? null) === StoreHeader::VIEW_BEST => ['type' => 'best', 'value' => ''],
+                is_string($q[StoreCollections::QUERY] ?? null) && $q[StoreCollections::QUERY] !== '' => ['type' => 'collection', 'value' => $q[StoreCollections::QUERY]],
+                (int) ($q['cat'] ?? 0) > 0 => ['type' => 'category', 'value' => (int) $q['cat']],
+                default => ['type' => 'shop', 'value' => ''],
+            },
+            'about', 'contact' => ['type' => $first, 'value' => ''],
+            'p' => ['type' => 'product', 'value' => (int) $second],
+            StoreCustomPages::PATH => $custom === null ? null : ['type' => 'page', 'value' => $custom['slug']],
+            default => null,
+        };
+    }
+
+    /**
+     * أهذه معاينةُ صاحب المتجر؟ — يضعها `StorefrontController::preview` على الطلب.
+     *
+     * فيها وحدها تُفتح المجموعةُ والصفحةُ المخفيّتان: يجهّزهما ويراهما قبل أن
+     * يُظهرهما. وزبونُه لا يبلغهما بأيّ رابط.
+     */
+    private function previewing(): bool
+    {
+        return request()->attributes->get(StorefrontController::PREVIEW) === true;
+    }
+
+    /** صفحةٌ مخصّصةٌ بالاسم المختصر — ظاهرةٌ، أو مخفيّةٌ في المعاينة — وإلّا «غير موجود» */
+    private function customPage(Business $business, string $slug): array
+    {
+        $bid = (int) $business->id;
+        $page = preg_match(StoreCollections::SLUG, $slug) === 1
+            ? ($this->previewing() ? StoreCustomPages::findAny($bid, $slug) : StoreCustomPages::find($bid, $slug))
+            : null;
+
+        abort_if($page === null, 404);
+
+        return $page;
+    }
+
+    /**
+     * الصفحةُ المخصّصة كما تُرسم — ووصفُها في البحث نبذتُها إن كتبها.
+     *
+     * @param  array<string, mixed>  $ctx
+     * @return array<string, mixed>
+     */
+    private function customPageData(Business $business, array $page, array $ctx, string $lang, string $base): array
+    {
+        $bid = (int) $business->id;
+        $view = StoreCustomPages::view($bid, $page, $lang, $base);
+
+        /*
+         * والمنتجاتُ بطاقاتُ الرفّ نفسُها — من المعروض وحده، في سؤالٍ واحدٍ
+         * للصفحة كلّها. ومنتجٌ أُخفي بعد اختياره لا يُرسم، ووحدةٌ لم يبقَ فيها
+         * منتجٌ معروضٌ لا تُرسم: لا عنوانَ فوق رفٍّ فارغ.
+         */
+        $wanted = [];
+
+        foreach ($view['blocks'] as $b) {
+            if (isset($b['ids'])) {
+                array_push($wanted, ...$b['ids']);
+            }
+        }
+
+        $shown = $wanted === [] ? collect() : $this->shown($bid)->whereIn('id', array_values(array_unique($wanted)))
+            ->with(['category:id,name,name_en', 'variants'])->get()->keyBy('id');
+        $currency = Storefront::currency($business);
+
+        $view['blocks'] = array_values(array_filter(array_map(function (array $b) use ($shown, $lang, $business, $currency) {
+            if (! isset($b['ids'])) {
+                return $b;
+            }
+
+            $cards = [];
+
+            foreach ($b['ids'] as $id) {
+                if ($shown->has($id)) {
+                    $cards[] = $this->card($shown[$id], $lang, $business, $currency);
+                }
+            }
+
+            // والمجموعةُ تُعرض أوّلُها ورابطٌ إلى رفّها — لا الرفُّ كلُّه في صفحةٍ أخرى
+            if ($b['type'] === 'collection') {
+                $cards = array_slice($cards, 0, StoreCustomPages::COLLECTION_SHOWN);
+            }
+
+            unset($b['ids']);
+
+            return $cards === [] ? null : $b + ['cards' => $cards];
+        }, $view['blocks'])));
+
+        if ($view['intro'] !== '') {
+            $ctx['seo']['description'] = \Illuminate\Support\Str::limit(preg_replace('/\s+/u', ' ', $view['intro']), 155);
+        }
+
+        // وصورتُها صورةُ مشاركتها — من أرسل رابطَ «خدماتنا» يرى صورتَها لا شعارَ المتجر
+        $og = $view['image']['url'] ?? null;
+
+        return $ctx + [
+            'customPage' => $view,
+            'ogImage' => $og === null ? null : (str_starts_with($og, 'http') ? $og : url($og)),
+        ];
     }
 
     /** السلّةُ مسعَّرةً من الخادم — تُقرأ في صفحتَي السلّة والإتمام */
@@ -141,7 +309,17 @@ class RibbonController extends Controller
         try {
             $q = WebCheckout::quote($business, $request->all());
         } catch (ValidationException $e) {
-            return response()->json(['ok' => false, 'errors' => $e->errors()], 422);
+            /*
+             * وما نفدت كمّيّتُه في السلّة يُسمّى بمعرّفه — فتعرض السلّةُ زرًّا يُزيله.
+             *
+             * السلّةُ لا ترسم بنودَها حين يُردّ التسعير، فكان الزبونُ يُقال له
+             * «أزله» ولا يجد ما يضغطه.
+             */
+            return response()->json([
+                'ok' => false,
+                'errors' => $e->errors(),
+                'sold_out' => WebsiteSoldOut::inCart((int) $business->id, $request->input('items')),
+            ], 422);
         }
 
         return response()->json(['ok' => true] + $this->publicQuote($business, $q));
@@ -166,6 +344,23 @@ class RibbonController extends Controller
             }
 
             $order = WebCheckout::place($business, $request->all(), $this->lang());
+        } catch (CardIdentityUnconfirmed $e) {
+            /*
+             * ورسالةُ بطاقةٍ تقول اسمَ من أخفى اسمَه — تسأله الصفحة: «عدّلها
+             * أو أرسلها كما هي». والرمزُ يُرسَل إن اختار الثانية، و`source`
+             * يقول أيَّ محرّرٍ يُفتح إن اختار الأولى. انظر `CardIdentity`.
+             */
+            return response()->json([
+                'ok' => false,
+                'errors' => $e->errors(),
+                'card_identity' => ['token' => $e->token, 'source' => $e->source],
+            ], 422);
+        } catch (TermsChanged $e) {
+            /*
+             * وشروطٌ حُدّثت والصفحةُ مفتوحة — تُعطى الصفحةُ نصَّها الجديد بلغتها
+             * فتعرضه وتُفرغ الموافقة، ولا يُكتب طلبٌ على نصٍّ لم يره. انظر `StoreTerms`.
+             */
+            return response()->json(['ok' => false, 'errors' => $e->errors(), 'terms' => $e->terms], 422);
         } catch (ValidationException $e) {
             return response()->json(['ok' => false, 'errors' => $e->errors()], 422);
         } catch (\RuntimeException $e) {
@@ -271,14 +466,27 @@ class RibbonController extends Controller
         // عملةٌ واحدةٌ للرفّ كلِّه — انظر `card`
         $currency = Storefront::currency($business);
 
+        /*
+         * وبطاقاتُ «تسوّق حسب الفئة» بلا ما أخفاه صاحبُه — هنا وحدها.
+         *
+         * فالرفُّ ومرشِّحُه وروابطُ التذييل تقرأ `categories` كما هي:
+         * القسمُ المخفيُّ بطاقتُه يبقى يُختار وتُباع أصنافُه.
+         *
+         * وصورةُ البطاقة بأحجامها كلِّها: بطاقةٌ بعرض ١٦١ على شاشة 3x تحتاج
+         * ٤٨٣ بكسلًا، ومصغّرةُ الصورة الطوليّة عرضُها ٣٦٠ — فيختار المتصفّحُ
+         * بعرضها في شبكتها ونسبتها وطريقة عرضها (`StoreMedia::cardSizes`).
+         */
+        $cats = $this->categories($bid, $lang, $shown)->reject(fn ($c) => $c['hidden'])->values();
+        $fit = StoreMedia::fit(MarketingSettings::group($bid, 'website')['store_catalog_fit'] ?? null);
+        $cats = $cats->map(function ($c) use ($bid, $fit, $cats) {
+            $c['srcset'] = ImageVariants::srcset($c['image']);
+            $c['sizes'] = $c['srcset'] === null ? null : StoreMedia::cardSizes($cats->count(), StoreMedia::size($bid, (string) $c['image']), $fit);
+
+            return $c;
+        });
+
         return [
-            /*
-             * وبطاقاتُ «تسوّق حسب الفئة» بلا ما أخفاه صاحبُه — هنا وحدها.
-             *
-             * فالرفُّ ومرشِّحُه وروابطُ التذييل تقرأ `categories` كما هي:
-             * القسمُ المخفيُّ بطاقتُه يبقى يُختار وتُباع أصنافُه.
-             */
-            'categories' => $this->categories($bid, $lang, $shown)->reject(fn ($c) => $c['hidden'])->values(),
+            'categories' => $cats,
             'best' => $best->map(fn ($p) => $this->card($p, $lang, $business, $currency))->all(),
             'new' => $new->map(fn ($p) => $this->card($p, $lang, $business, $currency))->all(),
             /*
@@ -293,6 +501,13 @@ class RibbonController extends Controller
             'hero' => StorePage::heroImage($bid),
             'bannerImage' => StorePage::bannerImage($bid),
             'block' => StorePage::block($bid, $lang),
+            /*
+             * وطريقةُ عرض كلّ صورةٍ من الثلاث — ما اختاره لها في المحرّر، والفراغُ
+             * «ملء الإطار» كما كانت. انظر `StoreMedia::fit`.
+             */
+            'heroFit' => StoreMedia::fit(MarketingSettings::group($bid, 'website')['store_hero_image_fit'] ?? null),
+            'bannerFit' => StoreMedia::fit(MarketingSettings::group($bid, 'website')['store_banner_image_fit'] ?? null),
+            'blockFit' => StoreMedia::fit(MarketingSettings::group($bid, 'website')['store_block_image_fit'] ?? null),
             /*
              * وعنوانُ الواجهة ووصفُها بلغة الصفحة — ما كتبه لها، وإلّا نصُّ
              * القالب للّغة نفسِها (`StorePage::heroTitle`).
@@ -319,8 +534,12 @@ class RibbonController extends Controller
      *  • `view=best`  ← ما بيع فعلًا، من الأكثر (`BestSellers`)، وله الغلبة:
      *                   مع `cat` يُهمَل `cat` — الخياراتُ في الصفّ واحدٌ منها.
      *  • `cat={id}`   ← فئةٌ بمعرّفها، لا باسمها.
+     *  • `collection={slug}` ← مجموعةٌ كتبها صاحبُ المتجر (`StoreCollections`)،
+     *                   بأصنافها وبترتيبه. بعد «الأكثر مبيعًا» وقبل `cat`: مع
+     *                   الثاني يُهمَل الثاني. ومجموعةٌ لا تُعرف أو أُخفيت
+     *                   تُردّ «غير موجود» — من إعداد هذا المتجر وحده.
      *  • `q`          ← يبحث **داخل** ما سبق: في الكلّ، أو الفئة، أو الأكثر
-     *                   مبيعًا بترتيبه.
+     *                   مبيعًا بترتيبه، أو المجموعة بترتيبها.
      *
      * وقيمةٌ أخرى لـ`view` تُقرأ «الكلّ» — لا خطأ، ولا رفَّين متناقضين.
      */
@@ -328,14 +547,22 @@ class RibbonController extends Controller
     {
         $bid = (int) $business->id;
         $best = $request->query('view') === StoreHeader::VIEW_BEST;
-        $cat = $best ? 0 : (int) $request->query('cat', 0);
+        $asked = $best ? null : $request->query(StoreCollections::QUERY);
+        // ومُدخَلٌ ليس نصًّا (`collection[]=x`) لا يُقرأ مجموعةً ولا يُسقط الصفحة
+        abort_if($asked !== null && ! is_string($asked), 404);
+        // والمخفيّةُ تُفتح في معاينة صاحبها وحدها — `previewing`
+        $collection = is_string($asked) && $asked !== ''
+            ? ($this->previewing() ? StoreCollections::findAny($bid, $asked) : StoreCollections::find($bid, $asked))
+            : null;
+        abort_if(is_string($asked) && $asked !== '' && $collection === null, 404);
+        $cat = $best || $collection !== null ? 0 : (int) $request->query('cat', 0);
         $q = trim((string) $request->query('q', ''));
         $shown = $this->shown($bid)->with(['category:id,name,name_en', 'variants'])->orderBy('name')->get();
 
         $currency = Storefront::currency($business);
         $categories = $this->categories($bid, $lang, $shown);
 
-        $list = ($best ? BestSellers::ranked($bid, $shown) : $shown)
+        $list = ($best ? BestSellers::ranked($bid, $shown) : ($collection !== null ? StoreCollections::members($collection, $shown) : $shown))
             ->when($cat > 0, fn ($c) => $c->where('category_id', $cat))
             /*
              * والبحثُ بالاسمين معًا أيًّا كانت لغةُ الصفحة: زبونٌ على الصفحة
@@ -343,6 +570,15 @@ class RibbonController extends Controller
              * فيجدها — الصنفُ نفسُه بمعرّفه. ولا ترجمةَ ولا نقحرة: ما كُتب وحده.
              */
             ->when($q !== '', fn ($c) => $c->filter(fn ($p) => mb_stripos(ProductName::searchable($p->name, $p->name_en), $q) !== false));
+
+        /*
+         * و«كل المنتجات» والفئةُ بترتيب صاحبها إن رتّبهما — كلٌّ بقائمته
+         * (`ShelfOrder`)، والبحثُ يحفظ ترتيبَ ما يُبحث فيه. و«الأكثر مبيعًا»
+         * والمجموعةُ بترتيبهما هما لا يُمسّان.
+         */
+        if (! $best && $collection === null) {
+            $list = ShelfOrder::apply($bid, $list, $cat);
+        }
 
         return [
             'categories' => $categories,
@@ -354,10 +590,27 @@ class RibbonController extends Controller
              */
             'catName' => $cat > 0 ? ($categories->firstWhere('id', $cat)['name'] ?? null) : null,
             /*
+             * والمجموعةُ عنوانًا للرفّ ووصفًا تحته — اسمُها بلغة الصفحة،
+             * ووصفُها بلغتها وحدها (`StoreCollections`).
+             */
+            'collection' => $collection === null ? null : [
+                'slug' => $collection['slug'],
+                'title' => StoreCollections::title($collection, $lang),
+                'description' => StoreCollections::description($collection, $lang),
+                /*
+                 * وصورتُها رأسًا لرفّها — بطريقة عرضها: «كاملة» بنسبتها، أو تملأ
+                 * إطارًا عريضًا. ومجموعةٌ بلا صورةٍ رفُّها كما كان.
+                 */
+                'image' => $collection['image'] !== '' ? $collection['image'] : null,
+                'fit' => StoreMedia::fit($collection['fit'] ?? null),
+                'size' => $collection['image'] !== '' ? StoreMedia::size($bid, $collection['image']) : null,
+                'hidden' => ! $collection['visible'],
+            ],
+            /*
              * صفُّ خيارات المتجر — يُرسم داخل الترويسة اللاصقة (`layout`)
              * لا في جسم الصفحة: موضعٌ واحدٌ للترشيح لا اثنان.
              */
-            'shopOptions' => StoreHeader::shopOptions($bid, $categories, RibbonTexts::for($lang), $base, $cat, $best),
+            'shopOptions' => StoreHeader::shopOptions($bid, $categories, RibbonTexts::for($lang), $base, $cat, $best, StoreCollections::visible($bid), $collection['slug'] ?? null, $lang),
             'q' => $q,
             /*
              * أفي الرفّ شيءٌ أصلًا؟ — ليُفرَّق «لا شيء يطابق بحثك» عن «لا
@@ -430,7 +683,13 @@ class RibbonController extends Controller
         ])->find($id);
         abort_if($p === null, 404);
 
-        $available = Shelf::availability($bid, [$p->id])[$p->id] ?? false;
+        /*
+         * ويُطلب ما على رفّه — وما لم يعلّمه صاحبُه «نفدت الكمية».
+         *
+         * فالعلَمُ يُغلق ولا يفتح: «متوفّر» لا يتجاوز رفًّا فارغًا، و«نفدت»
+         * تُغلق رفًّا عامرًا. والصفحةُ تبقى بصورتها وسعرها ووصفها.
+         */
+        $available = (Shelf::availability($bid, [$p->id])[$p->id] ?? false) && ! WebsiteSoldOut::of($p);
         $currency = Storefront::currency($business);
         $giftCard = GiftCardProduct::is($bid, $p);
 
@@ -440,9 +699,14 @@ class RibbonController extends Controller
              * يريده يرى الباقةَ لا واجهةَ المحلّ. وتُطلَق مطلقةً لأنّ واتساب
              * يقرؤها من خادمه لا من متصفّح القارئ.
              */
-            'ogImage' => $p->image ? (str_starts_with((string) $p->image, 'http') ? $p->image : url($p->image)) : null,
+            // ‏والمعاينةُ على الأصل كما كانت: يقرؤها واتساب وفيسبوك لا صفحاتُنا
+            'ogImage' => ($raw = (string) $p->getRawOriginal('image')) !== '' ? (str_starts_with($raw, 'http') ? $raw : url(Storage::url($raw))) : null,
             'product' => $this->card($p, $lang, $business, $currency) + [
-                'description' => (string) $p->description,
+                /*
+                 * بلغة الصفحة، وحيث اختار صاحبُه — والمطفأُ فراغٌ فلا يُرسم سطرُه
+                 * (`ProductDescription::online`). والقالبُ يهرّبه كأيّ نصّ.
+                 */
+                'description' => ProductDescription::online($p, $lang),
                 'available' => $available,
                 'sizes' => $this->sizes($p, $lang, $currency),
                 'gallery' => $this->gallery($p),
@@ -465,6 +729,16 @@ class RibbonController extends Controller
              */
             'reviews' => ProductReviews::for($bid, (int) $p->id),
             /*
+             * وكتابةُ المبلغ كما يكتبه `Money::format` — لمجموع «أضف مع طلبك»
+             * وسطور عدّاداته في الصفحة (`RBUpsells.money`). عرضٌ وحده:
+             * الإتمامُ يسعّر من القاعدة.
+             */
+            'money' => [
+                'd' => Money::decimals($currency),
+                'symbol' => __((string) ($currency['symbol'] ?? '')),
+                'before' => (bool) ($currency['before'] ?? false),
+            ],
+            /*
              * وملاحظةُ التوصيل تحت زرّ السلّة — إلّا لمن طلب تنبيهَ الصورة
              * وحده هناك (`storefront.ribbon_product_page_without_delivery_note_businesses`).
              */
@@ -475,9 +749,18 @@ class RibbonController extends Controller
              * وصنفٌ نفد لا زرَّ سلّةٍ له، فلا يُقترح معه شيء. والأسعارُ
              * للعرض: الإتمامُ يسعّر البنودَ من القاعدة كأيّ صنف.
              */
+            /*
+             * و«إضافات اختيارية» — إضافاتُ الصنف نفسِه التي فُتحت للموقع.
+             *
+             * غيرُ «أضف مع طلبك» أعلاه: تلك أصنافٌ مستقلّة تدخل السلّةَ بنودًا،
+             * وهذه تُحمل على بند الصنف نفسِه (`order_item_addons`). فلا يُباع
+             * شيءٌ مرّتين ولا يُحسب ثمنُه مرّتين. وما نفد صنفُه لا تُعرض معه.
+             */
+            'addons' => $available && ! $giftCard ? $this->addons($bid, $p, $lang, $currency) : [],
             // وصفحةُ الكرت نصُّه وحده — لا إضافاتٌ تُقترح معه
             'upsells' => $available && ! $giftCard
-                ? RibbonUpsells::for($bid, $p, $this->shown($bid))
+                // وما نفدت كمّيّتُه لا يُقترح إضافةً بضغطة — يُرى في رفّه ولا يُدفع إليه
+                ? RibbonUpsells::for($bid, $p, $this->shown($bid)->when(WebsiteSoldOut::allowed($bid), fn ($q) => $q->where('website_sold_out', false)))
                     ->map(fn (Product $u) => $this->card($u, $lang, $business, $currency) + [
                         'sizes' => $this->sizes($u, $lang, $currency),
                         // وكرتُ الهدية إضافةً تُفتح له خانةُ نصّه — الحكمُ نفسُه الذي يسعّره
@@ -486,6 +769,30 @@ class RibbonController extends Controller
                     ->all()
                 : [],
         ];
+    }
+
+    /**
+     * إضافاتُ الصنف المفتوحةُ للموقع — بالقاعدة التي يأذن بها الخادمُ عند التسعير.
+     *
+     * `ProductAddons::for` ببابِ الموقع: ما أُغلق عن الموقع أو أُوقف أو لا
+     * يخصّ هذا الصنف لا يُعرض. والسعرُ للعرض وحدَه — الإتمامُ يسعّر من القاعدة.
+     * وما نفد رفُّه يُعرض معطَّلًا لا يُخفى: الزبونُ يعرف أنّها تُباع هنا.
+     *
+     * @param  array<string, mixed>  $currency
+     * @return list<array{id: int, name: string, price: float, price_text: string, available: bool}>
+     */
+    private function addons(int $bid, Product $p, string $lang, array $currency): array
+    {
+        $addons = ProductAddons::for($p, null, null, SaleLines::WEBSITE);
+        $stock = Shelf::availability($bid, $addons->pluck('inventory_product_id')->filter()->all());
+
+        return $addons->map(fn (Addon $a) => [
+            'id' => (int) $a->id,
+            'name' => ProductName::display($a->name, $a->name_en, $lang),
+            'price' => (float) $a->price,
+            'price_text' => Money::format((float) $a->price, $currency),
+            'available' => $a->inventory_product_id === null || ($stock[(int) $a->inventory_product_id] ?? false),
+        ])->values()->all();
     }
 
     /**
@@ -514,7 +821,32 @@ class RibbonController extends Controller
         ])->values()->all();
     }
 
-    private function checkoutData(Business $business): array
+    /**
+     * موعدُ الطلب في صفحة الشكر — بلغة الزبون.
+     *
+     * طلبٌ اختار فترتَه من جدول المتجر يُكتب يومُه وفترتُه بلغة صفحته: اسمُ
+     * الفترة بلغته إن بقيت في الجدول، وساعتاها من الطلب نفسِه — فتعديلُ الجدول
+     * بعد الطلب لا يُبدّل ما يقرؤه. وطلبٌ بلا جدولٍ يُكتب كما كان.
+     */
+    private function when(Business $business, Order $order, string $lang): string
+    {
+        if ($order->delivery_slot === null || $order->scheduled_for === null || $order->scheduled_until === null) {
+            return optional($order->scheduled_for)->format('Y-m-d').($order->delivery_notes ? ' · '.$order->delivery_notes : '');
+        }
+
+        $named = DeliverySchedule::lookup(
+            (int) $business->id, (string) $order->fulfillment_type, $order->scheduled_for->toDateString(), $order->delivery_slot,
+        );
+
+        return ShopClock::day($order->scheduled_for, $lang).' · '.DeliverySchedule::label([
+            'from' => $order->scheduled_for->format('H:i'),
+            'to' => $order->scheduled_until->format('H:i'),
+            'ar' => $named['ar'] ?? '',
+            'en' => $named['en'] ?? '',
+        ], $lang);
+    }
+
+    private function checkoutData(Business $business, string $lang): array
     {
         $bid = (int) $business->id;
         $s = WebCheckout::settings($bid);
@@ -531,11 +863,32 @@ class RibbonController extends Controller
             'minDate' => today()->toDateString(),
             'maxDate' => today()->addDays(CheckoutFields::maxDays($bid))->toDateString(),
             /*
+             * وأيّامُ التسليم وفتراتُها من جدول المتجر — المتاحُ وحدَه، بلغة الصفحة،
+             * لكلّ طريقة استلام. و`null` لمتجرٍ بلا جدول: يُرسم حقلُ التاريخ وسطورُ
+             * الفترات كما كانت. انظر `DeliverySchedule`.
+             */
+            'schedule' => DeliverySchedule::on($bid)
+                ? DeliverySchedule::forPage($bid, CheckoutFields::fulfilments($bid), $lang)
+                : null,
+            // وما يقوله صاحبُ المتجر حين لا موعدَ للتوصيل — بلغة الصفحة، أو `null` لنصّ النظام
+            'noDeliverySays' => DeliverySchedule::on($bid) ? DeliverySchedule::unavailableSays($bid, $lang) : null,
+            /*
+             * والشروطُ بلغة الصفحة وحدها، ورقمُ نسختها — أو `null` حيث لا تُشترط.
+             * انظر `StoreTerms`.
+             */
+            'terms' => StoreTerms::forPage($bid, $lang),
+            /*
              * وما انتقاه صاحبُ المحلّ من حقول — تقرؤه الشاشةُ كما يقرؤه
              * الخادم، من موضعٍ واحد (`Store\CheckoutFields`).
              */
             'fields' => CheckoutFields::all($bid),
             'fulfilments' => CheckoutFields::fulfilments($bid),
+            /*
+             * وفروعُ الاستلام التي يختار منها الزبون — لا شيء ما لم يفتحها
+             * صاحبُ المتجر وله أكثرُ من فرع. والخادمُ يردّ فرعًا ليس منها
+             * (`Store\StoreBranches::resolve`).
+             */
+            'pickupBranches' => StoreBranches::forPage($bid),
             // الاسمان والعنوانُ بالإنجليزيّة — والخادمُ يحرسها (`EnglishCheckout`)
             'englishOnly' => EnglishCheckout::on($bid),
             // وملاحظاتُ الطلب — خانةٌ حرّةٌ بالإنجليزيّة لمن فُتحت له الميزة (`NotesAndEdits`)
@@ -548,6 +901,15 @@ class RibbonController extends Controller
                 'on' => GiftOrders::on($bid),
                 'occasions' => GiftOrders::occasionOptions(),
                 'occasion_max' => FlowerOrder::CUSTOM_LABEL_MAX,
+            ],
+            /*
+             * و«لا تذكر اسمي» ورسالةُ البطاقة — تسأل الصفحةُ إن قال الخادمُ إنّ
+             * الرسالةَ تحمل اسمَه أو رقمَه، وتذكّره إن أرفق ملفًّا. لمتجرٍ فُتح
+             * له الطرحُ وحده (`CardIdentity::on`).
+             */
+            'cardConsent' => [
+                'on' => CardIdentity::on($bid),
+                'max' => GiftCardProduct::MAX,
             ],
             /*
              * وكرتُ الهدية: أيُعرض، وبكم، وما يُقبل رفعه معه.
@@ -598,7 +960,7 @@ class RibbonController extends Controller
             'order' => [
                 'number' => $order->number,
                 'fulfil' => $order->fulfillment_type === FlowerOrder::PICKUP ? $t['pickup'] : $t['delivery'],
-                'date' => optional($order->scheduled_for)->format('Y-m-d').($order->delivery_notes ? ' · '.$order->delivery_notes : ''),
+                'date' => $this->when($business, $order, $lang),
                 /*
                  * وطريقةُ الدفع كما كُتبت على الطلب — ثلاثٌ لا اثنتان.
                  *
@@ -659,7 +1021,7 @@ class RibbonController extends Controller
     {
         abort_unless(ctype_digit($id), 404);
 
-        $order = Order::where('business_id', $business->id)->with('items')->find((int) $id);
+        $order = Order::where('business_id', $business->id)->with('items.addons')->find((int) $id);
         abort_if($order === null, 404);
         abort_unless(hash_equals(WebCheckout::token($order), (string) request()->query('t', '')), 404);
         abort_unless(PaidReceipt::offered($order), 404);
@@ -672,7 +1034,7 @@ class RibbonController extends Controller
 
     /* ═══════════ أدوات ═══════════ */
 
-    private function context(Business $business, string $base, string $lang, string $current = StoreNav::HOME): array
+    private function context(Business $business, string $base, string $lang, string $current = StoreNav::HOME, ?array $here = null): array
     {
         $bid = (int) $business->id;
         $identity = MerchantData::identity($bid);
@@ -683,6 +1045,8 @@ class RibbonController extends Controller
         $identity['about'] = StorePage::about($bid, $lang);
         $s = WebCheckout::settings($bid);
         $t = RibbonTexts::for($lang);
+        $nav = StoreNav::links($bid, $base, $t, $current, $lang, $here);
+        $catsNav = $this->categories($bid, $lang, null)->take(6)->all();
 
         return [
             'business' => $business,
@@ -705,10 +1069,16 @@ class RibbonController extends Controller
             'imageNote' => $lang === 'en' ? $s['image_note_en'] : $s['image_note'],
             // وتنبيهُ نطاق التوصيل بلغة الصفحة — بلا وقوعٍ على الأخرى
             'deliveryAreaNote' => $lang === 'en' ? $s['area_note_en'] : $s['area_note'],
-            'accepts' => WebCheckout::accepts($business),
+            'accepts' => $accepts = WebCheckout::accepts($business),
+            /*
+             * وما يُقال حين لا يُستقبل طلب — رسالةُ صاحب المتجر بلغة الصفحة إن
+             * كان السببُ إغلاقَه (`OrderWindow::message`)، وإلّا نصُّ النظام.
+             * تقرؤه السلّةُ وصفحةُ الإتمام معًا.
+             */
+            'closedSays' => $accepts ? '' : (OrderWindow::open($bid) ? $t['closed'] : OrderWindow::message($bid, $lang)),
 
             'analytics' => Seo::tagFor($bid),
-            'catsNav' => $this->categories($bid, $lang, null)->take(6)->all(),
+            'catsNav' => $catsNav,
             // وسطرُ التذييل في كلّ صفحة — فهو في القالب العامّ لا في الرئيسية
             'tagline' => StorePage::tagline($bid, $lang),
             /*
@@ -716,39 +1086,81 @@ class RibbonController extends Controller
              *
              * ولو بُنيت في القالبين لَبقي في أحدهما رابطٌ إلى صفحةٍ أُطفئت.
              */
-            'nav' => StoreNav::links($bid, $base, $t, $current, $lang),
+            'nav' => $nav,
+            // وروابطُ الصفحات القانونيّة المنشورة — في التذييل، ولا شيء لمن لم ينشر (`StoreLegal::links`)
+            'legalLinks' => StoreLegal::links($bid, $base, $lang),
+            /*
+             * والتذييلُ كما رتّبه صاحبُه — أعمدتُه وعناوينُها وما يظهر فيها،
+             * من القائمة والفئات والمجموعات نفسِها. والفراغُ التذييلُ القائم.
+             * انظر `StoreFooter`.
+             */
+            'footer' => StoreFooter::view(
+                StoreFooter::settings((string) (MarketingSettings::group($bid, 'website')[StoreFooter::KEY] ?? '')),
+                $lang, $t, $base, $nav, $catsNav, StoreCollections::visible($bid), (string) $business->name,
+            ),
+            // والقائمةُ التي كتبها صاحبُها سطرٌ يُمرَّر — والقديمةُ كما كانت (`layout`)
+            'navScroll' => StoreNav::customized($bid),
+            /*
+             * وصورُ المنتجات والفئات «كاملة» أو «ملء الإطار» — صنفٌ على جذر الصفحة
+             * تقرؤه البطاقاتُ وصفحةُ المنتج والسلّة معًا. والفراغُ «ملء الإطار».
+             */
+            'catalogFit' => StoreMedia::fit(MarketingSettings::group($bid, 'website')['store_catalog_fit'] ?? null),
             /*
              * وشريطُ الإعلان أعلى كلّ صفحة — بلغة الزائر وحدها، أو لا شريط.
              * انظر `StoreHeader::announcement`.
              */
             'announcement' => StoreHeader::announcement($bid, $lang),
+            /*
+             * وشريطُ المجموعات المصوّر فوق الترويسة — لصفحات التصفّح، بلغة
+             * الزائر، لمن شغّله ونشره. وفارغٌ لمن سواه فلا يُرسم شيء.
+             * انظر `StoreVisualBar::cards`.
+             */
+            'visualBar' => StoreVisualBar::cards($bid, $lang, $base, $current),
             // وما يقرؤه غوغل — عنوانُ الصفحة ووصفُها وإذنُ الفهرسة
             'seo' => StoreSeo::head($business, $current, $t, $identity, $base, request()->getPathInfo(), $lang),
-        ] + $this->floatingWhatsapp($bid, $identity, $t);
+            /*
+             * وزرُّ واتساب العائم — في القالب العامّ، فيظهر في كلّ صفحة.
+             *
+             * لمن في `storefront.ribbon_floating_whatsapp_businesses` وحده، وبرقم
+             * «بيانات المتجر» نفسِه الذي يحمله رابطُ التذييل. وبلا رقمٍ لا زرّ.
+             * ورسالتُه بحسب الصفحة تُكتب عند الرسم (`render`) حين تُعرف أسماءُ ما فيها.
+             */
+            'waNumber' => $wa = StoreWhatsapp::number($bid, $identity),
+            'waAt' => [$current, $here],
+            'showFloatingWhatsapp' => $wa !== '',
+            'floatingWhatsappUrl' => null,
+            'floatingWhatsappSized' => null,
+            /*
+             * وزرُّ «بوابة العملاء» بجانب السلّة — لمتجرٍ كُتبت له البوابةُ وحده (`RibbonPortal\Portal::on`:
+             * معرّفُه في `storefront.ribbon_customer_portal` ونطاقُه مثبَّت). ومن يلبس واجهةَ RIBBON
+             * غيرُه لا يرى شيئًا. والرابطُ نسبيٌّ على نطاق البوابة نفسِه، وإلّا كاملٌ إليه.
+             */
+            'portalHref' => Portal::on($bid)
+                ? (strtolower(request()->getHost()) === Portal::host() ? '/'.Portal::PATH : Portal::url())
+                : null,
+        ];
     }
 
     /**
-     * زرُّ واتساب العائم — في القالب العامّ، فيظهر في كلّ صفحة.
+     * إطارُ المتجر لصفحات بوابة العملاء — ترويستُه وتذييلُه وقائمتُه وسلّتُه، كما في صفحاته.
      *
-     * لمن في `storefront.ribbon_floating_whatsapp_businesses` وحده، وبرقم
-     * «بيانات المتجر» نفسِه الذي يحمله رابطُ التذييل — أرقامًا وحدها كما
-     * ينظّفه التذييل. ومعه رسالةٌ جاهزةٌ بلغة الصفحة. وبلا رقمٍ لا زرّ.
+     * يقرؤه `RibbonPortalController` وحده، وبعد أن سأل `RibbonPortalGate` عن المتجر والنطاق.
+     * ولا يُرسل منه إلى البوابة ما لا يليق بصفحةٍ شخصيّة: لا أداةَ قياسٍ ولا بكسلَ (`analytics`)
+     * — بياناتُ العميل لا تقرؤها أداةُ غير الصفحة — ولا شريطَ مجموعاتٍ ولا زرَّ واتساب يحمل
+     * عنوانَ الصفحة، ولا فهرسةَ ولا عنوانَ أصليًّا.
      *
-     * @return array{showFloatingWhatsapp: bool, floatingWhatsappUrl: string|null}
+     * @return array<string, mixed>
      */
-    private function floatingWhatsapp(int $bid, array $identity, array $t): array
+    public function portalChrome(Business $business, string $lang): array
     {
-        $listed = in_array($bid, array_map('intval', (array) config('storefront.ribbon_floating_whatsapp_businesses', [])), true);
-        $digits = preg_replace('/\D/', '', (string) ($identity['whatsapp'] ?? ''));
+        $ctx = $this->context($business, '', $lang, 'my');
 
-        if (! $listed || $digits === '') {
-            return ['showFloatingWhatsapp' => false, 'floatingWhatsappUrl' => null];
-        }
+        $ctx['analytics'] = '';
+        $ctx['visualBar'] = [];
+        $ctx['showFloatingWhatsapp'] = false;
+        $ctx['seo'] = ['index' => false, 'canonical' => null] + $ctx['seo'];
 
-        return [
-            'showFloatingWhatsapp' => true,
-            'floatingWhatsappUrl' => 'https://wa.me/'.$digits.'?text='.rawurlencode($t['waFloatText']),
-        ];
+        return $ctx;
     }
 
     /**
@@ -796,6 +1208,22 @@ class RibbonController extends Controller
 
     private function render(string $view, array $data): Response
     {
+        /*
+         * ورسالةُ واتساب بحسب الصفحة — هنا، بعد أن عُرفت أسماءُ ما فيها: الصنفُ
+         * والقسمُ والمجموعةُ وعبارةُ البحث. والصنفُ بخياراتٍ له رابطٌ ثانٍ يُكتب
+         * فيه ما يختاره الزائر. انظر `StoreWhatsapp`.
+         */
+        if ($data['showFloatingWhatsapp'] ?? false) {
+            [$current, $here] = $data['waAt'];
+            $data['floatingWhatsappUrl'] = StoreWhatsapp::url($data['waNumber'], StoreWhatsapp::page($data['t'], (string) $data['business']->name, $current, $here, $data));
+
+            if ($current === 'p' && ($data['product']['sizes'] ?? []) !== []) {
+                $data['floatingWhatsappSized'] = StoreWhatsapp::url($data['waNumber'], StoreWhatsapp::product(
+                    $data['t'], (string) $data['product']['name'], StoreWhatsapp::productLink($data['base'], (int) $data['product']['id']), StoreWhatsapp::OPTION,
+                ));
+            }
+        }
+
         $res = response()->view($view, $data)->header('Cache-Control', 'no-store');
 
         if (in_array(request()->query('lang'), ['ar', 'en'], true)) {
@@ -865,11 +1293,17 @@ class RibbonController extends Controller
             // والقاعدةُ نفسُها التي يُسمّى بها القسمُ في المرشّح — فلا يفترق اسماه
             'category' => $p->category ? CategoryName::display($p->category->name, $p->category->name_en, $lang) : null,
             'category_id' => $p->category_id,
-            'image' => $p->image,
+            // ‏المصغّرةُ للبطاقة — والصورةُ بحجمها في صفحة الصنف
+            'image' => ImageVariants::url($p->getRawOriginal('image'), ImageVariants::THUMB),
+            // ‏وأحجامُها كلُّها من الأصل لا من رابط المصغّرة: بطاقةٌ بعرض الهاتف على شاشة 3x
+            // تحتاج ألفَ بكسل، والمصغّرةُ ستُّمئة — فيختار المتصفّحُ بعرض البطاقة (`_card`)
+            'srcset' => ImageVariants::srcset($p->getRawOriginal('image')),
             'price' => $price,
             'price_text' => Money::format($price, $currency),
             'from' => $prices->count() > 1 && $prices->min() !== $prices->max(),
             'tint' => self::TINTS[$p->id % count(self::TINTS)],
+            // و«نفدت الكمية» بيد صاحبه — يبقى في القائمة بشارته (`WebsiteSoldOut`)
+            'sold_out' => WebsiteSoldOut::of($p),
         ];
     }
 
@@ -890,6 +1324,12 @@ class RibbonController extends Controller
                 'image' => $l['image'], 'qty' => $l['qty'], 'price' => $l['price'],
                 'price_text' => $m($l['price']), 'line_text' => $m($l['line']),
                 'gift_card' => $l['gift_card'], 'note' => $l['note'],
+                // وإضافاتُه بأسمائها في لغة الصفحة — تُرسم تحته وتُعرف بها هويّتُه في السلّة
+                'addons' => array_map(fn ($a) => [
+                    'id' => $a['id'], 'qty' => $a['qty'],
+                    'name' => ProductName::display($a['name'], $a['name_en'], $lang),
+                    'total_text' => $m($a['total']),
+                ], $l['addons'] ?? []),
             ], $q['lines']),
             'subtotal' => $q['subtotal'], 'subtotal_text' => $m($q['subtotal']),
             'discount' => $q['discount'], 'discount_text' => $m($q['discount']),

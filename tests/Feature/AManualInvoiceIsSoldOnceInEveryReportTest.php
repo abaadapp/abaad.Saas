@@ -9,6 +9,7 @@ use App\Models\CustomerInvoice;
 use App\Models\JournalEntry;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Setting;
 use App\Models\User;
 use App\Support\Books;
 use App\Support\CustomerInvoices;
@@ -64,6 +65,8 @@ class AManualInvoiceIsSoldOnceInEveryReportTest extends TestCase
         app()->setLocale('ar');
 
         $this->shop = Business::create(['name' => 'ورود الفواتير', 'type' => 'عام', 'status' => 'نشط']);
+        // متجرٌ مسجَّل يجبي الضريبة — بالتفعيل الصريح، فالغيابُ إطفاء (`Vat::enabled`)
+        Setting::updateOrCreate(['business_id' => $this->shop->id, 'key' => 'vat_enabled'], ['value' => '1']);
         $this->other = Business::create(['name' => 'متجر الجار', 'type' => 'عام', 'status' => 'نشط']);
         $this->branch = Branch::create(['business_id' => $this->shop->id, 'name' => 'مسقط']);
         Ledger::seedChart($this->shop->id);
@@ -153,7 +156,7 @@ class AManualInvoiceIsSoldOnceInEveryReportTest extends TestCase
         $cancelled = $this->manual('2025-09-12', 1, 40);                          // يدويّة تُلغى في الشهر نفسه: 40 + 2
         CustomerInvoices::cancel($cancelled, 'خطأ في الكمية', $this->owner->id);
 
-        $note = CustomerInvoices::creditNote($manual, 21, 1, 'مرتجع', $this->owner->id); // إشعار: −(20 + 1)
+        $note = CustomerInvoices::creditNote($manual, 21, 1, 'مرتجع', $this->owner->id, basis: 'return'); // إشعار: −(20 + 1)
 
         // ومتجرُ الجار لا يدخل شيئًا — لا بيعتُه ولا فاتورتُه اليدويّة ولا إشعارُها
         $this->sale('2025-09-09 10:00', 9000, null, $this->other);
@@ -161,7 +164,7 @@ class AManualInvoiceIsSoldOnceInEveryReportTest extends TestCase
         $theirs = CustomerInvoices::issue(CustomerInvoices::create($this->other->id, $stranger, ['issued_at' => '2025-09-10'], [
             ['description' => 'توريد', 'quantity' => 1, 'unit_price' => 7000],
         ]));
-        CustomerInvoices::creditNote($theirs, 105, 5, 'مرتجع');
+        CustomerInvoices::creditNote($theirs, 105, 5, 'مرتجع', basis: 'return');
 
         return compact('fromOrder', 'monthly', 'manual', 'cancelled', 'note');
     }
@@ -197,7 +200,7 @@ class AManualInvoiceIsSoldOnceInEveryReportTest extends TestCase
         $this->assertEquals(100.0, $this->vat()['summary']['taxable']);
         $this->assertEquals(5.0, $this->vat()['summary']['output']);
 
-        CustomerInvoices::creditNote($invoice, 21, 1, 'مرتجع', $this->owner->id);
+        CustomerInvoices::creditNote($invoice, 21, 1, 'مرتجع', $this->owner->id, basis: 'return');
 
         $this->assertEquals(80.0, $this->vat()['summary']['taxable']);
         $this->assertEquals(4.0, $this->vat()['summary']['output']);
@@ -262,7 +265,7 @@ class AManualInvoiceIsSoldOnceInEveryReportTest extends TestCase
         $this->assertSame(1, $screen['salesSeries']['counts'][4]);
 
         // والملفُّ بأرقام الشاشة
-        $csv = $this->get(route('admin.export.reports', $sep));
+        $csv = $this->get($this->exportRoute('admin.export.reports', $sep));
         $csv->assertOk();
     }
 
@@ -298,7 +301,7 @@ class AManualInvoiceIsSoldOnceInEveryReportTest extends TestCase
         CustomerInvoices::consolidate($this->ministry, [$a->id, $b->id], [], $this->owner->id);
 
         // مرتجعٌ يدويٌّ على فاتورة الطلب: حدثٌ جديدٌ يُقيَّد ويُنقص
-        CustomerInvoices::creditNote($invoice, 42, 2, 'مرتجع جزئي', $this->owner->id);
+        CustomerInvoices::creditNote($invoice, 42, 2, 'مرتجع جزئي', $this->owner->id, basis: 'return');
 
         // وإلغاءُ طلبٍ في ورقة الشهر: قيدُه يُعكس، وإشعارُه لا قيدَ له
         $b->update(['status' => Order::CANCELLED]);
@@ -363,7 +366,7 @@ class AManualInvoiceIsSoldOnceInEveryReportTest extends TestCase
         $this->assertSame(4, $screen['summary']['orders']);
         $this->assertEquals(26.25, $screen['summary']['average'], '105 ÷ 4 مشتريات');
 
-        $csv = $this->get(route('admin.reports.export.csv', ['report' => 'customers'] + $sep));
+        $csv = $this->get($this->exportRoute('admin.reports.export.csv', ['report' => 'customers'] + $sep));
         $csv->assertOk();
         ob_start();
         $csv->baseResponse->sendContent();
@@ -377,8 +380,8 @@ class AManualInvoiceIsSoldOnceInEveryReportTest extends TestCase
         }
         $this->assertMatchesRegularExpression('/"?وزارة الثقافة"?,4,105/u', $body);
 
-        $this->get(route('admin.reports.export.xlsx', ['report' => 'customers'] + $sep))->assertOk();
-        $this->get(route('admin.reports.export.pdf', ['report' => 'customers'] + $sep))->assertOk();
+        $this->get($this->exportRoute('admin.reports.export.xlsx', ['report' => 'customers'] + $sep))->assertOk();
+        $this->get($this->exportRoute('admin.reports.export.pdf', ['report' => 'customers'] + $sep))->assertOk();
     }
 
     /* ═══════════ ٥ · الذممُ كما كانت ═══════════ */

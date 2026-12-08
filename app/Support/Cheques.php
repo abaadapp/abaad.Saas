@@ -125,6 +125,26 @@ final class Cheques
         ];
     }
 
+    /**
+     * ما خُصّص من شيكاتٍ تحت التحصيل لكلّ فاتورة — معرّفُ الفاتورة ← المبلغ.
+     *
+     * والفاتورةُ تقرأ هذا المبلغ مسدَّدًا (`CustomerInvoice::paidSql`): قيدُ القبض نقل
+     * الذمّةَ من العميل إلى «شيكات تحت التحصيل». فلا يُطرح من باقيها ثانيةً — يُقال
+     * بجواره، لأنّه وعدٌ لم يصل البنك بعد.
+     *
+     * @return array<int, float>
+     */
+    public static function pendingOnInvoices(int $businessId): array
+    {
+        return self::query($businessId, self::PENDING)
+            ->join('customer_payment_allocations as a', 'a.customer_payment_id', '=', 'customer_payments.id')
+            ->groupBy('a.customer_invoice_id')
+            ->selectRaw('a.customer_invoice_id as invoice_id, SUM(a.amount) as amount')
+            ->get()
+            ->mapWithKeys(fn ($r) => [(int) $r->invoice_id => round((float) $r->amount, 3)])
+            ->all();
+    }
+
     /* ═══════════════════ الحركة ═══════════════════ */
 
     /**
@@ -185,7 +205,7 @@ final class Cheques
 
             $leaf = Bank::leaf((int) $payment->business_id, $account) ?? 'bank';
 
-            Ledger::post(
+            $entry = Ledger::post(
                 (int) $payment->business_id,
                 __('تحصيل شيك ').$payment->number,
                 [
@@ -204,6 +224,12 @@ final class Cheques
                 'cheque_settled_at' => $date,
                 'bank_account_id' => $account,
             ])->save();
+
+            // وصرفُه دخلٌ في «الحركة المالية» يومَ الصرف وبحسابه البنكيّ — مشيرًا إلى قيد الصرف
+            CollectionRows::record($fresh->fresh(), $entry, $date);
+
+            // وشيكٌ صُرف مالٌ قُبض: فاتورتُه قد يكون اكتمل تحصيلُها به
+            BoutiqueInvoiceDues::syncPayment($fresh);
 
             Activity::log('updated', 'حصّل شيك '.$payment->number.' بمبلغ '.$payment->amount, [
                 'subject_id' => $payment->id, 'subject_type' => 'customer_payment',
@@ -265,6 +291,8 @@ final class Cheques
                 'cheque_settled_at' => now(),
                 'cheque_note' => mb_substr($reason, 0, 200),
             ])->save();
+
+            BoutiqueInvoiceDues::syncPayment($fresh);
 
             Activity::log('updated', 'شيك مرتجع '.$payment->number.' — '.$reason, [
                 'subject_id' => $payment->id, 'subject_type' => 'customer_payment',

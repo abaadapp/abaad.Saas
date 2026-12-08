@@ -111,9 +111,22 @@ trait TwoFullShops
             'journal' => $first('journal_entries'),
             'payroll' => $first('payroll_runs'),
             'payroll_line' => $first('payroll_lines'),
+            'social_rate' => $this->row('social_protection_rates', ['business_id' => $bid, 'branch_code' => "فرع {$tag}", 'party' => 'employer', 'rate_percent' => 1, 'wage_basis' => 'gross', 'effective_from' => '2027-01-01']),
             'review' => $first('reviews'),
             'category' => $this->row('categories', ['business_id' => $bid, 'name' => "فئة {$tag}", 'card_image' => "/storage/website/{$bid}/card.jpg"]),
-            'boutique' => $this->row('boutiques', ['business_id' => $bid, 'name' => "بوتيك {$tag}"]),
+            'boutique' => $boutique = $this->row('boutiques', ['business_id' => $bid, 'name' => "بوتيك {$tag}"]),
+            'boutique_settlement' => $sheet = $this->row('boutique_settlements', ['business_id' => $bid, 'boutique_id' => $boutique, 'number' => "BQ-{$tag}-1", 'period' => now()->format('Y-m'), 'components_due' => 5]),
+            // حصّةٌ معلَّقة من ورقته: أُلغي تحصيلُ فاتورتها — تُطرق أبوابُ الإفراج والمراجعة والسداد
+            'boutique_hold' => $this->row('boutique_sheet_holds', [
+                'business_id' => $bid, 'boutique_id' => $boutique, 'boutique_settlement_id' => $sheet, 'customer_invoice_id' => $invoice, 'amount' => 5, 'why' => "تعليق {$tag}", 'live_key' => "hold-{$tag}",
+                'boutique_invoice_line_id' => $this->row('boutique_invoice_lines', [
+                    'business_id' => $bid, 'boutique_id' => $boutique, 'boutique_name' => "بوتيك {$tag}", 'customer_invoice_id' => $invoice, 'name' => "صنف {$tag}", 'rule' => 'as_recorded', 'boutique_settlement_id' => $sheet,
+                    'customer_invoice_item_id' => $this->row('customer_invoice_items', ['customer_invoice_id' => $invoice, 'description' => "بند {$tag}", 'quantity' => 1, 'unit_price' => 5]),
+                ]),
+            ]),
+            'boutique_price_agreement' => $this->row('boutique_price_agreements', ['business_id' => $bid, 'boutique_id' => $boutique, 'product_id' => $product, 'price' => 5, 'starts_on' => '2027-01-01', 'reference' => "اتفاق {$tag}"]),
+            // نوعُ الجزء في مسار «منتجات البوتيك» — كلمةٌ في الرابط لا صفّ
+            'part_kind' => 'included',
             'season' => $season,
             'reminder' => $this->row('season_reminders', ['business_id' => $bid, 'season_id' => $season, 'type' => 'custom', 'message' => "تذكير {$tag}"]),
             'variant' => $this->row('product_variants', ['business_id' => $bid, 'product_id' => $product, 'name' => "مقاس {$tag}"]),
@@ -128,15 +141,40 @@ trait TwoFullShops
             'alert' => $this->row('custom_alerts', ['business_id' => $bid, 'type' => 'reminder', 'section' => 'inventory', 'message' => "تنبيه {$tag}", 'due_at' => now()->addDay()]),
             'template' => $template,
             'invoice' => $invoice,
+            // وإشعارٌ دائنٌ يدويٌّ عليها لم يُسمَّ طلبُه — يُطرق بابُ تسميته
+            'credit_note' => $this->row('customer_credit_notes', ['business_id' => $bid, 'customer_invoice_id' => $invoice, 'number' => "CN-{$tag}-1", 'amount' => 1, 'tax_amount' => 0, 'issued_at' => now()->toDateString(), 'source' => 'يدوي']),
             'invoice_attachment' => $this->row('customer_invoice_attachments', ['business_id' => $bid, 'customer_invoice_id' => $invoice, 'path' => $attachPath, 'name' => 'doc.pdf']),
             'attach_path' => $attachPath,
-            'payment' => $this->row('customer_payments', ['business_id' => $bid, 'customer_id' => $customer, 'number' => "RC-{$tag}-1", 'amount' => 5, 'method' => 'cheque', 'occurred_at' => now()->toDateString()]),
+            'payment' => $payment = $this->row('customer_payments', ['business_id' => $bid, 'customer_id' => $customer, 'number' => "RC-{$tag}-1", 'amount' => 5, 'method' => 'cheque', 'occurred_at' => now()->toDateString()]),
             'payment_link' => $this->row('customer_payment_links', ['business_id' => $bid, 'customer_id' => $customer, 'reference' => 'pay-'.strtolower($tag).'-1', 'amount' => 5, 'currency' => 'OMR', 'status' => 'pending', 'provider_link_id' => '1']),
+            // وتحصيلٌ ناجحٌ عبر رابطٍ مستقلّ — حيٌّ مدفوعٌ بمرجع Paymob وسندِه (`PaidLinksList`)، يُطرق بابُ «عرض» تحصيله
+            'paid_link' => $this->row('customer_payment_links', ['business_id' => $bid, 'customer_id' => $customer, 'customer_payment_id' => $payment, 'reference' => 'paid-'.strtolower($tag).'-1', 'amount' => 5, 'currency' => 'OMR', 'status' => 'paid', 'is_live' => true, 'provider_link_id' => '2', 'provider_transaction_id' => "TX-{$tag}-1", 'paid_at' => now()]),
+            // تسويةُ Paymob معلّقة — تُطرق أبوابُ إعادة فحصها وإلغائها
+            'paymob_settlement' => $settlement = $this->row('paymob_settlements', ['business_id' => $bid, 'gross' => 5, 'fee' => 0, 'net' => 5, 'status' => 'held', 'hold_reason' => "تعليق {$tag}", 'settled_on' => now()->toDateString()]),
+            // وسطرٌ حدّده صاحبُ المتجر لتحويلٍ قديم — يُطرق بابُ التراجع عنه
+            'paymob_settlement_item' => $this->row('paymob_settlement_items', ['business_id' => $bid, 'paymob_settlement_id' => $settlement, 'source' => 'link:0', 'amount' => 5, 'booked' => 'legacy', 'reason' => "كشف {$tag}"]),
             'grn' => $this->row('goods_receipt_notes', ['business_id' => $bid, 'number' => "GRN-{$tag}-1", 'received_at' => now()->toDateString(), 'status' => 'pending']),
+            // سندُ نقلٍ بين فرعين وطلبُ تزويد — بانتظار الموافقة، فيُطرق كلُّ بابٍ من أبوابهما
+            'transfer' => $transfer = $this->row('branch_transfers', ['business_id' => $bid, 'number' => "TRF-{$tag}-1", 'status' => 'pending', 'from_branch_id' => $branch, 'to_branch_id' => $branch, 'from_branch_name' => "فرع {$tag}", 'to_branch_name' => "فرع {$tag}"]),
+            'transfer_line' => $this->row('branch_transfer_lines', ['business_id' => $bid, 'branch_transfer_id' => $transfer, 'product_id' => $product, 'product_name' => "صنف {$tag}", 'requested_qty' => 1]),
+            'supply' => $this->row('branch_supply_requests', ['business_id' => $bid, 'number' => "SUP-{$tag}-1", 'branch_id' => $branch, 'branch_name' => "فرع {$tag}"]),
             'website' => $website,
             'page' => $this->row('website_pages', ['website_id' => $website, 'business_id' => $bid, 'key' => 'about', 'title' => "صفحة {$tag}", 'slug' => 'about-'.strtolower($tag)]),
             'section' => $this->row('website_sections', ['website_id' => $website, 'business_id' => $bid, 'type' => 'text', 'data' => '{}']),
             'version' => $this->row('website_versions', ['business_id' => $bid, 'number' => 1, 'payload' => '{}']),
+            // ومحادثةُ واتساب في صندوق المتجر — يُطرق بابُ الردّ عليها
+            'whatsapp_chat' => $this->row('whatsapp_chats', ['business_id' => $bid, 'phone_number_id' => "PN-{$tag}", 'source_mode' => 'business_own', 'customer_phone' => '9689123400'.($tag === 'A' ? '1' : '2'), 'last_inbound_at' => now(), 'last_message_at' => now()]),
+            // ‏‏وأتمتةُ ردٍّ بالكلمات كتبها صاحبُ المتجر — تُطرق أبوابُ تعديلها وإيقافها وحذفها
+            'channel_automation' => $this->row('channel_automations', ['business_id' => $bid, 'channel' => 'whatsapp', 'name' => "أتمتة {$tag}", 'keywords' => '["سعر"]', 'reply_ar' => "رد {$tag}", 'status' => 'published']),
+            // ‏‏وأتمتةُ تعليقٍ على إنستقرام — وتُطرق أبوابُها كأختها
+            'instagram_automation' => $this->row('channel_automations', ['business_id' => $bid, 'channel' => 'instagram', 'trigger' => 'comment', 'name' => "أتمتة إنستقرام {$tag}", 'keywords' => '["سعر"]', 'reply_ar' => "رد {$tag}", 'status' => 'published']),
+            // ‏‏وقالبُ عرضٍ وحملةٌ تُرسل — تُطرق أبوابُ حذفه وإيقافها واستئنافها وإلغائها
+            // رابطُ عميلٍ إلى بوابة RIBBON
+            'portal_link' => $this->row('customer_portal_links', ['business_id' => $bid, 'customer_id' => $customer, 'token_hash' => hash('sha256', "portal-{$tag}"), 'nonce' => hash('sha256', "nonce-{$tag}"), 'phone_hash' => hash('sha256', "phone-{$tag}")]),
+            'campaign_template' => $campaignTemplate = $this->row('whatsapp_campaign_templates', ['business_id' => $bid, 'waba_id' => "WABA-{$tag}", 'meta_name' => 'abaad_offer_'.strtolower($tag), 'title' => "قالب {$tag}", 'language' => 'ar', 'body' => "عرض {$tag}", 'status' => 'APPROVED']),
+            'campaign' => $this->row('whatsapp_campaigns', ['business_id' => $bid, 'template_id' => $campaignTemplate, 'name' => "حملة {$tag}", 'message' => '{}', 'audience' => '{}', 'status' => 'sending']),
+            // ‏‏وحسابُ إنستقرام مربوط — اسمُه لا يظهر في شاشات المتجر الآخر
+            'instagram_connection' => $this->row('instagram_connections', ['business_id' => $bid, 'ig_user_id' => 'IG-'.$tag, 'username' => "ig_{$tag}", 'status' => 'active']),
         ];
     }
 

@@ -8,10 +8,14 @@ use App\Models\Currency;
 use App\Models\Setting;
 use App\Support\Activity;
 use App\Support\Demo;
+use App\Support\FinancialCorrections;
 use App\Support\InvoiceBranding;
+use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\ValidationException;
 
 class SettingController extends Controller
 {
@@ -100,11 +104,27 @@ class SettingController extends Controller
          * ويُقبل تاريخًا لا فترة: «الربع الأوّل» يعني شهورًا مختلفة عند من
          * تبدأ سنتُه المالية في يوليو. والفراغُ يعني «لم أقدّم بعد».
          *
-         * ولا يُقبل تاريخُ الغد وما بعده: قفلُ فترةٍ لم تنتهِ يمنع إلغاءَ
-         * فاتورةِ اليوم — وهي أولى ما يُلغى.
+         * ولا يُقبل اليومُ وما بعده: قفلُ فترةٍ لم تنتهِ يمنع إلغاءَ فاتورةِ
+         * اليوم — وهي أولى ما يُلغى. وكان اليومُ يُقبل («قبله أو يساويه»)
+         * والرسالةُ نفسُها تقول «اختر تاريخًا مضى». ومنذ صار الدفترُ كلُّه
+         * يسأل الإقفال (`Ledger::post`) صار إقرارُ اليوم يردّ كلَّ قيدٍ بعده
+         * حتى منتصف الليل: بيعَ الصندوق، ودفعةَ رابطٍ وصلت من Paymob،
+         * وكلَّ إلغاء. فصار كالدفاتر: يومٌ مضى.
          */
         'vat_filed_through' => ['section' => 'finance', 'label' => 'آخر إقرار قُدِّم',
-            'rules' => ['sometimes', 'nullable', 'date', 'before_or_equal:today']],
+            'rules' => ['sometimes', 'nullable', 'date', 'before:today']],
+        /*
+         * آخرُ يومٍ أُقفلت دفاترُه — لا يُكتب خلفه تصحيح.
+         *
+         * وبه يُعرف أنّ شهرًا مضى مفتوح: حذفُ مصروفٍ من شهرٍ سابق يُسجَّل
+         * بتاريخه الأصليّ إن كان بعد هذا اليوم، وإلّا ففي الفترة الحاليّة
+         * (`BooksPeriod`). والفراغُ لا يعني «كلُّ شيءٍ مفتوح»: يعني أنّ أحدًا
+         * لم يقل، فلا يُكتب في شهرٍ مضى إلّا في الفترة الحاليّة.
+         *
+         * ولا يُقبل اليومُ وما بعده: قفلُ يومٍ لم ينتهِ يمنع تصحيحَ ما وقع فيه.
+         */
+        'books_closed_through' => ['section' => 'finance', 'label' => 'الدفاتر مقفلة حتى',
+            'rules' => ['sometimes', 'nullable', 'date', 'before:today']],
         'tax_mode' => ['section' => 'finance', 'label' => 'طريقة الاحتساب',
             'rules' => ['sometimes', 'nullable', 'in:inclusive,exclusive']],
 
@@ -168,6 +188,15 @@ class SettingController extends Controller
          * فارغةً بلا سبب.
          */
         'staff_sees_performance' => ['section' => 'permissions', 'label' => 'إظهار أدائه للموظّف',
+            'rules' => ['sometimes', 'boolean']],
+        /*
+         * الاعتمادُ الثنائيّ لتصحيح الفواتير ماليًّا — مطفأٌ لكلّ نشاطٍ قائمٍ وجديد.
+         *
+         * يُشعله صاحبُ النشاط وحده (`ownerOnlyRefusal`): هو من يقرّر أنّ تصحيحَ
+         * المال يحتاج عينًا ثانية، ولا يطفئه من يقيّده. ولا يُشعَل بلا معتمدٍ
+         * آخر — فلا يتعطّل نشاطٌ يعمل فيه صاحبُه وحده (`FinancialCorrections`).
+         */
+        FinancialCorrections::SETTING => ['section' => 'permissions', 'label' => 'الاعتماد الثنائي للتصحيحات المالية',
             'rules' => ['sometimes', 'boolean']],
 
         // التنبيهات
@@ -306,7 +335,8 @@ class SettingController extends Controller
             'inv_prefix.not_regex' => __('لا تصلح الرموز % و _ و \\ في بادئة رقم الفاتورة'),
             'currency.size' => __('رمز العملة ثلاثة أحرف مثل OMR'),
             'vat_rate.max' => __('نسبة الضريبة مئة بالمئة على الأكثر'),
-            'vat_filed_through.before_or_equal' => __('لا يُقفل إقرارُ فترةٍ لم تنتهِ بعد — اختر تاريخًا مضى.'),
+            'vat_filed_through.before' => __('لا يُقفل إقرارُ فترةٍ لم تنتهِ بعد — اختر تاريخًا مضى.'),
+            'books_closed_through.before' => __('لا تُقفل دفاترُ يومٍ لم ينتهِ — اختر يومًا مضى.'),
         ], self::labels());
 
         if ($validator->fails()) {
@@ -320,42 +350,181 @@ class SettingController extends Controller
 
         $bid = auth()->user()->business_id ?? Demo::bid();
 
+        /*
+         * ═══ وتاريخا الإقفال فعلٌ باسمه (`Permissions::BOOKS_CLOSE`) ═══
+         *
+         * الشاشةُ ترسل حقولَ قسمها كلَّها في كلّ حفظة، فمن يحفظ نسبةَ الضريبة يرسل
+         * التاريخين كما هما. فيُسأل الفعلُ حين يتغيّر أحدُهما وحده — لا كلّما حُفظت
+         * الإعدادات — ويُردّ الحفظُ كلُّه بسببه، فلا يُكتب نصفُه.
+         */
+        if (! auth()->user()?->may(Permissions::BOOKS_CLOSE)) {
+            foreach (['books_closed_through', 'vat_filed_through'] as $key) {
+                $was = (string) (Setting::where('business_id', $bid)->where('key', $key)->value('value') ?? '');
+                if (array_key_exists($key, $data) && (string) ($data[$key] ?? '') !== $was) {
+                    throw ValidationException::withMessages([$key => __('ليس لديك صلاحية إقفال الدفاتر وتاريخ آخر إقرار — يبقى التاريخ كما هو.')]);
+                }
+            }
+        }
+
+        if ($refused = $this->dualApprovalRefusal((int) $bid, $data)) {
+            return back()
+                ->withErrors([FinancialCorrections::SETTING => $refused])
+                ->withInput()
+                ->with('toast', ['msg' => __('لم يُحفظ شيء — :why', ['why' => $refused]), 'type' => 'danger']);
+        }
+
+        $dualBefore = FinancialCorrections::required((int) $bid);
+
+        // ما كان عليه تاريخا الإقفال قبل الحفظ — ليُكتب في السجلّ ما تغيّر منهما (`logPeriodDates`)
+        $periodDatesBefore = $this->periodDates($bid);
+
         $profile = [];
         foreach (self::PROFILE as $field => $column) {
             if (array_key_exists($field, $data)) {
                 $profile[$column] = $data[$field];
             }
         }
-        if ($profile) {
-            Business::whereKey($bid)->update($profile);
-        }
 
-        foreach (Arr::except($data, array_keys(self::PROFILE)) as $key => $value) {
+        DB::transaction(function () use ($bid, $data, $profile) {
             /*
-             * المنطقيّ يُخزَّن '1'/'0' صراحةً لا true/false.
+             * وتاريخُ الإقفال يُكتب تحت قفل المتجر — القفلِ الذي يأخذه كلُّ قيد.
              *
-             * القراءة تقارن بالنصّ، وكتابةُ `false` تُترك لسائق القاعدة:
-             * يكتبها بعضُهم '0' وبعضُهم سلسلةً فارغة — فمقبضٌ مطفأٌ على
-             * قاعدةٍ يُقرأ مطفأً وعلى أخرى يُقرأ مفعّلًا. ولا يظهر ذلك إلا
-             * بعد النقل.
+             * `Ledger::post` يسأل الإقفالَ بعد أن يأخذ صفَّ المتجر. فلو حُفظ
+             * التاريخُ بلا القفل نفسه لقرأ قيدٌ متزامنٌ «مفتوحة» ثمّ التزم في
+             * فترةٍ أُقفلت قبله بلحظة. وبالقفل يقع أحدُهما بعد الآخر.
              */
-            if (is_bool($value)) {
-                $value = $value ? '1' : '0';
+            if (array_key_exists('books_closed_through', $data) || array_key_exists('vat_filed_through', $data)) {
+                Business::whereKey($bid)->lockForUpdate()->first();
             }
 
-            Setting::updateOrCreate(
-                ['business_id' => $bid, 'key' => $key],
-                ['value' => $value]
-            );
-        }
+            if ($profile) {
+                Business::whereKey($bid)->update($profile);
+            }
+
+            foreach (Arr::except($data, array_keys(self::PROFILE)) as $key => $value) {
+                /*
+                 * المنطقيّ يُخزَّن '1'/'0' صراحةً لا true/false.
+                 *
+                 * القراءة تقارن بالنصّ، وكتابةُ `false` تُترك لسائق القاعدة:
+                 * يكتبها بعضُهم '0' وبعضُهم سلسلةً فارغة — فمقبضٌ مطفأٌ على
+                 * قاعدةٍ يُقرأ مطفأً وعلى أخرى يُقرأ مفعّلًا. ولا يظهر ذلك إلا
+                 * بعد النقل.
+                 */
+                if (is_bool($value)) {
+                    $value = $value ? '1' : '0';
+                }
+
+                Setting::updateOrCreate(
+                    ['business_id' => $bid, 'key' => $key],
+                    ['value' => $value]
+                );
+            }
+        });
 
         if (array_key_exists('currency', $data)) {
             $this->alignBaseCurrency($bid, (string) $data['currency']);
         }
 
         Activity::log('settings', 'حدّث إعدادات النشاط');
+        $this->logPeriodDates($periodDatesBefore, $this->periodDates($bid));
+
+        // ومن شغّل الاعتمادَ الثنائيّ أو أطفأه ومتى — في السجلّ باسمه
+        if (array_key_exists(FinancialCorrections::SETTING, $data) && (bool) $data[FinancialCorrections::SETTING] !== $dualBefore) {
+            Activity::log('settings', $dualBefore ? 'أطفأ الاعتماد الثنائي للتصحيحات المالية' : 'شغّل الاعتماد الثنائي للتصحيحات المالية');
+        }
 
         return back()->with('toast', ['msg' => __('تم حفظ الإعدادات بنجاح'), 'type' => 'success']);
+    }
+
+    /** @return array{books_closed_through:string, vat_filed_through:string} */
+    private function periodDates(int $bid): array
+    {
+        $dates = [];
+        foreach (['books_closed_through', 'vat_filed_through'] as $key) {
+            $dates[$key] = (string) (Setting::where('business_id', $bid)->where('key', $key)->value('value') ?? '');
+        }
+
+        return $dates;
+    }
+
+    /**
+     * ═══ وفتحُ فترةٍ مقفلة يُكتب بما كان وما صار ═══
+     *
+     * كان السجلّ يقول «حدّث إعدادات النشاط» وحده — سواءٌ غُيّرت نسبةُ الضريبة
+     * أو أُرجع تاريخُ الإقفال شهرين فانفتح ما قُرئ وأُرسل للمحاسب. فلا يُعرف
+     * بعدها أنّ شهرًا مقفلًا فُتح، ولا متى، ولا من فتحه، ولا إلى أين أُعيد.
+     *
+     * فكلُّ تغييرٍ في أحد التاريخين سطرٌ باسمه: القديمُ والجديد، ومن فعل (ومن
+     * دخل باسمه من الدعم — `Activity::log`). والإرجاعُ والمسحُ يُسمّيان «فتحًا».
+     * لا يتغيّر شيءٌ في الشاشة ولا في الدفتر — السجلّ وحده يعرف الآن.
+     *
+     * @param  array<string,string>  $before
+     * @param  array<string,string>  $after
+     */
+    /*
+     * وسطرُ السجلّ يُكتب بالعربيّة دائمًا كسائر أسطره (`Activity::log('settings','حدّث إعدادات النشاط')`):
+     * هو أثرُ تدقيقٍ يُقرأ بعد شهور، لا نصٌّ يُعرض بلغة من كتبه — فلا `__()` هنا.
+     */
+    private function logPeriodDates(array $before, array $after): void
+    {
+        $labels = [
+            'books_closed_through' => 'الدفاتر مقفلة حتى',
+            'vat_filed_through' => 'آخر إقرار قُدِّم',
+        ];
+
+        foreach ($labels as $key => $label) {
+            $was = $before[$key] ?? '';
+            $now = $after[$key] ?? '';
+            if ($was === $now) {
+                continue;
+            }
+
+            $opened = $was !== '' && ($now === '' || $now < $was);
+            $from = $was === '' ? 'بلا تاريخ' : $was;
+            $to = $now === '' ? 'بلا تاريخ' : $now;
+
+            Activity::log(
+                'settings',
+                $opened
+                    ? "فتح فترة مقفلة — «{$label}» من {$from} إلى {$to}"
+                    : "غيّر «{$label}» من {$from} إلى {$to}",
+                $opened ? ['color' => 'warning'] : [],
+            );
+        }
+    }
+
+    /**
+     * الاعتمادُ الثنائيّ: صاحبُ النشاط وحده يغيّره، ولا يُشعله بلا معتمدٍ غيره.
+     *
+     * ويُسأل عن التغيير لا عن الإرسال: الشاشةُ ترسل حقولَ القسم كلَّها كما
+     * قرأتها، فمن يحفظ مفتاحًا آخر في القسم يرسل هذا كما هو — ولا يُردّ.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    private function dualApprovalRefusal(int $bid, array $data): ?string
+    {
+        if (! array_key_exists(FinancialCorrections::SETTING, $data)) {
+            return null;
+        }
+
+        $on = (bool) $data[FinancialCorrections::SETTING];
+
+        if ($on === FinancialCorrections::required($bid)) {
+            return null;
+        }
+
+        $user = auth()->user();
+
+        if (! Permissions::isOwner($user)) {
+            return __('صاحب النشاط وحده يغيّر «:field».', ['field' => __('الاعتماد الثنائي للتصحيحات المالية')]);
+        }
+
+        // ولا يُشعَل اعتمادٌ لا معتمدَ فيه غيرُ صاحب النشاط — يُعلّق تصحيحاتِه هو
+        if ($on && FinancialCorrections::approvers($bid, (int) $user->id) === 0) {
+            return __('لا يملك «اعتماد تصحيح مالي» موظفٌ نشطٌ غيرك — امنحه لموظف آخر من ملفه أولًا، وإلا بقيت تصحيحاتك المالية بلا من يعتمدها.');
+        }
+
+        return null;
     }
 
     /**

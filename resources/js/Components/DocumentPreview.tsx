@@ -1,8 +1,11 @@
-import { Download, ExternalLink, Printer } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { ExternalLink, Loader2, Printer, Share } from 'lucide-react';
 
 import PaperFrame from '@/Components/PaperFrame';
+import PdfDownloadButton from '@/Components/PdfDownloadButton';
 import { Button } from '@/Components/ui/button';
 import { Dialog, DialogContent, DialogTitle } from '@/Components/ui/dialog';
+import { useTenantLink } from '@/lib/exportLink';
 import { useTranslate } from '@/lib/i18n';
 
 /**
@@ -49,6 +52,10 @@ export default function DocumentPreview({
     filename,
     open,
     onOpenChange,
+    onPrint,
+    printLabel,
+    printPending = false,
+    status,
 }: {
     /** الورقةُ مرسومةً — النصُّ نفسُه الذي في اللوحة */
     html: string;
@@ -60,8 +67,30 @@ export default function DocumentPreview({
     filename: string;
     open: boolean;
     onOpenChange: (open: boolean) => void;
+    /**
+     * «طباعة» بغير فتح الـPDF — للإيصال الحراريّ وحده.
+     *
+     * الإيصالُ يمرّ من `lib/printing`: مباشرةً على طابعة الصندوق في تطبيق
+     * أبعاد، ولسانٌ في المتصفّح كما كان. وسائرُ الأوراق تبقى على الرابط.
+     */
+    onPrint?: () => void;
+    /**
+     * اسمُ «طباعة» حيث هي قائمةُ مشاركة — «طباعة أو مشاركة PDF» في الآيفون
+     * والآيباد — وانتظارُها حتى يُجهَّز الملفّ. انظر `lib/printing/share-print`.
+     */
+    printLabel?: string;
+    printPending?: boolean;
+    /**
+     * حالُ الطباعة داخل النافذة — سببُ الفشل و«فتح PDF».
+     *
+     * لا إشعارًا: النافذةُ المفتوحة تمنع الضغطَ خارجها، فزرُّ الإشعار يُرى ولا
+     * يُضغط.
+     */
+    status?: ReactNode;
 }) {
     const t = useTranslate();
+    // والملفُّ يحمل نشاطَ هذه الصفحة — انظر `TenantExportGuard`
+    const fileUrl = useTenantLink()(url);
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -74,26 +103,30 @@ export default function DocumentPreview({
 
                     {/* والأفعالُ داخل النافذة لا في شريط المتصفّح — فالواجهةُ واجهةُ أبعاد */}
                     <div className="flex items-center gap-2">
+                        {onPrint ? (
+                            <Button variant="outline" size="sm" onClick={onPrint} disabled={printPending}>
+                                {printPending ? <Loader2 className="animate-spin" /> : printLabel ? <Share /> : <Printer />}
+                                <span className="max-sm:sr-only">{printLabel ?? t('طباعة')}</span>
+                            </Button>
+                        ) : (
+                            <Button variant="outline" size="sm" asChild>
+                                <a href={fileUrl} target="_blank" rel="noreferrer">
+                                    <Printer />
+                                    <span className="max-sm:sr-only">{t('طباعة')}</span>
+                                </a>
+                            </Button>
+                        )}
+                        <PdfDownloadButton url={fileUrl} filename={filename} />
                         <Button variant="outline" size="sm" asChild>
-                            <a href={url} target="_blank" rel="noreferrer">
-                                <Printer />
-                                <span className="max-sm:sr-only">{t('طباعة')}</span>
-                            </a>
-                        </Button>
-                        <Button variant="outline" size="sm" asChild>
-                            <a href={url} download={filename}>
-                                <Download />
-                                <span className="max-sm:sr-only">{t('تحميل')}</span>
-                            </a>
-                        </Button>
-                        <Button variant="outline" size="sm" asChild>
-                            <a href={url} target="_blank" rel="noreferrer">
+                            <a href={fileUrl} target="_blank" rel="noreferrer">
                                 <ExternalLink />
                                 <span className="max-sm:sr-only">{t('فتح الملف')}</span>
                             </a>
                         </Button>
                     </div>
                 </div>
+
+                {status && <div className="border-b border-[var(--ui-border,#e8e8e8)] p-3">{status}</div>}
 
                 {/*
                     ولا تُرسم الورقةُ إلّا والنافذةُ مفتوحة.

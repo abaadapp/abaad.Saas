@@ -62,6 +62,17 @@ return [
             'driver' => 'single',
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
+            /*
+             * ‏‏0640 لا 0644: يكتبه www-data ويقرؤه أهلُ مجموعته، ولا يقرؤه غيرُهما من حسابات الخادم.
+             *
+             * كان الإذنُ ما يتركه umask العمليّة التي أنشأت الملفّ: 644 أو 664 — يقرؤه كلُّ حسابٍ على
+             * الخادم. وكلُّ من يكتب السجلّ يعمل بحساب www-data (php-fpm وcron والطابور،
+             * وأوامرُ النشر بـ`sudo -u www-data`)، فلا يفقد أحدٌ منهم الكتابة. وMonolog يضبطه عند
+             * فتح الملفّ (`@chmod`): ملفُّ اليوم يُصحَّح عند أوّل سطر، وما قبله يبقى كما هو.
+             */
+            'permission' => 0640,
+            // ‏‏ولا سرَّ في السطر مهما كان مستواه (`App\Logging\RedactSecretsInLogs`)
+            'tap' => [App\Logging\RedactSecretsInLogs::class],
             'replace_placeholders' => true,
         ],
 
@@ -70,6 +81,21 @@ return [
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
             'days' => env('LOG_DAILY_DAYS', 14),
+            'permission' => 0640, // ‏‏كـsingle أعلاه
+            'tap' => [App\Logging\RedactSecretsInLogs::class],
+            'replace_placeholders' => true,
+        ],
+
+        // ‏لمَ تُركت صورة — ذاكرةٌ لا تكفي أو أبعادٌ فوق السقف (`ImageMemory::note`).
+        // ‏في سجلٍّ لها بمستوى التحذير: سجلُّ النظام على الإنتاج للأخطاء وحدها.
+        'images' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/images.log'),
+            // ‏وسطرُ كلّ جولة (`images.batch`) بمستوى notice — ما عولج وما بقي
+            'level' => env('IMAGES_LOG_LEVEL', 'notice'),
+            'days' => env('LOG_DAILY_DAYS', 14),
+            'permission' => 0640, // ‏‏كـsingle أعلاه
+            'tap' => [App\Logging\RedactSecretsInLogs::class],
             'replace_placeholders' => true,
         ],
 

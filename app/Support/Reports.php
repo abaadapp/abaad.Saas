@@ -174,6 +174,40 @@ class Reports
             'icon' => 'clipboard-list',
             'route' => 'admin.reports.stocktake',
         ],
+        /*
+         * ═══ وتقاريرُ المؤسسات عن الفروع ═══
+         *
+         * تُخفى بطاقاتُها بقدرتها كما تُقفل مساراتُها (`CheckPlanFeature`): سجلُّ
+         * النقل بـ«نقل المخزون بين الفروع»، وأداءُ الفروع والتقريرُ الأسبوعيّ
+         * بقدرتيهما.
+         */
+        [
+            'key' => 'transfers',
+            'category' => 'operational',
+            'section' => 'inventory',
+            'title' => 'سجل نقل المخزون',
+            'desc' => 'سندات النقل بين الفروع خلال الفترة: الكميات المرسلة والمستلمة والفروقات ومن نفّذ كل مرحلة.',
+            'icon' => 'arrow-left-right',
+            'route' => 'admin.reports.transfers',
+        ],
+        [
+            'key' => 'branches',
+            'category' => 'analytical',
+            'section' => 'reports',
+            'title' => 'أداء الفروع',
+            'desc' => 'مبيعات كل فرع وأرباحه ومخزونه وطلباته المفتوحة جنبًا إلى جنب، مع ملخّص النشاط كلّه.',
+            'icon' => 'building',
+            'route' => 'admin.reports.branches',
+        ],
+        [
+            'key' => 'branchesWeekly',
+            'category' => 'analytical',
+            'section' => 'reports',
+            'title' => 'التقرير الأسبوعي للفروع',
+            'desc' => 'ملخّص أسبوعٍ لجميع الفروع: المبيعات والأرباح والأكثر مبيعًا والمخزون المنخفض والتحويلات والفروقات.',
+            'icon' => 'calendar-range',
+            'route' => 'admin.reports.branchesWeekly',
+        ],
         [
             'key' => 'purchases',
             'category' => 'operational',
@@ -357,6 +391,7 @@ class Reports
      */
     public const PERIODS = [
         'sales' => 'month', 'profit' => 'month', 'finance' => 'month', 'vat' => 'month',
+        'branches' => 'month', 'transfers' => 'month',
         'expenses' => 'month', 'payments' => 'month', 'bank' => 'month', 'orders' => 'month',
         'products' => 'month', 'stocktake' => 'month', 'purchases' => 'month', 'staff' => 'month',
         'activity' => 'month', 'customers' => 'month', 'addons' => 'month', 'marketing' => 'month',
@@ -400,7 +435,7 @@ class Reports
     /**
      * ما تختاره الواجهةُ من الفترات لتقرير.
      *
-     * @return array{presets: list<string>, previous_month: bool, month: bool, month_range: bool, year: bool, custom: bool, all: bool}
+     * @return array{presets: list<string>, yesterday: bool, previous_week: bool, previous_month: bool, previous_year: bool, month: bool, month_range: bool, year: bool, custom: bool, all: bool}
      */
     public static function periodCapabilities(string $key): array
     {
@@ -408,7 +443,10 @@ class Reports
 
         return [
             'presets' => $dates ? ['today', 'week', 'month', 'year'] : Demo::RANGES,
+            'yesterday' => true,
+            'previous_week' => true,
             'previous_month' => true,
+            'previous_year' => true,
             'month' => true,
             'month_range' => true,
             'year' => true,
@@ -500,8 +538,9 @@ class Reports
             'salesSeries' => Demo::salesTrend($period, $channel, $branch, $scope),
             'paymentDistribution' => $scoped ? null : Demo::paymentDistribution($period, $channel, $branch),
             'topSellingProducts' => Demo::topSellingProducts(5, $period, $branch, $channel, $scope),
+            // والعمولةُ والصافي لمن يقرأ مالَ البوتيكات وحده — تُحذفان من الحمولة نفسِها (`BoutiqueAccess::totals`)
             'boutiqueTotals' => $scoped
-                ? Boutiques::soldTotals((int) Demo::bid(), $scope, $period->start, $branch, $channel, $period->end?->copy()->subSecond())
+                ? BoutiqueAccess::totals($scope, Boutiques::soldTotals((int) Demo::bid(), $scope, $period->start, $branch, $channel, $period->end?->copy()->subSecond()), auth()->user())
                 : null,
             'boutique' => match (true) {
                 $scope === null => null,
@@ -585,13 +624,19 @@ class Reports
                 ['المستحق للبوتيك', 'net', true],
                 ['الكمية المباعة', 'quantity', false],
                 ['طلبات فيها منتجات البوتيك', 'orders', false],
+                // وفواتيرُ العملاء بلا طلب — ومنها ما بِيع ولم يكتمل تحصيلُه
+                ...(($totals['invoices'] ?? 0) > 0 ? [
+                    ['فواتير عملاء فيها منتجات البوتيك', 'invoices', false],
+                    ['منه بانتظار التحصيل', 'awaiting_net', true],
+                ] : []),
             ];
 
-        return collect($rows)->map(fn ($r) => [
+        // وما حُجب من الحمولة لا صفَّ له في الملفّ — لا صفرٌ يُقرأ رقمًا
+        return collect($rows)->filter(fn ($r) => array_key_exists($r[1], $totals))->map(fn ($r) => [
             'label' => __($r[0]),
-            'value' => $r[2] ? round((float) ($totals[$r[1]] ?? 0), 3) : (int) ($totals[$r[1]] ?? 0),
+            'value' => $r[2] ? round((float) $totals[$r[1]], 3) : (int) $totals[$r[1]],
             'money' => $r[2],
-        ])->all();
+        ])->values()->all();
     }
 
     /** أسماء التصنيفات مترجمةً — الواجهة لا تخمّنها من المفتاح */

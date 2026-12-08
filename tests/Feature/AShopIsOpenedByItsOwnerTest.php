@@ -4,11 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\Business;
 use App\Models\Category;
+use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\Signup;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
+use Tests\Support\SelfSignupOpens;
 use Tests\TestCase;
 
 /**
@@ -31,12 +33,18 @@ use Tests\TestCase;
 class AShopIsOpenedByItsOwnerTest extends TestCase
 {
     use RefreshDatabase;
+    use SelfSignupOpens;
 
     protected function setUp(): void
     {
         parent::setUp();
         app()->setLocale('ar');
         RateLimiter::clear('signup:127.0.0.1');
+
+        // الباقةُ الأساسيّة برمزها — بدونها يُرفض التسجيلُ الذاتيّ صراحةً (`Signup::plan`)
+        Plan::create(['name' => 'الباقة الأساسية', 'code' => Plan::CODE_BASIC, 'monthly_price' => 9.9, 'yearly_price' => 99]);
+        // والإطلاقُ مفتوحٌ بشرطه — وإلّا يُردّ التسجيلُ الذاتيّ (`Signup::ready`)
+        $this->openSelfSignup();
     }
 
     /** بيانٌ كاملٌ صالح — وما يفترق بين اختبارٍ وآخر يُمرَّر */

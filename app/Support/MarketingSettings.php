@@ -131,9 +131,37 @@ class MarketingSettings
              * يُرى، لا افتراضيَّ ما كان يُكتب.
              */
             'store_allow_orders' => '1',
+            /*
+             * وجدولُ استقبال الطلبات ورسالةُ الإغلاق بلغتيها — مطفأان حتّى يضبطهما
+             * صاحبُ المتجر، فمتجرٌ قائمٌ يستقبل كما كان. انظر `Store\OrderWindow`.
+             */
+            'store_order_schedule_on' => '0',
+            'store_order_schedule' => '',
+            'store_closed_message_on' => '0',
+            'store_closed_message' => '',
+            'store_closed_message_en' => '',
+            /*
+             * واشتراطُ الموافقة على الشروط — مطفأٌ حتّى يكتب صاحبُ المتجر نصّيه.
+             * والنصُّ نفسُه في نسخه (`store_terms_versions`) لا هنا. انظر `Store\StoreTerms`.
+             */
+            'store_terms_on' => '0',
+            /*
+             * والصفحاتُ القانونيّة — الاسمُ القانونيّ وبريدُ التواصل يُملأ بهما
+             * قالبُها، و«الشروطُ صفحةٌ عامّة» حين نُشرت من شاشتها. والنصُّ في
+             * نسخه (`store_legal_versions`) لا هنا. انظر `Store\StoreLegal`.
+             */
+            'store_legal_name' => '',
+            'store_legal_email' => '',
+            'store_terms_public' => '0',
             'store_pay_cod' => '1',
             'store_pay_transfer' => '0',
             'store_bank' => '',
+            /*
+             * وفرعُ طلبات الموقع واختيارُ الزبون فرعَ استلامه — فارغٌ ومطفأ:
+             * متجرٌ قائمٌ يُنسب طلبُه إلى أوّل فروعه كما كان. انظر `Store\StoreBranches`.
+             */
+            'store_branch_id' => '',
+            'store_pickup_branch_choice' => '0',
             /*
              * وإيصالُ الدفع الإلكترونيّ في صفحة الشكر — مغلقٌ حتّى يفتحه صاحبُه.
              * انظر `Store\PaidReceipt`.
@@ -164,6 +192,15 @@ class MarketingSettings
             'store_free_delivery_over' => '',
             'store_delivery_areas' => '',
             'store_delivery_slots' => '',
+            /*
+             * وجدولُ أيّام التسليم وفتراتِه — مطفأٌ حتّى يفتحه صاحبُه، فتبقى سطورُ
+             * `store_delivery_slots` كما كانت. انظر `Store\DeliverySchedule`.
+             */
+            'store_delivery_schedule_on' => '0',
+            'store_delivery_schedule' => '',
+            // وما يقرؤه الزبونُ حين لا موعدَ توصيلٍ في نطاق الحجز — وفارغُه نصُّ النظام
+            'store_delivery_unavailable' => '',
+            'store_delivery_unavailable_en' => '',
             'store_hours' => '',
             // وساعاتُ العمل بالإنجليزيّة — للصفحة الإنجليزيّة وحدها، وفارغُها لا يُرسم
             'store_hours_en' => '',
@@ -266,6 +303,12 @@ class MarketingSettings
              */
             'store_new_arrivals_mode' => 'auto',
             'store_new_arrivals' => '',
+            /*
+             * وترتيبُ المنتجات في الرفّ بيده — «كل المنتجات» وكلُّ فئة — لمن في
+             * `storefront.ribbon_shelf_order_businesses` وحده. والفراغُ
+             * الأبجديّةُ كما كانت (`Store\ShelfOrder`).
+             */
+            'store_shelf_order' => '',
             'store_sections' => '',
             'store_block_on' => '0',
             'store_block_title' => '',
@@ -326,6 +369,46 @@ class MarketingSettings
             'store_shop_nav_categories' => '',
 
             /*
+             * ═══ ومجموعاتُ المتجر — رفوفٌ يختارها بيده، غيرُ الفئات ═══
+             *
+             * نصُّ JSON بقائمةٍ مرتّبة، وفراغُه «لا مجموعات» — لكلّ متجرٍ حتّى
+             * يكتبها. انظر `Store\StoreCollections`.
+             */
+            'store_collections' => '',
+
+            /*
+             * ═══ وشريطُها المصوّر — بطاقاتٌ بصورها فوق قائمة الصفحات ═══
+             *
+             * نصُّ JSON، وفراغُه «لا شريط»: مطفأٌ لكلّ متجرٍ حتّى يكتبه ويشغّله
+             * وينشره. انظر `Store\StoreVisualBar`.
+             */
+            'store_visual_bar' => '',
+
+            /*
+             * ═══ وترتيبُ صفّ المتجر، والقائمةُ الرئيسيّة، والصفحاتُ المخصّصة ═══
+             *
+             * ثلاثتُها فارغةٌ لكلّ متجرٍ حتّى يكتبها: الفراغُ الترتيبُ القديم،
+             * والقائمةُ القديمة، ولا صفحات. انظر `Store\StoreHeader::ROW`
+             * و`Store\StoreNav::MENU` و`Store\StoreCustomPages`.
+             */
+            'store_shop_row' => '',
+            'store_menu' => '',
+            'store_custom_pages' => '',
+            // والتذييلُ كما كان — أعمدتُه الثلاثةُ بعناوينها وسطرُه. انظر `Store\StoreFooter`
+            'store_footer' => '',
+
+            /*
+             * ═══ وطرقُ عرض الصور — «كاملة» أو «ملء الإطار» ═══
+             *
+             * والفراغُ «ملء الإطار» كما كانت الصورُ كلُّها: لا يتبدّل متجرٌ قائم
+             * حتّى يختار صاحبُه. انظر `Store\StoreMedia::fit`.
+             */
+            'store_catalog_fit' => '',
+            'store_hero_image_fit' => '',
+            'store_banner_image_fit' => '',
+            'store_block_image_fit' => '',
+
+            /*
              * ═══ وصفحاتُ المتجر — لا صفحةٌ واحدة ═══
              *
              * متجرُ الواجهة الخاصّة كان صفحةً ورفًّا وصنفًا وسلّة، وليس فيه
@@ -367,6 +450,13 @@ class MarketingSettings
             'store_seo_title_en' => '',
             'store_seo_desc_en' => '',
             'store_seo_index' => '1',
+            /*
+             * ووقتُ آخرِ حفظٍ من «الظهور في البحث» — يُقال تحت زرّ الحفظ.
+             *
+             * فارغُه يعني أنّ صاحبه لم يحفظ من الشاشة بعد، لا أنّ شيئًا نقص:
+             * قيمُه الأخرى قائمةٌ كما كانت. انظر `Store\StoreSeo::save`.
+             */
+            'store_seo_saved_at' => '',
         ],
         /*
          * ولا مقبضَ هنا لا يقرؤه المُرسِل — ولا حدثَ يقرؤه ولا مقبضَ له.
@@ -414,6 +504,8 @@ class MarketingSettings
          * MarketingKeepsItsPromisesTest — صار يقيس الاتّجاهين.
          */
         'whatsapp' => [
+            // RIBBON: «جديد» = استلام الطلب، ومشعَل كبقيّة رسائل الطلب الأساسية.
+            'wa_on_received' => '1',
             'wa_on_order' => '1',
             'wa_on_ready' => '1',
             'wa_on_out_for_delivery' => '1',
@@ -507,12 +599,11 @@ class MarketingSettings
         'seo' => [
             'ga_measurement_id' => '',
         ],
-        'loyalty' => [
-            'loyalty_enabled' => '1',
-            'loyalty_earn_rate' => '5',
-            'loyalty_redeem_max_pct' => '50',
-            'loyalty_redeem_min' => '100',
-        ],
+        /*
+         * والولاءُ يقرأ افتراضاتِه من بابه (`Loyalty::DEFAULTS`) — وهي ما كان
+         * يعمل به كلُّ متجرٍ قبل أن يصير الصرفُ والحدُّ إعدادًا.
+         */
+        'loyalty' => Loyalty::DEFAULTS,
     ];
 
     /**

@@ -5,6 +5,8 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { PURCHASE_TABS } from '@/Components/SectionTabs';
 import StatCard, { type Stat } from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import DataTable, { type Column, type Filter } from '@/Components/DataTable';
 import SmartLink from '@/Components/SmartLink';
 import { Badge } from '@/Components/ui/badge';
@@ -27,6 +29,7 @@ import {
 import { money, number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { useTenantLink } from '@/lib/exportLink';
 import type { PageProps } from '@/types';
 import { Input } from '@/Components/ui/input';
 import type { PurchaseOrder } from '@/types/models';
@@ -49,8 +52,14 @@ interface Props {
 }
 
 export default function PurchasesIndex() {
-    const { orders, stats, reorder, q, context } = usePage<PageProps<Props>>().props;
+    const { orders, stats, reorder, q, context, auth } = usePage<PageProps<Props>>().props;
+    // تحديثٌ حيّ للبطاقات والأوامر (قراءةٌ فقط)
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['stats', 'orders', 'reorder'], interval: 20000 });
+    // حذفُ أمر الشراء فعلٌ باسمه — كما يقبله الخادم (`may:purchase.delete`)
+    const mayDelete = (auth?.mayActions ?? []).includes('purchase.delete');
     const t = useTranslate();
+    // وروابطُ الملفّات تحمل نشاطَ هذه الصفحة — انظر `TenantExportGuard`
+    const tenant = useTenantLink();
     const currency = context!.currency;
     const m = (v: number) => money(v, currency);
 
@@ -161,19 +170,21 @@ export default function PurchasesIndex() {
                     )}
                     {/* الأمر يخرج على ورق: مورّدٌ يقرأ ما طُلب منه لا مكالمةً تُنسى */}
                     <Button variant="ghost" size="icon-sm" aria-label={t('طباعة أمر الشراء')} asChild>
-                        <a href={route('admin.purchases.pdf', o.id)} target="_blank" rel="noreferrer">
+                        <a href={tenant(route('admin.purchases.pdf', o.id))} target="_blank" rel="noreferrer">
                             <Printer />
                         </a>
                     </Button>
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t('حذف')}
-                        className="text-[#b91c1c]"
-                        onClick={() => setConfirm({ order: o, kind: 'delete' })}
-                    >
-                        <Trash2 />
-                    </Button>
+                    {mayDelete && (
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            aria-label={t('حذف')}
+                            className="text-[#b91c1c]"
+                            onClick={() => setConfirm({ order: o, kind: 'delete' })}
+                        >
+                            <Trash2 />
+                        </Button>
+                    )}
                 </div>
             ),
         },
@@ -218,6 +229,7 @@ export default function PurchasesIndex() {
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} />
 
             {reorder.length > 0 && (
                 <Card className="mb-6 overflow-hidden border-[#fde68a]">

@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { usePage } from '@inertiajs/react';
-import { ArrowRight, Pencil, Plus, Printer, Repeat } from 'lucide-react';
+import { ArrowRight, Pencil, Plus, Repeat } from 'lucide-react';
 import PosLayout from '@/Layouts/PosLayout';
 import ReceiptPreviewButton from './partials/ReceiptPreview';
+import PrintReceiptButton from '@/Components/PrintReceiptButton';
 import { Badge } from '@/Components/ui/badge';
+import { PayStateBadge, type PayState } from '@/Components/OrderPaymentState';
 import { Button } from '@/Components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import {
@@ -32,6 +34,8 @@ interface OrderItem {
     note?: string | null;
     /** بندُ كرت هدية: نصُّه رسالةٌ لا ملاحظةُ منتج (`GiftCardProduct::cardLine`) */
     card_line?: boolean;
+    /** قطعةُ بوتيكٍ خرجت من المحلّ بلا ورقة — يُسأل عن حالها عند التصحيح والاستبدال */
+    asks_condition?: boolean;
     addons?: { name: string; qty: number; total: number }[];
     /** وصفُ الطلب المخصَّص كما بيع — `null` لبند الكتالوج */
     custom?: {
@@ -51,6 +55,8 @@ interface OrderDetail {
     status: string;
     payment: string;
     payment_status: string;
+    /** اسمُ حالِ السداد من تحصيلاته — للشارة وحدها؛ والحقلُ فوقه لما يسأله التصحيح */
+    pay_state?: PayState | null;
     date: string;
     subtotal: number;
     discount: number;
@@ -99,7 +105,7 @@ export default function PosOrderDetails() {
                         </h1>
                         <div className="mt-1 flex items-center gap-2">
                             <Badge status={order.status} />
-                            <Badge status={order.payment_status} />
+                            <PayStateBadge pay={order.pay_state} fallback={order.payment_status} />
                         </div>
                     </div>
                     <div className="flex gap-2">
@@ -131,12 +137,11 @@ export default function PosOrderDetails() {
                                 {t('إضافة صنف')}
                             </Button>
                         )}
-                        <Button asChild>
-                            <a href={route('pos.receipt.pdf', order.id)} target="_blank" rel="noreferrer">
-                                <Printer />
-                                {t('طباعة الفاتورة')}
-                            </a>
-                        </Button>
+                        {/*
+                            والطباعةُ من `lib/printing` — مباشرةً في تطبيق أبعاد، وفي مكانها في المتصفّح.
+                            و`version` الطلبُ كما يُعرض: تعديلٌ هنا يُجهّز إيصالَه من جديد.
+                        */}
+                        <PrintReceiptButton number={order.id} inPage prefetch version={JSON.stringify(order)} />
                     </div>
                 </div>
 
@@ -163,8 +168,8 @@ export default function PosOrderDetails() {
                                                 <span className="font-medium">{it.name}</span>
                                                 {(it.addons ?? []).map((a, i) => (
                                                     <span key={i} className="block text-[11px] text-[#7c3aed]">
-                                                        + {a.name}
-                                                        {a.qty > 1 && ` ×${a.qty}`}
+                                                        + <bdi>{a.name}</bdi>
+                                                        {a.qty > 1 && <> <span dir="ltr">×{a.qty}</span></>}
                                                     </span>
                                                 ))}
                                                 {/* وملاحظةُ البند باسمها — ورسالةُ الكرت باسمها هي. والنصُّ كما كُتب */}
@@ -413,6 +418,7 @@ export default function PosOrderDetails() {
                         paid={order.payment_status !== 'غير مدفوع'}
                         methods={order.payment_methods}
                         replacing={replacing.name}
+                        replacingAsks={replacing.asks_condition ? replacing.qty : undefined}
                         format={m}
                         onClose={() => setReplacing(null)}
                     />

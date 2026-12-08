@@ -3,11 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import EmbeddedSignup, {
     isMetaOrigin,
+    launchExtras,
     readSignupEvent,
     resetSdkForTests,
     type EmbeddedConfig,
 } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
-import WhatsappLinkCard, { pillFor, type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
+import WhatsappLinkCard, { pillFor, type LinkHealth, type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
 
 /**
  * التسجيل المدمج في المتصفّح — ما يُقبل من ميتا، وما لا يُعدّ نجاحًا.
@@ -163,13 +164,13 @@ describe('زرُّ الربط', () => {
     };
 
     /**
-     * ═══ `featureType` بمحاذاة `setup` لا داخلَه ═══
+     * ═══ والتعايشُ لا يكون افتراضًا ═══
      *
-     * وثيقةُ ميتا تضعه في `extras` مباشرةً. ووضعُه داخل `setup` حقلٌ لا
-     * تقرؤه النافذة — فيُفتح المسارُ العاديّ بلا أن يُعلن أحدٌ خطأً، ويخرج
-     * رقمُ التاجر من تطبيق واتساب للأعمال وهو يظنّه باقيًا فيه.
+     * كان نوعُ ميزة تطبيق الأعمال يُرسل لكلّ تاجر — فيُفتح مسارُ التعايش
+     * لمن يريد رقمًا مستقلًّا. والافتراضُ اليوم رقمُ Cloud API مستقلّ بلا
+     * `featureType`، كما في مثال وثيقة ميتا للمسار العاديّ.
      */
-    it('يفتح النافذة بإعدادِ ميتا وبنوع الميزة في موضعه', async () => {
+    it('يفتح النافذة بإعدادِ ميتا — ورقمٌ مستقلٌّ بلا نوع ميزة التعايش', async () => {
         const login = fakeSdk('CODE-123');
         const { user } = button();
 
@@ -182,13 +183,32 @@ describe('زرُّ الربط', () => {
         expect(opts.config_id).toBe('2177821789438050');
         expect(opts.response_type).toBe('code');
         expect(opts.override_default_response_type).toBe(true);
-        expect(opts.extras).toEqual({
+        expect(opts.extras).toEqual({ setup: {}, sessionInfoVersion: '3' });
+    });
+
+    /**
+     * ═══ `featureType` للتعايش وحده — وبمحاذاة `setup` لا داخلَه ═══
+     *
+     * وثيقةُ ميتا تضعه في `extras` مباشرةً. ووضعُه داخل `setup` حقلٌ لا
+     * تقرؤه النافذة — فيُفتح المسارُ العاديّ بلا أن يُعلن أحدٌ خطأً، ويخرج
+     * رقمُ التاجر من تطبيق واتساب للأعمال وهو يظنّه باقيًا فيه.
+     */
+    it('والتعايشُ مختارًا يحمل نوعَ الميزة في موضعه', () => {
+        const extras = launchExtras(CONFIG, 'coexistence');
+
+        expect(extras).toEqual({
             setup: {},
             featureType: 'whatsapp_business_app_onboarding',
             sessionInfoVersion: '3',
         });
         // ولا نوعَ ميزةٍ مدفونٌ داخل `setup`
-        expect((opts.extras as { setup: Record<string, unknown> }).setup).toEqual({});
+        expect(extras.setup).toEqual({});
+    });
+
+    /** والنسخةُ تُرسل حين تُكتب في الخادم وحده — ولا تُفترض في الشاشة */
+    it('يُرسل نسخة التسجيل حين يكتبها الخادم فقط', () => {
+        expect(launchExtras(CONFIG, 'cloud_api')).not.toHaveProperty('version');
+        expect(launchExtras({ ...CONFIG, version: 'v5' }, 'cloud_api')).toMatchObject({ version: 'v5' });
     });
 
     it('يسلّم الكودَ مع ما التقطه المستمعُ من ميتا', async () => {
@@ -304,9 +324,109 @@ describe('بطاقةُ الحال', () => {
         expect(screen.queryByTestId('disconnect-whatsapp')).toBeNull();
     });
 
+    /** «متّصل» ليس «يستقبل» — والحالُ من الخادم كما هي */
+    it('تقول إنّ رمز الربط من تطبيقٍ غير أبعاد وإنّ الرسائل لا تصل', () => {
+        const health: LinkHealth = {
+            key: 'wrong_app', label: 'تطبيق Meta غير مطابق', tone: 'danger', checked_at: '2026-10-28 14:00',
+            hint: 'رمزُ هذا الربط صادرٌ من تطبيقٍ غير Abaad Messaging، فإشعاراتُ الرقم لا تصل أبعاد.',
+        };
+        render(<WhatsappLinkCard link={{ ...base, state: 'connected' }} health={health} config={CONFIG} mayManage />);
+
+        const box = screen.getByTestId('link-health');
+        expect(box).toHaveAttribute('data-state', 'wrong_app');
+        expect(box.textContent).toContain('تطبيق Meta غير مطابق');
+        expect(box.textContent).toContain('Abaad Messaging');
+        expect(screen.getByTestId('link-line').textContent).toContain('رقمك مربوط');
+    });
+
+    it('ولا تقول «وصلت رسالة عميل» إلّا حين يقولها الخادم — وحالةُ التسليم والرفضُ ليسا استقبالًا', () => {
+        const ready: LinkHealth = { key: 'ready', label: 'جاهز نظريًا لاستقبال الرسائل', hint: '…', tone: 'info', checked_at: null };
+        const first = render(<WhatsappLinkCard link={{ ...base, state: 'connected' }} health={ready} config={CONFIG} mayManage />);
+        expect(screen.getByTestId('link-health').textContent).not.toContain('رسالة عميل فعلية');
+        first.unmount();
+
+        const statuses: LinkHealth = {
+            key: 'status_received', label: 'تم استقبال Webhook لحالة تسليم', hint: '…', tone: 'info', checked_at: null,
+            last_status_at: '2026-10-28 15:00', last_inbound_at: null,
+        };
+        const second = render(<WhatsappLinkCard link={{ ...base, state: 'connected' }} health={statuses} config={CONFIG} mayManage />);
+        expect(screen.getByTestId('link-health')).toHaveAttribute('data-state', 'status_received');
+        expect(screen.getByTestId('link-health').textContent).not.toContain('رسالة عميل فعلية');
+        expect(screen.getByTestId('link-health-facts').textContent).toContain('2026-10-28 15:00');
+        second.unmount();
+
+        // وصلت ورُدّت: لا نجاح، والسببُ ظاهر
+        const refused: LinkHealth = {
+            key: 'inbound_refused', label: 'وصلت رسالة عميل ولم تُحفظ', hint: '…', tone: 'danger', checked_at: null,
+            last_status_at: null, last_inbound_at: '2026-10-28 15:30', last_inbound_saved_at: null,
+            inbound_problem: 'صندوق محادثات واتساب غير مفتوح لهذا المتجر',
+        };
+        const third = render(<WhatsappLinkCard link={{ ...base, state: 'connected' }} health={refused} config={CONFIG} mayManage />);
+        expect(screen.getByTestId('link-health').textContent).not.toContain('رسالة عميل فعلية');
+        expect(screen.getByTestId('link-health-refusal').textContent).toContain('صندوق محادثات واتساب غير مفتوح');
+        expect(screen.getByTestId('link-health-saved').textContent).toBe('—');
+        third.unmount();
+
+        const proven: LinkHealth = {
+            key: 'inbound_received', label: 'تم استقبال رسالة عميل فعلية', hint: '…', tone: 'success', checked_at: null,
+            last_status_at: '2026-10-28 15:00', last_inbound_at: '2026-10-28 16:00', last_inbound_saved_at: '2026-10-28 16:00',
+        };
+        render(<WhatsappLinkCard link={{ ...base, state: 'connected' }} health={proven} config={CONFIG} mayManage />);
+        expect(screen.getByTestId('link-health').textContent).toContain('تم استقبال رسالة عميل فعلية');
+        expect(screen.getByTestId('link-health-saved').textContent).toBe('2026-10-28 16:00');
+        expect(screen.queryByTestId('link-health-refusal')).toBeNull();
+    });
+
+    /** والتعايشُ يُختار صراحةً — ومطفأٌ بسببه ما لم يُفتح على الخادم */
+    it('تجعل الرقم المستقلّ افتراضًا وتُطفئ التعايش حين لا يُفتح', () => {
+        card({ state: 'disconnected' });
+
+        expect(screen.getByTestId('link-kind-cloud_api').querySelector('input')).toBeChecked();
+        expect(screen.getByTestId('link-kind-coexistence').querySelector('input')).toBeDisabled();
+        expect(screen.getByTestId('link-kind-coexistence').textContent).toContain('غير متاح بعد');
+    });
+
+    it('تفتح التعايش اختيارًا حين يُفتح على الخادم', async () => {
+        render(<WhatsappLinkCard link={base} config={{ ...CONFIG, coexistence_open: true }} mayManage />);
+        const user = userEvent.setup();
+
+        const coexist = screen.getByTestId('link-kind-coexistence').querySelector('input')!;
+        expect(coexist).toBeEnabled();
+        await user.click(coexist);
+        expect(coexist).toBeChecked();
+    });
+
     it('تعرض رسالة ميتا كما قالتها', () => {
         card({ state: 'error', error_message: 'Phone number is not eligible for coexistence.' });
 
         expect(screen.getByTestId('meta-error').textContent).toContain('not eligible');
+    });
+
+    /** رقمٌ جديدٌ على Cloud API: خطوةُ التفعيل برمز التحقّق بخطوتين — لصاحب الحساب وحده */
+    it('تطلب رمز التحقّق بخطوتين لرقمٍ لم يُفعَّل، ولا تقبل غيرَ ستّة أرقام', async () => {
+        const user = userEvent.setup();
+        const { unmount } = card({ state: 'needs_registration', display_phone_number: '+968 9100 0001' });
+
+        expect(pillFor('needs_registration')).toBe('action');
+        expect(screen.getByTestId('link-line').textContent).toContain('اكتب رمز التحقّق بخطوتين');
+        expect(screen.getByTestId('link-facts').textContent).toContain('+968 9100 0001');
+
+        const pin = screen.getByTestId('register-pin');
+        expect(screen.getByTestId('register-submit')).toBeDisabled();
+        await user.type(pin, '48a29-15');
+        expect(pin).toHaveValue('482915');
+        expect(screen.getByTestId('register-submit')).toBeEnabled();
+        unmount();
+
+        card({ state: 'needs_registration' }, false);
+        expect(screen.queryByTestId('register-number')).toBeNull();
+    });
+
+    /** ومن يبدأ على رقمه لا يُقال له إنّ رسائله تخرج من رقم أبعاد */
+    it('لا تَعِد برقم أبعاد من لا يُرسل منه', () => {
+        render(<WhatsappLinkCard link={base} config={CONFIG} mayManage sharedAllowed={false} />);
+
+        expect(screen.getByTestId('link-line').textContent).toContain('لا رسالةَ تخرج قبل ذلك');
+        expect(screen.getByTestId('link-line').textContent).not.toContain('رقم أبعاد المشترك');
     });
 });

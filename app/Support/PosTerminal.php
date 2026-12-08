@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Branch;
 use App\Models\Business;
 use App\Models\PosDevice;
+use App\Models\User;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\Request;
 use Illuminate\Support\Str;
@@ -40,6 +41,47 @@ class PosTerminal
     /** سنتان: عمر جهاز الصندوق أطول من أي جلسة */
     private const DAYS = 730;
 
+    /* ------------------------------ جلسة الدعم ------------------------------ */
+
+    /**
+     * أهذه جلسةُ دعم — مديرُ المنصّة داخلٌ باسم غيره؟
+     *
+     * ═══ ولماذا يسأل الصندوقُ عنها ═══
+     *
+     * المتصفّحُ في جلسة الدعم متصفّحُ مدير المنصّة، لا صندوقُ المتجر الذي
+     * يدخله. وكوكي الجهاز فيه بقيّةُ زيارةٍ سابقة: دخل متجرًا بفرعٍ واحد ففتح
+     * نقطةَ البيع، فرُبط المتصفّحُ به صندوقًا سنتين (`PageController::index`).
+     *
+     * فلمّا دخل بعدها كاشيرًا في متجرٍ آخر ردّه `BindPosBranch`: «جهازُ متجرٍ
+     * آخر» — وأخرج الجلسةَ كلَّها، وفيها حسابُ مدير المنصّة نفسِه. فوقف على
+     * شاشة الدخول يُطلب منه البريدُ وكلمةُ المرور، وعليها اسمُ المتجر الأوّل.
+     *
+     * فالقاعدة: في جلسة الدعم لا يُقرأ كوكي الصندوق ولا يُكتب. الصندوقُ صندوقُ
+     * المستخدم المختار في فرعه (`supportBranchId`)، والمتصفّحُ يخرج كما دخل.
+     */
+    public static function supporting(): bool
+    {
+        $request = request();
+
+        return $request->hasSession() && $request->session()->has('impersonator_id');
+    }
+
+    /**
+     * فرعُ صندوق المستخدم في جلسة الدعم — أوّلُ فرعٍ في متجره يعمل فيه.
+     *
+     * وهو ما يراه الكاشيرُ نفسُه على صندوق فرعه: أصنافُ ذلك الفرع ورصيدُه.
+     * ومتجرٌ بلا فروع: null — لا فرعَ يُربط به، ونقطةُ البيع لا تطلبه.
+     */
+    public static function supportBranchId(?User $user): ?int
+    {
+        if (! $user?->business_id) {
+            return null;
+        }
+
+        return Branch::where('business_id', $user->business_id)->orderBy('id')->pluck('id')
+            ->first(fn ($id) => $user->worksAt((int) $id));
+    }
+
     /* ------------------------------ التفعيل ------------------------------ */
 
     /**
@@ -48,7 +90,7 @@ class PosTerminal
      * الرمز الخام يُرجَع مرّةً واحدة ليوضع في الكوكي، ولا يُخزَّن ولا يُعرض:
      * ما لا يُخزَّن لا يُسرَّب من قاعدة بيانات.
      */
-    public static function activate(Branch $branch, string $name, ?int $byUserId = null): PosDevice
+    public static function activate(Branch $branch, string $name, ?int $byUserId = null, ?PosDevice $target = null): PosDevice
     {
         $raw = Str::random(64);
 
@@ -64,24 +106,21 @@ class PosTerminal
         ];
 
         /*
-         * ═══ الجهازُ نفسُه يُحيا، ولا يُولد له توأم ═══
+         * ═══ الصندوقُ القائم يُحيا، ولا يُولد له توأم ═══
          *
-         * نقلُ جهازٍ إلى فرعٍ آخر يُبطل تفعيله، وتقول الرسالةُ للمدير: «أعد
-         * تفعيله **من الجهاز نفسه**». فكان يفعل، فيُنشأ صفٌّ ثانٍ: واحدٌ ملغًى
-         * يحمل طابعةَ الصندوق ودرجَه، وواحدٌ نشطٌ بلا عتاد.
+         * صفٌّ يُعطى هنا يُحيا برمزٍ جديد: سجلُّه ومبيعاتُه ووردياتُه وطابعتُه
+         * ودرجُه كما هي، ورمزُ الجهاز السابق يموت بالتدوير. ومن يقرّر أيَّ صفٍّ
+         * — هذا المتصفّحُ نفسُه، أو «يحلّ محلّ» صندوقٍ اختاره المدير — هو
+         * `TillActivation`، لا هذا الباب: هنا الكتابةُ وحدها.
          *
-         * فيتوقّف الإيصالُ عن الطباعة ولا أحدَ يعرف لماذا — المديرُ اتّبع ما
-         * قيل له، والشاشةُ تقول «تمّ التفعيل»، والملحقاتُ معلَّقةٌ على صفٍّ
-         * لا يُقرأ. وتنمو القائمةُ صفًّا كلَّ مرّة.
-         *
-         * والصفُّ يُعرف بالكوكي: هذا المتصفّحُ كان الجهازَ رقمَ كذا. وهي
-         * مشفَّرةٌ بمفتاح التطبيق فلا يكتبها إلّا نحن — ومع ذلك تُحصر بالمتجر،
-         * فمعرّفُ جهازِ جارٍ لا يُتبنّى.
+         * والمتجرُ شرطٌ هنا أيضًا: صفُّ جارٍ لا يُكتب عليه ولو وصل بخطأ.
          */
-        $device = self::claimed($branch->business_id);
+        $device = $target !== null && (int) $target->business_id === (int) $branch->business_id ? $target : null;
 
         if ($device) {
             $device->update($columns);
+            // وصفٌّ قائمٌ أُحيي لا يحمل ورقًا وُجّه إلى غيره قبل الإحياء (`PrintJobs::release`)
+            PrintJobs::release($device);
         } else {
             $device = PosDevice::create($columns);
         }
@@ -95,13 +134,17 @@ class PosTerminal
      * الصفُّ الذي يحمل هذا المتصفّحُ معرّفَه — ولو أُبطل رمزُه.
      *
      * تختلف عن `current()`: تلك تسأل «أهذا المتصفّحُ مأذونٌ الآن؟» فتفحص
-     * الرمزَ والحالة. وهذه تسأل «أيُّ صفٍّ هو؟» — سؤالُ هويّةٍ لا إذن.
+     * الرمزَ والحالة. وهذه تسأل «أيُّ صفٍّ كان؟» — سؤالُ هويّةٍ لا إذن.
      *
-     * ولا تُستعمل إلّا في التفعيل، وهو بابٌ يحرسه `authorizeActivation`:
-     * لا يفتحه إلّا من يملك الإعدادات، وهو واقفٌ على الجهاز.
+     * ولا تُستعمل إلّا في التفعيل (`TillActivation`): ليُعرض على من يفعّل
+     * «هذا المتصفّحُ كان صندوقَ كذا»، ويُحيا صفُّه إن كان ملغًى في فرعه.
      */
-    private static function claimed(int $businessId): ?PosDevice
+    public static function previous(int $businessId): ?PosDevice
     {
+        if (self::supporting()) {
+            return null;
+        }
+
         $raw = (string) Request::cookie(self::COOKIE);
 
         if (! str_contains($raw, '|')) {
@@ -132,6 +175,13 @@ class PosTerminal
             'status' => PosDevice::REVOKED,
             'token_hash' => hash('sha256', Str::random(64)),
         ]);
+
+        /*
+         * وورقُه المنتظِر في طابور الطباعة لا يعلق عليه: يُوجَّه إلى صندوقٍ
+         * معيَّنٍ في فرعها، أو يبقى لفرعها كلِّه. والإلغاءُ هنا يقع بيدٍ
+         * (`DeviceController::revoke`) وبنقل الجهاز إلى فرعٍ آخر — كلاهما.
+         */
+        PrintJobs::release($device);
     }
 
     /** يفك ارتباط هذا المتصفّح بالجهاز (لا يمسّ السجلّ) */
@@ -151,6 +201,11 @@ class PosTerminal
      */
     public static function current(): ?PosDevice
     {
+        // في جلسة الدعم كوكي الجهاز لمتصفّح مدير المنصّة لا للمتجر — انظر `supporting`
+        if (self::supporting()) {
+            return null;
+        }
+
         $raw = (string) Request::cookie(self::COOKIE);
         if (! str_contains($raw, '|')) {
             return null;

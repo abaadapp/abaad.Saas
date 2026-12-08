@@ -2,16 +2,37 @@
 
 namespace App\Support;
 
+use App\Models\Customer;
+
 class Customers
 {
     /**
-     * توطين اسم العميل — والقاعدة مشتركةٌ مع المورّدين.
+     * اسمُ العميل كما كُتب — لا يُنقل ولا يُترجم.
      *
-     * @see LocalName::apply
+     * كان يمرّ بـ`LocalName::apply`: «Ahmed Al Balushi» يُكتب في `name`
+     * «أحمد البلوشي» بنقلٍ آليّ، والأصلُ يُنحّى إلى `name_en`، ثمّ تختار
+     * الشاشةُ بينهما بلغة الواجهة. فالعميلُ الواحد يُقرأ باسمين، ويُطبع على
+     * فاتورته اسمٌ لم يكتبه أحد — والنقلُ تخمينٌ يصيب ويخطئ في اسم إنسان.
+     *
+     * فالاسمُ يُحفظ في `name` كما كتبه العميلُ أو الموظّف، بأيّ حرفٍ وبأيّ
+     * خليط («Mohammed محمد»)، ويُقرأ هو نفسُه في كلّ شاشةٍ وبكلّ لغة.
+     *
+     * و`name_en` لا يُكتب هنا ولا يُمحى: عمودٌ باقٍ لما حُفظ فيه قبلُ (وفيه
+     * أصلُ من نُقل اسمُه آليًّا)، والبحثُ ما زال يقرؤه. وتعديلُ العميل لا
+     * يمسّه. أمّا المورّدون فقاعدتُهم كما هي (`LocalName`).
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
      */
-    public static function localizeName(array $data): array
+    public static function asEntered(array $data): array
     {
-        return LocalName::apply($data);
+        if (array_key_exists('name', $data)) {
+            $data['name'] = trim((string) $data['name']);
+        }
+
+        unset($data['name_en']);
+
+        return $data;
     }
 
     /**
@@ -64,6 +85,22 @@ class Customers
             }
 
             /*
+             * ═══ والرقمُ الجديد يُسأل عن شكله (`CustomerPhone`) ═══
+             *
+             * العُمانيّ ثماني خانات، والدوليّ بمفتاح دولته. ورقمٌ قديمٌ لم
+             * يُغيَّر لا يُسأل: تعديلُ اسم العميل أو عنوانه لا يُمنع برقمٍ
+             * كُتب قبل القاعدة — والتنبيهُ يدلّ عليه حتى يُصحَّح.
+             */
+            $unchanged = $exceptId !== null && (string) Customer::withTrashed()
+                ->where('business_id', $businessId)->whereKey($exceptId)->value('phone') === (string) $value;
+
+            if (! $unchanged && ($why = CustomerPhone::refusal((string) $value)) !== null) {
+                $fail($why);
+
+                return;
+            }
+
+            /*
              * وصفوفُ المتجر تُقرأ لتُقابَل مطبَّعةً — ولا سبيلَ إلى ذلك في
              * `where`: العمود يحمل الرقم كما كُتب، والتطبيع دالّةُ تطبيقٍ لا
              * دالّةُ قاعدة. وهي قراءةُ أعمدةٍ أربعةٍ لعملاء متجرٍ واحد.
@@ -110,5 +147,93 @@ class Customers
                 ? __('هذا الرقم مسجَّل لعميل محذوف: «:name» — استعِده من الإعدادات ← المحذوفات.', ['name' => $clash->name])
                 : __('هذا الرقم مسجَّل لعميل آخر — نقاط الولاء تتبع الرقم.'));
         }];
+    }
+
+    /**
+     * مفاتيحُ البحث برقم العميل — رقمُه كما تفهمه `WhatsAppPhone`، لا كما كُتب.
+     *
+     * العمودُ يحمل الرقم كما كتبه صاحبُه: «91234567» و«+968 9123 4567»
+     * و«٩١٢٣-٤٥٦٧». ومن يبحث يكتبه بشكلٍ آخر. فلكلّ رقمٍ مفتاحان: المطبَّعُ
+     * (`WhatsAppPhone::normalize` — يُسقط الرموز ويُلبس المحلّيَّ مفتاحَ دولته)،
+     * وأرقامُه كما هي لرقمٍ لا يصلح للتطبيع (تحويلةٌ داخليّة). والهاتفُ ورقمُ
+     * التواصل معًا: الجهةُ تُعرف بمن يردّ عنها.
+     *
+     * ويقرؤها البحثُ في الخادم (`idsByPhone`) وفي شاشة الفاتورة الجديدة —
+     * فلا يُكتب التطبيعُ مرّتين.
+     *
+     * @return list<string>
+     */
+    public static function phoneKeys(?string ...$phones): array
+    {
+        $keys = [];
+        foreach ($phones as $raw) {
+            if (blank($raw)) {
+                continue;
+            }
+
+            $keys[] = WhatsAppPhone::normalize($raw);
+            $keys[] = preg_replace('/\D+/', '', Digits::western((string) $raw));
+        }
+
+        return array_values(array_unique(array_filter($keys, fn ($k) => $k !== null && $k !== '')));
+    }
+
+    /**
+     * ما كتبه الباحثُ أرقامًا — أو `null` إن لم يكن رقمَ هاتف.
+     *
+     * نصٌّ فيه حرف (رقمُ فاتورة «CINV-0003»، أو اسم) ليس هاتفًا، فلا يُطابَق
+     * بأرقامه. و«00» بادئةُ الاتصال الدوليّ تسقط كما تسقط في `WhatsAppPhone`.
+     * وأقلُّ من ثلاث خانات لا يُبحث به: كلُّ رقمٍ فيه «9».
+     */
+    public static function phoneNeedle(string $term): ?string
+    {
+        $western = Digits::western(trim($term));
+
+        if (! preg_match('/^[\d\s+().\/-]+$/', $western)) {
+            return null;
+        }
+
+        $digits = preg_replace('/\D+/', '', $western) ?? '';
+        if (str_starts_with($digits, '00')) {
+            $digits = substr($digits, 2);
+        }
+
+        return strlen($digits) >= 3 ? $digits : null;
+    }
+
+    /**
+     * عملاءُ المتجر الذين يحمل رقمُهم — أو رقمُ التواصل — ما كُتب، كاملًا أو جزءًا.
+     *
+     * والمقابلةُ في التطبيق لا في `where`: التطبيعُ دالّةُ تطبيقٍ لا دالّةُ قاعدة
+     * (كما في `phoneRule`). وهي قراءةُ ثلاثة أعمدةٍ لعملاء متجرٍ واحد — ومن متجره
+     * وحده، فرقمٌ مطابقٌ في متجرٍ آخر لا يُرى.
+     *
+     * @return list<int>
+     */
+    public static function idsByPhone(int $businessId, string $term): array
+    {
+        $needle = self::phoneNeedle($term);
+        if ($needle === null) {
+            return [];
+        }
+
+        return Customer::where('business_id', $businessId)
+            ->where(fn ($q) => $q->where(fn ($w) => $w->whereNotNull('phone')->where('phone', '!=', ''))
+                ->orWhere(fn ($w) => $w->whereNotNull('contact_phone')->where('contact_phone', '!=', '')))
+            ->get(['id', 'phone', 'contact_phone'])
+            ->filter(fn ($c) => self::phoneMatches(self::phoneKeys($c->phone, $c->contact_phone), $needle))
+            ->map(fn ($c) => (int) $c->id)->values()->all();
+    }
+
+    /** @param  list<string>  $keys */
+    public static function phoneMatches(array $keys, string $needle): bool
+    {
+        foreach ($keys as $key) {
+            if (str_contains($key, $needle)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

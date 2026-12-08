@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Rules\PlatformEmailDomain;
 use App\Support\Archive\Policy as ArchivePolicy;
 use App\Support\Mailer;
+use App\Support\PaymobSettlements;
 use App\Support\WhatsAppHealth;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
@@ -53,6 +54,24 @@ class Preflight extends Command
             ! config('app.debug'),
             'التصحيح مفتوح: أي خطأ يعرض مسارات الملفات وقيم .env للزائر. اضبط APP_DEBUG=false'
         );
+        /*
+         * ‏‏ومستوى السجلّ — تنبيهٌ لا مانع.
+         *
+         * على الإنتاج `LOG_LEVEL=error`، فلا يُكتب ما دون الأخطاء. وقيمتُه في .env.example هي debug:
+         * خادمٌ يُبنى منه يكتب كلَّ تحذيرٍ وإشعار على قرصٍ يقرؤه حسابُ الخادم. فيُقال في سجلّ النشر.
+         */
+        $channels = config('logging.default') === 'stack'
+            ? (array) config('logging.channels.stack.channels')
+            : [(string) config('logging.default')];
+        $chatty = collect($channels)
+            ->first(fn ($c) => in_array(strtolower((string) config("logging.channels.{$c}.level")), ['debug', 'info'], true));
+        $this->check(
+            'سجلّ النظام لا يكتب التفاصيل (مستواه ليس debug ولا info)',
+            $chatty === null,
+            'مستوى السجلّ «'.config("logging.channels.{$chatty}.level").'» في قناة '.$chatty
+                .': يُكتب ما دون الأخطاء على قرص الخادم. أعِد LOG_LEVEL=error ثمّ config:cache',
+            warnOnly: true
+        );
         $this->check('APP_KEY مضبوط', ! empty(config('app.key')), 'شغّل: php artisan key:generate');
         $this->check(
             'APP_URL نطاق حقيقي بـhttps',
@@ -82,10 +101,45 @@ class Preflight extends Command
         // نفس الحكم الذي تقرؤه شاشة الدخول ومسار الاستعادة — مصدرٌ واحد،
         // فلا يتخلّف موضعٌ يوم يُضبط SMTP. ويشمل smtp بلا مضيف، وهي حالةٌ
         // كان الفحص القديم يمرّرها ثم تفشل عند المستخدم لا عند من ضبطها
+        /*
+         * ‏‏ثمّ صار تنبيهًا للبريد المطفأ عمدًا، ومانعًا للمُرسِل الناقص وحده (#303).
+         *
+         * «يقول النظام أرسلنا ولا يُرسل» كان صادقًا يومَ كُتب. ثمّ صارت الشاشاتُ كلُّها تسأل
+         * `Mailer::configured()`: «نسيت كلمة المرور» تختفي من شاشة الدخول، ومسارُها يردّ 404،
+         * وفوق مفاتيح الإشعارات تنبيهٌ بأنّ البريد لا يصل. فبقي ✗ في سجلّ كلّ نشرٍ يصف عطلًا لم
+         * يعد موجودًا — حتى يتعوّد قارئُه تخطّيه، فيمرّ معه مانعٌ صادقٌ يومًا.
+         *
+         * فالبريدُ المطفأ (`log`) قرارٌ مقصود يُقال باسمه، تنبيهًا كتسويات Paymob الموقوفة.
+         * أمّا smtp بلا مضيف أو Resend بلا مفتاح فمحاولةُ ربطٍ لم تكتمل: تبقى مانعًا.
+         */
         $this->check(
-            'البريد يصل فعلًا (لا سجلّ ولا مُرسِل صامت)',
+            Mailer::off()
+                ? 'البريد غير مفعّل بقرارٍ مقصود، لا بعطل: لا يُرسَل بريد، ولا يَعِد النظام بإرساله'
+                : 'البريد يصل فعلًا (لا سجلّ ولا مُرسِل صامت)',
             Mailer::configured(),
-            'لا مُرسِل بريد حقيقي — لا تصل التنبيهات، ولا رابط استعادة كلمة المرور: يقول النظام «أرسلنا» ولا يُرسل'
+            Mailer::off()
+                ? 'البريد غير مفعّل بقرارٍ مقصود (MAIL_MAILER='.config('mail.default').')، وليس عطلًا يُصلَح:'
+                    .' لا تصل تنبيهات البريد ولا ملخّصاته، و«نسيت كلمة المرور» مخفيّة ومسارها يرفض،'
+                    .' وفوق مفاتيح الإشعارات تنبيهٌ بأنّ البريد لا يصل. وإشعارات واتساب لا تمرّ بالبريد.'
+                    .' للربط يومًا بقرارٍ جديد: docs/EMAIL_DELIVERY_STUDY.md'
+                : 'مُرسِل البريد ('.config('mail.default').') مضبوطٌ ناقصًا — لا مضيف أو لا مفتاح، فيفشل الإرسال عند'
+                    .' المستخدم: يقول «أرسلنا» ولا يصل شيء. أكمل ضبطه أو أعِد MAIL_MAILER=log',
+            warnOnly: Mailer::off()
+        );
+
+        /*
+         * ‏‏ونصوصُ البريد خارجَ السجلّ، مهما كان مستواه.
+         *
+         * المُرسِل `log` يكتب الرسالةَ كاملةً بمستوى debug: ملخّصُ اليوم بمبيعاته، والطلبُ الجديد
+         * بعميله. ولا يحجبها اليوم إلّا `LOG_LEVEL=error` — سطرٌ في .env، وقيمتُه في .env.example
+         * هي debug. فعلى الإنتاج تذهب إلى قناة `null` (config/mail.php)، ويُقال هنا إن رجعت.
+         */
+        $this->check(
+            'لا تُكتب رسائل البريد في سجلّ النظام',
+            config('mail.default') !== 'log' || config('mail.mailers.log.channel') === 'null',
+            'المُرسِل log يكتب نصوص الرسائل في السجلّ (القناة: '.(config('mail.mailers.log.channel') ?? config('logging.default')).')'
+                .' — احذف MAIL_LOG_CHANNEL من .env، فالافتراضيّ على الإنتاج null، ثمّ config:cache',
+            warnOnly: true
         );
 
         $this->section('الحسابات');
@@ -304,6 +358,21 @@ class Preflight extends Command
                 warnOnly: true,
             );
         }
+
+        /*
+         * وحالُ تسجيل تسويات Paymob — يُقرأ من الإعداد المخزَّن الذي يقرؤه الموقع.
+         *
+         * `deploy.sh` يشغّل هذا الفحص بعد `config:cache` وإعادة تحميل php-fpm،
+         * فالسطرُ في سجلّ كلّ نشر يقول ما يعمل فعلًا: موقوفٌ أم مفتوح. وتنبيهٌ
+         * لا مانع — الإيقافُ قرارٌ مقصود، والبيعُ والدفعُ يمضيان معه.
+         */
+        $this->check(
+            'تسجيل تسويات Paymob مفتوح',
+            ! PaymobSettlements::paused(),
+            'تسجيل تسويات Paymob موقوف (PAYMOB_SETTLEMENTS_PAUSED=true): التجّار يرون التنبيه ولا يُسجَّل تحويل؛ البيعُ والدفعُ وإشعاراتُ Paymob تمضي.'
+                .' للفتح: false في .env ثمّ config:cache وإعادة تحميل php-fpm',
+            warnOnly: true,
+        );
 
         /* ------------------------------- الخلاصة ------------------------------- */
         $this->newLine();

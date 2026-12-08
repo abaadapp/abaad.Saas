@@ -58,6 +58,7 @@ class CheckPlanFeature
         'admin.marketing.loyalty.save' => 'loyalty',
         // والإرسال نفسه يُفحص في WhatsAppFeature::blockReason — الإشعار يخرج من الطلب لا من زرّ
         'admin.marketing.whatsapp*' => 'whatsapp',
+        'admin.whatsappInbox.*' => 'whatsapp',
         /*
          * ═══ الموقعُ الإلكترونيّ — العائلةُ كلُّها باسمها ═══
          *
@@ -114,8 +115,54 @@ class CheckPlanFeature
          */
         'admin.integrations.index' => 'integrations',
         'admin.integrations.google*' => 'integrations',
+        // وربطُ إنستقرام مع التطبيقات نفسِها: بطاقتُه في صفحتها، ولا باقةَ خاصّةً به بعد (`InstagramLink::available` مفتاحُه فوقها)
+        'admin.integrations.instagram*' => 'integrations',
         // وربطُ واتساب وإعدادُه — بقدرة واتساب، كإشعاراته وسجلّه
         'admin.integrations.whatsapp*' => 'whatsapp',
+        /*
+         * ═══ وإدارةُ الفروع — قدراتُ المؤسسات ═══
+         *
+         * ما يُنشئ عملًا جديدًا يُقفل: طلبُ النقل واعتمادُه وتحضيرُه وإرسالُه،
+         * وطلبُ التزويد واعتمادُه. أمّا ما يُغلق عملًا قائمًا — الاستلامُ وتسويةُ
+         * الفرق والرفضُ والإلغاءُ والقراءة — فيبقى بعد تخفيض الباقة: بضاعةٌ خرجت
+         * من فرعٍ قبل التخفيض تُستلم في الآخر بعده، ولا تبقى معلّقةً قيدَ النقل
+         * لأنّ الباقة تغيّرت. ولا يُفتح بذلك جديد: الشاشةُ تُقرأ لمن له فيها سجلّ
+         * (`BranchTransferController::enter`)، و`BranchTransfers::refusal` تسأل
+         * القدرةَ نفسَها ثانيةً على الاعتماد والإرسال.
+         *
+         * والقراءاتُ — أداءُ الفروع والتقريرُ الأسبوعيّ — تُقفل كلُّها، وتصديرُها معها
+         * (`Reports::FEATURES`).
+         */
+        'admin.inventory.transfers.store' => 'enterprise_transfers',
+        'admin.inventory.transfers.approve' => 'enterprise_transfers',
+        'admin.inventory.transfers.prepare' => 'enterprise_transfers',
+        'admin.inventory.transfers.dispatch' => 'enterprise_transfers',
+        'admin.inventory.supply.store' => 'enterprise_replenishment',
+        'admin.inventory.supply.approve' => 'enterprise_replenishment',
+        'admin.reports.transfers' => 'enterprise_transfers',
+        'admin.reports.branches' => 'enterprise_branch_analytics',
+        'admin.reports.branchesWeekly' => 'enterprise_weekly_report',
+        /*
+         * ═══ ونقطةُ البيع — إضافةٌ لمتاجر السياسة الجديدة ═══
+         *
+         * ما يُنشئ بيعًا جديدًا يُقفل: فتحُ الصندوق، وتفعيلُ جهازه، والدفعُ،
+         * والتعليق، وحركةُ الدرج، والكوبون، وإضافةُ بندٍ أو استبدالُه في بيعةٍ
+         * قائمة. وما يُغلق عملًا قائمًا يبقى بعد انقضاء الإضافة: الإيصالاتُ
+         * وطباعتُها، وتصحيحُ البند والدفع، وتحصيلُ الباقي، وسجلُّ الطلبات —
+         * ولوحةُ الإدارة كلُّها كما هي.
+         *
+         * ولا يُقفل على متجر السياسة السابقة شيء: `PlanFeatures::allows` تفتح
+         * نقطةَ البيع له كما كانت لكلّ باقة.
+         */
+        'pos.index' => 'pos',
+        'pos.setup' => 'pos',
+        'pos.setup.activate' => 'pos',
+        'pos.checkout' => 'pos',
+        'pos.hold' => 'pos',
+        'pos.movements.store' => 'pos',
+        'pos.coupon.apply' => 'pos',
+        'pos.orders.items.store' => 'pos',
+        'pos.orders.items.replace' => 'pos',
     ];
 
     /**
@@ -143,13 +190,32 @@ class CheckPlanFeature
         $route = $request->route();
         $name = (string) $route?->getName();
         $key = self::featureFor($name);
+        $business = $request->user()?->business;
 
-        if ($key !== null && ! self::isOpenExport($name, $route?->parameter('report'))) {
-            PlanFeatures::enforce($request->user()?->business, $key);
+        if (str_starts_with($name, self::POS_PREFIX)) {
+            /*
+             * كلُّ بابٍ من نقطة البيع بحسب الاستحقاق — ولا يُفتح بلا متجرٍ يُسأل عنه.
+             * «بلا باقةٍ مفتوح» (`PlanFeatures::allowedBy`) يحمي متجرًا قديمًا لم تُملأ
+             * قدراتُه، ولا يسري على حسابٍ لا متجرَ خلفه يبيع من صندوقه.
+             */
+            abort_if($business === null, 403, __('حسابك غير مرتبط بأي متجر.'));
+            $key === null ? PlanFeatures::enforcePosRecords($business) : PlanFeatures::enforce($business, $key);
+        } elseif ($key !== null && ! self::isOpenExport($name, $route?->parameter('report'))) {
+            PlanFeatures::enforce($business, $key);
         }
 
         return $next($request);
     }
+
+    /**
+     * ═══ وبقيّةُ أبواب نقطة البيع — لمن باع منها يومًا ═══
+     *
+     * ما لا يُنشئ بيعًا جديدًا (الإيصالاتُ والطباعةُ والتصحيحُ وتحصيلُ الباقي وشاشاتُ
+     * الصندوق) يبقى بعد انقضاء الإضافة ليُغلق عملًا قائمًا. لكنّ متجرًا لم يملك نقطةَ
+     * البيع قطّ — تجربةُ الأساسيّة — لا عملَ له فيها يُغلق: فيُردّ عن كلّ بابٍ اسمُه
+     * `pos.*` ولو طرقه بطلبٍ مباشر. انظر `PlanFeatures::allowsPosRecords`.
+     */
+    public const POS_PREFIX = 'pos.';
 
     /** هل هذا تنزيلُ تقريرٍ مفتوحٍ للجميع؟ — يُقاس بالمعامل لا بالاسم */
     public static function isOpenExport(string $route, ?string $report): bool

@@ -63,6 +63,21 @@ describe('معرضُ صفحة الصنف', () => {
         expect(thumbs.map((t) => t.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true']);
     });
 
+    it('ينقل أحجامَ الصورة معها — وصورةٌ بلا أحجامٍ لا تُبقي أحجامَ ما قبلها', () => {
+        const { main, thumbs } = page();
+        thumbs[1].dataset.srcset = 'b.w640.webp 640w, b.w1600.webp 1600w';
+        main.srcset = 'a.w640.webp 640w, a.w1600.webp 1600w';
+
+        thumbs[1].click();
+        expect(main.getAttribute('srcset')).toBe('b.w640.webp 640w, b.w1600.webp 1600w');
+        expect(main.getAttribute('src')).toBe('b.jpg');
+
+        // ‏و`srcset` يسبق `src` في المتصفّح — لو بقي لبقيت الصورةُ السابقة معروضة
+        thumbs[2].click();
+        expect(main.hasAttribute('srcset')).toBe(false);
+        expect(main.getAttribute('src')).toBe('c.jpg');
+    });
+
     it('ينتقل بالأسهم بترتيب العرض — والعربيّةُ من اليمين', () => {
         const { main, thumbs } = page('rtl');
         thumbs[0].focus();
@@ -118,7 +133,8 @@ describe('نصُّ كرت الهدية على صفحته — اختياريّ', 
         expect(start).toBeGreaterThan(-1);
         expect(product).not.toContain('if (text === null) return;');
         expect(product).not.toContain('RBNotes');
-        expect(product).toContain('if (text) RB.add(id, variant, qty, text); else RB.add(id, variant, qty);');
+        // والإضافةُ تُسأل نتيجتَها: سلّةٌ بلغت حدَّها تُردّ ويُقال لمَ (`RB.addMany`)
+        expect(product).toContain('var r = text ? RB.add(id, variant, qty, text) : RB.add(id, variant, qty);');
         expect(file).not.toContain('data-rb-card-note-err');
     });
 
@@ -170,10 +186,13 @@ describe('بنودُ السلّة', () => {
     it('السلّةُ تقرأ منه، وتعرض نصَّ الكرت وتعدّل البندَ بنصّه', () => {
         const layout = readFileSync(VIEW('layout.blade.php'), 'utf8');
         expect(layout).toContain("resource_path('js/store/ribbon-cart-lines.js')");
-        expect(layout).toContain('write(RBLines.add(read(), id, variantId, qty, note));');
+        // والبندُ الواحدُ والبنودُ معًا من بابٍ واحد — كلُّها أو لا شيء (`RBLines.merge`)
+        expect(layout).toContain('var r = RBLines.merge(read(), lines, LIMITS);');
+        expect(layout).toContain('return addMany([line]);');
 
         const cart = readFileSync(VIEW('cart.blade.php'), 'utf8');
         expect(cart).toContain('T.cartCardMessage');
-        expect(cart).toContain('RB.set(id, v, 0, note)');
+        // والحذفُ على البند بنصّه وإضافاته معًا — إضافاتُه من هويّته (`RBLines.same`)
+        expect(cart).toContain('RB.set(id, v, 0, note, addons)');
     });
 });

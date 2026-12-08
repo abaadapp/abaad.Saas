@@ -7,6 +7,7 @@ use App\Models\Business;
 use App\Models\JobTitle;
 use App\Models\Order;
 use App\Models\Plan;
+use App\Models\Setting;
 use App\Models\Supplier;
 use App\Models\SupplierInvoice;
 use App\Models\User;
@@ -40,6 +41,8 @@ class VatReportTest extends TestCase
         $this->business = Business::create(['name' => 'متجري', 'type' => 'عام', 'status' => 'نشط']);
         Branch::create(['business_id' => $this->business->id, 'name' => 'الرئيسي']);
         JobTitle::create(['business_id' => $this->business->id, 'name' => 'مدير', 'role' => 'admin']);
+        // متجرٌ مسجَّلٌ ضريبيًّا — صراحةً، فالمتجرُ الجديد بلا جوابٍ لا يجبيها (#157)
+        Setting::updateOrCreate(['business_id' => $this->business->id, 'key' => 'vat_enabled'], ['value' => '1']);
 
         $this->owner = User::create([
             'business_id' => $this->business->id, 'name' => 'المالك', 'email' => 'o@abaadapp.om',
@@ -334,7 +337,7 @@ class VatReportTest extends TestCase
 
         foreach (['xlsx', 'csv', 'pdf'] as $format) {
             $this->actingAs(User::find($this->owner->id))
-                ->get(route('admin.reports.export.'.$format, 'vat'))
+                ->get($this->exportRoute('admin.reports.export.'.$format, 'vat'))
                 ->assertOk();
         }
     }
@@ -355,11 +358,11 @@ class VatReportTest extends TestCase
         $this->sale(subtotal: 100, discount: 0, tax: 5);
 
         $this->actingAs(User::find($this->owner->id))
-            ->get(route('admin.reports.export.csv', 'vat'))->assertOk();
+            ->get($this->exportRoute('admin.reports.export.csv', 'vat'))->assertOk();
 
         // وبقيّةُ التقارير تبقى على ما هي — الاستثناء واحدٌ لا بابٌ عامّ
         $this->actingAs(User::find($this->owner->id))
-            ->get(route('admin.reports.export.csv', 'orders'))->assertForbidden();
+            ->get($this->exportRoute('admin.reports.export.csv', 'orders'))->assertForbidden();
     }
 
     public function test_the_exported_file_carries_the_tax_column(): void
@@ -368,7 +371,7 @@ class VatReportTest extends TestCase
         $this->sale(subtotal: 100, discount: 0, tax: 5);
 
         $csv = $this->actingAs($this->owner)
-            ->get(route('admin.reports.export.csv', 'vat'))->streamedContent();
+            ->get($this->exportRoute('admin.reports.export.csv', 'vat'))->streamedContent();
 
         $this->assertStringContainsString('ضريبة المخرجات', $csv);
         $this->assertStringContainsString('ضريبة المدخلات', $csv);

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\OrderStatus;
+use App\Support\VatLines;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -12,12 +13,29 @@ class Order extends Model
 {
     protected $guarded = [];
 
+    /**
+     * والبيعةُ الجديدة تُدوَّر ضريبتُها سطرًا سطرًا (`VatLines`).
+     *
+     * من النموذج لا من القاعدة: العمودُ فارغٌ لكلّ بيعةٍ سبقته، وفراغُه يقول
+     * «قاعدتُها القديمة» فتُصحَّح بها (`OrderCorrection::totals`). وكلُّ بابٍ
+     * يكتب طلبًا — الصندوقُ والموقعُ وواتساب — يمرّ من هنا.
+     */
+    protected $attributes = [
+        'vat_rounding' => VatLines::RULE,
+    ];
+
     protected $casts = [
         'document_snapshot' => 'array',
         'subtotal' => 'decimal:3', 'discount' => 'decimal:3', 'tax' => 'decimal:3',
         'delivery_fee' => 'decimal:3', 'total' => 'decimal:3', 'is_held' => 'boolean',
         'coupon_discount' => 'decimal:3',
+        // بيعةٌ وصلت بعد انقطاع وخصمُ نقاطها يحتاج مراجعة — `PosController::reviewRedemption`
+        'loyalty_review' => 'array',
+        // ما اشترته نقاطُ البيعة يومَ بيعت — منه يُقاس ما يعود عند إرجاع بعضها (`TillRedemption`)
+        'loyalty_basis' => 'array',
         'ordered_at' => 'datetime',
+        // أوّلُ خروجٍ لقطع الطلب من المحلّ — لا يُمحى (`hasLeftShop`)
+        'left_shop_at' => 'datetime',
         'scheduled_for' => 'datetime',
         'hide_sender' => 'boolean',
         // هديّةٌ لغير مشتريها — انظر `Store\GiftOrders`
@@ -31,7 +49,32 @@ class Order extends Model
          */
         'review_request_sent_at' => 'datetime',
         'status_notice_at' => 'datetime',
+        // نهايةُ فترة التسليم التي اختارها زبونُ الموقع — انظر `Store\DeliverySchedule`
+        'scheduled_until' => 'datetime',
+        // ومتى وافق على شروط المتجر — انظر `Store\StoreTerms`
+        'terms_accepted_at' => 'datetime',
+        // ومتى أُكّد أوّلَ مرّة — ومن أكّده في `confirmed_by` (`OrderTransition::confirms`)
+        'confirmed_at' => 'datetime',
     ];
+
+    /**
+     * خروجُ القطع من المحلّ يُكتب ساعةَ وقوعه ولا يُمحى — «تعذّر التوصيل» ثمّ «جاهز» لا يعيدها
+     * إلى رفٍّ لم يُتحقَّق منه (قرار المالك؛ `BoutiqueReturns::onCancelBeforeSheet`).
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Order $order) {
+            if ($order->left_shop_at === null && $order->isDirty('status') && OrderStatus::leftShop($order->status)) {
+                $order->left_shop_at = now();
+            }
+        });
+    }
+
+    /** خرجت قطعُه من المحلّ — الآن، أو مرّةً قبلُ ثمّ عاد (`left_shop_at`) */
+    public function hasLeftShop(): bool
+    {
+        return OrderStatus::leftShop($this->status) || $this->left_shop_at !== null;
+    }
 
     /**
      * الحالة التي تعني أن البيعة رُدَّت ولم تعد بيعًا.
@@ -41,6 +84,23 @@ class Order extends Model
      * واحد — القيمة تُقرأ من هناك لا تُكتب هنا مرّةً ثانية.
      */
     public const CANCELLED = OrderStatus::CANCELLED;
+
+    /**
+     * ‏من باعها كما تعرضه شاشاتُ الإدارة — بيعةٌ كُتبت بلا بائع (`attribution = unverified`)
+     * تُسمّى «بائع غير معروف — للمراجعة» لصاحب النشاط وحده، وغيرُه يرى فراغًا محايدًا
+     * (موجز المالك Y §1.7). وما سواها يُعرض كما كان لكلّ من يراه.
+     *
+     * لا تقرؤه مستنداتُ العميل (الإيصال والفاتورة — `DocumentPaper`): تطبع الاسمَ المخزَّن،
+     * وهو محايدٌ لمثلها (`PosCashier::name`). و#311 لا يكتب اليوم بيعةً بلا بائع أصلًا.
+     */
+    public function sellerForViewer(): ?string
+    {
+        if ($this->attribution !== \App\Support\TillTicket::UNVERIFIED) {
+            return $this->employee_name;
+        }
+
+        return \App\Support\Permissions::isOwner(auth()->user()) ? __('بائع غير معروف — للمراجعة') : null;
+    }
 
     public function business(): BelongsTo
     {
@@ -101,6 +161,23 @@ class Order extends Model
     }
 
     /**
+     * كم من خصم البيعة نقاطُ ولاء — ليُطبع سطرًا مستقلًّا بعدده.
+     *
+     * خصمُ الصندوق كوبونٌ ونقاطٌ معًا ولا ثالثَ لهما (`PosController::completeSale`)،
+     * والتصحيحُ يحصر الكوبونَ بالخصم (`OrderCorrection`). فما فوق الكوبون
+     * نقاط — ما دامت البيعةُ استبدلت نقاطًا. ولا يغيّر هذا رقمًا: «الخصم»
+     * و«خصم نقاط الولاء» مجموعُهما خصمُ البيعة كما هو.
+     */
+    public function loyaltyDiscount(): float
+    {
+        if ((int) $this->redeemed_points <= 0) {
+            return 0.0;
+        }
+
+        return round(max(0, (float) $this->discount - (float) $this->coupon_discount), 3);
+    }
+
+    /**
      * أفات موعدُ هذا الطلب وهو حيّ؟
      *
      * والقاعدة هي قاعدةُ مُرشِّح «متأخّر» في `ListFilters::orders` نفسِها:
@@ -139,9 +216,19 @@ class Order extends Model
      */
     public function scopeAwaitingPreparation($query)
     {
+        return $query->toPrepare()->whereNotIn('status', OrderStatus::CLOSED);
+    }
+
+    /**
+     * طلبٌ يُجهَّز — لا سلّةً معلّقة ولا بيعةَ منضدة، أغُلق بعدُ أم لم يُغلق.
+     *
+     * شقُّ `awaitingPreparation` بلا حاله: أبوابُ اللوحة التي تردّ نقلًا
+     * برسالته (طلبٌ سُلّم قبل لحظة) تحتاج أن تجد الطلبَ وقد أُغلق.
+     */
+    public function scopeToPrepare($query)
+    {
         return $query->where('is_held', false)
-            ->where(fn ($w) => $w->whereNotNull('scheduled_for')->orWhereNotNull('fulfillment_type'))
-            ->whereNotIn('status', OrderStatus::CLOSED);
+            ->where(fn ($w) => $w->whereNotNull('scheduled_for')->orWhereNotNull('fulfillment_type'));
     }
 
     /**

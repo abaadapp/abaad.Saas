@@ -1,12 +1,16 @@
 import { useState } from 'react';
-import { router, useForm } from '@inertiajs/react';
-import { Barcode, Monitor, Pencil, Plus, Printer, Scale, Trash2, Wallet } from 'lucide-react';
+import { router, useForm, usePage } from '@inertiajs/react';
+import { Barcode, CheckCircle2, CircleHelp, Loader2, Monitor, Pencil, Plug, Plus, Printer, Scale, Trash2, TriangleAlert, Wallet, XCircle } from 'lucide-react';
+import { useConfirm } from '@/Components/ConfirmDialog';
 import Field, { Select } from '@/Components/Field';
 import { Button } from '@/Components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { Input, Textarea } from '@/Components/ui/input';
 import { useTranslate } from '@/lib/i18n';
+import { effectivePort, failureMessage, stageMessage, testPrinter } from '@/lib/printing/printer-service';
+import type { PrintOutcome, PrintStage } from '@/lib/printing/types';
 import { cn } from '@/lib/utils';
+import type { TillIssue } from '../../Settings/panels/DevicesPanel';
 
 export interface Peripheral {
     id: number;
@@ -20,10 +24,16 @@ export interface Peripheral {
     autoPrint: boolean;
     /** طباعة طلب الموقع عند تأكيده على هذا الجهاز — مستقلّةٌ عن «بعد البيع» */
     autoPrintWebsite: boolean;
+    /** يستلم «فاتورة عميل — نسخة داخلية» حين تُسدَّد — لمن فُتح له التجهيزُ بعد السداد */
+    autoPrintCustomerInvoices?: boolean;
     notes: string | null;
     active: boolean;
     /** تقودها نقطة البيع فعلًا، أم تُسجَّل للجرد وحده */
     drivable: boolean;
+    /** طابعةُ إيصال البيع على هذا الصندوق — يحسبها الخادم (`PosPeripheral::receiptAmong`) */
+    receipt?: boolean;
+    /** ما سمّاه التاجرُ بيده «طابعة الإيصال» — مفتاحُه في النموذج */
+    isReceipt?: boolean;
 }
 
 interface Props {
@@ -33,6 +43,8 @@ interface Props {
     types: string[];
     drivableTypes: string[];
     paperWidths: number[];
+    /** ما يمنع إيصالَ هذا الصندوق من الخروج — من الخادم (`TillHealth`) */
+    issues?: TillIssue[];
     onClose: () => void;
 }
 
@@ -50,6 +62,19 @@ const CONNECTIONS = [
     { value: 'bluetooth', label: 'بلوتوث' },
 ];
 
+/**
+ * ما تعنيه طريقةُ التوصيل للطابعة — يُقال قبل الحفظ لا بعد أوّل بيع.
+ *
+ * تطبيقُ أبعاد يطبع مباشرةً على طابعة الشبكة وحدها (`mobile/PROTOCOL.md`).
+ * وUSB والبلوتوث يمرّان بحوار الطباعة في النظام: يعملان على حاسوبٍ ثُبّتت فيه
+ * الطابعة، ولا يصلهما جهازٌ لوحيّ إلّا بتطبيقٍ من صانعها.
+ */
+const CONNECTION_HINTS: Record<string, string> = {
+    network: 'تطبيق أبعاد يطبع عليها مباشرةً. وفي المتصفّح يُفتح حوار الطباعة.',
+    usb: 'لا يطبع عليها تطبيق أبعاد مباشرةً: يُفتح حوار الطباعة في النظام، فتعمل على حاسوب ثُبّتت فيه الطابعة. على الجهاز اللوحي اختر طابعة شبكة.',
+    bluetooth: 'لا يطبع عليها تطبيق أبعاد مباشرةً: يُفتح حوار الطباعة في النظام، فتعمل حيث ثُبّتت الطابعة في النظام. على الجهاز اللوحي اختر طابعة شبكة.',
+};
+
 const EMPTY = {
     name: '',
     type: 'طابعة',
@@ -60,6 +85,8 @@ const EMPTY = {
     paper_width: '80',
     auto_print: false as boolean,
     auto_print_website_confirm: false as boolean,
+    auto_print_customer_invoices: false as boolean,
+    is_receipt_printer: false as boolean,
     notes: '',
     active: true as boolean,
 };
@@ -67,7 +94,8 @@ const EMPTY = {
 /**
  * الأجهزة الملحقة بصندوق بيع بعينه.
  *
- * والملحقات ليست سواءً في ما يُقاد من المتصفّح: الطابعة تُقاد بحوار الطباعة،
+ * والملحقات ليست سواءً في ما يُقاد من المتصفّح: الطابعة تُقاد بحوار الطباعة
+ * (ومباشرةً على الشبكة من تطبيق أبعاد — انظر `lib/printing`)،
  * والماسح يكتب كلوحة مفاتيح فيُلتقط في حقل الباركود. أمّا الدرج والشاشة
  * والميزان فلا يبلغها متصفّحٌ بلا وسيطٍ على الجهاز — فتُسجَّل هنا للجرد
  * والدعم، وتُعلَّم صراحةً بأنها «للسجلّ». وشاشةٌ توهم بأنها تقود ما لا تقوده
@@ -80,14 +108,22 @@ export default function PeripheralsDialog({
     types,
     drivableTypes,
     paperWidths,
+    issues = [],
     onClose,
 }: Props) {
     const t = useTranslate();
+    // أفُتح التجهيزُ بعد السداد لهذا النشاط؟ — من صفحة الأجهزة (`DeviceController::panelData`)
+    const customerInvoicePrinting = Boolean(usePage<{ customerInvoicePrinting?: boolean }>().props.customerInvoicePrinting);
     const [editing, setEditing] = useState<Peripheral | null>(null);
     const [adding, setAdding] = useState(false);
     const form = useForm({ ...EMPTY });
+    const [test, setTest] = useState<{ stage: PrintStage; outcome: PrintOutcome | null }>({ stage: 'idle', outcome: null });
+    const [ask, confirmDialog] = useConfirm();
+    // أكثرُ من طابعةٍ مفعّلة — فيُعلَّم أيُّها يطبع الإيصال (`receipt` من الخادم)
+    const activePrinters = peripherals.filter((p) => p.active && p.type === 'طابعة');
 
     const open = (p: Peripheral | null) => {
+        setTest({ stage: 'idle', outcome: null });
         if (p) {
             form.setData({
                 name: p.name,
@@ -99,6 +135,8 @@ export default function PeripheralsDialog({
                 paper_width: String(p.paperWidth ?? 80),
                 auto_print: p.autoPrint,
                 auto_print_website_confirm: p.autoPrintWebsite,
+                auto_print_customer_invoices: p.autoPrintCustomerInvoices ?? false,
+                is_receipt_printer: p.isReceipt ?? false,
                 notes: p.notes ?? '',
                 active: p.active,
             });
@@ -113,7 +151,42 @@ export default function PeripheralsDialog({
         setEditing(null);
         setAdding(false);
         form.clearErrors();
+        setTest({ stage: 'idle', outcome: null });
     };
+
+    /**
+     * «اختبار الطابعة» — بما في النموذج الآن، قبل الحفظ أو بعده.
+     *
+     * في تطبيق أبعاد: اتّصالٌ حقيقيّ وصفحةُ اختبارٍ تُطبع. وفي المتصفّح لا
+     * يُوهم باختبار: المتصفّحُ لا يبلغ طابعةً على الشبكة المحليّة، فيُقال ذلك
+     * صراحةً — `NATIVE_REQUIRED`.
+     */
+    const runTest = async () => {
+        const raw = form.data.port.trim();
+        const port = raw === '' ? null : Number(raw);
+        const printer = {
+            id: editing?.id,
+            type: form.data.type,
+            name: form.data.name,
+            model: form.data.model || null,
+            connection: 'network' as const,
+            address: form.data.address,
+            port,
+            paperWidth: Number(form.data.paper_width) || null,
+        };
+
+        // منفذٌ مكتوبٌ خطأً لا يُستبدل بالافتراضيّ صامتًا — يُقال
+        if (port !== null && !(Number.isInteger(port) && port >= 1 && port <= 65535)) {
+            setTest({ stage: 'failed', outcome: { ok: false, code: 'INVALID_PORT', message: '', via: 'native' } });
+
+            return;
+        }
+
+        setTest({ stage: 'connecting', outcome: null });
+        const outcome = await testPrinter(printer, deviceName, (stage) => setTest((s) => ({ ...s, stage })));
+        setTest({ stage: outcome.ok ? 'success' : 'failed', outcome });
+    };
+    const testing = test.stage !== 'idle' && test.stage !== 'success' && test.stage !== 'failed';
 
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -125,7 +198,16 @@ export default function PeripheralsDialog({
         }
     };
 
-    const remove = (p: Peripheral) => {
+    // الحذفُ يُسأل عنه: نقرةٌ خاطئة كانت تمحو طابعةَ الصندوق وإعداداتِها بلا رجعة
+    const remove = async (p: Peripheral) => {
+        const yes = await ask({
+            message: 'حذف «:name» من هذا الصندوق؟ تُمحى إعداداته، ولا تُمسّ المبيعات. ولإيقافه مؤقتًا عطّله بدل حذفه.',
+            values: { name: p.name },
+            action: 'حذف',
+            danger: true,
+        });
+        if (!yes) return;
+
         router.delete(route('admin.devices.peripherals.destroy', [deviceId, p.id]), {
             preserveScroll: true,
         });
@@ -146,6 +228,42 @@ export default function PeripheralsDialog({
                     </DialogHeader>
 
                     <div className="space-y-3 px-5 pb-5">
+                        {/*
+                            ما يمنع إيصالَ هذا الصندوق من الخروج — كما يقيسه الخادم
+                            (`TillHealth`) لهذه الشاشة وللتدقيق معًا. يُقال ولا يُصلَح:
+                            القرارُ لصاحب الصندوق. والمشتبهُ «للمراجعة» بلونٍ هادئ.
+                        */}
+                        {issues.length > 0 && (
+                            <ul
+                                className={`space-y-1 rounded-[10px] border p-3 text-[12px] ${
+                                    issues.some((issue) => issue.level === 'confirmed')
+                                        ? 'border-[#fde68a] bg-[#fffbeb]'
+                                        : 'border-[#e2e8f0] bg-[#f8fafc]'
+                                }`}
+                                role="status"
+                            >
+                                {issues.map((issue, i) => (
+                                    <li
+                                        key={`${issue.code}-${issue.peripheral ?? i}`}
+                                        className={`flex items-start gap-1.5 ${issue.level === 'confirmed' ? 'text-[#b45309]' : 'text-[#475569]'}`}
+                                    >
+                                        {issue.level === 'confirmed' ? (
+                                            <TriangleAlert className="mt-px size-3.5 shrink-0" />
+                                        ) : (
+                                            <CircleHelp className="mt-px size-3.5 shrink-0" />
+                                        )}
+                                        <span>
+                                            {issue.level === 'confirmed' ? '' : `${t('للمراجعة')}: `}
+                                            {issue.message}
+                                            {issue.peripheral
+                                                ? ` — ${peripherals.find((p) => p.id === issue.peripheral)?.name ?? ''}`
+                                                : ''}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+
                         {peripherals.length === 0 && (
                             <p className="rounded-[10px] bg-[#fafafa] p-6 text-center text-[13px] text-[#9ca3af]">
                                 {t('لا ملحقات على هذا الصندوق بعد.')}
@@ -178,6 +296,11 @@ export default function PeripheralsDialog({
                                                     {t('معطّل')}
                                                 </span>
                                             )}
+                                            {p.receipt && activePrinters.length > 1 && (
+                                                <span className="ms-2 rounded-full bg-[#ecfdf5] px-2 py-0.5 text-[11px] text-[#047857]">
+                                                    {t('طابعة الإيصال')}
+                                                </span>
+                                            )}
                                         </p>
                                         <p className="mt-0.5 truncate text-[12px] text-[#9ca3af]">
                                             {t(p.type)}
@@ -186,6 +309,7 @@ export default function PeripheralsDialog({
                                             {p.paperWidth ? ` · ${p.paperWidth}mm` : ''}
                                             {p.autoPrint ? ` · ${t('طباعة تلقائية')}` : ''}
                                             {p.autoPrintWebsite ? ` · ${t('طباعة طلب الموقع عند تأكيده')}` : ''}
+                                            {p.autoPrintCustomerInvoices ? ` · ${t('فواتير العملاء المسددة')}` : ''}
                                         </p>
                                     </div>
 
@@ -249,7 +373,12 @@ export default function PeripheralsDialog({
                                 />
                             </Field>
 
-                            <Field label="طريقة التوصيل" required error={form.errors.connection}>
+                            <Field
+                                label="طريقة التوصيل"
+                                required
+                                hint={isPrinter ? CONNECTION_HINTS[form.data.connection] : undefined}
+                                error={form.errors.connection}
+                            >
                                 <Select
                                     value={form.data.connection}
                                     onChange={(e) => form.setData('connection', e.target.value)}
@@ -276,7 +405,11 @@ export default function PeripheralsDialog({
                                             placeholder="192.168.1.50"
                                         />
                                     </Field>
-                                    <Field label="المنفذ (اختياري)" error={form.errors.port}>
+                                    <Field
+                                        label="المنفذ (اختياري)"
+                                        hint="فارغًا يُستعمل 9100 — المنفذ الشائع للطباعة الخام على الشبكة"
+                                        error={form.errors.port}
+                                    >
                                         <Input
                                             dir="ltr"
                                             inputMode="numeric"
@@ -306,6 +439,20 @@ export default function PeripheralsDialog({
                             )}
                         </div>
 
+                        {isPrinter && isNetwork && (
+                            <div className="space-y-2 rounded-[10px] border border-[var(--ui-border,#e8e8e8)] p-3">
+                                <Button type="button" variant="outline" size="sm" disabled={testing || !form.data.address.trim()} onClick={runTest}>
+                                    {testing ? <Loader2 className="animate-spin" /> : <Plug />}
+                                    {t('اختبار الطابعة')}
+                                </Button>
+                                <TestResult
+                                    stage={test.stage}
+                                    outcome={test.outcome}
+                                    port={test.outcome?.effectivePort ?? effectivePort({ port: Number(form.data.port) || null })}
+                                />
+                            </div>
+                        )}
+
                         {!drivableTypes.includes(form.data.type) && (
                             <p className="rounded-[10px] border border-[#fde68a] bg-[#fffbeb] p-3 text-[12px] text-[#b45309]">
                                 {t(
@@ -317,15 +464,27 @@ export default function PeripheralsDialog({
                         {/*
                             خياران مستقلّان للطابعة وحدها — لا يُشتقّ أحدُهما من الآخر.
 
-                            والثاني يقع في المتصفّح الذي ضُغط فيه «مؤكّد»، على طابعة
-                            الصندوق المربوط به. فلا يُوعَد بطباعةٍ من هاتفٍ بعيد: لا
-                            جسرَ في النظام يوصل أمرًا إلى طابعة المحلّ.
+                            والثاني يقع على الجهاز الذي ضُغط فيه «مؤكّد»، على طابعة
+                            الصندوق المربوط به. فلا يُوعَد بطباعةٍ من هاتفٍ بعيد لا
+                            صندوقَ عليه. وفي تطبيق أبعاد يطبع الاثنان على طابعة الشبكة
+                            مباشرةً — وفي المتصفّح يُفتح الإيصالُ كما كان.
                         */}
                         {isPrinter && (
                             <>
+                                {/*
+                                    «طابعة الإيصال» اختيارٌ صريحٌ واحدٌ للصندوق — غيرُ «الطباعة
+                                    التلقائية»: الأولى تقول أين يُطبع الإيصال، والثانية هل
+                                    يُطبع وحده بعد البيع. واختيارُها هنا يرفعه عن غيرها.
+                                */}
+                                <Toggle
+                                    label={t('طابعة الإيصال لهذا الصندوق')}
+                                    hint={t('عليها يُطبع إيصال البيع. طابعة واحدة لكل صندوق — اختيارها يرفعه عن غيرها.')}
+                                    on={form.data.is_receipt_printer}
+                                    onToggle={() => form.setData('is_receipt_printer', !form.data.is_receipt_printer)}
+                                />
                                 <Toggle
                                     label={t('طباعة تلقائية بعد البيع')}
-                                    hint={t('فتح إيصال الطباعة فور إتمام البيع في نقطة البيع.')}
+                                    hint={t('على طابعة الإيصال وحدها: يُطبع الإيصال فور إتمام البيع (مباشرةً في تطبيق أبعاد، وبفتح الإيصال في المتصفّح).')}
                                     on={form.data.auto_print}
                                     onToggle={() => form.setData('auto_print', !form.data.auto_print)}
                                 />
@@ -337,6 +496,20 @@ export default function PeripheralsDialog({
                                         form.setData('auto_print_website_confirm', !form.data.auto_print_website_confirm)
                                     }
                                 />
+                                {/*
+                                    وفواتيرُ العملاء المسدَّدة — لمن فتح له مديرُ المنصّة التجهيزَ
+                                    بعد السداد. والخادمُ يكتب «لا» لغيره أيًّا أُرسل.
+                                */}
+                                {customerInvoicePrinting && (
+                                    <Toggle
+                                        label={t('طباعة فواتير العملاء المسددة')}
+                                        hint={t('تُطبع على هذا الجهاز «فاتورة عميل — نسخة داخلية» حين تُسدَّد الفاتورة، ما دامت نقطة البيع مفتوحة في تطبيق أبعاد.')}
+                                        on={form.data.auto_print_customer_invoices}
+                                        onToggle={() =>
+                                            form.setData('auto_print_customer_invoices', !form.data.auto_print_customer_invoices)
+                                        }
+                                    />
+                                )}
                             </>
                         )}
 
@@ -367,7 +540,65 @@ export default function PeripheralsDialog({
                     </form>
                 </DialogContent>
             </Dialog>
+
+            {confirmDialog}
         </>
+    );
+}
+
+/**
+ * نتيجةُ «اختبار الطابعة» — بجملٍ لا رموز، ومعها المنفذُ الذي طُلب فعلًا.
+ *
+ * والاتّصالُ والطباعةُ يُقالان منفصلين: طابعةٌ ردّت ولم تطبع غيرُ طابعةٍ لم
+ * تردّ، وإصلاحُ كلٍّ منهما في مكانٍ آخر.
+ */
+function TestResult({ stage, outcome, port }: { stage: PrintStage; outcome: PrintOutcome | null; port: number }) {
+    const t = useTranslate();
+
+    if (stage === 'idle') return null;
+
+    if (outcome && !outcome.ok && outcome.code === 'NATIVE_REQUIRED') {
+        return (
+            <div role="status" className="rounded-[10px] border border-[#fde68a] bg-[#fffbeb] p-3 text-[12px] text-[#b45309]">
+                <p className="font-medium">{t('الطباعة المباشرة تحتاج تطبيق أبعاد')}</p>
+                <p className="mt-1">
+                    {t('هذا المتصفح لا يصل إلى طابعة على الشبكة المحلية، فلم يُجرَ أي اختبار. افتح هذه الشاشة من تطبيق أبعاد على الجهاز اللوحي لاختبار الطابعة.')}
+                </p>
+            </div>
+        );
+    }
+
+    if (!outcome) {
+        return (
+            <p role="status" className="flex items-center gap-1.5 text-[12px] text-[#6b7280]">
+                <Loader2 className="size-3.5 animate-spin" />
+                {stageMessage(stage, t)}
+            </p>
+        );
+    }
+
+    const ok = (text: string) => (
+        <p className="flex items-center gap-1.5 text-[#047857]">
+            <CheckCircle2 className="size-3.5" />
+            {text}
+        </p>
+    );
+
+    return (
+        <div role="status" data-testid="printer-test-result" className="space-y-1 text-[12px]">
+            {(outcome.ok || outcome.connected) && ok(t('تم الاتصال بالطابعة'))}
+            {outcome.ok ? (
+                ok(t('تمت طباعة صفحة الاختبار'))
+            ) : (
+                <p className="flex items-center gap-1.5 text-[#b91c1c]">
+                    <XCircle className="size-3.5" />
+                    {failureMessage(outcome.code, t)}
+                </p>
+            )}
+            <p className="text-[#9ca3af]">
+                {t('المنفذ المستخدم')}: <span dir="ltr">{port}</span>
+            </p>
+        </div>
     );
 }
 

@@ -11,6 +11,8 @@ use App\Models\User;
 use App\Support\Ledger;
 use App\Support\MarketingSettings;
 use App\Support\Store\PageEditor;
+use App\Support\Store\StoreContent;
+use App\Support\Store\StoreTerms;
 use App\Support\Store\ThemePublisher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -78,8 +80,10 @@ class AThemedShopWearsTheSameWebsiteShellTest extends TestCase
     private const SECTIONS = [
         'Address.tsx' => 'address',
         'Pages.tsx' => 'pages',
+        'Orders.tsx' => 'orders',
         'Checkout.tsx' => 'checkout',
         'Fields.tsx' => 'fields',
+        'Terms.tsx' => 'terms',
         'Gateway.tsx' => 'gateway',
         'Seo.tsx' => 'seo',
     ];
@@ -124,20 +128,21 @@ class AThemedShopWearsTheSameWebsiteShellTest extends TestCase
     /* ═══════════ والشاشاتُ تفتح على المسوّدة ═══════════ */
 
     /**
-     * ما حُفظ ولم يُنشر يُرى حين يعود صاحبُه.
+     * ما حُفظ يُرى حين يعود صاحبُه — والبحثُ منه حيٌّ لا ينتظر نشرة.
      *
-     * ═══ والعطبُ الذي وقع ═══
+     * ═══ والعطبُ الذي وقع أوّلًا ═══
      *
-     * `StoreContent::VERSIONED` تُرسل سبعةَ عشرَ مفتاحًا إلى المسوّدة متى
-     * فُتح النظام، ومنها `store_seo_title`. وكانت `themeSeed` تقرأ المنشورَ
-     * وحدَه — فيكتب صاحبُ المتجر عنوانَ بحثه ويحفظ ويرى «حُفظ»، ثمّ يُحدّث
-     * الصفحةَ فيجده قد عاد إلى ما كان. وهو لم يذهب: هو في المسوّدة ينتظر
-     * النشر، والشاشةُ تنظر إلى غير موضعه.
+     * كانت `themeSeed` تقرأ المنشورَ وحدَه، وعنوانُ البحث في المسوّدة —
+     * فيكتب صاحبُ المتجر عنوانَه ويحفظ ويرى «حُفظ»، ثمّ يُحدّث الصفحةَ فيجده
+     * قد عاد. فقُرئت المسوّدة (وحارسُ ذلك اليومَ «الصفحات» تحته).
      *
-     * وهي عينُ الحال التي يحذّر منها `PageEditor::values` في المحرّر — فحُمل
-     * الحكمُ نفسُه إلى أخواته الأربع.
+     * ═══ ثمّ خرج البحثُ من المسوّدة ═══
+     *
+     * عنوانٌ حُفظ ولم يصل غوغل حتّى يُنشر التصميم ليس «حُفظ». فصار يسري
+     * بالحفظ (`StoreSeo::save`): يُرى في الشاشة، ويُكتب في الصفحة المنشورة
+     * الآن، ولا تتقدّم به المسوّدة.
      */
-    public function test_a_saved_but_unpublished_title_is_what_the_screen_shows(): void
+    public function test_a_saved_title_is_what_the_screen_shows_and_it_is_live(): void
     {
         MarketingSettings::save($this->shop->id, 'website', ['store_seo_title' => 'المنشور']);
 
@@ -145,14 +150,17 @@ class AThemedShopWearsTheSameWebsiteShellTest extends TestCase
         ThemePublisher::enable($this->shop, null);
 
         $this->actingAs($this->owner)
-            ->post(route('admin.marketing.store.save'), ['store_seo_title' => 'ما لم يُنشر بعد'])
+            ->post(route('admin.marketing.store.save'), ['store_seo_title' => 'ما حُفظ الآن'])
             ->assertRedirect();
 
         $page = $this->actingAs($this->owner)->get(route('admin.website.seo'))
             ->assertOk()->viewData('page');
 
-        $this->assertSame('ما لم يُنشر بعد', $page['props']['seo']['title']);
-        $this->assertSame('ما لم يُنشر بعد', $page['props']['settings']['store_seo_title']);
+        $this->assertSame('ما حُفظ الآن', $page['props']['seo']['title']);
+        $this->assertSame('ما حُفظ الآن', $page['props']['settings']['store_seo_title']);
+        $this->assertSame('ما حُفظ الآن', MarketingSettings::group($this->shop->id, 'website')['store_seo_title'],
+            'عنوانُ البحث لم يُكتب حيًّا — ما زال ينتظر نشرة');
+        $this->assertSame([], StoreContent::changed($this->shop->id), 'حفظُ البحث صار «تغييرًا غير منشور»');
     }
 
     /**
@@ -230,8 +238,9 @@ class AThemedShopWearsTheSameWebsiteShellTest extends TestCase
 
         Carbon::setTestNow('2027-02-10 11:00:00');
 
+        // ومفتاحٌ يُنشر لا مفتاحُ البحث: ذاك يسري بالحفظ ولا يمرّ بالمسوّدة (`StoreSeo::save`)
         $this->actingAs($this->owner)
-            ->post(route('admin.marketing.store.save'), ['store_seo_title' => 'ما حُفظ'])
+            ->post(route('admin.marketing.store.save'), ['store_headline' => 'ما حُفظ'])
             ->assertRedirect();
 
         $saved = $this->hubState()['saved_at'];
@@ -257,11 +266,11 @@ class AThemedShopWearsTheSameWebsiteShellTest extends TestCase
         ThemePublisher::enable($this->shop, null);
 
         Carbon::setTestNow('2027-02-10 11:00:00');
-        $this->actingAs($this->owner)->post(route('admin.marketing.store.save'), ['store_seo_title' => 'الأولى']);
+        $this->actingAs($this->owner)->post(route('admin.marketing.store.save'), ['store_headline' => 'الأولى']);
         $first = $this->hubState()['saved_at'];
 
         Carbon::setTestNow('2027-02-10 13:00:00');
-        $this->actingAs($this->owner)->post(route('admin.marketing.store.save'), ['store_seo_title' => 'الثانية']);
+        $this->actingAs($this->owner)->post(route('admin.marketing.store.save'), ['store_headline' => 'الثانية']);
         $second = $this->hubState()['saved_at'];
 
         $this->assertNotSame($first, $second, '«آخر حفظ» لا يتقدّم بالحفظ');
@@ -336,13 +345,16 @@ class AThemedShopWearsTheSameWebsiteShellTest extends TestCase
     }
 
     /**
-     * وشريطُ الواجهة الخاصّة ستّةٌ — هو شريطُ جاره بمساراته نفسِها.
+     * وشريطُ الواجهة الخاصّة سبعةٌ — هو شريطُ جاره بمساراته نفسِها.
+     *
+     * والسابعُ «الصفحات القانونيّة» بطلب صاحب المنتج (#211): لكلّ متجرٍ سياستُه
+     * وتعليماتُ حذف بياناته وشروطُه، فهي في شريط الواجهة الخاصّة كما في شريط جاره.
      *
      * والترتيبُ يُحرَس لا العددُ وحدَه: «عام» أوّلًا لأنّها الحال، ثمّ
      * «التصميم» لأنّه أكثرُ ما يُفتح، ثمّ الباقي. وشريطٌ يُعاد ترتيبُه
      * بلا قصدٍ يُضيّع من تعوّد موضعَ تبويبه.
      */
-    public function test_the_strip_is_six_tabs_and_all_open(): void
+    public function test_the_strip_is_seven_tabs_and_all_open(): void
     {
         $strip = (string) file_get_contents(resource_path('js/Components/SectionTabs.tsx'));
 
@@ -359,9 +371,10 @@ class AThemedShopWearsTheSameWebsiteShellTest extends TestCase
             [
                 'admin.website.site', 'admin.website.design', 'admin.website.pages',
                 'admin.website.shop', 'admin.website.domain', 'admin.website.seo',
+                'admin.website.legal',
             ],
             $matches[1],
-            'شريطُ الواجهة الخاصّة ستّةٌ بترتيب شريط جاره',
+            'شريطُ الواجهة الخاصّة سبعةٌ بترتيب شريط جاره',
         );
 
         foreach ($matches[1] as $name) {
@@ -503,8 +516,12 @@ class AThemedShopWearsTheSameWebsiteShellTest extends TestCase
             $file.' تحفظ بلا قسمة — فتكتب فوق ما ضبطته أخواتها',
         );
 
+        /*
+         * و«الظهور في البحث» لها بابُها: تسري بالحفظ وتحت حارس ضبط الموقع
+         * (`admin.website.seo.save` ← `StoreSeo::save`) — وأخواتُها في بابهنّ.
+         */
         $this->assertStringContainsString(
-            "route('admin.marketing.store.save')",
+            $key === 'seo' ? "route('admin.website.seo.save')" : "route('admin.marketing.store.save')",
             $code,
             $file.' تحفظ في بابٍ آخر',
         );
@@ -681,6 +698,25 @@ class AThemedShopWearsTheSameWebsiteShellTest extends TestCase
             'store_seo_title_en' => 'Ribbon Lounge — flowers & gifts in Muscat',
             'store_seo_desc_en' => 'Bouquets delivered across Muscat the same day.',
             'store_seo_index' => '0',
+            // واستقبالُ الطلبات — والجدولُ بصيغته الواحدة كما يكتبها `OrderWindow::validated`
+            'store_order_schedule_on' => '1',
+            'store_order_schedule' => '{"week":[[],[{"from":"09:00","to":"21:00"}],[],[],[],[],[]],"starts":null,"ends":null,"closed":[{"from":"2027-03-01","to":"2027-03-02"}]}',
+            'store_closed_message_on' => '1',
+            'store_closed_message' => "نعتذر عن استقبال الطلبات الآن.\nنعود {next_open_date} الساعة {next_open_time}.",
+            'store_closed_message_en' => "We are not taking orders right now.\nWe reopen {next_open_date} at {next_open_time}.",
+            // والشروطُ — نصّاها يُكتبان نسخةً لا إعدادًا، فيُقرآن منها أدناه
+            'store_terms_on' => '1',
+            'store_terms' => 'شروطُ متجر الفحص بالعربية.',
+            'store_terms_en' => 'The test shop terms in English.',
+            // وجدولُ التسليم بصيغته الواحدة كما يكتبها `DeliverySchedule::validated`
+            'store_delivery_schedule_on' => '1',
+            'store_delivery_schedule' => '{"delivery":[[],[],[],[],[],[],[{"id":"am01","from":"09:00","to":"12:00","ar":"الصباح","en":"Morning","cutoff":{"time":"08:00","day":"same"}}]],"pickup":null,"closed":[],"lead":120}',
+            // وما يقرؤه الزبونُ حين لا موعدَ للتوصيل — بأسطره كما كُتبت
+            'store_delivery_unavailable' => "لا مواعيد توصيل متاحة هذا الأسبوع.\nيمكنك الاستلام من المحل.",
+            'store_delivery_unavailable_en' => "No delivery times are left this week.\nYou can pick up from the shop.",
+            // وفرعُ طلبات الموقع — فرعٌ حيٌّ من فروع هذا المتجر (`Store\StoreBranches`)، واختيارُ الزبون فرعَ استلامه
+            'store_branch_id' => (string) Branch::create(['business_id' => $this->shop->id, 'name' => 'مسقط'])->id,
+            'store_pickup_branch_choice' => '1',
         ];
 
         /*
@@ -709,7 +745,27 @@ class AThemedShopWearsTheSameWebsiteShellTest extends TestCase
          */
         MarketingSettings::save($this->shop->id, 'website', [
             'store_gift_card_price' => $sample['store_gift_card_price'],
+            /*
+             * وكذلك مفاتيحُ التفعيل الثلاثة: الجدولةُ لا تُرفع بلا فترة، ورسالةُ
+             * الإغلاق بلا نصّيها، وجدولُ التسليم بلا فترة (`MarketingController::orderDesk`).
+             */
+            'store_order_schedule' => $sample['store_order_schedule'],
+            'store_closed_message' => $sample['store_closed_message'],
+            'store_closed_message_en' => $sample['store_closed_message_en'],
+            'store_delivery_schedule' => $sample['store_delivery_schedule'],
         ]);
+        // والشروطُ لا تُشترط بلا نصّين مكتوبين
+        StoreTerms::revise($this->shop->id, 'شروطٌ محفوظة.', 'Saved terms.', null);
+
+        /*
+         * ونصّا الشروط مخزنُهما نسخُها (`StoreTerms::revise`) لا صفٌّ في الإعدادات —
+         * فيُقرآن من آخر نسخة.
+         */
+        $read = fn (string $key) => match ($key) {
+            'store_terms' => (string) StoreTerms::current($this->shop->id)?->body_ar,
+            'store_terms_en' => (string) StoreTerms::current($this->shop->id)?->body_en,
+            default => (string) (MarketingSettings::group($this->shop->id, 'website')[$key] ?? ''),
+        };
 
         foreach ($drawn as $key) {
             $this->assertArrayHasKey($key, $sample, $key.' مقبضٌ جديد بلا قيمةِ فحصٍ في هذا الحارس');
@@ -721,7 +777,7 @@ class AThemedShopWearsTheSameWebsiteShellTest extends TestCase
 
             $this->assertSame(
                 $sample[$key],
-                (string) (MarketingSettings::group($this->shop->id, 'website')[$key] ?? ''),
+                $read($key),
                 $key.' يُرسَل من القسم ولا يكتبه الخادم — مقبضٌ لا يُدير شيئًا',
             );
         }

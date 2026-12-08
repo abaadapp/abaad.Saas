@@ -18,12 +18,24 @@ use App\Support\Permissions;
 use App\Support\Seo;
 use App\Support\FlowerOrder;
 use App\Support\Store\CheckoutFields;
+use App\Support\Store\DeliverySchedule;
 use App\Support\Store\NewArrivals;
+use App\Support\Store\OrderWindow;
+use App\Support\Store\StoreBranches;
+use App\Support\Store\StoreTerms;
 use App\Support\Store\PaidReceipt;
+use App\Support\Store\ShelfOrder;
 use App\Support\Store\RibbonPicks;
 use App\Support\Store\RibbonUpsells;
 use App\Support\Store\StoreContent;
+use App\Support\Store\StoreCollections;
+use App\Support\Store\StoreCustomPages;
+use App\Support\Store\StoreFooter;
+use App\Support\Store\StoreImageUpload;
+use App\Support\Store\StoreMedia;
+use App\Support\Store\StoreNav;
 use App\Support\Store\StoreHeader;
+use App\Support\Store\StoreVisualBar;
 use App\Support\Store\ThemePublisher;
 use App\Support\Store\StoreSeo;
 use App\Support\Storefront;
@@ -182,6 +194,28 @@ class MarketingController extends Controller
         ]);
     }
 
+    /**
+     * اسمُ حساب إنستغرام — من الاسم كما كُتب، أو من رابط الحساب كاملًا.
+     *
+     * يلصق صاحبُ المتجر الرابطَ من هاتفه أكثرَ ممّا يكتب الاسم، فيُؤخذ منه
+     * الاسمُ وحده: حروفٌ إنجليزيّةٌ وأرقامٌ ونقطةٌ وشرطةٌ سفليّة كما يقبلها
+     * إنستغرام نفسُه. وما سواها يُردّ برسالة — لا يُحفظ رابطٌ إلى غير حسابه.
+     */
+    private function instagramHandle(string $raw): string
+    {
+        $handle = trim($raw);
+        $handle = (string) preg_replace('#^(?:https?://)?(?:www\.)?instagram\.com/#i', '', $handle);
+        $handle = ltrim(explode('/', explode('?', $handle)[0])[0], '@');
+
+        if (preg_match('/^[A-Za-z0-9._]{1,30}$/', $handle) !== 1) {
+            throw ValidationException::withMessages([
+                'store_instagram' => __('اكتب اسم حساب إنستغرام وحده — مثل ribbon.om — أو الصق رابط حسابك.'),
+            ]);
+        }
+
+        return $handle;
+    }
+
     public function saveStore(Request $request)
     {
         // ثلاثُ حالاتٍ لا أكثر — والفراغُ رابعٌ يعني «ما كان»
@@ -210,9 +244,42 @@ class MarketingController extends Controller
              * يتبدّل شيء: `validated()` تُسقط ما ليس في هذه القائمة بهدوء.
              */
             'store_allow_orders' => ['sometimes', 'boolean'],
+            /*
+             * وجدولُ الاستقبال ورسالةُ الإغلاق بلغتيها — والجدولُ نصُّ JSON
+             * يُفحص بعد هذه القائمة (`OrderWindow::validated`).
+             */
+            OrderWindow::ON => ['sometimes', 'boolean'],
+            OrderWindow::KEY => ['nullable', 'string', 'max:20000'],
+            OrderWindow::MESSAGE_ON => ['sometimes', 'boolean'],
+            OrderWindow::MESSAGE => ['nullable', 'string', 'max:'.OrderWindow::MESSAGE_MAX],
+            OrderWindow::MESSAGE_EN => ['nullable', 'string', 'max:'.OrderWindow::MESSAGE_MAX],
+            // والشروطُ بلغتيها — تُكتب نسخةً لا إعدادًا (`StoreTerms::revise`)
+            StoreTerms::ON => ['sometimes', 'boolean'],
+            StoreTerms::TEXT => ['nullable', 'string', 'max:'.StoreTerms::MAX],
+            StoreTerms::TEXT_EN => ['nullable', 'string', 'max:'.StoreTerms::MAX],
+            // وجدولُ أيّام التسليم وفتراتِه — يُفحص بعد القائمة (`DeliverySchedule::validated`)
+            DeliverySchedule::ON => ['sometimes', 'boolean'],
+            DeliverySchedule::KEY => ['nullable', 'string', 'max:20000'],
+            // وما يقرؤه الزبونُ حين لا موعدَ توصيل — يكتبه صاحبُ المتجر بلغتيه
+            DeliverySchedule::UNAVAILABLE => ['nullable', 'string', 'max:'.DeliverySchedule::UNAVAILABLE_MAX],
+            DeliverySchedule::UNAVAILABLE_EN => ['nullable', 'string', 'max:'.DeliverySchedule::UNAVAILABLE_MAX],
             'store_whatsapp' => ['nullable', 'string', 'max:30'],
+            /*
+             * وحسابُ إنستغرام — كان حقلُه في المحرّر بلا قاعدةٍ هنا، فيُسقطه
+             * `validate` ولا يُحفظ أبدًا. ويُقبل الاسمُ أو رابطُ الحساب كاملًا،
+             * ويُحفظ الاسمُ وحده (`instagramHandle` أدناه).
+             */
+            'store_instagram' => ['nullable', 'string', 'max:100'],
             'store_pay_cod' => ['sometimes', 'boolean'],
             'store_pay_transfer' => ['sometimes', 'boolean'],
+            /*
+             * وفرعُ طلبات الموقع — من فروع هذا المتجر الحيّة وحدها، وفارغًا يعني
+             * أوّلَها كما كان. واختيارُ الزبون فرعَ الاستلام مقبضٌ مطفأ. انظر
+             * `Store\StoreBranches`.
+             */
+            StoreBranches::DEFAULT => ['nullable', 'integer', Rule::exists('branches', 'id')
+                ->where('business_id', $business->id)->whereNull('deleted_at')],
+            StoreBranches::CHOICE => ['sometimes', 'boolean'],
             // إيصالُ الدفع الإلكترونيّ للزبون — انظر `Store\PaidReceipt` وحارسَه تحت
             'store_paid_receipt' => ['sometimes', 'boolean'],
             /*
@@ -298,6 +365,8 @@ class MarketingController extends Controller
             // و«وصل حديثًا» اليدويّ — قواعدُه وإذنُه في `NewArrivals::validated` أدناه
             'store_new_arrivals_mode' => ['nullable', 'string', 'max:10'],
             'store_new_arrivals' => ['nullable', 'string', 'max:200'],
+            // وترتيبُ المنتجات في الرفّ نصُّ JSON — إذنُه وقواعدُه في `ShelfOrder::validated` أدناه
+            'store_shelf_order' => ['nullable', 'string', 'max:'.ShelfOrder::RAW_MAX],
             'store_sections' => ['nullable', 'string', 'max:200'],
             'store_block_on' => ['sometimes', 'boolean'],
             'store_block_title' => ['nullable', 'string', 'max:120'],
@@ -338,6 +407,26 @@ class MarketingController extends Controller
             'store_announcement_en' => ['nullable', 'string', 'max:'.StoreHeader::ANNOUNCEMENT_MAX],
             'store_announcement_align' => ['nullable', Rule::in(StoreHeader::ALIGNS)],
             'store_shop_nav_categories' => ['nullable', 'string', 'max:200'],
+            // ومجموعاتُ المتجر نصُّ JSON — يُقرأ بصرامةٍ أدناه (`StoreCollections::validated`)
+            'store_collections' => ['nullable', 'string', 'max:'.StoreCollections::RAW_MAX],
+            // وشريطُها المصوّر نصُّ JSON — يُقرأ بصرامةٍ أدناه (`StoreVisualBar::validated`)
+            'store_visual_bar' => ['nullable', 'string', 'max:'.StoreVisualBar::RAW_MAX],
+            // وترتيبُ أزرار صفّ المتجر كلِّها — رموزٌ تُقرأ بصرامةٍ أدناه (`StoreHeader::validatedRow`)
+            'store_shop_row' => ['nullable', 'string', 'max:2000'],
+            // والقائمةُ الرئيسيّة بترتيب صاحبها وروابطه — `StoreNav::validatedMenu` أدناه
+            'store_menu' => ['nullable', 'string', 'max:'.StoreNav::MENU_RAW_MAX],
+            // والصفحاتُ المخصّصة — `StoreCustomPages::validated` أدناه
+            'store_custom_pages' => ['nullable', 'string', 'max:'.StoreCustomPages::RAW_MAX],
+            // وأعمدةُ التذييل وسطرُه — `StoreFooter::validated` أدناه
+            'store_footer' => ['nullable', 'string', 'max:'.StoreFooter::RAW_MAX],
+            /*
+             * وطريقةُ عرض الصور — «كاملة» أو «ملء الإطار»، قيمتان مغلقتان تصيران
+             * قاعدةَ CSS، فلا نصَّ حرٌّ يبلغ `style`. والفراغُ «ملء الإطار» كما كان.
+             */
+            'store_catalog_fit' => ['nullable', Rule::in(StoreMedia::FITS)],
+            'store_hero_image_fit' => ['nullable', Rule::in(StoreMedia::FITS)],
+            'store_banner_image_fit' => ['nullable', Rule::in(StoreMedia::FITS)],
+            'store_block_image_fit' => ['nullable', Rule::in(StoreMedia::FITS)],
 
             /*
              * وصفحاتُ المتجر — ما أذِن به من «من نحن» و«تواصل معنا».
@@ -376,6 +465,17 @@ class MarketingController extends Controller
          */
         if ($request->exists('store_new_arrivals_mode') || $request->exists('store_new_arrivals')) {
             $data = array_merge($data, NewArrivals::validated($this->bid(), $request, StoreContent::draft($this->bid())));
+        }
+
+        /*
+         * ═══ وترتيبُ المنتجات في الرفّ — لمن في قائمته وحده ═══
+         *
+         * من ليس في `storefront.ribbon_shelf_order_businesses` يُردّ بـ403
+         * قبل أن يُكتب شيء. ومن فيها تُقرأ قوائمُه بصرامة: أصنافُ متجره وفئاتُه
+         * وحدها، وقائمةُ الفئة لأصنافها. انظر `Store\ShelfOrder`.
+         */
+        if ($request->exists(ShelfOrder::KEY)) {
+            $data[ShelfOrder::KEY] = ShelfOrder::validated($this->bid(), $request->input(ShelfOrder::KEY));
         }
 
         /*
@@ -422,6 +522,90 @@ class MarketingController extends Controller
         }
 
         /*
+         * ═══ ومجموعاتُ المتجر — لمن يلبس واجهةً خاصّة، وأصنافُه وصورُه وحده ═══
+         *
+         * لا تقرؤها صفحةُ المتجر البسيطة، فلا تُحفظ لمن لا واجهةَ له: الشاشةُ
+         * التي لا تعرضها لا تحرس البابَ. وكلُّ صنفٍ من متجره المعروض، وكلُّ
+         * صورةٍ من مجلّده، والرابطُ المختصرُ فريدٌ في قائمته — انظر
+         * `Store\StoreCollections::validated`. و`exists` لا `filled`: تفريغُها
+         * سؤالٌ يُجاب لا مفتاحٌ يُسقَط بصمت.
+         */
+        if ($request->exists(StoreCollections::KEY)) {
+            abort_if($business->storefrontTheme() === null, 403);
+            $data[StoreCollections::KEY] = StoreCollections::validated($this->bid(), $request->input(StoreCollections::KEY));
+        }
+
+        /*
+         * ═══ والشريطُ المصوّر — وجهاتُه من متجره وحده ═══
+         *
+         * كلُّ بطاقةٍ تفتح مجموعةً أو فئةً أو صنفًا أو صفحةً منه، ولا رابطَ حرٌّ
+         * يُكتب. والمجموعاتُ تُقاس على ما يُحفظ معها في الحفظة نفسِها، وإلّا على
+         * المسوّدة — فبطاقةٌ لمجموعةٍ أُنشئت للتوّ تُقبل. انظر `Store\StoreVisualBar`.
+         */
+        /*
+         * ═══ والصفحاتُ المخصّصة — صورُها من مجلّده، وزرُّها إلى وجهةٍ في متجره ═══
+         *
+         * والمجموعاتُ والصفحاتُ التي يُقاس عليها ما يُحفظ معها في الحفظة نفسِها،
+         * وإلّا المسوّدة — فرابطٌ إلى صفحةٍ أُنشئت للتوّ يُقبل. انظر `Store\StoreCustomPages`.
+         */
+        $collectionsNow = fn () => StoreCollections::fromJson((string) (array_key_exists(StoreCollections::KEY, $data)
+            ? $data[StoreCollections::KEY]
+            : (StoreContent::draft($this->bid())[StoreCollections::KEY] ?? '')));
+
+        if ($request->exists(StoreCustomPages::KEY)) {
+            abort_if($business->storefrontTheme() === null, 403);
+            $data[StoreCustomPages::KEY] = StoreCustomPages::validated($this->bid(), $request->input(StoreCustomPages::KEY), $collectionsNow());
+        }
+
+        $pagesNow = fn () => StoreCustomPages::fromJson((string) (array_key_exists(StoreCustomPages::KEY, $data)
+            ? $data[StoreCustomPages::KEY]
+            : (StoreContent::draft($this->bid())[StoreCustomPages::KEY] ?? '')));
+
+        if ($request->exists(StoreVisualBar::KEY)) {
+            abort_if($business->storefrontTheme() === null, 403);
+            $data[StoreVisualBar::KEY] = StoreVisualBar::validated($this->bid(), $request->input(StoreVisualBar::KEY), $collectionsNow(), $pagesNow());
+        }
+
+        /*
+         * ═══ والقائمةُ الرئيسيّة — الصفحاتُ الأربعُ فيها، وكلُّ رابطٍ إلى متجره ═══
+         *
+         * تُرتَّب الصفحاتُ ولا تُحذف، والروابطُ عشرةٌ إلى صفحةٍ أو مجموعةٍ أو
+         * فئةٍ أو صنفٍ منه. انظر `Store\StoreNav::validatedMenu`.
+         */
+        if ($request->exists(StoreNav::MENU)) {
+            abort_if($business->storefrontTheme() === null, 403);
+            $data[StoreNav::MENU] = StoreNav::validatedMenu($this->bid(), $request->input(StoreNav::MENU), $collectionsNow(), $pagesNow());
+        }
+
+        // وترتيبُ صفّ المتجر — أزرارُه المعروفةُ وحدها، و«كل المنتجات» فيه دائمًا
+        if ($request->exists(StoreHeader::ROW)) {
+            abort_if($business->storefrontTheme() === null, 403);
+            $data[StoreHeader::ROW] = StoreHeader::validatedRow($this->bid(), $request->input(StoreHeader::ROW), $collectionsNow());
+        }
+
+        /*
+         * ═══ والتذييلُ — أعمدتُه وعناوينُها وما يظهر فيها ═══
+         *
+         * ومجموعاتُ عمود «تسوّق» من قائمته وحدها: ما يُحفظ معها، وإلّا المسوّدة.
+         * انظر `Store\StoreFooter::validated`.
+         */
+        if ($request->exists(StoreFooter::KEY)) {
+            abort_if($business->storefrontTheme() === null, 403);
+            $data[StoreFooter::KEY] = StoreFooter::validated($request->input(StoreFooter::KEY), $collectionsNow());
+        }
+
+        if (filled($data['store_instagram'] ?? null)) {
+            $data['store_instagram'] = $this->instagramHandle((string) $data['store_instagram']);
+        }
+
+        // وطرقُ عرض الصور تقرؤها الواجهةُ الخاصّة وحدها
+        foreach (['store_catalog_fit', 'store_hero_image_fit', 'store_banner_image_fit', 'store_block_image_fit'] as $fitKey) {
+            if ($request->exists($fitKey)) {
+                abort_if($business->storefrontTheme() === null, 403);
+            }
+        }
+
+        /*
          * ═══ ومتجرٌ لا يُسلّم شيئًا لا يُحفظ ═══
          *
          * إطفاءُ التوصيل والاستلام معًا يترك زبونًا يملأ النموذجَ ثمّ يُردّ
@@ -460,6 +644,8 @@ class MarketingController extends Controller
                 ]);
             }
         }
+
+        $this->orderDesk($request, $data);
 
         /*
          * ═══ ولا يُرفع مفتاحُ كرت الهدية بلا ثمن ═══
@@ -514,7 +700,17 @@ class MarketingController extends Controller
             ]);
         }
 
-        if ($slug !== null && Business::where('site_slug', $slug)->whereKeyNot($business->id)->exists()) {
+        /*
+         * ولا يتّخذ متجرٌ اسمَ نطاقٍ ثُبّت لغيره (`Domains::reservedFor`) — ولو
+         * تركه صاحبُه: `ribbon.abaadapp.om` لـRIBBON أبدًا، وروابطُه القديمة له.
+         */
+        // ويُسأل عند تغيير العنوان وحده: من يحفظ إعداداته بعنوانه الذي يحمله لا يُردّ
+        $reserved = $slug === null || $slug === $business->site_slug ? null : Domains::reservedFor($slug);
+
+        if ($slug !== null && (
+            Business::where('site_slug', $slug)->whereKeyNot($business->id)->exists()
+            || ($reserved !== null && $reserved !== (int) $business->id)
+        )) {
             throw ValidationException::withMessages([
                 'site_slug' => __('هذا العنوان محجوز لمتجرٍ آخر — اختر غيره.'),
             ]);
@@ -543,6 +739,29 @@ class MarketingController extends Controller
             ]);
         }
 
+        /*
+         * ═══ وضبطُ الموقع فعلٌ باسمه — حين يتغيّر، لا حين يُرسَل ═══
+         *
+         * عنوانُ المتجر ونشرُه ولونُ صفحته ضبطٌ لا تشغيل (`Permissions::WEBSITE_CONFIGURE`):
+         * من مُنح «التسويق» ليكتب ساعاتِ التوصيل ونصَّ الشكر لا يغيّر عنوانَ
+         * متجره ولا يُطفئه. والشاشاتُ ترسل الحقولَ كلَّها في كلّ حفظ، فيُسأل
+         * عمّا **تغيّر** منها لا عمّا وصل — فلا يُردّ موظّفٌ حفظ نصوصَه.
+         */
+        $site = MarketingSettings::group($this->bid(), 'website');
+        $configures = $slug !== $business->site_slug
+            || $published !== (($site['store_on'] ?? '') === '1')
+            || ($request->exists('store_theme') && (string) $request->input('store_theme') !== (string) ($site['store_theme'] ?? ''))
+            /*
+             * و«الظهور في البحث» ضبطٌ كذلك: شاشتُه تحت `WEBSITE_CONFIGURE`
+             * وبابُها `admin.website.seo.save`. ومن أرسله إلى هنا بيده لا يتخطّى
+             * حارسَها — إخفاءُ متجرٍ من غوغل ليس كتابةَ ساعات توصيل.
+             */
+            || collect(StoreSeo::KEYS)->contains(fn (string $key) => array_key_exists($key, $data)
+                && ($key === 'store_seo_index' ? ($request->boolean($key) ? '1' : '0') : (string) ($data[$key] ?? ''))
+                    !== (string) ($site[$key] ?? ''));
+
+        abort_if($configures && ! $request->user()?->may(Permissions::WEBSITE_CONFIGURE), 403);
+
         $business->forceFill(['site_slug' => $slug])->save();
 
         /*
@@ -554,11 +773,39 @@ class MarketingController extends Controller
          */
         Domains::sync($business->refresh());
 
-        foreach (['store_on', 'store_show_prices', 'store_allow_orders', 'store_pay_cod', 'store_pay_transfer', 'store_paid_receipt', 'store_gift_card', 'store_block_on', 'store_seo_index'] as $flag) {
+        foreach (['store_on', 'store_show_prices', 'store_allow_orders', 'store_pay_cod', 'store_pay_transfer', 'store_paid_receipt', 'store_gift_card', 'store_block_on', 'store_seo_index',
+            OrderWindow::ON, OrderWindow::MESSAGE_ON, StoreTerms::ON, DeliverySchedule::ON, StoreBranches::CHOICE] as $flag) {
             if (array_key_exists($flag, $data)) {
                 $data[$flag] = $request->boolean($flag) ? '1' : '0';
             }
         }
+
+        /*
+         * والشروطُ نسخةٌ تُكتب لا إعدادٌ يُستبدل — وقبل المفتاح: من رفعه مع نصٍّ
+         * جديد يُشترط على زبونه النصُّ الجديد لا القديم. ونصٌّ لم يتغيّر لا
+         * يكتب نسخة (`StoreTerms::revise`).
+         */
+        if ($request->exists(StoreTerms::TEXT) || $request->exists(StoreTerms::TEXT_EN)) {
+            $current = StoreTerms::current($this->bid());
+            StoreTerms::revise(
+                $this->bid(),
+                $request->exists(StoreTerms::TEXT) ? (string) $request->input(StoreTerms::TEXT) : $current?->body_ar,
+                $request->exists(StoreTerms::TEXT_EN) ? (string) $request->input(StoreTerms::TEXT_EN) : $current?->body_en,
+                auth()->id(),
+            );
+        }
+        unset($data[StoreTerms::TEXT], $data[StoreTerms::TEXT_EN]);
+
+        /*
+         * ═══ والبحثُ يسري بالحفظ ومن بابه الواحد ═══
+         *
+         * خرج من عقد المسوّدة (`StoreContent::RETIRED`)، ويُكتب بـ`StoreSeo::save`
+         * — حيًّا مع وقت حفظه، ويُسقط ما بقي منه في مسوّدةٍ قديمة. فتبويبٌ
+         * قديمٌ ما زال يرسله إلى هنا يحفظه كما تحفظه شاشتُه.
+         */
+        $seo = array_intersect_key($data, array_flip(StoreSeo::KEYS));
+        $data = array_diff_key($data, $seo);
+        StoreSeo::save($this->bid(), $seo);
 
         /*
          * ═══ ما يُنشر يذهب إلى المسوّدة، وما يسري فورًا يُكتب حيًّا ═══
@@ -586,6 +833,95 @@ class MarketingController extends Controller
         Activity::log('updated', 'حدّث متجره الإلكتروني');
 
         return back()->with('toast', ['msg' => __('حُفظ متجرك الإلكتروني'), 'type' => 'success']);
+    }
+
+    /**
+     * استقبالُ الطلبات والشروطُ ومواعيدُ التسليم — تُفحص قبل أن يُكتب شيء.
+     *
+     * ═══ والسؤالُ عمّا سيكون لا عمّا وصل ═══
+     *
+     * الشاشةُ ترسل أقسامَها كلَّها، لكنّ بابًا آخر قد يرسل مفتاحًا وحدَه. فما لم
+     * يصل يُقرأ ممّا هو محفوظ: من رفع الجدولةَ وحدَها يُسأل عن فتراتٍ محفوظة،
+     * ومن رفع الشروطَ وحدَها يُسأل عن نصٍّ مكتوب. فلا يُفتح شيءٌ ناقص من أيّ باب.
+     *
+     * @param  array<string, mixed>  $data  المنقّى — يُكتب فيه الجدولان بصيغتهما الواحدة
+     */
+    private function orderDesk(Request $request, array &$data): void
+    {
+        $bid = $this->bid();
+        $saved = MarketingSettings::group($bid, 'website');
+        $on = fn (string $key) => $request->exists($key) ? $request->boolean($key) : ($saved[$key] ?? '0') === '1';
+
+        /* ═══ جدولُ الاستقبال ═══ */
+        if ($request->exists(OrderWindow::KEY)) {
+            $data[OrderWindow::KEY] = OrderWindow::validated($request->input(OrderWindow::KEY));
+        }
+
+        // جدولٌ مفتوحٌ بلا فترةٍ متجرٌ مغلقٌ أبدًا — يُقال لصاحبه قبل أن يكتشفه زبون
+        if ($on(OrderWindow::ON) && ! OrderWindow::hasWindows((string) ($data[OrderWindow::KEY] ?? $saved[OrderWindow::KEY] ?? ''))) {
+            throw ValidationException::withMessages([
+                OrderWindow::KEY => __('أضف فترة استقبالٍ واحدةً على الأقل، أو أطفئ الجدولة.'),
+            ]);
+        }
+
+        /* ═══ رسالةُ الإغلاق بلغتيها ═══ */
+        foreach ([OrderWindow::MESSAGE, OrderWindow::MESSAGE_EN] as $key) {
+            if ($request->exists($key)) {
+                $data[$key] = StoreTerms::clean($request->input($key));
+                OrderWindow::assertMessage($key, $data[$key]);
+            }
+        }
+
+        if ($on(OrderWindow::MESSAGE_ON)) {
+            $text = fn (string $key) => trim((string) ($data[$key] ?? $saved[$key] ?? ''));
+
+            // ولغةٌ بلا رسالة تقع على الأخرى أو على نصّ النظام — فتُطلب الاثنتان
+            $missing = array_filter([
+                OrderWindow::MESSAGE => $text(OrderWindow::MESSAGE) === '' ? __('اكتب رسالة الإغلاق بالعربية.') : null,
+                OrderWindow::MESSAGE_EN => $text(OrderWindow::MESSAGE_EN) === '' ? __('اكتب رسالة الإغلاق بالإنجليزية.') : null,
+            ]);
+
+            if ($missing !== []) {
+                throw ValidationException::withMessages($missing);
+            }
+        }
+
+        /* ═══ الشروطُ والأحكام ═══ */
+        if ($on(StoreTerms::ON)) {
+            $current = StoreTerms::current($bid);
+            $text = fn (string $key, ?string $saved) => StoreTerms::clean($request->exists($key) ? (string) $request->input($key) : $saved);
+
+            // لا تُشترط موافقةٌ على شروطٍ لا يقرؤها زبونُ إحدى اللغتين
+            $missing = array_filter([
+                StoreTerms::TEXT => $text(StoreTerms::TEXT, $current?->body_ar) === '' ? __('اكتب الشروط والأحكام بالعربية قبل اشتراط الموافقة عليها.') : null,
+                StoreTerms::TEXT_EN => $text(StoreTerms::TEXT_EN, $current?->body_en) === '' ? __('اكتب الشروط والأحكام بالإنجليزية قبل اشتراط الموافقة عليها.') : null,
+            ]);
+
+            if ($missing !== []) {
+                throw ValidationException::withMessages($missing);
+            }
+        }
+
+        /* ═══ جدولُ أيّام التسليم وفتراتِه ═══ */
+        if ($request->exists(DeliverySchedule::KEY)) {
+            $data[DeliverySchedule::KEY] = DeliverySchedule::validated($request->input(DeliverySchedule::KEY));
+        }
+
+        // ورسالةُ «لا مواعيد للتوصيل» بأسطرها كما كُتبت — وكلُّ لغةٍ وحدها، وفارغُها نصُّ النظام
+        foreach ([DeliverySchedule::UNAVAILABLE, DeliverySchedule::UNAVAILABLE_EN] as $key) {
+            if ($request->exists($key)) {
+                $data[$key] = StoreTerms::clean($request->input($key));
+            }
+        }
+
+        if ($on(DeliverySchedule::ON)) {
+            DeliverySchedule::assertUsable(
+                (string) ($data[DeliverySchedule::KEY] ?? $saved[DeliverySchedule::KEY] ?? ''),
+                isset($data['store_fulfil'])
+                    ? array_values(array_intersect(FlowerOrder::FULFILLMENT, explode(',', (string) $data['store_fulfil'])))
+                    : CheckoutFields::fulfilments($bid),
+            );
+        }
     }
 
     /* -------------------- الظهور في البحث وGoogle Analytics -------------------- */
@@ -620,17 +956,41 @@ class MarketingController extends Controller
      */
     public function uploadStoreImage(Request $request)
     {
+        $max = (int) floor(StoreImageUpload::maxBytes() / 1024);
+        $mb = rtrim(rtrim(number_format($max / 1024, 1, '.', ''), '0'), '.');
+
+        /*
+         * والنوعُ لا يُسأل هنا: قاعدةُ `image` تقرأ الامتداد ونوعَ MIME وتردّ HEIC
+         * قبل أن يُقال لصاحبه كيف يُرسلها. فالملفُّ يُقبل ملفًّا، ويُقرأ نوعُه من
+         * محتواه في `StoreImageUpload::store` — وهو أشدُّ من القاعدة لا أرخى.
+         */
         $request->validate([
-            'image' => ['required', 'image', 'max:4096'],
+            'image' => ['required', 'file', 'max:'.$max],
         ], [
-            'image.image' => __('الملفّ صورة — PNG أو JPG أو WEBP'),
-            'image.max' => __('أقصى حجمٍ للصورة ٤ ميغابايت'),
+            'image.required' => __('اختر صورة لترفعها.'),
+            'image.uploaded' => __('تعذّر رفع الصورة — أقصى حجمٍ :mb ميغابايت.', ['mb' => $mb]),
+            'image.file' => __('تعذّر رفع الصورة — أقصى حجمٍ :mb ميغابايت.', ['mb' => $mb]),
+            'image.max' => __('أقصى حجمٍ للصورة :mb ميغابايت.', ['mb' => $mb]),
         ]);
 
         // في مجلّد النشاط لا في مجلّدٍ عامّ — فنسخُ متجرٍ أو حذفُه يعرف ما يخصّه
-        $path = $request->file('image')->store('website/'.$this->bid(), 'public');
+        // ‏و`original` بصمةُ أصلها قبل أن يصغّره المتصفّح — تلميحٌ تُطابَق به صورُ هذا المتجر وحده
+        $saved = StoreImageUpload::store($this->bid(), $request->file('image'), $request->input('original'));
 
-        return back()->with('uploaded', \Illuminate\Support\Facades\Storage::url($path));
+        // والمحرّرُ يرفع بطلبٍ وحده (`fetch`) لا بزيارة — فلا يقطع حفظًا جاريًا ولا يقطعه حفظ
+        if ($request->expectsJson()) {
+            return response()->json([
+                'url' => $saved['url'],
+                'meta' => ['w' => $saved['w'], 'h' => $saved['h']],
+                // ‏وصورةٌ في موقعه من قبل: رابطُها هي، ولم يُحفظ ملفٌّ ثانٍ — تقولها الشاشة
+                'found' => $saved['found'] ?? null,
+            ]);
+        }
+
+        return back()
+            ->with('uploaded', $saved['url'])
+            // وأبعادُها — يقرؤها المحرّرُ فيُري الصورةَ بنسبتها قبل أن تُحفظ
+            ->with('uploaded_meta', ['w' => $saved['w'], 'h' => $saved['h']]);
     }
 
     public function saveSeo(Request $request)
@@ -724,6 +1084,28 @@ class MarketingController extends Controller
 
     public function saveLoyalty(Request $request)
     {
+        /*
+         * وقيمةُ النقاط يحدّدها التاجر — وما لم يُرسَل منها يبقى كما حُفظ.
+         *
+         * تبويبٌ قديمٌ مفتوح لا يعرف الحقولَ الجديدة: لو صارت مطلوبةً لرُدّ
+         * حفظُه برسالةٍ عن حقولٍ لا يراها. فتُقرأ القيمةُ المحفوظة لما غاب،
+         * وبها يُقاس سقفُ الاكتساب.
+         */
+        $current = Loyalty::rules($this->bid());
+        $points = (int) ($request->input('loyalty_redeem_points') ?: $current['points']);
+        $value = (float) ($request->input('loyalty_redeem_value') ?: $current['value']);
+        $byPercent = ($request->input('loyalty_redeem_mode') ?? $current['mode']) === Loyalty::PERCENT;
+
+        /*
+         * وفي طريقة النسبة لا قيمةَ ثابتةً للنقطة يُقاس بها الاكتساب: قيمتُها
+         * تتبع الفاتورة التي تُصرف عليها. فيبقى السقفُ الذي كان قبل أن تصير
+         * القيمةُ إعدادًا (مئةُ نقطةٍ بوحدة: ٩٩٫٩)، ويحمي المتجرَ سقفُ الاستبدال
+         * (`loyalty_redeem_max_pct`) — لا قيمةٌ مخفيّةٌ في حقلٍ لا يراه.
+         */
+        $maxRate = $byPercent
+            ? Loyalty::maxEarnRate()
+            : Loyalty::maxEarnRate(max(1, $points), max(0.001, $value));
+
         $data = $request->validate([
             'loyalty_enabled' => ['nullable', 'boolean'],
             /*
@@ -732,26 +1114,51 @@ class MarketingController extends Controller
              * كان السقف ألفًا، والاستبدال مئةُ نقطةٍ للريال: فمنحُ ألف نقطةٍ
              * لكلّ ريالٍ يعيد إلى الزبون عشرة ريالاتٍ عن كلّ ريالٍ يدفعه.
              * وهذا ليس سخاءً يُترك لصاحبه — هو حلقةٌ لا تُغلق: يشتري بنقاطٍ
-             * يكسب منها نقاطًا أكثر.
+             * يكسب منها نقاطًا. والسقفُ يتبع قيمةَ النقاط التي اختارها.
              */
-            'loyalty_earn_rate' => ['required', 'numeric', 'min:0', 'max:'.Loyalty::maxEarnRate()],
+            'loyalty_earn_rate' => ['required', 'numeric', 'min:0', 'max:'.$maxRate],
+            // الاستبدالُ مقبضٌ مستقلّ: يُطفأ وتبقى النقاطُ تُكتسب وتتراكم
+            'loyalty_redeem_enabled' => ['sometimes', 'boolean'],
+            /*
+             * وطريقةُ الاستبدال: مبلغٌ ثابتٌ لكلّ عددٍ من النقاط، أو نسبةٌ من الفاتورة
+             * المؤهّلة. وتبويبٌ أقدم لا يرسلها فتبقى كما حُفظت — ومن لم يحفظ شيئًا
+             * يبقى على المبلغ الثابت (`Loyalty::DEFAULTS`).
+             */
+            'loyalty_redeem_mode' => ['sometimes', 'required', 'in:'.Loyalty::FIXED.','.Loyalty::PERCENT],
+            // كم نقطةً تساوي كم من عملة المتجر — عددٌ صحيحٌ وقيمةٌ موجبة
+            'loyalty_redeem_points' => ['sometimes', 'required', 'integer', 'min:1', 'max:1000000'],
+            'loyalty_redeem_value' => ['sometimes', 'required', 'numeric', 'gt:0', 'max:100000'],
+            // نسبةٌ من الفاتورة لكلّ `loyalty_redeem_points` نقطة — لا تتجاوز الفاتورةَ كلَّها
+            'loyalty_redeem_percent' => ['sometimes', 'required', 'numeric', 'gt:0', 'max:100'],
+            // ما دونه من فاتورةٍ لا يُستبدل عليه — صفرٌ يعني كلَّ فاتورة
+            'loyalty_redeem_min_invoice' => ['sometimes', 'required', 'numeric', 'min:0', 'max:10000000'],
             /*
              * سقف الاستبدال نسبةٌ من الفاتورة لا أكثر من مئة.
              *
              * تجاوزُها يجعل النقاط تُغطّي الفاتورة كلّها وزيادة، فيخرج البيع
              * بمبلغٍ سالب.
              */
-            'loyalty_redeem_max_pct' => ['required', 'integer', 'min:0', 'max:100'],
+            'loyalty_redeem_max_pct' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            /*
+             * والسقفان اختياريّان: صاحبُ النشاط يحدّد سياستَه، ولا تفرض المنصّةُ
+             * سقفًا. فراغُ الحقل يُحفظ «بلا حدّ» (`Loyalty::rules`)، وحقلٌ لا يُرسله
+             * تبويبٌ أقدم يبقى كما حُفظ. ومبلغٌ صفريٌّ لا يُكتب: من لا يريد
+             * الاستبدالَ يطفئه بمقبضه، لا بسقفٍ يُخفي التنبيهَ بلا سبب.
+             */
+            'loyalty_redeem_max_amount' => ['nullable', 'numeric', 'gt:0', 'max:10000000'],
             'loyalty_redeem_min' => ['required', 'integer', 'min:0'],
         ], [
-            'loyalty_earn_rate.max' => __(
-                'كلّ :unit نقطة تساوي وحدةَ عملةٍ عند الاستبدال، فمنحُ :rate نقطةً لكل وحدةٍ يعيد للزبون :pct٪ من فاتورته.',
-                [
-                    'unit' => Loyalty::POINTS_PER_UNIT,
-                    'rate' => (string) $request->input('loyalty_earn_rate'),
-                    'pct' => Loyalty::cashbackPercent((float) $request->input('loyalty_earn_rate')),
-                ],
-            ),
+            'loyalty_earn_rate.max' => $byPercent
+                ? __('أقصى ما يُمنح :max نقطة لكل وحدة شراء.', ['max' => $maxRate])
+                : __(
+                    'كلّ :unit نقطة تساوي :value عند الاستبدال، فمنحُ :rate نقطةً لكل وحدةٍ يعيد للزبون :pct٪ من فاتورته.',
+                    [
+                        'unit' => $points,
+                        'value' => rtrim(rtrim(number_format($value, 3, '.', ''), '0'), '.'),
+                        'rate' => (string) $request->input('loyalty_earn_rate'),
+                        'pct' => Loyalty::cashbackPercent((float) $request->input('loyalty_earn_rate'), max(1, $points), $value),
+                    ],
+                ),
         ]);
 
         MarketingSettings::save($this->bid(), 'loyalty', $data);

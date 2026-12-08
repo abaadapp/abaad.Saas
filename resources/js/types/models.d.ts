@@ -6,6 +6,8 @@ export interface ProductVariantOption {
     label: string;
     price: number;
     sku: string | null;
+    /** ‏باركودُ المقاس — يُمسح فيُضاف المقاسُ نفسُه (فريدٌ بين مقاسات المتجر) */
+    barcode?: string | null;
 }
 
 export interface Product {
@@ -13,17 +15,31 @@ export interface Product {
     name: string;
     name_en: string | null;
     label: string;
+    /** القسمُ كما حُفظ — به يُطابَق القسمُ في النموذج، فلا يُترجَم */
     cat: string;
+    /** والقسمُ للعرض بلغة الشاشة (`CategoryName::display`) — وغائبُه يُقرأ `cat` */
+    cat_label?: string;
     price: number;
     cost: number;
     qty: number;
     sku: string;
     barcode: string;
     image: string | null;
+    /** مصغّرةُ شبكة الصندوق — تغيب حيث لا تُرسل، فتُرسم `image` */
+    thumb?: string;
     stock_status: string;
     active: boolean;
-    /** يُعرض في المتجر على الإنترنت — غير `active` التي تعني «يُباع» */
+    /** يُعرض في المتجر على الإنترنت — و`active` فوقه: الموقوفُ لا يُباع في أيّ قناة */
     published?: boolean;
+    /** «نفدت الكمية» في الموقع — يُعرض بشارته ولا يُطلب (`WebsiteSoldOut`) */
+    website_sold_out?: boolean;
+    /** يُباع في نقطة البيع — نظيرُ `published` للصندوق، وغائبُه يُقرأ «نعم» */
+    pos_enabled?: boolean;
+    /** أين يُعرض الوصف — مستقلّان عن قناتَي البيع. انظر `ProductDescription` */
+    description_pos_enabled?: boolean;
+    description_web_enabled?: boolean;
+    /** نصُّ الكاشير بلغة شاشته — `null` حين لا يُعرض له */
+    pos_description?: string | null;
     alert: number;
     tax: number;
     discount: number;
@@ -46,9 +62,19 @@ export interface Category {
     id: number;
     name: string;
     name_en: string | null;
+    /** الاسمُ للعرض بلغة الشاشة — والقيمةُ تبقى `name` */
+    label?: string;
     products: number;
     icon: string;
     color: string;
+}
+
+export interface LastPurchase {
+    kind: 'order' | 'invoice';
+    id: number;
+    number: string | null;
+    amount: number;
+    date: string;
 }
 
 export interface Customer {
@@ -59,15 +85,23 @@ export interface Customer {
     phone: string;
     email: string | null;
     tax_number: string | null;
+    /** عددُ المشتريات — طلباتُه المبيعة وفواتيرُه المستقلّة (`CustomerPurchases`) */
     orders: number;
+    /** إجماليُّ المشتريات بعد الخصم والإلغاء وإشعارات الدائن */
     total_spent: number;
+    /** يومُ آخر شراء — أو «—» */
     last_order: string;
-    /** رقم آخر فاتورةٍ مباعة — null لعميلٍ لم يشترِ بعد */
+    /** آخرُ شراءٍ برقمه وقيمته: طلبٌ أو فاتورةٌ مستقلّة — null لمن لم يشترِ */
+    last_purchase?: LastPurchase | null;
+    /** رقم آخر **طلبٍ** مباع — يفتحه الصندوق في تفاصيل الطلب. null لعميلٍ لم يشترِ بعد */
     last_invoice?: string | null;
     last_invoice_total?: number | null;
     points: number;
     /** لغةُ رسائل واتساب — `null` لمن سُجّل قبل أن تُسأل */
     language?: string | null;
+    /** حالةُ الرقم في المراجعة (`CustomerPhone::status`) — `null` لرقمٍ صالح */
+    phone_status?: 'missing' | 'incomplete' | 'invalid' | 'country' | null;
+    contact_phone?: string | null;
     /** الميلاد: اليومُ والشهرُ معًا، والسنةُ إن عُرفت — لا تُخترع */
     birth_day?: number | null;
     birth_month?: number | null;
@@ -131,12 +165,20 @@ export interface Supplier {
 export interface InventoryItem {
     id: number;
     name: string;
+    /** اسمُه الإنجليزيّ — للبحث */
+    name_en?: string | null;
+    /** اسمُه بلغة الشاشة — للعرض */
+    label?: string;
     sku: string;
     qty: number;
     min: number;
     status: string;
     cost: number;
     value: number;
+    /** على رفٍّ (`tracks_stock`) — وما ليس عليه لا قيمةَ له وإن بقيت له كميّة */
+    tracked?: boolean;
+    /** أمانةُ بوتيك — على الرفّ، ولا قيمةَ لها في مال المحلّ */
+    consigned?: boolean;
     updated: string;
     branches: { name: string; quantity: number }[];
 }
@@ -301,6 +343,38 @@ export interface Order {
     channel?: string;
     /** اسمُ القناة كما يكتبه الخادم — لا تُترجمها الشاشةُ بقائمةٍ ثانية */
     channel_label?: string;
+    /** من أكّد الطلب أوّلَ مرّة — `SaleCells::confirmation`؛ `null` لبيعةٍ لا تأكيدَ فيها */
+    confirmation?: SaleConfirmation | null;
+    /** «منتجان — 5 قطع» — `SaleCells::products` */
+    products?: SaleProducts;
+    /** «التسليم / الاستلام» — `SaleCells::handover`؛ `null` لبيعة المنضدة */
+    handover?: SaleHandover | null;
+}
+
+export interface SaleConfirmation {
+    /** confirmed: سُجّل من أكّده · pending: بانتظار التأكيد · unknown: أُكّد قبل أن يُحفظ المؤكِّد · none: أُلغي بلا تأكيد */
+    state: 'confirmed' | 'pending' | 'unknown' | 'none';
+    by: string | null;
+    by_id: number | null;
+    at: string | null;
+    label: string;
+}
+
+export interface SaleProducts {
+    lines: number;
+    pieces: number;
+    addons: number;
+    label: string;
+    addons_label: string | null;
+}
+
+export interface SaleHandover {
+    kind: 'delivery' | 'pickup' | null;
+    type: string | null;
+    when: string | null;
+    label: string;
+    /** «مواعيد متعددة» — موعدُ كلّ طلبٍ في فاتورة التحصيل */
+    details?: string[];
 }
 
 export interface Expense {

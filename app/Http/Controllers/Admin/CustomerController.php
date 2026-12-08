@@ -4,9 +4,16 @@ namespace App\Http\Controllers\Admin;
 
 use App\Support\Lists\CustomersList;
 use App\Http\Controllers\Controller;
+use App\Models\Business;
 use App\Models\Customer;
+use App\Models\PointTransaction;
+use App\Support\Activity;
+use App\Support\Permissions;
+use App\Support\PlanFeatures;
 use App\Support\Demo;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Validation\Rule;
 
 class CustomerController extends Controller
@@ -43,6 +50,8 @@ class CustomerController extends Controller
             'pagination' => \App\Support\Pagination::meta($customers),
             'filters' => $request->only('q', 'missing') + \App\Support\Sort::params($request, self::SORTS),
             'unlanguaged' => $unlanguaged,
+            // عملاءُ تحتاج أرقامُهم مراجعة — قراءةٌ فقط (`CustomerPhone`)
+            'phoneReview' => \App\Support\CustomerPhone::reviewCount($this->bid()),
             'sorts' => \App\Support\Sort::keys(self::SORTS),
             'stats' => [
                 ['label' => __('إجمالي العملاء'), 'value' => (string) $stats['total'], 'icon' => 'users', 'color' => 'primary'],
@@ -52,16 +61,17 @@ class CustomerController extends Controller
             ],
             'branches' => Demo::branches(),
             'currentBranchId' => Demo::currentBranchId(),
-        ]);
+        ] + array_filter([
+            // «بوابة عملاء RIBBON» — لمتجر سعود ومن يشارك فيه، وسواهم لا مفتاحَ في صفحتهم
+            'portal' => \App\Support\RibbonPortal\Portal::panel(auth()->user()),
+        ]));
     }
 
     public function store(Request $request)
     {
         $data = $request->validate([
+            // اسمٌ واحد كما كُتب، بأيّ لغة — انظر Customers::asEntered
             'name' => ['required', 'string', 'max:255'],
-            // مكتوبًا بيدٍ يعلو على النقل الآليّ: النقل تخمينٌ يصيب ويخطئ،
-            // ومن كتب اسمه بنفسه أعلمُ بكتابته — انظر LocalName::apply
-            'name_en' => ['nullable', 'string', 'max:255'],
             'phone' => \App\Support\Customers::phoneRule($this->bid()),
             'email' => ['nullable', 'email', 'max:255'],
             // لغةُ رسائل واتساب: إجباريّةٌ — لا يُحفظ عميلٌ لا يُعرف بأيّ لغةٍ يُراسَل
@@ -78,7 +88,7 @@ class CustomerController extends Controller
             ? $branchId
             : null;
 
-        $data = \App\Support\Customers::localizeName($data);
+        $data = \App\Support\Customers::asEntered($data);
         Customer::create($data);
         \App\Support\Activity::log('created', 'أضاف عميلًا: ' . $data['name']);
 
@@ -99,7 +109,6 @@ class CustomerController extends Controller
 
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'name_en' => ['nullable', 'string', 'max:255'],
             // يتجاوز نفسه: وإلّا لرفض حفظَ عميلٍ لم يُغيَّر رقمه
             'phone' => \App\Support\Customers::phoneRule($this->bid(), $customer->id),
             'email' => ['nullable', 'email', 'max:255'],
@@ -114,8 +123,8 @@ class CustomerController extends Controller
             ? $branchId
             : null;
 
-        // الاسم الإنجليزي يُشتقّ من العربي — ولا يُترك على اسمٍ قديم بُدِّل
-        $data = \App\Support\Customers::localizeName($data);
+        // الاسمُ كما كُتب — و`name_en` المحفوظُ قبلُ لا يُمسّ
+        $data = \App\Support\Customers::asEntered($data);
         $customer->update($data);
 
         \App\Support\Activity::log('updated', 'عدّل بيانات العميل: '.$customer->name, ['subject_id' => $customer->id]);
@@ -195,6 +204,20 @@ class CustomerController extends Controller
         $before = $customer->alert_type;
         $type = ($data['alert_enabled'] ?? false) ? ($data['alert_type'] ?? null) : null;
 
+        /*
+         * ورفعُ حظر البيع تجاوزٌ دائمٌ له — فيُسأل عنه ما يُسأل عن تجاوزه مرّةً.
+         *
+         * التجاوزُ في البيع فعلٌ باسمه (`CustomerFlags::OVERRIDE`) لصاحب المتجر
+         * افتراضًا. وكان هذا البابُ يرفع الحظرَ كلَّه بقسم «العملاء» وحده: من
+         * رُدّ عن تجاوزه مرّةً عند الصندوق يمحوه من صفحة العميل ثمّ يبيع.
+         * ووضعُ الحظر يبقى لمن يفتح القسم — تنبيهٌ لا مال.
+         */
+        abort_if(
+            $before === \App\Support\CustomerFlags::BLOCK && $type !== \App\Support\CustomerFlags::BLOCK
+                && ! auth()->user()?->may(\App\Support\CustomerFlags::OVERRIDE),
+            403,
+        );
+
         $customer->update([
             'birth_day' => $data['birth_day'] ?? null,
             'birth_month' => $data['birth_month'] ?? null,
@@ -226,34 +249,80 @@ class CustomerController extends Controller
         return back()->with('toast', ['msg' => __('تم حفظ الملاحظة'), 'type' => 'success']);
     }
 
-    public function redeem(Request $request, $id)
+    /**
+     * تصحيحُ رصيد نقاط العميل — عمليّةٌ إداريّةٌ مستقلّة، لا استبدال.
+     *
+     * ═══ وما كان ═══
+     *
+     * «صرف النقاط» من ملف العميل كان يُنقص الرصيدَ كلَّه بضغطةٍ ويقول «خصم
+     * كذا» — ولا خصمَ يقع في أيّ ورقة، ولا سببَ يُكتب، ولا صلاحيّةَ غيرُ فتح
+     * قسم العملاء، ولا يحترم إطفاءَ الاستبدال ولا حدودَه.
+     *
+     * ═══ وما صار ═══
+     *
+     * الاستبدالُ مقابل خصمٍ بابُه الصندوقُ وفاتورةُ العميل وحدهما، بقواعد
+     * التاجر. وهذا البابُ يصحّح الرصيدَ فقط: زيادةً أو نقصًا، بفعلٍ مسمًّى
+     * (`Permissions::CUSTOMER_POINTS_ADJUST`)، وبسببٍ إلزاميّ يُكتب في حركة
+     * النقاط وفي سجلّ النشاط. ولا يُنتج مالًا ولا خصمًا، ولا ينزل بالرصيد
+     * تحت الصفر.
+     */
+    public function adjustPoints(Request $request, $id)
     {
+        abort_if(! auth()->user()?->may(Permissions::CUSTOMER_POINTS_ADJUST), 403);
+
         $customer = Customer::where('business_id', $this->bid())->findOrFail($id);
-        $points = (int) $request->input('points', $customer->points);
-        $points = max(0, min($points, (int) $customer->points));
-        if ($points <= 0) {
-            return back()->with('toast', ['msg' => __('لا توجد نقاط كافية للصرف'), 'type' => 'warning']);
-        }
-        /*
-         * الخصم شرطيّ — والشرط في الجملة نفسها لا قبلها.
-         *
-         * كان يُقرأ الرصيد ثمّ يُخصم في خطوتين: ضغطتان متتاليتان على الزرّ
-         * تقرآن مئةً كلتاهما فتخصمان مئتين، والعمود لا يقبل سالبًا فتنكسر
-         * الثانية بخطأ قاعدةٍ صريح — أو تدور تحته إلى رقمٍ هائل. والصرف
-         * يخصم من فاتورةٍ حقيقية، فالنقطة المصروفة مرّتين مالٌ خرج مرّتين.
-         */
-        $done = Customer::whereKey($customer->id)->where('points', '>=', $points)
-            ->update(['points' => \DB::raw('points - '.$points)]);
 
-        if (! $done) {
-            return back()->with('toast', ['msg' => __('لا توجد نقاط كافية للصرف'), 'type' => 'warning']);
-        }
+        // والتصحيحُ لمن تشمله باقتُه الولاء — كالاكتساب والاستبدال
+        PlanFeatures::enforce(Business::find($this->bid()), 'loyalty');
 
-        $customer->refresh();
-        \App\Models\PointTransaction::record($customer, 'redeem', $points, (int) $customer->points, null, 'صرف يدوي من ملف العميل');
-        \App\Support\Activity::log('updated', "صرف {$points} نقطة للعميل: {$customer->name}", ['subject_id' => $customer->id]);
+        $data = $request->validate([
+            'direction' => ['required', Rule::in(['add', 'deduct'])],
+            'points' => ['required', 'integer', 'min:1', 'max:1000000'],
+            'reason' => ['required', 'string', 'min:3', 'max:200'],
+        ]);
 
-        return back()->with('toast', ['msg' => __('تم صرف :points نقطة (خصم :amount)', ['points' => $points, 'amount' => Demo::money($points / 100)]), 'type' => 'success']);
+        $points = (int) $data['points'];
+        $reason = trim($data['reason']);
+
+        DB::transaction(function () use ($customer, $data, $points, $reason) {
+            if ($data['direction'] === 'deduct') {
+                // بشرطٍ في جملة التحديث: لا ينزل الرصيدُ تحت الصفر ولو تزامن تصحيحان
+                $done = Customer::whereKey($customer->id)->where('business_id', $customer->business_id)
+                    ->where('points', '>=', $points)
+                    ->update(['points' => DB::raw('points - '.$points), 'updated_at' => now()]);
+
+                if (! $done) {
+                    throw ValidationException::withMessages([
+                        'points' => __('الرصيد لا يكفي لهذا النقص — رصيد العميل :n نقطة.', ['n' => (int) $customer->fresh()->points]),
+                    ]);
+                }
+            } else {
+                Customer::whereKey($customer->id)->where('business_id', $customer->business_id)
+                    ->update(['points' => DB::raw('points + '.$points), 'updated_at' => now()]);
+            }
+
+            $customer->refresh();
+            $signed = $data['direction'] === 'deduct' ? -$points : $points;
+            $by = auth()->user()?->name ?? '—';
+
+            PointTransaction::create([
+                'business_id' => (int) $customer->business_id,
+                'customer_id' => $customer->id,
+                'type' => PointTransaction::ADJUST,
+                'points' => $signed,
+                'balance_after' => (int) $customer->points,
+                'note' => mb_substr('تصحيح إداري بيد '.$by.' — '.$reason, 0, 250),
+            ]);
+
+            Activity::log('updated', 'صحّح رصيد نقاط العميل '.$customer->name.' ('.($signed > 0 ? '+' : '').$signed.') — '.$reason, [
+                'subject_id' => $customer->id,
+            ]);
+        });
+
+        return back()->with('toast', [
+            'msg' => __('صُحّح رصيد النقاط — الرصيد الآن :n نقطة', ['n' => (int) $customer->points]),
+            'type' => 'success',
+        ]);
     }
 
     /* ------------------------- عناوين العميل ------------------------- */

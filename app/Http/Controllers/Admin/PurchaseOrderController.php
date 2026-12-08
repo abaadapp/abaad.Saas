@@ -51,10 +51,10 @@ class PurchaseOrderController extends Controller
 
         return Inertia::render('Admin/Purchases/Index', [
             'stats' => [
-                ['label' => __('إجمالي الأوامر'), 'value' => (string) $s['total'], 'icon' => 'clipboard-list', 'color' => 'primary'],
+                ['label' => __('إجمالي الأوامر'), 'value' => (string) $s['total'], 'icon' => 'clipboard-list', 'color' => 'primary', 'hint' => 'منذ البداية'],
                 ['label' => __('قيد التنفيذ'), 'value' => (string) $s['pending'], 'icon' => 'clock', 'color' => 'warning'],
                 ['label' => __('مستلمة'), 'value' => (string) $s['received'], 'icon' => 'package-check', 'color' => 'success'],
-                ['label' => __('قيمة قيد الاستلام'), 'value' => Demo::money($s['value']), 'icon' => 'wallet', 'color' => 'info'],
+                ['label' => __('قيمة قيد الاستلام'), 'value' => Demo::money($s['value']), 'icon' => 'wallet', 'color' => 'info', 'hint' => 'رصيد حالي'],
             ],
             /*
              * ورابطُ الإيصال بابٌ يسأل — لا مسارٌ على القرص العامّ.
@@ -218,7 +218,8 @@ class PurchaseOrderController extends Controller
             'can' => [
                 'receive' => (bool) $user?->may(Permissions::RECEIPT_CREATE)
                     && ! in_array($po->status, [PurchaseOrders::RECEIVED, 'ملغي'], true),
-                'delete' => $notes->isEmpty() && $invoices->isEmpty(),
+                // والحذفُ فعلٌ باسمه (`may:purchase.delete`) — فلا يُرسم لمن يردّه البابُ
+                'delete' => $notes->isEmpty() && $invoices->isEmpty() && (bool) $user?->may(Permissions::PURCHASE_DELETE),
             ],
             /*
              * والورقةُ إلى جانب تفاصيلها — HTML لا PDF.

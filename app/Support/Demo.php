@@ -17,11 +17,13 @@ use App\Models\Currency;
 use App\Models\CustomAlert;
 use App\Models\Customer;
 use App\Models\CustomerCreditNote;
+use App\Models\CustomerDebitNote;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerPaymentLink;
 use App\Models\DismissedNotification;
 use App\Models\Expense;
 use App\Models\ExpenseType;
+use App\Models\FixedAsset;
 use App\Models\GoodsReceiptNote;
 use App\Models\GoogleBusinessReview;
 use App\Models\InventoryMovement;
@@ -30,13 +32,16 @@ use App\Models\Order;
 use App\Models\OrderEdit;
 use App\Models\OrderItem;
 use App\Models\OrderItemAddon;
+use App\Models\PayrollRun;
 use App\Models\Plan;
+use App\Models\PlatformDocument;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\PurchaseOrder;
 use App\Models\RecipeItem;
 use App\Models\Setting;
 use App\Models\StorePaymentIntent;
+use App\Models\StoreTermsVersion;
 use App\Models\Subscription;
 use App\Models\Supplier;
 use App\Models\SupportConversation;
@@ -44,10 +49,14 @@ use App\Models\SupportMessage;
 use App\Models\SupportRead;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\Addons\AdminGrants;
+use App\Support\Lists\SaleCells;
+use App\Support\Lists\SelfSignupsList;
 use App\Support\Store\GiftCardProduct;
 use App\Support\Store\GiftOrders;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -223,6 +232,45 @@ class Demo
         return Money::format($value, $cur);
     }
 
+    /**
+     * سببُ مراجعة بيعةٍ وصلت بعد انقطاع — جملةً جملة، بالأرقام (`PosController::reviewOffline`).
+     *
+     * والمراجعاتُ الأقدم بلا أسباب تُقرأ كما كانت: «خصمٌ لم تغطّه النقاط».
+     *
+     * @param  array<string, mixed>  $r
+     */
+    private static function offlineReviewHint(array $r): string
+    {
+        $money = fn ($v) => self::money((float) $v);
+        $lines = [];
+
+        foreach ((array) ($r['reasons'] ?? ['not_covered']) as $reason) {
+            $lines[] = match ($reason) {
+                'program_off' => __('برنامج النقاط أو الاستبدال مُطفأ حين وصلت فلم تُصرف نقطة.'),
+                'balance_short' => __('طُلبت :requested نقطة ولم يكفِ رصيد العميل حين وصلت فصُرفت :spent.', [
+                    'requested' => (int) ($r['requested_points'] ?? 0), 'spent' => (int) ($r['spent_points'] ?? 0),
+                ]),
+                'over_cap' => __('خصم النقاط :discount فوق سقف الاستبدال اليوم :cap.', [
+                    'discount' => $money($r['discount'] ?? 0), 'cap' => $money($r['cap'] ?? 0),
+                ]),
+                'amount_mismatch' => __('قُبض عند الصندوق :collected وكُتبت الفاتورة بـ:recorded.', [
+                    'collected' => $money($r['collected'] ?? 0), 'recorded' => $money($r['recorded'] ?? 0),
+                ]),
+                default => __('خصمٌ بقيمة :gap لم تغطّه نقاط العميل بقواعد اليوم.', ['gap' => $money($r['gap'] ?? 0)]),
+            };
+        }
+
+        $lines[] = match ($r['context'] ?? null) {
+            'rules_changed' => __('السبب: الشاشة حسبت بقواعد استبدالٍ تغيّرت قبل أن تصل البيعة.'),
+            'suspected' => __('أرقام الشاشة لا تتّبع حتى القواعد التي قالت إنّها حسبت بها — تحقّق من البيعة مع الكاشير قبل اعتمادها.'),
+            'unverified' => __('لم تُرسل الشاشة قواعدها (أو تغيّرت الأسعار معها) فلا يُعرف سبب الفرق.'),
+            default => '',
+        };
+        $lines[] = __('لم يُغيَّر المبلغ المقبوض ولم يُسجَّل دينٌ على العميل.');
+
+        return implode(' ', array_filter($lines));
+    }
+
     /** المبلغ بعملة العرض المختارة (تحويل تلقائي حسب سعر الصرف) */
     public static function money($value): string
     {
@@ -283,6 +331,24 @@ class Demo
         return 0;
     }
 
+    /**
+     * فرعُ الصندوق في طلبه هو — يضعه `BindPosBranch` على الطلب لا في الجلسة.
+     *
+     * كان يُكتب في `current_branch`، والجلسةُ واحدةٌ بين تبويب الصندوق وتبويب
+     * الإدارة. فيفتح المالكُ الصندوقَ على جهاز الخوير، ثمّ يعود إلى لوحته فيجدها
+     * كلَّها على الخوير: مبيعاتُ موظّفي السيب «اختفت» ولم يلمسها أحد (#165).
+     *
+     * فصار للطلب وحده: كلُّ ما يقرؤه الصندوق — رصيدُ ما يبيع، وفرعُ البيعة،
+     * والدرجُ، وقائمةُ طلباته — يقرأ فرعَ الجهاز كما كان، واختيارُ المالك في
+     * لوحته يبقى له.
+     */
+    private const TILL_BRANCH = 'abaad.till_branch';
+
+    public static function bindTillBranch(int $branchId): void
+    {
+        request()->attributes->set(self::TILL_BRANCH, $branchId);
+    }
+
     /** الفرع الحالي المختار (من الجلسة) — null = كل الفروع */
     /**
      * الفرعُ المختار — إن كان ما يزال فرعًا في هذا المتجر.
@@ -304,7 +370,7 @@ class Demo
      */
     public static function currentBranchId(): ?int
     {
-        $id = (int) session('current_branch');
+        $id = (int) (request()->attributes->get(self::TILL_BRANCH) ?? session('current_branch'));
 
         // ولا تحرس هذه سلوكًا — `whereKey(0)` تردّ فارغًا على كلّ حال. تمنع
         // استعلامًا في أكثر الحالات شيوعًا: «كل الفروع»، وهو اللاشيء في الجلسة.
@@ -741,6 +807,8 @@ class Demo
             'id' => $s->id,
             'business_id' => $s->business_id,
             'plan_id' => $s->plan_id,
+            // قطاعُ المتجر — نافذةُ التعديل تعرض باقاتِ قطاعه وحده (`Sectors`)
+            'sector_id' => $s->business?->sector_id,
             'business' => $s->business?->name ?? '—',
             'plan' => $s->plan?->name ?? '—',
             'start' => optional($s->starts_at)->format('Y-m-d') ?? '—',
@@ -748,6 +816,8 @@ class Demo
             'amount' => (float) $s->amount,
             'payment' => $s->payment_status,
             'status' => $s->status,
+            // زرُّ المنحة في نافذة التعديل — لمتجرٍ يُسأل عنها وحده (`AdminGrants::asked`)
+            'grantable' => $s->business ? AdminGrants::asked($s->business) : false,
         ])->all();
     }
 
@@ -807,7 +877,7 @@ class Demo
             // «عبر الدعم» تُلحق بالاسم: السطر الواحد لا يتّسع لشارة
             'text' => $a->user_name
                 .($a->impersonator_name ? ' ('.__('عبر الدعم').')' : '')
-                .' — '.$a->description,
+                .' — '.BoutiqueAccess::activity($a->subject_type, $a->description, $u),
             'time' => optional($a->created_at)?->diffForHumans() ?? '—',
             'icon' => $a->icon,
             'color' => $a->color,
@@ -825,9 +895,12 @@ class Demo
 
         $orders = fn () => Order::where('business_id', $bid)->sold()
             ->whereBetween('ordered_at', [$start, $end]);
-        $sales = (float) $orders()->sum('total');
+        $ordersSales = (float) $orders()->sum('total');
         $count = $orders()->count();
-        $avg = $count ? $sales / $count : 0;
+        // والمتوسّطُ طلباتٌ على طلبات — الفاتورةُ اليدويّة ليست طلبًا (انظر `adminStats`)
+        $avg = $count ? $ordersSales / $count : 0;
+        // والمبيعاتُ الطلباتُ وفواتيرُ العملاء التي لا طلبَ لها — كبطاقة اللوحة
+        $sales = $ordersSales + StandaloneInvoiceSales::total($bid, $start, $start->copy()->addDay());
         $newCustomers = Customer::where('business_id', $bid)->whereBetween('created_at', [$start, $end])->count();
         // المصروفاتُ التشغيليّة من الدفتر — المصدرُ الواحد (`Ledger::operatingExpenses`)
         $expenses = Ledger::operatingExpenses($bid, $start, $start->copy()->addDay());
@@ -848,7 +921,8 @@ class Demo
 
         // مقارنة بأمس (لاتجاه المبيعات)
         $prevSales = (float) Order::where('business_id', $bid)->sold()
-            ->whereBetween('ordered_at', [$start->copy()->subDay(), $end->copy()->subDay()])->sum('total');
+            ->whereBetween('ordered_at', [$start->copy()->subDay(), $end->copy()->subDay()])->sum('total')
+            + StandaloneInvoiceSales::total($bid, $start->copy()->subDay(), $start);
 
         return [
             'date' => $start->format('Y-m-d'),
@@ -864,19 +938,64 @@ class Demo
         ];
     }
 
-    public static function adminStats(): array
+    /**
+     * بطاقاتُ لوحة التحكم.
+     *
+     * و`$money = false` لمن لا يرى أرقامَها الماليّة (`Permissions::seesDashboardMoney`):
+     * ثلاثُ بطاقاتٍ بلا مال — عددُ الطلبات وعددُ العملاء والمنتجاتُ منخفضةُ
+     * المخزون — ولا يُحسب قبلها رقمٌ ماليٌّ واحد: الرجوعُ قبل أوّل استعلامِ مال.
+     */
+    public static function adminStats(bool $money = true, ?ReportingPeriod $period = null): array
     {
         $bid = self::bid();
-        $mStart = now()->startOfMonth();
-        $lmStart = now()->subMonthNoOverflow()->startOfMonth();
+        /*
+         * ═══ وبطاقاتُ النشاط تتبع فترةَ اللوحة (قرار المالك 2026-12-08) ═══
+         *
+         * المبيعات، وعددُ الطلبات، ومتوسّطُ الطلب، والمصروفات، وصافي الأرباح —
+         * للفترة المختارة (`PeriodControls`) مقارنةً بالفترة السابقة المكافئة
+         * (`ReportingPeriod::previous`). والافتراضيُّ «هذا الشهر» كما كانت.
+         * و«اليوم» نبضٌ يوميٌّ ثابتٌ باسمه، والأرصدةُ (المستحقات، الروابط،
+         * العملاء، المخزون) حالُ الآن — لا تتبع الفترة ولا تُصفَّر عند بدايتها.
+         *
+         * والحدّان `[start, end)` — بلا «كل الفترات» حدٌّ ولا مقارنة.
+         */
+        $period ??= ReportingPeriod::preset('month');
+        $start = $period->start;
+        $end = $period->end;
+        $prev = $period->previous();
+        $inPeriod = fn ($q) => $period->bound($q, 'ordered_at');
+        $inPrev = fn ($q) => $q->where('ordered_at', '>=', $prev[0])->where('ordered_at', '<', $prev[1]);
+        $trendOf = fn (float $cur, ?float $before) => $before === null ? [] : self::trend($cur, $before);
 
         $orders = fn () => Order::where('business_id', $bid)->sold()
             ->when(self::currentBranchId(), fn ($q) => $q->where('branch_id', self::currentBranchId()));
 
-        // المبيعات: اليوم/أمس، والشهر/الشهر السابق (بيانات حقيقية بلا تلفيق)
-        $salesToday = (float) $orders()->whereDate('ordered_at', today())->sum('total');
-        $salesYesterday = (float) $orders()->whereDate('ordered_at', today()->subDay())->sum('total');
-        $salesMonth = (float) $orders()->where('ordered_at', '>=', $mStart)->sum('total');
+        $ordersPeriod = $inPeriod($orders())->count();
+        $ordersPrev = $prev ? $inPrev($orders())->count() : null;
+
+        if (! $money) {
+            return [
+                self::ordersCountCard($ordersPeriod, $ordersPrev),
+                self::customersCard($bid, $prev ? [$start, $end, $prev[0], $prev[1]] : null),
+                self::lowStockCard($bid),
+            ];
+        }
+
+        /*
+         * المبيعات: اليوم/أمس، والشهر/الشهر السابق — الطلباتُ وفواتيرُ العملاء.
+         *
+         * كانت الطلباتُ وحدها، ففاتورةُ العميل اليدويّة — ولا طلبَ لها —
+         * تغيب عن البطاقتين وتحضر في «صافي الأرباح» تحتهما. فيُجمع إلى الطلبات
+         * ما رحّلته الفاتورةُ يومَ صدورها، شاملًا ضريبتَه كما `orders.total`؛
+         * والمولودةُ من طلبٍ لا قيدَ لها فلا تُعدّ ثانيةً. انظر
+         * `StandaloneInvoiceSales`.
+         */
+        $branch = self::currentBranchId();
+        // «كل الفترات» بلا بداية: الفاتورةُ تُقرأ من أوّل التاريخ
+        $invoices = fn (?Carbon $from, ?Carbon $to) => StandaloneInvoiceSales::total($bid, $from ?? Carbon::create(1970, 1, 1), $to, $branch);
+
+        $ordersSalesMonth = (float) $inPeriod($orders())->sum('total');
+        $salesMonth = $ordersSalesMonth + $invoices($start, $end);
 
         /*
          * ═══ وحدُّ الشهرين لا يقع في الشهرين ═══
@@ -894,45 +1013,20 @@ class Demo
          *
          * فالحدُّ الأعلى مفتوحٌ دائمًا: `>= البداية` و`< بداية التالي`.
          */
-        $salesLastMonth = (float) $orders()->where('ordered_at', '>=', $lmStart)
-            ->where('ordered_at', '<', $mStart)->sum('total');
+        $ordersSalesLastMonth = $prev ? (float) $inPrev($orders())->sum('total') : 0.0;
+        $salesLastMonth = $prev ? $ordersSalesLastMonth + $invoices($prev[0], $prev[1]) : null;
 
-        // الطلبات: الإجمالي (القيمة) + نمو الشهر (الاتجاه)
-        $ordersTotal = $orders()->count();
-        $ordersMonth = $orders()->where('ordered_at', '>=', $mStart)->count();
-        $ordersLastMonth = $orders()->where('ordered_at', '>=', $lmStart)
-            ->where('ordered_at', '<', $mStart)->count();
-
-        // متوسط قيمة الطلب: هذا الشهر مقابل السابق
-        $avg = $ordersMonth ? $salesMonth / $ordersMonth : 0;
-        $avgLast = $ordersLastMonth ? $salesLastMonth / $ordersLastMonth : 0;
-
-        // العملاء: الإجمالي (القيمة) + الجدد هذا الشهر مقابل السابق (الاتجاه)
-        $customersTotal = Customer::where('business_id', $bid)->count();
-        $customersMonth = Customer::where('business_id', $bid)->where('created_at', '>=', $mStart)->count();
-        $customersLastMonth = Customer::where('business_id', $bid)
-            ->where('created_at', '>=', $lmStart)->where('created_at', '<', $mStart)->count();
+        $ordersMonth = $ordersPeriod;
+        $ordersLastMonth = $ordersPrev;
 
         /*
-         * ═══ والمنخفضُ منخفضٌ في الفرع الذي تنظر إليه ═══
+         * متوسط قيمة الطلب: هذا الشهر مقابل السابق — طلباتٌ على طلبات.
          *
-         * كانت البطاقة تقيس `products.quantity` — إجماليَّ الشركة — مهما كان
-         * الفرعُ المختار، وبقيّةُ البطاقات كلُّها تتبعه. وشاشةُ المخزون تحكم
-         * برصيد الفرع (`Demo::inventory` عبر `Product::statusFor`).
-         *
-         * جرّبتُها: خمسون في مسقط وواحدةٌ في صلالة وحدُّ التنبيه عشرة، والفرعُ
-         * المختار صلالة ⇦ **شاشةُ المخزون تقول «منخفض» واللوحةُ تقول «٠»**.
-         * سؤالٌ واحد وجوابان على شاشتين يقرؤهما التاجرُ معًا — فلا يصدّق
-         * أيًّا منهما.
-         *
-         * والقاعدةُ من `BranchStock::books` لا من استعلامٍ ثانٍ يُعيد كتابتها:
-         * منتجٌ لم يُوزَّع بعدُ رصيدُه كلُّه في الفرع الأوّل.
-         *
-         * و«كل الفروع» يبقى على الإجماليّ — هو عرضُ الشركة لا موضعُ بيع.
+         * والفاتورةُ اليدويّة ليست طلبًا ولا تُعدّ في «عدد الطلبات»، فلو قُسم
+         * مجموعُها على عدد الطلبات لَنفخت متوسّطًا لا طلبَ وراءه.
          */
-        $lowStock = self::currentBranchId()
-            ? self::lowStockInBranch($bid, (int) self::currentBranchId())
-            : Product::where('business_id', $bid)->needsStockAlert()->count();
+        $avg = $ordersMonth ? $ordersSalesMonth / $ordersMonth : 0;
+        $avgLast = $prev ? ($ordersLastMonth ? $ordersSalesLastMonth / $ordersLastMonth : 0) : null;
 
         /*
          * المصروفات وصافي الأرباح: هذا الشهر مقابل السابق — من الدفتر.
@@ -942,8 +1036,8 @@ class Demo
          * operatingExpenses`)، وهو نفسُه في التقارير والمالية. ونطاقُه
          * النشاطُ كلُّه كما كان — البطاقةُ لم تكن تُرشَّح بالفرع.
          */
-        $expMonth = Ledger::operatingExpenses($bid, $mStart);
-        $expLastMonth = Ledger::operatingExpenses($bid, $lmStart, $mStart);
+        $expMonth = Ledger::operatingExpenses($bid, $start, $end);
+        $expLastMonth = $prev ? Ledger::operatingExpenses($bid, $prev[0], $prev[1]) : null;
 
         /*
          * ═══ «صافي الأرباح» ربحٌ لا فرقُ طرحٍ بين رقمين ═══
@@ -966,26 +1060,29 @@ class Demo
          * بطاقاتُ اللوحة كلُّها مقيَّدةٌ به، ولو بقيت التكلفةُ على المتجر كلِّه
          * لَقرأ صاحبُ فرعٍ صغيرٍ خسارةً من بضاعةٍ باعها غيرُه.
          */
-        $branch = self::currentBranchId();
-        $revenueMonth = Ledger::netRevenue($bid, $mStart, null, $branch);
-        $revenueLastMonth = Ledger::netRevenue($bid, $lmStart, $mStart, $branch);
-        $cogsMonth = self::cogsFor($bid, $mStart, null, $branch);
-        $cogsLastMonth = self::cogsFor($bid, $lmStart, $mStart, $branch);
-
+        $revenueMonth = Ledger::netRevenue($bid, $start, $end, $branch);
+        $cogsMonth = self::cogsFor($bid, $start, $end, $branch);
         $net = $revenueMonth - $cogsMonth - $expMonth;
-        $netLast = $revenueLastMonth - $cogsLastMonth - $expLastMonth;
+        $netLast = $prev
+            ? Ledger::netRevenue($bid, $prev[0], $prev[1], $branch) - self::cogsFor($bid, $prev[0], $prev[1], $branch) - $expLastMonth
+            : null;
 
         // اتجاه المصروفات معكوس: زيادتها اتجاه سلبي (أحمر)
-        $expTrend = self::trend($expMonth, $expLastMonth);
-        $expTrend['up'] = ! $expTrend['up'];
+        $expTrend = $trendOf($expMonth, $expLastMonth);
+        if ($expTrend !== []) {
+            $expTrend['up'] = ! $expTrend['up'];
+        }
 
-        return [
-            array_merge(['label' => __('مبيعات اليوم'), 'value' => self::money($salesToday), 'icon' => 'shopping-bag', 'color' => 'primary'], self::trend($salesToday, $salesYesterday)),
-            array_merge(['label' => __('مبيعات الشهر'), 'value' => self::money($salesMonth), 'icon' => 'trending-up', 'color' => 'success'], self::trend($salesMonth, $salesLastMonth)),
-            array_merge(['label' => __('عدد الطلبات'), 'value' => (string) $ordersTotal, 'icon' => 'receipt', 'color' => 'info'], self::trend($ordersMonth, $ordersLastMonth)),
-            array_merge(['label' => __('متوسط قيمة الطلب'), 'value' => self::money($avg), 'icon' => 'calculator', 'color' => 'secondary'], self::trend($avg, $avgLast)),
-            array_merge(['label' => __('عدد العملاء'), 'value' => (string) $customersTotal, 'icon' => 'users', 'color' => 'primary'], self::trend($customersMonth, $customersLastMonth)),
-            ['label' => __('منتجات منخفضة المخزون'), 'value' => (string) $lowStock, 'icon' => 'alert-triangle', 'trend' => __('تنبيه'), 'up' => false, 'color' => 'warning'],
+        // «مبيعات الشهر» باسمها في الشهر الجاري كما كانت — وفي غيره «مبيعات الفترة»
+        $salesLabel = $period->range() === 'month' ? __('مبيعات الشهر') : __('مبيعات الفترة');
+
+        $cards = [
+            self::salesTodayCard($bid, $branch),
+            array_merge(['label' => $salesLabel, 'value' => self::money($salesMonth), 'icon' => 'trending-up', 'color' => 'success'], $trendOf($salesMonth, $salesLastMonth)),
+            self::ordersCountCard($ordersMonth, $ordersLastMonth),
+            array_merge(['label' => __('متوسط قيمة الطلب'), 'value' => self::money($avg), 'icon' => 'calculator', 'color' => 'secondary'], $trendOf($avg, $avgLast)),
+            self::customersCard($bid, $prev ? [$start, $end, $prev[0], $prev[1]] : null),
+            self::lowStockCard($bid),
             array_merge(['label' => __('إجمالي المصروفات'), 'value' => self::money($expMonth), 'icon' => 'arrow-down-circle', 'color' => 'danger'], $expTrend),
             /*
              * وخسارةٌ لا تُرسم خضراء.
@@ -997,8 +1094,264 @@ class Demo
             array_merge([
                 'label' => __('صافي الأرباح'), 'value' => self::money($net), 'icon' => 'piggy-bank',
                 'color' => $net < 0 ? 'danger' : 'success',
-            ], self::trend($net, $netLast)),
+            ], $trendOf($net, $netLast)),
         ];
+
+        // والمالُ بجوار البيع لا داخلَه — انظر `moneyCards`
+        array_splice($cards, 1, 0, self::moneyCards($bid, $branch));
+
+        return $cards;
+    }
+
+    /**
+     * بطاقاتُ اليوم وحدها — للتطبيق المثبَّت (`/app`): مبيعاتُ اليوم ثمّ `moneyCards`.
+     *
+     * هي البطاقاتُ الأولى في اللوحة بترتيبها ومن الدوالّ نفسِها، فلا يقول
+     * الهاتفُ رقمًا غيرَ ما تقوله اللوحة. ولا يُحسب معها ما لا يُعرض: الشهرُ
+     * والأرباحُ والمخزونُ تبقى للوحة.
+     *
+     * ولمن لا يرى المال (`$money = false`): «طلبات اليوم» عددًا، و«عدد العملاء»،
+     * و«منتجات منخفضة المخزون» — ولا يُحسب رقمٌ ماليّ.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function todayCards(bool $money = true): array
+    {
+        $bid = self::bid();
+        $branch = self::currentBranchId();
+
+        if (! $money) {
+            return [
+                self::ordersTodayCard($bid, $branch),
+                self::customersCard($bid, [now()->startOfMonth(), now()->startOfMonth()->addMonthNoOverflow(), now()->subMonthNoOverflow()->startOfMonth(), now()->startOfMonth()]),
+                self::lowStockCard($bid),
+            ];
+        }
+
+        return [self::salesTodayCard($bid, $branch), ...self::moneyCards($bid, $branch)];
+    }
+
+    /** «طلبات اليوم» عددًا مقابل أمس — الطلباتُ المباعة في الفرع المختار، بلا مبالغها */
+    private static function ordersTodayCard(int $bid, ?int $branch): array
+    {
+        $on = fn (Carbon $day) => Order::where('business_id', $bid)->sold()
+            ->when($branch, fn ($q) => $q->where('branch_id', $branch))
+            ->whereDate('ordered_at', $day)->count();
+
+        $today = $on(today());
+
+        return array_merge(
+            ['label' => __('طلبات اليوم'), 'value' => (string) $today, 'icon' => 'receipt', 'color' => 'info'],
+            self::trend($today, $on(today()->subDay())),
+        );
+    }
+
+    /**
+     * «عدد الطلبات» في فترة اللوحة، ومقارنتُه بالسابقة اتّجاهًا — عددٌ لا مال.
+     *
+     * كان قيمتُه عددَ الطلبات منذ البداية واتّجاهُه الشهر: رقمٌ لعمر المتجر فوق سهمٍ
+     * لشهر. فصار نشاطَ الفترة كبقيّة بطاقات النشاط (قرار المالك 2026-12-08).
+     */
+    private static function ordersCountCard(int $inPeriod, ?int $previous): array
+    {
+        return array_merge(
+            ['label' => __('عدد الطلبات'), 'value' => (string) $inPeriod, 'icon' => 'receipt', 'color' => 'info'],
+            $previous === null ? [] : self::trend($inPeriod, $previous),
+        );
+    }
+
+    /**
+     * «عدد العملاء»: رصيدٌ حاليٌّ قيمةً (لا يُصفَّر بفترة)، والجددُ في الفترة مقابل السابقة اتّجاهًا.
+     *
+     * @param  array{0: ?Carbon, 1: ?Carbon, 2: Carbon, 3: Carbon}|null  $bounds  [بداية، نهاية، بداية السابقة، نهايتها]
+     */
+    private static function customersCard(int $bid, ?array $bounds): array
+    {
+        $total = Customer::where('business_id', $bid)->count();
+        $card = ['label' => __('عدد العملاء'), 'value' => (string) $total, 'icon' => 'users', 'color' => 'primary', 'hint' => __('رصيد حالي')];
+
+        if ($bounds === null) {
+            return $card;
+        }
+
+        [$from, $to, $prevFrom, $prevTo] = $bounds;
+        $new = Customer::where('business_id', $bid)
+            ->when($from, fn ($q) => $q->where('created_at', '>=', $from))
+            ->when($to, fn ($q) => $q->where('created_at', '<', $to))->count();
+        $before = Customer::where('business_id', $bid)
+            ->where('created_at', '>=', $prevFrom)->where('created_at', '<', $prevTo)->count();
+
+        return array_merge($card, self::trend($new, $before));
+    }
+
+    /**
+     * «منتجات منخفضة المخزون» — في الفرع المختار.
+     *
+     * ═══ والمنخفضُ منخفضٌ في الفرع الذي تنظر إليه ═══
+     *
+     * كانت البطاقة تقيس `products.quantity` — إجماليَّ الشركة — مهما كان
+     * الفرعُ المختار، وبقيّةُ البطاقات كلُّها تتبعه. وشاشةُ المخزون تحكم
+     * برصيد الفرع (`Demo::inventory` عبر `Product::statusFor`).
+     *
+     * جرّبتُها: خمسون في مسقط وواحدةٌ في صلالة وحدُّ التنبيه عشرة، والفرعُ
+     * المختار صلالة ⇦ **شاشةُ المخزون تقول «منخفض» واللوحةُ تقول «٠»**.
+     * سؤالٌ واحد وجوابان على شاشتين يقرؤهما التاجرُ معًا — فلا يصدّق
+     * أيًّا منهما.
+     *
+     * والقاعدةُ من `BranchStock::books` لا من استعلامٍ ثانٍ يُعيد كتابتها:
+     * منتجٌ لم يُوزَّع بعدُ رصيدُه كلُّه في الفرع الأوّل.
+     *
+     * و«كل الفروع» يبقى على الإجماليّ — هو عرضُ الشركة لا موضعُ بيع.
+     */
+    private static function lowStockCard(int $bid): array
+    {
+        $lowStock = self::currentBranchId()
+            ? self::lowStockInBranch($bid, (int) self::currentBranchId())
+            : Product::where('business_id', $bid)->needsStockAlert()->count();
+
+        return ['label' => __('منتجات منخفضة المخزون'), 'value' => (string) $lowStock, 'icon' => 'alert-triangle', 'trend' => __('تنبيه'), 'up' => false, 'color' => 'warning', 'hint' => __('رصيد حالي')];
+    }
+
+    /** «مبيعات اليوم» مقابل أمس — الطلباتُ المباعة وفواتيرُ العملاء يومَ صدورها (انظر `adminStats`) */
+    private static function salesTodayCard(int $bid, ?int $branch): array
+    {
+        $on = fn (Carbon $day) => (float) Order::where('business_id', $bid)->sold()
+            ->when($branch, fn ($q) => $q->where('branch_id', $branch))
+            ->whereDate('ordered_at', $day)->sum('total')
+            + StandaloneInvoiceSales::total($bid, $day->copy()->startOfDay(), $day->copy()->startOfDay()->addDay(), $branch);
+
+        $today = $on(today());
+        $yesterday = $on(today()->subDay());
+
+        return array_merge(
+            ['label' => __('مبيعات اليوم'), 'value' => self::money($today), 'icon' => 'shopping-bag', 'color' => 'primary'],
+            self::trend($today, $yesterday),
+            ['hint' => __('نقدًا وآجلًا، يومَ البيع أو صدور الفاتورة')],
+        );
+    }
+
+    /**
+     * ما وصل، وما بقي على العملاء، وما يُنتظر عبر الروابط — بجوار «مبيعات اليوم».
+     *
+     * ═══ أربعةُ أسئلةٍ لا رقمٌ واحد ═══
+     *
+     * «كم بعتُ؟» غيرُ «كم وصلني؟». فاتورةٌ آجلةٌ بمئةٍ صدرت اليوم بيعٌ اليوم ولم
+     * يصل منها شيء، وتحصيلُ فاتورةِ الشهر الماضي مالٌ وصل ولا بيعَ فيه اليوم،
+     * ورابطٌ بلا فاتورةٍ دُفع مقدّمًا مالٌ وصل ولا بيعَ وراءه أصلًا — يبقى رصيدًا
+     * للعميل. فلكلّ سؤالٍ بطاقتُه، ومصدرُه الماليّ القائم لا حسابٌ جديد:
+     *
+     *   - «مقبوضات اليوم» من الدفتر (`Receipts`): كلُّ مالٍ وصل مرّةً، والردُّ يومَ ردّه؛
+     *   - «مستحقات العملاء» من الذمم (`Receivables::outstanding`) — ما تقوله شاشةُ الذمم؛
+     *   - «روابط بانتظار الدفع» (`PaymentLinks::awaiting`) — مؤشّرٌ لا دَينٌ يُضاف إلى المستحقات.
+     *
+     * و«مبيعات اليوم» قبلها كما كانت: الطلباتُ وفواتيرُ العملاء يومَ صدورها،
+     * والرابطُ لا يغيّر يومَ بيع ولا يصنع بيعًا.
+     *
+     * وبطاقةُ الروابط لمتجرٍ له Paymob أو رابطٌ حقيقيّ — من لا يستعمله لا يُشغَل
+     * بصفرٍ دائم.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private static function moneyCards(int $bid, ?int $branch): array
+    {
+        $in = Receipts::between($bid, today(), today()->addDay(), $branch);
+        $inYesterday = Receipts::between($bid, today()->subDay(), today(), $branch)['total'];
+        $refunds = PaymobRefunds::awaiting($bid, $branch);
+        /*
+         * و«غير منسوب لفرع» في «كل الفروع» لمتجرٍ له فروع — ومتجرُ الفرع الواحد
+         * لا يُسأل عن فرعٍ آخر: فاتورتُه بلا فرعٍ في فرعه الوحيد معنًى.
+         */
+        $branches = $branch === null && Branch::where('business_id', $bid)->count() > 1;
+        $free = fn (float $amount) => $branches && abs($amount) > 0.0005
+            ? __('غير منسوب لفرع :a', ['a' => self::isolatedMoney($amount)]) : null;
+
+        $cards = [
+            array_merge(
+                ['label' => __('مقبوضات اليوم'), 'value' => self::money($in['total']), 'icon' => 'wallet', 'color' => 'success'],
+                self::trend($in['total'], $inYesterday),
+                ['hint' => self::joinHint([
+                    abs($in['paymob']) > 0.0005 ? __('منه عبر Paymob :a', ['a' => self::isolatedMoney($in['paymob'])]) : null,
+                    $in['out'] > 0.0005 ? __('بعد ردّ :a', ['a' => self::isolatedMoney($in['out'])]) : null,
+                    $free($in['unattributed']),
+                    self::refundsHint($refunds),
+                ], __('مالٌ وصل فعلًا'))],
+            ),
+        ];
+
+        $credit = $branch === null ? Receivables::credit($bid) : 0.0;
+        $cards[] = [
+            'label' => __('مستحقات العملاء'), 'value' => self::money(Receivables::outstanding($bid, $branch)),
+            'icon' => 'banknote', 'color' => 'warning',
+            'hint' => self::joinHint([
+                __('رصيد حالي'),
+                __('فواتير قائمة وبيع آجل'),
+                $credit > 0.0005 ? __('رصيدٌ دائن للعملاء :a لا يُطرح منها', ['a' => self::isolatedMoney($credit)]) : null,
+                $branch === null ? $free(Receivables::unattributed($bid)) : null,
+            ]),
+        ];
+
+        if (PaymentLinks::ready($bid) || DB::table('customer_payment_links')->where('business_id', $bid)->where('is_live', true)->exists()) {
+            $wait = PaymentLinks::awaiting($bid, $branch);
+            $cards[] = [
+                'label' => __('روابط بانتظار الدفع'), 'value' => self::money($wait['amount']),
+                'icon' => 'hourglass', 'color' => 'info',
+                'hint' => self::joinHint([
+                    __('رصيد حالي'),
+                    __('عدد الروابط :n — لا تُجمع مع المستحقات', ['n' => $wait['count']]),
+                    $wait['capped'] > 0.0005 ? __('لم يُعدّ :a فوق باقي فواتيرها', ['a' => self::isolatedMoney($wait['capped'])]) : null,
+                    $free($wait['unattributed']),
+                ]),
+            ];
+        }
+
+        return $cards;
+    }
+
+    /**
+     * ردٌّ من Paymob ينتظر التسوية — بمبلغه الموقَّع، وما لا يُعرف مبلغُه بعددِه.
+     *
+     * انظر `PaymobRefunds`: لا يُقال مبلغُ ردٍّ لم يُوقَّع، فلا يُلغى تحصيلٌ
+     * بقي أكثرُه لأنّ البطاقة قالت إنّه رُدّ كلُّه.
+     */
+    private static function refundsHint(array $refunds): ?string
+    {
+        if ($refunds['cases'] === 0) {
+            return null;
+        }
+
+        $amount = self::isolatedMoney($refunds['amount']);
+
+        return match (true) {
+            $refunds['unknown'] === 0 => __('استرجاعٌ من Paymob ينتظر التسوية :a', ['a' => $amount]),
+            $refunds['amount'] > 0.0005 => __('استرجاعٌ من Paymob ينتظر التسوية :a، و:n بمبلغٍ يُراجَع في Paymob', ['a' => $amount, 'n' => $refunds['unknown']]),
+            default => __('استرجاعٌ من Paymob ينتظر التسوية: :n بمبلغٍ يُراجَع في Paymob', ['n' => $refunds['unknown']]),
+        };
+    }
+
+    /**
+     * سطورُ البطاقة الصغيرة — لكلّ معلومةٍ سطرٌ، وما لا يُقال يسقط.
+     *
+     * كانت تُجمع في سطرٍ واحدٍ بفاصل، فيلتفّ في بطاقةٍ ضيّقة ثلاثَ مرّات ويقع
+     * الرقمُ في آخر سطرٍ وعملتُه في أوّل الذي يليه. والسطرُ يُكسر هنا
+     * (`StatCard` تعرضه `whitespace-pre-line`)، وحين لا تفصيلَ يُقال المعنى.
+     */
+    private static function joinHint(array $parts, ?string $otherwise = null): string
+    {
+        $lines = array_values(array_filter($parts));
+
+        return implode("\n", $lines === [] && $otherwise !== null ? [$otherwise] : $lines);
+    }
+
+    /**
+     * مبلغٌ داخلَ جملة — وحدةٌ واحدةٌ لا تنقسم ولا تختلط بما حولها.
+     *
+     * «منه عبر Paymob ١١٥٫٠٠٠ ر.ع» تُقرأ في سطرٍ عربيّ «ر.ع ١١٥٫٠٠٠ Paymob»:
+     * الكلمةُ اللاتينيّةُ والرقمُ يصيران مقطعًا واحدًا من اليسار. فيُعزل المبلغ
+     * (FSI…PDI) ويُربط رقمُه بعملته بمسافةٍ لا تنكسر.
+     */
+    public static function isolatedMoney(float $amount): string
+    {
+        return "\u{2068}".str_replace(' ', "\u{00A0}", self::money($amount))."\u{2069}";
     }
 
     /**
@@ -1006,12 +1359,16 @@ class Demo
      *
      * والقاعدةُ هي قاعدةُ `Product::statusFor` نفسُها — «أقلُّ من الحدّ» —
      * مطبَّقةً على رصيد الفرع. ولا تُعاد كتابتُها هنا استعلامًا ثالثًا.
+     *
+     * والمتتبَّعُ وحده كما في الإجماليّ (`needsStockAlert`): خدمةٌ رصيدُها
+     * صفرٌ تحت حدٍّ عشرة كانت ترفع العدّاد كلّما اختار التاجرُ فرعًا، و«كل
+     * الفروع» لا يعدّها — سؤالٌ واحد بجوابين.
      */
     private static function lowStockInBranch(int $businessId, int $branchId): int
     {
         $books = BranchStock::books($businessId);
 
-        return Product::where('business_id', $businessId)->get(['id', 'alert_qty'])
+        return Product::where('business_id', $businessId)->where('tracks_stock', true)->get(['id', 'alert_qty'])
             ->filter(fn ($p) => (int) ($books[$p->id][$branchId] ?? 0) < (int) $p->alert_qty)
             ->count();
     }
@@ -1048,6 +1405,8 @@ class Demo
             'id' => $c->id,
             'name' => $c->name,
             'name_en' => $c->name_en,
+            // للعرض بلغة الشاشة — والقيمةُ في المرشّحات `name` كما حُفظ
+            'label' => CategoryName::display($c->name, $c->name_en, app()->getLocale()),
             'products' => $c->products_count,
             'icon' => $c->icon,
             'color' => self::categoryColor($c->color),
@@ -1066,7 +1425,14 @@ class Demo
             'label' => self::ln($a->name, $a->name_en),
             'price' => (float) $a->price,
             'icon' => $a->icon,
-            'active' => (bool) $a->active,
+            /*
+             * «تُعرض في الكاشير» — نشطةٌ ومفتوحةٌ لنقطة البيع (`Addon::sellsAtPos`).
+             *
+             * القائمةُ لشاشة الصندوق وحدَها، وكلُّ موضعٍ فيها يرشّح بهذا العَلَم
+             * (`shownAddons`، ونافذةُ الطلب المخصَّص). فإضافةٌ فُتحت للموقع وحده
+             * لا تُعرض على الكاشير ليضغطها ثمّ يردّها الخادم.
+             */
+            'active' => $a->sellsAtPos(),
         ])->all();
     }
 
@@ -1082,6 +1448,59 @@ class Demo
      */
     public static function products(?int $branchId = null, ?Request $filter = null): array
     {
+        return self::productRows($branchId, $filter, false);
+    }
+
+    /**
+     * ═══ أصنافُ شاشة الصندوق — ما يقرؤه الصندوقُ وحده ═══
+     *
+     * الصفُّ نفسُه الذي تبنيه `products()` لكلّ واجهة، وبالاستعلامات نفسِها —
+     * ثمّ يُسقط منه ما لا يقرؤه الصندوق (`forTill`). فما بقي فيه هو هو حرفًا:
+     * السعرُ والضريبةُ والمخزونُ والمقاساتُ والإضافاتُ وأهليّةُ البيع. والقائمةُ
+     * المشتركة (المشتريات، وما يبحث بالمعرّف) كما كانت.
+     *
+     * @param  int|null  $branchId  الفرعُ الذي يُخصم منه البيع
+     */
+    /**
+     * @param  (\Closure(Builder): mixed)|null  $only  ‏بعضُ الأصناف لا كلُّها — يُضيّق
+     *                                                 استعلامَ الأصناف (ومقاساتِها معه)، ولا يغيّر شيئًا في صفّ ما بقي. لمزامنة الكتالوج
+     *                                                 على الجهاز (`TillCatalog`): ما تغيّر يُبنى وحده، بالدالّة نفسِها.
+     */
+    public static function tillProducts(?int $branchId, ?\Closure $only = null): array
+    {
+        return self::productRows($branchId, null, true, $only);
+    }
+
+    /**
+     * ‏يُسقط من صفّ الصنف ما لا يقرؤه الصندوق — ولا يغيّر قيمةً فيما يبقى.
+     *
+     * - `published` و`description_web_enabled`: للموقع. والصندوقُ يقرأ أهليّتَه
+     *   من `active` و`pos_enabled`، ونصَّ وصفه من `pos_description` (و`null`
+     *   حين لم يُفتح له — `ProductDescription::atPos`)، فلا يحتاج مفتاحَيهما.
+     * - `description_pos_enabled`: قرارُه في `pos_description` نفسِه.
+     * - `cat_label`: لا يقرؤه الصندوق؛ أقسامُه من `posCategories` وترشيحُه بـ`cat`.
+     * - `label` حين يساوي `name` حرفًا بحرف — والصندوقُ يقرأ غائبَه `name`
+     *   (`lib/till-products.ts`). لا يُستنتج من قاعدة عرض: يُسقط حيث هو هو فقط.
+     *
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    public static function forTill(array $row): array
+    {
+        unset($row['published'], $row['cat_label'], $row['description_pos_enabled'], $row['description_web_enabled']);
+        if (array_key_exists('label', $row) && $row['label'] === $row['name']) {
+            unset($row['label']);
+        }
+
+        return $row;
+    }
+
+    /**
+     * @param  bool  $till  لشاشة الصندوق (`tillProducts`) — يُسقط ما لا تقرؤه
+     * @param  (\Closure(Builder): mixed)|null  $only  ‏بعضُ الأصناف (`tillProducts`)
+     */
+    private static function productRows(?int $branchId, ?Request $filter, bool $till, ?\Closure $only = null): array
+    {
         $available = Stock::availabilityResolver(self::bid(), $branchId);
 
         /*
@@ -1091,7 +1510,14 @@ class Demo
          * ستُطلق أربعمئة استعلامٍ قبل أن تُرسم.
          */
         $variants = ProductVariant::where('business_id', self::bid())
-            ->where('active', true)->orderBy('sort_order')->orderBy('id')->get()->groupBy('product_id');
+            ->where('active', true)
+            // ‏‏ومقاساتُ الأصناف المطلوبة وحدها حين يُطلب بعضُها — والكلُّ كما كان
+            ->when($only !== null, function ($q) use ($only) {
+                $owners = Product::where('business_id', self::bid());
+                $only($owners);
+                $q->whereIn('product_id', $owners->select('id'));
+            })
+            ->orderBy('sort_order')->orderBy('id')->get()->groupBy('product_id');
         $addonMap = ProductAddons::map(self::bid());
         $allAddons = Addon::where('business_id', self::bid())->orderBy('id')->get();
         $recipeOwners = RecipeItem::where('business_id', self::bid())->distinct()->pluck('product_id')
@@ -1104,27 +1530,48 @@ class Demo
             ListFilters::products($query, $filter);
         }
 
-        return $query->get()->map(function ($p) use ($branchId, $available, $variants, $addonMap, $allAddons, $recipeOwners) {
+        if ($only) {
+            $only($query);
+        }
+
+        // ‏وإعدادُ الضريبة يُقرأ مرّةً للقائمة كلِّها — لا لكلّ صنف (`Vat::rateForEach`)
+        $taxOf = Vat::rateForEach(self::bid());
+
+        return $query->get()->map(function ($p) use ($branchId, $available, $variants, $addonMap, $allAddons, $recipeOwners, $taxOf, $till) {
             $qty = $branchId ? $available($p->id, (int) $p->quantity) : (int) $p->quantity;
 
-            return [
+            $row = [
                 'id' => $p->id,
                 'name' => $p->name,
                 'name_en' => $p->name_en,
                 'label' => self::ln($p->name, $p->name_en),
                 'cat' => $p->category?->name ?? '—',
+                // والقسمُ للعرض بلغة الشاشة — `cat` يبقى كما حُفظ لمطابقة النموذج
+                'cat_label' => $till ? null : ($p->category ? CategoryName::display($p->category->name, $p->category->name_en, app()->getLocale()) : '—'),
                 'price' => (float) $p->price,
                 'cost' => (float) $p->cost,
                 'qty' => $qty,
                 'sku' => $p->sku,
                 'barcode' => $p->barcode,
                 'image' => $p->image,
+                // ‏ومصغّرتُها لشبكة الصندوق — بطاقةٌ بعرض مئتين على هاتف الكاشير طوال اليوم
+                'thumb' => ImageVariants::url($p->getRawOriginal('image'), ImageVariants::THUMB),
                 'stock_status' => $p->stockStatusAt($qty),
                 /* ومن لا يُعدّ على رفٍّ تقوله الشاشةُ فلا تكتب له «المتوفر: ٠» */
                 'tracks_stock' => $p->tracksStock(),
                 'active' => (bool) $p->active,
                 // ما يُعرض في المتجر على الإنترنت — انظر App\Support\Storefront
                 'published' => (bool) $p->published,
+                // وما يُباع في نقطة البيع — والصندوقُ يعرض النشطَ المتاحَ له وحده (`Product::sellsAtPos`)
+                'pos_enabled' => (bool) ($p->pos_enabled ?? true),
+                /*
+                 * وأين يُعرض الوصف — مفتاحان مستقلّان عن القناتين فوقهما. ونصُّ
+                 * الكاشير بلغة شاشته، و`null` حين لا يُعرض له (`ProductDescription::atPos`)
+                 * — فلا يصل الصندوقَ وصفٌ لم يُفتح له.
+                 */
+                'description_pos_enabled' => (bool) ($p->description_pos_enabled ?? false),
+                'description_web_enabled' => (bool) ($p->description_web_enabled ?? true),
+                'pos_description' => ProductDescription::atPos($p, app()->getLocale()),
                 'alert' => $p->alert_qty,
                 /*
                  * النسبة الفعليّة من المصدر الذي يحتسب بها الخادم — لا العمود الخام.
@@ -1134,7 +1581,7 @@ class Demo
                  * يحتسب الخادم خمسة — ونسبةٌ تُقرأ هنا وتُحتسب هناك لا يجوز
                  * أن تُشتقّ بقاعدتين.
                  */
-                'tax' => Vat::rateFor($p, self::bid()),
+                'tax' => $taxOf($p),
                 /*
                  * المقاسات — الفعّالة منها وحدها.
                  *
@@ -1148,6 +1595,8 @@ class Demo
                     'label' => self::ln($v->name, $v->name_en),
                     'price' => (float) $v->price,
                     'sku' => $v->sku,
+                    // ‏وباركودُه — يمسحه الصندوقُ فيُضيف المقاسَ نفسَه (والموقوفُ لا يُرسل أصلًا)
+                    'barcode' => $v->barcode,
                 ])->values()->all(),
                 /*
                  * معرّفات الإضافات المسموحة — قائمةٌ صريحة لا «فراغٌ يعني الكلّ».
@@ -1160,13 +1609,30 @@ class Demo
                  *
                  * والقاعدة واحدة للشاشة والخادم: ProductAddons::for.
                  */
-                'addon_ids' => ProductAddons::for($p, $allAddons, $addonMap)
+                'addon_ids' => ProductAddons::for($p, $allAddons, $addonMap, SaleLines::POS)
                     ->pluck('id')->map(fn ($i) => (int) $i)->all(),
                 // ذو الوصفة رصيدُه مكوّناتُه لا عمودُه — تقرؤه الشاشة كي لا
                 // تحذّر من نفادِ باقةٍ لا يُخصم رصيدها أصلًا
                 'has_recipe' => isset($recipeOwners[$p->id]),
                 'discount' => (float) $p->discount,
             ];
+
+            /*
+             * ‏وسعرُ البيع للصندوق — بعد خصم الصنف، من الدالّة التي يبيع بها الخادم.
+             *
+             * كان الصندوقُ يبيع بـ`price` والخادمُ بـ`sellingPrice()`: صنفٌ بـ12.276
+             * عليه 15% تقول شاشتُه 12.890 والفاتورةُ 10.957. بالاتّصال يردّ الخادمُ
+             * البيعة، وبلا اتّصالٍ يُقبض أكثرُ ممّا يُكتب. ولا يُعاد الحسابُ في
+             * المتصفّح: تقريبٌ بقاعدتين يفترق ببيسة. والمقاسُ لا يُخصم عند الخادم
+             * (`SaleLines`)، فيبقى بسعره؛ و`price` يبقى السعرَ قبل الخصم لمن يقرؤه
+             * (الطلبُ المخصَّص يقترح سعرَه من أسعار الموادّ كما كان). ويُرسل للمخصوم
+             * وحده — وغيابُه «سعرُ البيع هو `price`» (`fromTill`).
+             */
+            if ($till && $p->discountRate() > 0) {
+                $row['sale_price'] = $p->sellingPrice();
+            }
+
+            return $till ? self::forTill($row) : $row;
         })->all();
     }
 
@@ -1206,8 +1672,8 @@ class Demo
          */
         return $query->when($limit, fn ($q) => $q->limit($limit))->get()->map(fn ($o) => [
             'id' => $o->number,
-            'customer' => self::customerLabel($o->customer_name, $o->customer_name_en),
-            'employee' => $o->employee_name ?? '—',
+            'customer' => self::customerLabel($o->customer_name),
+            'employee' => $o->sellerForViewer() ?? '—',
             'branch' => $o->branch,
             'items_count' => $o->items_count,
             'total' => (float) $o->total,
@@ -1235,6 +1701,11 @@ class Demo
             return [];
         }
 
+        // أصنافُ الرفوف التي أُخذت منها الإضافات — سؤالٌ واحدٌ للطلب كلّه
+        $shelf = Product::where('business_id', self::bid())
+            ->whereIn('id', $o->items->flatMap->addons->pluck('inventory_product_id')->filter()->unique()->values())
+            ->with('boutique:id,name')->get(['id', 'name', 'name_en', 'boutique_id'])->keyBy('id');
+
         $items = $o->items->map(fn ($it) => [
             'id' => $it->id,
             'product_id' => $it->product_id,
@@ -1256,12 +1727,32 @@ class Demo
              * باسمه ولا تعرض له «تعديل الملاحظة» (`GiftCardProduct::cardLine`).
              */
             'card_line' => GiftCardProduct::cardLine($it, $o),
+            // قطعةُ بوتيكٍ خرجت من المحلّ بلا ورقة: نافذةُ التصحيح تسأل عن حال ما ينقص منها (`BoutiqueReturns::asksOnDecrease`)
+            'asks_condition' => \App\Support\BoutiqueReturns::asksOnDecrease($o, $it),
             'variant_id' => $it->variant_id,
             'addons' => $it->addons->map(fn ($a) => [
-                'name' => $a->name,
+                // باسمها في لغة الشاشة من لقطتها — `name_en` حُفظ معها ساعةَ بيعت
+                'name' => self::ln($a->name, $a->name_en),
                 'qty' => (int) $a->quantity,
+                'unit' => round((float) $a->unit_price, 3),
                 'total' => (float) $a->total,
+                /*
+                 * وللموظّف وحده: الصنفُ الذي تُخصم منه الإضافة، ورفُّ بوتيكه إن
+                 * كان له — ليعرف ما يُؤخذ من أين. بلا تكلفةٍ ولا ما للبوتيك:
+                 * هذا يُقرأ في كشفه لا في صفحة الطلب، ولا يبلغ ورقةَ الزبون.
+                 */
+                'from' => ($p = $shelf->get($a->inventory_product_id))
+                    ? ['product' => self::ln($p->name, $p->name_en), 'boutique' => $p->boutique?->name]
+                    : null,
             ])->all(),
+            /*
+             * وطريقتُها بقاعدة الورق (`ItemAddons`): المجبيّةُ فوق الثمن تُكتب
+             * صفوفًا تحت البند ومبلغُه ثمنُه وحده (`own_total`)، وما داخل الثمن
+             * يُسمّى بلا مال. و`total` يبقى ثمنَه وإضافاتِه كما كان لمن يقرؤه.
+             */
+            'addons_mode' => ItemAddons::of($it)['mode'],
+            'addons_total' => round((float) $it->addons_total, 3),
+            'own_total' => round((float) ($it->total ?: $it->price * $it->quantity), 3),
             /*
              * ═══ وما اختاره الزبونُ يصل شاشةَ طلبه ═══
              *
@@ -1284,7 +1775,7 @@ class Demo
         return [
             'id' => $o->number,
             'db_id' => $o->id,
-            'customer' => self::customerLabel($o->customer_name, $o->customer_name_en),
+            'customer' => self::customerLabel($o->customer_name),
             /*
              * ولغةُ رسائل واتساب التي ستخرج بها إشعاراتُ هذا الطلب.
              *
@@ -1303,11 +1794,19 @@ class Demo
             'customer_alert' => $o->customer
                 ? CustomerFlags::context($o->customer, CustomerFlags::settings(self::bid()))['alert']
                 : null,
-            'employee' => $o->employee_name ?? '—',
+            'employee' => $o->sellerForViewer() ?? '—',
             'branch' => $o->branch ?? __('الفرع الرئيسي'),
             'status' => $o->status,
             'payment' => $o->payment_method,
             'payment_status' => $o->payment_status ?? 'مدفوع',
+            /*
+             * وما تعرضه الشاشة: حالُ السداد من تحصيلاته (`OrderPaymentState`).
+             *
+             * `payment_status` فوقه معناه «بيعةٌ آجلة» للدفتر والتصحيح، ويُكتب يومَ
+             * البيع ولا يتغيّر — فطلبٌ قُبضت فاتورتُه كان يُعرض «غير مدفوع». ويبقى
+             * لما يسأله التصحيحُ (أتُردّ فروقُه أم تُفوتَر)، والشارةُ من هنا.
+             */
+            'pay_state' => OrderPaymentState::of($o),
             'date' => optional($o->ordered_at)->format('Y-m-d H:i') ?? '—',
             'subtotal' => (float) $o->subtotal,
             'discount' => (float) $o->discount,
@@ -1352,15 +1851,56 @@ class Demo
             // ما بقي على فاتورةٍ مدفوعة ثمّ زادت ولم يُحصَّل بعد (`OrderCorrection::addLine`)
             'balance_due' => (float) $o->balance_due,
             // ما يجوز الانتقال إليه من الحالة الحالية — لا كلّ الحالات
-            'next_statuses' => OrderStatus::nextFrom($o->status),
+            // و«ملغي» لمن يملك إلغاءَ الطلب وحده — كما يقبله الخادم (`OrderDetailController::status`)
+            'next_statuses' => array_values(array_filter(
+                OrderStatus::nextFrom($o->status),
+                fn ($s) => $s !== OrderStatus::CANCELLED || (bool) auth()->user()?->may(Permissions::PREPARATION_CANCEL),
+            )),
             // قناةُ الطلب — تقرؤها «طباعة تلقائية عند تأكيد طلب الموقع» لتفتح نافذتها في الضغطة
             'channel' => $o->channel,
+            /*
+             * ومن أكّده أوّلَ مرّةٍ ومتى — غيرُ «الموظف» الذي أنشأه (`OrderTransition::confirms`).
+             * و`moment` يومُ التأكيد وساعتُه كاملين: الصفحةُ تقرؤه وحده لا بجوار يوم الطلب.
+             */
+            'confirmation' => ($c = SaleCells::confirmation($o)) === null ? null : $c + [
+                'moment' => $o->confirmed_at !== null ? SaleCells::moment($o->confirmed_at) : null,
+            ],
             'occasions' => FlowerOrder::occasionOptions(),
             'fulfillments' => FlowerOrder::fulfillmentOptions(),
             'items' => $items,
             'edits' => self::orderEdits($o->id),
             // ما أذن به التاجر وحده يُعرض في التصحيح — لا يُصحَّح إلى وسيلةٍ مُطفأة
             'payment_methods' => PaymentMethods::enabled(self::businessSettings()),
+            /*
+             * وموافقةُ زبون الموقع على الشروط — النسخةُ التي وافق عليها ولغتُها ووقتُها،
+             * ونصُّها كما رآه. ولا شيء لطلبٍ لم يُسأل صاحبُه (`Store\StoreTerms`).
+             */
+            'terms' => self::orderTerms($o),
+        ];
+    }
+
+    /**
+     * @return array{version: int, lang: string, at: string, hash: string, text: string}|null
+     */
+    private static function orderTerms(Order $o): ?array
+    {
+        if ($o->terms_version_id === null) {
+            return null;
+        }
+
+        // والنسخةُ من متجر الطلب نفسِه — لا تُقرأ نسخةُ متجرٍ آخر بمعرّفٍ مدسوس
+        $v = StoreTermsVersion::where('business_id', $o->business_id)->find($o->terms_version_id);
+
+        if ($v === null) {
+            return null;
+        }
+
+        return [
+            'version' => (int) $v->version,
+            'lang' => (string) $o->terms_lang,
+            'at' => optional($o->terms_accepted_at)->format('Y-m-d H:i') ?? '',
+            'hash' => (string) $o->terms_hash,
+            'text' => $v->body((string) $o->terms_lang),
         ];
     }
 
@@ -1390,16 +1930,16 @@ class Demo
     /**
      * @param  Request|null  $filter  بحث الشاشة — الملفّ يتبعه
      */
-    public static function customers(?Request $filter = null): array
+    public static function customers(?Request $filter = null, ?int $id = null): array
     {
         /*
          * المُباع وحده، وباستعلامٍ واحد.
          *
          * كان الإنفاق وآخر طلبٍ يُسألان لكل عميل على حدة — ثلاثة استعلامات
          * في كل صفّ، فمئتا عميلٍ ستّمئة استعلام — ويجمعان الملغى والمعلّق
-         * معًا، فيخالفان صفحة العميل نفسه.
+         * معًا، فيخالفان صفحة العميل نفسه. وصارت المشترياتُ تعريفَ القائمة
+         * نفسَه: الطلبُ والفاتورةُ المستقلّة (`CustomerPurchases`).
          */
-        $sold = fn ($q) => $q->sold();
 
         /*
          * وآخرُ فاتورةٍ برقمها لا بتاريخها وحده.
@@ -1416,15 +1956,13 @@ class Demo
             ->orderByDesc('id')
             ->limit(1);
 
-        $query = Customer::where('business_id', self::bid())
+        $query = CustomerPurchases::apply(Customer::where('business_id', self::bid())
+            ->when($id !== null, fn ($q) => $q->whereKey($id))
             ->select('customers.*')
             ->addSelect([
                 'last_invoice' => $lastSold('number'),
                 'last_invoice_total' => $lastSold('total'),
-            ])
-            ->withCount(['orders as orders_count' => $sold])
-            ->withSum(['orders as orders_sum_total' => $sold], 'total')
-            ->withMax(['orders as orders_max_ordered_at' => $sold], 'ordered_at')
+            ]))
             ->orderBy('id');
 
         // الملفّ يتبع بحث الشاشة
@@ -1436,7 +1974,8 @@ class Demo
             'id' => $c->id,
             'name' => $c->name,
             'name_en' => $c->name_en,
-            'label' => self::ln($c->name, $c->name_en),
+            // الاسمُ كما كُتب، بأيّ لغةٍ كانت الواجهة — انظر Customers::asEntered
+            'label' => $c->name,
             'phone' => $c->phone,
             'email' => $c->email,
             'tax_number' => $c->tax_number,
@@ -1466,11 +2005,16 @@ class Demo
             'birth_year' => $c->birth_year,
             'alert_type' => $c->alert_type,
             'alert_reason' => $c->alert_reason,
-            'orders' => $c->orders_count,
-            'total_spent' => (float) ($c->orders_sum_total ?? 0),
-            'last_order' => $c->orders_max_ordered_at
-                ? \Illuminate\Support\Carbon::parse($c->orders_max_ordered_at)->format('Y-m-d')
-                : '—',
+            // عددُ المشتريات وإجماليُّها وآخرُها — تعريفُ قائمة العملاء نفسُه (`CustomerPurchases`)
+            'orders' => CustomerPurchases::count($c),
+            'total_spent' => CustomerPurchases::total($c),
+            'last_order' => ($last = CustomerPurchases::last($c)) ? $last['date'] : '—',
+            'last_purchase' => $last,
+            /*
+             * و«آخرُ فاتورة» للصندوق آخرُ **طلب**: يفتحها الكاشير برقمها في
+             * تفاصيل الطلب (`pos.order-details`) ليطبع نسخةً — والفاتورةُ
+             * المستقلّة لا تُفتح هناك.
+             */
             'last_invoice' => $c->last_invoice,
             'last_invoice_total' => $c->last_invoice === null ? null : (float) $c->last_invoice_total,
             'points' => $c->points,
@@ -1491,24 +2035,12 @@ class Demo
         ])->all();
     }
 
-    /** طلبات عميل محدّد (سجل مشترياته) */
-    public static function customerOrders($id): array
-    {
-        return Order::where('business_id', self::bid())->where('customer_id', $id)->sold()
-            ->withCount('items')->orderByDesc('ordered_at')->get()->map(fn ($o) => [
-                'id' => $o->number,
-                'items_count' => $o->items_count,
-                'total' => (float) $o->total,
-                'payment' => $o->payment_method,
-                'status' => $o->status,
-                'date' => optional($o->ordered_at)->format('Y-m-d H:i') ?? '—',
-            ])->all();
-    }
-
     /**
      * @param  int|null  $branchId  فرعٌ تُحصر فيه مبيعاتُهم — و`null` للمتجر كلِّه
+     * @param  ReportingPeriod|null  $period  فترةُ «ما حقّقه» — تمرّرها لوحةُ التحكم لتتبع منتقيها
+     *                                        (قرار المالك 2026-12-08)؛ و`null` للشهر الجاري كما كان
      */
-    public static function employees(?int $branchId = null): array
+    public static function employees(?int $branchId = null, ?ReportingPeriod $period = null): array
     {
         $bid = self::bid();
 
@@ -1530,7 +2062,8 @@ class Demo
 
         // مبيعات كل موظف خلال الشهر الحالي (من الطلبات المرتبطة به)
         $monthly = $scope(Order::where('business_id', $bid)->sold()
-            ->whereBetween('ordered_at', [now()->startOfMonth(), now()->endOfMonth()])
+            ->when($period === null, fn ($q) => $q->whereBetween('ordered_at', [now()->startOfMonth(), now()->endOfMonth()]))
+            ->when($period !== null, fn ($q) => $period->bound($q, 'ordered_at'))
             ->whereNotNull('user_id'))
             ->selectRaw('user_id, SUM(total) as s')->groupBy('user_id')->pluck('s', 'user_id');
 
@@ -1760,7 +2293,8 @@ class Demo
     /** اقتراح إعادة الطلب: منتجات وصلت حدّ التنبيه (كمية مقترحة تُعيدها لضعف الحدّ) */
     public static function reorderSuggestions(): array
     {
-        return Product::where('business_id', self::bid())->where('active', true)
+        // ولا يُقترح شراءُ ما لا رفَّ له — خدمةٌ أو رسمٌ أو صنفٌ أُوقف تتبّعُه
+        return Product::where('business_id', self::bid())->where('active', true)->where('tracks_stock', true)
             ->whereColumn('quantity', '<=', 'alert_qty')->orderBy('quantity')->get()->map(fn ($p) => [
                 'id' => $p->id,
                 'name' => $p->name,
@@ -2091,6 +2625,24 @@ class Demo
             foreach (self::addonCostByBucket($bid, $start, $end, $branchId, $bucket) as $key => $cost) {
                 $cogs[$key] = ($cogs[$key] ?? 0.0) + $cost;
             }
+
+            /*
+             * وقطعُ البوتيك داخل باقات فواتير العملاء: لا بندَ طلبٍ لها يحمل تكلفتَها، وقيدُها في
+             * الدفتر يومَ الفاتورة (`BoutiqueInvoicePieces`). وفاتورةُ العميل ليست قناةً في
+             * `SalesChannel`، فلا تُعدّ لقناةٍ بعينها.
+             */
+            $entryBucket = $unit === null ? "'all'" : self::bucketSql('journal_entries.entry_date', $unit);
+            // وحصّةُ البوتيك المقيَّدةُ يومَ البيع في عرض الأصيل (5110): تكلفةُ بضاعةٍ تُقرأ هنا لا في المصروفات التشغيليّة
+            Ledger::consignedCostLines($bid, $start, $end, $branchId)
+                ->selectRaw("{$entryBucket} as bucket, SUM(journal_lines.debit - journal_lines.credit) as cost")->groupBy('bucket')->get()
+                ->each(function ($r) use (&$cogs) {
+                    $cogs[(string) $r->bucket] = ($cogs[(string) $r->bucket] ?? 0.0) + (float) $r->cost;
+                });
+            BoutiqueInvoicePieces::cost($bid, $start, $end, $branchId)
+                ->selectRaw("{$entryBucket} as bucket, SUM(journal_lines.debit - journal_lines.credit) as cost")->groupBy('bucket')->get()
+                ->each(function ($r) use (&$cogs) {
+                    $cogs[(string) $r->bucket] = ($cogs[(string) $r->bucket] ?? 0.0) + (float) $r->cost;
+                });
         }
 
         return $cogs;
@@ -2209,9 +2761,26 @@ class Demo
         $books = BranchStock::books(self::bid());
         $here = self::currentBranchId();
 
+        /*
+         * والقيمةُ لما على رفٍّ وحده.
+         *
+         * صنفٌ أُوقف تتبّعُه تبقى له كميّتُه القديمة — لا تُمحى، فهي ما يعود
+         * إن أُعيد التتبّع — وكانت تُضرب في تكلفته فتُحسب بضاعةً في قيمة
+         * المخزون. فتبقى الكميّةُ معروضةً كما هي، وقيمتُها صفر.
+         *
+         * وبضاعةُ البوتيك أمانةٌ يملكها هو حتّى تُباع — «لا تدخل قيمةَ مخزون
+         * المحلّ» (`Boutiques::CONSIGNED_COST`). على الرفّ هي فتُعدّ ويُنبَّه
+         * بنفادها، ولا قيمةَ لها في مال التاجر.
+         */
+        $worth = fn (Product $p, int $qty) => $p->tracksStock() && ! $p->boutique_id
+            ? round((float) $p->cost * $qty, 3) : 0.0;
+
         return Product::where('business_id', self::bid())->orderBy('id')->get()->map(fn ($p) => [
             'id' => $p->id,
             'name' => $p->name,
+            // واسمُه الإنجليزيّ للبحث، واسمُه بلغة الشاشة للعرض
+            'name_en' => $p->name_en,
+            'label' => self::ln($p->name, $p->name_en),
             'sku' => $p->sku,
             'qty' => $here ? (int) ($books[$p->id][$here] ?? 0) : $p->quantity,
             // الإجمالي يبقى معروضًا: من يرى فرعه صفرًا يحتاج أن يعرف أن في غيره بضاعة
@@ -2229,9 +2798,11 @@ class Demo
              * (cost × qty) فتقرأ الصواب، والملفّ يأخذ ما أُرسل — فيختلف
              * الرقم بين ما رآه التاجر وما أرسله إلى محاسبه.
              */
-            'value' => round((float) $p->cost * ($here ? (int) ($books[$p->id][$here] ?? 0) : (int) $p->quantity), 3),
+            'value' => $worth($p, $here ? (int) ($books[$p->id][$here] ?? 0) : (int) $p->quantity),
             // وقيمة الشركة تبقى معروضةً باسمها لا تحت اسم الفرع
-            'totalValue' => round((float) $p->cost * (int) $p->quantity, 3),
+            'totalValue' => $worth($p, (int) $p->quantity),
+            'tracked' => $p->tracksStock(),
+            'consigned' => (bool) $p->boutique_id,
             'updated' => optional($p->updated_at)->format('Y-m-d') ?? '—',
             'branches' => ($stocks[$p->id] ?? collect())
                 ->map(fn ($s) => ['name' => $branchNames[$s->branch_id] ?? '—', 'qty' => (int) $s->quantity])
@@ -2397,7 +2968,8 @@ class Demo
          */
         $net = Ledger::netRevenue($bid, $start);
         $tax = Ledger::outputTax($bid, $start);
-        $total = $net + $tax;
+        // والإجماليُّ لا تنقصه حصصُ البوتيكات المقيَّدةُ يومَ البيع (4190) — ينقص بها صافي الإيراد وحده
+        $total = $net + $tax + Ledger::boutiqueShares($bid, $start);
         $cash = (float) Transaction::where('business_id', $bid)->notCancelled()->where('type', 'دخل')
             ->when($start, fn ($q) => $q->where('occurred_at', '>=', $start))
             ->where('method', 'نقدي')->sum('amount');
@@ -2409,7 +2981,7 @@ class Demo
             // والفترةُ السابقة تُقاس بالمقياس نفسه، وإلا كان الاتجاهُ فرقَ تعريفين
             $pNet = Ledger::netRevenue($bid, $prev[0], $prev[1]);
             $pTax = Ledger::outputTax($bid, $prev[0], $prev[1]);
-            $pTotal = $pNet + $pTax;
+            $pTotal = $pNet + $pTax + Ledger::boutiqueShares($bid, $prev[0], $prev[1]);
             $pCash = (float) Transaction::where('business_id', $bid)->notCancelled()->where('type', 'دخل')
                 ->whereBetween('occurred_at', $prev)->where('method', 'نقدي')->sum('amount');
         }
@@ -2735,6 +3307,21 @@ class Demo
         $counts = $rows->pluck('c', 'bucket');
 
         /*
+         * ونطاقُ البوتيك معه بنودُه في فواتير العملاء بلا طلب — كبطاقته فوق المخطّط
+         * (`Boutiques::soldTotals`). مبلغٌ لا طلب: العددُ عددُ الطلبات كما كان.
+         */
+        if ($boutique instanceof Boutique && ($channel === null || $channel === '')) {
+            $at = str_replace('ordered_at', $unit === 'hour' ? 'boutique_invoice_lines.issued_at' : 'customer_invoices.issued_at', $format);
+            $invoiced = BoutiqueInvoiceDues::sold($bid, (int) $boutique->id, $start, $cutoff, $branchId)
+                ->selectRaw("{$at} as bucket, SUM(boutique_invoice_lines.gross - boutique_invoice_lines.returned_gross) as s")
+                ->groupByRaw($at)->toBase()->get()->pluck('s', 'bucket');
+            $sums = $sums->map(fn ($v) => (float) $v);
+            foreach ($invoiced as $bucket => $sum) {
+                $sums[$bucket] = ($sums[$bucket] ?? 0.0) + (float) $sum;
+            }
+        }
+
+        /*
          * ═══ والمتجرُ كلُّه من الدفتر — كبطاقته ═══
          *
          * بطاقةُ «إجمالي المبيعات» فوق المخطّط تُقرأ من الدفتر للمتجر كلِّه
@@ -2952,11 +3539,10 @@ class Demo
          * مجموعُ عمود الإنفاق تحتها «٢٠٠»، و**قفز «متوسط الإنفاق» إلى ١٢٠٠**:
          * متوسّطٌ للفرد أكبرُ ممّا أنفقه كلُّ من تعرضهم الشاشة مجتمعين.
          *
-         * و`whereHas` تمرّ على العلاقة، فيسري عليها حذفُ العميل الناعم —
-         * فيُقرأ الجدولان من عالمٍ واحد.
+         * فتُجمع من صفوف العملاء أنفسِهم، فيسري عليها حذفُ العميل الناعم —
+         * فيُقرأ الجدولان من عالمٍ واحد، وبتعريف القائمة (`CustomerPurchases`).
          */
-        $totalPurchases = (float) Order::where('business_id', $bid)->sold()
-            ->whereHas('customer')->sum('total');
+        $totalPurchases = CustomerPurchases::storeTotal($bid);
 
         return [
             'total' => $total,
@@ -3056,7 +3642,7 @@ class Demo
             ->withCount('items')->orderByDesc('ordered_at')->limit($limit)->get()
             ->map(fn ($o) => [
                 'id' => $o->number,
-                'customer' => self::customerLabel($o->customer_name, $o->customer_name_en),
+                'customer' => self::customerLabel($o->customer_name),
                 'items_count' => (int) $o->items_count,
                 'total' => (float) $o->total,
                 'payment' => $o->payment_method,
@@ -3098,7 +3684,7 @@ class Demo
     {
         return ActivityLog::where('user_id', $userId)->latest('id')->limit($limit)->get()
             ->map(fn ($a) => [
-                'text' => $a->description,
+                'text' => BoutiqueAccess::activity($a->subject_type, $a->description, auth()->user()),
                 'time' => optional($a->created_at)?->diffForHumans() ?? '—',
                 'icon' => $a->icon,
                 'color' => $a->color,
@@ -3119,9 +3705,10 @@ class Demo
         // المنتهي: تاجرٌ حقيقيّ لم يعد ساريًا — لا دورةٌ قديمة لمن جدّد
         $expired = Business::real()->count() - Business::live()->count();
 
-        // الإيراد المتكرّر من آخر اشتراكٍ لكل متجرٍ مشترك، لا من كل دوراته
+        // الإيراد المتكرّر من آخر اشتراكٍ لكل متجرٍ مشترك، لا من كل دوراته —
+        // ومن دورةٍ مُنحت: تجديدٌ ينتظر سدادَه ليس إيرادًا بعد
         $monthly = (float) Subscription::whereIn('business_id', Business::subscribed()->select('id'))
-            ->whereIn('id', Subscription::selectRaw('MAX(id)')->groupBy('business_id'))
+            ->whereIn('id', Subscription::granted()->selectRaw('MAX(id)')->groupBy('business_id'))
             ->sum('amount');
 
         return [
@@ -3134,7 +3721,8 @@ class Demo
     public static function invoiceStats(): array
     {
         $paid = (float) Invoice::where('status', 'مدفوعة')->sum('amount');
-        $unpaid = (float) Invoice::where('status', '!=', 'مدفوعة')->sum('amount');
+        // «غير مدفوعة» بعينها: الفاتورةُ الملغاة لا تُطالَب ولا تُحسب دَينًا
+        $unpaid = (float) Invoice::where('status', 'غير مدفوعة')->sum('amount');
 
         return ['paid' => $paid, 'unpaid' => $unpaid, 'count' => Invoice::count()];
     }
@@ -3187,7 +3775,8 @@ class Demo
         } else {
             $netRevenue = Ledger::netRevenue($bid, $start, $end, $branchId);
             $tax = Ledger::outputTax($bid, $start, $end, $branchId);
-            $sales = round($netRevenue + $tax, 3);
+            // والمبيعاتُ إجماليٌّ لا تنقصه حصصُ البوتيكات المقيَّدةُ يومَ البيع (4190): صافي الإيراد ينقص بها والمبيعات لا
+            $sales = round($netRevenue + $tax + Ledger::boutiqueShares($bid, $start, $end, $branchId), 3);
         }
 
         /*
@@ -3287,12 +3876,26 @@ class Demo
             // و`soldLines` تقرأ النهايةَ شاملة: آخرُ ثانيةٍ داخلها لا أوّلُ ما بعدها
             : Boutiques::soldLines($bid, $boutique, $period->start, $period->end?->copy()->subSecond(), $branchId, $channel))
             ->selectRaw('name, SUM(quantity) as sold, SUM(total) as revenue')
-            ->groupBy('name')->orderByDesc('revenue')->orderBy('name')->limit($limit)->get();
+            ->groupBy('name')->orderByDesc('revenue')->orderBy('name')
+            ->when(! $boutique instanceof Boutique, fn ($q) => $q->limit($limit))->get();
+
+        // وللبوتيك ما بيع منه بفواتير العملاء — بالاسم نفسِه يُجمع
+        if ($boutique instanceof Boutique) {
+            $invoiced = $channel !== null && $channel !== '' ? collect() : BoutiqueInvoiceDues::sold($bid, (int) $boutique->id, $period->start, $period->end?->copy()->subSecond(), $branchId)
+                ->selectRaw('boutique_invoice_lines.name, SUM(boutique_invoice_lines.quantity - returned_quantity) as sold, SUM(boutique_invoice_lines.gross - returned_gross) as revenue')
+                ->groupBy('boutique_invoice_lines.name')->toBase()->get();
+            $rows = collect($rows->map(fn ($r) => (object) ['name' => $r->name, 'sold' => (float) $r->sold, 'revenue' => (float) $r->revenue]))
+                ->concat($invoiced)->groupBy('name')
+                ->map(fn ($g, $name) => (object) ['name' => (string) $name, 'sold' => $g->sum(fn ($r) => (float) $r->sold), 'revenue' => $g->sum(fn ($r) => (float) $r->revenue)])
+                ->sortBy([['revenue', 'desc'], ['name', 'asc']])->take($limit)->values();
+        }
         $totalRev = (float) $rows->sum('revenue');
 
         return $rows->map(function ($r) use ($bid, $totalRev) {
             $catId = Product::where('business_id', $bid)->where('name', $r->name)->value('category_id');
-            $catName = $catId ? (Category::where('id', $catId)->value('name') ?? '—') : '—';
+            // والقسمُ بلغة الشاشة (`CategoryName::display`) — واسمُ البند لقطةُ بيعه كما هو
+            $cat = $catId ? Category::where('id', $catId)->first(['name', 'name_en']) : null;
+            $catName = $cat ? CategoryName::display($cat->name, $cat->name_en, app()->getLocale()) : '—';
 
             return [
                 'name' => $r->name,
@@ -3554,10 +4157,16 @@ class Demo
         $period->bound(
             CustomerInvoice::where('business_id', $bid)->where('status', CustomerInvoice::ISSUED)
                 // «يدويّة» = رحّلت قيدَها بنفسها (`CustomerInvoices::post`) — لا ما بقي بلا طلبٍ مربوط
-                ->whereExists(fn ($q) => $q->selectRaw('1')->from('journal_entries')
+                ->where(fn ($q) => $q->whereExists(fn ($q) => $q->selectRaw('1')->from('journal_entries')
                     ->whereColumn('journal_entries.sourceable_id', 'customer_invoices.id')
                     ->where('journal_entries.sourceable_type', CustomerInvoice::class)
-                    ->where('journal_entries.source', CustomerInvoices::SOURCE)),
+                    ->where('journal_entries.source', CustomerInvoices::SOURCE))
+                    /*
+                     * أو غطّتها نقاطُ العميل كلُّها: إجماليُّها صفرٌ فلا قيدَ لها، وهي
+                     * شراءٌ يُعدّ كما تُعدّ بيعةُ الصندوق الصفريّة. والفاتورةُ من طلبٍ
+                     * لا تحمل نقاطًا (`fromOrder` يُسقطها)، فلا تُعدّ مرّتين.
+                     */
+                    ->orWhere(fn ($q) => $q->where('loyalty_points', '>', 0)->where('total', '<=', 0))),
             'issued_at',
             date: true,
         )->get(['id', 'customer_id', 'customer_name', 'total'])
@@ -3570,6 +4179,15 @@ class Demo
             date: true,
         )->with('invoice:id,customer_id,customer_name')->get(['id', 'customer_invoice_id', 'amount'])
             ->each(fn ($n) => $add((int) $n->invoice->customer_id, $n->invoice->customer_name, -(float) $n->amount, 0));
+
+        // والإشعارُ المدين زيادةٌ على ما اشترى — في يومه، كأخيه الدائن
+        $period->bound(
+            CustomerDebitNote::where('business_id', $bid)
+                ->whereHas('invoice', fn ($q) => $q->where('status', '!=', CustomerInvoice::CANCELLED)),
+            'issued_at',
+            date: true,
+        )->with('invoice:id,customer_id,customer_name')->get(['id', 'customer_invoice_id', 'amount'])
+            ->each(fn ($n) => $add((int) $n->invoice->customer_id, $n->invoice->customer_name, (float) $n->amount, 0));
 
         // الاسمُ المعروض للمسجَّل اسمُه في سجلّ العملاء — من متجره وحده، ومحذوفُه يبقى مقروءًا
         $ids = array_values(array_filter(array_column($spend, 'id')));
@@ -3681,7 +4299,8 @@ class Demo
 
     public static function customer($id): array
     {
-        return self::findById(self::customers(), $id);
+        // صفٌّ واحد بشرطه — لا المتجرُ كلُّه ثمّ يُلتقط منه واحد
+        return is_numeric($id) ? (self::customers(null, (int) $id)[0] ?? []) : [];
     }
 
     public static function employee($id): array
@@ -3717,13 +4336,16 @@ class Demo
     /**
      * اسم العميل كما يُعرض — و«عميل نقدي» ليس اسمًا.
      *
+     * والاسمُ كما كُتب، لا يختار بين عمودين بلغة الواجهة: العميلُ الواحد
+     * يُقرأ باسمٍ واحد في القائمة والطلب والورقة (`Customers::asEntered`).
+     *
      * الطلب النقدي يُخزَّن باسمٍ نصّي لا بمرجعٍ إلى عميل، فيصل إلى الشاشة
      * عربيًّا مهما كانت اللغة: كاشيرٌ لا يقرأ العربية يرى أغلبَ صفوف الطلبات
      * بلفظٍ واحد لا يفهمه. وهو وسمٌ من النظام لا اسمُ شخص، فيُترجَم.
      */
-    public static function customerLabel(?string $ar, ?string $en = null): string
+    public static function customerLabel(?string $name): string
     {
-        $label = self::ln($ar, $en);
+        $label = (string) $name;
 
         return ($label === '' || $label === 'عميل نقدي') ? __('عميل نقدي') : $label;
     }
@@ -3764,7 +4386,7 @@ class Demo
             ->withCount('items')->orderByDesc('id')->get()->map(fn ($o) => [
                 'order_id' => $o->id,
                 'id' => $o->number,
-                'customer' => self::customerLabel($o->customer_name, $o->customer_name_en),
+                'customer' => self::customerLabel($o->customer_name),
                 'items' => $o->items_count,
                 'total' => (float) $o->total,
                 'time' => optional($o->ordered_at)->format('H:i') ?? '—',
@@ -3794,13 +4416,16 @@ class Demo
 
         $term = $search !== null ? trim($search) : '';
         if ($term !== '') {
-            $op = Search::like();
-            // أسماء العملاء الذين يطابق هاتفهم كلمة البحث (للبحث برقم الهاتف)
-            $namesByPhone = Customer::where('business_id', $bid)
-                ->where('phone', $op, "%{$term}%")->pluck('name')->all();
-            $query->where(function ($w) use ($term, $namesByPhone, $op) {
-                $w->where('number', $op, "%{$term}%")
-                    ->orWhere('customer_name', $op, "%{$term}%");
+            /*
+             * برقم الفاتورة أو اسم العميل بقاعدة البحث الواحدة (`Search::match`):
+             * كلُّ كلمةٍ في أحدهما، بلا همزةٍ ولا حالة أحرف. وبهاتفه مطبَّعًا
+             * (`Customers::idsByPhone`) — كان يُطابَق كما خُزّن، فلا تجد «91234567»
+             * من حُفظ بـ«+968 9123 4567».
+             */
+            $ids = Customers::idsByPhone($bid, $term);
+            $namesByPhone = $ids === [] ? [] : Customer::where('business_id', $bid)->whereIn('id', $ids)->pluck('name')->all();
+            $query->where(function ($w) use ($term, $namesByPhone) {
+                $w->where(fn ($m) => Search::match($m, ['number', 'customer_name'], $term));
                 if ($namesByPhone) {
                     $w->orWhereIn('customer_name', $namesByPhone);
                 }
@@ -3809,7 +4434,7 @@ class Demo
 
         return $query->orderByDesc('ordered_at')->limit($limit)->get()->map(fn ($o) => [
             'number' => $o->number,
-            'customer' => self::customerLabel($o->customer_name, $o->customer_name_en),
+            'customer' => self::customerLabel($o->customer_name),
             'phone' => $phones[$o->customer_name] ?? '',
             'total' => (float) $o->total,
             'subtotal' => (float) $o->subtotal,
@@ -3818,7 +4443,7 @@ class Demo
             'delivery_fee' => (float) $o->delivery_fee,
             'payment' => $o->payment_method,
             'time' => optional($o->ordered_at)->format('Y-m-d H:i') ?? '—',
-            'employee' => $o->employee_name ?? '—',
+            'employee' => $o->sellerForViewer() ?? '—',
             'lines' => $o->items->map(fn ($it) => [
                 // الاسم بمقاسه من لقطة البند لا من علاقةٍ حيّة: مقاسٌ
                 // أُعيد تسميته لا يُغيّر فاتورةً طُبعت — انظر OrderItem::displayName
@@ -3828,7 +4453,7 @@ class Demo
                 'total' => $it->lineTotal(),
                 'note' => $it->note,
                 'addons' => $it->addons->map(fn ($a) => [
-                    'name' => $a->name,
+                    'name' => self::ln($a->name, $a->name_en),
                     'qty' => (int) $a->quantity,
                     'total' => (float) $a->total,
                 ])->all(),
@@ -3898,6 +4523,96 @@ class Demo
      * فحين يُسأل «أزال السبب؟» يُبنى بلا هذين المُرشِّحَين — يُسأل المصدرُ
      * نفسُه لا شاشةُ المستخدم. انظر `Notifications::sift`.
      */
+    /**
+     * ═══ أوّلُ الشهر: ما يحمله الشهرُ الماضي ولم يُقيَّد بعد ═══
+     *
+     * ربحُ الشهر لا يحمل رواتبه حتى تُعتمد مسيرتُه، ولا إهلاكَه حتى يُرحَّل —
+     * ولا شيءَ في أبعاد كان يذكّر بهما. فشهرٌ يُقرأ رابحًا وهو مدينٌ برواتبه،
+     * ثمّ يتغيّر رقمُه بعد أن قُرئ. والموظّفُ الذي انضمّ في منتصف الشهر يُحسب
+     * له شهرٌ كامل، ومن عُطّل حسابُه يخرج من المسيرة بلا أثر.
+     *
+     * فثلاثةُ تنبيهاتٍ في الجرس، مشتقّةٌ من الحال كأخواتها لا مخزَّنة: تظهر
+     * ما دام الأمرُ معلَّقًا وتختفي وحدها حين يُعتمد أو يُرحَّل. لا قيدَ يُكتب،
+     * ولا رقمَ يتغيّر، ولا شاشةَ جديدة — تذكيرٌ فقط، والتاجرُ يقرّر.
+     *
+     * والمسيرةُ لا يُنبَّه بها متجرٌ لم يستعمل الرواتب قبل الشهر الماضي: من لا
+     * مسيرةَ له لا يُقال له «لم تُعتمد».
+     */
+    private static function monthStartReminders(int $bid, ?User $u, bool $unfiltered, callable $add): void
+    {
+        $from = now()->subMonthNoOverflow()->startOfMonth();
+        $to = $from->copy()->endOfMonth();
+        $label = $from->format('Y-m');
+
+        if ($unfiltered || ($u && $u->may(Permissions::PAYROLL_APPROVE))) {
+            // بين بدايته ونهايته لا بتاريخه: SQLite تخزّن التاريخ بوقته فيفوت تطابقُ اليوم
+            $run = PayrollRun::where('business_id', $bid)->whereBetween('period', [$from, $to])->first();
+            $usedBefore = PayrollRun::where('business_id', $bid)->where('period', '<', $from)->exists();
+            $approved = $run && $run->status !== 'مسودة';
+
+            if (! $approved && ($run || $usedBefore)) {
+                $add('month-payroll-'.$label.'-'.($run ? 'draft' : 'none'), [
+                    'text' => $run
+                        ? __('مسيرة رواتب :m لم تُعتمد بعد — ربح الشهر لا يحمل رواتبه حتى تُعتمد.', ['m' => $label])
+                        : __('لم تُفتح مسيرة رواتب :m بعد — ربح الشهر لا يحمل رواتبه حتى تُفتح وتُعتمد.', ['m' => $label]),
+                    'time' => __('أول الشهر'),
+                    'section' => 'employees',
+                    'icon' => 'wallet', 'color' => 'warning',
+                    'url' => route('admin.payroll.index'),
+                ]);
+            }
+
+            // ومن انضمّ أو عُطّل خلال الشهر — ما دامت مسيرتُه لم تُعتمد
+            if (! $approved && ($run || $usedBefore)) {
+                $salaried = fn ($q) => $q->where('basic_salary', '>', 0)->orWhere('allowances', '>', 0);
+
+                $joined = User::where('business_id', $bid)->where('status', 'نشط')->where($salaried)
+                    ->where('created_at', '>', $from->copy()->endOfDay())->where('created_at', '<=', $to)
+                    ->orderBy('id')->limit(5)->get();
+                foreach ($joined as $e) {
+                    $add('month-joined-'.$label.'-'.$e->id, [
+                        'text' => __('انضمّ :n في :d — مسيرة :m تحسب له راتب شهر كامل، فراجع سطره قبل الاعتماد.', [
+                            'n' => $e->name, 'd' => $e->created_at->format('Y-m-d'), 'm' => $label,
+                        ]),
+                        'time' => __('أول الشهر'),
+                        'section' => 'employees',
+                        'icon' => 'user-plus', 'color' => 'info',
+                        'url' => route('admin.payroll.index'),
+                    ]);
+                }
+
+                $left = User::where('business_id', $bid)->where('status', '!=', 'نشط')->where($salaried)
+                    ->whereBetween('updated_at', [$from, $to])
+                    ->orderBy('id')->limit(5)->get();
+                foreach ($left as $e) {
+                    $add('month-left-'.$label.'-'.$e->id, [
+                        'text' => __('عُطّل حساب :n خلال :m — المسيرة لا تُدرج من عُطّل، فإن كان له مستحقّ عن أيّام عمله فراجعه قبل الاعتماد.', [
+                            'n' => $e->name, 'm' => $label,
+                        ]),
+                        'time' => __('أول الشهر'),
+                        'section' => 'employees',
+                        'icon' => 'user-minus', 'color' => 'info',
+                        'url' => route('admin.payroll.index'),
+                    ]);
+                }
+            }
+        }
+
+        $due = round((float) FixedAsset::where('business_id', $bid)->where('status', 'نشط')->get()
+            ->sum(fn (FixedAsset $a) => $a->dueThrough($to)), 3);
+        if ($due > 0) {
+            $add('month-depreciation-'.$label, [
+                'text' => __('إهلاك مستحقّ حتى نهاية :m لم يُرحَّل بعد (:a) — ربح الشهر لا يحمله حتى يُرحَّل.', [
+                    'm' => $label, 'a' => self::money($due),
+                ]),
+                'time' => __('أول الشهر'),
+                'section' => 'finance',
+                'icon' => 'building-2', 'color' => 'warning',
+                'url' => route('admin.finance.assets'),
+            ]);
+        }
+    }
+
     private static function buildNotifications(int $limit, bool $unfiltered = false): array
     {
         $u = auth()->user();
@@ -4013,6 +4728,126 @@ class Demo
                 ]);
             }
 
+            /*
+             * ومن فتح متجرَه بنفسه من الموقع — خبرٌ لكلّ مديرٍ في المنصّة.
+             *
+             * من الختم (`registration_source`) لا من السجلّ: الشركةُ التي
+             * يُضيفها مديرٌ من لوحته لا تُقرأ «تسجيلًا من الموقع». والمفتاحُ
+             * رقمُ الشركة لا اسمُها: يبقى مخفيًّا لمن أخفاه وإن تبدّل الاسم.
+             *
+             * وأيّامُه أقلُّ من عمر الإخفاء (`DISMISSAL_DAYS`): صفٌّ أُخفي لا
+             * يعود وسببُه ما زال في نافذته.
+             */
+            $signups = Business::selfSignup()
+                ->with('plan:id,name')
+                ->where('created_at', '>=', now()->subDays(SelfSignupsList::BELL_DAYS))
+                ->orderByDesc('id')->limit($limit)->get();
+
+            foreach ($signups as $b) {
+                $add('self-signup-business-'.$b->id, [
+                    'text' => __('تسجيل جديد من الموقع: :shop — :owner', [
+                        'shop' => $b->name,
+                        'owner' => $b->owner_name ?: '—',
+                    ]),
+                    'time' => implode(' · ', array_filter([
+                        $b->created_at?->diffForHumans(),
+                        // اسمُ الباقة بلغة القارئ — كما تترجمه الواجهةُ في جدول الشركات
+                        $b->plan ? __($b->plan->name) : null,
+                        $b->ends_at ? __('تجربة حتى :date', ['date' => $b->ends_at->format('d-m-Y')]) : null,
+                    ])),
+                    'icon' => 'user-plus', 'color' => 'success',
+                    'url' => route('super-admin.businesses.show', $b->id),
+                ]);
+            }
+
+            /*
+             * النسخُ الاحتياطيّ اليوميّ لا ينجح — لمدير المنصّة وحدَه.
+             *
+             * يُبنى من ملفّ حالةٍ يقرؤه التطبيقُ فقط (`BackupHealth`)، فلا صلاحيّةَ
+             * جديدةً ولا تنفيذَ على الخادم. والمفتاحُ يحمل يومَ آخر نجاح: يوقفه
+             * من أخفاه حتى تنجح نسخةٌ ثمّ يفشل بعدها فيُنبَّه من جديد.
+             */
+            if ($backup = BackupHealth::problem()) {
+                $add('backup-stale-'.preg_replace('/\D/', '', (string) $backup['last_ok']), [
+                    'text' => $backup['reason'] === 'failed'
+                        ? __('لا نسخة احتياطية ناجحة منذ أكثر من 36 ساعة، وآخر محاولة فشلت (:step).', ['step' => $backup['detail']])
+                        : __('لا نسخة احتياطية ناجحة منذ أكثر من 36 ساعة — لم تُسجَّل محاولة جديدة.'),
+                    'time' => $backup['last_ok'] ? __('آخر نجاح: :t (UTC)', ['t' => $backup['last_ok']]) : __('لم يُسجَّل نجاح'),
+                    'icon' => 'alert-triangle', 'color' => 'danger',
+                    'url' => route('super-admin.businesses.index'),
+                ]);
+            }
+
+            /*
+             * وعقدٌ وقّعه عميلُه — خبرٌ لكلّ مديرٍ في المنصّة، أسبوعًا.
+             *
+             * لا يُرسله أحد: الجرسُ يُبنى من حال المستندات، فيظهر السطرُ في
+             * الاستطلاع التالي أيًّا كانت الطريقُ التي وصل بها الرابطُ إلى العميل.
+             * والمفتاحُ رقمُ المستند: من أخفاه لا يعود إليه.
+             */
+            $signed = PlatformDocument::where('status', PlatformDocument::SIGNED)
+                ->where('signed_at', '>=', now()->subDays(7))
+                ->orderByDesc('signed_at')->limit($limit)->get();
+            foreach ($signed as $d) {
+                $add('document-signed-'.$d->id, [
+                    'text' => __('وقّع :client المستند :number', [
+                        'client' => $d->client['biz'] ?? $d->client['name'] ?? '—',
+                        'number' => $d->number,
+                    ]),
+                    'time' => optional($d->signed_at)->diffForHumans(),
+                    'icon' => 'badge-check', 'color' => 'success',
+                    'url' => route('super-admin.documents.show', $d->id),
+                ]);
+            }
+
+            /*
+             * ‏‏ومتجرٌ ربط رقمَه من رابطٍ أرسله الفريق — من أرسله ينتظر الخبر (`WhatsAppClientLinks`).
+             */
+            /*
+             * ‏‏ورقمُ متجرٍ صار رقمَ إرساله وحده، أو رُبط وما زال ينتظر، أو تعطّل وهو يُرسل منه
+             * (`WhatsAppSender`) — لا تُنقل رسائلُه إلى رقم أبعاد، فيعرف الفريقُ قبل أن يسأل التاجر.
+             */
+            $senders = WhatsAppSender::bell($limit, null, ['merchant', 'abaad']);
+            foreach ($senders['broken'] as $b) {
+                $add('wa-sender-down-'.$b['connection']->id, [
+                    'text' => __('رسائل واتساب «:shop» لا تخرج: :why', [
+                        'shop' => $b['business']->name, 'why' => WhatsAppSender::say($b['problem']['code'], $b['problem']['params'])['text'],
+                    ]),
+                    'time' => $b['problem']['since'] ?? __('الآن'),
+                    'icon' => 'message-circle', 'color' => 'danger',
+                    'url' => route('super-admin.businesses.show', $b['business']->id),
+                ]);
+            }
+            foreach ($senders['waiting'] as $r) {
+                $add('wa-sender-wait-'.$r->id, [
+                    'text' => __('رقم واتساب «:shop» مربوط ولم يصر رقم إرساله بعد: :why', [
+                        'shop' => $r->business?->name ?? '—', 'why' => WhatsAppSender::waitingFor($r)['text'],
+                    ]),
+                    'time' => optional($r->created_at)->diffForHumans(),
+                    'icon' => 'message-circle', 'color' => 'warning',
+                    'url' => route('super-admin.businesses.show', $r->business_id),
+                ]);
+            }
+            foreach ($senders['adopted'] as $r) {
+                $add('wa-sender-on-'.$r->id, [
+                    'text' => __('رسائل «:shop» تخرج من رقمه :phone — اعتُمد تلقائيًّا', ['shop' => $r->business?->name ?? '—', 'phone' => $r->phone ?: '—']),
+                    'time' => optional($r->adopted_at)->diffForHumans(),
+                    'icon' => 'message-circle', 'color' => 'success',
+                    'url' => route('super-admin.businesses.show', $r->business_id),
+                ]);
+            }
+
+            foreach (WhatsAppClientLinks::recent($limit) as $l) {
+                $add('wa-client-link-'.$l->id, [
+                    'text' => __('ربط «:shop» رقم واتساب :phone من الرابط الذي أُرسل له', [
+                        'shop' => $l->business?->name ?? '—', 'phone' => $l->connected_phone ?: '—',
+                    ]),
+                    'time' => optional($l->connected_at)->diffForHumans(),
+                    'icon' => 'message-circle', 'color' => 'success',
+                    'url' => route('super-admin.businesses.show', $l->business_id),
+                ]);
+            }
+
             $subs = Subscription::with('business')
                 ->whereNotNull('ends_at')->whereDate('ends_at', '>=', now())
                 ->whereDate('ends_at', '<=', now()->addDays(30))
@@ -4073,11 +4908,13 @@ class Demo
          */
         $googleSettings = MarketingSettings::group($bid, 'google');
 
-        if (($googleSettings['gbp_alerts_enabled'] ?? '1') === '1') {
+        /* ولا يصل مديرَ المنصّة وهو داخلٌ باسم التاجر، والمقيَّدُ بفرعٍ يُنبَّه بفرعه */
+        if (($googleSettings['gbp_alerts_enabled'] ?? '1') === '1' && ! session()->has('impersonator_id')) {
             $threshold = (int) ($googleSettings['gbp_low_rating'] ?? 2);
 
             $fresh = GoogleBusinessReview::live()
-                ->whereIn('branch_id', Branch::where('business_id', $bid)->pluck('id'))
+                ->whereIn('branch_id', CostsAndLosses::allowedBranches($bid, auth()->user())
+                    ?? Branch::where('business_id', $bid)->pluck('id'))
                 ->where('first_seen_at', '>=', now()->subDays(14))
                 ->with('branch:id,name')
                 ->orderByDesc('reviewed_at')
@@ -4117,17 +4954,54 @@ class Demo
          * والنصُّ يفرّق بين ما يُصلحه وما ننتظره نحن: «راجع أرقام زبائنك»
          * لتاجرٍ تطبيقُنا محجوب لومٌ في غير محلّه، ويجعله يلاحق ما لا يملك.
          */
-        $waAlert = WhatsAppHealth::alert($bid);
+        $waDelivery = WhatsAppHealth::delivery($bid);
+        $waAlert = WhatsAppHealth::alertFor($waDelivery);
 
-        if ($waAlert !== null) {
+        /*
+         * وعميلٌ لا يستقبل رقمُه والربطُ يعمل يُقال تنبيهًا لا عطبًا: يعرفه
+         * التاجر ليتّصل بزبونه، ولا يظنّ واتساب انقطع.
+         */
+        /*
+         * ‏‏ورقمُ المتجر نفسُه متعطّل؟ يُقال بسببه وما يُصلحه — لا «رسائل لم تصل» فوقه بسببٍ آخر
+         * (`WhatsAppSender`). ولا تخرج رسائلُه من رقم أبعاد بدلًا منه.
+         */
+        $waSender = WhatsAppSender::bell($limit, $bid, ['merchant']);
+
+        foreach ($waSender['broken'] as $b) {
+            $add('wa-sender-down-'.$b['connection']->id, [
+                'text' => __('رسائل واتساب متجرك لا تخرج: :why', ['why' => WhatsAppSender::say($b['problem']['code'], $b['problem']['params'])['text']]),
+                'time' => $b['problem']['since'] ?? __('الآن'),
+                'section' => 'integrations',
+                'icon' => 'message-circle',
+                'color' => 'danger',
+                'url' => route('admin.integrations.whatsapp'),
+            ]);
+        }
+
+        foreach ($waSender['waiting'] as $r) {
+            $add('wa-sender-wait-'.$r->id, [
+                'text' => __('رقمك مربوط ولم يصر رقم إرسال متجرك بعد: :why', ['why' => WhatsAppSender::waitingFor($r)['text']]),
+                'time' => optional($r->created_at)->format('Y-m-d H:i'),
+                'section' => 'integrations',
+                'icon' => 'message-circle',
+                'color' => 'warning',
+                'url' => route('admin.integrations.whatsapp'),
+            ]);
+        }
+
+        if ($waSender['broken'] === [] && ($waAlert !== null || $waDelivery['state'] === WhatsAppHealth::PARTIAL)) {
             $add('wa-delivery', [
-                'text' => $waAlert['ours']
-                    ? __('لم تصل :n رسالة واتساب إلى زبائنك — العطب عندنا ونعالجه', ['n' => $waAlert['count']])
-                    : __('لم تصل :n رسالة واتساب إلى زبائنك — راجع أرقامهم', ['n' => $waAlert['count']]),
+                'text' => match (true) {
+                    $waAlert === null => __('لم تصل :n رسالة واتساب إلى :c عميل — واتساب يعمل، فتحقّق من أرقامهم', [
+                        'n' => $waDelivery['failed'], 'c' => $waDelivery['customers'],
+                    ]),
+                    $waAlert['ours'] => __('لم تصل :n رسالة واتساب إلى زبائنك — العطب عندنا ونعالجه', ['n' => $waAlert['count']]),
+                    default => __('لم تصل :n رسالة واتساب إلى زبائنك — راجع أرقامهم', ['n' => $waAlert['count']]),
+                },
                 'time' => __('آخر يوم'),
                 'section' => 'marketing',
                 'icon' => 'message-circle',
-                'color' => 'danger',
+                'color' => $waAlert === null ? 'warning' : 'danger',
                 /*
                  * ويقود إلى الصفوف نفسِها لا إلى شاشة الربط.
                  *
@@ -4151,9 +5025,15 @@ class Demo
          * سكّان الجرس على حالهم.
          */
 
-        // ملخّص اليوم (بطاقة في الجرس) — يظهر فقط إذا كان مفعّلًا في الإعدادات وهناك نشاط اليوم
+        /*
+         * ملخّص اليوم (بطاقة في الجرس) — يظهر فقط إذا كان مفعّلًا في الإعدادات وهناك نشاط اليوم.
+         *
+         * وهو أرقامُ اللوحة الماليّة نفسُها (مبيعاتُ اليوم وصافيه) في الجرس، والجرسُ
+         * في كلّ صفحة: فمن لا يرى مالَ اللوحة (`Permissions::seesDashboardMoney`)
+         * لا يُحسب له — وإلّا عاد الرقمُ من بابٍ آخر.
+         */
         $dailyPref = Setting::where('business_id', $bid)->where('key', 'notify_daily_summary')->value('value');
-        if ($dailyPref !== '0') {
+        if ($dailyPref !== '0' && ($unfiltered || ! $u || Permissions::seesDashboardMoney($u))) {
             $sum = self::dailySummaryFor($bid);
             if ($sum['orders'] > 0 || $sum['sales'] > 0) {
                 $add('daily-'.$sum['date'], [
@@ -4249,6 +5129,28 @@ class Demo
                         'archive' => $archive->id,
                     ]),
                 ]);
+
+                /*
+                 * وأرشيفٌ جاهزٌ كُتبت في مداه قيودٌ بعد تجهيزه يُقال عنه ذلك
+                 * (`BusinessArchive::changedSinceBuilt`): رواتبُ الشهر تُعتمد عادةً
+                 * بعد بنائه، فيبقى الملفُّ بلاها ولا شيءَ يدلّ. لا يُعاد بناؤه
+                 * ولا يُمسّ — يُقال فقط، ومن شاء طلب نسخةً جديدة.
+                 */
+                if ($ready && $archive->changedSinceBuilt()) {
+                    $add('archive-changed-'.$archive->id, [
+                        'text' => $weekly
+                            ? __('الأرشيف الأسبوعي :period تغيّر بعد تجهيزه — سُجّلت قيود بتاريخ داخله بعد بنائه، فالملف لا يحملها.', ['period' => $period])
+                            : __('الأرشيف الشهري :period تغيّر بعد تجهيزه — سُجّلت قيود بتاريخ داخله بعد بنائه، فالملف لا يحملها.', ['period' => $period]),
+                        'time' => optional($archive->completed_at)->diffForHumans() ?? '—',
+                        'section' => 'settings',
+                        'icon' => 'triangle-alert',
+                        'color' => 'warning',
+                        'url' => route('admin.settings.index', [
+                            'section' => 'backup',
+                            'archive' => $archive->id,
+                        ]),
+                    ]);
+                }
             }
         }
 
@@ -4284,6 +5186,9 @@ class Demo
             }
         }
 
+        // وأوّلُ الشهر: ما يحمله الشهرُ الماضي ولم يُقيَّد بعد (`monthStartReminders`)
+        self::monthStartReminders($bid, $u, $unfiltered, $add);
+
         $low = Product::where('business_id', $bid)->needsStockAlert()
             ->orderBy('quantity')->limit($limit)->get();
         foreach ($low as $p) {
@@ -4296,6 +5201,48 @@ class Demo
                 'icon' => 'alert-triangle', 'color' => $p->quantity <= 0 ? 'danger' : 'warning',
                 'url' => route('admin.inventory.index'),
             ]);
+        }
+
+        /*
+         * ═══ وصندوقٌ لن يخرج منه إيصالُه ═══
+         *
+         * طابعةٌ بقيت على صندوقٍ ملغى وخلفُه بلا طابعة، وطابعتان ولا طابعةَ
+         * إيصال، وعنوانٌ يرفضه التطبيق — ما **ثبت** وحده (`TillHealth::CONFIRMED`)،
+         * صفٌّ لكلّ صندوق، لمن يملك الإعدادات. ويغيب وحده حين يُصلَح.
+         *
+         * وخلف مفتاح (`pos.till_health_bell`، مطفأٌ افتراضًا): يُشعَل بعد أن
+         * يُقرأ تقريرُ التدقيق على الإنتاج، لا يوم النشر — فلا يدقّ جرسُ كلّ
+         * تاجرٍ في صباحٍ واحد بما لم يُراجَع.
+         */
+        if (config('pos.till_health_bell') && ($unfiltered || ($u && $u->allows('settings')))) {
+            foreach (TillHealth::bellItems((int) $bid) as $key => $item) {
+                $add($key, $item + ['section' => 'settings']);
+            }
+        }
+
+        /*
+         * ═══ ومبيعاتُ بوتيكٍ لم تُسوَّ ═══
+         *
+         * لمن يُصدر الكشفَ بفعله وحده (`BoutiqueAccess::issue`)، ولمتجرٍ يستضيف بوتيكات.
+         * تذكيرٌ يُقرأ ولا يُصدر شيئًا ولا يقيّد قيدًا — انظر `BoutiqueReminders`.
+         */
+        if ($unfiltered || ($u && BoutiqueAccess::issue($u))) {
+            foreach (BoutiqueReminders::bellItems((int) $bid) as $key => $item) {
+                $add($key, $item + ['section' => 'products']);
+            }
+        }
+
+        /*
+         * ═══ وتنبيهاتُ الفروع — للمؤسسات ═══
+         *
+         * طلباتُ التزويد والنقل المعلّقة، والتحويلاتُ المتأخّرة، وفروقُ
+         * الاستلام، ونقصُ الصنف في فرعٍ بعينه — لمن يخصّه كلٌّ منها
+         * (`BranchAlerts`). وبالقدرة وحدها: باقةٌ لا تملكها لا يُبنى لها شيء.
+         */
+        if ($u && $u->business && PlanFeatures::allows($u->business, 'enterprise_alerts')) {
+            foreach (BranchAlerts::for($u, $limit) as $key => $item) {
+                $add($key, $item);
+            }
         }
         /*
          * العميل الراكد: اشترى يومًا ثم انقطع. من لم يشترِ قطّ ليس راكدًا بل
@@ -4310,7 +5257,7 @@ class Demo
                 $since = \Illuminate\Support\Carbon::parse($c->last_at);
                 $add('dormant-'.$c->id, [
                     'text' => __('عميل راكد: :name — آخر شراء قبل :days يومًا', [
-                        'name' => self::ln($c->name, $c->name_en),
+                        'name' => $c->name,
                         // وعددُ الأيّام صحيحٌ لا كسر: `diffInDays` تردّ عائمًا
                         // في Carbon 3، فيُقرأ «منذ 200.000002702 يومًا».
                         'days' => (int) $since->diffInDays(now()),
@@ -4448,6 +5395,37 @@ class Demo
         }
 
         /*
+         * ═══ وبيعةٌ وصلت بعد انقطاع وخصمُ نقاطها يحتاج مراجعة ═══
+         *
+         * اكتملت عند الصندوق بخصم نقاط، ثمّ وجدت حين وصلت رصيدًا لا يغطّيه —
+         * صُرف في صندوقٍ آخر، أو تغيّرت القواعد، أو أُطفئ البرنامج. فلم تُردّ
+         * ولم يُغيَّر مبلغُها، وصُرف من الرصيد ما وُجد فيه لا أكثر. والقرارُ
+         * لصاحب المحلّ: يقبل الفرقَ أو يتحدّث إلى الزبون.
+         */
+        $reviews = Order::where('business_id', $bid)
+            ->whereNotNull('loyalty_review')
+            // وبيعةٌ أُلغيت عادت نقاطُها المصروفة وانتهت مسألتُها (`OrderCorrection::reverseLoyalty`)
+            ->where('status', '!=', OrderStatus::CANCELLED)
+            ->orderByDesc('id')->limit($limit)->get(['id', 'number', 'loyalty_review', 'ordered_at', 'created_at']);
+
+        foreach ($reviews as $o) {
+            $r = (array) $o->loyalty_review;
+            $suspected = ($r['context'] ?? null) === 'suspected';
+
+            $add('loyalty-review-'.$o->id, [
+                'text' => $suspected
+                    ? __('بيعة :number وصلت بعد انقطاع وأرقامُ خصمها لا تتّبع أيَّ قواعد — لا تُعتمد قبل التحقّق', ['number' => $o->number])
+                    : __('بيعة :number وصلت بعد انقطاع وفيها مخالفةٌ ماليّة تحتاج مراجعة', ['number' => $o->number]),
+                'hint' => self::offlineReviewHint($r),
+                'time' => optional($o->ordered_at ?? $o->created_at)->format('Y-m-d H:i'),
+                'section' => 'orders',
+                'icon' => 'star',
+                'color' => $suspected ? 'danger' : 'warning',
+                'url' => route('admin.orders.show', $o->number),
+            ]);
+        }
+
+        /*
          * ═══ ورابطُ دفعٍ دُفع ═══
          *
          * العميلُ يدفع من هاتفه، وإشعارُ Paymob يسجّل التحصيلَ ويُقفل الفاتورة
@@ -4460,15 +5438,18 @@ class Demo
          *
          * ولمن يفتح «المالية»: بابُ الروابط هناك. ويقود إلى الفاتورة نفسِها
          * لمن يفتح قسمَها، وإلى صفحة الروابط لمن لا يفتحه.
+         *
+         * ودفعةُ التجربة ليست مالًا وصل — تُرى في صفحة الروابط بوسمها لا هنا.
          */
         $paidLinks = CustomerPaymentLink::where('business_id', $bid)
             ->where('status', CustomerPaymentLink::PAID)
+            ->where('is_live', true)
             ->where('paid_at', '>=', now()->subDays(self::PAID_LINK_DAYS))
             ->with(['customer:id,name,name_en', 'invoice:id,number'])
             ->orderByDesc('paid_at')->limit($limit)->get();
 
         foreach ($paidLinks as $link) {
-            $name = self::ln($link->customer?->name, $link->customer?->name_en) ?: '—';
+            $name = $link->customer?->name ?: '—';
             $amount = self::money((float) $link->amount);
             $toInvoice = $link->invoice !== null && ($unfiltered || ($u && $u->allows('orders')));
 
@@ -4484,6 +5465,71 @@ class Demo
                 'color' => 'success',
                 'url' => $toInvoice
                     ? route('admin.customerInvoices.show', $link->customer_invoice_id)
+                    : route('admin.finance.paymentLinks'),
+            ]);
+        }
+
+        /*
+         * ‏‏ورقمٌ رُبط بالمتجر من رابطٍ أرسله فريقُ أبعاد — من ربطه لم يدخل الحساب، فيُقال لصاحبه
+         * ليعرفه، أو ليفصله إن لم يكن منه (`WhatsAppClientLinks`).
+         */
+        foreach ($waSender['adopted'] as $r) {
+            $add('wa-sender-on-'.$r->id, [
+                'text' => __('رسائل متجرك تخرج الآن من رقمك :phone', ['phone' => $r->phone ?: '—']),
+                'time' => optional($r->adopted_at)->format('Y-m-d H:i'),
+                'section' => 'integrations',
+                'icon' => 'message-circle',
+                'color' => 'success',
+                'url' => route('admin.integrations.whatsapp'),
+            ]);
+        }
+
+        foreach (WhatsAppClientLinks::recent($limit, $bid) as $l) {
+            $add('wa-client-link-'.$l->id, [
+                'text' => __('رُبط رقم واتساب :phone بمتجرك من رابطٍ أرسله فريق أبعاد — إن لم يكن منك فافصله وراسلنا', [
+                    'phone' => $l->connected_phone ?: '—',
+                ]),
+                'time' => optional($l->connected_at)->format('Y-m-d H:i'),
+                'section' => 'integrations',
+                'icon' => 'message-circle',
+                'color' => 'info',
+                'url' => route('admin.integrations.whatsapp'),
+            ]);
+        }
+
+        /*
+         * ═══ وردٌّ أبلغت به Paymob على رابطٍ مدفوع — ينتظر التسوية ═══
+         *
+         * لا يُعكس شيءٌ تلقائيًّا (`PaymobRefunds`): المالُ في المقبوض كما
+         * يقوله الدفتر حتّى يُسوّيه صاحبُه. فيُقال له الردُّ بمبلغه الموقَّع —
+         * كاملًا أو جزءًا — أو «يُراجَع في Paymob» حين لا يُعرف كم. وإجراءٌ لا
+         * خبر: يبقى ما بقي التحصيلُ قائمًا، والمفتاحُ بمبلغه فردٌّ ثانٍ يُقال ثانيةً.
+         */
+        foreach (PaymobRefunds::linkCases($bid, $limit) as $case) {
+            $name = $case['customer'] ?: '—';
+            $toInvoice = $case['invoice_id'] !== null && ($unfiltered || ($u && $u->allows('orders')));
+            $refunded = $case['refunded'];
+
+            $add('link-refund-'.$case['id'].'-'.(int) round(($refunded ?? 0) * 1000), [
+                'text' => match (true) {
+                    $refunded === null => __('أبلغت Paymob باسترجاعٍ من دفعة :name عبر رابط الدفع — المبلغ يُراجَع في Paymob', ['name' => $name]),
+                    $refunded >= $case['amount'] => __('أبلغت Paymob بردّ :amount كاملًا من دفعة :name عبر رابط الدفع — التحصيل :payment قائمٌ حتى يُسوّى', [
+                        'amount' => self::money($refunded), 'name' => $name, 'payment' => $case['payment'],
+                    ]),
+                    default => __('أبلغت Paymob بردّ :amount من :total دفعها :name عبر رابط الدفع — التحصيل :payment قائمٌ حتى يُسوّى', [
+                        'amount' => self::money($refunded), 'total' => self::money($case['amount']), 'name' => $name, 'payment' => $case['payment'],
+                    ]),
+                },
+                'hint' => match (true) {
+                    $refunded === null => __('لا يُعكس شيءٌ تلقائيًّا. راجع المبلغ في لوحة Paymob قبل التسوية.'),
+                    $refunded >= $case['amount'] => __('لا يُعكس شيءٌ تلقائيًّا. الردُّ الكامل يُسوّى بإلغاء التحصيل من المالية.'),
+                    default => __('ردٌّ جزئيّ — لا تُلغِ التحصيل كلَّه.'),
+                },
+                'section' => 'finance',
+                'icon' => 'credit-card',
+                'color' => 'warning',
+                'url' => $toInvoice
+                    ? route('admin.customerInvoices.show', $case['invoice_id'])
                     : route('admin.finance.paymentLinks'),
             ]);
         }
@@ -4695,35 +5741,45 @@ class Demo
     }
 
     /**
-     * كشف حساب محسوب من معاملات النظام برصيد تراكمي.
+     * كشف حساب من دفتر الأستاذ برصيد تراكمي.
      *
-     * ما مرّ بالبنك وحده وبعد تاريخ الرصيد الافتتاحي — انظر Bank::transactions.
+     * سطورُ ورقة الحساب بعد تاريخ رصيده الافتتاحي — انظر `Bank::statement`.
+     * فالرصيدُ الختاميّ رصيدُ الورقة منذ ذلك التاريخ، لا رقمٌ يُحسب من جدولٍ
+     * آخر فيفترق عنه. و«مدين» في الكشف ما خرج من البنك و«دائن» ما دخله،
+     * كما يقرأ صاحبُ الحساب كشفَ مصرفه.
      */
     public static function bankStatement(?int $accountId = null): array
     {
         $acc = self::bankAccount($accountId);
-        $balance = $acc['opening_balance'];
+        $opening = (float) $acc['opening_balance'];
+        $account = $acc['id'] ? BankAccount::where('business_id', self::bid())->find($acc['id']) : null;
+        $book = $account
+            ? Bank::statement(self::bid(), $account)
+            : ['rows' => [], 'before_opening' => ['count' => 0, 'net' => 0.0], 'ledger_balance' => 0.0];
 
-        $rows = Bank::transactions(self::bid(), $acc['id'] ?? null)
-            ->orderBy('occurred_at')->orderBy('id')->get()->map(function ($t) use (&$balance) {
-                // المصروفات مخزّنة بإشارة سالبة — نوحّد على القيمة المطلقة والاتجاه من النوع
-                $in = $t->type === 'دخل';
-                $amount = abs((float) $t->amount);
-                $balance += $in ? $amount : -$amount;
+        $balance = $opening;
+        $rows = array_map(function (array $l) use (&$balance) {
+            $balance += $l['in'] - $l['out'];
 
-                return [
-                    'id' => $t->id,
-                    'reference' => $t->reference,
-                    'date' => optional($t->occurred_at)->format('Y-m-d') ?? '—',
-                    'description' => $t->description,
-                    'method' => $t->method,
-                    'debit' => $in ? 0.0 : $amount,
-                    'credit' => $in ? $amount : 0.0,
-                    'balance' => round($balance, 3),
-                ];
-            })->all();
+            return [
+                'id' => $l['id'],
+                'reference' => $l['reference'],
+                'date' => $l['date'],
+                'description' => $l['description'],
+                'source' => $l['source'],
+                'debit' => $l['out'],
+                'credit' => $l['in'],
+                'balance' => round($balance, 3),
+            ];
+        }, $book['rows']);
 
-        return ['opening' => $acc['opening_balance'], 'rows' => $rows, 'closing' => round($balance, 3)];
+        return [
+            'opening' => $opening,
+            'rows' => $rows,
+            'closing' => round($balance, 3),
+            'before_opening' => $book['before_opening'],
+            'ledger_balance' => $book['ledger_balance'],
+        ];
     }
 
     /** أسطر كشف البنك المستوردة مع حالة المطابقة — لحسابٍ واحد */

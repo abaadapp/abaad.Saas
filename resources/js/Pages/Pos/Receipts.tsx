@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { usePage } from '@inertiajs/react';
-import { Printer, Receipt as ReceiptIcon, Search } from 'lucide-react';
+import { Receipt as ReceiptIcon, Search } from 'lucide-react';
 import PosLayout from '@/Layouts/PosLayout';
 import ReceiptPreviewButton from './partials/ReceiptPreview';
 import DataTable, { type Column } from '@/Components/DataTable';
-import { Button } from '@/Components/ui/button';
+import PrintReceiptButton from '@/Components/PrintReceiptButton';
 import { Input } from '@/Components/ui/input';
 import { Card } from '@/Components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
@@ -132,13 +132,8 @@ export default function PosReceipts() {
             key: 'print',
             header: '',
             align: 'end',
-            cell: (r) => (
-                <Button variant="ghost" size="icon-sm" asChild>
-                    <a href={route('pos.receipt.pdf', r.number)} target="_blank" rel="noreferrer" title={t('طباعة الفاتورة')}>
-                        <Printer />
-                    </a>
-                </Button>
-            ),
+            // والطباعةُ من `lib/printing` — مباشرةً في تطبيق أبعاد، وفي مكانها في المتصفّح
+            cell: (r) => <PrintReceiptButton number={r.number} iconOnly variant="ghost" size="icon-sm" inPage />,
         },
     ];
 
@@ -219,8 +214,8 @@ export default function PosReceipts() {
                                         {(l.addons ?? []).map((a, j) => (
                                             <div key={j} className="flex justify-between gap-2 ps-4 text-[12px] text-gray-500">
                                                 <span className="min-w-0 truncate">
-                                                    + {a.name}
-                                                    {a.qty > 1 && ` ×${a.qty}`}
+                                                    + <bdi>{a.name}</bdi>
+                                                    {a.qty > 1 && <> <span dir="ltr">×{a.qty}</span></>}
                                                 </span>
                                                 <span className="shrink-0 tabular-nums">{m(a.total)}</span>
                                             </div>
@@ -259,12 +254,8 @@ export default function PosReceipts() {
                             {/* والورقةُ تُرى هنا ولا يُغادَر إليها — انظر `partials/ReceiptPreview` */}
                             <ReceiptPreviewButton number={open.number} className="mt-4 w-full rounded-full" />
 
-                            <Button className="mt-2 w-full rounded-full" asChild>
-                                <a href={route('pos.receipt.pdf', open.number)} target="_blank" rel="noreferrer">
-                                    <Printer />
-                                    {t('طباعة الفاتورة')}
-                                </a>
-                            </Button>
+                            {/* و`prefetch`: الدرجُ فُتح لهذه الفاتورة، فيُجهَّز ملفُّها لقائمة المشاركة في الآيفون والآيباد */}
+                            <PrintReceiptButton number={open.number} inline inPage prefetch className="mt-2 w-full rounded-full" />
                         </div>
                     )}
                 </DialogContent>

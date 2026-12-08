@@ -1,13 +1,18 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { usePage } from '@inertiajs/react';
-import { Clock, Gift, History, MapPin, Phone, Printer, StickyNote, Store, Truck, User, Wallet } from 'lucide-react';
+import { router, usePage } from '@inertiajs/react';
+import { Check, Clock, Gift, History, MapPin, Pencil, Phone, Printer, RotateCcw, StickyNote, Store, Truck, User, Wallet } from 'lucide-react';
+import PrintReceiptButton from '@/Components/PrintReceiptButton';
 import { Badge } from '@/Components/ui/badge';
+import { PayStateBadge } from '@/Components/OrderPaymentState';
+import { CollectOnDeliveryButton, type CollectOptions } from '@/Components/CollectOnDelivery';
 import { Button } from '@/Components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { money, number as fmt } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import type { PreparationOptions } from '@/Components/CustomerInvoicePreparationFields';
 import type { PageProps } from '@/types';
+import InvoiceDeliveryEdit from './InvoiceDeliveryEdit';
 import { checklistKeys, TASK_LABELS, type PrepOrder } from './types';
 
 /**
@@ -45,6 +50,8 @@ interface Props {
     onToggle: (key: string, checked: boolean) => void;
     deliveryNoteUrl: (number: string) => string;
     timelineUrl: (number: string) => string;
+    /** فروعُ من يعدّل بيانات التسليم ومناسباتُ البطاقة — وnull لمن لا يملكه */
+    detailsOptions?: PreparationOptions | null;
 }
 
 export default function PrepDetails({
@@ -56,13 +63,18 @@ export default function PrepDetails({
     onToggle,
     deliveryNoteUrl,
     timelineUrl,
+    detailsOptions = null,
 }: Props) {
     const t = useTranslate();
     const currency = usePage<PageProps>().props.context?.currency;
+    // ووسائلُ «قبض عند التسليم» مرّةً للوحة — تُرسل حين تحمل بطاقةٌ زرَّه
+    const collectOptions = (usePage<PageProps>().props as { collectOptions?: CollectOptions | null }).collectOptions ?? null;
     const m = (v: number) => (currency ? money(v, currency) : String(v));
     const [events, setEvents] = useState<Timeline[] | null>(null);
     const [failed, setFailed] = useState(false);
-    const number = o?.number ?? null;
+    const [editing, setEditing] = useState(false);
+    // والسجلُّ بمفتاح المهمّة لفاتورة العميل، وبرقم الطلب للطلب — كما كان
+    const number = o ? (o.kind === 'invoice' ? (o.key ?? null) : o.number) : null;
 
     /*
      * الملاحظاتُ الثلاث على الطلب — كلٌّ باسمه، وما فرغ منها لا يُرسم.
@@ -104,10 +116,16 @@ export default function PrepDetails({
 
     if (!o) return null;
 
+    /*
+     * «تعديل تفاصيل التسليم» — لمهمّة فاتورةٍ على اللوحة، ولمن يملك الفعلَ باسمه:
+     * الخادمُ يرسل `details` له وحده. ومهمّةٌ نُقلت أو أُغلقت لا تُعدَّل من هنا.
+     */
+    const editable = o.kind === 'invoice' && !!o.prep_id && !!o.details && !!detailsOptions && !gone;
+
     const keys = checklistKeys(o);
     const done = keys.filter((k) => o.checks?.[k]).length;
 
-    const box = (key: string, label: string, hint?: ReactNode) => {
+    const box = (key: string, label: ReactNode, hint?: ReactNode) => {
         const mark = o.checks?.[key];
 
         return (
@@ -217,88 +235,121 @@ export default function PrepDetails({
                         </p>
                     )}
 
-                    {/* ═══ قائمةُ التحقّق — وهي البنودُ نفسُها لا قائمةٌ ثانية ═══ */}
-                    <section>
-                        <h4 className="mb-2 flex items-center justify-between text-sm font-bold text-[#111]">
-                            <span>{t('قائمة التجهيز')}</span>
-                            <span className="text-[12px] font-normal tabular-nums text-[#6b7280]">
-                                {done}/{keys.length}
-                            </span>
-                        </h4>
-                        <div className="flex flex-col divide-y divide-[var(--ui-border,#e8e8e8)]">
-                            {o.items.map((i) => (
-                                <div key={i.id} className="py-1">
-                                    <div className="flex items-start gap-2.5">
-                                        {i.image ? (
-                                            <img src={i.image} alt="" className="mt-2 size-9 shrink-0 rounded-[8px] object-cover" />
-                                        ) : (
-                                            <span className="mt-2 size-9 shrink-0 rounded-[8px] bg-gray-100" />
-                                        )}
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex items-start gap-2">
-                                                <div className="min-w-0 flex-1">
-                                                    {/* وملاحظةُ البند باسمها تحته — لا يُخمَّن أهي للمنتج أم رسالةُ كرت */}
-                                                    {box(
-                                                        `item:${i.id}`,
-                                                        `${i.name} ×${i.qty}`,
-                                                        i.note ? (
+                    {/*
+                        ═══ قائمةُ التحقّق — وهي البنودُ نفسُها لا قائمةٌ ثانية ═══
+
+                        ومهمّةُ الفاتورة: بنودُها من الفاتورة بكميّاتها — بلا
+                        مربّعات: لا علاماتٍ مخزَّنةً لها (`PrepChecklist` للطلبات).
+                    */}
+                    {o.kind === 'invoice' ? (
+                        <section data-testid="prep-invoice-items">
+                            <h4 className="mb-2 text-sm font-bold text-[#111]">{t('الأصناف')}</h4>
+                            <ul className="flex flex-col divide-y divide-[var(--ui-border,#e8e8e8)] text-sm">
+                                {o.items.map((i) => (
+                                    <li key={i.id} className="flex items-start justify-between gap-3 py-1.5">
+                                        <span dir="auto">{i.name}</span>
+                                        <span className="shrink-0 font-bold tabular-nums" dir="ltr">×{fmt(i.qty)}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    ) : (
+                        <section>
+                            <h4 className="mb-2 flex items-center justify-between text-sm font-bold text-[#111]">
+                                <span>{t('قائمة التجهيز')}</span>
+                                <span className="text-[12px] font-normal tabular-nums text-[#6b7280]">
+                                    {done}/{keys.length}
+                                </span>
+                            </h4>
+                            <div className="flex flex-col divide-y divide-[var(--ui-border,#e8e8e8)]">
+                                {o.items.map((i) => (
+                                    <div key={i.id} className="py-1">
+                                        <div className="flex items-start gap-2.5">
+                                            {i.image ? (
+                                                <img src={i.image} alt="" className="mt-2 size-9 shrink-0 rounded-[8px] object-cover" />
+                                            ) : (
+                                                <span className="mt-2 size-9 shrink-0 rounded-[8px] bg-gray-100" />
+                                            )}
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-start gap-2">
+                                                    <div className="min-w-0 flex-1">
+                                                        {/* وملاحظةُ البند باسمها تحته — لا يُخمَّن أهي للمنتج أم رسالةُ كرت */}
+                                                        {box(
+                                                            `item:${i.id}`,
+                                                            /* الاسمُ معزولٌ باتّجاهه والكميّةُ من اليسار — انظر `PrepCard` */
                                                             <>
-                                                                <span data-testid="prep-item-note-kind">{t(i.card_line ? 'رسالة الكرت' : 'ملاحظة المنتج')}:</span>{' '}
-                                                                <span dir="auto">{i.note}</span>
-                                                            </>
-                                                        ) : undefined,
+                                                                <bdi>{i.name}</bdi> <span dir="ltr">×{i.qty}</span>
+                                                            </>,
+                                                            i.note ? (
+                                                                <>
+                                                                    <span data-testid="prep-item-note-kind">{t(i.card_line ? 'رسالة الكرت' : 'ملاحظة المنتج')}:</span>{' '}
+                                                                    <span dir="auto">{i.note}</span>
+                                                                </>
+                                                            ) : undefined,
+                                                        )}
+                                                    </div>
+                                                    {/* إجماليُّ السطر كما بيع — لا تكلفتُه */}
+                                                    {i.total !== undefined && (
+                                                        <span className="mt-2 shrink-0 text-[12px] tabular-nums text-[#6b7280]">
+                                                            {m(i.total)}
+                                                        </span>
                                                     )}
                                                 </div>
-                                                {/* إجماليُّ السطر كما بيع — لا تكلفتُه */}
-                                                {i.total !== undefined && (
-                                                    <span className="mt-2 shrink-0 text-[12px] tabular-nums text-[#6b7280]">
-                                                        {m(i.total)}
-                                                    </span>
+                                                <div className="ms-6">
+                                                    {(i.addons ?? []).map((a) => (
+                                                        <div key={a.id} className="text-[#7c3aed]">
+                                                            {box(
+                                                                `addon:${a.id}`,
+                                                                <>
+                                                                    + <bdi>{a.name}</bdi>
+                                                                    {a.qty > 1 && (
+                                                                        <>
+                                                                            {' '}
+                                                                            <span dir="ltr">×{a.qty}</span>
+                                                                        </>
+                                                                    )}
+                                                                </>,
+                                                            )}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                                {/*
+                                                  * والمكوّناتُ تُعرض ولا تُؤشَّر.
+                                                  *
+                                                  * هي موادُّ البند الواحد — ستُّ لفّاتِ ورقٍ وثلاثُ ورداتٍ
+                                                  * لباقةٍ واحدة. ومربّعٌ لكلٍّ منها يجعل قائمةَ التحقّق
+                                                  * أربعين سطرًا لطلبٍ فيه بندان، فلا تُقرأ أصلًا.
+                                                  */}
+                                                {(i.components ?? []).length > 0 && (
+                                                    <ul className="ms-8 mt-1 text-[12px] text-[#047857]">
+                                                        {(i.components ?? []).map((c, k) => (
+                                                            <li key={k}>
+                                                                <bdi>{c.name}</bdi> <span dir="ltr">×{fmt(c.qty, Number.isInteger(c.qty) ? 0 : 3)}</span>
+                                                            </li>
+                                                        ))}
+                                                    </ul>
                                                 )}
-                                            </div>
-                                            <div className="ms-6">
-                                                {(i.addons ?? []).map((a) => (
-                                                    <div key={a.id} className="text-[#7c3aed]">
-                                                        {box(`addon:${a.id}`, `+ ${a.name}${a.qty > 1 ? ` ×${a.qty}` : ''}`)}
-                                                    </div>
+                                                {(i.custom?.fields ?? []).map((f, k) => (
+                                                    <p
+                                                        key={k}
+                                                        className={cn(
+                                                            'ms-8 text-[12px]',
+                                                            f.internal ? 'font-medium text-[#b45309]' : 'text-[#6b7280]',
+                                                        )}
+                                                    >
+                                                        <bdi>{f.label}</bdi>: <bdi>{f.values.join(' + ')}</bdi>
+                                                    </p>
                                                 ))}
                                             </div>
-                                            {/*
-                                              * والمكوّناتُ تُعرض ولا تُؤشَّر.
-                                              *
-                                              * هي موادُّ البند الواحد — ستُّ لفّاتِ ورقٍ وثلاثُ ورداتٍ
-                                              * لباقةٍ واحدة. ومربّعٌ لكلٍّ منها يجعل قائمةَ التحقّق
-                                              * أربعين سطرًا لطلبٍ فيه بندان، فلا تُقرأ أصلًا.
-                                              */}
-                                            {(i.components ?? []).length > 0 && (
-                                                <ul className="ms-8 mt-1 text-[12px] text-[#047857]">
-                                                    {(i.components ?? []).map((c, k) => (
-                                                        <li key={k}>
-                                                            {c.name} ×{fmt(c.qty, Number.isInteger(c.qty) ? 0 : 3)}
-                                                        </li>
-                                                    ))}
-                                                </ul>
-                                            )}
-                                            {(i.custom?.fields ?? []).map((f, k) => (
-                                                <p
-                                                    key={k}
-                                                    className={cn(
-                                                        'ms-8 text-[12px]',
-                                                        f.internal ? 'font-medium text-[#b45309]' : 'text-[#6b7280]',
-                                                    )}
-                                                >
-                                                    {f.label}: {f.values.join(' + ')}
-                                                </p>
-                                            ))}
                                         </div>
                                     </div>
-                                </div>
-                            ))}
-                            {Object.keys(TASK_LABELS).map((k) => (
-                                <div key={k} className="py-1">{box(k, t(TASK_LABELS[k]))}</div>
-                            ))}
-                        </div>
-                    </section>
+                                ))}
+                                {Object.keys(TASK_LABELS).map((k) => (
+                                    <div key={k} className="py-1">{box(k, t(TASK_LABELS[k]))}</div>
+                                ))}
+                            </div>
+                        </section>
+                    )}
 
                     {(o.card_message || o.card_file) && (
                         <div className="rounded-[10px] bg-[#fdf2f8] p-3 text-[12px] text-[#831843]">
@@ -339,9 +390,13 @@ export default function PrepDetails({
                                 <Wallet className="size-4" />
                                 {t('الإجمالي')}: {m(o.total)}
                             </span>
-                            {o.payment_status && <Badge status={o.payment_status}>{t(o.payment_status)}</Badge>}
+                            {(o.pay_state || o.payment_status) && <PayStateBadge pay={o.pay_state} fallback={o.payment_status} />}
                             {o.payment_method && <span className="text-[12px] text-[#6b7280]">{t(o.payment_method)}</span>}
                         </div>
+                    )}
+                    {/* و«قبض عند التسليم» — يكتب ما قبضه المندوبُ تحصيلًا؛ والتسليمُ وحده لا يكتب قبضًا */}
+                    {o.collect_on_delivery && collectOptions && (
+                        <CollectOnDeliveryButton number={o.number} offer={o.collect_on_delivery} options={collectOptions} m={m} />
                     )}
 
                     {/*
@@ -394,12 +449,102 @@ export default function PrepDetails({
                 </div>
 
                 <div className="flex flex-wrap gap-2 border-t border-[var(--ui-border,#e8e8e8)] p-5">
-                    <Button variant="outline" size="sm" asChild>
-                        <a href={deliveryNoteUrl(o.number)} target="_blank" rel="noreferrer">
-                            <Printer className="size-3.5" />
-                            {t('سند تسليم')}
-                        </a>
-                    </Button>
+                    {/*
+                        «طباعة تفاصيل التجهيز» — لكلّ بطاقةٍ على اللوحة، طلبًا كانت أو
+                        مهمّةَ فاتورة. ورقةٌ داخليّةٌ بلا مال (`PrepSheet`) على شريط
+                        طابعة الصندوق، بالجسر القائم في التطبيق والمتصفّح، وبضغطةٍ
+                        وحدها: لا تُطبع عند فتح النافذة، ولا تنقل حالًا ولا علامة.
+                    */}
+                    <PrintReceiptButton
+                        number={o.kind === 'invoice' && o.prep_id ? String(o.prep_id) : o.number}
+                        routeName={o.kind === 'invoice' ? 'admin.preparation.invoiceSheet' : 'admin.preparation.sheet'}
+                        label={t('طباعة تفاصيل التجهيز')}
+                        variant="outline"
+                        size="sm"
+                    />
+                    {/*
+                        سندُ تسليمٍ واحد لا اثنان: على شريط طابعة الصندوق لطلب
+                        موقعٍ في متجرٍ فُتح له — يضعه المجهِّزُ في الصندوق بلا
+                        طابعة مكتب — وورقةُ A4 لكلّ ما سواه كما كانت. والخادمُ
+                        يقول أيَّهما (`delivery_paper`)، وبابُ الشريط يسأل السؤالَ
+                        نفسَه. ولا طباعةَ بلا ضغطة.
+                    */}
+                    {/*
+                        ومهمّةُ فاتورة العميل: سندُ التسليم شريطًا — بيدٍ وحدها، وحمولتُه
+                        آمنةٌ للمستلِم في الخادم — والنسخةُ الداخليّة بأثمانها تُعاد
+                        طباعتُها من هنا. وورقةُ الصندوق إن لم تخرج تُعاد إلى طابوره.
+
+                        و«خرجت الورقة» تقولها اللوحةُ عن ورقةٍ طُبعت بيدٍ من هنا، أو
+                        فُتح حوارُها على الصندوق ولم يُؤكَّد — فلا يطبعها الصندوقُ بعدُ.
+                        والزرّان بما يقبله الخادم (`print.confirmable` و`requeueable`).
+                    */}
+                    {o.kind === 'invoice' && o.prep_id ? (
+                        <>
+                            {editable && (
+                                <Button variant="outline" size="sm" data-testid="prep-edit-details" onClick={() => setEditing(true)}>
+                                    <Pencil className="size-3.5" />
+                                    {t('تعديل تفاصيل التسليم')}
+                                </Button>
+                            )}
+                            <PrintReceiptButton
+                                number={String(o.prep_id)}
+                                routeName="admin.preparation.invoiceDeliveryNote"
+                                label={t('طباعة سند التسليم')}
+                                variant="outline"
+                                size="sm"
+                            />
+                            <PrintReceiptButton
+                                number={String(o.prep_id)}
+                                routeName="admin.preparation.invoiceInternalPdf"
+                                label={t('طباعة الفاتورة الداخلية')}
+                                variant="outline"
+                                size="sm"
+                            />
+                            {o.print?.confirmable && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    data-testid="prep-print-confirm"
+                                    onClick={() => router.post(route('admin.preparation.invoicePrintConfirm', o.prep_id), {}, { preserveScroll: true })}
+                                >
+                                    <Check className="size-3.5" />
+                                    {o.print.status === 'pending' ? t('طبعتها يدويًا — لا تطبعها على الصندوق') : t('خرجت الورقة')}
+                                </Button>
+                            )}
+                            {o.print?.requeueable && (
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    data-testid="prep-requeue"
+                                    onClick={() => router.post(route('admin.preparation.invoiceRequeue', o.prep_id), {}, { preserveScroll: true })}
+                                >
+                                    <RotateCcw className="size-3.5" />
+                                    {t('إعادة الإرسال إلى الصندوق')}
+                                </Button>
+                            )}
+                            {o.print?.label && (
+                                <p data-testid="prep-print-status" className="w-full text-[12px] text-[#6b7280]">
+                                    {t('فاتورة عميل — نسخة داخلية')}: {o.print.label}
+                                    {o.print.error ? ` — ${o.print.error}` : ''}
+                                </p>
+                            )}
+                        </>
+                    ) : o.delivery_paper === 'thermal' ? (
+                        <PrintReceiptButton
+                            number={o.number}
+                            routeName="admin.preparation.deliveryNoteThermal"
+                            label={t('طباعة سند التسليم')}
+                            variant="outline"
+                            size="sm"
+                        />
+                    ) : (
+                        <Button variant="outline" size="sm" asChild>
+                            <a href={deliveryNoteUrl(o.number)} target="_blank" rel="noreferrer">
+                                <Printer className="size-3.5" />
+                                {t('سند تسليم')}
+                            </a>
+                        </Button>
+                    )}
                     {o.next.map((s) => (
                         <Button key={s} variant="outline" size="sm" disabled={busy || gone} onClick={() => onMove(s)}>
                             {t(s)}
@@ -407,6 +552,9 @@ export default function PrepDetails({
                     ))}
                 </div>
             </DialogContent>
+            {editing && editable && o.prep_id && o.details && detailsOptions && (
+                <InvoiceDeliveryEdit prepId={o.prep_id} details={o.details} options={detailsOptions} onClose={() => setEditing(false)} />
+            )}
         </Dialog>
     );
 }

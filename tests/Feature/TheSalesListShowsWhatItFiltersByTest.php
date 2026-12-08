@@ -26,7 +26,9 @@ use Tests\TestCase;
  *
  * ٢ — **اسمُ العميل**: القائمة وحدها كانت تقرأ الاسم العربيّ، وصفحةُ الطلب
  *     والورقةُ والتصدير تقرأ الاسمين. فبالإنجليزية يقرأ التاجر «عدي» في
- *     الصفّ و«Oday» حين يفتحه — عميلٌ واحد باسمين على شاشتين.
+ *     الصفّ و«Oday» حين يفتحه — عميلٌ واحد باسمين على شاشتين. ثمّ صار
+ *     اسمُ العميل يُقرأ كما كُتب بأيّ لغةٍ كانت الواجهة
+ *     (`ACustomersNameIsKeptAsWrittenTest`): «عدي» في الموضعين واللغتين.
  *
  * ٣ — **طلبُ فرعٍ آخر**: صفحتُه تُفتح كاملةً بأزرارها وهو ليس في قائمة
  *     فرعك، فيضغط التاجر «جاهز» فتُردّ صفحةُ ٤٠٤ بلا كلمة. **وتصحيحُ
@@ -169,7 +171,8 @@ class TheSalesListShowsWhatItFiltersByTest extends TestCase
         $screen = file_get_contents(base_path('resources/js/Pages/Admin/Orders/Index.tsx'));
 
         $this->assertStringContainsString("key: 'scheduled'", $screen);
-        $this->assertStringContainsString("header: 'موعد التسليم'", $screen);
+        // «التسليم / الاستلام» — اسمُه منذ صار يقول نوعَ التنفيذ مع موعده، بطلب صاحب المنصّة
+        $this->assertStringContainsString("header: 'التسليم / الاستلام'", $screen);
     }
 
     /** والملفُّ يتبع المُرشِّح: من رشّح «متأخّر» وصدّر يجد المواعيد في ملفّه */
@@ -181,15 +184,15 @@ class TheSalesListShowsWhatItFiltersByTest extends TestCase
             'fulfillment_type' => 'delivery',
         ]);
 
-        $csv = $this->get(route('admin.export.orders', ['when' => 'overdue']))->streamedContent();
+        $csv = $this->get($this->exportRoute('admin.export.orders', ['when' => 'overdue']))->streamedContent();
 
         $this->assertStringContainsString('موعد التسليم', $csv);
         $this->assertStringContainsString(now()->subDay()->format('Y-m-d').' 09:00', $csv);
         $this->assertStringContainsString('توصيل', $csv);
 
         // والورقتان الأخريان تُبنيان ولا تسقطان بعمودٍ جديد
-        $this->get(route('admin.orders.xlsx'))->assertOk();
-        $this->get(route('admin.orders.exportPdf'))->assertOk();
+        $this->get($this->exportRoute('admin.orders.xlsx'))->assertOk();
+        $this->get($this->exportRoute('admin.orders.exportPdf'))->assertOk();
     }
 
     /* ══════════════ ٢ · العميلُ الواحد باسمٍ واحد ══════════════ */
@@ -199,7 +202,7 @@ class TheSalesListShowsWhatItFiltersByTest extends TestCase
     {
         $order = $this->order($this->muscat);
 
-        foreach (['ar' => 'عدي', 'en' => 'Oday'] as $locale => $expected) {
+        foreach (['ar' => 'عدي', 'en' => 'عدي'] as $locale => $expected) {
             session(['locale' => $locale]);
 
             $inList = $this->rows()[0]['customer'];
@@ -299,6 +302,8 @@ class TheSalesListShowsWhatItFiltersByTest extends TestCase
     /** وفاتورةُ فرعك تُصحَّح كما كانت — الحدُّ على الفرع لا على الفعل */
     public function test_your_own_branchs_invoice_is_still_corrected(): void
     {
+        // فاتورةٌ بلا ضريبة في متجرٍ لا يجبيها — صراحةً (`OrderCorrection::assertTaxStands`)
+        Setting::updateOrCreate(['business_id' => $this->shop->id, 'key' => 'vat_enabled'], ['value' => '0']);
         $order = $this->order($this->muscat, ['subtotal' => 30, 'total' => 30]);
         $item = $order->items()->create([
             'product_id' => $this->rose->id, 'name' => 'بوكيه',

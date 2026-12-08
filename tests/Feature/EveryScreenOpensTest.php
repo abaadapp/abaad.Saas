@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Support\DemoStore;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /**
@@ -21,7 +22,7 @@ use Tests\TestCase;
  */
 class EveryScreenOpensTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, TurnsAccountingPoliciesOn;
 
     private User $owner;
 
@@ -47,6 +48,28 @@ class EveryScreenOpensTest extends TestCase
          * فيها ٥٠٠ بلا أن يراه أحد. ففتحُها هنا يكنسها حقًّا.
          */
         $business->update(['boutiques_enabled' => true]);
+        /*
+         * ‏‏والسياساتُ المحاسبيّةُ كلُّها مشغّلةٌ لمتجر الفحص (`AccountingPolicies`): مطفأةً لكلّ متجرٍ كما
+         * تُشحن تردّ شاشاتُها ٤٠٤ — فتمرّ بلا حارس. فتشغيلُها هنا يكنسها حقًّا.
+         */
+        foreach (array_keys(\App\Support\AccountingPolicies::REGISTRY) as $policy) {
+            $this->policyOn((int) $business->id, $policy);
+        }
+
+        /*
+         * ‏‏وأتمتةُ الردود بالكلمات مفتوحةٌ هنا (`ChannelAutomationsSwitch`): مقفلةً تردّ صفحتُها وأبوابُها ٤٠٤
+         * قبل أن يُسأل سؤالُ هذا الكنس — فتمرّ بلا حارس.
+         */
+        \App\Support\ChannelAutomationsSwitch::set(\App\Support\ChannelAutomationsSwitch::ALL);
+        \App\Support\WhatsAppCampaignsSwitch::set(\App\Support\WhatsAppCampaignsSwitch::ALL);
+        /*
+         * ‏‏وإنستقرام مفتوحٌ هنا (`InstagramPlatform`): مقفلًا تردّ صفحتُه ٤٠٤ قبل أن يُسأل سؤالُ هذا الاختبار.
+         */
+        \App\Support\InstagramPlatform::setCredentials('1234567890', 'test-instagram-secret');
+        \App\Support\InstagramPlatform::setMode(\App\Support\InstagramPlatform::ALL);
+
+        // وبوابةُ عملاء RIBBON مفتوحةٌ لهذا المتجر — بمعرّفه ونطاقه (`RibbonPortal\Portal`)
+        config(['storefront.ribbon_customer_portal' => ['business' => (int) $business->id, 'enabled' => true], 'storefront.subdomain_businesses' => [(int) $business->id => 'ribbon']]);
 
         $this->owner = $business->users()->where('role', 'admin')->firstOrFail();
 
@@ -165,6 +188,40 @@ class EveryScreenOpensTest extends TestCase
         }
 
         $this->assertSame([], $broken, 'شاشاتٌ لا تُفتح بمعرّفٍ حقيقيّ');
+    }
+
+    /**
+     * ‏‏شاشاتُ السياسات المحاسبيّة وحدها — تردّ ٤٠٤ يومَ النشر: السياساتُ مطفأةٌ وغيرُ متاحة.
+     *
+     * قائمةٌ صريحة: شاشةٌ تُضاف خلف سياسةٍ أو تُرفع من خلفها تُسقط الاختبارَ حتى تُكتب هنا.
+     */
+    private const POLICY_GATED_SCREENS = ['admin.boutiques.invoiceReview'];
+
+    /**
+     * ‏‏ويومُ النشر كما هو: لا سياسةَ مشغّلة ولا متاحة. كلُّ شاشةٍ تُفتح كما في main، إلّا شاشاتِ
+     * السياسات تردّ ٤٠٤ — لا أكثرَ منها ولا أقلّ. وكنسُها مشغّلةً في `test_every_merchant_screen_opens`.
+     */
+    public function test_with_every_policy_off_only_the_policy_screens_answer_404(): void
+    {
+        foreach (array_keys(\App\Support\AccountingPolicies::REGISTRY) as $policy) {
+            $this->policyOn((int) $this->owner->business_id, $policy, false);
+        }
+        \App\Support\AccountingPolicies::fake(null);
+
+        $broken = [];
+        $gated = [];
+        foreach ($this->screens('admin.') as [$name, $uri]) {
+            $status = $this->actingAs($this->owner)->get('/'.ltrim($uri, '/'))->getStatusCode();
+            if ($status === 404) {
+                $gated[] = $name;
+            } elseif ($status >= 500) {
+                $broken[] = $name.' → '.$status;
+            }
+        }
+        sort($gated);
+
+        $this->assertSame([], $broken, 'شاشاتٌ لا تُفتح والسياساتُ مطفأة');
+        $this->assertSame(self::POLICY_GATED_SCREENS, $gated, 'شاشاتُ السياسات وحدها تردّ ٤٠٤ والسياساتُ مطفأة');
     }
 
     public function test_every_merchant_screen_opens(): void

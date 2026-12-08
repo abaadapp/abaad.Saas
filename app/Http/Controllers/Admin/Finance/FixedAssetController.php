@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Admin\Finance;
 
 use App\Http\Controllers\Controller;
+use App\Models\Business;
 use App\Models\FixedAsset;
 use App\Support\Activity;
 use App\Support\AssetCategories;
+use App\Support\BooksPeriod;
 use App\Support\Demo;
 use App\Support\Ledger;
 use Illuminate\Http\Request;
@@ -113,6 +115,17 @@ class FixedAssetController extends Controller
             'paid_from' => ['nullable', Rule::in(['cash', 'bank', 'payable'])],
         ]);
 
+        /*
+         * والفترةُ المقفلة تُسأل قبل الأصل لا بعده.
+         *
+         * الأصلُ يبقى مسجَّلًا إن تعذّر قيدُه لعطبٍ يُستدرك (أدناه). لكنّ
+         * شراءً بتاريخٍ مقفل لا يُستدرك أبدًا: أصلٌ في السجلّ بلا ثمنٍ في
+         * الدفتر، ثمّ إهلاكٌ كلَّ شهرٍ على تكلفةٍ لم تدخله. فيُردّ كلُّه.
+         */
+        if (! empty($data['paid_from'])) {
+            BooksPeriod::assertOpen($bid, Carbon::parse($data['purchased_at']));
+        }
+
         $asset = FixedAsset::create([
             'business_id' => $bid,
             'branch_id' => Demo::currentBranchId(),
@@ -165,6 +178,9 @@ class FixedAssetController extends Controller
 
         try {
             $done = DB::transaction(function () use ($bid, $through, $end) {
+                // والمتجرُ أوّلًا قبل الأصول — كالاستبعاد، فلا يُقفل الاثنان بترتيبين
+                Business::whereKey($bid)->lockForUpdate()->firstOrFail();
+
                 /*
                  * ═══ القراءةُ داخل المعاملة ومقفلة ═══
                  *
@@ -290,11 +306,8 @@ class FixedAssetController extends Controller
     public function dispose(Request $request, $id)
     {
         $bid = $this->bid();
-        $asset = FixedAsset::where('business_id', $bid)->findOrFail($id);
-
-        if ($asset->status !== 'نشط') {
-            return back()->with('toast', ['msg' => __('الأصل مستبعدٌ أصلًا'), 'type' => 'info']);
-        }
+        // وجودُه في متجره فقط (404 لأصل غيره) — أمّا حالتُه فتُقرأ تحت القفل أدناه
+        FixedAsset::where('business_id', $bid)->findOrFail($id);
 
         $data = $request->validate([
             'disposed_at' => ['required', 'date'],
@@ -303,28 +316,48 @@ class FixedAssetController extends Controller
         ]);
 
         $amount = round((float) ($data['amount'] ?? 0), 3);
-        $cost = round((float) $asset->cost, 3);
-        $accumulated = round((float) $asset->accumulated, 3);
-        // ما زاد عن القيمة الدفترية ربح، وما نقص خسارة
-        $result = round($amount + $accumulated - $cost, 3);
-
-        $lines = [];
-        if ($accumulated > 0) {
-            $lines[] = ['account' => 'accumulated_depreciation', 'debit' => $accumulated, 'memo' => $asset->name];
-        }
-        if ($amount > 0) {
-            $lines[] = ['account' => $data['received_in'] ?? 'cash', 'debit' => $amount];
-        }
-        if ($result < 0) {
-            $lines[] = ['account' => 'other_expenses', 'debit' => abs($result), 'memo' => __('خسارة استبعاد أصل')];
-        }
-        $lines[] = ['account' => 'fixed_assets', 'credit' => $cost, 'memo' => $asset->name];
-        if ($result > 0) {
-            $lines[] = ['account' => 'other_income', 'credit' => $result, 'memo' => __('ربح بيع أصل')];
-        }
 
         try {
-            DB::transaction(function () use ($bid, $asset, $lines, $data, $amount) {
+            $disposed = DB::transaction(function () use ($bid, $id, $data, $amount) {
+                /*
+                 * ═══ المتجرُ أوّلًا، ثمّ الأصلُ يُقرأ تحت القفل ═══
+                 *
+                 * كان الأصلُ يُقرأ قبل المعاملة بلا قفل وتُفحص حالتُه، ثمّ يُبنى
+                 * قيدُه منه. فطلبان معًا يقرآنه «نشطًا» فيرحّلان قيدَ الاستبعاد
+                 * مرّتين — وبمجمَّع إهلاكٍ قرأه أحدُهما قبل أن يرحّل الآخرُ إهلاكًا.
+                 *
+                 * وقفلُ المتجر قبل الأصل ترتيبُ المتجر كلِّه (`Ledger::post` يأخذه
+                 * أيضًا)، والإهلاكُ يأخذه أوّلًا للسبب نفسه: ترتيبان مختلفان
+                 * يُنتجان تعارضًا دائريًّا.
+                 */
+                Business::whereKey($bid)->lockForUpdate()->firstOrFail();
+                $asset = FixedAsset::where('business_id', $bid)->lockForUpdate()->findOrFail($id);
+
+                // سبقه إليه غيرُه وهو ينتظر القفل: لا قيدَ ثانيًا
+                if ($asset->status !== 'نشط') {
+                    return null;
+                }
+
+                $cost = round((float) $asset->cost, 3);
+                $accumulated = round((float) $asset->accumulated, 3);
+                // ما زاد عن القيمة الدفترية ربح، وما نقص خسارة
+                $result = round($amount + $accumulated - $cost, 3);
+
+                $lines = [];
+                if ($accumulated > 0) {
+                    $lines[] = ['account' => 'accumulated_depreciation', 'debit' => $accumulated, 'memo' => $asset->name];
+                }
+                if ($amount > 0) {
+                    $lines[] = ['account' => $data['received_in'] ?? 'cash', 'debit' => $amount];
+                }
+                if ($result < 0) {
+                    $lines[] = ['account' => 'other_expenses', 'debit' => abs($result), 'memo' => __('خسارة استبعاد أصل')];
+                }
+                $lines[] = ['account' => 'fixed_assets', 'credit' => $cost, 'memo' => $asset->name];
+                if ($result > 0) {
+                    $lines[] = ['account' => 'other_income', 'credit' => $result, 'memo' => __('ربح بيع أصل')];
+                }
+
                 Ledger::post(
                     $bid,
                     ($amount > 0 ? __('بيع أصل: ') : __('استبعاد أصل: ')).$asset->name,
@@ -341,10 +374,17 @@ class FixedAssetController extends Controller
                     'disposed_at' => $data['disposed_at'],
                     'disposal_amount' => $amount ?: null,
                 ]);
+
+                return $asset;
             });
         } catch (RuntimeException $e) {
             return back()->withErrors(['dispose' => $e->getMessage()]);
         }
+
+        if (! $disposed) {
+            return back()->with('toast', ['msg' => __('الأصل مستبعدٌ أصلًا'), 'type' => 'info']);
+        }
+        $asset = $disposed;
 
         \App\Support\Activity::log('updated', 'استبعد الأصل: '.$asset->name, ['subject_id' => $asset->id]);
 

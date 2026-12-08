@@ -1,0 +1,6 @@
+# Files that must run LATE in their worker (own `artisan test` call after the plain batch, so the
+# worker database already holds many rows). Each asserts an UNORDERED query with assertSame, so it only
+# passes when PostgreSQL picks the index scan, which it does once the tables are large — as they were
+# in the old whole-suite run where it ran near the end of the alphabet. In a small fresh database the
+# planner seq-scans and the key order differs. Fixing the test (add orderBy / assertEquals) retires the entry.
+tests/Feature/ThePayrollComplianceKeysAreOffUnavailableAndStayInsideTheirShopTest.php

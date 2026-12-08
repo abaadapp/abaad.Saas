@@ -40,9 +40,13 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
 
     private User $cashier;
 
+    private bool $subscribed = false;
+
     protected function setUp(): void
     {
         parent::setUp();
+        // الطريقُ السابق — رمزٌ من تطبيق أبعاد للتاجر؛ والافتراضُ اليوم تطبيقُ التاجر (`WhatsAppOwnApp`)
+        config(['whatsapp.merchant_link' => 'abaad_app']);
         $this->app->setLocale('ar');
 
         config([
@@ -67,13 +71,17 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
             'business_id' => $this->shop->id, 'name' => 'كاشير', 'email' => 'c@abaadapp.om',
             'password' => bcrypt('password12345'), 'role' => 'cashier', 'status' => 'نشط',
         ]);
+        // ‏‏وما بعد الإطلاق: نجحت تجربةُ الفوترة، فيسري «تطبيق أبعاد»
+        $this->launchWhatsAppForAll();
+        // ‏‏ورسومُه على حسابه — ثبتت، وما قبل ثبوتها يحرسه `AbaadNeverPaysForAShopsMessagesTest`
+        $this->billedToTheShop((int) $this->shop->id, 'WABA-1');
     }
 
     /**
      * ردُّ ميتا على المسار الكامل — والأرقامُ كما تُعيدها هي.
      *
-     * `platform_type = SMB_APP` تعني أنّ الرقم في تطبيق واتساب للأعمال —
-     * وهو ما يُكتب في `coexistence`.
+     * والرقمُ افتراضًا رقمُ Cloud API مستقلّ (`CLOUD_API`). و`SMB_APP` —
+     * رقمٌ في تطبيق واتساب للأعمال — لا يُربط إلّا باختيار التعايش صراحةً.
      *
      * @param  array<string, mixed>  $over
      */
@@ -94,6 +102,8 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
             '*/oauth/access_token*' => Http::response(['access_token' => 'BISU-TOKEN-VALUE-12345'], 200),
             '*/debug_token*' => Http::response(['data' => [
                 'is_valid' => true,
+                // مُصدرُ الرمز تطبيقُ أبعاد نفسُه (`WhatsAppLinkCheck::token`)
+                'app_id' => '1082481610822941',
                 'expires_at' => 0,
                 'granular_scopes' => [
                     ['scope' => 'whatsapp_business_management', 'target_ids' => ['WABA-1']],
@@ -102,9 +112,25 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
             ]], 200),
             '*/WABA-1/phone_numbers*' => Http::response(['data' => [[
                 'id' => 'PN-1', 'display_phone_number' => '+968 9525 9066',
-                'verified_name' => 'RIBBON', 'platform_type' => 'SMB_APP',
+                'verified_name' => 'RIBBON', 'platform_type' => 'CLOUD_API',
             ]]], 200),
-            '*/WABA-1/subscribed_apps' => Http::response(['data' => []], 200),
+            // وميتا تقول صراحةً إنّه ليس على تطبيق الأعمال — وغيابُ الحقل «لم نعرف» فيُردّ
+            '*fields=is_on_biz_app*' => Http::response(['is_on_biz_app' => false, 'platform_type' => 'CLOUD_API'], 200),
+            /*
+             * والاشتراكُ كما تفعله ميتا: القائمةُ فارغةٌ حتى يُنادى `POST`، ثمّ
+             * فيها تطبيقُنا — فالفحصُ بعده يجده (`WhatsAppLinkCheck::subscribe`).
+             */
+            '*/WABA-1/subscribed_apps' => function ($request) {
+                if ($request->method() === 'POST') {
+                    $this->subscribed = true;
+
+                    return Http::response(['success' => true], 200);
+                }
+
+                return Http::response(['data' => $this->subscribed
+                    ? [['whatsapp_business_api_data' => ['id' => '1082481610822941', 'name' => 'Abaad Messaging']]]
+                    : []], 200);
+            },
             '*/WABA-1?*' => Http::response(['id' => 'WABA-1', 'owner_business_info' => ['id' => 'MB-9']], 200),
             /* وإخراجُ الرسائل: الردُّ التلقائيّ يمرّ به */
             '*/messages' => Http::response(['messages' => [['id' => 'wamid.REPLY']]], 200),
@@ -193,11 +219,18 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
             || str_contains($request->url(), '/deregister'));
     }
 
-    /** والرقمُ الباقي في التطبيق يُقيَّد كذلك — فتقوله الشاشة ولا تعد بما لا تعرف */
+    /**
+     * والرقمُ الباقي في التطبيق يُقيَّد كذلك — فتقوله الشاشة ولا تعد بما لا تعرف.
+     *
+     * وذلك حين يُختار التعايشُ صراحةً ويكون مفتوحًا على الخادم وحده.
+     */
     public function test_a_number_that_stays_in_the_business_app_is_recorded_as_coexisting(): void
     {
-        $this->metaSays();
-        $this->actingAs($this->owner)->finish();
+        config(['whatsapp.coexistence_enabled' => true]);
+        $this->metaSays(['*/WABA-1/phone_numbers*' => Http::response(['data' => [[
+            'id' => 'PN-1', 'display_phone_number' => '+968 9525 9066', 'platform_type' => 'SMB_APP',
+        ]]], 200)]);
+        $this->actingAs($this->owner)->finish(['type' => 'coexistence'])->assertSessionHasNoErrors();
 
         $this->assertTrue($this->connection()->coexistence);
     }
@@ -267,7 +300,7 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
     public function test_a_token_missing_the_messaging_scope_is_refused(): void
     {
         $this->metaSays(['*/debug_token*' => Http::response(['data' => [
-            'is_valid' => true,
+            'is_valid' => true, 'app_id' => '1082481610822941',
             'granular_scopes' => [['scope' => 'whatsapp_business_management', 'target_ids' => ['WABA-1']]],
         ]], 200)]);
 
@@ -286,7 +319,7 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
     public function test_a_token_meta_calls_invalid_is_refused(): void
     {
         $this->metaSays(['*/debug_token*' => Http::response(['data' => [
-            'is_valid' => false,
+            'is_valid' => false, 'app_id' => '1082481610822941',
             'granular_scopes' => [
                 ['scope' => 'whatsapp_business_management', 'target_ids' => ['WABA-1']],
                 ['scope' => 'whatsapp_business_messaging', 'target_ids' => ['WABA-1']],
@@ -355,8 +388,8 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
         Http::assertNothingSent();
     }
 
-    /** وكذلك الردُّ التلقائيّ: المديرُ يقرؤه ولا يُشغّله */
-    public function test_a_manager_cannot_turn_on_the_auto_reply(): void
+    /** وكذلك الردُّ التلقائيّ: المديرُ يقرؤه ولا يغيّره — لا يُكتب له رأيٌ عن صاحبه */
+    public function test_a_manager_cannot_change_the_auto_reply(): void
     {
         $manager = User::create([
             'business_id' => $this->shop->id, 'name' => 'مدير', 'email' => 'm2@abaadapp.om',
@@ -364,10 +397,12 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
         ]);
 
         $this->actingAs($manager)->post(route('admin.integrations.whatsapp.autoReply'), [
-            'enabled' => true, 'ar' => 'أهلًا', 'cooldown_hours' => 12,
+            'enabled' => false, 'ar' => 'أهلًا', 'cooldown_hours' => 12,
         ])->assertSessionHasErrors();
 
-        $this->assertFalse(WhatsAppAutoReply::settings($this->shop->id)['enabled']);
+        $this->assertSame([true, false, ''], array_values(array_intersect_key(
+            WhatsAppAutoReply::settings($this->shop->id), array_flip(['enabled', 'explicit', 'ar']),
+        )), 'لم يُكتب شيء — والافتراضُ كما هو');
     }
 
     /** ومن لم تُمنح له الميزةُ لا يربط */
@@ -445,7 +480,7 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
     public function test_a_token_that_expires_soon_asks_for_reauthorisation_but_keeps_sending(): void
     {
         $this->metaSays(['*/debug_token*' => Http::response(['data' => [
-            'is_valid' => true,
+            'is_valid' => true, 'app_id' => '1082481610822941',
             'expires_at' => now()->addDays(5)->timestamp,
             'granular_scopes' => [
                 ['scope' => 'whatsapp_business_management', 'target_ids' => ['WABA-1']],
@@ -467,7 +502,7 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
     public function test_an_expired_token_reads_as_expired_and_stops_sending(): void
     {
         $this->metaSays(['*/debug_token*' => Http::response(['data' => [
-            'is_valid' => true,
+            'is_valid' => true, 'app_id' => '1082481610822941',
             'expires_at' => now()->subDay()->timestamp,
             'granular_scopes' => [
                 ['scope' => 'whatsapp_business_management', 'target_ids' => ['WABA-1']],
@@ -516,7 +551,7 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
 
     public function test_the_test_button_asks_meta_and_writes_what_it_hears(): void
     {
-        $this->metaSays(['*/PN-1?*' => Http::response([
+        $this->metaSays(['*/PN-1?fields=display_phone_number*' => Http::response([
             'display_phone_number' => '+968 9525 9066', 'verified_name' => 'RIBBON',
         ], 200)]);
         $this->actingAs($this->owner)->finish();
@@ -529,7 +564,7 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
 
     public function test_a_number_that_does_not_answer_is_written_as_an_error(): void
     {
-        $this->metaSays(['*/PN-1?*' => Http::response([
+        $this->metaSays(['*/PN-1?fields=display_phone_number*' => Http::response([
             'error' => ['code' => 190, 'message' => 'Invalid OAuth access token.'],
         ], 401)]);
         $this->actingAs($this->owner)->finish();
@@ -630,17 +665,38 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
 
     /* ═════════════ ١٠ · الردّ التلقائيّ ═════════════ */
 
-    public function test_auto_reply_is_off_until_the_owner_turns_it_on(): void
+    /**
+     * ومن لم يقل رأيه يُردّ عنه — بالنصّ العامّ وباسم متجره هو (قرار 2026-11-01).
+     *
+     * كان مُطفأً حتى يُشعله صاحبُه، فلم يردّ رقمٌ قطّ إلّا بيدٍ تذكّرت.
+     */
+    public function test_an_unset_auto_reply_answers_with_the_default_text_in_the_shops_own_name(): void
     {
         $this->connected();
 
         $this->webhook($this->inbound())->assertOk();
 
-        $row = WhatsAppInboundMessage::first();
+        $this->assertSame('sent', WhatsAppInboundMessage::first()->reply_status);
+        $sent = collect(Http::recorded())->map(fn ($pair) => $pair[0])->filter(fn ($r) => str_contains($r->url(), '/messages'))->values();
+        $this->assertCount(1, $sent);
+        $this->assertSame(WhatsAppAutoReply::defaultText($this->shop->id, 'ar'), $sent[0]['text']['body']);
+        $this->assertStringContainsString((string) $this->shop->name, $sent[0]['text']['body']);
+    }
 
-        $this->assertSame('skipped', $row->reply_status);
-        $this->assertSame('disabled', $row->reply_reason);
+    /** ومن أطفأه صراحةً يبقى صامتًا — لا يُعاد إشعالُه بترقيةٍ ولا بنشر */
+    public function test_a_shop_that_turned_the_auto_reply_off_stays_silent(): void
+    {
+        $this->connected();
+        WhatsAppAutoReply::save($this->shop->id, ['enabled' => false, 'ar' => 'نصّي', 'cooldown_hours' => 12]);
+
+        $this->webhook($this->inbound())->assertOk();
+
+        $row = WhatsAppInboundMessage::first();
+        $this->assertSame(['skipped', 'disabled'], [$row->reply_status, $row->reply_reason]);
         Http::assertNotSent(fn ($r) => str_contains($r->url(), '/messages'));
+        $this->assertSame([false, true, 'نصّي'], array_values(array_intersect_key(
+            WhatsAppAutoReply::settings($this->shop->id), array_flip(['enabled', 'explicit', 'ar']),
+        )));
     }
 
     public function test_a_turned_on_auto_reply_answers_once_and_then_holds_its_tongue(): void
@@ -715,24 +771,30 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
         $this->assertSame('أهلًا', WhatsAppAutoReply::text($connection, $settings, '96899999999'));
     }
 
-    /** ولا يُشعَل بلا نصّ: مفتاحٌ فوق حقلٍ فارغ رسالةٌ بيضاء */
-    public function test_auto_reply_cannot_be_turned_on_without_text(): void
+    /** وبلا نصٍّ يُشعَل — ويُردّ بالنصّ العامّ باسم المتجر، لا برسالةٍ بيضاء */
+    public function test_auto_reply_without_text_answers_with_the_default_text(): void
     {
         $this->actingAs($this->owner)->post(route('admin.integrations.whatsapp.autoReply'), [
             'enabled' => true, 'ar' => '', 'en' => '', 'cooldown_hours' => 12,
-        ])->assertSessionHasErrors('ar');
+        ])->assertSessionHasNoErrors();
 
-        $this->assertFalse(WhatsAppAutoReply::settings($this->shop->id)['enabled']);
+        $this->assertSame([true, true], array_values(array_intersect_key(
+            WhatsAppAutoReply::settings($this->shop->id), array_flip(['enabled', 'explicit']),
+        )));
+
+        $connection = $this->connected();
+        $settings = WhatsAppAutoReply::settings($this->shop->id);
+        $this->assertSame(WhatsAppAutoReply::defaultText($this->shop->id, 'ar'), WhatsAppAutoReply::text($connection, $settings, '96899999999'));
     }
 
     /** وموظّفٌ ليس مديرًا لا يُشغّله */
     public function test_a_non_admin_cannot_change_the_auto_reply(): void
     {
         $this->actingAs($this->cashier)->post(route('admin.integrations.whatsapp.autoReply'), [
-            'enabled' => true, 'ar' => 'أهلًا', 'cooldown_hours' => 12,
+            'enabled' => false, 'ar' => 'أهلًا', 'cooldown_hours' => 12,
         ])->assertForbidden();
 
-        $this->assertFalse(WhatsAppAutoReply::settings($this->shop->id)['enabled']);
+        $this->assertFalse(WhatsAppAutoReply::settings($this->shop->id)['explicit'], 'لم يُكتب شيء');
     }
 
     /** وفرعُ متجرٍ آخر لا يُحفظ ولو أُرسل معرّفُه */

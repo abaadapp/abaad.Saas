@@ -134,13 +134,27 @@ class ANewEmployeeIsNotBornWithTheWordPasswordTest extends TestCase
         ])->assertSessionHasErrors('permissions');
     }
 
-    /** وشاشةُ التعديل تقول ما يفتحه الدورُ كاملًا — أفعالَه لا أقسامَه وحدها */
+    /**
+     * وشاشةُ التعديل تقول ما يفتحه الدورُ كاملًا — أفعالَه لا أقسامَه وحدها.
+     *
+     * ومن حُفظ قبل تسمية العمليّات الماليّة الثماني يرى معها ما يرثه منها بأقسام دوره
+     * (#294): أمينُ المخزن كان يحذف أمرَ الشراء ويسوّي المخزونَ ويعتمد الجرد. ومن
+     * يُحفظ بعدها يرى الدورَ وحده.
+     */
     public function test_the_edit_screen_lists_the_roles_actions_too(): void
     {
         $clerk = User::create([
             'business_id' => $this->business->id, 'name' => 'أمين', 'email' => 'amin@abaadapp.om',
             'password' => bcrypt('x'), 'role' => 'inventory', 'job_title' => 'أمين مخزن', 'status' => 'نشط',
         ]);
+
+        $this->actingAs($this->owner)->get(route('admin.employees.edit', $clerk->id))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                // ومعها ربطُ أصناف البوتيك (2027-01): كان يفعله بـ«المنتجات» في دوره — والعرضُ في دوره أصلًا
+                ->where('employee.role_permissions', [...Permissions::roleGrants('inventory'), 'purchase.delete', 'stock.adjust', 'stock.count', 'boutique.products']));
+
+        $clerk->forceFill(['permissions_known' => Permissions::ACTIONS_VERSION])->save();
 
         $this->actingAs($this->owner)->get(route('admin.employees.edit', $clerk->id))
             ->assertOk()

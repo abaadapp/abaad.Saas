@@ -359,6 +359,16 @@ class DocumentRenderer
             /* وعملةُ الورقة من لقطتها إن كانت مختومة — انظر `Document\Snapshot` */
             'currency' => Snapshot::currency($snapshot) ?: Money::of($businessId),
             'seller' => Snapshot::seller($snapshot),
+            /*
+             * والشعارُ مُضمَّنًا كما في `saleSheet` — من `InvoiceBranding::logo` وحدها.
+             *
+             * كان القالبُ يقرؤه من `$business->logo`، وهو رابطٌ نسبيّ
+             * (`/storage/logos/…`) يردّه قارئُ النموذج للشاشة. ومحرّكُ mpdf
+             * لا جلسةَ له ولا مضيف، فيسقط الرابطُ بلا صوت: يرى التاجرُ
+             * شعارَه في المعاينة ويخرج الإيصالُ بلا شعار — على ٥٨ و٨٠ معًا،
+             * وعلى الطابعة المباشرة التي ترسم هذا الـPDF نفسَه.
+             */
+            'logo' => InvoiceBranding::logo($businessId),
             'paper' => $width <= 60 ? PaperSize::T58 : PaperSize::T80,
             'tpl' => self::legacy($businessId, $values),
             'tokens' => Branding::tokens($businessId, self::scale((string) $values['font'])),
@@ -375,12 +385,113 @@ class DocumentRenderer
         ]));
     }
 
+    /**
+     * سندُ التسليم شريطًا حراريًّا — بلغة الإيصال البصريّة، ولا مالَ فيه.
+     *
+     * ═══ ولمَ قالبٌ له لا الإيصالُ بلا أسعار ═══
+     *
+     * الإيصالُ يُقرأ من الإجمالي، والسندُ يُقرأ من المستلِم: السائقُ يبحث
+     * إلى من يُسلّم وأين ومتى، ثمّ ما يحمل. وجدولُ الإيصال بأربعة أعمدة
+     * يترك بإطفاء السعر عمودين خاويين على ٥٤ مم مطبوعة. فالترتيبُ غيرُ
+     * الترتيب، وجدولُ الأصناف عمودان: الصنفُ وكميّتُه.
+     *
+     * ═══ ولا مالَ فيه بحال ═══
+     *
+     * لا سعرَ ولا إجماليَّ ولا وسيلةَ دفعٍ ولا حالَه، ولا رمزَ ضريبيًّا ولا
+     * رابطَ الفاتورة أونلاين. ومقبضُ `show_prices` في القالب للورقة A4؛
+     * والشريطُ يمشي مع الباقة إلى يد المستلِم، ومن استلم هديّةً لا يُقرأ
+     * عليه ثمنُها. ولا ملاحظاتٍ داخليّةً ولا ملاحظاتِ الطلب: يكتبها المشتري
+     * للمتجر، وقد يكتب فيها اسمَه — وما للسائق منها في «ملاحظات التوصيل».
+     *
+     * والبائعُ من لقطة الورقة إن كانت مختومة، كالإيصال (`thermal.blade.php`)،
+     * والشعارُ حيًّا مُضمَّنًا من `InvoiceBranding::logo` وحدها.
+     */
+    public static function deliveryStrip(int $businessId, Order $order, int $width, array $labels = []): string
+    {
+        $tpl = DocumentTemplates::settings($businessId, 'delivery');
+        $business = $order->business;
+
+        /*
+         * والقالبُ لا يُعطى الطلب: يُعطى ما يُطبع وحدَه (`DeliveryPaper::forRecipient`)
+         * — حمولةٌ تُبنى في الخادم بلا مالٍ ولا هويّةِ من أخفى اسمه.
+         *
+         * و`$labels` تسمياتٌ لا بيانات: «رقم الفاتورة» بدل «رقم الطلب» لسند
+         * فاتورة العميل (`CustomerInvoicePreparations::deliveryLabels`). وغيابُها
+         * يُبقي سندَ الموقع كما كان حرفًا بحرف.
+         */
+        return self::html(view(Version::views(null).'.delivery-thermal', [
+            'note' => array_intersect_key($labels, array_flip(['number_label', 'date_label'])) + DeliveryPaper::forRecipient($order),
+            'tpl' => $tpl,
+            'paper' => $width <= 60 ? PaperSize::T58 : PaperSize::T80,
+            'width' => $width,
+            'tokens' => Branding::tokens($businessId, self::scale((string) $tpl['font'])),
+            'shop' => array_filter(Snapshot::seller(Snapshot::of($order, $businessId))) + [
+                'name' => $business->name ?? null,
+                'phone' => $business->phone ?? null,
+            ],
+            'logo' => ($tpl['show_logo'] ?? true) ? InvoiceBranding::logo($businessId) : null,
+        ]));
+    }
+
     /** عنوانُ المتجر المنشور — `example.om` لا `https://example.om/` — أو فراغ */
     private static function website(int $businessId): string
     {
         $url = Domains::canonical($businessId, Business::whereKey($businessId)->value('site_slug'));
 
         return $url ? rtrim((string) preg_replace('#^https?://#', '', $url), '/') : '';
+    }
+
+    /**
+     * «فاتورة عميل — نسخة داخلية» شريطًا حراريًّا — ٥٨ أو ٨٠ مم، بطول محتواه.
+     *
+     * ورقةُ الطاولة لا ورقةُ العميل: تُطبع على صندوق الفرع حين تُسدَّد الفاتورة
+     * (`PrintJobs`)، وفيها المالُ وملاحظاتُ التجهيز. والقالبُ لا يُعطى الفاتورة:
+     * يُعطى حمولةً بُنيت في الخادم (`CustomerInvoicePreparations::internalPaper`).
+     * والبائعُ والشعارُ كسند التسليم — من لقطة الفاتورة، والشعارُ مُضمَّنًا.
+     *
+     * @param  array<string, mixed>  $paper
+     */
+    public static function customerInvoiceStrip(int $businessId, array $paper, int $width): string
+    {
+        $tpl = DocumentTemplates::settings($businessId, 'sale');
+        $business = Business::find($businessId);
+
+        return self::html(view(Version::views(null).'.customer-invoice-thermal', [
+            // `$paper` اسمُ المقاس في رموز الشريط (`partials/thermal-tokens`) — والحمولةُ `$doc`
+            'doc' => $paper,
+            'paper' => $width <= 60 ? PaperSize::T58 : PaperSize::T80,
+            'width' => $width,
+            'tokens' => Branding::tokens($businessId, self::scale((string) ($tpl['font'] ?? ''))),
+            'shop' => [
+                'name' => $business->name ?? null,
+                'phone' => $business->phone ?? null,
+            ],
+            'logo' => ($tpl['show_logo'] ?? true) ? InvoiceBranding::logo($businessId) : null,
+        ]));
+    }
+
+    /**
+     * «ورقة تجهيز داخلية» شريطًا حراريًّا — ٥٨ أو ٨٠ مم، بطول محتواه.
+     *
+     * والقالبُ يُعطى حمولةً بلا مال (`PrepSheet`) لا الطلبَ ولا الفاتورة —
+     * فلا يبلغ سعرًا لم يُعطَه. والمتجرُ وشعارُه ومقاسُ خطّه من قالب البيع،
+     * كالنسخة الداخليّة.
+     *
+     * @param  array<string, mixed>  $sheet
+     */
+    public static function prepSheetStrip(int $businessId, array $sheet, int $width): string
+    {
+        $tpl = DocumentTemplates::settings($businessId, 'sale');
+        $business = Business::find($businessId);
+
+        return self::html(view(Version::views(null).'.prep-sheet-thermal', [
+            'sheet' => $sheet,
+            'paper' => $width <= 60 ? PaperSize::T58 : PaperSize::T80,
+            'width' => $width,
+            'tokens' => Branding::tokens($businessId, self::scale((string) ($tpl['font'] ?? ''))),
+            'shop' => ['name' => $business->name ?? null],
+            'logo' => ($tpl['show_logo'] ?? true) ? InvoiceBranding::logo($businessId) : null,
+        ]));
     }
 
     /** طلبٌ للمعاينة وحدها — لا يُحفظ ولا يُعدّ في بيع */

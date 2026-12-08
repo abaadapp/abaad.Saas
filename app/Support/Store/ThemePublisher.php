@@ -126,7 +126,8 @@ final class ThemePublisher
             }
 
             $site->update([
-                'draft' => array_merge(StoreContent::only((array) $site->draft), $clean),
+                // وما خرج من العقد يبقى محمولًا كما كان — انظر `StoreContent::RETIRED`
+                'draft' => array_merge(StoreContent::retired((array) $site->draft), StoreContent::only((array) $site->draft), $clean),
                 'draft_revision' => (int) $site->draft_revision + 1,
                 'draft_saved_at' => now(),
                 'draft_saved_by' => $userId,
@@ -234,6 +235,48 @@ final class ThemePublisher
         self::saveDraft($bid, (array) ($payload['content'] ?? []), $userId);
 
         return true;
+    }
+
+    /**
+     * «تراجع عن التعديلات غير المنشورة» — المسوّدةُ تعود إلى المنشور.
+     *
+     * ولا يمسّ الموقعَ الحيّ ولا نشراتِه: يُفرغ المسوّدةَ وحدها، فيقرأ المحرّرُ
+     * المنشورَ نفسَه (`StoreContent::draft`). والمراجعةُ تزيد كأيّ حفظ — فمن فتح
+     * الشاشةَ قبل التراجع ثمّ نشر يُقال له إنّ المسوّدة تبدّلت.
+     *
+     * @return bool  لا شيءَ حين لا تغييرَ يُتراجَع عنه
+     */
+    public static function discard(Business $business, ?int $userId = null): bool
+    {
+        $bid = (int) $business->id;
+
+        if (StoreContent::changed($bid) === []) {
+            return false;
+        }
+
+        return DB::transaction(function () use ($bid, $userId) {
+            $site = StoreSite::where('business_id', $bid)->lockForUpdate()->first();
+
+            if ($site === null) {
+                return false;
+            }
+
+            $site->update([
+                /*
+                 * والمسوّدةُ تفرغ ممّا يُنشر وحدَه.
+                 *
+                 * عنوانُ بحثٍ حُفظ قبل أن يصير البحثُ يسري بالحفظ ليس
+                 * «تعديلًا غير منشور» يُتراجَع عنه — لا يُنشر أصلًا بعد اليوم.
+                 * وصاحبُه يقرّر فيه من شاشة البحث (`StoreSeo::pending`).
+                 */
+                'draft' => StoreContent::retired((array) $site->draft),
+                'draft_revision' => (int) $site->draft_revision + 1,
+                'draft_saved_at' => now(),
+                'draft_saved_by' => $userId,
+            ]);
+
+            return true;
+        });
     }
 
     /**

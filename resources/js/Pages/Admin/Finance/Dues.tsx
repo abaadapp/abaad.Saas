@@ -5,6 +5,8 @@ import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { FINANCE_TABS } from '@/Components/SectionTabs';
 import SmartLink from '@/Components/SmartLink';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
@@ -19,6 +21,7 @@ import {
 import { money } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
+import ArchivedBoutiqueBadge from '@/Components/ArchivedBoutiqueBadge';
 
 interface Due {
     id: number;
@@ -48,11 +51,26 @@ interface PayrollDue {
     employees: number;
 }
 
+/** جزءٌ من ورقة بوتيكٍ سُدّدت دونه لأنّ تحصيلَه أُلغي — دَينٌ بصفّه. انظر `BoutiqueHolds::dues` */
+interface HeldDue {
+    id: number;
+    sheet: string | null;
+    boutique: string | null;
+    name: string | null;
+    amount: number;
+    held: boolean;
+}
+
 interface Props {
+    holds?: HeldDue[];
+    /** قُيّد للبوتيكات مع فواتير العملاء ولم تحمله ورقة — دَينٌ في 2160 لا يُسدَّد من هنا */
+    boutiqueAccrued?: { awaiting: number; ready: number };
     expenses: ExpenseDue[];
     invoices: InvoiceDue[];
-    payroll: PayrollDue[];
-    totals: { expenses: number; invoices: number; payroll: number; total: number; overdue: number };
+    /** غائبٌ لمن لا يملك «عرض مسيرة الرواتب» */
+    payroll?: PayrollDue[];
+    payrollHidden?: boolean;
+    totals: { expenses: number; invoices: number; payroll?: number; total: number; overdue: number };
 }
 
 /**
@@ -67,11 +85,17 @@ interface Props {
  * دفعٍ في قائمةٍ جامعة يُضغط على السطر الخطأ.
  */
 export default function Dues() {
-    const { expenses, invoices, payroll, totals, context } = usePage<PageProps<Props>>().props;
+    const { expenses, invoices, payroll = [], payrollHidden = false, totals, context, holds = [], boutiqueAccrued } = usePage<PageProps<Props>>().props;
+    // قراءةٌ فقط: القوائمُ والمجاميع تُعاد معًا — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['expenses', 'invoices', 'payroll', 'payrollHidden', 'totals', 'holds', 'boutiqueAccrued'],
+        interval: 30000,
+    });
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
 
-    const empty = expenses.length === 0 && invoices.length === 0 && payroll.length === 0;
+    const empty = expenses.length === 0 && invoices.length === 0 && payroll.length === 0 && holds.length === 0
+        && (boutiqueAccrued?.awaiting ?? 0) + (boutiqueAccrued?.ready ?? 0) === 0;
 
     const dueCell = (row: Due) =>
         row.due ? (
@@ -91,12 +115,20 @@ export default function Dues() {
 
             <SectionTabs tabs={FINANCE_TABS} current="admin.finance.dues" />
 
-            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <StatCard stat={{ label: t('مجموع ما عليك'), value: m(totals.total), icon: 'wallet', color: 'warning' }} index={0} />
-                <StatCard stat={{ label: t('فواتير مصروفات'), value: m(totals.expenses), icon: 'receipt', color: 'danger' }} index={1} />
-                <StatCard stat={{ label: t('سندات موردين'), value: m(totals.invoices), icon: 'truck', color: 'info' }} index={2} />
-                <StatCard stat={{ label: t('رواتب لم تُصرف'), value: m(totals.payroll), icon: 'users', color: 'primary' }} index={3} />
+            <div className={`mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 ${payrollHidden ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
+                <StatCard stat={{ label: t('مجموع ما عليك'), value: m(totals.total), hint: 'رصيد حالي', icon: 'wallet', color: 'warning' }} index={0} />
+                <StatCard stat={{ label: t('فواتير مصروفات'), value: m(totals.expenses), hint: 'رصيد حالي', icon: 'receipt', color: 'danger' }} index={1} />
+                <StatCard stat={{ label: t('سندات موردين'), value: m(totals.invoices), hint: 'رصيد حالي', icon: 'truck', color: 'info' }} index={2} />
+                {!payrollHidden && (
+                    <StatCard stat={{ label: t('رواتب لم تُصرف'), value: m(totals.payroll ?? 0), hint: 'رصيد حالي', icon: 'users', color: 'primary' }} index={3} />
+                )}
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="mb-4" />
+            {payrollHidden && (
+                <p className="mb-6 text-[12px] text-[#9ca3af]" data-testid="payroll-hidden-note">
+                    {t('المستحقات المعروضة حسب صلاحياتك — لا تشمل الرواتب.')}
+                </p>
+            )}
 
             {empty ? (
                 <Card className="p-12 text-center">
@@ -143,7 +175,7 @@ export default function Dues() {
                                                             className="block text-[12px] text-[#6d28d9]"
                                                             data-testid={`due-boutique-${e.id}`}
                                                         >
-                                                            {t('بوتيك: :name', { name: e.boutique })}
+                                                            {t('بوتيك: :name', { name: e.boutique })} <ArchivedBoutiqueBadge name={e.boutique} />
                                                         </span>
                                                     )}
                                                 </TableCell>
@@ -159,6 +191,40 @@ export default function Dues() {
                                     </TableBody>
                                 </Table>
                             </div>
+                        </Card>
+                    )}
+
+                    {holds.length > 0 && (
+                        <Card className="overflow-hidden" data-testid="dues-holds">
+                            <h2 className="border-b border-[var(--ui-border,#e8e8e8)] px-5 py-4 text-[15px] font-bold text-[#111]">
+                                {t('معلّق من أوراق بوتيكات سُدّدت دونه')}
+                            </h2>
+                            <ul className="divide-y divide-[var(--ui-border,#e8e8e8)]">
+                                {holds.map((h) => (
+                                    <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-[13px]">
+                                        <span>
+                                            <span className="text-[#111]">{h.name ?? '—'}</span>
+                                            <span className="block text-[12px] text-[#6b7280]">
+                                                {t('الورقة :sheet · بوتيك: :name', { sheet: h.sheet ?? '—', name: h.boutique ?? '—' })}
+                                            </span>
+                                        </span>
+                                        <span className="flex items-center gap-2">
+                                            <Badge variant={h.held ? 'warning' : 'neutral'}>{h.held ? t('معلّق للمراجعة') : t('ينتظر السداد')}</Badge>
+                                            <span className="font-semibold tabular-nums">{m(h.amount)}</span>
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </Card>
+                    )}
+
+                    {boutiqueAccrued && boutiqueAccrued.awaiting + boutiqueAccrued.ready > 0 && (
+                        <Card className="p-4 text-[13px] text-[#6b7280]" data-testid="dues-boutique-accrued">
+                            <p className="font-semibold text-[#111]">{t('مقيَّد للبوتيكات من فواتير العملاء، وليس مستحق السداد بعد')}</p>
+                            <p className="mt-1">
+                                {t('ينتظر التحصيل: :awaiting · حُصّل وينتظر ورقته: :ready', { awaiting: m(boutiqueAccrued.awaiting), ready: m(boutiqueAccrued.ready) })}
+                            </p>
+                            <p className="mt-1 text-[12px]">{t('لا يدخل «مجموع ما عليك»: يُسدَّد بورقة البوتيك بعد تحصيل فاتورته.')}</p>
                         </Card>
                     )}
 
@@ -204,7 +270,7 @@ export default function Dues() {
                         </Card>
                     )}
 
-                    {payroll.length > 0 && (
+                    {!payrollHidden && payroll.length > 0 && (
                         <Card className="overflow-hidden">
                             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border,#e8e8e8)] px-5 py-4">
                                 <h2 className="text-[15px] font-bold text-[#111]">{t('رواتب اعتُمدت ولم تُصرف')}</h2>

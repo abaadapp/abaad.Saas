@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Pos;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\SuperAdmin\ImpersonationController;
 use App\Models\Branch;
 use App\Models\CustomOrderTemplate;
 use App\Models\Order;
+use App\Models\PosDevice;
 use App\Support\Activity;
 use App\Support\CustomArrangement;
 use App\Support\CustomerFlags;
@@ -13,10 +15,14 @@ use App\Support\Demo;
 use App\Support\NotesAndEdits;
 use App\Support\Seasons;
 use App\Support\FlowerOrder;
-use App\Support\PlanFeatures;
+use App\Support\Loyalty;
 use App\Support\PosAddonsLayout;
 use App\Support\PosCashier;
 use App\Support\PosTerminal;
+use App\Support\TillActivation;
+use App\Support\TillCatalog;
+use App\Support\TillCatalogSwitch;
+use App\Support\TillStock;
 use App\Support\ReceiptVisibility;
 use App\Support\Vat;
 use Illuminate\Http\RedirectResponse;
@@ -44,12 +50,11 @@ class PageController extends Controller
              * تشمله باقتُه: يعِد الكاشيرُ زبونَه بنقاطٍ يردّها الخادم — انظر
              * `PosController::loyaltyOn`. والوعدُ المكسور عند الصندوق أسوأ من
              * ميزةٍ لا تُعرض أصلًا.
+             *
+             * والأرقامُ كلُّها من `Loyalty::rules` — البابِ الذي يحسب به الخادمُ
+             * عند الدفع. فمرآةُ الشاشة (`lib/loyalty.ts`) تحسب بالأرقام نفسِها.
              */
-            'loyaltyEnabled' => ($s['loyalty_enabled'] ?? '1') !== '0'
-                && PlanFeatures::allows(auth()->user()?->business, 'loyalty'),
-            'redeemMaxPct' => (float) ($s['loyalty_redeem_max_pct'] ?? 50),
-            'earnRate' => (float) ($s['loyalty_earn_rate'] ?? 5),
-            'redeemMin' => (float) ($s['loyalty_redeem_min'] ?? 100),
+            ...Loyalty::tillSettings(Demo::bid()),
             // الوسائل المأذونة — والخادم يرفض ما عداها، فالإخفاء هنا عرضٌ لقرارٍ
             // مُنفَّذ لا حاجزٌ وحيد (انظر PosController::enabledPaymentMethods)
             'paymentMethods' => PaymentMethods::enabled($s),
@@ -95,7 +100,13 @@ class PageController extends Controller
          *
          * ولا يُطبَّق على متجرٍ بلا فروع: لا فرع يُختار، ولا سبب للحجز.
          */
-        if (! PosTerminal::activated() && Branch::where('business_id', Demo::bid())->exists()) {
+        /*
+         * وجلسةُ الدعم لا تُفعّل جهازًا ولا تُحال إلى شاشة التفعيل: المتصفّحُ
+         * متصفّحُ مدير المنصّة، والفتحُ هنا كان يكتب صندوقًا في المتجر ويربط
+         * المتصفّحَ به سنتين — فيُردّ عند الدخول التالي إلى متجرٍ آخر. والفرعُ
+         * فرعُ المستخدم المختار (`BindPosBranch`).
+         */
+        if (! PosTerminal::supporting() && ! PosTerminal::activated() && Branch::where('business_id', Demo::bid())->exists()) {
             /*
              * ═══ ومتجرُ الفرع الواحد يُربط وحدَه ═══
              *
@@ -109,25 +120,88 @@ class PageController extends Controller
             $branches = Branch::where('business_id', Demo::bid())->orderBy('id')->get(['id', 'name']);
             if ($branches->count() === 1 && auth()->user()?->allows('pos')) {
                 $only = Branch::find($branches->first()->id);
-                $device = PosTerminal::activate($only, __('جهاز :name', ['name' => auth()->user()->name]), auth()->id());
-                Activity::log('created', 'فُعّل جهاز نقطة بيع تلقائيًّا: '.$device->name.' — فرع '.$only->name.' (الفرع الوحيد)', [
-                    'subject_id' => $device->id,
-                ]);
 
-                return redirect()->route('pos.index');
+                /*
+                 * ═══ ووحدَه في حالتين لا ثالثةَ لهما ═══
+                 *
+                 * - **أوّلُ صندوقٍ في المتجر** — لا صندوقَ قائمٌ يُخلط به.
+                 * - **صندوقُ هذا المتصفّح نفسِه** ملغًى — الجهازُ نفسُه عاد، فيُحيا
+                 *   باسمه وعتاده (`TillActivation::sameBrowser`).
+                 *
+                 * وما سواهما متصفّحٌ جديد في متجرٍ له صناديق: كان يولد له صفٌّ
+                 * جديدٌ بلا طابعة بلا سؤال — من تطبيق أبعاد بعد المتصفّح، أو بعد
+                 * مسح البيانات — وطابعتُه على الصفّ القديم. فيُسأل في شاشة الإعداد:
+                 * «صندوقٌ جديد» يفتحه الموظفُ بنفسه، و«يحلّ محلّ صندوقٍ قائم» للمدير.
+                 */
+                $previous = PosTerminal::previous((int) Demo::bid());
+                $first = ! PosDevice::where('business_id', Demo::bid())->exists();
+                $revive = $previous && ! $previous->isActive() && (int) $previous->branch_id === (int) $only->id;
+
+                if ($first || $revive) {
+                    ['device' => $device] = TillActivation::run(
+                        $only,
+                        $revive ? $previous->name : __('جهاز :name', ['name' => auth()->user()->name]),
+                        auth()->user(),
+                        ['mode' => $revive ? null : TillActivation::NEW],
+                    );
+                    Activity::log('created', 'فُعّل جهاز نقطة بيع تلقائيًّا: '.$device->name.' — فرع '.$only->name.' (الفرع الوحيد)', [
+                        'subject_id' => $device->id,
+                    ]);
+
+                    return redirect()->route('pos.index');
+                }
             }
 
             return redirect()->route('pos.setup');
         }
 
+        /*
+         * ‏‏والأصنافُ على الجهاز (`TillCatalogSwitch::on`): لا تُحمل مع الصفحة.
+         *
+         * يقرؤها الجهازُ ممّا حفظه ويسأل عمّا تغيّر (`pos.catalog-feed` — `TillCatalog`)،
+         * وجهازٌ بلا نسخةٍ يأخذها كلَّها مرّة. وتبقى هنا لمن يطلبها بعينها (`optional`):
+         * إن تعذّر الكتالوجُ وليس في الجهاز شيء عادت الصفحةُ إليها كما كانت.
+         * وكميّاتُها تأتي مع الصفحة (`stock`) — لا تُعرض كميّةٌ من يومِ حُفظ الكتالوج.
+         *
+         * والمفتاحُ بيد مدير المنصّة ويُقرأ في كلّ فتح: مطفأً، أو لا يُقرأ، تحمل الصفحةُ
+         * الأصنافَ كلَّها كما كانت قبل v6.600.
+         */
+        $onDevice = TillCatalogSwitch::on();
+        $stockScope = TillStock::scope((int) Demo::bid(), Demo::activeBranchId());
+
         return Inertia::render('Pos/Index', [
-            // رصيد الفرع الذي سيُخصم منه البيع، لا مجموع الشركة
-            'products' => Demo::products(Demo::activeBranchId()),
+            // رصيد الفرع الذي سيُخصم منه البيع، لا مجموع الشركة — وما يقرؤه الصندوقُ وحده (`Demo::tillProducts`)
+            'products' => $onDevice
+                ? Inertia::optional(fn () => Demo::tillProducts(Demo::activeBranchId()))
+                : Demo::tillProducts(Demo::activeBranchId()),
+            'catalog' => $onDevice
+                ? ['scope' => TillCatalog::scope((int) Demo::bid(), Demo::activeBranchId(), app()->getLocale())]
+                : null,
+            'stock' => $onDevice
+                ? TillStock::answer(TillStock::rows((int) Demo::bid(), Demo::activeBranchId()), [], $stockScope) + ['updated_at' => now()->format('H:i:s')]
+                : null,
             'categories' => Demo::posCategories(),
             /* المواسمُ الجارية — مرشِّحٌ فوق ما حُمّل، لا يُضيف صنفًا ولا يُجيز بيعَه */
             'seasons' => Seasons::forPos(Demo::bid()),
-            // ومع كلّ زبونٍ ما يُقال عنه للكاشير — بالإعدادات، وبلا ملاحظةٍ أُطفئت
-            'customers' => $this->customersWithContext(),
+            /*
+             * والزبائنُ لا يُرسَلون مع الصفحة: يحفظهم الجهازُ ويُزامِنهم بما تغيّر
+             * (`pos.tillCustomers.sync` — `TillCustomers`). وهذا متجرُ نسختهم:
+             * نسخةٌ في الجهاز لمتجرٍ غيره تُمحى قبل أن تُقرأ.
+             */
+            'customersScope' => Demo::bid(),
+            /*
+             * ‏تذكرةُ من يقف على الصندوق الآن — تحملها كلُّ بيعةٍ يُتمّها، فإن
+             * وصلت من الطابور بعد انقطاع كُتبت باسمه لا باسم من أرسلها (`TillTicket`).
+             * ومن يرى هذه الشاشة: بيعاتُ غيره على الجهاز يرى عددَها لا تفاصيلَها،
+             * إلّا صاحبُ النشاط.
+             */
+            'till' => self::tillProps(),
+            /*
+             * ‏‏ومتجرُ كميّاتها وفرعُها — يُعيده الصندوقُ مع سؤاله عن المخزون، فإن
+             * بُدّل الفرعُ أو المتجر في تبويبٍ آخر قيل له ولم تُعرض عليه كميّاتُ غيره
+             * (`PosController::stockFeed`). ولا يُقرأ به شيء: الجلسةُ هي ما يُقرأ.
+             */
+            'stockScope' => $stockScope,
             'addons' => Demo::addons(),
             /*
              * وكيف تُعرض — شريطًا (الافتراض) أم قسمًا كاملًا. صفٌّ واحد،
@@ -163,6 +237,33 @@ class PageController extends Controller
                 'cardMax' => FlowerOrder::CARD_MAX,
             ],
         ]);
+    }
+
+    /**
+     * ‏التذكرةُ ومن يرى الشاشة — للصفحة ولتجديدها كلّ عشر دقائق (`pos.till-ticket`).
+     *
+     * @return array{ticket: ?string, viewer: array{user: ?int, cashier: ?int, seesOthers: bool}}
+     */
+    public static function tillProps(): array
+    {
+        $user = auth()->user();
+
+        return [
+            'ticket' => \App\Support\TillTicket::issue(),
+            'viewer' => [
+                'user' => $user?->id,
+                'cashier' => PosCashier::current()?->id,
+                // ‏صاحبُ النشاط وحده يرى تفاصيلَ بيعات غيره المعلّقة — ولا فعلَ جديدًا يُمنح بغير نظام الصلاحيّات
+                'seesOthers' => \App\Support\Permissions::isOwner($user),
+            ],
+        ];
+    }
+
+    /** ‏تذكرةٌ جديدة لمن يقف الآن — تُطلب كلَّ عشر دقائق ما دام الصندوقُ متّصلًا */
+    public function tillTicket()
+    {
+        return response()->json(self::tillProps(), 200, [], JSON_UNESCAPED_SLASHES)
+            ->header('Cache-Control', 'no-store, private');
     }
 
     /**
@@ -280,6 +381,7 @@ class PageController extends Controller
                 (bool) auth()->user()?->may('order.edit'),
                 $this->correctable($number),
                 ($order['status'] ?? null) === Order::CANCELLED,
+                $order['channel'] ?? null,
             ),
         ]);
     }
@@ -291,12 +393,12 @@ class PageController extends Controller
             return false;
         }
 
-        $sold = Order::where('business_id', Demo::bid())
-            ->where('number', $number)->value('ordered_at')
-            ?? Order::where('business_id', Demo::bid())
-                ->where('number', $number)->value('created_at');
+        $order = Order::where('business_id', Demo::bid())->where('number', $number)
+            ->first(['ordered_at', 'created_at', 'status']);
+        $sold = $order?->ordered_at ?? $order?->created_at;
 
-        return $sold !== null && Carbon::parse($sold)->isSameDay(now());
+        // والملغاةُ لا تُصحَّح — والخادمُ يردّها (`OrderCorrection::lockOrder`)
+        return $sold !== null && $order->status !== Order::CANCELLED && Carbon::parse($sold)->isSameDay(now());
     }
 
     /**
@@ -330,8 +432,16 @@ class PageController extends Controller
 
     public function customers(): Response
     {
+        /*
+         * أعمدةُ الشاشة وحدها (`Pos/Customers.tsx`): الاسمُ والهاتفُ والبريدُ
+         * للبحث، والطلباتُ والإنفاقُ وآخرُ فاتورةٍ والنقاطُ والإشاراتُ للجدول.
+         * والعنوانُ والرقمُ الضريبيُّ والفرعُ واللغةُ وتاريخُ آخرِ شراءٍ لا تقرؤها —
+         * تبقى لملفّ العميل في اللوحة.
+         */
+        $shown = array_flip(['id', 'name', 'name_en', 'label', 'phone', 'email', 'orders', 'total_spent', 'last_invoice', 'last_invoice_total', 'points', 'context']);
+
         return Inertia::render('Pos/Customers', [
-            'customers' => $this->customersWithContext(),
+            'customers' => array_map(fn (array $row) => array_intersect_key($row, $shown), $this->customersWithContext()),
         ]);
     }
 
@@ -354,6 +464,17 @@ class PageController extends Controller
      */
     public function lock(Request $request): RedirectResponse
     {
+        /*
+         * وقفلُ الشاشة في جلسة الدعم عودةٌ إلى لوحة المنصّة، لا خروجٌ من كلّ شيء.
+         *
+         * القفلُ تبديلُ كاشيرٍ على صندوقه: يُنهي الجلسةَ ويقف على شاشة الدخول.
+         * وفي جلسة الدعم تلك الجلسةُ جلسةُ مدير المنصّة نفسِه — فكان يُخرج منها
+         * ويُطلب منه بريدُه وكلمتُه. فيُعاد إلى حسابه كما يُعيده زرُّ الشريط.
+         */
+        if ($request->session()->has('impersonator_id')) {
+            return app(ImpersonationController::class)->stop($request);
+        }
+
         Activity::log('logout', 'قفل شاشة نقطة البيع');
         PosCashier::forget();
 
@@ -374,12 +495,20 @@ class PageController extends Controller
     private function customersWithContext(): array
     {
         $settings = CustomerFlags::settings(Demo::bid());
-        $models = \App\Models\Customer::where('business_id', Demo::bid())->get()->keyBy('id');
+        $flags = ['notes', 'alert_type', 'alert_reason', 'birth_day', 'birth_month', 'birth_year'];
 
-        return array_map(function (array $row) use ($settings, $models) {
-            $model = $models->get($row['id']);
-            unset($row['notes'], $row['alert_type'], $row['alert_reason'], $row['birth_day'], $row['birth_month'], $row['birth_year']);
-            $row['context'] = $model ? CustomerFlags::context($model, $settings) : ['alert' => null, 'birthday_in' => null, 'note' => null];
+        /*
+         * والسياقُ من الصفّ نفسِه — لا من قراءةٍ ثانيةٍ للعملاء كلِّهم.
+         *
+         * كانت تُحمَّل نماذجُ العملاء كلُّها بكلّ أعمدتها لتُقرأ منها ستّةُ حقول
+         * يحملها صفُّ `Demo::customers` أصلًا — فمتجرٌ بخمسة آلاف عميلٍ يُقرأ مرّتين
+         * عند كلّ فتحٍ للصندوق. والحقولُ الستّة بلا تحويلٍ في النموذج، فما يُقرأ من
+         * الصفّ هو ما كان يُقرأ من القاعدة.
+         */
+        return array_map(function (array $row) use ($settings, $flags) {
+            $model = (new \App\Models\Customer)->forceFill(array_intersect_key($row, array_flip($flags)));
+            $row = array_diff_key($row, array_flip($flags));
+            $row['context'] = CustomerFlags::context($model, $settings);
 
             return $row;
         }, Demo::customers());

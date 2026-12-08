@@ -3,7 +3,12 @@
 namespace App\Support;
 
 use App\Models\Business;
+use App\Models\BusinessAddon;
+use App\Models\Order;
 use App\Models\Plan;
+use App\Support\Addons\Catalog;
+use App\Support\Addons\Entitlements;
+use App\Support\Addons\PricingPolicy;
 
 /**
  * قدرات الباقة — ما تفتحه فعلًا، لا ما تعد به في صفحة التسعير.
@@ -93,18 +98,97 @@ class PlanFeatures
             'label' => 'التطبيقات التكاملية',
             'hint' => 'ربط المتجر بالخدمات الخارجية وضبطها من «التطبيقات التكاملية»',
         ],
+        /*
+         * ═══ وإدارةُ الفروع — قدراتُ المؤسسات ═══
+         *
+         * خمسُ قدراتٍ تُباع مع باقة المؤسسات وحدها، وكلٌّ لها حارسُها في
+         * `CheckPlanFeature`. وهي **مغلقةٌ افتراضًا** خلافًا لما فوقها — انظر
+         * `ENTERPRISE`.
+         */
+        'enterprise_transfers' => [
+            'label' => 'نقل المخزون بين الفروع',
+            'hint' => 'سندات النقل والموافقة والإرسال والاستلام ومعالجة الفروقات وسجلّها',
+        ],
+        'enterprise_replenishment' => [
+            'label' => 'طلبات تزويد الفروع',
+            'hint' => 'تطلب الفروع البضاعة وتعتمدها الإدارة سندَ نقل — تحتاج «نقل المخزون بين الفروع»',
+        ],
+        'enterprise_branch_analytics' => [
+            'label' => 'أداء الفروع',
+            'hint' => 'لوحة مركزية تقارن مبيعات الفروع وأرباحها ومخزونها',
+        ],
+        'enterprise_weekly_report' => [
+            'label' => 'التقرير الأسبوعي للفروع',
+            'hint' => 'ملخّص أسبوعيّ لكلّ الفروع داخل اللوحة',
+        ],
+        'enterprise_alerts' => [
+            'label' => 'التنبيهات المركزية للفروع',
+            'hint' => 'تنبيهات طلبات التزويد والتحويلات المتأخرة وفروق الاستلام ونقص مخزون الفروع',
+        ],
     ];
 
-    /** هل تفتح باقةُ هذا المتجر هذه القدرة؟ */
+    /**
+     * قدراتُ المؤسسات — تُفتح بالقائمة الصريحة وحدها.
+     *
+     * ═══ ولمَ لا تتبع الافتراض المفتوح ═══
+     *
+     * «بلا باقة» و«باقةٌ لم تُملأ قدراتُها» تفتحان كلّ ما فوق: هي قدراتٌ كانت
+     * تعمل قبل أن يكون للقدرات عمود، والقفلُ الخاطئ عليها يوقف عملًا قائمًا.
+     * وهذه وُلدت مع عمودها: لا متجرَ يعمل بها اليوم فيُقفل دونه. فالفتحُ
+     * الخاطئ هنا لا يُكتشف ويُصحَّح — هو بيعُ باقة المؤسسات بسعر الأساسيّة،
+     * وتسرّبُها إلى كلّ باقةٍ قديمةٍ عمودُها فارغ أو مخصّصةٍ لم يؤشَّر فيها.
+     *
+     * فلا يفتحها إلّا مفتاحُها في `capabilities` — يكتبه ترحيلُ باقة المؤسسات
+     * (`2026_10_24_090000_the_enterprise_plan_runs_its_branches`) أو يؤشّره
+     * صاحبُ المنصّة صراحةً في محرّر الباقة.
+     */
+    public const ENTERPRISE = [
+        'enterprise_transfers',
+        'enterprise_replenishment',
+        'enterprise_branch_analytics',
+        'enterprise_weekly_report',
+        'enterprise_alerts',
+    ];
+
+    /**
+     * هل يفتح اشتراكُ هذا المتجر هذه القدرة؟
+     *
+     * ═══ وللسياسة الجديدة بابٌ قبل الباقة ═══
+     *
+     * متجرٌ أُنشئ بعد إطلاق الإضافات (`Addons\PricingPolicy`) تُفتح له قدراتُ
+     * الكتالوج (`Addons\Catalog::FEATURE_KEYS`، ونقطةُ البيع منها) بشمولها في
+     * باقته أو بإضافةٍ ساريةٍ له — لا بقائمة `capabilities`. وما سواها من قدرات
+     * الباقة يُقرأ من الباقة كما كان.
+     *
+     * ومتجرُ السياسة السابقة كما كان حرفًا بحرف: نقطةُ البيع مفتوحةٌ له (لم
+     * تُبَع منفصلةً يومًا)، وباقتُه تقرّر الباقي. ومنحةٌ ساريةٌ من صاحب المنصّة
+     * تفتح فوقها ولا تُغلق ما فيها.
+     */
     public static function allows(?Business $business, string $key): bool
     {
-        return self::allowedBy($business?->plan, $key);
+        $sold = in_array($key, Catalog::FEATURE_KEYS, true);
+
+        if ($sold && $business !== null && PricingPolicy::isAddons($business)) {
+            return Entitlements::has($business, $key);
+        }
+
+        if ($key === Catalog::POS) {
+            return true;
+        }
+
+        return self::allowedBy($business?->plan, $key)
+            || ($sold && $business !== null && Entitlements::active($business, $key));
     }
 
     /** الجواب نفسه عن باقةٍ بعينها — تُسأل قبل النقل إليها */
     public static function allowedBy(?Plan $plan, string $key): bool
     {
         $granted = $plan?->capabilities;
+
+        // وقدراتُ المؤسسات بالقائمة الصريحة وحدها — لا افتراضَ يفتحها
+        if (in_array($key, self::ENTERPRISE, true)) {
+            return is_array($granted) && in_array($key, $granted, true);
+        }
 
         // بلا باقة، أو بباقةٍ لم تُملأ قدراتُها: مفتوحٌ كما كان
         if ($plan === null || ! is_array($granted)) {
@@ -130,11 +214,48 @@ class PlanFeatures
         abort(403, self::refusal($business, $key));
     }
 
+    /**
+     * أبوابُ نقطة البيع التي لا تُنشئ بيعًا — لمن يملكها الآن أو باع منها يومًا.
+     *
+     * متجرٌ انقضت إضافتُه أو نزل من باقةٍ تشملها يُغلق عملَه القائم: يطبع إيصالًا،
+     * ويصحّح بندًا، ويحصّل باقيًا. ومتجرٌ لم يبع من الصندوق قطّ ولا ملك إضافتَه لا
+     * عملَ له هناك — والبابُ المفتوح له نقطةُ بيعٍ مجّانيّةٌ تُطرق بطلبٍ مباشر.
+     */
+    public static function allowsPosRecords(?Business $business): bool
+    {
+        // ولا يُفتح صندوقٌ بلا متجرٍ يُسأل عنه — «بلا باقة مفتوح» لا يسري على نقطة البيع
+        if ($business === null) {
+            return false;
+        }
+
+        if (self::allows($business, Catalog::POS)) {
+            return true;
+        }
+
+        return Order::where('business_id', $business->id)->where('channel', SalesChannel::POS)->exists()
+            || BusinessAddon::where('business_id', $business->id)
+                ->whereHas('addon', fn ($q) => $q->where('capability', Catalog::POS))->exists();
+    }
+
+    public static function enforcePosRecords(?Business $business): void
+    {
+        if (! self::allowsPosRecords($business)) {
+            abort(403, self::refusal($business, Catalog::POS));
+        }
+    }
+
     /** نصّ الرفض — يُقرأ في الشاشة وفي رسالة التحقّق معًا */
     public static function refusal(?Business $business, string $key): string
     {
+        $feature = __(self::CAPABILITIES[$key]['label'] ?? Catalog::CAPABILITIES[$key] ?? $key);
+
+        // ومتجرُ السياسة الجديدة يشتري الإضافةَ لا يرقّي الباقة
+        if (PricingPolicy::isAddons($business) && in_array($key, Catalog::FEATURE_KEYS, true)) {
+            return __('«:feature» ليست ضمن اشتراكك. اطلبها من «إضافات متجرك».', ['feature' => $feature]);
+        }
+
         return __('«:feature» ليست في باقة «:plan». رقِّ الباقة لفتحها.', [
-            'feature' => __(self::CAPABILITIES[$key]['label'] ?? $key),
+            'feature' => $feature,
             'plan' => $business?->plan?->name ?? __('الحالية'),
         ]);
     }
@@ -155,6 +276,9 @@ class PlanFeatures
             $out[$key] = self::allows($business, $key);
         }
 
+        // ونقطةُ البيع — ليست في محرّر الباقة، وتسألها الواجهةُ لتُخفي زرَّها
+        $out[Catalog::POS] = self::allows($business, Catalog::POS);
+
         return $out;
     }
 
@@ -162,6 +286,12 @@ class PlanFeatures
     public static function keys(): array
     {
         return array_keys(self::CAPABILITIES);
+    }
+
+    /** ما دون قدرات المؤسسات — قائمةُ الاحترافيّة */
+    public static function baseKeys(): array
+    {
+        return array_values(array_diff(self::keys(), self::ENTERPRISE));
     }
 
     /**

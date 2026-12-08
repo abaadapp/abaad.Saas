@@ -10,8 +10,17 @@ class PointTransaction extends Model
 {
     protected $guarded = [];
 
+    /**
+     * تصحيحٌ إداريٌّ للرصيد — لا كسبٌ ولا استبدال، ولا مالَ معه.
+     * انظر `CustomerController::adjustPoints`.
+     */
+    public const ADJUST = 'adjust';
+
     public function customer(): BelongsTo { return $this->belongsTo(Customer::class); }
     public function order(): BelongsTo { return $this->belongsTo(Order::class); }
+    // سدادُ فاتورة عميلٍ برابط دفع — انظر `InvoiceLoyalty`
+    public function invoice(): BelongsTo { return $this->belongsTo(CustomerInvoice::class, 'customer_invoice_id'); }
+    public function payment(): BelongsTo { return $this->belongsTo(CustomerPayment::class, 'customer_payment_id'); }
 
     /**
      * تسجيل حركة نقاط بعد تعديل رصيد العميل (يُمرَّر الرصيد النهائي).

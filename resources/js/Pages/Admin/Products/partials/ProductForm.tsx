@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
-import { useForm } from '@inertiajs/react';
-import { Check, ImagePlus, Pencil, Plus, X } from 'lucide-react';
+import { useForm, usePage } from '@inertiajs/react';
+import type { PageProps } from '@/types';
+import { Check, Pencil, Plus, X } from 'lucide-react';
 import SmartLink from '@/Components/SmartLink';
 import Tabs from '@/Components/Tabs';
 import Field, { Select } from '@/Components/Field';
@@ -11,25 +12,32 @@ import { useTranslate } from '@/lib/i18n';
 import { csrfHeaders } from '@/lib/csrf';
 import { cn } from '@/lib/utils';
 import AddonDialog from './AddonDialog';
-import type { AddonOption, CompositionData } from './addons';
-import Gallery, { type GalleryImage } from './Gallery';
+import ProductAddonsPanel from './ProductAddonsPanel';
+import type { AddonOption, BoutiqueLinks, CompositionData } from './addons';
+import Gallery, { DraftGallery, useDraftUrlsReleased, type DraftImage, type GalleryImage, type UploadLimits } from './Gallery';
 import { boutiqueMove, type BoutiqueOption } from './boutique';
 import AddonsLayoutSwitch from './AddonsLayoutSwitch';
+import BoutiqueParts, { type BoutiquePartsData } from './BoutiqueParts';
+import { CHANNEL_SUMMARY, DESCRIPTION_SUMMARY, descriptionShows, salesChannels } from './channels';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import type { Category, Product } from '@/types/models';
+import { originalOf } from '@/lib/image-fingerprint';
 
 interface Props {
     categories: Category[];
     /** موجود = تعديل، غائب = إنشاء */
     product?: Product;
     description?: string;
+    /** الوصفُ الإنجليزيّ المحفوظ — في التعديل */
+    descriptionEn?: string;
     currencyLabel: string;
     /** المقاسات والوصفة والإضافات — قوائمُ الاختيار في الحالتين */
     composition?: CompositionData | null;
-    /** معرض الصور — في التعديل وحده: المعرّض يُعلَّق بمنتجٍ له معرّف */
+    /** معرض الصور المحفوظ — في التعديل وحده: صفوفُه تُعلَّق بمنتجٍ له معرّف */
     gallery?: GalleryImage[];
+    /** السقفُ وحدودُ الرفع — في الحالتين: الإضافةُ تختار صورَها قبل الحفظ */
     galleryMax?: number;
-    galleryLimits?: { perFile: number; batch: number };
+    galleryLimits?: UploadLimits;
     /**
      * بوتيكاتُ المتجر — فارغةٌ أو غائبةٌ لمن لا بوتيكَ عنده، فلا يُرسم الحقلُ
      * ولا يُرسَل. انظر `Boutiques::options`.
@@ -38,10 +46,144 @@ interface Props {
     /** بوتيكُ الصنف اليوم — في التعديل */
     boutiqueId?: number | null;
     /**
+     * أيسوّي كميّةَ صنفٍ قائم؟ — من الخادم (`stock.adjust`)، في التعديل. والكميّةُ
+     * الافتتاحيّةُ لصنفٍ جديد ليست تسوية: تُكتب في الإضافة دائمًا.
+     */
+    mayAdjustStock?: boolean;
+    /**
      * طريقةُ عرض الإضافات في نقطة البيع — إعدادٌ للنشاط لا للمنتج، ويُحفظ
      * بطلبه المستقلّ. انظر `AddonsLayoutSwitch`.
      */
     addonsDisplay?: { layout: string; can_change: boolean };
+    /**
+     * منتجاتُ البوتيك في هذه الباقة — `null` أو غائبةٌ لمن لم يُفتح له سجلُّ
+     * مستحقّات المكوّنات، فلا يُرسم القسم. انظر `BoutiquePartsController`.
+     */
+    boutiqueParts?: BoutiquePartsData | null;
+    /** أيُربط صنفُ بوتيكٍ بإضافة — لنافذة الإضافة. انظر `AddonController::boutiqueLinks` */
+    addonBoutiqueLinks?: BoutiqueLinks;
+    /**
+     * حالُه في الموقع بثلاثٍ — لمن يرسم موقعُه «نفدت الكمية» (`WebsiteSoldOut`).
+     * وغيابُه يُبقي مفتاحَ «متاح للبيع في المتجر الإلكتروني» كما كان.
+     */
+    websiteStatus?: WebsiteStatus | null;
+}
+
+/** حالُ الصنف في الموقع — `WebsiteSoldOut::STATUSES` */
+export type WebsiteStatus = 'available' | 'sold_out' | 'hidden';
+
+const WEBSITE_STATUSES: { key: WebsiteStatus; label: string; says: string }[] = [
+    { key: 'available', label: 'متوفر', says: 'يظهر في الموقع ويُطلب — والمخزون يحكم كما هو.' },
+    { key: 'sold_out', label: 'نفدت الكمية', says: 'يظهر بصورته وسعره مع شارة «نفدت الكمية» — ولا يُطلب حتى تعيده «متوفر».' },
+    { key: 'hidden', label: 'مخفي من الموقع', says: 'لا يظهر في الموقع — ونقطة البيع كما اخترت لها.' },
+];
+
+/** الحالُ من العمودين — والمخفيُّ مخفيٌّ أيًّا كان علَمُه، كما يقرؤه الخادم */
+function websiteStatusOf(d: { published: boolean; website_sold_out: boolean }): WebsiteStatus {
+    if (! d.published) return 'hidden';
+
+    return d.website_sold_out ? 'sold_out' : 'available';
+}
+
+/**
+ * «حالة المنتج في الموقع الإلكتروني» — ثلاثُ خاناتٍ تُلمس بالإصبع.
+ *
+ * ═══ وفي التعديل تُحفظ فورًا — لا مع «حفظ» النموذج ═══
+ *
+ * حفظُ النموذج يكتب الكمّيّةَ مطلقةً (`ProductController::update`)، فمن علّم
+ * باقةً «نفدت» بعد أن باع الكاشير منها كان سيُعيد كمّيّتها. فتُرسل الحالُ
+ * وحدها (`admin.products.websiteStatus`)، ويُكتب ما ردّه الخادمُ في النموذج
+ * فلا يُعيدها حفظٌ بعده. وفي الإضافة تُرسل مع المنتج الجديد.
+ */
+function WebsiteStatusPicker({
+    productId,
+    value,
+    active,
+    onSaved,
+}: {
+    productId: number | null;
+    value: WebsiteStatus;
+    active: boolean;
+    onSaved: (cols: { published: boolean; website_sold_out: boolean }) => void;
+}) {
+    const t = useTranslate();
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const choose = async (next: WebsiteStatus) => {
+        if (next === value || busy) return;
+        setError(null);
+
+        if (productId === null) {
+            onSaved(next === 'hidden' ? { published: false, website_sold_out: false } : { published: true, website_sold_out: next === 'sold_out' });
+
+            return;
+        }
+
+        setBusy(true);
+        try {
+            const res = await fetch(route('admin.products.websiteStatus', productId), {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...csrfHeaders() },
+                body: JSON.stringify({ status: next }),
+            });
+            const out = await res.json().catch(() => null);
+
+            if (! res.ok || ! out?.ok) {
+                setError(out?.errors?.status?.[0] ?? out?.message ?? t('تعذّر حفظ حالة المنتج — لم يتغيّر شيء.'));
+
+                return;
+            }
+
+            onSaved({ published: Boolean(out.published), website_sold_out: Boolean(out.website_sold_out) });
+        } catch {
+            setError(t('تعذّر الاتصال بالخادم — لم يتغيّر شيء.'));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    const says = WEBSITE_STATUSES.find((s) => s.key === value)!.says;
+
+    return (
+        <div className="pt-4" data-testid="product-website-status">
+            <p className="text-sm font-medium text-[#111]" id="product-website-status-label">{t('حالة المنتج في الموقع الإلكتروني')}</p>
+            <div role="radiogroup" aria-labelledby="product-website-status-label" className="mt-3 grid grid-cols-3 gap-2">
+                {WEBSITE_STATUSES.map((s) => (
+                    <button
+                        key={s.key}
+                        type="button"
+                        role="radio"
+                        aria-checked={value === s.key}
+                        disabled={busy}
+                        onClick={() => choose(s.key)}
+                        data-testid={`website-status-${s.key}`}
+                        className={cn(
+                            'min-h-11 rounded-[10px] px-2 py-2 text-[13px] font-medium ring-1 transition-colors disabled:opacity-60',
+                            value === s.key
+                                ? s.key === 'sold_out'
+                                    ? 'bg-[#fffbeb] text-[#92400e] ring-[#f59e0b]'
+                                    : 'bg-[#111] text-white ring-[#111]'
+                                : 'bg-white text-[#374151] ring-[var(--ui-border,#e8e8e8)]',
+                        )}
+                    >
+                        {t(s.label)}
+                    </button>
+                ))}
+            </div>
+            <p className="mt-2 text-[12px] leading-relaxed text-[#6b7280]" data-testid="product-website-status-says">
+                {active ? t(says) : t('لن يُباع ما دام المنتج موقوفًا')}
+            </p>
+            {productId !== null && (
+                <p className="mt-0.5 text-[12px] text-[#9ca3af]">{t('يُحفظ فور اختياره ويظهر في الموقع مباشرة — بلا تغيير في المخزون.')}</p>
+            )}
+            {error && (
+                <p role="alert" className="mt-2 text-[12px] text-[#b91c1c]" data-testid="product-website-status-error">
+                    {error}
+                </p>
+            )}
+        </div>
+    );
 }
 
 const NAV = [
@@ -64,12 +206,16 @@ const FIELD_SECTION: Record<string, TabKey> = {
     name: 'basic',
     name_en: 'basic',
     description: 'basic',
+    description_en: 'basic',
+    description_pos_enabled: 'basic',
+    description_web_enabled: 'basic',
     category_id: 'basic',
     boutique_id: 'basic',
     sku: 'basic',
     barcode: 'basic',
     active: 'basic',
     published: 'basic',
+    pos_enabled: 'basic',
     price: 'pricing',
     cost: 'pricing',
     tax: 'pricing',
@@ -78,6 +224,7 @@ const FIELD_SECTION: Record<string, TabKey> = {
     alert_qty: 'stock',
     tracks_stock: 'stock',
     image: 'media',
+    images: 'media',
 };
 
 /**
@@ -94,27 +241,37 @@ export default function ProductForm({
     categories,
     product,
     description,
+    descriptionEn,
     currencyLabel,
     composition,
     gallery,
     galleryMax,
     galleryLimits,
     boutiques = [],
+    boutiqueParts = null,
     boutiqueId = null,
     addonsDisplay,
+    addonBoutiqueLinks,
+    websiteStatus = null,
+    mayAdjustStock,
 }: Props) {
     const t = useTranslate();
     const editing = !!product;
+    // وكميّةُ صنفٍ قائمٍ تُقرأ ولا تُحرَّر لمن لا يسوّي المخزون — والخادمُ يردّ تغييرها على أيّ حال
+    const quantityLocked = editing && mayAdjustStock !== true;
     const [tab, setTab] = useState<TabKey>('basic');
     const [ask, confirmDialog] = useConfirm();
     /** أيُعرض حقلُ البوتيك؟ — ومن لا يُعرض له لا يُرسَل منه شيء */
     const offersBoutiques = boutiques.length > 0;
+    // ونقلُ الصنف بين المحلّ وبوتيكٍ فعلُه — كما يسأله الخادم (`assertMayAssignBoutique`)
+    const mayAssignBoutique = (usePage<PageProps>().props.auth?.mayActions ?? []).includes('boutique.products');
     const initialBoutique = boutiqueId == null ? '' : String(boutiqueId);
 
     const form = useForm({
         name: product?.name ?? '',
         name_en: product?.name_en ?? '',
         description: description ?? '',
+        description_en: descriptionEn ?? '',
         category_id: String(categories.find((c) => c.name === product?.cat)?.id ?? ''),
         // فراغٌ = «بدون بوتيك»: صنفُ المحلّ
         boutique_id: initialBoutique,
@@ -131,12 +288,53 @@ export default function ProductForm({
         tracks_stock: product ? product.tracks_stock !== false : true,
         active: product ? product.active : true,
         published: product?.published ?? true,
+        // و«نفدت الكمية» في الموقع — يُكتب لمن يرسمها موقعُه وحده (`WebsiteSoldOut`)
+        website_sold_out: websiteStatus === 'sold_out',
+        // ويُباع في نقطة البيع افتراضًا — كما كان كلُّ صنفٍ نشط
+        pos_enabled: product?.pos_enabled ?? true,
+        /*
+         * وأين يُعرض الوصف — غيرُ أين يُباع. في الموقع كما كان كلُّ وصف، وللكاشير
+         * حين يُطلب: لم يظهر وصفٌ في الصندوق قطّ (انظر `ProductDescription`).
+         */
+        description_web_enabled: product?.description_web_enabled ?? true,
+        description_pos_enabled: product?.description_pos_enabled ?? false,
+        /*
+         * الصورُ في الإضافة: الرئيسيةُ في `image` وما معها في `images` — كما
+         * يحفظها الخادم. وتُكتبان من المسوّدة (`DraftGallery`) لا من حقلٍ هنا.
+         */
         image: null as File | null,
+        images: [] as File[],
+        // ‏وبصمةُ أصل كلّ صورةٍ قبل تصغيرها، بموضعها: الرئيسيةُ ثمّ المعرض (`image-fingerprint`)
+        originals: [] as string[],
         // Inertia لا يرسل PUT مع ملف؛ التزييف هو الطريق الرسمي
         ...(editing ? { _method: 'put' } : {}),
     });
 
-    const [preview, setPreview] = useState<string>(product?.image ?? '');
+    /** ما اختير من صورٍ في الإضافة — بترتيبه، والأولى رئيسية */
+    const [drafts, setDrafts] = useState<DraftImage[]>([]);
+    useDraftUrlsReleased(drafts);
+
+    /*
+     * وما ردّه الخادمُ عن الصور يُقال تحتها — أيًّا كان مفتاحُه.
+     *
+     * الرئيسيةُ تعود باسم `image`، والدفعةُ باسم `images`، وصورةٌ بعينها
+     * باسم موضعها (`images.2`). ورسالةٌ لا تُعرض حيث ينظر التاجر تُرى في
+     * أسفل الصفحة وحدها.
+     */
+    const imageError =
+        Object.entries(form.errors as Record<string, string | undefined>)
+            .find(([key, message]) => message && (key === 'image' || key.split('.')[0] === 'images'))?.[1] ?? null;
+
+    const pickDrafts = (next: DraftImage[]) => {
+        setDrafts(next);
+        form.setData((data) => ({
+            ...data,
+            image: next[0]?.file ?? null,
+            images: next.slice(1).map((d) => d.file),
+            originals: next.map((d) => originalOf(d.file)),
+        }));
+        form.clearErrors('image', 'images');
+    };
 
     /*
      * قسمٌ يُنشأ من جانب حقله.
@@ -228,23 +426,15 @@ export default function ProductForm({
     /** النافذة مفتوحةٌ على إضافةٍ تُعدَّل، أو على `null` لواحدةٍ جديدة */
     const [addonOpen, setAddonOpen] = useState<AddonOption | null | undefined>(undefined);
 
-    const shopAddons = addonList.filter((a) => !a.private);
-
-    /**
-     * إضافاتُ هذا المنتج وحدَه — ما بقي منها في القاعدة.
-     *
-     * كتبها قسمُ التركيب قبل أن يزول، وكان بابَها الوحيد. فبلا هذا الحقل
-     * يبقى للتاجر إضافةٌ تُعرض في الكاشير ولا يملك تصحيح سعرها ولا إطفاءها.
-     *
-     * ولا بابَ لإنشاء واحدةٍ جديدة: لا زرَّ هنا، والخادمُ يردّ الطلب
-     * (`noOwnership`). فالحقلُ يعرض ما وُجد ولا يصنع.
-     *
-     * والخادمُ لا يرسل إلّا إضافاتِ هذا المنتج (`addonOptions`)، والشرطُ
-     * هنا ثانيًا: منتجٌ آخرَ لا تُعرض إضافتُه في شاشته، ولا في شاشة إنشاء.
+    /*
+     * إضافةٌ جديدةٌ من «إضافات هذا المنتج» تُفتح مخصّصةً له — ويبقى مداها بيد
+     * التاجر في النافذة. وفي شاشة الإنشاء لا معرّفَ له بعد: تُفتح عامّة.
      */
-    const ownAddons = product?.id
-        ? addonList.filter((a) => a.private && a.product_id === product.id)
-        : [];
+    const [addonFor, setAddonFor] = useState<number | null>(null);
+    const openAddon = (a: AddonOption | null) => {
+        setAddonFor(a === null && product?.id ? product.id : null);
+        setAddonOpen(a);
+    };
 
     /**
      * تُضاف أو تُستبدل — لا تُلحق دائمًا.
@@ -283,8 +473,12 @@ export default function ProductForm({
      *
      * وكان ثمّ فرعٌ ثالثٌ يردّ حقولَ `composition` المركّبة إلى قسم التركيب،
      * وزال معه: النموذجُ لم يعد يرسل `composition` أصلًا، فلا خطأ يعود منها.
+     *
+     * وخطأُ صورةٍ بعينها يعود باسم موضعها (`images.2`) — فيُقرأ أصلُه
+     * (`images`) ليُفتح قسمُ الصور لا الأساسيّة.
      */
-    const sectionOf = (field: string): TabKey => FIELD_SECTION[field] ?? 'basic';
+    const sectionOf = (field: string): TabKey =>
+        FIELD_SECTION[field] ?? FIELD_SECTION[field.split('.')[0]] ?? 'basic';
 
     const sectionsWithErrors = new Set(Object.keys(form.errors).map(sectionOf));
 
@@ -348,7 +542,8 @@ export default function ProductForm({
          * فيها لَفكّ صنفًا عن بوتيكه بحفظةِ سعر.
          */
         form.transform((data) => {
-            if (offersBoutiques) return data;
+            // ومن لا يملك فعلَ الربط لا يُرسل الحقلَ: يبقى الصنفُ على صاحبه كما حُفظ
+            if (offersBoutiques && mayAssignBoutique) return data;
 
             const { boutique_id: _omit, ...rest } = data;
 
@@ -369,11 +564,6 @@ export default function ProductForm({
                 if (first) pick(sectionOf(first));
             },
         });
-    };
-
-    const pickImage = (file: File | null) => {
-        form.setData('image', file);
-        if (file) setPreview(URL.createObjectURL(file));
     };
 
     /* سقفٌ للعرض مع توسيط: سطرٌ يمتدّ عبر الشاشة كاملةً يصعب تتبّعه، وحقلان
@@ -399,8 +589,14 @@ export default function ProductForm({
                         <Card className="p-6">
                             <h3 className="mb-4 font-bold text-[#111]">{t('المعلومات الأساسية')}</h3>
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                                <div className="space-y-4 md:col-span-2">
-                                    {/* صنفٌ واحد باسمين — لا منتجٌ لكلّ لغة: المعرّفُ والمخزونُ والسعرُ واحد */}
+                                {/*
+                                    صنفٌ واحد باسمين ووصفين — لا منتجٌ لكلّ لغة: المعرّفُ
+                                    والمخزونُ والسعرُ واحد. وكلُّ لغةٍ في مجموعتها، فلا
+                                    يُكتب الوصفُ الإنجليزيّ في خانة العربيّ. ولا يُترجم
+                                    شيءٌ تلقائيًّا: ما لم يُكتب لا يُخترع.
+                                */}
+                                <div className="space-y-4 md:col-span-2" role="group" aria-label={t('المعلومات العربية')} data-testid="product-info-ar">
+                                    <h4 className="text-[13px] font-semibold text-[#6b7280]">{t('المعلومات العربية')}</h4>
                                     <Field label="اسم المنتج بالعربية" required error={form.errors.name}>
                                         <Input
                                             value={form.data.name}
@@ -408,6 +604,28 @@ export default function ProductForm({
                                             placeholder={t('مثال: باقة ورد أحمر')}
                                         />
                                     </Field>
+                                    <Field
+                                        label="وصف المنتج بالعربية"
+                                        hint="يظهر في الموقع العربي — وفي الإنجليزي ما لم يُكتب وصف إنجليزي"
+                                        error={form.errors.description}
+                                    >
+                                        <Textarea
+                                            rows={4}
+                                            value={form.data.description}
+                                            onChange={(e) =>
+                                                form.setData('description', e.target.value)
+                                            }
+                                            placeholder={t('اكتب وصفًا مختصرًا للمنتج…')}
+                                        />
+                                    </Field>
+                                </div>
+                                <div
+                                    className="space-y-4 border-t border-[var(--ui-border,#e8e8e8)] pt-4 md:col-span-2"
+                                    role="group"
+                                    aria-label={t('المعلومات الإنجليزية')}
+                                    data-testid="product-info-en"
+                                >
+                                    <h4 className="text-[13px] font-semibold text-[#6b7280]">{t('المعلومات الإنجليزية')}</h4>
                                     <Field
                                         label="اسم المنتج بالإنجليزية"
                                         hint="اختياري — يظهر في الموقع حين تكون لغته الإنجليزية، ويُبحث به في أيّ لغة"
@@ -420,14 +638,17 @@ export default function ProductForm({
                                             placeholder="e.g. Red Rose Bouquet"
                                         />
                                     </Field>
-                                    <Field label="الوصف" error={form.errors.description}>
+                                    <Field
+                                        label="وصف المنتج بالإنجليزية"
+                                        hint="اختياري — يظهر في الموقع الإنجليزي. وبدونه يظهر الوصف العربي، ولا يُترجم شيء تلقائيًا"
+                                        error={form.errors.description_en}
+                                    >
                                         <Textarea
                                             rows={4}
-                                            value={form.data.description}
-                                            onChange={(e) =>
-                                                form.setData('description', e.target.value)
-                                            }
-                                            placeholder={t('اكتب وصفًا مختصرًا للمنتج…')}
+                                            dir="ltr"
+                                            value={form.data.description_en}
+                                            onChange={(e) => form.setData('description_en', e.target.value)}
+                                            placeholder="A short description of the product…"
                                         />
                                     </Field>
                                 </div>
@@ -440,7 +661,7 @@ export default function ProductForm({
                                                 value={form.data.category_id}
                                                 onChange={(e) => form.setData('category_id', e.target.value)}
                                                 options={cats.map((c) => ({
-                                                    label: c.name,
+                                                    label: c.label ?? c.name,
                                                     value: c.id,
                                                 }))}
                                                 placeholder="اختر القسم"
@@ -528,89 +749,6 @@ export default function ProductForm({
                                     )}
                                 </Field>
 
-                                {/* المكان الذي كان فارغًا بجانب القسم: الإضافات
-                                    العامّة تُقرَّر مع القسم لا في قسمٍ يُفتح لكلّ
-                                    منتج */}
-                                <Field
-                                    label="إضافات مع كلّ المنتجات"
-                                    hint="اضغط إضافةً لتعديل سعرها أو مداها أو ما تخصمه من المخزون."
-                                >
-                                    <span className="flex items-start gap-2">
-                                        <span className="flex min-h-[42px] flex-1 flex-wrap items-center gap-1.5 rounded-[10px] border border-[#e8e8e8] px-2 py-1.5">
-                                            {shopAddons.length === 0 ? (
-                                                <span className="px-1 text-[13px] text-[#9ca3af]">{t('لا إضافات عامّة')}</span>
-                                            ) : (
-                                                shopAddons.map((a) => (
-                                                    /* الشريحة نفسها هي بابُ التعديل: زرٌّ ثالث بجانب
-                                                       كلّ إضافةٍ يملأ الحقل بأزرارٍ لا بمعلومات */
-                                                    <button
-                                                        key={a.value}
-                                                        type="button"
-                                                        disabled={a.value < 0}
-                                                        onClick={() => setAddonOpen(a)}
-                                                        className="rounded-[8px] bg-[#f3f3f1] px-2 py-1 text-[12px] text-[#4b4b4b] enabled:hover:bg-[#e8e8e6]"
-                                                    >
-                                                        {a.label}
-                                                        <span className="ms-1 tabular-nums opacity-60">
-                                                            {a.price} {currencyLabel}
-                                                        </span>
-                                                        {a.scope === 'selected' && (
-                                                            <span className="ms-1 opacity-60">· {t('منتجات محددة')}</span>
-                                                        )}
-                                                        {a.inventory_product_id && (
-                                                            <span className="ms-1 opacity-60">
-                                                                · {t('تخصم')} {a.inventory_quantity ?? 1}
-                                                            </span>
-                                                        )}
-                                                    </button>
-                                                ))
-                                            )}
-                                        </span>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="icon"
-                                            aria-label={t('إضافة جديدة')}
-                                            title={t('إضافة جديدة')}
-                                            onClick={() => setAddonOpen(null)}
-                                        >
-                                            <Plus />
-                                        </Button>
-                                    </span>
-                                    {addonsDisplay && (
-                                        <AddonsLayoutSwitch
-                                            initial={addonsDisplay.layout}
-                                            canChange={addonsDisplay.can_change}
-                                        />
-                                    )}
-                                </Field>
-
-                                {/* ولا يُعرض الحقلُ لمن لا صفوفَ له: حقلٌ فارغٌ
-                                    في كلّ شاشةٍ يسأل عن بابٍ لا وجود له */}
-                                {ownAddons.length > 0 && (
-                                    <Field
-                                        label="إضافات خاصّة بهذا المنتج"
-                                        hint="تظهر معه وحده. اضغطها لتعديل سعرها أو تعطيلها — ولا تُنشأ جديدة."
-                                    >
-                                        <span className="flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-[10px] border border-[#e8e8e8] px-2 py-1.5">
-                                            {ownAddons.map((a) => (
-                                                <button
-                                                    key={a.value}
-                                                    type="button"
-                                                    onClick={() => setAddonOpen(a)}
-                                                    className="rounded-[8px] bg-[#f3f3f1] px-2 py-1 text-[12px] text-[#4b4b4b] hover:bg-[#e8e8e6]"
-                                                >
-                                                    {a.label}
-                                                    <span className="ms-1 tabular-nums opacity-60">
-                                                        {a.price} {currencyLabel}
-                                                    </span>
-                                                    {/* والمعطّلةُ تُقال: وإلّا بدت كالمعروضة */}
-                                                    {!a.active && <span className="ms-1 opacity-60">· {t('معطّلة')}</span>}
-                                                </button>
-                                            ))}
-                                        </span>
-                                    </Field>
-                                )}
                                 {/*
                                     لمن الصنف: المحلُّ أم بوتيكٌ يبيع تحت سقفه.
 
@@ -628,8 +766,9 @@ export default function ProductForm({
                                             aria-label={t('البوتيك')}
                                             value={form.data.boutique_id}
                                             onChange={(e) => form.setData('boutique_id', e.target.value)}
+                                            disabled={!mayAssignBoutique}
                                             options={boutiques.map((b) => ({
-                                                label: b.active ? b.label : `${b.label} — ${t('موقوف')}`,
+                                                label: b.active ? b.label : `${b.label} — ${t('مؤرشف')}`,
                                                 value: b.value,
                                             }))}
                                             placeholder="بدون بوتيك"
@@ -662,38 +801,170 @@ export default function ProductForm({
                             </div>
                         </Card>
 
+                        {/*
+                            إضافاتُ هذا المنتج — عامّةٌ تنطبق عليه، ومخصّصةٌ رُبطت به.
+                            بطاقةٌ في «المعلومات الأساسية» لا تبويبٌ خامس: الإضافاتُ تُقرَّر
+                            مع المنتج، وصفحةُ الإضافات تديرها كلَّها.
+                        */}
                         <Card className="p-6">
-                            <h3 className="mb-4 font-bold text-[#111]">{t('حالة المنتج')}</h3>
-                            {/*
-                                مفتاحان لا واحد: «يُباع» غير «يُعرض على الإنترنت».
+                            <ProductAddonsPanel
+                                addons={addonList}
+                                productId={product?.id ?? null}
+                                legacy={composition?.legacy_addon_ids ?? null}
+                                onOpen={openAddon}
+                                onChanged={upsertAddon}
+                            >
+                                {addonsDisplay && (
+                                    <AddonsLayoutSwitch
+                                        initial={addonsDisplay.layout}
+                                        canChange={addonsDisplay.can_change}
+                                    />
+                                )}
+                            </ProductAddonsPanel>
+                        </Card>
 
-                                وكان المفتاح الأوّل يقول «في نقطة البيع والمتجر»
-                                فيحكم الاثنين معًا — فمن أراد إخفاء ورق التغليف
-                                عن زبائن موقعه اضطرّ إلى إيقاف بيعه عند الطاولة.
+                        <Card className="p-6" data-testid="product-channels">
+                            <h3 className="mb-4 font-bold text-[#111]">{t('أين يُباع المنتج')}</h3>
+                            {/*
+                                ثلاثةُ مفاتيح، والأوّلُ فوق الاثنين.
+
+                                «المنتج نشط» حالتُه العامّة: إيقافُه يوقف بيعه في
+                                كلّ مكان. وتحته قناتان مستقلّتان — نقطةُ البيع
+                                والمتجرُ على الإنترنت — فيُباع صنفٌ في الموقع
+                                وحده، أو على الصندوق وحده، أو فيهما، أو في لا
+                                شيء. والخادمُ يحرس كلَّ قناة (`SaleLines::POS`
+                                و`WebCheckout::assertPublished`) لا الشاشةُ وحدها.
+
+                                ولا يُخفى مفتاحُ قناةٍ والمنتجُ موقوف: اختيارُها
+                                يُحفظ ويعمل حين يُعاد تنشيطه — والسطرُ تحتها
+                                يقول ذلك، فلا يظنّ أنّ القناة تكفي.
                             */}
                             <div className="divide-y divide-[var(--ui-border,#e8e8e8)]">
                                 <div className="flex items-center justify-between gap-3 pb-4">
                                     <div>
-                                        <p className="text-sm font-medium text-[#111]">{t('تفعيل المنتج')}</p>
+                                        <p className="text-sm font-medium text-[#111]">{t('المنتج نشط')}</p>
                                         <p className="mt-0.5 text-[12px] text-[#9ca3af]">
-                                            {t('إظهاره في نقطة البيع والفواتير')}
+                                            {form.data.active
+                                                ? t('يُباع في القنوات المختارة أدناه وفي الفواتير')
+                                                : t('موقوف بالكامل — لا يُباع في أي قناة حتى تعيد تنشيطه')}
                                         </p>
                                     </div>
-                                    <Switch on={form.data.active} onChange={() => form.setData('active', !form.data.active)} />
+                                    <Switch
+                                        on={form.data.active}
+                                        onChange={() => form.setData('active', !form.data.active)}
+                                        label={t('المنتج نشط')}
+                                    />
+                                </div>
+
+                                <div className="flex items-center justify-between gap-3 py-4">
+                                    <div>
+                                        <p className="text-sm font-medium text-[#111]">{t('متاح للبيع في نقطة البيع (POS)')}</p>
+                                        <p className="mt-0.5 text-[12px] text-[#9ca3af]">
+                                            {form.data.active
+                                                ? t('يظهر للكاشير ويُباع بالباركود')
+                                                : t('لن يُباع ما دام المنتج موقوفًا')}
+                                        </p>
+                                    </div>
+                                    <Switch
+                                        on={form.data.pos_enabled}
+                                        onChange={() => form.setData('pos_enabled', !form.data.pos_enabled)}
+                                        label={t('متاح للبيع في نقطة البيع (POS)')}
+                                    />
+                                </div>
+
+                                {websiteStatus !== null ? (
+                                    <WebsiteStatusPicker
+                                        productId={product ? Number(product.id) : null}
+                                        value={websiteStatusOf(form.data)}
+                                        active={form.data.active}
+                                        onSaved={(cols) => {
+                                            form.setData((d) => ({ ...d, ...cols }));
+                                            // وما حُفظ لا يُعدّ تعديلًا معلّقًا — هو في القاعدة
+                                            if (product) form.setDefaults(cols);
+                                        }}
+                                    />
+                                ) : (
+                                <div className="flex items-center justify-between gap-3 pt-4">
+                                    <div>
+                                        <p className="text-sm font-medium text-[#111]">{t('متاح للبيع في المتجر الإلكتروني')}</p>
+                                        <p className="mt-0.5 text-[12px] text-[#9ca3af]">
+                                            {form.data.active
+                                                ? t('يظهر لزوّار متجرك بصورته وسعره')
+                                                : t('لن يُباع ما دام المنتج موقوفًا')}
+                                        </p>
+                                    </div>
+                                    <Switch
+                                        on={form.data.published}
+                                        onChange={() => form.setData('published', !form.data.published)}
+                                        label={t('متاح للبيع في المتجر الإلكتروني')}
+                                    />
+                                </div>
+                                )}
+                            </div>
+
+                            <p
+                                className={`mt-4 rounded-[10px] px-3 py-2 text-[12px] leading-relaxed ${
+                                    salesChannels(form.data) === 'none' ? 'bg-[#fef2f2] text-[#991b1b]' : 'bg-[#f8fafc] text-[#475569]'
+                                }`}
+                                data-testid="product-channels-summary"
+                            >
+                                {t(CHANNEL_SUMMARY[salesChannels(form.data)])}
+                            </p>
+                        </Card>
+
+                        <Card className="p-6" data-testid="product-description-channels">
+                            <h3 className="mb-1 font-bold text-[#111]">{t('أين يظهر وصف المنتج؟')}</h3>
+                            <p className="mb-4 text-[12px] text-[#9ca3af]">
+                                {t('مستقلّ عن أين يُباع: إخفاء الوصف لا يُخفي المنتج، وتغيير قناة البيع لا يغيّر هذا الاختيار.')}
+                            </p>
+                            {/*
+                                مفتاحان غيرُ قناتَي البيع فوقهما (`ProductDescription`).
+
+                                باقةٌ تُباع في القناتين قد يُعرض وصفُها للزبون في
+                                الموقع وحده. وما لا يُباع في قناةٍ لا يظهر وصفُه فيها،
+                                والمفتاحُ يُحفظ كما اختير — فمن أعاد فتح القناة وجده
+                                كما تركه. والسطرُ تحت كلٍّ يقول ذلك.
+                            */}
+                            <div className="divide-y divide-[var(--ui-border,#e8e8e8)]">
+                                <div className="flex items-center justify-between gap-3 pb-4">
+                                    <div>
+                                        <p className="text-sm font-medium text-[#111]">{t('إظهار وصف المنتج في نقطة البيع (POS)')}</p>
+                                        <p className="mt-0.5 text-[12px] text-[#9ca3af]">
+                                            {form.data.active && form.data.pos_enabled
+                                                ? t('يقرؤه الكاشير من زر المعلومات على بطاقة المنتج — ولا يُطبع في فاتورة العميل')
+                                                : t('محفوظ — ولن يظهر ما دام المنتج لا يُباع في نقطة البيع')}
+                                        </p>
+                                    </div>
+                                    <Switch
+                                        on={form.data.description_pos_enabled}
+                                        onChange={() => form.setData('description_pos_enabled', !form.data.description_pos_enabled)}
+                                        label={t('إظهار وصف المنتج في نقطة البيع (POS)')}
+                                    />
                                 </div>
 
                                 <div className="flex items-center justify-between gap-3 pt-4">
                                     <div>
-                                        <p className="text-sm font-medium text-[#111]">{t('عرضه في متجرك على الإنترنت')}</p>
+                                        <p className="text-sm font-medium text-[#111]">{t('إظهار وصف المنتج في الموقع الإلكتروني')}</p>
                                         <p className="mt-0.5 text-[12px] text-[#9ca3af]">
-                                            {form.data.active
-                                                ? t('يظهر لزوّار متجرك بصورته وسعره')
-                                                : t('لن يظهر ما دام غير مفعّل')}
+                                            {form.data.active && form.data.published
+                                                ? t('يقرؤه العميل في صفحة المنتج بلغة الموقع')
+                                                : t('محفوظ — ولن يظهر ما دام المنتج لا يُباع في المتجر الإلكتروني')}
                                         </p>
                                     </div>
-                                    <Switch on={form.data.published} onChange={() => form.setData('published', !form.data.published)} />
+                                    <Switch
+                                        on={form.data.description_web_enabled}
+                                        onChange={() => form.setData('description_web_enabled', !form.data.description_web_enabled)}
+                                        label={t('إظهار وصف المنتج في الموقع الإلكتروني')}
+                                    />
                                 </div>
                             </div>
+
+                            <p
+                                className="mt-4 rounded-[10px] bg-[#f8fafc] px-3 py-2 text-[12px] leading-relaxed text-[#475569]"
+                                data-testid="product-description-summary"
+                            >
+                                {t(DESCRIPTION_SUMMARY[descriptionShows(form.data)])}
+                            </p>
                         </Card>
                     </div>
                 )}
@@ -759,6 +1030,16 @@ export default function ProductForm({
                     </Card>
                 )}
 
+                {/* في التسعير لا في قسمٍ خامس: «كم للبوتيك وكم يبقى؟» سؤالٌ عن السعر */}
+                {tab === 'pricing' && product?.id && boutiqueParts && (
+                    <BoutiqueParts
+                        productId={Number(product.id)}
+                        price={String(form.data.price)}
+                        currencyLabel={currencyLabel}
+                        data={boutiqueParts}
+                    />
+                )}
+
                 {tab === 'stock' && (
                     <Card className="p-6">
                         <h3 className="mb-4 font-bold text-[#111]">{t('المخزون')}</h3>
@@ -789,11 +1070,18 @@ export default function ProductForm({
 
                         {form.data.tracks_stock && (
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                            <Field label="الكمية المتوفرة" error={form.errors.quantity}>
+                            <Field
+                                label="الكمية المتوفرة"
+                                hint={quantityLocked ? 'تسوية كمية المخزون تُمنح بالاسم من «صلاحيات الموظفين» — تُحفظ الكمية كما هي.' : undefined}
+                                error={form.errors.quantity}
+                            >
                                 <Input
                                     type="number"
                                     min="0"
                                     dir="ltr"
+                                    readOnly={quantityLocked}
+                                    className={quantityLocked ? 'cursor-not-allowed bg-[#f3f4f6] text-[#6b7280]' : undefined}
+                                    data-testid="product-quantity"
                                     value={form.data.quantity}
                                     onChange={(e) => form.setData('quantity', e.target.value)}
                                     placeholder="0"
@@ -821,63 +1109,31 @@ export default function ProductForm({
                 {tab === 'media' && (
                     <div className="space-y-6">
                         {/*
-                            بابان لا يجتمعان.
+                            بابان لا يجتمعان — وشكلٌ واحد.
 
                             في التعديل يملك المعرضُ الصورَ كلَّها: الرئيسية
-                            والإضافية، والترقية والحذف. وإبقاءُ حقل الرفع
-                            الواحد بجانبه يعني بابين إلى الشيء نفسه — أحدهما
+                            والإضافية، والترقية والحذف، كلٌّ بطلبه. وإبقاءُ
+                            حقل رفعٍ بجانبه يعني بابين إلى الشيء نفسه — أحدهما
                             يمرّ بنموذج المنتج فيكتب السعر والكمية معه.
 
-                            وفي الإنشاء لا معرض: المعرّض يُعلَّق بمنتجٍ له
-                            معرّف، ولا معرّف قبل الحفظ. فيبقى الحقل الواحد،
-                            وتُقال الخطوة التالية صراحةً — كما في تبويب
-                            التركيب.
+                            وفي الإنشاء لا صفَّ تُعلَّق به الصور قبل الحفظ،
+                            فتُختار وتُرتَّب في المسوّدة وتُرسل مع المنتج في
+                            حفظته — ولا يُطلب من التاجر أن يحفظ ثمّ يعود.
                         */}
                         {editing ? (
                             <Gallery
                                 productId={product!.id}
                                 images={gallery ?? []}
-                                max={galleryMax ?? 8} limits={galleryLimits ?? { perFile: 2048, batch: 7680 }}
+                                max={galleryMax ?? 5} limits={galleryLimits ?? { perFile: 2048, batch: 7680 }}
                             />
                         ) : (
-                        <Card className="p-6">
-                            <h3 className="mb-4 font-bold text-[#111]">{t('صورة المنتج')}</h3>
-                            <label className="group relative block aspect-video cursor-pointer overflow-hidden rounded-[12px] border-2 border-dashed border-[var(--ui-border,#e8e8e8)] bg-[#fafafa] transition-colors hover:border-[#8b5cf6]">
-                                {preview && (
-                                    <img
-                                        src={preview}
-                                        alt=""
-                                        className="absolute inset-0 size-full object-cover"
-                                    />
-                                )}
-                                <div
-                                    className={cn(
-                                        'absolute inset-0 flex flex-col items-center justify-center gap-2 text-[#9ca3af]',
-                                        preview &&
-                                            'bg-black/30 text-white opacity-0 transition-opacity group-hover:opacity-100',
-                                    )}
-                                >
-                                    <ImagePlus className="size-8" />
-                                    <span className="text-[12px]">
-                                        {preview
-                                            ? t('تغيير الصورة')
-                                            : t('اسحب صورة أو انقر للرفع (حتى 4MB)')}
-                                    </span>
-                                </div>
-                                <input
-                                    type="file"
-                                    hidden
-                                    accept="image/*"
-                                    onChange={(e) => pickImage(e.target.files?.[0] ?? null)}
-                                />
-                            </label>
-                            {form.errors.image && (
-                                <p className="mt-2 text-[12px] text-[#b91c1c]">{form.errors.image}</p>
-                            )}
-                            <p className="mt-3 text-[12px] text-[#9ca3af]">
-                                {t('احفظ المنتج أوّلًا لتضيف صورًا أخرى وتختار الرئيسية بينها.')}
-                            </p>
-                        </Card>
+                            <DraftGallery
+                                drafts={drafts}
+                                max={galleryMax ?? 5}
+                                limits={galleryLimits ?? { perFile: 2048, batch: 7680 }}
+                                onChange={pickDrafts}
+                                error={imageError}
+                            />
                         )}
                     </div>
                 )}
@@ -902,6 +1158,9 @@ export default function ProductForm({
                         products={composition?.products ?? []}
                         onClose={() => setAddonOpen(undefined)}
                         onSaved={upsertAddon}
+                        boutiques={boutiques}
+                        boutiqueLinks={addonBoutiqueLinks}
+                        forProduct={addonFor}
                     />
                 )}
 

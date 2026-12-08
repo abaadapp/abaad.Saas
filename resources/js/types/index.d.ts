@@ -13,7 +13,15 @@ export type PlanFeatureKey =
     | 'whatsapp'
     | 'website'
     | 'marketing_tools'
-    | 'integrations';
+    | 'integrations'
+    // نقطةُ البيع — إضافةٌ لمتاجر سياسة الإضافات، ومفتوحةٌ لكلّ متجرٍ قبلها
+    | 'pos'
+    // قدراتُ المؤسسات — مغلقةٌ إلّا بالقائمة الصريحة (`PlanFeatures::ENTERPRISE`)
+    | 'enterprise_transfers'
+    | 'enterprise_replenishment'
+    | 'enterprise_branch_analytics'
+    | 'enterprise_weekly_report'
+    | 'enterprise_alerts';
 
 export interface User {
     id: number;
@@ -31,6 +39,33 @@ export interface Branch {
     name: string;
     phone: string | null;
     address: string | null;
+}
+
+/** طرقُ التوصيل — القائمةُ المغلقة نفسُها في `PosPeripheral::CONNECTIONS` */
+export type PrinterConnection = 'usb' | 'network' | 'bluetooth';
+
+/**
+ * ملحقٌ نشطٌ على صندوق هذا الجهاز — كما يرسله `HandleInertiaRequests`.
+ *
+ * والعنوانُ والمنفذ لطابعة الشبكة وحدها، وإلّا فـ`null`. وهما ما يحتاجه
+ * تطبيقُ أبعاد ليطبع مباشرةً — انظر `lib/printing`.
+ */
+export interface PosPeripheral {
+    id: number;
+    type: string;
+    name: string;
+    model: string | null;
+    connection: PrinterConnection;
+    address: string | null;
+    port: number | null;
+    paperWidth: number | null;
+    autoPrint: boolean;
+    /** يطبع طلبَ الموقع عند تأكيده على هذا الصندوق — انظر `lib/website-confirm-print` */
+    autoPrintWebsite?: boolean;
+    /** يستلم «فاتورة عميل — نسخة داخلية» حين تُسدَّد — انظر `lib/printing/print-jobs` */
+    autoPrintCustomerInvoices?: boolean;
+    /** طابعةُ إيصال البيع على هذا الصندوق — يحسبها الخادم (`PosPeripheral::receiptAmong`) */
+    receipt?: boolean;
 }
 
 export interface Currency {
@@ -130,6 +165,8 @@ export interface SharedProps {
         isEmployee: boolean;
         /** جلسة انتحالٍ من لوحة المنصة — تُعلَن في كل صفحة */
         impersonating: boolean;
+        /** لماذا جلسةُ الدعم هنا للعرض وحده (متجرٌ معطَّل، اشتراكٌ منتهٍ…) — null إن كانت تكتب (`Tenancy::supportViewOnly`) */
+        impersonationLimit?: string | null;
     } | null;
     context: {
         businessName: string;
@@ -144,6 +181,8 @@ export interface SharedProps {
          * أركانَه لبوتيكات). ويفتحها مديرُ المنصّة لمن طلبها.
          */
         hosted?: string[];
+        /** البوتيكاتُ المؤرشَفة — لشارة «مؤرشف» في شاشات التاجر (`BoutiqueHistory::archived`)؛ null لمتجرٍ لا يؤويها */
+        archivedBoutiques?: { ids: number[]; names: string[] } | null;
         /** رابط موقع التاجر المُطبَّع — null حين لم يُضبط بعد */
         website: string | null;
         branchId: number | null;
@@ -151,19 +190,12 @@ export interface SharedProps {
         /** اسم صندوق نقطة البيع المفعَّل على هذا الجهاز */
         deviceName?: string | null;
         /** ملحقات هذا الصندوق النشطة وحدها — طابعة، ماسح، درج… */
-        peripherals?: {
-            type: string;
-            name: string;
-            paperWidth: number | null;
-            autoPrint: boolean;
-            /** يطبع طلبَ الموقع عند تأكيده في هذا المتصفّح — انظر `lib/websiteConfirmPrint` */
-            autoPrintWebsite?: boolean;
-        }[];
+        peripherals?: PosPeripheral[];
         branches: Branch[];
         currency: Currency;
         currencies: Currency[];
         /** اشتراك المتجر — null لمن لا مدّة محدَّدة له */
-        subscription: { endsAt: string; daysLeft: number; graceLeft: number | null } | null;
+        subscription: { endsAt: string; daysLeft: number; graceLeft: number | null; trial?: boolean; plan?: string | null; trialWithoutPos?: boolean } | null;
         /** تهيئة المتجر — null حين أقرّ التاجر هويّته، فلا يبقى شريط بعد إتمامه */
         setup: { done: number; total: number; missing: string[] } | null;
     } | null;
@@ -196,6 +228,10 @@ export interface SharedProps {
     supportBadge: number;
     /** وعددُ محادثات المبيعات التي تنتظر ردًّا — لمدير المنصّة وحدَه */
     crmBadge: number;
+    /** رسائلُ زبائن لم يقرأها هذا الموظّف في «محادثات واتساب» — انظر `WhatsAppInbox::unreadTotal` */
+    whatsappInboxBadge?: number;
+    /** وعددُ العملاء المحتملين الذين لهم طلبُ موقعٍ لم يقرأه — لمدير المنصّة وحدَه */
+    crmLeadsBadge: number;
     flash: {
         toast: Toast | null;
         status: string | null;
@@ -207,6 +243,10 @@ export interface SharedProps {
         websiteConfirmed?: string | null;
         /** رابطُ الدفع الذي أُنشئ الآن — `PaymentLinks::row`، لا سرَّ فيه */
         paymentLink?: import('@/Components/PaymentLinks').PaymentLinkRow | null;
+        /** وأُنشئ مع إصدار الفاتورة في ضغطةٍ واحدة */
+        paymentLinkIssued?: boolean;
+        /** رابطُ ربط واتساب الذي أُنشئ الآن ورسالتُه — يمرّ مرّةً ولا يُحفظ (`WhatsAppClientLinks`) */
+        whatsappClientLink?: { url: string; message: string } | null;
     };
     /** رمز CSRF الخام — يتجدّد مع كل استجابة، بخلاف وسم <meta> */
     csrf: string;

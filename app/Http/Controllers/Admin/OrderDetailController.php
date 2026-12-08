@@ -2,20 +2,27 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\SettlementRefused;
 use App\Http\Controllers\Controller;
+use App\Models\BoutiquePieceCheck;
+use App\Models\BoutiqueReturn;
 use App\Models\Branch;
 use App\Models\Order;
 use App\Support\Activity;
+use App\Support\BoutiqueDues;
+use App\Support\BoutiqueReturns;
 use App\Support\BranchGoogle;
 use App\Support\Demo;
 use App\Support\FlowerOrder;
 use App\Support\OrderNotice;
 use App\Support\OrderStatus;
+use App\Support\Permissions;
 use App\Support\OrderTransition;
 use App\Support\ReviewInvite;
 use App\Support\Store\GiftOrders;
 use App\Support\WebsiteConfirmPrint;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
 /**
@@ -375,11 +382,123 @@ class OrderDetailController extends Controller
         $attrs = FlowerOrder::attributes($data);
 
         $before = $order->only(array_keys($attrs));
+
+        /*
+         * وموعدٌ نقله المحلُّ لم يعد فترةَ الجدول التي اختارها الزبون: تُترك
+         * نهايتُها ومعرّفُها فلا تقول الصفحاتُ «الصباح» عن موعدٍ صار مساءً.
+         * انظر `Store\DeliverySchedule`.
+         */
+        if (array_key_exists('scheduled_for', $attrs)
+            && optional($order->scheduled_for)->toDateTimeString() !== (filled($attrs['scheduled_for']) ? Carbon::parse($attrs['scheduled_for'])->toDateTimeString() : null)) {
+            $order->forceFill(['delivery_slot' => null, 'scheduled_until' => null]);
+        }
+
         $order->update($attrs);
 
         $this->logChanges($order, $before, $attrs);
 
         return back()->with('toast', ['msg' => __('حُفظت تفاصيل الطلب'), 'type' => 'success']);
+    }
+
+    /**
+     * قطعُ بوتيكٍ بقي مستحقُّها بعد إلغاء الطلب: عادت الآن، أو تأكّد أنّها لن تعود.
+     *
+     * بإذن الإلغاء نفسِه: هو من قال «لم يُتحقَّق منها» فهو من يُتمّ القول.
+     */
+    public function boutiquePieces(Request $request, string $number)
+    {
+        abort_unless(auth()->user()?->may(Permissions::PREPARATION_CANCEL), 403);
+        $order = Order::where('business_id', $this->bid())->where('number', $number)->firstOrFail();
+        // قطعُ طلبٍ سُجّل مستحقُّها تُحسم ولو أُطفئ الحسابُ بعده
+        abort_unless(BoutiqueDues::reachableFor($order), 404);
+
+        $data = $request->validate([
+            'action' => ['required', Rule::in(['returned', 'lost', 'damaged'])],
+            'pieces' => ['required', 'array', 'min:1'],
+            'pieces.*' => ['integer', 'min:0', 'max:1000'],
+        ]);
+        $pieces = array_map('intval', $data['pieces']);
+
+        if ($data['action'] === 'returned') {
+            BoutiqueDues::returned($order, __('عادت القطعة بعد الإلغاء'), $pieces);
+        } else {
+            // «لن تعود» أو «عادت تالفة» — حالٌ وسببٌ وحدهما، والمالُ والرفُّ كما هما (`BoutiqueDues::confirm`)
+            BoutiqueDues::confirm($order, array_map('intval', array_keys(array_filter($pieces))),
+                $data['action'] === 'lost' ? BoutiqueDues::LOST : BoutiqueDues::DAMAGED);
+        }
+
+        return back()->with('toast', ['msg' => __('حُفظت حالُ قطع البوتيك'), 'type' => 'success']);
+    }
+
+    /**
+     * قطعُ بوتيكٍ حملتها ورقةٌ ولم تُستلم بعد المرتجع: كم عاد سليمًا وكم تالفًا.
+     *
+     * بإذن الإلغاء نفسِه — هو من سجّل المرتجع. وحصّةُ البوتيك تُحسم بعدها
+     * بشرط اتّفاقيته أو تنتظر المحاسب (`BoutiqueReturns::receive`).
+     */
+    public function boutiqueReturns(Request $request, string $number)
+    {
+        abort_unless(auth()->user()?->may(Permissions::PREPARATION_CANCEL), 403);
+        $order = Order::where('business_id', $this->bid())->where('number', $number)->firstOrFail();
+
+        $data = $request->validate([
+            'note' => ['required', 'integer'],
+            'sellable' => ['required', 'integer', 'min:0', 'max:1000'],
+            'damaged' => ['required', 'integer', 'min:0', 'max:1000'],
+        ]);
+
+        $note = BoutiqueReturn::where('business_id', $order->business_id)->where('order_id', $order->id)->findOrFail($data['note']);
+
+        try {
+            BoutiqueReturns::receive($note, (int) $data['sellable'], (int) $data['damaged'], __('استُلمت قطعة البوتيك المرتجعة'));
+        } catch (SettlementRefused $e) {
+            return back()->withErrors(['pieces' => $e->getMessage()]);
+        }
+
+        return back()->with('toast', ['msg' => __('حُفظ حالُ القطع المرتجعة'), 'type' => 'success']);
+    }
+
+    /**
+     * قطعُ بوتيكٍ منفردةٌ أُلغي طلبُها بعد خروجها و«لم يُتحقَّق منها»: كم سليمةً وكم تالفةً وكم لم تعد —
+     * كلُّها أو بعضُها، والباقي ينتظر.
+     *
+     * بإذن الإلغاء نفسِه. ومرّةً واحدة لكلّ قطعة — `BoutiqueReturns::receiveChecked`. ولا مال.
+     */
+    public function boutiqueChecks(Request $request, string $number)
+    {
+        abort_unless(auth()->user()?->may(Permissions::PREPARATION_CANCEL), 403);
+        $order = Order::where('business_id', $this->bid())->where('number', $number)->firstOrFail();
+
+        $data = $request->validate([
+            'check' => ['required', 'integer'],
+            // ما رآه المستلمُ باقيًا — نقرتان أو استلامٌ سبقه يُردّان (`BoutiqueReturns::receiveChecked`)
+            'remaining' => ['required', 'integer', 'min:1', 'max:1000'],
+            'sellable' => ['required', 'integer', 'min:0', 'max:1000'],
+            'damaged' => ['required', 'integer', 'min:0', 'max:1000'],
+            'lost' => ['required', 'integer', 'min:0', 'max:1000'],
+        ]);
+
+        $row = BoutiquePieceCheck::where('business_id', $order->business_id)->where('order_id', $order->id)->findOrFail($data['check']);
+
+        try {
+            BoutiqueReturns::receiveChecked($row, (int) $data['sellable'], (int) $data['damaged'], (int) $data['lost'], __('استُلمت قطعة البوتيك بعد الإلغاء'), (int) $data['remaining']);
+        } catch (SettlementRefused $e) {
+            return back()->withErrors(['pieces' => $e->getMessage()]);
+        }
+
+        return back()->with('toast', ['msg' => __('حُفظت حالُ قطع البوتيك'), 'type' => 'success']);
+    }
+
+    /**
+     * ما يُسأل عنه عند إلغاء طلبٍ من بابٍ لا يحمل قطعَه (لوحة التجهيز، قائمة المبيعات) — يُطلب ساعةَ الإلغاء.
+     */
+    public function cancelQuestion(string $number)
+    {
+        abort_unless(auth()->user()?->may(Permissions::PREPARATION_CANCEL), 403);
+        // بنطاق شاشة الطلب نفسِه — فرعُ المستخدم الحاليّ (`find`)
+        $order = $this->find($number);
+
+        return response()->json(BoutiqueReturns::cancelQuestion($order, auth()->user()));
     }
 
     /**
@@ -395,13 +514,33 @@ class OrderDetailController extends Controller
 
         $data = $request->validate([
             'status' => ['required', 'string', Rule::in(OrderStatus::ALL)],
+            /*
+             * وحالُ قطع البوتيك عند الإلغاء — `OrderTransition::boutiqueAnswerRules`:
+             * قطعُ الباقات [رقمُ الصفّ => عادت، تالفة، لم تعد] والباقي لم يُتحقَّق منه؛
+             * وبنودُ ورقةٍ [رقمُ البند => سليم، تالف] والباقي لم يُستلم؛ والمنفردةُ بلا ورقة
+             * [رقمُ البند => سليم، تالف، لم تعد] والباقي بعد خروج الطلب لم يُتحقَّق منه.
+             */
+            ...OrderTransition::boutiqueAnswerRules(),
         ]);
+
+        /*
+         * و«ملغي» إلغاءٌ ماليٌّ كامل — يعيد المخزون والنقاط والكوبون ويعكس قيد
+         * الإيراد (`OrderCorrection::cancel`). فيُسأل عنه الفعلُ الذي تسأله لوحةُ
+         * التجهيز (`Permissions::PREPARATION_CANCEL`) لا قسمُ «المبيعات» وحده:
+         * بابان لإلغاءٍ واحد بقاعدتين كانا يجعلان البائعَ يُلغي من هنا ما لا
+         * يُلغيه من اللوحة.
+         */
+        abort_if(
+            $data['status'] === OrderStatus::CANCELLED && ! auth()->user()?->may(Permissions::PREPARATION_CANCEL),
+            403,
+        );
 
         // و«من» تُقرأ مقفلةً داخل النقل لا هنا — انظر `OrderTransition::apply`
         $from = null;
 
         // بابٌ واحد للنقل تدخل منه هذه الشاشة ولوحة التجهيز — انظر OrderTransition
-        if ($error = OrderTransition::apply($order, $data['status'], $from)) {
+        [$pieces, $lines] = OrderTransition::boutiqueAnswers($data);
+        if ($error = OrderTransition::apply($order, $data['status'], $from, $pieces, $lines)) {
             return back()
                 ->with('toast', ['msg' => $error, 'type' => 'danger'])
                 ->withErrors(['status' => $error]);

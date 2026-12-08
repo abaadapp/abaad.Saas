@@ -5,11 +5,15 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { CUSTOMER_TABS } from '@/Components/SectionTabs';
 import StatCard, { type Stat } from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import ExportMenu from '@/Components/ExportMenu';
 import DataTable, { type Column, type ServerPagination } from '@/Components/DataTable';
 import Field, { Select } from '@/Components/Field';
 
 import LanguageChoice from '@/Components/LanguageChoice';
+import { CustomerPhoneReviewBanner, PhoneStatusBadge } from '@/Components/CustomerPhoneReview';
+import { PortalButton, type PortalPanel } from '@/Components/RibbonPortal';
 import SmartLink from '@/Components/SmartLink';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -23,6 +27,7 @@ import {
     DropdownMenuTrigger,
 } from '@/Components/ui/dropdown-menu';
 import { Input } from '@/Components/ui/input';
+import { phoneRefusal } from '@/lib/customer-phone';
 import { money, number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
@@ -39,28 +44,32 @@ interface Props {
     currentBranchId: number | null;
     /** من سُجّل قبل أن تُسأل لغتُه — جولةُ اللغة تُعرض حتى يصير صفرًا */
     unlanguaged: number;
+    /** عملاءُ تحتاج أرقامُهم مراجعة (`CustomerPhone::reviewCount`) */
+    phoneReview: number;
+    /** «بوابة العملاء» — يصل لمتجرها ومن يشارك فيه وحدهم */
+    portal?: PortalPanel;
 }
 
 export default function CustomersIndex() {
-    const { customers, pagination, filters, sorts, stats, branches, currentBranchId, unlanguaged, context } =
+    const { customers, pagination, filters, sorts, stats, branches, currentBranchId, unlanguaged, phoneReview, portal, context } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // تحديثٌ حيّ للبطاقات والقائمة — لا قوائم الفروع ولا إعدادات البوابة
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['customers', 'pagination', 'stats', 'unlanguaged', 'phoneReview'], interval: 20000 });
     const currency = context!.currency;
     const [adding, setAdding] = useState(false);
     const [importing, setImporting] = useState(false);
+    // تنبيهُ الرقم بعد أن يترك الكاتبُ الحقل — لا مع كلّ خانة. والخادمُ هو المرجع
+    const [phoneTouched, setPhoneTouched] = useState(false);
 
     /**
-     * حقلا اسم: المُدخَل، ومقابلُه اللاتينيّ.
-     *
-     * `LocalName::apply` يكتشف لغة المُدخَل — اللاتينيّ يُنقل إلى العربية
-     * في `name` ويُحفظ الأصل في `name_en`. أمّا العربيّ فلا صورة لاتينية
-     * له تُخمَّن، فبقي بلا اسمٍ ثانٍ: من يقرأ الشاشة بالإنجليزية يجد
-     * قائمةً كلّها حروفٌ لا يفكّها. فالحقل الثاني يُملأ بيدٍ عند الحاجة،
-     * ويعلو على النقل الآليّ إن كُتب.
+     * حقلُ اسمٍ واحد: يُحفظ كما كُتب، بأيّ لغةٍ وبأيّ خليط، ويُقرأ هو نفسُه
+     * بلغتَي الواجهة — انظر `Customers::asEntered`. وكان هنا حقلٌ ثانٍ
+     * «بالإنجليزية» يختار بينهما العرضُ بلغة الواجهة، فيُقرأ العميلُ الواحد
+     * باسمين.
      */
     const add = useForm({
         name: '',
-        name_en: '',
         phone: '',
         email: '',
         language: '',
@@ -104,20 +113,28 @@ export default function CustomersIndex() {
                     <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#f5f3ff] text-[13px] font-bold text-[#6d28d9]">
                         {(c.label || c.name).slice(0, 1)}
                     </span>
-                    <span className="min-w-0">
+                    {/* والاسمُ يفتح سجلَّه — لا زرُّ «عرض» في آخر الصفّ وحده */}
+                    <SmartLink
+                        routeName="admin.customers.show"
+                        href={route('admin.customers.show', c.id)}
+                        className="min-w-0 hover:underline"
+                        data-testid="customer-open"
+                    >
                         <span className="block truncate font-medium text-[#111]">{c.label || c.name}</span>
-                        {c.name_en && c.label !== c.name && (
-                            <span className="block truncate text-[11px] text-[#9ca3af]">{c.name}</span>
-                        )}
                         <span className="block font-mono text-[11px] text-[#9ca3af]">#{c.id}</span>
-                    </span>
+                    </SmartLink>
                 </div>
             ),
         },
         {
             key: 'phone',
             header: 'الهاتف',
-            cell: (c) => (c.phone ? <span dir="ltr" className="text-[#4b4b4b]">{c.phone}</span> : '—'),
+            cell: (c) => (
+                <span className="flex flex-wrap items-center gap-1.5">
+                    {c.phone ? <span dir="ltr" className="text-[#4b4b4b]">{c.phone}</span> : '—'}
+                    <PhoneStatusBadge status={c.phone_status} />
+                </span>
+            ),
         },
         {
             key: 'email',
@@ -126,7 +143,8 @@ export default function CustomersIndex() {
         },
         {
             key: 'orders',
-            header: 'عدد الطلبات',
+            // الطلبُ والفاتورةُ المستقلّة — والفاتورةُ التي تغطّي طلبًا ليست شراءً ثانيًا
+            header: 'عدد المشتريات',
             align: 'end',
             cell: (c) => <span className="tabular-nums">{number(c.orders)}</span>,
         },
@@ -138,8 +156,31 @@ export default function CustomersIndex() {
         },
         {
             key: 'last_order',
-            header: 'آخر طلب',
-            cell: (c) => <span dir="ltr" className="text-[#6b7280]">{c.last_order}</span>,
+            header: 'آخر شراء',
+            /*
+                يومُه ثمّ رقمُه وقيمتُه — طلبًا كان أو فاتورةً مستقلّة، ويُفتح
+                من هنا. وآخرُ شراءٍ آخرُ بيعة، لا آخرُ دفعة.
+            */
+            cell: (c) =>
+                c.last_purchase ? (
+                    <span className="block leading-5" data-testid="customer-last-purchase">
+                        <span dir="ltr" className="block text-[#6b7280]">{c.last_purchase.date}</span>
+                        <span className="block text-[12px]">
+                            <SmartLink
+                                routeName={c.last_purchase.kind === 'invoice' ? 'admin.customerInvoices.show' : 'admin.orders.show'}
+                                href={c.last_purchase.kind === 'invoice'
+                                    ? route('admin.customerInvoices.show', c.last_purchase.id)
+                                    : route('admin.orders.show', c.last_purchase.number ?? c.last_purchase.id)}
+                                className="font-mono text-[#6d28d9] hover:underline"
+                            >
+                                {c.last_purchase.number ?? `#${c.last_purchase.id}`}
+                            </SmartLink>
+                            <span className="ms-1.5 tabular-nums text-[#4b4b4b]">{money(c.last_purchase.amount, currency)}</span>
+                        </span>
+                    </span>
+                ) : (
+                    <span className="text-[#9ca3af]">—</span>
+                ),
         },
         {
             key: 'points',
@@ -220,10 +261,13 @@ export default function CustomersIndex() {
                             </DropdownMenuContent>
                         </DropdownMenu>
 
-                        <Button onClick={() => setAdding(true)}>
-                            <UserPlus />
-                            {t('إضافة عميل')}
-                        </Button>
+                        <div className="flex items-center gap-2">
+                            {portal && <PortalButton portal={portal} />}
+                            <Button onClick={() => setAdding(true)}>
+                                <UserPlus />
+                                {t('إضافة عميل')}
+                            </Button>
+                        </div>
                     </>
                 }
             />
@@ -235,8 +279,10 @@ export default function CustomersIndex() {
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} />
 
             <LanguageRoundBanner unlanguaged={unlanguaged} filtering={filters.missing === 'language'} />
+            <CustomerPhoneReviewBanner count={phoneReview ?? 0} filtering={filters.missing === 'phone'} />
 
             <Card className="overflow-hidden">
                 <DataTable
@@ -257,8 +303,14 @@ export default function CustomersIndex() {
                         <DialogTitle>{t('إضافة عميل جديد')}</DialogTitle>
                     </DialogHeader>
                     <form onSubmit={submitAdd} className="space-y-4 px-5 pb-5">
-                        <Field label="اسم العميل" required error={add.errors.name}>
+                        <Field
+                            label="اسم العميل"
+                            required
+                            hint="يُحفظ ويظهر كما تكتبه — بالعربية أو بالإنجليزية"
+                            error={add.errors.name}
+                        >
                             <Input
+                                dir="auto"
                                 value={add.data.name}
                                 onChange={(e) => add.setData('name', e.target.value)}
                                 placeholder={t('مثال: محمد سالم')}
@@ -266,22 +318,16 @@ export default function CustomersIndex() {
                             />
                         </Field>
                         <Field
-                            label="الاسم بالإنجليزية (اختياري)"
-                            hint="يظهر عند تشغيل الواجهة بالإنجليزية — يُملأ تلقائيًا لمن كُتب اسمه باللاتينية"
-                            error={add.errors.name_en}
+                            label="رقم الهاتف"
+                            required
+                            hint="الرقم العُماني ثماني خانات. والرقم الدولي يُكتب بـ + أو 00 ثمّ مفتاح الدولة، مثل +971501234567"
+                            error={add.errors.phone || (phoneTouched && phoneRefusal(add.data.phone) ? t(phoneRefusal(add.data.phone)!) : undefined)}
                         >
-                            <Input
-                                dir="ltr"
-                                value={add.data.name_en}
-                                onChange={(e) => add.setData('name_en', e.target.value)}
-                                placeholder="e.g. Mohammed Salem"
-                            />
-                        </Field>
-                        <Field label="رقم الهاتف" required error={add.errors.phone}>
                             <Input
                                 type="tel"
                                 dir="ltr"
                                 value={add.data.phone}
+                                onBlur={() => setPhoneTouched(true)}
                                 onChange={(e) => add.setData('phone', e.target.value)}
                                 placeholder="+968 9xxxxxxx"
                                 required

@@ -9,10 +9,12 @@ use App\Models\Expense;
 use App\Models\JobTitle;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Plan;
 use App\Models\Product;
 use App\Models\Supplier;
 use App\Models\Transaction;
 use App\Models\User;
+use App\Support\PlanFeatures;
 use App\Support\ReportColumns;
 use App\Support\ReportData;
 use App\Support\Reports;
@@ -57,7 +59,8 @@ class EveryReportOpensOnRealDataTest extends TestCase
     {
         parent::setUp();
 
-        $this->shop = Business::create(['name' => 'متجري', 'type' => 'عام', 'status' => 'نشط']);
+        // متجرٌ يملك كلَّ قدرة — وقدراتُ المؤسسات لا تُفتح بلا باقةٍ تسمّيها (`PlanFeatures::ENTERPRISE`)
+        $this->shop = Business::create(['name' => 'متجري', 'type' => 'عام', 'status' => 'نشط', 'plan_id' => Plan::create(['name' => 'كل القدرات', 'monthly_price' => 0, 'yearly_price' => 0, 'capabilities' => PlanFeatures::keys()])->id]);
         $this->branch = Branch::create(['business_id' => $this->shop->id, 'name' => 'الرئيسي']);
         JobTitle::create(['business_id' => $this->shop->id, 'name' => 'مدير', 'role' => 'admin']);
 
@@ -84,7 +87,7 @@ class EveryReportOpensOnRealDataTest extends TestCase
                 $checked++;
 
                 $status = $this->actingAs($this->owner)
-                    ->get('/'.ltrim($uri, '/').'?range='.$range)
+                    ->get(\App\Support\TenantExportGuard::url('/'.ltrim($uri, '/').'?range='.$range, (int) $this->owner->business_id))
                     ->getStatusCode();
 
                 if ($status !== 200) {
@@ -122,7 +125,7 @@ class EveryReportOpensOnRealDataTest extends TestCase
                 $checked++;
 
                 $response = $this->actingAs($this->owner)
-                    ->get(route('admin.reports.export.'.$format, [
+                    ->get($this->exportRoute('admin.reports.export.'.$format, [
                         'report' => $report['key'], 'range' => 'all',
                     ]));
 
@@ -147,7 +150,7 @@ class EveryReportOpensOnRealDataTest extends TestCase
     {
         foreach (['admin.reports.xlsx', 'admin.reports.pdf', 'admin.export.reports'] as $name) {
             $this->actingAs($this->owner)
-                ->get(route($name, ['range' => 'month']))
+                ->get($this->exportRoute($name, ['range' => 'month']))
                 ->assertOk();
         }
     }
@@ -183,9 +186,10 @@ class EveryReportOpensOnRealDataTest extends TestCase
 
                 $checked++;
 
+                // والرابطُ يُبنى قبل `actingAs` — فيُذكر نشاطُ صاحبه صراحةً
                 $url = $key !== null
-                    ? route($name, [$key, 'range' => 'month'])
-                    : route($name, ['range' => 'month']);
+                    ? $this->exportRoute($name, [$key, 'range' => 'month'], $this->owner->business_id)
+                    : $this->exportRoute($name, ['range' => 'month'], $this->owner->business_id);
 
                 $status = $this->actingAs($this->owner)->get($url)->getStatusCode();
 

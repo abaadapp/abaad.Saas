@@ -16,6 +16,7 @@ use App\Models\Subscription;
 use App\Models\User;
 use App\Models\WhatsAppConnection;
 use App\Support\Activity;
+use App\Support\Addons\AddonViews;
 use App\Support\Billing;
 use App\Support\BusinessPurge;
 use App\Support\BusinessTypes;
@@ -39,7 +40,10 @@ use App\Support\Purge\Vault;
 use App\Support\Roles;
 use App\Support\Search;
 use App\Support\SupportWhatsApp;
+use App\Support\TillCatalogSwitch;
 use App\Support\WhatsAppConnections;
+use App\Support\WhatsAppLinkHealth;
+use App\Support\WhatsAppMerchantLink;
 use App\Support\WhatsAppMode;
 use App\Support\WhatsAppTemplates;
 use Illuminate\Http\JsonResponse;
@@ -72,7 +76,7 @@ class PageController extends Controller
      * «الشركات النشطة» يقارن بـ«نشط» فلا يعدّها. متجرٌ يعمل ولا يُحصى ولا
      * يُوقَف، ولا شاشةَ تستطيع أن تُعيده إلى حالةٍ معروفة.
      */
-    public const STATUSES = ['نشط', 'منتهي', 'معطل'];
+    public const STATUSES = ['نشط', 'منتهي', 'معطل', \App\Models\Business::AWAITING_PAYMENT];
 
     /**
      * عرض صفحة منصة.
@@ -82,6 +86,30 @@ class PageController extends Controller
      * هو Demo::displayCurrency نفسه الذي كانت Demo::money تستخدمه في القوالب،
      * فيخرج نفس النص حرفًا بحرف.
      */
+    /** سعرُ دورةٍ من باقة المتجر — أو `null` حين لا سعرَ معتمدًا في سياسته */
+    /** سعرُ باقةٍ يُرقّى إليها المتجر بدوراتها — بسياسته؛ وما لم يُعتمد فيها فارغ */
+    private static function upgradePrices(Business $business, \App\Models\Plan $plan): ?array
+    {
+        try {
+            return [
+                'monthly' => \App\Support\Addons\PricingPolicy::planPriceFor($business, $plan, 'monthly'),
+                'semiannual' => \App\Support\Addons\PricingPolicy::planPriceFor($business, $plan, 'semiannual'),
+                'yearly' => \App\Support\Addons\PricingPolicy::planPriceFor($business, $plan, 'yearly'),
+            ];
+        } catch (\DomainException) {
+            return null;
+        }
+    }
+
+    private static function planPrice(Business $business, string $cycle): ?float
+    {
+        try {
+            return Billing::price($business, $cycle);
+        } catch (\DomainException) {
+            return null;
+        }
+    }
+
     private function page(string $component, array $props): Response
     {
         return Inertia::render($component, [...$props, 'currency' => Demo::displayCurrency()]);
@@ -125,10 +153,20 @@ class PageController extends Controller
         ];
     }
 
-    public function businessesCreate(): Response
+    public function businessesCreate(Request $request): Response
     {
+        $options = $this->businessOptions();
+
         return $this->page('Platform/Businesses/Create', [
-            'options' => $this->businessOptions(),
+            'options' => $options,
+            /*
+             * القطاعُ المحدَّد سلفًا — من صفحة القطاع (`?sector=`)، أو الوحيدُ النشط.
+             *
+             * وقطاعٌ في الرابط لا يُقرأ إلّا إن كان بين النشطة: رابطٌ قديمٌ لقطاعٍ
+             * أُطفئ لا يفتح إضافةً إليه.
+             */
+            'sectorId' => collect($options['sectors'])->firstWhere('id', (int) $request->query('sector'))['id']
+                ?? (count($options['sectors']) === 1 ? $options['sectors'][0]['id'] : null),
         ]);
     }
 
@@ -156,7 +194,9 @@ class PageController extends Controller
              * الرحمة» في صلالة وآخر في نزوى — فيُعرض في ملفّ أحدهما اشتراكُ
              * الآخر وتاريخُ انتهائه. والأحدث أولى حين تكون له دورات كثيرة.
              */
-            'subscription' => collect(Demo::subscriptions())->firstWhere('business_id', $business['id']),
+            // والتجديدُ المعلّق ليس «الاشتراك الحالي»: لم يمنح يومًا بعد — يُعرض في `renewal.pending`
+            'subscription' => collect(Demo::subscriptions())->first(fn ($s) => $s['business_id'] == $business['id']
+                && ! in_array($s['status'], [Billing::SUB_PENDING, Billing::SUB_CANCELLED], true)),
             /*
              * وبابُ الحذف النهائيّ — يُرسم إن كان مفتوحًا على هذا الخادم.
              *
@@ -194,16 +234,62 @@ class PageController extends Controller
              * سقفه هو المرشَّح للترقية، ولا سبيل لمعرفته إن لم يُعرض.
              */
             'usage' => PlanLimits::usage($model),
+            // سياسةُ تسعير المتجر وإضافاتُه — استحقاقاتٍ وطلبات (`Addons\AddonViews`)
+            'addons' => AddonViews::forBusiness($model),
             'renewal' => [
-                'monthly' => Billing::price($model, 'monthly'),
-                'yearly' => Billing::price($model, 'yearly'),
+                // وسعرُ الباقة في سياسة المتجر — وبلا سعرٍ معتمدٍ فيها فراغٌ لا صفحةُ خطأ
+                'monthly' => self::planPrice($model, 'monthly'),
+                'semiannual' => self::planPrice($model, 'semiannual'),
+                'yearly' => self::planPrice($model, 'yearly'),
                 'endsAt' => optional($model->ends_at)->format('Y-m-d'),
+                'status' => $model->status,
+                /*
+                 * الترقيةُ في الحساب نفسِه — تجربةٌ إلى مدفوع، أو باقةٌ إلى أخرى — بسعر
+                 * كلّ باقةٍ في سياسة المتجر. تُفوتَر الآن وتسري بالسداد (`Billing::upgrade`).
+                 */
+                // ومن قطاع المتجر وحده — والخادمُ يردّ غيرَها (`Sectors::assertPlanFits`)
+                'upgrades' => \App\Models\Plan::where('id', '!=', (int) $model->plan_id)->where('sector_id', $model->sector_id)->orderBy('monthly_price')->get()
+                    ->map(fn (\App\Models\Plan $p) => ['id' => $p->id, 'name' => $p->name, 'prices' => self::upgradePrices($model, $p)])
+                    ->values()->all(),
+                /*
+                 * فاتورةُ التجديد التي تنتظر سدادها — والأزرارُ تُطفأ ما دامت.
+                 *
+                 * تجديدٌ معلّقٌ واحد للمتجر (`Billing::renew`)، فيُقال لمدير
+                 * المنصّة أيّ فاتورةٍ تنتظر وبكم، لا أن يضغط فيُرفض.
+                 */
+                'pending' => ($p = Billing::pendingRenewal($model)) ? [
+                    'invoice_id' => $p->invoice_id,
+                    'number' => $p->invoice?->number,
+                    'cycle' => $p->cycle,
+                    // وفاتورةُ ترقيةٍ تقول إلى أين — والمتجرُ على باقته حتى تُسدَّد
+                    'upgrade_to' => $p->from_plan_id ? $p->plan?->name : null,
+                    'amount' => (float) $p->amount,
+                    'issued' => optional($p->invoice?->issued_at)->format('Y-m-d'),
+                ] : null,
+                // فواتيرُ المتجر غيرُ المدفوعة كلُّها — تجديداتٍ ورسائل
+                'unpaid' => Invoice::where('business_id', $model->id)->where('status', Billing::UNPAID)
+                    ->orderByDesc('id')->get()
+                    ->map(fn (Invoice $i) => [
+                        'id' => $i->id,
+                        'number' => $i->number,
+                        'amount' => (float) $i->amount,
+                        'date' => optional($i->issued_at)->format('Y-m-d'),
+                        'kind' => $i->kind,
+                    ])->all(),
             ],
             // واتساب هذا المتجر: حدُّه واستهلاكه وأذونه — بلا رمزٍ ولا سرّ
             'whatsapp' => WhatsAppController::businessView($model),
             // ووسيلة استعادته: العنوان وحاله — أوّل ما يُسأل عنه حين يتّصل صاحبه
             'recovery' => RecoveryController::view($model),
             'google' => self::googleView($model),
+            /*
+             * مستنداتُ الشركة — ما صدر لها من قسم المستندات، موقَّعًا وغيرَ موقَّع.
+             *
+             * المستندُ يُربط بالشركة ساعةَ يُصدر لها (`client_business_id`)، فيُرى
+             * هنا مع ملفّها ولا يضيع بين مستندات العملاء كلّهم. ومنها يُصدر لها
+             * مستندٌ جديد والشركةُ مختارةٌ في نافذته.
+             */
+            'documents' => DocumentController::forCompany($model->id),
         ]);
     }
 
@@ -279,21 +365,32 @@ class PageController extends Controller
                 // العنوان وتاريخا الاشتراك كانت قيمًا ثابتة في القالب
                 'address' => $model?->address,
                 'plan_id' => $model?->plan_id,
+                'sector_id' => $model?->sector_id,
                 'starts_at' => optional($model?->starts_at)->format('Y-m-d'),
                 'ends_at' => optional($model?->ends_at)->format('Y-m-d'),
                 'tier' => $model?->tier,
                 'storefront_theme' => $model?->storefront_theme,
                 // ومفتاحُ البوتيكات — منطقٌ لا نصّ، والغائبُ مغلق
                 'boutiques_enabled' => (bool) ($model?->boutiques_enabled ?? false),
+                // ومستحقّاتُ مكوّنات البوتيك — مفتاحٌ تحته، مطفأٌ افتراضًا (`BoutiqueDues::active`)
+                'boutique_components_enabled' => (bool) ($model?->boutique_components_enabled ?? false),
                 // والإهداءُ في المتجر الإلكترونيّ — مثلُه، والغائبُ مغلق (`Store\GiftOrders`)
                 'gift_orders_enabled' => (bool) ($model?->gift_orders_enabled ?? false),
                 // وملاحظاتُ العميل وتعديلُ أصناف الفاتورة — مثلُه (`NotesAndEdits`)
                 'order_notes_and_edits_enabled' => (bool) ($model?->order_notes_and_edits_enabled ?? false),
+                // وسندُ التسليم الحراريّ لطلبات الموقع — مثلُه (`DeliveryPaper::thermalOn`)
+                'thermal_delivery_note_enabled' => (bool) ($model?->thermal_delivery_note_enabled ?? false),
+                // وتجهيزُ فواتير العملاء بعد الدفع — مثلُه (`CustomerInvoicePreparations::on`)
+                'customer_invoice_preparation_enabled' => (bool) ($model?->customer_invoice_preparation_enabled ?? false),
                 'logo_url' => self::logoUrl($model?->logo),
                 // حساب الدخول يُعرض ولا يُعاد إنشاؤه من هنا
                 'owner_email' => $model ? MerchantAccount::owner($model)?->email : null,
+                // ويُعرض زرُّ المنحة الإداريّة لمن يُسأل عنها وحده — والسابقةُ لا
+                'grantable' => $model ? \App\Support\Addons\AdminGrants::asked($model) : false,
             ],
             'options' => $this->businessOptions(),
+            // ومستنداتُ الشركة أسفلَ النموذج — كما في صفحة عرضها
+            'documents' => DocumentController::forCompany((int) $business['id']),
         ]);
     }
 
@@ -320,30 +417,45 @@ class PageController extends Controller
 
     public function plans(): Response
     {
+        $sectors = \App\Models\Sector::orderBy('sort')->orderBy('id')->get(['id', 'name', 'active']);
+
         return $this->page('Platform/Subscriptions/Plans', [
-            'plans' => Plan::orderBy('id')->get()->map(fn ($p) => [
-                'id' => $p->id,
-                'name' => $p->name,
-                'monthly' => (float) $p->monthly_price,
-                'yearly' => (float) $p->yearly_price,
-                'color' => $p->color,
-                'popular' => (bool) $p->is_popular,
-                'features' => $p->features ?? [],
-                // السقوف تُحرَّر من الشاشة الآن، فتُقرأ فيها
-                'max_branches' => $p->max_branches,
-                'max_employees' => $p->max_employees,
-                'max_products' => $p->max_products,
-                /*
-                 * ما تفتحه الباقة — و`null` تعني «كلّ شيء» لا «لا شيء».
-                 *
-                 * تُرسل كما هي لا مُسوّاةً إلى قائمةٍ فارغة: الفرق بينهما هو
-                 * الفرق بين باقةٍ لم تُضبط بعد وباقةٍ أُغلقت عمدًا، والشاشة
-                 * تحتاج أن تقول أيّهما.
-                 */
-                'capabilities' => $p->capabilities,
-            ])->all(),
+            'plans' => self::planCards(Plan::orderBy('id')->get()),
             'capabilityOptions' => PlanFeatures::options(),
+            // وقطاعُ الباقة الجديدة يُختار هنا حين يتعدّد — ومن صفحة القطاع يصل معها
+            'sectors' => $sectors->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'active' => (bool) $s->active])->all(),
         ]);
+    }
+
+    /**
+     * بطاقاتُ الباقات — شكلٌ واحدٌ تقرؤه صفحةُ الباقات وتبويبُ باقات القطاع.
+     *
+     * @param  \Illuminate\Support\Collection<int, Plan>  $plans
+     */
+    public static function planCards(\Illuminate\Support\Collection $plans): array
+    {
+        return $plans->map(fn (Plan $p) => [
+            'id' => $p->id,
+            'name' => $p->name,
+            'monthly' => (float) $p->monthly_price,
+            'yearly' => (float) $p->yearly_price,
+            'color' => $p->color,
+            'popular' => (bool) $p->is_popular,
+            'features' => $p->features ?? [],
+            // السقوف تُحرَّر من الشاشة الآن، فتُقرأ فيها
+            'max_branches' => $p->max_branches,
+            'max_employees' => $p->max_employees,
+            'max_products' => $p->max_products,
+            /*
+             * ما تفتحه الباقة — و`null` تعني «كلّ شيء» لا «لا شيء».
+             *
+             * تُرسل كما هي لا مُسوّاةً إلى قائمةٍ فارغة: الفرق بينهما هو
+             * الفرق بين باقةٍ لم تُضبط بعد وباقةٍ أُغلقت عمدًا، والشاشة
+             * تحتاج أن تقول أيّهما.
+             */
+            'capabilities' => $p->capabilities,
+            'sector_id' => $p->sector_id,
+        ])->values()->all();
     }
 
     public function invoices(): Response
@@ -407,6 +519,8 @@ class PageController extends Controller
                 'role_key' => $model->role,
                 // كانت «الباقة الاحترافية» نصًّا ثابتًا تحت اسم الشركة
                 'business_plan' => $model->business?->plan?->name,
+                // «دخول كمستخدم» يُرسم لمن يُدخل فعلًا — والقاعدةُ قاعدةُ الخادم نفسُها
+                'can_enter' => ImpersonationController::refusal($model) === null,
             ],
             'activities' => Demo::userActivities($model->id),
             'roles' => $this->roleOptions(),
@@ -521,6 +635,29 @@ class PageController extends Controller
             // حال البريد كما هو على الخادم — لا كما حُفظ في الشاشة
             'mail' => PlatformConfig::mailStatus(),
             /*
+             * ‏‏ومفتاحُ كتالوج الصندوق على الجهاز كما يقرؤه الصندوقُ الآن — لا كما حُفظ وحده:
+             * إطفاءُ الخادم (`POS_CATALOG_ON_DEVICE`) يغلبه، وصفٌّ لا يُقرأ يعني «مطفأ».
+             * ومعه آخرُ ما تبدّل فيه، من سجلّ النشاط.
+             */
+            'posCatalog' => TillCatalogSwitch::state(),
+            // ‏‏ومفتاحُ إيقاف تعديل فواتير العملاء — خطّةُ الرجوع (`InvoiceCorrectionsSwitch`)
+            'invoiceCorrections' => \App\Support\InvoiceCorrectionsSwitch::state(),
+            // ‏‏ومفتاحُ إيقاف الرواتب في المصاريف الشهرية (`PayrollExpenseSwitch`) — مشغَّلٌ افتراضًا
+            'payrollExpenses' => \App\Support\PayrollExpenseSwitch::state(),
+            /*
+             * ‏‏وكيف يربط التجّارُ الجدد واتسابهم، وجاهزيّةُ الربط بضغطة عبر تطبيق أبعاد — وآخرُ ما
+             * تبدّل فيهما. ولا سرَّ فيه: سرُّ التطبيق يُقال «موجود» أو «ناقص» (`WhatsAppMerchantLink`).
+             */
+            'whatsappLink' => WhatsAppMerchantLink::state(),
+            // ‏‏وكلفةُ رقم أبعاد المشترك: تصنيفُ Meta وتقديرُها — ولا مبلغَ من عندنا
+            'whatsappSharedCost' => \App\Support\WhatsAppPrices::sharedView(),
+            // ‏‏ولمن تُفتح أتمتةُ الردود بالكلمات — مقفلةٌ افتراضًا (`ChannelAutomationsSwitch`)
+            'channelAutomations' => \App\Support\ChannelAutomationsSwitch::state(),
+            // ‏‏ولمن تُفتح حملاتُ واتساب — مقفلةٌ افتراضًا (`WhatsAppCampaignsSwitch`)
+            'whatsappCampaigns' => \App\Support\WhatsAppCampaignsSwitch::state(),
+            // ‏‏وتطبيقُ إنستقرام ولمن يُفتح ربطُه، والعناوينُ التي تُلصق في لوحة Meta (`InstagramPlatform`)
+            'instagram' => \App\Support\InstagramPlatform::state(),
+            /*
              * الباقات بأسمائها لتُختار لا لتُكتب.
              *
              * «الباقة الافتراضية» كانت حقلًا نصّيًّا يُطابَق بالحرف: مسافةٌ
@@ -555,6 +692,7 @@ class PageController extends Controller
                 'gbpConfigured' => GoogleBusiness::configured(),
                 'gbpConnected' => GoogleBusinessAccount::whereNull('revoked_at')->whereNotNull('refresh_token')->count(),
                 'gbpErrors' => GoogleBusinessAccount::whereNull('revoked_at')->whereNotNull('last_error')->count(),
+                'gbpBlocked' => GoogleBusinessAccount::whereNull('revoked_at')->whereNotNull('api_blocked_at')->count(),
             ],
             /*
              * ومن يستطيع أن يكلّمنا على واتساب — عددٌ محسوبٌ لا وعد.
@@ -620,6 +758,13 @@ class PageController extends Controller
                 'onNoticeLine' => CrmWhatsApp::sharingNoticeLine(),
                 'connected' => CrmWhatsApp::connected(),
             ],
+            /*
+             * وأرقامُ المتاجر المستقلّة كلُّها: أيصلنا ما يكتبه زبائنُها؟
+             *
+             * من الأعمدة المخزّنة وحدها — فتحُ الشاشة لا يُنادي ميتا، ولا يخرج
+             * رمزٌ ولا معرّفُ رقمٍ ولا تطبيقٍ آخر (`WhatsAppLinkHealth::fleet`).
+             */
+            'ownNumbers' => WhatsAppLinkHealth::fleet(),
         ]);
     }
 
@@ -670,6 +815,11 @@ class PageController extends Controller
         'official_email' => 'info@abad.om',
         'phone' => '+968 24000000',
         'website' => 'https://abad.om',
+        // مقدّمُ الخدمة في العقود — فارغةٌ عمدًا: لا يُطبع طرفًا في عقدٍ ما لم يكتبه المالك
+        'legal_name' => '',
+        'legal_trade_name' => '',
+        'legal_cr' => '',
+        'legal_address' => '',
         'trial_days' => '14',
         'grace_days' => '7',
         /*
@@ -808,6 +958,12 @@ class PageController extends Controller
             'statuses' => self::STATUSES,
             // وتفاصيلُ كلّ باقةٍ معها — تُعرض تحت الاختيار، من مصدرٍ واحدٍ مع نموذج الاشتراك
             'plans' => SubscriptionController::planOptions(),
+            // والقطاعاتُ النشطة — والباقاتُ تُعرض من قطاع الشركة وحده (`Sectors`)
+            'sectors' => \App\Support\Sectors::active()
+                ->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'name_en' => $s->name_en, 'icon' => $s->icon])
+                ->values()->all(),
+            // وطرقُ فتح الاشتراك لمتجرٍ جديد: السياسةُ والأسعارُ بدوراتها والإضافات
+            'subscription' => \App\Support\NewMerchantSubscription::options(),
         ];
     }
 

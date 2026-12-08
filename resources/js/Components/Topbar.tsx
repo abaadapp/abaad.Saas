@@ -15,6 +15,7 @@ import {
     X,
 } from 'lucide-react';
 import GoldBadge from '@/Components/GoldBadge';
+import InstalledAppHome from '@/Components/InstalledAppHome';
 import UnifiedSearch from '@/Components/UnifiedSearch';
 import { Avatar, AvatarFallback, AvatarImage } from '@/Components/ui/avatar';
 import { Button } from '@/Components/ui/button';
@@ -284,8 +285,8 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
      * والشريط العلوي يُعاد رسمه مع كل استطلاعٍ للجرس، أي مرّتين في الدقيقة.
      */
     const pages = useMemo(
-        () => visibleTo(isPlatform ? platformPages() : adminPages(reportPages ?? []), auth),
-        [isPlatform, reportPages, auth],
+        () => visibleTo(isPlatform ? platformPages() : adminPages(reportPages ?? []), auth, context?.hosted ?? []),
+        [isPlatform, reportPages, auth, context?.hosted],
     );
 
     /**
@@ -325,6 +326,8 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
                 <Menu />
                 <span className="sr-only">{t('القائمة')}</span>
             </Button>
+            {/* وفي التطبيق المثبَّت على الهاتف وحده: طريقُ العودة إلى الشاشة البسيطة */}
+            <InstalledAppHome />
 
             {searchUrl && <UnifiedSearch url={searchUrl} pages={pages} />}
 
@@ -398,7 +401,8 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
                          * ضبطه — وهو ما لا يُفتح له من الشريط الجانبيّ. والأقسامُ
                          * تصل من الخادم (`auth.abilities`) لا تُخمَّن من الدور.
                          */}
-                        {abilities.includes('pos') && (
+                        {/* ونقطةُ البيع إضافةٌ لمتاجر سياسة الإضافات — لا زرَّ لمتجرٍ لم يشترِها */}
+                        {abilities.includes('pos') && auth?.planFeatures?.pos !== false && (
                             <Button asChild variant="ghost" size="icon" title={t('نقطة البيع')}>
                                 <Link href={route('pos.index')}>
                                     <Store />

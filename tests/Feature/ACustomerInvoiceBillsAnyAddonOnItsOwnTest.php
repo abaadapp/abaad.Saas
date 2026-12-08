@@ -74,6 +74,8 @@ class ACustomerInvoiceBillsAnyAddonOnItsOwnTest extends TestCase
         app()->setLocale('ar');
 
         $this->shop = Business::create(['name' => 'ورود الفاتورة', 'type' => 'محل ورود', 'status' => 'نشط']);
+        // متجرٌ مسجَّل يجبي الضريبة — بالتفعيل الصريح، فالغيابُ إطفاء (`Vat::enabled`)
+        Setting::updateOrCreate(['business_id' => $this->shop->id, 'key' => 'vat_enabled'], ['value' => '1']);
         $this->neighbour = Business::create(['name' => 'متجر الجار', 'type' => 'محل ورود', 'status' => 'نشط']);
         $this->branch = Branch::create(['business_id' => $this->shop->id, 'name' => 'مسقط']);
         Ledger::seedChart($this->shop->id);
@@ -316,7 +318,8 @@ class ACustomerInvoiceBillsAnyAddonOnItsOwnTest extends TestCase
         $this->assertSame($preview, $printed, 'المعاينةُ قالت سطورًا والطباعةُ غيرَها');
         $this->assertStringContainsString('شوكولاتة', $printed);
         // سطرٌ واحدٌ للإضافة: اسمُها ثمّ كميّتُها ثمّ ثمنُها من الكتالوج
-        $this->assertMatchesRegularExpression('/شوكولاتة<\/td> <td class="num">2<\/td> <td class="amt"><span dir="ltr">[^<]*3\.000/u', $printed);
+        // وخليّةُ البيان قد تحمل تفاصيلَ البند تحت اسمه (`InvoiceLineDetails::rows`) — فالفراغُ قبل إغلاقها لا يُعدّ
+        $this->assertMatchesRegularExpression('/شوكولاتة(<\/div>)?\s*<\/td> <td class="num">2<\/td> <td class="amt"><span dir="ltr">[^<]*3\.000/u', $printed);
     }
 
     /* ═══════════ ٦ · اللقطة ═══════════ */

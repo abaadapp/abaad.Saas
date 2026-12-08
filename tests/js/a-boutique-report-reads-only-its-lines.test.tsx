@@ -131,11 +131,11 @@ describe('ملخّصُ المبيعات بنطاق بوتيك', () => {
         expect(visits().at(-1)?.data).toMatchObject({ range: 'month', channel: 'pos', boutique: '1' });
     });
 
-    it('والتغذيةُ والملفّاتُ الثلاثة تحمل النطاقَ نفسَه', () => {
+    it('والملفّاتُ الثلاثة تحمل النطاقَ نفسَه — والتحديثُ الحيّ يعيد طلبَ الرابط نفسِه فلا يفلت منه', () => {
         sales(LAMA);
 
         // و`route()` في الاختبار تصفّ قيمَ المعاملات مسارًا: الفترة/القناة/البوتيك
-        expect(feeds.at(-1)).toBe('/admin.reports.feed/week/pos/1');
+        expect(feeds).toEqual([]); // لا تغذيةَ بعد اليوم: `useLiveRefresh` يعيد الصفحةَ بالرابط الحاليّ
 
         const ex = screen.getByTestId('exports');
         expect(ex.getAttribute('data-xlsx')).toBe('/admin.reports.xlsx/week/pos/1');
@@ -156,6 +156,17 @@ describe('ملخّصُ المبيعات بنطاق بوتيك', () => {
         }
 
         expect(screen.getByTestId('boutique-note')).toHaveTextContent('لا تُنسب لبند');
+    });
+
+    /** الخادمُ يحذف العمولةَ والصافي من حمولة من لا يقرأ المال — فلا بطاقةَ لهما، ولا صفرٌ يُقرأ رقمًا */
+    it('من لا يقرأ مالَ البوتيكات: المبيعُ والكميّةُ وحدهما', () => {
+        sales({ ...LAMA, boutiqueTotals: { gross: 24.51, quantity: 3, orders: 1, lines: 1 } });
+
+        expect(screen.getByText('إجمالي مبيعات البوتيك')).toBeInTheDocument();
+        expect(screen.getByText('الكمية المباعة')).toBeInTheDocument();
+        expect(screen.queryByText('عمولة المتجر')).toBeNull();
+        expect(screen.queryByText('المستحق للبوتيك')).toBeNull();
+        expect(document.body.textContent).not.toContain('NaN');
     });
 
     it('و«كل المبيعات» كما كانت', () => {

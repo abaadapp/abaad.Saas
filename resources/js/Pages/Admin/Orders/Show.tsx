@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import {
     Building2,
     Calendar,
+    CheckCircle2,
     ClipboardList,
     FileText,
     Gift,
@@ -12,7 +13,6 @@ import {
     PencilLine,
     Phone,
     Plus,
-    Printer,
     ReceiptText,
     Repeat,
     Send,
@@ -21,6 +21,7 @@ import {
     User,
 } from 'lucide-react';
 import DocumentPanel, { DocumentAside } from '@/Components/DocumentPanel';
+import type { SaleConfirmation } from '@/types/models';
 import {
     CollectDialog,
     CorrectItemDialog,
@@ -36,7 +37,10 @@ import Field, { Select } from '@/Components/Field';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import { Badge } from '@/Components/ui/badge';
+import { PayStateBadge, type PayState } from '@/Components/OrderPaymentState';
+import { CollectOnDeliveryButton, type CollectOffer, type CollectOptions } from '@/Components/CollectOnDelivery';
 import { Button } from '@/Components/ui/button';
+import PrintReceiptButton from '@/Components/PrintReceiptButton';
 import { Card } from '@/Components/ui/card';
 import {
     Table,
@@ -50,7 +54,10 @@ import { Input } from '@/Components/ui/input';
 import { money, number } from '@/lib/format';
 import { useTranslate } from "@/lib/i18n";
 import { prepareWebsiteConfirmPrint, websiteConfirmPrintCallbacks } from '@/lib/website-confirm-print';
+import { useTenantLink } from '@/lib/exportLink';
 import type { PageProps } from '@/types';
+import { AwaitingReturns, CancelWithPieces, KeptPieces, UncheckedPieces, type BoutiquePiece, type SheetLine, type UnsettledLine } from './BoutiquePieces';
+import { AddonRows, IncludedAddons, lineAmount, type AddonsMode, type ItemAddon } from './ItemAddons';
 
 interface OrderDetail {
     id: string;
@@ -64,6 +71,8 @@ interface OrderDetail {
     date: string;
     payment: string;
     payment_status: string;
+    /** اسمُ حالِ السداد من تحصيلاته — للشارة وحدها؛ والحقلُ فوقه لما يسأله التصحيح */
+    pay_state?: PayState | null;
     notes: string | null;
     /* تفاصيل التنفيذ — كلّها قد تكون فارغة في طلبٍ قديم */
     recipient_name: string | null;
@@ -97,6 +106,10 @@ interface OrderDetail {
     next_statuses: string[];
     /** قناةُ الطلب — `website` لطلب الموقع */
     channel?: string | null;
+    /** من أكّده أوّلَ مرّةٍ ومتى — `SaleCells::confirmation`، و`moment` يومُه وساعتُه */
+    confirmation?: (SaleConfirmation & { moment: string | null }) | null;
+    /** موافقةُ زبون الموقع على الشروط — نسختُها ولغتُها ووقتُها ونصُّها (`Store\StoreTerms`) */
+    terms?: { version: number; lang: string; at: string; hash: string; text: string } | null;
     occasions: { value: string; label: string }[];
     fulfillments: { value: string; label: string }[];
     subtotal: number;
@@ -111,9 +124,16 @@ interface OrderDetail {
         qty: number;
         price: number;
         total: number;
+        /** إضافاتُ البند من لقطة البيع، وطريقتُها (`ItemAddons`) — انظر `./ItemAddons` */
+        addons?: ItemAddon[];
+        addons_mode?: AddonsMode;
+        addons_total?: number;
+        own_total?: number;
         /** ملاحظةُ المنتج — أو رسالةُ الكرت حين `card_line` (`GiftCardProduct::cardLine`) */
         note?: string | null;
         card_line?: boolean;
+        /** قطعةُ بوتيكٍ خرجت من المحلّ بلا ورقة — يُسأل عن حالها عند التصحيح والاستبدال */
+        asks_condition?: boolean;
         /**
          * وصفُ الطلب المخصَّص كما بيع — لقطةٌ لا مرجع.
          *
@@ -155,10 +175,17 @@ interface OrderDetail {
  * صلاحيةُ `order.edit` ويومُ البيع، يقيسهما الخادم قبل الرسم وعند الكتابة.
  */
 export default function OrderShow() {
-    const { order, context, taxInvoice, googleReview, storeReview, statusNotice, paper, invoiceEdit, otherBranch, lineEdit } =
+    const { order, context, taxInvoice, googleReview, storeReview, statusNotice, paper, invoiceEdit, otherBranch, lineEdit, deliveryNote, boutiquePieces = [], boutiqueReturns, collectOnDelivery } =
         usePage<
         PageProps<{
             order: OrderDetail;
+            /** «قبض عند التسليم» — لطلبٍ آجلٍ بقي عليه شيء، و`null` لما سواه (`CollectOnDelivery::offer`) */
+            collectOnDelivery?: (CollectOffer & CollectOptions) | null;
+            /** قطعُ البوتيك في الطلب — يُسأل عن كلٍّ منها عند الإلغاء (`BoutiqueDues::piecesOf`) */
+            boutiquePieces?: BoutiquePiece[];
+            /** بنودُ بوتيكٍ حملتها ورقةٌ، وإشعاراتٌ تنتظر استلامَ قطعها (`BoutiqueReturns`) */
+            /** و`unsettled` بنودٌ بلا ورقة يُسأل عنها بعد خروج الطلب وحده، و`unchecked` ما لم يُتحقَّق منه بعد الإلغاء — يُستلم بعدُ */
+            boutiqueReturns?: { lines: SheetLine[]; unsettled?: UnsettledLine[]; maybe_left?: UnsettledLine[]; awaiting: SheetLine[]; unchecked?: UnsettledLine[] };
             /** إضافةُ صنفٍ واستبدالُه وملاحظتُه — `null` لنشاطٍ لم تُفتح له (`NotesAndEdits::screen`) */
             lineEdit?: LineEdit | null;
             /** أيُصحَّح متنُ الفاتورة الآن — وإن لم يُصحَّح فلمَ. يُقاس في الخادم */
@@ -168,6 +195,11 @@ export default function OrderShow() {
             /** ورقةُ الطلب مرسومةً — من وصفة الطباعة نفسِها. و`null` لطلبٍ لا صفَّ له */
             paper: { html: string; size: string } | null;
             taxInvoice: { registered: boolean; ready: boolean };
+            /**
+             * أيُّ سندِ تسليمٍ يُعرض: `thermal` لطلب موقعٍ في متجرٍ فُتح له، و`a4`
+             * لكلّ ما سواه — يقيسه الخادم (`DeliveryPaper::paperFor`)
+             */
+            deliveryNote?: 'thermal' | 'a4';
             /** حالُ طلب تقييم Google — تُقاس في الخادم، والشاشةُ ترسم ما قِيس */
             googleReview: { show: boolean; reason: string | null; requestedAt: string | null };
             /**
@@ -186,6 +218,8 @@ export default function OrderShow() {
         }>
     >().props;
     const t = useTranslate();
+    // وروابطُ الملفّات تحمل نشاطَ هذه الصفحة — انظر `TenantExportGuard`
+    const tenant = useTenantLink();
     const currency = context!.currency;
     const m = (v: number) => money(v, currency);
 
@@ -221,6 +255,14 @@ export default function OrderShow() {
      * التسليم وسجلّ التصحيحات — لا حاجة لتبديل فرعٍ لقراءة ورقة.
      */
     const actionable = !otherBranch;
+    // إلغاءٌ فيه قطعُ بوتيكٍ حيّة يسأل عن كلّ قطعة قبل أن يُرسَل
+    const [cancelling, setCancelling] = useState(false);
+    const livePieces = boutiquePieces.filter((p) => p.state === null);
+    const sheetLines = boutiqueReturns?.lines ?? [];
+    // وقطعُ البوتيك المنفردةُ التي لم تحملها ورقة — يُسأل: سليمة أم تالفة أم لم تعد
+    const unsettledLines = boutiqueReturns?.unsettled ?? [];
+    // وقبل الخروج: «خرجت سابقًا» لطلبٍ قديمٍ لم يُكتب خروجُه (#386)
+    const maybeLeftLines = boutiqueReturns?.maybe_left ?? [];
 
 
     /*
@@ -242,7 +284,7 @@ export default function OrderShow() {
     const [correctingItem, setCorrectingItem] = useState<CorrectableItem | null>(null);
     const [fixingPayment, setFixingPayment] = useState(false);
     const [adding, setAdding] = useState(false);
-    const [replacingItem, setReplacingItem] = useState<{ id: number; name: string } | null>(null);
+    const [replacingItem, setReplacingItem] = useState<{ id: number; name: string; qty: number; asks_condition?: boolean } | null>(null);
     const [notingItem, setNotingItem] = useState<{ id: number; name: string; note: string | null } | null>(null);
     const [collecting, setCollecting] = useState(false);
     const paidInvoice = order.payment_status !== 'غير مدفوع';
@@ -533,7 +575,7 @@ export default function OrderShow() {
                             (taxInvoice.ready ? (
                                 <Button variant="outline" asChild>
                                     <a
-                                        href={route('admin.orders.taxInvoice', order.id)}
+                                        href={tenant(route('admin.orders.taxInvoice', order.id))}
                                         target="_blank"
                                         rel="noreferrer"
                                     >
@@ -560,24 +602,43 @@ export default function OrderShow() {
                             أصلًا. والطلبُ الواحد له الاثنان — ورقةٌ تُرسَل
                             وشريطٌ يُسلَّم — فزرّان لا زرٌّ يُبدَّل.
                         */}
-                        <Button variant="outline" asChild>
-                            <a href={route('admin.orders.receipt', order.id)} target="_blank" rel="noreferrer">
-                                <Printer />
-                                {t('إيصال حراري')}
-                            </a>
-                        </Button>
+                        {/*
+                            والإيصالُ الحراريّ من `lib/printing`: مباشرةً على طابعة
+                            الصندوق في تطبيق أبعاد، ولسانٌ في المتصفّح كما كان.
+                        */}
+                        <PrintReceiptButton
+                            number={order.id}
+                            routeName="admin.orders.receipt"
+                            label={t('إيصال حراري')}
+                            variant="outline"
+                        />
 
                         {/*
                             وسندُ التسليم ورقةٌ أخرى لا نسخةٌ من الفاتورة:
                             يحملها السائق، ويوقّعها المستلم، وقالبُها يُخفي
                             الأسعار — فلا يرى من استلم الهديّة ثمنَها.
+
+                            وزرٌّ واحدٌ لا اثنان: طلبُ موقعٍ في متجرٍ فُتح له
+                            يُطبع سندُه على شريط طابعة الصندوق — بالمسار نفسِه
+                            الذي يطبع الإيصال: مباشرةً في التطبيق، وملفًّا في
+                            المتصفّح — وكلُّ ما سواه على ورقة A4 كما كان.
+                            و`order.id` هنا رقمُ الطلب، وبه يُنادى البابان.
                         */}
-                        <Button variant="outline" asChild>
-                            <a href={route('admin.orders.deliveryNote', order.id)} target="_blank" rel="noreferrer">
-                                <Truck />
-                                {t('سند تسليم')}
-                            </a>
-                        </Button>
+                        {deliveryNote === 'thermal' ? (
+                            <PrintReceiptButton
+                                number={order.id}
+                                routeName="admin.orders.deliveryNoteThermal"
+                                label={t('طباعة سند التسليم')}
+                                variant="outline"
+                            />
+                        ) : (
+                            <Button variant="outline" asChild>
+                                <a href={tenant(route('admin.orders.deliveryNote', order.id))} target="_blank" rel="noreferrer">
+                                    <Truck />
+                                    {t('سند تسليم')}
+                                </a>
+                            </Button>
+                        )}
 
                         {/*
                             و«تعديل الفاتورة» يفتح أقلامَ الجدول ويمضي إليه:
@@ -715,7 +776,8 @@ export default function OrderShow() {
                                     </TableHeader>
                                     <TableBody>
                                         {order.items.map((line, i) => (
-                                            <TableRow key={i}>
+                                            <Fragment key={i}>
+                                            <TableRow>
                                                 <TableCell className="font-medium text-[#111]">
                                                     {line.name}
                                                     {/*
@@ -769,6 +831,7 @@ export default function OrderShow() {
                                                             ))}
                                                         </ul>
                                                     )}
+                                                    <IncludedAddons line={line} />
                                                 </TableCell>
                                                 <TableCell className="text-end tabular-nums">
                                                     {number(line.qty)}
@@ -777,7 +840,7 @@ export default function OrderShow() {
                                                     {m(line.price)}
                                                 </TableCell>
                                                 <TableCell className="text-end tabular-nums font-medium">
-                                                    {m(line.total)}
+                                                    {m(lineAmount(line))}
                                                 </TableCell>
                                                 {correcting && (
                                                     <TableCell className="text-end">
@@ -794,7 +857,7 @@ export default function OrderShow() {
                                                                 variant="ghost"
                                                                 size="sm"
                                                                 aria-label={t('استبدال الصنف')}
-                                                                onClick={() => setReplacingItem({ id: line.id, name: line.name })}
+                                                                onClick={() => setReplacingItem({ id: line.id, name: line.name, qty: line.qty, asks_condition: line.asks_condition })}
                                                                 data-testid="replace-line"
                                                             >
                                                                 <Repeat />
@@ -803,6 +866,8 @@ export default function OrderShow() {
                                                     </TableCell>
                                                 )}
                                             </TableRow>
+                                            <AddonRows line={line} money={m} extraCell={correcting} />
+                                            </Fragment>
                                         ))}
                                     </TableBody>
                                 </Table>
@@ -877,6 +942,27 @@ export default function OrderShow() {
                                     <User className="size-4 text-[#9ca3af]" />
                                     {t('الموظف')}: {order.employee}
                                 </div>
+                                {/*
+                                    ومن أكّده — غيرُ من أنشأه: طلبُ الموقع «الموظف» فيه بابُه،
+                                    والمؤكِّدُ يُقرأ هنا باسمه ويومه وساعته، أو أنّه ينتظر.
+                                */}
+                                {order.confirmation && (
+                                    <div className="flex items-start gap-2" data-testid="order-confirmed-by">
+                                        <CheckCircle2 className="mt-0.5 size-4 text-[#9ca3af]" />
+                                        <span className="flex flex-col">
+                                            <span>
+                                                {order.confirmation.state === 'confirmed'
+                                                    ? `${t('أكّده')}: ${order.confirmation.by ?? t('الموظف غير معروف')}`
+                                                    : order.confirmation.label}
+                                            </span>
+                                            {order.confirmation.moment && (
+                                                <span className="text-[12px] text-[#6b7280]">
+                                                    {t('وقت التأكيد')}: {order.confirmation.moment}
+                                                </span>
+                                            )}
+                                        </span>
+                                    </div>
+                                )}
                                 <div className="flex items-center gap-2">
                                     <Calendar className="size-4 text-[#9ca3af]" />
                                     {order.date}
@@ -911,8 +997,9 @@ export default function OrderShow() {
                             </div>
                             <div className="flex items-center justify-between">
                                 <span className="text-sm text-[#6b7280]">{t('حالة الدفع')}</span>
-                                <Badge variant="success">{t(order.payment_status)}</Badge>
+                                <PayStateBadge pay={order.pay_state} fallback={order.payment_status} variant="success" />
                             </div>
+                            {collectOnDelivery && <CollectOnDeliveryButton number={order.id} offer={collectOnDelivery} options={collectOnDelivery} m={m} />}
                             {/*
                                 وما بقي على العميل بعد صنفٍ أُضيف إلى فاتورةٍ مدفوعة — ذمّةٌ لا
                                 تُكتب مدفوعةً من نفسها، وتُحصَّل بقيدٍ بيومها.
@@ -962,6 +1049,10 @@ export default function OrderShow() {
                                             variant="outline"
                                             size="sm"
                                             onClick={() => {
+                                                if (s === 'ملغي' && (livePieces.length > 0 || sheetLines.length > 0 || unsettledLines.length > 0 || maybeLeftLines.length > 0)) {
+                                                    setCancelling(true);
+                                                    return;
+                                                }
                                                 /*
                                                     وطلبُ الموقع يُطبع عند تأكيده إن ضُبطت طابعةُ هذا
                                                     الصندوق — والنافذةُ تُفتح هنا في الضغطة، وتُوجَّه
@@ -993,6 +1084,23 @@ export default function OrderShow() {
                             )}
                         </Card>
 
+                        <CancelWithPieces
+                            open={cancelling}
+                            pieces={livePieces}
+                            lines={sheetLines}
+                            unsettled={unsettledLines}
+                            maybeLeft={maybeLeftLines}
+                            onClose={() => setCancelling(false)}
+                            onConfirm={(pieces, lines) => router.post(
+                                route('admin.orders.status', order.id),
+                                { status: 'ملغي', pieces, lines },
+                                { preserveScroll: true, onFinish: () => setCancelling(false) },
+                            )}
+                        />
+                        {order.status === 'ملغي' && <KeptPieces orderNumber={String(order.id)} pieces={boutiquePieces} />}
+                        <AwaitingReturns orderNumber={String(order.id)} notes={boutiqueReturns?.awaiting ?? []} />
+                        <UncheckedPieces orderNumber={String(order.id)} checks={boutiqueReturns?.unchecked ?? []} />
+
                         {order.notes && (
                             <Card className="p-6">
                                 <h3 className="mb-3 font-bold text-[#111]">{t('ملاحظات الطلب')}</h3>
@@ -1000,6 +1108,33 @@ export default function OrderShow() {
                                 <p className="whitespace-pre-wrap text-sm leading-relaxed text-[#4b4b4b]" dir="auto" data-testid="order-notes">
                                     {order.notes}
                                 </p>
+                            </Card>
+                        )}
+
+                        {/*
+                            وموافقةُ الزبون على شروط المتجر — النسخةُ التي رآها لا ما في
+                            الإعدادات اليوم. ونصُّها كما وافق عليه، بلغته، وبصمتُه.
+                        */}
+                        {order.terms && (
+                            <Card className="p-6" data-testid="order-terms">
+                                <h3 className="mb-2 font-bold text-[#111]">{t('الشروط والأحكام')}</h3>
+                                <p className="text-sm leading-relaxed text-[#4b4b4b]">
+                                    {t('وافق الزبون على الإصدار :v :lang في :at', {
+                                        v: order.terms.version,
+                                        lang: order.terms.lang === 'en' ? t('بالإنجليزية') : t('بالعربية'),
+                                        at: order.terms.at,
+                                    })}
+                                </p>
+                                <details className="mt-2 text-sm">
+                                    <summary className="cursor-pointer text-[#111]">{t('النص الذي وافق عليه')}</summary>
+                                    <p
+                                        className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-[8px] bg-[#fafafa] p-3 leading-relaxed text-[#4b4b4b]"
+                                        dir={order.terms.lang === 'en' ? 'ltr' : 'rtl'}
+                                    >
+                                        {order.terms.text}
+                                    </p>
+                                    <p className="mt-1 break-all font-mono text-[11px] text-[#9ca3af]" dir="ltr">sha256 {order.terms.hash}</p>
+                                </details>
                             </Card>
                         )}
 
@@ -1372,6 +1507,7 @@ export default function OrderShow() {
                     paid={paidInvoice}
                     methods={order.payment_methods}
                     replacing={replacingItem.name}
+                    replacingAsks={replacingItem.asks_condition ? replacingItem.qty : undefined}
                     format={m}
                     onClose={() => setReplacingItem(null)}
                 />

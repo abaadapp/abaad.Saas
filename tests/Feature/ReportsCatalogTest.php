@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Models\Branch;
 use App\Models\Business;
 use App\Models\JobTitle;
+use App\Models\Plan;
 use App\Models\User;
 use App\Support\Permissions;
+use App\Support\PlanFeatures;
 use App\Support\Reports;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
@@ -34,7 +36,8 @@ class ReportsCatalogTest extends TestCase
     {
         parent::setUp();
 
-        $this->business = Business::create(['name' => 'متجري', 'type' => 'عام', 'status' => 'نشط']);
+        // متجرٌ يملك كلَّ قدرة — وقدراتُ المؤسسات لا تُفتح بلا باقةٍ تسمّيها (`PlanFeatures::ENTERPRISE`)
+        $this->business = Business::create(['name' => 'متجري', 'type' => 'عام', 'status' => 'نشط', 'plan_id' => Plan::create(['name' => 'كل القدرات', 'monthly_price' => 0, 'yearly_price' => 0, 'capabilities' => PlanFeatures::keys()])->id]);
         Branch::create(['business_id' => $this->business->id, 'name' => 'الرئيسي']);
         JobTitle::create(['business_id' => $this->business->id, 'name' => 'مدير', 'role' => 'admin']);
 
@@ -180,7 +183,7 @@ class ReportsCatalogTest extends TestCase
             ->get(route('admin.reports.sales', ['range' => 'today']))->viewData('page')['props'];
 
         $csv = $this->actingAs($this->owner)
-            ->get(route('admin.export.reports', ['range' => 'today']));
+            ->get($this->exportRoute('admin.export.reports', ['range' => 'today']));
         $csv->assertOk();
 
         $body = $csv->streamedContent();
@@ -202,9 +205,9 @@ class ReportsCatalogTest extends TestCase
         $user = $this->staff(['reports']);
 
         $this->actingAs($user)->get(route('admin.reports.sales'))->assertOk();
-        $this->actingAs($user)->get(route('admin.export.reports'))->assertOk();
-        $this->actingAs($user)->get(route('admin.reports.xlsx'))->assertOk();
-        $this->actingAs($user)->get(route('admin.reports.pdf'))->assertOk();
+        $this->actingAs($user)->get($this->exportRoute('admin.export.reports'))->assertOk();
+        $this->actingAs($user)->get($this->exportRoute('admin.reports.xlsx'))->assertOk();
+        $this->actingAs($user)->get($this->exportRoute('admin.reports.pdf'))->assertOk();
     }
 
     /**

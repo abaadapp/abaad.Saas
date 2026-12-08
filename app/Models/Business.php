@@ -20,8 +20,19 @@ class Business extends Model
         // أيستقبل طلباتِ هدايا في متجره الإلكترونيّ؟ — يفتحه مديرُ المنصّة (`Store\GiftOrders`)
         'gift_orders_enabled' => 'boolean',
         'order_notes_and_edits_enabled' => 'boolean',
-        // أتُقرأ رسائلُ واتساب محادثاتٍ؟ — مغلقٌ افتراضًا (`WhatsAppConversations::enabled`)
+        // أيُطبع سندُ تسليم طلبات الموقع على شريط الصندوق؟ — يفتحه مديرُ المنصّة (`DeliveryPaper::thermalOn`)
+        'thermal_delivery_note_enabled' => 'boolean',
+        // أتُجهَّز فواتيرُ العملاء بعد سدادها؟ — يفتحه مديرُ المنصّة (`CustomerInvoicePreparations::on`)
+        'customer_invoice_preparation_enabled' => 'boolean',
+        'customer_invoice_preparation_enabled_at' => 'datetime',
+        /*
+         * عمودان لم يعودا يُقرآن — بقيا كما هما فلا يُمسّ صفُّ متجر.
+         *
+         * كانا يفتحان «محادثات واتساب» وصندوقَها لمتجرٍ بعينه. وصار الصندوقُ
+         * لكلّ متجرٍ يملك واتساب (`WhatsAppInbox::available`).
+         */
         'whatsapp_conversations_enabled' => 'boolean',
+        'whatsapp_inbox_enabled' => 'boolean',
         // أيُرسل من رقم أبعاد المشترك؟ — يُغلقه مديرُ المنصّة (`WhatsAppFeature::canUseShared`)
         'whatsapp_shared_allowed' => 'boolean',
     ];
@@ -48,6 +59,32 @@ class Business extends Model
         // والإقرارُ بالهويّة معها: استعادةُ متجرٍ مكتملٍ لا تُعيد سؤاله عن اسمه
         'identity_confirmed_at',
     ];
+
+    /* ═══ بابُ الإنشاء — انظر هجرة `a_business_remembers_how_it_was_opened` ═══ */
+
+    /** فتحها صاحبُها بنفسه من صفحة التسجيل (`Support\Signup`) */
+    /**
+     * حسابٌ فتحه مديرُ المنصّة باشتراكٍ مدفوع ولم تُسدَّد فاتورتُه بعد.
+     *
+     * لا يُدخل إليه (`Tenancy::blockReason`) حتى يُسجَّل سدادُ فاتورة الباقة،
+     * وعندها يصير «نشط» بدورته (`Billing::start`). والمنحةُ الإداريّة طريقٌ آخر
+     * صريحٌ بتاريخٍ وسبب (`NewMerchantSubscription::GRANT`).
+     */
+    public const AWAITING_PAYMENT = 'بانتظار السداد';
+
+    public const SOURCE_SELF_SIGNUP = 'self_signup';
+
+    /** أضافها مديرُ المنصّة من لوحته (`SuperAdmin\BusinessController::store`) */
+    public const SOURCE_PLATFORM_MANUAL = 'platform_manual';
+
+    /** وما سواهما فارغ: شركاتُ ما قبل الختم، والتجريبيّة، والبذور — لا تُخمَّن */
+    public const SOURCES = [self::SOURCE_SELF_SIGNUP, self::SOURCE_PLATFORM_MANUAL];
+
+    /** ما فتحه أصحابُه بأنفسهم — من متاجر التجّار وحدها */
+    public function scopeSelfSignup($query)
+    {
+        return $query->real()->where('registration_source', self::SOURCE_SELF_SIGNUP);
+    }
 
     /** متاجر التجّار وحدها — ما تُبنى عليه إحصاءات المنصّة وتقاريرها */
     public function scopeReal($query)
@@ -161,6 +198,44 @@ class Business extends Model
         return in_array($this->storefront_theme, self::THEMES, true) ? $this->storefront_theme : null;
     }
 
+    /**
+     * سياسةُ التسعير تُختم على المتجر يومَ يُنشأ — ولا تتبدّل بعده بمرور الوقت.
+     *
+     * كلُّ بابٍ يُنشئ متجرًا (التسجيلُ الذاتيّ، ولوحةُ المنصّة، والعرضُ) يمرّ هنا،
+     * فلا يُنسى بابٌ. وما كُتبت سياستُه صراحةً لا يُمسّ. انظر `Addons\PricingPolicy`.
+     */
+    protected static function booted(): void
+    {
+        /*
+         * ═══ والقطاعُ كذلك: كلُّ شركةٍ لها قطاع، وباقتُها من قطاعها ═══
+         *
+         * ما لم يُذكر قطاعُه يأخذه من باقته، وإلّا التجاريّ — فالتسجيلُ الذاتيّ
+         * وكلُّ بابٍ لا يعرف القطاعات يبقى كما هو (`Sectors::forNew`).
+         *
+         * وباقةٌ من قطاعٍ آخر لا تُحفظ على الصفّ من أيّ باب: كلُّ بابٍ يسأل
+         * قبلها ويردّ تحت حقله (`Sectors::assertPlanFits`)، وهذا هو الحارسُ
+         * الأخير لبابٍ نُسي — الترقيةُ عند السداد أو غيرُها.
+         */
+        static::saving(function (Business $business) {
+            if (($business->isDirty('plan_id') || $business->isDirty('sector_id'))
+                && ! \App\Support\Sectors::fits($business->sector_id, $business->plan_id)) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['plan_id' => \App\Support\Sectors::refusal()]);
+            }
+        });
+
+        static::creating(function (Business $business) {
+            if (blank($business->pricing_policy)) {
+                $business->pricing_policy = \App\Support\Addons\PricingPolicy::forNewMerchant();
+            }
+
+            if (blank($business->sector_id)) {
+                $business->sector_id = \App\Support\Sectors::forNew($business->plan_id);
+            }
+        });
+    }
+
+    public function sector(): BelongsTo { return $this->belongsTo(Sector::class); }
+
     public function boutiques(): HasMany { return $this->hasMany(Boutique::class); }
     public function plan(): BelongsTo { return $this->belongsTo(Plan::class); }
     public function users(): HasMany { return $this->hasMany(User::class); }
@@ -170,6 +245,8 @@ class Business extends Model
     public function customers(): HasMany { return $this->hasMany(Customer::class); }
     public function orders(): HasMany { return $this->hasMany(Order::class); }
     public function subscriptions(): HasMany { return $this->hasMany(Subscription::class); }
+    /** استحقاقاتُ إضافات الاشتراك — ما اشتراه المتجر أو مُنح له (`Addons\Entitlements`) */
+    public function addons(): HasMany { return $this->hasMany(BusinessAddon::class); }
     public function invoices(): HasMany { return $this->hasMany(Invoice::class); }
     public function expenses(): HasMany { return $this->hasMany(Expense::class); }
     public function transactions(): HasMany { return $this->hasMany(Transaction::class); }

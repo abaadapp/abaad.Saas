@@ -9,17 +9,21 @@ use App\Models\Business;
 use App\Models\ImportBatch;
 use App\Models\Product;
 use App\Support\Activity;
+use App\Support\BoutiqueHistory;
 use App\Support\Demo;
-use App\Support\Lexicon;
 use App\Support\Lists\ProductsList;
 use App\Support\Pagination;
+use App\Support\Permissions;
 use App\Support\PlanLimits;
 use App\Support\ProductImages;
 use App\Support\Sort;
 use App\Support\StockLedger;
 use App\Support\Store\GiftCardProduct;
+use App\Support\Store\WebsiteSoldOut;
 use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 
 class ProductController extends Controller
@@ -55,9 +59,33 @@ class ProductController extends Controller
      * ومن لا يُؤوي بوتيكاتٍ لا يُقبل منه الحقلُ أصلًا: `Rule::in([])` تردّ
      * كلَّ قيمة، فلا يُسند صنفٌ إلى بوتيكٍ في متجرٍ أُطفئ عنده البابُ.
      */
-    private function boutiqueRule(): array
+    /** `$keep` بوتيكُ الصنف اليوم — حفظُه بلا تغييرٍ ليس ربطًا جديدًا ببوتيكٍ مؤرشَف (`BoutiqueHistory::newLinkRefusal`) */
+    private function boutiqueRule(?int $keep = null): array
     {
-        return ['nullable', 'integer', Rule::exists('boutiques', 'id')->where('business_id', $this->bid())];
+        return ['nullable', 'integer', Rule::exists('boutiques', 'id')->where('business_id', $this->bid()),
+            function (string $attribute, mixed $value, \Closure $fail) use ($keep): void {
+                if ($why = BoutiqueHistory::newLinkRefusal($this->bid(), $value, $keep)) {
+                    $fail($why);
+                }
+            }];
+    }
+
+    /**
+     * من يُسند الصنفَ إلى بوتيك أو ينزعه منه — بفعله (`Permissions::BOUTIQUE_PRODUCTS`).
+     *
+     * يغيّر لمن يُستحقّ ثمنُ ما يُباع بعده، فلا يكفيه قسمُ «المنتجات». وحفظةٌ تُبقي
+     * الصنفَ على صاحبه تمرّ لكلّ أحد: من يُصحّح سعرًا لا يُسأل عن بوتيكٍ لم يمسّه.
+     */
+    private function assertMayAssignBoutique(mixed $before, mixed $after): void
+    {
+        $from = $before === null || $before === '' ? null : (int) $before;
+        $to = $after === null || $after === '' ? null : (int) $after;
+
+        if ($from !== $to && ! \App\Support\BoutiqueAccess::products(auth()->user())) {
+            throw ValidationException::withMessages([
+                'boutique_id' => __('ليس لديك صلاحية ربط المنتجات بالبوتيك أو فكّها.'),
+            ]);
+        }
     }
 
     private function categoryRule(): array
@@ -212,6 +240,8 @@ class ProductController extends Controller
 
         return Inertia::render('Admin/Products/Index', [
             'products' => $products->items(),
+            // والكميّةُ في التعديل السريع تسويةُ مخزون — تُعرض ولا تُحرَّر لمن لا يملكها (`quickUpdate`)
+            'mayAdjustStock' => (bool) auth()->user()?->may(Permissions::STOCK_ADJUST),
             // الترقيم يبقى خادميًا: DataTable في وضعه الخادمي يقرأ هذه الحقول
             'pagination' => Pagination::meta($products),
             'categories' => Demo::categories(),
@@ -225,18 +255,30 @@ class ProductController extends Controller
                 ->orderBy('id')->get(['id', 'name']),
             'currentBranchId' => Demo::activeBranchId(),
             // زرّ التراجع لا يظهر إلا حين يكون له ما يتراجع عنه
-            'lastImport' => ImportBatch::lastUndoable($this->bid())?->only(
-                ['file', 'added', 'updated', 'created_at'],
-            ),
+            'lastImport' => ($batch = ImportBatch::lastUndoable($this->bid())) ? $batch->only(['file', 'added', 'updated', 'created_at']) + [
+                // والتراجعُ عن كميّاتٍ حرّكها الملفّ تسويةُ مخزون — يُعطَّل لمن لا يملكها (`ProductImportExportController::undo`)
+                'moves_stock' => collect($batch->payload['updated'] ?? [])->contains(
+                    fn ($u) => (int) ($u['moved'] ?? 0) !== 0 || array_filter(array_map('intval', $u['deltas'] ?? [])) !== [],
+                ),
+            ] : null,
         ]);
     }
 
     public function store(Request $request)
     {
+        $limits = ProductImages::uploadLimits();
+
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
+            // والوصفُ الإنجليزيّ ما كتبه التاجرُ بيده — لا يُملأ ولا يُترجم (انظر `ProductDescription`)
+            'description_en' => ['nullable', 'string'],
+            // وأين يُعرض الوصف — غيرُ أين يُباع الصنف (`pos_enabled`/`published`)
+            'description_pos_enabled' => ['nullable', 'boolean'],
+            'description_web_enabled' => ['nullable', 'boolean'],
+            // و«نفدت الكمية» في الموقع — لمن يرسمها موقعُه (`WebsiteSoldOut`)
+            'website_sold_out' => ['nullable', 'boolean'],
             'category_id' => $this->categoryRule(),
             /*
              * وصاحبُ الصنف إن كان لبوتيك — ومن لا يُؤوي بوتيكاتٍ لا يُقبل منه.
@@ -267,14 +309,46 @@ class ProductController extends Controller
             // وضريبةٌ ٩٠٠٪ تُخرج فاتورةً بعشرة أضعاف ثمنها. كانا يُقبلان
             'tax' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'discount' => ['nullable', 'numeric', 'min:0', 'max:100'],
-            'image' => ['nullable', 'image', 'max:4096'],
+            /*
+             * والصورُ كلُّها من هذه الشاشة — الرئيسيةُ في `image` وما معها في
+             * `images` — فلا يُنشأ الصنفُ ثمّ يُفتح للتعديل ليُكمَل معرضُه.
+             *
+             * وحدُّ الملفّ حدُّ المعرض نفسه (`uploadLimits`): رقمٌ واحدٌ تقرؤه
+             * الشاشةُ والبابان، فلا يقبل الإنشاءُ ما يردّه التعديل.
+             */
+            'image' => ['nullable', 'image', 'max:'.$limits['perFile']],
+            'images' => ['nullable', 'array'],
+            'images.*' => ['image', 'max:'.$limits['perFile']],
             // التركيب يُملأ مع المنتج لا بعده — انظر ProductCompositionController::draftRules
         ] + ProductCompositionController::draftRules($this->bid()),
-            ['category_id.exists' => __('قسم غير معروف')] + ProductCompositionController::draftMessages());
+            ['category_id.exists' => __('قسم غير معروف')]
+            + array_fill_keys(['image.image', 'images.*.image'], __('الملفّ ليس صورة.'))
+            + array_fill_keys(['image.max', 'images.*.max'], __('حجم الصورة يتجاوز :n ميغابايت.', ['n' => round($limits['perFile'] / 1024, 1)]))
+            + ProductCompositionController::draftMessages());
 
         // مسوّدةُ التركيب ليست عمودًا في products؛ تُنحّى قبل الإنشاء وتُكتب بعده
         $composition = $data['composition'] ?? [];
         unset($data['composition']);
+
+        // وإسنادُ صنفٍ جديد إلى بوتيكٍ فعلُه — لا يُمنح بقسم «المنتجات» وحده (`BoutiqueAccess::products`)
+        $this->assertMayAssignBoutique(null, $data['boutique_id'] ?? null);
+
+        /*
+         * والصورُ بترتيبها: الرئيسيةُ أوّلًا ثمّ المعرض — كما تقرؤها الشاشاتُ كلُّها.
+         *
+         * والسقفُ يُقاس قبل أن يُكتب ملفّ: سادسةٌ تُردّ الطلبَ كلَّه برسالةٍ
+         * تقول كم اختار، لا أن تُحفظ خمسٌ وتُطرح واحدةٌ لا يعرف أيّها.
+         */
+        $files = array_values(array_filter([$request->file('image'), ...array_values($request->file('images', []))]));
+        unset($data['image'], $data['images']);
+
+        if (count($files) > ProductImages::MAX) {
+            throw ValidationException::withMessages([
+                'images' => __('لا يحمل المنتج أكثر من :max صور — اخترتَ :got.', [
+                    'max' => ProductImages::MAX, 'got' => count($files),
+                ]),
+            ]);
+        }
 
         $data['business_id'] = $this->bid();
         PlanLimits::enforce(auth()->user()->business, 'products');
@@ -303,8 +377,25 @@ class ProductController extends Controller
          * فيها، وصنفٌ جديد يختفي عنها بلا سبب يراه صاحبه أسوأ من ظهوره.
          */
         $data['published'] = $request->boolean('published', true);
-        // اسمٌ إنجليزيّ من المعجم إن لم يُكتب بيد — انظر Lexicon
-        $data = Lexicon::fill($data);
+        // ونقطةُ البيع كالموقع: مفتوحةٌ افتراضًا، ومن أغلقها باعه في متجره على الإنترنت وحده
+        $data['pos_enabled'] = $request->boolean('pos_enabled', true);
+        // و«نفدت الكمية» لمن يرسمها موقعُه وحده — وغيرُه يولد متوفّرًا (`WebsiteSoldOut`)
+        $data['website_sold_out'] = WebsiteSoldOut::allowed($this->bid()) && $request->boolean('website_sold_out');
+        /*
+         * والوصفُ في الموقع كما كان كلُّ وصف، وللكاشير حين يُطلب: لم يظهر
+         * وصفٌ في الصندوق قطّ، فلا يظهر لصنفٍ لم يُسأل صاحبُه عنه.
+         */
+        $data['description_web_enabled'] = $request->boolean('description_web_enabled', true);
+        $data['description_pos_enabled'] = $request->boolean('description_pos_enabled', false);
+        /*
+         * والاسمُ الإنجليزيّ ما كتبه التاجرُ بيده — أو لا اسم.
+         *
+         * كان يُملأ من المعجم إن تُرك فارغًا (`Lexicon::fill`)، فيقرأ الكاشيرُ
+         * الأجنبيّ والإيصالُ الإنجليزيّ ولقطةُ البيع اسمًا لم يكتبه أحد:
+         * «باقة ورد أحمر» ← «Red rose bouquet». واسمُ الصنف يكتبه التاجرُ
+         * لبضاعته، وترجمتُه اختراعٌ عليه — فما لم يُكتب يُعرض بالعربيّة كما
+         * كُتب (`ProductName::display`). والمعجمُ للأقسام والمقاسات وحدها.
+         */
         /*
          * وما لم تُرفع له صورةٌ يبقى بلا صورة.
          *
@@ -313,31 +404,66 @@ class ProductController extends Controller
          * متجر التاجر على الإنترنت (`Storefront` تسأل `hasRealMain`)،
          * وتُعدّ في سقف الصور، ويُرسم لها زرُّ حذفٍ لملفٍّ لا وجود له.
          * ووقع على متجرٍ حقيقيّ: صنفٌ اسمه «لانيارد» يحمل صورةَ شيءٍ آخر.
-         */
-        $data['image'] = $request->hasFile('image')
-            ? $request->file('image')->store('products', 'public')
-            : null;
-        $product = Product::create($data);
-        // إسناد الكمية الافتتاحية إلى الفرع الحالي/الأول ليبقى مجموع الفروع = كمية المنتج
-        BranchStock::adjust($this->bid(), $this->defaultBranchId(), $product->id, (int) ($data['quantity'] ?? 0));
-        /*
-         * والرصيدُ الافتتاحيّ يُقيَّد حركةً.
          *
-         * وبلا هذا السطر يبدأ الصنفُ برقمٍ لا يقول أحدٌ من أين جاء: تُجمع
-         * حركاتُه كلُّها فلا تُساوي رصيدَه، ويبقى الفرقُ بلا تفسير. وكان
-         * ذلك واقعًا في الإنتاج — سبعةُ أصناف.
+         * ═══ والملفّاتُ قبل الصفوف، والصفوفُ معاملةٌ واحدة ═══
+         *
+         * تُحفظ الصورُ وتُضغط أوّلًا (`putAll`) — وما تعذّر منها يمحو ما قبله
+         * ويردّ الطلب برسالةٍ تقول أيّ صورة. ثمّ يُكتب الصنفُ ورصيدُه وصورُه
+         * وتركيبُه معًا أو لا شيء: صنفٌ أُنشئ ثمّ سقط معرضُه يبقى في القائمة
+         * بنصف صوره، ويُضاف ثانيةً فيصير صنفين.
+         *
+         * وإن سقطت المعاملة مُحيت الملفّاتُ التي حُفظت لها — فلا يبقى على
+         * القرص ما لا يشير إليه صفّ.
          */
-        StockLedger::note(
-            $this->bid(), $this->defaultBranchId(), $product,
-            (int) ($data['quantity'] ?? 0), StockLedger::OPENING, auth()->user()->name,
-        );
-        Activity::log('created', 'أضاف منتجًا: '.$data['name']);
+        /*
+         * وصورةٌ في المتجر من قبل لا تُحفظ ثانيةً — يُعاد مسارُها (`ImageFingerprints`)،
+         * و«الأصلُ» بصمةُ كلّ صورةٍ قبل أن يصغّرها المتصفّح بموضعها. وما اختير
+         * مرّتين في الدفعة يُعرض مرّةً واحدة.
+         */
+        $paths = array_values(array_unique(
+            ProductImages::putAll($files, $this->bid(), array_values((array) $request->input('originals', [])), $found)
+        ));
 
-        // المقاسات والوصفة والإضافات التي كُتبت في نفس الشاشة — بعد أن صار
-        // للمنتج معرّفٌ تُعلَّق به
-        if ($composition) {
-            ProductCompositionController::applyDraft($product, $composition);
+        try {
+            $product = \DB::transaction(function () use ($data, $paths, $composition) {
+                // وبوتيكُه يُمسك قبل الكتابة: حُذف لحظتَها رُفض الحفظُ برسالته لا بصفحة خطأ (`BoutiqueHistory::holdForLink`)
+                BoutiqueHistory::holdForLink($this->bid(), $data['boutique_id'] ?? null, 'boutique_id');
+                $product = Product::create(['image' => $paths[0] ?? null] + $data);
+                // إسناد الكمية الافتتاحية إلى الفرع الحالي/الأول ليبقى مجموع الفروع = كمية المنتج
+                BranchStock::adjust($this->bid(), $this->defaultBranchId(), $product->id, (int) ($data['quantity'] ?? 0));
+                /*
+                 * والرصيدُ الافتتاحيّ يُقيَّد حركةً.
+                 *
+                 * وبلا هذا السطر يبدأ الصنفُ برقمٍ لا يقول أحدٌ من أين جاء: تُجمع
+                 * حركاتُه كلُّها فلا تُساوي رصيدَه، ويبقى الفرقُ بلا تفسير. وكان
+                 * ذلك واقعًا في الإنتاج — سبعةُ أصناف.
+                 */
+                StockLedger::note(
+                    $this->bid(), $this->defaultBranchId(), $product,
+                    (int) ($data['quantity'] ?? 0), StockLedger::OPENING, auth()->user()->name,
+                );
+
+                // وما بعد الرئيسية إلى المعرض بترتيبه — القاعدةُ نفسُها التي يرفع بها المعرض
+                ProductImages::attach($product, array_slice($paths, 1));
+
+                // المقاسات والوصفة والإضافات التي كُتبت في نفس الشاشة — بعد أن صار
+                // للمنتج معرّفٌ تُعلَّق به
+                if ($composition) {
+                    ProductCompositionController::applyDraft($product, $composition);
+                }
+
+                return $product;
+            });
+        } catch (\Throwable $e) {
+            ProductImages::forgetFiles($paths);
+
+            throw $e;
+        } finally {
+            // ‏وما أُعيد استعمالُه حُجز حتى تُكتب الصفوف (`ImageFingerprints::claim`) — يُرفع الحجز الآن
+            \App\Support\ImageFingerprints::settle(array_column($found, 'path'));
         }
+
+        Activity::log('created', 'أضاف منتجًا: '.$data['name']);
 
         /*
          * الإضافة تنتهي فيُخرَج منها، خلافًا للتعديل الذي يبقى في مكانه.
@@ -346,7 +472,12 @@ class ProductController extends Controller
          * والعين ترى الصفّ. أمّا البقاء في نموذجٍ فارغ فيترك الإشعار وحده
          * دليلًا، ولا يُرى المنتج إلا بخطوةٍ أخرى.
          */
-        return redirect()->route('admin.products.index')->with('toast', ['msg' => __('تم إضافة المنتج بنجاح'), 'type' => 'success']);
+        $notice = ProductImages::foundNotice($this->bid(), $found, $product->id);
+
+        return redirect()->route('admin.products.index')->with('toast', [
+            'msg' => $notice === null ? __('تم إضافة المنتج بنجاح') : __('تم إضافة المنتج بنجاح').' '.$notice,
+            'type' => 'success',
+        ]);
     }
 
     public function update(Request $request, $id)
@@ -356,6 +487,13 @@ class ProductController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'name_en' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
+            // والوصفُ الإنجليزيّ ما كتبه التاجرُ بيده — لا يُملأ ولا يُترجم (انظر `ProductDescription`)
+            'description_en' => ['nullable', 'string'],
+            // وأين يُعرض الوصف — غيرُ أين يُباع الصنف (`pos_enabled`/`published`)
+            'description_pos_enabled' => ['nullable', 'boolean'],
+            'description_web_enabled' => ['nullable', 'boolean'],
+            // و«نفدت الكمية» في الموقع — لمن يرسمها موقعُه (`WebsiteSoldOut`)
+            'website_sold_out' => ['nullable', 'boolean'],
             'category_id' => $this->categoryRule(),
             /*
              * وصاحبُ الصنف إن كان لبوتيك — ومن لا يُؤوي بوتيكاتٍ لا يُقبل منه.
@@ -364,7 +502,7 @@ class ProductController extends Controller
              * الإنشاء ويُنسى في التعديل يُسند صنفًا إلى بوتيكِ متجرٍ آخر
              * بتبديل رقمٍ في الطلب.
              */
-            'boutique_id' => $this->boutiqueRule(),
+            'boutique_id' => $this->boutiqueRule($product->boutique_id === null ? null : (int) $product->boutique_id),
             /*
              * الرمز والباركود فريدان داخل المتجر.
              *
@@ -400,6 +538,10 @@ class ProductController extends Controller
              */
         ], ['category_id.exists' => __('قسم غير معروف')]);
         $data['name_en'] = $data['name_en'] ?? null;
+        // ونقلُ الصنف بين المحلّ وبوتيكٍ فعلُه — وحفظةٌ تُبقيه حيث هو لا تُسأل
+        if (array_key_exists('boutique_id', $data)) {
+            $this->assertMayAssignBoutique($product->boutique_id, $data['boutique_id']);
+        }
         /*
          * ولا يُوقَظ صنفٌ أُوقف بحفظةٍ لم تُرسله — كالعرض والربط سواء.
          *
@@ -422,8 +564,22 @@ class ProductController extends Controller
         if ($request->has('published')) {
             $data['published'] = $request->boolean('published');
         }
-        // اسمٌ إنجليزيّ من المعجم إن لم يُكتب بيد — انظر Lexicon
-        $data = Lexicon::fill($data);
+        // ولا تُغلق نقطةُ البيع ولا تُفتح بحفظةٍ لم تُرسلها — صورةٌ أو سعرٌ أو قسمٌ لا يمسّها
+        if ($request->has('pos_enabled')) {
+            $data['pos_enabled'] = $request->boolean('pos_enabled');
+        }
+        // و«نفدت الكمية» كذلك — ولا تُكتب لمن لا يرسمها موقعُه ولو أُرسلت
+        unset($data['website_sold_out']);
+        if ($request->has('website_sold_out') && WebsiteSoldOut::allowed($this->bid())) {
+            $data['website_sold_out'] = $request->boolean('website_sold_out');
+        }
+        // ومفتاحا الوصف كذلك — وقناةُ البيع لا تمسّهما ولا يمسّانها
+        foreach (['description_pos_enabled', 'description_web_enabled'] as $flag) {
+            if ($request->has($flag)) {
+                $data[$flag] = $request->boolean($flag);
+            }
+        }
+        // والاسمُ الإنجليزيّ كما أرسله النموذج — لا يُملأ من المعجم (انظر `store`)
         // القيم الرقمية الفارغة → افتراضياتها (الأعمدة NOT NULL)
         $data['cost'] = $data['cost'] ?? 0;
         // ولا يُبدَّل الربطُ بحفظةٍ لم تُرسله — كالعرض سواء
@@ -440,6 +596,8 @@ class ProductController extends Controller
         // والقفل نفسه هنا: النموذج يكتب كميةً مطلقة، وفارقُها يذهب إلى الفرع
         \DB::transaction(function () use ($product, $data) {
             $locked = Product::where('business_id', $this->bid())->lockForUpdate()->findOrFail($product->id);
+            // وبوتيكُه بعد رفّه وقبل الكتابة — ما بقي بوتيكَه لا يُسأل عن أرشفته (`BoutiqueHistory::holdForLink`)
+            BoutiqueHistory::holdForLink($this->bid(), $data['boutique_id'] ?? null, 'boutique_id', $locked->boutique_id === null ? null : (int) $locked->boutique_id);
             $oldQty = (int) $locked->quantity;
             /*
              * ومن فُكّ ربطُه تبقى كميّتُه كما هي ولا تُحرَّك.
@@ -450,6 +608,15 @@ class ProductController extends Controller
              */
             if (! ($data['tracks_stock'] ?? $locked->tracksStock())) {
                 $data['quantity'] = $oldQty;
+            }
+            /*
+             * وتغييرُ كميّة صنفٍ قائم تسويةُ مخزون — فعلٌ باسمه (`Permissions::STOCK_ADJUST`).
+             *
+             * يُسأل حين تتغيّر الكميّةُ وحدها: من يصحّح الاسمَ أو السعرَ يحفظ بالكميّة
+             * نفسِها فيمضي. ولا تُكتب الكميّةُ بلا إذنٍ ثمّ تُردّ: يُردّ الحفظُ كلُّه بسببه.
+             */
+            if ((int) $data['quantity'] !== $oldQty && ! auth()->user()?->may(Permissions::STOCK_ADJUST)) {
+                throw ValidationException::withMessages(['quantity' => __('ليس لديك صلاحية تسوية كمية المخزون — احفظ المنتج بكميته كما هي.')]);
             }
             BranchStock::ensureAllocated($this->bid(), $locked->id, $oldQty);
             $locked->update($data);
@@ -580,6 +747,10 @@ class ProductController extends Controller
             }
 
             if (array_key_exists('quantity', $data) && $data['quantity'] !== null && $locked->tracksStock()) {
+                // وتغييرُها تسويةُ مخزون — كما في نموذج المنتج
+                if ((int) $data['quantity'] !== (int) $locked->quantity && ! auth()->user()?->may(Permissions::STOCK_ADJUST)) {
+                    throw ValidationException::withMessages(['quantity' => __('ليس لديك صلاحية تسوية كمية المخزون — احفظ المنتج بكميته كما هي.')]);
+                }
                 // الفارق يذهب إلى الفرع الحالي كما في نموذج المنتج، فيبقى
                 // «مجموع الفروع = كمية المنتج»
                 $old = (int) $locked->quantity;
@@ -763,6 +934,38 @@ class ProductController extends Controller
         ]);
     }
 
+    /**
+     * حالُ الصنف في الموقع — متوفّر، أو نفدت الكمية، أو مخفيّ — بطلبٍ لا يمسّ غيرَها.
+     *
+     * لا يمرّ بحفظ النموذج: ذاك يكتب الكمّيّةَ مطلقةً (انظر `update`)، ومن علّم
+     * باقةً «نفدت» بعد أن باع الكاشير منها كان سيُعيد كمّيّتها. فيُكتب العمودان
+     * وحدهما (`WebsiteSoldOut::columns`)، ويسري في الموقع بلا نشرٍ للتصميم.
+     *
+     * والصنفُ من متجر من سجّل الدخول وإلّا فـ٤٠٤ — قبل التحقّق من المدخلات.
+     */
+    public function websiteStatus(Request $request, $id): JsonResponse
+    {
+        abort_unless(WebsiteSoldOut::allowed($this->bid()), 404);
+
+        $product = Product::where('business_id', $this->bid())->findOrFail($id);
+        $data = $request->validate(['status' => ['required', Rule::in(WebsiteSoldOut::STATUSES)]]);
+
+        $product->update(WebsiteSoldOut::columns($data['status']));
+
+        Activity::log('updated', match ($data['status']) {
+            WebsiteSoldOut::SOLD_OUT => 'علّم «'.$product->name.'» نفدت الكمية في الموقع',
+            WebsiteSoldOut::HIDDEN => 'أخفى «'.$product->name.'» من الموقع',
+            default => 'جعل «'.$product->name.'» متوفّرًا في الموقع',
+        }, ['subject_id' => $product->id, 'subject_type' => 'product']);
+
+        return response()->json([
+            'ok' => true,
+            'status' => WebsiteSoldOut::status($product),
+            'published' => (bool) $product->published,
+            'website_sold_out' => (bool) $product->website_sold_out,
+        ]);
+    }
+
     public function toggle($id)
     {
         $product = Product::where('business_id', $this->bid())->findOrFail($id);
@@ -774,8 +977,8 @@ class ProductController extends Controller
 
         return back()->with('toast', [
             'msg' => $product->active
-                ? __('فُعّل «:name» — عاد يظهر في نقطة البيع.', ['name' => $product->name])
-                : __('عُطّل «:name» — اختفى من نقطة البيع، ورصيدُه وتاريخه كما هما.', ['name' => $product->name]),
+                ? __('فُعّل «:name» — عاد يُباع في القنوات المختارة له.', ['name' => $product->name])
+                : __('عُطّل «:name» — لا يُباع في نقطة البيع ولا في المتجر الإلكتروني، ورصيدُه وتاريخه كما هما.', ['name' => $product->name]),
             'type' => 'success',
         ]);
     }

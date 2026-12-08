@@ -12,7 +12,7 @@ namespace App\Support\Store;
 final class RibbonTexts
 {
     private const AR = [
-        'search' => 'ابحث هنا', 'langBtn' => 'EN', 'cart' => 'السلة',
+        'search' => 'ابحث هنا', 'langBtn' => 'EN', 'cart' => 'السلة', 'portal' => 'بوابة العملاء',
         'heroKicker' => 'RIBBON LOUNGE', 'heroTitle' => 'باقات ورد للتوصيل', 'heroSub' => 'اختر باقتك، حدّد الحجم وموعد التوصيل، وأتمّ الطلب في صفحة واحدة.',
         'shopNow' => 'تسوّق الآن', 'explore' => 'استكشف مجموعاتنا',
         'payingTitle' => 'نؤكّد دفعتك', 'payingWait' => 'خرجت دفعتُك من البنك ونحن ننتظر تأكيدها. لا تُعد الدفع — ستظهر فاتورتك هنا بعد قليل.', 'payingPaid' => 'وصلت دفعتُك، ونجهّز فاتورتك الآن.', 'payingNote' => 'إن طال الأمر أكثر من دقيقة فاتصل بنا ومعك وقتُ الدفع.',
@@ -25,11 +25,11 @@ final class RibbonTexts
         'productReviews' => 'تقييمات المنتج', 'reviewsCount' => 'عدد التقييمات: :n', 'ratingOutOf' => 'التقييم :avg من 5',
         'verifiedPurchase' => 'شراء موثّق', 'storeReply' => 'ردّ المتجر', 'starsLabel' => ':n نجوم',
         'shopTitle' => 'جميع المنتجات', 'shopSub' => 'اختر باقتك، حدّد الحجم وموعد التوصيل، وأتمّ الطلب في صفحة واحدة.', 'all' => 'الكل', 'noProducts' => 'لا منتجات هنا بعد.', 'noMatch' => 'لا توجد منتجات تطابق بحثك.', 'noInCategory' => 'لا توجد منتجات في هذا القسم.',
-        'back' => '← الرجوع للمنتجات', 'size' => 'الحجم', 'add' => 'أضف إلى السلة', 'added' => 'تمت الإضافة ✓', 'soldOut' => 'نفد من المتجر', 'from' => 'من',
+        'back' => '← الرجوع للمنتجات', 'size' => 'الحجم', 'add' => 'أضف إلى السلة', 'added' => 'تمت الإضافة ✓', 'soldOut' => 'نفد من المتجر', 'soldOutTag' => 'نفدت الكمية', 'notOrderable' => 'غير متوفر للطلب حاليًا', 'removeSoldOut' => 'أزل ما نفدت كميته من السلة', 'from' => 'من',
         'cartTitle' => 'السلة', 'cartEmpty' => 'سلتك فارغة', 'continueShopping' => 'متابعة التسوّق', 'remove' => 'حذف', 'subtotal' => 'المجموع الفرعي', 'toCheckout' => 'إتمام الطلب',
         'checkoutTitle' => 'إتمام الطلب', 's1' => 'بياناتك', 's2' => 'التوصيل', 's3' => 'بيانات المستلم', 's3card' => 'كرت الهدية', 's4' => 'الدفع',
         'fName' => 'الاسم الكامل', 'fPhone' => 'رقم الهاتف', 'fArea' => 'المنطقة', 'fAddress' => 'العنوان بالتفصيل (المنطقة، الشارع، رقم المنزل)',
-        'delivery' => 'توصيل للعنوان', 'pickup' => 'استلام من المحل', 'pickupAddr' => 'الاستلام من المحل',
+        'delivery' => 'توصيل للعنوان', 'pickup' => 'استلام من المحل', 'pickupAddr' => 'الاستلام من المحل', 'pickupBranch' => 'فرع الاستلام', 'pickupBranchChoose' => 'اختر فرع الاستلام',
         'fCard' => 'رسالة تُكتب على كرت الهدية (اختياري)', 'cardHint' => 'حتى 500 حرف',
         // المستلِمُ غيرُ المشتري — وأكثرُ الطلبات تُشترى لغيرِ مشتريها
         'forOther' => 'الطلب هدية لشخصٍ آخر', 'fRecipient' => 'اسم المستلِم', 'fRecipientPhone' => 'هاتف المستلِم',
@@ -77,19 +77,70 @@ final class RibbonTexts
         // ميزةُ الإهداء — انظر `GiftOrders`
         'giftOrder' => 'هذا الطلب هدية', 'occasionOptional' => 'المناسبة — اختياري', 'enterOccasion' => 'اكتب المناسبة',
         'hideSender' => 'لا تذكر اسمي للمستلم',
+        /*
+         * ورسالةُ بطاقةٍ تبدو حاملةً اسمَ من اختار الإخفاء — يُسأل ولا تُعدَّل
+         * الرسالة (`CardIdentity`). وملفُّ الكرت لا يُقرأ: تذكيرٌ عامّ وحده.
+         */
+        'cardIdentityTitle' => 'تنبيه: رسالة البطاقة قد تحتوي على اسمك أو رقمك، مع أنك اخترت إخفاء اسم المرسل.',
+        'cardIdentityBody' => 'المستلم سيقرأ رسالة البطاقة كما كتبتها.',
+        'cardIdentityAsk' => 'هل تريد تعديل الرسالة أم إرسالها كما هي؟',
+        'cardIdentityEdit' => 'تعديل الرسالة', 'cardIdentitySend' => 'إرسال الرسالة كما هي', 'cardIdentitySave' => 'حفظ الرسالة',
+        'cardFilePrivacy' => 'تذكير: اخترت إخفاء اسمك عن المستلم. تأكّد أن ملف البطاقة لا يحمل اسمك أو رقمك — سيصل الملف إلى المستلم كما رفعته.',
         // وعنوانُ المستلِم يُكتب في «التوصيل» — سطرٌ يقوله لمن فتح الهديّة
         'giftAddressHint' => 'اكتب عنوان المستلم في قسم التوصيل أعلاه.',
         // زرُّ واتساب العائم — انظر `storefront.ribbon_floating_whatsapp_businesses`
-        'waFloat' => 'تواصل معنا عبر واتساب', 'waFloatText' => 'السلام عليكم، أحتاج مساعدة بخصوص طلبي من متجر RIBBON.',
+        'waFloat' => 'تواصل معنا عبر واتساب', 'waFloatText' => 'السلام عليكم، أحتاج مساعدة بخصوص طلبي من متجر :store.',
+        // ورسالتُه بحسب الصفحة — `:store` اسمُ المتجر و`:name` اسمُ ما يقف عليه الزائر (`StoreWhatsapp`)
+        'waAskHome' => 'السلام عليكم، لديّ استفسار عن متجر :store.',
+        'waAskShop' => 'السلام عليكم، أتصفّح منتجات متجر :store وأحتاج مساعدة.',
+        'waAskCategory' => 'السلام عليكم، أريد الاستفسار عن قسم :name.',
+        'waAskCollection' => 'السلام عليكم، أريد الاستفسار عن مجموعة :name.',
+        'waAskProduct' => 'السلام عليكم، أريد الاستفسار عن المنتج: :name',
+        'waAskSearch' => 'السلام عليكم، بحثت عن «:name» وأريد المساعدة.',
+        'waAskCart' => 'السلام عليكم، أحتاج مساعدة بخصوص سلّتي في متجر :store.',
+        'waAskPage' => 'السلام عليكم، أريد الاستفسار عن صفحة «:name».',
+        'waAskCard' => 'استفسر عبر واتساب',
         // ملاحظةُ المنتج وملاحظاتُ الطلب — العنوانُ بلغة الموقع والنصُّ بالإنجليزيّة (`OrderExtras`)
         'productNote' => 'ملاحظة المنتج (اختياري)', 'productNotePh' => 'اكتب ملاحظتك بالإنجليزية — مثال: No plastic wrapping',
         'cartProductNote' => 'ملاحظة المنتج:',
         'orderNotes' => 'ملاحظات الطلب (اختياري)', 'orderNotesPh' => 'اكتب ملاحظتك بالإنجليزية — مثال: Please call before delivery',
         'noteEnglishOnly' => 'يرجى كتابة الملاحظة باللغة الإنجليزية فقط.', 'noteTooLong' => 'الملاحظة أطول من :max حرفًا.',
+        /*
+         * وكمّيّةُ كلّ إضافةٍ في «أضف مع طلبك» — عدّادُها ومجموعُها، وحدّا السلّة
+         * (`WebCheckout::MAX_QTY` و`MAX_LINES`) حين تُردّ إضافةٌ كلُّها.
+         */
+        'upInc' => 'زيادة كمية :name', 'upDec' => 'إنقاص كمية :name', 'upQty' => 'كمية :name',
+        'upTotal' => 'المجموع مع الإضافات', 'cartLimitQty' => 'أقصى كمية للصنف الواحد في السلة :max — قلّل الكمية ثم أعد الإضافة.',
+        'cartLimitLines' => 'السلة لا تتّسع لأكثر من :max صنفًا مختلفًا — أتمّ طلبك أو احذف صنفًا ثم أعد الإضافة.',
+        /*
+         * وإضافاتُ الصنف نفسِه — «إضافات اختيارية» تحت المنتج (`Addon::sellsOnline`)،
+         * غيرُ «أضف مع طلبك» التي تقترح أصنافًا مستقلّة. وكمّيّتُها للبند كلِّه
+         * لا لكلّ قطعة (`SaleLines::addonConsumption`) — فيُقال ذلك تحت عنوانها.
+         */
+        'addonsTitle' => 'إضافات اختيارية', 'addonsHint' => 'تُضاف مرّةً واحدة على هذا البند، أيًّا كانت كمّيّته.',
+        'addonSoldOut' => 'نفدت', 'lineTotal' => 'إجمالي البند', 'cartAddons' => 'الإضافات:',
+        // رفُّ مجموعةٍ لا صنفَ معروضًا فيه — انظر `StoreCollections`
+        'noInCollection' => 'لا توجد منتجات في هذه المجموعة بعد.',
+        // وشريطُ المجموعات المصوّر — اسمُه للقارئ الصوتيّ (`StoreVisualBar`)
+        'visualBar' => 'مجموعات المتجر',
+        'pageHidden' => 'هذه الصفحة مخفيّة — لا يراها زبائنك حتى تُظهرها وتنشر.',
+        'collectionHidden' => 'هذه المجموعة مخفيّة — لا يراها زبائنك حتى تُظهرها وتنشر.',
+        // التسعيرةُ في الطريق — الزرُّ مقفلٌ حتّى تعود (`RBQuote`)
+        'quoting' => 'يُحدَّث الإجمالي…',
+        /*
+         * والشروطُ والأحكام قبل التأكيد — نصُّها يكتبه صاحبُ المتجر، وهذا ما
+         * حولها وحدَه (`StoreTerms`). وخانةُ الموافقة بهذا اللفظ حرفًا.
+         */
+        'termsTitle' => 'الشروط والأحكام', 'termsAgree' => 'قرأت الشروط والأحكام وأوافق عليها.',
+        'termsMore' => 'عرض الشروط كاملة', 'termsLess' => 'طيّ الشروط',
+        'termsNeeded' => 'يجب الموافقة على الشروط والأحكام قبل إتمام الطلب.',
+        // وأيّامُ التسليم وفتراتُه من جدول المتجر (`DeliverySchedule`)
+        'pickDay' => 'اختر اليوم', 'pickSlot' => 'اختر الفترة', 'when' => 'الموعد',
+        'noDays' => 'لا مواعيد متاحة الآن لهذه الطريقة — تواصل معنا.',
     ];
 
     private const EN = [
-        'search' => 'Search', 'langBtn' => 'عربي', 'cart' => 'Cart',
+        'search' => 'Search', 'langBtn' => 'عربي', 'cart' => 'Cart', 'portal' => 'Customer portal',
         'heroKicker' => 'RIBBON LOUNGE', 'heroTitle' => 'Flower bouquets, delivered', 'heroSub' => 'Pick a bouquet, choose a size and delivery time, and order on a single page.',
         'shopNow' => 'Shop now', 'explore' => 'Explore collections',
         'payingTitle' => 'Confirming your payment', 'payingWait' => 'Your payment has left the bank and we are waiting for confirmation. Do not pay again — your receipt will appear here shortly.', 'payingPaid' => 'Your payment arrived, and we are preparing your receipt.', 'payingNote' => 'If this takes more than a minute, contact us with the time of payment.',
@@ -100,11 +151,11 @@ final class RibbonTexts
         'productReviews' => 'Product reviews', 'reviewsCount' => 'Reviews: :n', 'ratingOutOf' => 'Rated :avg out of 5',
         'verifiedPurchase' => 'Verified purchase', 'storeReply' => 'Store reply', 'starsLabel' => ':n stars',
         'shopTitle' => 'All products', 'shopSub' => 'Pick a bouquet, choose a size and delivery time, and order on a single page.', 'all' => 'All', 'noProducts' => 'No products here yet.', 'noMatch' => 'No products match your search.', 'noInCategory' => 'No products in this category.',
-        'back' => '← Back to products', 'size' => 'Size', 'add' => 'Add to cart', 'added' => 'Added ✓', 'soldOut' => 'Sold out', 'from' => 'from',
+        'back' => '← Back to products', 'size' => 'Size', 'add' => 'Add to cart', 'added' => 'Added ✓', 'soldOut' => 'Sold out', 'soldOutTag' => 'Sold out', 'notOrderable' => 'Not available to order right now', 'removeSoldOut' => 'Remove sold-out items from your cart', 'from' => 'from',
         'cartTitle' => 'Your cart', 'cartEmpty' => 'Your cart is empty', 'continueShopping' => 'Continue shopping', 'remove' => 'Remove', 'subtotal' => 'Subtotal', 'toCheckout' => 'Checkout',
         'checkoutTitle' => 'Checkout', 's1' => 'Your details', 's2' => 'Delivery', 's3' => 'Recipient details', 's3card' => 'Gift card', 's4' => 'Payment',
         'fName' => 'Full name', 'fPhone' => 'Phone number', 'fArea' => 'Area', 'fAddress' => 'Full address (area, street, house no.)',
-        'delivery' => 'Deliver to address', 'pickup' => 'Pick up in store', 'pickupAddr' => 'Pick up in store',
+        'delivery' => 'Deliver to address', 'pickup' => 'Pick up in store', 'pickupAddr' => 'Pick up in store', 'pickupBranch' => 'Pickup branch', 'pickupBranchChoose' => 'Choose a pickup branch',
         'fCard' => 'Message for the gift card (optional)', 'cardHint' => 'Up to 500 characters',
         'forOther' => 'This order is a gift for someone else', 'fRecipient' => 'Recipient name', 'fRecipientPhone' => 'Recipient phone',
         'addCard' => 'Add a gift card', 'cardAlign' => 'Text alignment', 'alignRight' => 'Right', 'alignCenter' => 'Center', 'alignLeft' => 'Left',
@@ -135,18 +186,65 @@ final class RibbonTexts
         'cartCardMessage' => 'Card message:',
         'giftOrder' => 'This order is a gift', 'occasionOptional' => 'Occasion — optional', 'enterOccasion' => 'Enter the occasion',
         'hideSender' => 'Do not reveal my name to the recipient',
+        'cardIdentityTitle' => 'Heads up: your card message may include your name or phone number, even though you chose to hide your name from the recipient.',
+        'cardIdentityBody' => 'The recipient will read the card message exactly as you wrote it.',
+        'cardIdentityAsk' => 'Would you like to edit the message or send it as it is?',
+        'cardIdentityEdit' => 'Edit the message', 'cardIdentitySend' => 'Send the message as it is', 'cardIdentitySave' => 'Save the message',
+        'cardFilePrivacy' => "Reminder: you chose to hide your name from the recipient. Make sure the card file doesn't show your name or number — it will reach the recipient exactly as you uploaded it.",
         'giftAddressHint' => "Enter the recipient's address in the Delivery section above.",
-        'waFloat' => 'Chat with us on WhatsApp', 'waFloatText' => 'Hello, I need help with my order from RIBBON.',
+        'waFloat' => 'Chat with us on WhatsApp', 'waFloatText' => 'Hello, I need help with my order from :store.',
+        'waAskHome' => 'Hello, I have a question about :store.',
+        'waAskShop' => "Hello, I'm browsing :store's products and need some help.",
+        'waAskCategory' => "Hello, I'd like to ask about the :name section.",
+        'waAskCollection' => "Hello, I'd like to ask about the :name collection.",
+        'waAskProduct' => "Hello, I'd like to ask about this product: :name",
+        'waAskSearch' => 'Hello, I searched for “:name” and would like some help.',
+        'waAskCart' => 'Hello, I need help with my cart at :store.',
+        'waAskPage' => "Hello, I'd like to ask about the “:name” page.",
+        'waAskCard' => 'Ask on WhatsApp',
         'productNote' => 'Product note (optional)', 'productNotePh' => 'Write your note in English — e.g. No plastic wrapping',
         'cartProductNote' => 'Product note:',
         'orderNotes' => 'Order notes (optional)', 'orderNotesPh' => 'Write your note in English — e.g. Please call before delivery',
         'noteEnglishOnly' => 'Please enter your note in English only.', 'noteTooLong' => 'The note is longer than :max characters.',
+        'upInc' => 'Increase quantity of :name', 'upDec' => 'Decrease quantity of :name', 'upQty' => 'Quantity of :name',
+        'upTotal' => 'Total with add-ons', 'cartLimitQty' => 'The most you can order of one item is :max — lower the quantity and add again.',
+        'cartLimitLines' => 'Your cart can hold up to :max different items — check out or remove an item, then add again.',
+        'addonsTitle' => 'Optional add-ons', 'addonsHint' => 'Added once to this item, whatever its quantity.',
+        'addonSoldOut' => 'Sold out', 'lineTotal' => 'Item total', 'cartAddons' => 'Add-ons:',
+        'noInCollection' => 'No products in this collection yet.',
+        'visualBar' => 'Shop collections',
+        'pageHidden' => 'This page is hidden — your customers will not see it until you show it and publish.',
+        'collectionHidden' => 'This collection is hidden — your customers will not see it until you show it and publish.',
+        'quoting' => 'Updating the total…',
+        'termsTitle' => 'Terms & Conditions', 'termsAgree' => 'I have read and agree to the Terms & Conditions.',
+        'termsMore' => 'Show the full terms', 'termsLess' => 'Collapse the terms',
+        'termsNeeded' => 'You must agree to the Terms & Conditions before placing your order.',
+        'pickDay' => 'Choose a day', 'pickSlot' => 'Choose a time', 'when' => 'When',
+        'noDays' => 'No times are available right now for this option — contact us.',
     ];
 
     /** @return array<string, string> */
     public static function for(string $lang): array
     {
         return $lang === 'en' ? self::EN : self::AR;
+    }
+
+    /**
+     * ما يُقال حين تُردّ إضافةٌ إلى السلّة كلُّها — بحدَّي الخادم نفسَيهما.
+     *
+     * والحدّان يُكتبان هنا من `WebCheckout` لا رقمًا في النصّ: رقمٌ يُبدَّل
+     * هناك ويبقى هنا يقول للزبون حدًّا لا يُطبَّق.
+     *
+     * @return array{qty: string, lines: string}
+     */
+    public static function limitSays(string $lang): array
+    {
+        $t = self::for($lang);
+
+        return [
+            'qty' => strtr($t['cartLimitQty'], [':max' => (string) WebCheckout::MAX_QTY]),
+            'lines' => strtr($t['cartLimitLines'], [':max' => (string) WebCheckout::MAX_LINES]),
+        ];
     }
 
     /**

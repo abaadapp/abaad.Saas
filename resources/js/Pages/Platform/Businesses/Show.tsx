@@ -13,10 +13,13 @@ import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { Input } from '@/Components/ui/input';
+import Field, { Select } from '@/Components/Field';
 import AccountCard from './partials/AccountCard';
+import { BusinessDocuments, type BusinessDocumentsData } from './partials/BusinessDocuments';
 import WhatsAppCard, { type BusinessWhatsApp } from './partials/WhatsAppCard';
 import RecoveryCard, { type BusinessRecovery } from './partials/RecoveryCard';
 import GoogleCard, { type BusinessGoogle } from './partials/GoogleCard';
+import AddonsPanel, { type BusinessAddons } from './partials/AddonsPanel';
 import {
     Table,
     TableBody,
@@ -56,7 +59,25 @@ interface Subscription {
     end: string;
     amount: number;
     payment: string;
+    status: string;
 }
+
+/** تجديدُ المتجر كما تقرؤه لوحةُ المنصّة — `PageController::businessesShow` */
+export interface Renewal {
+    monthly: number;
+    semiannual: number;
+    yearly: number;
+    endsAt: string | null;
+    status: string;
+    /** فاتورةُ التجديد التي تنتظر سدادها — والاشتراكُ كما هو حتى تُسدَّد */
+    pending: { invoice_id: number; number: string | null; cycle: string | null; amount: number; issued: string | null; upgrade_to?: string | null } | null;
+    /** باقاتٌ يُرقّى إليها في الحساب نفسِه — بسعرها في سياسته، وتسري بسداد فاتورتها */
+    upgrades?: { id: number; name: string; prices: { monthly: number; semiannual: number; yearly: number } | null }[];
+    unpaid: { id: number; number: string; amount: number; date: string | null; kind: string }[];
+}
+
+/** اسمُ الدورة كما يقرؤه مديرُ المنصّة */
+const CYCLE_LABEL: Record<string, string> = { monthly: 'شهر', semiannual: 'ستّة أشهر', yearly: 'سنة' };
 
 interface BranchRow {
     id: number;
@@ -88,7 +109,7 @@ interface Props {
     business: Business;
     subscription: Subscription | null;
     usage: UsageRow[];
-    renewal: { monthly: number; yearly: number; endsAt: string | null };
+    renewal: Renewal;
     stats: Stat[];
     overview: { sales: string; orders: number; average: string };
     branches: BranchRow[];
@@ -102,17 +123,39 @@ interface Props {
     purge: boolean;
     /** حالُ آخرِ محاولةِ حذفٍ نهائيّ لهذه الشركة — أو `null` إن لم تكن */
     purgeRun: PurgeRunState | null;
+    /** مستنداتُ الشركة من قسم المستندات — آخرُ خمسين، والعددُ كلُّه */
+    documents: BusinessDocumentsData;
+    /** سياسةُ التسعير وإضافاتُ الاشتراك — `Addons\AddonViews::forBusiness` */
+    addons: BusinessAddons;
 }
+
 
 const TABS = [
     { key: 'overview', label: 'نظرة عامة' },
     { key: 'branches', label: 'الفروع' },
     { key: 'orders', label: 'آخر الطلبات' },
+    { key: 'addons', label: 'الإضافات' },
 ];
 
 export default function BusinessShow() {
-    const { business, subscription, usage, renewal, stats, overview, branches, orders, currency, whatsapp, recovery, google, purge, purgeRun } =
-        usePage<PageProps<Props>>().props;
+    const {
+        business,
+        subscription,
+        usage,
+        renewal,
+        stats,
+        overview,
+        branches,
+        orders,
+        currency,
+        whatsapp,
+        recovery,
+        google,
+        purge,
+        purgeRun,
+        documents,
+        addons,
+    } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const [tab, setTab] = useState('overview');
     const facts = [
@@ -287,7 +330,8 @@ export default function BusinessShow() {
                     </dl>
                 </Card>
 
-                <Card className="p-5">
+                {/* ومرساتُه تفتحها صفحةُ القطاع («الاشتراك») */}
+                <Card className="scroll-mt-20 p-5" id="subscription">
                     <h3 className="mb-4 font-bold text-[#111]">{t('الاشتراك الحالي')}</h3>
                     {subscription ? (
                         <dl className="space-y-3 text-sm">
@@ -319,6 +363,20 @@ export default function BusinessShow() {
                                     <Badge status={subscription.payment} />
                                 </dd>
                             </div>
+                            <div className="flex justify-between gap-3">
+                                <dt className="text-[#6b7280]">{t('حالة الاشتراك')}</dt>
+                                <dd>
+                                    <Badge status={renewal.status} />
+                                </dd>
+                            </div>
+                            {renewal.pending && (
+                                <div className="flex justify-between gap-3">
+                                    <dt className="text-[#6b7280]">{t('التجديد')}</dt>
+                                    <dd>
+                                        <Badge status="بانتظار السداد" />
+                                    </dd>
+                                </div>
+                            )}
                         </dl>
                     ) : (
                         <p className="py-6 text-center text-sm text-[#9ca3af]">{t('لا يوجد اشتراك')}</p>
@@ -329,6 +387,8 @@ export default function BusinessShow() {
             <Card className="overflow-hidden">
                 {/* داخل بطاقة: الحشو يُبعد التبويبات عن حدّها */}
                 <Tabs tabs={TABS} current={tab} onChange={setTab} className="px-4" />
+
+                {tab === 'addons' && <AddonsPanel businessId={business.id} data={addons} currency={currency} />}
 
                 {tab === 'overview' && (
                     <div className="p-5">
@@ -394,42 +454,7 @@ export default function BusinessShow() {
                             })}
                         </div>
 
-                        {/* التجديد: دورةٌ كاملة وفاتورةٌ تُصدَر معها */}
-                        <div className="mt-6 flex flex-wrap items-center gap-3 rounded-[12px] bg-[#fafafa] p-4">
-                            <span className="text-sm text-[#4b4b4b]">
-                                {renewal.endsAt
-                                    ? `${t('ينتهي في')} ${renewal.endsAt}`
-                                    : t('لا تاريخ انتهاء محدَّد')}
-                            </span>
-                            <span className="flex-1" />
-                            {/*
-                                يُستأذن قبل الضغط: التجديد يُصدر فاتورةً ويُطيل
-                                الاشتراك دورةً كاملة، والضغطتان تُصدران فاتورتين
-                                ودورتين — لا سبيل إلى ردّهما إلا بحذف الاشتراك.
-                            */}
-                            {(
-                                [
-                                    ['monthly', 'جدّد شهرًا', renewal.monthly, 'شهرًا'],
-                                    ['yearly', 'جدّد سنة', renewal.yearly, 'سنة'],
-                                ] as const
-                            ).map(([cycle, label, price, span]) => (
-                                <Button
-                                    key={cycle}
-                                    variant={cycle === 'monthly' ? 'outline' : undefined}
-                                    onClick={() => {
-                                        if (
-                                            !confirm(
-                                                `${t('تجديد')} ${t(span)} ${t('بمبلغ')} ${money(price, currency)}${t('؟ تُصدَر فاتورة بهذا المبلغ ويُمدَّد الاشتراك.')}`,
-                                            )
-                                        )
-                                            return;
-                                        router.post(route('super-admin.businesses.renew', business.id), { cycle });
-                                    }}
-                                >
-                                    {t(label)} · {money(price, currency)}
-                                </Button>
-                            ))}
-                        </div>
+                        <RenewalPanel businessId={business.id} renewal={renewal} currency={currency} />
                     </div>
                 )}
 
@@ -501,13 +526,18 @@ export default function BusinessShow() {
                         </TableBody>
                     </Table>
                 )}
+
             </Card>
+
+            {/* مستنداتُ الشركة أسفلَ ملفّها — بلا تبويبٍ يُضغط، قبل منطقة الخطر وحدها */}
+            <BusinessDocuments documents={documents} />
 
             {purge && <DangerZone name={business.name} id={business.id} run={purgeRun} />}
 
         </PlatformLayout>
     );
 }
+
 
 /**
  * منطقةُ الخطر — الحذفُ النهائيّ وحدَه فيها.
@@ -681,3 +711,173 @@ export function DangerZone({ name, id, run }: { name: string; id: number; run: P
         </Card>
     );
 }
+
+/**
+ * التجديدُ في لوحة المنصّة: فاتورةٌ تُصدَر أوّلًا، والمدّةُ تبدأ يوم يُسجَّل سدادُها.
+ *
+ * ما دامت فاتورةُ تجديدٍ تنتظر تُطفأ أزرارُ الإصدار (تجديدٌ معلّقٌ واحد للمتجر —
+ * `Billing::renew`)، ويُقال أيُّ فاتورةٍ تنتظر وبكم. والخادمُ يرفض الثانيةَ على
+ * أيّ حال؛ إطفاءُ الزرّ راحةٌ لا حراسة.
+ */
+/**
+ * ترقيةُ المتجر في حسابه نفسِه — تجربةٌ إلى اشتراكٍ مدفوع، أو باقةٌ إلى أخرى.
+ *
+ * تصدر فاتورةُ الباقة الجديدة بسعرها في سياسة المتجر، ويبقى المتجرُ على باقته حتى
+ * يُسجَّل سدادُها؛ ثمّ ينتقل ببياناته كلّها، ودورتُه من يوم السداد (`Billing::upgrade`).
+ */
+export function UpgradeForm({ businessId, upgrades, disabled, currency }: { businessId: number; upgrades: NonNullable<Renewal['upgrades']>; disabled: boolean; currency: Currency }) {
+    const t = useTranslate();
+    const [planId, setPlanId] = useState('');
+    const [cycle, setCycle] = useState<'monthly' | 'semiannual' | 'yearly'>('monthly');
+    const [asking, setAsking] = useState(false);
+    const plan = upgrades.find((p) => String(p.id) === planId);
+    const price = plan?.prices ? plan.prices[cycle] : null;
+
+    return (
+        <div className="mt-3 rounded-[12px] border border-[var(--ui-border,#e8e8e8)] p-4" data-testid="upgrade-form">
+            <p className="text-[13px] font-bold text-[#111]">{t('ترقية الباقة في الحساب نفسه')}</p>
+            <p className="mt-0.5 text-[12px] text-[#6b7280]">{t('تصدر فاتورة الباقة الجديدة، ويبقى المتجر على باقته وبياناته حتى يُسجَّل سدادها.')}</p>
+            <div className="mt-3 flex flex-wrap items-end gap-3">
+                <Field label="الباقة الجديدة">
+                    <Select
+                        value={planId}
+                        placeholder="اختر"
+                        onChange={(e) => { setPlanId(e.target.value); setAsking(false); }}
+                        options={upgrades.map((p) => ({ value: String(p.id), label: p.name }))}
+                    />
+                </Field>
+                <Field label="المدة">
+                    <Select
+                        value={cycle}
+                        onChange={(e) => { setCycle(e.target.value as typeof cycle); setAsking(false); }}
+                        options={[
+                            { value: 'monthly', label: 'شهري' },
+                            { value: 'semiannual', label: 'نصف سنوي' },
+                            { value: 'yearly', label: 'سنوي' },
+                        ]}
+                    />
+                </Field>
+                {!asking ? (
+                    <Button variant="outline" disabled={disabled || !plan || price === null} onClick={() => setAsking(true)} data-testid="upgrade-ask">
+                        {t('إصدار فاتورة الترقية')}
+                    </Button>
+                ) : (
+                    <Button
+                        data-testid="upgrade-confirm"
+                        onClick={() => router.post(route('super-admin.businesses.upgrade', businessId), { plan_id: planId, cycle }, { preserveScroll: true, onFinish: () => setAsking(false) })}
+                    >
+                        {t('تأكيد — :p بمبلغ :a', { p: plan?.name ?? '', a: money(price ?? 0, currency) })}
+                    </Button>
+                )}
+            </div>
+            {plan && price === null && <p className="mt-2 text-[12px] text-[#b45309]">{t('سعر هذه الباقة في سياسة المتجر لم يُعتمد بعد.')}</p>}
+            {disabled && <p className="mt-2 text-[12px] text-[#6b7280]">{t('للمتجر فاتورة اشتراك بانتظار السداد — تُسدَّد أو تُلغى أوّلًا.')}</p>}
+        </div>
+    );
+}
+
+export function RenewalPanel({ businessId, renewal, currency }: { businessId: number; renewal: Renewal; currency: Currency }) {
+    const t = useTranslate();
+
+    return (
+        <>
+            {/* التجديد: فاتورةٌ تُصدَر أوّلًا، والمدّةُ تبدأ يوم يُسجَّل سدادُها */}
+            <div className="mt-6 flex flex-wrap items-center gap-3 rounded-[12px] bg-[#fafafa] p-4">
+                <span className="text-sm text-[#4b4b4b]">
+                    {renewal.endsAt
+                        ? `${t('ينتهي في')} ${renewal.endsAt}`
+                        : t('لا تاريخ انتهاء محدَّد')}
+                </span>
+                <span className="flex-1" />
+                {/*
+                    يُستأذن قبل الضغط: الضغطةُ تُصدر فاتورة. ولا يُمدَّد
+                    شيءٌ قبل سدادها، وتجديدٌ معلّقٌ واحد للمتجر — فالأزرارُ
+                    تُطفأ ما دامت فاتورةٌ تنتظر.
+                */}
+                {(
+                    [
+                        ['monthly', 'جدّد شهرًا', renewal.monthly],
+                        ['semiannual', 'جدّد ستّة أشهر', renewal.semiannual],
+                        ['yearly', 'جدّد سنة', renewal.yearly],
+                    ] as const
+                ).map(([cycle, label, price]) => (
+                    <Button
+                        key={cycle}
+                        variant={cycle === 'yearly' ? undefined : 'outline'}
+                        disabled={renewal.pending !== null}
+                        onClick={() => {
+                            if (
+                                !confirm(
+                                    `${t('تصدر فاتورة تجديد')} ${t(CYCLE_LABEL[cycle])} ${t('بمبلغ')} ${money(price, currency)}. ${t('لن يتم تمديد الاشتراك إلا بعد تسجيل السداد.')}`,
+                                )
+                            )
+                                return;
+                            router.post(route('super-admin.businesses.renew', businessId), { cycle });
+                        }}
+                    >
+                        {t(label)} · {money(price, currency)}
+                    </Button>
+                ))}
+            </div>
+
+            {(renewal.upgrades?.length ?? 0) > 0 && (
+                <UpgradeForm businessId={businessId} upgrades={renewal.upgrades ?? []} disabled={renewal.pending !== null} currency={currency} />
+            )}
+
+            {renewal.pending && (
+                <div className="mt-3 flex flex-wrap items-center gap-3 rounded-[12px] border border-[#fde68a] bg-[#fffbeb] p-4 text-sm text-[#92400e]">
+                    <Badge status="بانتظار السداد" />
+                    <span>
+                        {renewal.pending.upgrade_to ? t('ترقية إلى «:p»', { p: renewal.pending.upgrade_to }) : t('تجديد')}{' '}
+                        {t(CYCLE_LABEL[renewal.pending.cycle ?? 'monthly'] ?? 'شهر')} ·{' '}
+                        <span className="font-mono">{renewal.pending.number}</span> ·{' '}
+                        {money(renewal.pending.amount, currency)}
+                    </span>
+                    <span className="flex-1" />
+                    <span>{t('لن يتم تمديد الاشتراك إلا بعد تسجيل السداد.')}</span>
+                </div>
+            )}
+
+            {renewal.unpaid.length > 0 && (
+                <div className="mt-3 rounded-[12px] bg-[#fafafa] p-4">
+                    <h4 className="mb-2 text-sm font-semibold text-[#111]">{t('الفواتير غير المدفوعة')}</h4>
+                    <ul className="space-y-2 text-sm">
+                        {renewal.unpaid.map((i) => (
+                            <li key={i.id} className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-[#111]">{i.number}</span>
+                                <span dir="ltr" className="text-[#6b7280]">
+                                    {i.date}
+                                </span>
+                                <span className="font-medium tabular-nums">{money(i.amount, currency)}</span>
+                                <span className="flex-1" />
+                                <Button
+                                    size="sm"
+                                    onClick={() => {
+                                        if (!confirm(`${t('تسجيل سداد')} ${i.number}${t('؟')}`)) return;
+                                        router.post(route('super-admin.invoices.pay', i.id));
+                                    }}
+                                >
+                                    {t('تسجيل السداد')}
+                                </Button>
+                                {renewal.pending?.invoice_id === i.id && (
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        onClick={() => {
+                                            if (!confirm(`${t('إلغاء فاتورة التجديد')} ${i.number}${t('؟')}`)) return;
+                                            router.post(route('super-admin.invoices.cancel', i.id));
+                                        }}
+                                    >
+                                        {t('إلغاء الفاتورة')}
+                                    </Button>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
+        </>
+    );
+}
+
+export { BusinessDocuments };

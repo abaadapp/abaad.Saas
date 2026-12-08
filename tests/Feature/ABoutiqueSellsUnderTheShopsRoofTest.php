@@ -562,7 +562,8 @@ class ABoutiqueSellsUnderTheShopsRoofTest extends TestCase
         $this->shop->update(['boutiques_enabled' => false]);
 
         $this->actingAs($this->owner)->get(route('admin.products.index'))
-            ->assertInertia(fn (Assert $page) => $page->where('context.hosted', ['boutiques']));
+            // تبويبُ البوتيك وحده سؤالُ هذا الاختبار — وصندوقُ واتساب يُستضاف بجواره لمن في باقته
+            ->assertInertia(fn (Assert $page) => $page->where('context.hosted', fn ($hosted) => $hosted->contains('boutiques')));
     }
 
     /** ومحلٌّ فُتح له البابُ ولم يُدخل بوتيكَه الأوّل بعدُ يرى الشاشة — وإلّا لم يُدخله أبدًا */
@@ -582,7 +583,7 @@ class ABoutiqueSellsUnderTheShopsRoofTest extends TestCase
         $this->shop->update(['boutiques_enabled' => false]);
 
         $this->actingAs($this->owner)->get(route('admin.products.index'))
-            ->assertInertia(fn (Assert $page) => $page->where('context.hosted', []));
+            ->assertInertia(fn (Assert $page) => $page->where('context.hosted', fn ($hosted) => ! $hosted->contains('boutiques')));
     }
 
     /** والنسبةُ لا تتجاوز المئة — وإلّا صار الصافي دَينًا على البوتيك */
@@ -595,7 +596,13 @@ class ABoutiqueSellsUnderTheShopsRoofTest extends TestCase
         $this->assertSame(1, Boutique::count());
     }
 
-    /** وبوتيكٌ عليه تسويةٌ لم تُسدَّد لا يُحذف — ولا تُمحى أصنافُه بحذفه */
+    /**
+     * وبوتيكٌ له ورقةُ تسوية لا يُحذف — لا قبل سدادها ولا بعده؛ وبوتيكٌ بلا سجلٍّ يُحذف
+     * بعد فكّ أصنافه، وتبقى أصنافُه على الرفّ للمحلّ.
+     *
+     * كان يُحذف متى سُدّدت ورقتُه، فيمحو المفتاحُ (`cascadeOnDelete`) أوراقَه ويبقى المصروفُ
+     * بلا ورقة. انظر `ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest` و`BoutiqueHistory`.
+     */
     public function test_deleting_leaves_the_goods_on_the_shelf(): void
     {
         $this->sellAtTill($this->theirs, 1);
@@ -607,12 +614,27 @@ class ABoutiqueSellsUnderTheShopsRoofTest extends TestCase
 
         Expense::query()->update(['status' => Expense::PAID]);
 
+        // ولا بعد سدادها: الورقةُ سجلٌّ لا يُمحى، والصنفُ باقٍ لبوتيكه
         $this->actingAs($this->owner)->delete(route('admin.boutiques.destroy', $this->boutique->id))
-            ->assertSessionHasNoErrors();
+            ->assertSessionHasErrors('boutique');
+        $this->assertSame($this->boutique->id, $this->theirs->fresh()->boutique_id);
+        $this->assertSame(1, BoutiqueSettlement::where('boutique_id', $this->boutique->id)->count());
 
-        $this->assertNull($this->theirs->fresh()->boutique_id, 'الصنفُ صار للمحلّ');
-        $this->assertNotNull($this->theirs->fresh(), 'مُحي صنفٌ على الرفّ');
-        // والبيعةُ تحمل اسمَه لقطةً فلا تفقد معناها
+        // وبوتيكٌ لم يبع شيئًا وأصنافُه مربوطةٌ به: الربطُ سجلٌّ تجاريّ يمنع الحذف حتى يُفكّ —
+        // فيبقى الصنفُ على الرفّ للمحلّ، ثمّ يُحذف البوتيكُ الذي لا شيءَ له
+        $empty = Boutique::create(['business_id' => $this->shop->id, 'name' => 'بوتيك بلا بيع', 'commission_rate' => 10, 'active' => true]);
+        $goods = $this->product('عطر لم يُبع', 30, cost: 10, boutique: $empty->id);
+        $this->actingAs($this->owner)->delete(route('admin.boutiques.destroy', $empty->id))
+            ->assertSessionHasErrors('boutique');
+        $this->actingAs($this->owner)->post(route('admin.boutiques.attach', $empty->id), ['product_ids' => [$goods->id], 'detach' => true])
+            ->assertSessionHasNoErrors();
+        $this->actingAs($this->owner)->delete(route('admin.boutiques.destroy', $empty->id))
+            ->assertSessionHasNoErrors();
+        $this->assertNull(Boutique::find($empty->id));
+
+        $this->assertNull($goods->fresh()->boutique_id, 'الصنفُ صار للمحلّ');
+        $this->assertNotNull($goods->fresh(), 'مُحي صنفٌ على الرفّ');
+        // والبيعةُ تحمل اسمَ بوتيكها لقطةً فلا تفقد معناها
         $this->assertSame('بوتيك لمى', OrderItem::whereNotNull('boutique_name')->value('boutique_name'));
     }
 

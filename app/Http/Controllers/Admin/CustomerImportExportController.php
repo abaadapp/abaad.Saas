@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use App\Support\ImportSession;
 use App\Support\Pdf;
 use App\Support\Sheet;
+use App\Support\TenantExportGuard;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
@@ -22,7 +23,7 @@ class CustomerImportExportController extends Controller
     private const SESSION_KEY = 'customer_import';
     private const ALLOWED_EXT = ['csv', 'xls', 'xlsx', 'xlsm'];
 
-    private function bid(): int { return auth()->user()->business_id ?? Demo::bid(); }
+    private function bid(): int { return TenantExportGuard::businessId(); }
 
     /** أعمدة الملف بترتيب النشاط (تُستخدم للتصدير والنموذج) */
     private function columns(): array
@@ -302,6 +303,17 @@ class CustomerImportExportController extends Controller
                     $status = 'invalid';
                     $note = __('تاريخ ميلاد لا يُفهم — اكتبه «12/03» أو «12/03/1990» — يُتجاهل');
                 }
+            }
+
+            /*
+             * ورقمُ العميل الجديد يُسأل كما يُسأل في كلّ باب (`CustomerPhone`).
+             *
+             * والصفُّ الذي يحدّث عميلًا قائمًا لا يُسأل: طابقه برقمه، فرقمُه
+             * هو المحفوظ — ورقمٌ قديمٌ لم يتغيّر لا يمنع تحديثَ بقيّة بياناته.
+             */
+            if ($status === 'new' && $phone !== '' && ($why = \App\Support\CustomerPhone::refusal($phone)) !== null) {
+                $status = 'invalid';
+                $note = $why.' '.__('— يُتجاهل');
             }
 
             if ($np !== '') {

@@ -40,7 +40,7 @@ class TenantTables
         // أصولٌ لا أبَ لها
         'accounts', 'branches', 'users', 'categories', 'currencies', 'suppliers',
         'expense_types', 'job_titles', 'coupons', 'settings',
-        'import_batches', 'point_transactions', 'activity_logs', 'branch_stocks',
+        'import_batches', 'activity_logs', 'branch_stocks',
         'whatsapp_connections', 'whatsapp_template_mappings', 'whatsapp_usage_periods',
 
         // ما يتفرّع عنها
@@ -86,16 +86,38 @@ class TenantTables
          * وتوزيعُ المصروف على الفروع بعد مصروفه: كلُّ صفٍّ يشير إليه. ومن
          * استعاد نسختَه بلاه يجد إيجارَه الموزَّع «للنشاط كلِّه» من جديد.
          */
-        'expense_branch_allocations',
+        'expense_branch_allocations', 'expense_prepaid_releases',
         /*
          * وتسوياتُ البوتيكات بعد المصروفات: كلُّ تسويةٍ تشير إلى مصروفها،
          * وهو المستحقُّ الذي يُسدَّد به ما للبوتيك.
          */
         'boutique_settlements',
         'fixed_assets', 'inventory_movements', 'stock_adjustments', 'stock_transfers',
+        // وطلباتُ التزويد قبل سنداتها، والسنداتُ قبل أسطرها — مفتاحُ كلٍّ يشير إلى ما قبله
+        'branch_supply_requests', 'branch_supply_request_lines',
+        'branch_transfers', 'branch_transfer_lines', 'branch_operation_events',
         'purchase_orders', 'purchase_order_items', 'supplier_invoices',
         'goods_receipt_notes', 'goods_receipt_note_items',
+        /*
+         * ونسخُ شروط المتجر قبل الطلبات: الطلبُ يشير إلى النسخة التي وافق
+         * عليها زبونُه (`orders.terms_version_id`). وتُنسخ وتُستعاد كاملةً — هي
+         * إثباتُ ما وافق عليه كلُّ زبون، ولا تُكتب من جديد. انظر `Store\StoreTerms`.
+         */
+        'store_terms_versions',
+        // ونسخُ الصفحات القانونيّة — لا يشير إليها شيء، وتُستعاد كاملةً كنسخ الشروط
+        'store_legal_versions',
         'orders', 'order_items', 'order_item_addons', 'order_item_components', 'order_edits',
+        // ‏وسجلُّ ما أُزيل من البيعة بعد أثر تصحيحه — يشير إلى طلبه، وروابطُه إليه (`OrderLineRemovals`)
+        'order_line_removals', 'order_line_removal_links',
+        'boutique_component_dues',
+        'boutique_credit_offsets',
+        // ومرتجعُ ما بعد الورقة بعد الطلبات والأوراق: يشير إليهما — واستردادُه بعده
+        'boutique_returns', 'boutique_return_recoveries',
+        // والسعرُ المتّفق عليه مع البوتيك — بند اتّفاقه (`BoutiquePolicy`)
+        'boutique_price_agreements',
+        'boutique_price_agreement_endings',
+        // تصنيفُ البوتيك المحاسبيّ — سجلٌّ لا يُعدَّل يشير إلى بوتيكه
+        'boutique_classifications',
         /*
          * ونيّاتُ الدفع بعد الطلبات: كلُّ نيّةٍ نجحت تشير إلى طلبها.
          *
@@ -132,17 +154,48 @@ class TenantTables
          */
         'customer_invoice_attachments',
         'customer_payments', 'customer_payment_allocations',
+        /*
+         * وسجلُّ تصحيحات الفاتورة قبل الإشعارين: كلاهما يشير إلى الفاتورة
+         * وإلى التصحيح الذي أصدره (`revision_id`) — والسجلُّ لا يشير إليهما.
+         */
+        'customer_invoice_revisions',
         'customer_credit_notes',
+        // وتسميةُ طلب الإشعار بعده وبعد الطلبات والفواتير التي تشير إليها (`CreditNoteOrders`)
+        'customer_credit_note_orders',
+        // وما للبوتيكات في بنودها وما رُدّ منه بعد الإشعارات: يشيران إلى الفاتورة وبندها وإشعارها
+        'boutique_invoice_lines', 'boutique_invoice_returns',
+        // وقطعُ البوتيك المنفردة التي رُدّت بإشعارٍ قبل ورقتها: تشير إلى البند والإشعار والورقة التي خصمتها
+        'boutique_return_nettings',
+        // وحالُ قطعة البوتيك المنفردة التي أُلغي طلبُها بعد خروجها ولم تحملها ورقة — كمّيّةٌ بلا مال، تشير إلى طلبها وبندها
+        'boutique_piece_checks',
+        // وما عُلّق سدادُه من أوراقها: يشير إلى بندها
+        'boutique_sheet_holds',
+        // وما سُدّد منها بعد قراءة المعلَّق: يشير إلى ورقته ومصروفها
+        'boutique_sheet_payments',
+        'customer_debit_notes',
+        // وطلباتُ التصحيح الماليّ بعد الفواتير وتصحيحاتها التي تشير إليها (`FinancialCorrections`)
+        'financial_corrections',
+        /*
+         * وحركاتُ النقاط بعد التحصيلات: نقاطُ سداد الفاتورة برابطٍ تشير إلى
+         * فاتورتها وتحصيلها (`InvoiceLoyalty`).
+         */
+        'point_transactions',
         /*
          * وروابطُ الدفع بعد التحصيلات: الرابطُ المدفوع يشير إلى تحصيله
          * وفاتورته. وتسوياتُ Paymob بعد القيود والحسابات البنكيّة التي
-         * تشير إليها.
+         * تشير إليها، وسطورُها بعدها وبعد نوايا الدفع والروابط التي تسمّيها.
          */
-        'customer_payment_links', 'paymob_settlements',
+        'customer_payment_links', 'paymob_settlements', 'paymob_settlement_items',
+        /*
+         * وتجهيزُ فاتورة العميل بعد فاتورته وتحصيلها: يشير إلى الفاتورة وإلى
+         * الدفعة التي أظهرته وإلى فرعه. عملٌ لا مال — ويُستعاد كما كُتب.
+         */
+        'customer_invoice_preparations',
         'delivery_notes', 'delivery_note_items',
         'reviews',
         'shifts', 'shift_movements',
-        'payroll_runs', 'payroll_lines',
+        'payroll_runs', 'payroll_lines', 'employee_advances', 'payroll_deductions', 'payroll_payments',
+        'social_protection_rates', 'eosb_settlements',
 
         /*
          * والموقعُ آخرًا: بينه وبين نسخِه حلقةٌ مفتاحيّة.
@@ -171,6 +224,30 @@ class TenantTables
          * إشعاراتٌ مكرّرةٌ كأنّها جديدة.
          */
         'whatsapp_inbound_messages',
+        /*
+         * وصندوقُ المحادثات — ما كتبه زبائنُ المتجر إليه وما ردّ به موظّفوه.
+         *
+         * يُنسخ ويُستعاد مع المتجر: هو محادثاتُه هو، ومن استعاد نسختَه بلا
+         * خيوطها يفقد ما وعد به زبائنَه فيها. والملفّاتُ نفسُها على قرص
+         * الخادم لا في النسخة — كمرفقات المستندات.
+         */
+        'whatsapp_chats', 'whatsapp_chat_messages', 'whatsapp_chat_attachments', 'whatsapp_chat_reads',
+        // وجهاتُ اتّصال التاجر من تطبيق واتساب للأعمال — تصل مرّةً بمزامنة التعايش
+        'whatsapp_contacts',
+        // وطلبُ المحادثة بعد محادثته وفاتورته ورابطه — يشير إليها ثلاثتها
+        'whatsapp_order_sessions',
+        // ‏‏وأتمتاتُ التاجر بالكلمات وسجلُّ تشغيلها — كتبها بيده، فتعود معه في الاستعادة
+        'channel_automations', 'channel_automation_runs',
+        /*
+         * ‏‏وحملاتُ واتساب وقوالبُها، ومن طلب ألّا تصله العروض — رغبتُه لا تُنسى باستعادة. وأرقامُ الحملة ليست
+         * منها (`NOT_MINE`): عودتُها «لم تُرسل» تُرسلها ثانيةً لمن وصلته.
+         */
+        'whatsapp_campaign_templates', 'whatsapp_campaigns', 'whatsapp_optouts',
+        /*
+         * ‏‏ووصلةُ إنستقرام — تعود مع المتجر بلا رمزها (`SECRETS`): يعود الحسابُ «أعد الربط»
+         * فيربطه صاحبُه بضغطة، ولا يُنسخ إذنٌ يقرأ رسائلَ زبائنه في ملفٍّ يُنزَّل.
+         */
+        'instagram_connections',
     ];
 
     /**
@@ -218,6 +295,7 @@ class TenantTables
         // موادُّ الطلب المخصَّص — تتبع بندَها كما تتبعه إضافاتُه
         'order_item_components' => ['order_items', 'order_item_id'],
         'order_items' => ['orders', 'order_id'],
+        'order_line_removal_links' => ['order_line_removals', 'order_line_removal_id'],
         'order_prep_checks' => ['orders', 'order_id'],
         'customer_invoice_items' => ['customer_invoices', 'customer_invoice_id'],
         'customer_invoice_orders' => ['customer_invoices', 'customer_invoice_id'],
@@ -245,8 +323,34 @@ class TenantTables
          * نفسُه عمودٌ في `businesses` يُحدَّث بحقولٍ آمنة، فلا يضيع.
          */
         'whatsapp_message_packs' => 'حزمُ رسائلَ يشتريها المتجر من أبعاد — سجلُّ شراءٍ عند المنصّة لا بياناتُ متجر',
+        'whatsapp_sender_adoptions' => 'سجلُّ تبديل رقم الإرسال آليًّا — عودتُه من نسخةٍ أقدم تُعيد فحصَ رقمٍ فُصل أو اعتُمد غيرُه',
+        'whatsapp_billings' => 'على من رسومُ واتساب المتجر — يكتبها مديرُ المنصّة، وعودتُها من نسخةٍ أقدم تُحيي إثباتًا نُقض',
+        'whatsapp_billing_events' => 'سجلُّ إثبات الفوترة عند المنصّة — لا يُعدَّل ولا يُستعاد',
+        'whatsapp_billing_trials' => 'تجربةُ الفوترة قبل الإطلاق — قرارُ المنصّة لا بياناتُ متجر',
+        'whatsapp_message_prices' => 'تصنيفُ Meta لاحتساب الرسائل — سجلُّ فوترةٍ عند المنصّة، وعودتُه تُضاعف العدّ',
+        'whatsapp_client_links' => 'روابطُ ربطٍ أرسلها فريقُ أبعاد — عودتُها من نسخةٍ أقدم تفتح رابطًا استُعمل أو أُلغي',
+        'whatsapp_campaign_recipients' => 'أرقامُ حملاتٍ خرجت أو تنتظر — عودتُها من نسخةٍ أقدم تُرسل الحملةَ ثانيةً لمن وصلته، وتُحتسب على التاجر',
+        'customer_portal_links' => 'إذنُ دخول عملاء RIBBON — عودتُه من نسخةٍ أقدم تفتح صفحةً أُوقفت، والاستعادةُ تُخرج العميلَ فيدخل برقمه من جديد',
+        'customer_portal_sessions' => 'جلساتُ عملاء RIBBON على أجهزتهم — مثلُه',
+        'customer_portal_requests' => 'أجهزةٌ طلبت الدخولَ إلى بوابة RIBBON حين كانت تُعتمد — لا يقرؤها شيءٌ اليوم',
         'plans' => 'باقاتُ المنصّة — ليست ملكَ متجرٍ بعينه',
+        'sectors' => 'قطاعاتُ المنصّة — تصنيفٌ إداريٌّ فوق الباقات والشركات، ليس ملكَ متجرٍ بعينه',
+        /*
+         * وإضافاتُ الاشتراك مثلُ الاشتراك: ما يشتريه المتجر من أبعاد وما تمنحه.
+         *
+         * استحقاقٌ يعود من ملفٍّ يرفعه التاجر يفتح ما انقضى أو أُنهي، وطلبٌ
+         * `invoiced` يعود ينتظر سدادًا صدرت فاتورتُه في دفتر المنصّة. والكتالوجُ
+         * وأماكنُ بيعه وأسعارُ الباقات في السياسات ليست لمتجرٍ أصلًا.
+         */
+        'business_addons' => 'استحقاقاتُ إضافات الاشتراك — سجلُّ المنصّة كالاشتراك، واستعادتُها تمديدُ إضافةٍ بملفّ',
+        'addon_orders' => 'طلباتُ إضافات الاشتراك وفواتيرُها — شراءٌ من أبعاد لا بياناتُ متجر',
+        'subscription_addons' => 'كتالوجُ إضافات المنصّة — ليس ملكَ متجرٍ بعينه',
+        'subscription_addon_plans' => 'أماكنُ بيع الإضافات في الباقات — مثلُه',
+        'plan_policy_prices' => 'أسعارُ الباقات في سياسات التسعير — مثلُها',
+        'instagram_events' => 'إشعاراتُ إنستقرام الخام قبل معالجتها — تُحذف بعد ثلاثين يومًا، ومن ملفٍّ قديمٍ تعود تعليقاتٍ يُردّ عليها ثانيةً',
+        'instagram_data_deletions' => 'طلباتُ حذف البيانات من Meta برموز تأكيدها — سجلُّ المنصّة، يبقى ولو حُذف المتجر',
         'businesses' => 'صفُّ المتجر نفسه — يُحدَّث بحقولٍ آمنة لا يُحذف ويُدرَج',
+        'print_jobs' => 'طابورُ طباعةٍ عابر — استعادةُ ورقةٍ «بانتظار الطباعة» من ملفٍّ قديم تطبعها على الصندوق من جديد',
         'password_recovery_challenges' => 'محاولاتُ استرجاعِ كلمة مرور — سرّيّةٌ ومؤقّتة، لا تُكتب في ملفٍّ يُنزَّل',
         'password_recovery_otps' => 'رموزُها — مثلُها',
         'dismissed_notifications' => 'ما أخفاه مستخدمٌ من تنبيهاته — تفضيلُ عرضٍ لا بيانات',
@@ -287,6 +391,7 @@ class TenantTables
          * والمعرّفاتُ تعود كما كانت فتبقى الروابطُ القديمة عاملة.
          */
         'document_links' => 'رموزُ مشاركةِ المستندات — مفاتيحُ فتحٍ بلا حساب، وتُولَّد عند الطلب',
+        'pos_till_tickets' => 'تذاكرُ الصندوق الموقَّعة لمن يقف عليه — مفاتيحُ شهادةٍ بلا حساب تُلغى بالخروج والتعطيل، وعودتُها من نسخةٍ أقدم تُحيي تذكرةً أُلغيت. والطلبُ يحمل نتيجتَها (`attribution`) لا يحتاجها',
         /*
          * ═══ محادثاتُ الدعم — ليست من نسخة التاجر ═══
          *
@@ -320,10 +425,14 @@ class TenantTables
          * رابطٌ إلى متجرٍ صار مشتركًا، لا ملكيّةُ متجرٍ لصفّ.
          */
         'crm_leads' => 'دفترُ مبيعات أبعاد — عملاءُ المنصّة المحتملون، لا بيانات متجر',
+        'platform_documents' => 'مستنداتُ أبعاد وعقودُها مع عملائها — سجلُّ المنصّة يبقى بعد النشاط، ولا يُستعاد بملفّ متجر',
+        'platform_document_templates' => 'قوالبُ مستندات المنصّة لكلّ خدمة — يكتبها مديرُ المنصّة لا التاجر',
+        'platform_document_template_versions' => 'سجلُّ إصدارات قوالب المنصّة — يكتبه مديرُ المنصّة لا التاجر',
         'crm_notes' => 'ملاحظاتُ فريق المبيعات الداخليّة — لا تبلغ من كُتبت عنه بحال',
         'crm_tasks' => 'مهامُّ فريق المبيعات — عملُ المنصّة لا عملُ المتجر',
         'crm_stage_events' => 'تاريخُ مراحل البيع — سجلُّ المنصّة، ومنه تُحسب تقاريرها',
         'crm_reads' => 'ما قرأه موظّفو مبيعات أبعاد من محادثاتهم — علامةُ قارئٍ عندنا لا بيانَ متجر',
+        'crm_website_inquiry_reads' => 'ما قرأه موظّفو مبيعات أبعاد من طلبات «تواصل معنا» — علامةُ قارئٍ عندنا لا بيانَ متجر',
         /*
          * ورسائلُ واتساب في دفتر المبيعات: خيطُ **أبعاد** مع من يريد شراءها.
          *
@@ -345,6 +454,7 @@ class TenantTables
     public const SECRETS = [
         'users' => ['password', 'remember_token'],
         'whatsapp_connections' => ['access_token'],
+        'instagram_connections' => ['access_token'],
         /*
          * ومفاتيحُ القبض لا تخرج في ملفٍّ يُنزَّل.
          *

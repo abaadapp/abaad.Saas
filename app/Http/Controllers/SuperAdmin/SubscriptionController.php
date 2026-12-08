@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Plan;
 use App\Models\Subscription;
 use App\Support\Activity;
+use App\Support\Billing;
 use App\Support\PlanLimits;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +26,10 @@ class SubscriptionController extends Controller
     {
         $subscription = Subscription::findOrFail($id);
 
+        if ($refusal = self::notAGrantedCycle($subscription)) {
+            return back()->with('toast', ['msg' => $refusal, 'type' => 'warning']);
+        }
+
         $data = $request->validate([
             'plan_id' => ['nullable', 'integer', 'exists:plans,id'],
             'starts_at' => ['required', 'date'],
@@ -32,15 +37,19 @@ class SubscriptionController extends Controller
             'amount' => ['required', 'numeric', 'min:0'],
             'payment_status' => ['required', 'in:مدفوع,غير مدفوع'],
             'status' => ['required', 'in:نشط,منتهي,معطل'],
+            // منحةٌ إداريّة — حين يفتح التعديلُ ما يُشترى بفاتورة (`AdminGrants`)
+            'grant_reason' => ['nullable', 'string', 'min:5', 'max:500'],
         ], [], [
             'starts_at' => __('تاريخ البداية'),
             'ends_at' => __('تاريخ الانتهاء'),
             'amount' => __('المبلغ'),
         ]);
+        $reason = $data['grant_reason'] ?? null;
+        unset($data['grant_reason']);
 
-        DB::transaction(function () use ($subscription, $data) {
+        DB::transaction(function () use ($subscription, $data, $reason) {
             $subscription->update($data);
-            $this->syncBusiness($subscription);
+            $this->syncBusiness($subscription, $reason);
         });
 
         Activity::log('updated', 'عدّل اشتراك: '.($subscription->business?->name ?? '—'), [
@@ -54,6 +63,13 @@ class SubscriptionController extends Controller
     public function destroy($id)
     {
         $subscription = Subscription::findOrFail($id);
+
+        if ($subscription->status === Billing::SUB_PENDING) {
+            return back()->with('toast', [
+                'msg' => __('هذا تجديدٌ بانتظار السداد: ألغِ فاتورته بدل حذفه.'),
+                'type' => 'warning',
+            ]);
+        }
         $name = $subscription->business?->name ?? '—';
 
         DB::transaction(function () use ($subscription) {
@@ -68,7 +84,7 @@ class SubscriptionController extends Controller
              * يدفعها أحد — والسجلّ لا يقول من أين جاء التاريخ.
              */
             if ($business) {
-                $last = Subscription::where('business_id', $business->id)->latest('ends_at')->first();
+                $last = Subscription::where('business_id', $business->id)->granted()->latest('ends_at')->first();
                 $business->update(['ends_at' => $last?->ends_at]);
             }
         });
@@ -79,20 +95,36 @@ class SubscriptionController extends Controller
     }
 
     /**
+     * تجديدٌ بانتظار السداد أو أُلغي لا يُعدَّل من هنا.
+     *
+     * نافذةُ التعديل تكتب تاريخَين وحالةَ دفع: لو قُبلت لتجديدٍ معلّق لمنحت
+     * مدّته بلا سداد — الطريقُ الذي أُغلق في `Billing::renew` يُفتح من بابٍ
+     * جانبيّ. فالمعلّقُ يُسدَّد أو تُلغى فاتورته، والملغى يبقى أثرًا.
+     */
+    private static function notAGrantedCycle(Subscription $subscription): ?string
+    {
+        return match ($subscription->status) {
+            Billing::SUB_PENDING => __('هذا تجديدٌ بانتظار السداد: سجّل سداد فاتورته أو ألغِها، ولا يُعدَّل يدويًّا.'),
+            Billing::SUB_CANCELLED => __('هذا تجديدٌ أُلغيت فاتورته، فلا يُعدَّل.'),
+            default => null,
+        };
+    }
+
+    /**
      * المتجر يتبع أحدث دورةٍ له.
      *
      * الحارس يقرأ `businesses.ends_at`، والشاشة تعرض `subscriptions.ends_at`.
      * وتركُهما منفصلين يعني لوحةً تقول «نشط حتى ٢٠٢٧» وبابًا يُقفل اليوم —
      * والمصدران المفترقان أسوأ من مصدرٍ خاطئ، لأن أحدهما يبدو دائمًا صحيحًا.
      */
-    private function syncBusiness(Subscription $subscription): void
+    private function syncBusiness(Subscription $subscription, ?string $grantReason = null): void
     {
         $business = $subscription->business;
         if (! $business) {
             return;
         }
 
-        $latest = Subscription::where('business_id', $business->id)->latest('ends_at')->first();
+        $latest = Subscription::where('business_id', $business->id)->granted()->latest('ends_at')->first();
         if (! $latest || $latest->id !== $subscription->id) {
             return;
         }
@@ -111,6 +143,9 @@ class SubscriptionController extends Controller
          */
         $target = $subscription->plan_id ? Plan::find($subscription->plan_id) : null;
 
+        // والباقةُ من قطاع المتجر — والرمي داخل المعاملة يُرجع الدورةَ كما كانت (`Sectors`)
+        \App\Support\Sectors::assertPlanFits($business->sector_id, $target?->id);
+
         if ($target && (int) $target->id !== (int) $business->plan_id && $over = PlanLimits::exceededBy($business, $target)) {
             throw ValidationException::withMessages([
                 'plan_id' => __('المتجر يتجاوز باقة «:plan»: :over. أنقص الزائد قبل التنزيل.', [
@@ -120,11 +155,23 @@ class SubscriptionController extends Controller
             ]);
         }
 
-        $business->update([
+        $after = [
             'plan_id' => $subscription->plan_id ?: $business->plan_id,
             'starts_at' => $subscription->starts_at,
             'ends_at' => $subscription->ends_at,
-        ]);
+        ];
+
+        /*
+         * ═══ ولا يُرقّى متجرٌ ولا يُمدّ له بلا فاتورة ═══
+         *
+         * لمتجر السياسة الجديدة الباقةُ تفتح ما تشمله: دورةٌ تُعدَّل إلى باقةٍ أعلى أو
+         * تاريخٍ أبعد كانت ترقيةً وتجديدًا بلا سداد. فتُردّ (`AdminGrants`) إلّا منحةً
+         * بسببٍ مكتوب — والرمي داخل المعاملة يُرجع الدورةَ كما كانت. والتصحيحُ الذي
+         * لا يفتح شيئًا، والسابقةُ كلُّها، كما كانا.
+         */
+        \App\Support\Addons\AdminGrants::authorize($business, $after, $grantReason);
+
+        $business->update($after);
     }
 
     /**
@@ -144,11 +191,15 @@ class SubscriptionController extends Controller
                 'label' => $p->name,
                 'value' => $p->id,
                 'monthly' => (float) $p->monthly_price,
+                // ستّةُ أشهرٍ بسعر الشهر ستَّ مرّات، بلا خصم — كما تُفوتَر (`PricingPolicy::planPrice`)
+                'semiannual' => round((float) $p->monthly_price * 6, 3),
                 'yearly' => (float) $p->yearly_price,
                 'features' => array_values($p->features ?? []),
                 'max_branches' => $p->max_branches,
                 'max_employees' => $p->max_employees,
                 'max_products' => $p->max_products,
+                // قطاعُ الباقة — تُعرض في نماذج الشركة من قطاعها وحده (`Sectors`)
+                'sector_id' => $p->sector_id,
             ])
             ->all();
     }

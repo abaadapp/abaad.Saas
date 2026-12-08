@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Models\PaymentGateway;
 use App\Support\ReportColumns;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
@@ -39,6 +41,31 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
         parent::setUp();
         $this->buildTwoShops();
         $this->markShopB();
+        /*
+         * ‏‏وأتمتةُ الردود بالكلمات مفتوحةٌ هنا (`ChannelAutomationsSwitch`): مقفلةً تردّ صفحتُها وأبوابُها ٤٠٤
+         * قبل أن يُسأل سؤالُ هذا الاختبار — فتمرّ بلا حارس.
+         */
+        \App\Support\ChannelAutomationsSwitch::set(\App\Support\ChannelAutomationsSwitch::ALL);
+        \App\Support\WhatsAppCampaignsSwitch::set(\App\Support\WhatsAppCampaignsSwitch::ALL);
+        /*
+         * ‏‏وإنستقرام مفتوحٌ هنا (`InstagramPlatform`): مقفلًا تردّ صفحتُه ٤٠٤ قبل أن يُسأل سؤالُ هذا الاختبار.
+         */
+        \App\Support\InstagramPlatform::setCredentials('1234567890', 'test-instagram-secret');
+        \App\Support\InstagramPlatform::setMode(\App\Support\InstagramPlatform::ALL);
+
+        /*
+         * والمتجران فُتحت فيهما روابطُ الدفع (`PaymentLinks::ready`): فتُقرأ «كل
+         * المصادر» بتحصيلاتها (`AllSalesList`) — ولكلٍّ تحصيلٌ مدفوع (`paid_link`)
+         * عميلُه في B معلَّم. ولا طلبَ يخرج إلى Paymob من شاشةٍ تُقرأ.
+         */
+        Http::preventStrayRequests();
+        foreach (['a', 'b'] as $shop) {
+            PaymentGateway::create([
+                'business_id' => $this->ids[$shop]['bid'], 'provider' => PaymentGateway::PAYMOB, 'active' => true,
+                'public_key' => 'pk_'.$shop, 'secret_key' => 'sk_'.$shop, 'hmac_secret' => 'hmac_'.$shop,
+                'card_integration_id' => '111', 'api_key' => 'api_'.$shop, 'mode' => PaymentGateway::LIVE,
+            ]);
+        }
     }
 
     /** يعلّم صفوفَ B — وكلُّ علامةٍ تبدأ بـ`MARK` */
@@ -67,6 +94,11 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
             ['reviews', $b['review'], 'comment', 'REVIEW'],
             ['addons', $b['addon'], 'name', 'ADDON'],
             ['product_variants', $b['variant'], 'name', 'VARIANT'],
+            ['channel_automations', $b['channel_automation'], 'name', 'AUTOMATION'],
+            ['channel_automations', $b['instagram_automation'], 'name', 'IG-AUTOMATION'],
+            ['whatsapp_campaign_templates', $b['campaign_template'], 'title', 'CAMPAIGN-TEMPLATE'],
+            ['whatsapp_campaigns', $b['campaign'], 'name', 'CAMPAIGN'],
+            ['instagram_connections', $b['instagram_connection'], 'username', 'INSTAGRAM'],
         ];
 
         foreach ($marks as [$table, $id, $column, $tag]) {
@@ -170,6 +202,7 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
     private const ID_SCREENS = [
         'admin.branch.switch' => ['branch' => 'branch'],
         'admin.customerInvoices.show' => ['id' => 'invoice'],
+        'admin.customerInvoices.edit' => ['id' => 'invoice'],
         'admin.customerInvoices.pdf' => ['id' => 'invoice'],
         'admin.customerInvoices.attachment' => ['id' => 'invoice', 'attachment' => 'invoice_attachment'],
         'admin.customerPayments.show' => ['id' => 'payment'],
@@ -184,19 +217,36 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
         'admin.finance.statement' => ['id' => 'bank'],
         'admin.finance.transactionPaper' => ['id' => 'transaction'],
         'admin.inventory.receipts.show' => ['id' => 'grn'],
+        'admin.inventory.transfers.show' => ['id' => 'transfer'],
+        'admin.inventory.supply.show' => ['id' => 'supply'],
         'admin.inventory.receipts.attachment' => ['id' => 'grn'],
         'admin.inventory.receipts.pdf' => ['id' => 'grn'],
         'admin.orders.giftcard' => ['id' => 'order'],
+        // «عرض» تحصيلٍ عبر رابط دفعٍ مستقلّ — `PaidLinksList::detail` مقيّدٌ بمتجر الجلسة
+        'admin.orders.collection' => ['id' => 'paid_link'],
         'admin.orders.show' => ['number' => 'order_number'],
         'admin.orders.deliveryNote' => ['number' => 'order_number'],
+        'admin.orders.deliveryNoteThermal' => ['number' => 'order_number'],
         'admin.orders.pdf' => ['number' => 'order_number'],
         'admin.orders.receipt' => ['number' => 'order_number'],
         'admin.orders.taxInvoice' => ['number' => 'order_number'],
+        // سؤالُ حال قطع البوتيك ساعةَ «حذف البيعة» — بنطاق شاشة الطلب (`OrderDetailController::find`)
+        'admin.orders.cancelQuestion' => ['number' => 'order_number'],
         'admin.preparation.giftcard' => ['id' => 'order'],
         'admin.preparation.deliveryNote' => ['number' => 'order_number'],
+        'admin.preparation.deliveryNoteThermal' => ['number' => 'order_number'],
         'admin.preparation.receipt' => ['number' => 'order_number'],
         'admin.preparation.timeline' => ['number' => 'order_number'],
+        // «ورقة تجهيز داخلية» — بحصر اللوحة نفسِه (`PreparationController::sheet`)
+        'admin.preparation.sheet' => ['number' => 'order_number'],
+        // سؤالُه نفسُه من لوحة التجهيز — بحصر اللوحة (`PreparationController::scope`)
+        'admin.preparation.cancelQuestion' => ['number' => 'order_number'],
         'admin.boutiques.show' => ['id' => 'boutique'],
+        'admin.boutiques.movements' => ['id' => 'boutique'],
+        // فاتورةٌ بما لبوتيكاتها فيها — بمتجر الجالس وحده (`BoutiqueSales::invoice`)
+        'admin.boutiques.sales.order' => ['order' => 'order'],
+        // وفاتورةُ عميلٍ بلا طلب كذلك (`BoutiqueSales::customerInvoice`)
+        'admin.boutiques.sales.invoice' => ['invoice' => 'invoice'],
         'admin.seasons.show' => ['id' => 'season'],
         'admin.seasons.products' => ['id' => 'season'],
         'admin.products.show' => ['id' => 'product'],
@@ -214,6 +264,8 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
         'pos.receipt.paper' => ['number' => 'order_number'],
         'pos.receipt.pdf' => ['number' => 'order_number'],
         'pos.receipts.show' => ['number' => 'order_number'],
+        // ‏صفُّ عميلٍ يُسأل عنه حين يُختار في الصندوق — `TillCustomers`
+        'pos.tillCustomers.show' => ['customer' => 'customer'],
     ];
 
     /**
@@ -284,9 +336,18 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
         'admin.archives.download' => '{archive} أرشيفٌ شهريّ — حارسُه `AnArchiveThatDoesNotComeBackIsNotAnArchiveTest`',
         'admin.customerInvoices.creditNotes.show' => '{note} إشعارٌ دائن — مقيّدٌ بـbusiness_id (CustomerInvoiceController:332)',
         'admin.customerInvoices.creditNotes.pdf' => 'مثلُه (DocumentPrintController:86)',
+        'admin.customerInvoices.debitNotes.show' => '{note} إشعارٌ مدين — مقيّدٌ بـbusiness_id (CustomerInvoiceController::debitNoteShow)، وحارسُه `AnInvoiceIsCorrectedAfterItIsWrittenTest::test_a_shop_never_reaches_another_shops_invoice_or_documents`',
+        'admin.customerInvoices.debitNotes.pdf' => 'مثلُه (DocumentPrintController::debitNote)',
         'admin.help.show' => 'محادثاتُ الدعم — `Support::visibleTo`',
         'admin.help.attachment' => 'مثلُه',
-        'admin.marketing.whatsapp.conversations.older' => '{message} رسالةٌ — يُبدأ من المتجر والرقم الحاليّ، وحارسُه `WhatsAppConversationsTest::test_the_same_phone_in_two_shops_stays_two_and_a_foreign_message_id_is_404`',
+        'admin.preparation.invoiceDeliveryNote' => '{id} مهمّةُ تجهيزِ فاتورةٍ تظهر بسدادٍ موثَّق — مقيّدةٌ بمتجر الجلسة وفرعه (CustomerInvoicePreparations::board)، وحارسُها `TheBoardPreparesAPaidCustomerInvoiceTest::test_another_shop_neither_sees_nor_touches_the_task`',
+        'admin.preparation.invoiceInternalPdf' => 'مثلُه',
+        'admin.preparation.invoiceTimeline' => 'مثلُه',
+        'admin.preparation.invoiceSheet' => 'مثلُه — وحارسُ ورقته `APreparationSheetPrintsWhatTheBenchNeedsTest::test_a_task_sheet_is_closed_while_the_feature_is_off_for_the_shop`',
+        'pos.printJobs.pdf' => '{id} ورقةُ طابورٍ تُنزَّل لصندوقها الذي حجزها وحده — `APaidCustomerInvoicePrintsOnceAtItsTillTest::test_a_till_of_another_shop_cannot_download_a_paper`',
+        'admin.whatsappInbox.open' => '{message} رسالةٌ صادرة تُطلب داخل متجر الجلسة (`WhatsAppInbox::open`) — وحارسُه `EveryShopWithWhatsAppReadsItsMessagesTest::test_a_message_of_another_shop_opens_no_conversation_and_writes_nothing`',
+        'admin.whatsappInbox.older' => '{chat} محادثةٌ تُطلب داخل متجر الجلسة (`WhatsAppInbox::find`) — وحارسُه `AShopReadsAndAnswersItsCustomersOnWhatsAppTest::test_another_shops_chat_message_and_attachment_cannot_be_reached_by_changing_the_url`',
+        'admin.whatsappInbox.attachment' => 'مثلُه (`WhatsAppInbox::attachment`)',
     ];
 
     public function test_no_id_screen_is_left_out(): void
@@ -308,7 +369,52 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
         $this->assertSame([], $missing, "شاشاتٌ بمعرّفٍ لا يفحصها هذا الاختبار:\n".implode("\n", $missing));
     }
 
-    /* ══════════════ ٣ · التصدير ══════════════ */
+    /* ══════════════ ٣ · تحصيلاتُ روابط الدفع ══════════════ */
+
+    /**
+     * تاجرُ A يرى تحصيلَه في «كل المصادر» ويفتحه — ولا يفتح تحصيلَ B ولا
+     * فاتورتَه ولا سندَه، ولا يُلصق تحصيلُ B بفاتورته هو، ولا يجده بمرجعه.
+     */
+    public function test_a_merchant_opens_its_own_collection_and_nothing_of_shop_b(): void
+    {
+        $a = $this->ids['a'];
+        $b = $this->ids['b'];
+        $this->actingAs($this->ownerA);
+
+        $all = $this->get(route('admin.orders.index'))->assertOk();
+        $this->assertNull($this->leak($all));
+        $props = $all->viewData('page')['props'];
+        $this->assertTrue($props['withLinks']);
+        $receipts = array_column(array_filter($props['orders'], fn ($r) => ($r['kind'] ?? '') === 'link'), 'id');
+        $this->assertContains('RC-A-1', $receipts);
+        $this->assertNotContains('RC-B-1', $receipts);
+
+        $own = $this->get(route('admin.orders.collection', $a['paid_link']))->assertOk();
+        $this->assertSame('Admin/Orders/Collection', $own->viewData('page')['component']);
+        $this->assertSame('RC-A-1', $own->viewData('page')['props']['collection']['payment']['number']);
+        $this->assertNull($this->leak($own));
+
+        $this->get(route('admin.orders.collection', $b['paid_link']))->assertNotFound();
+        foreach ([
+            route('admin.customerInvoices.show', ['id' => $b['invoice'], 'link' => $b['paid_link']]),
+            route('admin.customerPayments.show', $b['payment']),
+            $this->exportRoute('admin.customerPayments.pdf', $b['payment']),
+        ] as $url) {
+            $res = $this->get($url);
+            $this->assertContains($res->getStatusCode(), [403, 404], $url);
+            $this->assertNull($this->leak($res), $url);
+        }
+
+        $mine = $this->get(route('admin.customerInvoices.show', ['id' => $a['invoice'], 'link' => $b['paid_link']]))->assertOk();
+        $this->assertNull($mine->viewData('page')['props']['collection'], 'أُلصق تحصيلُ B بفاتورة A');
+        $this->assertNull($this->leak($mine));
+
+        $search = $this->get(route('admin.orders.index', ['q' => 'TX-B-1']))->assertOk();
+        $this->assertSame([], $search->viewData('page')['props']['orders']);
+        $this->assertNull($this->leak($search));
+    }
+
+    /* ══════════════ ٤ · التصدير ══════════════ */
 
     public function test_every_report_export_reads_only_its_shop(): void
     {
@@ -331,7 +437,7 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
     /** والنسخةُ الاحتياطيّةُ الكاملةُ لمتجر A — لا صفَّ فيها من B */
     public function test_the_backup_of_shop_a_carries_nothing_of_shop_b(): void
     {
-        $res = $this->actingAs($this->ownerA)->get(route('admin.backup.download'));
+        $res = $this->actingAs($this->ownerA)->get($this->exportRoute('admin.backup.download'));
 
         $this->assertNull($this->leak($res), 'نسخةُ A الاحتياطيّة تحمل صفوفًا من B');
         $this->assertTrue(Schema::hasTable('products'));

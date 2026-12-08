@@ -88,7 +88,16 @@ class MarketingToolsTest extends TestCase
             'store_whatsapp',
             // إنستغرام وقبولُ الطلبات — يقرؤهما بانِي الموقع (MerchantData, SettingsController)
             'store_instagram', 'store_allow_orders',
+            // وجدولُ الاستقبال ورسالةُ الإغلاق بلغتيها — يقرؤها `Store\OrderWindow` في السلّة والإتمام
+            'store_order_schedule_on', 'store_order_schedule',
+            'store_closed_message_on', 'store_closed_message', 'store_closed_message_en',
+            // واشتراطُ الموافقة على الشروط — يقرؤه `Store\StoreTerms` في الإتمام
+            'store_terms_on',
+            // والاسمُ القانونيّ وبريدُ التواصل وعلَمُ نشر الشروط صفحةً — يقرؤها `Store\StoreLegal`
+            'store_legal_name', 'store_legal_email', 'store_terms_public',
             'store_pay_cod', 'store_pay_transfer', 'store_bank',
+            // وفرعُ طلبات الموقع واختيارُ الزبون فرعَ استلامه — يقرؤهما إتمامُ الطلب (`Store\StoreBranches`)
+            'store_branch_id', 'store_pickup_branch_choice',
             // وإيصالُ الدفع للزبون في صفحة الشكر — يقرؤه `Store\PaidReceipt`
             'store_paid_receipt',
             // ونصوصُ صفحة الشكر لكلّ لغة — تقرؤها `Store\ThankYouPage` في صفحة التأكيد
@@ -97,7 +106,12 @@ class MarketingToolsTest extends TestCase
             // التوصيلُ والاستلام — يقرؤها إتمامُ الطلب في الواجهة الخاصّة (Store\WebCheckout)
             'store_delivery_fee', 'store_free_delivery_over', 'store_delivery_areas',
             // وساعاتُ العمل بالإنجليزيّة بجانب العربيّة — للصفحة الإنجليزيّة (`StorePage::hours`)
-            'store_delivery_slots', 'store_hours', 'store_hours_en', 'store_delivery_note',
+            'store_delivery_slots',
+            // وجدولُ أيّام التسليم وفتراتِه — يقرؤه إتمامُ الطلب (`Store\DeliverySchedule`)
+            'store_delivery_schedule_on', 'store_delivery_schedule',
+            // وما يقرؤه الزبونُ حين لا موعدَ للتوصيل — يقرؤه إتمامُ الطلب (`DeliverySchedule::unavailableSays`)
+            'store_delivery_unavailable', 'store_delivery_unavailable_en',
+            'store_hours', 'store_hours_en', 'store_delivery_note',
             // وملاحظةُ التوصيل بالإنجليزيّة — تقرؤها صفحةُ المنتج الإنجليزيّة (`RibbonController::context`)
             'store_delivery_note_en',
             /*
@@ -121,6 +135,8 @@ class MarketingToolsTest extends TestCase
             'store_featured',
             // و«وصل حديثًا» اليدويّ — يقرؤه `Store\NewArrivals::pick` لمن في قائمته
             'store_new_arrivals_mode', 'store_new_arrivals',
+            // وترتيبُ الرفّ بيده — يقرؤه `Store\ShelfOrder::apply` لمن في قائمته
+            'store_shelf_order',
             'store_sections',
             'store_block_on', 'store_block_title', 'store_block_text',
             'store_block_image', 'store_block_cta', 'store_block_href',
@@ -137,6 +153,14 @@ class MarketingToolsTest extends TestCase
             'store_announcement_ar', 'store_announcement_en', 'store_announcement_align',
             'store_shop_nav_categories',
             /*
+             * ومجموعاتُ المتجر وشريطُها المصوّر — يقرؤهما رفُّ المتجر وصفُّ
+             * خياراته والقالبُ العامّ (`Store\StoreCollections` و`Store\StoreVisualBar`).
+             */
+            'store_collections', 'store_visual_bar',
+            // وترتيبُ صفّ المتجر والقائمةُ والصفحاتُ وطرقُ عرض الصور — تقرؤها الواجهةُ الخاصّة
+            'store_shop_row', 'store_menu', 'store_custom_pages', 'store_footer',
+            'store_catalog_fit', 'store_hero_image_fit', 'store_banner_image_fit', 'store_block_image_fit',
+            /*
              * وصفحاتُ المتجر وصورةُ «من نحن» — تقرؤهما القائمةُ والمتحكّم
              * (`Store\StoreNav` و`RibbonController::about`).
              */
@@ -146,6 +170,8 @@ class MarketingToolsTest extends TestCase
              * ثمّ `store.ribbon.layout`).
              */
             'store_seo_title', 'store_seo_desc', 'store_seo_title_en', 'store_seo_desc_en', 'store_seo_index',
+            // ووقتُ آخرِ حفظٍ منها — يقرؤه سطرُ «آخر حفظ» تحت زرّها (`SettingsController::themedSeo`)
+            'store_seo_saved_at',
         ], array_keys($saved), 'مفتاحٌ لا يقرؤه شيء ما زال يُحفظ');
 
         foreach (['site_enabled', 'site_tagline', 'site_show_prices'] as $dead) {

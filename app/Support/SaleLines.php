@@ -25,7 +25,49 @@ use Illuminate\Validation\ValidationException;
  */
 final class SaleLines
 {
+    /*
+     * ═══ والبابُ الذي يبيع ═══
+     *
+     * `priceItems` تُسأل من أكثر من باب، والحارسُ يختلف بالباب:
+     *
+     *   - `POS` — الصندوقُ (البيعُ والتعليق): الصنفُ نشطٌ **ومتاحٌ في نقطة
+     *     البيع** (`Product::sellsAtPos`). والماسحُ والسلّةُ المعلّقة والطلبُ
+     *     المرسَل بيده يمرّون من هنا، فلا يكفي أن تُخفيه الشاشة. وبندٌ جديدٌ
+     *     يُضاف إلى فاتورة صندوقٍ بالتصحيح كذلك (`OrderCorrection::priceOne`).
+     *   - `SETTLING` — دفعةٌ قُبضت يُكتب طلبُها (`WebCheckout::place` بنيّةٍ
+     *     موقَّعة): لا يُسأل عن حال الصنف بعد أن فُتح الدفع. أُطفئ عرضُه أو
+     *     أُوقف والزبونُ عند البنك؟ المالُ قُبض، وردُّ الطلب يتركه بلا طلب.
+     *   - `WEBSITE` — الموقعُ قبل الدفع (`WebCheckout::quote`): الصنفُ نشطٌ وحسب،
+     *     وللموقع حارسُه فوق هذا (`WebCheckout::assertPublished`). وإضافاتُه
+     *     ما فُتح للموقع وحدَه (`Addon::sellsOnline`).
+     *   - `null` — ما سواها (بندٌ يُضاف إلى طلب موقعٍ بالتصحيح): نشطٌ وحسب.
+     *
+     * والإضافةُ تُسأل بالباب نفسِه (`ProductAddons::sells`): ما أُغلق عن
+     * الصندوق يُردّ من الصندوق، وما لم يُفتح للموقع يُردّ من الموقع — ولو
+     * حمل الطلبُ معرّفَها بيده.
+     */
+    public const POS = 'pos';
+
+    public const WEBSITE = 'website';
+
+    public const SETTLING = 'settling';
+
     public function __construct(private readonly int $businessId) {}
+
+    /** أسعارُ أصناف البوتيك كما ثُبِّتت قبل البنك — لا تُقرأ إلّا في `SETTLING` */
+    private ?array $pinnedBoutiquePrices = null;
+
+    /**
+     * دفعةٌ قُبضت تُسعَّر قطعُ بوتيكاتها بما ثُبِّت يومَ فُتحت صفحةُ البنك.
+     *
+     * والمصدرُ نيّةُ الدفع على الخادم لا المتصفّح — انظر `WebCheckout::toCard`.
+     */
+    public function pinBoutiquePrices(?array $prices): self
+    {
+        $this->pinnedBoutiquePrices = $prices;
+
+        return $this;
+    }
 
     private function bid(): int
     {
@@ -80,40 +122,60 @@ final class SaleLines
         }
 
         $default = $this->vatRate();
-        $inclusive = Vat::inclusive($this->bid());
-        $tax = 0.0;
 
+        /*
+         * الإضافةُ داخل وعاء الضريبة كما هي داخل المجموع.
+         *
+         * «الإضافات جزءٌ من ثمن البند لا سطرٌ منفصل» — هكذا يُبنى المجموع
+         * الفرعيّ (price × qty + addons_total) وهكذا تُطبع الفاتورة. وكان
+         * الوعاء وحده يقرأ سعر الصنف ويُسقط إضافته: بيعةُ باقةٍ بعشرةٍ
+         * وشوكولاتةٍ بخمسة تُحتسب ضريبتُها على عشرة.
+         *
+         * والخصمُ يُوزَّع على البنود بالبيسات بنسبة صافيها، ثمّ تُدوَّر ضريبةُ
+         * كلّ بندٍ وحدَه وتُجمع — القاعدةُ الواحدة مع فاتورة العميل
+         * (`VatLines`، PINT-OM). وكانت هنا تُجمع بلا تقريب ويُدوَّر المجموعُ
+         * مرّةً، فتفترق عن الفاتورة ببيسةٍ أو اثنتين في السلّة متعدّدة البنود.
+         *
+         * «مشمولة» تُستخرَج ولا تُضاف: ما على الرفّ هو ما يدفعه الزبون،
+         * فالضريبة جزءٌ منه — ١٠٥ بنسبة ٥٪ ضريبتها ٥ لا ٥.٢٥.
+         */
+        $rows = [];
         foreach ($lines as $l) {
-            /*
-             * الإضافةُ داخل وعاء الضريبة كما هي داخل المجموع.
-             *
-             * «الإضافات جزءٌ من ثمن البند لا سطرٌ منفصل» — هكذا يُبنى المجموع
-             * الفرعيّ (price × qty + addons_total) وهكذا تُطبع الفاتورة. وكان
-             * الوعاء وحده يقرأ سعر الصنف ويُسقط إضافته: بيعةُ باقةٍ بعشرةٍ
-             * وشوكولاتةٍ بخمسة تُحتسب ضريبتُها على عشرة.
-             *
-             * وليس هذا خطأً في شاشة: هو ضريبةٌ لم تُجبَ من الزبون ولم تُقرّ
-             * للدولة، عن كلّ إضافةٍ باعها المحلّ.
-             *
-             * وحصّةُ البند من الخصم كانت تُقاس بالرقم الناقص نفسه، فتجمع
-             * الحصصُ أقلّ من واحدٍ صحيح: يُطرح من الوعاء بعضُ الخصم ويبقى
-             * باقيه محسوبًا عليه.
-             */
-            $net = $l['price'] * $l['qty'] + ($l['addons_total'] ?? 0);
-            $share = $subtotal > 0 ? $net / $subtotal : 0;
-            $taxable = $net - ($discount * $share);
-            $rate = $l['product'] ? $l['product']->taxRate($default) : $default;
-
-            /*
-             * «مشمولة» تُستخرَج ولا تُضاف: ما على الرفّ هو ما يدفعه الزبون،
-             * فالضريبة جزءٌ منه — ١٠٥ بنسبة ٥٪ ضريبتها ٥ لا ٥.٢٥.
-             */
-            $tax += $inclusive
-                ? ($taxable * $rate) / (100 + $rate)
-                : ($taxable * $rate) / 100;
+            $rows[] = [
+                'net' => Baisa::of((float) $l['price']) * (int) $l['qty'] + Baisa::of((float) ($l['addons_total'] ?? 0)),
+                'rate' => (float) ($l['product'] ? $l['product']->taxRate($default) : $default),
+            ];
         }
 
-        return round($tax, 3);
+        return Baisa::toMoney(VatLines::document($rows, Baisa::of(min($discount, $subtotal)), Vat::inclusive($this->bid()))['tax']);
+    }
+
+    /**
+     * الإجماليُّ كما كانت تقرؤه شاشةُ الصندوق قبل `VatLines` — لا يُكتب، يُقارَن.
+     *
+     * كانت تجمع ضرائبَ البنود بلا تقريب ثمّ تدوّر المجموعَ مرّةً. وشاشةٌ فُتحت
+     * قبل التحديث تبقى تحسب هكذا حتى يُعاد تحميلُها، فيُسأل: أكانت ستقرأ رقمًا
+     * غيرَ الذي يُكتب؟ (`PosController::assertScreenTotal`).
+     */
+    public function legacyTotal(array $lines, float $gross, float $discount, float $delivery): float
+    {
+        $tax = 0.0;
+        $inclusive = Vat::inclusive($this->bid());
+
+        if (Vat::enabled($this->bid()) && $gross > 0) {
+            $default = $this->vatRate();
+            foreach ($lines as $l) {
+                $net = $l['price'] * $l['qty'] + ($l['addons_total'] ?? 0);
+                $taxable = $net - ($discount * ($net / $gross));
+                $rate = $l['product'] ? $l['product']->taxRate($default) : $default;
+                $tax += $inclusive ? ($taxable * $rate) / (100 + $rate) : ($taxable * $rate) / 100;
+            }
+            $tax = round($tax, 3);
+        }
+
+        $subtotal = $inclusive ? round($gross - $tax, 3) : $gross;
+
+        return round($subtotal - $discount + $tax + $delivery, 3);
     }
 
     public function setting(string $key, $default = null)
@@ -128,29 +190,15 @@ final class SaleLines
      * بـ0.001 أو بسعر سالب يقيّد "دخلًا" سالبًا في المالية. كل بند هنا يجب أن
      * يطابق منتجًا أو إضافة ضمن نفس النشاط، وإلا رُفض الطلب كله.
      *
-     * @param  bool  $lock  يقفل صفوف المنتجات حتى نهاية المعاملة.
-     *
-     * الكمية كانت تُقرأ بلا قفل ثم يُحكم عليها في assertStock ثم تُخصم —
-     * وبين القراءة والخصم نافذة. كاشيران يبيعان آخر قطعة في اللحظة نفسها
-     * يقرآن كلاهما «المتوفر 1»، فيمرّان معًا ويصير المخزون سالبًا وقد بيعت
-     * قطعة لا وجود لها.
-     *
-     * لم يظهر ذلك على SQLite لأنها تقفل القاعدة كلها عند الكتابة فتُسلسِل
-     * العمليات — القفل من المحرّك لا من الكود. وعلى PostgreSQL (وجهة النقل)
-     * القراءات لا تتعارض، فالنافذة مفتوحة على مصراعيها.
+     * ولا يقفل شيئًا: من سيخصم يقفل رفوفَ السلّة كلَّها بعده بنداءٍ واحد
+     * (`lockShelves`) — ما يُباع وما يستهلكه معًا. انظر هناك لماذا.
      */
-    public function priceItems(array $items, bool $lock = false): array
+    public function priceItems(array $items, ?string $channel = null): array
     {
         $bid = $this->bid();
-        $query = Product::where('business_id', $bid)
-            ->whereIn('id', collect($items)->pluck('id')->filter()->unique()->all());
-
-        if ($lock) {
-            // ترتيب ثابت: قفل الصفوف بترتيب مختلف بين عمليتين يُنتج تعارضًا دائريًا
-            $query->orderBy('id')->lockForUpdate();
-        }
-
-        $products = $query->get()->keyBy('id');
+        $products = Product::where('business_id', $bid)
+            ->whereIn('id', collect($items)->pluck('id')->filter()->unique()->all())
+            ->get()->keyBy('id');
         $addons = Addon::where('business_id', $bid)->get();
 
         // تُحمَّل مرّةً واحدة لكلّ السلّة: بلا هذا كان كلّ بندٍ يستعلم عن
@@ -244,8 +292,15 @@ final class SaleLines
                 $lines[] = [
                     'product' => null,
                     'variant' => null,
-                    // لقطةُ اسم القالب — لا يُقرأ الحيُّ يوم الطباعة
-                    'name' => CustomArrangement::label($template),
+                    /*
+                     * لقطةُ اسم القالب — لا يُقرأ الحيُّ يوم الطباعة.
+                     *
+                     * وبنصّه الأصليّ لا بلغة شاشة الكاشير: كانت `label` تكتب في
+                     * اللقطة الدائمة اسمَه الإنجليزيّ («Custom Order») لكاشيرٍ
+                     * واجهتُه إنجليزيّة — فيقرأ الدفترُ العربيُّ اسمًا لم يكتبه
+                     * التاجر. والشاشاتُ تعرض لغتَه من `custom_details` (`CustomArrangement::view`).
+                     */
+                    'name' => filled($template?->name) ? (string) $template->name : 'طلب مخصص',
                     'price' => round((float) $custom['price'], 3),
                     'list_price' => round((float) $custom['price'], 3),
                     'cost' => $materialCost,
@@ -262,7 +317,7 @@ final class SaleLines
                      * تُعرض به الإضافةُ العامّة على كلّ صنفٍ في الصندوق.
                      */
                     'addons' => $template->allow_addons
-                        ? $this->freeAddons($i['addons'] ?? [], $addons, $idx)
+                        ? $this->freeAddons($i['addons'] ?? [], $addons, $idx, $channel)
                         : [],
                     'addons_total' => 0.0,
                     'custom' => $custom,
@@ -306,8 +361,15 @@ final class SaleLines
                  * والحارس هنا لا في الشاشة وحدها: سلّةٌ عُلّقت قبل الإيقاف
                  * تُستأنف بعده، وماسحٌ يقرأ الباركود لا يسأل الشاشة.
                  */
-                if (! $product->active) {
+                if ($channel !== self::SETTLING && ! $product->active) {
                     $errors["items.$idx.id"] = __('«:name» موقوف عن البيع.', ['name' => $product->name]);
+
+                    continue;
+                }
+
+                // ونشطٌ أُغلقت عنه نقطةُ البيع يُباع في الموقع وحده — انظر `POS` أعلاه
+                if ($channel === self::POS && ! $product->sellsAtPos()) {
+                    $errors["items.$idx.id"] = __('«:name» غير متاح للبيع في نقطة البيع.', ['name' => $product->name]);
 
                     continue;
                 }
@@ -331,8 +393,8 @@ final class SaleLines
 
                         continue;
                     }
-                    // مقاسٌ أُطفئ لا يُباع من جديد — والفواتير القديمة تبقى تعرضه
-                    if (! $variant->active) {
+                    // مقاسٌ أُطفئ لا يُباع من جديد — والفواتير القديمة تبقى تعرضه، ودفعةٌ قُبضت يُكتب طلبُها
+                    if ($channel !== self::SETTLING && ! $variant->active) {
                         $errors["items.$idx.variant_id"] = __('هذا المقاس غير متاح للبيع.');
 
                         continue;
@@ -356,7 +418,7 @@ final class SaleLines
                     ? Recipe::unitCost($product, $variant, $preloaded, $componentCosts)
                     : (float) $product->cost;
 
-                [$chosen, $addonError] = $this->pickAddons($product, $i['addons'] ?? [], $addons, $addonMap);
+                [$chosen, $addonError] = $this->pickAddons($product, $i['addons'] ?? [], $addons, $addonMap, $channel);
                 if ($addonError) {
                     $errors["items.$idx.addons"] = $addonError;
 
@@ -392,7 +454,7 @@ final class SaleLines
                 ? $addons->firstWhere('id', (int) $i['addon_id'])
                 : $addons->first(fn ($a) => $a->name === ($i['name'] ?? null) || $a->name_en === ($i['name'] ?? null));
 
-            if (! $addon || ! $addon->active) {
+            if (! $addon || ! ProductAddons::sells($addon, $channel)) {
                 $errors["items.$idx.name"] = __('صنف غير متاح للبيع.');
 
                 continue;
@@ -417,7 +479,8 @@ final class SaleLines
             throw ValidationException::withMessages($errors);
         }
 
-        return $lines;
+        // وما فيها من أصناف البوتيكات يُحمَّل مستحقَّه — انظر BoutiqueDues
+        return BoutiqueDues::price($bid, $lines, $channel, $this->pinnedBoutiquePrices);
     }
 
     /**
@@ -428,7 +491,7 @@ final class SaleLines
      *
      * @return array{0: array<int, array<string, mixed>>, 1: ?string}
      */
-    public function pickAddons(Product $product, array $requested, $addons, array $addonMap): array
+    public function pickAddons(Product $product, array $requested, $addons, array $addonMap, ?string $channel = null): array
     {
         $chosen = [];
 
@@ -436,7 +499,7 @@ final class SaleLines
             $id = (int) ($r['addon_id'] ?? $r['id'] ?? 0);
             $addon = $id ? $addons->firstWhere('id', $id) : null;
 
-            if (! $addon || ! ProductAddons::allows($product, $addon, $addonMap, $addons)) {
+            if (! $addon || ! ProductAddons::allows($product, $addon, $addonMap, $addons, $channel)) {
                 return [[], __('إضافة غير متاحة مع هذا الصنف.')];
             }
 
@@ -489,7 +552,7 @@ final class SaleLines
      *
      * @return array<int, array<string, mixed>>
      */
-    public function freeAddons(array $requested, $addons, int $idx): array
+    public function freeAddons(array $requested, $addons, int $idx, ?string $channel = null): array
     {
         $chosen = [];
 
@@ -497,7 +560,7 @@ final class SaleLines
             $id = (int) ($r['addon_id'] ?? $r['id'] ?? 0);
             $addon = $id ? $addons->firstWhere('id', $id) : null;
 
-            if (! $addon || ! $addon->active || $addon->scopeName() !== Addon::SCOPE_ALL) {
+            if (! $addon || ! ProductAddons::sells($addon, $channel) || $addon->scopeName() !== Addon::SCOPE_ALL) {
                 throw ValidationException::withMessages([
                     "items.$idx.addons" => __('إضافة غير متاحة مع هذا الصنف.'),
                 ]);
@@ -640,6 +703,81 @@ final class SaleLines
         }
 
         return $out;
+    }
+
+    /**
+     * صفُّ `order_item_addons` لإضافةٍ اختيرت على بند — من موضعٍ واحد.
+     *
+     * يكتبه الصندوقُ (البيعُ والتعليق) والتصحيحُ والموقع. وكان يُنسخ في كلّ
+     * بابٍ بيده، والبابُ الرابع ينسخه فينسى لقطةَ ما أكلته الإضافةُ من الرفّ.
+     *
+     * والاسمُ والسعرُ وما أُخذ من الرفّ لقطاتٌ لا علاقات: إضافةٌ كانت ثلاث
+     * ورداتٍ فصارت خمسًا تردّ خمسًا عن بيعةٍ أخذت ثلاثًا لو قُرئت يوم الإلغاء.
+     *
+     * @param  array<string, mixed>  $a  عنصرٌ ممّا تردّه `pickAddons` أو `freeAddons`
+     * @return array<string, mixed>
+     */
+    public static function addonRow(array $a): array
+    {
+        return [
+            'addon_id' => $a['addon']->id,
+            'name' => $a['addon']->name,
+            'name_en' => $a['addon']->name_en,
+            'unit_price' => $a['price'],
+            'quantity' => $a['qty'],
+            'total' => $a['total'],
+            'cost' => $a['cost'],
+            'inventory_product_id' => $a['inventory_product_id'] ?? null,
+            'inventory_quantity' => ($a['inventory_product_id'] ?? null) ? $a['each'] : null,
+        ];
+    }
+
+    /**
+     * ═══ رفوفُ السلّة كلُّها بقفلٍ واحد — ما يُباع وما يستهلكه معًا ═══
+     *
+     * الكمّيّةُ تُقرأ ثمّ يُحكم عليها (`assertStock`) ثمّ تُخصم — وبين القراءة
+     * والخصم نافذة: كاشيران يبيعان آخرَ قطعةٍ في اللحظة نفسها يقرآن كلاهما
+     * «المتوفر 1» فيمرّان معًا، ويصير الرفُّ سالبًا وقد بيعت قطعةٌ لا وجود لها.
+     * فمن سيخصم يقفل رفوفَه قبل أن يحكم، حتى نهاية المعاملة. (ولم يظهر ذلك على
+     * SQLite لأنها تقفل القاعدةَ كلَّها عند الكتابة؛ وعلى PostgreSQL القراءاتُ
+     * لا تتعارض.)
+     *
+     * وكان القفلُ على دفعتين: أصنافُ البنود عند التسعير، ثمّ ما تستهلكه —
+     * مكوّنُ الوصفة، ومادّةُ الطلب المخصَّص، وبضاعةُ الإضافة — عند الفحص. فصنفٌ
+     * هو بندٌ في سلّة ومستهلَكٌ في أخرى يعكس الترتيب: مزهريّةٌ بإضافةِ شوكولاتة
+     * تقفل المزهريّةَ ثمّ الشوكولاتة، وشوكولاتةٌ بإضافةِ مزهريّة تقفل الشوكولاتةَ
+     * ثمّ المزهريّة — فيمسك كلٌّ ما ينتظره الآخر، وتُسقط قاعدةُ البيانات أحدَهما
+     * (40P01) فيرى الكاشيرُ «خطأ خادم». جمدا 12 جولةً من 12، صندوقين وموقعًا
+     * وصندوقًا. انظر `MirroredBasketsAtOnceBothFinishTest`.
+     *
+     * فالرفوفُ كلُّها بنداءٍ واحد، بترتيب الرقم (`StockLedger::lockShelves`)،
+     * قبل المتجر — وهي ما يحكم عليه الفحصُ ويخصمه الخصمُ نفسُه (`shelvesOf`).
+     * وقفلُ `assertStock` بعده يأخذ صفوفًا ممسوكةً أصلًا، فلا ينتظر أحدًا.
+     *
+     * @param  array<int, array<string, mixed>>  $lines  كما يعيدها `priceItems`
+     */
+    public function lockShelves(array $lines): void
+    {
+        StockLedger::lockShelves($this->bid(), $this->shelvesOf($lines));
+    }
+
+    /**
+     * كلُّ رفٍّ تمسّه السلّة: أصنافُ بنودها، وكلُّ ما يحكم عليه الفحصُ ويخصمه
+     * الخصم — بالدالّة نفسها (`demand`)، لا بقائمةٍ ثانيةٍ تفترق عنها يومًا.
+     *
+     * @param  array<int, array<string, mixed>>  $lines
+     * @return array<int, int>
+     */
+    public function shelvesOf(array $lines): array
+    {
+        $ids = array_keys($this->demand($lines));
+        foreach ($lines as $l) {
+            if (($l['product'] ?? null) !== null) {
+                $ids[] = (int) $l['product']->id;
+            }
+        }
+
+        return array_values(array_unique(array_map('intval', $ids)));
     }
 
     /** يمنع البيع بما يتجاوز المتوفر — إلا إذا سمح النشاط بالمخزون السالب صراحةً */

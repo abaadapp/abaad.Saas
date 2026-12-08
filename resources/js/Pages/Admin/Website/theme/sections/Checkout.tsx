@@ -2,9 +2,12 @@ import { Wallet } from 'lucide-react';
 import Field from '@/Components/Field';
 import Toggle from '@/Components/Toggle';
 import { SettingsGroup, SettingsSection } from '@/Components/Settings';
+import StoreBranchSettings, { type StoreBranch } from '@/Components/StoreBranchSettings';
 import { Input, Textarea } from '@/Components/ui/input';
 import { useTranslate } from '@/lib/i18n';
+import DeliveryPlanner from './DeliveryPlanner';
 import type { ThemeForm } from './form';
+import { UNAVAILABLE_MAX, readDeliveryPlan, writeDeliveryPlan } from './schedule';
 
 /**
  * نصوصُ صفحة الشكر — لكلّ نصٍّ خانتان: عربيّةٌ وإنجليزيّة.
@@ -47,7 +50,7 @@ const FULFILMENTS = [
  * وساعاتُ العمل ليست هنا: تُكتب في تذييل كلّ صفحة، فموضعُها صفُّ «التذييل»
  * في محرّر الصفحة. ومقبضان لشيءٍ واحد في موضعين يفترقان عند أوّل حفظ.
  */
-export default function Checkout({ form, gatewayReady }: { form: ThemeForm; gatewayReady: boolean }) {
+export default function Checkout({ form, gatewayReady, branches = [] }: { form: ThemeForm; gatewayReady: boolean; branches?: StoreBranch[] }) {
     const t = useTranslate();
 
     return (
@@ -58,15 +61,7 @@ export default function Checkout({ form, gatewayReady }: { form: ThemeForm; gate
                 description="ما يقبضه متجرك من زبونه، وكيف يصله طلبه."
                 divided
             >
-                <SettingsGroup title="قبول الطلبات">
-                    <Toggle
-                        on={form.data.store_allow_orders}
-                        onChange={(v) => form.setData('store_allow_orders', v)}
-                        label="اقبل الطلبات من المتجر"
-                        hint="أطفئه فيبقى متجرك معرضًا يُتصفَّح بلا سلّة — والأسعار تبقى ظاهرة"
-                    />
-                </SettingsGroup>
-
+                {/* وقبولُ الطلبات وجدولُه في «استقبال الطلبات» (`Orders`) — مقبضٌ واحدٌ في موضعٍ واحد */}
                 <SettingsGroup title="طرق الدفع">
                     <div className="space-y-3">
                         <Toggle
@@ -195,9 +190,75 @@ export default function Checkout({ form, gatewayReady }: { form: ThemeForm; gate
                         <Field label="مناطق التوصيل" hint="سطرٌ لكل منطقة — فارغًا يعني حقلًا حرًّا للزبون" error={form.errors.store_delivery_areas}>
                             <Textarea rows={3} value={form.data.store_delivery_areas} onChange={(e) => form.setData('store_delivery_areas', e.target.value)} aria-label={t('مناطق التوصيل')} />
                         </Field>
-                        <Field label="أوقات التسليم" hint="سطرٌ لكل فترة، مثل: 9 ص – 12 م" error={form.errors.store_delivery_slots}>
-                            <Textarea rows={3} value={form.data.store_delivery_slots} onChange={(e) => form.setData('store_delivery_slots', e.target.value)} aria-label={t('أوقات التسليم')} />
-                        </Field>
+                        {/* والسطورُ الحرّة حين لا جدول — تبقى محفوظةً كما هي، ويعود إليها من أطفأ الجدول */}
+                        {! form.data.store_delivery_schedule_on && (
+                            <Field label="أوقات التسليم" hint="سطرٌ لكل فترة، مثل: 9 ص – 12 م" error={form.errors.store_delivery_slots}>
+                                <Textarea rows={3} value={form.data.store_delivery_slots} onChange={(e) => form.setData('store_delivery_slots', e.target.value)} aria-label={t('أوقات التسليم')} />
+                            </Field>
+                        )}
+                    </div>
+
+                    {/*
+                        ═══ وجدولُ أيّام التسليم وفتراتِه — مطفأٌ حتّى يفتحه ═══
+
+                        من فتحه يختار زبونُه يومًا متاحًا وفترةً منه، ولا يُعرض له يومٌ
+                        مُغلق ولا فترةٌ مضت. ويُشترط فيه اليومُ والفترة ما دام مفتوحًا.
+                        انظر `Store\DeliverySchedule`.
+                    */}
+                    <div className="mt-4">
+                        <Toggle
+                            on={form.data.store_delivery_schedule_on}
+                            onChange={(v) => form.setData('store_delivery_schedule_on', v)}
+                            label="مواعيد تسليم منظّمة حسب الأيام"
+                            hint="أيام وفترات لكل يوم، وأيام إغلاق، ومدة تجهيز — يختار منها زبونك يومًا وفترة متاحين فقط"
+                        />
+                        {form.data.store_delivery_schedule_on && (
+                            <DeliveryPlanner
+                                plan={readDeliveryPlan(form.data.store_delivery_schedule)}
+                                onChange={(plan) => form.setData('store_delivery_schedule', writeDeliveryPlan(plan))}
+                                error={form.errors.store_delivery_schedule}
+                                offersDelivery={form.data.store_fulfil.split(',').includes('delivery')}
+                                offersPickup={form.data.store_fulfil.split(',').includes('pickup')}
+                            />
+                        )}
+                        {/*
+                            ═══ وحين لا موعدَ للتوصيل في نطاق الحجز كلِّه ═══
+
+                            يكتبه بلغتيه، وكلُّ صفحةٍ تقرأ لغتَها وحدها — وفارغُه نصُّ
+                            النظام. ولا يظهر لانتهاء فترات اليوم وفتراتُ الغد متاحة، ولا
+                            مكانَ رسالة الإغلاق حين يُغلق الاستقبال.
+                        */}
+                        {form.data.store_delivery_schedule_on && form.data.store_fulfil.split(',').includes('delivery') && (
+                            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2" data-testid="delivery-unavailable">
+                                <Field
+                                    label="رسالة عدم توفر المواعيد — العربية"
+                                    hint="تظهر حين لا يبقى موعد توصيل في كل أيام الحجز — وفارغة تعني نص النظام"
+                                    error={form.errors.store_delivery_unavailable}
+                                >
+                                    <Textarea
+                                        rows={3}
+                                        maxLength={UNAVAILABLE_MAX}
+                                        value={form.data.store_delivery_unavailable}
+                                        onChange={(e) => form.setData('store_delivery_unavailable', e.target.value)}
+                                        aria-label={t('رسالة عدم توفر المواعيد — العربية')}
+                                    />
+                                </Field>
+                                <Field
+                                    label="Delivery Unavailable Message — English"
+                                    hint="For the English page only — leave it empty for the system text"
+                                    error={form.errors.store_delivery_unavailable_en}
+                                >
+                                    <Textarea
+                                        rows={3}
+                                        dir="ltr"
+                                        maxLength={UNAVAILABLE_MAX}
+                                        value={form.data.store_delivery_unavailable_en}
+                                        onChange={(e) => form.setData('store_delivery_unavailable_en', e.target.value)}
+                                        aria-label="Delivery Unavailable Message — English"
+                                    />
+                                </Field>
+                            </div>
+                        )}
                     </div>
 
                     <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -281,6 +342,18 @@ export default function Checkout({ form, gatewayReady }: { form: ThemeForm; gate
                                 })}
                             </div>
                         </Field>
+                    </div>
+
+                    {/* ومن أيّ فرعٍ يُنفَّذ — لمتجرٍ له أكثرُ من فرع (`Store\StoreBranches`) */}
+                    <div className="mt-5">
+                        <StoreBranchSettings
+                            branches={branches}
+                            branchId={form.data.store_branch_id}
+                            onBranch={(id) => form.setData('store_branch_id', id)}
+                            choice={form.data.store_pickup_branch_choice}
+                            onChoice={(on) => form.setData('store_pickup_branch_choice', on)}
+                            error={form.errors.store_branch_id}
+                        />
                     </div>
                 </SettingsGroup>
             </SettingsSection>

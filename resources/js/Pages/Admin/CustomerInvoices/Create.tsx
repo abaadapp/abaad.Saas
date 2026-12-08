@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import PaperFrame from '@/Components/PaperFrame';
-import { ChevronDown, Info, Paperclip, Plus, PlusCircle, RefreshCw, Save, Search, Send, Settings2, Star, Trash2, UserPlus } from 'lucide-react';
+import { ChevronDown, Info, Link2, Paperclip, Plus, PlusCircle, RefreshCw, Save, Search, Send, Settings2, Star, Trash2, UserPlus } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import BackLink from '@/Components/BackLink';
 import PageHeader from '@/Components/PageHeader';
@@ -19,16 +19,27 @@ import {
 } from '@/Components/ui/dialog';
 import { Input, Textarea } from '@/Components/ui/input';
 import { Label } from '@/Components/ui/label';
+import { attemptDone, attemptScope, pendingToken } from '@/lib/collection-attempt';
 import { money } from '@/lib/format';
-import { invoiceTotals } from '@/lib/invoice-totals';
-import { fold } from '@/lib/pages';
+import { invoiceTotals, withAddons } from '@/lib/invoice-totals';
+import { loyaltyReasonText, type LoyaltyReason } from '@/lib/loyalty';
+import { fold, matches, phoneNeedle, search } from '@/lib/search';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { PageProps } from '@/types';
+import { BoutiqueLineNote, BoutiquePiecesHint, type BoutiquePiecesPreview, listedPrice } from './partials/BoutiqueLine';
+import LineDetails, { detailsCount, type LineDetailsValue, type VariantRow } from './partials/LineDetails';
+import CustomerInvoicePreparationFields, {
+    EMPTY_PREPARATION,
+    preparationPayload,
+    type PreparationOptions,
+} from '@/Components/CustomerInvoicePreparationFields';
 
 interface CustomerRow {
     id: number;
     name: string;
+    /** اسمُه الإنجليزيّ — يُبحث به كما يُبحث بالاسم */
+    name_en?: string | null;
     customer_type: string | null;
     legal_name: string | null;
     tax_number: string | null;
@@ -44,15 +55,41 @@ interface CustomerRow {
     contact_person: string | null;
     payment_terms_days: number | null;
     allow_credit_sales: boolean;
+    /** مفاتيحُ رقمه مطبَّعةً في الخادم (`Customers::phoneKeys`) — الهاتفُ ورقمُ التواصل */
+    phone_keys?: string[];
+}
+
+// ‏وقاعدةُ رقم الهاتف في البحث صارت في `lib/search` (يقرؤها الصندوقُ أيضًا) — وتبقى تُستورد من هنا
+export { phoneNeedle } from '@/lib/search';
+
+/** هل يطابق العميلُ ما كُتب — باسمه العربيّ أو الإنجليزيّ، أو برقمه */
+export function customerMatches(c: Pick<CustomerRow, 'name' | 'name_en' | 'phone_keys'>, q: string): boolean {
+    if (fold(q) === '') return true;
+    // بقاعدة البحث الواحدة: كلُّ كلمةٍ في أحد الاسمين، بأيّ ترتيب — `lib/search`
+    if (matches(q, c.name, c.name_en)) return true;
+
+    const digits = phoneNeedle(q);
+
+    return digits !== null && (c.phone_keys ?? []).some((k) => k.includes(digits));
 }
 
 interface ProductRow {
+    /** بوتيكُه إن كان لبوتيك — تدخل حسابَه حين تُسدَّد الفاتورة كاملة */
+    boutique?: string | null;
+    /** نسبةُ المتجر منه — لمن يقرأ مالَ البوتيكات وحده، وإلّا `null` */
+    boutique_rate?: number | null;
     id: number;
     name: string;
+    /** اسمُه الإنجليزيّ — يُبحث به ويُعرض في الواجهة الإنجليزيّة */
+    name_en?: string | null;
     /** رمزُ الصنف وباركودُه — يُبحث بهما كما يُبحث بالاسم */
     sku: string | null;
     barcode: string | null;
     price: number;
+    /** مقاساتُه الفعّالة بأثمانها — والفارغةُ صنفٌ بلا مقاس */
+    variants?: VariantRow[];
+    /** الإضافاتُ التي تُباع معه (`ProductAddons::for`) — والخادمُ يسأل السؤالَ نفسَه */
+    addon_ids?: number[];
 }
 
 /**
@@ -90,6 +127,8 @@ interface May {
     pay: boolean;
     /** تبديلُ هويّة الورقة — قسمُ «الإعدادات» لا كتابةُ الفواتير */
     brand: boolean;
+    /** طلبُ الدفع برابط — `paymentLink.create`، لا «المالية» ولا التحصيل */
+    payment_link?: boolean;
 }
 
 interface Props {
@@ -115,6 +154,12 @@ interface Props {
     /** العميلُ الذي تُفتح عليه الشاشة — من `InvoiceBranding::defaultCustomerId` */
     default_customer_id: number | null;
     branding: Branding;
+    /** «التجهيز والتسليم» — لمن فُتح له التجهيزُ بعد السداد، و`null` لغيره */
+    preparation?: PreparationOptions | null;
+    /** أتُفتح روابطُ Paymob لهذا المتجر الآن؟ — `PaymentLinks::ready` */
+    payment_links_ready?: boolean;
+    /** رمزُ هذا النموذج — يُكتب مع الورقة، فإرسالٌ ثانٍ لا يكتب ثانية */
+    form_token?: string;
 }
 
 /**
@@ -142,7 +187,11 @@ interface Branding {
     legal_name: string;
 }
 
-interface Line {
+/**
+ * والبندُ يحمل ما اختير معه — مقاسُه وإضافاتُه وخياراتُه وملاحظتُه
+ * (`LineDetails`). والمالُ يُحسب في الخادم (`InvoiceLineDetails::expand`).
+ */
+interface Line extends LineDetailsValue {
     product_id: string;
     /*
      * إضافةٌ من الكتالوج — بندٌ مستقلٌّ لا تابعٌ لمنتج.
@@ -263,10 +312,22 @@ export default function CustomerInvoiceCreate({
     new_customer_id,
     default_customer_id,
     branding,
+    preparation = null,
+    payment_links_ready = false,
+    form_token = '',
 }: Props) {
-    const { context } = usePage<PageProps>().props;
+    const { context, auth } = usePage<PageProps>().props;
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
+    /*
+     * ورمزُ النموذج المرسَل يبقى حتّى يُرى النجاح — لا حتّى تُحدَّث الصفحة.
+     *
+     * الخادمُ يولّده مع كلّ عرضٍ للصفحة: فردٌّ ضاع ثمّ تحديثٌ وإعادةُ كتابة كانت تُصدر
+     * فاتورةً ثانيةً بتحصيلٍ ثانٍ والموظّفُ لا يعلم أنّ الأولى كُتبت. صار الرمزُ المرسَل
+     * في ذاكرة الجلسة لهذا المتجر والمستخدم، فالإرسالُ بعد التحديث يحمله ويصل إلى الأولى
+     * (`CustomerInvoiceController::alreadyWritten`). ويُمحى حين يُرى ردُّ النجاح.
+     */
+    const issueScope = attemptScope(auth?.user?.businessId, auth?.user?.id, 'issue');
 
     const [lines, setLines] = useState<Line[]>([blank(tax_rate)]);
     const [extra, setExtra] = useState(false);
@@ -333,7 +394,10 @@ export default function CustomerInvoiceCreate({
         // والرئيسيُّ أوّلُ القائمة — فما تراه الشاشةُ هو ما يُخزَّن
         bank_account_id: bank_accounts.length > 0 ? String(bank_accounts[0].id) : '',
         issue: false,
+        payment_link: false,
+        form_token,
         items: [] as Line[],
+        preparation: { ...EMPTY_PREPARATION },
     });
 
     /*
@@ -357,6 +421,21 @@ export default function CustomerInvoiceCreate({
 
     const setLine = (i: number, key: keyof Line, value: string) =>
         setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, [key]: value } : l)));
+    const patchLine = (i: number, next: Partial<Line>) =>
+        setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...next } : l)));
+
+    /* ونافذةُ التفاصيل مفتوحةٌ لكلّ بندٍ على حدة — وتُفتح وحدها لبندٍ اختير له شيء */
+    const [opened, setOpened] = useState<Set<number>>(new Set());
+    const toggleDetails = (i: number) =>
+        setOpened((prev) => {
+            const next = new Set(prev);
+            next.has(i) ? next.delete(i) : next.add(i);
+
+            return next;
+        });
+    // والأسماءُ في الشاشة بلغة الواجهة — لا بلغة الورقة المختارة للمعاينة
+    const uiLocale = usePage<{ locale?: string }>().props.locale;
+    const ln = (name: string, nameEn: string | null | undefined) => (uiLocale === 'en' && nameEn ? nameEn : name);
 
     /*
      * ملخّصٌ يُحسب في المتصفّح — وبقاعدة الخادم لا بقاعدةٍ تشبهها.
@@ -365,7 +444,7 @@ export default function CustomerInvoiceCreate({
      * `CustomerInvoices::compute`، ويقابلهما اختبارٌ حسابًا برقم فلا
      * تفترقان. وكانت مكتوبةً هنا فافترقت في ثلاثة — انظر الملفّ.
      */
-    const totals = useMemo(() => invoiceTotals(lines, tax_inclusive), [lines, tax_inclusive]);
+    const totals = useMemo(() => invoiceTotals(withAddons(lines, addons), tax_inclusive), [lines, addons, tax_inclusive]);
 
     /* ومدّةُ السداد تُحرّك تاريخ الاستحقاق — والتاريخُ يبقى قابلًا للكتابة */
     const setTerms = (value: string) => {
@@ -463,6 +542,78 @@ export default function CustomerInvoiceCreate({
     const [drawing, setDrawing] = useState(true);
 
     /*
+     * ═══ نقاطُ الولاء — عرضٌ من الخادم وجوابٌ من التاجر ═══
+     *
+     * ما يستطيع العميلُ خصمَه يحسبه الخادمُ مع المعاينة (`loyaltyQuote` —
+     * الحسابُ الذي تُكتب به الورقة)، ولا يُطبَّق حتى يُجاب التنبيه:
+     * «استخدام النقاط» أو «بدون خصم». وعميلٌ آخر يُسأل عنه من جديد.
+     */
+    const [loyaltyOffer, setLoyaltyOffer] = useState<LoyaltyOffer | null>(null);
+    const [serverTotals, setServerTotals] = useState<ServerTotals | null>(null);
+    /* وقطعُ البوتيك داخل الباقات وما سيرفضه الإصدار — من الخادم مع المعاينة؛ ولا مفتاحَ والسياسةُ مطفأة */
+    const [piecesHint, setPiecesHint] = useState<BoutiquePiecesPreview | null>(null);
+    const [redeem, setRedeem] = useState<'ask' | 'use' | 'skip'>('ask');
+    /*
+     * ═══ وما وافق عليه التاجرُ يُحفظ كما رآه ═══
+     *
+     * كان الخصمُ يتبع آخرَ عرضٍ رسمته المعاينة: رصيدٌ صُرف في الصندوق أو
+     * قاعدةٌ غيّرت قيمةَ النقطة، فيتبدّل المبلغُ تحت «استخدام النقاط» ولا
+     * يُسأل أحد. فيُمسك هنا ما وافق عليه (النقاطَ وقيمتَها) ويُرسل كما هو،
+     * والخادمُ يقارن الاثنين بما يحسبه (`CustomerInvoices::create`).
+     *
+     * ═══ وتغيّرُ المبلغ أو الرصيد يُعيد الحسابَ وحده — ويُقال ذلك ═══
+     *
+     * بندٌ أُضيف أو رصيدٌ صُرف في الصندوق: العرضُ الجديد من الخادم يحلّ محلَّ
+     * القديم تحت «استخدام النقاط» — كما يفعل الصندوقُ حين تتبدّل سلّتُه —
+     * ويُكتب تحته أنّه أُعيد، والملخّصُ يُرسم بخصمه الجديد قبل الحفظ. وما لم
+     * يعد مؤهَّلًا يُسقط الاختيارَ ويُقال سببُه: لا خصمَ يُرسل بلا شروطه.
+     */
+    const [agreed, setAgreed] = useState<{ points: number; discount: number } | null>(null);
+    const [redeemNotice, setRedeemNotice] = useState('');
+    const [redeemRecalc, setRedeemRecalc] = useState('');
+    useEffect(() => {
+        setRedeem('ask');
+        setAgreed(null);
+        setRedeemNotice('');
+        setRedeemRecalc('');
+    }, [form.data.customer_id]);
+
+    const chooseRedeem = (choice: 'ask' | 'use' | 'skip') => {
+        setRedeemNotice('');
+        setRedeemRecalc('');
+        setAgreed(choice === 'use' && loyaltyOffer?.eligible ? { points: loyaltyOffer.points, discount: loyaltyOffer.discount } : null);
+        setRedeem(choice === 'use' && !loyaltyOffer?.eligible ? 'ask' : choice);
+    };
+
+    useEffect(() => {
+        if (redeem !== 'use' || agreed === null) return;
+        if (!loyaltyOffer?.eligible || loyaltyOffer.points <= 0) {
+            setRedeem('ask');
+            setAgreed(null);
+            setRedeemRecalc('');
+            setRedeemNotice(t('تغيّر ما يُخصم بالنقاط — راجع العرض واختر من جديد.'));
+            return;
+        }
+        const same = loyaltyOffer.points === agreed.points && Math.abs(loyaltyOffer.discount - agreed.discount) < 0.0005;
+        if (!same) {
+            setAgreed({ points: loyaltyOffer.points, discount: loyaltyOffer.discount });
+            setRedeemRecalc(t('أُعيد احتساب خصم النقاط على المبلغ أو الرصيد الجديد — راجعه قبل الحفظ.'));
+        }
+    }, [loyaltyOffer, redeem, agreed, t]);
+
+    const redeemPoints = redeem === 'use' && agreed !== null ? agreed.points : 0;
+
+    /*
+     * والملخّصُ بعد خصم النقاط من الخادم: النقاطُ تُوزَّع على البنود وتُحسب
+     * ضريبتُها على ما بقي (`CustomerInvoices::withLoyalty`) — وحسابُ الشاشة
+     * لا يعرف ذلك. فما دام الخصمُ مختارًا يُعرض ما حسبه الخادمُ لا ما خمّنته.
+     */
+    const shown: ServerTotals =
+        redeemPoints > 0 && serverTotals && serverTotals.loyalty_points === redeemPoints
+            ? serverTotals
+            : { ...totals, loyalty_points: 0, loyalty_discount: 0 };
+
+    /*
      * وورقةٌ واحدة تُرسم في كلّ لحظة.
      *
      * كلُّ ضغطة حرفٍ في البنود أو الملاحظة تطلب رسمًا، وردودُ الخادم لا تصل
@@ -495,8 +646,9 @@ export default function CustomerInvoiceCreate({
             /* ولغةُ الرسم مع الحمولة: الورقةُ تُبنى في الخادم بها لا تُترجَم هنا */
             lang,
             items: lines,
+            redeem_points: redeemPoints,
         }),
-        [form.data, lines, needsAccount, lang],
+        [form.data, lines, needsAccount, lang, redeemPoints],
     );
 
     const draw = useCallback(async () => {
@@ -519,6 +671,9 @@ export default function CustomerInvoiceCreate({
 
             if (mine === ticket.current) {
                 setHtml(typeof body.html === 'string' ? body.html : '');
+                setLoyaltyOffer(body.loyalty ?? null);
+                setServerTotals(body.totals ?? null);
+                setPiecesHint(body.boutique_pieces ?? null);
             }
         } catch {
             /* شبكةٌ انقطعت: تبقى آخر صورةٍ رُسمت، ولا تُمحى الورقة أمام صاحبها */
@@ -538,11 +693,21 @@ export default function CustomerInvoiceCreate({
 
     const credit = form.data.payment_method === CREDIT;
 
-    const submit = (issue: boolean) => {
+    /*
+     * «إصدار الفاتورة وإنشاء رابط دفع» — لمن يملك الإصدارَ وطلبَ الدفع معًا،
+     * ومتجرُه تُفتح له روابط Paymob. والفاتورةُ آجلة: الرابطُ يطلب ما بقي، و«نقدي»
+     * أو غيرُه يُسجَّل تحصيلًا الآن فلا يبقى ما يُطلب — فيُقال ذلك ويبقى الإصدارُ.
+     */
+    const offersLink = may.issue && !!may.payment_link && payment_links_ready;
+
+    const submit = (issue: boolean, paymentLink = false) => {
+        const token = pendingToken(issueScope, String(form.data.form_token ?? ''));
         // و«مخصص» لا يُرسَل مدّةً: الخادمُ يخزّن عددَ أيّامٍ أو لا شيء
         form.transform((data) => ({
             ...data,
+            form_token: token,
             issue,
+            payment_link: paymentLink,
             items: lines,
             payment_terms_days: data.payment_terms_days === CUSTOM ? '' : data.payment_terms_days,
             /*
@@ -564,8 +729,28 @@ export default function CustomerInvoiceCreate({
             paid_amount: credit ? '' : data.paid_amount,
             payment_date: credit ? '' : data.payment_date,
             payment_reference: credit ? '' : data.payment_reference,
+            // والتجهيزُ لمن فُتح له وحده — ومطفأً لا يحمل إلّا مفتاحه
+            preparation: preparation ? preparationPayload(data.preparation) : undefined,
+            // ونقاطٌ اختار استبدالَها — صفرٌ ما لم يضغط «استخدام النقاط»
+            redeem_points: redeemPoints,
+            // وقيمتُها كما رآها — فإن حسب الخادمُ غيرَها ردّ الورقةَ ومعها العرضُ الصحيح
+            redeem_discount: redeemPoints > 0 && agreed !== null ? agreed.discount : null,
         }));
-        form.post('/admin/customer-invoices', { preserveScroll: true, forceFormData: files.length > 0 });
+        form.post('/admin/customer-invoices', {
+            preserveScroll: true,
+            forceFormData: files.length > 0,
+            // ورُئي النجاح — الفاتورةُ كُتبت أو رُدّت أختُها: فالنموذجُ التالي برمزه الجديد
+            onSuccess: () => attemptDone(issueScope),
+            onError: (errors) => {
+                // عرضٌ تغيّر: لا خصمَ حتّى يختار من جديد، والعرضُ يُجلب الآن لا بعد ضغطة حرف
+                if ((errors as Record<string, string | undefined>).redeem_points) {
+                    setRedeem('ask');
+                    setAgreed(null);
+                    setRedeemRecalc('');
+                    void draw();
+                }
+            },
+        });
     };
 
     return (
@@ -622,9 +807,36 @@ export default function CustomerInvoiceCreate({
                                 {t('إصدار الفاتورة')}
                             </Button>
                         )}
+                        {offersLink && (
+                            <Button
+                                variant="outline"
+                                disabled={form.processing || !credit}
+                                onClick={() => submit(true, true)}
+                                data-testid="issue-with-payment-link"
+                                title={!credit ? t('رابط الدفع لفاتورةٍ آجلة — اختر «آجل»') : undefined}
+                            >
+                                <Link2 />
+                                {t('إصدار الفاتورة وإنشاء رابط دفع')}
+                            </Button>
+                        )}
                     </>
                 }
             />
+
+            {/*
+                ولماذا لا يُطلب رابطٌ مع «نقدي» — يُقال بجانب الزرّ لا بعد الضغط.
+                والإصدارُ العاديّ يبقى: من قبض المال لا يحتاج رابطًا.
+            */}
+            {offersLink && !credit && (
+                <p className="mb-4 rounded-[10px] border border-[#fde68a] bg-[#fffbeb] p-3 text-[12px] text-[#92400e]" data-testid="payment-link-needs-credit">
+                    {t('رابط الدفع يطلب ما بقي على الفاتورة. مع «نقدي» وما شابهه يُسجَّل التحصيل الآن فلا يبقى ما يُطلب — اختر «آجل» لإنشاء الرابط، أو أصدر الفاتورة كما هي.')}
+                </p>
+            )}
+            {(form.errors as Record<string, string | undefined>).payment_link && (
+                <p className="mb-4 rounded-[10px] border border-[#fecaca] bg-[#fef2f2] p-3 text-[12px] text-[#b91c1c]" data-testid="payment-link-error">
+                    {(form.errors as Record<string, string | undefined>).payment_link}
+                </p>
+            )}
 
             {/*
                 ومن لا يملك الإصدار يُقال له — ولا يُرسم له زرٌّ يُردّ عنه.
@@ -726,6 +938,15 @@ export default function CustomerInvoiceCreate({
                                     </div>
                                 )}
                             </div>
+
+                            <LoyaltyPrompt
+                                offer={loyaltyOffer}
+                                choice={redeem}
+                                onChoose={chooseRedeem}
+                                error={(form.errors as Record<string, string | undefined>).redeem_points}
+                                notice={redeemNotice}
+                                recalculated={redeemRecalc}
+                            />
 
                             {/* ── تاريخ الإصدار ── */}
                             <div className="space-y-1.5">
@@ -950,9 +1171,14 @@ export default function CustomerInvoiceCreate({
                                             0,
                                             NUMBER(line.quantity) * NUMBER(line.unit_price) - NUMBER(line.discount),
                                         );
+                                        const product = line.product_id
+                                            ? (products.find((p) => String(p.id) === line.product_id) ?? null)
+                                            : null;
+                                        const count = detailsCount(line);
 
                                         return (
-                                            <tr key={i} className="border-t border-[var(--ui-border,#e8e8e8)]">
+                                            <Fragment key={i}>
+                                            <tr className="border-t border-[var(--ui-border,#e8e8e8)]">
                                                 <td className="p-2 text-[#9ca3af]">{i + 1}</td>
                                                 <td className="p-2">
                                                     {/*
@@ -967,11 +1193,40 @@ export default function CustomerInvoiceCreate({
                                                             <span className="truncate text-[#111]">{line.description}</span>
                                                         </div>
                                                     ) : (
-                                                        <Input
-                                                            value={line.description}
-                                                            onChange={(e) => setLine(i, 'description', e.target.value)}
-                                                            placeholder={t('الوصف')}
-                                                        />
+                                                        <>
+                                                            <Input
+                                                                value={line.description}
+                                                                onChange={(e) => setLine(i, 'description', e.target.value)}
+                                                                placeholder={t('الوصف')}
+                                                            />
+                                                            {/*
+                                                                وما يُختار مع البند — مقاسُه وإضافاتُه وخياراتُه
+                                                                وملاحظتُه — تحت سطره بضغطة، لا أعمدةٌ تُزحم الجدول
+                                                                على الجوّال.
+                                                            */}
+                                                            <button
+                                                                type="button"
+                                                                data-testid="line-details-toggle"
+                                                                aria-expanded={opened.has(i)}
+                                                                onClick={() => toggleDetails(i)}
+                                                                className="mt-1 px-1 text-[12px] font-medium text-[#6d28d9] hover:underline"
+                                                            >
+                                                                {t(product ? 'المقاس والإضافات والتفاصيل' : 'الخيارات والملاحظة')}
+                                                                {count > 0 && ` (${count})`}
+                                                            </button>
+                                                            {/* صنفُ بوتيك: متى يدخل حسابَه، ومن يتحمّل خصمَه — يُقال لكاتبها ولا يُمنع */}
+                                                            {product?.boutique && (
+                                                                <BoutiqueLineNote
+                                                                    boutique={product.boutique}
+                                                                    rate={product.boutique_rate ?? null}
+                                                                    gross={NUMBER(line.quantity) * NUMBER(line.unit_price)}
+                                                                    discount={NUMBER(line.discount)}
+                                                                    price={NUMBER(line.unit_price)}
+                                                                    listed={listedPrice(product, line.variant_id)}
+                                                                    money={(v) => money(v, context!.currency)}
+                                                                />
+                                                            )}
+                                                        </>
                                                     )}
                                                 </td>
                                                 <td className="p-2">
@@ -998,6 +1253,7 @@ export default function CustomerInvoiceCreate({
                                                         <Input
                                                             value={line.unit_price}
                                                             onChange={(e) => setLine(i, 'unit_price', e.target.value)}
+                                                            aria-label={t('سعر الوحدة')}
                                                         />
                                                     )}
                                                 </td>
@@ -1005,6 +1261,7 @@ export default function CustomerInvoiceCreate({
                                                     <Input
                                                         value={line.discount}
                                                         onChange={(e) => setLine(i, 'discount', e.target.value)}
+                                                        aria-label={t('الخصم')}
                                                     />
                                                 </td>
                                                 <td className="p-2">
@@ -1034,6 +1291,32 @@ export default function CustomerInvoiceCreate({
                                                     </Button>
                                                 </td>
                                             </tr>
+                                            {!line.addon_id && opened.has(i) && (
+                                                <tr>
+                                                    <td />
+                                                    <td colSpan={7} className="px-2 pb-3">
+                                                        <LineDetails
+                                                            value={line}
+                                                            onChange={(next) => patchLine(i, next)}
+                                                            variants={product ? (product.variants ?? []) : null}
+                                                            addons={product ? addons.filter((a) => (product.addon_ids ?? []).includes(a.id)) : null}
+                                                            onVariant={(v) => {
+                                                                if (!product) return;
+                                                                const auto = (name: string) => line.description.trim() === '' || line.description === product.name || line.description.startsWith(`${product.name} — `) ? name : line.description;
+                                                                patchLine(i, {
+                                                                    variant_id: v ? String(v.id) : '',
+                                                                    // والاسمُ يتبع المقاس ما لم يُكتب بيد — والثمنُ ثمنُ المقاس
+                                                                    description: auto(v ? `${product.name} — ${v.name}` : product.name),
+                                                                    unit_price: String(v ? v.price : product.price),
+                                                                });
+                                                            }}
+                                                            money={m}
+                                                            label={ln}
+                                                        />
+                                                    </td>
+                                                </tr>
+                                            )}
+                                            </Fragment>
                                         );
                                     })}
                                 </tbody>
@@ -1051,6 +1334,8 @@ export default function CustomerInvoiceCreate({
                             {t('إضافة بند')}
                         </Button>
 
+                        <BoutiquePiecesHint preview={piecesHint} />
+
                         {form.errors.items && <Err msg={form.errors.items} />}
                     </Card>
 
@@ -1058,20 +1343,26 @@ export default function CustomerInvoiceCreate({
                         <h2 className="mb-4 text-[15px] font-bold text-[#111]">{t('ملخص الفاتورة')}</h2>
 
                         <dl className="space-y-2 text-[13px]">
-                            <Row label={t('قيمة الأصناف')} value={m(totals.subtotal)} />
+                            <Row label={t('قيمة الأصناف')} value={m(shown.subtotal)} />
                             {/*
                                 و«الخصم» لا «خصم عام»: هو مجموعُ خصومات البنود،
                                 ولا خصمَ على مستوى الفاتورة في النظام. واسمٌ
                                 يَعِد بحقلٍ لا وجود له يجعل من يبحث عنه يظنّ
                                 الشاشةَ ناقصة.
                             */}
-                            <Row label={t('الخصم')} value={m(totals.discount)} />
-                            <Row label={t('الضريبة')} value={m(totals.tax)} />
+                            <Row label={t('الخصم')} value={m(shown.discount - shown.loyalty_discount)} />
+                            {shown.loyalty_discount > 0 && (
+                                <Row
+                                    label={`${t('خصم نقاط الولاء')} (${shown.loyalty_points} ${t('نقطة')})`}
+                                    value={m(shown.loyalty_discount)}
+                                />
+                            )}
+                            <Row label={t('الضريبة')} value={m(shown.tax)} />
                         </dl>
 
                         <div className="mt-3 flex items-center justify-between rounded-[10px] bg-[#f5f3ff] px-3 py-2.5">
                             <span className="text-[14px] font-bold text-[#111]">{t('الإجمالي')}</span>
-                            <span className="text-[16px] font-bold tabular-nums text-[#6d28d9]">{m(totals.total)}</span>
+                            <span className="text-[16px] font-bold tabular-nums text-[#6d28d9]">{m(shown.total)}</span>
                         </div>
                     </Card>
 
@@ -1092,7 +1383,8 @@ export default function CustomerInvoiceCreate({
                                     ويسجّل من شاشةٍ ثانية.
                                 */}
                                 <div className="space-y-2.5 pt-1">
-                                    {methods.map((value) => (
+                                    {/* والقبضُ الآن تحصيلٌ — لمن يسجّله وحده؛ وغيرُه يُصدر «آجل» كما يقبله الخادم */}
+                                    {methods.filter((value) => may.pay || value === CREDIT).map((value) => (
                                         <label key={value} className="flex items-center gap-2 text-[13px]">
                                             <input
                                                 type="radio"
@@ -1125,7 +1417,7 @@ export default function CustomerInvoiceCreate({
                                             inputMode="decimal"
                                             value={form.data.paid_amount}
                                             onChange={(e) => form.setData('paid_amount', e.target.value)}
-                                            placeholder={totals.total.toFixed(3)}
+                                            placeholder={shown.total.toFixed(3)}
                                         />
                                         {form.errors.paid_amount ? (
                                             <Err msg={form.errors.paid_amount} />
@@ -1327,6 +1619,21 @@ export default function CustomerInvoiceCreate({
                     </div>
 
                     {/*
+                        ───────── التجهيز والتسليم ─────────
+
+                        لمن فتح له مديرُ المنصّة التجهيزَ بعد السداد وحده. ولا
+                        يمسّ بندًا ولا مبلغًا: يُقرأ في لوحة التجهيز بعد السداد.
+                    */}
+                    {preparation && (
+                        <CustomerInvoicePreparationFields
+                            value={form.data.preparation}
+                            onChange={(patch) => form.setData('preparation', { ...form.data.preparation, ...patch })}
+                            options={preparation}
+                            errors={form.errors as Record<string, string | undefined>}
+                        />
+                    )}
+
+                    {/*
                         ───────── المرفقات ─────────
 
                         ومرفقاتُ الورقة: أمرُ شراء الجهة وعقدُها وطلبُها الموقَّع.
@@ -1507,13 +1814,10 @@ export default function CustomerInvoiceCreate({
                 onPick={(p) =>
                     setLines((prev) =>
                         append(prev, {
+                            ...blank(tax_rate),
                             product_id: String(p.id),
-                            addon_id: '',
                             description: p.name,
-                            quantity: '1',
                             unit_price: String(p.price),
-                            discount: '0',
-                            tax_rate: String(tax_rate),
                         }),
                     )
                 }
@@ -1528,13 +1832,10 @@ export default function CustomerInvoiceCreate({
                 onPick={(a) =>
                     setLines((prev) =>
                         append(prev, {
-                            product_id: '',
+                            ...blank(tax_rate),
                             addon_id: String(a.id),
                             description: a.name,
-                            quantity: '1',
                             unit_price: String(a.price),
-                            discount: '0',
-                            tax_rate: String(tax_rate),
                         }),
                     )
                 }
@@ -1784,8 +2085,13 @@ function blank(rate: number): Line {
         unit_price: '0',
         discount: '0',
         tax_rate: String(rate),
+        variant_id: '',
+        note: '',
+        options: [],
+        addons: [],
     };
 }
+
 
 /**
  * بندٌ من الكتالوج يُلحق بالبنود — ويحلّ محلّ السطر الفارغ الأوّل.
@@ -1818,6 +2124,127 @@ function addDays(from: string, days: number): string {
     d.setDate(d.getDate() + days);
 
     return d.toISOString().slice(0, 10);
+}
+
+interface LoyaltyOffer {
+    eligible: boolean;
+    reason: LoyaltyReason | null;
+    balance: number;
+    points: number;
+    discount: number;
+    /** كم بالمئة من الفاتورة المؤهّلة — في طريقة النسبة وحدها (`Loyalty::percentOf`) */
+    percent?: number | null;
+}
+
+interface ServerTotals {
+    subtotal: number;
+    discount: number;
+    tax: number;
+    total: number;
+    loyalty_points: number;
+    loyalty_discount: number;
+}
+
+/**
+ * تنبيهُ النقاط تحت العميل — يُسأل ولا يُطبَّق.
+ *
+ * عميلٌ مؤهَّل يُقال رصيدُه وما يستطيع خصمَه من هذه الفاتورة، ومعه زرّان:
+ * «استخدام النقاط» و«بدون خصم». ولا خصمَ قبل الضغط. وعميلٌ برصيدٍ لا يُستبدل
+ * يُقال السببُ — فلا يبحث التاجرُ عن زرٍّ لا يظهر.
+ */
+export function LoyaltyPrompt({
+    offer,
+    choice,
+    onChoose,
+    error,
+    notice,
+    recalculated,
+}: {
+    offer: LoyaltyOffer | null;
+    choice: 'ask' | 'use' | 'skip';
+    onChoose: (c: 'ask' | 'use' | 'skip') => void;
+    error?: string;
+    /** عرضٌ لم يعد مؤهَّلًا بعد «استخدام النقاط» فأُلغي الاختيار — يُقال لماذا عاد السؤال */
+    notice?: string;
+    /** عرضٌ أُعيد حسابُه وبقي الاختيار — يُقال ذلك تحت الخصم الجديد */
+    recalculated?: string;
+}) {
+    const t = useTranslate();
+    const { context } = usePage<PageProps>().props;
+    const m = (v: number) => money(v, context!.currency);
+
+    /*
+     * وردُّ الخادم يُقرأ ولو لم يبقَ ما يُعرض: رصيدٌ صُرف كلُّه في الصندوق
+     * بين العرض والحفظ لا يُخفي السببَ الذي رُدّت به الورقة.
+     */
+    const said = error || notice;
+    if (!offer || offer.balance <= 0) {
+        return said ? (
+            <p data-testid="invoice-loyalty-changed" role="alert" className="text-[12px] text-[#b91c1c] sm:col-span-2">
+                {said}
+            </p>
+        ) : null;
+    }
+
+    if (!offer.eligible) {
+        const why = loyaltyReasonText(offer.reason, t);
+
+        return why || said ? (
+            <div className="sm:col-span-2">
+                {why && (
+                    <p data-testid="invoice-loyalty-reason" className="text-[12px] text-[#6b7280]">
+                        {t('نقاط العميل:')} {offer.balance} — {why}
+                    </p>
+                )}
+                {said && (
+                    <p data-testid="invoice-loyalty-changed" role="alert" className="mt-1 text-[12px] text-[#b91c1c]">
+                        {said}
+                    </p>
+                )}
+            </div>
+        ) : null;
+    }
+
+    return (
+        <div
+            data-testid="invoice-loyalty"
+            role="alert"
+            className="rounded-[10px] border border-[#fbcfe8] bg-[#fdf2f8] p-3 sm:col-span-2"
+        >
+            <p className="text-[13px] font-semibold text-[#be185d]">
+                {t('نقاط العميل:')} {offer.balance} — {t('يستطيع خصم')} {m(offer.discount)}
+                {offer.percent != null && ` (${offer.percent}%)`} {t('مقابل')} {offer.points} {t('نقطة من هذه الفاتورة')}
+            </p>
+
+            {choice === 'ask' ? (
+                <div className="mt-2 flex flex-wrap gap-2">
+                    <Button type="button" size="sm" onClick={() => onChoose('use')}>
+                        {t('استخدام النقاط')}
+                    </Button>
+                    <Button type="button" size="sm" variant="outline" onClick={() => onChoose('skip')}>
+                        {t('بدون خصم')}
+                    </Button>
+                </div>
+            ) : (
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px] text-[#be185d]">
+                    <span data-testid="invoice-loyalty-choice">
+                        {choice === 'use' ? t('يُخصم من رصيده عند إصدار الفاتورة') : t('بدون خصم')}
+                    </span>
+                    <button type="button" className="font-medium underline" onClick={() => onChoose(choice === 'use' ? 'skip' : 'use')}>
+                        {choice === 'use' ? t('إلغاء') : t('استخدام النقاط')}
+                    </button>
+                </div>
+            )}
+
+            {choice === 'use' && recalculated && !error && (
+                <p data-testid="invoice-loyalty-recalculated" className="mt-1 text-[12px] text-[#9d174d]">
+                    {recalculated}
+                </p>
+            )}
+
+            {error ? <Err msg={error} /> : notice ? <Err msg={notice} /> : null}
+        </div>
+    );
 }
 
 function Err({ msg }: { msg: string }) {
@@ -1856,11 +2283,8 @@ function CustomerPicker({
         return null;
     }
 
-    const needle = q.trim().toLowerCase();
-    const shown = (needle === '' ? customers : customers.filter((c) => c.name.toLowerCase().includes(needle))).slice(
-        0,
-        50,
-    );
+    // بالاسم أو بالرقم — ولا يُنشأ عميلٌ من البحث: «عميل جديد» زرٌّ مستقلّ
+    const shown = customers.filter((c) => customerMatches(c, q)).slice(0, 50);
 
     return (
         <div className="relative">
@@ -1872,7 +2296,7 @@ function CustomerPicker({
                 }}
                 onFocus={() => setOpen(true)}
                 onBlur={() => window.setTimeout(() => setOpen(false), 150)}
-                placeholder={t('ابحث عن عميل أو اختر من القائمة')}
+                placeholder={t('ابحث باسم العميل أو رقم هاتفه، أو اختر من القائمة')}
             />
 
             {open && (
@@ -1892,10 +2316,16 @@ function CustomerPicker({
                             {c.customer_type && c.customer_type !== 'فرد' && (
                                 <span className="ms-2 text-[11px] text-[#9ca3af]">{c.customer_type}</span>
                             )}
+                            {/* والرقمُ معه دائمًا — عميلان باسمٍ واحد يفرّقهما رقمُهما */}
+                            {(c.phone || c.contact_phone) && (
+                                <span className="block text-[11px] text-[#6b7280]" data-testid="picker-phone">
+                                    <bdi dir="ltr">{c.phone || c.contact_phone}</bdi>
+                                </span>
+                            )}
                         </button>
                     ))}
                     {shown.length === 0 && (
-                        <p className="p-3 text-[12px] text-[#9ca3af]">{t('لا عميل بهذا الاسم')}</p>
+                        <p className="p-3 text-[12px] text-[#9ca3af]">{t('لا عميل بهذا الاسم أو الرقم')}</p>
                     )}
                 </div>
             )}
@@ -2007,20 +2437,23 @@ export function ProductDialog({
      * فنجت المطفرة: الثانيةُ كانت تحرسها. وشرطان يقولان الشيء نفسه يفترقان
      * يومًا، فيقول العدّادُ «من ٤٠» وتعرض القائمةُ غيرها.
      */
-    const matched = useMemo(() => {
-        const needle = fold(q);
-
-        if (needle === '') {
-            return products;
-        }
-
-        return products.filter(
-            (p) =>
-                fold(p.name).includes(needle) ||
-                fold(p.sku ?? '').includes(needle) ||
-                fold(p.barcode ?? '').includes(needle),
-        );
-    }, [products, q]);
+    /*
+     * بقاعدة البحث الواحدة (`lib/search`): الاسمان والرمز والباركود، كلُّ كلمةٍ
+     * في أحدها بأيّ ترتيب. وبالاسم الإنجليزيّ: من يكتب «Rose» يجد «وردة» إن
+     * كُتب لها اسمُها. والأقربُ أوّلًا — الرمزُ أو الباركودُ كما كُتب تمامًا
+     * في رأس القائمة، فـEnter بعد قارئ الباركود يأخذ صنفَه لا أوّلَ ما يحويه.
+     */
+    const matched = useMemo(
+        () =>
+            search(
+                products,
+                q,
+                (p) => [p.name, p.name_en, p.sku, p.barcode],
+                (p) => [p.sku, p.barcode],
+                (p) => [p.name, p.name_en],
+            ),
+        [products, q],
+    );
 
     const shown = useMemo(() => matched.slice(0, SHOWN), [matched]);
     const total = matched.length;
@@ -2219,15 +2652,7 @@ export function AddonDialog({
     }, [open]);
 
     // ‏والاسمان: «Chocolate» يجدها كما تجدها «شوكولاتة»
-    const matched = useMemo(() => {
-        const needle = fold(q);
-
-        if (needle === '') {
-            return addons;
-        }
-
-        return addons.filter((a) => fold(a.name).includes(needle) || fold(a.name_en ?? '').includes(needle));
-    }, [addons, q]);
+    const matched = useMemo(() => search(addons, q, (a) => [a.name, a.name_en], () => [], (a) => [a.name, a.name_en]), [addons, q]);
 
     const shown = useMemo(() => matched.slice(0, SHOWN), [matched]);
     const total = matched.length;

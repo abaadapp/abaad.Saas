@@ -43,6 +43,8 @@ class TheInvoiceChargesWhatTheShopSettingsSayTest extends TestCase
         app()->setLocale('ar');
 
         $this->business = Business::create(['name' => 'متجري', 'type' => 'عام', 'status' => 'نشط']);
+        // متجرٌ مسجَّل يجبي الضريبة — بالتفعيل الصريح، فالغيابُ إطفاء (`Vat::enabled`)
+        Setting::updateOrCreate(['business_id' => $this->business->id, 'key' => 'vat_enabled'], ['value' => '1']);
         Branch::create(['business_id' => $this->business->id, 'name' => 'الرئيسي']);
 
         $this->owner = User::create([
@@ -202,21 +204,24 @@ class TheInvoiceChargesWhatTheShopSettingsSayTest extends TestCase
     {
         $ts = file_get_contents(base_path('resources/js/lib/invoice-totals.ts'));
 
+        // بالبيسات منذ `VatLines`: الخصمُ يُقصَر إلى قيمة البند (والسالبُ صفرٌ في `milli`)،
+        // وضريبةُ البند من المحرّك نفسِه الذي يحسب به الخادمُ والصندوق
         $this->assertStringContainsString(
-            'Math.min(Math.max(0, num(line.discount)), gross)',
+            'const off = offRaw < g ? offRaw : g;',
             $ts,
             'قصُّ الخصم في الشاشة يخالف الخادم',
         );
         $this->assertStringContainsString(
-            'inclusive ? (net * rate) / (100 + rate) : (net * rate) / 100',
+            'taxB += vatLineTax(g - off, num(line.tax_rate), inclusive);',
             $ts,
             'استخراجُ الضريبة في الشاشة يخالف الخادم',
         );
-        $this->assertStringContainsString('inclusive ? gross_sum - tax : gross_sum', $ts);
+        $this->assertStringContainsString('inclusive ? grossB - taxB : grossB', $ts);
 
         // وشاشةُ الإنشاء تنادي الوحدةَ ولا تكتب صيغةً من عندها
         $screen = file_get_contents(resource_path('js/Pages/Admin/CustomerInvoices/Create.tsx'));
-        $this->assertStringContainsString('invoiceTotals(lines, tax_inclusive)', $screen);
+        // والإضافةُ المدفوعةُ مع صنفها سطرٌ يُحسب بالصيغة نفسِها (`withAddons`) — لا صيغةٌ ثانية
+        $this->assertStringContainsString('invoiceTotals(withAddons(lines, addons), tax_inclusive)', $screen);
 
         // والخادمُ يقول الشيء نفسه بالأرقام — وهي أرقامُ اختبار الشاشة
         $this->set($this->business->id, 'vat_rate', '5');

@@ -70,12 +70,41 @@ class Notifications
         'support-reply-' => [self::INFO, self::AUTO],
         'support-' => [self::INFO, self::AUTO],
         'sub-' => [self::INFO, self::MANUAL],
+        // تسجيلٌ ذاتيٌّ من الموقع — خبرٌ لمدير المنصّة يُقرأ ويُخفى، لا شيءَ يُنجَز
+        'self-signup-business-' => [self::INFO, self::MANUAL],
+        // لا نسخةَ احتياطيّةً ناجحةً منذ 36 ساعة — لمدير المنصّة وحدَه، ويُغلق حين تنجح نسخة (`BackupHealth`)
+        'backup-stale-' => [self::TASK, self::AUTO],
         'gbp-review-' => [self::TASK, self::MANUAL],
         'wa-delivery' => [self::TASK, self::AUTO],
+        // ‏‏رقمٌ رُبط من رابطٍ أرسله فريقُ أبعاد — خبرٌ يُقرأ ويُخفى (`WhatsAppClientLinks`)
+        'wa-client-link-' => [self::INFO, self::MANUAL],
+        // ‏‏ورقمٌ صار رقمَ إرسال متجره خبرٌ يُخفى؛ وما ينتظر أو تعطّل يُغلق وحده حين يزول سببه (`WhatsAppSender`)
+        'wa-sender-on-' => [self::INFO, self::MANUAL],
+        'wa-sender-wait-' => [self::TASK, self::AUTO],
+        'wa-sender-down-' => [self::TASK, self::AUTO],
         'daily-' => [self::INFO, self::MANUAL],
         'archive-' => [self::INFO, self::MANUAL],
+        // أرشيفٌ تغيّر بعد تجهيزه (`BusinessArchive::changedSinceBuilt`) — خبرٌ يُقرأ ويُخفى
+        'archive-changed-' => [self::INFO, self::MANUAL],
         'grn-' => [self::TASK, self::AUTO],
+        // أوّلُ الشهر (`Demo::monthStartReminders`): المسيرةُ والإهلاكُ يُغلقهما الاعتمادُ والترحيل،
+        // ومراجعةُ من انضمّ أو عُطّل لا دليلَ عليها في القاعدة — فيُصدَّق صاحبُها
+        'month-payroll-' => [self::TASK, self::AUTO],
+        'month-depreciation-' => [self::TASK, self::AUTO],
+        'month-joined-' => [self::TASK, self::MANUAL],
+        'month-left-' => [self::TASK, self::MANUAL],
         'low-' => [self::TASK, self::AUTO],
+        // مبيعاتُ بوتيكٍ من شهرٍ مضى لم تُسوَّ — يُغلق وحده حين تُصدَر ورقتُها (`BoutiqueReminders`)
+        'boutique-unsettled-' => [self::TASK, self::AUTO],
+        // صندوقٌ لن يخرج منه إيصالُه — يُغلق وحده حين يُصلَح (`TillHealth::bellItems`)
+        'till-printer-' => [self::TASK, self::AUTO],
+        /*
+         * وتنبيهاتُ الفروع: ما يُنجز يُغلق وحده حين يزول سببه — اعتُمد الطلب،
+         * أُرسل السند، استُلم، سُوّي الفرق. والرفضُ والتكرارُ خبران يُقرآن.
+         */
+        'branch-rejected-' => [self::INFO, self::AUTO],
+        'branch-repeat-' => [self::INFO, self::AUTO],
+        'branch-' => [self::TASK, self::AUTO],
         'dormant-' => [self::TASK, self::MANUAL],
         'custom-' => [self::TASK, self::MANUAL],
         'stray-payment-' => [self::TASK, self::MANUAL],
@@ -91,6 +120,12 @@ class Notifications
          * يُسلّمه ويُحصّل بطريقةٍ أخرى.
          */
         'refunded-order-' => [self::TASK, self::MANUAL],
+        /*
+         * وبيعةُ صندوقٍ اكتملت بلا اتصال وخصمُ نقاطها لا يغطّيه رصيدُ العميل
+         * حين وصلت (`PosController::reviewRedemption`). لا تُردّ ولا يتغيّر
+         * مبلغُها؛ يقرّر صاحبُ المحلّ — ولا سجلَّ عندنا يقول إنّه قرّر.
+         */
+        'loyalty-review-' => [self::TASK, self::MANUAL],
         /*
          * ودفعةٌ وصلت عبر رابط دفع: خبرٌ كـ«ملخّص اليوم» — التحصيلُ سُجّل
          * وحده، ولا شيءَ يُنجَز. فيُقرأ ويُخفى، ويغيب بعد مدّته.

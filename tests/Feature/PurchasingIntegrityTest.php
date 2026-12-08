@@ -262,7 +262,7 @@ class PurchasingIntegrityTest extends TestCase
 
     private function pay(SupplierInvoice $invoice, float $amount)
     {
-        return $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+        return $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => uniqid('pay-', true), 
             'amount' => $amount, 'paid_at' => now()->toDateString(), 'from' => 'cash',
         ]);
     }

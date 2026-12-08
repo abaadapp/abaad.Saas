@@ -288,13 +288,18 @@ class OverviewController extends Controller
                 'due' => optional($i->due_at)->format('Y-m-d'),
                 'overdue' => $i->isOverdue(),
             ])->all(),
+            /*
+             * والرواتبُ تُرسل دائمًا — قائمةً فارغةً لمن لا يقرؤها، لا مفتاحًا محذوفًا: التحديثُ
+             * الجزئيّ يدمج الردَّ فوق ما في المتصفّح، فمفتاحٌ غائبٌ يُبقي صفوفَ الرواتب القديمة
+             * أمام من سُحبت صلاحيّتُه والصفحةُ مفتوحة.
+             */
             ...($showPayroll ? ['payroll' => $runs->map(fn ($r) => [
                 'id' => $r->id,
                 'number' => $r->number,
                 'period' => $r->period->format('Y-m'),
                 'amount' => round((float) $r->lines->where('paid', false)->sum('net'), 3),
                 'employees' => $r->lines->where('paid', false)->count(),
-            ])->filter(fn ($r) => $r['amount'] > 0)->values()->all()] : []),
+            ])->filter(fn ($r) => $r['amount'] > 0)->values()->all()] : ['payroll' => []]),
             'payrollHidden' => ! $showPayroll,
             // وما سُدّدت أوراقُه دونه لأنّ تحصيلَه أُلغي: دَينٌ في 2160 لا مصروفَ له — يُقال بصفّه (`BoutiqueHolds`)
             ...(BoutiqueHolds::reachable($bid) || BoutiqueInvoiceDues::used($bid) ? ['holds' => BoutiqueHolds::dues($bid)] : []),

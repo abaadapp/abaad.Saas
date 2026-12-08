@@ -59,7 +59,7 @@ export default function Banks() {
     const { accounts, summary, today, context } = usePage<PageProps<Props>>().props;
     // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
     const { updatedAt, refreshing } = useLiveRefresh({
-        only: ['accounts', 'summary'],
+        only: ['accounts', 'summary', 'today'],
         interval: 30000,
     });
     const t = useTranslate();

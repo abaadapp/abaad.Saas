@@ -61,7 +61,7 @@ export default function Assets() {
     const { assets, summary, month, today, categories, context } = usePage<PageProps<Props>>().props;
     // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
     const { updatedAt, refreshing } = useLiveRefresh({
-        only: ['assets', 'summary'],
+        only: ['assets', 'summary', 'month'],
         interval: 30000,
     });
     const t = useTranslate();

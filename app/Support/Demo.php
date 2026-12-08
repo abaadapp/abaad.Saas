@@ -2035,8 +2035,10 @@ class Demo
 
     /**
      * @param  int|null  $branchId  فرعٌ تُحصر فيه مبيعاتُهم — و`null` للمتجر كلِّه
+     * @param  ReportingPeriod|null  $period  فترةُ «ما حقّقه» — تمرّرها لوحةُ التحكم لتتبع منتقيها
+     *                                        (قرار المالك 2026-12-08)؛ و`null` للشهر الجاري كما كان
      */
-    public static function employees(?int $branchId = null): array
+    public static function employees(?int $branchId = null, ?ReportingPeriod $period = null): array
     {
         $bid = self::bid();
 
@@ -2058,7 +2060,8 @@ class Demo
 
         // مبيعات كل موظف خلال الشهر الحالي (من الطلبات المرتبطة به)
         $monthly = $scope(Order::where('business_id', $bid)->sold()
-            ->whereBetween('ordered_at', [now()->startOfMonth(), now()->endOfMonth()])
+            ->when($period === null, fn ($q) => $q->whereBetween('ordered_at', [now()->startOfMonth(), now()->endOfMonth()]))
+            ->when($period !== null, fn ($q) => $period->bound($q, 'ordered_at'))
             ->whereNotNull('user_id'))
             ->selectRaw('user_id, SUM(total) as s')->groupBy('user_id')->pluck('s', 'user_id');
 

@@ -35,7 +35,7 @@ export interface SeasonPerformance {
 export default function Performance({ seasonId, data, currency }: { seasonId: number; data: SeasonPerformance; currency: Currency }) {
     const t = useTranslate();
     // تحديثٌ حيّ لأداء الموسم وحده (الدورةُ والقناةُ من الرابط كما هما)
-    const { updatedAt, refreshing } = useLiveRefresh({ only: ['performance'], interval: 20000 });
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['performance', 'season', 'cycles', 'cycle'], interval: 20000 });
     const m = (v: number) => money(v, currency);
     const s = data.summary;
 

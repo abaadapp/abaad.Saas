@@ -270,7 +270,7 @@ export default function Dues() {
                         </Card>
                     )}
 
-                    {payroll.length > 0 && (
+                    {!payrollHidden && payroll.length > 0 && (
                         <Card className="overflow-hidden">
                             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--ui-border,#e8e8e8)] px-5 py-4">
                                 <h2 className="text-[15px] font-bold text-[#111]">{t('رواتب اعتُمدت ولم تُصرف')}</h2>

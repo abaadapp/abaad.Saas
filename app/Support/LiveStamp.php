@@ -58,7 +58,7 @@ final class LiveStamp
      * العابرة لا تحرّكه — وإلّا صار الختمُ لا يُصفّي شيئًا.
      */
     public const GLOBAL_LOUD = [
-        'orders', 'order_items', 'order_edits', 'order_line_removals', 'store_payment_intents',
+        'orders', 'order_items', 'order_edits', 'store_payment_intents',
         'customer_invoices', 'customer_invoice_items', 'customer_invoice_orders',
         'customer_payments', 'customer_payment_allocations', 'customer_payment_links',
         'customer_credit_notes', 'customer_debit_notes', 'customers', 'point_transactions', 'coupon_redemptions',
@@ -156,6 +156,8 @@ final class LiveStamp
             'v' => self::current($businessId),
             'at' => now()->format('H:i:s'),
             'now' => now()->toIso8601String(),
+            // منتصفُ الليل التالي بتوقيت المتجر: حدُّ «اليوم» لصفحةٍ لا فترةَ لها (المتأخّرُ، عملاءُ الشهر، تاريخُ اليوم)
+            'midnight' => now()->addDay()->startOfDay()->toIso8601String(),
         ];
     }
 

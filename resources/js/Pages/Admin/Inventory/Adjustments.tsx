@@ -67,7 +67,7 @@ export default function Adjustments() {
     } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // تحديثٌ حيّ للبطاقات والسجلّ (قراءةٌ فقط)
-    const { updatedAt, refreshing } = useLiveRefresh({ only: ['adjustments', 'pagination', 'summary'], interval: 30000 });
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['adjustments', 'pagination', 'summary', 'today'], interval: 30000 });
     // تسويةُ المخزون فعلٌ باسمه — كما يقبله الخادم (`may:stock.adjust`)
     const mayAdjust = (auth?.mayActions ?? []).includes('stock.adjust');
     const m = (v: number) => money(v, context!.currency);

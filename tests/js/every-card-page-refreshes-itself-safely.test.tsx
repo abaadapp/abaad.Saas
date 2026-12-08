@@ -17,7 +17,7 @@ import { pageProps } from './setup';
 
 type Handler = () => void;
 const handlers: Record<string, Handler[]> = {};
-let pending: { onFinish?: () => void; onSuccess?: () => void; onCancelToken?: (t: { cancel: () => void }) => void } | null = null;
+let pending: { onFinish?: () => void; onSuccess?: () => void; onCancelToken?: (t: { cancel: () => void }) => void; onHttpException?: (r: { status: number }) => boolean | void } | null = null;
 const cancelled = vi.fn();
 
 const stamp = (v: string) => ({ ok: true, json: async () => ({ v, at: '10:00:05', now: new Date(Date.now()).toISOString() }) });
@@ -116,7 +116,18 @@ describe('every card page refreshes itself safely', () => {
         expect(vi.mocked(router.reload).mock.calls[0][0]).toMatchObject({ only: ['totals', 'period', 'liveStamp'] });
     });
 
+    it('a page without a period of its own rolls over at the shop midnight the server sent', async () => {
+        (pageProps as Record<string, unknown>).liveStamp = { v: 'v1', at: '23:59:30', now: '2026-12-08T23:59:30+04:00', midnight: '2026-12-09T00:00:00+04:00' };
+        renderHook(() => useLiveRefresh({ only: ['rows', 'totals'], interval: 30000 }));
+        await act(async () => vi.advanceTimersByTime(29000));
+        expect(router.reload).not.toHaveBeenCalled();
+        await act(async () => vi.advanceTimersByTime(2000)); // 00:00:01
+        await flush();
+        expect(router.reload).toHaveBeenCalledTimes(1);
+    });
+
     it('a fixed historical period has no boundary and does not move at midnight', async () => {
+        (pageProps as Record<string, unknown>).liveStamp = { v: 'v1', at: '23:59:30', now: '2026-12-08T23:59:30+04:00', midnight: '2026-12-09T00:00:00+04:00' };
         renderHook(() => useLiveRefresh({ only: ['totals'], interval: 30000, boundary: null }));
         await act(async () => vi.advanceTimersByTime(31000));
         await flush();
@@ -178,6 +189,114 @@ describe('every card page refreshes itself safely', () => {
             finish();
             handlers.finish?.forEach((h) => h());
         });
+    });
+
+    /* ═══ سؤالُ الختم نفسُه لا يتداخل — اتّصالٌ بطيءٌ وتنقّلٌ بين الصفحات ═══ */
+
+    /** جوابُ ختمٍ معلَّق يُطلق باليد — كاتّصالٍ بطيء */
+    function slowStamp(honoursAbort = true) {
+        const calls: { signal?: AbortSignal; answer: (v: string) => void }[] = [];
+        const slow = vi.fn((_url: string, init?: RequestInit) => new Promise((resolve, reject) => {
+            if (honoursAbort) init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+            calls.push({ signal: init?.signal ?? undefined, answer: (v) => resolve(stamp(v)) });
+        }));
+        vi.stubGlobal('fetch', slow);
+        return { slow, calls };
+    }
+
+    it('a slow stamp answer is never doubled: no second ask while the first is out', async () => {
+        const { slow, calls } = slowStamp();
+        renderHook(() => useLiveRefresh({ only: ['totals'], interval: 15000 }));
+
+        await act(async () => vi.advanceTimersByTime(15000 * 4)); // أربعُ دوراتٍ والجوابُ لم يصل
+        await flush();
+        expect(slow).toHaveBeenCalledTimes(1);
+
+        await act(async () => calls[0].answer('v1')); // وصل — ولم يتغيّر
+        await flush();
+        await act(async () => vi.advanceTimersByTime(15000));
+        await flush();
+        expect(slow).toHaveBeenCalledTimes(2); // والدورةُ التالية تسأل من جديد
+        expect(router.reload).not.toHaveBeenCalled();
+    });
+
+    it('a user navigation aborts the stamp ask in flight, and its late answer reloads nothing', async () => {
+        const { slow, calls } = slowStamp();
+        renderHook(() => useLiveRefresh({ only: ['totals'], interval: 15000 }));
+        await act(async () => vi.advanceTimersByTime(15000));
+        await flush();
+        expect(slow).toHaveBeenCalledTimes(1);
+
+        act(() => handlers.start?.forEach((h) => h())); // المستخدمُ اختار فترةً أخرى
+        expect(calls[0].signal?.aborted).toBe(true);
+        await act(async () => calls[0].answer('v2')); // جوابٌ متأخّرٌ بختمٍ جديد
+        await flush();
+        expect(router.reload).not.toHaveBeenCalled();
+    });
+
+    it('even a connection that ignores the abort cannot land a late answer after a navigation', async () => {
+        const { calls } = slowStamp(false);
+        renderHook(() => useLiveRefresh({ only: ['totals'], interval: 15000 }));
+        await act(async () => vi.advanceTimersByTime(15000));
+        await flush();
+
+        act(() => handlers.start?.forEach((h) => h()));
+        act(() => handlers.finish?.forEach((h) => h())); // انتهى التنقّل
+        await act(async () => calls[0].answer('v2')); // ثمّ وصل جوابُ السؤال القديم
+        await flush();
+        expect(router.reload).not.toHaveBeenCalled();
+    });
+
+    it('midnight does not wait for a hanging stamp ask — the period rolls over anyway', async () => {
+        const { slow } = slowStamp();
+        renderHook(() => useLiveRefresh({ only: ['totals', 'period'], interval: 15000, boundary: '2026-12-09T00:00:00+04:00' }));
+        await act(async () => vi.advanceTimersByTime(15000)); // 23:59:45 — سؤالٌ معلّق
+        await flush();
+        expect(slow).toHaveBeenCalledTimes(1);
+
+        await act(async () => vi.advanceTimersByTime(17000)); // 00:00:02
+        await flush();
+        expect(router.reload).toHaveBeenCalledTimes(1);
+        expect(slow).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaving the page aborts the stamp ask, and nothing reloads after it', async () => {
+        const { slow, calls } = slowStamp();
+        const view = renderHook(() => useLiveRefresh({ only: ['totals'], interval: 15000 }));
+        await act(async () => vi.advanceTimersByTime(15000));
+        await flush();
+        expect(slow).toHaveBeenCalledTimes(1);
+
+        view.unmount();
+        expect(calls[0].signal?.aborted).toBe(true);
+        await act(async () => calls[0].answer('v2'));
+        await act(async () => vi.advanceTimersByTime(60000));
+        await flush();
+        expect(router.reload).not.toHaveBeenCalled();
+        expect(slow).toHaveBeenCalledTimes(1);
+    });
+
+    it('a withdrawn permission or an ended session reopens the page from the server — nothing stale stays behind', async () => {
+        const reloadPage = vi.fn();
+        const original = window.location;
+        Object.defineProperty(window, 'location', { configurable: true, value: { ...original, reload: reloadPage } });
+        try {
+            renderHook(() => useLiveRefresh({ only: ['payroll'], interval: 15000 }));
+            serverStamp = 'v2';
+            await act(async () => vi.advanceTimersByTime(15000));
+            await flush();
+            const opts = vi.mocked(router.reload).mock.calls[0][0] as NonNullable<typeof pending>;
+
+            expect(opts.onHttpException?.({ status: 500 })).toBe(false); // خطأٌ عابر: لا نافذة، والدورةُ التالية
+            expect(reloadPage).not.toHaveBeenCalled();
+
+            for (const status of [403, 401, 419]) {
+                expect(opts.onHttpException?.({ status })).toBe(false);
+            }
+            expect(reloadPage).toHaveBeenCalledTimes(3);
+        } finally {
+            Object.defineProperty(window, 'location', { configurable: true, value: original });
+        }
     });
 
     it('a safety refresh comes after a few quiet minutes even if no write was seen', async () => {

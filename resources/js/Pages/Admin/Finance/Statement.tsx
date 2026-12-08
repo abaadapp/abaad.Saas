@@ -100,7 +100,7 @@ export default function FinanceStatement() {
         usePage<PageProps<Props>>().props;
     // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
     const { updatedAt, refreshing } = useLiveRefresh({
-        only: ['statement', 'lines', 'reconciliation'],
+        only: ['statement', 'lines', 'reconciliation', 'today'],
         interval: 30000,
     });
     const t = useTranslate();

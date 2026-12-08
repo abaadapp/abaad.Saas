@@ -286,8 +286,10 @@ export default function Dashboard() {
                     </Card>
 
                     <Card>
-                        <CardHeader>
+                        <CardHeader className="flex-row items-center justify-between">
                             <CardTitle>{t('أداء الموظفين')}</CardTitle>
+                            {/* فترتُه فترةُ اللوحة — كطرق الدفع بجانبه */}
+                            <span className="text-[12px] text-[#9ca3af]">{period ? period.label : t('هذا الشهر')}</span>
                         </CardHeader>
                         <CardContent className="flex flex-col gap-3">
                             {topEmployees.length === 0 ? (
@@ -305,7 +307,7 @@ export default function Dashboard() {
                                                 {t(employee.role)}
                                             </span>
                                         </span>
-                                        {/* ما حقّقه هذا الشهر — لا عمودٌ لا يكتبه شيء */}
+                                        {/* ما حقّقه في فترة اللوحة — لا عمودٌ لا يكتبه شيء */}
                                         <span className="shrink-0 text-[12px] tabular-nums text-[#6b7280]">
                                             {fmt(employee.achieved)}
                                         </span>

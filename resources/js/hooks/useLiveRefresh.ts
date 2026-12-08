@@ -25,7 +25,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  *
  * ═══ ولا يتداخل ولا يكتب قديمًا فوق جديد ═══
  *
- *   - طلبٌ واحدٌ في كلّ لحظة؛ والتبويبُ المخفيّ لا يطلب شيئًا.
+ *   - طلبٌ واحدٌ في كلّ لحظة — سؤالُ الختم وإعادةُ التحميل كلاهما: سؤالٌ لم يُجب (اتّصالٌ
+ *     بطيء) لا يُرسل فوقه ثانٍ، ويُلغى (`AbortController`) بتنقّل المستخدم أو بمغادرة
+ *     الصفحة، وجوابٌ يصل بعدهما لا يُبنى عليه. والتبويبُ المخفيّ لا يطلب شيئًا.
  *   - لا يبدأ أثناء تنقّلٍ للمستخدم، ولا ونافذةٌ (Dialog) مفتوحة — تُؤجَّل الدورة.
  *   - وإن بدأ المستخدمُ تنقّلًا (فترةٌ أخرى، مرشّحٌ، صفحة) والتحديثُ جارٍ: يُلغى
  *     التحديث. فـInertia لا يلغي الطلبَ غيرَ المتزامن لصفحةٍ بالمسار نفسه، وردٌّ
@@ -43,6 +45,8 @@ export interface LiveStampPayload {
     at: string;
     /** وقتُ الخادم ISO — لفرق ساعة المتصفّح عن الخادم */
     now: string;
+    /** منتصفُ الليل التالي بتوقيت المتجر (ISO) — الحدُّ الافتراضيّ لصفحةٍ بلا فترة */
+    midnight?: string;
 }
 
 export interface LiveRefreshOptions {
@@ -50,7 +54,10 @@ export interface LiveRefreshOptions {
     only: string[];
     /** الفاصلُ بالملّي ثانية — بين ١٥ و٣٠ ثانية */
     interval?: number;
-    /** لحظةُ انتقال الفترة (ISO) من `period.next_boundary` — أو null لفترةٍ ثابتة */
+    /**
+     * لحظةُ انتقال الفترة (ISO) من `period.next_boundary` — أو `null` لفترةٍ تاريخيّةٍ ثابتة.
+     * وصفحةٌ لا تمرّره (بلا فترة) تنتقل عند منتصف الليل: متأخّرُها وتاريخُ يومها يتبعان اليوم.
+     */
     boundary?: string | null;
     enabled?: boolean;
 }
@@ -60,6 +67,9 @@ export const SAFETY_MS = 5 * 60 * 1000;
 export const MIN_INTERVAL = 15000;
 export const MAX_INTERVAL = 30000;
 
+/** ردودٌ تعني أنّ ما على الشاشة لم يعد لصاحبها: سحبُ صلاحيّة، انتهاءُ جلسة */
+export const DENIED = [401, 403, 419];
+
 const clamp = (ms: number) => Math.min(MAX_INTERVAL, Math.max(MIN_INTERVAL, ms));
 
 /** نافذةٌ مفتوحة؟ — Radix يرسمها `role=dialog` (ونوافذُ التأكيد `alertdialog`) */
@@ -68,9 +78,10 @@ export function dialogOpen(): boolean {
     return document.querySelector('[role="dialog"], [role="alertdialog"]') !== null;
 }
 
-export default function useLiveRefresh({ only, interval = 20000, boundary = null, enabled = true }: LiveRefreshOptions) {
+export default function useLiveRefresh({ only, interval = 20000, boundary: given, enabled = true }: LiveRefreshOptions) {
     const page = usePage<{ liveStamp?: LiveStampPayload | null }>();
     const stamp = page.props.liveStamp ?? null;
+    const boundary = given === undefined ? (stamp?.midnight ?? null) : given;
     const [updatedAt, setUpdatedAt] = useState<string | null>(stamp?.at ?? null);
     const [refreshing, setRefreshing] = useState(false);
 
@@ -81,6 +92,9 @@ export default function useLiveRefresh({ only, interval = 20000, boundary = null
     const ours = useRef(false);
     const userVisit = useRef(false);
     const cancel = useRef<(() => void) | null>(null);
+    /** سؤالُ الختم الجاري — واحدٌ في كلّ لحظة، ويُلغى بتنقّلٍ أو بمغادرة الصفحة */
+    const asking = useRef<AbortController | null>(null);
+    const alive = useRef(true);
     const onlyRef = useRef(only);
     onlyRef.current = only;
     const boundaryRef = useRef(boundary);
@@ -104,12 +118,16 @@ export default function useLiveRefresh({ only, interval = 20000, boundary = null
             }
             userVisit.current = true;
             cancel.current?.();
+            asking.current?.abort();
         });
         const offFinish = router.on('finish', () => {
             userVisit.current = false;
             lastFull.current = Date.now();
         });
+        alive.current = true;
         return () => {
+            alive.current = false;
+            asking.current?.abort();
             if (typeof offStart === 'function') offStart();
             if (typeof offFinish === 'function') offFinish();
         };
@@ -136,11 +154,23 @@ export default function useLiveRefresh({ only, interval = 20000, boundary = null
             onSuccess: () => {
                 lastFull.current = Date.now();
             },
+            /*
+             * تحديثٌ خلفيّ رُدّ بخطأ: لا نافذةَ خطأٍ فوق عمل التاجر، والدورةُ التالية تحاول.
+             * إلّا أن تكون الصلاحيّةُ سُحبت أو الجلسةُ انتهت (403/401/419): فالأرقامُ التي على
+             * الشاشة لم يعد له أن يراها — تُفتح الصفحةُ من الخادم كما لو فُتحت الآن، فيرى
+             * صفحةَ المنع أو الدخول، ولا يبقى خلفها رقمٌ قديم.
+             */
+            onHttpException: (response) => {
+                if (DENIED.includes(response.status)) {
+                    window.location.reload();
+                }
+                return false;
+            },
             onFinish: () => {
                 busy.current = false;
                 ours.current = false;
                 cancel.current = null;
-                setRefreshing(false);
+                if (alive.current) setRefreshing(false);
             },
         });
     }, []);
@@ -149,26 +179,37 @@ export default function useLiveRefresh({ only, interval = 20000, boundary = null
         async (force = false) => {
             if (typeof document !== 'undefined' && document.hidden) return;
             if (busy.current || userVisit.current) return;
-
+            // حدُّ الفترة وشبكةُ الأمان لا ينتظران سؤالًا معلّقًا — والسؤالُ يُترك فلا يُبنى عليه
             if (force || boundaryPassed() || Date.now() - lastFull.current >= SAFETY_MS) {
+                asking.current?.abort();
                 reload();
                 return;
             }
 
+            // سؤالٌ سابقٌ لم يُجب بعد (اتّصالٌ بطيء): لا يُرسل ثانٍ فوقه
+            if (asking.current) return;
+
+            const controller = new AbortController();
+            asking.current = controller;
             try {
                 const res = await fetch(route('admin.live.stamp'), {
                     headers: { Accept: 'application/json' },
                     credentials: 'same-origin',
+                    signal: controller.signal,
                 });
                 if (!res.ok) return;
                 const next: LiveStampPayload = await res.json();
+                // جوابٌ وصل بعد مغادرة الصفحة أو بعد تنقّلٍ للمستخدم: لا يُبنى عليه
+                if (controller.signal.aborted || !alive.current || userVisit.current) return;
                 const server = Date.parse(next.now);
                 if (!Number.isNaN(server)) skew.current = server - Date.now();
                 if (next.v !== seen.current) {
                     reload();
                 }
             } catch {
-                // انقطاعٌ عابر — الدورةُ التالية
+                // انقطاعٌ عابر أو إلغاء — الدورةُ التالية
+            } finally {
+                if (asking.current === controller) asking.current = null;
             }
         },
         [reload],

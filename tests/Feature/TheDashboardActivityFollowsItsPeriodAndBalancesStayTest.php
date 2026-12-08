@@ -121,6 +121,22 @@ class TheDashboardActivityFollowsItsPeriodAndBalancesStayTest extends TestCase
         $this->assertSame('day', $month['__chart']['unit']);
     }
 
+    /** «أداء الموظفين» بطاقةُ نشاط: ما حقّقه كلٌّ في فترة اللوحة — لا الشهرُ الجاري دائمًا */
+    public function test_the_staff_performance_card_follows_the_period(): void
+    {
+        foreach ([[10, '2026-12-08 09:00:00'], [20, '2026-11-15 09:00:00'], [80, '2025-05-01 09:00:00']] as [$total, $at]) {
+            $this->order($total, $at)->forceFill(['user_id' => $this->owner->id])->save();
+        }
+        $achieved = fn (array $q) => collect($this->actingAs($this->owner)->get(route('admin.dashboard', $q))->assertOk()
+            ->viewData('page')['props']['topEmployees'])->firstWhere('id', $this->owner->id)['achieved'];
+
+        $this->assertEquals(10.0, $achieved([]), 'الافتراضيُّ هذا الشهر');
+        $this->assertEquals(20.0, $achieved(['period' => 'previous_month']));
+        $this->assertEquals(80.0, $achieved(['period' => 'previous_year']));
+        $this->assertEquals(110.0, $achieved(['period' => 'all']));
+        $this->assertEquals(10.0, $achieved(['range' => 'today']));
+    }
+
     public function test_another_shop_is_never_read(): void
     {
         [$other] = $this->open('غريب', 'x@dash.om');

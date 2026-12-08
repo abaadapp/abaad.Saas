@@ -85,7 +85,7 @@ export default function Transactions() {
         usePage<PageProps<Props>>().props;
     // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
     const { updatedAt, refreshing } = useLiveRefresh({
-        only: ['rows', 'pagination', 'summary', 'period'],
+        only: ['rows', 'pagination', 'summary', 'period', 'today'],
         interval: 20000,
         boundary: period?.next_boundary ?? null,
     });

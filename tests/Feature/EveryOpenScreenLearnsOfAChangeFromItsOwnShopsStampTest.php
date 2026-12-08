@@ -139,7 +139,8 @@ class EveryOpenScreenLearnsOfAChangeFromItsOwnShopsStampTest extends TestCase
     {
         [, $owner] = $this->shop('o@live.om');
         $json = $this->actingAs($owner)->getJson(route('admin.live.stamp'))->assertOk()->json();
-        $this->assertSame(['v', 'at', 'now'], array_keys($json));
+        $this->assertSame(['v', 'at', 'now', 'midnight'], array_keys($json));
+        $this->assertSame(now()->addDay()->startOfDay()->toIso8601String(), $json['midnight']);
         $this->assertMatchesRegularExpression('/^\d+\.\d+$/', $json['v']);
 
         [, $accountant] = $this->shop('acc@live.om', 'accountant');

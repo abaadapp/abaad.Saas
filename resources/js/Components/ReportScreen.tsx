@@ -66,12 +66,13 @@ interface Props {
 
 /**
  * ما يشترك فيه كلُّ نظامٍ من الخصائص المشتركة ولا يخصّ التقرير — لا يُعاد في التحديث الحيّ.
- * و`filters` و`limit` ثابتان لرابطٍ واحد (الرابطُ نفسُه يُعاد طلبُه).
+ * و`limit` ثابتٌ لرابطٍ واحد. أمّا `filters` فيُعاد: فترةٌ افتراضيّةٌ محسوبة («من أوّل الشهر
+ * إلى اليوم») تتبدّل تواريخُها بانتقال اليوم والرابطُ هو هو — فتتبدّل مع أرقامها لا بعدها.
  */
 export const NON_DATA_PROPS = [
     'auth', 'context', 'posCashier', 'reportPages', 'notifications', 'supportBadge', 'crmBadge',
     'crmLeadsBadge', 'whatsappInboxBadge', 'flash', 'csrf', 'locale', 'liveStamp', 'dir', 'translations',
-    'errors', 'filters', 'limit',
+    'errors', 'limit',
 ];
 
 /** الخصائصُ الحاملةُ للأرقام: كلُّ ما وصل من المتحكّم عدا المشترك والثابت */

@@ -18,8 +18,8 @@ const { default: ReportsCustomers } = await import('@/Pages/Admin/Reports/Custom
  *
  * ═══ ما يُحرس ═══
  *
- * ١) `only` = خصائصُ التقرير الحاملةُ للأرقام وحدها — لا المشتركُ (auth, context…)
- *    ولا الثابتُ (filters, limit).
+ * ١) `only` = خصائصُ التقرير الحاملةُ للأرقام وحدها ومرشّحاتُها — لا المشتركُ (auth, context…)
+ *    ولا الثابتُ (limit). و`filters` يُعاد: فترةٌ افتراضيّةٌ محسوبة تتبدّل تواريخُها بانتقال اليوم.
  * ٢) الفترةُ الحيّة ٢٠ ثانية، والمضيّةُ ٣٠، وحدُّ الفترة من الخادم (`next_boundary`).
  * ٣) «آخر تحديث» تحت البطاقات، في كلّ صفحةٍ (قالبٍ أو قائمةٍ بذاتها).
  */
@@ -44,7 +44,7 @@ afterEach(() => cleanup());
 describe('reportDataProps', () => {
     it('يُسقط المشتركَ والثابت ويُبقي ما يحمل الأرقام', () => {
         expect(reportDataProps({ auth: {}, context: {}, liveStamp: {}, filters: {}, limit: 1, translations: {}, rows: [], summary: {}, period: {}, rangeLabel: '' }))
-            .toEqual(['rows', 'summary', 'period', 'rangeLabel']);
+            .toEqual(['filters', 'rows', 'summary', 'period', 'rangeLabel']);
     });
 });
 
@@ -63,7 +63,7 @@ describe('ReportScreen', () => {
         screenWith({ ...base, live: true, next_boundary: '2026-11-01T00:00:00+04:00' });
 
         expect(lastOptions()).toMatchObject({ interval: 20000, boundary: '2026-11-01T00:00:00+04:00' });
-        expect(lastOptions().only).toEqual(['rows', 'summary', 'period', 'range', 'rangeLabel', 'options']);
+        expect(lastOptions().only).toEqual(['filters', 'rows', 'summary', 'period', 'range', 'rangeLabel', 'options']);
         expect(screen.getByTestId('live-updated')).toHaveTextContent('14:05:09');
     });
 
@@ -89,7 +89,7 @@ describe('صفحةٌ بذاتها (العملاء)', () => {
         });
         render(<ReportsCustomers />);
 
-        expect([...lastOptions().only].sort()).toEqual(['period', 'rangeLabel', 'rows', 'summary']);
+        expect([...lastOptions().only].sort()).toEqual(['filters', 'period', 'rangeLabel', 'rows', 'summary']);
         expect(lastOptions().boundary).toBe('2026-11-01T00:00:00+04:00');
         expect(screen.getByTestId('live-updated')).toBeInTheDocument();
     });

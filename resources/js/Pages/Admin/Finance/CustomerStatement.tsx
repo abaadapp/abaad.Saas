@@ -41,7 +41,7 @@ export default function CustomerStatement({ customer, statement, summary, range,
     const { context } = usePage<PageProps>().props;
     // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
     const { updatedAt, refreshing } = useLiveRefresh({
-        only: ['summary', 'statement', 'uninvoiced'],
+        only: ['summary', 'statement', 'uninvoiced', 'range'],
         interval: 30000,
     });
     const t = useTranslate();

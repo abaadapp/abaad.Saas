@@ -9,17 +9,20 @@ use App\Models\Currency;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\Books;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
 use App\Support\Ledger;
+use App\Support\Lists\SalesRegister;
 use App\Support\OrderStatus;
 use App\Support\PosTerminal;
 use App\Support\Receivables;
 use App\Support\SalesChannel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
@@ -298,6 +301,65 @@ class TheInvoiceAndSalesCardsFollowThePeriodAndFiltersTest extends TestCase
         $this->assertSame(1, $totals['by_source']['pos']['count']);
         $this->assertEquals(100.0, $totals['by_source']['invoice']['sales']);
         $this->assertSame(1, $totals['by_source']['invoice']['count']);
+    }
+
+    /**
+     * البطاقاتُ الثماني من كلّ باب — والفاتورةُ المربوطةُ بطلب موقعٍ أو صندوق لا تُعدّ مرّتين،
+     * والمحصَّلُ والمتبقّي يتمّمان المبيعات — والجدولُ والتصديرُ يقولان ما تقوله البطاقات
+     * (طلب المالك 2026-12-08، البندان ٦ و٧).
+     */
+    public function test_every_card_from_every_source_matches_the_table_and_the_export_with_no_double_count(): void
+    {
+        $till = $this->tillSaleWithInvoice();                                    // صندوقٌ آجلٌ بفاتورته
+        $this->order(30, '2026-10-05', SalesChannel::POS);                       // صندوقٌ مدفوع
+        $web = $this->order(20, '2026-10-06', SalesChannel::WEBSITE);            // موقعٌ…
+        $web->forceFill(['customer_id' => $this->customer->id, 'payment_status' => 'غير مدفوع'])->save();
+        OrderItem::create(['order_id' => $web->id, 'product_id' => $this->product->id, 'name' => 'باقة ورد', 'price' => 20, 'quantity' => 1, 'cost' => 4, 'total' => 20]);
+        $webInvoice = CustomerInvoices::issue(CustomerInvoices::fromOrder($web->fresh(), [], $this->owner->id), $this->owner->id); // …بفاتورته
+        $standalone = $this->invoice(100, '2026-10-09');                          // فاتورةٌ مستقلّة…
+        $this->pay($standalone, 40, '2026-10-10');                               // …سُدّد بعضُها
+        $this->order(10, '2026-10-07', null);                                     // بلا مصدر
+        $this->order(60, '2026-10-08', SalesChannel::WEBSITE, OrderStatus::CANCELLED); // ملغاة
+
+        $this->assertTrue($webInvoice->orders()->whereKey($web->id)->exists(), 'فاتورةُ الموقع مربوطةٌ بطلبه');
+
+        $props = $this->sales(['per_page' => 100]);
+        $t = $props['totals'];
+
+        // لا تكرار: كلُّ بيعةٍ في بابها مرّةً واحدة — فاتورةُ الموقع والصندوق في بابيهما لا في «فواتير العملاء»
+        $this->assertEquals(20.0, $t['by_source']['website']['sales']);
+        $this->assertSame(1, $t['by_source']['website']['count']);
+        $this->assertEquals(round((float) $till->total + 30, 3), $t['by_source']['pos']['sales']);
+        $this->assertSame(2, $t['by_source']['pos']['count']);
+        $this->assertEquals(100.0, $t['by_source']['invoice']['sales']);
+        $this->assertSame(1, $t['by_source']['invoice']['count']);
+        $this->assertEquals(10.0, $t['by_source']['unknown']['sales']);
+        $this->assertSame(5, $t['live_count']);
+        $this->assertSame(1, $t['cancelled']);
+        $this->assertEqualsWithDelta($t['sales'], array_sum(array_column($t['by_source'], 'sales')), 0.0005);
+        $this->assertEqualsWithDelta($t['sales'] / 5, $t['average'], 0.0005);
+        // والمحصَّلُ والمتبقّي يتمّمان المبيعات
+        $this->assertEqualsWithDelta($t['sales'], $t['collected'] + $t['outstanding'], 0.0005);
+
+        // الجدولُ: صفوفُه كلُّها (والملغاةُ موسومة) — مجموعُ غير الملغى = البطاقة، وعددُها = العدد
+        $rows = collect($props['rows']);
+        $live = $rows->where('cancelled', false);
+        $this->assertSame($t['live_count'], $live->count());
+        $this->assertSame($t['cancelled'], $rows->where('cancelled', true)->count());
+        $this->assertEqualsWithDelta($t['sales'], $live->sum('amount'), 0.0005);
+
+        // التصدير: ذيلُه أرقامُ البطاقات نفسُها، وصفوفُه صفوفُ الجدول
+        $this->actingAs($this->owner);
+        $data = SalesRegister::export(Request::create('/admin/customer-invoices/sales', 'GET'));
+        $foot = collect($data->totals)->mapWithKeys(fn ($r) => [(string) $r[0] => $r[1]]);
+        $this->assertEquals(array_values([
+            $t['sales'], $t['by_source']['website']['sales'], $t['by_source']['invoice']['sales'], $t['by_source']['pos']['sales'],
+            $t['live_count'], $t['average'], $t['collected'], $t['outstanding'], $t['cancelled'],
+        ]), $foot->values()->all());
+        $exported = iterator_to_array(($data->rows)(), false);
+        $this->assertCount($rows->count(), $exported);
+        $amounts = array_map(fn ($r) => (float) $r['cells'][7], array_filter($exported, fn ($r) => $r['fill'] === null));
+        $this->assertEqualsWithDelta($t['sales'], array_sum($amounts), 0.0005);
     }
 
     /** وإشعارُ دائنٍ على فاتورةٍ مستقلّة يُنقص بابَها، لا غيرَه */

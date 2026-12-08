@@ -121,7 +121,7 @@ export default function PayrollIndex() {
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // تحديثٌ حيّ للمسيرة والبطاقات — الصلاحيّاتُ تبقى كما حُمّلت
-    const { updatedAt, refreshing } = useLiveRefresh({ only: ['runs', 'current', 'employeeCount'], interval: 30000 });
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['runs', 'current', 'employeeCount', 'openPeriods', 'today'], interval: 30000 });
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
     const m = (v: number) => money(v, context!.currency);

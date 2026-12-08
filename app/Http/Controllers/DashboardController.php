@@ -152,7 +152,7 @@ class DashboardController extends Controller
              * على أيّ نطاق.
              */
             'topEmployees' => $money
-                ? collect(Demo::employees(Demo::currentBranchId()))->sortByDesc('achieved')->take(5)->values()->all()
+                ? collect(Demo::employees(Demo::currentBranchId(), $period))->sortByDesc('achieved')->take(5)->values()->all()
                 : [],
         ]);
     }

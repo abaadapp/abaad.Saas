@@ -188,7 +188,7 @@ class TheFinanceSummaryFollowsThePeriodAndHidesPayrollTest extends TestCase
 
         $dues = $this->get(route('admin.finance.dues'))->assertOk()->viewData('page')['props'];
         $this->assertTrue($dues['payrollHidden']);
-        $this->assertArrayNotHasKey('payroll', $dues);
+        $this->assertSame([], $dues['payroll'], 'الرواتبُ تُرسل قائمةً فارغة لا مفتاحًا محذوفًا — انظر سحبَ الصلاحيّة');
         $this->assertArrayNotHasKey('payroll', $dues['totals']);
 
         foreach ([$summary, $dues] as $props) {
@@ -216,6 +216,71 @@ class TheFinanceSummaryFollowsThePeriodAndHidesPayrollTest extends TestCase
             $this->assertStringNotContainsString('4321.5', $json);
             $this->assertStringNotContainsString(self::SECRET_NAME, $json);
             $this->assertStringNotContainsString('"employees"', $json);
+        }
+    }
+
+    /**
+     * الصلاحيّةُ تُسحب والصفحةُ مفتوحة: التحديثُ الجزئيّ التالي يدمج ردَّه فوق ما في المتصفّح،
+     * فكلُّ ما يحمل رواتبَ يُعاد بلا رواتب — لا يُحذف مفتاحٌ فيبقى قديمُه.
+     */
+    public function test_revoking_payroll_view_while_the_page_is_open_replaces_every_payroll_prop(): void
+    {
+        $this->payroll($this->business, self::SECRET_NET, self::SECRET_NAME);
+        $accountant = $this->financeOnly();
+        $accountant->forceFill(['permissions' => ['finance', 'payroll.view']])->save();
+        $this->actingAs($accountant);
+
+        $before = $this->partial('admin.finance.dues', 'Admin/Finance/Dues', 'payroll,payrollHidden,totals');
+        $this->assertCount(1, $before['payroll'], 'صاحبُ الصلاحيّة يرى الرواتب قبل سحبها');
+        $this->assertSame(self::SECRET_NET, $before['totals']['payroll']);
+
+        // المالكُ يسحب الصلاحيّة من جهازٍ آخر
+        $accountant->forceFill(['permissions' => ['finance']])->save();
+        $this->actingAs($accountant->fresh());
+
+        // ما تطلبه صفحتا الملخّص والمستحقّات في التحديث التلقائيّ نفسه
+        $dues = $this->partial('admin.finance.dues', 'Admin/Finance/Dues', 'expenses,invoices,payroll,payrollHidden,totals,holds,boutiqueAccrued,liveStamp');
+        $summary = $this->partial('admin.finance.summary', 'Admin/Finance/Summary', 'cash,bank,accounts,period,periodState,settlements,dues,pending_invoices,receivables,payrollHidden,liveStamp');
+
+        // كلُّ مفتاحٍ كان يحمل رواتب حاضرٌ في الردّ (فيُستبدل) وخالٍ منها
+        $this->assertArrayHasKey('payroll', $dues);
+        $this->assertSame([], $dues['payroll']);
+        $this->assertTrue($dues['payrollHidden']);
+        $this->assertArrayHasKey('totals', $dues);
+        $this->assertArrayNotHasKey('payroll', $dues['totals']);
+        $this->assertTrue($summary['payrollHidden']);
+        $this->assertArrayHasKey('dues', $summary);
+        $this->assertArrayNotHasKey('payroll', $summary['dues']);
+        foreach ([$dues, $summary] as $props) {
+            $json = $this->everything($props);
+            $this->assertStringNotContainsString('4321.5', $json);
+            $this->assertStringNotContainsString(self::SECRET_NAME, $json);
+            $this->assertStringNotContainsString('"employees"', $json);
+        }
+    }
+
+    /** وصفحاتُ الرواتب نفسُها: تحديثُها بعد السحب لا يحمل رقمًا ولا اسمًا — يُصدّ كما يُصدّ الفتح */
+    public function test_a_payroll_page_left_open_after_the_withdrawal_gets_nothing_on_its_next_refresh(): void
+    {
+        $this->payroll($this->business, self::SECRET_NET, self::SECRET_NAME);
+        $accountant = $this->financeOnly();
+        $accountant->forceFill(['permissions' => ['finance', 'employees', 'payroll.view']])->save();
+        $this->actingAs($accountant);
+        $version = $this->get(route('admin.payroll.payments'))->assertOk()->viewData('page')['version'];
+
+        // المالكُ يسحب الصلاحيّة والصفحةُ مفتوحة
+        $accountant->forceFill(['permissions' => ['finance', 'employees']])->save();
+        $this->actingAs($accountant->fresh());
+
+        foreach (['admin.payroll.payments' => ['Admin/Payroll/Payments', 'runs,current,remaining,due,today,liveStamp'], 'admin.payroll.index' => ['Admin/Payroll/Index', 'runs,current,employeeCount,liveStamp']] as $name => [$component, $only]) {
+            $res = $this->get(route($name), [
+                'X-Inertia' => 'true', 'X-Inertia-Version' => $version,
+                'X-Inertia-Partial-Component' => $component, 'X-Inertia-Partial-Data' => $only,
+            ]);
+            $this->assertNotSame(200, $res->getStatusCode(), $name.' أجاب من سُحبت صلاحيّتُه');
+            $this->assertStringNotContainsString('4321.5', (string) $res->getContent());
+            $this->assertStringNotContainsString(self::SECRET_NAME, (string) $res->getContent());
+            fwrite(STDERR, $name.' => '.$res->getStatusCode().' '.($res->headers->get('Location') ?? '')."\n");
         }
     }
 

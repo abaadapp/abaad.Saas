@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle, Check, CheckCircle2, FolderOpen, GitBranch, Paperclip, Pencil, Plus, Tags, Trash2 } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -120,7 +120,8 @@ export default function ExpensesIndex() {
         usePage<PageProps<Props>>().props;
     // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
     const { updatedAt, refreshing } = useLiveRefresh({
-        only: ['expenses', 'pagination', 'totalAmount', 'totalCount', 'unpaidAmount', 'unpaidCount', 'dueSoonCount', 'overdueCount', 'monthTotal', 'monthUnpaid', 'monthCount', 'payrollSummary', 'period', 'supplierPurchases'],
+        // ومعها الشهرُ واليومُ والمرشّحات: عند انتقال الشهر يتبدّل العنوانُ والتاريخ مع الأرقام لا الأرقامُ وحدها
+        only: ['expenses', 'pagination', 'totalAmount', 'totalCount', 'unpaidAmount', 'unpaidCount', 'dueSoonCount', 'overdueCount', 'monthTotal', 'monthUnpaid', 'monthCount', 'payrollSummary', 'period', 'supplierPurchases', 'month', 'months', 'today', 'filters'],
         interval: 20000,
         boundary: period?.next_boundary ?? null,
     });
@@ -232,6 +233,13 @@ export default function ExpensesIndex() {
     const typeForm = useForm({ name: '', description: '', account_key: '' });
     /** النوع الجاري تعديله — وnull يعني «نوعٌ جديد»، والنموذج واحد للحالتين */
     const [editingType, setEditingType] = useState<ExpenseType | null>(null);
+
+    // يومٌ جديدٌ والصفحةُ مفتوحة: تاريخُ المصروف الجديد اليومُ الجديد — إلّا أن يكون المستخدمُ يكتب واحدًا الآن
+    useEffect(() => {
+        expense.setDefaults('spent_at', today);
+        if (!addingExpense) expense.setData('spent_at', today);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [today]);
 
     const submitExpense = (e: React.FormEvent) => {
         e.preventDefault();

@@ -332,6 +332,11 @@ class PlatformSalesReachesOnlyTheCrmTest extends TestCase
 
         $this->actingAs($this->boss);
         $this->assertSame('/super-admin/notifications', Demo::notificationFeed()['at']);
+        // والصفُّ الذي لا يخصّه موجودٌ فعلًا — عند مدير المنصّة
+        $this->assertNotEmpty(array_filter(
+            array_column(Demo::notificationFeed()['items'], 'key'),
+            fn ($k) => str_starts_with((string) $k, 'self-signup-business-'),
+        ), 'صفُّ التسجيل الذاتيّ يُبنى لمدير المنصّة');
         $this->assertContains(
             array_values(array_filter($keys))[0],
             array_column(Demo::notificationFeed()['items'], 'key'),
@@ -394,6 +399,14 @@ class PlatformSalesReachesOnlyTheCrmTest extends TestCase
         // والسحبُ بالإيقاف — يُخرَج من جلساته
         $this->actingAs($this->boss)->post(route('super-admin.users.toggle', $this->seller->id))->assertRedirect();
         $this->assertSame('موقوف', $this->seller->fresh()->status);
+    }
+
+    public function test_no_merchant_screen_can_hand_out_the_platform_sales_role(): void
+    {
+        // وظائفُ المتجر ومنها يُكتب دورُ الموظّف (`JobTitleController`، `EmployeeController`)
+        $this->assertNotContains('platform_sales', \App\Support\Roles::STAFF);
+        $this->assertArrayNotHasKey('platform_sales', \App\Models\JobTitle::roles());
+        $this->assertContains('platform_sales', \App\Support\Roles::PLATFORM);
     }
 
     public function test_platform_sales_cannot_grant_itself_anything(): void

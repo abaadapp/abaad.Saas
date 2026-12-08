@@ -30,8 +30,15 @@ use Tests\TestCase;
  *
  * لا يستعمل هذا الملفّ إلّا ما في main، فيُشغَّل عليه كما يُشغَّل هنا: الأرقامُ المكتوبة أدناه أُخذت
  * بتشغيله على main ‏0bfe60b6 (v6.633)، وتُطابَق هنا مع كلّ ما فوقه — #294 و#313 و#285 و#195 و#196 و#292
- * وسلسلة البوتيكات و#304 — ومفاتيحُها مطفأةٌ كما يومَ النشر. خصمٌ بمبلغ، وإرجاعٌ بمبلغ، وإشعارٌ يتجاوز
- * الباقي: الصفوفُ والقيودُ وكشفُ البوتيك ومستحقُّه والرفُّ والذمّةُ والرسائلُ والشاشة.
+ * وسلسلة البوتيكات و#304 — ومفاتيحُها مطفأةٌ كما يومَ النشر. خصمٌ بمبلغ، وإشعارٌ يتجاوز الباقي: الصفوفُ
+ * والقيودُ وكشفُ البوتيك ومستحقُّه والرفُّ والذمّةُ والرسائلُ والشاشة.
+ *
+ * ═══ والاستثناءُ الواحد: الإرجاعُ بمبلغٍ وحده ═══
+ *
+ * قرارُ المالك (2026-12-08): لا يُرجَع مبلغٌ وحده عن فاتورةٍ عليها قطعةُ بوتيك — لكلّ متجر، بلا مفتاح
+ * (`CustomerInvoices::bareReturnRefusal`). main كان يكتبه فيُدفع للبوتيك ثمنُ قطعةٍ رُدّت. فهو وحده يُردّ هنا
+ * ولا يُكتب شيء، وكلُّ ما عداه main حرفًا: الأرقامُ أدناه أُخذت بتشغيل `test_without_a_return_the_notes_are_what_main_writes_and_shows`
+ * على main ‏998193b4 (`AS_MAIN_OUT`)، وتُطابَق قبل الإرجاعات المردودة وبينها وبعدها.
  */
 class ACreditNoteOnABoutiqueInvoiceIsMainWithEveryKeyOffTest extends TestCase
 {
@@ -147,27 +154,65 @@ class ACreditNoteOnABoutiqueInvoiceIsMainWithEveryKeyOffTest extends TestCase
         ];
     }
 
-    public function test_a_note_on_a_boutique_invoice_is_what_main_writes_and_shows(): void
+    /** خصمٌ بمبلغ، ثمّ خصمٌ يتجاوز الباقي — يُشغَّل على main كما هو */
+    public function test_without_a_return_the_notes_are_what_main_writes_and_shows(): void
     {
         $invoice = $this->billed();
         $before = $this->figures($invoice);
 
         $discount = $this->note($invoice, 9, CustomerCreditNote::DISCOUNT, 'main-1');
-        $return = $this->note($invoice, 50, CustomerCreditNote::RETURN, 'main-2');
-        $again = $this->note($invoice, 50, CustomerCreditNote::RETURN, 'main-2');
-        $past = $this->note($invoice, 100, CustomerCreditNote::RETURN, 'main-3');
+        $past = $this->note($invoice, 112, CustomerCreditNote::DISCOUNT, 'main-4');
 
-        $result = ['before' => $before, 'replies' => [$discount, $return, $again, $past], 'after' => $this->figures($invoice)];
+        $result = ['before' => $before, 'replies' => [$discount, $past], 'after' => $this->figures($invoice)];
 
         if (($out = getenv('AS_MAIN_OUT')) !== false && $out !== '') {
             file_put_contents($out, json_encode($result, JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION));
         }
 
-        $this->assertSame(json_decode((string) json_encode(self::MAIN, JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION), true),
-            json_decode((string) json_encode($result, JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION), true));
+        $this->assertSame($this->main(), $this->plain($result));
     }
 
-    /** ما كتبه main ‏0bfe60b6 وعرضه لهذا الملفّ نفسِه */
+    /**
+     * والإرجاعُ بمبلغٍ وحده بين الخصمين: يُردّ برسالته كلَّ مرّة — أوّلَ مرّة، وبالرمز نفسِه، وبما يتجاوز الباقي —
+     * ولا يتغيّر شيءٌ ممّا يقرؤه هذا الملفّ. وما قبله وما بعده main حرفًا.
+     */
+    public function test_a_note_on_a_boutique_invoice_is_what_main_writes_and_shows(): void
+    {
+        $invoice = $this->billed();
+        $main = $this->main();
+        $this->assertSame($main['before'], $this->plain($this->figures($invoice)));
+
+        $discount = $this->note($invoice, 9, CustomerCreditNote::DISCOUNT, 'main-1');
+        $this->assertSame($main['replies'][0], $this->plain($discount));
+        $standing = $this->plain($this->figures($invoice));
+        // ما بعد الخصم هو ما كتبه main بعد الخصم — فالخصمُ الثاني الذي يتجاوز الباقي لم يكتب شيئًا هناك
+        $this->assertSame($main['after'], $standing);
+
+        $refused = ['default' => ['format' => ':message', 'messages' => ['amount' => [
+            'على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده — أرجِعها بإلغاء طلبها فيُسأل عن كل قطعة. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.',
+        ]]]];
+        foreach ([[50, 'main-2'], [50, 'main-2'], [100, 'main-3']] as [$amount, $token]) {
+            $this->assertSame($refused, $this->plain($this->note($invoice, $amount, CustomerCreditNote::RETURN, $token)), 'إرجاعٌ بمبلغٍ وحده لم يُردّ ('.$token.')');
+            $this->assertSame($standing, $this->plain($this->figures($invoice)), 'تحرّك شيءٌ بعد إرجاعٍ مردود ('.$token.')');
+        }
+
+        $past = $this->note($invoice, 112, CustomerCreditNote::DISCOUNT, 'main-4');
+        $this->assertSame($main['replies'][1], $this->plain($past));
+        $this->assertSame($main['after'], $this->plain($this->figures($invoice)));
+    }
+
+    /** @return array<string, mixed> */
+    private function main(): array
+    {
+        return $this->plain(self::MAIN);
+    }
+
+    private function plain(mixed $value): mixed
+    {
+        return json_decode((string) json_encode($value, JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION), true);
+    }
+
+    /** ما كتبه main ‏998193b4 وعرضه لهذا الملفّ نفسِه (`test_without_a_return_…`، `AS_MAIN_OUT`) */
     private const MAIN = [
         'before' => [
             'notes' => [],
@@ -207,14 +252,12 @@ class ACreditNoteOnABoutiqueInvoiceIsMainWithEveryKeyOffTest extends TestCase
         ],
         'replies' => [
             [],
-            [],
-            [],
             [
                 'default' => [
                     'format' => ':message',
                     'messages' => [
                         'amount' => [
-                            'لا تتجاوز الإشعارات قيمة الفاتورة — الباقي منها 61.000.',
+                            'لا تتجاوز الإشعارات قيمة الفاتورة — الباقي منها 111.000.',
                         ],
                     ],
                 ],
@@ -230,22 +273,14 @@ class ACreditNoteOnABoutiqueInvoiceIsMainWithEveryKeyOffTest extends TestCase
                     'يدوي',
                     null,
                 ],
-                [
-                    'CN-000002',
-                    50.0,
-                    0.0,
-                    'return',
-                    'يدوي',
-                    null,
-                ],
             ],
-            'effective' => 61.0,
-            'owed' => 61.0,
+            'effective' => 111.0,
+            'owed' => 111.0,
             'balanced' => true,
-            'entries' => 4,
+            'entries' => 3,
             'accounts' => [
-                'receivable' => 61.0,
-                'sales_returns' => 59.0,
+                'receivable' => 111.0,
+                'sales_returns' => 9.0,
                 'boutique_payable' => 0.0,
             ],
             'statement' => [
@@ -268,7 +303,7 @@ class ACreditNoteOnABoutiqueInvoiceIsMainWithEveryKeyOffTest extends TestCase
                 48.0,
                 48.0,
             ],
-            'logged' => 4,
+            'logged' => 3,
             'screen' => [
                 'return_lines' => null,
             ],

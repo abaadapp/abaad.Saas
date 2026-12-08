@@ -10,6 +10,7 @@ use App\Models\BranchStock;
 use App\Models\Business;
 use App\Models\Currency;
 use App\Models\Customer;
+use App\Models\CustomerInvoice;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderItemAddon;
@@ -167,7 +168,7 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
             ['id' => $this->p['rose']->id, 'name' => 'وردة', 'qty' => 4, 'price' => 10],
             ['id' => $this->p['vase']->id, 'name' => 'مزهرية', 'qty' => 1, 'price' => 7],
         ], ['credit' => true, 'customer_id' => $this->company->id]);
-        $invoice = \App\Models\CustomerInvoice::whereHas('orders', fn ($q) => $q->whereKey($d->id))->first()
+        $invoice = CustomerInvoice::whereHas('orders', fn ($q) => $q->whereKey($d->id))->first()
             ?? CustomerInvoices::consolidate($this->company->fresh(), [$d->id], [], $this->owner->id);
         CustomerPayments::record($this->shop->id, $this->company->fresh(), (float) $invoice->fresh()->total, ['method' => 'نقدي'], [$invoice->id => (float) $invoice->fresh()->total], $this->owner->id);
 
@@ -221,6 +222,13 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
                 $r = json_decode($row, true);
                 if (is_array($r)) {
                     unset($r['attribution']);
+                    // ومفتاحُ محاولة سداد المورّد وبصمتُه (#380) عمودان جديدان في القيود: فارغان في قيود البيع فلا يُقارنان،
+                    // وإن كُتب فيهما شيءٌ بقيا فيختلف الصفّ عمّا يتركه main.
+                    foreach (['request_key', 'request_fingerprint'] as $c) {
+                        if (array_key_exists($c, $r) && $r[$c] === null) {
+                            unset($r[$c]);
+                        }
+                    }
 
                     return json_encode($r, JSON_UNESCAPED_UNICODE);
                 }

@@ -12752,5 +12752,6 @@
     "الأرشيف الشهري :period تغيّر بعد تجهيزه — سُجّلت قيود بتاريخ داخله بعد بنائه، فالملف لا يحملها.": "The monthly archive :period changed after it was built — entries dated inside it were posted after it was built, so the file does not carry them.",
     "على الفاتورة إشعار دائن بـ :c — إلغاؤها يعكس قيدها كلّه فيُنقص ما أنقصه الإشعار مرّة ثانية. لردّ الباقي أصدر إشعارًا دائنًا بـ :r.": "This invoice has a credit note for :c — cancelling it would reverse its whole entry and reduce what the credit note already reduced a second time. To return the rest, issue a credit note for :r.",
     "لا يوجد منتج بهذا الباركود: :code": "No product with this barcode: :code",
-    "حدّث الصفحة ثم أعد تسجيل السداد.": "Refresh the page, then record the payment again."
+    "حدّث الصفحة ثم أعد تسجيل السداد.": "Refresh the page, then record the payment again.",
+    "قطعُ البوتيك التي لم تُرجَع بهذا الإشعار يبقى ثمنها (:kept) على الفاتورة: لا يُرجَع أكثرُ من :room.": "The boutique pieces not returned on this note keep their price (:kept) on the invoice: no more than :room can be returned."
 }

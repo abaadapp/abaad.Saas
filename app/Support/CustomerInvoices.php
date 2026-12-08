@@ -10,8 +10,8 @@ use App\Models\CustomerCreditNote;
 use App\Models\CustomerCreditNoteOrder;
 use App\Models\CustomerDebitNote;
 use App\Models\CustomerInvoice;
-use App\Models\FinancialCorrection;
 use App\Models\CustomerInvoiceItem;
+use App\Models\FinancialCorrection;
 use App\Models\JournalEntry;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -1007,7 +1007,7 @@ final class CustomerInvoices
      *
      * والورقةُ تُمرَّر مقروءةً تحت قفل المتجر.
      *
-     * @return \App\Models\Order|null الطلبُ الذي يُسمّى عنه — إن سُمّي
+     * @return Order|null الطلبُ الذي يُسمّى عنه — إن سُمّي
      *
      * @throws ValidationException|CreditNoteOrderRefused ما يمنعه، بسببه
      */
@@ -1152,6 +1152,12 @@ final class CustomerInvoices
                 throw new RuntimeException(__('مبلغ إشعار الدائن يجب أن يكون أكبر من صفر.'));
             }
 
+            // وإرجاعٌ بمبلغٍ على فاتورةٍ مختلطة: ثمنُ قطع البوتيك التي لم تُرجَع به لا يُردّ — يُسأل ثانيةً هنا تحت القفل (`BoutiqueInvoiceDues::mixedCapRefusal`)
+            if ($source === self::NOTE_MANUAL && $revisionId === null && $returnLines === null && $basis === CustomerCreditNote::RETURN
+                && ($why = BoutiqueInvoiceDues::mixedCapRefusal($invoice, $items ?? [], $amount)) !== null) {
+                throw ValidationException::withMessages(['pieces' => $why]);
+            }
+
             // وما سمّاه من بنود بوتيكٍ حملتها ورقة — بإشعارٍ أو بتصحيحٍ أو بالبنود: مرتجعُه بعد ورقته ينتظر قرار المالك، يُردّ قبل أن يُكتب شيء
             if ($why = BoutiqueInvoiceDues::afterSheetRefusal($invoice, BoutiqueInvoiceDues::returnedItemIds($items ?? []))) {
                 throw new RuntimeException($why);
@@ -1283,8 +1289,8 @@ final class CustomerInvoices
             Activity::log('created', 'أصدر إشعار دائن '.$note->number.' بمبلغ '.$amount.' على '.$invoice->number
                 .($basis ? ' — '.(CustomerCreditNote::BASIS_LABELS[$basis] ?? $basis) : '')
                 .($forOrder ? ' — عن الطلب '.$forOrder->number : '').' — '.$reason, [
-                'subject_id' => $note->id, 'subject_type' => 'customer_credit_note',
-            ]);
+                    'subject_id' => $note->id, 'subject_type' => 'customer_credit_note',
+                ]);
 
             return $note;
         });

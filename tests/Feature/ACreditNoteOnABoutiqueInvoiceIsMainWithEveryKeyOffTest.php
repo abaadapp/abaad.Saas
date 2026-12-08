@@ -16,6 +16,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\BilledOrderCancel;
 use App\Support\Boutiques;
 use App\Support\CustomerInvoices;
 use App\Support\Ledger;
@@ -188,8 +189,11 @@ class ACreditNoteOnABoutiqueInvoiceIsMainWithEveryKeyOffTest extends TestCase
         // ما بعد الخصم هو ما كتبه main بعد الخصم — فالخصمُ الثاني الذي يتجاوز الباقي لم يكتب شيئًا هناك
         $this->assertSame($main['after'], $standing);
 
+        // والمفاتيحُ مطفأةٌ والخصمُ قبله: لا إرجاعَ بالبنود، وإلغاءُ الطلب مردود (`BilledOrderCancel`) — فالرسالةُ تقول ذلك ولا تسمّي طريقًا ميّتًا
+        $why = BilledOrderCancel::refusal(Order::where('business_id', $this->shop->id)->sole());
+        $this->assertNotNull($why);
         $refused = ['default' => ['format' => ':message', 'messages' => ['amount' => [
-            'على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده — أرجِعها بإلغاء طلبها فيُسأل عن كل قطعة. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.',
+            'على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده، وإلغاء طلبها مردود الآن — '.$why,
         ]]]];
         foreach ([[50, 'main-2'], [50, 'main-2'], [100, 'main-3']] as [$amount, $token]) {
             $this->assertSame($refused, $this->plain($this->note($invoice, $amount, CustomerCreditNote::RETURN, $token)), 'إرجاعٌ بمبلغٍ وحده لم يُردّ ('.$token.')');

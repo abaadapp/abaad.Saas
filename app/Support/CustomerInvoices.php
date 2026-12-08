@@ -1048,10 +1048,19 @@ final class CustomerInvoices
      */
     public static function bareReturnRefusal(CustomerInvoice $invoice, ?array $items, ?array $boutiquePieces, float $amount): ?string
     {
-        if (BoutiquePartialReturns::ordersCarryPieces($invoice)) {
-            return InvoiceLoyalty::returnRulesOn((int) $invoice->business_id)
-                ? __('على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده — سمِّ البنود المُرجَعة وحال كل قطعة (الإرجاع بالبنود)، أو ألغِ الطلب. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.')
-                : __('على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده — أرجِعها بإلغاء طلبها فيُسأل عن كل قطعة. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.');
+        $orders = BoutiquePartialReturns::ordersWithPieces($invoice);
+        if ($orders->isNotEmpty()) {
+            // والرسالةُ تسمّي ما يعمل الآن: الإرجاعَ بالبنود إن فُتح لقطعها، وإلغاءَ الطلب ما لم يردّه (`BilledOrderCancel`)
+            $byLines = BoutiquePartialReturns::returnableByLines($invoice);
+            $blocked = $orders->map(fn (Order $o) => BilledOrderCancel::refusal($o))->filter()->values();
+            $cancels = $blocked->count() < $orders->count();
+
+            return match (true) {
+                $byLines && $cancels => __('على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده — سمِّ البنود المُرجَعة وحال كل قطعة (الإرجاع بالبنود)، أو ألغِ الطلب. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.'),
+                $byLines => __('على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده — سمِّ البنود المُرجَعة وحال كل قطعة (الإرجاع بالبنود). وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.'),
+                $cancels => __('على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده — أرجِعها بإلغاء طلبها فيُسأل عن كل قطعة. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.'),
+                default => __('على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده، وإلغاء طلبها مردود الآن — :why', ['why' => $blocked->first()]),
+            };
         }
 
         if (BoutiqueInvoiceDues::carriesLivePieces($invoice)) {

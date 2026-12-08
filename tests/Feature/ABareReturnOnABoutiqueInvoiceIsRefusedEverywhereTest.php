@@ -18,6 +18,7 @@ use App\Models\Product;
 use App\Models\RecipeItem;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\BilledOrderCancel;
 use App\Support\BoutiqueInvoiceDues;
 use App\Support\BoutiquePartialReturns;
 use App\Support\Boutiques;
@@ -377,6 +378,50 @@ class ABareReturnOnABoutiqueInvoiceIsRefusedEverywhereTest extends TestCase
         $this->assertSame(0.0, (float) Boutiques::statement($this->shop->id, $this->lama->id, '2027-02')['quantity'], 'بقي للبوتيك مستحقُّ قطعةٍ أُلغي طلبُها');
         $this->assertSame(50, (int) BranchStock::where('product_id', $this->bag->id)->value('quantity'));
         $this->assertSame(0, (int) $this->hotel->fresh()->points);
+    }
+
+    public function test_with_every_key_off_a_bundle_piece_is_kept_on_cancel_and_reversed_once_it_is_said_to_have_come_back(): void
+    {
+        $invoice = $this->billed([[$this->bouquet, 1]]);
+        $this->assertSame([self::ORDER_OFF], $this->bare($invoice, 20));
+        // ما للبوتيك عن قطع الباقات: صفوفُ المستحقّ وعكسُها بالسالب (`BoutiqueDues::undo`)
+        $owed = fn () => round((float) BoutiqueComponentDue::where('business_id', $this->shop->id)->sum('amount'), 3);
+        $this->assertGreaterThan(0, $owed());
+
+        // «حذف البيعة» لا يسأل عن القطعة: تبقى للبوتيك «لم يُتحقَّق منها» (`BoutiqueDues::cancel`)
+        $order = Order::where('business_id', $this->shop->id)->sole();
+        session()->forget('errors');
+        $this->delete(route('admin.orders.destroy', $order->number))->assertSessionHasNoErrors();
+        $due = BoutiqueComponentDue::where('order_id', $order->id)->whereNotNull('live_key')->sole();
+        $this->assertNotNull($due->kept_reason);
+        $this->assertGreaterThan(0, $owed(), 'عُكس مستحقُّ قطعةٍ لم يُسأل عنها');
+
+        // ثمّ يُقال إنّها عادت (`OrderDetailController::boutiquePieces`) — فيُعكس مستحقُّها مرّةً
+        $this->post(route('admin.orders.boutique-pieces', $order->number), ['action' => 'returned', 'pieces' => [$due->id => 1]])->assertSessionHasNoErrors();
+        $this->assertSame(0.0, $owed(), 'بقي للبوتيك مستحقُّ قطعةٍ عادت');
+        $this->assertSame(50, (int) BranchStock::where('product_id', $this->silver->id)->value('quantity'));
+    }
+
+    /**
+     * والحالُ التي لا طريقَ فيها والمفاتيحُ مطفأة: على الفاتورة إشعارٌ يدويٌّ قبله (خصم) — فإلغاءُ الطلب مردود
+     * (`BilledOrderCancel`)، والإرجاعُ بالبنود مطفأ. فالرسالةُ لا تسمّي طريقًا ميّتًا: تقول إنّ الإلغاءَ مردودٌ ولماذا.
+     */
+    public function test_with_a_manual_note_before_it_the_refusal_names_no_dead_path_and_cancelling_is_refused_too(): void
+    {
+        $invoice = $this->billed([[$this->bag, 2], [$this->rose, 2]]);
+        $this->assertSame([], $this->door($invoice, ['amount' => 9, 'basis' => CustomerCreditNote::DISCOUNT]));
+        $order = Order::where('business_id', $this->shop->id)->sole();
+        $why = BilledOrderCancel::refusal($order);
+        $this->assertNotNull($why);
+
+        $this->assertRefusedAndStill(fn () => $this->bare($invoice, 50),
+            'على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده، وإلغاء طلبها مردود الآن — '.$why, $invoice, 'لا طريق');
+
+        $before = $this->world($invoice);
+        session()->forget('errors');
+        $this->delete(route('admin.orders.destroy', $order->number))->assertSessionHasErrors('order');
+        $this->assertSame($before, $this->world($invoice));
+        $this->assertSame(OrderStatus::COMPLETED, $order->fresh()->status);
     }
 
     public function test_with_the_return_rules_on_the_message_names_return_by_lines_and_it_works(): void

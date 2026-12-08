@@ -136,9 +136,10 @@ class LoginController extends Controller
          * ومن دخل من التطبيق المثبَّت يعود إلى بابه `/app` — وهي تحوّل كلًّا
          * إلى مكانه: صاحبَ اللوحة على هاتفٍ إلى شاشتها البسيطة، والكاشيرَ إلى
          * نقطة البيع (`DashboardController::app`). فلا تُعطي هذه الكلمةُ أحدًا
-         * أكثرَ ممّا يُعطيه `homeFor`. ومديرُ المنصّة لا متجرَ له هناك.
+         * أكثرَ ممّا يُعطيه `homeFor`. ومن لا متجرَ له — مديرُ المنصّة وموظّفُ
+         * مبيعاتها — لا بابَ له هناك، فيذهب إلى داره (`homeFor`).
          */
-        $home = $request->boolean('installed') && ! Auth::user()->isSuperAdmin()
+        $home = $request->boolean('installed') && ! Auth::user()->usesCrm()
             ? route('admin.dashboard.app')
             : $this->homeFor(Auth::user());
 

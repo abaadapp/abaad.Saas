@@ -4671,6 +4671,46 @@ class Demo
             $items[] = array_merge(['key' => $key], $item);
         };
 
+        /*
+         * طلباتُ «تواصل معنا» من الموقع التي لم يقرأها هذا الموظّف — صفٌّ لكلّ عميل.
+         *
+         * مشتقٌّ من `CrmWebsiteInquiries::unreadMap` كما الشارةُ، فيختفي حين يُفتح
+         * الملفّ. ويعمل بلا قالب ميتا ولا واتساب: الطلبُ في الدفتر قبل أيّ إرسال.
+         * والبابُ `canSee` نفسُه: لا تاجرَ ولا موظّفَ متجرٍ يصله طلبُ منصّة.
+         * ودالّةٌ واحدةٌ لجرسَين — مدير المنصّة وموظّف مبيعاتها — فالمفتاحُ واحد.
+         */
+        $crmInquiries = function () use ($u, $limit, $add) {
+            foreach (CrmWebsiteInquiries::unreadLeads($u, $limit) as $lead) {
+                $add('crm-inquiry-'.$lead->id.'-'.$lead->latest_inquiry_note, [
+                    'text' => implode(' · ', array_filter([
+                        __('طلب تواصل جديد من الموقع: :name', ['name' => $lead->displayName()]),
+                        __('المرحلة: :s', ['s' => Crm::stageLabel($lead->stage)]),
+                        $lead->assignee
+                            ? __('المسؤول: :n', ['n' => $lead->assignee->name])
+                            : __('بلا مسؤول'),
+                        $lead->next_task_due
+                            ? __('المهمة التالية: :d', ['d' => \Illuminate\Support\Carbon::parse($lead->next_task_due)->format('Y-m-d H:i')])
+                            : null,
+                    ])),
+                    'time' => __('غير مقروء'),
+                    'icon' => 'globe', 'color' => 'info',
+                    'url' => route('super-admin.crm.leads.show', $lead->id),
+                ]);
+            }
+        };
+
+        /*
+         * وموظّفُ مبيعات المنصّة — جرسُه طلباتُ الموقع وحدها.
+         *
+         * لا متجرَ له، ولا يبلغ من لوحة المنصّة إلّا CRM: فلا دعمَ ولا اشتراكاتٍ
+         * ولا نسخًا احتياطيّة. ويردّ هنا قبل فرع التاجر — فلا يُقرأ له صفُّ متجر.
+         */
+        if ($u && $u->isPlatformSales()) {
+            $crmInquiries();
+
+            return $items;
+        }
+
         if ($u && $u->isSuperAdmin()) {
             /*
              * محادثاتُ الدعم التي تنتظر — قبل الاشتراكات.
@@ -4799,6 +4839,9 @@ class Demo
                     'url' => route('super-admin.documents.show', $d->id),
                 ]);
             }
+
+            // طلباتُ الموقع غيرُ المقروءة — الدالّةُ نفسُها التي يقرؤها جرسُ موظّف المبيعات
+            $crmInquiries();
 
             /*
              * ‏‏ومتجرٌ ربط رقمَه من رابطٍ أرسله الفريق — من أرسله ينتظر الخبر (`WhatsAppClientLinks`).
@@ -5684,9 +5727,12 @@ class Demo
      */
     private static function bellDoor(?User $u): string
     {
-        $name = $u && ! $u->business_id && $u->isSuperAdmin()
-            ? 'super-admin.notifications.feed'
-            : 'admin.notifications.feed';
+        $name = match (true) {
+            $u && ! $u->business_id && $u->isSuperAdmin() => 'super-admin.notifications.feed',
+            // وموظّفُ مبيعات المنصّة أبوابُه داخل CRM — لا يبلغ أبوابَ مدير المنصّة
+            $u && ! $u->business_id && $u->isPlatformSales() => 'super-admin.crm.notifications.feed',
+            default => 'admin.notifications.feed',
+        };
 
         $feed = route($name, absolute: false);
 

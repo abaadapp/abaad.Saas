@@ -14,7 +14,8 @@ class ProfileController extends Controller
 
         // القشرة تتبع الدور: لكل لوحة قائمتها، فلا تُعرض لمدير المنصة قائمة متجر
         $shell = match (true) {
-            $user->isSuperAdmin() => 'platform',
+            // وموظّفُ مبيعات المنصّة في قشرتها — بقائمة CRM وحدها (`PlatformLayout`)
+            $user->usesCrm() => 'platform',
             $user->role === 'cashier' => 'pos',
             default => 'admin',
         };
@@ -91,7 +92,7 @@ class ProfileController extends Controller
                  * الخارج، لا تعاقب من كان هناك قبلها.
                  */
                 Rule::when(
-                    $user->isSuperAdmin() && $request->input('email') !== $user->email,
+                    $user->usesCrm() && $request->input('email') !== $user->email,
                     [new \App\Rules\PlatformEmailDomain],
                 ),
             ],

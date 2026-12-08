@@ -115,7 +115,7 @@ mkd() { # <mode> <owner:group> <dir>
 }
 
 # ═══ النسخةُ المركّبة: مقطعُ الإعدادات يصير ثوابتَ حرفيّة ═══
-EXPECTED_SETTINGS="APP_DIR APPROVERS STATE_DIR USED_FILE REPO GITHUB_API MAX_TTL LOCK_WAIT GATE_PATH DEPLOY_CMD ROLLBACK_CMD GATE_INSTALLED NOW"
+EXPECTED_SETTINGS="APP_DIR APPROVERS GATE_STATE_DIR USED_FILE REPO GITHUB_API MAX_TTL LOCK_WAIT GATE_PATH DEPLOY_CMD ROLLBACK_CMD GATE_INSTALLED NOW"
 render_gate() {
     [[ -r "$GATE_SRC" ]] || die "لا مصدرَ للبوّابة: $GATE_SRC"
     local names
@@ -129,7 +129,7 @@ render_gate() {
     block="$(cat <<EOF
 readonly APP_DIR='$app'
 readonly APPROVERS='$APPROVERS_FILE'
-readonly STATE_DIR='$STATE_DIR'
+readonly GATE_STATE_DIR='$STATE_DIR'
 readonly USED_FILE='$USED_FILE'
 readonly REPO='abaadapp/abaad.Saas'
 readonly GITHUB_API='$api'
@@ -154,7 +154,7 @@ install_gate() {
     local tmp; tmp="$(mktemp)"
     render_gate > "$tmp"
     bash -n "$tmp" || { rm -f "$tmp"; die "النسخةُ المركّبة لا تُقرأ (bash -n)"; }
-    ! grep -qE '^(APP_DIR|APPROVERS|STATE_DIR|USED_FILE|REPO|GITHUB_API|MAX_TTL|LOCK_WAIT|GATE_PATH|DEPLOY_CMD|ROLLBACK_CMD|GATE_INSTALLED|NOW)="\$\{' "$tmp" \
+    ! grep -qE '^(APP_DIR|APPROVERS|GATE_STATE_DIR|USED_FILE|REPO|GITHUB_API|MAX_TTL|LOCK_WAIT|GATE_PATH|DEPLOY_CMD|ROLLBACK_CMD|GATE_INSTALLED|NOW)="\$\{' "$tmp" \
         || { rm -f "$tmp"; die "بقي في النسخة المركّبة إعدادٌ يُقرأ من البيئة"; }
     mkd 0755 root:root "$P/usr/local/sbin"
     put 0755 root:root "$tmp" "$GATE_BIN"
@@ -169,6 +169,15 @@ valid_pubkey() { # <line> → صفر إن كان مفتاحًا عامًّا ص�
 if [[ "$MODE" == render ]]; then
     render_gate
     exit 0
+fi
+
+# على الخادم: ما تحتاجه البوّابةُ وما يحتاجه deploy.sh بعدها موجودٌ على PATH البوّابة الثابت —
+# وإلّا سقط أوّلُ نشرٍ موقَّع (npm من nvm في بيت حساب النشر مثلًا)
+if (( SANDBOX == 0 )); then
+    for t in bash git jq curl ssh-keygen flock lsattr base64 mktemp npm composer php; do
+        PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin command -v "$t" > /dev/null \
+            || die "$t ليس على PATH البوّابة الثابت (/usr/local/bin:/usr/bin:/bin…) — لم يُكتب شيء"
+    done
 fi
 
 [[ -e "$ACTIONS" ]] || { (( SANDBOX == 0 )) || : > "$ACTIONS"; }

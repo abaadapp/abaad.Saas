@@ -52,11 +52,12 @@ on_exit() {
 trap on_exit EXIT
 
 # >>> الإعدادات — تُقرأ من البيئة هنا للاختبار وحده؛ install-gate.sh يستبدل هذا المقطع
-# كلَّه بثوابتَ حرفيّة (readonly) في النسخة المركّبة. لا تُضِف إعدادًا خارجه.
+# كلَّه بثوابتَ حرفيّة (readonly) في النسخة المركّبة. لا تُضِف إعدادًا خارجه، ولا تُسمِّ
+# إعدادًا باسمٍ يقرؤه deploy.sh غيرَ APP_DIR (STATE_DIR مثلًا): ما ورثته البيئةُ يُصدَّر بقيمته هنا.
 APP_DIR="${APP_DIR:-/var/www/abaad}"
 APPROVERS="${APPROVERS:-/etc/abaad/approvers}"
-STATE_DIR="${STATE_DIR:-/var/lib/abaad-gate}"
-USED_FILE="${USED_FILE:-$STATE_DIR/approvals.used}"
+GATE_STATE_DIR="${GATE_STATE_DIR:-/var/lib/abaad-gate}"
+USED_FILE="${USED_FILE:-$GATE_STATE_DIR/approvals.used}"
 REPO="${REPO:-abaadapp/abaad.Saas}"
 GITHUB_API="${GITHUB_API:-https://api.github.com}"
 MAX_TTL="${MAX_TTL:-3600}"

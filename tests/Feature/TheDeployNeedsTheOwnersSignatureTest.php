@@ -155,7 +155,7 @@ SH;
             'SSH_ORIGINAL_COMMAND' => $command,
             'APP_DIR' => $this->dir.'/app',
             'APPROVERS' => $this->dir.'/approvers',
-            'STATE_DIR' => $this->dir.'/state',
+            'GATE_STATE_DIR' => $this->dir.'/state',
             'API_DIR' => $this->dir.'/api',
             'LOG' => $this->dir.'/log',
             'DEPLOY_CMD' => 'bash '.$this->dir.'/deploy.sh',
@@ -410,7 +410,7 @@ SH;
     {
         mkdir($this->dir.'/ro', 0500);
         [$m, $s] = $this->sign('deploy', $this->sha);
-        [$rc, $out] = $this->gate("deploy {$this->sha} $m $s", ['STATE_DIR' => $this->dir.'/ro/x']);
+        [$rc, $out] = $this->gate("deploy {$this->sha} $m $s", ['GATE_STATE_DIR' => $this->dir.'/ro/x']);
 
         $this->assertSame(77, $rc, $out);
         $this->assertSame('', $this->ran());

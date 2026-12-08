@@ -172,7 +172,7 @@ class TheDeployAccountCannotBypassTheGateTest extends TestCase
         }
         // ولا إعدادَ واحدٌ يقرأ البيئةَ بقيمةٍ افتراضيّة
         // (ما يقرأ البيئةَ عمدًا: SSH_ORIGINAL_COMMAND وHOME — من sshd لا من حساب النشر)
-        $this->assertDoesNotMatchRegularExpression('/\$\{(APP_DIR|APPROVERS|STATE_DIR|USED_FILE|REPO|GITHUB_API|MAX_TTL|LOCK_WAIT|GATE_PATH|DEPLOY_CMD|ROLLBACK_CMD|GATE_INSTALLED|NOW):-/', $gate);
+        $this->assertDoesNotMatchRegularExpression('/\$\{(APP_DIR|APPROVERS|GATE_STATE_DIR|USED_FILE|REPO|GITHUB_API|MAX_TTL|LOCK_WAIT|GATE_PATH|DEPLOY_CMD|ROLLBACK_CMD|GATE_INSTALLED|NOW):-/', $gate);
         $this->assertStringNotContainsString('/evil', $gate);
         $this->assertSame('', $this->sh('printf %s '.escapeshellarg($gate).' | bash -n'));
     }

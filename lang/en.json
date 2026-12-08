@@ -12752,5 +12752,14 @@
     "الأرشيف الشهري :period تغيّر بعد تجهيزه — سُجّلت قيود بتاريخ داخله بعد بنائه، فالملف لا يحملها.": "The monthly archive :period changed after it was built — entries dated inside it were posted after it was built, so the file does not carry them.",
     "على الفاتورة إشعار دائن بـ :c — إلغاؤها يعكس قيدها كلّه فيُنقص ما أنقصه الإشعار مرّة ثانية. لردّ الباقي أصدر إشعارًا دائنًا بـ :r.": "This invoice has a credit note for :c — cancelling it would reverse its whole entry and reduce what the credit note already reduced a second time. To return the rest, issue a credit note for :r.",
     "لا يوجد منتج بهذا الباركود: :code": "No product with this barcode: :code",
-    "حدّث الصفحة ثم أعد تسجيل السداد.": "Refresh the page, then record the payment again."
+    "حدّث الصفحة ثم أعد تسجيل السداد.": "Refresh the page, then record the payment again.",
+    "«:name»: ما عاد وما تلف وما لم يعد أكثرُ من :qty قطعة في الطلب.": "«:name»: returned, damaged and not returned add up to more than :qty piece(s) in the order.",
+    "أُلغي الطلب وعادت القطعة تالفة — لا تدخل الرفّ": "The order was cancelled and the piece came back damaged — it does not go back on the shelf",
+    "«:name»: السليمُ والتالفُ وما لم يعد أكثرُ من :qty قطعة في الطلب.": "«:name»: sound, damaged and not returned add up to more than :qty piece(s) in the order.",
+    "مرتجع بوتيك تالف": "Damaged boutique return",
+    "مرتجع بوتيك لم يعد": "Boutique return that did not come back",
+    "قطع بوتيك لم تدخل ورقة تسوية بعد: السليمة تعود إلى الرف، والتالفة أو التي لم تعد لا تدخله. ولا يتغيّر شيء من المال.": "Boutique pieces not yet on a settlement sheet: sound ones go back on the shelf; damaged or missing ones do not. Nothing changes in the money.",
+    "سليمة تعود إلى الرف": "Sound, back on the shelf",
+    "تالفة": "Damaged",
+    "عادت تالفة": "Came back damaged"
 }

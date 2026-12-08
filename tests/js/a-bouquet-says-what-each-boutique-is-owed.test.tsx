@@ -198,6 +198,25 @@ describe('الإلغاءُ قطعةً قطعة', () => {
         expect(sent).toEqual({ 41: { returned: 1, lost: 1 } });
     });
 
+    it('والتالفةُ حالٌ ثالثة لا تتجاوز القطعة معها، ولا تُحسب «لم يُتحقَّق منها»', () => {
+        let sent: unknown = null;
+        render(<CancelWithPieces open pieces={[{ ...piece, quantity: 3 }]} onClose={() => {}} onConfirm={(a) => { sent = a; }} />);
+
+        fireEvent.change(screen.getByLabelText('عادت'), { target: { value: '1' } });
+        fireEvent.change(screen.getByLabelText('عادت تالفة'), { target: { value: '1' } });
+        fireEvent.change(screen.getByLabelText('لم تعد'), { target: { value: '5' } });
+        expect(screen.getByTestId('cancel-piece-open').textContent).toContain('0');
+
+        fireEvent.click(screen.getByTestId('cancel-confirm'));
+        expect(sent).toEqual({ 41: { returned: 1, damaged: 1, lost: 1 } });
+    });
+
+    it('وقطعةٌ بقيت تالفةً بعد الإلغاء تُسمّى بحالها، ولا «لن تعود» لها', () => {
+        render(<KeptPieces orderNumber="WEB-7" pieces={[{ ...piece, quantity: 1, state: 'damaged' }]} />);
+        expect(screen.getByTestId('kept-boutique-pieces').textContent).toContain('عادت تالفة');
+        expect(screen.queryByText('لن تعود')).toBeNull();
+    });
+
     it('وما بقي بعد الإلغاء يُتمّ من شاشة الطلب', () => {
         render(<KeptPieces orderNumber="WEB-7" pieces={[{ ...piece, quantity: 1, state: 'unverified' }]} />);
         fireEvent.click(screen.getByText('عادت إلى الرفّ'));

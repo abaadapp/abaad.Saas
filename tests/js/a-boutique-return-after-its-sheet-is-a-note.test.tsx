@@ -100,6 +100,22 @@ describe('إلغاءُ طلبٍ فيه بندٌ حملته ورقة', () => {
         expect(confirm).toHaveBeenCalledWith({}, { 41: { sellable: 2, damaged: 1 } });
     });
 
+    it('وقطعةٌ منفردةٌ لم تحملها ورقة: سليمةٌ افتراضًا، والتالفةُ وما لم يعد يُرسلان معًا', async () => {
+        const confirm = vi.fn();
+        render(<CancelWithPieces open pieces={[]} lines={[{ id: 41, name: 'عطر لمى', quantity: 3, sheet: 'BQ-1' }]}
+            unsettled={[{ id: 52, name: 'شمعة لمى', quantity: 3 }]} onClose={() => {}} onConfirm={confirm} />);
+
+        expect(screen.getByTestId('cancel-unsettled-lines-hint')).toBeTruthy();
+        expect(screen.getByTestId('cancel-unsettled-line-sound').textContent).toContain('3');
+
+        fireEvent.change(screen.getByLabelText('تالفة'), { target: { value: '1' } });
+        fireEvent.change(screen.getAllByLabelText('لم تعد')[0], { target: { value: '9' } });
+        expect(screen.getByTestId('cancel-unsettled-line-sound').textContent).toContain('0');
+
+        await userEvent.click(screen.getByTestId('cancel-confirm'));
+        expect(confirm).toHaveBeenCalledWith({}, { 52: { sellable: 0, damaged: 1, lost: 2 } });
+    });
+
     it('وبعده تُسجَّل القطعُ التي لم تُستلم', async () => {
         render(<AwaitingReturns orderNumber="INV-9" notes={[{ id: 7, name: 'عطر لمى', quantity: 2, sheet: 'BQ-1' }]} />);
 

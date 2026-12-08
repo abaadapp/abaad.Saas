@@ -56,7 +56,7 @@ import { useTranslate } from "@/lib/i18n";
 import { prepareWebsiteConfirmPrint, websiteConfirmPrintCallbacks } from '@/lib/website-confirm-print';
 import { useTenantLink } from '@/lib/exportLink';
 import type { PageProps } from '@/types';
-import { AwaitingReturns, CancelWithPieces, KeptPieces, type BoutiquePiece, type SheetLine } from './BoutiquePieces';
+import { AwaitingReturns, CancelWithPieces, KeptPieces, type BoutiquePiece, type SheetLine, type UnsettledLine } from './BoutiquePieces';
 import { AddonRows, IncludedAddons, lineAmount, type AddonsMode, type ItemAddon } from './ItemAddons';
 
 interface OrderDetail {
@@ -182,7 +182,7 @@ export default function OrderShow() {
             /** قطعُ البوتيك في الطلب — يُسأل عن كلٍّ منها عند الإلغاء (`BoutiqueDues::piecesOf`) */
             boutiquePieces?: BoutiquePiece[];
             /** بنودُ بوتيكٍ حملتها ورقةٌ، وإشعاراتٌ تنتظر استلامَ قطعها (`BoutiqueReturns`) */
-            boutiqueReturns?: { lines: SheetLine[]; awaiting: SheetLine[] };
+            boutiqueReturns?: { lines: SheetLine[]; unsettled?: UnsettledLine[]; awaiting: SheetLine[] };
             /** إضافةُ صنفٍ واستبدالُه وملاحظتُه — `null` لنشاطٍ لم تُفتح له (`NotesAndEdits::screen`) */
             lineEdit?: LineEdit | null;
             /** أيُصحَّح متنُ الفاتورة الآن — وإن لم يُصحَّح فلمَ. يُقاس في الخادم */
@@ -256,6 +256,8 @@ export default function OrderShow() {
     const [cancelling, setCancelling] = useState(false);
     const livePieces = boutiquePieces.filter((p) => p.state === null);
     const sheetLines = boutiqueReturns?.lines ?? [];
+    // وقطعُ البوتيك المنفردةُ التي لم تحملها ورقة — يُسأل: سليمة أم تالفة أم لم تعد
+    const unsettledLines = boutiqueReturns?.unsettled ?? [];
 
 
     /*
@@ -1042,7 +1044,7 @@ export default function OrderShow() {
                                             variant="outline"
                                             size="sm"
                                             onClick={() => {
-                                                if (s === 'ملغي' && (livePieces.length > 0 || sheetLines.length > 0)) {
+                                                if (s === 'ملغي' && (livePieces.length > 0 || sheetLines.length > 0 || unsettledLines.length > 0)) {
                                                     setCancelling(true);
                                                     return;
                                                 }
@@ -1081,6 +1083,7 @@ export default function OrderShow() {
                             open={cancelling}
                             pieces={livePieces}
                             lines={sheetLines}
+                            unsettled={unsettledLines}
                             onClose={() => setCancelling(false)}
                             onConfirm={(pieces, lines) => router.post(
                                 route('admin.orders.status', order.id),

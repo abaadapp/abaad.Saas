@@ -132,6 +132,8 @@ interface OrderDetail {
         /** ملاحظةُ المنتج — أو رسالةُ الكرت حين `card_line` (`GiftCardProduct::cardLine`) */
         note?: string | null;
         card_line?: boolean;
+        /** قطعةُ بوتيكٍ خرجت من المحلّ بلا ورقة — يُسأل عن حالها عند التصحيح والاستبدال */
+        asks_condition?: boolean;
         /**
          * وصفُ الطلب المخصَّص كما بيع — لقطةٌ لا مرجع.
          *
@@ -183,7 +185,7 @@ export default function OrderShow() {
             boutiquePieces?: BoutiquePiece[];
             /** بنودُ بوتيكٍ حملتها ورقةٌ، وإشعاراتٌ تنتظر استلامَ قطعها (`BoutiqueReturns`) */
             /** و`unsettled` بنودٌ بلا ورقة يُسأل عنها بعد خروج الطلب وحده، و`unchecked` ما لم يُتحقَّق منه بعد الإلغاء — يُستلم بعدُ */
-            boutiqueReturns?: { lines: SheetLine[]; unsettled?: UnsettledLine[]; awaiting: SheetLine[]; unchecked?: UnsettledLine[] };
+            boutiqueReturns?: { lines: SheetLine[]; unsettled?: UnsettledLine[]; maybe_left?: UnsettledLine[]; awaiting: SheetLine[]; unchecked?: UnsettledLine[] };
             /** إضافةُ صنفٍ واستبدالُه وملاحظتُه — `null` لنشاطٍ لم تُفتح له (`NotesAndEdits::screen`) */
             lineEdit?: LineEdit | null;
             /** أيُصحَّح متنُ الفاتورة الآن — وإن لم يُصحَّح فلمَ. يُقاس في الخادم */
@@ -259,6 +261,8 @@ export default function OrderShow() {
     const sheetLines = boutiqueReturns?.lines ?? [];
     // وقطعُ البوتيك المنفردةُ التي لم تحملها ورقة — يُسأل: سليمة أم تالفة أم لم تعد
     const unsettledLines = boutiqueReturns?.unsettled ?? [];
+    // وقبل الخروج: «خرجت سابقًا» لطلبٍ قديمٍ لم يُكتب خروجُه (#386)
+    const maybeLeftLines = boutiqueReturns?.maybe_left ?? [];
 
 
     /*
@@ -280,7 +284,7 @@ export default function OrderShow() {
     const [correctingItem, setCorrectingItem] = useState<CorrectableItem | null>(null);
     const [fixingPayment, setFixingPayment] = useState(false);
     const [adding, setAdding] = useState(false);
-    const [replacingItem, setReplacingItem] = useState<{ id: number; name: string } | null>(null);
+    const [replacingItem, setReplacingItem] = useState<{ id: number; name: string; qty: number; asks_condition?: boolean } | null>(null);
     const [notingItem, setNotingItem] = useState<{ id: number; name: string; note: string | null } | null>(null);
     const [collecting, setCollecting] = useState(false);
     const paidInvoice = order.payment_status !== 'غير مدفوع';
@@ -853,7 +857,7 @@ export default function OrderShow() {
                                                                 variant="ghost"
                                                                 size="sm"
                                                                 aria-label={t('استبدال الصنف')}
-                                                                onClick={() => setReplacingItem({ id: line.id, name: line.name })}
+                                                                onClick={() => setReplacingItem({ id: line.id, name: line.name, qty: line.qty, asks_condition: line.asks_condition })}
                                                                 data-testid="replace-line"
                                                             >
                                                                 <Repeat />
@@ -1045,7 +1049,7 @@ export default function OrderShow() {
                                             variant="outline"
                                             size="sm"
                                             onClick={() => {
-                                                if (s === 'ملغي' && (livePieces.length > 0 || sheetLines.length > 0 || unsettledLines.length > 0)) {
+                                                if (s === 'ملغي' && (livePieces.length > 0 || sheetLines.length > 0 || unsettledLines.length > 0 || maybeLeftLines.length > 0)) {
                                                     setCancelling(true);
                                                     return;
                                                 }
@@ -1085,6 +1089,7 @@ export default function OrderShow() {
                             pieces={livePieces}
                             lines={sheetLines}
                             unsettled={unsettledLines}
+                            maybeLeft={maybeLeftLines}
                             onClose={() => setCancelling(false)}
                             onConfirm={(pieces, lines) => router.post(
                                 route('admin.orders.status', order.id),
@@ -1502,6 +1507,7 @@ export default function OrderShow() {
                     paid={paidInvoice}
                     methods={order.payment_methods}
                     replacing={replacingItem.name}
+                    replacingAsks={replacingItem.asks_condition ? replacingItem.qty : undefined}
                     format={m}
                     onClose={() => setReplacingItem(null)}
                 />

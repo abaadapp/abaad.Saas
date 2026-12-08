@@ -644,6 +644,7 @@ export default function OrdersIndex() {
                     pieces={removeAsk.question.pieces}
                     lines={removeAsk.question.lines}
                     unsettled={removeAsk.question.unsettled}
+                    maybeLeft={removeAsk.question.maybe_left}
                     onClose={() => setRemoveAsk(null)}
                     onConfirm={(pieces, lines) => {
                         const id = removeAsk.id;

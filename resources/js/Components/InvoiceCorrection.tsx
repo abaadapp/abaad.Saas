@@ -181,6 +181,49 @@ function SettleFields({
  * فرقُها يُسأل عنه كما في الإضافة — يبقى أو حُصِّل الآن (زيادة)، أو رُدّ
  * الآن (نقص)، بوسيلة. وسواه كما كان.
  */
+type PieceCondition = { sellable: string; damaged: string; lost: string };
+
+/**
+ * حالُ قطعة بوتيكٍ خرجت من المحلّ وتخرج الآن من الفاتورة (تصحيحٌ أو استبدال): السليمةُ وحدها تعود
+ * إلى الرف، وما لا يُذكر «لم يُتحقَّق منه» (`BoutiqueReturns::onDecreaseBeforeSheet`).
+ */
+function PieceConditionFields({
+    missing,
+    values,
+    error,
+    onChange,
+}: {
+    missing: number;
+    values: PieceCondition;
+    error?: string;
+    onChange: (key: keyof PieceCondition, value: string) => void;
+}) {
+    const t = useTranslate();
+    const told = Number(values.sellable) + Number(values.damaged) + Number(values.lost);
+
+    return (
+        <div className="space-y-2 rounded-[10px] border border-[#e5e7eb] p-3" data-testid="decrease-condition">
+            <p className="text-[12px] text-[#374151]">
+                {t('خرجت هذه القطعة من المحل: ما حال القطع الناقصة؟ السليمة وحدها تعود إلى الرف، وما لا يُذكر يبقى «لم يُتحقَّق منه».')}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+                {(['sellable', 'damaged', 'lost'] as const).map((k) => (
+                    <Input key={k} className="w-20" type="number" min="0" max={missing} dir="ltr"
+                        aria-label={t(k === 'sellable' ? 'سليمة تعود إلى الرف' : k === 'damaged' ? 'تالفة' : 'لم تعد')}
+                        value={values[k]} onChange={(e) => onChange(k, e.target.value)} />
+                ))}
+            </div>
+            {(told > missing || error) && <p className="text-[12px] text-red-600">{error ?? t('أكثر من القطع الناقصة')}</p>}
+        </div>
+    );
+}
+
+/** ما يُرسل من حال القطع — أو لا شيء حين لا يُسأل */
+const piecesOf = (asking: boolean, d: PieceCondition) =>
+    asking ? { pieces: { sellable: Number(d.sellable), damaged: Number(d.damaged), lost: Number(d.lost) } } : {};
+
+const toldOf = (d: PieceCondition) => Number(d.sellable) + Number(d.damaged) + Number(d.lost);
+
 export function CorrectItemDialog({
     url,
     item,
@@ -200,7 +243,7 @@ export function CorrectItemDialog({
     const direction = qty > item.qty ? 'up' : qty < item.qty ? 'down' : undefined;
     const asking = Boolean(item.asks_condition) && direction === 'down';
     const missing = asking ? item.qty - qty : 0;
-    const told = Number(form.data.sellable) + Number(form.data.damaged) + Number(form.data.lost);
+    const told = toldOf(form.data);
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -211,7 +254,7 @@ export function CorrectItemDialog({
             settle: chosen || null,
             payment_method: chosen && settleAsksMethod(chosen) ? d.payment_method : null,
             // وحالُ ما ينقص من قطعة بوتيكٍ خرجت — وما لم يُذكر «لم يُتحقَّق منه» ولا يعود إلى الرف
-            ...(asking ? { pieces: { sellable: Number(sellable), damaged: Number(damaged), lost: Number(lost) } } : {}),
+            ...piecesOf(asking, { sellable, damaged, lost }),
         }));
         form.put(url, { preserveScroll: true, onSuccess: () => onClose() });
     };
@@ -256,21 +299,12 @@ export function CorrectItemDialog({
                     )}
 
                     {asking && (
-                        <div className="space-y-2 rounded-[10px] border border-[#e5e7eb] p-3" data-testid="decrease-condition">
-                            <p className="text-[12px] text-[#374151]">
-                                {t('خرجت هذه القطعة من المحل: ما حال القطع الناقصة؟ السليمة وحدها تعود إلى الرف، وما لا يُذكر يبقى «لم يُتحقَّق منه».')}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-2">
-                                {(['sellable', 'damaged', 'lost'] as const).map((k) => (
-                                    <Input key={k} className="w-20" type="number" min="0" max={missing} dir="ltr"
-                                        aria-label={t(k === 'sellable' ? 'سليمة تعود إلى الرف' : k === 'damaged' ? 'تالفة' : 'لم تعد')}
-                                        value={form.data[k]} onChange={(e) => form.setData(k, e.target.value)} />
-                                ))}
-                            </div>
-                            {(told > missing || errors.pieces) && (
-                                <p className="text-[12px] text-red-600">{errors.pieces ?? t('أكثر من القطع الناقصة')}</p>
-                            )}
-                        </div>
+                        <PieceConditionFields
+                            missing={missing}
+                            values={form.data}
+                            error={errors.pieces}
+                            onChange={(k, v) => form.setData(k, v)}
+                        />
                     )}
 
                     {/* السبب مطلوب: تصحيحٌ بلا سببٍ سطرٌ لا يُدقَّق */}
@@ -430,6 +464,7 @@ export function LineDialog({
     paid,
     methods,
     replacing,
+    replacingAsks,
     format,
     onClose,
 }: {
@@ -439,6 +474,8 @@ export function LineDialog({
     paid: boolean;
     methods: string[];
     replacing?: string;
+    /** كمّيّةُ القديم إن كان قطعةَ بوتيكٍ خرجت من المحلّ — يُسأل عن حالها (`BoutiqueReturns::asksOnDecrease`) */
+    replacingAsks?: number;
     format: (v: number) => string;
     onClose: () => void;
 }) {
@@ -453,7 +490,11 @@ export function LineDialog({
         reason: string;
         settle: string;
         payment_method: string;
-    }>({ product_id: '', variant_id: '', qty: '1', addons: [], note: '', reason: '', settle: '', payment_method: '' });
+        sellable: string;
+        damaged: string;
+        lost: string;
+    }>({ product_id: '', variant_id: '', qty: '1', addons: [], note: '', reason: '', settle: '', payment_method: '', sellable: '0', damaged: '0', lost: '0' });
+    const asking = Boolean(replacing && replacingAsks);
 
     const asksMethod = settleAsksMethod(form.data.settle);
 
@@ -472,11 +513,12 @@ export function LineDialog({
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        form.transform((d) => ({
+        form.transform(({ sellable, damaged, lost, ...d }) => ({
             ...d,
             addons: d.addons.filter((a) => a.qty > 0),
             settle: d.settle || null,
             payment_method: asksMethod ? d.payment_method : null,
+            ...piecesOf(asking, { sellable, damaged, lost }),
         }));
         form.post(url, { preserveScroll: true, onSuccess: () => onClose() });
     };
@@ -493,6 +535,15 @@ export function LineDialog({
                         <p className="rounded-[10px] bg-[#f5f3ff] px-3 py-2 text-[12px] text-[#5b21b6]">
                             {t('يُحذف من الفاتورة')}: «{replacing}» — {t('ويعود مخزونه إلى الرفّ')}
                         </p>
+                    )}
+
+                    {asking && (
+                        <PieceConditionFields
+                            missing={replacingAsks ?? 0}
+                            values={form.data}
+                            error={errors.pieces}
+                            onChange={(k, v) => form.setData(k, v)}
+                        />
                     )}
 
                     <Field label="المنتج" required error={errors.product_id}>
@@ -599,7 +650,7 @@ export function LineDialog({
                         <Button type="button" variant="outline" onClick={onClose}>
                             {t('إلغاء')}
                         </Button>
-                        <Button type="submit" loading={form.processing} data-testid="line-submit">
+                        <Button type="submit" loading={form.processing} data-testid="line-submit" disabled={asking && toldOf(form.data) > (replacingAsks ?? 0)}>
                             {replacing ? <Repeat /> : <Plus />}
                             {t(replacing ? 'استبدال الصنف' : 'إضافة الصنف')}
                         </Button>

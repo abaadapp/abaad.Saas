@@ -1184,7 +1184,11 @@ class OrderCorrection
      *
      * @throws RuntimeException|ValidationException
      */
-    public static function replaceLine(Order $order, OrderItem $old, array $wanted, string $reason, ?string $settle = null, ?string $method = null): OrderEdit
+    /**
+     * @param  array{sellable?: int, damaged?: int, lost?: int}|null  $pieces  حالُ القديم إن كان قطعةَ بوتيكٍ خرجت من المحلّ ولم تحملها
+     *                                                                       ورقة — وبلا جوابٍ «لم يُتحقَّق منه» (`BoutiqueReturns::onDecreaseBeforeSheet`)
+     */
+    public static function replaceLine(Order $order, OrderItem $old, array $wanted, string $reason, ?string $settle = null, ?string $method = null, ?array $pieces = null): OrderEdit
     {
         if ($old->order_id !== $order->id) {
             throw new RuntimeException(__('هذا البند ليس من هذه الفاتورة.'));
@@ -1195,7 +1199,7 @@ class OrderCorrection
         self::assertNotOnBoutiqueSheet($order, $old);
         $method = self::settleMethod($order, $settle, $method);
 
-        return DB::transaction(function () use ($order, $old, $wanted, $reason, $settle, $method) {
+        return DB::transaction(function () use ($order, $old, $wanted, $reason, $settle, $method, $pieces) {
             $order = self::lockOrder($order);
             // وما اشترته نقاطُها يُكتب قبل أن يتغيّر بند — أو يُرفض التعديل (`TillRedemption`)
             TillRedemption::pin($order);
@@ -1215,6 +1219,8 @@ class OrderCorrection
             $oldQty = (int) $locked->quantity;
             $oldDesc = self::describe($locked);
             $share = BoutiqueMovements::changed($locked, 0.0);
+            // والقديمُ قطعةُ بوتيكٍ خرجت من المحلّ: لا تعود إلى الرفّ قبل أن يُقال حالُها — كتصحيح الكمّيّة والإلغاء (قرار المالك)
+            $asked = BoutiqueReturns::asksOnDecrease($order, $locked) ? $locked->replicate()->forceFill(['id' => $locked->id]) : null;
 
             // القديمُ يعود إلى الرفّ بطريقه — ثمّ يُحذف كما يحذفه تصحيحُ الكمّيّة إلى صفر
             self::moveStock($order, $locked, $oldQty);
@@ -1248,6 +1254,10 @@ class OrderCorrection
             ] + $share);
 
             OrderLineRemovals::record($removed, $order, OrderLineRemoval::REPLACE, $edit, $reason);
+
+            if ($asked !== null) {
+                BoutiqueReturns::onDecreaseBeforeSheet($order, $asked, $oldQty, $pieces, $reason, (int) $edit->id);
+            }
 
             Activity::log('updated', 'استبدل «'.$oldName.'» بـ«'.$item->displayName().'» في الفاتورة '.$order->number.' — '.$reason,
                 ['subject_id' => $order->id, 'subject_type' => 'order']);

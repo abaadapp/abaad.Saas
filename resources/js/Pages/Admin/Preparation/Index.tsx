@@ -669,6 +669,7 @@ export default function PreparationIndex() {
                     pieces={cancelAsk.question.pieces}
                     lines={cancelAsk.question.lines}
                     unsettled={cancelAsk.question.unsettled}
+                    maybeLeft={cancelAsk.question.maybe_left}
                     onClose={() => setCancelAsk(null)}
                     onConfirm={(pieces, lines) => {
                         const o = cancelAsk.order;

@@ -315,12 +315,14 @@ final class BoutiqueReturns
      *   - `lines`: بنودٌ حملتها ورقة (`onCancel`).
      *   - `unsettled`: بنودٌ منفردةٌ بلا ورقة — بعد خروج الطلب من المحلّ وحده (`onCancelBeforeSheet`).
      *
-     * @return array{pieces: list<array<string, mixed>>, lines: list<array<string, mixed>>, unsettled: list<array<string, mixed>>, left_shop: bool}
+     *   - `maybe_left`: البنودُ نفسُها قبل الخروج — يقول الموظّفُ إن خرجت سابقًا (طلبٌ قديمٌ لم يُكتب خروجُه).
+     *
+     * @return array{pieces: list<array<string, mixed>>, lines: list<array<string, mixed>>, unsettled: list<array<string, mixed>>, maybe_left: list<array<string, mixed>>, left_shop: bool}
      */
     public static function cancelQuestion(Order $order, ?User $user): array
     {
         if ($order->status === OrderStatus::CANCELLED) {
-            return ['pieces' => [], 'lines' => [], 'unsettled' => [], 'left_shop' => false];
+            return ['pieces' => [], 'lines' => [], 'unsettled' => [], 'maybe_left' => [], 'left_shop' => false];
         }
 
         $settled = self::settledLines($order);
@@ -330,15 +332,20 @@ final class BoutiqueReturns
             ? array_values(array_filter(BoutiqueDues::piecesOf($order), fn (array $p) => $p['state'] === null))
             : [];
         $leftShop = $order->hasLeftShop();
+        $askable = fn () => self::askableLines($order)->map(fn (OrderItem $i) => ['id' => $i->id, 'name' => $i->name, 'quantity' => (int) $i->quantity])->values()->all();
 
         return [
             'pieces' => BoutiqueAccess::pieces($pieces, $user),
             'lines' => $settled
                 ->map(fn (OrderItem $i) => ['id' => $i->id, 'name' => $i->name, 'quantity' => (int) $i->quantity, 'sheet' => $sheets[$i->boutique_settlement_id] ?? null])
                 ->values()->all(),
-            'unsettled' => $leftShop
-                ? self::askableLines($order)->map(fn (OrderItem $i) => ['id' => $i->id, 'name' => $i->name, 'quantity' => (int) $i->quantity])->values()->all()
-                : [],
+            'unsettled' => $leftShop ? $askable() : [],
+            /*
+             * وطلبٌ لا يُعرف أنّه خرج — عاد إلى «جاهز» قبل أن يُكتب خروجُه (`left_shop_at`، #386) — لا يُخمَّن له:
+             * يُعرض بندُه ليقول الموظّفُ إن خرج سابقًا، فيُسأل عن حاله كما بعد الخروج (قرار المالك). وبلا ذلك
+             * يبقى كما اليوم: لم يغادر الرفّ.
+             */
+            'maybe_left' => $leftShop ? [] : $askable(),
             'left_shop' => $leftShop,
         ];
     }

@@ -61,10 +61,10 @@ export function linesPayload(lineAnswer: LineAnswer, unsettled: UnsettledLine[],
 }
 
 /** ما يُسأل عنه عند الإلغاء من بابٍ لا يحمل القطع — يُطلب ساعةَ الضغط (`BoutiqueReturns::cancelQuestion`) */
-export type CancelQuestion = { pieces: BoutiquePiece[]; lines: SheetLine[]; unsettled: UnsettledLine[]; left_shop: boolean };
+export type CancelQuestion = { pieces: BoutiquePiece[]; lines: SheetLine[]; unsettled: UnsettledLine[]; maybe_left?: UnsettledLine[]; left_shop: boolean };
 
 export const asksSomething = (q: CancelQuestion | null) =>
-    !!q && (q.pieces.length > 0 || q.lines.length > 0 || q.unsettled.length > 0);
+    !!q && (q.pieces.length > 0 || q.lines.length > 0 || q.unsettled.length > 0 || (q.maybe_left?.length ?? 0) > 0);
 
 export async function fetchCancelQuestion(url: string): Promise<CancelQuestion | null> {
     try {
@@ -87,11 +87,16 @@ const clamp = (n: number, max: number) => Math.max(0, Math.min(max, Math.floor(N
  * والباقي لم يُستلم بعد فيبقى خارجَ الرفّ. ومَن يتحمّل حصّتَها يحسمه الخادم
  * بشرط الاتّفاقية أو يعرضه للمراجعة — الشاشةُ تسأل فقط.
  */
-export function CancelWithPieces({ open, pieces, lines = [], unsettled = [], onClose, onConfirm }: {
+export function CancelWithPieces({ open, pieces, lines = [], unsettled: asked = [], maybeLeft = [], onClose, onConfirm }: {
     open: boolean;
     pieces: BoutiquePiece[];
     lines?: SheetLine[];
     unsettled?: UnsettledLine[];
+    /**
+     * طلبٌ لا يُعرف أنّه خرج من المحلّ (قديمٌ عاد إلى «جاهز» قبل أن يُكتب خروجُه): بنودُه تُعرض خلف
+     * «خرجت سابقًا» — فإن اختيرت سُئل عن حالها كما بعد الخروج، وإلّا بقيت كما اليوم (`cancelQuestion`).
+     */
+    maybeLeft?: UnsettledLine[];
     onClose: () => void;
     onConfirm: (answer: Answer, lineAnswer: ReturnType<typeof linesPayload>) => void;
 }) {
@@ -99,6 +104,8 @@ export function CancelWithPieces({ open, pieces, lines = [], unsettled = [], onC
     const [answer, setAnswer] = useState<Answer>({});
     const [lineAnswer, setLineAnswer] = useState<LineAnswer>({});
     const [unsettledAnswer, setUnsettledAnswer] = useState<UnsettledAnswer>({});
+    const [leftBefore, setLeftBefore] = useState(false);
+    const unsettled = asked.length > 0 ? asked : leftBefore ? maybeLeft : [];
 
     const setUnsettled = (l: UnsettledLine, key: UnsettledKey, raw: string) =>
         setUnsettledAnswer((a) => {
@@ -132,6 +139,12 @@ export function CancelWithPieces({ open, pieces, lines = [], unsettled = [], onC
                     <p className="text-[13px] text-[#6b7280]">
                         {t('ما عاد إلى الرفّ يُعكس مستحقُّه. وما لم يعد أو لم يُتحقَّق منه يبقى للبوتيك وخسارتُه على المتجر.')}
                     </p>
+                )}
+                {asked.length === 0 && maybeLeft.length > 0 && (
+                    <label className="mt-3 flex items-start gap-2 text-[13px] text-[#374151]" data-testid="cancel-left-before">
+                        <input type="checkbox" className="mt-1" checked={leftBefore} onChange={(e) => setLeftBefore(e.target.checked)} />
+                        <span>{t('خرجت قطع البوتيك من المحل سابقًا ثم عادت (طلب قديم): اسألني عن حالها. وبلا ذلك تعود إلى الرف كما هي.')}</span>
+                    </label>
                 )}
                 {unsettled.length > 0 && (
                     <>

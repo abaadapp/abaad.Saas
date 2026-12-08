@@ -344,10 +344,12 @@ class ABoutiquePieceCancelledBeforeItsSheetSaysItsConditionTest extends TestCase
 
         foreach (['admin.orders.cancelQuestion', 'admin.preparation.cancelQuestion'] as $name) {
             $this->withSession(['current_branch' => $this->main->id])->getJson(route($name, $inShop->number))->assertOk()
-                ->assertJsonPath('unsettled', [])->assertJsonPath('left_shop', false);
+                ->assertJsonPath('unsettled', [])->assertJsonPath('left_shop', false)
+                // ويُعرض بندُه ليقول الموظّفُ إن خرج سابقًا — ولا يُسأل عنه افتراضًا
+                ->assertJsonPath('maybe_left.0.id', $this->line($inShop)->id)->assertJsonPath('maybe_left.0.quantity', 2);
             $this->withSession(['current_branch' => $this->main->id])->getJson(route($name, $out->number))->assertOk()
                 ->assertJsonPath('unsettled.0.id', $this->line($out)->id)->assertJsonPath('unsettled.0.quantity', 1)
-                ->assertJsonPath('left_shop', true);
+                ->assertJsonPath('left_shop', true)->assertJsonPath('maybe_left', []);
         }
 
         $this->withoutVite();
@@ -855,6 +857,118 @@ class ABoutiquePieceCancelledBeforeItsSheetSaysItsConditionTest extends TestCase
         $this->assertFalse(\Illuminate\Support\Facades\Schema::hasColumn('orders', 'left_shop_at'));
         $migration->up();
         $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('orders', 'left_shop_at'));
+    }
+
+
+    /* ═══════════ استبدالُ الصنف بعد الخروج ═══════════ */
+
+    private function lineEditOn(): void
+    {
+        // بابُ الاستبدال من ميزة «ملاحظات العميل وتعديل الأصناف» (`NotesAndEdits::on`)
+        $this->shop->update(['order_notes_and_edits_enabled' => true]);
+    }
+
+    /** أثرُ استبدال العطر بوردةٍ على الدفتر — قبل الخروج، أي كما اليوم */
+    private function replaceBeforeExitDelta(Product $rose): array
+    {
+        $this->lineEditOn();
+        $order = $this->at($this->sell($this->perfume, 2), OrderStatus::READY);
+        $before = $this->books();
+        OrderCorrection::replaceLine($order, $this->line($order), ['product_id' => $rose->id, 'qty' => 1], 'استُبدل', 'refunded', 'نقدي');
+
+        return $this->delta($before, $this->books());
+    }
+
+    /** @return array<string, array{array<string, int>|null, int, array<string, int>}> */
+    public static function replacedAfterExit(): array
+    {
+        return [
+            'بلا جواب — لم يُتحقَّق منهما' => [null, 0, ['unverified' => 2]],
+            'سليمة وتالفة' => [['sellable' => 1, 'damaged' => 1], 1, ['damaged' => 1]],
+            'سليمتان' => [['sellable' => 2], 2, []],
+        ];
+    }
+
+    /**
+     * @param  array<string, int>|null  $answer
+     * @param  array<string, int>  $rows
+     */
+    #[DataProvider('replacedAfterExit')]
+    public function test_replacing_a_piece_that_left_asks_its_condition_and_the_money_is_as_today(?array $answer, int $back, array $rows): void
+    {
+        $rose = $this->product('وردة', 50);
+        $today = $this->replaceBeforeExitDelta($rose);
+        $shelf = $this->shelf($this->perfume);
+
+        $order = $this->sell($this->perfume, 2);
+        $line = $this->line($order);
+        $this->assertTrue(BoutiqueReturns::asksOnDecrease($order, $line));
+        $before = $this->books();
+        OrderCorrection::replaceLine($order->fresh(), $line, ['product_id' => $rose->id, 'qty' => 1], 'استُبدل', 'refunded', 'نقدي', $answer);
+
+        $this->assertNull(OrderItem::find($line->id), 'القديمُ حُذف');
+        $this->assertSame([$shelf[0] - 2 + $back, $shelf[1] - 2 + $back], $this->shelf($this->perfume), 'السليمةُ وحدها تعود إلى الرفّ');
+        $this->assertSame($rows, $this->checks($order));
+        $this->assertSame($today, $this->delta($before, $this->books()), 'المالُ مالُ الاستبدال كما اليوم');
+        $this->assertNotEquals(0.0, $today['tax_payable']);
+    }
+
+    public function test_replacing_a_piece_before_it_left_needs_no_question(): void
+    {
+        $this->lineEditOn();
+        $rose = $this->product('وردة', 50);
+        $order = $this->at($this->sell($this->perfume, 2), OrderStatus::READY);
+        OrderCorrection::replaceLine($order, $this->line($order), ['product_id' => $rose->id, 'qty' => 1], 'استُبدل', 'refunded', 'نقدي');
+
+        $this->assertSame([50, 50], $this->shelf($this->perfume), 'لم تغادر الرفّ — فتعود إليه');
+        $this->assertSame([], $this->checks($order));
+    }
+
+    public function test_the_replace_door_sends_the_condition_and_more_than_were_replaced_is_refused(): void
+    {
+        $this->lineEditOn();
+        $rose = $this->product('وردة', 50);
+        $order = $this->sell($this->perfume, 2);
+        $line = $this->line($order);
+        $moves = InventoryMovement::count();
+        $form = ['product_id' => $rose->id, 'qty' => 1, 'reason' => 'استبدل الزبون', 'settle' => 'refunded', 'payment_method' => 'نقدي'];
+
+        $this->post(route('admin.orders.items.replace', [$order->number, $line->id]), $form + ['pieces' => ['sellable' => 2, 'lost' => 1]])
+            ->assertSessionHasErrors(['line' => __('«:name»: السليمُ والتالفُ وما لم يعد أكثرُ من :qty قطعة في الطلب.', ['name' => $line->name, 'qty' => 2])]);
+        $this->assertNotNull($line->fresh(), 'لم يُكتب شيء');
+        $this->assertSame($moves, InventoryMovement::count());
+
+        $this->post(route('admin.orders.items.replace', [$order->number, $line->id]), $form + ['pieces' => ['sellable' => 1, 'lost' => 1]])
+            ->assertSessionHasNoErrors();
+        $this->assertNull($line->fresh());
+        $this->assertSame(['lost' => 1], $this->checks($order));
+        $this->assertSame([49, 49], $this->shelf($this->perfume));
+    }
+
+    /* ═══════════ طلبٌ قديمٌ عاد إلى «جاهز» قبل أن يُكتب خروجُه ═══════════ */
+
+    /** لا يُخمَّن له تاريخ: يبقى بلا ختم، وبلا جوابٍ يعود كما اليوم — ومن قال «خرجت سابقًا» سُئل عن حالها */
+    public function test_an_old_order_back_to_ready_without_a_stamp_may_be_told_it_left_and_is_then_asked_like_one_that_did(): void
+    {
+        $silent = $this->at($this->sell($this->perfume, 3), OrderStatus::READY);
+        $this->assertNull($silent->left_shop_at, 'لا تاريخَ مخمَّن');
+        $this->post(route('admin.orders.status', $silent->number), ['status' => OrderStatus::CANCELLED])->assertSessionHasNoErrors();
+        $this->assertSame([50, 50], $this->shelf($this->perfume), 'بلا قولٍ: كما اليوم');
+        $this->assertSame([], $this->checks($silent));
+        $this->assertNull($silent->fresh()->left_shop_at, 'ولا يُكتب له تاريخٌ بعدُ');
+
+        // «خرجت سابقًا»: الشاشةُ ترسل السليمةَ صراحةً — والباقي لم يُتحقَّق منه
+        $told = $this->at($this->sell($this->perfume, 3), OrderStatus::READY);
+        $books = $this->books();
+        $this->post(route('admin.orders.status', $told->number), [
+            'status' => OrderStatus::CANCELLED, 'lines' => [$this->line($told)->id => ['sellable' => 1, 'damaged' => 1, 'lost' => 0]],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame([48, 48], $this->shelf($this->perfume), 'السليمةُ وحدها عادت');
+        $this->assertSame(['damaged' => 1, 'unverified' => 1], $this->checks($told));
+        $this->assertNull($told->fresh()->left_shop_at, 'ولا يُكتب له تاريخٌ مخمَّن');
+        $delta = $this->delta($books, $this->books());
+
+        $this->assertSame($this->todayDelta($this->perfume, 3), $delta, 'المالُ مالُ الإلغاء كما اليوم');
     }
 
 }

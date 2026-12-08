@@ -12847,5 +12847,6 @@
     "مشتريات الفترة": "Purchases for the period",
     "منذ البداية": "Since the start",
     "قطعُ البوتيك التي لم تُرجَع بهذا الإشعار يبقى ثمنها (:kept) على الفاتورة: لا يُرجَع أكثرُ من :room.": "The boutique pieces not returned on this note keep their price (:kept) on the invoice: no more than :room can be returned.",
-    "هذا النموذج أصدر إشعارًا بطلبٍ آخر — حدّث الصفحة ثم أعد إصدار الإشعار.": "This form already issued a note for a different request — refresh the page and issue the note again."
+    "هذا النموذج أصدر إشعارًا بطلبٍ آخر — حدّث الصفحة ثم أعد إصدار الإشعار.": "This form already issued a note for a different request — refresh the page and issue the note again.",
+    "خرجت قطع البوتيك من المحل سابقًا ثم عادت (طلب قديم): اسألني عن حالها. وبلا ذلك تعود إلى الرف كما هي.": "These boutique pieces left the shop before and came back (older order): ask me their condition. Otherwise they go back on the shelf as they are."
 }

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { router } from '@inertiajs/react';
 
-import { CorrectItemDialog } from '@/Components/InvoiceCorrection';
+import { CorrectItemDialog, LineDialog } from '@/Components/InvoiceCorrection';
 import ReturnsPanel, { type BoutiqueReturnsPart, type ReturnNote } from '@/Pages/Admin/Boutiques/ReturnsPanel';
 import { AwaitingReturns, CancelWithPieces, UncheckedPieces, asksSomething } from '@/Pages/Admin/Orders/BoutiquePieces';
 
@@ -118,6 +118,30 @@ describe('إلغاءُ طلبٍ فيه بندٌ حملته ورقة', () => {
         expect(confirm).toHaveBeenCalledWith({}, { 52: { sellable: 1, damaged: 1, lost: 2 } });
     });
 
+    it('وطلبٌ قديمٌ لم يُكتب خروجُه: بلا «خرجت سابقًا» لا يُسأل ولا يُرسل شيء — وبها يُسأل كما بعد الخروج', async () => {
+        const confirm = vi.fn();
+        render(<CancelWithPieces open pieces={[]} maybeLeft={[{ id: 52, name: 'شمعة لمى', quantity: 2 }]} onClose={() => {}} onConfirm={confirm} />);
+
+        expect(screen.queryByTestId('cancel-unsettled-line')).toBeNull();
+        await userEvent.click(screen.getByTestId('cancel-confirm'));
+        expect(confirm).toHaveBeenLastCalledWith({}, {});
+
+        await userEvent.click(screen.getByTestId('cancel-left-before').querySelector('input')!);
+        fireEvent.change(screen.getByLabelText('سليمة تعود إلى الرف'), { target: { value: '1' } });
+        await userEvent.click(screen.getByTestId('cancel-confirm'));
+        expect(confirm).toHaveBeenLastCalledWith({}, { 52: { sellable: 1, damaged: 0, lost: 0 } });
+    });
+
+    it('ومع بنودٍ خرجت فعلًا لا يُعرض «خرجت سابقًا»', () => {
+        render(<CancelWithPieces open pieces={[]} unsettled={[{ id: 52, name: 'شمعة لمى', quantity: 2 }]}
+            maybeLeft={[{ id: 53, name: 'عطر', quantity: 1 }]} onClose={() => {}} onConfirm={() => {}} />);
+        expect(screen.queryByTestId('cancel-left-before')).toBeNull();
+    });
+
+    it('وسؤالٌ فيه «خرجت سابقًا» وحده يفتح النافذة', () => {
+        expect(asksSomething({ pieces: [], lines: [], unsettled: [], maybe_left: [{ id: 1, name: 'x', quantity: 1 }], left_shop: false })).toBe(true);
+    });
+
     it('وبلا جوابٍ يُرسل صفرًا سليمًا — فالخادمُ يسجّلها «لم يُتحقَّق منها»', async () => {
         const confirm = vi.fn();
         render(<CancelWithPieces open pieces={[]} unsettled={[{ id: 52, name: 'شمعة لمى', quantity: 2 }]} onClose={() => {}} onConfirm={confirm} />);
@@ -180,6 +204,27 @@ describe('تصحيحُ كمّيّة قطعة بوتيكٍ خرجت من المح
 
     it('وقبل الخروج لا سؤال', () => {
         draw(false);
+        expect(screen.queryByTestId('decrease-condition')).toBeNull();
+    });
+});
+
+describe('استبدالُ قطعة بوتيكٍ خرجت من المحلّ — يسأل عن حالها', () => {
+    const draw = (asks?: number) =>
+        render(<LineDialog url="/replace" title="استبدال" catalog={[]} paid={false} methods={[]} replacing="عطر لمى"
+            replacingAsks={asks} format={(v) => String(v)} onClose={() => {}} />);
+
+    it('بعد الخروج: سليمةٌ وتالفةٌ ولم تعد — ولا أكثرَ من كمّيّته', () => {
+        draw(2);
+        expect(screen.getByTestId('decrease-condition')).toBeTruthy();
+        const save = screen.getByTestId('line-submit') as HTMLButtonElement;
+        fireEvent.change(screen.getByLabelText('لم تعد'), { target: { value: '3' } });
+        expect(save.disabled).toBe(true);
+        fireEvent.change(screen.getByLabelText('لم تعد'), { target: { value: '2' } });
+        expect(save.disabled).toBe(false);
+    });
+
+    it('وقبل الخروج لا سؤال', () => {
+        draw(undefined);
         expect(screen.queryByTestId('decrease-condition')).toBeNull();
     });
 });

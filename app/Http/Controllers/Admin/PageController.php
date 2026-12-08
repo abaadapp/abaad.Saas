@@ -265,13 +265,13 @@ class PageController extends Controller
      * بنودُ البوتيك المنفردة التي يُسأل عن حالها عند الإلغاء (`BoutiqueReturns::cancelQuestion`)،
      * وإشعاراتُ مرتجعٍ تنتظر استلامَ قطعها، وقطعٌ أُلغي طلبُها بعد خروجها لم يُتحقَّق منها — تُستلم بعدُ.
      *
-     * @return array{lines: list<array<string, mixed>>, unsettled: list<array<string, mixed>>, awaiting: list<array<string, mixed>>, unchecked: list<array<string, mixed>>}
+     * @return array{lines: list<array<string, mixed>>, unsettled: list<array<string, mixed>>, maybe_left: list<array<string, mixed>>, awaiting: list<array<string, mixed>>, unchecked: list<array<string, mixed>>}
      */
     private function boutiqueReturns(string $number): array
     {
         $order = \App\Models\Order::where('business_id', Demo::bid())->where('number', $number)->first();
         if (! $order) {
-            return ['lines' => [], 'unsettled' => [], 'awaiting' => [], 'unchecked' => []];
+            return ['lines' => [], 'unsettled' => [], 'maybe_left' => [], 'awaiting' => [], 'unchecked' => []];
         }
 
         $sheets = \App\Models\BoutiqueSettlement::where('business_id', $order->business_id)
@@ -283,6 +283,8 @@ class PageController extends Controller
             'lines' => $ask['lines'],
             // والمنفردةُ التي لم تحملها ورقةٌ بعد — يُسأل عنها بعد خروج الطلب من المحلّ وحده
             'unsettled' => $ask['unsettled'],
+            // وقبل الخروج: يقول الموظّفُ إن خرجت سابقًا — طلبٌ قديمٌ لم يُكتب خروجُه (#386)
+            'maybe_left' => $ask['maybe_left'],
             'awaiting' => \App\Models\BoutiqueReturn::where('business_id', $order->business_id)->where('order_id', $order->id)
                 ->where('status', \App\Models\BoutiqueReturn::AWAITING)->orderBy('id')->get()
                 ->map(fn ($n) => ['id' => $n->id, 'name' => $n->name, 'quantity' => (int) $n->quantity, 'sheet' => $sheets[$n->boutique_settlement_id] ?? null])

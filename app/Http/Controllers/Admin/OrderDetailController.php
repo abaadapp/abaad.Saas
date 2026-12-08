@@ -459,9 +459,10 @@ class OrderDetailController extends Controller
     }
 
     /**
-     * قطعُ بوتيكٍ منفردةٌ أُلغي طلبُها بعد خروجها و«لم يُتحقَّق منها»: كم سليمةً وكم تالفةً وكم لم تعد.
+     * قطعُ بوتيكٍ منفردةٌ أُلغي طلبُها بعد خروجها و«لم يُتحقَّق منها»: كم سليمةً وكم تالفةً وكم لم تعد —
+     * كلُّها أو بعضُها، والباقي ينتظر.
      *
-     * بإذن الإلغاء نفسِه. ومرّةً واحدة — `BoutiqueReturns::receiveChecked`. ولا مال.
+     * بإذن الإلغاء نفسِه. ومرّةً واحدة لكلّ قطعة — `BoutiqueReturns::receiveChecked`. ولا مال.
      */
     public function boutiqueChecks(Request $request, string $number)
     {
@@ -470,6 +471,8 @@ class OrderDetailController extends Controller
 
         $data = $request->validate([
             'check' => ['required', 'integer'],
+            // ما رآه المستلمُ باقيًا — نقرتان أو استلامٌ سبقه يُردّان (`BoutiqueReturns::receiveChecked`)
+            'remaining' => ['required', 'integer', 'min:1', 'max:1000'],
             'sellable' => ['required', 'integer', 'min:0', 'max:1000'],
             'damaged' => ['required', 'integer', 'min:0', 'max:1000'],
             'lost' => ['required', 'integer', 'min:0', 'max:1000'],
@@ -478,7 +481,7 @@ class OrderDetailController extends Controller
         $row = BoutiquePieceCheck::where('business_id', $order->business_id)->where('order_id', $order->id)->findOrFail($data['check']);
 
         try {
-            BoutiqueReturns::receiveChecked($row, (int) $data['sellable'], (int) $data['damaged'], (int) $data['lost'], __('استُلمت قطعة البوتيك بعد الإلغاء'));
+            BoutiqueReturns::receiveChecked($row, (int) $data['sellable'], (int) $data['damaged'], (int) $data['lost'], __('استُلمت قطعة البوتيك بعد الإلغاء'), (int) $data['remaining']);
         } catch (SettlementRefused $e) {
             return back()->withErrors(['pieces' => $e->getMessage()]);
         }

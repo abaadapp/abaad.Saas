@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { router } from '@inertiajs/react';
 
+import { CorrectItemDialog } from '@/Components/InvoiceCorrection';
 import ReturnsPanel, { type BoutiqueReturnsPart, type ReturnNote } from '@/Pages/Admin/Boutiques/ReturnsPanel';
 import { AwaitingReturns, CancelWithPieces, UncheckedPieces, asksSomething } from '@/Pages/Admin/Orders/BoutiquePieces';
 
@@ -131,18 +132,20 @@ describe('إلغاءُ طلبٍ فيه بندٌ حملته ورقة', () => {
         expect(asksSomething({ pieces: [], lines: [], unsettled: [{ id: 1, name: 'x', quantity: 1 }], left_shop: true })).toBe(true);
     });
 
-    it('وما لم يُتحقَّق منه بعد الإلغاء يُستلم بكلّ قطعه معًا', async () => {
+    it('وما لم يُتحقَّق منه بعد الإلغاء يُستلم كلُّه أو بعضُه — ومعه ما رآه باقيًا', async () => {
         render(<UncheckedPieces orderNumber="INV-9" checks={[{ id: 9, name: 'شمعة لمى', quantity: 3 }]} />);
 
-        const save = screen.getByText('سجّل الاستلام');
+        const save = screen.getByText('سجّل الاستلام') as HTMLButtonElement;
+        expect(save.disabled).toBe(true);
         fireEvent.change(screen.getByLabelText('سليمة تعود إلى الرف'), { target: { value: '1' } });
-        fireEvent.change(screen.getByLabelText('تالفة'), { target: { value: '1' } });
-        expect((save as HTMLButtonElement).disabled).toBe(true);
-        fireEvent.change(screen.getByLabelText('لم تعد'), { target: { value: '1' } });
+        expect(save.disabled).toBe(false);
+        // ولا أكثرَ ممّا ينتظر
+        fireEvent.change(screen.getByLabelText('تالفة'), { target: { value: '9' } });
+        expect((screen.getByLabelText('تالفة') as HTMLInputElement).value).toBe('2');
         await userEvent.click(save);
 
         expect(router.post).toHaveBeenCalledWith(
-            '/admin.orders.boutique-checks/INV-9', { check: 9, sellable: 1, damaged: 1, lost: 1 }, expect.anything(),
+            '/admin.orders.boutique-checks/INV-9', { check: 9, remaining: 3, sellable: 1, damaged: 2, lost: 0 }, expect.anything(),
         );
     });
 
@@ -156,5 +159,27 @@ describe('إلغاءُ طلبٍ فيه بندٌ حملته ورقة', () => {
         expect(router.post).toHaveBeenCalledWith(
             '/admin.orders.boutique-returns/INV-9', { note: 7, sellable: 1, damaged: 1 }, expect.anything(),
         );
+    });
+});
+
+describe('تصحيحُ كمّيّة قطعة بوتيكٍ خرجت من المحلّ — يسأل عن حال الناقصة', () => {
+    const draw = (asks: boolean) => {
+        render(<CorrectItemDialog url="/fix" item={{ id: 1, name: 'عطر لمى', qty: 3, asks_condition: asks }} onClose={() => {}} />);
+        fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '1' } });
+    };
+
+    it('نقصٌ بعد الخروج: سليمةٌ وتالفةٌ ولم تعد — ولا أكثرَ من الناقصة', () => {
+        draw(true);
+        expect(screen.getByTestId('decrease-condition')).toBeTruthy();
+        const save = screen.getByText('حفظ التصحيح').closest('button') as HTMLButtonElement;
+        fireEvent.change(screen.getByLabelText('تالفة'), { target: { value: '3' } });
+        expect(save.disabled).toBe(true);
+        fireEvent.change(screen.getByLabelText('تالفة'), { target: { value: '1' } });
+        expect(save.disabled).toBe(false);
+    });
+
+    it('وقبل الخروج لا سؤال', () => {
+        draw(false);
+        expect(screen.queryByTestId('decrease-condition')).toBeNull();
     });
 });

@@ -93,6 +93,11 @@ class OrderEditController extends Controller
              * شيئًا آخر — والفرق بين الثلاثة هو كلّ ما يهمّه.
              */
             'reason' => ['required', 'string', 'min:3', 'max:255'],
+            // وحالُ ما ينقص من قطعة بوتيكٍ خرجت من المحلّ — وما لم يُذكر «لم يُتحقَّق منه» (`BoutiqueReturns::onDecreaseBeforeSheet`)
+            'pieces' => ['nullable', 'array:sellable,damaged,lost'],
+            'pieces.sellable' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'pieces.damaged' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'pieces.lost' => ['nullable', 'integer', 'min:0', 'max:9999'],
         ] + $this->settleRules(), [
             'reason.required' => __('اكتب سبب التعديل — بدونه لا يُعرف لماذا تغيّرت الفاتورة.'),
             'reason.min' => __('السبب قصير جدًّا — اكتب ما يفهمه من يقرأ الفاتورة لاحقًا.'),
@@ -108,9 +113,13 @@ class OrderEditController extends Controller
 
         try {
             OrderCorrection::setQuantity($order, $item, (int) $data['quantity'], trim($data['reason']),
-                $data['settle'] ?? null, $data['payment_method'] ?? null);
+                $data['settle'] ?? null, $data['payment_method'] ?? null,
+                isset($data['pieces']) ? array_map('intval', array_filter($data['pieces'], fn ($n) => $n !== null)) : null);
         } catch (RuntimeException $e) {
             return back()->withErrors(['quantity' => $e->getMessage()]);
+        } catch (ValidationException $e) {
+            // حالُ القطع أكثرُ ممّا نقص — يُقال تحت خاناتها
+            return back()->withErrors(['pieces' => collect($e->errors())->flatten()->first()]);
         }
 
         return back()->with('toast', [

@@ -177,9 +177,13 @@ class ABoutiquePieceCancelledBeforeItsSheetSaysItsConditionTest extends TestCase
             ->groupBy('condition')->map(fn ($g) => (int) $g->sum('quantity'))->sortKeys()->all();
     }
 
+    /**
+     * طلبٌ في حالٍ بعينها — وبيعةُ المنضدة تُكتب «مكتمل» فيُختم خروجُها ساعةَ البيع (`Order::hasLeftShop`)؛
+     * فحالٌ قبل الخروج هنا طلبٌ لم يخرج قطّ، وختمُه فارغ.
+     */
     private function at(Order $order, string $status): Order
     {
-        DB::table('orders')->where('id', $order->id)->update(['status' => $status]);
+        DB::table('orders')->where('id', $order->id)->update(['status' => $status, 'left_shop_at' => OrderStatus::leftShop($status) ? now() : null]);
 
         return $order->fresh();
     }
@@ -293,6 +297,7 @@ class ABoutiquePieceCancelledBeforeItsSheetSaysItsConditionTest extends TestCase
     {
         DB::table('orders')->where('id', $order->id)->update([
             'status' => $status, 'fulfillment_type' => FlowerOrder::DELIVERY, 'scheduled_for' => now(),
+            'left_shop_at' => OrderStatus::leftShop($status) ? now() : null,
         ]);
 
         return $order->fresh();
@@ -435,7 +440,7 @@ class ABoutiquePieceCancelledBeforeItsSheetSaysItsConditionTest extends TestCase
         $check = BoutiquePieceCheck::where('order_id', $order->id)->sole();
         $books = $this->books();
 
-        $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id] + $answer)->assertSessionHasNoErrors();
+        $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'remaining' => 3] + $answer)->assertSessionHasNoErrors();
 
         $this->assertSame([47 + $back, 47 + $back], $this->shelf($this->perfume));
         $expected = array_filter($answer);
@@ -446,26 +451,87 @@ class ABoutiquePieceCancelledBeforeItsSheetSaysItsConditionTest extends TestCase
 
         // والثاني يُردّ ولا يكتب
         $moves = InventoryMovement::count();
-        $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'sellable' => 3, 'damaged' => 0, 'lost' => 0])
+        $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'remaining' => 3, 'sellable' => 3, 'damaged' => 0, 'lost' => 0])
             ->assertSessionHasErrors('pieces');
         $this->assertSame([47 + $back, 47 + $back], $this->shelf($this->perfume));
         $this->assertSame($moves, InventoryMovement::count());
     }
 
-    public function test_receiving_must_name_every_piece_and_is_for_those_who_may_cancel(): void
+    /** بعضُها يُستلم والباقي ينتظر (قرار المالك) — لكن لا صفرَ ولا أكثرَ ممّا ينتظر، ولمن يملك الإلغاء وحده */
+    public function test_receiving_names_at_least_one_piece_and_no_more_than_wait_and_is_for_those_who_may_cancel(): void
     {
         $order = $this->sell($this->perfume, 2);
         OrderCorrection::cancel($order->fresh(), 'أُلغي');
         $check = BoutiquePieceCheck::where('order_id', $order->id)->sole();
+        $moves = InventoryMovement::count();
 
-        $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'sellable' => 1, 'damaged' => 0, 'lost' => 0])
-            ->assertSessionHasErrors('pieces');
-        $this->assertSame(BoutiquePieceCheck::UNVERIFIED, $check->fresh()->condition);
+        foreach ([['sellable' => 0, 'damaged' => 0, 'lost' => 0], ['sellable' => 2, 'damaged' => 1, 'lost' => 0]] as $wrong) {
+            $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'remaining' => 2] + $wrong)
+                ->assertSessionHasErrors('pieces');
+        }
+        // وبلا ما رآه باقيًا لا يُستلم شيء — به تُردّ النقرةُ الثانية
+        $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'sellable' => 2, 'damaged' => 0, 'lost' => 0])
+            ->assertSessionHasErrors('remaining');
+        $this->assertSame([BoutiquePieceCheck::UNVERIFIED, 2], [$check->fresh()->condition, (int) $check->fresh()->quantity]);
+        $this->assertSame($moves, InventoryMovement::count());
 
         $cashier = User::create(['business_id' => $this->shop->id, 'name' => 'كاشير', 'email' => 'cash@abaad.om', 'password' => bcrypt('x'), 'role' => 'cashier', 'status' => 'نشط']);
-        $this->actingAs($cashier)->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'sellable' => 2, 'damaged' => 0, 'lost' => 0])
+        $this->actingAs($cashier)->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'remaining' => 2, 'sellable' => 2, 'damaged' => 0, 'lost' => 0])
             ->assertForbidden();
         $this->assertSame([48, 48], $this->shelf($this->perfume));
+    }
+
+    /**
+     * استلامٌ جزئيّ: ما استُلم صفوفٌ تسمّي أصلَها وسببَها، والباقي في صفّه ينتظر بكمّيّته.
+     * والنقرةُ الثانيةُ بما رآه قبلُ تُردّ ولا تكتب — ثمّ يُستلم الباقي مرّةً واحدة.
+     */
+    public function test_part_of_the_pieces_is_received_and_the_rest_keeps_waiting_and_nothing_is_received_twice(): void
+    {
+        $order = $this->sell($this->perfume, 3);
+        OrderCorrection::cancel($order->fresh(), 'أُلغي');
+        $check = BoutiquePieceCheck::where('order_id', $order->id)->sole();
+        $books = $this->books();
+
+        $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'remaining' => 3, 'sellable' => 1, 'damaged' => 0, 'lost' => 0])
+            ->assertSessionHasNoErrors();
+        $this->assertSame([48, 48], $this->shelf($this->perfume), 'السليمةُ الواحدةُ وحدها عادت');
+        $this->assertSame([BoutiquePieceCheck::UNVERIFIED, 2], [$check->fresh()->condition, (int) $check->fresh()->quantity], 'الباقي ينتظر في صفّه');
+        $got = BoutiquePieceCheck::where('order_id', $order->id)->whereKeyNot($check->id)->sole();
+        $this->assertSame([BoutiquePieceCheck::SELLABLE, 1, $check->id, 'استُلمت قطعة البوتيك بعد الإلغاء'],
+            [$got->condition, (int) $got->quantity, (int) $got->split_from_id, $got->reason], 'المستلَمُ يسمّي أصلَه وسببَه');
+
+        // نقرةٌ ثانيةٌ بما رآه قبلُ (ثلاث) — تُردّ
+        $moves = InventoryMovement::count();
+        $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'remaining' => 3, 'sellable' => 1, 'damaged' => 0, 'lost' => 0])
+            ->assertSessionHasErrors('pieces');
+        $this->assertSame([48, 48], $this->shelf($this->perfume));
+        $this->assertSame($moves, InventoryMovement::count());
+
+        // والباقي كلُّه: الصفُّ نفسُه يأخذ أوّلَ حال، والثانيةُ صفٌّ منه
+        $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'remaining' => 2, 'sellable' => 0, 'damaged' => 1, 'lost' => 1])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(['damaged' => 1, 'lost' => 1, 'sellable' => 1], $this->checks($order));
+        $this->assertSame([], BoutiqueReturns::uncheckedOf($order)->all());
+        $this->assertSame([48, 48], $this->shelf($this->perfume));
+        $this->assertSame($books, $this->books(), 'الاستلامُ لا يمسّ مالًا');
+    }
+
+    /** ما يُقسَم من صفٍّ يسمّي أصلَه وسببَ الاستلام — لا أصلَ فارغًا ولا سببَ الإلغاء (علّةُ ترتيب `+`، كما في #388) */
+    public function test_a_split_receipt_names_its_origin_and_its_own_reason(): void
+    {
+        $order = $this->sell($this->perfume, 3);
+        OrderCorrection::cancel($order->fresh(), 'أُلغي لسببٍ قديم');
+        $check = BoutiquePieceCheck::where('order_id', $order->id)->sole();
+
+        BoutiqueReturns::receiveChecked($check, 1, 1, 1, 'استُلمت كلُّها', 3);
+
+        $rows = BoutiquePieceCheck::where('order_id', $order->id)->orderBy('id')->get();
+        $this->assertCount(3, $rows);
+        $this->assertNull($rows[0]->split_from_id, 'الأصلُ لا أصلَ له');
+        foreach ($rows->slice(1) as $row) {
+            $this->assertSame($check->id, (int) $row->split_from_id, 'المقسومُ يسمّي أصلَه');
+            $this->assertSame('استُلمت كلُّها', $row->reason, 'وسببَ الاستلام لا سببَ الإلغاء');
+        }
     }
 
     public function test_receiving_in_code_is_once_only(): void
@@ -607,5 +673,161 @@ class ABoutiquePieceCancelledBeforeItsSheetSaysItsConditionTest extends TestCase
         // ومرّةً: ما لم يعد «لم يُتحقَّق منه» لا يُمسّ ثانيةً
         $this->post(route('admin.orders.boutique-pieces', $order->number), ['action' => 'lost', 'pieces' => [$row->id => 2]]);
         $this->assertSame(BoutiqueDues::DAMAGED, $row->fresh()->kept_state);
+    }
+
+    /* ═══════════ تعذّر التوصيل ثمّ «جاهز»: الخروجُ لا يُنسى ═══════════ */
+
+    /** طلبٌ لم يخرج، ثمّ خرج مع السائق وتعذّر توصيلُه وعاد «جاهزًا» — بانتقالاتٍ حقيقيّة لا بكتابةٍ مباشرة */
+    private function backFromAFailedDelivery(int $qty): Order
+    {
+        $order = $this->at($this->sell($this->perfume, $qty), OrderStatus::PREPARING);
+        foreach ([OrderStatus::READY, OrderStatus::OUT_FOR_DELIVERY, OrderStatus::DELIVERY_FAILED, OrderStatus::READY] as $status) {
+            $order->update(['status' => $status]);
+        }
+
+        return $order->fresh();
+    }
+
+    public function test_an_order_back_from_a_failed_delivery_to_ready_still_asks_and_a_missing_answer_is_unverified(): void
+    {
+        $order = $this->backFromAFailedDelivery(2);
+        $this->assertSame(OrderStatus::READY, $order->status);
+        $this->assertNotNull($order->left_shop_at, 'خروجُه مكتوبٌ ولو عاد');
+        $this->assertTrue($order->hasLeftShop());
+
+        $question = BoutiqueReturns::cancelQuestion($order, $this->owner);
+        $this->assertTrue($question['left_shop']);
+        $this->assertSame([2], array_column($question['unsettled'], 'quantity'), 'ويُسأل عن قطعه');
+
+        $this->post(route('admin.orders.status', $order->number), ['status' => OrderStatus::CANCELLED])->assertSessionHasNoErrors();
+        $this->assertSame([48, 48], $this->shelf($this->perfume), 'لا سليمَ افتراضًا بعد خروجٍ سابق');
+        $this->assertSame(['unverified' => 2], $this->checks($order));
+    }
+
+    public function test_a_failed_delivery_itself_is_out_of_the_shop(): void
+    {
+        $order = $this->at($this->sell($this->perfume, 2), OrderStatus::PREPARING);
+        $order->update(['status' => OrderStatus::OUT_FOR_DELIVERY]);
+        $order->update(['status' => OrderStatus::DELIVERY_FAILED]);
+        OrderCorrection::cancel($order->fresh(), 'أُلغي');
+
+        $this->assertSame([48, 48], $this->shelf($this->perfume));
+        $this->assertSame(['unverified' => 2], $this->checks($order));
+    }
+
+    /** وما لم يخرج قطّ لا يُختم — «جاهز» من أوّله يعود كلُّه إلى الرفّ كما اليوم */
+    public function test_an_order_that_never_left_is_not_stamped(): void
+    {
+        $order = $this->at($this->sell($this->perfume, 2), OrderStatus::PREPARING);
+        $order->update(['status' => OrderStatus::READY]);
+        $this->assertNull($order->fresh()->left_shop_at);
+
+        OrderCorrection::cancel($order->fresh(), 'أُلغي');
+        $this->assertSame([50, 50], $this->shelf($this->perfume));
+        $this->assertSame([], $this->checks($order));
+    }
+
+    /* ═══════════ تصحيحُ الكمّيّة في يومها بعد الخروج ═══════════ */
+
+    /** أثرُ تصحيحٍ على الدفتر من 3 إلى 1 — قبل الخروج، أي كما اليوم */
+    private function decreaseBeforeExitDelta(): array
+    {
+        $order = $this->at($this->sell($this->perfume, 3), OrderStatus::READY);
+        $before = $this->books();
+        OrderCorrection::setQuantity($order, $this->line($order), 1, 'أخطأتُ العدد');
+
+        return $this->delta($before, $this->books());
+    }
+
+    /** @return array<string, array{array<string, int>|null, int, array<string, int>}> */
+    public static function decreasedAfterExit(): array
+    {
+        return [
+            'بلا جواب — لم يُتحقَّق منهما' => [null, 0, ['unverified' => 2]],
+            'سليمة وتالفة' => [['sellable' => 1, 'damaged' => 1], 1, ['damaged' => 1]],
+            'سليمتان' => [['sellable' => 2], 2, []],
+            'لم تعودا' => [['lost' => 2], 0, ['lost' => 2]],
+        ];
+    }
+
+    /**
+     * @param  array<string, int>|null  $answer
+     * @param  array<string, int>  $rows
+     */
+    #[DataProvider('decreasedAfterExit')]
+    public function test_a_same_day_decrease_after_the_piece_left_asks_its_condition_and_the_money_is_as_today(?array $answer, int $back, array $rows): void
+    {
+        $today = $this->decreaseBeforeExitDelta();
+        $shelf = $this->shelf($this->perfume);
+
+        $order = $this->sell($this->perfume, 3);
+        $before = $this->books();
+        OrderCorrection::setQuantity($order->fresh(), $this->line($order), 1, 'عادت قطعتان', null, null, $answer);
+
+        $this->assertSame([$shelf[0] - 3 + $back, $shelf[1] - 3 + $back], $this->shelf($this->perfume), 'السليمةُ وحدها تعود إلى الرفّ');
+        $this->assertSame($rows, $this->checks($order));
+        $this->assertSame($today, $this->delta($before, $this->books()), 'المالُ مالُ التصحيح كما اليوم');
+        $this->assertNotEquals(0.0, $today['tax_payable']);
+    }
+
+    public function test_a_same_day_decrease_before_the_piece_left_needs_no_question(): void
+    {
+        $order = $this->at($this->sell($this->perfume, 3), OrderStatus::READY);
+        $this->assertFalse(BoutiqueReturns::asksOnDecrease($order, $this->line($order)));
+        OrderCorrection::setQuantity($order, $this->line($order), 1, 'أخطأتُ العدد');
+
+        $this->assertSame([49, 49], $this->shelf($this->perfume), 'لم تغادر الرفّ — فتعود إليه');
+        $this->assertSame([], $this->checks($order));
+    }
+
+    public function test_removing_the_line_after_it_left_records_its_pieces_even_though_the_line_is_gone(): void
+    {
+        $rose = $this->product('وردة', 2);
+        $this->withSession(['current_branch' => $this->main->id])->postJson('/pos/checkout', [
+            'items' => [
+                ['id' => $this->perfume->id, 'name' => $this->perfume->name, 'qty' => 2, 'price' => 50.0],
+                ['id' => $rose->id, 'name' => $rose->name, 'qty' => 1, 'price' => 2.0],
+            ],
+            'payment_method' => 'نقدي',
+        ])->assertOk();
+        $order = Order::where('business_id', $this->shop->id)->latest('id')->firstOrFail();
+        $line = OrderItem::where('order_id', $order->id)->where('product_id', $this->perfume->id)->firstOrFail();
+
+        OrderCorrection::setQuantity($order, $line, 0, 'حُذف البند');
+
+        $this->assertNull(OrderItem::find($line->id));
+        $row = BoutiquePieceCheck::where('order_id', $order->id)->sole();
+        $this->assertSame([BoutiquePieceCheck::UNVERIFIED, 2, $line->id], [$row->condition, (int) $row->quantity, (int) $row->order_item_id]);
+        $this->assertSame([48, 48], $this->shelf($this->perfume), 'لا سليمَ افتراضًا');
+    }
+
+    public function test_the_correction_door_sends_the_condition_and_more_than_were_removed_is_refused(): void
+    {
+        $order = $this->sell($this->perfume, 3);
+        $line = $this->line($order);
+        $moves = InventoryMovement::count();
+
+        $this->put(route('admin.orders.items.update', [$order->number, $line->id]), ['quantity' => 1, 'reason' => 'عادت قطعتان', 'pieces' => ['sellable' => 2, 'damaged' => 1]])
+            ->assertSessionHasErrors('pieces');
+        $this->assertSame(3, (int) $line->fresh()->quantity, 'لم يُكتب شيء');
+        $this->assertSame($moves, InventoryMovement::count());
+
+        $this->put(route('admin.orders.items.update', [$order->number, $line->id]), ['quantity' => 1, 'reason' => 'عادت قطعتان', 'pieces' => ['sellable' => 1, 'damaged' => 1]])
+            ->assertSessionHasNoErrors();
+        $this->assertSame(1, (int) $line->fresh()->quantity);
+        $this->assertSame(['damaged' => 1], $this->checks($order));
+        $this->assertSame([48, 48], $this->shelf($this->perfume));
+    }
+
+    public function test_the_order_screen_tells_the_correction_dialog_to_ask(): void
+    {
+        $out = $this->sell($this->perfume, 2);
+        $in = $this->at($this->sell($this->perfume, 2), OrderStatus::READY);
+        $this->withoutVite();
+
+        $this->get(route('admin.orders.show', $out->number))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('order.items.0.asks_condition', true));
+        $this->get(route('admin.orders.show', $in->number))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('order.items.0.asks_condition', false));
     }
 }

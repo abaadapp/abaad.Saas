@@ -1686,6 +1686,8 @@ class Demo
              * باسمه ولا تعرض له «تعديل الملاحظة» (`GiftCardProduct::cardLine`).
              */
             'card_line' => GiftCardProduct::cardLine($it, $o),
+            // قطعةُ بوتيكٍ خرجت من المحلّ بلا ورقة: نافذةُ التصحيح تسأل عن حال ما ينقص منها (`BoutiqueReturns::asksOnDecrease`)
+            'asks_condition' => \App\Support\BoutiqueReturns::asksOnDecrease($o, $it),
             'variant_id' => $it->variant_id,
             'addons' => $it->addons->map(fn ($a) => [
                 // باسمها في لغة الشاشة من لقطتها — `name_en` حُفظ معها ساعةَ بيعت

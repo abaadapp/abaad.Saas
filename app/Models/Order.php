@@ -34,6 +34,8 @@ class Order extends Model
         // ما اشترته نقاطُ البيعة يومَ بيعت — منه يُقاس ما يعود عند إرجاع بعضها (`TillRedemption`)
         'loyalty_basis' => 'array',
         'ordered_at' => 'datetime',
+        // أوّلُ خروجٍ لقطع الطلب من المحلّ — لا يُمحى (`hasLeftShop`)
+        'left_shop_at' => 'datetime',
         'scheduled_for' => 'datetime',
         'hide_sender' => 'boolean',
         // هديّةٌ لغير مشتريها — انظر `Store\GiftOrders`
@@ -54,6 +56,25 @@ class Order extends Model
         // ومتى أُكّد أوّلَ مرّة — ومن أكّده في `confirmed_by` (`OrderTransition::confirms`)
         'confirmed_at' => 'datetime',
     ];
+
+    /**
+     * خروجُ القطع من المحلّ يُكتب ساعةَ وقوعه ولا يُمحى — «تعذّر التوصيل» ثمّ «جاهز» لا يعيدها
+     * إلى رفٍّ لم يُتحقَّق منه (قرار المالك؛ `BoutiqueReturns::onCancelBeforeSheet`).
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Order $order) {
+            if ($order->left_shop_at === null && $order->isDirty('status') && OrderStatus::leftShop($order->status)) {
+                $order->left_shop_at = now();
+            }
+        });
+    }
+
+    /** خرجت قطعُه من المحلّ — الآن، أو مرّةً قبلُ ثمّ عاد (`left_shop_at`) */
+    public function hasLeftShop(): bool
+    {
+        return OrderStatus::leftShop($this->status) || $this->left_shop_at !== null;
+    }
 
     /**
      * الحالة التي تعني أن البيعة رُدَّت ولم تعد بيعًا.

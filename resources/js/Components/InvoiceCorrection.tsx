@@ -24,6 +24,8 @@ export interface CorrectableItem {
     id: number;
     name: string;
     qty: number;
+    /** قطعةُ بوتيكٍ خرجت من المحلّ بلا ورقة — يُسأل عن حال ما ينقص منها (`BoutiqueReturns::asksOnDecrease`) */
+    asks_condition?: boolean;
 }
 
 /** أثرُ تصحيحٍ وقع على فاتورة — يُعرض ولا يُخفى */
@@ -192,19 +194,24 @@ export function CorrectItemDialog({
 }) {
     const t = useTranslate();
     const denied = useDenial();
-    const form = useForm({ quantity: String(item.qty), reason: '', settle: '', payment_method: '' });
+    const form = useForm({ quantity: String(item.qty), reason: '', settle: '', payment_method: '', sellable: '0', damaged: '0', lost: '0' });
     const errors = form.errors as Record<string, string | undefined>;
     const qty = Number(form.data.quantity);
     const direction = qty > item.qty ? 'up' : qty < item.qty ? 'down' : undefined;
+    const asking = Boolean(item.asks_condition) && direction === 'down';
+    const missing = asking ? item.qty - qty : 0;
+    const told = Number(form.data.sellable) + Number(form.data.damaged) + Number(form.data.lost);
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
         // وخيارٌ بقي من اتّجاهٍ سابق (زاد ثمّ نقص) لا يُرسل — يُسأل عنه الخادم من جديد
         const chosen = settle && direction && settleKeys(direction).includes(form.data.settle as SettleKey) ? form.data.settle : '';
-        form.transform((d) => ({
+        form.transform(({ sellable, damaged, lost, ...d }) => ({
             ...d,
             settle: chosen || null,
             payment_method: chosen && settleAsksMethod(chosen) ? d.payment_method : null,
+            // وحالُ ما ينقص من قطعة بوتيكٍ خرجت — وما لم يُذكر «لم يُتحقَّق منه» ولا يعود إلى الرف
+            ...(asking ? { pieces: { sellable: Number(sellable), damaged: Number(damaged), lost: Number(lost) } } : {}),
         }));
         form.put(url, { preserveScroll: true, onSuccess: () => onClose() });
     };
@@ -248,6 +255,24 @@ export function CorrectItemDialog({
                         />
                     )}
 
+                    {asking && (
+                        <div className="space-y-2 rounded-[10px] border border-[#e5e7eb] p-3" data-testid="decrease-condition">
+                            <p className="text-[12px] text-[#374151]">
+                                {t('خرجت هذه القطعة من المحل: ما حال القطع الناقصة؟ السليمة وحدها تعود إلى الرف، وما لا يُذكر يبقى «لم يُتحقَّق منه».')}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {(['sellable', 'damaged', 'lost'] as const).map((k) => (
+                                    <Input key={k} className="w-20" type="number" min="0" max={missing} dir="ltr"
+                                        aria-label={t(k === 'sellable' ? 'سليمة تعود إلى الرف' : k === 'damaged' ? 'تالفة' : 'لم تعد')}
+                                        value={form.data[k]} onChange={(e) => form.setData(k, e.target.value)} />
+                                ))}
+                            </div>
+                            {(told > missing || errors.pieces) && (
+                                <p className="text-[12px] text-red-600">{errors.pieces ?? t('أكثر من القطع الناقصة')}</p>
+                            )}
+                        </div>
+                    )}
+
                     {/* السبب مطلوب: تصحيحٌ بلا سببٍ سطرٌ لا يُدقَّق */}
                     <Field
                         label="سبب التصحيح"
@@ -275,7 +300,7 @@ export function CorrectItemDialog({
                         <Button type="button" variant="outline" onClick={onClose}>
                             {t('إلغاء')}
                         </Button>
-                        <Button type="submit" loading={form.processing}>
+                        <Button type="submit" loading={form.processing} disabled={told > missing}>
                             {removing ? <Trash2 /> : <Pencil />}
                             {t(removing ? 'حذف البند' : 'حفظ التصحيح')}
                         </Button>

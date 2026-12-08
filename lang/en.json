@@ -12825,11 +12825,13 @@
     "تالفة": "Damaged",
     "عادت تالفة": "Came back damaged",
     "مرتجع بوتيك لم يُتحقَّق منه": "Boutique return not yet verified",
-    "«:name»: السليمُ والتالفُ وما لم يعد معًا :qty قطعة.": "«:name»: sound, damaged and not returned must together be :qty piece(s).",
     "استُلمت قطعة البوتيك سليمة": "Boutique piece received sound",
     "استُلمت قطعة البوتيك بعد الإلغاء": "Boutique piece received after cancellation",
     ":n قطعةً أُلغي طلبُها بعد خروجها": ":n piece(s) whose order was cancelled after they left the shop",
     "قطع بوتيك لم يُتحقَّق منها بعد الإلغاء": "Boutique pieces not yet verified after cancellation",
-    "السليمة وحدها تعود إلى الرف. ولا يتغيّر شيء من المال.": "Only sound pieces go back on the shelf. Nothing changes in the money.",
-    "قطع بوتيك خرجت إلى الزبون ولم تدخل ورقة تسوية: السليمة وحدها تعود إلى الرف، والتالفة والتي لم تعد لا تدخله، وما لم يُتحقَّق منه يبقى خارج الرف حتى يُستلم. ولا يتغيّر شيء من المال.": "Boutique pieces that reached the customer and are not yet on a settlement sheet: only sound ones go back on the shelf; damaged or missing ones do not, and unverified ones stay off the shelf until received. Nothing changes in the money."
+    "قطع بوتيك خرجت إلى الزبون ولم تدخل ورقة تسوية: السليمة وحدها تعود إلى الرف، والتالفة والتي لم تعد لا تدخله، وما لم يُتحقَّق منه يبقى خارج الرف حتى يُستلم. ولا يتغيّر شيء من المال.": "Boutique pieces that reached the customer and are not yet on a settlement sheet: only sound ones go back on the shelf; damaged or missing ones do not, and unverified ones stay off the shelf until received. Nothing changes in the money.",
+    "خرجت هذه القطعة من المحل: ما حال القطع الناقصة؟ السليمة وحدها تعود إلى الرف، وما لا يُذكر يبقى «لم يُتحقَّق منه».": "This piece left the shop: what condition are the removed pieces in? Only sound pieces go back on the shelf; anything not stated stays “not yet checked”.",
+    "أكثر من القطع الناقصة": "More than the removed pieces",
+    "السليمة وحدها تعود إلى الرف، ويمكن استلام بعضها والباقي ينتظر. ولا يتغيّر شيء من المال.": "Only sound pieces go back on the shelf. You can receive some of them and the rest stays waiting. No money changes.",
+    "«:name»: السليمُ والتالفُ وما لم يعد معًا من قطعة إلى :qty.": "“:name”: sound, damaged and not returned together must be between 1 and :qty pieces."
 }

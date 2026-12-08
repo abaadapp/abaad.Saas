@@ -66,10 +66,12 @@ class ABoutiqueReturnMatrixTillDoorTest extends TestCase
         /*
          * وبيعةُ الصندوق خرجت ساعةَ بيعها: حذفُها قبل الورقة يقول حالَ القطعتين — عادتا سليمتين
          * إلى الرفّ؛ وبلا جوابٍ «لم يُتحقَّق منهما» (`BoutiqueReturns::onCancelBeforeSheet`، قرار المالك).
+         * وكذلك تصحيحُ كمّيّتها قبل الورقة يقول حالَ القطعة الناقصة: عادت سليمة (`onDecreaseBeforeSheet`).
          * وبعد الورقة ما لم يُستلم ينتظر كما كان.
          */
         return $kind === 'partial'
-            ? $this->put(route('admin.orders.items.update', [$order->number, $item->id]), ['quantity' => 1, 'reason' => 'رُدّت قطعة', 'settle' => 'refunded', 'payment_method' => 'نقدي'])
+            ? $this->put(route('admin.orders.items.update', [$order->number, $item->id]), ['quantity' => 1, 'reason' => 'رُدّت قطعة', 'settle' => 'refunded', 'payment_method' => 'نقدي']
+                + ($timing === 'before' ? ['pieces' => ['sellable' => 1]] : []))
             : $this->delete(route('admin.orders.destroy', $order->number), $timing === 'before' ? ['lines' => [$item->id => ['sellable' => 2]]] : []);
     }
 

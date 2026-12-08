@@ -335,7 +335,7 @@ export function UncheckedPieces({ orderNumber, checks }: { orderNumber: string; 
     return (
         <Card className="p-4" data-testid="unchecked-boutique-pieces">
             <p className="mb-2 text-sm font-semibold text-[#111]">{t('قطع بوتيك لم يُتحقَّق منها بعد الإلغاء')}</p>
-            <p className="mb-2 text-[12px] text-[#6b7280]">{t('السليمة وحدها تعود إلى الرف. ولا يتغيّر شيء من المال.')}</p>
+            <p className="mb-2 text-[12px] text-[#6b7280]">{t('السليمة وحدها تعود إلى الرف، ويمكن استلام بعضها والباقي ينتظر. ولا يتغيّر شيء من المال.')}</p>
             <ul className="space-y-2 text-sm">
                 {checks.map((c) => {
                     const a = answer[c.id] ?? NO_UNSETTLED;
@@ -350,9 +350,11 @@ export function UncheckedPieces({ orderNumber, checks }: { orderNumber: string; 
                                     aria-label={t('تالفة')} onChange={(e) => set(c, 'damaged', e.target.value)} />
                                 <Input className="w-16" type="number" min="0" max={c.quantity} dir="ltr" value={String(a.lost)}
                                     aria-label={t('لم تعد')} onChange={(e) => set(c, 'lost', e.target.value)} />
-                                <Button size="sm" variant="outline" disabled={total !== c.quantity}
+                                {/* كلُّها أو بعضُها — والباقي ينتظر. و`remaining` ما يراه الآن: نقرتان لا تستلمان مرّتين */}
+                                <Button size="sm" variant="outline" disabled={total < 1 || total > c.quantity}
                                     onClick={() => router.post(route('admin.orders.boutique-checks', orderNumber),
-                                        { check: c.id, sellable: a.sellable, damaged: a.damaged, lost: a.lost }, { preserveScroll: true })}>
+                                        { check: c.id, remaining: c.quantity, sellable: a.sellable, damaged: a.damaged, lost: a.lost },
+                                        { preserveScroll: true, onSuccess: () => setAnswer((x) => ({ ...x, [c.id]: NO_UNSETTLED })) })}>
                                     {t('سجّل الاستلام')}
                                 </Button>
                             </span>

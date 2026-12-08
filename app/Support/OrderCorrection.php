@@ -53,7 +53,11 @@ class OrderCorrection
      *
      * @throws RuntimeException برسالةٍ تُعرض للكاشير كما هي
      */
-    public static function setQuantity(Order $order, OrderItem $item, int $newQty, string $reason, ?string $settle = null, ?string $method = null): OrderEdit
+    /**
+     * @param  array{sellable?: int, damaged?: int, lost?: int}|null  $pieces  حالُ ما ينقص من قطعة بوتيكٍ خرجت من
+     *                                                                       المحلّ ولم تحملها ورقة — وبلا جوابٍ «لم يُتحقَّق منه» (`BoutiqueReturns::onDecreaseBeforeSheet`)
+     */
+    public static function setQuantity(Order $order, OrderItem $item, int $newQty, string $reason, ?string $settle = null, ?string $method = null, ?array $pieces = null): OrderEdit
     {
         if ($item->order_id !== $order->id) {
             throw new RuntimeException(__('هذا البند ليس من هذه الفاتورة.'));
@@ -91,7 +95,7 @@ class OrderCorrection
         $settles = NotesAndEdits::on((int) $order->business_id);
         $method = $settles ? self::settleMethod($order, $settle, $method) : null;
 
-        return DB::transaction(function () use ($order, $item, $oldQty, $newQty, $reason, $settles, $settle, $method) {
+        return DB::transaction(function () use ($order, $item, $oldQty, $newQty, $reason, $settles, $settle, $method, $pieces) {
             $bid = (int) $order->business_id;
 
             /*
@@ -159,6 +163,8 @@ class OrderCorrection
             $itemId = $item->id;
             // بندٌ حملته ورقةُ بوتيك يُلتقط قبل أن يُنقص — وما نقص منه إشعارٌ بعد التصحيح
             $sheetLine = $locked->boutique_id && $locked->boutique_settlement_id ? BoutiqueReturns::snapshot($locked) : null;
+            // وقطعةٌ بلا ورقةٍ خرجت من المحلّ: ما ينقص منها يُسأل عن حاله كالإلغاء — يُلتقط قبل أن يُحذف البند
+            $asked = $newQty < $oldQty && $sheetLine === null && BoutiqueReturns::asksOnDecrease($order, $locked) ? $locked->replicate()->forceFill(['id' => $locked->id]) : null;
             $grossBefore = round((float) $locked->total, 3);
             // ونصيبُ البوتيك قبل ورقته: ما تغيّر منه يبقى أثرُه ولو حُذف البند
             $share = BoutiqueMovements::changed($locked, $newQty === 0 ? 0.0 : round((float) $locked->price * $newQty, 3));
@@ -205,6 +211,10 @@ class OrderCorrection
 
             if ($removed !== null) {
                 OrderLineRemovals::record($removed, $order, OrderLineRemoval::LINE, $edit, $reason);
+            }
+
+            if ($asked !== null) {
+                BoutiqueReturns::onDecreaseBeforeSheet($order, $asked, $oldQty - $newQty, $pieces, $reason, (int) $edit->id);
             }
 
             if ($sheetLine !== null) {
@@ -1905,7 +1915,7 @@ class OrderCorrection
             }
 
             // أخرجت القطعُ من المحلّ قبل الإلغاء؟ — تُقرأ مقفلةً قبل أن تُكتب «ملغي» (`BoutiqueReturns::onCancelBeforeSheet`)
-            $leftShop = OrderStatus::leftShop($fresh->status);
+            $leftShop = $fresh->hasLeftShop();
 
             $totalBefore = (float) $order->total;
 

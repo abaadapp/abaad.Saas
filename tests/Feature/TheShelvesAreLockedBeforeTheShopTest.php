@@ -187,7 +187,7 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $check = BoutiquePieceCheck::where('order_id', $order->id)->sole();
         $this->assertSame(98.0, (float) $piece->fresh()->quantity, 'الضابط: القطعتان خارج الرفّ');
 
-        [$shelf, $shop, $seen] = $this->order(fn () => $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'sellable' => 2, 'damaged' => 0, 'lost' => 0])->assertSessionHasNoErrors());
+        [$shelf, $shop, $seen] = $this->order(fn () => $this->post(route('admin.orders.boutique-checks', $order->number), ['check' => $check->id, 'remaining' => 2, 'sellable' => 2, 'damaged' => 0, 'lost' => 0])->assertSessionHasNoErrors());
 
         $row = null;
         foreach ($seen as $i => $sql) {

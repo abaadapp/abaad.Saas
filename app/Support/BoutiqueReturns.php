@@ -154,7 +154,7 @@ final class BoutiqueReturns
      *
      * ═══ ولا حالَ تُفترض بعد خروج القطعة (قرار المالك) ═══
      *
-     *   - **قبل خروجها من المحلّ** (`OrderStatus::leftShop` لا تصدق على الحال قبل الإلغاء):
+     *   - **قبل خروجها من المحلّ** (`Order::hasLeftShop` لا تصدق — لا حالُه ولا خروجٌ سابق):
      *     لم تغادر الرفّ — فما لم يُذكر سليمٌ باقٍ عليه، ولا سؤال.
      *   - **بعد خروجها** (مع السائق، أو بلغت الزبون، أو بيعةُ منضدة): ما لم يُذكر
      *     **لم يُتحقَّق منه** — لا سليمٌ ولا مفقود: خارجَ الرفّ وله صفٌّ يُستلم منه بعدُ
@@ -172,82 +172,132 @@ final class BoutiqueReturns
     public static function onCancelBeforeSheet(Order $order, ?array $answers, bool $leftShop, string $reason, ?int $editId): void
     {
         foreach (self::askableLines($order) as $item) {
-            $qty = (int) $item->quantity;
-            $a = (array) ($answers[$item->id] ?? []);
-            $damaged = (int) ($a['damaged'] ?? 0);
-            $lost = (int) ($a['lost'] ?? 0);
-            // قبل الخروج الباقي سليم، وبعده لا سليمَ إلّا ما قيل
-            $sellable = array_key_exists('sellable', $a) ? (int) $a['sellable'] : ($leftShop ? 0 : $qty - $damaged - $lost);
-
-            if ($sellable < 0 || $damaged < 0 || $lost < 0 || $sellable + $damaged + $lost > $qty) {
-                throw ValidationException::withMessages([
-                    'lines' => __('«:name»: السليمُ والتالفُ وما لم يعد أكثرُ من :qty قطعة في الطلب.', ['name' => $item->name, 'qty' => $qty]),
-                ]);
-            }
-
-            $parts = array_filter([
-                BoutiquePieceCheck::DAMAGED => $damaged,
-                BoutiquePieceCheck::LOST => $lost,
-                BoutiquePieceCheck::UNVERIFIED => $qty - $sellable - $damaged - $lost,
-            ]);
-
-            foreach ($parts as $condition => $n) {
-                self::offShelf($order, (int) $item->product_id, $n, self::checkWhy($condition));
-                BoutiquePieceCheck::create([
-                    'business_id' => $order->business_id,
-                    'boutique_id' => $item->boutique_id,
-                    'order_id' => $order->id,
-                    'order_item_id' => $item->id,
-                    'order_edit_id' => $editId,
-                    'branch_id' => $order->branch_id,
-                    'product_id' => $item->product_id,
-                    'name' => (string) $item->name,
-                    'quantity' => $n,
-                    'condition' => $condition,
-                    'condition_at' => $condition === BoutiquePieceCheck::UNVERIFIED ? null : now(),
-                    'reason' => mb_substr($reason, 0, 255),
-                    'user_id' => PosCashier::id() ?? auth()->id(),
-                ]);
-            }
+            self::recordCondition($order, $item, (int) $item->quantity, (array) ($answers[$item->id] ?? []), $leftShop, $reason, $editId);
         }
     }
 
     /**
-     * قطعٌ لم يُتحقَّق منها بعد الإلغاء استُلمت: كم سليمةً وكم تالفةً وكم لم تعد — كلُّها معًا.
+     * أيُسأل عن حال ما ينقص من هذا البند بتصحيح كمّيّته؟ — قطعةُ بوتيكٍ منفردةٌ لم تحملها ورقة،
+     * يعود صنفُها نفسُه إلى الرفّ، وطلبُها خرج من المحلّ (`Order::hasLeftShop`). وما حملته ورقةٌ
+     * له بابُه (`onDecrease`).
+     */
+    public static function asksOnDecrease(Order $order, OrderItem $item): bool
+    {
+        return $item->boutique_id !== null && $item->boutique_settlement_id === null
+            && $order->hasLeftShop() && self::returnsItself($order, $item);
+    }
+
+    /**
+     * تصحيحُ كمّيّة قطعة بوتيكٍ في يومها بعد خروجها من المحلّ — كالإلغاء سواءً (قرار المالك).
+     *
+     * التصحيحُ ردّ الناقصَ إلى الرفّ (`OrderCorrection::moveStock`)، فيُرفع عنه ثانيةً ما لم
+     * يُقل إنّه سليم، ويُكتب له صفٌّ يُستلم منه بعدُ (`receiveChecked`). ولا مال: المالُ مالُ
+     * التصحيح كما اليوم. ويُنادى داخل معاملته بعد ردّ الرفّ.
+     *
+     * @param  array{sellable?: int, damaged?: int, lost?: int}|null  $answer
+     */
+    public static function onDecreaseBeforeSheet(Order $order, OrderItem $item, int $returned, ?array $answer, string $reason, ?int $editId): void
+    {
+        self::recordCondition($order, $item, $returned, (array) ($answer ?? []), true, $reason, $editId);
+    }
+
+    /**
+     * حالُ `$qty` قطعةً من بندٍ عادت إلى الرفّ بإلغاءٍ أو تصحيح: يُرفع عنه ما ليس سليمًا،
+     * ويُكتب لكلّ حالٍ صفّ. وقبل الخروج ما لم يُذكر سليم، وبعده «لم يُتحقَّق منه».
+     *
+     * @param  array{sellable?: int, damaged?: int, lost?: int}  $a
+     */
+    private static function recordCondition(Order $order, OrderItem $item, int $qty, array $a, bool $leftShop, string $reason, ?int $editId): void
+    {
+        $damaged = (int) ($a['damaged'] ?? 0);
+        $lost = (int) ($a['lost'] ?? 0);
+        // قبل الخروج الباقي سليم، وبعده لا سليمَ إلّا ما قيل
+        $sellable = array_key_exists('sellable', $a) ? (int) $a['sellable'] : ($leftShop ? 0 : $qty - $damaged - $lost);
+
+        if ($sellable < 0 || $damaged < 0 || $lost < 0 || $sellable + $damaged + $lost > $qty) {
+            throw ValidationException::withMessages([
+                'lines' => __('«:name»: السليمُ والتالفُ وما لم يعد أكثرُ من :qty قطعة في الطلب.', ['name' => $item->name, 'qty' => $qty]),
+            ]);
+        }
+
+        $parts = array_filter([
+            BoutiquePieceCheck::DAMAGED => $damaged,
+            BoutiquePieceCheck::LOST => $lost,
+            BoutiquePieceCheck::UNVERIFIED => $qty - $sellable - $damaged - $lost,
+        ]);
+
+        foreach ($parts as $condition => $n) {
+            self::offShelf($order, (int) $item->product_id, $n, self::checkWhy($condition));
+            BoutiquePieceCheck::create([
+                'business_id' => $order->business_id,
+                'boutique_id' => $item->boutique_id,
+                'order_id' => $order->id,
+                'order_item_id' => $item->id,
+                'order_edit_id' => $editId,
+                'branch_id' => $order->branch_id,
+                'product_id' => $item->product_id,
+                'name' => (string) $item->name,
+                'quantity' => $n,
+                'condition' => $condition,
+                'condition_at' => $condition === BoutiquePieceCheck::UNVERIFIED ? null : now(),
+                'reason' => mb_substr($reason, 0, 255),
+                'user_id' => PosCashier::id() ?? auth()->id(),
+            ]);
+        }
+    }
+
+    /**
+     * قطعٌ لم يُتحقَّق منها بعد الإلغاء استُلمت: كم سليمةً وكم تالفةً وكم لم تعد — كلُّها أو بعضُها.
      *
      * السليمةُ وحدها تعود إلى الرفّ، والتالفةُ والتي لم تعد تبقى خارجَه. ولا مال.
-     * ومرّةً واحدة: الصفُّ يُقرأ مقفلًا ويُردّ إن لم يعد «لم يُتحقَّق منه». والأقفالُ
-     * بترتيب البيع: الرفُّ ثمّ المتجرُ ثمّ الصفّ.
+     * والاستلامُ الجزئيّ (قرار المالك): ما استُلم صفوفٌ جديدةٌ تسمّي أصلَها (`split_from_id`)
+     * وسببَها، وما لم يُستلم يبقى في الصفّ نفسِه «لم يُتحقَّق منه» بكمّيّته الباقية.
+     *
+     * ومرّةً واحدة: `$remaining` ما رآه المستلمُ باقيًا — فإن تغيّر تحت القفل (استلامٌ سبقه،
+     * أو نقرتان) رُدّ ولم يُكتب شيء. والأقفالُ بترتيب البيع: الرفُّ ثمّ المتجرُ ثمّ الصفّ.
      */
-    public static function receiveChecked(BoutiquePieceCheck $row, int $sellable, int $damaged, int $lost, string $reason): void
+    public static function receiveChecked(BoutiquePieceCheck $row, int $sellable, int $damaged, int $lost, string $reason, ?int $remaining = null): void
     {
-        DB::transaction(function () use ($row, $sellable, $damaged, $lost, $reason) {
+        DB::transaction(function () use ($row, $sellable, $damaged, $lost, $reason, $remaining) {
             StockLedger::lockShelves((int) $row->business_id, array_filter([(int) $row->product_id]));
             Business::whereKey($row->business_id)->lockForUpdate()->first();
             $locked = BoutiquePieceCheck::whereKey($row->id)->lockForUpdate()->firstOrFail();
 
-            if ($locked->condition !== BoutiquePieceCheck::UNVERIFIED) {
+            $qty = (int) $locked->quantity;
+            if ($locked->condition !== BoutiquePieceCheck::UNVERIFIED || $qty !== ($remaining ?? $qty)) {
                 throw new SettlementRefused(__('حالُ هذه القطع سُجّل قبل لحظة — افتح الطلب من جديد.'));
             }
 
-            $qty = (int) $locked->quantity;
-            if ($sellable < 0 || $damaged < 0 || $lost < 0 || $sellable + $damaged + $lost !== $qty) {
+            $received = $sellable + $damaged + $lost;
+            if ($sellable < 0 || $damaged < 0 || $lost < 0 || $received < 1 || $received > $qty) {
                 throw ValidationException::withMessages([
-                    'pieces' => __('«:name»: السليمُ والتالفُ وما لم يعد معًا :qty قطعة.', ['name' => $locked->name, 'qty' => $qty]),
+                    'pieces' => __('«:name»: السليمُ والتالفُ وما لم يعد معًا من قطعة إلى :qty.', ['name' => $locked->name, 'qty' => $qty]),
                 ]);
             }
 
-            $first = true;
-            foreach (array_filter([BoutiquePieceCheck::SELLABLE => $sellable, BoutiquePieceCheck::DAMAGED => $damaged, BoutiquePieceCheck::LOST => $lost]) as $condition => $n) {
+            $parts = array_filter([BoutiquePieceCheck::SELLABLE => $sellable, BoutiquePieceCheck::DAMAGED => $damaged, BoutiquePieceCheck::LOST => $lost]);
+            // استُلم كلُّه: أوّلُ حالٍ في الصفّ نفسِه، والباقي صفوفٌ منه. وبعضُه: كلُّ حالٍ صفٌّ منه، والصفُّ ينقص
+            $inPlace = $received === $qty;
+            $base = collect($locked->getAttributes())->except(['id', 'created_at', 'updated_at', 'quantity', 'condition', 'condition_at', 'split_from_id', 'reason', 'user_id'])->all();
+
+            foreach ($parts as $condition => $n) {
                 $fields = ['quantity' => $n, 'condition' => $condition, 'condition_at' => now()];
-                if ($first) {
+                if ($inPlace) {
                     $locked->update($fields);
-                    $first = false;
-                } else {
-                    BoutiquePieceCheck::create($fields + collect($locked->getAttributes())
-                        ->except(['id', 'created_at', 'updated_at', ...array_keys($fields)])->all()
-                        + ['split_from_id' => $locked->id, 'reason' => mb_substr($reason, 0, 255), 'user_id' => PosCashier::id() ?? auth()->id()]);
+                    $inPlace = false;
+
+                    continue;
                 }
+                // وما يسمّي الأصلَ والسببَ يُكتب فوق نسخة الصفّ لا تحتها — `+` يُبقي ما في اليسار
+                BoutiquePieceCheck::create($fields + [
+                    'split_from_id' => $locked->id,
+                    'reason' => mb_substr($reason, 0, 255),
+                    'user_id' => PosCashier::id() ?? auth()->id(),
+                ] + $base);
+            }
+
+            if ($received < $qty) {
+                $locked->update(['quantity' => $qty - $received]);
             }
 
             $order = Order::find($locked->order_id);
@@ -279,7 +329,7 @@ final class BoutiqueReturns
         $pieces = BoutiqueDues::reachableFor($order)
             ? array_values(array_filter(BoutiqueDues::piecesOf($order), fn (array $p) => $p['state'] === null))
             : [];
-        $leftShop = OrderStatus::leftShop($order->status);
+        $leftShop = $order->hasLeftShop();
 
         return [
             'pieces' => BoutiqueAccess::pieces($pieces, $user),

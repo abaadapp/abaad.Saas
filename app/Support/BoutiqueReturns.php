@@ -957,7 +957,33 @@ final class BoutiqueReturns
             'user_id' => PosCashier::id() ?? auth()->id(),
             // قاعدةُ الورقة التي حُسبت بها حصّتُه — به يُعرف ما كتبه كودٌ أقدم (`olderRounding`)
             'rounding' => BoutiqueSettlement::whereKey($line['settlement_id'])->value('rounding'),
+            // مفتاحُ الأصل: صفٌّ أصليٌّ واحد لكلّ مستندٍ وبند — فإعادةُ الإشعار أو الإلغاء لا تكتب أصلًا ثانيًا
+            'origin_key' => self::originKey($source, $line, $condition, $editId, $creditNoteId),
         ]);
+    }
+
+    /**
+     * مفتاحُ الصفّ الأصليّ — فريدٌ في الجدول (`boutique_returns_origin_key_unique`).
+     *
+     *   - إشعارُ الإرجاع: إشعارُه وبندُه — مرّةً لكلّ إشعار.
+     *   - الإلغاء: بندُه وحالُ قطعه — الطلبُ لا يخرج من «ملغي»، والإلغاءُ يكتب صفًّا لكلّ حال.
+     *   - إنقاصُ الكمّيّة: تعديلُه وبندُه — والإنقاصُ الحقيقيُّ الثاني تعديلٌ آخر، فلا يحرس إعادةً بتعديلٍ جديد.
+     *
+     * يُبنى من لقطة البند (`item_id`) لا من عموده — البندُ المحذوف يُكتب عمودُه فارغًا.
+     * وصفوفُ ما قبل هذا المفتاح فارغةٌ فيه: الفراغُ لا يصطدم بالفراغ، فلا يُمسّ تاريخ.
+     *
+     * @param  array<string, mixed>  $line
+     */
+    private static function originKey(string $source, array $line, string $condition, ?int $editId, ?int $creditNoteId): ?string
+    {
+        $item = (int) $line['item_id'];
+
+        return match ($source) {
+            BoutiqueReturn::CREDIT_NOTE => 'credit_note:'.(int) $creditNoteId.':'.$item,
+            BoutiqueReturn::CANCEL => 'cancel:'.$item.':'.$condition,
+            // وإنقاصٌ بلا تعديلٍ يسمّيه لا يُخمَّن مفتاحُه
+            default => $editId === null ? null : $source.':'.$editId.':'.$item,
+        };
     }
 
     /**
@@ -1097,9 +1123,11 @@ final class BoutiqueReturns
                 $note->update($fields);
                 $out[] = $note;
             } else {
-                $out[] = BoutiqueReturn::create($fields + collect($note->getAttributes())
-                    ->except(['id', 'created_at', 'updated_at', ...array_keys($fields)])->all()
-                    + ['split_from_id' => $note->id, 'reason' => mb_substr($reason, 0, 255)]);
+                // الجزءُ المقسوم يسمّي صفَّه وسببَ استلامه — ومصفوفةُ `+` تُبقي يسارَها، فيُكتبان قبل المنسوخ.
+                // ولا يرث مفتاحَ الأصل (`origin_key`): الأصلُ صفٌّ واحد، والأجزاءُ أبناؤه
+                $out[] = BoutiqueReturn::create($fields
+                    + ['split_from_id' => $note->id, 'reason' => mb_substr($reason, 0, 255), 'origin_key' => null]
+                    + collect($note->getAttributes())->except(['id', 'created_at', 'updated_at', 'origin_key', ...array_keys($fields)])->all());
             }
         }
 

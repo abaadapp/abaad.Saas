@@ -741,6 +741,31 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
         $this->assertStands($this->reem, 0.0, 9.0, 'بالصفر');
     }
 
+    /** وبالضريبة شاملةً أو مضافة: ثمنُ القطع الباقية بضريبته محجوزٌ بالبيسة — يُقبل ما دونه ويُردّ ما فوقه ببيسة */
+    #[DataProvider('mixedCapTaxModes')]
+    public function test_the_mixed_cap_holds_the_pieces_price_with_its_tax(string $mode): void
+    {
+        Setting::where('business_id', $this->shop->id)->where('key', 'vat_enabled')->update(['value' => '1']);
+        Setting::create(['business_id' => $this->shop->id, 'key' => 'vat_rate', 'value' => '5']);
+        Setting::create(['business_id' => $this->shop->id, 'key' => 'tax_mode', 'value' => $mode]);
+        $invoice = $this->mixed();
+        $items = $invoice->items()->get();
+        $this->assertGreaterThan(0.0, (float) $invoice->tax_total, 'الضابط: على الفاتورة ضريبة');
+        $this->assertEqualsWithDelta((float) $invoice->total, (float) $items->sum('line_total'), 0.0005, 'الضابط: إجماليُّ البنود بضريبتها إجماليُّ الفاتورة');
+
+        $kept = round((float) $items->whereIn('product_id', [$this->silver->id, $this->scent->id])->sum('line_total'), 3);
+        $room = round($invoice->amountLeft() - $kept, 3);
+        $zero = [$this->itemOf($invoice, $this->silver) => ['quantity' => 0], $this->itemOf($invoice, $this->scent) => ['quantity' => 0]];
+
+        $this->assertNotNull(BoutiqueInvoiceDues::returnRefusal($invoice->fresh(), $zero, $room + 0.001));
+        $this->assertNull(BoutiqueInvoiceDues::returnRefusal($invoice->fresh(), $zero, $room));
+    }
+
+    public static function mixedCapTaxModes(): array
+    {
+        return ['مضافة' => ['exclusive'], 'شاملة' => ['inclusive']];
+    }
+
     /** والخدمةُ نفسُها تسأله تحت القفل — لا الشاشةُ وحدها */
     public function test_the_mixed_cap_is_asked_again_under_the_lock_and_a_refusal_writes_nothing(): void
     {

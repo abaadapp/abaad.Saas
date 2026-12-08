@@ -317,9 +317,10 @@ class SupplierInvoiceController extends Controller
                 'approve' => (bool) auth()->user()?->may(Permissions::INVOICE_APPROVE),
                 'reject' => (bool) auth()->user()?->may(Permissions::INVOICE_REJECT),
                 'pay' => (bool) auth()->user()?->may(Permissions::INVOICE_PAY),
-                // عكسُ الدفعة فعلٌ غيرُ السداد: السدادُ وعكسُ القيد معًا (`reversePayment`)
+            // عكسُ الدفعة لمتجر سعود وحده، وفعلٌ غيرُ السداد: السدادُ وعكسُ القيد معًا (`reversePayment`)
+            ] + (SaudPurchases::allowed($bid) ? [
                 'reverse' => (bool) (auth()->user()?->may(Permissions::INVOICE_PAY) && auth()->user()?->may(Permissions::JOURNAL_REVERSE)),
-            ],
+            ] : []),
             'today' => now()->format('Y-m-d'),
         // ولمتجر سعود وحده: البنوكُ والبنكُ المختار وسداداتٌ تُعكس — وغيرُه لا يُرسَل له شيءٌ منها
         ] + (SaudPurchases::allowed($bid) ? ['saudPurchases' => [

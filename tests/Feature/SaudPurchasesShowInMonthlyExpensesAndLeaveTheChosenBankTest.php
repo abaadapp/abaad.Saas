@@ -416,7 +416,7 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
         $this->get(route('admin.expenses.index'))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->missing('supplierPurchases'));
         $this->get(route('admin.purchases.invoices.show', $invoice->id))->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->missing('saudPurchases'));
+            ->assertInertia(fn (Assert $page) => $page->missing('saudPurchases')->missing('can.reverse'));
         $this->get(route('admin.purchases.invoices'))->assertOk()
             ->assertInertia(fn (Assert $page) => $page->missing('saudPurchases'));
     }
@@ -723,5 +723,20 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
             $this->assertStringContainsString('invoices already carry it', $e->getMessage());
         }
         $this->assertSame($this->second->id, (int) $invoice->fresh()->bank_account_id);
+    }
+
+    public function test_the_purchases_doors_open_for_shop_five_alone_never_for_a_new_shop_or_a_namesake(): void
+    {
+        // الملفُّ نفسُه لا ما ضبطه هذا الاختبار في setUp
+        $this->assertSame([5], (require config_path('storefront.php'))['saud_purchases_expense_link_businesses']);
+        config(['storefront.saud_purchases_expense_link_businesses' => [5]]);
+        $this->assertTrue(\App\Support\SaudPurchases::allowed(5));
+        foreach ([1, 4, 6, 999999] as $id) {
+            $this->assertFalse(\App\Support\SaudPurchases::allowed($id), "المتجر {$id} فُتح له باب المشتريات");
+        }
+        // تاجرٌ جديد باسم سعود نفسه لا يرث شيئًا: البابُ بالرقم لا بالاسم
+        $namesake = \App\Models\Business::create(['name' => 'RIBBON', 'type' => 'عام', 'status' => 'نشط']);
+        $this->assertNotSame(5, (int) $namesake->id);
+        $this->assertFalse(\App\Support\SaudPurchases::allowed((int) $namesake->id));
     }
 }

@@ -5,6 +5,8 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { CUSTOMER_TABS } from '@/Components/SectionTabs';
 import StatCard, { type Stat } from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import ExportMenu from '@/Components/ExportMenu';
 import DataTable, { type Column, type ServerPagination } from '@/Components/DataTable';
 import Field, { Select } from '@/Components/Field';
@@ -52,6 +54,8 @@ export default function CustomersIndex() {
     const { customers, pagination, filters, sorts, stats, branches, currentBranchId, unlanguaged, phoneReview, portal, context } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // تحديثٌ حيّ للبطاقات والقائمة — لا قوائم الفروع ولا إعدادات البوابة
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['customers', 'pagination', 'stats', 'unlanguaged', 'phoneReview'], interval: 20000 });
     const currency = context!.currency;
     const [adding, setAdding] = useState(false);
     const [importing, setImporting] = useState(false);
@@ -275,6 +279,7 @@ export default function CustomersIndex() {
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} />
 
             <LanguageRoundBanner unlanguaged={unlanguaged} filtering={filters.missing === 'language'} />
             <CustomerPhoneReviewBanner count={phoneReview ?? 0} filtering={filters.missing === 'phone'} />

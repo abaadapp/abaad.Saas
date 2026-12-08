@@ -6,6 +6,7 @@ use App\Exceptions\CollectionLooksRepeated;
 use App\Http\Controllers\Controller;
 use App\Models\Addon;
 use App\Models\BankAccount;
+use App\Models\Boutique;
 use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Customer;
@@ -22,50 +23,53 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Support\Activity;
-use App\Support\CreditNoteOrderRefused;
-use App\Support\CreditNoteOrders;
 use App\Support\BoutiqueAccess;
 use App\Support\BoutiqueInvoiceDues;
 use App\Support\BoutiqueInvoicePieces;
+use App\Support\BoutiquePartialReturns;
+use App\Support\BoutiqueSwitches;
+use App\Support\CreditNoteOrderRefused;
+use App\Support\CreditNoteOrders;
+use App\Support\CustomerFlags;
 use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoicePreparations;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
-use App\Support\Lists\PaidLinksList;
-use App\Support\PaymentLinks;
 use App\Support\Customers;
 use App\Support\Demo;
 use App\Support\Document\Branding;
 use App\Support\Document\PaperSize;
 use App\Support\Document\Snapshot;
 use App\Support\Document\Version;
-use App\Support\FinancialCorrections;
 use App\Support\DocumentPaper;
 use App\Support\DocumentRenderer;
 use App\Support\DocumentTemplates;
+use App\Support\FinancialCorrections;
 use App\Support\InvoiceAttachments;
-use App\Support\InvoiceLoyalty;
 use App\Support\InvoiceBranding;
 use App\Support\InvoiceLineDetails;
+use App\Support\InvoiceLoyalty;
+use App\Support\Lists\CustomerInvoiceList;
+use App\Support\Lists\PaidLinksList;
 use App\Support\Loyalty;
-use App\Support\NeedsApproval;
 use App\Support\Money;
+use App\Support\NeedsApproval;
 use App\Support\Pagination;
 use App\Support\Paper;
+use App\Support\PaymentLinks;
 use App\Support\Permissions;
 use App\Support\PrintJobs;
-use App\Support\Lists\CustomerInvoiceList;
-use App\Support\Receivables;
+use App\Support\ProductAddons;
 use App\Support\Vat;
 use App\Support\WhatsAppPhone;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\View\View;
-use Illuminate\Http\Request;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -175,7 +179,11 @@ class CustomerInvoiceController extends Controller
             'states' => ['غير مدفوعة', 'مدفوعة جزئيًا', 'مدفوعة', 'متأخرة'],
             'statuses' => [CustomerInvoice::DRAFT, CustomerInvoice::ISSUED, CustomerInvoice::CANCELLED],
             'customers' => Customer::where('business_id', $bid)->orderBy('name')->get(['id', 'name'])->all(),
-            'totals' => Receivables::totals($bid),
+            /*
+             * و«الذمم الحالية للمتجر كلّه» (إجمالي الذمم، المتأخر، يستحق خلال ٧ أيام، رصيد دائن)
+             * رُفعت من هذه الشاشة بقرار المالك (2026-12-08): لا تتبع الفترة ولا المرشِّحات فتُقرأ
+             * خطأً بجوار بطاقات الفترة. وتبقى في «الذمم المدينة» والملخّص الماليّ (`Receivables::totals`).
+             */
             /*
              * وعددُ طلبات التصحيح المعلّقة — لمن يعتمدها وحده، فيرى أنّ عليه ما يبتّ فيه.
              * وغيرُه لا يُرسَل إليه العددُ أصلًا (`null`)، لا يُخفى في الشاشة وحدها.
@@ -470,34 +478,34 @@ class CustomerInvoiceController extends Controller
                  * ومطفأةً سياستُه (`loyalty_return_rules`) لا يُرسل المفتاحُ أصلًا — صفحةُ main حرفًا.
                  */
                 ...(InvoiceLoyalty::returnRulesOn((int) $invoice->business_id) ? [
-                // وأسببُ الإرجاع بالبنود نقاطُ الولاء؟ — أم قطعُ البوتيك وحدها، فلا تقول الشاشةُ «لهذه الفاتورة نقاط ولاء»
-                'return_lines_for_loyalty' => $invoice->status === CustomerInvoice::ISSUED && InvoiceLoyalty::touches($invoice),
-                // ويُعرض لنقاط الولاء (#292)، ولقطع البوتيك حين يُشغَّل إرجاعُها (#304) — وهو يمرّ بقواعد نقاط الإرجاع (`BoutiquePartialReturns::offered`)
-                'return_lines' => $invoice->status === CustomerInvoice::ISSUED && (InvoiceLoyalty::touches($invoice) || \App\Support\BoutiquePartialReturns::offered($invoice))
-                    ? (function () use ($invoice) {
-                        $returned = CustomerInvoices::returnedQuantities($invoice);
+                    // وأسببُ الإرجاع بالبنود نقاطُ الولاء؟ — أم قطعُ البوتيك وحدها، فلا تقول الشاشةُ «لهذه الفاتورة نقاط ولاء»
+                    'return_lines_for_loyalty' => $invoice->status === CustomerInvoice::ISSUED && InvoiceLoyalty::touches($invoice),
+                    // ويُعرض لنقاط الولاء (#292)، ولقطع البوتيك حين يُشغَّل إرجاعُها (#304) — وهو يمرّ بقواعد نقاط الإرجاع (`BoutiquePartialReturns::offered`)
+                    'return_lines' => $invoice->status === CustomerInvoice::ISSUED && (InvoiceLoyalty::touches($invoice) || BoutiquePartialReturns::offered($invoice))
+                        ? (function () use ($invoice) {
+                            $returned = CustomerInvoices::returnedQuantities($invoice);
 
-                        return collect(CustomerInvoiceEdits::state($invoice)['lines'])->map(fn (array $l) => [
-                            'key' => $l['key'],
-                            'description' => (string) $l['description'],
-                            'quantity' => round((float) $l['quantity'], 3),
-                            'left' => round((float) $l['quantity'] - (float) ($returned[$l['key']] ?? 0), 3),
-                            'line_total' => round((float) $l['line_total'], 3),
-                            'tax_amount' => round((float) ($l['tax_amount'] ?? 0), 3),
-                            // وبندٌ لا يُرجَع بإشعار يقول سببه قبل أن يُطلب، وقطعُ البوتيك فيه تُسأل حالُها
-                            ...(function () use ($invoice, $l) {
-                                $found = \App\Support\BoutiquePartialReturns::piecesOf($invoice, $l);
+                            return collect(CustomerInvoiceEdits::state($invoice)['lines'])->map(fn (array $l) => [
+                                'key' => $l['key'],
+                                'description' => (string) $l['description'],
+                                'quantity' => round((float) $l['quantity'], 3),
+                                'left' => round((float) $l['quantity'] - (float) ($returned[$l['key']] ?? 0), 3),
+                                'line_total' => round((float) $l['line_total'], 3),
+                                'tax_amount' => round((float) ($l['tax_amount'] ?? 0), 3),
+                                // وبندٌ لا يُرجَع بإشعار يقول سببه قبل أن يُطلب، وقطعُ البوتيك فيه تُسأل حالُها
+                                ...(function () use ($invoice, $l) {
+                                    $found = BoutiquePartialReturns::piecesOf($invoice, $l);
 
-                                return [
-                                    'refused' => $found['refused'],
-                                    'pieces' => $found['refused'] === null ? array_map(fn ($p) => [
-                                        'due' => $p['due'], 'name' => $p['name'], 'boutique' => $p['boutique'], 'per_unit' => $p['per_unit'],
-                                    ], $found['pieces']) : [],
-                                ];
-                            })(),
-                        ])->values()->all();
-                    })()
-                    : null] : []),
+                                    return [
+                                        'refused' => $found['refused'],
+                                        'pieces' => $found['refused'] === null ? array_map(fn ($p) => [
+                                            'due' => $p['due'], 'name' => $p['name'], 'boutique' => $p['boutique'], 'per_unit' => $p['per_unit'],
+                                        ], $found['pieces']) : [],
+                                    ];
+                                })(),
+                            ])->values()->all();
+                        })()
+                        : null] : []),
             ],
             /*
              * والورقةُ إلى جانب تفاصيلها — كأختيها: الطلبُ وأمرُ الشراء.
@@ -683,13 +691,13 @@ class CustomerInvoiceController extends Controller
             ->groupBy('product_id');
 
         $all = Addon::where('business_id', $bid)->orderBy('id')->get();
-        $map = \App\Support\ProductAddons::map($bid);
+        $map = ProductAddons::map($bid);
         // اسمُ بوتيكه حين يكون له — فيُقال لكاتب الورقة متى يدخل حسابَه. والنسبةُ لمن يقرأ مالَه وحده
-        $boutiques = \App\Models\Boutique::where('business_id', $bid)
+        $boutiques = Boutique::where('business_id', $bid)
             ->whereIn('id', $products->pluck('boutique_id')->filter()->unique())->get(['id', 'name', 'name_en', 'commission_rate'])->keyBy('id');
         $seesRate = BoutiqueAccess::read(auth()->user());
         // وملاحظةُ صنف البوتيك على بند الفاتورة لمتجرٍ أشعل مستحقَّها وحده — فما سواه كما في main
-        $owes = \App\Support\BoutiqueSwitches::on((int) $bid, \App\Support\BoutiqueSwitches::INVOICE_DUES);
+        $owes = BoutiqueSwitches::on((int) $bid, BoutiqueSwitches::INVOICE_DUES);
 
         return $products->map(fn (Product $p) => [
             'id' => $p->id,
@@ -705,7 +713,7 @@ class CustomerInvoiceController extends Controller
             'variants' => ($variants[$p->id] ?? collect())->map(fn ($v) => [
                 'id' => $v->id, 'name' => $v->name, 'name_en' => $v->name_en, 'price' => (float) $v->price,
             ])->values()->all(),
-            'addon_ids' => \App\Support\ProductAddons::for($p, $all, $map)->pluck('id')->map(fn ($i) => (int) $i)->values()->all(),
+            'addon_ids' => ProductAddons::for($p, $all, $map)->pluck('id')->map(fn ($i) => (int) $i)->values()->all(),
         ])->all();
     }
 
@@ -1492,7 +1500,7 @@ class CustomerInvoiceController extends Controller
         }
 
         // والفاتورةُ بيعٌ كالصندوق: الموقوفُ لا تُكتب له — ولا تجاوزَ من هنا، بابُه الصندوق
-        \App\Support\CustomerFlags::assertSellable($customer, \App\Support\CustomerFlags::settings($this->bid()), null, null, 'customer_id');
+        CustomerFlags::assertSellable($customer, CustomerFlags::settings($this->bid()), null, null, 'customer_id');
 
         /*
          * واستحقاقٌ قبل تاريخ الورقة يجعلها متأخّرةً لحظةَ إصدارها.

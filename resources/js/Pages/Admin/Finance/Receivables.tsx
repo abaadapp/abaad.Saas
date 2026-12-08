@@ -6,6 +6,8 @@ import StatCard from '@/Components/StatCard';
 import { Card } from '@/Components/ui/card';
 import { money } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import type { PageProps } from '@/types';
 
 interface Props {
@@ -28,6 +30,11 @@ interface Props {
  */
 export default function Receivables({ totals, aging, invoices, reconciliation }: Props) {
     const { context } = usePage<PageProps>().props;
+    // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['totals', 'aging', 'invoices', 'reconciliation'],
+        interval: 30000,
+    });
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
 
@@ -37,11 +44,12 @@ export default function Receivables({ totals, aging, invoices, reconciliation }:
             <SectionTabs tabs={FINANCE_TABS} current="admin.finance.receivables" />
 
             <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <StatCard stat={{ label: t('إجمالي الذمم'), value: m(totals.total), icon: 'wallet', color: 'primary' }} index={0} />
-                <StatCard stat={{ label: t('المتأخر'), value: m(totals.overdue), icon: 'alert-triangle', color: 'danger' }} index={1} />
-                <StatCard stat={{ label: t('يستحق خلال ٧ أيام'), value: m(totals.due_soon), icon: 'calendar', color: 'warning' }} index={2} />
-                <StatCard stat={{ label: t('عملاء مدينون'), value: String(totals.customers), icon: 'users', color: 'success' }} index={3} />
+                <StatCard stat={{ label: t('إجمالي الذمم'), value: m(totals.total), hint: 'رصيد حالي', icon: 'wallet', color: 'primary' }} index={0} />
+                <StatCard stat={{ label: t('المتأخر'), value: m(totals.overdue), hint: 'رصيد حالي', icon: 'alert-triangle', color: 'danger' }} index={1} />
+                <StatCard stat={{ label: t('يستحق خلال ٧ أيام'), value: m(totals.due_soon), hint: 'رصيد حالي', icon: 'calendar', color: 'warning' }} index={2} />
+                <StatCard stat={{ label: t('عملاء مدينون'), value: String(totals.customers), hint: 'رصيد حالي', icon: 'users', color: 'success' }} index={3} />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-1 mb-4" />
 
             {/* والمطابقةُ تُعرض لا تُخفى: نظامٌ يقول رقمًا يجب أن يستطيع إثباته */}
             <Card

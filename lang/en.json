@@ -12814,5 +12814,18 @@
     "مجاميع الفترة كما في الشاشة": "Period totals as on screen",
     "رواتب الموظفين في الصفوف (مستحقة ومدفوعة)": "Employee salaries in the rows (due and paid)",
     "حدّث الصفحة ثم أعد تسجيل السداد.": "Refresh the page, then record the payment again.",
-    "السداد يحتاج صلاحية سداد السندات — اعتمد السند بلا سداد أو اطلبه ممن يملكها.": "Paying needs the supplier-invoice payment permission — approve the invoice without paying, or ask someone who has it."
+    "السداد يحتاج صلاحية سداد السندات — اعتمد السند بلا سداد أو اطلبه ممن يملكها.": "Paying needs the supplier-invoice payment permission — approve the invoice without paying, or ask someone who has it.",
+    "أرصدة حالية — لا تتبع الفترة": "Current balances — not affected by the period",
+    "العمليات الملغاة": "Cancelled sales",
+    "العمليات الملغاة: :n — تُعرض في الجدول ولا تدخل العدد ولا إجمالي المبيعات.": "Cancelled sales: :n — listed in the table but not counted in the number of sales or total sales.",
+    "المبالغ المتبقية": "Amounts outstanding",
+    "المبالغ المحصلة": "Amounts collected",
+    "المستحقات المعروضة حسب صلاحياتك — لا تشمل الرواتب.": "Dues shown according to your permissions — payroll is not included.",
+    "رصيد حالي": "Current balance",
+    "عدد عمليات البيع": "Number of sales",
+    "عدد عمليات البيع بلا الملغاة — والمتوسط = إجمالي المبيعات ÷ هذا العدد.": "Number of sales excludes cancelled ones — average = total sales ÷ this number.",
+    "ما اشتراه المتجر في الفترة المعروضة — من أوامر الشراء ومن سندات الموردين معًا": "What the shop bought in the selected period — from purchase orders and supplier bills together",
+    "مبيعات الفترة": "Sales for the period",
+    "مشتريات الفترة": "Purchases for the period",
+    "منذ البداية": "Since the start"
 }

@@ -50,7 +50,9 @@ class AnInvoiceWithAManualCreditNoteLooksAsOnMainWhileCorrectionsAreOffTest exte
     private const FIXTURE = __DIR__.'/fixtures/an-invoice-with-a-manual-credit-note-on-main.json';
 
     /** ما يُشارَك في كلّ صفحة (`HandleInertiaRequests::share`) — لا يخصّ الفاتورة */
-    private const SHARED = ['auth', 'context', 'posCashier', 'reportPages', 'notifications', 'supportBadge', 'crmBadge', 'crmLeadsBadge', 'whatsappInboxBadge', 'flash', 'csrf', 'locale', 'dir', 'translations', 'errors'];
+    private const SHARED = ['auth', 'context', 'posCashier', 'reportPages', 'notifications', 'supportBadge', 'crmBadge', 'crmLeadsBadge', 'whatsappInboxBadge', 'flash', 'csrf', 'locale', 'dir', 'translations', 'errors',
+        // ختمُ التغيّر رقمٌ معتمٌ من الهيكل (`LiveStamp`) لا بيانات — كالـcsrf
+        'liveStamp'];
 
     /**
      * وما يضيفه إلى صفحة الفاتورة طلبٌ آخرُ معتمدٌ يحمله الفرعُ نفسُه — ميزةٌ لا سياسةٌ مطفأة.
@@ -201,6 +203,12 @@ class AnInvoiceWithAManualCreditNoteLooksAsOnMainWhileCorrectionsAreOffTest exte
             'totals.live_count' => 1,
             'totals.average' => 225.0,
             'totals.by_source' => ['pos' => ['count' => 1, 'sales' => 225.0], 'website' => ['count' => 0, 'sales' => 0.0], 'invoice' => ['count' => 0, 'sales' => 0.0], 'unknown' => ['count' => 0, 'sales' => 0.0]],
+            // وتوحيدُ الفترات (قرار المالك 2026-12-08): أنواعٌ جديدة، و«كل الفترات» لا تُستطلع ولا تنتقل
+            'period.live' => false,
+            'period.next_boundary' => null,
+            'period.capabilities.yesterday' => true,
+            'period.capabilities.previous_week' => true,
+            'period.capabilities.previous_year' => true,
         ];
         $sales = $seen['sales_page'];
         foreach ($cards as $path => $value) {

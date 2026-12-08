@@ -183,10 +183,11 @@ class TheInvoiceAndSalesCardsFollowThePeriodAndFiltersTest extends TestCase
         $this->assertSame(0, $this->stats(['status' => CustomerInvoice::DRAFT])['count']);
         $this->assertSame(0, $this->stats(['status' => CustomerInvoice::CANCELLED])['count']);
 
-        // وشاشةُ الذمم القديمة باقيةٌ كما كانت — لا تتبع الفترة
+        // والذممُ الحاليّة باقيةٌ في الماليّة كما كانت — لا تتبع الفترة؛ وبطاقاتُها الأربع رُفعت
+        // من صفحة الفواتير وحدها (قرار المالك 2026-12-08) فلا تُرسل معها
         $this->assertSame(240.0, Receivables::totals($this->shop->id)['total']);
         $props = $this->actingAs($this->owner)->get(route('admin.customerInvoices.index', ['period' => 'month', 'month' => '2026-09']))->viewData('page')['props'];
-        $this->assertSame(240.0, $props['totals']['total']);
+        $this->assertArrayNotHasKey('totals', $props);
         $this->assertSame('month', $props['period']['kind']);
     }
 
@@ -326,5 +327,47 @@ class TheInvoiceAndSalesCardsFollowThePeriodAndFiltersTest extends TestCase
 
         $this->assertEquals([1, 5.0], [$this->stats(as: $theirs)['count'], $this->stats(as: $theirs)['invoiced']]);
         $this->assertEquals([1, 100.0], [$this->stats()['count'], $this->stats()['invoiced']]);
+    }
+
+    /**
+     * كلُّ بابٍ يتبع الفترة (قرار المالك 2026-12-08): اليوم، أمس، الشهر، الشهر السابق، السنة، السنة السابقة —
+     * والأبوابُ الأربعة تُرسل ولو صفرًا، وما قُيّد في الشهر القادم لا يدخل «هذا الشهر»،
+     * و«عدد عمليات البيع» غيرُ الملغاة والمتوسّطُ عليه والملغاةُ وحدها.
+     */
+    public function test_each_source_card_follows_every_period_and_the_count_leaves_cancelled_out(): void
+    {
+        $this->order(20, '2026-10-20', SalesChannel::POS);                          // اليوم
+        $this->order(5, '2026-10-20', SalesChannel::POS, OrderStatus::CANCELLED);   // ملغاة اليوم
+        $this->order(30, '2026-10-19', SalesChannel::WEBSITE);                      // أمس
+        $this->invoice(40, '2026-09-15');                                            // الشهر السابق
+        $this->order(99, '2026-11-03', SalesChannel::POS);                          // الشهر القادم (مسبقًا)
+        $this->order(7, '2025-06-01', SalesChannel::WEBSITE);                       // السنة السابقة
+
+        $at = fn (array $q) => $this->sales($q)['totals'];
+        $src = fn (array $t) => array_map(fn ($s) => $s['sales'], $t['by_source']);
+
+        $today = $at(['range' => 'today']);
+        $this->assertSame(['pos' => 20.0, 'website' => 0.0, 'invoice' => 0.0, 'unknown' => 0.0], $src($today));
+        $this->assertSame(1, $today['live_count']);
+        $this->assertSame(1, $today['cancelled']);
+        $this->assertEqualsWithDelta(20.0, $today['average'], 0.001);
+
+        $this->assertSame(['pos' => 0.0, 'website' => 30.0, 'invoice' => 0.0, 'unknown' => 0.0], $src($at(['period' => 'yesterday'])));
+
+        $month = $at(['range' => 'month']);
+        $this->assertSame(['pos' => 20.0, 'website' => 30.0, 'invoice' => 0.0, 'unknown' => 0.0], $src($month), 'بيعُ الشهر القادم دخل هذا الشهر');
+        $this->assertEqualsWithDelta(50.0, $month['sales'], 0.001);
+        $this->assertSame(2, $month['live_count']);
+        $this->assertEqualsWithDelta(25.0, $month['average'], 0.001);
+
+        $this->assertSame(['pos' => 0.0, 'website' => 0.0, 'invoice' => 40.0, 'unknown' => 0.0], $src($at(['period' => 'previous_month'])));
+        $this->assertSame(['pos' => 119.0, 'website' => 30.0, 'invoice' => 40.0, 'unknown' => 0.0], $src($at(['range' => 'year'])));
+        $this->assertSame(['pos' => 0.0, 'website' => 7.0, 'invoice' => 0.0, 'unknown' => 0.0], $src($at(['period' => 'previous_year'])));
+        $this->assertSame(['pos' => 0.0, 'website' => 0.0, 'invoice' => 0.0, 'unknown' => 0.0], $src($at(['period' => 'custom', 'from' => '2024-01-01', 'to' => '2024-12-31'])), 'الأبوابُ تُرسل ولو صفرًا');
+
+        // والجدولُ يحمل الفترةَ نفسَها: صفوفُ اليوم بالملغاة (تُعرض)، وعددُها = الحيّة + الملغاة
+        $page = $this->sales(['range' => 'today']);
+        $this->assertSame(2, $page['pagination']['total']);
+        $this->assertSame(['range' => 'today'], array_intersect_key($page['filters'], ['range' => 1]));
     }
 }

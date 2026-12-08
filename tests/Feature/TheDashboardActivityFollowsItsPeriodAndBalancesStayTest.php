@@ -1,0 +1,141 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Branch;
+use App\Models\Business;
+use App\Models\Currency;
+use App\Models\Customer;
+use App\Models\Order;
+use App\Models\User;
+use App\Support\Books;
+use App\Support\Ledger;
+use App\Support\OrderStatus;
+use App\Support\SalesChannel;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Tests\TestCase;
+
+/**
+ * منتقي الفترة في لوحة التحكم (قرار المالك 2026-12-08).
+ *
+ *   - بطاقاتُ النشاط (المبيعات، عددُ الطلبات، المتوسّط) والرسمان تتبع الفترة؛ والافتراضيُّ «هذا الشهر».
+ *   - بطاقاتُ الأرصدة («مستحقات العملاء»، «عدد العملاء»، المخزون) لا تتبعها ولا تُصفَّر — وتُوسم «رصيد حالي».
+ *   - «اليوم» نبضٌ يوميٌّ ثابت.
+ *   - والفترةُ تُرسل مع اللوحة (`period`) بحدّ انتقالها — ولا يُقرأ متجرٌ آخر.
+ */
+class TheDashboardActivityFollowsItsPeriodAndBalancesStayTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Business $shop;
+
+    private Branch $branch;
+
+    private User $owner;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Carbon::setTestNow(Carbon::parse('2026-12-08 10:00:00', 'Asia/Muscat'));
+        app()->setLocale('ar');
+        [$this->shop, $this->owner, $this->branch] = $this->open('ورود', 'o@dash.om');
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    /** @return array{0: Business, 1: User, 2: Branch} */
+    private function open(string $name, string $email): array
+    {
+        $shop = Business::create(['name' => $name, 'type' => 'عام', 'status' => 'نشط']);
+        $branch = Branch::create(['business_id' => $shop->id, 'name' => 'مسقط']);
+        Ledger::seedChart($shop->id);
+        Currency::create(['business_id' => $shop->id, 'code' => 'OMR', 'name' => 'ريال عماني', 'symbol' => 'ر.ع', 'rate' => 1, 'is_base' => true, 'active' => true]);
+        $owner = User::create(['business_id' => $shop->id, 'name' => 'صاحب '.$name, 'email' => $email, 'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط']);
+
+        return [$shop, $owner, $branch];
+    }
+
+    private function order(float $total, string $at, ?Business $shop = null, string $payment = 'مدفوع'): Order
+    {
+        $shop ??= $this->shop;
+        $branch = Branch::where('business_id', $shop->id)->first();
+        $order = Order::create([
+            'business_id' => $shop->id, 'number' => 'D-'.uniqid(), 'customer_name' => 'ليلى', 'employee_name' => 'س',
+            'branch_id' => $branch->id, 'branch' => $branch->name, 'channel' => SalesChannel::POS,
+            'payment_method' => 'نقدي', 'payment_status' => $payment, 'subtotal' => $total, 'discount' => 0, 'tax' => 0,
+            'delivery_fee' => 0, 'total' => $total, 'is_held' => false, 'ordered_at' => $at, 'status' => OrderStatus::PENDING,
+        ]);
+        Books::recordSale($order);
+
+        return $order;
+    }
+
+    /** @return array<string, array<string, mixed>> البطاقاتُ باسمها */
+    private function cards(array $q = []): array
+    {
+        $props = $this->actingAs($this->owner)->get(route('admin.dashboard', $q))->assertOk()->viewData('page')['props'];
+
+        return collect($props['stats'])->keyBy('label')->all() + ['__period' => $props['period'], '__chart' => $props['salesSeries']];
+    }
+
+    public function test_activity_cards_follow_the_period_and_balances_do_not(): void
+    {
+        $this->order(10, '2026-12-08 09:00:00');   // اليوم
+        $this->order(20, '2026-12-07 09:00:00');   // أمس
+        $this->order(40, '2026-11-15 09:00:00');   // الشهر السابق
+        $this->order(80, '2025-05-01 09:00:00');   // السنة السابقة
+        $this->order(500, '2027-01-03 09:00:00');  // الشهر القادم (مسبقًا)
+        Customer::create(['business_id' => $this->shop->id, 'name' => 'زبون', 'phone' => '91234567']);
+
+        $month = $this->cards();
+        $this->assertSame('month', $month['__period']['range'], 'الافتراضيُّ «هذا الشهر»');
+        $this->assertSame('2027-01-01T00:00:00+04:00', $month['__period']['next_boundary']);
+        $this->assertSame('2', $month['عدد الطلبات']['value'], 'الشهرُ القادم دخل هذا الشهر');
+        $this->assertArrayHasKey('مبيعات الشهر', $month);
+
+        $today = $this->cards(['range' => 'today']);
+        $this->assertSame('1', $today['عدد الطلبات']['value']);
+        $this->assertArrayHasKey('مبيعات الفترة', $today);
+
+        $this->assertSame('1', $this->cards(['period' => 'previous_month'])['عدد الطلبات']['value']);
+        $this->assertSame('1', $this->cards(['period' => 'previous_year'])['عدد الطلبات']['value']);
+        $this->assertSame('5', $this->cards(['period' => 'all'])['عدد الطلبات']['value']);
+
+        // والأرصدةُ واحدةٌ في كلّ فترة، وموسومة
+        foreach ([[], ['range' => 'today'], ['period' => 'previous_year'], ['period' => 'all']] as $q) {
+            $c = $this->cards($q);
+            $this->assertSame('1', $c['عدد العملاء']['value'], 'رصيدُ العملاء تغيّر بالفترة');
+            $this->assertStringContainsString('رصيد حالي', $c['عدد العملاء']['hint']);
+            $this->assertStringContainsString('رصيد حالي', $c['منتجات منخفضة المخزون']['hint']);
+            $this->assertStringContainsString('رصيد حالي', $c['مستحقات العملاء']['hint']);
+            $this->assertArrayHasKey('مبيعات اليوم', $c, '«اليوم» نبضٌ ثابت');
+        }
+
+        // والرسمُ يتبع الفترة: «هذه السنة» أشهرُها، و«هذا الشهر» أيّامُه
+        $this->assertCount(12, $this->cards(['range' => 'year'])['__chart']['labels']);
+        $this->assertSame('day', $month['__chart']['unit']);
+    }
+
+    public function test_another_shop_is_never_read(): void
+    {
+        [$other] = $this->open('غريب', 'x@dash.om');
+        $this->order(10, '2026-12-08 09:00:00');
+        $this->order(999, '2026-12-08 09:00:00', $other);
+
+        foreach ([[], ['range' => 'today'], ['period' => 'all']] as $q) {
+            $this->assertSame('1', $this->cards($q)['عدد الطلبات']['value']);
+        }
+    }
+
+    public function test_a_custom_historical_period_stays_fixed_and_does_not_poll(): void
+    {
+        $p = $this->cards(['period' => 'custom', 'from' => '2026-11-01', 'to' => '2026-11-30'])['__period'];
+        $this->assertNull($p['next_boundary']);
+        $this->assertFalse($p['live']);
+    }
+}

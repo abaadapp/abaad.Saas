@@ -1,6 +1,8 @@
 import { router } from '@inertiajs/react';
 import { BarChart3, Info } from 'lucide-react';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import { Card } from '@/Components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/Components/ui/table';
 import { money, number } from '@/lib/format';
@@ -32,6 +34,8 @@ export interface SeasonPerformance {
  */
 export default function Performance({ seasonId, data, currency }: { seasonId: number; data: SeasonPerformance; currency: Currency }) {
     const t = useTranslate();
+    // تحديثٌ حيّ لأداء الموسم وحده (الدورةُ والقناةُ من الرابط كما هما)
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['performance'], interval: 20000 });
     const m = (v: number) => money(v, currency);
     const s = data.summary;
 
@@ -74,6 +78,7 @@ export default function Performance({ seasonId, data, currency }: { seasonId: nu
                 <StatCard stat={{ label: 'عدد الطلبات', value: number(s.orders), icon: 'receipt', color: 'secondary' }} index={4} />
                 <StatCard stat={{ label: 'الكمية المباعة', value: number(s.units), icon: 'package', color: 'secondary' }} index={5} />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="mt-0" />
 
             <p className="flex items-start gap-1.5 text-[12px] text-[#71717a]">
                 <Info className="mt-0.5 size-3.5 shrink-0" />

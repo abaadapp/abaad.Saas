@@ -102,8 +102,8 @@ export default function ReportsBranchesWeekly() {
         { label: t('مبيعات الأسبوع'), value: m(summary.sales), icon: 'shopping-bag', color: 'primary' },
         { label: t('صافي ربح الأسبوع'), value: m(summary.net_profit), icon: 'trending-up', color: summary.net_profit >= 0 ? 'success' : 'danger' },
         { label: t('أعلى فرع مبيعات'), value: summary.top_branch ?? '—', icon: 'star', color: 'success' },
-        { label: t('تحويلات متأخرة'), value: number(summary.late), icon: 'clock', color: summary.late > 0 ? 'danger' : 'secondary' },
-        { label: t('فروقات لم تُحل'), value: number(summary.discrepancies), icon: 'alert-triangle', color: summary.discrepancies > 0 ? 'danger' : 'secondary' },
+        { label: t('تحويلات متأخرة'), value: number(summary.late), icon: 'clock', color: summary.late > 0 ? 'danger' : 'secondary', hint: 'رصيد حالي' },
+        { label: t('فروقات لم تُحل'), value: number(summary.discrepancies), icon: 'alert-triangle', color: summary.discrepancies > 0 ? 'danger' : 'secondary', hint: 'رصيد حالي' },
     ];
 
     const cell = (row: Row, col: { key: string; kind?: string }) => {

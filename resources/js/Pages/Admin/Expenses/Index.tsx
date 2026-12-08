@@ -19,6 +19,8 @@ import { Input } from '@/Components/ui/input';
 import { money, number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import type { PageProps } from '@/types';
 import SupplierPurchases, { type SupplierPurchasesData } from './SupplierPurchases';
 import ScopeFields, { EMPTY_SCOPE, scopeMovesTheEntry, scopeReady, type BranchOption, type ExpenseScopeKind, type ScopeValue } from './ScopeFields';
@@ -116,6 +118,12 @@ export default function ExpensesIndex() {
     const { expenses, pagination, types, accountOptions, filters, sorts, totalAmount, totalCount, unpaidAmount, unpaidCount,
         dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, payrollSummary, monthCount, months, today, prepaidOn, bankChoice, branches, period, context, auth, supplierPurchases } =
         usePage<PageProps<Props>>().props;
+    // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['expenses', 'pagination', 'totalAmount', 'totalCount', 'unpaidAmount', 'unpaidCount', 'dueSoonCount', 'overdueCount', 'monthTotal', 'monthUnpaid', 'monthCount', 'payrollSummary', 'period', 'supplierPurchases'],
+        interval: 20000,
+        boundary: period?.next_boundary ?? null,
+    });
     const t = useTranslate();
     // حذفُ المصروف فعلٌ باسمه — كما يقبله الخادم (`may:expense.delete`)
     const mayDelete = (auth?.mayActions ?? []).includes('expense.delete');
@@ -475,6 +483,7 @@ export default function ExpensesIndex() {
 
             {/* وما وراء الشهر: نطاقُ أشهرٍ أو سنةٌ أو فترةٌ مخصّصة — والملفُّ يتبعها */}
             {period && <PeriodControls period={period} params={filters} />}
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="mb-3" />
 
             {/*
                 ما يستحقّ يُرى قبل أن يفوت لا بعده — والفائت أوّلًا.

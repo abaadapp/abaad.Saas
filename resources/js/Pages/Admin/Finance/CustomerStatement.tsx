@@ -9,6 +9,8 @@ import { Card } from '@/Components/ui/card';
 import { Input } from '@/Components/ui/input';
 import { money } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import type { PageProps } from '@/types';
 
 interface Props {
@@ -37,6 +39,11 @@ interface Props {
 /** حسابُ العميل — رصيدُه وحركتُه وشروطُ ائتمانه في شاشةٍ واحدة */
 export default function CustomerStatement({ customer, statement, summary, range, uninvoiced, may }: Props) {
     const { context } = usePage<PageProps>().props;
+    // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['summary', 'statement', 'uninvoiced'],
+        interval: 30000,
+    });
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
 
@@ -67,12 +74,13 @@ export default function CustomerStatement({ customer, statement, summary, range,
             />
 
             <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <StatCard stat={{ label: t('المستحق'), value: m(summary.outstanding), icon: 'wallet', color: 'primary' }} index={0} />
-                <StatCard stat={{ label: t('رصيد دائن'), value: m(summary.credit), icon: 'coins', color: 'success' }} index={1} />
+                <StatCard stat={{ label: t('المستحق'), value: m(summary.outstanding), hint: 'رصيد حالي', icon: 'wallet', color: 'primary' }} index={0} />
+                <StatCard stat={{ label: t('رصيد دائن'), value: m(summary.credit), hint: 'رصيد حالي', icon: 'coins', color: 'success' }} index={1} />
                 <StatCard
                     stat={{
                         label: t('المتاح من حد الائتمان'),
                         value: summary.headroom === null ? t('بلا حد') : m(summary.headroom),
+                        hint: 'رصيد حالي',
                         icon: 'shield',
                         color: 'warning',
                     }}
@@ -80,6 +88,7 @@ export default function CustomerStatement({ customer, statement, summary, range,
                 />
                 <StatCard stat={{ label: t('رصيد آخر المدة'), value: m(statement.closing), icon: 'file-text', color: 'primary' }} index={3} />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-1 mb-4" />
 
             {/*
                 شروطُ الائتمان تُكتب بفعلٍ يُمنح باسمه — «تجاوز حدّ الائتمان».

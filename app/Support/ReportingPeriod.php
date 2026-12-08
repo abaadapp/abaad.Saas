@@ -109,6 +109,15 @@ final class ReportingPeriod
         private readonly array $params,
     ) {}
 
+    /**
+     * افتراضيُّ الشاشة حين لا يختار الرابطُ فترة — يُحسب من «الآن» فينتقل وحده.
+     *
+     * «هذا الشهر» في المصروفات شهرٌ بعينه (`month(now)`) ورابطُه بلا فترة: فإن بقيت
+     * الصفحةُ مفتوحةً حتى أوّل الشهر التالي أعاد الخادمُ حسابَه بالشهر الجديد. فحدُّه
+     * منتصفُ الليل التالي (`nextBoundary`). أمّا الشهرُ المختارُ صراحةً فثابت.
+     */
+    private bool $default = false;
+
     /* ============================== القراءة ============================== */
 
     /**
@@ -170,7 +179,14 @@ final class ReportingPeriod
             return self::preset($range, $default instanceof self ? 'month' : $default);
         }
 
-        return $default instanceof self ? $default : self::preset($default);
+        if ($default instanceof self) {
+            $rolling = clone $default;
+            $rolling->default = true;
+
+            return $rolling;
+        }
+
+        return self::preset($default);
     }
 
     /** `period=…` وما يتبعه */
@@ -378,6 +394,11 @@ final class ReportingPeriod
     public function nextBoundary(): ?Carbon
     {
         $key = $this->preset ? $this->kind : (in_array($this->kind, self::RELATIVE, true) ? $this->kind : null);
+
+        // الافتراضيُّ المحسوبُ من «الآن» يُعاد حسابُه عند منتصف الليل — وبه ينتقل يومُه أو شهرُه
+        if ($key === null && $this->default && ($this->start !== null || $this->end !== null)) {
+            return now()->startOfDay()->addDay();
+        }
 
         return match ($key) {
             'today', 'yesterday' => now()->startOfDay()->addDay(),

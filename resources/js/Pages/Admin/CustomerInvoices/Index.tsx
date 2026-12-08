@@ -6,6 +6,8 @@ import PeriodControls, { type PeriodState } from '@/Components/PeriodControls';
 import SectionTabs, { CUSTOMER_INVOICE_TABS } from '@/Components/SectionTabs';
 import SmartLink from '@/Components/SmartLink';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import DataTable, { type Column, type Filter, type ServerPagination } from '@/Components/DataTable';
 import { Button } from '@/Components/ui/button';
 import { money, number } from '@/lib/format';
@@ -38,7 +40,6 @@ interface Props {
     states: string[];
     statuses: string[];
     customers: { id: number; name: string }[];
-    totals: { total: number; overdue: number; due_soon: number; credit: number; invoices: number; customers: number };
     /** فترةُ الإصدار — ما يختاره المنتقي ويقرؤه الجدولُ وبطاقاتُه معًا */
     period?: PeriodState;
     /** بطاقاتُ الاستعلام المرشَّح كلِّه (لا الصفحة) — الصادرةُ وحدها */
@@ -73,7 +74,6 @@ export default function CustomerInvoicesIndex({
     states,
     statuses,
     customers,
-    totals,
     period,
     stats,
 }: Props) {
@@ -82,6 +82,12 @@ export default function CustomerInvoicesIndex({
     const readsCorrections = ['financialCorrection.approve', 'customerInvoice.history'].some((a) => auth?.mayActions?.includes(a) ?? false);
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
+    // البطاقاتُ والجدولُ يتحدّثان وحدهما بالفترة والمرشِّحات نفسها (`useLiveRefresh`)
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['stats', 'invoices', 'pagination', 'period', 'pendingCorrections'],
+        interval: 20000,
+        boundary: period?.next_boundary ?? null,
+    });
 
     const columns: Column<Row>[] = [
         {
@@ -254,16 +260,9 @@ export default function CustomerInvoicesIndex({
                         {t('الأرقام أعلاه للفواتير الصادرة في الفترة وبحسب المرشِّحات (بلا المسودّات والملغاة)، والمحصّل ما خُصّص لها من دفعات حتى اليوم.')}{' '}
                         {t('المقبوض في الفترة (دفعات قُبضت فيها على أيّ فاتورة مطابقة): :v', { v: m(stats.collected_in_period) })}
                     </p>
+                    <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-2 mb-4" />
                 </>
             )}
-
-            <div className="mb-1 text-[12px] text-[#9ca3af]">{t('الذمم الحالية للمتجر كلّه (لا تتبع الفترة ولا المرشِّحات)')}</div>
-            <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-                <StatCard stat={{ label: t('إجمالي الذمم'), value: m(totals.total), icon: 'wallet', color: 'primary' }} index={0} />
-                <StatCard stat={{ label: t('المتأخر'), value: m(totals.overdue), icon: 'alert-triangle', color: 'danger' }} index={1} />
-                <StatCard stat={{ label: t('يستحق خلال ٧ أيام'), value: m(totals.due_soon), icon: 'calendar', color: 'warning' }} index={2} />
-                <StatCard stat={{ label: t('رصيد دائن للعملاء'), value: m(totals.credit), icon: 'coins', color: 'success' }} index={3} />
-            </div>
 
             <DataTable
                 rows={invoices}

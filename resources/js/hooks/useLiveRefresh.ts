@@ -110,8 +110,8 @@ export default function useLiveRefresh({ only, interval = 20000, boundary = null
             lastFull.current = Date.now();
         });
         return () => {
-            offStart();
-            offFinish();
+            if (typeof offStart === 'function') offStart();
+            if (typeof offFinish === 'function') offFinish();
         };
     }, []);
 

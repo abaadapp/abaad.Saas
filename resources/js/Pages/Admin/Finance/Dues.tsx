@@ -5,6 +5,8 @@ import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { FINANCE_TABS } from '@/Components/SectionTabs';
 import SmartLink from '@/Components/SmartLink';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
@@ -65,8 +67,10 @@ interface Props {
     boutiqueAccrued?: { awaiting: number; ready: number };
     expenses: ExpenseDue[];
     invoices: InvoiceDue[];
-    payroll: PayrollDue[];
-    totals: { expenses: number; invoices: number; payroll: number; total: number; overdue: number };
+    /** غائبٌ لمن لا يملك «عرض مسيرة الرواتب» */
+    payroll?: PayrollDue[];
+    payrollHidden?: boolean;
+    totals: { expenses: number; invoices: number; payroll?: number; total: number; overdue: number };
 }
 
 /**
@@ -81,7 +85,12 @@ interface Props {
  * دفعٍ في قائمةٍ جامعة يُضغط على السطر الخطأ.
  */
 export default function Dues() {
-    const { expenses, invoices, payroll, totals, context, holds = [], boutiqueAccrued } = usePage<PageProps<Props>>().props;
+    const { expenses, invoices, payroll = [], payrollHidden = false, totals, context, holds = [], boutiqueAccrued } = usePage<PageProps<Props>>().props;
+    // قراءةٌ فقط: القوائمُ والمجاميع تُعاد معًا — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['expenses', 'invoices', 'payroll', 'payrollHidden', 'totals', 'holds', 'boutiqueAccrued'],
+        interval: 30000,
+    });
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
 
@@ -106,12 +115,20 @@ export default function Dues() {
 
             <SectionTabs tabs={FINANCE_TABS} current="admin.finance.dues" />
 
-            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <StatCard stat={{ label: t('مجموع ما عليك'), value: m(totals.total), icon: 'wallet', color: 'warning' }} index={0} />
-                <StatCard stat={{ label: t('فواتير مصروفات'), value: m(totals.expenses), icon: 'receipt', color: 'danger' }} index={1} />
-                <StatCard stat={{ label: t('سندات موردين'), value: m(totals.invoices), icon: 'truck', color: 'info' }} index={2} />
-                <StatCard stat={{ label: t('رواتب لم تُصرف'), value: m(totals.payroll), icon: 'users', color: 'primary' }} index={3} />
+            <div className={`mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 ${payrollHidden ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
+                <StatCard stat={{ label: t('مجموع ما عليك'), value: m(totals.total), hint: 'رصيد حالي', icon: 'wallet', color: 'warning' }} index={0} />
+                <StatCard stat={{ label: t('فواتير مصروفات'), value: m(totals.expenses), hint: 'رصيد حالي', icon: 'receipt', color: 'danger' }} index={1} />
+                <StatCard stat={{ label: t('سندات موردين'), value: m(totals.invoices), hint: 'رصيد حالي', icon: 'truck', color: 'info' }} index={2} />
+                {!payrollHidden && (
+                    <StatCard stat={{ label: t('رواتب لم تُصرف'), value: m(totals.payroll ?? 0), hint: 'رصيد حالي', icon: 'users', color: 'primary' }} index={3} />
+                )}
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="mb-4" />
+            {payrollHidden && (
+                <p className="mb-6 text-[12px] text-[#9ca3af]" data-testid="payroll-hidden-note">
+                    {t('المستحقات المعروضة حسب صلاحياتك — لا تشمل الرواتب.')}
+                </p>
+            )}
 
             {empty ? (
                 <Card className="p-12 text-center">

@@ -7,6 +7,8 @@ import BackToReports from '@/Components/BackToReports';
 import RangeTabs, { type ReportRange } from '@/Components/RangeTabs';
 import PeriodControls, { PeriodButton, type PeriodState } from '@/Components/PeriodControls';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import { Select } from '@/Components/Field';
 import { Input } from '@/Components/ui/input';
 import { Card } from '@/Components/ui/card';
@@ -34,6 +36,8 @@ export interface Stat {
     value: string;
     icon: string;
     color: string;
+    /** سطرٌ تحت القيمة — «رصيد حالي» لبطاقةٍ لا تتبع الفترة */
+    hint?: string;
 }
 
 interface Props {
@@ -61,6 +65,37 @@ interface Props {
 }
 
 /**
+ * ما يشترك فيه كلُّ نظامٍ من الخصائص المشتركة ولا يخصّ التقرير — لا يُعاد في التحديث الحيّ.
+ * و`filters` و`limit` ثابتان لرابطٍ واحد (الرابطُ نفسُه يُعاد طلبُه).
+ */
+export const NON_DATA_PROPS = [
+    'auth', 'context', 'posCashier', 'reportPages', 'notifications', 'supportBadge', 'crmBadge',
+    'crmLeadsBadge', 'whatsappInboxBadge', 'flash', 'csrf', 'locale', 'liveStamp', 'dir', 'translations',
+    'errors', 'filters', 'limit',
+];
+
+/** الخصائصُ الحاملةُ للأرقام: كلُّ ما وصل من المتحكّم عدا المشترك والثابت */
+export function reportDataProps(props: Record<string, unknown>): string[] {
+    return Object.keys(props).filter((k) => !NON_DATA_PROPS.includes(k));
+}
+
+/**
+ * التحديثُ الحيّ لصفحة تقرير — واحدٌ لكلّ التقارير (`useLiveRefresh`).
+ *
+ * الفترةُ الحيّة (اليوم، الأسبوع…) كلَّ ٢٠ ثانية، والمضيّةُ ٣٠ ثانية:
+ * الختمُ رخيصٌ وتعديلٌ بتاريخٍ رجعيّ يقع. وحدُّ الفترة يأتي من الخادم.
+ */
+export function useReportLive(period?: PeriodState | null) {
+    const props = usePage().props as Record<string, unknown>;
+
+    return useLiveRefresh({
+        only: reportDataProps(props),
+        interval: period?.live === false ? 30000 : 20000,
+        boundary: period?.next_boundary ?? null,
+    });
+}
+
+/**
  * هيكلُ صفحة تقرير — ما يشترك فيه الجميع، لا ما يميّز كلًّا.
  *
  * وليس هذا عودةً إلى القالب الواحد الذي حُذف: ذاك كان يرسم **البيانات**
@@ -81,6 +116,7 @@ export default function ReportScreen({
     const { period } = usePage<{ period?: PeriodState | null }>().props;
     // نافذةُ الفترة واحدة: يفتحها زرُّ الرأس، وتُرسم في `PeriodControls`
     const [picking, setPicking] = useState(false);
+    const { updatedAt, refreshing } = useReportLive(period);
 
     /*
      * كل تبديلٍ يُعيد التحميل من الخادم لا يُرشّح في المتصفّح: الجدول مبتورٌ
@@ -200,6 +236,8 @@ export default function ReportScreen({
                         ))}
                     </div>
                 )}
+
+                {stats.length > 0 && <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-4" />}
 
                 {/* السقف يُقال حين يُبلَغ: جدولٌ مبتورٌ بلا ما يقول ذلك يُقرأ على أنه كلّ ما في المتجر */}
                 {truncated && (

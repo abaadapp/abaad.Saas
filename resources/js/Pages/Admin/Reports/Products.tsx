@@ -57,7 +57,7 @@ export default function ReportsProducts() {
     ];
 
     const stats = [
-        { label: t('عدد المنتجات'), value: number(summary.products), icon: 'package', color: 'info' },
+        { label: t('عدد المنتجات'), value: number(summary.products), icon: 'package', color: 'info', hint: 'رصيد حالي' },
         { label: t('باعت منها'), value: `${number(summary.sold)} / ${number(summary.products)}`, icon: 'shopping-bag', color: 'primary' },
         { label: t('الإيراد'), value: m(summary.revenue), icon: 'wallet', color: 'success' },
         { label: t('الربح التقديري'), value: m(summary.profit), icon: summary.profit >= 0 ? 'trending-up' : 'trending-down', color: summary.profit >= 0 ? 'success' : 'danger' },

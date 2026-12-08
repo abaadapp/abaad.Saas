@@ -7,6 +7,9 @@ import StatCard from '@/Components/StatCard';
 import DataTable, { type Column, type Filter } from '@/Components/DataTable';
 import SmartLink from '@/Components/SmartLink';
 import { Select } from '@/Components/Field';
+import PeriodControls, { withPeriod, type PeriodState } from '@/Components/PeriodControls';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
@@ -31,23 +34,30 @@ interface Props {
     rows: Row[];
     /** ما على المتجر للموردين — `null` لمن لا يقرأ سنداتهم (`PurchaseRegisterController`) */
     summary: { count: number; total: number; outstanding: number | null };
-    month: string;
-    months: string[];
+    /** الفترةُ الموحّدة (`ReportingPeriod`) */
+    period: PeriodState;
     suppliers: { value: number; label: string }[];
     filters: Record<string, string | null>;
 }
 
 export default function PurchaseRegister() {
-    const { rows, summary, month, months, suppliers, filters, context } = usePage<PageProps<Props>>().props;
+    const { rows, summary, period, suppliers, filters, context } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
 
+    // تحديثٌ حيّ للبطاقات والصفوف (قراءةٌ فقط)
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['rows', 'summary', 'period'],
+        interval: 20000,
+        boundary: period.next_boundary ?? null,
+    });
+
     const go = (patch: Record<string, string | null>) =>
-        router.get(
-            route('admin.purchases.index'),
-            { month: month || 'all', supplier: filters.supplier ?? '', ...patch },
-            { preserveState: true, preserveScroll: true, replace: true },
-        );
+        router.get(route('admin.purchases.index'), withPeriod(filters, patch as Record<string, string>), {
+            preserveState: true,
+            preserveScroll: true,
+            replace: true,
+        });
 
     const columns: Column<Row>[] = [
         {
@@ -123,17 +133,9 @@ export default function PurchaseRegister() {
         <AdminLayout title="قائمة المشتريات">
             <PageHeader
                 title="قائمة المشتريات"
-                subtitle={t('ما اشتراه المتجر في الشهر المعروض — من أوامر الشراء ومن سندات الموردين معًا')}
+                subtitle={t('ما اشتراه المتجر في الفترة المعروضة — من أوامر الشراء ومن سندات الموردين معًا')}
                 actions={
                     <>
-                        <Select
-                            value={month}
-                            aria-label={t('الشهر')}
-                            className="w-40"
-                            placeholder="كل الشهور"
-                            onChange={(e) => go({ month: e.target.value || 'all' })}
-                            options={months.map((x) => ({ value: x, label: x }))}
-                        />
                         <Select
                             value={filters.supplier ?? ''}
                             aria-label={t('المورّد')}
@@ -154,9 +156,11 @@ export default function PurchaseRegister() {
 
             <SectionTabs tabs={PURCHASE_TABS} current="admin.purchases.index" />
 
+            <PeriodControls period={period} params={filters} />
+
             <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <StatCard
-                    stat={{ label: t('مشتريات الشهر'), value: m(summary.total), icon: 'shopping-bag', color: 'primary' }}
+                    stat={{ label: t('مشتريات الفترة'), value: m(summary.total), icon: 'shopping-bag', color: 'primary' }}
                     index={0}
                 />
                 {/*
@@ -184,16 +188,18 @@ export default function PurchaseRegister() {
                             value: m(summary.outstanding),
                             icon: 'truck',
                             color: summary.outstanding > 0 ? 'warning' : 'success',
+                            hint: 'رصيد حالي',
                         }}
                         index={2}
                     />
                 )}
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} />
 
             {rows.length === 0 ? (
                 <Card className="px-5 py-16 text-center">
                     <ShoppingBag className="mx-auto size-8 text-[#d1d5db]" />
-                    <p className="mt-3 font-medium text-[#111]">{t('لا مشتريات في هذا الشهر')}</p>
+                    <p className="mt-3 font-medium text-[#111]">{t('لا مشتريات في هذه الفترة')}</p>
                     <p className="mt-1 text-[13px] text-[#9ca3af]">
                         {t('المشتريات تدخل من بابين: أمر شراء يُستلم، أو سند مورّد يُسجَّل مباشرة.')}
                     </p>
@@ -210,7 +216,7 @@ export default function PurchaseRegister() {
                         empty="لا مشتريات"
                     />
                     <div className="border-t border-[var(--ui-border,#e8e8e8)] px-4 py-3 text-sm text-[#6b7280]">
-                        {month || t('كل الشهور')} — {t('الإجمالي')}:{' '}
+                        {period.label} — {t('الإجمالي')}:{' '}
                         <span className="font-semibold text-[#111]">{m(summary.total)}</span>
                         <span className="text-[#9ca3af]"> ({number(summary.count)})</span>
                     </div>

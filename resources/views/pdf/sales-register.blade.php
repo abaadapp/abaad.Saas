@@ -8,26 +8,48 @@
 @endsection
 
 @section('body')
+    {{-- كبطاقات الشاشة الثماني بأسمائها وترتيبها، والملغاةُ وحدها تحتها --}}
     <table class="cards">
         <tr>
             <td>
-                <div class="lbl">{{ __('عدد العمليات') }}</div>
-                <div class="val">{{ $totals['count'] }}</div>
-            </td>
-            <td>
-                <div class="lbl">{{ __('قيمة المبيعات') }}</div>
+                <div class="lbl">{{ __('إجمالي المبيعات') }}</div>
                 <div class="val">{{ \App\Support\Demo::moneyBase($totals['sales']) }}</div>
             </td>
             <td>
-                <div class="lbl">{{ __('المحصّل') }}</div>
+                <div class="lbl">{{ __('مبيعات الموقع الإلكتروني') }}</div>
+                <div class="val">{{ \App\Support\Demo::moneyBase($totals['by_source']['website']['sales'] ?? 0) }}</div>
+            </td>
+            <td>
+                <div class="lbl">{{ __('مبيعات فواتير العملاء') }}</div>
+                <div class="val">{{ \App\Support\Demo::moneyBase($totals['by_source']['invoice']['sales'] ?? 0) }}</div>
+            </td>
+            <td>
+                <div class="lbl">{{ __('مبيعات نقطة البيع') }}</div>
+                <div class="val">{{ \App\Support\Demo::moneyBase($totals['by_source']['pos']['sales'] ?? 0) }}</div>
+            </td>
+        </tr>
+        <tr>
+            <td>
+                <div class="lbl">{{ __('عدد عمليات البيع') }}</div>
+                <div class="val">{{ $totals['live_count'] }}</div>
+            </td>
+            <td>
+                <div class="lbl">{{ __('متوسط قيمة البيع') }}</div>
+                <div class="val">{{ \App\Support\Demo::moneyBase($totals['average']) }}</div>
+            </td>
+            <td>
+                <div class="lbl">{{ __('المبالغ المحصلة') }}</div>
                 <div class="val">{{ \App\Support\Demo::moneyBase($totals['collected']) }}</div>
             </td>
             <td>
-                <div class="lbl">{{ __('المتبقي') }}</div>
+                <div class="lbl">{{ __('المبالغ المتبقية') }}</div>
                 <div class="val">{{ \App\Support\Demo::moneyBase($totals['outstanding']) }}</div>
             </td>
         </tr>
     </table>
+    @if ($totals['cancelled'] > 0)
+        <p>{{ __('العمليات الملغاة: :n — تُعرض في الجدول ولا تدخل العدد ولا إجمالي المبيعات.', ['n' => $totals['cancelled']]) }}</p>
+    @endif
 
     <h2>{{ __('جميع عمليات البيع') }} ({{ count($rows) }})</h2>
     <table class="grid">

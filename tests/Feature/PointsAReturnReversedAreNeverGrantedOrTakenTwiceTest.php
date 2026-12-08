@@ -81,6 +81,12 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
 
     private Product $bouquet;
 
+    /** حقيبةُ المتجر بسعر حقيبة لمى (٥٠) بلا بوتيك — لإرجاع المبلغ وحده: فاتورةٌ عليها قطعةُ بوتيك لا يُرجَع منها مبلغٌ وحده (قرار المالك 2026-12-08) */
+    private Product $tote;
+
+    /** الحقيبةُ التي بيعت في `sold` — يقرأ رفَّها `snapshot` */
+    private ?Product $soldBag = null;
+
     private int $n = 0;
 
     protected function setUp(): void
@@ -126,6 +132,8 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
         $this->silver = $this->product('قطعة فضّة', 7, 3, $this->lama->id);
         $this->bouquet = $this->product('باقة الفضّة', 20, 0);
         RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $this->bouquet->id, 'component_product_id' => $this->silver->id, 'quantity' => 1, 'wastage_percent' => 0]);
+        // بعد ما سبق: لا يتغيّر رقمُ صنفٍ قائم
+        $this->tote = $this->product('حقيبة المتجر', 50, 0);
     }
 
     protected function tearDown(): void
@@ -251,9 +259,11 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
         return ['earned' => $sum('link:%'), 'net' => $sum('cinv:'.$invoice->id.':net:%'), 'returned' => $sum('cinv:'.$invoice->id.':redeem:%')];
     }
 
-    private function sold(): CustomerInvoice
+    private function sold(?Product $bag = null): CustomerInvoice
     {
-        $invoice = $this->billed([[$this->bag, 2], [$this->rose, 2]]);
+        // حقيبتان بخمسين — حقيبةُ لمى (قطعةُ بوتيك) ما لم تُسمَّ غيرُها
+        $this->soldBag = $bag ?? $this->bag;
+        $invoice = $this->billed([[$this->soldBag, 2], [$this->rose, 2]]);
         $this->assertSame(600, (int) $this->hotel->fresh()->points);
 
         return $invoice;
@@ -290,8 +300,8 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
             'journal_lines' => [round((float) DB::table('journal_lines')->sum('debit'), 3), round((float) DB::table('journal_lines')->sum('credit'), 3)],
             'sales' => round($this->balance('sales'), 3),
             'receivable' => round($this->balance('receivable'), 3),
-            'shelf' => [$this->shelf($this->bag), $this->shelf($this->rose)],
-            'stock' => [(int) $this->bag->fresh()->quantity, (int) $this->rose->fresh()->quantity],
+            'shelf' => [$this->shelf($this->soldBag ?? $this->bag), $this->shelf($this->rose)],
+            'stock' => [(int) ($this->soldBag ?? $this->bag)->fresh()->quantity, (int) $this->rose->fresh()->quantity],
             'movements' => DB::table('inventory_movements')->where('business_id', $this->shop->id)->count(),
             'lines' => DB::table('order_items')->orderBy('id')->get(['quantity', 'total'])->map(fn ($r) => (array) $r)->all(),
             'orders' => Order::where('business_id', $this->shop->id)->orderBy('id')->get(['total', 'tax', 'status'])->toArray(),
@@ -326,7 +336,7 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
     public function test_the_ledger_tells_original_reversed_shortfall_and_remaining_per_order(): void
     {
         $this->on();
-        $invoice = $this->sold();
+        $invoice = $this->sold($this->tote);
         $this->returnAmount($invoice, 30)->assertSessionHasNoErrors();
         $this->returnAmount($invoice, 20)->assertSessionHasNoErrors();
 
@@ -338,7 +348,7 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
     public function test_a_shortfall_is_counted_as_reversed_due_and_never_asked_again(): void
     {
         $this->on();
-        $invoice = $this->sold();
+        $invoice = $this->sold($this->tote);
         Customer::whereKey($this->hotel->id)->update(['points' => 100]);
 
         $this->returnAmount($invoice, 50)->assertSessionHasNoErrors();
@@ -350,7 +360,7 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
     public function test_a_correction_after_a_return_is_refused_behind_the_invoice_and_the_return_is_reversed_once(): void
     {
         $this->on();
-        $invoice = $this->sold();
+        $invoice = $this->sold($this->tote);
         $this->returnAmount($invoice, 50)->assertSessionHasNoErrors();
         $this->assertSame(350, $this->points());
         $this->assertSame(250, EarnedPointsOnReturn::ledger($this->order())['reversed']);
@@ -366,7 +376,7 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
     public function test_repeating_a_credit_note_with_the_same_token_reverses_its_points_once(): void
     {
         $this->on();
-        $invoice = $this->sold();
+        $invoice = $this->sold($this->tote);
 
         $this->returnAmount($invoice, 50, 'same-token')->assertSessionHasNoErrors();
         $this->assertSame(350, $this->points());
@@ -385,7 +395,7 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
     public function test_a_change_of_the_earning_rate_never_changes_what_a_return_reverses_and_a_correction_is_refused(): void
     {
         $this->on();
-        $invoice = $this->sold();
+        $invoice = $this->sold($this->tote);
         $this->returnAmount($invoice, 50)->assertSessionHasNoErrors();
         Setting::updateOrCreate(['business_id' => $this->shop->id, 'key' => 'loyalty_earn_rate'], ['value' => '6']);
 
@@ -403,7 +413,7 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
     public function test_after_a_full_return_a_correction_is_refused_and_no_point_is_granted_back(): void
     {
         $this->on();
-        $invoice = $this->sold();
+        $invoice = $this->sold($this->tote);
         $this->returnAmount($invoice, 120)->assertSessionHasNoErrors();
         $this->assertSame(0, $this->points());
         $this->assertSame(600, EarnedPointsOnReturn::ledger($this->order())['reversed']);
@@ -417,7 +427,7 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
     public function test_a_shortfall_then_a_correction_is_refused_and_regrants_nothing(): void
     {
         $this->on();
-        $invoice = $this->sold();
+        $invoice = $this->sold($this->tote);
         Customer::whereKey($this->hotel->id)->update(['points' => 100]);
         $this->returnAmount($invoice, 50)->assertSessionHasNoErrors();
         $this->assertSame(0, $this->points());
@@ -433,7 +443,7 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
     public function test_cancelling_after_a_return_takes_only_what_remains(): void
     {
         $this->on();
-        $invoice = $this->sold();
+        $invoice = $this->sold($this->tote);
         $this->returnAmount($invoice, 50)->assertSessionHasNoErrors();
         // نقاطٌ أخرى يملكها العميل من مشتريات أخرى — لا يجوز أن يمسّها الإلغاء
         Customer::whereKey($this->hotel->id)->increment('points', 1000);
@@ -524,7 +534,7 @@ class PointsAReturnReversedAreNeverGrantedOrTakenTwiceTest extends TestCase
     public function test_a_return_shortfall_is_kept_and_a_refused_correction_adds_no_correction_shortfall(): void
     {
         $this->on();
-        $invoice = $this->sold();
+        $invoice = $this->sold($this->tote);
         Customer::whereKey($this->hotel->id)->update(['points' => 100]);
         $this->returnAmount($invoice, 50)->assertSessionHasNoErrors();
         $this->assertSame(0, $this->points());

@@ -61,6 +61,8 @@ use App\Support\WhatsAppPhone;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
@@ -1992,6 +1994,19 @@ class CustomerInvoiceController extends Controller
         $invoice = $this->find($id);
 
         /*
+         * ═══ والنموذجُ نفسُه يُجاب بما كُتب — قبل أيّ فحص ═══
+         *
+         * رمزُ النموذج يُكتب على الإشعار مع بصمة ما طُلب به (`CustomerInvoices::creditNote`). فإعادةُ
+         * إرسالٍ بعد ردٍّ ضاع تجد إشعارَها فتُجاب به — ولو جعل الإشعارُ الأوّل الباقيَ صفرًا أو سمّى
+         * القطعَ كلَّها. والرمزُ نفسُه بطلبٍ آخر يُردّ. ويُسأل ثانيةً تحت قفل المتجر لمن وصلا معًا.
+         */
+        $requestKey = trim((string) $data['token']);
+        $fingerprint = CustomerInvoices::creditNoteFingerprint($this->bid(), (int) $invoice->id, $data);
+        if (($written = CustomerInvoices::writtenByKey($this->bid(), $requestKey, $fingerprint)) !== null) {
+            return $this->creditNoteWritten($requestKey, $written);
+        }
+
+        /*
          * ═══ والإرجاعُ إشعارٌ يسمّي القطعة ═══
          *
          * فاتورةٌ فيها بنودُ بوتيكٍ بقي منها شيء: إشعارُ «إرجاع» يقول عن كلٍّ منها كم عاد —
@@ -2045,6 +2060,8 @@ class CustomerInvoiceController extends Controller
                 basis: $data['basis'],
                 forOrderId: isset($data['order_id']) ? (int) $data['order_id'] : null,
                 returnLines: $returnLines,
+                requestKey: $requestKey,
+                requestFingerprint: $fingerprint,
             );
             Cache::put($key, $note->number, now()->addDay());
         } catch (NeedsApproval) {
@@ -2055,6 +2072,13 @@ class CustomerInvoiceController extends Controller
             return back()->withErrors(['amount' => __('يُصدر هذا الإشعار الآن — انتظر لحظة ثم أعد فتح الفاتورة.')]);
         } catch (CreditNoteOrderRefused $e) {
             return back()->withErrors(['order_id' => $e->getMessage()]);
+        } catch (UniqueConstraintViolationException $e) {
+            // والفهرسُ الفريد (متجر، رمز) سبق القفلَ إلى الجواب: الإشعارُ الذي كتبه الآخرُ هو الجواب
+            if (($written = CustomerInvoices::writtenByKey($this->bid(), $requestKey, $fingerprint)) === null) {
+                throw $e;
+            }
+
+            return $this->creditNoteWritten($requestKey, $written);
         } catch (RuntimeException $e) {
             return back()->withErrors(['amount' => $e->getMessage()]);
         } finally {
@@ -2064,6 +2088,18 @@ class CustomerInvoiceController extends Controller
         return back()->with('toast', [
             'msg' => __('أُصدر إشعار الدائن :n', ['n' => $note->number]), 'type' => 'success',
         ]);
+    }
+
+    /** نموذجٌ كُتب إشعارُه برمزه: بالبصمة نفسِها يُقال رقمُه، وبغيرها يُردّ */
+    private function creditNoteWritten(string $requestKey, bool $same): RedirectResponse
+    {
+        if (! $same) {
+            return back()->withErrors(['amount' => __('هذا النموذج أصدر إشعارًا بطلبٍ آخر — حدّث الصفحة ثم أعد إصدار الإشعار.')]);
+        }
+
+        $number = CustomerCreditNote::where('business_id', $this->bid())->where('request_key', $requestKey)->value('number');
+
+        return back()->with('toast', ['msg' => __('أُصدر إشعار الدائن :n', ['n' => $number]), 'type' => 'success']);
     }
 
     /**

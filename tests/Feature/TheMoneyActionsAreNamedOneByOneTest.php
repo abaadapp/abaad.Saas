@@ -304,7 +304,7 @@ class TheMoneyActionsAreNamedOneByOneTest extends TestCase
     public function test_paying_a_supplier_asks_for_its_own_action(): void
     {
         $invoice = $this->invoice(SupplierInvoices::APPROVED);
-        $body = ['amount' => 100, 'paid_at' => now()->toDateString(), 'from' => 'cash'];
+        $body = ['amount' => 100, 'paid_at' => now()->toDateString(), 'from' => 'cash', 'request_key' => uniqid('pay-', true)];
 
         $this->actingAs($this->staff(['purchases', Permissions::INVOICE_APPROVE]))
             ->post(route('admin.purchases.invoices.pay', $invoice->id), $body)->assertForbidden();

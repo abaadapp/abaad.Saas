@@ -162,7 +162,7 @@ class TheSummaryCountsMoneyCollectedAndPaidInItsPeriodTest extends TestCase
     /** سدادٌ من بابه الحقيقيّ */
     private function pay(SupplierInvoice $invoice, float $amount, string $on, string $from = 'cash'): void
     {
-        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => uniqid('pay-', true), 
             'amount' => $amount, 'paid_at' => $on, 'from' => $from,
         ])->assertSessionHasNoErrors();
     }
@@ -475,7 +475,7 @@ class TheSummaryCountsMoneyCollectedAndPaidInItsPeriodTest extends TestCase
             'customer_id' => $theirCustomer->id, 'amount' => 9000, 'method' => 'نقدي', 'occurred_at' => '2026-10-02', 'customer_invoice_id' => $theirInvoice->id,
         ])->assertSessionHasNoErrors();
         $this->post(route('admin.purchases.invoices.approve', $theirBill->id), ['override_reason' => 'سندٌ بلا أمر شراء'])->assertSessionHasNoErrors();
-        $this->post(route('admin.purchases.invoices.pay', $theirBill->id), ['amount' => 9000, 'paid_at' => '2026-10-02', 'from' => 'cash'])->assertSessionHasNoErrors();
+        $this->post(route('admin.purchases.invoices.pay', $theirBill->id), ['request_key' => uniqid('pay-', true), 'amount' => 9000, 'paid_at' => '2026-10-02', 'from' => 'cash'])->assertSessionHasNoErrors();
 
         $this->actingAs($this->owner);
         $this->assertSame(['amount' => 100.0, 'count' => 1], $this->collected());

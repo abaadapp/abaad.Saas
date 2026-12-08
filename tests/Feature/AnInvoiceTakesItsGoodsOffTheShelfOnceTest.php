@@ -251,6 +251,34 @@ class AnInvoiceTakesItsGoodsOffTheShelfOnceTest extends TestCase
         $this->assertNotNull($order);
     }
 
+    /**
+     * وطلبُ المتجر الإلكترونيّ يُفوتَر بعد بيعه (`consolidate`، كما يفعل التحصيلُ عند التسليم وشاشةُ
+     * الذمم): الطلبُ أخرج بضاعتَه يومَ بيعه، والورقةُ تغطّيه (`coversOrders`) فلا تُخرجها ثانيةً.
+     */
+    public function test_an_invoice_made_from_a_store_order_takes_nothing_the_order_took_it(): void
+    {
+        $this->stockOn();
+        $this->shop->forceFill(['site_slug' => 'invoice-stock-store', 'storefront_theme' => Business::THEME_RIBBON, 'tier' => 'gold'])->save();
+        MarketingSettings::save((int) $this->shop->id, 'website', [
+            'store_on' => '1', 'store_pay_cod' => '1', 'store_delivery_fee' => '0', 'store_delivery_areas' => 'الخوير', 'store_delivery_slots' => '9 ص – 12 م',
+        ]);
+        $this->postJson('/s/invoice-stock-store/checkout', [
+            'items' => [['id' => $this->vase->id, 'variant_id' => null, 'qty' => 1], ['id' => $this->bunch->id, 'variant_id' => null, 'qty' => 1]],
+            'fulfil' => 'pickup', 'pay' => 'cod', 'name' => 'مريم', 'phone' => '96899112244', 'date' => '2027-02-12', 'slot' => '9 ص – 12 م',
+        ])->assertSuccessful();
+        $order = Order::where('business_id', $this->shop->id)->firstOrFail();
+        $sold = [(float) $this->vase->fresh()->quantity, (float) $this->rose->fresh()->quantity, (float) $this->piece->fresh()->quantity];
+        $this->assertSame([99.0, 97.0, 99.0], $sold, 'الضابط: الطلبُ أخرج الصنفَ ومكوّناتِ الباقة يومَ بيعه');
+
+        $invoice = CustomerInvoices::consolidate(Customer::findOrFail($order->customer_id), [$order->id], [], (int) $this->owner->id);
+
+        $this->assertTrue($invoice->coversOrders(), 'الضابط: الورقةُ تغطّي الطلب');
+        $this->assertSame(CustomerInvoice::ISSUED, $invoice->fresh()->status, 'الضابط: الورقةُ صدرت');
+        $this->assertSame($sold, [(float) $this->vase->fresh()->quantity, (float) $this->rose->fresh()->quantity, (float) $this->piece->fresh()->quantity], 'الورقةُ أخرجت من الرفّ ما أخرجه طلبُها');
+        $this->assertSame([], $this->moved($invoice));
+        $this->assertSame(0, $this->costEntries());
+    }
+
     public function test_add_ons_take_what_they_use_paid_under_their_product_included_in_it_and_standalone(): void
     {
         $this->stockOn();

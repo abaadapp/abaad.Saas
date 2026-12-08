@@ -250,6 +250,12 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
      *
      * @param  list<string>  $seen
      */
+    /** مواضعُ كلِّ أقفال `lockShelves` فيما سألته المعاملة — لا قفلَ للرفّ بعد المتجر */
+    private function shelfLockPositions(array $seen): array
+    {
+        return array_keys(array_filter($seen, fn (string $sql) => str_starts_with($sql, 'select "id" from "products"') && str_contains($sql, 'order by "id"')));
+    }
+
     private function firstWrite(array $seen): ?int
     {
         foreach ($seen as $i => $sql) {
@@ -516,6 +522,7 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $all = [(int) $vase->id, (int) $rose->id, (int) $bunch->id];
         sort($all);
         $this->assertSame($all, $locked[0] ?? [], 'القفلُ الأوّل لم يحمل أصنافَ البنود وما تستهلكه معًا');
+        $this->assertLessThan($shop, max($this->shelfLockPositions($seen)), 'قفلٌ للرفّ بعد المتجر');
         $this->assertSame([99.0, 90.0, 100.0], [(float) $vase->fresh()->quantity, (float) $rose->fresh()->quantity, (float) $bunch->fresh()->quantity], 'خرج الصنفُ ومكوّنُ الباقة، لا الباقةُ نفسُها');
 
         $locked = [];
@@ -545,11 +552,11 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
             'cart' => [['product_id' => $bunch->id, 'qty' => 1, 'addons' => []]],
             'details' => ['fulfil' => 'pickup', 'branch_id' => $branch->id, 'name' => 'مريم', 'recipient_self' => true], 'total' => 10,
         ]);
-        $first = null;
-        DB::listen(function (QueryExecuted $q) use (&$first) {
-            if ($first === null && str_starts_with(strtolower($q->sql), 'select "id" from "products"') && str_contains(strtolower($q->sql), 'order by "id"')) {
+        $locked = [];
+        DB::listen(function (QueryExecuted $q) use (&$locked) {
+            if (str_starts_with(strtolower($q->sql), 'select "id" from "products"') && str_contains(strtolower($q->sql), 'order by "id"')) {
                 // الأوّلُ رقمُ المتجر — والباقي أصنافُ القفل
-                $first = array_map('intval', array_slice($q->bindings, 1));
+                $locked[] = array_map('intval', array_slice($q->bindings, 1));
             }
         });
 
@@ -561,7 +568,11 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $this->assertLessThan($shop, $shelf, 'طلبُ واتساب مسّ المتجرَ قبل أن يقفل الرفّ');
         $both = [(int) $bunch->id, (int) $rose->id];
         sort($both);
-        $this->assertSame($both, $first ?? [], 'مكوّنُ الباقة يخرج بالإصدار ولم يُقفل مع صنفه في النداء الأوّل قبل الزبون والمتجر');
+        $this->assertSame($both, $locked[0] ?? [], 'مكوّنُ الباقة يخرج بالإصدار ولم يُقفل مع صنفه في النداء الأوّل قبل الزبون والمتجر');
+        // وكلُّ قفلٍ بعده (إصدارُها في المعاملة نفسِها) على صفوفٍ ممسوكةٍ أصلًا — فلا ينتظر أحدًا بعد المتجر
+        foreach (array_slice($locked, 1) as $later) {
+            $this->assertSame([], array_values(array_diff($later, $locked[0])), 'قفلٌ لاحقٌ على رفٍّ لم يُقفل في النداء الأوّل');
+        }
         $this->assertSame([96.0, 100.0], [(float) $rose->fresh()->quantity, (float) $bunch->fresh()->quantity], 'خرج المكوّنُ مرّةً، لا الباقة');
     }
 
@@ -573,11 +584,11 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $bunch = $this->product('باقة', 10);
         RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $bunch->id, 'component_product_id' => $rose->id, 'quantity' => 4, 'wastage_percent' => 0]);
         $company = Customer::create(['language' => 'ar', 'business_id' => $this->shop->id, 'name' => 'شركة', 'phone' => '92222225', 'allow_credit_sales' => true, 'payment_terms_days' => 30]);
-        $first = null;
-        DB::listen(function (QueryExecuted $q) use (&$first) {
-            if ($first === null && str_starts_with(strtolower($q->sql), 'select "id" from "products"') && str_contains(strtolower($q->sql), 'order by "id"')) {
+        $locked = [];
+        DB::listen(function (QueryExecuted $q) use (&$locked) {
+            if (str_starts_with(strtolower($q->sql), 'select "id" from "products"') && str_contains(strtolower($q->sql), 'order by "id"')) {
                 // الأوّلُ رقمُ المتجر — والباقي أصنافُ القفل
-                $first = array_map('intval', array_slice($q->bindings, 1));
+                $locked[] = array_map('intval', array_slice($q->bindings, 1));
             }
         });
 
@@ -590,7 +601,11 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $this->assertLessThan($shop, $shelf, 'الفاتورةُ مسّت المتجرَ قبل أن تقفل الرفّ');
         $both = [(int) $bunch->id, (int) $rose->id];
         sort($both);
-        $this->assertSame($both, $first ?? [], 'مكوّنُ الباقة يخرج بالإصدار ولم يُقفل مع صنفه في القفل الأوّل');
+        $this->assertSame($both, $locked[0] ?? [], 'مكوّنُ الباقة يخرج بالإصدار ولم يُقفل مع صنفه في القفل الأوّل');
+        // وكلُّ قفلٍ بعده (إصدارُها في المعاملة نفسِها) على صفوفٍ ممسوكةٍ أصلًا — فلا ينتظر أحدًا بعد المتجر
+        foreach (array_slice($locked, 1) as $later) {
+            $this->assertSame([], array_values(array_diff($later, $locked[0])), 'قفلٌ لاحقٌ على رفٍّ لم يُقفل في النداء الأوّل');
+        }
         $this->assertSame(96.0, (float) $rose->fresh()->quantity);
     }
 

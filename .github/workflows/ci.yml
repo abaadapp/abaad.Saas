@@ -87,7 +87,7 @@ jobs:
           df -h .
 
       - name: الاختبارات (٤ عمّال متوازين)
-        run: bash .github/scripts/ci-run-workers.sh sqlite ${{ matrix.shard }} ${{ strategy.job-total }} 4
+        run: bash .github/scripts/ci-run-workers.sh sqlite ${{ matrix.shard }} ${{ strategy.job-total }} 5
 
       - name: junit العمّال
         if: always() && (failure() || inputs.profile)
@@ -243,7 +243,7 @@ jobs:
 
       # ملفّاتُ هذا القسم ثمّ عمّالُه — كلّ عاملٍ بقاعدته (انظر ci-run-workers.sh)
       - name: الاختبارات (٤ عمّال متوازين)
-        run: bash .github/scripts/ci-run-workers.sh pgsql ${{ matrix.shard }} ${{ strategy.job-total }} 4
+        run: bash .github/scripts/ci-run-workers.sh pgsql ${{ matrix.shard }} ${{ strategy.job-total }} 6
 
       - name: junit العمّال
         if: always() && (failure() || inputs.profile)

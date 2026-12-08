@@ -135,6 +135,22 @@ class TheBoutiqueCashStaysAsOnMainWhileItsKeyIsOffTest extends TestCase
         $rows = $this->rows();
         $this->assertNotEmpty($rows['transactions']);
 
+        /*
+         * صفُّ تحصيل الفاتورة (القسم 6 المعتمد لكلّ التجّار) إضافةٌ عامّة لا من السلسلة — يُفصل
+         * عن المقارنة بـmain ويُقرأ وحدَه بقيمته: صفٌّ واحدٌ للتحصيل الواحد، بمبلغ الفاتورة اليدويّة
+         * كاملًا (72)، «دخلًا»، مربوطًا بدفعته وبقيدها القائم لا بقيدٍ جديد. وما عداه يُقارَن كما كان.
+         */
+        $collections = array_values(array_filter($rows['transactions'], fn ($r) => ($r['kind'] ?? null) === \App\Models\Transaction::CUSTOMER_COLLECTION));
+        $rows['transactions'] = array_values(array_filter($rows['transactions'], fn ($r) => ($r['kind'] ?? null) !== \App\Models\Transaction::CUSTOMER_COLLECTION));
+        $payment = \App\Models\CustomerPayment::where('business_id', $this->shop->id)->sole();
+        $entry = \App\Models\JournalEntry::where('business_id', $this->shop->id)
+            ->where('sourceable_type', \App\Models\CustomerPayment::class)->where('sourceable_id', $payment->id)->sole();
+        $this->assertCount(1, $collections, 'تحصيلٌ واحد ليس صفَّ دخلٍ واحدًا');
+        $this->assertSame('72.000', $collections[0]['amount']);
+        $this->assertSame('دخل', $collections[0]['type']);
+        $this->assertSame($this->rank('customer_payments', $payment->id), $collections[0]['customer_payment_id']);
+        $this->assertSame($this->rank('journal_entries', $entry->id), $collections[0]['journal_entry_id']);
+
         if (getenv('FIGURES_WRITE') === '1') {
             if (! is_dir(dirname(base_path(self::FIXTURE)))) {
                 mkdir(dirname(base_path(self::FIXTURE)), 0777, true);
@@ -191,7 +207,10 @@ class TheBoutiqueCashStaysAsOnMainWhileItsKeyIsOffTest extends TestCase
         if ($table === null || ! Schema::hasTable($table)) {
             return true;
         }
-        $this->ranks[$table] ??= array_flip(array_map('intval', DB::table($table)->orderBy('id')->pluck('id')->all()));
+        // وصفوفُ التحصيل (إضافةٌ عامّة تُقرأ وحدَها في الاختبار) لا تُزيح ترتيبَ صفوف main في جدولها
+        $this->ranks[$table] ??= array_flip(array_map('intval', DB::table($table)
+            ->when($table === 'transactions', fn ($q) => $q->where(fn ($w) => $w->whereNull('kind')->orWhere('kind', '!=', \App\Models\Transaction::CUSTOMER_COLLECTION)))
+            ->orderBy('id')->pluck('id')->all()));
 
         return isset($this->ranks[$table][(int) $id]) ? '#'.($this->ranks[$table][(int) $id] + 1) : 'missing';
     }

@@ -2010,6 +2010,8 @@
     "بريد المُرسِل": "Sender email",
     "بريد غير صالح — يُتجاهل": "Invalid email — skipped",
     "بريد مدير المنصة يكون على نطاق :domain وحده — مثال: admin@:domain": "A platform admin's email must be on the :domain domain only — for example: admin@:domain",
+    "بريد فريق المنصة يجب أن يكون على @:domain": "A platform team email must be on @:domain",
+    "قراءة فقط — الردّ من خطّ المبيعات لمدير المنصة.": "Read only — replies from the sales line are for the platform admin.",
     "بصيغة ZATCA الخليجية. لا يظهر بلا رقم ضريبي. راجع جهاز الضرائب قبل الاعتماد عليه": "Gulf ZATCA format. Hidden when no tax number is set. Check with the Tax Authority before relying on it.",
     "بصيغة دولية بلا +": "International format without +",
     "بصيغة دولية بلا + ولا مسافات — مثل: 96890000000": "International format, no + and no spaces — e.g. 96890000000",
@@ -9134,6 +9136,9 @@
     "مشاهدة تحويلات فروعه": "View transfers for their branches",
     "مشاهدة جميع تحويلات النشاط": "View all of the business's transfers",
     "مصروفات عامة غير موزعة": "Unallocated general expenses",
+    "غير موزّع على الفروع (المجموع)": "Not allocated to branches (total)",
+    "مصروفات عامة غير موزّعة (على مستوى المتجر)": "Unallocated general expenses (shop-wide)",
+    "تسويات الدفتر غير المنسوبة لفرع (رواتب، إهلاك)": "Ledger adjustments not tied to a branch (payroll, depreciation)",
     "معالجة فرق الاستلام": "Handle receipt shortfalls",
     "معتمد ينتظر الإرسال": "Approved, awaiting dispatch",
     "معتمد — قيد التنفيذ": "Approved — in progress",
@@ -12848,5 +12853,12 @@
     "منذ البداية": "Since the start",
     "قطعُ البوتيك التي لم تُرجَع بهذا الإشعار يبقى ثمنها (:kept) على الفاتورة: لا يُرجَع أكثرُ من :room.": "The boutique pieces not returned on this note keep their price (:kept) on the invoice: no more than :room can be returned.",
     "هذا النموذج أصدر إشعارًا بطلبٍ آخر — حدّث الصفحة ثم أعد إصدار الإشعار.": "This form already issued a note for a different request — refresh the page and issue the note again.",
-    "خرجت قطع البوتيك من المحل سابقًا ثم عادت (طلب قديم): اسألني عن حالها. وبلا ذلك تعود إلى الرف كما هي.": "These boutique pieces left the shop before and came back (older order): ask me their condition. Otherwise they go back on the shelf as they are."
+    "خرجت قطع البوتيك من المحل سابقًا ثم عادت (طلب قديم): اسألني عن حالها. وبلا ذلك تعود إلى الرف كما هي.": "These boutique pieces left the shop before and came back (older order): ask me their condition. Otherwise they go back on the shelf as they are.",
+    "طلب تواصل جديد من الموقع: :name": "New website inquiry: :name",
+    "المرحلة: :s": "Stage: :s",
+    "المسؤول: :n": "Assignee: :n",
+    "بلا مسؤول": "Unassigned",
+    "المهمة التالية: :d": "Next task: :d",
+    "مبيعات المنصة": "Platform sales",
+    "مبيعات المنصة: يفتح CRM وحده — العملاء المحتملون وطلبات الموقع والملاحظات والمهام والمتابعة، ويُسند إليه العملاء. لا يبلغ المتاجر ولا الباقات ولا المالية ولا الإعدادات، ولا يدخل باسم أحد. وتُسحب الصلاحية بإيقاف الحساب أو تغيير دوره.": "Platform sales: opens the CRM only — leads, website inquiries, notes, tasks and follow-up, and can be assigned leads. No access to shops, plans, finance or settings, and no impersonation. Revoke it by suspending the account or changing its role."
 }

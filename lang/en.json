@@ -12814,5 +12814,6 @@
     "عدد السجلات في الفترة": "Records in the period",
     "مجاميع الفترة كما في الشاشة": "Period totals as on screen",
     "رواتب الموظفين في الصفوف (مستحقة ومدفوعة)": "Employee salaries in the rows (due and paid)",
-    "حدّث الصفحة ثم أعد تسجيل السداد.": "Refresh the page, then record the payment again."
+    "حدّث الصفحة ثم أعد تسجيل السداد.": "Refresh the page, then record the payment again.",
+    "السداد يحتاج صلاحية سداد السندات — اعتمد السند بلا سداد أو اطلبه ممن يملكها.": "Paying needs the supplier-invoice payment permission — approve the invoice without paying, or ask someone who has it."
 }

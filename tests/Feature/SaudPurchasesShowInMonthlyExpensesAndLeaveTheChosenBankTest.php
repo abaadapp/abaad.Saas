@@ -745,4 +745,43 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
         $this->assertNotSame(5, (int) $namesake->id);
         $this->assertFalse(\App\Support\SaudPurchases::allowed((int) $namesake->id));
     }
+
+    public function test_an_approver_without_the_pay_permission_cannot_take_money_from_a_bank_at_approval(): void
+    {
+        $invoice = $this->invoice();
+        $approver = User::create(['business_id' => $this->saud->id, 'name' => 'المعتمِد', 'email' => 'approver@saud.om', 'password' => bcrypt('x'),
+            'role' => 'custom', 'status' => 'نشط', 'permissions' => ['dashboard', 'purchases', \App\Support\Permissions::INVOICE_VIEW, \App\Support\Permissions::INVOICE_CREATE, \App\Support\Permissions::INVOICE_APPROVE]]);
+        $this->actingAs($approver);
+
+        // اعتمادٌ مع سداد: يُردّ كلُّه — لا اعتمادَ ولا قيدَ ولا خصم
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), [
+            'pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id,
+        ])->assertSessionHasErrors('approve');
+        $this->assertNotSame(SupplierInvoices::APPROVED, $invoice->fresh()->approval_status);
+        $this->assertSame(0, $this->paymentEntries($invoice)->count());
+        $this->assertSame(1000.0, $this->balance($this->second));
+        $this->assertSame(0, \App\Models\Transaction::where('business_id', $this->saud->id)->where('kind', \App\Models\Transaction::SUPPLIER_PAYMENT)->count());
+
+        // وسندٌ يُكتب ويُعتمد ويُسدَّد في خطوةٍ واحدة: يُردّ كذلك ولا يُكتب شيء
+        $this->post(route('admin.purchases.invoices.store'), [
+            'supplier_id' => $this->supplier->id, 'supplier_ref' => 'S-NOPAY',
+            'issued_at' => now()->toDateString(), 'subtotal' => 80, 'tax' => 0,
+            'approve_now' => 1, 'pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id,
+        ])->assertSessionHasErrors();
+        $this->assertNull(SupplierInvoice::where('supplier_ref', 'S-NOPAY')->first());
+        $this->assertSame(1000.0, $this->balance($this->second));
+
+        // وبلا سداد: يُعتمد آجلًا كما كان، ولا يمسّ بنكًا
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), ['pay_now' => 0])->assertSessionHasNoErrors();
+        $this->assertSame(SupplierInvoices::APPROVED, $invoice->fresh()->approval_status);
+        $this->assertSame(0, $this->paymentEntries($invoice)->count());
+        $this->assertSame(1000.0, $this->balance($this->second));
+        $this->assertSame(1000.0, $this->balance($this->primary));
+
+        // وبابُ السداد نفسُه مغلقٌ عليه
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+            'request_key' => 'no-pay', 'amount' => 100, 'paid_at' => now()->toDateString(), 'from' => 'bank', 'bank_account_id' => $this->second->id,
+        ])->assertForbidden();
+        $this->assertSame(1000.0, $this->balance($this->second));
+    }
 }

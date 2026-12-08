@@ -816,19 +816,80 @@ final class BoutiqueInvoiceDues
             ]);
         }
 
-        $boutiqueOnly = $lines->isNotEmpty() && ! $invoice->items()->whereNotIn('id', $lines->pluck('customer_invoice_item_id'))->exists();
-        if (! $boutiqueOnly || $amount === null) {
+        if ($amount === null) {
             return null;
         }
 
         try {
-            $total = collect(self::noteItems($invoice, $pieces))->sum('total');
+            $items = self::noteItems($invoice, $pieces);
         } catch (RuntimeException $e) {
             return $e->getMessage();
         }
 
+        if (! self::boutiqueOnly($invoice, $lines)) {
+            // وفاتورةٌ مختلطة: ما لم يُرجَع من قطعها لا يُردّ ثمنُه بمبلغٍ يُكتب (`mixedCapRefusal`)
+            return self::mixedCapRefusal($invoice, $items, $amount);
+        }
+
+        $total = collect($items)->sum('total');
+
         return round($amount, 3) > round((float) $total, 3) + 0.0005
             ? __('كلُّ بنود هذه الفاتورة للبوتيكات: لا يُرجَع منها أكثرُ من قيمة القطع المسمّاة (:value).', ['value' => number_format((float) $total, 3)])
+            : null;
+    }
+
+    /** كلُّ بنود الفاتورة لها بندُ بوتيك؟ */
+    private static function boutiqueOnly(CustomerInvoice $invoice, Collection $lines): bool
+    {
+        return $lines->isNotEmpty() && ! $invoice->items()->whereNotIn('id', $lines->pluck('customer_invoice_item_id'))->exists();
+    }
+
+    /**
+     * سقفُ إرجاعٍ بمبلغٍ على فاتورةٍ مختلطة — أو `null` إن صحّ.
+     *
+     * «الصفرُ جوابٌ مقبول» عن قطعةٍ لم تعد: فثمنُها باقٍ للعميل على الورقة ومستحقُّها باقٍ لبوتيكها،
+     * ولا يُردّ بمبلغٍ يُكتب. فما يُرجَع لا يتجاوز «الباقي من الفاتورة − قيمةَ ما بقي من قطع البوتيك
+     * ولم يُرجَع بهذا الإشعار». والقيمةُ بحصّة البند من إجماليّه (وضريبتُه فيه) كما يحسبها `noteItems`.
+     * وقطعُ الباقات لا ثمنَ لها في الإشعار فلا تُحجز هنا. وفاتورةٌ كلُّها للبوتيكات سقفُها في `returnRefusal`.
+     *
+     * يسألها `returnRefusal` قبل الإصدار، ويسألها `CustomerInvoices::creditNote` ثانيةً تحت قفل المتجر.
+     *
+     * @param  list<array<string, mixed>>  $items  بنودُ الإشعار من `noteItems`
+     */
+    public static function mixedCapRefusal(CustomerInvoice $invoice, array $items, float $amount): ?string
+    {
+        $lines = self::lines($invoice)->filter(fn ($l) => $l->voided_at === null);
+        if ($lines->isEmpty() || self::boutiqueOnly($invoice, $lines)) {
+            return null;
+        }
+
+        $now = [];
+        foreach ($items as $row) {
+            if (empty($row['piece']) && preg_match('/^i(\d+)$/', (string) ($row['key'] ?? ''), $m)) {
+                $now[(int) $m[1]] = round((float) ($row['quantity_before'] ?? 0) - (float) ($row['quantity_after'] ?? 0), 3);
+            }
+        }
+
+        $live = $lines->filter(fn ($l) => $l->kind === BoutiqueInvoiceLine::LINE);
+        $paid = $live->isEmpty() ? collect() : CustomerInvoiceItem::whereIn('id', $live->pluck('customer_invoice_item_id'))->get(['id', 'quantity', 'line_total'])->keyBy('id');
+        $kept = 0.0;
+        foreach ($live as $l) {
+            $item = $paid->get($l->customer_invoice_item_id);
+            $left = round((float) $l->quantity - (float) $l->returned_quantity - ($now[(int) $l->customer_invoice_item_id] ?? 0), 3);
+            if ($item === null || $left <= 0 || (float) $item->quantity <= 0) {
+                continue;
+            }
+            $kept += round((float) $item->line_total * $left / (float) $item->quantity, 3);
+        }
+
+        if ($kept <= 0) {
+            return null;
+        }
+
+        $room = round(max(0.0, $invoice->amountLeft() - $kept), 3);
+
+        return round($amount, 3) > $room + 0.0005
+            ? __('قطعُ البوتيك التي لم تُرجَع بهذا الإشعار يبقى ثمنها (:kept) على الفاتورة: لا يُرجَع أكثرُ من :room.', ['kept' => number_format($kept, 3), 'room' => number_format($room, 3)])
             : null;
     }
 

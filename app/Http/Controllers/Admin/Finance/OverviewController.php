@@ -180,7 +180,7 @@ class OverviewController extends Controller
     {
         $bid = $this->bid();
 
-        $expenses = Expense::where('business_id', $bid)->unpaid()
+        $expenses = Expense::where('business_id', $bid)->notPayroll()->unpaid()
             ->orderByRaw('due_date is null')->orderBy('due_date')->orderByDesc('id')
             ->limit(200)->get();
 
@@ -308,7 +308,7 @@ class OverviewController extends Controller
      */
     private function dueTotals(int $bid): array
     {
-        $expenses = round((float) Expense::where('business_id', $bid)->unpaid()->sum('amount')
+        $expenses = round((float) Expense::where('business_id', $bid)->notPayroll()->unpaid()->sum('amount')
             - array_sum(BoutiqueReturns::unpaidReductions($bid))
             + collect(BoutiqueHolds::dues($bid))->sum('amount'), 3);
 
@@ -337,7 +337,7 @@ class OverviewController extends Controller
         $today = now()->toDateString();
         $afterWeek = now()->addDays(8)->toDateString();
 
-        $expenseDue = fn () => Expense::where('business_id', $bid)->unpaid()->whereNotNull('due_date');
+        $expenseDue = fn () => Expense::where('business_id', $bid)->notPayroll()->unpaid()->whereNotNull('due_date');
         $invoiceDue = fn () => SupplierInvoice::where('business_id', $bid)->owed()
             ->whereColumn('paid', '<', 'total')->whereNotNull('due_at');
 

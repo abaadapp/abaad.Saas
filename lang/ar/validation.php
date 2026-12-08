@@ -739,6 +739,10 @@ return [
         'label' => 'الاسم المعروض',
         'active' => 'التفعيل',
         'bank_account_id' => 'الحساب البنكي',
+        // سدادُ سند المورّد عند اعتماده — SupplierInvoiceController::saudPayAtApproval
+        'pay_now' => 'السداد الآن',
+        'pay_from' => 'مصدر السداد',
+        'pay_amount' => 'مبلغ السداد',
         'shop_bears_loss' => 'تحمّل المتجر للفقد',
         'client_uuid' => 'مُعرّف الحركة',
         'uuids' => 'معرّفات البيعات المعلّقة',

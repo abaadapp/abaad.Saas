@@ -147,13 +147,28 @@
         .rb-hbtn { border: 1px solid rgba(239,234,219,.45); background: transparent; height: 44px; padding: 0 14px; font-size: 13px; cursor: pointer; color: var(--rb-cream); border-radius: var(--rb-r-sm); display: inline-flex; align-items: center; gap: 8px; }
         .rb-hbtn:hover { background: rgba(239,234,219,.12); }
         .rb-count { background: var(--rb-cream); color: var(--rb-olive); border-radius: 999px; min-width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; padding: 0 6px; }
+        .rb-cartgrp { display: inline-flex; align-items: center; gap: 12px; } .rb-portalbtn svg { flex: none; } .rb-portalbtn[aria-current=page] { background: rgba(239,234,219,.16); }
         @media (max-width: 1023px) {
             .rb-head-in { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); grid-template-areas: "lang logo cart" "search search search"; padding: 12px 16px 14px; gap: 12px 8px; min-height: 0; }
             .rb-right { display: contents; }
             .rb-lang { grid-area: lang; justify-self: start; } .rb-cartbtn { grid-area: cart; justify-self: end; }
+            /*
+             * وزرُّ البوابة على الهاتف تحت السلّة في صفّ البحث — لا يزاحم الشعارَ ولا يصغّره.
+             * خمسةُ أعمدةٍ متناظرة فيبقى الشعارُ في الوسط، والسلّةُ واللغةُ في مكانيهما. ولمتجر
+             * البوابة وحده (`rb-has-portal`): من سواه كما كان.
+             */
+            .rb-head-in.rb-has-portal { grid-template-columns: 44px minmax(0,1fr) auto minmax(0,1fr) 44px; grid-template-areas: "lang lang logo cart cart" "search search search search portal"; }
+            .rb-has-portal .rb-cartgrp { display: contents; }
+            .rb-has-portal .rb-portalbtn { grid-area: portal; justify-self: end; width: 44px; height: 46px; padding: 0; justify-content: center; }
+            .rb-portal-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
             /* وفراغٌ حول الشعار على الهاتف: بين زرّ السلّة وزرّ اللغة مساحةٌ ضيّقة */
             .rb-logo img { width: clamp(118px, 29vw, 190px); }
             .rb-search { max-width: none; }
+        }
+        /* وعلى أضيق الهواتف (٣٢٠): هوامشُ الترويسة وحشوُ أزرارها أصغرُ قليلًا — والشعارُ بمقاسه، وزرُّ البوابة ٤٤ */
+        @media (max-width: 340px) {
+            .rb-head-in.rb-has-portal { padding-left: 12px; padding-right: 12px; column-gap: 6px; }
+            .rb-has-portal .rb-hbtn:not(.rb-portalbtn) { padding: 0 10px; }
         }
 
         /* قائمةُ الصفحات — شريطٌ تحت الترويسة، بحروف الواجهة ومسافاتها */
@@ -377,6 +392,7 @@
         @endif
     </style>
     {!! $analytics ?? '' !!}
+    @yield('head')
 </head>
 <body>
 {{--
@@ -423,7 +439,7 @@
             <p class="rb-ann-in rb-ann-{{ $announcement['align'] }}" style="margin:0">{{ $announcement['text'] }}</p>
         </div>
     @endif
-    <div class="rb-head-in">
+    <div class="rb-head-in{{ ($portalHref ?? null) ? ' rb-has-portal' : '' }}">
         <form class="rb-search" action="{{ $base }}/shop" method="get" role="search">
             <span></span>
             <input name="q" placeholder="{{ $t['search'] }}" value="{{ request()->query('q', '') }}" aria-label="{{ $t['search'] }}">
@@ -438,7 +454,15 @@
                 $rbQuery = array_filter(request()->query(), fn ($v, $k) => $k !== 'lang', ARRAY_FILTER_USE_BOTH) + ['lang' => $lang === 'en' ? 'ar' : 'en'];
             @endphp
             <a class="rb-hbtn rb-lang" href="{{ $base }}{{ $rbRel ?: '/' }}?{{ http_build_query($rbQuery) }}" data-testid="rb-lang">{{ $t['langBtn'] }}</a>
+            {{--
+                وبوابةُ العملاء بجانب السلّة — لمتجرٍ كُتبت له وحده (`portalHref` من `RibbonController::context`).
+                والسلّةُ وما حولها كما كانت لمن سواه: لا غلافَ ولا زرّ.
+            --}}
+            @if ($portalHref ?? null)<span class="rb-cartgrp" data-testid="rb-cartgrp">
+                <a class="rb-hbtn rb-portalbtn" href="{{ $portalHref }}" rel="nofollow" aria-label="{{ $t['portal'] }}" title="{{ $t['portal'] }}" data-testid="rb-portal-btn"@if ($portalCurrent ?? false) aria-current="page"@endif><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span class="rb-portal-label">{{ $t['portal'] }}</span></a>
+            @endif
             <a class="rb-hbtn rb-cartbtn" href="{{ $base }}/cart" data-testid="rb-cart-btn"><span>{{ $t['cart'] }}</span><span class="rb-count" data-rb-count>0</span></a>
+            @if ($portalHref ?? null)</span>@endif
         </div>
     </div>
     {{--
@@ -623,8 +647,8 @@
     </a>
 @endif
 
-<script>{!! file_get_contents(resource_path('js/store/ribbon-cart-lines.js')) !!}</script>
-<script>
+<script{!! isset($cspNonce) ? ' nonce="'.e($cspNonce).'"' : '' !!}>{!! file_get_contents(resource_path('js/store/ribbon-cart-lines.js')) !!}</script>
+<script{!! isset($cspNonce) ? ' nonce="'.e($cspNonce).'"' : '' !!}>
 /*
  * سلّةُ RIBBON — في المتصفّح، وتُسعَّر من الخادم.
  * لا سعرَ يُحسب هنا: الخادمُ يقرأ الأسعارَ من القاعدة ويردّ الأرقامَ مكتوبة.
@@ -706,8 +730,8 @@ window.RB = (function () {
 })();
 </script>
 @php($oldCart = $base === '' ? \App\Support\Website\Domains::oldCartBridge((int) $business->id) : null)
-@if ($oldCart !== null && request()->getSchemeAndHttpHost() === $oldCart['to'])
-<script>
+@if ($oldCart !== null && ! isset($cspNonce) && request()->getSchemeAndHttpHost() === $oldCart['to'])
+<script{!! isset($cspNonce) ? ' nonce="'.e($cspNonce).'"' : '' !!}>
 /*
  * سلّةُ الزبون من العنوان القديم — تُنقل إلى هذا النطاق مرّةً.
  *
@@ -764,7 +788,7 @@ window.RB = (function () {
 })();
 </script>
 @endif
-<script>
+<script{!! isset($cspNonce) ? ' nonce="'.e($cspNonce).'"' : '' !!}>
 /*
  * ما لا يقدر عليه CSS وحده — سطران، وبلاهما تبقى الصفحةُ كما كانت.
  *

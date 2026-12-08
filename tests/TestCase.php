@@ -58,6 +58,7 @@ abstract class TestCase extends BaseTestCase
             'storefront.ribbon_product_page_without_delivery_note_businesses',
             'storefront.ribbon_floating_whatsapp_businesses',
             'storefront.website_sold_out_businesses',
+            'storefront.saud_purchases_expense_link_businesses',
             'storefront.ribbon_product_upsells',
             'whatsapp.ribbon_businesses',
             'whatsapp.conversations_businesses',

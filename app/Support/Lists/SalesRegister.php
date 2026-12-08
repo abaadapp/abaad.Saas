@@ -537,14 +537,20 @@ final class SalesRegister
      *     (`payment_status` و`balance_due`)، والفاتورةُ من تحصيلاتها، والطلبُ
      *     المفوتَر من فاتورته (`coveredShares`) — كلُّ مالٍ يُعدّ مرّة.
      *
-     * @return array{count: int, sales: float, collected: float, outstanding: float, cancelled: int}
+     *   - وبطاقاتُ الشاشة من الاستعلام نفسِه: `live_count` (غير الملغى) و`average`
+     *     (قيمةُ المبيعات ÷ `live_count`) و`by_source` — مبيعاتُ كلّ بابٍ وعددُها.
+     *     والبابُ كما حُفظ لا كما يُخمَّن: الصندوق، الموقع، فاتورةُ العميل المستقلّة،
+     *     و«غير محدّد» لما قبل حفظ المصدر ولأيّ قيمةٍ لا تُعرف. ومجموعُ الأبواب
+     *     `sales` بعينه، فلا بطاقةَ تفترق عن أخواتها.
+     *
+     * @return array{count: int, live_count: int, sales: float, average: float, collected: float, outstanding: float, cancelled: int, by_source: array<string, array{count: int, sales: float}>}
      */
     public static function totals(Request $request, ?string $fixedSource = null): array
     {
         return self::sum(self::filtered($request, $fixedSource));
     }
 
-    /** @return array{count: int, sales: float, collected: float, outstanding: float, cancelled: int} */
+    /** @return array{count: int, live_count: int, sales: float, average: float, collected: float, outstanding: float, cancelled: int, by_source: array<string, array{count: int, sales: float}>} */
     private static function sum(Builder $base): array
     {
         $void = implode(', ', array_map(fn ($s) => "'{$s}'", self::CANCELLED));
@@ -559,24 +565,57 @@ final class SalesRegister
             "SUM(CASE WHEN r.status IN ({$void}) THEN 1 ELSE 0 END) as voided",
         ]))->first();
 
+        // معرّفُ الطلب المفوتَر ← بابُه: لتُنسب حصّتُه من إشعارات فاتورته إلى بابه لا إلى غيره
         $covered = (clone $base)->where('r.kind', self::ORDER)->whereNull('r.paid')
-            ->whereNotIn('r.status', self::CANCELLED)->pluck('r.id')->map(fn ($id) => (int) $id)->flip();
+            ->whereNotIn('r.status', self::CANCELLED)->pluck('r.source', 'r.id')
+            ->mapWithKeys(fn ($source, $id) => [(int) $id => (string) $source]);
         $shares = $covered->isEmpty() ? [] : self::coveredShares((clone $base)->where('r.kind', self::ORDER)->whereNull('r.paid')->select('r.id'));
 
         $credited = (float) ($agg->credited ?? 0);
         $paid = (float) ($agg->paid ?? 0);
         $due = (float) ($agg->due ?? 0);
+
+        // الأبوابُ: من الاستعلام نفسِه مجمَّعًا بالمصدر، وما لا يُعرف بابُه «غير محدّد» ولا يُخمَّن
+        $bySource = [];
+        foreach ([SalesChannel::POS, SalesChannel::WEBSITE, self::SOURCE_INVOICE, SalesChannel::UNKNOWN] as $key) {
+            $bySource[$key] = ['count' => 0, 'sales' => 0.0];
+        }
+        $door = fn (string $source) => isset($bySource[$source]) ? $source : SalesChannel::UNKNOWN;
+
+        $groups = (clone $base)->groupBy('r.source')->selectRaw(implode(', ', [
+            'r.source as source',
+            'SUM(CASE WHEN r.status IN ('.$void.') THEN 0 ELSE 1 END) as live',
+            "SUM(CASE WHEN r.status IN ({$void}) THEN 0 ELSE r.amount END) as gross",
+            'SUM(COALESCE(r.credited, 0)) as credited',
+            'SUM(COALESCE(r.debited, 0)) as debited',
+        ]))->get();
+        foreach ($groups as $g) {
+            $key = $door((string) $g->source);
+            $bySource[$key]['count'] += (int) $g->live;
+            $bySource[$key]['sales'] += (float) $g->gross - (float) $g->credited + (float) $g->debited;
+        }
+
         foreach ($shares as $orderId => $share) {
             if ($covered->has($orderId)) {
                 $credited += $share['credited'];
                 $paid += $share['paid'];
                 $due += $share['due'];
+                $bySource[$door($covered[$orderId])]['sales'] -= $share['credited'];
             }
         }
+        foreach ($bySource as $key => $v) {
+            $bySource[$key]['sales'] = round($v['sales'], 3);
+        }
+
+        $sales = round((float) ($agg->gross ?? 0) - $credited + (float) ($agg->debited ?? 0), 3);
+        $live = (int) ($agg->n ?? 0) - (int) ($agg->voided ?? 0);
 
         return [
             'count' => (int) ($agg->n ?? 0),
-            'sales' => round((float) ($agg->gross ?? 0) - $credited + (float) ($agg->debited ?? 0), 3),
+            'live_count' => $live,
+            'average' => $live > 0 ? round($sales / $live, 3) : 0.0,
+            'by_source' => $bySource,
+            'sales' => $sales,
             'collected' => round($paid, 3),
             'outstanding' => round($due, 3),
             'cancelled' => (int) ($agg->voided ?? 0),

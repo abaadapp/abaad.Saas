@@ -574,6 +574,8 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
      * (`TillCatalogSwitch`).
      */
     Route::post('/pos-catalog', [App\Http\Controllers\SuperAdmin\TillCatalogSwitchController::class, 'update'])->name('pos-catalog.update');
+    // ‏‏ومفتاحُ إيقاف الرواتب في المصاريف الشهرية — يُقيَّد من بدّله (`PayrollExpenseSwitch`)
+    Route::post('/payroll-expenses', [App\Http\Controllers\SuperAdmin\PayrollExpenseSwitchController::class, 'update'])->name('payroll-expenses.update');
     /*
      * ‏‏ومفتاحُ إيقاف تعديل فواتير العملاء وتصحيحها — خطّةُ الرجوع بعد أوّل مستند تصحيح
      * (`InvoiceCorrectionsSwitch`): يُوقف الإصدار ويُبقي القراءة، بلا نشرٍ ولا `.env`.
@@ -1313,6 +1315,9 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     // والمعتمَدُ يُلغى بعكس قيده لا يُحذف — مستندٌ ماليٌّ صدر يبقى مقروءًا
     Route::post('/purchases/invoices/{id}/cancel', [SupplierInvoiceController::class, 'cancel'])->name('purchases.invoices.cancel');
     Route::post('/purchases/invoices/{id}/pay', [SupplierInvoiceController::class, 'pay'])->name('purchases.invoices.pay');
+    // عكسُ دفعةٍ على سند — لمتجر سعود وحده (`SaudPurchases`)، وغيرُه 404
+    Route::post('/purchases/invoices/{id}/payments/{entry}/reverse', [SupplierInvoiceController::class, 'reversePayment'])
+        ->whereNumber(['id', 'entry'])->name('purchases.invoices.payments.reverse');
     Route::delete('/purchases/invoices/{id}', [SupplierInvoiceController::class, 'destroy'])->name('purchases.invoices.destroy');
     /*
      * وصفحةُ السند بعد أفعاله جميعًا — فلا يبتلع `{id}` مسارًا ثابتًا.

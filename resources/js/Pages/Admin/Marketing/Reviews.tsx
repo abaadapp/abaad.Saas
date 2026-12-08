@@ -4,6 +4,8 @@ import { Check, MapPin, MessageSquare, Plus, Star, Trash2, X } from 'lucide-reac
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import DataTable, { type Column, type Filter, type ServerPagination } from '@/Components/DataTable';
 import Field, { Select } from '@/Components/Field';
 import { Badge } from '@/Components/ui/badge';
@@ -74,6 +76,8 @@ export default function Reviews() {
     const { reviews, pagination, filters, sorts, products, customers, customersCapped, summary } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // تحديثٌ حيّ للبطاقات والقائمة — دون قوائم المنتجات والعملاء
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['reviews', 'pagination', 'summary'], interval: 30000 });
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
 
@@ -279,7 +283,7 @@ export default function Reviews() {
             />
 
             <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <StatCard stat={{ label: t('التقييمات'), value: number(summary.count), icon: 'star', color: 'info' }} index={0} />
+                <StatCard stat={{ label: t('التقييمات'), value: number(summary.count), icon: 'star', color: 'info', hint: 'منذ البداية' }} index={0} />
                 <StatCard
                     stat={{
                         label: t('ينتظر المراجعة'),
@@ -289,13 +293,14 @@ export default function Reviews() {
                     }}
                     index={1}
                 />
-                <StatCard stat={{ label: t('منشور'), value: number(summary.published), icon: 'badge-check', color: 'success' }} index={2} />
+                <StatCard stat={{ label: t('منشور'), value: number(summary.published), icon: 'badge-check', color: 'success', hint: 'منذ البداية' }} index={2} />
                 {/* المعدّل على المنشور وحده: المعلّق لم يُقرأ بعد فلا يُحتسب رأيًا */}
                 <StatCard
-                    stat={{ label: t('معدّل المنشور'), value: summary.average ? `${summary.average} ★` : '—', icon: 'trending-up', color: 'primary' }}
+                    stat={{ label: t('معدّل المنشور'), value: summary.average ? `${summary.average} ★` : '—', icon: 'trending-up', color: 'primary', hint: 'منذ البداية' }}
                     index={3}
                 />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} />
 
             <Card className="overflow-hidden">
                 <DataTable

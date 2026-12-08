@@ -7,6 +7,8 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import BackLink from '@/Components/BackLink';
 import PageHeader from '@/Components/PageHeader';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import Tabs from '@/Components/Tabs';
 import SmartLink from '@/Components/SmartLink';
 import { Badge } from '@/Components/ui/badge';
@@ -111,6 +113,11 @@ export default function CustomerShow() {
      */
     const blockLocked = customer.alert_type === 'block' && !(auth?.mayActions ?? []).includes('customer.block_override');
     const t = useTranslate();
+    // تحديثٌ حيّ للبطاقات والسجلّات (قراءةٌ فقط) — لا الفروع ولا الأعلام
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['customer', 'history', 'historyTotals', 'collections', 'collectionTotals', 'pointHistory'],
+        interval: 20000,
+    });
     // وروابطُ الملفّات تحمل نشاطَ هذه الصفحة — انظر `TenantExportGuard`
     const tenant = useTenantLink();
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
@@ -289,6 +296,7 @@ export default function CustomerShow() {
             <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {stats.map((s, i) => <StatCard key={s.label} stat={s} index={i} />)}
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-4" />
 
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                 <div className="space-y-6">

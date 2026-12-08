@@ -56,7 +56,6 @@ use App\Support\Paper;
 use App\Support\Permissions;
 use App\Support\PrintJobs;
 use App\Support\Lists\CustomerInvoiceList;
-use App\Support\Receivables;
 use App\Support\Vat;
 use App\Support\WhatsAppPhone;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -178,7 +177,11 @@ class CustomerInvoiceController extends Controller
             'states' => ['غير مدفوعة', 'مدفوعة جزئيًا', 'مدفوعة', 'متأخرة'],
             'statuses' => [CustomerInvoice::DRAFT, CustomerInvoice::ISSUED, CustomerInvoice::CANCELLED],
             'customers' => Customer::where('business_id', $bid)->orderBy('name')->get(['id', 'name'])->all(),
-            'totals' => Receivables::totals($bid),
+            /*
+             * و«الذمم الحالية للمتجر كلّه» (إجمالي الذمم، المتأخر، يستحق خلال ٧ أيام، رصيد دائن)
+             * رُفعت من هذه الشاشة بقرار المالك (2026-12-08): لا تتبع الفترة ولا المرشِّحات فتُقرأ
+             * خطأً بجوار بطاقات الفترة. وتبقى في «الذمم المدينة» والملخّص الماليّ (`Receivables::totals`).
+             */
             /*
              * وعددُ طلبات التصحيح المعلّقة — لمن يعتمدها وحده، فيرى أنّ عليه ما يبتّ فيه.
              * وغيرُه لا يُرسَل إليه العددُ أصلًا (`null`)، لا يُخفى في الشاشة وحدها.

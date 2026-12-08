@@ -16,6 +16,8 @@ import ExportMenu from '@/Components/ExportMenu';
 import RowActions from '@/Components/RowActions';
 import SmartLink from '@/Components/SmartLink';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import Field from '@/Components/Field';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -51,6 +53,8 @@ export default function SuppliersIndex() {
         }>
     >().props;
     const t = useTranslate();
+    // تحديثٌ حيّ للبطاقات والصفوف (أعدادُ كتالوج — ٣٠ ثانية)
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['suppliers', 'pagination', 'summary'], interval: 30000 });
     const [adding, setAdding] = useState(false);
     const [editing, setEditing] = useState<Supplier | null>(null);
     const [importing, setImporting] = useState(false);
@@ -95,18 +99,20 @@ export default function SuppliersIndex() {
     };
 
     const stats = [
-        { label: t('إجمالي المورّدين'), value: number(summary.count), icon: 'truck', color: 'primary' },
+        { label: t('إجمالي المورّدين'), value: number(summary.count), icon: 'truck', color: 'primary', hint: 'منذ البداية' },
         {
             label: t('مورّدون لديهم أوامر'),
             value: number(summary.withOrders),
             icon: 'clipboard-check',
             color: 'success',
+            hint: 'منذ البداية',
         },
         {
             label: t('إجمالي أوامر الشراء'),
             value: number(summary.orders),
             icon: 'package',
             color: 'info',
+            hint: 'منذ البداية',
         },
     ];
 
@@ -299,6 +305,7 @@ export default function SuppliersIndex() {
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} />
 
             <Card className="overflow-hidden">
                 <DataTable

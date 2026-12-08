@@ -4,6 +4,8 @@ import { Pencil } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import StatCard, { type Stat } from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import DeleteButton from '@/Components/DeleteButton';
 import SmartLink from '@/Components/SmartLink';
 import { Badge } from '@/Components/ui/badge';
@@ -37,6 +39,8 @@ interface Props {
 export default function ProductShow() {
     const { product, stats, movements, thumbs, description, descriptionEn, context } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // تحديثٌ حيّ للبطاقات والحركات (قراءةٌ فقط)
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['product', 'stats', 'movements'], interval: 20000 });
     const currency = context!.currency;
     const [current, setCurrent] = useState(thumbs[0] ?? product.image ?? '');
 
@@ -146,6 +150,7 @@ export default function ProductShow() {
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-4" />
 
             {movements !== null && (
                 <div>

@@ -3,13 +3,13 @@
 namespace App\Http\Controllers\Admin\Purchasing;
 
 use App\Http\Controllers\Controller;
-use App\Support\Permissions;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use App\Models\SupplierInvoice;
 use App\Support\Demo;
+use App\Support\Permissions;
+use App\Support\ReportingPeriod;
 use Illuminate\Http\Request;
-use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -25,21 +25,17 @@ use Inertia\Response;
  */
 class PurchaseRegisterController extends Controller
 {
-    private function bid(): int { return auth()->user()->business_id ?? Demo::bid(); }
+    private function bid(): int
+    {
+        return auth()->user()->business_id ?? Demo::bid();
+    }
 
     public function index(Request $request): Response
     {
         $bid = $this->bid();
 
-        $month = (string) $request->query('month', now()->format('Y-m'));
-        $span = null;
-
-        if (preg_match('/^\d{4}-\d{2}$/', $month)) {
-            $first = Carbon::createFromFormat('Y-m-d', $month.'-01');
-            $span = [$first->copy()->startOfMonth(), $first->copy()->endOfMonth()];
-        } else {
-            $month = '';
-        }
+        // الفترةُ الموحّدة؛ و`?month=YYYY-MM|all` القديم ما زال يعمل
+        $period = ReportingPeriod::fromQuery($request->query(), 'month', ['month']);
 
         $supplierId = $request->query('supplier');
 
@@ -51,7 +47,7 @@ class PurchaseRegisterController extends Controller
          * بنمو المتجر، فلا يُرى في متجرٍ جديد ويخنق القديم.
          */
         $orders = PurchaseOrder::where('business_id', $bid)->with('supplier')->withCount('items')
-            ->when($span, fn ($q) => $q->whereBetween('ordered_at', $span))
+            ->tap(fn ($q) => $period->bound($q, 'ordered_at', date: true))
             ->when($supplierId, fn ($q) => $q->where('supplier_id', $supplierId))
             ->orderByDesc('ordered_at')->get()
             ->map(fn ($o) => [
@@ -84,7 +80,7 @@ class PurchaseRegisterController extends Controller
         // السند المربوط بأمرٍ هو الشراء نفسه بورقةٍ ثانية — فلا يُعدّ معه
         $invoices = ! $readsInvoices ? collect() : SupplierInvoice::where('business_id', $bid)->with('supplier')
             ->whereNull('purchase_order_id')
-            ->when($span, fn ($q) => $q->whereBetween('issued_at', $span))
+            ->tap(fn ($q) => $period->bound($q, 'issued_at', date: true))
             ->when($supplierId, fn ($q) => $q->where('supplier_id', $supplierId))
             ->orderByDesc('issued_at')->get()
             ->map(fn ($i) => [
@@ -115,7 +111,7 @@ class PurchaseRegisterController extends Controller
                  * قُورن بشيء. ويُقرأ التفصيل نفسُه من مرشّح النوع في الجدول.
                  */
                 /*
-                 * ما على المتجر لموردّيه كلّهم — لا يخصّ الشهر المعروض.
+                 * ما على المتجر لموردّيه كلّهم — رصيدٌ حالي لا يخصّ الفترة المعروضة.
                  *
                  * ومن السنداتِ المعتمَدة وحدها: كان يجمع كلَّ صفٍّ في الجدول
                  * أيًّا كانت حالُه، فسندٌ رُفض لأنّه مكرَّر أو أُلغي وعُكس قيدُه
@@ -128,32 +124,12 @@ class PurchaseRegisterController extends Controller
                     3
                 ),
             ],
-            'month' => $month,
-            'months' => $this->months($bid),
+            'period' => $period->screen($bid),
             'suppliers' => Supplier::where('business_id', $bid)->orderBy('name')
                 // بلغة الواجهة — القائمة تُقرأ، و`name` يبقى ما يُبحث به
                 ->get(['id', 'name', 'name_en'])
-                ->map(fn ($s) => ['value' => $s->id, 'label' => \App\Support\Demo::ln($s->name, $s->name_en)])->all(),
-            'filters' => ['supplier' => $supplierId],
+                ->map(fn ($s) => ['value' => $s->id, 'label' => Demo::ln($s->name, $s->name_en)])->all(),
+            'filters' => array_filter(['supplier' => $supplierId] + $period->params(), fn ($v) => $v !== null && $v !== ''),
         ]);
-    }
-
-    /**
-     * الشهور التي فيها شراءٌ فعلًا — والجاري معها دائمًا.
-     *
-     * قائمةٌ من التقويم تعرض شهورًا فارغة، وقائمةٌ من البيانات وحدها تُسقط
-     * الشهر الجاري قبل أوّل شراءٍ فيه فلا يجد التاجر شهره.
-     */
-    private function months(int $bid): array
-    {
-        $fromOrders = PurchaseOrder::where('business_id', $bid)->whereNotNull('ordered_at')
-            ->get(['ordered_at'])->map(fn ($o) => $o->ordered_at->format('Y-m'))->all();
-
-        $fromInvoices = SupplierInvoice::where('business_id', $bid)->whereNotNull('issued_at')
-            ->get(['issued_at'])->map(fn ($i) => $i->issued_at->format('Y-m'))->all();
-
-        return collect($fromOrders)->concat($fromInvoices)
-            ->push(now()->format('Y-m'))
-            ->unique()->sortDesc()->values()->all();
     }
 }

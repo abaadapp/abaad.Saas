@@ -133,9 +133,12 @@ describe('جميع عمليات البيع', () => {
         render(<Sales {...props([base])} />);
 
         expect(screen.getByText('INV-1')).toBeInTheDocument();
+        // «مبيعات نقطة البيع» صارت بطاقةَ مصدرٍ ثابتة (قرار المالك 2026-12-08) — لا تبويبًا ولا رابطًا
         for (const tab of ['مبيعات نقطة البيع', 'طلبات الموقع الإلكتروني']) {
-            expect(screen.queryByText(tab)).toBeNull();
+            expect(screen.queryByRole('link', { name: tab })).toBeNull();
+            expect(screen.queryByRole('tab', { name: tab })).toBeNull();
         }
+        expect(screen.queryByText('طلبات الموقع الإلكتروني')).toBeNull();
         expect(screen.queryByRole('link', { name: 'فواتير العملاء' })).toBeNull();
     });
 });

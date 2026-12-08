@@ -744,11 +744,16 @@ final class SalesRegister
                 }
             },
             totals: [
-                [__('عدد العمليات'), $totals['count'], Workbook::INT],
-                [Workbook::money('قيمة المبيعات'), $totals['sales']],
-                [Workbook::money('المحصّل'), $totals['collected']],
-                [Workbook::money('المتبقي'), $totals['outstanding']],
-                [__('منها ملغاة'), $totals['cancelled'], Workbook::INT],
+                // كبطاقات الشاشة بأسمائها وترتيبها — والملغاةُ وحدها في آخرها
+                [Workbook::money('إجمالي المبيعات'), $totals['sales']],
+                [Workbook::money('مبيعات الموقع الإلكتروني'), $totals['by_source']['website']['sales'] ?? 0.0],
+                [Workbook::money('مبيعات فواتير العملاء'), $totals['by_source']['invoice']['sales'] ?? 0.0],
+                [Workbook::money('مبيعات نقطة البيع'), $totals['by_source']['pos']['sales'] ?? 0.0],
+                [__('عدد عمليات البيع'), $totals['live_count'], Workbook::INT],
+                [Workbook::money('متوسط قيمة البيع'), $totals['average']],
+                [Workbook::money('المبالغ المحصلة'), $totals['collected']],
+                [Workbook::money('المبالغ المتبقية'), $totals['outstanding']],
+                [__('العمليات الملغاة'), $totals['cancelled'], Workbook::INT],
             ],
         );
     }

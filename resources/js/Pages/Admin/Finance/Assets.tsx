@@ -25,6 +25,8 @@ import { money, number } from '@/lib/format';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import type { PageProps } from '@/types';
 
 interface Asset {
@@ -57,6 +59,11 @@ interface Props {
 
 export default function Assets() {
     const { assets, summary, month, today, categories, context } = usePage<PageProps<Props>>().props;
+    // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['assets', 'summary', 'month'],
+        interval: 30000,
+    });
     const t = useTranslate();
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
@@ -150,11 +157,12 @@ export default function Assets() {
             <SectionTabs tabs={FINANCE_TABS} current="admin.finance.assets" />
 
             <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <StatCard stat={{ label: t('أصول نشطة'), value: number(summary.count), icon: 'package', color: 'info' }} index={0} />
-                <StatCard stat={{ label: t('التكلفة'), value: m(summary.cost), icon: 'coins', color: 'secondary' }} index={1} />
-                <StatCard stat={{ label: t('مجمّع الإهلاك'), value: m(summary.accumulated), icon: 'trending-down', color: 'warning' }} index={2} />
-                <StatCard stat={{ label: t('القيمة الدفترية'), value: m(summary.book_value), icon: 'wallet', color: 'primary' }} index={3} />
+                <StatCard stat={{ label: t('أصول نشطة'), value: number(summary.count), hint: 'رصيد حالي', icon: 'package', color: 'info' }} index={0} />
+                <StatCard stat={{ label: t('التكلفة'), value: m(summary.cost), hint: 'رصيد حالي', icon: 'coins', color: 'secondary' }} index={1} />
+                <StatCard stat={{ label: t('مجمّع الإهلاك'), value: m(summary.accumulated), hint: 'رصيد حالي', icon: 'trending-down', color: 'warning' }} index={2} />
+                <StatCard stat={{ label: t('القيمة الدفترية'), value: m(summary.book_value), hint: 'رصيد حالي', icon: 'wallet', color: 'primary' }} index={3} />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-5" />
 
             {summary.due > 0 && (
                 <Card className="mb-6 flex flex-wrap items-center justify-between gap-3 bg-[#fffbeb] p-4">

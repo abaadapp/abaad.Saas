@@ -20,7 +20,6 @@ const pagination = { current_page: 1, last_page: 1, per_page: 20, from: null, to
 describe('بطاقات فواتير العملاء', () => {
     const props = (stats?: Record<string, number>) => ({
         invoices: [], pagination, filters: {}, states: [], statuses: [], customers: [],
-        totals: { total: 0, overdue: 0, due_soon: 0, credit: 0, invoices: 0, customers: 0 },
         ...(stats ? { stats } : {}),
     });
 
@@ -37,6 +36,19 @@ describe('بطاقات فواتير العملاء', () => {
         }
         expect(cards).toHaveTextContent('330');
         expect(screen.getByTestId('invoice-stats-note')).toHaveTextContent('المقبوض في الفترة');
+    });
+
+    it('ولا بطاقاتِ الذمم الأربع القديمة ولا عنوانَها (قرار المالك 2026-12-08)', () => {
+        render(
+            <Index
+                {...(props({ count: 1, invoiced: 10, collected: 0, remaining: 10, overdue_count: 0, overdue_amount: 0, collected_in_period: 0 }) as unknown as React.ComponentProps<typeof Index>)}
+            />,
+        );
+        for (const gone of ['إجمالي الذمم', 'يستحق خلال ٧ أيام', 'رصيد دائن للعملاء', 'الذمم الحالية للمتجر']) {
+            expect(document.body).not.toHaveTextContent(gone);
+        }
+        // والست باقية
+        expect(screen.getByTestId('invoice-stats').querySelectorAll('[class*="p-4"]').length).toBeGreaterThanOrEqual(6);
     });
 
     it('وبلا stats تبقى الشاشةُ كما كانت', () => {
@@ -61,15 +73,22 @@ describe('بطاقات المبيعات', () => {
             />,
         );
 
-        const cards = screen.getByTestId('sales-source-cards');
-        for (const label of ['مبيعات نقطة البيع', 'مبيعات الموقع الإلكتروني', 'مبيعات فواتير العملاء', 'متوسط قيمة البيع']) {
-            expect(cards).toHaveTextContent(label);
+        const first = screen.getByTestId('sales-cards');
+        const second = screen.getByTestId('sales-source-cards');
+        for (const label of ['إجمالي المبيعات', 'مبيعات الموقع الإلكتروني', 'مبيعات فواتير العملاء', 'مبيعات نقطة البيع']) {
+            expect(first).toHaveTextContent(label);
         }
+        for (const label of ['عدد عمليات البيع', 'متوسط قيمة البيع', 'المبالغ المحصلة', 'المبالغ المتبقية']) {
+            expect(second).toHaveTextContent(label);
+        }
+        // العددُ غيرُ الملغاة (5 لا 6)، والملغاةُ وحدها
+        expect(second).toHaveTextContent('5');
+        expect(second).not.toHaveTextContent('6');
+        expect(screen.getByTestId('sales-cancelled-count')).toHaveTextContent('1');
         expect(screen.getByTestId('sales-unknown-source')).toBeInTheDocument();
-        expect(screen.getByTestId('sales-live-count')).toHaveTextContent('5');
     });
 
-    it('ولا تنبيهَ بلا مجهول، وبلا by_source تبقى الشاشةُ كما كانت', () => {
+    it('ولا تنبيهَ بلا مجهول، وبطاقاتُ الأبواب لا تختفي ولو صفرًا', () => {
         const by = { pos: { count: 1, sales: 5 }, website: { count: 0, sales: 0 }, invoice: { count: 0, sales: 0 }, unknown: { count: 0, sales: 0 } };
         const { unmount } = render(
             <Sales {...(sales({ count: 1, live_count: 1, sales: 5, average: 5, collected: 5, outstanding: 0, cancelled: 0, by_source: by }) as unknown as React.ComponentProps<typeof Sales>)} />,
@@ -77,8 +96,12 @@ describe('بطاقات المبيعات', () => {
         expect(screen.queryByTestId('sales-unknown-source')).toBeNull();
         unmount();
 
+        // وبطاقاتُ الأبواب تظهر ولو صفرًا — ولو لم يُرسل `by_source`
         render(<Sales {...(sales({ count: 0, sales: 0, collected: 0, outstanding: 0, cancelled: 0 }) as unknown as React.ComponentProps<typeof Sales>)} />);
-        expect(screen.queryByTestId('sales-source-cards')).toBeNull();
+        for (const label of ['مبيعات الموقع الإلكتروني', 'مبيعات فواتير العملاء', 'مبيعات نقطة البيع']) {
+            expect(screen.getByTestId('sales-cards')).toHaveTextContent(label);
+        }
+        expect(screen.queryByTestId('sales-cancelled-count')).toBeNull();
         void pageProps;
     });
 });

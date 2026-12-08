@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Business;
 use App\Models\JobTitle;
 use App\Models\User;
 
@@ -187,6 +188,7 @@ class Permissions
      * (`FinancialCorrections::approve`).
      */
     public const FINANCIAL_CORRECTION_APPROVE = 'financialCorrection.approve';
+
     /**
      * تسميةُ طلبِ إشعارٍ دائنٍ صدر بلا طلب — بعد التحقّق، وبسببٍ مكتوب (`CreditNoteOrders::link`).
      *
@@ -565,7 +567,7 @@ class Permissions
          * بعينه، وتجاوزُه مرّةً قرارُ من يُؤتمن عليه — لا كلِّ من يفتح
          * «العملاء». ومقبضُ الإعدادات يُطفئه كلَّه (CustomerFlags).
          */
-        \App\Support\CustomerFlags::OVERRIDE => 'تجاوز حظر البيع على عميل',
+        CustomerFlags::OVERRIDE => 'تجاوز حظر البيع على عميل',
         /*
          * ومن يكتب الاستلام ليس بالضرورة من يعتمده.
          *
@@ -704,7 +706,7 @@ class Permissions
         // والكاشير لا يتجاوز حدًّا وضعه صاحبُ المتجر: يطلبه ممّن وضعه
         'credit.override' => ['admin', 'manager'],
         // ولصاحب المتجر وحده افتراضًا — والمديرُ يُمنحه بالاسم من «صلاحيات الموظفين»
-        \App\Support\CustomerFlags::OVERRIDE => ['admin'],
+        CustomerFlags::OVERRIDE => ['admin'],
         /*
          * وتصديرُ بيانات النشاط لصاحبه ومديره — والمحاسبُ يُمنحه باسمه.
          *
@@ -966,8 +968,8 @@ class Permissions
         $level = $user->whatsapp_inbox;
 
         return match ($action) {
-            self::INBOX_VIEW => in_array($level, \App\Support\WhatsAppInbox::LEVELS, true),
-            self::INBOX_REPLY => $level === \App\Support\WhatsAppInbox::REPLY,
+            self::INBOX_VIEW => in_array($level, WhatsAppInbox::LEVELS, true),
+            self::INBOX_REPLY => $level === WhatsAppInbox::REPLY,
             default => false,
         };
     }
@@ -1140,7 +1142,7 @@ class Permissions
      * ومحلٌّ لا يُؤوي بوتيكاتٍ لا تُرسم له أفعالُها: لا يُسأل صاحبُه عمّا لا يعرف.
      * والإخفاءُ عرضٌ لا نزع — ما في قائمة الموظّف منها يبقى ويُحفظ كما هو.
      */
-    public static function actionLabelsFor(?\App\Models\Business $business): array
+    public static function actionLabelsFor(?Business $business): array
     {
         $labels = self::actionLabels();
 
@@ -1727,6 +1729,12 @@ class Permissions
          */
         'admin.help.index', 'admin.help.store', 'admin.help.show',
         'admin.help.reply', 'admin.help.attachment',
+        /*
+         * وختمُ التغيّر (`LiveStamp`) من الهيكل: رقمٌ معتمٌ لا يحمل بيانات، تسأله كلُّ
+         * صفحة بطاقاتٍ مفتوحة لتعرف هل تعيد الحساب. والصفحةُ نفسُها تبقى خلف قسمها
+         * وصلاحيّاتها: التحديثُ يعيد طلبَها هي، فلا يصل أحدًا ما لا يصله بفتحها.
+         */
+        'admin.live.stamp',
     ];
 
     /**

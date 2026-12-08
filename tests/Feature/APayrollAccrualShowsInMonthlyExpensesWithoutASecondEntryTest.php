@@ -332,4 +332,20 @@ class APayrollAccrualShowsInMonthlyExpensesWithoutASecondEntryTest extends TestC
         $this->assertSame(2, $this->rows()->count());
         $this->assertSame([Expense::PAID, Expense::PAID], $this->rows()->pluck('status')->all());
     }
+
+    public function test_the_migration_is_not_undone_while_mirror_rows_exist(): void
+    {
+        $this->staff('سالم', 300, 50);
+        $this->artisan('payroll:accrue-expenses')->assertSuccessful();
+        $this->assertCount(1, $this->rows());
+
+        try {
+            (require database_path('migrations/2026_12_20_090000_an_expense_can_mirror_a_payroll_accrual.php'))->down();
+            $this->fail('الرجوع أسقط أعمدة المرآة وتحتها صفوف');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('payroll mirror rows exist', $e->getMessage());
+        }
+        // ولم يمسّ شيئًا: الصفُّ وأعمدتُه قائمة
+        $this->assertNotNull($this->rows()->sole()->payroll_key);
+    }
 }

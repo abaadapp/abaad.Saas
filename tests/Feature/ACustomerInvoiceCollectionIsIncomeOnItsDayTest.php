@@ -368,4 +368,37 @@ class ACustomerInvoiceCollectionIsIncomeOnItsDayTest extends TestCase
         $this->assertCount(1, $this->rows(), 'صفُّ التحصيل الملغى يبقى مقروءًا');
         $this->assertEqualsWithDelta(0.0, $balance('cash') - $cash0, 0.0005, 'المالُ لم يعد من الصندوق مرّةً واحدة');
     }
+
+    public function test_backfill_dry_run_sends_not_one_write_statement(): void
+    {
+        $a = $this->invoice(100);
+        $this->collect(60, [$a->id => 60]);
+        $this->collect(40, [$a->id => 40]);
+        $this->wipeRows();
+
+        $writes = [];
+        \Illuminate\Support\Facades\DB::listen(function ($q) use (&$writes) {
+            if (preg_match('/^\s*(insert|update|delete|create|alter|drop)\b/i', $q->sql)) {
+                $writes[] = $q->sql;
+            }
+        });
+        $this->artisan('finance:backfill-collections')->assertSuccessful();
+        $this->artisan('finance:backfill-collections', ['--dry-run' => true, '--apply' => true])->assertSuccessful();
+        $this->assertSame([], $writes, 'التجريب كتب');
+        $this->assertCount(0, $this->rows());
+    }
+
+    public function test_the_migration_is_not_undone_while_collection_rows_exist(): void
+    {
+        $a = $this->invoice(100);
+        $this->collect(100, [$a->id => 100]);
+
+        try {
+            (require database_path('migrations/2026_12_31_090000_a_customer_collection_is_a_row_in_the_financial_movement.php'))->down();
+            $this->fail('الرجوع أسقط ربط التحصيل وتحته صفوف');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('collection rows exist', $e->getMessage());
+        }
+        $this->assertNotNull($this->rows()->sole()->customer_payment_id);
+    }
 }

@@ -708,4 +708,20 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
         $this->assertSame('2027-02-10', $this->paymentEntries($invoice)->sole()->entry_date->toDateString());
         $this->assertSame(900.0, $this->balance($this->second));
     }
+
+    public function test_the_migration_is_not_undone_while_an_invoice_carries_its_bank(): void
+    {
+        $invoice = $this->invoice();
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), [
+            'pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id,
+        ])->assertSessionHasNoErrors();
+
+        try {
+            (require database_path('migrations/2026_12_31_090100_a_supplier_invoice_remembers_the_bank_it_is_paid_from.php'))->down();
+            $this->fail('الرجوع أسقط البنك المختار وتحته سندات');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('invoices already carry it', $e->getMessage());
+        }
+        $this->assertSame($this->second->id, (int) $invoice->fresh()->bank_account_id);
+    }
 }

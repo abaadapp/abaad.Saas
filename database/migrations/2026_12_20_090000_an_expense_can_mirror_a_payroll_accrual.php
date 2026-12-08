@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
@@ -31,6 +32,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        // صفوفُ المرآة بلا أعمدتها تصير مصروفاتٍ عاديّةً غيرَ مدفوعة فتُعدّ مرّتين: الرجوعُ بالكود وحده
+        if (DB::table('expenses')->whereNotNull('payroll_key')->exists()) {
+            throw new RuntimeException('Refusing to drop expenses.payroll_*: payroll mirror rows exist. Roll back the code only.');
+        }
         Schema::table('expenses', function (Blueprint $table) {
             $table->dropUnique(['payroll_key']);
             // SQLite لا يُسقط عمودًا عليه فهرس

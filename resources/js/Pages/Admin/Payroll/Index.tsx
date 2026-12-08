@@ -6,6 +6,8 @@ import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { EMPLOYEE_TABS } from '@/Components/SectionTabs';
 import SmartLink from '@/Components/SmartLink';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import Field, { Select } from '@/Components/Field';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -51,12 +53,47 @@ interface Line {
     paid_at: string | null;
     method: string | null;
     notes: string | null;
+    items: DeductionItem[];
+    /** ما يُحجز من الموظف للحماية الاجتماعية: مقيَّدٌ بعد الاعتماد أو معاينةٌ لمسودّة (null = لا شيء) */
+    sp_employee: number | null;
+    sp_employer: number | null;
+    eosb_accrued: number | null;
+    penalty_held: number | null;
+    advances: { id: number; granted_on: string; note: string | null; left: number }[];
 }
+
+type DeductionType = 'absence' | 'lateness' | 'advance_installment' | 'penalty' | 'other';
+
+interface DeductionItem {
+    type: DeductionType;
+    amount: number | string;
+    reason: string | null;
+    employee_advance_id: number | null;
+    /** حقولُ الجزاء الإداريّ الإلزاميّة حين تُشغَّل سياسةُ احتجاز الجزاءات */
+    penalty_notice_on?: string | null;
+    penalty_hearing_on?: string | null;
+    penalty_days?: number | string | null;
+}
+
+const DEDUCTION_TYPES: { value: DeductionType; label: string }[] = [
+    { value: 'absence', label: 'غياب' },
+    { value: 'lateness', label: 'تأخير' },
+    { value: 'advance_installment', label: 'قسط سلفة' },
+    { value: 'penalty', label: 'جزاء' },
+    { value: 'other', label: 'أخرى' },
+];
 
 interface RunDetail extends RunRow {
     editable: boolean;
+    addable: { id: number; name: string; status: string; basic: number; allowances: number }[];
     approved_at: string | null;
     paid_at: string | null;
+    compliance: {
+        social_protection: boolean;
+        social_protection_rates: number;
+        eosb: boolean;
+        penalty_liability: boolean;
+    };
     lines: Line[];
 }
 
@@ -83,15 +120,34 @@ export default function PayrollIndex() {
     const { runs, current, openPeriods, employeeCount, canApprove, canPay, context } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // تحديثٌ حيّ للمسيرة والبطاقات — الصلاحيّاتُ تبقى كما حُمّلت
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['runs', 'current', 'employeeCount', 'openPeriods', 'today'], interval: 30000 });
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
     const m = (v: number) => money(v, context!.currency);
 
     const [opening, setOpening] = useState(false);
     const [editing, setEditing] = useState<Line | null>(null);
+    const [adding, setAdding] = useState(false);
+    const addForm = useForm({ user_id: '', basic: '', allowances: '0', overtime: '0', notes: '' });
 
     const openForm = useForm({ period: openPeriods[0] ?? '' });
-    const lineForm = useForm({ basic: '', allowances: '', overtime: '', deductions: '', notes: '' });
+    const lineForm = useForm<{
+        basic: string;
+        allowances: string;
+        overtime: string;
+        deductions: string;
+        notes: string;
+        items: DeductionItem[];
+    }>({ basic: '', allowances: '', overtime: '', deductions: '', notes: '', items: [] });
+
+    const items = lineForm.data.items;
+    const itemsTotal = items.reduce((a, i) => a + (parseFloat(String(i.amount)) || 0), 0);
+    const setItem = (idx: number, patch: Partial<DeductionItem>) =>
+        lineForm.setData(
+            'items',
+            items.map((it, i) => (i === idx ? { ...it, ...patch } : it)),
+        );
 
     const editLine = (line: Line) => {
         lineForm.clearErrors();
@@ -101,6 +157,13 @@ export default function PayrollIndex() {
             overtime: String(line.overtime),
             deductions: String(line.deductions),
             notes: line.notes ?? '',
+            // سطرٌ قديمٌ بمجموعٍ بلا بنود يظهر بندًا واحدًا «أخرى» — يُحفظ بالمعالجة نفسها
+            items:
+                line.items.length > 0
+                    ? line.items.map((i) => ({ ...i, amount: String(i.amount) }))
+                    : line.deductions > 0
+                      ? [{ type: 'other', amount: String(line.deductions), reason: null, employee_advance_id: null }]
+                      : [],
         });
         setEditing(line);
     };
@@ -202,6 +265,7 @@ export default function PayrollIndex() {
                                     index={2}
                                 />
                             </div>
+                            <LiveUpdated at={updatedAt} refreshing={refreshing} />
 
                             <Card className="overflow-hidden">
                                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-border,#e8e8e8)] px-4 py-3">
@@ -218,6 +282,19 @@ export default function PayrollIndex() {
                                     <div className="flex items-center gap-2">
                                         {current.editable && (
                                             <>
+                                                <Button
+                                                    variant="ghost"
+                                                    size="sm"
+                                                    disabled={current.addable.length === 0}
+                                                    onClick={() => {
+                                                        addForm.reset();
+                                                        addForm.clearErrors();
+                                                        setAdding(true);
+                                                    }}
+                                                >
+                                                    <Plus />
+                                                    {t('إضافة سطر')}
+                                                </Button>
                                                 <Button
                                                     variant="ghost"
                                                     size="sm"
@@ -269,13 +346,16 @@ export default function PayrollIndex() {
                                             <TableHead className="text-end">{t('البدلات')}</TableHead>
                                             <TableHead className="text-end">{t('إضافي')}</TableHead>
                                             <TableHead className="text-end">{t('خصومات')}</TableHead>
+                                            {current.compliance.social_protection && (
+                                                <TableHead className="text-end">{t('حجز الحماية الاجتماعية')}</TableHead>
+                                            )}
                                             <TableHead className="text-end">{t('الصافي')}</TableHead>
                                             <TableHead className="text-end">{t('إجراءات')}</TableHead>
                                         </TableRow>
                                     </TableHeader>
                                     <TableBody>
                                         {current.lines.length === 0 ? (
-                                            <TableEmpty colSpan={7}>{t('لا سطور في المسيرة')}</TableEmpty>
+                                            <TableEmpty colSpan={current.compliance.social_protection ? 8 : 7}>{t('لا سطور في المسيرة')}</TableEmpty>
                                         ) : (
                                             current.lines.map((l) => (
                                                 <TableRow key={l.id}>
@@ -297,6 +377,16 @@ export default function PayrollIndex() {
                                                     <TableCell className="text-end tabular-nums text-[#b45309]">
                                                         {l.deductions > 0 ? m(l.deductions) : '—'}
                                                     </TableCell>
+                                                    {current.compliance.social_protection && (
+                                                        <TableCell className="text-end tabular-nums text-[#b45309]">
+                                                            {l.sp_employee != null && l.sp_employee > 0 ? m(l.sp_employee) : '—'}
+                                                            {current.editable && l.sp_employee != null && l.sp_employee > 0 && (
+                                                                <span className="block text-[11px] text-[#9ca3af]">
+                                                                    {t('معاينة — يُحجز عند الاعتماد')}
+                                                                </span>
+                                                            )}
+                                                        </TableCell>
+                                                    )}
                                                     <TableCell className="text-end font-semibold tabular-nums text-[#111]">
                                                         {m(l.net)}
                                                     </TableCell>
@@ -333,6 +423,12 @@ export default function PayrollIndex() {
                                     </TableBody>
                                 </Table>
                             </Card>
+
+                            {current.compliance.social_protection && current.compliance.social_protection_rates === 0 && (
+                                <p className="mt-3 rounded-[10px] bg-[#fffbeb] p-3 text-[12px] text-[#b45309]">
+                                    {t('لا صفوف سارية في جدول نسب الحماية الاجتماعية لهذا الشهر — لا يُقيَّد ولا يُحجز شيء منها.')}
+                                </p>
+                            )}
 
                             {!current.editable && (
                                 <p className="mt-3 text-[12px] text-[#9ca3af]">
@@ -397,6 +493,8 @@ export default function PayrollIndex() {
                         onSubmit={(e) => {
                             e.preventDefault();
                             if (!editing) return;
+                            // المجموع يُرسل مع البنود؛ الخادمُ يعيد حسابه منها ولا يثق به
+                            lineForm.transform((d) => ({ ...d, deductions: String(itemsTotal) }));
                             lineForm.put(route('admin.payroll.lines.update', editing.id), {
                                 preserveScroll: true,
                                 onSuccess: () => setEditing(null),
@@ -435,16 +533,142 @@ export default function PayrollIndex() {
                                     onChange={(e) => lineForm.setData('overtime', e.target.value)}
                                 />
                             </Field>
-                            <Field label="خصومات" required error={lineForm.errors.deductions}>
-                                <Input
-                                    type="number"
-                                    step="0.001"
-                                    min="0"
-                                    dir="ltr"
-                                    value={lineForm.data.deductions}
-                                    onChange={(e) => lineForm.setData('deductions', e.target.value)}
-                                />
-                            </Field>
+                        </div>
+
+                        {/* ===== بنودُ الخصم: نوعٌ ومبلغٌ وسبب — المجموع يحلّ محلّ الحقل الواحد ===== */}
+                        <div className="space-y-2">
+                            <div className="flex items-center justify-between text-sm">
+                                <span className="font-medium text-[#111]">{t('خصومات')}</span>
+                                <span className="tabular-nums text-[#6b7280]">
+                                    {t('المجموع')} {m(itemsTotal)}
+                                </span>
+                            </div>
+                            {lineForm.errors.deductions && (
+                                <p className="text-xs text-[#dc2626]">{lineForm.errors.deductions}</p>
+                            )}
+                            {items.map((it, idx) => {
+                                const adv = editing?.advances.find((a) => a.id === it.employee_advance_id);
+                                const err = (k: string) =>
+                                    (lineForm.errors as Record<string, string | undefined>)[`items.${idx}.${k}`];
+                                return (
+                                    <div key={idx} className="space-y-2 rounded-[12px] border border-[#e5e7eb] p-3">
+                                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-[9rem_1fr_auto]">
+                                            <Select
+                                                value={it.type}
+                                                onChange={(e) =>
+                                                    setItem(idx, {
+                                                        type: e.target.value as DeductionType,
+                                                        employee_advance_id: null,
+                                                    })
+                                                }
+                                                options={DEDUCTION_TYPES.map((d) => ({ value: d.value, label: t(d.label) }))}
+                                            />
+                                            <Input
+                                                type="number"
+                                                step="0.001"
+                                                min="0"
+                                                dir="ltr"
+                                                aria-label={t('المبلغ')}
+                                                value={it.amount}
+                                                onChange={(e) => setItem(idx, { amount: e.target.value })}
+                                            />
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                aria-label={t('حذف')}
+                                                onClick={() =>
+                                                    lineForm.setData(
+                                                        'items',
+                                                        items.filter((_, i) => i !== idx),
+                                                    )
+                                                }
+                                            >
+                                                <Trash2 />
+                                            </Button>
+                                        </div>
+                                        <Input
+                                            aria-label={t('السبب')}
+                                            placeholder={t('السبب')}
+                                            value={it.reason ?? ''}
+                                            onChange={(e) => setItem(idx, { reason: e.target.value })}
+                                        />
+                                        {it.type === 'penalty' && current?.compliance.penalty_liability && (
+                                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                                <Field label="تاريخ الإخطار الكتابي" required error={err('penalty_notice_on')}>
+                                                    <Input
+                                                        type="date"
+                                                        dir="ltr"
+                                                        value={it.penalty_notice_on ?? ''}
+                                                        onChange={(e) => setItem(idx, { penalty_notice_on: e.target.value })}
+                                                    />
+                                                </Field>
+                                                <Field label="تاريخ سماع العامل" required error={err('penalty_hearing_on')}>
+                                                    <Input
+                                                        type="date"
+                                                        dir="ltr"
+                                                        value={it.penalty_hearing_on ?? ''}
+                                                        onChange={(e) => setItem(idx, { penalty_hearing_on: e.target.value })}
+                                                    />
+                                                </Field>
+                                                <Field label="أيام الجزاء (حتى 5)" required error={err('penalty_days')}>
+                                                    <Input
+                                                        type="number"
+                                                        step="0.25"
+                                                        min="0"
+                                                        max="5"
+                                                        dir="ltr"
+                                                        value={it.penalty_days ?? ''}
+                                                        onChange={(e) => setItem(idx, { penalty_days: e.target.value })}
+                                                    />
+                                                </Field>
+                                            </div>
+                                        )}
+                                        {it.type === 'advance_installment' && (
+                                            <>
+                                                <Select
+                                                    value={String(it.employee_advance_id ?? '')}
+                                                    onChange={(e) =>
+                                                        setItem(idx, {
+                                                            employee_advance_id: e.target.value ? Number(e.target.value) : null,
+                                                        })
+                                                    }
+                                                    options={[
+                                                        { value: '', label: t('اختر السلفة') },
+                                                        ...(editing?.advances ?? []).map((a) => ({
+                                                            value: String(a.id),
+                                                            label: `${a.granted_on} — ${m(a.left)}`,
+                                                        })),
+                                                    ]}
+                                                />
+                                                {adv && (
+                                                    <p className="text-xs tabular-nums text-[#6b7280]">
+                                                        {t('رصيد السلفة')} {m(adv.left)} · {t('بعد القسط')}{' '}
+                                                        {m(Math.max(0, adv.left - (parseFloat(String(it.amount)) || 0)))}
+                                                    </p>
+                                                )}
+                                                {err('employee_advance_id') && (
+                                                    <p className="text-xs text-[#dc2626]">{err('employee_advance_id')}</p>
+                                                )}
+                                            </>
+                                        )}
+                                        {err('amount') && <p className="text-xs text-[#dc2626]">{err('amount')}</p>}
+                                        {err('type') && <p className="text-xs text-[#dc2626]">{err('type')}</p>}
+                                    </div>
+                                );
+                            })}
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                onClick={() =>
+                                    lineForm.setData('items', [
+                                        ...items,
+                                        { type: 'absence', amount: '', reason: null, employee_advance_id: null },
+                                    ])
+                                }
+                            >
+                                <Plus />
+                                {t('إضافة خصم')}
+                            </Button>
                         </div>
 
                         <Field label="ملاحظة" error={lineForm.errors.notes}>
@@ -464,7 +688,7 @@ export default function PayrollIndex() {
                                         (parseFloat(lineForm.data.basic) || 0) +
                                             (parseFloat(lineForm.data.allowances) || 0) +
                                             (parseFloat(lineForm.data.overtime) || 0) -
-                                            (parseFloat(lineForm.data.deductions) || 0),
+                                            itemsTotal,
                                     ),
                                 )}
                             </span>
@@ -475,6 +699,74 @@ export default function PayrollIndex() {
                                 {t('إلغاء')}
                             </Button>
                             <Button type="submit" loading={lineForm.processing}>
+                                <Check />
+                                {t('حفظ')}
+                            </Button>
+                        </div>
+                    </form>
+                </DialogContent>
+            </Dialog>
+
+            {/* ===== إضافة سطر (مغادر أو بلا سطر) ===== */}
+            <Dialog open={adding} onOpenChange={(o) => !o && setAdding(false)}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>{t('إضافة سطر')}</DialogTitle>
+                    </DialogHeader>
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                            if (!current) return;
+                            addForm.post(route('admin.payroll.lines.add', current.id), {
+                                preserveScroll: true,
+                                onSuccess: () => setAdding(false),
+                            });
+                        }}
+                        className="space-y-4 px-5 pb-5"
+                    >
+                        <Field label="الموظف" required error={addForm.errors.user_id}>
+                            <Select
+                                value={addForm.data.user_id}
+                                onChange={(e) => {
+                                    const u = current?.addable.find((x) => String(x.id) === e.target.value);
+                                    addForm.setData({
+                                        ...addForm.data,
+                                        user_id: e.target.value,
+                                        basic: u ? String(u.basic) : '',
+                                        allowances: u ? String(u.allowances) : '0',
+                                    });
+                                }}
+                                options={[
+                                    { value: '', label: t('اختر موظفًا') },
+                                    ...(current?.addable ?? []).map((u) => ({
+                                        value: String(u.id),
+                                        label: u.status === 'نشط' ? u.name : `${u.name} (${t(u.status)})`,
+                                    })),
+                                ]}
+                            />
+                        </Field>
+                        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                            <Field label="الأساسي" required error={addForm.errors.basic}>
+                                <Input type="number" step="0.001" min="0" dir="ltr" value={addForm.data.basic}
+                                    onChange={(e) => addForm.setData('basic', e.target.value)} />
+                            </Field>
+                            <Field label="البدلات" required error={addForm.errors.allowances}>
+                                <Input type="number" step="0.001" min="0" dir="ltr" value={addForm.data.allowances}
+                                    onChange={(e) => addForm.setData('allowances', e.target.value)} />
+                            </Field>
+                            <Field label="عمل إضافي" required error={addForm.errors.overtime}>
+                                <Input type="number" step="0.001" min="0" dir="ltr" value={addForm.data.overtime}
+                                    onChange={(e) => addForm.setData('overtime', e.target.value)} />
+                            </Field>
+                        </div>
+                        <Field label="ملاحظة" error={addForm.errors.notes}>
+                            <Input value={addForm.data.notes} onChange={(e) => addForm.setData('notes', e.target.value)} />
+                        </Field>
+                        <div className="flex justify-end gap-2">
+                            <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
+                                {t('إلغاء')}
+                            </Button>
+                            <Button type="submit" loading={addForm.processing}>
                                 <Check />
                                 {t('حفظ')}
                             </Button>

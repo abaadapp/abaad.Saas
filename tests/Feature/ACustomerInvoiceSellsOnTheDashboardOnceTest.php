@@ -19,6 +19,7 @@ use App\Support\DashboardMetrics;
 use App\Support\Demo;
 use App\Support\Ledger;
 use App\Support\OrderStatus;
+use App\Support\ReportingPeriod;
 use App\Support\StandaloneInvoiceSales;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -180,7 +181,8 @@ class ACustomerInvoiceSellsOnTheDashboardOnceTest extends TestCase
         $this->assertSame('0', $this->card('عدد الطلبات'));
         $this->assertCard(0, 'متوسط قيمة الطلب');
 
-        $snapshot = DashboardMetrics::snapshot();
+        // المخطّطُ يتبع فترة اللوحة (قرار المالك 2026-12-08) — «هذه السنة» هي مخطّطُ الأشهر الاثني عشر
+        $snapshot = DashboardMetrics::snapshot(true, ReportingPeriod::preset('year'));
         $this->assertEquals(105, $snapshot['salesSeries']['data'][9], 'عمودُ أكتوبر لم يعدّ الفاتورة');
         $this->assertSame(0, $snapshot['salesSeries']['counts'][9], 'الفاتورةُ عُدّت طلبًا في المخطّط');
         $this->assertSame([__('فواتير العملاء')], $snapshot['paymentDistribution']['labels']);
@@ -203,7 +205,7 @@ class ACustomerInvoiceSellsOnTheDashboardOnceTest extends TestCase
         $this->assertNotContains(__('فواتير العملاء'), DashboardMetrics::paymentDistribution()['labels']);
 
         // وإشعارُ دائنٍ يدويٌّ عليها يُنقص اليومَ مرّةً — كما يُنقص الدفتر
-        CustomerInvoices::creditNote($invoice->fresh(), 21, 1, 'مردود', $this->owner->id);
+        CustomerInvoices::creditNote($invoice->fresh(), 21, 1, 'مردود', $this->owner->id, basis: 'return');
         $this->assertCard(136.5, 'مبيعات اليوم');
         $this->assertSame(136.5, $this->ledgerGross('2026-10-20', '2026-10-21'));
     }
@@ -239,7 +241,8 @@ class ACustomerInvoiceSellsOnTheDashboardOnceTest extends TestCase
         $invoice = $this->invoice(100);
         // والسدادُ يُقال في «مقبوضات اليوم» و«مستحقات العملاء» وحدهما — والبيعُ لا يمسّه
         $sales = function () {
-            $snapshot = DashboardMetrics::snapshot();
+            // المخطّطُ يتبع فترة اللوحة (قرار المالك 2026-12-08) — «هذه السنة» هي مخطّطُ الأشهر الاثني عشر
+            $snapshot = DashboardMetrics::snapshot(true, ReportingPeriod::preset('year'));
             $snapshot['stats'] = array_values(array_filter($snapshot['stats'],
                 fn ($c) => ! in_array($c['label'], ['مقبوضات اليوم', 'مستحقات العملاء'], true)));
 
@@ -305,7 +308,7 @@ class ACustomerInvoiceSellsOnTheDashboardOnceTest extends TestCase
 
         // إشعارُ دائنٍ ٥٢٫٥ (منها ٢٫٥ ضريبة) يُنقص يومَه بقيمته الشاملة
         $kept = $this->invoice(100);
-        CustomerInvoices::creditNote($kept, 52.5, 2.5, 'مردود', $this->owner->id);
+        CustomerInvoices::creditNote($kept, 52.5, 2.5, 'مردود', $this->owner->id, basis: 'return');
         $this->assertCard(52.5, 'مبيعات اليوم');
 
         // وفاتورةُ أمسِ تُلغى اليوم: أمسُ يبقى كما بِيع، واليومُ يحمل العكس — كالدفتر
@@ -391,18 +394,18 @@ class ACustomerInvoiceSellsOnTheDashboardOnceTest extends TestCase
     {
         $this->invoice(100);
 
-        $page = $this->get(route('admin.dashboard'))->assertOk()->viewData('page')['props'];
+        $page = $this->get(route('admin.dashboard', ['range' => 'year']))->assertOk()->viewData('page')['props'];
         $this->assertSame(Demo::money(105), collect($page['stats'])->firstWhere('label', 'مبيعات اليوم')['value']);
 
         // فاتورةٌ ثانيةٌ والصفحةُ مفتوحة
         $this->invoice(50);
-        $pulse = $this->getJson(route('admin.dashboard.stats'))->assertOk()->json();
+        $pulse = $this->getJson(route('admin.dashboard.stats', ['range' => 'year']))->assertOk()->json();
 
         $this->assertSame(Demo::money(157.5), collect($pulse['stats'])->firstWhere('label', 'مبيعات اليوم')['value'], 'النبضةُ لم تقرأ الفاتورةَ الجديدة');
         $this->assertEquals(157.5, $pulse['salesSeries']['data'][9]);
         $this->assertEquals([157.5], $pulse['paymentDistribution']['series']);
 
-        $again = $this->get(route('admin.dashboard'))->viewData('page')['props'];
+        $again = $this->get(route('admin.dashboard', ['range' => 'year']))->viewData('page')['props'];
         $this->assertEquals($again['salesSeries'], $pulse['salesSeries']);
         $this->assertEquals($again['paymentDistribution'], $pulse['paymentDistribution']);
     }
@@ -447,7 +450,7 @@ class ACustomerInvoiceSellsOnTheDashboardOnceTest extends TestCase
         $this->assertSame(105.0, $this->splitTotal());
 
         // ٢ — إشعارُ دائنٍ جزئيّ ٥٢٫٥
-        CustomerInvoices::creditNote($kept, 52.5, 2.5, 'مردود', $this->owner->id);
+        CustomerInvoices::creditNote($kept, 52.5, 2.5, 'مردود', $this->owner->id, basis: 'return');
         $this->assertSame(52.5, $this->splitTotal());
 
         // ٣ — فاتورةُ يومٍ سابقٍ من الشهر تُلغى اليوم: صدورُها وعكسُها في الشهر نفسه
@@ -489,7 +492,7 @@ class ACustomerInvoiceSellsOnTheDashboardOnceTest extends TestCase
         $this->invoice(10, '2026-10-01');
         $paidLater = $this->invoice(20, '2026-10-19');
         $this->pay($paidLater, 21, '2026-10-20');
-        CustomerInvoices::creditNote($this->invoice(30, '2026-10-18'), 10.5, 0.5, 'مردود', $this->owner->id);
+        CustomerInvoices::creditNote($this->invoice(30, '2026-10-18'), 10.5, 0.5, 'مردود', $this->owner->id, basis: 'return');
         // فاتورةٌ بتاريخٍ لاحقٍ من الشهر نفسه: قيدُها في أكتوبر
         $this->invoice(40, '2026-10-25');
 

@@ -12,7 +12,7 @@ namespace App\Support\Store;
 final class RibbonTexts
 {
     private const AR = [
-        'search' => 'ابحث هنا', 'langBtn' => 'EN', 'cart' => 'السلة',
+        'search' => 'ابحث هنا', 'langBtn' => 'EN', 'cart' => 'السلة', 'portal' => 'بوابة العملاء',
         'heroKicker' => 'RIBBON LOUNGE', 'heroTitle' => 'باقات ورد للتوصيل', 'heroSub' => 'اختر باقتك، حدّد الحجم وموعد التوصيل، وأتمّ الطلب في صفحة واحدة.',
         'shopNow' => 'تسوّق الآن', 'explore' => 'استكشف مجموعاتنا',
         'payingTitle' => 'نؤكّد دفعتك', 'payingWait' => 'خرجت دفعتُك من البنك ونحن ننتظر تأكيدها. لا تُعد الدفع — ستظهر فاتورتك هنا بعد قليل.', 'payingPaid' => 'وصلت دفعتُك، ونجهّز فاتورتك الآن.', 'payingNote' => 'إن طال الأمر أكثر من دقيقة فاتصل بنا ومعك وقتُ الدفع.',
@@ -25,7 +25,7 @@ final class RibbonTexts
         'productReviews' => 'تقييمات المنتج', 'reviewsCount' => 'عدد التقييمات: :n', 'ratingOutOf' => 'التقييم :avg من 5',
         'verifiedPurchase' => 'شراء موثّق', 'storeReply' => 'ردّ المتجر', 'starsLabel' => ':n نجوم',
         'shopTitle' => 'جميع المنتجات', 'shopSub' => 'اختر باقتك، حدّد الحجم وموعد التوصيل، وأتمّ الطلب في صفحة واحدة.', 'all' => 'الكل', 'noProducts' => 'لا منتجات هنا بعد.', 'noMatch' => 'لا توجد منتجات تطابق بحثك.', 'noInCategory' => 'لا توجد منتجات في هذا القسم.',
-        'back' => '← الرجوع للمنتجات', 'size' => 'الحجم', 'add' => 'أضف إلى السلة', 'added' => 'تمت الإضافة ✓', 'soldOut' => 'نفد من المتجر', 'from' => 'من',
+        'back' => '← الرجوع للمنتجات', 'size' => 'الحجم', 'add' => 'أضف إلى السلة', 'added' => 'تمت الإضافة ✓', 'soldOut' => 'نفد من المتجر', 'soldOutTag' => 'نفدت الكمية', 'notOrderable' => 'غير متوفر للطلب حاليًا', 'removeSoldOut' => 'أزل ما نفدت كميته من السلة', 'from' => 'من',
         'cartTitle' => 'السلة', 'cartEmpty' => 'سلتك فارغة', 'continueShopping' => 'متابعة التسوّق', 'remove' => 'حذف', 'subtotal' => 'المجموع الفرعي', 'toCheckout' => 'إتمام الطلب',
         'checkoutTitle' => 'إتمام الطلب', 's1' => 'بياناتك', 's2' => 'التوصيل', 's3' => 'بيانات المستلم', 's3card' => 'كرت الهدية', 's4' => 'الدفع',
         'fName' => 'الاسم الكامل', 'fPhone' => 'رقم الهاتف', 'fArea' => 'المنطقة', 'fAddress' => 'العنوان بالتفصيل (المنطقة، الشارع، رقم المنزل)',
@@ -140,7 +140,7 @@ final class RibbonTexts
     ];
 
     private const EN = [
-        'search' => 'Search', 'langBtn' => 'عربي', 'cart' => 'Cart',
+        'search' => 'Search', 'langBtn' => 'عربي', 'cart' => 'Cart', 'portal' => 'Customer portal',
         'heroKicker' => 'RIBBON LOUNGE', 'heroTitle' => 'Flower bouquets, delivered', 'heroSub' => 'Pick a bouquet, choose a size and delivery time, and order on a single page.',
         'shopNow' => 'Shop now', 'explore' => 'Explore collections',
         'payingTitle' => 'Confirming your payment', 'payingWait' => 'Your payment has left the bank and we are waiting for confirmation. Do not pay again — your receipt will appear here shortly.', 'payingPaid' => 'Your payment arrived, and we are preparing your receipt.', 'payingNote' => 'If this takes more than a minute, contact us with the time of payment.',
@@ -151,7 +151,7 @@ final class RibbonTexts
         'productReviews' => 'Product reviews', 'reviewsCount' => 'Reviews: :n', 'ratingOutOf' => 'Rated :avg out of 5',
         'verifiedPurchase' => 'Verified purchase', 'storeReply' => 'Store reply', 'starsLabel' => ':n stars',
         'shopTitle' => 'All products', 'shopSub' => 'Pick a bouquet, choose a size and delivery time, and order on a single page.', 'all' => 'All', 'noProducts' => 'No products here yet.', 'noMatch' => 'No products match your search.', 'noInCategory' => 'No products in this category.',
-        'back' => '← Back to products', 'size' => 'Size', 'add' => 'Add to cart', 'added' => 'Added ✓', 'soldOut' => 'Sold out', 'from' => 'from',
+        'back' => '← Back to products', 'size' => 'Size', 'add' => 'Add to cart', 'added' => 'Added ✓', 'soldOut' => 'Sold out', 'soldOutTag' => 'Sold out', 'notOrderable' => 'Not available to order right now', 'removeSoldOut' => 'Remove sold-out items from your cart', 'from' => 'from',
         'cartTitle' => 'Your cart', 'cartEmpty' => 'Your cart is empty', 'continueShopping' => 'Continue shopping', 'remove' => 'Remove', 'subtotal' => 'Subtotal', 'toCheckout' => 'Checkout',
         'checkoutTitle' => 'Checkout', 's1' => 'Your details', 's2' => 'Delivery', 's3' => 'Recipient details', 's3card' => 'Gift card', 's4' => 'Payment',
         'fName' => 'Full name', 'fPhone' => 'Phone number', 'fArea' => 'Area', 'fAddress' => 'Full address (area, street, house no.)',

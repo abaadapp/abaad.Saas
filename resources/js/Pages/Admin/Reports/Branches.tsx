@@ -78,8 +78,8 @@ export default function ReportsBranches() {
         { label: t('مبيعات النشاط'), value: m(summary.sales), icon: 'shopping-bag', color: 'primary' },
         { label: t('صافي ربح النشاط'), value: m(summary.net_profit), icon: summary.net_profit >= 0 ? 'trending-up' : 'trending-down', color: summary.net_profit >= 0 ? 'success' : 'danger' },
         { label: t('مصروفات عامة غير موزعة'), value: m(summary.unallocated), icon: 'alert-triangle', color: 'warning' },
-        { label: t('قيمة المخزون في الفروع'), value: m(summary.stock_value), icon: 'boxes', color: 'info' },
-        { label: t('قيمة المخزون قيد النقل'), value: m(summary.in_transit_value), icon: 'truck', color: 'secondary' },
+        { label: t('قيمة المخزون في الفروع'), value: m(summary.stock_value), icon: 'boxes', color: 'info', hint: 'رصيد حالي' },
+        { label: t('قيمة المخزون قيد النقل'), value: m(summary.in_transit_value), icon: 'truck', color: 'secondary', hint: 'رصيد حالي' },
         { label: t('أعلى فرع ربحًا'), value: summary.best ?? '—', icon: 'star', color: 'success' },
     ];
 

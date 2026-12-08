@@ -13,10 +13,9 @@ use App\Support\Paymob\QuickLinkFailed;
 use App\Support\Store\Paymob;
 use App\Support\Store\PaymobSettings;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use RuntimeException;
@@ -487,7 +486,9 @@ final class PaymentLinks
             'paid_at' => optional($link->paid_at)->format('Y-m-d H:i'),
             'payment' => $link->payment ? ['id' => $link->payment->id, 'number' => $link->payment->number] : null,
             'error' => $link->status === CustomerPaymentLink::PAID ? null : $link->error,
-            'review' => $extra !== [] || PaymobRefunds::flagged((array) ($link->meta ?? [])),
+            // ودفعةٌ زادت على باقي فاتورتها تُراجَع كذلك — بقي زائدُها رصيدًا للعميل (`settle`)
+            'review' => $extra !== [] || PaymobRefunds::flagged((array) ($link->meta ?? []))
+                || (float) (($link->meta ?? [])['excess'] ?? 0) > 0.0005,
         ];
     }
 
@@ -665,117 +666,146 @@ final class PaymentLinks
      */
     public static function settle(CustomerPaymentLink $link, string $transactionId): ?CustomerPayment
     {
-        try {
-            return DB::transaction(function () use ($link, $transactionId) {
-                $locked = CustomerPaymentLink::whereKey($link->id)->lockForUpdate()->firstOrFail();
+        return Contention::attemptOr(function () use ($link, $transactionId) {
+            $locked = CustomerPaymentLink::whereKey($link->id)->lockForUpdate()->firstOrFail();
 
-                if ($locked->provider_transaction_id === $transactionId) {
-                    return $locked->payment;
-                }
+            if ($locked->provider_transaction_id === $transactionId) {
+                return $locked->payment;
+            }
 
-                if ($locked->provider_transaction_id !== null) {
-                    /*
-                     * عمليّةٌ ثانيةٌ على رابطٍ دُفع — لا تُكتب تحصيلًا ثانيًا في صمت.
-                     *
-                     * تُحفظ على الرابط ويُنبَّه بها في السجلّ: مالٌ دخل Paymob
-                     * ولا ينتظره رابط، يردّه صاحبُ المحلّ أو يُسجّله بيده.
-                     */
-                    $meta = (array) ($locked->meta ?? []);
-                    $extra = array_values(array_unique([...((array) ($meta['extra_transactions'] ?? [])), $transactionId]));
-                    $locked->forceFill(['meta' => ['extra_transactions' => $extra] + $meta])->save();
-
-                    Activity::log('warning', 'دفعةٌ ثانيةٌ عبر Paymob على رابطٍ مدفوع ('.$transactionId.') — تحتاج مراجعة', [
-                        'subject_id' => $locked->id, 'subject_type' => 'customer_payment_link', 'business_id' => (int) $locked->business_id,
-                    ]);
-
-                    return null;
-                }
-
+            if ($locked->provider_transaction_id !== null) {
                 /*
-                 * ═══ ودفعةُ التجربة تُغلق الرابط ولا تمسّ الدفاتر ═══
+                 * عمليّةٌ ثانيةٌ على رابطٍ دُفع — لا تُكتب تحصيلًا ثانيًا في صمت.
                  *
-                 * رابطٌ فُتح ببوّابةٍ في بيئة التجربة (`is_live = false`) لا يُدفع
-                 * إلّا ببطاقة تجربة: Paymob تردّ رقمَ تكاملٍ من غير بيئة الرابط.
-                 * وكان يُكتب تحصيلًا حقيقيًّا — مدين «Paymob تحت التسوية» بمالٍ لن
-                 * تحوّله Paymob أبدًا، ودائن ذمم العميل — فتُرى فاتورتُه مسدَّدةً
-                 * بما لم يدفعه، ويُعرض للتسوية البنكيّة.
-                 *
-                 * فيُوسم «مدفوعًا» بعمليّته — يرى من يجرّب أنّ الدفعَ وصل والإشعارَ
-                 * صُدّق — بلا تحصيلٍ ولا قيدٍ ولا تخصيصٍ ولا نقاطٍ ولا رسالة. والحكمُ
-                 * بصفّ الرابط لا بـ`is_live` في الإشعار: ذاك حقلٌ خارج التوقيع
-                 * (`Paymob::HMAC_FIELDS`).
+                 * تُحفظ على الرابط ويُنبَّه بها في السجلّ: مالٌ دخل Paymob
+                 * ولا ينتظره رابط، يردّه صاحبُ المحلّ أو يُسجّله بيده.
                  */
-                if (! $locked->is_live) {
-                    $locked->forceFill([
-                        'status' => CustomerPaymentLink::PAID,
-                        'paid_at' => now(),
-                        'provider_transaction_id' => $transactionId,
-                        'error' => null,
-                    ])->save();
+                $meta = (array) ($locked->meta ?? []);
+                $extra = array_values(array_unique([...((array) ($meta['extra_transactions'] ?? [])), $transactionId]));
+                $locked->forceFill(['meta' => ['extra_transactions' => $extra] + $meta])->save();
 
-                    Activity::log('created', 'دُفع رابط دفعٍ تجريبيّ عبر Paymob بمبلغ '.number_format((float) $locked->amount, 3).' '.$locked->currency
-                        .' — دفعة تجربة: لا تحصيل ولا قيد', [
-                            'subject_id' => $locked->id, 'subject_type' => 'customer_payment_link', 'business_id' => (int) $locked->business_id,
-                        ]);
+                Activity::log('warning', 'دفعةٌ ثانيةٌ عبر Paymob على رابطٍ مدفوع ('.$transactionId.') — تحتاج مراجعة', [
+                    'subject_id' => $locked->id, 'subject_type' => 'customer_payment_link', 'business_id' => (int) $locked->business_id,
+                ]);
 
-                    return null;
-                }
+                return null;
+            }
 
-                $customer = Customer::withTrashed()->where('business_id', $locked->business_id)->findOrFail($locked->customer_id);
-                $invoiceId = $locked->customer_invoice_id;
-
-                $payment = CustomerPayments::record(
-                    (int) $locked->business_id,
-                    $customer,
-                    (float) $locked->amount,
-                    [
-                        'method' => CustomerPayments::PAYMOB,
-                        'occurred_at' => now()->toDateString(),
-                        'external_reference' => Str::limit($transactionId, 80, ''),
-                        'notes' => Str::limit(__('رابط دفع').' '.$locked->reference, 500, ''),
-                        // بلا فاتورةٍ يبقى رصيدًا للعميل — لا سدادًا لأقدم فواتيره
-                        'auto_allocate' => false,
-                    ],
-                    $invoiceId ? [(int) $invoiceId => (float) $locked->amount] : [],
-                    null,
-                );
-
+            /*
+             * ═══ ودفعةُ التجربة تُغلق الرابط ولا تمسّ الدفاتر ═══
+             *
+             * رابطٌ فُتح ببوّابةٍ في بيئة التجربة (`is_live = false`) لا يُدفع
+             * إلّا ببطاقة تجربة: Paymob تردّ رقمَ تكاملٍ من غير بيئة الرابط.
+             * وكان يُكتب تحصيلًا حقيقيًّا — مدين «Paymob تحت التسوية» بمالٍ لن
+             * تحوّله Paymob أبدًا، ودائن ذمم العميل — فتُرى فاتورتُه مسدَّدةً
+             * بما لم يدفعه، ويُعرض للتسوية البنكيّة.
+             *
+             * فيُوسم «مدفوعًا» بعمليّته — يرى من يجرّب أنّ الدفعَ وصل والإشعارَ
+             * صُدّق — بلا تحصيلٍ ولا قيدٍ ولا تخصيصٍ ولا نقاطٍ ولا رسالة. والحكمُ
+             * بصفّ الرابط لا بـ`is_live` في الإشعار: ذاك حقلٌ خارج التوقيع
+             * (`Paymob::HMAC_FIELDS`).
+             */
+            if (! $locked->is_live) {
                 $locked->forceFill([
                     'status' => CustomerPaymentLink::PAID,
                     'paid_at' => now(),
                     'provider_transaction_id' => $transactionId,
-                    'customer_payment_id' => $payment->id,
                     'error' => null,
-                    /*
-                     * «بانتظار النقاط» — يكتبه التحصيلُ الجديد وحده، في معاملته.
-                     * فرابطٌ سُدّد قبل اكتساب النقاط على الروابط لا علَمَ له، ولا
-                     * يمنحه إشعارٌ مكرّرٌ نقاطًا عن مالٍ قديم (`InvoiceLoyalty`).
-                     */
-                    'meta' => $locked->customer_invoice_id
-                        ? ['loyalty' => InvoiceLoyalty::PENDING] + (array) ($locked->meta ?? [])
-                        : $locked->meta,
                 ])->save();
 
-                Activity::log('created', 'دُفع رابط الدفع عبر Paymob بمبلغ '.number_format((float) $locked->amount, 3).' '.$locked->currency
-                    .' — التحصيل '.$payment->number, [
+                Activity::log('created', 'دُفع رابط دفعٍ تجريبيّ عبر Paymob بمبلغ '.number_format((float) $locked->amount, 3).' '.$locked->currency
+                    .' — دفعة تجربة: لا تحصيل ولا قيد', [
                         'subject_id' => $locked->id, 'subject_type' => 'customer_payment_link', 'business_id' => (int) $locked->business_id,
                     ]);
 
-                /*
-                 * وتصل الفاتورةُ مَن دفعها على واتساب — Paymob تُبقيه على صفحتها
-                 * بلا ورقة. وفي المعاملة نفسِها: صفُّ الرسالة يُكتب معها أو لا
-                 * يُكتب، والإرسالُ بعد تثبيتها (`SendWhatsAppMessage::afterCommit`).
-                 */
-                WhatsAppAutomation::handlePaidLink($locked);
+                return null;
+            }
 
-                return $payment;
-            });
-        } catch (QueryException $e) {
-            // سبقَنا إشعارٌ بالعمليّة نفسِها إلى الفهرس الفريد — وهو نجاحٌ لا خطأ
+            $customer = Customer::withTrashed()->where('business_id', $locked->business_id)->findOrFail($locked->customer_id);
+            $invoiceId = $locked->customer_invoice_id;
+
+            $payment = CustomerPayments::record(
+                (int) $locked->business_id,
+                $customer,
+                (float) $locked->amount,
+                [
+                    'method' => CustomerPayments::PAYMOB,
+                    'occurred_at' => now()->toDateString(),
+                    'external_reference' => Str::limit($transactionId, 80, ''),
+                    'notes' => Str::limit(__('رابط دفع').' '.$locked->reference, 500, ''),
+                    // بلا فاتورةٍ يبقى رصيدًا للعميل — لا سدادًا لأقدم فواتيره
+                    'auto_allocate' => false,
+                ],
+                $invoiceId ? [(int) $invoiceId => (float) $locked->amount] : [],
+                null,
+            );
+
+            /*
+             * ═══ وما زاد على باقي الفاتورة يُرى ولا يُكتب تحصيلًا ثانيًا ═══
+             *
+             * المالُ وصل Paymob فعلًا، فلا يُردّ ولا يُتجاهل: يُسجَّل مرّةً واحدة،
+             * ويُخصَّص منه باقي الفاتورة وحده، ويبقى الزائدُ رصيدًا للعميل. ويُكتب
+             * على الرابط وفي السجلّ «يحتاج مراجعة»: يقرّر صاحبُ المحلّ أيردّه أم
+             * يُبقيه رصيدًا — لا يقرّره النظام.
+             */
+            $excess = $invoiceId ? $payment->unallocated() : 0.0;
+            $meta = $locked->customer_invoice_id
+                ? ['loyalty' => InvoiceLoyalty::PENDING] + (array) ($locked->meta ?? [])
+                : $locked->meta;
+            if ($excess > 0.0005) {
+                $meta = ['excess' => $excess] + (array) ($meta ?? []);
+            }
+
+            $locked->forceFill([
+                'status' => CustomerPaymentLink::PAID,
+                'paid_at' => now(),
+                'provider_transaction_id' => $transactionId,
+                'customer_payment_id' => $payment->id,
+                'error' => null,
+                /*
+                 * «بانتظار النقاط» — يكتبه التحصيلُ الجديد وحده، في معاملته.
+                 * فرابطٌ سُدّد قبل اكتساب النقاط على الروابط لا علَمَ له، ولا
+                 * يمنحه إشعارٌ مكرّرٌ نقاطًا عن مالٍ قديم (`InvoiceLoyalty`).
+                 */
+                'meta' => $meta,
+            ])->save();
+
+            if ($excess > 0.0005) {
+                Activity::log('warning', 'دفعة Paymob على الرابط '.$locked->reference.' زادت على باقي الفاتورة بـ'.number_format($excess, 3)
+                    .' — بقيت رصيدًا للعميل في التحصيل '.$payment->number.' وتحتاج مراجعة', [
+                        'subject_id' => $locked->id, 'subject_type' => 'customer_payment_link', 'business_id' => (int) $locked->business_id,
+                    ]);
+            }
+
+            Activity::log('created', 'دُفع رابط الدفع عبر Paymob بمبلغ '.number_format((float) $locked->amount, 3).' '.$locked->currency
+                .' — التحصيل '.$payment->number, [
+                    'subject_id' => $locked->id, 'subject_type' => 'customer_payment_link', 'business_id' => (int) $locked->business_id,
+                ]);
+
+            /*
+             * وتصل الفاتورةُ مَن دفعها على واتساب — Paymob تُبقيه على صفحتها
+             * بلا ورقة. وفي المعاملة نفسِها: صفُّ الرسالة يُكتب معها أو لا
+             * يُكتب، والإرسالُ بعد تثبيتها (`SendWhatsAppMessage::afterCommit`).
+             */
+            WhatsAppAutomation::handlePaidLink($locked);
+
+            return $payment;
+        }, function (UniqueConstraintViolationException $e) use ($link, $transactionId) {
+            /*
+             * سبقَنا إشعارٌ بالعمليّة نفسِها إلى الفهرس الفريد — وهو نجاحٌ لا خطأ: العمليّةُ
+             * مسجَّلةٌ على رابط (هذا، أو رابطٍ دفعته العمليّةُ قبله فلا تدفع اثنين).
+             *
+             * والشاهدُ صفٌّ يحمل العمليّة، لا اسمُ الخطأ. وكان كلُّ خطأ قاعدةٍ يُقرأ «سُجّلت
+             * قبلُ» — تزاحمٌ، أو انقطاع، أو فهرسٌ آخر — فيُردّ على Paymob بنجاحٍ لا تعيد بعده،
+             * ويبقى المالُ عندها والرابطُ ينتظر، بلا تحصيلٍ ولا قيد. فما سوى ذلك يصعد بسببه.
+             */
+            if (! CustomerPaymentLink::where('provider_transaction_id', $transactionId)->exists()) {
+                throw $e;
+            }
             Log::info('paymob link: عمليّةٌ سُجّلت قبلُ', ['link' => $link->id]);
 
             return null;
-        }
+        });
     }
 
     /**

@@ -14,6 +14,14 @@ import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { PageProps } from '@/types';
 import OwnNumbersHealth, { type OwnNumberRow } from './partials/OwnNumbersHealth';
+import InvoiceCorrectionsSwitch, { type InvoiceCorrectionsState } from './partials/InvoiceCorrectionsSwitch';
+import PosCatalogSwitch, { type PosCatalogState } from './partials/PosCatalogSwitch';
+import PayrollExpenseSwitch, { type PayrollExpenseState } from './partials/PayrollExpenseSwitch';
+import InstagramPlatformCard, { type InstagramPlatformState } from '@/Pages/Platform/Settings/partials/InstagramPlatformCard';
+import ChannelAutomationsSwitch, { type ChannelAutomationsState } from '@/Pages/Platform/Settings/partials/ChannelAutomationsSwitch';
+import WhatsappCampaignsSwitch, { type WhatsappCampaignsState } from '@/Pages/Platform/Settings/partials/WhatsappCampaignsSwitch';
+import WhatsAppSharedCost, { type SharedCost } from '@/Pages/Platform/Settings/partials/WhatsAppSharedCost';
+import WhatsAppMerchantLinkSwitch, { type WhatsAppLinkState } from './partials/WhatsAppMerchantLinkSwitch';
 
 type Settings = Record<string, string>;
 
@@ -112,15 +120,31 @@ const TABS = [
     { key: 'taxes', label: 'الضريبة الافتراضية' },
     { key: 'mail', label: 'البريد' },
     { key: 'whatsapp', label: 'واتساب' },
+    { key: 'instagram', label: 'إنستقرام' },
     { key: 'google', label: 'خرائط Google' },
     { key: 'ai', label: 'المساعد الذكي' },
     { key: 'archive', label: 'أرشفة البيانات' },
+    { key: 'pos', label: 'نقطة البيع' },
+    { key: 'invoices', label: 'فواتير العملاء' },
+    { key: 'payroll', label: 'الرواتب' },
 ];
 
 export default function PlatformSettings() {
-    const { settings, locale, mail, plans, whatsapp, salesWhatsapp, whatsappTemplates, crmLine, aiProvider, supportReach, googleHealth, ownNumbers } =
+    const { settings, locale, mail, plans, whatsapp, salesWhatsapp, whatsappTemplates, crmLine, aiProvider, supportReach, googleHealth, ownNumbers, posCatalog, payrollExpenses, invoiceCorrections, whatsappLink, whatsappSharedCost, channelAutomations, whatsappCampaigns, instagram } =
         usePage<PageProps<{
             settings: Settings;
+            /* ‏‏مفتاحُ كتالوج الصندوق على الجهاز — انظر TillCatalogSwitch::state */
+            posCatalog?: PosCatalogState;
+            /* ‏‏مفتاحُ إيقاف الرواتب في المصاريف الشهرية — انظر PayrollExpenseSwitch::state */
+            payrollExpenses?: PayrollExpenseState;
+            /* ‏‏مفتاحُ إيقاف تعديل فواتير العملاء — انظر InvoiceCorrectionsSwitch::state */
+            invoiceCorrections?: InvoiceCorrectionsState;
+            /* ‏‏وكيف يربط التجّارُ الجدد واتسابهم — انظر WhatsAppMerchantLink::state */
+            whatsappLink?: WhatsAppLinkState;
+            whatsappSharedCost?: SharedCost;
+            channelAutomations?: ChannelAutomationsState;
+            whatsappCampaigns?: WhatsappCampaignsState;
+            instagram?: InstagramPlatformState;
             mail?: MailStatus;
             plans: SelectOption[];
             whatsapp?: SharedConnection | null;
@@ -336,6 +360,15 @@ export default function PlatformSettings() {
                 </div>
             )}
 
+            {/*
+                ‏‏وطريقُ ربط واتساب للتجّار الجدد خارج النموذج وفوقه — هو أوّل قرارٍ في التبويب: بابُه `super-admin.whatsapp.merchant-link.*`،
+                يُقيَّد فيه من بدّله وكان ماذا وصار ماذا (`WhatsAppMerchantLink`).
+            */}
+            {tab === 'whatsapp' && whatsappLink && <WhatsAppMerchantLinkSwitch state={whatsappLink} locale={locale} />}
+            {tab === 'whatsapp' && whatsappSharedCost && <WhatsAppSharedCost cost={whatsappSharedCost} />}
+            {tab === 'whatsapp' && channelAutomations && <ChannelAutomationsSwitch state={channelAutomations} />}
+            {tab === 'whatsapp' && whatsappCampaigns && <WhatsappCampaignsSwitch state={whatsappCampaigns} />}
+            {tab === 'instagram' && instagram && <InstagramPlatformCard state={instagram} />}
             <form onSubmit={submit}>
                 {tab === 'general' && (
                     <Card className="p-6">
@@ -1134,6 +1167,14 @@ export default function PlatformSettings() {
                 وتبويب «عامة» فيه «اللغة الافتراضية» وهي شيء آخر: لغة المنصة
                 لمن لم يختر بعد، لا لغة من يقرأ هذه الشاشة الآن.
             */}
+            {/*
+                ‏‏ومفتاحُ كتالوج الصندوق خارج النموذج أيضًا: له بابُه (`super-admin.pos-catalog.update`)،
+                يُقيَّد فيه من بدّله وكان ماذا وصار ماذا — لا حقلٌ يُحفظ مع غيره.
+            */}
+            {tab === 'pos' && posCatalog && <PosCatalogSwitch state={posCatalog} locale={locale} />}
+            {tab === 'invoices' && invoiceCorrections && <InvoiceCorrectionsSwitch state={invoiceCorrections} locale={locale} />}
+            {tab === 'payroll' && payrollExpenses && <PayrollExpenseSwitch state={payrollExpenses} locale={locale} />}
+
             {tab === 'language' && (
                 <Card className="p-6">
                     <h3 className="mb-1 text-[18px] font-bold text-[#111]">{t('لغة واجهتك')}</h3>

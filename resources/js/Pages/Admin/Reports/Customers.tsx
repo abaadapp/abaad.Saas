@@ -7,6 +7,8 @@ import BackToReports from '@/Components/BackToReports';
 import { type ReportRange } from '@/Components/RangeTabs';
 import PeriodControls, { PeriodButton, type PeriodState } from '@/Components/PeriodControls';
 import StatCard from '@/Components/StatCard';
+import { useReportLive } from '@/Components/ReportScreen';
+import LiveUpdated from '@/Components/LiveUpdated';
 import { Card } from '@/Components/ui/card';
 import {
     Table,
@@ -47,6 +49,7 @@ interface Props {
 export default function ReportsCustomers() {
     const { rows, limit, summary, period, rangeLabel, context } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    const { updatedAt, refreshing } = useReportLive(period);
     // نافذةُ الفترة واحدة: يفتحها زرُّ الرأس بجوار «تصدير»، وتُرسم في `PeriodControls`
     const [picking, setPicking] = useState(false);
     const m = (v: number) => money(v, context!.currency);
@@ -97,6 +100,7 @@ export default function ReportsCustomers() {
                         <StatCard key={s.label} stat={s} index={i} />
                     ))}
                 </div>
+                <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-4" />
 
                 <Card className="overflow-hidden">
                     <div className="border-b border-[var(--ui-border,#e8e8e8)] px-5 py-4">

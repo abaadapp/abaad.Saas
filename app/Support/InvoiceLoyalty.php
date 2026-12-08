@@ -2,16 +2,16 @@
 
 namespace App\Support;
 
-use App\Models\Business;
 use App\Models\Customer;
+use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerPayment;
 use App\Models\CustomerPaymentAllocation;
 use App\Models\CustomerPaymentLink;
 use App\Models\PointTransaction;
-use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * نقاطُ الولاء على فاتورة عميلٍ سُدّدت برابط Paymob.
@@ -68,14 +68,13 @@ class InvoiceLoyalty
     /** هل الولاءُ عاملٌ في المتجر الآن — مفتاحُ التاجر وباقتُه، كـ`PosController::loyaltyOn` */
     public static function on(int $businessId): bool
     {
-        $enabled = (string) (Setting::where('business_id', $businessId)->where('key', 'loyalty_enabled')->value('value') ?? '1') !== '0';
-
-        return $enabled && PlanFeatures::allows(Business::find($businessId), 'loyalty');
+        return Loyalty::on($businessId);
     }
 
+    // ونسبةُ الاكتساب من البابِ نفسِه الذي يقرؤه الصندوق (`Loyalty::rules`)
     public static function rate(int $businessId): float
     {
-        return (float) (Setting::where('business_id', $businessId)->where('key', 'loyalty_earn_rate')->value('value') ?? 5);
+        return Loyalty::rules($businessId)['earn_rate'];
     }
 
     /**
@@ -228,6 +227,164 @@ class InvoiceLoyalty
         return max(0.0, min(1.0, ($total - min($earned, $total)) / $total));
     }
 
+    /** مصدرُ حركات «المكتسَب يتبع الصافي» على فاتورةٍ — وكلُّ إشعارٍ بلاحقته */
+    public static function netKey(CustomerInvoice $invoice): string
+    {
+        return 'cinv:'.$invoice->id.':net';
+    }
+
+    /** مفتاحُ السياسة المحاسبيّة لقواعد نقاط الإرجاع م15–م18 (`AccountingPolicies::REGISTRY`) */
+    public const RETURN_RULES = 'loyalty_return_rules';
+
+    /**
+     * أتسري قواعدُ نقاط الإرجاع (#292) في هذا المتجر الآن؟ — الموجزان T وU.
+     *
+     * قرّرها المالك (م15–م18) وينتظر المحاسبُ تأكيدَ معالجتها: فهي مطفأةٌ لكلّ متجرٍ حتى
+     * تُعتمد وتُتاح ويشغّلها صاحبُ النشاط. ومطفأةً يبقى كلُّ شيءٍ كما كان قبلها: الإرجاعُ
+     * بالمبلغ، والنقاطُ المستبدلة تعود بحصّة المبلغ (`returnPointsForCredit`)، ولا يتبع
+     * المكتسَبُ صافيَ المشتريات، ولا إرجاعَ بالبنود.
+     */
+    public static function returnRulesOn(int $businessId): bool
+    {
+        return AccountingPolicies::on($businessId, self::RETURN_RULES);
+    }
+
+    /**
+     * أللورقة أثرٌ في الولاء؟ — نقاطٌ صُرفت عليها، أو كُسبت بسداد رابطٍ منها.
+     */
+    public static function touches(CustomerInvoice $invoice): bool
+    {
+        return CustomerInvoices::pointsSpent($invoice) > 0
+            || PointTransaction::where('business_id', $invoice->business_id)->where('customer_invoice_id', $invoice->id)
+                ->where('source_key', 'like', 'link:%')->where('points', '>', 0)->exists();
+    }
+
+    /**
+     * ═══ النقاطُ لا تُحسب من مبلغٍ بلا بنود ═══
+     *
+     * قرارُ المالك (2026-11-28): إشعارٌ دائنٌ عن إرجاع بضاعةٍ على ورقةٍ لها أثرٌ في
+     * الولاء يُسمّي بنودَه وكميّاتِها — فتعود النقاطُ المستبدلة وتُسحب المكتسبةُ بحصّة
+     * تلك البنود وقيمها المحفوظة. والإشعارُ اليدويّ مبلغٌ بلا بنود: لا يُعرف منه أيُّ
+     * بندٍ رُدّ، والنسبةُ من المبلغ تخمين. فيُردّ إرجاعٌ كهذا بسببه، ولا يُخمَّن.
+     *
+     * والإشعارُ اليدويّ بخصمٍ أو بتصحيح خطأٍ يصدر كما كان — ولا يحرّك نقطة
+     * (`noteLeavesPoints`): حالاتُه تُدرس وحدها ويقرّرها صاحبُ النشاط.
+     *
+     * @throws ValidationException
+     */
+    public static function assertReturnNamesItsLines(CustomerInvoice $invoice, ?string $basis): void
+    {
+        if ($basis === CustomerCreditNote::RETURN && self::touches($invoice)) {
+            throw ValidationException::withMessages(['basis' => __('لهذه الفاتورة نقاط ولاء — إرجاع البضاعة عليها يحدد البنود وكمياتها، لا مبلغًا تُخمَّن منه النقاط. حدّد البنود المُرجَعة وكمياتها في نموذج الإرجاع.')]);
+        }
+    }
+
+    /**
+     * إشعارٌ دائنٌ يدويٌّ بلا بنود على ورقةٍ لها أثرٌ في الولاء — لا يحرّك نقطة،
+     * ويُكتب في سجلّ النشاط أنّه لم يحرّكها، فيراه صاحبُ النشاط ويقرّر.
+     */
+    public static function noteLeavesPoints(CustomerInvoice $invoice, CustomerCreditNote $note): void
+    {
+        if (! self::touches($invoice)) {
+            return;
+        }
+
+        Activity::log('updated', 'لم تُحرَّك نقاط الولاء على '.$invoice->number.' بإشعار الدائن '.$note->number
+            .': إشعار بمبلغ بلا بنود، والنقاط لا تُحسب من مبلغ. بانتظار قرار صاحب النشاط.', [
+                'subject_id' => $invoice->id, 'subject_type' => 'customer_invoice', 'business_id' => (int) $invoice->business_id,
+            ]);
+    }
+
+    /**
+     * ═══ المكتسَبُ يتبع صافيَ المشتريات بعد التصحيح ═══
+     *
+     * نقاطُ الفاتورة تُكسب حين يُسدَّد منها برابط (`decide`): على ما خُصِّص لها. فإن نقص
+     * إجماليُّها بعد ذلك بإشعارٍ دائن صار المدفوعُ أكثرَ ممّا اشتراه العميلُ فعلًا، والفرقُ
+     * رصيدٌ له لا مشتريات. فيبقى له من نقاط الرابط بنسبة الصافي إلى المدفوع:
+     *
+     *     ما يبقى(الصافي) = floor(المكتسَب × min(1, الصافي ÷ المدفوع برابط))
+     *
+     * وكلُّ إشعارٍ يُحسب أثرُه وحده — الفرقُ بين «ما يبقى» قبله وبعده:
+     *
+     *   - **دائن:** يُسحب الفرق، ولا يُسحب أكثرُ ممّا في رصيد العميل الآن — فلا رصيدَ
+     *     سالبًا ولا مطالبةَ بمال. وما لم يُسحب لأنّه صرفه قبلُ يُكتب في سجلّ النشاط بعدده
+     *     ولا يُعاد طلبُه لاحقًا: القرارُ فيه لصاحب النشاط.
+     *   - **مدين:** يعيد الفرقَ إن رفع الصافيَ — ولا يعيد أكثرَ ممّا سُحب فعلًا قبله. ولا
+     *     يمنح نقاطًا جديدة بنفسه: الزيادةُ تُكسب حين تُسدَّد برابط، بالقاعدة نفسِها.
+     *
+     * لا شيءَ هنا إن لم يُكسب على الفاتورة شيءٌ برابط، أو لم يتغيّر «ما يبقى». ولا يُعاد
+     * حسابُ نقاطٍ قديمة: يتحرّك عند إشعارٍ جديد وحده. وكلُّ حركةٍ بمفتاحها الفريد.
+     *
+     * @param  float  $signed  مبلغُ الإشعار بإشارته: سالبٌ للدائن، موجبٌ للمدين
+     */
+    public static function followNet(CustomerInvoice $invoice, float $signed, string $suffix, string $label, ?int $userId = null): void
+    {
+        $bid = (int) $invoice->business_id;
+        $locked = CustomerInvoice::where('business_id', $bid)->lockForUpdate()->find($invoice->id);
+        if (! $locked || ! $locked->customer_id || abs($signed) < 0.0005) {
+            return;
+        }
+
+        $earned = (int) PointTransaction::where('customer_invoice_id', $locked->id)->where('source_key', 'like', 'link:%')->sum('points');
+        $paidB = (int) round(self::earnedAllocations($locked) * 1000);
+        if ($earned <= 0 || $paidB <= 0) {
+            return;
+        }
+
+        $afterB = (int) round($locked->effectiveTotal() * 1000);
+        $beforeB = $afterB - (int) round($signed * 1000);
+        $keep = fn (int $netB) => intdiv($earned * max(0, min($netB, $paidB)), $paidB);
+        $delta = $keep($afterB) - $keep($beforeB);
+
+        $key = self::netKey($locked).':'.$suffix;
+        if ($delta === 0 || PointTransaction::where('source_key', $key)->exists()) {
+            return;
+        }
+
+        $customer = Customer::withTrashed()->where('business_id', $bid)->whereKey($locked->customer_id)->lockForUpdate()->first();
+        if (! $customer) {
+            return;
+        }
+
+        if ($delta < 0) {
+            $take = min(-$delta, max(0, (int) $customer->points));
+            $short = -$delta - $take;
+            if ($take > 0) {
+                $customer->decrement('points', $take);
+                PointTransaction::create([
+                    'business_id' => $bid, 'customer_id' => $customer->id, 'customer_invoice_id' => $locked->id,
+                    'type' => 'redeem', 'points' => -$take, 'balance_after' => (int) $customer->points,
+                    // «عكس نقاط» صدرُها: بوابةُ العميل تقرؤها عكسًا لا استعمالًا (`RibbonPortal\Account::move`)
+                    'note' => Str::limit('عكس نقاط مكتسبة بقدر ما نقص من صافي الفاتورة '.$locked->number.' بعد '.$label
+                        .($short > 0 ? ' — ولم يُسحب '.$short.' لأن الرصيد لا يكفي' : ''), 250, ''),
+                    'source_key' => $key,
+                ]);
+            }
+            if ($short > 0) {
+                Activity::log('updated', 'لم يُسحب '.$short.' نقطة مكتسبة من العميل '.$customer->name.' بعد '.$label.' على '.$locked->number
+                    .': صرفها قبل التصحيح، والرصيد لا ينزل تحت الصفر. بانتظار قرار صاحب النشاط.', [
+                        'subject_id' => $locked->id, 'subject_type' => 'customer_invoice', 'business_id' => $bid,
+                    ]);
+            }
+
+            return;
+        }
+
+        // مدين: لا يعيد أكثرَ ممّا سُحب فعلًا قبله
+        $taken = -(int) PointTransaction::where('customer_invoice_id', $locked->id)->where('source_key', 'like', self::netKey($locked).':%')->sum('points');
+        $give = min($delta, max(0, $taken));
+        if ($give <= 0) {
+            return;
+        }
+        $customer->increment('points', $give);
+        PointTransaction::create([
+            'business_id' => $bid, 'customer_id' => $customer->id, 'customer_invoice_id' => $locked->id,
+            'type' => 'earn', 'points' => $give, 'balance_after' => (int) $customer->points,
+            'note' => Str::limit('إعادة نقاط مكتسبة سُحبت من قبل بعد أن عاد صافي الفاتورة '.$locked->number.' — '.$label, 250, ''),
+            'source_key' => $key,
+        ]);
+    }
+
     /**
      * يعكس نقاطَ تحصيلٍ أُلغي — في معاملة الإلغاء، مرّةً واحدة.
      *
@@ -332,6 +489,8 @@ class InvoiceLoyalty
      */
     public static function rows(CustomerInvoice $invoice): array
     {
+        $redeem = CustomerInvoices::redeemKey($invoice);
+
         return PointTransaction::where('business_id', $invoice->business_id)
             ->where('customer_invoice_id', $invoice->id)
             ->with('payment:id,number')
@@ -339,6 +498,21 @@ class InvoiceLoyalty
             ->map(fn (PointTransaction $t) => [
                 'id' => $t->id,
                 'type' => $t->type,
+                /*
+                 * وكلُّ حركةٍ باسمها — من مفتاحها لا من إشارتها.
+                 *
+                 * كانت كلُّ حركةٍ سالبةٍ على الورقة عكسَ تحصيلٍ أُلغي، فتُقرأ
+                 * «عكس تحصيلٍ ملغى». والاستبدالُ على فاتورة العميل
+                 * (`CustomerInvoices::spendPoints`) جعل للسالبة معنًى آخر،
+                 * ولإعادتها بإشعارٍ أو بإلغاءٍ معنيين آخرين.
+                 */
+                'kind' => match (true) {
+                    $t->source_key === $redeem => 'spent',
+                    str_starts_with((string) $t->source_key, $redeem.':cn:') => 'returned_credit',
+                    $t->source_key === $redeem.':reverse' => 'returned_cancel',
+                    $t->type === 'redeem' => 'reversal',
+                    default => 'earned',
+                },
                 'points' => (int) $t->points,
                 'balance_after' => (int) $t->balance_after,
                 'payment' => $t->payment?->number,

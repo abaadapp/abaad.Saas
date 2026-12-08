@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Exceptions\SettlementRefused;
 use App\Http\Controllers\Controller;
+use App\Models\BoutiquePieceCheck;
 use App\Models\BoutiqueReturn;
 use App\Models\Branch;
 use App\Models\Order;
@@ -408,10 +409,11 @@ class OrderDetailController extends Controller
     {
         abort_unless(auth()->user()?->may(Permissions::PREPARATION_CANCEL), 403);
         $order = Order::where('business_id', $this->bid())->where('number', $number)->firstOrFail();
-        abort_unless(BoutiqueDues::active((int) $order->business_id), 404);
+        // قطعُ طلبٍ سُجّل مستحقُّها تُحسم ولو أُطفئ الحسابُ بعده
+        abort_unless(BoutiqueDues::reachableFor($order), 404);
 
         $data = $request->validate([
-            'action' => ['required', Rule::in(['returned', 'lost'])],
+            'action' => ['required', Rule::in(['returned', 'lost', 'damaged'])],
             'pieces' => ['required', 'array', 'min:1'],
             'pieces.*' => ['integer', 'min:0', 'max:1000'],
         ]);
@@ -420,7 +422,9 @@ class OrderDetailController extends Controller
         if ($data['action'] === 'returned') {
             BoutiqueDues::returned($order, __('عادت القطعة بعد الإلغاء'), $pieces);
         } else {
-            BoutiqueDues::confirmLost($order, array_map('intval', array_keys(array_filter($pieces))));
+            // «لن تعود» أو «عادت تالفة» — حالٌ وسببٌ وحدهما، والمالُ والرفُّ كما هما (`BoutiqueDues::confirm`)
+            BoutiqueDues::confirm($order, array_map('intval', array_keys(array_filter($pieces))),
+                $data['action'] === 'lost' ? BoutiqueDues::LOST : BoutiqueDues::DAMAGED);
         }
 
         return back()->with('toast', ['msg' => __('حُفظت حالُ قطع البوتيك'), 'type' => 'success']);
@@ -455,6 +459,49 @@ class OrderDetailController extends Controller
     }
 
     /**
+     * قطعُ بوتيكٍ منفردةٌ أُلغي طلبُها بعد خروجها و«لم يُتحقَّق منها»: كم سليمةً وكم تالفةً وكم لم تعد —
+     * كلُّها أو بعضُها، والباقي ينتظر.
+     *
+     * بإذن الإلغاء نفسِه. ومرّةً واحدة لكلّ قطعة — `BoutiqueReturns::receiveChecked`. ولا مال.
+     */
+    public function boutiqueChecks(Request $request, string $number)
+    {
+        abort_unless(auth()->user()?->may(Permissions::PREPARATION_CANCEL), 403);
+        $order = Order::where('business_id', $this->bid())->where('number', $number)->firstOrFail();
+
+        $data = $request->validate([
+            'check' => ['required', 'integer'],
+            // ما رآه المستلمُ باقيًا — نقرتان أو استلامٌ سبقه يُردّان (`BoutiqueReturns::receiveChecked`)
+            'remaining' => ['required', 'integer', 'min:1', 'max:1000'],
+            'sellable' => ['required', 'integer', 'min:0', 'max:1000'],
+            'damaged' => ['required', 'integer', 'min:0', 'max:1000'],
+            'lost' => ['required', 'integer', 'min:0', 'max:1000'],
+        ]);
+
+        $row = BoutiquePieceCheck::where('business_id', $order->business_id)->where('order_id', $order->id)->findOrFail($data['check']);
+
+        try {
+            BoutiqueReturns::receiveChecked($row, (int) $data['sellable'], (int) $data['damaged'], (int) $data['lost'], __('استُلمت قطعة البوتيك بعد الإلغاء'), (int) $data['remaining']);
+        } catch (SettlementRefused $e) {
+            return back()->withErrors(['pieces' => $e->getMessage()]);
+        }
+
+        return back()->with('toast', ['msg' => __('حُفظت حالُ قطع البوتيك'), 'type' => 'success']);
+    }
+
+    /**
+     * ما يُسأل عنه عند إلغاء طلبٍ من بابٍ لا يحمل قطعَه (لوحة التجهيز، قائمة المبيعات) — يُطلب ساعةَ الإلغاء.
+     */
+    public function cancelQuestion(string $number)
+    {
+        abort_unless(auth()->user()?->may(Permissions::PREPARATION_CANCEL), 403);
+        // بنطاق شاشة الطلب نفسِه — فرعُ المستخدم الحاليّ (`find`)
+        $order = $this->find($number);
+
+        return response()->json(BoutiqueReturns::cancelQuestion($order, auth()->user()));
+    }
+
+    /**
      * نقل الحالة — بحارسٍ في الخادم لا في الشاشة.
      *
      * الشاشة تعرض ما يجوز، والطلب يصل من عنوانٍ يُكتب. و«تم التسليم ← قيد
@@ -467,14 +514,13 @@ class OrderDetailController extends Controller
 
         $data = $request->validate([
             'status' => ['required', 'string', Rule::in(OrderStatus::ALL)],
-            // حالُ كلّ قطعة بوتيك عند الإلغاء: [رقمُ الصفّ => عادت، لم تعد] — والباقي لم يُتحقَّق منه
-            'pieces' => ['nullable', 'array'],
-            'pieces.*.returned' => ['nullable', 'integer', 'min:0', 'max:1000'],
-            'pieces.*.lost' => ['nullable', 'integer', 'min:0', 'max:1000'],
-            // وبنودُ البوتيك التي حملتها ورقة: [رقمُ البند => سليم، تالف] — والباقي لم يُستلم (`BoutiqueReturns::onCancel`)
-            'lines' => ['nullable', 'array'],
-            'lines.*.sellable' => ['nullable', 'integer', 'min:0', 'max:1000'],
-            'lines.*.damaged' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            /*
+             * وحالُ قطع البوتيك عند الإلغاء — `OrderTransition::boutiqueAnswerRules`:
+             * قطعُ الباقات [رقمُ الصفّ => عادت، تالفة، لم تعد] والباقي لم يُتحقَّق منه؛
+             * وبنودُ ورقةٍ [رقمُ البند => سليم، تالف] والباقي لم يُستلم؛ والمنفردةُ بلا ورقة
+             * [رقمُ البند => سليم، تالف، لم تعد] والباقي بعد خروج الطلب لم يُتحقَّق منه.
+             */
+            ...OrderTransition::boutiqueAnswerRules(),
         ]);
 
         /*
@@ -493,8 +539,7 @@ class OrderDetailController extends Controller
         $from = null;
 
         // بابٌ واحد للنقل تدخل منه هذه الشاشة ولوحة التجهيز — انظر OrderTransition
-        $pieces = isset($data['pieces']) ? array_map(fn ($p) => array_map('intval', (array) $p), $data['pieces']) : null;
-        $lines = isset($data['lines']) ? array_map(fn ($l) => array_map('intval', (array) $l), $data['lines']) : null;
+        [$pieces, $lines] = OrderTransition::boutiqueAnswers($data);
         if ($error = OrderTransition::apply($order, $data['status'], $from, $pieces, $lines)) {
             return back()
                 ->with('toast', ['msg' => $error, 'type' => 'danger'])

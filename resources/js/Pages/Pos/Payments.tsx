@@ -121,7 +121,7 @@ export default function PosPayments() {
                             columns={columns}
                             rowKey={(r) => r.number}
                             searchPlaceholder="ابحث برقم الفاتورة أو العميل…"
-                            searchable={(r) => `${r.number} ${r.customer} ${r.employee} ${r.payment}`}
+                            searchable={(r) => `${r.number} ${r.customer} ${r.employee} ${r.payment} ${t(r.payment)}`}
                             filters={filters}
                             empty={t('لا مقبوضات في هذه الوردية بعد')}
                             toolbar={

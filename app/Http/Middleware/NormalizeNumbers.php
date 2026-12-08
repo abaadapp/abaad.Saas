@@ -52,6 +52,8 @@ class NormalizeNumbers
         'price', 'cost', 'amount', 'discount', 'tax', 'total', 'subtotal',
         'delivery_fee', 'opening_balance', 'monthly', 'yearly', 'monthly_price',
         'yearly_price', 'free_threshold', 'fee', 'paid', 'unit_price', 'balance',
+        // قطعُ بوتيكٍ رُدّت: كم عاد سليمًا وكم تالفًا
+        'sellable', 'damaged',
         // سعرُ إضافةِ قطعة البوتيك للعميل — انظر BoutiquePartsController
         'addon_price',
         'min_order', 'value', 'salvage_value',
@@ -63,6 +65,8 @@ class NormalizeNumbers
          * أمامه. وكشفه `ArabicNumeralsTest` قبل أن يصل الخادم.
          */
         'paid_amount',
+        // وسدادُ سند المورّد عند اعتماده (متجر سعود) — يُكتب بلوحةٍ عربيّة كغيره
+        'pay_amount',
         // وتسويةُ Paymob: الإجماليُّ والصافي يُكتبان من كشفها بلوحةٍ عربيّة كغيرهما
         'gross', 'net',
         // رسومُ توصيل الموقع وحدُّ مجّانه — يكتبهما صاحبُ المحلّ في إعداداته
@@ -73,9 +77,18 @@ class NormalizeNumbers
 
         // النسب والحدود
         'vat_rate', 'loyalty_earn_rate', 'percent',
+        // وقواعدُ استبدال النقاط في صفحة «برنامج الولاء» — قيمةٌ عشريّةٌ وحدودٌ تُكتب بلوحةٍ عربيّة
+        'loyalty_redeem_value', 'loyalty_redeem_percent', 'loyalty_redeem_min_invoice', 'loyalty_redeem_points',
+        'loyalty_redeem_min', 'loyalty_redeem_max_pct', 'loyalty_redeem_max_amount',
+        // وقيمةُ خصم النقاط كما عرضها الصندوق — `PosController::resolveRedemption`
+        'redeem_discount',
+        // وإجماليُّ البيعة كما قرأه الكاشير — `PosController::assertScreenTotal`
+        'expected_total',
         'wastage_percent', 'threshold', 'monthly_target',
         // ونسبةُ المحلّ من بوتيكٍ يبيع تحت سقفه — يكتبها بلوحةٍ عربيّة كغيرها
         'commission_rate',
+        // وجدولُ الحماية الاجتماعية: النسبةُ والسقفُ يكتبهما المحاسبُ بلوحةٍ عربيّة
+        'rate_percent', 'ceiling',
 
         // الكميّات — عشريّةٌ في التركيب والاستلام
         'quantity', 'inventory_quantity',

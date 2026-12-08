@@ -63,10 +63,15 @@ class WhatsAppOrderCheckout
         ];
     }
 
-    /** تسعيرُ الموقع للسلّة — يرمي ما يرميه هناك (نفد، أُوقف، إضافةٌ مغلقة) */
+    /**
+     * تسعيرُ الموقع للسلّة — يرمي ما يرميه هناك (نفد، أُوقف، إضافةٌ مغلقة).
+     *
+     * إلّا «نفدت الكمية» اليدويّة: قرارُ الموقع وحده (`WebsiteSoldOut`)،
+     * والمحادثةُ تعرض الصنفَ وتبيعه كما كانت.
+     */
     public static function quote(Business $business, array $cart, array $details): array
     {
-        return WebCheckout::quote($business, self::payload($cart, $details));
+        return WebCheckout::quote($business, self::payload($cart, $details), fromWhatsApp: true);
     }
 
     /**
@@ -154,6 +159,16 @@ class WhatsAppOrderCheckout
 
         try {
             return DB::transaction(function () use ($business, $session, $preview, $preparation, $bid) {
+                /*
+                 * والرفُّ أوّلَ المعاملة — قبل الزبون الجديد والورقة.
+                 *
+                 * كتابةُ زبونٍ جديد تطلب صفَّ المتجر بمفتاحها الأجنبيّ، فقفلُ الأصناف
+                 * داخل `CustomerInvoices::create` يأتي بعدها متأخّرًا: بيعٌ في الصندوق
+                 * يمسك الصنفَ ويطلب المتجر، وهذه تمسك المتجرَ وتطلب الصنف. فيُقفل هنا
+                 * كما يقفله البيع (`StockLedger::lockShelves`)، وما بعده كما كان.
+                 */
+                StockLedger::lockShelves($bid, array_column($preview['items'], 'product_id'));
+
                 $locked = WhatsAppOrderSession::whereKey($session->id)->lockForUpdate()->firstOrFail();
 
                 if ($locked->customer_invoice_id !== null) {

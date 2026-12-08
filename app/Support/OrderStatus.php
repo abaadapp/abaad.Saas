@@ -93,6 +93,27 @@ class OrderStatus
         self::COMPLETED,
     ];
 
+    /**
+     * خرجت قطعُ الطلب من المحلّ — فإلغاؤه بعدها مرتجعٌ يُسأل عن حاله.
+     *
+     * مع السائق («خرج للتوصيل»)، أو عادت منه بحالٍ لا تُعرف («تعذّر التوصيل»)،
+     * أو بلغت الزبون. وبيعةُ المنضدة تُسلَّم ساعةَ بيعها فتُسجَّل «مكتمل»
+     * (`PosController::checkout`). وما قبلها («جديد»، «مؤكّد»، «قيد التجهيز»،
+     * «جاهز») لم يغادر الرفّ — انظر `BoutiqueReturns::onCancelBeforeSheet`.
+     */
+    public const LEFT_SHOP = [
+        self::OUT_FOR_DELIVERY,
+        self::DELIVERY_FAILED,
+        self::DELIVERED,
+        self::PICKED_UP,
+        self::COMPLETED,
+    ];
+
+    public static function leftShop(?string $status): bool
+    {
+        return $status !== null && in_array($status, self::LEFT_SHOP, true);
+    }
+
     /** أبلغ هذا الطلبُ يدَ الزبون؟ */
     public static function fulfilled(?string $status): bool
     {

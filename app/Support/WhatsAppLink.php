@@ -86,6 +86,11 @@ class WhatsAppLink
             return self::ERROR;
         }
 
+        // ‏‏ورُبط عبر تطبيق أبعاد ولم تثبت جهةُ رسومه — مربوطٌ ولا يُرسل (`WhatsAppBillingLock`)
+        if (filled($c->phone_number_id) && WhatsAppBillingLock::stop($c) !== null) {
+            return self::BILLING_UNPROVEN;
+        }
+
         if ($c->status === WhatsAppConnection::REAUTH || self::daysLeft($c) !== null && self::daysLeft($c) <= self::ALERT_DAYS[0]) {
             return self::REAUTH;
         }
@@ -170,6 +175,8 @@ class WhatsAppLink
             'phone_number_id' => $c?->phone_number_id,
             'display_phone_number' => $c?->display_phone_number,
             'coexistence' => (bool) ($c?->coexistence),
+            // ‏‏ومزامنةُ تطبيق واتساب للأعمال — الجهاتُ والمحادثاتُ السابقة وانفصالُه (`WhatsAppCoexistence::view`)
+            'sync' => WhatsAppCoexistence::view($c),
             'connected_at' => optional($c?->connected_at)->format('Y-m-d H:i'),
             'connected_by' => $c?->connectedBy?->name,
             'last_webhook_at' => optional($c?->last_webhook_at)->format('Y-m-d H:i'),

@@ -25,6 +25,8 @@ import { money, number } from '@/lib/format';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import type { PageProps } from '@/types';
 
 interface StatementRow {
@@ -94,9 +96,16 @@ const TABS = [
 type TabKey = (typeof TABS)[number]['key'];
 
 export default function FinanceStatement() {
-    const { account, accounts, statement, lines, reconciliation, today, context } =
+    const { account, accounts, statement, lines, reconciliation, today, context, auth } =
         usePage<PageProps<Props>>().props;
+    // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['statement', 'lines', 'reconciliation', 'today'],
+        interval: 30000,
+    });
     const t = useTranslate();
+    // استيرادُ الكشف ومطابقتُه وحذفُه فعلٌ باسمه — كما يقبله الخادم (`may:bank.reconcile`)
+    const mayReconcile = (auth?.mayActions ?? []).includes('bank.reconcile');
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
     const currency = context!.currency;
@@ -181,6 +190,7 @@ export default function FinanceStatement() {
                             <StatCard key={s.label} stat={s} index={i} />
                         ))}
                     </div>
+                    <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-5" />
 
                     <Card className="overflow-hidden">
                         <Table>
@@ -281,12 +291,16 @@ export default function FinanceStatement() {
                             </label>
 
                             <div className="mt-4 flex flex-wrap items-center gap-2">
-                                <Button type="submit" disabled={!file}>
+                                <Button type="submit" disabled={!file || !mayReconcile}>
                                     <Upload />
                                     {t('استيراد ومطابقة')}
                                 </Button>
 
-                                {reconciliation.lines > 0 && (
+                                {!mayReconcile && (
+                                    <span className="text-[12px] text-[#9ca3af]">{t('مطابقة كشف البنك تُمنح بالاسم من «صلاحيات الموظفين».')}</span>
+                                )}
+
+                                {mayReconcile && reconciliation.lines > 0 && (
                                     <>
                                         <Button
                                             type="button"
@@ -336,6 +350,7 @@ export default function FinanceStatement() {
                                     <StatCard key={s.label} stat={s} index={i} />
                                 ))}
                             </div>
+                                <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-5" />
 
                             <Card className="overflow-hidden">
                                 <Table>

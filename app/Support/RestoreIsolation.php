@@ -53,12 +53,15 @@ final class RestoreIsolation
         'transactions' => ['order_id' => 'orders'],
         'inventory_movements' => ['product_id' => 'products'],
         'purchase_order_items' => ['product_id' => 'products'],
-        'orders' => ['user_id' => 'users', 'branch_id' => 'branches', 'shift_id' => 'shifts'],
+        // ‏و`sent_by_user_id` من أرسل بيعةَ الطابور (`TillTicket`)؛ و`till_ticket_id` يشير إلى جدولٍ لا يُنسخ (`TenantTables::NOT_MINE`)
+        'orders' => ['user_id' => 'users', 'branch_id' => 'branches', 'shift_id' => 'shifts', 'sent_by_user_id' => 'users'],
         'order_items' => [
             'product_id' => 'products', 'season_id' => 'seasons',
             'boutique_id' => 'boutiques', 'boutique_settlement_id' => 'boutique_settlements',
+            'boutique_price_agreement_id' => 'boutique_price_agreements',
         ],
-        'order_edits' => ['order_item_id' => 'order_items', 'user_id' => 'users'],
+        'order_edits' => ['order_item_id' => 'order_items', 'user_id' => 'users', 'boutique_id' => 'boutiques'],
+        'boutique_settlements' => ['transaction_id' => 'transactions'],
         'boutique_component_dues' => [
             'boutique_id' => 'boutiques', 'product_id' => 'products', 'recipe_item_id' => 'recipe_items',
             'addon_id' => 'addons', 'reverses_id' => 'boutique_component_dues', 'user_id' => 'users',
@@ -69,12 +72,39 @@ final class RestoreIsolation
             'boutique_id' => 'boutiques', 'order_id' => 'orders', 'order_item_id' => 'order_items',
             'order_edit_id' => 'order_edits', 'branch_id' => 'branches', 'product_id' => 'products',
             'split_from_id' => 'boutique_returns', 'user_id' => 'users', 'decided_by' => 'users',
+            'customer_credit_note_id' => 'customer_credit_notes',
         ],
-        'boutique_return_recoveries' => ['boutique_id' => 'boutiques', 'user_id' => 'users'],
+        'boutique_piece_checks' => [
+            'boutique_id' => 'boutiques', 'order_id' => 'orders', 'order_item_id' => 'order_items',
+            'order_edit_id' => 'order_edits', 'branch_id' => 'branches', 'product_id' => 'products',
+            'split_from_id' => 'boutique_piece_checks', 'user_id' => 'users',
+        ],
+        'boutique_return_nettings' => [
+            'boutique_id' => 'boutiques', 'order_id' => 'orders', 'order_item_id' => 'order_items',
+            'customer_credit_note_id' => 'customer_credit_notes', 'boutique_settlement_id' => 'boutique_settlements', 'created_by' => 'users',
+        ],
+        'boutique_invoice_lines' => [
+            'boutique_id' => 'boutiques', 'branch_id' => 'branches', 'product_id' => 'products',
+            'boutique_settlement_id' => 'boutique_settlements', 'price_agreement_id' => 'boutique_price_agreements',
+        ],
+        // مرتجعُ بند الفاتورة في جدوله هو — لا في `boutique_returns` (هجرةُ الفواتير لا تمسّ جدولًا قائمًا)
+        'boutique_invoice_returns' => ['user_id' => 'users', 'boutique_invoice_line_id' => 'boutique_invoice_lines'],
+        'boutique_sheet_holds' => [
+            'boutique_id' => 'boutiques', 'boutique_settlement_id' => 'boutique_settlements', 'customer_invoice_id' => 'customer_invoices',
+            'customer_payment_id' => 'customer_payments', 'transaction_id' => 'transactions', 'closed_by' => 'users',
+            'order_item_id' => 'order_items', 'boutique_component_due_id' => 'boutique_component_dues',
+        ],
+        'boutique_classifications' => ['boutique_id' => 'boutiques', 'created_by' => 'users'],
+        'boutique_price_agreement_endings' => ['boutique_id' => 'boutiques', 'boutique_price_agreement_id' => 'boutique_price_agreements', 'created_by' => 'users'],
+        'boutique_price_agreements' => ['boutique_id' => 'boutiques', 'product_id' => 'products', 'variant_id' => 'product_variants', 'created_by' => 'users'],
+        'boutique_sheet_payments' => ['boutique_settlement_id' => 'boutique_settlements', 'expense_id' => 'expenses', 'created_by' => 'users'],
+        'boutique_return_recoveries' => ['boutique_id' => 'boutiques', 'user_id' => 'users', 'transaction_id' => 'transactions'],
         'coupon_redemptions' => ['customer_id' => 'customers'],
         'order_prep_checks' => ['user_id' => 'users'],
         'shifts' => ['user_id' => 'users', 'branch_id' => 'branches'],
         'shift_movements' => ['user_id' => 'users'],
+        // ‏و`removed_id` رقمُ صفٍّ حُذف فلا يشير إلى شيء؛ و`row_id` في روابطه متعدّدُ الجداول (`table_name`)
+        'order_line_removals' => ['order_edit_id' => 'order_edits', 'user_id' => 'users'],
     ];
 
     /** أعمدةُ مساراتِ الملفّات — يُقبل منها ما كان لهذا المتجر قبل الاستعادة */
@@ -103,6 +133,8 @@ final class RestoreIsolation
     public const USER_FIELDS = [
         'name', 'phone', 'role', 'avatar', 'branch', 'status', 'monthly_target',
         'job_title', 'locale', 'permissions', 'basic_salary', 'allowances', 'deleted_at',
+        // ويعود من يرى أرقامَ اللوحة الماليّة كما كان — ونسخةٌ أقدم من العمود لا تحمله فيبقى فارغًا
+        'dashboard_money',
     ];
 
     /** دورٌ لا يصنعه ملفّ — مديرُ المنصّة يُنشأ من المنصّة وحدها */

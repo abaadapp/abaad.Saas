@@ -259,7 +259,7 @@ class EveryClickInPurchasesAnswersTest extends TestCase
             ->post(route('admin.purchases.invoices.approve', $invoice->id))->assertSessionHasNoErrors();
         $this->assertSame(SupplierInvoices::APPROVED, $invoice->fresh()->approval_status);
 
-        $this->actingAs($this->owner)->post(route('admin.purchases.invoices.pay', $invoice->id), [
+        $this->actingAs($this->owner)->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => uniqid('pay-', true), 
             'amount' => 900, 'paid_at' => now()->toDateString(), 'from' => 'cash',
         ])->assertSessionHasNoErrors();
 
@@ -318,7 +318,7 @@ class EveryClickInPurchasesAnswersTest extends TestCase
             ->post(route('admin.purchases.invoices.approve', $invoice->id), ['override_reason' => 'اعتمادُ اختبار'])
             ->assertSessionHasNoErrors();
 
-        $this->actingAs($this->owner)->post(route('admin.purchases.invoices.pay', $invoice->id), [
+        $this->actingAs($this->owner)->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => uniqid('pay-', true), 
             'amount' => 40, 'paid_at' => now()->toDateString(), 'from' => 'cash',
         ])->assertSessionHasNoErrors();
 

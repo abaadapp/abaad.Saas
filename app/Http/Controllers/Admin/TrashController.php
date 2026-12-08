@@ -127,6 +127,9 @@ class TrashController extends Controller
                         ->whereColumn('transactions.id', 'expenses.transaction_id')
                         ->whereNotNull('transactions.journal_entry_id'))
                     ->orWhere('expenses.method', StockLosses::EXPENSE_METHOD));
+            } elseif ($type === 'product') {
+                // وصنفٌ بِيع لبوتيك لا يُمحى (`BoutiqueHistory::productRefusal`) — فلا يُخفى بانقضاء المهلة
+                $q->where(fn ($w) => $w->where('deleted_at', '>=', $since)->orWhereRaw(\App\Support\BoutiqueHistory::productSoldSql()));
             } elseif (in_array($type, self::PURGEABLE, true)) {
                 $q->where('deleted_at', '>=', $since);
             }
@@ -216,6 +219,8 @@ class TrashController extends Controller
              */
             'trashedBranches' => $branches,
             'windowDays' => self::WINDOW_DAYS,
+            // واستعادةُ المصروف ومحوُه فعلٌ باسمه (`may:expense.delete`) — فلا يُرسم بابٌ يُردّ
+            'mayRestoreExpenses' => (bool) auth()->user()?->may(\App\Support\Permissions::EXPENSE_DELETE),
         ];
     }
 
@@ -465,6 +470,11 @@ class TrashController extends Controller
             throw new DomainException(Expense::sheetRefusal($sheet));
         }
 
+        // وصنفٌ بِيع لبوتيك يبقى في المحذوفات بسجلّه (`BoutiqueHistory::productRefusal`)
+        if ($type === 'product' && ($why = \App\Support\BoutiqueHistory::productRefusal($row))) {
+            throw new DomainException($why);
+        }
+
         // المصروفُ يُسأل عنه تحت قفل — انظر `purgeExpense`
         if ($type === 'expense') {
             self::purgeExpense($row);
@@ -491,8 +501,9 @@ class TrashController extends Controller
         foreach ($files as $file) {
             // رابطٌ خارجيّ لا ملفّ على قرصنا — لا يُمَسّ
             // ‏ونسخُه الأخفّ معه (`ImageVariants`) — لا تبقى نسخةٌ بلا أصل
+            // ‏ويُعاد السؤالُ تحت القفل: منتجٌ آخر أخذ الصورةَ نفسَها بين السؤال والمحو يُبقيها
             if ($file && ! str_starts_with($file, 'http')) {
-                ProductImages::forgetFile($file);
+                ProductImages::forgetFile($file, fn () => in_array($file, ProductImages::files($row), true));
             }
         }
 

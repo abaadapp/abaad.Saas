@@ -8,6 +8,7 @@ use App\Models\WhatsAppConnection;
 use App\Support\Activity;
 use App\Support\Demo;
 use App\Support\WhatsAppAutoReply;
+use App\Support\WhatsAppBillingLock;
 use App\Support\WhatsAppConnections;
 use App\Support\WhatsAppEmbeddedSignup;
 use App\Support\WhatsAppFeature;
@@ -16,6 +17,7 @@ use App\Support\WhatsAppLinkHealth;
 use App\Support\WhatsAppOnboarding;
 use App\Support\WhatsAppOrders;
 use App\Support\WhatsAppOwnApp;
+use App\Support\WhatsAppSender;
 use Illuminate\Http\Request;
 
 /**
@@ -95,7 +97,7 @@ class WhatsAppOnboardingController extends Controller
         }
 
         // والتجّارُ يربطون بتطبيقاتهم — التسجيلُ المدمج عبر تطبيق أبعاد ليس طريقَهم (`WhatsAppOwnApp`)
-        if (WhatsAppOwnApp::enabled()) {
+        if (WhatsAppOwnApp::enabledFor((int) $business->id)) {
             return back()->withErrors(['code' => __('الربط يتمّ بتطبيقك الخاص على Meta — اتبع خطوات «اربط تطبيقك» في الصفحة.')]);
         }
 
@@ -188,6 +190,11 @@ class WhatsAppOnboardingController extends Controller
 
         $result = WhatsAppEmbeddedSignup::inspectNumber($connection->phone_number_id, $connection->access_token);
 
+        // ‏‏وما لم نصل إلى Meta لا يُكتب عطبًا على رقمٍ يعمل: «خطأ» تُوقف إرسالَه
+        if (! $result['ok'] && $result['code'] === 'network_error') {
+            return back()->withErrors(['code' => __('تعذّر الوصول إلى Meta — لم يتغيّر شيء. أعد المحاولة بعد قليل.')]);
+        }
+
         if (! $result['ok']) {
             /*
              * وفشلُ الفحص يُكتب على الوصلة — لا يُقال في إشعارٍ يزول.
@@ -238,6 +245,8 @@ class WhatsAppOnboardingController extends Controller
          * أبعاد، ويُكتب ذلك في أعمدة الفحص وحدها (`WhatsAppLinkCheck::recheck`).
          */
         WhatsAppLinkCheck::recheck($connection->refresh());
+        // ‏‏ورقمٌ ينتظر أن يصير رقمَ الإرسال لا ينتظر موعدَ فحصه التالي
+        WhatsAppSender::soon((int) $business->id);
         $health = WhatsAppLinkHealth::state($connection->refresh());
 
         return back()->with('toast', [
@@ -245,6 +254,35 @@ class WhatsAppOnboardingController extends Controller
                 .' — '.WhatsAppLinkHealth::label($health),
             'type' => in_array($health, WhatsAppLinkHealth::HEALTHY, true) ? 'success' : 'warning',
         ]);
+    }
+
+    /** ‏‏«أضفت وسيلة الدفع — اطلب التحقق»: طلبٌ يراجعه فريقُ أبعاد، ولا يُثبت بذاته شيئًا */
+    public function billingRequest()
+    {
+        return $this->billing(fn (WhatsAppConnection $c) => WhatsAppBillingLock::request($c, auth()->user()));
+    }
+
+    /** ‏‏«أصلحت وسيلة الدفع — أعد المحاولة» */
+    public function billingRetry()
+    {
+        return $this->billing(fn (WhatsAppConnection $c) => WhatsAppBillingLock::retry($c, auth()->user()));
+    }
+
+    /** @param  callable(WhatsAppConnection): array{ok: bool, message: string}  $do */
+    private function billing(callable $do)
+    {
+        $business = $this->business();
+
+        if (! $this->mayManage()) {
+            return back()->withErrors(['billing' => __('هذا الإعداد لصاحب الحساب أو مديره.')]);
+        }
+
+        $c = WhatsAppConnections::forBusiness($business->id);
+        $r = $c === null ? ['ok' => false, 'message' => __('اربط رقم متجرك أولًا.')] : $do($c);
+
+        return $r['ok']
+            ? back()->with('toast', ['msg' => $r['message'], 'type' => 'success'])
+            : back()->withErrors(['billing' => $r['message']]);
     }
 
     /**

@@ -49,6 +49,39 @@ class Transaction extends Model
      */
     public const ORDER_REFUND = 'order_refund';
 
+    /**
+     * مالُ البوتيكات في الصندوق والبنك — كلُّ صفٍّ منها مستندُه في شاشة البوتيك (`BoutiqueMovements`).
+     *
+     * سدادُ ورقةٍ (المنفرد)، وسدادُ قطعها، واستردادُ رصيدٍ من البوتيك، وتحصيلُ مطالبة مرتجعٍ منه.
+     */
+    public const BOUTIQUE_SHEET = 'boutique_sheet';
+
+    public const BOUTIQUE_PIECES = 'boutique_pieces';
+
+    public const BOUTIQUE_REFUND = 'boutique_refund';
+
+    public const BOUTIQUE_CLAIM = 'boutique_claim';
+
+    /** ما سُدّدت ورقتُه دونه لأنّ تحصيلَه أُلغي، ثمّ فُكّ وسُدّد (`BoutiqueHolds::pay`) */
+    public const BOUTIQUE_HELD = 'boutique_held';
+
+    public const BOUTIQUE_KINDS = [self::BOUTIQUE_SHEET, self::BOUTIQUE_PIECES, self::BOUTIQUE_REFUND, self::BOUTIQUE_CLAIM, self::BOUTIQUE_HELD];
+
+    /**
+     * تحصيلُ فاتورةِ عميلٍ لا طلبَ وراءها — دخلٌ يومَ القبض لا يومَ الإصدار.
+     *
+     * والفاتورةُ التي تغطّي طلبًا لا تُكتب لها حركةٌ هنا: دخلُها في صفّ بيعتها
+     * (`Transaction::SALE`) منذ يومها. انظر `CollectionRows`.
+     */
+    public const CUSTOMER_COLLECTION = 'customer_collection';
+
+    /**
+     * سدادُ سند مورّد لمتجر سعود وحده (`SaudPurchases::pay`) — خارجٌ يومَ السداد من البنك أو
+     * الصندوق الذي خرج منه. عرضٌ لقيد السداد القائم (`journal_entry_id`) لا قيدٌ ثانٍ، ولا
+     * يقرؤه ربحٌ ولا تكلفة (المخزونُ قُيّد بالاعتماد). وعكسُ الدفعة يُخرجه من المجاميع ويبقيه.
+     */
+    public const SUPPLIER_PAYMENT = 'supplier_payment';
+
     /** ما سُوّي على فاتورةٍ بعد بيعتها — لا يُكتب فوقه صفُّ البيعة */
     public const SETTLEMENT_KINDS = [self::ORDER_BALANCE, self::ORDER_REFUND];
 
@@ -57,6 +90,9 @@ class Transaction extends Model
 
     /** الطلب الذي ولّد هذه الحركة — إن كانت بيعة */
     public function order(): BelongsTo { return $this->belongsTo(Order::class); }
+
+    /** التحصيل الذي ولّد هذه الحركة — إن كانت تحصيلَ فاتورة عميل */
+    public function customerPayment(): BelongsTo { return $this->belongsTo(CustomerPayment::class); }
 
     /**
      * المبيعات وحدها — لا كلُّ ما دخل، ولا ما أُلغي منها.
@@ -81,12 +117,27 @@ class Transaction extends Model
      */
     public function scopeNotCancelled($query)
     {
-        return $query->whereDoesntHave('order', fn ($q) => $q->where('status', Order::CANCELLED));
+        return $query
+            ->whereDoesntHave('order', fn ($q) => $q->where('status', Order::CANCELLED))
+            // وتحصيلٌ أُلغي يخرج دخلُه من المجموع ويبقى صفُّه في السجلّ
+            ->whereDoesntHave('customerPayment', fn ($q) => $q->whereNotNull('cancelled_at'))
+            // وسدادُ مورّدٍ عُكس قيدُه — يخرج من المجموع ويبقى صفُّه (`SUPPLIER_PAYMENT`)
+            ->where(fn ($w) => $w->where('kind', '!=', self::SUPPLIER_PAYMENT)->orWhereNull('kind')
+                ->orWhereNotExists(fn ($r) => $r->selectRaw('1')->from('journal_entries as rev')
+                    ->whereColumn('rev.reverses_id', $w->getModel()->getTable().'.journal_entry_id')));
     }
 
     /** هل أُلغيت فاتورتها؟ — تُوسم في الشاشة ولا تُحذف */
     public function isCancelled(): bool
     {
+        if ($this->kind === self::SUPPLIER_PAYMENT && $this->journal_entry_id !== null) {
+            return \App\Models\JournalEntry::where('reverses_id', $this->journal_entry_id)->exists();
+        }
+
+        if ($this->customer_payment_id !== null && $this->customerPayment?->cancelled_at !== null) {
+            return true;
+        }
+
         return $this->order_id !== null && $this->order?->status === Order::CANCELLED;
     }
 

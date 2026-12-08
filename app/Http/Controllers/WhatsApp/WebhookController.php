@@ -10,9 +10,16 @@ use App\Support\CrmWhatsApp;
 use App\Support\MetaWhatsAppClient;
 use App\Support\SupportWhatsApp;
 use App\Support\WhatsAppAutoReply;
+use App\Support\WhatsAppBillingLock;
+use App\Support\WhatsAppCampaigns;
+use App\Support\WhatsAppCampaignTemplates;
+use App\Support\WhatsAppCoexistence;
 use App\Support\WhatsAppInbox;
 use App\Support\WhatsAppMode;
+use App\Support\WhatsAppOptOuts;
 use App\Support\WhatsAppOwnApp;
+use App\Support\WhatsAppPrices;
+use App\Support\WhatsAppSender;
 use App\Support\WhatsAppStatus;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -39,6 +46,9 @@ use Illuminate\Support\Facades\Log;
  */
 class WebhookController extends Controller
 {
+    /** ‏‏حقلُ إشعار Meta بحال قالب */
+    private const TEMPLATE_STATUS = 'message_template_status_update';
+
     /**
      * تسجيل العنوان عند ميتا — تُنادي مرّةً بكلمةٍ اتفقنا عليها فتُردّ إليها.
      *
@@ -70,7 +80,32 @@ class WebhookController extends Controller
 
         foreach ((array) $request->input('entry', []) as $entry) {
             foreach ((array) ($entry['changes'] ?? []) as $change) {
-                $this->applyChange((array) ($change['value'] ?? []));
+                $field = (string) ($change['field'] ?? 'messages');
+
+                /*
+                 * ‏‏وانفصالُ رقمٍ في تطبيق واتساب للأعمال عن أبعاد — على حساب واتساب (`entry.id`)
+                 * بلا رقم، فلا يمرّ بالباب الذي يعرف الوصلةَ برقمها (`WhatsAppCoexistence::account`).
+                 */
+                if ($field === WhatsAppCoexistence::ACCOUNT_UPDATE) {
+                    WhatsAppCoexistence::account((string) ($entry['id'] ?? ''), (array) ($change['value'] ?? []));
+                    // ‏‏ومالكٌ تبدّل أو شريكٌ أُضيف يوقف حتى تُراجَع جهةُ الرسوم
+                    WhatsAppBillingLock::accountUpdate((string) ($change['value']['waba_info']['waba_id'] ?? $entry['id'] ?? ''), (array) ($change['value'] ?? []));
+                    // ‏‏وحسابٌ تبدّل حالُه عند Meta (حُذف، قُيّد، سُحب تطبيقُنا) لا ينتظر فحصَ الساعة
+                    WhatsAppSender::accountChanged((string) ($change['value']['waba_info']['waba_id'] ?? $entry['id'] ?? ''));
+
+                    continue;
+                }
+
+                // ‏‏وحالُ قالبِ عرضٍ عند Meta — على حساب الأعمال أيضًا (`WhatsAppCampaignTemplates`)
+                if ($field === self::TEMPLATE_STATUS) {
+                    WhatsAppCampaignTemplates::statusChanged((string) ($entry['id'] ?? ''), (array) ($change['value'] ?? []));
+                    // ‏‏وقالبُ إشعارٍ اعتُمد قد يُكمل ما ينتظره رقمُ متجر
+                    WhatsAppSender::accountChanged((string) ($entry['id'] ?? ''));
+
+                    continue;
+                }
+
+                $this->applyChange((array) ($change['value'] ?? []), null, $field);
             }
         }
 
@@ -128,7 +163,13 @@ class WebhookController extends Controller
 
         foreach ((array) $request->input('entry', []) as $entry) {
             foreach ((array) ($entry['changes'] ?? []) as $change) {
-                $this->applyChange((array) ($change['value'] ?? []), $connection);
+                if (($change['field'] ?? null) === self::TEMPLATE_STATUS) {
+                    WhatsAppCampaignTemplates::statusChanged((string) ($entry['id'] ?? ''), (array) ($change['value'] ?? []), $connection);
+
+                    continue;
+                }
+
+                $this->applyChange((array) ($change['value'] ?? []), $connection, (string) ($change['field'] ?? 'messages'));
             }
         }
 
@@ -147,7 +188,7 @@ class WebhookController extends Controller
     /**
      * @param  WhatsAppConnection|null  $pinned  وصلةُ عنوانٍ خاصّ — لا يُكتب منها إلّا لرقمها
      */
-    private function applyChange(array $value, ?WhatsAppConnection $pinned = null): void
+    private function applyChange(array $value, ?WhatsAppConnection $pinned = null, string $field = 'messages'): void
     {
         // الرقم الذي وصله الإشعار — به وحده تُعرف الوصلة
         $phoneNumberId = $value['metadata']['phone_number_id'] ?? null;
@@ -220,6 +261,28 @@ class WebhookController extends Controller
          * وحده (`last_inbound_saved_at`)، وما رُدّ يكتب سببه — فلا يُقال «استُقبلت»
          * عن رسالةٍ وصلت ورُدّت (`WhatsAppLinkHealth`).
          */
+        /*
+         * ‏‏وما ليس رسائلَ ولا حالاتِ تسليم لا يمرّ بالباب أدناه.
+         *
+         * إشعاراتُ رقمٍ بقي في تطبيق واتساب للأعمال (ما أرسله التاجرُ من هاتفه، ومحادثاتُه
+         * السابقة، وجهاتُ اتّصاله) لها بابُها (`WhatsAppCoexistence`). ودفعةُ وسائط التاريخ تحمل
+         * `messages` — فلو مرّت هنا لَقُرئت رسائلَ زبائنَ جديدة يُردّ عليها آليًّا.
+         */
+        if ($field !== 'messages') {
+            $connection->forceFill(['last_webhook_at' => now()])->save();
+
+            match ($field) {
+                WhatsAppCoexistence::ECHOES => WhatsAppCoexistence::echoes($connection, $value),
+                WhatsAppCoexistence::HISTORY => WhatsAppCoexistence::history($connection, $value),
+                WhatsAppCoexistence::CONTACTS => WhatsAppCoexistence::contacts($connection, $value),
+                // ‏‏ومن أوقف العروضَ من إعدادات واتساب عنده أو أعادها
+                'user_preferences' => WhatsAppOptOuts::preferences($connection, $value),
+                default => null,
+            };
+
+            return;
+        }
+
         $customerWrote = collect((array) ($value['messages'] ?? []))->contains(fn ($m) => filled($m['from'] ?? null));
 
         $connection->forceFill(array_filter([
@@ -229,7 +292,14 @@ class WebhookController extends Controller
         ]))->save();
 
         foreach ((array) ($value['statuses'] ?? []) as $status) {
-            $this->applyStatus($connection, (array) $status);
+            $status = (array) $status;
+            $this->applyStatus($connection, $status);
+            // ‏‏وما تقوله Meta عن احتساب الرسالة يُحفظ كما قيل، وفشلٌ بسبب الدفع يوقف ما بعده من هذا الرقم
+            WhatsAppPrices::record($connection, $status);
+
+            if (($status['status'] ?? null) === 'failed') {
+                WhatsAppBillingLock::observe($connection, (string) (((array) ($status['errors'][0] ?? []))['code'] ?? ''));
+            }
         }
 
         /*
@@ -357,6 +427,11 @@ class WebhookController extends Controller
             ->first();
 
         if (! $message) {
+            // ‏‏ورسالةُ حملةٍ في جدولها — بمعرّفها ووصلتها معًا
+            if (WhatsAppCampaigns::applyStatus($connection, (string) $id, $status)) {
+                return;
+            }
+
             // وردٌّ خرج من صندوق محادثات متجر — بمعرّفه ووصلته معًا
             if (WhatsAppInbox::applyStatus($connection, (string) $id, $status)) {
                 return;

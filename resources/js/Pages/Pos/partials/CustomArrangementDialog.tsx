@@ -7,6 +7,7 @@ import { Label } from '@/Components/ui/label';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { Addon, Product } from '@/types/models';
+import { search as lookup, words } from '@/lib/search';
 import type { CartAddon, CustomCart, CustomComponent } from '@/hooks/usePosCart';
 
 /** خيارُ حقلٍ كما يصل من الخادم — مُترجَمٌ أصلًا، فالشاشةُ تعرض ولا تختار */
@@ -200,14 +201,22 @@ export default function CustomArrangementDialog({
      * يطبّقه `CustomArrangement::components` في الخادم.
      */
     const results = useMemo(() => {
-        const q = search.trim().toLowerCase();
         const stock = products.filter((p) => p.active);
 
-        if (q === '') return stock.slice(0, 40);
+        if (words(search).length === 0) return stock.slice(0, 40);
 
-        return stock
-            .filter((p) => p.label.toLowerCase().includes(q) || p.sku?.toLowerCase().includes(q))
-            .slice(0, 8);
+        /*
+         * بقاعدة البحث الواحدة (`lib/search`): الاسمان والرمز والباركود — لا الاسمُ
+         * الظاهر بلغة الواجهة وحده. كان يقرأ `label` فقط: في الواجهة الإنجليزيّة
+         * لا يُوجَد صنفٌ له اسمٌ إنجليزيّ باسمه العربيّ، والعكسُ في العربيّة.
+         */
+        return lookup(
+            stock,
+            search,
+            (p) => [p.name, p.name_en, p.label, p.sku, p.barcode],
+            (p) => [p.sku, p.barcode],
+            (p) => [p.name, p.name_en, p.label],
+        ).slice(0, 8);
     }, [search, products]);
 
     const addComponent = (p: Product) => {

@@ -8,6 +8,7 @@ use App\Support\CustomerInvoices;
 use App\Support\Demo;
 use App\Support\Exports\Dataset;
 use App\Support\Exports\Workbook;
+use App\Support\OrderPaymentState;
 use App\Support\OrderStatus;
 use App\Support\ReportingPeriod;
 use App\Support\SalesChannel;
@@ -254,8 +255,6 @@ final class SalesRegister
         $cancelled = "'".OrderStatus::CANCELLED."'";
         $live = 'customer_invoices.status = '.$issued;
         $unpaid = "o.payment_status = 'غير مدفوع'";
-        $out = CustomerInvoice::outstandingSql();
-        $paidInv = CustomerInvoice::paidSql();
 
         $q = DB::table('orders as o')
             ->leftJoin('customer_invoices', fn ($j) => $j->on('customer_invoices.id', '=', DB::raw(
@@ -282,12 +281,8 @@ final class SalesRegister
                 'o.status as status',
                 'customer_invoices.id as cover_id',
                 'customer_invoices.number as cover_number',
-                "CASE WHEN o.status = {$cancelled} THEN '".self::VOID."'"
-                    ." WHEN {$live} THEN (CASE WHEN {$out} <= 0.0005 THEN '".self::PAID."'"
-                    ." WHEN {$paidInv} > 0 THEN '".self::PARTIAL."' ELSE '".self::UNPAID."' END)"
-                    ." WHEN {$unpaid} THEN '".self::UNPAID."'"
-                    ." WHEN COALESCE(o.balance_due, 0) > 0.0005 THEN '".self::PARTIAL."'"
-                    ." ELSE '".self::PAID."' END as pay_state",
+                // القاعدةُ واحدة: تقرؤها شاراتُ صفحة الطلب والصندوق ولوحة التجهيز والإيصال أيضًا (`OrderPaymentState`)
+                OrderPaymentState::stateSql().' as pay_state',
                 'CASE WHEN o.scheduled_for IS NULL AND o.fulfillment_type IS NULL THEN NULL ELSE o.status END as prep',
                 'NULL as prep_id',
                 "CASE WHEN o.status = {$cancelled} THEN 0 WHEN {$live} THEN NULL"
@@ -295,6 +290,8 @@ final class SalesRegister
                 "CASE WHEN o.status = {$cancelled} THEN 0 WHEN {$live} THEN NULL"
                     ." WHEN {$unpaid} THEN o.total ELSE COALESCE(o.balance_due, 0) END as due",
                 "CASE WHEN {$live} AND o.status <> {$cancelled} THEN NULL ELSE 0 END as credited",
+                // والطلبُ لا إشعارَ مدينًا عليه — يُصحَّح الطلبُ نفسُه (`OrderCorrection`)
+                '0 as debited',
             ]));
 
         if ($source !== null) {
@@ -354,6 +351,8 @@ final class SalesRegister
                 "CASE WHEN {$issued} THEN {$paid} ELSE 0 END as paid",
                 "CASE WHEN {$issued} AND {$out} > 0 THEN {$out} ELSE 0 END as due",
                 "CASE WHEN {$issued} THEN ".CustomerInvoice::creditedSql().' ELSE 0 END as credited',
+                // وما زادته الإشعاراتُ المدينة — الفاتورةُ بمبلغها كما صدرت، والزيادةُ مستندُها
+                "CASE WHEN {$issued} THEN ".CustomerInvoice::debitedSql().' ELSE 0 END as debited',
             ]));
 
         return $period->bound($q, 'customer_invoices.issued_at', date: true);
@@ -368,8 +367,9 @@ final class SalesRegister
     {
         $page = self::query($request, $fixedSource)->paginate($per)->withQueryString();
         $accounts = self::accounts(collect($page->items()));
+        $pays = self::pays(collect($page->items()));
 
-        return $page->through(fn ($r) => self::row($r, $accounts));
+        return $page->through(fn ($r) => self::row($r, $accounts, $pays));
     }
 
     /** الصفوفُ كلُّها بترتيبها — لورقة PDF والتصدير */
@@ -377,8 +377,41 @@ final class SalesRegister
     {
         $rows = self::query($request, $fixedSource)->get();
         $accounts = self::accounts($rows);
+        $pays = [];
+        foreach ($rows->chunk(self::PAY_CHUNK) as $chunk) {
+            $pays += self::pays($chunk);
+        }
 
-        return $rows->map(fn ($r) => self::row($r, $accounts))->all();
+        return $rows->map(fn ($r) => self::row($r, $accounts, $pays))->all();
+    }
+
+    /** كم صفًّا يُسأل عن اسم سداده في سؤالٍ واحد — والتصديرُ يمرّ على السجلّ كلِّه بدفعاتٍ منه */
+    private const PAY_CHUNK = 500;
+
+    /**
+     * ما يُكتب على شارة السداد لكلّ صفّ — كما تكتبه صفحةُ الطلب والصندوقُ ولوحةُ التجهيز والإيصال.
+     *
+     * عمودُ `pay_state` يبقى حالَ القاعدة كما يرشّح بها السجلّ. وما يُكتب على الشارة من
+     * `OrderPaymentState`: الشيكُ تحت التحصيل باسمه، والمردودُ نقدًا. بلا مبلغ.
+     *
+     * @param  Collection<int, object>  $rows
+     * @return array<string, array<string, mixed>> بمفتاح الصفّ (`order:12` · `invoice:7`)
+     */
+    private static function pays(Collection $rows): array
+    {
+        $bid = (int) (auth()->user()->business_id ?? Demo::bid());
+        $orders = $rows->where('kind', self::ORDER)->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $invoices = $rows->where('kind', self::INVOICE)->mapWithKeys(fn ($r) => [(int) $r->id => (string) $r->pay_state])->all();
+
+        $out = [];
+        foreach (OrderPaymentState::forOrders($bid, $orders) as $id => $pay) {
+            $out[self::ORDER.':'.$id] = $pay;
+        }
+        foreach (OrderPaymentState::forInvoices($invoices) as $id => $pay) {
+            $out[self::INVOICE.':'.$id] = $pay;
+        }
+
+        return $out;
     }
 
     /**
@@ -410,7 +443,7 @@ final class SalesRegister
     }
 
     /** صفُّ الشاشة — وصفُّ الملفّ منه */
-    public static function row(object $r, array $accounts = []): array
+    public static function row(object $r, array $accounts = [], array $pays = []): array
     {
         $order = $r->kind === self::ORDER;
         $account = $order ? ($accounts[(int) $r->id] ?? null) : null;
@@ -439,7 +472,11 @@ final class SalesRegister
             'date' => self::date($r->sold_at, $order),
             'amount' => round((float) $r->amount, 3),
             'credited' => $r->credited !== null ? round((float) $r->credited, 3) : null,
+            // وما زادته الإشعاراتُ المدينة حين يكون وحده — فسطرُ فاتورةٍ بلا إشعارٍ مدين سطرُ main
+            ...(round((float) ($r->debited ?? 0), 3) > 0 ? ['debited' => round((float) $r->debited, 3)] : []),
             'pay_state' => $r->pay_state,
+            // وما يُكتب على الشارة: الحالُ ذاتُها مع الشيكِ والمردود — وإن غاب فالحال
+            'pay' => $pays[$r->kind.':'.$r->id] ?? null,
             // والمستندُ الذي يُحصَّل عليه — فاتورةٌ تغطّي الطلب
             'cover' => $order && $r->cover_id ? ['id' => (int) $r->cover_id, 'number' => $r->cover_number] : null,
             'prep' => $r->prep,
@@ -500,14 +537,20 @@ final class SalesRegister
      *     (`payment_status` و`balance_due`)، والفاتورةُ من تحصيلاتها، والطلبُ
      *     المفوتَر من فاتورته (`coveredShares`) — كلُّ مالٍ يُعدّ مرّة.
      *
-     * @return array{count: int, sales: float, collected: float, outstanding: float, cancelled: int}
+     *   - وبطاقاتُ الشاشة من الاستعلام نفسِه: `live_count` (غير الملغى) و`average`
+     *     (قيمةُ المبيعات ÷ `live_count`) و`by_source` — مبيعاتُ كلّ بابٍ وعددُها.
+     *     والبابُ كما حُفظ لا كما يُخمَّن: الصندوق، الموقع، فاتورةُ العميل المستقلّة،
+     *     و«غير محدّد» لما قبل حفظ المصدر ولأيّ قيمةٍ لا تُعرف. ومجموعُ الأبواب
+     *     `sales` بعينه، فلا بطاقةَ تفترق عن أخواتها.
+     *
+     * @return array{count: int, live_count: int, sales: float, average: float, collected: float, outstanding: float, cancelled: int, by_source: array<string, array{count: int, sales: float}>}
      */
     public static function totals(Request $request, ?string $fixedSource = null): array
     {
         return self::sum(self::filtered($request, $fixedSource));
     }
 
-    /** @return array{count: int, sales: float, collected: float, outstanding: float, cancelled: int} */
+    /** @return array{count: int, live_count: int, sales: float, average: float, collected: float, outstanding: float, cancelled: int, by_source: array<string, array{count: int, sales: float}>} */
     private static function sum(Builder $base): array
     {
         $void = implode(', ', array_map(fn ($s) => "'{$s}'", self::CANCELLED));
@@ -516,29 +559,63 @@ final class SalesRegister
             'COUNT(*) as n',
             "SUM(CASE WHEN r.status IN ({$void}) THEN 0 ELSE r.amount END) as gross",
             'SUM(COALESCE(r.credited, 0)) as credited',
+            'SUM(COALESCE(r.debited, 0)) as debited',
             'SUM(COALESCE(r.paid, 0)) as paid',
             'SUM(COALESCE(r.due, 0)) as due',
             "SUM(CASE WHEN r.status IN ({$void}) THEN 1 ELSE 0 END) as voided",
         ]))->first();
 
+        // معرّفُ الطلب المفوتَر ← بابُه: لتُنسب حصّتُه من إشعارات فاتورته إلى بابه لا إلى غيره
         $covered = (clone $base)->where('r.kind', self::ORDER)->whereNull('r.paid')
-            ->whereNotIn('r.status', self::CANCELLED)->pluck('r.id')->map(fn ($id) => (int) $id)->flip();
+            ->whereNotIn('r.status', self::CANCELLED)->pluck('r.source', 'r.id')
+            ->mapWithKeys(fn ($source, $id) => [(int) $id => (string) $source]);
         $shares = $covered->isEmpty() ? [] : self::coveredShares((clone $base)->where('r.kind', self::ORDER)->whereNull('r.paid')->select('r.id'));
 
         $credited = (float) ($agg->credited ?? 0);
         $paid = (float) ($agg->paid ?? 0);
         $due = (float) ($agg->due ?? 0);
+
+        // الأبوابُ: من الاستعلام نفسِه مجمَّعًا بالمصدر، وما لا يُعرف بابُه «غير محدّد» ولا يُخمَّن
+        $bySource = [];
+        foreach ([SalesChannel::POS, SalesChannel::WEBSITE, self::SOURCE_INVOICE, SalesChannel::UNKNOWN] as $key) {
+            $bySource[$key] = ['count' => 0, 'sales' => 0.0];
+        }
+        $door = fn (string $source) => isset($bySource[$source]) ? $source : SalesChannel::UNKNOWN;
+
+        $groups = (clone $base)->groupBy('r.source')->selectRaw(implode(', ', [
+            'r.source as source',
+            'SUM(CASE WHEN r.status IN ('.$void.') THEN 0 ELSE 1 END) as live',
+            "SUM(CASE WHEN r.status IN ({$void}) THEN 0 ELSE r.amount END) as gross",
+            'SUM(COALESCE(r.credited, 0)) as credited',
+            'SUM(COALESCE(r.debited, 0)) as debited',
+        ]))->get();
+        foreach ($groups as $g) {
+            $key = $door((string) $g->source);
+            $bySource[$key]['count'] += (int) $g->live;
+            $bySource[$key]['sales'] += (float) $g->gross - (float) $g->credited + (float) $g->debited;
+        }
+
         foreach ($shares as $orderId => $share) {
             if ($covered->has($orderId)) {
                 $credited += $share['credited'];
                 $paid += $share['paid'];
                 $due += $share['due'];
+                $bySource[$door($covered[$orderId])]['sales'] -= $share['credited'];
             }
         }
+        foreach ($bySource as $key => $v) {
+            $bySource[$key]['sales'] = round($v['sales'], 3);
+        }
+
+        $sales = round((float) ($agg->gross ?? 0) - $credited + (float) ($agg->debited ?? 0), 3);
+        $live = (int) ($agg->n ?? 0) - (int) ($agg->voided ?? 0);
 
         return [
             'count' => (int) ($agg->n ?? 0),
-            'sales' => round((float) ($agg->gross ?? 0) - $credited, 3),
+            'live_count' => $live,
+            'average' => $live > 0 ? round($sales / $live, 3) : 0.0,
+            'by_source' => $bySource,
+            'sales' => $sales,
             'collected' => round($paid, 3),
             'outstanding' => round($due, 3),
             'cancelled' => (int) ($agg->voided ?? 0),
@@ -644,32 +721,47 @@ final class SalesRegister
                 __('الفاتورة') => Workbook::TEXT,
             ],
             rows: function () use ($request, $fixedSource) {
-                foreach (self::query($request, $fixedSource)->cursor() as $r) {
-                    $row = self::row($r);
-                    yield [
-                        'cells' => [
-                            $row['number'], __($row['type']), __($row['source_label']), $row['customer'],
-                            match ($row['seller_kind']) {
-                                'website' => __('الموقع الإلكتروني'),
-                                'unknown' => __('غير محدد'),
-                                default => $row['seller'],
-                            },
-                            $row['branch'] ?? '—', $row['date'], $row['amount'], __((string) $row['pay_state']),
-                            $row['prep'] !== null ? __($row['prep']) : '—', __((string) $row['status']),
-                            $row['cover']['number'] ?? '—',
-                        ],
-                        'fill' => $row['cancelled'] ? 'FEF3C7' : null,
-                    ];
+                foreach (self::query($request, $fixedSource)->cursor()->chunk(self::PAY_CHUNK) as $chunk) {
+                    $chunk = $chunk->collect();
+                    $pays = self::pays($chunk);
+                    foreach ($chunk as $r) {
+                        $row = self::row($r, [], $pays);
+                        yield [
+                            'cells' => [
+                                $row['number'], __($row['type']), __($row['source_label']), $row['customer'],
+                                match ($row['seller_kind']) {
+                                    'website' => __('الموقع الإلكتروني'),
+                                    'unknown' => __('غير محدد'),
+                                    default => $row['seller'],
+                                },
+                                $row['branch'] ?? '—', $row['date'], $row['amount'], self::payCell($row),
+                                $row['prep'] !== null ? __($row['prep']) : '—', __((string) $row['status']),
+                                $row['cover']['number'] ?? '—',
+                            ],
+                            'fill' => $row['cancelled'] ? 'FEF3C7' : null,
+                        ];
+                    }
                 }
             },
             totals: [
-                [__('عدد العمليات'), $totals['count'], Workbook::INT],
-                [Workbook::money('قيمة المبيعات'), $totals['sales']],
-                [Workbook::money('المحصّل'), $totals['collected']],
-                [Workbook::money('المتبقي'), $totals['outstanding']],
-                [__('منها ملغاة'), $totals['cancelled'], Workbook::INT],
+                // كبطاقات الشاشة بأسمائها وترتيبها — والملغاةُ وحدها في آخرها
+                [Workbook::money('إجمالي المبيعات'), $totals['sales']],
+                [Workbook::money('مبيعات الموقع الإلكتروني'), $totals['by_source']['website']['sales'] ?? 0.0],
+                [Workbook::money('مبيعات فواتير العملاء'), $totals['by_source']['invoice']['sales'] ?? 0.0],
+                [Workbook::money('مبيعات نقطة البيع'), $totals['by_source']['pos']['sales'] ?? 0.0],
+                [__('عدد عمليات البيع'), $totals['live_count'], Workbook::INT],
+                [Workbook::money('متوسط قيمة البيع'), $totals['average']],
+                [Workbook::money('المبالغ المحصلة'), $totals['collected']],
+                [Workbook::money('المبالغ المتبقية'), $totals['outstanding']],
+                [__('العمليات الملغاة'), $totals['cancelled'], Workbook::INT],
             ],
         );
+    }
+
+    /** خليّةُ السداد في الملفّ — ما على الشارة، كما في الشاشة */
+    private static function payCell(array $row): string
+    {
+        return __((string) ($row['pay']['label'] ?? $row['pay_state']));
     }
 
     /** المرشِّحاتُ الفعّالة كما يقرؤها التاجر */

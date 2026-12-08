@@ -18,6 +18,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { money } from '@/lib/format';
 import { csrfHeaders } from '@/lib/csrf';
 import { useTranslate } from '@/lib/i18n';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import type { PageProps } from '@/types';
 
 interface Option {
@@ -78,6 +80,8 @@ interface Props extends PaymentLinksPanel {
     payouts_chunk?: number;
     /** التسجيلُ موقوفٌ مؤقّتًا من المنصّة */
     payouts_paused?: boolean;
+    /** أيملك تسجيلَ التسويات وترحيلَها وإلغاءها؟ — من الخادم (`paymob.settle`) */
+    may_settle?: boolean;
     settlements: Settlement[];
     bankAccounts: Option[];
 }
@@ -100,7 +104,14 @@ const FILTERS: Array<{ key: PaymentLinkRow['status'] | null; label: string }> = 
 export default function PaymentLinksPage() {
     const props = usePage<PageProps<Props>>().props;
     const { links, ready, can, can_cancel, settings_url, status, counts, customers, clearing, settlements, bankAccounts, context } = props;
+    // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['links', 'counts', 'clearing', 'settlements'],
+        interval: 20000,
+    });
     const t = useTranslate();
+    // وما لا يملكه لا يُرسم له بابُه — يُقال له لماذا (`paymob.settle`)
+    const maySettle = props.may_settle === true;
     // ما ينتظر يُعرض دفعةً بعد دفعة: الأولى مع الصفحة، والبقيّةُ بطلبه — ويُعاد من الأولى كلّما تجدّدت
     const [later, setLater] = useState<{ rows: Payout[]; next: string | null; loading: boolean }>({ rows: [], next: null, loading: false });
     useEffect(() => setLater({ rows: [], next: null, loading: false }), [props.payouts]);
@@ -257,10 +268,16 @@ export default function PaymentLinksPage() {
                         <Landmark className="size-4" />
                         {t('تسويات Paymob')}
                     </h2>
-                    <Button variant="outline" onClick={() => setSettling(true)} data-testid="paymob-settle-open" disabled={payouts.length === 0 || props.payouts_paused}>
+                    <Button variant="outline" onClick={() => setSettling(true)} data-testid="paymob-settle-open" disabled={!maySettle || payouts.length === 0 || props.payouts_paused}>
                         {t('تسجيل تسوية')}
                     </Button>
                 </div>
+
+                {!maySettle && (
+                    <p className="mb-3 text-[12px] text-[#6b7280]" data-testid="paymob-settle-not-granted">
+                        {t('تسويات Paymob تُمنح بالاسم من «صلاحيات الموظفين» — تقرأ هنا ولا تُسجّل.')}
+                    </p>
+                )}
 
                 {props.payouts_paused && (
                     <p className="mb-3 rounded-md bg-[#fffbeb] p-2 text-[13px] text-[#92400e]" data-testid="paymob-settle-paused">
@@ -270,10 +287,11 @@ export default function PaymentLinksPage() {
 
                 <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <StatCard
-                        stat={{ label: t('Paymob تحت التسوية'), value: m(clearing), icon: 'wallet', color: 'warning', hint: t('قبضه عملاؤك ولم يصل بنكك بعد') }}
+                        stat={{ label: t('Paymob تحت التسوية'), value: m(clearing), icon: 'wallet', color: 'warning', hint: `${t('رصيد حالي')} — ${t('قبضه عملاؤك ولم يصل بنكك بعد')}` }}
                         index={0}
                     />
                 </div>
+                <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-2 mb-4" />
 
                 <Card className="overflow-x-auto no-scrollbar p-0">
                     <Table data-testid="paymob-settlements-table">
@@ -313,7 +331,7 @@ export default function PaymentLinksPage() {
                                                         {s.hold_reason}
                                                     </span>
                                                 )}
-                                                <div className="flex flex-wrap gap-1.5">
+                                                {maySettle && <div className="flex flex-wrap gap-1.5">
                                                     <Button
                                                         size="sm"
                                                         variant="outline"
@@ -333,7 +351,7 @@ export default function PaymentLinksPage() {
                                                     >
                                                         {t('إلغاء قبل الترحيل')}
                                                     </Button>
-                                                </div>
+                                                </div>}
                                             </div>
                                         ) : s.status === 'draft' ? (
                                             <div className="grid gap-1.5" data-testid="paymob-settlement-draft">
@@ -345,7 +363,7 @@ export default function PaymentLinksPage() {
                                                         {s.hold_reason}
                                                     </span>
                                                 )}
-                                                <div className="flex flex-wrap gap-1.5">
+                                                {maySettle && <div className="flex flex-wrap gap-1.5">
                                                     <Button
                                                         size="sm"
                                                         variant="outline"
@@ -373,7 +391,7 @@ export default function PaymentLinksPage() {
                                                     >
                                                         {t('إلغاء قبل الترحيل')}
                                                     </Button>
-                                                </div>
+                                                </div>}
                                             </div>
                                         ) : s.status === 'cancelled' ? (
                                             <span className="text-[#9ca3af]">{t('أُلغيت قبل الترحيل')}</span>
@@ -385,11 +403,13 @@ export default function PaymentLinksPage() {
                                                         ? t('لم يُحدَّد ما حملته بعد: :a — مدفوعاتٌ قبلها تبقى للمراجعة حتى يُحدَّد', { a: (s.open ?? 0).toFixed(3) })
                                                         : t('حُدّد كل ما حملته')}
                                                 </span>
-                                                <div>
-                                                    <Button size="sm" variant="outline" data-testid="paymob-settlement-name" onClick={() => setNaming(s)}>
-                                                        {t('ما حمله هذا التحويل')}
-                                                    </Button>
-                                                </div>
+                                                {maySettle && (
+                                                    <div>
+                                                        <Button size="sm" variant="outline" data-testid="paymob-settlement-name" onClick={() => setNaming(s)}>
+                                                            {t('ما حمله هذا التحويل')}
+                                                        </Button>
+                                                    </div>
+                                                )}
                                             </div>
                                         ) : (
                                             <span>{t('مرحّلة')}</span>

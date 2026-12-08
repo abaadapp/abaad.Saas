@@ -119,6 +119,8 @@ class WhoeverPreparesSeesWhatTheCustomerPaysTest extends TestCase
             $this->assertStringNotContainsString('"'.$forbidden.'"', $payload, "«{$forbidden}» وصل لوحةَ التجهيز");
         }
         // ولا قيمةُ التكلفة نفسُها تحت اسمٍ آخر: كلّف البندُ ١٠ وبيع بـ٢٥
+        // معرّفاتُ الصفوف ليست مالًا: تتبع موضعَ المتتالية في القاعدة فقد يصادف معرّفٌ ١٠ فيُظنّ تسرّبًا
+        $payload = preg_replace('/"(?:[a-z_]*_)?id":\d+/', '', $payload);
         $this->assertStringNotContainsString(':10,', $payload);
         $this->assertStringNotContainsString(':10.0', $payload);
         $this->assertStringNotContainsString(':20,', $payload);

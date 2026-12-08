@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Business;
 use App\Models\JobTitle;
 use App\Models\User;
 
@@ -152,6 +153,96 @@ class Permissions
     /** إشعارٌ دائن — يُنقص دَينًا قائمًا على العميل */
     public const CUSTOMER_CREDIT_NOTE = 'customerCreditNote.create';
 
+    /*
+     * ═══ وتعديلُ الفاتورة وتصحيحُها — أربعةُ أفعالٍ بحال الورقة ═══
+     *
+     * المسودّةُ لا ذمّةَ لها ولا قيد، فتعديلُها كتابتُها. والصادرةُ لا تُعاد
+     * كتابتُها: تصحيحُها مستندٌ ضريبيٌّ مستقلّ — إشعارٌ دائنٌ لما نقص ومدينٌ لما
+     * زاد — بقيده في يومه وذمّةٍ تتغيّر. والمدفوعةُ يقع تصحيحُها على مالٍ قُبض:
+     * يصير باقيًا أو رصيدًا للعميل. والفاتورةُ من فترةٍ سابقةٍ أو مقفلة يقع
+     * أثرُ تصحيحها الضريبيُّ في فترة المستند لا فترتها. فهي أربعةُ قراراتٍ لا
+     * قرارٌ واحد، ولا يُورَث أحدُها بقسم «المبيعات» ولا بفعل الإصدار
+     * (`CustomerInvoiceEdits`).
+     */
+
+    /** تعديلُ مسودّة — لا ذمّةَ ولا قيد */
+    public const CUSTOMER_INVOICE_EDIT_DRAFT = 'customerInvoice.editDraft';
+
+    /** تصحيحُ فاتورةٍ صادرةٍ لم يُدفع منها شيء — بإشعارٍ دائنٍ أو مدين، والفاتورةُ كما صدرت */
+    public const CUSTOMER_INVOICE_EDIT_ISSUED = 'customerInvoice.editIssued';
+
+    /** تصحيحُ فاتورةٍ دُفع منها شيءٌ أو كلُّها — والمقبوضُ لا يُمسّ */
+    public const CUSTOMER_INVOICE_EDIT_PAID = 'customerInvoice.editPaid';
+
+    /** تصحيحُ فاتورةٍ من شهرٍ مضى أو فترةٍ مقفلة — مستندُه في الفترة الحاليّة */
+    public const CUSTOMER_INVOICE_CORRECT_PERIOD = 'customerInvoice.correctPeriod';
+
+    /** قراءةُ سجلّ تعديلات الفواتير — ما كانت عليه الورقةُ ومن صحّحها ولماذا وبأيّ مستند */
+    public const CUSTOMER_INVOICE_HISTORY = 'customerInvoice.history';
+
+    /**
+     * اعتمادُ تصحيحٍ ماليّ طلبه غيرُه — حين يُشعل صاحبُ النشاط الاعتمادَ الثنائيّ.
+     *
+     * فعلٌ جديد لا ينفصل عن قسم: لم يكن أحدٌ يعتمد شيئًا قبله. فلا يرثه إلّا
+     * صاحبُ النشاط بدوره، ولا تمنحه هجرة، ولا يعتمد به أحدٌ طلبَه هو
+     * (`FinancialCorrections::approve`).
+     */
+    public const FINANCIAL_CORRECTION_APPROVE = 'financialCorrection.approve';
+
+    /**
+     * تسميةُ طلبِ إشعارٍ دائنٍ صدر بلا طلب — بعد التحقّق، وبسببٍ مكتوب (`CreditNoteOrders::link`).
+     *
+     * ليست إصدارَ الإشعار: لا تُنقص مالًا، لكنّها تقرّر أيَّ طلبٍ في الفاتورة
+     * يبقى إلغاؤه ممكنًا — قرارُ محاسبٍ لا قرارُ من يكتب الإشعار. فلا يورثها
+     * فعلُ الإصدار ولا قسم «المبيعات»: تُمنح للمالك بدوره، ولغيره باسمه.
+     */
+    public const CUSTOMER_CREDIT_NOTE_LINK = 'customerCreditNote.link';
+
+    /**
+     * تصحيحُ رصيد نقاط العميل بيدٍ إداريّة — زيادةً أو نقصًا، بسببٍ مكتوب.
+     *
+     * ليس استبدالًا: لا يُنتج خصمًا ولا مالًا. الاستبدالُ مقابل خصمٍ بابُه
+     * الصندوقُ وفاتورةُ العميل وحدهما، بقواعد التاجر (`Loyalty::quote`).
+     * ولهذا الفعل اسمُه: يُمنح للمالك افتراضًا، ولغيره باسمه.
+     */
+    public const CUSTOMER_POINTS_ADJUST = 'customerPoints.adjust';
+
+    /**
+     * تشغيلُ سياسةٍ محاسبيّةٍ جديدة لهذا المتجر أو إطفاؤها (`AccountingPolicies`) — الموجز T.
+     *
+     * قرارٌ يغيّر كيف تُحسب أموالُ المتجر من لحظته: لصاحب النشاط وحده بدوره، ولغيره
+     * باسمه بقرارٍ صريح. لا يرثه قسمٌ («الإعدادات» ولا غيرها)، ولا يُكتب في دورٍ آخر.
+     */
+    public const ACCOUNTING_POLICY_TOGGLE = 'accountingPolicy.toggle';
+
+    /**
+     * «حركات البوتيك»: كلُّ ما سُجّل له وسُدّد ورُدّ بمستنده وقيده (#276) — شاشةٌ ماليّةٌ جديدة.
+     *
+     * لا تُفتح إلّا وسياسةُ صفوف مال البوتيكات مشغّلة (`BoutiqueSwitches::CASH_ROWS`). ثمّ لصاحب النشاط
+     * بدوره، ولغيره باسمه بقرارٍ صريح: لا يرثها قسمٌ («المنتجات» ولا «المصاريف»)، فلا يصل موظّفٌ قائمٌ
+     * إلى شاشةٍ ماليّةٍ جديدة وحده (U§8).
+     */
+    public const BOUTIQUE_MOVEMENTS_VIEW = 'boutique.movements';
+
+    /**
+     * مالُ البوتيك من فواتير العملاء (#271 و#277): مراجعةُ ما لم يدخل حسابَ البوتيك، ونافذةُ الفاتورة في
+     * قسم المبيعات، وتسجيلُ حال قطع الباقة. أبوابٌ جديدة خلف سياساتها — لصاحب النشاط بدوره، ولغيره
+     * باسمه؛ لا يرثها قسمٌ («المصروفات» ولا «الماليّة»)، فلا يصلها موظّفٌ قائمٌ وحده (U§8).
+     */
+    public const BOUTIQUE_INVOICE_MONEY = 'boutique.invoiceMoney';
+
+    /**
+     * ما عُلّق من ورقة بوتيكٍ لأنّ تحصيلَ بيعه أُلغي بعدها (#271 و#278): الإفراجُ عنه، ومراجعتُه،
+     * وسدادُه. مالٌ يخرج — لصاحب النشاط بدوره، ولغيره باسمه؛ لا يرثه قسم.
+     */
+    public const BOUTIQUE_HOLDS = 'boutique.holds';
+
+    /**
+     * كتابةُ سعرٍ متّفقٍ عليه لصنف بوتيك (#278) — شرطٌ تعاقديٌّ يغيّر حصّتَه من يومه. خلف سياسته،
+     * لصاحب النشاط بدوره ولغيره باسمه؛ لا يرثه قسم.
+     */
+    public const BOUTIQUE_AGREEMENTS = 'boutique.agreements';
+
     /** تسجيلُ تحصيل — مالٌ يدخل، وهو فعلٌ غيرُ الإصدار */
     public const CUSTOMER_PAYMENT_CREATE = 'customerPayment.create';
 
@@ -284,6 +375,146 @@ class Permissions
 
     public const SUPPLY_CREATE = 'supply.create';
 
+    /*
+     * ═══ ثماني عمليّاتٍ ماليّة تُسمّى أفعالًا (#294، الخيار «هـ») ═══
+     *
+     * كانت كلٌّ منها تُفتح بقسمها وحده: من يملك «المالية» يعكس القيدَ اليدويّ،
+     * ومن يملك «المصروفات» يحذف المصروف، وهكذا. فصار لكلٍّ منها فعلٌ باسمه
+     * يضيّق قسمَها ولا يفتح بابًا: البابُ يسأل قسمَه أوّلًا ثمّ الفعل.
+     *
+     * ومن حُفظت صلاحياتُه قبل أن تُسمّى يبقى على ما كان (`INHERITED_FROM_SECTIONS`):
+     * لا يتغيّر أحدٌ صباحَ النشر، ولا يُكتب في قائمته شيء. ومن يحفظ صاحبُ النشاط
+     * صلاحياتِه بعدها تُقرأ قائمتُه حرفًا بحرف. والموظّفُ الجديد لا يُمنحها بدوره
+     * إلّا صاحبُ النشاط — وسواه يُمنحها بالاسم من «صلاحيات الموظفين».
+     */
+    public const JOURNAL_REVERSE = 'journal.reverse';
+
+    public const BOOKS_CLOSE = 'books.close';
+
+    public const BANK_RECONCILE = 'bank.reconcile';
+
+    public const PAYMOB_SETTLE = 'paymob.settle';
+
+    public const EXPENSE_DELETE = 'expense.delete';
+
+    public const PURCHASE_DELETE = 'purchase.delete';
+
+    public const STOCK_ADJUST = 'stock.adjust';
+
+    public const STOCK_COUNT = 'stock.count';
+
+    /*
+     * ═══ ثمانيةُ أفعالٍ للبوتيكات (نسخة 2027-01) ═══
+     *
+     * كانت شاشةُ البوتيك تُفتح بـ«المنتجات»، وبها يُربط الصنفُ ويُفكّ. وبـ«المصروفات»
+     * فوقها يُنشأ البوتيكُ وتُغيَّر نسبتُه ويُحذف ويُقرَّر من يتحمّل المرتجع، وبـ«اعتماد
+     * سند المورّد» تُصدر الورقة وبـ«سداد سندات الموردين» تُسدَّد. فصار لكلٍّ فعلٌ باسمه.
+     *
+     * ومن حُفظت صلاحياتُه قبلها يبقى على ما كان بالضبط (`INHERITED_FROM_SECTIONS`):
+     * لا يتغيّر أحدٌ يومَ النشر. ومن يُحفظ بعدها يُقرأ حرفًا بحرف — فالقسمُ وحده لا
+     * يمنح الجديدَ عمليّةَ بوتيكٍ حسّاسة، ولا يمنحها إلّا صاحبُ النشاط بالاسم.
+     */
+    public const BOUTIQUE_VIEW = 'boutique.view';
+
+    public const BOUTIQUE_MANAGE = 'boutique.manage';
+
+    public const BOUTIQUE_TERMS = 'boutique.terms';
+
+    public const BOUTIQUE_PRODUCTS = 'boutique.products';
+
+    public const BOUTIQUE_DUES = 'boutique.dues';
+
+    public const BOUTIQUE_SETTLE = 'boutique.settle';
+
+    public const BOUTIQUE_PAY = 'boutique.pay';
+
+    public const BOUTIQUE_RETURNS = 'boutique.returns';
+
+    /** أفعالُ البوتيكات — تُعرض في «صلاحيات الموظفين» لمحلٍّ يُؤوي بوتيكاتٍ وحده */
+    public const BOUTIQUE_ACTIONS = [
+        self::BOUTIQUE_VIEW,
+        self::BOUTIQUE_MANAGE,
+        self::BOUTIQUE_TERMS,
+        self::BOUTIQUE_PRODUCTS,
+        self::BOUTIQUE_DUES,
+        self::BOUTIQUE_SETTLE,
+        self::BOUTIQUE_PAY,
+        self::BOUTIQUE_RETURNS,
+    ];
+
+    /**
+     * عرضُ «الطلبات والفواتير غير المحصّلة» — قائمةٌ تُقرأ ولا تكتب.
+     *
+     * ═══ ولمَ فعلٌ وقسمُ «المالية» يفتح الذمم ═══
+     *
+     * القائمةُ تسمّي العميلَ والمبلغَ والعمرَ والمصدرَ صفًّا صفًّا — ومن فُتحت
+     * له «المالية» ليقرأ رصيدَ البنك لم يُفتح له بذلك من يدين للمتجر وبكم.
+     * فهي لصاحب النشاط بدوره (`isOwner`)، ولا تُورَث بقسمٍ ولا بدور: ليست في
+     * `INHERITED_FROM_SECTIONS` ولا في `LEGACY_SECTION_ACTIONS`، ولا تمنحها
+     * هجرة. ومن أرادها صاحبُ النشاط أعطاه إيّاها بالاسم من «صلاحيات الموظفين».
+     *
+     * والبابُ يسأل «المالية» أوّلًا كأخواتها، ثمّ الفعل. والعرضُ لا يفتح غيرَه:
+     * التحصيلُ والتعديلُ والإلغاءُ أفعالُها كما كانت (`UncollectedList::actionsFor`).
+     */
+    public const RECEIVABLES_UNCOLLECTED_VIEW = 'receivables.uncollected.view';
+
+    /**
+     * نسخةُ مفردات الأفعال — تُكتب على الموظّف حين تُحفظ صلاحياتُه (`users.permissions_known`).
+     *
+     * بصيغة «سنة-شهر» فتُقارَن نصًّا. وفعلٌ يُسمّى غدًا لعمليّةٍ قائمة يحمل نسخةً أحدث
+     * (`since`)، فيرثه كلُّ من حُفظ قبلها ولا يرثه من حُفظ بعدها.
+     *
+     * «2027-01» سمّت أفعالَ البوتيكات الثمانية: من حُفظ بـ«2026-12» أو قبلها يرثها.
+     */
+    public const ACTIONS_VERSION = '2027-01';
+
+    /**
+     * ═══ ما كان القسمُ يفتحه قبل أن يُسمّى فعلًا — ولمن يبقى ═══
+     *
+     * لكلّ فعل: نسختُه (`since`)، والأقسامُ التي كانت تفتح عمليّتَه. ومن لم تُحفظ
+     * صلاحياتُه بعد تلك النسخة يرثه إن كان أحدُ تلك الأقسام في قائمته أو دوره —
+     * وهذا وصولُه أمسِ نفسُه، لا أوسع:
+     *
+     *   - البابُ ما زال يسأل قسمَه، فوراثةُ «تسوية المخزون» من «المنتجات» تفتح له
+     *     كميّةَ نموذج المنتج كما كانت، ولا تفتح له شاشةَ «المخزون».
+     *   - والمحوُ النهائيّ للمصروف يسأل «الإعدادات» فوق «المصروفات» كما كان.
+     *   - وقسمٌ لم يكن في قائمته لا يُورِّثه شيئًا.
+     *
+     * ولا تُورَث بـ«*» ولا بغير ما في القائمة: هي أقسامُ عمليّتها وحدها.
+     */
+    public const INHERITED_FROM_SECTIONS = [
+        self::JOURNAL_REVERSE => ['since' => '2026-12', 'sections' => ['finance']],
+        self::BOOKS_CLOSE => ['since' => '2026-12', 'sections' => ['settings']],
+        self::BANK_RECONCILE => ['since' => '2026-12', 'sections' => ['finance']],
+        self::PAYMOB_SETTLE => ['since' => '2026-12', 'sections' => ['finance']],
+        self::EXPENSE_DELETE => ['since' => '2026-12', 'sections' => ['expenses']],
+        self::PURCHASE_DELETE => ['since' => '2026-12', 'sections' => ['purchases']],
+        // والكميّةُ تُكتب من «المخزون» ومن نموذج المنتج بقسم «المنتجات» — بابان بقسمين
+        self::STOCK_ADJUST => ['since' => '2026-12', 'sections' => ['inventory', 'products']],
+        self::STOCK_COUNT => ['since' => '2026-12', 'sections' => ['inventory']],
+
+        /*
+         * والبوتيكات — كلٌّ بما كان يفتحه أمسِ، لا أوسع:
+         *
+         *   - الشاشةُ والربطُ بـ«المنتجات»: هي بابُ الشاشة اليوم.
+         *   - الإنشاءُ والتعديلُ والنسبةُ والكشوفُ وقرارُ المرتجع بـ«المصروفات» — والبابُ
+         *     ما زال يسأل «المنتجات» فوقها، فلا يبلغها إلّا من كان يبلغها.
+         *   - والإصدارُ والسدادُ بفعليهما القائمين (`actions`): كانا «المصروفات» مع
+         *     «اعتماد سند المورّد» أو «سداد سندات الموردين»، والكشوفُ تُسأل قبلهما.
+         *
+         * وقرارُ «من يتحمّل المرتجع» كان يُفتح بقسم القراءة وحده. يبقى لمن كان يفعله —
+         * وهو سؤالٌ لصاحب النشاط أيبقى (PERMISSIONS-MATRIX)، فسطرُه وحده يُحذف إن قال لا.
+         */
+        self::BOUTIQUE_VIEW => ['since' => '2027-01', 'sections' => ['products']],
+        self::BOUTIQUE_MANAGE => ['since' => '2027-01', 'sections' => ['expenses']],
+        self::BOUTIQUE_TERMS => ['since' => '2027-01', 'sections' => ['expenses']],
+        self::BOUTIQUE_PRODUCTS => ['since' => '2027-01', 'sections' => ['products']],
+        self::BOUTIQUE_DUES => ['since' => '2027-01', 'sections' => ['expenses']],
+        self::BOUTIQUE_SETTLE => ['since' => '2027-01', 'sections' => [], 'actions' => [self::INVOICE_APPROVE]],
+        self::BOUTIQUE_PAY => ['since' => '2027-01', 'sections' => [], 'actions' => [self::INVOICE_PAY]],
+        self::BOUTIQUE_RETURNS => ['since' => '2027-01', 'sections' => ['expenses']],
+    ];
+
     /**
      * ═══ ومحادثاتُ واتساب — قراءتُها والردُّ فيها ═══
      *
@@ -336,7 +567,7 @@ class Permissions
          * بعينه، وتجاوزُه مرّةً قرارُ من يُؤتمن عليه — لا كلِّ من يفتح
          * «العملاء». ومقبضُ الإعدادات يُطفئه كلَّه (CustomerFlags).
          */
-        \App\Support\CustomerFlags::OVERRIDE => 'تجاوز حظر البيع على عميل',
+        CustomerFlags::OVERRIDE => 'تجاوز حظر البيع على عميل',
         /*
          * ومن يكتب الاستلام ليس بالضرورة من يعتمده.
          *
@@ -397,7 +628,20 @@ class Permissions
         self::BUSINESS_EXPORT => 'تنزيل نسخة احتياطية من بيانات النشاط',
         self::CUSTOMER_INVOICE_ISSUE => 'إصدار فاتورة عميل',
         self::CUSTOMER_INVOICE_CANCEL => 'إلغاء فاتورة عميل صادرة',
+        self::CUSTOMER_INVOICE_EDIT_DRAFT => 'تعديل فاتورة عميل مسودة',
+        self::CUSTOMER_INVOICE_EDIT_ISSUED => 'تصحيح فاتورة عميل صادرة غير مدفوعة',
+        self::CUSTOMER_INVOICE_EDIT_PAID => 'تصحيح فاتورة عميل مدفوعة جزئيًا أو كليًا',
+        self::CUSTOMER_INVOICE_CORRECT_PERIOD => 'تصحيح فاتورة عميل من فترة سابقة أو مقفلة',
+        self::CUSTOMER_INVOICE_HISTORY => 'عرض سجل تعديلات وتصحيحات فواتير العملاء',
+        self::FINANCIAL_CORRECTION_APPROVE => 'اعتماد تصحيح مالي طلبه موظف آخر',
         self::CUSTOMER_CREDIT_NOTE => 'إصدار إشعار دائن',
+        self::CUSTOMER_CREDIT_NOTE_LINK => 'ربط إشعار دائن سابق بطلبه',
+        self::CUSTOMER_POINTS_ADJUST => 'تصحيح رصيد نقاط العميل',
+        self::ACCOUNTING_POLICY_TOGGLE => 'تشغيل السياسات المحاسبية الجديدة وإطفاؤها',
+        self::BOUTIQUE_MOVEMENTS_VIEW => 'عرض حركات البوتيك',
+        self::BOUTIQUE_INVOICE_MONEY => 'مال البوتيك من فواتير العملاء',
+        self::BOUTIQUE_HOLDS => 'المعلّق من أوراق البوتيك',
+        self::BOUTIQUE_AGREEMENTS => 'الأسعار المتفق عليها مع البوتيكات',
         self::CUSTOMER_PAYMENT_CREATE => 'تسجيل تحصيل من عميل',
         self::CUSTOMER_PAYMENT_CANCEL => 'إلغاء تحصيل عميل',
         self::PAYMENT_LINK_CREATE => 'إنشاء روابط الدفع',
@@ -410,6 +654,23 @@ class Permissions
         self::TRANSFER_RECEIVE => 'تأكيد استلام التحويل',
         self::TRANSFER_RESOLVE => 'معالجة فرق الاستلام',
         self::SUPPLY_CREATE => 'إنشاء طلب تزويد',
+        self::JOURNAL_REVERSE => 'عكس قيد يدوي',
+        self::BOOKS_CLOSE => 'إقفال الدفاتر وتاريخ آخر إقرار',
+        self::BANK_RECONCILE => 'مطابقة كشف البنك',
+        self::PAYMOB_SETTLE => 'تسويات Paymob',
+        self::EXPENSE_DELETE => 'حذف مصروف واستعادته',
+        self::PURCHASE_DELETE => 'حذف أمر شراء',
+        self::STOCK_ADJUST => 'تسوية كمية المخزون',
+        self::STOCK_COUNT => 'اعتماد نتيجة الجرد',
+        self::BOUTIQUE_VIEW => 'عرض البوتيكات',
+        self::BOUTIQUE_MANAGE => 'إنشاء البوتيك وتعديل بياناته وأرشفته',
+        self::BOUTIQUE_TERMS => 'تغيير نسبة العمولة والسعر المتفق عليه',
+        self::BOUTIQUE_PRODUCTS => 'ربط المنتجات بالبوتيك وفك الربط',
+        self::BOUTIQUE_DUES => 'عرض مستحقات البوتيك وكشوفه',
+        self::BOUTIQUE_SETTLE => 'إصدار ورقة تسوية البوتيك',
+        self::BOUTIQUE_PAY => 'سداد مستحقات البوتيك',
+        self::BOUTIQUE_RETURNS => 'تحديد من يتحمّل مرتجع البوتيك',
+        self::RECEIVABLES_UNCOLLECTED_VIEW => 'عرض الطلبات والفواتير غير المحصّلة',
     ];
 
     /**
@@ -445,7 +706,7 @@ class Permissions
         // والكاشير لا يتجاوز حدًّا وضعه صاحبُ المتجر: يطلبه ممّن وضعه
         'credit.override' => ['admin', 'manager'],
         // ولصاحب المتجر وحده افتراضًا — والمديرُ يُمنحه بالاسم من «صلاحيات الموظفين»
-        \App\Support\CustomerFlags::OVERRIDE => ['admin'],
+        CustomerFlags::OVERRIDE => ['admin'],
         /*
          * وتصديرُ بيانات النشاط لصاحبه ومديره — والمحاسبُ يُمنحه باسمه.
          *
@@ -510,7 +771,31 @@ class Permissions
          */
         self::PAYMENT_LINK_CREATE => ['admin', 'manager', 'accountant'],
         self::CUSTOMER_CREDIT_NOTE => ['admin', 'manager', 'accountant'],
+        // وتسميةُ طلبِ إشعارٍ سابق للمالك وحده بدوره — والمحاسبُ يُمنحها باسمه
+        self::CUSTOMER_CREDIT_NOTE_LINK => ['admin'],
+        // وتصحيحُ رصيد النقاط للمالك وحده بدوره — وغيرُه يُمنحه باسمه
+        self::CUSTOMER_POINTS_ADJUST => ['admin'],
+        // وتشغيلُ السياسات المحاسبية الجديدة للمالك وحده بدوره — وغيرُه يُمنحه باسمه (`AccountingPolicies`)
+        self::ACCOUNTING_POLICY_TOGGLE => ['admin'],
+        self::BOUTIQUE_MOVEMENTS_VIEW => ['admin'],
+        self::BOUTIQUE_INVOICE_MONEY => ['admin'],
+        self::BOUTIQUE_HOLDS => ['admin'],
+        self::BOUTIQUE_AGREEMENTS => ['admin'],
         self::CUSTOMER_INVOICE_CANCEL => ['admin', 'manager'],
+        /*
+         * وتعديلُ الفاتورة وتصحيحُها وسجلُّهما: لصاحب النشاط وحده بدوره (قرارُه 2026-11-28).
+         *
+         * لم يكن شيءٌ منها يُملَك قبل هذا — ولا تعديلُ المسودّة — فإعطاؤها مديرًا أو
+         * محاسبًا أو بائعًا بدوره توسيعٌ لصلاحيّاتٍ لم يطلبه. ومن أراده صاحبُ النشاط
+         * أعطاه إيّاه باسمه من لوحة الموظّف. ولا هجرةَ تمنحه، ولا يُسحب بها قديم.
+         */
+        self::CUSTOMER_INVOICE_EDIT_DRAFT => ['admin'],
+        self::CUSTOMER_INVOICE_EDIT_ISSUED => ['admin'],
+        self::CUSTOMER_INVOICE_EDIT_PAID => ['admin'],
+        self::CUSTOMER_INVOICE_CORRECT_PERIOD => ['admin'],
+        self::CUSTOMER_INVOICE_HISTORY => ['admin'],
+        // والاعتمادُ لصاحب النشاط وحده بدوره — وغيرُه يُمنحه باسمه، ولا يعتمد أحدٌ طلبَه
+        self::FINANCIAL_CORRECTION_APPROVE => ['admin'],
         self::PAYROLL_VIEW => ['admin', 'manager', 'accountant'],
         self::PAYROLL_APPROVE => ['admin', 'manager'],
         self::PAYROLL_PAY => ['admin', 'manager'],
@@ -523,6 +808,36 @@ class Permissions
         self::TRANSFER_RECEIVE => ['admin', 'manager', 'inventory'],
         self::TRANSFER_RESOLVE => ['admin'],
         self::SUPPLY_CREATE => ['admin', 'manager'],
+        /*
+         * والعمليّاتُ الثماني لصاحب النشاط وحده بدوره — لمن يُحفظ بعد تسميتها.
+         *
+         * ومن حُفظ قبلها يبقى على ما كان بقسمه (`INHERITED_FROM_SECTIONS`) — فمديرُ
+         * الفرع والمحاسبُ وأمينُ المخزن القائمون لا يفقدون شيئًا. والجديدُ يُمنحها
+         * بالاسم إن أراد صاحبُ النشاط: لا تأتيه ماليّةٌ حسّاسةٌ بوظيفته.
+         */
+        self::JOURNAL_REVERSE => ['admin'],
+        self::BOOKS_CLOSE => ['admin'],
+        self::BANK_RECONCILE => ['admin'],
+        self::PAYMOB_SETTLE => ['admin'],
+        self::EXPENSE_DELETE => ['admin'],
+        self::PURCHASE_DELETE => ['admin'],
+        self::STOCK_ADJUST => ['admin'],
+        self::STOCK_COUNT => ['admin'],
+        /*
+         * والبوتيكات: الشاشةُ لمن يفتح «المنتجات» بوظيفته كما اليوم، والسبعةُ الباقية
+         * لصاحب النشاط وحده بدوره. ومن كان يفعلها قبل تسميتها يبقى بقسمه
+         * (`INHERITED_FROM_SECTIONS`)، والجديدُ يُمنحها بالاسم إن أراد صاحبُ النشاط.
+         */
+        self::BOUTIQUE_VIEW => ['admin', 'manager', 'inventory', 'sales'],
+        self::BOUTIQUE_MANAGE => ['admin'],
+        self::BOUTIQUE_TERMS => ['admin'],
+        self::BOUTIQUE_PRODUCTS => ['admin'],
+        self::BOUTIQUE_DUES => ['admin'],
+        self::BOUTIQUE_SETTLE => ['admin'],
+        self::BOUTIQUE_PAY => ['admin'],
+        self::BOUTIQUE_RETURNS => ['admin'],
+        // ولصاحب النشاط وحده بدوره — ولا يرثه أحدٌ بقسمٍ ولا بوظيفة (انظر `RECEIVABLES_UNCOLLECTED_VIEW`)
+        self::RECEIVABLES_UNCOLLECTED_VIEW => ['admin'],
     ];
 
     /**
@@ -653,8 +968,8 @@ class Permissions
         $level = $user->whatsapp_inbox;
 
         return match ($action) {
-            self::INBOX_VIEW => in_array($level, \App\Support\WhatsAppInbox::LEVELS, true),
-            self::INBOX_REPLY => $level === \App\Support\WhatsAppInbox::REPLY,
+            self::INBOX_VIEW => in_array($level, WhatsAppInbox::LEVELS, true),
+            self::INBOX_REPLY => $level === WhatsAppInbox::REPLY,
             default => false,
         };
     }
@@ -705,6 +1020,31 @@ class Permissions
     public static function isOwner(?User $actor): bool
     {
         return $actor !== null && $actor->role === 'admin' && ! $actor->hasManualPermissions();
+    }
+
+    /**
+     * «عرض الأرقام المالية في لوحة التحكم» — يُسأل في الخادم قبل أن يُحسب رقم.
+     *
+     * صاحبُ النشاط يراها دائمًا، ولا يُطفئها عنه عمود. وغيرُه بعمود
+     * `users.dashboard_money`: فارغٌ كما كان قبل العمود (يرى من يملك اللوحة)،
+     * و`false` لا يرى، و`true` منحه صاحبُ النشاط. ودخولُ اللوحة نفسُه سؤالٌ
+     * آخر (قسم `dashboard`) لا يمسّه هذا.
+     *
+     * ويُسأل في كلّ بابٍ يخرج منه مالُ اللوحة: الصفحةُ (`DashboardController::admin`)،
+     * والنبضةُ (`adminStats`)، و`/app` — فلا يصل الرقمُ إلى المتصفّح ليُخفى هناك.
+     * ولا يمسّ قسمًا آخر: المبيعاتُ والعملاءُ والماليةُ والتقاريرُ بصلاحيّاتها.
+     */
+    public static function seesDashboardMoney(?User $user): bool
+    {
+        if ($user === null) {
+            return false;
+        }
+
+        if ($user->isSuperAdmin() || self::isOwner($user)) {
+            return true;
+        }
+
+        return $user->dashboard_money !== false;
     }
 
     /**
@@ -797,17 +1137,41 @@ class Permissions
     }
 
     /**
+     * أسماءُ الأفعال لشاشة «صلاحيات الموظفين» في هذا المحلّ.
+     *
+     * ومحلٌّ لا يُؤوي بوتيكاتٍ لا تُرسم له أفعالُها: لا يُسأل صاحبُه عمّا لا يعرف.
+     * والإخفاءُ عرضٌ لا نزع — ما في قائمة الموظّف منها يبقى ويُحفظ كما هو.
+     */
+    public static function actionLabelsFor(?Business $business): array
+    {
+        $labels = self::actionLabels();
+
+        return Boutiques::holds($business) ? $labels : array_diff_key($labels, array_flip(self::BOUTIQUE_ACTIONS));
+    }
+
+    /**
      * سطرٌ يشرح الفعلَ تحت اسمه في «صلاحيات الموظفين» — لما لا يكفيه اسمُه.
      *
      * عرضٌ لا قاعدة: لا يمنح ولا يمنع شيئًا.
      */
     public const ACTION_HINTS = [
+        self::ACCOUNTING_POLICY_TOGGLE => 'تشغيل سياسةٍ محاسبيةٍ جديدة لهذا المتجر أو إطفاؤها من «الإعدادات ← السياسات المحاسبية»، بعد قراءة تحذيرها وتأكيده: تسري على ما يصدر من لحظتها، ولا تمسّ ما صدر قبلها. لصاحب النشاط وحده، ولا يُمنح بقسم «الإعدادات» ولا بالدور.',
+        self::BOUTIQUE_MOVEMENTS_VIEW => 'قراءة «حركات البوتيك»: ما سُجّل لكلّ بوتيكٍ وما سُدّد له وما رُدّ منه، بمستنده وقيده. تُفتح حين تُشغَّل سياسةُ صفوف مال البوتيكات وحدها. لصاحب النشاط، ولغيره باسمه — لا يرثها قسمٌ ولا دور.',
+        self::BOUTIQUE_INVOICE_MONEY => 'مراجعة ما لم يدخل حساب البوتيك من فواتير العملاء، ونافذة الفاتورة في قسم مبيعات البوتيك، وتسجيل حال قطع البوتيك في باقات الفواتير. تُفتح حين تُشغَّل سياستها وحدها. لصاحب النشاط، ولغيره باسمه — لا يرثها قسمٌ ولا دور.',
+        self::BOUTIQUE_HOLDS => 'الإفراج عمّا عُلّق من أوراق البوتيك ومراجعته وسداده — مالٌ عُلّق لأنّ تحصيل بيعه أُلغي بعد الورقة. يُفتح حين تُشغَّل سياسته وحدها، أو بقي في المتجر معلّقٌ منها. لصاحب النشاط، ولغيره باسمه — لا يرثه قسمٌ ولا دور.',
+        self::BOUTIQUE_AGREEMENTS => 'كتابة سعرٍ متفقٍ عليه لصنف بوتيك بتاريخه ومرجعه. يُفتح حين تُشغَّل سياسة السعر المتفق عليه وحدها. لصاحب النشاط، ولغيره باسمه — لا يرثه قسمٌ ولا دور.',
         self::CUSTOMER_PAYMENT_CREATE => 'تسجيل مالٍ قُبض فعلًا من العميل (نقدًا أو ببطاقة أو تحويل أو شيك). غيرُ «إنشاء روابط الدفع».',
         self::BUSINESS_EXPORT => 'تنزيل النسخة الاحتياطية الكاملة وأرشيف الشهر والأسبوع: فيها كلّ الفروع والرواتب وأسعار الشراء والعملاء والدفتر. لصاحب النشاط وحده، ولا يُمنح بقسم «الإعدادات» ولا بالدور.',
         self::CUSTOMER_PAYMENT_CANCEL => 'إلغاء سند قبض مسجَّل بسببٍ يُكتب، وتسجيل ارتداد الشيك: يُعكس قيدُه ويعود الدَّين على العميل. لا يُمنح بقسم «المالية» ولا بتسجيل التحصيل.',
         self::PAYMENT_LINK_CREATE => 'إنشاء رابط دفع Paymob لفاتورة عميل أو لعميل، ونسخه وإرساله. لا يسجّل تحصيلًا ولا يفتح شاشات المالية ولا إعدادات Paymob ولا يلغي رابطًا — والمال يُسجَّل حين تؤكّد Paymob الدفع وحدها.',
         self::CUSTOMER_INVOICE_PREPARATION_EDIT => 'من لوحة التجهيز: تعديل موعد التسليم والمستلم وهاتفه والعنوان والفرع ونوع التسليم والتعليمات والملاحظات وبطاقة الهدية لمهمة فاتورة عميل لم تُسلَّم، ولو بعد سدادها. لا يغيّر بندًا ولا سعرًا ولا ضريبة ولا تحصيلًا.',
         self::PREPARATION_CANCEL => 'إلغاء الطلب من صفحته في «المبيعات» أو من لوحة التجهيز: يعيد المخزون والنقاط والكوبون ويعكس قيد الإيراد.',
+        self::CUSTOMER_INVOICE_EDIT_DRAFT => 'تعديل بنود المسودة وعميلها وتواريخها قبل الإصدار. لا قيد ولا ذمة.',
+        self::CUSTOMER_INVOICE_EDIT_ISSUED => 'تصحيح فاتورة صادرة لم يُدفع منها شيء: تبقى الفاتورة كما صدرت، ويصدر إشعار دائن لما نقص أو إشعار مدين لما زاد برقمه وتاريخه وقيده. وإلغاؤها وإصدار بديلة لعميل آخر يحتاج معه «إلغاء فاتورة عميل صادرة».',
+        self::CUSTOMER_INVOICE_EDIT_PAID => 'تصحيح فاتورة دُفع منها جزء أو كلها بإشعار دائن أو مدين: المقبوض لا يُمس، والفرق يصير باقيًا على العميل أو رصيدًا دائنًا له. لا يُرد مال تلقائيًا.',
+        self::CUSTOMER_INVOICE_CORRECT_PERIOD => 'تصحيح فاتورة من شهر مضى أو فترة مقفلة: يصدر مستند التصحيح بتاريخ اليوم وأثره في الفترة الحالية، ولا تُمس الفترة المقفلة.',
+        self::CUSTOMER_INVOICE_HISTORY => 'قراءة ما كانت عليه الفاتورة قبل كل تعديل وتصحيح، ومن صحّحها ومتى ولماذا، ومستندات التصحيح.',
+        self::FINANCIAL_CORRECTION_APPROVE => 'حين يفعّل صاحب النشاط «الاعتماد الثنائي»: مراجعة ما طلبه موظف آخر من تصحيح فاتورة صادرة أو مدفوعة، أو إشعار دائن يدوي، أو إلغاء فاتورة صادرة، أو استبدالها لعميل آخر، واعتماده أو رفضه بسبب. لا يعتمد أحد طلبه.',
         'order.edit' => 'يسمح بتعديل كمية البنود أو وسيلة الدفع في نفس يوم البيع، سواء كانت الفاتورة من نقطة البيع أو الموقع الإلكتروني. وحيث فُتحت الميزة للنشاط: إضافة صنف أو استبداله في يوم البيع، وتعديل ملاحظة المنتج، وتحصيل المتبقّي.',
         self::TRANSFER_VIEW => 'سندات النقل وطلبات التزويد التي تخصّ الفروع المسندة إليه.',
         self::TRANSFER_VIEW_ALL => 'سندات النقل وطلبات التزويد في كل فروع النشاط، ولو لم يُسنَد إليها.',
@@ -817,6 +1181,17 @@ class Permissions
         self::TRANSFER_RECEIVE => 'تأكيد الكميات التي وصلت إلى فرعٍ مسند إليه: تدخل رفّه، وما نقص يبقى فرقًا معلّقًا.',
         self::TRANSFER_RESOLVE => 'تسوية فرق الاستلام بسببٍ يُكتب: فُقد أو تلف (يُقيَّد خسارة)، أو أُعيد إلى المصدر، أو وصل متأخرًا.',
         self::SUPPLY_CREATE => 'طلب بضاعة لفرعٍ مسند إليه من الإدارة. لا يحرّك المخزون.',
+        self::BOOKS_CLOSE => 'تغيير تاريخ «الدفاتر مقفلة حتى» وتاريخ «آخر إقرار قُدِّم» في الإعدادات. يحتاج معه قسم «الإعدادات»، وحفظ الإعدادات الأخرى لا يحتاجه.',
+        self::STOCK_ADJUST => 'تسوية المخزون وحركته اليدوية، وتغيير كمية منتج قائم من نموذجه أو التعديل السريع أو الاستيراد. الكمية الافتتاحية لمنتج جديد لا تحتاجه.',
+        self::BOUTIQUE_VIEW => 'فتح شاشة البوتيكات وقائمة أصناف كل بوتيك. لا يعرض عمولةً ولا مستحقًّا ولا يغيّر شيئًا.',
+        self::BOUTIQUE_MANAGE => 'إضافة بوتيك، وتعديل اسمه وهاتفه وملاحظاته، وإيقافه أو أرشفته، وحذف بوتيك بلا سجلٍّ مالي. نسبةُ العمولة وشرطُ المرتجع فعلٌ آخر.',
+        self::BOUTIQUE_TERMS => 'تغيير نسبة عمولة المتجر من البوتيك، والسعر المتفق عليه، وشرط المرتجع في الاتفاقية. يسري على ما يُباع بعده وحده.',
+        self::BOUTIQUE_PRODUCTS => 'إسناد صنفٍ إلى بوتيك أو نزعه منه، من شاشة البوتيك أو من نموذج المنتج. يغيّر لمن يُستحقّ ثمنُ ما يُباع بعده.',
+        self::BOUTIQUE_DUES => 'قراءة كشف البوتيك ومستحقاته وأوراقه، والعمولة والصافي في التقارير. قراءةٌ لا تُصدر ولا تسدّد.',
+        self::BOUTIQUE_SETTLE => 'إصدار ورقة تسوية لشهر: تُقيَّد مستحقًّا على المتجر. يحتاج معه «عرض مستحقات البوتيك وكشوفه».',
+        self::BOUTIQUE_PAY => 'سداد ورقة البوتيك أو مستحقّ قطعه، واسترداد رصيده، واستلام المطالبة منه وخصمها من ورقة لاحقة. يحتاج معه «عرض مستحقات البوتيك وكشوفه».',
+        self::BOUTIQUE_RETURNS => 'تقرير من يتحمّل مرتجعًا بعد ورقته: البوتيك أو المتجر. يحرّك المستحق أو المطالبة. يحتاج معه «عرض مستحقات البوتيك وكشوفه».',
+        self::RECEIVABLES_UNCOLLECTED_VIEW => 'قائمة للقراءة فقط بكل طلب وفاتورة لم يُحصَّلا كاملًا: الإجمالي والمدفوع والمتبقي وحالة التحصيل والمصدر. لا تحصّل ولا تعدّل ولا تلغي، فتلك صلاحيات منفصلة. يحتاج معها قسم «المالية»، ولا تُمنح بالقسم ولا بالوظيفة.',
     ];
 
     /** @return array<string, string> */
@@ -829,6 +1204,211 @@ class Permissions
     public static function allowsAction(?string $role, string $action): bool
     {
         return in_array($role, self::ACTION_ROLES[$action] ?? [], true);
+    }
+
+    /**
+     * أيرث هذا الموظّفُ الفعلَ من قسمه؟ — يسأله `User::may` بعد القائمة والدور.
+     *
+     * نعم إن حُفظت صلاحياتُه قبل تسمية الفعل (`savedBefore`) وكان أحدُ أقسام عمليّته
+     * في قائمته أو دوره (`INHERITED_FROM_SECTIONS`) — أي إن كان يفعلها أمسِ. ولا لمن
+     * حفظ صاحبُ النشاط صلاحياتِه بعدها: قائمتُه تُقرأ حرفًا بحرف، وما لم يُؤشَّر لا يعود.
+     */
+    public static function inheritsFromSections(User $user, string $action): bool
+    {
+        $rule = self::INHERITED_FROM_SECTIONS[$action] ?? null;
+
+        if ($rule === null || ! self::savedBefore($user->permissions_known, $rule['since'])) {
+            return false;
+        }
+
+        foreach ($rule['sections'] as $section) {
+            if ($user->allows($section)) {
+                return true;
+            }
+        }
+
+        /*
+         * ووراثةٌ من فعلٍ قائم — لعمليّةٍ كان يفتحها فعلٌ لا قسم (إصدارُ ورقة البوتيك
+         * بـ«اعتماد سند المورّد»، وسدادُها بـ«سداد سندات الموردين»).
+         *
+         * والفعلُ المذكور لا قاعدةَ وراثةٍ له، ولا هو من أفعال المحادثات — يحرسه
+         * اختبار: فلا يدور السؤالُ على نفسه، ولا يصل إلى ما يمنحه صاحبُ النشاط وحده.
+         */
+        foreach ($rule['actions'] ?? [] as $held) {
+            if ($user->may($held)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * حُفظت قبل هذه النسخة؟ — والفارغةُ لم تُحفظ بعد أيّ تسميةٍ أصلًا.
+     *
+     * نسختان بصيغة «سنة-شهر» تُقارَنان نصًّا: «2026-12» قبل «2027-03».
+     */
+    public static function savedBefore(?string $known, string $since): bool
+    {
+        return $known === null || $known === '' || strcmp($known, $since) < 0;
+    }
+
+    /**
+     * ما يرثه الموظّفُ من أفعالٍ ليست في قائمته ولا في دوره.
+     *
+     * تقرؤه الشاشةُ فتؤشّره: حفظٌ بلا تغييرٍ يُرسل ما يملكه فعلًا، فلا ينزع شيئًا —
+     * ويقرؤه الحفظُ فيعرف أنّ الصلاحيات لم تتغيّر (`EmployeeController::update`).
+     *
+     * @return list<string>
+     */
+    public static function inheritedActions(User $user): array
+    {
+        $list = is_array($user->permissions) ? $user->permissions : null;
+
+        return array_values(array_filter(
+            array_keys(self::INHERITED_FROM_SECTIONS),
+            fn ($action) => ! ($list !== null ? in_array($action, $list, true) : self::allowsAction($user->role, $action))
+                && self::inheritsFromSections($user, $action),
+        ));
+    }
+
+    /**
+     * قائمتُه اليدويّةُ كما تعرضها الشاشة: المحفوظةُ ومعها ما يرثه — و`null` لمن يتبع وظيفته.
+     *
+     * @return list<string>|null
+     */
+    public static function shownList(User $user): ?array
+    {
+        if (! is_array($user->permissions)) {
+            return null;
+        }
+
+        return array_values(array_unique([...$user->permissions, ...self::inheritedActions($user)]));
+    }
+
+    /**
+     * ═══ ما يصير إليه الموظّفُ بحفظةٍ — يقرّره هذا وحده ═══
+     *
+     * يقرؤه حفظُ الموظّف (`EmployeeController::update`) فيكتب ما يقول، وتقرؤه الاختباراتُ
+     * فتبني تأكيدَها منه — فلا تُحسب الحالُ بعد الحفظ في موضعين يفترقان يومًا.
+     *
+     *   - قائمةٌ أُرسلت كما هي (بما يرثه مؤشَّرًا)، أو «اتبع الوظيفة» لمن يتبعها: لا يُكتب شيء.
+     *   - قائمةٌ غيّرها صاحبُ النشاط، أو نمطٌ بُدّل: تُكتب كما أُرسلت ومعها نسخةُ المفردات.
+     *   - وظيفةٌ بُدّلت لمن لم يُحفظ بعد التسمية: تُكتب قائمتُه بما يرثه (إن كانت يدويّة)
+     *     ومعها النسخة — لا يرث بالوظيفة الجديدة ما لم يكن يفعله.
+     *
+     * و`fingerprint` لتبديل الوظيفة أو النمط حين يتغيّر ما يملكه — وإلّا `null`.
+     *
+     * @param  list<string>|null  $submitted  القائمةُ المرسَلة، أو `null` لـ«اتبع الوظيفة»
+     * @return array{writes: bool, permissions: list<string>|null, known: ?string, before: list<string>, after: list<string>, fingerprint: ?string}
+     */
+    public static function permissionsPlan(User $employee, string $role, bool $submittedPresent, ?array $submitted): array
+    {
+        $before = self::shownList($employee) ?? self::shownRoleGrants($employee);
+        $permissions = $employee->permissions;
+        $known = $employee->permissions_known;
+        $writes = false;
+
+        if ($submittedPresent && self::permissionsChange($employee, $submitted)) {
+            [$permissions, $known, $writes] = [$submitted, self::ACTIONS_VERSION, true];
+        } elseif ($role !== $employee->role && self::savedBefore($known, self::ACTIONS_VERSION)) {
+            [$permissions, $known, $writes] = [self::shownList($employee), self::ACTIONS_VERSION, true];
+        }
+
+        $next = $employee->replicate();
+        $next->id = $employee->id;
+        $next->role = $role;
+        $next->permissions = $permissions;
+        $next->permissions_known = $known;
+        $after = self::shownList($next) ?? self::shownRoleGrants($next);
+
+        $asks = $role !== $employee->role || is_array($permissions) !== is_array($employee->permissions);
+
+        return [
+            'writes' => $writes, 'permissions' => $permissions, 'known' => $known,
+            'before' => $before, 'after' => $after,
+            'fingerprint' => $asks ? self::permissionsChangeFingerprint($before, $after) : null,
+        ];
+    }
+
+    /**
+     * أغيّر صاحبُ النشاط صلاحياتِ الموظّف؟ — يُقاس بما يملكه فعلًا لا بما في عموده.
+     *
+     * والمقياسُ ما تعرضه الشاشة (`shownList`): القائمةُ المحفوظةُ ومعها ما يرثه. فحفظةٌ
+     * بلا تغييرٍ لا تُحسب تغييرًا، ولا تُكتب بها قائمتُه.
+     *
+     * @param  list<string>|null  $submitted
+     */
+    public static function permissionsChange(User $employee, ?array $submitted): bool
+    {
+        $before = self::shownList($employee);
+
+        if (($before === null) !== ($submitted === null)) {
+            return true;
+        }
+
+        if ($submitted === null) {
+            return false;
+        }
+
+        $was = array_values(array_unique($before));
+        $now = array_values(array_unique($submitted));
+        sort($was);
+        sort($now);
+
+        return $was !== $now;
+    }
+
+    /**
+     * بصمةُ تبديلٍ يمسّ الصلاحيات — ما يملكه قبله وما سيملكه بعده، مرتّبَين — و`null` إن لم يتغيّر شيء.
+     *
+     * نصٌّ لا تجزئة: تبنيه الشاشةُ من الخصائص نفسِها فتُرسله مع التأكيد، ويبنيه الخادمُ
+     * من الصفّ كما هو ساعةَ الحفظ. فإن تغيّر شيءٌ منذ فُتحت الشاشة افترقا، فرُدّ التأكيد.
+     *
+     * @param  list<string>  $before
+     * @param  list<string>  $after
+     */
+    public static function permissionsChangeFingerprint(array $before, array $after): ?string
+    {
+        $was = array_values(array_unique($before));
+        $now = array_values(array_unique($after));
+        sort($was);
+        sort($now);
+
+        return $was === $now ? null : 'v1:'.implode(',', $was).'>'.implode(',', $now);
+    }
+
+    /**
+     * ما يُسحب وما يُمنح — بأسمائه كما تعرضها الشاشة.
+     *
+     * @param  list<string>  $before
+     * @param  list<string>  $after
+     */
+    public static function permissionsChangeSummary(array $before, array $after): string
+    {
+        $label = fn (string $k) => self::sectionLabels()[$k] ?? self::actionLabels()[$k] ?? $k;
+        $lost = array_map($label, array_values(array_diff($before, $after)));
+        $gained = array_map($label, array_values(array_diff($after, $before)));
+
+        return __('هذا التبديل يغيّر صلاحيات الموظف — راجع المقارنة وأكّدها قبل الحفظ. يُسحب: :lost. ويُمنح: :gained.', [
+            'lost' => $lost === [] ? '—' : implode('، ', $lost),
+            'gained' => $gained === [] ? '—' : implode('، ', $gained),
+        ]);
+    }
+
+    /**
+     * ما يفتحه باتّباع وظيفته — ومعه ما يرثه هو إن كان يتبعها اليوم.
+     *
+     * ومن قائمتُه يدويّة ثمّ يُعاد إلى وظيفته يُحفظ بعد التسمية، فلا يرث: تُعرض له
+     * الوظيفةُ وحدها (`roleGrants`).
+     *
+     * @return list<string>
+     */
+    public static function shownRoleGrants(User $user): array
+    {
+        $inherited = is_array($user->permissions) ? [] : self::inheritedActions($user);
+
+        return array_values(array_unique([...self::roleGrants((string) $user->role), ...$inherited]));
     }
 
     /** كل الأقسام التي تظهر في لوحة النشاط — مصدر واحد تقرأ منه الواجهة */
@@ -1149,6 +1729,12 @@ class Permissions
          */
         'admin.help.index', 'admin.help.store', 'admin.help.show',
         'admin.help.reply', 'admin.help.attachment',
+        /*
+         * وختمُ التغيّر (`LiveStamp`) من الهيكل: رقمٌ معتمٌ لا يحمل بيانات، تسأله كلُّ
+         * صفحة بطاقاتٍ مفتوحة لتعرف هل تعيد الحساب. والصفحةُ نفسُها تبقى خلف قسمها
+         * وصلاحيّاتها: التحديثُ يعيد طلبَها هي، فلا يصل أحدًا ما لا يصله بفتحها.
+         */
+        'admin.live.stamp',
     ];
 
     /**

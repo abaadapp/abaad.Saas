@@ -201,15 +201,18 @@ class EveryChartReadsItsRealPeriodAndStaysCurrentTest extends TestCase
     {
         $this->sale('2026-09-10 12:00', 40);
 
-        $page = $this->get(route('admin.dashboard'))->assertOk()->viewData('page')['props'];
+        // المخطّطُ يتبع فترة اللوحة (قرار المالك 2026-12-08) — «هذه السنة» هي مخطّطُ الأشهر الاثني عشر
+        $page = $this->get(route('admin.dashboard', ['range' => 'year']))->assertOk()->viewData('page')['props'];
         $this->assertSame(40.0, $page['salesSeries']['data'][8]);
 
         // بيعةٌ والصفحةُ مفتوحة
         $this->sale('2026-09-15 09:45', 25, ['payment_method' => 'بطاقة']);
 
-        $pulse = $this->getJson(route('admin.dashboard.stats'))->assertOk()->json();
+        $pulse = $this->getJson(route('admin.dashboard.stats', ['range' => 'year']))->assertOk()->json();
 
-        $this->assertSame(['stats', 'salesSeries', 'paymentDistribution', 'updated_at'], array_keys($pulse), 'النبضةُ تحمل غيرَ لقطة اللوحة');
+        // moneyHidden: هل يرى هذا الموظّف الأرقام الماليّة (صلاحيّةٌ يمنحها صاحب النشاط)
+        $this->assertSame(['stats', 'salesSeries', 'paymentDistribution', 'moneyHidden', 'period', 'updated_at'], array_keys($pulse), 'النبضةُ تحمل غيرَ لقطة اللوحة');
+        $this->assertFalse($pulse['moneyHidden'], 'صاحب النشاط يرى المال دائمًا');
         $this->assertNotEmpty($pulse['stats']);
         $this->assertEquals(65, $pulse['salesSeries']['data'][8], 'عمودُ الشهر لم يتحدّث بالبيعة الجديدة');
         $this->assertNull($pulse['salesSeries']['data'][9]);
@@ -222,8 +225,8 @@ class EveryChartReadsItsRealPeriodAndStaysCurrentTest extends TestCase
         $this->sale('2026-03-10 12:00', 12);
         $this->sale('2026-09-10 12:00', 8, ['payment_method' => 'بطاقة']);
 
-        $page = $this->get(route('admin.dashboard'))->viewData('page')['props'];
-        $pulse = $this->getJson(route('admin.dashboard.stats'))->json();
+        $page = $this->get(route('admin.dashboard', ['range' => 'year']))->viewData('page')['props'];
+        $pulse = $this->getJson(route('admin.dashboard.stats', ['range' => 'year']))->json();
 
         $this->assertEquals($page['salesSeries'], $pulse['salesSeries']);
         $this->assertEquals($page['paymentDistribution'], $pulse['paymentDistribution']);
@@ -235,7 +238,7 @@ class EveryChartReadsItsRealPeriodAndStaysCurrentTest extends TestCase
         $this->sale('2026-09-10 12:00', 90, ['branch_id' => $this->salalah->id, 'payment_method' => 'بطاقة']);
 
         $pulse = $this->withSession(['current_branch' => $this->muscat->id])
-            ->getJson(route('admin.dashboard.stats'))->json();
+            ->getJson(route('admin.dashboard.stats', ['range' => 'year']))->json();
 
         $this->assertEquals(10, $pulse['salesSeries']['data'][8], 'النبضةُ رسمت المتجرَ كلَّه والفرعُ مختار');
         $this->assertSame([Demo::methodLabel('نقدي')], $pulse['paymentDistribution']['labels']);
@@ -247,7 +250,7 @@ class EveryChartReadsItsRealPeriodAndStaysCurrentTest extends TestCase
         $this->sale('2026-09-10 12:00', 999, ['business_id' => $other->id, 'branch_id' => null, 'payment_method' => 'بطاقة']);
         $this->sale('2026-09-10 12:00', 5);
 
-        $pulse = $this->getJson(route('admin.dashboard.stats'))->json();
+        $pulse = $this->getJson(route('admin.dashboard.stats', ['range' => 'year']))->json();
 
         $this->assertEquals(5, $pulse['salesSeries']['data'][8]);
         $this->assertSame([5.0], array_map('floatval', $pulse['paymentDistribution']['series']));

@@ -16,11 +16,13 @@ use App\Models\JobTitle;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
+use App\Support\BoutiqueAccess;
 use App\Support\Boutiques;
 use App\Support\BranchGoogle;
 use App\Support\DeliveryPaper;
 use App\Support\Demo;
 use App\Support\DocumentTemplates;
+use App\Support\FinancialCorrections;
 use App\Support\Emojis;
 use App\Support\InvoiceBranding;
 use App\Support\Lists\InMemory;
@@ -49,6 +51,7 @@ use App\Support\Store\StorePage;
 use App\Support\Storefront;
 use App\Support\Vat;
 use App\Support\Website\Commerce;
+use App\Support\Store\WebsiteSoldOut;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -90,6 +93,8 @@ class PageController extends Controller
             'composition' => ProductCompositionController::blank(
                 auth()->user()->business_id ?? Demo::bid(),
             ),
+            // وحالُه في الموقع بثلاثٍ — لمن يرسم موقعُه «نفدت الكمية» وحده (`WebsiteSoldOut`)
+            'websiteStatus' => WebsiteSoldOut::allowed(auth()->user()->business_id ?? Demo::bid()) ? WebsiteSoldOut::AVAILABLE : null,
             // حقلُ «البوتيك» لمن خلف بابه شيء — انظر `Boutiques::options`
             'boutiques' => Boutiques::options(Business::find(auth()->user()->business_id ?? Demo::bid())),
             'addonsDisplay' => $this->addonsDisplay(),
@@ -117,17 +122,24 @@ class PageController extends Controller
         $margin = $product['price'] - $product['cost'];
         $marginPct = $product['price'] > 0 ? round(($margin / $product['price']) * 100) : 0;
 
+        /*
+         * كم بيع وهامشُه وحركاتُه — لا تُرسل لمن يفتح المنتجاتِ وحدها في متجرٍ يؤوي
+         * بوتيكات: موظّفُ المتجر الذي مُنح المنتجاتِ لأصناف البوتيكات لا يقرأ مبيعاتٍ ولا ربحًا
+         * (`BoutiqueAccess::hidesSales`). ومتجرٌ بلا بوتيكٍ لا يتغيّر عليه شيء.
+         */
+        $hidden = BoutiqueAccess::hidesSales(auth()->user(), Business::find(auth()->user()->business_id ?? Demo::bid()));
+
         return Inertia::render('Admin/Products/Show', [
             'product' => $product,
-            'stats' => [
+            'stats' => array_values(array_filter([
                 ['label' => __('الكمية المتوفرة'), 'value' => __(':n قطعة', ['n' => $product['qty']]), 'icon' => 'package', 'color' => 'primary'],
-                ['label' => __('إجمالي المبيعات'), 'value' => __(':n قطعة', ['n' => Demo::productSold($id)]), 'icon' => 'shopping-cart', 'color' => 'success'],
+                $hidden ? null : ['label' => __('إجمالي المبيعات'), 'value' => __(':n قطعة', ['n' => Demo::productSold($id)]), 'icon' => 'shopping-cart', 'color' => 'success', 'hint' => 'منذ البداية'],
                 ['label' => __('سعر التكلفة'), 'value' => Demo::money($product['cost']), 'icon' => 'wallet', 'color' => 'info'],
-                ['label' => __('هامش الربح'), 'value' => $marginPct.'%', 'icon' => 'trending-up', 'color' => 'primary',
+                $hidden ? null : ['label' => __('هامش الربح'), 'value' => $marginPct.'%', 'icon' => 'trending-up', 'color' => 'primary',
                     'trend' => Demo::money($margin), 'up' => true],
-            ],
-            // حركات هذا المنتج وحده، لا كل حركات المتجر
-            'movements' => array_slice(array_values(array_filter(
+            ])),
+            // حركات هذا المنتج وحده، لا كل حركات المتجر — و`null` لمن لا يقرؤها
+            'movements' => $hidden ? null : array_slice(array_values(array_filter(
                 Demo::movements(),
                 fn ($m) => $m['product'] === $product['name'],
             )), 0, 6),
@@ -162,6 +174,8 @@ class PageController extends Controller
 
         return Inertia::render('Admin/Products/Edit', [
             'product' => $product,
+            // وكميّةُ صنفٍ قائمٍ تسويةُ مخزون — تُقرأ ولا تُحرَّر لمن لا يملكها (`ProductController::update`)
+            'mayAdjustStock' => (bool) auth()->user()?->may(Permissions::STOCK_ADJUST),
             'categories' => Demo::categories(),
             /*
              * والوصفان من الصفّ نفسه — لا من `Demo::products` ولا وصفَ فيها.
@@ -171,6 +185,12 @@ class PageController extends Controller
              */
             'description' => (string) ($model?->description ?? ''),
             'descriptionEn' => (string) ($model?->description_en ?? ''),
+            /*
+             * وحالُه في الموقع — متوفّر أو نفدت الكمية أو مخفيّ — من الصفّ نفسه،
+             * ولمن يرسم موقعُه الشارةَ وحده (`WebsiteSoldOut`). وغيرُه يبقى على
+             * مفتاح «متاح للبيع في المتجر الإلكتروني» كما كان.
+             */
+            'websiteStatus' => $model && WebsiteSoldOut::allowed((int) $model->business_id) ? WebsiteSoldOut::status($model) : null,
             'composition' => $model
                 ? ProductCompositionController::payload($model)
                 : null,
@@ -235,38 +255,43 @@ class PageController extends Controller
     private function boutiquePieces(string $number): array
     {
         $bid = (int) (auth()->user()->business_id ?? Demo::bid());
-        if (! \App\Support\BoutiqueDues::active($bid)) {
-            return [];
-        }
         $order = \App\Models\Order::where('business_id', $bid)->where('number', $number)->first();
 
-        return $order ? \App\Support\BoutiqueDues::piecesOf($order) : [];
+        // ولو أُطفئ الحسابُ بعد أن سُجّل: قطعُ الطلب المعلّقة تُحسم
+        return $order && \App\Support\BoutiqueDues::reachableFor($order) ? \App\Support\BoutiqueDues::piecesOf($order) : [];
     }
 
     /**
-     * بنودُ البوتيك التي حملتها ورقةٌ في طلب — يُسأل عن حالها عند الإلغاء —
-     * وإشعاراتُ مرتجعٍ تنتظر استلامَ قطعها بعده. انظر `BoutiqueReturns`.
+     * بنودُ البوتيك المنفردة التي يُسأل عن حالها عند الإلغاء (`BoutiqueReturns::cancelQuestion`)،
+     * وإشعاراتُ مرتجعٍ تنتظر استلامَ قطعها، وقطعٌ أُلغي طلبُها بعد خروجها لم يُتحقَّق منها — تُستلم بعدُ.
      *
-     * @return array{lines: list<array<string, mixed>>, awaiting: list<array<string, mixed>>}
+     * @return array{lines: list<array<string, mixed>>, unsettled: list<array<string, mixed>>, maybe_left: list<array<string, mixed>>, awaiting: list<array<string, mixed>>, unchecked: list<array<string, mixed>>}
      */
     private function boutiqueReturns(string $number): array
     {
         $order = \App\Models\Order::where('business_id', Demo::bid())->where('number', $number)->first();
         if (! $order) {
-            return ['lines' => [], 'awaiting' => []];
+            return ['lines' => [], 'unsettled' => [], 'maybe_left' => [], 'awaiting' => [], 'unchecked' => []];
         }
 
         $sheets = \App\Models\BoutiqueSettlement::where('business_id', $order->business_id)
             ->whereIn('id', \App\Models\OrderItem::where('order_id', $order->id)->whereNotNull('boutique_settlement_id')->select('boutique_settlement_id'))
             ->pluck('number', 'id');
+        $ask = \App\Support\BoutiqueReturns::cancelQuestion($order, auth()->user());
 
         return [
-            'lines' => $order->status === Order::CANCELLED ? [] : \App\Support\BoutiqueReturns::settledLines($order)
-                ->map(fn ($i) => ['id' => $i->id, 'name' => $i->name, 'quantity' => (int) $i->quantity, 'sheet' => $sheets[$i->boutique_settlement_id] ?? null])
-                ->values()->all(),
+            'lines' => $ask['lines'],
+            // والمنفردةُ التي لم تحملها ورقةٌ بعد — يُسأل عنها بعد خروج الطلب من المحلّ وحده
+            'unsettled' => $ask['unsettled'],
+            // وقبل الخروج: يقول الموظّفُ إن خرجت سابقًا — طلبٌ قديمٌ لم يُكتب خروجُه (#386)
+            'maybe_left' => $ask['maybe_left'],
             'awaiting' => \App\Models\BoutiqueReturn::where('business_id', $order->business_id)->where('order_id', $order->id)
                 ->where('status', \App\Models\BoutiqueReturn::AWAITING)->orderBy('id')->get()
                 ->map(fn ($n) => ['id' => $n->id, 'name' => $n->name, 'quantity' => (int) $n->quantity, 'sheet' => $sheets[$n->boutique_settlement_id] ?? null])
+                ->values()->all(),
+            // وما لم يُتحقَّق منه بعد الإلغاء — يُستلم مرّةً سليمًا أو تالفًا أو لم يعد (`BoutiqueReturns::receiveChecked`)
+            'unchecked' => \App\Support\BoutiqueReturns::uncheckedOf($order)
+                ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name, 'quantity' => (int) $c->quantity])
                 ->values()->all(),
         ];
     }
@@ -312,7 +337,7 @@ class PageController extends Controller
              * أوّلًا» بابٌ معروضٌ لا يُفتح.
              */
             // قطعُ البوتيك في الطلب — ليُسأل عن كلٍّ منها عند الإلغاء وبعده. انظر `BoutiqueDues::piecesOf`
-            'boutiquePieces' => $this->boutiquePieces($number),
+            'boutiquePieces' => BoutiqueAccess::pieces($this->boutiquePieces($number), auth()->user()),
             // وبنودُ البوتيك التي حملتها ورقة — مرتجعُها إشعارٌ مرتبطٌ بها. انظر `BoutiqueReturns`
             'boutiqueReturns' => $this->boutiqueReturns($number),
             'googleReview' => $this->googleReviewState($number),
@@ -336,6 +361,15 @@ class PageController extends Controller
              * لكلّ ما سواه — والجوابُ نفسُه الذي يسأله بابُ الشريط
              * (`DeliveryPaper::paperFor`)، فلا يُعرض زرٌّ يُردّ صاحبُه.
              */
+            /*
+             * و«قبض عند التسليم» — لطلبٍ آجلٍ بقي عليه شيء (`CollectOnDelivery`).
+             * ويُعرض معه سببُ ردّه إن لم يكن لهذا الموظّف أن يقبضه، فلا يُضغط زرٌّ يُردّ.
+             */
+            'collectOnDelivery' => ($cod = \App\Support\CollectOnDelivery::offer(
+                $model = Order::where('business_id', Demo::bid())->where('is_held', false)->where('number', $number)->first(),
+                $order['pay_state'] ?? null,
+                auth()->user(),
+            )) === null ? null : $cod + \App\Support\CollectOnDelivery::options((int) $model->business_id),
             'deliveryNote' => DeliveryPaper::paperFor(
                 Order::where('business_id', Demo::bid())->where('number', $number)->first()
             ),
@@ -587,7 +621,10 @@ class PageController extends Controller
                     'invoice' => $p->invoice ? ['id' => $p->invoice->id, 'number' => $p->invoice->number] : null,
                     'order' => $p->order?->number,
                 ])->all(),
-        ]);
+        ] + array_filter([
+            // قسمُ «بوابة العميل» — لمتجر سعود ومن يعمل على البوابة وحدهم
+            'portalCustomer' => RibbonPortalController::panelFor(auth()->user(), (int) $id),
+        ]));
     }
 
     /* ----------------------------- الموظفون ----------------------------- */
@@ -637,7 +674,8 @@ class PageController extends Controller
             'jobTitles' => self::jobTitles(),
             'currentBranchName' => Demo::currentBranchName(),
             'sections' => Permissions::sectionLabels(),
-            'actions' => Permissions::actionLabels(),
+            // وأفعالُ البوتيكات لمحلٍّ يُؤويها وحده — عرضٌ لا نزع (`Permissions::actionLabelsFor`)
+            'actions' => Permissions::actionLabelsFor(auth()->user()?->business),
             'actionHints' => Permissions::actionHints(),
             /*
              * وما يملك الفاعلُ منحَه — تُعطَّل سواه ولا تُرفع من الشاشة.
@@ -654,6 +692,7 @@ class PageController extends Controller
             'may_read_payroll' => (bool) auth()->user()?->may(Permissions::PAYROLL_VIEW),
             // ومحادثاتُ واتساب: لا شيءَ افتراضًا، ويمنحها صاحبُ النشاط وحده
             'inbox' => EmployeeController::inboxField(null),
+            'dashboardMoney' => EmployeeController::moneyField(null),
         ]);
     }
 
@@ -1123,6 +1162,15 @@ class PageController extends Controller
                 ->map(fn ($m, $k) => ['key' => $k, 'label' => __($m['label']), 'unit' => $m['unit'], 'section' => $m['section']])
                 ->values()->all(),
             'alertSections' => Permissions::sectionLabels(),
+            /*
+             * والاعتمادُ الثنائيّ: يُشعله صاحبُ النشاط وحده، ويُقال له كم موظّفًا
+             * غيرَه يعتمد — مفتاحٌ يُشعل ولا أحدَ غيرُه يعتمد يُوقف تصحيحاته هو،
+             * فيردّه الخادم (`SettingController::dualApprovalRefusal`) وتقوله الشاشة قبله.
+             */
+            'dualApproval' => [
+                'owner' => Permissions::isOwner(auth()->user()),
+                'others' => FinancialCorrections::approvers(Demo::bid(), auth()->id()),
+            ],
             // قسم «صلاحيات الموظفين»: الموظفون الفعليون وحالة صلاحية كلٍّ منهم
             'staffPermissions' => User::where('business_id', Demo::bid())
                 ->where('role', '!=', 'super_admin')->orderBy('name')->get()
@@ -1146,7 +1194,10 @@ class PageController extends Controller
              */
             'section' => $section,
             ...$this->settingsSection($section, $request),
-        ]);
+        ] + array_filter([
+            // بطاقةُ «بوابة العملاء» — لمتجر سعود ولمن يديرها وحدهم
+            'portalUrl' => \App\Support\RibbonPortal\Portal::mayManage($request->user()) ? route('admin.settings.portal.index') : null,
+        ]));
     }
 
     /**
@@ -1197,6 +1248,8 @@ class PageController extends Controller
              * في الشهر مرّة — والقاعدةُ هنا قاعدةُ `activity` و`trash`
              * نفسُها: ما يُقرأ من القاعدة يُطلب بقسمه.
              */
+            // والسياساتُ المحاسبيّة الجديدة لمن يملك تبديلَها وحده — وإلّا قائمةٌ فارغة
+            'policies' => ['accountingPolicies' => \App\Support\AccountingPolicies::panel((int) Demo::bid(), $request->user())],
             'backup' => [
                 'archive' => BusinessArchiveController::panel(Demo::bid(), $request->user()),
                 // وآخرُ نسخةٍ على الخادم وتكرارُها — من القرص لا من القاعدة

@@ -12,6 +12,29 @@ Artisan::command('inspire', function () {
 // قلبُ الاشتراكات المنتهية إلى «منتهي» أول كل يوم — قبل أن يفتح أحد لوحته
 Schedule::command('subscriptions:expire')->dailyAt('00:10')->withoutOverlapping();
 
+// ‏‏رموزُ إنستقرام تُجدَّد قبل انتهاء أيّامها الستّين، والإشعاراتُ الخام بعد ثلاثين يومًا تُحذف
+Schedule::command('instagram:refresh-tokens')->dailyAt('04:30')->withoutOverlapping();
+
+// ‏‏وحملاتُ واتساب دفعةً كلَّ دقيقة — في الخلفيّة فلا تؤخّر الجدول، وبلا حملةٍ تُرسل أو تُنتظر لا تُشغَّل
+Schedule::command('whatsapp:run-campaigns')->everyMinute()->withoutOverlapping(10)->runInBackground()
+    ->when(fn () => \App\Support\WhatsAppCampaigns::waiting());
+
+// ‏‏وقوالبُ العروض التي تنتظر مراجعة Meta — يُسأل عنها كلَّ ساعة، وإشعارُها يسبق إن وصل
+Schedule::command('whatsapp:run-campaigns --templates')->hourlyAt(40)->withoutOverlapping()->runInBackground()
+    ->when(fn () => \App\Support\WhatsAppCampaigns::templatesWaiting());
+
+// ‏‏ورقمُ متجرٍ رُبط حديثًا يُفحص حتى يجهز فيصير رقمَ إرساله — وبلا رقمٍ ينتظر لا تُشغَّل
+Schedule::command('whatsapp:adopt-numbers')->everyMinute()->withoutOverlapping(10)->runInBackground()
+    ->when(fn () => \App\Support\WhatsAppSender::waiting());
+
+// ‏‏وما اعتُمد يُفحص كلَّ ساعة — قراءةٌ عند Meta لا غير، فإن تعطّل قيل لصاحبه وللفريق
+Schedule::command('whatsapp:adopt-numbers --watch')->hourlyAt(25)->withoutOverlapping()->runInBackground()
+    ->when(fn () => \App\Support\WhatsAppSender::watching());
+
+// ‏‏وما بقي من تعليقات إنستقرام ورسائله بلا ردّ (عاملٌ توقّف، أو حدُّ ساعةٍ امتلأ) — يُلتقط كلَّ خمس دقائق
+Schedule::command('instagram:answer-pending')->everyFiveMinutes()->withoutOverlapping()
+    ->when(fn () => \App\Support\InstagramPlatform::mode() !== \App\Support\InstagramPlatform::OFF);
+
 // روابطُ الدفع المنتهية تُوسَم كلَّ ساعة — والشاشةُ توسمها عند فتحها أيضًا
 Schedule::command('payment-links:expire')->hourly()->withoutOverlapping();
 
@@ -44,6 +67,15 @@ Schedule::command('backup:run')->dailyAt('02:00')->withoutOverlapping();
  * و`withoutOverlapping` تحرس الطلبَ نفسَه؛ وتكرارَ الأرشيف يحرسه فهرسٌ
  * فريد في القاعدة — انظر `Archives::request`.
  */
+// مسودّةُ مسيرة الشهر لمن طلبها (مفتاح `payroll_auto_draft` مطفأ افتراضًا) — أوّلَ الشهر 06:00، بعد الأرشيف والنسخ
+Schedule::command('payroll:open-drafts')->monthlyOn(1, '06:00')->withoutOverlapping();
+
+// مستحقُّ رواتب الموظفين في مصروفات الشهر (غير مدفوع، بلا قيد) — يوميًّا: يلحق من أُضيف أو غيّر راتبه، وإعادتُه بلا أثر
+Schedule::command('payroll:accrue-expenses')->dailyAt('06:20')->withoutOverlapping();
+
+// وحصصُ المصروف المدفوع مقدّمًا التي حلّت تُحرَّر إلى مصروفها (مفتاح `expense_prepaid`) — أوّلَ الشهر 05:30
+Schedule::command('expenses:release-prepaid')->monthlyOn(1, '05:30')->withoutOverlapping();
+
 Schedule::command('archive:monthly')->monthlyOn(1, '03:00')->withoutOverlapping();
 
 /*
@@ -152,6 +184,14 @@ Schedule::command('report:daily-summary')->dailyAt('23:55')->withoutOverlapping(
  * يتخطّى المتاجر المرحَّلة ملخَّصًا شهريًّا ما لم يُجبَر.
  */
 Schedule::command('finance:post-missing-sales')->dailyAt('01:30')->withoutOverlapping();
+
+/*
+ * دفعاتُ الموقع المقبوضة بلا طلب لعطبٍ في القاعدة (كلَّ خمس دقائق) — يُعاد إنشاءُ طلبها.
+ *
+ * Paymob لا تعيد إشعارًا رُدّ عليه بنجاح، وإنشاءُ الطلب بعد تثبيت الدفعة قد يسقط بجمودٍ أو
+ * انقطاع. فيُعاد في نصف الساعة الأولى ما سقط لعطبٍ لا لقرارٍ تجاريّ (`PaidIntents::retryable`).
+ */
+Schedule::command('store:fulfil-paid-intents')->everyFiveMinutes()->withoutOverlapping();
 
 /*
  * جاهزيّةُ الحذف النهائيّ (06:10) — تُقرأ قبل أن تُطلب، لا حين تُطلب.

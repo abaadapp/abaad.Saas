@@ -11,13 +11,19 @@ use App\Models\PayrollRun;
 use App\Models\SupplierInvoice;
 use App\Models\Transaction;
 use App\Support\Bank;
+use App\Support\BoutiqueHolds;
+use App\Support\BoutiqueInvoiceDues;
 use App\Support\BoutiqueReturns;
+use App\Support\BoutiqueSaleAccrual;
 use App\Support\Demo;
 use App\Support\Ledger;
+use App\Support\Permissions;
 use App\Support\Receivables;
+use App\Support\ReportingPeriod;
 use App\Support\Settlements;
 use App\Support\SupplierInvoices;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -51,12 +57,17 @@ class OverviewController extends Controller
         $bid = $this->bid();
         Ledger::ensureSystemAccounts($bid);
 
-        $range = Demo::range($request->query('range', 'month'));
-        $start = Demo::rangeStart($range);
+        /*
+         * الفترةُ من المنتقي الموحَّد (`ReportingPeriod`) — والروابطُ القديمة `?range=` تبقى تعمل.
+         * والافتراضيُّ الشهرُ كما كان.
+         */
+        $period = ReportingPeriod::fromQuery($request->query(), 'month');
+        $start = $period->start;
+        $end = $period->end;
+        $showPayroll = $this->mayViewPayroll();
 
         // والملغاة لا تُجمع: التعريف واحدٌ هنا وفي الحركة وفي التقارير
-        $movements = Transaction::where('business_id', $bid)->notCancelled()
-            ->when($start, fn ($q) => $q->where('occurred_at', '>=', $start));
+        $movements = $period->bound(Transaction::where('business_id', $bid)->notCancelled(), 'occurred_at');
 
         $byType = (clone $movements)->selectRaw('type, COALESCE(SUM(amount),0) total')
             ->groupBy('type')->pluck('total', 'type');
@@ -72,7 +83,7 @@ class OverviewController extends Controller
          * نفسه الذي يقرؤه ملخّص المبيعات ولوحة التحكم. وحسابُه هنا من جديد
          * كان سيُنتج رقمًا ثالثًا لا يطابق أيًّا منهما.
          */
-        $report = Demo::reportSummary($range);
+        $report = Demo::reportSummary($period);
 
         /*
          * ومُجملُ الربح من القيم نفسِها — لا حسابٌ ثانٍ لتكلفة البضاعة.
@@ -89,7 +100,11 @@ class OverviewController extends Controller
         $gross = round((float) $report['net_revenue'] - $cogs, 3);
 
         return Inertia::render('Admin/Finance/Summary', [
-            'range' => $range,
+            // الزرُّ السريع المختار — `null` لفترةٍ غيره (شهرٌ بعينه أو مخصّصة)
+            'range' => $period->range(),
+            // حالةُ المنتقي — وفيها `params` لرابط التفاصيل و`next_boundary` للتحديث الحيّ
+            'periodState' => $period->screen($bid),
+            // حالةٌ الآن لا حصيلةُ فترة: لا يمسّها المنتقي
             'cash' => round(Ledger::account($bid, 'cash')?->balance() ?? 0.0, 3),
             // ومجموعُ البنك من `Bank::total` — رقمٌ واحد هنا وفي شاشة الحسابات
             'bank' => Bank::total($bid),
@@ -117,10 +132,12 @@ class OverviewController extends Controller
              * انظر `Settlements`.
              */
             'settlements' => [
-                'collections' => Settlements::collections($bid, $start),
-                'supplier_payments' => Settlements::supplierPayments($bid, $start),
+                'collections' => $this->within(Settlements::collections($bid, $start), $end ? Settlements::collections($bid, $end) : null),
+                'supplier_payments' => $this->within(Settlements::supplierPayments($bid, $start), $end ? Settlements::supplierPayments($bid, $end) : null),
             ],
-            'dues' => $this->dueTotals($bid),
+            'dues' => $this->dueTotals($bid, $showPayroll),
+            // والرواتبُ لمن يملك «عرض مسيرة الرواتب» وحده — لا مبلغَ ولا عددَ لغيره
+            'payrollHidden' => ! $showPayroll,
             /*
              * وسنداتٌ وصلت ولم تُعتمد — معلومةٌ بجوار الدَّين لا داخله.
              *
@@ -141,6 +158,34 @@ class OverviewController extends Controller
              */
             'receivables' => $this->receivableCard($bid),
         ]);
+    }
+
+    /** هل يرى المستخدمُ الرواتب؟ — السؤالُ نفسُه في `ExpenseTotals::of` */
+    private function mayViewPayroll(): bool
+    {
+        return (bool) auth()->user()?->may(Permissions::PAYROLL_VIEW);
+    }
+
+    /**
+     * ما بين الحدّين: مجموعُ «من البداية» ناقصَ مجموعِ «من النهاية».
+     *
+     * الدالّتان تقبلان البدايةَ وحدها — وكلاهما «أكبرُ من أو يساوي»، فطرحُ ما بعد
+     * النهاية يترك [البداية، النهاية) بلا مسٍّ بحساب أيٍّ منهما.
+     *
+     * @param  array{amount: float, count: int}  $fromStart
+     * @param  array{amount: float, count: int}|null  $fromEnd
+     * @return array{amount: float, count: int}
+     */
+    private function within(array $fromStart, ?array $fromEnd): array
+    {
+        if ($fromEnd === null) {
+            return $fromStart;
+        }
+
+        return [
+            'amount' => round($fromStart['amount'] - $fromEnd['amount'], 3),
+            'count' => max(0, $fromStart['count'] - $fromEnd['count']),
+        ];
     }
 
     /**
@@ -177,7 +222,7 @@ class OverviewController extends Controller
     {
         $bid = $this->bid();
 
-        $expenses = Expense::where('business_id', $bid)->unpaid()
+        $expenses = Expense::where('business_id', $bid)->notPayroll()->unpaid()
             ->orderByRaw('due_date is null')->orderBy('due_date')->orderByDesc('id')
             ->limit(200)->get();
 
@@ -196,8 +241,12 @@ class OverviewController extends Controller
             ->orderByRaw('due_at is null')->orderBy('due_at')->orderByDesc('id')
             ->limit(200)->get();
 
-        $runs = PayrollRun::where('business_id', $bid)->with('lines')
-            ->where('status', 'معتمدة')->orderByDesc('period')->get();
+        // والرواتبُ لا تُقرأ من القاعدة أصلًا لمن لا يملك «عرض مسيرة الرواتب»
+        $showPayroll = $this->mayViewPayroll();
+        $runs = $showPayroll
+            ? PayrollRun::where('business_id', $bid)->with('lines')
+                ->where('status', 'معتمدة')->orderByDesc('period')->get()
+            : collect();
 
         $today = now()->startOfDay();
 
@@ -239,15 +288,50 @@ class OverviewController extends Controller
                 'due' => optional($i->due_at)->format('Y-m-d'),
                 'overdue' => $i->isOverdue(),
             ])->all(),
-            'payroll' => $runs->map(fn ($r) => [
+            /*
+             * والرواتبُ تُرسل دائمًا — قائمةً فارغةً لمن لا يقرؤها، لا مفتاحًا محذوفًا: التحديثُ
+             * الجزئيّ يدمج الردَّ فوق ما في المتصفّح، فمفتاحٌ غائبٌ يُبقي صفوفَ الرواتب القديمة
+             * أمام من سُحبت صلاحيّتُه والصفحةُ مفتوحة.
+             */
+            ...($showPayroll ? ['payroll' => $runs->map(fn ($r) => [
                 'id' => $r->id,
                 'number' => $r->number,
                 'period' => $r->period->format('Y-m'),
                 'amount' => round((float) $r->lines->where('paid', false)->sum('net'), 3),
                 'employees' => $r->lines->where('paid', false)->count(),
-            ])->filter(fn ($r) => $r['amount'] > 0)->values()->all(),
-            'totals' => $this->dueTotals($bid),
+            ])->filter(fn ($r) => $r['amount'] > 0)->values()->all()] : ['payroll' => []]),
+            'payrollHidden' => ! $showPayroll,
+            // وما سُدّدت أوراقُه دونه لأنّ تحصيلَه أُلغي: دَينٌ في 2160 لا مصروفَ له — يُقال بصفّه (`BoutiqueHolds`)
+            ...(BoutiqueHolds::reachable($bid) || BoutiqueInvoiceDues::used($bid) ? ['holds' => BoutiqueHolds::dues($bid)] : []),
+            /*
+             * وما قُيّد للبوتيكات مع فواتير العملاء ولم تحمله ورقةٌ بعد: دَينٌ في 2160 لا يُسدَّد من هنا
+             * ولا يُجمع في «عليك الآن» — يُقال ليُقابَل رصيدُ الحساب بما في هذه الشاشة.
+             */
+            // ولمتجرٍ لم يقرأ مستحقَّ الفواتير ولا معلّقَه قطّ: صفحةُ main حرفًا، بلا مفتاحٍ فارغ
+            ...($this->boutiqueAccrued($bid)),
+            'totals' => $this->dueTotals($bid, $showPayroll),
         ]);
+    }
+
+    /**
+     * ما قُيّد للبوتيكات قبل ورقته — مع فواتير العملاء ومع بيع بنود الطلبات (`BoutiqueSaleAccrual`).
+     *
+     * ويظهر لمتجرٍ قرأ مستحقَّ الفواتير، أو بقي له بيعٌ قُيّد ولم تحمله ورقة. وغيرُهما: لا مفتاح.
+     *
+     * @return array<string, array{awaiting: float, ready: float}>
+     */
+    private function boutiqueAccrued(int $bid): array
+    {
+        $orders = BoutiqueSaleAccrual::open($bid);
+
+        if (! BoutiqueInvoiceDues::used($bid) && $orders['awaiting'] + $orders['ready'] <= 0) {
+            return [];
+        }
+
+        $awaiting = BoutiqueInvoiceDues::used($bid) ? BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::accruedOpen($bid)->whereNull('boutique_invoice_lines.collected_at'))['net'] : 0.0;
+        $ready = BoutiqueInvoiceDues::used($bid) ? BoutiqueInvoiceDues::totals(BoutiqueInvoiceDues::accruedOpen($bid)->whereNotNull('boutique_invoice_lines.collected_at'))['net'] : 0.0;
+
+        return ['boutiqueAccrued' => ['awaiting' => round($awaiting + $orders['awaiting'], 3), 'ready' => round($ready + $orders['ready'], 3)]];
     }
 
     /**
@@ -274,18 +358,22 @@ class OverviewController extends Controller
      *
      * @return array<string, float|int>
      */
-    private function dueTotals(int $bid): array
+    private function dueTotals(int $bid, bool $withPayroll = true): array
     {
-        $expenses = round((float) Expense::where('business_id', $bid)->unpaid()->sum('amount')
-            - array_sum(BoutiqueReturns::unpaidReductions($bid)), 3);
+        $expenses = round((float) Expense::where('business_id', $bid)->notPayroll()->unpaid()->sum('amount')
+            - array_sum(BoutiqueReturns::unpaidReductions($bid))
+            + collect(BoutiqueHolds::dues($bid))->sum('amount'), 3);
 
         $invoices = round((float) SupplierInvoice::where('business_id', $bid)
             ->owed()->whereColumn('paid', '<', 'total')
             ->selectRaw('COALESCE(SUM(total - paid),0) t')->value('t'), 3);
 
-        $payroll = round((float) PayrollRun::where('business_id', $bid)->where('status', 'معتمدة')
-            ->with('lines')->get()
-            ->sum(fn ($r) => $r->lines->where('paid', false)->sum('net')), 3);
+        // ومن لا يملك «عرض مسيرة الرواتب» لا يُحسب له شيءٌ منها — لا في المجموع ولا في سطرٍ
+        $payroll = $withPayroll
+            ? round((float) PayrollRun::where('business_id', $bid)->where('status', 'معتمدة')
+                ->with('lines')->get()
+                ->sum(fn ($r) => $r->lines->where('paid', false)->sum('net')), 3)
+            : 0.0;
 
         /*
          * والمتأخّرُ وما يستحقّ خلال سبعة أيام — عددًا ومبلغًا.
@@ -304,7 +392,7 @@ class OverviewController extends Controller
         $today = now()->toDateString();
         $afterWeek = now()->addDays(8)->toDateString();
 
-        $expenseDue = fn () => Expense::where('business_id', $bid)->unpaid()->whereNotNull('due_date');
+        $expenseDue = fn () => Expense::where('business_id', $bid)->notPayroll()->unpaid()->whereNotNull('due_date');
         $invoiceDue = fn () => SupplierInvoice::where('business_id', $bid)->owed()
             ->whereColumn('paid', '<', 'total')->whereNotNull('due_at');
 
@@ -324,7 +412,8 @@ class OverviewController extends Controller
         return [
             'expenses' => round($expenses, 3),
             'invoices' => $invoices,
-            'payroll' => $payroll,
+            // والمفتاحُ نفسُه لا يُرسَل لمن لا يرى الرواتب
+            ...($withPayroll ? ['payroll' => $payroll] : []),
             'total' => round($expenses + $invoices + $payroll, 3),
             // العددُ باسمه القديم أيضًا — تقرؤه شاشةُ المستحقّات
             'overdue' => $lateCount,
@@ -332,5 +421,53 @@ class OverviewController extends Controller
             'overdue_amount' => round((float) $late[0]->s + (float) $late[1]->s, 3),
             'due_soon_amount' => round($soon, 3),
         ];
+    }
+
+    /**
+     * الميزانية العمومية — قراءةٌ من الدفتر لا تكتب شيئًا ولا تُقفل شيئًا.
+     *
+     * الأصولُ = الخصوم + حقوق الملكية + نتيجةُ الفترة (الإيرادات − المصروفات حتى التاريخ)،
+     * فتوازنُها هو توازنُ ميزان المراجعة نفسِه. كلُّ حسابٍ يُقرأ على جهته الطبيعيّة
+     * بحسب نوعه، فحسابُ مجمّع الإهلاك (أصلٌ دائن) يظهر سالبًا داخل الأصول لا موجبًا.
+     */
+    public function balanceSheet(Request $request): Response
+    {
+        $bid = $this->bid();
+        Ledger::ensureSystemAccounts($bid);
+
+        $asOf = $request->query('as_of');
+        $through = $asOf && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $asOf) ? Carbon::parse($asOf)->endOfDay() : now();
+        $tb = Ledger::trialBalance($bid, $through);
+
+        $net = fn (array $a, bool $debitSide) => round($debitSide ? $a['debit'] - $a['credit'] : $a['credit'] - $a['debit'], 3);
+        $group = function (string $type, bool $debitSide) use ($tb, $net) {
+            return collect($tb['accounts'])->where('type', $type)
+                ->map(fn ($a) => ['id' => $a['id'], 'code' => $a['code'], 'name' => $a['name'], 'amount' => $net($a, $debitSide)])
+                ->filter(fn ($a) => abs($a['amount']) >= 0.0005)->values()->all();
+        };
+
+        $assets = $group('أصل', true);
+        $liabilities = $group('خصم', false);
+        $equity = $group('حقوق ملكية', false);
+        $revenue = collect($tb['accounts'])->where('type', 'إيراد')->sum(fn ($a) => $net($a, false));
+        $expenses = collect($tb['accounts'])->where('type', 'مصروف')->sum(fn ($a) => $net($a, true));
+        $result = round($revenue - $expenses, 3);
+
+        $sum = fn (array $rows) => round(collect($rows)->sum('amount'), 3);
+        $totalAssets = $sum($assets);
+        $totalRight = round($sum($liabilities) + $sum($equity) + $result, 3);
+
+        return Inertia::render('Admin/Finance/BalanceSheet', [
+            'asOf' => $through->toDateString(),
+            'assets' => $assets,
+            'liabilities' => $liabilities,
+            'equity' => $equity,
+            'periodResult' => $result,
+            'totalAssets' => $totalAssets,
+            'totalLiabilities' => $sum($liabilities),
+            'totalEquity' => round($sum($equity) + $result, 3),
+            'totalRight' => $totalRight,
+            'balanced' => abs($totalAssets - $totalRight) < 0.0015,
+        ]);
     }
 }

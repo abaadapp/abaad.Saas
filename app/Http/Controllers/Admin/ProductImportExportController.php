@@ -12,11 +12,13 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Support\Activity;
 use App\Support\Demo;
+use App\Support\Permissions;
 use App\Support\Exports\PdfRows;
 use App\Support\ImportSession;
 use App\Support\StockLedger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use App\Support\Pdf;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use App\Support\Sheet;
@@ -330,6 +332,8 @@ class ProductImportExportController extends Controller
             'branchName' => $payload['branch_id'] ? Branch::where('business_id', $this->bid())->find($payload['branch_id'])?->name : null,
             'newCategories' => $analysis['new_categories'],
             'file' => $payload['file'],
+            // وكميّةُ صنفٍ قائمٍ يغيّرها الملفّ تسويةُ مخزون — يُقال قبل التأكيد لا بعده (`importRows`)
+            'mayAdjustStock' => (bool) auth()->user()?->may(Permissions::STOCK_ADJUST),
             'fileColumns' => $fileColumns,
             'mapping' => $payload['index'],
             'fields' => collect(self::FIELDS)->map(fn ($ar, $k) => ['key' => $k, 'label' => $ar])->values(),
@@ -384,6 +388,28 @@ class ProductImportExportController extends Controller
 
         // ملف بمئة صنف يجب أن يدخل كاملًا أو لا يدخل: نصفُ كتالوجٍ مستورَد
         // أسوأ من لا شيء، لأن التاجر لا يعرف أين توقّف.
+        try {
+            $this->importRows($analysis, $bid, $branchId, $file, $added, $updated, $undo);
+        } catch (ValidationException $e) {
+            // والرفضُ يُقال في شاشة الاستيراد — والملفُّ في الجلسة لم يُمسّ، فيُصحَّح ويُعاد
+            return back()->with('toast', ['msg' => collect($e->errors())->flatten()->first(), 'type' => 'danger']);
+        }
+
+        session()->forget(self::SESSION_KEY);
+        Activity::log('updated', "استيراد المنتجات من ملف: {$payload['file']} — أُضيف {$added}، حُدِّث {$updated}");
+
+        return redirect()->route('admin.products.index')
+            ->with('toast', ['msg' => __('تم الاستيراد: أُضيف :added منتجًا وحُدِّث :updated', ['added' => $added, 'updated' => $updated]), 'type' => 'success']);
+    }
+
+    /**
+     * يكتب صفوفَ الملفّ في معاملةٍ واحدة — كاملةً أو لا شيء.
+     *
+     * @param  array<string, mixed>  $analysis
+     * @param  array<string, list<mixed>>  $undo
+     */
+    private function importRows(array $analysis, int $bid, ?int $branchId, string $file, int &$added, int &$updated, array &$undo): void
+    {
         DB::transaction(function () use ($analysis, $bid, $branchId, $file, &$added, &$updated, &$undo) {
             $categoryId = [];
 
@@ -480,6 +506,14 @@ class ProductImportExportController extends Controller
 
                 $deltas = [];
                 if ($quantityStated && $r['quantity'] !== $oldQty) {
+                    /*
+                     * وكميّةُ صنفٍ قائمٍ يغيّرها الملفّ تسويةُ مخزون (`Permissions::STOCK_ADJUST`) —
+                     * فلا يكون الاستيرادُ بابًا إليها لمن لا يملكها. ويُردّ الملفُّ كلُّه: يدخل
+                     * كاملًا أو لا يدخل. والكميّةُ الافتتاحيّةُ لصنفٍ جديد ليست تسوية.
+                     */
+                    if (! auth()->user()?->may(Permissions::STOCK_ADJUST)) {
+                        throw ValidationException::withMessages(['file' => __('الملف يغيّر كمية منتجات قائمة، وليس لديك صلاحية تسوية كمية المخزون. احذف عمود الكمية من الملف أو اطلب الصلاحية.')]);
+                    }
                     BranchStock::ensureAllocated($bid, $product->id, $oldQty);
                     foreach ($this->allocation($r, $branchId) as $branch => $qty) {
                         // في وضع الفرع الواحد الفارق كلّه إلى الفرع المختار؛
@@ -516,12 +550,6 @@ class ProductImportExportController extends Controller
                 ]);
             }
         });
-
-        session()->forget(self::SESSION_KEY);
-        Activity::log('updated', "استيراد المنتجات من ملف: {$payload['file']} — أُضيف {$added}، حُدِّث {$updated}");
-
-        return redirect()->route('admin.products.index')
-            ->with('toast', ['msg' => __('تم الاستيراد: أُضيف :added منتجًا وحُدِّث :updated', ['added' => $added, 'updated' => $updated]), 'type' => 'success']);
     }
 
     /**
@@ -540,6 +568,14 @@ class ProductImportExportController extends Controller
 
         if (! $batch) {
             return back()->with('toast', ['msg' => __('لا يوجد استيراد يمكن التراجع عنه.'), 'type' => 'warning']);
+        }
+
+        // والتراجعُ عن كميّاتٍ حرّكها الملفّ تسويةُ مخزونٍ كذلك — يُسأل قبل أن يُكتب شيء
+        $movesStock = collect($batch->payload['updated'] ?? [])->contains(
+            fn ($u) => (int) ($u['moved'] ?? 0) !== 0 || array_filter(array_map('intval', $u['deltas'] ?? [])) !== [],
+        );
+        if ($movesStock && ! auth()->user()?->may(Permissions::STOCK_ADJUST)) {
+            return back()->with('toast', ['msg' => __('التراجع يعيد كميات منتجات قائمة، وليس لديك صلاحية تسوية كمية المخزون.'), 'type' => 'danger']);
         }
 
         $removed = 0;
@@ -585,7 +621,8 @@ class ProductImportExportController extends Controller
                 if (! $product) {
                     continue;
                 }
-                if (OrderItem::where('product_id', $id)->exists()) {
+                // وقطعةُ بوتيكٍ دخلت باقةً بِيعت سجلٌّ كالبيع (`BoutiqueHistory::productSold`)
+                if (OrderItem::where('product_id', $id)->exists() || \App\Support\BoutiqueHistory::productSold((int) $id)) {
                     $blocked[] = $product->name;
 
                     continue;

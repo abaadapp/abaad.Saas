@@ -65,6 +65,8 @@ class UserController extends Controller
              * داخل نشاطٍ بلا نشاطٍ مربوط يدخل إلى نظامٍ فارغ لا بيانات فيه.
              */
             'blocked' => $u->trashed() ? null : self::blockedReason($u),
+            // «دخول كمستخدم» يُرسم لمن يُدخل فعلًا — والقاعدةُ قاعدةُ الخادم نفسُها
+            'can_enter' => ImpersonationController::refusal($u) === null,
         ]);
 
         return \Inertia\Inertia::render('Platform/Users/Index', [
@@ -226,6 +228,8 @@ class UserController extends Controller
             'status' => 'نشط',
             // ولا صورة تُخترع — انظر `EmployeeController::store` والسبب نفسه
             'password' => \Illuminate\Support\Facades\Hash::make($data['password']),
+            // وموظّفٌ جديد لا يرى أرقامَ اللوحة الماليّة حتى يمنحه صاحبُ النشاط — كما في `EmployeeController::store`
+            'dashboard_money' => in_array($data['role'], ['admin', 'super_admin'], true) ? null : false,
         ]);
         \App\Support\Activity::log('created', 'أضاف مستخدمًا للمنصة: ' . $data['name']);
 
@@ -329,6 +333,10 @@ class UserController extends Controller
         $user->status = $user->status === 'نشط' ? 'موقوف' : 'نشط';
         $user->save();
         $on = $user->status === 'نشط';
+        if (! $on) {
+            // الموقوفُ من لوحة المنصّة يُخرَج من كلّ أجهزته، و«تذكّرني» القديمةُ لا تُعيده
+            \App\Support\UserSessions::end($user);
+        }
         \App\Support\Activity::log('status', ($on ? 'فعّل' : 'أوقف') . ' حساب المستخدم: ' . $user->name, ['subject_id' => $user->id]);
 
         return back()->with('toast', ['msg' => $on ? __('تم تفعيل الحساب') : __('تم إيقاف الحساب'), 'type' => $on ? 'success' : 'warning']);

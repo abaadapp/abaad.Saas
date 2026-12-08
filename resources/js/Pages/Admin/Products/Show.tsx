@@ -4,6 +4,8 @@ import { Pencil } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import StatCard, { type Stat } from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import DeleteButton from '@/Components/DeleteButton';
 import SmartLink from '@/Components/SmartLink';
 import { Badge } from '@/Components/ui/badge';
@@ -27,7 +29,8 @@ import type { Movement, Product } from '@/types/models';
 interface Props {
     product: Product;
     stats: Stat[];
-    movements: Movement[];
+    /** `null` لمن يفتح المنتجاتِ وحدها في متجرٍ يؤوي بوتيكات — لا يقرأ ما بيع */
+    movements: Movement[] | null;
     thumbs: string[];
     description: string;
     descriptionEn?: string;
@@ -36,6 +39,8 @@ interface Props {
 export default function ProductShow() {
     const { product, stats, movements, thumbs, description, descriptionEn, context } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // تحديثٌ حيّ للبطاقات والحركات (قراءةٌ فقط)
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['product', 'stats', 'movements'], interval: 20000 });
     const currency = context!.currency;
     const [current, setCurrent] = useState(thumbs[0] ?? product.image ?? '');
 
@@ -145,48 +150,51 @@ export default function ProductShow() {
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-4" />
 
-            <div>
-                <div className="mb-3 flex items-center justify-between">
-                    <h3 className="font-bold text-[#111]">{t('حركة المخزون')}</h3>
+            {movements !== null && (
+                <div>
+                    <div className="mb-3 flex items-center justify-between">
+                        <h3 className="font-bold text-[#111]">{t('حركة المخزون')}</h3>
+                    </div>
+                    <Card className="overflow-hidden">
+                        <Table>
+                            <TableHeader>
+                                <TableRow className="hover:bg-transparent">
+                                    {['نوع الحركة', 'الكمية', 'الموظف', 'التاريخ'].map((h) => (
+                                        <TableHead key={h}>{t(h)}</TableHead>
+                                    ))}
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {movements.length === 0 ? (
+                                    <TableEmpty colSpan={4}>{t('لا توجد حركات لهذا المنتج بعد')}</TableEmpty>
+                                ) : (
+                                    movements.map((mv, i) => (
+                                        <TableRow key={i}>
+                                            <TableCell className="font-medium text-[#111]">{t(mv.type)}</TableCell>
+                                            <TableCell>
+                                                <span
+                                                    className={cn(
+                                                        'font-medium tabular-nums',
+                                                        String(mv.qty).startsWith('+')
+                                                            ? 'text-[#047857]'
+                                                            : 'text-[#b91c1c]',
+                                                    )}
+                                                >
+                                                    {mv.qty}
+                                                </span>
+                                            </TableCell>
+                                            <TableCell className="text-[#4b4b4b]">{mv.employee}</TableCell>
+                                            <TableCell className="text-[#6b7280]">{mv.date}</TableCell>
+                                        </TableRow>
+                                    ))
+                                )}
+                            </TableBody>
+                        </Table>
+                    </Card>
                 </div>
-                <Card className="overflow-hidden">
-                    <Table>
-                        <TableHeader>
-                            <TableRow className="hover:bg-transparent">
-                                {['نوع الحركة', 'الكمية', 'الموظف', 'التاريخ'].map((h) => (
-                                    <TableHead key={h}>{t(h)}</TableHead>
-                                ))}
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {movements.length === 0 ? (
-                                <TableEmpty colSpan={4}>{t('لا توجد حركات لهذا المنتج بعد')}</TableEmpty>
-                            ) : (
-                                movements.map((mv, i) => (
-                                    <TableRow key={i}>
-                                        <TableCell className="font-medium text-[#111]">{t(mv.type)}</TableCell>
-                                        <TableCell>
-                                            <span
-                                                className={cn(
-                                                    'font-medium tabular-nums',
-                                                    String(mv.qty).startsWith('+')
-                                                        ? 'text-[#047857]'
-                                                        : 'text-[#b91c1c]',
-                                                )}
-                                            >
-                                                {mv.qty}
-                                            </span>
-                                        </TableCell>
-                                        <TableCell className="text-[#4b4b4b]">{mv.employee}</TableCell>
-                                        <TableCell className="text-[#6b7280]">{mv.date}</TableCell>
-                                    </TableRow>
-                                ))
-                            )}
-                        </TableBody>
-                    </Table>
-                </Card>
-            </div>
+            )}
         </AdminLayout>
     );
 }

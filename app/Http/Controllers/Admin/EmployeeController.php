@@ -12,6 +12,7 @@ use App\Support\MerchantAccount;
 use App\Support\Permissions;
 use App\Support\PlanFeatures;
 use App\Support\PlanLimits;
+use App\Support\UserSessions;
 use App\Support\WhatsAppInbox;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -90,6 +91,12 @@ class EmployeeController extends Controller
              */
             'basic_salary' => ['nullable', 'numeric', 'min:0'],
             'allowances' => ['nullable', 'numeric', 'min:0'],
+            // تاريخا التعيين والمغادرة: منهما تُحسب حصّةُ الشهر الجزئيّ حين يُفعَّل `payroll_proration`
+            'hired_on' => ['nullable', 'date'],
+            'left_on' => array_filter(['nullable', 'date', $request->filled('hired_on') ? 'after_or_equal:hired_on' : null]),
+            // مشمولٌ بمكافأة م61 (غير المنتفعين بالحماية الاجتماعية) ومشمولٌ بالحماية الاجتماعية — الافتراض: لا (ولا يُكتبان إلا لمن يقرأ الرواتب)
+            'covered_by_art61' => ['sometimes', 'boolean'],
+            'social_protection_covered' => ['sometimes', 'boolean'],
             /*
              * الصلاحيات إلزامية: قسمٌ واحد على الأقل. موظفٌ بلا صلاحية حسابٌ
              * يدخل ولا يجد شيئًا — يُحفظ بنجاح ثمّ يُكتشف عطله عند أوّل دخول.
@@ -153,6 +160,8 @@ class EmployeeController extends Controller
         $this->refuseManualPermissionsBeyondPlan($title->role, $manual);
         $this->refuseGrantingMoreThanIHave($title->role, $manual);
         [, $inbox] = $this->inboxGrant($request, null);
+        // والأرقامُ الماليّة في اللوحة لا تُرى افتراضًا — يمنحها صاحبُ النشاط وحده (`moneyGrant`)
+        [, $dashboardMoney] = $this->moneyGrant($request, null);
 
         PlanLimits::enforce(auth()->user()->business, 'employees');
 
@@ -196,6 +205,10 @@ class EmployeeController extends Controller
             // العمودان لا يقبلان NULL، والحقل الفارغ يعني صفرًا لا فراغًا
             'basic_salary' => $data['basic_salary'] ?? 0,
             'allowances' => $data['allowances'] ?? 0,
+            'hired_on' => $data['hired_on'] ?? null,
+            'left_on' => $data['left_on'] ?? null,
+            'covered_by_art61' => (bool) ($data['covered_by_art61'] ?? false),
+            'social_protection_covered' => (bool) ($data['social_protection_covered'] ?? false),
             /*
              * الوظيفة تُقترح ولا تُلزم: صاحب النشاط يحدّد ما يفتحه الموظف منذ
              * لحظة إضافته. NULL تعني «اتبع الوظيفة» فتتغيّر صلاحياته معها،
@@ -204,12 +217,22 @@ class EmployeeController extends Controller
             'permissions' => $request->boolean('manual_permissions')
                 ? array_values(array_unique($data['permissions'] ?? []))
                 : null,
+            /*
+             * والموظّفُ الجديد يُحفظ بمفردات اليوم: قائمتُه تُقرأ حرفًا بحرف، ولا يرث
+             * من قسمٍ عمليّةً ماليّةً لم تُؤشَّر له — ووظيفتُه لا تمنحه منها شيئًا إلّا
+             * أن تكون «صاحب النشاط» (`Permissions::INHERITED_FROM_SECTIONS`).
+             */
+            'permissions_known' => Permissions::ACTIONS_VERSION,
             // ومحادثاتُ واتساب لا شيءَ افتراضًا — يمنحها صاحبُ النشاط وحده (`inboxGrant`)
             'whatsapp_inbox' => $inbox,
+            'dashboard_money' => $dashboardMoney,
         ]);
         $this->syncBranches($employee, $data['branches'] ?? []);
+        // راتبُه المسجَّل يظهر مستحقًّا في مصروفات الشهر من لحظة إضافته
+        \App\Support\PayrollAccruals::syncEmployee($employee);
         Activity::log('created', 'أضاف موظفًا: '.$data['name']);
         $this->logInboxGrant($employee, null, $inbox);
+        $this->logMoneyGrant($employee, null, $dashboardMoney);
 
         // والمولَّدةُ تُقرأ في بطاقته لا في القائمة: هناك وحدَه تُعرض — انظر `resetPassword`
         if ($issued !== null) {
@@ -287,7 +310,8 @@ class EmployeeController extends Controller
          * لتغيير حقلٍ آخر.
          */
         if ($employee !== null) {
-            $current = array_values(array_unique($employee->permissions ?? []));
+            // وما يرثه من أفعالٍ تؤشّره الشاشةُ معها — فهو قائمٌ كذلك (`Permissions::shownList`)
+            $current = array_values(array_unique(Permissions::shownList($employee) ?? []));
             sort($current);
 
             if ($current === $wanted) {
@@ -375,6 +399,13 @@ class EmployeeController extends Controller
             return __('لا يمكنك تغيير وظيفتك بنفسك.');
         }
 
+        // ومن يضع على نفسه علمَ مكافأة م61 يرفع ما يُقيَّد له في الدفتر — مثلُ الراتب
+        foreach (['covered_by_art61', 'social_protection_covered'] as $flag) {
+            if ($this->readsPayroll() && $request->has($flag) && $request->boolean($flag) !== (bool) $employee->{$flag}) {
+                return __('لا يمكنك تغيير علم المكافأة أو الحماية الاجتماعية لنفسك.');
+            }
+        }
+
         foreach (['basic_salary' => $employee->basic_salary,
             'allowances' => $employee->allowances] as $field => $current) {
             if ($request->has($field) && (float) $request->input($field) > (float) $current) {
@@ -383,6 +414,33 @@ class EmployeeController extends Controller
         }
 
         return null;
+    }
+
+    /**
+     * ما تفتحه كلُّ وظيفة — ووظيفتُه هو بما يرثه إن كان يتبعها اليوم.
+     *
+     * فمن يتبع وظيفتَه ويرث يرى ما يملكه فعلًا مؤشَّرًا، ويبدأ التخصيصُ منه — فلا
+     * ينزع «خصّص» منه شيئًا. والوظائفُ الأخرى كما تُمنح لمن يُحفظ اليوم: تبديلُها
+     * قرارٌ جديد (`update`).
+     *
+     * @return array<string, list<string>>
+     */
+    private function titleGrantsFor(User $employee): array
+    {
+        $grants = Permissions::titleGrants(Demo::bid());
+
+        /*
+         * ووظيفةٌ أخرى بالدور نفسِه لا تبدّل دورَه — فلا يتغيّر ما يملكه، ويُعرض كذلك
+         * (والمقارنةُ قبل الحفظ تقرأ هذا العرض — `Permissions::permissionsPlan`).
+         */
+        if (! is_array($employee->permissions)) {
+            JobTitle::where('business_id', Demo::bid())->where('role', $employee->role)->pluck('name')
+                ->each(function ($name) use (&$grants, $employee) {
+                    $grants[$name] = Permissions::shownRoleGrants($employee);
+                });
+        }
+
+        return $grants;
     }
 
     /** وظيفة تابعة للمستأجر الحالي (تحمل الصلاحية المكافئة) */
@@ -467,7 +525,7 @@ class EmployeeController extends Controller
             return $data;
         }
 
-        unset($data['basic_salary'], $data['allowances']);
+        unset($data['basic_salary'], $data['allowances'], $data['hired_on'], $data['left_on'], $data['covered_by_art61'], $data['social_protection_covered']);
 
         return $data;
     }
@@ -529,25 +587,36 @@ class EmployeeController extends Controller
                  */
                 'basic_salary' => $this->readsPayroll() ? $employee->basic_salary : null,
                 'allowances' => $this->readsPayroll() ? $employee->allowances : null,
-                // null تعني «اتبع الدور»؛ مصفوفة تعني قائمة يدوية
-                'permissions' => $employee->permissions,
-                // ما يفتحه دورُه كاملًا — أفعالَه لا أقسامَه وحدها — لمسمًّى لا صفَّ له في `titleGrants`
-                'role_permissions' => Permissions::roleGrants((string) $employee->role),
+                'hired_on' => $this->readsPayroll() ? $employee->hired_on?->format('Y-m-d') : null,
+                'left_on' => $this->readsPayroll() ? $employee->left_on?->format('Y-m-d') : null,
+                'covered_by_art61' => $this->readsPayroll() ? (bool) $employee->covered_by_art61 : null,
+                'social_protection_covered' => $this->readsPayroll() ? (bool) $employee->social_protection_covered : null,
+                /*
+                 * null تعني «اتبع الدور»؛ مصفوفة تعني قائمة يدوية.
+                 *
+                 * وما يرثه من أفعالٍ يُعرض مؤشَّرًا معها (`Permissions::shownList`): هو
+                 * يملكه فعلًا، فحفظٌ بلا تغييرٍ يُرسله كما هو ولا ينزع شيئًا.
+                 */
+                'permissions' => Permissions::shownList($employee),
+                // ما يفتحه دورُه كاملًا — أفعالَه لا أقسامَه وحدها، وما يرثه هو — لمسمًّى لا صفَّ له في `titleGrants`
+                'role_permissions' => Permissions::shownRoleGrants($employee),
             ],
             'sections' => Permissions::sectionLabels(),
-            'actions' => Permissions::actionLabels(),
+            // وأفعالُ البوتيكات لمحلٍّ يُؤويها وحده — عرضٌ لا نزع (`Permissions::actionLabelsFor`)
+            'actions' => Permissions::actionLabelsFor(auth()->user()?->business),
             'actionHints' => Permissions::actionHints(),
             // وما يملك الفاعلُ منحَه — سواه يُعطَّل بسببه مكتوبًا لا يُرفع
             'grantable' => Permissions::grantable(auth()->user()),
             'blockedTitles' => JobTitle::where('business_id', Demo::bid())->orderBy('name')->get()
                 ->reject(fn ($t) => Permissions::mayAssignRole(auth()->user(), $t->role))
                 ->pluck('name')->values()->all(),
-            // ما تفتحه كلُّ وظيفة — تقرؤها الشاشةُ حين يُختار «اتبع صلاحيات الوظيفة»
-            'titleGrants' => Permissions::titleGrants(Demo::bid()),
+            // ما تفتحه كلُّ وظيفة — تقرؤها الشاشةُ حين يُختار «اتبع صلاحيات الوظيفة»، ووظيفتُه بما يرثه
+            'titleGrants' => $this->titleGrantsFor($employee),
             // ومن لا يقرأ الرواتب لا تُرسم له حقولُها — انظر `readsPayroll`
             'may_read_payroll' => $this->readsPayroll(),
             // ومحادثاتُ واتساب — لمتجرٍ فُتحت له، ويمنحها صاحبُ النشاط وحده
             'inbox' => self::inboxField($employee),
+            'dashboardMoney' => self::moneyField($employee),
             'branches' => Demo::branches(),
             'branchOptions' => Branch::where('business_id', Demo::bid())
                 ->orderBy('id')->get(['id', 'name'])
@@ -606,6 +675,12 @@ class EmployeeController extends Controller
              */
             'basic_salary' => ['nullable', 'numeric', 'min:0'],
             'allowances' => ['nullable', 'numeric', 'min:0'],
+            // تاريخا التعيين والمغادرة: منهما تُحسب حصّةُ الشهر الجزئيّ حين يُفعَّل `payroll_proration`
+            'hired_on' => ['nullable', 'date'],
+            'left_on' => array_filter(['nullable', 'date', $request->filled('hired_on') ? 'after_or_equal:hired_on' : null]),
+            // مشمولٌ بمكافأة م61 (غير المنتفعين بالحماية الاجتماعية) ومشمولٌ بالحماية الاجتماعية — الافتراض: لا (ولا يُكتبان إلا لمن يقرأ الرواتب)
+            'covered_by_art61' => ['sometimes', 'boolean'],
+            'social_protection_covered' => ['sometimes', 'boolean'],
             /*
              * الصلاحيات إلزامية: قسمٌ واحد على الأقل. موظفٌ بلا صلاحية حسابٌ
              * يدخل ولا يجد شيئًا — يُحفظ بنجاح ثمّ يُكتشف عطله عند أوّل دخول.
@@ -758,6 +833,11 @@ class EmployeeController extends Controller
         $data = $this->withoutPayrollFields($data);
 
         // الأرقام الفارغة تعني «بلا هدف» لا صفرًا مفروضًا
+        foreach (['hired_on', 'left_on'] as $date) {
+            if (array_key_exists($date, $data) && $data[$date] === '') {
+                $data[$date] = null;
+            }
+        }
         foreach (['monthly_target', 'basic_salary', 'allowances'] as $numeric) {
             if (array_key_exists($numeric, $data)) {
                 $data[$numeric] = $data[$numeric] === null || $data[$numeric] === '' ? 0 : $data[$numeric];
@@ -775,18 +855,48 @@ class EmployeeController extends Controller
          * ولا يُخصّص أحدٌ صلاحيات نفسه: مديرٌ ينزع عن نفسه قسمًا بالخطأ يقفل
          * الباب على نفسه ولا يجد من يعيده.
          */
-        if ($request->has('manual_permissions')) {
-            if ($employee->id === auth()->id()) {
-                return back()->withInput()->withErrors([
-                    'permissions' => __('لا يمكنك تعديل صلاحيات حسابك الخاص.'),
-                ]);
-            }
-
-            $employee->permissions = $request->boolean('manual_permissions')
-                ? array_values(array_unique($data['permissions'] ?? []))
-                : null;
+        if ($request->has('manual_permissions') && $employee->id === auth()->id()) {
+            return back()->withInput()->withErrors([
+                'permissions' => __('لا يمكنك تعديل صلاحيات حسابك الخاص.'),
+            ]);
         }
+
+        $submitted = $request->has('manual_permissions') && $request->boolean('manual_permissions')
+            ? array_values(array_unique($data['permissions'] ?? []))
+            : null;
         unset($data['permissions']);
+
+        /*
+         * ═══ ما يُكتب — وما لا يُكتب إلّا بتأكيد ═══
+         *
+         * `Permissions::permissionsPlan` يقرّر مرّةً واحدة ما يصير إليه الموظّف:
+         *
+         *   - النموذجُ يرسل القائمةَ في كلّ حفظة ومعها ما يرثه مؤشَّرًا. فإن جاءت كما
+         *     هي لم يُكتب شيء — والاسمُ والهاتفُ لا يمسّان الصلاحيات. وإن غيّرها صاحبُ
+         *     النشاط كُتبت كما أُرسلت ومعها نسخةُ المفردات: تُقرأ بعدها حرفًا بحرف.
+         *   - وتبديلُ الوظيفة قرارٌ جديد: من يتبعها يأخذ ما تمنحه الجديدةُ لمن يُحفظ
+         *     اليوم، ومن قائمتُه يدويّة تُكتب بما يرثه أوّلًا فلا ينقص منها شيء.
+         *   - ⁠وتبديلُ الوظيفة أو النمط («اتبع» ← «خصّص» أو العكس) لا يمسّ صلاحيةً بلا
+         *     تأكيدٍ صريح: تعرض الشاشةُ قبل الحفظ ما يُسحب وما يُمنح، ويُردّ الحفظُ هنا
+         *     ما لم يحمل `permissions_change_confirmed` وبصمةَ المقارنة نفسِها — تأكيدٌ
+         *     على حالٍ تغيّرت بعده لا يمرّ. ولا يُكتب قبل الردّ شيء. والمربّعاتُ في
+         *     «خصّص» اختيارٌ صريحٌ بنفسه — لا تأكيدَ عليها.
+         */
+        $plan = Permissions::permissionsPlan($employee, (string) ($data['role'] ?? $employee->role), $request->has('manual_permissions'), $submitted);
+
+        if ($plan['fingerprint'] !== null && (! $request->boolean('permissions_change_confirmed')
+            || $request->input('permissions_change_fingerprint') !== $plan['fingerprint'])) {
+            throw ValidationException::withMessages([
+                'permissions_change' => Permissions::permissionsChangeSummary($plan['before'], $plan['after']),
+                // والبصمةُ كما يحسبها الخادم — تُرسَل مع التأكيد إن أكّده صاحبُ النشاط
+                'permissions_change_fingerprint' => $plan['fingerprint'],
+            ]);
+        }
+
+        if ($plan['writes']) {
+            $employee->permissions = $plan['permissions'];
+            $employee->permissions_known = $plan['known'];
+        }
 
         /*
          * الفروع: «لم تُرسل» ليست «أُرسلت فارغة».
@@ -827,9 +937,26 @@ class EmployeeController extends Controller
             $employee->whatsapp_inbox = $inbox;
         }
 
+        [$moneySent, $dashboardMoney] = $this->moneyGrant($request, $employee);
+        $moneyBefore = $employee->dashboard_money;
+
+        if ($moneySent) {
+            $employee->dashboard_money = $dashboardMoney;
+        }
+
+        $statusBefore = $employee->status;
         $employee->update($data);
+        // تغيّر الراتب أو الحالة أو التاريخان: يتبعها المتوقَّعُ الجاري وحدَه — المعتمدُ والماضي لا يُمسّان
+        \App\Support\PayrollAccruals::syncEmployee($employee->fresh());
         Activity::log('updated', 'عدّل بيانات الموظف: '.$employee->name, ['subject_id' => $employee->id]);
         $this->logInboxGrant($employee, $inboxBefore, $employee->whatsapp_inbox);
+        $this->logMoneyGrant($employee, $moneyBefore, $employee->dashboard_money);
+
+        // عُطّل الحسابُ أو غُيّرت كلمةُ مروره: يُخرَج من كلّ أجهزته (`UserSessions`) — لا حسابُ المحرِّر نفسِه
+        if ($employee->id !== auth()->id()
+            && (($statusBefore === 'نشط' && $employee->status !== 'نشط') || array_key_exists('password', $data))) {
+            UserSessions::end($employee);
+        }
 
         return redirect()->route('admin.employees.show', $employee->id)->with('toast', ['msg' => __('تم تحديث بيانات الموظف'), 'type' => 'success']);
     }
@@ -879,6 +1006,89 @@ class EmployeeController extends Controller
         }
 
         return [true, $wanted];
+    }
+
+    /**
+     * «عرض الأرقام المالية في لوحة التحكم» من طلب الحفظ — لصاحب النشاط وحده.
+     *
+     * ═══ أضيقُ من «ما يملكه المانح» ═══
+     *
+     * القاعدةُ العامّة أنّ من يملك قسمًا يمنحه (`refuseGrantingMoreThanIHave`).
+     * وأرقامُ المحلّ الماليّة أضيقُ منها بقرار المالك: يمنحها ويسحبها هو وحده،
+     * لا مديرٌ يملك قسمَ الموظّفين، ولا أحدٌ لنفسه. وصاحبُ النشاط يراها بدوره
+     * فلا يُكتب في صفّه شيء.
+     *
+     * ═══ والجديدُ لا يرى، والقديمُ كما كان ═══
+     *
+     * موظّفٌ يُضاف (`$employee = null`) يُكتب له `false` ما لم يمنحه صاحبُ
+     * النشاط صراحة. والموجودُ يبقى على عموده — فارغًا كما كان قبل العمود —
+     * حتى يُغيَّر. والنموذجُ يرسل القيمةَ كما وصلته، فما لم يتبدّل يُحفظ كما
+     * هو بيد أيٍّ كان: من عدّل رقمَ هاتفٍ لا يُردّ.
+     *
+     * @return array{0: bool, 1: ?bool} أُرسل الحقلُ بتغيير؟ والقيمةُ المحفوظة
+     */
+    private function moneyGrant(Request $request, ?User $employee): array
+    {
+        $current = $employee === null ? false : $employee->dashboard_money;
+
+        if (! $request->has('dashboard_money') || $request->input('dashboard_money') === null) {
+            return [false, $current];
+        }
+
+        $request->validate(['dashboard_money' => ['boolean']]);
+        $wanted = $request->boolean('dashboard_money');
+
+        if ($wanted === $current) {
+            return [false, $current];
+        }
+
+        $refusal = match (true) {
+            ! Permissions::isOwner(auth()->user()) => __('صلاحية عرض الأرقام المالية في لوحة التحكم يمنحها صاحب النشاط وحده.'),
+            $employee !== null && Permissions::isOwner($employee) => __('صاحب النشاط يرى الأرقام المالية دائمًا — لا تُعدَّل صلاحيته.'),
+            $employee !== null && $employee->id === auth()->id() => __('لا يمكنك تعديل صلاحيات حسابك الخاص.'),
+            default => null,
+        };
+
+        if ($refusal !== null) {
+            throw ValidationException::withMessages(['dashboard_money' => $refusal]);
+        }
+
+        return [true, $wanted];
+    }
+
+    /** منحُ الأرقام الماليّة أو سحبُها يُكتب في سجلّ النشاط باسم من فعله */
+    private function logMoneyGrant(User $employee, ?bool $before, ?bool $after): void
+    {
+        if ($before === $after) {
+            return;
+        }
+
+        $label = fn (?bool $sees) => $sees === false ? 'لا يراها' : 'يراها';
+
+        Activity::log('updated', 'عرض الأرقام المالية في لوحة التحكم لـ«'.$employee->name.'»: '.$label($before).' ← '.$label($after), [
+            'subject_id' => $employee->id,
+        ]);
+    }
+
+    /**
+     * ما تعرضه شاشةُ الموظّف عن «عرض الأرقام المالية في لوحة التحكم».
+     *
+     * لكلّ الباقات — لا تحرسه «الصلاحيات المخصّصة». و`sees` ما يراه فعلًا
+     * (`Permissions::seesDashboardMoney`)، و`can_grant` لصاحب النشاط وحده على
+     * غيره، و`always` لصاحب النشاط نفسِه: يراها بدوره.
+     *
+     * @return array{value: ?bool, sees: bool, can_grant: bool, always: bool}
+     */
+    public static function moneyField(?User $employee): array
+    {
+        $always = $employee !== null && Permissions::isOwner($employee);
+
+        return [
+            'value' => $employee === null ? false : $employee->dashboard_money,
+            'sees' => $employee === null ? false : Permissions::seesDashboardMoney($employee),
+            'can_grant' => Permissions::isOwner(auth()->user()) && ! $always && $employee?->id !== auth()->id(),
+            'always' => $always,
+        ];
     }
 
     /** منحُ المحادثات أو سحبُها يُكتب في سجلّ النشاط باسم من فعله */
@@ -1067,7 +1277,12 @@ class EmployeeController extends Controller
 
         $employee->status = $employee->status === 'نشط' ? 'معطل' : 'نشط';
         $employee->save();
+        \App\Support\PayrollAccruals::syncEmployee($employee);
         $on = $employee->status === 'نشط';
+        if (! $on) {
+            // المعطَّلُ يُخرَج من كلّ أجهزته، و«تذكّرني» القديمةُ لا تُعيده بعد التفعيل
+            UserSessions::end($employee);
+        }
         Activity::log('status', ($on ? 'فعّل' : 'عطّل').' حساب الموظف: '.$employee->name, ['subject_id' => $employee->id]);
 
         return back()->with('toast', ['msg' => $on ? __('تم تفعيل الحساب') : __('تم تعطيل الحساب'), 'type' => $on ? 'success' : 'warning']);
@@ -1083,6 +1298,8 @@ class EmployeeController extends Controller
         $temp = MerchantAccount::temporaryPassword();
         $employee->password = Hash::make($temp);
         $employee->save();
+        // كلمةٌ جديدة: من عرف القديمةَ لا يبقى داخلًا بجلسته ولا بـ«تذكّرني»
+        UserSessions::end($employee);
         Activity::log('updated', 'أعاد تعيين كلمة مرور الموظف: '.$employee->name, ['subject_id' => $employee->id]);
 
         /*

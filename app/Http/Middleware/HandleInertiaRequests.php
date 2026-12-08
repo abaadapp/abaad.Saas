@@ -2,12 +2,14 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\PosPeripheral;
+use App\Support\BoutiqueHistory;
+use App\Support\Boutiques;
 use App\Support\CrmWebsiteInquiries;
 use App\Support\CrmWhatsApp;
-use App\Models\PosPeripheral;
-use App\Support\Boutiques;
 use App\Support\CustomerInvoicePreparations;
 use App\Support\Demo;
+use App\Support\LiveStamp;
 use App\Support\Permissions;
 use App\Support\PlanFeatures;
 use App\Support\PosCashier;
@@ -75,6 +77,8 @@ class HandleInertiaRequests extends Middleware
                  * غيره يعدّل بيانات تاجرٍ ظنًّا أنها بياناته.
                  */
                 'impersonating' => $request->session()->has('impersonator_id'),
+                // وإن كان الحسابُ ممنوعًا على صاحبه فالدعمُ فيه للعرض وحده — والسببُ من قاعدة الحارس نفسِها
+                'impersonationLimit' => $request->session()->has('impersonator_id') ? Tenancy::supportViewOnly($user) : null,
                 // الأقسام المسموح بها — الواجهة تخفي ما لا يُسمح به بدل تخمينه
                 'abilities' => collect(Permissions::sections())
                     ->filter(fn ($section) => $user->allows($section))
@@ -127,6 +131,8 @@ class HandleInertiaRequests extends Middleware
                     // وصندوقُ المحادثات — لكلّ متجرٍ يملك واتساب، ويُرى بصلاحية الموظّف (`WhatsAppInbox::available`)
                     WhatsAppInbox::available($user->business) ? 'whatsapp_inbox' : null,
                 ])),
+                // البوتيكاتُ المؤرشَفة — لشارة «مؤرشف» في شاشات التاجر (`BoutiqueHistory::archived`)، ولا شيءَ لمتجرٍ لا يؤويها
+                'archivedBoutiques' => Boutiques::holds($user->business) ? BoutiqueHistory::archived((int) $user->business_id) : null,
                 // رابط موقع التاجر — يستعمله زرّ «الموقع الإلكتروني» في الهيدر،
                 // فصار مشتركًا لا خاصًّا باللوحة. null حين لم يُضبط بعد.
                 'website' => Demo::websiteUrl(),
@@ -351,6 +357,8 @@ class HandleInertiaRequests extends Middleware
                  * صفٌّ للعرض (`PaymentLinks::row`) لا سرَّ فيه.
                  */
                 'paymentLink' => $request->session()->get('paymentLink'),
+                // ‏‏رابطُ ربط واتساب الذي أُنشئ الآن — يمرّ مرّةً ولا يُحفظ (`WhatsAppClientLinks`)
+                'whatsappClientLink' => $request->session()->get('whatsappClientLink'),
                 // وأكان مع إصدار الفاتورة نفسِه — «تم إصدار الفاتورة وإنشاء رابط الدفع»
                 'paymentLinkIssued' => (bool) $request->session()->get('paymentLinkIssued'),
             ],
@@ -360,6 +368,8 @@ class HandleInertiaRequests extends Middleware
             'csrf' => fn () => csrf_token(),
 
             'locale' => fn () => app()->getLocale(),
+            // ختمُ التغيّر لمتجر المستخدم ووقتُ الخادم — نقطةُ بداية `useLiveRefresh` (`LiveStamp`)
+            'liveStamp' => fn () => $user?->business_id ? LiveStamp::payload((int) $user->business_id) : null,
             'dir' => fn () => app()->getLocale() === 'en' ? 'ltr' : 'rtl',
 
             // قاموس الترجمة — نفس lang/en.json الذي يقرأه __() في Blade.

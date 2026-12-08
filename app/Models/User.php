@@ -33,6 +33,10 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'hired_on' => 'date',
+            'left_on' => 'date',
+            'covered_by_art61' => 'boolean',
+            'social_protection_covered' => 'boolean',
             /*
              * ختم بريد الاستعادة.
              *
@@ -43,6 +47,8 @@ class User extends Authenticatable
             'last_login_at' => 'datetime',
             'password' => 'hashed',
             'permissions' => 'array',
+            // فارغٌ = كما قبل العمود، و`false` = لا يرى — انظر `Permissions::seesDashboardMoney`
+            'dashboard_money' => 'boolean',
         ];
     }
 
@@ -225,11 +231,31 @@ class User extends Authenticatable
 
         $manual = $this->permissions;
 
-        if (is_array($manual)) {
-            return in_array($section, $manual, true);
+        $allowed = is_array($manual)
+            ? in_array($section, $manual, true)
+            : \App\Support\Permissions::allows($this->role, $section);
+
+        /*
+         * ولوحةُ التحكم مالُ المتجر كلُّه — في متجرٍ يُؤوي بوتيكات.
+         *
+         * بطاقاتُها ورسماها وأحدثُ الطلبات وأفضلُ الأصناف بإيرادها، ونبضتُها،
+         * والأهدافُ، و«ملخّص اليوم» في الجرس بصافي ربحه: كلّها تُفتح بهذا
+         * المفتاح وحده. فحسابٌ أُعطي «المنتجات» ليُدخل قطعَ بوتيكه، ومعها
+         * «لوحة التحكم» لأنّها أوّلُ القائمة، كان يقرأ مبيعاتِ المتجر كلَّه.
+         *
+         * فمن لا يقرأ المبيعات من بابٍ آخر (`BoutiqueAccess::productsOnly`)
+         * لا تُفتح له اللوحةُ هناك. والسؤالُ هنا لا في اللوحة: الصفحةُ
+         * ونبضتُها والأهدافُ والجرسُ ووجهةُ الدخول والقائمةُ كلُّها تسأل
+         * هذا السؤال — فلا بابَ يبقى خارجه. والمحفوظُ في الحساب لا يُمسّ.
+         *
+         * ومتجرٌ لا يؤوي بوتيكًا لا يتغيّر عليه شيء، ولا المالكُ ولا من
+         * يقرأ المبيعات — هم يقرؤونها من أبوابها أصلًا.
+         */
+        if ($allowed && $section === 'dashboard' && \App\Support\BoutiqueAccess::hidesSales($this, $this->business)) {
+            return false;
         }
 
-        return \App\Support\Permissions::allows($this->role, $section);
+        return $allowed;
     }
 
     /**
@@ -252,11 +278,15 @@ class User extends Authenticatable
 
         $manual = $this->permissions;
 
-        if (is_array($manual)) {
-            return in_array($action, $manual, true);
-        }
+        $granted = is_array($manual)
+            ? in_array($action, $manual, true)
+            : \App\Support\Permissions::allowsAction($this->role, $action);
 
-        return \App\Support\Permissions::allowsAction($this->role, $action);
+        /*
+         * وعمليّةٌ كانت تُفتح بقسمها قبل أن تُسمّى فعلًا تبقى لمن كان يفعلها —
+         * ما لم يحفظ صاحبُ النشاط صلاحياتِه بعد تسميتها (`Permissions::inheritsFromSections`).
+         */
+        return $granted || \App\Support\Permissions::inheritsFromSections($this, $action);
     }
 
     /** هل صلاحياته مخصَّصة يدويًّا أم موروثة من الدور؟ */

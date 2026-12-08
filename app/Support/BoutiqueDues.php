@@ -13,6 +13,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderItemAddon;
 use App\Models\Product;
+use App\Models\Transaction;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -59,6 +60,31 @@ class BoutiqueDues
     }
 
     /**
+     * أكُتب مستحقُّ مكوّنٍ لهذا المتجر من قبل — أو لهذا البوتيك منه؟
+     *
+     * المفتاحُ يفتح الجديد، والقديمُ لا يُقفل عليه: ما سُجّل التزامٌ على المتجر
+     * أو رصيدٌ له، وإطفاءُ الحساب لا يُسقط ديْنًا ولا يمنع سداده.
+     */
+    public static function recorded(int $businessId, ?int $boutiqueId = null): bool
+    {
+        return BoutiqueComponentDue::where('business_id', $businessId)
+            ->when($boutiqueId !== null, fn ($q) => $q->where('boutique_id', $boutiqueId))->exists();
+    }
+
+    /** أيُقرأ ويُسوّى ويُسدَّد ما عند هذا البوتيك من مكوّنات؟ — مشغَّلًا كان أم مطفأً وفيه ما سُجّل */
+    public static function reachable(int $businessId, ?int $boutiqueId = null): bool
+    {
+        return self::active($businessId) || self::recorded($businessId, $boutiqueId);
+    }
+
+    /** ولطلبٍ بعينه: أفيه قطعُ بوتيكٍ سُجّل مستحقُّها؟ */
+    public static function reachableFor(Order $order): bool
+    {
+        return self::active((int) $order->business_id)
+            || BoutiqueComponentDue::where('business_id', $order->business_id)->where('order_id', $order->id)->exists();
+    }
+
+    /**
      * بنودٌ مسعَّرة (`SaleLines::priceItems`) يُحمَّل كلٌّ منها مستحقَّ بوتيكاته.
      *
      * يكتب على البند `boutique_dues` (وصفةٌ أو إضافةٌ مستقلّة) وعلى الإضافة
@@ -95,7 +121,7 @@ class BoutiqueDues
             $parent = $l['product'] ?? null;
 
             foreach ($l['components'] ?? [] as $c) {
-                $p = $owned->get((int) ($c['product_id'] ?? 0));
+                $p = $owned->get(self::materialId($c));
                 if ($p && ! $settling) {
                     $errors["items.$idx"] = __('«:name» صنفُ بوتيك، ولا يدخل طلبًا مخصَّصًا بعد.', ['name' => $p->name]);
                 }
@@ -281,14 +307,23 @@ class BoutiqueDues
     public const UNVERIFIED = 'unverified';
 
     /**
+     * عادت تالفةً: لا تدخل الرفَّ القابلَ للبيع.
+     *
+     * وماليًّا كـ`LOST` تمامًا — يبقى مستحقُّها وخسارتُها على المتجر بالقيد نفسِه (`keep`)؛
+     * وقد يغيّر المحاسبُ معالجتَها لاحقًا، وهذا الفصلُ حالُ مخزونٍ لا قرارٌ ماليّ.
+     */
+    public const DAMAGED = 'damaged';
+
+    /**
      * الطلبُ أُلغي — والسؤالُ لكلّ قطعة: هل تعود إلى الرفّ فعلًا؟
      *
      * يُجاب لكلّ مكوّنٍ وبكمّيّته، لا للطلب جملةً: باقةٌ فيها فضّةٌ عادت
      * وعطرٌ تلف ليستا حالًا واحدة. و`$pieces`:
      *
      *   - `true`  كلُّ القطع عادت، و`false` كلُّها لم تعد، و`null` لم يُتحقَّق من شيء.
-     *   - أو `[رقمُ صفّ المستحقّ => ['returned' => n, 'lost' => m]]` — وما بقي
+     *   - أو `[رقمُ صفّ المستحقّ => ['returned' => n, 'lost' => m, 'damaged' => d]]` — وما بقي
      *     من كمّيّة الصفّ لم يُتحقَّق منه. وصفٌّ لم يُذكر لم يُتحقَّق منه.
+     *     والتالفُ كالذي لم يعد مالًا وقيدًا، ولا يدخل الرفَّ (`DAMAGED`).
      *
      * ما عاد يُعكس مستحقُّه (ويبقى على الرفّ الذي ردّه إليه الإلغاء). وما لم
      * يعد أو لم يُتحقَّق منه **لا يُعكس تلقائيًّا**: يبقى للبوتيك بسببه
@@ -296,7 +331,7 @@ class BoutiqueDues
      * (مدين «مصروفات أخرى» / دائن 2160 — كما `StockLosses`). فإن عاد بعدُ
      * فـ`returned` يعكسه بقيدٍ موثَّق.
      *
-     * @param  bool|array<int, array{returned?: int, lost?: int}>|null  $pieces
+     * @param  bool|array<int, array{returned?: int, lost?: int, damaged?: int}>|null  $pieces
      */
     public static function cancel(Order $order, ?string $reason = null, bool|array|null $pieces = null): void
     {
@@ -304,21 +339,26 @@ class BoutiqueDues
 
         foreach ($rows as $row) {
             $qty = (int) round((float) $row->quantity);
-            [$back, $lost] = match (true) {
-                $pieces === true => [$qty, 0],
-                $pieces === false => [0, $qty],
-                is_array($pieces) => [(int) ($pieces[$row->id]['returned'] ?? 0), (int) ($pieces[$row->id]['lost'] ?? 0)],
-                default => [0, 0],
+            [$back, $lost, $damaged] = match (true) {
+                $pieces === true => [$qty, 0, 0],
+                $pieces === false => [0, $qty, 0],
+                is_array($pieces) => [
+                    (int) ($pieces[$row->id]['returned'] ?? 0),
+                    (int) ($pieces[$row->id]['lost'] ?? 0),
+                    (int) ($pieces[$row->id]['damaged'] ?? 0),
+                ],
+                default => [0, 0, 0],
             };
 
-            if ($back < 0 || $lost < 0 || $back + $lost > $qty) {
+            if ($back < 0 || $lost < 0 || $damaged < 0 || $back + $lost + $damaged > $qty) {
                 throw ValidationException::withMessages([
-                    'pieces' => __('«:name»: ما عاد وما لم يعد أكثرُ من :qty قطعة في الطلب.', ['name' => $row->product_name, 'qty' => $qty]),
+                    'pieces' => __('«:name»: ما عاد وما تلف وما لم يعد أكثرُ من :qty قطعة في الطلب.', ['name' => $row->product_name, 'qty' => $qty]),
                 ]);
             }
 
-            $open = $qty - $back - $lost;
-            $states = array_filter([self::LOST => $lost, self::UNVERIFIED => $open]);
+            $open = $qty - $back - $lost - $damaged;
+            // والتالفُ يُكتب كالذي لم يعد (`keep`) — خارجَ الرفّ بالقيد نفسِه
+            $states = array_filter([self::LOST => $lost, self::DAMAGED => $damaged, self::UNVERIFIED => $open]);
 
             // حالٌ واحدةٌ للصفّ كلِّه: يُعكس كلُّه أو يبقى كما هو — بلا صفوفٍ جديدة
             if ($back === $qty) {
@@ -354,6 +394,16 @@ class BoutiqueDues
     public static function returned(Order $order, string $reason, ?array $pieces = null): void
     {
         DB::transaction(function () use ($order, $reason, $pieces) {
+            /*
+             * والرفُّ قبل المتجر — كما يأخذه البيع (`StockLedger::lockShelves`).
+             *
+             * عكسُ القيد (`undo` ← `Ledger::reverse`) يمسك صفَّ المتجر، والقطعةُ تعود إلى الرفّ بعده
+             * (`StockLedger::move`). فكان بيعٌ لصنف القطعة يدخل الآن يمسك الرفَّ وينتظر المتجر،
+             * والإرجاعُ يمسك المتجرَ وينتظر الرفّ — جمود. فتُقفل أصنافُ القطع أوّلًا، ولا يتغيّر غيرُ الترتيب.
+             */
+            StockLedger::lockShelves((int) $order->business_id,
+                self::live()->where('order_id', $order->id)->whereNotNull('kept_reason')->pluck('product_id')->all());
+
             $rows = self::live()->where('order_id', $order->id)->whereNotNull('kept_reason')
                 ->lockForUpdate()->orderBy('id')->get();
 
@@ -386,12 +436,88 @@ class BoutiqueDues
         });
     }
 
+    /**
+     * قطعُ مكوّنٍ من بندٍ رُدّ بعضُه بإشعار إرجاعٍ على فاتورة طلبه — ما عاد منها يُعكس.
+     *
+     * الطلبُ لم يُلغَ ولم يُعكس قيدُ بيعه: فتكلفةُ القطع في «تكلفة المبيعات» ودائنُها
+     * «مستحقّات البوتيكات» كما قُيّدت (`Books::recordSale`). فما عاد منها يُعكس مستحقُّه
+     * بسعره يومَ بيع (`undo` — ورصيدٌ للمتجر على البوتيك إن كانت ورقتُه قد صدرت)، ويُقيَّد
+     * عكسُ حصّته من تكلفة البيع (مدين المستحقّات / دائن التكلفة)، ويعود إلى الرفّ مرّةً.
+     * وما بقي من الصفّ يُكتب صفًّا حيًّا بقطعه ومفتاحه. وما لم يعد أو تلف لا يُمسّ: مستحقُّه
+     * باقٍ وتكلفتُه على المتجر في قيد البيع نفسِه — فلا قيدَ خسارةٍ ثانٍ كما في الإلغاء.
+     */
+    public static function returnPieces(Order $order, int $rowId, int $back, string $reason): void
+    {
+        if ($back <= 0) {
+            return;
+        }
+
+        $row = self::live()->where('business_id', $order->business_id)->where('order_id', $order->id)
+            ->whereNull('kept_reason')->whereKey($rowId)->lockForUpdate()->first();
+        $qty = $row ? (int) round((float) $row->quantity) : 0;
+        if (! $row || $back > $qty) {
+            throw ValidationException::withMessages([
+                'lines' => __('قطع البوتيك في هذا البند تغيّرت قبل لحظة — افتح الفاتورة من جديد.'),
+            ]);
+        }
+
+        $key = (string) $row->live_key;
+        $settled = $row->boutique_settlement_id !== null;
+        $amount = round((float) $row->unit_price * $back, 3);
+        self::undo($row, $reason);
+
+        if ($qty > $back) {
+            BoutiqueComponentDue::create([
+                'business_id' => $row->business_id, 'order_id' => $row->order_id,
+                'order_item_id' => $row->order_item_id, 'order_item_addon_id' => $row->order_item_addon_id,
+                'boutique_id' => $row->boutique_id, 'boutique_name' => $row->boutique_name,
+                'source' => $row->source, 'recipe_item_id' => $row->recipe_item_id, 'addon_id' => $row->addon_id,
+                'product_id' => $row->product_id, 'product_name' => $row->product_name,
+                'unit_price' => $row->unit_price, 'unit_quantity' => $row->unit_quantity,
+                'quantity' => $qty - $back,
+                'amount' => round((float) $row->unit_price * ($qty - $back), 3),
+                'kind' => BoutiqueComponentDue::DUE,
+                'live_key' => $key,
+                'user_id' => auth()->id(),
+                'occurred_at' => now(),
+                'period_at' => $settled ? now() : $row->period_at,
+            ]);
+        }
+
+        $reversal = BoutiqueComponentDue::where('reverses_id', $row->id)->firstOrFail();
+        if ($amount > 0) {
+            Ledger::post(
+                (int) $order->business_id,
+                __('قطعة بوتيك عادت بإشعار إرجاع — :product، فاتورة :number', ['product' => $row->product_name, 'number' => $order->number]),
+                [
+                    ['account' => 'boutique_payable', 'debit' => $amount],
+                    ['account' => 'cogs', 'credit' => $amount],
+                ],
+                now(), self::SOURCE, $order->branch_id, PosCashier::id() ?? auth()->id(), $reversal,
+            );
+        }
+
+        StockLedger::move((int) $order->business_id, $order->branch_id, [(int) $row->product_id => $back], StockLedger::CORRECTION,
+            PosCashier::name() ?? auth()->user()?->name, $order->number.' — '.$reason);
+    }
+
     /** ما لم يُتحقَّق منه تأكّد أنّه لن يعود — تتغيّر حالُه وسببُه، ولا يتغيّر مالٌ ولا رفّ */
     public static function confirmLost(Order $order, array $rowIds): void
     {
+        self::confirm($order, $rowIds, self::LOST);
+    }
+
+    /**
+     * ما لم يُتحقَّق منه تأكّدت حالُه: لم تعد، أو عادت تالفة — وكلاهما خارجَ الرفّ بالقيد نفسِه (`keep`)،
+     * فتتغيّر الحالُ والسببُ وحدهما. ومرّةً: ما لم يعد «لم يُتحقَّق منه» لا يُمسّ.
+     */
+    public static function confirm(Order $order, array $rowIds, string $state): void
+    {
+        abort_unless(in_array($state, [self::LOST, self::DAMAGED], true), 422);
+
         self::live()->where('order_id', $order->id)->whereIn('id', $rowIds)
             ->where('kept_state', self::UNVERIFIED)
-            ->update(['kept_state' => self::LOST, 'kept_reason' => self::why(self::LOST)]);
+            ->update(['kept_state' => $state, 'kept_reason' => self::why($state)]);
     }
 
     /**
@@ -457,6 +583,9 @@ class BoutiqueDues
             ->whereNull('boutique_settlement_id')
             ->whereIn('kind', [BoutiqueComponentDue::DUE, BoutiqueComponentDue::REVERSAL])
             ->whereBetween('period_at', [$from, $to])
+            // وقطعةٌ بيعت بالسياسة تنتظر تحصيلَ طلبها (`BoutiquePolicy`)
+            ->where(fn ($q) => $q->where('waits', false)
+                ->orWhereIn('order_id', Order::where('business_id', $businessId)->whereRaw(BoutiquePolicy::orderCollectedSql())->select('id')))
             ->orderBy('period_at')->orderBy('id')->get();
 
         $credits = self::credits($businessId, $boutiqueId, $to);
@@ -607,20 +736,34 @@ class BoutiqueDues
             }
 
             $at ??= now();
-            $net = round((float) $s->components_net, 3);
+            // وقطعٌ بيعت بالسياسة وأُلغي تحصيلُ طلبها بعد الورقة: موقوفةٌ تبقى دَينًا في 2160 بصفّها (`BoutiqueHolds`)
+            $held = min(BoutiqueHolds::heldPieces((int) $s->id), round((float) $s->components_net, 3));
+            if ($held > 0 && $held >= round((float) $s->components_net, 3)) {
+                throw new SettlementRefused(__('كل قطع الورقة :number معلّقة: أُلغي تحصيل طلباتها. حصّلها من جديد، أو أفرج عنها من شاشة البوتيك بسببٍ مكتوب.', ['number' => $s->number]));
+            }
+            $net = round((float) $s->components_net - $held, 3);
 
-            Ledger::post(
+            $entry = Ledger::post(
                 (int) $s->business_id,
                 __('سداد مستحقّات مكوّنات — ورقة ').$s->number,
                 array_values(array_filter([
-                    ['account' => 'boutique_payable', 'debit' => (float) $s->components_due],
+                    ['account' => 'boutique_payable', 'debit' => round((float) $s->components_due - $held, 3)],
                     (float) $s->components_credit > 0 ? ['account' => 'boutique_receivable', 'credit' => (float) $s->components_credit] : null,
                     $net > 0 ? ['account' => Books::payingAccount($method), 'credit' => $net] : null,
                 ])),
                 $at, self::SOURCE, null, PosCashier::id() ?? auth()->id(), $s,
             );
 
-            $s->update(['components_paid_at' => $at, 'components_method' => $method]);
+            // ومالٌ خرج صفُّه في «الحركات»، مرتبطًا بقيده — وما قاصّه رصيدٌ كلَّه لم يخرج به مال
+            // (ولا يُكتب والمفتاحُ مطفأ — `BoutiqueMovements::writesCash`: يبقى القيدُ كما كان وحده)
+            $row = $net > 0 && BoutiqueMovements::writesCash((int) $s->business_id) ? BoutiqueMovements::cash((int) $s->business_id, Transaction::BOUTIQUE_PIECES, $net, $method,
+                __('سداد قطع بوتيك :name — ورقة :number', ['name' => (string) $s->boutique?->name, 'number' => $s->number]), $at, $entry) : null;
+
+            // وقرأ ما عُلّق منها: بغيره تردّ قاعدةُ البيانات سدادَ قطعٍ تنتظر التحصيل (`boutique_sheet_pieces_holds_are_read`)
+            // وختمُ «قرأتُ ما عُلّق من قطعها» لمتجرٍ استعمل السياسة وحده (`BoutiquePolicy::used`) — وغيرُه يُكتب كما في main
+            $s->update(['components_paid_at' => $at, 'components_method' => $method, 'transaction_id' => $row?->id]
+                + (BoutiquePolicy::used((int) $s->business_id) ? ['components_read_at' => now()] : []));
+            BoutiqueHolds::withholdPieces($s);
         });
     }
 
@@ -676,7 +819,7 @@ class BoutiqueDues
 
             self::offset((int) $doc->id, $plan);
 
-            Ledger::post(
+            $entry = Ledger::post(
                 (int) $business->id,
                 __('استرداد من :name — سند ', ['name' => $boutique->name]).$doc->number,
                 [
@@ -685,6 +828,12 @@ class BoutiqueDues
                 ],
                 $at, self::SOURCE, null, PosCashier::id() ?? auth()->id(), $doc,
             );
+
+            // ومالٌ دخل صفُّه في «الحركات» — إن كان المفتاحُ مشغَّلًا (`BoutiqueMovements::writesCash`)
+            if (BoutiqueMovements::writesCash((int) $business->id)) {
+                $doc->update(['transaction_id' => BoutiqueMovements::cash((int) $business->id, Transaction::BOUTIQUE_REFUND, $amount, $method,
+                    __('استرداد رصيد من بوتيك :name — سند :number', ['name' => $boutique->name, 'number' => $doc->number]), $at, $entry)->id]);
+            }
 
             Activity::log('created', 'استرداد من بوتيك '.$boutique->name.' بمبلغ '.$amount.($employee ? ' — '.$employee : ''), [
                 'business_id' => $business->id, 'subject_id' => $doc->id, 'subject_type' => 'boutique_settlement',
@@ -785,6 +934,8 @@ class BoutiqueDues
             'amount' => round($d['unit_amount'] * $times, 3),
             'kind' => BoutiqueComponentDue::DUE,
             'live_key' => $key,
+            // بيع بالسياسة: ينتظر تحصيلَ طلبه — ويبقى كذلك في عكسه وما يُعاد كتابتُه منه
+            'waits' => $d['waits'] ?? BoutiquePolicy::on((int) $order->business_id),
             'user_id' => auth()->id(),
             'occurred_at' => $order->ordered_at ?? now(),
             'period_at' => $order->ordered_at ?? now(),
@@ -801,6 +952,17 @@ class BoutiqueDues
     private static function rewrite($query, int $times, ?string $reason): void
     {
         foreach ($query->lockForUpdate()->orderBy('id')->get() as $row) {
+            /*
+             * والمفتاحُ مطفأٌ لا يكتب مستحقًّا جديدًا ولو زِيدت كمّيّةُ بندٍ قبلَه:
+             * الزيادةُ وقعت في فترة الإطفاء، فلا التزامَ عنها. وما نقص يُنقص كما كان.
+             */
+            if (! self::active((int) $row->business_id)) {
+                $had = max(1, (int) round((float) $row->quantity / max(0.001, (float) $row->unit_quantity)));
+                if ($times >= $had) {
+                    continue;
+                }
+            }
+
             $key = $row->live_key;
             self::undo($row, $reason);
 
@@ -811,6 +973,7 @@ class BoutiqueDues
                 'boutique_id' => $row->boutique_id, 'boutique_name' => $row->boutique_name,
                 'unit_price' => (float) $row->unit_price, 'unit_quantity' => (float) $row->unit_quantity,
                 'unit_amount' => round((float) $row->unit_price * (float) $row->unit_quantity, 3),
+                'waits' => (bool) $row->waits,
             ], $times, $key);
         }
     }
@@ -852,6 +1015,7 @@ class BoutiqueDues
             'unit_quantity' => $row->unit_quantity,
             'quantity' => -(float) $row->quantity,
             'amount' => -(float) $row->amount,
+            'waits' => (bool) $row->waits,
             'reverses_id' => $row->id,
             'kind' => $settled ? BoutiqueComponentDue::CREDIT : BoutiqueComponentDue::REVERSAL,
             'reason' => $reason,
@@ -904,9 +1068,11 @@ class BoutiqueDues
 
     private static function why(string $state): string
     {
-        return $state === self::LOST
-            ? __('أُلغي الطلب ولم تعد القطعة إلى الرفّ')
-            : __('أُلغي الطلب ولم يُؤكَّد رجوعُ القطعة إلى الرفّ');
+        return match ($state) {
+            self::LOST => __('أُلغي الطلب ولم تعد القطعة إلى الرفّ'),
+            self::DAMAGED => __('أُلغي الطلب وعادت القطعة تالفة — لا تدخل الرفّ'),
+            default => __('أُلغي الطلب ولم يُؤكَّد رجوعُ القطعة إلى الرفّ'),
+        };
     }
 
     /**
@@ -918,7 +1084,7 @@ class BoutiqueDues
     private static function part(BoutiqueComponentDue $from, string $liveKey, int $pieces, string $state): BoutiqueComponentDue
     {
         // مفتاحُ الأصل بلا لاحقة حالٍ سابقة، ثمّ الحالُ ورقمُ الصفّ الذي انقسم — فريدٌ دائمًا
-        $key = preg_replace('/:(lost|unverified)\d+$/', '', $liveKey).':'.$state.$from->id;
+        $key = preg_replace('/:(lost|damaged|unverified)\d+$/', '', $liveKey).':'.$state.$from->id;
 
         return BoutiqueComponentDue::create([
             'business_id' => $from->business_id,
@@ -937,6 +1103,7 @@ class BoutiqueDues
             'quantity' => $pieces,
             'amount' => round((float) $from->unit_price * $pieces, 3),
             'kind' => BoutiqueComponentDue::DUE,
+            'waits' => (bool) $from->waits,
             'live_key' => $key,
             'user_id' => auth()->id(),
             'occurred_at' => now(),
@@ -980,6 +1147,16 @@ class BoutiqueDues
         ];
     }
 
+    /**
+     * صنفُ مادّةٍ في طلبٍ مخصَّص — كما تكتبها `CustomArrangement::components`: نموذجُ
+     * الصنف في `product`، ولا `product_id` فيها. وكان يُقرأ `product_id` وحده فلا
+     * يُعرف صاحبُ المادّة، ويمرّ ما كُتب ليُردّ.
+     */
+    private static function materialId(array $component): int
+    {
+        return (int) (($component['product'] ?? null)?->id ?? $component['product_id'] ?? 0);
+    }
+
     /** أصنافُ البوتيك بين مكوّنات هذه البنود وإضافاتها — بمقاساتها وبوتيكها */
     private static function owned(int $businessId, array $lines, array $pinnedIds = []): Collection
     {
@@ -998,7 +1175,7 @@ class BoutiqueDues
                 $ids[] = (int) $s->inventory_product_id;
             }
             foreach ($l['components'] ?? [] as $c) {
-                $ids[] = (int) ($c['product_id'] ?? 0);
+                $ids[] = self::materialId($c);
             }
         }
 

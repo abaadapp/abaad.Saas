@@ -58,7 +58,30 @@ class WhatsAppEmbeddedSignup
     {
         return filled(config('whatsapp.app_id'))
             && filled(config('whatsapp.app_secret'))
-            && filled(config('whatsapp.config_id'));
+            // ورقمُ الإعداد يُكتب من شاشة المنصّة، وإلّا فمن الخادم (`WhatsAppMerchantLink::configId`)
+            && filled(WhatsAppMerchantLink::configId());
+    }
+
+    /**
+     * ‏‏ما يلزم المتصفّحَ ليفتح نافذة Meta — معرّفُ التطبيق ورقمُ إعداده، ولا سرَّ فيه.
+     * تأخذه شاشةُ التاجر وصفحةُ رابط العميل معًا.
+     *
+     * @return array<string, mixed>
+     */
+    public static function publicConfig(): array
+    {
+        return [
+            'configured' => self::configured(),
+            'app_id' => (string) config('whatsapp.app_id'),
+            'config_id' => WhatsAppMerchantLink::configId(),
+            'graph_version' => (string) config('whatsapp.api_version'),
+            'feature_type' => (string) config('whatsapp.feature_type'),
+            'session_info_version' => (string) config('whatsapp.session_info_version'),
+            // نسخةُ التسجيل المدمج إن كُتبت — وبلا نسخةٍ تخدمها ميتا بـv4
+            'version' => config('whatsapp.es_version'),
+            // والتعايشُ يُعرض اختيارًا مطفأً بسببه ما لم يُفتح على الخادم
+            'coexistence_open' => WhatsAppOnboarding::coexistenceOpen(),
+        ];
     }
 
     private static function base(): string
@@ -291,6 +314,40 @@ class WhatsAppEmbeddedSignup
         }
 
         return ['ok' => true, 'code' => null, 'message' => null];
+    }
+
+    /**
+     * يطلب من Meta مزامنةَ رقمٍ بقي في تطبيق واتساب للأعمال (التعايش): جهاتِ الاتّصال
+     * (`smb_app_state_sync`) أو المحادثاتِ السابقة (`history`).
+     *
+     * ═══ مرّةً واحدة لكلٍّ منهما، خلال ٢٤ ساعة من الربط ═══
+     *
+     * وثيقةُ Meta: «You can only perform this step once» — وإعادتُه تحتاج أن يُفصل الرقمُ
+     * ويُربط من أوّله. فالمُنادي يحجز قبل النداء (`WhatsAppCoexistence::request`)، ولا يُنادى
+     * هنا مرّتين. والردُّ معرّفُ طلبٍ (`request_id`) يُحفظ للدعم — ولا يقول إنّ التاجر وافق
+     * على مشاركة محادثاته: ذلك يقوله إشعارُ `history` حين يصل.
+     *
+     * @return array{ok:bool, request_id:?string, code:?string, message:?string}
+     */
+    public static function smbAppData(string $phoneNumberId, string $token, string $syncType): array
+    {
+        try {
+            $response = Http::withToken($token)->timeout(self::timeout())->acceptJson()
+                ->post(self::base().'/'.$phoneNumberId.'/smb_app_data', [
+                    'messaging_product' => 'whatsapp',
+                    'sync_type' => $syncType,
+                ]);
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'request_id' => null, 'code' => 'network_error', 'message' => self::scrub($e->getMessage())];
+        }
+
+        if (! $response->successful() || blank($response->json('request_id'))) {
+            [$code, $message] = self::error($response->json());
+
+            return ['ok' => false, 'request_id' => null, 'code' => $code, 'message' => $message];
+        }
+
+        return ['ok' => true, 'request_id' => mb_substr((string) $response->json('request_id'), 0, 120), 'code' => null, 'message' => null];
     }
 
     /**
@@ -713,6 +770,52 @@ class WhatsAppEmbeddedSignup
             // `NOT_APPLICABLE` = رقمٌ لم يُسجَّل في Cloud API بعد (`WhatsAppOnboarding::register`)
             'platform_type' => $response->json('platform_type'),
             'code' => null,
+            'message' => null,
+        ];
+    }
+
+    /**
+     * ‏‏أيُرسل هذا الرقمُ الآن؟ — حالُه عند Meta وما تقوله عن قدرته على الإرسال. قراءةٌ لا غير.
+     *
+     * `status` للرقم وحده: لا بدّ أن يكون `CONNECTED`. و`health_status` تجمع الرقمَ وحسابَه ونشاطَه
+     * والتطبيق: `BLOCKED` لا يُرسل ومعه السببُ والحلّ، و`LIMITED` يُرسل بقيد. وما لم تقله Meta يبقى `null`.
+     *
+     * @return array{ok: bool, status: ?string, can_send: ?string, why: ?string, code: ?string, message: ?string}
+     */
+    public static function numberState(string $phoneNumberId, string $token): array
+    {
+        $none = ['ok' => false, 'status' => null, 'can_send' => null, 'why' => null];
+
+        try {
+            $response = Http::withToken($token)->timeout(self::timeout())->acceptJson()
+                ->get(self::base().'/'.$phoneNumberId, ['fields' => 'status,health_status']);
+        } catch (\Throwable $e) {
+            return $none + ['code' => 'network_error', 'message' => self::scrub($e->getMessage())];
+        }
+
+        if (! $response->successful()) {
+            [$code, $message] = self::error($response->json());
+
+            return $none + ['code' => $code, 'message' => $message];
+        }
+
+        $word = fn (mixed $v) => is_string($v) && $v !== '' ? strtoupper($v) : null;
+
+        // ‏‏وسببُ المنع من أوّل طرفٍ ممنوع — بنصّ Meta كما كتبته، وحلِّها إن ذكرته
+        $blocked = collect((array) $response->json('health_status.entities'))
+            ->first(fn ($e) => is_array($e) && $word($e['can_send_message'] ?? null) === 'BLOCKED');
+        $error = (array) (((array) ($blocked['errors'] ?? []))[0] ?? []);
+        $why = trim(implode(' ', array_filter([
+            is_string($error['error_description'] ?? null) ? $error['error_description'] : null,
+            is_string($error['possible_solution'] ?? null) ? $error['possible_solution'] : null,
+        ])));
+
+        return [
+            'ok' => true,
+            'status' => $word($response->json('status')),
+            'can_send' => $word($response->json('health_status.can_send_message')),
+            'why' => $why !== '' ? mb_substr(self::scrub($why), 0, 240) : null,
+            'code' => isset($error['error_code']) ? (string) $error['error_code'] : null,
             'message' => null,
         ];
     }

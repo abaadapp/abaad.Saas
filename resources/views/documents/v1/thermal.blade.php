@@ -248,8 +248,13 @@
 
 <table class="tot">
     <tr><td class="k">{{ __('المجموع الفرعي') }}</td><td class="l"><span dir="ltr">{{ $money($order->subtotal) }}</span></td></tr>
-    @if ((float) $order->discount > 0)
-        <tr><td class="k">{{ __('الخصم') }}</td><td class="l"><span dir="ltr">{{ $money($order->discount) }}</span></td></tr>
+    {{-- وخصمُ النقاط سطرٌ وحده بعدده — والسطران مجموعُهما خصمُ البيعة (`Order::loyaltyDiscount`) --}}
+    @php($loyaltyOff = $order->loyaltyDiscount())
+    @if (round((float) $order->discount - $loyaltyOff, 3) > 0)
+        <tr><td class="k">{{ __('الخصم') }}</td><td class="l"><span dir="ltr">{{ $money((float) $order->discount - $loyaltyOff) }}</span></td></tr>
+    @endif
+    @if ($loyaltyOff > 0)
+        <tr data-loyalty><td class="k">{{ __('خصم نقاط الولاء') }} (<span dir="ltr">{{ (int) $order->redeemed_points }}</span> {{ __('نقطة') }})</td><td class="l"><span dir="ltr">{{ $money($loyaltyOff) }}</span></td></tr>
     @endif
     @if ((float) $order->tax > 0)
         <tr><td class="k">{{ __('الضريبة') }}</td><td class="l"><span dir="ltr">{{ $money($order->tax) }}</span></td></tr>
@@ -266,8 +271,14 @@
         إيصالُ الموقع يُعطى لمن دفع ببطاقته، وهو ورقتُه أنّ مالَه قُبض. ومطفأٌ
         افتراضًا: لم يكن على الإيصال قطّ، فلا يُضاف إلى إيصال متجرٍ لم يطلبه.
     --}}
+    {{--
+        والكلمةُ من تحصيلاته (`OrderPaymentState`) لا من الحقل الذي كُتب يومَ البيع: إيصالُ طلبٍ
+        قُبضت فاتورتُه يُطبع «مدفوع» لا «غير مدفوع»، والملغى «ملغى». الصفُّ نفسُه، بلا سطرٍ جديد.
+        وطلبُ المعاينة لم يُحفظ، فحقلُه.
+    --}}
     @if ($show('tpl_show_payment_status', false) && filled($order->payment_status))
-        <tr><td class="k">{{ __('حالة الدفع') }}</td><td class="l">{{ __($order->payment_status) }}</td></tr>
+        @php($pay = $order->exists ? \App\Support\OrderPaymentState::of($order) : null)
+        <tr><td class="k">{{ __('حالة الدفع') }}</td><td class="l">{{ __($pay ? $pay['label'] : $order->payment_status) }}</td></tr>
     @endif
     @if (($order->points_earned ?? 0) > 0)
         <tr><td class="k">{{ __('نقاط ولاء مكتسبة') }}</td><td class="l" dir="ltr">{{ $order->points_earned }}</td></tr>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle, Check, CheckCircle2, FolderOpen, GitBranch, Paperclip, Pencil, Plus, Tags, Trash2 } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -19,7 +19,10 @@ import { Input } from '@/Components/ui/input';
 import { money, number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import type { PageProps } from '@/types';
+import SupplierPurchases, { type SupplierPurchasesData } from './SupplierPurchases';
 import ScopeFields, { EMPTY_SCOPE, scopeMovesTheEntry, scopeReady, type BranchOption, type ExpenseScopeKind, type ScopeValue } from './ScopeFields';
 
 interface ExpenseRow {
@@ -29,6 +32,26 @@ interface ExpenseRow {
     type: string;
     amount: number;
     status: string;
+    /** ورقةُ بوتيكٍ لا يملك الجالسُ سدادَها — الخادمُ يردّه، فلا يُرسم الزرّ */
+    payable?: boolean;
+    /** راتبُ موظّف (مرآةٌ للمسيرة) — لمن يقرأ الرواتب وحده؛ يُصرف من شاشة الرواتب لا من هنا */
+    payroll?: {
+        employee: string | null;
+        period: string | null;
+        expected: boolean;
+        run_id: number | null;
+        run_number: string | null;
+        run_status: string | null;
+        basic: number;
+        allowances: number;
+        deductions: number;
+        net: number;
+        paid: number;
+        remaining: number;
+        pay_url: string | null;
+    } | null;
+    /** أُلغي تحصيلُ بعض ورقة البوتيك: ما يبقى معلَّقًا وما يخرج الآن (`BoutiqueHolds`) */
+    hold?: { held: number; now: number } | null;
     /** طريقةُ الدفع كما كُتبت — يفتح بها سؤالُ «تسجيل السداد» */
     method: string | null;
     attachment: string | null;
@@ -75,19 +98,36 @@ interface Props {
     /** مجموع الشهر المعروض — يُحسب على الشهر كلّه لا على صفحته */
     monthTotal: number | null;
     monthUnpaid: number | null;
+    /** رواتبُ الشهر — منفصلةً عن المجاميع، لمن يقرأ الرواتب وحده */
+    payrollSummary?: { count: number; due: number; paid: number; remaining: number; open?: number } | null;
     monthCount: number | null;
     /** الشهور التي فيها مصروفٌ فعلًا — أحدثها أوّلًا */
     months: string[];
     today: string;
+    /** مفتاح «المصروف المقدَّم» — يُظهر حقلَ عدد الأشهر */
+    prepaidOn?: boolean;
+    /** بنوكُ المتجر — تُرسَل بمفتاح «اختيار البنك» فقط؛ null = الأساسيّ كما كان */
+    bankChoice?: { value: string; label: string }[] | null;
     /** فروعُ المتجر — خياراتُ «فرع محدد» و«موزع على عدة فروع» */
     branches: BranchOption[];
+    /** مشترياتُ الموردين — لمتجر سعود وحده (`SaudPurchases`)؛ وغيرُه لا تصله فتبقى الشاشة كما كانت */
+    supplierPurchases?: SupplierPurchasesData;
 }
 
 export default function ExpensesIndex() {
     const { expenses, pagination, types, accountOptions, filters, sorts, totalAmount, totalCount, unpaidAmount, unpaidCount,
-        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, monthCount, months, today, branches, period, context } =
+        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, payrollSummary, monthCount, months, today, prepaidOn, bankChoice, branches, period, context, auth, supplierPurchases } =
         usePage<PageProps<Props>>().props;
+    // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        // ومعها الشهرُ واليومُ والمرشّحات: عند انتقال الشهر يتبدّل العنوانُ والتاريخ مع الأرقام لا الأرقامُ وحدها
+        only: ['expenses', 'pagination', 'totalAmount', 'totalCount', 'unpaidAmount', 'unpaidCount', 'dueSoonCount', 'overdueCount', 'monthTotal', 'monthUnpaid', 'monthCount', 'payrollSummary', 'period', 'supplierPurchases', 'month', 'months', 'today', 'filters'],
+        interval: 20000,
+        boundary: period?.next_boundary ?? null,
+    });
     const t = useTranslate();
+    // حذفُ المصروف فعلٌ باسمه — كما يقبله الخادم (`may:expense.delete`)
+    const mayDelete = (auth?.mayActions ?? []).includes('expense.delete');
     const currency = context!.currency;
     const m = (v: number) => money(v, currency);
 
@@ -101,7 +141,9 @@ export default function ExpensesIndex() {
         description: string;
         spent_at: string;
         due_date: string;
+        prepaid_months: string;
         method: string;
+        bank_account_id?: string;
         status: string;
         attachment: File | null;
     } & ScopeValue>({
@@ -110,6 +152,7 @@ export default function ExpensesIndex() {
         description: '',
         spent_at: today,
         due_date: '',
+        prepaid_months: '',
         method: 'نقدي',
         status: 'مدفوع',
         attachment: null,
@@ -161,7 +204,7 @@ export default function ExpensesIndex() {
      * تسويةٌ حُوّلت من البنك تُقيَّد من الصندوق. والسؤالُ يفتح على ما كُتب.
      */
     const [paying, setPaying] = useState<ExpenseRow | null>(null);
-    const payForm = useForm<{ method: string }>({ method: PAY_METHODS[0].value });
+    const payForm = useForm<{ method: string; bank_account_id?: string }>({ method: PAY_METHODS[0].value });
 
     const openPay = (row: ExpenseRow) => {
         payForm.setData('method', payMethodFor(row.method));
@@ -190,6 +233,13 @@ export default function ExpensesIndex() {
     const typeForm = useForm({ name: '', description: '', account_key: '' });
     /** النوع الجاري تعديله — وnull يعني «نوعٌ جديد»، والنموذج واحد للحالتين */
     const [editingType, setEditingType] = useState<ExpenseType | null>(null);
+
+    // يومٌ جديدٌ والصفحةُ مفتوحة: تاريخُ المصروف الجديد اليومُ الجديد — إلّا أن يكون المستخدمُ يكتب واحدًا الآن
+    useEffect(() => {
+        expense.setDefaults('spent_at', today);
+        if (!addingExpense) expense.setData('spent_at', today);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [today]);
 
     const submitExpense = (e: React.FormEvent) => {
         e.preventDefault();
@@ -281,16 +331,42 @@ export default function ExpensesIndex() {
                     <span className="text-[#d1d5db]">—</span>
                 ),
         },
-        { key: 'description', header: 'ملاحظات', cell: (e) => e.description || '—' },
+        {
+            key: 'description',
+            header: 'ملاحظات',
+            cell: (e) =>
+                e.payroll ? (
+                    <div className="text-xs leading-5 text-[#4b4b4b]">
+                        <div>{e.description}</div>
+                        <div>
+                            {t('الأساسي')} {m(e.payroll.basic)} + {t('البدلات')} {m(e.payroll.allowances)} − {t('الخصومات')} {m(e.payroll.deductions)} = {t('الصافي')}{' '}
+                            <span className="font-semibold">{m(e.payroll.net)}</span>
+                        </div>
+                        <div>
+                            {t('المدفوع')} {m(e.payroll.paid)} — {t('المتبقي')} <span className="font-semibold text-[#b45309]">{m(e.payroll.remaining)}</span>
+                            {e.payroll.pay_url && (
+                                <>
+                                    {' — '}
+                                    <a href={e.payroll.pay_url} className="text-[var(--primary,#1d4ed8)] hover:underline">
+                                        {t('صرف الرواتب')}
+                                    </a>
+                                </>
+                            )}
+                        </div>
+                    </div>
+                ) : (
+                    e.description || '—'
+                ),
+        },
         {
             key: 'actions',
             header: '',
             align: 'end',
             cell: (e) => (
                 <RowActions
-                    destroy={e.correction.crosses ? undefined : { url: route('admin.expenses.destroy', e.id), message: 'حذف هذا المصروف؟' }}
+                    destroy={e.correction.crosses || !mayDelete ? undefined : { url: route('admin.expenses.destroy', e.id), message: 'حذف هذا المصروف؟' }}
                     extra={[
-                        ...(e.correction.crosses
+                        ...(e.correction.crosses && mayDelete
                             ? [{ label: 'حذف…', icon: <Trash2 className="size-4" />, danger: true, onSelect: () => openDelete(e) }]
                             : []),
                         {
@@ -298,7 +374,7 @@ export default function ExpensesIndex() {
                             icon: <GitBranch className="size-4" />,
                             onSelect: () => openScope(e),
                         },
-                        ...(e.status === 'مدفوع'
+                        ...(e.status === 'مدفوع' || e.payable === false
                             ? []
                             : [
                                   {
@@ -415,6 +491,7 @@ export default function ExpensesIndex() {
 
             {/* وما وراء الشهر: نطاقُ أشهرٍ أو سنةٌ أو فترةٌ مخصّصة — والملفُّ يتبعها */}
             {period && <PeriodControls period={period} params={filters} />}
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="mb-3" />
 
             {/*
                 ما يستحقّ يُرى قبل أن يفوت لا بعده — والفائت أوّلًا.
@@ -507,6 +584,15 @@ export default function ExpensesIndex() {
                                 <span className="text-[#9ca3af]"> ({number(monthCount ?? 0)})</span>
                             </div>
                         )}
+                        {month && payrollSummary && payrollSummary.count > 0 && (
+                            <div className="border-t border-[var(--ui-border,#e8e8e8)] bg-[#fafafa] px-4 py-3 text-sm text-[#374151]">
+                                {t('رواتب الموظفين')} ({number(payrollSummary.count)}) — {t('المستحق')}:{' '}
+                                <span className="font-semibold">{m(payrollSummary.due)}</span> — {t('المدفوع')}:{' '}
+                                <span className="font-semibold">{m(payrollSummary.paid)}</span> — {t('المتبقي')}:{' '}
+                                <span className="font-semibold text-[#b45309]">{m(payrollSummary.remaining)}</span>
+                                <span className="text-[#9ca3af]"> — {t('داخل المجاميع أعلاه للعرض؛ والربح والقيود من المسيرة المعتمدة مرة واحدة')}</span>
+                            </div>
+                        )}
                         <div className="border-t border-[var(--ui-border,#e8e8e8)] px-4 py-3 text-sm text-[#6b7280]">
                             {t('كل الشهور')}: {number(totalCount)} — {t('إجمالي المصروفات المسجلة والمدفوعة')}:{' '}
                             <span className="font-semibold text-[#111]">{m(totalAmount)}</span>
@@ -562,6 +648,8 @@ export default function ExpensesIndex() {
                 </Card>
             )}
 
+            {tab === 'expenses' && supplierPurchases && <SupplierPurchases data={supplierPurchases} currency={currency} />}
+
             {/* مصروف جديد */}
             <Dialog open={addingExpense} onOpenChange={setAddingExpense}>
                 <DialogContent className="max-w-lg">
@@ -616,6 +704,15 @@ export default function ExpensesIndex() {
                                     options={PAY_METHODS}
                                 />
                             </Field>
+                            {bankChoice && bankChoice.length > 1 && expense.data.method !== 'نقدي' && (
+                                <Field label="من أي بنك" error={expense.errors.bank_account_id}>
+                                    <Select
+                                        value={expense.data.bank_account_id ?? ''}
+                                        onChange={(e) => expense.setData('bank_account_id', e.target.value)}
+                                        options={[{ label: 'البنك الأساسي', value: '' }, ...bankChoice]}
+                                    />
+                                </Field>
+                            )}
                         </div>
 
                         <ScopeFields
@@ -641,6 +738,20 @@ export default function ExpensesIndex() {
                                 ]}
                             />
                         </Field>
+
+                        {/* مدفوعٌ مقدّمًا: يغطّي أشهرًا قادمة فيُحرَّر عليها — بمفتاحه ولمصروفٍ مدفوع فقط */}
+                        {prepaidOn && expense.data.status === 'مدفوع' && (
+                            <Field label="يغطّي عدد أشهر" hint="اختياري — إيجارٌ سنوي مثلًا: 12. يُحمَّل على أشهره بدل شهر الدفع" error={expense.errors.prepaid_months}>
+                                <Input
+                                    type="number"
+                                    min={2}
+                                    max={60}
+                                    dir="ltr"
+                                    value={expense.data.prepaid_months}
+                                    onChange={(e) => expense.setData('prepaid_months', e.target.value)}
+                                />
+                            </Field>
+                        )}
 
                         {/* تاريخ الاستحقاق لا معنى له على فاتورةٍ سُدِّدت */}
                         {expense.data.status !== 'مدفوع' && (
@@ -747,11 +858,27 @@ export default function ExpensesIndex() {
                         </DialogTitle>
                     </DialogHeader>
                     <form onSubmit={submitPay} className="space-y-4 px-5 pb-5" data-testid="pay-dialog">
+                        {paying?.hold && (
+                            <p className="rounded-md bg-[#fffbeb] px-3 py-2 text-[13px] leading-6 text-[#92400e]" data-testid="pay-hold">
+                                {t('يُسدَّد الآن :now من :amount. ومعلّق :held: أُلغي تحصيل فاتورته، ويبقى للمراجعة في شاشة البوتيك.', {
+                                    now: m(paying.hold.now), amount: m(paying.amount), held: m(paying.hold.held),
+                                })}
+                            </p>
+                        )}
                         <PayMethodField
                             value={payForm.data.method}
                             onChange={(v) => payForm.setData('method', v)}
                             error={payForm.errors.method}
                         />
+                        {bankChoice && bankChoice.length > 1 && payForm.data.method !== 'نقدي' && (
+                            <Field label="من أي بنك" error={payForm.errors.bank_account_id}>
+                                <Select
+                                    value={payForm.data.bank_account_id ?? ''}
+                                    onChange={(e) => payForm.setData('bank_account_id', e.target.value)}
+                                    options={[{ label: 'البنك الأساسي', value: '' }, ...bankChoice]}
+                                />
+                            </Field>
+                        )}
                         <div className="flex justify-end gap-2 pt-1">
                             <Button type="button" variant="ghost" onClick={() => setPaying(null)}>
                                 {t('إلغاء')}

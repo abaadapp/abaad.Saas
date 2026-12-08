@@ -5,6 +5,8 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { INVENTORY_TABS } from '@/Components/SectionTabs';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import DataTable, { type Column, type Filter, type ServerPagination } from '@/Components/DataTable';
 import Field, { Select } from '@/Components/Field';
 import { Badge } from '@/Components/ui/badge';
@@ -61,9 +63,13 @@ interface Props {
 export default function Adjustments() {
     const {
         adjustments, pagination, filters, sorts, reasons, products,
-        branches, currentBranchId, summary, today, context,
+        branches, currentBranchId, summary, today, context, auth,
     } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // تحديثٌ حيّ للبطاقات والسجلّ (قراءةٌ فقط)
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['adjustments', 'pagination', 'summary', 'today'], interval: 30000 });
+    // تسويةُ المخزون فعلٌ باسمه — كما يقبله الخادم (`may:stock.adjust`)
+    const mayAdjust = (auth?.mayActions ?? []).includes('stock.adjust');
     const m = (v: number) => money(v, context!.currency);
 
     const [adding, setAdding] = useState(false);
@@ -186,7 +192,7 @@ export default function Adjustments() {
                 title="سجل المخزون"
                 subtitle={t('تلفٌ وفقدٌ وتصحيحُ عدّ — كلٌّ منها يُنقص المخزون ويُقيّد أثره في الدفتر')}
                 actions={
-                    <Button onClick={() => setAdding(true)} disabled={products.length === 0}>
+                    <Button onClick={() => setAdding(true)} disabled={products.length === 0 || !mayAdjust}>
                         <Plus />
                         {t('تعديل جديد')}
                     </Button>
@@ -196,13 +202,14 @@ export default function Adjustments() {
             <SectionTabs tabs={INVENTORY_TABS} current="admin.inventory.adjustments" />
 
             <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-                <StatCard stat={{ label: t('التعديلات'), value: number(summary.count), icon: 'clipboard-list', color: 'info' }} index={0} />
+                <StatCard stat={{ label: t('التعديلات'), value: number(summary.count), icon: 'clipboard-list', color: 'info', hint: 'منذ البداية' }} index={0} />
                 <StatCard
-                    stat={{ label: t('خسائر التلف والفقد'), value: m(summary.loss), icon: 'trending-down', color: summary.loss > 0 ? 'danger' : 'success' }}
+                    stat={{ label: t('خسائر التلف والفقد'), value: m(summary.loss), icon: 'trending-down', color: summary.loss > 0 ? 'danger' : 'success', hint: 'منذ البداية' }}
                     index={1}
                 />
-                <StatCard stat={{ label: t('زيادات مسجَّلة'), value: m(summary.gain), icon: 'trending-up', color: 'success' }} index={2} />
+                <StatCard stat={{ label: t('زيادات مسجَّلة'), value: m(summary.gain), icon: 'trending-up', color: 'success', hint: 'منذ البداية' }} index={2} />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} />
 
             <Card className="overflow-hidden">
                 <DataTable

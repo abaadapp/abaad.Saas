@@ -4,6 +4,8 @@ import { Plus, SlidersHorizontal, ToggleLeft, ToggleRight, Trash2 } from 'lucide
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import Field, { Select } from '@/Components/Field';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -69,6 +71,8 @@ export function limitsLine(
 export default function Coupons() {
     const { stats, coupons, context } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // تحديثٌ حيّ للبطاقات والقائمة (قراءةٌ فقط)
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['stats', 'coupons'], interval: 30000 });
     const currency = context!.currency;
     const [adding, setAdding] = useState(false);
     const [deleting, setDeleting] = useState<Coupon | null>(null);
@@ -95,9 +99,9 @@ export default function Coupons() {
     };
 
     const cards = [
-        { label: t('إجمالي الكوبونات'), value: String(stats.total), icon: 'receipt', color: 'primary' },
+        { label: t('إجمالي الكوبونات'), value: String(stats.total), icon: 'receipt', color: 'primary', hint: 'منذ البداية' },
         { label: t('كوبونات فعّالة'), value: String(stats.active), icon: 'badge-check', color: 'success' },
-        { label: t('مرات الاستخدام'), value: String(stats.redemptions), icon: 'circle-check', color: 'info' },
+        { label: t('مرات الاستخدام'), value: String(stats.redemptions), icon: 'circle-check', color: 'info', hint: 'منذ البداية' },
     ];
 
     return (
@@ -118,6 +122,7 @@ export default function Coupons() {
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} />
 
             <Card className="overflow-hidden">
                 <div className="flex items-center justify-between border-b border-[var(--ui-border,#e8e8e8)] px-5 py-4">

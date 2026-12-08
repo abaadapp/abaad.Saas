@@ -24,6 +24,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Tests\Support\TillsAndPaidInvoices;
+use Tests\Support\ConfirmPermissionsChange;
 use Tests\TestCase;
 
 /**
@@ -150,10 +151,10 @@ class APaymobPaidTaskIsCorrectedFromTheBoardEndToEndTest extends TestCase
     /** ③ المالكُ يمنح الفعلَ باسمه من ملفّ الموظّف — مع ما كان يفتحه */
     private function grant(User $u): void
     {
-        $this->actingAs($this->owner)->put(route('admin.employees.update', $u->id), [
+        $this->actingAs($this->owner)->put(route('admin.employees.update', $u->id), ConfirmPermissionsChange::to($u, [
             'name' => $u->name, 'job_title' => 'مجهّز', 'manual_permissions' => 1,
             'permissions' => [...Permissions::roleGrants('delivery'), Permissions::CUSTOMER_INVOICE_PREPARATION_EDIT],
-        ])->assertSessionHasNoErrors();
+        ]))->assertSessionHasNoErrors();
     }
 
     private function board(User $u, ?int $branch = null): array
@@ -339,10 +340,10 @@ class APaymobPaidTaskIsCorrectedFromTheBoardEndToEndTest extends TestCase
             ->post(route('admin.preparation.invoiceDetails', $task->id), $this->form($task, ['recipient_name' => 'من صحار']))
             ->assertNotFound();
 
-        // ولا من لوحة الخوير وهو لا يعمل فيه
+        // ولا بجلسةٍ على فرع الخوير: الفرعُ إسنادٌ لا اختيارُ جلسة، فلا يجدها أصلًا
         $this->actingAs($southOnly->fresh())->withSession(['current_branch' => $this->branch->id])
             ->post(route('admin.preparation.invoiceDetails', $task->id), $this->form($task, ['branch_id' => $this->elsewhere->id]))
-            ->assertSessionHasErrors('preparation.branch_id');
+            ->assertNotFound();
 
         $this->assertSame('مريم البلوشية', $task->fresh()->recipient_name);
         $this->assertSame((int) $this->branch->id, (int) $task->fresh()->branch_id);

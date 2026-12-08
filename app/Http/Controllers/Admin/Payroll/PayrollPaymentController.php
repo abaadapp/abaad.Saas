@@ -3,15 +3,22 @@
 namespace App\Http\Controllers\Admin\Payroll;
 
 use App\Http\Controllers\Controller;
+use App\Models\Business;
 use App\Models\PayrollLine;
+use App\Models\PayrollPayment;
 use App\Models\PayrollRun;
+use App\Support\Bank;
+use App\Support\Books;
+use App\Support\CustomerPayments;
 use App\Support\Demo;
 use App\Support\Ledger;
+use App\Support\PayrollSwitches;
 use App\Support\Permissions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use RuntimeException;
@@ -63,6 +70,10 @@ class PayrollPaymentController extends Controller
             'due' => round($runs->where('status', 'معتمدة')->sum(fn ($r) => PayrollRunController::unpaidNet($r)), 3),
             'today' => now()->format('Y-m-d'),
             'canPay' => (bool) auth()->user()?->may(Permissions::PAYROLL_PAY),
+            'bankChoice' => Books::bankChoiceOn($bid) ? \App\Models\BankAccount::where('business_id', $bid)->where('active', true)
+                ->orderByDesc('is_primary')->orderBy('id')->get()
+                ->map(fn ($a) => ['value' => (string) $a->id, 'label' => $a->displayName()])->all() : null,
+            'partialOn' => PayrollSwitches::on($bid, PayrollSwitches::PART_PAYMENT),
         ]);
     }
 
@@ -86,8 +97,12 @@ class PayrollPaymentController extends Controller
             'lines.*' => ['integer'],
             'paid_at' => ['required', 'date'],
             'from' => ['required', Rule::in(['cash', 'bank'])],
+            // مبلغٌ لكلّ سطر (معرّفُه مفتاح) — يُقرأ بسياسة `payroll_part_payment` فقط، وغيابُه = المتبقّي كلُّه
+            // البنكُ الذي خرج منه المال — بسياسة `outflow_bank_choice` فقط (وللصرف من البنك)
+            'bank_account_id' => ['nullable', 'integer'],
+            'amounts' => ['nullable', 'array'],
+            'amounts.*' => ['nullable', 'numeric', 'gt:0'],
         ]);
-
         $lines = PayrollLine::where('payroll_run_id', $run->id)
             ->whereIn('id', $data['lines'])->where('paid', false)->get();
 
@@ -95,7 +110,7 @@ class PayrollPaymentController extends Controller
             return back()->with('toast', ['msg' => __('لا سطور تنتظر الصرف'), 'type' => 'info']);
         }
 
-        $total = round($lines->sum(fn ($l) => (float) $l->net), 3);
+        $total = round($lines->sum(fn ($l) => $l->remaining()), 3);
 
         if ($total <= 0) {
             return back()->withErrors(['lines' => __('لا مبلغ يُصرف')]);
@@ -140,18 +155,56 @@ class PayrollPaymentController extends Controller
                     return ['count' => 0, 'total' => 0.0];
                 }
 
-                $total = round($ready->sum(fn ($l) => (float) $l->net), 3);
-                $lines = $ready;
+                // سياسةُ الصرف الجزئيّ تُقرأ مرّةً هنا، بعد قفل السطور وقفل المتجر — لا قبلهما
+                Business::whereKey($bid)->lockForUpdate()->first();
+
+                // والبنكُ المسمّى بسياسة `outflow_bank_choice` — يُسأل هنا أيضًا بعد القفل، فلا يُقرأ المفتاحُ مرّتين في عمليّةٍ واحدة
+                $bankId = null;
+                if ($data['from'] === 'bank' && filled($data['bank_account_id'] ?? null) && Books::bankChoiceOn($bid)) {
+                    try {
+                        $bankId = CustomerPayments::accountFor($bid, $method, $data['bank_account_id']);
+                    } catch (RuntimeException $e) {
+                        throw ValidationException::withMessages(['bank_account_id' => $e->getMessage()]);
+                    }
+                }
+                $amounts = PayrollSwitches::on($bid, PayrollSwitches::PART_PAYMENT)
+                    ? array_filter($data['amounts'] ?? [], fn ($v) => $v !== null && $v !== '')
+                    : [];
+
+                // ما يُصرف لكلّ سطر: المبلغُ المطلوب (بسياسة الصرف الجزئيّ) أو المتبقّي كلُّه — ولا يتجاوز المتبقّي
+                $pay = [];
+                foreach ($ready as $l) {
+                    $remaining = $l->remaining();
+                    $amount = isset($amounts[$l->id]) ? round((float) $amounts[$l->id], 3) : $remaining;
+                    if ($amount > $remaining + 0.0005) {
+                        throw new RuntimeException(__('المبلغ المدخل لـ:name يتجاوز المتبقّي من راتبه (:left).', ['name' => $l->employee_name, 'left' => number_format($remaining, 3)]));
+                    }
+                    // ضغطتان متتاليتان على دفعةٍ جزئيّةٍ بمبلغٍ واحد: لا يكفي المتبقّي لردّ الثانية، فتُردّ بمثيلتها قبل لحظات
+                    if ($amount > 0 && $amount < $remaining - 0.0005 && PayrollPayment::where('payroll_line_id', $l->id)
+                        ->where('amount', $amount)->where('created_at', '>=', now()->subSeconds(15))->exists()) {
+                        throw new RuntimeException(__('سُجّلت دفعةٌ بالمبلغ نفسه لـ:name قبل لحظات — لم تُكرَّر.', ['name' => $l->employee_name]));
+                    }
+                    if ($amount > 0) {
+                        $pay[$l->id] = $amount;
+                    }
+                }
+                if ($pay === []) {
+                    return ['count' => 0, 'total' => 0.0];
+                }
+
+                $total = round(array_sum($pay), 3);
+                $lines = $ready->filter(fn ($l) => isset($pay[$l->id]));
 
                 $entryLines = $lines->map(fn ($l) => [
                     'account' => 'salaries_payable',
-                    'debit' => (float) $l->net,
+                    'debit' => $pay[$l->id],
                     'memo' => $l->employee_name,
                 ])->all();
 
-                $entryLines[] = ['account' => $data['from'], 'credit' => $total];
+                // البنكُ المسمّى إن سُمّي (ورقتُه في الدفتر)، وإلا ما كان: الصندوق أو البنك الأساسيّ
+                $entryLines[] = ['account' => $bankId ? (Bank::leaf($bid, $bankId) ?? throw new RuntimeException(__('البنك المختار بلا حسابٍ في الدفتر — لا يُرحَّل إلى بنكٍ آخر بصمت. راجع حسابات البنوك.'))) : $data['from'], 'credit' => $total];
 
-                Ledger::post(
+                $entry = Ledger::post(
                     $bid,
                     __('صرف رواتب :m', ['m' => $run->period->format('Y-m')]),
                     $entryLines,
@@ -163,11 +216,17 @@ class PayrollPaymentController extends Controller
                 );
 
                 foreach ($lines as $line) {
-                    $line->update([
-                        'paid' => true,
-                        'paid_at' => Carbon::parse($data['paid_at']),
-                        'payment_method' => $method,
+                    $paidSoFar = round((float) $line->paid_amount + $pay[$line->id], 3);
+                    $complete = $paidSoFar >= round((float) $line->net, 3) - 0.0005;
+                    PayrollPayment::create([
+                        'business_id' => $bid, 'payroll_run_id' => $run->id, 'payroll_line_id' => $line->id,
+                        'amount' => $pay[$line->id], 'paid_on' => Carbon::parse($data['paid_at'])->toDateString(),
+                        'method' => $method, 'bank_account_id' => $bankId, 'journal_entry_id' => $entry->id, 'created_by' => auth()->id(),
                     ]);
+                    $line->update([
+                        'paid_amount' => $paidSoFar,
+                        'payment_method' => $method,
+                    ] + ($complete ? ['paid' => true, 'paid_at' => Carbon::parse($data['paid_at'])] : []));
                 }
 
                 /*
@@ -196,6 +255,9 @@ class PayrollPaymentController extends Controller
         if (($done['count'] ?? 0) === 0) {
             return back()->with('toast', ['msg' => __('لا سطور تنتظر الصرف'), 'type' => 'info']);
         }
+
+        // حالةُ صفّ كلّ موظّفٍ في المصروفات تتبع ما صُرف فعلًا (مدفوع/جزئيّ) — دون قيدٍ ثانٍ: القيدُ قيدُ الصرف أعلاه
+        \App\Support\PayrollAccruals::safely($bid, $run->period);
 
         \App\Support\Activity::log(
             'updated',

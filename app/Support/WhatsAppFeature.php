@@ -218,6 +218,21 @@ class WhatsAppFeature
          */
         $link = $own ? WhatsAppConnections::forBusiness($business->id) : null;
 
+        // ‏‏ووصلةٌ عبر تطبيق أبعاد لا تُرسل قبل أن تثبت جهةُ رسومها — خطوةٌ تُقال لا «انقطع الربط»
+        if (WhatsAppBillingLock::applies($link) && $link->status !== WhatsAppConnection::INACTIVE) {
+            $stop = WhatsAppBillingLock::stop($link);
+
+            $steps[] = Integration::step(
+                'billing',
+                'رسوم ميتا على حسابك أنت',
+                $stop === null,
+                detail: WhatsAppBillingLock::proven($link) && filled(WhatsAppBillingLock::row($link)?->owner_name)
+                    ? __('راجع فريق أبعاد دليلها — تُحتسب على: :owner', ['owner' => WhatsAppBillingLock::row($link)->owner_name]) : null,
+                fix: $stop !== null ? WhatsAppBillingLock::says($stop)['text'] : null,
+                theirs: $stop !== null && WhatsAppBillingLock::says($stop)['who'] === 'abaad',
+            );
+        }
+
         if (WhatsAppOwnApp::is($link) && $link->status !== WhatsAppConnection::INACTIVE) {
             // وفوترةٌ رُوجعت ولا يُعرف بأمان حسابُ رسائلها لا تُعدّ تامّة — الرسالةُ لا تخرج
             $account = WhatsAppOwnApp::sendAccount($link)['problem'];
@@ -393,6 +408,17 @@ class WhatsAppFeature
         }
 
         $mode = self::effectiveMode($business);
+
+        /*
+         * ‏‏والمتجرُ التجريبيّ لا يُرسل من رقم أبعاد المشترك أبدًا.
+         *
+         * عملاؤه أرقامُ جوّالٍ عشوائيّة (`DemoStore`) قد تكون لأناسٍ حقيقيّين، وطلباتُه تتحرّك في العروض.
+         * ومن رقمه هو لا تصل رسالةٌ إلّا رقمَ اختبارٍ في تجربةٍ مفتوحة — يُحرس عند آخر باب
+         * (`WhatsAppBillingTrials::recipient`)، لا هنا: فالبابُ يرى المستلم.
+         */
+        if ($business->is_demo && $mode !== WhatsAppMode::BUSINESS_OWN) {
+            return WhatsAppStatus::SKIP_DEMO;
+        }
 
         if ($mode === WhatsAppMode::BUSINESS_OWN && ! self::canUseOwnNumber($business)) {
             return WhatsAppStatus::SKIP_OWN_NOT_ALLOWED;

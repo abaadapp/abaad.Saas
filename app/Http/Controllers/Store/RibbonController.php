@@ -22,6 +22,7 @@ use App\Support\ImageVariants;
 use App\Support\MarketingSettings;
 use App\Support\Money;
 use App\Support\PaymentMethods;
+use App\Support\RibbonPortal\Portal;
 use App\Support\Seo;
 use App\Support\Store\StoreBranches;
 use App\Support\Store\BestSellers;
@@ -57,6 +58,7 @@ use App\Support\Store\StoreLegal;
 use App\Support\Store\StoreTerms;
 use App\Support\Store\TermsChanged;
 use App\Support\Store\WebCheckout;
+use App\Support\Store\WebsiteSoldOut;
 use App\Support\Storefront;
 use App\Support\Website\MerchantData;
 use App\Support\Website\Shelf;
@@ -307,7 +309,17 @@ class RibbonController extends Controller
         try {
             $q = WebCheckout::quote($business, $request->all());
         } catch (ValidationException $e) {
-            return response()->json(['ok' => false, 'errors' => $e->errors()], 422);
+            /*
+             * وما نفدت كمّيّتُه في السلّة يُسمّى بمعرّفه — فتعرض السلّةُ زرًّا يُزيله.
+             *
+             * السلّةُ لا ترسم بنودَها حين يُردّ التسعير، فكان الزبونُ يُقال له
+             * «أزله» ولا يجد ما يضغطه.
+             */
+            return response()->json([
+                'ok' => false,
+                'errors' => $e->errors(),
+                'sold_out' => WebsiteSoldOut::inCart((int) $business->id, $request->input('items')),
+            ], 422);
         }
 
         return response()->json(['ok' => true] + $this->publicQuote($business, $q));
@@ -671,7 +683,13 @@ class RibbonController extends Controller
         ])->find($id);
         abort_if($p === null, 404);
 
-        $available = Shelf::availability($bid, [$p->id])[$p->id] ?? false;
+        /*
+         * ويُطلب ما على رفّه — وما لم يعلّمه صاحبُه «نفدت الكمية».
+         *
+         * فالعلَمُ يُغلق ولا يفتح: «متوفّر» لا يتجاوز رفًّا فارغًا، و«نفدت»
+         * تُغلق رفًّا عامرًا. والصفحةُ تبقى بصورتها وسعرها ووصفها.
+         */
+        $available = (Shelf::availability($bid, [$p->id])[$p->id] ?? false) && ! WebsiteSoldOut::of($p);
         $currency = Storefront::currency($business);
         $giftCard = GiftCardProduct::is($bid, $p);
 
@@ -741,7 +759,8 @@ class RibbonController extends Controller
             'addons' => $available && ! $giftCard ? $this->addons($bid, $p, $lang, $currency) : [],
             // وصفحةُ الكرت نصُّه وحده — لا إضافاتٌ تُقترح معه
             'upsells' => $available && ! $giftCard
-                ? RibbonUpsells::for($bid, $p, $this->shown($bid))
+                // وما نفدت كمّيّتُه لا يُقترح إضافةً بضغطة — يُرى في رفّه ولا يُدفع إليه
+                ? RibbonUpsells::for($bid, $p, $this->shown($bid)->when(WebsiteSoldOut::allowed($bid), fn ($q) => $q->where('website_sold_out', false)))
                     ->map(fn (Product $u) => $this->card($u, $lang, $business, $currency) + [
                         'sizes' => $this->sizes($u, $lang, $currency),
                         // وكرتُ الهدية إضافةً تُفتح له خانةُ نصّه — الحكمُ نفسُه الذي يسعّره
@@ -1111,7 +1130,37 @@ class RibbonController extends Controller
             'showFloatingWhatsapp' => $wa !== '',
             'floatingWhatsappUrl' => null,
             'floatingWhatsappSized' => null,
+            /*
+             * وزرُّ «بوابة العملاء» بجانب السلّة — لمتجرٍ كُتبت له البوابةُ وحده (`RibbonPortal\Portal::on`:
+             * معرّفُه في `storefront.ribbon_customer_portal` ونطاقُه مثبَّت). ومن يلبس واجهةَ RIBBON
+             * غيرُه لا يرى شيئًا. والرابطُ نسبيٌّ على نطاق البوابة نفسِه، وإلّا كاملٌ إليه.
+             */
+            'portalHref' => Portal::on($bid)
+                ? (strtolower(request()->getHost()) === Portal::host() ? '/'.Portal::PATH : Portal::url())
+                : null,
         ];
+    }
+
+    /**
+     * إطارُ المتجر لصفحات بوابة العملاء — ترويستُه وتذييلُه وقائمتُه وسلّتُه، كما في صفحاته.
+     *
+     * يقرؤه `RibbonPortalController` وحده، وبعد أن سأل `RibbonPortalGate` عن المتجر والنطاق.
+     * ولا يُرسل منه إلى البوابة ما لا يليق بصفحةٍ شخصيّة: لا أداةَ قياسٍ ولا بكسلَ (`analytics`)
+     * — بياناتُ العميل لا تقرؤها أداةُ غير الصفحة — ولا شريطَ مجموعاتٍ ولا زرَّ واتساب يحمل
+     * عنوانَ الصفحة، ولا فهرسةَ ولا عنوانَ أصليًّا.
+     *
+     * @return array<string, mixed>
+     */
+    public function portalChrome(Business $business, string $lang): array
+    {
+        $ctx = $this->context($business, '', $lang, 'my');
+
+        $ctx['analytics'] = '';
+        $ctx['visualBar'] = [];
+        $ctx['showFloatingWhatsapp'] = false;
+        $ctx['seo'] = ['index' => false, 'canonical' => null] + $ctx['seo'];
+
+        return $ctx;
     }
 
     /**
@@ -1253,6 +1302,8 @@ class RibbonController extends Controller
             'price_text' => Money::format($price, $currency),
             'from' => $prices->count() > 1 && $prices->min() !== $prices->max(),
             'tint' => self::TINTS[$p->id % count(self::TINTS)],
+            // و«نفدت الكمية» بيد صاحبه — يبقى في القائمة بشارته (`WebsiteSoldOut`)
+            'sold_out' => WebsiteSoldOut::of($p),
         ];
     }
 

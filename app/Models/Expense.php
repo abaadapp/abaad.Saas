@@ -26,7 +26,7 @@ class Expense extends Model
     public const UNPAID = 'غير مدفوع';
 
     protected $guarded = [];
-    protected $casts = ['amount' => 'decimal:3', 'spent_at' => 'date', 'due_date' => 'date'];
+    protected $casts = ['amount' => 'decimal:3', 'spent_at' => 'date', 'due_date' => 'date', 'payroll_period' => 'date'];
 
     /**
      * مصروفُ ورقة تسوية البوتيك لا يُحذف ولا يُمحى — من أيّ باب.
@@ -39,10 +39,37 @@ class Expense extends Model
     protected static function booted(): void
     {
         static::deleting(function (Expense $expense) {
+            // ومصروفُ الراتب مرآةُ المسيرة: يُزال بمزامنتها وحدَها (`PayrollAccruals`) لا بحذفٍ من أيّ باب
+            if ($expense->isPayroll()) {
+                throw new DomainException(self::payrollRefusal());
+            }
             if ($sheet = $expense->sheetItSettles()) {
                 throw new DomainException(self::sheetRefusal($sheet));
             }
         });
+    }
+
+    /** مصروفُ راتبٍ — مرآةٌ لسطر مسيرة أو لراتبٍ متوقَّع، لا قيدَ له هنا */
+    public function isPayroll(): bool
+    {
+        return $this->payroll_key !== null;
+    }
+
+    public static function payrollRefusal(): string
+    {
+        return __('هذا مصروف راتب موظّف: يُسدَّد من شاشة صرف الرواتب ولا يُحذف ولا يُعدَّل من المصروفات.');
+    }
+
+    /** بلا مصروفات الرواتب — لكلّ ما يقرأ الجدول للربح والمستحقّات والتنبيهات (الرواتبُ تُقرأ من المسيرة) */
+    public function scopeNotPayroll($query)
+    {
+        return $query->whereNull($query->getModel()->getTable().'.payroll_key');
+    }
+
+    /** ومصروفاتُ الرواتب لمن يقرأ الرواتب وحده — مبلغُ كلّ موظّفٍ سرٌّ عن غيره */
+    public function scopePayrollVisible($query)
+    {
+        return auth()->user()?->may(\App\Support\Permissions::PAYROLL_VIEW) ? $query : $query->notPayroll();
     }
 
     /** ورقةُ تسوية البوتيك التي يسدّدها هذا المصروف — من متجره هو */

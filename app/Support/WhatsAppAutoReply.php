@@ -181,6 +181,11 @@ class WhatsAppAutoReply
             return;
         }
 
+        // ‏‏ومن طلب إيقافَ العروض (زرُّ الحملة أو كلمتُها) يُجاب بذلك وحده — قبل كلّ ردٍّ آليّ
+        if (WhatsAppOptOuts::receive($connection, $message, $row)) {
+            return;
+        }
+
         /*
          * ═══ والطلبُ الآليُّ أوّلًا — ولا ردّان ═══
          *
@@ -192,6 +197,16 @@ class WhatsAppAutoReply
         if (WhatsAppOrders::receive($connection, $message, $row)) {
             $row->forceFill(['reply_status' => WhatsAppInboundMessage::SKIPPED, 'reply_reason' => WhatsAppOrders::SKIP_REASON])->save();
 
+            return;
+        }
+
+        /*
+         * ‏‏ثمّ أتمتاتُ التاجر بالكلمات — وقبل الترحيب.
+         *
+         * زبونٌ كتب «السعر» يصله ما كتبه التاجر للسعر، لا الترحيبُ العامّ. وما لم يطابق كلمةً يبقى
+         * للترحيب كما كان (`ChannelAutomations::receive` تردّ `false`). ومتجرٌ لم تُفتح له لا يُسأل عنه.
+         */
+        if (ChannelAutomations::receive($connection, $message, $row)) {
             return;
         }
 
@@ -246,24 +261,13 @@ class WhatsAppAutoReply
     }
 
     /**
-     * ما يمنع الردّ — و`null` تعني «لا مانع».
+     * ‏‏ما يمنع أيَّ ردٍّ آليٍّ من رقم المتجر الآن — لا الترحيبَ وحده (`ChannelAutomations` يسأله أيضًا).
      *
-     * وتُردّ **علّةً** لا `false`: «لم يُردّ» بلا سببٍ سؤالٌ بلا جواب يوم
-     * يسأل التاجر لماذا لم يردّ رقمُه.
+     * رسالةٌ خارج نافذة ميتا، وواتساب مغلقٌ للحساب أو لباقته، وربطٌ لم تُراجَع فوترتُه أو لا يعمل،
+     * وحسابُ رسائل لا يُعرف — بالترتيب الذي كان في `decide` حرفًا بحرف.
      */
-    private static function decide(WhatsAppConnection $connection, string $from, ?WhatsAppInboundMessage $row = null, string $type = ''): ?string
+    public static function blocked(WhatsAppConnection $connection, ?WhatsAppInboundMessage $row = null): ?string
     {
-        $settings = self::settings((int) $connection->business_id);
-
-        if (! $settings['enabled']) {
-            return 'disabled';
-        }
-
-        // ولا ردَّ على ما لم يكتبه زبون — تفاعلٌ أو إشعارُ نظامٍ أو «ترحيبٌ» بلا حرف
-        if (in_array(strtolower($type), self::NOT_A_MESSAGE, true)) {
-            return 'not_a_message';
-        }
-
         /*
          * ولا ردَّ خارج نافذة ميتا — رسالةٌ وصلت متأخّرة.
          *
@@ -310,6 +314,11 @@ class WhatsAppAutoReply
             return WhatsAppOwnApp::AWAITS_BILLING;
         }
 
+        // ‏‏ورقمٌ لم تثبت جهةُ رسومه لا يردّ — وسببُه باسمه (`WhatsAppBillingLock`)
+        if (($stop = WhatsAppBillingLock::stop($connection)) !== null) {
+            return $stop;
+        }
+
         if (! $connection->isUsable()) {
             return 'connection_unusable';
         }
@@ -319,8 +328,42 @@ class WhatsAppAutoReply
             return $account;
         }
 
+        return null;
+    }
+
+    /**
+     * ما يمنع الردّ — و`null` تعني «لا مانع».
+     *
+     * وتُردّ **علّةً** لا `false`: «لم يُردّ» بلا سببٍ سؤالٌ بلا جواب يوم
+     * يسأل التاجر لماذا لم يردّ رقمُه.
+     */
+    private static function decide(WhatsAppConnection $connection, string $from, ?WhatsAppInboundMessage $row = null, string $type = ''): ?string
+    {
+        $settings = self::settings((int) $connection->business_id);
+
+        if (! $settings['enabled']) {
+            return 'disabled';
+        }
+
+        // ولا ردَّ على ما لم يكتبه زبون — تفاعلٌ أو إشعارُ نظامٍ أو «ترحيبٌ» بلا حرف
+        if (in_array(strtolower($type), self::NOT_A_MESSAGE, true)) {
+            return 'not_a_message';
+        }
+
+        if (($blocked = self::blocked($connection, $row)) !== null) {
+            return $blocked;
+        }
+
         if (self::text($connection, $settings, $from) === '') {
             return 'empty_text';
+        }
+
+        /*
+         * ‏‏والتاجرُ يردّ بنفسه من تطبيق واتساب للأعمال على هذا الزبون — فلا يُردّ آليًّا فوقه
+         * في المدّة نفسِها (`WhatsAppCoexistence::repliedFromPhone`).
+         */
+        if (WhatsAppCoexistence::repliedFromPhone((int) $connection->business_id, $from, (int) $settings['cooldown_hours'])) {
+            return 'replied_from_phone';
         }
 
         $recent = WhatsAppInboundMessage::where('business_id', $connection->business_id)
@@ -418,6 +461,7 @@ class WhatsAppAutoReply
             ! WhatsAppFeature::canUseOwnNumber($business) => __('يعمل الرد من رقم متجرك الخاص وحده — باقتك لا تتيح الرقم الخاص بعد.'),
             $connection === null || $connection->owner_type !== WhatsAppMode::OWNER_BUSINESS => __('بانتظار ربط رقم متجرك — يعمل الرد فور اكتماله.'),
             WhatsAppOwnApp::awaitsBilling($connection) => __('بانتظار إثبات فوترة ميتا — يعمل الرد فور مراجعة الدليل.'),
+            WhatsAppBillingLock::stop($connection) !== null => WhatsAppBillingLock::says((string) WhatsAppBillingLock::stop($connection))['text'],
             ! $connection->isUsable() => __('بانتظار اكتمال ربط رقمك — يعمل الرد فور عودته.'),
             WhatsAppOwnApp::sendAccount($connection)['problem'] !== null => WhatsAppOwnApp::say((string) WhatsAppOwnApp::sendAccount($connection)['problem']),
             default => null,
@@ -440,7 +484,7 @@ class WhatsAppAutoReply
      * يُقارَن المطبَّعُ بالمطبَّع — وهي القاعدةُ نفسُها التي يستعملها
      * `Store\WebCheckout::customer`.
      */
-    private static function languageOf(int $businessId, ?string $phone): ?string
+    public static function languageOf(int $businessId, ?string $phone): ?string
     {
         if (blank($phone)) {
             return null;

@@ -10,6 +10,7 @@ use App\Support\Lists\AllSalesList;
 use App\Support\Lists\OrdersList;
 use App\Support\Lists\PaidLinksList;
 use App\Support\OrderCorrection;
+use App\Support\OrderTransition;
 use App\Support\SalesChannel;
 use Illuminate\Http\Request;
 use RuntimeException;
@@ -205,8 +206,16 @@ class OrderController extends Controller
             ->where('number', $number)
             ->firstOrFail();
 
+        /*
+         * وحالُ قطع البوتيك يُسأل عنها هنا كما في شاشة الطلب — بالقواعد نفسِها. ومن لم يُرسلها
+         * (نداءٌ باليد) فلا يُقرَّر عنه: بعد خروج البيعة من المحلّ ما لم يُقل حالُه «لم يُتحقَّق منه»
+         * يُستلم بعدُ (`BoutiqueReturns::onCancelBeforeSheet`).
+         */
+        $data = $request->validate(OrderTransition::boutiqueAnswerRules());
+        [$pieces, $lines] = OrderTransition::boutiqueAnswers($data);
+
         try {
-            OrderCorrection::cancel($order, __('حذف البيعة'));
+            OrderCorrection::cancel($order, __('حذف البيعة'), $pieces, $lines);
         } catch (RuntimeException $e) {
             // والرفضُ يُرى — اللوحة لا تعرض إلّا `flash.toast`
             return back()

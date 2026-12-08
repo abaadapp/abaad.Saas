@@ -60,7 +60,12 @@ final class ProductsList
          * حديثًا في الصفحة العاشرة، والتاجر يُعاد بعد الحفظ إلى الأولى فيحسب
          * أن شيئًا لم يُحفظ. والملفُّ كان يصعد وحده — فصار يتبع الشاشة.
          */
-        Sort::apply($q, $request, self::SORTS, fn ($w) => $w->orderByDesc('id'));
+        /*
+         * ومع البحث: الأقربُ أوّلًا (`Search::rank`) — الرمزُ والباركودُ كما
+         * كُتبا، ثمّ الاسمُ التامّ، ثمّ ما يبدأ به — والأحدثُ بين المتساويين.
+         * ومن اختار ترتيبًا بنفسه فترتيبُه هو.
+         */
+        Sort::apply($q, $request, self::SORTS, fn ($w) => Search::rank($w, ['sku', 'barcode'], ['name', 'name_en'], Search::term($request))->orderByDesc('id'));
         $q->orderByDesc('id');
 
         return $q;
@@ -84,6 +89,8 @@ final class ProductsList
             'stock_status' => $p->stock_status, 'active' => (bool) $p->active,
             // وقناتاه — وسمٌ تحت الحالة لمن يُباع في قناةٍ واحدة (`partials/channels.ts`)
             'pos_enabled' => (bool) ($p->pos_enabled ?? true), 'published' => (bool) ($p->published ?? true),
+            // و«نفدت الكمية» في الموقع — وسمٌ تحت الحالة (`WebsiteSoldOut`)
+            'website_sold_out' => \App\Support\Store\WebsiteSoldOut::of($p),
             'alert' => $p->alert_qty, 'tax' => (float) $p->tax, 'discount' => (float) $p->discount,
             'tracks_stock' => $p->tracksStock(),
             /*

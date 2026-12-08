@@ -6,6 +6,8 @@ import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { EMPLOYEE_TABS } from '@/Components/SectionTabs';
 import SmartLink from '@/Components/SmartLink';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import Field, { Select } from '@/Components/Field';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -31,6 +33,9 @@ interface Line {
     name: string;
     net: number;
     paid: boolean;
+    /** ما صُرف منه حتى الآن، وما بقي (الصرف الجزئي) */
+    paid_amount?: number;
+    remaining?: number;
     paid_at: string | null;
     method: string | null;
 }
@@ -55,32 +60,38 @@ interface Props {
     today: string;
     /** والصرفُ فعلٌ غيرُ القراءة: هذه الشاشةُ تُقرأ ولا يُخرج منها مالٌ بلا منح */
     canPay: boolean;
+    /** مفتاح «الصرف الجزئي» — يُظهر مبلغًا لكلّ سطر */
+    partialOn?: boolean;
+    bankChoice?: { value: string; label: string }[] | null;
 }
 
 export default function PayrollPayments() {
-    const { runs, current, remaining, due, today, canPay, context } = usePage<PageProps<Props>>().props;
+    const { runs, current, remaining, due, today, canPay, partialOn, bankChoice, context } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // تحديثٌ حيّ لما ينتظر الصرف (ويبقى الوصولُ بصلاحيّة PAYROLL_VIEW في الخادم)
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['runs', 'current', 'remaining', 'due', 'today'], interval: 30000 });
     const m = (v: number) => money(v, context!.currency);
 
     const unpaid = useMemo(() => (current?.lines ?? []).filter((l) => !l.paid), [current]);
     const [picked, setPicked] = useState<number[]>([]);
     const [paying, setPaying] = useState(false);
 
-    const form = useForm<{ lines: number[]; paid_at: string; from: string }>({
+    const form = useForm<{ lines: number[]; paid_at: string; from: string; bank_account_id?: string; amounts: Record<string, string> }>({
         lines: [],
         paid_at: today,
         from: 'cash',
+        amounts: {},
     });
 
     const selected = unpaid.filter((l) => picked.includes(l.id));
-    const total = selected.reduce((s, l) => s + l.net, 0);
+    const total = selected.reduce((s, l) => s + (l.remaining ?? l.net), 0);
 
     const toggle = (id: number) =>
         setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
     const openPay = (ids: number[]) => {
         form.clearErrors();
-        form.setData({ lines: ids, paid_at: today, from: 'cash' });
+        form.setData({ lines: ids, paid_at: today, from: 'cash', amounts: {} });
         setPicked(ids);
         setPaying(true);
     };
@@ -101,6 +112,7 @@ export default function PayrollPayments() {
                         value: m(due),
                         icon: 'wallet',
                         color: due > 0 ? 'warning' : 'success',
+                        hint: 'رصيد حالي',
                     }}
                     index={0}
                 />
@@ -112,10 +124,12 @@ export default function PayrollPayments() {
                         color: 'info',
                         trend: current ? current.period : undefined,
                         up: true,
+                        hint: 'رصيد حالي',
                     }}
                     index={1}
                 />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} />
 
             {runs.length === 0 ? (
                 <Card className="px-5 py-16 text-center">
@@ -249,6 +263,11 @@ export default function PayrollPayments() {
                                                 <TableCell className="font-medium text-[#111]">{l.name}</TableCell>
                                                 <TableCell className="text-end font-semibold tabular-nums">
                                                     {m(l.net)}
+                                                    {!l.paid && (l.paid_amount ?? 0) > 0 && (
+                                                        <div className="text-[11px] font-normal text-[#9ca3af]">
+                                                            {t('صُرف')} {m(l.paid_amount ?? 0)} · {t('المتبقّي')} {m(l.remaining ?? 0)}
+                                                        </div>
+                                                    )}
                                                 </TableCell>
                                                 <TableCell>
                                                     {l.paid ? (
@@ -259,7 +278,7 @@ export default function PayrollPayments() {
                                                             </span>
                                                         </>
                                                     ) : (
-                                                        <Badge variant="warning">{t('ينتظر')}</Badge>
+                                                        <Badge variant="warning">{(l.paid_amount ?? 0) > 0 ? t('مدفوع جزئيًا') : t('ينتظر')}</Badge>
                                                     )}
                                                 </TableCell>
                                             </TableRow>
@@ -312,10 +331,39 @@ export default function PayrollPayments() {
                                 {m(
                                     (current?.lines ?? [])
                                         .filter((l) => form.data.lines.includes(l.id))
-                                        .reduce((s, l) => s + l.net, 0),
+                                        .reduce((s, l) => {
+                                            const typed = partialOn ? form.data.amounts[String(l.id)] : '';
+                                            return s + (typed !== undefined && typed !== '' ? Number(typed) || 0 : (l.remaining ?? l.net));
+                                        }, 0),
                                 )}
                             </span>
                         </div>
+
+                        {/* الصرف الجزئي: مبلغٌ لكلّ سطر، وفارغُه = المتبقّي كلُّه */}
+                        {partialOn && (
+                            <div className="space-y-2">
+                                {(current?.lines ?? [])
+                                    .filter((l) => form.data.lines.includes(l.id))
+                                    .map((l) => (
+                                        <Field
+                                            key={l.id}
+                                            label={l.name}
+                                            hint={`${t('المتبقّي')}: ${m(l.remaining ?? l.net)}`}
+                                            error={(form.errors as Record<string, string>)[`amounts.${l.id}`]}
+                                        >
+                                            <Input
+                                                inputMode="decimal"
+                                                dir="ltr"
+                                                placeholder={String(l.remaining ?? l.net)}
+                                                value={form.data.amounts[String(l.id)] ?? ''}
+                                                onChange={(e) =>
+                                                    form.setData('amounts', { ...form.data.amounts, [String(l.id)]: e.target.value })
+                                                }
+                                            />
+                                        </Field>
+                                    ))}
+                            </div>
+                        )}
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <Field label="تاريخ الصرف" required error={form.errors.paid_at}>
@@ -336,6 +384,15 @@ export default function PayrollPayments() {
                                     ]}
                                 />
                             </Field>
+                            {bankChoice && bankChoice.length > 1 && form.data.from === 'bank' && (
+                                <Field label="من أي بنك" error={form.errors.bank_account_id}>
+                                    <Select
+                                        value={form.data.bank_account_id ?? ''}
+                                        onChange={(e) => form.setData('bank_account_id', e.target.value)}
+                                        options={[{ label: 'البنك الأساسي', value: '' }, ...bankChoice]}
+                                    />
+                                </Field>
+                            )}
                         </div>
 
                         {form.errors.lines && <p className="text-[12px] text-[#b91c1c]">{form.errors.lines}</p>}

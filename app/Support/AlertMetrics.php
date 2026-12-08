@@ -61,7 +61,7 @@ class AlertMetrics
      *
      * وكلٌّ منها يقود إلى قسمه: البطاقة سؤال، وقسمها هو الجواب المفصَّل.
      */
-    public static function catalog(int $businessId): array
+    public static function catalog(int $businessId, bool $money = true): array
     {
         $icons = [
             'daily_sales' => 'shopping-bag', 'monthly_expenses' => 'arrow-down-circle',
@@ -77,6 +77,8 @@ class AlertMetrics
         ];
 
         return collect(\App\Models\CustomAlert::METRICS)
+            // ومن لا يرى مالَ اللوحة لا تُحسب له بطاقةُ مال — تُنزع قبل `value` لا بعده
+            ->reject(fn ($m) => ! $money && $m['unit'] === 'money')
             ->map(function ($m, $key) use ($businessId, $icons, $colors) {
                 $value = self::value($key, $businessId);
 
@@ -110,7 +112,7 @@ class AlertMetrics
                 ->whereDate('ordered_at', today())->sum('total')
                 + StandaloneInvoiceSales::total($businessId, today(), today()->addDay()),
 
-            'monthly_expenses' => (float) Expense::where('business_id', $businessId)
+            'monthly_expenses' => (float) Expense::where('business_id', $businessId)->notPayroll()
                 ->whereBetween('spent_at', [now()->startOfMonth(), now()->endOfMonth()])
                 ->sum('amount'),
 
@@ -170,7 +172,7 @@ class AlertMetrics
                 .' else coalesce(products.cost, 0) end * order_items.quantity'
             ));
 
-        $expenses = (float) Expense::where('business_id', $businessId)
+        $expenses = (float) Expense::where('business_id', $businessId)->notPayroll()
             ->whereDate('spent_at', today())->sum('amount');
 
         return round($revenue - $cost - $expenses, 3);

@@ -140,11 +140,11 @@ final class CollectionRows
          * أمر الاستدراك) — الفهرسُ الفريد (`customer_payment_id`) يردّ الثانية، فتعود بصفّ الأولى ولا
          * تُسقط معاملتَها كلَّها (على PostgreSQL خطأٌ واحد يُبطل المعاملةَ بلا نقطة حفظ).
          */
-        try {
-            return DB::transaction(fn () => self::insert($payment, $amount, $description, $method, $when, $entry));
-        } catch (UniqueConstraintViolationException) {
-            return Transaction::withTrashed()->where('customer_payment_id', $payment->id)->first();
-        }
+        return Contention::attemptOr(
+            fn () => self::insert($payment, $amount, $description, $method, $when, $entry),
+            // صفُّ الأولى شاهدُ الاصطدام؛ وبلا صفٍّ فالاصطدامُ بفهرسٍ آخر — يُرمى كما هو
+            fn (UniqueConstraintViolationException $e) => Transaction::withTrashed()->where('customer_payment_id', $payment->id)->first() ?? throw $e,
+        );
     }
 
     private static function insert(CustomerPayment $payment, float $amount, string $description, string $method, Carbon $when, ?JournalEntry $entry): Transaction

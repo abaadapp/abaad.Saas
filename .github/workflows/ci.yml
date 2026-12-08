@@ -356,7 +356,9 @@ jobs:
   pr-proof:
     name: إثبات الشجرة المختبَرة
     if: github.event_name == 'pull_request'
-    needs: [tests-sqlite, tests-postgres, frontend]
+    # يعتمد على الأقسام نفسها لا على وظائف الاسم: تلك تنتظر الأقسام ثمّ يأتي الإثبات بعدها
+    # فكان مسارًا من قفزتين (كلُّ قفزةٍ مشغِّلٌ جديد). الآن تبدأ الوظائفُ كلُّها فور انتهاء آخر قسم.
+    needs: [sqlite-shards, pg-shards, frontend-static, frontend-tests, suite-guard]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

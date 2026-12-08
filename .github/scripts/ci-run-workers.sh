@@ -3,7 +3,7 @@
 #
 #   ci-run-workers.sh <sqlite|pgsql> <shard> <shards> <workers>
 #
-# Each worker has: its own list of files (greedy by weight, see ci-split.py), its
+# Workers pull from one shared queue of grains (see ci-split.py make_grains). Each worker has:
 # own copy of the tree (storage/, public/, base_path() writes cannot collide),
 # its own TMPDIR, and its own database (SQLite: phpunit.xml's :memory: is already
 # per-process; PostgreSQL: testing_w<k> cloned from the migrated `testing`).
@@ -23,7 +23,6 @@ if [ "$engine" = pgsql ]; then
   export PGPASSWORD=${DB_PASSWORD:-secret}
   psql_() { psql -h "${DB_HOST:-127.0.0.1}" -U "${DB_USERNAME:-abaad}" -v ON_ERROR_STOP=1 "$@"; }
   for k in $(seq 0 $((workers - 1))); do
-    [ -s "$out/w$k.txt" ] || continue
     db=testing_w$k
     # clone of the already-migrated `testing` (the "migrations work on PG" step ran on it)
     psql_ -d postgres -c "CREATE DATABASE $db TEMPLATE testing" || exit 1
@@ -38,10 +37,8 @@ if [ "$engine" = pgsql ]; then
 fi
 
 pids=() ks=()
+grains=$(cd "$out/grains" && pwd); mkdir -p "$out/claims"; claims=$(cd "$out/claims" && pwd)
 for k in $(seq 0 $((workers - 1))); do
-  list=$out/w$k.txt
-  [ -s "$list" ] || { echo "worker $k: empty list, skipped"; continue; }
-  list=$(cd "$(dirname "$list")" && pwd)/$(basename "$list")
   if [ "$k" -eq 0 ]; then
     dir=$root
   else
@@ -53,10 +50,10 @@ for k in $(seq 0 $((workers - 1))); do
     cd "$dir" || exit 97
     export TMPDIR=$work/tmp$k
     [ "$engine" = pgsql ] && export DB_DATABASE=testing_w$k
-    exec bash "$root/.github/scripts/ci-worker.sh" "$list" "$out/junit-$k"
+    exec bash "$root/.github/scripts/ci-worker.sh" "$grains" "$out/junit-$k" "$claims"
   ) > "$out/w$k.log" 2>&1 &
   pids+=($!); ks+=("$k")
-  echo "worker $k started: $(wc -l < "$list") files"
+  echo "worker $k started"
 done
 
 [ "${#pids[@]}" -gt 0 ] || { echo "::error::no worker had any file"; exit 1; }
@@ -78,6 +75,8 @@ for i in "${!pids[@]}"; do
   echo "::endgroup::"
 done
 
+# every queue entry was claimed (a dead worker must not silently drop work)
+[ "$(ls "$out/claims" | wc -l)" -eq "$(ls "$out/grains" | wc -l)" ] || { echo "::error::unclaimed queue entries"; fail=1; }
 python3 .github/scripts/ci-junit-count.py "$out" "${GITHUB_STEP_SUMMARY:-/dev/null}" || fail=1
 cp -r "$out" "$root/ci-out" 2>/dev/null || true
 exit $fail

@@ -101,6 +101,42 @@ def verify(parts, whole, label):
         sys.exit(1)
 
 
+GRAIN = 12.0  # seconds of estimated work per queue entry (one artisan call each)
+
+
+def kind_of(item, late):
+    if '\t' in item:
+        return 0, 'chunk'
+    if item in late:
+        return 2, 'late'
+    if 'DatabaseTruncation' in open(os.path.join(ROOT, item), errors='ignore').read():
+        return 3, 'trunc'
+    return 1, 'plain'
+
+
+def make_grains(items, iw):
+    """Queue entries in run order: method chunks, plain files, late files, DatabaseTruncation files.
+    Workers claim them in this order, so a worker only meets a trunc entry after every plain one is taken
+    (the order each worker used to have). Heavy first inside a kind; small files are packed up to GRAIN."""
+    lf = os.path.join(ROOT, '.github', 'ci-late.txt')
+    late = {l.strip() for l in open(lf) if l.strip().startswith('tests/')} if os.path.exists(lf) else set()
+    by = {0: [], 1: [], 2: [], 3: []}
+    for it in items:
+        by[kind_of(it, late)[0]].append(it)
+    out = []
+    for k in (0, 1, 2, 3):
+        cur, w = [], 0.0
+        for it in sorted(by[k], key=lambda x: (-iw[x], x)):
+            if k == 0 or k == 2:  # one call each: a chunk has its own --filter; the late file must come alone
+                out.append([it]); continue
+            cur.append(it); w += iw[it]
+            if w >= GRAIN:
+                out.append(cur); cur, w = [], 0.0
+        if cur:
+            out.append(cur)
+    return out
+
+
 def main(a):
     cmd, engine, shards = a[0], a[1], int(a[2])
     files = all_tests()
@@ -114,14 +150,14 @@ def main(a):
     shard, workers, outdir = int(a[3]), int(a[4]), a[5]
     os.makedirs(outdir, exist_ok=True)
     mine = sh[shard]
-    wk, wl = pack(mine, iw, workers)
-    verify(wk, mine, f"{engine} shard {shard} workers")
+    grains = make_grains(mine, iw)
+    verify([g for g in grains], mine, f"{engine} shard {shard} grains")
+    gd = f"{outdir}/grains"
+    os.makedirs(gd, exist_ok=True)
     open(f"{outdir}/shard.txt", 'w').write('\n'.join(sorted(mine)) + '\n')
-    for k, lst in enumerate(wk):
-        lst = sorted(lst)  # alphabetical inside a worker, like the old whole-suite run (order-dependent tests)
-        open(f"{outdir}/w{k}.txt", 'w').write('\n'.join(lst) + ('\n' if lst else ''))
-    print(f"{engine} shard {shard}/{shards}: {len(mine)} items, est {sum(iw[f] for f in mine):.0f}; workers: "
-          + ', '.join(f"w{k}={len(l)}f/{wl[k]:.0f}" for k, l in enumerate(wk)))
+    for i, g in enumerate(grains):
+        open(f"{gd}/g{i:03d}.txt", 'w').write('\n'.join(sorted(g)) + '\n')
+    print(f"{engine} shard {shard}/{shards}: {len(mine)} items in {len(grains)} grains (shared queue, {workers} workers), est {sum(iw[f] for f in mine):.0f}")
 
 
 main(sys.argv[1:])

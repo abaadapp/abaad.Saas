@@ -65,7 +65,9 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
     use RefreshDatabase, TurnsOnAccountingPolicies;
 
     /** ما يُشارَك في كلّ صفحة (`HandleInertiaRequests::share`) — لا يخصّ الفاتورة */
-    private const SHARED = ['auth', 'context', 'posCashier', 'reportPages', 'notifications', 'supportBadge', 'crmBadge', 'crmLeadsBadge', 'whatsappInboxBadge', 'flash', 'csrf', 'locale', 'dir', 'translations', 'errors'];
+    private const SHARED = ['auth', 'context', 'posCashier', 'reportPages', 'notifications', 'supportBadge', 'crmBadge', 'crmLeadsBadge', 'whatsappInboxBadge', 'flash', 'csrf', 'locale', 'dir', 'translations', 'errors',
+        // ختمُ التغيّر رقمٌ معتمٌ من الهيكل (`LiveStamp`) لا بيانات — وكتابةُ الاختبار نفسِه تحرّكه
+        'liveStamp'];
 
     protected function setUp(): void
     {

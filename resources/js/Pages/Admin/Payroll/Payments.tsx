@@ -6,6 +6,8 @@ import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { EMPLOYEE_TABS } from '@/Components/SectionTabs';
 import SmartLink from '@/Components/SmartLink';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import Field, { Select } from '@/Components/Field';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -66,6 +68,8 @@ interface Props {
 export default function PayrollPayments() {
     const { runs, current, remaining, due, today, canPay, partialOn, bankChoice, context } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // تحديثٌ حيّ لما ينتظر الصرف (ويبقى الوصولُ بصلاحيّة PAYROLL_VIEW في الخادم)
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['runs', 'current', 'remaining', 'due', 'today'], interval: 30000 });
     const m = (v: number) => money(v, context!.currency);
 
     const unpaid = useMemo(() => (current?.lines ?? []).filter((l) => !l.paid), [current]);
@@ -108,6 +112,7 @@ export default function PayrollPayments() {
                         value: m(due),
                         icon: 'wallet',
                         color: due > 0 ? 'warning' : 'success',
+                        hint: 'رصيد حالي',
                     }}
                     index={0}
                 />
@@ -119,10 +124,12 @@ export default function PayrollPayments() {
                         color: 'info',
                         trend: current ? current.period : undefined,
                         up: true,
+                        hint: 'رصيد حالي',
                     }}
                     index={1}
                 />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} />
 
             {runs.length === 0 ? (
                 <Card className="px-5 py-16 text-center">

@@ -5,6 +5,8 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { PURCHASE_TABS } from '@/Components/SectionTabs';
 import StatCard, { type Stat } from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import DataTable, { type Column, type Filter } from '@/Components/DataTable';
 import SmartLink from '@/Components/SmartLink';
 import { Badge } from '@/Components/ui/badge';
@@ -51,6 +53,8 @@ interface Props {
 
 export default function PurchasesIndex() {
     const { orders, stats, reorder, q, context, auth } = usePage<PageProps<Props>>().props;
+    // تحديثٌ حيّ للبطاقات والأوامر (قراءةٌ فقط)
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['stats', 'orders', 'reorder'], interval: 20000 });
     // حذفُ أمر الشراء فعلٌ باسمه — كما يقبله الخادم (`may:purchase.delete`)
     const mayDelete = (auth?.mayActions ?? []).includes('purchase.delete');
     const t = useTranslate();
@@ -225,6 +229,7 @@ export default function PurchasesIndex() {
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} />
 
             {reorder.length > 0 && (
                 <Card className="mb-6 overflow-hidden border-[#fde68a]">

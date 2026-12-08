@@ -6,6 +6,8 @@ import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { EMPLOYEE_TABS } from '@/Components/SectionTabs';
 import SmartLink from '@/Components/SmartLink';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import Field, { Select } from '@/Components/Field';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -118,6 +120,8 @@ export default function PayrollIndex() {
     const { runs, current, openPeriods, employeeCount, canApprove, canPay, context } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // تحديثٌ حيّ للمسيرة والبطاقات — الصلاحيّاتُ تبقى كما حُمّلت
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['runs', 'current', 'employeeCount', 'openPeriods', 'today'], interval: 30000 });
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
     const m = (v: number) => money(v, context!.currency);
@@ -261,6 +265,7 @@ export default function PayrollIndex() {
                                     index={2}
                                 />
                             </div>
+                            <LiveUpdated at={updatedAt} refreshing={refreshing} />
 
                             <Card className="overflow-hidden">
                                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ui-border,#e8e8e8)] px-4 py-3">

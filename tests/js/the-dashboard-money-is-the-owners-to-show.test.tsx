@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { router } from '@inertiajs/react';
+
 import { pageProps } from './setup';
 
 vi.mock('@/Layouts/AdminLayout', () => ({
@@ -85,20 +87,32 @@ describe('the dashboard without money', () => {
 
     it('drops the money already on screen when the next pulse says it was withdrawn', async () => {
         vi.useFakeTimers();
-        reset(withMoney);
+        // الآليّةُ الموحّدة: ختمٌ تغيّر ← إعادةٌ جزئيّة يحسبها الخادمُ بصلاحيّة اللحظة
+        reset({ ...withMoney, liveStamp: { v: 'v1', at: '10:00:00', now: new Date(Date.now()).toISOString() } });
         vi.stubGlobal('fetch', vi.fn(async () => ({
             ok: true,
             status: 200,
-            json: async () => ({ stats: counts, salesSeries: null, paymentDistribution: null, moneyHidden: true, updated_at: '10:00:15' }),
+            json: async () => ({ v: 'v2', at: '10:00:15', now: new Date(Date.now()).toISOString() }),
         })));
+        vi.mocked(router.reload).mockReset();
+        vi.mocked(router.reload).mockImplementation(((opts: { only: string[]; onFinish?: () => void }) => {
+            expect(opts.only).toEqual(expect.arrayContaining(['stats', 'salesSeries', 'paymentDistribution', 'moneyHidden', 'topProducts', 'topEmployees', 'recentOrders']));
+            Object.assign(pageProps, {
+                stats: counts, salesSeries: null, paymentDistribution: null, moneyHidden: true, topProducts: [], topEmployees: [],
+                liveStamp: { v: 'v2', at: '10:00:15', now: new Date(Date.now()).toISOString() },
+            });
+            opts.onFinish?.();
+        }) as never);
 
-        const { container } = render(<AdminDashboard />);
+        const { container, rerender } = render(<AdminDashboard />);
         expect(container).toHaveTextContent('7,654.321');
         expect(screen.getByText('أفضل المنتجات')).toBeInTheDocument();
 
         await act(async () => {
             await vi.advanceTimersByTimeAsync(15000);
         });
+        rerender(<AdminDashboard />);
+        expect(router.reload).toHaveBeenCalledTimes(1);
 
         expect(screen.getByTestId('dashboard-money-hidden')).toBeInTheDocument();
         expect(container).not.toHaveTextContent('7,654.321');

@@ -6,6 +6,8 @@ import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt'
 import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { PURCHASE_TABS } from '@/Components/SectionTabs';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import DataTable, { type Column, type Filter, type ServerPagination } from '@/Components/DataTable';
 import SmartLink from '@/Components/SmartLink';
 import Field, { Select } from '@/Components/Field';
@@ -91,6 +93,8 @@ export default function SupplierInvoices() {
         pendingCount, canApprove, canOverride, canReject, canCreate, canPay,
         canSeeAttachment, context, saudPurchases, auth } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // تحديثٌ حيّ للبطاقات والصفوف — لا قوائمَ الخيارات ولا بنوكَ سعود (تبقى كما هي)
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['invoices', 'pagination', 'summary', 'pendingCount', 'today'], interval: 30000 });
     // وروابطُ الملفّات تحمل نشاطَ هذه الصفحة — انظر `TenantExportGuard`
     const tenant = useTenantLink();
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
@@ -366,6 +370,7 @@ export default function SupplierInvoices() {
                         value: m(summary.outstanding),
                         icon: 'truck',
                         color: summary.outstanding > 0 ? 'warning' : 'success',
+                        hint: 'رصيد حالي',
                     }}
                     index={1}
                 />
@@ -377,10 +382,12 @@ export default function SupplierInvoices() {
                         color: summary.overdue > 0 ? 'danger' : 'success',
                         trend: summary.overdue > 0 ? t(':n سندًا', { n: summary.overdue }) : undefined,
                         up: false,
+                        hint: 'رصيد حالي',
                     }}
                     index={2}
                 />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} />
 
             {suppliers.length === 0 ? (
                 <Card className="px-5 py-16 text-center">

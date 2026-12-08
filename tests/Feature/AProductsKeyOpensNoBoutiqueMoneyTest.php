@@ -488,6 +488,8 @@ class AProductsKeyOpensNoBoutiqueMoneyTest extends TestCase
             'admin.products.stockFeed', 'admin.search', 'admin.seasons.index',
             // ملفّاتُ قائمة المنتجات نفسِها: أعمدتُها صنفٌ وسعرٌ وكمّيّةٌ واسمُ بوتيك — لا مبيعَ ولا نسبة
             'admin.products.export.pdf', 'admin.products.export.xlsx', 'admin.products.exportPdf', 'admin.products.xlsx',
+            // ختمُ التحديث الحيّ: رقمٌ معتمٌ ووقتُ الخادم لكلّ من يدخل اللوحة — لا مبيعَ ولا مال (انظر LiveStamp)
+            'admin.live.stamp',
         ];
         $this->assertSame([], array_values(array_diff($opened, $known)), 'شاشةٌ جديدةٌ يفتحها مفتاحُ المنتجات — أفيها مبيعاتٌ أو مال؟');
         $this->assertContains('admin.products.index', $opened);

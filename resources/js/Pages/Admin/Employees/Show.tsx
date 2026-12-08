@@ -15,6 +15,8 @@ import BackLink from '@/Components/BackLink';
 import PageHeader from '@/Components/PageHeader';
 import CopyButton from '@/Components/CopyButton';
 import StatCard from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import Tabs from '@/Components/Tabs';
 import SmartLink from '@/Components/SmartLink';
 import ActivityFeed, { type ActivityItem } from '@/Components/ActivityFeed';
@@ -57,6 +59,8 @@ export default function EmployeeShow() {
     const { employee, orderCount, salesSeries, permissions, permissions_are_manual, may_touch, activities, context, flash } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    // تحديثٌ حيّ للمبيعات والنشاط — الصلاحيّاتُ تبقى كما حُمّلت
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['employee', 'orderCount', 'salesSeries', 'activities'], interval: 20000 });
     const currency = context!.currency;
     const m = (v: number) => money(v, currency);
 
@@ -72,13 +76,14 @@ export default function EmployeeShow() {
     const active = employee.status === 'نشط';
 
     const stats = [
-        { label: t('إجمالي المبيعات'), value: m(employee.sales), icon: 'trending-up', color: 'success' },
-        { label: t('عدد الطلبات'), value: String(orderCount), icon: 'shopping-bag', color: 'primary' },
+        { label: t('إجمالي المبيعات'), value: m(employee.sales), icon: 'trending-up', color: 'success', hint: 'منذ البداية' },
+        { label: t('عدد الطلبات'), value: String(orderCount), icon: 'shopping-bag', color: 'primary', hint: 'منذ البداية' },
         {
             label: t('متوسط الطلب'),
             value: m(orderCount > 0 ? employee.sales / orderCount : 0),
             icon: 'calculator',
             color: 'info',
+            hint: 'منذ البداية',
         },
         { label: t('الفرع'), value: employee.branch || '—', icon: 'store', color: 'warning' },
     ];
@@ -221,6 +226,7 @@ export default function EmployeeShow() {
                             <StatCard key={s.label} stat={s} index={i} />
                         ))}
                     </div>
+                    <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3" />
 
                     <Card className="overflow-hidden">
                         {/* داخل بطاقة: الحشو يُبعد التبويبات عن حدّها */}

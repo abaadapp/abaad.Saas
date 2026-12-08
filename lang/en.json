@@ -12802,5 +12802,17 @@
     "هذا مصروف راتب موظّف: يُسدَّد من شاشة صرف الرواتب ولا يُحذف ولا يُعدَّل من المصروفات.": "This is an employee salary expense: it is paid from the payroll payments screen and cannot be deleted or edited from expenses.",
     "مرجع": "Reference",
     "راتب :name — :m (متوقَّع)": "Salary :name — :m (expected)",
-    "راتب :name — :m": "Salary :name — :m"
+    "راتب :name — :m": "Salary :name — :m",
+    "المصروفات المسجلة: المدفوع": "Recorded expenses: paid",
+    "المصروفات المسجلة: المستحق": "Recorded expenses: due",
+    "رواتب الموظفين: المدفوع": "Employee salaries: paid",
+    "رواتب الموظفين: المتبقي": "Employee salaries: remaining",
+    "مشتريات الموردين: المدفوع": "Supplier purchases: paid",
+    "مشتريات الموردين: المتبقي": "Supplier purchases: remaining",
+    "إجمالي المدفوع في الفترة": "Total paid in the period",
+    "إجمالي المستحق في الفترة": "Total due in the period",
+    "عدد السجلات في الفترة": "Records in the period",
+    "مجاميع الفترة كما في الشاشة": "Period totals as on screen",
+    "رواتب الموظفين في الصفوف (مستحقة ومدفوعة)": "Employee salaries in the rows (due and paid)",
+    "حدّث الصفحة ثم أعد تسجيل السداد.": "Refresh the page, then record the payment again."
 }

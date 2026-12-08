@@ -545,4 +545,112 @@ class SaudPurchasesShowInMonthlyExpensesAndLeaveTheChosenBankTest extends TestCa
             ->where('monthTotal', fn ($v) => (float) $v === 0.0)->where('monthUnpaid', fn ($v) => (float) $v === 0.0)
             ->where('totalAmount', fn ($v) => (float) $v === 0.0)->missing('supplierPurchases'));
     }
+
+    /**
+     * عكسُ الدفعة فعلٌ غيرُ السداد: من يسدّد وحدَه لا يعكس ولا يُرسم له الزرّ؛ ومن يملك معه
+     * عكسَ القيد (`journal.reverse`) يعكس — والعكسُ مسجَّلٌ في سجلّ النشاط بسببه وقيدَيه.
+     */
+    public function test_a_payer_without_the_reversal_permission_cannot_reverse_a_payment(): void
+    {
+        $invoice = $this->invoice();
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), [
+            'pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id, 'pay_amount' => 100,
+        ])->assertSessionHasNoErrors();
+        $entry = $this->paymentEntries($invoice)->sole();
+
+        $payer = User::create(['business_id' => $this->saud->id, 'name' => 'المحاسب', 'email' => 'payer@saud.om', 'password' => bcrypt('x'),
+            'role' => 'custom', 'status' => 'نشط', 'permissions' => ['dashboard', 'purchases', \App\Support\Permissions::INVOICE_VIEW, \App\Support\Permissions::INVOICE_PAY]]);
+        $this->actingAs($payer);
+        $this->get(route('admin.purchases.invoices.show', $invoice->id))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('can.pay', true)->where('can.reverse', false));
+        $this->post(route('admin.purchases.invoices.payments.reverse', [$invoice->id, $entry->id]), ['reason' => 'محاولة'])->assertForbidden();
+        $this->assertSame(0, JournalEntry::where('reverses_id', $entry->id)->count());
+        $this->assertSame(900.0, $this->balance($this->second));
+
+        $reverser = User::create(['business_id' => $this->saud->id, 'name' => 'المدير المالي', 'email' => 'cfo@saud.om', 'password' => bcrypt('x'),
+            'role' => 'custom', 'status' => 'نشط', 'permissions' => ['dashboard', 'purchases', 'finance', \App\Support\Permissions::INVOICE_VIEW, \App\Support\Permissions::INVOICE_PAY, \App\Support\Permissions::JOURNAL_REVERSE]]);
+        $this->actingAs($reverser);
+        $this->get(route('admin.purchases.invoices.show', $invoice->id))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('can.reverse', true));
+        $this->post(route('admin.purchases.invoices.payments.reverse', [$invoice->id, $entry->id]), ['reason' => 'دُفع خطأً'])->assertSessionHasNoErrors();
+        $this->assertSame(1, JournalEntry::where('reverses_id', $entry->id)->count());
+        $this->assertSame(1000.0, $this->balance($this->second));
+
+        // وأثرُه في سجلّ النشاط: من عكس، وسببُه، والقيدان
+        $log = \App\Models\ActivityLog::where('business_id', $this->saud->id)->where('subject_type', 'supplier_invoice')
+            ->where('subject_id', $invoice->id)->where('description', 'like', 'عكس دفعة%')->sole();
+        $this->assertSame('المدير المالي', $log->user_name);
+        $this->assertStringContainsString('دُفع خطأً', $log->description);
+        $this->assertStringContainsString($entry->number, $log->description);
+    }
+
+    /**
+     * الشاشةُ وملفُّ Excel وملفُّ PDF رقمٌ واحدٌ للفترة نفسِها — المصروفاتُ والرواتبُ ومشترياتُ سعود من
+     * مصدرٍ واحد (`ExpenseTotals`). ومتجرٌ غيرُ سعود: لا سطرَ مشترياتٍ في ملفّه ولا في شاشته.
+     */
+    public function test_the_screen_the_workbook_and_the_pdf_say_one_total_for_the_period(): void
+    {
+        Expense::create(['business_id' => $this->saud->id, 'type' => 'إيجار', 'description' => 'إيجار', 'amount' => 50, 'method' => 'نقدي', 'status' => Expense::PAID, 'spent_at' => now()->toDateString()]);
+        Expense::create(['business_id' => $this->saud->id, 'type' => 'كهرباء', 'description' => 'كهرباء', 'amount' => 20, 'method' => 'نقدي', 'status' => Expense::UNPAID, 'spent_at' => now()->toDateString()]);
+        $invoice = $this->invoice();
+        $this->post(route('admin.purchases.invoices.approve', $invoice->id), [
+            'pay_now' => 1, 'pay_from' => 'bank', 'bank_account_id' => $this->second->id, 'pay_amount' => 100,
+        ])->assertSessionHasNoErrors();
+        User::create(['business_id' => $this->saud->id, 'name' => 'سارة', 'email' => 'sara@saud.om', 'password' => bcrypt('x'),
+            'role' => 'cashier', 'status' => 'نشط', 'basic_salary' => 400, 'allowances' => 0]);
+        \App\Support\PayrollAccruals::syncMonth($this->saud->id, now());
+
+        $month = now()->format('Y-m');
+        $screen = null;
+        $this->get(route('admin.expenses.index', ['month' => $month]))->assertOk()
+            ->assertInertia(function (Assert $page) use (&$screen) {
+                $screen = $page->toArray()['props'];
+            });
+        // مصروفاتٌ 50 مدفوعة و20 مستحقّة، وسندٌ بثلاثمئة سُدّد منه مئة، وراتبٌ بأربعمئة لم يُصرف
+        $this->assertSame(150.0, (float) $screen['monthTotal']);
+        $this->assertSame(620.0, (float) $screen['monthUnpaid']);
+        $this->assertSame(4, $screen['monthCount']);
+
+        $res = $this->get($this->exportRoute('admin.expenses.xlsx', ['month' => $month]))->assertOk();
+        $path = tempnam(sys_get_temp_dir(), 'xlsx');
+        file_put_contents($path, $res->streamedContent());
+        $rows = \PhpOffice\PhpSpreadsheet\IOFactory::load($path)->getActiveSheet()->toArray(null, false, false);
+        @unlink($path);
+        $line = function (string $label) use ($rows): ?float {
+            foreach ($rows as $row) {
+                foreach ($row as $i => $cell) {
+                    if (is_string($cell) && str_starts_with($cell, $label)) {
+                        return (float) $row[$i + 1];
+                    }
+                }
+            }
+
+            return null;
+        };
+        $this->assertSame((float) $screen['monthTotal'], $line('إجمالي المدفوع في الفترة'));
+        $this->assertSame((float) $screen['monthUnpaid'], $line('إجمالي المستحق في الفترة'));
+        $this->assertSame((float) $screen['monthCount'], $line('عدد السجلات في الفترة'));
+        $this->assertSame(100.0, $line('مشتريات الموردين: المدفوع'));
+        $this->assertSame(200.0, $line('مشتريات الموردين: المتبقي'));
+        $this->assertSame(400.0, $line('رواتب الموظفين: المتبقي'));
+        $this->assertSame(50.0, $line('المصروفات المسجلة: المدفوع'));
+
+        $pdf = null;
+        \Illuminate\Support\Facades\View::composer('pdf.expenses-report', function ($view) use (&$pdf) {
+            $pdf = $view->getData()['periodTotals'];
+        });
+        $this->get($this->exportRoute('admin.expenses.exportPdf', ['month' => $month]))->assertOk();
+        $this->assertSame(\App\Support\ExpenseTotals::exportLines(\App\Support\ExpenseTotals::of(
+            $this->saud->id, \App\Support\ListFilters::expensePeriod(\Illuminate\Http\Request::create('/', 'GET', ['month' => $month])), $this->owner)), $pdf);
+        $totalPaid = collect($pdf)->first(fn ($l) => str_starts_with($l[0], 'إجمالي المدفوع في الفترة'))[1];
+        $this->assertSame((float) $screen['monthTotal'], $totalPaid);
+
+        // ومتجرٌ غيرُ سعود: لا سطرَ مشترياتٍ في ملفّه
+        [$other, $otherOwner] = $this->shop('plain@abaad.om');
+        $this->actingAs($otherOwner);
+        $res = $this->get($this->exportRoute('admin.expenses.xlsx', ['month' => $month], $other->id))->assertOk();
+        $this->assertStringNotContainsString('مشتريات الموردين', (string) json_encode(
+            \PhpOffice\PhpSpreadsheet\IOFactory::load(tap(tempnam(sys_get_temp_dir(), 'xlsx'), fn ($p) => file_put_contents($p, $res->streamedContent())))
+                ->getActiveSheet()->toArray(null, false, false), JSON_UNESCAPED_UNICODE));
+    }
 }

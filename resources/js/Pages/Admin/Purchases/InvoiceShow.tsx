@@ -79,7 +79,7 @@ interface Props {
     saudPurchases?: SaudPurchases;
     order: { id: number; number: string; total: number; received_value: number | null } | null;
     paper: { html: string; size: string; url: string };
-    can: { approve: boolean; reject: boolean; pay: boolean };
+    can: { approve: boolean; reject: boolean; pay: boolean; reverse?: boolean };
     today: string;
 }
 
@@ -415,7 +415,7 @@ export default function SupplierInvoiceShow() {
                                                     {p.reversed ? (
                                                         <Badge variant="warning">{t('معكوسة')}</Badge>
                                                     ) : (
-                                                        can.pay && (
+                                                        can.reverse && (
                                                             <Button
                                                                 size="sm"
                                                                 variant="outline"

@@ -53,13 +53,13 @@ class PlatformSalesReachesOnlyTheCrmTest extends TestCase
     private const CRM = 'super-admin.crm.';
 
     /**
-     * ومن CRM ما هو لمدير المنصّة وحدَه: الربطُ بمتجر، وكلُّ ما يُرسل من خطّ
-     * المبيعات أو يُعدّ للإرسال أو ينادي المساعد. والقراءةُ تبقى لموظّف المبيعات.
+     * ومن CRM ما هو لمدير المنصّة وحدَه: الربطُ بمتجر، والبدءُ برقمٍ جديد، وما
+     * ينادي المساعد أو يحكم عليه. والقراءةُ والردُّ اليدويُّ لموظّف المبيعات —
+     * الردُّ بقرار المالك، انظر `PlatformSalesRepliesFromTheSalesLineTest`.
      */
     private const BOSS_ONLY_CRM = [
         'super-admin.crm.leads.convert',
         'super-admin.crm.conversations.start',
-        'super-admin.crm.conversations.reply',
         'super-admin.crm.conversations.suggest',
         'super-admin.crm.conversations.feedback',
     ];
@@ -233,10 +233,12 @@ class PlatformSalesReachesOnlyTheCrmTest extends TestCase
             $this->assertNotContains('role:platform_sales', $route->gatherMiddleware(), $name);
         }
 
-        // والقراءةُ والمرفقُ لموظّف المبيعات
-        foreach (['super-admin.crm.conversations', 'super-admin.crm.conversations.attachment'] as $name) {
+        // والقراءةُ والمرفقُ والردُّ لموظّف المبيعات
+        foreach (['super-admin.crm.conversations', 'super-admin.crm.conversations.attachment', 'super-admin.crm.conversations.reply'] as $name) {
             $this->assertContains('role:platform_sales', Route::getRoutes()->getByName($name)->gatherMiddleware(), $name);
         }
+        // والردُّ يمرّ بحارس الحال: الموقوفُ والمحذوفُ لا يُرسلان ولو بقيت جلستُهما
+        $this->assertContains('tenant', Route::getRoutes()->getByName('super-admin.crm.conversations.reply')->gatherMiddleware());
     }
 
     /* ═══════════════════ ما يفعله — المسارُ كاملًا ═══════════════════ */
@@ -303,9 +305,12 @@ class PlatformSalesReachesOnlyTheCrmTest extends TestCase
             ->assertForbidden();
         $this->assertNull($lead->fresh()->converted_business_id);
 
-        // ويقرأ المحادثات ولا يُرسل منها ولا ينادي المساعد
+        // ويقرأ المحادثات ويردّ منها يدويًّا — ولا يبدأ ولا ينادي المساعد
         $this->actingAs($this->seller)->get(route('super-admin.crm.conversations', ['lead' => $lead->id]))->assertOk();
-        $this->actingAs($this->seller)->post(route('super-admin.crm.conversations.reply', $lead->id), ['body' => 'مرحبًا'])->assertForbidden();
+        // والعميلُ لم يكتب على واتساب: الردُّ يُقيَّد ممنوعًا ولا يخرج شيء
+        $this->actingAs($this->seller)->post(route('super-admin.crm.conversations.reply', $lead->id), ['body' => 'مرحبًا'])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame('blocked', $lead->messages()->latest('id')->value('delivery'));
         $this->actingAs($this->seller)->post(route('super-admin.crm.conversations.suggest', $lead->id))->assertForbidden();
         $this->actingAs($this->seller)->post(route('super-admin.crm.conversations.feedback', $lead->id), [])->assertForbidden();
         $this->actingAs($this->seller)->post(route('super-admin.crm.conversations.start'), ['phone' => '9123 4567'])->assertForbidden();

@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\PosPeripheral;
+use App\Models\User;
 use App\Support\BoutiqueHistory;
 use App\Support\Boutiques;
 use App\Support\CrmWebsiteInquiries;
@@ -274,7 +275,7 @@ class HandleInertiaRequests extends Middleware
              * ولا يُوسَّع بذلك ما يُقرأ: فرعُه يردّ قبل أن يُقرأ صفُّ تاجرٍ
              * واحد، ومن لا متجرَ له ولا إدارةَ منصّةٍ تبقى خاصّيّتُه `null`.
              */
-            'notifications' => fn () => $user && ($user->business_id || $user->usesCrm())
+            'notifications' => fn () => $user && ($user->business_id || $this->readsCrm($user))
                 ? Demo::notificationFeed()
                 : null,
 
@@ -304,7 +305,7 @@ class HandleInertiaRequests extends Middleware
              *
              * لفريق أبعاد وحدَه — مديرُ المنصّة وموظّفُ مبيعاتها (`User::usesCrm`): لا تاجرَ يقرأ دفترَ مبيعاتنا.
              */
-            'crmBadge' => fn () => $user && $user->usesCrm()
+            'crmBadge' => fn () => $user && $this->readsCrm($user)
                 ? CrmWhatsApp::badge($user)
                 : 0,
 
@@ -314,7 +315,7 @@ class HandleInertiaRequests extends Middleware
              * أختُ `crmBadge` لا هي: تلك محادثاتُ واتساب، وهذه عملاءُ لهم طلبُ
              * موقعٍ لم يقرأه هذا الموظّف. ولا تُجمعان في رقمٍ واحد.
              */
-            'crmLeadsBadge' => fn () => $user && $user->usesCrm()
+            'crmLeadsBadge' => fn () => $user && $this->readsCrm($user)
                 ? CrmWebsiteInquiries::badge($user)
                 : 0,
 
@@ -392,5 +393,19 @@ class HandleInertiaRequests extends Middleware
         }
 
         return $cache;
+    }
+
+    /**
+     * من يُحمَل إليه من دفتر CRM شيءٌ مع كلّ صفحة — الجرسُ وشارتاه.
+     *
+     * أبوابُ CRM يحرسها `tenant` (انظر `routes/web.php`)، لكنّ هذه الخصائص
+     * تُبنى مع كلّ صفحة Inertia، ومنها أبوابٌ بلا `tenant` كالملف الشخصيّ.
+     * فموظّفُ المبيعات الموقوفُ أو المحذوفُ والجلسةُ مفتوحة كان يقرأ فيها
+     * أسماءَ العملاء والاستفسارات. والسؤالُ هو سؤالُ `tenant` نفسُه
+     * (`Tenancy::blockReason`) — لا قاعدةٌ ثانية تفترق عنه.
+     */
+    private function readsCrm(User $user): bool
+    {
+        return $user->usesCrm() && Tenancy::blockReason($user) === null;
     }
 }

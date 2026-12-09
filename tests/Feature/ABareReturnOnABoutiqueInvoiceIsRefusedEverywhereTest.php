@@ -437,6 +437,54 @@ class ABareReturnOnABoutiqueInvoiceIsRefusedEverywhereTest extends TestCase
         $this->assertSame(50.0, round((float) CustomerCreditNote::where('customer_invoice_id', $invoice->id)->sole()->amount, 3));
     }
 
+    public function test_a_bare_return_is_allowed_once_every_boutique_piece_on_the_order_invoice_was_returned_by_lines(): void
+    {
+        $this->turnOnPolicy($this->shop->id, InvoiceLoyalty::RETURN_RULES, BoutiquePartialReturns::POLICY, BoutiquePartialReturns::NETTING);
+        // حقيبتان × 50.000 + وردتان × 10.000 = 120.000
+        $invoice = $this->billed([[$this->bag, 2], [$this->rose, 2]]);
+        $this->assertSame(120.0, round((float) $invoice->total, 3));
+        $this->assertSame([self::ORDER_LINES], $this->bare($invoice, 10), 'ما دامت الحقيبتان باقيتين يُرفض المبلغ وحده');
+
+        // تُرجَع الحقيبتان كلتاهما بالبنود: 100.000، ولم يعد على الفاتورة ما يُستحقّ للبوتيك
+        $bagKey = (string) collect(CustomerInvoiceEdits::state($invoice->fresh())['lines'])->first(fn ($l) => str_starts_with((string) $l['description'], 'حقيبة'))['key'];
+        $this->assertSame([], $this->door($invoice, ['basis' => CustomerCreditNote::RETURN, 'lines' => [['key' => $bagKey, 'quantity' => 2, 'pieces' => [['due' => null, 'back' => 2]]]]]));
+        $this->assertSame(100.0, round((float) CustomerCreditNote::where('customer_invoice_id', $invoice->id)->sole()->amount, 3));
+        $this->assertSame(0.0, (float) Boutiques::statement($this->shop->id, $this->lama->id, '2027-02')['quantity'], 'لا مستحقّ للبوتيك بعد إرجاع الحقيبتين');
+
+        // وردةٌ واحدة (10.000) تُرجَع بمبلغها: لا قطعة حيّة فلا رفض
+        $this->assertSame([], $this->bare($invoice, 10), 'رُفض إرجاعُ مبلغٍ وحده والقطعةُ كلُّها عادت');
+        $this->assertSame(2, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count());
+        $this->assertSame(10.0, round((float) CustomerCreditNote::where('customer_invoice_id', $invoice->id)->orderByDesc('id')->value('amount'), 3));
+        $this->assertSame(10.0, round($invoice->fresh()->outstanding(), 3), '120 - 100 - 10');
+    }
+
+    public function test_the_discount_basis_is_not_refused_and_leaves_the_boutique_due_numbers_balanced_and_isolated(): void
+    {
+        // توثيقٌ لا تغيير (ع-5): أساس «خصم» يُقبل على فاتورة فيها قطعة بوتيك ولا يمسّ مستحقَّه — قرار المالك
+        $other = Business::create(['name' => 'متجر آخر', 'type' => 'محل ورد', 'status' => 'نشط']);
+        $invoice = $this->billed([[$this->bag, 2], [$this->rose, 2]]);   // 120.000
+        $dueBefore = Boutiques::statement($this->shop->id, $this->lama->id, '2027-02');
+        $this->assertSame(2.0, (float) $dueBefore['quantity']);
+
+        $form = ['amount' => 10, 'basis' => CustomerCreditNote::DISCOUNT, 'reason' => 'خصم', 'token' => 'same-token', 'tax_amount' => 0];
+        $this->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', $form);
+        $this->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', $form);   // الطلب نفسه ثانيةً
+
+        $this->assertSame(1, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count(), 'الرمز نفسه إشعارٌ واحد');
+        $this->assertSame(110.0, round($invoice->fresh()->outstanding(), 3));
+        $this->assertSame($dueBefore, Boutiques::statement($this->shop->id, $this->lama->id, '2027-02'), 'مستحقُّ البوتيك لم يتغيّر بالخصم');
+
+        // كل قيد متوازن: مجموع المدين = مجموع الدائن لكل قيد، وفي المتجر كلِّه
+        $unbalanced = DB::table('journal_entries')->where('business_id', $this->shop->id)
+            ->whereRaw('(select coalesce(sum(debit),0) from journal_lines where journal_entry_id = journal_entries.id) <> (select coalesce(sum(credit),0) from journal_lines where journal_entry_id = journal_entries.id)')->count();
+        $this->assertSame(0, $unbalanced);
+        $this->assertSame(10.0, round((float) CustomerCreditNote::where('customer_invoice_id', $invoice->id)->value('amount'), 3));
+
+        // عزل المستأجر: المتجر الآخر بلا قيد ولا إشعار
+        $this->assertSame(0, DB::table('journal_entries')->where('business_id', $other->id)->count());
+        $this->assertSame(0, CustomerCreditNote::where('business_id', $other->id)->count());
+    }
+
     /* ═══ ٤ · ما يبقى كما كان ═══ */
 
     public function test_a_discount_on_a_boutique_invoice_and_a_bare_return_on_a_plain_one_still_go_through(): void

@@ -191,7 +191,11 @@ final class BoutiquePartialReturns
     public static function ordersWithPieces(CustomerInvoice $invoice): Collection
     {
         $orders = fn () => DB::table('customer_invoice_orders')->where('customer_invoice_id', $invoice->id)->select('order_id');
-        $ids = OrderItem::whereIn('order_id', $orders())->whereNotNull('boutique_id')->distinct()->pluck('order_id')
+        // وبندُ البوتيك الذي رُدّ كلُّه (أو أُنقص إلى صفر) لا قطعةَ حيّةً فيه: لا يستحقّ له البوتيكُ شيئًا فلا يمنع إرجاعَ مبلغٍ وحده
+        $standalone = OrderItem::whereIn('order_id', $orders())->whereNotNull('boutique_id')->where('quantity', '>', 0)->get()
+            ->filter(fn (OrderItem $i) => (float) $i->quantity - self::returnedBefore($i) > 0.0005)
+            ->pluck('order_id')->unique();
+        $ids = $standalone
             ->merge(self::liveDues($invoice)->whereIn('order_id', $orders())->distinct()->pluck('order_id'))
             ->map(fn ($id) => (int) $id)->unique()->values();
 

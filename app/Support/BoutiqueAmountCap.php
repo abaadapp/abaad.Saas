@@ -120,21 +120,13 @@ final class BoutiqueAmountCap
                 $now[$m[1].$m[2]] = round((float) ($row['quantity_before'] ?? 0) - (float) ($row['quantity_after'] ?? 0), 3);
             }
         }
-        $carrying = [];
-        foreach (BoutiqueInvoiceLine::where('customer_invoice_id', $invoice->id)->whereNull('voided_at')->get() as $l) {
-            // بمفتاح `noteItems`: «i» ورقمُ بند الفاتورة للمنفرد، و«p» ورقمُ صفّ القطعة في الباقة
-            $key = $l->kind === BoutiqueInvoiceLine::PIECE ? 'p'.$l->id : 'i'.$l->customer_invoice_item_id;
-            $left = round((float) $l->quantity - (float) $l->returned_quantity - ($now[$key] ?? 0), 3);
-            if ($left > self::ROUNDING) {
-                $carrying[(int) $l->customer_invoice_item_id] = $l->kind === BoutiqueInvoiceLine::PIECE ? null : max($carrying[(int) $l->customer_invoice_item_id] ?? 0.0, $left);
+        // والباقةُ لا تُحجز: قطعتُها تُسأل في «إرجاعها» (`bareReturnRefusal`)، وما للمتجر فيها بندٌ عاديّ — كما يقيس #387
+        // (`BoutiqueInvoiceDues::mixedCapRefusal` يحجز قيمةَ البند المنفرد وحده)
+        foreach (BoutiqueInvoiceLine::where('customer_invoice_id', $invoice->id)->where('kind', BoutiqueInvoiceLine::LINE)->whereNull('voided_at')->get() as $l) {
+            $left = round((float) $l->quantity - (float) $l->returned_quantity - ($now['i'.$l->customer_invoice_item_id] ?? 0), 3);
+            if ($left > self::ROUNDING && ($i = $lineItems->get((int) $l->customer_invoice_item_id)) !== null) {
+                $held += $remaining($i, $left);
             }
-        }
-        foreach ($carrying as $itemId => $left) {
-            if (($i = $lineItems->get($itemId)) === null) {
-                continue;
-            }
-            // الباقةُ تُحجز كلُّها ما بقيت فيها قطعة؛ والمنفردُ بما بقي منه
-            $held += $remaining($i, $left ?? round((float) $i->quantity - (float) ($returned['i'.$i->id] ?? 0), 3));
         }
 
         return [round($held, 3), array_values(array_unique($orders))];

@@ -365,15 +365,14 @@ class AnAmountNoteOnABoutiqueInvoiceStaysWithinItsNormalLinesTest extends TestCa
         $this->assertSame(0.0, round($invoice->fresh()->outstanding(), 3));
     }
 
-    public function test_a_bundle_holding_a_boutique_piece_on_a_direct_invoice_is_held_whole(): void
+    public function test_a_bundle_holding_a_boutique_piece_on_a_direct_invoice_is_not_held_as_in_387(): void
     {
-        // باقةٌ فيها قطعةُ فضّة (20.000) ووردتان (20.000): الباقةُ تُحجز كلُّها ما بقيت فيها قطعة
+        // باقةٌ فيها قطعةُ فضّة (20.000) ووردتان (20.000): الباقةُ لا تُحجز — قطعتُها تُسأل في «إرجاعها»، كما يقيس #387
+        // (`mixedCapRefusal` يحجز البندَ المنفرد وحده) وتحرسه `AnInvoiceOwesTheBoutiquePiecesInsideItsBundlesTest`
         $this->turnOnPolicy($this->shop->id, BoutiqueSwitches::INVOICE_DUES, BoutiqueSwitches::INVOICE_PIECES);
         $invoice = $this->direct([[$this->bouquet, 1], [$this->rose, 2]]);
         $this->assertSame([BoutiqueInvoiceLine::PIECE], BoutiqueInvoiceLine::where('customer_invoice_id', $invoice->id)->pluck('kind')->all());
-
-        $this->assertRefusedAndStill(fn () => $this->door($invoice, ['amount' => 20.001, 'basis' => CustomerCreditNote::DISCOUNT]), self::cap(20, 20, self::PATH_MANUAL), $invoice, 'باقةٌ فيها قطعة');
-        $this->assertSame([], $this->door($invoice, ['amount' => 20, 'basis' => CustomerCreditNote::ERROR]));
+        $this->assertSame([], $this->door($invoice, ['amount' => 20.001, 'basis' => CustomerCreditNote::DISCOUNT]));
     }
 
     public function test_an_older_invoice_whose_lines_do_not_name_their_order_item_keeps_the_cancel_path(): void

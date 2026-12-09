@@ -210,6 +210,13 @@ interface May {
     payment_link?: boolean;
 }
 
+/** حالُ «إرسال الفاتورة عبر واتساب» — الحالُ من سجلّ الرسائل لا من ضغطتنا */
+interface WhatsappSend {
+    available: boolean;
+    reason: string | null;
+    last: { status: string; label: string; at: string | null; reason: string | null } | null;
+}
+
 /** قطعةُ بوتيكٍ باقيةٌ في الفاتورة — يُسأل عنها إشعارُ الدائن */
 interface BoutiquePiece {
     /** «i12» صنفٌ منفرد، و«p34» قطعةٌ داخل باقة */
@@ -244,7 +251,7 @@ interface PieceBack {
 
 /** فاتورةُ عميل — بنودُها وتحصيلاتُها وما بقي منها */
 export default function CustomerInvoiceShow() {
-    const { invoice, may, bank_accounts, methods, bank_methods, paper, paymentLinks, paymentLinkFailure, preparation, loyalty, collection, mayOpenReceipts, boutiquePieces = [], boutiqueShares = [], boutiqueWaiting = [], mayEdit, revisions, corrections, boutiquePiecesPreview = null, boutiqueWaitingNeeds = null, context, flash } =
+    const { invoice, may, bank_accounts, methods, bank_methods, paper, paymentLinks, paymentLinkFailure, preparation, loyalty, collection, mayOpenReceipts, boutiquePieces = [], boutiqueShares = [], boutiqueWaiting = [], mayEdit, revisions, corrections, boutiquePiecesPreview = null, boutiqueWaitingNeeds = null, whatsappSend = null, context, flash } =
         usePage<
             PageProps<{
                 invoice: Invoice;
@@ -284,6 +291,8 @@ export default function CustomerInvoiceShow() {
                 boutiquePiecesPreview?: BoutiquePiecesPreview | null;
                 /** قطعٌ تنتظر حالَها وتنقصه صلاحيةٌ: كم، وأيُّ صلاحية — بلا مال */
                 boutiqueWaitingNeeds?: { count: number; missing: string[] } | null;
+                /** إرسالُها على واتساب المتجر: جاهزٌ أم لا ولماذا، وآخرُ ما في السجلّ — `InvoiceWhatsAppSend::panel` */
+                whatsappSend?: WhatsappSend | null;
             }>
         >().props;
     const t = useTranslate();
@@ -317,6 +326,7 @@ export default function CustomerInvoiceShow() {
         router.delete(`/admin/customer-invoices/${invoice.id}/attachments/${id}`, { preserveScroll: true });
     const cancel = useForm({ reason: '' });
     const remind = useForm({});
+    const sendWa = useForm({});
 
     return (
         <AdminLayout title={label}>
@@ -350,6 +360,22 @@ export default function CustomerInvoiceShow() {
                                 {may.pay && (
                                     <Button variant="outline" onClick={() => setPaying((v) => !v)}>
                                         {t('تسجيل دفعة')}
+                                    </Button>
+                                )}
+                                {/*
+                                    يُرسَم لكلّ تاجر، ومعطَّلًا لا يختفي: الخادمُ يقول لماذا لا يُرسَل
+                                    تلقائيًّا ويعرض المشاركةَ اليدويّة. ولا يُقال «أُرسلت» — الحالُ
+                                    أسفل الصفحة مقروءةٌ من سجلّ الرسائل.
+                                */}
+                                {whatsappSend && (
+                                    <Button
+                                        variant="outline"
+                                        data-testid="send-invoice-whatsapp"
+                                        disabled={sendWa.processing}
+                                        onClick={() => sendWa.post(`/admin/customer-invoices/${invoice.id}/whatsapp-send`, { preserveScroll: true })}
+                                    >
+                                        <MessageCircle />
+                                        {t('إرسال الفاتورة عبر واتساب')}
                                     </Button>
                                 )}
                                 {invoice.outstanding > 0 && (
@@ -412,6 +438,23 @@ export default function CustomerInvoiceShow() {
             {invoice.status === 'مسودة' && boutiquePiecesPreview && (
                 <Card className="mb-4 p-3" data-testid="draft-pieces-preview">
                     <BoutiquePiecesHint preview={boutiquePiecesPreview} />
+                </Card>
+            )}
+
+            {whatsappSend && (whatsappSend.last || ! whatsappSend.available) && (
+                <Card data-testid="whatsapp-send-note" className="mb-4 p-3 text-[13px]">
+                    {whatsappSend.last && (
+                        <p data-testid="whatsapp-send-last">
+                            {t('آخر إرسال للفاتورة عبر واتساب')}: <strong>{whatsappSend.last.label}</strong>
+                            {whatsappSend.last.at ? ` — ${whatsappSend.last.at}` : ''}
+                            {whatsappSend.last.reason ? ` — ${whatsappSend.last.reason}` : ''}
+                        </p>
+                    )}
+                    {! whatsappSend.available && (
+                        <p data-testid="whatsapp-send-unavailable" className="text-[#92400e]">
+                            {t('الإرسال التلقائي غير متاح')}: {whatsappSend.reason} {t('والضغط على الزر يعرض رابط المشاركة اليدوية عبر واتساب.')}
+                        </p>
+                    )}
                 </Card>
             )}
 

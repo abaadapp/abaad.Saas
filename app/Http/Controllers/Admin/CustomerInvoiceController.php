@@ -57,7 +57,11 @@ use App\Support\Permissions;
 use App\Support\PrintJobs;
 use App\Support\Lists\CustomerInvoiceList;
 use App\Support\Vat;
+use App\Support\InvoiceWhatsAppSend;
+use App\Support\PublicDocument;
+use App\Support\WhatsAppAutomation;
 use App\Support\WhatsAppPhone;
+use App\Support\WhatsAppStatus;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\View\View;
@@ -359,6 +363,8 @@ class CustomerInvoiceController extends Controller
              */
             ...(($corrections = $this->correctionsOf($invoice)) !== [] || FinancialCorrections::required((int) $invoice->business_id)
                 ? ['corrections' => $corrections] : []),
+            // وإرسالُها على واتساب المتجر: جاهزٌ أم لا ولماذا، وآخرُ ما كُتب في السجلّ — لفاتورةٍ صادرة وحدها
+            ...($invoice->status === CustomerInvoice::ISSUED ? ['whatsappSend' => InvoiceWhatsAppSend::panel($invoice)] : []),
             'invoice' => $this->row($invoice) + [
                 ...($shown ? [
                     'revision' => (int) $invoice->revision,
@@ -2717,6 +2723,65 @@ class CustomerInvoiceController extends Controller
             'type' => 'info',
             'link' => ['url' => 'https://wa.me/'.$phone.'?text='.rawurlencode($text), 'label' => __('فتح واتساب')],
         ]);
+    }
+
+    /**
+     * «إرسال الفاتورة عبر واتساب» — يُدرج رسالةً بقالبٍ معتمَد، ولا يقول «أُرسلت» أبدًا.
+     *
+     * الجوابُ على ما وقع فعلًا: أُدرجت (وحالُها تُقرأ من السجلّ)، أو سبقتها رسالةٌ في
+     * النافذة، أو لا يجوز الآن ولماذا — ومعه رابطُ المشاركة اليدويّة. والفاتورةُ تُقرأ
+     * من متجر الجلسة (`find`) فلا تصل يدَه فاتورةُ غيره.
+     */
+    public function sendWhatsApp(int|string $id)
+    {
+        $invoice = $this->find($id);
+        $result = WhatsAppAutomation::sendInvoiceNow($invoice);
+
+        if ($result['state'] === 'queued') {
+            Activity::log('updated', 'أدرج إرسال الفاتورة '.$invoice->number.' عبر واتساب', [
+                'subject_id' => $invoice->id, 'subject_type' => 'customer_invoice',
+            ]);
+
+            return back()->with('toast', [
+                'msg' => __('أُدرجت الفاتورة في طابور واتساب — الحالة تظهر أسفل الصفحة ولا تُعدّ مُرسَلةً حتى تخرج.'),
+                'type' => 'success',
+            ]);
+        }
+
+        if ($result['state'] === 'duplicate') {
+            return back()->with('toast', [
+                'msg' => __('أُرسلت هذه الفاتورة قبل قليل (:status) — لا تُرسَل مرّتين متتاليتين.', [
+                    'status' => WhatsAppStatus::label((string) $result['message']?->status),
+                ]),
+                'type' => 'info',
+            ]);
+        }
+
+        if ($result['state'] === 'busy') {
+            return back()->with('toast', ['msg' => __('طلبُ إرسالٍ لهذه الفاتورة قيد المعالجة — انتظر لحظة.'), 'type' => 'info']);
+        }
+
+        $reason = $result['state'] === 'unavailable'
+            ? InvoiceWhatsAppSend::reason($result['code'])
+            : (InvoiceWhatsAppSend::reason($result['code']) ?: __('تعذّر إدراج الرسالة — لم يُرسَل شيء.'));
+
+        $toast = [
+            'msg' => $reason.' '.__('لم يُرسَل شيء — يمكنك المشاركة يدويًّا.'),
+            'type' => 'danger',
+        ];
+
+        // والمشاركةُ اليدويّةُ برابط الفاتورة الآمن، من واتساب التاجر — بلا مسٍّ بمسار «ذكّره»
+        $phone = WhatsAppPhone::normalize($invoice->customer?->contact_phone ?: $invoice->customer?->phone);
+        $url = PublicDocument::url($invoice);
+
+        if ($phone && $url) {
+            $toast['link'] = [
+                'url' => 'https://wa.me/'.$phone.'?text='.rawurlencode(Demo::businessName().' — '.__('فاتورة').' '.$invoice->number.' '.$url),
+                'label' => __('مشاركة يدويّة عبر واتساب'),
+            ];
+        }
+
+        return back()->with('toast', $toast);
     }
 
     public function cancelPayment(Request $request, int|string $id)

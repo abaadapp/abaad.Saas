@@ -110,6 +110,21 @@ FROM_COMMIT="$(git rev-parse --short HEAD)"
 printf 'نشرٌ من %s · pid %s · منذ %s\n' "$FROM_COMMIT" "$$" "$(date '+%Y-%m-%dT%H:%M:%S%z')" > "$STATE_DIR/deploy.lock.who"
 
 # ---------------------------------------------------------------------------
+# ما وقّع عليه المالك (DEPLOY_SHA من بوّابة الموافقة، deploy/APPROVAL.md) نشرٌ إلى الأمام
+# لا رجوع. إيداعٌ أقدمُ ممّا على الخادم كان `merge --ff-only` يتجاهله بصمت، فيُعلن «تمّ»
+# ويسم الكودَ القديم الباقي ويُحرق التوقيع — نجاحٌ كاذب. فيُرفض هنا، قبل أيّ إيقافٍ أو لمسة:
+# أسلافُ HEAD محلّيّةٌ لا تحتاج جلبًا. والإيداعُ نفسُه الذي على الخادم يُقبل (إعادةُ نشرٍ).
+# وبلا DEPLOY_SHA (Deploy Main اليوم، أو تشغيلٌ يدويّ) لا يتغيّر شيء.
+# ---------------------------------------------------------------------------
+if [[ -n "${DEPLOY_SHA:-}" ]]; then
+    [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]] || die "DEPLOY_SHA ليس إيداعًا كاملًا (٤٠ خانة) — لم يُلمس شيء"
+    if [[ "$DEPLOY_SHA" != "$(git rev-parse HEAD)" ]] && git merge-base --is-ancestor "$DEPLOY_SHA" HEAD 2> /dev/null; then
+        die "الإيداع الموقَّع ${DEPLOY_SHA} أقدمُ ممّا على الخادم (${FROM_COMMIT}) — هذا رجوعٌ لا نشر، ولم يُلمس شيء.
+    للرجوع: توقيعُ «rollback» على الإيداع نفسه (deploy/APPROVAL.md)."
+    fi
+fi
+
+# ---------------------------------------------------------------------------
 # نشرٌ أو رجوعٌ قُتل قتلًا لا تُمرّ به on_exit (KILL، انقطاعُ الكهرباء) يترك DEPLOY-RUNNING —
 # فيُقال هنا بصوتٍ عالٍ أين وقف: قد يكون الطابورُ موقوفًا والمهامُّ موقوفةً منذه. وهذا النشرُ
 # يُكملها: يرى الطابورَ موقوفًا (`paused:`) فلا يُطلقه إلّا إن اكتمل، ويرى الإيقافَ `swapping`.
@@ -288,7 +303,7 @@ $(grep -E '^(job|task): ' "$STATE_OUT" | sed -E 's/^(job|task): /  /' || true)
                 waited=$(( waited + QUEUE_IDLE_POLL ))
                 ;;
             *)
-                die "تعذّر سؤالُ التطبيق عن المهامّ الجارية (الخروج $rc، والخرجُ في $STATE_OUT) — وقف النشرُ قبل أن يلمس الكود. لا يُفترض أنّ شيئًا لا يجري."
+                die "تعذّر سؤالُ التطبيق عن المهامّ الجارية (الخروج ${rc}، والخرجُ في $STATE_OUT) — وقف النشرُ قبل أن يلمس الكود. لا يُفترض أنّ شيئًا لا يجري."
                 ;;
         esac
     done
@@ -338,6 +353,14 @@ release_queue() {
 FAILED_FILE="$STATE_DIR/DEPLOY-FAILED.txt"
 FPM_RELOADED=0
 QUEUE_STATE="لم يُوقف (صلاحياتُ الإيقاف غيرُ مثبّتة، أو سقط النشرُ قبل الإيقاف)"
+# كيف يُعاد النشر: Deploy Main اليوم. ومن البوّابة (DEPLOY_SHA) لا يُعاد التوقيعُ نفسُه — رقمُه احترق
+if [[ -n "${DEPLOY_SHA:-}" ]]; then
+    RETRY_HOW="أعِد النشرَ بتوقيعٍ جديد على الإيداع نفسه (scripts/sign-approval.sh deploy ${DEPLOY_SHA}) — الموافقةُ السابقة استُعملت ولا تُعاد"
+    REVERT_WHY="ولا يُوقَّع نشرٌ لإيداعٍ بعده قبل ذلك: يحمل الكودَ نفسه."
+else
+    RETRY_HOW="أعِد تشغيلَ Deploy Main"
+    REVERT_WHY="وإلّا أعاد النشرُ التالي الكودَ نفسه."
+fi
 recovery_block() {
     local head pending done_list n
     head="$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || echo '?')"
@@ -367,9 +390,9 @@ recovery_block() {
     fi
     printf 'الخطوات الآمنة (بالترتيب):\n'
     printf '  1. اقرأ السببَ أعلاه في سجلّ Deploy Main، وخرجَ الهجرات على الخادم: %s\n' "${MIGRATE_LOG:-—}"
-    printf '  2. إن كان السببُ عابرًا (قفل، شبكة، مهمّةٌ طويلة): أعِد تشغيلَ Deploy Main — يُكمل الهجراتِ من حيث وقفت، ويعيد العامل ويتحقّق منه، ثمّ يُطلق الطابورَ والمهامّ.\n'
+    printf '  2. إن كان السببُ عابرًا (قفل، شبكة، مهمّةٌ طويلة): %s — يُكمل الهجراتِ من حيث وقفت، ويعيد العامل ويتحقّق منه، ثمّ يُطلق الطابورَ والمهامّ.\n' "$RETRY_HOW"
     printf '  3. وإلّا أرجِع الكودَ وحده: bash %s/scripts/rollback-code.sh %s — يرفض إن جرت في هذا النشر هجرة؛ والقاعدةُ لا تُستعاد. ويُطلق الطابورَ بعد أن يتحقّق من العامل.\n' "$APP_DIR" "$FROM_COMMIT"
-    printf '  4. ثمّ أرجِع main نفسَه (Revert PR)، وإلّا أعاد النشرُ التالي الكودَ نفسه.\n'
+    printf '  4. ثمّ أرجِع main نفسَه (Revert PR)، %s\n' "$REVERT_WHY"
     if [[ "$QUEUE_STATE" == موقوف* ]]; then
         printf '  5. لا تُطلق الطابورَ بيدك قبل 2 أو 3: العاملُ الحيّ على كودٍ غيرِ الذي على القرص. وإن تعذّرا معًا: بحساب root أعِد العاملَ (systemctl restart %s) على كودٍ يجري على قاعدته، ثمّ أطلقه بحساب %s: %s %s/artisan queue:resume whatsapp ثمّ default\n' "$QUEUE_UNIT" "$APP_USER" "$PHP_BIN" "$APP_DIR"
     fi
@@ -381,8 +404,8 @@ on_exit() {
     local rc=$? untouched=0
     trap - HUP INT TERM
     if (( rc != 0 )); then
-        printf '\n\033[31m✗ سقط النشرُ عند «%s»\033[0m — الكودُ على القرص %s (كان %s). الويبُ على ما حُمّل قبل إعادة تحميل PHP، وما جرى من هجراتٍ قبل السقوط باقٍ.\n  للمتابعة: أعِد النشر (يُكمل الهجرات من حيث وقفت). وللرجوع بالكود: %s/ROLLBACK.txt\n' \
-            "$CURRENT_STEP" "$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || echo '?')" "$FROM_COMMIT" "$STATE_DIR" >&2
+        printf '\n\033[31m✗ سقط النشرُ عند «%s»\033[0m — الكودُ على القرص %s (كان %s). الويبُ على ما حُمّل قبل إعادة تحميل PHP، وما جرى من هجراتٍ قبل السقوط باقٍ.\n  للمتابعة: أعِد النشر%s (يُكمل الهجرات من حيث وقفت). وللرجوع بالكود: %s/ROLLBACK.txt\n' \
+            "$CURRENT_STEP" "$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || echo '?')" "$FROM_COMMIT" "${DEPLOY_SHA:+ بتوقيعٍ جديد}" "$STATE_DIR" >&2
     fi
     compatible_now && untouched=1
     if (( RELEASED == 0 && PAUSED_WHATSAPP + PAUSED_DEFAULT > 0 )); then
@@ -412,7 +435,7 @@ on_exit() {
                 printf '\033[31m  ✗ تعذّر حذفُ %s — المهامّ المجدولة موقوفة حتى يُحذف\033[0m\n' "$HOLD_FILE" >&2
             fi
         else
-            hold_schedule "أُبقي بعد سقوط النشر عند «$CURRENT_STEP»" swapping || true
+            hold_schedule "أُبقي بعد سقوط النشر عند «${CURRENT_STEP}»" swapping || true
             printf '::warning::تبقى المهامّ المجدولة موقوفة: الكودُ على القرص تغيّر ولم يكتمل النشر\n'
             printf '\033[33m  ! تبقى المهامّ المجدولة موقوفة — الكودُ على القرص تغيّر ولم تُبنَ ذاكرتُه أو لم تكتمل هجراتُه. لا يُطلقها الوقت: يُطلقها نشرٌ يكتمل أو رجوعٌ يكتمل. الملفّ: %s\033[0m\n' "$HOLD_FILE" >&2
         fi
@@ -441,7 +464,7 @@ fi
 if (( FULL_RULES == 1 )); then
     read -r _ _ UNIT_LOAD < <(worker_unit)
     [[ "$UNIT_LOAD" == loaded ]] || die "وحدةُ عامل الطابور $QUEUE_UNIT غيرُ موجودة في systemd ($UNIT_LOAD) — لا يُتحقَّق من العامل الجديد، فلم يُلمس شيء"
-    ask_state || { rc=$?; [[ "$rc" == 3 ]] || die "تعذّر سؤالُ التطبيق عن حاله (الخروج $rc، والخرجُ في $STATE_OUT) — لم يُلمس شيء. لا يمضي نشرٌ لا يعرف ما يجري."; }
+    ask_state || { rc=$?; [[ "$rc" == 3 ]] || die "تعذّر سؤالُ التطبيق عن حاله (الخروج ${rc}، والخرجُ في $STATE_OUT) — لم يُلمس شيء. لا يمضي نشرٌ لا يعرف ما يجري."; }
     PAUSED_NOW="$(sed -n 's/^paused: //p' "$STATE_OUT" | head -1)"
     [[ -n "$PAUSED_NOW" && "$PAUSED_NOW" != "?" ]] || die "تعذّر أن يُعرف أموقوفٌ الطابورُ الآن — لم يُلمس شيء"
     if [[ "$PAUSED_NOW" != "-" ]]; then
@@ -496,7 +519,17 @@ git fetch --tags --force --quiet origin
 
 # ولا هجرةَ قبل تركيب صلاحيات النشر: بلا إيقاف الطابور وسؤال التطبيق يجري العاملُ القديم
 # على القاعدة المهاجَرة، ولا يُعرف عند السقوط ما جرى — قرارُ المالك (الجولة 16)
-INCOMING_MIGRATIONS="$(git diff --name-only --diff-filter=A HEAD "origin/$BRANCH" -- database/migrations)"
+# ما يُنشر: الإيداعُ الذي وقّع المالك عليه (DEPLOY_SHA من بوابة الموافقة) لا «رأسُ main
+# لحظةَ التنفيذ». بلا DEPLOY_SHA (Deploy Main اليوم، أو تشغيلٌ يدويّ) يبقى السلوكُ كما هو: رأسُ الفرع.
+TARGET_REF="origin/$BRANCH"
+if [[ -n "${DEPLOY_SHA:-}" ]]; then
+    git cat-file -e "${DEPLOY_SHA}^{commit}" 2> /dev/null || die "الإيداع الموقَّع ${DEPLOY_SHA} غيرُ موجود بعد الجلب — لم يُلمس الكود"
+    git merge-base --is-ancestor "$DEPLOY_SHA" "origin/$BRANCH" || die "الإيداع الموقَّع ${DEPLOY_SHA} ليس على ${BRANCH} — لم يُلمس الكود"
+    # وإلى الأمام وحده: ما على الخادم سلفٌ له، فالتقديمُ السريع يصل إليه بعينه
+    git merge-base --is-ancestor HEAD "$DEPLOY_SHA" || die "الإيداع الموقَّع ${DEPLOY_SHA} ليس تقدّمًا مما على الخادم (${FROM_COMMIT}) — لم يُلمس الكود"
+    TARGET_REF="$DEPLOY_SHA"
+fi
+INCOMING_MIGRATIONS="$(git diff --name-only --diff-filter=A HEAD "$TARGET_REF" -- database/migrations)"
 if (( FULL_RULES == 0 )) && [[ -n "$INCOMING_MIGRATIONS" ]]; then
     die "في هذا النشر هجرة، وصلاحياتُ النشر الجديدة غيرُ مثبّتة — لم يُلمس الكود:
 $(sed 's/^/    /' <<<"$INCOMING_MIGRATIONS")
@@ -506,7 +539,13 @@ fi
 # من هنا يتبدّل الكود: لا يُطلق الإيقافَ وقتٌ ولا سؤال، ولا يُطلق السقوطُ الطابور
 (( HELD == 0 )) || hold_schedule "نشر" swapping || true
 TREE_TOUCHED=1
-git pull --ff-only --quiet origin "$BRANCH"
+if [[ -n "${DEPLOY_SHA:-}" ]]; then
+    git merge --ff-only --quiet "$DEPLOY_SHA"
+    # ولا «تمّ» إلّا والشجرةُ على الإيداع الموقَّع بعينه
+    [[ "$(git rev-parse HEAD)" == "$DEPLOY_SHA" ]] || die "بعد الدمج: الشجرةُ على $(git rev-parse --short HEAD) لا على الإيداع الموقَّع ${DEPLOY_SHA}"
+else
+    git pull --ff-only --quiet origin "$BRANCH"
+fi
 TO_COMMIT="$(git rev-parse --short HEAD)"
 
 if [[ "$FROM_COMMIT" == "$TO_COMMIT" ]]; then
@@ -659,7 +698,7 @@ else
     # بعد النسخة. والرجوعُ رجوعُ كود — ويرفض وحده إن جرت في هذا النشر هجرة
     die "الموقع يردّ $CODE — أرجِع الكود وحده، والقاعدةُ لا تُمسّ:
     bash $APP_DIR/scripts/rollback-code.sh $FROM_COMMIT
-ثمّ أرجِع main نفسَه (Revert PR)، وإلّا أعاد النشرُ التالي الكودَ نفسه.
+ثمّ أرجِع main نفسَه (Revert PR)، ${REVERT_WHY}
 ولا نسخةَ للقاعدة قبل هذا النشر: ما غيّرته هجراتُه يبقى، ويُصلَح بهجرةٍ جديدة."
 fi
 

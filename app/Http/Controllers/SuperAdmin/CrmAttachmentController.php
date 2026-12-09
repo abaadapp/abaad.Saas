@@ -23,14 +23,14 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * **أوّلًا:** أهذا مرفقُ هذا العميل؟ — رقمُ مرفقٍ من خيطٍ آخر يُكتب في
  * العنوان فيُقرأ، وهو عطبُ IDOR بعينه.
  *
- * **ثانيًا:** أمن فريق أبعادٍ أنت؟ — والمسارُ كلُّه تحت `role:super_admin`،
+ * **ثانيًا:** أمن فريق أبعادٍ أنت؟ — والمسارُ كلُّه تحت `role:platform_sales` (ومديرُ المنصّة معه)،
  * وهذا حارسٌ ثانٍ خلفه لا بديلٌ عنه.
  */
 class CrmAttachmentController extends Controller
 {
     public function __invoke(Request $request, int $lead, int $attachment): StreamedResponse
     {
-        abort_unless($request->user()?->isSuperAdmin(), 404);
+        abort_unless($request->user()?->usesCrm(), 404);
 
         $thread = CrmLead::findOrFail($lead);
 

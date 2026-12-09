@@ -92,7 +92,7 @@ interface Active {
     nextFollowUpAt: string | null;
     notesSummary: string | null;
     url: string;
-    business: { name: string; url: string } | null;
+    business: { name: string; url: string | null } | null;
     windowOpen: boolean;
     windowEndsAt: string | null;
     /** لمَ لا يخرج ردٌّ الآن — و`null` إن كان يخرج */
@@ -161,6 +161,13 @@ export default function CrmConversations() {
      * ما لم يقرأه أحد.
      */
     const suggestion = (usePage().props as unknown as { suggestion?: Suggestion }).suggestion;
+    /*
+     * وموظّفُ مبيعات المنصّة يردّ نصًّا يكتبه — لا مرفقَ ولا مساعد.
+     *
+     * الردُّ اليدويُّ فُتح له بقرار المالك، والبدءُ والمساعدُ لمدير المنصّة
+     * وحدَه (`routes/web.php`)، فلا يُرسم له زرٌّ يردّه بـ٤٠٣.
+     */
+    const crmOnly = usePage<PageProps>().props.auth?.user.crmOnly === true;
     const t = useTranslate();
     const [query, setQuery] = useState(filters.q ?? '');
     const [pane, setPane] = useState<Pane>(active ? 'thread' : 'list');
@@ -340,9 +347,11 @@ export default function CrmConversations() {
                                 <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[#f3f4f6] bg-[#eff6ff] px-3 py-2 text-[12px] text-[#1e40af]">
                                     <Building2 className="size-3.5 shrink-0" />
                                     <span>{t('مشترك — :name', { name: active.business.name })}</span>
-                                    <SmartLink routeName="super-admin.businesses.show" href={active.business.url} className="underline">
-                                        {t('افتح ملفّ المتجر')}
-                                    </SmartLink>
+                                    {active.business.url && (
+                                        <SmartLink routeName="super-admin.businesses.show" href={active.business.url} className="underline">
+                                            {t('افتح ملفّ المتجر')}
+                                        </SmartLink>
+                                    )}
                                 </div>
                             )}
 
@@ -405,14 +414,18 @@ export default function CrmConversations() {
                                 </ConversationThread>
                             )}
 
-                            <CrmComposer
-                                active={active}
-                                assistant={assistant}
-                                suggestion={suggestion}
-                                maxFiles={maxFiles}
-                                maxKb={maxKb}
-                                extensions={extensions}
-                            />
+                            {crmOnly ? (
+                                <SalesComposer active={active} />
+                            ) : (
+                                <CrmComposer
+                                    active={active}
+                                    assistant={assistant}
+                                    suggestion={suggestion}
+                                    maxFiles={maxFiles}
+                                    maxKb={maxKb}
+                                    extensions={extensions}
+                                />
+                            )}
                         </>
                     )
                 }
@@ -451,6 +464,63 @@ export default function CrmConversations() {
 }
 
 /* ═══════════════════ المُحرِّر والمساعد ═══════════════════ */
+
+/**
+ * مُحرِّرُ موظّف مبيعات المنصّة: نصٌّ وإرسالٌ فقط.
+ *
+ * والخادمُ يردّ المرفقَ والمساعدَ منه على أيّ حال — الشاشةُ لا ترسم ما لا يُقبل.
+ * والسببُ يُقال قبل الكتابة كما عند مدير المنصّة: نافذةٌ مغلقة، أو رقمُ المبيعات
+ * غير موصول.
+ */
+function SalesComposer({ active }: { active: Active }) {
+    const t = useTranslate();
+    const form = useForm<{ body: string }>({ body: '' });
+
+    const send = () => {
+        if (form.processing || !form.data.body.trim()) return;
+        form.post(route('super-admin.crm.conversations.reply', active.id), {
+            preserveScroll: true,
+            onSuccess: () => form.reset('body'),
+        });
+    };
+
+    if (active.blockedReason) {
+        return (
+            <div className="shrink-0 border-t border-[var(--ui-border,#e8e8e8)] p-3">
+                <div className="flex items-start gap-2 rounded-[12px] bg-[#fffbeb] p-3 text-[12px] text-[#92400e]">
+                    <Lock className="mt-0.5 size-4 shrink-0" />
+                    <p>{active.blockedReason}</p>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <MessageComposer
+            value={form.data.body}
+            onChange={(body) => form.setData('body', body)}
+            onSend={send}
+            files={[]}
+            onAddFiles={() => {}}
+            onRemoveFile={() => {}}
+            accept=""
+            maxFiles={0}
+            maxKb={0}
+            textOnly
+            processing={form.processing}
+            placeholder={t('اكتب رسالتك...')}
+            errors={{ body: form.errors.body }}
+            trailing={
+                active.windowEndsAt ? (
+                    <span className="hidden shrink-0 items-center gap-1 self-center rounded-full bg-[#f0fdf4] px-2 py-0.5 text-[11px] text-[#15803d] sm:inline-flex">
+                        <Clock className="size-3" />
+                        {t('النافذة مفتوحة')}
+                    </span>
+                ) : undefined
+            }
+        />
+    );
+}
 
 function CrmComposer({
     active,

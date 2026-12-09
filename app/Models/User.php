@@ -179,6 +179,22 @@ class User extends Authenticatable
         return $this->role === 'super_admin';
     }
 
+    /**
+     * موظّفُ مبيعات المنصّة — CRM وحدَه، لا شيءَ آخر من لوحة المنصّة.
+     *
+     * انظر `Roles::LABELS` و`routes/web.php`: مسارُه مجموعةُ CRM وحدها.
+     */
+    public function isPlatformSales(): bool
+    {
+        return $this->role === 'platform_sales';
+    }
+
+    /** من يعمل في دفتر مبيعات أبعاد (CRM): مديرُ المنصّة وموظّفُ مبيعاتها */
+    public function usesCrm(): bool
+    {
+        return $this->isSuperAdmin() || $this->isPlatformSales();
+    }
+
     public function isAdmin(): bool
     {
         return in_array($this->role, ['admin', 'manager']);

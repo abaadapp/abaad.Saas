@@ -148,7 +148,7 @@ export default function Banks() {
 
             <SectionTabs tabs={FINANCE_TABS} current="admin.finance.index" />
 
-            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="mb-6 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2">
                 <StatCard stat={{ label: t('حسابات مفعّلة'), value: number(summary.count), hint: 'رصيد حالي', icon: 'landmark', color: 'info' }} index={0} />
                 <StatCard stat={{ label: t('مجموع الأرصدة'), value: m(summary.balance), hint: 'رصيد حالي', icon: 'wallet', color: 'primary' }} index={1} />
             </div>

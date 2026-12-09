@@ -43,7 +43,7 @@ export default function Receivables({ totals, aging, invoices, reconciliation }:
             <PageHeader title={t('الذمم المدينة')} subtitle={t('ما لك على عملائك — وما تأخّر منه.')} />
             <SectionTabs tabs={FINANCE_TABS} current="admin.finance.receivables" />
 
-            <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="mb-4 grid auto-rows-fr grid-cols-2 gap-4 lg:grid-cols-4">
                 <StatCard stat={{ label: t('إجمالي الذمم'), value: m(totals.total), hint: 'رصيد حالي', icon: 'wallet', color: 'primary' }} index={0} />
                 <StatCard stat={{ label: t('المتأخر'), value: m(totals.overdue), hint: 'رصيد حالي', icon: 'alert-triangle', color: 'danger' }} index={1} />
                 <StatCard stat={{ label: t('يستحق خلال ٧ أيام'), value: m(totals.due_soon), hint: 'رصيد حالي', icon: 'calendar', color: 'warning' }} index={2} />

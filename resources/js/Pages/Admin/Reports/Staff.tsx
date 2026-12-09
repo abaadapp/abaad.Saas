@@ -5,7 +5,7 @@ import PageHeader from '@/Components/PageHeader';
 import ExportMenu from '@/Components/ExportMenu';
 import BackToReports from '@/Components/BackToReports';
 import { type ReportRange } from '@/Components/RangeTabs';
-import PeriodControls, { PeriodButton, type PeriodState } from '@/Components/PeriodControls';
+import PeriodControls, { type PeriodState } from '@/Components/PeriodControls';
 import StatCard from '@/Components/StatCard';
 import { useReportLive } from '@/Components/ReportScreen';
 import LiveUpdated from '@/Components/LiveUpdated';
@@ -54,7 +54,7 @@ export default function ReportsStaff() {
     const { rows, summary, period, rangeLabel, context } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const { updatedAt, refreshing } = useReportLive(period);
-    // نافذةُ الفترة واحدة: يفتحها زرُّ الرأس بجوار «تصدير»، وتُرسم في `PeriodControls`
+    // نافذةُ الفترة واحدة: يفتحها زرُّ الفترة في شريطها (`PeriodControls`)
     const [picking, setPicking] = useState(false);
     const m = (v: number) => money(v, context!.currency);
 
@@ -93,8 +93,6 @@ export default function ReportsStaff() {
                     subtitle={t('مبيعات كل موظف في الفترة المختارة وفرعه وحالته')}
                     actions={
                         <>
-                            {/* الفترةُ بجوار «تصدير»: ما يُعرض هو ما يُنزَّل */}
-                            {period && <PeriodButton period={period} onClick={() => setPicking(true)} />}
                             <ExportMenu
                                 feature="reports_advanced"
                                 xlsx={route('admin.reports.export.xlsx', 'staff')}
@@ -110,7 +108,7 @@ export default function ReportsStaff() {
                     {period && <PeriodControls period={period} open={picking} onOpenChange={setPicking} />}
                 </div>
 
-                <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="mb-6 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     {stats.map((s, i) => (
                         <StatCard key={s.label} stat={s} index={i} />
                     ))}

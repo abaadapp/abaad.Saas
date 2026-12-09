@@ -176,7 +176,7 @@ export default function SelfSignups() {
                 }
             />
 
-            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mb-6 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {selfSignupStatCards(stats).map((s, i) => (
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}

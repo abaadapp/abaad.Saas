@@ -20,7 +20,7 @@ import {
 import { useReportLive } from '@/Components/ReportScreen';
 import LiveUpdated from '@/Components/LiveUpdated';
 import RangeTabs, { type ReportRange } from '@/Components/RangeTabs';
-import PeriodControls, { PeriodButton, type PeriodState } from '@/Components/PeriodControls';
+import PeriodControls, { type PeriodState } from '@/Components/PeriodControls';
 import { money, number } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useTranslate } from '@/lib/i18n';
@@ -133,7 +133,7 @@ export default function ReportsSales() {
     const { summary, salesSeries, paymentDistribution, topSellingProducts, boutiqueTotals } = server;
 
     const t = useTranslate();
-    // نافذةُ الفترة واحدة: يفتحها زرُّ الرأس بجوار «تصدير»، وتُرسم في `PeriodControls`
+    // نافذةُ الفترة واحدة: يفتحها زرُّ الفترة في شريطها (`PeriodControls`)
     const [picking, setPicking] = useState(false);
     const currency = context!.currency;
     const m = (v: number) => money(v, currency);
@@ -241,8 +241,6 @@ export default function ReportsSales() {
                 subtitle={t('ملخّص أداء المتجر: المبيعات والأرباح والمصروفات')}
                 actions={
                     <>
-                        {/* الفترةُ بجوار «تصدير»: ما يُعرض هو ما يُنزَّل */}
-                        {server.period && <PeriodButton period={server.period} onClick={() => setPicking(true)} />}
                         {/* الملفّ يحمل الفترة المعروضة — لا فترته الخاصّة */}
                         <ExportMenu
                             feature="reports_advanced"
@@ -362,7 +360,7 @@ export default function ReportsSales() {
                 </p>
             )}
 
-            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mb-6 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {stats.map((s, i) => (
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}

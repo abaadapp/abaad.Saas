@@ -70,7 +70,7 @@ export default function Performance({ seasonId, data, currency }: { seasonId: nu
                 )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+            <div className="grid auto-rows-fr grid-cols-2 gap-4 lg:grid-cols-3">
                 <StatCard stat={{ label: 'إجمالي المبيعات', value: m(s.sales), icon: 'banknote', color: 'primary' }} index={0} />
                 <StatCard stat={{ label: 'تكلفة البضاعة المباعة', value: m(s.cogs), icon: 'boxes', color: 'warning' }} index={1} />
                 <StatCard stat={{ label: 'مجمل الربح', value: m(s.gross_profit), icon: 'trending-up', color: s.gross_profit >= 0 ? 'success' : 'danger' }} index={2} />

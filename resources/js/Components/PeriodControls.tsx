@@ -7,13 +7,14 @@ import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { useTranslate } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 import type { ReportRange } from '@/Components/RangeTabs';
 
 /**
  * منتقي الفترة — الأزرارُ السريعة كما كانت، ونافذةُ «اختيار فترة».
  *
- * وبابُ النافذة في التقارير زرُّ الرأس (`PeriodButton`) بجوار «تصدير»؛ وفي
- * القوائم بلا رأس تقرير يبقى زرُّها هنا بجوار الأزرار.
+ * وبابُ النافذة `PeriodButton` في الشريط نفسِه، تحت العنوان وقبل البطاقات،
+ * في كلّ الصفحات — تقاريرَ وقوائم (قرار المالك 2026-12-09).
  *
  * ═══ ولمَ في الشاشة لا في قائمة التصدير ═══
  *
@@ -178,14 +179,12 @@ export function draftParams(d: Draft): { params: Record<string, string> } | { er
 }
 
 /**
- * زرُّ الفترة في رأس التقرير — بجوار «تصدير»، وعليه الفترةُ المعروضة.
+ * زرُّ الفترة — في شريط الفترة تحت العنوان، وعليه الفترةُ المعروضة.
  *
- * ═══ ولمَ في الرأس ═══
- *
- * الملفُّ يحمل فترةَ الشاشة (`withFilters`)، و«تصدير» في الرأس. فإن بقيت
- * الفترةُ أسفلَ العنوان لم يربط صاحبُ النشاط بين ما يراه وما سيُنزّله.
- * والزرُّ يقولها بكلماتها — `label` من الخادم، لا تُحسب هنا — «الفترة:
- * سبتمبر 2025» لا «اختيار فترة».
+ * كان في رأس التقارير بجوار «تصدير» و«اختيار فترة» في غيرها؛ وطلب المالك
+ * (2026-12-09) مكانًا واحدًا تحت العنوان وقبل البطاقات. والزرُّ يقولها
+ * بكلماتها — `label` من الخادم، لا تُحسب هنا — «الفترة: سبتمبر 2025» لا
+ * «اختيار فترة». والتصديرُ يحمل فترةَ الرابط (`withFilters`) كما كان.
  *
  * ═══ ولا نافذةَ ثانية ═══
  *
@@ -195,21 +194,41 @@ export function draftParams(d: Draft): { params: Record<string, string> } | { er
 export function PeriodButton({ period, onClick }: { period: PeriodState; onClick: () => void }) {
     const t = useTranslate();
     const text = `${t('الفترة')}: ${period.label}`;
+    // فترةٌ ليست زرًّا سريعًا (شهرٌ بعينه، نطاقٌ، مخصّصة) — الزرُّ نفسُه هو المضيء
+    const active = period.range === null;
 
     return (
         <Button
             type="button"
             variant="outline"
+            size="sm"
             onClick={onClick}
-            className="no-print max-w-full sm:max-w-[22rem]"
+            className={cn(
+                'no-print max-w-full sm:max-w-[24rem]',
+                active && 'border-[#6366f1] bg-[#eef2ff] text-[#3730a3] hover:bg-[#e0e7ff]',
+            )}
             aria-label={`${t('تغيير فترة التقرير')} — ${text}`}
             title={t('تغيير فترة التقرير')}
             data-testid="period-button"
+            data-active={active ? 'true' : 'false'}
         >
             <CalendarRange className="size-4 shrink-0" aria-hidden="true" />
             <span className="min-w-0 truncate">{text}</span>
         </Button>
     );
+}
+
+/**
+ * تاريخا الفترة كما يُقرآن — «من 2026-12-01 إلى 2026-12-09» — أو `null`.
+ *
+ * والزرُّ السريع يحمل تاريخيه في اسمه (`Demo::rangeLabel`): «هذا الشهر
+ * (2026-12-01 — 2026-12-09)»، فلا يُكتبان مرّتين.
+ */
+export function periodDates(period: Pick<PeriodState, 'from' | 'to' | 'label'>): { from: string; to: string } | null {
+    if (!period.from || !period.to) return null;
+    if (period.label.includes(period.from)) return null;
+
+    return { from: period.from, to: period.to };
 }
 
 interface Props {
@@ -219,10 +238,9 @@ interface Props {
     /** ما يُعاد تحميله من الصفحة — كما في `RangeTabs` */
     only?: string[];
     /**
-     * النافذةُ تُفتح من خارجها — من `PeriodButton` في رأس الصفحة.
+     * حالُ النافذة تمسكه الصفحةُ إن شاءت — اختياريّ.
      *
-     * ومن مرّرهما لا يُرسم هنا زرُّ «اختيار فترة»: بابٌ واحدٌ إلى نافذةٍ
-     * واحدة. وبلاهما يبقى الزرُّ هنا كما كان (القوائمُ بلا رأس تقرير).
+     * والبابُ واحدٌ في الحالين: `PeriodButton` داخل الشريط نفسِه.
      */
     open?: boolean;
     onOpenChange?: (open: boolean) => void;
@@ -294,37 +312,47 @@ export default function PeriodControls({ period, params = {}, only, open: outer,
         </fieldset>
     );
 
+    const dates = periodDates(period);
+
+    /*
+     * ═══ شريطُ الفترة الموحَّد (قرار المالك 2026-12-09) ═══
+     *
+     * مكانٌ واحدٌ في كلّ الصفحات: تحت العنوان وقبل البطاقات — لا في الرأس
+     * بجوار «تصدير» في التقارير وفوق البطاقات في غيرها. وفيه بابٌ واحدٌ إلى
+     * النافذة (`PeriodButton`) يقول الفترةَ بكلماتها بدل «اختيار فترة»،
+     * وتاريخا بدايتها ونهايتها. والتصديرُ يحمل فترةَ الرابط (`withFilters`)
+     * كما كان، فما يُنزَّل هو ما فوقه.
+     */
     return (
         <div className="mb-4" data-testid="period-controls">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2" data-testid="period-bar">
                 {presets.length > 0 && (
                     // والزرُّ يُضاء لزرٍّ سريعٍ وحده — سبتمبرُ الماضي ليس «الشهر»
                     <Tabs className="min-w-0" current={period.range ?? ''} onChange={(key) => key !== period.range && go({ range: key })} tabs={presets} />
                 )}
-                {!controlled && (
-                    <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)} data-testid="period-open">
-                        <CalendarRange className="size-4" aria-hidden="true" />
-                        {t('اختيار فترة')}
-                    </Button>
+                {period.range === null ? (
+                    // الفترةُ المختارة تُقال بكلماتها — ولا يُوهَم أنّ «الشهر» هو المختار
+                    <span className="flex min-w-0 max-w-full flex-wrap items-center gap-1" data-testid="period-active">
+                        <PeriodButton period={period} onClick={() => setOpen(true)} />
+                        <button
+                            type="button"
+                            onClick={() => go({})}
+                            className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[12px] text-[#6b7280] hover:bg-[#f3f4f6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6366f1]"
+                            data-testid="period-clear"
+                        >
+                            <X className="size-3.5" aria-hidden="true" />
+                            {t('مسح الفترة')}
+                        </button>
+                    </span>
+                ) : (
+                    <PeriodButton period={period} onClick={() => setOpen(true)} />
                 )}
             </div>
 
-            {/* الفترةُ المختارة تُقال بكلماتها — ولا يُوهَم أنّ «الشهر» هو المختار */}
-            {period.range === null && (
-                <div className="mt-2 flex flex-wrap items-center gap-2" data-testid="period-active">
-                    <span className="rounded-full bg-[#eef2ff] px-3 py-1 text-[12.5px] font-medium text-[#3730a3]">
-                        {t('الفترة')}: {period.label}
-                    </span>
-                    <button
-                        type="button"
-                        onClick={() => go({})}
-                        className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-[12px] text-[#6b7280] hover:bg-[#f3f4f6] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6366f1]"
-                        data-testid="period-clear"
-                    >
-                        <X className="size-3.5" aria-hidden="true" />
-                        {t('مسح الفترة')}
-                    </button>
-                </div>
+            {dates && (
+                <p className="mt-1.5 text-[12px] text-[#6b7280]" data-testid="period-dates">
+                    {t('من')} <span dir="ltr">{dates.from}</span> {t('إلى')} <span dir="ltr">{dates.to}</span>
+                </p>
             )}
 
             <Dialog open={open} onOpenChange={setOpen}>

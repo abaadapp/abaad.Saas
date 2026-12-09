@@ -121,7 +121,7 @@ export default function Cheques() {
             />
             <SectionTabs tabs={FINANCE_TABS} current="admin.finance.cheques" />
 
-            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="mb-6 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-3">
                 <StatCard
                     stat={{
                         label: t("تحت التحصيل"),

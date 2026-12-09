@@ -115,7 +115,7 @@ export default function Dues() {
 
             <SectionTabs tabs={FINANCE_TABS} current="admin.finance.dues" />
 
-            <div className={`mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 ${payrollHidden ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
+            <div className={`mb-6 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 ${payrollHidden ? 'lg:grid-cols-3' : 'lg:grid-cols-4'}`}>
                 <StatCard stat={{ label: t('مجموع ما عليك'), value: m(totals.total), hint: 'رصيد حالي', icon: 'wallet', color: 'warning' }} index={0} />
                 <StatCard stat={{ label: t('فواتير مصروفات'), value: m(totals.expenses), hint: 'رصيد حالي', icon: 'receipt', color: 'danger' }} index={1} />
                 <StatCard stat={{ label: t('سندات موردين'), value: m(totals.invoices), hint: 'رصيد حالي', icon: 'truck', color: 'info' }} index={2} />

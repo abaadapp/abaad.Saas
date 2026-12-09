@@ -102,7 +102,7 @@ export default function Uncollected({ rows, totals, flags, statuses, sources, bu
             />
             <SectionTabs tabs={FINANCE_TABS} current="admin.finance.uncollected" />
 
-            <div className="mb-4 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-3">
+            <div className="mb-4 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 min-[420px]:auto-rows-fr xl:grid-cols-3">
                 <div className="h-full" data-testid="uc-total-remaining">
                     <StatCard stat={{ label: t('المتبقي على العملاء'), value: m(totals.remaining), hint: 'رصيد حالي', icon: 'wallet', color: 'warning' }} index={0} />
                 </div>

@@ -183,7 +183,7 @@ export default function StatCard({ stat, index = 0 }: { stat: Stat; index?: numb
                             يمرّر نصًّا مترجمًا مسبقًا لا يتأثّر: المفتاح غير
                             الموجود في القاموس يعود كما هو.
                         */}
-                        <p className="truncate text-[13px] text-[#6b7280]">{t(stat.label)}</p>
+                        <p className="line-clamp-2 text-[13px] leading-snug text-[#6b7280]" title={t(stat.label)}>{t(stat.label)}</p>
                         {/*
                             الرقمُ لا يُكسر في وسطه: يلتفّ عند المسافة وحدها (العملةُ
                             تنزل سطرًا إن ضاق)، والرقمُ الطويل — ملايين بثلاث خانات

@@ -234,7 +234,7 @@ export default function PurchasesIndex() {
             {/* شريطُ الفترة تحت العنوان وقبل البطاقات — الأوامرُ والمستلمةُ للفترة، وما ينتظر رصيدٌ حاليّ */}
             {period && <PeriodControls period={period} params={{ ...(periodFilters ?? {}), q: q ?? undefined }} />}
 
-            <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-4">
+            <div className="mb-6 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 min-[420px]:auto-rows-fr xl:grid-cols-4">
                 {stats.map((s, i) => (
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}

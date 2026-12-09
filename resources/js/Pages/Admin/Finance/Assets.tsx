@@ -156,7 +156,7 @@ export default function Assets() {
 
             <SectionTabs tabs={FINANCE_TABS} current="admin.finance.assets" />
 
-            <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mb-6 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 min-[420px]:auto-rows-fr xl:grid-cols-4">
                 <StatCard stat={{ label: t('أصول نشطة'), value: number(summary.count), hint: 'رصيد حالي', icon: 'package', color: 'info' }} index={0} />
                 <StatCard stat={{ label: t('التكلفة'), value: m(summary.cost), hint: 'رصيد حالي', icon: 'coins', color: 'secondary' }} index={1} />
                 <StatCard stat={{ label: t('مجمّع الإهلاك'), value: m(summary.accumulated), hint: 'رصيد حالي', icon: 'trending-down', color: 'warning' }} index={2} />

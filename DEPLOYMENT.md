@@ -477,43 +477,89 @@ sudo rm -f /etc/sudoers.d/abaad-deploy
 
 **ما لا يحرسه:** عمليّةٌ حيّةٌ تجري بحساب النشر نفسه، لا ملفٌّ مزروع، تملك ما يملكه المدخل. ويبقى الكودُ نفسُه مملوكًا لحساب النشر.
 
-الشروطُ قبل البدء (Go):
-- جلسةُ root مفتوحةٌ لا تُغلق حتى النهاية.
-- `perl -MDigest::SHA -e1` ينجح (فُحص على الإنتاج 2026-12-09: perl 5.38).
-- هذا الطلبُ منشورٌ وسليم.
+الإجراءُ النهائيّ (جُرِّب كما هو، حرفًا بحرف، في بيئةٍ معزولة على إيداع الإنتاج 80cd17b9). قبله: جلستا root مفتوحتان،
+وكونسولُ DigitalOcean جاهز.
+
+**١ — الفحوص (قراءةٌ فقط).** كلُّ سطرٍ يطبع GO أو NO-GO، وأيُّ NO-GO يعني: لا تبدأ.
 
 ```bash
-# بحساب root. <SHA> = إيداعٌ على main فيه deploy/abaad-deploy-entry.sh
-# من GitHub لا من الشجرة: لا يجري git بحساب root في شجرةٍ يملكها حسابُ النشر. وتُقارَن البصمةُ بما في الطلب
-curl -fsSL "https://raw.githubusercontent.com/abaadapp/abaad.Saas/<SHA>/deploy/abaad-deploy-entry.sh" -o /root/abaad-deploy-entry.new
-sha256sum /root/abaad-deploy-entry.new     # = بصمةُ الملفّ في الطلب، وإلّا توقّف
-install -o root -g root -m 0755 /root/abaad-deploy-entry.new /usr/local/sbin/abaad-deploy-entry && rm /root/abaad-deploy-entry.new
-install -d -o root -g root -m 0755 /etc/ssh/authorized_keys
-sed -E 's#^command="[^"]*"#command="/usr/local/sbin/abaad-deploy-entry"#' ~abaad-deploy/.ssh/authorized_keys > /etc/ssh/authorized_keys/abaad-deploy
-chown root:root /etc/ssh/authorized_keys/abaad-deploy && chmod 0644 /etc/ssh/authorized_keys/abaad-deploy
-printf 'Match User abaad-deploy\n    AuthorizedKeysFile /etc/ssh/authorized_keys/%%u\n    PermitUserRC no\n' > /etc/ssh/sshd_config.d/50-abaad-deploy-entry.conf
-usermod -s /bin/sh abaad-deploy           # bash يقرأ ~/.bashrc قبل الأمر المقيّد
-sshd -t && systemctl reload ssh
+# ١ — فحوص قبل البدء (قراءة فقط). كلُّ سطر يطبع GO أو NO-GO
+sshd -t && echo "GO  sshd -t سليم" || echo "NO-GO sshd -t"
+perl -MDigest::SHA=sha1_hex -e 'sha1_hex("x") eq "11f6ad8ec52a2984abaafd7c3b516503785c2072" or exit 1' && echo "GO  Digest::SHA" || echo "NO-GO Digest::SHA"
+[ "$(grep -c '^command="' ~abaad-deploy/.ssh/authorized_keys)" = 1 ] && [ "$(grep -vc '^\s*$' ~abaad-deploy/.ssh/authorized_keys)" = 1 ] && echo "GO  سطرُ مفتاحٍ واحد مقيَّد بـcommand=" || echo "NO-GO authorized_keys ليس سطرًا واحدًا مقيَّدًا"
+[ ! -e ~abaad-deploy/.ssh/authorized_keys2 ] && echo "GO  لا authorized_keys2" || echo "NO-GO authorized_keys2 موجود"
+[ ! -e /usr/local/sbin/abaad-deploy-entry ] && [ ! -e /etc/ssh/authorized_keys ] && [ ! -e /etc/ssh/sshd_config.d/99-abaad-deploy-entry.conf ] && echo "GO  لا تركيبَ سابق" || echo "NO-GO أثرُ تركيبٍ سابق"
+[ "$(stat -c %U:%a /usr/local/sbin)" = root:755 ] && echo "GO  /usr/local/sbin لـroot" || echo "NO-GO /usr/local/sbin"
+[ ! -e /var/log/abaad-deploy/DEPLOY-FAILED.txt ] && ! pgrep -u abaad-deploy -f 'deploy.sh|rollback-code.sh' > /dev/null && echo "GO  لا نشرَ جارٍ ولا سقوطَ معلَّق" || echo "NO-GO نشرٌ جارٍ أو DEPLOY-FAILED.txt"
+curl -fsS -o /dev/null --resolve app.abaadapp.om:443:127.0.0.1 https://app.abaadapp.om/health && echo "GO  الموقع 200" || echo "NO-GO الموقع"
 ```
 
-التحقّق (أيُّ سقوطٍ فيه = No-Go، والتراجعُ فورًا):
-- دخولُ root جديدٌ من جهازٍ آخر ينجح.
-- `sshd -T -C user=abaad-deploy,host=x,addr=127.0.0.1 | grep -i authorizedkeysfile` يُظهر الملفَّ الجديد.
+**٢ — التركيب.** يجري في bash فرعيّ، فإن سقط سطرٌ توقّف وبقيت الجلسة. وملفُّ المدخل يُنزَّل من GitHub بإيداع الدمج،
+ويُطابَق ببصمته. ولا يُشغَّل git بحساب root في شجرةٍ يملكها حسابُ النشر.
+
+```bash
+# ٢ — التركيب. يُلصق كما هو: يجري في bash فرعيّ، فإن سقط سطرٌ توقّف هو وبقيت جلستُك مفتوحة
+bash -euo pipefail <<'INSTALL'
+MERGE_SHA=80cd17b9fad9041d2e3e4b8b85c061a345725887
+ENTRY_SHA256=6922b55973555184516a0be0845c43df3e7f37f92bdd34c4ba9cf8585a81d357
+umask 022
+# نسخٌ للتراجع — في /root، وتُحذف بعد أسبوعٍ سليم
+cp -a ~abaad-deploy/.ssh/authorized_keys /root/abaad-deploy.authorized_keys.before
+sshd -T -C user=root,host=x,addr=127.0.0.1 > /root/sshd-root.before
+# المدخلُ من GitHub بإيداع الدمج، وبصمتُه تُطابَق — لا git بحساب root في شجرةٍ يملكها حسابُ النشر
+curl -fsSL "https://raw.githubusercontent.com/abaadapp/abaad.Saas/${MERGE_SHA}/deploy/abaad-deploy-entry.sh" -o /root/abaad-deploy-entry.new
+echo "${ENTRY_SHA256}  /root/abaad-deploy-entry.new" | sha256sum -c -
+install -o root -g root -m 0755 /root/abaad-deploy-entry.new /usr/local/sbin/abaad-deploy-entry
+rm -f /root/abaad-deploy-entry.new
+# مفتاحُ CI نفسُه، في ملفٍّ يملكه root، و command= يشير إلى المدخل (بقيّةُ قيود السطر كما هي)
+install -d -o root -g root -m 0755 /etc/ssh/authorized_keys
+sed -E 's#^command="[^"]*"#command="/usr/local/sbin/abaad-deploy-entry"#' /root/abaad-deploy.authorized_keys.before > /etc/ssh/authorized_keys/abaad-deploy
+chown root:root /etc/ssh/authorized_keys/abaad-deploy
+chmod 0644 /etc/ssh/authorized_keys/abaad-deploy
+grep -q '^command="/usr/local/sbin/abaad-deploy-entry"' /etc/ssh/authorized_keys/abaad-deploy
+# 99-: آخرُ ما يُقرأ، فلا تمتدّ الكتلةُ إلى إعدادات cloud-init
+printf 'Match User abaad-deploy\n    AuthorizedKeysFile /etc/ssh/authorized_keys/%%u\n    PermitUserRC no\n' > /etc/ssh/sshd_config.d/99-abaad-deploy-entry.conf
+usermod -s /bin/sh abaad-deploy
+sshd -t
+systemctl reload ssh
+sshd -T -C user=root,host=x,addr=127.0.0.1 | diff -q /root/sshd-root.before - > /dev/null || { echo "✗ تغيّر إعدادُ root في sshd — نفّذ التراجع (٤) الآن"; exit 1; }
+echo "✓ إعدادُ root في sshd لم يتغيّر"
+# (grep بلا -q: يقرأ الخرجَ كلَّه، فلا يُسقط pipefail الأنبوبَ بـSIGPIPE)
+sshd -T -C user=abaad-deploy,host=x,addr=127.0.0.1 | grep -x 'authorizedkeysfile /etc/ssh/authorized_keys/%u' > /dev/null || { echo "✗ abaad-deploy لا يقرأ ملفَّ root — نفّذ التراجع (٤) الآن"; exit 1; }
+echo "✓ abaad-deploy يقرأ ملفَّ root وحده"
+echo "تمّ التركيب — لا تُغلق هذه الجلسة قبل الخطوة ٣"
+INSTALL
+```
+
+**٣ — التحقّق (أيُّ سقوطٍ فيه = No-Go، والتراجعُ فورًا):**
+- دخولُ root جديدٌ من جهازٍ آخر ينجح، قبل إغلاق أيّ جلسة.
 - Deploy Main يدويًّا ينجح، وسجلُّه يبدأ بسطر «المدخل: scripts/deploy.sh من …».
 - الموقعُ يردّ 200.
 
-التراجع (بحساب root، والجلسةُ نفسُها مفتوحة):
+**٤ — التراجع (بحساب root).** يُعيد ملفَّ مفاتيح بيت حساب النشر من النسخة **قبل** إعادة التحميل، لأنّ حسابَ النشر يكتبه.
 
 ```bash
-rm -f /etc/ssh/sshd_config.d/50-abaad-deploy-entry.conf
+# ٤ — التراجع الكامل (root). يُعيد الطريقَ الحاليّ كما كان
+bash -euo pipefail <<'UNDO'
+# ملفُّ المفاتيح في بيت حساب النشر يعود معتمَدًا — وحسابُ النشر يكتبه، فيُعاد من النسخة أوّلًا
+if [ -f /root/abaad-deploy.authorized_keys.before ] && ! cmp -s ~abaad-deploy/.ssh/authorized_keys /root/abaad-deploy.authorized_keys.before; then
+    install -o abaad-deploy -g abaad-deploy -m 0600 /root/abaad-deploy.authorized_keys.before ~abaad-deploy/.ssh/authorized_keys
+    echo "! authorized_keys كان قد تغيّر — أُعيد من النسخة"
+fi
+rm -f ~abaad-deploy/.ssh/authorized_keys2
+rm -f /etc/ssh/sshd_config.d/99-abaad-deploy-entry.conf
 usermod -s /bin/bash abaad-deploy
-sshd -t && systemctl reload ssh           # يعود ~abaad-deploy/.ssh/authorized_keys كما كان (لم يُمسّ)
+sshd -t
+systemctl reload ssh
 rm -f /etc/ssh/authorized_keys/abaad-deploy /usr/local/sbin/abaad-deploy-entry
-cat ~abaad-deploy/.ssh/authorized_keys     # يعود هو المعتمَد: تأكّد أنّه سطرُ command= الأصليّ — حسابُ النشر يكتبه
+rmdir /etc/ssh/authorized_keys 2> /dev/null || true
+sshd -T -C user=abaad-deploy,host=x,addr=127.0.0.1 | grep -i '^authorizedkeysfile'
+echo "تمّ التراجع — الطريقُ الحاليّ (command= إلى scripts/deploy.sh) هو المعتمَد"
+UNDO
 ```
 
 جُرِّب في بيئةٍ معزولة: التركيب، والنشر، والرجوع، وتجاهلُ authorized_keys الذي يكتبه حسابُ النشر، وتجاهلُ deploy.sh المعدَّل
-في الشجرة، ورفضُ كائنٍ عُبث به، وبقاءُ جلسة root، والتراجع (`abaad-deploy-checks/deploy-hardening-2026-12-09/round2`).
+في الشجرة، ورفضُ كائنٍ عُبث به، وبقاءُ جلسة root، والتراجع، وسقوطُ إعداد sshd يكشفه `sshd -t` قبل إعادة التحميل (2026-12-09، على 80cd17b9: 34 PASS و0 FAIL).
 
 ## الرجوع بعد نشرٍ سيّئ — الكود وحده
 

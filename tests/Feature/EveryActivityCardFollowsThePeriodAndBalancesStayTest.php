@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Currency;
 use App\Models\Customer;
+use App\Models\PointTransaction;
 use App\Models\PurchaseOrder;
 use App\Models\Review;
 use App\Models\Supplier;
@@ -18,8 +19,10 @@ use Tests\TestCase;
 /**
  * منتقي الفترة الموحَّد — المرحلة الثانية (قرار المالك 2026-12-09).
  *
- *   - بطاقةُ النشاط تتبع الفترة: «عملاء جدد»، «التقييمات»، «إجمالي الأوامر»/«مستلمة»، أوامرُ المورّدين.
- *   - والرصيدُ الحاليُّ لا يتبعها ولا يُصفَّر: «إجمالي العملاء»، «ينتظر المراجعة»، «قيد التنفيذ»، «إجمالي المورّدين».
+ *   - بطاقةُ النشاط تتبع الفترة: «عملاء جدد»، «التقييمات»، «إجمالي الأوامر»/«مستلمة»، أوامرُ المورّدين،
+ *     و«نقاط مُكتسبة»/«نقاط مُستبدلة» في الولاء.
+ *   - والرصيدُ الحاليُّ لا يتبعها ولا يُصفَّر: «إجمالي العملاء»، «ينتظر المراجعة»، «قيد التنفيذ»، «إجمالي المورّدين»،
+ *     و«النقاط القائمة»/«أعضاء لهم رصيد».
  *   - والافتراضيُّ ما كانت الشاشةُ تعرضه قبل المنتقي: «هذا الشهر» للعملاء، «كل الفترات» لغيرها.
  *   - ولا يُقرأ متجرٌ آخر في أيّ فترة.
  */
@@ -163,5 +166,37 @@ class EveryActivityCardFollowsThePeriodAndBalancesStayTest extends TestCase
         $this->assertSame(1, $all['orders'], '«كل الفترات» كما كان');
         $this->assertSame(0, $month['orders'], 'أوامرُ يوليو لا تُعدّ في ديسمبر');
         $this->assertSame(0, $month['withOrders']);
+    }
+
+    public function test_loyalty_points_earned_and_redeemed_follow_the_period_and_the_balance_stays(): void
+    {
+        $c = Customer::create(['business_id' => $this->shop->id, 'name' => 'ليلى', 'phone' => '91234567', 'points' => 70]);
+        $move = function (string $type, int $points, string $at, ?Business $shop = null) use ($c): void {
+            $t = PointTransaction::create(['business_id' => ($shop ?? $this->shop)->id, 'customer_id' => $c->id, 'type' => $type, 'points' => $points, 'balance_after' => 0]);
+            $t->forceFill(['created_at' => $at])->save();
+        };
+        $move('earn', 50, '2026-12-03 09:00:00');
+        $move('earn', 40, '2026-08-01 09:00:00');
+        $move('redeem', -20, '2026-12-05 09:00:00');
+        [$other] = $this->open('غريب', 'x@period.om');
+        $move('earn', 999, '2026-12-04 09:00:00', $other);
+
+        $read = fn (string $q) => $this->actingAs($this->owner)->get('/admin/marketing/loyalty'.$q)->assertOk()->viewData('page')['props'];
+
+        $all = $read('');
+        $this->assertSame(90, $all['summary']['earned'], '«كل الفترات» افتراضًا كما كان «منذ البداية»');
+        $this->assertSame(20, $all['summary']['redeemed']);
+        $this->assertSame('all', $all['period']['range']);
+
+        $month = $read('?range=month');
+        $this->assertSame(50, $month['summary']['earned'], 'مكتسبُ ديسمبر وحده — ولا نقاطُ متجرٍ آخر');
+        $this->assertSame(20, $month['summary']['redeemed']);
+        $this->assertSame(70, $month['summary']['points'], 'النقاطُ القائمة رصيدٌ تراكميّ لا يتبع الفترة');
+        $this->assertSame($all['summary']['members'], $month['summary']['members']);
+
+        $old = $read('?period=month&month=2026-08');
+        $this->assertSame(40, $old['summary']['earned']);
+        $this->assertSame(0, $old['summary']['redeemed']);
+        $this->assertSame(70, $old['summary']['points'], 'ولا يُصفَّر الرصيدُ في فترةٍ تاريخيّة');
     }
 }

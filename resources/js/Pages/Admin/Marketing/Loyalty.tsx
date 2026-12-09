@@ -3,6 +3,7 @@ import { Save, Star } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import PageHeader from '@/Components/PageHeader';
+import PeriodControls, { activityHint, type PeriodState } from '@/Components/PeriodControls';
 import StatCard from '@/Components/StatCard';
 import LiveUpdated from '@/Components/LiveUpdated';
 import useLiveRefresh from '@/hooks/useLiveRefresh';
@@ -48,15 +49,21 @@ interface Movement {
 interface Props {
     settings: Record<string, string>;
     summary: { members: number; points: number; earned: number; redeemed: number };
+    period?: PeriodState;
+    filters?: Record<string, string>;
     top: Member[];
     recent: Movement[];
 }
 
 export default function Loyalty() {
-    const { settings, summary, top, recent } = usePage<PageProps<Props>>().props;
+    const { settings, summary, top, recent, period, filters } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // تحديثٌ حيّ للبطاقات وآخر الحركات — لا الإعدادات (يكتبها المستخدم)
-    const { updatedAt, refreshing } = useLiveRefresh({ only: ['summary', 'top', 'recent'], interval: 30000 });
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['summary', 'top', 'recent', 'period', 'filters'],
+        interval: 30000,
+        boundary: period?.next_boundary ?? null,
+    });
 
     const form = useForm({
         loyalty_enabled: settings.loyalty_enabled === '1',
@@ -144,11 +151,14 @@ export default function Loyalty() {
                 subtitle={t('نقاطٌ تُكتسب بالشراء وتُستبدل خصمًا')}
             />
 
-            <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {/* شريطُ الفترة تحت العنوان وقبل البطاقات — المكتسبُ والمستبدَل يتبعانه، والرصيدان تراكميّان */}
+            {period && <PeriodControls period={period} params={filters ?? {}} only={['summary', 'period', 'filters']} />}
+
+            <div className="mb-6 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 min-[420px]:auto-rows-fr xl:grid-cols-4">
                 <StatCard stat={{ label: t('أعضاء لهم رصيد'), value: number(summary.members), icon: 'users', color: 'primary', hint: 'رصيد حالي' }} index={0} />
                 <StatCard stat={{ label: t('النقاط القائمة'), value: number(summary.points), icon: 'star', color: 'info', hint: 'رصيد حالي' }} index={1} />
-                <StatCard stat={{ label: t('نقاط مُكتسبة'), value: number(summary.earned), icon: 'trending-up', color: 'success', hint: 'منذ البداية' }} index={2} />
-                <StatCard stat={{ label: t('نقاط مُستبدلة'), value: number(summary.redeemed), icon: 'trending-down', color: 'secondary', hint: 'منذ البداية' }} index={3} />
+                <StatCard stat={{ label: t('نقاط مُكتسبة'), value: number(summary.earned), icon: 'trending-up', color: 'success', hint: activityHint(period) }} index={2} />
+                <StatCard stat={{ label: t('نقاط مُستبدلة'), value: number(summary.redeemed), icon: 'trending-down', color: 'secondary', hint: activityHint(period) }} index={3} />
             </div>
             <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-4" />
 

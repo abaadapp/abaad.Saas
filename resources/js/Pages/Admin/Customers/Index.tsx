@@ -267,7 +267,8 @@ export default function CustomersIndex() {
                             </DropdownMenuContent>
                         </DropdownMenu>
 
-                        <div className="flex items-center gap-2">
+                        {/* يلتفّ على الشاشة الضيّقة (320px) بدل أن يتجاوز العرض — تنسيقٌ فقط */}
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
                             {portal && <PortalButton portal={portal} />}
                             <Button onClick={() => setAdding(true)}>
                                 <UserPlus />

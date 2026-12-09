@@ -1047,19 +1047,30 @@ class MarketingController extends Controller
 
     /* ----------------------------- برنامج الولاء ----------------------------- */
 
-    public function loyalty(): Response
+    public function loyalty(Request $request): Response
     {
         $bid = $this->bid();
+        /*
+         * «نقاط مُكتسبة» و«نقاط مُستبدلة» نشاطُ الفترة (قرار المالك 2026-12-09) —
+         * بيومِ الحركة (`created_at`). و«كل الفترات» افتراضًا كما كانتا «منذ البداية».
+         * و«أعضاء لهم رصيد» و«النقاط القائمة» رصيدٌ حاليّ تراكميّ لا يتبعها ولا يُصفَّر.
+         */
+        $period = ReportingPeriod::fromQuery($request->query(), 'all');
+        $moves = fn (string $type) => $period->bound(
+            PointTransaction::where('business_id', $bid)->where('type', $type), 'created_at',
+        );
 
         return Inertia::render('Admin/Marketing/Loyalty', [
             'settings' => MarketingSettings::group($bid, 'loyalty'),
             'summary' => [
                 'members' => Customer::where('business_id', $bid)->where('points', '>', 0)->count(),
                 'points' => (int) Customer::where('business_id', $bid)->sum('points'),
-                'earned' => (int) PointTransaction::where('business_id', $bid)->where('type', 'earn')->sum('points'),
+                'earned' => (int) $moves('earn')->sum('points'),
                 // المستبدَل مخزَّنٌ سالبًا — والقيمة المطلقة أوضح في بطاقة
-                'redeemed' => (int) abs(PointTransaction::where('business_id', $bid)->where('type', 'redeem')->sum('points')),
+                'redeemed' => (int) abs($moves('redeem')->sum('points')),
             ],
+            'period' => $period->screen($bid),
+            'filters' => $period->params(),
             'top' => Customer::where('business_id', $bid)->where('points', '>', 0)
                 ->orderByDesc('points')->limit(10)
                 ->get(['id', 'name', 'phone', 'points'])

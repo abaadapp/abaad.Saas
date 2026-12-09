@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\CustomerCreditNote;
 use App\Models\CustomerCreditNoteOrder;
 use App\Models\CustomerDebitNote;
+use App\Models\BoutiqueInvoiceLine;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceItem;
 use App\Models\FinancialCorrection;
@@ -1032,6 +1033,54 @@ final class CustomerInvoices
     }
 
     /**
+     * إشعارُ «إرجاع» لا يسمّي بنودَه على فاتورةٍ عليها قطعةُ بوتيك — سببُ ردّه، أو `null`.
+     *
+     * قرارُ المالك (2026-12-08): لا يُرجَع مبلغٌ وحده عن فاتورةٍ عليها قطعةُ بوتيك، لكلّ متجر، بلا مفتاح.
+     * إشعارُ المبلغ لا يمسّ حصّةَ البوتيك ولا ورقتَه ولا 2160 ولا 1370 ولا الرفّ، فيُدفع للبوتيك ثمنُ قطعةٍ رُدّت.
+     *
+     *   - **طلبٌ تغطّيه الفاتورة فيه قطعةُ بوتيك** (`BoutiquePartialReturns::ordersCarryPieces`): يُردّ أيًّا كانت
+     *     `items` — فبنودُ `BoutiqueInvoiceDues::noteItems` لا تصل قطعَ الطلب، وكانت بابًا جانبيًّا. وطريقُه
+     *     الإرجاعُ بالبنود (يسأل عن كلّ قطعة) حين تسري قواعدُ نقاط الإرجاع، وإلغاءُ الطلب في كلّ حال.
+     *   - **فاتورةٌ بلا طلب لها قطعُ بوتيكٍ باقية** (`BoutiqueInvoiceDues::carriesLivePieces`): تُسأل كلُّ قطعةٍ كم عاد
+     *     منها (`returnRefusal`، والصفرُ جوابٌ — التدقيق F-04) تحت القفل. ومن لم يمرّر جوابَ القطع فصمتُه صفرٌ
+     *     عن البند المنفرد ويحدّه حدُّ الفاتورة المختلطة (`BoutiqueInvoiceDues::mixedCapRefusal`، #387)، ويُردّ إن بقيت
+     *     قطعةُ باقةٍ لا ثمنَ لها يُحجز.
+     *
+     * @param  array<int|string, mixed>|null  $boutiquePieces  ما قيل عن قطع الفاتورة بلا طلب — `null`: لم يُسأل
+     */
+    public static function bareReturnRefusal(CustomerInvoice $invoice, ?array $items, ?array $boutiquePieces, float $amount): ?string
+    {
+        $orders = BoutiquePartialReturns::ordersWithPieces($invoice);
+        if ($orders->isNotEmpty()) {
+            // والرسالةُ تسمّي ما يعمل الآن: الإرجاعَ بالبنود إن فُتح لقطعها، وإلغاءَ الطلب ما لم يردّه (`BilledOrderCancel`)
+            $byLines = BoutiquePartialReturns::returnableByLines($invoice);
+            $blocked = $orders->map(fn (Order $o) => BilledOrderCancel::refusal($o))->filter()->values();
+            $cancels = $blocked->count() < $orders->count();
+
+            return match (true) {
+                $byLines && $cancels => __('على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده — سمِّ البنود المُرجَعة وحال كل قطعة (الإرجاع بالبنود)، أو ألغِ الطلب. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.'),
+                $byLines => __('على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده — سمِّ البنود المُرجَعة وحال كل قطعة (الإرجاع بالبنود). وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.'),
+                $cancels => __('على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده — أرجِعها بإلغاء طلبها فيُسأل عن كل قطعة. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.'),
+                default => __('على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده، وإلغاء طلبها مردود الآن — :why', ['why' => $blocked->first()]),
+            };
+        }
+
+        if (BoutiqueInvoiceDues::carriesLivePieces($invoice)) {
+            if ($boutiquePieces !== null) {
+                return BoutiqueInvoiceDues::returnRefusal($invoice, $boutiquePieces, $amount);
+            }
+            // وبلا جوابٍ عن القطع: البندُ المنفرد يحميه حدُّ الفاتورة المختلطة (#387، `BoutiqueInvoiceDues::mixedCapRefusal`)
+            // بعده تحت القفل نفسِه — الصمتُ صفرٌ وثمنُه محجوز. أمّا قطعةُ الباقة فلا ثمنَ لها يُحجز، فلا تُترك بلا جواب
+            if ($items === null && BoutiqueInvoiceLine::where('customer_invoice_id', $invoice->id)->where('kind', BoutiqueInvoiceLine::PIECE)
+                ->whereNull('voided_at')->whereRaw('quantity - returned_quantity > 0.0005')->exists()) {
+                return __('على هذه الفاتورة قطعة بوتيك: لا يُرجَع مبلغٌ وحده — قل في «قطع البوتيك» كم عاد من كل قطعة (والصفر جواب). وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.');
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * بصمةُ ما طُلب برمز نموذج إشعار الدائن: المتجرُ والفاتورةُ والسببُ والمبلغُ والضريبةُ بالبيسة
      * والطلبُ المسمّى والبنودُ وقطعُ البوتيك بكمّيّاتها وأحوالها.
      *
@@ -1097,6 +1146,8 @@ final class CustomerInvoices
         ?int $revisionId = null,
         // وإرجاعٌ يسمّي بنودَه وكميّاتِها (`returnLines`): المبلغُ والضريبةُ منها لا من النموذج
         ?array $returnLines = null,
+        // وما قيل عن قطع البوتيك في فاتورةٍ بلا طلب (`BoutiqueInvoiceDues::returnRefusal`) — يُسأل ثانيةً تحت القفل (`bareReturnRefusal`)
+        ?array $boutiquePieces = null,
         // ورمزُ النموذج وبصمةُ ما طُلب به (`creditNoteFingerprint`): الرمزُ نفسُه يُكتب به إشعارٌ واحد في المتجر
         ?string $requestKey = null,
         ?string $requestFingerprint = null,
@@ -1111,7 +1162,7 @@ final class CustomerInvoices
             throw new RuntimeException(__('مبلغ إشعار الدائن يجب أن يكون أكبر من صفر.'));
         }
 
-        return DB::transaction(function () use ($invoice, $amount, $taxAmount, $reason, $userId, $source, $orderId, $items, $basis, $forOrderId, $revisionId, $returnLines, $requestKey, $requestFingerprint) {
+        return DB::transaction(function () use ($invoice, $amount, $taxAmount, $reason, $userId, $source, $orderId, $items, $basis, $forOrderId, $revisionId, $returnLines, $boutiquePieces, $requestKey, $requestFingerprint) {
             /*
              * والحدُّ يُقرأ تحت قفل المتجر، من الورقة كما هي الآن.
              *
@@ -1151,6 +1202,17 @@ final class CustomerInvoices
             // والمسودّةُ لا ذمّةَ عليها تُنقص، والملغاةُ عُكس قيدُها كلُّه — والحالُ من الورقة تحت القفل لا من نسخةٍ في اليد
             if ($invoice->status !== CustomerInvoice::ISSUED) {
                 throw new RuntimeException(__('لا يتجاوز إشعارُ الدائن قيمةَ الفاتورة.'));
+            }
+
+            /*
+             * وإشعارُ «إرجاع» لا يسمّي بنودَه على فاتورةٍ عليها قطعةُ بوتيك يُردّ قبل أن يُكتب شيء (`bareReturnRefusal`).
+             * والإرجاعُ بالبنود (`returnLines`) والتصحيحُ (`revisionId`) وإلغاءُ الطلب (غيرُ اليدويّ) تعالجها مساراتُها،
+             * والخصمُ (`DISCOUNT`) قرارُه عند المالك والمحاسب. يُفحص بعد قفل المتجر والفاتورة وقبل الاعتماد والكتابة —
+             * فالاعتمادُ الثنائيّ يمرّ به عند الطلب وعند التنفيذ.
+             */
+            if ($returnLines === null && $revisionId === null && $source === self::NOTE_MANUAL && $basis === CustomerCreditNote::RETURN
+                && ($why = self::bareReturnRefusal($invoice, $items, $boutiquePieces, $amount)) !== null) {
+                throw new RuntimeException($why);
             }
 
             /*

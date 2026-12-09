@@ -15,6 +15,8 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderItemAddon;
 use App\Models\Product;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -176,6 +178,51 @@ final class BoutiquePartialReturns
         }
 
         return ['pieces' => $pieces, 'refused' => null];
+    }
+
+    /**
+     * طلباتُ الفاتورة التي فيها قطعةُ بوتيكٍ يُستحقّ لصاحبها عنها شيء — بتعريف `piecesOf` نفسِه لا بقاعدةٍ ثانية:
+     * بندٌ منفرد (`order_items.boutique_id`)، أو قطعةٌ في باقته أو إضافته مستحقُّها قائم (`liveDues`،
+     * ولا يُكتب إلّا ومفتاحُ مكوّنات الباقة مشغّل). وتُقرأ بطلبات الفاتورة (`customer_invoice_orders`) لا ببنودها،
+     * فلا يفوتها بندٌ لم يُحفظ عليه `order_item_id`. يسألها إشعارُ الإرجاع بمبلغٍ وحده (`CustomerInvoices::bareReturnRefusal`).
+     *
+     * @return Collection<int, Order>
+     */
+    public static function ordersWithPieces(CustomerInvoice $invoice): Collection
+    {
+        $orders = fn () => DB::table('customer_invoice_orders')->where('customer_invoice_id', $invoice->id)->select('order_id');
+        // وبندُ البوتيك الذي رُدّ كلُّه (أو أُنقص إلى صفر) لا قطعةَ حيّةً فيه: لا يستحقّ له البوتيكُ شيئًا فلا يمنع إرجاعَ مبلغٍ وحده
+        $standalone = OrderItem::whereIn('order_id', $orders())->whereNotNull('boutique_id')->where('quantity', '>', 0)->get()
+            ->filter(fn (OrderItem $i) => (float) $i->quantity - self::returnedBefore($i) > 0.0005)
+            ->pluck('order_id')->unique();
+        $ids = $standalone
+            ->merge(self::liveDues($invoice)->whereIn('order_id', $orders())->distinct()->pluck('order_id'))
+            ->map(fn ($id) => (int) $id)->unique()->values();
+
+        return $ids->isEmpty() ? new Collection : Order::where('business_id', $invoice->business_id)->whereIn('id', $ids->all())->orderBy('id')->get();
+    }
+
+    public static function ordersCarryPieces(CustomerInvoice $invoice): bool
+    {
+        return self::ordersWithPieces($invoice)->isNotEmpty();
+    }
+
+    /**
+     * أيُرجَع الآن بالبنود شيءٌ من قطع البوتيك في هذه الفاتورة؟ — قواعدُ نقاط الإرجاع مشغّلة (#292)، وبندٌ فيه
+     * قطعةٌ لا يردّه `piecesOf` بسياستَي المتجر الساعة. لتقول رسالةُ الردّ طريقًا يعمل لا طريقًا مطفأ.
+     */
+    public static function returnableByLines(CustomerInvoice $invoice): bool
+    {
+        if (! InvoiceLoyalty::returnRulesOn((int) $invoice->business_id)) {
+            return false;
+        }
+        $policy = self::policy((int) $invoice->business_id);
+
+        return collect(CustomerInvoiceEdits::state($invoice)['lines'])->contains(function (array $l) use ($invoice, $policy) {
+            $p = self::piecesOf($invoice, $l, $policy);
+
+            return $p['pieces'] !== [] && $p['refused'] === null;
+        });
     }
 
     /**

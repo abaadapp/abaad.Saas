@@ -59,6 +59,13 @@ PHP_BIN="${PHP_BIN:-/usr/bin/php}"
 SYSTEMCTL="${SYSTEMCTL:-/usr/bin/systemctl}"
 FPM_SERVICE="${FPM_SERVICE:-php8.4-fpm}"
 export npm_config_cache="${NPM_CACHE:-$HOME/.npm-cache}"
+# كـdeploy.sh: لا ~/.npmrc (يكتبه حسابُ النشر)، ولا git يُجري كودًا من خارج المستودع — لا
+# ~/.gitconfig ولا /etc/gitconfig ولا خطّافات ولا fsmonitor. بالبيئة، فيرثها كلُّ git هنا
+# (والتجربةُ الجافّة كذلك)
+export npm_config_userconfig=/dev/null
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=2 \
+       GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \
+       GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false
 
 step()  { CURRENT_STEP="$*"; printf '\n\033[1m▸ %s\033[0m\n' "$*"; }
 ok()    { printf '  \033[32m✓\033[0m %s\n' "$*"; }
@@ -75,6 +82,28 @@ TARGET="${1:-}"
 [[ -d "$APP_DIR" ]] || die "لا مشروع في $APP_DIR"
 [[ "$DRY_RUN" == "1" || -O "$APP_DIR/.git" ]] \
     || die "حساب الرجوع ($(id -un)) لا يملك $APP_DIR/.git. راجع DEPLOYMENT.md"
+
+# ═══ .git نظيفٌ قبل أيّ git ═══ — الفحصُ نفسُه في deploy.sh (انظر هناك لماذا)
+git_tree_clean() {
+    local g="$1" x hook keys k
+    [[ -d "$g" && ! -L "$g" ]] || { echo "$g ليس مجلّدًا حقيقيًّا (رابطٌ أو gitfile)"; return 1; }
+    for x in commondir config.worktree info/attributes; do
+        [[ ! -e "$g/$x" && ! -L "$g/$x" ]] || { echo ".git/$x موجود — يُحيل git إلى إعدادٍ أو سماتٍ تُجري كودًا"; return 1; }
+    done
+    for x in hooks info config; do
+        [[ ! -L "$g/$x" ]] || { echo ".git/$x رابطٌ رمزيّ"; return 1; }
+    done
+    hook="$(find "$g/hooks" -mindepth 1 ! -name '*.sample' -print -quit 2> /dev/null || true)"
+    [[ -z "$hook" ]] || { echo "خطّافٌ في .git/hooks (${hook##*/})"; return 1; }
+    keys="$(git config --file "$g/config" --list --name-only 2> /dev/null)" || { echo ".git/config لا يُقرأ"; return 1; }
+    while IFS= read -r k; do
+        case "$k" in
+            ''|core.repositoryformatversion|core.filemode|core.bare|core.logallrefupdates|core.ignorecase|core.precomposeunicode) ;;
+            remote.origin.url|remote.origin.fetch|branch.main.remote|branch.main.merge) ;;
+            *) echo "إعدادٌ غيرُ متوقَّع في .git/config ($k)"; return 1 ;;
+        esac
+    done <<<"$keys"
+}
 
 cd "$APP_DIR"
 
@@ -93,6 +122,9 @@ if [[ "$DRY_RUN" != "1" ]]; then
     npm()      { command npm "$@" 9>&-; }
     printf 'رجوعٌ بالكود إلى %s · pid %s · منذ %s\n' "$TARGET" "$$" "$(date '+%Y-%m-%dT%H:%M:%S%z')" > "$STATE_DIR/deploy.lock.who"
 fi
+# وبعد القفل: نشرٌ ثانٍ يُردّ بلا أن يقرأ شيئًا. وقبل أيّ git آخر
+WHY="$(git_tree_clean "$APP_DIR/.git")" \
+    || die "$WHY — لا يُرجَع فوق شجرةٍ قد تُجري كودًا لم يُراجَع، ولم يُلمس شيء. نظّف .git بحساب root (DEPLOYMENT.md)"
 
 git cat-file -e "$TARGET^{commit}" 2>/dev/null || die "لا إيداعَ «$TARGET» في $APP_DIR — git fetch أوّلًا"
 FROM="$(git rev-parse --short HEAD)"
@@ -143,7 +175,7 @@ fi
 if [[ "$DRY_RUN" == "1" ]]; then
     printf '\nتجربةٌ جافّة — لن يُنفَّذ شيء. لو شُغّل لفعل بالترتيب:\n'
     printf '  ١. git reset --hard %s   (الكود: %s → %s)\n' "$TO" "$FROM" "$TO"
-    printf '  ٢. composer install --no-dev --no-scripts ثمّ package:discover بحساب %s\n' "$APP_USER"
+    printf '  ٢. composer install --no-dev --no-scripts --no-plugins ثمّ package:discover بحساب %s\n' "$APP_USER"
     printf '  ٣. بناء الواجهة في public/build.new ثمّ تبديلها بالحيّة\n'
     printf '  ٠. قفلُ النشر، وإيقافُ المهامّ المجدولة (.deploy-hold)، وqueue:pause لطابورَي واتساب والافتراضيّ إن أباحته sudoers — لا يُسحب جديد، ويُنتظر حتى تنتهي الجارية (طابورًا ومجدولة)\n'
     printf '  ٤. config:cache · route:cache · view:cache (بحساب %s) · إعادة تحميل php-fpm · queue:restart ثمّ انتظارُ عاملٍ جديدٍ يثبت (systemd) ثمّ queue:resume\n' "$APP_USER"
@@ -403,14 +435,14 @@ git reset --hard --quiet "$TO"
 ok "$(git log --oneline -1)"
 
 step "اعتماديات PHP"
-composer install --no-dev --optimize-autoloader --no-interaction --no-scripts --quiet
+composer install --no-dev --optimize-autoloader --no-interaction --no-scripts --no-plugins --quiet
 art package:discover --quiet
 ok "composer (بلا سكربتات) · package:discover بحساب $APP_USER"
 
 # الواجهةُ ليست في git: بلا بنائها يعمل JS الإصدارِ المتروك على PHP القديم.
 # وتُبنى جانبًا ثمّ تُبدَّل كما في deploy.sh — لا فوق المجلّد الحيّ
 step "بناء الواجهة"
-npm ci --no-audit --no-fund --silent
+npm ci --ignore-scripts --no-audit --no-fund --silent
 rm -rf public/build.new public/build.old
 npm run build -- --outDir public/build.new --emptyOutDir 2>&1 | tail -3
 [[ -f public/build.new/manifest.json ]] || { rm -rf public/build.new; die "البناء لم يُنتج manifest — الأصولُ الحيّة لم تُمسّ، والكودُ صار $TO: أعِد المحاولة أو ارجع إلى $FROM بالأمر نفسه"; }

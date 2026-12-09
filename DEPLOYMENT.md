@@ -409,11 +409,90 @@ sudo rm -f /etc/sudoers.d/abaad-deploy
 
 ---
 
-### بوّابةُ موافقة المالك الموقَّعة — جاهزة، ولم تُركَّب
+### النشرُ التلقائيّ — قرارُ المالك (2026-12-09): بلا توقيع
 
-`deploy/abaad-deploy-gate.sh` و`deploy/install-gate.sh` و`scripts/sign-approval.sh`: نشرٌ ورجوعٌ بتوقيع
-المالك على إيداعٍ بعينه، وحسابُ النشر لا يملك ما يتجاوزها به. **لا تغيّر طريقةَ النشر اليوم** —
-والتركيبُ على الخادم خطوةً خطوة بموافقة المالك، ومعه الوصولُ الطارئ: `deploy/APPROVAL.md`.
+**القرار:** لا نشرَ موقَّع، ولا مفتاحَ توقيع، ولا خطوةَ يدويّة لكلّ نشر. الطريقُ واحدٌ وتلقائيّ:
+
+```
+دمجٌ إلى main → Main Gate (إثباتُ الشجرة) → Deploy Main (workflow_run)
+  → ssh abaad-deploy@الخادم "<البصمة>"  (command= مقيَّد)  → scripts/deploy.sh ينشر تلك البصمة
+```
+
+بوّابةُ التوقيع (`deploy/abaad-deploy-gate.sh` و`install-gate.sh` و`sign-approval.sh`، و`deploy/APPROVAL.md`)
+تبقى في المستودع **غيرَ مستعملة ولا مركّبة**، ولا يُطلب تركيبُها.
+
+**ما يحرسه اليوم:**
+
+| الخطر | الحارس |
+|---|---|
+| يُنشر ما لم تثبته البوّابة (دمجٌ بين الفحص والسحب) | Deploy Main يُرسل `workflow_run.head_sha` بعد عنوان SSH. و`deploy.sh` يقرؤه من `SSH_ORIGINAL_COMMAND`: ٤٠ خانةً ستّ‌عشريّةً صغيرةً لا غير، وإلّا رفض **قبل أيّ قفلٍ أو git** (لا eval). ثمّ: على main، وإلى الأمام وحده، و`merge --ff-only` إليه، وHEAD بعده هو هو. وخطوةُ «رأسُ main هو ما فحصته CI؟» باقيةٌ كما هي، والوسمُ لا يُوضع إلّا وما قال الخادمُ إنّه نشره هو ما أُرسل |
+| اليدويّ (`workflow_dispatch`) ينشر رأسًا لم يُثبَت | يُرسل رأسَ main بعد أن يقرأ **كلَّ** تشغيلات فحص «شجرة main هي ما اجتاز CI الطلب» عليه (`filter=all`): لا تشغيلَ أو أيُّ تشغيلٍ غيرِ ناجح = لا نشر |
+| خطّافٌ أو إعدادٌ زرعه نشرٌ سابق في `.git` | `deploy.sh` و`rollback-code.sh` يرفضان بعد القفل وقبل أيّ git آخر: خطّافٌ غيرُ ‎.sample، `info/attributes`، `commondir`، `config.worktree`، روابطُ مكانَ hooks/info/config، أو مفتاحٌ في `.git/config` خارج مفاتيح النسخة العاديّة (`core.*` الستّة، `remote.origin.url/fetch`، `branch.main.remote/merge`) |
+| `~/.gitconfig` أو `/etc/gitconfig` أو خطّافٌ أو fsmonitor | `GIT_CONFIG_GLOBAL=/dev/null`، `GIT_CONFIG_NOSYSTEM=1`، و`core.hooksPath=/dev/null` و`core.fsmonitor=false` بالبيئة — يرثها كلُّ git تحت النشر والرجوع |
+| إضافاتُ composer وسكربتاتُ تثبيت npm و`~/.npmrc` | `composer install … --no-scripts --no-plugins`، `npm ci --ignore-scripts`، `npm_config_userconfig=/dev/null` (و`.npmrc` المشروع فيه `ignore-scripts=true` أصلًا) |
+| الرجوعُ عبر هجرة | `rollback-code.sh` وحواجزُه (`deploy/rollback-barriers.txt`) كما هي |
+
+**الانتقال:** `command=` يشغّل `deploy.sh` **الذي على الخادم** — نسخةَ الإصدار السابق. فأوّلُ نشرٍ بعد دمج هذا
+يجري بالسكربت القديم: يتجاهل البصمةَ المرسَلة ويسحب رأسَ main، وتحرسه خطوةُ المقارنة كما اليوم. ومن النشر الثاني
+يُثبَّت على البصمة وتسري الحمايات. (فُحص الإنتاجُ قراءةً 2026-12-09: `.git/config` ثمانيةُ مفاتيح كلُّها مقبولة،
+ولا خطّاف، ولا `~/.gitconfig` ولا `~/.npmrc` ولا `/etc/gitconfig` — فلا يُرفض النشرُ الثاني.)
+
+**إن رفض النشرُ `.git`:** لا تُصلحه بالسكربت. ادخل بـroot، واقرأ ما وُجد، واحذفه (خطّافًا أو مفتاحًا)، ثمّ
+أعِد تشغيل Deploy Main. ومفتاحٌ غريبٌ في `.git/config` يُعامل كاختراقٍ محتمل: من وضعه؟
+
+**ما يبقى (يُعرف ولا يُخفى):**
+1. `deploy.sh` نفسُه يجري من شجرةٍ يملكها حسابُ النشر: كودٌ خبيثٌ من نشرٍ سابقٍ قد يغيّره، فيجري في النشر التالي.
+   الفحوصُ أعلاه داخلَه — لا تحرس نفسَها. يسدّه الإجراءُ الاختياريّ أدناه.
+2. `~/.ssh/authorized_keys` يملكه حسابُ النشر: يستطيع كودٌ يجري به أن يزيل `command=`. يسدّه الإجراءُ نفسُه.
+3. ما يدخل main بعد المراجعة وCI يُنشر تلقائيًّا — هذا هو القرار؛ والحارسُ مراجعةُ الطلب وCI وMain Gate.
+4. سرّا `DEPLOY_SSH_KEY` و`DEPLOY_KNOWN_HOSTS` في GitHub: من يملك المستودعَ إداريًّا يملك النشر.
+5. ثغراتُ الجهاز من #345 (مفتاحُ root بلا عبارة مرور، ومفتاحا root الآخران، وتوكن `gh` الإداريّ) خارجَ هذا.
+
+#### اختياريّ، بموافقة المالك وحدها: `deploy.sh` من نسخةٍ يملكها root ومثبَّتةٍ ببصمة
+
+**ليس شرطًا لعمل النشر التلقائيّ** ولا ينفّذه أيُّ طلب. فكرتُه من `install-gate.sh --gate-only` في #394، بلا توقيع:
+`command=` يشير إلى غلافٍ يملكه root يتحقّق من بصمة نسخةٍ يملكها root ثمّ يشغّلها — فلا يغيّر حسابُ النشر ما يجري.
+والثمن: كلُّ تغييرٍ في `scripts/deploy.sh` على main لا يسري حتى يحدّث root النسخةَ (خطوةٌ لكلّ تغييرٍ في السكربت،
+**لا لكلّ نشر**) — وإلى أن يُحدَّث يجري السكربتُ المثبَّت السابق.
+
+الشروطُ قبل البدء (Go): جلسةُ root مفتوحةٌ لا تُغلق حتى النهاية؛ نسخةٌ من `~abaad-deploy/.ssh/authorized_keys`
+و`/etc/ssh/sshd_config.d/`؛ الإيداعُ الذي تُؤخذ منه النسخةُ على main ومنشورٌ وسليم.
+
+```bash
+# بحساب root، والجلسةُ مفتوحة. <SHA> إيداعٌ على main مراجَع
+install -d -o root -g root -m 755 /usr/local/lib/abaad-deploy /etc/ssh/authorized_keys
+git -C /var/www/abaad cat-file -e <SHA>^{commit}
+git -C /var/www/abaad show <SHA>:scripts/deploy.sh > /usr/local/lib/abaad-deploy/deploy.sh
+chown root:root /usr/local/lib/abaad-deploy/deploy.sh && chmod 644 /usr/local/lib/abaad-deploy/deploy.sh
+sha256sum /usr/local/lib/abaad-deploy/deploy.sh > /usr/local/lib/abaad-deploy/deploy.sh.sha256
+cat > /usr/local/sbin/abaad-deploy-pinned <<'W'
+#!/bin/bash
+# root:root 0755 — يتحقّق من البصمة ثمّ يشغّل النسخةَ المثبَّتة. SSH_ORIGINAL_COMMAND يمرّ كما هو.
+set -euo pipefail
+cd /usr/local/lib/abaad-deploy && sha256sum --quiet -c deploy.sh.sha256 || { echo "✗ نسخةُ deploy.sh لا تطابق بصمتها — لم يُلمس شيء" >&2; exit 1; }
+exec /bin/bash /usr/local/lib/abaad-deploy/deploy.sh
+W
+chown root:root /usr/local/sbin/abaad-deploy-pinned && chmod 755 /usr/local/sbin/abaad-deploy-pinned
+# مفتاحُ CI نفسُه، في ملفٍّ يملكه root، ويشير إلى الغلاف
+sed -E 's#^command="[^"]*"#command="/usr/local/sbin/abaad-deploy-pinned"#' ~abaad-deploy/.ssh/authorized_keys > /etc/ssh/authorized_keys/abaad-deploy
+chown root:root /etc/ssh/authorized_keys/abaad-deploy && chmod 644 /etc/ssh/authorized_keys/abaad-deploy
+printf 'Match User abaad-deploy\n    AuthorizedKeysFile /etc/ssh/authorized_keys/%%u\n    PermitUserRC no\n' > /etc/ssh/sshd_config.d/50-abaad-deploy-pinned.conf
+usermod -s /bin/sh abaad-deploy           # bash يقرأ ~/.bashrc قبل الأمر المقيّد
+sshd -t && systemctl reload ssh
+```
+
+التحقّق (No-Go إن سقط أيٌّ منها ← التراجع فورًا): دخولُ root جديدٌ من جهازٍ آخر ينجح؛ `sshd -T -C user=abaad-deploy,host=x,addr=127.0.0.1 | grep -i authorizedkeysfile`
+يُظهر الملفَّ الجديد؛ Deploy Main يدويًّا ينجح؛ وبصمةٌ غيرُ صالحة تُرفض؛ والموقعُ 200.
+**التحديث** عند تغيّر `scripts/deploy.sh` على main: الأوامرُ الأربعة (`git show` … `sha256sum`) بالإيداع الجديد.
+
+التراجع (بحساب root، الجلسةُ نفسُها):
+
+```bash
+rm -f /etc/ssh/sshd_config.d/50-abaad-deploy-pinned.conf
+usermod -s /bin/bash abaad-deploy
+sshd -t && systemctl reload ssh           # يعود ~abaad-deploy/.ssh/authorized_keys كما كان (لم يُمسّ)
+rm -rf /etc/ssh/authorized_keys/abaad-deploy /usr/local/sbin/abaad-deploy-pinned /usr/local/lib/abaad-deploy
+```
 
 ## الرجوع بعد نشرٍ سيّئ — الكود وحده
 
@@ -431,8 +510,8 @@ bash /var/www/abaad/scripts/rollback-code.sh <commit>              # يُرجع 
 ```
 
 ثمّ **أرجِع main نفسَه** (Revert PR → CI → دمج): النشرُ التالي يسحب main كما هو،
-فيُعيد ما رجعتَ عنه إن لم يُرجَع هناك. و«Deploy Main» اليدويّ ينشر رأسَ main،
-لا إيداعًا أقدم.
+فيُعيد ما رجعتَ عنه إن لم يُرجَع هناك. و«Deploy Main» اليدويّ ينشر رأسَ main (بعد أن يتحقّق أنّ
+Main Gate أثبتته)، لا إيداعًا أقدم — و`deploy.sh` يرفض بصمةً أقدمَ ممّا على الخادم.
 
 **`rollback-code.sh` يرفض** حين تكون بين الحاليّ والهدف هجرة: الكودُ القديم على
 شكلٍ جديد قد لا يعمل. ذاك قرارٌ يُدرس — لا `migrate:rollback` في عجلة.

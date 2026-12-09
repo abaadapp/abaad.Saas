@@ -434,7 +434,9 @@ sudo rm -f /etc/sudoers.d/abaad-deploy
 
 **الانتقال:** `command=` يشغّل `deploy.sh` **الذي على الخادم** — نسخةَ الإصدار السابق. فأوّلُ نشرٍ بعد دمج هذا
 يجري بالسكربت القديم: يتجاهل البصمةَ المرسَلة ويسحب رأسَ main، وتحرسه خطوةُ المقارنة كما اليوم. ومن النشر الثاني
-يُثبَّت على البصمة وتسري الحمايات. (فُحص الإنتاجُ قراءةً 2026-12-09: `.git/config` ثمانيةُ مفاتيح كلُّها مقبولة،
+يُثبَّت على البصمة وتسري الحمايات. **فيُدمج هذا الطلبُ وحده، ولا دمجَ بعده حتى ينتهي نشرُه:** حينها يكون الرأسُ هو البصمةَ المرسلة،
+فيُنشر ما فُحص. وإن تقدّم main في تلك الثواني نشر السكربتُ القديم الرأسَ الأحدث، ثمّ سقطت خطوةُ «قراءة ما يعمل على الخادم»
+بخطأٍ صريح («نشر غيرَ ما أُرسل»)، فلا يُوسَم. وهذا الرأسُ بلغ الخادمَ قبل أن تُثبته بوّابتُه. (فُحص الإنتاجُ قراءةً 2026-12-09: `.git/config` ثمانيةُ مفاتيح كلُّها مقبولة،
 ولا خطّاف، ولا `~/.gitconfig` ولا `~/.npmrc` ولا `/etc/gitconfig` — فلا يُرفض النشرُ الثاني.)
 
 **إن رفض النشرُ `.git`:** لا تُصلحه بالسكربت. ادخل بـroot، واقرأ ما وُجد، واحذفه (خطّافًا أو مفتاحًا)، ثمّ
@@ -442,57 +444,75 @@ sudo rm -f /etc/sudoers.d/abaad-deploy
 
 **ما يبقى (يُعرف ولا يُخفى):**
 1. `deploy.sh` نفسُه يجري من شجرةٍ يملكها حسابُ النشر: كودٌ خبيثٌ من نشرٍ سابقٍ قد يغيّره، فيجري في النشر التالي.
-   الفحوصُ أعلاه داخلَه — لا تحرس نفسَها. يسدّه الإجراءُ الاختياريّ أدناه.
-2. `~/.ssh/authorized_keys` يملكه حسابُ النشر: يستطيع كودٌ يجري به أن يزيل `command=`. يسدّه الإجراءُ نفسُه.
+   الفحوصُ أعلاه داخلَه — لا تحرس نفسَها. يسدّه المدخلُ الثابت أدناه.
+2. `~/.ssh/authorized_keys` يملكه حسابُ النشر: يستطيع كودٌ يجري به أن يزيل `command=`. يسدّه المدخلُ نفسُه.
 3. ما يدخل main بعد المراجعة وCI يُنشر تلقائيًّا — هذا هو القرار؛ والحارسُ مراجعةُ الطلب وCI وMain Gate.
 4. سرّا `DEPLOY_SSH_KEY` و`DEPLOY_KNOWN_HOSTS` في GitHub: من يملك المستودعَ إداريًّا يملك النشر.
 5. ثغراتُ الجهاز من #345 (مفتاحُ root بلا عبارة مرور، ومفتاحا root الآخران، وتوكن `gh` الإداريّ) خارجَ هذا.
 
-#### اختياريّ، بموافقة المالك وحدها: `deploy.sh` من نسخةٍ يملكها root ومثبَّتةٍ ببصمة
+#### المدخلُ الثابت بيد root — خطوةٌ واحدةٌ على الخادم، بموافقة المالك **المنفصلة**
 
-**ليس شرطًا لعمل النشر التلقائيّ** ولا ينفّذه أيُّ طلب. فكرتُه من `install-gate.sh --gate-only` في #394، بلا توقيع:
-`command=` يشير إلى غلافٍ يملكه root يتحقّق من بصمة نسخةٍ يملكها root ثمّ يشغّلها — فلا يغيّر حسابُ النشر ما يجري.
-والثمن: كلُّ تغييرٍ في `scripts/deploy.sh` على main لا يسري حتى يحدّث root النسخةَ (خطوةٌ لكلّ تغييرٍ في السكربت،
-**لا لكلّ نشر**) — وإلى أن يُحدَّث يجري السكربتُ المثبَّت السابق.
+**ليس شرطًا لعمل النشر التلقائيّ**، ولا ينفّذه أيُّ طلب. يسدّ الخطرين ١ و٢ أعلاه بلا أيّ خطوةٍ لكلّ نشر.
 
-الشروطُ قبل البدء (Go): جلسةُ root مفتوحةٌ لا تُغلق حتى النهاية؛ نسخةٌ من `~abaad-deploy/.ssh/authorized_keys`
-و`/etc/ssh/sshd_config.d/`؛ الإيداعُ الذي تُؤخذ منه النسخةُ على main ومنشورٌ وسليم.
+`deploy/abaad-deploy-entry.sh` يُركَّب مرّةً في `/usr/local/sbin/abaad-deploy-entry` (root:root 0755)، ويصير هو `command=`
+في ملفّ مفاتيح يملكه root. وهو يجري بحساب النشر، ويفعل بالترتيب:
+1. ينظّف البيئة (`env -i`).
+2. يقبل البصمة ٤٠ خانة لا غير.
+3. يفحص `.git` قبل الجلب.
+4. يجلب main بمواصفةٍ صريحة، ويتحقّق أنّ البصمة عليه.
+5. يقرأ `scripts/deploy.sh` **من ذلك الإيداع**، ويعيد حساب بصمة كلّ كائنٍ في الطريق إليه: الإيداع ← الشجرة ← scripts ← الملفّ. فكائنٌ عُبث به في `.git` يُرفض.
+6. يشغّله نصًّا (`bash -c`) لا ملفًّا.
+
+فتغييرُ `deploy.sh` يمرّ بالطلب وCI كأيّ كود، والمدخلُ نفسُه لا يكاد يتغيّر. والرجوعُ محلّيٌّ بيد root وحده:
+`sudo -u abaad-deploy -H /usr/local/sbin/abaad-deploy-entry rollback <إيداع>`، ويُقرأ فيه `rollback-code.sh` من رأس main
+بالتحقّق نفسه. ولا يُرجَع عبر SSH: `command=` لا يمرّر وسائط.
+
+**مقارنةً بنسخةٍ مثبَّتةٍ ببصمة sha256 (البديل الأوّل):**
+
+| | نسخةُ deploy.sh المثبَّتة | المدخلُ الثابت |
+|---|---|---|
+| تغييرُ deploy.sh | يحتاج root لإعادة التثبيت كلَّ مرّة | يسري بالدمج وحده |
+| ما يُشغَّل | نسخةٌ قديمةٌ حتى يُحدّثها root | deploy.sh من الإيداع المنشور نفسه |
+| كائنٌ عُبث به في .git | لا يعنيها | يُرفض |
+
+**ما لا يحرسه:** عمليّةٌ حيّةٌ تجري بحساب النشر نفسه، لا ملفٌّ مزروع، تملك ما يملكه المدخل. ويبقى الكودُ نفسُه مملوكًا لحساب النشر.
+
+الشروطُ قبل البدء (Go):
+- جلسةُ root مفتوحةٌ لا تُغلق حتى النهاية.
+- `perl -MDigest::SHA -e1` ينجح (فُحص على الإنتاج 2026-12-09: perl 5.38).
+- هذا الطلبُ منشورٌ وسليم.
 
 ```bash
-# بحساب root، والجلسةُ مفتوحة. <SHA> إيداعٌ على main مراجَع
-install -d -o root -g root -m 755 /usr/local/lib/abaad-deploy /etc/ssh/authorized_keys
+# بحساب root. <SHA> = إيداعٌ على main فيه deploy/abaad-deploy-entry.sh
 git -C /var/www/abaad cat-file -e <SHA>^{commit}
-git -C /var/www/abaad show <SHA>:scripts/deploy.sh > /usr/local/lib/abaad-deploy/deploy.sh
-chown root:root /usr/local/lib/abaad-deploy/deploy.sh && chmod 644 /usr/local/lib/abaad-deploy/deploy.sh
-sha256sum /usr/local/lib/abaad-deploy/deploy.sh > /usr/local/lib/abaad-deploy/deploy.sh.sha256
-cat > /usr/local/sbin/abaad-deploy-pinned <<'W'
-#!/bin/bash
-# root:root 0755 — يتحقّق من البصمة ثمّ يشغّل النسخةَ المثبَّتة. SSH_ORIGINAL_COMMAND يمرّ كما هو.
-set -euo pipefail
-cd /usr/local/lib/abaad-deploy && sha256sum --quiet -c deploy.sh.sha256 || { echo "✗ نسخةُ deploy.sh لا تطابق بصمتها — لم يُلمس شيء" >&2; exit 1; }
-exec /bin/bash /usr/local/lib/abaad-deploy/deploy.sh
-W
-chown root:root /usr/local/sbin/abaad-deploy-pinned && chmod 755 /usr/local/sbin/abaad-deploy-pinned
-# مفتاحُ CI نفسُه، في ملفٍّ يملكه root، ويشير إلى الغلاف
-sed -E 's#^command="[^"]*"#command="/usr/local/sbin/abaad-deploy-pinned"#' ~abaad-deploy/.ssh/authorized_keys > /etc/ssh/authorized_keys/abaad-deploy
-chown root:root /etc/ssh/authorized_keys/abaad-deploy && chmod 644 /etc/ssh/authorized_keys/abaad-deploy
-printf 'Match User abaad-deploy\n    AuthorizedKeysFile /etc/ssh/authorized_keys/%%u\n    PermitUserRC no\n' > /etc/ssh/sshd_config.d/50-abaad-deploy-pinned.conf
+git -C /var/www/abaad show <SHA>:deploy/abaad-deploy-entry.sh > /root/abaad-deploy-entry.new
+install -o root -g root -m 0755 /root/abaad-deploy-entry.new /usr/local/sbin/abaad-deploy-entry && rm /root/abaad-deploy-entry.new
+install -d -o root -g root -m 0755 /etc/ssh/authorized_keys
+sed -E 's#^command="[^"]*"#command="/usr/local/sbin/abaad-deploy-entry"#' ~abaad-deploy/.ssh/authorized_keys > /etc/ssh/authorized_keys/abaad-deploy
+chown root:root /etc/ssh/authorized_keys/abaad-deploy && chmod 0644 /etc/ssh/authorized_keys/abaad-deploy
+printf 'Match User abaad-deploy\n    AuthorizedKeysFile /etc/ssh/authorized_keys/%%u\n    PermitUserRC no\n' > /etc/ssh/sshd_config.d/50-abaad-deploy-entry.conf
 usermod -s /bin/sh abaad-deploy           # bash يقرأ ~/.bashrc قبل الأمر المقيّد
 sshd -t && systemctl reload ssh
 ```
 
-التحقّق (No-Go إن سقط أيٌّ منها ← التراجع فورًا): دخولُ root جديدٌ من جهازٍ آخر ينجح؛ `sshd -T -C user=abaad-deploy,host=x,addr=127.0.0.1 | grep -i authorizedkeysfile`
-يُظهر الملفَّ الجديد؛ Deploy Main يدويًّا ينجح؛ وبصمةٌ غيرُ صالحة تُرفض؛ والموقعُ 200.
-**التحديث** عند تغيّر `scripts/deploy.sh` على main: الأوامرُ الأربعة (`git show` … `sha256sum`) بالإيداع الجديد.
+التحقّق (أيُّ سقوطٍ فيه = No-Go، والتراجعُ فورًا):
+- دخولُ root جديدٌ من جهازٍ آخر ينجح.
+- `sshd -T -C user=abaad-deploy,host=x,addr=127.0.0.1 | grep -i authorizedkeysfile` يُظهر الملفَّ الجديد.
+- Deploy Main يدويًّا ينجح، وسجلُّه يبدأ بسطر «المدخل: scripts/deploy.sh من …».
+- الموقعُ يردّ 200.
 
-التراجع (بحساب root، الجلسةُ نفسُها):
+التراجع (بحساب root، والجلسةُ نفسُها مفتوحة):
 
 ```bash
-rm -f /etc/ssh/sshd_config.d/50-abaad-deploy-pinned.conf
+rm -f /etc/ssh/sshd_config.d/50-abaad-deploy-entry.conf
 usermod -s /bin/bash abaad-deploy
 sshd -t && systemctl reload ssh           # يعود ~abaad-deploy/.ssh/authorized_keys كما كان (لم يُمسّ)
-rm -rf /etc/ssh/authorized_keys/abaad-deploy /usr/local/sbin/abaad-deploy-pinned /usr/local/lib/abaad-deploy
+rm -f /etc/ssh/authorized_keys/abaad-deploy /usr/local/sbin/abaad-deploy-entry
+cat ~abaad-deploy/.ssh/authorized_keys     # يعود هو المعتمَد: تأكّد أنّه سطرُ command= الأصليّ — حسابُ النشر يكتبه
 ```
+
+جُرِّب في بيئةٍ معزولة: التركيب، والنشر، والرجوع، وتجاهلُ authorized_keys الذي يكتبه حسابُ النشر، وتجاهلُ deploy.sh المعدَّل
+في الشجرة، ورفضُ كائنٍ عُبث به، وبقاءُ جلسة root، والتراجع (`abaad-deploy-checks/deploy-hardening-2026-12-09/round2`).
 
 ## الرجوع بعد نشرٍ سيّئ — الكود وحده
 

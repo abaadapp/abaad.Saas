@@ -527,7 +527,7 @@ on_exit() {
         if [[ -s "$FAILED_FILE" ]]; then cat "$FAILED_FILE"; else recovery_block; fi
     fi
     # والنسخةُ التي يجري منها السكربت (أعلاه) تحذف نفسَها هنا: `exec` أسقط فخَّها هناك
-    [[ "$(basename "${BASH_SOURCE[0]}")" != abaad-deploy.*.sh ]] || rm -f "${BASH_SOURCE[0]}"
+    [[ "$(basename "${BASH_SOURCE[0]:-x}")" != abaad-deploy.*.sh ]] || rm -f "${BASH_SOURCE[0]}"
 }
 trap on_exit EXIT
 # وإشارةٌ تقطع النشر — إلغاءُ Deploy Main أو انقطاعُ SSH (HUP) أو قتلٌ لطيف — تمرّ بـon_exit
@@ -774,7 +774,8 @@ PREFLIGHT=$?
 set -e
 
 step "الموقع"
-CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$HEALTH_URL" || echo 000)"
+# ‏-q أوّلًا: لا ~/.curlrc (يكتبه حسابُ النشر) يوجّه فحصَ الصحّة إلى ما يردّ 200 دائمًا
+CODE="$(curl -q -s -o /dev/null -w '%{http_code}' --max-time 15 "$HEALTH_URL" || echo 000)"
 if [[ "$CODE" == "200" ]]; then
     ok "$HEALTH_URL → 200"
 else

@@ -44,7 +44,8 @@ if [[ "${ROLLBACK_DETACHED:-}" != "1" ]]; then
     ROLLBACK_DETACHED=1 exec bash "$SELF" "$@"
 fi
 # والنسخةُ تحذف نفسَها حين تنتهي، نجحت أو فشلت
-ME="${BASH_SOURCE[0]}"
+# (ومن مدخل root — abaad-deploy-entry — يجري نصًّا بـbash -c فلا ملفّ: BASH_SOURCE فارغ)
+ME="${BASH_SOURCE[0]:-x}"
 [[ "$(basename "$ME")" == abaad-rollback.* ]] && trap 'rm -f "$ME"' EXIT
 # (وبعد التجربة الجافّة يحلّ محلَّه `on_exit` أدناه — يحذفها هو ويُطلق الطابور)
 
@@ -489,7 +490,8 @@ else
 fi
 
 step "الموقع"
-CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$HEALTH_URL" || echo 000)"
+# ‏-q أوّلًا: لا ~/.curlrc (يكتبه حسابُ النشر) يوجّه فحصَ الصحّة إلى ما يردّ 200 دائمًا
+CODE="$(curl -q -s -o /dev/null -w '%{http_code}' --max-time 15 "$HEALTH_URL" || echo 000)"
 [[ "$CODE" == "200" ]] || die "الموقع يردّ $CODE بعد الرجوع إلى $TO. لا تستعِد القاعدة؛ انظر سجلَّ storage/logs، أو عُد إلى $FROM:
     bash $APP_DIR/scripts/rollback-code.sh $FROM"
 ok "$HEALTH_URL → 200"

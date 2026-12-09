@@ -12906,5 +12906,10 @@
     "ما سُدِّد من مبيعات الفترة — لا كلُّ المقبوضات فيها": "Paid on this period's sales — not all receipts in it",
     "خلال الفترة": "During the period",
     "الإجمالي الحالي": "Current total",
-    "عملاء جدد في الفترة": "New customers in the period"
+    "عملاء جدد في الفترة": "New customers in the period",
+    "مبيعات اليوم حسب الساعة": "Today's sales by hour",
+    "مبيعات الأسبوع حسب اليوم": "This week's sales by day",
+    "مبيعات الشهر حسب اليوم": "This month's sales by day",
+    "مبيعات السنة حسب الشهر": "This year's sales by month",
+    "المبيعات في آخر ١٢ شهرًا": "Sales over the last 12 months"
 }

@@ -32,6 +32,8 @@ export interface User {
     avatar: string | null;
     branch: string | null;
     businessId: number | null;
+    /** موظّفُ مبيعات المنصّة — يبلغ CRM وحدَه */
+    crmOnly?: boolean;
 }
 
 export interface Branch {

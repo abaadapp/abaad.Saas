@@ -70,6 +70,8 @@ class Notifications
         'support-reply-' => [self::INFO, self::AUTO],
         'support-' => [self::INFO, self::AUTO],
         'sub-' => [self::INFO, self::MANUAL],
+        // طلبُ تواصلٍ من الموقع — خبرٌ يزول بفتح الملفّ (`CrmWebsiteInquiries::unreadLeads`)
+        'crm-inquiry-' => [self::INFO, self::MANUAL],
         // تسجيلٌ ذاتيٌّ من الموقع — خبرٌ لمدير المنصّة يُقرأ ويُخفى، لا شيءَ يُنجَز
         'self-signup-business-' => [self::INFO, self::MANUAL],
         // لا نسخةَ احتياطيّةً ناجحةً منذ 36 ساعة — لمدير المنصّة وحدَه، ويُغلق حين تنجح نسخة (`BackupHealth`)

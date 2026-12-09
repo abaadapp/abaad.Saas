@@ -63,7 +63,7 @@ interface Lead {
     lostReasonLabel: string | null;
     lostNote: string | null;
     convertedAt: string | null;
-    business: { id: number; name: string; url: string } | null;
+    business: { id: number; name: string; url: string | null } | null;
 }
 
 interface Note {
@@ -127,6 +127,8 @@ interface Props {
     plans: SelectOption[];
     taskPriorities: SelectOption[];
     businesses: SelectOption[];
+    /* الربطُ بمتجرٍ لمدير المنصّة وحدَه — لا لموظّف مبيعاتها */
+    canConvert: boolean;
 }
 
 const TONE: Record<string, string> = {
@@ -235,6 +237,7 @@ export default function CrmLeadShow() {
         plans,
         taskPriorities,
         businesses,
+        canConvert,
     } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
 
@@ -313,10 +316,12 @@ export default function CrmLeadShow() {
                                     <UserX className="size-4" />
                                     {t("تسجيل خسارة")}
                                 </Button>
-                                <Button onClick={() => setConverting(true)}>
-                                    <Link2 className="size-4" />
-                                    {t("تحويل إلى عميل")}
-                                </Button>
+                                {canConvert && (
+                                    <Button onClick={() => setConverting(true)}>
+                                        <Link2 className="size-4" />
+                                        {t("تحويل إلى عميل")}
+                                    </Button>
+                                )}
                             </>
                         )}
                     </>
@@ -370,13 +375,15 @@ export default function CrmLeadShow() {
                             name: lead.business.name,
                         })}
                     </span>
-                    <SmartLink
-                        routeName="super-admin.businesses.show"
-                        href={lead.business.url}
-                        className="font-medium underline"
-                    >
-                        {t("افتح ملفّ المتجر")}
-                    </SmartLink>
+                    {lead.business.url && (
+                        <SmartLink
+                            routeName="super-admin.businesses.show"
+                            href={lead.business.url}
+                            className="font-medium underline"
+                        >
+                            {t("افتح ملفّ المتجر")}
+                        </SmartLink>
+                    )}
                 </div>
             )}
 

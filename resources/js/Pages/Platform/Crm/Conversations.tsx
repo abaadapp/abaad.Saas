@@ -92,7 +92,7 @@ interface Active {
     nextFollowUpAt: string | null;
     notesSummary: string | null;
     url: string;
-    business: { name: string; url: string } | null;
+    business: { name: string; url: string | null } | null;
     windowOpen: boolean;
     windowEndsAt: string | null;
     /** لمَ لا يخرج ردٌّ الآن — و`null` إن كان يخرج */
@@ -161,6 +161,11 @@ export default function CrmConversations() {
      * ما لم يقرأه أحد.
      */
     const suggestion = (usePage().props as unknown as { suggestion?: Suggestion }).suggestion;
+    /*
+     * وموظّفُ مبيعات المنصّة يقرأ ولا يُرسل — الإرسالُ والمساعدُ لمدير المنصّة
+     * وحدَه (`routes/web.php`)، فلا يُرسم له مُحرِّرٌ يردّه بـ٤٠٣.
+     */
+    const crmOnly = usePage<PageProps>().props.auth?.user.crmOnly === true;
     const t = useTranslate();
     const [query, setQuery] = useState(filters.q ?? '');
     const [pane, setPane] = useState<Pane>(active ? 'thread' : 'list');
@@ -340,9 +345,11 @@ export default function CrmConversations() {
                                 <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[#f3f4f6] bg-[#eff6ff] px-3 py-2 text-[12px] text-[#1e40af]">
                                     <Building2 className="size-3.5 shrink-0" />
                                     <span>{t('مشترك — :name', { name: active.business.name })}</span>
-                                    <SmartLink routeName="super-admin.businesses.show" href={active.business.url} className="underline">
-                                        {t('افتح ملفّ المتجر')}
-                                    </SmartLink>
+                                    {active.business.url && (
+                                        <SmartLink routeName="super-admin.businesses.show" href={active.business.url} className="underline">
+                                            {t('افتح ملفّ المتجر')}
+                                        </SmartLink>
+                                    )}
                                 </div>
                             )}
 
@@ -405,14 +412,20 @@ export default function CrmConversations() {
                                 </ConversationThread>
                             )}
 
-                            <CrmComposer
-                                active={active}
-                                assistant={assistant}
-                                suggestion={suggestion}
-                                maxFiles={maxFiles}
-                                maxKb={maxKb}
-                                extensions={extensions}
-                            />
+                            {crmOnly ? (
+                                <p className="shrink-0 border-t border-[#f3f4f6] px-3 py-2.5 text-[12px] text-[#6b7280]">
+                                    {t('قراءة فقط — الردّ من خطّ المبيعات لمدير المنصة.')}
+                                </p>
+                            ) : (
+                                <CrmComposer
+                                    active={active}
+                                    assistant={assistant}
+                                    suggestion={suggestion}
+                                    maxFiles={maxFiles}
+                                    maxKb={maxKb}
+                                    extensions={extensions}
+                                />
+                            )}
                         </>
                     )
                 }

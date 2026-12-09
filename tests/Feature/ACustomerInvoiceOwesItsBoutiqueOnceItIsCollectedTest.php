@@ -784,7 +784,7 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
             $this->credit($invoice, 10, [], CustomerCreditNote::DISCOUNT);
             $this->fail('قُبل خصمٌ بمبلغٍ يمسّ ثمنَ قطع البوتيك الباقية');
         } catch (RuntimeException $e) {
-            $this->assertStringContainsString('لا يُصدَر إشعارٌ بمبلغٍ وحده بأكثر من 0.000', $e->getMessage());
+            $this->assertStringContainsString('كلُّه ثمنُ قطع بوتيك لم تُرجَع — فلا يُصدَر عليها إشعارٌ بمبلغٍ وحده بأيّ سبب', $e->getMessage());
         }
         $this->assertSame($before[0] + 1, CustomerCreditNote::count());
     }

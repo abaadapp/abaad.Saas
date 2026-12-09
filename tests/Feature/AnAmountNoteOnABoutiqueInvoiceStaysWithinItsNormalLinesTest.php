@@ -8,6 +8,7 @@ use App\Models\Branch;
 use App\Models\BranchStock;
 use App\Models\Business;
 use App\Models\Currency;
+use App\Models\Coupon;
 use App\Models\Customer;
 use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
@@ -18,6 +19,7 @@ use App\Models\RecipeItem;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\BilledOrderCancel;
+use App\Support\BoutiqueAmountCap;
 use App\Support\BoutiqueInvoiceDues;
 use App\Support\BoutiquePartialReturns;
 use App\Support\Boutiques;
@@ -80,6 +82,13 @@ class AnAmountNoteOnABoutiqueInvoiceStaysWithinItsNormalLinesTest extends TestCa
     private Product $bouquet;
 
     private int $n = 0;
+
+    /** لا بقيةَ للبنود العاديّة: كلُّ ما بقي ثمنُ قطع — ورسالتُه وحدها (عربيّةً وإنجليزيّةً في lang/en.json) */
+    private static function only(float $left, string $path): string
+    {
+        return 'ما بقي على هذه الفاتورة ('.number_format($left, 3).') كلُّه ثمنُ قطع بوتيك لم تُرجَع — فلا يُصدَر عليها إشعارٌ بمبلغٍ وحده بأيّ سبب، وإلّا دُفع للبوتيك ثمنُ ما رُدّ للعميل. إن عادت قطعة: '.$path
+            .'. وخصمٌ أو تصحيحٌ بمبلغٍ على ثمن قطعة البوتيك لا طريقَ له بعد: ينتظر قرار المحاسب في من يتحمّله.';
+    }
 
     private static function cap(float $held, float $room, string $path): string
     {
@@ -280,7 +289,7 @@ class AnAmountNoteOnABoutiqueInvoiceStaysWithinItsNormalLinesTest extends TestCa
                     $path === 'off' => self::ORDER_OFF, $guarded => '*', default => self::cap(100, 20, $capPath),
                 }];
                 $cases["$basis/$path/boutique"] = [$basis, $path, 'boutique', match (true) {
-                    $path === 'off' => self::ORDER_OFF, $guarded => '*', default => self::cap(50, 0, $capPath),
+                    $path === 'off' => self::ORDER_OFF, $guarded => '*', default => self::only(50, $capPath),
                 }];
             }
         }
@@ -343,7 +352,7 @@ class AnAmountNoteOnABoutiqueInvoiceStaysWithinItsNormalLinesTest extends TestCa
         $this->assertRefusedAndStill(fn () => $this->door($invoice, ['amount' => 15.001, 'basis' => CustomerCreditNote::ERROR]), self::cap(100, 15, self::PATH_ORDER_NO_CANCEL), $invoice, 'بعد خصم 5');
         $this->assertSame([], $this->door($invoice, ['amount' => 15, 'basis' => CustomerCreditNote::ERROR]), 'السقفُ نفسُه يمرّ');
         foreach ([CustomerCreditNote::RETURN, CustomerCreditNote::DISCOUNT, CustomerCreditNote::ERROR] as $basis) {
-            $this->assertRefusedAndStill(fn () => $this->door($invoice, ['amount' => 0.001, 'basis' => $basis]), self::cap(100, 0, self::PATH_ORDER_NO_CANCEL), $invoice, 'سقفٌ مستنفد: '.$basis);
+            $this->assertRefusedAndStill(fn () => $this->door($invoice, ['amount' => 0.001, 'basis' => $basis]), self::only(100, self::PATH_ORDER_NO_CANCEL), $invoice, 'سقفٌ مستنفد: '.$basis);
         }
         $this->assertSame(2, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count());
         $this->assertSame(2.0, (float) Boutiques::statement($this->shop->id, $this->lama->id, '2027-02')['quantity'], 'مستحقُّ الحقيبتين كما هو');
@@ -390,6 +399,103 @@ class AnAmountNoteOnABoutiqueInvoiceStaysWithinItsNormalLinesTest extends TestCa
             'بقي من الطلب '.$plain->number.' 20.000 فقط بعد إشعاراتٍ سُمّيت عنه — لا يُسمّى عنه إشعارٌ أكبر.', $invoice, 'فوق ما للطلب العاديّ (#285 يسبق السقف)');
         $this->assertSame([], $this->door($invoice, ['amount' => 20, 'basis' => CustomerCreditNote::RETURN, 'order_id' => $plain->id]));
         $this->assertNull(BilledOrderCancel::refusal($boutique->fresh()), 'طريقُ القطعة باقٍ');
+    }
+
+    /* ═══ ٢ب · ما يدخل السقفَ كما يُعامَل اليوم: خصمُ الطلب، وأجرةُ التوصيل، والضريبة ═══ */
+
+    /** بيعٌ آجلٌ بكوبون (10%) وأجرة توصيل — حقيبتان (100.000) ووردتان (20.000) */
+    private function saleWith(array $extra): Order
+    {
+        Coupon::firstOrCreate(['business_id' => $this->shop->id, 'code' => 'TEN'], ['type' => 'نسبة', 'value' => 10, 'active' => true]);
+        $this->withSession(['current_branch' => $this->branch->id])->postJson('/pos/checkout', $extra + [
+            'items' => [['id' => $this->bag->id, 'name' => $this->bag->name, 'qty' => 2, 'price' => 50.0], ['id' => $this->rose->id, 'name' => $this->rose->name, 'qty' => 2, 'price' => 10.0]],
+            'payment_method' => 'نقدي', 'credit' => true, 'paid_now' => 0, 'customer_id' => $this->hotel->id, 'client_uuid' => uniqid('d', true), 'coupon_code' => 'TEN',
+        ])->assertOk();
+
+        return Order::where('business_id', $this->shop->id)->latest('id')->firstOrFail();
+    }
+
+    /**
+     * خصمُ الطلب: ورقةُ الطلب الواحد توزّعه على بنودها (`fromOrder`) — الحقيبتان 90.000 والورد 18.000 من 108.000؛
+     * وورقةُ الشهر تكتب بنودَها بلا خصم وخصمَ الطلب في رأسها (`consolidate`) — فيُوزَّع بالنسبة نفسِها. والسقفُ واحد: 18.000.
+     */
+    public function test_an_order_discount_is_shared_by_the_lines_on_a_single_order_invoice_and_on_a_monthly_one(): void
+    {
+        $this->linesOn();
+        foreach (['single' => false, 'monthly' => true] as $why => $monthly) {
+            $this->hotel->forceFill(['monthly_billing' => $monthly])->save();
+            $order = $this->saleWith([]);
+            $this->assertSame(12.0, round((float) $order->discount, 3));
+            $invoice = $monthly
+                ? CustomerInvoices::issue(CustomerInvoices::consolidate($this->hotel, [$order->id], [], $this->owner->id), $this->owner->id)->fresh()
+                : CustomerInvoices::issue(CustomerInvoices::fromOrder($order, [], $this->owner->id), $this->owner->id)->fresh();
+            $this->assertSame(108.0, round((float) $invoice->total, 3), $why);
+            $this->assertSame(90.0, BoutiqueAmountCap::held($invoice)[0], 'حصّةُ الحقيبتين بعد الخصم — '.$why);
+
+            $path = BoutiquePartialReturns::returnableByLines($invoice) ? self::PATH_ORDER : 'ألغِ طلب قطعة البوتيك فيُسأل عن كل قطعة';
+            $expected = BoutiquePartialReturns::returnableByLines($invoice) ? self::cap(90, 18, $path) : self::ORDER_OFF;
+            $this->assertRefusedAndStill(fn () => $this->door($invoice, ['amount' => 18.001, 'basis' => CustomerCreditNote::DISCOUNT]), $expected, $invoice, $why);
+            if (BoutiquePartialReturns::returnableByLines($invoice)) {
+                $this->assertSame([], $this->door($invoice, ['amount' => 18, 'basis' => CustomerCreditNote::DISCOUNT]), $why);
+            }
+        }
+    }
+
+    /** وأجرةُ التوصيل في إجماليّ الطلب لا في بنده: تُعامَل بقيةً عاديّة (ليست ثمنَ قطعة) — 113.000 − 90.000 = 23.000 */
+    public function test_a_delivery_fee_is_normal_room(): void
+    {
+        $this->linesOn();
+        $invoice = CustomerInvoices::issue(CustomerInvoices::fromOrder($this->saleWith(['delivery_fee' => 5]), [], $this->owner->id), $this->owner->id)->fresh();
+        $this->assertSame(113.0, round((float) $invoice->total, 3));
+        $this->assertRefusedAndStill(fn () => $this->door($invoice, ['amount' => 23.001, 'basis' => CustomerCreditNote::ERROR]), self::cap(90, 23, self::PATH_ORDER), $invoice, 'التوصيل');
+        $this->assertSame([], $this->door($invoice, ['amount' => 23, 'basis' => CustomerCreditNote::ERROR]));
+    }
+
+    /**
+     * والضريبة: ثمنُ البند ما يدفعه العميل عنه بضريبته (`line_total`)، والإشعارُ والإجماليُّ بضريبتهما — فالسقفُ بضريبته.
+     * غيرُ شاملة 5%: الحقيبة 52.500 والورد 21.000 (73.500) ← السقف 21.000؛ وشاملة: 50.000 و20.000 ← 20.000. والإشعارُ يحمل ضريبتَه (م155).
+     */
+    public static function vatModes(): array
+    {
+        return ['exclusive' => ['exclusive', 52.5, 21.0, 1.0], 'inclusive' => ['inclusive', 50.0, 20.0, 0.952]];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('vatModes')]
+    public function test_vat_is_inside_both_the_piece_and_the_room(string $mode, float $held, float $room, float $tax): void
+    {
+        Setting::where('business_id', $this->shop->id)->where('key', 'vat_enabled')->update(['value' => '1']);
+        foreach (['vat_rate' => '5', 'tax_mode' => $mode] as $k => $v) {
+            Setting::create(['business_id' => $this->shop->id, 'key' => $k, 'value' => $v]);
+        }
+        $this->turnOnPolicy($this->shop->id, BoutiqueSwitches::INVOICE_DUES);
+        $invoice = $this->direct([[$this->bag, 1], [$this->rose, 2]]);
+        $this->assertSame(round($held + $room, 3), round((float) $invoice->total, 3));
+        $this->assertSame($held, BoutiqueAmountCap::held($invoice)[0]);
+
+        $this->assertRefusedAndStill(fn () => $this->door($invoice, ['amount' => $room + 0.001, 'basis' => CustomerCreditNote::DISCOUNT]), self::cap($held, $room, self::PATH_MANUAL), $invoice, $mode);
+        $this->assertSame([], $this->door($invoice, ['amount' => $room, 'tax_amount' => $tax, 'basis' => CustomerCreditNote::DISCOUNT]), 'الإشعارُ بضريبته (م155)');
+    }
+
+    /**
+     * M13: ورقةٌ قديمة لم تحفظ بنودُها `order_item_id`، وعليها خصمٌ قديمٌ لا يسمّي طلبًا: ينقص ما بقي على الفاتورة ولا ينقص
+     * حدَّ الطلب العاديّ (#285) — فالقطعةُ تُحجز بقيمتها في الطلب (`orderItem->total`)، وإلّا مرّ إرجاعٌ يسمّي الطلبَ العاديّ فوق بقيته.
+     */
+    public function test_an_older_invoice_with_an_earlier_unnamed_discount_still_holds_the_piece_by_its_order_value(): void
+    {
+        $this->linesOn();
+        $this->hotel->forceFill(['monthly_billing' => true])->save();
+        $boutique = $this->sale([[$this->bag, 1], [$this->rose, 1]]);   // 60.000
+        $plain = $this->sale([[$this->rose, 2]]);                       // 20.000
+        $invoice = CustomerInvoices::issue(CustomerInvoices::consolidate($this->hotel, [$boutique->id, $plain->id], [], $this->owner->id), $this->owner->id)->fresh();
+        // خصمٌ كُتب قبل هذا الحارس — يُكتب من الخدمة والسقفُ يسعه (80 − 50 = 30)
+        $this->assertSame([], $this->service($invoice, 15, CustomerCreditNote::DISCOUNT));
+        DB::table('customer_invoice_items')->where('customer_invoice_id', $invoice->id)->update(['order_item_id' => null]);
+        $this->assertSame(50.0, BoutiqueAmountCap::held($invoice->fresh())[0], 'القطعةُ بقيمتها في الطلب');
+
+        // 65.000 − 50.000 = 15.000 للطلب العاديّ — وحدُّه (#285) 20.000 لا يرى الخصمَ القديم
+        $this->assertRefusedAndStill(fn () => $this->door($invoice, ['amount' => 20, 'basis' => CustomerCreditNote::RETURN, 'order_id' => $plain->id]),
+            self::cap(50, 15, 'ألغِ طلب قطعة البوتيك فيُسأل عن كل قطعة'), $invoice, 'فوق بقية الطلب العاديّ');
+        $this->assertSame([], $this->door($invoice, ['amount' => 15, 'basis' => CustomerCreditNote::RETURN, 'order_id' => $plain->id]));
     }
 
     /* ═══ ٣ · والمفاتيحُ مطفأة: طريقُ القطعة لا يُغلق — والبنودُ العاديّة لها طريق ═══ */

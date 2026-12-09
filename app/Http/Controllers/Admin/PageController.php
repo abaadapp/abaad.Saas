@@ -15,6 +15,7 @@ use App\Models\CustomerAddress;
 use App\Models\JobTitle;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\PurchaseOrder;
 use App\Models\User;
 use App\Support\BoutiqueAccess;
 use App\Support\Boutiques;
@@ -40,6 +41,7 @@ use App\Support\ProductImages;
 use App\Support\PurchaseOrders;
 use App\Support\PurchaseOrderTotals;
 use App\Support\PurchaseUnits;
+use App\Support\ReportingPeriod;
 use App\Support\Reports;
 use App\Support\ReviewInvite;
 use App\Support\Roles;
@@ -812,6 +814,8 @@ class PageController extends Controller
     {
         $request = request();
         $all = Demo::suppliers();
+        // «كل الفترات» افتراضًا كما كانت البطاقات «منذ البداية»
+        $period = ReportingPeriod::fromQuery($request->query(), 'all');
         $page = InMemory::page(SuppliersList::rows($request, $all), $request, 25);
 
         return Inertia::render('Admin/Suppliers/Index', [
@@ -821,15 +825,41 @@ class PageController extends Controller
                 'q' => Search::term($request),
                 'sort' => in_array($request->query('sort'), SuppliersList::SORTS, true) ? $request->query('sort') : null,
                 'dir' => $request->query('dir') === 'asc' ? 'asc' : 'desc',
-            ],
+            ] + $period->params(),
             'sorts' => SuppliersList::SORTS,
             // البطاقاتُ للمورّدين كلِّهم لا لصفحةٍ منهم
-            'summary' => [
+            'summary' => self::suppliersSummary($all, $period),
+            'period' => $period->screen(Demo::bid()),
+        ]);
+    }
+
+    /**
+     * بطاقاتُ المورّدين: عددُهم رصيدٌ حاليّ، وأوامرُ الشراء ومن لديهم أوامر نشاطُ الفترة.
+     *
+     * «كل الفترات» من عدّاد المورّد نفسِه كما كان (`Demo::suppliers`)؛ وغيرُها
+     * أوامرُ شراءٍ تاريخُها في الفترة (`ordered_at`) — عامّةٌ لكلّ تاجر، لا من
+     * مشتريات سعود الخاصّة.
+     *
+     * @param  array<int, array<string, mixed>>  $all
+     * @return array{count: int, withOrders: int, orders: int}
+     */
+    private static function suppliersSummary(array $all, ReportingPeriod $period): array
+    {
+        if ($period->start === null && $period->end === null) {
+            return [
                 'count' => count($all),
                 'withOrders' => count(array_filter($all, fn ($s) => $s['orders_count'] > 0)),
                 'orders' => array_sum(array_column($all, 'orders_count')),
-            ],
-        ]);
+            ];
+        }
+
+        $orders = $period->bound(PurchaseOrder::where('business_id', Demo::bid())->whereNotNull('supplier_id'), 'ordered_at', date: true);
+
+        return [
+            'count' => count($all),
+            'withOrders' => (int) (clone $orders)->distinct()->count('supplier_id'),
+            'orders' => (int) $orders->count(),
+        ];
     }
 
     /*

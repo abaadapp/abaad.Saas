@@ -7,6 +7,7 @@ import SectionTabs, { CUSTOMER_TABS } from '@/Components/SectionTabs';
 import StatCard, { type Stat } from '@/Components/StatCard';
 import LiveUpdated from '@/Components/LiveUpdated';
 import useLiveRefresh from '@/hooks/useLiveRefresh';
+import PeriodControls, { type PeriodState } from '@/Components/PeriodControls';
 import ExportMenu from '@/Components/ExportMenu';
 import DataTable, { type Column, type ServerPagination } from '@/Components/DataTable';
 import Field, { Select } from '@/Components/Field';
@@ -40,6 +41,7 @@ interface Props {
     /** أعمدة يرتّبها الخادم — مصدرها `Sort::keys` في المتحكّم */
     sorts: string[];
     stats: Stat[];
+    period?: PeriodState;
     branches: Branch[];
     currentBranchId: number | null;
     /** من سُجّل قبل أن تُسأل لغتُه — جولةُ اللغة تُعرض حتى يصير صفرًا */
@@ -51,11 +53,15 @@ interface Props {
 }
 
 export default function CustomersIndex() {
-    const { customers, pagination, filters, sorts, stats, branches, currentBranchId, unlanguaged, phoneReview, portal, context } =
+    const { customers, pagination, filters, sorts, stats, branches, currentBranchId, unlanguaged, phoneReview, portal, context, period } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // تحديثٌ حيّ للبطاقات والقائمة — لا قوائم الفروع ولا إعدادات البوابة
-    const { updatedAt, refreshing } = useLiveRefresh({ only: ['customers', 'pagination', 'stats', 'unlanguaged', 'phoneReview'], interval: 20000 });
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['customers', 'pagination', 'stats', 'unlanguaged', 'phoneReview', 'period', 'filters'],
+        interval: 20000,
+        boundary: period?.next_boundary ?? null,
+    });
     const currency = context!.currency;
     const [adding, setAdding] = useState(false);
     const [importing, setImporting] = useState(false);
@@ -273,6 +279,9 @@ export default function CustomersIndex() {
             />
 
             <SectionTabs tabs={CUSTOMER_TABS} current="admin.customers.index" />
+
+            {/* شريطُ الفترة تحت العنوان وقبل البطاقات — «عملاء جدد» تتبعه، والإجماليّات حاليّة */}
+            {period && <PeriodControls period={period} params={filters} only={['stats', 'period', 'filters']} />}
 
             <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {stats.map((s, i) => (

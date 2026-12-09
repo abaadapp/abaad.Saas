@@ -12903,5 +12903,8 @@
     "مقارنة بالسنة السابقة": "vs. last year",
     "مقارنة بـ :from – :to": "vs. :from – :to",
     "عملاء جدد في الفترة: :n": "New in period: :n",
-    "ما سُدِّد من مبيعات الفترة — لا كلُّ المقبوضات فيها": "Paid on this period's sales — not all receipts in it"
+    "ما سُدِّد من مبيعات الفترة — لا كلُّ المقبوضات فيها": "Paid on this period's sales — not all receipts in it",
+    "خلال الفترة": "During the period",
+    "الإجمالي الحالي": "Current total",
+    "عملاء جدد في الفترة": "New customers in the period"
 }

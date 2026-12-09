@@ -15,6 +15,7 @@ use App\Support\Demo;
 use App\Support\Loyalty;
 use App\Support\MarketingSettings;
 use App\Support\Permissions;
+use App\Support\ReportingPeriod;
 use App\Support\Seo;
 use App\Support\FlowerOrder;
 use App\Support\Store\CheckoutFields;
@@ -1181,11 +1182,16 @@ class MarketingController extends Controller
      * الكوبونات ولم يُمنح العملاء كان يقرأ أرقامهم كلَّها من شاشةٍ لا تعرض
      * منها حرفًا.
      */
-    public function coupons(): Response
+    public function coupons(Request $request): Response
     {
+        // «كل الفترات» افتراضًا: «مرات الاستخدام» كانت منذ البداية — والفترةُ تضيّقها
+        $period = ReportingPeriod::fromQuery($request->query(), 'all');
+
         return Inertia::render('Admin/Marketing/Coupons', [
-            'stats' => Demo::couponStats(),
+            'stats' => Demo::couponStats($period),
             'coupons' => Demo::coupons(),
+            'period' => $period->screen($this->bid()),
+            'filters' => $period->params(),
         ]);
     }
 

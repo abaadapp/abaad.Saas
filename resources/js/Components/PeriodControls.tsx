@@ -66,6 +66,16 @@ export interface PeriodState {
     next_boundary?: string | null;
 }
 
+/**
+ * وسمُ بطاقة النشاط — «منذ البداية» لكلّ الفترات، و«خلال الفترة» لغيرها.
+ *
+ * والفترةُ نفسُها باسمها وتاريخيها في الشريط فوق البطاقات؛ والوسمُ يقول إنّ
+ * البطاقةَ تتبعها — في مقابل «رصيد حالي» لما لا يتبعها.
+ */
+export function activityHint(period?: Pick<PeriodState, 'from' | 'to'> | null): string {
+    return period && (period.from || period.to) ? 'خلال الفترة' : 'منذ البداية';
+}
+
 /** كلُّ مفتاحٍ في الرابط يخصّ الفترة — يُمسح عند اختيار غيرها */
 export const PERIOD_KEYS = ['range', 'period', 'month', 'month_from', 'month_to', 'year', 'from', 'to'] as const;
 
@@ -229,6 +239,37 @@ export function periodDates(period: Pick<PeriodState, 'from' | 'to' | 'label'>):
     if (period.label.includes(period.from)) return null;
 
     return { from: period.from, to: period.to };
+}
+
+/**
+ * شريطُ الفترة لصفحةٍ تختار فترتَها بأداةٍ خاصّة بها — دورةُ الموسم مثلًا.
+ *
+ * الشكلُ والمكانُ نفسُهما (تحت العنوان وقبل البطاقات): اسمُ الفترة وتاريخاها.
+ * ولا أزرارَ ولا نافذة: الأداةُ الخاصّة هي المنتقي، ومنتقيان لفترةٍ واحدة يتعارضان.
+ */
+export function PeriodSummary({ label, from, to }: { label: string; from?: string | null; to?: string | null }) {
+    const t = useTranslate();
+
+    return (
+        <div className="mb-4" data-testid="period-controls">
+            <div className="flex flex-wrap items-center gap-2" data-testid="period-bar">
+                <span
+                    className="inline-flex h-8 max-w-full items-center gap-1.5 rounded-[10px] border border-[#6366f1] bg-[#eef2ff] px-3 text-[13px] font-medium text-[#3730a3]"
+                    data-testid="period-summary"
+                >
+                    <CalendarRange className="size-4 shrink-0" aria-hidden="true" />
+                    <span className="min-w-0 truncate">
+                        {t('الفترة')}: {label}
+                    </span>
+                </span>
+            </div>
+            {from && to && (
+                <p className="mt-1.5 text-[12px] text-[#6b7280]" data-testid="period-dates">
+                    {t('من')} <span dir="ltr">{from}</span> {t('إلى')} <span dir="ltr">{to}</span>
+                </p>
+            )}
+        </div>
+    );
 }
 
 interface Props {

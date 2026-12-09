@@ -20,6 +20,7 @@ use App\Support\PayrollMoney;
 use App\Support\PayrollSwitches;
 use App\Support\PenaltyRules;
 use App\Support\Permissions;
+use App\Support\ReportingPeriod;
 use App\Support\SocialProtection;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -72,8 +73,20 @@ class PayrollRunController extends Controller
         $bid = $this->bid();
         Ledger::ensureSystemAccounts($bid);
 
-        $runs = PayrollRun::where('business_id', $bid)->with('lines')
+        /*
+         * ═══ والفترةُ تختار المسيرات (قرار المالك 2026-12-09) ═══
+         *
+         * المسيرةُ شهرٌ بعينه (`period`)، فالفترةُ تُبقي المسيراتِ التي يقع
+         * شهرُها فيها، وبطاقاتُ المسيرة المختارة منها. و«كل الفترات» افتراضًا
+         * كما كانت القائمة. والشهورُ المتاحة للفتح لا تتبعها — تُقرأ من كلّ المسيرات.
+         */
+        $period = ReportingPeriod::fromQuery($request->query(), 'all');
+        $all = PayrollRun::where('business_id', $bid)->with('lines')
             ->orderByDesc('period')->orderByDesc('id')->get();
+        $runs = $period->start === null && $period->end === null
+            ? $all
+            : $period->bound(PayrollRun::where('business_id', $bid)->with('lines'), 'period', date: true)
+                ->orderByDesc('period')->orderByDesc('id')->get();
 
         $current = $request->query('run')
             ? $runs->firstWhere('id', (int) $request->query('run'))
@@ -83,7 +96,9 @@ class PayrollRunController extends Controller
             'runs' => $runs->map(fn ($r) => $this->runRow($r))->all(),
             'current' => $current ? $this->runDetail($current) : null,
             // الشهور التي لم تُفتح لها مسيرة بعد — لا تُقترح شهرٌ له مسيرة
-            'openPeriods' => $this->openPeriods($bid, $runs->pluck('period')->map->format('Y-m')->all()),
+            'openPeriods' => $this->openPeriods($bid, $all->pluck('period')->map->format('Y-m')->all()),
+            'period' => $period->screen($bid),
+            'filters' => $period->params(),
             'employeeCount' => $this->payableEmployees($bid)->count(),
             'today' => now()->format('Y-m-d'),
             // ومن يرى الزرّ هو من يملك الفعل

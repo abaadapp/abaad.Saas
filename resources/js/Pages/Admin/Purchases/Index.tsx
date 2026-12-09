@@ -7,6 +7,7 @@ import SectionTabs, { PURCHASE_TABS } from '@/Components/SectionTabs';
 import StatCard, { type Stat } from '@/Components/StatCard';
 import LiveUpdated from '@/Components/LiveUpdated';
 import useLiveRefresh from '@/hooks/useLiveRefresh';
+import PeriodControls, { type PeriodState } from '@/Components/PeriodControls';
 import DataTable, { type Column, type Filter } from '@/Components/DataTable';
 import SmartLink from '@/Components/SmartLink';
 import { Badge } from '@/Components/ui/badge';
@@ -46,15 +47,21 @@ interface ReorderRow {
 interface Props {
     orders: PurchaseOrder[];
     stats: Stat[];
+    period?: PeriodState;
+    filters?: Record<string, string>;
     reorder: ReorderRow[];
     /** رقمٌ يصل مع الرابط من إشعار الاستلام — يُملأ به حقل البحث */
     q: string | null;
 }
 
 export default function PurchasesIndex() {
-    const { orders, stats, reorder, q, context, auth } = usePage<PageProps<Props>>().props;
+    const { orders, stats, reorder, q, context, auth, period, filters: periodFilters } = usePage<PageProps<Props>>().props;
     // تحديثٌ حيّ للبطاقات والأوامر (قراءةٌ فقط)
-    const { updatedAt, refreshing } = useLiveRefresh({ only: ['stats', 'orders', 'reorder'], interval: 20000 });
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['stats', 'orders', 'reorder', 'period', 'filters'],
+        interval: 20000,
+        boundary: period?.next_boundary ?? null,
+    });
     // حذفُ أمر الشراء فعلٌ باسمه — كما يقبله الخادم (`may:purchase.delete`)
     const mayDelete = (auth?.mayActions ?? []).includes('purchase.delete');
     const t = useTranslate();
@@ -223,6 +230,9 @@ export default function PurchasesIndex() {
             />
 
             <SectionTabs tabs={PURCHASE_TABS} current="admin.purchases.orders" />
+
+            {/* شريطُ الفترة تحت العنوان وقبل البطاقات — الأوامرُ والمستلمةُ للفترة، وما ينتظر رصيدٌ حاليّ */}
+            {period && <PeriodControls period={period} params={{ ...(periodFilters ?? {}), q: q ?? undefined }} />}
 
             <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-4">
                 {stats.map((s, i) => (

@@ -2330,7 +2330,7 @@ class Demo
             ])->all();
     }
 
-    public static function purchaseOrders(): array
+    public static function purchaseOrders(?ReportingPeriod $period = null): array
     {
         $branches = Branch::where('business_id', self::bid())->pluck('name', 'id');
 
@@ -2349,6 +2349,7 @@ class Demo
          * له تاريخ: وهو وحده من عنده ما يكفي من الصفوف ليؤذيَه.
          */
         return PurchaseOrder::where('business_id', self::bid())->withCount('items')
+            ->when($period, fn ($q) => $period->bound($q, 'ordered_at', date: true))
             ->with(['items' => fn ($q) => $q->orderBy('id'), 'supplier:id,name'])
             ->orderByDesc('id')->get()->map(fn ($p) => [
                 'id' => $p->id,
@@ -2381,15 +2382,20 @@ class Demo
             ])->all();
     }
 
-    public static function purchaseOrderStats(): array
+    public static function purchaseOrderStats(?ReportingPeriod $period = null): array
     {
         $bid = self::bid();
         $base = PurchaseOrder::where('business_id', $bid);
+        /*
+         * «إجمالي الأوامر» و«مستلمة» نشاطُ الفترة (`ordered_at`) — و«قيد التنفيذ»
+         * و«قيمة قيد الاستلام» رصيدٌ حاليّ: ما ينتظر الآن، مهما كان تاريخُ طلبه.
+         */
+        $inPeriod = fn () => $period ? $period->bound(clone $base, 'ordered_at', date: true) : clone $base;
 
         return [
-            'total' => (clone $base)->count(),
+            'total' => $inPeriod()->count(),
             'pending' => (clone $base)->whereIn('status', ['مسودة', 'مُرسل', 'مستلم جزئيًا'])->count(),
-            'received' => (clone $base)->where('status', 'مستلم')->count(),
+            'received' => $inPeriod()->where('status', 'مستلم')->count(),
             'value' => (float) (clone $base)->whereIn('status', ['مسودة', 'مُرسل', 'مستلم جزئيًا'])->sum('total'),
         ];
     }
@@ -2462,15 +2468,30 @@ class Demo
             ])->all();
     }
 
-    public static function couponStats(): array
+    public static function couponStats(?ReportingPeriod $period = null): array
     {
         $bid = self::bid();
+
+        /*
+         * ═══ «مرات الاستخدام» نشاطٌ يتبع الفترة؛ العددُ والفعّالةُ رصيدٌ حاليّ (قرار المالك 2026-12-09) ═══
+         *
+         * «كل الفترات» عدّادُ الكوبون نفسُه (`used_count`) كما كان. وغيرُها
+         * استعمالاتٌ مكتوبةٌ لطلبٍ بِيع في الفترة — والحجزُ بلا طلب ليس استعمالًا.
+         */
+        $all = $period === null || ($period->start === null && $period->end === null);
 
         return [
             'total' => Coupon::where('business_id', $bid)->count(),
             // «فعّالة» تعني «يقبلها الصندوق» — لا «عمودُها مرفوع»
             'active' => Coupon::where('business_id', $bid)->usable()->count(),
-            'redemptions' => (int) Coupon::where('business_id', $bid)->sum('used_count'),
+            'redemptions' => $all
+                ? (int) Coupon::where('business_id', $bid)->sum('used_count')
+                : (int) DB::table('coupon_redemptions')
+                    ->join('orders', 'orders.id', '=', 'coupon_redemptions.order_id')
+                    ->where('coupon_redemptions.business_id', $bid)
+                    ->where('orders.business_id', $bid)
+                    ->tap(fn ($q) => $period->bound($q, 'orders.ordered_at'))
+                    ->count(),
         ];
     }
 

@@ -8,6 +8,7 @@ import SmartLink from '@/Components/SmartLink';
 import StatCard from '@/Components/StatCard';
 import LiveUpdated from '@/Components/LiveUpdated';
 import useLiveRefresh from '@/hooks/useLiveRefresh';
+import PeriodControls, { type PeriodState } from '@/Components/PeriodControls';
 import Field, { Select } from '@/Components/Field';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -98,6 +99,8 @@ interface RunDetail extends RunRow {
 }
 
 interface Props {
+    period?: PeriodState;
+    filters?: Record<string, string>;
     runs: RunRow[];
     current: RunDetail | null;
     /** شهورٌ لم تُفتح لها مسيرة — لا يُقترح شهرٌ له مسيرة */
@@ -117,11 +120,15 @@ const STATUS_TONE: Record<string, string> = {
 };
 
 export default function PayrollIndex() {
-    const { runs, current, openPeriods, employeeCount, canApprove, canPay, context } =
+    const { runs, current, openPeriods, employeeCount, canApprove, canPay, context, period, filters } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // تحديثٌ حيّ للمسيرة والبطاقات — الصلاحيّاتُ تبقى كما حُمّلت
-    const { updatedAt, refreshing } = useLiveRefresh({ only: ['runs', 'current', 'employeeCount', 'openPeriods', 'today'], interval: 30000 });
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['runs', 'current', 'employeeCount', 'openPeriods', 'today', 'period', 'filters'],
+        interval: 30000,
+        boundary: period?.next_boundary ?? null,
+    });
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
     const m = (v: number) => money(v, context!.currency);
@@ -183,6 +190,9 @@ export default function PayrollIndex() {
 
             <SectionTabs tabs={EMPLOYEE_TABS} current="admin.payroll.index" />
 
+            {/* شريطُ الفترة تحت العنوان — يُبقي مسيراتِ الأشهر الواقعة فيها، وبطاقاتُ المسيرة المختارة منها */}
+            {period && <PeriodControls period={period} params={filters ?? {}} only={['runs', 'current', 'period', 'filters']} />}
+
             {employeeCount === 0 ? (
                 <Card className="px-5 py-16 text-center">
                     <Users className="mx-auto size-8 text-[#d1d5db]" />
@@ -214,7 +224,7 @@ export default function PayrollIndex() {
                                         <button
                                             type="button"
                                             onClick={() =>
-                                                router.get(route('admin.payroll.index'), { run: r.id }, {
+                                                router.get(route('admin.payroll.index'), { ...(filters ?? {}), run: r.id }, {
                                                     preserveState: true,
                                                     preserveScroll: true,
                                                     replace: true,

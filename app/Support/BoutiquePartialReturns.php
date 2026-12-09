@@ -515,9 +515,6 @@ final class BoutiquePartialReturns
             $before += $n;
         }
 
-        // وحصّتُه المقيَّدة يومَ البيع تُعكس وتُقيَّد بما بقي بعد الخصم — وإلّا بقي 2160 دائنًا و4190 مدينًا بما رُدّ (ع-1)
-        BoutiqueSaleAccrual::refresh($locked, $order, PosCashier::id() ?? auth()->id(), __('إرجاع قطعة بوتيك بإشعار قبل ورقتها'));
-
         // وما عاد سليمًا يدخل الرفّ — صفُّه مقفلٌ قبل المتجر (`lockShelvesFirst`)
         if (($parts[BoutiqueReturn::SELLABLE] ?? 0) > 0 && $locked->product_id) {
             StockLedger::move((int) $order->business_id, $order->branch_id, [(int) $locked->product_id => $parts[BoutiqueReturn::SELLABLE]],

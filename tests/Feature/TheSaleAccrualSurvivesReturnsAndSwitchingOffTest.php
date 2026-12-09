@@ -236,8 +236,8 @@ class TheSaleAccrualSurvivesReturnsAndSwitchingOffTest extends TestCase
         $this->policyOn($bid, BoutiquePartialReturns::NETTING, true, '2027-02-01');
     }
 
-    /** ع-1: بيع 10.000 بحصّة 8.000 ثمّ إرجاعه كلَّه بالبنود قبل الورقة — الحصّة تُعكس فلا يبقى 2160 ولا 4190 */
-    public function test_a_full_return_by_lines_before_the_sheet_reverses_the_accrued_share_once(): void
+    /** ع-1: بيع 10.000 بحصّة 8.000 ثمّ إرجاعه كلَّه بالبنود قبل الورقة — الورقة (صافيها صفر) تعكس القيد فلا يبقى 2160 ولا 4190 */
+    public function test_a_zero_net_sheet_after_a_full_return_by_lines_settles_the_sale_day_entry(): void
     {
         $other = Business::create(['name' => 'متجر آخر', 'type' => 'محل ورد', 'status' => 'نشط']);
         Ledger::seedChart($other->id);
@@ -253,21 +253,20 @@ class TheSaleAccrualSurvivesReturnsAndSwitchingOffTest extends TestCase
         $this->returnByLines($invoice, 1, 'once');   // الطلب نفسه ثانيةً: إشعارٌ واحد
         $this->assertSame(1, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count());
 
-        // 4900 مدين 10.000 مقابل الإيراد 10.000؛ والحصّة عادت صفرًا
-        $this->assertSame([0.0, 0.0, 10.0, 0.0], [$this->net('4190'), $this->net('2160'), $this->net('4900'), $this->net('5900')]);
-        $this->assertSame(0.0, round($this->net('4100') + $this->net('4900') + $this->net('4190'), 3), 'صافي الإيراد صفر لا -8.000');
-        $this->assertSame(0, $this->live());
-        $this->assertSame(0.0, round((float) $this->item($order)->boutique_accrued, 3));
+        // قبل الورقة: قيدُ يوم البيع كما كان (السلوك المعتمد: الخصمُ يُسوّى حين تصدر الورقة)، والمرتجع 4900 مدين 10.000
+        $this->assertSame([8.0, -8.0, 10.0, 0.0], [$this->net('4190'), $this->net('2160'), $this->net('4900'), $this->net('5900')]);
+        $this->assertSame(1, $this->live());
 
-        // الورقة: لا تجد ما تقيّده، فلا يُقيَّد شيءٌ ولا يبقى 2160 ولا 4190
+        // والورقة صافيها صفر: تعكس قيد يوم البيع فلا يبقى 2160 دائنًا 8.000 ولا 4190 مدينًا 8.000، وصافي الإيراد صفر لا -8.000
         $sheet = $this->settle('agent');
-        $this->assertSame([0.0, 0.0], [(float) $sheet->net, (float) $sheet->accrued_at_sale]);
+        $this->assertSame([0.0, 8.0], [(float) $sheet->net, (float) $sheet->accrued_at_sale]);
         $this->assertSame([0.0, 0.0, 0.0], [$this->net('4190'), $this->net('2160'), $this->net('5900')]);
+        $this->assertSame(0.0, round($this->net('4100') + $this->net('4900') + $this->net('4190'), 3));
         $this->assertSame(0, JournalEntry::where('business_id', $other->id)->count(), 'المتجر الآخر لا يُمسّ');
         $this->allBalanced();
     }
 
-    /** ع-1 جزئيًّا: وحدتان (حصّة 16.000)، تعود واحدة قبل الورقة — يبقى 8.000 وتحمله الورقة وتُسدَّد */
+    /** ع-1 جزئيًّا: وحدتان (حصّة 16.000)، تعود واحدة قبل الورقة — تُسوّى عند الورقة إلى 8.000 وتُسدَّد (السلوك المعتمد) */
     public function test_a_partial_return_by_lines_keeps_the_remaining_share_through_the_sheet_and_payment(): void
     {
         $this->agent();
@@ -278,11 +277,11 @@ class TheSaleAccrualSurvivesReturnsAndSwitchingOffTest extends TestCase
         $this->assertSame([16.0, -16.0], [$this->net('4190'), $this->net('2160')]);
 
         $this->returnByLines($invoice, 1, 'part');
-        $this->assertSame([8.0, -8.0], [$this->net('4190'), $this->net('2160')], 'بقيت حصّة وحدةٍ واحدة');
+        $this->assertSame([16.0, -16.0], [$this->net('4190'), $this->net('2160')], 'قبل الورقة: قيد يوم البيع كما كان');
         $this->assertSame(1, $this->live());
 
         $sheet = $this->settle('agent');
-        $this->assertSame([8.0, 8.0], [(float) $sheet->net, (float) $sheet->accrued_at_sale], 'الورقة تحمل ما قُيّد ولا تقيّد ثانيةً');
+        $this->assertSame([8.0, 16.0], [(float) $sheet->net, (float) $sheet->accrued_at_sale], 'الورقة تحمل ما قُيّد وتُسوّي الخصم');
         $this->assertSame([8.0, -8.0, 0.0], [$this->net('4190'), $this->net('2160'), $this->net('5900')]);
 
         $this->post(route('admin.expenses.paid', $sheet->expense_id), ['payment_method' => 'نقدي'])->assertSessionHasNoErrors();

@@ -213,21 +213,6 @@ final class BoutiqueSaleAccrual
         }
     }
 
-    /**
-     * يعكس قيدَ بندٍ لم تحمله ورقةٌ ويقيّده من جديدٍ بما صار إليه صافيه (بعد إرجاعٍ يُخصم من ورقته) — في اليوم الذي بيع فيه.
-     * والبندُ الذي صار صافيه صفرًا لا قيدَ له.
-     */
-    public static function refresh(OrderItem $item, Order $order, ?int $userId = null, ?string $reason = null): void
-    {
-        $fresh = OrderItem::query()->whereKey($item->id)->first(['id', 'boutique_settlement_id', 'boutique_accrued']);
-        if ($fresh === null || $fresh->boutique_accrued === null || $fresh->boutique_settlement_id !== null) {
-            return;
-        }
-
-        self::release($item, $userId, $reason, true);
-        self::accrue($order, $order->ordered_at ?? now());
-    }
-
     /** يعكس كلَّ ما قُيّد لبنود هذا الطلب قبل ورقتها — إلغاؤه أو إعادةُ ترحيل بيعته */
     public static function releaseOrder(Order $order, ?int $userId = null, ?string $reason = null): void
     {

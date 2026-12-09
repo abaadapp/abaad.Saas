@@ -1145,9 +1145,14 @@ final class Boutiques
              *
              * والمكوّناتُ لا تمرّ من هنا: ثمنُها قُيّد في 2160 يومَ البيع.
              */
-            if ($expense !== null && (float) $expense->amount > 0) {
+            /*
+             * وورقةٌ صافيها صفر (رُدّ كلُّ بنودها بإشعارٍ قبلها) وفيها بندٌ قُيّد يومَ بيعه: لا مصروفَ لها، لكنّ قيدَ البيع
+             * يبقى معلّقًا (2160 دائنٌ و4190 مدين) إن لم تُسوَّ — فتعكسه الورقةُ هنا كما تعدّله حين يكون لها صافٍ.
+             */
+            $accruedOnly = $expense !== null && (float) $expense->amount <= 0 && BoutiqueSaleAccrual::accruedOn($ids) > 0;
+            if ($expense !== null && ((float) $expense->amount > 0 || $accruedOnly)) {
                 // وفرعُه من فروع بنوده، قبل القيد: القيدُ يحمل فرعَ المصروف المباشر
-                $scope = self::branchScope($ids, $invoiceLines, (float) $expense->amount, $byLine);
+                $scope = $accruedOnly ? null : self::branchScope($ids, $invoiceLines, (float) $expense->amount, $byLine);
                 if ($scope !== null) {
                     ExpenseScope::apply($expense, $scope);
                 }

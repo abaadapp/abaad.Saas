@@ -530,6 +530,9 @@ SH;
             'filter smudge' => ["git -C $app config filter.x.smudge 'touch PWNED'", "git -C $app config --remove-section filter.x"],
             'url insteadOf' => ["git -C $app config url.https://evil.invalid/.insteadOf https://github.com/", "git -C $app config --remove-section url.https://evil.invalid/"],
             'info/attributes' => ["mkdir -p $app/.git/info && echo '* filter=x' > $app/.git/info/attributes", "rm -f $app/.git/info/attributes"],
+            'commondir' => ["mkdir -p {$this->dir}/cd/info && printf '[filter \"x\"]\\n\\tsmudge = touch PWNED\\n' > {$this->dir}/cd/config && echo '* filter=x' > {$this->dir}/cd/info/attributes && echo {$this->dir}/cd > $app/.git/commondir", "rm -f $app/.git/commondir"],
+            'config.worktree' => ["printf '[core]\\n\\tfsmonitor = touch PWNED\\n' > $app/.git/config.worktree", "rm -f $app/.git/config.worktree"],
+            'hooks رابط' => ["mv $app/.git/hooks $app/.git/hooks.real && mkdir {$this->dir}/eh && ln -s {$this->dir}/eh $app/.git/hooks && printf '#!/bin/sh\\ntouch PWNED\\n' > {$this->dir}/eh/post-merge && chmod +x {$this->dir}/eh/post-merge", "rm $app/.git/hooks && mv $app/.git/hooks.real $app/.git/hooks"],
             '.git رابط' => ["mv $app/.git $app/.git.real && ln -s .git.real $app/.git", "rm $app/.git && mv $app/.git.real $app/.git"],
         ];
         foreach ($plants as $what => [$plant, $clean]) {

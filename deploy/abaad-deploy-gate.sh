@@ -132,6 +132,14 @@ fi
 GIT_TREE="$APP_DIR/.git"
 if [[ -e "$GIT_TREE" || -L "$GIT_TREE" ]]; then
     [[ -d "$GIT_TREE" && ! -L "$GIT_TREE" ]] || refuse "${GIT_TREE} ليس مجلّدًا حقيقيًّا (رابط أو gitfile) — نظّف الشجرة بحساب root"
+    # وما يُحيل git إلى إعدادٍ أو خطّافاتٍ خارج .git: commondir (يُقرأ منه config وinfo/attributes)،
+    # وconfig.worktree، وروابطُ مكانَ hooks أو info أو config
+    for x in commondir config.worktree; do
+        [[ ! -e "$GIT_TREE/$x" && ! -L "$GIT_TREE/$x" ]] || refuse ".git/${x} موجود — يُحيل git إلى إعدادٍ خارج الشجرة. نظّف الشجرة بحساب root"
+    done
+    for x in hooks info config; do
+        [[ ! -L "$GIT_TREE/$x" ]] || refuse ".git/${x} رابطٌ رمزيّ — نظّف الشجرة بحساب root"
+    done
     HOOK="$(find "$GIT_TREE/hooks" -mindepth 1 ! -name '*.sample' -print -quit 2> /dev/null || true)"
     [[ -z "$HOOK" ]] || refuse "خطّافٌ في .git/hooks (${HOOK##*/}) — لا يجري بعد التوقيع ما زرعه نشرٌ سابق. نظّف الشجرة بحساب root"
     [[ ! -e "$GIT_TREE/info/attributes" ]] || refuse ".git/info/attributes موجود — نظّف الشجرة بحساب root"

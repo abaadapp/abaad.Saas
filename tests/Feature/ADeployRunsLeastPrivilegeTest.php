@@ -122,6 +122,7 @@ class ADeployRunsLeastPrivilegeTest extends TestCase
             $this->assertStringContainsString('git()      { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \\', $code, "$script: git يقرأ خطّافاتِ حساب النشر أو ~/.gitconfig");
             $this->assertStringContainsString('GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false command git "$@" 9>&-; }', $code, "$script: git يُجري fsmonitor");
             $this->assertStringNotContainsString('{ command git', $code, "$script: git() بلا تحصين");
+            $this->assertMatchesRegularExpression('/^export npm_config_userconfig=\/dev\/null$/m', $code, "$script: npm يقرأ ~/.npmrc الذي يكتبه حسابُ النشر");
         }
     }
 

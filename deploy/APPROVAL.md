@@ -46,8 +46,8 @@
 | `scripts/deploy.sh` في الشجرة يغيّره كودُ نشرٍ سابق فيجري بعد التوقيع | نسختان يملكهما root في `/usr/local/lib/abaad-gate/` ببصمةٍ مثبّتة، تُفحص قبل الحرق |
 | إعداداتٌ من البيئة (`APPROVERS=…`، `MAX_TTL=…`، `DEPLOY_CMD=…`) (B11) | النسخةُ المركّبة ثوابتُ `readonly` وPATH ثابت و`#!/bin/bash`. والمركِّب يرفض إن ظهر في المصدر إعدادٌ لا يعرفه |
 | تشغيلٌ متوازٍ للتوقيع نفسه (B2) | `flock` على سجلّ الأرقام من الفحص حتى الحرق |
-| `.git/hooks` و`.git/config` و`~/.gitconfig` يزرع فيها كودُ نشرٍ سابق ما يجري في git التالي | البوّابةُ ترفض (77، قبل الحرق) `.git` رابطًا أو gitfile، أو فيه خطّافٌ غيرُ `.sample`، أو `info/attributes`، أو مفتاحُ إعدادٍ خارج القائمة (نسخةٌ عاديّة: core.* الستّة، remote.origin.url/fetch، branch.main.*). وdeploy.sh وrollback-code.sh يشغّلان git بـ`GIT_CONFIG_GLOBAL=/dev/null` و`core.hooksPath=/dev/null` و`core.fsmonitor=false` |
-| سكربتاتُ تثبيت npm وإضافاتُ composer (ومنها العامّةُ في `~/.config/composer`) | `npm ci --ignore-scripts` و`composer install --no-scripts --no-plugins` (لا إضافاتِ composer في الإنتاج، وfsevents وحده بسكربت تثبيت وهو لماك) |
+| `.git/hooks` و`.git/config` و`~/.gitconfig` يزرع فيها كودُ نشرٍ سابق ما يجري في git التالي | البوّابةُ ترفض (77، قبل الحرق) `.git` رابطًا أو gitfile، أو فيه خطّافٌ غيرُ `.sample`، أو `info/attributes`، أو `commondir`/`config.worktree` (يُحيلان git إلى إعدادٍ خارجه)، أو روابطَ مكانَ hooks/info/config، أو مفتاحُ إعدادٍ خارج القائمة (نسخةٌ عاديّة: core.* الستّة، remote.origin.url/fetch، branch.main.*). وdeploy.sh وrollback-code.sh يشغّلان git بـ`GIT_CONFIG_GLOBAL=/dev/null` و`core.hooksPath=/dev/null` و`core.fsmonitor=false` |
+| سكربتاتُ تثبيت npm و`~/.npmrc` (`node-options`) وإضافاتُ composer (ومنها العامّةُ في `~/.config/composer`) | `npm ci --ignore-scripts` (و`.npmrc` المشروع فيه `ignore-scripts=true` من قبل) و`npm_config_userconfig=/dev/null`، و`composer install --no-scripts --no-plugins` (لا إضافاتِ composer في الإنتاج) |
 
 **ما يبقى (يُعرف ولا يُخفى):**
 1. سطرُ النشر الحاليّ (`command=deploy.sh` بلا توقيع) يُنسخ كما هو إلى ملفّ root — عمدًا، كي لا تتغيّر
@@ -64,6 +64,11 @@
    من أجرى كودًا بحسابه مرّةً يملك التطبيقَ نفسه (يكتب ملفّاتِ PHP الحيّة) بلا حاجةٍ إلى البوّابة. فالبوّابةُ
    تمنع **نشرًا لم يوقّعه المالك**، لا عواقبَ اعتماديّةٍ خبيثةٍ في نشرٍ وقّعه. ومراجعةُ الاعتماديّات قبل
    التوقيع (`composer.lock`/`package-lock.json` في الطلب) هي الحاجز هنا.
+   **وجهازُ المالك نفسه:** ما يجري بحساب المالك (جلسةٌ آليّة بتوكنه) لا يوقّع بلا عبارة المرور — لكنّه يستطيع
+   أن يغيّر `approve-deploy.sh`/`sign-approval.sh` أو يضع `ssh-keygen` مزيّفًا على PATH فيُري إيداعًا ويوقّع
+   آخرَ أو يلتقط العبارة. فيُشغَّل التوقيعُ من نسخةٍ مخصّصة على `origin/main` نظيفة (`git status --porcelain`
+   فارغ)، ويُطابَق سطرُ «موافقة صالحة: deploy <sha>» في سجلّ Deploy Main مع صفحة الطلب بعد كلّ نشر.
+   والعلاجُ التامّ: التوقيعُ على جهازٍ منفصل أو مفتاح FIDO/Secure Enclave يعرض ما يوقّعه.
 3. ثغراتُ الجهاز (من #345): مفتاحُ root على الجهاز بلا عبارة مرور، ومفتاحا root الآخران، وتوكن `gh` الإداريّ.
    تُسدّ بخطّةٍ منفصلةٍ بموافقة المالك.
 

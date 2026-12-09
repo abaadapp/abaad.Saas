@@ -53,6 +53,8 @@ FPM_SERVICE="${FPM_SERVICE:-php8.4-fpm}"
 # حسابُ النشر يملك بيتَه، فمخابئُ npm وcomposer فيه — لا في /tmp المشترك حيث
 # يستطيع www-data أن يزرع مخبأً مسمومًا يُقرأ وقتَ البناء
 export npm_config_cache="${NPM_CACHE:-$HOME/.npm-cache}"
+# ولا ~/.npmrc: يكتبه حسابُ النشر، و`node-options` فيه يحقن كودًا في `npm run build`. ‏.npmrc المشروع (موقَّعٌ) يبقى
+export npm_config_userconfig=/dev/null
 
 # والخطوةُ الجاريةُ تُحفظ: إن سقط النشرُ قيل أين (`on_exit`)
 step()  {

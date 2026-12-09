@@ -59,6 +59,8 @@ PHP_BIN="${PHP_BIN:-/usr/bin/php}"
 SYSTEMCTL="${SYSTEMCTL:-/usr/bin/systemctl}"
 FPM_SERVICE="${FPM_SERVICE:-php8.4-fpm}"
 export npm_config_cache="${NPM_CACHE:-$HOME/.npm-cache}"
+# ولا ~/.npmrc: يكتبه حسابُ النشر، و`node-options` فيه يحقن كودًا في `npm run build`. ‏.npmrc المشروع (موقَّعٌ) يبقى
+export npm_config_userconfig=/dev/null
 
 step()  { CURRENT_STEP="$*"; printf '\n\033[1m▸ %s\033[0m\n' "$*"; }
 ok()    { printf '  \033[32m✓\033[0m %s\n' "$*"; }

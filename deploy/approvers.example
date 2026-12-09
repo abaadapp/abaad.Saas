@@ -1,0 +1,5 @@
+# /etc/abaad/approvers — المفاتيحُ العامّة للموافقين (root:root، 0644). يُركَّب بـdeploy/install-gate.sh بموافقة المالك.
+# المفتاحُ الخاصّ لا يغادر جهازه الآمن (Secure Enclave أو FIDO). سطرٌ لكلّ مفتاح، والاسمُ owner لها كلّها:
+#   owner namespaces="abaad-approval" sk-ssh-ed25519@openssh.com AAAA… owner-primary
+#   owner namespaces="abaad-approval" sk-ssh-ed25519@openssh.com AAAA… owner-backup-fido   ← احتياطيٌّ خارج الجهاز
+# سحبُ مفتاحٍ مفقود: حذفُ سطره (deploy/APPROVAL.md — الوصولُ الطارئ أ).

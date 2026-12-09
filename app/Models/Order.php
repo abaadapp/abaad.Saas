@@ -34,6 +34,8 @@ class Order extends Model
         // ما اشترته نقاطُ البيعة يومَ بيعت — منه يُقاس ما يعود عند إرجاع بعضها (`TillRedemption`)
         'loyalty_basis' => 'array',
         'ordered_at' => 'datetime',
+        // أوّلُ خروجٍ لقطع الطلب من المحلّ — لا يُمحى (`hasLeftShop`)
+        'left_shop_at' => 'datetime',
         'scheduled_for' => 'datetime',
         'hide_sender' => 'boolean',
         // هديّةٌ لغير مشتريها — انظر `Store\GiftOrders`
@@ -56,6 +58,25 @@ class Order extends Model
     ];
 
     /**
+     * خروجُ القطع من المحلّ يُكتب ساعةَ وقوعه ولا يُمحى — «تعذّر التوصيل» ثمّ «جاهز» لا يعيدها
+     * إلى رفٍّ لم يُتحقَّق منه (قرار المالك؛ `BoutiqueReturns::onCancelBeforeSheet`).
+     */
+    protected static function booted(): void
+    {
+        static::saving(function (Order $order) {
+            if ($order->left_shop_at === null && $order->isDirty('status') && OrderStatus::leftShop($order->status)) {
+                $order->left_shop_at = now();
+            }
+        });
+    }
+
+    /** خرجت قطعُه من المحلّ — الآن، أو مرّةً قبلُ ثمّ عاد (`left_shop_at`) */
+    public function hasLeftShop(): bool
+    {
+        return OrderStatus::leftShop($this->status) || $this->left_shop_at !== null;
+    }
+
+    /**
      * الحالة التي تعني أن البيعة رُدَّت ولم تعد بيعًا.
      *
      * تبقى هنا وتُشير إلى `OrderStatus`: هذا الثابت مقروءٌ في نطاق `sold`
@@ -63,6 +84,23 @@ class Order extends Model
      * واحد — القيمة تُقرأ من هناك لا تُكتب هنا مرّةً ثانية.
      */
     public const CANCELLED = OrderStatus::CANCELLED;
+
+    /**
+     * ‏من باعها كما تعرضه شاشاتُ الإدارة — بيعةٌ كُتبت بلا بائع (`attribution = unverified`)
+     * تُسمّى «بائع غير معروف — للمراجعة» لصاحب النشاط وحده، وغيرُه يرى فراغًا محايدًا
+     * (موجز المالك Y §1.7). وما سواها يُعرض كما كان لكلّ من يراه.
+     *
+     * لا تقرؤه مستنداتُ العميل (الإيصال والفاتورة — `DocumentPaper`): تطبع الاسمَ المخزَّن،
+     * وهو محايدٌ لمثلها (`PosCashier::name`). و#311 لا يكتب اليوم بيعةً بلا بائع أصلًا.
+     */
+    public function sellerForViewer(): ?string
+    {
+        if ($this->attribution !== \App\Support\TillTicket::UNVERIFIED) {
+            return $this->employee_name;
+        }
+
+        return \App\Support\Permissions::isOwner(auth()->user()) ? __('بائع غير معروف — للمراجعة') : null;
+    }
 
     public function business(): BelongsTo
     {

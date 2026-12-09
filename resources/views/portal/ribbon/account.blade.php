@@ -1,4 +1,4 @@
-@extends('portal.ribbon.layout')
+@extends($inSite ? 'portal.ribbon.site' : 'portal.ribbon.layout')
 
 @section('style')
     .hi { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
@@ -18,7 +18,7 @@
     .state.paid { background: #e6ede0; color: #3f5a2c; } .state.partial { background: #f6ecd2; color: #7a5a12; } .state.unpaid { background: #f5e1df; color: #8a2f2a; } .state.void { background: #ece8e2; color: var(--muted); }
     .more { display: flex; justify-content: center; margin-top: 12px; } .empty { text-align: center; color: var(--muted); padding: 26px 0; margin: 0; }
     .trio { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .trio > div { background: var(--soft); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; } .trio strong { font-size: 20px; color: var(--olive-d); }
-    .rules { margin: 16px 0; padding: 14px 16px; border: 1px dashed var(--line); border-radius: 14px; } .rules ul { margin: 6px 0 0; padding-inline-start: 18px; } h3 { font-size: 15px; margin: 0 0 4px; color: var(--olive-d); }
+    .rules { margin: 16px 0; padding: 14px 16px; border: 1px dashed var(--line); border-radius: 14px; } .rules ul { margin: 6px 0 0; padding-inline-start: 18px; } main h3 { font-size: 15px; margin: 0 0 4px; color: var(--olive-d); }
     .pt { display: flex; justify-content: space-between; gap: 12px; padding: 12px 2px; border-top: 1px solid var(--line); } .pt:first-child { border-top: 0; } .pt > div { display: flex; flex-direction: column; align-items: flex-start; } .pt .amt { align-items: flex-end; } .pt strong { font-weight: 500; } .plus { color: #3f5a2c; } .minus { color: #8a2f2a; }
     dialog { max-width: 400px; width: calc(100% - 40px); color: var(--ink); } dialog::backdrop { background: rgb(43 42 32 / .45); } dialog form { display: flex; flex-wrap: wrap; gap: 8px; } dialog .btn { flex: 1 1 130px; }
     .flash { animation: flash 1.6s ease-out; } @keyframes flash { from { background: #f1ead9; } to { background: transparent; } }

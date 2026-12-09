@@ -701,6 +701,26 @@ class AFinancialCorrectionWaitsForASecondPersonTest extends TestCase
         $this->assertSame(1, CustomerCreditNote::count());
     }
 
+    /** والإشعارُ المعتمَد يحمل رمزَ طلبه وبصمتَه: إصدارُه ثانيةً بالطلب نفسِه يجد إشعارَه ولا يكتب غيرَه */
+    public function test_an_approved_credit_note_carries_its_requests_key_and_is_not_written_twice(): void
+    {
+        $invoice = $this->issued();
+        $this->dualOn();
+        $this->creditNote($invoice, 20, 'cn-key')->assertSessionHasNoErrors();
+        $row = FinancialCorrection::sole();
+        $this->actingAs($this->approver)->post(route('admin.customerInvoices.corrections.approve', $row->id))->assertSessionHasNoErrors();
+
+        $note = CustomerCreditNote::sole();
+        $fp = CustomerInvoices::creditNoteFingerprint((int) $this->shop->id, (int) $invoice->id, (array) $row->fresh()->payload);
+        $this->assertSame([FinancialCorrections::creditNoteToken('cn-key'), $fp], [$note->request_key, $note->request_fingerprint]);
+
+        $entries = $this->entries();
+        $again = CustomerInvoices::creditNote($invoice->fresh(), 20, (float) $row->payload['tax_amount'], 'خصمٌ متّفق عليه', $this->owner->id,
+            basis: CustomerCreditNote::ERROR, requestKey: (string) $row->edit_token, requestFingerprint: $fp);
+        $this->assertSame((int) $note->id, (int) $again->id);
+        $this->assertSame([1, $entries], [CustomerCreditNote::count(), $this->entries()]);
+    }
+
     public function test_cancelling_an_issued_invoice_waits_then_reverses_its_entry_once(): void
     {
         $invoice = $this->issued();

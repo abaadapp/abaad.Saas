@@ -14,6 +14,7 @@ use App\Support\Crm;
 use App\Support\CrmLeads;
 use App\Support\CrmWebsiteInquiries;
 use App\Support\Pagination;
+use App\Support\Roles;
 use App\Support\Search;
 use App\Support\WhatsAppPhone;
 use Illuminate\Http\RedirectResponse;
@@ -190,8 +191,7 @@ class CrmController extends Controller
                 'name' => $merchant->name,
                 'businessId' => $merchant->business_id,
                 'businessName' => $merchant->business?->name,
-                'url' => $merchant->business_id
-                    ? route('super-admin.businesses.show', $merchant->business_id) : null,
+                'url' => $merchant->business_id ? self::businessUrl($merchant->business_id) : null,
             ] : null,
             /*
              * وطلباتُ «تواصل معنا» من الموقع — مقروءةً حقولًا لا نصًّا.
@@ -234,7 +234,14 @@ class CrmController extends Controller
              * متجرٌ تجريبيٌّ ليس اشتراكًا، ومتجرٌ ارتُبط بعميلٍ آخر يجعل
              * متجرًا واحدًا محسوبًا اشتراكَين في تقرير التحويل.
              */
-            'businesses' => $this->linkableBusinesses($lead),
+            'businesses' => $request->user()->isSuperAdmin() ? $this->linkableBusinesses($lead) : [],
+            /*
+             * والربطُ بمتجرٍ لمدير المنصّة وحدَه — لا لموظّف مبيعاتها.
+             *
+             * يقرأ قائمةَ متاجر المنصّة ويكتب على ملفّ تاجر؛ ومسارُه خارجَ مجموعة
+             * `role:platform_sales` (`routes/web.php`). فلا يُرسم زرٌّ يردّ بـ٤٠٣.
+             */
+            'canConvert' => $request->user()->isSuperAdmin(),
         ]);
     }
 
@@ -294,7 +301,7 @@ class CrmController extends Controller
             'n' => (int) ($reached[$s] ?? 0),
         ], [...Crm::boardStages(), Crm::WON]);
 
-        $staff = User::where('role', 'super_admin')->orderBy('name')->get(['id', 'name'])
+        $staff = User::whereIn('role', Roles::PLATFORM)->orderBy('name')->get(['id', 'name'])
             ->map(fn (User $u) => [
                 'id' => $u->id,
                 'name' => $u->name,
@@ -454,7 +461,7 @@ class CrmController extends Controller
          * `exists:users,id` يشمل كلَّ كاشيرٍ في كلّ متجر. ورسالةُ تحقّقٍ
          * تُقرأ خيرٌ من استثناءٍ يرفعه `CrmLeads::assign` فيصير صفحةَ خمسمئة.
          */
-        if ($assignee && ! $assignee->isSuperAdmin()) {
+        if ($assignee && ! $assignee->usesCrm()) {
             throw ValidationException::withMessages([
                 'assigned_to' => __('لا يُسنَد العميل المحتمل إلا إلى موظّف منصّة.'),
             ]);
@@ -510,7 +517,7 @@ class CrmController extends Controller
 
         if ($data['assigned_to'] ?? null) {
             $assignee = User::find($data['assigned_to']);
-            if (! $assignee || ! $assignee->isSuperAdmin()) {
+            if (! $assignee || ! $assignee->usesCrm()) {
                 throw ValidationException::withMessages([
                     'assigned_to' => __('لا تُسنَد المهمة إلا إلى موظّف منصّة.'),
                 ]);
@@ -610,7 +617,7 @@ class CrmController extends Controller
     /** @return array<int, array{value:string,label:string}> */
     private function staff(): array
     {
-        return User::where('role', 'super_admin')->orderBy('name')->get(['id', 'name'])
+        return User::whereIn('role', Roles::PLATFORM)->orderBy('name')->get(['id', 'name'])
             ->map(fn (User $u) => ['value' => (string) $u->id, 'label' => $u->name])->all();
     }
 
@@ -704,9 +711,22 @@ class CrmController extends Controller
             'business' => $lead->business ? [
                 'id' => $lead->business->id,
                 'name' => $lead->business->name,
-                'url' => route('super-admin.businesses.show', $lead->business->id),
+                'url' => self::businessUrl($lead->business->id),
             ] : null,
         ];
+    }
+
+    /**
+     * رابطُ ملفّ المتجر — لمن يفتحه وحدَه.
+     *
+     * شاشةُ الشركات لمدير المنصّة (`role:super_admin`)، وموظّفُ مبيعاتها يقرأ
+     * الاسمَ ولا يُعطى رابطًا يردّه بـ٤٠٣.
+     */
+    public static function businessUrl(int $businessId): ?string
+    {
+        return auth()->user()?->isSuperAdmin()
+            ? route('super-admin.businesses.show', $businessId)
+            : null;
     }
 
     /** @return array<string, mixed> */

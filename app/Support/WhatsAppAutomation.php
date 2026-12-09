@@ -12,6 +12,8 @@ use App\Models\WhatsAppConnection;
 use App\Models\WhatsAppMessage;
 use App\Models\WhatsAppOrderSession;
 use App\Models\WhatsAppTemplateMapping;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * القرار كلّه هنا — لا في متحكّم ولا في شاشة.
@@ -158,6 +160,64 @@ class WhatsAppAutomation
     }
 
     /**
+     * إرسالُ فاتورةٍ بضغطة التاجر — بالمسار نفسِه وبسجلّه، لا بمسارٍ ثانٍ.
+     *
+     * ما يُقرَّر قبل أيّ صفّ: `InvoiceWhatsAppSend::unavailable` — فما لا يجوز لا يُكتب
+     * «لم تُرسَل» في السجلّ بل يُقال للتاجر لماذا. وما يجوز يُكتب مرّةً: تحت قفلٍ،
+     * وبمفتاحٍ مرقَّمٍ بعدد محاولات هذه الفاتورة — فالضغطةُ المكرّرةُ ترى رسالةً
+     * مُدرَجةً أو خرجت قبل دقائق فتعيدها ولا تُنشئ ثانية، وفاتورةٌ فشل إرسالُها
+     * تُعاد بمفتاحٍ جديد لا يصطدم بالفاشل.
+     *
+     * @return array{state: string, message: ?WhatsAppMessage, code: ?string} الحال: queued | duplicate | unavailable | busy | failed
+     */
+    public static function sendInvoiceNow(CustomerInvoice $invoice): array
+    {
+        $code = InvoiceWhatsAppSend::unavailable($invoice);
+
+        if ($code !== null) {
+            return ['state' => 'unavailable', 'message' => null, 'code' => $code];
+        }
+
+        $lock = Cache::lock('wa-inv-send:'.$invoice->business_id.':'.$invoice->id, 15);
+
+        try {
+            if (! $lock->block(5)) {
+                return ['state' => 'busy', 'message' => null, 'code' => null];
+            }
+        } catch (LockTimeoutException) {
+            return ['state' => 'busy', 'message' => null, 'code' => null];
+        }
+
+        try {
+            $recent = InvoiceWhatsAppSend::recent($invoice);
+
+            if ($recent !== null) {
+                return ['state' => 'duplicate', 'message' => $recent, 'code' => null];
+            }
+
+            $attempt = WhatsAppMessage::where('business_id', $invoice->business_id)
+                ->where('customer_invoice_id', $invoice->id)
+                ->where('event_type', WhatsAppEvent::INVOICE_SEND)->count() + 1;
+
+            $message = self::decideInvoice(
+                $invoice,
+                WhatsAppEvent::INVOICE_SEND,
+                'inv:'.$invoice->business_id.':'.$invoice->id.':'.WhatsAppEvent::INVOICE_SEND.':'.$attempt,
+            );
+
+            return $message !== null && $message->status === WhatsAppStatus::QUEUED
+                ? ['state' => 'queued', 'message' => $message, 'code' => null]
+                : ['state' => 'failed', 'message' => $message, 'code' => $message?->error_code];
+        } catch (\Throwable $e) {
+            report($e);
+
+            return ['state' => 'failed', 'message' => null, 'code' => null];
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /**
      * فاتورةٌ دُفعت برابط دفع — تُرسَل إلى من دفعها، ملفًّا مرفقًا.
      *
      * Paymob لا تُعيد العميلَ إلى صفحتنا بعد الدفع من رابط (QuickLink بلا
@@ -197,9 +257,12 @@ class WhatsAppAutomation
      */
     private static function decideInvoice(CustomerInvoice $invoice, string $event, ?string $dedupe = null, array $metadata = []): ?WhatsAppMessage
     {
-        if (! in_array($event, [WhatsAppEvent::INVOICE_DUE_SOON, WhatsAppEvent::INVOICE_OVERDUE, WhatsAppEvent::INVOICE_PAID], true)) {
+        if (! in_array($event, [WhatsAppEvent::INVOICE_DUE_SOON, WhatsAppEvent::INVOICE_OVERDUE, WhatsAppEvent::INVOICE_PAID, WhatsAppEvent::INVOICE_SEND], true)) {
             return null;
         }
+
+        // والإرسالُ بيد التاجر لا يمرّ من مفاتيح الأحداث ولا من ملفّ RIBBON: ضغطةُ إنسان لا دورةٌ تلقائيّة
+        $manual = in_array($event, WhatsAppEvent::MANUAL, true);
 
         $business = Business::find($invoice->business_id);
 
@@ -208,11 +271,11 @@ class WhatsAppAutomation
         }
 
         // ملف RIBBON لا يتضمن رسائل الفواتير مهما بقيت مفاتيحها القديمة في القاعدة.
-        if (! WhatsAppEvent::allowedForBusiness((int) $business->id, $event)) {
+        if (! $manual && ! WhatsAppEvent::allowedForBusiness((int) $business->id, $event)) {
             return null;
         }
 
-        if (! self::eventEnabled($business->id, $event)) {
+        if (! $manual && ! self::eventEnabled($business->id, $event)) {
             return null;
         }
 

@@ -46,7 +46,7 @@ export default function ReportsSuppliers() {
     const m = (v: number) => money(v, context!.currency);
 
     const stats = [
-        { label: t('عدد المورّدين'), value: number(summary.suppliers), icon: 'store', color: 'info' },
+        { label: t('عدد المورّدين'), value: number(summary.suppliers), icon: 'store', color: 'info', hint: 'رصيد حالي' },
         { label: t('اشترينا منهم'), value: `${number(summary.active)} / ${number(summary.suppliers)}`, icon: 'truck', color: 'primary' },
         { label: t('عدد الأوامر'), value: number(summary.orders), icon: 'clipboard-list', color: 'success' },
         { label: t('إجمالي المشتريات'), value: m(summary.total), icon: 'wallet', color: 'warning' },

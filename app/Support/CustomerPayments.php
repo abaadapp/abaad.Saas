@@ -428,7 +428,13 @@ final class CustomerPayments
                 throw new CollectionLooksRepeated($earlier);
             }
 
-            self::post($payment, $userId);
+            $entry = self::post($payment, $userId);
+
+            /*
+             * وصفُّه في «الحركة المالية» في المعاملة نفسِها — يشير إلى هذا القيد ولا يكتب قيدًا.
+             * الشيكُ لا صفَّ له الآن: يومَ صرفه (`Cheques::clear`).
+             */
+            CollectionRows::record($payment, $entry);
 
             // وفاتورةٌ أتمّها هذا التحصيلُ صار ما فيها لبوتيكٍ قابلًا للتسوية
             BoutiqueInvoiceDues::syncPayment($payment);
@@ -557,7 +563,7 @@ final class CustomerPayments
      * الصفُّ يقول «بنك ظفار» فيجب أن يقوله الدفتر. وحين لا يُنسب — أو لا
      * ورقةَ للحساب — يسقط المفتاح النظاميّ إلى ورقة الرئيسيّ في `Ledger`.
      */
-    private static function post(CustomerPayment $payment, ?int $userId): void
+    private static function post(CustomerPayment $payment, ?int $userId): JournalEntry
     {
         /*
          * والشيكُ لا يُرحَّل إلى البنك — بل إلى «شيكات تحت التحصيل».
@@ -577,7 +583,7 @@ final class CustomerPayments
                 : $side;
         }
 
-        Ledger::post(
+        return Ledger::post(
             (int) $payment->business_id,
             __('تحصيل ').$payment->number,
             [

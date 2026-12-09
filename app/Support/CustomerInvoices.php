@@ -10,8 +10,8 @@ use App\Models\CustomerCreditNote;
 use App\Models\CustomerCreditNoteOrder;
 use App\Models\CustomerDebitNote;
 use App\Models\CustomerInvoice;
-use App\Models\FinancialCorrection;
 use App\Models\CustomerInvoiceItem;
+use App\Models\FinancialCorrection;
 use App\Models\JournalEntry;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -1007,7 +1007,7 @@ final class CustomerInvoices
      *
      * والورقةُ تُمرَّر مقروءةً تحت قفل المتجر.
      *
-     * @return \App\Models\Order|null الطلبُ الذي يُسمّى عنه — إن سُمّي
+     * @return Order|null الطلبُ الذي يُسمّى عنه — إن سُمّي
      *
      * @throws ValidationException|CreditNoteOrderRefused ما يمنعه، بسببه
      */
@@ -1032,6 +1032,50 @@ final class CustomerInvoices
     }
 
     /**
+     * بصمةُ ما طُلب برمز نموذج إشعار الدائن: المتجرُ والفاتورةُ والسببُ والمبلغُ والضريبةُ بالبيسة
+     * والطلبُ المسمّى والبنودُ وقطعُ البوتيك بكمّيّاتها وأحوالها.
+     *
+     * الرمزُ نفسُه بالبصمة نفسِها هو الطلبُ نفسُه أُعيد؛ وبغيرها يُردّ. ونصُّ «السبب» الحرّ خارجها:
+     * تعديلُ كلمةٍ فيه ليس إشعارًا آخر.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public static function creditNoteFingerprint(int $businessId, int $invoiceId, array $data): string
+    {
+        $baisa = fn ($v) => $v === null || $v === '' ? null : (int) round((float) $v * 1000);
+        $canon = function ($v) use (&$canon) {
+            if (! is_array($v)) {
+                return is_numeric($v) ? round((float) $v, 3) : $v;
+            }
+            $out = [];
+            foreach ($v as $k => $x) {
+                $out[(string) $k] = $canon($x);
+            }
+            ksort($out, SORT_STRING);
+
+            return $out;
+        };
+
+        return hash('sha256', json_encode([
+            $businessId, $invoiceId, (string) ($data['basis'] ?? ''),
+            $baisa($data['amount'] ?? null), $baisa($data['tax_amount'] ?? null),
+            isset($data['order_id']) && $data['order_id'] !== '' ? (int) $data['order_id'] : null,
+            $canon(array_values((array) ($data['lines'] ?? []))), $canon((array) ($data['pieces'] ?? [])),
+        ]));
+    }
+
+    /**
+     * إشعارٌ كُتب بهذا الرمز في هذا المتجر؟ `null` لم يُكتب، و`true` كُتب بالبصمة نفسِها،
+     * و`false` كُتب لطلبٍ آخر.
+     */
+    public static function writtenByKey(int $businessId, string $requestKey, string $fingerprint): ?bool
+    {
+        $held = CustomerCreditNote::where('business_id', $businessId)->where('request_key', $requestKey)->first(['id', 'request_fingerprint']);
+
+        return $held === null ? null : hash_equals((string) $held->request_fingerprint, $fingerprint);
+    }
+
+    /**
      * إشعارُ دائن — يُنقص الذمّة ولا يُعيد كتابة الفاتورة.
      *
      * فاتورةٌ بمئة سُدِّد منها ثلاثون ورُدّ بعشرين: الباقي خمسون. ولو خُفّض
@@ -1053,6 +1097,9 @@ final class CustomerInvoices
         ?int $revisionId = null,
         // وإرجاعٌ يسمّي بنودَه وكميّاتِها (`returnLines`): المبلغُ والضريبةُ منها لا من النموذج
         ?array $returnLines = null,
+        // ورمزُ النموذج وبصمةُ ما طُلب به (`creditNoteFingerprint`): الرمزُ نفسُه يُكتب به إشعارٌ واحد في المتجر
+        ?string $requestKey = null,
+        ?string $requestFingerprint = null,
     ): CustomerCreditNote {
         $amount = round($amount, 3);
 
@@ -1064,7 +1111,7 @@ final class CustomerInvoices
             throw new RuntimeException(__('مبلغ إشعار الدائن يجب أن يكون أكبر من صفر.'));
         }
 
-        return DB::transaction(function () use ($invoice, $amount, $taxAmount, $reason, $userId, $source, $orderId, $items, $basis, $forOrderId, $revisionId, $returnLines) {
+        return DB::transaction(function () use ($invoice, $amount, $taxAmount, $reason, $userId, $source, $orderId, $items, $basis, $forOrderId, $revisionId, $returnLines, $requestKey, $requestFingerprint) {
             /*
              * والحدُّ يُقرأ تحت قفل المتجر، من الورقة كما هي الآن.
              *
@@ -1084,6 +1131,22 @@ final class CustomerInvoices
 
             Business::whereKey($invoice->business_id)->lockForUpdate()->first();
             $invoice = CustomerInvoice::where('business_id', $invoice->business_id)->findOrFail($invoice->id);
+
+            /*
+             * ═══ والنموذجُ نفسُه مرّتين — يُكتب مرّة ═══
+             *
+             * يُسأل الرمزُ قبل أيّ فحص: إشعارٌ كاملٌ كُتب أوّلَ مرّة جعل الباقي صفرًا، فلو سُئل الحدُّ قبله
+             * لرُدّ النموذجُ المُعاد عن إشعارٍ صدر. وطلبان بالرمز نفسِه يصطفّان على قفل المتجر: يجد الثاني
+             * إشعارَ الأوّل فيُجاب به. والرمزُ على طلبٍ آخر (بصمةٌ أخرى) يُردّ ولا يُكتب شيء. والفهرسُ
+             * الفريد (متجر، رمز) حارسٌ في القاعدة نفسها.
+             */
+            if ($requestKey !== null && ($written = self::writtenByKey((int) $invoice->business_id, $requestKey, (string) $requestFingerprint)) !== null) {
+                if ($written === false) {
+                    throw new RuntimeException(__('هذا النموذج أصدر إشعارًا بطلبٍ آخر — حدّث الصفحة ثم أعد إصدار الإشعار.'));
+                }
+
+                return CustomerCreditNote::where('business_id', $invoice->business_id)->where('request_key', $requestKey)->firstOrFail();
+            }
 
             // والمسودّةُ لا ذمّةَ عليها تُنقص، والملغاةُ عُكس قيدُها كلُّه — والحالُ من الورقة تحت القفل لا من نسخةٍ في اليد
             if ($invoice->status !== CustomerInvoice::ISSUED) {
@@ -1152,6 +1215,12 @@ final class CustomerInvoices
                 throw new RuntimeException(__('مبلغ إشعار الدائن يجب أن يكون أكبر من صفر.'));
             }
 
+            // وإرجاعٌ بمبلغٍ على فاتورةٍ مختلطة: ثمنُ قطع البوتيك التي لم تُرجَع به لا يُردّ — يُسأل ثانيةً هنا تحت القفل (`BoutiqueInvoiceDues::mixedCapRefusal`)
+            if ($source === self::NOTE_MANUAL && $revisionId === null && $returnLines === null && $basis === CustomerCreditNote::RETURN
+                && ($why = BoutiqueInvoiceDues::mixedCapRefusal($invoice, $items ?? [], $amount)) !== null) {
+                throw ValidationException::withMessages(['pieces' => $why]);
+            }
+
             // وما سمّاه من بنود بوتيكٍ حملتها ورقة — بإشعارٍ أو بتصحيحٍ أو بالبنود: مرتجعُه بعد ورقته ينتظر قرار المالك، يُردّ قبل أن يُكتب شيء
             if ($why = BoutiqueInvoiceDues::afterSheetRefusal($invoice, BoutiqueInvoiceDues::returnedItemIds($items ?? []))) {
                 throw new RuntimeException($why);
@@ -1191,6 +1260,9 @@ final class CustomerInvoices
                     default => null,
                 },
                 'created_by' => $userId,
+                // والرمزُ وبصمتُه على الإشعار نفسِه، في معاملته — يُكتبان معه أو لا يُكتب شيء
+                'request_key' => $requestKey,
+                'request_fingerprint' => $requestKey === null ? null : $requestFingerprint,
             ]);
 
             if ($forOrder) {
@@ -1283,8 +1355,8 @@ final class CustomerInvoices
             Activity::log('created', 'أصدر إشعار دائن '.$note->number.' بمبلغ '.$amount.' على '.$invoice->number
                 .($basis ? ' — '.(CustomerCreditNote::BASIS_LABELS[$basis] ?? $basis) : '')
                 .($forOrder ? ' — عن الطلب '.$forOrder->number : '').' — '.$reason, [
-                'subject_id' => $note->id, 'subject_type' => 'customer_credit_note',
-            ]);
+                    'subject_id' => $note->id, 'subject_type' => 'customer_credit_note',
+                ]);
 
             return $note;
         });
@@ -2290,8 +2362,9 @@ final class CustomerInvoices
         }
 
         $state = collect(CustomerInvoiceEdits::state($locked)['lines'])->keyBy('key');
+        $returned = self::returnedQuantities($locked);
         $shareB = 0;
-        foreach (self::returnedQuantities($locked) as $key => $q) {
+        foreach ($returned as $key => $q) {
             $line = $state->get($key);
             $qty = round((float) ($line['quantity'] ?? 0), 3);
             if (! $line || $qty <= 0) {
@@ -2302,6 +2375,16 @@ final class CustomerInvoices
         }
 
         $due = min($spent, BigInteger::of($spent)->multipliedBy(min($shareB, $issued))->quotient($issued)->toInt());
+
+        /*
+         * وإن رَدَّ هذا الإشعارُ كلَّ ما بقي من كلّ بندٍ فقد رُدّت الورقةُ كلُّها: يعود الباقي من المصروف
+         * كلُّه — لا حصّةٌ مقرَّبةٌ تأكل نقطةً (ثلاثةُ أثلاثٍ تعيد 166 + 167 + 166 = 499). وهذا ما كان
+         * يفعله الإلغاءُ بعد إشعار (#338 يرفضه)، وما يفعله ردُّ الإجماليّ بالمبلغ (`pointsDueBack`).
+         */
+        $remaining = $state->filter(fn ($line) => round((float) ($line['quantity'] ?? 0), 3) > 0);
+        if ($remaining->isNotEmpty() && $remaining->every(fn ($line, $key) => ($returned[(string) $key] ?? 0) + 0.0005 >= round((float) $line['quantity'], 3))) {
+            $due = $spent;
+        }
         $keys = self::returnNotes($locked)->pluck('id')->map(fn ($id) => self::redeemKey($locked).':cn:'.$id)->all();
         $byReturns = (int) PointTransaction::where('business_id', $locked->business_id)
             ->where('customer_invoice_id', $locked->id)->whereIn('source_key', $keys)->sum('points');

@@ -3,6 +3,8 @@ import { useEffect } from 'react';
 import { ClipboardList, LayoutDashboard, Link2, ReceiptText, RefreshCw, Users, type LucideIcon } from 'lucide-react';
 import Logo from '@/Components/Logo';
 import StatCard, { type Stat } from '@/Components/StatCard';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import { useTranslate } from '@/lib/i18n';
 import { isPhone } from '@/lib/installed-app';
 import type { PageProps } from '@/types';
@@ -84,23 +86,11 @@ export default function AppHome({
     }, [phone, fullUrl]);
 
     /*
-     * التطبيقُ المثبَّت على iPhone لا يُسحب للتحديث: الأرقامُ تُجدَّد حين
-     * يعود إلى الشاشة، وبالزرّ. ومعها الأزرار: صلاحيّةٌ سُحبت والتطبيقُ
-     * مفتوح لا يبقى زرُّها يردّ بـ403.
+     * التطبيقُ المثبَّت على iPhone لا يُسحب للتحديث: الأرقامُ تتجدّد بالآليّة
+     * الموحّدة (ختمُ التغيّر، وعند العودة إلى الشاشة فورًا)، وبالزرّ. ومعها
+     * الأزرار: صلاحيّةٌ سُحبت والتطبيقُ مفتوح لا يبقى زرُّها يردّ بـ403.
      */
-    useEffect(() => {
-        if (!phone) {
-            return;
-        }
-        const refresh = () => {
-            if (document.visibilityState === 'visible') {
-                router.reload({ only: ['cards', 'links', 'moneyHidden'] });
-            }
-        };
-        document.addEventListener('visibilitychange', refresh);
-
-        return () => document.removeEventListener('visibilitychange', refresh);
-    }, [phone]);
+    const { updatedAt, refreshing } = useLiveRefresh({ only: ['cards', 'links', 'moneyHidden'], interval: 20000, enabled: phone });
 
     if (!phone) {
         return <div className="min-h-dvh bg-[#f7f8f9]" aria-busy />;
@@ -137,6 +127,7 @@ export default function AppHome({
                         <StatCard key={stat.label} stat={stat} index={i} />
                     ))}
                 </section>
+                <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3" />
 
                 <AppLinks links={links} />
 

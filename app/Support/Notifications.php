@@ -70,6 +70,8 @@ class Notifications
         'support-reply-' => [self::INFO, self::AUTO],
         'support-' => [self::INFO, self::AUTO],
         'sub-' => [self::INFO, self::MANUAL],
+        // طلبُ تواصلٍ من الموقع — خبرٌ يزول بفتح الملفّ (`CrmWebsiteInquiries::unreadLeads`)
+        'crm-inquiry-' => [self::INFO, self::MANUAL],
         // تسجيلٌ ذاتيٌّ من الموقع — خبرٌ لمدير المنصّة يُقرأ ويُخفى، لا شيءَ يُنجَز
         'self-signup-business-' => [self::INFO, self::MANUAL],
         // لا نسخةَ احتياطيّةً ناجحةً منذ 36 ساعة — لمدير المنصّة وحدَه، ويُغلق حين تنجح نسخة (`BackupHealth`)
@@ -84,7 +86,15 @@ class Notifications
         'wa-sender-down-' => [self::TASK, self::AUTO],
         'daily-' => [self::INFO, self::MANUAL],
         'archive-' => [self::INFO, self::MANUAL],
+        // أرشيفٌ تغيّر بعد تجهيزه (`BusinessArchive::changedSinceBuilt`) — خبرٌ يُقرأ ويُخفى
+        'archive-changed-' => [self::INFO, self::MANUAL],
         'grn-' => [self::TASK, self::AUTO],
+        // أوّلُ الشهر (`Demo::monthStartReminders`): المسيرةُ والإهلاكُ يُغلقهما الاعتمادُ والترحيل،
+        // ومراجعةُ من انضمّ أو عُطّل لا دليلَ عليها في القاعدة — فيُصدَّق صاحبُها
+        'month-payroll-' => [self::TASK, self::AUTO],
+        'month-depreciation-' => [self::TASK, self::AUTO],
+        'month-joined-' => [self::TASK, self::MANUAL],
+        'month-left-' => [self::TASK, self::MANUAL],
         'low-' => [self::TASK, self::AUTO],
         // مبيعاتُ بوتيكٍ من شهرٍ مضى لم تُسوَّ — يُغلق وحده حين تُصدَر ورقتُها (`BoutiqueReminders`)
         'boutique-unsettled-' => [self::TASK, self::AUTO],

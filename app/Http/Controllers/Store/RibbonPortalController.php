@@ -3,14 +3,17 @@
 namespace App\Http\Controllers\Store;
 
 use App\Http\Controllers\Controller;
+use App\Models\Business;
 use App\Models\Customer;
 use App\Models\CustomerPortalSession;
 use App\Support\InvoiceBranding;
 use App\Support\RibbonPortal\Access;
 use App\Support\RibbonPortal\Account;
 use App\Support\RibbonPortal\Paper;
+use App\Support\RibbonPortal\SiteTexts;
 use App\Support\RibbonPortal\Texts;
 use App\Support\Search;
+use App\Support\Storefront;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -43,7 +46,7 @@ class RibbonPortalController extends Controller
             return $this->door($request);
         }
 
-        $frame = $this->frame($request, $customer);
+        $frame = $this->page($request, $customer);
         $account = new Account($customer, $frame['lang']);
 
         // والكعكةُ تُجدَّد بالزيارة كما تُجدَّد جلستُها
@@ -59,7 +62,7 @@ class RibbonPortalController extends Controller
     /** من لم يدخل من هذا الجهاز: خانةُ الهاتف — ولا اسمَ ولا حرفَ من حساب */
     private function door(Request $request): BaseResponse
     {
-        $response = response()->view('portal.ribbon.door', $this->frame($request, null));
+        $response = response()->view('portal.ribbon.door', $this->page($request, null));
 
         // جلسةٌ أُغلقت أو انقضت: كعكتُها لا تبقى
         return Access::raw($request) === null ? $response : $response->withCookie(Access::cookie($request, null));
@@ -151,6 +154,11 @@ class RibbonPortalController extends Controller
     /** صفحةُ الفاتورة: الورقةُ وأزرارُها */
     public function paper(Request $request, string $kind, int $id): BaseResponse
     {
+        // وزرُّ اللغة في ترويسة المتجر يعود إلى الصفحة نفسِها بـ`?lang` — كما في الرئيسية
+        if (in_array($pick = $request->query('lang'), Texts::LANGS, true)) {
+            return redirect()->to($request->url(), 303)->withCookie($this->langCookie($request, $pick));
+        }
+
         $customer = $this->customer($request);
         if ($customer === null) {
             return redirect()->route('my.index', [], 303);
@@ -159,7 +167,7 @@ class RibbonPortalController extends Controller
         $document = Paper::find($customer, $kind, $id);
         abort_if($document === null, 404);
 
-        return response()->view('portal.ribbon.paper', $this->frame($request, $customer) + [
+        return response()->view('portal.ribbon.paper', $this->page($request, $customer) + [
             'kind' => $kind, 'id' => $id, 'number' => Paper::number($document),
         ]);
     }
@@ -251,6 +259,37 @@ class RibbonPortalController extends Controller
             't' => fn (string $key, array $with = []) => Texts::say($lang, $key, $with),
             'shop' => InvoiceBranding::name($this->business($request)),
             'nonce' => (string) $request->attributes->get('portal_nonce'),
+            'inSite' => false,
         ];
+    }
+
+    /**
+     * ما في كلّ صفحةٍ كاملة — ومعه إطارُ المتجر إن كانت واجهتُه RIBBON.
+     *
+     * فتُرسم البوابةُ داخل الموقع نفسِه: شعارُه وترويستُه وقائمتُه وسلّتُه وتذييلُه
+     * (`RibbonController::portalChrome`)، ومحتوى الصفحة وحده يتغيّر. والمتجرُ هو الذي
+     * أثبته `RibbonPortalGate` من النطاق — لا رقمَ من الطلب. وإن لم تكن واجهتُه RIBBON
+     * بقيت البوابةُ في قالبها القائم بذاته كما كانت. ولا يُبنى الإطارُ لأجزاء الصفحة
+     * التي تُجلب بعدها (`data` و`points`): تلك تقرأ `frame` وحده.
+     *
+     * @return array<string, mixed>
+     */
+    private function page(Request $request, ?Customer $customer): array
+    {
+        $frame = $this->frame($request, $customer);
+        $business = Business::find($this->business($request));
+
+        if ($business === null || ! Storefront::serving($business) || Storefront::serves($business) !== Storefront::SERVES_THEME) {
+            return $frame;
+        }
+
+        $chrome = app(RibbonController::class)->portalChrome($business, $frame['lang']);
+
+        return [
+            't' => new SiteTexts($chrome['t'], $frame['lang']),
+            'inSite' => true,
+            'cspNonce' => $frame['nonce'],
+            'portalCurrent' => true,
+        ] + $frame + $chrome;
     }
 }

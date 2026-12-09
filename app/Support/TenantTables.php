@@ -107,6 +107,8 @@ class TenantTables
         // ونسخُ الصفحات القانونيّة — لا يشير إليها شيء، وتُستعاد كاملةً كنسخ الشروط
         'store_legal_versions',
         'orders', 'order_items', 'order_item_addons', 'order_item_components', 'order_edits',
+        // ‏وسجلُّ ما أُزيل من البيعة بعد أثر تصحيحه — يشير إلى طلبه، وروابطُه إليه (`OrderLineRemovals`)
+        'order_line_removals', 'order_line_removal_links',
         'boutique_component_dues',
         'boutique_credit_offsets',
         // ومرتجعُ ما بعد الورقة بعد الطلبات والأوراق: يشير إليهما — واستردادُه بعده
@@ -164,6 +166,8 @@ class TenantTables
         'boutique_invoice_lines', 'boutique_invoice_returns',
         // وقطعُ البوتيك المنفردة التي رُدّت بإشعارٍ قبل ورقتها: تشير إلى البند والإشعار والورقة التي خصمتها
         'boutique_return_nettings',
+        // وحالُ قطعة البوتيك المنفردة التي أُلغي طلبُها بعد خروجها ولم تحملها ورقة — كمّيّةٌ بلا مال، تشير إلى طلبها وبندها
+        'boutique_piece_checks',
         // وما عُلّق سدادُه من أوراقها: يشير إلى بندها
         'boutique_sheet_holds',
         // وما سُدّد منها بعد قراءة المعلَّق: يشير إلى ورقته ومصروفها
@@ -291,6 +295,7 @@ class TenantTables
         // موادُّ الطلب المخصَّص — تتبع بندَها كما تتبعه إضافاتُه
         'order_item_components' => ['order_items', 'order_item_id'],
         'order_items' => ['orders', 'order_id'],
+        'order_line_removal_links' => ['order_line_removals', 'order_line_removal_id'],
         'order_prep_checks' => ['orders', 'order_id'],
         'customer_invoice_items' => ['customer_invoices', 'customer_invoice_id'],
         'customer_invoice_orders' => ['customer_invoices', 'customer_invoice_id'],
@@ -386,6 +391,7 @@ class TenantTables
          * والمعرّفاتُ تعود كما كانت فتبقى الروابطُ القديمة عاملة.
          */
         'document_links' => 'رموزُ مشاركةِ المستندات — مفاتيحُ فتحٍ بلا حساب، وتُولَّد عند الطلب',
+        'pos_till_tickets' => 'تذاكرُ الصندوق الموقَّعة لمن يقف عليه — مفاتيحُ شهادةٍ بلا حساب تُلغى بالخروج والتعطيل، وعودتُها من نسخةٍ أقدم تُحيي تذكرةً أُلغيت. والطلبُ يحمل نتيجتَها (`attribution`) لا يحتاجها',
         /*
          * ═══ محادثاتُ الدعم — ليست من نسخة التاجر ═══
          *

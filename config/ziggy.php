@@ -57,7 +57,7 @@ return [
              * ‏وقائمةُ المنصّة وفهرسُ البحث (`lib/nav.ts`، `lib/pages.ts`) — ملفّان
              * تقرؤهما اللوحة، ولا يُرسمان إلّا لمدير المنصّة (وهو يأخذ الجدولَ كلَّه).
              */
-            'super-admin.dashboard', 'super-admin.search', 'super-admin.language.update',
+            'super-admin.dashboard', 'super-admin.search', 'super-admin.language.update', 'super-admin.crm.language.update',
             'super-admin.sectors.index', 'super-admin.sectors.show',
             'super-admin.businesses.index',
             'super-admin.subscriptions.index', 'super-admin.subscriptions.plans', 'super-admin.subscriptions.addons',

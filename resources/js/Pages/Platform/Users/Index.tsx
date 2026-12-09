@@ -18,6 +18,7 @@ import {
 import { Input } from '@/Components/ui/input';
 import { initials } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
+import { PLATFORM_ROLES } from '@/lib/nav';
 import type { PageProps } from '@/types';
 
 interface PlatformUser {
@@ -229,7 +230,7 @@ function AddUserDialog({
 }) {
     const t = useTranslate();
     const form = useForm({ name: '', phone: '', email: '', role: '', business_id: '', password: '' });
-    const isPlatform = form.data.role === 'super_admin';
+    const isPlatform = PLATFORM_ROLES.includes(form.data.role);
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
@@ -297,6 +298,13 @@ function AddUserDialog({
                             />
                         </Field>
                     </div>
+
+                    {/* موظّفُ مبيعات المنصّة — ما يفتحه وما لا يفتحه يُقال قبل الحفظ */}
+                    {form.data.role === 'platform_sales' && (
+                        <p className="rounded-lg border border-[#bfdbfe] bg-[#eff6ff] p-3 text-[12px] leading-6 text-[#1e40af]">
+                            {t('مبيعات المنصة: يفتح CRM وحده — العملاء المحتملون وطلبات الموقع والملاحظات والمهام والمتابعة، ويُسند إليه العملاء، ويردّ يدويًّا بنصٍّ على محادثات واتساب المبيعات من رقم مبيعات أبعاد. لا يبدأ محادثة ولا يرسل جماعيًّا ولا يغيّر القوالب أو إعدادات واتساب، ولا يبلغ المتاجر ولا الباقات ولا المالية ولا الإعدادات، ولا يدخل باسم أحد. وتُسحب الصلاحية بإيقاف الحساب أو تغيير دوره.')}
+                        </p>
+                    )}
 
                     {/* كانت اختيارية وتُصبح `password` حرفيًّا إن تُركت — في نافذةٍ تُنشئ مدير منصّة */}
                     <Field

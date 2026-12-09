@@ -542,6 +542,9 @@ final class FinancialCorrections
             forOrderId: isset($row->payload['order_id']) ? (int) $row->payload['order_id'] : null,
             // والبنودُ المُرجَعة — يُعاد حسابُ مبلغها من حال الورقة ساعةَ الاعتماد
             returnLines: ! empty($row->payload['lines']) ? $row->payload['lines'] : null,
+            // ورمزُ الطلب وبصمتُه على الإشعار: الطلبُ الواحد يُصدر إشعارًا واحدًا ولو نُفّذ اعتمادُه مرّتين
+            requestKey: (string) $row->edit_token,
+            requestFingerprint: CustomerInvoices::creditNoteFingerprint((int) $invoice->business_id, (int) $invoice->id, (array) $row->payload),
         );
     }
 

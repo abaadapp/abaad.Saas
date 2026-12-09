@@ -3,7 +3,10 @@ import { ArrowRight, Banknote, Landmark } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import SectionTabs, { FINANCE_TABS } from '@/Components/SectionTabs';
+import PeriodControls, { type PeriodState } from '@/Components/PeriodControls';
 import RangeTabs, { type ReportRange } from '@/Components/RangeTabs';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import SmartLink from '@/Components/SmartLink';
 import StatCard from '@/Components/StatCard';
 import { Button } from '@/Components/ui/button';
@@ -14,7 +17,12 @@ import { cn } from '@/lib/utils';
 import type { PageProps } from '@/types';
 
 interface Props {
-    range: ReportRange;
+    /** الزرُّ السريع المختار — `null` لفترةٍ غيره */
+    range: ReportRange | null;
+    /** حالةُ المنتقي الموحَّد — وبلاها (حمولةٌ قديمة) تبقى أزرارُ `range` كما كانت */
+    periodState?: PeriodState;
+    /** لا رواتبَ في هذه الشاشة لمن لا يملك «عرض مسيرة الرواتب» */
+    payrollHidden?: boolean;
     /** رصيد الصندوق كما يقوله الدفتر */
     cash: number;
     /** مجموع أرصدة الحسابات البنكية المفعّلة */
@@ -46,7 +54,8 @@ interface Props {
     dues: {
         expenses: number;
         invoices: number;
-        payroll: number;
+        /** غائبٌ لمن لا يرى الرواتب */
+        payroll?: number;
         total: number;
         overdue: number;
         /** المتأخّر والمستحقّ خلال ٧ أيام — من المصروفات وسندات الموردين وحدها؛ الرواتب بلا تاريخ استحقاق */
@@ -110,8 +119,14 @@ function Line({ label, value, tone }: { label: string; value: string; tone?: str
 }
 
 export default function Summary() {
-    const { range, cash, bank, accounts, period, settlements, dues, pending_invoices, receivables, context, auth } =
+    const { range, cash, bank, accounts, period, periodState, payrollHidden, settlements, dues, pending_invoices, receivables, context, auth } =
         usePage<PageProps<Props>>().props;
+    // والبطاقاتُ تُعاد بخصائصها وحدها — الأرصدةُ حالةٌ الآن والباقي حصيلةُ الفترة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['cash', 'bank', 'accounts', 'period', 'periodState', 'settlements', 'dues', 'pending_invoices', 'receivables', 'payrollHidden'],
+        interval: 20000,
+        boundary: periodState?.next_boundary ?? null,
+    });
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
 
@@ -136,6 +151,9 @@ export default function Summary() {
 
             {/* أين المال الآن — حالةٌ لا حصيلةُ فترة، فلا يمسّها المبدّل تحتها */}
             {/* أربعُ بطاقات: صفّان متوازنان على الشاشة المتوسّطة، وصفٌّ واحد على العريضة */}
+            <p className="mb-2 text-[12px] text-[#9ca3af]" data-testid="balances-caption">
+                {t('أرصدة حالية — لا تتبع الفترة')}
+            </p>
             <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <Card className="p-5">
                     <div className="flex items-start justify-between gap-3">
@@ -149,6 +167,7 @@ export default function Summary() {
                             >
                                 {m(cash)}
                             </p>
+                            <p className="mt-1 text-[11.5px] text-[#9ca3af]">{t('رصيد حالي')}</p>
                         </div>
                         <span className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-[#ecfdf5] text-[#047857]">
                             <Banknote className="size-5" />
@@ -173,6 +192,7 @@ export default function Summary() {
                                     {accounts.length} {t('حسابات')}
                                 </p>
                             )}
+                            <p className="mt-1 text-[11.5px] text-[#9ca3af]">{t('رصيد حالي')}</p>
                         </div>
                         <span className="flex size-10 shrink-0 items-center justify-center rounded-[12px] bg-[#eff6ff] text-[#2563eb]">
                             <Landmark className="size-5" />
@@ -184,6 +204,7 @@ export default function Summary() {
                     <div className="flex h-full flex-col justify-between gap-3">
                         <div>
                             <p className="text-[12px] text-[#9ca3af]">{t('عليك الآن')}</p>
+                            <p className="text-[11.5px] text-[#9ca3af]">{t('رصيد حالي')}</p>
                             <p
                                 className={cn(
                                     'mt-1 text-[22px] font-bold tabular-nums tracking-tight',
@@ -196,8 +217,13 @@ export default function Summary() {
                             <dl className="mt-3 space-y-1.5" data-testid="dues-breakdown">
                                 <Line label={t('فواتير الموردين')} value={m(dues.invoices)} />
                                 <Line label={t('مصروفات غير مدفوعة')} value={m(dues.expenses)} />
-                                <Line label={t('رواتب مستحقة')} value={m(dues.payroll)} />
+                                {!payrollHidden && <Line label={t('رواتب مستحقة')} value={m(dues.payroll ?? 0)} />}
                             </dl>
+                            {payrollHidden && (
+                                <p className="mt-2 text-[11.5px] text-[#9ca3af]" data-testid="payroll-hidden-note">
+                                    {t('المستحقات المعروضة حسب صلاحياتك — لا تشمل الرواتب.')}
+                                </p>
+                            )}
                             {/* ومتى: المتأخّرُ وما يستحقّ خلال أسبوع — مبلغًا لا عددًا فقط */}
                             <dl
                                 className="mt-3 space-y-1.5 border-t border-[var(--ui-border,#e8e8e8)] pt-3"
@@ -236,6 +262,7 @@ export default function Summary() {
                     <div className="flex h-full flex-col justify-between gap-3">
                         <div>
                             <p className="text-[12px] text-[#9ca3af]">{t('لك الآن')}</p>
+                            <p className="text-[11.5px] text-[#9ca3af]">{t('رصيد حالي')}</p>
                             <p className="mt-1 text-[22px] font-bold tabular-nums tracking-tight text-[#111]">
                                 {m(receivables.total)}
                             </p>
@@ -292,7 +319,7 @@ export default function Summary() {
                     <Button variant="outline" size="sm" asChild>
                         <SmartLink
                             routeName="admin.reports.profit"
-                            href={route('admin.reports.profit', { range })}
+                            href={route('admin.reports.profit', periodState?.params ?? { range: range ?? 'month' })}
                             data-testid="period-details"
                         >
                             {t('عرض التفاصيل')}
@@ -301,7 +328,7 @@ export default function Summary() {
                     </Button>
                 )}
             </div>
-            <RangeTabs current={range} />
+            {periodState ? <PeriodControls period={periodState} /> : range && <RangeTabs current={range} />}
 
             {/*
                 نتيجةُ المدة خطوةً خطوة بترتيب الطرح — ستُّ بطاقات: صفّان من ثلاث.
@@ -319,6 +346,7 @@ export default function Summary() {
                 <StatCard stat={{ label: t('المصروفات التشغيلية'), value: m(period.expenses), icon: 'arrow-down-circle', color: 'danger' }} index={4} />
                 <StatCard stat={{ label: t('صافي الربح'), value: m(period.profit), icon: 'trending-up', color: 'success' }} index={5} />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} />
             <p className="mb-6 text-[12px] leading-relaxed text-[#9ca3af]">
                 {t('مجمل الربح = المبيعات − ضريبة المبيعات − تكلفة البضاعة المباعة · صافي الربح = مجمل الربح − المصروفات التشغيلية')}
             </p>

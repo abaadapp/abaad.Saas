@@ -10,7 +10,7 @@ import {
     type SectionTab,
 } from '@/Components/SectionTabs';
 import { SETTINGS_NAV } from '@/Pages/Admin/Settings/partials/SettingsNav';
-import { NAV, PLATFORM_NAV, type NavGroup, type NavItem } from '@/lib/nav';
+import { NAV, PLATFORM_NAV, PLATFORM_SALES_NAV, type NavGroup, type NavItem } from '@/lib/nav';
 import type { SharedProps } from '@/types';
 
 /** صفحةٌ في الدليل — ما يكفي لعرضها في القائمة وفتحها */
@@ -52,24 +52,11 @@ export interface ReportLink {
  * — وقارئُ الباركود لا يكتب إلا لاتينيّة. فتُردّ الأرقام إلى شكلٍ واحد،
  * وإلّا كان الرقمُ نفسُه حاجزًا بين من يبحث وما يبحث عنه.
  */
-const DIGITS: Record<string, string> = {
-    '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4',
-    '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
-    '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4',
-    '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9',
-};
-
-export function fold(text: string): string {
-    return text
-        .toLowerCase()
-        .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (d) => DIGITS[d] ?? d)
-        .replace(/[ً-ْـ]/g, '')
-        .replace(/[آأإٱ]/g, 'ا')
-        .replace(/ى/g, 'ي')
-        .replace(/ة/g, 'ه')
-        .replace(/\s+/g, ' ')
-        .trim();
-}
+/*
+ * والقاعدةُ نفسُها صارت قاعدةَ البحث في النظام كلّه — انتقلت إلى `lib/search`
+ * (ونظيرتُها في الخادم `Search::fold`)، وتبقى تُستورد من هنا كما كانت.
+ */
+export { fold } from './search';
 
 /** أوراقُ القائمة: العنصر نفسه، أو أبناؤه إن كان قائمةً منسدلة لا وجهةَ لها */
 const leaves = (groups: NavGroup[]): NavItem[] =>
@@ -207,8 +194,8 @@ export function adminPages(reports: ReportLink[] = []): PageEntry[] {
 }
 
 /** دليلُ صفحات لوحة المنصة — قائمتُها وحدها، فلا تبويبات لها ولا إعدادات أقسام */
-export function platformPages(): PageEntry[] {
-    return leaves(PLATFORM_NAV).map((item) => ({
+export function platformPages(crmOnly = false): PageEntry[] {
+    return leaves(crmOnly ? PLATFORM_SALES_NAV : PLATFORM_NAV).map((item) => ({
         label: item.label,
         icon: item.icon,
         href: route(item.route),

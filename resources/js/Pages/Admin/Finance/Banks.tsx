@@ -17,6 +17,8 @@ import { money, number } from '@/lib/format';
 import { useConfirm } from '@/Components/ConfirmDialog';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import type { PageProps } from '@/types';
 
 interface BankRow {
@@ -55,6 +57,11 @@ const blank = (today: string) => ({
 
 export default function Banks() {
     const { accounts, summary, today, context } = usePage<PageProps<Props>>().props;
+    // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['accounts', 'summary', 'today'],
+        interval: 30000,
+    });
     const t = useTranslate();
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
@@ -142,9 +149,10 @@ export default function Banks() {
             <SectionTabs tabs={FINANCE_TABS} current="admin.finance.index" />
 
             <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <StatCard stat={{ label: t('حسابات مفعّلة'), value: number(summary.count), icon: 'landmark', color: 'info' }} index={0} />
-                <StatCard stat={{ label: t('مجموع الأرصدة'), value: m(summary.balance), icon: 'wallet', color: 'primary' }} index={1} />
+                <StatCard stat={{ label: t('حسابات مفعّلة'), value: number(summary.count), hint: 'رصيد حالي', icon: 'landmark', color: 'info' }} index={0} />
+                <StatCard stat={{ label: t('مجموع الأرصدة'), value: m(summary.balance), hint: 'رصيد حالي', icon: 'wallet', color: 'primary' }} index={1} />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-5" />
 
             {accounts.length === 0 ? (
                 <Card className="p-12 text-center">

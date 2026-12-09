@@ -131,11 +131,11 @@ describe('ملخّصُ المبيعات بنطاق بوتيك', () => {
         expect(visits().at(-1)?.data).toMatchObject({ range: 'month', channel: 'pos', boutique: '1' });
     });
 
-    it('والتغذيةُ والملفّاتُ الثلاثة تحمل النطاقَ نفسَه', () => {
+    it('والملفّاتُ الثلاثة تحمل النطاقَ نفسَه — والتحديثُ الحيّ يعيد طلبَ الرابط نفسِه فلا يفلت منه', () => {
         sales(LAMA);
 
         // و`route()` في الاختبار تصفّ قيمَ المعاملات مسارًا: الفترة/القناة/البوتيك
-        expect(feeds.at(-1)).toBe('/admin.reports.feed/week/pos/1');
+        expect(feeds).toEqual([]); // لا تغذيةَ بعد اليوم: `useLiveRefresh` يعيد الصفحةَ بالرابط الحاليّ
 
         const ex = screen.getByTestId('exports');
         expect(ex.getAttribute('data-xlsx')).toBe('/admin.reports.xlsx/week/pos/1');

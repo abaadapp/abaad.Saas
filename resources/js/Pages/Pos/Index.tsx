@@ -45,6 +45,7 @@ import { Input } from '@/Components/ui/input';
 import { decimalsFor, money as fmtMoney } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { loyaltyReasonText } from '@/lib/loyalty';
+import { haystack, hasWords, rank, words } from '@/lib/search';
 import { cn } from '@/lib/utils';
 import useLiveStock from '@/hooks/useLiveStock';
 import {
@@ -54,6 +55,7 @@ import {
     type LoyaltySettings,
     type PosCustomer,
     type ResumeCart,
+    type TillProps,
     type VatSettings,
     whatBlocksPayment,
 } from '@/hooks/usePosCart';
@@ -83,6 +85,8 @@ interface Props {
      * يُقرؤون من الجهاز ويُزامَنون بما تغيّر (`lib/till-customers.ts`).
      */
     customersScope?: number | null;
+    /** ‏تذكرةُ من يقف على الصندوق ومن يرى الشاشة (`TillTicket`) — تحملها كلُّ بيعة */
+    till?: TillProps | null;
     /** قائمةٌ جاهزة بدل النسخة — لا يرسلها الخادم؛ تمرّرها الاختبارات */
     customers?: PosCustomer[];
     addons: Addon[];
@@ -210,7 +214,7 @@ function CatalogGate({ scope, fallback }: { scope: string; fallback: TillProduct
 }
 
 function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog: TillCatalogState | null }) {
-    const { categories, seasons = [], customersScope = null, stockScope = null, stock = null, customers, addons, addonsLayout, coupons, resumeCart, settings, orderOptions, customOrder, movement, context } =
+    const { categories, seasons = [], customersScope = null, till = null, stockScope = null, stock = null, customers, addons, addonsLayout, coupons, resumeCart, settings, orderOptions, customOrder, movement, context } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // ‏الاسمُ المعروض الغائبُ هو الاسم — يُكمَل هنا مرّةً، قبل أن يقرأ الأصنافَ أيُّ مكوّن
@@ -295,6 +299,7 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
         products: cartProducts,
         customers,
         customersScope: customers ? null : customersScope,
+        till,
         coupons,
         loyalty: settings,
         vat: settings.vat,
@@ -531,18 +536,30 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
      * يُعاد بناءُ عشرة آلاف نصٍّ مع كلّ تحديثٍ للمخزون. والترتيبُ واحد
      * (`useLiveStock` يُبقي الأصنافَ بترتيبها وعددها)، فيقرأ كلُّ صنفٍ نصَّه.
      */
-    const haystacks = useMemo(() => serverProducts.map((p) => `${p.name} ${p.name_en ?? ''} ${p.label}`.toLowerCase()), [serverProducts]);
+    const haystacks = useMemo(() => serverProducts.map((p) => haystack(p.name, p.name_en, p.label, p.sku, p.barcode)), [serverProducts]);
     const visibleProducts = useMemo(() => {
-        // وبالاسمين وبلا حالة أحرف: «rose» تجد «Rose Bouquet»، والعربيُّ يجد الإنجليزيّ
-        const needle = q.trim().toLowerCase();
-        return products.filter((p, i) => {
+        /*
+         * بقاعدة البحث الواحدة (`lib/search`): الاسمان والرمز والباركود — والحقلُ
+         * يقول «بالاسم أو الرمز» فصار يفعل. كلُّ كلمةٍ في أحدها بأيّ ترتيب، وبلا
+         * حالةِ أحرفٍ ولا همزةٍ ولا تشكيل. «rose» تجد «Rose Bouquet»، والعربيُّ
+         * يجد الإنجليزيّ، أيًّا كانت لغةُ الواجهة.
+         */
+        const ws = words(q);
+        const shown = products.filter((p, i) => {
             // الموقوفُ وما أُغلقت عنه نقطةُ البيع لا يُعرضان — والخادمُ يردّهما كذلك (`SaleLines::POS`)
             if (p.active === false || p.pos_enabled === false) return false;
             const inCat = cat === 'الكل' || cat === p.cat;
             const inSeason = season === null || seasonIds.has(p.id);
-            const inSearch = !needle || haystacks[i].includes(needle);
+            const inSearch = ws.length === 0 || hasWords(haystacks[i], ws);
             return inCat && inSeason && inSearch;
         });
+        if (ws.length === 0) return shown;
+
+        // والأقربُ أوّلًا: الرمزُ أو الباركودُ كما كُتب، ثمّ الاسمُ التامّ، ثمّ ما يبدأ به
+        return shown
+            .map((p, i) => ({ p, i, r: rank(q, [p.sku, p.barcode], [p.name, p.name_en, p.label]) }))
+            .sort((a, b) => a.r - b.r || a.i - b.i)
+            .map(({ p }) => p);
     }, [products, haystacks, cat, q, season, seasonIds]);
 
     // والبرنامجُ كما ردّه الخادمُ آخرَ مرّة — أُطفئ والصندوقُ مفتوح فيختفي سطرُه
@@ -584,6 +601,14 @@ function PosScreen({ tillRows, catalog }: { tillRows: TillProductRow[]; catalog:
             {cart.foreignPendingCount > 0 && (
                 <p className="mx-auto mt-2 w-fit rounded-full border border-[#fde68a] bg-[#fffbeb] px-3 py-1 text-xs font-medium text-[#b45309]" data-testid="foreign-pending">
                     {t('على هذا الجهاز :n بيعة معلّقة لمتجر آخر — محفوظة، وتُرسل حين يُفتح صندوق متجرها', { n: cart.foreignPendingCount })}
+                </p>
+            )}
+            {/* ‏وبيعاتُ موظّفٍ آخر من هذا المتجر على الجهاز — عددُها وحده، وتُرسل باسم من باعها لا باسم الواقف */}
+            {cart.othersPendingCount > 0 && (
+                <p className="mx-auto mt-2 w-fit max-w-[calc(100%-2rem)] rounded-full border border-[#fde68a] bg-[#fffbeb] px-3 py-1 text-center text-xs font-medium text-[#b45309]" data-testid="others-pending">
+                    {cart.othersPendingCount === 1
+                        ? t('على هذا الجهاز بيعة معلّقة لموظف آخر — تُرسل باسم من باعها، ولا تُعرض تفاصيلها هنا')
+                        : t('على هذا الجهاز :n بيعات معلّقة لموظف آخر — تُرسل باسم من باعها، ولا تُعرض تفاصيلها هنا', { n: cart.othersPendingCount })}
                 </p>
             )}
             {/*

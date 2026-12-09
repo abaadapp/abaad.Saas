@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Boutique;
+use App\Models\BoutiqueInvoiceLine;
 use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Currency;
@@ -13,7 +14,10 @@ use App\Models\Product;
 use App\Models\RecipeItem;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\AccountingPolicies;
+use App\Support\BoutiquePolicy;
 use App\Support\Boutiques;
+use App\Support\BoutiqueSwitches;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
 use App\Support\Ledger;
@@ -44,7 +48,9 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
     }
 
     /** ما يشاركه Inertia كلَّ صفحة — يتغيّر بين تشغيلين أو لا يخصّ الصفحة */
-    private const SHARED = ['auth', 'context', 'posCashier', 'reportPages', 'notifications', 'supportBadge', 'crmBadge', 'crmLeadsBadge', 'whatsappInboxBadge', 'flash', 'csrf', 'locale', 'dir', 'translations', 'errors', 'ziggy'];
+    private const SHARED = ['auth', 'context', 'posCashier', 'reportPages', 'notifications', 'supportBadge', 'crmBadge', 'crmLeadsBadge', 'whatsappInboxBadge', 'flash', 'csrf', 'locale', 'dir', 'translations', 'errors', 'ziggy',
+        // ختمُ التغيّر رقمٌ معتمٌ من الهيكل (`LiveStamp`) لا بيانات — كالـcsrf
+        'liveStamp'];
 
     /**
      * ‏ما تضيفه طلباتٌ أخرى في الشجرة (لا السلسلة) — يُقبل إن وُجد، بقيمته هذه وحدها.
@@ -57,10 +63,40 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
         'host.boutique' => ['canAttach' => true],
         'host.boutique_now' => ['canAttach' => true],
         // #285: فعلُ تسمية طلب الإشعار، وما في سطر الإشعار من اسم طلبه، وطلباتُ الفاتورة التي يُختار منها
-        'host.invoice' => ['may.credit_note_link' => true, 'invoice.credit_notes.0.manual' => true, 'invoice.credit_notes.0.order' => null, 'invoice.link_orders' => []],
-        'plain.invoice' => ['may.credit_note_link' => true, 'invoice.credit_notes.0.manual' => true, 'invoice.credit_notes.0.order' => null, 'invoice.link_orders' => []],
+        'host.invoice' => ['may.credit_note_link' => true, 'invoice.credit_notes.0.manual' => true, 'invoice.credit_notes.0.order' => null, 'invoice.link_orders' => [], 'whatsappSend' => ['available' => false, 'reason' => 'الإرسال الآلي للفواتير غير مفعّل بعد — شارك الرابط يدويًا.', 'last' => null]],
+        'plain.invoice' => ['may.credit_note_link' => true, 'invoice.credit_notes.0.manual' => true, 'invoice.credit_notes.0.order' => null, 'invoice.link_orders' => [], 'whatsappSend' => ['available' => false, 'reason' => 'الإرسال الآلي للفواتير غير مفعّل بعد — شارك الرابط يدويًا.', 'last' => null]],
         'host.invoice_create' => ['may.credit_note_link' => true],
         'plain.invoice_create' => ['may.credit_note_link' => true],
+        /*
+         * الرواتبُ في المصاريف الشهرية (القسم 3 المعتمد لكلّ التجّار): ملخّصُ الشهر لمن يرى الرواتب —
+         * ولا موظّفَ في هذا المشهد، فقيمُه أصفارٌ بالضبط. وأيُّ مبلغٍ غيرُها يُسقط الاختبار.
+         */
+        'host.expenses' => ['payrollSummary' => ['count' => 0, 'due' => 0.0, 'paid' => 0.0, 'remaining' => 0.0, 'open' => 0]] + self::EXPENSES_PERIOD,
+        'plain.expenses' => ['payrollSummary' => ['count' => 0, 'due' => 0.0, 'paid' => 0.0, 'remaining' => 0.0, 'open' => 0]] + self::EXPENSES_PERIOD,
+        /*
+         * توحيدُ البطاقات والفترات (قرار المالك 2026-12-08) — يرسلها كلُّ متجرٍ لا السلسلة:
+         * أنواعُ الفترة الجديدة، وحدُّ انتقال الافتراضيّ (منتصفُ الليل التالي)، وفترةُ الملخّص
+         * الماليّ المشتركة، و«الرواتبُ محجوبة؟» لصاحب `payroll.view` (لا).
+         */
+        'host.finance_summary' => ['payrollHidden' => false, 'periodState' => self::SUMMARY_PERIOD],
+        'plain.finance_summary' => ['payrollHidden' => false, 'periodState' => self::SUMMARY_PERIOD],
+        'host.finance_dues' => ['payrollHidden' => false],
+        'plain.finance_dues' => ['payrollHidden' => false],
+    ];
+
+    private const EXPENSES_PERIOD = [
+        'period.capabilities.yesterday' => true, 'period.capabilities.previous_week' => true, 'period.capabilities.previous_year' => true,
+        'period.live' => false, 'period.next_boundary' => '2027-03-03T00:00:00+04:00',
+    ];
+
+    private const SUMMARY_PERIOD = [
+        'kind' => 'month', 'range' => 'month', 'label' => 'هذا الشهر (2027-03-01 — 2027-03-02)', 'params' => ['range' => 'month'],
+        'from' => '2027-03-01', 'to' => '2027-03-02', 'live' => true, 'next_boundary' => '2027-04-01T00:00:00+04:00',
+        'capabilities' => [
+            'presets' => ['today', 'week', 'month', 'year', 'all'], 'yesterday' => true, 'previous_week' => true, 'previous_month' => true,
+            'previous_year' => true, 'month' => true, 'month_range' => true, 'year' => true, 'custom' => true, 'all' => true,
+        ],
+        'years' => [2027],
     ];
 
     private Business $shop;
@@ -108,8 +144,8 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
 
     protected function tearDown(): void
     {
-        if (class_exists(\App\Support\AccountingPolicies::class) && method_exists(\App\Support\AccountingPolicies::class, 'fake')) {
-            \App\Support\AccountingPolicies::fake(null);
+        if (class_exists(AccountingPolicies::class) && method_exists(AccountingPolicies::class, 'fake')) {
+            AccountingPolicies::fake(null);
         }
         Carbon::setTestNow();
         parent::tearDown();
@@ -260,7 +296,7 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
     /** كما يكتبها بابُها — والسجلُّ الحقيقيُّ متاحًا (`TurnsAccountingPoliciesOn`، بلا اعتمادٍ عليه هنا: الملفُّ يُشغَّل على main) */
     private function policy(int $businessId, string $key, bool $on): void
     {
-        $policies = \App\Support\AccountingPolicies::class;
+        $policies = AccountingPolicies::class;
         $policies::fake(array_map(fn (array $e) => ['available' => true] + $e, $policies::REGISTRY));
         $name = $policies::PREFIX.$key;
         DB::table('settings')->where('business_id', $businessId)->where('key', $name)->delete();
@@ -273,7 +309,7 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
     public function test_keys_turned_on_then_off_with_no_trace_leave_every_page_as_mains(): void
     {
         foreach ([$this->shop, $this->plainShop] as $shop) {
-            foreach (array_keys(\App\Support\AccountingPolicies::REGISTRY) as $key) {
+            foreach (array_keys(AccountingPolicies::REGISTRY) as $key) {
                 $this->policy((int) $shop->id, $key, true);
                 $this->policy((int) $shop->id, $key, false);
             }
@@ -289,15 +325,15 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
     public function test_another_shop_with_every_key_on_and_real_activity_changes_nothing_here(): void
     {
         [$other, $otherOwner] = $this->shop('متجر مجاور', true, 'other');
-        foreach (array_keys(\App\Support\AccountingPolicies::REGISTRY) as $key) {
+        foreach (array_keys(AccountingPolicies::REGISTRY) as $key) {
             $this->policy((int) $other->id, $key, true);
         }
         $boutique = Boutique::create(['business_id' => $other->id, 'name' => 'سارة', 'commission_rate' => 15, 'active' => true]);
         $piece = $this->product($other, 'سوار', 9, $boutique);
         $bundle = $this->product($other, 'باقة', 30);
         RecipeItem::create(['business_id' => $other->id, 'product_id' => $bundle->id, 'component_product_id' => $piece->id, 'quantity' => 1, 'wastage_percent' => 0]);
-        if (class_exists(\App\Support\BoutiquePolicy::class) && method_exists(\App\Support\BoutiquePolicy::class, 'record')) {
-            \App\Support\BoutiquePolicy::record((int) $other->id, $boutique, ['product_id' => $piece->id, 'price' => 8, 'starts_on' => '2027-02-01', 'ends_on' => null, 'reference' => 'اتفاق'], $otherOwner->id);
+        if (class_exists(BoutiquePolicy::class) && method_exists(BoutiquePolicy::class, 'record')) {
+            BoutiquePolicy::record((int) $other->id, $boutique, ['product_id' => $piece->id, 'price' => 8, 'starts_on' => '2027-02-01', 'ends_on' => null, 'reference' => 'اتفاق'], $otherOwner->id);
         }
         $this->actingAs($otherOwner);
         foreach ([[$piece, 2], [$bundle, 1]] as $n => [$p, $q]) {
@@ -321,10 +357,10 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
     /** وما كُتب والسياسةُ مشغّلة يبقى يُقرأ بعد إطفائها — على سجلّه هو، لا على غيره */
     public function test_an_invoice_written_while_its_key_was_on_keeps_showing_its_trace_after_it_is_off(): void
     {
-        $this->policy((int) $this->shop->id, \App\Support\BoutiqueSwitches::INVOICE_DUES, true);
+        $this->policy((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES, true);
         $traced = $this->invoice($this->shop, $this->owner, $this->company, [[$this->ring, 1]]);
-        $this->assertGreaterThan(0, \App\Models\BoutiqueInvoiceLine::where('customer_invoice_id', $traced->id)->count(), 'الضابط: لا أثر');
-        $this->policy((int) $this->shop->id, \App\Support\BoutiqueSwitches::INVOICE_DUES, false);
+        $this->assertGreaterThan(0, BoutiqueInvoiceLine::where('customer_invoice_id', $traced->id)->count(), 'الضابط: لا أثر');
+        $this->policy((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES, false);
 
         $page = $this->actingAs($this->owner)->get(route('admin.customerInvoices.show', $traced->id))->assertOk()->viewData('page')['props'];
         $this->assertArrayHasKey('boutiqueShares', $page, 'أثرُ ما كُتب وهي مشغّلة غاب بعد إطفائها');

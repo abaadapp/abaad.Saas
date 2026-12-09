@@ -28,6 +28,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\CarriesATillTicket;
 use Tests\TestCase;
 
 /**
@@ -39,6 +40,7 @@ use Tests\TestCase;
 class AMixedInvoiceDividesItsMoneyAndCountsNothingTwiceTest extends TestCase
 {
     use RefreshDatabase;
+    use CarriesATillTicket;
 
     private const PERIOD = '2027-02';
 
@@ -277,6 +279,9 @@ class AMixedInvoiceDividesItsMoneyAndCountsNothingTwiceTest extends TestCase
         $this->assertSame([false, null], [$part['can_open'], $part['url']]);
         $json = json_encode($part, JSON_UNESCAPED_UNICODE);
         $this->assertStringNotContainsString('باقة التاجر', $json);
+        // معرّفات الصفوف ليست مالًا: تتبع موضعَ المتتالية في القاعدة (على PostgreSQL تعتمد على ما سبق الاختبارَ في العامل)
+        // فقد يصادف معرّفُ سطرٍ الرقمَ 44 فيُظنّ تسرّبًا. تُنزع مفاتيحُ المعرّفات قبل البحث.
+        $json = preg_replace('/"(?:[a-z_]*_)?id":\d+/', '', $json);
         foreach (['44', '26.6', '20.0', '23.6'] as $leak) {
             $this->assertStringNotContainsString(':'.$leak, $json, 'رقمٌ من مال المتجر');
         }
@@ -677,6 +682,8 @@ class AMixedInvoiceDividesItsMoneyAndCountsNothingTwiceTest extends TestCase
             ['id' => $this->mine->id, 'name' => 'باقة التاجر', 'qty' => 1, 'price' => 20],
             ['id' => $this->silver->id, 'name' => 'قطعة فضّة', 'qty' => 2, 'price' => 6],
         ], 'payment_method' => 'نقدي', 'client_uuid' => 'offline-1', 'replay' => true];
+        $this->actingAs($this->owner);
+        $body = $this->withTillTicket($body);
         $this->actingAs($this->owner)->postJson('/pos/checkout', $body)->assertOk();
         foreach (range(1, 3) as $_) {
             $this->actingAs($this->owner)->postJson('/pos/checkout', $body)->assertOk();

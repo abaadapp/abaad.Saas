@@ -445,3 +445,16 @@ export const PLATFORM_NAV: NavGroup[] = [
         ],
     },
 ];
+
+/**
+ * قائمةُ موظّف مبيعات المنصّة — بنودُ CRM من قائمة المنصّة نفسِها، لا نسخةٌ تفترق.
+ *
+ * دورُه (`platform_sales`) لا يبلغ من لوحة المنصّة إلّا مجموعةَ CRM (`routes/web.php`)،
+ * فبندٌ سواها يردّه بـ٤٠٣. والقاعدةُ اسمُ المسار: ما بدأ بـ`super-admin.crm.` وحدَه.
+ */
+export const PLATFORM_SALES_NAV: NavGroup[] = PLATFORM_NAV
+    .map((group) => ({ ...group, items: group.items.filter((item) => item.route.startsWith('super-admin.crm.')) }))
+    .filter((group) => group.items.length > 0);
+
+/** أدوارُ المنصّة — حساباتٌ بلا نشاط تجاريّ (`Roles::PLATFORM` في الخادم) */
+export const PLATFORM_ROLES: string[] = ['super_admin', 'platform_sales'];

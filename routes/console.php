@@ -70,6 +70,9 @@ Schedule::command('backup:run')->dailyAt('02:00')->withoutOverlapping();
 // مسودّةُ مسيرة الشهر لمن طلبها (مفتاح `payroll_auto_draft` مطفأ افتراضًا) — أوّلَ الشهر 06:00، بعد الأرشيف والنسخ
 Schedule::command('payroll:open-drafts')->monthlyOn(1, '06:00')->withoutOverlapping();
 
+// مستحقُّ رواتب الموظفين في مصروفات الشهر (غير مدفوع، بلا قيد) — يوميًّا: يلحق من أُضيف أو غيّر راتبه، وإعادتُه بلا أثر
+Schedule::command('payroll:accrue-expenses')->dailyAt('06:20')->withoutOverlapping();
+
 // وحصصُ المصروف المدفوع مقدّمًا التي حلّت تُحرَّر إلى مصروفها (مفتاح `expense_prepaid`) — أوّلَ الشهر 05:30
 Schedule::command('expenses:release-prepaid')->monthlyOn(1, '05:30')->withoutOverlapping();
 
@@ -123,6 +126,9 @@ Schedule::command('invoices:remind')->dailyAt('09:00')->withoutOverlapping();
  * تخرج وهي تُردّ. فساعةٌ أضيقُ ما يُحتمل بلا أن يُثقل على ميتا.
  */
 Schedule::command('whatsapp:sync-templates')->hourly()->withoutOverlapping();
+
+// وقالبُ تنبيه طلبات الموقع على خطّ المبيعات — حسابٌ غيرُ حساب الإشعارات
+Schedule::command('crm:sync-website-lead-alert')->hourly()->withoutOverlapping();
 
 /*
  * فوترةُ وصلات تطبيقات التجّار كما رُوجعت؟ — قراءةٌ يوميّة عند ميتا.
@@ -181,6 +187,14 @@ Schedule::command('report:daily-summary')->dailyAt('23:55')->withoutOverlapping(
  * يتخطّى المتاجر المرحَّلة ملخَّصًا شهريًّا ما لم يُجبَر.
  */
 Schedule::command('finance:post-missing-sales')->dailyAt('01:30')->withoutOverlapping();
+
+/*
+ * دفعاتُ الموقع المقبوضة بلا طلب لعطبٍ في القاعدة (كلَّ خمس دقائق) — يُعاد إنشاءُ طلبها.
+ *
+ * Paymob لا تعيد إشعارًا رُدّ عليه بنجاح، وإنشاءُ الطلب بعد تثبيت الدفعة قد يسقط بجمودٍ أو
+ * انقطاع. فيُعاد في نصف الساعة الأولى ما سقط لعطبٍ لا لقرارٍ تجاريّ (`PaidIntents::retryable`).
+ */
+Schedule::command('store:fulfil-paid-intents')->everyFiveMinutes()->withoutOverlapping();
 
 /*
  * جاهزيّةُ الحذف النهائيّ (06:10) — تُقرأ قبل أن تُطلب، لا حين تُطلب.

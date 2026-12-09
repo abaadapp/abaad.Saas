@@ -11,4 +11,22 @@ return [
      */
     'leads_to' => env('CONTACT_LEADS_TO', 'abaadappom@gmail.com'),
 
+    /*
+     * رقمُ واتساب داخليٌّ لفريق أبعاد يصله تنبيهُ كلِّ طلبٍ جديد من الموقع.
+     *
+     * في ملفّ الخادم لا في الكود. وفراغُه يُطفئ التنبيه ولا يمسّ الطلب: الطلبُ
+     * في CRM قبل أيّ تنبيه. والتنبيهُ يخرج من خطّ مبيعات أبعاد بقالبٍ معتمَد
+     * وحدَه — انظر WebsiteLeadWhatsAppAlert.
+     */
+    'leads_whatsapp_to' => env('WEBSITE_LEAD_WHATSAPP_TO'),
+
+    /*
+     * مفتاحُ المالك لتنبيه واتساب — مطفأٌ حتى يوافق المالك صراحةً.
+     *
+     * ولو اعتمدت ميتا القالبَ وكُتب المستلم: لا يُرسَل تنبيهٌ ولا تُسأل ميتا عن
+     * القالب (ولا من الجدولة الساعيّة) ما دام هذا `false`. انظر
+     * `WebsiteLeadWhatsAppAlert::enabled`. والطلبُ في CRM والجرس على كلّ حال.
+     */
+    'leads_whatsapp_enabled' => (bool) env('WEBSITE_LEAD_WHATSAPP_ENABLED', false),
+
 ];

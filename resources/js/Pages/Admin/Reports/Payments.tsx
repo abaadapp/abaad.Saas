@@ -7,6 +7,8 @@ import BackToReports from '@/Components/BackToReports';
 import { type ReportRange } from '@/Components/RangeTabs';
 import PeriodControls, { PeriodButton, type PeriodState } from '@/Components/PeriodControls';
 import StatCard from '@/Components/StatCard';
+import { useReportLive } from '@/Components/ReportScreen';
+import LiveUpdated from '@/Components/LiveUpdated';
 import BarChart from '@/Components/charts/BarChart';
 import { Card, CardContent, CardHeader, CardTitle } from '@/Components/ui/card';
 import {
@@ -49,6 +51,7 @@ interface Props {
 export default function ReportsPayments() {
     const { rows, summary, period, rangeLabel, context } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    const { updatedAt, refreshing } = useReportLive(period);
     // نافذةُ الفترة واحدة: يفتحها زرُّ الرأس بجوار «تصدير»، وتُرسم في `PeriodControls`
     const [picking, setPicking] = useState(false);
     const m = (v: number) => money(v, context!.currency);
@@ -105,6 +108,7 @@ export default function ReportsPayments() {
                         <StatCard key={s.label} stat={s} index={i} />
                     ))}
                 </div>
+                <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-4" />
 
                 {summary.count > 0 && (
                     <Card className="mb-6">

@@ -30,6 +30,8 @@ vi.mock('@inertiajs/react', async () => {
             put: () => {},
             delete: () => {},
             reset: () => {},
+            // كالأصل: افتراضيُّ «تاريخ الصرف» يتبع اليومَ الجديد (`Expenses/Index`)
+            setDefaults: () => {},
             clearErrors: () => {},
             transform: () => {},
         };

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { router as core } from '@inertiajs/core';
@@ -250,6 +250,8 @@ describe('الصفحةُ في مكانها من القائمة', () => {
 
         fireEvent.click(screen.getByTestId('menu-item-4-page-kind-text'));
         fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'غيّر النوع' }));
+        // لا يُنتظر زرٌّ موجودٌ أصلًا في النوع القديم: يُنتظر أن يصير النوعُ الجديد هو المحدَّد، وإلّا حُفظ قبل أن تتحدّث الحالة
+        await waitFor(() => expect(screen.getByTestId('menu-item-4-page-kind-text').getAttribute('aria-checked')).toBe('true'));
         await screen.findByTestId('menu-item-4-page-add-heading');
 
         save();

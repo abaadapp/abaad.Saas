@@ -13,6 +13,7 @@ use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
+use Tests\Support\CarriesATillTicket;
 use Tests\TestCase;
 
 /**
@@ -32,6 +33,7 @@ use Tests\TestCase;
 class AQueuedSaleIsLookedUpByItsKeyBeforeItIsSentAgainTest extends TestCase
 {
     use RefreshDatabase;
+    use CarriesATillTicket;
 
     private Business $shop;
 
@@ -72,13 +74,13 @@ class AQueuedSaleIsLookedUpByItsKeyBeforeItIsSentAgainTest extends TestCase
 
     private function sell(string $uuid, int $qty = 2)
     {
-        return $this->postJson(route('pos.checkout'), [
+        return $this->postJson(route('pos.checkout'), $this->withTillTicket([
             'items' => [['id' => $this->product->id, 'name' => 'وردة', 'qty' => $qty]],
             'payment_method' => 'نقدي',
             'customer_id' => $this->customer->id,
             'client_uuid' => $uuid,
             'replay' => true,
-        ]);
+        ], $this->branch->id));
     }
 
     private function lookup(array $uuids)

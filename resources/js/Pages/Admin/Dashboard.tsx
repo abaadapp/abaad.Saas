@@ -19,7 +19,9 @@ import {
     TableHeader,
     TableRow,
 } from '@/Components/ui/table';
-import useLiveFeed from '@/hooks/useLiveFeed';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
+import LiveUpdated from '@/Components/LiveUpdated';
+import PeriodControls, { type PeriodState } from '@/Components/PeriodControls';
 import { money, number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
@@ -75,10 +77,9 @@ interface DashboardProps {
      */
     topProducts: { name: string; cat: string; sold: number; revenue: number }[];
     topEmployees: Employee[];
+    /** فترةُ اللوحة — بطاقاتُ النشاط والرسمان يتبعونها (`DashboardMetrics::snapshot`) */
+    period?: PeriodState;
 }
-
-/** ما تُحدِّثه النبضة وهي مفتوحة — البطاقاتُ والرسمان معًا (`DashboardMetrics::snapshot`) */
-type LiveSnapshot = Pick<DashboardProps, 'stats' | 'salesSeries' | 'paymentDistribution' | 'moneyHidden'>;
 
 export default function Dashboard() {
     const server = usePage<PageProps<DashboardProps>>().props;
@@ -94,12 +95,20 @@ export default function Dashboard() {
      * كانت النبضةُ تحمل البطاقات وحدها، فبيعةٌ بعد فتح اللوحة ترفع «مبيعات
      * اليوم» ولا تمسّ عمودَ الشهر ولا توزيعَ الدفع تحتها. والنبضةُ نفسُها
      * تتوقّف واللسانُ مخفيّ، وتعود إلى خصائص الخادم بعد كلّ تنقّل — فتبديلُ
-     * الفرع يرسم الفرعَ الجديد لا لقطةً قديمة من غيره. انظر `useLiveFeed`.
+     * الفرع يرسم الفرعَ الجديد لا لقطةً قديمة من غيره.
+     *
+     * وصارت النبضةُ الآليّةَ الموحّدة (`useLiveRefresh`): تُعاد خصائصُ الصفحة نفسُها
+     * بالفترة والفرع كما هما، فتأتي الأرقامُ والرسمان وأفضلُ الأصناف من حسابٍ واحد.
      */
-    const { data: live, updatedAt } = useLiveFeed<LiveSnapshot>(route('admin.dashboard.stats'), 15000);
-    const { stats: liveStats, salesSeries, paymentDistribution } = live ?? server;
+    const { period } = server;
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['stats', 'salesSeries', 'paymentDistribution', 'moneyHidden', 'period', 'statCatalog', 'recentOrders', 'topProducts', 'topEmployees'],
+        interval: 15000,
+        boundary: period?.next_boundary ?? null,
+    });
+    const { stats: liveStats, salesSeries, paymentDistribution } = server;
     // والأحدثُ يحكم: نبضةٌ بعد سحب الصلاحيّة تُسقط ما أُرسل قبله، ونبضةٌ بعد منحها لا تُظهر ما لم يُرسل
-    const moneyHidden = (live ?? server).moneyHidden === true || !salesSeries || !paymentDistribution;
+    const moneyHidden = server.moneyHidden === true || !salesSeries || !paymentDistribution;
 
     /*
      * إغلاقُ التنبيه: يختفي لحظتَه، والخادمُ يحفظه في الجلسة ويردّ اللوحةَ بما حفظ
@@ -145,12 +154,11 @@ export default function Dashboard() {
             {/* تنبيهُ بيانات العملاء — في الصفحة لا في الجرس، ويختفي بلا أرقامٍ ناقصة */}
             <CustomerPhoneReviewBanner count={server.customerPhoneReview ?? 0} onDismiss={() => dismissPhoneReview()} />
 
+            {/* فترةُ بطاقات النشاط والرسمَين — والأرصدةُ الحاليّة موسومةٌ ولا تتبعها */}
+            {period && <PeriodControls period={period} />}
+
             <StatGrid stats={liveStats} storageKey="admin" catalog={statCatalog} />
-            {updatedAt && (
-                <p className="mt-2 text-[12px] text-[#9ca3af]">
-                    {t('آخر تحديث')}: <span dir="ltr">{updatedAt}</span>
-                </p>
-            )}
+            <LiveUpdated at={updatedAt} refreshing={refreshing} />
 
             {moneyHidden && (
                 <p className="mt-4 rounded-[10px] border border-dashed border-[#e5e7eb] px-4 py-3 text-[13px] text-[#6b7280]" data-testid="dashboard-money-hidden">
@@ -162,7 +170,7 @@ export default function Dashboard() {
             <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
                 <Card className="lg:col-span-2">
                     <CardHeader>
-                        <CardTitle>{t('مبيعات هذه السنة حسب الشهر')}</CardTitle>
+                        <CardTitle>{period && period.range !== 'year' ? `${t('المبيعات')} — ${period.label}` : t('مبيعات هذه السنة حسب الشهر')}</CardTitle>
                     </CardHeader>
                     <CardContent>
                         <AreaChart
@@ -178,8 +186,8 @@ export default function Dashboard() {
                 <Card>
                     <CardHeader className="flex-row items-center justify-between">
                         <CardTitle>{t('طرق الدفع')}</CardTitle>
-                        {/* فترتُه تُقال: الشهر الجاري لا السنة التي يرسمها جارُه */}
-                        <span className="text-[12px] text-[#9ca3af]">{t('هذا الشهر')}</span>
+                        {/* فترتُه تُقال: فترةُ اللوحة */}
+                        <span className="text-[12px] text-[#9ca3af]">{period ? period.label : t('هذا الشهر')}</span>
                     </CardHeader>
                     <CardContent>
                         <BarChart
@@ -278,8 +286,10 @@ export default function Dashboard() {
                     </Card>
 
                     <Card>
-                        <CardHeader>
+                        <CardHeader className="flex-row items-center justify-between">
                             <CardTitle>{t('أداء الموظفين')}</CardTitle>
+                            {/* فترتُه فترةُ اللوحة — كطرق الدفع بجانبه */}
+                            <span className="text-[12px] text-[#9ca3af]">{period ? period.label : t('هذا الشهر')}</span>
                         </CardHeader>
                         <CardContent className="flex flex-col gap-3">
                             {topEmployees.length === 0 ? (
@@ -297,7 +307,7 @@ export default function Dashboard() {
                                                 {t(employee.role)}
                                             </span>
                                         </span>
-                                        {/* ما حقّقه هذا الشهر — لا عمودٌ لا يكتبه شيء */}
+                                        {/* ما حقّقه في فترة اللوحة — لا عمودٌ لا يكتبه شيء */}
                                         <span className="shrink-0 text-[12px] tabular-nums text-[#6b7280]">
                                             {fmt(employee.achieved)}
                                         </span>

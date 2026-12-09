@@ -12,7 +12,7 @@ namespace App\Support\Store;
 final class RibbonTexts
 {
     private const AR = [
-        'search' => 'ابحث هنا', 'langBtn' => 'EN', 'cart' => 'السلة',
+        'search' => 'ابحث هنا', 'langBtn' => 'EN', 'cart' => 'السلة', 'portal' => 'بوابة العملاء',
         'heroKicker' => 'RIBBON LOUNGE', 'heroTitle' => 'باقات ورد للتوصيل', 'heroSub' => 'اختر باقتك، حدّد الحجم وموعد التوصيل، وأتمّ الطلب في صفحة واحدة.',
         'shopNow' => 'تسوّق الآن', 'explore' => 'استكشف مجموعاتنا',
         'payingTitle' => 'نؤكّد دفعتك', 'payingWait' => 'خرجت دفعتُك من البنك ونحن ننتظر تأكيدها. لا تُعد الدفع — ستظهر فاتورتك هنا بعد قليل.', 'payingPaid' => 'وصلت دفعتُك، ونجهّز فاتورتك الآن.', 'payingNote' => 'إن طال الأمر أكثر من دقيقة فاتصل بنا ومعك وقتُ الدفع.',
@@ -140,7 +140,7 @@ final class RibbonTexts
     ];
 
     private const EN = [
-        'search' => 'Search', 'langBtn' => 'عربي', 'cart' => 'Cart',
+        'search' => 'Search', 'langBtn' => 'عربي', 'cart' => 'Cart', 'portal' => 'Customer portal',
         'heroKicker' => 'RIBBON LOUNGE', 'heroTitle' => 'Flower bouquets, delivered', 'heroSub' => 'Pick a bouquet, choose a size and delivery time, and order on a single page.',
         'shopNow' => 'Shop now', 'explore' => 'Explore collections',
         'payingTitle' => 'Confirming your payment', 'payingWait' => 'Your payment has left the bank and we are waiting for confirmation. Do not pay again — your receipt will appear here shortly.', 'payingPaid' => 'Your payment arrived, and we are preparing your receipt.', 'payingNote' => 'If this takes more than a minute, contact us with the time of payment.',

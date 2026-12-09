@@ -30,6 +30,19 @@
         </tr>
     </table>
 
+    @if (! empty($periodTotals))
+        {{-- مجاميعُ الفترة كما في بطاقات الشاشة: المصروفاتُ والرواتبُ ومشترياتُ الموردين — `ExpenseTotals` --}}
+        <h2>{{ __('مجاميع الفترة كما في الشاشة') }}</h2>
+        <table class="grid">
+            @foreach ($periodTotals as $line)
+                <tr>
+                    <td>{{ $line[0] }}</td>
+                    <td>{{ ($line[2] ?? null) === \App\Support\Exports\Workbook::INT ? $line[1] : \App\Support\Demo::moneyBase($line[1]) }}</td>
+                </tr>
+            @endforeach
+        </table>
+    @endif
+
     <h2>{{ __('المصروفات') }} ({{ count($expenses) }})</h2>
     <table class="grid">
         <tr>

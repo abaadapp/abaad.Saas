@@ -496,7 +496,7 @@ final class CostsAndLosses
      */
     public static function reconciliation(int $bid, array $scope): array
     {
-        $base = Expense::where('expenses.business_id', $bid)
+        $base = Expense::where('expenses.business_id', $bid)->notPayroll()
             ->when($scope['from'] !== null, fn ($q) => $q->where('spent_at', '>=', $scope['from']))
             ->when($scope['to'] !== null, fn ($q) => $q->where('spent_at', '<', Carbon::parse($scope['to'])->addDay()->toDateString()))
             ->when($scope['branch_id'] !== null, fn ($q) => $q->where('expenses.branch_id', $scope['branch_id']))

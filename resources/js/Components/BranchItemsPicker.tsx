@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Search, Trash2 } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
 import { Input } from '@/Components/ui/input';
 import { number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
+import { useLatestJson } from '@/hooks/useLatestJson';
 
 export interface PickedItem {
     product_id: number;
@@ -39,26 +40,44 @@ interface Props {
 export default function BranchItemsPicker({ items, onChange, branchId, availableLabel = 'المتاح في المصدر' }: Props) {
     const t = useTranslate();
     const [q, setQ] = useState('');
-    const [found, setFound] = useState<Found[]>([]);
+    const products = (params: Record<string, string>) => route('admin.inventory.transfers.products', branchId ? { ...params, branch: String(branchId) } : params);
 
-    useEffect(() => {
-        const timer = window.setTimeout(() => {
-            const params: Record<string, string> = { q };
-            if (branchId) params.branch = String(branchId);
-            fetch(route('admin.inventory.transfers.products', params), { headers: { Accept: 'application/json' } })
-                .then((r) => (r.ok ? r.json() : { products: [] }))
-                .then((d) => setFound(d.products ?? []))
-                .catch(() => setFound([]));
-        }, 250);
-        return () => window.clearTimeout(timer);
-    }, [q, branchId]);
+    /*
+     * النتائجُ لِما هو مكتوبٌ الآن وللفرع المختار الآن — لا غير.
+     *
+     * كانت كلُّ وقفةٍ تُطلق طلبًا لا يُلغى، وأيُّ جوابٍ يصل يكتب القائمة:
+     * جوابُ نصٍّ قديم يحلّ محلّ الأحدث، وجوابُ الفرع السابق يحلّ محلّ
+     * الحالي برصيده. `useLatestJson` لا يردّ إلّا جوابَ آخرِ ما طُلب.
+     */
+    const search = useLatestJson<{ products?: Found[] }>(products({ q }));
+    const found = search.data?.products ?? [];
 
-    // المصدرُ تبدّل: رصيدُ كلّ سطرٍ من الفرع الجديد
+    /*
+     * ورصيدُ الأسطر المختارة يُسأل عنه بأرقامها — لا يُلتقط من نتائج البحث.
+     *
+     * كان يُحدَّث من القائمة الظاهرة وحدها: سطرٌ ليس فيها (لأنّ المكتوب الآن
+     * غيرُ اسمه) يبقى برصيد الفرع السابق بعد تبديل المصدر. والآن: تبديلُ
+     * الفرع يمحو أرقامَ كلّ الأسطر فورًا، ثم تُملأ من جواب الفرع الجديد.
+     * والخادمُ يفحص الرصيدَ نفسه عند الإرسال على أيّ حال — هذا ما يراه
+     * من يكتب الكميّة، فلا يُريه رقمَ فرعٍ آخر.
+     */
+    const ids = items.map((i) => i.product_id).sort((a, b) => a - b).join(',');
+    const stock = useLatestJson<{ products?: Found[] }>(branchId && ids ? products({ ids }) : null, 0);
+
+    const branchSeen = useRef(branchId);
     useEffect(() => {
-        if (!items.length) return;
-        onChange(items.map((i) => ({ ...i, available: found.find((f) => f.id === i.product_id)?.available ?? i.available })));
+        if (branchSeen.current === branchId) return;
+        branchSeen.current = branchId;
+        if (items.length) onChange(items.map((i) => ({ ...i, available: null })));
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [found]);
+    }, [branchId]);
+
+    useEffect(() => {
+        const rows = stock.data?.products;
+        if (!rows || !items.length) return;
+        onChange(items.map((i) => ({ ...i, available: rows.find((f) => f.id === i.product_id)?.available ?? i.available })));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [stock.data]);
 
     const add = (p: Found) => {
         if (items.some((i) => i.product_id === p.id)) return;

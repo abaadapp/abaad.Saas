@@ -2,13 +2,15 @@
 
 namespace App\Http\Middleware;
 
-use App\Support\CrmWebsiteInquiries;
-use App\Support\CrmWhatsApp;
 use App\Models\PosPeripheral;
+use App\Models\User;
 use App\Support\BoutiqueHistory;
 use App\Support\Boutiques;
+use App\Support\CrmWebsiteInquiries;
+use App\Support\CrmWhatsApp;
 use App\Support\CustomerInvoicePreparations;
 use App\Support\Demo;
+use App\Support\LiveStamp;
 use App\Support\Permissions;
 use App\Support\PlanFeatures;
 use App\Support\PosCashier;
@@ -52,6 +54,8 @@ class HandleInertiaRequests extends Middleware
                     'avatar' => $user->avatar,
                     'branch' => $user->branch,
                     'businessId' => $user->business_id,
+                    // موظّفُ مبيعات المنصّة — قائمتُه وشريطُه CRM وحدَه (`User::isPlatformSales`)
+                    'crmOnly' => $user->isPlatformSales(),
                 ],
                 // هل يدخل هذا المستخدم لوحة النشاط؟ من نفس مصدر حارس المسار،
                 // فلا يظهر في نقطة البيع زرُّ عودةٍ يقود إلى 403
@@ -77,7 +81,7 @@ class HandleInertiaRequests extends Middleware
                  */
                 'impersonating' => $request->session()->has('impersonator_id'),
                 // وإن كان الحسابُ ممنوعًا على صاحبه فالدعمُ فيه للعرض وحده — والسببُ من قاعدة الحارس نفسِها
-                'impersonationLimit' => $request->session()->has('impersonator_id') ? \App\Support\Tenancy::supportViewOnly($user) : null,
+                'impersonationLimit' => $request->session()->has('impersonator_id') ? Tenancy::supportViewOnly($user) : null,
                 // الأقسام المسموح بها — الواجهة تخفي ما لا يُسمح به بدل تخمينه
                 'abilities' => collect(Permissions::sections())
                     ->filter(fn ($section) => $user->allows($section))
@@ -271,7 +275,7 @@ class HandleInertiaRequests extends Middleware
              * ولا يُوسَّع بذلك ما يُقرأ: فرعُه يردّ قبل أن يُقرأ صفُّ تاجرٍ
              * واحد، ومن لا متجرَ له ولا إدارةَ منصّةٍ تبقى خاصّيّتُه `null`.
              */
-            'notifications' => fn () => $user && ($user->business_id || $user->isSuperAdmin())
+            'notifications' => fn () => $user && ($user->business_id || $this->readsCrm($user))
                 ? Demo::notificationFeed()
                 : null,
 
@@ -284,7 +288,8 @@ class HandleInertiaRequests extends Middleware
              *
              * وصفرٌ لا يُرسم: شارةٌ بصفرٍ تشغل موضعَ شارةٍ تعني شيئًا.
              */
-            'supportBadge' => fn () => $user
+            // وموظّفُ مبيعات المنصّة لا دعمَ له ولا متجر — لا شارة
+            'supportBadge' => fn () => $user && ! $user->isPlatformSales()
                 ? ($user->isSuperAdmin()
                     ? Support::platformBadge($user)
                     : Support::businessBadge($user))
@@ -298,9 +303,9 @@ class HandleInertiaRequests extends Middleware
              * أحدُهم الشاشةَ بالصدفة. ومن جاء ليشتري وانتظر يومًا يذهب
              * إلى غيرنا.
              *
-             * ولمدير المنصّة وحدَه: لا تاجرَ يقرأ دفترَ مبيعاتنا.
+             * لفريق أبعاد وحدَه — مديرُ المنصّة وموظّفُ مبيعاتها (`User::usesCrm`): لا تاجرَ يقرأ دفترَ مبيعاتنا.
              */
-            'crmBadge' => fn () => $user && $user->isSuperAdmin()
+            'crmBadge' => fn () => $user && $this->readsCrm($user)
                 ? CrmWhatsApp::badge($user)
                 : 0,
 
@@ -310,7 +315,7 @@ class HandleInertiaRequests extends Middleware
              * أختُ `crmBadge` لا هي: تلك محادثاتُ واتساب، وهذه عملاءُ لهم طلبُ
              * موقعٍ لم يقرأه هذا الموظّف. ولا تُجمعان في رقمٍ واحد.
              */
-            'crmLeadsBadge' => fn () => $user && $user->isSuperAdmin()
+            'crmLeadsBadge' => fn () => $user && $this->readsCrm($user)
                 ? CrmWebsiteInquiries::badge($user)
                 : 0,
 
@@ -367,6 +372,8 @@ class HandleInertiaRequests extends Middleware
             'csrf' => fn () => csrf_token(),
 
             'locale' => fn () => app()->getLocale(),
+            // ختمُ التغيّر لمتجر المستخدم ووقتُ الخادم — نقطةُ بداية `useLiveRefresh` (`LiveStamp`)
+            'liveStamp' => fn () => $user?->business_id ? LiveStamp::payload((int) $user->business_id) : null,
             'dir' => fn () => app()->getLocale() === 'en' ? 'ltr' : 'rtl',
 
             // قاموس الترجمة — نفس lang/en.json الذي يقرأه __() في Blade.
@@ -386,5 +393,19 @@ class HandleInertiaRequests extends Middleware
         }
 
         return $cache;
+    }
+
+    /**
+     * من يُحمَل إليه من دفتر CRM شيءٌ مع كلّ صفحة — الجرسُ وشارتاه.
+     *
+     * أبوابُ CRM يحرسها `tenant` (انظر `routes/web.php`)، لكنّ هذه الخصائص
+     * تُبنى مع كلّ صفحة Inertia، ومنها أبوابٌ بلا `tenant` كالملف الشخصيّ.
+     * فموظّفُ المبيعات الموقوفُ أو المحذوفُ والجلسةُ مفتوحة كان يقرأ فيها
+     * أسماءَ العملاء والاستفسارات. والسؤالُ هو سؤالُ `tenant` نفسُه
+     * (`Tenancy::blockReason`) — لا قاعدةٌ ثانية تفترق عنه.
+     */
+    private function readsCrm(User $user): bool
+    {
+        return $user->usesCrm() && Tenancy::blockReason($user) === null;
     }
 }

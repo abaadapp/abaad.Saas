@@ -10,6 +10,8 @@ import { Badge } from '@/Components/ui/badge';
 import { Card } from '@/Components/ui/card';
 import { money, number } from '@/lib/format';
 import useLiveStock from '@/hooks/useLiveStock';
+import LiveUpdated from '@/Components/LiveUpdated';
+import useLiveRefresh from '@/hooks/useLiveRefresh';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 import type { Branch } from '@/types';
@@ -45,6 +47,8 @@ export default function InventoryIndex() {
         () => serverInventory.map((i) => ({ ...i, stock_status: i.status })),
         [serverInventory],
     );
+    // ترويسةُ المخزون (العددُ والقيمة وما قيدَ النقل) تتحدّث بالآليّة الموحّدة؛ والكمّيات بـ useLiveStock
+    const { updatedAt: headerAt, refreshing } = useLiveRefresh({ only: ['summary', 'inTransit'], interval: 30000 });
     const { products: live, updatedAt } = useLiveStock(route('admin.products.stockFeed'), mapped);
 
     // القيمة تتبع الكمية: تركُها كما جاءت من الخادم يعني صفًّا يقول
@@ -153,6 +157,8 @@ export default function InventoryIndex() {
                     </SmartLink>
                 </p>
             )}
+
+            <LiveUpdated at={headerAt} refreshing={refreshing} className="mb-3 mt-0" />
 
             {updatedAt && (
                 <p className="mb-3 text-[12px] text-[#9ca3af]">

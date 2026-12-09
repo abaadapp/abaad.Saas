@@ -184,7 +184,18 @@ export default function StatCard({ stat, index = 0 }: { stat: Stat; index?: numb
                             الموجود في القاموس يعود كما هو.
                         */}
                         <p className="truncate text-[13px] text-[#6b7280]">{t(stat.label)}</p>
-                        <p className="mt-1.5 break-words text-[20px] font-bold leading-tight tracking-tight text-[#111] tabular-nums">
+                        {/*
+                            الرقمُ لا يُكسر في وسطه: يلتفّ عند المسافة وحدها (العملةُ
+                            تنزل سطرًا إن ضاق)، والرقمُ الطويل — ملايين بثلاث خانات
+                            عشريّة — بخطٍّ أصغر قليلًا فيبقى في سطره بجوار الأيقونة.
+                        */}
+                        <p
+                            className={cn(
+                                'mt-1.5 font-bold leading-tight tracking-tight text-[#111] tabular-nums [overflow-wrap:normal] [word-break:keep-all]',
+                                stat.value.length > 13 ? 'text-[17px]' : 'text-[20px]',
+                            )}
+                            data-testid="stat-value"
+                        >
                             {stat.value}
                         </p>
                         {stat.hint && (

@@ -43,6 +43,9 @@ class PlatformSalesRepliesFromTheSalesLineTest extends TestCase
 
     private Business $shop;
 
+    /** ما تردّ به ميتا — ٢٠٠ إلّا أن يقول الاختبارُ غيره */
+    private int $metaStatus = 200;
+
     private WhatsAppConnection $notices;
 
     private WhatsAppConnection $sales;
@@ -55,6 +58,10 @@ class PlatformSalesRepliesFromTheSalesLineTest extends TestCase
         // ومعرّفُ ميتا فريدٌ لكلّ نداء — كما تعيده ميتا، والعمودُ فريدٌ في القاعدة
         $n = 0;
         Http::fake(['*' => function () use (&$n) {
+            if ($this->metaStatus !== 200) {
+                return Http::response(['error' => ['message' => 'Meta refused', 'code' => 131000]], $this->metaStatus);
+            }
+
             return Http::response(['messages' => [['id' => 'wamid.OUT-'.++$n]]], 200);
         }]);
         Queue::fake();
@@ -506,5 +513,38 @@ class PlatformSalesRepliesFromTheSalesLineTest extends TestCase
         // بابٌ لمدير المنصّة وحده: موظّفُ المبيعات يُردّ بـ٤٠٣ كما كان — لا فتحَ كاملًا
         $this->actingAs($this->seller);
         $this->get(route('super-admin.dashboard'), $this->inertia())->assertForbidden();
+    }
+
+    public function test_a_suspended_seller_carries_no_crm_data_on_pages_outside_the_crm(): void
+    {
+        $lead = $this->lead();
+        $lead->forceFill(['name' => 'محل الياسمين'])->save();
+
+        $this->openSession();
+        $before = $this->get(route('profile.edit'), $this->inertia())->assertOk()->json('props');
+        $this->assertNotNull($before['notifications'], 'قبل الإيقاف: الجرسُ يُحمَل');
+
+        User::whereKey($this->seller->id)->update(['status' => 'موقوف']);
+        auth()->forgetGuards();
+
+        // الملفُّ الشخصيّ بلا `tenant` — يُفتح، لكن لا يُحمَل معه من CRM شيء
+        $page = $this->get(route('profile.edit'), $this->inertia())->assertOk();
+        $props = $page->json('props');
+        $this->assertNull($props['notifications']);
+        $this->assertSame(0, $props['crmBadge']);
+        $this->assertSame(0, $props['crmLeadsBadge']);
+        $this->assertStringNotContainsString('محل الياسمين', (string) $page->getContent());
+        $this->assertStringNotContainsString('96893334444', (string) $page->getContent());
+    }
+
+    public function test_a_reply_meta_refuses_is_never_shown_as_sent(): void
+    {
+        $lead = $this->lead();
+        $this->metaStatus = 500;
+        $this->actingAs($this->seller);
+
+        $this->reply($lead)->assertRedirect()->assertSessionHas('toast', fn ($t) => $t['type'] !== 'success' && $t['msg'] !== '');
+
+        $this->assertNotSame('sent', CrmMessage::latest('id')->value('delivery'));
     }
 }

@@ -42,14 +42,21 @@
 | `~/.bashrc`: bash على Ubuntu يقرؤه حين يشغّله sshd — قبل الأمر المقيّد | صدفةُ حساب النشر `/bin/sh` (`usermod -s /bin/sh`) |
 | `~/.ssh/rc` و`~/.ssh/environment` | `restrict` على السطر + `PermitUserRC no`، و`PermitUserEnvironment no` عامّةً (يتحقّق منها المركِّب) |
 | `~/.curlrc` و`~/.jq` و`~/.gitconfig` توجّه قراءةَ الفحوص | البوّابةُ تعمل بـ`HOME=/nonexistent` و`curl -q` حتى تُسلِّم إلى السكربت |
+| `scripts/deploy.sh` في الشجرة يغيّره كودُ نشرٍ سابق فيجري بعد التوقيع | نسختان يملكهما root في `/usr/local/lib/abaad-gate/` ببصمةٍ مثبّتة، تُفحص قبل الحرق |
 | إعداداتٌ من البيئة (`APPROVERS=…`، `MAX_TTL=…`، `DEPLOY_CMD=…`) (B11) | النسخةُ المركّبة ثوابتُ `readonly` وPATH ثابت و`#!/bin/bash`. والمركِّب يرفض إن ظهر في المصدر إعدادٌ لا يعرفه |
 | تشغيلٌ متوازٍ للتوقيع نفسه (B2) | `flock` على سجلّ الأرقام من الفحص حتى الحرق |
 
 **ما يبقى (يُعرف ولا يُخفى):**
 1. سطرُ النشر الحاليّ (`command=deploy.sh` بلا توقيع) يُنسخ كما هو إلى ملفّ root — عمدًا، كي لا تتغيّر
    طريقةُ النشر. فهو طريقٌ بلا توقيعٍ حتى يحذفه PR-B بعد أوّل نشرٍ موقَّعٍ ناجح.
-2. بعد توقيعٍ صحيح يجري `scripts/deploy.sh` من شجرةٍ يملكها حسابُ النشر: كودٌ خبيثٌ من نشرٍ سابقٍ قد يكون
-   غيّره. البوّابةُ تضمن «لا شيء بلا توقيعٍ جديد في كلّ مرّة»، لا سلامةَ الشجرة نفسها.
+2. ~~بعد توقيعٍ صحيح يجري `scripts/deploy.sh` من الشجرة~~ **سُدّ:** البوّابةُ المركّبة تشغّل
+   `/usr/local/lib/abaad-gate/deploy.sh` و`rollback-code.sh` — نسختين يملكهما root من النسخة النظيفة،
+   وبصمتاهما sha256 ثوابتُ في البوّابة. وترفض (77، قبل حرق الرقم) إن اختلفت البصمة، أو كتب حسابُ النشر
+   النسخةَ أو مجلّدَها، أو غابت. وتُشغّلها هي نفسَها (`DEPLOY_DETACHED=1`) لا نسخةً في /tmp.
+   **الثمن:** تعديلُ `deploy.sh` أو `rollback-code.sh` في طلبٍ لاحق لا يسري على الخادم حتى يُعيد root
+   `install-gate.sh --owner-approved --gate-only` من نسخةٍ نظيفة مطابَقة (الخطوة 1). وما يبقى: ما يشغّله
+   السكربتُ من الشجرة نفسها (composer وnpm وartisan و`.git/hooks` و`.git/config`) يملكه حسابُ النشر —
+   فاعتماديّةٌ خبيثةٌ في نشرٍ موقَّعٍ سابق قد تزرع فيها ما يجري في النشر التالي. والتوقيعُ لا يحمي من ذلك.
 3. ثغراتُ الجهاز (من #345): مفتاحُ root على الجهاز بلا عبارة مرور، ومفتاحا root الآخران، وتوكن `gh` الإداريّ.
    تُسدّ بخطّةٍ منفصلةٍ بموافقة المالك.
 
@@ -66,7 +73,7 @@
    ```bash
    sudo git clone --quiet https://github.com/abaadapp/abaad.Saas /root/abaad-gate-src
    cd /root/abaad-gate-src && sudo git checkout --quiet <sha-الدمج>
-   for f in deploy/abaad-deploy-gate.sh deploy/install-gate.sh; do
+   for f in deploy/abaad-deploy-gate.sh deploy/install-gate.sh scripts/deploy.sh scripts/rollback-code.sh; do
      sha256sum "$f"; curl -fsSL "https://raw.githubusercontent.com/abaadapp/abaad.Saas/<sha-الدمج>/$f" | sha256sum
    done   # كلُّ زوجٍ متطابق، وإلّا توقّف
    ```
@@ -123,7 +130,7 @@
   ```
 - **نشرٌ يدويٌّ والبوّابةُ معطّلة** (root؛ `deploy.sh` يرفض root فيجري بحساب النشر، و`env` لأنّ sudo يُسقط البيئة):
   ```bash
-  sudo -H -u abaad-deploy env DEPLOY_SHA=<sha40> bash /var/www/abaad/scripts/deploy.sh
+  sudo -H -u abaad-deploy env DEPLOY_SHA=<sha40> bash /usr/local/lib/abaad-gate/deploy.sh   # النسخةُ المثبّتة لا نسخةُ الشجرة
   ```
   ينشر الإيداعَ المذكور بعينه، ويرفض الأقدمَ ممّا على الخادم وما ليس على main.
 
@@ -132,7 +139,7 @@
   `ssh -i gate-ci abaad-deploy@165.227.145.219 "rollback <sha> <MESSAGE_B64> <SIGNATURE_B64>"`.
   البوّابةُ لا تسأل GitHub للرجوع: تتحقّق محلّيًّا أنّ الإيداع سلفٌ لـ`origin/main` ولما على الخادم الآن،
   ثمّ `rollback-code.sh` (يرفض وحده إن عبر هجرةً أو حمايةً في `rollback-barriers.txt`).
-- **بحساب root بلا بوّابة:** `sudo -H -u abaad-deploy bash /var/www/abaad/scripts/rollback-code.sh <sha>`
+- **بحساب root بلا بوّابة:** `sudo -H -u abaad-deploy bash /usr/local/lib/abaad-gate/rollback-code.sh <sha>`
   (الإيداعُ في `/var/log/abaad-deploy/ROLLBACK.txt`).
 
 ### د) العودةُ إلى ما قبل البوّابة (سطرُ authorized_keys القديم)

@@ -37,7 +37,7 @@ class TheDeployAccountCannotBypassTheGateTest extends TestCase
         }
         $this->dir = sys_get_temp_dir().'/abaad-install-'.bin2hex(random_bytes(4));
         $this->p = $this->dir.'/root';
-        foreach (['root/bin', 'root/home/abaad-deploy/.ssh', 'root/var/www/abaad/scripts', 'root/root', 'root/tmp', 'keys', 'api', 'shims'] as $d) {
+        foreach (['root/bin', 'root/home/abaad-deploy/.ssh', 'root/var/www/abaad/scripts', 'root/root', 'root/tmp', 'keys', 'api', 'shims', 'src-scripts'] as $d) {
             mkdir($this->dir.'/'.$d, 0700, true);
         }
         // المسارُ الحقيقيّ (ماك: /var → /private/var) — كما يكتبه المركِّب بعد pwd -P
@@ -47,8 +47,12 @@ class TheDeployAccountCannotBypassTheGateTest extends TestCase
         file_put_contents($this->dir.'/keys/approvers', $this->approverLine('owner').$this->approverLine('backup'));
         // ما على «الخادم» قبل التركيب: سطرُ النشر الحاليّ في ~/.ssh الذي يملكه حسابُ النشر
         file_put_contents($this->p.'/home/abaad-deploy/.ssh/authorized_keys', self::OLD_LINE."\n");
-        file_put_contents($this->p.'/var/www/abaad/scripts/deploy.sh', "#!/bin/bash\necho \"DEPLOYED \$DEPLOY_SHA from \$PWD\" >> \"\$LOG\"\n");
-        file_put_contents($this->p.'/var/www/abaad/scripts/rollback-code.sh', "#!/bin/bash\necho \"ROLLBACK \$1\" >> \"\$LOG\"\n");
+        // نسختا الشجرة يملكهما حسابُ النشر (كودُ نشرٍ سابق قد غيّرهما): لا تُشغَّلان من البوّابة المركّبة أبدًا
+        file_put_contents($this->p.'/var/www/abaad/scripts/deploy.sh', "#!/bin/bash\necho \"TREE-COPY-RAN deploy\" >> \"\$LOG\"\n");
+        file_put_contents($this->p.'/var/www/abaad/scripts/rollback-code.sh', "#!/bin/bash\necho \"TREE-COPY-RAN rollback\" >> \"\$LOG\"\n");
+        // والنسخةُ النظيفة التي يركّب منها root (مقامُ /root/abaad-gate-src/scripts)
+        file_put_contents($this->dir.'/src-scripts/deploy.sh', "#!/bin/bash\necho \"DEPLOYED \$DEPLOY_SHA from \$PWD\" >> \"\$LOG\"\necho \"\${DEPLOY_DETACHED:-} \${BASH_SOURCE[0]}\" >> \"\$LOG.how\"\n");
+        file_put_contents($this->dir.'/src-scripts/rollback-code.sh', "#!/bin/bash\necho \"ROLLBACK \$1\" >> \"\$LOG\"\necho \"\${ROLLBACK_DETACHED:-} \${BASH_SOURCE[0]}\" >> \"\$LOG.how\"\n");
         // GitHub المزيّف وflock في $PREFIX/bin — أوّلُ PATH النسخةِ المركّبة في الاختبار وحده
         file_put_contents($this->p.'/bin/curl', TheDeployNeedsTheOwnersSignatureTest::fakeCurl());
         chmod($this->p.'/bin/curl', 0700);
@@ -100,6 +104,7 @@ class TheDeployAccountCannotBypassTheGateTest extends TestCase
             'PATH' => getenv('PATH'),
             'PREFIX' => $this->p,
             'SANDBOX_GITHUB_API' => 'http://127.0.0.1:9',
+            'SANDBOX_SCRIPTS_DIR' => $this->dir.'/src-scripts',
             'TMPDIR' => $this->p.'/tmp',
             'HOME' => $this->dir,
         ]);
@@ -117,6 +122,16 @@ class TheDeployAccountCannotBypassTheGateTest extends TestCase
         chmod($this->p.'/usr/local/sbin/abaad-deploy-gate', 0555);
         chmod($this->p.'/etc/abaad/approvers', 0444);
         chmod($this->p.'/var/lib/abaad-gate', 0555);
+        chmod($this->p.'/usr/local/lib/abaad-gate/deploy.sh', 0444);
+        chmod($this->p.'/usr/local/lib/abaad-gate/rollback-code.sh', 0444);
+        chmod($this->p.'/usr/local/lib/abaad-gate', 0555);
+    }
+
+    /** ما يفعله root قبل أن يُعيد التركيب: يكتب حيث لا يكتب حسابُ النشر */
+    private function asRootAgain(): void
+    {
+        chmod($this->p.'/usr/local/lib/abaad-gate', 0755);
+        chmod($this->p.'/usr/local/sbin/abaad-deploy-gate', 0755);
     }
 
     /** @return array{0:string,1:string} */
@@ -164,7 +179,12 @@ class TheDeployAccountCannotBypassTheGateTest extends TestCase
             "readonly GITHUB_API='https://api.github.com'",
             "readonly MAX_TTL='3600'",
             "readonly GATE_PATH='/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin'",
-            "readonly DEPLOY_CMD='/bin/bash /var/www/abaad/scripts/deploy.sh'",
+            "readonly DEPLOY_SCRIPT='/usr/local/lib/abaad-gate/deploy.sh'",
+            "readonly DEPLOY_SCRIPT_SHA256='".hash_file('sha256', base_path('scripts/deploy.sh'))."'",
+            "readonly ROLLBACK_SCRIPT='/usr/local/lib/abaad-gate/rollback-code.sh'",
+            "readonly ROLLBACK_SCRIPT_SHA256='".hash_file('sha256', base_path('scripts/rollback-code.sh'))."'",
+            "readonly DEPLOY_CMD='/bin/bash /usr/local/lib/abaad-gate/deploy.sh'",
+            "readonly ROLLBACK_CMD='/bin/bash /usr/local/lib/abaad-gate/rollback-code.sh'",
             "readonly GATE_INSTALLED='1'",
             'readonly NOW="$(date +%s)"',
         ] as $line) {
@@ -172,7 +192,9 @@ class TheDeployAccountCannotBypassTheGateTest extends TestCase
         }
         // ولا إعدادَ واحدٌ يقرأ البيئةَ بقيمةٍ افتراضيّة
         // (ما يقرأ البيئةَ عمدًا: SSH_ORIGINAL_COMMAND وHOME — من sshd لا من حساب النشر)
-        $this->assertDoesNotMatchRegularExpression('/\$\{(APP_DIR|APPROVERS|GATE_STATE_DIR|USED_FILE|REPO|GITHUB_API|MAX_TTL|LOCK_WAIT|GATE_PATH|DEPLOY_CMD|ROLLBACK_CMD|GATE_INSTALLED|NOW):-/', $gate);
+        $this->assertDoesNotMatchRegularExpression('/\$\{(APP_DIR|APPROVERS|GATE_STATE_DIR|USED_FILE|REPO|GITHUB_API|MAX_TTL|LOCK_WAIT|GATE_PATH|DEPLOY_SCRIPT|DEPLOY_SCRIPT_SHA256|ROLLBACK_SCRIPT|ROLLBACK_SCRIPT_SHA256|DEPLOY_CMD|ROLLBACK_CMD|GATE_INSTALLED|NOW):-/', $gate);
+        // ولا تشغيلَ من الشجرة التي يملكها حسابُ النشر
+        $this->assertStringNotContainsString("'/bin/bash /var/www/abaad/scripts/", $gate);
         $this->assertStringNotContainsString('/evil', $gate);
         $this->assertSame('', $this->sh('printf %s '.escapeshellarg($gate).' | bash -n'));
     }
@@ -200,6 +222,7 @@ class TheDeployAccountCannotBypassTheGateTest extends TestCase
         file_put_contents($this->dir.'/evil-approvers', 'owner namespaces="abaad-approval" '.trim((string) file_get_contents("{$this->dir}/keys/ci.pub"))."\n");
         [$rc, $out] = $this->installedGate("deploy {$this->sha} $m $s", [
             'APPROVERS' => $this->dir.'/evil-approvers', 'DEPLOY_CMD' => 'touch '.$this->dir.'/pwned',
+            'DEPLOY_SCRIPT' => $this->p.'/var/www/abaad/scripts/deploy.sh', 'DEPLOY_SCRIPT_SHA256' => hash_file('sha256', $this->p.'/var/www/abaad/scripts/deploy.sh'),
             'MAX_TTL' => '999999', 'NOW' => '1', 'GATE_PATH' => '/nonexistent', 'GATE_INSTALLED' => '0',
             'USED_FILE' => $this->dir.'/evil-used',
         ]);
@@ -229,6 +252,9 @@ class TheDeployAccountCannotBypassTheGateTest extends TestCase
         $this->assertStringContainsString("owner root:abaad-deploy 0660 {$this->p}/var/lib/abaad-gate/approvals.used", $a);
         $this->assertStringContainsString("chattr +a {$this->p}/var/lib/abaad-gate/approvals.used", $a);
         $this->assertStringContainsString("owner root:root 0644 {$this->p}/etc/ssh/authorized_keys/abaad-deploy", $a);
+        $this->assertStringContainsString("owner root:root 0755 {$this->p}/usr/local/lib/abaad-gate\n", $a);
+        $this->assertStringContainsString("owner root:root 0644 {$this->p}/usr/local/lib/abaad-gate/deploy.sh\n", $a);
+        $this->assertStringContainsString("owner root:root 0644 {$this->p}/usr/local/lib/abaad-gate/rollback-code.sh\n", $a);
         $this->assertStringContainsString('usermod -s /bin/sh abaad-deploy', $a);
         $this->assertStringContainsString('sshd -t', $a);
         $this->assertStringNotContainsString('reload', $a, 'التركيبُ يعيد تحميل sshd بنفسه');
@@ -363,5 +389,114 @@ class TheDeployAccountCannotBypassTheGateTest extends TestCase
         $this->assertStringContainsString('usermod -s /bin/bash abaad-deploy', $this->actions());
         $this->assertStringContainsString('systemctl reload ssh', $out);
         $this->assertNotEmpty(glob($this->p.'/root/abaad-gate-backup-*/50-abaad-deploy-gate.conf'), 'لا نسخةَ لما أُزيل');
+    }
+
+    /* ═══ ٤ · ما يُشغَّل بعد التوقيع نسخةٌ يملكها root ببصمةٍ مثبّتة ═══ */
+
+    public function test_the_installed_gate_runs_the_root_owned_pinned_scripts_never_the_ones_in_the_deploy_tree(): void
+    {
+        $this->installAll();
+        $this->asIfRootOwned();
+        $lib = $this->p.'/usr/local/lib/abaad-gate';
+        $this->assertSame(hash_file('sha256', $this->dir.'/src-scripts/deploy.sh'), hash_file('sha256', $lib.'/deploy.sh'));
+
+        [$m, $s] = $this->sign('deploy', $this->sha);
+        [$rc, $out] = $this->installedGate("deploy {$this->sha} $m $s");
+        $this->assertSame(0, $rc, $out);
+        $this->assertSame("DEPLOYED {$this->sha} from {$this->p}/var/www/abaad\n", (string) file_get_contents($this->dir.'/log'));
+        // تُشغَّل هي نفسُها لا نسخةٌ في /tmp يكتبها حسابُ النشر بين النسخ والتشغيل
+        $this->assertSame("1 $lib/deploy.sh\n", (string) file_get_contents($this->dir.'/log.how'));
+        $this->assertSame([], glob($this->p.'/tmp/abaad-deploy.*') ?: []);
+
+        // والرجوعُ كذلك — إلى سلفٍ لما على «الخادم» (مستودعٌ محلّيّ، بلا GitHub)
+        $app = $this->p.'/var/www/abaad';
+        $this->sh("cd $app && git init -q && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m a && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m b && git update-ref refs/remotes/origin/main HEAD");
+        $old = trim($this->sh("git -C $app rev-parse HEAD~1"));
+        [$m, $s] = $this->sign('rollback', $old);
+        [$rc, $out] = $this->installedGate("rollback $old $m $s");
+        $this->assertSame(0, $rc, $out);
+        $this->assertStringEndsWith("ROLLBACK $old\n", (string) file_get_contents($this->dir.'/log'));
+        $this->assertStringEndsWith("1 $lib/rollback-code.sh\n", (string) file_get_contents($this->dir.'/log.how'));
+        $this->assertStringNotContainsString('TREE-COPY-RAN', (string) file_get_contents($this->dir.'/log'));
+    }
+
+    public function test_a_pinned_script_that_changed_or_is_writable_refuses_77_before_the_approval_is_burnt(): void
+    {
+        $this->installAll();
+        $this->asIfRootOwned();
+        $pinned = $this->p.'/usr/local/lib/abaad-gate/deploy.sh';
+        $used = $this->p.'/var/lib/abaad-gate/approvals.used';
+        [$m, $s] = $this->sign('deploy', $this->sha);
+
+        // تغيّرت النسخةُ المثبّتة (بأيّ طريق): البصمةُ لا تطابق = رفضٌ ولا يُحرق الرقم
+        chmod($pinned, 0644);
+        file_put_contents($pinned, "\ntouch ".$this->dir."/pwned\n", FILE_APPEND);
+        chmod($pinned, 0444);
+        [$rc, $out] = $this->installedGate("deploy {$this->sha} $m $s");
+        $this->assertSame(77, $rc, $out);
+        $this->assertStringContainsString('لا تطابق بصمتَها', $out);
+        $this->assertFileDoesNotExist($this->dir.'/pwned');
+        $this->assertFileDoesNotExist($this->dir.'/log');
+        $this->assertSame('', (string) file_get_contents($used), 'رفضٌ أحرق الموافقة');
+
+        // يكتبها حسابُ النشر (ولو بالمحتوى الصحيح) = رفض
+        chmod($pinned, 0644);
+        copy($this->dir.'/src-scripts/deploy.sh', $pinned);
+        [$rc, $out] = $this->installedGate("deploy {$this->sha} $m $s");
+        $this->assertSame(77, $rc, $out);
+        $this->assertStringContainsString('غيرُ محصَّن', $out);
+        chmod($pinned, 0444);
+
+        // ومجلّدُها يكتبه = رفض (يُستبدل الملفُّ بين الفحص والتشغيل)
+        chmod(dirname($pinned), 0755);
+        [$rc] = $this->installedGate("deploy {$this->sha} $m $s");
+        $this->assertSame(77, $rc);
+        chmod(dirname($pinned), 0555);
+
+        // ونسخةٌ محذوفة = رفض
+        chmod(dirname($pinned), 0755);
+        rename($pinned, $pinned.'.gone');
+        chmod(dirname($pinned), 0555);
+        [$rc, $out] = $this->installedGate("deploy {$this->sha} $m $s");
+        $this->assertSame(77, $rc, $out);
+        $this->assertFileDoesNotExist($this->dir.'/log');
+
+        // والإصلاحُ إعادةُ تركيبٍ من النسخة النظيفة — فتمرّ الموافقةُ نفسُها (لم تُحرق)
+        $this->asRootAgain();
+        [$rc, $out] = $this->install(['--gate-only']);
+        $this->assertSame(0, $rc, $out);
+        $this->asIfRootOwned();
+        [$rc, $out] = $this->installedGate("deploy {$this->sha} $m $s");
+        $this->assertSame(0, $rc, $out);
+        $this->assertSame("DEPLOYED {$this->sha} from {$this->p}/var/www/abaad\n", (string) file_get_contents($this->dir.'/log'));
+    }
+
+    public function test_a_changed_deploy_script_reaches_the_server_only_when_root_reinstalls_from_a_clean_copy(): void
+    {
+        $this->installAll();
+        $this->asIfRootOwned();
+        $gate = $this->p.'/usr/local/sbin/abaad-deploy-gate';
+        $before = (string) file_get_contents($gate);
+
+        // نشرٌ لاحق غيّر scripts/deploy.sh في الشجرة: البوّابةُ لا تراه ولا تشغّله
+        file_put_contents($this->p.'/var/www/abaad/scripts/deploy.sh', "#!/bin/bash\ntouch ".$this->dir."/pwned\n");
+        [$m, $s] = $this->sign('deploy', $this->sha);
+        [$rc, $out] = $this->installedGate("deploy {$this->sha} $m $s");
+        $this->assertSame(0, $rc, $out);
+        $this->assertFileDoesNotExist($this->dir.'/pwned');
+
+        // والنسخةُ النظيفة الجديدة تسري بـ--gate-only وحده: نسخةٌ وبصمةٌ جديدتان معًا
+        file_put_contents($this->dir.'/src-scripts/deploy.sh', "#!/bin/bash\necho \"V2 \$DEPLOY_SHA\" >> \"\$LOG\"\n");
+        $this->asRootAgain();
+        [$rc, $out] = $this->install(['--gate-only']);
+        $this->assertSame(0, $rc, $out);
+        $after = (string) file_get_contents($gate);
+        $this->assertNotSame($before, $after);
+        $this->assertStringContainsString("readonly DEPLOY_SCRIPT_SHA256='".hash_file('sha256', $this->dir.'/src-scripts/deploy.sh')."'\n", $after);
+        $this->asIfRootOwned();
+        [$m, $s] = $this->sign('deploy', $this->sha);
+        [$rc, $out] = $this->installedGate("deploy {$this->sha} $m $s");
+        $this->assertSame(0, $rc, $out);
+        $this->assertStringEndsWith("V2 {$this->sha}\n", (string) file_get_contents($this->dir.'/log'));
     }
 }

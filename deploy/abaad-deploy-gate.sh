@@ -9,6 +9,8 @@
 #   /etc/abaad/approvers                     (root:root، 0644 — المفاتيحُ العامّة فقط)
 #   /var/lib/abaad-gate/approvals.used       (root:abaad-deploy، 0660، chattr +a)
 #   /etc/ssh/authorized_keys/abaad-deploy    (root:root، 0644 — لا يملكه حسابُ النشر)
+#   /usr/local/lib/abaad-gate/{deploy,rollback-code}.sh (root:root، 0644) — ما يُشغَّل بعد التوقيع،
+#                                            ببصمة sha256 مثبّتةٍ حرفيًّا في البوّابة
 #
 # وفي ملفّ المفاتيح الذي يملكه root:
 #   command="/usr/local/sbin/abaad-deploy-gate",restrict ssh-ed25519 AAAA… abaad-deploy-gate
@@ -63,8 +65,12 @@ GITHUB_API="${GITHUB_API:-https://api.github.com}"
 MAX_TTL="${MAX_TTL:-3600}"
 LOCK_WAIT="${LOCK_WAIT:-60}"
 GATE_PATH="${GATE_PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
-DEPLOY_CMD="${DEPLOY_CMD:-/bin/bash $APP_DIR/scripts/deploy.sh}"
-ROLLBACK_CMD="${ROLLBACK_CMD:-/bin/bash $APP_DIR/scripts/rollback-code.sh}"
+DEPLOY_SCRIPT="${DEPLOY_SCRIPT:-$APP_DIR/scripts/deploy.sh}"
+DEPLOY_SCRIPT_SHA256="${DEPLOY_SCRIPT_SHA256:-}"
+ROLLBACK_SCRIPT="${ROLLBACK_SCRIPT:-$APP_DIR/scripts/rollback-code.sh}"
+ROLLBACK_SCRIPT_SHA256="${ROLLBACK_SCRIPT_SHA256:-}"
+DEPLOY_CMD="${DEPLOY_CMD:-/bin/bash $DEPLOY_SCRIPT}"
+ROLLBACK_CMD="${ROLLBACK_CMD:-/bin/bash $ROLLBACK_SCRIPT}"
 GATE_INSTALLED="${GATE_INSTALLED:-0}"
 NOW="${NOW:-$(date +%s)}"
 # <<< الإعدادات
@@ -99,6 +105,23 @@ if [[ "$GATE_INSTALLED" == 1 ]]; then
     [[ ! -w "$(dirname "$USED_FILE")" ]] || refuse "مجلّدُ سجلّ الموافقات يكتبه حسابُ النشر — التركيبُ غيرُ محصَّن"
     ATTRS="$(lsattr -d -- "$USED_FILE" 2> /dev/null | awk '{print $1}')" || ATTRS=""
     [[ "$ATTRS" == *a* ]] || refuse "سجلُّ الموافقات ليس للإلحاق وحده (chattr +a) — التركيبُ غيرُ محصَّن"
+
+    # وما يُشغَّل بعد التوقيع نسخةٌ يملكها root خارج الشجرة، ببصمةٍ ثُبّتت حرفيًّا عند التركيب —
+    # لا scripts/deploy.sh في /var/www/abaad الذي يملكه حسابُ النشر فيغيّره كودُ نشرٍ سابق.
+    # ويُفحص قبل الحرق: تركيبٌ معطوب لا يستهلك موافقة.
+    if [[ "$ACTION" == deploy ]]; then
+        PIN_SCRIPT="$DEPLOY_SCRIPT"; PIN_SUM="$DEPLOY_SCRIPT_SHA256"; PIN_CMD="$DEPLOY_CMD"
+    else
+        PIN_SCRIPT="$ROLLBACK_SCRIPT"; PIN_SUM="$ROLLBACK_SCRIPT_SHA256"; PIN_CMD="$ROLLBACK_CMD"
+    fi
+    [[ "$PIN_CMD" == "/bin/bash $PIN_SCRIPT" ]] || refuse "أمرُ التشغيل ليس النسخةَ المثبّتة — التركيبُ غيرُ محصَّن"
+    [[ "$PIN_SCRIPT" == /* && "$PIN_SCRIPT" != "$APP_DIR"/* ]] || refuse "سكربتُ ${ACTION} داخل شجرة حساب النشر — التركيبُ غيرُ محصَّن"
+    [[ -f "$PIN_SCRIPT" && ! -L "$PIN_SCRIPT" ]] || refuse "لا نسخةَ مثبّتة لسكربت ${ACTION} (${PIN_SCRIPT})"
+    [[ ! -w "$PIN_SCRIPT" && ! -w "$(dirname "$PIN_SCRIPT")" ]] || refuse "نسخةُ سكربت ${ACTION} يكتبها حسابُ النشر — التركيبُ غيرُ محصَّن"
+    if command -v sha256sum > /dev/null; then PIN_NOW="$(sha256sum < "$PIN_SCRIPT")"; else PIN_NOW="$(shasum -a 256 < "$PIN_SCRIPT")"; fi
+    PIN_NOW="${PIN_NOW%% *}"
+    [[ "$PIN_SUM" =~ ^[0-9a-f]{64}$ && "$PIN_NOW" == "$PIN_SUM" ]] \
+        || refuse "نسخةُ سكربت ${ACTION} المثبّتة لا تطابق بصمتَها (${PIN_NOW}) — أعِد التركيب: install-gate.sh --owner-approved --gate-only"
 fi
 
 # الأدواتُ لا تقرأ إعداداتٍ من بيت حساب النشر (~/.curlrc، ~/.jq، ~/.gitconfig): بيتُه يكتبه
@@ -202,6 +225,8 @@ printf '%s\n' "$M_NONCE" >&7 || refuse "تعذّر تسجيلُ الموافقة
 printf 'موافقة صالحة: %s %s (تنتهي %s)\n' "$ACTION" "$SHA" "$M_EXP" >&2
 
 export DEPLOY_SHA="$SHA"
+# النسخةُ المثبّتة لا يمسّها git، فتُشغَّل هي نفسُها: لا نسخةَ في /tmp يكتبها حسابُ النشر بين النسخ والتشغيل
+if [[ "$GATE_INSTALLED" == 1 ]]; then export DEPLOY_DETACHED=1 ROLLBACK_DETACHED=1; fi
 export HOME="$ORIG_HOME"
 cd "$APP_DIR" || refuse "لا مشروع في ${APP_DIR}"
 # exec يستبدل البوّابة فلا يجري on_exit: يُنظَّف هنا، ويُفلت القفل (الرقمُ محروقٌ قبله)

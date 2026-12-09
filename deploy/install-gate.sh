@@ -18,6 +18,10 @@
 #      `Match User abaad-deploy` + `AuthorizedKeysFile` — لا في ~/.ssh الذي يملكه هو.
 #      يُنسخ إليه سطرُ النشر الحاليّ **كما هو** (فلا تتغيّر طريقةُ النشر اليوم)، ويُضاف بجانبه
 #      سطرُ البوّابة بمفتاحٍ **جديد**: command="/usr/local/sbin/abaad-deploy-gate",restrict
+#   ٤ب. scripts/deploy.sh وscripts/rollback-code.sh من **هذه** النسخة النظيفة إلى
+#      /usr/local/lib/abaad-gate/ (root، 0644)، وبصمتاهما sha256 ثوابتُ في البوّابة: فما يجري بعد
+#      التوقيع لا يكتبه حسابُ النشر. وتعديلُهما في طلبٍ لاحق لا يسري على الخادم حتى يُعاد
+#      `--gate-only` من نسخةٍ نظيفة بموافقة المالك.
 #   ٥. `PermitUserRC no` وبلا تمرير، وصدفةُ حساب النشر /bin/sh: bash على Ubuntu مبنيٌّ
 #      ليقرأ ~/.bashrc حين يشغّله sshd — وذاك الملفّ يكتبه حسابُ النشر، فيجري قبل البوّابة.
 #
@@ -91,6 +95,11 @@ USED_FILE="$STATE_DIR/approvals.used"
 KEYS_DIR="$P/etc/ssh/authorized_keys"
 KEYS_FILE="$KEYS_DIR/$DEPLOY_USER"
 DROPIN="$P/etc/ssh/sshd_config.d/50-abaad-deploy-gate.conf"
+# ما يُشغَّل بعد التوقيع: نسخٌ يملكها root من هذه النسخة النظيفة — لا من شجرة حساب النشر
+LIB_DIR="$P/usr/local/lib/abaad-gate"
+SCRIPTS_SRC="$(cd "$SRC_DIR/../scripts" 2> /dev/null && pwd || true)"
+if [[ -n "$P" && -n "${SANDBOX_SCRIPTS_DIR:-}" ]]; then SCRIPTS_SRC="$SANDBOX_SCRIPTS_DIR"; fi
+sha256_of() { if command -v sha256sum > /dev/null; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | awk '{print $1}'; }
 
 # ما يحتاج root يُنفَّذ على النظام الحقيقيّ، ويُسجَّل وحده في الاختبار
 priv() {
@@ -115,16 +124,22 @@ mkd() { # <mode> <owner:group> <dir>
 }
 
 # ═══ النسخةُ المركّبة: مقطعُ الإعدادات يصير ثوابتَ حرفيّة ═══
-EXPECTED_SETTINGS="APP_DIR APPROVERS GATE_STATE_DIR USED_FILE REPO GITHUB_API MAX_TTL LOCK_WAIT GATE_PATH DEPLOY_CMD ROLLBACK_CMD GATE_INSTALLED NOW"
+EXPECTED_SETTINGS="APP_DIR APPROVERS GATE_STATE_DIR USED_FILE REPO GITHUB_API MAX_TTL LOCK_WAIT GATE_PATH DEPLOY_SCRIPT DEPLOY_SCRIPT_SHA256 ROLLBACK_SCRIPT ROLLBACK_SCRIPT_SHA256 DEPLOY_CMD ROLLBACK_CMD GATE_INSTALLED NOW"
 render_gate() {
     [[ -r "$GATE_SRC" ]] || die "لا مصدرَ للبوّابة: $GATE_SRC"
     local names
-    names="$(awk '/^# >>> /{on=1; next} /^# <<< /{on=0} on && /^[A-Z_]+=/{sub(/=.*/, ""); printf "%s ", $0}' "$GATE_SRC")"
+    names="$(awk '/^# >>> /{on=1; next} /^# <<< /{on=0} on && /^[A-Z_][A-Z0-9_]*=/{sub(/=.*/, ""); printf "%s ", $0}' "$GATE_SRC")"
     [[ "${names% }" == "$EXPECTED_SETTINGS" ]] \
         || die "مقطعُ الإعدادات في البوّابة تغيّر ($names) — حدِّث install-gate.sh قبل التركيب، فلا يبقى إعدادٌ يُقرأ من البيئة"
     local app="$P/var/www/abaad" path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
     local api="https://api.github.com"
     if (( SANDBOX == 1 )); then path="$P/bin:$path"; api="${SANDBOX_GITHUB_API:-$api}"; fi
+    local s
+    for s in deploy.sh rollback-code.sh; do [[ -r "$SCRIPTS_SRC/$s" ]] || die "لا مصدرَ لـ$s في $SCRIPTS_SRC"; done
+    local dsum rsum
+    dsum="$(sha256_of "$SCRIPTS_SRC/deploy.sh")"; rsum="$(sha256_of "$SCRIPTS_SRC/rollback-code.sh")"
+    [[ "$dsum" =~ ^[0-9a-f]{64}$ && "$rsum" =~ ^[0-9a-f]{64}$ ]] || die "تعذّرت بصمةُ السكربتين"
+    local lib="$P/usr/local/lib/abaad-gate"
     local block
     block="$(cat <<EOF
 readonly APP_DIR='$app'
@@ -136,8 +151,12 @@ readonly GITHUB_API='$api'
 readonly MAX_TTL='3600'
 readonly LOCK_WAIT='60'
 readonly GATE_PATH='$path'
-readonly DEPLOY_CMD='/bin/bash $app/scripts/deploy.sh'
-readonly ROLLBACK_CMD='/bin/bash $app/scripts/rollback-code.sh'
+readonly DEPLOY_SCRIPT='$lib/deploy.sh'
+readonly DEPLOY_SCRIPT_SHA256='$dsum'
+readonly ROLLBACK_SCRIPT='$lib/rollback-code.sh'
+readonly ROLLBACK_SCRIPT_SHA256='$rsum'
+readonly DEPLOY_CMD='/bin/bash $lib/deploy.sh'
+readonly ROLLBACK_CMD='/bin/bash $lib/rollback-code.sh'
 readonly GATE_INSTALLED='1'
 readonly NOW="\$(date +%s)"
 EOF
@@ -154,8 +173,20 @@ install_gate() {
     local tmp; tmp="$(mktemp)"
     render_gate > "$tmp"
     bash -n "$tmp" || { rm -f "$tmp"; die "النسخةُ المركّبة لا تُقرأ (bash -n)"; }
-    ! grep -qE '^(APP_DIR|APPROVERS|GATE_STATE_DIR|USED_FILE|REPO|GITHUB_API|MAX_TTL|LOCK_WAIT|GATE_PATH|DEPLOY_CMD|ROLLBACK_CMD|GATE_INSTALLED|NOW)="\$\{' "$tmp" \
+    ! grep -qE '^(APP_DIR|APPROVERS|GATE_STATE_DIR|USED_FILE|REPO|GITHUB_API|MAX_TTL|LOCK_WAIT|GATE_PATH|DEPLOY_SCRIPT|DEPLOY_SCRIPT_SHA256|ROLLBACK_SCRIPT|ROLLBACK_SCRIPT_SHA256|DEPLOY_CMD|ROLLBACK_CMD|GATE_INSTALLED|NOW)="\$\{' "$tmp" \
         || { rm -f "$tmp"; die "بقي في النسخة المركّبة إعدادٌ يُقرأ من البيئة"; }
+    # السكربتان قبل البوّابة: بوّابةٌ ببصمةٍ جديدة لا تسبق نسخَها
+    [[ -d "$P/usr/local/lib" ]] || mkd 0755 root:root "$P/usr/local/lib"
+    mkd 0755 root:root "$LIB_DIR"
+    local s
+    for s in deploy.sh rollback-code.sh; do
+        [[ ! -e "$LIB_DIR/$s" ]] || cp -p "$LIB_DIR/$s" "$BACKUP/$s.before" 2> /dev/null || true
+        put 0644 root:root "$SCRIPTS_SRC/$s" "$LIB_DIR/$s"
+        note "السكربت المثبَّت: $LIB_DIR/$s (root، 0644) · sha256 $(sha256_of "$LIB_DIR/$s")"
+    done
+    grep -qxF "readonly DEPLOY_SCRIPT_SHA256='$(sha256_of "$LIB_DIR/deploy.sh")'" "$tmp" \
+        && grep -qxF "readonly ROLLBACK_SCRIPT_SHA256='$(sha256_of "$LIB_DIR/rollback-code.sh")'" "$tmp" \
+        || { rm -f "$tmp"; die "بصمةُ النسخة المثبّتة لا تطابق ما في البوّابة — لم تُركَّب البوّابة"; }
     mkd 0755 root:root "$P/usr/local/sbin"
     put 0755 root:root "$tmp" "$GATE_BIN"
     rm -f "$tmp"

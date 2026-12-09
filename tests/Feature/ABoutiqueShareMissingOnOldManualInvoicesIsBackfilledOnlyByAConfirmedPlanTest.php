@@ -162,7 +162,7 @@ class ABoutiqueShareMissingOnOldManualInvoicesIsBackfilledOnlyByAConfirmedPlanTe
 
     private function written(): array
     {
-        return [BoutiqueInvoiceLine::count(), JournalEntry::count(), DB::table('journal_lines')->count()];
+        return [BoutiqueInvoiceLine::count(), JournalEntry::count(), DB::table('journal_lines')->count(), DB::table('accounts')->count(), DB::table('settings')->count()];
     }
 
     public function test_the_dry_run_shows_the_exact_plan_and_writes_nothing(): void

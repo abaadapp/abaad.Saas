@@ -70,7 +70,8 @@ class BoutiqueBackfillInvoiceDues extends Command
             return self::FAILURE;
         }
 
-        $plan = $this->plan((int) $business->id, $mode);
+        // العرضُ يقرأ في معاملةٍ تُرجع — وعلى PostgreSQL للقراءة وحدها بحكم القاعدة (كـ`boutiques:old-invoices`)
+        $plan = $this->readOnly(fn () => $this->plan((int) $business->id, $mode));
         $this->show($plan);
 
         if (! $this->option('apply')) {
@@ -323,5 +324,20 @@ class BoutiqueBackfillInvoiceDues extends Command
     {
         return JournalEntry::where('business_id', $businessId)->where('source', BoutiqueInvoiceDues::ACCRUAL)
             ->where('description', 'like', self::LABEL.'%');
+    }
+
+    /** يقرأ داخل معاملةٍ تُرجع — فلا يترك العرضُ أثرًا ولو أنشأ ما يقرؤه شيئًا كسولًا */
+    private function readOnly(callable $read): mixed
+    {
+        DB::beginTransaction();
+        try {
+            if (DB::connection()->getDriverName() === 'pgsql' && DB::transactionLevel() === 1) {
+                DB::statement('SET TRANSACTION READ ONLY');
+            }
+
+            return $read();
+        } finally {
+            DB::rollBack();
+        }
     }
 }

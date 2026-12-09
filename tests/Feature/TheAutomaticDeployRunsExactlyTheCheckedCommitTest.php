@@ -339,7 +339,12 @@ class TheAutomaticDeployRunsExactlyTheCheckedCommitTest extends TestCase
 
     public function test_git_under_the_deploy_ignores_global_and_system_config_hooks(): void
     {
-        $cfg = "[core]\n\thooksPath = {$this->root}/evil-hooks\n\tfsmonitor = touch {$this->root}/PWNED\n";
+        // خطّافٌ وfsmonitor (تُسكتهما البيئةُ أيضًا)، وسماتٌ ومرشِّحٌ لا يُسكتهما إلّا تركُ الملفّ كلّه:
+        // `merge --ff-only` يكتب app.txt فيُجري smudge لو قُرئ الإعداد
+        file_put_contents($this->root.'/evil.attributes', "* filter=evil\n");
+        $cfg = "[core]\n\thooksPath = {$this->root}/evil-hooks\n\tfsmonitor = touch {$this->root}/PWNED\n"
+            ."\tattributesFile = {$this->root}/evil.attributes\n"
+            ."[filter \"evil\"]\n\tsmudge = touch {$this->root}/PWNED && cat\n";
         file_put_contents($this->root.'/home/.gitconfig', $cfg);
         file_put_contents($this->root.'/system.gitconfig', $cfg);
 

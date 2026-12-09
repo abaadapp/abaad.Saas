@@ -346,7 +346,18 @@ Route::prefix('super-admin/crm')->name('super-admin.crm.')->middleware(['auth', 
      * البيع مع من يريد أن يشتري. ولا مسارَ هنا يبلغ `support_conversations`.
      */
     Route::get('/conversations', [CrmConversationController::class, 'index'])->name('conversations');
-    // والبدءُ والردُّ والمساعدُ لمدير المنصّة وحدَه — في مجموعته تحت (`role:super_admin`)
+    /*
+     * والردُّ اليدويُّ لفريق المبيعات — بقرار المالك: نصٌّ يكتبه الموظّف، لمحادثةٍ
+     * واحدة، من رقم مبيعات أبعاد وحدَه، وداخل نافذة الأربع والعشرين ساعة.
+     *
+     * و`tenant` عليه لا على القراءة وحدها: الموقوفُ والمحذوفُ يُردّان من الطلب
+     * التالي ولو بقيت جلستُهما — `role` يمسك تغييرَ الدور ولا يرى الحال.
+     * والنصُّ وحدَه لموظّف المبيعات (لا مرفق ولا مساعد) — يُفرض في المتحكّم.
+     *
+     * والبدءُ والمساعدُ وحكمُه لمدير المنصّة وحدَه — في مجموعته تحت (`role:super_admin`).
+     */
+    Route::post('/conversations/{id}/reply', [CrmConversationController::class, 'reply'])
+        ->middleware('tenant')->name('conversations.reply');
     /*
      * وبابُ المرفق قبل `/{id}` المفتوحة — وإلّا التقطتها هي.
      *
@@ -603,14 +614,13 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     Route::post('/crm/leads/{id}/convert', [CrmController::class, 'convert'])->name('crm.leads.convert');
 
     /*
-     * ومحادثاتُ واتساب المبيعات: القراءةُ في CRM لموظّف المبيعات، أمّا ما يُرسل
-     * أو يُعدّ للإرسال أو ينادي المساعد فلمدير المنصّة وحدَه — لم يُعتمد لغيره.
+     * ومحادثاتُ واتساب المبيعات: القراءةُ والردُّ اليدويُّ في CRM لموظّف المبيعات،
+     * أمّا البدءُ برقمٍ جديد وما ينادي المساعد فلمدير المنصّة وحدَه — لم يُعتمد لغيره.
      *
      * المساعدُ يقترح — ولا يُرسل. بابان لا باب: `suggest` يُولّد نصًّا يعود
      * إلى الشاشة، و`reply` يُخرجه. ودمجُهما يجعل ضغطةً واحدةً ترسل ما لم يقرأه أحد.
      */
     Route::post('/crm/conversations/start', [CrmConversationController::class, 'start'])->name('crm.conversations.start');
-    Route::post('/crm/conversations/{id}/reply', [CrmConversationController::class, 'reply'])->name('crm.conversations.reply');
     Route::post('/crm/conversations/{id}/suggest', [CrmConversationController::class, 'suggest'])->name('crm.conversations.suggest');
     Route::post('/crm/conversations/{id}/feedback', [CrmConversationController::class, 'feedback'])->name('crm.conversations.feedback');
 

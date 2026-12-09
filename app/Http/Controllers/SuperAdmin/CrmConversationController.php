@@ -177,6 +177,22 @@ class CrmConversationController extends Controller
             'ai_edited' => ['nullable', 'boolean'],
         ] + WhatsAppMedia::rules('files'));
 
+        /*
+         * وموظّفُ مبيعات المنصّة يردّ نصًّا يكتبه — لا مرفقَ ولا اقتراحَ مساعد.
+         *
+         * هذا ما اعتمده المالك له: ردٌّ يدويٌّ نصّيّ. وإخفاءُ زرّ المرفق في
+         * الشاشة ليس حارسًا، فالمنعُ هنا في الخادم. والمساعدُ لمدير المنصّة
+         * وحدَه، فلا يُقيَّد ردُّ غيره بنموذجٍ لم يُنادِه.
+         */
+        if (! $request->user()->isSuperAdmin()) {
+            if ($request->hasFile('files') || filled($request->input('files'))) {
+                throw ValidationException::withMessages(['files' => __('الردّ من فريق المبيعات نصٌّ فقط — بلا مرفقات.')]);
+            }
+            if ($request->filled('ai_model') || $request->has('ai_edited')) {
+                throw ValidationException::withMessages(['body' => __('مساعد الردود لمدير المنصة وحده.')]);
+            }
+        }
+
         $message = CrmWhatsApp::send(
             $lead,
             $request->user(),
@@ -191,7 +207,17 @@ class CrmConversationController extends Controller
             ])->save();
         }
 
-        Activity::log('updated', 'ردّ على العميل المحتمل '.$lead->displayName().' عبر واتساب');
+        /*
+         * ومن ردّ يُقيَّد — أيًّا كان: مدير المنصّة أو موظّف مبيعاتها.
+         *
+         * الاسمُ والمعرّفُ من `Activity` نفسِها، والعميلُ بمعرّفه في `subject_id`
+         * — الاسمُ يتغيّر والمعرّفُ لا. ولا نصَّ الرسالة: السجلُّ يقول من فعل
+         * ومتى، والنصُّ في الخيط نفسِه لمن يحقّ له قراءتُه.
+         */
+        Activity::log('updated', 'ردّ على العميل المحتمل '.$lead->displayName().' عبر واتساب', [
+            'subject_type' => 'crm_lead',
+            'subject_id' => $lead->id,
+        ]);
 
         return back()->with('toast', match ($message->delivery) {
             'sent' => ['msg' => __('أُرسلت'), 'type' => 'success'],
@@ -443,7 +469,8 @@ class CrmConversationController extends Controller
              */
             'windowOpen' => CrmWhatsApp::windowOpen($lead),
             'windowEndsAt' => CrmWhatsApp::windowEndsAt($lead),
-            'blockedReason' => CrmWhatsApp::blockedReason($lead),
+            /* ولمن يقرأ الشاشة نفسِه: موظّفُ المبيعات لا يردّ من رقم الإشعارات */
+            'blockedReason' => CrmWhatsApp::blockedReason($lead, request()->user()),
         ];
     }
 

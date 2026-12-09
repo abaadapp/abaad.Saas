@@ -33,6 +33,7 @@ export function MessageComposer({
     trailing,
     disabled = false,
     allowFilesOnly = false,
+    textOnly = false,
     testIds,
 }: {
     value: string;
@@ -54,6 +55,8 @@ export function MessageComposer({
     disabled?: boolean;
     /** ملفٌّ بلا نصّ ردٌّ يخرج — لصفحةٍ يقبل خادمُها ذلك */
     allowFilesOnly?: boolean;
+    /** نصٌّ وإرسالٌ فقط — لا زرَّ مرفق، لمن لا يقبل خادمُه منه ملفًّا */
+    textOnly?: boolean;
     testIds?: { body?: string; send?: string; files?: string };
 }) {
     const t = useTranslate();
@@ -97,30 +100,34 @@ export function MessageComposer({
                         : 'bg-[var(--cv-field,#fff)] text-[var(--cv-ink,#111b21)]',
                 )}
             >
-                <input
-                    ref={picker}
-                    type="file"
-                    multiple
-                    className="hidden"
-                    accept={accept}
-                    data-testid={testIds?.files}
-                    onChange={(e) => {
-                        onAddFiles(Array.from(e.target.files ?? []));
-                        e.target.value = '';
-                    }}
-                />
-                <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => picker.current?.click()}
-                    disabled={disabled || files.length >= maxFiles}
-                    aria-label={t('إرفاق ملف')}
-                    className="text-[var(--cv-icon,#54656f)] hover:bg-transparent hover:text-[var(--cv-ink,#111b21)]"
-                    title={t('حتى :n ملفات، :kb ميغابايت للملف', { n: maxFiles, kb: Math.round(maxKb / 1024) })}
-                >
-                    <Paperclip />
-                </Button>
+                {!textOnly && (
+                    <>
+                    <input
+                        ref={picker}
+                        type="file"
+                        multiple
+                        className="hidden"
+                        accept={accept}
+                        data-testid={testIds?.files}
+                        onChange={(e) => {
+                            onAddFiles(Array.from(e.target.files ?? []));
+                            e.target.value = '';
+                        }}
+                    />
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => picker.current?.click()}
+                        disabled={disabled || files.length >= maxFiles}
+                        aria-label={t('إرفاق ملف')}
+                        className="text-[var(--cv-icon,#54656f)] hover:bg-transparent hover:text-[var(--cv-ink,#111b21)]"
+                        title={t('حتى :n ملفات، :kb ميغابايت للملف', { n: maxFiles, kb: Math.round(maxKb / 1024) })}
+                    >
+                        <Paperclip />
+                    </Button>
+                    </>
+                )}
 
                 <textarea
                     rows={1}

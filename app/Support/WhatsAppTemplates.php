@@ -358,6 +358,21 @@ class WhatsAppTemplates
     }
 
     /**
+     * قيمُ إرسال الفاتورة بيد التاجر — المحلّ، ورقمُها، ورابطُها الآمن.
+     *
+     * الرابطُ من `PublicDocument::url` وحدَه: رمزٌ لا يُخمَّن، لا مسارُ PDF خلف جلسة.
+     * ولا يُرسَل فراغ: بلا رابطٍ يُرجع `null` فيقف المُرسِل بسببه.
+     *
+     * @return array<int, string>|null
+     */
+    public static function invoiceSendVariables(Business $business, CustomerInvoice $invoice): ?array
+    {
+        $url = PublicDocument::url($invoice);
+
+        return $url === null ? null : [...self::invoiceVariables($business, $invoice), $url];
+    }
+
+    /**
      * قيمُ «وصلت دفعتُك» — المحلّ، ورقمُ الفاتورة، وما دُفع بعملته.
      *
      * والمبلغُ ما دُفع بالرابط لا إجماليُّ الفاتورة: فاتورةٌ بمئةٍ دُفع منها
@@ -427,7 +442,7 @@ class WhatsAppTemplates
         // وقالبا الطلب الآليّ يبقيان: رُبطا يومَ اعتمدتهما ميتا ولا يُعاد ربطُهما إلّا بمزامنة (`adopt`)
         WhatsAppTemplateMapping::where('scope_type', WhatsAppMode::OWNER_BUSINESS)
             ->where('business_id', $businessId)
-            ->whereNotIn('event_type', [...WhatsAppEvent::RIBBON_EVENTS, WhatsAppInbox::FOLLOW_UP_EVENT, ...WhatsAppEvent::GUIDED_ORDER])
+            ->whereNotIn('event_type', [...WhatsAppEvent::RIBBON_EVENTS, WhatsAppInbox::FOLLOW_UP_EVENT, ...WhatsAppEvent::GUIDED_ORDER, ...WhatsAppEvent::MANUAL])
             ->delete();
 
         foreach (WhatsAppEvent::RIBBON_EVENTS as $event) {
@@ -544,6 +559,31 @@ class WhatsAppTemplates
                     ],
                 );
             }
+        }
+
+        /*
+         * وقالبُ الفاتورة اليدويّ — لكلّ متجرٍ ولرقم أبعاد، ويومَ يُعتمد وحدَه.
+         *
+         * باسمٍ واحد (`INVOICE_SEND_TEMPLATE`) لا يختلف بالمتجر، وبلا شرط RIBBON:
+         * زرٌّ يضغطه التاجر لا دورةٌ تُطلق نفسَها. ومتغيّراتُه تُبنى وقتَ الإرسال
+         * (`invoiceSendVariables`) — والخريطةُ وصفٌ يُقرأ لا مصدر.
+         */
+        foreach (WhatsAppEvent::MANUAL as $event) {
+            $approved = array_keys(array_filter((array) ($templates[WhatsAppEvent::INVOICE_SEND_TEMPLATE] ?? []), fn ($status) => $status === self::APPROVED));
+
+            if ($approved === []) {
+                continue;
+            }
+
+            WhatsAppTemplateMapping::firstOrCreate(
+                ['scope_type' => $scope, 'business_id' => $businessId, 'event_type' => $event],
+                [
+                    'template_name' => WhatsAppEvent::INVOICE_SEND_TEMPLATE,
+                    'language_code' => in_array($preferred, $approved, true) || in_array('*', $approved, true) ? $preferred : (string) $approved[0],
+                    'enabled' => true,
+                    'variable_mapping' => ['1' => 'business_name', '2' => 'invoice_number', '3' => 'invoice_link'],
+                ],
+            );
         }
 
         foreach (WhatsAppEvent::ON_APPROVAL as $event) {

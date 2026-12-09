@@ -130,11 +130,27 @@ final class BoutiqueInvoiceDues
             return;
         }
 
+        foreach (self::proposed($invoice, now()) as $attributes) {
+            self::accrue(BoutiqueInvoiceLine::create($attributes), $invoice);
+        }
+    }
+
+    /**
+     * صفوفُ لقطة بنود البوتيكات في فاتورةٍ كما تُكتب الساعةَ `$now` — حسابٌ لا كتابة.
+     *
+     * منها يكتب الإصدارُ (`snapshot`)، ومنها يعرض تصحيحُ التاريخ ما سيكتبه قبل أن يكتبه
+     * (`boutique:backfill-invoice-dues`) — فالمعادلةُ واحدةٌ في موضعٍ واحد. ولا يسأل
+     * مفتاحًا ولا يقفل: ذلك لمن يكتب.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function proposed(CustomerInvoice $invoice, Carbon $now): array
+    {
         $items = CustomerInvoiceItem::where('customer_invoice_id', $invoice->id)
             ->whereNotNull('product_id')->whereNull('order_item_id')->orderBy('sort_order')->orderBy('id')->get();
 
         if ($items->isEmpty()) {
-            return;
+            return [];
         }
 
         // ولو حُذف الصنفُ بين كتابة المسودّة وإصدارها: صاحبُه صاحبُه
@@ -142,15 +158,15 @@ final class BoutiqueInvoiceDues
             ->whereIn('id', $items->pluck('product_id')->unique())->whereNotNull('boutique_id')->get()->keyBy('id');
 
         if ($products->isEmpty()) {
-            return;
+            return [];
         }
 
         $owners = Boutiques::attribute((int) $invoice->business_id, $items->map(fn ($i) => ['product' => $products->get($i->product_id), 'variant' => (int) ($i->details['variant']['id'] ?? 0) ?: null])->all());
         $variants = ProductVariant::where('business_id', $invoice->business_id)
             ->whereIn('id', $items->map(fn ($i) => (int) ($i->details['variant']['id'] ?? 0))->filter()->unique())->pluck('price', 'id');
-        $now = now();
         $rule = BoutiqueMoney::rule((int) $invoice->business_id, $now);
 
+        $rows = [];
         foreach ($items->values() as $n => $item) {
             if (($owner = $owners[$n] ?? null) === null) {
                 continue;
@@ -164,7 +180,7 @@ final class BoutiqueInvoiceDues
             $split = BoutiqueMoney::split(BoutiqueMoney::gross($item->quantity, $item->unit_price), $rateH, self::vatInside($item, $rule),
                 $agreed === null ? null : BoutiqueMoney::gross($item->quantity, $agreed));
 
-            $line = BoutiqueInvoiceLine::create([
+            $rows[] = [
                 'business_id' => $invoice->business_id,
                 'boutique_id' => $owner['id'],
                 'boutique_name' => $owner['name'],
@@ -187,10 +203,10 @@ final class BoutiqueInvoiceDues
                 'commission' => Baisa::toMoney($split['commission']),
                 'net' => Baisa::toMoney($split['net']),
                 'issued_at' => $now,
-            ] + ($agreed === null ? [] : ['agreed_price' => $agreed, 'price_agreement_id' => $owner['agreement'] ?? null]));
-
-            self::accrue($line, $invoice);
+            ] + ($agreed === null ? [] : ['agreed_price' => $agreed, 'price_agreement_id' => $owner['agreement'] ?? null]);
         }
+
+        return $rows;
     }
 
     /* ═══════════ الاعتراف ═══════════ */
@@ -201,27 +217,31 @@ final class BoutiqueInvoiceDues
      * بندٌ لكلّ قيد: ما يُردّ منه أو يُلغى يُقابَل قيدُه هو، وورقةٌ تحمل بعضَ بنود
      * فاتورةٍ لا تمسّ أخواتها.
      */
-    public static function accrue(BoutiqueInvoiceLine $line, CustomerInvoice $invoice): void
+    /**
+     * و`$at` و`$label` لتصحيح التاريخ وحده (`boutique:backfill-invoice-dues`): يومُ القيد الذي اختاره المحاسب،
+     * ووصفٌ يقول إنّه تصحيح — والمصدرُ والمرجعُ (البند) كما هما، فيردّه الردُّ والإلغاءُ من حسابه هو (`account`).
+     */
+    public static function accrue(BoutiqueInvoiceLine $line, CustomerInvoice $invoice, ?Carbon $at = null, ?string $label = null): ?JournalEntry
     {
         $net = round((float) $line->net, 3);
 
         if (config('boutiques.recognise') !== self::AT_ISSUE || $net <= 0) {
-            return;
+            return null;
         }
 
         $piece = $line->kind === BoutiqueInvoiceLine::PIECE;
-        $at = Carbon::parse($invoice->issued_at);
+        $at ??= Carbon::parse($invoice->issued_at);
         $decision = $piece ? null : self::debitFor($line, $at);
         $debit = $piece ? 'cogs' : ($decision['account'] ?? null);
 
         // وما يبيعه البوتيكُ باسمه يبقى على الورقة: لا اعترافَ مع الفاتورة (`BoutiqueSaleAccrual::accountKeyFor`)
         if ($debit === null) {
-            return;
+            return null;
         }
 
-        Ledger::post(
+        $entry = Ledger::post(
             (int) $line->business_id,
-            ($piece ? __('تكلفة قطعة بوتيك — فاتورة ') : __('استحقاق بوتيك — فاتورة ')).$invoice->number,
+            ($label ?? ($piece ? __('تكلفة قطعة بوتيك — فاتورة ') : __('استحقاق بوتيك — فاتورة '))).$invoice->number,
             [
                 ['account' => $debit, 'debit' => $net,
                     'memo' => $line->boutique_name.' — '.$line->name.($piece ? ' / '.$line->parent_name : '')],
@@ -235,6 +255,8 @@ final class BoutiqueInvoiceDues
         );
 
         $line->update(['accrued_on' => $at->toDateString()] + (Schema::hasColumn('boutique_invoice_lines', 'accrued_class') ? ['accrued_class' => $decision['class'] ?? null] : []));
+
+        return $entry;
     }
 
     /**
@@ -245,7 +267,7 @@ final class BoutiqueInvoiceDues
      * مع الفاتورة: يبقى على الورقة (5900 يومَ صدورها) كما كان. فبيعٌ واحدٌ بعرضٍ واحد في أيّ بابٍ دخل،
      * والحسابُ بعدها يُقرأ من القيد (`account`) لا من التصنيف الحاليّ.
      */
-    private static function debitFor(BoutiqueInvoiceLine $line, Carbon $at): ?array
+    public static function debitFor(BoutiqueInvoiceLine $line, Carbon $at): ?array
     {
         return BoutiqueSaleAccrual::decide(
             Boutique::where('business_id', (int) $line->business_id)->whereKey($line->boutique_id)->first(['id', 'accrual_class', 'sold_in_name']),

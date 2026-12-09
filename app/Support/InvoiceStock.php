@@ -153,10 +153,27 @@ final class InvoiceStock
         return $ids;
     }
 
-    /** قبل قفل المتجر في الإلغاء: يقفل ما خرج فعلًا بإصدارها — من الحركات المحفوظة */
+    /**
+     * قبل قفل المتجر في الإلغاء: يقفل ما خرج فعلًا بإصدارها — من الحركات المحفوظة — وكلَّ ما قد يُخرجه
+     * إصدارٌ لم يُودَع بعد (أصنافُ بنودها ومكوّناتها) إن كانت السياسةُ مشغّلة. فالإلغاءُ الذي يسابق
+     * إصدارًا لا يرى حركاتِه بعدُ، ثمّ يراها بعد قفل المتجر فيكتب صفوفَ الأصناف: ترتيبٌ مقلوب.
+     */
     public static function lockForCancel(CustomerInvoice $invoice): void
     {
         $ids = self::movements($invoice, self::ISSUE)->pluck('product_id')->map(fn ($id) => (int) $id)->all();
+
+        if (self::applies($invoice)) {
+            $lines = self::lines($invoice);
+            $ids = array_merge($ids, self::productIds($lines));
+            foreach ($lines as $l) {
+                if (($l['product'] ?? null) !== null) {
+                    $ids[] = (int) $l['product']->id;
+                }
+            }
+        }
+
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        sort($ids);
 
         if ($ids !== []) {
             StockLedger::lockShelves((int) $invoice->business_id, $ids);

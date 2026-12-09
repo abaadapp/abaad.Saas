@@ -484,8 +484,9 @@ sudo rm -f /etc/sudoers.d/abaad-deploy
 
 ```bash
 # بحساب root. <SHA> = إيداعٌ على main فيه deploy/abaad-deploy-entry.sh
-git -C /var/www/abaad cat-file -e <SHA>^{commit}
-git -C /var/www/abaad show <SHA>:deploy/abaad-deploy-entry.sh > /root/abaad-deploy-entry.new
+# من GitHub لا من الشجرة: لا يجري git بحساب root في شجرةٍ يملكها حسابُ النشر. وتُقارَن البصمةُ بما في الطلب
+curl -fsSL "https://raw.githubusercontent.com/abaadapp/abaad.Saas/<SHA>/deploy/abaad-deploy-entry.sh" -o /root/abaad-deploy-entry.new
+sha256sum /root/abaad-deploy-entry.new     # = بصمةُ الملفّ في الطلب، وإلّا توقّف
 install -o root -g root -m 0755 /root/abaad-deploy-entry.new /usr/local/sbin/abaad-deploy-entry && rm /root/abaad-deploy-entry.new
 install -d -o root -g root -m 0755 /etc/ssh/authorized_keys
 sed -E 's#^command="[^"]*"#command="/usr/local/sbin/abaad-deploy-entry"#' ~abaad-deploy/.ssh/authorized_keys > /etc/ssh/authorized_keys/abaad-deploy

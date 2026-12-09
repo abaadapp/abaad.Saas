@@ -31,7 +31,7 @@ class TheRootOwnedEntryRunsOnlyTheCheckedDeployScriptTest extends TestCase
         $seed = $this->root.'/seed';
         $this->git('init -q --bare origin.git', $this->root);
         // ما في الإيداع: يقول إنّه جرى، ثمّ يتقدّم إلى البصمة
-        file_put_contents($seed.'/scripts/deploy.sh', "echo \"BLOB-DEPLOY \$SSH_ORIGINAL_COMMAND detached=\$DEPLOY_DETACHED\"\ngit merge -q --ff-only \"\$SSH_ORIGINAL_COMMAND\"\n");
+        file_put_contents($seed.'/scripts/deploy.sh', "echo \"BLOB-DEPLOY \$SSH_ORIGINAL_COMMAND detached=\$DEPLOY_DETACHED leak=\${LEAK_ME:-none} gitdir=\${GIT_DIR:-none}\"\ngit merge -q --ff-only \"\$SSH_ORIGINAL_COMMAND\"\n");
         file_put_contents($seed.'/scripts/rollback-code.sh', "echo \"BLOB-ROLLBACK \$1 detached=\$ROLLBACK_DETACHED ssh=\${SSH_ORIGINAL_COMMAND:-none}\"\n");
         file_put_contents($seed.'/app.txt', "base\n");
         $this->git('init -q', $seed);
@@ -82,9 +82,9 @@ class TheRootOwnedEntryRunsOnlyTheCheckedDeployScriptTest extends TestCase
     }
 
     /** @return array{rc:int, out:string} */
-    private function entry(?string $ssh, array $args = []): array
+    private function entry(?string $ssh, array $args = [], array $extra = []): array
     {
-        $env = ['PATH' => (string) getenv('PATH'), 'HOME' => $this->root.'/home', 'GIT_CONFIG_NOSYSTEM' => '1'];
+        $env = $extra + ['PATH' => (string) getenv('PATH'), 'HOME' => $this->root.'/home', 'GIT_CONFIG_NOSYSTEM' => '1'];
         if ($ssh !== null) {
             $env['SSH_ORIGINAL_COMMAND'] = $ssh;
         }
@@ -110,6 +110,29 @@ class TheRootOwnedEntryRunsOnlyTheCheckedDeployScriptTest extends TestCase
         $this->assertStringContainsString('BLOB-DEPLOY '.$this->c['m1'].' detached=1', $run['out']);
         $this->assertFileDoesNotExist($this->root.'/PWNED', 'جرى deploy.sh الذي في الشجرة');
         $this->assertSame($this->c['m1'], $this->serverHead());
+    }
+
+    public function test_nothing_from_the_callers_environment_reaches_the_deploy_script(): void
+    {
+        // ما يصل من sshd أو من صدفةٍ يملكها حسابُ النشر لا يمرّ: البيئةُ تُبنى من الثوابت وحدها
+        $run = $this->entry($this->c['m1'], [], ['LEAK_ME' => 'yes', 'GIT_DIR' => $this->root.'/nowhere']);
+
+        $this->assertSame(0, $run['rc'], $run['out']);
+        $this->assertStringContainsString('BLOB-DEPLOY '.$this->c['m1'].' detached=1 leak=none gitdir=none', $run['out']);
+        $this->assertSame($this->c['m1'], $this->serverHead());
+    }
+
+    public function test_the_fetch_uses_its_own_refspec_not_the_one_in_dot_git_config(): void
+    {
+        // حسابُ النشر يوجّه مواصفةَ الجلب في .git/config فيصير فرعٌ آخر «origin/main»
+        $this->git('config remote.origin.fetch +refs/heads/side:refs/remotes/origin/main', $this->root.'/app');
+
+        $run = $this->entry($this->c['x']);
+
+        $this->assertNotSame(0, $run['rc'], $run['out']);
+        $this->assertStringContainsString('ليس على main', $run['out']);
+        $this->assertStringNotContainsString('BLOB-', $run['out']);
+        $this->assertSame($this->c['m2'], $this->git('rev-parse refs/remotes/origin/main', $this->root.'/app'), 'origin/main ليس main على الأصل');
     }
 
     public function test_anything_but_a_full_sha_over_ssh_is_refused_before_any_fetch(): void

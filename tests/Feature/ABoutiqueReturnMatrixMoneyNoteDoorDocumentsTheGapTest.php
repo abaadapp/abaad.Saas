@@ -109,15 +109,15 @@ class ABoutiqueReturnMatrixMoneyNoteDoorDocumentsTheGapTest extends TestCase
     }
 
     /**
-     * إشعارُ «خصمٍ متّفقٍ عليه» لا يُرجع قطعةً: يخفّض السعرَ فيتحمّله المتجرُ وحدَه (قرارُ المالك والمحاسب لم يُتّخذ بعدُ:
-     * عمولةٌ على السعر المخفَّض، أو سعرٌ متّفقٌ عليه للبوتيك). فيُثبَّت السلوكُ ولا يُعدّ سليمًا: الورقةُ كما هي.
+     * وإشعارُ «خصم» أو «تصحيح خطأ» بمبلغٍ وحده — كان يمرّ فيتحمّله المتجرُ وحدَه وثغرتُه موثّقةٌ هنا — يُردّ الآن كالإرجاع
+     * (قرار المالك 2026-12-09، `BoutiqueAmountCap`): المفاتيحُ مطفأة، والقطعةُ لا تُرجَع بالبنود، وإلغاءُ طلبها طريقُها الوحيد.
+     * قبل الورقة وبعدها وبعد سدادها: لا يتحرّك شيء، والرمزُ المكرَّر لا يكتب.
      */
     #[DataProvider('discountTimings')]
-    public function test_a_discount_note_documents_the_gap_the_shop_alone_bears_it_pending_the_owners_decision(string $timing): void
+    public function test_a_discount_or_error_note_is_refused_like_a_return_and_writes_nothing(string $timing): void
     {
         $invoice = $this->creditInvoice();
         $this->till([['bag', 1]]);
-        $sheet = null;
         if ($timing !== 'before') {
             $sheet = $this->issueSheet();
             $timing === 'paid' && $this->payExpense($sheet);
@@ -125,14 +125,11 @@ class ABoutiqueReturnMatrixMoneyNoteDoorDocumentsTheGapTest extends TestCase
         $this->returnDay($timing !== 'before');
         $before = $this->snap();
 
-        $this->moneyNote($invoice, 50.0, 'mx-d-'.$timing, CustomerCreditNote::DISCOUNT)->assertSessionHasNoErrors();
-        $once = $this->snap();
-        $this->assertSame(['sales_returns', 'receivable', 'customer', 'entries', 'journal_lines', 'notes'], array_keys($this->moved($before, $once)));
-        $this->assertSame([$before['statement'], $before['sheets'], $before['2160'], $before['1370'], $before['bag']], [$once['statement'], $once['sheets'], $once['2160'], $once['1370'], $once['bag']], 'الخصمُ لا يمسّ البوتيك ولا الرفّ');
-
-        $this->moneyNote($invoice, 50.0, 'mx-d-'.$timing, CustomerCreditNote::DISCOUNT)->assertSessionHasNoErrors();
-        $this->assertSame(1, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->where('basis', CustomerCreditNote::DISCOUNT)->count(), 'الرمزُ المكرَّر أصدر ثانيًا');
-        $this->assertBooksSound('بعد إشعار خصم');
+        foreach ([CustomerCreditNote::DISCOUNT, CustomerCreditNote::DISCOUNT, CustomerCreditNote::ERROR] as $basis) {
+            $this->moneyNote($invoice, 50.0, 'mx-d-'.$timing, $basis)->assertSessionHasErrors('amount');
+            $this->assertSame([], $this->moved($before, $this->snap()), 'تحرّك شيءٌ بعد إشعارٍ مردود ('.$basis.')');
+        }
+        $this->assertBooksSound('بعد إشعار خصم مردود');
     }
 
     /** فاتورةٌ مصدرُها طلبٌ لا بوتيكَ فيه: إشعارُ المبلغ بسببِ «إرجاع» يمرّ كما كان */

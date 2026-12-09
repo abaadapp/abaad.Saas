@@ -3,13 +3,13 @@
 namespace App\Support;
 
 use App\Models\Addon;
+use App\Models\BoutiqueInvoiceLine;
 use App\Models\Business;
 use App\Models\Currency;
 use App\Models\Customer;
 use App\Models\CustomerCreditNote;
 use App\Models\CustomerCreditNoteOrder;
 use App\Models\CustomerDebitNote;
-use App\Models\BoutiqueInvoiceLine;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceItem;
 use App\Models\FinancialCorrection;
@@ -1064,21 +1064,7 @@ final class CustomerInvoices
      */
     public static function bareReturnRefusal(CustomerInvoice $invoice, ?array $items, ?array $boutiquePieces, float $amount): ?string
     {
-        $orders = BoutiquePartialReturns::ordersWithPieces($invoice);
-        if ($orders->isNotEmpty()) {
-            // والرسالةُ تسمّي ما يعمل الآن: الإرجاعَ بالبنود إن فُتح لقطعها، وإلغاءَ الطلب ما لم يردّه (`BilledOrderCancel`)
-            $byLines = BoutiquePartialReturns::returnableByLines($invoice);
-            $blocked = $orders->map(fn (Order $o) => BilledOrderCancel::refusal($o))->filter()->values();
-            $cancels = $blocked->count() < $orders->count();
-
-            return match (true) {
-                $byLines && $cancels => __('على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده — سمِّ البنود المُرجَعة وحال كل قطعة (الإرجاع بالبنود)، أو ألغِ الطلب. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.'),
-                $byLines => __('على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده — سمِّ البنود المُرجَعة وحال كل قطعة (الإرجاع بالبنود). وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.'),
-                $cancels => __('على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده — أرجِعها بإلغاء طلبها فيُسأل عن كل قطعة. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.'),
-                default => __('على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده، وإلغاء طلبها مردود الآن — :why', ['why' => $blocked->first()]),
-            };
-        }
-
+        // وقطعُ الطلبات يحرسها سقفُ إشعار المبلغ لكلّ سبب (`BoutiqueAmountCap`) — يُسأل بعد هذه في البابين
         if (BoutiqueInvoiceDues::carriesLivePieces($invoice)) {
             if ($boutiquePieces !== null) {
                 return BoutiqueInvoiceDues::returnRefusal($invoice, $boutiquePieces, $amount);
@@ -1295,6 +1281,15 @@ final class CustomerInvoices
             if ($source === self::NOTE_MANUAL && $revisionId === null && $returnLines === null && $basis === CustomerCreditNote::RETURN
                 && ($why = BoutiqueInvoiceDues::mixedCapRefusal($invoice, $items ?? [], $amount)) !== null) {
                 throw ValidationException::withMessages(['pieces' => $why]);
+            }
+
+            /*
+             * وإشعارٌ بمبلغٍ وحده — أيًّا كان سببُه — لا يتجاوز ما بقي للبنود العاديّة على فاتورةٍ عليها قطعةُ بوتيكٍ حيّة،
+             * ولا يُغلق الطريقَ الأخير لقطعةٍ لا تُرجَع بالبنود (`BoutiqueAmountCap`). تحت قفل المتجر والفاتورة، قبل أيّ كتابة.
+             */
+            if ($returnLines === null && $revisionId === null && $source === self::NOTE_MANUAL
+                && ($why = BoutiqueAmountCap::refusal($invoice, $items, $amount, $forOrderId)) !== null) {
+                throw new RuntimeException($why);
             }
 
             // وما سمّاه من بنود بوتيكٍ حملتها ورقة — بإشعارٍ أو بتصحيحٍ أو بالبنود: مرتجعُه بعد ورقته ينتظر قرار المالك، يُردّ قبل أن يُكتب شيء

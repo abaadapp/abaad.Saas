@@ -27,6 +27,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/Components/ui/dropdown-menu';
+import { DENIED } from '@/hooks/useLiveRefresh';
 import { initials } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { logout } from '@/lib/logout';
@@ -109,6 +110,17 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
 
     const pull = async () => {
         const res = await fetch(`${at}/feed`, { headers: { Accept: 'application/json' } });
+        /*
+         * وموظّفُ مبيعات المنصّة سُحب دورُه أو أُوقف والجلسةُ مفتوحة: الخادمُ يردّ
+         * بالمنع (٤٠١/٤٠٣/٤١٩). فلا يبقى في الجرس ما لم يعد له، وتُفتح الصفحةُ
+         * من الخادم فيرى المنعَ أو الدخول — كما يفعل `useLiveRefresh`.
+         * محصورٌ فيه: جرسُ غيره على حاله.
+         */
+        if (auth?.user.crmOnly === true && DENIED.includes(res.status)) {
+            setFeed(null);
+            window.location.reload();
+            return null;
+        }
         if (!res.ok) return null;
         const data = await res.json();
         return {
@@ -266,7 +278,9 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
     /* ولا يُعرض إن لم يكن ثمّ خبرٌ يُخفى */
     const hasNews = (feed?.items ?? []).some((i) => i.kind !== 'task');
 
-    const isPlatform = auth?.user.role === 'super_admin';
+    /* وموظّفُ مبيعات المنصّة في لوحة المنصّة — لكنّ أبوابَه داخل CRM وحدَه */
+    const crmOnly = auth?.user.crmOnly === true;
+    const isPlatform = auth?.user.role === 'super_admin' || crmOnly;
     const abilities = auth?.abilities ?? [];
 
     /**
@@ -274,7 +288,8 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
      * فربط الزر به وحده كان يخفي بحث المنصة رغم وجود مساره.
      */
     const searchUrl =
-        isPlatform ? route('super-admin.search')
+        crmOnly ? null
+        : isPlatform ? route('super-admin.search')
         : auth?.user.businessId ? route('admin.search')
         : null;
 
@@ -285,8 +300,8 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
      * والشريط العلوي يُعاد رسمه مع كل استطلاعٍ للجرس، أي مرّتين في الدقيقة.
      */
     const pages = useMemo(
-        () => visibleTo(isPlatform ? platformPages() : adminPages(reportPages ?? []), auth, context?.hosted ?? []),
-        [isPlatform, reportPages, auth, context?.hosted],
+        () => visibleTo(isPlatform ? platformPages(crmOnly) : adminPages(reportPages ?? []), auth, context?.hosted ?? []),
+        [isPlatform, crmOnly, reportPages, auth, context?.hosted],
     );
 
     /**
@@ -723,7 +738,11 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
                                 onSelect={() => {
                                     if (code === locale) return;
                                     router.post(
-                                        route(isPlatform ? 'super-admin.language.update' : 'admin.language.update'),
+                                        route(
+                                            crmOnly ? 'super-admin.crm.language.update'
+                                            : isPlatform ? 'super-admin.language.update'
+                                            : 'admin.language.update',
+                                        ),
                                         { locale: code },
                                         { preserveScroll: true },
                                     );

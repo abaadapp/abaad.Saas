@@ -88,6 +88,12 @@ final class BranchReports
             : null;
 
         $attributed = round(array_sum(array_column($rows, 'expenses')), 3);
+        /*
+         * وغيرُ الموزَّع شطران يُثبتان من البيانات لا بالتخمين:
+         *  - العامُّ: ما له صفُّ مصروفٍ بلا فرعٍ ولا توزيع (`Profitability::unallocated`)؛
+         *  - تسويات الدفتر: الباقي — قيودٌ تشغيليّةٌ لا صفَّ مصروفٍ لها ولا فرع (رواتب، إهلاك).
+         */
+        $general = round(Profitability::unallocated($bid, $start, $end)['amount'], 3);
         $ranked = collect($rows)->filter(fn ($r) => $r['sales'] > 0 || $r['net_profit'] != 0)->sortByDesc('net_profit')->values();
         $inTransit = BranchTransfers::inTransit($bid);
 
@@ -108,6 +114,9 @@ final class BranchReports
                 'branch_expenses' => $attributed,
                 // ما في الدفتر من مصروفاتٍ تشغيليّة ولم يُنسب إلى فرع: العامُّ والرواتبُ والإهلاك
                 'unallocated' => round($whole['expenses'] - $attributed, 3),
+                // وشطراه: العامُّ بصفِّ مصروفٍ بلا فرع، وتسويات الدفتر (رواتب، إهلاك) بلا صفٍّ ولا فرع — مجموعهما = unallocated
+                'unallocated_general' => $general,
+                'unallocated_ledger' => round($whole['expenses'] - $attributed - $general, 3),
                 'stock_quantity' => (int) array_sum(array_column($rows, 'stock_quantity')),
                 'stock_value' => round(array_sum(array_column($rows, 'stock_value')), 3),
                 'in_transit_quantity' => $inTransit['quantity'],

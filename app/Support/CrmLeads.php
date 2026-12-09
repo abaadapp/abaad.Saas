@@ -185,7 +185,7 @@ final class CrmLeads
      */
     public static function assign(CrmLead $lead, ?User $assignee, User $actor): CrmLead
     {
-        if ($assignee && ! $assignee->isSuperAdmin()) {
+        if ($assignee && ! $assignee->usesCrm()) {
             throw new \InvalidArgumentException('لا يُسنَد عميلٌ محتمَل إلا إلى موظّف منصّة.');
         }
 

@@ -369,4 +369,142 @@ class PlatformSalesRepliesFromTheSalesLineTest extends TestCase
         // نداءان فقط — واحدٌ قبل كلّ سحب، ولا شيءَ بعده
         Http::assertSentCount(2);
     }
+
+    /* ═══════════════ السحب والجلسةُ مفتوحة: لا قراءةَ ولا جرسَ ولا مرفق ═══════════════ */
+
+    /**
+     * كلُّ باب CRM يقرأ — يُفتح أوّلًا بجلسةٍ حقيقيّة، ثمّ يُسحب الحقّ في القاعدة
+     * والجلسةُ قائمة، فيُطلب البابُ نفسُه ثانية.
+     *
+     * القائمةُ من جدول المسارات لا مكتوبةً هنا: بابٌ يُضاف إلى المجموعة غدًا
+     * يدخل الامتحانَ بلا تعديله.
+     *
+     * @return array<string, string> اسمُ المسار ← رابطُه
+     */
+    private function crmReadDoors(CrmLead $lead): array
+    {
+        $doors = [];
+        foreach (Route::getRoutes()->getRoutes() as $route) {
+            $name = (string) $route->getName();
+            if (! str_starts_with($name, 'super-admin.crm.') || ! in_array('GET', $route->methods(), true)) {
+                continue;
+            }
+            $doors[$name] = route($name, array_intersect_key(
+                ['id' => $lead->id, 'attachment' => 999999],
+                array_flip($route->parameterNames()),
+            ));
+        }
+
+        return $doors;
+    }
+
+    /** ترويسةُ Inertia بنسخة الأصول الصحيحة — وإلّا ردّ الخادمُ ٤٠٩ لاختلاف النسخة لا للمنع */
+    private function inertia(): array
+    {
+        return ['X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(\App\Http\Middleware\HandleInertiaRequests::class)->version(request())];
+    }
+
+    private function openSession(): void
+    {
+        User::withTrashed()->whereKey($this->seller->id)->update([
+            'status' => 'نشط', 'deleted_at' => null, 'role' => 'platform_sales', 'business_id' => null,
+        ]);
+        auth()->forgetGuards();
+        Cache::flush();
+        $this->post(route('login.attempt'), ['email' => 'sales@abaadapp.om', 'password' => 'secret-pass'])->assertRedirect();
+        $this->assertAuthenticated();
+        auth()->forgetGuards();
+    }
+
+    public function test_an_open_session_reads_every_crm_door_before_any_revocation(): void
+    {
+        $lead = $this->lead();
+        $doors = $this->crmReadDoors($lead);
+        $this->assertArrayHasKey('super-admin.crm.conversations', $doors);
+        $this->assertArrayHasKey('super-admin.crm.conversations.attachment', $doors);
+        $this->assertArrayHasKey('super-admin.crm.notifications.feed', $doors);
+        $this->assertArrayHasKey('super-admin.crm.leads.show', $doors);
+
+        $this->openSession();
+        foreach ($doors as $name => $url) {
+            auth()->forgetGuards();
+            // المرفقُ برقمٍ لا يوجد: ٤٠٤ من المتحكّم — أي أنّ الحرسَ فتح له الباب
+            $expected = $name === 'super-admin.crm.conversations.attachment' ? 404 : 200;
+            $this->get($url, ['Accept' => 'application/json, text/html'])->assertStatus($expected);
+        }
+    }
+
+    public function test_a_suspended_or_deleted_seller_with_an_open_session_reads_nothing_and_is_signed_out(): void
+    {
+        $lead = $this->lead();
+
+        foreach ([
+            'suspended' => fn () => User::whereKey($this->seller->id)->update(['status' => 'موقوف']),
+            'deleted' => fn () => User::whereKey($this->seller->id)->update(['deleted_at' => now()]),
+        ] as $case => $revoke) {
+            foreach ($this->crmReadDoors($lead) as $name => $url) {
+                $this->openSession();
+                $revoke();
+                auth()->forgetGuards();
+
+                // صفحةٌ تُفتح (Inertia) — تُرَدّ إلى الدخول، لا تُعرض
+                $page = $this->get($url, $this->inertia());
+                $this->assertContains($page->status(), [302, 409], "{$case} {$name}");
+                $this->assertStringNotContainsString($lead->phone ?? '96893334444', (string) $page->getContent(), "{$case} {$name}");
+                $this->assertGuest();
+
+                // والجرسُ والتحديثُ الحيّ (JSON) — منعٌ لا بيانات
+                $this->openSession();
+                $revoke();
+                auth()->forgetGuards();
+                $json = $this->getJson($url);
+                $this->assertContains($json->status(), [401, 403], "{$case} {$name} json");
+                $this->assertStringNotContainsString('96893334444', (string) $json->getContent(), "{$case} {$name} json");
+            }
+        }
+    }
+
+    public function test_a_revoked_role_with_an_open_session_reads_nothing_and_leaves_no_old_page_behind(): void
+    {
+        $lead = $this->lead();
+
+        foreach ($this->crmReadDoors($lead) as $name => $url) {
+            $this->openSession();
+            User::whereKey($this->seller->id)->update(['role' => 'cashier', 'business_id' => $this->shop->id]);
+            auth()->forgetGuards();
+
+            // طلبُ Inertia: فتحٌ كاملٌ من الخادم (٤٠٩ بموضعه) — فلا تبقى الصفحةُ القديمة تحت نافذة المنع
+            $page = $this->get($url, $this->inertia());
+            $page->assertStatus(409);
+            $this->assertSame($url, $page->headers->get('X-Inertia-Location'), $name);
+            $this->assertSame('', (string) $page->getContent(), $name);
+
+            // والفتحُ الكامل نفسُه: صفحةُ المنع وحدها
+            auth()->forgetGuards();
+            $full = $this->get($url);
+            $full->assertForbidden();
+            $this->assertStringNotContainsString('96893334444', (string) $full->getContent(), $name);
+
+            // والجرسُ والتحديثُ الحيّ (JSON): ٤٠٣ لا بيانات
+            auth()->forgetGuards();
+            $this->getJson($url)->assertForbidden();
+        }
+
+        // والطلبُ الكاتب يُعاد فتحًا كاملًا إلى صفحته — ولا يُكتب شيء
+        $this->openSession();
+        User::whereKey($this->seller->id)->update(['role' => 'cashier', 'business_id' => $this->shop->id]);
+        auth()->forgetGuards();
+        $back = route('super-admin.crm.conversations');
+        $this->from($back)->post(route('super-admin.crm.conversations.reply', $lead->id), ['body' => 'x'], $this->inertia())
+            ->assertStatus(409)->assertHeader('X-Inertia-Location', $back);
+        $this->assertSame(0, CrmMessage::count());
+        Http::assertNothingSent();
+    }
+
+    public function test_the_full_reload_on_denial_is_confined_to_crm_doors(): void
+    {
+        // بابٌ لمدير المنصّة وحده: موظّفُ المبيعات يُردّ بـ٤٠٣ كما كان — لا فتحَ كاملًا
+        $this->actingAs($this->seller);
+        $this->get(route('super-admin.dashboard'), $this->inertia())->assertForbidden();
+    }
 }

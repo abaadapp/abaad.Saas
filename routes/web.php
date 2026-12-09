@@ -319,8 +319,13 @@ Route::middleware('auth')->group(function () {
  *
  * وليس دفترَ زبائنِ التجّار: لا مسارَ في هذه المجموعة يبلغ `customers`
  * ولا `orders` ولا `whatsapp_messages` — انظر `CrmStaysOutOfTenantDataTest`.
+ *
+ * و`tenant` على المجموعة كلّها لا على الردّ وحده — بقرار المالك: الموقوفُ
+ * والمحذوفُ لا يقرأ ولا يفتح مرفقًا ولا يستقبل جرسًا ولا يردّ من الطلب التالي،
+ * ولو بقيت جلستُه؛ يُخرَج منها وتُبطَل. و`role` يمسك تغييرَ الدور ولا يرى الحال.
+ * ومديرُ المنصّة لا يمسّه `tenant` (`Tenancy::blockReason`).
  */
-Route::prefix('super-admin/crm')->name('super-admin.crm.')->middleware(['auth', 'role:platform_sales'])->group(function () {
+Route::prefix('super-admin/crm')->name('super-admin.crm.')->middleware(['auth', 'role:platform_sales', 'tenant'])->group(function () {
     Route::get('/', [CrmController::class, 'dashboard'])->name('dashboard');
     Route::get('/pipeline', [CrmController::class, 'pipeline'])->name('pipeline');
     Route::get('/tasks', [CrmController::class, 'tasks'])->name('tasks');
@@ -350,14 +355,12 @@ Route::prefix('super-admin/crm')->name('super-admin.crm.')->middleware(['auth', 
      * والردُّ اليدويُّ لفريق المبيعات — بقرار المالك: نصٌّ يكتبه الموظّف، لمحادثةٍ
      * واحدة، من رقم مبيعات أبعاد وحدَه، وداخل نافذة الأربع والعشرين ساعة.
      *
-     * و`tenant` عليه لا على القراءة وحدها: الموقوفُ والمحذوفُ يُردّان من الطلب
-     * التالي ولو بقيت جلستُهما — `role` يمسك تغييرَ الدور ولا يرى الحال.
+     * والموقوفُ والمحذوفُ يُردّان بـ`tenant` المجموعة — انظر أعلاها.
      * والنصُّ وحدَه لموظّف المبيعات (لا مرفق ولا مساعد) — يُفرض في المتحكّم.
      *
      * والبدءُ والمساعدُ وحكمُه لمدير المنصّة وحدَه — في مجموعته تحت (`role:super_admin`).
      */
-    Route::post('/conversations/{id}/reply', [CrmConversationController::class, 'reply'])
-        ->middleware('tenant')->name('conversations.reply');
+    Route::post('/conversations/{id}/reply', [CrmConversationController::class, 'reply'])->name('conversations.reply');
     /*
      * وبابُ المرفق قبل `/{id}` المفتوحة — وإلّا التقطتها هي.
      *

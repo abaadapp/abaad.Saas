@@ -338,7 +338,7 @@ export default function Summary() {
                 المخزون لا تُضاف إلى «المصروفات التشغيلية»: كلفتُها تصل الربحَ
                 عبر تكلفة البضاعة حين تُباع — ولو أُضيفت لَحُسبت مرّتين.
             */}
-            <div className="mb-3 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="period-result">
+            <div className="mb-3 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3" data-testid="period-result">
                 <StatCard stat={{ label: t('المبيعات'), value: m(period.sales), icon: 'shopping-cart', color: 'primary' }} index={0} />
                 <StatCard stat={{ label: t('ضريبة المبيعات'), value: m(period.tax), icon: 'receipt', color: 'warning' }} index={1} />
                 <StatCard stat={{ label: t('تكلفة البضاعة المباعة'), value: m(period.cogs), icon: 'boxes', color: 'info' }} index={2} />

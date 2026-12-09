@@ -293,7 +293,7 @@ export default function CustomerShow() {
                 }
             />
 
-            <div className="mb-6 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {stats.map((s, i) => <StatCard key={s.label} stat={s} index={i} />)}
             </div>
             <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-3 mb-4" />

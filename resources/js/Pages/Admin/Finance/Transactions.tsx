@@ -285,7 +285,7 @@ export default function Transactions() {
             {/* والفترةُ يحملها التصديرُ كما هي — سنةُ ٢٠٢٥ هنا سنةُ ٢٠٢٥ في الملفّ */}
             {period && <PeriodControls period={period} params={filters} />}
 
-            <div className="mb-6 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 <StatCard
                     stat={{
                         label: t('دخل'),

@@ -221,7 +221,7 @@ export default function EmployeeShow() {
                 </div>
 
                 <div className="space-y-6 lg:col-span-2">
-                    <div className="grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2">
                         {stats.map((s, i) => (
                             <StatCard key={s.label} stat={s} index={i} />
                         ))}

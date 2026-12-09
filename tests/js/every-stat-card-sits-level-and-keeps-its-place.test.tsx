@@ -31,11 +31,11 @@ const sales = (label: string): Stat => ({
 
 describe('الشبكةُ والبطاقة', () => {
     it('شبكةٌ واحدةٌ بمسافة 16px وصفوفٍ متساوية — من عمودٍ إلى أربعة', () => {
-        for (const cls of ['grid', 'auto-rows-fr', 'gap-4', 'grid-cols-1', 'min-[420px]:grid-cols-2', 'xl:grid-cols-4']) {
+        for (const cls of ['grid', 'min-[420px]:auto-rows-fr', 'gap-4', 'grid-cols-1', 'min-[420px]:grid-cols-2', 'xl:grid-cols-4']) {
             expect(STAT_GRID.split(' ')).toContain(cls);
         }
         render(<StatCards data-testid="g" className="mb-4" />);
-        expect(screen.getByTestId('g')).toHaveClass('auto-rows-fr', 'gap-4', 'mb-4');
+        expect(screen.getByTestId('g')).toHaveClass('min-[420px]:auto-rows-fr', 'gap-4', 'mb-4');
     });
 
     it('البطاقةُ تملأ خليّتها، وسطرُ المقارنة في أسفلها يقول بماذا قورن', () => {
@@ -52,7 +52,7 @@ describe('الشبكةُ والبطاقة', () => {
     it('شبكةُ التخصيص تمدّ كلَّ بطاقةٍ إلى ارتفاع صفّها', () => {
         render(<StatGrid storageKey="t" stats={[sales('مبيعات الشهر'), { label: 'عدد الطلبات', value: '2', icon: 'receipt', color: 'info', hint: 'سطرٌ\nأطول' }]} />);
         const grid = screen.getByTestId('stat-grid');
-        expect(grid).toHaveClass('auto-rows-fr', 'gap-4');
+        expect(grid).toHaveClass('min-[420px]:auto-rows-fr', 'gap-4');
         for (const cell of Array.from(grid.children)) expect(cell).toHaveClass('h-full');
     });
 });

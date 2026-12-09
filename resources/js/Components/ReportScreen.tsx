@@ -229,7 +229,7 @@ export default function ReportScreen({
                 </div>
 
                 {stats.length > 0 && (
-                    <div className={cn('mb-6 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2', stats.length >= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
+                    <div className={cn('mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2', stats.length >= 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
                         {stats.map((s, i) => (
                             <StatCard key={s.label} stat={s} index={i} />
                         ))}

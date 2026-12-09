@@ -144,7 +144,7 @@ export default function Loyalty() {
                 subtitle={t('نقاطٌ تُكتسب بالشراء وتُستبدل خصمًا')}
             />
 
-            <div className="mb-6 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard stat={{ label: t('أعضاء لهم رصيد'), value: number(summary.members), icon: 'users', color: 'primary', hint: 'رصيد حالي' }} index={0} />
                 <StatCard stat={{ label: t('النقاط القائمة'), value: number(summary.points), icon: 'star', color: 'info', hint: 'رصيد حالي' }} index={1} />
                 <StatCard stat={{ label: t('نقاط مُكتسبة'), value: number(summary.earned), icon: 'trending-up', color: 'success', hint: 'منذ البداية' }} index={2} />

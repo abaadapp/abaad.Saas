@@ -201,7 +201,7 @@ export default function Adjustments() {
 
             <SectionTabs tabs={INVENTORY_TABS} current="admin.inventory.adjustments" />
 
-            <div className="mb-6 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-3">
+            <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-3">
                 <StatCard stat={{ label: t('التعديلات'), value: number(summary.count), icon: 'clipboard-list', color: 'info', hint: 'منذ البداية' }} index={0} />
                 <StatCard
                     stat={{ label: t('خسائر التلف والفقد'), value: m(summary.loss), icon: 'trending-down', color: summary.loss > 0 ? 'danger' : 'success', hint: 'منذ البداية' }}

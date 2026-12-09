@@ -251,7 +251,7 @@ export default function PayrollIndex() {
                         </Card>
                     ) : (
                         <div>
-                            <div className="mb-6 grid auto-rows-fr grid-cols-1 gap-4 sm:grid-cols-3">
+                            <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-3">
                                 <StatCard
                                     stat={{ label: t('الإجمالي'), value: m(current.gross), icon: 'coins', color: 'secondary' }}
                                     index={0}

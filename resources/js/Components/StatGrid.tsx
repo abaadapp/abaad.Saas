@@ -25,10 +25,10 @@ interface Props {
  *
  * عمودٌ على الشاشة الضيّقة، وعمودان من 420px (الجوّال العريض والجهاز اللوحيّ)،
  * وأربعةٌ من 1280px حين تتّسع مساحةُ المحتوى بجوار القائمة الجانبيّة. والمسافةُ
- * 16px (`gap-4`) بين البطاقات والصفوف. و`auto-rows-fr` يسوّي ارتفاعَ الصفوف
+ * 16px (`gap-4`) بين البطاقات والصفوف. و`auto-rows-fr` — من عمودين فصاعدًا، فالعمودُ الواحد على الجوّال لا يُمدّ بلا داعٍ — يسوّي ارتفاعَ الصفوف
  * المتجاورة بأطولها — والبطاقةُ تملأ خليّتها (`StatCard`)، فلا يُقصّ شيء.
  */
-export const STAT_GRID = 'grid auto-rows-fr grid-cols-1 gap-4 min-[420px]:grid-cols-2 xl:grid-cols-4';
+export const STAT_GRID = 'grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 min-[420px]:auto-rows-fr xl:grid-cols-4';
 
 export function StatCards({ children, className, ...rest }: HTMLAttributes<HTMLDivElement>) {
     return (

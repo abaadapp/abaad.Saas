@@ -315,6 +315,17 @@ class TheDeployAccountCannotBypassTheGateTest extends TestCase
         $this->assertStringContainsString('chattr +a', $out);
     }
 
+    public function test_the_installer_reads_sshd_output_whole_before_searching_it(): void
+    {
+        // `sshd -T | grep -q` تحت pipefail: grep يخرج عند أوّل تطابق فيموت sshd بـSIGPIPE ويسقط الأنبوب
+        // كلُّه — فرفض المركِّبُ إعدادًا صحيحًا على Ubuntu 24.04 الحقيقيّ (البيئة المعزولة، 2026-12-09)
+        $src = (string) file_get_contents(base_path('deploy/install-gate.sh'));
+        $this->assertStringContainsString('set -euo pipefail', $src);
+        $this->assertDoesNotMatchRegularExpression('/sshd -T[^\n]*\|\s*grep/', $src);
+        $this->assertStringContainsString('SSHD_ALL="$(sshd -T 2> /dev/null)"', $src);
+        $this->assertStringContainsString('grep -qx "authorizedkeysfile /etc/ssh/authorized_keys/%u" <<<"$SSHD_DEPLOY"', $src);
+    }
+
     public function test_the_installer_refuses_a_ci_key_that_is_the_current_deploy_key(): void
     {
         $ci = explode(' ', trim((string) file_get_contents($this->dir.'/keys/ci.pub')));

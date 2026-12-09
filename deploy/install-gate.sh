@@ -323,7 +323,10 @@ note "صدفةُ $DEPLOY_USER: /bin/sh (كانت $(cat "$BACKUP/shell.before"))"
 # (٦) sshd: Match User — ويُقارن الإعدادُ الفعّال لـroot قبل وبعد: لا يتسرّب Match إلى غيره
 SSHD_PROBE="host=localhost,addr=127.0.0.1"
 if (( SANDBOX == 0 )); then
-    sshd -T 2> /dev/null | grep -qx 'permituserenvironment no' || die "PermitUserEnvironment ليس no — بيئةُ المستخدم تتجاوز البوّابة. توقّف"
+    # يُقرأ الإعدادُ كلُّه أوّلًا ثمّ يُبحث فيه: أنبوبٌ من sshd -T إلى grep -q تحت pipefail يسقط وحده حين يخرج grep
+    # عند أوّل تطابق فيموت sshd بـSIGPIPE (ثبت على Ubuntu 24.04/OpenSSH 9.6 في البيئة المعزولة، 12-09)
+    SSHD_ALL="$(sshd -T 2> /dev/null)" || die "sshd -T لم يقرأ الإعداد — توقّف"
+    grep -qx 'permituserenvironment no' <<<"$SSHD_ALL" || die "PermitUserEnvironment ليس no — بيئةُ المستخدم تتجاوز البوّابة. توقّف"
     sshd -T -C "user=root,$SSHD_PROBE" > "$BACKUP/sshd-root.before"
 fi
 [[ ! -e "$DROPIN" ]] || cp -p "$DROPIN" "$BACKUP/"
@@ -349,7 +352,8 @@ if (( SANDBOX == 0 )); then
     if ! cmp -s "$BACKUP/sshd-root.before" "$BACKUP/sshd-root.after"; then
         rm -f "$DROPIN"; die "الإعدادُ الفعّال لـroot تغيّر (Match تسرّب) — أُزيل الملفّ. انظر $BACKUP"
     fi
-    sshd -T -C "user=$DEPLOY_USER,$SSHD_PROBE" | grep -qx "authorizedkeysfile /etc/ssh/authorized_keys/%u" \
+    SSHD_DEPLOY="$(sshd -T -C "user=$DEPLOY_USER,$SSHD_PROBE")" || { rm -f "$DROPIN"; die "sshd -T لحساب النشر لم يُقرأ — أُزيل الملفّ"; }
+    grep -qx "authorizedkeysfile /etc/ssh/authorized_keys/%u" <<<"$SSHD_DEPLOY" \
         || { rm -f "$DROPIN"; die "AuthorizedKeysFile لم يسرِ على $DEPLOY_USER — أُزيل الملفّ"; }
 else
     printf 'sshd -t\n' >> "$ACTIONS"

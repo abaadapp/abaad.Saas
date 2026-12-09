@@ -162,8 +162,10 @@ export default function CrmConversations() {
      */
     const suggestion = (usePage().props as unknown as { suggestion?: Suggestion }).suggestion;
     /*
-     * وموظّفُ مبيعات المنصّة يقرأ ولا يُرسل — الإرسالُ والمساعدُ لمدير المنصّة
-     * وحدَه (`routes/web.php`)، فلا يُرسم له مُحرِّرٌ يردّه بـ٤٠٣.
+     * وموظّفُ مبيعات المنصّة يردّ نصًّا يكتبه — لا مرفقَ ولا مساعد.
+     *
+     * الردُّ اليدويُّ فُتح له بقرار المالك، والبدءُ والمساعدُ لمدير المنصّة
+     * وحدَه (`routes/web.php`)، فلا يُرسم له زرٌّ يردّه بـ٤٠٣.
      */
     const crmOnly = usePage<PageProps>().props.auth?.user.crmOnly === true;
     const t = useTranslate();
@@ -413,9 +415,7 @@ export default function CrmConversations() {
                             )}
 
                             {crmOnly ? (
-                                <p className="shrink-0 border-t border-[#f3f4f6] px-3 py-2.5 text-[12px] text-[#6b7280]">
-                                    {t('قراءة فقط — الردّ من خطّ المبيعات لمدير المنصة.')}
-                                </p>
+                                <SalesComposer active={active} />
                             ) : (
                                 <CrmComposer
                                     active={active}
@@ -464,6 +464,63 @@ export default function CrmConversations() {
 }
 
 /* ═══════════════════ المُحرِّر والمساعد ═══════════════════ */
+
+/**
+ * مُحرِّرُ موظّف مبيعات المنصّة: نصٌّ وإرسالٌ فقط.
+ *
+ * والخادمُ يردّ المرفقَ والمساعدَ منه على أيّ حال — الشاشةُ لا ترسم ما لا يُقبل.
+ * والسببُ يُقال قبل الكتابة كما عند مدير المنصّة: نافذةٌ مغلقة، أو رقمُ المبيعات
+ * غير موصول.
+ */
+function SalesComposer({ active }: { active: Active }) {
+    const t = useTranslate();
+    const form = useForm<{ body: string }>({ body: '' });
+
+    const send = () => {
+        if (form.processing || !form.data.body.trim()) return;
+        form.post(route('super-admin.crm.conversations.reply', active.id), {
+            preserveScroll: true,
+            onSuccess: () => form.reset('body'),
+        });
+    };
+
+    if (active.blockedReason) {
+        return (
+            <div className="shrink-0 border-t border-[var(--ui-border,#e8e8e8)] p-3">
+                <div className="flex items-start gap-2 rounded-[12px] bg-[#fffbeb] p-3 text-[12px] text-[#92400e]">
+                    <Lock className="mt-0.5 size-4 shrink-0" />
+                    <p>{active.blockedReason}</p>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <MessageComposer
+            value={form.data.body}
+            onChange={(body) => form.setData('body', body)}
+            onSend={send}
+            files={[]}
+            onAddFiles={() => {}}
+            onRemoveFile={() => {}}
+            accept=""
+            maxFiles={0}
+            maxKb={0}
+            textOnly
+            processing={form.processing}
+            placeholder={t('اكتب رسالتك...')}
+            errors={{ body: form.errors.body }}
+            trailing={
+                active.windowEndsAt ? (
+                    <span className="hidden shrink-0 items-center gap-1 self-center rounded-full bg-[#f0fdf4] px-2 py-0.5 text-[11px] text-[#15803d] sm:inline-flex">
+                        <Clock className="size-3" />
+                        {t('النافذة مفتوحة')}
+                    </span>
+                ) : undefined
+            }
+        />
+    );
+}
 
 function CrmComposer({
     active,

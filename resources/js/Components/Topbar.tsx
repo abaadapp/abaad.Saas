@@ -27,6 +27,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/Components/ui/dropdown-menu';
+import { DENIED } from '@/hooks/useLiveRefresh';
 import { initials } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { logout } from '@/lib/logout';
@@ -109,6 +110,17 @@ export default function Topbar({ onMenuClick }: { onMenuClick: () => void }) {
 
     const pull = async () => {
         const res = await fetch(`${at}/feed`, { headers: { Accept: 'application/json' } });
+        /*
+         * وموظّفُ مبيعات المنصّة سُحب دورُه أو أُوقف والجلسةُ مفتوحة: الخادمُ يردّ
+         * بالمنع (٤٠١/٤٠٣/٤١٩). فلا يبقى في الجرس ما لم يعد له، وتُفتح الصفحةُ
+         * من الخادم فيرى المنعَ أو الدخول — كما يفعل `useLiveRefresh`.
+         * محصورٌ فيه: جرسُ غيره على حاله.
+         */
+        if (auth?.user.crmOnly === true && DENIED.includes(res.status)) {
+            setFeed(null);
+            window.location.reload();
+            return null;
+        }
         if (!res.ok) return null;
         const data = await res.json();
         return {

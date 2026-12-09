@@ -114,6 +114,14 @@ class ADeployRunsLeastPrivilegeTest extends TestCase
             // composer بلا سكربتات، وpackage:discover بحساب www-data (art)
             $this->assertStringContainsString('--no-scripts', $this->code($script), "$script بلا --no-scripts");
             $this->assertStringContainsString('art package:discover', $this->code($script), "$script بلا package:discover بحساب www-data");
+            // ولا كودَ من الشجرة أو بيتِ حساب النشر يجري من تلقاء نفسه: لا إضافاتِ composer (ولا العامّةَ في
+            // ~/.config/composer)، ولا سكربتاتِ تثبيت npm، ولا خطّافاتِ git ولا ~/.gitconfig ولا fsmonitor
+            $this->assertMatchesRegularExpression('/^composer install .*--no-scripts --no-plugins/m', $this->code($script), "$script: composer بإضافاته");
+            $this->assertMatchesRegularExpression('/^npm ci --ignore-scripts /m', $this->code($script), "$script: npm ci بسكربتات التثبيت");
+            $code = $this->code($script);
+            $this->assertStringContainsString('git()      { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \\', $code, "$script: git يقرأ خطّافاتِ حساب النشر أو ~/.gitconfig");
+            $this->assertStringContainsString('GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false command git "$@" 9>&-; }', $code, "$script: git يُجري fsmonitor");
+            $this->assertStringNotContainsString('{ command git', $code, "$script: git() بلا تحصين");
         }
     }
 

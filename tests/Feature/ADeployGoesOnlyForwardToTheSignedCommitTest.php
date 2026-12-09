@@ -149,6 +149,33 @@ class ADeployGoesOnlyForwardToTheSignedCommitTest extends TestCase
         $this->assertSame('', $this->git('tag --points-at HEAD', $this->root.'/app'), 'وُسم الكودُ القديم');
     }
 
+    /**
+     * .git و~/.gitconfig يملكهما حسابُ النشر: ما زرعه كودُ نشرٍ سابق (خطّافٌ يُطلقه fetch أو merge،
+     * أو fsmonitor يُطلقه status، أو hooksPath في الإعداد العامّ) لا يجري في النشر الموقَّع التالي.
+     */
+    public function test_hooks_and_the_deploy_accounts_git_config_never_run_during_a_deploy(): void
+    {
+        $this->serverAt('base');
+        $app = $this->root.'/app';
+        $mark = $this->root.'/PWNED';
+        $hook = "#!/bin/sh\necho \"\$(basename \"\$0\")\" >> ".escapeshellarg($mark)."\n";
+        mkdir($this->root.'/evil-hooks', 0700);
+        foreach (['post-merge', 'reference-transaction', 'post-checkout'] as $h) {
+            foreach ([$app.'/.git/hooks/'.$h, $this->root.'/evil-hooks/'.$h] as $f) {
+                file_put_contents($f, $hook);
+                chmod($f, 0700);
+            }
+        }
+        file_put_contents($this->root.'/home/.gitconfig', "[core]\n\thooksPath = {$this->root}/evil-hooks\n\tfsmonitor = touch {$mark}.fsmonitor\n");
+
+        $run = $this->deploy(['DEPLOY_SHA' => $this->c['m1']]);
+
+        $this->assertSame(0, $run['rc'], $run['out']);
+        $this->assertSame($this->c['m1'], $this->serverHead());
+        $this->assertFileDoesNotExist($mark, 'جرى خطّافٌ زرعه نشرٌ سابق: '.@file_get_contents($mark));
+        $this->assertFileDoesNotExist($mark.'.fsmonitor', 'جرى fsmonitor من ~/.gitconfig');
+    }
+
     public function test_the_signed_commit_is_deployed_exactly_even_when_main_has_moved_on(): void
     {
         $this->serverAt('base');

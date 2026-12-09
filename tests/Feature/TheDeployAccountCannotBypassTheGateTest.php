@@ -510,4 +510,56 @@ class TheDeployAccountCannotBypassTheGateTest extends TestCase
         $this->assertSame(0, $rc, $out);
         $this->assertStringEndsWith("V2 {$this->sha}\n", (string) file_get_contents($this->dir.'/log'));
     }
+
+    /* ═══ الخطوة D: حذفُ سطر النشر القديم بلا توقيع — خطوةٌ منفصلة يُرجَع عنها ═══ */
+
+    public function test_removing_the_old_unsigned_line_keeps_the_gate_line_backs_up_and_can_be_undone(): void
+    {
+        $keys = $this->p.'/etc/ssh/authorized_keys/abaad-deploy';
+        [$rc, $out] = $this->install(['--remove-old-deploy-line']);
+        $this->assertSame(2, $rc, 'حُذف قبل تركيب البوّابة: '.$out);
+
+        $this->installAll();
+        $gateLine = (string) shell_exec('grep abaad-deploy-gate$ '.escapeshellarg($keys));
+        $this->assertStringContainsString(self::OLD_LINE, (string) file_get_contents($keys));
+
+        [$rc, $out] = $this->install(['--remove-old-deploy-line']);
+        $this->assertSame(0, $rc, $out);
+        $after = (string) file_get_contents($keys);
+        $this->assertStringNotContainsString('scripts/deploy.sh', $after, 'بقي سطرُ النشر بلا توقيع');
+        $this->assertStringContainsString(trim($gateLine), $after, 'سطرُ البوّابة لم يبقَ كما هو');
+        // بيتُ حساب النشر لا يُمسّ: --restore-pre-gate يُعيد منه السطرَ القديم (طريقُ الطوارئ)
+        $this->assertStringContainsString(self::OLD_LINE, (string) file_get_contents($this->p.'/home/abaad-deploy/.ssh/authorized_keys'));
+        $backups = glob($this->p.'/root/abaad-gate-backup-*/authorized_keys.etc.before-old-line-removal');
+        $this->assertCount(1, $backups);
+        $this->assertStringContainsString(self::OLD_LINE, (string) file_get_contents($backups[0]));
+        $this->assertStringContainsString('owner root:root 0644 '.$keys, $this->actions());
+
+        // مرّةً ثانية: لا شيءَ يُحذف، والملفُّ كما هو
+        [$rc, $out] = $this->install(['--remove-old-deploy-line']);
+        $this->assertSame(0, $rc, $out);
+        $this->assertSame($after, (string) file_get_contents($keys));
+
+        // والرجوع عنها: يعود السطرُ القديم بجانب سطر البوّابة
+        sleep(1); // نسخةٌ احتياطيّة باسم ثانيةٍ أخرى
+        [$rc, $out] = $this->install(['--restore-old-deploy-line']);
+        $this->assertSame(0, $rc, $out);
+        $restored = (string) file_get_contents($keys);
+        $this->assertStringContainsString(self::OLD_LINE, $restored);
+        $this->assertStringContainsString(trim($gateLine), $restored);
+    }
+
+    public function test_an_unknown_key_line_stops_the_removal_and_nothing_is_written(): void
+    {
+        $this->installAll();
+        $keys = $this->p.'/etc/ssh/authorized_keys/abaad-deploy';
+        file_put_contents($keys, trim((string) file_get_contents($this->dir.'/keys/backup.pub'))." someone-else\n", FILE_APPEND);
+        $before = (string) file_get_contents($keys);
+
+        [$rc, $out] = $this->install(['--remove-old-deploy-line']);
+
+        $this->assertSame(2, $rc, $out);
+        $this->assertStringContainsString('لا يُحذف ما لا يُعرف', $out);
+        $this->assertSame($before, (string) file_get_contents($keys));
+    }
 }

@@ -10,6 +10,7 @@
 | الملفّ | أين يعمل | دوره |
 |---|---|---|
 | `scripts/sign-approval.sh` | جهازُ المالك (Secure Enclave/FIDO) | يوقّع «action + sha + انتهاء ≤ ساعة + nonce»، ويقول ما سيوقّعه **قبل** لمسة البصمة |
+| `scripts/approve-deploy.sh` | جهازُ المالك | أمرٌ واحد: ملخّصُ الإيداع والطلب وكلِّ الفحوص ← «نعم» ← التوقيع ← تشغيلُ «Deploy Main» من main |
 | `deploy/abaad-deploy-gate.sh` | الخادم `/usr/local/sbin/abaad-deploy-gate` | يتحقّق من التوقيع والإيداع والفحوص، ثمّ يشغّل deploy.sh (أو rollback-code.sh) على الإيداع الموقَّع وحده |
 | `deploy/install-gate.sh` | الخادم، بحساب root، **بموافقة المالك وحدها** | يركّب البوّابةَ بثوابتَ حرفيّة، ويضع كلَّ ما تعتمد عليه بملكيّة root (B10/B11) |
 | `deploy/approvers.example` | — | صيغةُ ملفّ الموافقين `/etc/abaad/approvers` |
@@ -45,6 +46,8 @@
 | `scripts/deploy.sh` في الشجرة يغيّره كودُ نشرٍ سابق فيجري بعد التوقيع | نسختان يملكهما root في `/usr/local/lib/abaad-gate/` ببصمةٍ مثبّتة، تُفحص قبل الحرق |
 | إعداداتٌ من البيئة (`APPROVERS=…`، `MAX_TTL=…`، `DEPLOY_CMD=…`) (B11) | النسخةُ المركّبة ثوابتُ `readonly` وPATH ثابت و`#!/bin/bash`. والمركِّب يرفض إن ظهر في المصدر إعدادٌ لا يعرفه |
 | تشغيلٌ متوازٍ للتوقيع نفسه (B2) | `flock` على سجلّ الأرقام من الفحص حتى الحرق |
+| `.git/hooks` و`.git/config` و`~/.gitconfig` يزرع فيها كودُ نشرٍ سابق ما يجري في git التالي | البوّابةُ ترفض (77، قبل الحرق) `.git` رابطًا أو gitfile، أو فيه خطّافٌ غيرُ `.sample`، أو `info/attributes`، أو مفتاحُ إعدادٍ خارج القائمة (نسخةٌ عاديّة: core.* الستّة، remote.origin.url/fetch، branch.main.*). وdeploy.sh وrollback-code.sh يشغّلان git بـ`GIT_CONFIG_GLOBAL=/dev/null` و`core.hooksPath=/dev/null` و`core.fsmonitor=false` |
+| سكربتاتُ تثبيت npm وإضافاتُ composer (ومنها العامّةُ في `~/.config/composer`) | `npm ci --ignore-scripts` و`composer install --no-scripts --no-plugins` (لا إضافاتِ composer في الإنتاج، وfsevents وحده بسكربت تثبيت وهو لماك) |
 
 **ما يبقى (يُعرف ولا يُخفى):**
 1. سطرُ النشر الحاليّ (`command=deploy.sh` بلا توقيع) يُنسخ كما هو إلى ملفّ root — عمدًا، كي لا تتغيّر
@@ -54,9 +57,13 @@
    وبصمتاهما sha256 ثوابتُ في البوّابة. وترفض (77، قبل حرق الرقم) إن اختلفت البصمة، أو كتب حسابُ النشر
    النسخةَ أو مجلّدَها، أو غابت. وتُشغّلها هي نفسَها (`DEPLOY_DETACHED=1`) لا نسخةً في /tmp.
    **الثمن:** تعديلُ `deploy.sh` أو `rollback-code.sh` في طلبٍ لاحق لا يسري على الخادم حتى يُعيد root
-   `install-gate.sh --owner-approved --gate-only` من نسخةٍ نظيفة مطابَقة (الخطوة 1). وما يبقى: ما يشغّله
-   السكربتُ من الشجرة نفسها (composer وnpm وartisan و`.git/hooks` و`.git/config`) يملكه حسابُ النشر —
-   فاعتماديّةٌ خبيثةٌ في نشرٍ موقَّعٍ سابق قد تزرع فيها ما يجري في النشر التالي. والتوقيعُ لا يحمي من ذلك.
+   `install-gate.sh --owner-approved --gate-only` من نسخةٍ نظيفة مطابَقة (الخطوة 1).
+   **وضُيِّق ما يبقى** (الجدول أعلاه): لا خطّافاتِ git ولا إعدادَها الخارجَ عن القائمة، ولا سكربتاتِ تثبيت.
+   **وما يبقى فعلًا:** `npm run build` (vite وإضافاتُه من node_modules) وartisan يُجريان كودَ الإيداع الموقَّع
+   واعتماديّاتِه — هذا هو ما وافق عليه المالك. وvendor/ وnode_modules/ والشجرةُ كلُّها يملكها حسابُ النشر:
+   من أجرى كودًا بحسابه مرّةً يملك التطبيقَ نفسه (يكتب ملفّاتِ PHP الحيّة) بلا حاجةٍ إلى البوّابة. فالبوّابةُ
+   تمنع **نشرًا لم يوقّعه المالك**، لا عواقبَ اعتماديّةٍ خبيثةٍ في نشرٍ وقّعه. ومراجعةُ الاعتماديّات قبل
+   التوقيع (`composer.lock`/`package-lock.json` في الطلب) هي الحاجز هنا.
 3. ثغراتُ الجهاز (من #345): مفتاحُ root على الجهاز بلا عبارة مرور، ومفتاحا root الآخران، وتوكن `gh` الإداريّ.
    تُسدّ بخطّةٍ منفصلةٍ بموافقة المالك.
 
@@ -64,8 +71,10 @@
 
 لا شيء من هذا يُنفَّذ بدمج هذا الطلب. وجلسةُ root مفتوحةٌ طوال الخطوات 3–5 لا تُغلق حتى تنجح الأخيرة.
 
-0. **المفاتيح (على جهاز المالك):** مفتاحُ موافقةٍ في Secure Enclave (Secretive) أو FIDO
-   (`ssh-keygen -t ed25519-sk -O verify-required`)، **ومفتاحُ FIDO احتياطيٌّ خارج الجهاز**. يُسلَّم
+0. **المفاتيح (على جهاز المالك):** مفتاحُ موافقةٍ بعبارة مرور (`ssh-keygen -t ed25519 -a 100 -f
+   ~/.ssh/abaad-deploy-sign` — الافتراضيُّ في sign-approval.sh، **لا يُحمَّل في ssh-agent ولا Keychain**:
+   الأداةُ لا تمرّ بالوكيل لملفٍّ خاصّ، فالعبارةُ في كلّ توقيع)، أو Secure Enclave (Secretive) أو FIDO
+   (`ssh-keygen -t ed25519-sk -O verify-required`)، **ومفتاحٌ احتياطيٌّ خارج الجهاز**. يُسلَّم
    المفتاحان العامّان فقط، كلٌّ سطرٌ في ملفّ:
    `owner namespaces="abaad-approval" sk-ssh-ed25519@openssh.com AAAA… owner-primary`.
    ومفتاحُ SSH **جديد** للبوّابة (`ssh-keygen -t ed25519 -C abaad-deploy-gate -f gate-ci`): نصفُه العامّ للخادم.
@@ -102,8 +111,13 @@
    - `deploy/approvers` على main بالمفاتيح العامّة المعتمَدة — يقرؤه «Tag Release»؛ غيابُه = لا وسم.
    - دمجُ PR-B: «Deploy Main» يدويٌّ بالتوقيع، و«Tag Release» يدويٌّ بتوقيعٍ `action=tag` يُكتب رقمُه
      (`approval-nonce=…`) في رسالة الوسم فلا يُعاد، وصلاحيتُه ساعةٌ على الأكثر، والإيداعُ على main.
-   - أوّلُ نشرٍ موقَّع عبر «Deploy Main» يُقرأ نجاحُه، ثمّ — بموافقةٍ منفصلة — يُحذف السطرُ القديم من
-     `/etc/ssh/authorized_keys/abaad-deploy` ويُحذف السرّ `DEPLOY_SSH_KEY`.
+   - أوّلُ نشرٍ موقَّع عبر «Deploy Main» يُقرأ نجاحُه، ثمّ — بموافقةٍ منفصلة (الخطوة D) — يُحذف السطرُ القديم:
+     ```bash
+     sudo bash /root/abaad-gate-src/deploy/install-gate.sh --owner-approved --remove-old-deploy-line
+     # الرجوع: … --owner-approved --restore-old-deploy-line   (من النسخة في /root/abaad-gate-backup-<وقت>/)
+     ```
+     يرفض إن لم يجد سطرَ البوّابة، أو وجد سطرًا لا يعرفه (لا يحذف ما لا يُعرف)، ولا يمسّ `~/.ssh` في بيت
+     حساب النشر (طريقُ `--restore-pre-gate`). ثمّ يُحذف السرّ `DEPLOY_SSH_KEY`.
 
 ## الوصولُ الطارئ — مجرَّبٌ في بيئةٍ معزولة (results-v2)
 

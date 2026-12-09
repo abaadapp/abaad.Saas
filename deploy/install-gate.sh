@@ -37,6 +37,11 @@
 #   sudo bash deploy/install-gate.sh --owner-approved --gate-only
 #   # العودةُ إلى ما قبل البوّابة (حسابُ النشر يقرأ ~/.ssh/authorized_keys كما كان):
 #   sudo bash deploy/install-gate.sh --owner-approved --restore-pre-gate
+#   # الخطوة D — بعد أوّل نشرٍ موقَّعٍ ناجح، بموافقةٍ منفصلة: حذفُ سطر النشر القديم بلا توقيع
+#   # (command=…/scripts/deploy.sh) من ملفّ المفاتيح الذي يملكه root، ونسختُه في النسخ الاحتياطيّة:
+#   sudo bash deploy/install-gate.sh --owner-approved --remove-old-deploy-line
+#   # والرجوعُ عنها (يُعيد الملفَّ من آخر نسخةٍ قبل الحذف):
+#   sudo bash deploy/install-gate.sh --owner-approved --restore-old-deploy-line
 #   # قراءةٌ فقط، بلا root ولا موافقة: النسخةُ المركّبة كما ستكون (لمقارنة sha256)
 #   bash deploy/install-gate.sh --render-gate | sha256sum
 #
@@ -64,6 +69,8 @@ while [[ $# -gt 0 ]]; do
         --gate-only)        MODE=gate-only; shift ;;
         --restore-pre-gate) MODE=restore; shift ;;
         --render-gate)      MODE=render; shift ;;
+        --remove-old-deploy-line)  MODE=remove-old; shift ;;
+        --restore-old-deploy-line) MODE=restore-old; shift ;;
         *) die "وسيطٌ غير معروف: $1" ;;
     esac
 done
@@ -234,6 +241,44 @@ if [[ "$MODE" == restore ]]; then
     printf '\nأُزيل ملفُّ sshd الخاصّ بالبوّابة (نسخته في %s).\n' "$BACKUP"
     printf 'بعد التحقّق وجلسةُ root مفتوحة: systemctl reload ssh\n'
     printf 'فيعود حسابُ النشر يقرأ %s/.ssh/authorized_keys (سطرُ النشر القديم) — ويعود يملك مفاتيحَه (B10 مفتوح).\n' "$DEPLOY_HOME"
+    exit 0
+fi
+
+# ═══ الخطوة D: حذفُ سطر النشر القديم (بلا توقيع) — وما يُرجعه ═══
+# لا يمسّ ~/.ssh/authorized_keys في بيت حساب النشر: فيه السطرُ القديم كما كان، و--restore-pre-gate
+# يُعيده عمدًا (طريقُ الطوارئ). ولا يمسّ سطرَ البوّابة. ولا يُعيد تحميل sshd: ملفُّ المفاتيح يُقرأ عند كلّ دخول.
+GATE_LINE_RE='^command="[^"]*/usr/local/sbin/abaad-deploy-gate",restrict (ssh-ed25519|ecdsa-sha2-nistp256) [A-Za-z0-9+/=]+ abaad-deploy-gate$'
+if [[ "$MODE" == remove-old ]]; then
+    [[ -r "$KEYS_FILE" ]] || die "لا $KEYS_FILE — البوّابةُ غيرُ مركّبة؛ لا شيءَ يُحذف"
+    gate_n="$(grep -cE "$GATE_LINE_RE" "$KEYS_FILE" || true)"
+    [[ "$gate_n" -ge 1 ]] || die "لا سطرَ بوّابةٍ في $KEYS_FILE — حذفُ القديم يقطع النشرَ كلَّه. توقّف"
+    other="$(grep -vE "$GATE_LINE_RE" "$KEYS_FILE" | grep -v '^[[:space:]]*#' | grep -v '^[[:space:]]*$' || true)"
+    [[ -n "$other" ]] || { printf 'لا سطرَ قديمًا في %s — لا شيءَ يُحذف.\n' "$KEYS_FILE"; exit 0; }
+    while IFS= read -r l; do
+        [[ "$l" == command=\"*scripts/deploy.sh\"* ]] \
+            || die "في $KEYS_FILE سطرٌ ليس سطرَ النشر القديم ولا سطرَ البوّابة — لا يُحذف ما لا يُعرف. راجعه بيدك"
+    done <<<"$other"
+    cp -p "$KEYS_FILE" "$BACKUP/authorized_keys.etc.before-old-line-removal"
+    tmpk="$(mktemp)"
+    grep -vE '^[[:space:]]*$' "$KEYS_FILE" | grep -v -F -x -f <(printf '%s\n' "$other") > "$tmpk" || true
+    [[ "$(grep -cE "$GATE_LINE_RE" "$tmpk" || true)" == "$gate_n" ]] || { rm -f "$tmpk"; die "سطرُ البوّابة لم يبقَ كما هو — لم يُكتب شيء"; }
+    ssh-keygen -lf "$tmpk" > /dev/null 2>&1 || { rm -f "$tmpk"; die "ملفُّ المفاتيح بعد الحذف لا يُقرأ — لم يُكتب شيء"; }
+    put 0644 root:root "$tmpk" "$KEYS_FILE"
+    rm -f "$tmpk"
+    note "حُذف سطرُ النشر القديم من $KEYS_FILE ($(printf '%s\n' "$other" | grep -c .) سطر) · بقي سطرُ البوّابة"
+    printf 'النسخة: %s/authorized_keys.etc.before-old-line-removal\n' "$BACKUP"
+    printf 'الرجوع: bash %s/install-gate.sh --owner-approved --restore-old-deploy-line\n' "$SRC_DIR"
+    printf 'وبعدها (بموافقةٍ منفصلة): احذف سرَّ GitHub ‏DEPLOY_SSH_KEY.\n'
+    exit 0
+fi
+if [[ "$MODE" == restore-old ]]; then
+    LAST="$(ls -1d "$P"/root/abaad-gate-backup-*/authorized_keys.etc.before-old-line-removal 2> /dev/null | tail -1 || true)"
+    [[ -n "$LAST" ]] || die "لا نسخةَ قبل حذف السطر القديم — لا شيءَ يُعاد"
+    ssh-keygen -lf "$LAST" > /dev/null 2>&1 || die "النسخةُ $LAST لا تُقرأ — لم يُكتب شيء"
+    grep -qE "$GATE_LINE_RE" "$LAST" || die "النسخةُ $LAST بلا سطر البوّابة — لم يُكتب شيء"
+    [[ ! -e "$KEYS_FILE" ]] || cp -p "$KEYS_FILE" "$BACKUP/authorized_keys.etc.before-restore-old"
+    put 0644 root:root "$LAST" "$KEYS_FILE"
+    note "أُعيد $KEYS_FILE من $LAST — سطرُ النشر القديم عاد بجانب سطر البوّابة"
     exit 0
 fi
 

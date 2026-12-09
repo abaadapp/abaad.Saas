@@ -80,5 +80,12 @@ class TheGateDeploysOnlyWhatItCheckedTest extends TestCase
         $at = strpos($wf, '- name: حال الخادم بعد السقوط');
         $this->assertNotFalse($at);
         $this->assertMatchesRegularExpression('/^        if: failure\(\)$/m', substr($wf, $at));
+        // ويقرأ حالَ الخادم من العلامتين اللتين يطبعهما deploy.sh (كان في الحارس القديم — أُعيد)
+        $deploy = (string) file_get_contents(base_path('scripts/deploy.sh'));
+        foreach (['=== حال الخادم بعد سقوط النشر ===', '=== نهاية حال الخادم ==='] as $marker) {
+            $this->assertStringContainsString($marker, $wf, "ملخّصُ السقوط لا يقرأ العلامة: $marker");
+            $this->assertStringContainsString("printf '".$marker."\\n'", $deploy, "deploy.sh لا يطبع العلامة: $marker");
+        }
+        $this->assertStringContainsString('GITHUB_STEP_SUMMARY', substr($wf, $at));
     }
 }

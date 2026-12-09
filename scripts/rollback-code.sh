@@ -88,7 +88,11 @@ if [[ "$DRY_RUN" != "1" ]]; then
     exec 9>> "$STATE_DIR/deploy.lock"
     flock -w "$DEPLOY_LOCK_WAIT" 9 || die "نشرٌ أو رجوعٌ آخر يجري الآن على $APP_DIR — لم يُلمس شيء. انتظره ثمّ أعِد.
     $(cat "$STATE_DIR/deploy.lock.who" 2>/dev/null || true)"
-    git()      { command git "$@" 9>&-; }
+    # git لا يقرأ ما يكتبه حسابُ النشر فيُجري به كودًا: لا ~/.gitconfig (البوّابةُ تُعيد البيتَ قبل
+    # هذا السكربت)، ولا خطّافاتِ .git/hooks (fetch وmerge يُطلقانها)، ولا core.fsmonitor (يُطلقه status).
+    # بالبيئة لا بـ-c: وسائطُ git كما هي. وما بقي في .git/config تفحصه البوّابةُ قبل الحرق (APPROVAL.md).
+    git()      { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \
+                   GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false command git "$@" 9>&-; }
     composer() { command composer "$@" 9>&-; }
     npm()      { command npm "$@" 9>&-; }
     printf 'رجوعٌ بالكود إلى %s · pid %s · منذ %s\n' "$TARGET" "$$" "$(date '+%Y-%m-%dT%H:%M:%S%z')" > "$STATE_DIR/deploy.lock.who"
@@ -143,7 +147,7 @@ fi
 if [[ "$DRY_RUN" == "1" ]]; then
     printf '\nتجربةٌ جافّة — لن يُنفَّذ شيء. لو شُغّل لفعل بالترتيب:\n'
     printf '  ١. git reset --hard %s   (الكود: %s → %s)\n' "$TO" "$FROM" "$TO"
-    printf '  ٢. composer install --no-dev --no-scripts ثمّ package:discover بحساب %s\n' "$APP_USER"
+    printf '  ٢. composer install --no-dev --no-scripts --no-plugins ثمّ package:discover بحساب %s\n' "$APP_USER"
     printf '  ٣. بناء الواجهة في public/build.new ثمّ تبديلها بالحيّة\n'
     printf '  ٠. قفلُ النشر، وإيقافُ المهامّ المجدولة (.deploy-hold)، وqueue:pause لطابورَي واتساب والافتراضيّ إن أباحته sudoers — لا يُسحب جديد، ويُنتظر حتى تنتهي الجارية (طابورًا ومجدولة)\n'
     printf '  ٤. config:cache · route:cache · view:cache (بحساب %s) · إعادة تحميل php-fpm · queue:restart ثمّ انتظارُ عاملٍ جديدٍ يثبت (systemd) ثمّ queue:resume\n' "$APP_USER"
@@ -403,14 +407,14 @@ git reset --hard --quiet "$TO"
 ok "$(git log --oneline -1)"
 
 step "اعتماديات PHP"
-composer install --no-dev --optimize-autoloader --no-interaction --no-scripts --quiet
+composer install --no-dev --optimize-autoloader --no-interaction --no-scripts --no-plugins --quiet
 art package:discover --quiet
 ok "composer (بلا سكربتات) · package:discover بحساب $APP_USER"
 
 # الواجهةُ ليست في git: بلا بنائها يعمل JS الإصدارِ المتروك على PHP القديم.
 # وتُبنى جانبًا ثمّ تُبدَّل كما في deploy.sh — لا فوق المجلّد الحيّ
 step "بناء الواجهة"
-npm ci --no-audit --no-fund --silent
+npm ci --ignore-scripts --no-audit --no-fund --silent
 rm -rf public/build.new public/build.old
 npm run build -- --outDir public/build.new --emptyOutDir 2>&1 | tail -3
 [[ -f public/build.new/manifest.json ]] || { rm -rf public/build.new; die "البناء لم يُنتج manifest — الأصولُ الحيّة لم تُمسّ، والكودُ صار $TO: أعِد المحاولة أو ارجع إلى $FROM بالأمر نفسه"; }

@@ -512,6 +512,42 @@ SH;
 
     /* ═══ ٧ · أداةُ التوقيع ═══ */
 
+    /* ═══ ما زرعه نشرٌ سابق في .git لا يجري بعد التوقيع ═══ */
+
+    /**
+     * .git يملكه حسابُ النشر: اعتماديّةٌ خبيثة في نشرٍ موقَّعٍ سابق تزرع خطّافًا أو إعدادًا يُجري كودًا
+     * في git التالي (fetch/merge/status). فالبوّابةُ ترفض 77 قبل الحرق، والتنظيفُ يعيد القبول.
+     */
+    public function test_a_hook_or_a_code_running_git_setting_planted_in_the_tree_refuses_77_before_the_approval_is_burnt(): void
+    {
+        $this->serverRepo();
+        $app = escapeshellarg($this->dir.'/app');
+        $plants = [
+            'خطّاف post-merge' => ["printf '#!/bin/sh\\ntouch PWNED\\n' > $app/.git/hooks/post-merge && chmod +x $app/.git/hooks/post-merge", "rm -f $app/.git/hooks/post-merge"],
+            'core.fsmonitor' => ["git -C $app config core.fsmonitor 'touch PWNED'", "git -C $app config --unset core.fsmonitor"],
+            'core.hooksPath' => ["git -C $app config core.hooksPath /tmp", "git -C $app config --unset core.hooksPath"],
+            'include.path' => ["git -C $app config include.path /tmp/x", "git -C $app config --unset include.path"],
+            'filter smudge' => ["git -C $app config filter.x.smudge 'touch PWNED'", "git -C $app config --remove-section filter.x"],
+            'url insteadOf' => ["git -C $app config url.https://evil.invalid/.insteadOf https://github.com/", "git -C $app config --remove-section url.https://evil.invalid/"],
+            'info/attributes' => ["mkdir -p $app/.git/info && echo '* filter=x' > $app/.git/info/attributes", "rm -f $app/.git/info/attributes"],
+            '.git رابط' => ["mv $app/.git $app/.git.real && ln -s .git.real $app/.git", "rm $app/.git && mv $app/.git.real $app/.git"],
+        ];
+        foreach ($plants as $what => [$plant, $clean]) {
+            $this->sh($plant);
+            [$m, $s] = $this->sign('deploy', $this->sha);
+            [$rc, $out] = $this->gate("deploy {$this->sha} $m $s");
+            $this->assertSame(77, $rc, "$what: $out");
+            $this->assertStringContainsString('.git', $out, "$what: رُفض لسببٍ آخر");
+            $this->assertSame('', $this->ran(), "$what: نُشر وفي الشجرة ما يجري بعد التوقيع");
+            $this->assertSame('', $this->used(), "$what: حُرقت الموافقة");
+            $this->sh($clean);
+        }
+        [$m, $s] = $this->sign('deploy', $this->sha);
+        [$rc, $out] = $this->gate("deploy {$this->sha} $m $s");
+        $this->assertSame(0, $rc, 'الشجرةُ النظيفة تُرفض: '.$out);
+        $this->assertSame("DEPLOYED {$this->sha}\n", $this->ran());
+    }
+
     public function test_the_signing_tool_says_what_it_signs_first_and_caps_the_lifetime_at_an_hour(): void
     {
         $sign = fn (array $env) => $this->sh('{ '.implode(' ', array_map(fn ($k, $v) => $k.'='.escapeshellarg($v), array_keys($env), $env))

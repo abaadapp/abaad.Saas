@@ -100,7 +100,11 @@ DEPLOY_LOCK_WAIT="${DEPLOY_LOCK_WAIT:-5}"
 exec 9>> "$STATE_DIR/deploy.lock"
 flock -w "$DEPLOY_LOCK_WAIT" 9 || die "نشرٌ أو رجوعٌ آخر يجري الآن على $APP_DIR — لم يُلمس شيء. انتظره ثمّ أعِد.
     $(cat "$STATE_DIR/deploy.lock.who" 2>/dev/null || true)"
-git()      { command git "$@" 9>&-; }
+# git لا يقرأ ما يكتبه حسابُ النشر فيُجري به كودًا: لا ~/.gitconfig (البوّابةُ تُعيد البيتَ قبل
+# هذا السكربت)، ولا خطّافاتِ .git/hooks (fetch وmerge يُطلقانها)، ولا core.fsmonitor (يُطلقه status).
+# بالبيئة لا بـ-c: وسائطُ git كما هي. وما بقي في .git/config تفحصه البوّابةُ قبل الحرق (APPROVAL.md).
+git()      { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \
+               GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false command git "$@" 9>&-; }
 composer() { command composer "$@" 9>&-; }
 npm()      { command npm "$@" 9>&-; }
 
@@ -560,7 +564,7 @@ step "اعتماديات PHP"
 # ‏--no-scripts: الأوامرُ الملحقة بـcomposer (post-autoload-dump) تشغّل
 # `php artisan package:discover` — أي التطبيق. ولو جرت هنا لجرت بحساب النشر
 # وكتبت bootstrap/cache بحسابه. فتُمنع، ويُعاد توليدُها بحساب www-data أدناه
-composer install --no-dev --optimize-autoloader --no-interaction --no-scripts --quiet
+composer install --no-dev --optimize-autoloader --no-interaction --no-scripts --no-plugins --quiet
 # ما يفعله post-autoload-dump عادةً، لكن بحساب www-data: يكتب
 # bootstrap/cache/{packages,services}.php بملكيّة www-data لا ملكيّة النشر
 art package:discover --quiet
@@ -577,7 +581,7 @@ ok "composer (بلا سكربتات) · package:discover بحساب $APP_USER"
 # ولو فشل بقي الحيُّ كما هو. والتبديلُ بحساب النشر — يملك public/
 # ---------------------------------------------------------------------------
 step "بناء الواجهة"
-npm ci --no-audit --no-fund --silent
+npm ci --ignore-scripts --no-audit --no-fund --silent
 rm -rf public/build.new public/build.old
 npm run build -- --outDir public/build.new --emptyOutDir 2>&1 | tail -3
 [[ -f public/build.new/manifest.json ]] || { rm -rf public/build.new; die "البناء لم يُنتج manifest — لا تُكمل، والأصول الحيّة لم تُمسّ"; }

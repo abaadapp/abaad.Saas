@@ -124,6 +124,28 @@ if [[ "$GATE_INSTALLED" == 1 ]]; then
         || refuse "نسخةُ سكربت ${ACTION} المثبّتة لا تطابق بصمتَها (${PIN_NOW}) — أعِد التركيب: install-gate.sh --owner-approved --gate-only"
 fi
 
+# وما يقرؤه git من الشجرة فيُجري به كودًا: .git يملكه حسابُ النشر، فكودُ نشرٍ سابق (اعتماديّةٌ خبيثة)
+# يزرع خطّافًا أو إعدادًا يجري في النشر التالي بعد التوقيع. فلا يُقبل إلّا .git مجلّدٌ حقيقيّ بلا خطّاف،
+# وبلا info/attributes، وإعدادُه مفاتيحُ نسخةٍ عاديّة وحدها (لا include ولا filter ولا fsmonitor ولا
+# sshCommand ولا hooksPath ولا insteadOf). ويُفحص قبل الحرق: شجرةٌ ملوَّثة لا تستهلك موافقة.
+# (deploy.sh وrollback-code.sh يُشغّلان git بلا خطّافات ولا ~/.gitconfig على أيّ حال.)
+GIT_TREE="$APP_DIR/.git"
+if [[ -e "$GIT_TREE" || -L "$GIT_TREE" ]]; then
+    [[ -d "$GIT_TREE" && ! -L "$GIT_TREE" ]] || refuse "${GIT_TREE} ليس مجلّدًا حقيقيًّا (رابط أو gitfile) — نظّف الشجرة بحساب root"
+    HOOK="$(find "$GIT_TREE/hooks" -mindepth 1 ! -name '*.sample' -print -quit 2> /dev/null || true)"
+    [[ -z "$HOOK" ]] || refuse "خطّافٌ في .git/hooks (${HOOK##*/}) — لا يجري بعد التوقيع ما زرعه نشرٌ سابق. نظّف الشجرة بحساب root"
+    [[ ! -e "$GIT_TREE/info/attributes" ]] || refuse ".git/info/attributes موجود — نظّف الشجرة بحساب root"
+    GIT_KEYS="$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git config --file "$GIT_TREE/config" --list --name-only 2> /dev/null)" \
+        || refuse ".git/config لا يُقرأ"
+    while IFS= read -r k; do
+        case "$k" in
+            ''|core.repositoryformatversion|core.filemode|core.bare|core.logallrefupdates|core.ignorecase|core.precomposeunicode) ;;
+            remote.origin.url|remote.origin.fetch|branch.main.remote|branch.main.merge) ;;
+            *) refuse "إعدادٌ غير متوقَّع في .git/config (${k}) — قد يُجري كودًا بعد التوقيع. نظّف الشجرة بحساب root" ;;
+        esac
+    done <<<"$GIT_KEYS"
+fi
+
 # الأدواتُ لا تقرأ إعداداتٍ من بيت حساب النشر (~/.curlrc، ~/.jq، ~/.gitconfig): بيتُه يكتبه
 # كودٌ يشغّله النشر. ويعود البيتُ قبل تشغيل السكربت (مخابئُ npm وcomposer فيه).
 ORIG_HOME="${HOME:-}"

@@ -10,6 +10,7 @@ use App\Models\CustomerInvoicePreparation;
 use App\Models\PrintJob;
 use App\Models\Order;
 use App\Support\Activity;
+use App\Support\BoutiqueReturns;
 use App\Support\CustomArrangement;
 use App\Support\CollectOnDelivery;
 use App\Support\CustomerInvoicePreparations;
@@ -877,6 +878,18 @@ class PreparationController extends Controller
         FlowerOrder::DELIVERY => [OrderStatus::PICKED_UP],
     ];
 
+    /**
+     * ما يُسأل عنه ساعةَ إلغاء بطاقة — حالُ قطع البوتيك (`BoutiqueReturns::cancelQuestion`).
+     * يُطلب عند الضغط لا يُحمل في كلّ بطاقة، وبنطاق البطاقات نفسِه.
+     */
+    public function cancelQuestion(string $number)
+    {
+        abort_unless(auth()->user()?->may(Permissions::PREPARATION_CANCEL), 403);
+        $order = $this->scope()->orders()->toPrepare()->where('number', $number)->firstOrFail();
+
+        return response()->json(BoutiqueReturns::cancelQuestion($order, auth()->user()));
+    }
+
     /** أزرارُ الحال على اللوحة: الانتقالاتُ المسموحة، بلا ما لا يناسب النوع، وبلا الإلغاء لمن لا يملكه */
     private static function nextOnBoard(Order $o, bool $mayCancel): array
     {
@@ -909,6 +922,8 @@ class PreparationController extends Controller
     {
         $data = $request->validate([
             'status' => ['required', 'string', Rule::in(OrderStatus::ALL)],
+            // وحالُ قطع البوتيك عند الإلغاء — بقواعد شاشة الطلب نفسِها (`OrderTransition::boutiqueAnswerRules`)
+            ...OrderTransition::boutiqueAnswerRules(),
         ]);
 
         // بنطاق البطاقات نفسِه، ومغلقُها معها: طلبٌ سُلّم قبل لحظةٍ يُردّ نقلُه برسالته لا بـ٤٠٤
@@ -936,7 +951,8 @@ class PreparationController extends Controller
                 ->withErrors(['status' => $refusal]);
         }
 
-        if ($error = OrderTransition::apply($order, $data['status'], $from)) {
+        [$pieces, $lines] = OrderTransition::boutiqueAnswers($data);
+        if ($error = OrderTransition::apply($order, $data['status'], $from, $pieces, $lines)) {
             /*
              * والرفض يُرى — واللوحة لا تعرض إلّا `flash.toast`.
              *

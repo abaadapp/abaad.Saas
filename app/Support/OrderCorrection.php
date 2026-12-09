@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Account;
 use App\Models\Addon;
 use App\Models\BranchStock;
+use App\Models\Business;
 use App\Models\Coupon;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
@@ -13,6 +14,7 @@ use App\Models\Order;
 use App\Models\OrderEdit;
 use App\Models\OrderItem;
 use App\Models\OrderItemAddon;
+use App\Models\OrderLineRemoval;
 use App\Models\PointTransaction;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -51,7 +53,11 @@ class OrderCorrection
      *
      * @throws RuntimeException برسالةٍ تُعرض للكاشير كما هي
      */
-    public static function setQuantity(Order $order, OrderItem $item, int $newQty, string $reason, ?string $settle = null, ?string $method = null): OrderEdit
+    /**
+     * @param  array{sellable?: int, damaged?: int, lost?: int}|null  $pieces  حالُ ما ينقص من قطعة بوتيكٍ خرجت من
+     *                                                                       المحلّ ولم تحملها ورقة — وبلا جوابٍ «لم يُتحقَّق منه» (`BoutiqueReturns::onDecreaseBeforeSheet`)
+     */
+    public static function setQuantity(Order $order, OrderItem $item, int $newQty, string $reason, ?string $settle = null, ?string $method = null, ?array $pieces = null): OrderEdit
     {
         if ($item->order_id !== $order->id) {
             throw new RuntimeException(__('هذا البند ليس من هذه الفاتورة.'));
@@ -59,6 +65,7 @@ class OrderCorrection
 
         self::assertSameDay($order);
         self::assertTaxStands($order);
+        self::assertNotBilled($order);
 
         if ($newQty > (int) $item->quantity) {
             self::assertNotOnBoutiqueSheet($order, $item);
@@ -88,7 +95,7 @@ class OrderCorrection
         $settles = NotesAndEdits::on((int) $order->business_id);
         $method = $settles ? self::settleMethod($order, $settle, $method) : null;
 
-        return DB::transaction(function () use ($order, $item, $oldQty, $newQty, $reason, $settles, $settle, $method) {
+        return DB::transaction(function () use ($order, $item, $oldQty, $newQty, $reason, $settles, $settle, $method, $pieces) {
             $bid = (int) $order->business_id;
 
             /*
@@ -107,6 +114,8 @@ class OrderCorrection
              * `ACorrectionSettlesFromTheTotalItLockedTest`.
              */
             $order = self::lockOrder($order);
+            // ويُسأل ثانيةً تحت قفل الطلب: الضمُّ إلى فاتورةٍ يقفل طلباتِه قبل أن يكتبها (`CustomerInvoices::consolidate`)
+            self::assertNotBilled($order);
             // وما اشترته نقاطُها يُكتب قبل أن يتغيّر بند — أو يُرفض التعديل (`TillRedemption`)
             TillRedemption::pin($order);
             if ($newQty > $oldQty) {
@@ -154,6 +163,8 @@ class OrderCorrection
             $itemId = $item->id;
             // بندٌ حملته ورقةُ بوتيك يُلتقط قبل أن يُنقص — وما نقص منه إشعارٌ بعد التصحيح
             $sheetLine = $locked->boutique_id && $locked->boutique_settlement_id ? BoutiqueReturns::snapshot($locked) : null;
+            // وقطعةٌ بلا ورقةٍ خرجت من المحلّ: ما ينقص منها يُسأل عن حاله كالإلغاء — يُلتقط قبل أن يُحذف البند
+            $asked = $newQty < $oldQty && $sheetLine === null && BoutiqueReturns::asksOnDecrease($order, $locked) ? $locked->replicate()->forceFill(['id' => $locked->id]) : null;
             $grossBefore = round((float) $locked->total, 3);
             // ونصيبُ البوتيك قبل ورقته: ما تغيّر منه يبقى أثرُه ولو حُذف البند
             $share = BoutiqueMovements::changed($locked, $newQty === 0 ? 0.0 : round((float) $locked->price * $newQty, 3));
@@ -164,9 +175,12 @@ class OrderCorrection
             // وحصّتُه المقيَّدةُ يومَ البيع تُعكس قبل أن يتغيّر أو يُحذف — وتُقيَّد من جديد بما يصير إليه مع قيد البيعة (`syncBooks`)
             BoutiqueSaleAccrual::release($item, PosCashier::id() ?? auth()->id(), $reason);
 
+            $removed = null;
             if ($newQty === 0) {
                 $item->loadMissing('addons.addon');
                 self::releaseAddons($order, $item);
+                // ‏ويُلتقط سجلُّه قبل أن يُحذف — الصفُّ وما يُمحى معه وما يشير إليه (`OrderLineRemovals`)
+                $removed = OrderLineRemovals::capture('order_items', (int) $item->id);
                 $item->delete();
             } else {
                 $item->update(['quantity' => $newQty, 'total' => round((float) $item->price * $newQty, 3)]);
@@ -194,6 +208,14 @@ class OrderCorrection
                 'user_id' => PosCashier::id() ?? auth()->id(),
                 'employee_name' => PosCashier::name() ?? auth()->user()?->name,
             ] + $share);
+
+            if ($removed !== null) {
+                OrderLineRemovals::record($removed, $order, OrderLineRemoval::LINE, $edit, $reason);
+            }
+
+            if ($asked !== null) {
+                BoutiqueReturns::onDecreaseBeforeSheet($order, $asked, $oldQty - $newQty, $pieces, $reason, (int) $edit->id);
+            }
 
             if ($sheetLine !== null) {
                 $grossAfter = $newQty === 0 ? 0.0 : round((float) $locked->price * $newQty, 3);
@@ -894,6 +916,7 @@ class OrderCorrection
 
         self::assertSameDay($order);
         self::assertTaxStands($order);
+        self::assertNotBilled($order);
 
         if ($newQty < 0) {
             throw new RuntimeException(__('الكمية لا تكون سالبة.'));
@@ -914,6 +937,7 @@ class OrderCorrection
 
             // والفاتورةُ مقفلةً وغيرَ ملغاة قبل الإضافة، وبنسختها المقفلة — كما في `setQuantity`
             $order = self::lockOrder($order);
+            self::assertNotBilled($order);
             // وما اشترته نقاطُها يُكتب قبل أن يتغيّر بند — أو يُرفض التعديل (`TillRedemption`)
             TillRedemption::pin($order);
 
@@ -959,7 +983,10 @@ class OrderCorrection
 
             BoutiqueDues::resizeAddon($row, $newQty, $reason);
 
+            $removed = null;
             if ($newQty === 0) {
+                // ‏ويُلتقط سجلُّها قبل أن تُحذف (`OrderLineRemovals`)
+                $removed = OrderLineRemovals::capture('order_item_addons', (int) $row->id);
                 $row->delete();
             } else {
                 $row->update([
@@ -995,6 +1022,10 @@ class OrderCorrection
                 'user_id' => PosCashier::id() ?? auth()->id(),
                 'employee_name' => PosCashier::name() ?? auth()->user()?->name,
             ]);
+
+            if ($removed !== null) {
+                OrderLineRemovals::record($removed, $order, OrderLineRemoval::ADDON, $edit, $reason);
+            }
 
             Activity::log('updated', $newQty === 0
                 ? 'حذف إضافة «'.$name.'» من الفاتورة '.$order->number.' — '.$reason
@@ -1153,7 +1184,11 @@ class OrderCorrection
      *
      * @throws RuntimeException|ValidationException
      */
-    public static function replaceLine(Order $order, OrderItem $old, array $wanted, string $reason, ?string $settle = null, ?string $method = null): OrderEdit
+    /**
+     * @param  array{sellable?: int, damaged?: int, lost?: int}|null  $pieces  حالُ القديم إن كان قطعةَ بوتيكٍ خرجت من المحلّ ولم تحملها
+     *                                                                       ورقة — وبلا جوابٍ «لم يُتحقَّق منه» (`BoutiqueReturns::onDecreaseBeforeSheet`)
+     */
+    public static function replaceLine(Order $order, OrderItem $old, array $wanted, string $reason, ?string $settle = null, ?string $method = null, ?array $pieces = null): OrderEdit
     {
         if ($old->order_id !== $order->id) {
             throw new RuntimeException(__('هذا البند ليس من هذه الفاتورة.'));
@@ -1164,7 +1199,7 @@ class OrderCorrection
         self::assertNotOnBoutiqueSheet($order, $old);
         $method = self::settleMethod($order, $settle, $method);
 
-        return DB::transaction(function () use ($order, $old, $wanted, $reason, $settle, $method) {
+        return DB::transaction(function () use ($order, $old, $wanted, $reason, $settle, $method, $pieces) {
             $order = self::lockOrder($order);
             // وما اشترته نقاطُها يُكتب قبل أن يتغيّر بند — أو يُرفض التعديل (`TillRedemption`)
             TillRedemption::pin($order);
@@ -1184,6 +1219,8 @@ class OrderCorrection
             $oldQty = (int) $locked->quantity;
             $oldDesc = self::describe($locked);
             $share = BoutiqueMovements::changed($locked, 0.0);
+            // والقديمُ قطعةُ بوتيكٍ خرجت من المحلّ: لا تعود إلى الرفّ قبل أن يُقال حالُها — كتصحيح الكمّيّة والإلغاء (قرار المالك)
+            $asked = BoutiqueReturns::asksOnDecrease($order, $locked) ? $locked->replicate()->forceFill(['id' => $locked->id]) : null;
 
             // القديمُ يعود إلى الرفّ بطريقه — ثمّ يُحذف كما يحذفه تصحيحُ الكمّيّة إلى صفر
             self::moveStock($order, $locked, $oldQty);
@@ -1191,6 +1228,8 @@ class OrderCorrection
             BoutiqueSaleAccrual::release($locked, PosCashier::id() ?? auth()->id(), $reason);
             $locked->loadMissing('addons.addon');
             self::releaseAddons($order, $locked);
+            // ‏ويُلتقط سجلُّ القديم قبل أن يُحذف (`OrderLineRemovals`)
+            $removed = OrderLineRemovals::capture('order_items', (int) $locked->id);
             $locked->delete();
 
             $item = self::writeLine($order, self::priceOne($order, $wanted));
@@ -1213,6 +1252,12 @@ class OrderCorrection
                 'value_before' => $oldDesc,
                 'value_after' => self::describe($item),
             ] + $share);
+
+            OrderLineRemovals::record($removed, $order, OrderLineRemoval::REPLACE, $edit, $reason);
+
+            if ($asked !== null) {
+                BoutiqueReturns::onDecreaseBeforeSheet($order, $asked, $oldQty, $pieces, $reason, (int) $edit->id);
+            }
 
             Activity::log('updated', 'استبدل «'.$oldName.'» بـ«'.$item->displayName().'» في الفاتورة '.$order->number.' — '.$reason,
                 ['subject_id' => $order->id, 'subject_type' => 'order']);
@@ -1491,6 +1536,27 @@ class OrderCorrection
         self::assertNotFiled($order);
         self::assertTaxStands($order);
 
+        self::assertNotBilled($order);
+    }
+
+    /**
+     * ═══ وطلبٌ صدرت له فاتورةُ عميلٍ لا يُنقص بندُه ولا إضافتُه ═══
+     *
+     * مالُه صار على الفاتورة: هي ما يُطالَب به العميل، وذممُها تُقرأ منها. وكان
+     * الإنقاصُ في يوم البيع يمرّ — والإضافةُ والاستبدالُ يُردّان. فطلبٌ بثمانين
+     * على فاتورةٍ بمئةٍ وستّةٍ وثلاثين ونصف يُنقص إلى عشرين: يعكس الدفترُ إيرادَه
+     * وضريبتَه ونقاطَه ويردّ الرفَّ، والفاتورةُ تطالب بما كانت تطالب — فلا تطابق
+     * الذممُ الدفترَ (فرقُ ٦٣). وإشعارُ إرجاعٍ بعده عن البضاعة نفسها يُنقص
+     * الإيرادَ مرّةً ثانية.
+     *
+     * فالطريقُ الواحد بعد الفاتورة مستندُها: إشعارٌ دائنٌ على الفاتورة يسمّي
+     * طلبَه، أو إلغاءُ الطلب كلّه بإشعاره (`BilledOrderCancel`). وفاتورةٌ أُلغيت
+     * تُعيد الطلبَ إلى ما كان: يُصحَّح كما يُصحَّح غيرُه.
+     *
+     * @throws RuntimeException برسالةٍ تُعرض كما هي
+     */
+    private static function assertNotBilled(Order $order): void
+    {
         if ($order->customerInvoices()->where('status', '!=', CustomerInvoice::CANCELLED)->exists()) {
             throw new RuntimeException(__('صدرت لهذا الطلب فاتورة عميل — صحّحها بإشعار دائن لا بتعديل البنود.'));
         }
@@ -1560,14 +1626,17 @@ class OrderCorrection
             throw new RuntimeException(__('ملاحظة المنتج أطول من :max حرفًا.', ['max' => NotesAndEdits::PRODUCT_NOTE_MAX]));
         }
 
-        $lines = (new SaleLines((int) $order->business_id))->priceItems([[
+        $sale = new SaleLines((int) $order->business_id);
+        $lines = $sale->priceItems([[
             'id' => $productId,
             'variant_id' => ! empty($wanted['variant_id']) ? (int) $wanted['variant_id'] : null,
             'qty' => $qty,
             'name' => '',
             'note' => $note === '' ? null : $note,
             'addons' => array_values(array_filter((array) ($wanted['addons'] ?? []), fn ($a) => (int) ($a['qty'] ?? 0) > 0)),
-        ]], lock: true, channel: $order->channel === SalesChannel::POS ? SaleLines::POS : null);
+        ]], channel: $order->channel === SalesChannel::POS ? SaleLines::POS : null);
+        // ورفوفُ البند كلُّها بنداءٍ واحد قبل أن يُخصم منها — ما يُباع وما يستهلكه (`SaleLines::lockShelves`)
+        $sale->lockShelves($lines);
 
         $line = $lines[0];
 
@@ -1821,6 +1890,9 @@ class OrderCorrection
      *
      * و`$boutiqueLines` مثلُه لبنود البوتيك المنفردة التي حملتها ورقة:
      * `[رقمُ البند => ['sellable' => n, 'damaged' => n]]` — انظر `BoutiqueReturns::onCancel`.
+     * ومثلُه لبنود البوتيك المنفردة التي لم تحملها ورقةٌ بعد — `sellable` و`damaged` و`lost`؛
+     * وما لم يُذكر منها سليمٌ قبل خروج الطلب من المحلّ، و«لم يُتحقَّق منه» بعده.
+     * انظر `BoutiqueReturns::onCancelBeforeSheet`.
      */
     public static function cancel(Order $order, ?string $reason = null, bool|array|null $boutiqueReturned = null, ?array $boutiqueLines = null): void
     {
@@ -1852,9 +1924,31 @@ class OrderCorrection
                 return;
             }
 
+            // أخرجت القطعُ من المحلّ قبل الإلغاء؟ — تُقرأ مقفلةً قبل أن تُكتب «ملغي» (`BoutiqueReturns::onCancelBeforeSheet`)
+            $leftShop = $fresh->hasLeftShop();
+
             $totalBefore = (float) $order->total;
 
             $order->loadMissing('items.addons.addon', 'items.components');
+
+            /*
+             * ═══ والأقفالُ كلُّها قبل أوّل كتابة — بترتيب البيع ═══
+             *
+             * كان الإلغاءُ يقفل رفَّ كلِّ بندٍ حين يردّه (بترتيب البنود لا الأرقام)، ويكتب
+             * حركتَه — فيمسك المتجرَ بمفتاحها الأجنبيّ (FOR KEY SHARE) — ثمّ يقفل الكوبون،
+             * ولا يقفل المتجرَ إلّا قبل القيد. فبيعٌ في اللحظة نفسها:
+             *   - على صنفين من بنوده يقفلهما بترتيب الرقم، والإلغاءُ بالعكس: جمود؛
+             *   - أو بكوبونه يقفله ثمّ يطلب المتجر، والإلغاءُ يمسك المتجرَ ويطلب الكوبون: جمود؛
+             *   - أو كتب صفوفَه ثمّ طلب المتجر كالإلغاء: يرقّي كلٌّ إمساكَه وينتظر الآخر.
+             *
+             * فيُقفل هنا ما سيُردّ إليه من الرفوف بنداءٍ واحد بترتيب الرقم، ثمّ الكوبون، ثمّ
+             * المتجر — ترتيبُ الصندوق والموقع — والردُّ والقيدُ بعدُ على صفوفٍ ممسوكة.
+             */
+            StockLedger::lockShelves((int) $order->business_id, self::shelvesOf($order, $order->items));
+            if (filled($order->coupon_code)) {
+                Coupon::where('business_id', $order->business_id)->where('code', $order->coupon_code)->lockForUpdate()->get();
+            }
+            Business::whereKey($order->business_id)->lockForUpdate()->first();
 
             // ما بيع يعود إلى الرفّ — بالطريق نفسه الذي خرج به
             $gather = ['recipe' => [], 'addon' => []];
@@ -1931,7 +2025,48 @@ class OrderCorrection
              * الملغى باقيةٌ بلا إشعار. وما لم يُقَل حالُه من القطع ينتظر استلامه.
              */
             BoutiqueReturns::onCancel($fresh, $boutiqueLines, $reason ?: __('إلغاء الطلب'), (int) $edit->id);
+
+            /*
+             * وقطعُ البوتيك المنفردةُ التي لم تحملها ورقة: السليمةُ تبقى على الرفّ وغيرُها يُرفع عنه — والمالُ كما هو.
+             * وبعد خروجها من المحلّ ما لم يُقل حالُه «لم يُتحقَّق منه» يُستلم بعدُ — لا سليمٌ افتراضًا.
+             */
+            BoutiqueReturns::onCancelBeforeSheet($fresh, $boutiqueLines, $leftShop, $reason ?: __('إلغاء الطلب'), (int) $edit->id);
         });
+    }
+
+    /**
+     * الرفوفُ التي قد يردّ إليها ردُّ هذه البنود — كلُّ صنفٍ يسلكه `moveStock` و`releaseAddons`:
+     * الصنفُ نفسُه ومكوّناتُ وصفته، وموادُّ الطلب المخصَّص، وصنفُ مخزون الإضافة المبيعة وحدها،
+     * وما تستهلكه إضافاتُ البند.
+     *
+     * والزيادةُ لا تضرّ: قفلٌ على رفٍّ لا يتحرّك لا ينتظره أحد. والنقصُ يعيد القفلَ إلى ترتيب
+     * البنود، فيُحسب بالدوالّ التي يردّ بها الردُّ نفسُه.
+     *
+     * @param  iterable<OrderItem>  $items
+     * @return list<int>
+     */
+    private static function shelvesOf(Order $order, iterable $items): array
+    {
+        $ids = [];
+        foreach ($items as $item) {
+            if ($item->isCustom()) {
+                foreach ($item->components as $c) {
+                    $ids[] = (int) $c->product_id;
+                }
+            } elseif (! $item->product_id && $item->standalone_addon_id) {
+                $ids[] = (int) Addon::where('business_id', $order->business_id)->whereKey($item->standalone_addon_id)->value('inventory_product_id');
+            } elseif ($item->product_id) {
+                $ids[] = (int) $item->product_id;
+                $product = Product::where('business_id', $order->business_id)->find($item->product_id);
+                if ($product) {
+                    $variant = $item->variant_id ? ProductVariant::withTrashed()->find($item->variant_id) : null;
+                    $ids = array_merge($ids, array_map('intval', array_keys(Recipe::consumptionFor($product, $variant, 1))));
+                }
+            }
+            $ids = array_merge($ids, array_map('intval', array_keys(AddonStock::consumedBy($item->addons))));
+        }
+
+        return $ids;
     }
 
     /**

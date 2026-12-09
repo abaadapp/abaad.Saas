@@ -739,6 +739,10 @@ return [
         'label' => 'الاسم المعروض',
         'active' => 'التفعيل',
         'bank_account_id' => 'الحساب البنكي',
+        // سدادُ سند المورّد عند اعتماده — SupplierInvoiceController::saudPayAtApproval
+        'pay_now' => 'السداد الآن',
+        'pay_from' => 'مصدر السداد',
+        'pay_amount' => 'مبلغ السداد',
         'shop_bears_loss' => 'تحمّل المتجر للفقد',
         'client_uuid' => 'مُعرّف الحركة',
         'uuids' => 'معرّفات البيعات المعلّقة',
@@ -830,11 +834,21 @@ return [
         'pieces.*' => 'قطعة البوتيك',
         'pieces.*.returned' => 'ما عاد من القطعة',
         'pieces.*.lost' => 'ما لم يعد من القطعة',
+        'pieces.*.damaged' => 'ما عاد تالفًا من القطعة',
         // مرتجعٌ بعد ورقة التسوية — انظر `BoutiqueReturns`
         'lines.*.sellable' => 'ما عاد سليمًا من البند',
         'lines.*.damaged' => 'ما عاد تالفًا من البند',
+        'lines.*.lost' => 'ما لم يعد من البند',
         'sellable' => 'ما عاد سليمًا',
         'damaged' => 'ما عاد تالفًا أو لم يعد',
+        // قطعُ بوتيكٍ أُلغي طلبُها بعد خروجها ولم يُتحقَّق منها — تُستلم بعدُ (`BoutiqueReturns::receiveChecked`)
+        'check' => 'قطعة البوتيك المنتظرة',
+        'lost' => 'ما لم يعد',
+        'remaining' => 'ما بقي من القطع المنتظرة',
+        // حالُ ما ينقص من قطعة بوتيكٍ خرجت من المحلّ بتصحيح كمّيّتها (`BoutiqueReturns::onDecreaseBeforeSheet`)
+        'pieces.sellable' => 'ما عاد سليمًا من القطع الناقصة',
+        'pieces.damaged' => 'ما عاد تالفًا من القطع الناقصة',
+        'pieces.lost' => 'ما لم يعد من القطع الناقصة',
         'bearer' => 'من يتحمّل المرتجع',
         'why' => 'سبب القرار',
         'reference' => 'مرجع التحويل أو السند',

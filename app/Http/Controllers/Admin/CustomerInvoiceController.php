@@ -29,6 +29,7 @@ use App\Support\BoutiqueInvoiceDues;
 use App\Support\BoutiqueInvoicePieces;
 use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoicePreparations;
+use App\Support\Contention;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
 use App\Support\Lists\PaidLinksList;
@@ -54,13 +55,18 @@ use App\Support\Pagination;
 use App\Support\Paper;
 use App\Support\Permissions;
 use App\Support\PrintJobs;
-use App\Support\Receivables;
-use App\Support\Search;
+use App\Support\Lists\CustomerInvoiceList;
 use App\Support\Vat;
+use App\Support\InvoiceWhatsAppSend;
+use App\Support\PublicDocument;
+use App\Support\WhatsAppAutomation;
 use App\Support\WhatsAppPhone;
+use App\Support\WhatsAppStatus;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\View\View;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
@@ -147,32 +153,12 @@ class CustomerInvoiceController extends Controller
         $per = (int) $request->integer('per_page');
         $per = in_array($per, self::PER_PAGE, true) ? $per : self::PER_PAGE[0];
 
-        $page = CustomerInvoice::where('business_id', $bid)->with('customer')
-            // والمعاملُ من `Search::like` لا مكتوبًا بيده: `like` على Postgres
-            // حسّاسٌ لحالة الأحرف و`ilike` ليس كذلك — ومن كتبه بيده أصاب في
-            // شاشةٍ وأخطأ في أخرى
-            /*
-             * وبرقم هاتف العميل أيضًا — كاملًا أو جزءًا، بمفتاح عُمان أو بدونه،
-             * وبالهاتف أو رقم التواصل. والرقمُ يُطابَق مطبَّعًا لا كما كُتب
-             * (`Customers::idsByPhone`)، ومن عملاء هذا المتجر وحده.
-             */
-            ->when($request->string('q')->toString(), fn ($q, $s) => $q->where(
-                fn ($w) => $w->where('number', Search::like(), "%{$s}%")
-                    ->orWhere('po_number', Search::like(), "%{$s}%")
-                    ->orWhereHas('customer', fn ($c) => $c->where('name', Search::like(), "%{$s}%")
-                        ->orWhere('name_en', Search::like(), "%{$s}%"))
-                    ->when(Customers::idsByPhone($bid, $s), fn ($w, $ids) => $w->orWhereIn('customer_id', $ids))
-            ))
-            ->when($request->integer('customer_id'), fn ($q, $id) => $q->where('customer_id', $id))
-            // حالُ المستند: مسودة / صادرة / ملغاة
-            ->when($request->string('status')->toString(), fn ($q, $s) => $q->where('status', $s))
-            // وحالُ السداد غيرُها: مدفوعة / جزئيًا / غير مدفوعة / متأخرة
-            ->when($request->string('state')->toString(), fn ($q, $s) => $q->paymentState($s))
-            ->when($request->boolean('overdue'), fn ($q) => $q->overdue())
-            ->when($request->date('from'), fn ($q, $d) => $q->whereDate('issued_at', '>=', $d))
-            ->when($request->date('to'), fn ($q, $d) => $q->whereDate('issued_at', '<=', $d))
-            ->when($request->date('due_from'), fn ($q, $d) => $q->whereDate('due_at', '>=', $d))
-            ->when($request->date('due_to'), fn ($q, $d) => $q->whereDate('due_at', '<=', $d))
+        /*
+         * والاستعلامُ من `CustomerInvoiceList` — يقرؤه الجدولُ وبطاقاتُه معًا
+         * فلا يُكتب شرطٌ مرّتين فيفترق الصفُّ عن المجموع. والفترةُ فترةُ الإصدار.
+         */
+        $period = CustomerInvoiceList::period($request);
+        $page = CustomerInvoiceList::filtered($request, $bid)->with('customer')
             ->orderByDesc('id')
             ->paginate($per)
             ->withQueryString();
@@ -188,12 +174,18 @@ class CustomerInvoiceController extends Controller
              */
             'pagination' => Pagination::meta($page),
             'filters' => $request->only(
-                'q', 'customer_id', 'status', 'state', 'from', 'to', 'due_from', 'due_to', 'overdue', 'per_page',
-            ),
+                'q', 'customer_id', 'status', 'state', 'due_from', 'due_to', 'overdue', 'per_page',
+            ) + $period->params(),
+            'period' => $period->screen($bid),
+            'stats' => CustomerInvoiceList::stats($request, $bid),
             'states' => ['غير مدفوعة', 'مدفوعة جزئيًا', 'مدفوعة', 'متأخرة'],
             'statuses' => [CustomerInvoice::DRAFT, CustomerInvoice::ISSUED, CustomerInvoice::CANCELLED],
             'customers' => Customer::where('business_id', $bid)->orderBy('name')->get(['id', 'name'])->all(),
-            'totals' => Receivables::totals($bid),
+            /*
+             * و«الذمم الحالية للمتجر كلّه» (إجمالي الذمم، المتأخر، يستحق خلال ٧ أيام، رصيد دائن)
+             * رُفعت من هذه الشاشة بقرار المالك (2026-12-08): لا تتبع الفترة ولا المرشِّحات فتُقرأ
+             * خطأً بجوار بطاقات الفترة. وتبقى في «الذمم المدينة» والملخّص الماليّ (`Receivables::totals`).
+             */
             /*
              * وعددُ طلبات التصحيح المعلّقة — لمن يعتمدها وحده، فيرى أنّ عليه ما يبتّ فيه.
              * وغيرُه لا يُرسَل إليه العددُ أصلًا (`null`)، لا يُخفى في الشاشة وحدها.
@@ -371,6 +363,8 @@ class CustomerInvoiceController extends Controller
              */
             ...(($corrections = $this->correctionsOf($invoice)) !== [] || FinancialCorrections::required((int) $invoice->business_id)
                 ? ['corrections' => $corrections] : []),
+            // وإرسالُها على واتساب المتجر: جاهزٌ أم لا ولماذا، وآخرُ ما كُتب في السجلّ — لفاتورةٍ صادرة وحدها
+            ...($invoice->status === CustomerInvoice::ISSUED ? ['whatsappSend' => InvoiceWhatsAppSend::panel($invoice)] : []),
             'invoice' => $this->row($invoice) + [
                 ...($shown ? [
                     'revision' => (int) $invoice->revision,
@@ -1924,7 +1918,14 @@ class CustomerInvoiceController extends Controller
             return $this->requestCorrection(fn () => FinancialCorrections::requestCancel($invoice, $data['reason'], auth()->user()), $invoice, 'invoice',
                 __('أُرسل إلغاء الفاتورة :n للاعتماد — لا تُلغى حتى يعتمده موظف آخر.', ['n' => $invoice->number]));
         } catch (RuntimeException $e) {
-            return back()->withErrors(['invoice' => $e->getMessage()]);
+            /*
+             * والرفضُ يُعرض: شاشةُ الفاتورة تعرض خطأَ «السبب» وحده، فكان رفضُ
+             * الإلغاء (سُدِّد منها، أو عليها إشعار، أو إقرارٌ قُدِّم) يعود
+             * إلى الشاشة بلا كلمة. التنبيهُ المشترك نفسُه الذي تعرضه سائرُ الشاشات.
+             */
+            return back()
+                ->withErrors(['invoice' => $e->getMessage()])
+                ->with('toast', ['msg' => $e->getMessage(), 'type' => 'danger']);
         }
 
         return back()->with('toast', ['msg' => __('أُلغيت الفاتورة'), 'type' => 'success']);
@@ -1985,6 +1986,19 @@ class CustomerInvoiceController extends Controller
         $invoice = $this->find($id);
 
         /*
+         * ═══ والنموذجُ نفسُه يُجاب بما كُتب — قبل أيّ فحص ═══
+         *
+         * رمزُ النموذج يُكتب على الإشعار مع بصمة ما طُلب به (`CustomerInvoices::creditNote`). فإعادةُ
+         * إرسالٍ بعد ردٍّ ضاع تجد إشعارَها فتُجاب به — ولو جعل الإشعارُ الأوّل الباقيَ صفرًا أو سمّى
+         * القطعَ كلَّها. والرمزُ نفسُه بطلبٍ آخر يُردّ. ويُسأل ثانيةً تحت قفل المتجر لمن وصلا معًا.
+         */
+        $requestKey = trim((string) $data['token']);
+        $fingerprint = CustomerInvoices::creditNoteFingerprint($this->bid(), (int) $invoice->id, $data);
+        if (($written = CustomerInvoices::writtenByKey($this->bid(), $requestKey, $fingerprint)) !== null) {
+            return $this->creditNoteWritten($requestKey, $written);
+        }
+
+        /*
          * ═══ والإرجاعُ إشعارٌ يسمّي القطعة ═══
          *
          * فاتورةٌ فيها بنودُ بوتيكٍ بقي منها شيء: إشعارُ «إرجاع» يقول عن كلٍّ منها كم عاد —
@@ -2028,7 +2042,9 @@ class CustomerInvoiceController extends Controller
             }
 
             $items = $data['basis'] === CustomerCreditNote::RETURN ? BoutiqueInvoiceDues::noteItems($invoice, $data['pieces'] ?? []) : [];
-            $note = CustomerInvoices::creditNote(
+            // والفهرسُ الفريد (متجر، رمز) قد يسبق القفلَ إلى الجواب: الكتابةُ في نقطة حفظها (`Contention`) فلا يُجهض الاصطدامُ ما حولها على PostgreSQL
+            $collision = null;
+            $note = Contention::attemptOr(fn () => CustomerInvoices::creditNote(
                 $invoice,
                 (float) ($data['amount'] ?? 0),
                 (float) ($data['tax_amount'] ?? 0),
@@ -2038,8 +2054,16 @@ class CustomerInvoiceController extends Controller
                 basis: $data['basis'],
                 forOrderId: isset($data['order_id']) ? (int) $data['order_id'] : null,
                 returnLines: $returnLines,
-            );
-            Cache::put($key, $note->number, now()->addDay());
+                requestKey: $requestKey,
+                requestFingerprint: $fingerprint,
+            ), function (UniqueConstraintViolationException $e) use (&$collision) {
+                $collision = $e;
+
+                return null;
+            });
+            if ($note !== null) {
+                Cache::put($key, $note->number, now()->addDay());
+            }
         } catch (NeedsApproval) {
             // والاعتمادُ الثنائيّ مُشعَل: يُكتب طلبُ الإشعار ولا يصدر شيء (`FinancialCorrections::requestCreditNote`)
             return $this->requestCorrection(fn () => FinancialCorrections::requestCreditNote($invoice, $data, auth()->user()), $invoice, 'amount',
@@ -2054,9 +2078,30 @@ class CustomerInvoiceController extends Controller
             $lock->release();
         }
 
+        // الإشعارُ الذي كتبه الآخرُ برمزه هو الجواب — وإن لم يُوجد فالاصطدامُ بغيره يُرمى كما هو
+        if ($collision !== null) {
+            if (($written = CustomerInvoices::writtenByKey($this->bid(), $requestKey, $fingerprint)) === null) {
+                throw $collision;
+            }
+
+            return $this->creditNoteWritten($requestKey, $written);
+        }
+
         return back()->with('toast', [
             'msg' => __('أُصدر إشعار الدائن :n', ['n' => $note->number]), 'type' => 'success',
         ]);
+    }
+
+    /** نموذجٌ كُتب إشعارُه برمزه: بالبصمة نفسِها يُقال رقمُه، وبغيرها يُردّ */
+    private function creditNoteWritten(string $requestKey, bool $same): RedirectResponse
+    {
+        if (! $same) {
+            return back()->withErrors(['amount' => __('هذا النموذج أصدر إشعارًا بطلبٍ آخر — حدّث الصفحة ثم أعد إصدار الإشعار.')]);
+        }
+
+        $number = CustomerCreditNote::where('business_id', $this->bid())->where('request_key', $requestKey)->value('number');
+
+        return back()->with('toast', ['msg' => __('أُصدر إشعار الدائن :n', ['n' => $number]), 'type' => 'success']);
     }
 
     /**
@@ -2676,6 +2721,65 @@ class CustomerInvoiceController extends Controller
             'type' => 'info',
             'link' => ['url' => 'https://wa.me/'.$phone.'?text='.rawurlencode($text), 'label' => __('فتح واتساب')],
         ]);
+    }
+
+    /**
+     * «إرسال الفاتورة عبر واتساب» — يُدرج رسالةً بقالبٍ معتمَد، ولا يقول «أُرسلت» أبدًا.
+     *
+     * الجوابُ على ما وقع فعلًا: أُدرجت (وحالُها تُقرأ من السجلّ)، أو سبقتها رسالةٌ في
+     * النافذة، أو لا يجوز الآن ولماذا — ومعه رابطُ المشاركة اليدويّة. والفاتورةُ تُقرأ
+     * من متجر الجلسة (`find`) فلا تصل يدَه فاتورةُ غيره.
+     */
+    public function sendWhatsApp(int|string $id)
+    {
+        $invoice = $this->find($id);
+        $result = WhatsAppAutomation::sendInvoiceNow($invoice);
+
+        if ($result['state'] === 'queued') {
+            Activity::log('updated', 'أدرج إرسال الفاتورة '.$invoice->number.' عبر واتساب', [
+                'subject_id' => $invoice->id, 'subject_type' => 'customer_invoice',
+            ]);
+
+            return back()->with('toast', [
+                'msg' => __('أُدرجت الفاتورة في طابور واتساب — الحالة تظهر أسفل الصفحة ولا تُعدّ مُرسَلةً حتى تخرج.'),
+                'type' => 'success',
+            ]);
+        }
+
+        if ($result['state'] === 'duplicate') {
+            return back()->with('toast', [
+                'msg' => __('أُرسلت هذه الفاتورة قبل قليل (:status) — لا تُرسَل مرّتين متتاليتين.', [
+                    'status' => WhatsAppStatus::label((string) $result['message']?->status),
+                ]),
+                'type' => 'info',
+            ]);
+        }
+
+        if ($result['state'] === 'busy') {
+            return back()->with('toast', ['msg' => __('طلبُ إرسالٍ لهذه الفاتورة قيد المعالجة — انتظر لحظة.'), 'type' => 'info']);
+        }
+
+        $reason = $result['state'] === 'unavailable'
+            ? InvoiceWhatsAppSend::reason($result['code'])
+            : (InvoiceWhatsAppSend::reason($result['code']) ?: __('تعذّر إدراج الرسالة — لم يُرسَل شيء.'));
+
+        $toast = [
+            'msg' => $reason.' '.__('لم يُرسَل شيء — يمكنك المشاركة يدويًّا.'),
+            'type' => 'danger',
+        ];
+
+        // والمشاركةُ اليدويّةُ برابط الفاتورة الآمن، من واتساب التاجر — بلا مسٍّ بمسار «ذكّره»
+        $phone = WhatsAppPhone::normalize($invoice->customer?->contact_phone ?: $invoice->customer?->phone);
+        $url = PublicDocument::url($invoice);
+
+        if ($phone && $url) {
+            $toast['link'] = [
+                'url' => 'https://wa.me/'.$phone.'?text='.rawurlencode(Demo::businessName().' — '.__('فاتورة').' '.$invoice->number.' '.$url),
+                'label' => __('مشاركة يدويّة عبر واتساب'),
+            ];
+        }
+
+        return back()->with('toast', $toast);
     }
 
     public function cancelPayment(Request $request, int|string $id)

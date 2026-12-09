@@ -492,14 +492,24 @@ class PointsFollowWhatTheCustomerReallyBoughtTest extends TestCase
         $this->assertBalancesAreTheirMoves();
     }
 
-    public function test_cancelling_after_a_return_by_lines_gives_back_only_the_rest(): void
+    public function test_a_return_of_the_rest_by_lines_gives_back_only_the_rest_and_cancelling_is_refused(): void
     {
         $invoice = $this->hundredWithTen();
         $this->returnByLines($invoice, [0 => 3, 1 => 2])->assertSessionHasNoErrors();
         // «أ» ٦ × ٣ ÷ ٦ = ٣ و«ب» ٤ × ٢ ÷ ٤ = ٢ ← ٥ من ١٠ = ٥٠٠
         $this->assertSame(500, $this->moves($invoice)['returned']);
 
-        CustomerInvoices::cancel($invoice->fresh(), 'أُلغيت');
+        // والإلغاءُ بعد إشعارٍ مرفوض (#338) — ولا يتغيّر شيء
+        try {
+            CustomerInvoices::cancel($invoice->fresh(), 'أُلغيت');
+            $this->fail('أُلغيت فاتورةٌ عليها إشعارٌ دائن');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('إشعار', $e->getMessage());
+        }
+        $this->assertSame(500, $this->moves($invoice)['returned']);
+
+        // والباقي بإشعارٍ مستقلٍّ مرقَّمٍ بإرجاع ما بقي من البنود: يعود ما بقي من المصروف كلُّه، مرّةً
+        $this->returnByLines($invoice, [0 => 3, 1 => 2], 'ret-rest')->assertSessionHasNoErrors();
         $this->assertSame(1000, $this->moves($invoice)['returned']);
         $this->assertSame(1000, $this->points(), 'عادت العميلةُ إلى ما بدأت به');
         $this->assertBalancesAreTheirMoves();

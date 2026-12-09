@@ -138,7 +138,7 @@ class SupplierInvoiceTest extends TestCase
         $this->record();
         $invoice = SupplierInvoice::first();
 
-        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => uniqid('pay-', true), 
             'amount' => 200, 'paid_at' => now()->toDateString(), 'from' => 'cash',
         ])->assertSessionHasNoErrors();
 
@@ -153,7 +153,7 @@ class SupplierInvoiceTest extends TestCase
         $this->record();
         $invoice = SupplierInvoice::first();
 
-        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => uniqid('pay-', true), 
             'amount' => 500, 'paid_at' => now()->toDateString(), 'from' => 'bank',
         ])->assertSessionHasNoErrors();
 
@@ -171,7 +171,7 @@ class SupplierInvoiceTest extends TestCase
         $this->record();
         $invoice = SupplierInvoice::first();
 
-        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => uniqid('pay-', true), 
             'amount' => 900, 'paid_at' => now()->toDateString(), 'from' => 'cash',
         ])->assertSessionHasErrors('amount');
 
@@ -232,7 +232,7 @@ class SupplierInvoiceTest extends TestCase
         $this->record();
         $invoice = SupplierInvoice::first();
 
-        $this->post(route('admin.purchases.invoices.pay', $invoice->id), [
+        $this->post(route('admin.purchases.invoices.pay', $invoice->id), ['request_key' => uniqid('pay-', true), 
             'amount' => 100, 'paid_at' => now()->toDateString(), 'from' => 'cash',
         ]);
 
@@ -251,7 +251,7 @@ class SupplierInvoiceTest extends TestCase
             'supplier_ref' => 'X-1', 'issued_at' => now()->toDateString(), 'total' => 90,
         ]);
 
-        $this->post(route('admin.purchases.invoices.pay', $theirs->id), [
+        $this->post(route('admin.purchases.invoices.pay', $theirs->id), ['request_key' => uniqid('pay-', true), 
             'amount' => 10, 'paid_at' => now()->toDateString(), 'from' => 'cash',
         ])->assertNotFound();
 

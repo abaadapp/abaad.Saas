@@ -7,6 +7,8 @@ import BackToReports from '@/Components/BackToReports';
 import ExportMenu from '@/Components/ExportMenu';
 import PeriodControls, { PeriodButton, withPeriod, type PeriodState } from '@/Components/PeriodControls';
 import StatCard, { type Stat } from '@/Components/StatCard';
+import { useReportLive } from '@/Components/ReportScreen';
+import LiveUpdated from '@/Components/LiveUpdated';
 import { Select } from '@/Components/Field';
 import { Card } from '@/Components/ui/card';
 import { Input } from '@/Components/ui/input';
@@ -245,6 +247,7 @@ export default function ReportsCosts() {
     const { summary, previousSummary, comparison, categories, scope, reconciliation, filters, options, period, context } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
+    const { updatedAt, refreshing } = useReportLive(period);
     // نافذةُ الفترة واحدة: يفتحها زرُّ الرأس بجوار «تصدير»، وتُرسم في `PeriodControls`
     const [picking, setPicking] = useState(false);
     const m = (v: number) => money(v, context!.currency);
@@ -356,6 +359,7 @@ export default function ReportsCosts() {
                 <StatCard stat={{ label: t('الخسائر'), value: m(summary.losses), icon: 'alert-triangle', color: 'secondary', ...trendOf('losses') }} />
                 <StatCard stat={{ label: t('مصروفات وخسائر أخرى'), value: m(summary.other), icon: 'receipt', color: 'info', ...trendOf('other') }} />
             </div>
+            <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-2 mb-4" />
 
             {/*
                 أكبرُ سببٍ للتغيّر — سطرٌ يجيب قبل الجدول عن «ما الذي غيّرها؟».

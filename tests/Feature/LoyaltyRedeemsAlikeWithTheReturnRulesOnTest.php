@@ -42,6 +42,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\CarriesATillTicket;
 use Tests\Support\ReturnNote;
 use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
@@ -63,6 +64,7 @@ use Tests\TestCase;
  */
 class LoyaltyRedeemsAlikeWithTheReturnRulesOnTest extends TestCase
 {
+    use CarriesATillTicket;
     use RefreshDatabase;
     use TurnsOnAccountingPolicies;
 
@@ -133,12 +135,12 @@ class LoyaltyRedeemsAlikeWithTheReturnRulesOnTest extends TestCase
     private function sell(array $extra = []): Order
     {
         $this->withSession(['current_branch' => $this->branch->id])
-            ->postJson(route('pos.checkout'), array_merge([
+            ->postJson(route('pos.checkout'), $this->withTillTicket(array_merge([
                 'items' => [['id' => $this->product->id, 'name' => $this->product->name, 'qty' => 1]],
                 'payment_method' => 'نقدي',
                 'customer_id' => $this->customer->id,
                 'client_uuid' => uniqid('t', true),
-            ], $extra))->assertOk();
+            ], $extra), $this->branch->id))->assertOk();
 
         return Order::latest('id')->firstOrFail();
     }
@@ -147,12 +149,12 @@ class LoyaltyRedeemsAlikeWithTheReturnRulesOnTest extends TestCase
     private function till(array $extra = []): TestResponse
     {
         return $this->withSession(['current_branch' => $this->branch->id])
-            ->postJson(route('pos.checkout'), array_merge([
+            ->postJson(route('pos.checkout'), $this->withTillTicket(array_merge([
                 'items' => [['id' => $this->product->id, 'name' => $this->product->name, 'qty' => 1]],
                 'payment_method' => 'نقدي',
                 'customer_id' => $this->customer->id,
                 'client_uuid' => uniqid('t', true),
-            ], $extra));
+            ], $extra), $this->branch->id));
     }
 
     /** فاتورةُ عميلٍ ببندين بمئة — وبضريبةٍ خمسةٍ بالمئة غير مشمولة. تُصدَر ما لم يُطلب غيرُ ذلك */
@@ -1087,9 +1089,15 @@ class LoyaltyRedeemsAlikeWithTheReturnRulesOnTest extends TestCase
         } catch (\RuntimeException|ValidationException) {
         }
 
-        CustomerInvoices::cancel($invoice->fresh(), 'أُلغيت');
-        $this->assertSame(500, $this->returned($invoice));
-        $this->assertSame(1000, (int) $this->customer->fresh()->points);
+        // والإلغاءُ بعد إشعارٍ مرفوض (#338): يعكس قيدَ الفاتورة كلَّه فيُنقص ما أنقصه الإشعارُ مرّةً ثانية — ولا يتغيّر شيء
+        try {
+            CustomerInvoices::cancel($invoice->fresh(), 'أُلغيت');
+            $this->fail('أُلغيت فاتورةٌ عليها إشعارٌ دائن');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('إشعار', $e->getMessage());
+        }
+        $this->assertSame(250, $this->returned($invoice));
+        $this->assertSame(750, (int) $this->customer->fresh()->points);
     }
 
     /** ثلاثةُ أثلاث: التراكمُ لا يأكل نقطةً في التقريب، والمجموعُ ما صُرف بالضبط */
@@ -1103,20 +1111,20 @@ class LoyaltyRedeemsAlikeWithTheReturnRulesOnTest extends TestCase
         $this->byLines($invoice, 1);
         $this->assertSame(333, $this->returned($invoice));
 
-        // والبندُ الأخير لا يُرفع بتصحيح — يعود ما بقي بالإلغاء
-        CustomerInvoices::cancel($invoice->fresh(), 'أُلغيت');
+        // والبندُ الأخير لا يُرفع بتصحيح — يعود ما بقي بإشعارٍ مستقلٍّ بإرجاع بنده (#338: لا إلغاء بعد إشعار)
+        ReturnNote::lines($invoice->fresh(), [0 => 1], $this->owner->id);
         $this->assertSame(500, $this->returned($invoice));
-        $this->assertSame(2, PointTransaction::where('customer_invoice_id', $invoice->id)->where('source_key', 'like', '%:cn:%')->count());
+        $this->assertSame(3, PointTransaction::where('customer_invoice_id', $invoice->id)->where('source_key', 'like', '%:cn:%')->count());
     }
 
-    /** إلغاءٌ بعد تصحيحٍ جزئيّ يعيد الباقي وحده — مرّةً */
-    public function test_cancelling_after_a_partial_correction_returns_only_the_rest(): void
+    /** إشعارٌ مستقلٌّ بالباقي بعد تصحيحٍ جزئيّ يعيد الباقي وحده — مرّةً (والإلغاءُ بعد إشعارٍ مرفوض: #338) */
+    public function test_a_credit_for_the_rest_after_a_partial_correction_returns_only_the_rest(): void
     {
         $invoice = $this->invoice(500, lines: [['description' => 'باقة ورد أبيض', 'quantity' => 5, 'unit_price' => 20]]);
         $this->byLines($invoice, 3); // ٤٠٪
         $this->assertSame(200, $this->returned($invoice));
 
-        CustomerInvoices::cancel($invoice->fresh(), 'أُلغيت');
+        ReturnNote::lines($invoice->fresh(), [0 => 3], $this->owner->id);
         CustomerInvoices::returnPoints($invoice->fresh());
 
         $this->assertSame(500, $this->returned($invoice));
@@ -1315,16 +1323,16 @@ class LoyaltyRedeemsAlikeWithTheReturnRulesOnTest extends TestCase
         $this->assertSame(1000, (int) $this->customer->fresh()->points);
     }
 
-    /** وحركاتُ الورقة في صفحتها بأسمائها: صرفٌ، وإعادةٌ بإشعار، وإعادةٌ بإلغاء — لا «عكس تحصيل» */
+    /** وحركاتُ الورقة في صفحتها بأسمائها: صرفٌ، وإعادةٌ بإشعار، وإعادةٌ بإشعارٍ بالباقي — لا «عكس تحصيل» (#338: لا إلغاء بعد إشعار) */
     public function test_the_invoice_names_each_points_movement_by_what_it_was(): void
     {
         $invoice = $this->invoice(500);
         $this->byLines($invoice, 1);
-        CustomerInvoices::cancel($invoice->fresh(), 'أُلغيت');
+        ReturnNote::lines($invoice->fresh(), [0 => 1], $this->owner->id);
 
         $kinds = array_column(InvoiceLoyalty::rows($invoice->fresh()), 'kind');
 
-        $this->assertSame(['spent', 'returned_credit', 'returned_cancel'], $kinds);
+        $this->assertSame(['spent', 'returned_credit', 'returned_credit'], $kinds);
     }
 
     /** البيعةُ نفسُها تُرسل مرّتين (انقطاعٌ ثمّ إعادة): طلبٌ واحد وخصمٌ واحد */

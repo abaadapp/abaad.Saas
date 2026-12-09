@@ -77,7 +77,19 @@ class AReportingPeriodIsReadOnceFromTheLinkTest extends TestCase
             $this->assertTrue($p->preset);
             $this->assertSame($range, $p->range());
             $this->assertEquals(Demo::rangeStart($range), $p->start, "بدايةُ {$range} تغيّرت");
-            $this->assertNull($p->end, "صار لـ{$range} نهاية — والرابطُ القديم لا نهاية له");
+            /*
+             * النهاية: كان الرابطُ القديم بلا نهاية فدخل المؤرَّخُ مسبقًا في «هذا الشهر».
+             * وبقرار المالك 2026-12-08 (الخيار أ) صار لكلّ فترةٍ سريعة نهايتُها الصحيحة
+             * لكلّ متجر — عرضًا وتقاريرَ لا قيودًا. و«كل الفترات» بلا نهاية كما كانت.
+             */
+            $end = match ($range) {
+                'today' => Demo::rangeStart('today')->copy()->addDay(),
+                'week' => Demo::rangeStart('week')->copy()->addWeek(),
+                'month' => Demo::rangeStart('month')->copy()->addMonthNoOverflow(),
+                'year' => Demo::rangeStart('year')->copy()->addYear(),
+                default => null,
+            };
+            $this->assertEquals($end, $p->end, "نهايةُ {$range} ليست حدَّها الصحيح");
             $this->assertSame(Demo::rangeLabel($range), $p->label());
             $this->assertSame([$range], $p->fileParts());
             $this->assertEquals(Demo::rangePrev($range), $p->previous());

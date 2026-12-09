@@ -9,6 +9,7 @@ use App\Models\BoutiqueComponentDue;
 use App\Models\BoutiqueCreditOffset;
 use App\Models\BoutiqueInvoiceLine;
 use App\Models\BoutiqueInvoiceReturn;
+use App\Models\BoutiquePieceCheck;
 use App\Models\BoutiquePriceAgreement;
 use App\Models\BoutiquePriceAgreementEnding;
 use App\Models\BoutiqueReturn;
@@ -380,7 +381,7 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
     ];
 
     /** وما رُدّ قبل الورقة ليُخصم منها (#304) */
-    private const PARTIAL_RETURN_MODELS = [BoutiqueReturnNetting::class];
+    private const PARTIAL_RETURN_MODELS = [BoutiqueReturnNetting::class, BoutiquePieceCheck::class];
 
     public function test_every_boutique_money_table_has_a_model_that_refuses_hard_delete(): void
     {

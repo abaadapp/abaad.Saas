@@ -2,8 +2,30 @@
 
 namespace App\Providers;
 
+use App\Events\OrderStatusChanged;
+use App\Listeners\SendWhatsAppOnOrderStatus;
+use App\Models\Order;
+use App\Models\User;
+use App\Observers\OrderObserver;
+use App\Support\DeployHold;
+use App\Support\LiveStamp;
+use App\Support\MarketingSettings;
+use App\Support\MigrationLockTimeout;
+use App\Support\PlatformConfig;
+use App\Support\ProductionGuard;
+use App\Support\TillTicket;
+use App\Support\Website\Domain\CustomDomainProvider;
+use App\Support\Website\Domain\ManualDnsProvider;
+use Carbon\Carbon;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\Events\Logout;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Blade;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\ServiceProvider;
+use Inertia\Inertia;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -19,8 +41,8 @@ class AppServiceProvider extends ServiceProvider
          * الشهادات، يُبدَّل هذا السطرُ وحده — ولا تُفتح شاشةٌ ولا نموذج.
          */
         $this->app->bind(
-            \App\Support\Website\Domain\CustomDomainProvider::class,
-            \App\Support\Website\Domain\ManualDnsProvider::class,
+            CustomDomainProvider::class,
+            ManualDnsProvider::class,
         );
 
         //
@@ -31,11 +53,21 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        /*
+         * ختمُ التغيّر — كلُّ كتابةٍ تحرّك ختمَ متجر صاحبها، فتعرف الصفحاتُ المفتوحة
+         * أنّ عليها إعادةَ الحساب (`LiveStamp`، `useLiveRefresh`). يُكتب مرّةً عند
+         * انتهاء الطلب أو الأمر، وبعد كلّ مهمّةٍ في الطابور.
+         */
+        DB::listen(fn ($query) => LiveStamp::observe($query));
+        $this->app->terminating(fn () => LiveStamp::flush());
+        Queue::after(fn () => LiveStamp::flush());
+        Queue::failing(fn () => LiveStamp::flush());
+
         // إتاحة استخدام <x-layouts.xxx> للتخطيطات الموجودة في resources/views/layouts
         Blade::anonymousComponentPath(resource_path('views/layouts'), 'layouts');
 
         // إعدادات المنصة تُطبَّق على النظام — لا تُحفظ وتُنسى (انظر PlatformConfig)
-        \App\Support\PlatformConfig::apply();
+        PlatformConfig::apply();
 
         /*
          * وذاكرةُ الإعدادات تموت مع الطلب — وعاملُ الطابور لا طلبَ له.
@@ -49,9 +81,9 @@ class AppServiceProvider extends ServiceProvider
          * وهي القاعدةُ المكتوبة فوق `Demo::$baseCur` نفسُها — ذاكرةٌ لا
          * تُعرف حدودُها تُخدِّم متجرًا بإعدادات غيره.
          */
-        \Illuminate\Support\Facades\Event::listen(
-            \Illuminate\Queue\Events\JobProcessing::class,
-            fn () => \App\Support\MarketingSettings::forget(),
+        Event::listen(
+            JobProcessing::class,
+            fn () => MarketingSettings::forget(),
         );
 
         /*
@@ -61,11 +93,11 @@ class AppServiceProvider extends ServiceProvider
          * اليوم، ورابعٌ يُضاف غدًا فينساه من يكتبه — والمراقب يسمع الكتابة
          * نفسها فلا يفوته موضع.
          */
-        \App\Models\Order::observe(\App\Observers\OrderObserver::class);
+        Order::observe(OrderObserver::class);
 
-        \Illuminate\Support\Facades\Event::listen(
-            \App\Events\OrderStatusChanged::class,
-            \App\Listeners\SendWhatsAppOnOrderStatus::class,
+        Event::listen(
+            OrderStatusChanged::class,
+            SendWhatsAppOnOrderStatus::class,
         );
 
         /*
@@ -79,24 +111,38 @@ class AppServiceProvider extends ServiceProvider
          * المنصّة إلى متجرٍ وعودتُه). والحدثُ يسمعها كلَّها — وسادسٌ يُضاف
          * غدًا لا يفوته.
          */
-        \Illuminate\Support\Facades\Event::listen(
-            \Illuminate\Auth\Events\Login::class,
-            fn () => \Inertia\Inertia::clearHistory(),
+        Event::listen(
+            Login::class,
+            fn () => Inertia::clearHistory(),
         );
 
         // ‏وفي الإنتاج لا يُبذر ولا يُفرَّغ: `db:seed` و`db:wipe` و`migrate:fresh` وأخواتها ممنوعة — انظر `ProductionGuard`
-        \App\Support\ProductionGuard::register();
+        ProductionGuard::register();
+
+        /*
+         * ‏تذكرةُ الصندوق تُلغى مع صاحبها — من أيّ بابٍ كُتب ذلك (`TillTicket`).
+         *
+         * الخروجُ وقفلُ الشاشة يُلغيان تذكرةَ تلك الجلسة. والتعطيلُ وكلمةُ المرور
+         * والدورُ والصلاحيّاتُ تُلغي تذكراتِه كلَّها: ما باعه قبلها يبقى باسمه،
+         * وما يُتمّ بعدها بتذكرته لا يُشهد له. والمراقبُ على النموذج لا على
+         * المتحكّمات: بابٌ خامسٌ يُضاف غدًا لا يفوته.
+         */
+        Event::listen(
+            Logout::class,
+            fn () => TillTicket::revokeSession('logout'),
+        );
+        User::updated(fn (User $user) => TillTicket::onUserUpdated($user));
 
         // كلُّ هجرةٍ تنتظر قفلَها مهلةً قصيرةً لا بلا حدّ — انظر `MigrationLockTimeout`
-        \App\Support\MigrationLockTimeout::register();
+        MigrationLockTimeout::register();
 
         // والمهامُّ المجدولة تنتظر ما دام النشرُ يبدّل الكود — انظر `DeployHold`
-        \App\Support\DeployHold::register();
+        DeployHold::register();
 
         // لغة افتراضية لـ Carbon قبل معالجة الطلب (الأوامر المجدولة مثلًا).
         // داخل الطلب يعيد SetLocale ضبطها على لغة المستخدم، وإلا بقيت التواريخ
         // النسبية («منذ 19 دقيقة») عربية حتى في الواجهة الإنجليزية.
-        \Carbon\Carbon::setLocale('ar');
+        Carbon::setLocale('ar');
         setlocale(LC_TIME, 'ar_OM.UTF-8', 'ar_SA.UTF-8', 'ar');
     }
 }

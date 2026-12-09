@@ -375,6 +375,9 @@ class SettingController extends Controller
 
         $dualBefore = FinancialCorrections::required((int) $bid);
 
+        // ما كان عليه تاريخا الإقفال قبل الحفظ — ليُكتب في السجلّ ما تغيّر منهما (`logPeriodDates`)
+        $periodDatesBefore = $this->periodDates($bid);
+
         $profile = [];
         foreach (self::PROFILE as $field => $column) {
             if (array_key_exists($field, $data)) {
@@ -423,6 +426,7 @@ class SettingController extends Controller
         }
 
         Activity::log('settings', 'حدّث إعدادات النشاط');
+        $this->logPeriodDates($periodDatesBefore, $this->periodDates($bid));
 
         // ومن شغّل الاعتمادَ الثنائيّ أو أطفأه ومتى — في السجلّ باسمه
         if (array_key_exists(FinancialCorrections::SETTING, $data) && (bool) $data[FinancialCorrections::SETTING] !== $dualBefore) {
@@ -430,6 +434,63 @@ class SettingController extends Controller
         }
 
         return back()->with('toast', ['msg' => __('تم حفظ الإعدادات بنجاح'), 'type' => 'success']);
+    }
+
+    /** @return array{books_closed_through:string, vat_filed_through:string} */
+    private function periodDates(int $bid): array
+    {
+        $dates = [];
+        foreach (['books_closed_through', 'vat_filed_through'] as $key) {
+            $dates[$key] = (string) (Setting::where('business_id', $bid)->where('key', $key)->value('value') ?? '');
+        }
+
+        return $dates;
+    }
+
+    /**
+     * ═══ وفتحُ فترةٍ مقفلة يُكتب بما كان وما صار ═══
+     *
+     * كان السجلّ يقول «حدّث إعدادات النشاط» وحده — سواءٌ غُيّرت نسبةُ الضريبة
+     * أو أُرجع تاريخُ الإقفال شهرين فانفتح ما قُرئ وأُرسل للمحاسب. فلا يُعرف
+     * بعدها أنّ شهرًا مقفلًا فُتح، ولا متى، ولا من فتحه، ولا إلى أين أُعيد.
+     *
+     * فكلُّ تغييرٍ في أحد التاريخين سطرٌ باسمه: القديمُ والجديد، ومن فعل (ومن
+     * دخل باسمه من الدعم — `Activity::log`). والإرجاعُ والمسحُ يُسمّيان «فتحًا».
+     * لا يتغيّر شيءٌ في الشاشة ولا في الدفتر — السجلّ وحده يعرف الآن.
+     *
+     * @param  array<string,string>  $before
+     * @param  array<string,string>  $after
+     */
+    /*
+     * وسطرُ السجلّ يُكتب بالعربيّة دائمًا كسائر أسطره (`Activity::log('settings','حدّث إعدادات النشاط')`):
+     * هو أثرُ تدقيقٍ يُقرأ بعد شهور، لا نصٌّ يُعرض بلغة من كتبه — فلا `__()` هنا.
+     */
+    private function logPeriodDates(array $before, array $after): void
+    {
+        $labels = [
+            'books_closed_through' => 'الدفاتر مقفلة حتى',
+            'vat_filed_through' => 'آخر إقرار قُدِّم',
+        ];
+
+        foreach ($labels as $key => $label) {
+            $was = $before[$key] ?? '';
+            $now = $after[$key] ?? '';
+            if ($was === $now) {
+                continue;
+            }
+
+            $opened = $was !== '' && ($now === '' || $now < $was);
+            $from = $was === '' ? 'بلا تاريخ' : $was;
+            $to = $now === '' ? 'بلا تاريخ' : $now;
+
+            Activity::log(
+                'settings',
+                $opened
+                    ? "فتح فترة مقفلة — «{$label}» من {$from} إلى {$to}"
+                    : "غيّر «{$label}» من {$from} إلى {$to}",
+                $opened ? ['color' => 'warning'] : [],
+            );
+        }
     }
 
     /**

@@ -36,7 +36,10 @@ import type { ReportRange } from '@/Components/RangeTabs';
 
 export interface PeriodCapabilities {
     presets: string[];
+    yesterday?: boolean;
+    previous_week?: boolean;
     previous_month: boolean;
+    previous_year?: boolean;
     month: boolean;
     month_range: boolean;
     year: boolean;
@@ -56,6 +59,10 @@ export interface PeriodState {
     to: string | null;
     capabilities: PeriodCapabilities;
     years: number[];
+    /** تُستطلع؟ — الأزرارُ السريعة */
+    live?: boolean;
+    /** لحظةُ انتقال الفترة وحدها (ISO بإزاحة المتجر) — أو null لفترةٍ ثابتة (`useLiveRefresh`) */
+    next_boundary?: string | null;
 }
 
 /** كلُّ مفتاحٍ في الرابط يخصّ الفترة — يُمسح عند اختيار غيرها */
@@ -88,10 +95,13 @@ export const MONTHS = [
     'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر',
 ];
 
-type Kind = 'previous_month' | 'month' | 'month_range' | 'year' | 'custom' | 'all';
+type Kind = 'yesterday' | 'previous_week' | 'previous_month' | 'previous_year' | 'month' | 'month_range' | 'year' | 'custom' | 'all';
 
 const KIND_LABELS: Record<Kind, string> = {
+    yesterday: 'أمس',
+    previous_week: 'الأسبوع السابق',
     previous_month: 'الشهر السابق',
+    previous_year: 'السنة السابقة',
     month: 'شهر محدد',
     month_range: 'نطاق أشهر',
     year: 'سنة كاملة',
@@ -121,7 +131,7 @@ interface Draft {
 /** المسودّةُ من الفترة الحاليّة — النافذةُ تُفتح على ما هو معروض */
 function draftOf(period: PeriodState): Draft {
     const now = new Date();
-    const kind = (['previous_month', 'month', 'month_range', 'year', 'custom', 'all'] as Kind[]).includes(period.kind as Kind)
+    const kind = (Object.keys(KIND_LABELS) as Kind[]).includes(period.kind as Kind)
         ? (period.kind as Kind)
         : 'month';
     const first = ym(period.params.month ?? period.params.month_from ?? period.from, now);
@@ -142,8 +152,11 @@ export function draftParams(d: Draft): { params: Record<string, string> } | { er
     const key = ([y, m]: [number, number]) => `${y}-${pad(m)}`;
 
     switch (d.kind) {
+        case 'yesterday':
+        case 'previous_week':
         case 'previous_month':
-            return { params: { period: 'previous_month' } };
+        case 'previous_year':
+            return { params: { period: d.kind } };
         case 'month':
             return { params: { period: 'month', month: key(d.month) } };
         case 'month_range':

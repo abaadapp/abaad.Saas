@@ -26,6 +26,7 @@ import {
     TableHeader,
     TableRow,
 } from '@/Components/ui/table';
+import { haystack, hasWords, words } from '@/lib/search';
 import { useAsciiDigits } from '@/lib/numerals';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -222,9 +223,10 @@ export default function DataTable<T>({
 
         let result = rows;
 
-        if (query.trim() && searchable) {
-            const needle = query.trim().toLowerCase();
-            result = result.filter((row) => searchable(row).toLowerCase().includes(needle));
+        // بقاعدة البحث الواحدة (`lib/search`): كلُّ كلمةٍ في نصّ الصفّ، بلا حالةِ أحرفٍ ولا همزةٍ ولا تشكيل
+        const ws = searchable ? words(query) : [];
+        if (ws.length > 0) {
+            result = result.filter((row) => hasWords(haystack(searchable!(row)), ws));
         }
 
         filters.forEach((filter, i) => {

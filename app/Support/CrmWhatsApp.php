@@ -191,7 +191,7 @@ final class CrmWhatsApp
      */
     public static function badge(User $user): int
     {
-        if (! $user->isSuperAdmin()) {
+        if (! $user->usesCrm()) {
             return 0;
         }
 
@@ -260,6 +260,16 @@ final class CrmWhatsApp
         $from = (string) ($message['from'] ?? '');
 
         if (WhatsAppPhone::normalize($from) === null) {
+            return;
+        }
+
+        /*
+         * ورقمُ فريق أبعاد الذي يصله تنبيهُ طلبات الموقع ليس عميلًا محتمَلًا.
+         *
+         * موظّفٌ يردّ «تمام» على تنبيهٍ وصله من هذا الخطّ لا يُفتح له ملفٌّ في
+         * الدفتر. وهو رقمٌ واحدٌ من ملفّ الخادم — انظر `WebsiteLeadWhatsAppAlert`.
+         */
+        if (WebsiteLeadWhatsAppAlert::isInternalRecipient($from)) {
             return;
         }
 
@@ -593,10 +603,22 @@ final class CrmWhatsApp
      * زرٌّ يُعرض ثمّ يردّ «لم تُرسل» يجعل صاحبَه يظنّ العطبَ عندنا فيعيد
      * المحاولة. والسببُ يُقال قبل الكتابة: «لم تصل رسالةٌ منه منذ يوم».
      */
-    public static function blockedReason(CrmLead $lead): ?string
+    public static function blockedReason(CrmLead $lead, ?User $sender = null): ?string
     {
         if (! self::connected()) {
             return __('رقم مبيعات أبعاد غير موصول — يُربط من إعدادات واتساب.');
+        }
+
+        /*
+         * وموظّفُ مبيعات المنصّة يردّ من رقم المبيعات وحدَه — لا من رقم الإشعارات.
+         *
+         * قرارُ المالك حين فتح له الردّ: «رقمُ مبيعات أبعاد فقط». وإذنُ المشاركة
+         * (`shared`) قرارُ مدير المنصّة لنفسه، فلا يمتدّ إلى غيره: رقمُ الإشعارات
+         * يُرسل نيابةً عن المحلّات، ومن يردّ منه يكلّم زبائنَهم باسمهم.
+         * والشرطُ مغلقٌ افتراضًا — كلُّ مُرسِلٍ غيرِ مدير المنصّة.
+         */
+        if ($sender !== null && ! $sender->isSuperAdmin() && self::line()?->purpose !== WhatsAppMode::PURPOSE_CRM_SALES) {
+            return __('لا يُرسل موظّف المبيعات إلّا من رقم مبيعات أبعاد — وهو غير موصول، والمتاح رقم الإشعارات.');
         }
 
         if ($lead->whatsapp_window_at === null) {
@@ -650,7 +672,7 @@ final class CrmWhatsApp
             );
         }
 
-        $reason = self::blockedReason($lead);
+        $reason = self::blockedReason($lead, $sender);
 
         if ($reason !== null) {
             return self::stamp($message, 'blocked', $reason);

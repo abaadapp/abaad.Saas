@@ -240,7 +240,7 @@ class SearchController extends Controller
          * `ListFilters::expenseSpan`.
          */
         $rows = $rows->concat($user->allows('expenses')
-            ? Expense::where('business_id', $bid)->where('reference', $op, $like)
+            ? Expense::where('business_id', $bid)->payrollVisible()->where('reference', $op, $like)
                 ->orderByDesc('id')->limit(3)->get()->map(fn ($e) => [
                     'label' => $e->reference,
                     'meta' => __('مصروف'),

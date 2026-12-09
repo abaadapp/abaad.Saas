@@ -19,6 +19,7 @@ use App\Support\Ledger;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
+use Tests\Support\CarriesATillTicket;
 use Tests\TestCase;
 
 /**
@@ -43,6 +44,7 @@ use Tests\TestCase;
 class TwoHandsOnOneCustomersPointsAtOnceTest extends TestCase
 {
     use DatabaseTruncation;
+    use CarriesATillTicket;
 
     private Business $shop;
 
@@ -101,6 +103,36 @@ class TwoHandsOnOneCustomersPointsAtOnceTest extends TestCase
         return CustomerInvoices::create($this->shop->id, $this->customer, [
             'issued_at' => now()->toDateString(), 'redeem_points' => $points,
         ], [['description' => 'باقة ورد', 'quantity' => 1, 'unit_price' => 100]], $this->owner->id);
+    }
+
+    /** @return array{sales: float, ar: float, vat: float} */
+    private function books(): array
+    {
+        $b = $this->shop->id;
+
+        return [
+            'sales' => round(Ledger::balance($b, 'sales'), 3),
+            'ar' => round(Ledger::balance($b, 'receivable'), 3),
+            'vat' => round(Ledger::balance($b, 'tax_payable'), 3),
+        ];
+    }
+
+    /**
+     * حين يفوز الإشعار: النقاطُ نصيبُه بالضبط، والدفترُ ينقص مرّةً — لا قيدَ عكسٍ للأصل.
+     * (الذمّةُ تنقص بقيمة الإشعار وحدها، والمبيعاتُ والضريبةُ كما كانتا قبل الإشعار
+     * لأنّ الإشعارَ يُسجَّل على حساب المرتجعات — فلو وقع إلغاءٌ بعده لانخفضت الثلاثة.)
+     */
+    private function assertOnlyTheCreditShowed(CustomerInvoice $invoice, array $before, float $credit): void
+    {
+        $returned = CustomerInvoices::pointsReturned($invoice);
+        $this->assertSame(CustomerInvoices::pointsDueBack(500, $credit, (float) $invoice->total), $returned, 'نقاطُ الإشعار بالضبط');
+        $this->assertSame(0, PointTransaction::where('customer_invoice_id', $invoice->id)->where('source_key', 'like', '%:reverse')->count());
+        $this->assertSame($returned, $this->points());
+
+        $after = $this->books();
+        $this->assertSame($before['sales'], $after['sales'], 'المبيعات لم يمسّها عكس');
+        $this->assertSame($before['vat'], $after['vat'], 'الضريبةُ لم يمسّها عكس');
+        $this->assertSame(round($before['ar'] - $credit, 3), $after['ar'], 'الذمّةُ نقصت بقيمة الإشعار مرّةً');
     }
 
     private function issued(int $points = 500): CustomerInvoice
@@ -181,15 +213,17 @@ PHP);
     /** بيعةُ صندوقٍ بما عرضته الشاشة: مئةُ نقطةٍ بريال — و`$replay` بيعةٌ اكتملت ووصلت من الطابور */
     private function sell(int $redeem, bool $replay = false): TestResponse
     {
+        $this->actingAs($this->owner);
+
         return $this->actingAs($this->owner)->withSession(['current_branch' => $this->branch->id])
-            ->postJson(route('pos.checkout'), [
+            ->postJson(route('pos.checkout'), $this->withTillTicket([
                 'items' => [['id' => $this->product->id, 'name' => 'باقة', 'qty' => 1]],
                 'payment_method' => 'نقدي',
                 'customer_id' => $this->customer->id,
                 'client_uuid' => uniqid('race', true),
                 'redeem_points' => $redeem,
                 'redeem_discount' => round($redeem / 100, 3),
-            ] + ($replay ? ['replay' => true] : []));
+            ] + ($replay ? ['replay' => true] : []), $this->branch->id));
     }
 
     private function points(): int
@@ -343,14 +377,25 @@ PHP;
         $this->assertSame(0, Order::where('business_id', $this->shop->id)->count());
     }
 
-    /** إلغاءٌ وإشعارٌ على الورقة نفسِها معًا: يعود ما صُرف كلُّه، مرّةً — ولا إشعارَ على ملغاة */
-    public function test_a_cancel_and_a_credit_note_at_once_return_the_points_once(): void
+    /**
+     * إلغاءٌ وإشعارٌ على الورقة نفسِها معًا: يفوز أحدُهما ويُرفض الآخر — ولا شيءَ يتكرّر.
+     *
+     * (كان الإلغاءُ يفوز دائمًا ويعيد الباقي بعد الإشعار — #239. والآن إلغاءُ ورقةٍ
+     * عليها إشعارٌ مرفوض لأنه يعكس قيدَها كلَّه مرّةً ثانية. فمن سبق فاز، وكلا
+     * الترتيبين سليم، وما يُثبته الاختبارُ ثابتٌ فيهما: نقاطٌ تعود مرّةً لا أكثر،
+     * وإشعارٌ لا يصدر على ملغاة، وإلغاءٌ لا يقع على ذات إشعار.)
+     */
+    public function test_a_cancel_and_a_credit_note_at_once_one_wins_and_points_return_once(): void
     {
         $invoice = $this->issued();
         $cancel = <<<'PHP'
 App\Models\PointTransaction::created(function () { usleep(800000); });
-App\Support\CustomerInvoices::cancel(App\Models\CustomerInvoice::findOrFail($ids['invoice']), 'أُلغيت');
-echo 'cancelled';
+try {
+    App\Support\CustomerInvoices::cancel(App\Models\CustomerInvoice::findOrFail($ids['invoice']), 'أُلغيت');
+    echo 'cancelled';
+} catch (RuntimeException $e) {
+    echo 'refused';
+}
 PHP;
         $credit = <<<'PHP'
 try {
@@ -361,17 +406,23 @@ try {
 }
 PHP;
 
+        $before = $this->books();
         [$outs] = $this->race([$cancel, $credit], ['invoice' => $invoice->id]);
 
-        $this->assertSame('cancelled', $outs[0]);
-        $this->assertSame(500, CustomerInvoices::pointsReturned($invoice));
-        $this->assertSame(500, $this->points());
-        if ($outs[1] === 'credited') {
-            // سبق الإشعارُ: صدر على ورقةٍ قائمة، ثمّ أعاد الإلغاءُ الباقي
-            $this->assertSame(2, PointTransaction::where('customer_invoice_id', $invoice->id)->where('type', 'earn')->count());
-        } else {
+        $notes = CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count();
+        $returned = CustomerInvoices::pointsReturned($invoice);
+
+        if ($outs[0] === 'cancelled') {
             $this->assertSame('refused', $outs[1]);
-            $this->assertSame(0, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count(), 'إشعارٌ على فاتورةٍ ملغاة');
+            $this->assertSame(0, $notes, 'إشعارٌ على فاتورةٍ ملغاة');
+            $this->assertSame(CustomerInvoice::CANCELLED, $invoice->fresh()->status);
+            $this->assertSame(500, $returned);
+            $this->assertSame(500, $this->points());
+        } else {
+            $this->assertSame(['refused', 'credited'], $outs);
+            $this->assertSame(1, $notes);
+            $this->assertSame(CustomerInvoice::ISSUED, $invoice->fresh()->status, 'أُلغيت ورقةٌ عليها إشعار');
+            $this->assertOnlyTheCreditShowed($invoice, $before, 47.5);
         }
     }
 
@@ -382,7 +433,13 @@ PHP;
      * `returnPointsForCredit`). فإلغاءٌ يقفل الورقةَ ثمّ المتجر (`Ledger::reverse`) ينتظر كلٌّ منهما ما في
      * يد الآخر، فتُسقط القاعدةُ أحدَهما (40P01) ويرى الموظّفُ خطأً لا سببَ له.
      * والترتيبُ الواحد — المتجرُ ثمّ الورقةُ ثمّ العميل — يجعلهما ينتظران ولا
-     * يتعارضان: الإشعارُ يصدر، ثمّ يلغي الإلغاءُ ويعيد الباقي.
+     * يتعارضان: الإشعارُ يصدر، ثمّ يرى الإلغاءُ الإشعارَ فيُرفض بسببه.
+     *
+     * (كان الإلغاءُ هنا ينجح بعد الإشعار ويعيد الباقي — #239. وإلغاءُ ورقةٍ
+     * عليها إشعارٌ يعكس قيدَها كلَّه فيُنقص الإيرادَ والضريبةَ والذمّةَ مرّتين،
+     * فصار مرفوضًا (`ManualInvoiceAdjustments::cancelRefusal`). والمحميُّ هنا لم
+     * يتغيّر: لا تُسقط القاعدةُ إحدى اليدين بجمود (40P01)، ولا تضيع نقطة، ولا
+     * يتكرّر شيء. الجديدُ أنّ النتيجة السليمة «إشعارٌ صدر وإلغاءٌ رُفض».)
      */
     public function test_a_cancel_and_a_credit_note_crossing_their_locks_both_finish(): void
     {
@@ -395,6 +452,8 @@ try {
     echo 'cancelled';
 } catch (Illuminate\Database\QueryException $e) {
     echo 'lock-error:'.$e->getCode();
+} catch (RuntimeException $e) {
+    echo 'refused';
 }
 PHP;
         $credit = <<<'PHP'
@@ -410,13 +469,13 @@ try {
 }
 PHP;
 
+        $before = $this->books();
         [$outs] = $this->race([$cancel, $credit], ['invoice' => $invoice->id]);
 
-        $this->assertSame(['cancelled', 'credited'], $outs, 'تقاطعُ الأقفال أسقط إحدى اليدين');
-        $this->assertSame(CustomerInvoice::CANCELLED, $invoice->fresh()->status);
+        $this->assertSame(['refused', 'credited'], $outs, 'تقاطعُ الأقفال أسقط إحدى اليدين، أو أُلغيت ورقةٌ عليها إشعار');
+        $this->assertSame(CustomerInvoice::ISSUED, $invoice->fresh()->status);
         $this->assertSame(1, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count());
-        $this->assertSame(500, CustomerInvoices::pointsReturned($invoice));
-        $this->assertSame(500, $this->points());
+        $this->assertOnlyTheCreditShowed($invoice, $before, 47.5);
     }
 
     /** إلغاءان معًا: النقاطُ تعود مرّةً والقيدُ يُعكس مرّة */

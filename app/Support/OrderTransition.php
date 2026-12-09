@@ -106,6 +106,42 @@ final class OrderTransition
     }
 
     /**
+     * جوابُ «ما حالُ قطع البوتيك؟» عند الإلغاء — بقواعدَ واحدةٍ لكلّ باب: شاشةُ الطلب،
+     * ولوحةُ التجهيز، وحذفُ البيعة. و`pieces` لقطع الباقات (`BoutiqueDues::cancel`)،
+     * و`lines` لبنود البوتيك المنفردة — حملتها ورقةٌ (`BoutiqueReturns::onCancel`) أو لم
+     * تحملها (`BoutiqueReturns::onCancelBeforeSheet`). وما لم يُجب عنه لا يُفترض سليمًا
+     * بعد خروج الطلب من المحلّ.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function boutiqueAnswerRules(): array
+    {
+        return [
+            'pieces' => ['nullable', 'array'],
+            'pieces.*.returned' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'pieces.*.lost' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'pieces.*.damaged' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'lines' => ['nullable', 'array'],
+            'lines.*.sellable' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'lines.*.damaged' => ['nullable', 'integer', 'min:0', 'max:1000'],
+            'lines.*.lost' => ['nullable', 'integer', 'min:0', 'max:1000'],
+        ];
+    }
+
+    /**
+     * الجوابُ المُتحقَّق منه أعدادًا: `[قطعُ الباقات، البنودُ المنفردة]` — `null` لما لم يُرسل.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{0: array<int, array<string, int>>|null, 1: array<int, array<string, int>>|null}
+     */
+    public static function boutiqueAnswers(array $data): array
+    {
+        $ints = fn (string $k) => isset($data[$k]) ? array_map(fn ($p) => array_map('intval', (array) $p), (array) $data[$k]) : null;
+
+        return [$ints('pieces'), $ints('lines')];
+    }
+
+    /**
      * أهذا النقلُ هو التأكيدُ الأوّل؟ — خروجُ الطلب من «جديد» إلى العمل.
      *
      * «مؤكّد» أو «قيد التجهيز» مباشرةً (`OrderStatus::NEXT` يجيزها): كلاهما

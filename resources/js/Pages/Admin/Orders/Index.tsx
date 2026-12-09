@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { router, usePage } from '@inertiajs/react';
 import { Eye, Globe, Link2, Plus, Store, Trash2 } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -15,6 +16,7 @@ import { money, number } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 import type { Order, SaleConfirmation, SaleHandover, SaleProducts } from '@/types/models';
+import { CancelWithPieces, asksSomething, fetchCancelQuestion, type CancelQuestion } from './BoutiquePieces';
 
 interface Props {
     /** الفترةُ على تاريخ الطلب (`ListFilters::orderPeriod`) — من/إلى القديمة أو شهرٌ أو سنة */
@@ -77,6 +79,8 @@ export default function OrdersIndex() {
     const t = useTranslate();
     const currency = context!.currency;
     const [ask, confirmDialog] = useConfirm();
+    // «حذف البيعة» إلغاءٌ — فيسأل عن قطع البوتيك كشاشة الطلب (`BoutiqueReturns::cancelQuestion`)
+    const [removeAsk, setRemoveAsk] = useState<{ id: string | number; question: CancelQuestion } | null>(null);
     // «رابط دفع» — الجدولُ تحصيلاتٌ من الخادم لا طلبات (`PaidLinksList`)
     const onLinks = filters.channel === PAYMENT_LINK && collections !== undefined;
 
@@ -91,7 +95,17 @@ export default function OrdersIndex() {
             action: 'حذف البيعة',
             danger: true,
         });
-        if (ok) router.delete(route('admin.orders.destroy', o.id), { preserveScroll: true });
+        if (!ok) return;
+        /*
+         * وقطعُ البوتيك يُسأل عن حالها قبل الإرسال. وإن لم يُجب الخادمُ مضى الحذفُ بلا جواب،
+         * والخادمُ لا يفترض بعدها حالًا: ما خرج من المحلّ ولم يُقل حالُه «لم يُتحقَّق منه».
+         */
+        const question = await fetchCancelQuestion(route('admin.orders.cancelQuestion', o.id));
+        if (question && asksSomething(question)) {
+            setRemoveAsk({ id: o.id, question });
+            return;
+        }
+        router.delete(route('admin.orders.destroy', o.id), { preserveScroll: true });
     };
 
     /*
@@ -624,6 +638,21 @@ export default function OrdersIndex() {
             </Card>
             )}
             {confirmDialog}
+            {removeAsk && (
+                <CancelWithPieces
+                    open
+                    pieces={removeAsk.question.pieces}
+                    lines={removeAsk.question.lines}
+                    unsettled={removeAsk.question.unsettled}
+                    maybeLeft={removeAsk.question.maybe_left}
+                    onClose={() => setRemoveAsk(null)}
+                    onConfirm={(pieces, lines) => {
+                        const id = removeAsk.id;
+                        setRemoveAsk(null);
+                        router.delete(route('admin.orders.destroy', id), { data: { pieces, lines }, preserveScroll: true });
+                    }}
+                />
+            )}
         </AdminLayout>
     );
 }

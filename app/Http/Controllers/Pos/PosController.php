@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Pos;
 
+use App\Exceptions\LedgerRefused;
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\PdfController;
 use App\Mail\NewOrderMail;
@@ -41,6 +42,7 @@ use App\Support\RedemptionChanged;
 use App\Support\OrderNumbers;
 use App\Support\OrderStatus;
 use App\Support\PosCashier;
+use App\Support\TillTicket;
 use App\Support\PosTerminal;
 use App\Support\ProductAddons;
 use App\Support\ReceiptVisibility;
@@ -64,6 +66,13 @@ use Illuminate\Validation\ValidationException;
 
 class PosController extends Controller
 {
+    /**
+     * ‏من باع البيعةَ الجارية وكيف عُرف — يُكتب مع الطلب (`TillTicket`).
+     *
+     * @var array{mode: string, ticket_id: ?int, reason: ?string}|null
+     */
+    private ?array $till = null;
+
     private function bid(): int
     {
         return auth()->user()->business_id ?? Demo::bid();
@@ -81,9 +90,9 @@ class PosController extends Controller
     }
 
     /** والصندوقُ بابُه: صنفٌ أُغلقت عنه نقطةُ البيع يُردّ هنا — بيعًا وتعليقًا (`SaleLines::POS`) */
-    private function priceItems(array $items, bool $lock = false): array
+    private function priceItems(array $items): array
     {
-        return $this->lines()->priceItems($items, $lock, SaleLines::POS);
+        return $this->lines()->priceItems($items, SaleLines::POS);
     }
 
     private function assertStock(array $lines, ?int $branchId = null): void
@@ -399,6 +408,13 @@ class PosController extends Controller
             'resume_id' => ['nullable', 'integer'],
             'coupon_code' => ['nullable', 'string', 'max:40'],
             'client_uuid' => ['nullable', 'string', 'max:64'],
+            /*
+             * ‏تذكرةُ من كان واقفًا على الصندوق يومَ أُتمّت البيعة، ومتى استلمها
+             * الجهازُ بساعته — انظر `TillTicket`. اختياريّتان: طابورُ شاشةٍ أقدم
+             * لا يحملهما، ورفضُه يُسقط بيعةً قُبض ثمنُها.
+             */
+            'till_ticket' => ['nullable', 'string', 'max:2048'],
+            'till_ticket_seen' => ['nullable', 'integer', 'min:0'],
             'redeem_points' => ['nullable', 'integer', 'min:0'],
             /*
              * وما وافق عليه الكاشيرُ من خصم النقاط، وأهي بيعةٌ تُرسل الآن أم
@@ -457,8 +473,29 @@ class PosController extends Controller
          * ليس عطبًا بل الحارس يعمل. فيُقرأ كما يُقرأ الفحص: بيعةٌ واحدة،
          * وفاتورةٌ واحدة تُطبع، ولا مخزونَ يُخصم مرّتين ولا دخلَ يُقيَّد مرّتين.
          */
+        /*
+         * ═══ ومن باعها؟ — يقوله الخادمُ لا الطابور ═══
+         *
+         * بيعةٌ تُرسل الآن من شاشتها: بائعُها الواقفُ على الصندوق (`PosCashier`)
+         * كما كان. وبيعةٌ وصلت من الطابور بعد انقطاع: بائعُها صاحبُ تذكرتها
+         * إن صحّت بوقائع الخادم (`TillTicket::attribute`) — لا من يقف الآن. وما لا
+         * يُثبَت بائعُه — مزوّرًا أو غيرَ مخوّل، أو قرارُه لصاحب النشاط — يُردّ هنا قبل
+         * أيّ كتابة ويبقى على الجهاز (موجز المالك Y). ومرسلُها يُكتب مع ما يُكتب.
+         */
+        $till = $this->tillAttribution($data);
+        if ($till['mode'] === TillTicket::REFUSED) {
+            $this->logTillReview('رُفضت بيعة طابورٍ قبل أي كتابة ('.$till['reason'].')'
+                .($till['claimed'] ? ' — تذكرتها لـ'.(\App\Models\User::where('business_id', $this->bid())->whereKey($till['claimed'])->value('name') ?? '—') : '')
+                .' — بقيت على الجهاز للمراجعة', $data);
+
+            throw ValidationException::withMessages(['till_ticket' => TillTicket::refusal((string) $till['reason'])]);
+        }
+        $this->till = ['mode' => $till['mode'], 'ticket_id' => $till['ticket_id'], 'reason' => $till['reason']];
+
         try {
-            $result = $this->completeSale($data);
+            $result = $till['mode'] === TillTicket::LIVE
+                ? $this->completeSale($data)
+                : PosCashier::attributeTo($till['cashier'], fn () => $this->completeSale($data));
         } catch (TotalChanged $e) {
             /*
              * والمبلغُ الصحيح يُردّ مع الرفض — يؤكّده الكاشيرُ ثمّ يدفع.
@@ -530,6 +567,46 @@ class PosController extends Controller
     }
 
     /**
+     * ‏كيف يُعرف بائعُ هذه البيعة — انظر `TillTicket`.
+     *
+     * @return array{mode: string, cashier: ?\App\Models\User, ticket_id: ?int, reason: ?string}
+     */
+    private function tillAttribution(array $data): array
+    {
+        if (empty($data['replay'])) {
+            return [
+                'mode' => TillTicket::LIVE,
+                'cashier' => null,
+                'ticket_id' => TillTicket::forThisSession($data['till_ticket'] ?? null),
+                'reason' => null,
+            ];
+        }
+
+        return TillTicket::attribute(
+            $data['till_ticket'] ?? null,
+            isset($data['queued_at']) ? (int) $data['queued_at'] : null,
+            isset($data['till_ticket_seen']) ? (int) $data['till_ticket_seen'] : null,
+            $this->bid(),
+            // ‏بالقراءة نفسِها التي أُصدرت بها التذكرة (`TillTicket::issue`)
+            Demo::activeBranchId(),
+            PosTerminal::current()?->id,
+        );
+    }
+
+    /**
+     * ‏سطرُ مراجعةٍ لطابور الصندوق في سجلّ النشاط — يراه صاحبُ النشاط وحده (`ActivityLog::booted`).
+     *
+     * بلا سرّ: لا تذكرةَ ولا توقيع. مفتاحُ البيعة (`client_uuid`) يربطه بما على الجهاز،
+     * ومرسلُها اسمُ صاحب الجلسة (`Activity::log`).
+     */
+    private function logTillReview(string $what, array $data, ?int $orderId = null): void
+    {
+        Activity::log('status', $what.' — مفتاحها '.($data['client_uuid'] ?? '—'), [
+            'subject_type' => TillTicket::REVIEW_SUBJECT, 'subject_id' => $orderId,
+        ]);
+    }
+
+    /**
      * البيع سبع كتابات مترابطة (طلب، بنود، مخزون، حركات، معاملة، نقاط، تنظيف
      * المعلّق). انقطاعٌ في المنتصف كان يترك طلبًا بلا معاملة مالية أو مخزونًا
      * منقوصًا بلا فاتورة — فتُنفَّذ كلها أو لا تُنفَّذ أيٌّ منها.
@@ -565,8 +642,10 @@ class PosController extends Controller
             }
 
             // بقفل: الفحص والخصم يجب أن يقعا على كمية لا تتغيّر تحتهما،
-            // وعلى رصيد الفرع الذي سيُخصم منه لا على مجموع الشركة
-            $lines = $this->priceItems($data['items'], lock: true);
+            // وعلى رصيد الفرع الذي سيُخصم منه لا على مجموع الشركة — والرفوفُ
+            // كلُّها بنداءٍ واحد، ما يُباع وما يستهلكه معًا (`SaleLines::lockShelves`)
+            $lines = $this->priceItems($data['items']);
+            $this->lines()->lockShelves($lines);
             $this->assertStock($lines, $branch['id']);
 
             /*
@@ -619,6 +698,22 @@ class PosController extends Controller
 
             // موعدٌ في المستقبل يعني طلبًا يُجهَّز لا بيعةً انتهت — انظر 'status' أدناه
             $scheduled = filled($data['scheduled_for'] ?? null);
+
+            /*
+             * ═══ والمتجرُ يُقفل هنا — قبل أوّل كتابة، لا عند القيد ═══
+             *
+             * كان صفُّه يُطلب أوّلَ مرّةٍ في `Ledger::post` آخرَ المعاملة. وقبله
+             * كتبت البيعةُ طلبَها وبنودَها وحركاتِها، وكلُّ صفٍّ منها يشير إلى
+             * المتجر بمفتاحٍ أجنبيّ فيأخذ على صفّه FOR KEY SHARE. فبابان فعلا ذلك
+             * معًا — بيعةٌ وإلغاءٌ أعاد رفًّا — يمسك كلٌّ منهما المشترك، ثمّ يطلب
+             * القفلَ الكامل فينتظر صاحبَه: جمودٌ تُسقط فيه قاعدةُ البيانات أحدَهما
+             * (40P01)، والكاشيرُ يرى «خطأ خادم».
+             *
+             * وبابٌ يأخذ القفلَ الكامل قبل أن يكتب لا يُرقّي قفلًا أبدًا. والترتيبُ
+             * ترتيبُ الموقع (`WebCheckout::place`): الرفوفُ ثمّ الكوبون ثمّ المتجر
+             * ثمّ الزبون — و`Ledger::post` بعدُ يجد القفلَ في يده.
+             */
+            Business::whereKey($bid)->lockForUpdate()->first();
 
             $customer = $this->customerFor($data['customer'] ?? null, $data['customer_id'] ?? null, $data['customer_phone'] ?? null);
             /*
@@ -732,6 +827,10 @@ class PosController extends Controller
                 // المعرّف لا الاسم وحده: لوحة أداء الموظفين تجمع المبيعات
                 // على user_id، وكان لا يُكتب أصلًا فتظهر الأرقام أصفارًا
                 'user_id' => PosCashier::id(),
+                // ‏ومن أرسلها، وبأيّ تذكرة، وكيف عُرف بائعُها — منفصلًا عن بائعها (`TillTicket`)
+                'sent_by_user_id' => auth()->id(),
+                'till_ticket_id' => $this->till['ticket_id'] ?? null,
+                'attribution' => $this->till['mode'] ?? null,
                 'branch_id' => $branch['id'],
                 'branch' => $branch['name'],
                 /*
@@ -991,10 +1090,18 @@ class PosController extends Controller
              * حسابٌ أُغلق أو صار له فرعٌ تحته — تجعل `Ledger::post` ترفض،
              * ولو رُبط بها البيع لتوقّف الصندوق عن العمل والزبون واقف. فيُقيَّد
              * الإخفاق في السجلّ باسمه ليُستدرَك بأمر finance:post-missing-sales.
+             *
+             * ورفضُ الدفاتر وحده (`LedgerRefused`) — لا كلُّ خطأ. فما سواه يُسقط البيعة
+             * كلَّها بسببه، والطابورُ يعيد إرسالها بمفتاحها:
+             *   - التزاحم (جمود): القيدُ لا يُرجَع إلى نقطة حفظه فيه، فابتلاعُه يجعل كلَّ
+             *     سطرٍ بعده يُردّ بـ«المعاملة ملغاة» (25P02) ويُخفي السبب؛
+             *   - انقطاعُ الاتّصال: يُصفّر Laravel عدّادَ المعاملات، فيكتب سطرُ السجلّ
+             *     باتّصالٍ جديد ويُقال للكاشير «تمّت» عن بيعةٍ لم تُحفظ؛
+             *   - وعطبٌ في الكود: بيعةٌ بلا قيد لا يعلم بها أحد.
              */
             try {
                 Books::recordSale($order);
-            } catch (\Throwable $e) {
+            } catch (LedgerRefused $e) {
                 Activity::log('updated', 'تعذّر ترحيل قيد البيع '.$order->number.': '.$e->getMessage(), [
                     'subject_id' => $order->id, 'subject_type' => 'order',
                 ]);

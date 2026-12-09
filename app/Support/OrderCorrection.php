@@ -173,7 +173,7 @@ class OrderCorrection
             // ومستحقُّ البوتيك بالكمّيّة الجديدة وبسعر البيعة — عكسٌ ثمّ صفٌّ جديد
             BoutiqueDues::resizeItem($item, $newQty, $reason);
             // وحصّتُه المقيَّدةُ يومَ البيع تُعكس قبل أن يتغيّر أو يُحذف — وتُقيَّد من جديد بما يصير إليه مع قيد البيعة (`syncBooks`)
-            BoutiqueSaleAccrual::release($item, PosCashier::id() ?? auth()->id(), $reason);
+            BoutiqueSaleAccrual::release($item, PosCashier::id() ?? auth()->id(), $reason, true);
 
             $removed = null;
             if ($newQty === 0) {
@@ -1225,7 +1225,7 @@ class OrderCorrection
             // القديمُ يعود إلى الرفّ بطريقه — ثمّ يُحذف كما يحذفه تصحيحُ الكمّيّة إلى صفر
             self::moveStock($order, $locked, $oldQty);
             BoutiqueDues::resizeItem($locked, 0, $reason);
-            BoutiqueSaleAccrual::release($locked, PosCashier::id() ?? auth()->id(), $reason);
+            BoutiqueSaleAccrual::release($locked, PosCashier::id() ?? auth()->id(), $reason, true);
             $locked->loadMissing('addons.addon');
             self::releaseAddons($order, $locked);
             // ‏ويُلتقط سجلُّ القديم قبل أن يُحذف (`OrderLineRemovals`)

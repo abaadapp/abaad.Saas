@@ -35,6 +35,9 @@ use Illuminate\Support\Carbon;
  */
 final class BoutiqueSaleAccrual
 {
+    /** @var array<int, string> بنودٌ عُكس قيدُها لتُقيَّد من جديد: معرّف البند ← تصنيفه المختوم */
+    private static array $released = [];
+
     /** مصدرُ القيد — قصيرٌ: عكسُه يُقصَّر عند ثلاثين حرفًا */
     public const SOURCE = 'حصة بوتيك يوم البيع';
 
@@ -105,6 +108,10 @@ final class BoutiqueSaleAccrual
      */
     public static function accrue(Order $order, Carbon $at): void
     {
+        // ما عُكس لإعادة قيده يُستهلك بأوّل قيدٍ بعده — ولا يبقى منه شيءٌ لبندٍ حُذف
+        $pending = self::$released;
+        self::$released = [];
+
         $items = OrderItem::where('order_id', $order->id)
             ->whereNotNull('boutique_id')->whereNull('boutique_settlement_id')->whereNull('boutique_accrual_entry_id')
             ->orderBy('id')->get();
@@ -115,8 +122,10 @@ final class BoutiqueSaleAccrual
 
         $bid = (int) $order->business_id;
         $since = AccountingPolicies::since($bid, BoutiqueSwitches::SALE_ACCRUAL);
+        $kept = array_intersect_key($pending, array_flip($items->pluck('id')->map(fn ($i) => (int) $i)->all()));
 
-        if ($since === null) {
+        // وبندٌ قُيّد يومَ بيعه يُقيَّد من جديد بعد تصحيحه ولو أُطفئ المفتاحُ الآن: «ما صدر أثناءه يبقى مستحقًّا إن أُطفئ»
+        if ($since === null && $kept === []) {
             return;
         }
 
@@ -127,12 +136,16 @@ final class BoutiqueSaleAccrual
 
         foreach ($items as $item) {
             // ما بيع قبل التشغيل يبقى على طريق الورقة — ولا يُملأ بأثرٍ رجعيّ ولو صُحّح الطلبُ بعده
-            if ($item->created_at !== null && $item->created_at->lt($since)) {
+            $stamp = $kept[(int) $item->id] ?? null;
+            if ($stamp === null && ($since === null || ($item->created_at !== null && $item->created_at->lt($since)))) {
                 continue;
             }
 
             // وما لم يُصنَّف أو يبيعه البوتيكُ باسمه يبقى على الورقة: لا قيدَ يومَ البيع (`accountKeyFor`)
-            $decision = self::decide($boutiques->get($item->boutique_id), $at);
+            // والبندُ المقيَّد من قبل يبقى على تصنيفه المختوم لا على تصنيف اليوم
+            $decision = $stamp !== null
+                ? ['account' => $stamp === Boutique::CLASS_PRINCIPAL ? 'consigned_cogs' : 'boutique_shares', 'class' => $stamp]
+                : self::decide($boutiques->get($item->boutique_id), $at);
             if ($decision === null) {
                 continue;
             }
@@ -180,9 +193,9 @@ final class BoutiqueSaleAccrual
      *
      * بعد الورقة لا يُعكس شيء: القيدُ جزءٌ من دَينها، وما يُنقصه إشعارُ المرتجع.
      */
-    public static function release(OrderItem $item, ?int $userId = null, ?string $reason = null): void
+    public static function release(OrderItem $item, ?int $userId = null, ?string $reason = null, bool $reaccrue = false): void
     {
-        $fresh = OrderItem::query()->whereKey($item->id)->first(['id', 'order_id', 'boutique_settlement_id', 'boutique_accrual_entry_id', 'boutique_accrued']);
+        $fresh = OrderItem::query()->whereKey($item->id)->first(['id', 'order_id', 'boutique_settlement_id', 'boutique_accrual_entry_id', 'boutique_accrued', 'boutique_accrual_class']);
 
         if ($fresh === null || $fresh->boutique_accrued === null || $fresh->boutique_settlement_id !== null) {
             return;
@@ -193,6 +206,26 @@ final class BoutiqueSaleAccrual
         }
 
         OrderItem::whereKey($item->id)->whereNull('boutique_settlement_id')->update(['boutique_accrued' => null, 'boutique_accrual_entry_id' => null, 'boutique_accrual_class' => null]);
+
+        // وما قُيّد يومَ بيعه يبقى مقيَّدًا بما يصير إليه ولو أُطفئ المفتاحُ أو أُعيد تشغيلُه بعد البيع (`accrue`)
+        if ($reaccrue && $fresh->boutique_accrual_class !== null) {
+            self::$released[(int) $item->id] = (string) $fresh->boutique_accrual_class;
+        }
+    }
+
+    /**
+     * يعكس قيدَ بندٍ لم تحمله ورقةٌ ويقيّده من جديدٍ بما صار إليه صافيه (بعد إرجاعٍ يُخصم من ورقته) — في اليوم الذي بيع فيه.
+     * والبندُ الذي صار صافيه صفرًا لا قيدَ له.
+     */
+    public static function refresh(OrderItem $item, Order $order, ?int $userId = null, ?string $reason = null): void
+    {
+        $fresh = OrderItem::query()->whereKey($item->id)->first(['id', 'boutique_settlement_id', 'boutique_accrued']);
+        if ($fresh === null || $fresh->boutique_accrued === null || $fresh->boutique_settlement_id !== null) {
+            return;
+        }
+
+        self::release($item, $userId, $reason, true);
+        self::accrue($order, $order->ordered_at ?? now());
     }
 
     /** يعكس كلَّ ما قُيّد لبنود هذا الطلب قبل ورقتها — إلغاؤه أو إعادةُ ترحيل بيعته */

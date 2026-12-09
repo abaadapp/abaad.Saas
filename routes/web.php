@@ -319,8 +319,13 @@ Route::middleware('auth')->group(function () {
  *
  * وليس دفترَ زبائنِ التجّار: لا مسارَ في هذه المجموعة يبلغ `customers`
  * ولا `orders` ولا `whatsapp_messages` — انظر `CrmStaysOutOfTenantDataTest`.
+ *
+ * و`tenant` على المجموعة كلّها لا على الردّ وحده — بقرار المالك: الموقوفُ
+ * والمحذوفُ لا يقرأ ولا يفتح مرفقًا ولا يستقبل جرسًا ولا يردّ من الطلب التالي،
+ * ولو بقيت جلستُه؛ يُخرَج منها وتُبطَل. و`role` يمسك تغييرَ الدور ولا يرى الحال.
+ * ومديرُ المنصّة لا يمسّه `tenant` (`Tenancy::blockReason`).
  */
-Route::prefix('super-admin/crm')->name('super-admin.crm.')->middleware(['auth', 'role:platform_sales'])->group(function () {
+Route::prefix('super-admin/crm')->name('super-admin.crm.')->middleware(['auth', 'role:platform_sales', 'tenant'])->group(function () {
     Route::get('/', [CrmController::class, 'dashboard'])->name('dashboard');
     Route::get('/pipeline', [CrmController::class, 'pipeline'])->name('pipeline');
     Route::get('/tasks', [CrmController::class, 'tasks'])->name('tasks');
@@ -346,7 +351,16 @@ Route::prefix('super-admin/crm')->name('super-admin.crm.')->middleware(['auth', 
      * البيع مع من يريد أن يشتري. ولا مسارَ هنا يبلغ `support_conversations`.
      */
     Route::get('/conversations', [CrmConversationController::class, 'index'])->name('conversations');
-    // والبدءُ والردُّ والمساعدُ لمدير المنصّة وحدَه — في مجموعته تحت (`role:super_admin`)
+    /*
+     * والردُّ اليدويُّ لفريق المبيعات — بقرار المالك: نصٌّ يكتبه الموظّف، لمحادثةٍ
+     * واحدة، من رقم مبيعات أبعاد وحدَه، وداخل نافذة الأربع والعشرين ساعة.
+     *
+     * والموقوفُ والمحذوفُ يُردّان بـ`tenant` المجموعة — انظر أعلاها.
+     * والنصُّ وحدَه لموظّف المبيعات (لا مرفق ولا مساعد) — يُفرض في المتحكّم.
+     *
+     * والبدءُ والمساعدُ وحكمُه لمدير المنصّة وحدَه — في مجموعته تحت (`role:super_admin`).
+     */
+    Route::post('/conversations/{id}/reply', [CrmConversationController::class, 'reply'])->name('conversations.reply');
     /*
      * وبابُ المرفق قبل `/{id}` المفتوحة — وإلّا التقطتها هي.
      *
@@ -603,14 +617,13 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     Route::post('/crm/leads/{id}/convert', [CrmController::class, 'convert'])->name('crm.leads.convert');
 
     /*
-     * ومحادثاتُ واتساب المبيعات: القراءةُ في CRM لموظّف المبيعات، أمّا ما يُرسل
-     * أو يُعدّ للإرسال أو ينادي المساعد فلمدير المنصّة وحدَه — لم يُعتمد لغيره.
+     * ومحادثاتُ واتساب المبيعات: القراءةُ والردُّ اليدويُّ في CRM لموظّف المبيعات،
+     * أمّا البدءُ برقمٍ جديد وما ينادي المساعد فلمدير المنصّة وحدَه — لم يُعتمد لغيره.
      *
      * المساعدُ يقترح — ولا يُرسل. بابان لا باب: `suggest` يُولّد نصًّا يعود
      * إلى الشاشة، و`reply` يُخرجه. ودمجُهما يجعل ضغطةً واحدةً ترسل ما لم يقرأه أحد.
      */
     Route::post('/crm/conversations/start', [CrmConversationController::class, 'start'])->name('crm.conversations.start');
-    Route::post('/crm/conversations/{id}/reply', [CrmConversationController::class, 'reply'])->name('crm.conversations.reply');
     Route::post('/crm/conversations/{id}/suggest', [CrmConversationController::class, 'suggest'])->name('crm.conversations.suggest');
     Route::post('/crm/conversations/{id}/feedback', [CrmConversationController::class, 'feedback'])->name('crm.conversations.feedback');
 
@@ -1985,6 +1998,15 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::delete('/customer-invoices/{id}/attachments/{attachment}', [CustomerInvoiceController::class, 'detach'])
         ->name('customerInvoices.detach');
     Route::post('/customer-invoices/{id}/remind', [CustomerInvoiceController::class, 'remind'])->name('customerInvoices.remind');
+    /*
+     * إرسالُ الفاتورة نفسِها عبر واتساب المتجر — بالمسار القائم (`WhatsAppAutomation`) وسجلّه.
+     *
+     * وليس بديلَ «ذكّره بواتسابك» أعلاه: ذاك يفتح واتساب التاجر ليضغط هو، وهذا يُدرج
+     * رسالةً بقالبٍ معتمَد من رقم المتجر. وبابُه بابُ قسمه (`orders`) كأخيه، ويُرسَل
+     * مرّةً لكلّ نافذة (`InvoiceWhatsAppSend`).
+     */
+    Route::post('/customer-invoices/{id}/whatsapp-send', [CustomerInvoiceController::class, 'sendWhatsApp'])
+        ->whereNumber('id')->middleware('throttle:20,1,customer-invoice-whatsapp')->name('customerInvoices.whatsappSend');
     /*
      * ورابطُ دفعٍ لباقي الفاتورة — من صفحتها، بفعل الطلب وحده لا بقسم «المالية»
      * (`PaymentRequestController`). والقائمُ بالمبلغ نفسِه يُعاد لا يُكرَّر.

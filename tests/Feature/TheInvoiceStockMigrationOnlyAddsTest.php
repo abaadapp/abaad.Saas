@@ -8,6 +8,7 @@ use App\Models\Product;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -57,7 +58,7 @@ class TheInvoiceStockMigrationOnlyAddsTest extends TestCase
         ];
     }
 
-    #[\PHPUnit\Framework\Attributes\DataProvider('witnesses')]
+    #[DataProvider('witnesses')]
     public function test_going_back_is_refused_while_a_row_carries_the_column(string $column, mixed $value): void
     {
         $this->movement([$column => $value]);
@@ -87,6 +88,31 @@ class TheInvoiceStockMigrationOnlyAddsTest extends TestCase
             $this->assertTrue(Schema::hasColumn('inventory_movements', $c), $c);
         }
         $this->assertSame('-1', (string) DB::table('inventory_movements')->where('id', $old->id)->value('quantity'), 'الصفُّ القديمُ كما هو');
+    }
+
+    /**
+     * والفهرسُ الفريد جزئيٌّ على ما له مصدر: حركتان قديمتان متطابقتان (بيعان للصنف نفسِه بلا مصدر) تُكتبان معًا كما قبل الهجرة؛
+     * وكلُّ صفٍّ قديمٍ يخرج من النزول والصعود بأعمدته القديمة كلّها كما هي.
+     */
+    public function test_movements_without_a_source_are_never_held_by_the_index_and_old_rows_come_back_byte_for_byte(): void
+    {
+        $a = $this->movement();
+        $b = $this->movement();
+        $this->assertNotSame($a->id, $b->id);
+        $this->assertSame(2, DB::table('inventory_movements')->whereNull('source_type')->count(), 'ردّ الفهرسُ حركةً بلا مصدر');
+
+        $old = array_values(array_diff(Schema::getColumnListing('inventory_movements'), self::COLUMNS));
+        sort($old);
+        $read = fn () => DB::table('inventory_movements')->orderBy('id')->get($old)->map(fn ($r) => (array) $r)->all();
+        $before = $read();
+
+        $this->migration()->down();
+        $this->migration()->up();
+        $this->assertSame($before, $read(), 'تغيّر صفٌّ قديم عبر النزول والصعود');
+
+        // وبعد الصعود ثانيةً: حركةٌ ثالثةٌ بلا مصدر تُكتب أيضًا
+        $this->movement();
+        $this->assertSame(3, DB::table('inventory_movements')->whereNull('source_type')->count());
     }
 
     /**

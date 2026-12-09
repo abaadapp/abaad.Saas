@@ -779,8 +779,14 @@ class ACustomerInvoiceOwesItsBoutiqueOnceItIsCollectedTest extends TestCase
         }
         $this->assertSame($before, [CustomerCreditNote::count(), JournalEntry::count()]);
         $this->assertSame(20.0, (float) $this->credit($invoice, 20)->amount);
-        // والخصمُ لا يسأل عن القطع كما كان
-        $this->assertSame(10.0, (float) $this->credit($invoice, 10, [], CustomerCreditNote::DISCOUNT)->amount);
+        // والخصمُ بمبلغٍ وحده لا يتجاوز ما بقي للبنود العاديّة كذلك (قرار المالك 2026-12-09 — `BoutiqueAmountCap`): استُنفد بالإرجاع
+        try {
+            $this->credit($invoice, 10, [], CustomerCreditNote::DISCOUNT);
+            $this->fail('قُبل خصمٌ بمبلغٍ يمسّ ثمنَ قطع البوتيك الباقية');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('لا يُصدَر إشعارٌ بمبلغٍ وحده بأكثر من 0.000', $e->getMessage());
+        }
+        $this->assertSame($before[0] + 1, CustomerCreditNote::count());
     }
 
     public function test_the_whole_piece_returned_leaves_nothing_to_settle(): void

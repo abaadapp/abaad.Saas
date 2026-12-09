@@ -55,9 +55,11 @@ class ABareReturnOnABoutiqueInvoiceIsRefusedEverywhereTest extends TestCase
     use RefreshDatabase;
     use TurnsOnAccountingPolicies;
 
-    private const ORDER_OFF = 'على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده — أرجِعها بإلغاء طلبها فيُسأل عن كل قطعة. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.';
+    // والمفاتيحُ مطفأة: قطعةُ الطلب لا تُرجَع بالبنود، فإلغاءُ طلبها طريقُها الأخير — لا يُغلقه إشعارُ مبلغٍ بأيّ سبب (`BoutiqueAmountCap`)
+    private const ORDER_OFF = 'على هذه الفاتورة قطعة بوتيك من طلب لا تُرجَع بالبنود الآن، وإلغاء طلبها طريقُها الوحيد — وإشعارٌ بمبلغٍ وحده يغلقه. ألغِ الطلب أوّلًا فيُسأل عن كل قطعة، ثم بِع من جديد ما يبقى مع العميل؛ أو سمِّ في الإشعار طلبًا ليست فيه قطعة بوتيك.';
 
-    private const ORDER_LINES = 'على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده — سمِّ البنود المُرجَعة وحال كل قطعة (الإرجاع بالبنود)، أو ألغِ الطلب. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.';
+    // والإرجاعُ بالبنود مشغّل: فوق ما بقي للبنود العاديّة (120.000 − الحقيبتان 100.000 = 20.000) يُردّ ويُسمّى طريقُه
+    private const ORDER_LINES = 'على هذه الفاتورة قطعة بوتيك لم تُرجَع قيمتها 100.000 — لا يُصدَر إشعارٌ بمبلغٍ وحده بأكثر من 20.000، وهو ما بقي للبنود العاديّة. لما زاد: سمِّ البنود المُرجَعة وحال كل قطعة (الإرجاع بالبنود)، أو ألغِ طلبها. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.';
 
     private const DIRECT = 'على هذه الفاتورة قطعة بوتيك: لا يُرجَع مبلغٌ وحده — قل في «قطع البوتيك» كم عاد من كل قطعة (والصفر جواب). وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.';
 
@@ -337,8 +339,10 @@ class ABareReturnOnABoutiqueInvoiceIsRefusedEverywhereTest extends TestCase
         }, self::ORDER_OFF, $invoice, 'طلبٌ من الخدمة');
 
         // وطلبٌ معلّقٌ كُتب قبل هذا القرار: خصمٌ يُطلب ثمّ يصير «إرجاعًا» كما كان يُكتب — اعتمادُه يُردّ ولا يُكتب شيء
-        $row = FinancialCorrections::requestCreditNote($invoice->fresh(), ['amount' => 50, 'tax_amount' => 0, 'reason' => 'عادت', 'basis' => CustomerCreditNote::DISCOUNT, 'token' => 'req-old'], $this->owner);
-        $row->forceFill(['payload' => ['basis' => CustomerCreditNote::RETURN] + $row->payload])->save();
+        // (يُكتب على فاتورةٍ بلا قطعة ثمّ يُنقل إليها — فالبابُ اليومَ لا يكتبه عليها بأيّ سبب)
+        $plain = $this->billed([[$this->rose, 6]]);
+        $row = FinancialCorrections::requestCreditNote($plain->fresh(), ['amount' => 50, 'tax_amount' => 0, 'reason' => 'عادت', 'basis' => CustomerCreditNote::DISCOUNT, 'token' => 'req-old'], $this->owner);
+        $row->forceFill(['customer_invoice_id' => $invoice->id, 'fingerprint' => FinancialCorrections::fingerprint($invoice->fresh()), 'payload' => ['basis' => CustomerCreditNote::RETURN] + $row->payload])->save();
         $this->assertRefusedAndStill(function () use ($row) {
             try {
                 FinancialCorrections::approve($row->fresh(), $this->approver);
@@ -347,7 +351,7 @@ class ABareReturnOnABoutiqueInvoiceIsRefusedEverywhereTest extends TestCase
             }
 
             return [];
-        }, self::ORDER_OFF, $invoice, 'اعتمادُ طلبٍ قديم');
+        }, 'لا يُنفَّذ طلبُ الإشعار هذا: '.self::ORDER_OFF, $invoice, 'اعتمادُ طلبٍ قديم');
         $this->assertSame(FinancialCorrection::PENDING, $row->fresh()->status);
     }
 
@@ -405,25 +409,17 @@ class ABareReturnOnABoutiqueInvoiceIsRefusedEverywhereTest extends TestCase
     }
 
     /**
-     * والحالُ التي لا طريقَ فيها والمفاتيحُ مطفأة: على الفاتورة إشعارٌ يدويٌّ قبله (خصم) — فإلغاءُ الطلب مردود
-     * (`BilledOrderCancel`)، والإرجاعُ بالبنود مطفأ. فالرسالةُ لا تسمّي طريقًا ميّتًا: تقول إنّ الإلغاءَ مردودٌ ولماذا.
+     * والمفاتيحُ مطفأة: إلغاءُ الطلب طريقُ القطعة الوحيد، وإشعارُ «خصم» بمبلغٍ وحده كان يُغلقه (`BilledOrderCancel` يردّ
+     * الإلغاءَ بعد إشعارٍ لا يسمّي طلبًا) — فلا يُكتب، والإلغاءُ يبقى مفتوحًا.
      */
-    public function test_with_a_manual_note_before_it_the_refusal_names_no_dead_path_and_cancelling_is_refused_too(): void
+    public function test_with_every_key_off_an_amount_note_of_any_basis_cannot_close_the_cancel_path(): void
     {
         $invoice = $this->billed([[$this->bag, 2], [$this->rose, 2]]);
-        $this->assertSame([], $this->door($invoice, ['amount' => 9, 'basis' => CustomerCreditNote::DISCOUNT]));
         $order = Order::where('business_id', $this->shop->id)->sole();
-        $why = BilledOrderCancel::refusal($order);
-        $this->assertNotNull($why);
-
-        $this->assertRefusedAndStill(fn () => $this->bare($invoice, 50),
-            'على هذه الفاتورة قطعة بوتيك من طلب: لا يُرجَع مبلغٌ وحده، وإلغاء طلبها مردود الآن — '.$why, $invoice, 'لا طريق');
-
-        $before = $this->world($invoice);
-        session()->forget('errors');
-        $this->delete(route('admin.orders.destroy', $order->number))->assertSessionHasErrors('order');
-        $this->assertSame($before, $this->world($invoice));
-        $this->assertSame(OrderStatus::COMPLETED, $order->fresh()->status);
+        foreach ([CustomerCreditNote::DISCOUNT, CustomerCreditNote::ERROR, CustomerCreditNote::RETURN] as $basis) {
+            $this->assertRefusedAndStill(fn () => $this->door($invoice, ['amount' => 9, 'basis' => $basis]), self::ORDER_OFF, $invoice, 'إشعار '.$basis);
+        }
+        $this->assertNull(BilledOrderCancel::refusal($order), 'إلغاءُ الطلب ما زال مفتوحًا');
     }
 
     public function test_with_the_return_rules_on_the_message_names_return_by_lines_and_it_works(): void
@@ -443,7 +439,7 @@ class ABareReturnOnABoutiqueInvoiceIsRefusedEverywhereTest extends TestCase
         // حقيبتان × 50.000 + وردتان × 10.000 = 120.000
         $invoice = $this->billed([[$this->bag, 2], [$this->rose, 2]]);
         $this->assertSame(120.0, round((float) $invoice->total, 3));
-        $this->assertSame([self::ORDER_LINES], $this->bare($invoice, 10), 'ما دامت الحقيبتان باقيتين يُرفض المبلغ وحده');
+        $this->assertSame([self::ORDER_LINES], $this->bare($invoice, 20.001), 'ما دامت الحقيبتان باقيتين لا يُردّ بمبلغٍ وحده أكثرُ من الورد');
 
         // تُرجَع الحقيبتان كلتاهما بالبنود: 100.000، ولم يعد على الفاتورة ما يُستحقّ للبوتيك
         $bagKey = (string) collect(CustomerInvoiceEdits::state($invoice->fresh())['lines'])->first(fn ($l) => str_starts_with((string) $l['description'], 'حقيبة'))['key'];
@@ -460,7 +456,8 @@ class ABareReturnOnABoutiqueInvoiceIsRefusedEverywhereTest extends TestCase
 
     public function test_the_discount_basis_is_not_refused_and_leaves_the_boutique_due_numbers_balanced_and_isolated(): void
     {
-        // توثيقٌ لا تغيير (ع-5): أساس «خصم» يُقبل على فاتورة فيها قطعة بوتيك ولا يمسّ مستحقَّه — قرار المالك
+        // «خصم» داخل ما بقي للبنود العاديّة يُقبل ولا يمسّ مستحقَّ البوتيك (قرار المالك 2026-12-09) — والإرجاعُ بالبنود مشغّل فطريقُ القطعة باقٍ
+        $this->turnOnPolicy($this->shop->id, InvoiceLoyalty::RETURN_RULES, BoutiquePartialReturns::POLICY, BoutiquePartialReturns::NETTING);
         $other = Business::create(['name' => 'متجر آخر', 'type' => 'محل ورد', 'status' => 'نشط']);
         $invoice = $this->billed([[$this->bag, 2], [$this->rose, 2]]);   // 120.000
         $dueBefore = Boutiques::statement($this->shop->id, $this->lama->id, '2027-02');
@@ -489,12 +486,15 @@ class ABareReturnOnABoutiqueInvoiceIsRefusedEverywhereTest extends TestCase
 
     public function test_a_discount_on_a_boutique_invoice_and_a_bare_return_on_a_plain_one_still_go_through(): void
     {
+        // والمفاتيحُ مطفأة: الخصمُ على فاتورةٍ فيها قطعةُ طلبٍ يُغلق طريقَها الأخير فيُردّ؛ وعلى فاتورةٍ بلا قطعةٍ يمرّ كما كان
         $boutique = $this->billed([[$this->bag, 1], [$this->rose, 1]]);
-        $this->assertSame([], $this->door($boutique, ['amount' => 5, 'basis' => CustomerCreditNote::DISCOUNT]));
+        $this->assertSame([self::ORDER_OFF], $this->door($boutique, ['amount' => 5, 'basis' => CustomerCreditNote::DISCOUNT]));
 
         $plain = $this->billed([[$this->rose, 3]]);
         $this->assertFalse(BoutiquePartialReturns::ordersCarryPieces($plain));
         $this->assertSame([], $this->bare($plain, 10));
-        $this->assertSame(2, CustomerCreditNote::count());
+        $this->assertSame([], $this->door($plain, ['amount' => 5, 'basis' => CustomerCreditNote::DISCOUNT]));
+        $this->assertSame([], $this->door($plain, ['amount' => 5, 'basis' => CustomerCreditNote::ERROR]));
+        $this->assertSame(3, CustomerCreditNote::count());
     }
 }

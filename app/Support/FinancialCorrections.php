@@ -350,6 +350,11 @@ final class FinancialCorrections
                 throw new RuntimeException($why);
             }
 
+            // وسقفُ إشعار المبلغ لكلّ سبب على فاتورةٍ عليها قطعةُ بوتيك — ويُسأل ثانيةً عند التنفيذ تحت القفل (`BoutiqueAmountCap`)
+            if ($lines === null && ($why = BoutiqueAmountCap::refusal($locked, $pieces === null ? null : BoutiqueInvoiceDues::noteItems($locked, $pieces), $amount, $forOrder)) !== null) {
+                throw new RuntimeException($why);
+            }
+
             if (($why = self::nobodyToApprove($bid, $user)) !== null) {
                 throw new RuntimeException($why);
             }
@@ -536,6 +541,15 @@ final class FinancialCorrections
                 $items = BoutiqueInvoiceDues::noteItems($invoice, $pieces);
                 $items = $items === [] ? null : $items;
             }
+        }
+
+        /*
+         * وطلبٌ كُتب قبل سقف إشعار المبلغ (أو تغيّرت الفاتورةُ بعده) يُردّ عند تنفيذه بسببه — ولا يُكتب شيء.
+         * ويُسأل ثانيةً تحت القفل في الإصدار نفسِه (`CustomerInvoices::creditNote`).
+         */
+        if (empty($row->payload['lines']) && ($why = BoutiqueAmountCap::refusal($invoice, $items, (float) $row->payload['amount'],
+            isset($row->payload['order_id']) ? (int) $row->payload['order_id'] : null)) !== null) {
+            throw new RuntimeException(__('لا يُنفَّذ طلبُ الإشعار هذا: :why', ['why' => $why]));
         }
 
         return CustomerInvoices::creditNote(

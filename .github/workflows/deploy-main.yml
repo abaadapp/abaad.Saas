@@ -28,10 +28,22 @@
 # التي بعدها قبل أن تُفحص. فتُقارَن البصمتان، وما اختلفتا يُترَك للدفعة
 # الأحدث: بوابتُها هي التي تنشرها حين تخضرّ.
 #
+# ═══ ويُنشر ما فُحص بعينه — لا رأسُ main لحظةَ السحب ═══
+#
+# المقارنةُ أعلاه تترك للدفعة الأحدث رأسًا تغيّر قبل البدء. وبين المقارنة والسحب على الخادم
+# ثوانٍ قد يتقدّم فيها main أيضًا. فتُرسَل البصمةُ التي أثبتتها البوّابة
+# (`workflow_run.head_sha`) نصًّا بعد عنوان SSH، و`deploy.sh` على الخادم يقرؤها من
+# `SSH_ORIGINAL_COMMAND` — ٤٠ خانةً لا غير، وإلّا رفض — وينشرها بعينها: إلى الأمام وحده،
+# وعلى main، وHEAD بعد الدمج هو هي. ثمّ يُقارَن ما قال الخادمُ إنّه نشره بما أُرسل قبل الوسم.
+# واليدويّ (`workflow_dispatch`) يُرسل رأسَ main **بعد** أن يتحقّق أنّ «Main Gate» أثبتته:
+# كلُّ تشغيلٍ لفحصها على تلك البصمة ناجح، ولا تُغني إعادةٌ خضراء عن سقوط.
+# (أوّلُ نشرٍ بعد دمج هذا يجري بسكربت الخادم القديم: يتجاهل البصمة ويسحب الرأس، والمقارنةُ
+# أعلاه تحرسه كما اليوم. ومن النشر الثاني يُثبَّت على البصمة.)
+#
 # ═══ والمفتاح لا يفتح صدفة ═══
 #
 # مفتاحُ النشر مقيَّدٌ في `authorized_keys` بـ`command=`: مهما أُرسل عبره
-# يُنفَّذ سكربتُ النشر وحدَه. فتسرّبُه يعني نشرَ ما على main — لا جذرًا على
+# يُنفَّذ سكربتُ النشر وحدَه — وما يُرسَل يصله نصًّا يُفحص، لا أمرًا. فتسرّبُه يعني نشرَ ما على main — لا جذرًا على
 # خادمٍ يواجه الإنترنت. والمستودعُ عامّ، والأسرارُ لا تصل إلى طلبات الدمج
 # من النسخ المتفرّعة.
 name: Deploy Main
@@ -52,6 +64,8 @@ concurrency:
 
 permissions:
   contents: write
+  # لليدويّ: قراءةُ فحص «Main Gate» على البصمة قبل إرسالها
+  checks: read
 
 jobs:
   deploy:
@@ -82,6 +96,37 @@ jobs:
             echo "SKIP=1" >> "$GITHUB_ENV"
           fi
 
+      # البصمةُ التي تُرسَل إلى الخادم — من الحدث، لا من رأس main لحظةَ السحب.
+      # والقيمُ في `env:` لا في نصّ السكربت: لا يُبنى أمرٌ من حقلٍ في الحدث.
+      - name: البصمة التي تُنشر
+        if: env.SKIP != '1'
+        env:
+          EVENT: ${{ github.event_name }}
+          CHECKED: ${{ github.event.workflow_run.head_sha }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = "workflow_run" ]; then
+            TARGET="$CHECKED"
+          else
+            # اليدويّ: رأسُ main الآن — ولا يُرسَل إلّا وفحصُ البوّابة عليه ناجحٌ في كلّ تشغيل
+            TARGET=$(git rev-parse origin/main)
+            NAME="شجرة main هي ما اجتاز CI الطلب"
+            runs=$(gh api "repos/$REPO/commits/$TARGET/check-runs?filter=all&per_page=100" \
+                     --jq "[.check_runs[] | select(.name == \"$NAME\") | .conclusion // \"pending\"]")
+            total=$(jq 'length' <<<"$runs")
+            bad=$(jq '[.[] | select(. != "success")] | length' <<<"$runs")
+            if [ "$total" -eq 0 ] || [ "$bad" -ne 0 ]; then
+              echo "::error::رأسُ main ($TARGET) لم تُثبته «Main Gate» (تشغيلات: $total، غيرُ ناجحة: $bad) — لا يُنشر يدويًّا ما لم يُثبَت"
+              exit 1
+            fi
+          fi
+          # ولا يُرسَل إلّا بصمةٌ كاملة — والخادمُ يرفض غيرها على أيّ حال
+          echo "$TARGET" | grep -Eqx '[0-9a-f]{40}' || { echo "::error::بصمةٌ غيرُ صالحة: $TARGET"; exit 1; }
+          echo "TARGET=$TARGET" >> "$GITHUB_ENV"
+          echo "يُنشر: $TARGET"
+
       - name: تهيئة مفتاح النشر
         if: env.SKIP != '1'
         env:
@@ -100,8 +145,9 @@ jobs:
           printf '%s\n' "$KNOWN" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
 
-      # ‏`command=` في authorized_keys تتجاهل ما يُرسَل وتُشغّل النشر، فلا
-      # أمرَ هنا. و`-T` لأنّ المفتاح يمنع الطرفية. والمخرجُ يُحفظ: السكربتُ
+      # ‏`command=` في authorized_keys تُشغّل النشرَ وحده مهما أُرسل، وما يُرسَل يصل إلى
+      # deploy.sh نصًّا في SSH_ORIGINAL_COMMAND: البصمةُ وحدها، فينشرها بعينها.
+      # و`-T` لأنّ المفتاح يمنع الطرفية. والمخرجُ يُحفظ: السكربتُ
       # يطبع «تمّ: من → إلى»، ومنه تُقرأ البصمةُ التي تعمل فعلًا.
       #
       # الاتّصالُ بحساب abaad-deploy لا root: النشرُ يجري بحساب يملك شجرةَ الكود،
@@ -116,7 +162,7 @@ jobs:
               -o IdentitiesOnly=yes \
               -o StrictHostKeyChecking=yes \
               -o ConnectTimeout=30 \
-              abaad-deploy@165.227.145.219 2>&1 | tee deploy.log
+              abaad-deploy@165.227.145.219 "$TARGET" 2>&1 | tee deploy.log
           test "${PIPESTATUS[0]}" -eq 0
 
       # الخادمُ فحص نفسه في `deploy.sh` (من داخله)؛ وهذا رأيٌ ثانٍ من الخارج.
@@ -158,6 +204,11 @@ jobs:
           git fetch --quiet origin main
           sha=$(git rev-parse --verify "${short}^{commit}")
           echo "deployed: $sha"
+          # وما نُشر هو ما أُرسل بعينه — وإلّا لا وسم: الوسمُ لا يقول «هذا ما فُحص» عن غيره
+          if [ "$sha" != "$TARGET" ]; then
+            echo "::error::الخادمُ نشر $sha لا ما أُرسل ($TARGET) — لا وسم"
+            exit 1
+          fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - name: الوسم

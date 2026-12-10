@@ -1073,17 +1073,34 @@ class Demo
             $expTrend['up'] = ! $expTrend['up'];
         }
 
-        // «مبيعات الشهر» باسمها في الشهر الجاري كما كانت — وفي غيره «مبيعات الفترة»
-        $salesLabel = $period->range() === 'month' ? __('مبيعات الشهر') : __('مبيعات الفترة');
+        /*
+         * ═══ كلُّ بطاقات النشاط تتبع الفترة — ولا بطاقتان برقمٍ واحد (قرار المالك 2026-12-09) ═══
+         *
+         * كانت «مبيعات اليوم» و«مقبوضات اليوم» ثابتتين على اليوم بجوار «مبيعات
+         * الشهر» — فمن اختار السنة رأى رقمين لليوم بين أرقام السنة، ومن اختار
+         * اليوم رأى بطاقتين برقمٍ واحد. فالمبيعاتُ بطاقةٌ واحدة والمقبوضاتُ
+         * بطاقةٌ واحدة، وكلتاهما للفترة المختارة، وعنوانُهما باسمها («مبيعات
+         * اليوم»، «مبيعات الشهر»…). والتطبيقُ المثبَّت (`todayCards`) يبقى على اليوم.
+         *
+         * ولكلّ بطاقةٍ مفتاحٌ ثابت (`key`) وعناوينُها القديمة (`aliases`) — فتخصيصُ
+         * التاجر المحفوظ بالعنوان ينتقل إلى المفتاح ولا يضيع (`StatGrid`).
+         */
+        $versus = self::versusNote($period);
+        $withVersus = fn (array $trend) => $trend === [] ? [] : $trend + ['versus' => $versus];
+
+        $expTrend = $expTrend === [] ? [] : $expTrend + ['versus' => $versus];
 
         $cards = [
-            self::salesTodayCard($bid, $branch),
-            array_merge(['label' => $salesLabel, 'value' => self::money($salesMonth), 'icon' => 'trending-up', 'color' => 'success'], $trendOf($salesMonth, $salesLastMonth)),
-            self::ordersCountCard($ordersMonth, $ordersLastMonth),
-            array_merge(['label' => __('متوسط قيمة الطلب'), 'value' => self::money($avg), 'icon' => 'calculator', 'color' => 'secondary'], $trendOf($avg, $avgLast)),
-            self::customersCard($bid, $prev ? [$start, $end, $prev[0], $prev[1]] : null),
-            self::lowStockCard($bid),
-            array_merge(['label' => __('إجمالي المصروفات'), 'value' => self::money($expMonth), 'icon' => 'arrow-down-circle', 'color' => 'danger'], $expTrend),
+            self::keyed(array_merge(
+                ['label' => self::periodLabel('sales', $period), 'value' => self::money($salesMonth), 'icon' => 'trending-up', 'color' => 'success'],
+                $withVersus($trendOf($salesMonth, $salesLastMonth)),
+                ['hint' => __('نقدًا وآجلًا، يومَ البيع أو صدور الفاتورة')],
+            ), 'sales', [__('مبيعات الشهر'), __('مبيعات الفترة')]),
+            self::keyed(array_merge(self::ordersCountCard($ordersMonth, $ordersLastMonth), $ordersLastMonth === null ? [] : ['versus' => $versus]), 'orders'),
+            self::keyed(array_merge(['label' => __('متوسط قيمة الطلب'), 'value' => self::money($avg), 'icon' => 'calculator', 'color' => 'secondary'], $withVersus($trendOf($avg, $avgLast))), 'average_order'),
+            self::keyed(self::customersCard($bid, $prev ? [$start, $end, $prev[0], $prev[1]] : null, true), 'customers'),
+            self::keyed(self::lowStockCard($bid), 'low_stock'),
+            self::keyed(array_merge(['label' => __('إجمالي المصروفات'), 'value' => self::money($expMonth), 'icon' => 'arrow-down-circle', 'color' => 'danger'], $expTrend), 'expenses'),
             /*
              * وخسارةٌ لا تُرسم خضراء.
              *
@@ -1091,16 +1108,84 @@ class Demo
              * تُعرض في بطاقةٍ خضراء. واللونُ أوّلُ ما تقرؤه العينُ على لوحةٍ
              * فيها ثماني بطاقات — قبل الرقم وقبل عنوانه.
              */
-            array_merge([
+            self::keyed(array_merge([
                 'label' => __('صافي الأرباح'), 'value' => self::money($net), 'icon' => 'piggy-bank',
                 'color' => $net < 0 ? 'danger' : 'success',
-            ], $trendOf($net, $netLast)),
+            ], $withVersus($trendOf($net, $netLast))), 'net_profit'),
         ];
 
-        // والمالُ بجوار البيع لا داخلَه — انظر `moneyCards`
-        array_splice($cards, 1, 0, self::moneyCards($bid, $branch));
+        // والمالُ بجوار البيع لا داخلَه — انظر `moneyCards`؛ والمقبوضاتُ للفترة نفسِها
+        array_splice($cards, 1, 0, self::moneyCards($bid, $branch, $period));
 
         return $cards;
+    }
+
+    /** مفتاحٌ ثابتٌ وعناوينُ قديمة — العنوانُ الحاليُّ منها دائمًا (`StatGrid::migrateHidden`) */
+    private static function keyed(array $card, string $key, array $aliases = []): array
+    {
+        return $card + ['key' => $key, 'aliases' => array_values(array_unique([...$aliases, $card['label']]))];
+    }
+
+    /**
+     * عنوانُ بطاقة النشاط باسم فترتها — «مبيعات اليوم»، «مقبوضات الشهر السابق»…
+     *
+     * والفترةُ بتاريخٍ معيّن (شهرٌ أو سنةٌ أو نطاقٌ أو مخصّصة) «الفترة»: اسمُها
+     * وتاريخاها في شريط الفترة فوق البطاقات.
+     */
+    public static function periodLabel(string $what, ReportingPeriod $period): string
+    {
+        $kind = $period->range() ?? $period->kind;
+
+        return match ($what) {
+            'sales' => match ($kind) {
+                'today' => __('مبيعات اليوم'),
+                'yesterday' => __('مبيعات أمس'),
+                'week' => __('مبيعات الأسبوع'),
+                'previous_week' => __('مبيعات الأسبوع السابق'),
+                'month' => $period->range() === 'month' ? __('مبيعات الشهر') : __('مبيعات الفترة'),
+                'previous_month' => __('مبيعات الشهر السابق'),
+                'year' => $period->range() === 'year' ? __('مبيعات السنة') : __('مبيعات الفترة'),
+                'previous_year' => __('مبيعات السنة السابقة'),
+                'all' => __('مبيعات كل الفترات'),
+                default => __('مبيعات الفترة'),
+            },
+            default => match ($kind) {
+                'today' => __('مقبوضات اليوم'),
+                'yesterday' => __('مقبوضات أمس'),
+                'week' => __('مقبوضات الأسبوع'),
+                'previous_week' => __('مقبوضات الأسبوع السابق'),
+                'month' => $period->range() === 'month' ? __('مقبوضات الشهر') : __('مقبوضات الفترة'),
+                'previous_month' => __('مقبوضات الشهر السابق'),
+                'year' => $period->range() === 'year' ? __('مقبوضات السنة') : __('مقبوضات الفترة'),
+                'previous_year' => __('مقبوضات السنة السابقة'),
+                'all' => __('مقبوضات كل الفترات'),
+                default => __('مقبوضات الفترة'),
+            },
+        };
+    }
+
+    /**
+     * ما تُقارَن به الفترة — يُكتب بجوار نسبة المقارنة فلا تُقرأ النسبةُ بلا أساس.
+     *
+     * الأزرارُ السريعة باسم سابقتها، وغيرُها بتاريخي الفترة السابقة (`ReportingPeriod::previous`).
+     */
+    public static function versusNote(ReportingPeriod $period): ?string
+    {
+        $prev = $period->previous();
+        if ($prev === null) {
+            return null;
+        }
+
+        return match ($period->range() ?? $period->kind) {
+            'today' => __('مقارنة بأمس'),
+            'week' => __('مقارنة بالأسبوع السابق'),
+            'month' => $period->range() === 'month' ? __('مقارنة بالشهر السابق') : null,
+            'year' => $period->range() === 'year' ? __('مقارنة بالسنة السابقة') : null,
+            default => null,
+        } ?? __('مقارنة بـ :from – :to', [
+            'from' => $prev[0]->toDateString(),
+            'to' => $prev[1]->copy()->subDay()->toDateString(),
+        ]);
     }
 
     /**
@@ -1128,7 +1213,8 @@ class Demo
             ];
         }
 
-        return [self::salesTodayCard($bid, $branch), ...self::moneyCards($bid, $branch)];
+        // فترةُ «اليوم» نفسُها التي تقرؤها اللوحة على «اليوم» — فالبطاقاتُ هي بطاقاتُها حرفًا ورقمًا
+        return [self::salesTodayCard($bid, $branch), ...self::moneyCards($bid, $branch, ReportingPeriod::preset('today'))];
     }
 
     /** «طلبات اليوم» عددًا مقابل أمس — الطلباتُ المباعة في الفرع المختار، بلا مبالغها */
@@ -1165,7 +1251,7 @@ class Demo
      *
      * @param  array{0: ?Carbon, 1: ?Carbon, 2: Carbon, 3: Carbon}|null  $bounds  [بداية، نهاية، بداية السابقة، نهايتها]
      */
-    private static function customersCard(int $bid, ?array $bounds): array
+    private static function customersCard(int $bid, ?array $bounds, bool $sayNew = false): array
     {
         $total = Customer::where('business_id', $bid)->count();
         $card = ['label' => __('عدد العملاء'), 'value' => (string) $total, 'icon' => 'users', 'color' => 'primary', 'hint' => __('رصيد حالي')];
@@ -1180,6 +1266,11 @@ class Demo
             ->when($to, fn ($q) => $q->where('created_at', '<', $to))->count();
         $before = Customer::where('business_id', $bid)
             ->where('created_at', '>=', $prevFrom)->where('created_at', '<', $prevTo)->count();
+
+        // والعددُ رصيدٌ حاليّ، والجددُ نشاطُ الفترة — يُقالان معًا بلا خلط
+        if ($sayNew) {
+            $card['hint'] = self::joinHint([__('رصيد حالي'), __('عملاء جدد في الفترة: :n', ['n' => $new])]);
+        }
 
         return array_merge($card, self::trend($new, $before));
     }
@@ -1223,11 +1314,12 @@ class Demo
         $today = $on(today());
         $yesterday = $on(today()->subDay());
 
-        return array_merge(
-            ['label' => __('مبيعات اليوم'), 'value' => self::money($today), 'icon' => 'shopping-bag', 'color' => 'primary'],
+        return self::keyed(array_merge(
+            ['label' => __('مبيعات اليوم'), 'value' => self::money($today), 'icon' => 'trending-up', 'color' => 'success'],
             self::trend($today, $yesterday),
+            ['versus' => __('مقارنة بأمس')],
             ['hint' => __('نقدًا وآجلًا، يومَ البيع أو صدور الفاتورة')],
-        );
+        ), 'sales', [__('مبيعات الشهر'), __('مبيعات الفترة')]);
     }
 
     /**
@@ -1252,10 +1344,18 @@ class Demo
      *
      * @return array<int, array<string, mixed>>
      */
-    private static function moneyCards(int $bid, ?int $branch): array
+    private static function moneyCards(int $bid, ?int $branch, ?ReportingPeriod $period = null): array
     {
-        $in = Receipts::between($bid, today(), today()->addDay(), $branch);
-        $inYesterday = Receipts::between($bid, today()->subDay(), today(), $branch)['total'];
+        /*
+         * المقبوضاتُ لفترة اللوحة مقارنةً بسابقتها — وبلا فترةٍ اليومُ وأمسُ
+         * كما كانت (التطبيقُ المثبَّت `todayCards`). و«كل الفترات» من أوّل
+         * التاريخ بلا مقارنة.
+         */
+        $from = $period ? ($period->start ?? Carbon::create(1970, 1, 1)) : today();
+        $to = $period ? ($period->end ?? now()->addYears(100)) : today()->addDay();
+        $before = $period ? $period->previous() : [today()->subDay(), today()];
+        $in = Receipts::between($bid, $from, $to, $branch);
+        $inYesterday = $before ? Receipts::between($bid, $before[0], $before[1], $branch)['total'] : null;
         $refunds = PaymobRefunds::awaiting($bid, $branch);
         /*
          * و«غير منسوب لفرع» في «كل الفروع» لمتجرٍ له فروع — ومتجرُ الفرع الواحد
@@ -1267,19 +1367,22 @@ class Demo
 
         $cards = [
             array_merge(
-                ['label' => __('مقبوضات اليوم'), 'value' => self::money($in['total']), 'icon' => 'wallet', 'color' => 'success'],
-                self::trend($in['total'], $inYesterday),
+                ['label' => $period ? self::periodLabel('receipts', $period) : __('مقبوضات اليوم'), 'value' => self::money($in['total']), 'icon' => 'wallet', 'color' => 'success'],
+                $inYesterday === null ? [] : self::trend($in['total'], $inYesterday),
+                $period && $inYesterday !== null ? ['versus' => self::versusNote($period)] : [],
                 ['hint' => self::joinHint([
                     abs($in['paymob']) > 0.0005 ? __('منه عبر Paymob :a', ['a' => self::isolatedMoney($in['paymob'])]) : null,
                     $in['out'] > 0.0005 ? __('بعد ردّ :a', ['a' => self::isolatedMoney($in['out'])]) : null,
                     $free($in['unattributed']),
                     self::refundsHint($refunds),
                 ], __('مالٌ وصل فعلًا'))],
+                $period ? ['key' => 'receipts', 'aliases' => array_values(array_unique([__('مقبوضات اليوم'), self::periodLabel('receipts', $period)]))] : [],
             ),
         ];
 
         $credit = $branch === null ? Receivables::credit($bid) : 0.0;
         $cards[] = [
+            'key' => 'receivables', 'aliases' => [__('مستحقات العملاء')],
             'label' => __('مستحقات العملاء'), 'value' => self::money(Receivables::outstanding($bid, $branch)),
             'icon' => 'banknote', 'color' => 'warning',
             'hint' => self::joinHint([
@@ -1293,6 +1396,7 @@ class Demo
         if (PaymentLinks::ready($bid) || DB::table('customer_payment_links')->where('business_id', $bid)->where('is_live', true)->exists()) {
             $wait = PaymentLinks::awaiting($bid, $branch);
             $cards[] = [
+                'key' => 'payment_links', 'aliases' => [__('روابط بانتظار الدفع')],
                 'label' => __('روابط بانتظار الدفع'), 'value' => self::money($wait['amount']),
                 'icon' => 'hourglass', 'color' => 'info',
                 'hint' => self::joinHint([
@@ -1728,7 +1832,7 @@ class Demo
              */
             'card_line' => GiftCardProduct::cardLine($it, $o),
             // قطعةُ بوتيكٍ خرجت من المحلّ بلا ورقة: نافذةُ التصحيح تسأل عن حال ما ينقص منها (`BoutiqueReturns::asksOnDecrease`)
-            'asks_condition' => \App\Support\BoutiqueReturns::asksOnDecrease($o, $it),
+            'asks_condition' => BoutiqueReturns::asksOnDecrease($o, $it),
             'variant_id' => $it->variant_id,
             'addons' => $it->addons->map(fn ($a) => [
                 // باسمها في لغة الشاشة من لقطتها — `name_en` حُفظ معها ساعةَ بيعت
@@ -2226,7 +2330,7 @@ class Demo
             ])->all();
     }
 
-    public static function purchaseOrders(): array
+    public static function purchaseOrders(?ReportingPeriod $period = null): array
     {
         $branches = Branch::where('business_id', self::bid())->pluck('name', 'id');
 
@@ -2245,6 +2349,7 @@ class Demo
          * له تاريخ: وهو وحده من عنده ما يكفي من الصفوف ليؤذيَه.
          */
         return PurchaseOrder::where('business_id', self::bid())->withCount('items')
+            ->when($period, fn ($q) => $period->bound($q, 'ordered_at', date: true))
             ->with(['items' => fn ($q) => $q->orderBy('id'), 'supplier:id,name'])
             ->orderByDesc('id')->get()->map(fn ($p) => [
                 'id' => $p->id,
@@ -2277,15 +2382,20 @@ class Demo
             ])->all();
     }
 
-    public static function purchaseOrderStats(): array
+    public static function purchaseOrderStats(?ReportingPeriod $period = null): array
     {
         $bid = self::bid();
         $base = PurchaseOrder::where('business_id', $bid);
+        /*
+         * «إجمالي الأوامر» و«مستلمة» نشاطُ الفترة (`ordered_at`) — و«قيد التنفيذ»
+         * و«قيمة قيد الاستلام» رصيدٌ حاليّ: ما ينتظر الآن، مهما كان تاريخُ طلبه.
+         */
+        $inPeriod = fn () => $period ? $period->bound(clone $base, 'ordered_at', date: true) : clone $base;
 
         return [
-            'total' => (clone $base)->count(),
+            'total' => $inPeriod()->count(),
             'pending' => (clone $base)->whereIn('status', ['مسودة', 'مُرسل', 'مستلم جزئيًا'])->count(),
-            'received' => (clone $base)->where('status', 'مستلم')->count(),
+            'received' => $inPeriod()->where('status', 'مستلم')->count(),
             'value' => (float) (clone $base)->whereIn('status', ['مسودة', 'مُرسل', 'مستلم جزئيًا'])->sum('total'),
         ];
     }
@@ -2358,15 +2468,30 @@ class Demo
             ])->all();
     }
 
-    public static function couponStats(): array
+    public static function couponStats(?ReportingPeriod $period = null): array
     {
         $bid = self::bid();
+
+        /*
+         * ═══ «مرات الاستخدام» نشاطٌ يتبع الفترة؛ العددُ والفعّالةُ رصيدٌ حاليّ (قرار المالك 2026-12-09) ═══
+         *
+         * «كل الفترات» عدّادُ الكوبون نفسُه (`used_count`) كما كان. وغيرُها
+         * استعمالاتٌ مكتوبةٌ لطلبٍ بِيع في الفترة — والحجزُ بلا طلب ليس استعمالًا.
+         */
+        $all = $period === null || ($period->start === null && $period->end === null);
 
         return [
             'total' => Coupon::where('business_id', $bid)->count(),
             // «فعّالة» تعني «يقبلها الصندوق» — لا «عمودُها مرفوع»
             'active' => Coupon::where('business_id', $bid)->usable()->count(),
-            'redemptions' => (int) Coupon::where('business_id', $bid)->sum('used_count'),
+            'redemptions' => $all
+                ? (int) Coupon::where('business_id', $bid)->sum('used_count')
+                : (int) DB::table('coupon_redemptions')
+                    ->join('orders', 'orders.id', '=', 'coupon_redemptions.order_id')
+                    ->where('coupon_redemptions.business_id', $bid)
+                    ->where('orders.business_id', $bid)
+                    ->tap(fn ($q) => $period->bound($q, 'orders.ordered_at'))
+                    ->count(),
         ];
     }
 

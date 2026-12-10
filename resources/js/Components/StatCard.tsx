@@ -65,6 +65,18 @@ export interface Stat {
     tone?: 'good' | 'bad' | 'neutral';
     /** سطرٌ صغيرٌ تحت الرقم يقول ما يجمعه — اختياريّ */
     hint?: string;
+    /**
+     * معرّفٌ ثابتٌ للبطاقة — لا يتغيّر بتغيّر عنوانها أو لغته.
+     *
+     * عنوانُ بطاقة النشاط يتبع الفترة («مبيعات اليوم»، «مبيعات الشهر»…)،
+     * وتخصيصُ التاجر (`StatGrid`) يُحفظ بمعرّفها. وبلا مفتاحٍ يبقى العنوانُ
+     * معرّفَها كما كان.
+     */
+    key?: string;
+    /** عناوينُ قديمةٌ حُفظ بها إخفاءُ هذه البطاقة — تُنقل إلى `key` عند القراءة */
+    aliases?: string[];
+    /** بماذا قورنت النسبة — «مقارنة بالشهر السابق» — يُكتب بجوارها */
+    versus?: string | null;
 }
 
 /** ألوانُ معنى الاتجاه — من ألوان البطاقة نفسِها لا لوحةٍ جديدة */
@@ -146,12 +158,22 @@ export default function StatCard({ stat, index = 0 }: { stat: Stat; index?: numb
     const t = useTranslate();
 
     return (
+        /*
+         * ═══ بطاقاتٌ متساوية (قرار المالك 2026-12-09) ═══
+         *
+         * `h-full` على الغلاف والبطاقة: الشبكةُ تمدّ خلاياها إلى أطول بطاقةٍ في
+         * صفّها، والبطاقةُ تملأ خليّتها — فلا بطاقةٌ مرتفعةٌ بجوار منخفضة لأنّ
+         * وصفَ إحداهما أطول. وسطرُ المقارنة يُدفع إلى الأسفل (`mt-auto`) فيقع
+         * في المكان نفسِه في كلّ بطاقات الصفّ. ولا ارتفاعَ ثابت: نصٌّ طويلٌ
+         * يمدّ الصفَّ كلَّه ولا يُقصّ.
+         */
         <motion.div
+            className="h-full"
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: index * 0.05, ease: [0.22, 1, 0.36, 1] }}
         >
-            <Card className="p-4">
+            <Card className="flex h-full flex-col p-4" data-testid="stat-card">
                 <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                         {/*
@@ -161,8 +183,19 @@ export default function StatCard({ stat, index = 0 }: { stat: Stat; index?: numb
                             يمرّر نصًّا مترجمًا مسبقًا لا يتأثّر: المفتاح غير
                             الموجود في القاموس يعود كما هو.
                         */}
-                        <p className="truncate text-[13px] text-[#6b7280]">{t(stat.label)}</p>
-                        <p className="mt-1.5 text-[20px] font-bold tracking-tight text-[#111]">
+                        <p className="line-clamp-2 text-[13px] leading-snug text-[#6b7280]" title={t(stat.label)}>{t(stat.label)}</p>
+                        {/*
+                            الرقمُ لا يُكسر في وسطه: يلتفّ عند المسافة وحدها (العملةُ
+                            تنزل سطرًا إن ضاق)، والرقمُ الطويل — ملايين بثلاث خانات
+                            عشريّة — بخطٍّ أصغر قليلًا فيبقى في سطره بجوار الأيقونة.
+                        */}
+                        <p
+                            className={cn(
+                                'mt-1.5 font-bold leading-tight tracking-tight text-[#111] tabular-nums [overflow-wrap:normal] [word-break:keep-all]',
+                                stat.value.length > 13 ? 'text-[17px]' : 'text-[20px]',
+                            )}
+                            data-testid="stat-value"
+                        >
                             {stat.value}
                         </p>
                         {stat.hint && (
@@ -183,7 +216,7 @@ export default function StatCard({ stat, index = 0 }: { stat: Stat; index?: numb
 
                 {stat.trend && (
                     <p
-                        className={cn('mt-3 flex items-center gap-1 text-[12px] font-medium', trendClass(stat))}
+                        className={cn('mt-auto flex items-center gap-1 pt-3 text-[12px] font-medium', trendClass(stat))}
                         data-testid="stat-trend"
                         data-tone={stat.tone ?? (stat.up ? 'up' : 'down')}
                     >
@@ -195,6 +228,11 @@ export default function StatCard({ stat, index = 0 }: { stat: Stat; index?: numb
                             <ArrowDownRight className="size-3.5" aria-hidden />
                         )}
                         {t(stat.trend)}
+                        {stat.versus && (
+                            <span className="ms-1 truncate font-normal text-[#9ca3af]" data-testid="stat-versus">
+                                {t(stat.versus)}
+                            </span>
+                        )}
                     </p>
                 )}
             </Card>

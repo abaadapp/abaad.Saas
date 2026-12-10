@@ -5,7 +5,7 @@ import PageHeader from '@/Components/PageHeader';
 import ExportMenu from '@/Components/ExportMenu';
 import BackToReports from '@/Components/BackToReports';
 import RangeTabs, { type ReportRange } from '@/Components/RangeTabs';
-import PeriodControls, { PeriodButton, type PeriodState } from '@/Components/PeriodControls';
+import PeriodControls, { type PeriodState } from '@/Components/PeriodControls';
 import StatCard from '@/Components/StatCard';
 import LiveUpdated from '@/Components/LiveUpdated';
 import useLiveRefresh from '@/hooks/useLiveRefresh';
@@ -115,7 +115,7 @@ export default function ReportScreen({
     const t = useTranslate();
     // الفترةُ من الخادم (`ReportPageController::shell`) — فارغةٌ لتقريرٍ لا فترةَ له
     const { period } = usePage<{ period?: PeriodState | null }>().props;
-    // نافذةُ الفترة واحدة: يفتحها زرُّ الرأس، وتُرسم في `PeriodControls`
+    // نافذةُ الفترة واحدة: يفتحها زرُّ الفترة في شريطها (`PeriodControls`)
     const [picking, setPicking] = useState(false);
     const { updatedAt, refreshing } = useReportLive(period);
 
@@ -156,8 +156,6 @@ export default function ReportScreen({
                     subtitle={t(subtitle)}
                     actions={
                         <>
-                            {/* الفترةُ بجوار «تصدير»: ما يُعرض هو ما يُنزَّل — وتقريرٌ بلا فترةٍ بلا زرّ */}
-                            {period && <PeriodButton period={period} onClick={() => setPicking(true)} />}
                             {/*
                                 والقدرة تُقال هنا كما تُقال في «ملخّص المبيعات».
                                 الخادمُ يردّ ٤٠٣ لمن لا تفتحه باقتُه، فقائمةٌ
@@ -178,7 +176,7 @@ export default function ReportScreen({
                 <div className="no-print">
                     {/*
                         الأزرارُ السريعة واسمُ الفترة المختارة — لكلّ تقريرٍ له فترة،
-                        ونافذتُها يفتحها زرُّ الرأس. والرصيدُ الحالي والمواسمُ بلا
+                        ونافذتُها يفتحها زرُّ الفترة في الشريط نفسِه. والرصيدُ الحالي والمواسمُ بلا
                         منتقٍ (`Reports::PERIODS`).
                     */}
                     {period ? (
@@ -231,7 +229,7 @@ export default function ReportScreen({
                 </div>
 
                 {stats.length > 0 && (
-                    <div className={cn('mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2', stats.length >= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
+                    <div className={cn('mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2', stats.length >= 4 ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
                         {stats.map((s, i) => (
                             <StatCard key={s.label} stat={s} index={i} />
                         ))}

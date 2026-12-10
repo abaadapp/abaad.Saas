@@ -295,7 +295,7 @@ export default function BusinessShow() {
             {/* Google — حالٌ تُقرأ لا إعدادٌ يُضبط: يربطه التاجر بنفسه */}
             {google && <GoogleCard data={google} />}
 
-            <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <div className="mb-6 grid auto-rows-fr grid-cols-2 gap-4 lg:grid-cols-4">
                 {stats.map((s, i) => (
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}

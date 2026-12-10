@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { BarChart3, Info } from 'lucide-react';
 import StatCard from '@/Components/StatCard';
+import { PeriodSummary } from '@/Components/PeriodControls';
 import LiveUpdated from '@/Components/LiveUpdated';
 import useLiveRefresh from '@/hooks/useLiveRefresh';
 import { Card } from '@/Components/ui/card';
@@ -18,6 +19,8 @@ export interface SeasonPerformance {
     unattributed: { orders: number; units: number };
     /** القناةُ المرشَّحة — أو `null` لكلّها */
     channel: string | null;
+    /** فترةُ الأرقام: الدورةُ المختارة أو مدّةُ الموسم — تُقال في شريط الفترة */
+    window?: { from: string | null; to: string | null; label: string };
 }
 
 /**
@@ -70,7 +73,10 @@ export default function Performance({ seasonId, data, currency }: { seasonId: nu
                 )}
             </div>
 
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+            {/* شريطُ الفترة الموحّد — واختيارُ الدورة فوق هو منتقيه، فلا منتقيان */}
+            {data.window && <PeriodSummary label={data.window.label} from={data.window.from} to={data.window.to} />}
+
+            <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 min-[420px]:auto-rows-fr lg:grid-cols-3">
                 <StatCard stat={{ label: 'إجمالي المبيعات', value: m(s.sales), icon: 'banknote', color: 'primary' }} index={0} />
                 <StatCard stat={{ label: 'تكلفة البضاعة المباعة', value: m(s.cogs), icon: 'boxes', color: 'warning' }} index={1} />
                 <StatCard stat={{ label: 'مجمل الربح', value: m(s.gross_profit), icon: 'trending-up', color: s.gross_profit >= 0 ? 'success' : 'danger' }} index={2} />

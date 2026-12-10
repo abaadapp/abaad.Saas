@@ -9,6 +9,7 @@ use App\Models\Customer;
 use App\Models\Order;
 use App\Models\User;
 use App\Support\Books;
+use App\Support\Demo;
 use App\Support\Ledger;
 use App\Support\OrderStatus;
 use App\Support\SalesChannel;
@@ -21,7 +22,8 @@ use Tests\TestCase;
  *
  *   - بطاقاتُ النشاط (المبيعات، عددُ الطلبات، المتوسّط) والرسمان تتبع الفترة؛ والافتراضيُّ «هذا الشهر».
  *   - بطاقاتُ الأرصدة («مستحقات العملاء»، «عدد العملاء»، المخزون) لا تتبعها ولا تُصفَّر — وتُوسم «رصيد حالي».
- *   - «اليوم» نبضٌ يوميٌّ ثابت.
+ *   - ولا «اليوم» ثابتًا بعدُ (قرار المالك 2026-12-09): المبيعاتُ والمقبوضاتُ بطاقةٌ واحدةٌ لكلٍّ
+ *     تتبع الفترة باسمها — «مبيعات اليوم» لليوم و«مبيعات الشهر» للشهر — ولا بطاقتان برقمٍ واحد.
  *   - والفترةُ تُرسل مع اللوحة (`period`) بحدّ انتقالها — ولا يُقرأ متجرٌ آخر.
  */
 class TheDashboardActivityFollowsItsPeriodAndBalancesStayTest extends TestCase
@@ -98,9 +100,15 @@ class TheDashboardActivityFollowsItsPeriodAndBalancesStayTest extends TestCase
         $this->assertSame('2', $month['عدد الطلبات']['value'], 'الشهرُ القادم دخل هذا الشهر');
         $this->assertArrayHasKey('مبيعات الشهر', $month);
 
+        $this->assertArrayNotHasKey('مبيعات اليوم', $month, 'اليومُ لا يبقى ثابتًا بين أرقام الشهر');
+
         $today = $this->cards(['range' => 'today']);
         $this->assertSame('1', $today['عدد الطلبات']['value']);
-        $this->assertArrayHasKey('مبيعات الفترة', $today);
+        $this->assertArrayHasKey('مبيعات اليوم', $today);
+        $this->assertArrayNotHasKey('مبيعات الفترة', $today, 'بطاقتان برقم اليوم نفسِه');
+        $this->assertArrayHasKey('مقبوضات اليوم', $today);
+        $this->assertArrayHasKey('مبيعات السنة', $this->cards(['range' => 'year']));
+        $this->assertArrayHasKey('مبيعات الشهر السابق', $this->cards(['period' => 'previous_month']));
 
         $this->assertSame('1', $this->cards(['period' => 'previous_month'])['عدد الطلبات']['value']);
         $this->assertSame('1', $this->cards(['period' => 'previous_year'])['عدد الطلبات']['value']);
@@ -113,12 +121,48 @@ class TheDashboardActivityFollowsItsPeriodAndBalancesStayTest extends TestCase
             $this->assertStringContainsString('رصيد حالي', $c['عدد العملاء']['hint']);
             $this->assertStringContainsString('رصيد حالي', $c['منتجات منخفضة المخزون']['hint']);
             $this->assertStringContainsString('رصيد حالي', $c['مستحقات العملاء']['hint']);
-            $this->assertArrayHasKey('مبيعات اليوم', $c, '«اليوم» نبضٌ ثابت');
+            // بطاقةُ مبيعاتٍ واحدة ومقبوضاتٍ واحدة في كلّ فترة — بمفتاحٍ ثابتٍ لا يتبع العنوان
+            $keys = collect($c)->except(['__period', '__chart'])->pluck('key')->all();
+            $this->assertSame(1, collect($keys)->filter(fn ($k) => $k === 'sales')->count());
+            $this->assertSame(1, collect($keys)->filter(fn ($k) => $k === 'receipts')->count());
         }
 
         // والرسمُ يتبع الفترة: «هذه السنة» أشهرُها، و«هذا الشهر» أيّامُه
         $this->assertCount(12, $this->cards(['range' => 'year'])['__chart']['labels']);
         $this->assertSame('day', $month['__chart']['unit']);
+    }
+
+    /**
+     * أرقامُ المبيعات والمقبوضات نفسُها تتبع الفترة — لا عناوينُها وحدها (قرار المالك 2026-12-09).
+     *
+     * يومٌ بعشرة، وأمسِ بعشرين، والشهرُ السابق بأربعين: «اليوم» عشرة، و«الشهر»
+     * ثلاثون، و«السنة» سبعون، و«الشهر السابق» أربعون — والمقارنةُ تقول بماذا قورنت.
+     */
+    public function test_sales_and_receipts_values_follow_the_period_and_say_what_they_compare_with(): void
+    {
+        $this->order(10, '2026-12-08 09:00:00');
+        $this->order(20, '2026-12-07 09:00:00');
+        $this->order(40, '2026-11-15 09:00:00');
+
+        $value = fn (array $q, string $label) => $this->cards($q)[$label]['value'];
+
+        $this->assertSame(Demo::money(10), $value(['range' => 'today'], 'مبيعات اليوم'));
+        $this->assertSame(Demo::money(30), $value([], 'مبيعات الشهر'));
+        $this->assertSame(Demo::money(70), $value(['range' => 'year'], 'مبيعات السنة'));
+        $this->assertSame(Demo::money(40), $value(['period' => 'previous_month'], 'مبيعات الشهر السابق'));
+        $this->assertSame(Demo::money(20), $value(['period' => 'yesterday'], 'مبيعات أمس'));
+
+        // المقبوضاتُ للفترة نفسِها: بيعٌ مدفوعٌ نقدًا مالٌ وصل يومَه
+        $this->assertSame(Demo::money(10), $value(['range' => 'today'], 'مقبوضات اليوم'));
+        $this->assertSame(Demo::money(30), $value([], 'مقبوضات الشهر'));
+        $this->assertSame(Demo::money(70), $value(['range' => 'year'], 'مقبوضات السنة'));
+
+        // والمقارنةُ باسم سابقتها، و«كل الفترات» بلا مقارنة
+        $this->assertSame('مقارنة بأمس', $this->cards(['range' => 'today'])['مبيعات اليوم']['versus']);
+        $this->assertSame('مقارنة بالشهر السابق', $this->cards()['مبيعات الشهر']['versus']);
+        $this->assertSame('مقارنة بالشهر السابق', $this->cards()['مقبوضات الشهر']['versus']);
+        $this->assertArrayNotHasKey('versus', $this->cards(['period' => 'all'])['مبيعات كل الفترات']);
+        $this->assertStringContainsString('2026-10-01', $this->cards(['period' => 'month', 'month' => '2026-11'])['مبيعات الفترة']['versus']);
     }
 
     /** «أداء الموظفين» بطاقةُ نشاط: ما حقّقه كلٌّ في فترة اللوحة — لا الشهرُ الجاري دائمًا */

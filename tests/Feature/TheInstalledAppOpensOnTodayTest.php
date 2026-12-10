@@ -88,7 +88,8 @@ class TheInstalledAppOpensOnTodayTest extends TestCase
         $labels = array_column($cards, 'label');
         $this->assertSame(['مبيعات اليوم', 'مقبوضات اليوم', 'مستحقات العملاء'], $labels, 'بلا Paymob ولا رابطٍ حقيقيّ: لا بطاقةَ روابط');
 
-        $dashboard = $this->actingAs($owner)->get(route('admin.dashboard'))->assertOk()->viewData('page')['props']['stats'];
+        // واللوحةُ على «اليوم» — بطاقاتُها تتبع فترتها (قرار المالك 2026-12-09)، والتطبيقُ يومُه
+        $dashboard = $this->actingAs($owner)->get(route('admin.dashboard', ['range' => 'today']))->assertOk()->viewData('page')['props']['stats'];
         $this->assertSame(array_slice($dashboard, 0, count($cards)), $cards);
     }
 

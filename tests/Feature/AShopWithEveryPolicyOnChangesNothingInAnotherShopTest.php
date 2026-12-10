@@ -23,6 +23,7 @@ use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
 use App\Support\DocumentPaper;
 use App\Support\DocumentRenderer;
+use App\Support\InvoiceLoyalty;
 use App\Support\Ledger;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -119,15 +120,24 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
         $order = Order::where('business_id', $business->id)->latest('id')->firstOrFail();
         $invoice = CustomerInvoices::issue(CustomerInvoices::fromOrder($order, [], $owner->id), $owner->id)->fresh();
         CustomerPayments::record($business->id, $hotel, 100, ['method' => 'نقدي'], [$invoice->id => 100], $owner->id);
-        $this->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
+        $sent = $this->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
             'amount' => 25, 'tax_amount' => 0, 'reason' => 'خصم على المزهريتين', 'basis' => CustomerCreditNote::DISCOUNT, 'token' => 'iso-note',
-        ])->assertSessionHasNoErrors();
+        ]);
+        // الخيار «ب» (قرار المالك 2026-12-09 — `BoutiqueAmountCap`): فاتورةُ طلبٍ فيها قطعةُ بوتيكٍ لا تُرجَع بالبنود (المفاتيحُ مطفأة)
+        // لا يُكتب عليها إشعارٌ بمبلغٍ وحده — يُغلق إلغاءَ طلبها، طريقَ القطعة الوحيد — فيُردّ ولا يُكتب شيء، كما في المتجرين
+        if ($shop[5] !== null && ! InvoiceLoyalty::returnRulesOn((int) $business->id)) {
+            $sent->assertSessionHasErrors('amount');
+            $this->assertSame(0, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count());
+
+            return [$invoice->fresh(), null];
+        }
+        $sent->assertSessionHasNoErrors();
 
         return [$invoice->fresh(), CustomerCreditNote::where('customer_invoice_id', $invoice->id)->sole()];
     }
 
     /** المتجرُ الأوّلُ كما يُرى — بالأرقام التعريفيّة «#» */
-    private function seen(array $shop, CustomerInvoice $invoice, CustomerCreditNote $note): array
+    private function seen(array $shop, CustomerInvoice $invoice, ?CustomerCreditNote $note): array
     {
         [$business, $owner, $hotel, $branch] = $shop;
         $bid = (int) $business->id;
@@ -137,7 +147,7 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
         $papers = [];
         foreach (['ar', 'en'] as $locale) {
             app()->setLocale($locale);
-            $papers[$locale] = [PdfController::customerInvoiceHtml($bid, $invoice->fresh()), DocumentRenderer::generic($bid, 'credit_note', DocumentPaper::forCreditNote($note->fresh()))];
+            $papers[$locale] = [PdfController::customerInvoiceHtml($bid, $invoice->fresh()), $note === null ? null : DocumentRenderer::generic($bid, 'credit_note', DocumentPaper::forCreditNote($note->fresh()))];
         }
         app()->setLocale('ar');
         $page = fn (string $url) => array_diff_key($this->get($url)->assertOk()->viewData('page')['props'], array_flip(self::SHARED));
@@ -148,7 +158,7 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
         $seen = [
             'papers' => $papers,
             'invoice_page' => $page(route('admin.customerInvoices.show', $invoice->id)),
-            'credit_note_page' => $page(route('admin.customerInvoices.creditNotes.show', $note->id)),
+            'credit_note_page' => $note === null ? null : $page(route('admin.customerInvoices.creditNotes.show', $note->id)),
             'sales_page' => $page(route('admin.customerInvoices.sales')),
             'books' => [
                 'entries' => DB::table('journal_entries')->where('business_id', $bid)->count(),

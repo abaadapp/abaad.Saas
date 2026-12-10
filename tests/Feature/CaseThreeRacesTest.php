@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Currency;
 use App\Models\Customer;
+use App\Models\CustomerCreditNote;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
@@ -14,6 +15,7 @@ use App\Models\User;
 use App\Support\CustomerInvoices;
 use App\Support\DocumentEntryMatch;
 use App\Support\Ledger;
+use App\Support\OrderStatus;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -132,6 +134,37 @@ PHP;
             $this->assertContains($outs[0], ['http 302', 'http 422'], json_encode($outs));
             $this->assertStringStartsWith('refused', $outs[1], 'a billed order refuses the correction: '.json_encode($outs));
             $this->assertEqualsWithDelta(120.0, (float) $order->fresh()->total, 0.0005);
+            $this->assertSame([], DocumentEntryMatch::mismatches((int) $this->shop->id));
+            $this->assertBooksBalanced();
+        }
+    }
+
+    private const CANCEL = <<<'PHP'
+auth()->setUser(App\Models\User::findOrFail($ids['owner']));
+try {
+    App\Support\OrderCorrection::cancel(App\Models\Order::findOrFail($ids['order']), 'إلغاء');
+    return 'cancelled';
+} catch (Throwable $e) {
+    return (str_contains($e->getMessage(), '40P01') ? 'deadlock' : 'refused: '.mb_substr($e->getMessage(), 0, 80));
+}
+PHP;
+
+    public function test_two_cancellations_of_a_discounted_order_at_once_write_one_cancellation(): void
+    {
+        foreach ([[0.0, 0.0], [0.0, 0.02]] as $gaps) {
+            [$billed, $order, $ids] = $this->mixed();
+            CustomerInvoices::creditNote($billed->fresh(), 10, 0, 'خصم', $this->owner->id, basis: 'discount', forOrderId: $order->id);
+            $before = DB::table('journal_entries')->count();
+
+            $outs = $this->raceInProcesses([self::CANCEL, self::CANCEL], $ids, [], $gaps);
+
+            $this->assertStringNotContainsString('deadlock', strtolower(implode(' ', $outs)), json_encode($outs));
+            $this->assertSame(OrderStatus::CANCELLED, $order->fresh()->status);
+            $this->assertSame(1, CustomerCreditNote::where('customer_invoice_id', $billed->id)->where('source', CustomerInvoices::NOTE_ORDER_CANCELLED)->count(), 'one cancellation note: '.json_encode($outs));
+            // البيعة والتكلفة: عكسٌ واحدٌ لكلٍّ
+            $this->assertSame(2, DB::table('journal_entries')->count() - $before, 'two reversals only (sale partly, cost): '.json_encode($outs));
+            $this->assertEqualsWithDelta(0.0, Ledger::balance($this->shop->id, 'receivable'), 0.0005);
+            $this->assertEqualsWithDelta(0.0, Ledger::balance($this->shop->id, 'sales') - Ledger::balance($this->shop->id, 'sales_returns'), 0.0005);
             $this->assertSame([], DocumentEntryMatch::mismatches((int) $this->shop->id));
             $this->assertBooksBalanced();
         }

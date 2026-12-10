@@ -9,14 +9,18 @@ use App\Models\CustomerInvoice;
 use App\Models\OrderItem;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\Books;
 use App\Support\BooksPeriod;
 use App\Support\BoutiquePartialReturns;
 use App\Support\CreditNoteOrders;
 use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
+use App\Support\DocumentEntryMatch;
 use App\Support\FinancialCorrections;
 use App\Support\InvoiceLoyalty;
+use App\Support\Ledger;
+use App\Exceptions\LedgerRefused;
 use App\Support\OrderCorrection;
 use App\Support\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -340,5 +344,71 @@ class CaseThreeMatrixTest extends TestCase
 
         $plain = $this->c3Billed([[$this->rose, 2]]);
         $this->assertArrayNotHasKey('normal_room', collect(CreditNoteOrders::choices($plain))->first());
+    }
+
+    public function test_a_sale_entry_that_cannot_be_partly_reversed_refuses_the_cancel_and_moves_nothing(): void
+    {
+        [$invoice, $order] = $this->mixed();
+        $this->assertSame([], $this->discount($invoice, 10, $order->id));
+        DB::table('journal_entries')->where('source', 'مبيعات')->update(['reversed_at' => now()]);
+        $before = [DB::table('journal_entries')->count(), CustomerCreditNote::count(), $order->fresh()->status];
+
+        $why = (string) $this->c3Cancel($order);
+        $this->assertStringContainsString('لا يتّسع لعكسه جزئيًّا', $why);
+        $this->assertSame($before, [DB::table('journal_entries')->count(), CustomerCreditNote::count(), $order->fresh()->status]);
+    }
+
+    public function test_a_failure_after_the_cancel_entry_rolls_everything_back_and_a_retry_writes_once(): void
+    {
+        [$invoice, $order] = $this->mixed();
+        $this->assertSame([], $this->discount($invoice, 10, $order->id));
+        $boom = true;
+        CustomerCreditNote::creating(function (CustomerCreditNote $n) use (&$boom) {
+            if ($boom && $n->source === CustomerInvoices::NOTE_ORDER_CANCELLED) {
+                throw new RuntimeException('انقطاعٌ بعد قيد الإلغاء');
+            }
+        });
+        $world = fn () => [DB::table('journal_entries')->count(), DB::table('journal_lines')->count(), CustomerCreditNote::count(), $order->fresh()->status, (float) BranchStock::where('product_id', $this->rose->id)->value('quantity'), $this->c3Book('receivable')];
+        $before = $world();
+
+        $this->assertSame('انقطاعٌ بعد قيد الإلغاء', $this->c3Cancel($order));
+        $this->assertSame($before, $world(), 'no partial entries or documents');
+
+        $boom = false;
+        $this->assertNull($this->c3Cancel($order));
+        $after = $world();
+        $this->assertNull($this->c3Cancel($order), 'a second cancel is a no-op');
+        Books::unpostSale($order->fresh());
+        $this->assertSame($after, $world(), 'neither a second cancel nor a second full reversal writes anything');
+        $this->assertSame(2, CustomerCreditNote::count());
+        $this->assertSame([], DocumentEntryMatch::mismatches((int) $this->shop->id));
+        $this->zeroAfterCancel($invoice);
+    }
+
+    public function test_a_taxed_sale_entry_is_reversed_partly_with_its_tax_to_exactly_zero(): void
+    {
+        // 120.000 شاملةً 5%: الضريبة 5.714، خصمٌ 10.000 ضريبتُه 0.476، والإلغاءُ بالباقي 110.000 ضريبتُه 5.238 — أرقامُ المثال، والكودُ المرجع
+        $sale = Ledger::post($this->shop->id, 'بيعة', [['account' => 'receivable', 'debit' => 120.0], ['account' => 'sales', 'credit' => 114.286], ['account' => 'tax_payable', 'credit' => 5.714]], null, 'مبيعات');
+        $note = Ledger::post($this->shop->id, 'خصم', [['account' => 'sales_returns', 'debit' => 9.524], ['account' => 'tax_payable', 'debit' => 0.476], ['account' => 'receivable', 'credit' => 10.0]], null, 'إشعار دائن');
+        $reversal = Ledger::reversePartly($sale, ['receivable' => 10.0, 'sales' => 9.524, 'tax_payable' => 0.476]);
+
+        $lines = $reversal->lines()->with('account')->get()->mapWithKeys(fn ($l) => [$l->account->system_key => [(float) $l->debit, (float) $l->credit]])->all();
+        $this->assertSame(['receivable' => [0.0, 110.0], 'sales' => [104.762, 0.0], 'tax_payable' => [5.238, 0.0]], $lines);
+        $this->assertSame(0.0, $this->c3Book('receivable'));
+        $this->assertSame(0.0, $this->c3Book('tax_payable'));
+        $this->assertSame(0.0, round($this->c3Book('sales') - $this->c3Book('sales_returns'), 3));
+        $this->assertNotNull($note->id);
+        // ولا يُعكس القيدُ الأصليّ ثانيةً بعد العكس الجزئيّ
+        $this->assertNull(Ledger::reverse($sale->fresh()));
+        $this->assertNull(Ledger::reversePartly($sale->fresh(), ['receivable' => 1.0]));
+        // وحصّةٌ أكبر من السطر تُردّ بلا كتابة
+        $other = Ledger::post($this->shop->id, 'بيعة2', [['account' => 'receivable', 'debit' => 5.0], ['account' => 'sales', 'credit' => 5.0]], null, 'مبيعات');
+        $n = DB::table('journal_entries')->count();
+        $this->expectException(LedgerRefused::class);
+        try {
+            Ledger::reversePartly($other, ['receivable' => 6.0]);
+        } finally {
+            $this->assertSame($n, DB::table('journal_entries')->count());
+        }
     }
 }

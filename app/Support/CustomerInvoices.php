@@ -1377,7 +1377,10 @@ final class CustomerInvoices
              * الذمّة مرّتين ويجعل الدفتر يقول غيرَ ما تقوله الفواتير.
              */
             if ($source !== self::NOTE_MANUAL) {
-                Activity::log('created', 'أُصدر إشعار دائن '.$note->number.' بإلغاء طلب — '.$reason, [
+                // وكالإشعار اليدويّ: المبلغُ والفاتورةُ والطلبُ في سطرٍ واحد — لا «إشعار بإلغاء طلب» بلا أيٍّ منها
+                $cancelled = $orderId ? Order::where('business_id', $invoice->business_id)->whereKey($orderId)->value('number') : null;
+                Activity::log('created', 'أُصدر إشعار دائن '.$note->number.' بمبلغ '.$amount.' على '.$invoice->number.' بإلغاء طلب'
+                    .($cancelled ? ' '.$cancelled : '').' — '.$reason, [
                     'subject_id' => $note->id, 'subject_type' => 'customer_credit_note',
                 ]);
 

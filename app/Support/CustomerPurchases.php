@@ -68,6 +68,10 @@ final class CustomerPurchases
             ->join('customer_invoices as pni', 'pni.id', '=', 'pn.customer_invoice_id')
             ->where('pni.status', CustomerInvoice::ISSUED)
             ->where('pn.source', CustomerInvoices::NOTE_MANUAL)
+            // وخصمٌ سُمّي عن طلبٍ أُلغي: الطلبُ لا يُعدّ في مشترياته (`sold()`) فلا يُنقَص منه ما لم يُعدّ — وإلّا صار صافيه سالبًا (#382)
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('customer_credit_note_orders as pcn')
+                ->join('orders as pco', 'pco.id', '=', 'pcn.order_id')
+                ->whereColumn('pcn.customer_credit_note_id', 'pn.id')->where('pco.status', Order::CANCELLED))
             ->whereColumn('pni.customer_id', 'customers.id')
             ->whereColumn('pni.business_id', 'customers.business_id');
     }

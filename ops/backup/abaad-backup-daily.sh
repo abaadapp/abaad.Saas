@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # ABAAD — the daily run: one backup (abaad-backup.sh), checked again afterwards, with a one-line status file.
 #
 # Scheduled by /etc/cron.d/abaad-backup (daily), and run by hand before a sensitive deploy:  sudo /usr/local/sbin/abaad-backup-daily.sh
@@ -24,6 +24,7 @@ STATUS="${STATUS:-/var/log/abaad-backup.status}"
 # a read-only copy of the ONE status line for the app's system-admin bell: group-readable (www-data), written by root; the app gets no extra right
 PUBLIC_STATUS="${PUBLIC_STATUS:-/var/www/abaad/storage/app/backup-status.txt}"
 APP_GROUP="${APP_GROUP:-www-data}"
+APP_RUN_AS="${APP_RUN_AS:-www-data}"     # tests: APP_RUN_AS=- writes as the caller
 SHRINK_PCT="${SHRINK_PCT:-70}"
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 export OUT LOG
@@ -31,12 +32,16 @@ export KEEP_DAYS="${KEEP_DAYS:-3650}" KEEP_MIN="${KEEP_MIN:-14}"
 
 now() { date -u '+%F %T'; }
 mkdir -p "$(dirname "$LOG")" "$(dirname "$STATUS")"
+# The app's directory belongs to www-data: root never reads, writes, chmods or renames anything in it (a planted symlink
+# would make root overwrite a key or a backup). The app user itself reads the old line and writes the new one, into a
+# fresh mktemp file (O_EXCL, never a symlink) renamed over the old name — so it can do nothing it could not do anyway.
+as_app() { if [ "$APP_RUN_AS" = "-" ]; then "$@"; else runuser -u "$APP_RUN_AS" -- "$@"; fi; }
 publish() {  # line 1 = the status line, line 2 = "LAST_OK <utc>" (kept across failures, so the app can tell "no success for 36 h")
-    [ -d "$(dirname "$PUBLIC_STATUS")" ] || return 0
-    local last; last="$(awk '/^LAST_OK /{print substr($0,9)}' "$PUBLIC_STATUS" 2>/dev/null)"
+    local last
+    last="$(as_app awk '/^LAST_OK /{print substr($0,9)}' "$PUBLIC_STATUS" 2>/dev/null | head -1 | tr -cd '0-9: -')"
     head -1 "$STATUS" | grep -q '^OK ' && last="$(now)"
-    { cat "$STATUS"; [ -n "$last" ] && printf 'LAST_OK %s\n' "$last"; } > "$PUBLIC_STATUS.tmp" 2>/dev/null \
-        && { chgrp "$APP_GROUP" "$PUBLIC_STATUS.tmp" 2>/dev/null; chmod 640 "$PUBLIC_STATUS.tmp"; mv -f "$PUBLIC_STATUS.tmp" "$PUBLIC_STATUS"; } || true
+    { cat "$STATUS"; [ -n "$last" ] && printf 'LAST_OK %s\n' "$last"; } \
+        | as_app sh -c 'd=$(dirname "$1"); [ -d "$d" ] || exit 0; t=$(mktemp "$1.XXXXXX") && cat > "$t" && chmod 640 "$t" && mv -f "$t" "$1"' _ "$PUBLIC_STATUS" 2>/dev/null || true
 }
 bad() { printf 'FAIL %s %s %s\n' "$1" "$2" "$(now)" > "$STATUS"; printf '%s DAILY FAIL step=%s reason=%s\n' "$(now)" "$1" "$2" >> "$LOG"; exit 1; }
 
@@ -63,7 +68,7 @@ if [ "$prev_size" -gt 0 ] && [ "$((size * 100))" -lt "$((prev_size * SHRINK_PCT)
     bad verify "the new backup ($size bytes) is under $SHRINK_PCT% of the previous one ($prev_size) — a half-empty dump?"
 fi
 
-left="$(find "${TMPBASE:-/dev/shm}" -maxdepth 2 -name 'db.dump' 2>/dev/null | head -1)"
+left="$(find "${TMPBASE:-/dev/shm}" -maxdepth 2 -path '*/abaad-bk.*/db.dump' -user "$(id -u)" 2>/dev/null | head -1)"
 [ -z "$left" ] || bad verify "a plaintext dump was left behind"
 
 printf 'OK %s %s %s\n' "$name" "$size" "$(now)" > "$STATUS"

@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # ABAAD — one encrypted, checked PostgreSQL backup on the server.
 #
 # NOT AUTHORISED ON PRODUCTION until the owner approves it in writing (stage "create the backup").
@@ -87,6 +87,7 @@ fi
 [[ "$DB" =~ ^[A-Za-z0-9_]+$ ]] || fail "unexpected database name"
 
 STEP=space
+chmod 700 "$OUT" 2>/dev/null || true
 avail_kb="$(df -Pk "$OUT" | awk 'NR==2 {print $4}')"
 [ "$avail_kb" -gt 1048576 ] || fail "less than 1 GB free in $OUT"
 
@@ -95,8 +96,8 @@ TMP="$(mktemp -d "$TMPBASE/abaad-bk.XXXXXX")"
 if [ "$DUMP_AS" = "-" ]; then
     pg_dump -Fc --no-password -f "$TMP/db.dump" "$DB" </dev/null 2>"$TMP/dump.err" || fail "pg_dump exited non-zero: $(head -c 200 "$TMP/dump.err" | tr '\n' ' ')"
 else
-    chown "$DUMP_AS" "$TMP" 2>/dev/null || true
-    sudo -u "$DUMP_AS" pg_dump -Fc --no-password -f "$TMP/db.dump" "$DB" </dev/null 2>"$TMP/dump.err" || fail "pg_dump exited non-zero: $(head -c 200 "$TMP/dump.err" | tr '\n' ' ')"
+    # root opens the file (stdout): the directory stays root-only, never handed to postgres
+    sudo -u "$DUMP_AS" pg_dump -Fc --no-password "$DB" </dev/null > "$TMP/db.dump" 2>"$TMP/dump.err" || fail "pg_dump exited non-zero: $(head -c 200 "$TMP/dump.err" | tr '\n' ' ')"
 fi
 [ -s "$TMP/db.dump" ] || fail "empty dump"
 

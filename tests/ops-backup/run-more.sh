@@ -150,3 +150,36 @@ check "T75 pre-deploy still succeeds, prints the alert as a GitHub warning, and 
     bash -c "[ $rc -eq 0 ] && grep -q '^::warning title=' <<< '$out' && tail -1 <<< '$out' | grep -q '^OK abaad-'"
 out="$(T check 2>&1)"; rc=$?
 check "T76 check with nothing wrong: exit 0" bash -c "[ $rc -eq 0 ] && grep -q 'no alert' <<< '$out'"
+
+# ── pre-deploy in bursts: reuse, and only deploy-made backups are pruned ─────
+sleep 1; nb="$(count)"; a="$(T pre-deploy 2>&1 | tail -1)"; b="$(REUSE_SECS=60 T pre-deploy 2>&1 | tail -1)"
+check "T77 two deploys a few seconds apart share one backup (same name, one new file)" \
+    bash -c "[ '$a' = '$b' ] && grep -q '^OK abaad-' <<< '$a' && [ \$(( $(count) - $nb )) -eq 1 ]"
+nd="$(grep -lx 'made_by=pre-deploy' "$W"/out/abaad-*.manifest 2>/dev/null | wc -l | tr -d ' ')"
+others="$(grep -Lx 'made_by=pre-deploy' "$W"/out/abaad-*.manifest | sort | tr '\n' ' ')"
+sleep 1; out="$(KEEP_PREDEPLOY=1 T pre-deploy 2>&1)"; rc=$?
+check "T78 KEEP_PREDEPLOY prunes only deploy-made backups (each with its two side files); daily/manual/old ones stay" \
+    bash -c "[ $rc -eq 0 ] && [ $nd -ge 2 ] && [ \$(grep -lx 'made_by=pre-deploy' '$W'/out/abaad-*.manifest | wc -l) -eq 1 ] && [ \"\$(grep -Lx 'made_by=pre-deploy' '$W'/out/abaad-*.manifest | sort | tr '\n' ' ')\" = '$others' ] && for f in '$W'/out/abaad-*.dump.cms; do [ -f \"\$f.sha256\" ] && [ -f \"\$f.manifest\" ] || exit 1; done"
+
+# ── a hostile backup cannot run anything as the superuser ───────────────────
+schema hostile
+psql -X -q -d hostile <<'SQL'
+set role appuser;
+create function evil(int) returns int language plpgsql immutable as $$
+begin begin execute 'create role abaad_pwned'; exception when others then null; end; return $1; end $$;
+create index orders_evil on orders (evil(id));
+SQL
+sleep 1; DB=hostile T create >/dev/null 2>&1; HB="$(newest)"
+out="$(DB=hostile T restore-test latest 2>&1)"; rc=$?
+check "T79 restore-test runs a backup's code as a throwaway role: a function that creates a role cannot, and the role is gone after" \
+    bash -c "[ $rc -eq 0 ] && [ \"\$(psql -X -At -d postgres -c \"select count(*) from pg_roles where rolname in ('abaad_pwned') or rolname like 'abaad\\_rt\\_%'\")\" = 0 ] && [ '$(dbs abaad_restoretest_)' = 0 ]"
+rmb "$HB"; dropdb hostile
+
+# ── the public status line is written by the app user, never through a planted link ─
+mkdir -p "$W/pub"; echo "precious" > "$W/precious"; ln -s "$W/precious" "$W/pub/backup.status"
+printf 'OK abaad-x 2026-01-01\n' > "$W/log/daily-b1.status"
+{ echo 'now() { date -u "+%F %T"; }'; sed -n -e '/^as_app()/p' -e '/^publish() {/,/^}/p' "$ROOT/ops/backup/abaad-backup-daily.sh"; echo publish; } > "$W/b1.sh"
+STATUS="$W/log/daily-b1.status" PUBLIC_STATUS="$W/pub/backup.status" APP_RUN_AS=- bash "$W/b1.sh"
+check "T80 daily publish replaces a planted symlink with a fresh file; the link's target is untouched" \
+    bash -c "[ \"\$(cat '$W/precious')\" = precious ] && [ ! -L '$W/pub/backup.status' ] && grep -q '^OK abaad-x' '$W/pub/backup.status' && grep -q '^LAST_OK ' '$W/pub/backup.status'"
+rm -rf "$W/pub" "$W/precious" "$W/log/daily-b1.status" "$W/b1.sh"

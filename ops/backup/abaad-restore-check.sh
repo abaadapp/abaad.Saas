@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash
 # ABAAD — restore check, ON THE SERVER ONLY. Proves one thing: the CONTENT of the database can be restored into an empty database.
 #
 # It does NOT prove that an encrypted backup file can be decrypted — the server never holds the private key, so that is a different test
@@ -28,7 +28,7 @@ export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 now() { date -u '+%F %T'; }
 mkdir -p "$(dirname "$LOG")" "$(dirname "$STATUS")" "$OUT"
 as_pg() { if [ "$DB_AS" = "-" ]; then "$@"; else sudo -u "$DB_AS" "$@"; fi; }
-TMPDB=""; SAMPLER=""; HOLDER=""; HOLDFIFO=""; LOCK="$OUT/.restore-lock"; HAVE_LOCK=0
+TMPDB=""; RTROLE=""; SAMPLER=""; HOLDER=""; HOLDFIFO=""; LOCK="$OUT/.restore-lock"; HAVE_LOCK=0
 finish() {
     local rc=$?
     [ -n "$SAMPLER" ] && kill "$SAMPLER" 2>/dev/null
@@ -41,6 +41,7 @@ finish() {
             printf '%s RESTORECHECK FAIL step=cleanup reason=temp db %s not dropped\n' "$(now)" "$TMPDB" >> "$LOG"; rc=1
         fi
     fi
+    [ -z "$RTROLE" ] || as_pg psql -XAtq -d postgres -c "DROP ROLE IF EXISTS \"$RTROLE\"" </dev/null >/dev/null 2>&1
     [ "$HAVE_LOCK" = 1 ] && rmdir "$LOCK" 2>/dev/null
     exit $rc
 }
@@ -90,7 +91,10 @@ peak="$(mktemp "${TMPDIR:-/tmp}/abaad-rc-peak.XXXXXX")"; echo "0 0" > "$peak"; r
 ) & SAMPLER=$!
 t0="$(date +%s)"
 
-as_pg createdb "$TMPDB" </dev/null 2>/dev/null || bad create "cannot create the temporary database $TMPDB"
+# the copy belongs to a throwaway role with no rights: what the dump runs (an index or a default calling a function) runs as it
+RTROLE="abaad_rt_${TMPDB##*_}"
+as_pg psql -XAtq -d postgres -c "CREATE ROLE \"$RTROLE\" NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS" </dev/null >/dev/null 2>&1 || { RTROLE=""; bad create "cannot create the throwaway role"; }
+as_pg createdb -O "$RTROLE" "$TMPDB" </dev/null 2>/dev/null || bad create "cannot create the temporary database $TMPDB"
 # nobody but a superuser can connect to it: the app's role and every customer-facing role are refused
 as_pg psql -XAtq -d postgres -c "REVOKE CONNECT ON DATABASE \"$TMPDB\" FROM PUBLIC" </dev/null >/dev/null 2>&1 || bad isolation "could not revoke CONNECT on the temporary database"
 APP_USER="$(grep '^DB_USERNAME=' "$APP_DIR/.env" 2>/dev/null | cut -d= -f2 | tr -d '"'"'"' ')"
@@ -112,7 +116,7 @@ PRE=(); command -v ionice >/dev/null 2>&1 && PRE=(nice -n 19 ionice -c3)
 err="$(mktemp "${TMPDIR:-/tmp}/abaad-rc-err.XXXXXX")"
 if [ "$DB_AS" = "-" ]; then PG=(); else PG=(sudo -u "$DB_AS"); fi
 { sleep "${TEST_STREAM_DELAY:-0}"; ${PRE[@]+"${PRE[@]}"} ${PG[@]+"${PG[@]}"} pg_dump -Fc --no-password --snapshot="$SNAP" "$DB" </dev/null \
-    | ${PRE[@]+"${PRE[@]}"} ${PG[@]+"${PG[@]}"} pg_restore --no-owner --no-privileges --exit-on-error -d "$TMPDB"; } 2>"$err" &
+    | ${PRE[@]+"${PRE[@]}"} ${PG[@]+"${PG[@]}"} pg_restore --no-owner --no-privileges --exit-on-error --role="$RTROLE" -d "$TMPDB"; } 2>"$err" &
 PP=$!; echo "$PP" > "$peak.pp"
 wait "$PP"; prc=$?
 rm -f "$peak.pp"
@@ -121,7 +125,7 @@ if [ -f "$peak.abort" ]; then a="$(cat "$peak.abort")"; rm -f "$err" "$peak.abor
 rm -f "$err"
 
 COUNTSQL="select tablename, (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', schemaname, tablename), false, true, '')))[1]::text::bigint from pg_tables where schemaname='public' order by 1"
-counts() { as_pg psql -XAtq -d "$1" -F $'\t' -c "$COUNTSQL"; }
+counts() { as_pg psql -XAtq -d "$1" -F $'\t' -c "SET ROLE \"$RTROLE\"" -c "$COUNTSQL"; }
 live="$(printf 'BEGIN ISOLATION LEVEL REPEATABLE READ;\nSET TRANSACTION SNAPSHOT '"'%s'"';\n%s;\nCOMMIT;\n' "$SNAP" "$COUNTSQL" | as_pg psql -XAtq -d "$DB" -F $'\t')"
 copy="$(counts "$TMPDB")"
 [ -n "$copy" ] && [ -n "$live" ] || bad compare "no tables read (live or restored)"
@@ -131,7 +135,7 @@ diffs="$(diff <(printf '%s\n' "$live" | sort) <(printf '%s\n' "$copy" | sort) | 
 [ -z "$diffs" ] || bad compare "row counts differ at the same instant: $diffs"
 rows="$(printf '%s\n' "$copy" | awk -F'\t' '{s+=$2} END{print s+0}')"
 last_live="$(as_pg psql -XAtq -d "$DB" -c "select max(migration) from migrations" 2>/dev/null)"
-last_copy="$(as_pg psql -XAtq -d "$TMPDB" -c "select max(migration) from migrations" 2>/dev/null)"
+last_copy="$(as_pg psql -XAtq -d "$TMPDB" -c "SET ROLE \"$RTROLE\"" -c "select max(migration) from migrations" 2>/dev/null)"
 [ "$last_live" = "$last_copy" ] || bad compare "last migration: live '$last_live', restored '$last_copy'"
 
 secs=$(( $(date +%s) - t0 )); read -r pl pm < "$peak"; rm -f "$peak"

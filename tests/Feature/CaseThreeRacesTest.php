@@ -162,6 +162,8 @@ PHP;
             $this->assertStringNotContainsString('deadlock', strtolower(implode(' ', $outs)), json_encode($outs));
             $this->assertSame(OrderStatus::CANCELLED, $order->fresh()->status);
             $this->assertSame(1, CustomerCreditNote::where('customer_invoice_id', $billed->id)->where('source', CustomerInvoices::NOTE_ORDER_CANCELLED)->count(), 'one cancellation note: '.json_encode($outs));
+            // وسطرُ إلغاء الطلب في السجلّ واحد (الخدمةُ تكتبه تحت قفل الطلب، فالثاني يرى «ملغى» ويخرج)
+            $this->assertSame(1, DB::table('activity_logs')->where('action', 'deleted')->where('subject_type', 'order')->where('subject_id', $order->id)->count(), 'one activity line: '.json_encode($outs));
             // البيعة والتكلفة: عكسٌ واحدٌ لكلٍّ
             $this->assertSame(2, DB::table('journal_entries')->count() - $before, 'two reversals only (sale partly, cost): '.json_encode($outs));
             $this->assertEqualsWithDelta(0.0, Ledger::balance($this->shop->id, 'receivable'), 0.0005);
@@ -196,6 +198,29 @@ PHP;
             $this->assertEqualsWithDelta(0.0, Ledger::balance($this->shop->id, 'receivable'), 0.0005, json_encode($outs));
             $this->assertEqualsWithDelta(0.0, Ledger::balance($this->shop->id, 'sales') - Ledger::balance($this->shop->id, 'sales_returns'), 0.0005, json_encode($outs));
             $this->assertSame([], DocumentEntryMatch::mismatches((int) $this->shop->id), json_encode($outs));
+            $this->assertBooksBalanced();
+        }
+    }
+
+    public function test_two_cancellations_of_a_plain_order_at_once_restore_stock_and_write_one_line_once(): void
+    {
+        foreach ([[0.0, 0.0], [0.0, 0.02]] as $gaps) {
+            $this->actingAs($this->owner);
+            $before = (float) $this->vase->fresh()->quantity;
+            $this->withSession(['current_branch' => (int) Branch::value('id')])->postJson('/pos/checkout', [
+                'items' => [['id' => $this->vase->id, 'name' => $this->vase->name, 'qty' => 2, 'price' => 10]],
+                'payment_method' => 'نقدي', 'credit' => false, 'paid_now' => 20, 'customer_id' => $this->hotel->id, 'client_uuid' => uniqid('p', true),
+            ])->assertOk();
+            $order = Order::latest('id')->firstOrFail();
+            $ids = ['order' => $order->id, 'owner' => $this->owner->id, 'branch' => (int) Branch::value('id')];
+
+            $outs = $this->raceInProcesses([self::CANCEL, self::CANCEL], $ids, [], $gaps);
+
+            $this->assertStringNotContainsString('deadlock', strtolower(implode(' ', $outs)), json_encode($outs));
+            $this->assertSame(OrderStatus::CANCELLED, $order->fresh()->status);
+            // هنا لا فاتورةَ تردّ الثاني: حارسُه الوحيد إعادةُ قراءة الحال تحت القفل — فالمخزون يعود مرّةً والسطر مرّةً
+            $this->assertEqualsWithDelta($before, (float) $this->vase->fresh()->quantity, 0.0005, 'stock restored once: '.json_encode($outs));
+            $this->assertSame(1, DB::table('activity_logs')->where('action', 'deleted')->where('subject_type', 'order')->where('subject_id', $order->id)->count(), json_encode($outs));
             $this->assertBooksBalanced();
         }
     }

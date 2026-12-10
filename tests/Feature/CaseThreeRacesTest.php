@@ -12,6 +12,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\CreditNoteOrders;
 use App\Support\CustomerInvoices;
 use App\Support\DocumentEntryMatch;
 use App\Support\Ledger;
@@ -166,6 +167,35 @@ PHP;
             $this->assertEqualsWithDelta(0.0, Ledger::balance($this->shop->id, 'receivable'), 0.0005);
             $this->assertEqualsWithDelta(0.0, Ledger::balance($this->shop->id, 'sales') - Ledger::balance($this->shop->id, 'sales_returns'), 0.0005);
             $this->assertSame([], DocumentEntryMatch::mismatches((int) $this->shop->id));
+            $this->assertBooksBalanced();
+        }
+    }
+
+    /**
+     * خصمٌ يسمّي طلبًا وإلغاءُ الطلب نفسِه معًا: يجمّد 40P01 على main بلا قفل الطلب أوّلًا (#401). فيُشغَّل حين يوجد
+     * `CreditNoteOrders::lockOrderFirst` (بعد دمج #401)، أو بـ`CASE3_FORCE_RACE=1` لإثبات أنّه أحمرُ بدونه. والتخطّي ليس نجاحًا.
+     */
+    public function test_a_discount_and_the_cancel_of_its_order_end_on_one_consistent_state(): void
+    {
+        if (! method_exists(CreditNoteOrders::class, 'lockOrderFirst') && getenv('CASE3_FORCE_RACE') !== '1') {
+            $this->markTestSkipped('يحتاج #401 (قفل الطلب أوّلًا) — بدونه يجمّد 40P01 كما على main');
+        }
+
+        foreach ([[0.0, 0.0], [0.0, 0.02], [0.02, 0.0], [0.0, 0.05]] as $gaps) {
+            [$billed, $order, $ids] = $this->mixed();
+            $ids['amount'] = 10;
+
+            $outs = $this->raceInProcesses([self::DISCOUNT, self::CANCEL], $ids, [], $gaps);
+
+            $this->assertStringNotContainsString('deadlock', strtolower(implode(' ', $outs)), 'جمود: '.json_encode($outs));
+            $this->assertContains($outs[0], ['http 302', 'http 422'], json_encode($outs));
+            $this->assertSame('cancelled', $outs[1], json_encode($outs));
+            $manual = CustomerCreditNote::where('customer_invoice_id', $billed->id)->where('source', CustomerInvoices::NOTE_MANUAL)->count();
+            // سبق الخصمُ فالإلغاءُ بالباقي 110، أو سبق الإلغاءُ فرُدّ الخصمُ والإلغاءُ بـ120
+            $this->assertEqualsWithDelta($manual ? 110.0 : 120.0, (float) CustomerCreditNote::where('customer_invoice_id', $billed->id)->where('source', CustomerInvoices::NOTE_ORDER_CANCELLED)->firstOrFail()->amount, 0.0005, json_encode($outs));
+            $this->assertEqualsWithDelta(0.0, Ledger::balance($this->shop->id, 'receivable'), 0.0005, json_encode($outs));
+            $this->assertEqualsWithDelta(0.0, Ledger::balance($this->shop->id, 'sales') - Ledger::balance($this->shop->id, 'sales_returns'), 0.0005, json_encode($outs));
+            $this->assertSame([], DocumentEntryMatch::mismatches((int) $this->shop->id), json_encode($outs));
             $this->assertBooksBalanced();
         }
     }

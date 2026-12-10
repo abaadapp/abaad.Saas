@@ -5,7 +5,8 @@
 #   abaad-backup status                        newest backup and its age, daily/restore-test status, keys, a pending restore, plaintext scan
 #   abaad-backup create                        one encrypted backup now (fixed retention — never abaad-backup.sh's 14-day default)
 #   abaad-backup pre-deploy                    the same, for scripts/deploy.sh (no arguments; refuses while a restore is in progress)
-#   abaad-backup verify  [latest|DAY|STAMP] [--decrypt]   checksum + CMS structure (+ decrypt in RAM and match the manifest)
+#   abaad-backup verify  [latest|DAY|STAMP|all] [--decrypt]   checksum + CMS structure (+ decrypt in RAM and match the manifest);
+#                                              `all --decrypt` asks the owner's passphrase once for every backup
 #   abaad-backup restore-test [latest|DAY|STAMP]   decrypt in RAM, restore into a NEW isolated database, check every row count,
 #                                              the accounting invariants and tenant isolation, then drop it (a watchdog stops it if
 #                                              the server gets busy). Never touches production.
@@ -265,14 +266,16 @@ decrypt() {  # $1 = unattended (no passphrase prompt)
         try_decrypt "$SERVER_KEY" && done=1 && KEYUSED=server
     fi
     if [ "$done" = 0 ] && key_ok "$OWNER_KEY"; then
-        if grep -q 'BEGIN ENCRYPTED PRIVATE KEY' "$OWNER_KEY"; then
+        if [ -s "$W/owner.pem" ]; then   # verify all: opened once for the whole run, in the RAM directory
+            try_decrypt "$W/owner.pem" && done=1 && KEYUSED=owner
+        elif grep -q 'BEGIN ENCRYPTED PRIVATE KEY' "$OWNER_KEY"; then
             local U=(openssl pkcs8 -in "$OWNER_KEY" -out "$W/key.pem")
             if [ "$TEST_MODE" = 1 ] && [ -n "$KEY_PASSIN" ]; then U+=(-passin "$KEY_PASSIN")
             elif [ "${1:-}" = unattended ] || [ ! -t 0 ]; then die "only the owner's key opens $(basename "$F") — run it from a terminal (the passphrase is typed, never an argument)"
             else say "Passphrase of the owner's backup key (typed, not shown):"; fi
             "${U[@]}" 2>"$W/unwrap.err" || { safe_rm "$W/key.pem" "$W" key.pem; die "the passphrase does not open the owner's key"; }
             try_decrypt "$W/key.pem" && done=1 && KEYUSED=owner
-            safe_rm "$W/key.pem" "$W" key.pem
+            if [ "${KEEP_OWNER_KEY:-0}" = 1 ]; then mv -f "$W/key.pem" "$W/owner.pem"; else safe_rm "$W/key.pem" "$W" key.pem; fi
         else
             try_decrypt "$OWNER_KEY" && done=1 && KEYUSED=owner
         fi
@@ -497,7 +500,21 @@ cmd_create() {
     say "OK $(basename "$NEWEST")"
 }
 
+cmd_verify_all() {  # every backup, one passphrase: proves each one this server's keys can open
+    local f n=0 bad=0 dec="${1:-}"
+    workdir; KEEP_OWNER_KEY=1
+    while read -r f; do
+        n=$((n+1))
+        if ( F="$f"; check_file; [ "$dec" != --decrypt ] || { decrypt; safe_rm "$W/db.dump" "$W" db.dump; }; printf 'OK   %s%s\n' "$(basename "$f")" "${KEYUSED:+ key=$KEYUSED}" ); then :
+        else bad=$((bad+1)); printf 'FAIL %s\n' "$(basename "$f")"; fi
+    done < <(all_backups)
+    log "VERIFY ALL checked=$n failed=$bad${dec:+ decrypted}"
+    say "$n checked, $bad failed"
+    [ "$bad" = 0 ]
+}
+
 cmd_verify() {
+    [ "${1:-}" != all ] || { cmd_verify_all "${2:-}"; return; }
     pick "${1:-latest}"
     check_file
     say "OK checksum and encryption structure: $(basename "$F")"
@@ -762,6 +779,6 @@ case "$CMD" in
     recover) cmd_recover;;
     rollback-restore) cmd_rollback_restore;;
     resume) cmd_resume;;
-    help|-h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//';;
-    *) say "unknown command: $CMD"; sed -n '4,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
+    help|-h|--help) sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//';;
+    *) say "unknown command: $CMD"; sed -n '4,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
 esac

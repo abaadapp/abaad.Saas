@@ -102,3 +102,6 @@ if [ -r /proc/loadavg ]; then
 else ok "T62 (the watchdog reads /proc: Linux only — skipped here)"; fi
 check "T63 nothing decrypted is left anywhere after all of it" no_plain
 check "T64 as a non-root user without ABAAD_BACKUP_TEST the tool refuses to run" bash -c "! env -u ABAAD_BACKUP_TEST bash '$TOOL' status >/dev/null 2>&1"
+out="$(SERVER_KEY="$W/nowhere" T verify all --decrypt 2>&1)"; rc=$?
+check "T65 verify all --decrypt: every real backup opens with the owner's key, the fake 2020 one fails, nothing decrypted left" \
+    bash -c "[ $rc -ne 0 ] && grep -q 'FAIL abaad-20200101-000000' <<< '$out' && [ \$(grep -c '^OK .*key=owner' <<< '$out') -ge 5 ] && grep -q ' 1 failed' <<< '$out' && [ -z \"\$(ls -A '$W/ram')\" ]"

@@ -74,10 +74,12 @@ describe('التكاليف في «كل الفترات»', () => {
     it('لا مقارنةَ بفترةٍ سابقة — جملةٌ وشرطاتٌ لا أصفار', () => {
         drawCosts();
 
-        // والفترةُ في الرأس بجوار «تصدير» — تفتح النافذةَ الوحيدة، ولا «اختيار فترة» ثانٍ
+        // والفترةُ في شريطها تحت العنوان — تفتح النافذةَ الوحيدة، ولا «اختيار فترة» ثانٍ
         const button = screen.getByTestId('period-button');
         expect(button).toHaveTextContent('الفترة: كل الفترات');
-        expect(button.parentElement).toBe(screen.getByTestId('export-menu').parentElement);
+        // شريطُ الفترة تحت العنوان لا رأسُ الصفحة بجوار «تصدير» (قرار المالك 2026-12-09)
+        expect(button.closest('[data-testid="period-bar"]')).not.toBeNull();
+        expect(button.closest('[data-page-header]')).toBeNull();
         expect(screen.queryByTestId('period-open')).toBeNull();
         fireEvent.click(button);
         expect(within(screen.getByRole('dialog')).getByRole('radio', { name: 'كل الفترات' })).toBeChecked();
@@ -133,7 +135,9 @@ describe('الهالك في «كل الفترات»', () => {
         render(<WasteAnalytics />);
 
         expect(screen.getByTestId('period-button')).toHaveTextContent('الفترة: كل الفترات');
-        expect(screen.getByTestId('period-button').parentElement).toBe(screen.getByTestId('export-menu').parentElement);
+        // شريطُ الفترة تحت العنوان لا رأسُ الصفحة بجوار «تصدير» (قرار المالك 2026-12-09)
+        expect(screen.getByTestId('period-button').closest('[data-testid="period-bar"]')).not.toBeNull();
+        expect(screen.getByTestId('period-button').closest('[data-page-header]')).toBeNull();
         expect(screen.queryByTestId('period-open')).toBeNull();
         fireEvent.click(screen.getByTestId('period-button'));
         expect(within(screen.getByRole('dialog')).getByRole('radio', { name: 'كل الفترات' })).toBeChecked();

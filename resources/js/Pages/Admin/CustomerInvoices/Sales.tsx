@@ -7,6 +7,7 @@ import PeriodControls, { type PeriodState } from '@/Components/PeriodControls';
 import SectionTabs, { CUSTOMER_INVOICE_TABS } from '@/Components/SectionTabs';
 import SmartLink from '@/Components/SmartLink';
 import StatCard from '@/Components/StatCard';
+import { StatCards } from '@/Components/StatGrid';
 import DataTable, { type Column, type Filter, type ServerPagination } from '@/Components/DataTable';
 import { Badge } from '@/Components/ui/badge';
 import { payStateText, type PayState } from '@/Components/OrderPaymentState';
@@ -359,6 +360,9 @@ export default function CustomerInvoicesSales({
                 }
             />
 
+            {/* شريطُ الفترة تحت العنوان وتبويباته، قبل التنبيهات والبطاقات — مكانُه في كلّ الصفحات */}
+            {period && <PeriodControls period={period} params={filters} />}
+
             {branch && (
                 <div
                     data-testid="branch-notice"
@@ -391,24 +395,33 @@ export default function CustomerInvoicesSales({
                 </div>
             )}
 
-            {period && <PeriodControls period={period} params={filters} />}
-
             {/*
               * البطاقاتُ الثماني لجميع التجار — وبطاقاتُ الأبواب تظهر ولو كانت صفرًا.
               * و«عدد عمليات البيع» غيرُ الملغاة، والمتوسّطُ عليه، والملغاةُ تُقال وحدها تحتها.
               */}
-            <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="sales-cards">
-                <StatCard stat={{ label: t('إجمالي المبيعات'), value: m(totals.sales), icon: 'wallet', color: 'primary' }} index={0} />
-                <StatCard stat={{ label: t('مبيعات الموقع الإلكتروني'), value: m(bySource.website.sales), icon: 'shopping-cart', color: 'info' }} index={1} />
-                <StatCard stat={{ label: t('مبيعات فواتير العملاء'), value: m(bySource.invoice.sales), icon: 'file-text', color: 'secondary' }} index={2} />
-                <StatCard stat={{ label: t('مبيعات نقطة البيع'), value: m(bySource.pos.sales), icon: 'store', color: 'primary' }} index={3} />
-            </div>
-            <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4" data-testid="sales-source-cards">
-                <StatCard stat={{ label: t('عدد عمليات البيع'), value: number(liveCount), icon: 'receipt', color: 'info' }} index={4} />
-                <StatCard stat={{ label: t('متوسط قيمة البيع'), value: m(totals.average ?? 0), icon: 'calculator', color: 'success' }} index={5} />
-                <StatCard stat={{ label: t('المبالغ المحصلة'), value: m(totals.collected), icon: 'banknote', color: 'success' }} index={6} />
-                <StatCard stat={{ label: t('المبالغ المتبقية'), value: m(totals.outstanding), icon: 'alert-triangle', color: 'warning' }} index={7} />
-            </div>
+            {/*
+              * شبكةٌ واحدةٌ للصفّين (`StatCards`): البطاقاتُ الثماني بعرضٍ وارتفاعٍ واحد،
+              * والصفّان متساويان (`auto-rows-fr`) ولو حملت إحداها سطرًا أطول.
+              * والصفُّ الأوّل بترتيب المالك (2026-12-09): الإجمالي، نقطةُ البيع، الموقع، الفواتير.
+              */}
+            <StatCards className="mb-4" data-testid="sales-card-grid">
+                <div className="contents" data-testid="sales-cards">
+                    <StatCard stat={{ label: t('إجمالي المبيعات'), value: m(totals.sales), icon: 'wallet', color: 'primary' }} index={0} />
+                    <StatCard stat={{ label: t('مبيعات نقطة البيع'), value: m(bySource.pos.sales), icon: 'store', color: 'primary' }} index={1} />
+                    <StatCard stat={{ label: t('مبيعات الموقع الإلكتروني'), value: m(bySource.website.sales), icon: 'shopping-cart', color: 'info' }} index={2} />
+                    <StatCard stat={{ label: t('مبيعات فواتير العملاء'), value: m(bySource.invoice.sales), icon: 'file-text', color: 'secondary' }} index={3} />
+                </div>
+                <div className="contents" data-testid="sales-source-cards">
+                    <StatCard stat={{ label: t('عدد عمليات البيع'), value: number(liveCount), icon: 'receipt', color: 'info' }} index={4} />
+                    <StatCard stat={{ label: t('متوسط قيمة البيع'), value: m(totals.average ?? 0), icon: 'calculator', color: 'success' }} index={5} />
+                    {/* المحصَّلُ من مبيعات الفترة نفسِها — لا كلُّ ما قُبض فيها (ذاك «المقبوضات» في الحركة الماليّة) */}
+                    <StatCard
+                        stat={{ label: t('المبالغ المحصلة'), value: m(totals.collected), icon: 'banknote', color: 'success', hint: 'ما سُدِّد من مبيعات الفترة — لا كلُّ المقبوضات فيها' }}
+                        index={6}
+                    />
+                    <StatCard stat={{ label: t('المبالغ المتبقية'), value: m(totals.outstanding), icon: 'alert-triangle', color: 'warning' }} index={7} />
+                </div>
+            </StatCards>
             <LiveUpdated at={updatedAt} refreshing={refreshing} className="-mt-2 mb-3" />
             {totals.by_source && (totals.by_source.unknown.sales !== 0 || totals.by_source.unknown.count > 0) && (
                 <p className="-mt-2 mb-3 text-[12px] text-[#9ca3af]" data-testid="sales-unknown-source">

@@ -158,7 +158,7 @@ export default function PurchaseRegister() {
 
             <PeriodControls period={period} params={filters} />
 
-            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <StatCard
                     stat={{ label: t('مشتريات الفترة'), value: m(summary.total), icon: 'shopping-bag', color: 'primary' }}
                     index={0}

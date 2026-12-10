@@ -117,7 +117,18 @@ class SeasonController extends Controller
             'cycles' => array_map(fn (array $c) => $this->cycleRow($c), $cycles),
             'cycle' => $picked ? $this->cycleRow($picked) : null,
             'performance' => auth()->user()?->allows('reports')
-                ? SeasonSales::report($season, $channel, $picked)
+                ? SeasonSales::report($season, $channel, $picked) + [
+                    /*
+                     * فترةُ الأرقام تُقال في شريط الفترة الموحّد (قرار المالك 2026-12-09):
+                     * الدورةُ المختارة أو مدّةُ الموسم. واختيارُ الدورة هو منتقيها — فلا
+                     * يُضاف منتقٍ ثانٍ يُعارضه.
+                     */
+                    'window' => [
+                        'from' => $picked ? $picked['starts_at']->toDateString() : $season->starts_at?->toDateString(),
+                        'to' => $picked ? $picked['ends_at']->toDateString() : $season->ends_at?->toDateString(),
+                        'label' => $picked ? (string) $picked['cycle'] : $season->name,
+                    ],
+                ]
                 : null,
         ]);
     }

@@ -26,6 +26,7 @@ use App\Support\Paymob\Amount;
 use App\Support\PaymobRefunds;
 use App\Support\Receipts;
 use App\Support\Receivables;
+use App\Support\ReportingPeriod;
 use App\Support\StandaloneInvoiceSales;
 use App\Support\Store\Paymob;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -188,16 +189,23 @@ class TheDashboardTellsSoldReceivedOwedAndAwaitedApartTest extends TestCase
         return $order;
     }
 
-    private function stats(?Branch $branch = null): array
+    /**
+     * بطاقاتُ اللوحة على «اليوم» — هذا الحارسُ يقرأ يومَ البيع ويومَ القبض.
+     *
+     * والبطاقاتُ صارت تتبع فترةَ اللوحة (قرار المالك 2026-12-09)، فتُطلب هنا
+     * بفترة «اليوم» صراحةً: الأرقامُ المؤكَّدة نفسُها، والعنوانان «مبيعات اليوم»
+     * و«مقبوضات اليوم» كما كانا. و«مبيعات الشهر» تُقرأ على «الشهر».
+     */
+    private function stats(?Branch $branch = null, string $range = 'today'): array
     {
         session(['current_branch' => $branch?->id]);
 
-        return Demo::adminStats();
+        return Demo::adminStats(true, ReportingPeriod::preset($range));
     }
 
     private function card(string $label, ?Branch $branch = null): ?array
     {
-        return collect($this->stats($branch))->firstWhere('label', $label);
+        return collect($this->stats($branch, str_contains($label, 'الشهر') ? 'month' : 'today'))->firstWhere('label', $label);
     }
 
     private function says(string $label, float $amount, string $why = '', ?Branch $branch = null): void
@@ -256,10 +264,14 @@ class TheDashboardTellsSoldReceivedOwedAndAwaitedApartTest extends TestCase
         $this->assertSame($totals['total'], Receivables::outstanding($this->shop->id));
         $this->assertSame($totals['credit'], Receivables::credit($this->shop->id));
 
-        // والبطاقاتُ الأربع أوّلًا، ثمّ ما كان
+        // والبطاقاتُ الأربع أوّلًا، ثمّ ما كان — والمبيعاتُ بطاقةٌ واحدةٌ للفترة (قرار المالك 2026-12-09)
         $this->assertSame(
-            ['مبيعات اليوم', 'مقبوضات اليوم', 'مستحقات العملاء', 'روابط بانتظار الدفع', 'مبيعات الشهر', 'عدد الطلبات', 'متوسط قيمة الطلب', 'عدد العملاء', 'منتجات منخفضة المخزون', 'إجمالي المصروفات', 'صافي الأرباح'],
+            ['مبيعات اليوم', 'مقبوضات اليوم', 'مستحقات العملاء', 'روابط بانتظار الدفع', 'عدد الطلبات', 'متوسط قيمة الطلب', 'عدد العملاء', 'منتجات منخفضة المخزون', 'إجمالي المصروفات', 'صافي الأرباح'],
             array_column($this->stats(), 'label'),
+        );
+        $this->assertSame(
+            ['مبيعات الشهر', 'مقبوضات الشهر', 'مستحقات العملاء', 'روابط بانتظار الدفع', 'عدد الطلبات', 'متوسط قيمة الطلب', 'عدد العملاء', 'منتجات منخفضة المخزون', 'إجمالي المصروفات', 'صافي الأرباح'],
+            array_column($this->stats(null, 'month'), 'label'),
         );
 
         // والملخّصُ اليوميّ والتنبيهُ يقولان المبيعات نفسَها
@@ -686,6 +698,7 @@ class TheDashboardTellsSoldReceivedOwedAndAwaitedApartTest extends TestCase
 
         PaymentGateway::where('business_id', $this->shop->id)->delete();
         $this->assertNull($this->card('روابط بانتظار الدفع'), 'متجرٌ بلا Paymob يُشغَل بصفرٍ دائم');
-        $this->assertCount(10, $this->stats());
+        // تسعٌ: بطاقةُ المبيعات واحدةٌ للفترة لا «اليوم» و«الشهر» معًا (قرار المالك 2026-12-09)
+        $this->assertCount(9, $this->stats());
     }
 }

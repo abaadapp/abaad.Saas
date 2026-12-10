@@ -6,6 +6,7 @@ import PageHeader from '@/Components/PageHeader';
 import StatCard from '@/Components/StatCard';
 import LiveUpdated from '@/Components/LiveUpdated';
 import useLiveRefresh from '@/hooks/useLiveRefresh';
+import PeriodControls, { activityHint, type PeriodState } from '@/Components/PeriodControls';
 import Field, { Select } from '@/Components/Field';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -19,6 +20,8 @@ import type { Coupon } from '@/types/models';
 
 interface Props {
     stats: { total: number; active: number; redemptions: number };
+    period?: PeriodState;
+    filters?: Record<string, string>;
     coupons: Coupon[];
 }
 
@@ -69,10 +72,14 @@ export function limitsLine(
 }
 
 export default function Coupons() {
-    const { stats, coupons, context } = usePage<PageProps<Props>>().props;
+    const { stats, coupons, context, period, filters } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // تحديثٌ حيّ للبطاقات والقائمة (قراءةٌ فقط)
-    const { updatedAt, refreshing } = useLiveRefresh({ only: ['stats', 'coupons'], interval: 30000 });
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['stats', 'coupons', 'period', 'filters'],
+        interval: 30000,
+        boundary: period?.next_boundary ?? null,
+    });
     const currency = context!.currency;
     const [adding, setAdding] = useState(false);
     const [deleting, setDeleting] = useState<Coupon | null>(null);
@@ -99,9 +106,9 @@ export default function Coupons() {
     };
 
     const cards = [
-        { label: t('إجمالي الكوبونات'), value: String(stats.total), icon: 'receipt', color: 'primary', hint: 'منذ البداية' },
-        { label: t('كوبونات فعّالة'), value: String(stats.active), icon: 'badge-check', color: 'success' },
-        { label: t('مرات الاستخدام'), value: String(stats.redemptions), icon: 'circle-check', color: 'info', hint: 'منذ البداية' },
+        { label: t('إجمالي الكوبونات'), value: String(stats.total), icon: 'receipt', color: 'primary', hint: 'رصيد حالي' },
+        { label: t('كوبونات فعّالة'), value: String(stats.active), icon: 'badge-check', color: 'success', hint: 'رصيد حالي' },
+        { label: t('مرات الاستخدام'), value: String(stats.redemptions), icon: 'circle-check', color: 'info', hint: activityHint(period) },
     ];
 
     return (
@@ -117,7 +124,10 @@ export default function Coupons() {
                 }
             />
 
-            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {/* شريطُ الفترة تحت العنوان وقبل البطاقات — «مرات الاستخدام» تتبعه، والعددان رصيدٌ حاليّ */}
+            {period && <PeriodControls period={period} params={filters ?? {}} only={['stats', 'period', 'filters']} />}
+
+            <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-3">
                 {cards.map((s, i) => (
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}

@@ -127,13 +127,17 @@ describe('زرُّ الفترة في الرأس يقولها باسمها', () =
         expect(button).toHaveAttribute('title', 'تغيير فترة التقرير');
     });
 
-    it('بجوار «تصدير» في حاويةٍ واحدة — والفترةُ أوّلًا (يمينَه في RTL)', () => {
+    it('تحت العنوان في شريط الفترة — و«تصدير» باقٍ في الرأس (قرار المالك 2026-12-09)', () => {
         report(SEPTEMBER);
 
         const button = screen.getByTestId('period-button');
         const exportMenu = screen.getByTestId('export-menu');
-        expect(button.parentElement).toBe(exportMenu.parentElement);
-        expect(button.compareDocumentPosition(exportMenu) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        const header = document.querySelector('[data-page-header]') as HTMLElement;
+        expect(header).toContainElement(exportMenu);
+        expect(header).not.toContainElement(button);
+        expect(button.closest('[data-testid="period-bar"]')).not.toBeNull();
+        // العنوانُ ثمّ الشريط
+        expect(header.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         // والتصديرُ لا يحمل فترةً في قائمته — `withFilters` تحملها من الرابط كما كانت
         expect(exportMenu).toHaveTextContent('تصدير');
     });
@@ -208,7 +212,7 @@ describe('على الجوال', () => {
 });
 
 describe('الصفحاتُ المخصّصة', () => {
-    it('«ملخّص المبيعات»: الزرُّ بجوار «تصدير»، والقناةُ والبوتيك يبقيان مع الفترة', () => {
+    it('«ملخّص المبيعات»: الزرُّ في شريط الفترة، والقناةُ والبوتيك يبقيان مع الفترة', () => {
         window.history.replaceState({}, '', '/admin/reports/sales');
         reset({
             summary: {
@@ -228,7 +232,9 @@ describe('الصفحاتُ المخصّصة', () => {
 
         const button = screen.getByTestId('period-button');
         expect(button).toHaveTextContent('الفترة: سبتمبر 2025');
-        expect(button.parentElement).toBe(screen.getByTestId('export-menu').parentElement);
+        // شريطُ الفترة تحت العنوان لا رأسُ الصفحة بجوار «تصدير» (قرار المالك 2026-12-09)
+        expect(button.closest('[data-testid="period-bar"]')).not.toBeNull();
+        expect(button.closest('[data-page-header]')).toBeNull();
         expect(screen.queryByTestId('period-open')).toBeNull();
 
         fireEvent.click(button);
@@ -259,7 +265,9 @@ describe('الصفحاتُ المخصّصة', () => {
 
         const button = screen.getByTestId('period-button');
         expect(button).toHaveTextContent('الفترة: نوفمبر 2024 – فبراير 2025');
-        expect(button.parentElement).toBe(screen.getByTestId('export-menu').parentElement);
+        // شريطُ الفترة تحت العنوان لا رأسُ الصفحة بجوار «تصدير» (قرار المالك 2026-12-09)
+        expect(button.closest('[data-testid="period-bar"]')).not.toBeNull();
+        expect(button.closest('[data-page-header]')).toBeNull();
         expect(screen.queryByTestId('period-open')).toBeNull();
 
         fireEvent.click(button);

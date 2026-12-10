@@ -94,7 +94,7 @@ class BackupService
      */
     public const MAX_JSON_BYTES = 50 * 1024 * 1024;
 
-    private const NAME = '/^abadpos-(backup|safety)-(\d+)-(\d{4}-\d{2}-\d{2}-\d{6})\.json(\.gz)?$/';
+    private const NAME = '/^abadpos-(backup|safety)-(\d+)-(\d{4}-\d{2}-\d{2}-\d{6})\.json(\.gz(\.enc)?)?$/';
 
     public static function payload(int $bid): array
     {
@@ -201,6 +201,36 @@ class BackupService
             return null;
         }
 
+        /*
+         * نسخةٌ مشفَّرةٌ (`BackupCipher`): تُقرأ كلُّها، ويُتحقّق من توقيعها، وتُفكّ
+         * في الذاكرة إلى المضغوط — ثمّ يمرّ على الطريق نفسِه بالحدّ نفسِه. ولا
+         * ملفَّ مؤقّتًا: `php://memory` لا القرص. وفشلُه يرمي `BackupDecryptionFailed`
+         * ولا يُردّ `null` — فالمفتاحُ المفقودُ ليس «ملفًّا معطوبًا».
+         */
+        if ($first === 'AB') {
+            $cap = $max > PHP_INT_MAX - 8192 ? null : $max + 4096;
+            $rest = stream_get_contents($stream, $cap);
+            $blob = $first.(is_string($rest) ? $rest : '');
+
+            if (! BackupCipher::isEncrypted($blob)) {
+                return null;
+            }
+
+            if ($cap !== null && (strlen($blob) > $cap || ! feof($stream))) {
+                throw new BackupTooLarge($max);
+            }
+
+            $mem = fopen('php://memory', 'r+');
+            fwrite($mem, BackupCipher::decrypt($blob));
+            rewind($mem);
+
+            try {
+                return self::inflate($mem, $max);
+            } finally {
+                fclose($mem);
+            }
+        }
+
         $gz = $first === "\x1f\x8b";
         $context = $gz ? inflate_init(ZLIB_ENCODING_GZIP) : null;
 
@@ -288,9 +318,9 @@ class BackupService
         }
     }
 
-    public static function filename(int $bid, string $kind = self::KIND_BACKUP, bool $compressed = false): string
+    public static function filename(int $bid, string $kind = self::KIND_BACKUP, bool $compressed = false, bool $encrypted = false): string
     {
-        return 'abadpos-'.$kind.'-'.$bid.'-'.now()->format('Y-m-d-His').'.json'.($compressed ? '.gz' : '');
+        return 'abadpos-'.$kind.'-'.$bid.'-'.now()->format('Y-m-d-His').'.json'.($compressed ? '.gz' : '').($compressed && $encrypted ? '.enc' : '');
     }
 
     /* ============================ التكرار ============================ */
@@ -366,10 +396,18 @@ class BackupService
     public static function store(int $bid, string $kind = self::KIND_BACKUP): array
     {
         $disk = self::disk();
-        $path = self::DIR.'/'.now()->format('Y-m-d').'/'.self::filename($bid, $kind, true);
+        /*
+         * مفتاحُ التشفير مضبوطٌ ⇒ تُكتب مشفَّرة. ومفتاحٌ مضبوطٌ غيرُ صالحٍ (أو هو
+         * `APP_KEY`) يُسقط الكتابةَ بصوتٍ عالٍ ولا يعود بصمتٍ إلى النصّ الصريح:
+         * من فعّل التشفيرَ لا يُفاجأ بنسخٍ مكشوفةٍ على القرص.
+         */
+        $encrypted = BackupCipher::enabled();
+        $path = self::DIR.'/'.now()->format('Y-m-d').'/'.self::filename($bid, $kind, true, $encrypted);
 
         try {
-            if ($disk->put($path, self::gzip($bid)) === false) {
+            $bytesToWrite = $encrypted ? BackupCipher::encrypt(self::gzip($bid)) : self::gzip($bid);
+
+            if ($disk->put($path, $bytesToWrite) === false) {
                 throw new \RuntimeException(__('الملف لم يُكتب على القرص.'));
             }
 
@@ -518,7 +556,7 @@ class BackupService
      * ملفّات هذا المتجر وحدها — باسمٍ يبدأ بمعرّفه — فلا تُقرأ نسخةُ متجرٍ
      * آخر ولا تُسلَّم بخطأٍ في الترتيب.
      *
-     * @return array{path: string, name: string, bytes: int, offsite: ?bool, kind: string, compressed: bool, created_at: Carbon}|null
+     * @return array{path: string, name: string, bytes: int, offsite: ?bool, kind: string, compressed: bool, encrypted: bool, created_at: Carbon}|null
      */
     public static function latest(int $bid, string $kind = self::KIND_BACKUP): ?array
     {
@@ -558,6 +596,7 @@ class BackupService
                 : null,
             'kind' => $best['kind'],
             'compressed' => $best['compressed'],
+            'encrypted' => $best['encrypted'],
             'created_at' => $best['at'],
         ];
     }
@@ -589,7 +628,7 @@ class BackupService
     /**
      * ملفّاتُ النسخ على القرص، مقروءةً من أسمائها.
      *
-     * @return list<array{path: string, bid: int, kind: string, stamp: string, at: Carbon, compressed: bool}>
+     * @return list<array{path: string, bid: int, kind: string, stamp: string, at: Carbon, compressed: bool, encrypted: bool}>
      */
     private static function scan(?int $bid): array
     {
@@ -622,7 +661,8 @@ class BackupService
                     'kind' => $m[1],
                     'stamp' => $m[3],
                     'at' => $at,
-                    'compressed' => ($m[4] ?? '') === '.gz',
+                    'compressed' => str_starts_with($m[4] ?? '', '.gz'),
+                    'encrypted' => ($m[4] ?? '') === '.gz.enc',
                 ];
             }
         }

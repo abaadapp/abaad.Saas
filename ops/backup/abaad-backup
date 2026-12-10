@@ -197,8 +197,10 @@ restore_into() {  # $1 = new database, $2 = owner role ('' = superuser, isolated
     local R=(pg_restore --no-owner --no-privileges --exit-on-error -d "$target"); [ -n "$owner" ] && R+=(--role="$owner")
     # the archive goes in on stdin, opened by root: the RAM copy stays root-only (0600 in a 0700 directory)
     local t0; t0="$(date +%s)"
-    ${PRE[@]+"${PRE[@]}"} as_pg "${R[@]}" < "$W/db.dump" 2>"$W/restore.err" \
-        || die "pg_restore stopped: $(grep -m1 -i error "$W/restore.err" | sed -E "s/'[^']*'/'…'/g" | cut -c1-160)"
+    # nice/ionice run a PROGRAM, not a shell function: sudo goes inside them, never as_pg
+    local PG=(); [ "$DB_AS" = "-" ] || PG=(sudo -u "$DB_AS")
+    ${PRE[@]+"${PRE[@]}"} ${PG[@]+"${PG[@]}"} "${R[@]}" < "$W/db.dump" 2>"$W/restore.err" \
+        || die "pg_restore stopped: $({ grep -m1 -i error "$W/restore.err" || head -1 "$W/restore.err"; } | sed -E "s/'[^']*'/'…'/g" | cut -c1-160)"
     SECS=$(( $(date +%s) - t0 ))
     rm -f "$W/db.dump"
     STEP=counts

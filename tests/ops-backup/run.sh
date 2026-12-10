@@ -87,6 +87,10 @@ export ABAAD_BACKUP_TEST=1 OUT="$W/out" APP_DIR="$W/app" LOG="$W/log/backup.log"
        APP_DOWN_CMD="echo down >> $W/log/events" APP_UP_CMD="echo up >> $W/log/events" \
        QUEUE_STOP_CMD="echo queue-stop >> $W/log/events" QUEUE_START_CMD="echo queue-start >> $W/log/events"
 export KEY_PASSIN="pass:$PASSPHRASE"
+# the server has ionice: so must every test run, or the nice/ionice path (which once broke the restore) goes untested
+if ! command -v ionice >/dev/null 2>&1; then
+    mkdir -p "$W/bin"; printf '#!/bin/sh\n[ "$1" = -c3 ] && shift\nexec "$@"\n' > "$W/bin/ionice"; chmod 755 "$W/bin/ionice"; export PATH="$W/bin:$PATH"
+fi
 unset KEEP_DAYS KEEP_MIN
 T() { bash "$TOOL" "$@"; }
 Q() { psql -X -At -d "$1" -c "$2"; }

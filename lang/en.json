@@ -12931,5 +12931,7 @@
     "لا يُعكس القيد جزئيًّا: لا سطرَ لحساب :account.": "The entry cannot be partly reversed: there is no line for account :account.",
     "الطلب الذي فيه قطعة بوتيك": "Order with a boutique piece",
     "بقي للبنود العاديّة": "left for the normal lines",
-    "سمِّ الطلب ليبقى إلغاؤه ممكنًا. الخصمُ على ثمن القطعة نفسِها لا طريقَ له بعد.": "Name the order so it can still be cancelled. A discount on the piece's own price has no route yet."
+    "سمِّ الطلب ليبقى إلغاؤه ممكنًا. الخصمُ على ثمن القطعة نفسِها لا طريقَ له بعد.": "Name the order so it can still be cancelled. A discount on the piece's own price has no route yet.",
+    "لا يُعكس القيد جزئيًّا: لا يبقى منه سطران بعد المنقوص.": "The entry cannot be partly reversed: fewer than two lines would remain after the cut.",
+    "تعذّر إلغاء الطلب: :why — راجع التسوية مع المحاسب قبل الإلغاء.": "The order could not be cancelled: :why — review the settlement with the accountant before cancelling."
 }

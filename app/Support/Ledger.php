@@ -650,8 +650,9 @@ class Ledger
             if ($left !== []) {
                 throw new LedgerRefused(__('لا يُعكس القيد جزئيًّا: لا سطرَ لحساب :account.', ['account' => implode('،', array_keys($left))]));
             }
+            // قيدٌ لا يبقى منه سطران لا يُترك حيًّا بصمت: يُرفض بلا كتابة (والإلغاء يسأل قبل ذلك `BilledOrderCancel::cutsFit`)
             if (count($lines) < 2) {
-                return null;
+                throw new LedgerRefused(__('لا يُعكس القيد جزئيًّا: لا يبقى منه سطران بعد المنقوص.'));
             }
 
             $tail = $reason ? ' — '.$reason : '';

@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Business;
 use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
+use App\Models\JournalEntry;
 use App\Models\Order;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -148,8 +149,9 @@ final class BilledOrderCancel
      *
      * قيدُ كلّ إشعارٍ يبقى حيًّا (مستندٌ بقيده)، فيُنقص من العكس ما نقصه الإشعار: الذمّةُ بمبلغه، والإيرادُ بمبلغه بلا ضريبته، والضريبةُ بضريبته.
      * فمجموعُ الأصل والإشعارات والعكس صفرٌ في كلّ حساب، وعكسُ الذمّة يساوي إشعارَ الإلغاء (قيمة الطلب − المسمّى).
+     * وحسابُ الإيراد هو حسابُ قيد البيعة الفعليّ (مبيعات المحلّ أو الموقع أو غيرُهما) لا اسمًا ثابتًا.
      *
-     * @return array{receivable: float, sales: float, tax_payable?: float}|null
+     * @return array<string, float>|null
      */
     public static function cuts(Order $order): ?array
     {
@@ -158,21 +160,47 @@ final class BilledOrderCancel
             return null;
         }
 
-        return ['receivable' => $t['amount'], 'sales' => round($t['amount'] - $t['tax'], 3)] + ($t['tax'] > 0 ? ['tax_payable' => $t['tax']] : []);
+        return ['receivable' => $t['amount'], (self::revenueKey($order) ?? 'sales') => round($t['amount'] - $t['tax'], 3)] + ($t['tax'] > 0 ? ['tax_payable' => $t['tax']] : []);
     }
 
-    /** أيعكس قيدُ البيعة الحيُّ بهذه الحصص؟ (سطرُ ذمّةٍ وإيرادٍ وضريبةٍ يتّسع لها) — وإلّا يُسأل المحاسب قبل أن يتحرّك شيء */
+    /** قيدُ بيعة الطلب الحيّ الوحيد — أو `null` إن لم يكن واحدًا */
+    private static function saleEntry(Order $order): ?JournalEntry
+    {
+        $entries = Books::liveEntriesFor($order)->filter(fn ($e) => $e->source === Books::SALE);
+
+        return $entries->count() === 1 ? $entries->first() : null;
+    }
+
+    /** مفتاحُ حساب الإيراد الذي دائنُه أكبرُ في قيد البيعة */
+    private static function revenueKey(Order $order): ?string
+    {
+        $entry = self::saleEntry($order);
+        if ($entry === null) {
+            return null;
+        }
+
+        return $entry->lines()->with('account')->get()
+            ->filter(fn ($l) => (float) $l->credit > 0 && $l->account?->type === Ledger::REVENUE_TYPE && $l->account->system_key !== 'tax_payable')
+            ->sortByDesc(fn ($l) => (float) $l->credit)->first()?->account->system_key;
+    }
+
+    /**
+     * أيعكس قيدُ البيعة الحيُّ بهذه الحصص؟ — وإلّا يُسأل المحاسب قبل أن يتحرّك شيء.
+     *
+     * شرطُه ذمّةٌ مدينةٌ تتّسع للإشعارات (قيدُ الإشعار يُدين الذمّة): بيعةٌ مدينُها صندوقٌ أو بنكٌ لا تُعكس جزئيًّا بذمّة،
+     * فتُرفض بسبب صريح لا بعكسٍ ناقص.
+     */
     private static function cutsFit(Order $order): bool
     {
         $cuts = self::cuts($order);
         if ($cuts === null) {
             return true;
         }
-        $entries = Books::liveEntriesFor($order)->filter(fn ($e) => $e->source === Books::SALE);
-        if ($entries->count() !== 1) {
+        $entry = self::saleEntry($order);
+        if ($entry === null) {
             return false;
         }
-        $lines = $entries->first()->lines()->with('account')->get();
+        $lines = $entry->lines()->with('account')->get();
         foreach ($cuts as $key => $amount) {
             $line = $lines->first(fn ($l) => $l->account?->system_key === $key);
             $own = $line === null ? 0.0 : (float) ($key === 'receivable' ? $line->debit : $line->credit);

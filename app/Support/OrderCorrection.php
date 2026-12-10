@@ -1984,6 +1984,7 @@ class OrderCorrection
                 $fresh,
                 PosCashier::id() ?? auth()->id(),
                 $reason ?: __('إلغاء الطلب'),
+                cancelling: true,
             );
 
             $order->update(['status' => OrderStatus::CANCELLED]);

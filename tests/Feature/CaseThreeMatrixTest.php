@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Exceptions\LedgerRefused;
 use App\Models\BranchStock;
 use App\Models\Business;
 use App\Models\CustomerCreditNote;
@@ -20,7 +21,6 @@ use App\Support\DocumentEntryMatch;
 use App\Support\FinancialCorrections;
 use App\Support\InvoiceLoyalty;
 use App\Support\Ledger;
-use App\Exceptions\LedgerRefused;
 use App\Support\OrderCorrection;
 use App\Support\Permissions;
 use Illuminate\Foundation\Testing\RefreshDatabase;

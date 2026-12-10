@@ -1381,8 +1381,8 @@ final class CustomerInvoices
                 $cancelled = $orderId ? Order::where('business_id', $invoice->business_id)->whereKey($orderId)->value('number') : null;
                 Activity::log('created', 'أُصدر إشعار دائن '.$note->number.' بمبلغ '.$amount.' على '.$invoice->number.' بإلغاء طلب'
                     .($cancelled ? ' '.$cancelled : '').' — '.$reason, [
-                    'subject_id' => $note->id, 'subject_type' => 'customer_credit_note',
-                ]);
+                        'subject_id' => $note->id, 'subject_type' => 'customer_credit_note',
+                    ]);
 
                 return $note;
             }

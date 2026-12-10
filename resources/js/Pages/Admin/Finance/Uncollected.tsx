@@ -102,14 +102,14 @@ export default function Uncollected({ rows, totals, flags, statuses, sources, bu
             />
             <SectionTabs tabs={FINANCE_TABS} current="admin.finance.uncollected" />
 
-            <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <div data-testid="uc-total-remaining">
+            <div className="mb-4 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 min-[420px]:auto-rows-fr xl:grid-cols-3">
+                <div className="h-full" data-testid="uc-total-remaining">
                     <StatCard stat={{ label: t('المتبقي على العملاء'), value: m(totals.remaining), hint: 'رصيد حالي', icon: 'wallet', color: 'warning' }} index={0} />
                 </div>
-                <div data-testid="uc-total-cheques">
+                <div className="h-full" data-testid="uc-total-cheques">
                     <StatCard stat={{ label: t('شيكات تحت التحصيل'), value: m(totals.cheques), hint: 'رصيد حالي', icon: 'hourglass', color: 'info' }} index={1} />
                 </div>
-                <div data-testid="uc-total-count">
+                <div className="h-full" data-testid="uc-total-count">
                     <StatCard stat={{ label: t('عدد العمليات'), value: String(totals.count), hint: 'رصيد حالي', icon: 'file-text', color: 'primary' }} index={2} />
                 </div>
             </div>

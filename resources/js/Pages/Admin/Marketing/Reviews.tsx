@@ -6,6 +6,7 @@ import PageHeader from '@/Components/PageHeader';
 import StatCard from '@/Components/StatCard';
 import LiveUpdated from '@/Components/LiveUpdated';
 import useLiveRefresh from '@/hooks/useLiveRefresh';
+import PeriodControls, { activityHint, type PeriodState } from '@/Components/PeriodControls';
 import DataTable, { type Column, type Filter, type ServerPagination } from '@/Components/DataTable';
 import Field, { Select } from '@/Components/Field';
 import { Badge } from '@/Components/ui/badge';
@@ -50,6 +51,7 @@ interface Props {
     /** أسقطت القائمةُ عملاءَ بعد سقفها — فيُقال ذلك ولا تُبتر صامتة */
     customersCapped: boolean;
     summary: { count: number; pending: number; published: number; average: number };
+    period?: PeriodState;
 }
 
 const STATUS_TONE: Record<string, string> = {
@@ -73,11 +75,15 @@ function Stars({ value }: { value: number }) {
 }
 
 export default function Reviews() {
-    const { reviews, pagination, filters, sorts, products, customers, customersCapped, summary } =
+    const { reviews, pagination, filters, sorts, products, customers, customersCapped, summary, period } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // تحديثٌ حيّ للبطاقات والقائمة — دون قوائم المنتجات والعملاء
-    const { updatedAt, refreshing } = useLiveRefresh({ only: ['reviews', 'pagination', 'summary'], interval: 30000 });
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['reviews', 'pagination', 'summary', 'period', 'filters'],
+        interval: 30000,
+        boundary: period?.next_boundary ?? null,
+    });
     // نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog
     const [ask, confirmDialog] = useConfirm();
 
@@ -282,21 +288,25 @@ export default function Reviews() {
                 }
             />
 
-            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <StatCard stat={{ label: t('التقييمات'), value: number(summary.count), icon: 'star', color: 'info', hint: 'منذ البداية' }} index={0} />
+            {/* شريطُ الفترة تحت العنوان وقبل البطاقات — الجدولُ والبطاقاتُ للفترة، و«ينتظر المراجعة» رصيدٌ حاليّ */}
+            {period && <PeriodControls period={period} params={filters} />}
+
+            <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <StatCard stat={{ label: t('التقييمات'), value: number(summary.count), icon: 'star', color: 'info', hint: activityHint(period) }} index={0} />
                 <StatCard
                     stat={{
                         label: t('ينتظر المراجعة'),
                         value: number(summary.pending),
                         icon: 'clock',
                         color: summary.pending > 0 ? 'warning' : 'success',
+                        hint: 'رصيد حالي',
                     }}
                     index={1}
                 />
-                <StatCard stat={{ label: t('منشور'), value: number(summary.published), icon: 'badge-check', color: 'success', hint: 'منذ البداية' }} index={2} />
+                <StatCard stat={{ label: t('منشور'), value: number(summary.published), icon: 'badge-check', color: 'success', hint: activityHint(period) }} index={2} />
                 {/* المعدّل على المنشور وحده: المعلّق لم يُقرأ بعد فلا يُحتسب رأيًا */}
                 <StatCard
-                    stat={{ label: t('معدّل المنشور'), value: summary.average ? `${summary.average} ★` : '—', icon: 'trending-up', color: 'primary', hint: 'منذ البداية' }}
+                    stat={{ label: t('معدّل المنشور'), value: summary.average ? `${summary.average} ★` : '—', icon: 'trending-up', color: 'primary', hint: activityHint(period) }}
                     index={3}
                 />
             </div>

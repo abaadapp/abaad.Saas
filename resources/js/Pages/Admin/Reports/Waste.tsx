@@ -3,7 +3,7 @@ import { router, usePage } from '@inertiajs/react';
 import { AlertTriangle, Info, Lightbulb, TrendingDown, TrendingUp } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
-import PeriodControls, { PeriodButton, withPeriod, type PeriodState } from '@/Components/PeriodControls';
+import PeriodControls, { withPeriod, type PeriodState } from '@/Components/PeriodControls';
 import BackToReports from '@/Components/BackToReports';
 import ExportMenu from '@/Components/ExportMenu';
 import StatCard from '@/Components/StatCard';
@@ -96,7 +96,7 @@ export default function WasteAnalytics() {
 
     const t = useTranslate();
     const { updatedAt, refreshing } = useReportLive(period);
-    // نافذةُ الفترة واحدة: يفتحها زرُّ الرأس بجوار «تصدير»، وتُرسم في `PeriodControls`
+    // نافذةُ الفترة واحدة: يفتحها زرُّ الفترة في شريطها (`PeriodControls`)
     const [picking, setPicking] = useState(false);
     const m = (v: number) => money(v, context!.currency);
 
@@ -119,8 +119,6 @@ export default function WasteAnalytics() {
                 subtitle="ما تلف وما فُقد: قيمته واتجاهه، وأيّ صنفٍ وفرعٍ يبتلعه."
                 actions={
                     <>
-                        {/* الفترةُ بجوار «تصدير»: ما يُعرض هو ما يُنزَّل */}
-                        {period && <PeriodButton period={period} onClick={() => setPicking(true)} />}
                         {/* الملفّ يحمل المرشّحات المعروضة — `withFilters` تُلحق سلسلة الاستعلام */}
                             <ExportMenu
                                 feature="reports_advanced"
@@ -199,7 +197,7 @@ export default function WasteAnalytics() {
                 </label>
             </Card>
 
-            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2 xl:grid-cols-4">
                 <StatCard
                     stat={{
                         label: t('قيمة الهالك'),

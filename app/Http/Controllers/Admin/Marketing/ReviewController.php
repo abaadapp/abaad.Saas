@@ -9,6 +9,7 @@ use App\Models\Review;
 use App\Support\Activity;
 use App\Support\Demo;
 use App\Support\Pagination;
+use App\Support\ReportingPeriod;
 use App\Support\Search;
 use App\Support\Sort;
 use Illuminate\Http\Request;
@@ -57,6 +58,8 @@ class ReviewController extends Controller
     public function index(Request $request): Response
     {
         $bid = $this->bid();
+        // «كل الفترات» افتراضًا كما كانت البطاقات «منذ البداية» — والجدولُ يتبع الفترةَ مع بطاقاتها
+        $period = ReportingPeriod::fromQuery($request->query(), 'all');
 
         /*
          * والوصلةُ يسارًا لا داخليّة: تقييمُ زائرٍ بلا عميلٍ مسجَّل يبقى في
@@ -83,6 +86,7 @@ class ReviewController extends Controller
                 /* واسمُ العميل المسجَّل يُبحث فيه أيضًا — هو ما يراه الباحث في العمود */
                 ->orWhere('customers.name', $like, "%{$s}%"));
         }
+        $period->bound($q, 'reviews.created_at');
         if ($status = $request->query('status')) {
             $q->where('reviews.status', $status);
         }
@@ -136,7 +140,8 @@ class ReviewController extends Controller
             ])->all(),
             'pagination' => Pagination::meta($reviews),
             'filters' => $request->only('q', 'status', 'rating', 'type')
-                + Sort::params($request, self::SORTS),
+                + Sort::params($request, self::SORTS) + $period->params(),
+            'period' => $period->screen($bid),
             'sorts' => Sort::keys(self::SORTS),
             'products' => Product::where('business_id', $bid)->orderBy('name')
                 ->get(['id', 'name'])->map(fn ($p) => ['value' => $p->id, 'label' => $p->name])->all(),
@@ -153,7 +158,7 @@ class ReviewController extends Controller
              * وخانةُ «الاسم» تحتها هي المخرج — فتُقال معها لا بعدها.
              */
             'customersCapped' => $customers->count() > self::CUSTOMER_OPTIONS,
-            'summary' => $this->summary($bid),
+            'summary' => $this->summary($bid, $period),
         ]);
     }
 
@@ -172,11 +177,18 @@ class ReviewController extends Controller
      *
      * @return array<string, mixed>
      */
-    private function summary(int $businessId): array
+    private function summary(int $businessId, ?ReportingPeriod $period = null): array
     {
         $when = fn (string $expr) => "sum(case when {$expr} then 1 else 0 end)";
 
+        /*
+         * التقييماتُ والمنشورُ والمعدّلُ نشاطُ الفترة (`created_at`)؛ و«ينتظر
+         * المراجعة» رصيدٌ حاليّ — ما ينتظر الآن، مهما كان يومُ وصوله.
+         */
+        $pending = Review::where('business_id', $businessId)->where('status', 'معلّق')->count();
+
         $row = Review::where('business_id', $businessId)
+            ->when($period, fn ($q) => $period->bound($q, 'created_at'))
             ->selectRaw(
                 'count(*) as total, '
                 .$when('status = ?').' as pending_count, '
@@ -189,7 +201,7 @@ class ReviewController extends Controller
 
         return [
             'count' => (int) ($row->total ?? 0),
-            'pending' => (int) ($row->pending_count ?? 0),
+            'pending' => $pending,
             'published' => $published,
             // المعدّل على المنشور وحده: المعلّق لم يُقرأ بعد فلا يُحتسب رأيًا
             'average' => $published ? round((float) $row->published_stars / $published, 2) : 0.0,

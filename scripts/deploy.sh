@@ -53,6 +53,17 @@ FPM_SERVICE="${FPM_SERVICE:-php8.4-fpm}"
 # حسابُ النشر يملك بيتَه، فمخابئُ npm وcomposer فيه — لا في /tmp المشترك حيث
 # يستطيع www-data أن يزرع مخبأً مسمومًا يُقرأ وقتَ البناء
 export npm_config_cache="${NPM_CACHE:-$HOME/.npm-cache}"
+# ولا ~/.npmrc: يكتبه حسابُ النشر (وكلُّ اعتماديّةٍ تجري به)، و`node-options` فيه يحقن كودًا في
+# `npm run build`. ‏.npmrc المشروع (في git) يبقى مقروءًا
+export npm_config_userconfig=/dev/null
+
+# ═══ git لا يُجري كودًا من خارج المستودع ═══
+# لا ~/.gitconfig (يكتبه حسابُ النشر) ولا /etc/gitconfig، ولا خطّافاتِ .git/hooks (fetch وmerge
+# يُطلقانها)، ولا core.fsmonitor (يُطلقه status). بالبيئة لا بـ-c: يرثها كلُّ git يجري تحت النشر
+# — ولو من composer — ووسائطُ الأوامر كما هي. وما بقي في .git نفسه يُفحص أدناه قبل أيّ لمسة.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=2 \
+       GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null \
+       GIT_CONFIG_KEY_1=core.fsmonitor GIT_CONFIG_VALUE_1=false
 
 # والخطوةُ الجاريةُ تُحفظ: إن سقط النشرُ قيل أين (`on_exit`)
 step()  {
@@ -69,12 +80,74 @@ art() { sudo -n -u "$APP_USER" "$PHP_BIN" "$APP_DIR/artisan" "$@"; }
 # إعادةُ تحميل php-fpm وحدها بصلاحية root
 reload_fpm() { sudo -n "$SYSTEMCTL" reload "$FPM_SERVICE"; }
 
+# ---------------------------------------------------------------------------
+# ═══ الإيداعُ الذي فحصته CI — من سطر SSH، حرفًا لا أمرًا ═══
+#
+# المفتاحُ مقيَّدٌ بـ`command=` في authorized_keys: ما يُرسله «Deploy Main» بعد العنوان لا يُنفَّذ،
+# يصل هنا نصًّا في SSH_ORIGINAL_COMMAND. فيُرسل البصمةَ التي فحصتها البوّابة
+# (github.event.workflow_run.head_sha)، وينشرها الخادمُ بعينها ولو تقدّم main بين الفحص والسحب.
+#   - فارغٌ أو غائب: السلوكُ القديم كما هو (رأسُ main) — نشرٌ يدويٌّ بحساب النشر، وأوّلُ نشرٍ بعد
+#     هذا التغيير (يجري بالسكربت القديم الذي على الخادم).
+#   - غيرُ ذلك: ٤٠ خانةً ستّ‌عشريّةً صغيرةً لا غير، وإلّا رُفض قبل أيّ قفلٍ أو git أو لمسة.
+#     لا eval ولا تقطيع ولا تقليم: سطرٌ فيه مسافةٌ أو سطرٌ جديد أو `;` يُرفض كما هو.
+#   - DEPLOY_SHA من البيئة (بوّابةُ التوقيع غيرُ المركّبة، deploy/APPROVAL.md) يتقدّم ولا يُقرأ معه
+#     سطرُ SSH: البوّابةُ تُبقي سطرَها الموقَّع فيه. والعميلُ لا يضع DEPLOY_SHA في البيئة:
+#     PermitUserEnvironment no، وAcceptEnv على الخادم LANG وLC_* وحدها.
+# ---------------------------------------------------------------------------
+DEPLOY_SHA_FROM=""
+if [[ -n "${DEPLOY_SHA:-}" ]]; then
+    DEPLOY_SHA_FROM=env
+elif [[ -n "${SSH_ORIGINAL_COMMAND:-}" ]]; then
+    [[ "$SSH_ORIGINAL_COMMAND" =~ ^[0-9a-f]{40}$ ]] \
+        || die "ما أُرسل عبر SSH ليس بصمةَ إيداعٍ كاملة (٤٠ خانة ستّ‌عشريّة صغيرة) — لا يُنفَّذ ولا يُنشر شيء، ولم يُلمس شيء"
+    DEPLOY_SHA="$SSH_ORIGINAL_COMMAND"
+    DEPLOY_SHA_FROM=ssh
+fi
+if [[ "$DEPLOY_SHA_FROM" == ssh ]]; then
+    SHA_NAME="الإيداع الذي فحصته CI"
+    BACK_HOW="للرجوع بالكود: rollback-code.sh على الخادم (DEPLOYMENT.md)."
+else
+    SHA_NAME="الإيداع الموقَّع"
+    BACK_HOW="للرجوع: توقيعُ «rollback» على الإيداع نفسه (deploy/APPROVAL.md)."
+fi
+
 # ═══ لا root ═══ النشرُ بحساب يملك الشجرة، لا بحساب يملك الخادم
 [[ "$(id -u)" != 0 ]] \
     || die "لا تشغّله بحساب root — النشرُ يجري بحساب $DEPLOY_USER الذي يملك $APP_DIR. راجع DEPLOYMENT.md"
 [[ -d "$APP_DIR" ]] || die "لا مشروع في $APP_DIR"
 [[ -O "$APP_DIR/.git" ]] \
     || die "حساب النشر ($(id -un)) لا يملك $APP_DIR/.git — لا يُنشر في شجرةٍ يملكها غيرُه. راجع DEPLOYMENT.md"
+
+# ---------------------------------------------------------------------------
+# ═══ .git نظيفٌ قبل أيّ git ═══
+#
+# حسابُ النشر يشغّل composer وnpm وكودَ كلّ إيداعٍ يُنشر، ويملك .git: نشرٌ خبيثٌ مرّةً يزرع
+# خطّافًا أو إعدادًا يجري في النشر التالي. البيئةُ أعلاه تُسكت الخطّافات وfsmonitor، وما يبقى
+# في .git نفسه (filter وinclude وsshCommand وinsteadOf وcommondir…) يُرفض هنا قبل القفل والجلب:
+# .git مجلّدٌ حقيقيّ، بلا خطّافٍ غيرِ ‎.sample، وبلا info/attributes ولا commondir ولا
+# config.worktree، وبلا روابطَ مكانَ hooks أو info أو config، وإعدادُه مفاتيحُ نسخةٍ عاديّةٍ وحدها.
+# (على الإنتاج 2026-12-09: ثمانيةُ مفاتيح كلُّها هنا، ولا خطّاف.) والإصلاحُ بيد root لا بالسكربت.
+# ---------------------------------------------------------------------------
+git_tree_clean() {
+    local g="$1" x hook keys k
+    [[ -d "$g" && ! -L "$g" ]] || { echo "$g ليس مجلّدًا حقيقيًّا (رابطٌ أو gitfile)"; return 1; }
+    for x in commondir config.worktree info/attributes; do
+        [[ ! -e "$g/$x" && ! -L "$g/$x" ]] || { echo ".git/$x موجود — يُحيل git إلى إعدادٍ أو سماتٍ تُجري كودًا"; return 1; }
+    done
+    for x in hooks info config; do
+        [[ ! -L "$g/$x" ]] || { echo ".git/$x رابطٌ رمزيّ"; return 1; }
+    done
+    hook="$(find "$g/hooks" -mindepth 1 ! -name '*.sample' -print -quit 2> /dev/null || true)"
+    [[ -z "$hook" ]] || { echo "خطّافٌ في .git/hooks (${hook##*/})"; return 1; }
+    keys="$(git config --file "$g/config" --list --name-only 2> /dev/null)" || { echo ".git/config لا يُقرأ"; return 1; }
+    while IFS= read -r k; do
+        case "$k" in
+            ''|core.repositoryformatversion|core.filemode|core.bare|core.logallrefupdates|core.ignorecase|core.precomposeunicode) ;;
+            remote.origin.url|remote.origin.fetch|"branch.$BRANCH.remote"|"branch.$BRANCH.merge") ;;
+            *) echo "إعدادٌ غيرُ متوقَّع في .git/config ($k)"; return 1 ;;
+        esac
+    done <<<"$keys"
+}
 
 cd "$APP_DIR"
 mkdir -p "$STATE_DIR"
@@ -103,6 +176,9 @@ flock -w "$DEPLOY_LOCK_WAIT" 9 || die "نشرٌ أو رجوعٌ آخر يجري 
 git()      { command git "$@" 9>&-; }
 composer() { command composer "$@" 9>&-; }
 npm()      { command npm "$@" 9>&-; }
+# وبعد القفل: نشرٌ ثانٍ يُردّ بلا أن يقرأ شيئًا. وقبل أيّ git آخر
+WHY="$(git_tree_clean "$APP_DIR/.git")" \
+    || die "$WHY — لا يُنشر فوق شجرةٍ قد تُجري كودًا لم يُراجَع، ولم يُلمس شيء. نظّف .git بحساب root (DEPLOYMENT.md)"
 
 # لا safe.directory: حسابُ النشر يملك الشجرة، فـgit لا يعترض. وبلا إضافةٍ إلى
 # إعداد git العامّ — كانت تتراكم سطرًا كلَّ نشر، وتجعل root يثق بشجرة غيره
@@ -119,8 +195,8 @@ printf 'نشرٌ من %s · pid %s · منذ %s\n' "$FROM_COMMIT" "$$" "$(date '
 if [[ -n "${DEPLOY_SHA:-}" ]]; then
     [[ "$DEPLOY_SHA" =~ ^[0-9a-f]{40}$ ]] || die "DEPLOY_SHA ليس إيداعًا كاملًا (٤٠ خانة) — لم يُلمس شيء"
     if [[ "$DEPLOY_SHA" != "$(git rev-parse HEAD)" ]] && git merge-base --is-ancestor "$DEPLOY_SHA" HEAD 2> /dev/null; then
-        die "الإيداع الموقَّع ${DEPLOY_SHA} أقدمُ ممّا على الخادم (${FROM_COMMIT}) — هذا رجوعٌ لا نشر، ولم يُلمس شيء.
-    للرجوع: توقيعُ «rollback» على الإيداع نفسه (deploy/APPROVAL.md)."
+        die "${SHA_NAME} ${DEPLOY_SHA} أقدمُ ممّا على الخادم (${FROM_COMMIT}) — هذا رجوعٌ لا نشر، ولم يُلمس شيء.
+    ${BACK_HOW}"
     fi
 fi
 
@@ -354,7 +430,11 @@ FAILED_FILE="$STATE_DIR/DEPLOY-FAILED.txt"
 FPM_RELOADED=0
 QUEUE_STATE="لم يُوقف (صلاحياتُ الإيقاف غيرُ مثبّتة، أو سقط النشرُ قبل الإيقاف)"
 # كيف يُعاد النشر: Deploy Main اليوم. ومن البوّابة (DEPLOY_SHA) لا يُعاد التوقيعُ نفسُه — رقمُه احترق
-if [[ -n "${DEPLOY_SHA:-}" ]]; then
+if [[ "$DEPLOY_SHA_FROM" == ssh ]]; then
+    # البصمةُ من Deploy Main: إعادةُ تشغيله تُرسل البصمةَ نفسها — لا توقيعَ في هذا الطريق
+    RETRY_HOW="أعِد تشغيلَ Deploy Main (يُرسل البصمةَ نفسها ${DEPLOY_SHA})"
+    REVERT_WHY="وإلّا أعاد النشرُ التالي الكودَ نفسه."
+elif [[ -n "${DEPLOY_SHA:-}" ]]; then
     RETRY_HOW="أعِد النشرَ بتوقيعٍ جديد على الإيداع نفسه (scripts/sign-approval.sh deploy ${DEPLOY_SHA}) — الموافقةُ السابقة استُعملت ولا تُعاد"
     REVERT_WHY="ولا يُوقَّع نشرٌ لإيداعٍ بعده قبل ذلك: يحمل الكودَ نفسه."
 else
@@ -405,7 +485,7 @@ on_exit() {
     trap - HUP INT TERM
     if (( rc != 0 )); then
         printf '\n\033[31m✗ سقط النشرُ عند «%s»\033[0m — الكودُ على القرص %s (كان %s). الويبُ على ما حُمّل قبل إعادة تحميل PHP، وما جرى من هجراتٍ قبل السقوط باقٍ.\n  للمتابعة: أعِد النشر%s (يُكمل الهجرات من حيث وقفت). وللرجوع بالكود: %s/ROLLBACK.txt\n' \
-            "$CURRENT_STEP" "$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || echo '?')" "$FROM_COMMIT" "${DEPLOY_SHA:+ بتوقيعٍ جديد}" "$STATE_DIR" >&2
+            "$CURRENT_STEP" "$(git -C "$APP_DIR" rev-parse --short HEAD 2>/dev/null || echo '?')" "$FROM_COMMIT" "$( [[ "$DEPLOY_SHA_FROM" == env ]] && printf ' بتوقيعٍ جديد' )" "$STATE_DIR" >&2
     fi
     compatible_now && untouched=1
     if (( RELEASED == 0 && PAUSED_WHATSAPP + PAUSED_DEFAULT > 0 )); then
@@ -447,7 +527,7 @@ on_exit() {
         if [[ -s "$FAILED_FILE" ]]; then cat "$FAILED_FILE"; else recovery_block; fi
     fi
     # والنسخةُ التي يجري منها السكربت (أعلاه) تحذف نفسَها هنا: `exec` أسقط فخَّها هناك
-    [[ "$(basename "${BASH_SOURCE[0]}")" != abaad-deploy.*.sh ]] || rm -f "${BASH_SOURCE[0]}"
+    [[ "$(basename "${BASH_SOURCE[0]:-x}")" != abaad-deploy.*.sh ]] || rm -f "${BASH_SOURCE[0]}"
 }
 trap on_exit EXIT
 # وإشارةٌ تقطع النشر — إلغاءُ Deploy Main أو انقطاعُ SSH (HUP) أو قتلٌ لطيف — تمرّ بـon_exit
@@ -523,10 +603,10 @@ git fetch --tags --force --quiet origin
 # لحظةَ التنفيذ». بلا DEPLOY_SHA (Deploy Main اليوم، أو تشغيلٌ يدويّ) يبقى السلوكُ كما هو: رأسُ الفرع.
 TARGET_REF="origin/$BRANCH"
 if [[ -n "${DEPLOY_SHA:-}" ]]; then
-    git cat-file -e "${DEPLOY_SHA}^{commit}" 2> /dev/null || die "الإيداع الموقَّع ${DEPLOY_SHA} غيرُ موجود بعد الجلب — لم يُلمس الكود"
-    git merge-base --is-ancestor "$DEPLOY_SHA" "origin/$BRANCH" || die "الإيداع الموقَّع ${DEPLOY_SHA} ليس على ${BRANCH} — لم يُلمس الكود"
+    git cat-file -e "${DEPLOY_SHA}^{commit}" 2> /dev/null || die "${SHA_NAME} ${DEPLOY_SHA} غيرُ موجود بعد الجلب — لم يُلمس الكود"
+    git merge-base --is-ancestor "$DEPLOY_SHA" "origin/$BRANCH" || die "${SHA_NAME} ${DEPLOY_SHA} ليس على ${BRANCH} — لم يُلمس الكود"
     # وإلى الأمام وحده: ما على الخادم سلفٌ له، فالتقديمُ السريع يصل إليه بعينه
-    git merge-base --is-ancestor HEAD "$DEPLOY_SHA" || die "الإيداع الموقَّع ${DEPLOY_SHA} ليس تقدّمًا مما على الخادم (${FROM_COMMIT}) — لم يُلمس الكود"
+    git merge-base --is-ancestor HEAD "$DEPLOY_SHA" || die "${SHA_NAME} ${DEPLOY_SHA} ليس تقدّمًا مما على الخادم (${FROM_COMMIT}) — لم يُلمس الكود"
     TARGET_REF="$DEPLOY_SHA"
 fi
 INCOMING_MIGRATIONS="$(git diff --name-only --diff-filter=A HEAD "$TARGET_REF" -- database/migrations)"
@@ -542,7 +622,7 @@ TREE_TOUCHED=1
 if [[ -n "${DEPLOY_SHA:-}" ]]; then
     git merge --ff-only --quiet "$DEPLOY_SHA"
     # ولا «تمّ» إلّا والشجرةُ على الإيداع الموقَّع بعينه
-    [[ "$(git rev-parse HEAD)" == "$DEPLOY_SHA" ]] || die "بعد الدمج: الشجرةُ على $(git rev-parse --short HEAD) لا على الإيداع الموقَّع ${DEPLOY_SHA}"
+    [[ "$(git rev-parse HEAD)" == "$DEPLOY_SHA" ]] || die "بعد الدمج: الشجرةُ على $(git rev-parse --short HEAD) لا على ${SHA_NAME} ${DEPLOY_SHA}"
 else
     git pull --ff-only --quiet origin "$BRANCH"
 fi
@@ -560,7 +640,9 @@ step "اعتماديات PHP"
 # ‏--no-scripts: الأوامرُ الملحقة بـcomposer (post-autoload-dump) تشغّل
 # `php artisan package:discover` — أي التطبيق. ولو جرت هنا لجرت بحساب النشر
 # وكتبت bootstrap/cache بحسابه. فتُمنع، ويُعاد توليدُها بحساب www-data أدناه
-composer install --no-dev --optimize-autoloader --no-interaction --no-scripts --quiet
+# و--no-plugins: إضافاتُ composer (allow-plugins) كودٌ يجري وقتَ التثبيت بحساب النشر؛ لا يحتاجها
+# الإنتاج (php-http/discovery تكتشف في وقت التشغيل)
+composer install --no-dev --optimize-autoloader --no-interaction --no-scripts --no-plugins --quiet
 # ما يفعله post-autoload-dump عادةً، لكن بحساب www-data: يكتب
 # bootstrap/cache/{packages,services}.php بملكيّة www-data لا ملكيّة النشر
 art package:discover --quiet
@@ -577,7 +659,9 @@ ok "composer (بلا سكربتات) · package:discover بحساب $APP_USER"
 # ولو فشل بقي الحيُّ كما هو. والتبديلُ بحساب النشر — يملك public/
 # ---------------------------------------------------------------------------
 step "بناء الواجهة"
-npm ci --no-audit --no-fund --silent
+# ‏--ignore-scripts صريحًا لا اتّكالًا على .npmrc المشروع وحده: سطرٌ يُحذف منه لا يُعيد سكربتاتِ
+# التثبيت (postinstall…) بحساب النشر. و`npm run build` بعده يجري كما هو
+npm ci --ignore-scripts --no-audit --no-fund --silent
 rm -rf public/build.new public/build.old
 npm run build -- --outDir public/build.new --emptyOutDir 2>&1 | tail -3
 [[ -f public/build.new/manifest.json ]] || { rm -rf public/build.new; die "البناء لم يُنتج manifest — لا تُكمل، والأصول الحيّة لم تُمسّ"; }
@@ -690,7 +774,8 @@ PREFLIGHT=$?
 set -e
 
 step "الموقع"
-CODE="$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$HEALTH_URL" || echo 000)"
+# ‏-q أوّلًا: لا ~/.curlrc (يكتبه حسابُ النشر) يوجّه فحصَ الصحّة إلى ما يردّ 200 دائمًا
+CODE="$(curl -q -s -o /dev/null -w '%{http_code}' --max-time 15 "$HEALTH_URL" || echo 000)"
 if [[ "$CODE" == "200" ]]; then
     ok "$HEALTH_URL → 200"
 else

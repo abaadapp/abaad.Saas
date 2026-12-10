@@ -5,7 +5,7 @@ import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import BackToReports from '@/Components/BackToReports';
 import ExportMenu from '@/Components/ExportMenu';
-import PeriodControls, { PeriodButton, withPeriod, type PeriodState } from '@/Components/PeriodControls';
+import PeriodControls, { withPeriod, type PeriodState } from '@/Components/PeriodControls';
 import StatCard, { type Stat } from '@/Components/StatCard';
 import { useReportLive } from '@/Components/ReportScreen';
 import LiveUpdated from '@/Components/LiveUpdated';
@@ -248,7 +248,7 @@ export default function ReportsCosts() {
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const { updatedAt, refreshing } = useReportLive(period);
-    // نافذةُ الفترة واحدة: يفتحها زرُّ الرأس بجوار «تصدير»، وتُرسم في `PeriodControls`
+    // نافذةُ الفترة واحدة: يفتحها زرُّ الفترة في شريطها (`PeriodControls`)
     const [picking, setPicking] = useState(false);
     const m = (v: number) => money(v, context!.currency);
 
@@ -286,8 +286,6 @@ export default function ReportsCosts() {
                 subtitle="ما أنقص الربح في المدّة كما قيّده دفتر الأستاذ: تكلفة المبيعات والموظفون والتشغيل والإهلاك وخسائر المخزون، مقارنةً بالمدّة السابقة."
                 actions={
                     <>
-                        {/* الفترةُ بجوار «تصدير»: ما يُعرض هو ما يُنزَّل */}
-                        {period && <PeriodButton period={period} onClick={() => setPicking(true)} />}
                         {/* الملفّ يحمل المرشّحات المعروضة — `withFilters` تُلحق سلسلة الاستعلام */}
                         <ExportMenu
                             feature="reports_advanced"
@@ -335,7 +333,7 @@ export default function ReportsCosts() {
                 </label>
             </Card>
 
-            <div className="mb-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5" data-testid="costs-cards">
+            <div className="mb-3 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5" data-testid="costs-cards">
                 <StatCard
                     stat={{
                         label: t('إجمالي التكاليف والخسائر'),

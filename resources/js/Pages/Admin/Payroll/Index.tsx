@@ -207,7 +207,7 @@ export default function PayrollIndex() {
                     </Button>
                 </Card>
             ) : (
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_1fr]">
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-[280px_minmax(0,1fr)]">
                     {/* ===== المسيرات ===== */}
                     <Card className="h-fit overflow-hidden">
                         <p className="border-b border-[var(--ui-border,#e8e8e8)] px-4 py-3 text-[13px] font-medium text-[#374151]">
@@ -260,8 +260,9 @@ export default function PayrollIndex() {
                             </p>
                         </Card>
                     ) : (
-                        <div>
-                            <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-3">
+                        <div className="@container min-w-0">
+                            {/* البطاقات تُقاس بعرض عمودها لا بعرض الشاشة: بجوار قائمة المسيرات يضيق العمود فتلتفّ بدل أن تتجاوز الصفحة */}
+                            <div className="mb-6 grid grid-cols-1 auto-rows-fr gap-4 @min-[420px]:grid-cols-2 @min-[680px]:grid-cols-3">
                                 <StatCard
                                     stat={{ label: t('الإجمالي'), value: m(current.gross), icon: 'coins', color: 'secondary' }}
                                     index={0}

@@ -34,7 +34,7 @@ set -uo pipefail
 umask 077
 [ "$(/usr/bin/id -u)" != 0 ] || export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"   # root: a fixed PATH, never the caller's
 CMD="${1:-help}"
-SETTABLE="OUT APP_DIR LOG DAILY_STATUS TEST_STATUS STATE_DIR DB APP_USER KEEP_DAYS KEEP_MIN MIN_FREE_MB MIN_MEM_MB START_LOAD_PCT ABORT_LOAD_PCT WAIT_LOCK_SECS RESTORE_TEST_MAX_SECS QUEUE_UNIT HEALTH_URL HEALTH_HOST SCAN_DIRS"
+SETTABLE="OUT APP_DIR LOG DAILY_STATUS TEST_STATUS STATE_DIR DB APP_USER KEEP_DAYS KEEP_MIN MIN_FREE_MB MIN_MEM_MB START_LOAD_PCT ABORT_LOAD_PCT WAIT_LOCK_SECS RESTORE_TEST_MAX_SECS WATCH_SECS QUEUE_UNIT HEALTH_URL HEALTH_HOST SCAN_DIRS"
 TESTONLY="BACKUP_SCRIPT KEYDIR SERVER_KEY OWNER_KEY DEPLOY_RUN_FILE DB_AS WORKBASE KEY_PASSIN CONFIRM HOOK FAIL_AT"
 TEST_ENV=""
 if [ "$(id -u)" != 0 ] && [ "${ABAAD_BACKUP_TEST:-0}" = 1 ]; then
@@ -69,6 +69,7 @@ START_LOAD_PCT=70
 ABORT_LOAD_PCT=150
 WAIT_LOCK_SECS=900
 RESTORE_TEST_MAX_SECS=3600
+WATCH_SECS=5
 SCAN_DIRS="/root /var/backups /srv /home /tmp /dev/shm /var/www/abaad/storage"
 WORKBASE=/dev/shm
 TEST_MODE=0; KEY_PASSIN=""; CONFIRM=""; HOOK=""; FAIL_AT=""
@@ -322,7 +323,7 @@ watchdog() {  # restore-test only: stop pg_restore if the server gets busy or me
         printf '%s %s\n' "$l" "$m" >> "$W/samples"
         if [ "$l" -gt $(( ncpu * ABORT_LOAD_PCT )) ] || [ "$m" -lt $(( MIN_MEM_MB / 2 )) ]; then over=$((over+1)); else over=0; fi
         if [ "$over" -ge 3 ]; then echo "load=$l mem_mb=$m" > "$W/aborted"; kill "$pid" 2>/dev/null; break; fi
-        sleep 5
+        sleep "$WATCH_SECS"
     done
 }
 
@@ -346,8 +347,8 @@ restore_into() {  # $1 = new database, $2 = owner role ('' = superuser, isolated
     local PG=(); [ "$DB_AS" = "-" ] || PG=(sudo -u "$DB_AS")     # nice/ionice run a PROGRAM: sudo goes inside them
     local t0 rc; t0="$(date +%s)"
     # the archive goes in on stdin, opened by root: the RAM copy stays root-only (0600 in a 0700 directory)
-    ${PRE[@]+"${PRE[@]}"} ${PG[@]+"${PG[@]}"} "${R[@]}" < "$W/db.dump" 2>"$W/restore.err" &
-    RPID=$!
+    if fault slow; then sleep 60 & RPID=$!       # synthetic tests: a restore long enough for the watchdog to see
+    else ${PRE[@]+"${PRE[@]}"} ${PG[@]+"${PG[@]}"} "${R[@]}" < "$W/db.dump" 2>"$W/restore.err" & RPID=$!; fi
     if [ "${3:-}" = watch ]; then watchdog "$RPID" >/dev/null 2>&1 </dev/null & WATCH=$!; fi
     wait "$RPID"; rc=$?; RPID=""
     [ -z "$WATCH" ] || { kill "$WATCH" 2>/dev/null; wait "$WATCH" 2>/dev/null; WATCH=""; }

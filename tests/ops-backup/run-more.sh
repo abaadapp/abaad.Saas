@@ -97,7 +97,7 @@ rm -f "$W/ram/abaad-restore.evil"
 out="$(RESTORE_TEST_MAX_SECS=0 T restore-test latest 2>&1)"; rc=$?
 check "T61 the restore-test time limit stops it and cleans everything" bash -c "[ $rc -ne 0 ] && [ -z \"\$(ls -A '$W/ram')\" ] && [ \$(psql -X -At -d postgres -c \"select count(*) from pg_database where datname like 'abaad_restoretest_%'\") = 0 ]"
 if [ -r /proc/loadavg ]; then
-    out="$(ABORT_LOAD_PCT=-1 T restore-test latest 2>&1)"; rc=$?
+    out="$(FAIL_AT=slow WATCH_SECS=1 ABORT_LOAD_PCT=-1 T restore-test latest 2>&1)"; rc=$?
     check "T62 the watchdog stops a restore-test when the server is busy, nothing kept" bash -c "[ $rc -ne 0 ] && grep -q 'watchdog' <<< '$out' && [ \$(psql -X -At -d postgres -c \"select count(*) from pg_database where datname like 'abaad_restoretest_%'\") = 0 ]"
 else ok "T62 (the watchdog reads /proc: Linux only — skipped here)"; fi
 check "T63 nothing decrypted is left anywhere after all of it" no_plain

@@ -1,0 +1,119 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\Admin\CustomerInvoiceController;
+use App\Models\CustomerCreditNote;
+use App\Support\CustomerInvoices;
+use App\Support\CustomerPayments;
+use App\Support\InvoiceAfterDocuments;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\CarriesCase3Shop;
+use Tests\TestCase;
+
+/**
+ * ورقةُ فاتورةٍ أُلغي طلبُها أو سُمّي عن طلبها خصمٌ: تحمل حالَها ومستنداتِها وتسويتَها — والفاتورةُ نفسُها كما صدرت.
+ * وورقةُ ما لا إشعارَ له ولا إشعارَ يدويًّا بلا طلب تبقى ورقةَ main (حارسُها `AnInvoiceWithAManualCreditNoteLooksAsOnMainWhileCorrectionsAreOffTest`).
+ */
+class CaseThreePaperTest extends TestCase
+{
+    use CarriesCase3Shop;
+    use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->case3Shop();
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+        parent::tearDown();
+    }
+
+    public static function fundings(): array
+    {
+        return ['unpaid' => [0.0], 'part_paid_50' => [50.0], 'fully_paid_120' => [120.0]];
+    }
+
+    private function text($invoice): string
+    {
+        $inv = $invoice->fresh();
+        $html = CustomerInvoiceController::paper($this->shop->id, $inv, $inv->paidTotal(), $inv->outstanding(), null)->render();
+
+        return trim(preg_replace('/\s+/', ' ', strip_tags(preg_replace('#<style.*?</style>#s', '', $html))));
+    }
+
+    #[DataProvider('fundings')]
+    public function test_a_cancelled_discounted_invoice_paper_states_its_documents_and_reconciles(float $paid): void
+    {
+        $invoice = $this->c3Billed([[$this->bag, 1], [$this->rose, 4]]);
+        $order = $invoice->orders()->firstOrFail();
+        if ($paid > 0) {
+            CustomerPayments::record($this->shop->id, $this->hotel, $paid, ['method' => 'نقدي'], [$invoice->id => $paid], $this->owner->id);
+        }
+        $this->assertSame([], $this->c3Door($invoice, ['amount' => 10, 'basis' => CustomerCreditNote::DISCOUNT, 'order_id' => $order->id, 'reason' => 'خصم على الورد']));
+        $this->assertNull($this->c3Cancel($order));
+        $total = $invoice->fresh()->total;
+
+        $after = InvoiceAfterDocuments::for($invoice->fresh());
+        $this->assertSame(InvoiceAfterDocuments::CANCELLED, $after['state']);
+        // التسوية: الإجمالي − الإشعارات = الصافي، والمسدَّد − الصافي = رصيد العميل الدائن، والمردود نقدًا 0
+        $this->assertSame([120.0, 120.0, 0.0, $paid, 0.0, 0.0, $paid], [$after['total'], $after['credited'], $after['net'], $after['paid'], $after['refunded'], $after['outstanding'], $after['customer_credit']]);
+        $this->assertSame($after['net'], round($after['total'] - $after['credited'], 3));
+        $this->assertSame($after['customer_credit'], round($after['paid'] - $after['net'], 3));
+
+        $t = $this->text($invoice);
+        foreach (['CN-000001', 'CN-000002', 'خصم على الورد', 'إشعارات دائنة', 'ملغاة', 'المردود نقدًا للعميل'] as $needle) {
+            $this->assertStringContainsString($needle, $t, $needle);
+        }
+        $this->assertSame($total, $invoice->fresh()->total, 'the issued invoice is untouched');
+        $this->assertSame(120.0, round((float) $invoice->fresh()->items()->sum('line_total'), 3), 'its lines are untouched');
+        if ($paid > 0) {
+            $this->assertStringContainsString('رصيد العميل الدائن', $t);
+        } else {
+            $this->assertStringNotContainsString('رصيد العميل الدائن', $t);
+        }
+    }
+
+    public function test_a_discount_alone_names_the_partly_cancelled_state_only_after_a_cancellation_and_still_shows_its_note(): void
+    {
+        $invoice = $this->c3Billed([[$this->bag, 1], [$this->rose, 4]]);
+        $order = $invoice->orders()->firstOrFail();
+        $this->assertSame([], $this->c3Door($invoice, ['amount' => 10, 'basis' => CustomerCreditNote::DISCOUNT, 'order_id' => $order->id]));
+
+        $after = InvoiceAfterDocuments::for($invoice->fresh());
+        $this->assertSame(InvoiceAfterDocuments::ISSUED, $after['state']);
+        $this->assertSame(110.0, $after['net']);
+        $this->assertStringContainsString('CN-000001', $this->text($invoice));
+    }
+
+    public function test_an_invoice_without_notes_or_with_an_unnamed_manual_note_keeps_main_s_paper(): void
+    {
+        $plain = $this->c3Billed([[$this->rose, 4]]);
+        $this->assertNull(InvoiceAfterDocuments::for($plain->fresh()));
+        $this->assertStringNotContainsString('data-after-documents', CustomerInvoiceController::paper($this->shop->id, $plain->fresh(), 0.0, 40.0, null)->render());
+
+        $this->assertSame([], $this->c3Door($plain, ['amount' => 5, 'basis' => CustomerCreditNote::DISCOUNT]));
+        $this->assertNull(InvoiceAfterDocuments::for($plain->fresh()), 'an unnamed manual note is main\'s paper');
+        $inv = $plain->fresh();
+        $this->assertStringNotContainsString('data-after-documents', CustomerInvoiceController::paper($this->shop->id, $inv, 0.0, $inv->outstanding(), null)->render());
+    }
+
+    public function test_a_partly_cancelled_consolidated_invoice_says_so(): void
+    {
+        $this->hotel->update(['monthly_billing' => true, 'payment_terms_days' => 30]);
+        $a = $this->c3Sale([[$this->bag, 1], [$this->rose, 4]]);
+        $b = $this->c3Sale([[$this->rose, 3]]);
+        $invoice = CustomerInvoices::consolidate($this->hotel, [$a->id, $b->id], [], $this->owner->id)->fresh();
+        $this->assertNull($this->c3Cancel($b));
+
+        $after = InvoiceAfterDocuments::for($invoice->fresh());
+        $this->assertSame(InvoiceAfterDocuments::PARTLY_CANCELLED, $after['state']);
+        $this->assertSame(120.0, $after['net']);
+        $this->assertStringContainsString('ملغاة جزئيًّا', $this->text($invoice));
+    }
+}

@@ -12933,5 +12933,14 @@
     "بقي للبنود العاديّة": "left for the normal lines",
     "سمِّ الطلب ليبقى إلغاؤه ممكنًا. الخصمُ على ثمن القطعة نفسِها لا طريقَ له بعد.": "Name the order so it can still be cancelled. A discount on the piece's own price has no route yet.",
     "لا يُعكس القيد جزئيًّا: لا يبقى منه سطران بعد المنقوص.": "The entry cannot be partly reversed: fewer than two lines would remain after the cut.",
-    "تعذّر إلغاء الطلب: :why — راجع التسوية مع المحاسب قبل الإلغاء.": "The order could not be cancelled: :why — review the settlement with the accountant before cancelling."
+    "تعذّر إلغاء الطلب: :why — راجع التسوية مع المحاسب قبل الإلغاء.": "The order could not be cancelled: :why — review the settlement with the accountant before cancelling.",
+    "صافي الفاتورة بعد الإشعارات": "Net invoice after credit notes",
+    "المردود نقدًا للعميل": "Refunded in cash to the customer",
+    "رصيد دائن نشأ عن هذه الفاتورة": "Credit created by this invoice",
+    "رصيد العميل الدائن الكلّي": "Customer's total credit balance",
+    "المستحق على العميل في غير هذه الفاتورة": "Owed by the customer on other invoices",
+    "حتى تاريخ الطباعة": "as at the print date",
+    "المستند اللاحق": "Following document",
+    "ملغاة جزئيًّا": "Partly cancelled",
+    "صافي الفاتورة": "Net invoice"
 }

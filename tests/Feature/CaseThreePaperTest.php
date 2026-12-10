@@ -116,4 +116,52 @@ class CaseThreePaperTest extends TestCase
         $this->assertSame(120.0, $after['net']);
         $this->assertStringContainsString('ملغاة جزئيًّا', $this->text($invoice));
     }
+
+    private function cancelledWithFifty(): array
+    {
+        $invoice = $this->c3Billed([[$this->bag, 1], [$this->rose, 4]]);
+        $order = $invoice->orders()->firstOrFail();
+        CustomerPayments::record($this->shop->id, $this->hotel, 50, ['method' => 'نقدي'], [$invoice->id => 50.0], $this->owner->id);
+        $this->assertSame([], $this->c3Door($invoice, ['amount' => 10, 'basis' => CustomerCreditNote::DISCOUNT, 'order_id' => $order->id]));
+        $this->assertNull($this->c3Cancel($order));
+
+        return [$invoice, $order];
+    }
+
+    public function test_the_credit_this_invoice_created_is_told_apart_from_the_customers_total_credit_and_debts_elsewhere(): void
+    {
+        [$invoice] = $this->cancelledWithFifty();
+
+        // وحده: ما نشأ عن هذه الفاتورة = المسدَّد − الصافي − المردود نقدًا = 50، وهو الكلّيّ أيضًا
+        $after = InvoiceAfterDocuments::for($invoice->fresh());
+        $this->assertSame([50.0, 50.0, 0.0], [$after['customer_credit'], $after['customer_credit_total'], $after['owed_elsewhere']]);
+
+        // دَينٌ على فاتورةٍ أخرى: يظهر بذاته ولا يُطرح من الرصيد ولا من ما نشأ عن هذه
+        $other = $this->c3Billed([[$this->rose, 4]]);
+        $after = InvoiceAfterDocuments::for($invoice->fresh());
+        $this->assertSame([50.0, 50.0, 40.0], [$after['customer_credit'], $after['customer_credit_total'], $after['owed_elsewhere']]);
+        $t = $this->text($invoice);
+        foreach (['رصيد دائن نشأ عن هذه الفاتورة', 'رصيد العميل الدائن الكلّي', 'المستحق على العميل في غير هذه الفاتورة', 'حتى تاريخ الطباعة'] as $needle) {
+            $this->assertStringContainsString($needle, $t, $needle);
+        }
+
+        // فاتورةٌ أخرى سُدّدت من دفعةٍ لها: لا تمسّ شيئًا من الرقمين
+        CustomerPayments::record($this->shop->id, $this->hotel, 40, ['method' => 'نقدي'], [$other->id => 40.0], $this->owner->id);
+        $after = InvoiceAfterDocuments::for($invoice->fresh());
+        $this->assertSame([50.0, 50.0, 0.0], [$after['customer_credit'], $after['customer_credit_total'], $after['owed_elsewhere']]);
+    }
+
+    public function test_the_total_credit_changes_with_time_while_the_credit_of_the_invoice_does_not(): void
+    {
+        [$invoice] = $this->cancelledWithFifty();
+        $before = InvoiceAfterDocuments::for($invoice->fresh());
+
+        // دفعةٌ لاحقةٌ بلا فاتورة: رصيدُ العميل الكلّيّ يزيد 30، وما نشأ عن هذه الفاتورة كما هو
+        CustomerPayments::record($this->shop->id, $this->hotel, 30, ['method' => 'نقدي', 'auto_allocate' => false], [], $this->owner->id);
+        $later = InvoiceAfterDocuments::for($invoice->fresh());
+
+        $this->assertSame([50.0, 50.0], [$before['customer_credit'], $before['customer_credit_total']]);
+        $this->assertSame([50.0, 80.0], [$later['customer_credit'], $later['customer_credit_total']]);
+        $this->assertSame(Carbon::now()->format('Y-m-d'), $later['as_of']);
+    }
 }

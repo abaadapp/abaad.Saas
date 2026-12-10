@@ -100,7 +100,14 @@
         $totals[] = ['label' => 'المردود نقدًا للعميل', 'value' => $amount($after['refunded'])];
         $totals[] = ['label' => 'الباقي على العميل', 'value' => $money($after['outstanding']), 'due' => $after['outstanding'] > 0];
         if ($after['customer_credit'] > 0) {
-            $totals[] = ['label' => 'رصيد العميل الدائن', 'value' => $money($after['customer_credit']), 'due' => true];
+            $totals[] = ['label' => 'رصيد دائن نشأ عن هذه الفاتورة', 'value' => $money($after['customer_credit']), 'due' => true];
+        }
+        // وأرصدةُ العميل الكلّية تتغيّر مع الزمن — تُطبع «حتى تاريخ الطباعة» ولا تُقرأ حالَ يوم الفاتورة
+        if ($after['customer_credit_total'] > 0) {
+            $totals[] = ['label' => 'رصيد العميل الدائن الكلّي', 'hint' => __('حتى تاريخ الطباعة').' '.$after['as_of'], 'value' => $money($after['customer_credit_total'])];
+        }
+        if ($after['owed_elsewhere'] > 0) {
+            $totals[] = ['label' => 'المستحق على العميل في غير هذه الفاتورة', 'hint' => __('حتى تاريخ الطباعة').' '.$after['as_of'], 'value' => $money($after['owed_elsewhere'])];
         }
     }
     /*

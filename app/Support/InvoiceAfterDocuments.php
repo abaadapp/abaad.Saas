@@ -30,7 +30,7 @@ final class InvoiceAfterDocuments
 
     public const CANCELLED = 'ملغاة';
 
-    /** @return array{state: string, notes: list<array<string, mixed>>, total: float, credited: float, net: float, paid: float, refunded: float, outstanding: float, customer_credit: float}|null */
+    /** @return array{customer_credit_total: float, owed_elsewhere: float, as_of: string, state: string, notes: list<array<string, mixed>>, total: float, credited: float, net: float, paid: float, refunded: float, outstanding: float, customer_credit: float}|null */
     public static function for(CustomerInvoice $invoice): ?array
     {
         if ($invoice->status !== CustomerInvoice::ISSUED || ! $invoice->exists) {
@@ -47,6 +47,8 @@ final class InvoiceAfterDocuments
         }
 
         $net = round($invoice->effectiveTotal(), 3);
+        // ولا مسارَ استردادٍ نقديّ بعدُ: ما قُبض يبقى رصيدًا للعميل لا يُردّ
+        $refunded = 0.0;
         $paid = round($invoice->paidTotal(), 3);
 
         return [
@@ -62,10 +64,18 @@ final class InvoiceAfterDocuments
             'credited' => round((float) $notes->sum('amount'), 3),
             'net' => $net,
             'paid' => $paid,
-            // ولا مسارَ استردادٍ نقديّ بعدُ: ما قُبض يبقى رصيدًا للعميل لا يُردّ
-            'refunded' => 0.0,
+            'refunded' => $refunded,
             'outstanding' => round($invoice->outstanding(), 3),
-            'customer_credit' => round(max(0.0, $paid - $net), 3),
+            /*
+             * رصيدٌ نشأ عن هذه الفاتورة وحدها: المسدَّد − صافيها − المردود نقدًا. ثابتٌ بثبات مستنداتها.
+             * وهو غيرُ «رصيد العميل الكلّي»: ذاك مجموعُ ما له عند المتجر من كلّ فواتيره ودفعاته، **يتغيّر مع الزمن**
+             * (دفعةٌ جديدة، إلغاءُ فاتورةٍ أخرى) — فيُطبع «حتى تاريخ الطباعة» ولا يُقرأ على ورقةٍ قديمة حالَ يومها.
+             */
+            'customer_credit' => round(max(0.0, $paid - $net - $refunded), 3),
+            'customer_credit_total' => $invoice->customer_id ? round(Receivables::customerCredit((int) $invoice->business_id, (int) $invoice->customer_id), 3) : 0.0,
+            // وما عليه في غير هذه الفاتورة (فواتير مفتوحة وطلبات لم تُفوتَر) — لا يُسقطه رصيدُها ولا يُطرح منه
+            'owed_elsewhere' => $invoice->customer_id ? round(max(0.0, Receivables::customerOutstanding((int) $invoice->business_id, (int) $invoice->customer_id) - $invoice->outstanding()), 3) : 0.0,
+            'as_of' => now()->format('Y-m-d'),
         ];
     }
 }

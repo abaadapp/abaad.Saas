@@ -5,7 +5,7 @@
 set -uo pipefail
 umask 077
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-TOOL="$ROOT/ops/backup/abaad-backup"
+TOOL="${TOOL:-$ROOT/ops/backup/abaad-backup}"   # CI mutation runs point it at a broken copy
 W="$(mktemp -d "${TMPDIR:-/tmp}/abaad-ops-test.XXXXXX")"
 [ -n "$W" ] && [ -d "$W" ] || { echo "no work directory"; exit 1; }
 SOCK="$(mktemp -d /tmp/abo.XXXXXX)"
@@ -97,7 +97,8 @@ export ABAAD_BACKUP_TEST=1 OUT="$W/out" APP_DIR="$W/app" LOG="$W/log/backup.log"
        OWNER_KEY="$W/keys/key.enc.pem" SERVER_KEY="$W/keys/server-key.pem" KEYDIR="$W/keys" \
        CERT="$W/keys/cert.pem" EXPECT_FP="$FP" CERT2="$W/keys/server-cert.pem" \
        DB_AS=- DUMP_AS=- WORKBASE="$W/ram" TMPBASE="$W/ram" DEPLOY_RUN_FILE="$W/deploy/DEPLOY-RUNNING" \
-       MIN_TABLES=12 MIN_FREE_MB=1 MIN_MEM_MB=1 SCAN_DIRS="$W/scan" HOOK="$W/hook"
+       MIN_TABLES=12 MIN_FREE_MB=1 MIN_MEM_MB=1 SCAN_DIRS="$W/scan" HOOK="$W/hook" \
+       OWNER_CERT="$W/keys/cert.pem" SERVER_CERT="$W/keys/server-cert.pem" DRAIN_SECS=0
 export KEY_PASSIN="pass:$PASSPHRASE"
 # the server has ionice: so must every test run, or the nice/ionice path (which once broke the restore) goes untested
 if ! command -v ionice >/dev/null 2>&1; then

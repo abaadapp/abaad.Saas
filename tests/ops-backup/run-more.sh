@@ -115,3 +115,38 @@ if command -v script >/dev/null 2>&1; then
     fi
     check "T67 verify all at a real terminal asks the passphrase once and opens every real backup" bash -c "! grep -q 'run it from a terminal' <<< '$out' && [ \$(grep -c 'key=owner' <<< '$out') -ge 5 ] && [ \$(grep -c 'Passphrase of the owner' <<< '$out') = 1 ]"
 else ok "T67 (no script(1) here — skipped)"; fi
+
+# ── the owner's original key, unattended (legacy): reads the old owner-only backups without a passphrase ──
+out="$(KEY_PASSIN= LEGACY_KEY="$W/keys/plain-key.pem" T restore-test "$(basename "$OWNER_ONLY" .dump.cms | sed 's/^abaad-//')" </dev/null 2>&1)"; rc=$?
+check "T68 an old owner-only backup opens unattended with the legacy key on the server" bash -c "[ $rc -eq 0 ] && grep -q 'key=legacy' <<< '$out'"
+
+# ── the shops' files ────────────────────────────────────────────────────────
+mkdir -p "$W/app/storage/app/public/logos" "$W/app/storage/app/private/backups" "$W/app/storage/app/private/attachments"
+printf 'png-synthetic' > "$W/app/storage/app/public/logos/a.png"; printf 'pdf-synthetic' > "$W/app/storage/app/private/attachments/b.pdf"
+printf '{"json":"merchant backup"}' > "$W/app/storage/app/private/backups/abadpos-backup-1-x.json"
+out="$(T files 2>&1)"; rc=$?
+FB="$(ls -1 "$W"/out/files/abaad-files-*.tar.enc | sort | tail -1)"
+check "T69 files: an encrypted archive, its wrapped key, manifest and checksums; nothing in clear" \
+    bash -c "[ $rc -eq 0 ] && [ -s '$FB' ] && [ -s '${FB%.tar.enc}.key.cms' ] && grep -q '^entries=' '${FB%.tar.enc}.manifest' && ! grep -aq 'png-synthetic' '$FB' && [ -z \"\$(ls -A '$W/ram')\" ]"
+out="$(T files-test latest 2>&1)"; rc=$?
+check "T70 files-test: decrypts in a stream (server key), matches its manifest" bash -c "[ $rc -eq 0 ] && grep -q 'matches its manifest' <<< '$out'"
+out="$(T files-extract latest 2>&1)"; rc=$?; DEST="$(ls -d "$W"/out/files-restore-* | tail -1)"
+check "T71 files-extract: into a NEW root-only directory, contents equal, the merchants' JSON backups left out, .env kept" \
+    bash -c "[ $rc -eq 0 ] && cmp -s '$DEST/storage/app/public/logos/a.png' '$W/app/storage/app/public/logos/a.png' && cmp -s '$DEST/storage/app/private/attachments/b.pdf' '$W/app/storage/app/private/attachments/b.pdf' && [ ! -e '$DEST/storage/app/private/backups' ] && [ -f '$DEST/.env' ]"
+rm -rf "$DEST"
+cp "$FB" "$W/fb.bak"; printf '\x00' | dd of="$FB" bs=1 seek=40 conv=notrunc 2>/dev/null
+out="$(T files-test latest 2>&1)"; rc=$?
+check "T72 a damaged files archive is refused" bash -c "[ $rc -ne 0 ] && grep -q 'does not match' <<< '$out'"
+cp "$W/fb.bak" "$FB"; rm -f "$W/fb.bak"
+for i in 1 2; do sleep 1; T files >/dev/null 2>&1; done
+out="$(FILES_KEEP=2 T files 2>&1)"
+check "T73 only the newest FILES_KEEP sets are kept, each complete" bash -c "[ \$(ls -1 '$W'/out/files/*.tar.enc | wc -l) -eq 2 ] && [ \$(ls -1 '$W'/out/files/*.key.cms | wc -l) -eq 2 ] && [ \$(ls -1 '$W'/out/files/*.manifest | wc -l) -eq 2 ] && [ -z \"\$(ls '$W'/out/files | grep part)\" ]"
+
+# ── alerts ──────────────────────────────────────────────────────────────────
+out="$(MIN_DISK_FREE_MB=999999999 T check 2>&1)"; rc=$?
+check "T74 check: low disk is an alert, exit 1" bash -c "[ $rc -ne 0 ] && grep -q 'ALERT abaad-backup: only' <<< '$out'"
+out="$(MIN_DISK_FREE_MB=999999999 T pre-deploy 2>&1)"; rc=$?
+check "T75 pre-deploy still succeeds, prints the alert as a GitHub warning, and its LAST line names the backup" \
+    bash -c "[ $rc -eq 0 ] && grep -q '^::warning title=' <<< '$out' && tail -1 <<< '$out' | grep -q '^OK abaad-'"
+out="$(T check 2>&1)"; rc=$?
+check "T76 check with nothing wrong: exit 0" bash -c "[ $rc -eq 0 ] && grep -q 'no alert' <<< '$out'"

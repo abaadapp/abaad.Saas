@@ -574,6 +574,7 @@ if sudo -n "$BACKUP_TOOL" pre-deploy > "$BACKUP_OUT" 2>&1; then
     [[ -n "$BACKUP_NAME" ]] || die "أداةُ النسخ نجحت ولم تُسمِّ النسخة (انظر $BACKUP_OUT) — وقف النشرُ ولم يُلمس شيء"
     printf 'نسخةُ القاعدة قبل هذا النشر: %s — تُستعاد بقرار المالك وحده، من Terminal الخادم بحساب root: abaad-backup restore\n' "$BACKUP_NAME" >> "$STATE_DIR/ROLLBACK.txt"
     ok "نسخةٌ مشفّرة على الخادم: $BACKUP_NAME"
+    grep '^::warning' "$BACKUP_OUT" || true     # حالُ النسخ (يوميّة قديمة، اختبارُ استعادةٍ فاشل، قرصٌ ممتلئ): تنبيهٌ في سجلّ النشر، لا يوقفه
 else
     die "تعذّرت النسخةُ المشفّرة قبل النشر: $(tail -1 "$BACKUP_OUT" 2> /dev/null) — وقف النشرُ ولم يُلمس شيء. لا نشرَ بلا نسخة (السجلّ: $BACKUP_OUT)"
 fi

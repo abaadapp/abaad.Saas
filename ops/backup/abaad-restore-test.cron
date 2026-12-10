@@ -1,6 +1,9 @@
-# ABAAD — a weekly restore-test of the newest encrypted backup into an isolated database, on this server (NOT installed yet:
-# installed only after the owner approves the time measured on the server). 00:30 UTC on Saturday = 04:30 Saturday in Muscat:
-# after the 23:00 UTC daily backup, outside the 22:00–23:00 UTC backup window, at the quietest hour of the weekend.
-# It needs the server key (unattended); the watchdog stops it if the shops get busy, and the 1-hour limit drops everything.
-# Installed as /etc/cron.d/abaad-restore-test. Result: cat /var/log/abaad-restore-test.status
-30 0 * * 6 root /usr/local/sbin/abaad-backup restore-test latest >> /var/log/abaad-restore-test-cron.log 2>&1
+# ABAAD — weekly checks that the backups really restore, on this server only, never touching production.
+# Installed as /etc/cron.d/abaad-restore-test. Times are UTC (Muscat = UTC+4):
+#   Fri 23:30 UTC (Sat 03:30 Muscat): the shops' files (uploads, images, attachments, .env), encrypted; the newest 4 are kept
+#   Sat 00:30 UTC (Sat 04:30 Muscat): restore-test of the newest database backup into an isolated database, then files-test
+#   daily 06:00 UTC (10:00 Muscat): check — one line per problem into /var/log/abaad-backup.alert (shown at root login)
+# Every run is nice/ionice; the watchdog stops a restore-test if the shops get busy, and it is limited to one hour.
+30 23 * * 5 root /usr/local/sbin/abaad-backup files >> /var/log/abaad-backup-cron.log 2>&1
+30 0 * * 6 root /usr/local/sbin/abaad-backup restore-test latest >> /var/log/abaad-restore-test-cron.log 2>&1; /usr/local/sbin/abaad-backup files-test latest >> /var/log/abaad-restore-test-cron.log 2>&1
+0 6 * * * root /usr/local/sbin/abaad-backup check --quiet > /var/log/abaad-backup.alert 2>&1

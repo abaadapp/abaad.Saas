@@ -131,7 +131,7 @@ STEP=manifest
         "$NAME" "$STAMP" "$DB" "$(pg_dump --version | awk '{print $NF}')" "$([ "$CMS_OAEP" = 1 ] && echo OAEP || echo PKCS1v15)" "$FP"
     printf 'plain_sha256=%s\nencrypted_sha256=%s\nencrypted_bytes=%s\ntables_with_data=%s\nrows_total=%s\nlast_migration=%s\n' \
         "$RAW_SHA" "$ENC_SHA" "$ENC_SIZE" "$TABLES" "$ROWS" "$LAST_MIGRATION"
-    printf 'recipients_sha256=%s\n' "$RECIPS"
+    printf 'recipients_sha256=%s\nmade_by=%s\n' "$RECIPS" "${MADE_BY:-daily}"
     sed 's/^/rows\t/' "$TMP/counts"
 } > "$OUT/.$NAME.manifest.part"
 printf '%s  %s\n' "$ENC_SHA" "$NAME" > "$OUT/.$NAME.sha256.part"

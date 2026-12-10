@@ -105,3 +105,13 @@ check "T64 as a non-root user without ABAAD_BACKUP_TEST the tool refuses to run"
 out="$(SERVER_KEY="$W/nowhere" T verify all --decrypt 2>&1)"; rc=$?
 check "T65 verify all --decrypt: every real backup opens with the owner's key, the fake 2020 one fails, nothing decrypted left" \
     bash -c "[ $rc -ne 0 ] && grep -q 'FAIL abaad-20200101-000000' <<< '$out' && [ \$(grep -c '^OK .*key=owner' <<< '$out') -ge 5 ] && grep -q ' 1 failed' <<< '$out' && [ -z \"\$(ls -A '$W/ram')\" ]"
+check "T66 the manifest names who made each backup (pre-deploy / manual)" bash -c "grep -l '^made_by=pre-deploy' '$W'/out/*.manifest >/dev/null && grep -l '^made_by=manual' '$W'/out/*.manifest >/dev/null"
+# a real terminal, no KEY_PASSIN: the passphrase is read from the tty even while the backup list is being read
+if command -v script >/dev/null 2>&1; then
+    if [ "$(uname)" != Darwin ]; then
+        out="$( (sleep 2; printf '%s\n' "$PASSPHRASE") | env -u KEY_PASSIN SERVER_KEY="$W/nowhere" script -qec "bash '$TOOL' verify all --decrypt" /dev/null 2>&1 | tr "'" '"')"
+    else
+        out="$( (sleep 2; printf '%s\n' "$PASSPHRASE") | env -u KEY_PASSIN SERVER_KEY="$W/nowhere" script -q /dev/null bash "$TOOL" verify all --decrypt 2>&1 | tr "'" '"')"
+    fi
+    check "T67 verify all at a real terminal asks the passphrase once and opens every real backup" bash -c "! grep -q 'run it from a terminal' <<< '$out' && [ \$(grep -c 'key=owner' <<< '$out') -ge 5 ] && [ \$(grep -c 'Passphrase of the owner' <<< '$out') = 1 ]"
+else ok "T67 (no script(1) here — skipped)"; fi

@@ -56,7 +56,7 @@ DEPLOY_RUN_FILE=/var/log/abaad-deploy/DEPLOY-RUNNING
 APP_RUN_AS=www-data
 PHP_BIN=/usr/bin/php
 QUEUE_UNIT=abaad-queue
-HEALTH_URL=http://127.0.0.1/up
+HEALTH_URL=https://app.abaadapp.om/health
 HEALTH_HOST=""
 DB=""
 APP_USER=""
@@ -477,8 +477,9 @@ run_backup() {  # writes the new backup's path into NEWEST
     fault backup && die "injected: the backup failed"
     # one backup per second: never collide with (or replace) one made in this same second
     while [ -e "$OUT/abaad-$(date -u +%Y%m%d-%H%M%S).dump.cms" ]; do sleep 1; done
-    if [ "$TEST_MODE" = 1 ]; then KEEP_DAYS="$KEEP_DAYS" KEEP_MIN="$KEEP_MIN" bash "$BACKUP_SCRIPT" </dev/null
-    else env -i PATH="$PATH" OUT="$OUT" APP_DIR="$APP_DIR" LOG="$LOG" KEEP_DAYS="$KEEP_DAYS" KEEP_MIN="$KEEP_MIN" bash "$BACKUP_SCRIPT" </dev/null; fi \
+    local by; case "$CMD" in pre-deploy) by=pre-deploy;; restore) by=pre-restore;; *) by=manual;; esac
+    if [ "$TEST_MODE" = 1 ]; then MADE_BY="$by" KEEP_DAYS="$KEEP_DAYS" KEEP_MIN="$KEEP_MIN" bash "$BACKUP_SCRIPT" </dev/null
+    else env -i PATH="$PATH" OUT="$OUT" APP_DIR="$APP_DIR" LOG="$LOG" MADE_BY="$by" KEEP_DAYS="$KEEP_DAYS" KEEP_MIN="$KEEP_MIN" bash "$BACKUP_SCRIPT" </dev/null; fi \
         || die "the backup did not complete (see $LOG)"
     after="$({ ls -1 "$OUT"/abaad-*.dump.cms 2>/dev/null || true; } | sort | tail -1)"
     [ -n "$after" ] && [ "$after" != "$before" ] && [ -s "$after.sha256" ] || die "the backup script returned but no new backup is there"
@@ -503,11 +504,13 @@ cmd_create() {
 cmd_verify_all() {  # every backup, one passphrase: proves each one this server's keys can open
     local f n=0 bad=0 dec="${1:-}"
     workdir; KEEP_OWNER_KEY=1
-    while read -r f; do
+    exec 3< <(all_backups)
+    while read -r -u 3 f; do
         n=$((n+1))
         if ( F="$f"; check_file; [ "$dec" != --decrypt ] || { decrypt; safe_rm "$W/db.dump" "$W" db.dump; }; printf 'OK   %s%s\n' "$(basename "$f")" "${KEYUSED:+ key=$KEYUSED}" ); then :
         else bad=$((bad+1)); printf 'FAIL %s\n' "$(basename "$f")"; fi
-    done < <(all_backups)
+    done
+    exec 3<&-
     log "VERIFY ALL checked=$n failed=$bad${dec:+ decrypted}"
     say "$n checked, $bad failed"
     [ "$bad" = 0 ]
@@ -575,7 +578,8 @@ ask() {  # $1 = the exact words to type
 
 since_count() {  # rows the live database has that were written after the backup was made
     local t="$1" e="$2"
-    has_table "$DB" "$t" && has_col "$DB" "$t" created_at && psqlq "$DB" -c "select count(*) from $t where created_at > to_timestamp($e)" 2>/dev/null || echo '?'
+    local tz; tz="$(envval APP_TIMEZONE)"; [[ "${tz:-}" =~ ^[A-Za-z_/+-]+$ ]] || tz=Asia/Muscat
+    has_table "$DB" "$t" && has_col "$DB" "$t" created_at && psqlq "$DB" -c "select count(*) from $t where created_at > (to_timestamp($e) at time zone '$tz')" 2>/dev/null || echo '?'
 }
 
 swap_in() {  # live → $1 (kept), $2 → live
@@ -628,6 +632,8 @@ cmd_restore() {
     restore_pending && die "a restore started meanwhile — nothing was changed"
     OWN_STATE=1; st_set phase confirmed; st_set from "$(basename "$F")"; st_set db "$DB"; st_set started "$(now)"; st_set pid $$
 
+    say "decrypting the chosen backup first (the site is still up)…"
+    workdir; preflight_db busy-ok; decrypt
     STEP=maintenance
     say "1/6 maintenance mode, scheduled tasks and the queue stop…"
     app down || die "could not put the site into maintenance mode"; APP_IS_DOWN=1
@@ -642,7 +648,7 @@ cmd_restore() {
     [ "$(sha "$F")" = "$chosen" ] || die "the chosen backup changed while the current state was being saved — stopped, nothing restored"
     st_set safety "$(basename "$NEWEST")"; st_set phase backed-up
 
-    workdir; preflight_db busy-ok; decrypt
+    preflight_db busy-ok
     say "3/6 restoring into a staging database…"
     STAGE="${DB}_restore_$(date -u +%Y%m%d%H%M%S)"
     st_set stage "$STAGE"

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Support\Activity;
 use App\Support\Demo;
 use App\Support\Lists\AllSalesList;
 use App\Support\Lists\OrdersList;
@@ -222,7 +223,10 @@ class OrderController extends Controller
                 ->withErrors(['order' => $e->getMessage()]);
         }
 
-        // وسطرُ السجلّ تكتبه `OrderCorrection::cancel` نفسُها — مرّةً واحدةً من كلّ باب
+        Activity::log('deleted', 'حذف البيعة '.$order->number.' — أُلغي أثرها المالي', [
+            'subject_id' => $order->id,
+            'subject_type' => 'order',
+        ]);
 
         return back()->with('toast', ['msg' => __('حُذفت البيعة — أُلغي أثرها المالي وعاد المخزون'), 'type' => 'success']);
     }

@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\CustomerCreditNote;
 use App\Support\CustomerInvoices;
 use App\Support\OrderStatus;
-use App\Support\OrderTransition;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -13,8 +12,11 @@ use Tests\Support\CarriesCase3Shop;
 use Tests\TestCase;
 
 /**
- * إلغاءُ الطلب حدثٌ له سطرُه في السجلّ من الخدمة نفسِها (`OrderCorrection::cancel`) — مرّةً واحدةً من كلّ باب،
- * وإشعارُ الإلغاء يذكر مبلغَه ورقمَه وفاتورتَه وطلبَه.
+ * سطرُ إشعار الإلغاء يذكر مبلغَه ورقمَه وفاتورتَه وطلبَه، وحذفُ البيعة من المتحكّم يكتب سطرًا واحدًا لا اثنين.
+ *
+ * (وسطرُ إلغاء الطلب على مستوى الخدمة `OrderCorrection::cancel` — طلبُ المالك — لم يُنفَّذ: يغيّر لقطتين من main
+ * (`AShopWithoutBoutiquesKeepsEveryFigureTest` و`ARemovedSaleLineChangesNothingElseTest`) فينتظر قرارَه؛ اقتراحُه في
+ * `PROPOSAL-ACTIVITY-AT-SERVICE-LEVEL.patch`.)
  */
 class CaseThreeActivityTest extends TestCase
 {
@@ -48,18 +50,6 @@ class CaseThreeActivityTest extends TestCase
         return [$invoice, $order];
     }
 
-    public function test_the_direct_path_writes_one_cancellation_line_and_a_second_call_none(): void
-    {
-        [$invoice, $order] = $this->discounted();
-        $this->assertNull($this->c3Cancel($order));
-        $this->assertNull($this->c3Cancel($order));
-
-        $lines = $this->cancelLines($order);
-        $this->assertCount(1, $lines);
-        $this->assertStringContainsString($order->number, $lines[0]);
-        $this->assertStringContainsString('120', $lines[0]);
-    }
-
     public function test_the_controller_path_writes_one_line_not_two(): void
     {
         [$invoice, $order] = $this->discounted();
@@ -69,17 +59,7 @@ class CaseThreeActivityTest extends TestCase
         $this->assertSame(OrderStatus::CANCELLED, $order->fresh()->status);
         $lines = $this->cancelLines($order);
         $this->assertCount(1, $lines, json_encode($lines, JSON_UNESCAPED_UNICODE));
-        $this->assertStringContainsString('حذف البيعة', $lines[0], 'the reason the controller passes is in the line');
-    }
-
-    public function test_the_status_path_writes_one_cancellation_line_beside_its_own_status_move(): void
-    {
-        [$invoice, $order] = $this->discounted();
-
-        DB::table('orders')->where('id', $order->id)->update(['status' => OrderStatus::PENDING]);
-        $this->assertNull(OrderTransition::apply($order->fresh(), OrderStatus::CANCELLED));
-
-        $this->assertCount(1, $this->cancelLines($order));
+        $this->assertStringContainsString('حذف البيعة', $lines[0]);
     }
 
     public function test_the_cancellation_note_line_carries_its_amount_its_invoice_and_its_order(): void

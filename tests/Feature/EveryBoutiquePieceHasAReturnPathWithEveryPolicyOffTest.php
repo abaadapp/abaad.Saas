@@ -332,6 +332,7 @@ class EveryBoutiquePieceHasAReturnPathWithEveryPolicyOffTest extends TestCase
             'مفقودة (لن تعود) — كلّيّ' => [2, ['quantity' => 2, 'sellable' => 0, 'damaged' => 2], 2.0],
             'سليمةٌ وتالفة — كلّيّ' => [2, ['quantity' => 2, 'sellable' => 1, 'damaged' => 1], 2.0],
             'لم تعد — وردٌ وحده' => [0, ['quantity' => 0], 0.0],
+            'عادت ولم تُفحص بعد — جزئيّ' => [1, ['quantity' => 1], 1.0],
         ];
     }
 
@@ -343,6 +344,8 @@ class EveryBoutiquePieceHasAReturnPathWithEveryPolicyOffTest extends TestCase
         $this->assertSame([], $this->bare($invoice, $amount, ['pieces' => [$this->bagItem($invoice) => $answer]]));
         $this->assertSame($returned, (float) BoutiqueInvoiceLine::where('customer_invoice_id', $invoice->id)->value('returned_quantity'));
         $this->assertSame(round(120 - $amount, 3), round($invoice->fresh()->amountLeft(), 3));
+        // وسياسةُ «الفاتورة تُخرج من الرفّ» مطفأة: لم يخرج شيءٌ فلا يعود شيء
+        $this->assertSame(50, (int) BranchStock::where('product_id', $this->bag->id)->value('quantity'));
     }
 
     public function test_a_manual_invoice_with_its_trace_takes_a_discount_on_its_normal_lines_and_not_on_the_piece(): void

@@ -1,0 +1,40 @@
+# أدوات النسخ والاستعادة على الخادم (ops/backup) — تُختبر هنا بقاعدة ومفتاح اصطناعيّين فقط.
+# لا إنتاج، ولا مفتاح حقيقيّ، ولا أسرار: الاختبار يصنع شهادته ومفتاحه وقاعدته في كلّ تشغيل ويحذفها.
+name: Backup tools
+
+on:
+  pull_request:
+    paths:
+      - 'ops/backup/**'
+      - 'tests/ops-backup/**'
+      - '.github/workflows/backup-tools.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ops/backup/**'
+      - 'tests/ops-backup/**'
+      - '.github/workflows/backup-tools.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-tools-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backup-tools:
+    name: abaad-backup — create, verify, restore-test, restore (synthetic)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax
+        run: |
+          for f in ops/backup/abaad-backup ops/backup/*.sh tests/ops-backup/run.sh; do bash -n "$f"; done
+      - name: End-to-end (PostgreSQL 16 on a private socket, synthetic key)
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          pg_restore --version
+          openssl version
+          bash tests/ops-backup/run.sh

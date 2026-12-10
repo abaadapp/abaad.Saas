@@ -1,0 +1,428 @@
+#!/usr/bin/env bash
+# ABAAD — one command for backups and restores, run ON THE SERVER from a root terminal. Nothing ever goes to a laptop.
+#
+#   abaad-backup list                         every backup: stamp, date, size, kind
+#   abaad-backup status                       newest backup and its age, daily/restore-check status, key mode, plaintext scan
+#   abaad-backup create                       one encrypted backup now (abaad-backup.sh, fixed retention — never the 14-day default)
+#   abaad-backup pre-deploy                   the same, waiting for a running daily backup instead of failing (for the deploy)
+#   abaad-backup verify  [latest|STAMP]       checksum + CMS structure + manifest; with --decrypt also the archive itself
+#   abaad-backup restore-test [latest|STAMP]  decrypt in RAM, restore into a NEW isolated database, check every row count
+#                                             against the manifest and the accounting invariants, then drop it
+#   abaad-backup restore [latest|STAMP]       replace PRODUCTION: typed confirmation → backup of the current state → restore
+#                                             into a staging database → full checks → maintenance → swap by rename → back up.
+#                                             The old database is KEPT as abaad_pre_restore_<stamp>.
+#
+# STAMP = a full stamp (20261209-230001), a day (20261209 → that day's newest) or a path to a .dump.cms.
+#
+# Safety rules this file keeps:
+#   - decrypted data lives only in a private RAM directory (umask 077) and is removed on every exit (also SIGHUP, a dropped SSH);
+#   - the key: KEY may be passphrase-protected (the passphrase is typed on the terminal, never an argument) or a root-only file;
+#     it is copied unwrapped into the RAM directory for one decrypt and removed at once;
+#   - production is never written by restore-test; restore never touches it until a staging copy passed every check,
+#     and a failure at any step before the swap leaves production exactly as it was;
+#   - nothing here may live in a directory the app (www-data) or the deploy account can write: install to /usr/local/sbin.
+set -uo pipefail
+umask 077
+
+OUT="${OUT:-/var/backups/abaad}"
+APP_DIR="${APP_DIR:-/var/www/abaad}"
+LOG="${LOG:-/var/log/abaad-backup.log}"
+DAILY_STATUS="${DAILY_STATUS:-/var/log/abaad-backup.status}"
+CHECK_STATUS="${CHECK_STATUS:-/var/log/abaad-restore-check.status}"
+TEST_STATUS="${TEST_STATUS:-/var/log/abaad-restore-test.status}"
+BACKUP_SCRIPT="${BACKUP_SCRIPT:-/usr/local/sbin/abaad-backup.sh}"
+KEY="${KEY:-/root/.abaad-backup/backup-key.enc.pem}"
+CERT="${CERT:-/root/.abaad-backup/backup-cert.pem}"
+DB_AS="${DB_AS:-postgres}"            # tests: DB_AS=- runs the pg tools as the caller (PGHOST/PGPORT from the environment)
+DB="${DB:-}"
+APP_USER="${APP_USER:-}"
+WORKBASE="${WORKBASE:-$([ -d /dev/shm ] && echo /dev/shm || echo "$OUT")}"
+MIN_FREE_MB="${MIN_FREE_MB:-1024}"     # on the database disk, on top of 3x the archive
+MIN_MEM_MB="${MIN_MEM_MB:-200}"
+START_LOAD_PCT="${START_LOAD_PCT:-70}"
+WAIT_LOCK_SECS="${WAIT_LOCK_SECS:-900}"
+# retention is ALWAYS passed explicitly: sudo and cron reset the environment, and abaad-backup.sh alone defaults to 14 days
+export KEEP_DAYS="${KEEP_DAYS:-3650}" KEEP_MIN="${KEEP_MIN:-14}"
+APP_DOWN_CMD="${APP_DOWN_CMD:-sudo -u www-data php $APP_DIR/artisan down --retry=60}"
+APP_UP_CMD="${APP_UP_CMD:-sudo -u www-data php $APP_DIR/artisan up}"
+QUEUE_STOP_CMD="${QUEUE_STOP_CMD:-systemctl stop abaad-queue}"
+QUEUE_START_CMD="${QUEUE_START_CMD:-systemctl start abaad-queue}"
+SCAN_DIRS="${SCAN_DIRS:-/root /var/backups /srv /home /tmp /dev/shm $APP_DIR/storage}"
+TEST_MODE="${ABAAD_BACKUP_TEST:-0}"    # synthetic tests only: allows KEY_PASSIN and CONFIRM for a key OUTSIDE /root/.abaad-backup
+KEY_PASSIN="${KEY_PASSIN:-}"
+CONFIRM="${CONFIRM:-}"
+
+now() { date -u '+%F %T'; }
+say() { printf '%s\n' "$*"; }
+log() { mkdir -p "$(dirname "$LOG")" 2>/dev/null; printf '%s %s\n' "$(now)" "$*" >> "$LOG" 2>/dev/null || true; }
+STEP=start; CMD="${1:-help}"
+die() { log "$(printf %s "$CMD" | tr a-z A-Z) FAIL step=$STEP reason=$*"; printf 'FAIL (%s): %s\n' "$STEP" "$*" >&2; exit 1; }
+as_pg() { if [ "$DB_AS" = "-" ]; then "$@"; else sudo -u "$DB_AS" "$@"; fi; }
+psqlq() { local d="$1"; shift; as_pg psql -XAtq -v ON_ERROR_STOP=1 -d "$d" "$@" </dev/null; }
+sha() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
+envval() { grep "^$1=" "$APP_DIR/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '"'"'"' '; }
+ident() { [[ "$1" =~ ^[A-Za-z0-9_]+$ ]] || die "unexpected name: $1"; }
+
+resolve_db() {
+    [ -n "$DB" ] || DB="$(envval DB_DATABASE)"
+    [ -n "$APP_USER" ] || APP_USER="$(envval DB_USERNAME)"
+    [ -n "$DB" ] || die "no database name (DB, or DB_DATABASE in $APP_DIR/.env)"
+    ident "$DB"; [ -z "$APP_USER" ] || ident "$APP_USER"
+}
+
+# ── cleanup: every exit, every signal ───────────────────────────────────────
+W=""; TMPDB=""; STAGE=""; APP_IS_DOWN=0; QUEUE_IS_STOPPED=0; SWAPPED=0
+cleanup() {
+    local rc=$?
+    trap - EXIT INT TERM HUP
+    [ -n "$W" ] && rm -rf "$W"
+    if [ -n "$TMPDB" ]; then
+        as_pg dropdb --if-exists "$TMPDB" </dev/null >/dev/null 2>&1
+        [ "$(psqlq postgres -c "select count(*) from pg_database where datname='$TMPDB'" 2>/dev/null)" = "0" ] \
+            || { printf 'WARNING: the temporary database %s could NOT be dropped — drop it by hand\n' "$TMPDB" >&2; rc=1; }
+    fi
+    if [ -n "$STAGE" ] && [ "$SWAPPED" = 0 ]; then
+        as_pg dropdb --if-exists "$STAGE" </dev/null >/dev/null 2>&1
+    fi
+    [ "$QUEUE_IS_STOPPED" = 1 ] && { eval "$QUEUE_START_CMD" >/dev/null 2>&1 || printf 'WARNING: could not start the queue — run: %s\n' "$QUEUE_START_CMD" >&2; }
+    [ "$APP_IS_DOWN" = 1 ] && { eval "$APP_UP_CMD" >/dev/null 2>&1 || printf 'WARNING: the site is still in maintenance — run: %s\n' "$APP_UP_CMD" >&2; }
+    exit $rc
+}
+trap cleanup EXIT
+trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
+
+workdir() {
+    W="$(mktemp -d "$WORKBASE/abaad-restore.XXXXXX")" || die "cannot create a private work directory in $WORKBASE"
+    chmod 700 "$W"
+}
+
+# ── which backup ────────────────────────────────────────────────────────────
+all_backups() { { ls -1 "$OUT"/abaad-*.dump.cms "$OUT"/historical/abaad-*.dump.cms 2>/dev/null || true; } | awk -F/ '{print $NF "\t" $0}' | sort | cut -f2; }
+pick() {
+    local want="${1:-latest}" f
+    if [ -f "$want" ]; then F="$want"; return; fi
+    case "$want" in
+        latest) F="$({ ls -1 "$OUT"/abaad-*.dump.cms 2>/dev/null || true; } | sort | tail -1)";;
+        [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]|[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-[0-9]*)
+            F="$(all_backups | grep "/abaad-$want" | tail -1)";;
+        *) die "say latest, a stamp like 20261209-230001, a day like 20261209, or a path";;
+    esac
+    [ -n "$F" ] && [ -f "$F" ] && [ ! -L "$F" ] || die "no backup matches '$want' (see: abaad-backup list)"
+}
+
+# ── checks that need no key ─────────────────────────────────────────────────
+check_file() {
+    STEP=checksum
+    [ -s "$F.sha256" ] || die "no .sha256 next to $(basename "$F")"
+    [ "$(sha "$F")" = "$(cut -d' ' -f1 < "$F.sha256")" ] || die "the file does not match its .sha256 — damaged or altered"
+    STEP=structure
+    openssl cms -cmsout -inform DER -in "$F" -noout </dev/null >/dev/null 2>&1 || die "not a valid CMS (encrypted) file"
+    head -c 5 "$F" | grep -q PGDMP && die "the file is a PLAINTEXT dump, not an encrypted backup"
+    return 0
+}
+
+# ── decrypt into RAM ────────────────────────────────────────────────────────
+decrypt() {
+    STEP=space
+    local need_kb=$(( $(wc -c < "$F") * 4 / 1024 + 1024 ))
+    [ "$(df -Pk "$WORKBASE" | awk 'NR==2{print $4}')" -gt "$need_kb" ] || die "not enough room in $WORKBASE for the decrypted archive (need ${need_kb} KB)"
+    STEP=key
+    [ -f "$KEY" ] && [ ! -L "$KEY" ] || die "no decryption key at $KEY — see ops/backup/README.md (the key decision)"
+    case "$(cd "$(dirname "$KEY")" && pwd -P)" in
+        /root/.abaad-backup*) [ "$TEST_MODE" = 1 ] && [ -n "$KEY_PASSIN" ] && die "KEY_PASSIN is for synthetic test keys only";;
+        *) [ "$TEST_MODE" = 1 ] || die "the key must live in /root/.abaad-backup (root only)";;
+    esac
+    if [ "$TEST_MODE" != 1 ]; then
+        local m; m="$(stat -c '%u %a' "$KEY" 2>/dev/null)"
+        [ "${m%% *}" = 0 ] && [[ "${m##* }" =~ ^[46]00$ ]] || die "the key must be owned by root and readable by root only (0400/0600)"
+    fi
+    if grep -q 'BEGIN ENCRYPTED PRIVATE KEY' "$KEY"; then
+        local U=(openssl pkcs8 -in "$KEY" -out "$W/key.pem")
+        if [ -n "$KEY_PASSIN" ]; then U+=(-passin "$KEY_PASSIN");
+        else [ -t 0 ] || die "the key is passphrase-protected: run this from a terminal"; say "Passphrase for the backup key (typed, not shown):"; fi
+        "${U[@]}" 2>"$W/unwrap.err" || { rm -f "$W/key.pem"; die "the passphrase does not open this key"; }
+    else
+        cp "$KEY" "$W/key.pem"
+    fi
+    STEP=decrypt
+    openssl cms -decrypt -binary -inform DER -in "$F" -inkey "$W/key.pem" -out "$W/db.dump" </dev/null 2>"$W/dec.err"
+    local rc=$?; rm -f "$W/key.pem"
+    [ "$rc" = 0 ] || { rm -f "$W/db.dump"; die "cannot decrypt with this key (wrong key, or a damaged file)"; }
+    STEP=archive
+    pg_restore -l "$W/db.dump" > "$W/toc" 2>/dev/null || die "the decrypted file is not a readable PostgreSQL archive"
+    pg_restore -a -f - "$W/db.dump" 2>/dev/null | awk '/^COPY /{t=$2; n=0; inb=1; next} inb && /^\\\.$/ {print t "\t" n; inb=0; next} inb {n++}' | sort > "$W/archive.counts"
+    if [ -f "$F.manifest" ]; then
+        grep $'^rows\t' "$F.manifest" | cut -f2- | sort > "$W/expected.counts"
+        diff -q "$W/expected.counts" "$W/archive.counts" >/dev/null || die "the archive's rows differ from the manifest written when it was made"
+        local p; p="$(awk -F= '/^plain_sha256=/{print $2}' "$F.manifest")"
+        [ -z "$p" ] || [ "$p" = "$(sha "$W/db.dump")" ] || die "the decrypted archive does not match the manifest's plain_sha256"
+    else
+        cp "$W/archive.counts" "$W/expected.counts"
+    fi
+}
+
+# ── restore into a NEW database and check it ────────────────────────────────
+preflight_db() {
+    STEP=preflight
+    local dbsize datadir free_kb mem ncpu l
+    dbsize="$(psqlq postgres -c "select coalesce(max(pg_database_size(datname)),0) from pg_database where datname='$DB'" 2>/dev/null)" || die "cannot reach PostgreSQL"
+    datadir="$(psqlq postgres -c "show data_directory" 2>/dev/null)"; [ -d "$datadir" ] || datadir="$OUT"
+    free_kb="$(df -Pk "$datadir" | awk 'NR==2{print $4}')"
+    local need_kb=$(( dbsize * 2 / 1024 + $(wc -c < "$F") * 3 / 1024 + MIN_FREE_MB * 1024 ))
+    [ "$free_kb" -gt "$need_kb" ] || die "not enough free disk for a second copy of the database (free ${free_kb} KB, need ${need_kb} KB)"
+    if [ -r /proc/meminfo ]; then
+        mem="$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)"
+        [ "$mem" -ge "$MIN_MEM_MB" ] || die "only ${mem} MB of memory available (minimum $MIN_MEM_MB)"
+    fi
+    if [ -r /proc/loadavg ]; then
+        ncpu="$(nproc 2>/dev/null || echo 1)"; l="$(awk '{printf "%d", $1*100}' /proc/loadavg)"
+        [ "$l" -le $(( ncpu * START_LOAD_PCT )) ] || die "the server is busy (load $(awk -v l="$l" 'BEGIN{printf "%.2f", l/100}')) — not starting"
+    fi
+}
+
+restore_into() {  # $1 = new database, $2 = owner role ('' = superuser, isolated)
+    local target="$1" owner="${2:-}"
+    ident "$target"; [ "$target" != "$DB" ] || die "refusing to restore over the live database name"
+    STEP=create
+    [ "$(psqlq postgres -c "select count(*) from pg_database where datname='$target'")" = 0 ] || die "a database named $target already exists"
+    if [ -n "$owner" ]; then as_pg createdb -O "$owner" "$target" </dev/null 2>/dev/null; else as_pg createdb "$target" </dev/null 2>/dev/null; fi \
+        || die "cannot create the database $target"
+    psqlq postgres -c "REVOKE CONNECT ON DATABASE \"$target\" FROM PUBLIC" >/dev/null || die "could not close $target to other roles"
+    if [ -z "$owner" ] && [ -n "$APP_USER" ]; then
+        [ "$(psqlq postgres -c "select has_database_privilege('$APP_USER', '$target', 'CONNECT')")" = f ] \
+            || die "the app's role ($APP_USER) could connect to $target — stopped before restoring anything"
+    fi
+    STEP=restore
+    local PRE=(); command -v ionice >/dev/null 2>&1 && PRE=(nice -n 19 ionice -c3)
+    local R=(pg_restore --no-owner --no-privileges --exit-on-error -d "$target"); [ -n "$owner" ] && R+=(--role="$owner")
+    # the archive goes in on stdin, opened by root: the RAM copy stays root-only (0600 in a 0700 directory)
+    local t0; t0="$(date +%s)"
+    ${PRE[@]+"${PRE[@]}"} as_pg "${R[@]}" < "$W/db.dump" 2>"$W/restore.err" \
+        || die "pg_restore stopped: $(grep -m1 -i error "$W/restore.err" | sed -E "s/'[^']*'/'…'/g" | cut -c1-160)"
+    SECS=$(( $(date +%s) - t0 ))
+    rm -f "$W/db.dump"
+    STEP=counts
+    local t n have
+    while IFS=$'\t' read -r t n; do
+        [[ "$t" =~ ^[A-Za-z0-9_]+\.[A-Za-z0-9_]+$ ]] || die "unexpected table name in the manifest: $t"
+        have="$(psqlq "$target" -c "select count(*) from $t")" || die "cannot count $t"
+        [ "$have" = "$n" ] || die "$t has $have rows after restore, the backup says $n"
+    done < "$W/expected.counts"
+    TABLES="$(wc -l < "$W/expected.counts" | tr -d ' ')"
+    ROWS="$(awk -F'\t' '{s+=$2} END {print s+0}' "$W/expected.counts")"
+    invariants "$target"
+}
+
+has_table() { [ "$(psqlq "$1" -c "select count(*) from pg_tables where schemaname='public' and tablename='$2'")" = 1 ]; }
+invariants() {  # blocking: the four accounting rules the backup kit has always enforced. The rest is reported, not enforced.
+    local d="$1"
+    STEP=invariants
+    BAD=""
+    if has_table "$d" journal_lines && has_table "$d" journal_entries && has_table "$d" accounts; then
+        local u nl dup cross
+        u="$(psqlq "$d" -c "select count(*) from (select journal_entry_id from journal_lines group by 1 having round(sum(debit) - sum(credit), 3) <> 0) x")"
+        nl="$(psqlq "$d" -c "select count(*) from journal_entries je where not exists (select 1 from journal_lines jl where jl.journal_entry_id = je.id)")"
+        dup="$(psqlq "$d" -c "select count(*) from (select 1 from journal_entries where posted and reverses_id is null and reversed_at is null and sourceable_id is not null group by business_id, sourceable_type, sourceable_id, source having count(*) > 1) x")"
+        cross="$(psqlq "$d" -c "select count(*) from journal_lines jl join journal_entries je on je.id = jl.journal_entry_id join accounts a on a.id = jl.account_id where a.business_id <> je.business_id")"
+        [ "$u" = 0 ] || BAD="$BAD $u-unbalanced-entries"
+        [ "$nl" = 0 ] || BAD="$BAD $nl-entries-without-lines"
+        [ "$dup" = 0 ] || BAD="$BAD $dup-documents-with-two-live-entries"
+        [ "$cross" = 0 ] || BAD="$BAD $cross-lines-on-another-shops-account"
+    else
+        BAD=" no-journal-tables"
+    fi
+    SHOPS="$(has_table "$d" businesses && psqlq "$d" -c "select count(*) from businesses" || echo '?')"
+    # reported only (a restore must never be blocked by a rule that was not proven on real data first)
+    INFO=""
+    local t
+    for t in orders order_items products branch_stocks customer_invoices customer_payments users roles permissions model_has_roles; do
+        has_table "$d" "$t" && INFO="$INFO $t=$(psqlq "$d" -c "select count(*) from $t")"
+    done
+    if has_table "$d" order_items && has_table "$d" orders && [ "$(psqlq "$d" -c "select count(*) from information_schema.columns where table_name='order_items' and column_name='business_id'")" = 1 ]; then
+        INFO="$INFO order_items_on_another_shops_order=$(psqlq "$d" -c "select count(*) from order_items oi join orders o on o.id = oi.order_id where oi.business_id <> o.business_id")"
+    fi
+}
+
+# ── commands ────────────────────────────────────────────────────────────────
+cmd_list() {
+    local f n size stamp kind
+    printf '%-30s %-20s %10s  %s\n' STAMP 'UTC' BYTES KIND
+    all_backups | while read -r f; do
+        n="$(basename "$f")"; stamp="${n#abaad-}"; stamp="${stamp%.dump.cms}"; size="$(wc -c < "$f" | tr -d ' ')"
+        kind=backup; case "$f" in */historical/*) kind=historical;; esac
+        [ -s "$f.sha256" ] || kind="$kind (no .sha256!)"
+        printf '%-30s %-20s %10s  %s\n' "$stamp" "$(echo "$stamp" | sed -E 's/^([0-9]{4})([0-9]{2})([0-9]{2})-?([0-9]{2})?([0-9]{2})?.*/\1-\2-\3 \4:\5/')" "$size" "$kind"
+    done
+}
+
+plaintext_scan() {  # unencrypted database copies anywhere they tend to pile up
+    local d f
+    for d in $SCAN_DIRS; do
+        [ -d "$d" ] || continue
+        find "$d" -xdev -type f \( -name '*.dump' -o -name '*.sql' -o -name '*.sql.gz' -o -name '*.backup' -o -name '*.pgdump' \) \
+            -not -path '*/vendor/*' -not -path '*/node_modules/*' -not -path "$APP_DIR/database/*" 2>/dev/null
+    done | sort -u
+}
+
+cmd_status() {
+    local newest age_h problems=0 n plain
+    newest="$({ ls -1 "$OUT"/abaad-*.dump.cms 2>/dev/null || true; } | sort | tail -1)"
+    n="$({ ls -1 "$OUT"/abaad-*.dump.cms 2>/dev/null || true; } | wc -l | tr -d ' ')"
+    say "backups:         $n in $OUT (+ $({ ls -1 "$OUT"/historical/*.dump.cms 2>/dev/null || true; } | wc -l | tr -d ' ') historical)"
+    if [ -n "$newest" ]; then
+        age_h=$(( ( $(date +%s) - $(stat -c %Y "$newest" 2>/dev/null || stat -f %m "$newest") ) / 3600 ))
+        say "newest:          $(basename "$newest") — ${age_h} h old"
+        [ "$age_h" -le 26 ] || { say "  PROBLEM: no backup for more than 26 hours"; problems=$((problems+1)); }
+    else
+        say "newest:          NONE"; problems=$((problems+1))
+    fi
+    say "daily run:       $(head -1 "$DAILY_STATUS" 2>/dev/null || echo 'no status yet')"
+    head -1 "$DAILY_STATUS" 2>/dev/null | grep -q '^FAIL' && problems=$((problems+1))
+    say "restore-check:   $(head -1 "$CHECK_STATUS" 2>/dev/null || echo 'never run')"
+    say "restore-test:    $(head -1 "$TEST_STATUS" 2>/dev/null || echo 'never run')"
+    if [ -f "$KEY" ]; then
+        if grep -q 'BEGIN ENCRYPTED PRIVATE KEY' "$KEY" 2>/dev/null; then say "key:             passphrase-protected at $KEY (restore asks for the passphrase)"
+        else say "key:             root-only key at $KEY (no passphrase)"; fi
+    else
+        say "key:             NONE on this server — restore-test/restore cannot decrypt (see README: the key decision)"
+    fi
+    say "disk free:       $(df -Ph "$OUT" | awk 'NR==2{print $4 " of " $2}')"
+    plain="$(plaintext_scan)"
+    if [ -n "$plain" ]; then
+        say "PROBLEM: $(printf '%s\n' "$plain" | wc -l | tr -d ' ') unencrypted database copies — first ones:"
+        printf '%s\n' "$plain" | head -5 | sed 's/^/  /'
+        problems=$((problems+1))
+    else
+        say "plaintext:       none found"
+    fi
+    [ "$problems" = 0 ]
+}
+
+cmd_create() {
+    STEP=create
+    [ -x "$BACKUP_SCRIPT" ] || [ -f "$BACKUP_SCRIPT" ] || die "no backup script at $BACKUP_SCRIPT"
+    local waited=0
+    if [ "$CMD" = pre-deploy ]; then
+        while [ -d "$OUT/.lock" ] && [ "$waited" -lt "$WAIT_LOCK_SECS" ]; do sleep 5; waited=$((waited+5)); done
+    fi
+    KEEP_DAYS="$KEEP_DAYS" KEEP_MIN="$KEEP_MIN" bash "$BACKUP_SCRIPT" || die "the backup did not complete (see $LOG)"
+}
+
+cmd_verify() {
+    pick "${1:-latest}"
+    check_file
+    say "OK checksum and encryption structure: $(basename "$F")"
+    if [ "${2:-}" = --decrypt ]; then
+        workdir; decrypt
+        say "OK decrypts; the archive matches its manifest ($(wc -l < "$W/expected.counts" | tr -d ' ') tables)"
+    fi
+    log "VERIFY OK file=$(basename "$F")${2:+ decrypted}"
+}
+
+cmd_restore_test() {
+    resolve_db
+    pick "${1:-latest}"
+    check_file
+    workdir; preflight_db; decrypt
+    TMPDB="abaad_restoretest_$(date -u +%Y%m%d%H%M%S)"
+    restore_into "$TMPDB" ""
+    if [ -n "$BAD" ]; then
+        printf 'FAIL invariants%s %s %s\n' "$BAD" "$(basename "$F")" "$(now)" > "$TEST_STATUS"
+        die "the restored copy breaks:$BAD"
+    fi
+    local msg="OK $(basename "$F") tables=$TABLES rows=$ROWS shops=$SHOPS restore_seconds=$SECS invariants=clean"
+    printf '%s %s\n' "$msg" "$(now)" > "$TEST_STATUS"
+    log "RESTORETEST $msg"
+    say "$msg"
+    say "reported:$INFO"
+    say "The isolated database $TMPDB is being dropped; production was only read."
+}
+
+ask() {  # $1 = the exact words to type
+    local typed
+    if [ "$TEST_MODE" = 1 ] && [ -n "$CONFIRM" ]; then typed="$CONFIRM"
+    else
+        [ -t 0 ] || die "a production restore needs a terminal: someone has to type the confirmation"
+        printf '\nType exactly:  %s\n> ' "$1"; read -r typed
+    fi
+    [ "$typed" = "$1" ] || die "confirmation not given — nothing was changed"
+}
+
+cmd_restore() {
+    resolve_db
+    pick "${1:-latest}"
+    local stamp; stamp="$(basename "$F" .dump.cms)"; stamp="${stamp#abaad-}"
+    check_file
+    local want_mig code_mig
+    want_mig="$(awk -F= '/^last_migration=/{print $2}' "$F.manifest" 2>/dev/null)"
+    code_mig="$(ls -1 "$APP_DIR"/database/migrations/*.php 2>/dev/null | sort | tail -1 | xargs -I{} basename {} .php 2>/dev/null)"
+    say "PRODUCTION RESTORE"
+    say "  database:        $DB (replaced; the current one is KEPT as ${DB}_pre_restore_<stamp>)"
+    say "  from backup:     $(basename "$F")"
+    say "  backup's last migration: ${want_mig:-unknown}"
+    say "  code's last migration:   ${code_mig:-unknown}"
+    [ -z "$want_mig" ] || [ -z "$code_mig" ] || [ "$want_mig" = "$code_mig" ] \
+        || say "  NOTE: they differ — after the restore run the migrations (or deploy the matching code) before opening the site."
+    ask "RESTORE $DB FROM $stamp"
+
+    STEP=backup-first
+    say "1/5 backing up the current state first…"
+    local chosen; chosen="$(sha "$F")"
+    [ "$(date -u +%Y%m%d-%H%M%S)" != "$stamp" ] || sleep 1   # the new backup must not take the chosen one's name
+    cmd_create
+    STEP=backup-first
+    [ "$(sha "$F")" = "$chosen" ] || die "the chosen backup changed while the current state was being saved — stopped, nothing restored"
+
+    workdir; preflight_db; decrypt
+    say "2/5 restoring into a staging database…"
+    STAGE="${DB}_restore_$(date -u +%Y%m%d%H%M%S)"
+    restore_into "$STAGE" "$APP_USER"
+    if [ -n "$BAD" ]; then
+        say "the restored copy breaks:$BAD"
+        ask "RESTORE ANYWAY"
+    fi
+    say "3/5 checks passed (tables=$TABLES rows=$ROWS shops=$SHOPS). Maintenance mode and queue stop…"
+    STEP=maintenance
+    eval "$APP_DOWN_CMD" >/dev/null 2>&1 || die "could not put the site into maintenance mode"; APP_IS_DOWN=1
+    eval "$QUEUE_STOP_CMD" >/dev/null 2>&1 || die "could not stop the queue"; QUEUE_IS_STOPPED=1
+
+    STEP=swap
+    local OLD="${DB}_pre_restore_$(date -u +%Y%m%d%H%M%S)"
+    say "4/5 swapping: $DB → $OLD, $STAGE → $DB"
+    psqlq postgres -c "ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS false" >/dev/null || die "could not close the live database to new connections"
+    psqlq postgres -c "select pg_terminate_backend(pid) from pg_stat_activity where datname='$DB' and pid <> pg_backend_pid()" >/dev/null
+    if ! psqlq postgres -c "ALTER DATABASE \"$DB\" RENAME TO \"$OLD\"" >/dev/null; then
+        psqlq postgres -c "ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS true" >/dev/null
+        die "could not rename the live database — it is unchanged and open again"
+    fi
+    if ! psqlq postgres -c "ALTER DATABASE \"$STAGE\" RENAME TO \"$DB\"" >/dev/null; then
+        psqlq postgres -c "ALTER DATABASE \"$OLD\" RENAME TO \"$DB\"" >/dev/null
+        psqlq postgres -c "ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS true" >/dev/null
+        die "could not put the restored copy in place — the live database was renamed back and reopened"
+    fi
+    SWAPPED=1; STAGE=""
+    psqlq postgres -c "GRANT CONNECT ON DATABASE \"$DB\" TO PUBLIC" >/dev/null
+    psqlq postgres -c "ALTER DATABASE \"$OLD\" ALLOW_CONNECTIONS true" >/dev/null
+    psqlq postgres -c "REVOKE CONNECT ON DATABASE \"$OLD\" FROM PUBLIC" >/dev/null
+    # the owner may always connect: hand the kept database to the superuser so the app's role cannot open it
+    psqlq postgres -c "ALTER DATABASE \"$OLD\" OWNER TO CURRENT_USER" >/dev/null
+    log "RESTORE OK db=$DB from=$(basename "$F") kept=$OLD tables=$TABLES rows=$ROWS"
+
+    say "5/5 queue and site back up…"
+    eval "$QUEUE_START_CMD" >/dev/null 2>&1 && QUEUE_IS_STOPPED=0
+    eval "$APP_UP_CMD" >/dev/null 2>&1 && APP_IS_DOWN=0
+    say "DONE. $DB now holds $(basename "$F"). The previous database is kept as $OLD (only a superuser can open it)."
+    say "Drop it when you are sure:  sudo -u postgres dropdb $OLD"
+    say "(To go back to it instead: it must be renamed to $DB and given back to $APP_USER — ALTER DATABASE … OWNER TO $APP_USER.)"
+}
+
+case "$CMD" in
+    list) cmd_list;;
+    status) cmd_status;;
+    create|pre-deploy) cmd_create;;
+    verify) shift; cmd_verify "$@";;
+    restore-test) shift; cmd_restore_test "$@";;
+    restore) shift; cmd_restore "$@";;
+    help|-h|--help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//';;
+    *) say "unknown command: $CMD"; sed -n '4,13p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
+esac

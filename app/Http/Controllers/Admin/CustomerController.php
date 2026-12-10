@@ -11,6 +11,7 @@ use App\Support\Activity;
 use App\Support\Permissions;
 use App\Support\PlanFeatures;
 use App\Support\Demo;
+use App\Support\ReportingPeriod;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -35,6 +36,12 @@ class CustomerController extends Controller
             ->through(fn ($c) => CustomersList::row($c));
 
         $stats = Demo::customerStats();
+        /*
+         * «عملاء جدد» نشاطُ الفترة (قرار المالك 2026-12-09) — و«هذا الشهر» افتراضًا كما كانت.
+         * والعددُ الكلّيُّ ومشترياتُ العملاء ومتوسّطُ إنفاقهم إجماليٌّ حاليٌّ لا يتبعها.
+         */
+        $period = ReportingPeriod::fromQuery($request->query(), 'month');
+        $newInPeriod = $period->bound(Customer::where('business_id', $this->bid()), 'created_at')->count();
 
         /*
          * جولةُ اللغة على من سُجّل قبل أن يُسأل.
@@ -48,16 +55,21 @@ class CustomerController extends Controller
         return \Inertia\Inertia::render('Admin/Customers/Index', [
             'customers' => $customers->items(),
             'pagination' => \App\Support\Pagination::meta($customers),
-            'filters' => $request->only('q', 'missing') + \App\Support\Sort::params($request, self::SORTS),
+            'filters' => $request->only('q', 'missing') + \App\Support\Sort::params($request, self::SORTS) + $period->params(),
+            'period' => $period->screen($this->bid()),
             'unlanguaged' => $unlanguaged,
             // عملاءُ تحتاج أرقامُهم مراجعة — قراءةٌ فقط (`CustomerPhone`)
             'phoneReview' => \App\Support\CustomerPhone::reviewCount($this->bid()),
             'sorts' => \App\Support\Sort::keys(self::SORTS),
             'stats' => [
-                ['label' => __('إجمالي العملاء'), 'value' => (string) $stats['total'], 'icon' => 'users', 'color' => 'primary'],
-                ['label' => __('عملاء جدد هذا الشهر'), 'value' => (string) $stats['new_this_month'], 'icon' => 'user-plus', 'color' => 'success'],
-                ['label' => __('إجمالي المشتريات'), 'value' => Demo::money($stats['total_purchases']), 'icon' => 'wallet', 'color' => 'info'],
-                ['label' => __('متوسط الإنفاق'), 'value' => Demo::money($stats['avg_spend']), 'icon' => 'calculator', 'color' => 'primary'],
+                ['label' => __('إجمالي العملاء'), 'value' => (string) $stats['total'], 'icon' => 'users', 'color' => 'primary', 'hint' => __('رصيد حالي')],
+                [
+                    'label' => $period->range() === 'month' ? __('عملاء جدد هذا الشهر') : __('عملاء جدد في الفترة'),
+                    'value' => (string) $newInPeriod, 'icon' => 'user-plus', 'color' => 'success',
+                    'hint' => $period->start === null && $period->end === null ? __('منذ البداية') : __('خلال الفترة'),
+                ],
+                ['label' => __('إجمالي المشتريات'), 'value' => Demo::money($stats['total_purchases']), 'icon' => 'wallet', 'color' => 'info', 'hint' => __('الإجمالي الحالي')],
+                ['label' => __('متوسط الإنفاق'), 'value' => Demo::money($stats['avg_spend']), 'icon' => 'calculator', 'color' => 'primary', 'hint' => __('الإجمالي الحالي')],
             ],
             'branches' => Demo::branches(),
             'currentBranchId' => Demo::currentBranchId(),

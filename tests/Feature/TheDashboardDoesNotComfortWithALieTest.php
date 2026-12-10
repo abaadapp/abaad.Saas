@@ -64,16 +64,17 @@ class TheDashboardDoesNotComfortWithALieTest extends TestCase
     /**
      * البطاقةُ بموضعها — لا باسمها: العنوانُ يُترجَم واللوحةُ ثابتةُ الترتيب.
      *
-     * وبعد «مبيعات اليوم» «مقبوضات اليوم» و«مستحقات العملاء» (`Demo::moneyCards`)؛
-     * و«روابط بانتظار الدفع» لا تظهر هنا: متجرٌ بلا Paymob.
+     * «مبيعات الشهر» أوّلًا — بطاقةُ المبيعات الواحدة للفترة (قرار المالك 2026-12-09)
+     * — ثمّ «مقبوضات الشهر» و«مستحقات العملاء» (`Demo::moneyCards`)؛ و«روابط
+     * بانتظار الدفع» لا تظهر هنا: متجرٌ بلا Paymob.
      */
-    private const MONTH = 3;
+    private const MONTH = 0;
 
-    private const NET = 9;
+    private const NET = 8;
 
-    private const EXPENSES = 8;
+    private const EXPENSES = 7;
 
-    private const LOW_STOCK = 7;
+    private const LOW_STOCK = 6;
 
     private function card(int $at): array
     {

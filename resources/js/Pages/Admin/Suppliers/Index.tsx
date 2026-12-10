@@ -18,6 +18,7 @@ import SmartLink from '@/Components/SmartLink';
 import StatCard from '@/Components/StatCard';
 import LiveUpdated from '@/Components/LiveUpdated';
 import useLiveRefresh from '@/hooks/useLiveRefresh';
+import PeriodControls, { activityHint, type PeriodState } from '@/Components/PeriodControls';
 import Field from '@/Components/Field';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -43,18 +44,23 @@ export default function SuppliersIndex() {
      * صفحةٌ من المورّدين — بحثُها وترتيبُها على الخادم (`SuppliersList`)، فيبلغان
      * زرَّ التصدير. والبطاقاتُ للمورّدين كلِّهم (`summary`) لا لهذه الصفحة.
      */
-    const { suppliers, pagination, filters, sorts, summary } = usePage<
+    const { suppliers, pagination, filters, sorts, summary, period } = usePage<
         PageProps<{
             suppliers: Supplier[];
             pagination: ServerPagination;
             filters: Record<string, string | null>;
             sorts: string[];
             summary: { count: number; withOrders: number; orders: number };
+            period?: PeriodState;
         }>
     >().props;
     const t = useTranslate();
     // تحديثٌ حيّ للبطاقات والصفوف (أعدادُ كتالوج — ٣٠ ثانية)
-    const { updatedAt, refreshing } = useLiveRefresh({ only: ['suppliers', 'pagination', 'summary'], interval: 30000 });
+    const { updatedAt, refreshing } = useLiveRefresh({
+        only: ['suppliers', 'pagination', 'summary', 'period', 'filters'],
+        interval: 30000,
+        boundary: period?.next_boundary ?? null,
+    });
     const [adding, setAdding] = useState(false);
     const [editing, setEditing] = useState<Supplier | null>(null);
     const [importing, setImporting] = useState(false);
@@ -99,20 +105,20 @@ export default function SuppliersIndex() {
     };
 
     const stats = [
-        { label: t('إجمالي المورّدين'), value: number(summary.count), icon: 'truck', color: 'primary', hint: 'منذ البداية' },
+        { label: t('إجمالي المورّدين'), value: number(summary.count), icon: 'truck', color: 'primary', hint: 'رصيد حالي' },
         {
             label: t('مورّدون لديهم أوامر'),
             value: number(summary.withOrders),
             icon: 'clipboard-check',
             color: 'success',
-            hint: 'منذ البداية',
+            hint: activityHint(period),
         },
         {
             label: t('إجمالي أوامر الشراء'),
             value: number(summary.orders),
             icon: 'package',
             color: 'info',
-            hint: 'منذ البداية',
+            hint: activityHint(period),
         },
     ];
 
@@ -300,7 +306,10 @@ export default function SuppliersIndex() {
 
             <SectionTabs tabs={CUSTOMER_TABS} current="admin.suppliers.index" />
 
-            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {/* شريطُ الفترة تحت العنوان وقبل البطاقات — أوامرُ الشراء للفترة، وعددُ المورّدين رصيدٌ حاليّ */}
+            {period && <PeriodControls period={period} params={filters} only={['summary', 'period', 'filters']} />}
+
+            <div className="mb-6 grid grid-cols-1 sm:auto-rows-fr gap-4 sm:grid-cols-3">
                 {stats.map((s, i) => (
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}

@@ -25,6 +25,7 @@ use App\Support\PurchaseOrders;
 use App\Support\PurchaseOrderTotals;
 use App\Support\PurchaseUnits;
 use App\Support\ReceiveRefused;
+use App\Support\ReportingPeriod;
 use App\Support\Search;
 use App\Support\SupplierInvoices;
 use Illuminate\Http\Request;
@@ -46,14 +47,16 @@ class PurchaseOrderController extends Controller
     /** أوامر الشراء — ما طُلب، وما استُلم منه */
     public function index(Request $request): Response
     {
-        $s = Demo::purchaseOrderStats();
+        // «كل الفترات» افتراضًا كما كان «إجمالي الأوامر» منذ البداية — والجدولُ للفترة نفسِها
+        $period = ReportingPeriod::fromQuery($request->query(), 'all');
+        $s = Demo::purchaseOrderStats($period);
         $mayRead = (bool) auth()->user()?->may(Permissions::ATTACHMENT_VIEW);
 
         return Inertia::render('Admin/Purchases/Index', [
             'stats' => [
-                ['label' => __('إجمالي الأوامر'), 'value' => (string) $s['total'], 'icon' => 'clipboard-list', 'color' => 'primary', 'hint' => 'منذ البداية'],
-                ['label' => __('قيد التنفيذ'), 'value' => (string) $s['pending'], 'icon' => 'clock', 'color' => 'warning'],
-                ['label' => __('مستلمة'), 'value' => (string) $s['received'], 'icon' => 'package-check', 'color' => 'success'],
+                ['label' => __('إجمالي الأوامر'), 'value' => (string) $s['total'], 'icon' => 'clipboard-list', 'color' => 'primary', 'hint' => $period->start === null && $period->end === null ? 'منذ البداية' : 'خلال الفترة'],
+                ['label' => __('قيد التنفيذ'), 'value' => (string) $s['pending'], 'icon' => 'clock', 'color' => 'warning', 'hint' => 'رصيد حالي'],
+                ['label' => __('مستلمة'), 'value' => (string) $s['received'], 'icon' => 'package-check', 'color' => 'success', 'hint' => $period->start === null && $period->end === null ? 'منذ البداية' : 'خلال الفترة'],
                 ['label' => __('قيمة قيد الاستلام'), 'value' => Demo::money($s['value']), 'icon' => 'wallet', 'color' => 'info', 'hint' => 'رصيد حالي'],
             ],
             /*
@@ -67,7 +70,9 @@ class PurchaseOrderController extends Controller
                     : null;
 
                 return $o;
-            }, Demo::purchaseOrders()),
+            }, Demo::purchaseOrders($period)),
+            'period' => $period->screen(Demo::bid()),
+            'filters' => $period->params(),
             'reorder' => Demo::reorderSuggestions(),
             /*
              * بحثٌ يصل مع الرابط.

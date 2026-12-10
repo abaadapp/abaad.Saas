@@ -16,9 +16,11 @@ use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\CustomerInvoices;
+use App\Support\DocumentPaper;
 use App\Support\Ledger;
 use App\Support\OrderCorrection;
 use App\Support\Profitability;
+use App\Support\Receivables;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -175,6 +177,12 @@ trait CarriesCase3Shop
             'component_dues' => DB::table('boutique_component_dues')->where('business_id', $bid)->orderBy('id')->get(['quantity', 'amount', 'live_key', 'kept_reason'])->map(fn ($r) => (array) $r)->all(),
             'invoice_lines' => DB::table('boutique_invoice_lines')->where('business_id', $bid)->orderBy('id')->get(['quantity', 'returned_quantity', 'voided_at'])->map(fn ($r) => (array) $r)->all(),
             'entry_count' => count($entries), 'note_count' => count($notes),
+            'reconcile' => Receivables::reconcile($bid),
+            'customer_credit' => Receivables::customerCredit($bid, (int) $this->hotel->id),
+            'customer_outstanding' => Receivables::customerOutstanding($bid, (int) $this->hotel->id),
+            'trial' => collect(Ledger::trialBalance($bid))->only(['total_debit', 'total_credit', 'balanced'])->all(),
+            'paper' => CustomerCreditNote::where('business_id', $bid)->orderBy('id')->get()->mapWithKeys(fn ($n) => [$n->number => collect(DocumentPaper::forCreditNote($n->load('invoice'))['totals'] ?? [])->last()['value'] ?? null])->all(),
+            'activity' => DB::table('activity_logs')->where('business_id', $bid)->orderBy('id')->pluck('description')->all(),
         ];
     }
 }

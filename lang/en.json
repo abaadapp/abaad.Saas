@@ -12928,5 +12928,8 @@
     "ما بقي على هذه الفاتورة (:left) كلُّه ثمنُ قطع بوتيك لم تُرجَع — فلا يُصدَر عليها إشعارٌ بمبلغٍ وحده بأيّ سبب، وإلّا دُفع للبوتيك ثمنُ ما رُدّ للعميل. إن عادت قطعة: :path. وخصمٌ أو تصحيحٌ بمبلغٍ على ثمن قطعة البوتيك لا طريقَ له بعد: ينتظر قرار المحاسب في من يتحمّله.": "All that is left on this invoice (:left) is the price of boutique pieces that were not returned, so no amount-only note can be issued on it for any reason; otherwise the boutique would be paid for what was refunded to the customer. If a piece came back: :path. A discount or correction by amount on a boutique piece's price has no path yet: it awaits the accountant's decision on who bears it.",
     "الطلب :order في الفاتورة :invoice سُمّي عنه خصمٌ أو تصحيح، وقيدُ بيعته لا يتّسع لعكسه جزئيًّا — لا يُلغى تلقائيًّا. راجع التسوية مع المحاسب قبل الإلغاء.": "Order :order on invoice :invoice has a named discount or correction and its sale entry cannot be partly reversed to fit it, so it is not cancelled automatically. Review the settlement with the accountant before cancelling.",
     "لا يُعكس القيد جزئيًّا: سطرُ :account أصغر من المنقوص.": "The entry cannot be partly reversed: the :account line is smaller than the amount to leave out.",
-    "لا يُعكس القيد جزئيًّا: لا سطرَ لحساب :account.": "The entry cannot be partly reversed: there is no line for account :account."
+    "لا يُعكس القيد جزئيًّا: لا سطرَ لحساب :account.": "The entry cannot be partly reversed: there is no line for account :account.",
+    "الطلب الذي فيه قطعة بوتيك": "Order with a boutique piece",
+    "بقي للبنود العاديّة": "left for the normal lines",
+    "سمِّ الطلب ليبقى إلغاؤه ممكنًا. الخصمُ على ثمن القطعة نفسِها لا طريقَ له بعد.": "Name the order so it can still be cancelled. A discount on the piece's own price has no route yet."
 }

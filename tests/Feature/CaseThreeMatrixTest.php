@@ -11,6 +11,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Support\BooksPeriod;
 use App\Support\BoutiquePartialReturns;
+use App\Support\CreditNoteOrders;
 use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
@@ -327,5 +328,17 @@ class CaseThreeMatrixTest extends TestCase
         $this->assertSame(0.0, round($this->c3Book('sales') - $this->c3Book('sales_returns'), 3));
         $this->assertSame(0.0, $this->c3Book('receivable'));
         $this->assertGreaterThan($sheetEntries, DB::table('journal_entries')->count());
+    }
+
+    public function test_the_screen_is_told_the_normal_room_of_a_piece_order_only(): void
+    {
+        [$invoice, $order] = $this->mixed();
+        $choice = collect(CreditNoteOrders::choices($invoice->fresh()))->firstWhere('id', $order->id);
+        $this->assertSame(40.0, (float) $choice['normal_room']);
+        $this->assertSame([], $this->discount($invoice, 15, $order->id));
+        $this->assertSame(25.0, (float) collect(CreditNoteOrders::choices($invoice->fresh()))->firstWhere('id', $order->id)['normal_room']);
+
+        $plain = $this->c3Billed([[$this->rose, 2]]);
+        $this->assertArrayNotHasKey('normal_room', collect(CreditNoteOrders::choices($plain))->first());
     }
 }

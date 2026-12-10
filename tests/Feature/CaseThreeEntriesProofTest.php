@@ -97,6 +97,17 @@ class CaseThreeEntriesProofTest extends TestCase
         // وعكسُ البيعة الجزئيّ يساوي إشعارَ الإلغاء المطبوعَ تمامًا: 110
         $reversal = collect($s3['entries'])->first(fn ($e) => $e['reverses'] !== null && str_contains($e['source'], 'مبيعات'));
         $this->assertSame([['1300', 0.0, 110.0], ['4100', 110.0, 0.0]], array_map(fn ($l) => [$l['code'], $l['debit'], $l['credit']], $reversal['lines']));
+        // مطابقةٌ تشغيليّة: الذمم التشغيليّة = دفتر الأستاذ، وميزان المراجعة متوازن، والمطبوع (من بيانات الورقة) = المخزَّن، ورصيد العميل الدائن = ما حُصّل
+        foreach ([$s1, $s2, $s3] as $stage) {
+            $this->assertTrue($stage['reconcile']['balanced'], 'receivables reconcile: '.json_encode($stage['reconcile']));
+            $this->assertTrue($stage['trial']['balanced']);
+        }
+        $this->assertSame($paid, $s3['customer_credit']);
+        $this->assertSame(0.0, $s3['customer_outstanding']);
+        foreach ($s3['notes'] as $note) {
+            $this->assertStringContainsString(number_format($note['printed'], 3), (string) $s3['paper'][$note['number']], 'the printed paper shows the stored amount');
+        }
+        $this->assertNotEmpty(array_filter($s3['activity'], fn ($d) => str_contains((string) $d, 'إشعار دائن')), 'the activity log records the notes');
         foreach ([$s1, $s2, $s3] as $i => $stage) {
             $this->assertSame([], DocumentEntryMatch::mismatches((int) $this->shop->id), 'stage '.($i + 1).' document vs entry');
         }

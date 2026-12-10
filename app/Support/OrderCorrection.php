@@ -1978,8 +1978,6 @@ class OrderCorrection
                     fn ($e) => Ledger::reverse($e, null, PosCashier::id() ?? auth()->id(), $reason ?: __('إلغاء الطلب'))
                 ));
             Transaction::where('order_id', $order->id)->delete();
-            // وإشعارُ خصمٍ أو تصحيحٍ سُمّي عن بنوده العاديّة يُعكس قيدُه معه — فلا يُنقص الإيرادُ والضريبةُ مرّتين (`BilledOrderCancel::reverseScoped`)
-            BilledOrderCancel::reverseScoped($fresh, PosCashier::id() ?? auth()->id(), $reason ?: __('إلغاء الطلب'));
             // ما للبوتيكات عن هذا الطلب يُعكس صفًّا صفًّا — والقيدُ يُعكس معه تحته
             BoutiqueDues::cancel($fresh, $reason ?: __('إلغاء الطلب'), $boutiqueReturned);
             Books::unpostSale(

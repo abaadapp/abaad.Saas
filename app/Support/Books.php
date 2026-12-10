@@ -243,8 +243,15 @@ class Books
      */
     public static function unpostSale(Order $order, ?int $userId = null, ?string $reason = null): void
     {
+        /*
+         * وطلبٌ سُمّي عن بنوده العاديّة خصمٌ أو تصحيحٌ (`BilledOrderCancel::cuts`): قيدُ البيعة يُعكس بما بقي منه — الأصلُ ناقصًا
+         * قيدَ الإشعار — فقيدُ الإشعار حيٌّ لا يُمسّ، وقيدُ الإلغاء يساوي إشعارَ الإلغاء المطبوع (الباقي)، وصافي الإيراد صفر.
+         */
+        $cuts = BilledOrderCancel::cuts($order);
         self::liveEntriesFor($order)->each(
-            fn (JournalEntry $e) => Ledger::reverse($e, null, $userId, $reason)
+            fn (JournalEntry $e) => $cuts !== null && $e->source === self::SALE
+                ? Ledger::reversePartly($e, $cuts, $userId, $reason)
+                : Ledger::reverse($e, null, $userId, $reason)
         );
 
         // وما قُيّد لبنود البوتيك يومَ البيع ولم تحمله ورقةٌ بعدُ يُعكس معها — وما حملته ورقةٌ يبقى (إشعارُ المرتجع يُنقصه)

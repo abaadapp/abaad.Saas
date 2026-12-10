@@ -194,7 +194,7 @@ class CaseThreeMatrixTest extends TestCase
             $this->assertSame($o->entry_date, $rows->firstWhere('id', $o->id)->entry_date, 'original entry date untouched');
         }
         $reversals = $rows->whereNotNull('reverses_id');
-        $this->assertGreaterThanOrEqual(3, $reversals->count());
+        $this->assertGreaterThanOrEqual(2, $reversals->count());
         foreach ($reversals as $r) {
             $this->assertStringStartsWith('2027-03-15', (string) $r->entry_date, 'the reversal posts in the open period');
         }

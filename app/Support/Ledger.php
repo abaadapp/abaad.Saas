@@ -612,6 +612,68 @@ class Ledger
     }
 
     /**
+     * عكسٌ جزئيّ لقيدٍ حيّ: كلُّ سطره معكوسٌ إلّا ما نُقص منه بحسب `$less`.
+     *
+     * `[مفتاحُ الحساب => مبلغٌ يُنقص من سطره المعكوس]` — لإلغاء طلبٍ سُمّي عن بنوده العاديّة خصمٌ أو تصحيحٌ بقيدٍ حيّ لا يُمسّ:
+     * قيدُ الإلغاء يُقيَّد بما بقي (الباقي = الأصل − قيد الإشعار)، فيساوي إشعارَ الإلغاء المطبوعَ تمامًا،
+     * ولا يُعكس قيدُ الإشعار ولا يُحرَّر معه مستندٌ بلا قيد. وإن لم يوجد السطرُ أو كان أصغرَ من المنقوص رُفض بلا كتابة.
+     *
+     * @param  array<string, float>  $less
+     */
+    public static function reversePartly(JournalEntry $entry, array $less, ?int $userId = null, ?string $reason = null): ?JournalEntry
+    {
+        return DB::transaction(function () use ($entry, $less, $userId, $reason) {
+            $original = JournalEntry::whereKey($entry->id)->lockForUpdate()->first();
+            if (! $original || $original->reversed_at) {
+                return null;
+            }
+
+            $lines = [];
+            $left = $less;
+            foreach ($original->lines()->with('account')->get() as $line) {
+                $debit = (float) $line->credit;
+                $credit = (float) $line->debit;
+                $key = (string) $line->account->system_key;
+                if (isset($left[$key]) && $left[$key] > 0) {
+                    $side = $debit > 0 ? 'debit' : 'credit';
+                    $own = $side === 'debit' ? $debit : $credit;
+                    if ($own + 0.0005 < $left[$key]) {
+                        throw new LedgerRefused(__('لا يُعكس القيد جزئيًّا: سطرُ :account أصغر من المنقوص.', ['account' => $line->account->name]));
+                    }
+                    ${$side} = round($own - $left[$key], 3);
+                    unset($left[$key]);
+                }
+                if ($debit > 0.0005 || $credit > 0.0005) {
+                    $lines[] = ['account' => $line->account, 'debit' => $debit, 'credit' => $credit, 'memo' => $line->memo];
+                }
+            }
+            if ($left !== []) {
+                throw new LedgerRefused(__('لا يُعكس القيد جزئيًّا: لا سطرَ لحساب :account.', ['account' => implode('،', array_keys($left))]));
+            }
+            if (count($lines) < 2) {
+                return null;
+            }
+
+            $tail = $reason ? ' — '.$reason : '';
+            $reversal = self::post(
+                $original->business_id,
+                mb_substr(mb_substr(__('عكس: ').$original->description, 0, max(0, 255 - mb_strlen($tail))).$tail, 0, 255),
+                $lines,
+                now(),
+                mb_substr(__('عكس ').$original->source, 0, 30),
+                $original->branch_id,
+                $userId,
+                $original->sourceable,
+                unwinding: true,
+            );
+            $reversal->update(['reverses_id' => $original->id]);
+            $original->update(['reversed_at' => now()]);
+
+            return $reversal;
+        });
+    }
+
+    /**
      * ميزان المراجعة — كل حسابٍ ورصيده، ومجموع الطرفين.
      *
      * والمجموعان يجب أن يتطابقا دائمًا. إن لم يتطابقا فالخلل ليس في الشاشة

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\CustomerCreditNote;
 use App\Support\CustomerPayments;
+use App\Support\DocumentEntryMatch;
 use App\Support\OrderStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -85,13 +86,20 @@ class CaseThreeEntriesProofTest extends TestCase
         // المستندُ والقيد (أسئلةٌ للمحاسب لا حلول): إشعار الخصم يطبع 10 وقيدُه معكوس، وإشعار الإلغاء يطبع 110 بلا قيدٍ خاصّ به
         [$discount, $cancel] = $s3['notes'];
         $this->assertSame(10.0, $discount['printed']);
-        $this->assertSame(['reversed', 'reversal'], array_map(fn ($e) => preg_replace('/#\d+ \((.*)\)/', '$1', $e), $discount['entries']));
+        $this->assertSame(['live'], array_map(fn ($e) => preg_replace('/#\d+ \((.*)\)/', '$1', $e), $discount['entries']));
         $this->assertSame(110.0, $cancel['printed']);
         $this->assertSame([], $cancel['entries']);
         $this->assertSame(0.0, $s3['invoice']['outstanding']);
         $this->assertSame(0.0, $s3['invoice']['effective_total']);
         // قيدُ 2 للبيعة + تكلفتها + الخصم + عكسه + عكس البيعة + عكس التكلفة = 6 قيود
-        $this->assertSame(6, $s3['entry_count'] - ($paid > 0 ? 1 : 0));
+        // 5 قيود: بيعة، تكلفتها، إشعار الخصم (حيّ)، عكس البيعة الجزئيّ، عكس التكلفة
+        $this->assertSame(5, $s3['entry_count'] - ($paid > 0 ? 1 : 0));
+        // وعكسُ البيعة الجزئيّ يساوي إشعارَ الإلغاء المطبوعَ تمامًا: 110
+        $reversal = collect($s3['entries'])->first(fn ($e) => $e['reverses'] !== null && str_contains($e['source'], 'مبيعات'));
+        $this->assertSame([['1300', 0.0, 110.0], ['4100', 110.0, 0.0]], array_map(fn ($l) => [$l['code'], $l['debit'], $l['credit']], $reversal['lines']));
+        foreach ([$s1, $s2, $s3] as $i => $stage) {
+            $this->assertSame([], DocumentEntryMatch::mismatches((int) $this->shop->id), 'stage '.($i + 1).' document vs entry');
+        }
         $this->assertSame(2, $s3['note_count']);
     }
 }

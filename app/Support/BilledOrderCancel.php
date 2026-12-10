@@ -100,6 +100,10 @@ final class BilledOrderCancel
             ]);
         }
 
+        if (! self::cutsFit($order)) {
+            return __('الطلب :order في الفاتورة :invoice سُمّي عنه خصمٌ أو تصحيح، وقيدُ بيعته لا يتّسع لعكسه جزئيًّا — لا يُلغى تلقائيًّا. راجع التسوية مع المحاسب قبل الإلغاء.', ['order' => $order->number, 'invoice' => $invoice->number]);
+        }
+
         if ((float) $order->total - $scoped['amount'] > $invoice->amountLeft() + self::ROUNDING
             || (float) $order->tax - $scoped['tax'] > $invoice->taxLeft() + self::ROUNDING) {
             return __('الطلب :order في الفاتورة :invoice، ولم يبقَ منها ما يغطي مبلغه وضريبته — إلغاؤه ينقص أكثر مما بقي عليها. راجع التسوية مع المحاسب قبل الإلغاء.', [
@@ -140,16 +144,44 @@ final class BilledOrderCancel
     }
 
     /**
-     * يُعكس قيدُ كلّ إشعارٍ منها مع إلغاء طلبه — داخل معاملة الإلغاء تحت قفل المتجر، قبل `Books::unpostSale`.
+     * ما يُنقص من عكس قيد البيعة عند إلغاء طلبٍ سُمّي عنه خصمٌ أو تصحيح — أو `null` بلا إشعارٍ مسمّى.
      *
-     * `unpostSale` تعكس البيعةَ كلَّها بما فيها ما نقصه الإشعارُ، فبلا هذا ينقص الإيرادُ والضريبةُ والذمّةُ بمقدار الإشعار مرّتين.
-     * والإشعارُ يبقى على الفاتورة، وإشعارُ الإلغاء يُكتب بالباقي (`CustomerInvoices::onOrderCancelled`): الفاتورةُ تُنقَص بقيمة الطلب مرّةً.
+     * قيدُ كلّ إشعارٍ يبقى حيًّا (مستندٌ بقيده)، فيُنقص من العكس ما نقصه الإشعار: الذمّةُ بمبلغه، والإيرادُ بمبلغه بلا ضريبته، والضريبةُ بضريبته.
+     * فمجموعُ الأصل والإشعارات والعكس صفرٌ في كلّ حساب، وعكسُ الذمّة يساوي إشعارَ الإلغاء (قيمة الطلب − المسمّى).
+     *
+     * @return array{receivable: float, sales: float, tax_payable?: float}|null
      */
-    public static function reverseScoped(Order $order, ?int $userId = null, ?string $reason = null): void
+    public static function cuts(Order $order): ?array
     {
-        foreach (self::scopedNotes($order) as $note) {
-            Books::liveEntriesFor($note)->each(fn ($e) => Ledger::reverse($e, null, $userId, $reason));
+        $t = self::scopedTotals($order);
+        if ($t['amount'] <= 0) {
+            return null;
         }
+
+        return ['receivable' => $t['amount'], 'sales' => round($t['amount'] - $t['tax'], 3)] + ($t['tax'] > 0 ? ['tax_payable' => $t['tax']] : []);
+    }
+
+    /** أيعكس قيدُ البيعة الحيُّ بهذه الحصص؟ (سطرُ ذمّةٍ وإيرادٍ وضريبةٍ يتّسع لها) — وإلّا يُسأل المحاسب قبل أن يتحرّك شيء */
+    private static function cutsFit(Order $order): bool
+    {
+        $cuts = self::cuts($order);
+        if ($cuts === null) {
+            return true;
+        }
+        $entries = Books::liveEntriesFor($order)->filter(fn ($e) => $e->source === Books::SALE);
+        if ($entries->count() !== 1) {
+            return false;
+        }
+        $lines = $entries->first()->lines()->with('account')->get();
+        foreach ($cuts as $key => $amount) {
+            $line = $lines->first(fn ($l) => $l->account?->system_key === $key);
+            $own = $line === null ? 0.0 : (float) ($key === 'receivable' ? $line->debit : $line->credit);
+            if ($own + 0.0005 < $amount) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

@@ -1212,6 +1212,11 @@ final class Boutiques
         $driftB = $restB - $oldB;
         $shares = BoutiqueSaleAccrual::accountFor((int) $business->id, (int) $boutique->id, $ids);
 
+        // لا 4190 افتراضًا: بندٌ حملته الورقةُ مقيَّدًا ثمّ فُقد حسابُ قيده (تلفُ بيانات) والبوتيكُ غيرُ مصنَّف — فلا يُكتب فرقٌ على حسابٍ مُخمَّن، وتُرفض الورقة
+        if ($driftB !== 0 && $shares === null) {
+            throw new \RuntimeException(__('تعذّر تحديد حساب فرق التقريب لهذه الورقة: بنودها قُيّدت يوم البيع ولا يُعرف حسابُ قيدها. راجع تصنيف البوتيك قبل إصدارها.'));
+        }
+
         $lines = array_values(array_filter([
             $oldB > 0 ? ['account' => Books::expenseAccount(self::EXPENSE_TYPE, (int) $business->id), 'debit' => $oldB / 1000, 'memo' => $expense->description] : null,
             $driftB > 0 ? ['account' => $shares, 'debit' => $driftB / 1000, 'memo' => __('فرق تقريب')] : null,

@@ -1025,7 +1025,8 @@ final class CustomerInvoices
         if ($forOrderId === null) {
             return null;
         }
-        if ($basis !== CustomerCreditNote::RETURN) {
+        // وخصمٌ أو تصحيحٌ يسمّي طلبًا فيه قطعةُ بوتيك — على بنوده العاديّة (`BoutiqueAmountCap::scopesToNormalLines`) — فيبقى إلغاؤه ممكنًا (`BilledOrderCancel`)
+        if ($basis !== CustomerCreditNote::RETURN && ! BoutiqueAmountCap::scopesToNormalLines($invoice, $basis, $forOrderId)) {
             throw new CreditNoteOrderRefused(__('يُسمّى الطلبُ في إشعار الإرجاع وحده.'));
         }
 
@@ -1274,7 +1275,7 @@ final class CustomerInvoices
              * ولا يُغلق الطريقَ الأخير لقطعةٍ لا تُرجَع بالبنود (`BoutiqueAmountCap`). تحت قفل المتجر والفاتورة، قبل أيّ كتابة.
              */
             if ($returnLines === null && $revisionId === null && $source === self::NOTE_MANUAL
-                && ($why = BoutiqueAmountCap::refusal($invoice, $items, $amount, $forOrderId)) !== null) {
+                && ($why = BoutiqueAmountCap::refusal($invoice, $items, $amount, $forOrderId, $basis, $taxAmount)) !== null) {
                 throw new RuntimeException($why);
             }
 
@@ -1626,7 +1627,9 @@ final class CustomerInvoices
             return null;
         }
 
-        $amount = round(min((float) $order->total, $invoice->outstanding() + $invoice->paidTotal()), 3);
+        // وما رُدّ من بنوده العاديّة بإشعارٍ سُمّي عنه (`BilledOrderCancel::scopedTotals`) لا يُرَدّ ثانيةً
+        $scoped = BilledOrderCancel::scopedTotals($order);
+        $amount = round(min((float) $order->total - $scoped['amount'], $invoice->outstanding() + $invoice->paidTotal()), 3);
 
         if ($amount <= 0) {
             return null;
@@ -1635,7 +1638,7 @@ final class CustomerInvoices
         return self::creditNote(
             $invoice,
             $amount,
-            round((float) $order->tax, 3),
+            round(max(0.0, (float) $order->tax - $scoped['tax']), 3),
             $reason ?: __('إلغاء الطلب ').$order->number,
             $userId,
             self::NOTE_ORDER_CANCELLED,

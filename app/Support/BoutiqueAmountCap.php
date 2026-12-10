@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\BoutiqueInvoiceLine;
+use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceItem;
 use App\Models\Order;
@@ -46,23 +47,41 @@ final class BoutiqueAmountCap
      *
      * @param  list<array<string, mixed>>|null  $items  ما سمّاه الإشعارُ من قطع فاتورةٍ بلا طلب (`BoutiqueInvoiceDues::noteItems`)
      */
-    public static function refusal(CustomerInvoice $invoice, ?array $items, float $amount, ?int $forOrderId): ?string
+    public static function refusal(CustomerInvoice $invoice, ?array $items, float $amount, ?int $forOrderId, ?string $basis = null, float $tax = 0.0): ?string
     {
-        [$held, $orders] = self::held($invoice, $items);
+        [$held, $orders, $byOrder] = self::heldParts($invoice, $items);
 
         if ($held <= 0) {
             return null;
         }
 
+        // خصمٌ أو تصحيحٌ سُمّي عن بنود طلبٍ فيه قطعةٌ العاديّة: لا يغلق طريقَ القطعة (الإلغاءُ يحسبه، `BilledOrderCancel`)، ويُحدّ بسقف الطلب
+        $scoped = self::scopesToNormalLines($invoice, $basis, $forOrderId, $orders);
+
         $byLines = $orders !== [] && BoutiquePartialReturns::returnableByLines($invoice);
 
         // ٢: الطريقُ الأخير — طلبٌ قطعُه لا تُرجَع بالبنود، فإلغاؤه وحده يردّها
-        if ($orders !== [] && ! $byLines && ($forOrderId === null || in_array($forOrderId, $orders, true))) {
+        if (! $scoped && $orders !== [] && ! $byLines && ($forOrderId === null || in_array($forOrderId, $orders, true))) {
             return __('على هذه الفاتورة قطعة بوتيك من طلب لا تُرجَع بالبنود الآن، وإلغاء طلبها طريقُها الوحيد — وإشعارٌ بمبلغٍ وحده يغلقه. ألغِ الطلب أوّلًا فيُسأل عن كل قطعة، ثم بِع من جديد ما يبقى مع العميل؛ أو سمِّ في الإشعار طلبًا ليست فيه قطعة بوتيك.');
         }
 
         // ١: السقف
         $room = round(max(0.0, $invoice->amountLeft() - $held), 3);
+
+        // ١-ب: وللمسمّى سقفُ طلبه نفسِه: قيمةُ طلبه ناقصةً قطعَه الحيّة وما سُمّي عنه قبلُ — والضريبةُ بنسبته
+        if ($scoped) {
+            $order = Order::where('business_id', $invoice->business_id)->whereKey($forOrderId)->first();
+            if ($order !== null) {
+                $named = DB::table('customer_credit_note_orders')->where('order_id', $order->id)->sum('amount');
+                $orderRoom = round(max(0.0, (float) $order->total - ($byOrder[(int) $order->id] ?? 0.0) - (float) $named), 3);
+                $taxRoom = (float) $order->total > 0 ? round((float) $order->tax * $orderRoom / (float) $order->total, 3) : 0.0;
+                if (round($amount, 3) > $orderRoom + self::ROUNDING || round($tax, 3) > $taxRoom + self::ROUNDING) {
+                    return __('بقي من بنود الطلب :order العاديّة :room (وضريبتها :tax) — لا يُسمّى عنه خصمٌ أو تصحيحٌ بأكثر، وإلّا مسّ ثمنَ قطعة بوتيك. وخصمٌ على ثمن القطعة نفسِها لا طريقَ له بعد: ينتظر قرار المحاسب في من يتحمّله.', [
+                        'order' => $order->number, 'room' => number_format($orderRoom, 3), 'tax' => number_format($taxRoom, 3),
+                    ]);
+                }
+            }
+        }
         if (round($amount, 3) <= $room + self::ROUNDING) {
             return null;
         }
@@ -95,6 +114,48 @@ final class BoutiqueAmountCap
      */
     public static function held(CustomerInvoice $invoice, ?array $items = null): array
     {
+        [$held, $orders] = self::heldParts($invoice, $items);
+
+        return [$held, $orders];
+    }
+
+    /**
+     * ما بقي لخصمٍ أو تصحيحٍ يسمّي كلَّ طلبٍ فيه قطعةُ بوتيكٍ حيّة: قيمةُ الطلب ناقصةً قطعَه الحيّة وما سُمّي عنه،
+     * ومحدودًا بما بقي من الفاتورة للبنود العاديّة — لعرضه في الشاشة (والخادمُ يسأل ثانيةً عند الإصدار).
+     *
+     * @return array<int, float> `[رقمُ الطلب => المتاح]` — لا مفتاحَ لطلبٍ بلا قطعة
+     */
+    public static function normalRooms(CustomerInvoice $invoice): array
+    {
+        [$held, $orders, $byOrder] = self::heldParts($invoice);
+        $invoiceRoom = round(max(0.0, $invoice->amountLeft() - $held), 3);
+        $rooms = [];
+        foreach (Order::where('business_id', $invoice->business_id)->whereIn('id', $orders)->where('status', '<>', Order::CANCELLED)->get(['id', 'total']) as $order) {
+            $named = (float) DB::table('customer_credit_note_orders')->where('order_id', $order->id)->sum('amount');
+            $rooms[(int) $order->id] = round(min($invoiceRoom, max(0.0, (float) $order->total - ($byOrder[(int) $order->id] ?? 0.0) - $named)), 3);
+        }
+
+        return $rooms;
+    }
+
+    /**
+     * أيسمّي هذا الإشعارُ خصمًا أو تصحيحًا عن البنود العاديّة لطلبٍ فيه قطعةُ بوتيك؟
+     * غيرُ الإرجاع وحده، وبطلبٍ على هذه الفاتورة فيه قطعةٌ حيّة — وغيرُه يبقى كما كان (يُردّ تسميتُه).
+     *
+     * @param  list<int>|null  $orders  الطلباتُ التي فيها قطعة — تُقرأ إن لم تُعطَ
+     */
+    public static function scopesToNormalLines(CustomerInvoice $invoice, ?string $basis, ?int $forOrderId, ?array $orders = null): bool
+    {
+        if ($forOrderId === null || $basis === null || $basis === CustomerCreditNote::RETURN) {
+            return false;
+        }
+
+        return in_array($forOrderId, $orders ?? self::held($invoice)[1], true);
+    }
+
+    /** @return array{0: float, 1: list<int>, 2: array<int, float>} */
+    private static function heldParts(CustomerInvoice $invoice, ?array $items = null): array
+    {
         $returned = CustomerInvoices::returnedQuantities($invoice);
         $lineItems = CustomerInvoiceItem::where('customer_invoice_id', $invoice->id)->get(['id', 'quantity', 'unit_price', 'discount', 'line_total', 'order_item_id'])->keyBy('id');
         $remaining = function (CustomerInvoiceItem $i, float $left) {
@@ -103,6 +164,7 @@ final class BoutiqueAmountCap
 
         $held = 0.0;
         $orders = [];
+        $byOrder = [];
 
         // الطلبات: البندُ الحاملُ بقيمته على الفاتورة، ناقصًا ما رُدّ منه بالبنود
         $orderIds = DB::table('customer_invoice_orders')->where('customer_invoice_id', $invoice->id)->pluck('order_id')->all();
@@ -113,12 +175,16 @@ final class BoutiqueAmountCap
                 $billed = $lineItems->filter(fn ($i) => (int) $i->order_item_id === (int) $orderItem->id);
                 if ($billed->isEmpty()) {
                     // بندٌ لم يُحفظ عليه `order_item_id`: بقيمته في الطلب
-                    $held += round((float) $orderItem->total * ($paidShare[(int) $orderItem->order_id] ?? 1.0), 3);
+                    $part = round((float) $orderItem->total * ($paidShare[(int) $orderItem->order_id] ?? 1.0), 3);
+                    $held += $part;
+                    $byOrder[(int) $orderItem->order_id] = ($byOrder[(int) $orderItem->order_id] ?? 0.0) + $part;
 
                     continue;
                 }
                 foreach ($billed as $i) {
-                    $held += round($remaining($i, round((float) $i->quantity - (float) ($returned['i'.$i->id] ?? 0), 3)) * ($paidShare[(int) $orderItem->order_id] ?? 1.0), 3);
+                    $part = round($remaining($i, round((float) $i->quantity - (float) ($returned['i'.$i->id] ?? 0), 3)) * ($paidShare[(int) $orderItem->order_id] ?? 1.0), 3);
+                    $held += $part;
+                    $byOrder[(int) $orderItem->order_id] = ($byOrder[(int) $orderItem->order_id] ?? 0.0) + $part;
                 }
             }
         }
@@ -139,7 +205,7 @@ final class BoutiqueAmountCap
             }
         }
 
-        return [round($held, 3), array_values(array_unique($orders))];
+        return [round($held, 3), array_values(array_unique($orders)), $byOrder];
     }
 
     /**

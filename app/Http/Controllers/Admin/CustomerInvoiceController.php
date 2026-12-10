@@ -1962,10 +1962,9 @@ class CustomerInvoiceController extends Controller
             // رمزُ النموذج: يُرسَل مرّتين فيصدر إشعارٌ واحد
             'token' => ['required', 'string', 'max:64'],
             // والطلبُ الذي كان عنه إشعارُ الإرجاع — اختياريّ، وما يمنعه تسأله الخدمة (`CreditNoteOrders`)
-            'order_id' => ['nullable', 'integer', 'prohibited_unless:basis,'.CustomerCreditNote::RETURN],
+            'order_id' => ['nullable', 'integer'],
         ], [
             'tax_amount.lte' => __('الضريبة جزءٌ من مبلغ الإشعار — لا تفوقه.'),
-            'order_id.prohibited_unless' => __('يُسمّى الطلبُ في إشعار الإرجاع وحده.'),
             'lines.prohibited_unless' => __('البنود المُرجَعة لإشعار إرجاع يدوي وحده.'),
         ], [
             'basis' => __('سبب الإشعار'), 'pieces' => __('قطع البوتيك المرتجعة'),

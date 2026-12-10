@@ -77,13 +77,16 @@ final class CreditNoteOrders
      *
      * فاتورةٌ صادرةٌ تجمع طلبات وحدها، وطلبٌ غيرُ ملغى بقي منه شيء.
      *
-     * @return list<array{id: int, number: string, room: float, room_tax: float}>
+     * @return list<array{id: int, number: string, room: float, room_tax: float, normal_room?: float}>
      */
     public static function choices(CustomerInvoice $invoice): array
     {
         if ($invoice->status !== CustomerInvoice::ISSUED) {
             return [];
         }
+
+        // وطلبٌ فيه قطعةُ بوتيك حيّة يُضاف له `normal_room`: ما يسمّيه خصمٌ أو تصحيحٌ (`BoutiqueAmountCap::normalRooms`) — وغيرُه شكلُه كما كان
+        $normal = BoutiqueAmountCap::normalRooms($invoice);
 
         return $invoice->orders()
             ->where('orders.business_id', $invoice->business_id)
@@ -97,7 +100,7 @@ final class CreditNoteOrders
                 'number' => (string) $r['order']->number,
                 'room' => $r['room']['amount'],
                 'room_tax' => $r['room']['tax'],
-            ])
+            ] + (isset($normal[(int) $r['order']->id]) ? ['normal_room' => $normal[(int) $r['order']->id]] : []))
             ->values()
             ->all();
     }

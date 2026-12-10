@@ -3,8 +3,10 @@
 namespace App\Support;
 
 use App\Models\Business;
+use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
 use App\Models\Order;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
@@ -86,7 +88,9 @@ final class BilledOrderCancel
          * وإلغاؤه يعكس إيرادَه وضريبتَه كاملين فوق ما ردّه الإشعار. وما بقي منه
          * يُرَدّ بإشعار إرجاعٍ آخرَ يسمّيه — جزءًا بعد جزءٍ حتى كلِّه.
          */
-        $mine = $notes->filter(fn ($n) => (int) $n->orderLink?->order_id === (int) $order->id)->pluck('number');
+        // إلّا خصمًا أو تصحيحًا سُمّي عن بنوده العاديّة وحدها (`scopedTotals`): لم يردّ بضاعةً، فيُحسب في الإلغاء ولا يمنعه
+        $mine = $notes->filter(fn ($n) => (int) $n->orderLink?->order_id === (int) $order->id && ! self::isScoped($n))->pluck('number');
+        $scoped = self::scopedTotals($order);
 
         if ($mine->isNotEmpty()) {
             return __('الطلب :order في الفاتورة :invoice رُدّ منه بإشعار دائن سُمّي عنه (:notes) — إلغاؤه يعكس إيراده وضريبته مرة أخرى. ما بقي منه يُرَدّ بإشعار إرجاع آخر يسمّيه، وإن عادت البضاعة فسجّلها بتعديل مخزون.', [
@@ -96,8 +100,8 @@ final class BilledOrderCancel
             ]);
         }
 
-        if ((float) $order->total > $invoice->amountLeft() + self::ROUNDING
-            || (float) $order->tax > $invoice->taxLeft() + self::ROUNDING) {
+        if ((float) $order->total - $scoped['amount'] > $invoice->amountLeft() + self::ROUNDING
+            || (float) $order->tax - $scoped['tax'] > $invoice->taxLeft() + self::ROUNDING) {
             return __('الطلب :order في الفاتورة :invoice، ولم يبقَ منها ما يغطي مبلغه وضريبته — إلغاؤه ينقص أكثر مما بقي عليها. راجع التسوية مع المحاسب قبل الإلغاء.', [
                 'order' => $order->number,
                 'invoice' => $invoice->number,
@@ -105,6 +109,47 @@ final class BilledOrderCancel
         }
 
         return null;
+    }
+
+    /** خصمٌ أو تصحيحٌ (لا إرجاع) سُمّي عن بنود طلبه العاديّة — صدر بسقف `BoutiqueAmountCap` فلا يمسّ قطعةً */
+    private static function isScoped(CustomerCreditNote $note): bool
+    {
+        return $note->source === CustomerInvoices::NOTE_MANUAL && $note->basis !== CustomerCreditNote::RETURN && $note->orderLink !== null;
+    }
+
+    /** إشعاراتُ الخصم والتصحيح المسمّاةُ عن هذا الطلب — بالأقدم */
+    public static function scopedNotes(Order $order)
+    {
+        return CustomerCreditNote::where('business_id', $order->business_id)
+            ->where('source', CustomerInvoices::NOTE_MANUAL)
+            ->where(fn ($q) => $q->whereNull('basis')->orWhere('basis', '<>', CustomerCreditNote::RETURN))
+            ->whereIn('id', DB::table('customer_credit_note_orders')->where('order_id', $order->id)->select('customer_credit_note_id'))
+            ->orderBy('id')->get();
+    }
+
+    /**
+     * ما رُدّ من هذا الطلب بإشعارات الخصم والتصحيح المسمّاة عنه.
+     *
+     * @return array{amount: float, tax: float}
+     */
+    public static function scopedTotals(Order $order): array
+    {
+        $notes = self::scopedNotes($order);
+
+        return ['amount' => round((float) $notes->sum('amount'), 3), 'tax' => round((float) $notes->sum('tax_amount'), 3)];
+    }
+
+    /**
+     * يُعكس قيدُ كلّ إشعارٍ منها مع إلغاء طلبه — داخل معاملة الإلغاء تحت قفل المتجر، قبل `Books::unpostSale`.
+     *
+     * `unpostSale` تعكس البيعةَ كلَّها بما فيها ما نقصه الإشعارُ، فبلا هذا ينقص الإيرادُ والضريبةُ والذمّةُ بمقدار الإشعار مرّتين.
+     * والإشعارُ يبقى على الفاتورة، وإشعارُ الإلغاء يُكتب بالباقي (`CustomerInvoices::onOrderCancelled`): الفاتورةُ تُنقَص بقيمة الطلب مرّةً.
+     */
+    public static function reverseScoped(Order $order, ?int $userId = null, ?string $reason = null): void
+    {
+        foreach (self::scopedNotes($order) as $note) {
+            Books::liveEntriesFor($note)->each(fn ($e) => Ledger::reverse($e, null, $userId, $reason));
+        }
     }
 
     /**

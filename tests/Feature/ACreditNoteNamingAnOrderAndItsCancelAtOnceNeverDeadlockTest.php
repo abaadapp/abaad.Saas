@@ -8,11 +8,14 @@ use App\Models\Currency;
 use App\Models\Customer;
 use App\Models\CustomerCreditNote;
 use App\Models\CustomerCreditNoteOrder;
+use App\Models\CustomerInvoice;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoices;
+use App\Support\InvoiceLoyalty;
 use App\Support\Ledger;
 use App\Support\OrderStatus;
 use App\Support\Receivables;
@@ -21,6 +24,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\RacesInRealProcesses;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -41,7 +45,7 @@ use Tests\TestCase;
  */
 class ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest extends TestCase
 {
-    use DatabaseTruncation, RacesInRealProcesses;
+    use DatabaseTruncation, RacesInRealProcesses, TurnsOnAccountingPolicies;
 
     private Business $shop;
 
@@ -82,6 +86,44 @@ try {
     App\Support\OrderCorrection::cancel(App\Models\Order::findOrFail($ids['order']), 'إلغاء');
     return 'cancelled';
 } catch (RuntimeException $e) {
+    return 'refused: '.$e->getMessage();
+}
+PHP;
+
+    /** إرجاعٌ بالبنود (بابُه يقفل الرفوفَ أوّلًا) يسمّي الطلبَ — بند واحد بكمّيّة ١ */
+    private const NOTE_BY_LINES = <<<'PHP'
+Illuminate\Support\Facades\DB::statement("SET lock_timeout = '20s'");
+auth()->setUser(App\Models\User::findOrFail($ids['owner']));
+app('session')->put('current_branch', $ids['branch']);
+$request = Illuminate\Http\Request::create('/admin/customer-invoices/'.$ids['invoice'].'/credit-note', 'POST', [], [], [],
+    ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json', 'REMOTE_ADDR' => '127.0.0.1'],
+    json_encode(['reason' => 'رُدّت باقات', 'basis' => 'return', 'token' => 'race-'.$ids['invoice'], 'lines' => [['key' => $ids['line'], 'quantity' => 1]], 'order_id' => $ids['order']]));
+$response = app(Illuminate\Contracts\Http\Kernel::class)->handle($request);
+$body = json_decode((string) $response->getContent(), true);
+return 'http '.$response->getStatusCode().' '.(is_array($body) ? (string) ($body['message'] ?? '') : '');
+PHP;
+
+    /** تسميةُ إشعارٍ صدر بلا طلب بعد صدوره (`CreditNoteOrders::link`) */
+    private const LINK = <<<'PHP'
+Illuminate\Support\Facades\DB::statement("SET lock_timeout = '20s'");
+auth()->setUser(App\Models\User::findOrFail($ids['owner']));
+try {
+    App\Support\CreditNoteOrders::link(App\Models\CustomerCreditNote::findOrFail($ids['note']), $ids['order'], 'تحقّقتُ من سند الاستلام', $ids['owner']);
+    return 'linked';
+} catch (App\Support\CreditNoteOrderRefused $e) {
+    return 'refused: '.$e->getMessage();
+}
+PHP;
+
+    /** قبضٌ عند تسليم الطلب نفسِه (`CollectOnDelivery`) */
+    private const COLLECT = <<<'PHP'
+Illuminate\Support\Facades\DB::statement("SET lock_timeout = '20s'");
+$user = App\Models\User::findOrFail($ids['owner']);
+auth()->setUser($user);
+try {
+    App\Support\CollectOnDelivery::collect(App\Models\Order::findOrFail($ids['order']), $user, ['amount' => 40, 'method' => 'نقدي', 'request_key' => 'dl-'.$ids['order']]);
+    return 'collected';
+} catch (App\Support\CollectionRefused $e) {
     return 'refused: '.$e->getMessage();
 }
 PHP;
@@ -170,6 +212,77 @@ PHP;
             $this->assertSame(OrderStatus::CANCELLED, $order->fresh()->status);
             $this->assertSame($stock + 4, (int) $this->vase->fresh()->quantity, 'الرفُّ عاد مرّةً واحدة');
             $this->assertEqualsWithDelta(0.0, Ledger::balance($this->shop->id, 'receivable'), 0.0005);
+        }
+        $this->assertBooksBalanced();
+    }
+
+    #[DataProvider('orderings')]
+    public function test_a_return_by_lines_naming_an_order_and_its_cancel_finish_one_after_the_other(string $who, array $gaps): void
+    {
+        $this->turnOnPolicy($this->shop->id, InvoiceLoyalty::RETURN_RULES);
+        [$order, $ids] = $this->billedOrder();
+        $ids['line'] = (string) collect(CustomerInvoiceEdits::state(CustomerInvoice::findOrFail($ids['invoice']))['lines'])->first(fn ($l) => $l['parent_key'] === null)['key'];
+        $stock = (int) $this->vase->fresh()->quantity;
+
+        [$held, $note, $cancel] = $this->raceInProcesses([self::HOLD_SHOP, self::NOTE_BY_LINES, self::CANCEL], $ids, [InvoiceLoyalty::RETURN_RULES], $gaps);
+
+        $this->assertSame('held', $held);
+        $this->assertDoesNotMatchRegularExpression('/deadlock|40P01/i', $note.$cancel, 'جمودٌ: '.json_encode([$note, $cancel], JSON_UNESCAPED_UNICODE));
+        $manual = CustomerCreditNote::where('customer_invoice_id', $ids['invoice'])->where('source', CustomerInvoices::NOTE_MANUAL)->count();
+        $byCancel = CustomerCreditNote::where('customer_invoice_id', $ids['invoice'])->where('source', CustomerInvoices::NOTE_ORDER_CANCELLED)->count();
+
+        if ($who === 'note-first') {
+            $this->assertStringStartsWith('http 302', $note);
+            $this->assertStringContainsString('رُدّ منه بإشعار دائن سُمّي عنه', $cancel);
+            $this->assertSame([1, 0, 1], [$manual, $byCancel, CustomerCreditNoteOrder::where('order_id', $order->id)->count()]);
+            $this->assertSame(OrderStatus::COMPLETED, $order->fresh()->status);
+            $this->assertSame($stock, (int) $this->vase->fresh()->quantity);
+        } else {
+            $this->assertSame('cancelled', $cancel);
+            $this->assertStringStartsWith('http 422', $note);
+            $this->assertNotSame('http 422 ', $note, 'الرفضُ بلا رسالة');
+            $this->assertSame([0, 1, 0], [$manual, $byCancel, CustomerCreditNoteOrder::where('order_id', $order->id)->count()]);
+            $this->assertSame($stock + 4, (int) $this->vase->fresh()->quantity);
+        }
+        $this->assertBooksBalanced();
+    }
+
+    #[DataProvider('orderings')]
+    public function test_naming_an_issued_note_later_and_the_cancel_finish_one_after_the_other(string $who, array $gaps): void
+    {
+        [$order, $ids] = $this->billedOrder();
+        $this->actingAs($this->owner)->withSession(['current_branch' => $ids['branch']])->post('/admin/customer-invoices/'.$ids['invoice'].'/credit-note', [
+            'amount' => 12, 'tax_amount' => 0, 'reason' => 'رُدّت باقات', 'basis' => CustomerCreditNote::RETURN, 'token' => 'pre-'.$ids['invoice'],
+        ])->assertSessionHasNoErrors();
+        $ids['note'] = (int) CustomerCreditNote::latest('id')->value('id');
+        $stock = (int) $this->vase->fresh()->quantity;
+
+        // والإلغاءُ يُردّ قبل المعاملة لإشعارٍ لم يُسمَّ بعد، فالسباقُ مع القبض عند تسليم الطلب نفسِه (بابٌ آخر يمسك الطلبَ)
+        [$held, $link, $collect] = $this->raceInProcesses([self::HOLD_SHOP, self::LINK, self::COLLECT], $ids, [], $gaps);
+
+        $this->assertSame('held', $held);
+        $this->assertDoesNotMatchRegularExpression('/deadlock|40P01/i', $link.$collect, 'جمودٌ: '.json_encode([$link, $collect], JSON_UNESCAPED_UNICODE));
+        $this->assertContains($link, ['linked'], 'التسمية: '.$link.' | '.$collect);
+        $this->assertSame(1, CustomerCreditNoteOrder::where('order_id', $order->id)->count());
+        $this->assertSame($stock, (int) $this->vase->fresh()->quantity);
+        $this->assertBooksBalanced();
+    }
+
+    #[DataProvider('orderings')]
+    public function test_a_collection_on_delivery_and_the_cancel_of_the_same_order_never_deadlock(string $who, array $gaps): void
+    {
+        [$order, $ids] = $this->billedOrder();
+
+        [$held, $collect, $cancel] = $this->raceInProcesses([self::HOLD_SHOP, self::COLLECT, self::CANCEL], $ids, [], $gaps);
+
+        $this->assertSame('held', $held);
+        $this->assertDoesNotMatchRegularExpression('/deadlock|40P01/i', $collect.$cancel, 'جمودٌ: '.json_encode([$collect, $cancel], JSON_UNESCAPED_UNICODE));
+        // القبضُ يسبق فيُقبض ثمّ يُحكم الإلغاءُ بما بعده، أو الإلغاءُ يسبق فيُرَدّ القبضُ بأنّ الطلب ملغى — ولا ثالث
+        $this->assertTrue($collect === 'collected' || str_contains($collect, 'ملغى'), 'القبضُ: '.$collect);
+        $this->assertSame($cancel === 'cancelled' ? OrderStatus::CANCELLED : OrderStatus::COMPLETED, $order->fresh()->status);
+        if (str_contains($collect, 'ملغى')) {
+            $this->assertSame('cancelled', $cancel);
+            $this->assertSame(0, DB::table('customer_payments')->where('business_id', $this->shop->id)->count(), 'قبضٌ على طلبٍ ملغى');
         }
         $this->assertBooksBalanced();
     }

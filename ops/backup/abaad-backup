@@ -12,6 +12,7 @@
 #                                              the server gets busy). Never touches production.
 #   abaad-backup restore [latest|DAY|STAMP]    replace PRODUCTION — see "restore" below. Needs a typed confirmation.
 #   abaad-backup files | files-test [latest|STAMP] | files-extract [latest|STAMP]   the shops' uploads/images/settings, weekly
+#   abaad-backup prune                         (the daily run) keep only the newest KEEP_PREDEPLOY backups a deploy made
 #   abaad-backup check [--github|--quiet]      one line per problem (old/failed backup, failed restore-test, low disk); exit 1 if any
 #   abaad-backup recover                       after a crash/reboot: says what a stopped restore left and cleans what is safe
 #   abaad-backup rollback-restore              put back the database a restore replaced (kept as <db>_pre_restore_<stamp>)
@@ -524,7 +525,7 @@ run_backup() {  # writes the new backup's path into NEWEST
     while [ -e "$OUT/abaad-$(date -u +%Y%m%d-%H%M%S).dump.cms" ]; do sleep 1; done
     local by; case "$CMD" in pre-deploy) by=pre-deploy;; restore) by=pre-restore;; *) by=manual;; esac
     if [ "$TEST_MODE" = 1 ]; then MADE_BY="$by" KEEP_DAYS="$KEEP_DAYS" KEEP_MIN="$KEEP_MIN" bash "$BACKUP_SCRIPT" </dev/null
-    else env -i PATH="$PATH" OUT="$OUT" APP_DIR="$APP_DIR" LOG="$LOG" MADE_BY="$by" KEEP_DAYS="$KEEP_DAYS" KEEP_MIN="$KEEP_MIN" bash "$BACKUP_SCRIPT" </dev/null; fi \
+    else env -i PATH="$PATH" OUT="$OUT" APP_DIR="$APP_DIR" LOG="$LOG" DB="$DB" MADE_BY="$by" KEEP_DAYS="$KEEP_DAYS" KEEP_MIN="$KEEP_MIN" bash "$BACKUP_SCRIPT" </dev/null; fi \
         || die "the backup did not complete (see $LOG)"
     after="$({ ls -1 "$OUT"/abaad-*.dump.cms 2>/dev/null || true; } | sort | tail -1)"
     [ -n "$after" ] && [ "$after" != "$before" ] && [ -s "$after.sha256" ] || die "the backup script returned but no new backup is there"
@@ -532,6 +533,7 @@ run_backup() {  # writes the new backup's path into NEWEST
 }
 
 cmd_create() {
+    resolve_db
     if [ "$CMD" = pre-deploy ]; then
         [ "$#" = 0 ] || die "pre-deploy takes no arguments"
         STEP=refuse
@@ -540,7 +542,9 @@ cmd_create() {
             die "a production restore is running — no deploy until it is finished"
         fi
         restore_pending && die "a restore is not finished (phase $(st_get phase)) — no deploy until it is (abaad-backup recover)"
-        # deploys come in bursts: one made by a deploy a few seconds ago is the same state — no second copy
+        # deploys come in bursts: a backup made by a deploy under REUSE_SECS ago is reused (it predates that deploy, so
+        # what it changed is not in it — the same as a deploy without a backup between two quick ones). A rate limit, too:
+        # the deploy account can never fill the disk by calling this in a loop. It never deletes anything.
         local last; last="$({ ls -1 "$OUT"/abaad-*.dump.cms 2>/dev/null || true; } | sort | tail -1)"
         if [ -n "$last" ] && [ -s "$last.sha256" ] && grep -qx 'made_by=pre-deploy' "$last.manifest" 2>/dev/null \
             && [ $(( $(date +%s) - $(mtime "$last") )) -lt "$REUSE_SECS" ]; then
@@ -549,13 +553,12 @@ cmd_create() {
         fi
     fi
     run_backup
-    [ "$CMD" != pre-deploy ] || prune_predeploy
     log "$(printf %s "$CMD" | tr a-z A-Z) OK $(basename "$NEWEST") by=${SUDO_USER:-$(id -un)}"
     [ "$CMD" != pre-deploy ] || cmd_check --github || true     # visible in the deploy log; never stops the deploy
     say "OK $(basename "$NEWEST")"
 }
 
-prune_predeploy() {  # only backups a deploy made, beyond the newest KEEP_PREDEPLOY; daily, manual, pre-restore and historical ones never
+cmd_prune() {  # root only (the daily run): never reachable from the deploy account's sudo rule. Only backups a deploy made, beyond the newest KEEP_PREDEPLOY; daily, manual, pre-restore and historical ones never
     local f n=0
     while read -r f; do
         grep -qx 'made_by=pre-deploy' "$f.manifest" 2>/dev/null || continue
@@ -658,6 +661,10 @@ swap_in() {  # live → $1 (kept), $2 → live
         psqlq postgres -c "ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS true" >/dev/null
         return 2
     fi
+    swap_grants "$keep"
+}
+swap_grants() {  # idempotent: the live name belongs to the app and is open; the kept one is closed to all but a superuser
+    local keep="$1"
     psqlq postgres -c "ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS true" >/dev/null
     [ -z "$APP_USER" ] || psqlq postgres -c "ALTER DATABASE \"$DB\" OWNER TO \"$APP_USER\"" >/dev/null
     psqlq postgres -c "GRANT CONNECT ON DATABASE \"$DB\" TO PUBLIC" >/dev/null
@@ -669,6 +676,7 @@ swap_in() {  # live → $1 (kept), $2 → live
 
 cmd_restore() {
     resolve_db
+    [ -n "$APP_USER" ] || die "no app role (APP_USER in /etc/abaad-backup.conf): the restored database would have no proper owner"
     pick "${1:-latest}"
     STEP=refuse
     restore_pending && die "a restore is not finished (phase $(st_get phase)) — run: abaad-backup recover"
@@ -813,6 +821,7 @@ cmd_recover() {
         swapping|confirmed|down|backed-up)
             if [ "$ph" = swapping ] && [ -n "$(st_get old)" ] && dbexists "$(st_get old)" && { [ -z "$stage" ] || ! dbexists "$stage"; } && dbexists "$DB"; then
                 # killed between the swap and its record: the restored copy IS live, the previous one is kept
+                local o; o="$(st_get old)"; ident "$o"; swap_grants "$o"
                 st_set phase swapped
                 say "the swap had completed: production WAS replaced (kept: $(st_get old)). The site and the queue stay off. Choose:"
                 say "  abaad-backup resume             keep the restored database (run its checks first: abaad-backup verify)"
@@ -982,6 +991,7 @@ case "$CMD" in
     files) cmd_files;;
     files-test) shift; cmd_files_test "$@";;
     files-extract) shift; cmd_files_extract "$@";;
+    prune) STEP=lock; resolve_db; lock 0; cmd_prune;;
     create|pre-deploy) shift; cmd_create "$@";;
     verify) shift; cmd_verify "$@";;
     restore-test) shift; cmd_restore_test "$@";;
@@ -989,6 +999,6 @@ case "$CMD" in
     recover) cmd_recover;;
     rollback-restore) cmd_rollback_restore;;
     resume) cmd_resume;;
-    help|-h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//';;
-    *) say "unknown command: $CMD"; sed -n '4,19p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
+    help|-h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//';;
+    *) say "unknown command: $CMD"; sed -n '4,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
 esac

@@ -80,6 +80,11 @@ if [ -e "$CERT2" ]; then
 fi
 
 STEP=database
+CONF="${CONF:-/etc/abaad-backup.conf}"
+if [ -z "${DB:-}" ] && [ "$(id -u)" = 0 ] && [ -f "$CONF" ] && [ ! -L "$CONF" ] && [ "$(stat -c %u "$CONF" 2>/dev/null)" = 0 ] \
+    && [ $(( 0$(stat -c %a "$CONF" 2>/dev/null) & 022 )) = 0 ]; then
+    DB="$(sed -n 's/^DB=\([A-Za-z0-9_]*\)$/\1/p' "$CONF" | head -1)"    # root's own setting: the app cannot change it
+fi
 if [ -z "${DB:-}" ]; then
     grep -q '^DB_CONNECTION=pgsql' "$APP_DIR/.env" || fail "the app is not on PostgreSQL"
     DB="$(grep '^DB_DATABASE=' "$APP_DIR/.env" | cut -d= -f2 | tr -d '"'"'"' ')"

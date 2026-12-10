@@ -25,7 +25,7 @@ mkdir -p /root/.abaad-backup-ci && chmod 700 /root/.abaad-backup-ci && echo "syn
 
 # ── what sudo lets the deploy account run ───────────────────────────────────
 check "B01 the deploy account may run exactly: abaad-backup pre-deploy" as_u sudo -n -l /usr/local/sbin/abaad-backup pre-deploy
-for c in "restore latest" "files" "files-extract latest" "check" "restore-test latest" "rollback-restore" "resume" "recover" "create" "status" "list" "verify latest" "pre-deploy now" "pre-deploy --x"; do
+for c in "restore latest" "files" "files-extract latest" "check" "prune" "restore-test latest" "rollback-restore" "resume" "recover" "create" "status" "list" "verify latest" "pre-deploy now" "pre-deploy --x"; do
     # shellcheck disable=SC2086
     check "B02 …and NOT: abaad-backup $c" bash -c "! sudo -u $U -H -- sudo -n -l /usr/local/sbin/abaad-backup $c >/dev/null 2>&1"
 done

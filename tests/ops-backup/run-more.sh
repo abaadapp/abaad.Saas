@@ -157,8 +157,12 @@ check "T77 two deploys a few seconds apart share one backup (same name, one new 
     bash -c "[ '$a' = '$b' ] && grep -q '^OK abaad-' <<< '$a' && [ \$(( $(count) - $nb )) -eq 1 ]"
 nd="$(grep -lx 'made_by=pre-deploy' "$W"/out/abaad-*.manifest 2>/dev/null | wc -l | tr -d ' ')"
 others="$(grep -Lx 'made_by=pre-deploy' "$W"/out/abaad-*.manifest | sort | tr '\n' ' ')"
-sleep 1; out="$(KEEP_PREDEPLOY=1 T pre-deploy 2>&1)"; rc=$?
-check "T78 KEEP_PREDEPLOY prunes only deploy-made backups (each with its two side files); daily/manual/old ones stay" \
+sleep 1; nb="$(count)"; out="$(KEEP_PREDEPLOY=1 T pre-deploy 2>&1)"; rc=$?
+check "T78a pre-deploy (the deploy account's only command) never removes a backup, whatever KEEP_PREDEPLOY says" \
+    bash -c "[ $rc -eq 0 ] && [ $(count) -eq $(( nb + 1 )) ]"
+nd="$(grep -lx 'made_by=pre-deploy' "$W"/out/abaad-*.manifest 2>/dev/null | wc -l | tr -d ' ')"
+out="$(KEEP_PREDEPLOY=1 T prune 2>&1)"; rc=$?
+check "T78 prune (root, the daily run) keeps only the newest KEEP_PREDEPLOY deploy-made backups (each with its two side files); daily/manual/old ones stay" \
     bash -c "[ $rc -eq 0 ] && [ $nd -ge 2 ] && [ \$(grep -lx 'made_by=pre-deploy' '$W'/out/abaad-*.manifest | wc -l) -eq 1 ] && [ \"\$(grep -Lx 'made_by=pre-deploy' '$W'/out/abaad-*.manifest | sort | tr '\n' ' ')\" = '$others' ] && for f in '$W'/out/abaad-*.dump.cms; do [ -f \"\$f.sha256\" ] && [ -f \"\$f.manifest\" ] || exit 1; done"
 
 # ── a hostile backup cannot run anything as the superuser ───────────────────

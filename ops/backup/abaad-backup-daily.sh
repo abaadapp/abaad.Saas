@@ -18,6 +18,7 @@ set -uo pipefail
 umask 077
 
 SCRIPT="${BACKUP_SCRIPT:-/usr/local/sbin/abaad-backup.sh}"
+TOOL="${TOOL:-/usr/local/sbin/abaad-backup}"   # root only: prunes deploy-made backups (the deploy account cannot)
 OUT="${OUT:-/var/backups/abaad}"
 LOG="${LOG:-/var/log/abaad-backup.log}"
 STATUS="${STATUS:-/var/log/abaad-backup.status}"
@@ -74,4 +75,6 @@ left="$(find "${TMPBASE:-/dev/shm}" -maxdepth 2 -path '*/abaad-bk.*/db.dump' -us
 printf 'OK %s %s %s\n' "$name" "$size" "$(now)" > "$STATUS"
 publish
 printf '%s DAILY OK file=%s bytes=%s\n' "$(now)" "$name" "$size" >> "$LOG"
+# after a verified backup only: old deploy-made backups go (never daily, manual, pre-restore or historical ones)
+[ ! -x "$TOOL" ] || "$TOOL" prune </dev/null >/dev/null 2>&1 || printf '%s DAILY prune of deploy backups failed (nothing else affected)\n' "$(now)" >> "$LOG"
 printf '%s\n' "$out"

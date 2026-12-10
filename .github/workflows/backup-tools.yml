@@ -7,12 +7,14 @@ on:
     paths:
       - 'ops/backup/**'
       - 'tests/ops-backup/**'
+      - 'deploy/abaad-deploy.sudoers'
       - '.github/workflows/backup-tools.yml'
   push:
     branches: [main]
     paths:
       - 'ops/backup/**'
       - 'tests/ops-backup/**'
+      - 'deploy/abaad-deploy.sudoers'
       - '.github/workflows/backup-tools.yml'
 
 permissions:
@@ -31,10 +33,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Syntax
         run: |
-          for f in ops/backup/abaad-backup ops/backup/*.sh tests/ops-backup/run.sh; do bash -n "$f"; done
+          for f in ops/backup/abaad-backup ops/backup/*.sh tests/ops-backup/*.sh; do bash -n "$f"; done
       - name: End-to-end (PostgreSQL 16 on a private socket, synthetic key)
         run: |
           export PATH="/usr/lib/postgresql/16/bin:$PATH"
           pg_restore --version
           openssl version
           bash tests/ops-backup/run.sh
+      - name: The deploy account and the tool, with real sudo (a throwaway user, no database, no key)
+        run: sudo bash tests/ops-backup/sudo-boundary.sh

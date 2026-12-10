@@ -27,6 +27,11 @@ APP_DIR="${APP_DIR:-/var/www/abaad}"
 OUT="${OUT:-/var/backups/abaad}"
 CERT="${CERT:-/root/.abaad-backup/backup-cert.pem}"
 EXPECT_FP="${EXPECT_FP:-A8:AB:CC:B0:28:98:A1:DB:8A:15:67:5E:05:68:85:60:80:58:FC:B7:B4:F3:47:36:47:CD:3C:AF:A4:AF:A0:A7}"
+# a SECOND recipient, the server's own certificate: when it is installed every new backup opens with EITHER key —
+# the server key (unattended restore-tests) or the owner's (recovery when the server is lost). Its fingerprint is pinned
+# in server-cert.fp beside it; without the certificate the backup is made for the owner's alone, exactly as before.
+CERT2="${CERT2:-/root/.abaad-backup/server-cert.pem}"
+EXPECT_FP2="${EXPECT_FP2:-$(cat "${CERT2%.pem}.fp" 2>/dev/null || true)}"
 LOG="${LOG:-/var/log/abaad-backup.log}"
 KEEP_DAYS="${KEEP_DAYS:-14}"
 KEEP_MIN="${KEEP_MIN:-7}"
@@ -64,6 +69,15 @@ STEP=certificate
 FP="$(openssl x509 -in "$CERT" -noout -fingerprint -sha256 | cut -d= -f2)"
 [ "$FP" = "$EXPECT_FP" ] || fail "certificate fingerprint is not the owner's"
 openssl x509 -in "$CERT" -noout -checkend 2592000 >/dev/null || fail "certificate expires within 30 days"
+RECIPS="$FP"
+if [ -e "$CERT2" ]; then
+    [ -f "$CERT2" ] && [ ! -L "$CERT2" ] || fail "the second certificate is not a plain file"
+    FP2="$(openssl x509 -in "$CERT2" -noout -fingerprint -sha256 | cut -d= -f2)"
+    [ -n "$EXPECT_FP2" ] && [ "$FP2" = "$EXPECT_FP2" ] || fail "the second certificate does not match its pinned fingerprint (${CERT2%.pem}.fp)"
+    [ "$FP2" != "$FP" ] || fail "the second certificate is the owner's again"
+    openssl x509 -in "$CERT2" -noout -checkend 2592000 >/dev/null || fail "the second certificate expires within 30 days"
+    RECIPS="$FP,$FP2"
+fi
 
 STEP=database
 if [ -z "${DB:-}" ]; then
@@ -101,8 +115,10 @@ RAW_SHA="$(sha256 "$TMP/db.dump")"
 LAST_MIGRATION="$(pg_restore -a -t migrations -f - "$TMP/db.dump" | awk -F'\t' 'NF>=2 {print $2}' | sort | tail -1)"
 
 STEP=encrypt
+# -keyopt belongs to the -recip just before it: one per recipient
 ENC_ARGS=(-encrypt -binary -aes256 -outform DER -in "$TMP/db.dump" -out "$OUT/.$NAME.part" -recip "$CERT")
 [ "$CMS_OAEP" = "1" ] && ENC_ARGS+=(-keyopt rsa_padding_mode:oaep)
+if [ "$RECIPS" != "$FP" ]; then ENC_ARGS+=(-recip "$CERT2"); [ "$CMS_OAEP" = "1" ] && ENC_ARGS+=(-keyopt rsa_padding_mode:oaep); fi
 openssl cms "${ENC_ARGS[@]}" </dev/null 2>"$TMP/enc.err" || fail "encryption failed: $(head -c 200 "$TMP/enc.err" | tr '\n' ' ')"
 rm -f "$TMP/db.dump"
 [ -s "$OUT/.$NAME.part" ] || fail "empty encrypted file"
@@ -115,6 +131,7 @@ STEP=manifest
         "$NAME" "$STAMP" "$DB" "$(pg_dump --version | awk '{print $NF}')" "$([ "$CMS_OAEP" = 1 ] && echo OAEP || echo PKCS1v15)" "$FP"
     printf 'plain_sha256=%s\nencrypted_sha256=%s\nencrypted_bytes=%s\ntables_with_data=%s\nrows_total=%s\nlast_migration=%s\n' \
         "$RAW_SHA" "$ENC_SHA" "$ENC_SIZE" "$TABLES" "$ROWS" "$LAST_MIGRATION"
+    printf 'recipients_sha256=%s\n' "$RECIPS"
     sed 's/^/rows\t/' "$TMP/counts"
 } > "$OUT/.$NAME.manifest.part"
 printf '%s  %s\n' "$ENC_SHA" "$NAME" > "$OUT/.$NAME.sha256.part"

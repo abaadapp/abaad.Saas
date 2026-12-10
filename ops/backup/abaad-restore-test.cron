@@ -1,0 +1,6 @@
+# ABAAD — a weekly restore-test of the newest encrypted backup into an isolated database, on this server (NOT installed yet:
+# installed only after the owner approves the time measured on the server). 00:30 UTC on Saturday = 04:30 Saturday in Muscat:
+# after the 23:00 UTC daily backup, outside the 22:00–23:00 UTC backup window, at the quietest hour of the weekend.
+# It needs the server key (unattended); the watchdog stops it if the shops get busy, and the 1-hour limit drops everything.
+# Installed as /etc/cron.d/abaad-restore-test. Result: cat /var/log/abaad-restore-test.status
+30 0 * * 6 root /usr/local/sbin/abaad-backup restore-test latest >> /var/log/abaad-restore-test-cron.log 2>&1

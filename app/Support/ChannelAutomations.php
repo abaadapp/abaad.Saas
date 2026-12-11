@@ -14,9 +14,11 @@ use App\Models\WhatsAppChatMessage;
 use App\Models\WhatsAppConnection;
 use App\Models\WhatsAppInboundMessage;
 use App\Support\Website\Sitemap;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
@@ -78,6 +80,17 @@ class ChannelAutomations
     public const MAX_BUTTONS = 3;
 
     public const BUTTON_TITLE_MAX = 20;
+
+    /** ‏‏مجلّدُ مرفقات الردود على القرص الخاصّ — ومعه رقمُ المتجر (ويحذفه `BusinessPurge`) */
+    public const FILES_DIR = 'channel-automations';
+
+    /** ‏‏وفي واتساب: ما زاد على ثلاثةِ خياراتٍ يخرج قائمةً — وسقفُ Meta لصفوفها عشرة */
+    public const MAX_LIST_ROWS = 10;
+
+    public static function maxButtons(string $channel): int
+    {
+        return $channel === self::WHATSAPP ? self::MAX_LIST_ROWS : self::MAX_BUTTONS;
+    }
 
     /** منتجاتُ منتقي المعالج — أوّلُ ٣٠٠ منتجٍ نشطٍ بالاسم؛ وما بعدها لا يظهر فيه بعد */
     public const PICKER_PRODUCTS = 300;
@@ -362,9 +375,7 @@ class ChannelAutomations
             $ok = $sent->status === WhatsAppStatus::SENT;
             $code = $ok ? null : (string) ($sent->error_code ?: 'provider_failed');
         } else {
-            $result = $message['kind'] === 'text'
-                ? MetaWhatsAppClient::sendText($connection, (string) $row->from_phone, mb_substr((string) $message['body'], 0, WhatsAppOrderReplies::TEXT_MAX))
-                : MetaWhatsAppClient::sendInteractive($connection, (string) $row->from_phone, WhatsAppOrderReplies::interactive($message));
+            $result = WhatsAppOrderReplies::transmit($connection, (string) $row->from_phone, $message);
             $ok = (bool) $result['ok'];
             $code = $ok ? null : (string) ($result['code'] ?: 'provider_failed');
         }
@@ -390,6 +401,13 @@ class ChannelAutomations
         $buttons = array_values(array_filter((array) $automation->buttons, fn ($b) => is_array($b) && filled($b['title'] ?? null)));
         $link = collect($buttons)->firstWhere('type', self::BUTTON_LINK);
 
+        if (filled($automation->attachment_path)) {
+            return [
+                'kind' => 'media', 'body' => $body, 'path' => (string) $automation->attachment_path,
+                'mime' => (string) $automation->attachment_mime, 'name' => (string) $automation->attachment_name,
+            ];
+        }
+
         if ($link !== null) {
             $url = self::url((string) ($link['url'] ?? ''), $automation, $business);
 
@@ -398,16 +416,23 @@ class ChannelAutomations
                 : ['kind' => 'text', 'body' => $body];
         }
 
-        $replies = array_slice(array_values(array_filter($buttons, fn ($b) => ($b['type'] ?? null) === self::BUTTON_REPLY)), 0, self::MAX_BUTTONS);
+        $replies = array_slice(array_values(array_filter($buttons, fn ($b) => ($b['type'] ?? null) === self::BUTTON_REPLY)), 0, self::MAX_LIST_ROWS);
 
         if ($replies === []) {
             return ['kind' => 'text', 'body' => $body];
         }
 
-        return ['kind' => 'buttons', 'body' => $body, 'buttons' => array_map(
+        $options = array_map(
             fn ($b, $i) => [self::REPLY_ID_PREFIX.$automation->id.':'.$i, (string) $b['title']],
             $replies, array_keys($replies),
-        )];
+        );
+
+        if (count($options) > self::MAX_BUTTONS) {
+            // ‏‏وزرُّ القائمة بلغة النصّ الذي يخرج معه
+            return ['kind' => 'list', 'body' => $body, 'button' => preg_match('/\p{Arabic}/u', $body) ? 'اختر من القائمة' : 'Choose', 'rows' => $options];
+        }
+
+        return ['kind' => 'buttons', 'body' => $body, 'buttons' => $options];
     }
 
     /** عنوانُ زرّ الرابط — رابطٌ مكتوب، أو رابطُ المتجر أو المنتج بمتغيّره */
@@ -572,8 +597,15 @@ class ChannelAutomations
         $keywords = self::words((array) ($data['keywords'] ?? []));
         $excluded = self::words((array) ($data['excluded'] ?? []));
         // ‏‏والردُّ الخاصّ على التعليق نصٌّ لا غير — لا زرَّ فيه عند Meta
-        $buttons = $onComment ? [] : self::buttons((array) ($data['buttons'] ?? []));
+        $buttons = $onComment ? [] : self::buttons((array) ($data['buttons'] ?? []), self::maxButtons($channel));
         $status = ($data['status'] ?? null) === ChannelAutomation::PUBLISHED ? ChannelAutomation::PUBLISHED : ChannelAutomation::DRAFT;
+        // ‏‏والمرفقُ لواتساب وحدها، ولا يجتمع مع الأزرار: رسالةُ الوسائط عند Meta لا تحمل غيرَ تعليقها
+        $file = $channel === self::WHATSAPP && ($data['attachment'] ?? null) instanceof UploadedFile ? $data['attachment'] : null;
+        $keeps = $file === null && ! ($data['remove_attachment'] ?? false) && filled($automation?->attachment_path);
+
+        if ($file !== null || $keeps) {
+            $buttons = [];
+        }
         $ar = trim((string) ($data['reply_ar'] ?? ''));
         $en = trim((string) ($data['reply_en'] ?? ''));
 
@@ -612,6 +644,16 @@ class ChannelAutomations
             'published_at' => $status === ChannelAutomation::PUBLISHED ? ($automation?->published_at ?? now()) : $automation?->published_at,
         ];
 
+        $old = $automation?->attachment_path;
+
+        if ($file !== null) {
+            $values['attachment_path'] = $file->store(self::FILES_DIR.'/'.$business->id, 'local');
+            $values['attachment_name'] = mb_substr(basename((string) $file->getClientOriginalName()), 0, 120);
+            $values['attachment_mime'] = mb_substr((string) $file->getMimeType(), 0, 60);
+        } elseif (! $keeps) {
+            $values += ['attachment_path' => null, 'attachment_name' => null, 'attachment_mime' => null];
+        }
+
         if ($automation === null) {
             $automation = ChannelAutomation::create($values + [
                 'business_id' => $business->id,
@@ -620,6 +662,10 @@ class ChannelAutomations
             ]);
         } else {
             $automation->forceFill($values)->save();
+        }
+
+        if (filled($old) && $old !== $automation->attachment_path) {
+            Storage::disk('local')->delete($old);
         }
 
         Activity::log('settings', self::label($channel).' — أتمتة «'.$automation->name.'»: '.($status === ChannelAutomation::PUBLISHED ? 'نُشرت' : 'حُفظت مسوّدة'), [
@@ -659,7 +705,12 @@ class ChannelAutomations
         $name = $automation->name;
         $id = $automation->id;
         $channel = self::label((string) $automation->channel);
+        $file = $automation->attachment_path;
         $automation->delete();
+
+        if (filled($file)) {
+            Storage::disk('local')->delete($file);
+        }
 
         Activity::log('settings', $channel.' — حُذفت أتمتة «'.$name.'»', ['subject_type' => ChannelAutomation::class, 'subject_id' => $id]);
     }
@@ -771,7 +822,7 @@ class ChannelAutomations
      * @param  array<int, mixed>  $buttons
      * @return list<array{type: string, title: string, url?: string}>
      */
-    public static function buttons(array $buttons): array
+    public static function buttons(array $buttons, int $max = self::MAX_BUTTONS): array
     {
         $clean = [];
 
@@ -789,7 +840,7 @@ class ChannelAutomations
             $clean[] = ['type' => self::BUTTON_REPLY, 'title' => $title];
         }
 
-        return array_slice($clean, 0, self::MAX_BUTTONS);
+        return array_slice($clean, 0, $max);
     }
 
     /* ═══════════ ما تعرضه الشاشة ═══════════ */
@@ -830,6 +881,7 @@ class ChannelAutomations
                     'reply_ar' => (string) $a->reply_ar,
                     'reply_en' => (string) $a->reply_en,
                     'buttons' => array_values((array) ($a->buttons ?? [])),
+                    'attachment_name' => $a->attachment_name,
                     'product_id' => $a->product_id,
                     'status' => $a->status,
                     'cooldown_minutes' => (int) $a->cooldown_minutes,
@@ -867,7 +919,7 @@ class ChannelAutomations
                 'keyword' => self::MAX_KEYWORD,
                 'name' => self::MAX_NAME,
                 'text' => self::MAX_TEXT,
-                'buttons' => self::MAX_BUTTONS,
+                'buttons' => self::maxButtons($channel),
                 'button_title' => self::BUTTON_TITLE_MAX,
                 'cooldown_max' => self::COOLDOWN_MAX,
                 'posts' => self::MAX_POSTS,

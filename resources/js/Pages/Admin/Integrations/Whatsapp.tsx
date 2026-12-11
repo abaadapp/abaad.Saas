@@ -173,9 +173,8 @@ export default function IntegrationsWhatsapp() {
                 }
             />
 
-            <WhatsappTabs active="settings" campaigns={automation.campaigns === true} automations={Boolean(automation.keyword_automations)} />
-
             <SettingsPage>
+                <WhatsappTabs active="settings" campaigns={automation.campaigns === true} automations={Boolean(automation.keyword_automations)} />
                 {automation.first_campaign && <FirstCampaignSteps steps={automation.first_campaign} />}
 
                 <ConnectSteps

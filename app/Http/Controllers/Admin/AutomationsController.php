@@ -130,7 +130,7 @@ abstract class AutomationsController extends Controller
             'excluded.*' => ['string', 'max:'.ChannelAutomations::MAX_KEYWORD],
             'reply_ar' => ['nullable', 'string', 'max:'.ChannelAutomations::MAX_TEXT],
             'reply_en' => ['nullable', 'string', 'max:'.ChannelAutomations::MAX_TEXT],
-            'buttons' => ['nullable', 'array', 'max:'.ChannelAutomations::MAX_BUTTONS],
+            'buttons' => ['nullable', 'array', 'max:'.ChannelAutomations::maxButtons($this->channel())],
             'buttons.*.type' => ['required', Rule::in([ChannelAutomations::BUTTON_REPLY, ChannelAutomations::BUTTON_LINK])],
             'buttons.*.title' => ['required', 'string', 'max:'.ChannelAutomations::BUTTON_TITLE_MAX],
             'buttons.*.url' => ['nullable', 'string', 'max:500', function ($attribute, $value, $fail) {

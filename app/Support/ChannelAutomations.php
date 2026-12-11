@@ -79,6 +79,14 @@ class ChannelAutomations
 
     public const BUTTON_TITLE_MAX = 20;
 
+    /** ‏‏وفي واتساب: ما زاد على ثلاثةِ خياراتٍ يخرج قائمةً — وسقفُ Meta لصفوفها عشرة */
+    public const MAX_LIST_ROWS = 10;
+
+    public static function maxButtons(string $channel): int
+    {
+        return $channel === self::WHATSAPP ? self::MAX_LIST_ROWS : self::MAX_BUTTONS;
+    }
+
     /** منتجاتُ منتقي المعالج — أوّلُ ٣٠٠ منتجٍ نشطٍ بالاسم؛ وما بعدها لا يظهر فيه بعد */
     public const PICKER_PRODUCTS = 300;
 
@@ -398,16 +406,23 @@ class ChannelAutomations
                 : ['kind' => 'text', 'body' => $body];
         }
 
-        $replies = array_slice(array_values(array_filter($buttons, fn ($b) => ($b['type'] ?? null) === self::BUTTON_REPLY)), 0, self::MAX_BUTTONS);
+        $replies = array_slice(array_values(array_filter($buttons, fn ($b) => ($b['type'] ?? null) === self::BUTTON_REPLY)), 0, self::MAX_LIST_ROWS);
 
         if ($replies === []) {
             return ['kind' => 'text', 'body' => $body];
         }
 
-        return ['kind' => 'buttons', 'body' => $body, 'buttons' => array_map(
+        $options = array_map(
             fn ($b, $i) => [self::REPLY_ID_PREFIX.$automation->id.':'.$i, (string) $b['title']],
             $replies, array_keys($replies),
-        )];
+        );
+
+        if (count($options) > self::MAX_BUTTONS) {
+            // ‏‏وزرُّ القائمة بلغة النصّ الذي يخرج معه
+            return ['kind' => 'list', 'body' => $body, 'button' => preg_match('/\p{Arabic}/u', $body) ? 'اختر من القائمة' : 'Choose', 'rows' => $options];
+        }
+
+        return ['kind' => 'buttons', 'body' => $body, 'buttons' => $options];
     }
 
     /** عنوانُ زرّ الرابط — رابطٌ مكتوب، أو رابطُ المتجر أو المنتج بمتغيّره */
@@ -572,7 +587,7 @@ class ChannelAutomations
         $keywords = self::words((array) ($data['keywords'] ?? []));
         $excluded = self::words((array) ($data['excluded'] ?? []));
         // ‏‏والردُّ الخاصّ على التعليق نصٌّ لا غير — لا زرَّ فيه عند Meta
-        $buttons = $onComment ? [] : self::buttons((array) ($data['buttons'] ?? []));
+        $buttons = $onComment ? [] : self::buttons((array) ($data['buttons'] ?? []), self::maxButtons($channel));
         $status = ($data['status'] ?? null) === ChannelAutomation::PUBLISHED ? ChannelAutomation::PUBLISHED : ChannelAutomation::DRAFT;
         $ar = trim((string) ($data['reply_ar'] ?? ''));
         $en = trim((string) ($data['reply_en'] ?? ''));
@@ -771,7 +786,7 @@ class ChannelAutomations
      * @param  array<int, mixed>  $buttons
      * @return list<array{type: string, title: string, url?: string}>
      */
-    public static function buttons(array $buttons): array
+    public static function buttons(array $buttons, int $max = self::MAX_BUTTONS): array
     {
         $clean = [];
 
@@ -789,7 +804,7 @@ class ChannelAutomations
             $clean[] = ['type' => self::BUTTON_REPLY, 'title' => $title];
         }
 
-        return array_slice($clean, 0, self::MAX_BUTTONS);
+        return array_slice($clean, 0, $max);
     }
 
     /* ═══════════ ما تعرضه الشاشة ═══════════ */
@@ -867,7 +882,7 @@ class ChannelAutomations
                 'keyword' => self::MAX_KEYWORD,
                 'name' => self::MAX_NAME,
                 'text' => self::MAX_TEXT,
-                'buttons' => self::MAX_BUTTONS,
+                'buttons' => self::maxButtons($channel),
                 'button_title' => self::BUTTON_TITLE_MAX,
                 'cooldown_max' => self::COOLDOWN_MAX,
                 'posts' => self::MAX_POSTS,

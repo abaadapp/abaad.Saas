@@ -543,7 +543,7 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
                                 {t('الرد الخاص على التعليق نص بلا أزرار عند إنستقرام — ضع الرابط داخل النص.')}
                             </p>
                         ) : (
-                        <Field label="الأزرار (اختياري)" hint={instagram ? 'ثلاثة أزرار رد، أو زر رابط واحد. وأزرار الرد لا تظهر على الحاسوب.' : 'ثلاثة أزرار رد، أو زر رابط واحد — واتساب لا يجمع بينهما.'} error={form.errors.buttons}>
+                        <Field label="الأزرار (اختياري)" hint={instagram ? 'ثلاثة أزرار رد، أو زر رابط واحد. وأزرار الرد لا تظهر على الحاسوب.' : 'حتى ثلاثة تظهر أزرارًا، ومن أربعة إلى عشرة تظهر قائمة — أو زر رابط واحد.'} error={form.errors.buttons}>
                             <div className="space-y-3" data-testid="wizard-buttons">
                                 <div className="flex flex-wrap gap-2">
                                     {([['none', 'بلا أزرار'], ['reply', 'أزرار رد'], ['link', 'زر رابط']] as const).map(([mode, label]) => (
@@ -567,7 +567,7 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
                                         {d.buttons.length < limits.buttons && (
                                             <Button type="button" variant="outline" onClick={() => form.setData('buttons', [...d.buttons, { type: 'reply', title: '' }])}>
                                                 <Plus />
-                                                {t('زر آخر')}
+                                                {t(! instagram && d.buttons.length >= 3 ? 'خيار آخر في القائمة' : 'زر آخر')}
                                             </Button>
                                         )}
                                         <p className="text-[12px] leading-relaxed text-[#9ca3af]">{t('ضغطة الزر تصل بعنوانه — فاجعل عنوانه كلمة أتمتة أخرى ليصل ردها.')}</p>

@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use Tests\TestCase;
 
 /**
- * النشرُ بحساب abaad-deploy لا root، وبلا نسخةٍ للقاعدة — والهجراتُ تجري بحساب www-data.
+ * النشرُ بحساب abaad-deploy لا root، ولا pg_dump فيه — والهجراتُ تجري بحساب www-data.
  *
- * قرارُ المالك (2026-10-31): لا `pg_dump`، ولا نسخةَ شرطًا للهجرات. وفصلُ الصلاحيّات
+ * قرارُ المالك (2026-10-31): لا `pg_dump` في النشر. وقرارُه (2026-12-10): نسخةٌ مشفّرة قبل كلّ نشر
+ * تأخذها أداةُ الخادم `abaad-backup pre-deploy` بصلاحية root (قاعدةُ sudo واحدة)، وفشلُها يوقف النشر
+ * قبل أن يُلمس شيء — فيه هجرةٌ أم لا. وحسابُ النشر لا يرى النسخةَ ولا مفتاحها. وفصلُ الصلاحيّات
  * (المرحلة 1): النشرُ بحساب يملك الكود، وأوامرُ Laravel وحدها تُبدَّل إلى www-data
  * عبر sudo، وإعادةُ تحميل php-fpm وحدها بصلاحية root.
  *
@@ -23,7 +25,7 @@ use Tests\TestCase;
  *
  * ═══ ما يُحرس ═══
  *
- *   - لا pg_dump ولا ملفّ نسخة، ولا إعدادَ يُعيدها.
+ *   - لا pg_dump ولا ملفّ نسخة في النشر، ولا إعدادَ يُعيدها؛ النسخةُ بأداة الخادم وحدها، قبل كلّ شيء.
  *   - أوامرُ Laravel كلُّها بحساب www-data عبر sudo، وsystemctl بصلاحية root وحده،
  *     وgit وcomposer وnpm بحساب النشر مباشرةً — لا sudo حولها.
  *   - composer بـ--no-scripts، ثمّ package:discover بحساب www-data بعده.
@@ -104,6 +106,7 @@ class ADeployMigratesWithoutADumpTest extends TestCase
         $stubs = [
             'sudo' => $sudo,
             'pg_dump' => $log.'; echo dumped',
+            'abaad-backup' => $log.'; [ "${FAIL_BACKUP:-}" = 1 ] && { echo "FAIL (encrypt): synthetic"; exit 1; }; echo "OK abaad-20261210-000000.cms"',
             'composer' => $log.'; [ "${FAIL_COMPOSER:-}" = 1 ] && exit 1; true',
             'npm' => $log.'; echo "npmcache ${npm_config_cache:-?}" >> "$CALLS"; case "$*" in *"run build"*) for a in "$@"; do [ "$p" = "--outDir" ] && { mkdir -p "$a"; touch "$a/manifest.json"; }; p="$a"; done;; esac',
             // والتطبيقُ يجيب عن حاله: لا شيءَ يجري، والطابورُ غيرُ موقوفٍ قبل النشر (#282)
@@ -149,6 +152,7 @@ class ADeployMigratesWithoutADumpTest extends TestCase
             'QUEUE_WORKER_SETTLE' => '1',
             // السكربتُ ينسخ نفسَه قبل السحب — ونسخةُ المختبر خارجَ المستودع أصلًا، فلا يمسّها السحب
             'DEPLOY_DETACHED' => '1',
+            'BACKUP_TOOL' => $this->root.'/bin/abaad-backup',
         ]);
         $out = stream_get_contents($pipes[1]).stream_get_contents($pipes[2]);
         $rc = proc_close($proc);
@@ -240,8 +244,11 @@ class ADeployMigratesWithoutADumpTest extends TestCase
         }
         // systemctl بصلاحية root وحده، وأمرًا واحدًا مثبّتًا
         $this->assertTrue($this->hasLine($run['calls'], '/^sudo\[root\] systemctl reload php8\.4-fpm$/'), 'إعادةُ تحميل php-fpm لم تجرِ بصلاحية root وأمرًا مثبّتًا');
-        // ولا sudo يحمل root لغير systemctl reload
-        $this->assertFalse($this->hasLine($run['calls'], '/^sudo\[root\] (?!systemctl reload php8\.4-fpm$)/'), 'sudo بصلاحية root لأمرٍ آخر');
+        // والنسخةُ قبل النشر بصلاحية root، أمرًا واحدًا بوسيطه — قبل أيّ لمسة
+        $this->assertTrue($this->hasLine($run['calls'], '/^sudo\[root\] \S*\/abaad-backup pre-deploy$/'), 'لم تُؤخذ النسخةُ قبل النشر بصلاحية root');
+        $this->assertLessThan($this->at($run['calls'], 'composer install'), $this->at($run['calls'], 'abaad-backup pre-deploy'), 'النسخةُ بعد أن لُمس الكود');
+        // ولا sudo يحمل root لغير systemctl reload والنسخة
+        $this->assertFalse($this->hasLine($run['calls'], '/^sudo\[root\] (?!systemctl reload php8\.4-fpm$)(?!\S*\/abaad-backup pre-deploy$)/'), 'sudo بصلاحية root لأمرٍ آخر');
         // composer وnpm وgit بحساب النشر مباشرةً — لا sudo حولها
         $this->assertFalse($this->hasLine($run['calls'], '/^sudo\[[^]]+\] (composer|npm|git)\b/'), 'أمرُ بناءٍ مرّ عبر sudo');
 
@@ -249,6 +256,26 @@ class ADeployMigratesWithoutADumpTest extends TestCase
         $this->assertStringContainsString('commit قبل النشر: '.$this->from, $note);
         $this->assertStringContainsString('scripts/rollback-code.sh '.$this->from, $note);
         $this->assertStringContainsString('الرجوعُ بالكود لا يُرجع ما غيّرته الهجرات', $note);
+        $this->assertStringContainsString('نسخةُ القاعدة قبل هذا النشر: abaad-20261210-000000.cms', $note);
+    }
+
+    /* ═══ ١ب · فشلُ النسخة يوقف النشر قبل أيّ لمسة — فيه هجرةٌ أم لا ═══ */
+
+    public function test_a_failed_pre_deploy_backup_stops_the_deploy_before_anything_is_touched(): void
+    {
+        foreach (['ran', 'nothing'] as $migrations) {
+            $this->server();
+            $run = $this->deploy(['FAIL_BACKUP' => '1', 'MIGRATE_SAYS' => $migrations]);
+
+            $this->assertNotSame(0, $run['rc'], $run['out']);
+            $this->assertStringContainsString('لا نشرَ بلا نسخة', $run['out']);
+            $this->assertStringContainsString('FAIL (encrypt): synthetic', $run['out']);
+            $this->assertSame($this->from, $run['head'], 'سُحب الكود رغم فشل النسخة');
+            foreach (['composer', 'npm', 'migrate', 'queue:pause', 'systemctl reload'] as $never) {
+                $this->assertSame(-1, $this->at($run['calls'], $never), "جرى بعد فشل النسخة: $never");
+            }
+            exec('rm -rf '.escapeshellarg($this->root));
+        }
     }
 
     /* ═══ ٢ · composer --no-scripts، ثمّ package:discover بحساب www-data بعده ═══ */
@@ -294,7 +321,7 @@ class ADeployMigratesWithoutADumpTest extends TestCase
 
         $this->assertSame(0, $run['rc'], $run['out']);
         $this->assertStringContainsString("\n    ".self::B."  DONE\n", $run['out']);
-        $this->assertStringContainsString('جرت بلا نسخةٍ قبلها: ما حذفته هجرةٌ أو أعادت تسميتَه أو حوّلته لا يُرجعه الرجوعُ بالكود، ونجاحُ CI لا يضمن سلامتها', $run['out']);
+        $this->assertStringContainsString('جرت بعد نسخةٍ مشفّرة (abaad-20261210-000000.cms): ما حذفته هجرةٌ أو أعادت تسميتَه أو حوّلته لا يُرجعه الرجوعُ بالكود', $run['out']);
         $this->assertStringContainsString(self::B.' .. 2.34ms DONE', $this->migrateLog());
     }
 
@@ -305,7 +332,7 @@ class ADeployMigratesWithoutADumpTest extends TestCase
         $run = $this->deploy(['MIGRATE_SAYS' => 'nothing']);
         $this->assertSame(0, $run['rc'], $run['out']);
         $this->assertStringContainsString('لا هجرةَ جديدة', $run['out']);
-        $this->assertStringNotContainsString('جرت بلا نسخةٍ قبلها', $run['out']);
+        $this->assertStringNotContainsString('جرت بعد نسخةٍ مشفّرة', $run['out']);
 
         $this->git('reset -q --hard '.$this->from, $this->root.'/app');
         array_map('unlink', glob($this->root.'/state/migrate-*.log') ?: []);
@@ -359,7 +386,8 @@ class ADeployMigratesWithoutADumpTest extends TestCase
         $this->assertNotSame(0, $run['rc']);
         $this->assertStringContainsString('الموقع يردّ 502', $run['out']);
         $this->assertStringContainsString('scripts/rollback-code.sh '.$this->from, $run['out']);
-        $this->assertStringContainsString('ولا نسخةَ للقاعدة قبل هذا النشر: ما غيّرته هجراتُه يبقى', $run['out']);
+        $this->assertStringContainsString('والقاعدةُ لا تُستعاد تلقائيًّا: ما غيّرته هجراتُه يبقى', $run['out']);
+        $this->assertStringContainsString('ونسخةُ ما قبل النشر (abaad-20261210-000000.cms) تُستعاد بقرار المالك وحده', $run['out']);
         $this->assertStringNotContainsString('unbound variable', $run['out']);
         $this->assertStringNotContainsString('تمّ:', $run['out']);
     }

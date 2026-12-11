@@ -1,0 +1,3 @@
+# ABAAD — a daily encrypted database backup, on this server only (23:00 UTC = 03:00 in Muscat).
+# Installed as /etc/cron.d/abaad-backup. Status: cat /var/log/abaad-backup.status   Log: tail /var/log/abaad-backup.log
+0 23 * * * root /usr/local/sbin/abaad-backup-daily.sh >> /var/log/abaad-backup-cron.log 2>&1

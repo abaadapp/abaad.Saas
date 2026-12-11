@@ -18,8 +18,8 @@ export default function IntegrationsWhatsappAutomations() {
         <AdminLayout title="أتمتة واتساب">
             <BackLink routeName="admin.integrations.whatsapp" href={route('admin.integrations.whatsapp')} label="واتساب بزنس" />
             <PageHeader title="أتمتة واتساب" subtitle={t('ردود تخرج وحدها حين يكتب زبونك كلمة تحددها')} />
-            <WhatsappTabs active="automations" campaigns={campaigns === true} automations />
             <SettingsPage width="wide">
+                <WhatsappTabs active="automations" campaigns={campaigns === true} automations />
                 <AutomationsScreen view={view} />
             </SettingsPage>
         </AdminLayout>

@@ -20,11 +20,11 @@ lo() { Q abaadtest "select count(*) from orders where business_id=$1"; }
 
 out="$(T merchants 2>&1)"; rc=$?
 check "C01 merchants: every merchant read live, with its branches and orders (counts match the database)" \
-    bash -c "[ $rc -eq 0 ] && grep -Eq '^1 +synthetic A +active .* $(lo 1) ' <<< '$out' && grep -Eq '^2 +synthetic B ' <<< '$out' && grep -Eq ' 2 +4 +(yes|NO)$' <<< '$(grep -E '^1 ' <<< "$out")'"
+    bash -c "[ $rc -eq 0 ] && grep -Eq '^1 +[0-9-]+ +$(lo 1) .* active  synthetic A$' <<< '$out' && grep -Eq '^2 .*synthetic B$' <<< '$out' && grep -Eq '^1 +[0-9-]+ +[0-9]+ +[0-9]+ +[0-9]+ +[0-9]+ +2 +4 +(yes|NO) ' <<< '$out'"
 check "C02 no customer data is ever shown (name/phone of a customer)" bash -c "! grep -q 'Customer Secret Name\|99887766' <<< '$out'"
 Q abaadtest "insert into businesses (name, created_at) values ('synthetic C new', now() at time zone 'Asia/Muscat')" >/dev/null
 out="$(T merchants 2>&1)"
-check "C03 a merchant who joins appears by itself, marked NOT verified until a restore-test reads it back" bash -c "grep -Eq '^3 +synthetic C new .*NO$' <<< '$out'"
+check "C03 a merchant who joins appears by itself, marked NOT verified until a restore-test reads it back" bash -c "grep -Eq '^3 .* NO .*synthetic C new$' <<< '$out'"
 out="$(T merchant 3 2>&1)"; rc=$?
 check "C04 merchant 3: newest backup made BEFORE it joined, not verified — both said as warnings" \
     bash -c "[ $rc -eq 0 ] && grep -q 'made BEFORE the merchant joined' <<< '$out' && grep -q 'NOT verified yet' <<< '$out' && grep -q 'WARNING' <<< '$out'"

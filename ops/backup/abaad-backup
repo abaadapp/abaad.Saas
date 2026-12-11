@@ -1098,25 +1098,27 @@ files_summary() {  # $1 = id → "files bytes in_archive archive_name" (in_archi
     echo "$n $b ${in:-0} $([ -n "$lst" ] && basename "${lst%.list}" || echo none)"
 }
 tested_line() { awk -F'\t' -v id="$1" '$1==id' "$(SHOPS_FILE)" 2>/dev/null | head -1; }
-tested_head() { sed -n 's/^# //p' "$(SHOPS_FILE)" 2>/dev/null | head -1; }
+tested_head() { local h; h="$(sed -n 's/^# //p' "$(SHOPS_FILE)" 2>/dev/null | head -1)"; echo "${h:-none yet}"; }
 
 cmd_merchants() {
     resolve_db
     has_table "$DB" businesses || die "no businesses table in $DB"
     local cols="b.id, regexp_replace(left(coalesce(b.name,''),28), '[[:cntrl:]]', ' ', 'g'), coalesce(b.status,'-')"
-    has_col "$DB" businesses is_demo && cols+=", case when b.is_demo then 'demo' else '' end" || cols+=", ''"
+    # never an empty field: read splits on tabs, and two tabs in a row would shift every column after them
+    has_col "$DB" businesses is_demo && cols+=", case when b.is_demo then 'demo' else 'no' end" || cols+=", '-'"
     cols+=", to_char(b.created_at, 'YYYY-MM-DD')"
     local tested; tested="$(tested_head)"
     say "MERCHANTS in $DB — read live from the database (counts only, no customer data)"
-    say "verified = present with these counts in the last restore-test (${tested:-none yet})"
-    printf '%-4s %-28s %-9s %-4s %-10s %6s %7s %8s %9s %8s %5s  %s\n' id name status demo joined orders invoices customers products branches files verified
+    say "verified = present with these counts in the last restore-test ($tested)"
+    printf '%-5s %-10s %6s %8s %9s %8s %8s %6s %-8s %-4s  %s\n' id joined orders invoices customers products branches files verified demo "status  name"
     local live; live="$(shop_counts "$DB")"
     psqlro "$DB" -F $'\t' -c "select $cols from businesses b order by b.id" | while IFS=$'\t' read -r id name st demo joined; do
         local c o i cu p br v fs
         c="$(awk -F'\t' -v id="$id" '$1==id' <<< "$live")"; IFS=$'\t' read -r _ o i cu p br <<< "$c"
         v="$(tested_line "$id")"; [ -n "$v" ] && v=yes || v=NO
         fs="$(files_summary "$id" | cut -d' ' -f1)"
-        printf '%-4s %-28s %-9s %-4s %-10s %6s %7s %8s %9s %8s %5s  %s\n' "$id" "$name" "$st" "$demo" "$joined" "$o" "$i" "$cu" "$p" "$br" "$fs" "$v"
+        # the name (and the status, often Arabic) go last: column widths count bytes, Arabic letters take two
+        printf '%-5s %-10s %6s %8s %9s %8s %8s %6s %-8s %-4s  %s  %s\n' "$id" "$joined" "$o" "$i" "$cu" "$p" "$br" "$fs" "$v" "$demo" "$st" "$name"
     done
     if has_table "$DB" business_purges; then
         local np; np="$(psqlro "$DB" -c "select count(*) from business_purges")"

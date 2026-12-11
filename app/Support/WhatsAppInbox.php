@@ -215,7 +215,7 @@ final class WhatsAppInbox
         $result = match (true) {
             $connection->status === WhatsAppConnection::INACTIVE => self::LINK_INACTIVE,
             ! self::available($business) => self::INBOX_CLOSED,
-            WhatsAppConnections::forBusiness($business->id)?->id !== $connection->id => self::NOT_CURRENT,
+            WhatsAppConnections::forBusinessKind($business->id, $connection->kind())?->id !== $connection->id => self::NOT_CURRENT,
             default => self::store($business, $connection, WhatsAppMode::BUSINESS_OWN, $message, $profileName),
         };
 

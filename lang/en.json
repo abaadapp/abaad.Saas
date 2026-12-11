@@ -12947,5 +12947,7 @@
     "رقم إعداد الربط كما هو — لم يتغيّر شيء.": "Configuration ID unchanged.",
     "1. رقم إعداد الربط": "1. Configuration ID",
     "من لوحة Meta: تطبيق أبعاد ← Instagram ← API setup with Unified login. التطبيق وسرّه من الخادم.": "From the Meta dashboard: Abaad app → Instagram → API setup with Unified login. The app ID and secret come from the server.",
-    "معرّف تطبيق أبعاد وسرّه غير مضبوطين على الخادم.": "The Abaad app ID and secret are not set on the server."
+    "معرّف تطبيق أبعاد وسرّه غير مضبوطين على الخادم.": "The Abaad app ID and secret are not set on the server.",
+    "رقم تطبيق واتساب للأعمال": "WhatsApp Business app number",
+    "رقم API": "API number"
 }

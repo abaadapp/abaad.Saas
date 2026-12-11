@@ -11,8 +11,10 @@ use App\Support\InstagramAutomations;
 use App\Support\InstagramMessenger;
 use App\Support\KeywordMatch;
 use App\Support\Permissions;
+use App\Support\WhatsAppMedia;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -130,7 +132,7 @@ abstract class AutomationsController extends Controller
             'excluded.*' => ['string', 'max:'.ChannelAutomations::MAX_KEYWORD],
             'reply_ar' => ['nullable', 'string', 'max:'.ChannelAutomations::MAX_TEXT],
             'reply_en' => ['nullable', 'string', 'max:'.ChannelAutomations::MAX_TEXT],
-            'buttons' => ['nullable', 'array', 'max:'.ChannelAutomations::MAX_BUTTONS],
+            'buttons' => ['nullable', 'array', 'max:'.ChannelAutomations::maxButtons($this->channel())],
             'buttons.*.type' => ['required', Rule::in([ChannelAutomations::BUTTON_REPLY, ChannelAutomations::BUTTON_LINK])],
             'buttons.*.title' => ['required', 'string', 'max:'.ChannelAutomations::BUTTON_TITLE_MAX],
             'buttons.*.url' => ['nullable', 'string', 'max:500', function ($attribute, $value, $fail) {
@@ -141,6 +143,15 @@ abstract class AutomationsController extends Controller
                     $fail(__('رابط الزر يبدأ بـ https:// أو يكون {رابط_المتجر} أو {رابط_المنتج}.'));
                 }
             }],
+            // ‏‏صورةٌ أو PDF — لواتساب وحدها، وبسقف Meta للصور
+            'attachment' => $this->channel() === ChannelAutomations::WHATSAPP
+                ? ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:'.WhatsAppMedia::MAX_KB, function ($attribute, $value, $fail) {
+                    if ($value instanceof UploadedFile && str_starts_with((string) $value->getMimeType(), 'image/') && $value->getSize() > WhatsAppMedia::IMAGE_MAX_KB * 1024) {
+                        $fail(__('الصورةُ أكبرُ من :n ميجابايت — وهو حدُّ واتساب للصور.', ['n' => (int) (WhatsAppMedia::IMAGE_MAX_KB / 1024)]));
+                    }
+                }]
+                : ['prohibited'],
+            'remove_attachment' => ['nullable', 'boolean'],
             'product_id' => ['nullable', 'integer', Rule::exists('products', 'id')->where('business_id', $business->id)],
             'cooldown_minutes' => ['required', 'integer', 'min:1', 'max:'.ChannelAutomations::COOLDOWN_MAX],
             'status' => ['required', Rule::in([ChannelAutomation::DRAFT, ChannelAutomation::PUBLISHED])],
@@ -163,6 +174,8 @@ abstract class AutomationsController extends Controller
             'buttons.*.type' => __('نوع الزر'),
             'buttons.*.title' => __('عنوان الزر'),
             'buttons.*.url' => __('رابط الزر'),
+            'attachment' => __('المرفق'),
+            'remove_attachment' => __('إزالة المرفق'),
             'product_id' => __('المنتج'),
             'cooldown_minutes' => __('مدة الانتظار'),
         ]) + ['buttons' => []];

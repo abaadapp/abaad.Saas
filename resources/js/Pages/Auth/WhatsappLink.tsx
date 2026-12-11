@@ -6,7 +6,7 @@ import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
 import { Input } from '@/Components/ui/input';
 import EmbeddedSignup, { type EmbeddedConfig, type OnboardingKind, type SignupAssets } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
-import LinkKinds from '@/Pages/Admin/Integrations/partials/LinkKinds';
+import LinkKinds, { initialKind } from '@/Pages/Admin/Integrations/partials/LinkKinds';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 
@@ -50,7 +50,7 @@ const DEAD: Record<Exclude<ClientLink['state'], 'open'>, string> = {
 export default function WhatsappLinkPage() {
     const { link, config, year, flash, errors } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
-    const [kind, setKind] = useState<OnboardingKind>('cloud_api');
+    const [kind, setKind] = useState<OnboardingKind>(() => initialKind(config));
     const [confirmed, setConfirmed] = useState(false);
     const [sending, setSending] = useState(false);
     const [note, setNote] = useState<string | null>(null);

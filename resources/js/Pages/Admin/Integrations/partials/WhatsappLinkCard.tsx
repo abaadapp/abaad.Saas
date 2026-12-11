@@ -10,7 +10,7 @@ import { Input } from '@/Components/ui/input';
 import OwnAppLink, { type OwnAppView } from '@/Pages/Admin/Integrations/partials/OwnAppLink';
 import { useTranslate } from '@/lib/i18n';
 import EmbeddedSignup, { type EmbeddedConfig, type OnboardingKind, type SignupAssets } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
-import LinkKinds from '@/Pages/Admin/Integrations/partials/LinkKinds';
+import LinkKinds, { initialKind } from '@/Pages/Admin/Integrations/partials/LinkKinds';
 import { cn } from '@/lib/utils';
 
 /** حالُ الربط كما حسبها الخادم — انظر App\Support\WhatsAppLink */
@@ -219,8 +219,8 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
     const own = ownApp?.enabled === true;
     const t = useTranslate();
     const [sending, setSending] = useState(false);
-    /* رقمٌ مستقلٌّ افتراضًا — والتعايشُ يُختار صراحةً أو لا يكون */
-    const [kind, setKind] = useState<OnboardingKind>('cloud_api');
+    const keepApi = link.state !== 'disconnected' && ! link.coexistence;
+    const [kind, setKind] = useState<OnboardingKind>(() => initialKind(config, keepApi));
     /* نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog */
     const [ask, dialog] = useConfirm();
 
@@ -253,7 +253,9 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
     return (
         <SettingsSection
             title="ربط واتساب"
-            description="اربط رقم واتساب API الخاص بمتجرك عبر تطبيق أبعاد — ثم نتحقق من وصول رسائل عملائك قبل أن نقول إنه يستقبل."
+            description={config.coexistence_open && ! keepApi
+                    ? 'اربط رقم تطبيق واتساب للأعمال الخاص بمتجرك — ثم نتحقق من وصول رسائل عملائك قبل أن نقول إنه يستقبل.'
+                    : 'اربط رقم واتساب API الخاص بمتجرك عبر تطبيق أبعاد — ثم نتحقق من وصول رسائل عملائك قبل أن نقول إنه يستقبل.'}
             icon={Smartphone}
             status={<StatusPill state={pillFor(state)} label={t(link.label)} connected={connected} />}
         >
@@ -436,7 +438,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
             )}
 
             {/* ٤ · كيف يربط رقمه — بطاقتان يختار منهما، ثمّ ما ستطلبه Meta (`LinkKinds`) */}
-            {! own && mayManage && config.configured && <LinkKinds config={config} kind={kind} onKind={setKind} />}
+            {! own && mayManage && config.configured && <LinkKinds config={config} kind={kind} onKind={setKind} keepApi={keepApi} />}
 
             <PageActions className="mt-5">
                 {! own && mayManage && config.configured && (

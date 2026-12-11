@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Models\Business;
 use App\Support\ChannelAutomations;
+use App\Support\WhatsAppCampaigns;
 
 /**
  * ‏‏أتمتةُ واتساب عند التاجر — تُفتح للمتجر بمفتاح المنصّة وحده (`ChannelAutomationsSwitch`)، وغيرُه لا يرى
@@ -19,6 +20,11 @@ class WhatsAppAutomationsController extends AutomationsController
     protected function page(): string
     {
         return 'Admin/Integrations/WhatsappAutomations';
+    }
+
+    protected function extra(Business $business): array
+    {
+        return ['campaigns' => WhatsAppCampaigns::available($business)];
     }
 
     protected function open(Business $business): bool

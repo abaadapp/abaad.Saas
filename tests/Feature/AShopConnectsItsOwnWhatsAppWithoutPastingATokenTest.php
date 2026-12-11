@@ -248,6 +248,31 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
         $this->assertFalse($this->connection()->coexistence);
     }
 
+    /** وحين يُفتح تطبيقُ الأعمال فهو الطريقُ وحده — أيًّا كان النوعُ المرسَل */
+    public function test_once_the_business_app_is_open_a_new_number_that_is_not_on_it_is_refused(): void
+    {
+        config(['whatsapp.coexistence_enabled' => true]);
+        $this->metaSays();
+
+        $this->actingAs($this->owner)->finish(['type' => 'coexistence'])->assertSessionHasErrors('code');
+        $this->actingAs($this->owner)->finish()->assertSessionHasErrors('code');
+
+        $this->assertNull($this->connection());
+    }
+
+    /** ورقمٌ مربوطٌ رقمَ API قبل فتح الخيار يُعاد تفويضُه كما هو */
+    public function test_a_number_already_linked_as_api_can_still_be_reauthorised(): void
+    {
+        $this->metaSays();
+        $this->actingAs($this->owner)->finish()->assertSessionHasNoErrors();
+
+        config(['whatsapp.coexistence_enabled' => true]);
+        $this->finish()->assertSessionHasNoErrors();
+
+        $this->assertSame(WhatsAppConnection::ACTIVE, $this->connection()->status);
+        $this->assertFalse($this->connection()->coexistence);
+    }
+
     /* ═════════════ ٢ · الاشتراك في الإشعارات ═════════════ */
 
     public function test_the_app_subscribes_to_the_account_webhooks_once(): void

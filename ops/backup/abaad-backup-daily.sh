@@ -7,7 +7,8 @@
 # After abaad-backup.sh reports OK, this script re-checks what was written:
 #   - the .sha256 matches the encrypted file as it sits on disk now;
 #   - the file parses as a CMS structure (openssl cms -cmsout);
-#   - it is not suspiciously smaller than the previous backup (< SHRINK_PCT percent), which would mean a half-empty dump;
+#   - it does not hold suspiciously fewer rows than the previous backup (< SHRINK_PCT percent of rows_total in the
+#     manifests), which would mean a half-empty dump. Rows, not bytes: the byte size moves with how pg_dump writes;
 #   - no plaintext dump is left in the temp area.
 # and writes ONE line to $STATUS:  "OK <file> <bytes> <utc>"  or  "FAIL <step> <reason> <utc>"  (read it with: cat /var/log/abaad-backup.status).
 # Failures are also logged to $LOG ("DAILY FAIL ..."). There is no mail on this server, so the status file is how a failure is seen.
@@ -46,10 +47,11 @@ publish() {  # line 1 = the status line, line 2 = "LAST_OK <utc>" (kept across f
 }
 bad() { printf 'FAIL %s %s %s\n' "$1" "$2" "$(now)" > "$STATUS"; printf '%s DAILY FAIL step=%s reason=%s\n' "$(now)" "$1" "$2" >> "$LOG"; exit 1; }
 
-# the previous newest complete backup's size, read BEFORE the new run
-prev=""; prev_size=0
+# the previous newest complete backup's row count (from its manifest), read BEFORE the new run
+rows_of() { awk -F= '/^rows_total=/{print $2; exit}' "$1" 2>/dev/null | tr -cd '0-9'; }
+prev=""; prev_rows=0
 prev="$(cd "$OUT" 2>/dev/null && ls -1 abaad-*.dump.cms 2>/dev/null | sort | tail -1)"
-[ -n "$prev" ] && prev_size="$(wc -c < "$OUT/$prev" | tr -d ' ')"
+[ -n "$prev" ] && prev_rows="$(rows_of "$OUT/$prev.manifest")"; prev_rows="${prev_rows:-0}"
 
 PRE=(); command -v ionice >/dev/null 2>&1 && PRE=(nice -n 19 ionice -c3)
 out="$(${PRE[@]+"${PRE[@]}"} bash "$SCRIPT" </dev/null 2>&1)"; rc=$?
@@ -60,13 +62,14 @@ name="$(printf '%s\n' "$out" | awk '/^OK /{print $2}' | tail -1)"
 [ -s "$OUT/$name.sha256" ] && [ -s "$OUT/$name.manifest" ] || bad verify "the .sha256 or .manifest is missing"
 
 if command -v sha256sum >/dev/null; then now_sha="$(sha256sum "$OUT/$name" | cut -d' ' -f1)"; else now_sha="$(shasum -a 256 "$OUT/$name" | cut -d' ' -f1)"; fi
-[ "$now_sha" = "$(cut -d' ' -f1 < "$OUT/$name.sha256")" ] || bad verify "the checksum on disk does not match the .sha256"
+[ "$now_sha" = "$(head -1 "$OUT/$name.sha256" | cut -d' ' -f1)" ] || bad verify "the checksum on disk does not match the .sha256"
 
 openssl cms -cmsout -inform DER -in "$OUT/$name" -noout </dev/null >/dev/null 2>&1 || bad verify "the file is not a valid CMS structure"
 
 size="$(wc -c < "$OUT/$name" | tr -d ' ')"
-if [ "$prev_size" -gt 0 ] && [ "$((size * 100))" -lt "$((prev_size * SHRINK_PCT))" ]; then
-    bad verify "the new backup ($size bytes) is under $SHRINK_PCT% of the previous one ($prev_size) — a half-empty dump?"
+rows="$(rows_of "$OUT/$name.manifest")"; rows="${rows:-0}"
+if [ "$prev_rows" -gt 0 ] && [ "$((rows * 100))" -lt "$((prev_rows * SHRINK_PCT))" ]; then
+    bad verify "the new backup holds $rows rows, under $SHRINK_PCT% of the previous one ($prev_rows) — a half-empty dump?"
 fi
 
 left="$(find "${TMPBASE:-/dev/shm}" -maxdepth 2 -path '*/abaad-bk.*/db.dump' -user "$(id -u)" 2>/dev/null | head -1)"

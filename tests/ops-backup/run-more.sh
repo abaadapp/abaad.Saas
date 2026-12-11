@@ -213,3 +213,25 @@ STATUS="$W/log/daily-b1.status" PUBLIC_STATUS="$W/pub/backup.status" APP_RUN_AS=
 check "T80 daily publish replaces a planted symlink with a fresh file; the link's target is untouched" \
     bash -c "[ \"\$(cat '$W/precious')\" = precious ] && [ ! -L '$W/pub/backup.status' ] && grep -q '^OK abaad-x' '$W/pub/backup.status' && grep -q '^LAST_OK ' '$W/pub/backup.status'"
 rm -rf "$W/pub" "$W/precious" "$W/log/daily-b1.status" "$W/b1.sh"
+
+# ── a .sha256 with a second line (the historical one, written by hand) ──────
+L="$(newest)"; cp "$L.sha256" "$W/sha.bak"; printf 'plain-sha256 %s\n' "$(printf x | shasum -a 256 | cut -c1-64)" >> "$L.sha256"
+out="$(T verify latest 2>&1)"; rc=$?
+check "T81 a .sha256 with a second line is read by its first line only (verify OK)" bash -c "[ $rc -eq 0 ] && grep -q '^OK' <<< '$out'"
+sed -i.x '1s/^./0/' "$L.sha256"; rm -f "$L.sha256.x"
+out="$(T verify latest 2>&1)"; rc=$?
+check "T81b …and a wrong first line still fails" bash -c "[ $rc -ne 0 ] && grep -q 'does not match its .sha256' <<< '$out'"
+cp "$W/sha.bak" "$L.sha256"; rm -f "$W/sha.bak"
+
+# ── the daily run, end to end (the same script cron runs) ───────────────────
+D=(env SCRIPT_UNUSED=1 BACKUP_SCRIPT="$ROOT/ops/backup/abaad-backup.sh" STATUS="$W/log/daily-run.status" PUBLIC_STATUS="$W/nopub/x.txt" APP_RUN_AS=- TOOL="$W/no-tool")
+sleep 1; nb="$(count)"; out="$("${D[@]}" bash "$ROOT/ops/backup/abaad-backup-daily.sh" 2>&1)"; rc=$?
+check "T82 the daily run: a new backup, verified, status OK, nothing removed" \
+    bash -c "[ $rc -eq 0 ] && grep -q '^OK abaad-' '$W/log/daily-run.status' && [ $(count) -eq $(( nb + 1 )) ] && [ -f '$old' ]"
+D2="$(newest)"
+check "T82b the archive pg_dump wrote through a pipe restores (restore-test of the daily backup)" \
+    bash -c "bash '$TOOL' restore-test latest 2>&1 | grep -q 'invariants=clean'"
+sleep 1; out="$(SHRINK_PCT=1000 "${D[@]}" bash "$ROOT/ops/backup/abaad-backup-daily.sh" 2>&1)"; rc=$?
+check "T82c the shrink guard compares ROWS from the manifests (a forced threshold trips it)" \
+    bash -c "[ $rc -ne 0 ] && grep -q 'rows, under 1000%' '$W/log/daily-run.status'"
+rm -f "$W/log/daily-run.status"

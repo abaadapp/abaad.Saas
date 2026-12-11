@@ -103,12 +103,12 @@ avail_kb="$(df -Pk "$OUT" | awk 'NR==2 {print $4}')"
 
 STEP=dump
 TMP="$(mktemp -d "$TMPBASE/abaad-bk.XXXXXX")"
-if [ "$DUMP_AS" = "-" ]; then
-    pg_dump -Fc --no-password -f "$TMP/db.dump" "$DB" </dev/null 2>"$TMP/dump.err" || fail "pg_dump exited non-zero: $(head -c 200 "$TMP/dump.err" | tr '\n' ' ')"
-else
-    # root opens the file (stdout): the directory stays root-only, never handed to postgres
-    sudo -u "$DUMP_AS" pg_dump -Fc --no-password "$DB" </dev/null > "$TMP/db.dump" 2>"$TMP/dump.err" || fail "pg_dump exited non-zero: $(head -c 200 "$TMP/dump.err" | tr '\n' ' ')"
-fi
+# The SAME invocation in production and in the tests (only the sudo prefix differs). pg_dump writes into a pipe and root
+# opens the file: the directory stays root-only, never handed to postgres. Measured on the server (2026-12-11): a seekable
+# stdout made the archive 2.74 MB where -f and a pipe make 1.75 MB (same data) — so a pipe, not "> file".
+PGD=(pg_dump -Fc --no-password "$DB"); [ "$DUMP_AS" = "-" ] || PGD=(sudo -u "$DUMP_AS" "${PGD[@]}")
+"${PGD[@]}" </dev/null 2>"$TMP/dump.err" | cat > "$TMP/db.dump"
+[ "${PIPESTATUS[0]}" = 0 ] || fail "pg_dump exited non-zero: $(head -c 200 "$TMP/dump.err" | tr '\n' ' ')"
 [ -s "$TMP/db.dump" ] || fail "empty dump"
 
 STEP=archive-check

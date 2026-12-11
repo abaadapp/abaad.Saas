@@ -261,10 +261,12 @@ stamp_epoch() {  # 20261209-230001 → seconds (UTC)
 }
 
 # ── checks that need no key ─────────────────────────────────────────────────
+# the FIRST field of the FIRST line: the encrypted file's own hash (a hand-written .sha256 may add a second line, e.g. plain-sha256)
+recorded_sha() { head -1 "$1" | cut -d' ' -f1; }
 check_file() {
     STEP=checksum
     [ -s "$F.sha256" ] || die "no .sha256 next to $(basename "$F")"
-    [ "$(sha "$F")" = "$(cut -d' ' -f1 < "$F.sha256")" ] || die "the file does not match its .sha256 — damaged or altered"
+    [ "$(sha "$F")" = "$(recorded_sha "$F.sha256")" ] || die "the file does not match its .sha256 — damaged or altered"
     STEP=structure
     openssl cms -cmsout -inform DER -in "$F" -noout </dev/null >/dev/null 2>&1 || die "not a valid CMS (encrypted) file"
     head -c 5 "$F" | grep -q PGDMP && die "the file is a PLAINTEXT dump, not an encrypted backup"

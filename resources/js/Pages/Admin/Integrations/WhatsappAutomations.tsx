@@ -1,3 +1,4 @@
+import { WhatsappTabs } from '@/Components/ChannelTabs';
 import { usePage } from '@inertiajs/react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
@@ -10,13 +11,14 @@ import type { PageProps } from '@/types';
 export { AutomationsScreen, type AutomationsView } from '@/Pages/Admin/Integrations/partials/AutomationsScreen';
 
 export default function IntegrationsWhatsappAutomations() {
-    const { view } = usePage<PageProps<{ view: AutomationsView }>>().props;
+    const { view, campaigns } = usePage<PageProps<{ view: AutomationsView; campaigns?: boolean }>>().props;
     const t = useTranslate();
 
     return (
         <AdminLayout title="أتمتة واتساب">
             <BackLink routeName="admin.integrations.whatsapp" href={route('admin.integrations.whatsapp')} label="واتساب بزنس" />
             <PageHeader title="أتمتة واتساب" subtitle={t('ردود تخرج وحدها حين يكتب زبونك كلمة تحددها')} />
+            <WhatsappTabs active="automations" campaigns={campaigns === true} automations />
             <SettingsPage width="wide">
                 <AutomationsScreen view={view} />
             </SettingsPage>

@@ -210,6 +210,22 @@ class WhatsAppOnboarding
         }
 
         /*
+         * ═══ وحين يُفتح تطبيقُ الأعمال فهو الطريقُ وحده ═══
+         *
+         * قرارُ المالك 2026-12-11. والواجهةُ لا تعرض غيرَه، لكنّ نافذةَ Meta تقبل رقمًا جديدًا ليس على
+         * التطبيق — فيُردّ هنا أيًّا كان النوعُ المرسَل. ويبقى استثناءٌ واحد: رقمٌ مربوطٌ اليوم رقمَ API
+         * يُعاد تفويضُه كما هو.
+         */
+        $reauthorisesApiNumber = $existing !== null && ! $existing->coexistence
+            && $existing->status !== WhatsAppConnection::INACTIVE && $existing->phone_number_id === $numberId;
+
+        if (self::coexistenceOpen() && $kind['on_app'] === false && ! $reauthorisesApiNumber) {
+            return self::fail($business, 'code', WhatsAppLinkCheck::say(WhatsAppLinkCheck::NOT_ON_BUSINESS_APP), [
+                'code' => WhatsAppLinkCheck::NOT_ON_BUSINESS_APP, 'message' => 'type='.$type,
+            ]);
+        }
+
+        /*
          * ═══ ورقمٌ جديدٌ على Cloud API يحتاج تسجيلًا ═══
          *
          * ميتا تقولها في الرقم نفسِه: `platform_type` = `NOT_APPLICABLE`.

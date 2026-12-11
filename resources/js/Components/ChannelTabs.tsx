@@ -26,7 +26,7 @@ function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
     }
 
     return (
-        <nav className="mb-5 flex gap-1 overflow-x-auto border-b border-[var(--ui-border,#e8e8e8)]" data-testid="channel-tabs">
+        <nav className="mb-5 no-scrollbar flex gap-1 overflow-x-auto border-b border-[var(--ui-border,#e8e8e8)]" data-testid="channel-tabs">
             {visible.map(({ key, label, routeName, icon: Icon }) => (
                 <Link
                     key={key}

@@ -1050,7 +1050,7 @@ shop_counts() {  # $1 = database → one line per merchant: id <tab> orders invo
         if has_table "$d" "$t" && has_col "$d" "$t" business_id; then sel+=", (select count(*) from $t x where x.business_id = b.id)"
         else sel+=", -1"; fi
     done
-    psqlq "$d" -F $'\t' -c "$sel from businesses b order by b.id"
+    psqlro "$d" -F $'\t' -c "$sel from businesses b order by b.id"
 }
 # files: folders named by the merchant's id, and the path columns that belong to a merchant. Unattributable files are not guessed.
 FILE_DIRS="website archives customer-invoices expenses purchase-orders receipts supplier-invoices purchase-receipts"

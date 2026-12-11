@@ -12934,5 +12934,8 @@
     "حتى ثلاثة تظهر أزرارًا، ومن أربعة إلى عشرة تظهر قائمة — أو زر رابط واحد.": "Up to three show as buttons, four to ten show as a list — or one link button.",
     "اختر من القائمة": "Choose",
     "رقمك مربوط، بقي إثبات وسيلة الدفع عند Meta": "Your number is linked — the payment method at Meta still needs proof",
-    "أضف وسيلة الدفع من «رسوم واتساب» في هذه الصفحة ثم اطلب التحقق.": "Add the payment method from “WhatsApp fees” on this page, then request verification."
+    "أضف وسيلة الدفع من «رسوم واتساب» في هذه الصفحة ثم اطلب التحقق.": "Add the payment method from “WhatsApp fees” on this page, then request verification.",
+    "صورة أو ملف": "Image or file",
+    "المرفق المحفوظ: :name": "Saved attachment: :name",
+    "صورة (حتى 5 ميجابايت) أو ملف PDF (حتى 10). يصل مع نص الرد، بلا أزرار.": "An image (up to 5 MB) or a PDF (up to 10 MB). It arrives with the reply text, without buttons."
 }

@@ -1124,7 +1124,8 @@ cmd_merchants() {
     local tested; tested="$(tested_head)"
     say "MERCHANTS in $DB — read live from the database (counts only, no customer data)"
     say "verified = present with these counts in the last restore-test ($tested)"
-    say "Δ-orders = orders written since that backup (live minus restored): data newer than the tested backup is NOT yet proven"
+    say "Δ-orders = NET change in the number of orders since the tested backup (live minus restored: added minus deleted, not the number of new orders)"
+    say "proven = that backup at that time restores; counts compare numbers only — a record changed later without changing a count does not show"
     printf '%-5s %-10s %6s %8s %9s %8s %8s %6s %-8s %9s %-4s  %s\n' id joined orders invoices customers products branches files verified "Δ-orders" demo "status  name"
     local live; live="$(shop_counts "$DB")"
     psqlro "$DB" -F $'\t' -c "select $cols from businesses b order by b.id" | while IFS=$'\t' read -r id name st demo joined; do
@@ -1171,8 +1172,8 @@ cmd_merchant() {
         local to ti tcu tp tbr; IFS=$'\t' read -r _ to ti tcu tp tbr <<< "$tl"
         say "  restore-test:    VERIFIED in $(tested_head): branches=$tbr orders=$to invoices=$ti customers=$tcu products=$tp"
         local dd; dd="$(delta_line "$o $i $cu $p $br" "$to $ti $tcu $tp $tbr")"
-        if [ "$dd" = none ]; then say "  live vs restored: identical counts — everything this merchant has is proven restorable"
-        else say "  live vs restored: $dd   (written after the tested backup: NOT yet proven — the next restore-test will)"; warn+=("data newer than the tested backup: $dd"); fi
+        if [ "$dd" = none ]; then say "  live vs restored: same counts (numbers only: a record changed since then without changing a count does not show). Proven: the tested backup at its time — not the data written since"
+        else say "  live vs restored: $dd   (NET change in counts since the tested backup — added minus deleted; anything written since is NOT proven until the next restore-test)"; warn+=("counts changed since the tested backup (net): $dd"); fi
         head -1 "$TEST_STATUS" 2>/dev/null | grep -q '^OK' || warn+=("the last restore-test did not succeed")
     else
         say "  restore-test:    NOT verified yet (the last restore-test, $(tested_head), did not contain this merchant)"

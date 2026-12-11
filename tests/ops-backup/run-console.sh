@@ -104,8 +104,11 @@ check "C19 control characters in a merchant's name or status never reach the ter
 # ── live vs restored: the difference is shown, never taken as proven ────────
 sleep 1; T create >/dev/null 2>&1; T restore-test latest >/dev/null 2>&1
 out="$(T merchant 1 2>&1)"
-check "C20 right after a restore-test: live and restored counts identical, said so" bash -c "grep -q 'live vs restored: identical counts' <<< '$out'"
+check "C20 right after a restore-test: same counts, said as numbers only (no claim that today's content is proven)" bash -c "grep -q 'live vs restored: same counts (numbers only' <<< '$out' && ! grep -q 'everything this merchant has is proven' <<< '$out'"
 Q abaadtest "insert into orders (business_id, total) values (1, 5), (1, 6)" >/dev/null
 out="$(T merchant 1 2>&1)"; lst="$(T merchants 2>&1)"
 check "C20b two orders written after the tested backup: shown as +2, NOT proven, a warning; the list shows Δ-orders +2" \
-    bash -c "grep -q 'live vs restored: orders +2 ' <<< '$out' && grep -q 'NOT yet proven' <<< '$out' && grep -q 'WARNING: *data newer than the tested backup: orders +2' <<< '$out' && grep -Eq '^1 .* yes +\+2 ' <<< '$lst'"
+    bash -c "grep -q 'live vs restored: orders +2 ' <<< '$out' && grep -q 'NET change in counts' <<< '$out' && grep -q 'WARNING: *counts changed since the tested backup (net): orders +2' <<< '$out' && grep -Eq '^1 .* yes +\+2 ' <<< '$lst'"
+Q abaadtest "delete from orders where id in (select id from orders where business_id = 1 order by id desc limit 3)" >/dev/null
+out="$(T merchant 1 2>&1)"
+check "C20c two added and three deleted since the tested backup: the NET change, orders -1 (not 'new orders')" bash -c "grep -q 'live vs restored: orders -1 ' <<< '$out' && grep -q 'added minus deleted' <<< '$out'"

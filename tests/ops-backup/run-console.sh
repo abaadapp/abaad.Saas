@@ -41,7 +41,7 @@ out="$(T merchant 1 2>&1)"
 check "C07 after a files backup: its listing holds all 4 of the merchant's files, no warning" \
     bash -c "grep -q 'lists 4 of these 4 files' <<< '$out' && grep -q 'warnings:        none' <<< '$out'"
 LST="$(ls -1 "$W"/out/files/*.list | sort | tail -1)"
-check "C07b the listing beside the archive: paths only, root-only (600)" bash -c "grep -qx 'storage/app/public/products/p1.jpg' '$LST' && [ \"\$(stat -f %Lp '$LST' 2>/dev/null || stat -c %a '$LST')\" = 600 ]"
+check "C07b the listing beside the archive: paths only, root-only (600)" bash -c "grep -qx 'storage/app/public/products/p1.jpg' '$LST' && [ \"\$(stat -c %a '$LST' 2>/dev/null || stat -f %Lp '$LST')\" = 600 ]"
 printf 'new' > "$W/app/storage/app/private/expenses/1/new.pdf"
 out="$(T merchant 1 2>&1)"
 check "C08 a file added after the files backup: 4 of 5, and a warning says the weekly backup will add it" \

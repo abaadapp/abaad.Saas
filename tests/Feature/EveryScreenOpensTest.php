@@ -2,12 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Models\BankAccount;
 use App\Models\Branch;
 use App\Models\Business;
+use App\Models\Customer;
 use App\Models\JobTitle;
+use App\Models\Order;
 use App\Models\Plan;
+use App\Models\Product;
 use App\Models\User;
+use App\Support\AccountingPolicies;
+use App\Support\ChannelAutomationsSwitch;
 use App\Support\DemoStore;
+use App\Support\InstagramPlatform;
+use App\Support\WhatsAppCampaignsSwitch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
 use Tests\Support\TurnsAccountingPoliciesOn;
@@ -52,7 +60,7 @@ class EveryScreenOpensTest extends TestCase
          * ‏‏والسياساتُ المحاسبيّةُ كلُّها مشغّلةٌ لمتجر الفحص (`AccountingPolicies`): مطفأةً لكلّ متجرٍ كما
          * تُشحن تردّ شاشاتُها ٤٠٤ — فتمرّ بلا حارس. فتشغيلُها هنا يكنسها حقًّا.
          */
-        foreach (array_keys(\App\Support\AccountingPolicies::REGISTRY) as $policy) {
+        foreach (array_keys(AccountingPolicies::REGISTRY) as $policy) {
             $this->policyOn((int) $business->id, $policy);
         }
 
@@ -60,13 +68,14 @@ class EveryScreenOpensTest extends TestCase
          * ‏‏وأتمتةُ الردود بالكلمات مفتوحةٌ هنا (`ChannelAutomationsSwitch`): مقفلةً تردّ صفحتُها وأبوابُها ٤٠٤
          * قبل أن يُسأل سؤالُ هذا الكنس — فتمرّ بلا حارس.
          */
-        \App\Support\ChannelAutomationsSwitch::set(\App\Support\ChannelAutomationsSwitch::ALL);
-        \App\Support\WhatsAppCampaignsSwitch::set(\App\Support\WhatsAppCampaignsSwitch::ALL);
+        ChannelAutomationsSwitch::set(ChannelAutomationsSwitch::ALL);
+        WhatsAppCampaignsSwitch::set(WhatsAppCampaignsSwitch::ALL);
         /*
          * ‏‏وإنستقرام مفتوحٌ هنا (`InstagramPlatform`): مقفلًا تردّ صفحتُه ٤٠٤ قبل أن يُسأل سؤالُ هذا الاختبار.
          */
-        \App\Support\InstagramPlatform::setCredentials('1234567890', 'test-instagram-secret');
-        \App\Support\InstagramPlatform::setMode(\App\Support\InstagramPlatform::ALL);
+        config(['whatsapp.app_id' => '1234567890', 'whatsapp.app_secret' => 'test-instagram-secret']);
+        InstagramPlatform::setConfigId('555000111');
+        InstagramPlatform::setMode(InstagramPlatform::ALL);
 
         // وبوابةُ عملاء RIBBON مفتوحةٌ لهذا المتجر — بمعرّفه ونطاقه (`RibbonPortal\Portal`)
         config(['storefront.ribbon_customer_portal' => ['business' => (int) $business->id, 'enabled' => true], 'storefront.subdomain_businesses' => [(int) $business->id => 'ribbon']]);
@@ -138,22 +147,22 @@ class EveryScreenOpensTest extends TestCase
          * لا يقرأ إيصالات فرعٍ لا يقف فيه. فاختبارٌ يتبدّل مُدخلُه من تحته لا
          * يقيس شيئًا.
          */
-        $posBranch = \App\Models\Branch::where('business_id', $bid)->orderBy('id')->value('id');
-        $order = \App\Models\Order::where('business_id', $bid)->sold()
+        $posBranch = Branch::where('business_id', $bid)->orderBy('id')->value('id');
+        $order = Order::where('business_id', $bid)->sold()
             ->where('branch_id', $posBranch)->orderBy('id')->firstOrFail();
         $targets = [
-            'admin.customers.show' => \App\Models\Customer::where('business_id', $bid)->value('id'),
-            'admin.customers.statement' => \App\Models\Customer::where('business_id', $bid)->value('id'),
-            'admin.employees.show' => \App\Models\User::where('business_id', $bid)->value('id'),
-            'admin.employees.edit' => \App\Models\User::where('business_id', $bid)->value('id'),
-            'admin.products.show' => \App\Models\Product::where('business_id', $bid)->value('id'),
-            'admin.products.edit' => \App\Models\Product::where('business_id', $bid)->value('id'),
+            'admin.customers.show' => Customer::where('business_id', $bid)->value('id'),
+            'admin.customers.statement' => Customer::where('business_id', $bid)->value('id'),
+            'admin.employees.show' => User::where('business_id', $bid)->value('id'),
+            'admin.employees.edit' => User::where('business_id', $bid)->value('id'),
+            'admin.products.show' => Product::where('business_id', $bid)->value('id'),
+            'admin.products.edit' => Product::where('business_id', $bid)->value('id'),
             'admin.orders.show' => $order->number,
             'admin.orders.pdf' => $order->number,
             'admin.orders.taxInvoice' => $order->number,
-            'admin.branch.switch' => \App\Models\Branch::where('business_id', $bid)->value('id'),
+            'admin.branch.switch' => Branch::where('business_id', $bid)->value('id'),
             'admin.currency.switch' => 'OMR',
-            'admin.finance.statement' => \App\Models\BankAccount::where('business_id', $bid)->value('id'),
+            'admin.finance.statement' => BankAccount::where('business_id', $bid)->value('id'),
             'pos.order-details' => $order->number,
             'pos.receipts.show' => $order->number,
             'pos.receipt.pdf' => $order->number,
@@ -203,10 +212,10 @@ class EveryScreenOpensTest extends TestCase
      */
     public function test_with_every_policy_off_only_the_policy_screens_answer_404(): void
     {
-        foreach (array_keys(\App\Support\AccountingPolicies::REGISTRY) as $policy) {
+        foreach (array_keys(AccountingPolicies::REGISTRY) as $policy) {
             $this->policyOn((int) $this->owner->business_id, $policy, false);
         }
-        \App\Support\AccountingPolicies::fake(null);
+        AccountingPolicies::fake(null);
 
         $broken = [];
         $gated = [];

@@ -100,3 +100,12 @@ check "C18b after a restore-test that reads it back, the alert is gone" bash -c 
 Q abaadtest "update businesses set name = E'evil\\033[2J\\033]0;x\\007name', status = E'act\\033[31mive' where id = $DID" >/dev/null
 out="$(T merchants 2>&1; T merchant "$DID" 2>&1)"
 check "C19 control characters in a merchant's name or status never reach the terminal" bash -c "! printf '%s' \"\$1\" | grep -q \$'\\033' && ! printf '%s' \"\$1\" | grep -q \$'\\007' && grep -q 'evil' <<< \"\$1\"" _ "$out"
+
+# ── live vs restored: the difference is shown, never taken as proven ────────
+sleep 1; T create >/dev/null 2>&1; T restore-test latest >/dev/null 2>&1
+out="$(T merchant 1 2>&1)"
+check "C20 right after a restore-test: live and restored counts identical, said so" bash -c "grep -q 'live vs restored: identical counts' <<< '$out'"
+Q abaadtest "insert into orders (business_id, total) values (1, 5), (1, 6)" >/dev/null
+out="$(T merchant 1 2>&1)"; lst="$(T merchants 2>&1)"
+check "C20b two orders written after the tested backup: shown as +2, NOT proven, a warning; the list shows Δ-orders +2" \
+    bash -c "grep -q 'live vs restored: orders +2 ' <<< '$out' && grep -q 'NOT yet proven' <<< '$out' && grep -q 'WARNING: *data newer than the tested backup: orders +2' <<< '$out' && grep -Eq '^1 .* yes +\+2 ' <<< '$lst'"

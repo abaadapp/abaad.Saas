@@ -58,5 +58,18 @@ rm -f /etc/abaad-backup.conf; ln -s /tmp/abaad-evil/hook /etc/abaad-backup.conf
 check "B15 a symlinked config is refused" bash -c "/usr/local/sbin/abaad-backup status 2>&1 | grep -q 'not a plain file'"
 rm -f /etc/abaad-backup.conf
 
+# ── production names come only from root's settings, never from the app's .env ─
+install -m 755 -o root -g root "$ROOT/ops/backup/abaad-backup.sh" /usr/local/sbin/abaad-backup-ci.sh
+mkdir -p /tmp/abaad-evil/app && printf 'DB_CONNECTION=pgsql\nDB_DATABASE=abaad\nDB_USERNAME=abaad\n' > /tmp/abaad-evil/app/.env
+out="$(/usr/local/sbin/abaad-backup pre-deploy </dev/null 2>&1)"; rc=$?
+check "B16 root, no /etc/abaad-backup.conf: refused before anything (no fallback to .env)" bash -c "[ $rc -ne 0 ] && grep -q 'must both be set in /etc/abaad-backup.conf' <<< \"\$1\"" _ "$out"
+printf 'DB=abaad\n' > /etc/abaad-backup.conf; chmod 644 /etc/abaad-backup.conf
+out="$(/usr/local/sbin/abaad-backup restore-test latest </dev/null 2>&1)"; rc=$?
+check "B17 root, a config without APP_USER: refused" bash -c "[ $rc -ne 0 ] && grep -q 'must both be set' <<< \"\$1\"" _ "$out"
+rm -f /etc/abaad-backup.conf
+out="$(env -i PATH=/usr/bin:/bin OUT=/tmp/abaad-evil/out APP_DIR=/tmp/abaad-evil/app LOG=/tmp/abaad-evil/log bash /usr/local/sbin/abaad-backup-ci.sh </dev/null 2>&1)"; rc=$?
+check "B18 abaad-backup.sh as root without DB: refused, the app's .env is not read" bash -c "[ $rc -ne 0 ] && grep -q 'never from the app' <<< \"\$1\" || grep -q 'never from the app' /tmp/abaad-evil/log 2>/dev/null" _ "$out"
+rm -f /usr/local/sbin/abaad-backup-ci.sh
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" = 0 ]

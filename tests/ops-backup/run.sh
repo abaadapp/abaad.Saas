@@ -98,7 +98,7 @@ export ABAAD_BACKUP_TEST=1 OUT="$W/out" APP_DIR="$W/app" LOG="$W/log/backup.log"
        CERT="$W/keys/cert.pem" EXPECT_FP="$FP" CERT2="$W/keys/server-cert.pem" \
        DB_AS=- DUMP_AS=- WORKBASE="$W/ram" TMPBASE="$W/ram" DEPLOY_RUN_FILE="$W/deploy/DEPLOY-RUNNING" \
        MIN_TABLES=12 MIN_FREE_MB=1 MIN_MEM_MB=1 SCAN_DIRS="$W/scan" HOOK="$W/hook" \
-       OWNER_CERT="$W/keys/cert.pem" SERVER_CERT="$W/keys/server-cert.pem" DRAIN_SECS=0 REUSE_SECS=0
+       OWNER_CERT="$W/keys/cert.pem" SERVER_CERT="$W/keys/server-cert.pem" DRAIN_SECS=0
 export KEY_PASSIN="pass:$PASSPHRASE"
 # the server has ionice: so must every test run, or the nice/ionice path (which once broke the restore) goes untested
 if ! command -v ionice >/dev/null 2>&1; then

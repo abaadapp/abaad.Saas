@@ -48,6 +48,16 @@ sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -
 log() { mkdir -p "$(dirname "$LOG")"; printf '%s %s\n' "$(date -u '+%F %T')" "$*" >> "$LOG"; }
 fail() { log "FAIL step=$STEP reason=$*"; printf 'FAIL (%s): %s\n' "$STEP" "$*" >&2; exit 1; }
 
+STEP=database
+CONF="${CONF:-/etc/abaad-backup.conf}"
+if [ -z "${DB:-}" ] && [ "$(id -u)" = 0 ] && [ -f "$CONF" ] && [ ! -L "$CONF" ] && [ "$(stat -c %u "$CONF" 2>/dev/null)" = 0 ] \
+    && [ $(( 0$(stat -c %a "$CONF" 2>/dev/null) & 022 )) = 0 ]; then
+    DB="$(sed -n 's/^DB=\([A-Za-z0-9_]*\)$/\1/p' "$CONF" | head -1)"    # root's own setting: the app cannot change it
+fi
+if [ -z "${DB:-}" ] && [ "$(id -u)" = 0 ]; then
+    fail "no database name: as root it comes only from the tool or $CONF (DB=…), never from the app's .env"
+fi
+
 mkdir -p "$OUT"
 LOCK="$OUT/.lock"
 STEP=lock
@@ -80,11 +90,6 @@ if [ -e "$CERT2" ]; then
 fi
 
 STEP=database
-CONF="${CONF:-/etc/abaad-backup.conf}"
-if [ -z "${DB:-}" ] && [ "$(id -u)" = 0 ] && [ -f "$CONF" ] && [ ! -L "$CONF" ] && [ "$(stat -c %u "$CONF" 2>/dev/null)" = 0 ] \
-    && [ $(( 0$(stat -c %a "$CONF" 2>/dev/null) & 022 )) = 0 ]; then
-    DB="$(sed -n 's/^DB=\([A-Za-z0-9_]*\)$/\1/p' "$CONF" | head -1)"    # root's own setting: the app cannot change it
-fi
 if [ -z "${DB:-}" ]; then
     grep -q '^DB_CONNECTION=pgsql' "$APP_DIR/.env" || fail "the app is not on PostgreSQL"
     DB="$(grep '^DB_DATABASE=' "$APP_DIR/.env" | cut -d= -f2 | tr -d '"'"'"' ')"
@@ -148,6 +153,9 @@ log "OK file=$NAME bytes=$ENC_SIZE sha256=$ENC_SHA tables=$TABLES rows=$ROWS las
 printf 'OK %s\nSHA256 %s\n' "$NAME" "$ENC_SHA"
 
 STEP=prune
+# deleting is the daily run's job alone (PRUNE=1, root's cron). The tool — and so the deploy account's pre-deploy — always
+# passes PRUNE=0: making a backup can never remove one.
+[ "${PRUNE:-0}" = 1 ] || exit 0
 # complete = the encrypted file AND its .sha256 AND its .manifest; newest first by the stamp in the name (bash 3 compatible)
 cutoff="$(date -u -d "-$KEEP_DAYS days" +%Y%m%d 2>/dev/null || date -u -v-"$KEEP_DAYS"d +%Y%m%d)"
 kept=0

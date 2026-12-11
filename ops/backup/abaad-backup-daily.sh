@@ -29,7 +29,7 @@ APP_RUN_AS="${APP_RUN_AS:-www-data}"     # tests: APP_RUN_AS=- writes as the cal
 SHRINK_PCT="${SHRINK_PCT:-70}"
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 export OUT LOG
-export KEEP_DAYS="${KEEP_DAYS:-3650}" KEEP_MIN="${KEEP_MIN:-14}"
+export KEEP_DAYS="${KEEP_DAYS:-3650}" KEEP_MIN="${KEEP_MIN:-14}" PRUNE=1   # the only caller that may prune
 
 now() { date -u '+%F %T'; }
 mkdir -p "$(dirname "$LOG")" "$(dirname "$STATUS")"

@@ -38,7 +38,7 @@ umask 077
 cd / || exit 1     # never act relative to the caller's directory
 [ "$(/usr/bin/id -u)" != 0 ] || export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"   # root: a fixed PATH, never the caller's
 CMD="${1:-help}"
-SETTABLE="KEEP_PREDEPLOY REUSE_SECS OUT APP_DIR LOG DAILY_STATUS TEST_STATUS STATE_DIR DB APP_USER KEEP_DAYS KEEP_MIN MIN_FREE_MB MIN_MEM_MB START_LOAD_PCT ABORT_LOAD_PCT WAIT_LOCK_SECS RESTORE_TEST_MAX_SECS WATCH_SECS DRAIN_SECS FILES_KEEP MIN_DISK_FREE_MB QUEUE_UNIT HEALTH_URL HEALTH_HOST SCAN_DIRS"
+SETTABLE="KEEP_PREDEPLOY PREDEPLOY_MAX_PER_DAY OUT APP_DIR LOG DAILY_STATUS TEST_STATUS STATE_DIR DB APP_USER KEEP_DAYS KEEP_MIN MIN_FREE_MB MIN_MEM_MB START_LOAD_PCT ABORT_LOAD_PCT WAIT_LOCK_SECS RESTORE_TEST_MAX_SECS WATCH_SECS DRAIN_SECS FILES_KEEP MIN_DISK_FREE_MB QUEUE_UNIT HEALTH_URL HEALTH_HOST SCAN_DIRS"
 TESTONLY="BACKUP_SCRIPT KEYDIR SERVER_KEY LEGACY_KEY OWNER_KEY OWNER_CERT SERVER_CERT DEPLOY_RUN_FILE DB_AS WORKBASE KEY_PASSIN CONFIRM HOOK FAIL_AT"
 TEST_ENV=""
 if [ "$(id -u)" != 0 ] && [ "${ABAAD_BACKUP_TEST:-0}" = 1 ]; then
@@ -71,7 +71,7 @@ DB_AS=postgres
 KEEP_DAYS=3650
 KEEP_MIN=14
 KEEP_PREDEPLOY=60       # pre-deploy backups kept (the newest N); daily ones follow KEEP_DAYS
-REUSE_SECS=60           # a deploy right after another reuses its backup if nothing could have changed in between
+PREDEPLOY_MAX_PER_DAY=48  # every deploy gets its OWN fresh backup; more than this many in 24 h = the deploy stops (disk/abuse cap)
 MIN_FREE_MB=1024
 MIN_MEM_MB=200
 START_LOAD_PCT=70
@@ -114,7 +114,7 @@ say() { printf '%s\n' "$*"; }
 log() { mkdir -p "$(dirname "$LOG")" 2>/dev/null; printf '%s %s\n' "$(now)" "$*" >> "$LOG" 2>/dev/null || true; }
 STEP=start
 die() { log "$(printf %s "$CMD" | tr a-z A-Z) FAIL step=$STEP reason=$*"; printf 'FAIL (%s): %s\n' "$STEP" "$*" >&2; exit 1; }
-fault() { [ "$TEST_MODE" = 1 ] && [ "$FAIL_AT" = "$1" ]; }   # fault injection, synthetic tests only
+fault() { [ "$TEST_MODE" = 1 ] && [[ ",$FAIL_AT," == *",$1,"* ]]; }   # fault injection, synthetic tests only
 as_pg() { if [ "$DB_AS" = "-" ]; then "$@"; else sudo -u "$DB_AS" "$@"; fi; }
 psqlq() {  # inside a test copy, every query runs as that copy's throwaway role: nothing in a backup runs as a superuser
     local d="$1"; shift
@@ -141,10 +141,13 @@ safe_rm() {  # $1 = path, $2 = the base it must be directly inside, $3 = the nam
 }
 
 resolve_db() {
-    [ -n "$DB" ] || DB="$(envval DB_DATABASE)"
-    [ -n "$APP_USER" ] || APP_USER="$(envval DB_USERNAME)"
-    [ -n "$DB" ] || die "no database name (DB in /etc/abaad-backup.conf, or DB_DATABASE in $APP_DIR/.env)"
-    ident "$DB"; [ -z "$APP_USER" ] || ident "$APP_USER"
+    if [ "$TEST_MODE" = 1 ]; then      # synthetic tests only: the test app's .env
+        [ -n "$DB" ] || DB="$(envval DB_DATABASE)"
+        [ -n "$APP_USER" ] || APP_USER="$(envval DB_USERNAME)"
+    fi
+    # production: root's own /etc/abaad-backup.conf, never the app's .env (www-data can write it)
+    [ -n "$DB" ] && [ -n "$APP_USER" ] || die "DB and APP_USER must both be set in /etc/abaad-backup.conf — refusing (the app's .env is not trusted here)"
+    [[ "$DB" =~ ^[A-Za-z0-9_]+$ ]] && [[ "$APP_USER" =~ ^[A-Za-z0-9_]+$ ]] || die "DB / APP_USER in /etc/abaad-backup.conf are not plain names — refusing"
 }
 
 # ── the app, the queue, the scheduler: fixed commands (tests: a hook script) ──
@@ -524,8 +527,8 @@ run_backup() {  # writes the new backup's path into NEWEST
     # one backup per second: never collide with (or replace) one made in this same second
     while [ -e "$OUT/abaad-$(date -u +%Y%m%d-%H%M%S).dump.cms" ]; do sleep 1; done
     local by; case "$CMD" in pre-deploy) by=pre-deploy;; restore) by=pre-restore;; *) by=manual;; esac
-    if [ "$TEST_MODE" = 1 ]; then MADE_BY="$by" KEEP_DAYS="$KEEP_DAYS" KEEP_MIN="$KEEP_MIN" bash "$BACKUP_SCRIPT" </dev/null
-    else env -i PATH="$PATH" OUT="$OUT" APP_DIR="$APP_DIR" LOG="$LOG" DB="$DB" MADE_BY="$by" KEEP_DAYS="$KEEP_DAYS" KEEP_MIN="$KEEP_MIN" bash "$BACKUP_SCRIPT" </dev/null; fi \
+    if [ "$TEST_MODE" = 1 ]; then PRUNE=0 MADE_BY="$by" KEEP_DAYS="$KEEP_DAYS" KEEP_MIN="$KEEP_MIN" bash "$BACKUP_SCRIPT" </dev/null
+    else env -i PATH="$PATH" OUT="$OUT" APP_DIR="$APP_DIR" LOG="$LOG" DB="$DB" PRUNE=0 MADE_BY="$by" KEEP_DAYS="$KEEP_DAYS" KEEP_MIN="$KEEP_MIN" bash "$BACKUP_SCRIPT" </dev/null; fi \
         || die "the backup did not complete (see $LOG)"
     after="$({ ls -1 "$OUT"/abaad-*.dump.cms 2>/dev/null || true; } | sort | tail -1)"
     [ -n "$after" ] && [ "$after" != "$before" ] && [ -s "$after.sha256" ] || die "the backup script returned but no new backup is there"
@@ -542,15 +545,13 @@ cmd_create() {
             die "a production restore is running — no deploy until it is finished"
         fi
         restore_pending && die "a restore is not finished (phase $(st_get phase)) — no deploy until it is (abaad-backup recover)"
-        # deploys come in bursts: a backup made by a deploy under REUSE_SECS ago is reused (it predates that deploy, so
-        # what it changed is not in it — the same as a deploy without a backup between two quick ones). A rate limit, too:
-        # the deploy account can never fill the disk by calling this in a loop. It never deletes anything.
-        local last; last="$({ ls -1 "$OUT"/abaad-*.dump.cms 2>/dev/null || true; } | sort | tail -1)"
-        if [ -n "$last" ] && [ -s "$last.sha256" ] && grep -qx 'made_by=pre-deploy' "$last.manifest" 2>/dev/null \
-            && [ $(( $(date +%s) - $(mtime "$last") )) -lt "$REUSE_SECS" ]; then
-            log "PRE-DEPLOY OK $(basename "$last") reused by=${SUDO_USER:-$(id -un)}"
-            say "OK $(basename "$last")"; return 0
-        fi
+        # every deploy gets a FRESH backup of the state just before it — never one reused from an earlier deploy.
+        # The deploy account cannot fill the disk by calling this in a loop: past PREDEPLOY_MAX_PER_DAY backups in 24 h it is
+        # refused (the deploy stops, the running site does not), and abaad-backup.sh refuses under 1 GB free. It deletes nothing.
+        local recent
+        recent="$(find "$OUT" -maxdepth 1 -name 'abaad-*.dump.cms.manifest' -mmin -1440 -exec grep -lx 'made_by=pre-deploy' {} + 2>/dev/null | wc -l | tr -d ' ')"
+        [ "${recent:-0}" -lt "$PREDEPLOY_MAX_PER_DAY" ] \
+            || die "already $recent pre-deploy backups in 24 h (limit $PREDEPLOY_MAX_PER_DAY) — the deploy stops; the site keeps running. If real, raise PREDEPLOY_MAX_PER_DAY in /etc/abaad-backup.conf"
     fi
     run_backup
     log "$(printf %s "$CMD" | tr a-z A-Z) OK $(basename "$NEWEST") by=${SUDO_USER:-$(id -un)}"
@@ -612,7 +613,9 @@ cmd_restore_test() {
     pick "${1:-latest}"
     STEP=lock; lock 0; sweep
     # a time limit for the whole run: a TERM, and the usual cleanup drops everything
-    ( sleep "$RESTORE_TEST_MAX_SECS"; kill -TERM $$ 2>/dev/null ) >/dev/null 2>&1 </dev/null & TIMER=$!
+    # it ends with this process too (even a kill -9): no orphan left sleeping for an hour
+    ( end=$(( $(date +%s) + RESTORE_TEST_MAX_SECS )); while kill -0 $$ 2>/dev/null; do
+        [ "$(date +%s)" -lt "$end" ] || { kill -TERM $$ 2>/dev/null; exit 0; }; sleep 2; done ) >/dev/null 2>&1 </dev/null & TIMER=$!
     check_file
     mig_check
     workdir; preflight_db; decrypt unattended
@@ -649,34 +652,52 @@ since_count() {  # rows the live database has that were written after the backup
     has_table "$DB" "$t" && has_col "$DB" "$t" created_at && psqlq "$DB" -c "select count(*) from $t where created_at > (to_timestamp($e) at time zone '$tz')" 2>/dev/null || echo '?'
 }
 
-swap_in() {  # live → $1 (kept), $2 → live
+live_ok() {  # the live name exists, accepts connections, and belongs to the app
+    dbexists "$DB" && [ "$(psqlq postgres -c "select datallowconn from pg_database where datname='$DB'")" = t ] \
+        && [ "$(psqlq postgres -c "select pg_get_userbyid(datdba) from pg_database where datname='$DB'")" = "$APP_USER" ]
+}
+kept_closed() {  # a set-aside database: the app's role cannot connect, a superuser owns it
+    [ "$(psqlq postgres -c "select has_database_privilege('$APP_USER', '$1', 'CONNECT')")" = f ] \
+        && [ "$(psqlq postgres -c "select r.rolsuper from pg_database d join pg_roles r on r.oid=d.datdba where d.datname='$1'")" = t ]
+}
+fix_live() {  # idempotent: the live name open and the app's
+    psqlq postgres -c "ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS true" >/dev/null || return 1
+    psqlq postgres -c "ALTER DATABASE \"$DB\" OWNER TO \"$APP_USER\"" >/dev/null || return 1
+    psqlq postgres -c "GRANT CONNECT ON DATABASE \"$DB\" TO PUBLIC" >/dev/null || return 1
+    live_ok
+}
+swap_grants() {  # idempotent; every step checked, then the end state is read back
+    local keep="$1"
+    fix_live || return 1
+    psqlq postgres -c "ALTER DATABASE \"$keep\" ALLOW_CONNECTIONS true" >/dev/null || return 1
+    psqlq postgres -c "REVOKE CONNECT ON DATABASE \"$keep\" FROM PUBLIC" >/dev/null || return 1
+    psqlq postgres -c "ALTER DATABASE \"$keep\" OWNER TO CURRENT_USER" >/dev/null || return 1
+    kept_closed "$keep"
+}
+# swap_in: live → $1 (kept), $2 → live. Returns
+#   0 swapped, permissions set and read back      1 nothing renamed, the live database open as before
+#   2 renamed back, the live database open as before   3 swapped, but the permissions could not be set/confirmed
+#   4 UNKNOWN: the live name could not be confirmed open — nobody may turn the site on
+swap_in() {
     local keep="$1" new="$2"
-    psqlq postgres -c "ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS false" >/dev/null || return 1
+    if fault close || ! psqlq postgres -c "ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS false" >/dev/null; then
+        fix_live && return 1; return 4
+    fi
     psqlq postgres -c "select pg_terminate_backend(pid) from pg_stat_activity where datname='$DB' and pid <> pg_backend_pid()" >/dev/null
-    if ! psqlq postgres -c "ALTER DATABASE \"$DB\" RENAME TO \"$keep\"" >/dev/null; then
-        psqlq postgres -c "ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS true" >/dev/null; return 1
+    if fault rename1 || ! psqlq postgres -c "ALTER DATABASE \"$DB\" RENAME TO \"$keep\"" >/dev/null; then
+        fix_live && return 1; return 4
     fi
     if fault swap2 || ! psqlq postgres -c "ALTER DATABASE \"$new\" RENAME TO \"$DB\"" >/dev/null; then
-        psqlq postgres -c "ALTER DATABASE \"$keep\" RENAME TO \"$DB\"" >/dev/null
-        psqlq postgres -c "ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS true" >/dev/null
-        return 2
+        fault swapback || psqlq postgres -c "ALTER DATABASE \"$keep\" RENAME TO \"$DB\"" >/dev/null
+        fix_live && return 2; return 4
     fi
-    swap_grants "$keep"
-}
-swap_grants() {  # idempotent: the live name belongs to the app and is open; the kept one is closed to all but a superuser
-    local keep="$1"
-    psqlq postgres -c "ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS true" >/dev/null
-    [ -z "$APP_USER" ] || psqlq postgres -c "ALTER DATABASE \"$DB\" OWNER TO \"$APP_USER\"" >/dev/null
-    psqlq postgres -c "GRANT CONNECT ON DATABASE \"$DB\" TO PUBLIC" >/dev/null
-    # the kept database: closed to everyone but a superuser (the owner may always connect, so the superuser owns it)
-    psqlq postgres -c "ALTER DATABASE \"$keep\" ALLOW_CONNECTIONS true" >/dev/null
-    psqlq postgres -c "REVOKE CONNECT ON DATABASE \"$keep\" FROM PUBLIC" >/dev/null
-    psqlq postgres -c "ALTER DATABASE \"$keep\" OWNER TO CURRENT_USER" >/dev/null
+    fault grants && return 3
+    swap_grants "$keep" || return 3
+    return 0
 }
 
 cmd_restore() {
     resolve_db
-    [ -n "$APP_USER" ] || die "no app role (APP_USER in /etc/abaad-backup.conf): the restored database would have no proper owner"
     pick "${1:-latest}"
     STEP=refuse
     restore_pending && die "a restore is not finished (phase $(st_get phase)) — run: abaad-backup recover"
@@ -744,11 +765,14 @@ cmd_restore() {
     KEEP_DOWN=1; OWN_STATE=0; trap '' INT TERM HUP
     local sw; swap_in "$OLD" "$STAGE"; sw=$?
     case $sw in
-        0) ;;
+        0|3) ;;
         1) st_set phase backed-up; KEEP_DOWN=0; OWN_STATE=1; trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
            die "could not close or rename the live database — it is unchanged and open again";;
-        *) st_set phase backed-up; KEEP_DOWN=0; OWN_STATE=1; trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
+        2) st_set phase backed-up; KEEP_DOWN=0; OWN_STATE=1; trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
            die "could not put the restored copy in place — the live database was renamed back and reopened";;
+        *) log "RESTORE SWAP-UNCONFIRMED db=$DB kept=$OLD stage=$STAGE"
+           STAGE=""   # never dropped by the cleanup: it may hold the only copy under a name we could not confirm
+           die "the swap stopped halfway and the live database could not be confirmed open — the site STAYS in maintenance. Run: abaad-backup recover";;
     esac
     STAGE=""; st_set phase swapped
     trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
@@ -757,9 +781,12 @@ cmd_restore() {
     STEP=post-check
     say "5/6 checks on the live database: the app reaches it, accounting, permissions, stock…"
     local why=""
-    fingerprint "$DB" > "$W/fp.live"
-    diff -q "$W/fp.stage" "$W/fp.live" >/dev/null || why="the live database does not read back like the restored copy"
-    invariants "$DB"; [ -z "$BAD" ] || [ -n "$why" ] || why="accounting invariants on the live name:$BAD"
+    [ "$sw" = 0 ] || why="the owner/CONNECT permissions after the swap could not be set and read back"
+    if [ -z "$why" ]; then
+        fingerprint "$DB" > "$W/fp.live"
+        diff -q "$W/fp.stage" "$W/fp.live" >/dev/null || why="the live database does not read back like the restored copy"
+        invariants "$DB"; [ -z "$BAD" ] || [ -n "$why" ] || why="accounting invariants on the live name:$BAD"
+    fi
     if [ -z "$why" ]; then
         if fault postcheck || ! app migrations > "$W/pending" 2>&1; then why="the app cannot read the restored database (artisan migrate:status)"; fi
     fi
@@ -778,19 +805,20 @@ cmd_restore() {
     [ "$MIG_OLDER" = 0 ] || say "    Pending migrations first:  sudo -u $APP_RUN_AS $PHP_BIN $APP_DIR/artisan migrate --force"
 }
 
-rollback_swap() {  # inside a restore that has just swapped: the restored copy steps aside, the kept one comes back
+rollback_swap() {  # inside a restore that has just swapped: the restored copy steps aside, the kept one comes back.
+    # Returns 0 only when the kept database is live again, open and the app's, and the set-aside copy is closed.
     local old; old="$(st_get old)"; ident "$old"
     dbexists "$old" || return 1
     local failed="${DB}_failed_restore_$(date -u +%Y%m%d%H%M%S)"
-    psqlq postgres -c "ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS false" >/dev/null
+    psqlq postgres -c "ALTER DATABASE \"$DB\" ALLOW_CONNECTIONS false" >/dev/null || return 1
     psqlq postgres -c "select pg_terminate_backend(pid) from pg_stat_activity where datname='$DB' and pid <> pg_backend_pid()" >/dev/null
     psqlq postgres -c "ALTER DATABASE \"$DB\" RENAME TO \"$failed\"" >/dev/null || return 1
-    psqlq postgres -c "ALTER DATABASE \"$old\" RENAME TO \"$DB\"" >/dev/null || { psqlq postgres -c "ALTER DATABASE \"$failed\" RENAME TO \"$DB\"" >/dev/null; return 1; }
-    [ -z "$APP_USER" ] || psqlq postgres -c "ALTER DATABASE \"$DB\" OWNER TO \"$APP_USER\"" >/dev/null
-    psqlq postgres -c "GRANT CONNECT ON DATABASE \"$DB\" TO PUBLIC" >/dev/null
-    psqlq postgres -c "REVOKE CONNECT ON DATABASE \"$failed\" FROM PUBLIC" >/dev/null
-    psqlq postgres -c "ALTER DATABASE \"$failed\" OWNER TO CURRENT_USER" >/dev/null
-    psqlq postgres -c "ALTER DATABASE \"$failed\" ALLOW_CONNECTIONS true" >/dev/null
+    if fault rollback2 || ! psqlq postgres -c "ALTER DATABASE \"$old\" RENAME TO \"$DB\"" >/dev/null; then
+        psqlq postgres -c "ALTER DATABASE \"$failed\" RENAME TO \"$DB\"" >/dev/null; return 1
+    fi
+    # the original is live again: from here a re-run must never swap the restored copy back in
+    st_set old "$failed"; st_set phase rolled-back
+    swap_grants "$failed" || return 1
     log "RESTORE ROLLED BACK db=$DB restored-copy-kept-as=$failed"
     say "the restored copy is kept as $failed (drop it when sure: sudo -u postgres dropdb $failed)"
 }
@@ -806,7 +834,7 @@ cmd_rollback_restore() {
     app down || die "could not put the site into maintenance mode"
     app queue-stop || die "could not stop the queue"
     KEEP_DOWN=1
-    rollback_swap || die "the swap back failed — nothing was renamed, or the live name was restored; see: sudo -u postgres psql -l"
+    rollback_swap || die "the swap back did not complete — the site and the queue stay off. See: abaad-backup recover, and sudo -u postgres psql -l"
     st_set phase rolled-back
     say "Done. The site and the queue stay off until you run: abaad-backup resume"
 }
@@ -821,15 +849,23 @@ cmd_recover() {
         swapping|confirmed|down|backed-up)
             if [ "$ph" = swapping ] && [ -n "$(st_get old)" ] && dbexists "$(st_get old)" && { [ -z "$stage" ] || ! dbexists "$stage"; } && dbexists "$DB"; then
                 # killed between the swap and its record: the restored copy IS live, the previous one is kept
-                local o; o="$(st_get old)"; ident "$o"; swap_grants "$o"
+                local o; o="$(st_get old)"; ident "$o"
+                swap_grants "$o" || die "the swap had completed but the permissions could not be set — the site stays off; retry: abaad-backup recover"
                 st_set phase swapped
                 say "the swap had completed: production WAS replaced (kept: $(st_get old)). The site and the queue stay off. Choose:"
                 say "  abaad-backup resume             keep the restored database (run its checks first: abaad-backup verify)"
                 say "  abaad-backup rollback-restore   put the previous database back"
                 return 0
             fi
-            # swapping: the swap renames back on its own failure; check the live name is really there before anything else
+            if [ "$ph" = swapping ] && ! dbexists "$DB" && [ -n "$(st_get old)" ] && dbexists "$(st_get old)"; then
+                # stopped between the two renames: the live data is untouched under the kept name — put it back
+                local o; o="$(st_get old)"; ident "$o"
+                psqlq postgres -c "ALTER DATABASE \"$o\" RENAME TO \"$DB\"" >/dev/null || die "could not rename $o back to $DB — do NOT start the site"
+                say "the live database was put back under its name $DB"
+            fi
+            # the live name must be there, open and the app's before the site comes back
             dbexists "$DB" || die "the live database name $DB does not exist — do NOT start the site. Look: sudo -u postgres psql -l (kept: $(st_get old))"
+            fix_live || die "the live database $DB could not be opened for the app — the site stays off. Look: sudo -u postgres psql -l"
             if [ -n "$stage" ] && dbexists "$stage"; then ident "$stage"; as_pg dropdb "$stage" </dev/null >/dev/null 2>&1 && say "dropped the unfinished staging copy $stage"; fi
             app queue-start || say "WARNING: could not start the queue"
             app up || say "WARNING: could not leave maintenance mode"
@@ -851,6 +887,7 @@ cmd_resume() {
     local ph; ph="$(st_get phase)"
     case "$ph" in verified|rolled-back) ;; *) die "phase $ph — run abaad-backup recover first";; esac
     STEP=lock; lock 0
+    fix_live || die "the live database $DB is not open or not the app's ($APP_USER) — not turning anything on"
     local pending; pending="$(app migrations 2>&1 | grep -cE 'Pending[[:space:]]*$' || true)"
     say "before the queue starts again:"
     has_table "$DB" jobs && say "  waiting jobs:   $(psqlq "$DB" -c "select count(*) from jobs")  (by queue: $(psqlq "$DB" -c "select string_agg(queue||'='||n, ' ') from (select queue, count(*) n from jobs group by 1) x"))"

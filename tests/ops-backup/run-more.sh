@@ -33,6 +33,23 @@ check "T46 the checks after the swap fail: swapped back automatically, live as b
     bash -c "[ $rc -ne 0 ] && grep -q 'previous database is back' <<< '$out' && [ '$(orders)' = '$live_before' ] && [ \$(psql -X -At -d postgres -c \"select count(*) from pg_database where datname like 'abaadtest_failed_restore_%'\") -ge 1 ] && [ \"\$(tail -2 '$W/log/events' | tr '\n' ' ')\" = 'queue-start up ' ] && [ ! -e '$W/state/restore.state' ]"
 check "T46b the database put back belongs to the app again" test "$(Q postgres "select pg_get_userbyid(datdba) from pg_database where datname='abaadtest'")" = appuser
 check "T46c the restored copy set aside is closed to the app" test "$(Q postgres "select bool_or(has_database_privilege('appuser', datname, 'CONNECT')) from pg_database where datname like 'abaadtest_failed_restore_%'")" = f
+Q abaadtest "insert into orders (business_id, total) values (1, 2)" >/dev/null; live_before="$(orders)"
+rm -f "$W/log/events"
+out="$(FAIL_AT=close CONFIRM="$GOOD_FROM" T restore "$good" 2>&1)"; rc=$?
+check "T46d closing the live database fails: nothing renamed, live open as before, site and queue back" \
+    bash -c "[ $rc -ne 0 ] && grep -q 'unchanged and open again' <<< '$out' && [ '$(orders)' = '$live_before' ] && [ \"\$(tail -2 '$W/log/events' | tr '\n' ' ')\" = 'queue-start up ' ] && [ ! -e '$W/state/restore.state' ]"
+rm -f "$W/log/events"
+out="$(FAIL_AT=grants CONFIRM="$GOOD_FROM" T restore "$good" 2>&1)"; rc=$?
+check "T46e the permissions after the swap fail: swapped back, the live database open and the app's, the copy closed, site back" \
+    bash -c "[ $rc -ne 0 ] && grep -q 'permissions after the swap' <<< '$out' && grep -q 'previous database is back' <<< '$out' && [ '$(orders)' = '$live_before' ] && [ \"\$(tail -2 '$W/log/events' | tr '\n' ' ')\" = 'queue-start up ' ] && [ \"\$(psql -X -At -d postgres -c \"select pg_get_userbyid(datdba)||datallowconn from pg_database where datname='abaadtest'\")\" = appusertrue ] && [ \"\$(psql -X -At -d postgres -c \"select bool_or(has_database_privilege('appuser', datname, 'CONNECT')) from pg_database where datname like 'abaadtest_failed_restore_%'\")\" = f ]"
+rm -f "$W/log/events"
+out="$(FAIL_AT=swap2,swapback CONFIRM="$GOOD_FROM" T restore "$good" 2>&1)"; rc=$?
+check "T46f a swap stopped between the renames (live name gone): the site STAYS down, the state stays, nothing dropped" \
+    bash -c "[ $rc -ne 0 ] && grep -q 'STAYS in maintenance' <<< '$out' && [ '$(events)' = 'down queue-stop ' ] && grep -q '^phase=swapping' '$W/state/restore.state' && [ \"\$(psql -X -At -d postgres -c \"select count(*) from pg_database where datname='abaadtest'\")\" = 0 ]"
+out="$(T recover 2>&1)"; rc=$?
+check "T46g recover puts the live database back under its name, open and the app's, drops the staging copy, then the site" \
+    bash -c "[ $rc -eq 0 ] && grep -q 'put back under its name' <<< '$out' && [ '$(orders)' = '$live_before' ] && [ \"\$(psql -X -At -d postgres -c \"select pg_get_userbyid(datdba)||datallowconn from pg_database where datname='abaadtest'\")\" = appusertrue ] && [ \$(psql -X -At -d postgres -c \"select count(*) from pg_database where datname like 'abaadtest_restore_%'\") = 0 ] && [ \"\$(tail -2 '$W/log/events' | tr '\n' ' ')\" = 'queue-start up ' ] && [ ! -e '$W/state/restore.state' ]"
+for d in $(psql -X -At -d postgres -c "select datname from pg_database where datname like 'abaadtest_pre_restore_%' or datname like 'abaadtest_failed_restore_%'"); do dropdb "$d"; done
 
 # ── crashes: kill -9 before the swap, then recover ──────────────────────────
 rm -f "$W/log/events"
@@ -151,10 +168,19 @@ check "T75 pre-deploy still succeeds, prints the alert as a GitHub warning, and 
 out="$(T check 2>&1)"; rc=$?
 check "T76 check with nothing wrong: exit 0" bash -c "[ $rc -eq 0 ] && grep -q 'no alert' <<< '$out'"
 
-# ── pre-deploy in bursts: reuse, and only deploy-made backups are pruned ─────
-sleep 1; nb="$(count)"; a="$(T pre-deploy 2>&1 | tail -1)"; b="$(REUSE_SECS=60 T pre-deploy 2>&1 | tail -1)"
-check "T77 two deploys a few seconds apart share one backup (same name, one new file)" \
-    bash -c "[ '$a' = '$b' ] && grep -q '^OK abaad-' <<< '$a' && [ \$(( $(count) - $nb )) -eq 1 ]"
+# ── every deploy its own fresh backup; a cap, never a reuse; making never deletes ─
+sleep 1; nb="$(count)"; a="$(T pre-deploy 2>&1 | tail -1)"; b="$(T pre-deploy 2>&1 | tail -1)"
+check "T77 two deploys seconds apart each get their OWN fresh backup (two names, two new files)" \
+    bash -c "[ '$a' != '$b' ] && grep -q '^OK abaad-' <<< '$a' && grep -q '^OK abaad-' <<< '$b' && [ \$(( $(count) - $nb )) -eq 2 ]"
+nb="$(count)"; out="$(PREDEPLOY_MAX_PER_DAY=1 T pre-deploy 2>&1)"; rc=$?
+check "T77b past PREDEPLOY_MAX_PER_DAY in 24 h the pre-deploy is refused (the deploy stops), nothing made, nothing removed" \
+    bash -c "[ $rc -ne 0 ] && grep -q 'pre-deploy backups in 24 h' <<< '$out' && [ $(count) -eq $nb ]"
+sleep 1; nb="$(count)"; out="$(KEEP_DAYS=0 KEEP_MIN=0 T pre-deploy 2>&1)"; rc=$?
+check "T77c pre-deploy never lets abaad-backup.sh prune, even with KEEP_DAYS=0 KEEP_MIN=0 (the 2020 backup stays)" \
+    bash -c "[ $rc -eq 0 ] && [ $(count) -eq $(( nb + 1 )) ] && [ -f '$old' ]"
+sleep 1; nb="$(count)"; out="$(KEEP_DAYS=0 KEEP_MIN=0 T create 2>&1)"; rc=$?
+check "T77d create (root by hand) does not prune either: only the daily run (PRUNE=1) may" \
+    bash -c "[ $rc -eq 0 ] && [ $(count) -eq $(( nb + 1 )) ] && [ -f '$old' ]"
 nd="$(grep -lx 'made_by=pre-deploy' "$W"/out/abaad-*.manifest 2>/dev/null | wc -l | tr -d ' ')"
 others="$(grep -Lx 'made_by=pre-deploy' "$W"/out/abaad-*.manifest | sort | tr '\n' ' ')"
 sleep 1; nb="$(count)"; out="$(KEEP_PREDEPLOY=1 T pre-deploy 2>&1)"; rc=$?

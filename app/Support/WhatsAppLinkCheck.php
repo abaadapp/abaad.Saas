@@ -65,6 +65,9 @@ final class WhatsAppLinkCheck
     /** لم تقل ميتا أمستقلٌّ الرقمُ أم على تطبيق الأعمال — فلا يُربط */
     public const NUMBER_TYPE_UNKNOWN = 'number_type_unknown';
 
+    /** رقمٌ ليس على تطبيق واتساب للأعمال، والتطبيقُ هو الطريقُ المفتوحُ وحده */
+    public const NOT_ON_BUSINESS_APP = 'not_on_business_app';
+
     /** لم تُقرأ `subscribed_apps` — قبل النداء أو بعده — فلا يُحفظ شيء */
     public const SUBSCRIPTION_UNVERIFIABLE = 'subscription_unverifiable';
 
@@ -556,6 +559,7 @@ final class WhatsAppLinkCheck
             self::NUMBER_NOT_IN_WABA => __('الرقم الذي اخترته ليس ضمن حسابك عند ميتا — أعد الربط.'),
             self::NUMBER_TAKEN => __('هذا الرقم مربوطٌ بحسابٍ آخر.'),
             self::COEXISTENCE_NOT_CHOSEN => __('هذا الرقم يعمل على تطبيق واتساب للأعمال في الهاتف. لم يُربط: التعايش مع التطبيق لا يُستعمل إلّا باختيارٍ صريح.'),
+            self::NOT_ON_BUSINESS_APP => __('هذا الرقم ليس على تطبيق واتساب للأعمال — لم يُربط ولم يتغيّر شيء. ثبّت التطبيق على هاتفك وسجّل رقمك فيه، ثم أعد الربط.'),
             self::NUMBER_TYPE_UNKNOWN => __('تعذّر التأكّد من نوع هذا الرقم عند ميتا (رقم Cloud API مستقل أم على تطبيق واتساب للأعمال) — لم يُربط ولم يتغيّر شيء. أعد المحاولة بعد قليل.'),
             self::SUBSCRIPTION_UNVERIFIABLE => __('تعذّر التحقّق من اشتراك تطبيق أبعاد في إشعارات حسابك عند ميتا — لم يُحفظ الربط ولم يتغيّر شيء. أعد المحاولة بعد قليل.'),
             self::SUBSCRIPTION_UNPROVEN => __('لم يثبت اشتراك أبعاد في إشعارات هذا الحساب — بقي ربطك الحاليّ كما هو.'),

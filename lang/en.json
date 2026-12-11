@@ -12942,5 +12942,10 @@
     "حتى تاريخ الطباعة": "as at the print date",
     "المستند اللاحق": "Following document",
     "ملغاة جزئيًّا": "Partly cancelled",
-    "صافي الفاتورة": "Net invoice"
+    "صافي الفاتورة": "Net invoice",
+    "نوع الإشعار": "Note type",
+    "إلغاء الطلب :order": "Cancellation of order :order",
+    "خصم على بنود الطلب :order": "Discount on the lines of order :order",
+    "تصحيح على بنود الطلب :order": "Correction on the lines of order :order",
+    "إرجاع من الطلب :order": "Return from order :order"
 }

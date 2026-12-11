@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\CustomerInvoiceController;
 use App\Models\CustomerCreditNote;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
+use App\Support\DocumentPaper;
 use App\Support\InvoiceAfterDocuments;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -163,5 +164,33 @@ class CaseThreePaperTest extends TestCase
         $this->assertSame([50.0, 50.0], [$before['customer_credit'], $before['customer_credit_total']]);
         $this->assertSame([50.0, 80.0], [$later['customer_credit'], $later['customer_credit_total']]);
         $this->assertSame(Carbon::now()->format('Y-m-d'), $later['as_of']);
+    }
+
+    public function test_the_big_figure_stays_the_issued_total_and_the_net_is_only_in_the_summary(): void
+    {
+        [$invoice] = $this->cancelledWithFifty();
+        $inv = $invoice->fresh();
+        $html = CustomerInvoiceController::paper($this->shop->id, $inv, $inv->paidTotal(), $inv->outstanding(), null)->render();
+
+        $this->assertMatchesRegularExpression('#class="fig">\s*120\.000#u', $html, 'the heading is the invoice total as issued');
+        $this->assertStringContainsString('ملغاة', $html, 'and its status sits beside it');
+        // والصافي (0.000) في سلّم التسوية وحده
+        $this->assertDoesNotMatchRegularExpression('#class="fig">\s*0\.000#u', $html);
+        $this->assertStringContainsString('صافي الفاتورة بعد الإشعارات', $html);
+    }
+
+    public function test_a_credit_note_named_to_an_order_says_its_type_and_an_unnamed_one_stays_as_on_main(): void
+    {
+        [$invoice, $order] = $this->cancelledWithFifty();
+        [$discount, $cancel] = CustomerCreditNote::orderBy('id')->get()->all();
+        $kind = fn ($n) => collect(DocumentPaper::forCreditNote($n->fresh('invoice'))['meta'])->firstWhere('label', 'نوع الإشعار')['value'] ?? null;
+
+        $this->assertSame('خصم على بنود الطلب '.$order->number, $kind($discount));
+        $this->assertSame('إلغاء الطلب '.$order->number, $kind($cancel));
+
+        // إشعارٌ بلا طلب (فاتورةٌ أخرى): لا سطرَ للنوع — ورقتُه ورقةُ main
+        $plain = $this->c3Billed([[$this->rose, 4]]);
+        $this->assertSame([], $this->c3Door($plain, ['amount' => 5, 'basis' => CustomerCreditNote::DISCOUNT]));
+        $this->assertNull($kind(CustomerCreditNote::where('customer_invoice_id', $plain->id)->sole()));
     }
 }

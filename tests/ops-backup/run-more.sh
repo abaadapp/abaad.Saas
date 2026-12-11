@@ -235,3 +235,5 @@ sleep 1; out="$(SHRINK_PCT=1000 "${D[@]}" bash "$ROOT/ops/backup/abaad-backup-da
 check "T82c the shrink guard compares ROWS from the manifests (a forced threshold trips it)" \
     bash -c "[ $rc -ne 0 ] && grep -q 'rows, under 1000%' '$W/log/daily-run.status'"
 rm -f "$W/log/daily-run.status"
+
+. "$ROOT/tests/ops-backup/run-console.sh"

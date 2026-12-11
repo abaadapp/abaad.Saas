@@ -24,9 +24,10 @@
     $rows = array_values(array_filter($totals ?? [], fn ($r) => filled($r['value'] ?? null)));
     /*
      * ووُسِّعت التسميةُ لسلّم تسويةِ فاتورةٍ تلاها مستند (`wide`): تسمياتُه أطول («رصيد العميل الدائن الكلّي — حتى تاريخ الطباعة»)،
-     * فلا تلتفّ في عمودٍ ضيّق ولا تنقسم التواريخُ بين سطرين، ويبقى السلّم تحت الجدول في الصفحة الأولى. وبغيره الأعمدةُ كما كانت حرفًا.
+     * فلا تلتفّ في عمودٍ ضيّق ولا تنقسم التواريخُ بين سطرين، ويبقى السلّم تحت الجدول في الصفحة الأولى. وتسميتاه (العربيّة والإنجليزيّة) في سطرٍ واحد
+     * بدل سطرين — بالمقاس نفسِه — ليتّسع رمزُ التحقّق في الصفحة نفسِها للفاتورة القصيرة. وبغيره الأعمدةُ كما كانت حرفًا.
      */
-    $w = ($wide ?? false) ? [30, 48, 22] : [58, 18, 24];
+    $w = ($wide ?? false) ? [6, 66, 28] : [58, 18, 24];
     $nowrap = ($wide ?? false) ? ' style="white-space:nowrap"' : '';
 @endphp
 
@@ -37,8 +38,8 @@
             <tr class="{{ ($row['grand'] ?? false) ? 'grand' : '' }}">
                 <td style="width:{{ $w[0] }}%"></td>
                 <td style="width:{{ $w[1] }}%" class="lblcell">
-                    <span class="lbl">{{ $first }}</span>@if (filled($row['hint'] ?? null))&nbsp;<span class="lbl2 ltr"{!! $nowrap !!}>{{ $row['hint'] }}</span>{!! filled($row['hint_date'] ?? null) ? ' <span class="lbl2" dir="ltr" style="white-space:nowrap">'.e($row['hint_date']).'</span>' : '' !!}@endif
-                    @if ($second !== '')
+                    <span class="lbl">{{ $first }}</span>{!! ($wide ?? false) && $second !== '' ? ' <span class="lbl2">'.e($second).'</span>' : '' !!}@if (filled($row['hint'] ?? null))&nbsp;<span class="lbl2 ltr"{!! $nowrap !!}>{{ ($wide ?? false) ? str_replace(' ', "\u{00A0}", (string) $row['hint']) : $row['hint'] }}</span>{!! filled($row['hint_date'] ?? null) ? ' <span class="lbl2" dir="ltr" style="white-space:nowrap">'.e($row['hint_date']).'</span>' : '' !!}@endif
+                    @if ($second !== '' && ! ($wide ?? false))
                         <br><span class="lbl2">{{ $second }}</span>
                     @endif
                 </td>

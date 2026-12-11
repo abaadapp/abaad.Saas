@@ -45,7 +45,8 @@ class CaseThreePaperTest extends TestCase
         $inv = $invoice->fresh();
         $html = CustomerInvoiceController::paper($this->shop->id, $inv, $inv->paidTotal(), $inv->outstanding(), null)->render();
 
-        return trim(preg_replace('/\s+/', ' ', strip_tags(preg_replace('#<style.*?</style>#s', '', $html))));
+        // والفراغُ غيرُ القابل للكسر في تسمية السلّم (يمنع التفافَ «حتى تاريخ الطباعة») يُقرأ فراغًا عاديًّا
+        return trim(preg_replace('/[\s\x{00A0}]+/u', ' ', strip_tags(preg_replace('#<style.*?</style>#s', '', $html))));
     }
 
     #[DataProvider('fundings')]

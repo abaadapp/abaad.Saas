@@ -123,12 +123,9 @@ class CaseThreePdfTest extends TestCase
         $ops = self::textOpsPerPage($invoicePdf);
         $pages = count($ops);
         if ($lines <= 2) {
-            // سلّمُ التسوية كلُّه تحت جدول المستندات في الصفحة الأولى؛ وما سُمح بصفحةٍ ثانية إلّا لرمز التحقّق (نصّان: تسميتُه ورقمُ الصفحة)
-            $this->assertLessThanOrEqual(2, $pages, json_encode($ops));
-            if ($pages === 2) {
-                $this->assertLessThanOrEqual(3, $ops[1], 'page 2 carries only the verification code: '.json_encode($ops));
-            }
-            $this->assertGreaterThan(60, $ops[0], 'the summary is on page 1: '.json_encode($ops));
+            // الفاتورةُ القصيرة صفحةٌ واحدة: السلّمُ ورمزُ التحقّق معًا في الأولى (لا صفحةَ ثانيةً لرمزٍ وحدَه)
+            $this->assertSame(1, $pages, 'a short invoice with its summary and QR is one page: '.json_encode($ops));
+            $this->assertGreaterThan(90, $ops[0], 'the summary is on page 1: '.json_encode($ops));
         } else {
             // طويلة: الجدولُ يعبر الصفحات، والسلّمُ لا يتشظّى — يقع كلُّه في الأخيرة (٩ أسطر بتسمياتها) لا نصفُه في صفحةٍ ونصفُه في أخرى
             $this->assertGreaterThanOrEqual(2, $pages, json_encode($ops));

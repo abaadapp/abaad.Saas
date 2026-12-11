@@ -374,7 +374,8 @@ function NewCampaign({ view, onClose }: { view: CampaignsView; onClose: () => vo
  *
  * والعددُ يُكتب بيد التاجر: كلُّ رسالةٍ تُحتسب عليه، وما خرج لا يُسترجع.
  */
-export function CampaignsScreen({ view }: { view: CampaignsView }) {
+/** `section` يحدّده التبويب: الحملاتُ وحدها، أو القوالبُ وحدها — وبلا تبويبٍ الشاشةُ كلُّها */
+export function CampaignsScreen({ view, section }: { view: CampaignsView; section?: 'campaigns' | 'templates' }) {
     const t = useTranslate();
     const [ask, dialog] = useConfirm();
     const [open, setOpen] = useState<'campaign' | 'template' | null>(null);
@@ -414,132 +415,144 @@ export function CampaignsScreen({ view }: { view: CampaignsView }) {
                 <p className="rounded-[10px] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#b91c1c]" data-testid="campaigns-error">{errors.campaign ?? errors.templates}</p>
             )}
 
-            <SettingsSection title="طريقة العمل" icon={ListChecks}>
-                <ol className="space-y-3" data-testid="campaigns-how">
-                    {[
-                        ['اكتب قالب العرض', 'يراجعه واتساب مرة واحدة، ثم تستعمله في حملات كثيرة.'],
-                        ['اختر لمن يُرسل', 'من اشترى قريبًا، أو غاب، أو الكل — ومن طلب الإيقاف لا تصله.'],
-                        ['راجع العدد وأرسل', 'تخرج من رقم متجرك دفعة بعد دفعة، وترى ما وصل وما قُرئ.'],
-                    ].map(([title, line], i) => (
-                        <li key={title} className="flex gap-3">
-                            <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#111] text-[12px] font-bold text-white tabular-nums">{i + 1}</span>
-                            <div>
-                                <p className="font-bold text-[#111]">{t(title)}</p>
-                                <p className="mt-0.5 text-[13px] leading-relaxed text-[#6b7280]">{t(line)}</p>
-                            </div>
-                        </li>
-                    ))}
-                </ol>
-            </SettingsSection>
-
-            <SettingsSection
-                title="الحملات"
-                icon={Megaphone}
-                action={view.may_manage && open !== 'campaign' ? (
-                    <Button type="button" onClick={() => setOpen('campaign')} disabled={! can} data-testid="campaign-new">
-                        <Plus />
-                        {t('حملة جديدة')}
-                    </Button>
-                ) : undefined}
-            >
-                {open === 'campaign' && <div className="mb-6 border-b border-[#f0f0f0] pb-6"><NewCampaign view={view} onClose={() => setOpen(null)} /></div>}
-                <ul className="divide-y divide-[#f0f0f0]" data-testid="campaign-list">
-                    {view.campaigns.map((c) => (
-                        <li key={c.id} className="flex flex-wrap items-start justify-between gap-3 py-3" data-testid={`campaign-${c.id}`}>
-                            <div className="min-w-0 space-y-1">
-                                <p className="flex flex-wrap items-center gap-2 font-bold text-[#111]">
-                                    {c.name}
-                                    <Badge variant={STATUS[c.status].variant}>{t(STATUS[c.status].label)}</Badge>
-                                </p>
-                                <p className="truncate text-[12px] text-[#6b7280]">{c.body}</p>
-                                <p className="text-[12px] text-[#4b4b4b] tabular-nums" data-testid="campaign-counts">
-                                    {t('خرجت :out من :total', { out: c.counts.out + c.counts.failed, total: c.total })} · {t('وصلت :n', { n: c.counts.delivered })} · {t('قُرئت :n', { n: c.counts.read })}
-                                    {c.counts.failed > 0 && <> · <span className="text-[#b91c1c]">{t('فشلت :n', { n: c.counts.failed })}</span></>}
-                                    {c.counts.skipped > 0 && <> · {t('تُخطّيت :n', { n: c.counts.skipped })}</>}
-                                </p>
-                                {c.failures.length > 0 && (
-                                    <p className="text-[12px] text-[#6b7280]" data-testid="campaign-failures">{c.failures.slice(0, 3).map((f) => `${f.why}: ${f.n}`).join(' · ')}</p>
-                                )}
-                                {c.why && <p className="text-[12px] text-[#b45309]" data-testid="campaign-why">{c.why}</p>}
-                                <p className="text-[11px] text-[#9ca3af]">
-                                    {c.status === 'scheduled' ? t('تبدأ :when', { when: when(c.scheduled_at) }) : c.finished_at ? t('انتهت :when', { when: when(c.finished_at) }) : when(c.started_at)}
-                                </p>
-                            </div>
-                            {view.may_manage && ['scheduled', 'sending', 'paused'].includes(c.status) && (
-                                <div className="flex items-center gap-2">
-                                    {c.status === 'paused' ? (
-                                        <Button type="button" variant="outline" onClick={() => act(c, 'resume')} disabled={view.obstacle !== null} data-testid="campaign-resume"><Play />{t('استأنف')}</Button>
-                                    ) : (
-                                        <Button type="button" variant="outline" onClick={() => act(c, 'pause')} data-testid="campaign-pause"><Pause />{t('أوقف')}</Button>
-                                    )}
-                                    <Button type="button" variant="outline" onClick={() => act(c, 'cancel')} aria-label={t('ألغِ الحملة')} data-testid="campaign-cancel"><X /></Button>
+            {section !== 'templates' && (
+                <>
+                <SettingsSection title="طريقة العمل" icon={ListChecks}>
+                    <ol className="space-y-3" data-testid="campaigns-how">
+                        {[
+                            ['اكتب قالب العرض', 'يراجعه واتساب مرة واحدة، ثم تستعمله في حملات كثيرة.'],
+                            ['اختر لمن يُرسل', 'من اشترى قريبًا، أو غاب، أو الكل — ومن طلب الإيقاف لا تصله.'],
+                            ['راجع العدد وأرسل', 'تخرج من رقم متجرك دفعة بعد دفعة، وترى ما وصل وما قُرئ.'],
+                        ].map(([title, line], i) => (
+                            <li key={title} className="flex gap-3">
+                                <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#111] text-[12px] font-bold text-white tabular-nums">{i + 1}</span>
+                                <div>
+                                    <p className="font-bold text-[#111]">{t(title)}</p>
+                                    <p className="mt-0.5 text-[13px] leading-relaxed text-[#6b7280]">{t(line)}</p>
                                 </div>
-                            )}
-                        </li>
-                    ))}
-                </ul>
-                {view.campaigns.length === 0 && open !== 'campaign' && <p className="text-[13px] text-[#6b7280]" data-testid="campaign-empty">{t('لا حملة بعد.')}</p>}
-            </SettingsSection>
+                            </li>
+                        ))}
+                    </ol>
+                </SettingsSection>
 
-            <SettingsSection
-                title="قوالب العروض"
-                description="يراجعها واتساب قبل استعمالها."
-                icon={MessageSquareText}
-                action={view.may_manage ? (
-                    <div className="flex flex-wrap gap-2">
-                        {view.templates.length > 0 && (
-                            <Button type="button" variant="outline" onClick={() => router.post(route('admin.marketing.whatsapp.campaigns.templates.sync'), {}, { preserveScroll: true })} data-testid="template-sync">
-                                <RefreshCw />
-                                {t('حدّث حالها')}
-                            </Button>
-                        )}
-                        {open !== 'template' && (
-                            <Button type="button" onClick={() => setOpen('template')} disabled={! can || view.templates.length >= view.limits.templates} data-testid="template-new">
-                                <Plus />
-                                {t('قالب جديد')}
-                            </Button>
-                        )}
-                    </div>
-                ) : undefined}
-            >
-                {open === 'template' && <div className="mb-6 border-b border-[#f0f0f0] pb-6"><NewTemplate view={view} onClose={() => setOpen(null)} /></div>}
-                <ul className="divide-y divide-[#f0f0f0]">
-                    {view.templates.map((x) => (
-                        <li key={x.id} className="flex flex-wrap items-start justify-between gap-3 py-3" data-testid={`template-${x.id}`}>
-                            <div className="min-w-0 space-y-1">
-                                <p className="flex flex-wrap items-center gap-2 font-bold text-[#111]">
-                                    {x.title}
-                                    <Badge variant={x.status === 'APPROVED' ? 'success' : x.status === 'PENDING' ? 'neutral' : 'warning'}>{t(x.label)}</Badge>
-                                </p>
-                                <p className="line-clamp-2 whitespace-pre-line text-[12px] text-[#6b7280]">{x.preview}</p>
-                                {x.why && <p className="text-[12px] text-[#b91c1c]">{x.why}</p>}
-                                {x.status === 'APPROVED' && ! x.usable && <p className="text-[12px] text-[#b45309]">{t('من رقم رُبط قبل هذا — لا يُرسل من رقمك الآن.')}</p>}
-                            </div>
-                            {view.may_manage && (
-                                <Button type="button" variant="outline" aria-label={t('حذف')} onClick={() => removeTemplate(x)} data-testid="template-delete"><Trash2 /></Button>
-                            )}
-                        </li>
-                    ))}
-                </ul>
-                {view.templates.length === 0 && open !== 'template' && <p className="text-[13px] text-[#6b7280]">{t('لا قالب بعد — ابدأ بواحد.')}</p>}
-            </SettingsSection>
+                <SettingsSection
+                    title="الحملات"
+                    icon={Megaphone}
+                    action={view.may_manage && open !== 'campaign' ? (
+                        <Button type="button" onClick={() => setOpen('campaign')} disabled={! can} data-testid="campaign-new">
+                            <Plus />
+                            {t('حملة جديدة')}
+                        </Button>
+                    ) : undefined}
+                >
+                    {open === 'campaign' && <div className="mb-6 border-b border-[#f0f0f0] pb-6"><NewCampaign view={view} onClose={() => setOpen(null)} /></div>}
+                    <ul className="divide-y divide-[#f0f0f0]" data-testid="campaign-list">
+                        {view.campaigns.map((c) => (
+                            <li key={c.id} className="flex flex-wrap items-start justify-between gap-3 py-3" data-testid={`campaign-${c.id}`}>
+                                <div className="min-w-0 space-y-1">
+                                    <p className="flex flex-wrap items-center gap-2 font-bold text-[#111]">
+                                        {c.name}
+                                        <Badge variant={STATUS[c.status].variant}>{t(STATUS[c.status].label)}</Badge>
+                                    </p>
+                                    <p className="truncate text-[12px] text-[#6b7280]">{c.body}</p>
+                                    <p className="text-[12px] text-[#4b4b4b] tabular-nums" data-testid="campaign-counts">
+                                        {t('خرجت :out من :total', { out: c.counts.out + c.counts.failed, total: c.total })} · {t('وصلت :n', { n: c.counts.delivered })} · {t('قُرئت :n', { n: c.counts.read })}
+                                        {c.counts.failed > 0 && <> · <span className="text-[#b91c1c]">{t('فشلت :n', { n: c.counts.failed })}</span></>}
+                                        {c.counts.skipped > 0 && <> · {t('تُخطّيت :n', { n: c.counts.skipped })}</>}
+                                    </p>
+                                    {c.failures.length > 0 && (
+                                        <p className="text-[12px] text-[#6b7280]" data-testid="campaign-failures">{c.failures.slice(0, 3).map((f) => `${f.why}: ${f.n}`).join(' · ')}</p>
+                                    )}
+                                    {c.why && <p className="text-[12px] text-[#b45309]" data-testid="campaign-why">{c.why}</p>}
+                                    <p className="text-[11px] text-[#9ca3af]">
+                                        {c.status === 'scheduled' ? t('تبدأ :when', { when: when(c.scheduled_at) }) : c.finished_at ? t('انتهت :when', { when: when(c.finished_at) }) : when(c.started_at)}
+                                    </p>
+                                </div>
+                                {view.may_manage && ['scheduled', 'sending', 'paused'].includes(c.status) && (
+                                    <div className="flex items-center gap-2">
+                                        {c.status === 'paused' ? (
+                                            <Button type="button" variant="outline" onClick={() => act(c, 'resume')} disabled={view.obstacle !== null} data-testid="campaign-resume"><Play />{t('استأنف')}</Button>
+                                        ) : (
+                                            <Button type="button" variant="outline" onClick={() => act(c, 'pause')} data-testid="campaign-pause"><Pause />{t('أوقف')}</Button>
+                                        )}
+                                        <Button type="button" variant="outline" onClick={() => act(c, 'cancel')} aria-label={t('ألغِ الحملة')} data-testid="campaign-cancel"><X /></Button>
+                                    </div>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                    {view.campaigns.length === 0 && open !== 'campaign' && <p className="text-[13px] text-[#6b7280]" data-testid="campaign-empty">{t('لا حملة بعد.')}</p>}
+                </SettingsSection>
+                </>
+            )}
 
-            <SettingsSection title="من طلب الإيقاف" description="لا تصلهم حملة. وتصلهم رسائل طلباتهم كالمعتاد." icon={BellOff}>
-                <p className="text-[13px] text-[#111] tabular-nums" data-testid="optouts-total">{t(':n رقم', { n: view.optouts.total })}</p>
-                {view.may_manage && (
-                    <form
-                        className="mt-3 flex flex-wrap gap-2"
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            router.post(route('admin.marketing.whatsapp.campaigns.optouts.store'), { phone }, { preserveScroll: true, onSuccess: () => setPhone('') });
-                        }}
-                    >
-                        <Input className="max-w-[220px]" value={phone} dir="ltr" inputMode="tel" placeholder="9123 4567" onChange={(e) => setPhone(e.target.value)} data-testid="optout-phone" />
-                        <Button type="submit" variant="outline" disabled={phone.trim() === ''} data-testid="optout-add">{t('أضف رقمًا')}</Button>
-                    </form>
-                )}
-                {errors.phone && <p className="mt-2 text-[12px] text-[#b91c1c]">{errors.phone}</p>}
-            </SettingsSection>
+            {section !== 'campaigns' && (
+                <>
+                <SettingsSection
+                    title="قوالب العروض"
+                    description="يراجعها واتساب قبل استعمالها."
+                    icon={MessageSquareText}
+                    action={view.may_manage ? (
+                        <div className="flex flex-wrap gap-2">
+                            {view.templates.length > 0 && (
+                                <Button type="button" variant="outline" onClick={() => router.post(route('admin.marketing.whatsapp.campaigns.templates.sync'), {}, { preserveScroll: true })} data-testid="template-sync">
+                                    <RefreshCw />
+                                    {t('حدّث حالها')}
+                                </Button>
+                            )}
+                            {open !== 'template' && (
+                                <Button type="button" onClick={() => setOpen('template')} disabled={! can || view.templates.length >= view.limits.templates} data-testid="template-new">
+                                    <Plus />
+                                    {t('قالب جديد')}
+                                </Button>
+                            )}
+                        </div>
+                    ) : undefined}
+                >
+                    {open === 'template' && <div className="mb-6 border-b border-[#f0f0f0] pb-6"><NewTemplate view={view} onClose={() => setOpen(null)} /></div>}
+                    <ul className="divide-y divide-[#f0f0f0]">
+                        {view.templates.map((x) => (
+                            <li key={x.id} className="flex flex-wrap items-start justify-between gap-3 py-3" data-testid={`template-${x.id}`}>
+                                <div className="min-w-0 space-y-1">
+                                    <p className="flex flex-wrap items-center gap-2 font-bold text-[#111]">
+                                        {x.title}
+                                        <Badge variant={x.status === 'APPROVED' ? 'success' : x.status === 'PENDING' ? 'neutral' : 'warning'}>{t(x.label)}</Badge>
+                                    </p>
+                                    <p className="line-clamp-2 whitespace-pre-line text-[12px] text-[#6b7280]">{x.preview}</p>
+                                    {x.why && <p className="text-[12px] text-[#b91c1c]">{x.why}</p>}
+                                    {x.status === 'APPROVED' && ! x.usable && <p className="text-[12px] text-[#b45309]">{t('من رقم رُبط قبل هذا — لا يُرسل من رقمك الآن.')}</p>}
+                                </div>
+                                {view.may_manage && (
+                                    <Button type="button" variant="outline" aria-label={t('حذف')} onClick={() => removeTemplate(x)} data-testid="template-delete"><Trash2 /></Button>
+                                )}
+                            </li>
+                        ))}
+                    </ul>
+                    {view.templates.length === 0 && open !== 'template' && <p className="text-[13px] text-[#6b7280]">{t('لا قالب بعد — ابدأ بواحد.')}</p>}
+                </SettingsSection>
+                </>
+            )}
+
+            {section !== 'templates' && (
+                <>
+                <SettingsSection title="من طلب الإيقاف" description="لا تصلهم حملة. وتصلهم رسائل طلباتهم كالمعتاد." icon={BellOff}>
+                    <p className="text-[13px] text-[#111] tabular-nums" data-testid="optouts-total">{t(':n رقم', { n: view.optouts.total })}</p>
+                    {view.may_manage && (
+                        <form
+                            className="mt-3 flex flex-wrap gap-2"
+                            onSubmit={(e) => {
+                                e.preventDefault();
+                                router.post(route('admin.marketing.whatsapp.campaigns.optouts.store'), { phone }, { preserveScroll: true, onSuccess: () => setPhone('') });
+                            }}
+                        >
+                            <Input className="max-w-[220px]" value={phone} dir="ltr" inputMode="tel" placeholder="9123 4567" onChange={(e) => setPhone(e.target.value)} data-testid="optout-phone" />
+                            <Button type="submit" variant="outline" disabled={phone.trim() === ''} data-testid="optout-add">{t('أضف رقمًا')}</Button>
+                        </form>
+                    )}
+                    {errors.phone && <p className="mt-2 text-[12px] text-[#b91c1c]">{errors.phone}</p>}
+                </SettingsSection>
+                </>
+            )}
 
             {! view.may_manage && <p className="text-[12px] text-[#9ca3af]">{t('إنشاء الحملات وإرسالها لصاحب الحساب.')}</p>}
         </>
@@ -547,16 +560,18 @@ export function CampaignsScreen({ view }: { view: CampaignsView }) {
 }
 
 export default function MarketingWhatsappCampaigns() {
-    const { view, automations } = usePage<PageProps<{ view: CampaignsView; automations?: boolean }>>().props;
+    const page = usePage<PageProps<{ view: CampaignsView; automations?: boolean }>>();
+    const { view, automations } = page.props;
+    const section = page.url?.includes('tab=templates') ? 'templates' : 'campaigns';
     const t = useTranslate();
 
     return (
         <AdminLayout title="حملات واتساب">
             <BackLink routeName="admin.marketing.whatsapp" href={route('admin.marketing.whatsapp')} label="إشعارات واتساب" />
             <PageHeader title="حملات واتساب" subtitle={t('عرض يصل عملاءك من رقم متجرك — بقالب يعتمده واتساب')} />
-            <WhatsappTabs active="campaigns" campaigns automations={automations === true} />
+            <WhatsappTabs active={section} campaigns automations={automations === true} />
             <SettingsPage width="wide">
-                <CampaignsScreen view={view} />
+                <CampaignsScreen view={view} section={section} />
             </SettingsPage>
         </AdminLayout>
     );

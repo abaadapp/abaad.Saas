@@ -43,7 +43,7 @@ export default function FirstCampaignSteps({ steps }: { steps: FirstCampaign }) 
                         </div>
                         {! ok && action && routeName && (
                             <Button asChild variant="outline" size="sm">
-                                <Link href={route(routeName)}>{t(action)}</Link>
+                                <Link href={key === 'template' ? route(routeName, { tab: 'templates' }) : route(routeName)}>{t(action)}</Link>
                             </Button>
                         )}
                     </li>

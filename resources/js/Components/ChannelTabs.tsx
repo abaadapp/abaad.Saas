@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { Bot, Megaphone, SlidersHorizontal, Zap, type LucideIcon } from 'lucide-react';
+import { Bot, FileText, Megaphone, SlidersHorizontal, Zap, type LucideIcon } from 'lucide-react';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
@@ -13,6 +13,7 @@ interface Tab {
     key: string;
     label: string;
     routeName: string;
+    params?: Record<string, string>;
     icon: LucideIcon;
     show: boolean;
 }
@@ -27,10 +28,10 @@ function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
 
     return (
         <nav className="mb-5 no-scrollbar flex gap-1 overflow-x-auto border-b border-[var(--ui-border,#e8e8e8)]" data-testid="channel-tabs">
-            {visible.map(({ key, label, routeName, icon: Icon }) => (
+            {visible.map(({ key, label, routeName, params, icon: Icon }) => (
                 <Link
                     key={key}
-                    href={route(routeName)}
+                    href={params ? route(routeName, params) : route(routeName)}
                     aria-current={key === active ? 'page' : undefined}
                     className={cn(
                         '-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-[13px] font-semibold',
@@ -45,12 +46,13 @@ function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
     );
 }
 
-export function WhatsappTabs({ active, campaigns, automations }: { active: 'campaigns' | 'automations' | 'settings'; campaigns: boolean; automations: boolean }) {
+export function WhatsappTabs({ active, campaigns, automations }: { active: 'campaigns' | 'templates' | 'automations' | 'settings'; campaigns: boolean; automations: boolean }) {
     return (
         <Tabs
             active={active}
             tabs={[
                 { key: 'campaigns', label: 'الحملات', routeName: 'admin.marketing.whatsapp.campaigns', icon: Megaphone, show: campaigns },
+                { key: 'templates', label: 'القوالب', routeName: 'admin.marketing.whatsapp.campaigns', params: { tab: 'templates' }, icon: FileText, show: campaigns },
                 { key: 'automations', label: 'الردود التلقائية', routeName: 'admin.integrations.whatsapp.automations', icon: Bot, show: automations },
                 { key: 'settings', label: 'الإعدادات', routeName: 'admin.integrations.whatsapp', icon: SlidersHorizontal, show: true },
             ]}

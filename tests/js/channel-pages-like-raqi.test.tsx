@@ -40,7 +40,13 @@ describe('قبل حملتك الأولى', () => {
         render(<FirstCampaignSteps steps={{ connected: true, template: false, customers: false }} />);
 
         expect(screen.getByText('1/3')).toBeInTheDocument();
-        expect(screen.getByTestId('first-campaign-template').querySelector('a')).toHaveAttribute('href', '/admin.marketing.whatsapp.campaigns');
+        expect(screen.getByTestId('first-campaign-template').querySelector('a')).toHaveAttribute('href', '/admin.marketing.whatsapp.campaigns/templates');
+    });
+
+    it('ورقم مربوط بلا دفع لا يقال له «اربط»', () => {
+        render(<FirstCampaignSteps steps={{ connected: false, awaiting_billing: true, template: false, customers: false }} />);
+
+        expect(screen.getByTestId('first-campaign-connected')).toHaveTextContent('رقمك مربوط');
     });
 
     it('وتختفي حين تكتمل', () => {

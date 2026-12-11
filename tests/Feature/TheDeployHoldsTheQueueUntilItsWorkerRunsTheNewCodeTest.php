@@ -137,6 +137,8 @@ class TheDeployHoldsTheQueueUntilItsWorkerRunsTheNewCodeTest extends TestCase
             'php' => $log.'; case "$*" in *"migrate --force"*) '.$migrate.';; *"abaad:deploy-state"*) '.$state.';; *"queue:restart"*) [ "${FAIL_RESTART:-}" = 1 ] && exit 1; g=$(cat "$ROOT/gen" 2>/dev/null || echo 0); echo $((g+1)) > "$ROOT/gen"; rm -f "$ROOT/unit.count";; *"queue:resume"*) touch "$ROOT/resumed";; esac; true',
             'systemctl' => 'case "$1" in show) '.$unit.';; esac; '.$log.'; [ "${FAIL_RELOAD:-}" = 1 ] && exit 1; true',
             'curl' => $log.'; printf "%s" "${HEALTH_CODE:-200}"',
+            // النسخةُ قبل النشر (أداةُ الخادم): تنجح وتُسمّي نسختها
+            'abaad-backup' => $log.'; echo "OK abaad-20261210-000000.cms"',
             // النومُ يُسجَّل ولا يُنتظر
             'sleep' => $log,
             // وgit الحقيقيُّ يجري — ويُسجَّل قبله، فيُعرف أنّ الطابور وقف قبل أن يتبدّل الكود
@@ -171,6 +173,7 @@ class TheDeployHoldsTheQueueUntilItsWorkerRunsTheNewCodeTest extends TestCase
             'GIT_CONFIG_NOSYSTEM' => '1',
             'DEPLOY_DETACHED' => '1',
             'ROLLBACK_DETACHED' => '1',
+            'BACKUP_TOOL' => $this->root.'/bin/abaad-backup',
         ]);
         $out = stream_get_contents($pipes[1]).stream_get_contents($pipes[2]);
         $rc = proc_close($proc);
@@ -616,7 +619,7 @@ class TheDeployHoldsTheQueueUntilItsWorkerRunsTheNewCodeTest extends TestCase
             'ROOT' => $this->root, 'APP_DIR' => $this->root.'/app', 'APP_USER' => 'www-data',
             'STATE_DIR' => $this->root.'/state', 'HEALTH_URL' => 'http://health.test', 'CALLS' => $this->root.'/calls.log',
             'PHP_BIN' => 'php', 'SYSTEMCTL' => 'systemctl', 'GIT_CONFIG_NOSYSTEM' => '1',
-            'DEPLOY_DETACHED' => '1', 'BLOCK_BUILD' => '1',
+            'DEPLOY_DETACHED' => '1', 'BLOCK_BUILD' => '1', 'BACKUP_TOOL' => $this->root.'/bin/abaad-backup',
         ];
         $first = proc_open(['bash', base_path('scripts/deploy.sh')], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $this->root, $env);
         // ويُطلق النشرُ الأوّل مهما سقط من هذا الاختبار — لا يبقى بعده ينتظر إشارةً لا تأتي
@@ -1086,7 +1089,7 @@ class TheDeployHoldsTheQueueUntilItsWorkerRunsTheNewCodeTest extends TestCase
             'ROOT' => $this->root, 'APP_DIR' => $this->root.'/app', 'APP_USER' => 'www-data',
             'STATE_DIR' => $this->root.'/state', 'HEALTH_URL' => 'http://health.test', 'CALLS' => $this->root.'/calls.log',
             'PHP_BIN' => 'php', 'SYSTEMCTL' => 'systemctl', 'GIT_CONFIG_NOSYSTEM' => '1',
-            'DEPLOY_DETACHED' => '1', 'BLOCK_BUILD' => '1',
+            'DEPLOY_DETACHED' => '1', 'BLOCK_BUILD' => '1', 'BACKUP_TOOL' => $this->root.'/bin/abaad-backup',
         ];
         $deploy = proc_open(['bash', base_path('scripts/deploy.sh')], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $this->root, $env);
         try {

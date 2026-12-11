@@ -65,7 +65,8 @@ class TheAutomaticDeployRunsExactlyTheCheckedCommitTest extends TestCase
 
         $log = 'echo "$(basename "$0") $*" >> "$CALLS"';
         $stubs = [
-            'sudo' => $log.'; for a in "$@"; do [ "$a" = -l ] && exit 1; done; for a in "$@"; do [ "$a" = migrate ] && echo "   INFO  Nothing to migrate."; done; exit 0',
+            // والنسخةُ قبل النشر (أداةُ الخادم بصلاحية root): تنجح وتُسمّي نسختها
+            'sudo' => $log.'; case "$*" in *"abaad-backup pre-deploy") echo "OK abaad-20261210-000000.cms"; exit 0;; esac; for a in "$@"; do [ "$a" = -l ] && exit 1; done; for a in "$@"; do [ "$a" = migrate ] && echo "   INFO  Nothing to migrate."; done; exit 0',
             'systemctl' => $log.'; [ "$1" = show ] && printf "MainPID=4242\nSubState=running\nLoadState=loaded\n"; exit 0',
             'composer' => $log,
             // ويسجّل npm أيَّ ~/.npmrc يقرأ

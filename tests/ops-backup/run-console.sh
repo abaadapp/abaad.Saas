@@ -70,3 +70,33 @@ for c in "restore latest" "create" "prune" "restore-test latest" "merchant 1;id"
     r="$(SSH_ORIGINAL_COMMAND="$c" ABAAD_OPS_SHELL_TEST=1 bash "$ROOT/ops/backup/abaad-ops-shell" 2>&1)"; grep -q '^refused' <<< "$r" || { okw=0; echo "   NOT refused: [$c]"; }
 done
 check "C15 abaad-ops-shell: the read-only views pass, everything else (restore, create, prune, decrypt, odd characters) is refused" test "$okw" = 1
+
+# ── read-only menu: under sudo (the abaad-ops account) a backup or a restore-test is never run ──
+TT() { if [ "$(uname)" != Darwin ]; then script -qec "$1" /dev/null; else script -q /dev/null bash -c "$1"; fi; }
+n0="$(count)"; out="$( (sleep 1; printf '5\n7\n0\n') | TT "SUDO_USER=abaadops bash '$TOOL' menu" 2>&1)"
+check "C16 the menu under sudo (read-only account): 'create' and 'restore-test' only print the root command, nothing runs" \
+    bash -c "[ $(count) -eq $n0 ] && [ \$(grep -c 'يحتاج root' <<< \"\$1\") -eq 2 ] && grep -q 'قراءة فقط' <<< \"\$1\"" _ "$out"
+
+# ── purge copies: reported, never archived, never touched ───────────────────
+mkdir -p "$W/purge/biz9"; printf 'purged-shop-data' > "$W/purge/biz9/x.json"
+sleep 1; PURGE_COPIES_DIR="$W/purge" T files >/dev/null 2>&1
+LST="$(ls -1 "$W"/out/files/*.list | sort | tail -1)"
+check "C17 a purged merchant's copy is NOT in the weekly files backup, and is left as it is" \
+    bash -c "! grep -q 'purge\|biz9' '$LST' && [ -f '$W/purge/biz9/x.json' ]"
+out="$(PURGE_COPIES_DIR="$W/purge" T security 2>&1)"
+check "C17b security reports it (count, not in backups)" bash -c "grep -q '1 files — NOT in the backups' <<< '$out'"
+
+# ── every merchant, present and future, must be proven by a restore-test ───
+Q abaadtest "insert into businesses (name, created_at) values ('synthetic D old', (now() at time zone 'Asia/Muscat') - interval '10 days')" >/dev/null
+DID="$(Q abaadtest "select max(id) from businesses")"
+out="$(T check 2>&1)"; rc=$?
+check "C18 check alerts a merchant older than 8 days that the last restore-test did not read back" \
+    bash -c "[ $rc -ne 0 ] && grep -q 'merchants not proven by the last restore-test: $DID' <<< '$out'"
+sleep 1; T create >/dev/null 2>&1; T restore-test latest >/dev/null 2>&1
+out="$(T check 2>&1)"
+check "C18b after a restore-test that reads it back, the alert is gone" bash -c "! grep -q 'merchants not proven' <<< '$out'"
+
+# ── a merchant's name cannot write to the owner's terminal ──────────────────
+Q abaadtest "update businesses set name = E'evil\\033[2J\\033]0;x\\007name', status = E'act\\033[31mive' where id = $DID" >/dev/null
+out="$(T merchants 2>&1; T merchant "$DID" 2>&1)"
+check "C19 control characters in a merchant's name or status never reach the terminal" bash -c "! printf '%s' \"\$1\" | grep -q \$'\\033' && ! printf '%s' \"\$1\" | grep -q \$'\\007' && grep -q 'evil' <<< \"\$1\"" _ "$out"

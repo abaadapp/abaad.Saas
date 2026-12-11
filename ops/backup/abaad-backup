@@ -85,7 +85,7 @@ WATCH_SECS=5
 DRAIN_SECS=10
 FILES_KEEP=4
 MIN_DISK_FREE_MB=2048
-PURGE_COPIES_DIR=/var/abaad-purge-copies   # BUSINESS_PURGE_LOCAL_ROOT: a purged merchant's local copy (outside storage/app)
+PURGE_COPIES_DIR=/var/abaad-purge-copies   # BUSINESS_PURGE_LOCAL_ROOT: a purged merchant's local copy — reported, never backed up or touched
 SCAN_DIRS="/root /var/backups /srv /home /tmp /dev/shm /var/www/abaad/storage"
 WORKBASE=/dev/shm
 TEST_MODE=0; KEY_PASSIN=""; CONFIRM=""; HOOK=""; FAIL_AT=""
@@ -936,8 +936,8 @@ cmd_files() {
     local st n b; st="$(date -u +%Y%m%d-%H%M%S)"; b="$D/abaad-files-$st"
     [ ! -e "$b.tar.enc" ] || die "a files backup named $(basename "$b") already exists"
     local SRC=() x; for x in storage/app/public storage/app/private .env; do [ -e "$APP_DIR/$x" ] && SRC+=("$x"); done
-    local XTRA=(); [ -d "$PURGE_COPIES_DIR" ] && [ ! -L "$PURGE_COPIES_DIR" ] && [ -n "$(ls -A "$PURGE_COPIES_DIR" 2>/dev/null)" ] \
-        && XTRA=(-C / "${PURGE_COPIES_DIR#/}")     # a purged merchant's local copy lives outside storage/app
+    # NOT $PURGE_COPIES_DIR (a purged merchant's local copy): keeping it in weekly archives would outlive the deletion promise —
+    # owner decision 2026-12-11, until a retention policy is approved. `security` reports it; nothing here reads or deletes it.
     [ "${#SRC[@]}" -gt 0 ] || die "nothing to back up under $APP_DIR"
     local need_kb; need_kb=$(( $(du -sk "${SRC[@]/#/$APP_DIR/}" 2>/dev/null | awk '{s+=$1} END{print s+0}') + MIN_FREE_MB * 1024 ))
     [ "$(df -Pk "$D" | awk 'NR==2{print $4}')" -gt "$need_kb" ] || die "not enough free disk for the files backup (need ${need_kb} KB)"
@@ -949,7 +949,7 @@ cmd_files() {
     local PRE=(); command -v ionice >/dev/null 2>&1 && PRE=(nice -n 19 ionice -c3)
     # tar exit 1 = a file changed while read (an upload during the backup): kept, and said
     # -v lists every entry on stderr (the archive goes to stdout): the entry count comes from the same pass
-    ( ${PRE[@]+"${PRE[@]}"} tar -C "$APP_DIR" --exclude=storage/app/private/backups -cvf - "${SRC[@]}" ${XTRA[@]+"${XTRA[@]}"} 2>"$W/tar.list"; echo $? > "$W/tar.rc" ) \
+    ( ${PRE[@]+"${PRE[@]}"} tar -C "$APP_DIR" --exclude=storage/app/private/backups -cvf - "${SRC[@]}" 2>"$W/tar.list"; echo $? > "$W/tar.rc" ) \
         | tee >(sha_stream > "$W/plain.sha") \
         | openssl enc -aes-256-ctr -pbkdf2 -iter 10000 -salt -pass "file:$W/k" -out "$b.tar.enc.part" 2>"$W/enc.err" \
         || die "the files archive could not be written: $(head -c 160 "$W/enc.err")"
@@ -1027,6 +1027,15 @@ cmd_check() {
     elif [ $(( ( $(date +%s) - $(mtime "$f") ) / 86400 )) -gt 8 ]; then p+=("the newest files backup is more than 8 days old"); fi
     free_mb="$(df -Pk "$OUT" | awk 'NR==2{print int($4/1024)}')"; [ "$free_mb" -ge "$MIN_DISK_FREE_MB" ] || p+=("only ${free_mb} MB free on the backup disk")
     restore_pending && p+=("a restore is not finished (phase $(st_get phase)) — abaad-backup recover")
+    # every merchant, present and future: joined more than 8 days ago and not read back by the last restore-test = an alert
+    local cdb="$DB"; [ -n "$cdb" ] || { [ "$TEST_MODE" = 1 ] && cdb="$(envval DB_DATABASE)"; }
+    if [ -s "$(SHOPS_FILE)" ] && [ -n "$cdb" ] && [[ "$cdb" =~ ^[A-Za-z0-9_]+$ ]]; then
+        local miss="" id
+        for id in $(psqlro "$cdb" -c "select id from businesses where created_at < (now() at time zone '$(app_tz)') - interval '8 days' order by id" 2>/dev/null); do
+            [[ "$id" =~ ^[0-9]+$ ]] && [ -z "$(tested_line "$id")" ] && miss+="$id "
+        done
+        [ -z "$miss" ] || p+=("merchants not proven by the last restore-test: ${miss% } (abaad-backup merchant <id>)")
+    fi
     ts="$(now)"
     if [ "${#p[@]}" = 0 ]; then [ -n "${1:-}" ] || say "no alert ($ts)"; return 0; fi
     local x; for x in "${p[@]}"; do
@@ -1103,7 +1112,7 @@ tested_head() { local h; h="$(sed -n 's/^# //p' "$(SHOPS_FILE)" 2>/dev/null | he
 cmd_merchants() {
     resolve_db
     has_table "$DB" businesses || die "no businesses table in $DB"
-    local cols="b.id, regexp_replace(left(coalesce(b.name,''),28), '[[:cntrl:]]', ' ', 'g'), coalesce(b.status,'-')"
+    local cols="b.id, regexp_replace(left(coalesce(b.name,''),28), '[[:cntrl:]]', ' ', 'g'), regexp_replace(left(coalesce(b.status,'-'),16), '[[:cntrl:]]', ' ', 'g')"
     # never an empty field: read splits on tabs, and two tabs in a row would shift every column after them
     has_col "$DB" businesses is_demo && cols+=", case when b.is_demo then 'demo' else 'no' end" || cols+=", '-'"
     cols+=", to_char(b.created_at, 'YYYY-MM-DD')"
@@ -1134,7 +1143,7 @@ cmd_merchant() {
     [ "$#" -le 1 ] || die "merchant takes one id"
     [ "$(psqlro "$DB" -c "select count(*) from businesses where id = $id")" = 1 ] || die "no merchant with id $id"
     local row name st demo joined
-    row="$(psqlro "$DB" -F $'\t' -c "select regexp_replace(coalesce(name,''), '[[:cntrl:]]', ' ', 'g'), coalesce(status,'-'), $(has_col "$DB" businesses is_demo && echo "case when is_demo then 'yes' else 'no' end" || echo "'?'"), to_char((created_at at time zone '$(app_tz)') at time zone 'UTC', 'YYYY-MM-DD HH24:MI') from businesses where id = $id")"
+    row="$(psqlro "$DB" -F $'\t' -c "select regexp_replace(left(coalesce(name,''),80), '[[:cntrl:]]', ' ', 'g'), regexp_replace(left(coalesce(status,'-'),16), '[[:cntrl:]]', ' ', 'g'), $(has_col "$DB" businesses is_demo && echo "case when is_demo then 'yes' else 'no' end" || echo "'?'"), to_char((created_at at time zone '$(app_tz)') at time zone 'UTC', 'YYYY-MM-DD HH24:MI') from businesses where id = $id")"
     IFS=$'\t' read -r name st demo joined <<< "$row"
     local live o i cu p br; live="$(shop_counts "$DB" | awk -F'\t' -v id="$id" '$1==id')"; IFS=$'\t' read -r _ o i cu p br <<< "$live"
     say "MERCHANT $id — $name"
@@ -1255,7 +1264,9 @@ cmd_security() {
     [ "$plain" = 0 ] && say "  ok    no unencrypted database copy found" || say "  WARN  $plain unencrypted database copies on this server (abaad-backup status lists them)"
     local js; js="$(find "$APP_DIR/storage/app/private/backups" -type f -name '*.json' 2>/dev/null | wc -l | tr -d ' ')"
     [ "$js" = 0 ] || say "  NOTE  $js merchant JSON backups (the app's own feature) are stored unencrypted in storage/app/private/backups"
-    [ -d "$PURGE_COPIES_DIR" ] && [ -n "$(ls -A "$PURGE_COPIES_DIR" 2>/dev/null)" ] && say "  NOTE  $PURGE_COPIES_DIR holds purge copies (now included in the weekly files backup)"
+    if [ -d "$PURGE_COPIES_DIR" ]; then
+        say "  NOTE  $PURGE_COPIES_DIR (purged merchants' local copies): $(find "$PURGE_COPIES_DIR" -type f 2>/dev/null | wc -l | tr -d ' ') files — NOT in the backups (retention policy pending), left as it is"
+    fi
     return 0
 }
 
@@ -1266,7 +1277,7 @@ menu_cmd() {  # $1.. = a command line for this tool: shown, then run in a subshe
 cmd_menu() {
     [ -t 0 ] || die "the menu needs a terminal (ssh -t)"
     local full=0; [ -z "${SUDO_USER:-}" ] && [ "$(id -u)" = 0 ] && full=1
-    [ "$TEST_MODE" = 1 ] && full=1
+    [ "$TEST_MODE" = 1 ] && [ -z "${SUDO_USER:-}" ] && full=1     # tests: SUDO_USER=x shows the read-only menu
     local c id
     while :; do
         say ""

@@ -1,3 +1,4 @@
+import { InstagramTabs } from '@/Components/ChannelTabs';
 import { Link, router, usePage } from '@inertiajs/react';
 import { AlertTriangle, Bot, Camera as InstagramIcon, LogIn, Unlink } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -87,6 +88,14 @@ export function InstagramScreen({ view }: { view: InstagramPageView }) {
                             </li>
                         ))}
                     </ol>
+                    <div className="mt-4 rounded-[12px] bg-[#fafafa] p-4" data-testid="ig-permissions">
+                        <p className="mb-2 text-[13px] font-semibold text-[#111]">{t('الأذونات المطلوبة')}</p>
+                        <ul className="divide-y divide-[var(--ui-border,#e8e8e8)] text-[13px] text-[#374151]">
+                            {['عرض معلومات الحساب ومنشوراته', 'قراءة الرسائل الخاصة وإرسالها', 'قراءة التعليقات والرد عليها'].map((permission) => (
+                                <li key={permission} className="py-2">{t(permission)}</li>
+                            ))}
+                        </ul>
+                    </div>
                     {link?.state === 'revoked' && (
                         <p className="mt-4 text-[12px] text-[#6b7280]" data-testid="ig-revoked">{t('كان مربوطًا بـ @:name ثم فُصل.', { name: link.username })}</p>
                     )}
@@ -206,6 +215,7 @@ export default function IntegrationsInstagram() {
         <AdminLayout title="إنستقرام">
             <BackLink routeName="admin.integrations.index" href={route('admin.integrations.index')} label="ربط مع أبعاد" />
             <PageHeader title="إنستقرام" subtitle={t('اربط حساب متجرك الاحترافي لتصل تعليقاته ورسائله أبعاد')} />
+            <InstagramTabs active="settings" automations={Boolean(instagram.automations)} />
             <SettingsPage>
                 <InstagramScreen view={instagram} />
             </SettingsPage>

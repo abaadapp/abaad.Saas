@@ -205,6 +205,29 @@ class AShopSendsWhatsAppCampaignsTest extends TestCase
 
     /* ═══════════ مفتاحُ المنصّة وصاحبُ الحساب ═══════════ */
 
+    public function test_the_checklist_reads_this_shop_alone_and_the_tabs_follow_what_is_open(): void
+    {
+        $this->actingAs($this->owner)->get(route('admin.integrations.whatsapp'))->assertInertia(fn ($p) => $p->where('automation.first_campaign', null));
+        $this->open();
+
+        // ‏‏قالبُ متجرٍ آخر وعملاؤه لا يُشطب بهم شيء هنا
+        $other = $this->shop('الجار');
+        $this->template([], $other);
+        $this->customer('جاره', '91000000', [], $other);
+
+        $this->get(route('admin.integrations.whatsapp'))->assertInertia(fn ($p) => $p
+            ->where('automation.first_campaign.template', false)
+            ->where('automation.first_campaign.customers', false));
+
+        $this->template();
+        $this->customer('زبون', '92000000');
+
+        $this->get(route('admin.integrations.whatsapp'))->assertInertia(fn ($p) => $p
+            ->where('automation.first_campaign.template', true)
+            ->where('automation.first_campaign.customers', true));
+        $this->get(route('admin.marketing.whatsapp.campaigns'))->assertInertia(fn ($p) => $p->where('automations', false));
+    }
+
     public function test_it_is_closed_until_the_platform_opens_it_and_only_the_owner_writes(): void
     {
         $this->actingAs($this->owner)->get(route('admin.marketing.whatsapp.campaigns'))->assertNotFound();

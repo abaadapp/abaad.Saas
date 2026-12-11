@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Business;
 use App\Models\WhatsAppCampaign;
 use App\Models\WhatsAppCampaignTemplate;
+use App\Support\ChannelAutomations;
 use App\Support\Demo;
 use App\Support\Permissions;
 use App\Support\WhatsAppCampaignAudience;
@@ -31,7 +32,10 @@ class WhatsAppCampaignsController extends Controller
     {
         $business = $this->business();
 
-        return Inertia::render('Admin/Marketing/WhatsappCampaigns', ['view' => WhatsAppCampaigns::view($business, $this->mayManage())]);
+        return Inertia::render('Admin/Marketing/WhatsappCampaigns', [
+            'view' => WhatsAppCampaigns::view($business, $this->mayManage()),
+            'automations' => ChannelAutomations::available($business),
+        ]);
     }
 
     /** ‏‏كم تصلهم الآن، ومن خرج ولماذا — يُقرأ مع كلّ تغييرٍ في الاختيار */

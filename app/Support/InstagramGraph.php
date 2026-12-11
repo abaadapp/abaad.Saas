@@ -22,7 +22,7 @@ class InstagramGraph
 
     public static function url(string $path, bool $versioned = true): string
     {
-        return rtrim((string) config('services.instagram.graph_url'), '/')
+        return rtrim((string) config('services.instagram.unified_graph_url'), '/')
             .($versioned ? '/'.config('services.instagram.api_version') : '')
             .$path;
     }
@@ -50,7 +50,7 @@ class InstagramGraph
 
     public static function delete(string $path, string $token): void
     {
-        self::call(fn () => Http::timeout(self::timeout())->acceptJson()->delete(self::url($path).'?'.http_build_query(['access_token' => $token])));
+        self::call(fn () => Http::timeout(self::timeout())->acceptJson()->withToken($token)->delete(self::url($path)));
     }
 
     private static function timeout(): int

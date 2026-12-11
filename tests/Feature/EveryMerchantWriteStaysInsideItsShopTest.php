@@ -2,9 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Support\ChannelAutomationsSwitch;
+use App\Support\InstagramPlatform;
 use App\Support\RestoreCrossesTenant;
 use App\Support\RestoreIsolation;
+use App\Support\WhatsAppCampaignsSwitch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Tests\Support\TwoFullShops;
 use Tests\TestCase;
@@ -38,17 +42,18 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
         // وبوابةُ عملاء RIBBON للمتجر A — معرّفُه ونطاقُه (`RibbonPortal\Portal`)
         config(['storefront.ribbon_customer_portal' => ['business' => (int) $this->a->id, 'enabled' => true], 'storefront.subdomain_businesses' => [(int) $this->a->id => 'ribbon']]);
         // ومستحقّاتُ مكوّنات البوتيك مفتوحةٌ للمتجرين: بلاها تُردّ أبوابُها بـ404 قبل أن يُسأل عن الملكيّة
-        \Illuminate\Support\Facades\DB::table('businesses')->whereIn('id', [$this->a->id, $this->b->id])
+        DB::table('businesses')->whereIn('id', [$this->a->id, $this->b->id])
             ->update(['boutiques_enabled' => true, 'boutique_components_enabled' => true]);
         /*
          * ‏‏وأتمتةُ الردود بالكلمات مفتوحةٌ هنا (`ChannelAutomationsSwitch`): مقفلةً تردّ صفحتُها وأبوابُها ٤٠٤
          * قبل أن يُسأل سؤالُ هذا الاختبار — فتمرّ بلا حارس.
          */
-        \App\Support\ChannelAutomationsSwitch::set(\App\Support\ChannelAutomationsSwitch::ALL);
-        \App\Support\WhatsAppCampaignsSwitch::set(\App\Support\WhatsAppCampaignsSwitch::ALL);
+        ChannelAutomationsSwitch::set(ChannelAutomationsSwitch::ALL);
+        WhatsAppCampaignsSwitch::set(WhatsAppCampaignsSwitch::ALL);
         // ‏‏وإنستقرام مفتوحٌ هنا (`InstagramPlatform`) — أبوابُ أتمتته تردّ ٤٠٤ بلا مفتاحه
-        \App\Support\InstagramPlatform::setCredentials('1234567890', 'test-instagram-secret');
-        \App\Support\InstagramPlatform::setMode(\App\Support\InstagramPlatform::ALL);
+        config(['whatsapp.app_id' => '1234567890', 'whatsapp.app_secret' => 'test-instagram-secret']);
+        InstagramPlatform::setConfigId('555000111');
+        InstagramPlatform::setMode(InstagramPlatform::ALL);
     }
 
     /**

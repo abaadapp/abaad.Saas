@@ -53,7 +53,7 @@ describe('إنستقرام عند التاجر', () => {
     });
 
     it('نقصُ الأذونات يُسمّى بكلماته، وانقطاعُ الإذن يطلب إعادة الربط بسببه', () => {
-        const a = render(<InstagramScreen view={{ ...VIEW, link: { ...LINK, missing_permissions: ['instagram_business_manage_comments'] } }} />);
+        const a = render(<InstagramScreen view={{ ...VIEW, link: { ...LINK, missing_permissions: ['instagram_manage_comments'] } }} />);
         expect(screen.getByTestId('ig-missing')).toHaveTextContent('التعليقات');
         expect(screen.getByTestId('ig-relink-button')).toBeInTheDocument();
         a.unmount();
@@ -73,13 +73,13 @@ describe('إنستقرام عند التاجر', () => {
 
 const STATE: InstagramPlatformState = {
     mode: 'off', pilot: [], modes: ['off', 'pilot', 'all'], pilot_max: 50,
-    app_id: '', secret_set: false, configured: false,
+    config_id: '', app_ready: true, configured: false,
     redirect_uri: 'https://app.abaadapp.om/admin/integrations/instagram/callback',
     webhook_url: 'https://app.abaadapp.om/webhooks/instagram',
     verify_token: 'abc123',
     deauthorize_url: 'https://app.abaadapp.om/webhooks/instagram/deauthorize',
     deletion_url: 'https://app.abaadapp.om/webhooks/instagram/deletion',
-    scopes: ['instagram_business_basic'], fields: ['comments', 'messages', 'messaging_postbacks'],
+    scopes: ['instagram_basic'], fields: ['comments', 'messages', 'messaging_postbacks'],
 };
 
 describe('إنستقرام عند المنصّة', () => {
@@ -93,19 +93,17 @@ describe('إنستقرام عند المنصّة', () => {
         expect(screen.getByTestId('ig-mode-all')).toBeDisabled();
     });
 
-    it('يحفظ التطبيق، ثمّ يفتحه لمتاجر التجربة بعد التأكيد', async () => {
+    it('يحفظ رقم الإعداد، ثمّ يفتحه لمتاجر التجربة بعد التأكيد', async () => {
         const user = userEvent.setup();
         const a = render(<InstagramPlatformCard state={STATE} />);
 
-        await user.type(screen.getByTestId('ig-app-id'), '1234567890');
-        await user.type(screen.getByTestId('ig-app-secret'), 'shh');
+        await user.type(screen.getByTestId('ig-config-id'), '555000111');
         await user.click(screen.getByTestId('ig-app-save'));
         expect(vi.mocked(router.post).mock.calls[0][0]).toContain('super-admin.instagram.credentials');
-        expect(vi.mocked(router.post).mock.calls[0][1]).toEqual({ app_id: '1234567890', app_secret: 'shh' });
+        expect(vi.mocked(router.post).mock.calls[0][1]).toEqual({ config_id: '555000111' });
         a.unmount();
 
-        render(<InstagramPlatformCard state={{ ...STATE, configured: true, app_id: '1234567890', secret_set: true }} />);
-        expect(screen.getByTestId('ig-app-secret')).toHaveAttribute('placeholder', 'السر محفوظ — اكتب سرًا جديدًا لتبديله');
+        render(<InstagramPlatformCard state={{ ...STATE, configured: true, config_id: '555000111' }} />);
         await user.click(screen.getByTestId('ig-mode-pilot'));
         await user.type(screen.getByTestId('ig-pilot'), '5');
         await user.click(screen.getByTestId('ig-mode-save'));

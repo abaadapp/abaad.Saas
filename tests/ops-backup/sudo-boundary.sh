@@ -71,5 +71,22 @@ out="$(env -i PATH=/usr/bin:/bin OUT=/tmp/abaad-evil/out APP_DIR=/tmp/abaad-evil
 check "B18 abaad-backup.sh as root without DB: refused, the app's .env is not read" bash -c "[ $rc -ne 0 ] && grep -q 'never from the app' <<< \"\$1\" || grep -q 'never from the app' /tmp/abaad-evil/log 2>/dev/null" _ "$out"
 rm -f /usr/local/sbin/abaad-backup-ci.sh
 
+# ── the read-only account (deploy/abaad-ops.sudoers): views only, exact arguments, digits only ─────────
+O=abaadopsci
+id "$O" >/dev/null 2>&1 || useradd -m -s /bin/bash "$O"
+OSUD=/etc/sudoers.d/abaad-ops-ci-boundary
+sed "s/^abaad-ops /$O /" "$ROOT/deploy/abaad-ops.sudoers" > "$OSUD.tmp"
+check "B19 the read-only sudoers file parses (with its two digit-only regexes)" visudo -cf "$OSUD.tmp"
+install -m 440 -o root -g root "$OSUD.tmp" "$OSUD"; rm -f "$OSUD.tmp"
+trap 'rm -f "$SUD" "$OSUD" /etc/abaad-backup.conf; rm -rf /root/.abaad-backup-ci /tmp/abaad-evil' EXIT
+okv=1; for c in "status" "server" "list" "merchants" "merchant 7" "merchant 123456789" "check" "keys" "storage" "offsite" "security" "log" "log 200" "verify all" "help" "menu"; do
+    sudo -u "$O" -H -- sudo -n -l /usr/local/sbin/abaad-backup $c >/dev/null 2>&1 || { okv=0; echo "   not allowed: $c"; }; done
+check "B20 abaad-ops may run exactly the read-only views" test "$okv" = 1
+okr=1; for c in "restore latest" "restore-test latest" "create" "pre-deploy" "prune" "recover" "resume" "rollback-restore" "files" "files-extract latest" "verify latest --decrypt" "verify all --decrypt" "merchant" "merchant 1x" "merchant 1 2" "merchant 1234567890" "log 12345" "log 1 2" "status now" "menu x"; do
+    if sudo -u "$O" -H -- sudo -n -l /usr/local/sbin/abaad-backup $c >/dev/null 2>&1; then okr=0; echo "   NOT refused: $c"; fi; done
+check "B21 …and nothing else: no restore, backup, prune, decrypt, files, odd arguments" test "$okr" = 1
+check "B22 abaad-ops has no shell or other root command through sudo" bash -c "! sudo -u $O -H -- sudo -n -l /bin/bash >/dev/null 2>&1 && ! sudo -u $O -H -- sudo -n -l /usr/bin/cat /etc/shadow >/dev/null 2>&1"
+check "B23 no environment through sudo for abaad-ops" bash -c "! sudo -u $O -H -- sudo -n OUT=/tmp/abaad-evil /usr/local/sbin/abaad-backup status >/dev/null 2>&1"
+
 printf '\n%s passed, %s failed\n' "$PASS" "$FAILS"
 [ "$FAILS" = 0 ]

@@ -12929,5 +12929,7 @@
     "عرض معلومات الحساب ومنشوراته": "View account details and posts",
     "قراءة الرسائل الخاصة وإرسالها": "Read and send direct messages",
     "قراءة التعليقات والرد عليها": "Read and reply to comments",
-    "هذا الرقم ليس على تطبيق واتساب للأعمال — لم يُربط ولم يتغيّر شيء. ثبّت التطبيق على هاتفك وسجّل رقمك فيه، ثم أعد الربط.": "This number is not on the WhatsApp Business app — nothing was linked or changed. Install the app, register your number in it, then link again."
+    "هذا الرقم ليس على تطبيق واتساب للأعمال — لم يُربط ولم يتغيّر شيء. ثبّت التطبيق على هاتفك وسجّل رقمك فيه، ثم أعد الربط.": "This number is not on the WhatsApp Business app — nothing was linked or changed. Install the app, register your number in it, then link again.",
+    "رقمك مربوط، بقي إثبات وسيلة الدفع عند Meta": "Your number is linked — the payment method at Meta still needs proof",
+    "أضف وسيلة الدفع من «رسوم واتساب» في هذه الصفحة ثم اطلب التحقق.": "Add the payment method from “WhatsApp fees” on this page, then request verification."
 }

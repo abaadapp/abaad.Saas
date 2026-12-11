@@ -7,6 +7,8 @@ import { useTranslate } from '@/lib/i18n';
 /** ما تحتاجه أوّلُ حملة — يحسبه الخادم (`WhatsAppController::view`) */
 export interface FirstCampaign {
     connected: boolean;
+    /** مربوطٌ ولم تثبت وسيلةُ دفعه — لا يُقال له «اربط رقمك» وقد ربطه */
+    awaiting_billing?: boolean;
     template: boolean;
     customers: boolean;
 }
@@ -15,7 +17,11 @@ export interface FirstCampaign {
 export default function FirstCampaignSteps({ steps }: { steps: FirstCampaign }) {
     const t = useTranslate();
     const rows = [
-        { key: 'connected', done: steps.connected, icon: Phone, title: 'اربط رقم واتساب', line: 'تخرج الحملات من رقم متجرك المربوط بأبعاد.', action: null, routeName: null },
+        {
+            key: 'connected', done: steps.connected, icon: Phone, action: null, routeName: null,
+            title: steps.awaiting_billing ? 'رقمك مربوط، بقي إثبات وسيلة الدفع عند Meta' : 'اربط رقم واتساب',
+            line: steps.awaiting_billing ? 'أضف وسيلة الدفع من «رسوم واتساب» في هذه الصفحة ثم اطلب التحقق.' : 'تخرج الحملات من رقم متجرك المربوط بأبعاد.',
+        },
         { key: 'template', done: steps.template, icon: FileText, title: 'احصل على قالب معتمد', line: 'اكتب رسالة العرض وتراجعها Meta — ولا تخرج حملة إلا بقالب معتمد.', action: 'اكتب قالبًا', routeName: 'admin.marketing.whatsapp.campaigns' },
         { key: 'customers', done: steps.customers, icon: Users, title: 'أضف عملاء بأرقام هواتف', line: 'الحملة تصل عملاءك المسجّلين في أبعاد.', action: 'العملاء', routeName: 'admin.customers.index' },
     ];

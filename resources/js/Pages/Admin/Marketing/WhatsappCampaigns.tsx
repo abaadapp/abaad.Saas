@@ -554,8 +554,8 @@ export default function MarketingWhatsappCampaigns() {
         <AdminLayout title="حملات واتساب">
             <BackLink routeName="admin.marketing.whatsapp" href={route('admin.marketing.whatsapp')} label="إشعارات واتساب" />
             <PageHeader title="حملات واتساب" subtitle={t('عرض يصل عملاءك من رقم متجرك — بقالب يعتمده واتساب')} />
-            <WhatsappTabs active="campaigns" campaigns automations={automations === true} />
             <SettingsPage width="wide">
+                <WhatsappTabs active="campaigns" campaigns automations={automations === true} />
                 <CampaignsScreen view={view} />
             </SettingsPage>
         </AdminLayout>

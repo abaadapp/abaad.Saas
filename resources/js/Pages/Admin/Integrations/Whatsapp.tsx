@@ -1,3 +1,5 @@
+import { WhatsappTabs } from '@/Components/ChannelTabs';
+import FirstCampaignSteps, { type FirstCampaign } from '@/Pages/Admin/Integrations/partials/FirstCampaignSteps';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Bot, Gauge, Megaphone, Save, ScrollText, Smartphone, SlidersHorizontal } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -62,6 +64,8 @@ export interface Automation {
     keyword_automations?: { published: number; total: number } | null;
     /** حملاتُ واتساب — لمتجرٍ فتحتها له المنصّة (`WhatsAppCampaignsSwitch`) */
     campaigns?: boolean;
+    /** «قبل حملتك الأولى» — لمتجرٍ فُتحت له الحملات */
+    first_campaign?: FirstCampaign | null;
     may_manage: boolean;
     usage: {
         used: number;
@@ -169,7 +173,11 @@ export default function IntegrationsWhatsapp() {
                 }
             />
 
+            <WhatsappTabs active="settings" campaigns={automation.campaigns === true} automations={Boolean(automation.keyword_automations)} />
+
             <SettingsPage>
+                {automation.first_campaign && <FirstCampaignSteps steps={automation.first_campaign} />}
+
                 <ConnectSteps
                     readiness={automation.readiness}
                     title={t('مراحل الربط')}

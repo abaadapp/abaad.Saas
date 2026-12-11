@@ -37,7 +37,7 @@ abstract class AutomationsController extends Controller
 
         return Inertia::render($this->page(), [
             'view' => ChannelAutomations::view($business, $this->mayManage(), $this->channel()),
-        ]);
+        ] + $this->extra($business));
     }
 
     public function store(Request $request): RedirectResponse
@@ -192,5 +192,15 @@ abstract class AutomationsController extends Controller
     protected function mayManage(): bool
     {
         return Permissions::isOwner(auth()->user());
+    }
+
+    /**
+     * ‏‏ما تزيده قناةٌ على صفحتها — كأعلام تبويباتها.
+     *
+     * @return array<string, mixed>
+     */
+    protected function extra(Business $business): array
+    {
+        return [];
     }
 }

@@ -1,3 +1,4 @@
+import { WhatsappTabs } from '@/Components/ChannelTabs';
 import { router, useForm, usePage } from '@inertiajs/react';
 import { AlertTriangle, BellOff, ListChecks, Megaphone, MessageSquareText, Pause, Play, Plus, RefreshCw, Send, Trash2, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -546,13 +547,14 @@ export function CampaignsScreen({ view }: { view: CampaignsView }) {
 }
 
 export default function MarketingWhatsappCampaigns() {
-    const { view } = usePage<PageProps<{ view: CampaignsView }>>().props;
+    const { view, automations } = usePage<PageProps<{ view: CampaignsView; automations?: boolean }>>().props;
     const t = useTranslate();
 
     return (
         <AdminLayout title="حملات واتساب">
             <BackLink routeName="admin.marketing.whatsapp" href={route('admin.marketing.whatsapp')} label="إشعارات واتساب" />
             <PageHeader title="حملات واتساب" subtitle={t('عرض يصل عملاءك من رقم متجرك — بقالب يعتمده واتساب')} />
+            <WhatsappTabs active="campaigns" campaigns automations={automations === true} />
             <SettingsPage width="wide">
                 <CampaignsScreen view={view} />
             </SettingsPage>

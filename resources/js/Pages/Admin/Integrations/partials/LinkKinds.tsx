@@ -45,21 +45,29 @@ interface Props {
     config: EmbeddedConfig;
     kind: OnboardingKind;
     onKind: (kind: OnboardingKind) => void;
+    /** رقمٌ مربوطٌ اليوم رقمَ API — تبقى بطاقتُه، فإعادةُ تفويضه لا تقلب نوعَه */
+    keepApi?: boolean;
+}
+
+/** ما يبدأ عليه الاختيار: تطبيقُ الأعمال حين يُفتح، إلّا لرقمٍ مربوطٍ رقمَ API */
+export function initialKind(config: EmbeddedConfig | null, keepApi = false): OnboardingKind {
+    return config?.coexistence_open && ! keepApi ? 'coexistence' : 'cloud_api';
 }
 
 /**
- * رقمُ API مستقلٌّ للنظام هو الافتراض: رقمُ هاتفك الذي تستعمله لا يُمسّ. والبقاءُ في تطبيق واتساب
- * للأعمال (التعايش) يُختار صراحةً، ويبقى مقفلًا ما لم يُفتح على الخادم: ربطُه بلا مزامنةٍ يُضيّع تاريخَ
- * محادثاته مرّةً واحدة.
+ * قرارُ المالك 2026-12-11: حين يُفتح خيارُ تطبيق واتساب للأعمال فهو الطريقُ وحده — بلا بطاقة API.
+ * وقبل فتحه تبقى البطاقتان، والثانيةُ «قريبًا»: ربطٌ بلا مزامنةٍ يُضيّع تاريخَ المحادثات مرّةً واحدة.
  */
-export default function LinkKinds({ config, kind, onKind }: Props) {
+export default function LinkKinds({ config, kind, onKind, keepApi = false }: Props) {
     const t = useTranslate();
+    const options = KINDS.filter((option) => option.kind === 'coexistence' || ! config.coexistence_open || keepApi);
+    const single = options.length === 1;
 
     return (
         <div className="mt-4" data-testid="link-kind">
-            <p className="mb-2 text-[13px] font-semibold text-[#111]">{t('كيف تريد أن تربط رقمك؟')}</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-                {KINDS.map((option) => {
+            <p className="mb-2 text-[13px] font-semibold text-[#111]">{t(single ? 'يبقى هاتفك يعمل كما هو، ويرى أبعاد المحادثات نفسها' : 'كيف تريد أن تربط رقمك؟')}</p>
+            <div className={cn('grid gap-3', ! single && 'sm:grid-cols-2')}>
+                {options.map((option) => {
                     const locked = option.kind === 'coexistence' && ! config.coexistence_open;
                     const Icon = option.icon;
 
@@ -90,7 +98,7 @@ export default function LinkKinds({ config, kind, onKind }: Props) {
                             <input
                                 type="radio"
                                 name="whatsapp-link-kind"
-                                className="mt-1 accent-[#111]"
+                                className={single ? 'sr-only' : 'mt-1 accent-[#111]'}
                                 value={option.kind}
                                 checked={kind === option.kind}
                                 disabled={locked}
@@ -114,6 +122,11 @@ export default function LinkKinds({ config, kind, onKind }: Props) {
                         </li>
                     ))}
                 </ol>
+                {kind === 'coexistence' && (
+                    <p className="mt-3 text-[12px] leading-relaxed text-[#6b7280]" data-testid="link-keep-open">
+                        {t('ما ترسله من تطبيق الهاتف يبقى مجانيًا. وافتح التطبيق على هاتفك مرة كل أسبوعين على الأقل حتى لا ينقطع الربط.')}
+                    </p>
+                )}
                 {kind === 'coexistence' && (
                     <p className="mt-3 flex items-start gap-2 text-[12px] leading-relaxed text-[#6b7280]">
                         <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#d97706]" />

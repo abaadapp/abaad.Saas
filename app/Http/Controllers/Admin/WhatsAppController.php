@@ -140,7 +140,8 @@ class WhatsAppController extends Controller
             'campaigns' => WhatsAppCampaigns::available($business),
             // ‏‏«قبل حملتك الأولى» — لمتجرٍ فُتحت له الحملات، وكلُّ سؤالٍ بمتجره
             'first_campaign' => WhatsAppCampaigns::available($business) ? [
-                'connected' => $own !== null && WhatsAppLink::view($own)['state'] === 'connected',
+                'connected' => $own !== null && WhatsAppLink::state($own) === WhatsAppLink::CONNECTED,
+                'awaiting_billing' => $own !== null && WhatsAppLink::state($own) === WhatsAppLink::BILLING_UNPROVEN,
                 'template' => WhatsAppCampaignTemplate::where('business_id', $business->id)->where('status', WhatsAppCampaignTemplate::APPROVED)->exists(),
                 'customers' => Customer::where('business_id', $business->id)->whereNotNull('phone')->where('phone', '!=', '')->exists(),
             ] : null,

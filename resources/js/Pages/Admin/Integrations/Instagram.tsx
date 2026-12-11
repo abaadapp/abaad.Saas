@@ -215,8 +215,8 @@ export default function IntegrationsInstagram() {
         <AdminLayout title="إنستقرام">
             <BackLink routeName="admin.integrations.index" href={route('admin.integrations.index')} label="ربط مع أبعاد" />
             <PageHeader title="إنستقرام" subtitle={t('اربط حساب متجرك الاحترافي لتصل تعليقاته ورسائله أبعاد')} />
-            <InstagramTabs active="settings" automations={Boolean(instagram.automations)} />
             <SettingsPage>
+                <InstagramTabs active="settings" automations={Boolean(instagram.automations)} />
                 <InstagramScreen view={instagram} />
             </SettingsPage>
         </AdminLayout>

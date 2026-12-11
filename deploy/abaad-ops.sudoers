@@ -1,0 +1,20 @@
+# ABAAD — /etc/sudoers.d/abaad-ops: the read-only account "abaad-ops" (the owner's laptop and Claude Code use it to SEE the
+# backups; nothing it can run writes, restores, deletes or reads a key). Install: visudo -cf, then install -m 440, then visudo -c.
+# Arguments are matched exactly; the two regexes (sudo >= 1.9.10) allow only digits.
+Cmnd_Alias ABAAD_OPS_VIEW = \
+    /usr/local/sbin/abaad-backup status, \
+    /usr/local/sbin/abaad-backup server, \
+    /usr/local/sbin/abaad-backup list, \
+    /usr/local/sbin/abaad-backup merchants, \
+    /usr/local/sbin/abaad-backup ^merchant [0-9]{1,9}$, \
+    /usr/local/sbin/abaad-backup check, \
+    /usr/local/sbin/abaad-backup keys, \
+    /usr/local/sbin/abaad-backup storage, \
+    /usr/local/sbin/abaad-backup offsite, \
+    /usr/local/sbin/abaad-backup security, \
+    /usr/local/sbin/abaad-backup log, \
+    /usr/local/sbin/abaad-backup ^log [0-9]{1,4}$, \
+    /usr/local/sbin/abaad-backup verify all, \
+    /usr/local/sbin/abaad-backup help, \
+    /usr/local/sbin/abaad-backup menu
+abaad-ops ALL=(root) NOPASSWD: ABAAD_OPS_VIEW

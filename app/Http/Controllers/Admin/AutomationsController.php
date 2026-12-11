@@ -175,6 +175,7 @@ abstract class AutomationsController extends Controller
             'buttons.*.title' => __('عنوان الزر'),
             'buttons.*.url' => __('رابط الزر'),
             'attachment' => __('المرفق'),
+            'remove_attachment' => __('إزالة المرفق'),
             'product_id' => __('المنتج'),
             'cooldown_minutes' => __('مدة الانتظار'),
         ]) + ['buttons' => []];

@@ -1,6 +1,9 @@
 #!/bin/bash
 # ABAAD — one command for backups and restores, run ON THE SERVER from a root terminal. Nothing ever goes to a laptop.
 #
+#   abaad-backup menu                          an interactive menu of everything below (read-only entries run; production ones are shown)
+#   abaad-backup merchants | merchant <id>     every merchant read live: counts, files, verified by the last restore-test
+#   abaad-backup server | keys | storage | offsite | security | log [n]   read-only views
 #   abaad-backup list                          every backup: stamp, date, size, kind
 #   abaad-backup status                        newest backup and its age, daily/restore-test status, keys, a pending restore, plaintext scan
 #   abaad-backup create                        one encrypted backup now (fixed retention — never abaad-backup.sh's 14-day default)
@@ -38,7 +41,7 @@ umask 077
 cd / || exit 1     # never act relative to the caller's directory
 [ "$(/usr/bin/id -u)" != 0 ] || export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"   # root: a fixed PATH, never the caller's
 CMD="${1:-help}"
-SETTABLE="KEEP_PREDEPLOY PREDEPLOY_MAX_PER_DAY OUT APP_DIR LOG DAILY_STATUS TEST_STATUS STATE_DIR DB APP_USER KEEP_DAYS KEEP_MIN MIN_FREE_MB MIN_MEM_MB START_LOAD_PCT ABORT_LOAD_PCT WAIT_LOCK_SECS RESTORE_TEST_MAX_SECS WATCH_SECS DRAIN_SECS FILES_KEEP MIN_DISK_FREE_MB QUEUE_UNIT HEALTH_URL HEALTH_HOST SCAN_DIRS"
+SETTABLE="PURGE_COPIES_DIR KEEP_PREDEPLOY PREDEPLOY_MAX_PER_DAY OUT APP_DIR LOG DAILY_STATUS TEST_STATUS STATE_DIR DB APP_USER KEEP_DAYS KEEP_MIN MIN_FREE_MB MIN_MEM_MB START_LOAD_PCT ABORT_LOAD_PCT WAIT_LOCK_SECS RESTORE_TEST_MAX_SECS WATCH_SECS DRAIN_SECS FILES_KEEP MIN_DISK_FREE_MB QUEUE_UNIT HEALTH_URL HEALTH_HOST SCAN_DIRS"
 TESTONLY="BACKUP_SCRIPT KEYDIR SERVER_KEY LEGACY_KEY OWNER_KEY OWNER_CERT SERVER_CERT DEPLOY_RUN_FILE DB_AS WORKBASE KEY_PASSIN CONFIRM HOOK FAIL_AT"
 TEST_ENV=""
 if [ "$(id -u)" != 0 ] && [ "${ABAAD_BACKUP_TEST:-0}" = 1 ]; then
@@ -82,6 +85,7 @@ WATCH_SECS=5
 DRAIN_SECS=10
 FILES_KEEP=4
 MIN_DISK_FREE_MB=2048
+PURGE_COPIES_DIR=/var/abaad-purge-copies   # BUSINESS_PURGE_LOCAL_ROOT: a purged merchant's local copy (outside storage/app)
 SCAN_DIRS="/root /var/backups /srv /home /tmp /dev/shm /var/www/abaad/storage"
 WORKBASE=/dev/shm
 TEST_MODE=0; KEY_PASSIN=""; CONFIRM=""; HOOK=""; FAIL_AT=""
@@ -632,6 +636,9 @@ cmd_restore_test() {
     local peak="" ; [ -s "$W/samples" ] && peak="$(awk '{if($1>l)l=$1; if(m==""||$2<m)m=$2} END{printf "peak_load=%.2f min_free_mem_mb=%d", l/100, m}' "$W/samples")"
     local msg="OK $(basename "$F") key=$KEYUSED tables=$TABLES rows=$ROWS shops=$SHOPS restore_seconds=$SECS total_seconds=$(( $(date +%s) - t0 )) invariants=clean app_role_cannot_connect=yes migrations=$([ "$MIG_OLDER" = 1 ] && echo older-than-code || echo same) $peak"
     printf '%s %s\n' "$msg" "$(now)" > "$TEST_STATUS"
+    # per merchant, read from the RESTORED copy: what `merchant <id>` shows as proven (never assumed)
+    { printf '# %s tested %s\n' "$(basename "$F")" "$(now)"; shop_counts "$TMPDB"; } > "$(SHOPS_FILE).part" 2>/dev/null \
+        && mv -f "$(SHOPS_FILE).part" "$(SHOPS_FILE)"
     log "RESTORETEST $msg"
     say "$msg"
     say "reported:$INFO"
@@ -929,6 +936,8 @@ cmd_files() {
     local st n b; st="$(date -u +%Y%m%d-%H%M%S)"; b="$D/abaad-files-$st"
     [ ! -e "$b.tar.enc" ] || die "a files backup named $(basename "$b") already exists"
     local SRC=() x; for x in storage/app/public storage/app/private .env; do [ -e "$APP_DIR/$x" ] && SRC+=("$x"); done
+    local XTRA=(); [ -d "$PURGE_COPIES_DIR" ] && [ ! -L "$PURGE_COPIES_DIR" ] && [ -n "$(ls -A "$PURGE_COPIES_DIR" 2>/dev/null)" ] \
+        && XTRA=(-C / "${PURGE_COPIES_DIR#/}")     # a purged merchant's local copy lives outside storage/app
     [ "${#SRC[@]}" -gt 0 ] || die "nothing to back up under $APP_DIR"
     local need_kb; need_kb=$(( $(du -sk "${SRC[@]/#/$APP_DIR/}" 2>/dev/null | awk '{s+=$1} END{print s+0}') + MIN_FREE_MB * 1024 ))
     [ "$(df -Pk "$D" | awk 'NR==2{print $4}')" -gt "$need_kb" ] || die "not enough free disk for the files backup (need ${need_kb} KB)"
@@ -940,7 +949,7 @@ cmd_files() {
     local PRE=(); command -v ionice >/dev/null 2>&1 && PRE=(nice -n 19 ionice -c3)
     # tar exit 1 = a file changed while read (an upload during the backup): kept, and said
     # -v lists every entry on stderr (the archive goes to stdout): the entry count comes from the same pass
-    ( ${PRE[@]+"${PRE[@]}"} tar -C "$APP_DIR" --exclude=storage/app/private/backups -cvf - "${SRC[@]}" 2>"$W/tar.list"; echo $? > "$W/tar.rc" ) \
+    ( ${PRE[@]+"${PRE[@]}"} tar -C "$APP_DIR" --exclude=storage/app/private/backups -cvf - "${SRC[@]}" ${XTRA[@]+"${XTRA[@]}"} 2>"$W/tar.list"; echo $? > "$W/tar.rc" ) \
         | tee >(sha_stream > "$W/plain.sha") \
         | openssl enc -aes-256-ctr -pbkdf2 -iter 10000 -salt -pass "file:$W/k" -out "$b.tar.enc.part" 2>"$W/enc.err" \
         || die "the files archive could not be written: $(head -c 160 "$W/enc.err")"
@@ -948,15 +957,18 @@ cmd_files() {
     for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$W/plain.sha" ] && break; sleep 0.2; done
     safe_rm "$W/k" "$W" k
     n="$(grep -vc '^tar: ' "$W/tar.list" || true)"
+    # the paths in the archive (no contents): `merchant <id>` compares a merchant's files with it. GNU tar prints the path,
+    # BSD tar (local tests) prefixes "a "
+    grep -v '^tar: ' "$W/tar.list" | sed -E 's#^a ##; s#/$##' > "$b.list.part"
     { printf 'file=%s\nstamp_utc=%s\ncontents=%s\nexcluded=storage/app/private/backups\nentries=%s\nplain_sha256=%s\nencryption=AES-256-CTR (pbkdf2) with a random key; key CMS-encrypted (RSA-OAEP) in %s\ntar_warnings=%s\n' \
         "$(basename "$b").tar.enc" "$st" "${SRC[*]}" "$n" "$(cat "$W/plain.sha")" "$(basename "$b").key.cms" "$([ "$trc" = 1 ] && echo files-changed-while-read || echo none)"; } > "$b.manifest.part"
     printf '%s  %s\n%s  %s\n' "$(sha "$b.tar.enc.part")" "$(basename "$b").tar.enc" "$(sha "$b.key.cms.part")" "$(basename "$b").key.cms" > "$b.sha256.part"
-    mv -f "$b.key.cms.part" "$b.key.cms"; mv -f "$b.manifest.part" "$b.manifest"; mv -f "$b.sha256.part" "$b.sha256"; mv -f "$b.tar.enc.part" "$b.tar.enc"
+    mv -f "$b.list.part" "$b.list"; mv -f "$b.key.cms.part" "$b.key.cms"; mv -f "$b.manifest.part" "$b.manifest"; mv -f "$b.sha256.part" "$b.sha256"; mv -f "$b.tar.enc.part" "$b.tar.enc"
     # keep the newest FILES_KEEP complete sets
     local old
     for old in $({ ls -1 "$D"/abaad-files-*.tar.enc 2>/dev/null || true; } | sort -r | tail -n +$((FILES_KEEP + 1))); do
         local base="${old%.tar.enc}" ext
-        for ext in tar.enc key.cms manifest sha256; do safe_rm "$base.$ext" "$D" "abaad-files-*.$ext"; done
+        for ext in tar.enc key.cms manifest sha256 list; do [ -e "$base.$ext" ] || continue; safe_rm "$base.$ext" "$D" "abaad-files-*.$ext"; done
     done
     log "FILES OK $(basename "$b").tar.enc entries=$n bytes=$(wc -c < "$b.tar.enc" | tr -d ' ')"
     say "OK $(basename "$b").tar.enc  entries=$n  $(du -h "$b.tar.enc" | cut -f1)"
@@ -1023,8 +1035,286 @@ cmd_check() {
     return 1
 }
 
+# ── the console: read-only views of every merchant, the server, keys, storage, the log; an interactive menu ──
+# Every view READS. Database queries run in a read-only transaction (a view physically cannot write). No customer field is
+# ever printed: merchants appear by id, name and counts only. Merchants are read from `businesses` on every call —
+# a merchant who joins tomorrow appears tomorrow, nobody adds anyone by hand.
+psqlro() { local d="$1"; shift; psqlq "$d" -c "SET default_transaction_read_only = on" "$@"; }
+# Laravel writes timestamps in the APP's time zone, without a zone: read them as that zone, never as UTC
+app_tz() { local tz; tz="$(envval APP_TIMEZONE)"; [[ "${tz:-}" =~ ^[A-Za-z_/+-]+$ ]] || tz=Asia/Muscat; echo "$tz"; }
+SHOPS_FILE() { echo "$STATE_DIR/restore-test-shops.tsv"; }
+COUNTED="orders customer_invoices customers products branches"
+shop_counts() {  # $1 = database → one line per merchant: id <tab> orders invoices customers products branches (-1 = no such table)
+    local d="$1" t sel="select b.id"
+    for t in $COUNTED; do
+        if has_table "$d" "$t" && has_col "$d" "$t" business_id; then sel+=", (select count(*) from $t x where x.business_id = b.id)"
+        else sel+=", -1"; fi
+    done
+    psqlq "$d" -F $'\t' -c "$sel from businesses b order by b.id"
+}
+# files: folders named by the merchant's id, and the path columns that belong to a merchant. Unattributable files are not guessed.
+FILE_DIRS="website archives customer-invoices expenses purchase-orders receipts supplier-invoices purchase-receipts"
+FILE_COLS="businesses:logo:id products:image:business_id product_images:path:business_id categories:card_image:business_id expenses:attachment:business_id purchase_orders:attachment:business_id purchase_orders:receipt:business_id supplier_invoices:attachment:business_id goods_receipt_notes:attachment:business_id business_archives:storage_path:business_id orders:card_file:business_id import_batches:file:business_id customer_invoice_attachments:path:business_id crm_attachments:path:business_id whatsapp_chat_attachments:path:business_id"
+COLSET=""; FILE_SQL=""
+file_sql() {  # one UNION over the path columns this database really has (read once per run); :ID is replaced per merchant
+    [ -n "$FILE_SQL" ] && return 0
+    COLSET="$(psqlro "$DB" -c "select table_name||'.'||column_name from information_schema.columns where table_schema='public'")"
+    local spec t c k parts=()
+    for spec in $FILE_COLS; do
+        IFS=: read -r t c k <<< "$spec"
+        grep -qx "$t.$c" <<< "$COLSET" && grep -qx "$t.$k" <<< "$COLSET" || continue
+        parts+=("select $c::text p from $t where $k = :ID and $c is not null and $c <> ''")
+    done
+    FILE_SQL="$(IFS='|'; printf '%s' "${parts[*]}" | sed 's/|/ union /g')"
+    [ -n "$FILE_SQL" ] || FILE_SQL="select null::text p where false"
+}
+merchant_paths() {  # $1 = id → the merchant's files that exist, relative to APP_DIR, one per line (sorted, unique)
+    local id="$1" r f p
+    {
+    for r in storage/app/public storage/app/private; do
+        for f in $FILE_DIRS; do
+            [ -d "$APP_DIR/$r/$f/$id" ] && [ ! -L "$APP_DIR/$r/$f/$id" ] && (cd "$APP_DIR" && find "$r/$f/$id" -type f 2>/dev/null)
+        done
+    done
+    file_sql
+    psqlro "$DB" -c "${FILE_SQL//:ID/$id}" 2>/dev/null | while IFS= read -r p; do
+        [[ "$p" =~ ^[A-Za-z0-9_./-]+$ ]] && [[ "$p" != *..* ]] && [[ "$p" != /* ]] || continue
+        for r in storage/app/public storage/app/private; do [ -f "$APP_DIR/$r/$p" ] && echo "$r/$p"; done
+    done
+    } | sort -u
+}
+bytes_of() {  # paths relative to APP_DIR on stdin → total bytes (GNU stat on the server, BSD stat in local tests)
+    local fmt=(-c %s); stat -c %s / >/dev/null 2>&1 || fmt=(-f %z)
+    (cd "$APP_DIR" && tr '\n' '\0' | xargs -0 stat "${fmt[@]}" 2>/dev/null || true) | awk '{s+=$1} END{print s+0}'
+}
+human() { awk -v b="$1" 'BEGIN{ if(b>=1073741824) printf "%.1f GB", b/1073741824; else if(b>=1048576) printf "%.1f MB", b/1048576; else if(b>=1024) printf "%.0f KB", b/1024; else printf "%d B", b }'; }
+newest_list() { local f; f="$(newest_files)"; [ -n "$f" ] && [ -f "${f%.tar.enc}.list" ] && echo "${f%.tar.enc}.list"; }
+files_summary() {  # $1 = id → "files bytes in_archive archive_name" (in_archive = how many of them the newest files backup lists)
+    local id="$1" P n b in=- lst
+    P="$(merchant_paths "$id")"; n="$(printf '%s' "$P" | grep -c . || true)"
+    b="$(printf '%s\n' "$P" | grep . | bytes_of)"
+    lst="$(newest_list || true)"
+    if [ -n "$lst" ]; then in="$( [ "$n" = 0 ] && echo 0 || printf '%s\n' "$P" | grep . | grep -Fxc -f "$lst" || true)"; fi
+    echo "$n $b ${in:-0} $([ -n "$lst" ] && basename "${lst%.list}" || echo none)"
+}
+tested_line() { awk -F'\t' -v id="$1" '$1==id' "$(SHOPS_FILE)" 2>/dev/null | head -1; }
+tested_head() { sed -n 's/^# //p' "$(SHOPS_FILE)" 2>/dev/null | head -1; }
+
+cmd_merchants() {
+    resolve_db
+    has_table "$DB" businesses || die "no businesses table in $DB"
+    local cols="b.id, regexp_replace(left(coalesce(b.name,''),28), '[[:cntrl:]]', ' ', 'g'), coalesce(b.status,'-')"
+    has_col "$DB" businesses is_demo && cols+=", case when b.is_demo then 'demo' else '' end" || cols+=", ''"
+    cols+=", to_char(b.created_at, 'YYYY-MM-DD')"
+    local tested; tested="$(tested_head)"
+    say "MERCHANTS in $DB — read live from the database (counts only, no customer data)"
+    say "verified = present with these counts in the last restore-test (${tested:-none yet})"
+    printf '%-4s %-28s %-9s %-4s %-10s %6s %7s %8s %9s %8s %5s  %s\n' id name status demo joined orders invoices customers products branches files verified
+    local live; live="$(shop_counts "$DB")"
+    psqlro "$DB" -F $'\t' -c "select $cols from businesses b order by b.id" | while IFS=$'\t' read -r id name st demo joined; do
+        local c o i cu p br v fs
+        c="$(awk -F'\t' -v id="$id" '$1==id' <<< "$live")"; IFS=$'\t' read -r _ o i cu p br <<< "$c"
+        v="$(tested_line "$id")"; [ -n "$v" ] && v=yes || v=NO
+        fs="$(files_summary "$id" | cut -d' ' -f1)"
+        printf '%-4s %-28s %-9s %-4s %-10s %6s %7s %8s %9s %8s %5s  %s\n' "$id" "$name" "$st" "$demo" "$joined" "$o" "$i" "$cu" "$p" "$br" "$fs" "$v"
+    done
+    if has_table "$DB" business_purges; then
+        local np; np="$(psqlro "$DB" -c "select count(*) from business_purges")"
+        [ "$np" = 0 ] || say "purged merchants: $np (their data stays in backups younger than the retention period)"
+    fi
+    say "details of one merchant:  abaad-backup merchant <id>"
+}
+
+cmd_merchant() {
+    resolve_db
+    local id="${1:-}"
+    [[ "$id" =~ ^[0-9]{1,9}$ ]] || die "usage: abaad-backup merchant <id> (digits only)"
+    [ "$#" -le 1 ] || die "merchant takes one id"
+    [ "$(psqlro "$DB" -c "select count(*) from businesses where id = $id")" = 1 ] || die "no merchant with id $id"
+    local row name st demo joined
+    row="$(psqlro "$DB" -F $'\t' -c "select regexp_replace(coalesce(name,''), '[[:cntrl:]]', ' ', 'g'), coalesce(status,'-'), $(has_col "$DB" businesses is_demo && echo "case when is_demo then 'yes' else 'no' end" || echo "'?'"), to_char((created_at at time zone '$(app_tz)') at time zone 'UTC', 'YYYY-MM-DD HH24:MI') from businesses where id = $id")"
+    IFS=$'\t' read -r name st demo joined <<< "$row"
+    local live o i cu p br; live="$(shop_counts "$DB" | awk -F'\t' -v id="$id" '$1==id')"; IFS=$'\t' read -r _ o i cu p br <<< "$live"
+    say "MERCHANT $id — $name"
+    say "  status:          $st   demo: $demo   joined: $joined UTC"
+    say "  live counts:     branches=$br orders=$o invoices=$i customers=$cu products=$p   (-1 = no such table)"
+    local warn=()
+    # the newest database backup — every backup holds the whole database; it holds this merchant if made after it joined
+    local nb e je; nb="$({ ls -1 "$OUT"/abaad-*.dump.cms 2>/dev/null || true; } | sort | tail -1)"
+    if [ -n "$nb" ]; then
+        e="$(stamp_epoch "$(basename "$nb" .dump.cms | sed 's/^abaad-//')")"
+        je="$(psqlro "$DB" -c "select extract(epoch from (created_at at time zone '$(app_tz)'))::bigint from businesses where id = $id")"
+        if [ -n "$e" ] && [ -n "$je" ] && [ "$e" -ge "$je" ]; then say "  newest backup:   $(basename "$nb") — made after the merchant joined (whole database)"
+        else say "  newest backup:   $(basename "$nb") — made BEFORE the merchant joined"; warn+=("no database backup since this merchant joined"); fi
+    else say "  newest backup:   NONE"; warn+=("no database backup at all"); fi
+    # proven, not assumed: the last restore-test read this merchant back from a restored copy
+    local tl; tl="$(tested_line "$id")"
+    if [ -n "$tl" ]; then
+        local to ti tcu tp tbr; IFS=$'\t' read -r _ to ti tcu tp tbr <<< "$tl"
+        say "  restore-test:    VERIFIED in $(tested_head): branches=$tbr orders=$to invoices=$ti customers=$tcu products=$tp"
+        head -1 "$TEST_STATUS" 2>/dev/null | grep -q '^OK' || warn+=("the last restore-test did not succeed")
+    else
+        say "  restore-test:    NOT verified yet (the last restore-test, $(tested_head), did not contain this merchant)"
+        warn+=("not yet proven by a restore-test — the next weekly one will")
+    fi
+    local fsum n b in arc; fsum="$(files_summary "$id")"; read -r n b in arc <<< "$fsum"
+    say "  files:           $n files, $(human "$b") (folders named by id + the paths its records point to)"
+    if [ "$arc" = none ]; then say "  files backup:    NONE with a listing"; [ "$n" = 0 ] || warn+=("no files backup lists this merchant's files")
+    else
+        say "  files backup:    $arc lists $in of these $n files"
+        [ "$in" = "$n" ] || warn+=("$((n - in)) files are newer than the last files backup (the weekly one adds them)")
+    fi
+    if [ "${#warn[@]}" = 0 ]; then say "  warnings:        none"; else local w; for w in "${warn[@]}"; do say "  WARNING:         $w"; done; fi
+}
+
+cmd_server() {
+    say "SERVER  $(hostname)  $(date -u '+%F %T') UTC"
+    say "  uptime/load:     $(uptime | sed 's/^ *//')"
+    command -v free >/dev/null && say "  memory:          $(free -m | awk '/^Mem/{print $7 " MB available of " $2 " MB"}')"
+    say "  disk:            $(df -Ph "$OUT" | awk 'NR==2{print $4 " free of " $2 " (" $5 " used)"}')"
+    local code; code="$(curl -s -o /dev/null -w '%{http_code} %{time_total}s' --max-time 10 ${HEALTH_HOST:+-H "Host: $HEALTH_HOST"} "$HEALTH_URL" 2>/dev/null || echo 'no answer')"
+    say "  site health:     $code  ($HEALTH_URL)"
+    if command -v systemctl >/dev/null && [ "$TEST_MODE" != 1 ]; then
+        local u; for u in nginx php8.4-fpm postgresql "$QUEUE_UNIT" cron; do say "  service:         $u $(systemctl is-active "$u" 2>/dev/null)"; done
+    fi
+}
+
+cmd_log() {
+    local n="${1:-40}"; [[ "$n" =~ ^[0-9]{1,4}$ ]] || die "usage: abaad-backup log [lines]"
+    say "the last $n lines of $LOG (backups, restore-tests, restores, prunes):"
+    tail -n "$n" "$LOG" 2>/dev/null | tr -cd '[:print:]\n'
+}
+
+cert_line() {  # $1 = certificate
+    [ -f "$1" ] || { echo "not installed"; return; }
+    echo "$(openssl x509 -in "$1" -noout -fingerprint -sha256 | cut -d= -f2 | cut -c1-23)…  expires $(openssl x509 -in "$1" -noout -enddate | cut -d= -f2)"
+}
+cmd_keys() {
+    say "ENCRYPTION AND KEYS (no key material is ever shown)"
+    say "  owner certificate:  $(cert_line "$OWNER_CERT")"
+    say "  server certificate: $(cert_line "$SERVER_CERT")"
+    local k; for k in "$SERVER_KEY" "$LEGACY_KEY" "$OWNER_KEY"; do
+        if [ -f "$k" ]; then say "  $(basename "$k"): installed, $(stat -c '%U %a' "$k" 2>/dev/null || stat -f '%Su %Lp' "$k")$(grep -q 'ENCRYPTED' "$k" && echo ', passphrase-protected' || echo ', no passphrase')"
+        else say "  $(basename "$k"): not on this server"; fi
+    done
+    local sfp all srv=0 own=0
+    sfp="$([ -f "$SERVER_CERT" ] && openssl x509 -in "$SERVER_CERT" -noout -fingerprint -sha256 | cut -d= -f2)"
+    all="$(all_backups | wc -l | tr -d ' ')"
+    local f; while read -r f; do
+        [ -n "$f" ] || continue
+        if [ -n "$sfp" ] && grep -q "^recipients_sha256=.*$sfp" "$f.manifest" 2>/dev/null; then srv=$((srv+1)); else own=$((own+1)); fi
+    done < <(all_backups)
+    say "  database backups:   $all — $srv open with the server key (unattended); $own only with the owner's key (kept off this server)"
+    say "  files backups:      each archive key is encrypted for both certificates"
+}
+
+cmd_storage() {
+    say "STORAGE"
+    say "  disk:               $(df -Ph "$OUT" | awk 'NR==2{print $4 " free of " $2 " (" $5 " used)"}')"
+    local db fi hi wk
+    db="$(du -sk "$OUT"/abaad-*.dump.cms 2>/dev/null | awk '{s+=$1} END{print s*1024}')"
+    fi="$(du -sk "$(FILES_DIR)" 2>/dev/null | awk '{print $1*1024}')"
+    hi="$(du -sk "$OUT/historical" 2>/dev/null | awk '{print $1*1024}')"
+    say "  database backups:   $(ls -1 "$OUT"/abaad-*.dump.cms 2>/dev/null | wc -l | tr -d ' ') files, $(human "${db:-0}")"
+    say "  files backups:      $(ls -1 "$(FILES_DIR)"/*.tar.enc 2>/dev/null | wc -l | tr -d ' ') archives, $(human "${fi:-0}") (the newest $FILES_KEEP are kept)"
+    say "  historical:         $(human "${hi:-0}")"
+    wk="$(find "$OUT" -maxdepth 1 -name 'abaad-*.dump.cms' -mtime -7 -exec du -sk {} + 2>/dev/null | awk '{s+=$1} END{print s*1024}')"
+    say "  last 7 days:        $(human "${wk:-0}") of database backups (about $(human $(( ${wk:-0} / 7 ))) a day)"
+    say "  retention:          daily KEEP_DAYS=$KEEP_DAYS (min $KEEP_MIN), deploy backups: newest $KEEP_PREDEPLOY — changed only by the owner"
+}
+
+cmd_offsite() {
+    say "OFFSITE COPIES"
+    say "  automatic offsite copy: NOT configured (no storage service chosen yet — the owner decides)"
+    say "  this server cannot see copies kept elsewhere (the owner's laptop/USB): their dates are not known here"
+    say "  until one exists, losing this server loses every backup made here since the last copy taken out by hand"
+}
+
+cmd_security() {
+    say "SECURITY CHECKS"
+    local p bad=0 x
+    if [ "$TEST_MODE" = 1 ]; then say "  (path ownership checks: on the server only)"; set -- skip; fi
+    [ "${1:-}" = skip ] || for p in /usr/local/sbin/abaad-backup "$BACKUP_SCRIPT" /usr/local/sbin/abaad-backup-daily.sh /etc/abaad-backup.conf "$KEYDIR" "$OUT" "$STATE_DIR"; do
+        [ -e "$p" ] || continue
+        x="$p"; while [ "$x" != / ] && [ -n "$x" ]; do
+            if [ "$(stat -c %u "$x" 2>/dev/null)" != 0 ] || [ $(( 8#$(stat -c %a "$x" 2>/dev/null || echo 0) & 8#022 )) != 0 ] && [ ! -L "$x" ] && [ "$x" != /tmp ]; then
+                say "  WARN  $x (on the way to $p) is not root-only: $(stat -c '%U %a' "$x" 2>/dev/null)"; bad=$((bad+1)); break
+            fi
+            x="$(dirname "$x")"
+        done
+    done
+    [ "$bad" = 0 ] && [ "${1:-}" != skip ] && say "  ok    the tool, its scripts, settings, keys, backups and state are root-owned and writable by root only"
+    [ ! -f "$LEGACY_KEY" ] && [ ! -f "$OWNER_KEY" ] && say "  ok    the owner's private key is not on this server" || say "  NOTE  an owner key file is on this server"
+    [ -f "$SERVER_KEY" ] && [ "$(stat -c %a "$SERVER_KEY" 2>/dev/null)" = 400 ] && say "  ok    the server key is root 0400" || say "  WARN  the server key is missing or not 0400"
+    if [ -d /etc/sudoers.d ]; then
+        say "  sudo rules that reach this tool:"; grep -h 'abaad-backup' /etc/sudoers.d/* 2>/dev/null | grep -v '^#' | sed 's/^/        /'
+    fi
+    local plain; plain="$(plaintext_scan | wc -l | tr -d ' ')"
+    [ "$plain" = 0 ] && say "  ok    no unencrypted database copy found" || say "  WARN  $plain unencrypted database copies on this server (abaad-backup status lists them)"
+    local js; js="$(find "$APP_DIR/storage/app/private/backups" -type f -name '*.json' 2>/dev/null | wc -l | tr -d ' ')"
+    [ "$js" = 0 ] || say "  NOTE  $js merchant JSON backups (the app's own feature) are stored unencrypted in storage/app/private/backups"
+    [ -d "$PURGE_COPIES_DIR" ] && [ -n "$(ls -A "$PURGE_COPIES_DIR" 2>/dev/null)" ] && say "  NOTE  $PURGE_COPIES_DIR holds purge copies (now included in the weekly files backup)"
+    return 0
+}
+
+menu_cmd() {  # $1.. = a command line for this tool: shown, then run in a subshell (its exit never ends the menu)
+    say ""; say "\$ abaad-backup $*"; ( bash "$0" "$@" ); say ""
+    printf '%s' "Enter للعودة إلى القائمة… "; read -r _ || true
+}
+cmd_menu() {
+    [ -t 0 ] || die "the menu needs a terminal (ssh -t)"
+    local full=0; [ -z "${SUDO_USER:-}" ] && [ "$(id -u)" = 0 ] && full=1
+    [ "$TEST_MODE" = 1 ] && full=1
+    local c id
+    while :; do
+        say ""
+        say "════════ أبعاد — النسخ الاحتياطيّ والاستعادة ════════  ($( [ "$full" = 1 ] && echo 'root' || echo 'قراءة فقط'))"
+        say " 1) حالة النظام والخادم          8) خيارات الاستعادة والطوارئ"
+        say " 2) جميع التجّار                 9) مساحة التخزين"
+        say " 3) تفاصيل تاجر                 10) التشفير والمفاتيح"
+        say " 4) النسخ المتوفّرة وتواريخها     11) النسخ الخارجيّة"
+        say " 5) إنشاء نسخة جديدة            12) سجلّ العمليّات"
+        say " 6) التحقّق من سلامة النسخ       13) التحذيرات الأمنيّة"
+        say " 7) اختبار استعادة معزول          0) خروج"
+        printf '%s' "اختر رقمًا: "; read -r c || return 0
+        case "$c" in
+            1) menu_cmd status; menu_cmd server;;
+            2) menu_cmd merchants;;
+            3) printf '%s' "رقم التاجر (id): "; read -r id || continue
+               [[ "$id" =~ ^[0-9]{1,9}$ ]] && menu_cmd merchant "$id" || say "رقم غير صالح";;
+            4) menu_cmd list;;
+            5) if [ "$full" = 1 ]; then ask "CREATE" && menu_cmd create; else say "يحتاج root:  ssh -t root@<server> abaad-backup create"; fi;;
+            6) menu_cmd verify all;;
+            7) if [ "$full" = 1 ]; then ask "RESTORE-TEST" && menu_cmd restore-test latest; else say "يحتاج root:  ssh -t root@<server> abaad-backup restore-test latest"; fi;;
+            8) say ""; say "الاستعادة تمسّ الإنتاج: لا تُشغَّل من القائمة. من Terminal الخادم بصلاحيّة root:"
+               say "  abaad-backup restore <latest|يوم|لحظة>   يعرض ما سيضيع ويطلب تأكيدًا مكتوبًا"
+               say "  abaad-backup resume                     بعد الاستعادة: المهامّ المنتظرة ثم تشغيل الموقع"
+               say "  abaad-backup rollback-restore           إرجاع القاعدة التي كانت قبل الاستعادة"
+               say "  abaad-backup recover                    بعد انقطاع أثناء استعادة"
+               say "  abaad-backup files-extract latest       ملفّات المتاجر إلى مجلّد جديد للمراجعة"
+               printf '%s' "Enter… "; read -r _ || true;;
+            9) menu_cmd storage;;
+            10) menu_cmd keys;;
+            11) menu_cmd offsite;;
+            12) menu_cmd log 40;;
+            13) menu_cmd security; menu_cmd check;;
+            0|q|'') return 0;;
+            *) say "اختيار غير معروف";;
+        esac
+    done
+}
+
 case "$CMD" in
     list) cmd_list;;
+    merchants) cmd_merchants;;
+    merchant) shift; cmd_merchant "$@";;
+    server) cmd_server;;
+    log) shift; cmd_log "$@";;
+    keys) cmd_keys;;
+    storage) cmd_storage;;
+    offsite) cmd_offsite;;
+    security) cmd_security;;
+    menu) cmd_menu;;
     status) cmd_status;;
     check) shift; cmd_check "$@";;
     files) cmd_files;;
@@ -1038,6 +1328,6 @@ case "$CMD" in
     recover) cmd_recover;;
     rollback-restore) cmd_rollback_restore;;
     resume) cmd_resume;;
-    help|-h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//';;
-    *) say "unknown command: $CMD"; sed -n '4,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
+    help|-h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//';;
+    *) say "unknown command: $CMD"; sed -n '4,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
 esac

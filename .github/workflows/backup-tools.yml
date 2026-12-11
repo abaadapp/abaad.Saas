@@ -8,6 +8,7 @@ on:
       - 'ops/backup/**'
       - 'tests/ops-backup/**'
       - 'deploy/abaad-deploy.sudoers'
+      - 'deploy/abaad-ops.sudoers'
       - '.github/workflows/backup-tools.yml'
   push:
     branches: [main]
@@ -15,6 +16,7 @@ on:
       - 'ops/backup/**'
       - 'tests/ops-backup/**'
       - 'deploy/abaad-deploy.sudoers'
+      - 'deploy/abaad-ops.sudoers'
       - '.github/workflows/backup-tools.yml'
 
 permissions:
@@ -33,7 +35,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Syntax
         run: |
-          for f in ops/backup/abaad-backup ops/backup/*.sh tests/ops-backup/*.sh; do bash -n "$f"; done; sh -n ops/backup/abaad-backup.motd
+          for f in ops/backup/abaad-backup ops/backup/abaad-ops-shell ops/backup/abaad-remote ops/backup/*.sh tests/ops-backup/*.sh; do bash -n "$f"; done; sh -n ops/backup/abaad-backup.motd
       - name: End-to-end (PostgreSQL 16 on a private socket, synthetic key)
         run: |
           export PATH="/usr/lib/postgresql/16/bin:$PATH"

@@ -121,6 +121,26 @@ class WhatsAppConnections
             ? self::forBusiness($business->id)
             : self::platform();
 
+        return self::validated($business, $connection);
+    }
+
+    /**
+     * وصلةُ **هذه المحادثة** للردّ — لمحلٍّ برقمين يُردّ على المحادثة من رقمها هي لا من الرقم الافتراضيّ.
+     *
+     * الفحصُ نفسُه الذي تمرّ به `resolve`، على وصلةٍ بعينها من وصلات هذا المحلّ. ولا احتياطَ: رقمٌ لا يصلح
+     * لا يُردّ منه بالرقم الآخر — يقرأ الزبونُ رقمًا فيردّ عليه.
+     */
+    public static function resolveConnection(Business $business, WhatsAppConnection $connection): ?WhatsAppConnection
+    {
+        if (WhatsAppFeature::effectiveMode($business) !== WhatsAppMode::BUSINESS_OWN) {
+            return null;
+        }
+
+        return self::validated($business, $connection);
+    }
+
+    private static function validated(Business $business, ?WhatsAppConnection $connection): ?WhatsAppConnection
+    {
         if (! $connection || ! $connection->isUsable()) {
             return null;
         }

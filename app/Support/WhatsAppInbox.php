@@ -562,10 +562,15 @@ final class WhatsAppInbox
             return self::no(__('هذه المحادثة على رقم أبعاد المشترك، والإرسالُ الآن من رقم متجرك — ولا يُردّ عليها من رقمٍ آخر.'));
         }
 
-        $line = WhatsAppConnections::resolve($business);
+        // ‏‏ومحلٌّ برقمين يُردّ على المحادثة من رقمها هي (`whatsapp_connection_id`)، لا من الافتراضيّ
+        $chatLine = $own && $chat->whatsapp_connection_id
+            ? WhatsAppConnection::query()->forBusiness((int) $business->id)->find($chat->whatsapp_connection_id)
+            : null;
+
+        $line = $chatLine !== null ? WhatsAppConnections::resolveConnection($business, $chatLine) : WhatsAppConnections::resolve($business);
 
         if ($line === null) {
-            $connection = $own ? WhatsAppConnections::forBusiness($business->id) : WhatsAppConnections::platform();
+            $connection = $own ? ($chatLine ?? WhatsAppConnections::forBusiness($business->id)) : WhatsAppConnections::platform();
             $expired = $connection?->token_expires_at !== null && $connection->token_expires_at->isPast();
 
             return self::no(match (true) {

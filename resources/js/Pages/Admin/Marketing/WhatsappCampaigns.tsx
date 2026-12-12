@@ -61,6 +61,8 @@ export interface CampaignsView {
     may_manage: boolean;
     obstacle: string | null;
     number: string | null;
+    /** نوعُ الرقم الذي تخرج منه الحملة — لمحلٍّ برقمين (`WhatsAppCampaigns::view`) */
+    number_kind?: 'api' | 'business_app' | null;
     store: string;
     store_link: string | null;
     templates: CampaignTemplate[];
@@ -406,6 +408,12 @@ export function CampaignsScreen({ view, section }: { view: CampaignsView; sectio
     return (
         <>
             {dialog}
+            {view.number && view.number_kind && (
+                <p className="text-[13px] text-[#374151]" data-testid="campaigns-from">
+                    {t('تخرج الحملات من')}: {view.number_kind === 'business_app' ? t('رقم تطبيق واتساب للأعمال') : t('رقم API')} <span dir="ltr">{view.number}</span>
+                </p>
+            )}
+
             {view.obstacle && (
                 <p className="flex items-center gap-2 rounded-[12px] bg-[#fffbeb] px-4 py-3 text-[13px] text-[#b45309]" data-testid="campaigns-obstacle">
                     <AlertTriangle className="size-4 shrink-0" />{view.obstacle}

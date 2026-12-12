@@ -61,6 +61,8 @@ export interface CampaignsView {
     may_manage: boolean;
     obstacle: string | null;
     number: string | null;
+    /** جودةُ الرقم عند Meta — `null` إن لم تُقرأ (`WhatsAppCampaigns::view`) */
+    quality?: 'GREEN' | 'YELLOW' | 'RED' | null;
     store: string;
     store_link: string | null;
     templates: CampaignTemplate[];
@@ -346,9 +348,13 @@ function NewCampaign({ view, onClose }: { view: CampaignsView; onClose: () => vo
                     <Input type="datetime-local" dir="ltr" value={d.scheduled_at} onChange={(e) => form.setData('scheduled_at', e.target.value)} data-testid="campaign-at" />
                 </Field>
 
+                <p className="rounded-[10px] bg-[#fffbeb] px-3 py-2 text-[12px] leading-relaxed text-[#b45309]" data-testid="campaign-warning">
+                    {t('راسل فقط من وافق على استلام عروضك. إن اشتكى عملاء، تنخفض جودة رقمك عند واتساب وقد يُقيَّد — فتقف رسائل طلباتك وردودك أيضًا، لا الحملات وحدها.')}
+                </p>
+
                 <label className="flex items-start gap-2 text-[13px] text-[#111]">
                     <input type="checkbox" className="mt-1" checked={d.consent} onChange={(e) => form.setData('consent', e.target.checked)} data-testid="campaign-consent" />
-                    <span>{t('أقرّ بأن هؤلاء العملاء وافقوا على استلام عروض متجري، وأن كلفة الرسائل على حسابي عند Meta.')}</span>
+                    <span>{t('أقرّ بأن هؤلاء العملاء وافقوا على استلام عروض متجري، وأن كلفة الرسائل على حسابي عند Meta، وأن الشكاوى قد تقيّد رقمي.')}</span>
                 </label>
                 {errors.consent && <p className="text-[12px] text-[#b91c1c]">{errors.consent}</p>}
 
@@ -406,6 +412,16 @@ export function CampaignsScreen({ view, section }: { view: CampaignsView; sectio
     return (
         <>
             {dialog}
+            {view.quality && (
+                <p
+                    className={view.quality === 'GREEN' ? 'text-[13px] text-[#047857]' : view.quality === 'YELLOW' ? 'rounded-[10px] bg-[#fffbeb] px-3 py-2 text-[13px] text-[#b45309]' : 'rounded-[10px] bg-[#fef2f2] px-3 py-2 text-[13px] text-[#b91c1c]'}
+                    data-testid="campaigns-quality"
+                    data-quality={view.quality}
+                >
+                    {t('جودة رقمك عند واتساب')}: {view.quality === 'GREEN' ? t('ممتازة') : view.quality === 'YELLOW' ? t('متوسطة — راسل فقط من وافق على عروضك') : t('منخفضة — الحملات موقوفة لحماية رقمك')}
+                </p>
+            )}
+
             {view.obstacle && (
                 <p className="flex items-center gap-2 rounded-[12px] bg-[#fffbeb] px-4 py-3 text-[13px] text-[#b45309]" data-testid="campaigns-obstacle">
                     <AlertTriangle className="size-4 shrink-0" />{view.obstacle}

@@ -12,6 +12,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\BoutiqueAmountCap;
 use App\Support\CreditNoteOrders;
 use App\Support\CustomerInvoices;
 use App\Support\DocumentEntryMatch;
@@ -82,6 +83,8 @@ PHP;
         $this->lama = Boutique::create(['business_id' => $this->shop->id, 'name' => 'بوتيك لمى', 'commission_rate' => 20, 'active' => true]);
         $this->silver = Product::create(['business_id' => $this->shop->id, 'name' => 'قطعة فضّة', 'price' => 80, 'cost' => 0, 'quantity' => 50, 'alert_qty' => 0, 'active' => true, 'published' => true, 'boutique_id' => $this->lama->id]);
         $this->vase = Product::create(['business_id' => $this->shop->id, 'name' => 'مزهريّة', 'price' => 10, 'cost' => 4, 'quantity' => 50, 'alert_qty' => 0, 'active' => true, 'published' => true]);
+        // المعالجة (ب) مشغّلةٌ في هذه السباقات (سجلٌّ بديل في الأب وفي كلّ عمليّة: `raceInProcesses`)
+        $this->turnOnPolicy($this->shop->id, BoutiqueAmountCap::POLICY);
     }
 
     protected function tearDown(): void
@@ -117,7 +120,7 @@ PHP;
     {
         foreach ([[0.0, 0.0], [0.0, 0.02], [0.02, 0.0]] as $gaps) {
             [$billed, $order, $ids] = $this->mixed();
-            $outs = $this->raceInProcesses([self::DISCOUNT, self::DISCOUNT], $ids, [], $gaps);
+            $outs = $this->raceInProcesses([self::DISCOUNT, self::DISCOUNT], $ids, [BoutiqueAmountCap::POLICY], $gaps);
             $this->assertEmpty(array_filter($outs, fn ($o) => ! in_array($o, ['http 302', 'http 422'], true)), 'لا خطأَ خادمٍ ولا جمود: '.json_encode($outs));
             $this->assertSame(1, DB::table('customer_credit_note_orders')->where('order_id', $order->id)->count());
             $this->assertEqualsWithDelta(30.0, (float) DB::table('customer_credit_note_orders')->where('order_id', $order->id)->sum('amount'), 0.0005);
@@ -130,7 +133,7 @@ PHP;
     {
         foreach ([[0.0, 0.0], [0.0, 0.02], [0.02, 0.0]] as $gaps) {
             [$billed, $order, $ids] = $this->mixed();
-            $outs = $this->raceInProcesses([self::DISCOUNT, self::CORRECT], $ids, [], $gaps);
+            $outs = $this->raceInProcesses([self::DISCOUNT, self::CORRECT], $ids, [BoutiqueAmountCap::POLICY], $gaps);
             $this->assertStringNotContainsString('deadlock', strtolower(implode(' ', $outs)), 'جمود: '.json_encode($outs));
             $this->assertContains($outs[0], ['http 302', 'http 422'], json_encode($outs));
             $this->assertStringStartsWith('refused', $outs[1], 'a billed order refuses the correction: '.json_encode($outs));
@@ -157,7 +160,7 @@ PHP;
             CustomerInvoices::creditNote($billed->fresh(), 10, 0, 'خصم', $this->owner->id, basis: 'discount', forOrderId: $order->id);
             $before = DB::table('journal_entries')->count();
 
-            $outs = $this->raceInProcesses([self::CANCEL, self::CANCEL], $ids, [], $gaps);
+            $outs = $this->raceInProcesses([self::CANCEL, self::CANCEL], $ids, [BoutiqueAmountCap::POLICY], $gaps);
 
             $this->assertStringNotContainsString('deadlock', strtolower(implode(' ', $outs)), json_encode($outs));
             $this->assertSame(OrderStatus::CANCELLED, $order->fresh()->status);
@@ -187,7 +190,7 @@ PHP;
             [$billed, $order, $ids] = $this->mixed();
             $ids['amount'] = 10;
 
-            $outs = $this->raceInProcesses([self::DISCOUNT, self::CANCEL], $ids, [], $gaps);
+            $outs = $this->raceInProcesses([self::DISCOUNT, self::CANCEL], $ids, [BoutiqueAmountCap::POLICY], $gaps);
 
             $this->assertStringNotContainsString('deadlock', strtolower(implode(' ', $outs)), 'جمود: '.json_encode($outs));
             $this->assertContains($outs[0], ['http 302', 'http 422'], json_encode($outs));
@@ -214,7 +217,7 @@ PHP;
             $order = Order::latest('id')->firstOrFail();
             $ids = ['order' => $order->id, 'owner' => $this->owner->id, 'branch' => (int) Branch::value('id')];
 
-            $outs = $this->raceInProcesses([self::CANCEL, self::CANCEL], $ids, [], $gaps);
+            $outs = $this->raceInProcesses([self::CANCEL, self::CANCEL], $ids, [BoutiqueAmountCap::POLICY], $gaps);
 
             $this->assertStringNotContainsString('deadlock', strtolower(implode(' ', $outs)), json_encode($outs));
             $this->assertSame(OrderStatus::CANCELLED, $order->fresh()->status);

@@ -131,6 +131,8 @@ class AnAmountNoteOnABoutiqueInvoiceStaysWithinItsNormalLinesTest extends TestCa
         $this->silver = $this->product('قطعة فضّة', 7, $this->lama->id);
         $this->bouquet = $this->product('باقة الفضّة', 20);
         RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $this->bouquet->id, 'component_product_id' => $this->silver->id, 'quantity' => 1, 'wastage_percent' => 0]);
+        // المعالجة (ب) مشغّلةٌ لهذه الاختبارات (سجلٌّ بديل): هي تثبت سلوكَها — وحالةُ الإطفاء في `CaseThreeKeyOffTest`
+        $this->turnOnPolicy($this->shop->id, \App\Support\BoutiqueAmountCap::POLICY);
     }
 
     protected function tearDown(): void

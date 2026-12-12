@@ -40,6 +40,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class BoutiqueAmountCap
 {
+    /** مفتاحُ المعالجة (ب) للحالة ٣ — مطفأٌ وغيرُ متاحٍ حتى يعتمده المحاسب (`AccountingPolicies`) */
+    public const POLICY = 'boutique_order_scoped_notes';
+
     private const ROUNDING = 0.0005;
 
     /**
@@ -61,7 +64,8 @@ final class BoutiqueAmountCap
         $byLines = $orders !== [] && BoutiquePartialReturns::returnableByLines($invoice);
 
         // ٢: الطريقُ الأخير — طلبٌ قطعُه لا تُرجَع بالبنود، فإلغاؤه وحده يردّها
-        if (! $scoped && $orders !== [] && ! $byLines && ($forOrderId === null || in_array($forOrderId, $orders, true))) {
+        // والطريقُ الأخير يُسأل والمعالجةُ (ب) مشغّلة وحدها: مطفأةً يصدر الخصمُ غيرُ المسمّى داخل السقف ويُردّ إلغاءُ الطلب بعده كما في main (يُحال إلى المحاسب)
+        if (AccountingPolicies::on((int) $invoice->business_id, self::POLICY) && ! $scoped && $orders !== [] && ! $byLines && ($forOrderId === null || in_array($forOrderId, $orders, true))) {
             return __('على هذه الفاتورة قطعة بوتيك من طلب لا تُرجَع بالبنود الآن، وإلغاء طلبها طريقُها الوحيد — وإشعارٌ بمبلغٍ وحده يغلقه. ألغِ الطلب أوّلًا فيُسأل عن كل قطعة، ثم بِع من جديد ما يبقى مع العميل؛ أو سمِّ في الإشعار طلبًا ليست فيه قطعة بوتيك.');
         }
 
@@ -127,6 +131,10 @@ final class BoutiqueAmountCap
      */
     public static function normalRooms(CustomerInvoice $invoice): array
     {
+        if (! AccountingPolicies::on((int) $invoice->business_id, self::POLICY)) {
+            return [];
+        }
+
         [$held, $orders, $byOrder] = self::heldParts($invoice);
         $invoiceRoom = round(max(0.0, $invoice->amountLeft() - $held), 3);
         $rooms = [];
@@ -146,7 +154,8 @@ final class BoutiqueAmountCap
      */
     public static function scopesToNormalLines(CustomerInvoice $invoice, ?string $basis, ?int $forOrderId, ?array $orders = null): bool
     {
-        if ($forOrderId === null || $basis === null || $basis === CustomerCreditNote::RETURN) {
+        // مطفأةً: لا تسميةَ لغير الإرجاع (كما main) — فلا إشعارَ مسمّى يصل إلى العكس الجزئيّ أبدًا
+        if ($forOrderId === null || $basis === null || $basis === CustomerCreditNote::RETURN || ! AccountingPolicies::on((int) $invoice->business_id, self::POLICY)) {
             return false;
         }
 

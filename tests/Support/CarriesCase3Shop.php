@@ -15,6 +15,8 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\AccountingPolicies;
+use App\Support\BoutiqueAmountCap;
 use App\Support\CustomerInvoices;
 use App\Support\DocumentPaper;
 use App\Support\Ledger;
@@ -47,7 +49,8 @@ trait CarriesCase3Shop
 
     private int $n = 0;
 
-    protected function case3Shop(string $name = 'متجر الحالة ٣'): void
+    /** المعالجة (ب) مشغّلةٌ في هذه الاختبارات (الإتاحةُ بسجلٍّ بديل) — إلّا ما يثبت حالةَ الإطفاء فيمرّر `$scoped = false` */
+    protected function case3Shop(string $name = 'متجر الحالة ٣', bool $scoped = true): void
     {
         app()->setLocale('ar');
         Carbon::setTestNow('2027-02-10 10:00:00');
@@ -61,11 +64,31 @@ trait CarriesCase3Shop
         }
         $this->owner = User::create(['business_id' => $this->shop->id, 'name' => 'المالك', 'email' => 'c3-'.uniqid().'@abaad.om', 'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط']);
         $this->hotel = Customer::create(['business_id' => $this->shop->id, 'name' => 'فندق', 'phone' => '92111171', 'language' => 'ar', 'allow_credit_sales' => true]);
+        if ($scoped) {
+            $this->c3PolicyOn();
+        }
         $this->actingAs($this->owner);
 
         $this->lama = Boutique::create(['business_id' => $this->shop->id, 'name' => 'بوتيك لمى', 'commission_rate' => 20, 'active' => true]);
         $this->bag = $this->c3Product('حقيبة لمى', 80, $this->lama->id);
         $this->rose = $this->c3Product('ورد', 10);
+    }
+
+    protected function c3PolicyOn(): void
+    {
+        $registry = AccountingPolicies::registry();
+        $registry[BoutiqueAmountCap::POLICY]['available'] = true;
+        AccountingPolicies::fake($registry);
+        DB::table('settings')->where('business_id', $this->shop->id)->where('key', AccountingPolicies::PREFIX.BoutiqueAmountCap::POLICY)->delete();
+        DB::table('settings')->insert([
+            'business_id' => $this->shop->id, 'key' => AccountingPolicies::PREFIX.BoutiqueAmountCap::POLICY,
+            'value' => now()->subMinute()->startOfSecond()->format('Y-m-d\TH:i:sP'), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
+    protected function tearDownCarriesCase3Shop(): void
+    {
+        AccountingPolicies::fake(null);
     }
 
     protected function c3Product(string $name, float $price, ?int $boutique = null): Product

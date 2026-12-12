@@ -8,6 +8,7 @@ use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Currency;
 use App\Models\Customer;
+use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
 use App\Models\Order;
 use App\Models\Product;
@@ -169,17 +170,29 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
         return Product::create(['business_id' => $shop->id, 'name' => $name, 'price' => $price, 'cost' => $of ? 0 : 1, 'quantity' => 1000, 'alert_qty' => 0, 'active' => true, 'published' => true, 'boutique_id' => $of?->id]);
     }
 
-    /** فاتورةُ عميلٍ بصنف البوتيك ومزهرية، يُحصَّل بعضُها ويُكتب عليها إشعارٌ يدويّ */
-    private function invoice(Business $shop, User $owner, Customer $customer, array $lines): CustomerInvoice
+    /**
+     * فاتورةُ عميلٍ بصنف البوتيك ومزهرية، يُحصَّل بعضُها ويُكتب عليها إشعارٌ يدويّ.
+     *
+     * و`$boutiqueOnly`: فاتورةٌ كلُّها صنفُ بوتيكٍ حمل أثرَه — لا بقيةَ فيها لبندٍ عاديّ، فخصمُ المبلغ وحده يُردّ ولا يُكتب
+     * (قرار المالك 2026-12-09، الخيار «ب» — `BoutiqueAmountCap`). وما عداها يمرّ بلا خطأ كما كان.
+     */
+    private function invoice(Business $shop, User $owner, Customer $customer, array $lines, bool $boutiqueOnly = false): CustomerInvoice
     {
         $this->actingAs($owner);
         $invoice = CustomerInvoices::issue(CustomerInvoices::create($shop->id, $customer, [], array_map(fn ($l) => [
             'product_id' => $l[0]->id, 'description' => $l[0]->name, 'quantity' => $l[1], 'unit_price' => (float) $l[0]->price,
         ], $lines), $owner->id), $owner->id)->fresh();
         CustomerPayments::record($shop->id, $customer, 10, ['method' => 'نقدي'], [$invoice->id => 10], $owner->id);
-        $this->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
+        $notes = CustomerCreditNote::count();
+        $sent = $this->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', [
             'amount' => 2, 'tax_amount' => 0, 'reason' => 'خصم', 'basis' => 'discount', 'token' => 'props-note-'.$invoice->id,
-        ])->assertSessionHasNoErrors();
+        ]);
+        if ($boutiqueOnly) {
+            $sent->assertSessionHasErrors();
+            $this->assertSame($notes, CustomerCreditNote::count(), 'كُتب خصمٌ بمبلغٍ وحده على فاتورةٍ كلُّها قطعُ بوتيك');
+        } else {
+            $sent->assertSessionHasNoErrors();
+        }
 
         return $invoice->fresh();
     }
@@ -358,7 +371,7 @@ class EveryBoutiquePageLooksAsOnMainWhileItsKeysAreOffTest extends TestCase
     public function test_an_invoice_written_while_its_key_was_on_keeps_showing_its_trace_after_it_is_off(): void
     {
         $this->policy((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES, true);
-        $traced = $this->invoice($this->shop, $this->owner, $this->company, [[$this->ring, 1]]);
+        $traced = $this->invoice($this->shop, $this->owner, $this->company, [[$this->ring, 1]], boutiqueOnly: true);
         $this->assertGreaterThan(0, BoutiqueInvoiceLine::where('customer_invoice_id', $traced->id)->count(), 'الضابط: لا أثر');
         $this->policy((int) $this->shop->id, BoutiqueSwitches::INVOICE_DUES, false);
 

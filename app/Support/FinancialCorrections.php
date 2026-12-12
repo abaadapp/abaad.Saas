@@ -344,6 +344,16 @@ final class FinancialCorrections
             if ($data['basis'] === CustomerCreditNote::RETURN && ($why = BoutiqueInvoiceDues::returnRefusal($locked, $pieces ?? [], $lines === null ? $amount : null)) !== null) {
                 throw new RuntimeException($why);
             }
+            // وإرجاعٌ بمبلغٍ وحده على فاتورةٍ عليها قطعةُ بوتيك لا يُكتب طلبُه — ويُسأل ثانيةً عند التنفيذ (`CustomerInvoices::creditNote`)
+            if ($data['basis'] === CustomerCreditNote::RETURN && $lines === null
+                && ($why = CustomerInvoices::bareReturnRefusal($locked, null, $pieces ?? [], $amount)) !== null) {
+                throw new RuntimeException($why);
+            }
+
+            // وسقفُ إشعار المبلغ لكلّ سبب على فاتورةٍ عليها قطعةُ بوتيك — ويُسأل ثانيةً عند التنفيذ تحت القفل (`BoutiqueAmountCap`)
+            if ($lines === null && ($why = BoutiqueAmountCap::refusal($locked, $pieces === null ? null : BoutiqueInvoiceDues::noteItems($locked, $pieces), $amount, $forOrder, (string) $data['basis'], $tax)) !== null) {
+                throw new RuntimeException($why);
+            }
 
             if (($why = self::nobodyToApprove($bid, $user)) !== null) {
                 throw new RuntimeException($why);
@@ -519,7 +529,10 @@ final class FinancialCorrections
          */
         $pieces = ! empty($row->payload['pieces']) ? (array) $row->payload['pieces'] : null;
         $items = null;
+        // وجوابُ القطع الذي سُئل عنه هنا يُمرَّر إلى الإصدار فيُسأل ثانيةً تحت قفله (`CustomerInvoices::bareReturnRefusal`)
+        $answered = null;
         if ((string) $row->payload['basis'] === CustomerCreditNote::RETURN && ($pieces !== null || BoutiqueInvoiceDues::lines($invoice)->isNotEmpty())) {
+            $answered = $pieces ?? [];
             $returnLines = ! empty($row->payload['lines']) ? $row->payload['lines'] : null;
             if (($why = BoutiqueInvoiceDues::returnRefusal($invoice, $pieces ?? [], $returnLines === null ? (float) $row->payload['amount'] : null)) !== null) {
                 throw new RuntimeException($why);
@@ -528,6 +541,15 @@ final class FinancialCorrections
                 $items = BoutiqueInvoiceDues::noteItems($invoice, $pieces);
                 $items = $items === [] ? null : $items;
             }
+        }
+
+        /*
+         * وطلبٌ كُتب قبل سقف إشعار المبلغ (أو تغيّرت الفاتورةُ بعده) يُردّ عند تنفيذه بسببه — ولا يُكتب شيء.
+         * ويُسأل ثانيةً تحت القفل في الإصدار نفسِه (`CustomerInvoices::creditNote`).
+         */
+        if (empty($row->payload['lines']) && ($why = BoutiqueAmountCap::refusal($invoice, $items, (float) $row->payload['amount'],
+            isset($row->payload['order_id']) ? (int) $row->payload['order_id'] : null, $row->payload['basis'] ?? null, (float) ($row->payload['tax_amount'] ?? 0))) !== null) {
+            throw new RuntimeException(__('لا يُنفَّذ طلبُ الإشعار هذا: :why', ['why' => $why]));
         }
 
         return CustomerInvoices::creditNote(
@@ -542,6 +564,7 @@ final class FinancialCorrections
             forOrderId: isset($row->payload['order_id']) ? (int) $row->payload['order_id'] : null,
             // والبنودُ المُرجَعة — يُعاد حسابُ مبلغها من حال الورقة ساعةَ الاعتماد
             returnLines: ! empty($row->payload['lines']) ? $row->payload['lines'] : null,
+            boutiquePieces: $answered,
             // ورمزُ الطلب وبصمتُه على الإشعار: الطلبُ الواحد يُصدر إشعارًا واحدًا ولو نُفّذ اعتمادُه مرّتين
             requestKey: (string) $row->edit_token,
             requestFingerprint: CustomerInvoices::creditNoteFingerprint((int) $invoice->business_id, (int) $invoice->id, (array) $row->payload),

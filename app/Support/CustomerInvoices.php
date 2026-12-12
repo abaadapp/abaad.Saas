@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Addon;
+use App\Models\BoutiqueInvoiceLine;
 use App\Models\Business;
 use App\Models\Currency;
 use App\Models\Customer;
@@ -1024,11 +1025,46 @@ final class CustomerInvoices
         if ($forOrderId === null) {
             return null;
         }
-        if ($basis !== CustomerCreditNote::RETURN) {
+        // وخصمٌ أو تصحيحٌ يسمّي طلبًا فيه قطعةُ بوتيك — على بنوده العاديّة (`BoutiqueAmountCap::scopesToNormalLines`) — فيبقى إلغاؤه ممكنًا (`BilledOrderCancel`)
+        if ($basis !== CustomerCreditNote::RETURN && ! BoutiqueAmountCap::scopesToNormalLines($invoice, $basis, $forOrderId)) {
             throw new CreditNoteOrderRefused(__('يُسمّى الطلبُ في إشعار الإرجاع وحده.'));
         }
 
         return CreditNoteOrders::assertFits($invoice, $forOrderId, round($amount, 3), round($taxAmount, 3));
+    }
+
+    /**
+     * إشعارُ «إرجاع» لا يسمّي بنودَه على فاتورةٍ عليها قطعةُ بوتيك — سببُ ردّه، أو `null`.
+     *
+     * قرارُ المالك (2026-12-08): لا يُرجَع مبلغٌ وحده عن فاتورةٍ عليها قطعةُ بوتيك، لكلّ متجر، بلا مفتاح.
+     * إشعارُ المبلغ لا يمسّ حصّةَ البوتيك ولا ورقتَه ولا 2160 ولا 1370 ولا الرفّ، فيُدفع للبوتيك ثمنُ قطعةٍ رُدّت.
+     *
+     *   - **طلبٌ تغطّيه الفاتورة فيه قطعةُ بوتيك** (`BoutiquePartialReturns::ordersCarryPieces`): يُردّ أيًّا كانت
+     *     `items` — فبنودُ `BoutiqueInvoiceDues::noteItems` لا تصل قطعَ الطلب، وكانت بابًا جانبيًّا. وطريقُه
+     *     الإرجاعُ بالبنود (يسأل عن كلّ قطعة) حين تسري قواعدُ نقاط الإرجاع، وإلغاءُ الطلب في كلّ حال.
+     *   - **فاتورةٌ بلا طلب لها قطعُ بوتيكٍ باقية** (`BoutiqueInvoiceDues::carriesLivePieces`): تُسأل كلُّ قطعةٍ كم عاد
+     *     منها (`returnRefusal`، والصفرُ جوابٌ — التدقيق F-04) تحت القفل. ومن لم يمرّر جوابَ القطع فصمتُه صفرٌ
+     *     عن البند المنفرد ويحدّه حدُّ الفاتورة المختلطة (`BoutiqueInvoiceDues::mixedCapRefusal`، #387)، ويُردّ إن بقيت
+     *     قطعةُ باقةٍ لا ثمنَ لها يُحجز.
+     *
+     * @param  array<int|string, mixed>|null  $boutiquePieces  ما قيل عن قطع الفاتورة بلا طلب — `null`: لم يُسأل
+     */
+    public static function bareReturnRefusal(CustomerInvoice $invoice, ?array $items, ?array $boutiquePieces, float $amount): ?string
+    {
+        // وقطعُ الطلبات يحرسها سقفُ إشعار المبلغ لكلّ سبب (`BoutiqueAmountCap`) — يُسأل بعد هذه في البابين
+        if (BoutiqueInvoiceDues::carriesLivePieces($invoice)) {
+            if ($boutiquePieces !== null) {
+                return BoutiqueInvoiceDues::returnRefusal($invoice, $boutiquePieces, $amount);
+            }
+            // وبلا جوابٍ عن القطع: البندُ المنفرد يحميه حدُّ الفاتورة المختلطة (#387، `BoutiqueInvoiceDues::mixedCapRefusal`)
+            // بعده تحت القفل نفسِه — الصمتُ صفرٌ وثمنُه محجوز. أمّا قطعةُ الباقة فلا ثمنَ لها يُحجز، فلا تُترك بلا جواب
+            if ($items === null && BoutiqueInvoiceLine::where('customer_invoice_id', $invoice->id)->where('kind', BoutiqueInvoiceLine::PIECE)
+                ->whereNull('voided_at')->whereRaw('quantity - returned_quantity > 0.0005')->exists()) {
+                return __('على هذه الفاتورة قطعة بوتيك: لا يُرجَع مبلغٌ وحده — قل في «قطع البوتيك» كم عاد من كل قطعة (والصفر جواب). وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.');
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -1097,6 +1133,8 @@ final class CustomerInvoices
         ?int $revisionId = null,
         // وإرجاعٌ يسمّي بنودَه وكميّاتِها (`returnLines`): المبلغُ والضريبةُ منها لا من النموذج
         ?array $returnLines = null,
+        // وما قيل عن قطع البوتيك في فاتورةٍ بلا طلب (`BoutiqueInvoiceDues::returnRefusal`) — يُسأل ثانيةً تحت القفل (`bareReturnRefusal`)
+        ?array $boutiquePieces = null,
         // ورمزُ النموذج وبصمةُ ما طُلب به (`creditNoteFingerprint`): الرمزُ نفسُه يُكتب به إشعارٌ واحد في المتجر
         ?string $requestKey = null,
         ?string $requestFingerprint = null,
@@ -1111,7 +1149,7 @@ final class CustomerInvoices
             throw new RuntimeException(__('مبلغ إشعار الدائن يجب أن يكون أكبر من صفر.'));
         }
 
-        return DB::transaction(function () use ($invoice, $amount, $taxAmount, $reason, $userId, $source, $orderId, $items, $basis, $forOrderId, $revisionId, $returnLines, $requestKey, $requestFingerprint) {
+        return DB::transaction(function () use ($invoice, $amount, $taxAmount, $reason, $userId, $source, $orderId, $items, $basis, $forOrderId, $revisionId, $returnLines, $boutiquePieces, $requestKey, $requestFingerprint) {
             /*
              * والحدُّ يُقرأ تحت قفل المتجر، من الورقة كما هي الآن.
              *
@@ -1154,6 +1192,17 @@ final class CustomerInvoices
             // والمسودّةُ لا ذمّةَ عليها تُنقص، والملغاةُ عُكس قيدُها كلُّه — والحالُ من الورقة تحت القفل لا من نسخةٍ في اليد
             if ($invoice->status !== CustomerInvoice::ISSUED) {
                 throw new RuntimeException(__('لا يتجاوز إشعارُ الدائن قيمةَ الفاتورة.'));
+            }
+
+            /*
+             * وإشعارُ «إرجاع» لا يسمّي بنودَه على فاتورةٍ عليها قطعةُ بوتيك يُردّ قبل أن يُكتب شيء (`bareReturnRefusal`).
+             * والإرجاعُ بالبنود (`returnLines`) والتصحيحُ (`revisionId`) وإلغاءُ الطلب (غيرُ اليدويّ) تعالجها مساراتُها،
+             * والخصمُ (`DISCOUNT`) قرارُه عند المالك والمحاسب. يُفحص بعد قفل المتجر والفاتورة وقبل الاعتماد والكتابة —
+             * فالاعتمادُ الثنائيّ يمرّ به عند الطلب وعند التنفيذ.
+             */
+            if ($returnLines === null && $revisionId === null && $source === self::NOTE_MANUAL && $basis === CustomerCreditNote::RETURN
+                && ($why = self::bareReturnRefusal($invoice, $items, $boutiquePieces, $amount)) !== null) {
+                throw new RuntimeException($why);
             }
 
             /*
@@ -1222,6 +1271,15 @@ final class CustomerInvoices
             if ($source === self::NOTE_MANUAL && $revisionId === null && $returnLines === null && $basis === CustomerCreditNote::RETURN
                 && ($why = BoutiqueInvoiceDues::mixedCapRefusal($invoice, $items ?? [], $amount)) !== null) {
                 throw ValidationException::withMessages(['pieces' => $why]);
+            }
+
+            /*
+             * وإشعارٌ بمبلغٍ وحده — أيًّا كان سببُه — لا يتجاوز ما بقي للبنود العاديّة على فاتورةٍ عليها قطعةُ بوتيكٍ حيّة،
+             * ولا يُغلق الطريقَ الأخير لقطعةٍ لا تُرجَع بالبنود (`BoutiqueAmountCap`). تحت قفل المتجر والفاتورة، قبل أيّ كتابة.
+             */
+            if ($returnLines === null && $revisionId === null && $source === self::NOTE_MANUAL
+                && ($why = BoutiqueAmountCap::refusal($invoice, $items, $amount, $forOrderId, $basis, $taxAmount)) !== null) {
+                throw new RuntimeException($why);
             }
 
             // وما سمّاه من بنود بوتيكٍ حملتها ورقة — بإشعارٍ أو بتصحيحٍ أو بالبنود: مرتجعُه بعد ورقته ينتظر قرار المالك، يُردّ قبل أن يُكتب شيء
@@ -1322,9 +1380,12 @@ final class CustomerInvoices
              * الذمّة مرّتين ويجعل الدفتر يقول غيرَ ما تقوله الفواتير.
              */
             if ($source !== self::NOTE_MANUAL) {
-                Activity::log('created', 'أُصدر إشعار دائن '.$note->number.' بإلغاء طلب — '.$reason, [
-                    'subject_id' => $note->id, 'subject_type' => 'customer_credit_note',
-                ]);
+                // وكالإشعار اليدويّ: المبلغُ والفاتورةُ والطلبُ في سطرٍ واحد — لا «إشعار بإلغاء طلب» بلا أيٍّ منها
+                $cancelled = $orderId ? Order::where('business_id', $invoice->business_id)->whereKey($orderId)->value('number') : null;
+                Activity::log('created', 'أُصدر إشعار دائن '.$note->number.' بمبلغ '.$amount.' على '.$invoice->number.' بإلغاء طلب'
+                    .($cancelled ? ' '.$cancelled : '').' — '.$reason, [
+                        'subject_id' => $note->id, 'subject_type' => 'customer_credit_note',
+                    ]);
 
                 return $note;
             }
@@ -1572,7 +1633,9 @@ final class CustomerInvoices
             return null;
         }
 
-        $amount = round(min((float) $order->total, $invoice->outstanding() + $invoice->paidTotal()), 3);
+        // وما رُدّ من بنوده العاديّة بإشعارٍ سُمّي عنه (`BilledOrderCancel::scopedTotals`) لا يُرَدّ ثانيةً
+        $scoped = BilledOrderCancel::scopedTotals($order);
+        $amount = round(min((float) $order->total - $scoped['amount'], $invoice->outstanding() + $invoice->paidTotal()), 3);
 
         if ($amount <= 0) {
             return null;
@@ -1581,7 +1644,7 @@ final class CustomerInvoices
         return self::creditNote(
             $invoice,
             $amount,
-            round((float) $order->tax, 3),
+            round(max(0.0, (float) $order->tax - $scoped['tax']), 3),
             $reason ?: __('إلغاء الطلب ').$order->number,
             $userId,
             self::NOTE_ORDER_CANCELLED,

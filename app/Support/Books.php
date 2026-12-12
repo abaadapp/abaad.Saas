@@ -241,14 +241,32 @@ class Books
      * القيد المُرحَّل نفسِه، فتردّ كلَّ مبلغٍ إلى الورقة التي خرج منها. ولو
      * حُسبت الورقةُ من جديد لَنقض تصحيحُ طلبٍ قديم في ورقةٍ لم يُقيَّد فيها.
      */
-    public static function unpostSale(Order $order, ?int $userId = null, ?string $reason = null): void
+    public static function unpostSale(Order $order, ?int $userId = null, ?string $reason = null, bool $cancelling = false): void
     {
+        /*
+         * وطلبٌ سُمّي عن بنوده العاديّة خصمٌ أو تصحيحٌ (`BilledOrderCancel::cuts`): قيدُ البيعة يُعكس بما بقي منه — الأصلُ ناقصًا
+         * قيدَ الإشعار — فقيدُ الإشعار حيٌّ لا يُمسّ، وقيدُ الإلغاء يساوي إشعارَ الإلغاء المطبوع (الباقي)، وصافي الإيراد صفر.
+         */
+        // والعكسُ الجزئيّ للإلغاء وحده: كلُّ مسارٍ آخر (تصحيح الفاتورة) يعكس ثمّ يعيد الترحيل، فلا يحمل عكسًا جزئيًّا
+        $cuts = $cancelling ? BilledOrderCancel::cuts($order) : null;
         self::liveEntriesFor($order)->each(
-            fn (JournalEntry $e) => Ledger::reverse($e, null, $userId, $reason)
+            fn (JournalEntry $e) => $cuts !== null && $e->source === self::SALE
+                ? self::reverseSaleBy($e, $cuts, $userId, $reason)
+                : Ledger::reverse($e, null, $userId, $reason)
         );
 
         // وما قُيّد لبنود البوتيك يومَ البيع ولم تحمله ورقةٌ بعدُ يُعكس معها — وما حملته ورقةٌ يبقى (إشعارُ المرتجع يُنقصه)
         BoutiqueSaleAccrual::releaseOrder($order, $userId, $reason);
+    }
+
+    /** العكسُ الجزئيّ لقيد البيعة عند الإلغاء — ورفضُ الدفتر له يصير رسالةً واضحةً للمستخدم لا استثناءَ دفترٍ */
+    private static function reverseSaleBy(JournalEntry $entry, array $cuts, ?int $userId, ?string $reason): ?JournalEntry
+    {
+        try {
+            return Ledger::reversePartly($entry, $cuts, $userId, $reason);
+        } catch (\App\Exceptions\LedgerRefused $e) {
+            throw new \RuntimeException(__('تعذّر إلغاء الطلب: :why — راجع التسوية مع المحاسب قبل الإلغاء.', ['why' => $e->getMessage()]));
+        }
     }
 
     /**

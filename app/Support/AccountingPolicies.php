@@ -437,6 +437,11 @@ final class AccountingPolicies
                 throw ValidationException::withMessages(['enabled' => $on ? self::cannotTurnOn($key, $blocked) : self::cannotTurnOff($key, $blocked)]);
             }
 
+            // خصمُ المخزون: لا تشغيلَ قبل جردٍ معتمدٍ لكلّ فرع — يُسأل هنا تحت قفل المتجر، لا في الواجهة وحدها
+            if ($on && $key === InvoiceStock::KEY && ($missing = StockCounts::activationMissing($businessId)) !== []) {
+                throw ValidationException::withMessages(['enabled' => __('لا يُشغَّل خصمُ المخزون بعد: ').implode(' — ', $missing)]);
+            }
+
             $now = $on ? now()->startOfSecond() : null;
             $value = $now?->format('Y-m-d\TH:i:sP');
 
@@ -448,6 +453,10 @@ final class AccountingPolicies
                     'business_id' => $businessId, 'key' => self::PREFIX.$key, 'value' => $value,
                     'created_at' => now(), 'updated_at' => now(),
                 ]);
+            }
+
+            if ($key === InvoiceStock::KEY) {
+                $on ? StockCounts::activate($businessId, $now) : StockCounts::retire($businessId);
             }
 
             $label = $entry['label'];
@@ -494,6 +503,7 @@ final class AccountingPolicies
             'killed' => self::killed($key),
             'available' => self::available($key),
             'note' => AccountingPolicyNotes::for($businessId, $key),
+            'checklist' => $key === InvoiceStock::KEY && $snap[$key] === null ? StockCounts::activationMissing($businessId) : [],
         ], $keys);
     }
     /* ═══ التبعيّة ═══ */
@@ -508,6 +518,9 @@ final class AccountingPolicies
         }
 
         $waiting = self::waitingFor($businessId, $key);
+        if ($waiting === [] && $key === InvoiceStock::KEY && ($missing = StockCounts::activationMissing($businessId)) !== []) {
+            return implode(' — ', $missing);
+        }
 
         return $waiting === [] ? null : self::cannotTurnOn($key, $waiting);
     }

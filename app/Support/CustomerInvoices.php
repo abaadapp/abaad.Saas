@@ -704,9 +704,9 @@ final class CustomerInvoices
             ->lockForUpdate()->findOrFail($invoice->id);
     }
 
-    public static function issue(CustomerInvoice $invoice, ?int $userId = null): CustomerInvoice
+    public static function issue(CustomerInvoice $invoice, ?int $userId = null, ?array $stockDecision = null): CustomerInvoice
     {
-        return DB::transaction(function () use ($invoice, $userId) {
+        return DB::transaction(function () use ($invoice, $userId, $stockDecision) {
             /*
              * والحالةُ تُقرأ تحت قفلٍ داخل المعاملة لا قبلها.
              *
@@ -729,6 +729,8 @@ final class CustomerInvoices
             if ($locked->status === CustomerInvoice::ISSUED) {
                 return $locked;
             }
+            // وقرارُ المخزون والتجميد وجردُ الفرع — تحت القفل لا قبله (`InvoiceStock::resolve`)
+            InvoiceStock::resolve($locked, $stockDecision);
             /*
              * ولا تُصدَر ورقةٌ بلا مبلغ — إلّا ما غطّته نقاطُ العميل كلَّه.
              *

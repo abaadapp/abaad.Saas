@@ -227,7 +227,8 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
                     unset($r['attribution']);
                     // ومفتاحُ محاولة سداد المورّد وبصمتُه (#380) عمودان جديدان في القيود: فارغان في قيود البيع فلا يُقارنان،
                     // وإن كُتب فيهما شيءٌ بقيا فيختلف الصفّ عمّا يتركه main.
-                    foreach (['request_key', 'request_fingerprint'] as $c) {
+                    // وأعمدةُ قرار مخزون الفاتورة (#392 الجرد المعتمد): فارغةٌ ما لم يسبق الفاتورةَ جردٌ — وإن كُتب فيها شيءٌ بقيت فاختلف الصفّ
+                    foreach (['request_key', 'request_fingerprint', 'stock_decision_note', 'stock_decided_by', 'stock_decided_at'] as $c) {
                         if (array_key_exists($c, $r) && $r[$c] === null) {
                             unset($r[$c]);
                         }

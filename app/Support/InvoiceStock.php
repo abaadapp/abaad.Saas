@@ -11,6 +11,8 @@ use App\Models\InventoryMovement;
 use App\Models\JournalEntry;
 use App\Models\Product;
 use App\Models\RecipeItem;
+use App\Models\StockCount;
+use App\Models\StockCountLine;
 use App\Models\User;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -202,7 +204,12 @@ final class InvoiceStock
         }
 
         $bid = (int) $invoice->business_id;
-        $lines = self::lines($invoice);
+        $lines = self::withoutExempted($invoice, self::lines($invoice));
+
+        // كلُّ بنودها خرجت قبل الجرد وغطّاها فرقُه: لا حركةَ ولا تكلفة
+        if ($lines === []) {
+            return;
+        }
 
         try {
             self::assertWhole($lines);
@@ -237,7 +244,7 @@ final class InvoiceStock
                     ['account' => 'cogs', 'debit' => $cost],
                     ['account' => 'inventory', 'credit' => $cost],
                 ],
-                Carbon::parse($invoice->issued_at),
+                self::costDate($invoice),
                 self::COST,
                 $invoice->branch_id,
                 $userId,
@@ -264,6 +271,144 @@ final class InvoiceStock
         $main = Branch::where('business_id', $invoice->business_id)->orderBy('id')->value('id');
 
         return $main !== null ? (int) $main : null;
+    }
+
+
+    /* ═══════════ الانتقال الآمن: القرار والإعفاء والتجميد ═══════════ */
+
+    /**
+     * تُنادى من `CustomerInvoices::issue` **بعد** قفل الرفوف والمتجر والورقة — فالأساسُ والقرارُ يُقرآن تحت القفل.
+     *
+     * - السياسةُ مطفأة: فرعٌ في جردٍ قيد العدّ أو بانتظار التشغيل ⇒ الإصدارُ اليدويّ مجمَّد (لا فجوةَ بين الجرد والتشغيل).
+     * - مشغّلة: فرعٌ أُنشئ بعد التشغيل ولا جردَ له ⇒ مرفوض حتى يُجرد.
+     * - ومسوّدةٌ كُتبت قبل جرد الفرع، أو بتاريخ يسبق يومَه أو يوافقه ⇒ قرارٌ مكتوب: أيُّ بنودها خرج قبل الجرد؟
+     *   الإعفاءُ يُقبل بقدر ما غطّاه سطرُ جردٍ معتمد بسبب «تكلفة مبيعات غير مسجّلة» لهذا الصنف والفرع، ويُنقص من تغطيته.
+     *
+     * @param  array{note?: mixed, exempt?: array<int|string, mixed>}|null  $input  بندُ الفاتورة => كمّيّةٌ خرجت قبل الجرد
+     */
+    public static function resolve(CustomerInvoice $locked, ?array $input): void
+    {
+        if ($locked->coversOrders()) {
+            return;
+        }
+        $bid = (int) $locked->business_id;
+        $shelf = self::shelfBranch($locked);
+
+        if (! self::on($bid)) {
+            if (StockCounts::frozen($bid, $shelf)) {
+                throw ValidationException::withMessages(['stock' => __('الإصدار اليدويّ مجمَّد في هذا الفرع: جردٌ معتمَدٌ بانتظار تشغيل السياسة. شغّلها أو أعد الجرد.')]);
+            }
+
+            return;
+        }
+
+        $baseline = StockCounts::baseline($bid, $shelf);
+        if ($baseline === null) {
+            // متجرٌ شُغّلت سياستُه بجردٍ معتمد (له أساسٌ في فرعٍ ما) وهذا الفرعُ بلا أساس: فرعٌ جديد — يُجرد أوّلًا
+            if (StockCount::where('business_id', $bid)->whereNotNull('activated_at')->whereNull('retired_at')->exists()) {
+                throw ValidationException::withMessages(['stock' => __('هذا الفرع لم يُجرَد بعد تشغيل خصم المخزون — اجرده واعتمد جرده قبل إصدار فواتيره.')]);
+            }
+
+            return;
+        }
+
+        if ($locked->stock_decided_at !== null) {
+            return;
+        }
+
+        $old = ($locked->created_at && $locked->created_at->lt($baseline->started_at))
+            || ($locked->issued_at && Carbon::parse($locked->issued_at)->startOfDay()->lt($baseline->started_at->copy()->startOfDay()));
+        if (! $old) {
+            return;
+        }
+
+        $note = trim((string) ($input['note'] ?? ''));
+        if ($input === null || mb_strlen($note) < 5) {
+            throw ValidationException::withMessages(['stock_decision' => __('هذه الفاتورة سبقت جردَ الفرع (:at): اكتب قرارَ المخزون وملاحظته — هل خرج شيءٌ من بنودها قبل الجرد؟', ['at' => $baseline->started_at->format('Y-m-d H:i')])]);
+        }
+
+        $lines = collect(self::lines($locked))->keyBy(fn ($l) => (int) $l['item_id']);
+        $perProduct = [];
+        $rows = [];
+        foreach ((array) ($input['exempt'] ?? []) as $itemId => $qty) {
+            $qty = (int) $qty;
+            if ($qty <= 0) {
+                continue;
+            }
+            $line = $lines->get((int) $itemId);
+            $product = $line['product'] ?? null;
+            $err = fn (string $m) => ValidationException::withMessages(['stock_decision' => $m]);
+            if (! $line || ! $product || ($line['has_recipe'] ?? false) || ($line['no_stock'] ?? false) || ! empty($line['addons'])) {
+                throw $err(__('لا يُعفى هذا البند: الإعفاء لصنفٍ بلا وصفة ولا إضافات. أصدره بخصم، أو أعد فتح الجرد.'));
+            }
+            if ($qty > (int) $line['qty']) {
+                throw $err(__('كمّيّةُ الإعفاء أكبر من كمّيّة البند.'));
+            }
+            $perProduct[(int) $product->id] = ($perProduct[(int) $product->id] ?? 0) + $qty;
+            $rows[] = [(int) $itemId, (int) $product->id, $qty];
+        }
+
+        foreach ($perProduct as $productId => $qty) {
+            $cl = StockCountLine::where('stock_count_id', $baseline->id)->where('product_id', $productId)
+                ->where('reason', 'unrecorded_cost')->where('kind', 'own')->lockForUpdate()->first();
+            if (! $cl || ($cl->covered_qty - $cl->exempted_qty) < $qty) {
+                throw ValidationException::withMessages(['stock_decision' => __('لا يغطّي الجردُ المعتمد هذا الإعفاء (الصنف #:p، المطلوب :q). أصدر الفاتورة بخصم، أو أعد فتح الجرد.', ['p' => $productId, 'q' => $qty])]);
+            }
+            $cl->increment('exempted_qty', $qty);
+        }
+
+        foreach ($rows as [$itemId, $productId, $qty]) {
+            $cl = StockCountLine::where('stock_count_id', $baseline->id)->where('product_id', $productId)->first();
+            DB::table('customer_invoice_stock_exemptions')->insert([
+                'business_id' => $bid, 'customer_invoice_id' => (int) $locked->id, 'item_id' => $itemId, 'product_id' => $productId,
+                'quantity' => $qty, 'stock_count_line_id' => (int) $cl->id, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+
+        $locked->forceFill([
+            'stock_decision_note' => $note, 'stock_decided_by' => auth()->id(), 'stock_decided_at' => now(),
+        ])->save();
+    }
+
+    /** @return array<int, int> [بند الفاتورة => ما أُعفي] */
+    public static function exemptions(CustomerInvoice $invoice): array
+    {
+        return DB::table('customer_invoice_stock_exemptions')->where('customer_invoice_id', $invoice->id)
+            ->pluck('quantity', 'item_id')->map(fn ($q) => (int) $q)->all();
+    }
+
+    /**
+     * البنودُ بعد طرح ما أُعفي — بندٌ أُعفيت كمّيّتُه كلُّها يسقط.
+     *
+     * @param  array<int, array<string, mixed>>  $lines
+     * @return array<int, array<string, mixed>>
+     */
+    private static function withoutExempted(CustomerInvoice $invoice, array $lines): array
+    {
+        $ex = self::exemptions($invoice);
+        if ($ex === []) {
+            return $lines;
+        }
+        $out = [];
+        foreach ($lines as $l) {
+            $left = (int) $l['qty'] - (int) ($ex[(int) $l['item_id']] ?? 0);
+            if ($left <= 0) {
+                continue;
+            }
+            $l['qty'] = $left;
+            $out[] = $l;
+        }
+
+        return $out;
+    }
+
+    /** تاريخُ قيد التكلفة: تاريخُ الفاتورة إن وقع بعد جرد فرعها، وإلا يومُ الإصدار الفعليّ (لا قيدَ في فترةٍ حسبها الجرد) */
+    private static function costDate(CustomerInvoice $invoice): Carbon
+    {
+        $baseline = StockCounts::baseline((int) $invoice->business_id, self::shelfBranch($invoice));
+        $date = Carbon::parse($invoice->issued_at);
+
+        return $baseline && $date->startOfDay()->lte($baseline->started_at->copy()->startOfDay()) ? now() : $date;
     }
 
     /* ═══════════ الإلغاء ═══════════ */

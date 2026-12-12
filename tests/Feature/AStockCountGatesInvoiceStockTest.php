@@ -454,4 +454,61 @@ class AStockCountGatesInvoiceStockTest extends TestCase
         CustomerInvoices::cancel($draft->fresh(), 'خطأ', $this->owner->id);
         $this->assertSame(94, $this->shelf($this->vase), 'عادت الأربع لا العشر');
     }
+
+    /* ═══ حركاتٌ بين الجرد والتشغيل، والفواتير المولودة من طلب، والمطابقة ═══ */
+
+    public function test_a_till_sale_between_the_count_and_activation_is_neither_lost_nor_deducted_twice(): void
+    {
+        $this->approvedCount($this->main, [$this->vase->id => ['counted' => 100]]);
+        $this->postJson('/pos/checkout', [
+            'items' => [['id' => $this->vase->id, 'name' => $this->vase->name, 'qty' => 2, 'price' => 10.0]],
+            'payment_method' => 'نقدي', 'client_uuid' => 'gap-till-1',
+        ])->assertOk();
+        $this->assertSame(98, $this->shelf($this->vase));
+
+        $this->activate();
+        $this->assertSame(98, $this->shelf($this->vase), 'التشغيل لا يمسّ الرفّ');
+        $draft = $this->draft([$this->line($this->vase, 1)]);
+        CustomerInvoices::issue($draft, $this->owner->id);
+        $this->assertSame(97, $this->shelf($this->vase), 'الفاتورةُ بعد التشغيل تخصم مرّةً');
+    }
+
+    public function test_an_invoice_born_from_a_till_credit_sale_after_activation_asks_nothing_and_deducts_nothing(): void
+    {
+        $this->approvedCount($this->main, [$this->vase->id => ['counted' => 100]]);
+        $this->activate();
+        Setting::create(['business_id' => $this->shop->id, 'key' => 'pay_credit', 'value' => '1']);
+        $this->postJson('/pos/checkout', [
+            'items' => [['id' => $this->vase->id, 'name' => $this->vase->name, 'qty' => 1, 'price' => 10.0]],
+            'payment_method' => 'نقدي', 'credit' => true, 'paid_now' => 0, 'customer_id' => $this->company->id, 'client_uuid' => 'order-linked-1',
+        ])->assertOk();
+        $invoice = CustomerInvoice::where('business_id', $this->shop->id)->firstOrFail();
+        $this->assertTrue($invoice->coversOrders());
+        $this->assertSame(99, $this->shelf($this->vase), 'خرجت مرّةً بالبيع');
+        $this->assertSame(0, $this->issueMoves($invoice));
+    }
+
+    public function test_the_reconcile_command_reads_only_and_finds_an_invoice_that_left_without_a_deduction(): void
+    {
+        $this->approvedCount($this->main, [$this->vase->id => ['counted' => 100]]);
+        $this->activate();
+        $ok = $this->draft([$this->line($this->vase, 1)]);
+        CustomerInvoices::issue($ok, $this->owner->id);
+
+        $this->artisan('stock:invoice-reconcile', ['business' => $this->shop->id])->assertSuccessful();
+
+        // فاتورةٌ صدرت وحركتُها محيت: تُكشف ولا يُصلَح شيء
+        DB::table('inventory_movements')->where('source_id', $ok->id)->delete();
+        $before = [DB::table('products')->sum('quantity'), DB::table('journal_entries')->count(), DB::table('inventory_movements')->count()];
+        $this->artisan('stock:invoice-reconcile', ['business' => $this->shop->id])->expectsOutputToContain('leak: 1')->assertFailed();
+        $this->assertSame($before, [DB::table('products')->sum('quantity'), DB::table('journal_entries')->count(), DB::table('inventory_movements')->count()], 'قراءةٌ فقط');
+    }
+
+    public function test_the_old_quick_stocktake_is_untouched_and_does_not_qualify_for_activation(): void
+    {
+        $this->post(route('admin.inventory.stocktake.apply'), ['branch_id' => $this->main->id, 'counts' => [$this->vase->id => 95]])->assertSessionHasNoErrors();
+        $this->assertSame(95, $this->shelf($this->vase));
+        $this->assertSame(5.0 * 4, $this->balance('other_expenses'), 'الجرد السريع كما كان: 5900');
+        $this->refused(fn () => $this->activate(), 'لا جردَ معتمدًا');
+    }
 }

@@ -439,7 +439,7 @@ final class AccountingPolicies
 
             // خصمُ المخزون: لا تشغيلَ قبل جردٍ معتمدٍ لكلّ فرع — يُسأل هنا تحت قفل المتجر، لا في الواجهة وحدها
             if ($on && $key === InvoiceStock::KEY && ($missing = StockCounts::activationMissing($businessId)) !== []) {
-                throw ValidationException::withMessages(['enabled' => __('لا يُشغَّل خصمُ المخزون بعد: ').implode(' — ', $missing)]);
+                throw ValidationException::withMessages(['enabled' => __('لا يُشغَّل خصمُ المخزون بعد: :missing', ['missing' => implode(' — ', $missing)])]);
             }
 
             $now = $on ? now()->startOfSecond() : null;

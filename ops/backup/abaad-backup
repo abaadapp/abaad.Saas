@@ -193,13 +193,16 @@ st_set() {  # key=value lines, rewritten atomically
 restore_pending() { [ -s "$(STATE_FILE)" ]; }
 
 # ── cleanup: every exit, every signal ───────────────────────────────────────
-W=""; TMPDB=""; RTROLE=""; STAGE=""; APP_IS_DOWN=0; QUEUE_IS_STOPPED=0; KEEP_DOWN=0; WATCH=""; RPID=""; TIMER=""; OWN_STATE=0
+W=""; TMPDB=""; RTROLE=""; PSQLPID=""; STAGE=""; APP_IS_DOWN=0; QUEUE_IS_STOPPED=0; KEEP_DOWN=0; WATCH=""; RPID=""; TIMER=""; OWN_STATE=0
 cleanup() {
     local rc=$?
     trap - EXIT INT TERM HUP
     [ -z "$WATCH" ] || kill "$WATCH" 2>/dev/null
     [ -z "$TIMER" ] || kill "$TIMER" 2>/dev/null
     [ -z "$RPID" ] || kill "$RPID" 2>/dev/null
+    [ -z "$PSQLPID" ] || { kill "$PSQLPID" 2>/dev/null; wait "$PSQLPID" 2>/dev/null; }
+    # a measurement cut short (timeout, Ctrl-C, a dropped SSH): end its server-side session too — dropping a database that still has a backend fails
+    [ -z "$TMPDB" ] || as_pg psql -XAtq -d postgres -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = '$TMPDB' and pid <> pg_backend_pid()" </dev/null >/dev/null 2>&1
     [ -z "$W" ] || safe_rm "$W" "$WORKBASE" 'abaad-restore.*' || rc=1
     if [ -n "$TMPDB" ]; then
         as_pg dropdb --if-exists "$TMPDB" </dev/null >/dev/null 2>&1
@@ -683,6 +686,12 @@ cmd_measure() {  # $1 = latest|DAY|STAMP|path, $2 = the SQL file. A read-only lo
     check_file
     mig_check
     workdir; preflight_db; decrypt unattended
+    # the file that runs is the file that was checked: one private copy (RAM, 0700), checked, hashed, and re-hashed just before it runs
+    local sqlc="$W/measure.sql" sqlsha
+    cp -- "$sql" "$sqlc" && chmod 600 "$sqlc" || die "cannot copy the SQL file into the private work directory"
+    if fault swapsql; then printf "select 'SWAPPED-AFTER-THE-CHECK' as m;\n" > "$sql"; fi    # synthetic tests: the original changes after it was copied
+    measure_check_sql "$sqlc"
+    sqlsha="$(sha "$sqlc")"
     TMPDB="abaad_restoretest_$(date -u +%Y%m%d%H%M%S)"
     # the target is a NEW copy named like a restore-test copy (so `sweep` and `recover` clean it after a kill -9) — never the live name
     [[ "$TMPDB" =~ ^abaad_restoretest_[0-9]{14}$ ]] && [ "$TMPDB" != "$DB" ] && [ "$TMPDB" != abaad ] || die "refusing: $TMPDB is not a new restore-test copy"
@@ -695,7 +704,7 @@ cmd_measure() {  # $1 = latest|DAY|STAMP|path, $2 = the SQL file. A read-only lo
     say "MEASURE-COPY backup=$(basename "$F") key=$KEYUSED copy=$TMPDB tables=$TABLES rows=$ROWS restore_seconds=$SECS $MIG_NOTE $peak"
     # the file runs in a session connected DIRECTLY as the throwaway role: LOGIN on this one database only, not a superuser, nothing
     # inherited. (A superuser session plus SET ROLE can be undone by SET ROLE NONE; this cannot — there is nothing above it.)
-    local pass host port rc=0 verifier
+    local pass host hosts port rc=0 verifier valid db seen=""
     pass="$(openssl rand -hex 16)"
     # the server gets a SCRAM-SHA-256 VERIFIER, never the password, and through stdin: argv is readable by every account on the
     # machine (/proc/<pid>/cmdline), a verifier alone cannot log in, and nothing here is put on a command line or in the log
@@ -707,20 +716,38 @@ ck=hmac.new(sp,b"Client Key",hashlib.sha256).digest(); sk=hmac.new(sp,b"Server K
 b=lambda x: base64.b64encode(x).decode()
 print("SCRAM-SHA-256$%d:%s$%s:%s"%(it,b(salt),b(hashlib.sha256(ck).digest()),b(sk)))')" || die "cannot compute the SCRAM verifier"
     case "$verifier" in 'SCRAM-SHA-256$'*) ;; *) die "unexpected verifier";; esac
-    printf 'ALTER ROLE "%s" LOGIN PASSWORD '"'"'%s'"'"';\n' "$RTROLE" "$verifier" | as_pg psql -XAtq -v ON_ERROR_STOP=1 -d postgres -f - >/dev/null || die "cannot give the throwaway role a login"
+    # a short life and one session: the login expires 20 minutes from now whatever happens, and only one connection may use it
+    valid="$(psqlq postgres -c "select to_char((now() + interval '20 minutes') at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS') || '+00'")"
+    printf 'ALTER ROLE "%s" LOGIN PASSWORD '"'"'%s'"'"' VALID UNTIL '"'"'%s'"'"' CONNECTION LIMIT 1;\n' "$RTROLE" "$verifier" "$valid" | as_pg psql -XAtq -v ON_ERROR_STOP=1 -d postgres -f - >/dev/null || die "cannot give the throwaway role a login"
     [ "$(psqlq postgres -c "select rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls from pg_roles where rolname='$RTROLE'")" = f ] || die "the throwaway role has privileges — stopped"
-    if [ "$TEST_MODE" = 1 ]; then host="${PGHOST:-127.0.0.1}"; port="${PGPORT:-5432}"; else host=127.0.0.1; port="$(psqlq postgres -c 'show port')"; fi
-    # the password reaches psql through its ENVIRONMENT (readable only by the same user and root), never argv
+    if [ "$TEST_MODE" = 1 ]; then hosts="${PGHOST:-127.0.0.1}"; port="${PGPORT:-5432}"; else hosts="127.0.0.1 ::1"; port="$(psqlq postgres -c 'show port')"; fi
+    host="${hosts%% *}"
+    # THE ROLE MUST NOT BE ABLE TO OPEN ANY OTHER DATABASE. PUBLIC has CONNECT on every database by default, so only pg_hba can keep it out
+    # (see 397-AND-MEASURE-AR.md). Tested for real: connect as the role to every database that accepts connections; one success stops the run.
+    for db in $(psqlq postgres -c "select datname from pg_database where datallowconn and datname <> '$TMPDB' order by 1"); do
+        for h in $hosts; do
+            if PGPASSWORD="$pass" PGCONNECT_TIMEOUT=5 psql -XAtq -h "$h" -p "$port" -U "$RTROLE" -d "$db" -c 'select 1' </dev/null >/dev/null 2>&1; then seen="$seen $db"; fi
+        done
+    done
+    [ -z "$seen" ] || die "MEASURE-FAILED: the throwaway role CAN connect to:$seen — nothing was run. The owner must close this first with the pg_hba lines in 397-AND-MEASURE-AR.md (reject abaad_rt_* everywhere except abaad_restoretest_*), then reload PostgreSQL"
+    # the SQL file runs only if it is still exactly what was checked
+    fault tamper && printf '\nselect 1;\n' >> "$sqlc"      # synthetic tests: the checked copy is altered before it runs
+    [ "$(sha "$sqlc")" = "$sqlsha" ] || die "MEASURE-FAILED: the SQL file changed after it was checked — nothing was run"
+    say "MEASURE-SQL sha256=$sqlsha"
+    # the password reaches psql through its ENVIRONMENT (readable only by the same user and root), never argv. Run in the background and
+    # waited for, so a TERM (the timeout) is handled at once and the trap can end psql and its server-side session
     PGPASSWORD="$pass" PGCONNECT_TIMEOUT=10 psql -Xq -v ON_ERROR_STOP=1 -h "$host" -p "$port" -U "$RTROLE" -d "$TMPDB" \
-        -c "SET statement_timeout = '${MEASURE_STATEMENT_SECS:-120}s'" -f "$sql" </dev/null 2>"$W/psql.err" || rc=$?
+        -c "SET statement_timeout = '${MEASURE_STATEMENT_SECS:-120}s'" -f "$sqlc" </dev/null 2>"$W/psql.err" & PSQLPID=$!
+    wait "$PSQLPID" || rc=$?
+    PSQLPID=""
     cat "$W/psql.err" >&2
     if grep -qE 'pg_hba|password authentication failed|no encryption|Connection refused|could not connect' "$W/psql.err"; then
         say "NOTE: the login as the throwaway role was refused. It needs PostgreSQL to accept a password (scram-sha-256) login from 127.0.0.1 for"
         say "      databases abaad_restoretest_<14 digits> and roles abaad_rt_*. Check, read-only: grep -vE '^[[:space:]]*(#|\$)' /etc/postgresql/*/main/pg_hba.conf"
-        say "      Nothing was run as a superuser instead (by design). Adding a pg_hba line is a production change that needs the owner's separate approval."
+        say "      Nothing was run as a superuser instead (by design)."
     fi
     [ -z "$TIMER" ] || { kill "$TIMER" 2>/dev/null; TIMER=""; }
-    log "MEASURE $(basename "$F") copy=$TMPDB psql_exit=$rc seconds=$(( $(date +%s) - t0 )) sql=$(sha "$sql" | cut -c1-12)"
+    log "MEASURE $(basename "$F") copy=$TMPDB psql_exit=$rc seconds=$(( $(date +%s) - t0 )) sql=${sqlsha:0:12}"
     # any error in the SQL stopped it (ON_ERROR_STOP=1): that is a failure, never a partial result shown as success; the trap still cleans up
     [ "$rc" = 0 ] || die "MEASURE-FAILED psql_exit=$rc — the measurement stopped at the first SQL error; nothing above is a complete result"
     say "MEASURE-DONE psql_exit=$rc total_seconds=$(( $(date +%s) - t0 ))"

@@ -32,7 +32,7 @@ LOC=en_US.UTF-8; locale -a 2>/dev/null | grep -qi '^en_US.utf-\?8$' || LOC=C.UTF
 initdb -D "$W/pg" -U test -A trust -E UTF8 --locale="$LOC" >/dev/null || { echo "initdb failed"; exit 1; }
 pg_ctl -D "$W/pg" -l "$W/pg.log" -w -o "-c listen_addresses='' -c unix_socket_directories='$SOCK' -p $PORT -c fsync=off" start >/dev/null || { echo "postgres did not start"; exit 1; }
 export PGHOST="$SOCK" PGPORT="$PORT" PGUSER=test
-{ printf 'local /^abaad_restoretest_[0-9]{14}$ /^abaad_rt_ scram-sha-256\n'; cat "$W/pg/pg_hba.conf"; } > "$W/pg/hba.new" && mv "$W/pg/hba.new" "$W/pg/pg_hba.conf"
+{ printf 'local /^abaad_restoretest_[0-9]{14}$ /^abaad_rt_[0-9]{14}$ scram-sha-256\nlocal all /^abaad_rt_ reject\n'; cat "$W/pg/pg_hba.conf"; } > "$W/pg/hba.new" && mv "$W/pg/hba.new" "$W/pg/pg_hba.conf"
 pg_ctl -D "$W/pg" reload >/dev/null
 psql -X -q -d postgres -c "create role appuser login"
 createdb -O test abaad
@@ -230,6 +230,43 @@ PY
 read -r TONI TORC TOSECS < "$W/to.res"
 check "M26 the measurement runs at nice 19 (macOS shows 20; the restore child seen by ps)" test "${TONI:-0}" -ge 19
 check "M26b the timeout stops a stuck run (12 s limit): non-zero, well under the fault's 60 s, and everything cleaned" test "$TORC" != 0 -a "$TOSECS" -lt 40 -a "$(leftovers)" = "dbs=0 roles=0 ram=0 work=0"
+
+# ── the throwaway role must not open any other database ──
+# the server's reality: PUBLIC has CONNECT on every database and pg_hba lets a password through. Here: the same, unmitigated.
+cp "$W/pg/pg_hba.conf" "$W/pg/hba.mitigated"
+{ printf 'local /^abaad_restoretest_[0-9]{14}$ /^abaad_rt_[0-9]{14}$ scram-sha-256\nlocal all probe scram-sha-256\nlocal all /^abaad_rt_ scram-sha-256\n'; sed '1,2d' "$W/pg/hba.mitigated"; } > "$W/pg/pg_hba.conf"; pg_ctl -D "$W/pg" reload >/dev/null
+psql -X -q -d postgres -c "create role probe login password 'probe-pw' nosuperuser nocreatedb nocreaterole noinherit" >/dev/null; sleep 1
+{ for d in abaad postgres template1; do printf '%s: ' "$d"; PGPASSWORD=probe-pw psql -XAtq -d "$d" -U probe -c "select 'CONNECTED'" 2>&1 | head -1; done
+  printf 'abaad tables visible to PUBLIC (information_schema.tables): '; PGPASSWORD=probe-pw psql -XAtq -d abaad -U probe -c "select count(*) from information_schema.tables where table_schema = 'public'" 2>&1 | head -1
+  printf 'abaad: select from businesses: '; PGPASSWORD=probe-pw psql -XAtq -d abaad -U probe -c "select count(*) from businesses" 2>&1 | head -1
+  printf 'abaad: public schema USAGE/CREATE: '; PGPASSWORD=probe-pw psql -XAtq -d abaad -U probe -c "select has_schema_privilege('probe','public','USAGE'), has_schema_privilege('probe','public','CREATE')" 2>&1 | head -1
+  printf 'abaad: non-system functions executable by PUBLIC: '; PGPASSWORD=probe-pw psql -XAtq -d abaad -U probe -c "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname not in ('pg_catalog','information_schema') and has_function_privilege('probe', p.oid, 'EXECUTE')" 2>&1 | head -1
+  printf 'abaad: pg_read_file: '; PGPASSWORD=probe-pw psql -XAtq -d abaad -U probe -c "select pg_read_file('/etc/hosts')" 2>&1 | head -1; } > "$W/facts.txt"
+echo "--- FACTS (unmitigated, default PUBLIC privileges + password allowed): what a password-holding abaad_rt_-like role reaches ---"; cat "$W/facts.txt"
+check "M28a FACT: without a pg_hba rule the role CAN open abaad, postgres and template1 (PUBLIC has CONNECT) but cannot read a table of abaad or a server file" bash -c "[ \$(grep -c CONNECTED '$W/facts.txt') -eq 3 ] && grep -q 'permission denied for table businesses' '$W/facts.txt' && grep -q 'pg_read_file' '$W/facts.txt' && grep -qi 'permission denied' '$W/facts.txt'"
+bash "$TOOL" measure latest "$W/who.sql" >"$W/open.out" 2>&1; orc=$?
+check "M28 unmitigated: the tool stops BEFORE running anything: non-zero, MEASURE-FAILED naming the databases it can open, no MEASURE-SQL/DONE" bash -c "[ $orc -ne 0 ] && grep -q 'MEASURE-FAILED: the throwaway role CAN connect to:.*abaad' '$W/open.out' && ! grep -qE 'MEASURE-SQL|MEASURE-DONE' '$W/open.out'"
+check "M28b ...and everything is cleaned up" test "$(leftovers)" = "dbs=0 roles=0 ram=0 work=0"
+cp "$W/pg/hba.mitigated" "$W/pg/pg_hba.conf"; pg_ctl -D "$W/pg" reload >/dev/null; sleep 1
+psql -X -q -d postgres -c "drop role probe" >/dev/null
+printf "select rolconnlimit as connection_limit, (rolvaliduntil is not null) as has_expiry from pg_roles where rolname = current_user;\n" > "$W/lim.sql"
+bash "$TOOL" measure latest "$W/lim.sql" >"$W/lim.out" 2>&1; lrc=$?
+check "M28c mitigated by the two pg_hba lines (option a): the run proceeds; the role has CONNECTION LIMIT 1 and a VALID UNTIL" bash -c "[ $lrc -eq 0 ] && grep -qE '^ *1 +\| t' '$W/lim.out'"
+
+# ── the file that runs is the file that was checked ──
+printf "select 'CHECKED-MARKER' as m;\n" > "$W/chk.sql"; CHKSHA="$(shasum -a 256 "$W/chk.sql" | cut -d' ' -f1)"
+FAIL_AT=swapsql bash "$TOOL" measure latest "$W/chk.sql" >"$W/swap.out" 2>&1; src=$?
+check "M29 the original is overwritten after the check: the run still uses the checked copy, prints its SHA-256, never the swapped text" bash -c "[ $src -eq 0 ] && grep -q CHECKED-MARKER '$W/swap.out' && ! grep -q SWAPPED '$W/swap.out' && grep -q 'MEASURE-SQL sha256=$CHKSHA' '$W/swap.out'"
+printf "select 'CHECKED-MARKER' as m;\n" > "$W/chk.sql"
+FAIL_AT=tamper bash "$TOOL" measure latest "$W/chk.sql" >"$W/tamper.out" 2>&1; trc=$?
+check "M30 the checked copy is altered just before it runs: stopped (non-zero, MEASURE-FAILED), nothing executed" bash -c "[ $trc -ne 0 ] && grep -q 'changed after it was checked' '$W/tamper.out' && ! grep -qE 'CHECKED-MARKER|MEASURE-DONE' '$W/tamper.out'"
+
+# ── a timeout ends psql AND its server-side session, drops the copy and the role, wipes the RAM directory ──
+printf 'select pg_sleep(100);\n' > "$W/sleep.sql"
+SECONDS=0; timeout 14 bash "$TOOL" measure latest "$W/sleep.sql" >"$W/sleepto.out" 2>&1; zrc=$?; zsecs=$SECONDS; sleep 2
+ZACT="$(psql -X -At -d postgres -c "select count(*) from pg_stat_activity where datname like 'abaad\_restoretest\_%'")"
+ZPS="$(ps -axo args= | grep -c '[p]sql.*abaad_rt_')"
+check "M26c timeout during a running query: non-zero, quick, NO psql process, NO backend session left, database/role/RAM all gone" test "$zrc" != 0 -a "$zsecs" -lt 60 -a "$ZACT" = 0 -a "$ZPS" = 0 -a "$(leftovers)" = "dbs=0 roles=0 ram=0 work=0"
 
 # ── a restored copy that breaks the accounting rules is not measured (this changes 'abaad' on purpose: keep it LAST) ─
 psql -X -q -d abaad -c "insert into journal_entries (business_id, number, description, entry_date, source, posted) values (5, 'BROKEN-1', 'x', current_date, 'y', true)" >/dev/null 2>&1

@@ -33,6 +33,21 @@ final class WhatsAppBusinessApp
     }
 
     /**
+     * أيُّ تطبيقَي واتساب «بيتُ» هذا المتجر في الصفحات المشتركة (الحملات والقوالب والردود التلقائية)؟ — `api` أو `business`.
+     *
+     * تلك الصفحاتُ مشتركةٌ بين الرقمين (يخرج الردُّ من الرقم الذي راسله العميل)، فرابطُ «الرجوع» وتبويبُ «الإعدادات» فيها
+     * يعودان إلى التطبيق الذي يملكه التاجر: من لا رقمَ API مربوطًا له وله رقمُ تطبيق أعمال يعود إلى «واتساب بزنس»،
+     * وغيرُه إلى «واتساب API» (وبرقمين: API).
+     */
+    public static function home(Business $business): string
+    {
+        $api = WhatsAppConnections::forBusinessKind((int) $business->id, WhatsAppConnection::KIND_API);
+        $hasApi = $api !== null && $api->status !== WhatsAppConnection::INACTIVE;
+
+        return ! $hasApi && self::visible($business) ? 'business' : 'api';
+    }
+
+    /**
      * أتُرسم بطاقةُ التطبيق وبابُه؟ — لمن يُفتح له الربطُ، ولمن له رقمٌ مربوطٌ فعلًا (فلا يُخفى عنه رقمُه).
      * بطاقةٌ لبابٍ مغلقٍ تكذب على من يضغطها.
      */
@@ -62,6 +77,9 @@ final class WhatsAppBusinessApp
             'may_manage' => $mayManage,
             // ‏‏وما يُضبط من رقم الإشعارات والحملات يبقى في صفحة «واتساب API» حيث الرقمان معًا
             'api_url' => route('admin.integrations.whatsapp'),
+            // ‏‏وتبويباتُ الصفحات المشتركة — تظهر لمن فُتحت له وحده (مفتاحُ المنصّة)
+            'campaigns' => WhatsAppCampaigns::available($business),
+            'automations' => ChannelAutomations::available($business),
         ];
     }
 }

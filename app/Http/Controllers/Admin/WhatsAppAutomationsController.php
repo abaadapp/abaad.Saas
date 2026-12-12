@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Models\Business;
 use App\Support\ChannelAutomations;
+use App\Support\WhatsAppBusinessApp;
 use App\Support\WhatsAppCampaigns;
 
 /**
@@ -24,7 +25,7 @@ class WhatsAppAutomationsController extends AutomationsController
 
     protected function extra(Business $business): array
     {
-        return ['campaigns' => WhatsAppCampaigns::available($business)];
+        return ['campaigns' => WhatsAppCampaigns::available($business), 'home' => WhatsAppBusinessApp::home($business)];
     }
 
     protected function open(Business $business): bool

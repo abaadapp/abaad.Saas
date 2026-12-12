@@ -241,9 +241,14 @@ describe("لا تُعرض خياراتُ المعالجة (ب) ما دامت غ�
         await user.click(screen.getByRole("button", { name: /إشعار دائن/ }));
 
         for (const basis of ["discount", "error"]) {
-            await user.selectOptions(screen.getByTestId("credit-note-basis-input"), basis);
+            await user.selectOptions(
+                screen.getByTestId("credit-note-basis-input"),
+                basis,
+            );
             expect(screen.queryByTestId("credit-note-scoped-order")).toBeNull();
-            expect(screen.queryByTestId("credit-note-scoped-order-input")).toBeNull();
+            expect(
+                screen.queryByTestId("credit-note-scoped-order-input"),
+            ).toBeNull();
             expect(screen.queryByTestId("credit-note-order")).toBeNull();
             expect(screen.queryByText(/سمِّ الطلب ليبقى إلغاؤه/)).toBeNull();
             expect(screen.queryByText(/الطلب الذي فيه قطعة بوتيك/)).toBeNull();
@@ -254,19 +259,32 @@ describe("لا تُعرض خياراتُ المعالجة (ب) ما دامت غ�
     it("ولا يُرسَل order_id مع خصمٍ أو تصحيح", async () => {
         const user = showPage({ invoice: off });
         await user.click(screen.getByRole("button", { name: /إشعار دائن/ }));
-        await user.selectOptions(screen.getByTestId("credit-note-basis-input"), "discount");
+        await user.selectOptions(
+            screen.getByTestId("credit-note-basis-input"),
+            "discount",
+        );
         await user.type(screen.getByPlaceholderText("مثال: رُدّت باقتان"), "خصم");
         await user.click(screen.getByRole("button", { name: "حفظ الإشعار" }));
 
-        expect(sent[0].payload).toMatchObject({ basis: "discount", order_id: "" });
+        expect(sent[0].payload).toMatchObject({
+            basis: "discount",
+            order_id: "",
+        });
     });
 
     it("وقائمةُ الإرجاع (main) كما هي", async () => {
         const user = showPage({ invoice: off });
         await user.click(screen.getByRole("button", { name: /إشعار دائن/ }));
-        await user.selectOptions(screen.getByTestId("credit-note-basis-input"), "return");
+        await user.selectOptions(
+            screen.getByTestId("credit-note-basis-input"),
+            "return",
+        );
 
         expect(screen.getByTestId("credit-note-order")).toBeTruthy();
-        expect(within(screen.getByTestId("credit-note-order-input")).getAllByRole("option")).toHaveLength(3);
+        expect(
+            within(screen.getByTestId("credit-note-order-input")).getAllByRole(
+                "option",
+            ),
+        ).toHaveLength(3);
     });
 });

@@ -42,7 +42,7 @@ const PAYMENT_PAGE = 'https://business.facebook.com/latest/billing_hub/payment_m
  *
  * ولا يُرفع ملفٌّ هنا: صورةُ صفحة الدفع قد تحمل رقم بطاقة. يُرسلها لفريق أبعاد بعد أن يخفيه.
  */
-export default function WhatsappBilling({ billing, mayManage }: { billing: MerchantBilling; mayManage: boolean }) {
+export default function WhatsappBilling({ billing, mayManage, kind }: { billing: MerchantBilling; mayManage: boolean; kind?: 'api' | 'business_app' }) {
     // ‏‏لمحلٍّ برقمين: بطاقةٌ لكلّ رقم بنوعه — وبرقمٍ واحد البطاقةُ كما كانت
     if (billing.lines && billing.lines.length > 1) {
         return (
@@ -54,7 +54,7 @@ export default function WhatsappBilling({ billing, mayManage }: { billing: Merch
         );
     }
 
-    return <BillingLine billing={billing} mayManage={mayManage} />;
+    return <BillingLine billing={billing} mayManage={mayManage} kind={kind} />;
 }
 
 function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilling, 'lines'>; mayManage: boolean; kind?: 'api' | 'business_app' }) {

@@ -3,11 +3,13 @@
 namespace App\Support;
 
 use App\Models\Business;
+use App\Models\Setting;
 use App\Models\User;
 use App\Models\WhatsAppBilling;
 use App\Models\WhatsAppBillingTrial;
 use App\Models\WhatsAppConnection;
 use App\Models\WhatsAppMessagePrice;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -64,12 +66,54 @@ final class WhatsAppBillingTrials
     public static function launched(): bool
     {
         try {
-            return WhatsAppBillingTrial::where('state', WhatsAppBillingTrial::PASSED)->whereNull('revoked_at')->exists();
+            return WhatsAppBillingTrial::where('state', WhatsAppBillingTrial::PASSED)->whereNull('revoked_at')->exists()
+                || self::decision() !== null;
         } catch (\Throwable $e) {
             report($e);
 
             return false;
         }
+    }
+
+    /** ‏‏مفتاحُ قرار الإطلاق بلا تجربة — سطرٌ في `settings` للمنصّة كلّها، يُمحى بإعادة القفل */
+    public const DECISION_KEY = 'whatsapp_billing_launch_decision';
+
+    /**
+     * ‏‏قرارُ مدير المنصّة بالإطلاق **بلا تجربةٍ حقيقيّة** — من كتبه ومتى ولماذا، أو `null`.
+     *
+     * قرارُ المالك 2026-12-12: يطلق النقلَ دون تجربةٍ صناعيّة. وما يبقى قائمًا: كلُّ رقمٍ جديد مقفلٌ حتى تُراجَع
+     * فوترتُه (`WhatsAppBillingLock`) — وهذا وحده ما يحمي أبعاد من رسمٍ لا تعلمه. ويُرجَع عنه بإعادة القفل.
+     *
+     * @return array{by: string, at: string, why: string}|null
+     */
+    public static function decision(): ?array
+    {
+        $raw = Setting::where('business_id', null)->where('key', self::DECISION_KEY)->value('value');
+        $d = is_string($raw) ? json_decode($raw, true) : null;
+
+        return is_array($d) && filled($d['why'] ?? null) ? ['by' => (string) ($d['by'] ?? ''), 'at' => (string) ($d['at'] ?? ''), 'why' => (string) $d['why']] : null;
+    }
+
+    /** ‏‏يُطلق النقلَ بقرارٍ مكتوب — `false` إن كان مفتوحًا أصلًا (بتجربةٍ ناجحة أو بقرارٍ سابق) */
+    public static function launchByDecision(User $by, string $why): bool
+    {
+        return DB::transaction(function () use ($by, $why) {
+            if (self::launched()) {
+                return false;
+            }
+
+            $why = mb_substr(trim($why), 0, 200);
+
+            Setting::updateOrCreate(
+                ['business_id' => null, 'key' => self::DECISION_KEY],
+                ['value' => json_encode(['by' => mb_substr((string) $by->name, 0, 120), 'at' => now()->toIso8601String(), 'why' => $why], JSON_UNESCAPED_UNICODE)],
+            );
+
+            WhatsAppBillingLock::event(null, 'launched_by_decision', null, $by, ['why' => $why]);
+            Activity::log('settings', 'واتساب — أُطلق نقل التجّار الجدد إلى تطبيق أبعاد بقرار مدير المنصّة (بلا تجربة): '.$why);
+
+            return true;
+        });
     }
 
     public static function current(): ?WhatsAppBillingTrial
@@ -347,6 +391,9 @@ final class WhatsAppBillingTrials
         $done = WhatsAppBillingTrial::where('state', WhatsAppBillingTrial::PASSED)->whereNull('revoked_at')
             ->update(['revoked_at' => now(), 'revoked_by_name' => mb_substr((string) $by->name, 0, 120), 'revoked_why' => mb_substr(trim($why), 0, 200), 'updated_at' => now()]);
 
+        // ‏‏والإطلاقُ بقرارٍ يُمحى كذلك — فلا يبقى مفتوحًا من بابٍ بعد أن أُعيد القفل
+        $done += Setting::where('business_id', null)->where('key', self::DECISION_KEY)->delete();
+
         if ($done > 0) {
             WhatsAppBillingLock::event(null, 'relocked', null, $by, ['why' => mb_substr(trim($why), 0, 200)]);
             Activity::log('settings', 'واتساب — أُعيد قفل نقل التجّار الجدد إلى تطبيق أبعاد: '.mb_substr(trim($why), 0, 200));
@@ -385,7 +432,9 @@ final class WhatsAppBillingTrials
         $open = $trial !== null && $trial->state === WhatsAppBillingTrial::OPEN && $trial->expires_at->isFuture();
 
         return [
-            'launched' => $passed !== null,
+            'launched' => $passed !== null || self::decision() !== null,
+            // ‏‏وإن أُطلق بقرارٍ لا بتجربة: من وكيف ولماذا
+            'decision' => ($d = self::decision()) === null ? null : ['by' => $d['by'], 'at' => WhatsAppBillingLock::stamp(Carbon::parse($d['at'])), 'why' => $d['why']],
             'passed' => $passed === null ? null : [
                 'business' => (string) $passed->business?->name,
                 'at' => WhatsAppBillingLock::stamp($passed->passed_at),

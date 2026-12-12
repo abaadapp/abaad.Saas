@@ -12970,5 +12970,13 @@
     "منخفضة — الحملات موقوفة لحماية رقمك": "Low — campaigns are paused to protect your number",
     "راسل فقط من وافق على استلام عروضك. إن اشتكى عملاء، تنخفض جودة رقمك عند واتساب وقد يُقيَّد — فتقف رسائل طلباتك وردودك أيضًا، لا الحملات وحدها.": "Message only customers who agreed to receive your offers. If customers complain, your number's quality at WhatsApp drops and it may be restricted — which stops your order messages and replies too, not just campaigns.",
     "أقرّ بأن هؤلاء العملاء وافقوا على استلام عروض متجري، وأن كلفة الرسائل على حسابي عند Meta، وأن الشكاوى قد تقيّد رقمي.": "I confirm these customers agreed to receive my shop's offers, that the messages are charged to my account at Meta, and that complaints can restrict my number.",
-    "تخرج الحملات من": "Campaigns are sent from"
+    "تخرج الحملات من": "Campaigns are sent from",
+    "رقم تطبيق واتساب للأعمال يبقى على هاتفك ويصل أبعاد معه": "Your WhatsApp Business app number stays on your phone and reaches Abaad too",
+    "هذا غير «واتساب API»: ذاك رقمٌ مخصّصٌ للنظام له صفحتُه. ولكلٍّ منهما ربطُه وفصلُه — فصلُ أحدهما لا يمسّ الآخر.": "This is separate from “WhatsApp API”: that one is a number dedicated to the system, with its own page. Each has its own link and disconnect — disconnecting one never touches the other.",
+    "واتساب API": "WhatsApp API",
+    "غير متاح بعد لحسابك.": "Not available for your account yet.",
+    "ما هذا؟": "What is this?",
+    "تبقى تردّ من تطبيق واتساب للأعمال على هاتفك كما اعتدت، ويصل أبعاد ما يصل الرقم فتظهر محادثاتُه في صندوق المحادثات.": "You keep replying from the WhatsApp Business app on your phone as usual, and Abaad receives what reaches the number, so its conversations appear in the chat inbox.",
+    "رقمٌ مخصّصٌ للنظام — يصل العميل خبرُ طلبه على واتساب لحظةَ تغيّره، بلا أن يتّصل به أحد.": "A number dedicated to the system — the customer learns of their order on WhatsApp the moment it changes, without anyone calling.",
+    "أبقِ رقمك على تطبيق واتساب للأعمال في هاتفك — ويصل أبعاد معه، فتردّ من الهاتف ومن النظام.": "Keep your number on the WhatsApp Business app on your phone — Abaad receives it too, so you reply from the phone and from the system."
 }

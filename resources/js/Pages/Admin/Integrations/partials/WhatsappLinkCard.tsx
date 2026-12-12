@@ -203,6 +203,12 @@ interface Props {
     ownApp?: OwnAppView | null;
     /** رُبط رقمُه ورسائلُه ما زالت من رقم أبعاد — فلا يُقال إنّها تخرج منه */
     stillShared?: boolean;
+    /**
+     * تطبيقٌ مستقلّ بنوعٍ واحد: «واتساب API» (`cloud_api`) و«واتساب بزنس» (`coexistence`) — فلا بطاقتا اختيارٍ هنا،
+     * ويُربط النوعُ وحدَه ويُفصل بنوعه (`disconnectKind`) فلا يمسّ رقمَ التطبيق الآخر.
+     */
+    fixedKind?: OnboardingKind;
+    disconnectKind?: 'api' | 'business_app';
 }
 
 /**
@@ -215,12 +221,12 @@ interface Props {
  * ضغطةً: لا حساب مطوّرين، ولا رمزٌ دائمٌ يُصنع بيد التاجر ويُلصق في حقلٍ
  * يمرّ بالمتصفّح.
  */
-export default function WhatsappLinkCard({ link, health = null, config, mayManage, sharedAllowed = true, ownApp = null, stillShared = false }: Props) {
+export default function WhatsappLinkCard({ link, health = null, config, mayManage, sharedAllowed = true, ownApp = null, stillShared = false, fixedKind, disconnectKind }: Props) {
     const own = ownApp?.enabled === true;
     const t = useTranslate();
     const [sending, setSending] = useState(false);
     const keepApi = link.state !== 'disconnected' && ! link.coexistence;
-    const [kind, setKind] = useState<OnboardingKind>(() => initialKind(config, keepApi));
+    const [kind, setKind] = useState<OnboardingKind>(() => fixedKind ?? initialKind(config, keepApi));
     /* نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog */
     const [ask, dialog] = useConfirm();
 
@@ -253,7 +259,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
     return (
         <SettingsSection
             title="ربط واتساب"
-            description={config.coexistence_open && ! keepApi
+            description={(fixedKind ? fixedKind === 'coexistence' : config.coexistence_open && ! keepApi)
                     ? 'اربط رقم تطبيق واتساب للأعمال الخاص بمتجرك — ثم نتحقق من وصول رسائل عملائك قبل أن نقول إنه يستقبل.'
                     : 'اربط رقم واتساب API الخاص بمتجرك عبر تطبيق أبعاد — ثم نتحقق من وصول رسائل عملائك قبل أن نقول إنه يستقبل.'}
             icon={Smartphone}
@@ -438,7 +444,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
             )}
 
             {/* ٤ · كيف يربط رقمه — بطاقتان يختار منهما، ثمّ ما ستطلبه Meta (`LinkKinds`) */}
-            {! own && mayManage && config.configured && <LinkKinds config={config} kind={kind} onKind={setKind} keepApi={keepApi} />}
+            {! own && ! fixedKind && mayManage && config.configured && <LinkKinds config={config} kind={kind} onKind={setKind} keepApi={keepApi} />}
 
             <PageActions className="mt-5">
                 {! own && mayManage && config.configured && (
@@ -492,7 +498,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                                 action: 'فصل التكامل',
                             });
 
-                            if (yes) router.delete(route('admin.integrations.whatsapp.disconnect'), { preserveScroll: true });
+                            if (yes) router.delete(route('admin.integrations.whatsapp.disconnect'), disconnectKind ? { data: { kind: disconnectKind }, preserveScroll: true } : { preserveScroll: true });
                         }}
                         data-testid="disconnect-whatsapp"
                     >

@@ -73,7 +73,8 @@ class WhatsAppController extends Controller
     {
         $mode = WhatsAppFeature::effectiveMode($business);
         $ownAllowed = WhatsAppFeature::canUseOwnNumber($business);
-        $own = $ownAllowed ? WhatsAppConnections::forBusiness($business->id) : null;
+        // ‏‏وصفحةُ «واتساب API» تقرأ وصلةَ API وحدها: رقمُ تطبيق الأعمال له صفحتُه (`WhatsAppBusinessApp`)
+        $own = $ownAllowed ? WhatsAppConnections::forBusinessKind($business->id, WhatsAppConnection::KIND_API) : null;
 
         return [
             /*

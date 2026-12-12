@@ -164,6 +164,17 @@ declare global {
  */
 let sdk: Promise<FacebookSdk> | null = null;
 
+/*
+ * والعدّةُ حين تحضر فعلًا — لتُفتح النافذةُ **داخل الضغطة نفسها**.
+ *
+ * Safari (ومتصفّحُ الهاتف) لا يفتح نافذةً إلّا في اللحظة التي يضغط فيها المستخدم. ونداءُ `FB.login` بعد
+ * `await` — ولو على وعدٍ محسوم — يقع بعد تلك اللحظة، فتُمنع النافذةُ بلا رسالة ويدور الزرّ بلا نهاية.
+ */
+let ready: FacebookSdk | null = null;
+
+/** المدّةُ التي تُنتظر فيها نافذةُ ميتا لتأخذ التركيز — بعدها يُقال إنّ المتصفّح منعها */
+export const POPUP_CHECK_MS = 3000;
+
 function loadSdk(appId: string, version: string): Promise<FacebookSdk> {
     if (sdk) return sdk;
 
@@ -176,7 +187,10 @@ function loadSdk(appId: string, version: string): Promise<FacebookSdk> {
 
         window.fbAsyncInit = () => {
             window.FB?.init({ appId, autoLogAppEvents: true, xfbml: false, version });
-            if (window.FB) resolve(window.FB);
+            if (window.FB) {
+                ready = window.FB;
+                resolve(window.FB);
+            }
             else reject(new Error('sdk missing'));
         };
 
@@ -199,6 +213,7 @@ function loadSdk(appId: string, version: string): Promise<FacebookSdk> {
 /* للاختبار وحدَه: شجرةُ الاختبارات تُهدَم بين حالةٍ وأخرى، والوعدُ خارجها */
 export function resetSdkForTests(): void {
     sdk = null;
+    ready = null;
 }
 
 interface Props {
@@ -249,10 +264,15 @@ export default function EmbeddedSignup({ config, kind = 'cloud_api', onCode, onC
      * التركيب، والردُّ القادم يقرأ نسخةً قديمة.
      */
     const assets = useRef<SignupAssets>({});
+    /* أننتظر نافذةَ ميتا؟ ومؤقّتُ فحصِ أنّها فُتحت — انظر `open` */
+    const waiting = useRef(false);
+    const check = useRef<ReturnType<typeof setTimeout> | null>(null);
+
 
     useEffect(() => {
         const listen = (event: MessageEvent) => {
             if (!isMetaOrigin(event.origin)) return;
+            waiting.current = false; // رسالةٌ من ميتا: النافذةُ مفتوحة
 
             const outcome = readSignupEvent(event.data);
 
@@ -283,45 +303,78 @@ export default function EmbeddedSignup({ config, kind = 'cloud_api', onCode, onC
         return () => window.removeEventListener('message', listen);
     }, [onCancel, onError]);
 
+    /*
+     * ‏‏أفُتحت نافذةُ ميتا؟ — المتصفّحُ لا يقول إن منعها.
+     *
+     * النافذةُ حين تُفتح تأخذ التركيز من الصفحة. فإن بقيت الصفحةُ مركَّزةً بعد ثوانٍ، ولم تصل من ميتا رسالة،
+     * ولم يردّ `FB.login`، فالنافذةُ لم تُفتح: يتوقّف الدورانُ ويُقال للتاجر ما يفعل — لا زرٌّ يدور بلا نهاية.
+     */
+
+    useEffect(() => () => {
+        if (check.current) clearTimeout(check.current);
+    }, []);
+
     const open = useCallback(() => {
         if (busy || !config.configured) return;
 
         setBusy(true);
         assets.current = {};
+        waiting.current = true;
+
+        const launch = (fb: FacebookSdk) => {
+            fb.login(
+                (response) => {
+                    waiting.current = false;
+                    const code = response?.authResponse?.code;
+
+                    if (!code) {
+                        /* لا كود: أُلغيت النافذة أو رُفض الإذن — والحدثُ أعلاه قال السبب إن وصل */
+                        setBusy(false);
+
+                        return;
+                    }
+
+                    /*
+                     * والكودُ يُسلَّم فورًا — عمرُه ثلاثون ثانيةً عند ميتا.
+                     *
+                     * ولا يُخزَّن في `localStorage` ولا يُؤجَّل إلى ضغطةٍ
+                     * ثانية: كودٌ محفوظٌ هو كودٌ مسروقٌ حين يُسرق الجهاز،
+                     * وكودٌ مؤجَّلٌ هو كودٌ ميّت.
+                     */
+                    onCode(code, assets.current);
+                    setBusy(false);
+                },
+                {
+                    config_id: config.config_id,
+                    response_type: 'code',
+                    override_default_response_type: true,
+                    // بحسب نوع الرقم الذي اختاره التاجر (`launchExtras`)
+                    extras: launchExtras(config, kind),
+                },
+            );
+
+            if (check.current) clearTimeout(check.current);
+            check.current = setTimeout(() => {
+                check.current = null;
+                if (waiting.current && typeof document !== 'undefined' && document.hasFocus()) {
+                    waiting.current = false;
+                    setBusy(false);
+                    onError?.('popup_blocked');
+                }
+            }, POPUP_CHECK_MS);
+        };
+
+        // العدّةُ حاضرة: تُفتح النافذةُ الآن، داخل الضغطة — فلا يمنعها Safari
+        if (ready) {
+            launch(ready);
+
+            return;
+        }
 
         loadSdk(config.app_id, config.graph_version)
-            .then((fb) => {
-                fb.login(
-                    (response) => {
-                        const code = response?.authResponse?.code;
-
-                        if (!code) {
-                            /* لا كود: أُلغيت النافذة أو رُفض الإذن — والحدثُ أعلاه قال السبب إن وصل */
-                            setBusy(false);
-
-                            return;
-                        }
-
-                        /*
-                         * والكودُ يُسلَّم فورًا — عمرُه ثلاثون ثانيةً عند ميتا.
-                         *
-                         * ولا يُخزَّن في `localStorage` ولا يُؤجَّل إلى ضغطةٍ
-                         * ثانية: كودٌ محفوظٌ هو كودٌ مسروقٌ حين يُسرق الجهاز،
-                         * وكودٌ مؤجَّلٌ هو كودٌ ميّت.
-                         */
-                        onCode(code, assets.current);
-                        setBusy(false);
-                    },
-                    {
-                        config_id: config.config_id,
-                        response_type: 'code',
-                        override_default_response_type: true,
-                        // بحسب نوع الرقم الذي اختاره التاجر (`launchExtras`)
-                        extras: launchExtras(config, kind),
-                    },
-                );
-            })
+            .then(launch)
             .catch(() => {
+                waiting.current = false;
                 setBusy(false);
                 onError?.(null);
             });

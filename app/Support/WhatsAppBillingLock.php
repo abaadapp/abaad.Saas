@@ -901,6 +901,7 @@ final class WhatsAppBillingLock
             'trial_closed' => __('أُغلقت التجربة'),
             'trial_passed' => __('نجحت التجربة'),
             'relocked' => __('أُعيد القفل'),
+            'launched_by_decision' => __('أُطلق النقل بقرار مدير المنصّة'),
             default => $event,
         };
     }

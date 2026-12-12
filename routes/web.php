@@ -716,6 +716,8 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     Route::delete('/whatsapp/billing-trial/{trial}', [WhatsAppBillingController::class, 'close'])->whereNumber('trial')->name('whatsapp.billing-trial.close');
     Route::post('/whatsapp/billing-trial/{trial}/pass', [WhatsAppBillingController::class, 'pass'])
         ->whereNumber('trial')->middleware('throttle:10,10,whatsapp-billing-trial')->name('whatsapp.billing-trial.pass');
+    Route::post('/whatsapp/billing-lock/launch', [WhatsAppBillingController::class, 'launch'])
+        ->middleware('throttle:5,10,whatsapp-billing-launch')->name('whatsapp.billing-lock.launch');
     Route::post('/whatsapp/billing-lock/relock', [WhatsAppBillingController::class, 'relock'])->name('whatsapp.billing-lock.relock');
     Route::post('/whatsapp/shared-cost', [WhatsAppBillingController::class, 'sharedCost'])
         ->middleware('throttle:10,1,whatsapp-shared-cost')->name('whatsapp.shared-cost');

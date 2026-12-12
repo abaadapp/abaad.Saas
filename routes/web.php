@@ -92,6 +92,7 @@ use App\Http\Controllers\Admin\Website\MediaController;
 use App\Http\Controllers\Admin\Website\SettingsController;
 use App\Http\Controllers\Admin\Website\StorePublishController;
 use App\Http\Controllers\Admin\WhatsAppAutomationsController;
+use App\Http\Controllers\Admin\WhatsAppBusinessController;
 use App\Http\Controllers\Admin\WhatsAppInboxController;
 use App\Http\Controllers\Admin\WhatsAppOnboardingController;
 use App\Http\Controllers\Auth\AccountRecoveryController;
@@ -627,7 +628,6 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     Route::post('/crm/conversations/{id}/suggest', [CrmConversationController::class, 'suggest'])->name('crm.conversations.suggest');
     Route::post('/crm/conversations/{id}/feedback', [CrmConversationController::class, 'feedback'])->name('crm.conversations.feedback');
 
-
     Route::get('/activity', [ActivityController::class, 'superIndex'])->name('activity.index');
     Route::get('/settings', [SuperAdminPageController::class, 'settings'])->name('settings.index');
     Route::post('/settings', [SettingController::class, 'update'])->name('settings.update');
@@ -716,6 +716,8 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     Route::delete('/whatsapp/billing-trial/{trial}', [WhatsAppBillingController::class, 'close'])->whereNumber('trial')->name('whatsapp.billing-trial.close');
     Route::post('/whatsapp/billing-trial/{trial}/pass', [WhatsAppBillingController::class, 'pass'])
         ->whereNumber('trial')->middleware('throttle:10,10,whatsapp-billing-trial')->name('whatsapp.billing-trial.pass');
+    Route::post('/whatsapp/billing-lock/launch', [WhatsAppBillingController::class, 'launch'])
+        ->middleware('throttle:5,10,whatsapp-billing-launch')->name('whatsapp.billing-lock.launch');
     Route::post('/whatsapp/billing-lock/relock', [WhatsAppBillingController::class, 'relock'])->name('whatsapp.billing-lock.relock');
     Route::post('/whatsapp/shared-cost', [WhatsAppBillingController::class, 'sharedCost'])
         ->middleware('throttle:10,1,whatsapp-shared-cost')->name('whatsapp.shared-cost');
@@ -1702,9 +1704,12 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
          * `Admin\WhatsAppController::bid`.
          */
         Route::get('/whatsapp', [IntegrationsController::class, 'whatsapp'])->name('whatsapp');
+        // ‏‏واتساب بزنس — رقمُ تطبيق الأعمال، تطبيقٌ مستقلّ عن «واتساب API» (`WhatsAppBusinessApp`)
+        Route::get('/whatsapp-business', [WhatsAppBusinessController::class, 'show'])->name('whatsapp.business');
         Route::post('/whatsapp/mode', [App\Http\Controllers\Admin\WhatsAppController::class, 'mode'])->name('whatsapp.mode');
         Route::post('/whatsapp/connect', [App\Http\Controllers\Admin\WhatsAppController::class, 'connect'])->name('whatsapp.connect');
         Route::delete('/whatsapp/connect', [App\Http\Controllers\Admin\WhatsAppController::class, 'disconnect'])->name('whatsapp.disconnect');
+        Route::post('/whatsapp/numbers', [App\Http\Controllers\Admin\WhatsAppController::class, 'numbers'])->name('whatsapp.numbers');
 
         /*
          * ═══ التسجيل المدمج — الكود يصل، والرمز يُصنع في الخادم ═══

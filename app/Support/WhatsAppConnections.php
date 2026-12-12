@@ -74,6 +74,14 @@ class WhatsAppConnections
             ->ofKind($kind)->orderByDesc('id')->first();
     }
 
+    /** وصلةُ النوع المطلوب إن طُلب نوعٌ صالح، وإلّا الافتراضيّة — لأزرارٍ تعمل على رقمٍ بعينه (فصل، فحص، فوترة) */
+    public static function forKindOrDefault(int $businessId, ?string $kind): ?WhatsAppConnection
+    {
+        return in_array($kind, WhatsAppNumberChoice::KINDS, true)
+            ? self::forBusinessKind($businessId, $kind)
+            : self::forBusiness($businessId);
+    }
+
     /**
      * الصفُّ الذي يكتب فيه الربطُ: صفُّ هذا المحلّ على هذا الرقم نفسِه إن وُجد — أيًّا كان نوعُه، فرقمُ الهاتف
      * فريدٌ فلا يُنشأ له صفٌّ ثانٍ — وإلّا وصلةُ النوع المطلوب. فلا يكتب ربطُ نوعٍ فوق وصلة النوع الآخر.
@@ -96,13 +104,26 @@ class WhatsAppConnections
      */
     public static function forBusiness(int $businessId): ?WhatsAppConnection
     {
+        // ‏‏واختيارُ صاحب النشاط لرقم الإشعارات يتقدّم على الافتراضيّ (`WhatsAppNumberChoice`)
+        if ($chosen = WhatsAppNumberChoice::connection($businessId, WhatsAppNumberChoice::NOTIFICATIONS)) {
+            return $chosen;
+        }
+
         $all = self::allForBusiness($businessId);
 
         if ($all->count() <= 1) {
             return $all->first();
         }
 
-        return $all->first(fn (WhatsAppConnection $c) => $c->isUsable())
+        /*
+         * ‏‏ورقمٌ عليه تجربةُ فوترةٍ مفتوحة لا يُرسل إلا لأرقام الاختبار (`WhatsAppBillingTrials`) — فلا يصير افتراضيَّ
+         * الإشعارات ما دام للمحلّ رقمٌ آخر صالحٌ يُرسل لعملائه. وإلّا لخرجت إشعاراتُ الطلبات الحقيقيّة إلى رقمٍ يردّها.
+         * (واختيارُ صاحب النشاط الصريحُ يتقدّم على هذا كلّه، فيقف إرسالُه بسببه لا يُبدَّل بصمت.)
+         */
+        $usable = $all->filter(fn (WhatsAppConnection $c) => $c->isUsable());
+
+        return $usable->first(fn (WhatsAppConnection $c) => WhatsAppBillingTrials::of($c) === null)
+            ?? $usable->first()
             ?? $all->first(fn (WhatsAppConnection $c) => $c->isConnected())
             ?? $all->first();
     }

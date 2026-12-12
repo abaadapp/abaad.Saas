@@ -165,7 +165,8 @@ export function ToolMark({
         return <GoogleMapsMark size={size} {...rest} />;
     }
 
-    if (tool === 'whatsapp') {
+    // وواتساب بزنس بشعار واتساب نفسه (قرارُ المالك 2026-12-12) — لا حرفَ «و»
+    if (tool === 'whatsapp' || tool === 'whatsapp_business') {
         return <WhatsAppBusinessMark size={size} {...rest} />;
     }
 

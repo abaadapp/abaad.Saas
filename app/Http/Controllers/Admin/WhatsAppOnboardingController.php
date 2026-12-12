@@ -7,6 +7,7 @@ use App\Models\Business;
 use App\Models\WhatsAppConnection;
 use App\Support\Activity;
 use App\Support\Demo;
+use App\Support\Permissions;
 use App\Support\WhatsAppAutoReply;
 use App\Support\WhatsAppBillingLock;
 use App\Support\WhatsAppConnections;
@@ -70,7 +71,7 @@ class WhatsAppOnboardingController extends Controller
          * قائمًا بعد أن يترك المديرُ عمله. فهو لصاحب الحساب وحده — لا صفٌّ
          * دورُه `admin` ضُيّقت صلاحياتُه (`Permissions::isOwner`).
          */
-        return \App\Support\Permissions::isOwner(auth()->user());
+        return Permissions::isOwner(auth()->user());
     }
 
     /**
@@ -182,7 +183,8 @@ class WhatsAppOnboardingController extends Controller
     public function test()
     {
         $business = $this->business();
-        $connection = WhatsAppConnections::forBusiness($business->id);
+        // ‏‏رقمٌ بعينه يُفحص إن طُلب نوعُه، وإلّا الافتراضيّ
+        $connection = WhatsAppConnections::forKindOrDefault($business->id, is_string(request('kind')) ? request('kind') : null);
 
         if (! $connection || blank($connection->phone_number_id) || blank($connection->access_token)) {
             return back()->withErrors(['code' => __('لا وصلة مكتملة بعد.')]);
@@ -277,7 +279,7 @@ class WhatsAppOnboardingController extends Controller
             return back()->withErrors(['billing' => __('هذا الإعداد لصاحب الحساب أو مديره.')]);
         }
 
-        $c = WhatsAppConnections::forBusiness($business->id);
+        $c = WhatsAppConnections::forKindOrDefault($business->id, is_string(request('kind')) ? request('kind') : null);
         $r = $c === null ? ['ok' => false, 'message' => __('اربط رقم متجرك أولًا.')] : $do($c);
 
         return $r['ok']

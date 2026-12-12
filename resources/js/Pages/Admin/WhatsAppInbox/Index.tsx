@@ -41,6 +41,8 @@ export interface Chat {
     /** واردٌ لم يقرأه هذا الموظّف وحده */
     unread: number;
     source: 'business_own' | 'abaad_shared';
+    /** أيّ رقمٍ وصلت عليه — لمحلٍّ برقمين (`WhatsAppInbox::page`) */
+    line_kind?: 'api' | 'business_app' | null;
 }
 
 /** رسالةٌ في الخيط: واردة، أو ردُّ موظّف، أو إشعارُ طلبٍ خرج آليًّا */
@@ -58,7 +60,7 @@ export interface Item {
     reason?: string | null;
     /** رسالةُ الزبون: خرج إليه ردٌّ آليّ — نصُّه لا يُحفظ فلا يُعرض */
     auto_replied?: boolean;
-    attachments?: { id: number; name: string; size?: number; image: boolean; url: string }[];
+    attachments?: { id: number; name: string; size?: number; image: boolean; url: string; kind?: 'image' | 'sticker' | 'audio' | 'video' | 'document' }[];
     /** الإشعار: الحدثُ ووصفُه حين لا نصَّ محفوظًا */
     event?: string;
     summary?: string | null;
@@ -151,7 +153,7 @@ interface Props {
     params: { q: string; c: string | null; f?: 'all' | 'unread' };
     thread: Thread | null;
     canReply: boolean;
-    line: { mode: string; number: string | null; usable: boolean; status: string | null; expires_at: string | null };
+    line: { mode: string; number: string | null; usable: boolean; status: string | null; expires_at: string | null; lines?: { kind: 'api' | 'business_app'; status: string }[] };
     /** خطواتُ الربط وحالُ كلٍّ — `WhatsAppFeature::readiness` */
     readiness: Readiness;
     /** يملك الربطَ فيُدَلّ عليه */
@@ -362,6 +364,7 @@ export default function WhatsAppInbox() {
                                 params={params}
                                 filter={filter}
                                 unreadChats={unreadChats}
+                                twoNumbers={(line?.lines ?? []).filter((l) => l.status !== 'inactive').length >= 2}
                                 go={go}
                                 onOpen={() => setPane('thread')}
                             />
@@ -394,6 +397,7 @@ function ChatList({
     params,
     filter,
     unreadChats,
+    twoNumbers,
     go,
     onOpen,
 }: {
@@ -402,6 +406,8 @@ function ChatList({
     params: Props['params'];
     filter: 'all' | 'unread';
     unreadChats: number;
+    /** لمحلٍّ برقمين تُكتب على كلّ محادثةٍ شارةُ رقمها */
+    twoNumbers: boolean;
     go: (next: Record<string, string | number | null>) => void;
     onOpen: () => void;
 }) {
@@ -474,7 +480,16 @@ function ChatList({
                     time={c.at ? (c.at.slice(0, 10) === today ? c.at.slice(11, 16) : c.at.slice(0, 10)) : null}
                     unread={c.unread}
                     avatar={<Avatar name={c.name ?? c.phone.slice(-2)} />}
-                    badges={c.source === 'abaad_shared' ? <Pill className="bg-[#f0f2f5] text-[#54656f]">{t('رقم أبعاد المشترك')}</Pill> : undefined}
+                    badges={
+                        c.source !== 'abaad_shared' && !(twoNumbers && c.line_kind) ? undefined : (
+                        <>
+                            {c.source === 'abaad_shared' && <Pill className="bg-[#f0f2f5] text-[#54656f]">{t('رقم أبعاد المشترك')}</Pill>}
+                            {twoNumbers && c.line_kind && (
+                                <Pill className="bg-[#e7f5ee] text-[#0b6b46]" >{c.line_kind === 'business_app' ? t('تطبيق الأعمال') : t('رقم API')}</Pill>
+                            )}
+                        </>
+                        )
+                    }
                     active={c.id !== null && params.c === String(c.id)}
                     onClick={() => {
                         onOpen();

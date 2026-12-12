@@ -1164,7 +1164,10 @@ final class CustomerInvoices
              */
             // ورفوفُ قطع البوتيك العائدة قبل المتجر — ترتيبُ البيع نفسُه (`BoutiquePartialReturns::lockShelvesFirst`)
             if ($returnLines !== null) {
-                BoutiquePartialReturns::lockShelvesFirst($invoice, $returnLines);
+                BoutiquePartialReturns::lockShelvesFirst($invoice, $returnLines, $source === self::NOTE_MANUAL ? $forOrderId : null);
+            } elseif ($source === self::NOTE_MANUAL) {
+                // والطلبُ المسمّى يُقفل قبل المتجر — كتابةُ التسمية تطلب مفتاحَه الأجنبيّ، والإلغاءُ يمسكه قبل المتجر (`CreditNoteOrders`)
+                CreditNoteOrders::lockOrderFirst((int) $invoice->business_id, $forOrderId);
             }
 
             Business::whereKey($invoice->business_id)->lockForUpdate()->first();

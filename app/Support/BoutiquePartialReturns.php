@@ -342,8 +342,9 @@ final class BoutiquePartialReturns
      * قبل المعاملة كلّها، ويُقرأ الباقي تحت قفل المتجر كما كان.
      *
      * @param  list<array<string, mixed>>  $wanted  ما أرسلته الشاشة لكلّ بند
+     * @param  int|null  $namedOrder  الطلبُ الذي يسمّيه الإشعار — يُقفل مع أطلاب القطع بترتيب الرقم، قبل أيّ رفّ (`CreditNoteOrders`)
      */
-    public static function lockShelvesFirst(CustomerInvoice $invoice, array $wanted): void
+    public static function lockShelvesFirst(CustomerInvoice $invoice, array $wanted, ?int $namedOrder = null): void
     {
         $bid = (int) $invoice->business_id;
         $products = [];
@@ -375,9 +376,14 @@ final class BoutiquePartialReturns
          */
         $items = array_values(array_unique(array_filter($items)));
         sort($items);
+        $orders = $items === [] ? [] : OrderItem::whereIn('id', $items)->distinct()->orderBy('order_id')->pluck('order_id')->all();
+        // والطلبُ المسمّى معها في نداءٍ واحدٍ بترتيب الرقم — فلا يُقفل طلبان بترتيبين مختلفين
+        $toLock = array_values(array_unique(array_filter([...$orders, $namedOrder])));
+        sort($toLock);
+        if ($toLock !== []) {
+            Order::where('business_id', $bid)->whereIn('id', $toLock)->orderBy('id')->lockForUpdate()->pluck('id');
+        }
         if ($items !== []) {
-            $orders = OrderItem::whereIn('id', $items)->distinct()->orderBy('order_id')->pluck('order_id')->all();
-            Order::where('business_id', $bid)->whereIn('id', $orders)->orderBy('id')->lockForUpdate()->pluck('id');
             OrderItem::whereIn('id', $items)->whereIn('order_id', $orders)->orderBy('id')->lockForUpdate()->pluck('id');
         }
 

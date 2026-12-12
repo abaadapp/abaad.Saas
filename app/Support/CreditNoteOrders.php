@@ -45,13 +45,34 @@ use Illuminate\Support\Facades\DB;
  * كلُّ تسميةٍ تأخذ قفلَ المتجر قبل أن تقرأ — القفلَ الذي يأخذه الإشعارُ والإلغاءُ
  * قبل أوّل قيد (`BilledOrderCancel::assertUnderLock`). فتسميةٌ وإلغاءٌ معًا
  * يقعان واحدًا بعد آخر: إن سبق الإلغاءُ قرأت التسميةُ طلبًا ملغى فرُدّت، وإن
- * سبقت التسميةُ قرأها الإلغاءُ فرُدّ. ولا يُقفل صفُّ الطلب هنا: الإلغاءُ يمسكه
- * قبل قفل المتجر، وقفلُه بعده هنا ترتيبٌ معكوسٌ يولّد طريقًا مسدودًا.
+ * سبقت التسميةُ قرأها الإلغاءُ فرُدّ.
+ *
+ * ═══ وصفُّ الطلب يُقفل قبل المتجر لا بعده ═══
+ *
+ * الإلغاءُ وكلُّ تصحيحٍ في `OrderCorrection` يمسكان صفَّ الطلب (`FOR UPDATE`) ثمّ يطلبان
+ * المتجر. وكتابةُ سطر التسمية تطلب القاعدةُ بها ضمنًا `FOR KEY SHARE` على صفّ الطلب
+ * (المفتاحُ الأجنبيّ) — يتعارض مع `FOR UPDATE`. فمن لم يقفل الطلبَ صراحةً قبل المتجر طلبه
+ * ضمنًا بعد المتجر: ترتيبٌ معكوسٌ ظاهرُه أنّه «لا قفلَ» وفيه جمودٌ (40P01) مُثبَتٌ في
+ * `ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest`. فيُقفل الطلبُ هنا أوّلًا
+ * (`lockOrderFirst`) بالترتيب نفسه: الطلبُ ثمّ الرفوفُ ثمّ المتجر.
  */
 final class CreditNoteOrders
 {
     /** فرقُ التقريب المقبول في مبلغٍ بثلاث خانات */
     private const ROUNDING = 0.0005;
+
+    /**
+     * يقفل صفَّ الطلب المسمّى — قبل أيّ رفٍّ وقبل المتجر، بترتيب الإلغاء والتصحيح نفسِه.
+     *
+     * قفلٌ وحده: لا يقرأ منه شيئًا ولا يكتب. وطلبٌ غيرُ موجود في هذا المتجر لا صفَّ له فلا يُقفل
+     * شيء، ويردّه `assertFits` تحت قفل المتجر برسالته.
+     */
+    public static function lockOrderFirst(int $businessId, ?int $orderId): void
+    {
+        if ($orderId !== null) {
+            Order::where('business_id', $businessId)->whereKey($orderId)->lockForUpdate()->value('id');
+        }
+    }
 
     /**
      * ما بقي من الطلب لإشعاراتٍ تُسمّى عنه — مبلغًا وضريبة.
@@ -202,6 +223,8 @@ final class CreditNoteOrders
         }
 
         return DB::transaction(function () use ($note, $orderId, $reason, $userId) {
+            // الطلبُ قبل المتجر — لا بعده (`lockOrderFirst`)
+            self::lockOrderFirst((int) $note->business_id, $orderId);
             Business::whereKey($note->business_id)->lockForUpdate()->first();
 
             // والإشعارُ وفاتورتُه يُقرآن من جديد تحت القفل — تسميةٌ سبقت بين السؤالين تُرى

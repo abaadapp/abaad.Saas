@@ -12973,5 +12973,17 @@
     "أضف وسيلة الدفع من «رسوم واتساب» في هذه الصفحة ثم اطلب التحقق.": "Add the payment method from “WhatsApp fees” on this page, then request verification.",
     "صورة أو ملف": "Image or file",
     "المرفق المحفوظ: :name": "Saved attachment: :name",
-    "صورة (حتى 5 ميجابايت) أو ملف PDF (حتى 10). يصل مع نص الرد، بلا أزرار.": "An image (up to 5 MB) or a PDF (up to 10 MB). It arrives with the reply text, without buttons."
+    "صورة (حتى 5 ميجابايت) أو ملف PDF (حتى 10). يصل مع نص الرد، بلا أزرار.": "An image (up to 5 MB) or a PDF (up to 10 MB). It arrives with the reply text, without buttons.",
+    "لم يُشارَك أي حساب": "No account was shared",
+    "شاركت أكثر من حساب إنستقرام — أعد الربط واختر حساب متجرك وحده.": "You shared more than one Instagram account — link again and choose only your shop account.",
+    "رقم إعداد الربط أرقام فقط.": "The configuration ID is digits only.",
+    "اكتب رقم إعداد الربط أولًا.": "Enter the configuration ID first.",
+    "رقم إعداد الربط": "Configuration ID",
+    "حُفظ رقم إعداد الربط.": "Configuration ID saved.",
+    "رقم إعداد الربط كما هو — لم يتغيّر شيء.": "Configuration ID unchanged.",
+    "1. رقم إعداد الربط": "1. Configuration ID",
+    "من لوحة Meta: تطبيق أبعاد ← Instagram ← API setup with Unified login. التطبيق وسرّه من الخادم.": "From the Meta dashboard: Abaad app → Instagram → API setup with Unified login. The app ID and secret come from the server.",
+    "معرّف تطبيق أبعاد وسرّه غير مضبوطين على الخادم.": "The Abaad app ID and secret are not set on the server.",
+    "رقم تطبيق واتساب للأعمال": "WhatsApp Business app number",
+    "رقم API": "API number"
 }

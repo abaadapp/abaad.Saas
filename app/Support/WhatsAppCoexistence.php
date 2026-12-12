@@ -447,7 +447,7 @@ final class WhatsAppCoexistence
 
         $business = Business::find($c->business_id);
 
-        return WhatsAppInbox::available($business) && WhatsAppConnections::forBusiness((int) $c->business_id)?->id === $c->id
+        return WhatsAppInbox::available($business) && WhatsAppConnections::forBusinessKind((int) $c->business_id, $c->kind())?->id === $c->id
             ? $business
             : null;
     }

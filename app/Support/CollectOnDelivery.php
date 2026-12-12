@@ -125,9 +125,10 @@ final class CollectOnDelivery
         }
 
         return DB::transaction(function () use ($bid, $order, $user, $data, $amount, $key) {
-            // المتجرُ أوّلًا ثمّ الطلب — ترتيبُ الأقفال القائم، فلا ينتظر بابان كلٌّ منهما الآخر
-            Business::whereKey($bid)->lockForUpdate()->first();
+            // الطلبُ أوّلًا ثمّ المتجر — ترتيبُ الإلغاء والتصحيح وتسمية إشعارٍ الطلبَ نفسُه (`OrderCorrection::cancel`):
+            // كان المتجرُ أوّلًا فقبضٌ وإلغاءٌ معًا ينتظر كلٌّ منهما ما في يد الآخر (40P01)
             $order = Order::where('business_id', $bid)->whereKey($order->id)->lockForUpdate()->firstOrFail();
+            Business::whereKey($bid)->lockForUpdate()->first();
 
             if (! self::deferred($order)) {
                 throw new CollectionRefused($order->status === Order::CANCELLED

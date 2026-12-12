@@ -305,7 +305,7 @@ class WhatsAppInboxController extends Controller
     /**
      * الرقمُ الذي يعمل عليه الصندوقُ الآن — وحالُه، بلا رمزٍ ولا معرّف.
      *
-     * @return array{mode: string, number: ?string, usable: bool, status: ?string, expires_at: ?string}
+     * @return array{lines: list<array<string, mixed>>, mode: string, number: ?string, usable: bool, status: ?string, expires_at: ?string}
      */
     private static function line(Business $business): array
     {
@@ -315,7 +315,15 @@ class WhatsAppInboxController extends Controller
             : WhatsAppConnections::platform();
         $view = WhatsAppConnections::publicView($connection);
 
+        // ‏‏وأرقامُ المحلّ كلُّها كلٌّ بنوعه وحاله — لشاشةٍ تُفرّق بينها (تطبيق الأعمال / API)
+        $lines = $mode === WhatsAppMode::BUSINESS_OWN
+            ? WhatsAppConnections::allForBusiness($business->id)->map(fn ($c) => WhatsAppConnections::publicView($c) + [
+                'sends' => WhatsAppConnections::resolveConnection($business, $c) !== null,
+            ])->values()->all()
+            : [];
+
         return [
+            'lines' => $lines,
             'mode' => $mode,
             'number' => $mode === WhatsAppMode::BUSINESS_OWN ? ($view['display_phone_number'] ?? null) : null,
             'usable' => WhatsAppConnections::resolve($business) !== null,

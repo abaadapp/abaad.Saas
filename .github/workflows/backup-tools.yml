@@ -6,6 +6,7 @@ on:
   pull_request:
     paths:
       - 'ops/backup/**'
+      - 'ops/readonly-measure/**'
       - 'tests/ops-backup/**'
       - 'deploy/abaad-deploy.sudoers'
       - 'deploy/abaad-ops.sudoers'
@@ -14,6 +15,7 @@ on:
     branches: [main]
     paths:
       - 'ops/backup/**'
+      - 'ops/readonly-measure/**'
       - 'tests/ops-backup/**'
       - 'deploy/abaad-deploy.sudoers'
       - 'deploy/abaad-ops.sudoers'
@@ -35,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Syntax
         run: |
-          for f in ops/backup/abaad-backup ops/backup/abaad-ops-shell ops/backup/abaad-remote ops/backup/*.sh tests/ops-backup/*.sh; do bash -n "$f"; done; sh -n ops/backup/abaad-backup.motd
+          for f in ops/backup/abaad-backup ops/backup/abaad-ops-shell ops/backup/abaad-remote ops/backup/*.sh tests/ops-backup/*.sh; do bash -n "$f"; done; bash -n ops/readonly-measure/measure-q13-397.sh; sh -n ops/backup/abaad-backup.motd
       - name: End-to-end (PostgreSQL 16 on a private socket, synthetic key)
         run: |
           export PATH="/usr/lib/postgresql/16/bin:$PATH"
@@ -53,3 +55,72 @@ jobs:
           if TOOL="$M" bash tests/ops-backup/run.sh > "$RUNNER_TEMP/mutant.out" 2>&1; then echo "the suite PASSED with the watchdog disabled"; exit 1; fi
           grep -q '^FAIL  T62' "$RUNNER_TEMP/mutant.out" || { echo "T62 did not catch the disabled watchdog"; grep '^FAIL' "$RUNNER_TEMP/mutant.out"; exit 1; }
           echo "caught: $(grep '^FAIL  T62' "$RUNNER_TEMP/mutant.out" | cut -c1-90)"
+
+  measure-tests:
+    name: abaad-backup measure + ops/readonly-measure (synthetic, the app's real migrations)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, mbstring, intl, bcmath, gd, zip
+          coverage: none
+      - run: composer install --prefer-dist --no-interaction --no-progress
+      - run: cp .env.example .env && php artisan key:generate
+      - name: Measure tests (private PostgreSQL 16 socket, synthetic key and data)
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          APP_ROOT="$PWD" bash tests/ops-backup/run-measure.sh
+      - name: Mutation — a file check that lets a role switch through must be caught (M18b)
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          M="$RUNNER_TEMP/abaad-backup.mutant"
+          sed 's/die "the SQL file uses something that is not allowed: $bad"/true/' ops/backup/abaad-backup > "$M"
+          ! cmp -s "$M" ops/backup/abaad-backup || { echo "the mutation did not apply"; exit 1; }
+          chmod +x "$M"
+          if TOOL="$M" APP_ROOT="$PWD" bash tests/ops-backup/run-measure.sh > "$RUNNER_TEMP/mutant.out" 2>&1; then echo "the suite PASSED with the role-switch check weakened"; exit 1; fi
+          grep -q '^FAIL  M18b' "$RUNNER_TEMP/mutant.out" || { echo "M18b did not catch it"; grep '^FAIL' "$RUNNER_TEMP/mutant.out"; exit 1; }
+          echo "caught: $(grep '^FAIL  M18b' "$RUNNER_TEMP/mutant.out" | cut -c1-90)"
+      - name: Mutation — the password back on a command line must be caught (M03c)
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          M="$RUNNER_TEMP/abaad-backup.mutant2"
+          python3 - "$M" <<'PY'
+          import sys
+          t = open('ops/backup/abaad-backup').read()
+          i = t.index("    printf 'ALTER ROLE"); j = t.index("\n", i)
+          t = t[:i] + '    psqlq postgres -c "ALTER ROLE \\"$RTROLE\\" LOGIN PASSWORD \'$verifier\'" >/dev/null || die "login"' + t[j:]
+          open(sys.argv[1], 'w').write(t)
+          PY
+          chmod +x "$M"; bash -n "$M"
+          if TOOL="$M" APP_ROOT="$PWD" bash tests/ops-backup/run-measure.sh > "$RUNNER_TEMP/mutant2.out" 2>&1; then echo "the suite PASSED with a password in argv"; exit 1; fi
+          grep -q '^FAIL  M03c' "$RUNNER_TEMP/mutant2.out" || { echo "M03c did not catch it"; grep '^FAIL' "$RUNNER_TEMP/mutant2.out"; exit 1; }
+          echo "caught: $(grep '^FAIL  M03c' "$RUNNER_TEMP/mutant2.out" | cut -c1-90)"
+      - name: Mutations — a failed measurement must never look like success; the checked file is the file that runs; the role opens no other database; a timeout ends the backend (M23 M24 M27 M29 M30 M28 M26c)
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import sys
+          d = sys.argv[1]
+          t = open('ops/backup/abaad-backup').read()
+          for name, a, b in [
+              ('mA', '[ "$rc" = 0 ] || die "MEASURE-FAILED', '[ "$rc" = 0 ] || true #'),
+              ('mB', '[ -z "$BAD" ] || die "MEASURE-FAILED', '[ -z "$BAD" ] || say "MEASURE-FAILED'),
+              ('mC', '|on_error_stop|', '|'),
+              ('mD', 'psql -Xq -v ON_ERROR_STOP=1 -h', 'psql -Xq -h'),
+              ('mE', '-f "$sqlc" </dev/null', '-f "$sql" </dev/null'),
+              ('mF', '[ "$(sha "$sqlc")" = "$sqlsha" ] || die', 'true # die'),
+              ('mG', '[ -z "$seen" ] || die', 'true # die'),
+              ('mH', '[ -z "$TMPDB" ] || as_pg psql -XAtq -d postgres -c "select pg_terminate_backend', 'true # as_pg psql -XAtq -d postgres -c "select pg_terminate_backend'),
+          ]:
+              assert a in t, name
+              open(f'{d}/{name}', 'w').write(t.replace(a, b, 1))
+          PY
+          for pair in mA:M23 mB:M27 mC:M24 mD:M23 mE:M29 mF:M30 mG:M28 mH:M26c; do
+            m="$RUNNER_TEMP/${pair%%:*}"; want="${pair##*:}"; chmod +x "$m"
+            if TOOL="$m" APP_ROOT="$PWD" bash tests/ops-backup/run-measure.sh > "$RUNNER_TEMP/$want.out" 2>&1; then echo "the suite PASSED with mutant ${pair%%:*}"; exit 1; fi
+            grep -q "^FAIL  $want" "$RUNNER_TEMP/$want.out" || { echo "$want did not catch ${pair%%:*}"; grep '^FAIL' "$RUNNER_TEMP/$want.out"; exit 1; }
+            echo "caught ${pair%%:*}: $(grep "^FAIL  $want" "$RUNNER_TEMP/$want.out" | head -1 | cut -c1-80)"
+          done

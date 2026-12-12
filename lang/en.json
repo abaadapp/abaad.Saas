@@ -12962,5 +12962,13 @@
     "رقم الإشعارات": "Notifications number",
     "رقم الحملات": "Campaigns number",
     "تطبيق الأعمال": "Business app",
+    "انخفضت جودة رقمك عند واتساب — لا تُرسل حملات حتى تتحسّن، لحماية رقمك ورسائل طلباتك.": "Your number's quality dropped at WhatsApp — campaigns are paused until it improves, to protect your number and your order messages.",
+    "انخفضت جودة رقمك عند واتساب فتوقّفت الحملة لحماية رقمك — تُستأنف حين تتحسّن.": "Your number's quality dropped at WhatsApp, so the campaign stopped to protect your number — you can resume it once the quality improves.",
+    "جودة رقمك عند واتساب": "Your number's quality at WhatsApp",
+    "ممتازة": "Excellent",
+    "متوسطة — راسل فقط من وافق على عروضك": "Medium — message only customers who agreed to your offers",
+    "منخفضة — الحملات موقوفة لحماية رقمك": "Low — campaigns are paused to protect your number",
+    "راسل فقط من وافق على استلام عروضك. إن اشتكى عملاء، تنخفض جودة رقمك عند واتساب وقد يُقيَّد — فتقف رسائل طلباتك وردودك أيضًا، لا الحملات وحدها.": "Message only customers who agreed to receive your offers. If customers complain, your number's quality at WhatsApp drops and it may be restricted — which stops your order messages and replies too, not just campaigns.",
+    "أقرّ بأن هؤلاء العملاء وافقوا على استلام عروض متجري، وأن كلفة الرسائل على حسابي عند Meta، وأن الشكاوى قد تقيّد رقمي.": "I confirm these customers agreed to receive my shop's offers, that the messages are charged to my account at Meta, and that complaints can restrict my number.",
     "تخرج الحملات من": "Campaigns are sent from"
 }

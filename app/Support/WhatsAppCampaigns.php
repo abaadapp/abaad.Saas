@@ -55,6 +55,12 @@ class WhatsAppCampaigns
 
     public const TIER_UNKNOWN = 250;
 
+    public const QUALITY_GREEN = 'GREEN';
+
+    public const QUALITY_YELLOW = 'YELLOW';
+
+    public const QUALITY_RED = 'RED';
+
     /** ‏‏حجزٌ لم يُكتب جوابُه في هذه المدّة انقطع — لا يُعاد */
     public const STUCK_MINUTES = 10;
 
@@ -71,6 +77,9 @@ class WhatsAppCampaigns
     public const STOP_CLOSED = 'closed';
 
     public const STOP_RESTORED = 'restored';
+
+    /** ‏‏انخفضت جودةُ الرقم عند Meta (`quality_rating` = RED) — تُوقَف الحملاتُ حمايةً لرقم المتجر كلِّه */
+    public const STOP_QUALITY = 'quality_low';
 
     /** ‏‏ليس وقوفًا: بلغ حدَّ اليوم عند Meta ويكمل وحده */
     public const WAITS_DAILY_LIMIT = 'daily_limit';
@@ -112,7 +121,14 @@ class WhatsAppCampaigns
                 : (WhatsAppStatus::reason($reason) ?? __('رقم متجرك لا يرسل الآن — راجع صفحة الربط.'));
         }
 
-        return blank($connection->waba_id) ? __('لا معرّف حساب أعمال على هذه الوصلة.') : null;
+        if (blank($connection->waba_id)) {
+            return __('لا معرّف حساب أعمال على هذه الوصلة.');
+        }
+
+        // ‏‏وجودةُ الرقم المنخفضة عند Meta تمنع بدءَ حملةٍ واستئنافَها — الرقمُ يُحمى قبل أن يُقيَّد
+        return self::quality($connection) === self::QUALITY_RED
+            ? __('انخفضت جودة رقمك عند واتساب — لا تُرسل حملات حتى تتحسّن، لحماية رقمك ورسائل طلباتك.')
+            : null;
     }
 
     /**
@@ -367,6 +383,13 @@ class WhatsAppCampaigns
             return 0;
         }
 
+        // ‏‏وجودةٌ منخفضة توقف الحملة الجارية عند أوّل دفعةٍ بعدها — قبل أن تُقيَّد الرقمُ ورسائلُ طلباته
+        if (self::quality($connection) === self::QUALITY_RED) {
+            self::pause($campaign, self::STOP_QUALITY);
+
+            return 0;
+        }
+
         self::closeStuck($campaign);
 
         $room = self::room($connection);
@@ -499,12 +522,33 @@ class WhatsAppCampaigns
     }
 
     /**
+     * ‏‏حدُّ اليوم وجودةُ الرقم من Meta — قراءةٌ واحدة تُحفظ دقائق، فلا نداءَ لكلّ دفعة.
+     *
+     * @return array{tier: string, quality: ?string}
+     */
+    private static function limits(WhatsAppConnection $connection): array
+    {
+        return Cache::remember('whatsapp_campaign_limits:'.$connection->id.':'.$connection->phone_number_id, now()->addMinutes(self::LIMITS_TTL_MINUTES), function () use ($connection) {
+            $r = MetaWhatsAppClient::limits($connection);
+
+            return ['tier' => (string) $r['tier'], 'quality' => filled($r['quality'] ?? null) ? strtoupper((string) $r['quality']) : null];
+        });
+    }
+
+    /** ‏‏جودةُ الرقم عند Meta: GREEN أو YELLOW أو RED — و`null` إن لم تُقرأ (ولا يمنع المجهولُ شيئًا) */
+    public static function quality(WhatsAppConnection $connection): ?string
+    {
+        $q = self::limits($connection)['quality'];
+
+        return in_array($q, [self::QUALITY_GREEN, self::QUALITY_YELLOW, self::QUALITY_RED], true) ? $q : null;
+    }
+
+    /**
      * ‏‏كم عميلًا بقي من حدّ Meta لهذا الرقم في آخر ٢٤ ساعة — بهامشٍ عُشر، وإشعاراتُ الطلبات تأخذ منه أيضًا.
      */
     public static function room(WhatsAppConnection $connection): int
     {
-        $tier = Cache::remember('whatsapp_campaign_tier:'.$connection->id.':'.$connection->phone_number_id, now()->addMinutes(self::LIMITS_TTL_MINUTES),
-            fn () => (string) MetaWhatsAppClient::limits($connection)['tier']);
+        $tier = self::limits($connection)['tier'];
         $cap = self::TIERS[$tier] ?? self::TIER_UNKNOWN;
 
         if ($cap === PHP_INT_MAX) {
@@ -611,6 +655,7 @@ class WhatsAppCampaigns
             $reason === self::STOP_RESTORED => __('استُعيد متجرك من نسخة احتياطية — أنشئ الحملة من جديد.'),
             $reason === self::STOP_MANY_FAILURES => __('فشل أكثر من نصف ما خرج — راجع الأرقام والقالب قبل الاستئناف.'),
             $reason === self::STOP_CLOSED => __('أُغلقت الحملات لمتجرك من إدارة أبعاد.'),
+            $reason === self::STOP_QUALITY => __('انخفضت جودة رقمك عند واتساب فتوقّفت الحملة لحماية رقمك — تُستأنف حين تتحسّن.'),
             $reason === '131042' => __('وسيلة الدفع في حسابك عند Meta تحتاج تحديثًا.'),
             in_array($reason, ['368', '131031', '131048', '131064'], true) => __('قيّد واتساب رقمك أو حسابك — راجع جودة الرقم عند Meta.'),
             in_array($reason, ['132000', '132001', '132005', '132007', '132012', '132015', '132016'], true) => __('القالب لم يعد صالحًا عند واتساب — حدّث حال القوالب.'),
@@ -647,6 +692,8 @@ class WhatsAppCampaigns
             'may_manage' => $mayManage,
             'obstacle' => self::obstacle($business),
             'number' => $connection?->display_phone_number,
+            // ‏‏وجودةُ الرقم عند Meta — يراها التاجر في رأس الشاشة (`null` إن لم تُقرأ)
+            'quality' => $connection !== null ? self::quality($connection) : null,
             // ‏‏ونوعُ الرقم الذي تخرج منه الحملة — لمحلٍّ برقمين يعرف صاحبُه من أيّ رقمٍ ستخرج
             'number_kind' => $connection !== null && WhatsAppConnections::allForBusiness((int) $business->id)->where('status', '!=', WhatsAppConnection::INACTIVE)->count() > 1 ? $connection->kind() : null,
             'store' => (string) $business->name,

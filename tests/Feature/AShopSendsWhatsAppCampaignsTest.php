@@ -65,6 +65,9 @@ class AShopSendsWhatsAppCampaignsTest extends TestCase
 
     private string $tier = 'TIER_2K';
 
+    /** جودةُ الرقم كما تقولها Meta في هذا الاختبار — GREEN أو YELLOW أو RED، و`null` تُسقط الحقل (لم تُقرأ) */
+    private ?string $quality = 'GREEN';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -84,7 +87,7 @@ class AShopSendsWhatsAppCampaignsTest extends TestCase
                 str_contains($url, '/message_templates') && $r->method() === 'DELETE' => Http::response(['success' => true]),
                 str_contains($url, '/message_templates') => Http::response(['data' => $this->metaTemplates]),
                 str_ends_with($url, '/messages') => $this->onSend ? ($this->onSend)($r) : Http::response(['messages' => [['id' => 'wamid.OUT-'.(++$this->seq)]]]),
-                str_contains($url, 'whatsapp_business_manager_messaging_limit') => Http::response(['whatsapp_business_manager_messaging_limit' => $this->tier, 'quality_rating' => 'GREEN']),
+                str_contains($url, 'whatsapp_business_manager_messaging_limit') => Http::response(['whatsapp_business_manager_messaging_limit' => $this->tier] + ($this->quality !== null ? ['quality_rating' => $this->quality] : [])),
                 default => Http::response(['error' => ['message' => 'unexpected '.$url]], 500),
             };
         });
@@ -585,6 +588,87 @@ class AShopSendsWhatsAppCampaignsTest extends TestCase
         $this->assertSame([WhatsAppCampaign::PAUSED, WhatsAppCampaigns::STOP_MANY_FAILURES], [$c->fresh()->status, $c->fresh()->stop_reason]);
     }
 
+    /* ═══════════ جودةُ الرقم عند Meta (WA-CAMPAIGN-SAFETY) ═══════════ */
+
+    public function test_a_red_quality_blocks_a_new_campaign_and_the_screen_says_so(): void
+    {
+        $this->open();
+        $this->customer('سارة', '91234567');
+        $t = $this->template();
+        $this->quality = 'RED';
+        Cache::flush();
+
+        $this->actingAs($this->owner)->get(route('admin.marketing.whatsapp.campaigns'))->assertOk()
+            ->assertInertia(fn ($p) => $p->where('view.quality', 'RED')->where('view.obstacle', fn ($v) => str_contains($v, 'جودة رقمك')));
+
+        $this->actingAs($this->owner)->post(route('admin.marketing.whatsapp.campaigns.store'), $this->form($t, 1))->assertSessionHasErrors('name');
+        $this->assertSame(0, WhatsAppCampaign::count());
+    }
+
+    public function test_a_red_quality_stops_a_running_campaign_before_it_sends_and_it_cannot_resume_while_red(): void
+    {
+        $this->open();
+        foreach (range(1, 4) as $i) {
+            $this->customer('عميل '.$i, '9500'.str_pad((string) $i, 4, '0', STR_PAD_LEFT));
+        }
+        $c = $this->launch($this->template(), 4);
+
+        $this->quality = 'RED';
+        Cache::flush();
+        $this->tick();
+
+        $this->assertCount(0, $this->sent(), 'لم تخرج رسالةٌ');
+        $this->assertSame([WhatsAppCampaign::PAUSED, WhatsAppCampaigns::STOP_QUALITY], [$c->fresh()->status, $c->fresh()->stop_reason]);
+        $this->assertStringContainsString('جودة رقمك', (string) WhatsAppCampaigns::stopWhy(WhatsAppCampaigns::STOP_QUALITY));
+
+        $this->post(route('admin.marketing.whatsapp.campaigns.resume', $c->id))->assertSessionHasErrors('campaign');
+        $this->assertSame(WhatsAppCampaign::PAUSED, $c->fresh()->status);
+
+        // وإذا تحسّنت الجودة تُستأنف وتكمل
+        $this->quality = 'GREEN';
+        Cache::flush();
+        $this->post(route('admin.marketing.whatsapp.campaigns.resume', $c->id))->assertSessionHasNoErrors();
+        $this->tick();
+        $this->assertSame(WhatsAppCampaign::DONE, $c->fresh()->status);
+    }
+
+    public function test_yellow_green_and_an_unread_quality_never_stop_a_campaign(): void
+    {
+        $this->open();
+        $this->customer('سارة', '91234567');
+        $t = $this->template();
+
+        foreach (['YELLOW', 'GREEN', null] as $q) {
+            $this->quality = $q;
+            Cache::flush();
+            $this->actingAs($this->owner)->get(route('admin.marketing.whatsapp.campaigns'))->assertOk()
+                ->assertInertia(fn ($p) => $p->where('view.quality', $q)->where('view.obstacle', null));
+        }
+
+        $this->quality = 'YELLOW';
+        Cache::flush();
+        $c = $this->launch($t, 1);
+        $this->tick();
+        $this->assertSame(WhatsAppCampaign::DONE, $c->fresh()->status);
+    }
+
+    public function test_a_failed_quality_read_stops_nothing(): void
+    {
+        $this->open();
+        $this->customer('سارة', '91234567');
+        $c = $this->launch($this->template(), 1);
+
+        // Meta لا تجيب عن حدّ الرقم: لا جودةَ تُقرأ ولا حدّ — ولا يوقف المجهولُ حملةً
+        Http::fake(fn (HttpRequest $r) => str_ends_with($r->url(), '/messages')
+            ? Http::response(['messages' => [['id' => 'wamid.OUT-'.(++$this->seq)]]])
+            : Http::response(['error' => ['message' => 'down']], 500));
+        Cache::flush();
+        $this->tick();
+
+        $this->assertNotSame(WhatsAppCampaigns::STOP_QUALITY, $c->fresh()->stop_reason);
+        $this->assertSame(WhatsAppCampaign::DONE, $c->fresh()->status);
+    }
+
     public function test_the_merchant_pauses_resumes_and_cancels_and_a_closed_switch_stops_it(): void
     {
         $this->open();
@@ -659,6 +743,26 @@ class AShopSendsWhatsAppCampaignsTest extends TestCase
     }
 
     /* ═══════════ من طلب الإيقاف ═══════════ */
+
+    public function test_a_customer_who_types_the_stop_word_after_an_offer_gets_no_offer_afterwards(): void
+    {
+        $this->open();
+        $this->customer('سارة', '91234567');
+        $this->customer('منى', '91234568');
+        $this->customer('هدى', '91234569');
+        $this->launch($this->template(), 3);
+        $this->tick();
+
+        // كلمتان نصّيّتان لمن وصلته حملة: بالإنجليزيّة وبالعربيّة
+        $this->say('wamid.IN-W0', '96891234567', ['type' => 'text', 'text' => ['body' => 'stop']]);
+        $this->say('wamid.IN-W1', '96891234568', ['type' => 'text', 'text' => ['body' => 'إيقاف']]);
+
+        $this->assertSame(2, WhatsAppOptOut::where('business_id', $this->shop->id)->where('source', 'customer')->count());
+
+        // والحملةُ التالية لا تعدّهما: يبقى من لم يطلب الإيقاف وحده
+        $ask = $this->actingAs($this->owner)->postJson(route('admin.marketing.whatsapp.campaigns.preview'), ['audience' => ['segment' => 'all', 'quiet_days' => 0]])->assertOk();
+        $this->assertSame([1, 2], [$ask->json('count'), $ask->json('skipped.opted_out')]);
+    }
 
     public function test_the_stop_button_stops_this_shops_offers_says_so_and_start_brings_them_back(): void
     {

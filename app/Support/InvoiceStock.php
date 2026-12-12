@@ -328,8 +328,11 @@ final class InvoiceStock
         }
 
         $lines = collect(self::lines($locked))->keyBy(fn ($l) => (int) $l['item_id']);
+        $err = fn (string $m) => ValidationException::withMessages(['stock_decision' => $m]);
+        /** @var array<int, array{item: int, qty: int, needs: array<int, int>}> $plans */
+        $plans = [];
         $perProduct = [];
-        $rows = [];
+
         foreach ((array) ($input['exempt'] ?? []) as $itemId => $qty) {
             $qty = (int) $qty;
             if ($qty <= 0) {
@@ -337,32 +340,61 @@ final class InvoiceStock
             }
             $line = $lines->get((int) $itemId);
             $product = $line['product'] ?? null;
-            $err = fn (string $m) => ValidationException::withMessages(['stock_decision' => $m]);
-            if (! $line || ! $product || ($line['has_recipe'] ?? false) || ($line['no_stock'] ?? false) || ! empty($line['addons'])) {
-                throw $err(__('لا يُعفى هذا البند: الإعفاء لصنفٍ بلا وصفة ولا إضافات. أصدره بخصم، أو أعد فتح الجرد.'));
+            if (! $line || ! $product || ($line['no_stock'] ?? false)) {
+                throw $err(__('لا يُعفى هذا البند: لا يخرج من الرفّ أصلًا.'));
             }
             if ($qty > (int) $line['qty']) {
                 throw $err(__('كمّيّةُ الإعفاء أكبر من كمّيّة البند.'));
             }
-            $perProduct[(int) $product->id] = ($perProduct[(int) $product->id] ?? 0) + $qty;
-            $rows[] = [(int) $itemId, (int) $product->id, $qty];
+            // بند بإضافاتٍ: لا يُعفى جزئيًّا (إضافاتُه عدٌّ مستقلّ لا تتناسب مع كمّيّته) — يُعفى كلُّه أو يُصدر بخصم
+            if (! empty($line['addons']) && $qty !== (int) $line['qty']) {
+                throw $err(__('بندٌ بإضافات: يُعفى كلُّه أو لا يُعفى جزئيًّا. أصدره بخصم، أو أعفِ كمّيّته كاملة.'));
+            }
+            // ما يخرج من الرفّ لهذه الكمّيّة المعفاة: الصنفُ نفسُه، أو مكوّناتُ وصفته وإضافاتُه — لكلٍّ تغطيتُه
+            $needs = [];
+            foreach (self::moves([['qty' => $qty] + $line]) as $units) {
+                foreach ($units as $pid => $n) {
+                    $needs[(int) $pid] = ($needs[(int) $pid] ?? 0) + (int) $n;
+                }
+            }
+            if ($needs === []) {
+                throw $err(__('لا يُعفى هذا البند: لا يخرج من الرفّ أصلًا.'));
+            }
+            $plans[] = ['item' => (int) $itemId, 'qty' => $qty, 'needs' => $needs];
+            foreach ($needs as $pid => $n) {
+                $perProduct[$pid] = ($perProduct[$pid] ?? 0) + $n;
+            }
         }
 
-        foreach ($perProduct as $productId => $qty) {
+        // لا يُعفى إلّا ما حسبه سقفُ الجرد لهذه الفاتورة بالذات: فاتورةٌ خارج تغطية الجرد لا تُعفى ولو بقي في السطر ما يسعها
+        foreach ($perProduct as $productId => $need) {
+            $linked = (int) DB::table('stock_count_covered_invoices')->where('stock_count_id', $baseline->id)
+                ->where('customer_invoice_id', $locked->id)->where('product_id', $productId)->value('quantity');
+            if ($linked < $need) {
+                throw $err(__('هذه الفاتورة لم يحسبها الجردُ المعتمد لهذا الصنف (#:p، المطلوب :q، المحسوب :l) — أصدرها بخصم، أو أعد فتح الجرد.', ['p' => $productId, 'q' => $need, 'l' => $linked]));
+            }
+        }
+
+        // التغطيةُ لكلّ صنفٍ يخرج (مكوّنٌ أو صنفٌ مباع) — تحت قفل السطر
+        $cover = [];
+        ksort($perProduct);
+        foreach ($perProduct as $productId => $need) {
             $cl = StockCountLine::where('stock_count_id', $baseline->id)->where('product_id', $productId)
                 ->where('reason', 'unrecorded_cost')->where('kind', 'own')->lockForUpdate()->first();
-            if (! $cl || ($cl->covered_qty - $cl->exempted_qty) < $qty) {
-                throw ValidationException::withMessages(['stock_decision' => __('لا يغطّي الجردُ المعتمد هذا الإعفاء (الصنف #:p، المطلوب :q). أصدر الفاتورة بخصم، أو أعد فتح الجرد.', ['p' => $productId, 'q' => $qty])]);
+            if (! $cl || ($cl->covered_qty - $cl->exempted_qty) < $need) {
+                throw $err(__('لا يغطّي الجردُ المعتمد هذا الإعفاء (الصنف #:p، المطلوب :q). أصدر الفاتورة بخصم، أو أعد فتح الجرد.', ['p' => $productId, 'q' => $need]));
             }
-            $cl->increment('exempted_qty', $qty);
+            $cl->increment('exempted_qty', $need);
+            $cover[$productId] = (int) $cl->id;
         }
 
-        foreach ($rows as [$itemId, $productId, $qty]) {
-            $cl = StockCountLine::where('stock_count_id', $baseline->id)->where('product_id', $productId)->first();
-            DB::table('customer_invoice_stock_exemptions')->insert([
-                'business_id' => $bid, 'customer_invoice_id' => (int) $locked->id, 'item_id' => $itemId, 'product_id' => $productId,
-                'quantity' => $qty, 'stock_count_line_id' => (int) $cl->id, 'created_at' => now(), 'updated_at' => now(),
-            ]);
+        foreach ($plans as $plan) {
+            foreach ($plan['needs'] as $pid => $n) {
+                DB::table('customer_invoice_stock_exemptions')->insert([
+                    'business_id' => $bid, 'customer_invoice_id' => (int) $locked->id, 'item_id' => $plan['item'], 'item_quantity' => $plan['qty'],
+                    'product_id' => $pid, 'quantity' => $n, 'stock_count_line_id' => $cover[$pid], 'created_at' => now(), 'updated_at' => now(),
+                ]);
+            }
         }
 
         $locked->forceFill([
@@ -374,7 +406,7 @@ final class InvoiceStock
     public static function exemptions(CustomerInvoice $invoice): array
     {
         return DB::table('customer_invoice_stock_exemptions')->where('customer_invoice_id', $invoice->id)
-            ->pluck('quantity', 'item_id')->map(fn ($q) => (int) $q)->all();
+            ->selectRaw('item_id, MAX(item_quantity) as q')->groupBy('item_id')->pluck('q', 'item_id')->map(fn ($q) => (int) $q)->all();
     }
 
     /**

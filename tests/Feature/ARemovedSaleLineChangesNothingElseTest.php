@@ -227,7 +227,15 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
                     unset($r['attribution']);
                     // ومفتاحُ محاولة سداد المورّد وبصمتُه (#380) عمودان جديدان في القيود: فارغان في قيود البيع فلا يُقارنان،
                     // وإن كُتب فيهما شيءٌ بقيا فيختلف الصفّ عمّا يتركه main.
-                    // وأعمدةُ قرار مخزون الفاتورة (#392 الجرد المعتمد): فارغةٌ ما لم يسبق الفاتورةَ جردٌ — وإن كُتب فيها شيءٌ بقيت فاختلف الصفّ
+                    // وأعمدةُ قرار مخزون الفاتورة (#392 الجرد المعتمد) تُستثنى **حين تكون فارغةً فقط**: قيمةٌ غيرُ فارغةٍ هنا تعني أنّ مسارًا
+                    // لا جردَ له كتب قرارَ مخزون — فيفشل الاختبار بدل أن يُخفى (انظر `assertNoStockDecision`)
+                    if (isset($r['business_id'], $r['number']) || array_key_exists('stock_decided_at', $r)) {
+                        foreach (['stock_decision_note', 'stock_decided_by', 'stock_decided_at'] as $c) {
+                            if (array_key_exists($c, $r)) {
+                                $this->assertNull($r[$c], "customer_invoices.{$c}: قيمةٌ غيرُ فارغة في مسارٍ لا جردَ له");
+                            }
+                        }
+                    }
                     foreach (['request_key', 'request_fingerprint', 'stock_decision_note', 'stock_decided_by', 'stock_decided_at'] as $c) {
                         if (array_key_exists($c, $r) && $r[$c] === null) {
                             unset($r[$c]);

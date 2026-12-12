@@ -22,6 +22,7 @@ use App\Support\CustomerInvoices;
 use App\Support\InvoiceStock;
 use App\Support\Ledger;
 use App\Support\StockCounts;
+use App\Support\StockLedger;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
@@ -94,12 +95,27 @@ class AStockCountGatesInvoiceStockTest extends TestCase
         return User::create(['business_id' => $this->shop->id, 'name' => 'موظف', 'email' => uniqid('s').'@count.om', 'password' => bcrypt('x'), 'role' => 'staff', 'status' => 'نشط', 'permissions' => $permissions]);
     }
 
+    /** عدٌّ حقيقيّ: ما لم يُذكر يُعدّ بقدر دفتره في الفرع (جردٌ كاملٌ لا اقتراحُ أرقام) */
+    private function fill(User $by, StockCount $count, array $rows): void
+    {
+        $books = BranchStock::books((int) $this->shop->id);
+        foreach (Product::where('business_id', $this->shop->id)->where('tracks_stock', true)->where('is_gift_card', false)->get() as $p) {
+            if (! isset($rows[$p->id])) {
+                $book = (int) ($books[$p->id][(int) $count->branch_id] ?? ($count->branch_id === null ? (int) $p->quantity : 0));
+                if ($book !== 0) {
+                    $rows[$p->id] = ['counted' => $book];
+                }
+            }
+        }
+        StockCounts::saveLines($by, $count, $rows);
+    }
+
     /** @param array<int, array{counted: int, reason?: string}> $rows */
     private function approvedCount(?Branch $branch, array $rows, ?User $by = null): StockCount
     {
         $by ??= $this->owner;
         $count = StockCounts::start($by, $branch?->id ?? $this->main->id);
-        StockCounts::saveLines($by, $count, $rows);
+        $this->fill($by, $count, $rows);
 
         return StockCounts::approve($by, $count, 'المحاسب سالم');
     }
@@ -148,7 +164,7 @@ class AStockCountGatesInvoiceStockTest extends TestCase
 
             return;
         }
-        $this->fail('كان يجب أن يُرفض');
+        $this->fail('كان يجب أن يُرفض: '.$needle);
     }
 
     /* ═══ التفعيل: من الخادم ═══ */
@@ -159,7 +175,7 @@ class AStockCountGatesInvoiceStockTest extends TestCase
 
         $count = StockCounts::start($this->owner, $this->main->id);
         $this->refused(fn () => $this->activate(), 'لم يُعتمد');
-        StockCounts::saveLines($this->owner, $count, [$this->vase->id => ['counted' => 100]]);
+        $this->fill($this->owner, $count, [$this->vase->id => ['counted' => 100]]);
         StockCounts::approve($this->owner, $count, 'المحاسب سالم');
 
         $this->activate();
@@ -191,8 +207,8 @@ class AStockCountGatesInvoiceStockTest extends TestCase
         $this->refused(fn () => StockCounts::start($this->staff([]), $this->main->id), 'صلاحية الجرد');
 
         $count = StockCounts::start($counter, $this->main->id);
-        StockCounts::saveLines($counter, $count, [$this->vase->id => ['counted' => 100]]);
-        $this->refused(fn () => StockCounts::approve($counter, $count, 'سالم'), 'لصاحب النشاط');
+        $this->fill($counter, $count, [$this->vase->id => ['counted' => 100]]);
+        $this->refused(fn () => StockCounts::approve($counter, $count, 'سالم'), 'صلاحية اعتماد الجرد');
 
         StockCounts::approve($this->owner, $count, 'سالم');
         $this->refused(fn () => AccountingPolicies::set($this->shop->id, InvoiceStock::KEY, true, $counter, true), 'لصاحب النشاط');
@@ -204,7 +220,7 @@ class AStockCountGatesInvoiceStockTest extends TestCase
     public function test_the_book_snapshot_is_taken_when_the_line_is_entered_not_when_the_count_ends(): void
     {
         $count = StockCounts::start($this->owner, $this->main->id);
-        StockCounts::saveLines($this->owner, $count, [$this->vase->id => ['counted' => 100]]);
+        $this->fill($this->owner, $count, [$this->vase->id => ['counted' => 100]]);
         // بيعٌ بعد العدّ وقبل الاعتماد
         BranchStock::ensureAllocated($this->shop->id, $this->vase->id, 100);
         BranchStock::adjust($this->shop->id, $this->main->id, $this->vase->id, -5);
@@ -220,7 +236,7 @@ class AStockCountGatesInvoiceStockTest extends TestCase
     public function test_a_difference_without_a_reason_is_refused_and_nothing_is_written(): void
     {
         $count = StockCounts::start($this->owner, $this->main->id);
-        StockCounts::saveLines($this->owner, $count, [$this->vase->id => ['counted' => 90]]);
+        $this->fill($this->owner, $count, [$this->vase->id => ['counted' => 90]]);
         $this->refused(fn () => StockCounts::approve($this->owner, $count, 'سالم'), 'سببًا');
         $this->assertSame(100, $this->shelf($this->vase));
         $this->assertSame(StockCount::COUNTING, $count->fresh()->status);
@@ -242,27 +258,66 @@ class AStockCountGatesInvoiceStockTest extends TestCase
         $this->assertSame(4, StockCountLine::where('product_id', $this->vase->id)->value('covered_qty'));
     }
 
-    public function test_damage_and_loss_go_to_5120_and_an_unexplained_surplus_credits_5120_not_5100(): void
+    public function test_damage_goes_to_5120_and_a_surplus_with_an_investigation_credits_5120_not_5100(): void
     {
         $this->approvedCount($this->main, [
             $this->vase->id => ['counted' => 97, 'reason' => 'damage'],
-            $this->rose->id => ['counted' => 110, 'reason' => 'surplus'],
+            $this->rose->id => ['counted' => 110, 'reason' => 'surplus', 'recounted' => true, 'source_note' => 'أُعيد العدّ مرّتين ولا استلام ولا مرتجع', 'approver_name' => 'سالم'],
         ]);
         $this->assertSame(12.0 - 10.0, $this->balance('stock_loss'), 'تلف 12.000 ناقص زيادة 10.000 × 1.000');
         $this->assertSame(0.0, $this->balance('cogs'));
         $this->assertSame(0.0, $this->balance('other_expenses'));
     }
 
+    public function test_a_surplus_without_an_investigation_record_is_refused(): void
+    {
+        $count = StockCounts::start($this->owner, $this->main->id);
+        $this->fill($this->owner, $count, [$this->rose->id => ['counted' => 110, 'reason' => 'surplus', 'approver_name' => 'سالم']]);
+        $this->refused(fn () => StockCounts::approve($this->owner, $count, 'سالم'), 'سجلَّ تحقيق');
+        $this->fill($this->owner, $count, [$this->rose->id => ['counted' => 110, 'reason' => 'surplus', 'recounted' => false, 'source_note' => 'قصير', 'approver_name' => 'سالم']]);
+        $this->refused(fn () => StockCounts::approve($this->owner, $count, 'سالم'), 'سجلَّ تحقيق');
+        $this->assertSame(100, $this->shelf($this->rose));
+        $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->count());
+    }
+
+    public function test_a_surplus_of_an_item_with_no_known_cost_moves_quantity_without_an_entry(): void
+    {
+        $this->rose->forceFill(['cost' => 0])->save();
+        $this->approvedCount($this->main, [$this->rose->id => ['counted' => 105, 'reason' => 'surplus', 'recounted' => true, 'source_note' => 'أُعيد العدّ مرّتين ولا استلام', 'approver_name' => 'سالم']]);
+        $this->assertSame(105, $this->shelf($this->rose));
+        $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->count(), 'تكلفةٌ مجهولة: لا قيد');
+    }
+
+    public function test_a_purchase_booked_as_an_expense_is_corrected_on_5900_never_on_the_opening_equity(): void
+    {
+        $this->approvedCount($this->main, [$this->rose->id => ['counted' => 130, 'reason' => 'prior_expense', 'source_note' => 'اشتريناها بتاريخ سابق وقُيّدت مصروفًا', 'approver_name' => 'سالم']]);
+        $this->assertSame(30.0, $this->balance('inventory'));
+        $this->assertSame(-30.0, $this->balance('other_expenses'), 'دائن 5900 يصحّح المصروف');
+        $this->assertSame(0.0, abs($this->balance('opening_balance_equity')));
+        $line = StockCountLine::where('product_id', $this->rose->id)->first();
+        $this->assertSame('سالم', $line->approver_name);
+        $this->refused(function () {
+            $count = StockCounts::start($this->owner, $this->main->id);
+            $this->fill($this->owner, $count, [$this->rose->id => ['counted' => 140, 'reason' => 'prior_expense']]);
+            StockCounts::approve($this->owner, $count, 'سالم');
+        }, 'اسم المعتمِد');
+    }
+
     public function test_a_boutique_piece_is_quantity_only_and_unrecorded_cost_is_forbidden_for_it(): void
     {
         $count = StockCounts::start($this->owner, $this->main->id);
-        StockCounts::saveLines($this->owner, $count, [$this->piece->id => ['counted' => 90, 'reason' => 'unrecorded_cost']]);
+        $this->fill($this->owner, $count, [$this->piece->id => ['counted' => 90, 'reason' => 'unrecorded_cost']]);
         $this->refused(fn () => StockCounts::approve($this->owner, $count, 'سالم'), 'البوتيك');
 
-        StockCounts::saveLines($this->owner, $count, [$this->piece->id => ['counted' => 110, 'reason' => 'surplus']]);
+        $this->fill($this->owner, $count, [$this->piece->id => ['counted' => 110, 'reason' => 'surplus']]);  // قطعة بوتيك: كمّيّة فقط
         StockCounts::approve($this->owner, $count, 'سالم');
         $this->assertSame(110, $this->shelf($this->piece));
         $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->count(), 'لا قيدَ لزيادة قطعة بوتيك');
+    }
+
+    private function opening(array $extra = []): array
+    {
+        return array_merge(['counted' => 20, 'reason' => 'opening', 'source_kind' => 'owner_declaration', 'source_note' => 'إقرار المالك بتاريخ 2027-01-01 بما في المحل', 'approver_name' => 'سالم'], $extra);
     }
 
     public function test_a_new_merchant_approves_an_empty_count_and_opening_stock_posts_to_the_opening_equity(): void
@@ -272,13 +327,58 @@ class AStockCountGatesInvoiceStockTest extends TestCase
         $this->activate();
         $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->count(), 'لا فروقَ تُخترع');
 
-        $this->vase->forceFill(['quantity' => 0])->save();
         $count = StockCounts::start($this->owner, $this->main->id);
-        StockCounts::saveLines($this->owner, $count, [$this->vase->id => ['counted' => 20, 'reason' => 'opening']]);
+        $this->fill($this->owner, $count, [$this->vase->id => $this->opening()]);
         StockCounts::approve($this->owner, $count, 'سالم');
         $this->assertSame(20, $this->shelf($this->vase));
         $this->assertSame(80.0, $this->balance('inventory'));
-        $this->assertSame(80.0, abs(round(Ledger::balance($this->shop->id, 'opening_balance_equity'), 3)) + 0.0);
+        $this->assertSame(80.0, abs($this->balance('opening_balance_equity')));
+    }
+
+    public function test_opening_needs_zero_total_stock_no_history_a_source_and_a_known_cost(): void
+    {
+        Product::where('business_id', $this->shop->id)->update(['quantity' => 0]);
+        $try = function (array $row, string $needle) {
+            $count = StockCounts::start($this->owner, $this->main->id);
+            $this->fill($this->owner, $count, [$this->vase->id => $row]);
+            $this->refused(fn () => StockCounts::approve($this->owner, $count, 'سالم'), $needle);
+            StockCounts::void($this->owner, $count);
+        };
+        $try($this->opening(['source_kind' => null]), 'مصدرُ الرصيد الافتتاحيّ');
+        $try($this->opening(['source_note' => 'قصير']), 'مصدرُ الرصيد الافتتاحيّ');
+        $try($this->opening(['approver_name' => '']), 'اسم المعتمِد');
+        $this->vase->forceFill(['cost' => 0])->save();
+        $try($this->opening(), 'تكلفةُ الصنف');
+        $this->vase->forceFill(['cost' => 4])->save();
+        // حركةٌ سابقة (استلامٌ مثلًا): الصفرُ ليس بدايةً
+        InventoryMovement::create(['business_id' => $this->shop->id, 'branch_id' => $this->main->id, 'product_id' => $this->vase->id, 'product_name' => 'مزهريّة', 'type' => 'استلام', 'quantity' => '+5', 'employee_name' => 'x']);
+        $try($this->opening(), 'حركةٌ أو استلامٌ');
+        $this->assertSame(0.0, abs($this->balance('opening_balance_equity')));
+    }
+
+    public function test_a_second_opening_for_the_same_item_is_refused(): void
+    {
+        Product::where('business_id', $this->shop->id)->update(['quantity' => 0]);
+        $this->approvedCount($this->main, [$this->vase->id => $this->opening()]);
+        // بيعَ كلُّه ثمّ عاد الدفتريُّ صفرًا: لا افتتاحيَّ ثانٍ
+        $this->vase->forceFill(['quantity' => 0])->save();
+        BranchStock::where('product_id', $this->vase->id)->update(['quantity' => 0]);
+        $count = StockCounts::start($this->owner, $this->main->id);
+        $this->fill($this->owner, $count, [$this->vase->id => $this->opening()]);
+        $this->refused(fn () => StockCounts::approve($this->owner, $count, 'سالم'), 'حركةٌ أو استلامٌ');
+    }
+
+    public function test_an_item_not_distributed_to_a_second_branch_is_not_turned_into_equity_and_a_loss(): void
+    {
+        $second = Branch::create(['business_id' => $this->shop->id, 'name' => 'الثاني']);
+        // 100 مزهريّة كلُّها في الرئيسيّ؛ نُقلت 4 مادّيًّا للثاني دون تسجيل
+        $this->approvedCount($this->main, [$this->vase->id => ['counted' => 96, 'reason' => 'loss']]);
+        $this->assertSame(16.0, $this->balance('stock_loss'));
+
+        $count = StockCounts::start($this->owner, $second->id);
+        $this->fill($this->owner, $count, [$this->vase->id => $this->opening(['counted' => 4])]);
+        $this->refused(fn () => StockCounts::approve($this->owner, $count, 'سالم'), 'تحويلًا بين فروع');
+        $this->assertSame(0.0, abs($this->balance('opening_balance_equity')), 'لا حقوقَ ملكية');
     }
 
     /* ═══ الإصدار: القرار والإعفاء ═══ */
@@ -336,13 +436,13 @@ class AStockCountGatesInvoiceStockTest extends TestCase
     {
         $draft = $this->oldDraftThenCountedAndActive(10, 94);   // يغطّي ستًّا فقط
         $item = $draft->items()->first();
-        $this->refused(fn () => CustomerInvoices::issue($draft, $this->owner->id, ['note' => 'عشر خرجت', 'exempt' => [$item->id => 10]]), 'لا يغطّي الجردُ');
+        $this->refused(fn () => CustomerInvoices::issue($draft, $this->owner->id, ['note' => 'عشر خرجت', 'exempt' => [$item->id => 10]]), 'الجردُ المعتمد');
         $this->assertSame(CustomerInvoice::DRAFT, $draft->fresh()->status);
         $this->assertSame(0, StockCountLine::where('product_id', $this->vase->id)->value('exempted_qty'), 'الرفضُ لا يستهلك التغطية');
 
         CustomerInvoices::issue($draft, $this->owner->id, ['note' => 'ستّ خرجت', 'exempt' => [$item->id => 6]]);
         $second = $this->draftNow();
-        $this->refused(fn () => CustomerInvoices::issue($second, $this->owner->id, ['note' => 'خرجت قبل', 'exempt' => [$second->items()->first()->id => 1]]), 'لا يغطّي الجردُ');
+        $this->refused(fn () => CustomerInvoices::issue($second, $this->owner->id, ['note' => 'خرجت قبل', 'exempt' => [$second->items()->first()->id => 1]]), 'الجردُ المعتمد');
     }
 
     private function draftNow(): CustomerInvoice
@@ -372,15 +472,48 @@ class AStockCountGatesInvoiceStockTest extends TestCase
         $this->assertSame('2027-02-10', Carbon::parse($entry->entry_date)->toDateString(), 'يوم الإصدار لا يومُ ما قبل الجرد');
     }
 
-    public function test_a_recipe_line_cannot_be_exempted(): void
+    public function test_a_recipe_line_is_exempted_through_its_components_with_coverage_per_component(): void
+    {
+        $draft = $this->draft([$this->line($this->bunch, 2)]);   // باقتان = 6 ورود
+        Carbon::setTestNow('2027-02-10 11:00:00');
+        $this->approvedCount($this->main, [$this->rose->id => ['counted' => 94, 'reason' => 'unrecorded_cost']]);   // نقص 6 يغطّي 6
+        $this->activate();
+        Carbon::setTestNow('2027-02-10 12:00:00');
+        $item = $draft->items()->first();
+        // باقةٌ واحدة (3 ورود) تُعفى وتُخصم الأخرى
+        CustomerInvoices::issue($draft, $this->owner->id, ['note' => 'باقةٌ خرجت قبل الجرد', 'exempt' => [$item->id => 1]]);
+        $this->assertSame(94 - 3, $this->shelf($this->rose), 'خرجت ورود الباقة غير المعفاة فقط');
+        $this->assertSame(3, StockCountLine::where('product_id', $this->rose->id)->value('exempted_qty'));
+        $this->assertSame(3.0 * 1.0 + 6.0, $this->balance('cogs'), '3 ورود من الجرد (تغطية) + 3 من الإصدار + ... = قيد الجرد 6 والإصدار 3');
+    }
+
+    public function test_a_recipe_exemption_beyond_the_coverage_of_a_component_is_refused(): void
     {
         $draft = $this->draft([$this->line($this->bunch, 2)]);
         Carbon::setTestNow('2027-02-10 11:00:00');
-        $this->approvedCount($this->main, [$this->rose->id => ['counted' => 90, 'reason' => 'unrecorded_cost']]);
+        $this->approvedCount($this->main, [$this->rose->id => ['counted' => 97, 'reason' => 'unrecorded_cost']]);   // يغطّي 3 فقط
         $this->activate();
-        $this->refused(fn () => CustomerInvoices::issue($draft, $this->owner->id, ['note' => 'خرجت قبل', 'exempt' => [$draft->items()->first()->id => 1]]), 'بلا وصفة');
-        CustomerInvoices::issue($draft, $this->owner->id, ['note' => 'ما خرجت']);
-        $this->assertSame(90 - 6, $this->shelf($this->rose), 'ثلاثُ ورودٍ لكلّ باقة × 2');
+        Carbon::setTestNow('2027-02-10 12:00:00');
+        $this->refused(fn () => CustomerInvoices::issue($draft, $this->owner->id, ['note' => 'الباقتان خرجتا', 'exempt' => [$draft->items()->first()->id => 2]]), 'الجردُ المعتمد');
+        $this->assertSame(97, $this->shelf($this->rose));
+    }
+
+    public function test_an_item_with_add_ons_is_exempted_whole_or_not_at_all(): void
+    {
+        $choc = $this->product('شوكولاتة', 3, 2);
+        $add = \App\Models\Addon::create(['business_id' => $this->shop->id, 'name' => 'شوكولاتة', 'price' => 3, 'active' => true, 'scope' => \App\Models\Addon::SCOPE_ALL, 'inventory_product_id' => $choc->id, 'inventory_quantity' => 1]);
+        $draft = $this->draft([$this->line($this->vase, 2) + ['addons' => [['addon_id' => $add->id, 'quantity' => 2]]]]);
+        Carbon::setTestNow('2027-02-10 11:00:00');
+        $this->approvedCount($this->main, [
+            $this->vase->id => ['counted' => 98, 'reason' => 'unrecorded_cost'],
+            $choc->id => ['counted' => 98, 'reason' => 'unrecorded_cost'],
+        ]);
+        $this->activate();
+        Carbon::setTestNow('2027-02-10 12:00:00');
+        $item = $draft->items()->where('product_id', $this->vase->id)->first();
+        $this->refused(fn () => CustomerInvoices::issue($draft, $this->owner->id, ['note' => 'واحدة خرجت', 'exempt' => [$item->id => 1]]), 'يُعفى كلُّه');
+        CustomerInvoices::issue($draft, $this->owner->id, ['note' => 'خرجت بإضافتها', 'exempt' => [$item->id => 2]]);
+        $this->assertSame([98, 98], [$this->shelf($this->vase), $this->shelf($choc)], 'لا خصمَ ثانٍ للصنف ولا لما تأكله إضافتُه');
     }
 
     /* ═══ التجميد والفرع الجديد ═══ */
@@ -390,7 +523,7 @@ class AStockCountGatesInvoiceStockTest extends TestCase
         $draft = $this->draft([$this->line($this->vase, 1)]);
         $count = StockCounts::start($this->owner, $this->main->id);
         $this->refused(fn () => CustomerInvoices::issue($draft, $this->owner->id), 'مجمَّد');
-        StockCounts::saveLines($this->owner, $count, [$this->vase->id => ['counted' => 100]]);
+        $this->fill($this->owner, $count, [$this->vase->id => ['counted' => 100]]);
         StockCounts::approve($this->owner, $count, 'سالم');
         $this->refused(fn () => CustomerInvoices::issue($draft, $this->owner->id), 'مجمَّد');
 
@@ -408,8 +541,31 @@ class AStockCountGatesInvoiceStockTest extends TestCase
         $this->assertSame(CustomerInvoice::ISSUED, $draft->fresh()->status);
     }
 
-    public function test_a_branch_added_after_activation_cannot_issue_until_it_has_its_count_and_opening_stock(): void
+    private function enterprise(): void
     {
+        $plan = \App\Models\Plan::create(['name' => 'المؤسسات', 'monthly_price' => 1, 'yearly_price' => 10, 'code' => \App\Models\Plan::CODE_ENTERPRISE, 'capabilities' => \App\Support\PlanFeatures::keys()]);
+        $this->shop->forceFill(['plan_id' => $plan->id])->save();
+    }
+
+    private function transfer(Branch $from, Branch $to, Product $p, int $qty): void
+    {
+        $t = \App\Support\BranchTransfers::create($this->owner->fresh(), [
+            'from_branch_id' => $from->id, 'to_branch_id' => $to->id,
+            'lines' => [['product_id' => $p->id, 'quantity' => $qty]], 'execute' => true, 'self_approve' => true,
+        ])->fresh();
+        if ($t->status === \App\Models\BranchTransfer::IN_TRANSIT) {
+            \App\Support\BranchTransfers::receive($t, $this->owner->fresh(), $t->lines->mapWithKeys(fn ($l) => [$l->id => (int) $l->sent_qty])->all());
+        }
+    }
+
+    private function branchBook(Branch $b, Product $p): int
+    {
+        return (int) (BranchStock::books((int) $this->shop->id)[$p->id][$b->id] ?? 0);
+    }
+
+    public function test_a_branch_added_after_activation_cannot_issue_until_it_has_its_count_and_stock_arrives_by_transfer(): void
+    {
+        $this->enterprise();
         $this->approvedCount($this->main, [$this->vase->id => ['counted' => 100]]);
         $this->activate();
         $second = Branch::create(['business_id' => $this->shop->id, 'name' => 'جديد']);
@@ -417,12 +573,207 @@ class AStockCountGatesInvoiceStockTest extends TestCase
         DB::table('customer_invoices')->where('id', $inv->id)->update(['branch_id' => $second->id]);
         $this->refused(fn () => CustomerInvoices::issue($inv->fresh(), $this->owner->id), 'لم يُجرَد');
 
-        $count = StockCounts::start($this->owner, $second->id);
-        StockCounts::saveLines($this->owner, $count, [$this->vase->id => ['counted' => 5, 'reason' => 'surplus']]);
-        StockCounts::approve($this->owner, $count, 'سالم');
+        // المسار الآمن: جردٌ فارغٌ للفرع الجديد (لا بضاعةَ فيه) فيصير أساسَه، ثمّ تصله البضاعةُ بتحويلٍ موثَّق
+        $this->approvedCount($second, []);
         $this->assertNotNull(StockCounts::baseline($this->shop->id, $second->id), 'يصير أساسَه فور اعتماده');
+        $this->transfer($this->main, $second, $this->vase, 5);
+        $this->assertSame([95, 5], [$this->branchBook($this->main, $this->vase), $this->branchBook($second, $this->vase)]);
         CustomerInvoices::issue($inv->fresh(), $this->owner->id);
         $this->assertSame(CustomerInvoice::ISSUED, $inv->fresh()->status);
+        $this->assertSame(4, $this->branchBook($second, $this->vase), 'خرجت من الفرع الجديد لا من الرئيسي');
+    }
+
+    /* ═══ تحويلاتٌ ومشتريات ومرتجعات ومبيعاتٌ أثناء العدّ وبعده ═══ */
+
+    public function test_a_transfer_between_branches_during_and_after_the_count_makes_no_false_difference(): void
+    {
+        $this->enterprise();
+        $second = Branch::create(['business_id' => $this->shop->id, 'name' => 'الثاني']);
+        BranchStock::ensureAllocated($this->shop->id, $this->vase->id, 100);
+
+        $mainCount = StockCounts::start($this->owner, $this->main->id);
+        $this->fill($this->owner, $mainCount, [$this->vase->id => ['counted' => 100]]);   // لقطة الرئيسي 100
+        $this->transfer($this->main, $second, $this->vase, 10);                            // بعد عدّه: 90 / 10
+        StockCounts::approve($this->owner, $mainCount, 'سالم');
+        $this->assertSame(90, $this->branchBook($this->main, $this->vase), 'لا نقصَ كاذب ولا ردَّ للتحويل');
+
+        // الثاني عُدَّ قبل وصول البضاعة (0)، ثمّ وصلت 10
+        $secondCount = StockCounts::start($this->owner, $second->id);
+        $this->fill($this->owner, $secondCount, [$this->vase->id => ['counted' => 10]]);   // عدٌّ بعد وصولها: 10 = دفتري 10
+        StockCounts::approve($this->owner, $secondCount, 'سالم');
+        $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->count(), 'لا قيدَ لتحويل موثَّق');
+
+        $this->activate();
+        $this->transfer($this->main, $second, $this->vase, 5);   // بعد التشغيل
+        $this->assertSame([85, 15], [$this->branchBook($this->main, $this->vase), $this->branchBook($second, $this->vase)]);
+        $this->assertSame(100, $this->shelf($this->vase), 'مجموعُ الشركة ثابت');
+    }
+
+    public function test_purchases_returns_and_till_sales_during_the_count_are_neither_lost_nor_doubled(): void
+    {
+        $count = StockCounts::start($this->owner, $this->main->id);
+        $this->fill($this->owner, $count, [$this->vase->id => ['counted' => 100]]);   // اللقطة 100
+
+        // بيعٌ بالصندوق (−2)، ثمّ استلامٌ مشتريات (+7)، ثمّ مرتجعٌ بإلغاء بيعٍ (+2)
+        $this->postJson('/pos/checkout', [
+            'items' => [['id' => $this->vase->id, 'name' => 'مزهريّة', 'qty' => 2, 'price' => 10.0]],
+            'payment_method' => 'نقدي', 'client_uuid' => 'during-1',
+        ])->assertOk();
+        DB::transaction(fn () => StockLedger::move($this->shop->id, $this->main->id, [$this->vase->id => 7], 'استلام', 'x', 'PO-1'));
+        $order = \App\Models\Order::where('business_id', $this->shop->id)->latest('id')->firstOrFail();
+        \App\Support\OrderCorrection::cancel($order, 'مرتجع', $this->owner->id);
+        $this->assertSame(107, $this->shelf($this->vase), 'الضابط: 100 − 2 + 7 + 2');
+
+        StockCounts::approve($this->owner, $count, 'سالم');
+        $this->assertSame(107, $this->shelf($this->vase), 'الاعتماد لم يمسّ ما تحرّك بعد اللقطة');
+        $this->assertSame(0, StockCountLine::where('product_id', $this->vase->id)->value('delta'));
+    }
+
+    public function test_an_online_store_order_during_the_count_is_neither_lost_nor_doubled(): void
+    {
+        $count = StockCounts::start($this->owner, $this->main->id);
+        $this->fill($this->owner, $count, [$this->vase->id => ['counted' => 100]]);
+        $this->shop->forceFill(['site_slug' => 'count-store', 'storefront_theme' => Business::THEME_RIBBON, 'tier' => 'gold'])->save();
+        \App\Support\MarketingSettings::save((int) $this->shop->id, 'website', [
+            'store_on' => '1', 'store_pay_cod' => '1', 'store_delivery_fee' => '0', 'store_delivery_areas' => 'الخوير', 'store_delivery_slots' => '9 ص – 12 م',
+        ]);
+        $this->postJson('/s/count-store/checkout', [
+            'items' => [['id' => $this->vase->id, 'variant_id' => null, 'qty' => 3]],
+            'fulfil' => 'pickup', 'pay' => 'cod', 'name' => 'مريم', 'phone' => '96899112244', 'date' => '2027-02-12', 'slot' => '9 ص – 12 م',
+        ])->assertSuccessful();
+        $this->assertSame(97, $this->shelf($this->vase));
+        StockCounts::approve($this->owner, $count, 'سالم');
+        $this->assertSame(97, $this->shelf($this->vase));
+    }
+
+    /* ═══ سقفُ 5100 لكلّ صنف، وجردٌ ثانٍ لا يُحسب تغطيتَه مرّتين، وإعفاءٌ لفاتورةٍ خارج التغطية ═══ */
+
+    public function test_the_unrecorded_cost_cap_is_per_item_one_invoice_cannot_cover_another_items_shortage(): void
+    {
+        $this->draft([$this->line($this->rose, 10)]);      // فاتورةُ وردٍ فقط
+        Carbon::setTestNow('2027-02-10 11:00:00');
+        $this->approvedCount($this->main, [$this->vase->id => ['counted' => 90, 'reason' => 'unrecorded_cost']]);   // نقصُ مزهريّات
+        $this->assertSame(0, StockCountLine::where('product_id', $this->vase->id)->value('covered_qty'), 'لا غطاءَ للمزهريّات من فاتورة ورود');
+        $this->assertSame(0.0, $this->balance('cogs'));
+        $this->assertSame(40.0, $this->balance('stock_loss'));
+    }
+
+    public function test_a_second_count_does_not_count_the_same_invoice_coverage_twice(): void
+    {
+        $this->draft([$this->line($this->vase, 4)]);
+        Carbon::setTestNow('2027-02-10 11:00:00');
+        $this->approvedCount($this->main, [$this->vase->id => ['counted' => 96, 'reason' => 'unrecorded_cost']]);
+        $this->assertSame(4, StockCountLine::where('product_id', $this->vase->id)->orderBy('id')->value('covered_qty'));
+        Carbon::setTestNow('2027-02-10 13:00:00');
+        $this->approvedCount($this->main, [$this->vase->id => ['counted' => 90, 'reason' => 'unrecorded_cost']]);
+        $second = StockCountLine::where('product_id', $this->vase->id)->orderByDesc('id')->first();
+        $this->assertSame(0, (int) $second->covered_qty, 'المسودةُ حُسبت في الجرد الأوّل');
+        $this->assertSame(4 * 4.0, $this->balance('cogs'));
+        $this->assertSame(6 * 4.0, $this->balance('stock_loss'));
+    }
+
+    public function test_an_invoice_outside_the_count_coverage_cannot_be_exempted(): void
+    {
+        $inside = $this->draft([$this->line($this->vase, 10)]);
+        Carbon::setTestNow('2027-02-10 09:30:00');
+        $outside = $this->draft([$this->line($this->vase, 2)]);
+        // الثانيةُ كُتبت قبل الجرد لكنها لم تدخل التغطية: نُسقط ربطها
+        Carbon::setTestNow('2027-02-10 11:00:00');
+        $this->approvedCount($this->main, [$this->vase->id => ['counted' => 90, 'reason' => 'unrecorded_cost']]);
+        DB::table('stock_count_covered_invoices')->where('customer_invoice_id', $outside->id)->delete();
+        $this->activate();
+        Carbon::setTestNow('2027-02-10 12:00:00');
+        $this->refused(fn () => CustomerInvoices::issue($outside, $this->owner->id, ['note' => 'خرجت قبل الجرد', 'exempt' => [$outside->items()->first()->id => 2]]), 'لم يحسبها الجردُ');
+        $this->assertSame(CustomerInvoice::DRAFT, $outside->fresh()->status);
+        $this->assertNotNull($inside);
+    }
+
+    public function test_a_decided_invoice_is_not_eligible_for_a_later_count(): void
+    {
+        $d = $this->draft([$this->line($this->vase, 4)]);
+        DB::table('customer_invoices')->where('id', $d->id)->update(['stock_decided_at' => now()]);
+        Carbon::setTestNow('2027-02-10 11:00:00');
+        $this->approvedCount($this->main, [$this->vase->id => ['counted' => 96, 'reason' => 'unrecorded_cost']]);
+        $this->assertSame(0, StockCountLine::where('product_id', $this->vase->id)->value('covered_qty'));
+    }
+
+    /* ═══ فتراتٌ مقفلة، وإلغاءُ الجرد، وسياسةٌ غيرُ متاحة ═══ */
+
+    public function test_an_approval_into_a_closed_period_is_refused_and_leaves_everything_as_it_was(): void
+    {
+        Setting::updateOrCreate(['business_id' => $this->shop->id, 'key' => \App\Support\BooksPeriod::SETTING], ['value' => '2027-02-10']);
+        $count = StockCounts::start($this->owner, $this->main->id);
+        $this->fill($this->owner, $count, [$this->vase->id => ['counted' => 90, 'reason' => 'damage']]);
+        try {
+            StockCounts::approve($this->owner, $count, 'سالم');
+            $this->fail('كان يجب أن يُرفض: فترةٌ مقفلة');
+        } catch (\Throwable $e) {
+            $this->assertNotInstanceOf(\PHPUnit\Framework\AssertionFailedError::class, $e);
+        }
+        $this->assertSame(100, $this->shelf($this->vase));
+        $this->assertSame(StockCount::COUNTING, $count->fresh()->status);
+        $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->count());
+    }
+
+    public function test_the_cost_of_an_exempted_invoice_falls_in_the_count_period_and_its_revenue_in_its_own(): void
+    {
+        $draft = $this->draft([$this->line($this->vase, 4)], '2027-01-20');   // إيرادُها في الشهر السابق
+        Carbon::setTestNow('2027-02-10 11:00:00');
+        $this->approvedCount($this->main, [$this->vase->id => ['counted' => 96, 'reason' => 'unrecorded_cost']]);
+        $this->activate();
+        Carbon::setTestNow('2027-02-10 12:00:00');
+        CustomerInvoices::issue($draft, $this->owner->id, ['note' => 'خرجت قبل الجرد', 'exempt' => [$draft->items()->first()->id => 4]]);
+        $cost = JournalEntry::where('business_id', $this->shop->id)->where('description', 'like', '%تكلفة مبيعات غير مسجّلة%')->firstOrFail();
+        $this->assertSame('2027-02-10', Carbon::parse($cost->entry_date)->toDateString(), 'قيدُ التكلفة بتاريخ الاعتماد، لا يُؤجَّل ولا يُرجَّع');
+        $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->where('description', 'like', '%مؤجّل%')->count(), 'لا تكلفةَ مؤجَّلة');
+    }
+
+    public function test_voiding_a_count_frees_manual_issuing_at_once(): void
+    {
+        $draft = $this->draft([$this->line($this->vase, 1)]);
+        $count = StockCounts::start($this->owner, $this->main->id);
+        $this->refused(fn () => CustomerInvoices::issue($draft, $this->owner->id), 'مجمَّد');
+        StockCounts::void($this->owner, $count);
+        CustomerInvoices::issue($draft, $this->owner->id);
+        $this->assertSame(CustomerInvoice::ISSUED, $draft->fresh()->status);
+    }
+
+    public function test_while_the_policy_is_unavailable_the_count_screen_freezes_nothing(): void
+    {
+        AccountingPolicies::fake(null);   // السجلُّ الحقيقيّ: كلُّ مفتاحٍ غيرُ متاح
+        $this->assertFalse(AccountingPolicies::available(InvoiceStock::KEY));
+        $draft = $this->draft([$this->line($this->vase, 2)]);
+        StockCounts::start($this->owner, $this->main->id);
+        $this->get(route('admin.inventory.stockCount'))->assertOk();
+        CustomerInvoices::issue($draft, $this->owner->id);
+        $this->assertSame(CustomerInvoice::ISSUED, $draft->fresh()->status);
+        $this->assertSame(100, $this->shelf($this->vase), 'لا خصمَ ولا تجميدَ ما دامت السياسة مغلقة');
+        $this->assertSame(0, InventoryMovement::count());
+    }
+
+    public function test_approving_a_count_and_activating_the_policy_are_two_separate_permissions_and_both_are_recorded(): void
+    {
+        $approver = $this->staff(['stock.count', 'stock.countApprove']);
+        $toggler = $this->staff(['accountingPolicy.toggle']);
+        $count = StockCounts::start($approver, $this->main->id);
+        $this->fill($approver, $count, [$this->vase->id => ['counted' => 100]]);
+        $this->refused(fn () => StockCounts::approve($toggler, $count, 'سالم'), 'صلاحية اعتماد الجرد');
+        StockCounts::approve($approver, $count, 'سالم الحارثي');
+        $this->refused(fn () => AccountingPolicies::set($this->shop->id, InvoiceStock::KEY, true, $approver, true), 'لصاحب النشاط');
+        AccountingPolicies::set($this->shop->id, InvoiceStock::KEY, true, $toggler, true);
+
+        $row = StockCount::findOrFail($count->id);
+        $this->assertSame([$approver->id, 'سالم الحارثي', $toggler->id], [(int) $row->approved_by, $row->approval_note, (int) $row->activated_by]);
+        $this->assertNotNull($row->approved_at);
+        $this->assertNotNull($row->activated_at);
+    }
+
+    public function test_a_count_that_leaves_a_stocked_item_uncounted_cannot_be_approved(): void
+    {
+        $count = StockCounts::start($this->owner, $this->main->id);
+        StockCounts::saveLines($this->owner, $count, [$this->vase->id => ['counted' => 100]]);   // الورد والباقة وغيرها لم تُعدّ
+        $this->refused(fn () => StockCounts::approve($this->owner, $count, 'سالم'), 'لم تُعدّ');
+        $this->assertSame(StockCount::COUNTING, $count->fresh()->status);
     }
 
     /* ═══ الإطفاء والتشغيل ثانيةً ═══ */

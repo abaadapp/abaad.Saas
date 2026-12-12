@@ -1250,6 +1250,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::get('/inventory/stock-count', [InventoryController::class, 'stockCount'])->name('inventory.stockCount');
     Route::post('/inventory/stock-count', [InventoryController::class, 'startStockCount'])->middleware('may:'.Permissions::STOCK_COUNT)->name('inventory.stockCount.start');
     Route::post('/inventory/stock-count/{id}/lines', [InventoryController::class, 'saveStockCount'])->middleware('may:'.Permissions::STOCK_COUNT)->name('inventory.stockCount.lines');
+    Route::post('/inventory/stock-count/empty', [InventoryController::class, 'approveEmptyStockCount'])->middleware('may:'.Permissions::STOCK_COUNT)->name('inventory.stockCount.empty');
     Route::post('/inventory/stock-count/{id}/approve', [InventoryController::class, 'approveStockCount'])->name('inventory.stockCount.approve');
     Route::post('/inventory/stock-count/{id}/void', [InventoryController::class, 'voidStockCount'])->middleware('may:'.Permissions::STOCK_COUNT)->name('inventory.stockCount.void');
     // التحويل بين الفروع — حركة واحدة بدل «صرف» ثم «إضافة»

@@ -37,6 +37,7 @@ return new class extends Migration
                 $table->unsignedBigInteger('approved_by')->nullable();
                 $table->text('approval_note')->nullable();
                 $table->timestamp('activated_at')->nullable();
+                $table->unsignedBigInteger('activated_by')->nullable();
                 $table->timestamp('retired_at')->nullable();
                 $table->unsignedBigInteger('created_by')->nullable();
                 $table->timestamps();
@@ -55,11 +56,32 @@ return new class extends Migration
                 $table->timestamp('entered_at');
                 $table->string('kind', 12)->default('own'); // own | consigned
                 $table->string('reason', 24)->nullable();
+                // سجلُّ التحقيق/المصدر: للرصيد الافتتاحيّ مصدرُه (فاتورة شراء | إقرار مالك مؤرَّخ | مساهمة عينيّة)، وللزيادة غير المفسَّرة سببُها المكتوب
+                $table->string('source_kind', 24)->nullable();
+                $table->text('source_note')->nullable();
+                $table->boolean('recounted')->nullable();
+                $table->string('approver_name', 120)->nullable();
                 $table->integer('covered_qty')->default(0);
                 $table->integer('exempted_qty')->default(0);
                 $table->unsignedBigInteger('stock_adjustment_id')->nullable();
                 $table->timestamps();
                 $table->unique(['stock_count_id', 'product_id']);
+            });
+        }
+
+        // الفواتيرُ التي حسبها سقفُ «تكلفة مبيعات غير مسجّلة» لكلّ صنفٍ وكمّيّة — فلا تُحسب في جردٍ ثانٍ، ولا يُعفى إلّا ما دخل هنا
+        if (! Schema::hasTable('stock_count_covered_invoices')) {
+            Schema::create('stock_count_covered_invoices', function (Blueprint $table) {
+                $table->id();
+                $table->foreignId('business_id')->constrained()->cascadeOnDelete();
+                $table->index('business_id');
+                $table->unsignedBigInteger('stock_count_id');
+                $table->unsignedBigInteger('customer_invoice_id');
+                $table->unsignedBigInteger('product_id');
+                $table->integer('quantity');
+                $table->timestamps();
+                $table->unique(['stock_count_id', 'customer_invoice_id', 'product_id'], 'stock_count_covered_once');
+                $table->index('customer_invoice_id');
             });
         }
 
@@ -70,11 +92,14 @@ return new class extends Migration
                 $table->index('business_id');
                 $table->unsignedBigInteger('customer_invoice_id');
                 $table->unsignedBigInteger('item_id');
+                // ما أُعفي من بند الفاتورة (وحداتُ الصنف المباع) — وصفٌّ لكلّ مكوّنٍ تغطّيه سطورُ الجرد
+                $table->integer('item_quantity');
                 $table->unsignedBigInteger('product_id');
+                // وحداتُ `product_id` المأخوذة من تغطية سطر الجرد (للمكوّنات: بقدر الوصفة)
                 $table->integer('quantity');
                 $table->unsignedBigInteger('stock_count_line_id');
                 $table->timestamps();
-                $table->unique(['customer_invoice_id', 'item_id']);
+                $table->unique(['customer_invoice_id', 'item_id', 'product_id']);
                 $table->index('stock_count_line_id');
             });
         }
@@ -94,7 +119,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        foreach (['stock_counts', 'stock_count_lines', 'customer_invoice_stock_exemptions'] as $table) {
+        foreach (['stock_counts', 'stock_count_lines', 'stock_count_covered_invoices', 'customer_invoice_stock_exemptions'] as $table) {
             if (Schema::hasTable($table) && DB::table($table)->exists()) {
                 throw new RuntimeException('الجرد المعتمد: في «'.$table.'» صفوفٌ — لا تُسقط الجداول. أرجِع الكود وحده.');
             }
@@ -105,6 +130,7 @@ return new class extends Migration
         }
 
         Schema::dropIfExists('customer_invoice_stock_exemptions');
+        Schema::dropIfExists('stock_count_covered_invoices');
         Schema::dropIfExists('stock_count_lines');
         Schema::dropIfExists('stock_counts');
         Schema::table('customer_invoices', function (Blueprint $table) {

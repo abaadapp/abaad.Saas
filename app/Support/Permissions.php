@@ -403,6 +403,9 @@ class Permissions
 
     public const STOCK_COUNT = 'stock.count';
 
+    // اعتمادُ جردٍ معتمدٍ (#392): فعلٌ غيرُ العدّ وغيرُ تشغيل السياسة — يسجّل من اعتمد ومتى واسمَ المحاسب
+    public const STOCK_COUNT_APPROVE = 'stock.countApprove';
+
     /*
      * ═══ ثمانيةُ أفعالٍ للبوتيكات (نسخة 2027-01) ═══
      *
@@ -492,6 +495,7 @@ class Permissions
         // والكميّةُ تُكتب من «المخزون» ومن نموذج المنتج بقسم «المنتجات» — بابان بقسمين
         self::STOCK_ADJUST => ['since' => '2026-12', 'sections' => ['inventory', 'products']],
         self::STOCK_COUNT => ['since' => '2026-12', 'sections' => ['inventory']],
+        self::STOCK_COUNT_APPROVE => ['since' => '2027-01', 'sections' => ['inventory']],
 
         /*
          * والبوتيكات — كلٌّ بما كان يفتحه أمسِ، لا أوسع:
@@ -662,6 +666,7 @@ class Permissions
         self::PURCHASE_DELETE => 'حذف أمر شراء',
         self::STOCK_ADJUST => 'تسوية كمية المخزون',
         self::STOCK_COUNT => 'اعتماد نتيجة الجرد',
+        self::STOCK_COUNT_APPROVE => 'اعتماد الجرد المعتمد قبل تشغيل خصم المخزون',
         self::BOUTIQUE_VIEW => 'عرض البوتيكات',
         self::BOUTIQUE_MANAGE => 'إنشاء البوتيك وتعديل بياناته وأرشفته',
         self::BOUTIQUE_TERMS => 'تغيير نسبة العمولة والسعر المتفق عليه',
@@ -823,6 +828,7 @@ class Permissions
         self::PURCHASE_DELETE => ['admin'],
         self::STOCK_ADJUST => ['admin'],
         self::STOCK_COUNT => ['admin'],
+        self::STOCK_COUNT_APPROVE => ['admin'],
         /*
          * والبوتيكات: الشاشةُ لمن يفتح «المنتجات» بوظيفته كما اليوم، والسبعةُ الباقية
          * لصاحب النشاط وحده بدوره. ومن كان يفعلها قبل تسميتها يبقى بقسمه

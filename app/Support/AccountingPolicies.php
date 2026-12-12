@@ -419,7 +419,7 @@ final class AccountingPolicies
             throw ValidationException::withMessages(['enabled' => __('أوقفت إدارةُ المنصّة هذه السياسة — لا تُشغَّل الآن.')]);
         }
 
-        return DB::transaction(function () use ($businessId, $key, $on, $entry) {
+        return DB::transaction(function () use ($businessId, $key, $on, $entry, $by) {
             // قفلُ المتجر أوّلًا — قبل أيّ قراءة، كما تأخذه كلُّ عمليّةٍ ماليّة قبل قيدها
             Business::whereKey($businessId)->lockForUpdate()->firstOrFail();
 
@@ -456,7 +456,7 @@ final class AccountingPolicies
             }
 
             if ($key === InvoiceStock::KEY) {
-                $on ? StockCounts::activate($businessId, $now) : StockCounts::retire($businessId);
+                $on ? StockCounts::activate($businessId, $now, $by->id) : StockCounts::retire($businessId);
             }
 
             $label = $entry['label'];

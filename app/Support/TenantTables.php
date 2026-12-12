@@ -94,7 +94,7 @@ class TenantTables
         'boutique_settlements',
         'fixed_assets', 'inventory_movements', 'stock_adjustments', 'stock_transfers',
         // الجردُ المعتمد (#392): رأسُه، ثمّ سطورُه، ثمّ إعفاءاتُ الفواتير التي تشير إلى سطوره (والفواتيرُ قبلها)
-        'stock_counts', 'stock_count_lines', 'customer_invoice_stock_exemptions',
+        'stock_counts', 'stock_count_lines', 'stock_count_covered_invoices', 'customer_invoice_stock_exemptions',
         // وطلباتُ التزويد قبل سنداتها، والسنداتُ قبل أسطرها — مفتاحُ كلٍّ يشير إلى ما قبله
         'branch_supply_requests', 'branch_supply_request_lines',
         'branch_transfers', 'branch_transfer_lines', 'branch_operation_events',

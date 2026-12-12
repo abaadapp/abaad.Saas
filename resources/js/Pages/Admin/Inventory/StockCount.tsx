@@ -16,7 +16,13 @@ interface Line {
     delta: number;
     reason: string | null;
     kind: 'own' | 'consigned';
+    source_kind: string | null;
+    source_note: string | null;
+    recounted: boolean | null;
+    approver_name: string | null;
 }
+
+type Row = { counted: string; reason: string; source_kind: string; source_note: string; recounted: string; approver_name: string };
 
 interface Count {
     id: number;
@@ -47,15 +53,21 @@ export default function StockCount() {
     const { branches, counts, products, missing, policyOn, mayCount, mayApprove, hours } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const [branch, setBranch] = useState<string>(branches[0] ? String(branches[0].id) : '');
-    const [rows, setRows] = useState<Record<number, { counted: string; reason: string }>>({});
+    const [rows, setRows] = useState<Record<number, Partial<Row>>>({});
     const [note, setNote] = useState('');
 
     const reasonLabel: Record<string, string> = {
         unrecorded_cost: t('تكلفة مبيعات غير مسجّلة (5100 بسقف الفواتير المطابقة، والباقي 5120)'),
         damage: t('تلف (5120)'),
         loss: t('فقد (5120)'),
-        surplus: t('زيادة غير مفسَّرة (مدين 1400 دائن 5120)'),
-        opening: t('رصيد افتتاحيّ (الدفتري صفر)'),
+        surplus: t('زيادة غير مفسَّرة بتحقيق مكتوب (مدين 1400 دائن 5120)'),
+        opening: t('رصيد افتتاحيّ (الدفتري صفر في كل الفروع، بلا تاريخ، بمصدر موثّق)'),
+        prior_expense: t('مشتريات قُيّدت مصروفًا سابقًا (مدين 1400 دائن 5900)'),
+    };
+    const sources: Record<string, string> = {
+        purchase_invoice: t('فاتورة شراء'),
+        owner_declaration: t('إقرار مالك مؤرَّخ'),
+        in_kind: t('مساهمة عينيّة'),
     };
 
     const open = counts.find((c) => c.status === 'counting');
@@ -64,8 +76,7 @@ export default function StockCount() {
     const steps = [t('١ · العدّ'), t('٢ · المراجعة'), t('٣ · الاعتماد'), t('٤ · التشغيل')];
     const current = policyOn ? 4 : open ? (Object.keys(rows).length ? 2 : 1) : approved.length ? 4 : 1;
 
-    const setRow = (id: number, patch: Partial<{ counted: string; reason: string }>) =>
-        setRows({ ...rows, [id]: { ...{ counted: '', reason: '' }, ...rows[id], ...patch } });
+    const setRow = (id: number, patch: Partial<Row>) => setRows({ ...rows, [id]: { ...rows[id], ...patch } });
 
     const save = () => {
         if (!open) return;
@@ -119,6 +130,17 @@ export default function StockCount() {
                         </select>
                         <Button onClick={() => router.post(route('admin.inventory.stockCount.start'), { branch_id: branch || null })}>{t('بدء جرد')}</Button>
                     </div>
+                    {mayApprove && (
+                        <div className="mt-4 border-t pt-3">
+                            <p className="mb-2 text-sm">{t('متجر أو فرع جديد بلا بضاعة؟ اعتمد جردًا فارغًا في خطوة واحدة (يُرفض إن وُجد رصيد لم يُعدّ). تصله البضاعة لاحقًا بشراء أو تحويل موثّق.')}</p>
+                            <div className="flex flex-wrap gap-2">
+                                <Input className="w-72" placeholder={t('اسم المحاسب الذي اعتمد')} value={note} onChange={(e) => setNote(e.target.value)} />
+                                <Button variant="outline" onClick={() => router.post(route('admin.inventory.stockCount.empty'), { branch_id: branch || null, note })}>
+                                    {t('اعتماد جرد فارغ')}
+                                </Button>
+                            </div>
+                        </div>
+                    )}
                 </Card>
             )}
 
@@ -141,7 +163,7 @@ export default function StockCount() {
                                 const row = rows[p.id];
                                 const delta = saved ? saved.delta : 0;
                                 const consigned = !!p.boutique_id;
-                                const options = delta < 0 ? (consigned ? REASONS_CONSIGNED_DOWN : REASONS_DOWN) : delta > 0 ? (saved?.book_qty === 0 && !consigned ? ['opening', 'surplus'] : ['surplus']) : [];
+                                const options = delta < 0 ? (consigned ? REASONS_CONSIGNED_DOWN : REASONS_DOWN) : delta > 0 ? (consigned ? ['surplus'] : ['opening', 'surplus', 'prior_expense']) : [];
                                 return (
                                     <tr key={p.id} className="border-t">
                                         <td>
@@ -172,6 +194,47 @@ export default function StockCount() {
                                                         </option>
                                                     ))}
                                                 </select>
+                                            )}
+                                            {delta > 0 && !consigned && (row?.reason ?? saved?.reason) && (
+                                                <div className="mt-1 flex flex-col gap-1">
+                                                    {(row?.reason ?? saved?.reason) === 'opening' && (
+                                                        <select
+                                                            className="h-8 rounded border px-1"
+                                                            value={row?.source_kind ?? saved?.source_kind ?? ''}
+                                                            onChange={(e) => setRow(p.id, { source_kind: e.target.value, counted: row?.counted ?? String(saved?.counted_qty ?? '') })}
+                                                        >
+                                                            <option value="">{t('مصدر الرصيد…')}</option>
+                                                            {Object.entries(sources).map(([k, v]) => (
+                                                                <option key={k} value={k}>
+                                                                    {v}
+                                                                </option>
+                                                            ))}
+                                                        </select>
+                                                    )}
+                                                    {(row?.reason ?? saved?.reason) === 'surplus' && (
+                                                        <select
+                                                            className="h-8 rounded border px-1"
+                                                            value={row?.recounted ?? (saved?.recounted === null || saved?.recounted === undefined ? '' : saved.recounted ? '1' : '0')}
+                                                            onChange={(e) => setRow(p.id, { recounted: e.target.value, counted: row?.counted ?? String(saved?.counted_qty ?? '') })}
+                                                        >
+                                                            <option value="">{t('أأُعيد العدّ؟')}</option>
+                                                            <option value="1">{t('نعم')}</option>
+                                                            <option value="0">{t('لا')}</option>
+                                                        </select>
+                                                    )}
+                                                    <Input
+                                                        className="h-8 w-64"
+                                                        placeholder={t('التفاصيل / السبب المكتوب')}
+                                                        defaultValue={saved?.source_note ?? ''}
+                                                        onChange={(e) => setRow(p.id, { source_note: e.target.value, counted: row?.counted ?? String(saved?.counted_qty ?? '') })}
+                                                    />
+                                                    <Input
+                                                        className="h-8 w-64"
+                                                        placeholder={t('اسم المعتمِد')}
+                                                        defaultValue={saved?.approver_name ?? ''}
+                                                        onChange={(e) => setRow(p.id, { approver_name: e.target.value, counted: row?.counted ?? String(saved?.counted_qty ?? '') })}
+                                                    />
+                                                </div>
                                             )}
                                         </td>
                                     </tr>

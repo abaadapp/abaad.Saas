@@ -392,7 +392,7 @@ final class WhatsAppInbox
             return self::DUPLICATE;
         }
 
-        [$body, $mediaType, $file] = CrmWhatsApp::inbound($connection, $message);
+        [$body, $mediaType, $file] = CrmWhatsApp::inbound($connection, $message, rich: true);
 
         // ختمُ ميتا — ولا يُقبل من المستقبل: نافذةُ الردّ تُحسب منه
         $at = isset($message['timestamp']) ? now()->setTimestamp((int) $message['timestamp']) : now();

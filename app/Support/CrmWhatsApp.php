@@ -438,9 +438,12 @@ final class CrmWhatsApp
      * قراءةٌ واحدةٌ للنصّ والأزرار والملفّات، لا نسختان تفترقان.
      *
      * @param  array<string, mixed>  $message
+     *                                         `$rich` لصندوق التاجر وحده (WA-MEDIA): تُنزَّل فيه الأصواتُ والفيديو والملصقات ويُحوَّل الموقعُ وجهاتُ الاتصال نصًّا،
+     *                                         لأنّ شاشتَه تعرضها. وبدونه (دفترُ مبيعات أبعاد) لا يُنزَّل ما لا تعرضه الشاشة — يحرسه
+     *                                         `WhatIsSentAsAPictureArrivesAsAPictureTest`.
      * @return array{0: string, 1: ?string, 2: ?array{contents:string, mime:string, name:string}}
      */
-    public static function inbound(WhatsAppConnection $connection, array $message): array
+    public static function inbound(WhatsAppConnection $connection, array $message, bool $rich = false): array
     {
         $type = (string) ($message['type'] ?? '');
 
@@ -464,11 +467,11 @@ final class CrmWhatsApp
         }
 
         // ‏‏الموقعُ وجهةُ الاتصال بلا ملفّ: نصٌّ منظّم يقرؤه الموظّف (WA-MEDIA)
-        if ($type === 'location' && ($text = self::locationText((array) ($message['location'] ?? []))) !== null) {
+        if ($rich && $type === 'location' && ($text = self::locationText((array) ($message['location'] ?? []))) !== null) {
             return [$text, 'location', null];
         }
 
-        if ($type === 'contacts' && ($text = self::contactsText((array) ($message['contacts'] ?? []))) !== null) {
+        if ($rich && $type === 'contacts' && ($text = self::contactsText((array) ($message['contacts'] ?? []))) !== null) {
             return [$text, 'contacts', null];
         }
 
@@ -478,7 +481,7 @@ final class CrmWhatsApp
         $caption = trim((string) ($part['caption'] ?? ''));
 
         /* والفاصلُ سؤالٌ واحد — انظر `SupportWhatsApp::inbound` لعلّته. ونوعُ الوارد يزيد الصوتَ والفيديو والملصق (`WhatsAppMedia::inboundKind`) */
-        if ($mediaId !== '' && WhatsAppMedia::inboundKind($type, $mime) !== null) {
+        if ($mediaId !== '' && ($rich ? WhatsAppMedia::inboundKind($type, $mime) : WhatsAppMedia::kind($mime)) !== null) {
             return self::inboundFile($connection, $type, $mediaId, $mime, $caption, $part);
         }
 

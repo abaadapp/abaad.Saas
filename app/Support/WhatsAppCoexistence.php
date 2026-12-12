@@ -465,7 +465,7 @@ final class WhatsAppCoexistence
             return false;
         }
 
-        [$body, $mediaType, $file] = CrmWhatsApp::inbound($c, $m);
+        [$body, $mediaType, $file] = CrmWhatsApp::inbound($c, $m, rich: true);
 
         $at = isset($m['timestamp']) ? now()->setTimestamp((int) $m['timestamp']) : now();
         $at = $at->isFuture() ? now() : $at;
@@ -528,7 +528,7 @@ final class WhatsAppCoexistence
             return false;
         }
 
-        [, , $file] = CrmWhatsApp::inbound($c, $m);
+        [, , $file] = CrmWhatsApp::inbound($c, $m, rich: true);
         if ($file === null) {
             return false;
         }

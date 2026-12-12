@@ -70,12 +70,13 @@ class AWhatsAppBusinessIsItsOwnAppApartFromTheApiOneTest extends TestCase
         return collect(Integrations::cards($this->shop))->keyBy('key')->all();
     }
 
-    public function test_the_api_tile_is_renamed_and_the_business_tile_hides_where_the_path_is_closed(): void
+    public function test_an_unlinked_shop_sees_no_api_tile_and_the_business_tile_hides_where_the_path_is_closed(): void
     {
-        // قبل الإطلاق ولمتجرٍ ليس متجرَ تجربة: طريقُ تطبيق أبعاد مقفل
+        // قبل الإطلاق ولمتجرٍ ليس متجرَ تجربة: طريقُ تطبيق أبعاد مقفل.
+        // و«واتساب API» لا يُعرض لمتجرٍ لا رقمَ API له (قرارُ المالك 2026-12-12) — فلا بطاقةَ واتساب له حتى يُفتح الطريق
         $tiles = $this->tiles();
 
-        $this->assertSame('واتساب API', $tiles['whatsapp']['name']);
+        $this->assertArrayNotHasKey('whatsapp', $tiles);
         $this->assertArrayNotHasKey('whatsapp_business', $tiles);
 
         $this->actingAs($this->owner)->get(route('admin.integrations.whatsapp.business'))->assertNotFound();

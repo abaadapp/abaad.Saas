@@ -91,11 +91,18 @@ class WhatsAppOnboarding
     ): array {
         self::$linkKind = null;
 
+        // ‏‏النوعُ المطلوب — يكتب الربطُ في وصلته هو، لا في وصلة النوع الآخر
+        $wantsApp = $type === self::COEXISTENCE && self::coexistenceOpen();
+        $kindWanted = $wantsApp ? WhatsAppConnection::KIND_BUSINESS_APP : WhatsAppConnection::KIND_API;
+
         /*
          * ‏‏ووصلةُ تطبيق التاجر لا يبدّلها إذنٌ من تطبيق أبعاد — من أيّ بابٍ جاء، وقبل أيّ نداءٍ إلى ميتا.
          * ولا يُكتب عليها فشلٌ: لم يقع فيها شيء (`WhatsAppOwnApp::onOwnApp`).
+         *
+         * ولمحلٍّ برقمين تُقاس وصلةُ **النوع المطلوب**: متجرٌ رقمُ API عنده بتطبيقه الخاص يضيف رقمَ تطبيق الأعمال
+         * عبر تطبيق أبعاد دون أن يمسّ ذاك.
          */
-        if (WhatsAppOwnApp::holds(WhatsAppConnections::forBusiness($business->id))) {
+        if (WhatsAppOwnApp::holds(WhatsAppConnections::forBusinessKind($business->id, $kindWanted))) {
             return ['ok' => false, 'connection' => null, 'field' => 'code', 'pending' => false, 'webhook' => null,
                 'message' => __('متجرك مربوط بتطبيقك الخاص على Meta — لا يبدّله الربط عبر تطبيق أبعاد. إن أردت الانتقال فافصل التكامل أوّلًا.')];
         }
@@ -127,9 +134,6 @@ class WhatsAppOnboarding
         }
 
         $waba = (string) $check['waba'];
-        // ‏‏النوعُ المطلوب — يكتب الربطُ في وصلته هو، لا في وصلة النوع الآخر
-        $wantsApp = $type === self::COEXISTENCE && self::coexistenceOpen();
-        $kindWanted = $wantsApp ? WhatsAppConnection::KIND_BUSINESS_APP : WhatsAppConnection::KIND_API;
         self::$linkKind = $kindWanted;
         $existing = WhatsAppConnections::forBusinessKind($business->id, $kindWanted);
 

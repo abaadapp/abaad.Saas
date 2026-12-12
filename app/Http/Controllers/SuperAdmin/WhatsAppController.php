@@ -8,15 +8,21 @@ use App\Models\WhatsAppConnection;
 use App\Models\WhatsAppMessagePack;
 use App\Support\Activity;
 use App\Support\WhatsAppBillingLock;
+use App\Support\WhatsAppClientLinks;
+use App\Support\WhatsAppCoexistence;
 use App\Support\WhatsAppConnections;
 use App\Support\WhatsAppFeature;
 use App\Support\WhatsAppInbox;
 use App\Support\WhatsAppLinkCheck;
 use App\Support\WhatsAppLinkHealth;
+use App\Support\WhatsAppMerchantLink;
 use App\Support\WhatsAppMode;
+use App\Support\WhatsAppOwnApp;
 use App\Support\WhatsAppPacks;
 use App\Support\WhatsAppQuota;
+use App\Support\WhatsAppSender;
 use App\Support\WhatsAppTemplates;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -217,7 +223,7 @@ class WhatsAppController extends Controller
      * على رقم أبعاد يُشرك ذلك التطبيق — وتسكت ردودُ الزبائن والتجّار معًا.
      *
      * @param  array<string, mixed>  $data
-     * @return array{0: ?array<string, mixed>, 1: ?\Illuminate\Http\RedirectResponse}
+     * @return array{0: ?array<string, mixed>, 1: ?RedirectResponse}
      */
     private function verifiedLine(array $data, ?WhatsAppConnection $existing): array
     {
@@ -396,9 +402,9 @@ class WhatsAppController extends Controller
          */
         if (($data['whatsapp_mode'] ?? null) === WhatsAppMode::BUSINESS_OWN
             && $business->whatsapp_mode !== WhatsAppMode::BUSINESS_OWN
-            && ! \App\Support\WhatsAppSender::mayOwn(WhatsAppConnections::forBusiness($business->id))) {
+            && ! WhatsAppSender::mayOwn(WhatsAppConnections::forBusiness($business->id))) {
             return back()->withErrors([
-                'whatsapp_mode' => \App\Support\WhatsAppSender::checking((int) $business->id)
+                'whatsapp_mode' => WhatsAppSender::checking((int) $business->id)
                     ? __('رقم المتجر قيد التحقّق — يصير رقم إرساله تلقائيًّا حين تكتمل مراحله، ويبقى إرساله كما هو حتى ذلك.')
                     : __('لا يُحوَّل هذا المتجر إلى رقمه قبل أن تكتمل وصلته ويُراجَع دليل فوترتها ويُعرف حساب رسائلها — يبقى إرساله كما هو.'),
             ]);
@@ -408,7 +414,7 @@ class WhatsAppController extends Controller
 
         // ‏‏وما اختاره الفريقُ بيده لا يُبدَّل عليه آليًّا
         if (isset($data['whatsapp_mode'])) {
-            \App\Support\WhatsAppSender::chosen((int) $business->id, $data['whatsapp_mode']);
+            WhatsAppSender::chosen((int) $business->id, $data['whatsapp_mode']);
         }
 
         $this->logChanges($business, $before, $business->only(array_keys($before)));
@@ -489,17 +495,17 @@ class WhatsAppController extends Controller
      * إشعارات حسابه، دون أن ينتظر صاحبَ المتجر. ولا يُنادى `POST` ولا
      * `DELETE` ولا يُمسّ رمزٌ ولا رقمٌ ولا حال (`WhatsAppLinkCheck::recheck`).
      */
-    public function checkBusinessLink(int $id)
+    public function checkBusinessLink(Request $request, int $id)
     {
         $business = Business::findOrFail($id);
-        $own = WhatsAppConnections::forBusiness($business->id);
+        $own = WhatsAppConnections::forKindOrDefault($business->id, is_string($request->input('kind')) ? $request->input('kind') : null);
 
         if (! $own || blank($own->phone_number_id) || blank($own->access_token)) {
             return back()->withErrors(['whatsapp' => __('لا وصلة مكتملة لهذا المتجر بعد.')]);
         }
 
         WhatsAppLinkCheck::recheck($own);
-        \App\Support\WhatsAppSender::soon((int) $business->id);
+        WhatsAppSender::soon((int) $business->id);
         $health = WhatsAppLinkHealth::state($own->refresh());
 
         Activity::log('settings', 'واتساب — فحص ربط «'.$business->name.'»: '.WhatsAppLinkHealth::label($health));
@@ -520,12 +526,12 @@ class WhatsAppController extends Controller
     public function confirmBilling(Request $request, int $id)
     {
         $business = Business::findOrFail($id);
-        $own = WhatsAppConnections::forBusiness($business->id);
+        $own = WhatsAppConnections::forKindOrDefault($business->id, is_string($request->input('kind')) ? $request->input('kind') : null);
 
         // ‏‏ووصلةٌ عبر تطبيق أبعاد لها قفلُها وسجلُّها (`WhatsAppBillingLock`)
         $locked = WhatsAppBillingLock::applies($own);
 
-        if ($locked ? ! WhatsAppBillingLock::reviewable($own) : ! \App\Support\WhatsAppOwnApp::mayConfirm($own)) {
+        if ($locked ? ! WhatsAppBillingLock::reviewable($own) : ! WhatsAppOwnApp::mayConfirm($own)) {
             return back()->withErrors(['whatsapp' => __('لا ربطَ لهذا المتجر ينتظر إثبات الفوترة.')]);
         }
 
@@ -552,14 +558,14 @@ class WhatsAppController extends Controller
         }
 
         $data = $request->validate([
-            'evidence_kind' => ['required', Rule::in(array_keys(\App\Support\WhatsAppOwnApp::EVIDENCE))],
+            'evidence_kind' => ['required', Rule::in(array_keys(WhatsAppOwnApp::EVIDENCE))],
             'evidence_reference' => ['required', 'string', 'min:3', 'max:120'],
             'evidence_checked' => ['accepted'],
             // ومعرّفُ الحساب كما في صفحة ميتا — يُطابَق بالمربوط لا باسم النشاط
             'evidence_waba_id' => ['required', 'string', 'max:40'],
         ]);
 
-        $result = \App\Support\WhatsAppOwnApp::confirmBilling($own, $request->user(), [
+        $result = WhatsAppOwnApp::confirmBilling($own, $request->user(), [
             'kind' => $data['evidence_kind'], 'reference' => $data['evidence_reference'], 'waba_id' => $data['evidence_waba_id'],
         ]);
 
@@ -584,7 +590,7 @@ class WhatsAppController extends Controller
     {
         $app = WhatsAppLinkCheck::appWebhook();
         // ‏‏وما يستقبل الرسائل قد ينقصه خبرُ قالبٍ اعتُمد أو حسابٍ قُيّد
-        $needed = array_unique([...WhatsAppLinkCheck::APP_FIELDS, ...(\App\Support\WhatsAppMerchantLink::coexistence() ? \App\Support\WhatsAppCoexistence::FIELDS : [])]);
+        $needed = array_unique([...WhatsAppLinkCheck::APP_FIELDS, ...(WhatsAppMerchantLink::coexistence() ? WhatsAppCoexistence::FIELDS : [])]);
         $missing = $app['state'] === WhatsAppLinkCheck::APP_LISTENING ? array_values(array_diff($needed, $app['fields'])) : [];
 
         Activity::log('settings', 'واتساب — فحص إعداد إشعارات تطبيق أبعاد: '.$app['state'].($missing !== [] ? ' · ينقصه '.implode('، ', $missing) : ''));
@@ -634,12 +640,16 @@ class WhatsAppController extends Controller
                 'link' => WhatsAppLinkHealth::view($own),
                 'can_check' => filled($own->phone_number_id) && filled($own->access_token),
                 // وربطُ التاجر بتطبيقه: على من تُحتسب رسائلُه، وأينتظر إثباتَها
-                'own_app' => \App\Support\WhatsAppOwnApp::is($own) || (! WhatsAppBillingLock::applies($own) && \App\Support\WhatsAppOwnApp::mayConfirm($own))
-                    ? \App\Support\WhatsAppOwnApp::reviewView($own) : null,
+                'own_app' => WhatsAppOwnApp::is($own) || (! WhatsAppBillingLock::applies($own) && WhatsAppOwnApp::mayConfirm($own))
+                    ? WhatsAppOwnApp::reviewView($own) : null,
             ] : null,
             // ‏‏وعلى من رسومُه عند Meta: إحدى خمسِ حالات، ومراجعتُها وسجلُّها (`WhatsAppBillingLock`)
             'billing' => WhatsAppBillingLock::brief($own),
             'billing_review' => WhatsAppBillingLock::platformView($own),
+            // ‏‏ولمحلٍّ برقمين: مراجعةُ كلٍّ منهما على حدة (يقرؤها `kind` في الإجراءات)
+            'billing_reviews' => WhatsAppConnections::allForBusiness($business->id)->count() > 1
+                ? WhatsAppConnections::allForBusiness($business->id)->map(fn ($c) => ['kind' => $c->kind(), 'review' => WhatsAppBillingLock::platformView($c)])->values()->all()
+                : [],
             // أيُختار له «API مستقلّ» الآن؟ — الباقةُ والإضافات (`canUseOwnNumber`)
             'own_eligible' => WhatsAppFeature::canUseOwnNumber($business),
             // وشراءٌ واحدٌ يكفي: باقةٌ تشمل واتساب لا تُطلب فوقها الإضافة
@@ -647,9 +657,9 @@ class WhatsAppController extends Controller
             // مفتوحٌ تلقائيًّا لمن تشمل باقتُه واتساب ولم يُطفأ عنه — قراءةٌ لا مقبض
             'inbox_available' => WhatsAppInbox::available($business),
             // ‏‏«أرسل رابطًا لعميلك» — حالُ آخر رابط، ولا رمزَ فيه (`WhatsAppClientLinks`)
-            'client_link' => \App\Support\WhatsAppClientLinks::view($business),
+            'client_link' => WhatsAppClientLinks::view($business),
             // ‏‏ورقمُ الإرسال كما يراه التاجر — ينتظر ماذا، أو صار، أو تعطّل (`WhatsAppSender`)
-            'sender' => \App\Support\WhatsAppSender::view($business),
+            'sender' => WhatsAppSender::view($business),
         ];
     }
 }

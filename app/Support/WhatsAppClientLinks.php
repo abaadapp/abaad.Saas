@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Business;
 use App\Models\User;
 use App\Models\WhatsAppClientLink;
+use App\Models\WhatsAppConnection;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -96,8 +97,32 @@ final class WhatsAppClientLinks
             return __('ربط رقم المتجر غير متاح له — فعّل صلاحية رقمه الخاص، أو أضف خدمته إن كانت تُباع له إضافةً.');
         }
 
-        $existing = WhatsAppConnections::forBusiness((int) $business->id);
+        /*
+         * ‏‏والرابطُ يخدم النوعين (يختار صاحبُ الرقم على صفحته)، فيُرفض حين **لا يبقى نوعٌ** يُربط به: كلُّ نوعٍ مفتوحٍ
+         * مربوطٌ أو محجوب. ومحلٌّ رقمُ تطبيق الأعمال عنده يعمل لا يُرفض له رابطُ رقم API — والعكس.
+         */
+        $kinds = WhatsAppOnboarding::coexistenceOpen()
+            ? [WhatsAppConnection::KIND_API, WhatsAppConnection::KIND_BUSINESS_APP]
+            : [WhatsAppConnection::KIND_API];
 
+        $reasons = [];
+
+        foreach ($kinds as $kind) {
+            $reason = self::kindRefusal($business, WhatsAppConnections::forBusinessKind((int) $business->id, $kind));
+
+            if ($reason === null) {
+                return null;
+            }
+
+            $reasons[] = $reason;
+        }
+
+        return $reasons[0];
+    }
+
+    /** ‏‏لماذا لا يُربط **هذا النوعُ** برابط — بحسب وصلته الحاليّة هو */
+    private static function kindRefusal(Business $business, ?WhatsAppConnection $existing): ?string
+    {
         // ‏‏وصلةُ تطبيق التاجر لا تُمسّ برابط — ولو مفصولة: صفُّها يحمل سرَّ تطبيقه وعنوانَ إشعاراته
         if (WhatsAppOwnApp::is($existing)) {
             return __('هذا المتجر ربط رقمه بتطبيقه على Meta — لا يُربط برابط.');
@@ -339,11 +364,12 @@ final class WhatsAppClientLinks
             return false;
         }
 
-        $connection = WhatsAppConnections::forBusiness((int) $link->business_id);
+        // ‏‏وصلةُ الرابط نفسُها لا الافتراضيّة: لمحلٍّ برقمين قد لا تكون وصلةُ الرابط هي الافتراضيّة
+        $connection = $link->whatsapp_connection_id
+            ? WhatsAppConnection::query()->forBusiness((int) $link->business_id)->find($link->whatsapp_connection_id)
+            : null;
 
-        return $connection !== null
-            && (int) $connection->id === (int) $link->whatsapp_connection_id
-            && WhatsAppOnboarding::awaitsRegistration($connection);
+        return $connection !== null && WhatsAppOnboarding::awaitsRegistration($connection);
     }
 
     /** @return array{ok: bool, message: string} */

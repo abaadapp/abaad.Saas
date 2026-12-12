@@ -1,10 +1,9 @@
-import { Link, usePage } from '@inertiajs/react';
+import { usePage } from '@inertiajs/react';
 import { Smartphone } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
 import StatusPill from '@/Components/StatusPill';
 import { SettingsPage, SettingsSection } from '@/Components/Settings';
-import { Button } from '@/Components/ui/button';
 import WhatsappBilling, { type MerchantBilling } from '@/Components/WhatsappBilling';
 import WhatsappLinkCard, { type LinkHealth, type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
 import type { EmbeddedConfig } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
@@ -50,14 +49,7 @@ export default function IntegrationsWhatsappBusiness() {
                     title="ما هذا؟"
                     description="تبقى تردّ من تطبيق واتساب للأعمال على هاتفك كما اعتدت، ويصل أبعاد ما يصل الرقم فتظهر محادثاتُه في صندوق المحادثات."
                     icon={Smartphone}
-                >
-                    <p className="text-[13px] leading-relaxed text-[#6b7280]" data-testid="business-app-vs-api">
-                        {t('هذا غير «واتساب API»: ذاك رقمٌ مخصّصٌ للنظام له صفحتُه. ولكلٍّ منهما ربطُه وفصلُه — فصلُ أحدهما لا يمسّ الآخر.')}
-                    </p>
-                    <Button asChild variant="outline" className="mt-3">
-                        <Link href={app.api_url} data-testid="business-app-api-link">{t('واتساب API')}</Link>
-                    </Button>
-                </SettingsSection>
+                />
 
                 {! linked && ! app.available && (
                     <p className="rounded-[10px] bg-[#fffbeb] px-3 py-2 text-[13px] text-[#b45309]" data-testid="business-app-closed">

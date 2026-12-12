@@ -13080,5 +13080,11 @@
     "فقد": "Loss",
     "زيادة غير مفسَّرة": "Unexplained surplus",
     "رصيد افتتاحيّ": "Opening balance",
-    "اعتماد الجرد المعتمد قبل تشغيل خصم المخزون": "Approving the approved stock count before stock deduction is turned on"
+    "اعتماد الجرد المعتمد قبل تشغيل خصم المخزون": "Approving the approved stock count before stock deduction is turned on",
+    "ملصق": "Sticker",
+    "[وصل :type لكنّه أكبر من :n ميجابايت فلم يُحفظ — اطلب إرسالَه أقصر.]": "[A :type arrived but it is larger than :n MB so it was not saved — ask for a shorter one.]",
+    "[رسالة صوتية]": "[Voice message]",
+    "[مقطع صوتي]": "[Audio clip]",
+    "[مقطع فيديو]": "[Video clip]",
+    "[ملصق]": "[Sticker]"
 }

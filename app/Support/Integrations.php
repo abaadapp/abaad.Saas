@@ -208,6 +208,14 @@ class Integrations
      *
      * @return list<array<string,mixed>>
      */
+    /** رقمُ API خاصٌّ بالمتجر مربوطٌ فعلًا (لا رقمُ تطبيق الأعمال، ولا رقمٌ فُصل) */
+    private static function hasOwnApiNumber(Business $business): bool
+    {
+        $line = WhatsAppConnections::forBusinessKind((int) $business->id, WhatsAppConnection::KIND_API);
+
+        return $line !== null && $line->status !== WhatsAppConnection::INACTIVE;
+    }
+
     public static function cards(Business $business): array
     {
         // ‏‏وإنستقرام لمن فُتح له وحده — بطاقةٌ لبابٍ يردّ 404 تكذب على من يضغطها
@@ -215,6 +223,11 @@ class Integrations
             self::INSTAGRAM => InstagramLink::available($business),
             // ‏‏وواتساب بزنس لمن يُفتح له أو لمن له رقمٌ مربوط — بطاقةٌ لبابٍ مغلقٍ تكذب
             self::WHATSAPP_BUSINESS => WhatsAppBusinessApp::visible($business),
+            /*
+             * ‏‏و«واتساب API» لمن رقمُه مربوطٌ به فعلًا وحده (قرارُ المالك 2026-12-12): التاجرُ الجديد يرى «واتساب بزنس»
+             * وحده — «ربط واتساب مع التطبيق». ومن له رقم API مربوط (كـRIBBON) تبقى بطاقتُه ليدير ربطه أو يفصله.
+             */
+            self::WHATSAPP => self::hasOwnApiNumber($business),
             default => true,
         }));
 

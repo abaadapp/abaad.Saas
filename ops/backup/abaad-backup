@@ -658,10 +658,15 @@ measure_check_sql() {  # $1 = file
     # psql commands: only these. Nothing that runs a program, writes a file, reads another file or reconnects elsewhere (\c, \!, \o, \i, \copy, \g file ...)
     bad="$(grep -v '^[[:space:]]*--' "$f" | grep -oE '\\[A-Za-z!?]+' | sort -u | grep -vxE '\\(echo|qecho|pset|set|unset|if|elif|else|endif|gset|quit)' | head -3 | tr '\n' ' ')"
     [ -z "$bad" ] || die "the SQL file uses psql commands that are not allowed: $bad"
+    # the session is a direct login as the unprivileged throwaway role (see cmd_measure), so a role switch could not escape anyway;
+    # these are refused on top of that, on the whole file (comments out, line breaks as spaces, any case)
+    local flat; flat="$(grep -v '^[[:space:]]*--' "$f" | tr '\n\r\t' '   ' | tr 'A-Z' 'a-z')"
+    bad="$(grep -oE '\bset[[:space:]]+(role|session|local)\b|set_config|session_authorization|\breset\b|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|lo_import|lo_export|lo_[a-z]+|\bcopy\b|dblink|postgres_fdw|\bdo\b|create[[:space:]]+(or[[:space:]]+replace[[:space:]]+)?(function|procedure|trigger|extension|role|user|database|schema|view|index|rule|operator|type)\b' <<< "$flat" | sort -u | head -3 | tr '\n' ' ')"
+    [ -z "$bad" ] || die "the SQL file uses something that is not allowed: $bad"
     # statements: SELECT / WITH, and CREATE TEMP TABLE for working sets (they vanish with the session); nothing else may change anything
-    bad="$(grep -v '^[[:space:]]*--' "$f" | grep -ioE '\b(insert|update|delete|truncate|alter|drop|grant|revoke|copy|vacuum|call|execute|do|reindex|cluster|lock|listen|notify|comment|security|reset|discard)\b' | sort -u | head -3 | tr '\n' ' ')"
+    bad="$(grep -oE '\b(insert|update|delete|truncate|alter|drop|grant|revoke|vacuum|call|execute|reindex|cluster|lock|listen|notify|comment|security|discard|prepare|declare|load|refresh)\b' <<< "$flat" | sort -u | head -3 | tr '\n' ' ')"
     [ -z "$bad" ] || die "the SQL file has statements that are not allowed: $bad"
-    grep -v '^[[:space:]]*--' "$f" | grep -ioE '\bcreate[[:space:]]+[a-z ]+' | grep -viE '^create[[:space:]]+temp(orary)?[[:space:]]+table' | head -1 | grep -q . \
+    grep -oE '\bcreate[[:space:]]+[a-z]+([[:space:]]+[a-z]+)?' <<< "$flat" | grep -vE '^create[[:space:]]+temp(orary)?[[:space:]]+table' | head -1 | grep -q . \
         && die "only CREATE TEMP TABLE is allowed in the SQL file"
     return 0
 }
@@ -687,10 +692,15 @@ cmd_measure() {  # $1 = latest|DAY|STAMP|path, $2 = the SQL file. A read-only lo
     STEP=measure
     local peak=""; [ -s "$W/samples" ] && peak="$(awk '{if($1>l)l=$1; if(m==""||$2<m)m=$2} END{printf "restore_peak_load=%.2f restore_min_free_mem_mb=%d", l/100, m}' "$W/samples")"
     say "MEASURE-COPY backup=$(basename "$F") key=$KEYUSED copy=$TMPDB tables=$TABLES rows=$ROWS restore_seconds=$SECS $MIG_NOTE $peak"
-    # every query goes to $TMPDB only, as the throwaway role (no rights anywhere else). The file was checked above: SELECTs and TEMP tables
-    # only (a temp table is read-only's one exception, so default_transaction_read_only is not forced on here); each statement is time-limited
-    local rc=0
-    psqlq "$TMPDB" -c "SET statement_timeout = '${MEASURE_STATEMENT_SECS:-120}s'" -f "$sql" || rc=$?
+    # the file runs in a session connected DIRECTLY as the throwaway role: LOGIN on this one database only, not a superuser, nothing
+    # inherited. (A superuser session plus SET ROLE can be undone by SET ROLE NONE; this cannot — there is nothing above it.)
+    local pass host port rc=0
+    pass="$(openssl rand -hex 16)"
+    psqlq postgres -c "ALTER ROLE \"$RTROLE\" LOGIN PASSWORD '$pass'" >/dev/null || die "cannot give the throwaway role a login"
+    [ "$(psqlq postgres -c "select rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls from pg_roles where rolname='$RTROLE'")" = f ] || die "the throwaway role has privileges — stopped"
+    if [ "$TEST_MODE" = 1 ]; then host="${PGHOST:-127.0.0.1}"; port="${PGPORT:-5432}"; else host=127.0.0.1; port="$(psqlq postgres -c 'show port')"; fi
+    PGPASSWORD="$pass" PGCONNECT_TIMEOUT=10 psql -Xq -h "$host" -p "$port" -U "$RTROLE" -d "$TMPDB" \
+        -c "SET statement_timeout = '${MEASURE_STATEMENT_SECS:-120}s'" -f "$sql" </dev/null || rc=$?
     [ -z "$TIMER" ] || { kill "$TIMER" 2>/dev/null; TIMER=""; }
     say "MEASURE-DONE psql_exit=$rc total_seconds=$(( $(date +%s) - t0 ))"
     say "The isolated database $TMPDB, its role and the decrypted files are being dropped now; production was not read or changed."

@@ -134,6 +134,32 @@ check "M15 a SQL file that reconnects (\\c abaad) is refused before anything is 
 check "M16 a SQL file that runs a program (\\!) is refused" refuses '\! id'
 check "M17 a SQL file that writes (insert/update/delete/drop/alter/grant) is refused" bash -c "$(declare -f refuses leftovers Q); W='$W'; TOOL='$TOOL'; export PGHOST='$SOCK' PGPORT='$PORT' PGUSER=test; refuses 'insert into businesses(name) values (1);' && refuses 'drop table orders;' && refuses 'update orders set total = 0;' && refuses 'create table x(a int);'"
 check "M18 a SQL file that writes to a file (\\o, \\copy) is refused" bash -c "$(declare -f refuses leftovers Q); W='$W'; TOOL='$TOOL'; export PGHOST='$SOCK' PGPORT='$PORT' PGUSER=test; refuses '\\o /tmp/x' && refuses '\\copy orders to /tmp/y'"
+# the ways out of the throwaway role (a reviewer's list): each is refused before anything is restored
+i=0; esc_ok=1
+while IFS= read -r q; do
+    i=$((i + 1))
+    refuses "$q" || { esc_ok=0; echo "   NOT refused: $q"; }
+done <<'LIST'
+SET ROLE NONE;
+set   session   authorization default;
+RESET ROLE;
+select set_config('role','none',false);
+select pg_read_file('/var/www/abaad/.env');
+select pg_read_binary_file('/etc/passwd');
+select pg_ls_dir('/');
+select pg_terminate_backend(1);
+select pg_cancel_backend(1);
+select lo_import('/etc/passwd');
+select lo_export(1, '/tmp/x');
+select * from dblink('dbname=abaad', 'select 1') as t(a int);
+DO $$ begin perform 1; end $$;
+create function f() returns int as 'select 1' language sql;
+create procedure p() language sql as 'select 1';
+copy orders to '/tmp/x';
+LIST
+i=$((i + 1)); refuses $'select 1; set\n  role none;' || { esc_ok=0; echo '   NOT refused: set / newline / role'; }
+check "M18b $i ways out of the throwaway role (SET ROLE/SESSION AUTHORIZATION/RESET/set_config/file and backend functions/lo_*/dblink/DO/CREATE FUNCTION/PROCEDURE/COPY, also across line breaks) are all refused" test "$esc_ok" = 1
+check "M18c the file runs as the throwaway role itself (session_role abaad_rt_*, is_superuser off)" grep -qE 'abaad_rt_[0-9]+ +\| off *$' "$W/run.out"
 check "M19 'abaad' is unchanged after all the refusals" test "$FP0" = "$(fingerprint)"
 
 # ── an interruption in the middle of the restore (Ctrl-C): everything is cleaned ─

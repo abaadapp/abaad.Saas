@@ -75,7 +75,7 @@ select case when to_regclass('public.boutique_invoice_lines') is not null then '
 \echo ===== 0. THE RESTORED DATABASE =====
 select current_database() as db, pg_size_pretty(pg_database_size(current_database())) as size,
        (select max(migration) from migrations) as last_migration, current_date as server_date,
-       (select count(*) from businesses where id = :biz) as shop_found;
+       (select count(*) from businesses where id = :biz) as shop_found, current_user as session_role, current_setting('is_superuser') as is_superuser;
 
 \echo
 \echo ===== 1. SETTINGS THAT CHANGE THE RULE (shop :biz; no row = off / not set) =====

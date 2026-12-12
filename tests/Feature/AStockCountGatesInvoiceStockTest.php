@@ -894,4 +894,30 @@ class AStockCountGatesInvoiceStockTest extends TestCase
         $this->assertSame(500.0, $this->balance('inventory'));
         $this->assertSame(0, $this->shelf($this->vase));
     }
+
+    public function test_the_invoice_screen_asks_the_stock_question_and_the_issue_door_enforces_the_answer(): void
+    {
+        $draft = $this->oldDraftThenCountedAndActive(10, 94);
+        $this->get(route('admin.customerInvoices.show', $draft->id))->assertInertia(fn ($page) => $page
+            ->where('stockQuestion.kind', 'decision')
+            ->where('stockQuestion.lines.0.max', 6)
+            ->where('stockQuestion.lines.0.qty', 10));
+
+        // بلا قرارٍ: يُرفض ويبقى مسودّةً
+        $this->post(route('admin.customerInvoices.issue', $draft->id))->assertSessionHasErrors('stock_decision');
+        $this->assertSame(CustomerInvoice::DRAFT, $draft->fresh()->status);
+
+        $item = $draft->items()->first();
+        $this->post(route('admin.customerInvoices.issue', $draft->id), ['stock_decision' => ['note' => 'ستٌّ خرجت قبل الجرد', 'exempt' => [$item->id => '6']]])->assertSessionHasNoErrors();
+        $this->assertSame(CustomerInvoice::ISSUED, $draft->fresh()->status);
+        $this->assertSame(4, $this->issueMoves($draft));
+    }
+
+    public function test_a_new_draft_shows_no_stock_question_and_a_frozen_branch_shows_the_freeze(): void
+    {
+        $fresh = $this->draft([$this->line($this->vase, 1)]);
+        $this->get(route('admin.customerInvoices.show', $fresh->id))->assertInertia(fn ($page) => $page->where('stockQuestion', null));
+        StockCounts::start($this->owner, $this->main->id);
+        $this->get(route('admin.customerInvoices.show', $fresh->id))->assertInertia(fn ($page) => $page->where('stockQuestion.kind', 'frozen'));
+    }
 }

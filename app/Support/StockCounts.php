@@ -373,7 +373,8 @@ final class StockCounts
             $allowed = self::GAIN_REASONS;
         }
         if (! in_array($r, $allowed, true)) {
-            throw $bad(__('اختر سببًا لكلّ فرق (:r)', ['r' => implode(' | ', $allowed)]));
+            $names = ['unrecorded_cost' => __('تكلفة مبيعات غير مسجّلة'), 'damage' => __('تلف'), 'loss' => __('فقد'), 'surplus' => __('زيادة غير مفسَّرة'), 'opening' => __('رصيد افتتاحيّ'), 'prior_expense' => __('مشتريات قُيّدت مصروفًا سابقًا')];
+            throw $bad(__('اختر سببًا لكلّ فرق (:r)', ['r' => implode(' | ', array_map(fn ($k) => $names[$k] ?? $k, $allowed))]));
         }
         if ($l->kind === 'consigned' || $l->delta < 0) {
             return $r;

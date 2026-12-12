@@ -316,9 +316,7 @@ final class InvoiceStock
             return;
         }
 
-        $old = ($locked->created_at && $locked->created_at->lt($baseline->started_at))
-            || ($locked->issued_at && Carbon::parse($locked->issued_at)->startOfDay()->lt($baseline->started_at->copy()->startOfDay()));
-        if (! $old) {
+        if (! self::predates($locked, $baseline)) {
             return;
         }
 
@@ -400,6 +398,59 @@ final class InvoiceStock
         $locked->forceFill([
             'stock_decision_note' => $note, 'stock_decided_by' => auth()->id(), 'stock_decided_at' => now(),
         ])->save();
+    }
+
+
+    /** أسبقت الفاتورةُ جردَ فرعها: كُتبت قبل بدئه، أو بتاريخٍ يسبق يومَه؟ */
+    private static function predates(CustomerInvoice $invoice, StockCount $baseline): bool
+    {
+        return ($invoice->created_at && $invoice->created_at->lt($baseline->started_at))
+            || ($invoice->issued_at && Carbon::parse($invoice->issued_at)->startOfDay()->lt($baseline->started_at->copy()->startOfDay()));
+    }
+
+    /**
+     * ما تسأله شاشةُ الفاتورة قبل إصدارها — للقراءة وحدها (الخادمُ يعيد السؤالَ تحت القفل في `resolve`).
+     *
+     * @return array{kind: string, message: string, at?: string, lines?: list<array{item_id: int, description: string, qty: int, max: int}>}|null
+     */
+    public static function question(CustomerInvoice $invoice): ?array
+    {
+        if ($invoice->status !== CustomerInvoice::DRAFT || $invoice->coversOrders()) {
+            return null;
+        }
+        $bid = (int) $invoice->business_id;
+        $shelf = self::shelfBranch($invoice);
+
+        if (! self::on($bid)) {
+            return StockCounts::frozen($bid, $shelf)
+                ? ['kind' => 'frozen', 'message' => __('الإصدار اليدويّ مجمَّد في هذا الفرع: جردٌ معتمَدٌ بانتظار تشغيل السياسة. شغّلها أو أعد الجرد.')]
+                : null;
+        }
+
+        $baseline = StockCounts::baseline($bid, $shelf);
+        if ($baseline === null) {
+            return StockCount::where('business_id', $bid)->whereNotNull('activated_at')->whereNull('retired_at')->exists()
+                ? ['kind' => 'new_branch', 'message' => __('هذا الفرع لم يُجرَد بعد تشغيل خصم المخزون — اجرده واعتمد جرده قبل إصدار فواتيره.')]
+                : null;
+        }
+        if ($invoice->stock_decided_at !== null || ! self::predates($invoice, $baseline)) {
+            return null;
+        }
+
+        $linked = DB::table('stock_count_covered_invoices')->where('stock_count_id', $baseline->id)->where('customer_invoice_id', $invoice->id)->pluck('quantity', 'product_id');
+        $lines = [];
+        foreach (self::lines($invoice) as $l) {
+            if (! ($l['product'] ?? null) || ($l['no_stock'] ?? false)) {
+                continue;
+            }
+            $lines[] = [
+                'item_id' => (int) $l['item_id'], 'description' => (string) ($l['description'] ?? $l['product']->name), 'qty' => (int) $l['qty'],
+                // السقفُ الأعلى للصنف المفرد؛ وللوصفة يحسبه الخادمُ لكلّ مكوّن عند الإصدار
+                'max' => ($l['has_recipe'] ?? false) || ! empty($l['addons']) ? (int) $l['qty'] : min((int) $l['qty'], (int) ($linked[(int) $l['product']->id] ?? 0)),
+            ];
+        }
+
+        return ['kind' => 'decision', 'message' => __('هذه الفاتورة سبقت جردَ الفرع (:at): اكتب قرارَ المخزون وملاحظته — هل خرج شيءٌ من بنودها قبل الجرد؟', ['at' => $baseline->started_at->format('Y-m-d H:i')]), 'at' => $baseline->started_at->format('Y-m-d H:i'), 'lines' => $lines];
     }
 
     /** @return array<int, int> [بند الفاتورة => ما أُعفي] */

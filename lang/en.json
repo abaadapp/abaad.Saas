@@ -13060,5 +13060,12 @@
     "بندٌ بإضافات: يُعفى كلُّه أو لا يُعفى جزئيًّا. أصدره بخصم، أو أعفِ كمّيّته كاملة.": "A line with add-ons is exempted whole or not at all. Issue it with a deduction, or exempt its full quantity.",
     "هذه الفاتورة لم يحسبها الجردُ المعتمد لهذا الصنف (#:p، المطلوب :q، المحسوب :l) — أصدرها بخصم، أو أعد فتح الجرد.": "The approved count did not account for this invoice for this item (#:p, requested :q, accounted :l) — issue it with a deduction, or reopen the count.",
     "مصدر الرصيد": "Balance source",
-    "إعادة العدّ": "Recount"
+    "إعادة العدّ": "Recount",
+    "قرار المخزون قبل الإصدار": "Stock decision before issuing",
+    "اكتب لكلّ بندٍ كمّيّةَ ما خرج من المحلّ قبل الجرد (صفر = لم يخرج شيء، فيُخصم كلّه الآن). لا يُقبل إلا بقدر ما غطّاه الجردُ المعتمد.": "For each line enter the quantity that left the shop before the count (zero = nothing left, so all of it is deducted now). Accepted only as far as the approved count covers it.",
+    "حتى :n": "up to :n",
+    "ملاحظة القرار (إلزامية): من أين عرفت أنّ البضاعة خرجت أو لم تخرج؟": "Decision note (required): how do you know the goods left or did not leave?",
+    "فقد": "Loss",
+    "زيادة غير مفسَّرة": "Unexplained surplus",
+    "رصيد افتتاحيّ": "Opening balance"
 }

@@ -50,7 +50,8 @@ const REASONS_DOWN = ['unrecorded_cost', 'damage', 'loss'];
 const REASONS_CONSIGNED_DOWN = ['damage', 'loss'];
 
 export default function StockCount() {
-    const { branches, counts, products, missing, policyOn, mayCount, mayApprove, hours } = usePage<PageProps<Props>>().props;
+    const { branches, counts, products, missing, policyOn, mayCount, mayApprove, hours, errors } = usePage<PageProps<Props>>().props;
+    const refused = Object.values((errors ?? {}) as Record<string, string>).filter(Boolean);
     const t = useTranslate();
     const [branch, setBranch] = useState<string>(branches[0] ? String(branches[0].id) : '');
     const [rows, setRows] = useState<Record<number, Partial<Row>>>({});
@@ -116,6 +117,16 @@ export default function StockCount() {
                 )}
                 {missing.length === 0 && !policyOn && <p className="mt-3 text-[13px] text-green-700">{t('الشروط مكتملة: يمكن لصاحب النشاط تشغيل السياسة من «السياسات المحاسبية».')}</p>}
             </Card>
+
+            {refused.length > 0 && (
+                <Card role="alert" data-testid="count-refused" className="mb-4 border-[#fecaca] bg-[#fef2f2] p-3 text-[13px] text-[#b91c1c]">
+                    <ul className="list-disc ps-5">
+                        {refused.map((m) => (
+                            <li key={m}>{m}</li>
+                        ))}
+                    </ul>
+                </Card>
+            )}
 
             {!open && mayCount && (
                 <Card className="mb-4 p-4">

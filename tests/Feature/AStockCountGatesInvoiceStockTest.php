@@ -862,4 +862,36 @@ class AStockCountGatesInvoiceStockTest extends TestCase
         $this->assertSame(5.0 * 4, $this->balance('other_expenses'), 'الجرد السريع كما كان: 5900');
         $this->refused(fn () => $this->activate(), 'لا جردَ معتمدًا');
     }
+
+    public function test_the_reconcile_command_discloses_a_net_credit_on_5120_a_split_period_and_the_count_date(): void
+    {
+        $draft = $this->draft([$this->line($this->vase, 4)], '2027-01-20');
+        Carbon::setTestNow('2027-02-10 11:00:00');
+        $this->approvedCount($this->main, [
+            $this->vase->id => ['counted' => 96, 'reason' => 'unrecorded_cost'],
+            $this->rose->id => ['counted' => 140, 'reason' => 'surplus', 'recounted' => true, 'source_note' => 'أُعيد العدّ مرّتين ولا استلام', 'approver_name' => 'سالم'],
+        ]);
+        $this->activate();
+        Carbon::setTestNow('2027-02-10 12:00:00');
+        CustomerInvoices::issue($draft, $this->owner->id, ['note' => 'خرجت قبل الجرد', 'exempt' => [$draft->items()->first()->id => 4]]);
+
+        $this->artisan('stock:invoice-reconcile', ['business' => $this->shop->id])
+            ->expectsOutputToContain('warn-5120: 2027-02')
+            ->expectsOutputToContain('split-period: 1')
+            ->expectsOutputToContain('count-date:')
+            ->expectsOutputToContain('expense-vs-5120:')
+            ->assertSuccessful();
+    }
+
+    public function test_opening_value_cannot_exceed_the_counted_value_less_the_book_inventory_balance(): void
+    {
+        Product::where('business_id', $this->shop->id)->update(['quantity' => 0]);
+        // مخزونٌ مقيَّدٌ أصلًا في 1400 بـ500: فرصيدٌ افتتاحيٌّ بـ80 فوقه يُضاعف الأصل
+        Ledger::post($this->shop->id, 'قيد مخزون سابق', [['account' => 'inventory', 'debit' => 500], ['account' => 'capital', 'credit' => 500]], now(), 'يدوي');
+        $count = StockCounts::start($this->owner, $this->main->id);
+        $this->fill($this->owner, $count, [$this->vase->id => $this->opening()]);
+        $this->refused(fn () => StockCounts::approve($this->owner, $count, 'سالم'), 'يفوق قيمةَ المعدود');
+        $this->assertSame(500.0, $this->balance('inventory'));
+        $this->assertSame(0, $this->shelf($this->vase));
+    }
 }

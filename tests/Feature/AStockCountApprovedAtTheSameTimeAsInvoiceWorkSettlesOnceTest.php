@@ -48,6 +48,8 @@ class AStockCountApprovedAtTheSameTimeAsInvoiceWorkSettlesOnceTest extends TestC
 
     private const EXEMPT = 'auth()->setUser(App\Models\User::findOrFail($ids["owner"])); $inv = App\Models\CustomerInvoice::findOrFail($ids["invoices"][$hand]); try { App\Support\CustomerInvoices::issue($inv, $ids["owner"], ["note" => "خرجت قبل الجرد", "exempt" => [$inv->items()->first()->id => 6]]); return "issued"; } catch (Illuminate\Validation\ValidationException|RuntimeException $e) { return "refused"; }';
 
+    private const EXEMPT_THREE = 'auth()->setUser(App\Models\User::findOrFail($ids["owner"])); $inv = App\Models\CustomerInvoice::findOrFail($ids["invoices"][$hand]); try { App\Support\CustomerInvoices::issue($inv, $ids["owner"], ["note" => "خرجت قبل الجرد", "exempt" => [$inv->items()->first()->id => 3]]); return "issued"; } catch (Illuminate\Validation\ValidationException|RuntimeException $e) { return "refused"; }';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -155,6 +157,25 @@ class AStockCountApprovedAtTheSameTimeAsInvoiceWorkSettlesOnceTest extends TestC
         $this->assertSame(['approved', 'refused'], collect($outs)->sort()->values()->all());
         $this->assertSame(90, $this->shelf());
         $this->assertSame(1, DB::table('stock_adjustments')->count());
+        $this->assertBooksBalanced();
+    }
+
+    public function test_partial_exemptions_of_two_invoices_and_a_repeated_one_at_once_use_the_coverage_exactly_once(): void
+    {
+        $a = $this->draft(3);
+        $b = $this->draft(3);
+        DB::table('customer_invoices')->whereIn('id', [$a->id, $b->id])->update(['created_at' => now()->subHour()]);
+        $this->baseline(94);   // نقص 6: 3 للأولى و3 للثانية
+        $ids = ['invoices' => [$a->id, $b->id, $a->id], 'owner' => $this->owner->id];
+
+        $outs = $this->raceInProcesses([self::EXEMPT_THREE, self::EXEMPT_THREE, self::EXEMPT_THREE], $ids, [InvoiceStock::KEY]);
+
+        $this->assertNotContains('deadlock', $outs);
+        $this->assertSame(['issued', 'issued', 'issued'], $outs);
+        $this->assertSame(6, (int) DB::table('stock_count_lines')->value('exempted_qty'), 'لا يُستهلك أكثرُ من التغطية ولا أقلّ');
+        $this->assertSame(2, DB::table('customer_invoice_stock_exemptions')->count(), 'إعفاءٌ لكلّ فاتورةٍ مرّةً واحدة');
+        $this->assertSame(94, $this->shelf(), 'لا خصمَ للكمّيّة المعفاة');
+        $this->assertSame(0, DB::table('inventory_movements')->where('source_type', InvoiceStock::SOURCE)->count());
         $this->assertBooksBalanced();
     }
 }

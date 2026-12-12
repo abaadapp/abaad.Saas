@@ -31,6 +31,8 @@ export interface MerchantBilling {
     may_retry: boolean;
     requested_at: string | null;
     proven_at: string | null;
+    /** لمحلٍّ برقمين: حالُ فوترة كلٍّ منهما على حدة (`WhatsAppBillingLock::merchantView`) */
+    lines?: (Omit<MerchantBilling, 'lines'> & { kind: 'api' | 'business_app' })[];
 }
 
 const PAYMENT_PAGE = 'https://business.facebook.com/latest/billing_hub/payment_methods/';
@@ -41,12 +43,27 @@ const PAYMENT_PAGE = 'https://business.facebook.com/latest/billing_hub/payment_m
  * ولا يُرفع ملفٌّ هنا: صورةُ صفحة الدفع قد تحمل رقم بطاقة. يُرسلها لفريق أبعاد بعد أن يخفيه.
  */
 export default function WhatsappBilling({ billing, mayManage }: { billing: MerchantBilling; mayManage: boolean }) {
+    // ‏‏لمحلٍّ برقمين: بطاقةٌ لكلّ رقم بنوعه — وبرقمٍ واحد البطاقةُ كما كانت
+    if (billing.lines && billing.lines.length > 1) {
+        return (
+            <div className="space-y-3" data-testid="wa-billing-lines">
+                {billing.lines.map((line) => (
+                    <BillingLine key={line.kind} billing={line} mayManage={mayManage} kind={line.kind} />
+                ))}
+            </div>
+        );
+    }
+
+    return <BillingLine billing={billing} mayManage={mayManage} />;
+}
+
+function BillingLine({ billing, mayManage, kind }: { billing: Omit<MerchantBilling, 'lines'>; mayManage: boolean; kind?: 'api' | 'business_app' }) {
     const t = useTranslate();
     const [busy, setBusy] = useState<'request' | 'retry' | null>(null);
     const [error, setError] = useState<string | null>(null);
 
     const send = (what: 'request' | 'retry') =>
-        router.post(route(`admin.integrations.whatsapp.billing.${what}`), {}, {
+        router.post(route(`admin.integrations.whatsapp.billing.${what}`), kind ? { kind } : {}, {
             preserveScroll: true,
             onStart: () => setBusy(what),
             onFinish: () => setBusy(null),
@@ -55,9 +72,12 @@ export default function WhatsappBilling({ billing, mayManage }: { billing: Merch
         });
 
     return (
-        <div className="rounded-[12px] border border-[var(--ui-border,#e8e8e8)] bg-white p-4 text-[13px]" data-testid="wa-billing" data-state={billing.state}>
+        <div className="rounded-[12px] border border-[var(--ui-border,#e8e8e8)] bg-white p-4 text-[13px]" data-testid="wa-billing" data-state={billing.state} data-kind={kind}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold text-[#111]">{t('رسوم واتساب')}</p>
+                <p className="font-semibold text-[#111]">
+                    {t('رسوم واتساب')}
+                    {kind && <> — {kind === 'business_app' ? t('رقم تطبيق واتساب للأعمال') : t('رقم API')}</>}
+                </p>
                 <StatusPill state={BILLING_PILL[billing.state]} label={billing.label} />
             </div>
             <p className="mt-1 leading-relaxed text-[#6b7280]">

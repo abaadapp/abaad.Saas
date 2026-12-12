@@ -320,6 +320,7 @@ export const TRANSFER_ACTIONS = [
 export const INVENTORY_TABS: SectionTab[] = [
     { label: 'المنتجات', routeName: 'admin.inventory.index', section: 'inventory' },
     { label: 'عمليات جرد المخزون', routeName: 'admin.inventory.stocktake', section: 'inventory' },
+    { label: 'الجرد المعتمد', routeName: 'admin.inventory.stockCount', section: 'inventory', action: 'stock.count' },
     { label: 'سجل المخزون', routeName: 'admin.inventory.adjustments', section: 'inventory' },
     { label: 'إشعار استلام بضاعة', routeName: 'admin.inventory.receipts', section: 'inventory', action: 'receipt.view' },
     // للمؤسسات — ولمن له فعلٌ في التحويلات (`Permissions::TRANSFER_ACTIONS`)

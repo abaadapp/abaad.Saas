@@ -167,7 +167,8 @@ class WhatsAppOrderCheckout
                  * يمسك الصنفَ ويطلب المتجر، وهذه تمسك المتجرَ وتطلب الصنف. فيُقفل هنا
                  * كما يقفله البيع (`StockLedger::lockShelves`)، وما بعده كما كان.
                  */
-                StockLedger::lockShelves($bid, array_column($preview['items'], 'product_id'));
+                // ومع سياسة المخزون: ومكوّناتُ الوصفات وأصنافُ الإضافات — الإصدارُ في هذه المعاملة يُخرجها (`InvoiceStock::shelvesOf`)
+                StockLedger::lockShelves($bid, InvoiceStock::shelvesOf($bid, $preview['items']));
 
                 $locked = WhatsAppOrderSession::whereKey($session->id)->lockForUpdate()->firstOrFail();
 

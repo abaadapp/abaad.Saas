@@ -44,7 +44,8 @@ use RuntimeException;
  *
  * عادت إلى الرفّ: يُنقص مستحقُّها. تلفت أو لم تعد، أو لم يُتحقَّق منها: تبقى للبوتيك — كما
  * يُفعل عند إلغاء طلب (`BoutiqueDues::cancel`). وما لم يُتحقَّق منه يُقال بعدُ (`cameBack`).
- * ولا مخزونَ هنا: فاتورةُ العميل لا تُخرج من الرفّ ولا تُعيد إليه.
+ * ولا مخزونَ هنا: خروجُ الورقة من الرفّ وردُّها بالإلغاء بابُ `InvoiceStock` (خلف سياسة `invoice_stock`)، لا هذا المحوّل
+ * — فهو يقرأ بنودَها فقط ويحسب قطعَ البوتيك.
  */
 final class BoutiqueInvoicePieces
 {
@@ -113,6 +114,16 @@ final class BoutiqueInvoicePieces
         }
 
         return $out;
+    }
+
+    /**
+     * المحوّلُ نفسُه لمن يقرأ الورقةَ بنودَ بيع — مخزونُها (`InvoiceStock`) — فلا يُكتب محوّلٌ ثانٍ.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function saleLines(CustomerInvoice $invoice): array
+    {
+        return self::lines($invoice);
     }
 
     private static function addon(Addon $a, float $qty, ?int $itemId): array

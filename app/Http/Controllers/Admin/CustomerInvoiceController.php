@@ -290,6 +290,8 @@ class CustomerInvoiceController extends Controller
 
         return Inertia::render('Admin/CustomerInvoices/Show', [
             'may' => $this->may(),
+            // قرارُ المخزون قبل الإصدار (#392): فاتورةٌ سبقت جردَ فرعها، أو إصدارٌ مجمَّدٌ أو فرعٌ لم يُجرد — السياسةُ المشغّلةُ وحدها
+            ...(($stockQuestion = \App\Support\InvoiceStock::question($invoice)) !== null ? ['stockQuestion' => $stockQuestion] : []),
             /*
              * روابطُ دفع هذه الفاتورة — وحالُ Paymob ومن يملك الطلب.
              *
@@ -1679,7 +1681,7 @@ class CustomerInvoiceController extends Controller
                  * رقم — فيقول التنبيهُ «أُنشئت الفاتورة » وينتهي عند الفراغ.
                  */
                 if ($request->boolean('issue')) {
-                    $invoice = CustomerInvoices::issue($invoice, auth()->id());
+                    $invoice = CustomerInvoices::issue($invoice, auth()->id(), $request->input('stock_decision'));
                 }
 
                 /*
@@ -1880,7 +1882,7 @@ class CustomerInvoiceController extends Controller
         abort_if(! auth()->user()?->may(Permissions::CUSTOMER_INVOICE_ISSUE), 403);
 
         try {
-            $invoice = CustomerInvoices::issue($this->find($id), auth()->id());
+            $invoice = CustomerInvoices::issue($this->find($id), auth()->id(), request()->input('stock_decision'));
         } catch (RuntimeException $e) {
             return back()->withErrors(['invoice' => $e->getMessage()]);
         }

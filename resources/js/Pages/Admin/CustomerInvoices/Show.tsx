@@ -251,11 +251,18 @@ interface PieceBack {
 
 /** فاتورةُ عميل — بنودُها وتحصيلاتُها وما بقي منها */
 export default function CustomerInvoiceShow() {
-    const { invoice, may, bank_accounts, methods, bank_methods, paper, paymentLinks, paymentLinkFailure, preparation, loyalty, collection, mayOpenReceipts, boutiquePieces = [], boutiqueShares = [], boutiqueWaiting = [], mayEdit, revisions, corrections, boutiquePiecesPreview = null, boutiqueWaitingNeeds = null, whatsappSend = null, context, flash } =
+    const { invoice, may, bank_accounts, methods, bank_methods, paper, paymentLinks, paymentLinkFailure, preparation, loyalty, collection, mayOpenReceipts, boutiquePieces = [], boutiqueShares = [], boutiqueWaiting = [], mayEdit, revisions, corrections, boutiquePiecesPreview = null, boutiqueWaitingNeeds = null, whatsappSend = null, stockQuestion = null, context, flash } =
         usePage<
             PageProps<{
                 invoice: Invoice;
                 may: May;
+                /** سؤالُ المخزون قبل الإصدار (#392): قرارٌ لفاتورةٍ سبقت الجرد، أو تجميدٌ، أو فرعٌ لم يُجرد */
+                stockQuestion?: {
+                    kind: 'frozen' | 'new_branch' | 'decision';
+                    message: string;
+                    at?: string;
+                    lines?: { item_id: number; description: string; qty: number; max: number }[];
+                } | null;
                 bank_accounts: BankRow[];
                 /** وسائلُ التحصيل — من `CustomerPayments::METHODS` لا مكتوبةً هنا */
                 methods: string[];
@@ -307,7 +314,9 @@ export default function CustomerInvoiceShow() {
     const [crediting, setCrediting] = useState(false);
     const [previewing, setPreviewing] = useState(false);
 
-    const issue = useForm({});
+    const issue = useForm<{ stock_decision: { note: string; exempt: Record<number, string> } }>({ stock_decision: { note: '', exempt: {} } });
+    const issueErrors = issue.errors as Record<string, string | undefined>;
+    const stockBlocked = stockQuestion?.kind === 'frozen' || stockQuestion?.kind === 'new_branch';
 
     /*
      * والرفعُ والحذفُ يمرّان على البابين القائمين — لا نسخةَ ثانية من
@@ -351,7 +360,7 @@ export default function CustomerInvoiceShow() {
                             </Button>
                         )}
                         {invoice.status === 'مسودة' && may.issue && (
-                            <Button disabled={issue.processing} onClick={() => issue.post(`/admin/customer-invoices/${invoice.id}/issue`, { preserveScroll: true })}>
+                            <Button disabled={issue.processing || stockBlocked} data-testid="issue-button" onClick={() => issue.post(`/admin/customer-invoices/${invoice.id}/issue`, { preserveScroll: true })}>
                                 {t('إصدار الفاتورة')}
                             </Button>
                         )}
@@ -428,6 +437,56 @@ export default function CustomerInvoiceShow() {
                 الآن وما يجوز. وكان الردُّ يقع في نموذجٍ لا يقرؤه أحد: يضغط
                 التاجرُ «إصدار» فلا يصدر شيءٌ ولا يُقال شيء.
             */}
+            {/* قرارُ المخزون (#392): سؤالٌ إلزاميٌّ لا يُتخطّى — والخادمُ يعيده تحت القفل ويرفض إصدارًا بلا قرار */}
+            {invoice.status === 'مسودة' && stockQuestion && (
+                <Card data-testid="stock-decision" className="mb-4 p-4 text-[13px]">
+                    <p className="mb-2 font-semibold">{t('قرار المخزون قبل الإصدار')}</p>
+                    <p className="mb-3">{stockQuestion.message}</p>
+                    {stockQuestion.kind === 'decision' && (
+                        <>
+                            <p className="mb-2 text-[#6b7280]">{t('اكتب لكلّ بندٍ كمّيّةَ ما خرج من المحلّ قبل الجرد (صفر = لم يخرج شيء، فيُخصم كلّه الآن). لا يُقبل إلا بقدر ما غطّاه الجردُ المعتمد.')}</p>
+                            <table className="mb-3 w-full">
+                                <tbody>
+                                    {(stockQuestion.lines ?? []).map((l) => (
+                                        <tr key={l.item_id}>
+                                            <td className="py-1">
+                                                {l.description} × {l.qty}
+                                            </td>
+                                            <td className="py-1">
+                                                <Input
+                                                    inputMode="numeric"
+                                                    dir="ltr"
+                                                    data-testid={`exempt-${l.item_id}`}
+                                                    className="h-8 w-24"
+                                                    value={issue.data.stock_decision.exempt[l.item_id] ?? ''}
+                                                    onChange={(e) =>
+                                                        issue.setData('stock_decision', { ...issue.data.stock_decision, exempt: { ...issue.data.stock_decision.exempt, [l.item_id]: e.target.value } })
+                                                    }
+                                                />
+                                                <span className="ms-2 text-[11px] text-[#9ca3af]">{t('حتى :n', { n: l.max })}</span>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                            <textarea
+                                data-testid="stock-note"
+                                className="w-full rounded border p-2"
+                                rows={2}
+                                placeholder={t('ملاحظة القرار (إلزامية): من أين عرفت أنّ البضاعة خرجت أو لم تخرج؟')}
+                                value={issue.data.stock_decision.note}
+                                onChange={(e) => issue.setData('stock_decision', { ...issue.data.stock_decision, note: e.target.value })}
+                            />
+                        </>
+                    )}
+                    {(issueErrors.stock_decision || issueErrors.stock) && (
+                        <p role="alert" data-testid="stock-decision-error" className="mt-2 text-[#b91c1c]">
+                            {issueErrors.stock_decision ?? issueErrors.stock}
+                        </p>
+                    )}
+                </Card>
+            )}
+
             {(issue.errors as Record<string, string | undefined>).invoice && (
                 <Card role="alert" data-testid="issue-refused" className="mb-4 border-[#fecaca] bg-[#fef2f2] p-3 text-[13px] text-[#b91c1c]">
                     {(issue.errors as Record<string, string | undefined>).invoice}

@@ -116,6 +116,12 @@ final class AccountingPolicies
             'warning' => 'من يوم التشغيل تُحسب عمولةُ كلّ بندٍ بوتيكيٍّ إلى أقرب بيسة والنصفُ إلى أعلى ثمّ تُجمع، في الكشف والورقة والتقرير وقسم المبيعات، فلا يبقى فرقُ تقريبٍ بينها. وقد يختلف مستحقُّ البوتيك في الورقة بيسةً لكلّ بند عن القاعدة الحالية (جمعُ الصنف ثمّ تقريبُه). ويُطبَّق عند إصدار الورقة، فيشمل ما بيع قبل التشغيل ولم تحمله ورقةٌ بعد: أصدر الأوراق القديمة أوّلًا. الأوراقُ الصادرة قبل التشغيل تبقى بقاعدتها، ومرتجعُها يُحسب بها. قرارٌ محاسبيّ: لا يُشغَّل إلّا بموافقة المحاسب.',
             'available' => true,
         ],
+        // الخيار «أ» · القرار 10 وق1–ق9 — فاتورةُ العميل تُخرج أصنافَها من الرفّ يومَ إصدارها (`InvoiceStock`)
+        'invoice_stock' => [
+            'label' => 'خصم المخزون عند إصدار فاتورة العميل',
+            'warning' => 'من يوم التشغيل تُخرج كلُّ فاتورة عميلٍ بلا طلب أصنافَها من الرفّ يومَ إصدارها — الصنفَ نفسَه، أو مكوّناتِ وصفته، أو ما تأكله إضافاتُه — بعد أن يُفحص أنّ رصيد فرعها يكفي الكمّيّةَ كلَّها كما في الصندوق، وتُقيَّد تكلفتُها بلقطة المتوسّط المرجّح ساعتَها. والمسودّةُ لا تُخرج شيئًا، والفاتورةُ المولودة من طلبٍ لا تُخرج ثانيةً، والخدمةُ لا تُخرج. وإلغاءُ الفاتورة يعيد ما خرج مرّةً واحدة. ما صدر قبل التشغيل لا يُخرج شيئًا ولا يُعاد حسابه، وما خرج أثناءه يبقى إن أُطفئ. اعمل جردًا قبل التشغيل. قرارٌ محاسبيّ: لا يُشغَّل إلّا بموافقة المحاسب والمالك.',
+            'available' => false,
+        ],
         // #272 · القرار 1 «ب» — العمولةُ قبل الضريبة المشمولة
         'boutique_commission_before_vat' => [
             'label' => 'عمولة البوتيك قبل الضريبة المشمولة',
@@ -413,7 +419,7 @@ final class AccountingPolicies
             throw ValidationException::withMessages(['enabled' => __('أوقفت إدارةُ المنصّة هذه السياسة — لا تُشغَّل الآن.')]);
         }
 
-        return DB::transaction(function () use ($businessId, $key, $on, $entry) {
+        return DB::transaction(function () use ($businessId, $key, $on, $entry, $by) {
             // قفلُ المتجر أوّلًا — قبل أيّ قراءة، كما تأخذه كلُّ عمليّةٍ ماليّة قبل قيدها
             Business::whereKey($businessId)->lockForUpdate()->firstOrFail();
 
@@ -431,6 +437,11 @@ final class AccountingPolicies
                 throw ValidationException::withMessages(['enabled' => $on ? self::cannotTurnOn($key, $blocked) : self::cannotTurnOff($key, $blocked)]);
             }
 
+            // خصمُ المخزون: لا تشغيلَ قبل جردٍ معتمدٍ لكلّ فرع — يُسأل هنا تحت قفل المتجر، لا في الواجهة وحدها
+            if ($on && $key === InvoiceStock::KEY && ($missing = StockCounts::activationMissing($businessId)) !== []) {
+                throw ValidationException::withMessages(['enabled' => __('لا يُشغَّل خصمُ المخزون بعد: :missing', ['missing' => implode(' — ', $missing)])]);
+            }
+
             $now = $on ? now()->startOfSecond() : null;
             $value = $now?->format('Y-m-d\TH:i:sP');
 
@@ -442,6 +453,10 @@ final class AccountingPolicies
                     'business_id' => $businessId, 'key' => self::PREFIX.$key, 'value' => $value,
                     'created_at' => now(), 'updated_at' => now(),
                 ]);
+            }
+
+            if ($key === InvoiceStock::KEY) {
+                $on ? StockCounts::activate($businessId, $now, $by->id) : StockCounts::retire($businessId);
             }
 
             $label = $entry['label'];
@@ -488,6 +503,7 @@ final class AccountingPolicies
             'killed' => self::killed($key),
             'available' => self::available($key),
             'note' => AccountingPolicyNotes::for($businessId, $key),
+            'checklist' => $key === InvoiceStock::KEY && $snap[$key] === null ? StockCounts::activationMissing($businessId) : [],
         ], $keys);
     }
     /* ═══ التبعيّة ═══ */
@@ -502,6 +518,9 @@ final class AccountingPolicies
         }
 
         $waiting = self::waitingFor($businessId, $key);
+        if ($waiting === [] && $key === InvoiceStock::KEY && ($missing = StockCounts::activationMissing($businessId)) !== []) {
+            return implode(' — ', $missing);
+        }
 
         return $waiting === [] ? null : self::cannotTurnOn($key, $waiting);
     }

@@ -399,4 +399,75 @@ class InventoryController extends Controller
         return redirect()->route('admin.inventory.index')->with('toast', ['msg' => __('تم تسجيل حركة المخزون'), 'type' => 'success']);
         });
     }
+
+    /* ═══ الجرد المعتمد (#392): عدّ ← مراجعة ← اعتماد ← تشغيل ═══ */
+
+    public function stockCount()
+    {
+        $bid = $this->bid();
+        $user = auth()->user();
+        $branches = \App\Models\Branch::where('business_id', $bid)->orderBy('id')->get(['id', 'name']);
+        $counts = \App\Models\StockCount::where('business_id', $bid)->whereIn('status', ['counting', 'approved'])
+            ->whereNull('retired_at')->where('started_at', '>=', now()->subHours(\App\Support\StockCounts::HOURS))->orderBy('id')->get();
+        $products = \App\Models\Product::where('business_id', $bid)->orderBy('name')->get(['id', 'name', 'sku', 'boutique_id']);
+
+        return \Inertia\Inertia::render('Admin/Inventory/StockCount', [
+            'branches' => $branches,
+            'counts' => $counts->map(fn ($c) => [
+                'id' => $c->id, 'branch_id' => $c->branch_id, 'status' => $c->status, 'activated' => $c->activated_at !== null,
+                'started_at' => $c->started_at?->toDateTimeString(), 'approved_at' => $c->approved_at?->toDateTimeString(),
+                'lines' => \App\Models\StockCountLine::where('stock_count_id', $c->id)->get(['product_id', 'counted_qty', 'book_qty', 'delta', 'reason', 'kind', 'source_kind', 'source_note', 'recounted', 'approver_name'])->all(),
+            ])->values(),
+            'products' => $products,
+            'missing' => \App\Support\StockCounts::activationMissing($bid),
+            'policyOn' => \App\Support\InvoiceStock::on($bid),
+            'mayCount' => $user->may(\App\Support\Permissions::STOCK_COUNT),
+            'mayApprove' => $user->may(\App\Support\Permissions::STOCK_COUNT_APPROVE),
+            'hours' => \App\Support\StockCounts::HOURS,
+        ]);
+    }
+
+    public function startStockCount(Request $request)
+    {
+        $data = $request->validate(['branch_id' => ['nullable', 'integer']]);
+        \App\Support\StockCounts::start($request->user(), $data['branch_id'] ?? null);
+
+        return back();
+    }
+
+    public function saveStockCount(Request $request, int $id)
+    {
+        $data = $request->validate(['rows' => ['required', 'array'], 'rows.*.counted' => ['nullable', 'integer', 'min:0'], 'rows.*.reason' => ['nullable', 'string', 'max:24'], 'rows.*.source_kind' => ['nullable', 'string', 'max:24'], 'rows.*.source_note' => ['nullable', 'string', 'max:1000'], 'rows.*.recounted' => ['nullable', 'boolean'], 'rows.*.approver_name' => ['nullable', 'string', 'max:120']], [], ['rows' => __('الأسطر'), 'rows.*.counted' => __('المعدود'), 'rows.*.reason' => __('السبب'), 'rows.*.source_kind' => __('مصدر الرصيد'), 'rows.*.source_note' => __('التفاصيل'), 'rows.*.recounted' => __('إعادة العدّ'), 'rows.*.approver_name' => __('اسم المعتمِد')]);
+        $count = \App\Models\StockCount::where('business_id', $this->bid())->findOrFail($id);
+        \App\Support\StockCounts::saveLines($request->user(), $count, $data['rows']);
+
+        return back();
+    }
+
+    public function approveStockCount(Request $request, int $id)
+    {
+        $data = $request->validate(['note' => ['required', 'string', 'max:500']]);
+        $count = \App\Models\StockCount::where('business_id', $this->bid())->findOrFail($id);
+        \App\Support\StockCounts::approve($request->user(), $count, $data['note']);
+
+        return back()->with('toast', ['msg' => __('اعتُمد الجرد'), 'type' => 'success']);
+    }
+
+    /** المسار السهل لمتجرٍ أو فرعٍ جديدٍ بلا بضاعة: جردٌ فارغ يُعتمد في خطوة — والخادمُ يرفضه إن وُجد رصيدٌ لم يُعدّ */
+    public function approveEmptyStockCount(Request $request)
+    {
+        $data = $request->validate(['branch_id' => ['nullable', 'integer'], 'note' => ['required', 'string', 'max:500']]);
+        $count = \App\Support\StockCounts::start($request->user(), $data['branch_id'] ?? null);
+        \App\Support\StockCounts::approve($request->user(), $count, $data['note']);
+
+        return back()->with('toast', ['msg' => __('اعتُمد الجرد'), 'type' => 'success']);
+    }
+
+    public function voidStockCount(Request $request, int $id)
+    {
+        $count = \App\Models\StockCount::where('business_id', $this->bid())->findOrFail($id);
+        \App\Support\StockCounts::void($request->user(), $count);
+
+        return back();
+    }
 }

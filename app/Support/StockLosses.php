@@ -141,6 +141,8 @@ final class StockLosses
         ?string $employeeName = null,
         string $expenseType = 'فاقد جرد',
         $sourceable = null,
+        string $lossAccount = 'other_expenses',
+        string $gainAccount = 'cogs',
     ): void {
         $value = round($value, 3);
 
@@ -153,13 +155,13 @@ final class StockLosses
             $description,
             $loss
                 ? [
-                    ['account' => 'other_expenses', 'debit' => $value],
+                    ['account' => $lossAccount, 'debit' => $value],
                     ['account' => 'inventory', 'credit' => $value],
                 ]
                 : [
                     // وردُّ البضاعة وزيادةُ العدّ تُخفّضان تكلفةَ ما بِيع (5100) لا «مصروفاتٍ أخرى» (IAS 2)
                     ['account' => 'inventory', 'debit' => $value],
-                    ['account' => 'cogs', 'credit' => $value],
+                    ['account' => $gainAccount, 'credit' => $value],
                 ],
             $when,
             self::SOURCE,

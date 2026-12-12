@@ -83,3 +83,18 @@ jobs:
           if TOOL="$M" APP_ROOT="$PWD" bash tests/ops-backup/run-measure.sh > "$RUNNER_TEMP/mutant.out" 2>&1; then echo "the suite PASSED with the role-switch check weakened"; exit 1; fi
           grep -q '^FAIL  M18b' "$RUNNER_TEMP/mutant.out" || { echo "M18b did not catch it"; grep '^FAIL' "$RUNNER_TEMP/mutant.out"; exit 1; }
           echo "caught: $(grep '^FAIL  M18b' "$RUNNER_TEMP/mutant.out" | cut -c1-90)"
+      - name: Mutation — the password back on a command line must be caught (M03c)
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          M="$RUNNER_TEMP/abaad-backup.mutant2"
+          python3 - "$M" <<'PY'
+          import sys
+          t = open('ops/backup/abaad-backup').read()
+          i = t.index("    printf 'ALTER ROLE"); j = t.index("\n", i)
+          t = t[:i] + '    psqlq postgres -c "ALTER ROLE \\"$RTROLE\\" LOGIN PASSWORD \'$verifier\'" >/dev/null || die "login"' + t[j:]
+          open(sys.argv[1], 'w').write(t)
+          PY
+          chmod +x "$M"; bash -n "$M"
+          if TOOL="$M" APP_ROOT="$PWD" bash tests/ops-backup/run-measure.sh > "$RUNNER_TEMP/mutant2.out" 2>&1; then echo "the suite PASSED with a password in argv"; exit 1; fi
+          grep -q '^FAIL  M03c' "$RUNNER_TEMP/mutant2.out" || { echo "M03c did not catch it"; grep '^FAIL' "$RUNNER_TEMP/mutant2.out"; exit 1; }
+          echo "caught: $(grep '^FAIL  M03c' "$RUNNER_TEMP/mutant2.out" | cut -c1-90)"

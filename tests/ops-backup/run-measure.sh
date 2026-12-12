@@ -32,6 +32,8 @@ LOC=en_US.UTF-8; locale -a 2>/dev/null | grep -qi '^en_US.utf-\?8$' || LOC=C.UTF
 initdb -D "$W/pg" -U test -A trust -E UTF8 --locale="$LOC" >/dev/null || { echo "initdb failed"; exit 1; }
 pg_ctl -D "$W/pg" -l "$W/pg.log" -w -o "-c listen_addresses='' -c unix_socket_directories='$SOCK' -p $PORT -c fsync=off" start >/dev/null || { echo "postgres did not start"; exit 1; }
 export PGHOST="$SOCK" PGPORT="$PORT" PGUSER=test
+{ printf 'local /^abaad_restoretest_[0-9]{14}$ /^abaad_rt_ scram-sha-256\n'; cat "$W/pg/pg_hba.conf"; } > "$W/pg/hba.new" && mv "$W/pg/hba.new" "$W/pg/pg_hba.conf"
+pg_ctl -D "$W/pg" reload >/dev/null
 psql -X -q -d postgres -c "create role appuser login"
 createdb -O test abaad
 
@@ -54,6 +56,8 @@ export ABAAD_BACKUP_TEST=1 OUT="$W/out" APP_DIR="$W/app" LOG="$W/log/backup.log"
 if ! command -v ionice >/dev/null 2>&1; then
     mkdir -p "$W/bin"; printf '#!/bin/sh\n[ "$1" = -c3 ] && shift\nexec "$@"\n' > "$W/bin/ionice"; chmod 755 "$W/bin/ionice"; export PATH="$W/bin:$PATH"
 fi
+REALPSQL="$(command -v psql)"; mkdir -p "$W/shim"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/psql-argv.log"\nexec "%s" "$@"\n' "$W" "$REALPSQL" > "$W/shim/psql"; chmod 755 "$W/shim/psql"
 Q() { psql -X -At -d "$1" -c "$2"; }
 fingerprint() { pg_dump -d abaad --no-comments | grep -v 'restrict ' | shasum -a 256 | cut -d' ' -f1; }
 leftovers() { echo "dbs=$(Q postgres "select count(*) from pg_database where datname like 'abaad\_restoretest\_%'") roles=$(Q postgres "select count(*) from pg_roles where rolname like 'abaad\_rt\_%'") ram=$(ls -A "$W/ram" | grep -c . ) work=$(ls -A "$W/work" | grep -c .)"; }
@@ -63,11 +67,16 @@ check "M00 the synthetic backup was made by abaad-backup itself (encrypted, with
 
 # ── a normal run ────────────────────────────────────────────────────────────
 FP0="$(fingerprint)"; DBS0="$(Q postgres "select count(*) from pg_database")"; ROLES0="$(Q postgres "select count(*) from pg_roles")"
-/usr/bin/time -p bash "$SCRIPT" >"$W/run.out" 2>"$W/run.err"; rc=$?
+( while :; do ps -eo args >> "$W/ps.log" 2>/dev/null; sleep 0.1; done ) & PSLOOP=$!
+PATH="$W/shim:$PATH" /usr/bin/time -p bash "$SCRIPT" >"$W/run.out" 2>"$W/run.err"; rc=$?
+kill $PSLOOP 2>/dev/null; wait $PSLOOP 2>/dev/null
 check "M01 the script exits 0" test $rc -eq 0
 check "M02 the target was a new restore-test copy and the sections ran" bash -c "grep -q 'MEASURE-COPY .*copy=abaad_restoretest_[0-9]\{14\}' '$W/run.out' && grep -q '===== 6\\. ' '$W/run.out' && grep -q '===== END' '$W/run.out'"
 check "M03 it prints its own cost (time, load, memory)" grep -q 'THE COST OF THIS RUN' "$W/run.out"
 check "M04 the database, the role and the decrypted files are gone afterwards" test "$(leftovers)" = "dbs=0 roles=0 ram=0 work=0"
+check "M03b the session really logged in as the throwaway role with its SCRAM verifier (hba demanded a password)" grep -qE 'abaad_rt_[0-9]+ +\| off *$' "$W/run.out"
+check "M03c no psql command line carried a password or a verifier (every argv recorded), and the output/log has neither" bash -c "[ -s '$W/psql-argv.log' ] && ! grep -qiE \"PASSWORD '|SCRAM-SHA-256|PGPASSWORD\" '$W/psql-argv.log' '$W/run.out' '$W/run.err' '$W/log/backup.log'"
+check "M03d ps -eo args, sampled every 0.1s during the run, never showed (on any psql/abaad-backup process) a password or a verifier" bash -c "[ -s '$W/ps.log' ] && ! grep -E 'psql|abaad_rt_|abaad-backup' '$W/ps.log' | grep -qiE \"PASSWORD '|SCRAM-SHA-256|PGPASSWORD\""
 check "M05 the 'abaad' database is byte-for-byte unchanged (dump checksum) and no database or role was added" test "$FP0" = "$(fingerprint)" -a "$DBS0" = "$(Q postgres 'select count(*) from pg_database')" -a "$ROLES0" = "$(Q postgres 'select count(*) from pg_roles')"
 check "M06 no customer name, phone or ledger text in the output" bash -c "! grep -qiE 'PIIPERSON|99887766|paid in cash|manual dues|unrelated adjustment' '$W/run.out' '$W/run.err'"
 check "M07 no error from the SQL (stderr has no ERROR)" bash -c "! grep -q 'ERROR' '$W/run.err'"

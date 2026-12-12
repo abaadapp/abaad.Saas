@@ -694,13 +694,30 @@ cmd_measure() {  # $1 = latest|DAY|STAMP|path, $2 = the SQL file. A read-only lo
     say "MEASURE-COPY backup=$(basename "$F") key=$KEYUSED copy=$TMPDB tables=$TABLES rows=$ROWS restore_seconds=$SECS $MIG_NOTE $peak"
     # the file runs in a session connected DIRECTLY as the throwaway role: LOGIN on this one database only, not a superuser, nothing
     # inherited. (A superuser session plus SET ROLE can be undone by SET ROLE NONE; this cannot — there is nothing above it.)
-    local pass host port rc=0
+    local pass host port rc=0 verifier
     pass="$(openssl rand -hex 16)"
-    psqlq postgres -c "ALTER ROLE \"$RTROLE\" LOGIN PASSWORD '$pass'" >/dev/null || die "cannot give the throwaway role a login"
+    # the server gets a SCRAM-SHA-256 VERIFIER, never the password, and through stdin: argv is readable by every account on the
+    # machine (/proc/<pid>/cmdline), a verifier alone cannot log in, and nothing here is put on a command line or in the log
+    command -v python3 >/dev/null 2>&1 || die "measure needs python3 (to compute a SCRAM verifier without putting a password on a command line)"
+    verifier="$(printf '%s' "$pass" | python3 -I -c 'import sys,os,hashlib,hmac,base64
+pw=sys.stdin.buffer.read(); salt=os.urandom(16); it=4096
+sp=hashlib.pbkdf2_hmac("sha256",pw,salt,it,32)
+ck=hmac.new(sp,b"Client Key",hashlib.sha256).digest(); sk=hmac.new(sp,b"Server Key",hashlib.sha256).digest()
+b=lambda x: base64.b64encode(x).decode()
+print("SCRAM-SHA-256$%d:%s$%s:%s"%(it,b(salt),b(hashlib.sha256(ck).digest()),b(sk)))')" || die "cannot compute the SCRAM verifier"
+    case "$verifier" in 'SCRAM-SHA-256$'*) ;; *) die "unexpected verifier";; esac
+    printf 'ALTER ROLE "%s" LOGIN PASSWORD '"'"'%s'"'"';\n' "$RTROLE" "$verifier" | as_pg psql -XAtq -v ON_ERROR_STOP=1 -d postgres -f - >/dev/null || die "cannot give the throwaway role a login"
     [ "$(psqlq postgres -c "select rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls from pg_roles where rolname='$RTROLE'")" = f ] || die "the throwaway role has privileges — stopped"
     if [ "$TEST_MODE" = 1 ]; then host="${PGHOST:-127.0.0.1}"; port="${PGPORT:-5432}"; else host=127.0.0.1; port="$(psqlq postgres -c 'show port')"; fi
+    # the password reaches psql through its ENVIRONMENT (readable only by the same user and root), never argv
     PGPASSWORD="$pass" PGCONNECT_TIMEOUT=10 psql -Xq -h "$host" -p "$port" -U "$RTROLE" -d "$TMPDB" \
-        -c "SET statement_timeout = '${MEASURE_STATEMENT_SECS:-120}s'" -f "$sql" </dev/null || rc=$?
+        -c "SET statement_timeout = '${MEASURE_STATEMENT_SECS:-120}s'" -f "$sql" </dev/null 2>"$W/psql.err" || rc=$?
+    cat "$W/psql.err" >&2
+    if grep -qE 'pg_hba|password authentication failed|no encryption|Connection refused|could not connect' "$W/psql.err"; then
+        say "NOTE: the login as the throwaway role was refused. It needs PostgreSQL to accept a password (scram-sha-256) login from 127.0.0.1 for"
+        say "      databases abaad_restoretest_<14 digits> and roles abaad_rt_*. Check, read-only: grep -vE '^[[:space:]]*(#|\$)' /etc/postgresql/*/main/pg_hba.conf"
+        say "      Nothing was run as a superuser instead (by design). Adding a pg_hba line is a production change that needs the owner's separate approval."
+    fi
     [ -z "$TIMER" ] || { kill "$TIMER" 2>/dev/null; TIMER=""; }
     say "MEASURE-DONE psql_exit=$rc total_seconds=$(( $(date +%s) - t0 ))"
     say "The isolated database $TMPDB, its role and the decrypted files are being dropped now; production was not read or changed."

@@ -647,6 +647,8 @@ class WhatsAppCampaigns
             'may_manage' => $mayManage,
             'obstacle' => self::obstacle($business),
             'number' => $connection?->display_phone_number,
+            // ‏‏ونوعُ الرقم الذي تخرج منه الحملة — لمحلٍّ برقمين يعرف صاحبُه من أيّ رقمٍ ستخرج
+            'number_kind' => $connection !== null && WhatsAppConnections::allForBusiness((int) $business->id)->where('status', '!=', WhatsAppConnection::INACTIVE)->count() > 1 ? $connection->kind() : null,
             'store' => (string) $business->name,
             'store_link' => ChannelAutomations::storeLink($business),
             'templates' => WhatsAppCampaignTemplate::where('business_id', $business->id)->orderByDesc('id')->get()->map(fn ($t) => [

@@ -22,6 +22,7 @@ abaad-backup pre-deploy                   # ما يطلبه deploy.sh قبل ك�
 abaad-backup verify latest [--decrypt]    # البصمة وبنية التشفير (ومع --decrypt: فكّها ومطابقة الـmanifest)
 abaad-backup restore-test latest          # استعادةٌ في قاعدةٍ معزولة ثم حذفها — لا تلمس الإنتاج
 abaad-backup restore-test 20261209        # أحدث نسخة ذلك اليوم
+abaad-backup measure latest FILE.sql      # قياس بقراءة فقط على النسخة المعزولة نفسها ثم حذفها — انظر ops/readonly-measure/ (لا تلمس الإنتاج؛ الملف يُفحص: SELECT وCREATE TEMP TABLE فقط)
 abaad-backup restore 20261209-230001      # استعادة الإنتاج — انظر (٢)
 abaad-backup recover                      # بعد انقطاعٍ أو إعادة تشغيل أثناء استعادة
 abaad-backup rollback-restore             # إرجاع القاعدة التي استُبدلت

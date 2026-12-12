@@ -64,6 +64,13 @@ class ABoutiqueShareMissingOnOldManualInvoicesIsBackfilledOnlyByAConfirmedPlanTe
         $this->actingAs($this->owner);
         $this->lama = Boutique::create(['business_id' => $this->shop->id, 'name' => 'لمى', 'commission_rate' => 10, 'active' => true]);
         $this->reem = Boutique::create(['business_id' => $this->shop->id, 'name' => 'ريم', 'commission_rate' => 20, 'active' => true]);
+        $this->cardsOlderThanTheInvoices();
+    }
+
+    /** بطاقاتُ البوتيكات تسبق كلَّ فاتورةٍ هنا — وإلّا وقف الأمرُ لتعديلٍ بعد البيع (حارسٌ له اختبارُه) */
+    private function cardsOlderThanTheInvoices(): void
+    {
+        DB::table('boutiques')->update(['updated_at' => '2026-11-01 09:00:00']);
     }
 
     protected function tearDown(): void
@@ -310,6 +317,7 @@ class ABoutiqueShareMissingOnOldManualInvoicesIsBackfilledOnlyByAConfirmedPlanTe
     public function test_a_boutique_without_a_presentation_account_refuses_rather_than_guessing_one(): void
     {
         $own = Boutique::create(['business_id' => $this->shop->id, 'name' => 'نور', 'commission_rate' => 15, 'active' => true, 'sold_in_name' => 'boutique']);
+        $this->cardsOlderThanTheInvoices();
         $this->invoice('2027-01-02', [[$this->product($this->shop, $this->main, 'صنف نور', 10.0, $own->id)]]);
         Carbon::setTestNow('2027-01-05 10:00:00');
         $before = $this->written();

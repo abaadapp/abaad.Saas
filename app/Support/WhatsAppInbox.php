@@ -392,7 +392,7 @@ final class WhatsAppInbox
             return self::DUPLICATE;
         }
 
-        [$body, $mediaType, $file] = CrmWhatsApp::inbound($connection, $message);
+        [$body, $mediaType, $file] = CrmWhatsApp::inbound($connection, $message, rich: true);
 
         // ختمُ ميتا — ولا يُقبل من المستقبل: نافذةُ الردّ تُحسب منه
         $at = isset($message['timestamp']) ? now()->setTimestamp((int) $message['timestamp']) : now();
@@ -1295,6 +1295,8 @@ final class WhatsAppInbox
                 'name' => (string) $a->name,
                 'size' => (int) $a->size,
                 'image' => str_starts_with((string) $a->mime, 'image/'),
+                // ‏‏وما يُعرض به: image / sticker / audio / video / document (`WhatsAppMedia::displayKind`)
+                'kind' => WhatsAppMedia::displayKind($m->media_type, $a->mime),
                 'url' => route('admin.whatsappInbox.attachment', $a->id),
             ])->values()->all(),
         ];

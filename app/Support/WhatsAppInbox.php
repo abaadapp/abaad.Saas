@@ -1295,6 +1295,8 @@ final class WhatsAppInbox
                 'name' => (string) $a->name,
                 'size' => (int) $a->size,
                 'image' => str_starts_with((string) $a->mime, 'image/'),
+                // ‏‏وما يُعرض به: image / sticker / audio / video / document (`WhatsAppMedia::displayKind`)
+                'kind' => WhatsAppMedia::displayKind($m->media_type, $a->mime),
                 'url' => route('admin.whatsappInbox.attachment', $a->id),
             ])->values()->all(),
         ];

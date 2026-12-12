@@ -60,7 +60,7 @@ export interface Item {
     reason?: string | null;
     /** رسالةُ الزبون: خرج إليه ردٌّ آليّ — نصُّه لا يُحفظ فلا يُعرض */
     auto_replied?: boolean;
-    attachments?: { id: number; name: string; size?: number; image: boolean; url: string }[];
+    attachments?: { id: number; name: string; size?: number; image: boolean; url: string; kind?: 'image' | 'sticker' | 'audio' | 'video' | 'document' }[];
     /** الإشعار: الحدثُ ووصفُه حين لا نصَّ محفوظًا */
     event?: string;
     summary?: string | null;

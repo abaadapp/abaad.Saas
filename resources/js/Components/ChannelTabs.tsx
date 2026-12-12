@@ -46,7 +46,21 @@ function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
     );
 }
 
-export function WhatsappTabs({ active, campaigns, automations }: { active: 'campaigns' | 'templates' | 'automations' | 'settings'; campaigns: boolean; automations: boolean }) {
+/**
+ * تبويباتُ واتساب — مشتركةٌ بين «واتساب API» و«واتساب بزنس». و`home` تقول أيَّهما بيتُ التاجر: تبويبُ «الإعدادات»
+ * يعود إليه (`WhatsAppBusinessApp::home`)، وبغيابه «واتساب API» كما كان.
+ */
+export function WhatsappTabs({
+    active,
+    campaigns,
+    automations,
+    home = 'api',
+}: {
+    active: 'campaigns' | 'templates' | 'automations' | 'settings';
+    campaigns: boolean;
+    automations: boolean;
+    home?: 'api' | 'business';
+}) {
     return (
         <Tabs
             active={active}
@@ -54,7 +68,7 @@ export function WhatsappTabs({ active, campaigns, automations }: { active: 'camp
                 { key: 'campaigns', label: 'الحملات', routeName: 'admin.marketing.whatsapp.campaigns', icon: Megaphone, show: campaigns },
                 { key: 'templates', label: 'القوالب', routeName: 'admin.marketing.whatsapp.campaigns', params: { tab: 'templates' }, icon: FileText, show: campaigns },
                 { key: 'automations', label: 'الردود التلقائية', routeName: 'admin.integrations.whatsapp.automations', icon: Bot, show: automations },
-                { key: 'settings', label: 'الإعدادات', routeName: 'admin.integrations.whatsapp', icon: SlidersHorizontal, show: true },
+                { key: 'settings', label: 'الإعدادات', routeName: home === 'business' ? 'admin.integrations.whatsapp.business' : 'admin.integrations.whatsapp', icon: SlidersHorizontal, show: true },
             ]}
         />
     );

@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Plan;
 use App\Models\Setting;
+use App\Models\User;
 use App\Models\WhatsAppChat;
 use App\Models\WhatsAppConnection;
 use App\Support\WhatsAppConnections;
@@ -125,5 +126,22 @@ class AChatIsAnsweredFromItsOwnWhatsAppNumberTest extends TestCase
         $check = WhatsAppInbox::check($chat);
         $this->assertNull($check['line']);
         $this->assertNotNull($check['reason']);
+    }
+
+    public function test_the_chat_list_says_which_number_each_chat_came_on(): void
+    {
+        $api = $this->number('111', false);
+        $app = $this->number('222', true);
+        $a = $this->chatOn($api, '96871111111');
+        $b = $this->chatOn($app, '96872222222');
+        $owner = User::create([
+            'business_id' => $this->shop->id, 'name' => 'المالك', 'email' => 'o@two.om',
+            'password' => bcrypt('password12345'), 'role' => 'admin', 'status' => 'نشط',
+        ]);
+
+        $kinds = collect(WhatsAppInbox::page($this->shop, $owner, null)->items())->pluck('line_kind', 'id')->all();
+
+        $this->assertSame('api', $kinds[$a->id]);
+        $this->assertSame('business_app', $kinds[$b->id]);
     }
 }

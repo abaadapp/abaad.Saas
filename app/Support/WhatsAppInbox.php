@@ -940,7 +940,10 @@ final class WhatsAppInbox
             ->whereIn('id', $found->pluck('customer_id')->merge($notices->pluck('customer_id'))->filter()->unique())
             ->pluck('name', 'id');
 
-        $page->setCollection($rows->map(function ($row) use ($found, $notices, $names) {
+        // ‏‏ونوعُ رقم كلّ محادثةٍ — لشارةٍ تُفرّق بين رقمَي المحلّ
+        $kinds = WhatsAppConnection::whereIn('id', $found->pluck('whatsapp_connection_id')->filter()->unique())->get()->mapWithKeys(fn (WhatsAppConnection $x) => [$x->id => $x->kind()]);
+
+        $page->setCollection($rows->map(function ($row) use ($found, $notices, $names, $kinds) {
             if ($row->chat_id !== null && ($c = $found[(int) $row->chat_id] ?? null)) {
                 return [
                     'id' => $c->id,
@@ -953,6 +956,7 @@ final class WhatsAppInbox
                     'direction' => $c->last_direction,
                     'unread' => (int) $c->unread,
                     'source' => $c->source_mode,
+                    'line_kind' => $kinds[(int) $c->whatsapp_connection_id] ?? null,
                 ];
             }
 

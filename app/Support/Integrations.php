@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Business;
+use App\Models\WhatsAppConnection;
 use App\Support\Store\PaymobSettings;
 
 /**
@@ -28,12 +29,15 @@ class Integrations
 
     public const WHATSAPP = 'whatsapp';
 
+    /** ‏‏رقمُ تطبيق واتساب للأعمال — تطبيقٌ مستقلّ عن «واتساب API» (`WhatsAppBusinessApp`) */
+    public const WHATSAPP_BUSINESS = 'whatsapp_business';
+
     public const PAYMOB = 'paymob';
 
     public const INSTAGRAM = 'instagram';
 
     /** الترتيب ترتيبُ العرض — الأقربُ إلى عمل المتجر أوّلًا */
-    public const ALL = [self::GOOGLE, self::WHATSAPP, self::INSTAGRAM, self::PAYMOB];
+    public const ALL = [self::GOOGLE, self::WHATSAPP, self::WHATSAPP_BUSINESS, self::INSTAGRAM, self::PAYMOB];
 
     /**
      * ما يُعرّف الأداة ولا يتبدّل بمتجر: اسمُها وموقعُها ولونُها وبابُها.
@@ -52,12 +56,25 @@ class Integrations
             'feature' => null,
         ],
         self::WHATSAPP => [
-            'name' => 'واتساب بزنس',
+            'name' => 'واتساب API',
             'site' => 'business.whatsapp.com',
-            'line' => 'يصل العميل خبرُ طلبه على واتساب لحظةَ تغيّره — بلا أن يتّصل به أحد.',
+            'line' => 'رقمٌ مخصّصٌ للنظام — يصل العميل خبرُ طلبه على واتساب لحظةَ تغيّره، بلا أن يتّصل به أحد.',
             'category' => 'التواصل',
             'tint' => '#25d366',
             'route' => 'admin.integrations.whatsapp',
+            'feature' => 'whatsapp',
+        ],
+        /*
+         * ‏‏وواتساب بزنس: رقمُ تطبيق واتساب للأعمال يبقى على هاتفك ويصل أبعاد معه — وبطاقتُه لمن يُفتح له وحده
+         * (`WhatsAppBusinessApp::visible`) — انظر `cards`.
+         */
+        self::WHATSAPP_BUSINESS => [
+            'name' => 'واتساب بزنس',
+            'site' => 'business.whatsapp.com',
+            'line' => 'أبقِ رقمك على تطبيق واتساب للأعمال في هاتفك — ويصل أبعاد معه، فتردّ من الهاتف ومن النظام.',
+            'category' => 'التواصل',
+            'tint' => '#25d366',
+            'route' => 'admin.integrations.whatsapp.business',
             'feature' => 'whatsapp',
         ],
         /*
@@ -110,6 +127,7 @@ class Integrations
         return match ($key) {
             self::GOOGLE => self::googleStatus($business),
             self::WHATSAPP => self::whatsappStatus($business),
+            self::WHATSAPP_BUSINESS => self::whatsappBusinessStatus($business),
             self::INSTAGRAM => self::state(match (InstagramLink::view(InstagramLink::forBusiness((int) $business->id))['state'] ?? null) {
                 'connected' => 'ready',
                 'needs_relink' => 'partial',
@@ -145,6 +163,17 @@ class Integrations
     /**
      * واتساب — مراحلُه كلُّها تُقرأ من القاعدة، فتُقاس كاملةً بلا كلفة.
      */
+    private static function whatsappBusinessStatus(Business $business): array
+    {
+        $line = WhatsAppBusinessApp::line($business);
+
+        if ($line === null || $line->status === WhatsAppConnection::INACTIVE) {
+            return self::state('off');
+        }
+
+        return self::state(WhatsAppConnections::resolveConnection($business, $line) !== null ? 'ready' : 'partial');
+    }
+
     private static function whatsappStatus(Business $business): array
     {
         $readiness = WhatsAppFeature::readiness($business);
@@ -182,7 +211,12 @@ class Integrations
     public static function cards(Business $business): array
     {
         // ‏‏وإنستقرام لمن فُتح له وحده — بطاقةٌ لبابٍ يردّ 404 تكذب على من يضغطها
-        $keys = array_values(array_filter(self::ALL, fn (string $k) => $k !== self::INSTAGRAM || InstagramLink::available($business)));
+        $keys = array_values(array_filter(self::ALL, fn (string $k) => match ($k) {
+            self::INSTAGRAM => InstagramLink::available($business),
+            // ‏‏وواتساب بزنس لمن يُفتح له أو لمن له رقمٌ مربوط — بطاقةٌ لبابٍ مغلقٍ تكذب
+            self::WHATSAPP_BUSINESS => WhatsAppBusinessApp::visible($business),
+            default => true,
+        }));
 
         return array_map(function (string $key) use ($business) {
             $tool = self::CATALOG[$key];

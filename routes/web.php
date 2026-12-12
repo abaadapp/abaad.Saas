@@ -92,6 +92,7 @@ use App\Http\Controllers\Admin\Website\MediaController;
 use App\Http\Controllers\Admin\Website\SettingsController;
 use App\Http\Controllers\Admin\Website\StorePublishController;
 use App\Http\Controllers\Admin\WhatsAppAutomationsController;
+use App\Http\Controllers\Admin\WhatsAppBusinessController;
 use App\Http\Controllers\Admin\WhatsAppInboxController;
 use App\Http\Controllers\Admin\WhatsAppOnboardingController;
 use App\Http\Controllers\Auth\AccountRecoveryController;
@@ -1701,6 +1702,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
          * `Admin\WhatsAppController::bid`.
          */
         Route::get('/whatsapp', [IntegrationsController::class, 'whatsapp'])->name('whatsapp');
+        // ‏‏واتساب بزنس — رقمُ تطبيق الأعمال، تطبيقٌ مستقلّ عن «واتساب API» (`WhatsAppBusinessApp`)
+        Route::get('/whatsapp-business', [WhatsAppBusinessController::class, 'show'])->name('whatsapp.business');
         Route::post('/whatsapp/mode', [App\Http\Controllers\Admin\WhatsAppController::class, 'mode'])->name('whatsapp.mode');
         Route::post('/whatsapp/connect', [App\Http\Controllers\Admin\WhatsAppController::class, 'connect'])->name('whatsapp.connect');
         Route::delete('/whatsapp/connect', [App\Http\Controllers\Admin\WhatsAppController::class, 'disconnect'])->name('whatsapp.disconnect');

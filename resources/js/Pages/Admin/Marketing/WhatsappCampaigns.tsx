@@ -584,8 +584,8 @@ export function CampaignsScreen({ view, section }: { view: CampaignsView; sectio
 }
 
 export default function MarketingWhatsappCampaigns() {
-    const page = usePage<PageProps<{ view: CampaignsView; automations?: boolean }>>();
-    const { view, automations } = page.props;
+    const page = usePage<PageProps<{ view: CampaignsView; automations?: boolean; home?: 'api' | 'business' }>>();
+    const { view, automations, home = 'api' } = page.props;
     const section = page.url?.includes('tab=templates') ? 'templates' : 'campaigns';
     const t = useTranslate();
 
@@ -594,7 +594,7 @@ export default function MarketingWhatsappCampaigns() {
             <BackLink routeName="admin.marketing.whatsapp" href={route('admin.marketing.whatsapp')} label="إشعارات واتساب" />
             <PageHeader title="حملات واتساب" subtitle={t('عرض يصل عملاءك من رقم متجرك — بقالب يعتمده واتساب')} />
             <SettingsPage width="wide">
-                <WhatsappTabs active={section} campaigns automations={automations === true} />
+                <WhatsappTabs active={section} campaigns automations={automations === true} home={home} />
                 <CampaignsScreen view={view} section={section} />
             </SettingsPage>
         </AdminLayout>

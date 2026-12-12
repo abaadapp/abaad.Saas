@@ -74,6 +74,14 @@ class WhatsAppConnections
             ->ofKind($kind)->orderByDesc('id')->first();
     }
 
+    /** وصلةُ النوع المطلوب إن طُلب نوعٌ صالح، وإلّا الافتراضيّة — لأزرارٍ تعمل على رقمٍ بعينه (فصل، فحص، فوترة) */
+    public static function forKindOrDefault(int $businessId, ?string $kind): ?WhatsAppConnection
+    {
+        return in_array($kind, WhatsAppNumberChoice::KINDS, true)
+            ? self::forBusinessKind($businessId, $kind)
+            : self::forBusiness($businessId);
+    }
+
     /**
      * الصفُّ الذي يكتب فيه الربطُ: صفُّ هذا المحلّ على هذا الرقم نفسِه إن وُجد — أيًّا كان نوعُه، فرقمُ الهاتف
      * فريدٌ فلا يُنشأ له صفٌّ ثانٍ — وإلّا وصلةُ النوع المطلوب. فلا يكتب ربطُ نوعٍ فوق وصلة النوع الآخر.
@@ -96,6 +104,11 @@ class WhatsAppConnections
      */
     public static function forBusiness(int $businessId): ?WhatsAppConnection
     {
+        // ‏‏واختيارُ صاحب النشاط لرقم الإشعارات يتقدّم على الافتراضيّ (`WhatsAppNumberChoice`)
+        if ($chosen = WhatsAppNumberChoice::connection($businessId, WhatsAppNumberChoice::NOTIFICATIONS)) {
+            return $chosen;
+        }
+
         $all = self::allForBusiness($businessId);
 
         if ($all->count() <= 1) {

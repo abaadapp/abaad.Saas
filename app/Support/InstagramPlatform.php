@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Models\Setting;
-use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -22,9 +21,8 @@ use Illuminate\Support\Facades\DB;
  */
 class InstagramPlatform
 {
-    public const APP_ID_KEY = 'instagram_app_id';
-
-    public const SECRET_KEY = 'instagram_app_secret';
+    /** ‏‏رقمُ إعداد التسجيل (Facebook Login for Business) — ليس سرًّا */
+    public const CONFIG_KEY = 'instagram_config_id';
 
     public const MODE_KEY = 'instagram_link';
 
@@ -40,34 +38,28 @@ class InstagramPlatform
 
     public const PILOT_MAX = 50;
 
-    public const APP_ID_PATTERN = '/^[0-9]{5,25}$/';
+    public const CONFIG_ID_PATTERN = '/^[0-9]{5,25}$/';
 
+    /** ‏‏تطبيقُ أبعاد على Meta وسرُّه — هما تطبيقُ واتساب نفسُه، من الخادم */
     public static function appId(): string
     {
-        $row = self::value(self::APP_ID_KEY);
-
-        return filled($row) ? (string) $row : (string) config('services.instagram.app_id');
+        return (string) config('whatsapp.app_id');
     }
 
     public static function appSecret(): string
     {
-        $stored = self::value(self::SECRET_KEY);
-
-        if (filled($stored)) {
-            try {
-                return Crypt::decryptString((string) $stored);
-            } catch (\Throwable $e) {
-                report($e);
-            }
-        }
-
-        return (string) config('services.instagram.app_secret');
+        return (string) config('whatsapp.app_secret');
     }
 
-    /** ‏‏جاهزٌ للربط: معرّفٌ وسرّ */
+    public static function configId(): string
+    {
+        return (string) self::value(self::CONFIG_KEY);
+    }
+
+    /** ‏‏جاهزٌ للربط: تطبيقٌ على الخادم ورقمُ إعداد */
     public static function configured(): bool
     {
-        return self::appId() !== '' && self::appSecret() !== '';
+        return self::appId() !== '' && self::appSecret() !== '' && self::configId() !== '';
     }
 
     /**
@@ -81,16 +73,13 @@ class InstagramPlatform
     }
 
     /**
-     * ‏‏الأسرارُ التي يُفحص بها توقيعُ Meta — سرُّ تطبيق إنستقرام، ثمّ سرُّ تطبيق Meta.
-     *
-     * وثيقةُ الإشعارات تقول «سرّ التطبيق» ولا تقول أيّهما في تسجيل الدخول عبر Instagram، فيُقبل
-     * التوقيعُ بأيّهما. وكلاهما سرٌّ لنا: لا يصنع توقيعًا مقبولًا إلّا من يملك أحدَهما.
+     * ‏‏سرُّ تطبيق أبعاد — به تُوقَّع إشعاراتُ Meta.
      *
      * @return list<string>
      */
     public static function signingSecrets(): array
     {
-        return array_values(array_unique(array_filter([self::appSecret(), (string) config('whatsapp.app_secret')], fn ($s) => $s !== '')));
+        return array_values(array_filter([self::appSecret()], fn ($s) => $s !== ''));
     }
 
     public static function mode(): string
@@ -122,29 +111,21 @@ class InstagramPlatform
     /**
      * @return array{ok: bool, changed: bool, message: ?string}
      */
-    public static function setCredentials(string $appId, ?string $secret): array
+    public static function setConfigId(string $configId): array
     {
-        $appId = trim($appId);
+        $configId = trim($configId);
 
-        if ($appId !== '' && ! preg_match(self::APP_ID_PATTERN, $appId)) {
-            return ['ok' => false, 'changed' => false, 'message' => __('معرّف تطبيق إنستقرام أرقام فقط.')];
+        if ($configId !== '' && ! preg_match(self::CONFIG_ID_PATTERN, $configId)) {
+            return ['ok' => false, 'changed' => false, 'message' => __('رقم إعداد الربط أرقام فقط.')];
         }
 
-        return DB::transaction(function () use ($appId, $secret) {
-            $idRow = self::lockedRow(self::APP_ID_KEY);
-            $changed = (string) ($idRow?->value ?? '') !== $appId;
-            $row = self::write($idRow, self::APP_ID_KEY, $appId);
-
-            if ($secret !== null && trim($secret) !== '') {
-                self::write(self::lockedRow(self::SECRET_KEY), self::SECRET_KEY, Crypt::encryptString(trim($secret)));
-                $changed = true;
-            }
+        return DB::transaction(function () use ($configId) {
+            $was = self::lockedRow(self::CONFIG_KEY);
+            $changed = (string) ($was?->value ?? '') !== $configId;
 
             if ($changed) {
-                Activity::log('settings', 'إنستقرام: حُفظ معرّف التطبيق'.($secret !== null && trim($secret) !== '' ? ' وسرّه' : ''), [
-                    'subject_type' => Setting::class,
-                    'subject_id' => $row->id,
-                ]);
+                $row = self::write($was, self::CONFIG_KEY, $configId);
+                Activity::log('settings', 'إنستقرام: حُفظ رقم إعداد الربط', ['subject_type' => Setting::class, 'subject_id' => $row->id]);
             }
 
             return ['ok' => true, 'changed' => $changed, 'message' => null];
@@ -171,7 +152,7 @@ class InstagramPlatform
         }
 
         if ($mode !== self::OFF && ! self::configured()) {
-            return ['ok' => false, 'changed' => false, 'message' => __('اكتب معرّف تطبيق إنستقرام وسرّه أولًا.')];
+            return ['ok' => false, 'changed' => false, 'message' => __('اكتب رقم إعداد الربط أولًا.')];
         }
 
         return DB::transaction(function () use ($mode, $ids) {
@@ -217,8 +198,8 @@ class InstagramPlatform
             'pilot' => self::pilot(),
             'modes' => self::MODES,
             'pilot_max' => self::PILOT_MAX,
-            'app_id' => self::appId(),
-            'secret_set' => self::appSecret() !== '',
+            'config_id' => self::configId(),
+            'app_ready' => self::appId() !== '' && self::appSecret() !== '',
             'configured' => self::configured(),
             'redirect_uri' => InstagramLink::redirectUri(),
             'webhook_url' => route('webhooks.instagram'),
@@ -226,7 +207,7 @@ class InstagramPlatform
             'deauthorize_url' => route('webhooks.instagram.deauthorize'),
             'deletion_url' => route('webhooks.instagram.deletion'),
             'scopes' => InstagramLink::SCOPES,
-            'fields' => [...InstagramLink::FIELDS, InstagramLink::ECHOES],
+            'fields' => InstagramLink::FIELDS,
         ];
     }
 

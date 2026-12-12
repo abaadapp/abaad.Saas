@@ -109,6 +109,21 @@ class WhatsAppConnection extends Model
             ->where('business_id', $businessId);
     }
 
+    /** ‏‏نوعُ الرقم: رقمٌ باقٍ على تطبيق واتساب للأعمال (تعايش)، أو رقمُ API مستقلّ — مشتقٌّ من `coexistence` */
+    public const KIND_API = 'api';
+
+    public const KIND_BUSINESS_APP = 'business_app';
+
+    public function kind(): string
+    {
+        return $this->coexistence ? self::KIND_BUSINESS_APP : self::KIND_API;
+    }
+
+    public function scopeOfKind($query, string $kind)
+    {
+        return $query->where('coexistence', $kind === self::KIND_BUSINESS_APP);
+    }
+
     /**
      * ‏‏مربوطةٌ فعلًا: نشطة، ولها معرّف رقم، ورمزها لم ينتهِ — أتُرسل أم تنتظر إثبات جهة رسومها.
      *

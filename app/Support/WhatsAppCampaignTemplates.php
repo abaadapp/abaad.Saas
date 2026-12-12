@@ -118,7 +118,9 @@ class WhatsAppCampaignTemplates
     /** ‏‏الرقمُ الذي تخرج منه الحملات: رقمُ المتجر المستقلّ بحساب أعماله — أو `null` */
     public static function connection(Business $business): ?WhatsAppConnection
     {
-        $c = WhatsAppConnections::forBusiness((int) $business->id);
+        // ‏‏رقمُ الحملات الذي اختاره صاحبُ النشاط، وإلّا الافتراضيّ. ولا بدل: مختارٌ لا يصلح = لا حملة
+        $c = WhatsAppNumberChoice::connection((int) $business->id, WhatsAppNumberChoice::CAMPAIGNS)
+            ?? WhatsAppConnections::forBusiness((int) $business->id);
 
         return $c !== null && $c->isUsable() && filled($c->waba_id) ? $c : null;
     }

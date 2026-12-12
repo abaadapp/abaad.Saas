@@ -29,6 +29,7 @@ use App\Support\WhatsAppLinkCheck;
 use App\Support\WhatsAppLinkHealth;
 use App\Support\WhatsAppLog;
 use App\Support\WhatsAppMode;
+use App\Support\WhatsAppNumberChoice;
 use App\Support\WhatsAppOnboarding;
 use App\Support\WhatsAppOrders;
 use App\Support\WhatsAppOwnApp;
@@ -114,6 +115,15 @@ class WhatsAppController extends Controller
 
             /* حالُ الربط بحالاتها الستّ — تُحسب في الخادم ولا تُستنتج في الشاشة */
             'link' => WhatsAppLink::view($own),
+            // ‏‏ورقما المحلّ — كلٌّ بنوعه وحاله، واختيارُه لرقم الإشعارات والحملات (`WhatsAppNumberChoice`)
+            'numbers' => [
+                'lines' => $ownAllowed ? WhatsAppConnections::allForBusiness($business->id)
+                    ->map(fn (WhatsAppConnection $c) => WhatsAppConnections::publicView($c) + [
+                        'sends' => WhatsAppConnections::resolveConnection($business, $c) !== null,
+                    ])->values()->all() : [],
+                'notifications' => WhatsAppNumberChoice::kind($business->id, WhatsAppNumberChoice::NOTIFICATIONS),
+                'campaigns' => WhatsAppNumberChoice::kind($business->id, WhatsAppNumberChoice::CAMPAIGNS),
+            ],
 
             /* وأيستقبل؟ — متّصلٌ ومشتركٌ ومُثبَت ثلاثةُ أشياء (`WhatsAppLinkHealth`) */
             'health' => $own ? WhatsAppLinkHealth::view($own) : null,
@@ -492,10 +502,12 @@ class WhatsAppController extends Controller
      * الوصلة تُعطَّل ولا تُحذف: إعادة الربط لاحقًا لا تُفقد التاريخ، والإشعار
      * المتأخّر من ميتا يجد رقمَه معروفًا.
      */
-    public function disconnect()
+    public function disconnect(Request $request)
     {
         $business = $this->business();
-        $connection = WhatsAppConnections::forBusiness($business->id);
+        $kind = $request->input('kind');
+        // ‏‏رقمٌ بعينه يُفصل إن طُلب نوعُه؛ وبلا نوعٍ الافتراضيُّ كما كان
+        $connection = WhatsAppConnections::forKindOrDefault($business->id, is_string($kind) ? $kind : null);
 
         if ($connection) {
             $connection->update([
@@ -513,10 +525,57 @@ class WhatsAppController extends Controller
          *
          * والفصلُ محلّيٌّ كما كان: لا `deregister` ولا حذفَ عند ميتا — الرقمُ
          * وحسابُ الأعمال يبقيان ملكَ صاحبهما، ويُربطان من جديد متى شاء.
+         *
+         * ولمحلٍّ برقمين: فصلُ أحدهما لا «يفكّ» المحلَّ كلَّه — الإغلاقُ لا يقع ما دام الآخر مربوطًا.
          */
-        WhatsAppSender::unlinked((int) $business->id);
-        Activity::log('settings', 'واتساب — فصل رقم المتجر');
+        $otherLinked = WhatsAppConnections::allForBusiness($business->id)->contains(fn (WhatsAppConnection $c) => $c->isConnected());
 
-        return back()->with('toast', ['msg' => __('فُصل رقم المتجر — لا تخرج رسائل واتساب حتى تربطه من جديد أو تختار رقم أبعاد.'), 'type' => 'success']);
+        if (! $otherLinked) {
+            WhatsAppSender::unlinked((int) $business->id);
+        }
+
+        Activity::log('settings', 'واتساب — فصل رقم المتجر'.($connection ? ' ('.$connection->kind().')' : ''));
+
+        return back()->with('toast', ['msg' => $otherLinked
+            ? __('فُصل هذا الرقم — ويعمل رقمك الآخر كما هو.')
+            : __('فُصل رقم المتجر — لا تخرج رسائل واتساب حتى تربطه من جديد أو تختار رقم أبعاد.'), 'type' => 'success']);
+    }
+
+    /**
+     * من أيّ رقمٍ تخرج الإشعارات وتخرج الحملات — حين يكون للمحلّ رقمان.
+     *
+     * يُقبل نوعٌ له وصلةٌ غيرُ مفصولة وحدها؛ وفارغٌ يعيد الافتراضيّ. ولا يُقبل اختيارٌ لرقمٍ لا وصلةَ له:
+     * تاجرٌ يظنّ رسائله تخرج من رقمٍ ولا وصلة.
+     */
+    public function numbers(Request $request)
+    {
+        $business = $this->business();
+
+        $data = $request->validate([
+            'notifications' => ['nullable', Rule::in(WhatsAppNumberChoice::KINDS)],
+            'campaigns' => ['nullable', Rule::in(WhatsAppNumberChoice::KINDS)],
+        ]);
+
+        foreach (WhatsAppNumberChoice::PURPOSES as $purpose) {
+            if (! array_key_exists($purpose, $data)) {
+                continue;
+            }
+
+            $kind = $data[$purpose];
+
+            if ($kind !== null) {
+                $c = WhatsAppConnections::forBusinessKind($business->id, $kind);
+
+                if ($c === null || $c->status === WhatsAppConnection::INACTIVE) {
+                    return back()->withErrors([$purpose => __('اربط هذا الرقم أولًا — لا وصلة له الآن.')]);
+                }
+            }
+
+            WhatsAppNumberChoice::set($business->id, $purpose, $kind);
+        }
+
+        Activity::log('settings', 'واتساب — اختيار رقم الإشعارات والحملات');
+
+        return back()->with('toast', ['msg' => __('حُفظ اختيارك.'), 'type' => 'success']);
     }
 }

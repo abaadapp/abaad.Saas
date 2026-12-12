@@ -14,6 +14,7 @@ import { useTranslate } from '@/lib/i18n';
 import { ConnectGate, ConnectSteps, type Readiness } from '@/Components/Connect';
 import WhatsappSender, { type SenderView } from '@/Components/WhatsappSender';
 import WhatsappLinkCard, { type LinkHealth, type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
+import WhatsappNumbersCard, { showsNumbers, type NumbersView } from '@/Pages/Admin/Integrations/partials/WhatsappNumbersCard';
 import WhatsappAutoReply, { type AutoReplySettings, type AutoReplyState } from '@/Pages/Admin/Integrations/partials/WhatsappAutoReply';
 import WhatsappGuidedOrders, { type GuidedOrdersView } from '@/Pages/Admin/Integrations/partials/WhatsappGuidedOrders';
 import WhatsappQuotaPack, { type QuotaPack } from '@/Pages/Admin/Integrations/partials/WhatsappQuotaPack';
@@ -50,6 +51,8 @@ export interface Automation {
     sender?: SenderView | null;
     /** حالُ الربط بحالاتها الستّ — من الخادم لا تُستنتج هنا */
     link: WhatsappLink;
+    /** رقما المحلّ — كلٌّ بنوعه وحاله، واختيارُ رقم الإشعارات والحملات (`Admin\WhatsAppController::view`) */
+    numbers?: NumbersView;
     /** أيستقبل فعلًا؟ — متّصلٌ ومشتركٌ ومُثبَت ثلاثةُ أشياء (`WhatsAppLinkHealth`) */
     health: LinkHealth | null;
     auto_reply: AutoReplySettings | null;
@@ -205,6 +208,11 @@ export default function IntegrationsWhatsapp() {
                         ownApp={automation.own_app ?? null}
                         stillShared={automation.sender?.sends_from === 'shared'}
                     />
+                )}
+
+                {/* ‏‏ورقما المحلّ — لمحلٍّ برقمين فصلُ كلٍّ وحدَه واختيارُ رقم الإشعارات والحملات */}
+                {automation.own_allowed && showsNumbers(automation.numbers) && (
+                    <WhatsappNumbersCard numbers={automation.numbers} mayManage={automation.may_manage} coexistenceOpen={automation.embedded.coexistence_open === true} />
                 )}
 
                 {/* ‏‏ورقمُ الإرسال — يصير رقمَ المتجر وحده حين يجهز، ويُقال ما بقي ومن يفعله */}

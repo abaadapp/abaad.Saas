@@ -1,4 +1,0 @@
-tests/Feature/AQueuedSaleSentByTwoPeopleAtOnceKeepsItsCashierTest.php
-tests/Feature/AnAddonLinkedTwiceAtOnceIsLinkedOnceTest.php
-tests/Feature/ApprovingPayrollAndEditingItsAdvancesAtOnceStaysConsistentTest.php
-tests/Feature/TheNewMoneyDoorsHoldUnderRealConcurrencyTest.php

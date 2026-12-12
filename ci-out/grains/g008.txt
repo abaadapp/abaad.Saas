@@ -1,9 +1,0 @@
-tests/Feature/AChequeIsNotMoneyUntilItClearsTest.php
-tests/Feature/APieceReturnedBeforeItsSheetIsNettedFromItTest.php
-tests/Feature/AbaadSendsAClientAWhatsAppLinkTest.php
-tests/Feature/AnUploadedPhotoKeepsItsShapeAndClarityTest.php
-tests/Feature/FinanceSectionTest.php
-tests/Feature/PlatformPanelTest.php
-tests/Feature/SupportEntersTheChosenTillNotTheBrowsersTest.php
-tests/Feature/TheDashboardMoneyIsTheOwnersToShowTest.php
-tests/Feature/TheOrderSaysWhatItBuysAndInWhatUnitTest.php

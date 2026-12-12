@@ -1,1 +1,0 @@
-tests/Feature/EveryMerchantWriteStaysInsideItsShopTest.php	/::(?:test_after_every_door_shop_b_is_byte_for_byte_the_same|test_inventory_and_purchasing_doors_stay_inside_their_shop|test_pos_doors_stay_inside_their_shop|test_sales_doors_stay_inside_their_shop)(?: |$)/

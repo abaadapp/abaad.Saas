@@ -1,4 +1,0 @@
-tests/Feature/AStockDoorAndATillSaleAtOnceBothFinishTest.php
-tests/Feature/AnInvoiceCorrectionReadsItsPolicyUnderTheShopLockTest.php
-tests/Feature/TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest.php
-tests/Feature/TheSameCreditNoteSentAtOnceOnPostgresIsWrittenOnceTest.php

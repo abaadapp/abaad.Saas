@@ -1,9 +1,0 @@
-tests/Feature/ABoutiquePieceReturnFollowsItsThreeKeysTest.php
-tests/Feature/ALongArabicNameWrapsBetweenItsWordsTest.php
-tests/Feature/ARibbonShopCuratesItsOwnCollectionsTest.php
-tests/Feature/EachFinancialOperationAnswersToItsSectionTodayTest.php
-tests/Feature/EveryMerchantBringsItsOwnMetaAppTest.php
-tests/Feature/TheBoardTellsTheCustomerWhereTheirOrderIsTest.php
-tests/Feature/TheInvoiceDuesMigrationTouchesNothingOldTest.php
-tests/Feature/TheRibbonHeaderCarriesItsAnnouncementAndShopOptionsTest.php
-tests/Feature/WebsiteBuilderTest.php

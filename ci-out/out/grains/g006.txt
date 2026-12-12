@@ -1,4 +1,0 @@
-tests/Feature/AShareIsRecognisedWithItsInvoiceAndSettledOnceCollectedTest.php
-tests/Feature/AStorePageAsksForTheLightestCopyTest.php
-tests/Feature/AnImageTheServerCannotHoldIsLeftAloneTest.php
-tests/Feature/LoyaltyRedeemsByAFixedAmountOrAPercentTest.php

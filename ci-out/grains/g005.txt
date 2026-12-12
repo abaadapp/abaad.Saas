@@ -1,7 +1,0 @@
-tests/Feature/APaidPaymentLinkShowsInSalesAsACollectionTest.php
-tests/Feature/AnInvoiceIsCollectedOnceAndNeverPastWhatItOwesTest.php
-tests/Feature/AnOrderStatusNeverMovesItsPaymentTest.php
-tests/Feature/EveryChainMigrationLeavesEveryOldRowAsItWasTest.php
-tests/Feature/NetProfitIsReadForTheShopAndEachBranchTest.php
-tests/Feature/OneCalculationForEveryBoutiqueBaisaTest.php
-tests/Feature/ReportPagesTest.php

@@ -1,4 +1,0 @@
-tests/Feature/TwoHandsASaleAndASheetOfOneBoutiqueRecogniseTheShareOnceTest.php
-tests/Feature/TwoHandsOnABoutiquesClassificationTest.php
-tests/Feature/TwoHandsOnOneCollectedInvoiceCountItOnceTest.php
-tests/Feature/TwoHandsOnOneInvoiceReturnWriteItOnceTest.php

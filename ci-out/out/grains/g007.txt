@@ -1,5 +1,0 @@
-tests/Feature/ABoutiqueSalesAreReadInvoiceByInvoiceTest.php
-tests/Feature/ACategoryCardPicksASharpCopyForItsScreenTest.php
-tests/Feature/AProductCardPicksASharpCopyForItsScreenTest.php
-tests/Feature/CustomerNotesAndIssuedLineChangesTest.php
-tests/Feature/LoyaltyRedeemsAlikeOnTheTillAndTheInvoiceTest.php

@@ -1,4 +1,0 @@
-tests/Feature/TwoApproversOfOneCorrectionAtOnceDecideItOnceTest.php
-tests/Feature/TwoHandsIssuingAtOnceNeverShareADocumentNumberTest.php
-tests/Feature/TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest.php
-tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php

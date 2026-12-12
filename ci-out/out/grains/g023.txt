@@ -1,4 +1,0 @@
-tests/Feature/ACancelAndASaleOfItsItemsOrCouponAtOnceBothFinishTest.php
-tests/Feature/ACompanyKeepsItsDocumentsTest.php
-tests/Feature/ADisposedAssetRaceOnPostgresTest.php
-tests/Feature/ATruncatingTestFirstLeavesTheNextTestADatabaseTest.php

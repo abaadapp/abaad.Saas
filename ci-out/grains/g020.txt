@@ -1,4 +1,0 @@
-tests/Feature/ABoutiqueReturnOriginRaceOnPostgresTest.php
-tests/Feature/AClosingDateAndAnEntryWrittenAtOnceTest.php
-tests/Feature/ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest.php
-tests/Feature/APaidIntentPlacedTwiceAtOnceMakesOneOrderTest.php

@@ -1,6 +1,0 @@
-tests/Feature/ABoutiqueReturnMatrixLinesNoteDoorTest.php
-tests/Feature/AMixedInvoiceDividesItsMoneyAndCountsNothingTwiceTest.php
-tests/Feature/ASearchAppearanceIsLiveTheMomentItIsSavedTest.php
-tests/Feature/AShopAlsoKeepsACopyOfItsWeekTest.php
-tests/Feature/LoyaltyRedeemsAlikeWithTheReturnRulesOnTest.php
-tests/Feature/NewRowIsVisibleTest.php

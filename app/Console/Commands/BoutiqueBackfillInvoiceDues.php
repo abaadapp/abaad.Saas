@@ -18,6 +18,7 @@ use App\Support\BoutiqueInvoiceDues;
 use App\Support\BoutiqueMoney;
 use App\Support\Ledger;
 use App\Support\Profitability;
+use App\Support\Search;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -323,16 +324,16 @@ class BoutiqueBackfillInvoiceDues extends Command
         $others = 0;
         foreach ($entries as $entry) {
             $touch = $entry->lines->whereIn('account_id', $accounts->keys()->all());
-            $text = $entry->description.' '.$entry->lines->pluck('memo')->implode(' ');
+            $text = $entry->description."\n".$entry->lines->pluck('memo')->implode("\n");
             $why = [];
 
             foreach ($numbers as $n) {
-                if ($n !== '' && mb_stripos($text, (string) $n) !== false) {
+                if ($n !== '' && Search::matches((string) $n, $text)) {
                     $why[] = "يذكر الفاتورة {$n}";
                 }
             }
             foreach ($names as $n) {
-                if ($n !== '' && mb_stripos($text, (string) $n) !== false) {
+                if ($n !== '' && Search::matches((string) $n, $text)) {
                     $why[] = "يذكر البوتيك «{$n}»";
                 }
             }

@@ -8,7 +8,7 @@
 set -uo pipefail
 umask 077
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-TOOL="$ROOT/ops/backup/abaad-backup"
+TOOL="${TOOL:-$ROOT/ops/backup/abaad-backup}"   # a mutation run points it at a broken copy
 SCRIPT="$ROOT/ops/readonly-measure/measure-q13-397.sh"
 APP_ROOT="${APP_ROOT:?set APP_ROOT to a checkout that has vendor/ and the migrations}"
 W="$(mktemp -d "${TMPDIR:-/tmp}/abaad-measure-test.XXXXXX")"; [ -n "$W" ] && [ -d "$W" ] || exit 1

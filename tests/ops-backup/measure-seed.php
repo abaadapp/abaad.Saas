@@ -29,6 +29,9 @@ use App\Support\Ledger;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
+define('FIVE', 5);   // the measured shop and the other one, named so no test writes a row number by hand
+define('SIX', 6);
+
 $root = getenv('APP_ROOT') ?: exit(1);
 require $root.'/vendor/autoload.php';
 $app = require $root.'/bootstrap/app.php';
@@ -84,10 +87,10 @@ function invoice(string $day, array $lines, Business $shop, User $owner, Branch 
 [$s6, $o6, $b6, $c6] = shop('synthetic shop six', 'six@example.test');
 assert($s5->id === 5, 'the measured shop must be 5');
 
-$lama = Boutique::create(['business_id' => 5, 'name' => 'Lama', 'commission_rate' => 10, 'active' => true]);
-$reem = Boutique::create(['business_id' => 5, 'name' => 'Reem', 'commission_rate' => 20, 'active' => true]);
-$zayn = Boutique::create(['business_id' => 5, 'name' => 'Zayn', 'commission_rate' => 15, 'active' => true]);
-$other = Boutique::create(['business_id' => 6, 'name' => 'Lama', 'commission_rate' => 10, 'active' => true]);
+$lama = Boutique::create(['business_id' => FIVE, 'name' => 'Lama', 'commission_rate' => 10, 'active' => true]);
+$reem = Boutique::create(['business_id' => FIVE, 'name' => 'Reem', 'commission_rate' => 20, 'active' => true]);
+$zayn = Boutique::create(['business_id' => FIVE, 'name' => 'Zayn', 'commission_rate' => 15, 'active' => true]);
+$other = Boutique::create(['business_id' => SIX, 'name' => 'Lama', 'commission_rate' => 10, 'active' => true]);
 // classification: Lama and Zayn agents since long ago; Reem has none (the plan must show it BLOCKS)
 foreach ([$lama, $zayn, $other] as $b) {
     DB::table('boutiques')->where('id', $b->id)->update(['accrual_class' => 'agent']);
@@ -133,7 +136,7 @@ Ledger::post(6, 'manual in shop six for '.$iA->number, [
 $orderRows = [];
 $makeOrder = function (string $day, float $discount, float $coupon, array $items, string $status = 'مكتمل', bool $held = false) use (&$orderRows) {
     $sub = array_sum(array_map(fn ($i) => $i[1], $items));
-    $id = DB::table('orders')->insertGetId(['business_id' => 5, 'number' => 'SYN-'.(DB::table('orders')->count() + 1), 'status' => $status, 'is_held' => $held,
+    $id = DB::table('orders')->insertGetId(['business_id' => FIVE, 'number' => 'SYN-'.(DB::table('orders')->count() + 1), 'status' => $status, 'is_held' => $held,
         'subtotal' => $sub, 'discount' => $discount, 'coupon_discount' => $coupon, 'total' => $sub - $discount, 'ordered_at' => $day.' 12:00:00', 'created_at' => $day.' 12:00:00', 'updated_at' => $day.' 12:00:00']);
     foreach ($items as [$boutique, $total, $rate]) {
         DB::table('order_items')->insert(['order_id' => $id, 'name' => 'syn', 'price' => $total, 'quantity' => 1, 'total' => $total,
@@ -148,7 +151,7 @@ $makeOrder('2026-11-12', 0.0, 0.0, [[$reem->id, 50.0, 20.0]]);                  
 $makeOrder('2026-12-01', 5.0, 0.0, [[$zayn->id, 30.0, 15.0], [$lama->id, 20.0, 10.0]]);            // points 5 of 50
 $makeOrder('2026-12-02', 10.0, 10.0, [[$lama->id, 100.0, 10.0]], 'ملغي');                           // cancelled: excluded
 $makeOrder('2026-12-03', 10.0, 10.0, [[$lama->id, 100.0, 10.0]], 'مكتمل', true);                    // held: excluded
-DB::table('orders')->insert(['business_id' => 6, 'number' => 'SYN-OTHER', 'status' => 'مكتمل', 'is_held' => false, 'subtotal' => 100, 'discount' => 50, 'coupon_discount' => 50, 'total' => 50, 'ordered_at' => '2026-12-01 12:00:00', 'created_at' => '2026-12-01', 'updated_at' => '2026-12-01']);
+DB::table('orders')->insert(['business_id' => SIX, 'number' => 'SYN-OTHER', 'status' => 'مكتمل', 'is_held' => false, 'subtotal' => 100, 'discount' => 50, 'coupon_discount' => 50, 'total' => 50, 'ordered_at' => '2026-12-01 12:00:00', 'created_at' => '2026-12-01', 'updated_at' => '2026-12-01']);
 $oid = DB::table('orders')->where('number', 'SYN-OTHER')->value('id');
 DB::table('order_items')->insert(['order_id' => $oid, 'name' => 'syn', 'price' => 100, 'quantity' => 1, 'total' => 100, 'boutique_id' => $other->id, 'boutique_rate' => 10, 'created_at' => '2026-12-01', 'updated_at' => '2026-12-01']);
 

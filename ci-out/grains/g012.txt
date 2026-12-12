@@ -1,0 +1,11 @@
+tests/Feature/ABoutiqueJourneyFromGoodsToPayoutKeepsEveryBooksTest.php
+tests/Feature/ACorrectionIsRecordedInAPeriodItMayTouchTest.php
+tests/Feature/ADocumentCanBeTrustedTest.php
+tests/Feature/ATrialOfBasicIsBasicWithoutThePosTest.php
+tests/Feature/AbaadKeepsASalesBookOfItsOwnTest.php
+tests/Feature/EveryDocumentOpensToItsOwnPageTest.php
+tests/Feature/EveryMarketingLeverReachesItsReaderTest.php
+tests/Feature/PlatformUsersTest.php
+tests/Feature/PointsEarnedAtTheSaleFollowAReturnTest.php
+tests/Feature/SettingsLayoutTest.php
+tests/Feature/TheCustomOrderKeepsItsShapeTest.php

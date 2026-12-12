@@ -1,0 +1,7 @@
+tests/Feature/ABoutiqueReturnMatrixMoneyNoteDoorDocumentsTheGapTest.php
+tests/Feature/ABoutiqueReturnMatrixTillDoorTest.php
+tests/Feature/ABoutiqueShareIsRecognisedOnTheDayOfTheSaleTest.php
+tests/Feature/ADeliveryNoteFitsTheThermalStripTest.php
+tests/Feature/ASeasonGathersProductsAndRemindsBeforeItComesTest.php
+tests/Feature/AnUploadsCopiesAreNeverLostTest.php
+tests/Feature/PasswordRecoveryTest.php

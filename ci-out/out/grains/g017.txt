@@ -1,0 +1,14 @@
+tests/Feature/APaperCarriesItsDocumentsTest.php
+tests/Feature/APaymentSurvivesTheShopsMoveToItsSubdomainTest.php
+tests/Feature/ARemovedSaleLineKeepsItsRecordTest.php
+tests/Feature/AShopLinksItsInstagramAccountTest.php
+tests/Feature/LedgerTest.php
+tests/Feature/PosSecondPassAuditTest.php
+tests/Feature/RunningTheSiteIsNotConfiguringItTest.php
+tests/Feature/SweptDefectsTest.php
+tests/Feature/SwitchingShopsLeavesNothingBehindTest.php
+tests/Feature/TheBankStatementIsTheLedgerTest.php
+tests/Feature/ThePrepBenchReadsTheOrderNotesAsWrittenTest.php
+tests/Feature/TheRibbonWhatsappAsksAboutWhereTheVisitorIsTest.php
+tests/Feature/TheSalesNumberIsNotTheNoticeNumberTest.php
+tests/Feature/VatSwitchesTest.php

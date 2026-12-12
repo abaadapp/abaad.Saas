@@ -1,0 +1,11 @@
+tests/Feature/ABundlePieceOnAnInvoiceOwesNothingWhileItsKeyIsOffTest.php
+tests/Feature/APaidInvoiceReachesItsPayerOnWhatsAppTest.php
+tests/Feature/APurchaseOrderHasAPageOfItsOwnTest.php
+tests/Feature/ARibbonPageSpeaksEachLanguageItsOwnWordsTest.php
+tests/Feature/AnInvoiceShareFollowsTheSaleAccrualPresentationTest.php
+tests/Feature/CustomerSectionAuditTest.php
+tests/Feature/EmployeesAndTemplatesTest.php
+tests/Feature/MarketingConnectTest.php
+tests/Feature/OperatingExpensesAreReadFromTheLedgerTest.php
+tests/Feature/TheAssistantSuggestsAndDoesNotSendTest.php
+tests/Feature/TheShopAnswersItsOwnReviewsTest.php

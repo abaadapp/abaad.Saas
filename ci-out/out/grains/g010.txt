@@ -1,0 +1,9 @@
+tests/Feature/AListedShopChoosesItsNewArrivalsByHandTest.php
+tests/Feature/AShopSpeaksToAbaadTest.php
+tests/Feature/AnOpenedPrintDialogIsNotAPrintedPaperTest.php
+tests/Feature/EveryDoorThatSellsABoutiquePieceTest.php
+tests/Feature/EveryRoleIsProbedOnEveryRouteTest.php
+tests/Feature/OnlyAnOpenedShopsWebsiteOrdersPrintTheDeliveryNoteOnTheStripTest.php
+tests/Feature/TheBoardTracksWorkAndMovesNoMoneyTest.php
+tests/Feature/TheDocumentIsDesignedNotGeneratedTest.php
+tests/Feature/TheGateReadsSuccessFromTheRunNotFromGitHubsIndexTest.php

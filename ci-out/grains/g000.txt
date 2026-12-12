@@ -1,0 +1,1 @@
+tests/Feature/AnInvoiceOwesTheBoutiquePiecesInsideItsBundlesTest.php	/::(?:test_four_hundred_random_baskets_owe_the_same_from_the_till_and_from_an_invoice)(?: |$)/

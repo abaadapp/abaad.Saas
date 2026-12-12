@@ -1,0 +1,4 @@
+tests/Feature/ABackupKeepsTheRhythmItsShopChoseTest.php
+tests/Feature/AProductsAccountReadsNoShopMoneyOnAnyPageTest.php
+tests/Feature/AShopKeepsAReadableCopyOfItsMonthTest.php
+tests/Feature/BoutiqueRoutesAnswerAsOnMainTest.php

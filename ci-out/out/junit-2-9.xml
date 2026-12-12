@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="30" assertions="0" errors="0" failures="0" skipped="30" time="0.000000">
+    <testsuite name="Tests\Feature\TwoApproversOfOneCorrectionAtOnceDecideItOnceTest" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoApproversOfOneCorrectionAtOnceDecideItOnceTest.php" tests="3" assertions="0" errors="0" failures="0" skipped="3" time="0.000000">
+      <testcase name="test_an_approval_waiting_behind_a_rejection_finds_it_decided_and_issues_nothing" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoApproversOfOneCorrectionAtOnceDecideItOnceTest.php" line="115" class="Tests\Feature\TwoApproversOfOneCorrectionAtOnceDecideItOnceTest" classname="Tests.Feature.TwoApproversOfOneCorrectionAtOnceDecideItOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_a_rejection_waiting_behind_an_approval_finds_it_decided_and_changes_nothing" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoApproversOfOneCorrectionAtOnceDecideItOnceTest.php" line="134" class="Tests\Feature\TwoApproversOfOneCorrectionAtOnceDecideItOnceTest" classname="Tests.Feature.TwoApproversOfOneCorrectionAtOnceDecideItOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_an_approval_and_a_writer_holding_the_shop_both_finish" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoApproversOfOneCorrectionAtOnceDecideItOnceTest.php" line="157" class="Tests\Feature\TwoApproversOfOneCorrectionAtOnceDecideItOnceTest" classname="Tests.Feature.TwoApproversOfOneCorrectionAtOnceDecideItOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\TwoHandsIssuingAtOnceNeverShareADocumentNumberTest" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsIssuingAtOnceNeverShareADocumentNumberTest.php" tests="1" assertions="0" errors="0" failures="0" skipped="1" time="0.000000">
+      <testcase name="test_three_hands_issuing_at_the_same_moment_get_twelve_different_numbers" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsIssuingAtOnceNeverShareADocumentNumberTest.php" line="80" class="Tests\Feature\TwoHandsIssuingAtOnceNeverShareADocumentNumberTest" classname="Tests.Feature.TwoHandsIssuingAtOnceNeverShareADocumentNumberTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest.php" tests="9" assertions="0" errors="0" failures="0" skipped="9" time="0.000000">
+      <testcase name="test_deleting_and_paying_at_once_pays_once_and_deletes_nothing" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest.php" line="176" class="Tests\Feature\TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" classname="Tests.Feature.TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_archiving_and_paying_at_once_both_happen_and_pay_once" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest.php" line="201" class="Tests\Feature\TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" classname="Tests.Feature.TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_deleting_and_a_new_sale_at_once_refuse_the_delete_and_the_sale_is_the_boutiques" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest.php" line="235" class="Tests\Feature\TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" classname="Tests.Feature.TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_deleting_and_a_bouquet_sale_at_once_refuse_the_delete_and_the_piece_is_owed" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest.php" line="253" class="Tests\Feature\TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" classname="Tests.Feature.TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_archiving_and_a_new_sale_at_once_both_happen_and_the_sale_is_the_boutiques" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest.php" line="276" class="Tests\Feature\TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" classname="Tests.Feature.TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_deleting_or_archiving_while_the_sheet_is_issued_makes_one_sheet_and_deletes_nothing" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest.php" line="296" class="Tests\Feature\TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" classname="Tests.Feature.TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_deleting_or_archiving_while_its_invoice_is_collected_collects_once" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest.php" line="318" class="Tests\Feature\TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" classname="Tests.Feature.TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_deleting_or_archiving_while_its_sale_is_returned_reverses_once" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest.php" line="344" class="Tests\Feature\TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" classname="Tests.Feature.TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_deleting_an_empty_boutique_while_a_product_is_attached_never_loses_the_link" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest.php" line="374" class="Tests\Feature\TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" classname="Tests.Feature.TwoHandsOnOneBoutiqueDeleteArchiveAndPayTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" tests="17" assertions="0" errors="0" failures="0" skipped="17" time="0.000000">
+      <testcase name="test_two_drafts_issued_at_once_spend_the_points_once" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="251" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_the_same_draft_issued_twice_at_once_spends_and_posts_once" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="268" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_two_credit_notes_at_once_never_exceed_the_invoice" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="287" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_a_credit_note_and_a_till_sale_for_one_customer_at_once_both_finish" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="318" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_issuing_and_a_till_sale_at_once_spend_the_balance_once" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="339" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_in_percent_mode_issuing_and_a_till_sale_at_once_spend_the_balance_once" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="357" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_a_cancel_and_a_credit_note_at_once_one_wins_and_points_return_once" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="388" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_a_cancel_and_a_credit_note_crossing_their_locks_both_finish" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="444" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_two_cancels_at_once_return_the_points_once" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="482" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_issuing_and_cancelling_one_draft_at_once_leave_no_live_entry_behind" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="505" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_two_partial_returns_of_one_sale_at_once_give_back_each_share_once" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="545" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_two_whole_points_drafts_issued_at_once_spend_the_balance_once" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="591" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_the_same_whole_points_draft_issued_twice_at_once_spends_and_numbers_once" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="607" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_two_cancels_of_a_whole_points_invoice_at_once_return_the_points_once" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="622" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_a_whole_points_issue_and_a_till_sale_at_once_spend_the_balance_once" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="640" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_two_tills_spending_one_balance_at_once_refuse_the_live_one_with_the_right_offer" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="668" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_a_replayed_sale_racing_another_till_spends_only_what_is_left" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/TwoHandsOnOneCustomersPointsAtOnceTest.php" line="688" class="Tests\Feature\TwoHandsOnOneCustomersPointsAtOnceTest" classname="Tests.Feature.TwoHandsOnOneCustomersPointsAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+  </testsuite>
+</testsuites>

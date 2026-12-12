@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="12" assertions="0" errors="0" failures="0" skipped="12" time="0.000000">
+    <testsuite name="Tests\Feature\ABoutiqueReturnOriginRaceOnPostgresTest" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/ABoutiqueReturnOriginRaceOnPostgresTest.php" tests="1" assertions="0" errors="0" failures="0" skipped="1" time="0.000000">
+      <testcase name="test_one_credit_note_replayed_by_two_hands_at_once_writes_one_original_on_postgres" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/ABoutiqueReturnOriginRaceOnPostgresTest.php" line="96" class="Tests\Feature\ABoutiqueReturnOriginRaceOnPostgresTest" classname="Tests.Feature.ABoutiqueReturnOriginRaceOnPostgresTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\AClosingDateAndAnEntryWrittenAtOnceTest" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/AClosingDateAndAnEntryWrittenAtOnceTest.php" tests="2" assertions="0" errors="0" failures="0" skipped="2" time="0.000000">
+      <testcase name="test_an_entry_arriving_while_the_books_are_being_closed_is_refused" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/AClosingDateAndAnEntryWrittenAtOnceTest.php" line="102" class="Tests\Feature\AClosingDateAndAnEntryWrittenAtOnceTest" classname="Tests.Feature.AClosingDateAndAnEntryWrittenAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_saving_a_closing_date_waits_for_an_entry_being_written" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/AClosingDateAndAnEntryWrittenAtOnceTest.php" line="126" class="Tests\Feature\AClosingDateAndAnEntryWrittenAtOnceTest" classname="Tests.Feature.AClosingDateAndAnEntryWrittenAtOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest.php" tests="8" assertions="0" errors="0" failures="0" skipped="8" time="0.000000">
+      <testsuite name="Tests\Feature\ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest::test_a_plain_refund_naming_an_order_and_its_cancel_finish_one_after_the_other" tests="2" assertions="0" errors="0" failures="0" skipped="2" time="0.000000">
+        <testcase name="test_a_plain_refund_naming_an_order_and_its_cancel_finish_one_after_the_other with data set &quot;الإشعارُ يسبق في الاصطفاف&quot;" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest.php" line="184" class="Tests\Feature\ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" classname="Tests.Feature.ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" assertions="0" time="0.000000">
+          <skipped/>
+        </testcase>
+        <testcase name="test_a_plain_refund_naming_an_order_and_its_cancel_finish_one_after_the_other with data set &quot;الإلغاءُ يسبق في الاصطفاف&quot;" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest.php" line="184" class="Tests\Feature\ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" classname="Tests.Feature.ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" assertions="0" time="0.000000">
+          <skipped/>
+        </testcase>
+      </testsuite>
+      <testsuite name="Tests\Feature\ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest::test_a_return_by_lines_naming_an_order_and_its_cancel_finish_one_after_the_other" tests="2" assertions="0" errors="0" failures="0" skipped="2" time="0.000000">
+        <testcase name="test_a_return_by_lines_naming_an_order_and_its_cancel_finish_one_after_the_other with data set &quot;الإشعارُ يسبق في الاصطفاف&quot;" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest.php" line="220" class="Tests\Feature\ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" classname="Tests.Feature.ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" assertions="0" time="0.000000">
+          <skipped/>
+        </testcase>
+        <testcase name="test_a_return_by_lines_naming_an_order_and_its_cancel_finish_one_after_the_other with data set &quot;الإلغاءُ يسبق في الاصطفاف&quot;" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest.php" line="220" class="Tests\Feature\ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" classname="Tests.Feature.ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" assertions="0" time="0.000000">
+          <skipped/>
+        </testcase>
+      </testsuite>
+      <testsuite name="Tests\Feature\ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest::test_naming_an_issued_note_later_and_the_cancel_finish_one_after_the_other" tests="2" assertions="0" errors="0" failures="0" skipped="2" time="0.000000">
+        <testcase name="test_naming_an_issued_note_later_and_the_cancel_finish_one_after_the_other with data set &quot;الإشعارُ يسبق في الاصطفاف&quot;" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest.php" line="251" class="Tests\Feature\ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" classname="Tests.Feature.ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" assertions="0" time="0.000000">
+          <skipped/>
+        </testcase>
+        <testcase name="test_naming_an_issued_note_later_and_the_cancel_finish_one_after_the_other with data set &quot;الإلغاءُ يسبق في الاصطفاف&quot;" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest.php" line="251" class="Tests\Feature\ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" classname="Tests.Feature.ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" assertions="0" time="0.000000">
+          <skipped/>
+        </testcase>
+      </testsuite>
+      <testsuite name="Tests\Feature\ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest::test_a_collection_on_delivery_and_the_cancel_of_the_same_order_never_deadlock" tests="2" assertions="0" errors="0" failures="0" skipped="2" time="0.000000">
+        <testcase name="test_a_collection_on_delivery_and_the_cancel_of_the_same_order_never_deadlock with data set &quot;الإشعارُ يسبق في الاصطفاف&quot;" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest.php" line="272" class="Tests\Feature\ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" classname="Tests.Feature.ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" assertions="0" time="0.000000">
+          <skipped/>
+        </testcase>
+        <testcase name="test_a_collection_on_delivery_and_the_cancel_of_the_same_order_never_deadlock with data set &quot;الإلغاءُ يسبق في الاصطفاف&quot;" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest.php" line="272" class="Tests\Feature\ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" classname="Tests.Feature.ACreditNoteNamingAnOrderAndItsCancelAtOnceNeverDeadlockTest" assertions="0" time="0.000000">
+          <skipped/>
+        </testcase>
+      </testsuite>
+    </testsuite>
+    <testsuite name="Tests\Feature\APaidIntentPlacedTwiceAtOnceMakesOneOrderTest" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/APaidIntentPlacedTwiceAtOnceMakesOneOrderTest.php" tests="1" assertions="0" errors="0" failures="0" skipped="1" time="0.000000">
+      <testcase name="test_two_hands_placing_one_paid_payment_at_once_make_one_order" file="/private/tmp/claude-501/ci-local/ci-workers/tree2/tests/Feature/APaidIntentPlacedTwiceAtOnceMakesOneOrderTest.php" line="85" class="Tests\Feature\APaidIntentPlacedTwiceAtOnceMakesOneOrderTest" classname="Tests.Feature.APaidIntentPlacedTwiceAtOnceMakesOneOrderTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+  </testsuite>
+</testsuites>

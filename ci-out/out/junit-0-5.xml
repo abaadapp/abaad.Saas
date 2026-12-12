@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="8" assertions="146" errors="0" failures="0" skipped="3" time="3.627618">
+    <testsuite name="Tests\Feature\ACancelAndASaleOfItsItemsOrCouponAtOnceBothFinishTest" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/ACancelAndASaleOfItsItemsOrCouponAtOnceBothFinishTest.php" tests="2" assertions="0" errors="0" failures="0" skipped="2" time="0.000000">
+      <testcase name="test_a_cancel_and_a_sale_of_its_two_items_in_the_other_order_both_finish" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/ACancelAndASaleOfItsItemsOrCouponAtOnceBothFinishTest.php" line="142" class="Tests\Feature\ACancelAndASaleOfItsItemsOrCouponAtOnceBothFinishTest" classname="Tests.Feature.ACancelAndASaleOfItsItemsOrCouponAtOnceBothFinishTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_a_cancel_and_a_sale_with_its_coupon_at_once_both_finish" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/ACancelAndASaleOfItsItemsOrCouponAtOnceBothFinishTest.php" line="158" class="Tests\Feature\ACancelAndASaleOfItsItemsOrCouponAtOnceBothFinishTest" classname="Tests.Feature.ACancelAndASaleOfItsItemsOrCouponAtOnceBothFinishTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\ACompanyKeepsItsDocumentsTest" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/ACompanyKeepsItsDocumentsTest.php" tests="3" assertions="140" errors="0" failures="0" skipped="0" time="1.310484">
+      <testcase name="test_a_document_issued_to_a_registered_company_is_in_its_file" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/ACompanyKeepsItsDocumentsTest.php" line="70" class="Tests\Feature\ACompanyKeepsItsDocumentsTest" classname="Tests.Feature.ACompanyKeepsItsDocumentsTest" assertions="40" time="1.170557"/>
+      <testcase name="test_the_company_link_lists_its_documents_and_opens_the_dialog_with_it" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/ACompanyKeepsItsDocumentsTest.php" line="95" class="Tests\Feature\ACompanyKeepsItsDocumentsTest" classname="Tests.Feature.ACompanyKeepsItsDocumentsTest" assertions="45" time="0.070236"/>
+      <testcase name="test_the_dialog_offers_all_six_templates_and_none_is_held_back" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/ACompanyKeepsItsDocumentsTest.php" line="115" class="Tests\Feature\ACompanyKeepsItsDocumentsTest" classname="Tests.Feature.ACompanyKeepsItsDocumentsTest" assertions="55" time="0.069691"/>
+    </testsuite>
+    <testsuite name="Tests\Feature\ADisposedAssetRaceOnPostgresTest" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/ADisposedAssetRaceOnPostgresTest.php" tests="1" assertions="0" errors="0" failures="0" skipped="1" time="0.000000">
+      <testcase name="test_two_disposals_at_once_post_one_entry_on_postgres" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/ADisposedAssetRaceOnPostgresTest.php" line="107" class="Tests\Feature\ADisposedAssetRaceOnPostgresTest" classname="Tests.Feature.ADisposedAssetRaceOnPostgresTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\ATruncatingTestFirstLeavesTheNextTestADatabaseTest" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/ATruncatingTestFirstLeavesTheNextTestADatabaseTest.php" tests="2" assertions="6" errors="0" failures="0" skipped="0" time="2.317134">
+      <testcase name="test_a_refreshing_test_after_a_truncating_one_finds_a_migrated_database" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/ATruncatingTestFirstLeavesTheNextTestADatabaseTest.php" line="27" class="Tests\Feature\ATruncatingTestFirstLeavesTheNextTestADatabaseTest" classname="Tests.Feature.ATruncatingTestFirstLeavesTheNextTestADatabaseTest" assertions="2" time="2.301450"/>
+      <testcase name="test_the_mark_is_lowered_only_for_an_in_memory_database_nobody_kept" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/ATruncatingTestFirstLeavesTheNextTestADatabaseTest.php" line="56" class="Tests\Feature\ATruncatingTestFirstLeavesTheNextTestADatabaseTest" classname="Tests.Feature.ATruncatingTestFirstLeavesTheNextTestADatabaseTest" assertions="4" time="0.015684"/>
+    </testsuite>
+  </testsuite>
+</testsuites>

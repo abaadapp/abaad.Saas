@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="5" assertions="0" errors="0" failures="0" skipped="5" time="0.000000">
+    <testsuite name="Tests\Feature\TwoHandsOnSocialProtectionRowsAndAnEndOfServiceSettlementKeepThemConsistentTest" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoHandsOnSocialProtectionRowsAndAnEndOfServiceSettlementKeepThemConsistentTest.php" tests="2" assertions="0" errors="0" failures="0" skipped="2" time="0.000000">
+      <testcase name="test_two_overlapping_rate_rows_saved_at_once_leave_only_the_first" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoHandsOnSocialProtectionRowsAndAnEndOfServiceSettlementKeepThemConsistentTest.php" line="72" class="Tests\Feature\TwoHandsOnSocialProtectionRowsAndAnEndOfServiceSettlementKeepThemConsistentTest" classname="Tests.Feature.TwoHandsOnSocialProtectionRowsAndAnEndOfServiceSettlementKeepThemConsistentTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_a_second_settlement_waits_and_does_not_release_the_provision_twice" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoHandsOnSocialProtectionRowsAndAnEndOfServiceSettlementKeepThemConsistentTest.php" line="90" class="Tests\Feature\TwoHandsOnSocialProtectionRowsAndAnEndOfServiceSettlementKeepThemConsistentTest" classname="Tests.Feature.TwoHandsOnSocialProtectionRowsAndAnEndOfServiceSettlementKeepThemConsistentTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\TwoPaymobNoticesAtOnceEarnOnePointsRowTest" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoPaymobNoticesAtOnceEarnOnePointsRowTest.php" tests="2" assertions="0" errors="0" failures="0" skipped="2" time="0.000000">
+      <testcase name="test_two_notices_at_once_write_one_payment_and_one_points_row" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoPaymobNoticesAtOnceEarnOnePointsRowTest.php" line="159" class="Tests\Feature\TwoPaymobNoticesAtOnceEarnOnePointsRowTest" classname="Tests.Feature.TwoPaymobNoticesAtOnceEarnOnePointsRowTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_the_scheduled_retry_racing_the_notice_does_not_award_twice" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoPaymobNoticesAtOnceEarnOnePointsRowTest.php" line="169" class="Tests\Feature\TwoPaymobNoticesAtOnceEarnOnePointsRowTest" classname="Tests.Feature.TwoPaymobNoticesAtOnceEarnOnePointsRowTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\TwoTillsCannotSpendTheSameLastCouponUseTest" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoTillsCannotSpendTheSameLastCouponUseTest.php" tests="1" assertions="0" errors="0" failures="0" skipped="1" time="0.000000">
+      <testcase name="test_two_tills_cannot_both_spend_his_only_use" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoTillsCannotSpendTheSameLastCouponUseTest.php" line="144" class="Tests\Feature\TwoTillsCannotSpendTheSameLastCouponUseTest" classname="Tests.Feature.TwoTillsCannotSpendTheSameLastCouponUseTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+  </testsuite>
+</testsuites>

@@ -1,0 +1,13 @@
+tests/Feature/ABundleSaysItsBoutiquePiecesBeforeTheInvoiceIsIssuedTest.php
+tests/Feature/ACustomerInvoiceBillsAnyAddonOnItsOwnTest.php
+tests/Feature/ADomainHasALifeNotAFieldTest.php
+tests/Feature/ALogoOutlivesTheNextSaveTest.php
+tests/Feature/ASaudsGiftCardMessageIsFreeTest.php
+tests/Feature/AnOrderCarriesTheTermsItsBuyerAcceptedTest.php
+tests/Feature/CustomerInvoiceDoorsTest.php
+tests/Feature/EveryStoreGetsItsLegalPagesWithoutCodeTest.php
+tests/Feature/LiveSettingsTest.php
+tests/Feature/ManualPermissionsTest.php
+tests/Feature/PosWithoutShiftsTest.php
+tests/Feature/SellingOpensTheScreenIssuingMakesTheDebtTest.php
+tests/Feature/TheInvoiceAndItsSheetAreTwoDoorsTest.php

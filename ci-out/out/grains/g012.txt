@@ -1,0 +1,9 @@
+tests/Feature/ACreditSaleOwesWithoutDoublePostingTest.php
+tests/Feature/AShopAnswersInstagramCommentsAndMessagesTest.php
+tests/Feature/AShopSaysItsOwnNameTest.php
+tests/Feature/AWebsiteOrderPrintsWhenItIsConfirmedAtTheTillTest.php
+tests/Feature/AnOrderIsCollectedOnDeliveryOnceTest.php
+tests/Feature/DeliveryDetailsAreCorrectedOnTheBoardTest.php
+tests/Feature/EachBranchHasItsOwnPlaceTest.php
+tests/Feature/EveryShopWithWhatsAppReadsItsMessagesTest.php
+tests/Feature/TheRibbonVisualBarSitsAboveTheNavigationTest.php

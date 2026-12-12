@@ -1,0 +1,15 @@
+tests/Feature/AMerchantSiteOpensTest.php
+tests/Feature/AReturnOfAnAccruedSaleFollowsItsStampedAccountTest.php
+tests/Feature/AShopOwnerIsToldWhereHeStandsTest.php
+tests/Feature/EveryMoneyDocumentHasAPaperTest.php
+tests/Feature/ExportFollowsTheScreenTest.php
+tests/Feature/GoogleReviewLinkTest.php
+tests/Feature/InvoiceContentTest.php
+tests/Feature/MarketingKeepsItsPromisesTest.php
+tests/Feature/TheInstalledAppOpensOnTodayTest.php
+tests/Feature/TheInvoiceFormIsAScreenNotAPanelTest.php
+tests/Feature/ThePrepBoardOffersOnlyWhatFitsTheOrderTest.php
+tests/Feature/ThePurchaseUnitIsRememberedNotRewrittenTest.php
+tests/Feature/TheRibbonCheckoutDrawsNoDeliveryForPickupTest.php
+tests/Feature/TheSiteSaysWhatNeedsYourAttentionTest.php
+tests/Feature/VatIsRoundedLineByLineAsTheOmaniSpecAsksTest.php

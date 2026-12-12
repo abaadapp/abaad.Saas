@@ -453,13 +453,11 @@ export default function CustomerInvoiceShow() {
                                                 {l.description} × {l.qty}
                                             </td>
                                             <td className="py-1">
-                                                <input
-                                                    type="number"
-                                                    min={0}
-                                                    max={l.max}
+                                                <Input
+                                                    inputMode="numeric"
                                                     dir="ltr"
                                                     data-testid={`exempt-${l.item_id}`}
-                                                    className="h-8 w-24 rounded border px-2"
+                                                    className="h-8 w-24"
                                                     value={issue.data.stock_decision.exempt[l.item_id] ?? ''}
                                                     onChange={(e) =>
                                                         issue.setData('stock_decision', { ...issue.data.stock_decision, exempt: { ...issue.data.stock_decision.exempt, [l.item_id]: e.target.value } })

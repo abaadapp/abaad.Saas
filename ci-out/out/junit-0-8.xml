@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="6" assertions="0" errors="0" failures="0" skipped="6" time="0.000000">
+    <testsuite name="Tests\Feature\TwoHandsRemovingOneSaleLineAtOnceRecordItOnceTest" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoHandsRemovingOneSaleLineAtOnceRecordItOnceTest.php" tests="3" assertions="0" errors="0" failures="0" skipped="3" time="0.000000">
+      <testcase name="test_two_hands_sending_one_line_to_zero_at_once_remove_and_record_it_once" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoHandsRemovingOneSaleLineAtOnceRecordItOnceTest.php" line="208" class="Tests\Feature\TwoHandsRemovingOneSaleLineAtOnceRecordItOnceTest" classname="Tests.Feature.TwoHandsRemovingOneSaleLineAtOnceRecordItOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testsuite name="Tests\Feature\TwoHandsRemovingOneSaleLineAtOnceRecordItOnceTest::test_a_line_to_zero_and_a_till_sale_of_the_same_product_both_finish_in_either_order" tests="2" assertions="0" errors="0" failures="0" skipped="2" time="0.000000">
+        <testcase name="test_a_line_to_zero_and_a_till_sale_of_the_same_product_both_finish_in_either_order with data set &quot;التصحيحُ يُمسك أوّلًا&quot;" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoHandsRemovingOneSaleLineAtOnceRecordItOnceTest.php" line="241" class="Tests\Feature\TwoHandsRemovingOneSaleLineAtOnceRecordItOnceTest" classname="Tests.Feature.TwoHandsRemovingOneSaleLineAtOnceRecordItOnceTest" assertions="0" time="0.000000">
+          <skipped/>
+        </testcase>
+        <testcase name="test_a_line_to_zero_and_a_till_sale_of_the_same_product_both_finish_in_either_order with data set &quot;البيعةُ تُمسك أوّلًا&quot;" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoHandsRemovingOneSaleLineAtOnceRecordItOnceTest.php" line="241" class="Tests\Feature\TwoHandsRemovingOneSaleLineAtOnceRecordItOnceTest" classname="Tests.Feature.TwoHandsRemovingOneSaleLineAtOnceRecordItOnceTest" assertions="0" time="0.000000">
+          <skipped/>
+        </testcase>
+      </testsuite>
+    </testsuite>
+    <testsuite name="Tests\Feature\TwoPaymobNoticesAtOnceSellOnceTest" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoPaymobNoticesAtOnceSellOnceTest.php" tests="1" assertions="0" errors="0" failures="0" skipped="1" time="0.000000">
+      <testcase name="test_two_notices_at_once_make_one_collection_and_one_sale_on_the_card" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoPaymobNoticesAtOnceSellOnceTest.php" line="56" class="Tests\Feature\TwoPaymobNoticesAtOnceSellOnceTest" classname="Tests.Feature.TwoPaymobNoticesAtOnceSellOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\TwoWritersOfOneShopAtOnceBothFinishTest" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoWritersOfOneShopAtOnceBothFinishTest.php" tests="2" assertions="0" errors="0" failures="0" skipped="2" time="0.000000">
+      <testcase name="test_two_tills_selling_different_items_at_once_both_finish" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoWritersOfOneShopAtOnceBothFinishTest.php" line="145" class="Tests\Feature\TwoWritersOfOneShopAtOnceBothFinishTest" classname="Tests.Feature.TwoWritersOfOneShopAtOnceBothFinishTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_a_cancel_and_a_till_sale_of_another_item_at_once_both_finish" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoWritersOfOneShopAtOnceBothFinishTest.php" line="159" class="Tests\Feature\TwoWritersOfOneShopAtOnceBothFinishTest" classname="Tests.Feature.TwoWritersOfOneShopAtOnceBothFinishTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+  </testsuite>
+</testsuites>

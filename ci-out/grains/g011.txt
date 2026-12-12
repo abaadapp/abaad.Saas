@@ -1,0 +1,10 @@
+tests/Feature/ACustomerPaymentIsCancelledOnlyByItsOwnPermissionTest.php
+tests/Feature/AWebsiteInquiryWaitsUnreadInTheCrmTest.php
+tests/Feature/AWebsiteOrderReachesTheBenchWithoutAnHourTest.php
+tests/Feature/EmployeeSelfServiceTest.php
+tests/Feature/EveryMerchantRunsItsOwnGoogleReviewsTest.php
+tests/Feature/LoginScreenTest.php
+tests/Feature/ReportsCatalogTest.php
+tests/Feature/ReportsTellTheirScopeTest.php
+tests/Feature/TheShopSetsItsDeliveryAndPickupTimesTest.php
+tests/Feature/WebsiteEngineTest.php

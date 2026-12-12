@@ -291,7 +291,7 @@ class CustomerInvoiceController extends Controller
         return Inertia::render('Admin/CustomerInvoices/Show', [
             'may' => $this->may(),
             // قرارُ المخزون قبل الإصدار (#392): فاتورةٌ سبقت جردَ فرعها، أو إصدارٌ مجمَّدٌ أو فرعٌ لم يُجرد — السياسةُ المشغّلةُ وحدها
-            'stockQuestion' => \App\Support\InvoiceStock::question($invoice),
+            ...(($stockQuestion = \App\Support\InvoiceStock::question($invoice)) !== null ? ['stockQuestion' => $stockQuestion] : []),
             /*
              * روابطُ دفع هذه الفاتورة — وحالُ Paymob ومن يملك الطلب.
              *

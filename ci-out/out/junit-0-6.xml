@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="5" assertions="0" errors="0" failures="0" skipped="5" time="0.000000">
+    <testsuite name="Tests\Feature\TwoHandsOnOnePaymobPayoutSettleItOnceTest" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoHandsOnOnePaymobPayoutSettleItOnceTest.php" tests="2" assertions="0" errors="0" failures="0" skipped="2" time="0.000000">
+      <testcase name="test_a_batch_waits_for_another_hand_reserving_one_of_its_payments_and_is_refused_whole" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoHandsOnOnePaymobPayoutSettleItOnceTest.php" line="87" class="Tests\Feature\TwoHandsOnOnePaymobPayoutSettleItOnceTest" classname="Tests.Feature.TwoHandsOnOnePaymobPayoutSettleItOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_a_post_arriving_while_another_hand_posts_the_same_payout_waits_and_writes_nothing" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoHandsOnOnePaymobPayoutSettleItOnceTest.php" line="115" class="Tests\Feature\TwoHandsOnOnePaymobPayoutSettleItOnceTest" classname="Tests.Feature.TwoHandsOnOnePaymobPayoutSettleItOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\TwoPaymentsOfOneAddonInvoiceAtOnceOpenItOnceTest" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoPaymentsOfOneAddonInvoiceAtOnceOpenItOnceTest.php" tests="1" assertions="0" errors="0" failures="0" skipped="1" time="0.000000">
+      <testcase name="test_the_second_payment_waits_for_the_first_and_opens_nothing_more" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoPaymentsOfOneAddonInvoiceAtOnceOpenItOnceTest.php" line="47" class="Tests\Feature\TwoPaymentsOfOneAddonInvoiceAtOnceOpenItOnceTest" classname="Tests.Feature.TwoPaymentsOfOneAddonInvoiceAtOnceOpenItOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\TwoPayoutsOfOnePaymentAtOnceSettleItOnceTest" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoPayoutsOfOnePaymentAtOnceSettleItOnceTest.php" tests="2" assertions="0" errors="0" failures="0" skipped="2" time="0.000000">
+      <testcase name="test_the_second_window_waits_for_the_shop_lock_then_is_refused" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoPayoutsOfOnePaymentAtOnceSettleItOnceTest.php" line="122" class="Tests\Feature\TwoPayoutsOfOnePaymentAtOnceSettleItOnceTest" classname="Tests.Feature.TwoPayoutsOfOnePaymentAtOnceSettleItOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_a_window_that_skipped_the_lock_still_queues_the_second_behind_it" file="/Users/odayalthehli/abaadapp/abaad-wt-392b/tests/Feature/TwoPayoutsOfOnePaymentAtOnceSettleItOnceTest.php" line="127" class="Tests\Feature\TwoPayoutsOfOnePaymentAtOnceSettleItOnceTest" classname="Tests.Feature.TwoPayoutsOfOnePaymentAtOnceSettleItOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+  </testsuite>
+</testsuites>

@@ -1,0 +1,9 @@
+tests/Feature/ABoutiquePieceComesBackFromABilledOrderTest.php
+tests/Feature/ACustomerOwesAndTheBooksAgreeTest.php
+tests/Feature/AGoldShopWearsRibbonAndSellsFromItsOwnSiteTest.php
+tests/Feature/AManualInvoiceIsSoldOnceInEveryReportTest.php
+tests/Feature/AnIndependentNumberHearsItsCustomersTest.php
+tests/Feature/BoutiqueActionsKeepEveryoneWhereTheyWereTest.php
+tests/Feature/GoogleMapsIsTheMerchantsOwnKeyTest.php
+tests/Feature/TheFinanceSummaryShowsWhatMakesItsNumbersTest.php
+tests/Feature/TheShopPicksWhatItAsksItsBuyersTest.php

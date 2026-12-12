@@ -13067,5 +13067,6 @@
     "ملاحظة القرار (إلزامية): من أين عرفت أنّ البضاعة خرجت أو لم تخرج؟": "Decision note (required): how do you know the goods left or did not leave?",
     "فقد": "Loss",
     "زيادة غير مفسَّرة": "Unexplained surplus",
-    "رصيد افتتاحيّ": "Opening balance"
+    "رصيد افتتاحيّ": "Opening balance",
+    "اعتماد الجرد المعتمد قبل تشغيل خصم المخزون": "Approving the approved stock count before stock deduction is turned on"
 }

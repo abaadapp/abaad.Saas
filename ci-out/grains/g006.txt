@@ -1,0 +1,8 @@
+tests/Feature/AProductIsCreatedWithItsWholeGalleryTest.php
+tests/Feature/AProductsKeyOpensNoBoutiqueMoneyTest.php
+tests/Feature/ASignedAgreementCannotBeAlteredUnseenTest.php
+tests/Feature/AddonConsumesStockTest.php
+tests/Feature/AnInvoiceIsFoundByItsCustomersPhoneTest.php
+tests/Feature/TheDuesAlreadyRecordedAreSettledAfterTheSwitchIsOffTest.php
+tests/Feature/TheSalesSectionReadsTheInvoicesTest.php
+tests/Feature/TheSummaryCountsMoneyCollectedAndPaidInItsPeriodTest.php

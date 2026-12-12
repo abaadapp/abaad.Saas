@@ -1,0 +1,12 @@
+tests/Feature/ACorrectionKeepsTheTaxItWasSoldWithTest.php
+tests/Feature/AHandSendsWhatMetaWillNotTest.php
+tests/Feature/ANewShopBuysPosAndTheRestAsAddonsTest.php
+tests/Feature/AProductDescribesItselfInTwoLanguagesWhereItsOwnerChoosesTest.php
+tests/Feature/AStaffMemberSignedOutOnEveryDeviceStaysOutTest.php
+tests/Feature/AThankYouPageSpeaksTheShopsWordsTest.php
+tests/Feature/AThemedStoreHasTheSamePagesAsEveryStoreTest.php
+tests/Feature/AccountRecoveryTest.php
+tests/Feature/PapersAreOnePressTest.php
+tests/Feature/TheOrganisationFieldsBelongToThePaperTest.php
+tests/Feature/TrashRestoreTest.php
+tests/Feature/WhatsAppSharedTest.php

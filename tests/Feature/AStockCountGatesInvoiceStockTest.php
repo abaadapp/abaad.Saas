@@ -916,7 +916,7 @@ class AStockCountGatesInvoiceStockTest extends TestCase
     public function test_a_new_draft_shows_no_stock_question_and_a_frozen_branch_shows_the_freeze(): void
     {
         $fresh = $this->draft([$this->line($this->vase, 1)]);
-        $this->get(route('admin.customerInvoices.show', $fresh->id))->assertInertia(fn ($page) => $page->where('stockQuestion', null));
+        $this->get(route('admin.customerInvoices.show', $fresh->id))->assertInertia(fn ($page) => $page->missing('stockQuestion'));
         StockCounts::start($this->owner, $this->main->id);
         $this->get(route('admin.customerInvoices.show', $fresh->id))->assertInertia(fn ($page) => $page->where('stockQuestion.kind', 'frozen'));
     }

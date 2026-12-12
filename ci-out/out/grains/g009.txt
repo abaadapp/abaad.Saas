@@ -1,0 +1,8 @@
+tests/Feature/ABoutiquePicksItsGoodsFromItsOwnScreenTest.php
+tests/Feature/ACouponsLastChanceIsHeldUntilTheMoneyArrivesTest.php
+tests/Feature/ACustomerInvoiceSellsOnTheDashboardOnceTest.php
+tests/Feature/AFinancialCorrectionWaitsForASecondPersonTest.php
+tests/Feature/AnArrangementIsBuiltAtTheCounterTest.php
+tests/Feature/AnOrderMayBeAGiftForSomeoneElseTest.php
+tests/Feature/EverySaleIsReadInOnePlaceTest.php
+tests/Feature/TheTillCatalogIsSentOnlyWhatChangedTest.php

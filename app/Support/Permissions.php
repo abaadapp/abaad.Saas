@@ -495,7 +495,6 @@ class Permissions
         // والكميّةُ تُكتب من «المخزون» ومن نموذج المنتج بقسم «المنتجات» — بابان بقسمين
         self::STOCK_ADJUST => ['since' => '2026-12', 'sections' => ['inventory', 'products']],
         self::STOCK_COUNT => ['since' => '2026-12', 'sections' => ['inventory']],
-        self::STOCK_COUNT_APPROVE => ['since' => '2027-01', 'sections' => ['inventory']],
 
         /*
          * والبوتيكات — كلٌّ بما كان يفتحه أمسِ، لا أوسع:

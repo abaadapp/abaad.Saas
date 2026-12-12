@@ -1,0 +1,3 @@
+tests/Feature/ACopyIsNeverSeenHalfWrittenTest.php
+tests/Feature/ADeployMigratesWithoutADumpTest.php
+tests/Feature/AMiddleCopyIsMadeOnlyWhereItHelpsTest.php

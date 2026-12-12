@@ -1,0 +1,10 @@
+tests/Feature/ABellRingsForThePlatformManagerTest.php
+tests/Feature/ACustomerCarriesHisOwnWarningTest.php
+tests/Feature/APaidCustomerInvoicePrintsOnceAtItsTillTest.php
+tests/Feature/AnInvoiceReturnedByLinesAndPiecesTogetherTest.php
+tests/Feature/EverySaleSaysWhichDoorItCameThroughTest.php
+tests/Feature/OnePaperMayCoverAMonthTest.php
+tests/Feature/PlanOpensWhatItSoldTest.php
+tests/Feature/ProductRecipeTest.php
+tests/Feature/ThePrepBenchTicksOffWhatItGatheredTest.php
+tests/Feature/TheProductsListFindsAProductByEitherNameTest.php

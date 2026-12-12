@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites>
+  <testsuite name="CLI Arguments" tests="12" assertions="0" errors="0" failures="0" skipped="12" time="0.000000">
+    <testsuite name="Tests\Feature\AStockDoorAndATillSaleAtOnceBothFinishTest" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/AStockDoorAndATillSaleAtOnceBothFinishTest.php" tests="2" assertions="0" errors="0" failures="0" skipped="2" time="0.000000">
+      <testcase name="test_a_transfer_carried_out_at_once_and_a_till_sale_of_its_item_both_finish" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/AStockDoorAndATillSaleAtOnceBothFinishTest.php" line="121" class="Tests\Feature\AStockDoorAndATillSaleAtOnceBothFinishTest" classname="Tests.Feature.AStockDoorAndATillSaleAtOnceBothFinishTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_holding_a_basket_and_a_till_sale_of_its_item_both_finish" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/AStockDoorAndATillSaleAtOnceBothFinishTest.php" line="136" class="Tests\Feature\AStockDoorAndATillSaleAtOnceBothFinishTest" classname="Tests.Feature.AStockDoorAndATillSaleAtOnceBothFinishTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\AnInvoiceCorrectionReadsItsPolicyUnderTheShopLockTest" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/AnInvoiceCorrectionReadsItsPolicyUnderTheShopLockTest.php" tests="2" assertions="0" errors="0" failures="0" skipped="2" time="0.000000">
+      <testcase name="test_a_correction_asked_while_on_waits_for_the_turning_off_and_is_refused_by_it" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/AnInvoiceCorrectionReadsItsPolicyUnderTheShopLockTest.php" line="138" class="Tests\Feature\AnInvoiceCorrectionReadsItsPolicyUnderTheShopLockTest" classname="Tests.Feature.AnInvoiceCorrectionReadsItsPolicyUnderTheShopLockTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_a_replacement_asked_while_on_waits_for_the_turning_off_and_is_refused_by_it" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/AnInvoiceCorrectionReadsItsPolicyUnderTheShopLockTest.php" line="166" class="Tests\Feature\AnInvoiceCorrectionReadsItsPolicyUnderTheShopLockTest" classname="Tests.Feature.AnInvoiceCorrectionReadsItsPolicyUnderTheShopLockTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest.php" tests="7" assertions="0" errors="0" failures="0" skipped="7" time="0.000000">
+      <testcase name="test_a_payment_page_waits_for_another_hold_and_is_refused" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest.php" line="235" class="Tests\Feature\TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest" classname="Tests.Feature.TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_a_payment_page_waits_for_a_sale_at_the_till_and_is_refused" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest.php" line="252" class="Tests\Feature\TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest" classname="Tests.Feature.TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_the_same_customer_on_two_devices_cannot_hold_her_one_use_twice" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest.php" line="271" class="Tests\Feature\TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest" classname="Tests.Feature.TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_a_limit_set_while_the_buyer_is_at_checkout_is_read_under_the_lock" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest.php" line="292" class="Tests\Feature\TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest" classname="Tests.Feature.TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_cash_on_delivery_waits_for_a_card_hold_and_is_refused" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest.php" line="320" class="Tests\Feature\TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest" classname="Tests.Feature.TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_the_till_waits_for_a_card_hold_and_is_refused" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest.php" line="336" class="Tests\Feature\TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest" classname="Tests.Feature.TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+      <testcase name="test_the_coupon_row_is_free_while_the_bank_is_asked" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest.php" line="358" class="Tests\Feature\TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest" classname="Tests.Feature.TheLastCouponUseIsSpentOnceAcrossTillsAndPagesTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+    <testsuite name="Tests\Feature\TheSameCreditNoteSentAtOnceOnPostgresIsWrittenOnceTest" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/TheSameCreditNoteSentAtOnceOnPostgresIsWrittenOnceTest.php" tests="1" assertions="0" errors="0" failures="0" skipped="1" time="0.000000">
+      <testcase name="test_two_hands_with_one_key_write_one_note_and_one_entry_on_postgres" file="/private/tmp/claude-501/ci-local/ci-workers/tree1/tests/Feature/TheSameCreditNoteSentAtOnceOnPostgresIsWrittenOnceTest.php" line="72" class="Tests\Feature\TheSameCreditNoteSentAtOnceOnPostgresIsWrittenOnceTest" classname="Tests.Feature.TheSameCreditNoteSentAtOnceOnPostgresIsWrittenOnceTest" assertions="0" time="0.000000">
+        <skipped/>
+      </testcase>
+    </testsuite>
+  </testsuite>
+</testsuites>

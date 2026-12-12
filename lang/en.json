@@ -13032,5 +13032,6 @@
     "[رسالة صوتية]": "[Voice message]",
     "[مقطع صوتي]": "[Audio clip]",
     "[مقطع فيديو]": "[Video clip]",
-    "[ملصق]": "[Sticker]"
+    "[ملصق]": "[Sticker]",
+    "لم تنفتح نافذة ميتا — منعها المتصفّح. اسمح بالنوافذ المنبثقة لهذا الموقع (Safari: الإعدادات ← المواقع ← النوافذ المنبثقة) ثم اضغط مرّة أخرى.": "Meta's window did not open — the browser blocked it. Allow pop-ups for this site (Safari: Settings → Websites → Pop-up Windows), then press again."
 }

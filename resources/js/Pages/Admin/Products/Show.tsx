@@ -145,7 +145,7 @@ export default function ProductShow() {
                 </Card>
             </div>
 
-            <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="mb-6 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 min-[420px]:auto-rows-fr xl:grid-cols-4">
                 {stats.map((s, i) => (
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}

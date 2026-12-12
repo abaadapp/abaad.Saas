@@ -1,0 +1,73 @@
+import { Link } from '@inertiajs/react';
+import { Bot, FileText, Megaphone, SlidersHorizontal, Zap, type LucideIcon } from 'lucide-react';
+import { useTranslate } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
+
+/**
+ * تبويباتُ القناة — صفحاتُ واتساب (وإنستقرام) شاشةٌ واحدة في عين التاجر.
+ *
+ * وهي روابطُ لا حالة: كلُّ تبويبٍ صفحةٌ قائمة بصلاحيّتها. وما لم يُفتح للمتجر لا يظهر، وتبويبٌ وحيدٌ
+ * لا يُرسم له شريط.
+ */
+interface Tab {
+    key: string;
+    label: string;
+    routeName: string;
+    params?: Record<string, string>;
+    icon: LucideIcon;
+    show: boolean;
+}
+
+function Tabs({ tabs, active }: { tabs: Tab[]; active: string }) {
+    const t = useTranslate();
+    const visible = tabs.filter((tab) => tab.show);
+
+    if (visible.length < 2) {
+        return null;
+    }
+
+    return (
+        <nav className="no-scrollbar flex gap-1 overflow-x-auto border-b border-[var(--ui-border,#e8e8e8)]" data-testid="channel-tabs">
+            {visible.map(({ key, label, routeName, params, icon: Icon }) => (
+                <Link
+                    key={key}
+                    href={params ? route(routeName, params) : route(routeName)}
+                    aria-current={key === active ? 'page' : undefined}
+                    className={cn(
+                        '-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2.5 text-[13px] font-semibold',
+                        key === active ? 'border-[#111] text-[#111]' : 'border-transparent text-[#6b7280] hover:text-[#111]',
+                    )}
+                >
+                    <Icon className="size-4" />
+                    {t(label)}
+                </Link>
+            ))}
+        </nav>
+    );
+}
+
+export function WhatsappTabs({ active, campaigns, automations }: { active: 'campaigns' | 'templates' | 'automations' | 'settings'; campaigns: boolean; automations: boolean }) {
+    return (
+        <Tabs
+            active={active}
+            tabs={[
+                { key: 'campaigns', label: 'الحملات', routeName: 'admin.marketing.whatsapp.campaigns', icon: Megaphone, show: campaigns },
+                { key: 'templates', label: 'القوالب', routeName: 'admin.marketing.whatsapp.campaigns', params: { tab: 'templates' }, icon: FileText, show: campaigns },
+                { key: 'automations', label: 'الردود التلقائية', routeName: 'admin.integrations.whatsapp.automations', icon: Bot, show: automations },
+                { key: 'settings', label: 'الإعدادات', routeName: 'admin.integrations.whatsapp', icon: SlidersHorizontal, show: true },
+            ]}
+        />
+    );
+}
+
+export function InstagramTabs({ active, automations }: { active: 'automations' | 'settings'; automations: boolean }) {
+    return (
+        <Tabs
+            active={active}
+            tabs={[
+                { key: 'automations', label: 'الأتمتة', routeName: 'admin.integrations.instagram.automations', icon: Zap, show: automations },
+                { key: 'settings', label: 'الإعدادات', routeName: 'admin.integrations.instagram', icon: SlidersHorizontal, show: true },
+            ]}
+        />
+    );
+}

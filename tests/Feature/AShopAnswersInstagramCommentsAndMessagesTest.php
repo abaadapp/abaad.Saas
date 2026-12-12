@@ -62,7 +62,9 @@ class AShopAnswersInstagramCommentsAndMessagesTest extends TestCase
         $this->app->setLocale('ar');
 
         config([
-            'services.instagram.graph_url' => 'https://graph.instagram.test',
+            'services.instagram.unified_graph_url' => 'https://graph.meta.test',
+            'whatsapp.app_id' => '1234567890',
+            'whatsapp.app_secret' => self::SECRET,
             'services.instagram.api_version' => 'v27.0',
         ]);
 
@@ -106,13 +108,13 @@ class AShopAnswersInstagramCommentsAndMessagesTest extends TestCase
         return InstagramConnection::create([
             'business_id' => $b->id, 'ig_user_id' => $id, 'ig_scoped_id' => 'APP-'.$id, 'username' => $username,
             'access_token' => 'LIVE-TOKEN-'.$b->id, 'token_expires_at' => now()->addDays(50), 'permissions' => InstagramLink::SCOPES,
-            'subscribed_fields' => [...InstagramLink::FIELDS, InstagramLink::ECHOES], 'status' => InstagramConnection::ACTIVE, 'connected_at' => now()->subDays(3),
+            'subscribed_fields' => InstagramLink::FIELDS, 'status' => InstagramConnection::ACTIVE, 'connected_at' => now()->subDays(3),
         ]);
     }
 
     private function open(): void
     {
-        $this->assertTrue(InstagramPlatform::setCredentials('1234567890', self::SECRET)['ok']);
+        $this->assertTrue(InstagramPlatform::setConfigId('555000111')['ok']);
         $this->assertTrue(InstagramPlatform::setMode(InstagramPlatform::ALL)['ok']);
         $this->assertTrue(ChannelAutomationsSwitch::set(ChannelAutomationsSwitch::ALL)['ok']);
     }
@@ -175,7 +177,7 @@ class AShopAnswersInstagramCommentsAndMessagesTest extends TestCase
 
         $this->actingAs($this->owner)->get(route('admin.integrations.instagram.automations'))->assertNotFound();
 
-        InstagramPlatform::setCredentials('1234567890', self::SECRET);
+        InstagramPlatform::setConfigId('555000111');
         InstagramPlatform::setMode(InstagramPlatform::ALL);
         $this->actingAs($this->owner)->get(route('admin.integrations.instagram.automations'))->assertNotFound();
         $this->actingAs($this->owner)->get(route('admin.integrations.instagram'))->assertInertia(fn ($p) => $p->where('instagram.automations', null));

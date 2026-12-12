@@ -248,7 +248,7 @@ export default function CustomerInvoicesIndex({
 
             {stats && (
                 <>
-                    <div className="mb-2 grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6" data-testid="invoice-stats">
+                    <div className="mb-2 grid grid-cols-1 gap-4 min-[420px]:grid-cols-2 min-[420px]:auto-rows-fr lg:grid-cols-3 2xl:grid-cols-6" data-testid="invoice-stats">
                         <StatCard stat={{ label: t('عدد الفواتير'), value: number(stats.count), icon: 'file-text', color: 'info' }} index={0} />
                         <StatCard stat={{ label: t('إجمالي الفواتير'), value: m(stats.invoiced), icon: 'receipt', color: 'primary' }} index={1} />
                         <StatCard stat={{ label: t('المحصّل'), value: m(stats.collected), icon: 'banknote', color: 'success' }} index={2} />

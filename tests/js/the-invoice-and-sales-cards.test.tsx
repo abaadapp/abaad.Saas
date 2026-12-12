@@ -78,6 +78,11 @@ describe('بطاقات المبيعات', () => {
         for (const label of ['إجمالي المبيعات', 'مبيعات الموقع الإلكتروني', 'مبيعات فواتير العملاء', 'مبيعات نقطة البيع']) {
             expect(first).toHaveTextContent(label);
         }
+        // الصفُّ الأوّل بترتيب المالك (2026-12-09): الإجمالي، نقطةُ البيع، الموقع، الفواتير — في شبكةٍ واحدةٍ متساوية
+        const order = ['إجمالي المبيعات', 'مبيعات نقطة البيع', 'مبيعات الموقع الإلكتروني', 'مبيعات فواتير العملاء'].map((l) => (first.textContent ?? '').indexOf(l));
+        expect(order).toEqual([...order].sort((a, b) => a - b));
+        expect(screen.getByTestId('sales-card-grid')).toHaveClass('min-[420px]:auto-rows-fr', 'gap-4');
+        expect(screen.getByTestId('sales-card-grid')).toContainElement(second);
         for (const label of ['عدد عمليات البيع', 'متوسط قيمة البيع', 'المبالغ المحصلة', 'المبالغ المتبقية']) {
             expect(second).toHaveTextContent(label);
         }

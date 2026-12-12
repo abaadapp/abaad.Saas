@@ -73,7 +73,8 @@ const sent = () => {
 const draw = (state: State, params: Record<string, string | null> = { channel: 'website', boutique: '7', page: '3' }) =>
     render(<PeriodControls period={state} params={params} />);
 
-const open = () => fireEvent.click(screen.getByTestId('period-open'));
+// بابُ النافذة الواحد: زرُّ الفترة باسمها (قرار المالك 2026-12-09) — لا «اختيار فترة»
+const open = () => fireEvent.click(screen.getByTestId('period-button'));
 const pick = (kind: string) => fireEvent.click(screen.getByRole('radio', { name: kind }));
 const apply = () => fireEvent.click(screen.getByTestId('period-apply'));
 
@@ -261,7 +262,7 @@ describe('في شاشة التقرير', () => {
         report(null);
 
         expect(screen.queryByTestId('period-controls')).toBeNull();
-        expect(screen.queryByTestId('period-open')).toBeNull();
+        expect(screen.queryByTestId('period-button')).toBeNull();
     });
 });
 
@@ -269,7 +270,7 @@ describe('على الجوال', () => {
     it('الأزرارُ و«اختيار فترة» في صفٍّ يلتفّ — لا يخرج من الشاشة', () => {
         draw(period());
 
-        expect(screen.getByTestId('period-open').parentElement).toHaveClass('flex-wrap');
+        expect(screen.getByTestId('period-button').parentElement).toHaveClass('flex-wrap');
     });
 });
 

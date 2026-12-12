@@ -1,0 +1,55 @@
+# أدوات النسخ والاستعادة على الخادم (ops/backup) — تُختبر هنا بقاعدة ومفتاح اصطناعيّين فقط.
+# لا إنتاج، ولا مفتاح حقيقيّ، ولا أسرار: الاختبار يصنع شهادته ومفتاحه وقاعدته في كلّ تشغيل ويحذفها.
+name: Backup tools
+
+on:
+  pull_request:
+    paths:
+      - 'ops/backup/**'
+      - 'tests/ops-backup/**'
+      - 'deploy/abaad-deploy.sudoers'
+      - 'deploy/abaad-ops.sudoers'
+      - '.github/workflows/backup-tools.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ops/backup/**'
+      - 'tests/ops-backup/**'
+      - 'deploy/abaad-deploy.sudoers'
+      - 'deploy/abaad-ops.sudoers'
+      - '.github/workflows/backup-tools.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-tools-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backup-tools:
+    name: abaad-backup — create, verify, restore-test, restore (synthetic)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax
+        run: |
+          for f in ops/backup/abaad-backup ops/backup/abaad-ops-shell ops/backup/abaad-remote ops/backup/*.sh tests/ops-backup/*.sh; do bash -n "$f"; done; sh -n ops/backup/abaad-backup.motd
+      - name: End-to-end (PostgreSQL 16 on a private socket, synthetic key)
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          pg_restore --version
+          openssl version
+          bash tests/ops-backup/run.sh
+      - name: The deploy account and the tool, with real sudo (a throwaway user, no database, no key)
+        run: sudo bash tests/ops-backup/sudo-boundary.sh
+      - name: Mutation — a watchdog that never stops a restore-test must be caught (T62)
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          M="$RUNNER_TEMP/abaad-backup.mutant"
+          sed 's/\[ "\$over" -ge 3 \]/[ "$over" -ge 999999 ]/' ops/backup/abaad-backup > "$M"
+          ! cmp -s "$M" ops/backup/abaad-backup || { echo "the mutation did not apply"; exit 1; }
+          if TOOL="$M" bash tests/ops-backup/run.sh > "$RUNNER_TEMP/mutant.out" 2>&1; then echo "the suite PASSED with the watchdog disabled"; exit 1; fi
+          grep -q '^FAIL  T62' "$RUNNER_TEMP/mutant.out" || { echo "T62 did not catch the disabled watchdog"; grep '^FAIL' "$RUNNER_TEMP/mutant.out"; exit 1; }
+          echo "caught: $(grep '^FAIL  T62' "$RUNNER_TEMP/mutant.out" | cut -c1-90)"

@@ -12,6 +12,7 @@ use App\Support\Activity;
 use App\Support\Demo;
 use App\Support\Ledger;
 use App\Support\Pagination;
+use App\Support\ReportingPeriod;
 use App\Support\Search;
 use App\Support\Sort;
 use App\Support\StockLosses;
@@ -53,8 +54,11 @@ class StockAdjustmentController extends Controller
     {
         $bid = $this->bid();
         Ledger::ensureSystemAccounts($bid);
+        // «كل الفترات» افتراضًا كما كانت البطاقات «منذ البداية»؛ والجدولُ والبطاقاتُ للفترة نفسِها
+        $period = ReportingPeriod::fromQuery($request->query(), 'all');
 
         $q = StockAdjustment::where('business_id', $bid)->with(['product', 'creator', 'branch']);
+        $period->bound($q, 'adjusted_at');
 
         if ($s = Search::term($request)) {
             $like = Search::like();
@@ -70,7 +74,7 @@ class StockAdjustmentController extends Controller
 
         $adjustments = $q->paginate(Pagination::perPage($request, 20))->withQueryString();
 
-        $all = StockAdjustment::where('business_id', $bid)->get();
+        $all = $period->bound(StockAdjustment::where('business_id', $bid), 'adjusted_at')->get();
 
         // مرّةً واحدة قبل الخريطة: `books` تُحمّل كلّ صفوف الفروع وكلّ منتجات
         // النشاط في كلّ نداء — ومناداتُها لكلّ صنفٍ قراءةٌ كاملةٌ للجدولين
@@ -94,7 +98,8 @@ class StockAdjustmentController extends Controller
             ])->all(),
             'pagination' => Pagination::meta($adjustments),
             'filters' => $request->only('q', 'reason')
-                + Sort::params($request, self::SORTS),
+                + Sort::params($request, self::SORTS) + $period->params(),
+            'period' => $period->screen($bid),
             'sorts' => Sort::keys(self::SORTS),
             'reasons' => StockAdjustment::REASONS,
             // التعديل يقع على فرعٍ بعينه، فالنموذج يلزمه اختياره — والفرع

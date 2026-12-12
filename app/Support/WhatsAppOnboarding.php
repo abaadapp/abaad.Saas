@@ -122,7 +122,10 @@ class WhatsAppOnboarding
         }
 
         $waba = (string) $check['waba'];
-        $existing = WhatsAppConnections::forBusiness($business->id);
+        // ‏‏النوعُ المطلوب — يكتب الربطُ في وصلته هو، لا في وصلة النوع الآخر
+        $wantsApp = $type === self::COEXISTENCE && self::coexistenceOpen();
+        $kindWanted = $wantsApp ? WhatsAppConnection::KIND_BUSINESS_APP : WhatsAppConnection::KIND_API;
+        $existing = WhatsAppConnections::forBusinessKind($business->id, $kindWanted);
 
         $numbers = WhatsAppEmbeddedSignup::phoneNumbers($waba, $token);
 
@@ -169,7 +172,8 @@ class WhatsAppOnboarding
                 return self::fail($business, 'code', WhatsAppLinkCheck::say($refusal), $hook['meta'] + ['problem' => $refusal]);
             }
 
-            $connection = self::save($business, $actor, [
+            $connection = self::save($business, $actor, $existing, [
+                'coexistence' => $wantsApp,
                 'waba_id' => $waba,
                 'meta_business_id' => WhatsAppEmbeddedSignup::ownerBusinessId($waba, $token),
                 'access_token' => $token,
@@ -185,6 +189,8 @@ class WhatsAppOnboarding
         }
 
         $numberId = (string) $chosen['id'];
+        // ‏‏وإن كان هذا الرقمُ مربوطًا لهذا المحلّ أصلًا فصفُّه هو الذي يُحدَّث، أيًّا كان نوعُه
+        $existing = WhatsAppConnections::forLinking($business->id, $kindWanted, $numberId);
 
         // ورقمٌ يملكه متجرٌ آخر لا يُنتزع منه — الحارسُ نفسُه في الربط اليدويّ
         if (WhatsAppLinkCheck::taken($numberId, $existing?->id)) {
@@ -206,6 +212,22 @@ class WhatsAppOnboarding
         if ($kind['problem']) {
             return self::fail($business, 'code', WhatsAppLinkCheck::say($kind['problem']), [
                 'code' => $kind['problem'], 'message' => 'type='.$type,
+            ]);
+        }
+
+        /*
+         * ═══ وحين يُفتح تطبيقُ الأعمال فهو الطريقُ وحده ═══
+         *
+         * قرارُ المالك 2026-12-11. والواجهةُ لا تعرض غيرَه، لكنّ نافذةَ Meta تقبل رقمًا جديدًا ليس على
+         * التطبيق — فيُردّ هنا أيًّا كان النوعُ المرسَل. ويبقى استثناءٌ واحد: رقمٌ مربوطٌ اليوم رقمَ API
+         * يُعاد تفويضُه كما هو.
+         */
+        $reauthorisesApiNumber = $existing !== null && ! $existing->coexistence
+            && $existing->status !== WhatsAppConnection::INACTIVE && $existing->phone_number_id === $numberId;
+
+        if (self::coexistenceOpen() && $kind['on_app'] === false && ! $reauthorisesApiNumber) {
+            return self::fail($business, 'code', WhatsAppLinkCheck::say(WhatsAppLinkCheck::NOT_ON_BUSINESS_APP), [
+                'code' => WhatsAppLinkCheck::NOT_ON_BUSINESS_APP, 'message' => 'type='.$type,
             ]);
         }
 
@@ -244,7 +266,7 @@ class WhatsAppOnboarding
             return self::fail($business, 'code', WhatsAppLinkCheck::say($refusal), $hook['meta'] + ['problem' => $refusal]);
         }
 
-        $connection = self::save($business, $actor, [
+        $connection = self::save($business, $actor, $existing, [
             'waba_id' => $waba,
             'meta_business_id' => WhatsAppEmbeddedSignup::ownerBusinessId($waba, $token),
             'phone_number_id' => $numberId,
@@ -409,10 +431,8 @@ class WhatsAppOnboarding
      *
      * @param  array<string, mixed>  $attributes
      */
-    private static function save(Business $business, ?User $actor, array $attributes): WhatsAppConnection
+    private static function save(Business $business, ?User $actor, ?WhatsAppConnection $existing, array $attributes): WhatsAppConnection
     {
-        $existing = WhatsAppConnections::forBusiness($business->id);
-
         // ‏‏ومن فصل تطبيقه يُنزع من صفّه ما يخصّ تطبيقه (`leave`) — فلا تصير الوصلةُ نصفين
         $attributes = array_merge([
             'owner_type' => WhatsAppMode::OWNER_BUSINESS,

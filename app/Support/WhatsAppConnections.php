@@ -50,16 +50,61 @@ class WhatsAppConnections
             ->when($businessId, fn ($q) => $q->where('business_id', $businessId))
             ->with('business', 'billings')
             ->orderByDesc('id')->get()
-            ->unique('business_id')
+            // ‏‏رقمٌ لكلّ (متجر، نوع): لمتجرٍ برقمين — تطبيق الأعمال وAPI — يظهر كلٌّ منهما
+            ->unique(fn (WhatsAppConnection $c) => $c->business_id.'|'.$c->kind())
             ->reject(fn (WhatsAppConnection $c) => $c->status === WhatsAppConnection::INACTIVE)
             ->values();
     }
 
-    /** وصلة رقم المحلّ — أيًّا كان حالها، فالحال يُقرأ لا يُخفى */
-    public static function forBusiness(int $businessId): ?WhatsAppConnection
+    /**
+     * كلُّ وصلات المحلّ — الأحدثُ أوّلًا. للمحلّ رقمان على الأكثر: تطبيق الأعمال، وAPI.
+     *
+     * @return Collection<int, WhatsAppConnection>
+     */
+    public static function allForBusiness(int $businessId): Collection
     {
         return WhatsAppConnection::query()->forBusiness($businessId)
-            ->orderByDesc('id')->first();
+            ->orderByDesc('id')->get();
+    }
+
+    /** وصلةُ المحلّ من نوعٍ بعينه (`WhatsAppConnection::KIND_*`) — الأحدثُ فيه، أيًّا كان حالها */
+    public static function forBusinessKind(int $businessId, string $kind): ?WhatsAppConnection
+    {
+        return WhatsAppConnection::query()->forBusiness($businessId)
+            ->ofKind($kind)->orderByDesc('id')->first();
+    }
+
+    /**
+     * الصفُّ الذي يكتب فيه الربطُ: صفُّ هذا المحلّ على هذا الرقم نفسِه إن وُجد — أيًّا كان نوعُه، فرقمُ الهاتف
+     * فريدٌ فلا يُنشأ له صفٌّ ثانٍ — وإلّا وصلةُ النوع المطلوب. فلا يكتب ربطُ نوعٍ فوق وصلة النوع الآخر.
+     */
+    public static function forLinking(int $businessId, string $kind, ?string $phoneNumberId = null): ?WhatsAppConnection
+    {
+        $sameNumber = filled($phoneNumberId)
+            ? WhatsAppConnection::query()->forBusiness($businessId)->where('phone_number_id', $phoneNumberId)->orderByDesc('id')->first()
+            : null;
+
+        return $sameNumber ?? self::forBusinessKind($businessId, $kind);
+    }
+
+    /**
+     * وصلةُ رقم المحلّ الافتراضيّة — أيًّا كان حالها، فالحال يُقرأ لا يُخفى.
+     *
+     * لمحلٍّ بوصلةٍ واحدة هي هي. ولمحلٍّ برقمين: الأحدثُ **الصالحةُ للإرسال**، وإلّا الأحدثُ المربوطة، وإلّا الأحدث.
+     * لا «الأحدثُ» وحدها: رقمٌ ثانٍ جديد يبدأ مقفلَ الفوترة، فيُخفي رقمًا يعمل ويوقف إرسال المحلّ بصمت.
+     * (اختيارُ رقم الإرسال لكلّ ميزة يُحسم في دفعة لاحقة.)
+     */
+    public static function forBusiness(int $businessId): ?WhatsAppConnection
+    {
+        $all = self::allForBusiness($businessId);
+
+        if ($all->count() <= 1) {
+            return $all->first();
+        }
+
+        return $all->first(fn (WhatsAppConnection $c) => $c->isUsable())
+            ?? $all->first(fn (WhatsAppConnection $c) => $c->isConnected())
+            ?? $all->first();
     }
 
     /**
@@ -76,6 +121,26 @@ class WhatsAppConnections
             ? self::forBusiness($business->id)
             : self::platform();
 
+        return self::validated($business, $connection);
+    }
+
+    /**
+     * وصلةُ **هذه المحادثة** للردّ — لمحلٍّ برقمين يُردّ على المحادثة من رقمها هي لا من الرقم الافتراضيّ.
+     *
+     * الفحصُ نفسُه الذي تمرّ به `resolve`، على وصلةٍ بعينها من وصلات هذا المحلّ. ولا احتياطَ: رقمٌ لا يصلح
+     * لا يُردّ منه بالرقم الآخر — يقرأ الزبونُ رقمًا فيردّ عليه.
+     */
+    public static function resolveConnection(Business $business, WhatsAppConnection $connection): ?WhatsAppConnection
+    {
+        if (WhatsAppFeature::effectiveMode($business) !== WhatsAppMode::BUSINESS_OWN) {
+            return null;
+        }
+
+        return self::validated($business, $connection);
+    }
+
+    private static function validated(Business $business, ?WhatsAppConnection $connection): ?WhatsAppConnection
+    {
         if (! $connection || ! $connection->isUsable()) {
             return null;
         }
@@ -126,6 +191,8 @@ class WhatsAppConnections
         }
 
         $out = [
+            'kind' => $c->kind(),
+            'kind_label' => $c->coexistence ? __('رقم تطبيق واتساب للأعمال') : __('رقم API'),
             'status' => $c->status,
             'usable' => $c->isUsable(),
             'display_phone_number' => $c->display_phone_number,

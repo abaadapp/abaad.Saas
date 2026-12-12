@@ -1,3 +1,4 @@
+import { InstagramTabs } from '@/Components/ChannelTabs';
 import { Link, usePage } from '@inertiajs/react';
 import { AlertTriangle, Info } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -51,6 +52,7 @@ export default function IntegrationsInstagramAutomations() {
             <BackLink routeName="admin.integrations.instagram" href={route('admin.integrations.instagram')} label="إنستقرام" />
             <PageHeader title="أتمتة إنستقرام" subtitle={t('ردود خاصة على التعليقات، وردود على الرسائل — بكلمات تحددها')} />
             <SettingsPage width="wide">
+                <InstagramTabs active="automations" automations />
                 <InstagramAutomationsNotice link={link} />
                 <AutomationsScreen view={view} channel="instagram" />
                 <SettingsSection title="حدود إنستقرام" icon={Info}>

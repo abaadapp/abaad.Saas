@@ -5,13 +5,19 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Branch;
 use App\Models\Business;
+use App\Models\ChannelAutomation;
+use App\Models\Customer;
+use App\Models\WhatsAppCampaignTemplate;
 use App\Models\WhatsAppConnection;
 use App\Support\Activity;
+use App\Support\ChannelAutomations;
 use App\Support\Demo;
 use App\Support\Pagination;
+use App\Support\Permissions;
 use App\Support\Search;
 use App\Support\WhatsAppAutoReply;
 use App\Support\WhatsAppBillingLock;
+use App\Support\WhatsAppCampaigns;
 use App\Support\WhatsAppConnections;
 use App\Support\WhatsAppEmbeddedSignup;
 use App\Support\WhatsAppEvent;
@@ -24,6 +30,7 @@ use App\Support\WhatsAppLinkHealth;
 use App\Support\WhatsAppLog;
 use App\Support\WhatsAppMode;
 use App\Support\WhatsAppOnboarding;
+use App\Support\WhatsAppOrders;
 use App\Support\WhatsAppOwnApp;
 use App\Support\WhatsAppPacks;
 use App\Support\WhatsAppQuota;
@@ -115,7 +122,7 @@ class WhatsAppController extends Controller
              * والربطُ بتطبيق التاجر: عنوانُ إشعارات وصلته ورمزُ تحقّقها وحالُ فوترتها
              * (`WhatsAppOwnApp::view`) — ورمزُ التحقّق لصاحب الحساب وحده.
              */
-            'own_app' => WhatsAppOwnApp::view($own, \App\Support\Permissions::isOwner(auth()->user()), (int) $business->id),
+            'own_app' => WhatsAppOwnApp::view($own, Permissions::isOwner(auth()->user()), (int) $business->id),
 
             /* ‏‏ورقمُ الإرسال: يُعتمد آليًّا أم ينتظر ولماذا، أم تعطّل (`WhatsAppSender`) */
             'sender' => $ownAllowed ? WhatsAppSender::view($business) : null,
@@ -125,12 +132,19 @@ class WhatsAppController extends Controller
             // وحالُه كما يقع: يعمل، أو بانتظار ربطٍ أو فوترة، أو متوقف — لا المقبضُ وحده
             'auto_reply_state' => $ownAllowed ? WhatsAppAutoReply::state($business) : null,
             // ‏‏وأتمتةُ الردود بالكلمات — لمتجرٍ فتحتها له المنصّة وحده، وكم منها يعمل
-            'keyword_automations' => \App\Support\ChannelAutomations::available($business) ? [
-                'published' => \App\Models\ChannelAutomation::where('business_id', $business->id)->where('channel', \App\Support\ChannelAutomations::WHATSAPP)->where('status', \App\Models\ChannelAutomation::PUBLISHED)->count(),
-                'total' => \App\Models\ChannelAutomation::where('business_id', $business->id)->where('channel', \App\Support\ChannelAutomations::WHATSAPP)->count(),
+            'keyword_automations' => ChannelAutomations::available($business) ? [
+                'published' => ChannelAutomation::where('business_id', $business->id)->where('channel', ChannelAutomations::WHATSAPP)->where('status', ChannelAutomation::PUBLISHED)->count(),
+                'total' => ChannelAutomation::where('business_id', $business->id)->where('channel', ChannelAutomations::WHATSAPP)->count(),
             ] : null,
             // ‏‏وحملاتُ واتساب — لمتجرٍ فتحتها له المنصّة وحده
-            'campaigns' => \App\Support\WhatsAppCampaigns::available($business),
+            'campaigns' => WhatsAppCampaigns::available($business),
+            // ‏‏«قبل حملتك الأولى» — لمتجرٍ فُتحت له الحملات، وكلُّ سؤالٍ بمتجره
+            'first_campaign' => WhatsAppCampaigns::available($business) ? [
+                'connected' => $own !== null && WhatsAppLink::state($own) === WhatsAppLink::CONNECTED,
+                'awaiting_billing' => $own !== null && WhatsAppLink::state($own) === WhatsAppLink::BILLING_UNPROVEN,
+                'template' => WhatsAppCampaignTemplate::where('business_id', $business->id)->where('status', WhatsAppCampaignTemplate::APPROVED)->exists(),
+                'customers' => Customer::where('business_id', $business->id)->whereNotNull('phone')->where('phone', '!=', '')->exists(),
+            ] : null,
             // والنصُّ العامّ باسم هذا المتجر — يُردّ به ما لم يُكتب نصّ
             'auto_reply_defaults' => $ownAllowed ? [
                 'ar' => WhatsAppAutoReply::defaultText($business->id, 'ar'),
@@ -141,7 +155,7 @@ class WhatsAppController extends Controller
                 : [],
 
             /* والطلباتُ الآليّة: لمن أذنت له المنصّة وحده — مفتاحُها وشروطُها كلٌّ بحاله */
-            'guided_orders' => \App\Support\WhatsAppOrders::view($business),
+            'guided_orders' => WhatsAppOrders::view($business),
 
             /* ومن يملك الربط: صاحبُ الحساب أو مديره — والشاشةُ تقوله ولا تُخفي الزرّ بلا سبب */
             'may_manage' => (bool) auth()->user()?->isAdmin(),
@@ -347,7 +361,7 @@ class WhatsAppController extends Controller
          * فلصاحب الحساب وحده، كالتسجيل المدمج.
          */
         if (WhatsAppOwnApp::onOwnApp((int) $business->id)) {
-            if (! \App\Support\Permissions::isOwner($request->user())) {
+            if (! Permissions::isOwner($request->user())) {
                 return back()->withErrors(['app_id' => __('ربط واتساب لصاحب الحساب وحده.')]);
             }
 

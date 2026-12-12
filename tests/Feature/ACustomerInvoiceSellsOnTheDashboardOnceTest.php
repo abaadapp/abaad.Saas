@@ -136,9 +136,17 @@ class ACustomerInvoiceSellsOnTheDashboardOnceTest extends TestCase
         CustomerPayments::record($this->shop->id, $this->customer, $amount, ['method' => $method, 'occurred_at' => $on], [$invoice->id => $amount], $this->owner->id);
     }
 
+    /**
+     * البطاقةُ باسمها على فترتها — «…اليوم» على «اليوم» وغيرُها على «الشهر».
+     *
+     * بطاقاتُ اللوحة صارت تتبع فترتها (قرار المالك 2026-12-09)، فـ«مبيعات اليوم»
+     * تُطلب بفترة اليوم صراحةً؛ والأرقامُ المؤكَّدة هنا نفسُها.
+     */
     private function card(string $label): string
     {
-        return collect(Demo::adminStats())->firstWhere('label', $label)['value'];
+        $period = ReportingPeriod::preset(str_contains($label, 'اليوم') ? 'today' : 'month');
+
+        return collect(Demo::adminStats(true, $period))->firstWhere('label', $label)['value'];
     }
 
     private function assertCard(float $amount, string $label, string $why = ''): void
@@ -244,7 +252,7 @@ class ACustomerInvoiceSellsOnTheDashboardOnceTest extends TestCase
             // المخطّطُ يتبع فترة اللوحة (قرار المالك 2026-12-08) — «هذه السنة» هي مخطّطُ الأشهر الاثني عشر
             $snapshot = DashboardMetrics::snapshot(true, ReportingPeriod::preset('year'));
             $snapshot['stats'] = array_values(array_filter($snapshot['stats'],
-                fn ($c) => ! in_array($c['label'], ['مقبوضات اليوم', 'مستحقات العملاء'], true)));
+                fn ($c) => ! in_array($c['key'] ?? null, ['receipts', 'receivables'], true)));
 
             return $snapshot;
         };
@@ -395,13 +403,14 @@ class ACustomerInvoiceSellsOnTheDashboardOnceTest extends TestCase
         $this->invoice(100);
 
         $page = $this->get(route('admin.dashboard', ['range' => 'year']))->assertOk()->viewData('page')['props'];
-        $this->assertSame(Demo::money(105), collect($page['stats'])->firstWhere('label', 'مبيعات اليوم')['value']);
+        // «هذه السنة»: بطاقةُ المبيعات للسنة (قرار المالك 2026-12-09) — وكلُّ فواتيرها اليوم
+        $this->assertSame(Demo::money(105), collect($page['stats'])->firstWhere('label', 'مبيعات السنة')['value']);
 
         // فاتورةٌ ثانيةٌ والصفحةُ مفتوحة
         $this->invoice(50);
         $pulse = $this->getJson(route('admin.dashboard.stats', ['range' => 'year']))->assertOk()->json();
 
-        $this->assertSame(Demo::money(157.5), collect($pulse['stats'])->firstWhere('label', 'مبيعات اليوم')['value'], 'النبضةُ لم تقرأ الفاتورةَ الجديدة');
+        $this->assertSame(Demo::money(157.5), collect($pulse['stats'])->firstWhere('label', 'مبيعات السنة')['value'], 'النبضةُ لم تقرأ الفاتورةَ الجديدة');
         $this->assertEquals(157.5, $pulse['salesSeries']['data'][9]);
         $this->assertEquals([157.5], $pulse['paymentDistribution']['series']);
 

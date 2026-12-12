@@ -63,6 +63,8 @@ export interface CampaignsView {
     number: string | null;
     /** جودةُ الرقم عند Meta — `null` إن لم تُقرأ (`WhatsAppCampaigns::view`) */
     quality?: 'GREEN' | 'YELLOW' | 'RED' | null;
+    /** نوعُ الرقم الذي تخرج منه الحملة — لمحلٍّ برقمين (`WhatsAppCampaigns::view`) */
+    number_kind?: 'api' | 'business_app' | null;
     store: string;
     store_link: string | null;
     templates: CampaignTemplate[];
@@ -419,6 +421,12 @@ export function CampaignsScreen({ view, section }: { view: CampaignsView; sectio
                     data-quality={view.quality}
                 >
                     {t('جودة رقمك عند واتساب')}: {view.quality === 'GREEN' ? t('ممتازة') : view.quality === 'YELLOW' ? t('متوسطة — راسل فقط من وافق على عروضك') : t('منخفضة — الحملات موقوفة لحماية رقمك')}
+                </p>
+            )}
+
+            {view.number && view.number_kind && (
+                <p className="text-[13px] text-[#374151]" data-testid="campaigns-from">
+                    {t('تخرج الحملات من')}: {view.number_kind === 'business_app' ? t('رقم تطبيق واتساب للأعمال') : t('رقم API')} <span dir="ltr">{view.number}</span>
                 </p>
             )}
 

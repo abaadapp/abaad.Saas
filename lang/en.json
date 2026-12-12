@@ -12912,6 +12912,7 @@
     "مبيعات الشهر حسب اليوم": "This month's sales by day",
     "مبيعات السنة حسب الشهر": "This year's sales by month",
     "المبيعات في آخر ١٢ شهرًا": "Sales over the last 12 months",
+    "تعذّر تحديد حساب فرق التقريب لهذه الورقة: بنودها قُيّدت يوم البيع ولا يُعرف حسابُ قيدها. راجع تصنيف البوتيك قبل إصدارها.": "The rounding-difference account for this sheet cannot be determined: its items were recognised on the day of sale and the account of their entry is unknown. Review the boutique's classification before issuing it.",
     "الردود التلقائية": "Auto replies",
     "الأتمتة": "Automation",
     "قبل حملتك الأولى": "Before your first campaign",

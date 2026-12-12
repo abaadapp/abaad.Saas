@@ -11,11 +11,13 @@ use App\Models\Business;
 use App\Models\Currency;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
+use App\Models\Expense;
 use App\Models\JournalEntry;
 use App\Models\JournalLine;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\Books;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
 use App\Support\Ledger;
@@ -278,6 +280,33 @@ class TheBackfillPlanShowsDiscountsRatesAndPossibleDoubleEntriesAndRefusesUnrevi
         $this->assertSame(1, $code);
         $this->assertStringContainsString('#424242 وليس من المطابقات', $out);
         $this->assertSame(0, BoutiqueInvoiceLine::count());
+    }
+
+    /** مصروفٌ كتبه موظّفٌ على 5900 (مصدره «مصروف») */
+    private function expenseOn5900(float $amount, string $note): array
+    {
+        $expense = Expense::create(['business_id' => $this->shop->id, 'type' => 'مستحقات بوتيك', 'description' => $note, 'amount' => $amount, 'spent_at' => '2026-12-20']);
+        $entry = Ledger::post($this->shop->id, 'مصروف: مستحقات بوتيك', [
+            ['account' => Account::where('business_id', $this->shop->id)->where('code', '5900')->first(), 'debit' => $amount],
+            ['account' => 'boutique_payable', 'credit' => $amount],
+        ], Carbon::parse('2026-12-20'), Books::EXPENSE, null, null, $expense);
+
+        return [$expense, $entry];
+    }
+
+    public function test_a_staff_expense_on_5900_that_looks_like_the_dues_is_held_but_a_sheets_own_payment_is_not(): void
+    {
+        $this->discounted();
+        [, $staff] = $this->expenseOn5900(9.0, 'مستحق لمى');
+        [$sheetExpense, $sheetEntry] = $this->expenseOn5900(9.0, 'سداد ورقة');
+        DB::table('boutique_sheet_payments')->insert(['business_id' => $this->shop->id, 'boutique_settlement_id' => 1, 'expense_id' => $sheetExpense->id, 'amount' => 9.0, 'held' => 0, 'created_at' => now(), 'updated_at' => now()]);
+
+        [, $out] = $this->cmd(['--date' => 'original']);
+
+        $this->assertStringContainsString("#{$staff->id} ", $out);
+        $this->assertStringNotContainsString("#{$sheetEntry->id} ", $out, 'سدادُ ورقةٍ مشروعٌ بحكم الإصدار');
+        $this->assertSame(1, $this->apply('original')[0], 'بلا قبول المعرّف: وقف');
+        $this->assertSame(0, $this->apply('original', ['--accept-manual-overlap' => (string) $staff->id])[0]);
     }
 
     public function test_only_an_unrelated_manual_entry_does_not_block(): void

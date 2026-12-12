@@ -10,7 +10,9 @@ use App\Models\BoutiqueClassification;
 use App\Models\BoutiqueInvoiceLine;
 use App\Models\Business;
 use App\Models\CustomerInvoice;
+use App\Models\Expense;
 use App\Models\JournalEntry;
+use App\Support\Books;
 use App\Support\BooksPeriod;
 use App\Support\BoutiqueInvoiceDues;
 use App\Support\BoutiqueMoney;
@@ -307,7 +309,12 @@ class BoutiqueBackfillInvoiceDues extends Command
         $numbers = array_values(array_unique(array_column($lines, 'invoice')));
         $names = array_values(array_unique(array_column($lines, 'boutique')));
 
-        $entries = JournalEntry::where('business_id', $businessId)->whereIn('source', self::MANUAL_SOURCES)
+        // يدويّ، أو مصروفٌ كتبه موظّفٌ بنوعٍ يقع على 5900 — لا مصروفُ ورقةِ تسويةٍ ولا سدادُها (مشروعان بحكم الإصدار)
+        $entries = JournalEntry::where('business_id', $businessId)
+            ->where(fn ($q) => $q->whereIn('source', self::MANUAL_SOURCES)
+                ->orWhere(fn ($q) => $q->where('source', Books::EXPENSE)->where('sourceable_type', Expense::class)
+                    ->whereNotIn('sourceable_id', DB::table('boutique_settlements')->whereNotNull('expense_id')->select('expense_id'))
+                    ->whereNotIn('sourceable_id', DB::table('boutique_sheet_payments')->whereNotNull('expense_id')->select('expense_id'))))
             ->where('entry_date', '>=', $since)
             ->whereHas('lines', fn ($q) => $q->whereIn('account_id', $accounts->keys()->all()))
             ->with('lines')->orderBy('id')->get();

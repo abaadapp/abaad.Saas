@@ -12949,5 +12949,8 @@
     "من لوحة Meta: تطبيق أبعاد ← Instagram ← API setup with Unified login. التطبيق وسرّه من الخادم.": "From the Meta dashboard: Abaad app → Instagram → API setup with Unified login. The app ID and secret come from the server.",
     "معرّف تطبيق أبعاد وسرّه غير مضبوطين على الخادم.": "The Abaad app ID and secret are not set on the server.",
     "رقم تطبيق واتساب للأعمال": "WhatsApp Business app number",
-    "رقم API": "API number"
+    "رقم API": "API number",
+    "فُصل هذا الرقم — ويعمل رقمك الآخر كما هو.": "This number was disconnected — your other number keeps working as it was.",
+    "اربط هذا الرقم أولًا — لا وصلة له الآن.": "Link this number first — it has no connection yet.",
+    "حُفظ اختيارك.": "Your choice was saved."
 }

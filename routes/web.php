@@ -627,7 +627,6 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     Route::post('/crm/conversations/{id}/suggest', [CrmConversationController::class, 'suggest'])->name('crm.conversations.suggest');
     Route::post('/crm/conversations/{id}/feedback', [CrmConversationController::class, 'feedback'])->name('crm.conversations.feedback');
 
-
     Route::get('/activity', [ActivityController::class, 'superIndex'])->name('activity.index');
     Route::get('/settings', [SuperAdminPageController::class, 'settings'])->name('settings.index');
     Route::post('/settings', [SettingController::class, 'update'])->name('settings.update');
@@ -1705,6 +1704,7 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
         Route::post('/whatsapp/mode', [App\Http\Controllers\Admin\WhatsAppController::class, 'mode'])->name('whatsapp.mode');
         Route::post('/whatsapp/connect', [App\Http\Controllers\Admin\WhatsAppController::class, 'connect'])->name('whatsapp.connect');
         Route::delete('/whatsapp/connect', [App\Http\Controllers\Admin\WhatsAppController::class, 'disconnect'])->name('whatsapp.disconnect');
+        Route::post('/whatsapp/numbers', [App\Http\Controllers\Admin\WhatsAppController::class, 'numbers'])->name('whatsapp.numbers');
 
         /*
          * ═══ التسجيل المدمج — الكود يصل، والرمز يُصنع في الخادم ═══

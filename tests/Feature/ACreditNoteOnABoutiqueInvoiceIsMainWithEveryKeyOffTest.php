@@ -155,26 +155,58 @@ class ACreditNoteOnABoutiqueInvoiceIsMainWithEveryKeyOffTest extends TestCase
         ];
     }
 
+    /** خصمٌ بمبلغ، ثمّ خصمٌ يتجاوز الباقي — يُشغَّل على main كما هو */
+    public function test_without_a_return_the_notes_are_what_main_writes_and_shows(): void
+    {
+        $invoice = $this->billed();
+        $before = $this->figures($invoice);
+
+        $discount = $this->note($invoice, 9, CustomerCreditNote::DISCOUNT, 'main-1');
+        $past = $this->note($invoice, 112, CustomerCreditNote::DISCOUNT, 'main-4');
+
+        $result = ['before' => $before, 'replies' => [$discount, $past], 'after' => $this->figures($invoice)];
+
+        if (($out = getenv('AS_MAIN_OUT')) !== false && $out !== '') {
+            file_put_contents($out, json_encode($result, JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION));
+        }
+
+        $expected = $this->main();
+        $expected['replies'][1] = self::CAPPED;
+        $this->assertSame($expected, $this->plain($result));
+    }
+
+    private const CAPPED = ['default' => ['format' => ':message', 'messages' => ['amount' => [
+        'على هذه الفاتورة قطعة بوتيك لم تُرجَع قيمتها 100.000 — لا يُصدَر إشعارٌ بمبلغٍ وحده بأكثر من 11.000، وهو ما بقي للبنود العاديّة. لما زاد: ألغِ طلب قطعة البوتيك فيُسأل عن كل قطعة. وإلّا دُفع للبوتيك ثمنُ قطعةٍ رُدّت.',
+    ]]]];
+
     /**
-     * قرارُ المالك (2026-12-09): إشعارٌ بمبلغٍ وحده — «خصم» أو «إرجاع» أو «تصحيح خطأ» — على فاتورة طلبٍ فيه قطعةُ بوتيك
-     * والمفاتيحُ مطفأة يُردّ كلَّ مرّة: القطعةُ لا تُرجَع بالبنود، وإلغاءُ الطلب طريقُها الوحيد، وكان إشعارُ المبلغ يغلقه
-     * (`BoutiqueAmountCap`). فلا يتغيّر شيءٌ ممّا كتبه main قبل الإشعارات (`MAIN['before']`)، والإلغاءُ يبقى مفتوحًا.
+     * والإرجاعُ بمبلغٍ وحده بين الخصمين: يُردّ برسالته كلَّ مرّة — أوّلَ مرّة، وبالرمز نفسِه، وبما يتجاوز الباقي —
+     * ولا يتغيّر شيءٌ ممّا يقرؤه هذا الملفّ. وما قبله وما بعده main حرفًا.
      */
-    public function test_every_amount_note_on_a_boutique_order_invoice_is_refused_and_writes_nothing(): void
+    public function test_a_note_on_a_boutique_invoice_is_what_main_writes_and_shows(): void
     {
         $invoice = $this->billed();
         $main = $this->main();
         $this->assertSame($main['before'], $this->plain($this->figures($invoice)));
 
-        $refused = ['default' => ['format' => ':message', 'messages' => ['amount' => [
-            'على هذه الفاتورة قطعة بوتيك من طلب لا تُرجَع بالبنود الآن، وإلغاء طلبها طريقُها الوحيد — وإشعارٌ بمبلغٍ وحده يغلقه. ألغِ الطلب أوّلًا فيُسأل عن كل قطعة، ثم بِع من جديد ما يبقى مع العميل؛ أو سمِّ في الإشعار طلبًا ليست فيه قطعة بوتيك.',
-        ]]]];
-        foreach ([[9, CustomerCreditNote::DISCOUNT, 'main-1'], [50, CustomerCreditNote::RETURN, 'main-2'], [50, CustomerCreditNote::RETURN, 'main-2'],
-            [5, CustomerCreditNote::ERROR, 'main-5'], [112, CustomerCreditNote::DISCOUNT, 'main-4']] as [$amount, $basis, $token]) {
-            $this->assertSame($refused, $this->plain($this->note($invoice, $amount, $basis, $token)), 'إشعارُ مبلغٍ لم يُردّ ('.$token.')');
-            $this->assertSame($main['before'], $this->plain($this->figures($invoice)), 'تحرّك شيءٌ بعد إشعارٍ مردود ('.$token.')');
+        $discount = $this->note($invoice, 9, CustomerCreditNote::DISCOUNT, 'main-1');
+        $this->assertSame($main['replies'][0], $this->plain($discount));
+        $standing = $this->plain($this->figures($invoice));
+        // ما بعد الخصم هو ما كتبه main بعد الخصم — فالخصمُ الثاني الذي يتجاوز الباقي لم يكتب شيئًا هناك
+        $this->assertSame($main['after'], $standing);
+
+        // والمفاتيحُ مطفأةٌ والخصمُ قبله: لا إرجاعَ بالبنود، وإلغاءُ الطلب مردود (`BilledOrderCancel`) — فالرسالةُ تقول ذلك ولا تسمّي طريقًا ميّتًا
+        $why = BilledOrderCancel::refusal(Order::where('business_id', $this->shop->id)->sole());
+        $this->assertNotNull($why);
+        $refused = self::CAPPED;
+        foreach ([[50, 'main-2'], [50, 'main-2'], [100, 'main-3']] as [$amount, $token]) {
+            $this->assertSame($refused, $this->plain($this->note($invoice, $amount, CustomerCreditNote::RETURN, $token)), 'إرجاعٌ بمبلغٍ وحده لم يُردّ ('.$token.')');
+            $this->assertSame($standing, $this->plain($this->figures($invoice)), 'تحرّك شيءٌ بعد إرجاعٍ مردود ('.$token.')');
         }
-        $this->assertNull(BilledOrderCancel::refusal(Order::where('business_id', $this->shop->id)->sole()), 'إلغاءُ الطلب ما زال مفتوحًا');
+
+        $past = $this->note($invoice, 112, CustomerCreditNote::DISCOUNT, 'main-4');
+        $this->assertSame(self::CAPPED, $this->plain($past));
+        $this->assertSame($main['after'], $this->plain($this->figures($invoice)));
     }
 
     /** @return array<string, mixed> */

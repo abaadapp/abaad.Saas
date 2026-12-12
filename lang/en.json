@@ -12990,5 +12990,11 @@
     "أُطلق النقل بقرار مدير المنصّة": "Transfer launched by the platform manager's decision",
     "الإقرار": "Acknowledgement",
     "أُطلق النقل بقرارك — يُفتح لكلّ التجّار الجدد، وكلّ رقمٍ يبقى مقفلًا حتى تراجع دليل فوترته.": "Transfer launched by your decision — it opens for all new merchants, and every number stays locked until you review its billing evidence.",
-    "النقل مفتوح أصلًا.": "The transfer is already open."
+    "النقل مفتوح أصلًا.": "The transfer is already open.",
+    "ملصق": "Sticker",
+    "[وصل :type لكنّه أكبر من :n ميجابايت فلم يُحفظ — اطلب إرسالَه أقصر.]": "[A :type arrived but it is larger than :n MB so it was not saved — ask for a shorter one.]",
+    "[رسالة صوتية]": "[Voice message]",
+    "[مقطع صوتي]": "[Audio clip]",
+    "[مقطع فيديو]": "[Video clip]",
+    "[ملصق]": "[Sticker]"
 }

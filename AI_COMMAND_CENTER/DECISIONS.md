@@ -49,3 +49,12 @@ This file records durable product and engineering decisions so future work does 
 - Why: A second record of what happened drifts from the documents themselves, and the document is the truth. It also costs nothing to backfill: notes migrated from before the approval workflow already carry their stamps.
 - Consequences: The page cannot show transitions that were never stamped — "sent to the supplier" has no column, so it is not claimed. Building it exposed that `approved_at`/`rejected_at` were not cast on `GoodsReceiptNote` or `SupplierInvoice`: `optional($n->approved_at)->format(...)` was being called on a string, and `optional()` returns null on a non-object without throwing, so the goods-receipt screen had shown "approved" with no approval date since it was written, silently. The casts are added and pinned by a test.
 - Revisit when: A transition that must be shown has no timestamp of its own — then give that transition a column, not the page an events table.
+
+## 2026-12-12 — Integrations: WhatsApp Business only; the WhatsApp API card only for a shop with its own API number
+
+- Context: The owner asked that the integrations page show WhatsApp Business (the app number that stays on the phone and links to Abaad) with the WhatsApp logo, and not offer "WhatsApp API" any more. Inside WhatsApp Business only "Link WhatsApp with the app" should appear.
+- Decision: The "WhatsApp API" card is listed only for a shop that already has its own, not-disconnected API number (as RIBBON does), so it can still manage or unlink it. Every other shop sees WhatsApp Business alone. The WhatsApp Business card wears the WhatsApp Business mark. The WhatsApp Business page no longer points to WhatsApp API. Commit b870ad3e6.
+- Why: New merchants link their existing WhatsApp Business app number (coexistence). A linked API number must not lose its management screen.
+- Consequences: Nothing in sending changes. The API route, its link and unlink, and RIBBON's number stay as they are.
+- Note: b870ad3e6 reached main by an accidental push, with no PR (2026-12-12). Main Gate was cancelled and nothing deployed. This PR exists to run full CI on main's tree before any deploy (the owner chose to keep the change).
+- Revisit when: The owner wants WhatsApp API offered to new shops again.

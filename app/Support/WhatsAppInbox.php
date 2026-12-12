@@ -215,7 +215,7 @@ final class WhatsAppInbox
         $result = match (true) {
             $connection->status === WhatsAppConnection::INACTIVE => self::LINK_INACTIVE,
             ! self::available($business) => self::INBOX_CLOSED,
-            WhatsAppConnections::forBusiness($business->id)?->id !== $connection->id => self::NOT_CURRENT,
+            WhatsAppConnections::forBusinessKind($business->id, $connection->kind())?->id !== $connection->id => self::NOT_CURRENT,
             default => self::store($business, $connection, WhatsAppMode::BUSINESS_OWN, $message, $profileName),
         };
 
@@ -562,10 +562,15 @@ final class WhatsAppInbox
             return self::no(__('هذه المحادثة على رقم أبعاد المشترك، والإرسالُ الآن من رقم متجرك — ولا يُردّ عليها من رقمٍ آخر.'));
         }
 
-        $line = WhatsAppConnections::resolve($business);
+        // ‏‏ومحلٌّ برقمين يُردّ على المحادثة من رقمها هي (`whatsapp_connection_id`)، لا من الافتراضيّ
+        $chatLine = $own && $chat->whatsapp_connection_id
+            ? WhatsAppConnection::query()->forBusiness((int) $business->id)->find($chat->whatsapp_connection_id)
+            : null;
+
+        $line = $chatLine !== null ? WhatsAppConnections::resolveConnection($business, $chatLine) : WhatsAppConnections::resolve($business);
 
         if ($line === null) {
-            $connection = $own ? WhatsAppConnections::forBusiness($business->id) : WhatsAppConnections::platform();
+            $connection = $own ? ($chatLine ?? WhatsAppConnections::forBusiness($business->id)) : WhatsAppConnections::platform();
             $expired = $connection?->token_expires_at !== null && $connection->token_expires_at->isPast();
 
             return self::no(match (true) {
@@ -935,7 +940,10 @@ final class WhatsAppInbox
             ->whereIn('id', $found->pluck('customer_id')->merge($notices->pluck('customer_id'))->filter()->unique())
             ->pluck('name', 'id');
 
-        $page->setCollection($rows->map(function ($row) use ($found, $notices, $names) {
+        // ‏‏ونوعُ رقم كلّ محادثةٍ — لشارةٍ تُفرّق بين رقمَي المحلّ
+        $kinds = WhatsAppConnection::whereIn('id', $found->pluck('whatsapp_connection_id')->filter()->unique())->get()->mapWithKeys(fn (WhatsAppConnection $x) => [$x->id => $x->kind()]);
+
+        $page->setCollection($rows->map(function ($row) use ($found, $notices, $names, $kinds) {
             if ($row->chat_id !== null && ($c = $found[(int) $row->chat_id] ?? null)) {
                 return [
                     'id' => $c->id,
@@ -948,6 +956,7 @@ final class WhatsAppInbox
                     'direction' => $c->last_direction,
                     'unread' => (int) $c->unread,
                     'source' => $c->source_mode,
+                    'line_kind' => $kinds[(int) $c->whatsapp_connection_id] ?? null,
                 ];
             }
 

@@ -7,43 +7,29 @@ use App\Models\InstagramConnection;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 /**
  * ‏‏وصلةُ إنستقرام — «تسجيل الدخول عبر Instagram» ثمّ الرجوعُ مربوطًا، بلا رمزٍ يُلصق.
  *
- * ═══ المسار كما في وثيقة Meta (Business Login for Instagram) ═══
+ * ═══ المسار: Instagram API with Unified Login (قرارُ المالك 2026-12-11) ═══
  *
- *  1. `authorizeUrl`: صفحةُ إنستقرام بالأذونات الثلاث، وختمٌ (`state`) عشوائيٌّ مربوطٌ بالمتجر
- *     ومن ضغط، صالحٌ عشر دقائق ولمرّةٍ واحدة.
- *  2. `connect`: الرمزُ القصير (ساعة) يُستبدل برمزٍ طويل (ستّون يومًا)، ويُقرأ الحسابُ، ويُشترك في
- *     الإشعارات، ثمّ يُحفظ. وحسابٌ مربوطٌ بمتجرٍ آخر يُرفض قبل أن يُكتب شيء.
- *  3. `refresh`: يُجدَّد الرمزُ قبل انتهائه — بعد ٢٤ ساعةً من صدوره على الأقلّ، كما تشترط Meta.
- *     وإن فشل يُقال للتاجر «أعد ربط إنستقرام» بسببه.
+ *  1. `authorizeUrl`: نافذةُ Meta بإعداد التسجيل (`config_id`) وختمٍ (`state`) مربوطٍ بالمتجر ومن
+ *     ضغط، صالحٍ عشر دقائق ولمرّةٍ واحدة. و`prompt=login` فيُعرض دخولُ إنستقرام دائمًا.
+ *  2. `connect`: الرمزُ يُستبدل برمزِ مستخدمِ نظامٍ لنشاط التاجر، ويُفحص أنّه من تطبيق أبعاد
+ *     (`debug_token`)، ويُقرأ الحسابُ المُسند، ويُشترك في الإشعارات، ثمّ يُحفظ.
  *
- * ولا يخرج الرمزُ إلى شاشة ولا سجلّ: عمودُه مشفَّر، وسجلُّ الأخطاء يحمل الرمزَ والسببَ من Meta وحدهما.
+ * ولا تجديدَ: الإعدادُ يُصدر رمزًا لا ينتهي. ورمزٌ سُحب يصير «أعد الربط» عند أوّل رفضٍ من Meta.
+ * ولا يخرج الرمزُ إلى شاشة ولا سجلّ.
  */
 class InstagramLink
 {
-    public const SCOPES = ['instagram_business_basic', 'instagram_business_manage_messages', 'instagram_business_manage_comments'];
+    public const SCOPES = ['instagram_basic', 'instagram_manage_messages', 'instagram_manage_comments'];
 
     /** ‏‏حقولُ الإشعارات التي لا تعمل الأتمتةُ بلا واحدٍ منها — التعليقاتُ والرسائلُ وضغطاتُ الأزرار */
     public const FIELDS = ['comments', 'messages', 'messaging_postbacks'];
 
-    /** ‏‏ومعها ما كتبه التاجرُ بيده من تطبيق إنستقرام — فتصمت الأتمتةُ عن زبونٍ يحادثه. وبلاه يبقى الربطُ صحيحًا */
-    public const ECHOES = 'message_echoes';
-
     public const STATE_TTL_MINUTES = 10;
-
-    /** ‏‏يُجدَّد الرمزُ حين يبقى من أيّامه هذا العدد أو أقلّ */
-    public const REFRESH_WITHIN_DAYS = 15;
-
-    /** ‏‏ولا يُجدَّد رمزٌ أحدثُ من هذا — شرطُ Meta */
-    public const MIN_AGE_HOURS = 24;
-
-    /** ‏‏أنواعُ الحساب التي تقبلها Meta لهذا الربط — حسابٌ شخصيٌّ لا يُربط */
-    public const PROFESSIONAL = ['BUSINESS', 'MEDIA_CREATOR', 'CREATOR'];
 
     public static function available(?Business $business): bool
     {
@@ -67,14 +53,14 @@ class InstagramLink
 
         Cache::put(self::stateKey($state), ['business_id' => (int) $business->id, 'user_id' => (int) $user->id], now()->addMinutes(self::STATE_TTL_MINUTES));
 
-        return config('services.instagram.authorize_url').'?'.http_build_query([
+        return config('services.instagram.dialog_url').'?'.http_build_query([
             'client_id' => InstagramPlatform::appId(),
+            'config_id' => InstagramPlatform::configId(),
             'redirect_uri' => self::redirectUri(),
             'response_type' => 'code',
-            'scope' => implode(',', self::SCOPES),
             'state' => $state,
-            // ‏‏ويختار التاجرُ الحسابَ بنفسه — لا يُربط حسابٌ بقي مفتوحًا في المتصفّح بلا قصد
-            'force_reauth' => 'true',
+            // ‏‏ويختار التاجرُ حسابه بنفسه — لا يُربط حسابٌ بقي مفتوحًا في المتصفّح بلا قصد
+            'prompt' => 'login',
         ]);
     }
 
@@ -103,49 +89,55 @@ class InstagramLink
             return self::refused(__('لم يكتمل الربط — لم يصل رمز من إنستقرام.'));
         }
 
-        $short = InstagramGraph::form((string) config('services.instagram.token_url'), [
+        $exchanged = InstagramGraph::get('/oauth/access_token', [
             'client_id' => InstagramPlatform::appId(),
             'client_secret' => InstagramPlatform::appSecret(),
-            'grant_type' => 'authorization_code',
             'redirect_uri' => self::redirectUri(),
             'code' => $code,
         ]);
+        $access = (string) ($exchanged['body']['access_token'] ?? '');
 
-        // ‏‏والجوابُ في المثال ملفوفٌ في `data[]`، وفي الوصف مسطَّح — يُقبل الشكلان
-        $token = (array) ($short['body']['data'][0] ?? $short['body']);
-
-        if (! $short['ok'] || blank($token['access_token'] ?? null)) {
-            return self::refused(__('رفض إنستقرام الربط: :why', ['why' => $short['error']]));
+        if (! $exchanged['ok'] || $access === '') {
+            return self::refused(__('رفض إنستقرام الربط: :why', ['why' => $exchanged['error']]));
         }
 
-        $granted = self::permissions($token['permissions'] ?? null);
-
-        $long = InstagramGraph::get('/access_token', [
-            'grant_type' => 'ig_exchange_token',
-            'client_secret' => InstagramPlatform::appSecret(),
-            'access_token' => (string) $token['access_token'],
-        ], versioned: false);
-
-        if (! $long['ok'] || blank($long['body']['access_token'] ?? null)) {
-            return self::refused(__('رفض إنستقرام الربط: :why', ['why' => $long['error']]));
-        }
-
-        $access = (string) $long['body']['access_token'];
-        $expires = now()->addSeconds(max(3600, (int) ($long['body']['expires_in'] ?? 5184000)));
-
-        $me = InstagramGraph::get('/me', [
-            'fields' => 'id,user_id,username,name,account_type,profile_picture_url',
-            'access_token' => $access,
+        // ‏‏ورمزٌ لا يقول `debug_token` إنّه من تطبيق أبعاد لا يُحفظ — ومنه تُقرأ الأذوناتُ الممنوحة
+        $debug = InstagramGraph::get('/debug_token', [
+            'input_token' => $access,
+            'access_token' => InstagramPlatform::appId().'|'.InstagramPlatform::appSecret(),
         ]);
-        $account = (array) ($me['body']['data'][0] ?? $me['body']);
-        $igUserId = (string) ($account['user_id'] ?? '');
+        $about = (array) ($debug['body']['data'] ?? []);
 
-        if (! $me['ok'] || $igUserId === '' || blank($account['username'] ?? null)) {
-            return self::refused(__('لم نقرأ حساب إنستقرام: :why', ['why' => $me['error'] ?: __('جواب ناقص')]));
+        if (! $debug['ok'] || ! ($about['is_valid'] ?? false) || (string) ($about['app_id'] ?? '') !== InstagramPlatform::appId()) {
+            return self::refused(__('رفض إنستقرام الربط: :why', ['why' => $debug['error'] ?: __('جواب ناقص')]));
         }
 
-        if (filled($account['account_type'] ?? null) && ! in_array(strtoupper((string) $account['account_type']), self::PROFESSIONAL, true)) {
-            return self::refused(__('هذا حساب شخصي — حوّله إلى حساب احترافي (أعمال أو صانع محتوى) من إعدادات إنستقرام ثم اربطه.'));
+        $granted = self::permissions($about['scopes'] ?? array_column((array) ($about['granular_scopes'] ?? []), 'scope'));
+        $expires = (int) ($about['expires_at'] ?? 0) > 0 ? now()->setTimestamp((int) $about['expires_at']) : null;
+
+        $assigned = InstagramGraph::get('/me/assigned_instagram_accounts', ['fields' => 'id,username', 'access_token' => $access]);
+        $accounts = array_values((array) ($assigned['body']['data'] ?? []));
+
+        if (! $assigned['ok'] || $accounts === []) {
+            return self::refused(__('لم نقرأ حساب إنستقرام: :why', ['why' => $assigned['error'] ?: __('لم يُشارَك أي حساب')]));
+        }
+
+        if (count($accounts) > 1) {
+            return self::refused(__('شاركت أكثر من حساب إنستقرام — أعد الربط واختر حساب متجرك وحده.'));
+        }
+
+        $igUserId = (string) ($accounts[0]['id'] ?? '');
+
+        if ($igUserId === '') {
+            return self::refused(__('لم نقرأ حساب إنستقرام: :why', ['why' => __('جواب ناقص')]));
+        }
+
+        // ‏‏والاسمُ والصورةُ زينة: فشلُ قراءتهما لا يُسقط الربط
+        $details = InstagramGraph::get('/'.$igUserId, ['fields' => 'username,name,profile_picture_url', 'access_token' => $access]);
+        $account = ($details['ok'] ? $details['body'] : []) + (array) $accounts[0];
+
+        if (blank($account['username'] ?? null)) {
+            return self::refused(__('لم نقرأ حساب إنستقرام: :why', ['why' => __('جواب ناقص')]));
         }
 
         $taken = InstagramConnection::where('ig_user_id', $igUserId)->where('business_id', '!=', $business->id)->exists();
@@ -161,10 +153,10 @@ class InstagramLink
 
             $row->forceFill([
                 'ig_user_id' => $igUserId,
-                'ig_scoped_id' => filled($account['id'] ?? null) ? (string) $account['id'] : null,
+                'ig_scoped_id' => $igUserId,
                 'username' => mb_substr((string) $account['username'], 0, 100),
                 'name' => filled($account['name'] ?? null) ? mb_substr((string) $account['name'], 0, 150) : null,
-                'account_type' => filled($account['account_type'] ?? null) ? mb_substr((string) $account['account_type'], 0, 30) : null,
+                'account_type' => null,
                 'profile_picture_url' => filled($account['profile_picture_url'] ?? null) ? (string) $account['profile_picture_url'] : null,
                 'access_token' => $access,
                 'token_expires_at' => $expires,
@@ -191,51 +183,6 @@ class InstagramLink
         return ['ok' => true, 'connection' => $connection, 'message' => $missing === []
             ? __('رُبط حساب إنستقرام @:name.', ['name' => $connection->username])
             : __('رُبط @:name — لكن لم تُمنح كل الأذونات، فلن تعمل الأتمتة كلها. أعد الربط واسمح بها.', ['name' => $connection->username])];
-    }
-
-    /**
-     * ‏‏يجدّد رمزَ وصلةٍ قبل انتهائه — وإن رفضته Meta صارت الوصلة «أعد الربط» بسببها.
-     *
-     * @return array{ok: bool, skipped: bool, error: ?string}
-     */
-    public static function refresh(InstagramConnection $connection): array
-    {
-        if (! $connection->usable()) {
-            return ['ok' => false, 'skipped' => true, 'error' => null];
-        }
-
-        $issued = $connection->refreshed_at ?? $connection->connected_at;
-
-        if ($issued !== null && $issued->gt(now()->subHours(self::MIN_AGE_HOURS))) {
-            return ['ok' => false, 'skipped' => true, 'error' => null];
-        }
-
-        $r = InstagramGraph::get('/refresh_access_token', [
-            'grant_type' => 'ig_refresh_token',
-            'access_token' => (string) $connection->access_token,
-        ], versioned: false);
-
-        if ($r['ok'] && filled($r['body']['access_token'] ?? null)) {
-            $connection->forceFill([
-                'access_token' => (string) $r['body']['access_token'],
-                'token_expires_at' => now()->addSeconds(max(3600, (int) ($r['body']['expires_in'] ?? 5184000))),
-                'refreshed_at' => now(),
-                'last_error' => null,
-            ])->save();
-
-            return ['ok' => true, 'skipped' => false, 'error' => null];
-        }
-
-        // ‏‏خطأُ رمزٍ (١٩٠) لا يُعاد: الرمزُ أُلغي أو انتهى — يعيد التاجرُ الربط. وغيرُه يُحاول غدًا
-        if ($r['code'] === 190 || ($r['status'] === 400 && $r['type'] === 'OAuthException')) {
-            self::needsRelink($connection, $r['error']);
-        } else {
-            $connection->forceFill(['last_error' => mb_substr(__('تعذّر تجديد رمز إنستقرام — نحاول غدًا.').' ('.$r['error'].')', 0, 255)])->save();
-        }
-
-        Log::warning('instagram.refresh_failed', ['business_id' => $connection->business_id, 'meta_code' => $r['code'], 'meta_type' => $r['type']]);
-
-        return ['ok' => false, 'skipped' => false, 'error' => $r['error']];
     }
 
     /** ‏‏رمزٌ رفضته Meta — الوصلةُ «أعد الربط» بسببها، ولا يُرسل منها شيءٌ بعده */
@@ -306,36 +253,29 @@ class InstagramLink
             'connected_at' => $c->connected_at?->toIso8601String(),
             'missing_permissions' => array_values(array_diff(self::SCOPES, (array) ($c->permissions ?? []))),
             'subscribed' => array_values(array_intersect(self::FIELDS, (array) ($c->subscribed_fields ?? []))) === self::FIELDS,
-            'hears_phone' => in_array(self::ECHOES, (array) ($c->subscribed_fields ?? []), true),
+            // ‏‏ما كتبه التاجرُ بيده يصل في حقل الرسائل نفسِه (`is_echo`)
+            'hears_phone' => in_array('messages', (array) ($c->subscribed_fields ?? []), true),
             'error' => $c->last_error,
         ];
     }
 
     /**
-     * ‏‏يشترك في الإشعارات — بحقل الرسائل المرتدّة إن قبلته Meta، وإلّا بالحقول الثلاثة وحدها.
-     *
-     * فحقلٌ إضافيٌّ لا تقبله Meta لا يُسقط الربط: يبقى كلُّ شيءٍ إلّا أنّ الأتمتة لا ترى ردَّ التاجر من هاتفه.
+     * ‏‏يشترك في الإشعارات.
      *
      * @return array{ok: bool, fields: list<string>, error: ?string}
      */
     private static function subscribe(string $igUserId, string $token): array
     {
-        $error = null;
+        $r = InstagramGraph::form(InstagramGraph::url('/'.$igUserId.'/subscribed_apps'), [
+            'subscribed_fields' => implode(',', self::FIELDS),
+            'access_token' => $token,
+        ]);
 
-        foreach ([[...self::FIELDS, self::ECHOES], self::FIELDS] as $fields) {
-            $r = InstagramGraph::form(InstagramGraph::url('/'.$igUserId.'/subscribed_apps'), [
-                'subscribed_fields' => implode(',', $fields),
-                'access_token' => $token,
-            ]);
-
-            if ($r['ok'] && ($r['body']['success'] ?? false) === true) {
-                return ['ok' => true, 'fields' => $fields, 'error' => null];
-            }
-
-            $error = $r['error'] ?: __('جواب غير متوقع');
+        if ($r['ok'] && ($r['body']['success'] ?? false) === true) {
+            return ['ok' => true, 'fields' => self::FIELDS, 'error' => null];
         }
 
-        return ['ok' => false, 'fields' => [], 'error' => $error];
+        return ['ok' => false, 'fields' => [], 'error' => $r['error'] ?: __('جواب غير متوقع')];
     }
 
     /** @return list<string> */

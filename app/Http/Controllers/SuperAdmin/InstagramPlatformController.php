@@ -9,25 +9,22 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 /**
- * ‏‏مديرُ المنصّة يكتب معرّف تطبيق إنستقرام وسرّه، ويفتح الربط لمتاجر تجربةٍ أو للجميع.
+ * ‏‏مديرُ المنصّة يكتب رقم إعداد ربط إنستقرام، ويفتح الربط لمتاجر تجربةٍ أو للجميع.
  */
 class InstagramPlatformController extends Controller
 {
     public function credentials(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'app_id' => ['nullable', 'string', 'max:25'],
-            'app_secret' => ['nullable', 'string', 'max:200'],
-        ], [], ['app_id' => __('معرّف تطبيق إنستقرام'), 'app_secret' => __('سر تطبيق إنستقرام')]);
+        $data = $request->validate(['config_id' => ['nullable', 'string', 'max:25']], [], ['config_id' => __('رقم إعداد الربط')]);
 
-        $r = InstagramPlatform::setCredentials((string) ($data['app_id'] ?? ''), $data['app_secret'] ?? null);
+        $r = InstagramPlatform::setConfigId((string) ($data['config_id'] ?? ''));
 
         if (! $r['ok']) {
-            return back()->withErrors(['app_id' => $r['message']]);
+            return back()->withErrors(['config_id' => $r['message']]);
         }
 
         return back()->with('toast', [
-            'msg' => $r['changed'] ? __('حُفظ تطبيق إنستقرام.') : __('تطبيق إنستقرام كما هو — لم يتغيّر شيء.'),
+            'msg' => $r['changed'] ? __('حُفظ رقم إعداد الربط.') : __('رقم إعداد الربط كما هو — لم يتغيّر شيء.'),
             'type' => $r['changed'] ? 'success' : 'info',
         ]);
     }

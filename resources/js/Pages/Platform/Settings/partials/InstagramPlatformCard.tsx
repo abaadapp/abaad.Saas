@@ -7,7 +7,6 @@ import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
 import { Input } from '@/Components/ui/input';
-import { PasswordInput } from '@/Components/ui/password-input';
 import { useTranslate } from '@/lib/i18n';
 
 export type InstagramMode = 'off' | 'pilot' | 'all';
@@ -18,8 +17,8 @@ export interface InstagramPlatformState {
     pilot: number[];
     modes: InstagramMode[];
     pilot_max: number;
-    app_id: string;
-    secret_set: boolean;
+    config_id: string;
+    app_ready: boolean;
     configured: boolean;
     redirect_uri: string;
     webhook_url: string;
@@ -45,15 +44,11 @@ export default function InstagramPlatformCard({ state }: { state: InstagramPlatf
     const t = useTranslate();
     const [confirm, dialog] = useConfirm();
     const errors = (usePage().props.errors ?? {}) as Record<string, string>;
-    const [appId, setAppId] = useState(state.app_id);
-    const [secret, setSecret] = useState('');
+    const [configId, setConfigId] = useState(state.config_id);
     const [mode, setMode] = useState<InstagramMode>(state.mode);
     const [pilot, setPilot] = useState(state.pilot.join(', '));
 
-    const saveApp = () => router.post(route('super-admin.instagram.credentials'), { app_id: appId, app_secret: secret }, {
-        preserveScroll: true,
-        onSuccess: () => setSecret(''),
-    });
+    const saveApp = () => router.post(route('super-admin.instagram.credentials'), { config_id: configId }, { preserveScroll: true });
 
     const saveMode = async () => {
         const ok = await confirm({
@@ -93,14 +88,11 @@ export default function InstagramPlatformCard({ state }: { state: InstagramPlatf
             </div>
 
             <section className="space-y-3" data-testid="ig-platform-app">
-                <h3 className="text-[13px] font-bold text-[#111]">{t('1. تطبيق إنستقرام')}</h3>
-                <div className="grid gap-2 sm:grid-cols-2">
-                    <Input value={appId} onChange={(e) => setAppId(e.target.value)} dir="ltr" placeholder="Instagram app ID" data-testid="ig-app-id" />
-                    <PasswordInput value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off"
-                        placeholder={state.secret_set ? t('السر محفوظ — اكتب سرًا جديدًا لتبديله') : 'Instagram app secret'} data-testid="ig-app-secret" />
-                </div>
-                {errors.app_id && <p className="text-[12px] text-[#b91c1c]">{errors.app_id}</p>}
-                <p className="text-[12px] text-[#9ca3af]">{t('من لوحة Meta: تطبيق أبعاد ← Instagram ← API setup with Instagram login.')}</p>
+                <h3 className="text-[13px] font-bold text-[#111]">{t('1. رقم إعداد الربط')}</h3>
+                <Input value={configId} onChange={(e) => setConfigId(e.target.value)} dir="ltr" placeholder="Configuration ID" data-testid="ig-config-id" />
+                {errors.config_id && <p className="text-[12px] text-[#b91c1c]">{errors.config_id}</p>}
+                <p className="text-[12px] text-[#9ca3af]">{t('من لوحة Meta: تطبيق أبعاد ← Instagram ← API setup with Unified login. التطبيق وسرّه من الخادم.')}</p>
+                {! state.app_ready && <p className="text-[12px] text-[#b45309]">{t('معرّف تطبيق أبعاد وسرّه غير مضبوطين على الخادم.')}</p>}
                 <div className="flex justify-end">
                     <Button type="button" variant="outline" onClick={saveApp} data-testid="ig-app-save">{t('حفظ')}</Button>
                 </div>
@@ -134,7 +126,7 @@ export default function InstagramPlatformCard({ state }: { state: InstagramPlatf
                         </button>
                     ))}
                 </div>
-                {! state.configured && <p className="text-[12px] text-[#b45309]">{t('اكتب معرّف تطبيق إنستقرام وسرّه أولًا.')}</p>}
+                {! state.configured && <p className="text-[12px] text-[#b45309]">{t('اكتب رقم إعداد الربط أولًا.')}</p>}
                 {mode === 'pilot' && (
                     <div className="space-y-1">
                         <Input value={pilot} onChange={(e) => setPilot(e.target.value)} dir="ltr" placeholder="5, 12" data-testid="ig-pilot" />

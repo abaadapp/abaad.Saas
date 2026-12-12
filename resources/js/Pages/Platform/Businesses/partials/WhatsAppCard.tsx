@@ -77,6 +77,8 @@ export interface BusinessWhatsApp {
     billing?: { state: BillingState; label: string; locked: boolean; own_app: boolean; text: string | null } | null;
     /** ومراجعتُها لوصلةٍ عبر تطبيق أبعاد (`WhatsAppBillingLock::platformView`) */
     billing_review?: PlatformBilling | null;
+    /** ولمحلٍّ برقمين: مراجعةُ كلٍّ منهما على حدة (`billing_reviews`) */
+    billing_reviews?: { kind: 'api' | 'business_app'; review: PlatformBilling | null }[];
 }
 
 /** ما يراه فريقُ أبعاد قبل أن يؤكّد أنّ فوترة ميتا على التاجر */
@@ -429,7 +431,11 @@ export default function WhatsAppCard({ businessId, data }: { businessId: number;
                 </dl>
             )}
 
-            {data.billing_review && <div className="mb-5"><WhatsAppBillingReview businessId={businessId} review={data.billing_review} /></div>}
+            {data.billing_reviews && data.billing_reviews.length > 1
+                ? data.billing_reviews.map((r) => r.review && (
+                      <div key={r.kind} className="mb-5"><WhatsAppBillingReview businessId={businessId} review={r.review} kind={r.kind} /></div>
+                  ))
+                : data.billing_review && <div className="mb-5"><WhatsAppBillingReview businessId={businessId} review={data.billing_review} /></div>}
 
             {data.sender && (
                 <div className="mb-5 empty:hidden">

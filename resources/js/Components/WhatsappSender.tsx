@@ -26,6 +26,8 @@ export interface SenderView {
     /** أيُتاح له رقم أبعاد إن اختاره صراحةً؟ */
     shared_possible: boolean;
     history: { at: string | null; from: string | null; to: string; phone: string | null; by: string }[];
+    /** لمحلٍّ برقمين: كلُّ رقمٍ بنوعه وحاله (`WhatsAppSender::lines`) — فارغةٌ لرقمٍ واحد */
+    lines?: { kind: 'api' | 'business_app'; kind_label: string; phone: string | null; sends: boolean; problem: string | null }[];
 }
 
 const PILL: Record<Exclude<SenderView['state'], 'none'>, { state: SetupState; label: string }> = {
@@ -90,6 +92,22 @@ export default function WhatsappSender({ sender, audience, mayManage = false }: 
                 </p>
                 {pill && <StatusPill state={pill.state} label={t(pill.label)} />}
             </div>
+
+            {sender.lines && sender.lines.length > 1 && (
+                <ul className="mt-2 space-y-1 text-[12px]" data-testid="wa-sender-lines">
+                    {sender.lines.map((l) => (
+                        <li key={l.kind} data-testid={`wa-sender-line-${l.kind}`} className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] bg-[#f9fafb] px-3 py-1.5">
+                            <span className="font-medium text-[#374151]">
+                                {l.kind === 'business_app' ? t('رقم تطبيق واتساب للأعمال') : t('رقم API')}
+                                {l.phone && <span className="ms-2 font-normal text-[#6b7280]"><span dir="ltr">{l.phone}</span></span>}
+                            </span>
+                            <span className={l.sends ? 'text-[#047857]' : 'text-[#b45309]'}>
+                                {l.sends ? t('يُرسل') : l.problem ?? t('مربوط — لا يُرسل الآن')}
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+            )}
 
             {sender.state === 'adopted' && (
                 <p className="mt-1 leading-relaxed text-[#047857]" data-testid="wa-sender-adopted">

@@ -797,7 +797,7 @@ final class WhatsAppBillingLock
     }
 
     /** ‏‏حالُ فوترة رقمٍ واحد كما يراها التاجر، أو `null` إن لا قفلَ عليه أو فُصل */
-    private static function merchantLine(?WhatsAppConnection $c): ?array
+    public static function merchantLine(?WhatsAppConnection $c): ?array
     {
         if (! self::applies($c) || $c->status === WhatsAppConnection::INACTIVE) {
             return null;
@@ -901,6 +901,7 @@ final class WhatsAppBillingLock
             'trial_closed' => __('أُغلقت التجربة'),
             'trial_passed' => __('نجحت التجربة'),
             'relocked' => __('أُعيد القفل'),
+            'launched_by_decision' => __('أُطلق النقل بقرار مدير المنصّة'),
             default => $event,
         };
     }

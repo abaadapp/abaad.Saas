@@ -59,6 +59,39 @@ final class WhatsAppMedia
         'application/pdf' => 'document',
     ];
 
+    /**
+     * ما يُنزَّل من **الوارد** وحده — يزيد على `KINDS` الصوتَ والفيديو (WA-MEDIA).
+     *
+     * وقائمةُ الصادر (`KINDS`) لا تتغيّر: لا يرسل الموظّفُ صوتًا ولا فيديو. فما يُقبل نزولًا لا يُقبل رفعًا.
+     * والملصقُ يُميَّز بنوع الرسالة (`sticker`) لا بالـmime وحده (`inboundKind`).
+     */
+    public const INBOUND_KINDS = self::KINDS + [
+        'audio/ogg' => 'audio',
+        'audio/mpeg' => 'audio',
+        'audio/aac' => 'audio',
+        'audio/mp4' => 'audio',
+        'audio/amr' => 'audio',
+        'video/mp4' => 'video',
+        'video/3gpp' => 'video',
+    ];
+
+    /** امتداداتُ الوارد الجديد */
+    public const INBOUND_SUFFIXES = [
+        'audio/ogg' => 'ogg',
+        'audio/mpeg' => 'mp3',
+        'audio/aac' => 'aac',
+        'audio/mp4' => 'm4a',
+        'audio/amr' => 'amr',
+        'video/mp4' => 'mp4',
+        'video/3gpp' => '3gp',
+    ];
+
+    /** سقفُ ميتا للصوت والفيديو — ستّةَ عشرَ ميجابايت */
+    public const AV_MAX_KB = 16384;
+
+    /** وسقفُها للملصق الثابت خمسُمئة كيلوبايت (والمتحرّكُ أكبرُ، فيُحدّ بالأكبر) */
+    public const STICKER_MAX_KB = 512;
+
     /** امتدادُ كلّ نوعٍ — للوارد، إذ يأتي بلا اسمٍ أحيانًا */
     public const SUFFIXES = [
         'image/jpeg' => 'jpg',
@@ -87,9 +120,56 @@ final class WhatsAppMedia
     /** الامتدادُ المناسب لنوعٍ — و`bin` لما لا نعرفه */
     public static function suffix(?string $mime): string
     {
-        $mime = strtolower(trim((string) $mime));
+        $mime = self::baseMime($mime);
 
-        return self::SUFFIXES[$mime === 'image/jpg' ? 'image/jpeg' : $mime] ?? 'bin';
+        return self::SUFFIXES[$mime === 'image/jpg' ? 'image/jpeg' : $mime] ?? self::INBOUND_SUFFIXES[$mime] ?? 'bin';
+    }
+
+    /** ‏‏النوعُ بلا معاملاته: «audio/ogg; codecs=opus» ← «audio/ogg» (رسائل واتساب الصوتيّة تأتي بها) */
+    public static function baseMime(?string $mime): string
+    {
+        return strtolower(trim(explode(';', (string) $mime)[0]));
+    }
+
+    /**
+     * نوعُ **الوارد**: image / document / audio / video / sticker — أو `null` إن لم يكن مما نُنزّل.
+     *
+     * الملصقُ يأتي بنوع الرسالة `sticker` وmime `image/webp`: يُميَّز بنوع الرسالة فلا يختلط بصورةٍ عاديّة.
+     */
+    public static function inboundKind(string $type, ?string $mime): ?string
+    {
+        $mime = self::baseMime($mime);
+
+        if ($type === 'sticker') {
+            return $mime === 'image/webp' ? 'sticker' : null;
+        }
+
+        return self::INBOUND_KINDS[$mime === 'image/jpg' ? 'image/jpeg' : $mime] ?? null;
+    }
+
+    /** ‏‏سقفُ حجم الوارد بالكيلوبايت لهذا النوع، أو `null` (لا سقفَ جديد: الصورةُ والمستندُ كما كانا) */
+    public static function inboundMaxKb(string $kind): ?int
+    {
+        return match ($kind) {
+            'audio', 'video' => self::AV_MAX_KB,
+            'sticker' => self::STICKER_MAX_KB,
+            default => null,
+        };
+    }
+
+    /** ‏‏نوعُ ما يُعرض للموظّف من مرفقٍ محفوظ — من نوع الرسالة ثمّ الـmime (للواجهة) */
+    public static function displayKind(?string $mediaType, ?string $mime): string
+    {
+        if ($mediaType === 'sticker') {
+            return 'sticker';
+        }
+
+        return match (true) {
+            str_starts_with(self::baseMime($mime), 'image/') => 'image',
+            str_starts_with(self::baseMime($mime), 'audio/') => 'audio',
+            str_starts_with(self::baseMime($mime), 'video/') => 'video',
+            default => 'document',
+        };
     }
 
     /**

@@ -437,7 +437,7 @@ class InventoryController extends Controller
 
     public function saveStockCount(Request $request, int $id)
     {
-        $data = $request->validate(['rows' => ['required', 'array'], 'rows.*.counted' => ['nullable', 'integer', 'min:0'], 'rows.*.reason' => ['nullable', 'string', 'max:24']]);
+        $data = $request->validate(['rows' => ['required', 'array'], 'rows.*.counted' => ['nullable', 'integer', 'min:0'], 'rows.*.reason' => ['nullable', 'string', 'max:24']], [], ['rows' => __('الأسطر'), 'rows.*.counted' => __('المعدود'), 'rows.*.reason' => __('السبب')]);
         $count = \App\Models\StockCount::where('business_id', $this->bid())->findOrFail($id);
         \App\Support\StockCounts::saveLines($request->user(), $count, $data['rows']);
 

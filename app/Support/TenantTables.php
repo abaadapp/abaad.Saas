@@ -93,6 +93,8 @@ class TenantTables
          */
         'boutique_settlements',
         'fixed_assets', 'inventory_movements', 'stock_adjustments', 'stock_transfers',
+        // الجردُ المعتمد (#392): رأسُه، ثمّ سطورُه، ثمّ إعفاءاتُ الفواتير التي تشير إلى سطوره (والفواتيرُ قبلها)
+        'stock_counts', 'stock_count_lines', 'customer_invoice_stock_exemptions',
         // وطلباتُ التزويد قبل سنداتها، والسنداتُ قبل أسطرها — مفتاحُ كلٍّ يشير إلى ما قبله
         'branch_supply_requests', 'branch_supply_request_lines',
         'branch_transfers', 'branch_transfer_lines', 'branch_operation_events',
@@ -298,6 +300,7 @@ class TenantTables
         'order_line_removal_links' => ['order_line_removals', 'order_line_removal_id'],
         'order_prep_checks' => ['orders', 'order_id'],
         'customer_invoice_items' => ['customer_invoices', 'customer_invoice_id'],
+        'stock_count_lines' => ['stock_counts', 'stock_count_id'],
         'customer_invoice_orders' => ['customer_invoices', 'customer_invoice_id'],
         'customer_payment_allocations' => ['customer_payments', 'customer_payment_id'],
         'payroll_lines' => ['payroll_runs', 'payroll_run_id'],

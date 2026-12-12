@@ -13024,5 +13024,6 @@
     "كمّيّةُ الإعفاء أكبر من كمّيّة البند.": "The exempted quantity is larger than the line quantity.",
     "لا يغطّي الجردُ المعتمد هذا الإعفاء (الصنف #:p، المطلوب :q). أصدر الفاتورة بخصم، أو أعد فتح الجرد.": "The approved count does not cover this exemption (item #:p, requested :q). Issue the invoice with a deduction, or reopen the count.",
     "لا يُشغَّل خصمُ المخزون بعد: :missing": "Stock deduction cannot be turned on yet: :missing",
-    "اعتُمد الجرد": "Count approved"
+    "اعتُمد الجرد": "Count approved",
+    "الأسطر": "Lines"
 }

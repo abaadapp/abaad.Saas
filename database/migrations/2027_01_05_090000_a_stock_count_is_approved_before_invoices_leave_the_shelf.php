@@ -67,6 +67,7 @@ return new class extends Migration
             Schema::create('customer_invoice_stock_exemptions', function (Blueprint $table) {
                 $table->id();
                 $table->foreignId('business_id')->constrained()->cascadeOnDelete();
+                $table->index('business_id');
                 $table->unsignedBigInteger('customer_invoice_id');
                 $table->unsignedBigInteger('item_id');
                 $table->unsignedBigInteger('product_id');

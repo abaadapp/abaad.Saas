@@ -661,7 +661,7 @@ measure_check_sql() {  # $1 = file
     # the session is a direct login as the unprivileged throwaway role (see cmd_measure), so a role switch could not escape anyway;
     # these are refused on top of that, on the whole file (comments out, line breaks as spaces, any case)
     local flat; flat="$(grep -v '^[[:space:]]*--' "$f" | tr '\n\r\t' '   ' | tr 'A-Z' 'a-z')"
-    bad="$(grep -oE '\bset[[:space:]]+(role|session|local)\b|set_config|session_authorization|\breset\b|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|lo_import|lo_export|lo_[a-z]+|\bcopy\b|dblink|postgres_fdw|\bdo\b|create[[:space:]]+(or[[:space:]]+replace[[:space:]]+)?(function|procedure|trigger|extension|role|user|database|schema|view|index|rule|operator|type)\b' <<< "$flat" | sort -u | head -3 | tr '\n' ' ')"
+    bad="$(grep -oE '\bset[[:space:]]+(role|session|local)\b|set_config|session_authorization|\breset\b|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|on_error_stop|lo_import|lo_export|lo_[a-z]+|\bcopy\b|dblink|postgres_fdw|\bdo\b|create[[:space:]]+(or[[:space:]]+replace[[:space:]]+)?(function|procedure|trigger|extension|role|user|database|schema|view|index|rule|operator|type)\b' <<< "$flat" | sort -u | head -3 | tr '\n' ' ')"
     [ -z "$bad" ] || die "the SQL file uses something that is not allowed: $bad"
     # statements: SELECT / WITH, and CREATE TEMP TABLE for working sets (they vanish with the session); nothing else may change anything
     bad="$(grep -oE '\b(insert|update|delete|truncate|alter|drop|grant|revoke|vacuum|call|execute|reindex|cluster|lock|listen|notify|comment|security|discard|prepare|declare|load|refresh)\b' <<< "$flat" | sort -u | head -3 | tr '\n' ' ')"
@@ -688,7 +688,8 @@ cmd_measure() {  # $1 = latest|DAY|STAMP|path, $2 = the SQL file. A read-only lo
     [[ "$TMPDB" =~ ^abaad_restoretest_[0-9]{14}$ ]] && [ "$TMPDB" != "$DB" ] && [ "$TMPDB" != abaad ] || die "refusing: $TMPDB is not a new restore-test copy"
     local t0; t0="$(date +%s)"
     restore_into "$TMPDB" "" watch
-    [ -z "$BAD" ] || say "NOTE: the restored copy breaks:$BAD (measured anyway; run restore-test for the verdict)"
+    # a restored copy that breaks the accounting rules or tenant isolation is not measured: numbers from it would mislead
+    [ -z "$BAD" ] || die "MEASURE-FAILED: the restored copy breaks:$BAD — not measured (run restore-test for the verdict)"
     STEP=measure
     local peak=""; [ -s "$W/samples" ] && peak="$(awk '{if($1>l)l=$1; if(m==""||$2<m)m=$2} END{printf "restore_peak_load=%.2f restore_min_free_mem_mb=%d", l/100, m}' "$W/samples")"
     say "MEASURE-COPY backup=$(basename "$F") key=$KEYUSED copy=$TMPDB tables=$TABLES rows=$ROWS restore_seconds=$SECS $MIG_NOTE $peak"
@@ -710,7 +711,7 @@ print("SCRAM-SHA-256$%d:%s$%s:%s"%(it,b(salt),b(hashlib.sha256(ck).digest()),b(s
     [ "$(psqlq postgres -c "select rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls from pg_roles where rolname='$RTROLE'")" = f ] || die "the throwaway role has privileges — stopped"
     if [ "$TEST_MODE" = 1 ]; then host="${PGHOST:-127.0.0.1}"; port="${PGPORT:-5432}"; else host=127.0.0.1; port="$(psqlq postgres -c 'show port')"; fi
     # the password reaches psql through its ENVIRONMENT (readable only by the same user and root), never argv
-    PGPASSWORD="$pass" PGCONNECT_TIMEOUT=10 psql -Xq -h "$host" -p "$port" -U "$RTROLE" -d "$TMPDB" \
+    PGPASSWORD="$pass" PGCONNECT_TIMEOUT=10 psql -Xq -v ON_ERROR_STOP=1 -h "$host" -p "$port" -U "$RTROLE" -d "$TMPDB" \
         -c "SET statement_timeout = '${MEASURE_STATEMENT_SECS:-120}s'" -f "$sql" </dev/null 2>"$W/psql.err" || rc=$?
     cat "$W/psql.err" >&2
     if grep -qE 'pg_hba|password authentication failed|no encryption|Connection refused|could not connect' "$W/psql.err"; then
@@ -719,9 +720,11 @@ print("SCRAM-SHA-256$%d:%s$%s:%s"%(it,b(salt),b(hashlib.sha256(ck).digest()),b(s
         say "      Nothing was run as a superuser instead (by design). Adding a pg_hba line is a production change that needs the owner's separate approval."
     fi
     [ -z "$TIMER" ] || { kill "$TIMER" 2>/dev/null; TIMER=""; }
+    log "MEASURE $(basename "$F") copy=$TMPDB psql_exit=$rc seconds=$(( $(date +%s) - t0 )) sql=$(sha "$sql" | cut -c1-12)"
+    # any error in the SQL stopped it (ON_ERROR_STOP=1): that is a failure, never a partial result shown as success; the trap still cleans up
+    [ "$rc" = 0 ] || die "MEASURE-FAILED psql_exit=$rc — the measurement stopped at the first SQL error; nothing above is a complete result"
     say "MEASURE-DONE psql_exit=$rc total_seconds=$(( $(date +%s) - t0 ))"
     say "The isolated database $TMPDB, its role and the decrypted files are being dropped now; production was not read or changed."
-    log "MEASURE $(basename "$F") copy=$TMPDB psql_exit=$rc seconds=$(( $(date +%s) - t0 )) sql=$(sha "$sql" | cut -c1-12)"
     return 0
 }
 

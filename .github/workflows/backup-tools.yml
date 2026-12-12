@@ -59,7 +59,7 @@ jobs:
   measure-tests:
     name: abaad-backup measure + ops/readonly-measure (synthetic, the app's real migrations)
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -98,3 +98,25 @@ jobs:
           if TOOL="$M" APP_ROOT="$PWD" bash tests/ops-backup/run-measure.sh > "$RUNNER_TEMP/mutant2.out" 2>&1; then echo "the suite PASSED with a password in argv"; exit 1; fi
           grep -q '^FAIL  M03c' "$RUNNER_TEMP/mutant2.out" || { echo "M03c did not catch it"; grep '^FAIL' "$RUNNER_TEMP/mutant2.out"; exit 1; }
           echo "caught: $(grep '^FAIL  M03c' "$RUNNER_TEMP/mutant2.out" | cut -c1-90)"
+      - name: Mutations — a failed measurement must never look like success (M23, M24, M27)
+        run: |
+          export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          python3 - "$RUNNER_TEMP" <<'PY'
+          import sys
+          d = sys.argv[1]
+          t = open('ops/backup/abaad-backup').read()
+          for name, a, b in [
+              ('mA', '[ "$rc" = 0 ] || die "MEASURE-FAILED', '[ "$rc" = 0 ] || true #'),
+              ('mB', '[ -z "$BAD" ] || die "MEASURE-FAILED', '[ -z "$BAD" ] || say "MEASURE-FAILED'),
+              ('mC', '|on_error_stop|', '|'),
+              ('mD', 'psql -Xq -v ON_ERROR_STOP=1 -h', 'psql -Xq -h'),
+          ]:
+              assert a in t, name
+              open(f'{d}/{name}', 'w').write(t.replace(a, b, 1))
+          PY
+          for pair in mA:M23 mB:M27 mC:M24 mD:M23; do
+            m="$RUNNER_TEMP/${pair%%:*}"; want="${pair##*:}"; chmod +x "$m"
+            if TOOL="$m" APP_ROOT="$PWD" bash tests/ops-backup/run-measure.sh > "$RUNNER_TEMP/$want.out" 2>&1; then echo "the suite PASSED with mutant ${pair%%:*}"; exit 1; fi
+            grep -q "^FAIL  $want" "$RUNNER_TEMP/$want.out" || { echo "$want did not catch ${pair%%:*}"; grep '^FAIL' "$RUNNER_TEMP/$want.out"; exit 1; }
+            echo "caught ${pair%%:*}: $(grep "^FAIL  $want" "$RUNNER_TEMP/$want.out" | head -1 | cut -c1-80)"
+          done

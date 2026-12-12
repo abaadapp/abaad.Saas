@@ -194,6 +194,51 @@ check "M20 Ctrl-C in the middle of the restore: the database, the role, the decr
 check "M21 ... and the run stopped (not 0) and 'abaad' is still unchanged" bash -c "[ \"\$(cat '$W/int.rc')\" != 0 ]" 
 check "M22 ... 'abaad' unchanged after the interruption" test "$FP0" = "$(fingerprint)"
 
+# ── a failed measurement is a failure, never a partial result shown as success ─
+printf 'select 1/0;\n' > "$W/fail.sql"
+bash "$TOOL" measure latest "$W/fail.sql" >"$W/fail.out" 2>&1; frc=$?
+check "M23 a failing SQL statement: non-zero exit, MEASURE-FAILED, no 'MEASURE-DONE psql_exit=0', everything cleaned" bash -c "[ $frc -ne 0 ] && grep -q 'MEASURE-FAILED' '$W/fail.out' && ! grep -q 'MEASURE-DONE psql_exit=0' '$W/fail.out'" 
+check "M23b ...and the database, role and decrypted files are gone" test "$(leftovers)" = "dbs=0 roles=0 ram=0 work=0"
+both_refused() { refuses '\set ON_ERROR_STOP off' && refuses '\unset ON_ERROR_STOP'; }
+check "M24 the file cannot turn ON_ERROR_STOP off (\\set and \\unset refused)" both_refused
+printf 'select current_user as who;\n' > "$W/who.sql"
+
+# ── no fallback to a superuser: when the throwaway role's login is refused, nothing runs at all ─
+cp "$W/pg/pg_hba.conf" "$W/pg/hba.keep"
+{ printf 'local /^abaad_restoretest_[0-9]{14}$ /^abaad_rt_ reject\n'; cat "$W/pg/hba.keep"; } > "$W/pg/pg_hba.conf"; pg_ctl -D "$W/pg" reload >/dev/null; sleep 1
+bash "$TOOL" measure latest "$W/who.sql" >"$W/nofb.out" 2>&1; nrc=$?
+cp "$W/pg/hba.keep" "$W/pg/pg_hba.conf"; pg_ctl -D "$W/pg" reload >/dev/null; sleep 1
+check "M25 login refused by pg_hba: non-zero, a clear pg_hba note, and the query never ran as the superuser (no 'test' user printed)" bash -c "[ $nrc -ne 0 ] && grep -q 'pg_hba' '$W/nofb.out' && ! grep -qE '^ *test *\$' '$W/nofb.out' && ! grep -q 'MEASURE-DONE psql_exit=0' '$W/nofb.out'"
+check "M25b ...and cleaned up" test "$(leftovers)" = "dbs=0 roles=0 ram=0 work=0"
+
+# ── limits: nice 19 on what runs, and the timeout stops a stuck run and cleans ──
+python3 - "$SCRIPT" "$W" "$SOCK" "$PORT" <<'PY'
+import os, subprocess, sys, time
+script, w, sock, port = sys.argv[1:5]
+env = dict(os.environ, FAIL_AT="slow", PGHOST=sock, PGPORT=port, PGUSER="test", MEASURE_MAX_SECS="12")
+t0 = time.time()
+p = subprocess.Popen(["bash", script], env=env, stdout=open(f"{w}/to.out", "w"), stderr=subprocess.STDOUT, start_new_session=True)
+ni = ""
+for _ in range(100):
+    r = subprocess.run("ps -axo ni=,args= | grep '[s]leep 60'", shell=True, capture_output=True, text=True)
+    if r.stdout.strip():
+        ni = r.stdout.split()[0]; break
+    time.sleep(0.2)
+p.wait(timeout=90)
+open(f"{w}/to.res", "w").write(f"{ni} {p.returncode} {int(time.time() - t0)}")
+PY
+read -r TONI TORC TOSECS < "$W/to.res"
+check "M26 the measurement runs at nice 19 (macOS shows 20; the restore child seen by ps)" test "${TONI:-0}" -ge 19
+check "M26b the timeout stops a stuck run (12 s limit): non-zero, well under the fault's 60 s, and everything cleaned" test "$TORC" != 0 -a "$TOSECS" -lt 40 -a "$(leftovers)" = "dbs=0 roles=0 ram=0 work=0"
+
+# ── a restored copy that breaks the accounting rules is not measured (this changes 'abaad' on purpose: keep it LAST) ─
+psql -X -q -d abaad -c "insert into journal_entries (business_id, number, description, entry_date, source, posted) values (5, 'BROKEN-1', 'x', current_date, 'y', true)" >/dev/null 2>&1
+psql -X -q -d abaad -c "insert into journal_lines (journal_entry_id, account_id, debit, credit) select max(id), (select id from accounts where business_id = 5 limit 1), 5, 0 from journal_entries" >/dev/null 2>&1
+sleep 1; bash "$TOOL" create >/dev/null 2>&1
+bash "$TOOL" measure latest "$W/who.sql" >"$W/broken.out" 2>&1; brc=$?
+check "M27 a restored copy with an unbalanced entry is NOT measured: non-zero, MEASURE-FAILED, no MEASURE-COPY/DONE" bash -c "[ $brc -ne 0 ] && grep -q 'MEASURE-FAILED' '$W/broken.out' && ! grep -qE 'MEASURE-COPY|MEASURE-DONE' '$W/broken.out'"
+check "M27b ...and cleaned up" test "$(leftovers)" = "dbs=0 roles=0 ram=0 work=0"
+
 echo; echo "RESULT: $PASS passed, $FAILS failed"
 echo "cost of the normal run (this machine, tiny database): $(tail -3 "$W/run.err" | tr '\n' ' ')"
 grep -E 'MEASURE-COPY|MEASURE-DONE|elapsed_seconds' "$W/run.out"

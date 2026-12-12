@@ -50,7 +50,6 @@ trap 'exit 130' INT; trap 'exit 143' TERM; trap 'exit 129' HUP
 
 cat > "$SQLF" <<'SQL'
 -- psql on the isolated copy only. Every statement below is a SELECT or a CREATE TEMP TABLE (gone with the session).
-\set ON_ERROR_STOP off
 \pset format aligned
 \pset tuples_only off
 \pset footer off

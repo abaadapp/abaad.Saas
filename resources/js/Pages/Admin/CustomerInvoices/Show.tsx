@@ -179,6 +179,8 @@ interface CreditNoteRow {
 }
 
 interface LinkOrder {
+    /** ما يسمّيه خصمٌ أو تصحيحٌ على بنوده العاديّة — لا يُرسَل إلّا لطلبٍ فيه قطعةُ بوتيك (`BoutiqueAmountCap::normalRooms`) */
+    normal_room?: number;
     id: number;
     number: string;
     /** ما بقي من الطلب لإشعاراتٍ تُسمّى عنه */
@@ -1171,6 +1173,12 @@ function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces:
      */
     const orders = invoice.link_orders ?? [];
     const naming = form.data.basis === 'return' && orders.length > 0;
+    /*
+     * وخصمٌ أو تصحيحٌ على فاتورةٍ فيها قطعةُ بوتيك يسمّي طلبَها فيبقى إلغاؤه ممكنًا — وسقفُه ما بقي لبنوده العاديّة.
+     * والخادمُ المرجعُ: ما يُرفض هنا يُرفض هناك، وما يُعرض هنا لا يعني أنّه يُقبل.
+     */
+    const scopedOrders = orders.filter((o) => (o.normal_room ?? 0) > 0);
+    const scoped = (form.data.basis === 'discount' || form.data.basis === 'error') && scopedOrders.length > 0;
 
     /*
      * وإرجاعٌ على ورقةٍ لها نقاط ولاء يسمّي بنودَه وكميّاتِها (قرارُ المالك): يُحسب مبلغُه
@@ -1272,7 +1280,7 @@ function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces:
                     value={form.data.basis}
                     onChange={(e) => {
                         const basis = e.target.value;
-                        form.setData((d) => ({ ...d, basis, order_id: basis === 'return' ? d.order_id : '' }));
+                        form.setData((d) => ({ ...d, basis, order_id: basis === 'return' || ((basis === 'discount' || basis === 'error') && d.order_id !== '' && scopedOrders.some((o) => String(o.id) === d.order_id)) ? d.order_id : '' }));
                         // أُجيب السؤال: لا تبقى رسالتُه فوق الجواب
                         form.clearErrors('basis' as never);
                     }}
@@ -1293,6 +1301,21 @@ function CreditNoteForm({ invoice, pieces, onDone }: { invoice: Invoice; pieces:
                         placeholder={t('بلا طلب محدّد')}
                         options={orders.map((o) => ({ value: String(o.id), label: `${o.number} — ${t('بقي')} ${m(o.room)}` }))}
                     />
+                    {form.errors.order_id && <p className="text-[12px] text-[#b91c1c]">{form.errors.order_id}</p>}
+                </div>
+            )}
+            {scoped && (
+                <div className="w-full text-[13px] sm:w-auto sm:min-w-[16rem]" data-testid="credit-note-scoped-order">
+                    {t('الطلب الذي فيه قطعة بوتيك')}
+                    <Select
+                        id="credit-note-scoped-order"
+                        className="w-full"
+                        value={form.data.order_id}
+                        onChange={(e) => form.setData('order_id', e.target.value)}
+                        placeholder={t('بلا طلب محدّد')}
+                        options={scopedOrders.map((o) => ({ value: String(o.id), label: `${o.number} — ${t('بقي للبنود العاديّة')} ${m(o.normal_room ?? 0)}` }))}
+                    />
+                    <p className="text-[12px] text-[#6b7280]">{t('سمِّ الطلب ليبقى إلغاؤه ممكنًا. الخصمُ على ثمن القطعة نفسِها لا طريقَ له بعد.')}</p>
                     {form.errors.order_id && <p className="text-[12px] text-[#b91c1c]">{form.errors.order_id}</p>}
                 </div>
             )}

@@ -34,9 +34,8 @@ use Tests\TestCase;
  *
  * ما لا يُغطّى، وسببُه:
  *  - الإرجاعُ بالبنود (`lines`) مطفأٌ بسياسةٍ محاسبيّة تنتظر اعتماد المحاسب، فيُثبَت هنا أنّ بابَه يُردّ ولا يكتب شيئًا؛
- *    والمرتجعُ المقيَّدُ فعلًا هو إشعارٌ بمبلغ (أساسُه «إرجاع») كما في main.
- *  - لذلك لا يتحرّك مخزونٌ ولا حصّةُ البوتيك عند الإرجاع — يُثبَت هذا كما هو (انظر test_the_return_moves_money_once...)،
- *    ولا يُقاس «الإجماليّ − العمولة − المرتجعات» إلّا بمرتجعاتٍ صفر لأنّ الورقة لا تخصم شيئًا ما دامت المفاتيحُ مطفأة.
+ *    وإشعارُ إرجاعٍ بمبلغٍ وحده على فاتورةٍ فيها قطعةُ بوتيك مردودٌ أيضًا (الثغرة ١ أُغلقت بقرار المالك: يُسمّى المُرجَع بالبنود أو يُلغى الطلب)، فلا مرتجعَ مقيَّدًا في هذه الرحلة وتبقى الورقةُ كاملة.
+ *  - لذلك لا يتحرّك مخزونٌ ولا حصّةُ البوتيك — لأنّ شيئًا لم يُرجَع، ولا يُقاس «الإجماليّ − العمولة − المرتجعات» إلّا بمرتجعاتٍ صفر لأنّ الورقة لا تخصم شيئًا ما دامت المفاتيحُ مطفأة.
  *  - لا بوتيك بقيد استحقاقٍ يومَ البيع (boutique_sale_accrual) ولا ذمّةٍ لفواتير العملاء (boutique_invoice_dues): مطفآن.
  */
 class ABoutiqueJourneyFromGoodsToPayoutKeepsEveryBooksTest extends TestCase
@@ -176,17 +175,18 @@ class ABoutiqueJourneyFromGoodsToPayoutKeepsEveryBooksTest extends TestCase
             ->assertSessionHasErrors('lines');
         $this->assertSame($before, $this->written(), 'الإرجاعُ بالبنود مطفأ: لا يُكتب شيء');
 
-        $note = fn () => $this->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', ['amount' => 50, 'tax_amount' => 0, 'reason' => 'أعاد الفندق حقيبة', 'basis' => CustomerCreditNote::RETURN, 'token' => 'j-amount'])->assertSessionHasNoErrors();
+        // وإشعارُ الإرجاع بمبلغٍ وحده على فاتورةٍ فيها قطعةُ بوتيك يُردّ (الثغرة ١ أُغلقت) ولا يكتب شيئًا — لا إشعار ولا قيد ولا رفّ ولا رمزٌ محروق
+        $note = fn () => $this->post('/admin/customer-invoices/'.$invoice->id.'/credit-note', ['amount' => 50, 'tax_amount' => 0, 'reason' => 'أعاد الفندق حقيبة', 'basis' => CustomerCreditNote::RETURN, 'token' => 'j-amount'])->assertSessionHasErrors('amount');
         $note();
-        $note(); // الضغطةُ المكرّرة بالرمز نفسِه
-        $this->assertSame(1, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count(), 'إشعارٌ واحد');
-        $this->assertSame([70.0, 50.0, 170.0], [round(Receivables::customerOutstanding($this->shop->id, $this->hotel->id), 3), $this->bal('sales_returns'), $this->bal('sales')]);
-        $this->assertSame(70.0, $this->bal('receivable'));
-        $this->assertSame($before['stock'], $this->written()['stock'], 'إشعارُ المبلغ لا يُرجع رفًّا (سلوك main)');
+        $note(); // الضغطةُ المكرّرة بالرمز نفسِه تُردّ بالسبب نفسِه
+        $this->assertSame(0, CustomerCreditNote::where('customer_invoice_id', $invoice->id)->count(), 'لا إشعار');
+        $this->assertSame($before, $this->written(), 'الإشعارُ المردود كتب');
+        $this->assertSame([120.0, 0.0, 170.0], [round(Receivables::customerOutstanding($this->shop->id, $this->hotel->id), 3), $this->bal('sales_returns'), $this->bal('sales')]);
+        $this->assertSame(120.0, $this->bal('receivable'));
         $this->assertSame(0.0, $this->bal('boutique_payable'));
-        // حصّةُ البوتيك لا تنقص بالمرتجع ما دامت المفاتيحُ مطفأة — هذا ما يجري اليوم
+        // فلا مرتجعَ جرى: حصّةُ البوتيك كاملةٌ وهي صحيحةٌ لأنّ القطعةَ لم تُردّ
         $this->assertSame(['qty' => 3.0, 'gross' => 150.0, 'commission' => 15.0, 'net' => 135.0, 'lines' => 1], $this->statement());
-        $this->assertTrialBalanced('بعد المرتجع');
+        $this->assertTrialBalanced('بعد المرتجع المردود');
 
         // ٤) تُصدَر ورقةُ الشهر: الأرقامُ = الإجماليّ − العمولة (ولا مرتجعَ يُخصم)
         Carbon::setTestNow('2027-03-02 09:00:00');

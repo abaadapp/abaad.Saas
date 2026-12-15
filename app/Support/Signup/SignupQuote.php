@@ -11,7 +11,7 @@ use App\Support\Addons\PricingPolicy;
 use App\Support\Agreements\Agreement;
 use App\Support\Billing;
 use App\Support\PlanFeatures;
-use App\Support\Tenancy;
+use App\Support\PlatformBilling;
 use DomainException;
 
 /**
@@ -49,7 +49,7 @@ final class SignupQuote
      *
      * @throws DomainException عرضٌ لا يُحسب — باقةٌ ناقصة أو سعرٌ غيرُ معتمد
      */
-    public static function build(array $payload): array
+    public static function build(array $payload, ?string $policy = null): array
     {
         $sub = (array) ($payload['subscription'] ?? []);
         $mode = $sub['mode'] ?? 'trial';
@@ -59,10 +59,11 @@ final class SignupQuote
         $cycle = $sub['cycle'] ?? null;
 
         $plan = ! empty($sub['plan_id']) ? Plan::find($sub['plan_id']) : null;
+        $policy = in_array($policy, PricingPolicy::POLICIES, true) ? $policy : PricingPolicy::forNewMerchant();
 
         // التجربةُ والمنحةُ لا تُفوتَران في هذا المسار: لا عرضَ ولا مبلغَ
         if (in_array($mode, ['trial', 'grant'], true)) {
-            return self::empty($plan, $mode, $cycle);
+            return self::empty($plan, $mode, $cycle, $agreement, $policy);
         }
 
         if (! $plan) {
@@ -72,7 +73,8 @@ final class SignupQuote
             throw new DomainException(__('اختر مدّة الاشتراك.'));
         }
 
-        $policy = PricingPolicy::forNewMerchant();
+        // السياسةُ تُجمَّد في الوثيقة يومَ الإصدار؛ وما لم يُصدَر بعدُ يُحسب بسياسة اليوم
+        $policy = in_array($policy, PricingPolicy::POLICIES, true) ? $policy : PricingPolicy::forNewMerchant();
         $probe = new Business(['pricing_policy' => $policy]);
 
         // سعرُ الباقة: المتَّفق عليه إن كُتب، وإلّا سعرُها المعتمد في سياسة المتجر الجديد
@@ -104,10 +106,25 @@ final class SignupQuote
         $subtotal = $planPrice;
 
         $seen = [];
+        $oneTime = 0;
+        $usage = [];
+        $renewalAddons = [];
+        $setupLines = [];
         foreach ((array) ($payload['addons'] ?? []) as $row) {
             $addon = SubscriptionAddon::find($row['addon_id'] ?? 0);
-            if (! $addon || ! $addon->for_sale) {
+            if (! $addon) {
                 throw new DomainException(__('إضافةٌ غيرُ متاحة.'));
+            }
+            $given = $row['unit_price'] ?? null;
+            $explicit = $given !== null && $given !== '';
+            /*
+             * غيرُ المعروضة للبيع لا تدخل عرضًا — إلّا «حسب الطلب» بسعرٍ صريحٍ يكتبه مديرُ المنصّة:
+             * هكذا تبقى تكاملاتُ واتساب وإنستقرام بلا سعرٍ في الكتالوج حتى يعتمده المالك، ولا يُخترع لها سعر.
+             */
+            if (! $addon->for_sale && ! ($addon->pricing === Catalog::QUOTE && $explicit)) {
+                throw new DomainException($addon->pricing === Catalog::QUOTE
+                    ? __('«:n» لم يُعتمد سعرُها بعد — اكتب سعرَ العرض المتَّفق عليه.', ['n' => $addon->name])
+                    : __('إضافةٌ غيرُ متاحة.'));
             }
             if (isset($seen[$addon->id])) {
                 throw new DomainException(__('«:n» مكرَّرة — اكتب عددَها في سطرٍ واحد.', ['n' => $addon->name]));
@@ -127,8 +144,7 @@ final class SignupQuote
                 throw new DomainException(__('العدد بين 1 و:max.', ['max' => Catalog::MAX_QUANTITY]));
             }
 
-            $given = $row['unit_price'] ?? null;
-            if ($given !== null && $given !== '') {
+            if ($explicit) {
                 $unit = self::baisa($given);
             } else {
                 $unit = match ($addon->pricing) {
@@ -147,20 +163,53 @@ final class SignupQuote
             $total = $unit * $qty;
             $lines[] = [
                 'type' => 'addon', 'code' => $addon->code, 'addon_id' => $addon->id, 'name' => $addon->name,
-                'capability' => $addon->capability, 'cycle' => $cycle, 'quantity' => $qty,
-                'unit' => self::omr($unit), 'total' => self::omr($total),
+                'capability' => $addon->capability, 'pricing' => $addon->pricing, 'unit_kind' => $addon->unit,
+                'cycle' => $cycle, 'quantity' => $qty,
+                'unit' => self::omr($unit), 'total' => self::omr($total), 'recurring' => true,
             ];
             $subtotal += $total;
-            $recurring += $addon->pricing === Catalog::FREE ? 0 : $total;
+            $recurring += $total;
+            if ($total > 0) {
+                $renewalAddons[] = ['addon_id' => $addon->id, 'name' => $addon->name, 'quantity' => $qty, 'unit' => self::omr($unit), 'amount' => self::omr($total)];
+            }
+
+            // رسومُ تأسيس الإضافة: مرّةً واحدة — لا تدخل التجديد
+            $addonSetup = self::baisa($row['setup_fee'] ?? 0);
+            if ($addonSetup < 0) {
+                throw new DomainException(__('السعر لا يكون سالبًا.'));
+            }
+            if ($addonSetup > 0) {
+                $setupLines[] = [
+                    'type' => 'addon_setup', 'code' => 'setup:'.$addon->code, 'addon_id' => $addon->id,
+                    'name' => __('رسوم تأسيس «:n» (مرّة واحدة)', ['n' => $addon->name]),
+                    'quantity' => 1, 'unit' => self::omr($addonSetup), 'total' => self::omr($addonSetup), 'recurring' => false,
+                ];
+                $subtotal += $addonSetup;
+                $oneTime += $addonSetup;
+            }
+
+            // رسومُ الاستخدام: تُذكر بسعر وحدتها ولا تدخل الإجمالي — تُحتسب بما يُستعمل فعلًا
+            $usageRate = $row['usage_fee'] ?? null;
+            if ($usageRate !== null && $usageRate !== '') {
+                if ((float) $usageRate < 0) {
+                    throw new DomainException(__('السعر لا يكون سالبًا.'));
+                }
+                $usage[] = [
+                    'addon_id' => $addon->id, 'name' => $addon->name,
+                    'rate' => self::omr(self::baisa($usageRate)), 'per' => mb_substr(trim((string) ($row['usage_unit'] ?? '')), 0, 60) ?: null,
+                ];
+            }
         }
+        $lines = array_merge($lines, $setupLines);
 
         $setup = self::baisa($pricing['setup_fee'] ?? 0);
         if ($setup < 0) {
             throw new DomainException(__('السعر لا يكون سالبًا.'));
         }
         if ($setup > 0) {
-            $lines[] = ['type' => 'setup', 'code' => 'setup', 'name' => __('رسوم التأسيس (مرّة واحدة)'), 'quantity' => 1, 'unit' => self::omr($setup), 'total' => self::omr($setup)];
+            $lines[] = ['type' => 'setup', 'code' => 'setup', 'name' => __('رسوم التأسيس (مرّة واحدة)'), 'quantity' => 1, 'unit' => self::omr($setup), 'total' => self::omr($setup), 'recurring' => false];
             $subtotal += $setup;
+            $oneTime += $setup;
         }
 
         // الخصم: السعرُ النهائيّ المتَّفق عليه أوّلًا، وإلّا مبلغٌ ثابتٌ أو نسبة
@@ -204,88 +253,110 @@ final class SignupQuote
         $net = $subtotal - $discount;
 
         // الضريبةُ مطفأةٌ ما لم تُضبط نسبتُها في إعدادات المنصّة — ولا تُخترع
-        $rate = max(0.0, (float) Tenancy::platform('platform_vat_rate', 0));
+        $rate = PlatformBilling::vatRate();
         $tax = (int) round($net * $rate / 100);
         $total = $net + $tax;
 
+        $resolved = Agreement::resolve($plan, $policy, $custom ? (array) ($agreement['features'] ?? []) : [], $custom ? (array) ($agreement['limits'] ?? []) : []);
+
+        /*
+         * ═══ التجديد — ما سيفوتره النظامُ فعلًا ═══
+         *
+         * الباقةُ تتجدّد بسعر تجديدها المتَّفق (`Billing::price` يقرؤه من الاتفاق)، وكلُّ إضافةٍ تتجدّد بسعر
+         * وحدتها المتَّفق (`AddonOrders::renew` يقرؤه من استحقاقها). ورسومُ التأسيس مرّةٌ واحدةٌ لا تتجدّد،
+         * وخصمُ هذا العرض للدورة الأولى وحدَها: من أراده دائمًا كتبه في «سعر التجديد». وفواتيرُ التجديد
+         * لا تُضاف إليها ضريبةٌ اليوم — فلا تُعدّ في مبلغ التجديد، ويُقال ذلك إن ضُبطت نسبة.
+         */
+        $addonsRenewal = $recurring - $planRenewal;
         $renewal = $recurring;
 
         return [
             'mode' => $mode,
             'cycle' => $cycle,
-            'plan' => ['id' => $plan->id, 'name' => $plan->name],
+            'policy' => $policy,
+            'plan' => ['id' => $plan->id, 'name' => $plan->name, 'code' => $plan->code],
             'lines' => $lines,
+            'usage' => $usage,
             'subtotal' => self::omr($subtotal),
             'discount' => ['type' => $discountType, 'value' => $discountValue, 'amount' => self::omr($discount)],
             'tax' => ['rate' => $rate, 'amount' => self::omr($tax), 'applicable' => $rate > 0],
             'total' => self::omr($total),
             'renewal' => self::omr($renewal),
             'plan_renewal' => self::omr($planRenewal),
+            'renewal_breakdown' => [
+                'cycle' => $cycle,
+                'plan' => self::omr($planRenewal),
+                'addons' => $renewalAddons,
+                'addons_total' => self::omr($addonsRenewal),
+                'total' => self::omr($renewal),
+                'one_time' => self::omr($oneTime),
+                'first_cycle_discount' => self::omr($discount),
+                'tax_on_renewal' => false,
+            ],
             'currency' => 'OMR',
-            'limits' => self::limits($plan, $agreement),
-            'features' => self::features($plan, $agreement, $lines),
+            'entitlements' => $resolved,
+            'limits' => self::limits($resolved),
+            'features' => self::features($resolved, $lines),
         ];
     }
 
     /** @return array<string, mixed> */
-    private static function empty(?Plan $plan, string $mode, ?string $cycle): array
+    private static function empty(?Plan $plan, string $mode, ?string $cycle, array $agreement, string $policy): array
     {
+        $custom = (bool) ($agreement['custom'] ?? false);
+        // التجربةُ على الباقة الأساسيّة أيًّا كان المختار (`NewMerchantSubscription::shape`)
+        $effective = $mode === 'trial' ? (Plan::where('code', Plan::CODE_BASIC)->first() ?? $plan) : $plan;
+        $resolved = Agreement::resolve($effective, $policy, $custom ? (array) ($agreement['features'] ?? []) : [], $custom ? (array) ($agreement['limits'] ?? []) : []);
+
         return [
-            'mode' => $mode, 'cycle' => $cycle, 'plan' => $plan ? ['id' => $plan->id, 'name' => $plan->name] : null,
-            'lines' => [], 'subtotal' => 0.0, 'discount' => ['type' => null, 'value' => null, 'amount' => 0.0],
+            'mode' => $mode, 'cycle' => $cycle, 'policy' => $policy,
+            'plan' => $effective ? ['id' => $effective->id, 'name' => $effective->name, 'code' => $effective->code] : null,
+            'lines' => [], 'usage' => [], 'subtotal' => 0.0, 'discount' => ['type' => null, 'value' => null, 'amount' => 0.0],
             'tax' => ['rate' => 0.0, 'amount' => 0.0, 'applicable' => false], 'total' => 0.0, 'renewal' => 0.0, 'plan_renewal' => null,
-            'currency' => 'OMR', 'limits' => [], 'features' => [],
+            'renewal_breakdown' => null,
+            'currency' => 'OMR', 'entitlements' => $resolved,
+            'limits' => self::limits($resolved), 'features' => self::features($resolved, []),
         ];
     }
 
     /**
-     * الحدودُ كما ستكون: المتَّفق عليه إن كُتب، وإلّا حدُّ الباقة. الغائبُ بلا حدٍّ «غيرُ محدود» صراحةً.
+     * الحدودُ كما ستكون — من الاتفاق المحلول نفسِه الذي سيُكتب للشركة.
      *
      * @return list<array{key: string, label: string, value: ?int, unlimited: bool, source: string}>
      */
-    private static function limits(?Plan $plan, array $agreement): array
+    private static function limits(array $resolved): array
     {
         $labels = ['branches' => 'الفروع', 'employees' => 'المستخدمون', 'products' => 'المنتجات'];
-        $columns = ['branches' => 'max_branches', 'employees' => 'max_employees', 'products' => 'max_products'];
         $out = [];
 
         foreach (Agreement::LIMIT_KEYS as $key) {
-            $row = $agreement['limits'][$key] ?? null;
-            $mode = $row['mode'] ?? Agreement::PLAN;
-            if (($agreement['custom'] ?? false) && $mode === Agreement::UNLIMITED) {
-                $out[] = ['key' => $key, 'label' => __($labels[$key]), 'value' => null, 'unlimited' => true, 'source' => 'custom'];
-            } elseif (($agreement['custom'] ?? false) && $mode === Agreement::CUSTOM) {
-                $out[] = ['key' => $key, 'label' => __($labels[$key]), 'value' => (int) $row['value'], 'unlimited' => false, 'source' => 'custom'];
-            } else {
-                $cap = $plan?->{$columns[$key]};
-                $out[] = ['key' => $key, 'label' => __($labels[$key]), 'value' => $cap ? (int) $cap : null, 'unlimited' => ! $cap, 'source' => 'plan'];
-            }
+            $row = $resolved['limits'][$key];
+            $unlimited = $row['mode'] === Agreement::UNLIMITED;
+            $out[] = [
+                'key' => $key, 'label' => __($labels[$key]), 'value' => $unlimited ? null : (int) $row['value'],
+                'unlimited' => $unlimited, 'source' => $resolved['limit_sources'][$key],
+            ];
         }
 
         return $out;
     }
 
     /**
-     * المزايا المشمولة: ما تفتحه الباقةُ المرجعيّةُ بعد الاتفاق، وما اشتُري إضافةً.
+     * المزايا المفتوحة: ما يفتحه الاتفاقُ المحلول، وما اشتُري إضافةً — وهو ما سيحكم به الحارسُ بعد الإنشاء.
      *
      * @return list<array{key: string, label: string, source: string}>
      */
-    private static function features(?Plan $plan, array $agreement, array $lines): array
+    private static function features(array $resolved, array $lines): array
     {
         $out = [];
-        $custom = (bool) ($agreement['custom'] ?? false);
-        $over = $custom ? (array) ($agreement['features'] ?? []) : [];
 
-        foreach (Agreement::customizable() as $key) {
-            $label = __(PlanFeatures::CAPABILITIES[$key]['label'] ?? Catalog::CAPABILITIES[$key] ?? $key);
-            $inPlan = $key === Catalog::POS ? false : PlanFeatures::allowedBy($plan, $key);
-
-            if (array_key_exists($key, $over) && is_bool($over[$key])) {
-                if ($over[$key]) {
-                    $out[] = ['key' => $key, 'label' => $label, 'source' => 'custom'];
-                }
-            } elseif ($inPlan && $plan && is_array($plan->capabilities) && in_array($key, $plan->capabilities, true)) {
-                $out[] = ['key' => $key, 'label' => $label, 'source' => 'plan'];
+        foreach ($resolved['features'] as $key => $open) {
+            if ($open) {
+                $out[] = [
+                    'key' => $key,
+                    'label' => __(PlanFeatures::CAPABILITIES[$key]['label'] ?? Catalog::CAPABILITIES[$key] ?? $key),
+                    'source' => $resolved['sources'][$key],
+                ];
             }
         }
 

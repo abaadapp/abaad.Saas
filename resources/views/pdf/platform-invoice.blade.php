@@ -6,7 +6,7 @@
     «عرض» أو «تحميل» في شاشة الفواتير كانت ٥٠٠، لا رسالةَ تقول لماذا.
 
     وهي تقول ما تقوله هذه الورقة فعلًا: أبعاد بائعة، والمحلّ مشترٍ، وسطرٌ
-    واحد هو الباقة. ولا تُسمّى «فاتورة ضريبية» ولا تُحسب فيها ضريبةٌ لم
+    واحد هو الباقة — إلّا فاتورةَ طلب التسجيل: تُفصَّل ببنود وثيقتها المعتمدة. ولا تُسمّى «فاتورة ضريبية» ولا تُحسب فيها ضريبةٌ لم
     تُخزَّن: الرقم في العمود هو الرقم على الورقة.
 --}}
 @extends('pdf.layout')
@@ -64,18 +64,67 @@
             </tr>
         </thead>
         <tbody>
-            <tr>
-                <td>{{ __('اشتراك') }}@if ($invoice->plan?->name) — {{ __($invoice->plan->name) }}@endif</td>
-                <td class="amt">{{ $money($invoice->amount) }}</td>
-            </tr>
+            @if ($lines)
+                {{-- فاتورةٌ من طلب تسجيل: بنودُ الاتفاق كما اعتُمدت في وثيقته — لا سطرٌ واحدٌ يُخفيها --}}
+                @foreach ($lines as $line)
+                    <tr>
+                        <td>
+                            {{ $line['name'] }}
+                            @if (($line['quantity'] ?? 1) > 1)
+                                <span class="muted small" dir="ltr">× {{ $line['quantity'] }}</span>
+                            @endif
+                            @if (! empty($line['cycle']))
+                                <span class="muted small">— {{ \App\Support\Addons\Catalog::cycleLabel($line['cycle']) }}</span>
+                            @endif
+                        </td>
+                        <td class="amt">{{ $money($line['total']) }}</td>
+                    </tr>
+                @endforeach
+            @else
+                <tr>
+                    <td>{{ __('اشتراك') }}@if ($invoice->plan?->name) — {{ __($invoice->plan->name) }}@endif</td>
+                    <td class="amt">{{ $money($invoice->amount) }}</td>
+                </tr>
+            @endif
         </tbody>
         <tfoot>
+            @if ($lines && $quote)
+                <tr>
+                    <td>{{ __('المجموع قبل الخصم') }}</td>
+                    <td class="amt">{{ $money($quote['subtotal']) }}</td>
+                </tr>
+                @if (($quote['discount']['amount'] ?? 0) > 0)
+                    <tr>
+                        <td>{{ __('الخصم') }}</td>
+                        <td class="amt">− {{ $money($quote['discount']['amount']) }}</td>
+                    </tr>
+                @endif
+                @if ($quote['tax']['applicable'] ?? false)
+                    <tr>
+                        <td>{{ __('الضريبة') }} <span dir="ltr">{{ rtrim(rtrim(number_format((float) $quote['tax']['rate'], 2), '0'), '.') }}%</span></td>
+                        <td class="amt">{{ $money($quote['tax']['amount']) }}</td>
+                    </tr>
+                @endif
+            @endif
             <tr>
                 <td>{{ __('الإجمالي') }}</td>
                 <td class="amt">{{ $money($invoice->amount) }}</td>
             </tr>
         </tfoot>
     </table>
+
+    @if ($lines && $quote)
+        <div class="muted small" style="margin-top:8pt">
+            {{ __('صادرةٌ عن الوثيقة المبدئيّة') }} <span dir="ltr">{{ $documentNumber }}</span>
+            @if (! empty($quote['renewal']))
+                — {{ __('مبلغ التجديد القادم') }}: {{ $money($quote['renewal']) }}
+                ({{ \App\Support\Addons\Catalog::cycleLabel($quote['cycle'] ?? null) }})
+            @endif
+        </div>
+        @foreach (($quote['usage'] ?? []) as $u)
+            <div class="muted small">{{ __('رسوم استخدام') }} «{{ $u['name'] }}»: {{ $money($u['rate']) }}@if ($u['per']) / {{ $u['per'] }}@endif — {{ __('تُحتسب بما يُستعمل فعلًا وليست ضمن هذا الإجمالي') }}</div>
+        @endforeach
+    @endif
 @endsection
 
 @section('foot')

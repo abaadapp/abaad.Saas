@@ -16,6 +16,7 @@ use App\Support\CrmWebsiteInquiries;
 use App\Support\Pagination;
 use App\Support\Roles;
 use App\Support\Search;
+use App\Support\Signup\SignupFile;
 use App\Support\WhatsAppPhone;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -242,6 +243,14 @@ class CrmController extends Controller
              * `role:platform_sales` (`routes/web.php`). فلا يُرسم زرٌّ يردّ بـ٤٠٣.
              */
             'canConvert' => $request->user()->isSuperAdmin(),
+            /*
+             * طلباتُ التسجيل ووثائقُها المبدئيّة لصاحب هذا الرقم — كلٌّ باسم شركته.
+             *
+             * تُحفظ هنا من لحظة إصدارها قبل أن توجد الشركة، بمراجعاتها وحالِ إرسالها. والعرضُ والإرسالُ
+             * لفريق المبيعات؛ والتعديلُ والاعتمادُ والسدادُ لمدير المنصّة (`signupEdit`).
+             */
+            'signupRequests' => SignupFile::forLead($lead, CrmSignupDocumentController::routes($lead, $request->user()->isSuperAdmin())),
+            'manualShare' => session('manualShare'),
         ]);
     }
 

@@ -13,10 +13,12 @@
     $c = $snap['customer'];
     $p = $snap['provider'];
     $paid = $doc->request?->payment_status === 'paid';
+    $free = (float) $q['total'] <= 0;
+    $rb = $q['renewal_breakdown'] ?? null;
 
     $business = [
         'name' => $p['trade_name'] ?: ($p['legal_name'] ?: $snap['platform']['app_name']),
-        'phone' => $p['phone'], 'email' => $p['email'], 'address' => $p['address'], 'logo' => $snap['platform']['logo'] ?? null,
+        'phone' => $p['phone'], 'email' => $p['email'], 'address' => $p['address'], 'logo' => \App\Support\PlatformBilling::logoData($snap['platform']['logo'] ?? null),
     ];
 @endphp
 
@@ -26,7 +28,7 @@
     <div>{{ __('رقم المستند') }}: <strong dir="ltr">{{ $doc->number }}</strong>@if ($snap['revision'] > 1) <span class="muted small">— {{ __('المراجعة') }} {{ $snap['revision'] }}</span>@endif</div>
     <div><span class="k">{{ __('تاريخ الإصدار') }}:</span> <span dir="ltr">{{ $snap['issued_at'] }}</span></div>
     <div><span class="k">{{ __('صالح حتى') }}:</span> <span dir="ltr">{{ $snap['valid_until'] }}</span></div>
-    <div style="margin-top:4pt"><span class="pill {{ $paid ? 'income' : 'expense' }} b">{{ $paid ? __('مدفوع') : __('بانتظار السداد') }}</span></div>
+    <div style="margin-top:4pt"><span class="pill {{ $paid ? 'income' : 'expense' }} b">{{ $paid ? __('مدفوع') : ($free ? __('بلا مقابل') : __('بانتظار السداد')) }}</span></div>
 @endsection
 
 @section('body')
@@ -83,9 +85,28 @@
                 <tr><td colspan="3">{{ __('الضريبة') }} ({{ $q['tax']['rate'] }}%)</td><td class="amt">{{ $money($q['tax']['amount']) }}</td></tr>
             @endif
             <tr><td colspan="3"><strong>{{ __('الإجمالي المستحق') }}</strong></td><td class="amt"><strong>{{ $money($q['total']) }}</strong></td></tr>
-            <tr><td colspan="3">{{ __('سعر التجديد الدوري') }}</td><td class="amt">{{ $money($q['renewal']) }}</td></tr>
         </tfoot>
     </table>
+
+    @if ($rb)
+        {{-- التجديد: ما سيُفوتَر فعلًا في الدورة القادمة — الباقةُ وكلُّ إضافةٍ بسعرها، بلا رسوم التأسيس ولا خصم الدورة الأولى --}}
+        <div class="faint small" style="margin-top:10pt">{{ __('التجديد القادم') }} ({{ \App\Support\Addons\Catalog::cycleLabel($rb['cycle']) }})</div>
+        <table class="grid">
+            <tr><td>{{ __('تجديد الباقة') }}</td><td class="amt" style="width:28%">{{ $money($rb['plan']) }}</td></tr>
+            @foreach ($rb['addons'] as $a)
+                <tr><td>{{ __('تجديد') }} {{ $a['name'] }}@if ($a['quantity'] > 1) <span dir="ltr">× {{ $a['quantity'] }}</span>@endif</td><td class="amt">{{ $money($a['amount']) }}</td></tr>
+            @endforeach
+            <tr><td><strong>{{ __('مبلغ التجديد') }}</strong></td><td class="amt"><strong>{{ $money($rb['total']) }}</strong></td></tr>
+        </table>
+        <div class="muted small">
+            @if ($rb['one_time'] > 0){{ __('رسوم التأسيس :a تُدفع مرّةً واحدةً ولا تتجدّد.', ['a' => $money($rb['one_time'])]) }} @endif
+            @if ($rb['first_cycle_discount'] > 0){{ __('خصم هذا العرض :a للدورة الأولى وحدَها.', ['a' => $money($rb['first_cycle_discount'])]) }}@endif
+        </div>
+    @endif
+
+    @foreach (($q['usage'] ?? []) as $u)
+        <div class="muted small" style="margin-top:4pt">{{ __('رسوم استخدام') }} «{{ $u['name'] }}»: {{ $money($u['rate']) }}@if ($u['per']) / {{ $u['per'] }}@endif — {{ __('تُحتسب بما يُستعمل فعلًا وليست ضمن هذا الإجمالي') }}</div>
+    @endforeach
 
     @if (count($q['limits']))
         <div class="faint small" style="margin-top:10pt">{{ __('الحدود') }}</div>
@@ -115,6 +136,21 @@
     @if (! empty($snap['platform']['payment_methods']))
         <div class="faint small" style="margin-top:10pt">{{ __('طرق الدفع المعتمدة') }}</div>
         <div style="white-space:pre-line">{{ $snap['platform']['payment_methods'] }}</div>
+    @endif
+
+    @if (! empty($snap['platform']['bank']))
+        @php $bk = $snap['platform']['bank']; @endphp
+        <div class="faint small" style="margin-top:10pt">{{ __('بيانات الحساب البنكي') }}</div>
+        <div>
+            @if (! empty($bk['bank'])){{ $bk['bank'] }}@endif
+            @if (! empty($bk['name'])) — {{ $bk['name'] }}@endif
+            @if (! empty($bk['number'])) — {{ __('رقم الحساب') }}: <span dir="ltr">{{ $bk['number'] }}</span>@endif
+            @if (! empty($bk['iban'])) — IBAN: <span dir="ltr">{{ $bk['iban'] }}</span>@endif
+        </div>
+    @endif
+
+    @if (! empty($snap['platform']['footer']))
+        <div class="muted small" style="margin-top:8pt; white-space:pre-line">{{ $snap['platform']['footer'] }}</div>
     @endif
 @endsection
 

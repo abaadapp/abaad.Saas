@@ -131,12 +131,14 @@ use App\Http\Controllers\Store\StoreOldCartBridgeController;
 use App\Http\Controllers\SubscriptionExpiredController;
 use App\Http\Controllers\SuperAdmin\AddonController as SubscriptionAddonCatalogController;
 use App\Http\Controllers\SuperAdmin\BillingController;
+use App\Http\Controllers\SuperAdmin\BusinessAgreementController;
 use App\Http\Controllers\SuperAdmin\BusinessController;
 use App\Http\Controllers\SuperAdmin\ChannelAutomationsController;
 use App\Http\Controllers\SuperAdmin\ConversationController;
 use App\Http\Controllers\SuperAdmin\CrmAttachmentController;
 use App\Http\Controllers\SuperAdmin\CrmController;
 use App\Http\Controllers\SuperAdmin\CrmConversationController;
+use App\Http\Controllers\SuperAdmin\CrmSignupDocumentController;
 use App\Http\Controllers\SuperAdmin\DemoController;
 use App\Http\Controllers\SuperAdmin\DocumentController;
 use App\Http\Controllers\SuperAdmin\DocumentTemplateController;
@@ -146,6 +148,7 @@ use App\Http\Controllers\SuperAdmin\InvoiceCorrectionsSwitchController;
 use App\Http\Controllers\SuperAdmin\PageController as SuperAdminPageController;
 use App\Http\Controllers\SuperAdmin\PayrollExpenseSwitchController;
 use App\Http\Controllers\SuperAdmin\PlanController;
+use App\Http\Controllers\SuperAdmin\PlatformAttachmentController;
 use App\Http\Controllers\SuperAdmin\RecoveryController;
 use App\Http\Controllers\SuperAdmin\SectorController;
 use App\Http\Controllers\SuperAdmin\SelfSignupController;
@@ -339,6 +342,10 @@ Route::prefix('super-admin/crm')->name('super-admin.crm.')->middleware(['auth', 
     Route::get('/leads/{id}', [CrmController::class, 'show'])->name('leads.show');
     Route::put('/leads/{id}', [CrmController::class, 'update'])->name('leads.update');
 
+    // وثيقةُ طلب التسجيل في ملفّ العميل المحتمل — عرضٌ وإرسالٌ من رقم المبيعات
+    Route::get('/leads/{lead}/signup-documents/{doc}/pdf', [CrmSignupDocumentController::class, 'pdf'])->whereNumber(['lead', 'doc'])->name('leads.signup-documents.pdf');
+    Route::post('/leads/{lead}/signup-documents/{doc}/send', [CrmSignupDocumentController::class, 'send'])->whereNumber(['lead', 'doc'])->middleware('throttle:10,1')->name('leads.signup-documents.send');
+
     Route::post('/leads/{id}/stage', [CrmController::class, 'stage'])->name('leads.stage');
     Route::post('/leads/{id}/lose', [CrmController::class, 'lose'])->name('leads.lose');
     Route::post('/leads/{id}/reopen', [CrmController::class, 'reopen'])->name('leads.reopen');
@@ -493,6 +500,16 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     Route::post('/signup-requests/{id}/link', [SignupRequestController::class, 'link'])->whereNumber('id')->name('signup-requests.link');
     Route::post('/signup-requests/{id}/account', [SignupRequestController::class, 'createAccount'])->whereNumber('id')->middleware('throttle:10,1')->name('signup-requests.account');
     Route::get('/signup-requests/{id}/documents/{docId}/pdf', [SignupRequestController::class, 'pdf'])->whereNumber(['id', 'docId'])->name('signup-requests.pdf');
+    Route::post('/signup-requests/{id}/documents/{docId}/archive', [SignupRequestController::class, 'archive'])->whereNumber(['id', 'docId'])->middleware('throttle:20,1')->name('signup-requests.archive');
+    Route::post('/signup-requests/{id}/settle', [SignupRequestController::class, 'settle'])->whereNumber('id')->name('signup-requests.settle');
+    Route::post('/signup-requests/{id}/attachments', [SignupRequestController::class, 'attach'])->whereNumber('id')->middleware('throttle:30,1')->name('signup-requests.attach');
+    // اتفاقُ الشركة من ملفّها: معاينةٌ ثمّ اعتمادٌ بسبب
+    Route::post('/businesses/{id}/agreement/preview', [BusinessAgreementController::class, 'preview'])->whereNumber('id')->name('businesses.agreement.preview');
+    Route::put('/businesses/{id}/agreement', [BusinessAgreementController::class, 'update'])->whereNumber('id')->name('businesses.agreement.update');
+    // مرفقاتُ ملفّ الشركة — على القرص الخاصّ
+    Route::post('/businesses/{id}/attachments', [PlatformAttachmentController::class, 'storeForBusiness'])->whereNumber('id')->middleware('throttle:30,1')->name('businesses.attachments.store');
+    Route::get('/platform-attachments/{attachment}', [PlatformAttachmentController::class, 'show'])->whereNumber('attachment')->name('platform-attachments.show');
+    Route::delete('/platform-attachments/{attachment}', [PlatformAttachmentController::class, 'destroy'])->whereNumber('attachment')->name('platform-attachments.destroy');
     Route::get('/businesses/{id}', [SuperAdminPageController::class, 'businessesShow'])->name('businesses.show');
     Route::get('/businesses/{id}/edit', [SuperAdminPageController::class, 'businessesEdit'])->name('businesses.edit');
     Route::put('/businesses/{id}', [BusinessController::class, 'update'])->name('businesses.update');
@@ -653,6 +670,7 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     Route::get('/settings', [SuperAdminPageController::class, 'settings'])->name('settings.index');
     Route::post('/settings', [SettingController::class, 'update'])->name('settings.update');
     Route::post('/settings/test-email', [SettingController::class, 'testEmail'])->name('settings.testEmail');
+    Route::post('/settings/billing-logo', [SettingController::class, 'billingLogo'])->name('settings.billingLogo');
     /*
      * ‏‏ومفتاحُ كتالوج الصندوق على الجهاز — بابٌ وحده لا حقلٌ في النموذج العامّ: يُقيَّد
      * من بدّله وكان ماذا وصار ماذا، ويسري من الطلب التالي بلا نشرٍ ولا `.env`

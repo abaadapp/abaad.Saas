@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Models\WhatsAppConnection;
 use App\Support\Activity;
 use App\Support\Addons\AddonViews;
+use App\Support\Agreements\AgreementEditor;
 use App\Support\Billing;
 use App\Support\BusinessPurge;
 use App\Support\BusinessTypes;
@@ -32,6 +33,7 @@ use App\Support\Pagination;
 use App\Support\Permissions;
 use App\Support\PlanFeatures;
 use App\Support\PlanLimits;
+use App\Support\PlatformBilling;
 use App\Support\PlatformConfig;
 use App\Support\PlatformMetrics;
 use App\Support\Purge\Offsite;
@@ -39,6 +41,8 @@ use App\Support\Purge\Stages;
 use App\Support\Purge\Vault;
 use App\Support\Roles;
 use App\Support\Search;
+use App\Support\Signup\SignupFile;
+use App\Support\Signup\SignupQuoteWhatsApp;
 use App\Support\SupportWhatsApp;
 use App\Support\TillCatalogSwitch;
 use App\Support\WhatsAppConnections;
@@ -290,6 +294,10 @@ class PageController extends Controller
              * مستندٌ جديد والشركةُ مختارةٌ في نافذته.
              */
             'documents' => DocumentController::forCompany($model->id),
+            // اتفاقُ الشركة كما يحكم به النظام: لكلّ ميزةٍ مصدرُها، ولكلّ حدٍّ سقفُه، وسجلُّ نسخه (`AgreementEditor`)
+            'agreement' => AgreementEditor::state($model),
+            // ملفُّها الماليّ: طلبُ تسجيلها ووثائقُه، فواتيرُها ومدفوعاتُها، مرفقاتُها وسجلُّ نشاطها
+            'file' => SignupFile::forBusiness($model, SignupRequestController::routes()),
         ]);
     }
 
@@ -657,6 +665,11 @@ class PageController extends Controller
             'whatsappCampaigns' => \App\Support\WhatsAppCampaignsSwitch::state(),
             // ‏‏وتطبيقُ إنستقرام ولمن يُفتح ربطُه، والعناوينُ التي تُلصق في لوحة Meta (`InstagramPlatform`)
             'instagram' => \App\Support\InstagramPlatform::state(),
+            // فوترةُ المنصّة: شعارُها، وقالبا إرسال الوثيقة كما أُعدّا (لم يُقدَّما إلى Meta)
+            'billing' => [
+                'logo' => PlatformBilling::logoUrl(),
+                'templates' => SignupQuoteWhatsApp::templates(),
+            ],
             /*
              * الباقات بأسمائها لتُختار لا لتُكتب.
              *
@@ -820,6 +833,17 @@ class PageController extends Controller
         'legal_trade_name' => '',
         'legal_cr' => '',
         'legal_address' => '',
+        // فوترةُ المنصّة — فارغةٌ عمدًا: لا ضريبةَ ولا حسابَ بنكيًّا يُطبع ما لم يكتبه المالك (`PlatformBilling`)
+        'platform_vat_rate' => '',
+        'billing_vat_number' => '',
+        'invoice_payment_methods' => '',
+        'billing_bank_name' => '',
+        'billing_bank_account_name' => '',
+        'billing_bank_account_number' => '',
+        'billing_bank_iban' => '',
+        'signup_quote_valid_days' => '',
+        'signup_quote_language' => 'ar',
+        'signup_quote_footer' => '',
         'trial_days' => '14',
         'grace_days' => '7',
         /*

@@ -21,7 +21,7 @@ import { useTranslate } from "@/lib/i18n";
 import { randomPassword } from "@/lib/password";
 import type { Currency, PageProps } from "@/types";
 import type { BusinessOptions } from "../../Businesses/partials/BusinessForm";
-import { STEP_LABELS, type Draft, type StepKey } from "./wizard";
+import { STEP_LABELS, type AddonRow, type Draft, type StepKey } from "./wizard";
 
 /* ───────────── ما يرسله الخادم ───────────── */
 
@@ -38,9 +38,57 @@ export interface Catalog {
         name: string;
         capability: string | null;
         pricing: "paid" | "free" | "quote";
+        for_sale?: boolean;
+        /** تكاملٌ مستقلٌّ بلا سعرٍ معتمد — لا يدخل العرضَ إلّا بسعرٍ متّفقٍ عليه صريح */
+        needs_price?: boolean;
+        plan_ids?: number[];
+        included_plan_ids?: number[];
         counted: boolean;
         prices: { monthly: number; semiannual: number; yearly: number } | null;
     }[];
+}
+
+export interface DocumentSend {
+    id?: number;
+    kind: "link" | "pdf";
+    status: string;
+    phone: string | null;
+    error: string | null;
+    at?: string | null;
+    sent_at?: string | null;
+    delivered_at?: string | null;
+    read_at?: string | null;
+}
+
+export interface SignupDocument {
+    id: number;
+    number: string;
+    revision: number;
+    status: string;
+    is_current?: boolean;
+    total: string | number;
+    reason?: string | null;
+    issued_at: string;
+    valid_until: string | null;
+    url: string | null;
+    link_open: boolean;
+    pdf_status?: "pending" | "archived" | "failed";
+    pdf_error?: string | null;
+    matches?: boolean | null;
+    approved?: boolean;
+    sends?: DocumentSend[];
+    pdf: string;
+}
+
+export interface Attachment {
+    id: number;
+    name: string;
+    size: number;
+    mime: string | null;
+    note: string | null;
+    by: string | null;
+    at: string | null;
+    url: string;
 }
 
 export interface Detail {
@@ -56,33 +104,40 @@ export interface Detail {
     paid_amount: string | null;
     business_id: number | null;
     cancel_reason: string | null;
-    document: {
-        id: number;
-        number: string;
-        revision: number;
-        total: string;
-        issued_at: string;
-        valid_until: string | null;
-        url: string | null;
-        link_open: boolean;
-        pdf: string;
+    payment?: {
+        amount: number | string;
+        method: string | null;
+        reference: string | null;
+        at: string | null;
+        overpaid?: number | string | null;
     } | null;
-    revisions: {
-        id: number;
-        number: string;
-        revision: number;
-        status: string;
-        total: string;
-        reason: string | null;
-        issued_at: string;
-        pdf: string;
-    }[];
+    settlement?: {
+        status: "refund_due" | "refunded";
+        amount: number | string;
+        method: string | null;
+        reference: string | null;
+        note: string | null;
+        at: string | null;
+    } | null;
+    document: SignupDocument | null;
+    revisions: SignupDocument[];
     sends: {
         status: string;
         phone: string;
         error: string | null;
         created_at: string;
     }[];
+    phone_matches?: {
+        lead_business: { id: number; name: string } | null;
+        other_requests: {
+            id: number;
+            company_name: string | null;
+            status: string;
+        }[];
+    } | null;
+    attachments?: Attachment[];
+    /** null = يمكن الإرسال آليًّا؛ نصٌّ = سببُ تعذّره */
+    send_ready?: { link: string | null; pdf: string | null } | null;
 }
 
 export interface Quote {
@@ -95,12 +150,31 @@ export interface Quote {
         quantity: number;
         unit: number;
         total: number;
+        recurring?: boolean;
     }[];
     subtotal: number;
     discount: { type: string | null; value: number | null; amount: number };
     tax: { rate: number; amount: number; applicable: boolean };
     total: number;
     renewal: number;
+    policy?: string;
+    usage?: { addon_id: number; name: string; rate: number; per: string }[];
+    renewal_breakdown?: {
+        cycle: string;
+        plan: number;
+        addons: {
+            addon_id: number;
+            name: string;
+            quantity: number;
+            unit: string;
+            amount: number;
+        }[];
+        addons_total: number;
+        total: number;
+        one_time: number;
+        first_cycle_discount: number;
+        tax_on_renewal: boolean;
+    } | null;
     limits: {
         key: string;
         label: string;
@@ -126,6 +200,21 @@ const CYCLES = [
     { value: "semiannual", label: "نصف سنوي" },
     { value: "yearly", label: "سنوي" },
 ];
+
+function statusText(s: string): string {
+    return (
+        (
+            {
+                draft: "مسودة",
+                awaiting_approval: "بانتظار الموافقة",
+                awaiting_payment: "بانتظار السداد",
+                ready: "جاهز لإنشاء الحساب",
+                completed: "مكتمل",
+                cancelled: "ملغى",
+            } as Record<string, string>
+        )[s] ?? s
+    );
+}
 
 function Grid({ children }: { children: ReactNode }) {
     return <div className="grid gap-4 sm:grid-cols-2">{children}</div>;
@@ -228,8 +317,16 @@ export function CompanyStep({
 
 /* ───────────── ٢ · المالك وحساب الدخول ───────────── */
 
-export function OwnerStep({ draft, set, errors, locked }: StepProps) {
+export function OwnerStep({
+    draft,
+    set,
+    errors,
+    locked,
+    detail,
+}: StepProps & { detail?: Detail | null }) {
+    const t = useTranslate();
     const o = draft.owner;
+    const pm = detail?.phone_matches ?? null;
 
     return (
         <Card className="space-y-4 p-6" data-testid="step-owner">
@@ -278,8 +375,43 @@ export function OwnerStep({ draft, set, errors, locked }: StepProps) {
                     />
                 </Field>
             </Grid>
+            {pm?.lead_business && (
+                <p
+                    data-testid="phone-lead-business"
+                    className="rounded-lg bg-[#eff6ff] px-3 py-2 text-[13px] text-[#1e40af]"
+                >
+                    {t("هذا الرقم لمالك شركةٍ قائمة")} «{pm.lead_business.name}»
+                    {" — "}
+                    {t("الطلب يُسجَّل في ملفّ الرقم نفسِه، والشركتان لا تُدمجان")}
+                </p>
+            )}
+            {pm && pm.other_requests.length > 0 && (
+                <div data-testid="phone-other-requests" className="text-[13px]">
+                    <div className="font-medium">
+                        {t("طلباتٌ أخرى بالرقم نفسِه")}
+                    </div>
+                    <ul className="mt-1 list-disc ps-5">
+                        {pm.other_requests.map((r) => (
+                            <li key={r.id}>
+                                <a
+                                    className="underline"
+                                    href={route(
+                                        "super-admin.signup-requests.edit",
+                                        r.id,
+                                    )}
+                                >
+                                    {r.company_name ?? `#${r.id}`}
+                                </a>{" "}
+                                <span className="text-[#6b7280]">
+                                    ({t(statusText(r.status))})
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            )}
             <p className="text-[12px] text-[#6b7280]">
-                {useTranslate()(
+                {t(
                     "كلمةُ المرور تُكتب في الخطوة الأخيرة وحدَها ولا تُحفظ في المسوّدة ولا في أيّ مستند.",
                 )}
             </p>
@@ -404,6 +536,53 @@ export function PlanStep({
                             maxLength={255}
                         />
                     </Field>
+                    <div className="sm:col-span-2">
+                        <label className="flex cursor-pointer items-start gap-3">
+                            <input
+                                type="checkbox"
+                                className="mt-1"
+                                checked={!!sub.grant_paid_cycle}
+                                disabled={locked}
+                                onChange={(e) =>
+                                    set(
+                                        "subscription.grant_paid_cycle",
+                                        e.target.checked,
+                                    )
+                                }
+                            />
+                            <span>
+                                <span className="block text-sm font-medium">
+                                    {t("تتبع المنحةَ دورةٌ مدفوعة")}
+                                </span>
+                                <span className="block text-[12px] text-[#6b7280]">
+                                    {t(
+                                        "تصدر فاتورةُ تجديدٍ معلّقة عند إنشاء الشركة، وتُطبَّق الإضافات كما في الاشتراك المدفوع.",
+                                    )}
+                                </span>
+                            </span>
+                        </label>
+                    </div>
+                    {sub.grant_paid_cycle && (
+                        <Field
+                            label="مدّة الاشتراك"
+                            required
+                            error={errors["subscription.cycle"]}
+                        >
+                            <Select
+                                value={sub.cycle}
+                                disabled={locked}
+                                onChange={(e) =>
+                                    set("subscription.cycle", e.target.value)
+                                }
+                                options={(
+                                    options.subscription?.cycles ?? CYCLES
+                                ).map((c) => ({
+                                    value: c.value,
+                                    label: c.label,
+                                }))}
+                            />
+                        </Field>
+                    )}
                 </Grid>
             )}
         </Card>
@@ -435,8 +614,17 @@ export function FeaturesStep({
     const plan = options.subscription?.plans.find((p) => p.id === planId);
     const eligible = new Set((plan?.eligible ?? []).map((e) => e.id));
     const included = new Set((plan?.included ?? []).map((e) => e.id));
+    const [pending, setPending] = useState<number[]>([]);
+    const includedHere = (x: Catalog["addons"][number]) =>
+        included.has(x.id) || !!x.included_plan_ids?.includes(planId);
     const addable = catalog.addons.filter(
-        (x) => !included.has(x.id) && (a.custom || eligible.has(x.id)),
+        (x) =>
+            !x.needs_price &&
+            !included.has(x.id) &&
+            (a.custom || eligible.has(x.id)),
+    );
+    const standalone = catalog.addons.filter(
+        (x) => x.needs_price && !includedHere(x),
     );
 
     if (draft.subscription.mode === "trial") {
@@ -465,11 +653,18 @@ export function FeaturesStep({
             on
                 ? [
                       ...draft.addons,
-                      { addon_id: id, quantity: 1, unit_price: "" },
+                      {
+                          addon_id: id,
+                          quantity: 1,
+                          unit_price: "",
+                          setup_fee: "",
+                          usage_fee: "",
+                          usage_unit: "",
+                      } as AddonRow,
                   ]
                 : draft.addons.filter((x) => x.addon_id !== id),
         );
-    const patch = (id: number, k: "quantity" | "unit_price", v: string) =>
+    const patch = (id: number, k: keyof AddonRow, v: string) =>
         set(
             "addons",
             draft.addons.map((x) =>
@@ -484,6 +679,196 @@ export function FeaturesStep({
                     : x,
             ),
         );
+    /** تكاملٌ بلا سعرٍ معتمد: لا يدخل المسوّدةَ إلّا حين يُكتب له سعرٌ متّفقٌ عليه */
+    const toggleStandalone = (id: number, on: boolean) => {
+        if (on) {
+            setPending((p) => [...p, id]);
+        } else {
+            setPending((p) => p.filter((x) => x !== id));
+            if (row(id)) toggle(id, false);
+        }
+    };
+    const priceStandalone = (id: number, v: string) => {
+        if (row(id)) {
+            if (v.trim() === "") {
+                toggle(id, false);
+                setPending((p) => (p.includes(id) ? p : [...p, id]));
+            } else patch(id, "unit_price", v);
+        } else if (v.trim() !== "") {
+            setPending((p) => p.filter((x) => x !== id));
+            set("addons", [
+                ...draft.addons,
+                {
+                    addon_id: id,
+                    quantity: 1,
+                    unit_price: v,
+                    setup_fee: "",
+                    usage_fee: "",
+                    usage_unit: "",
+                } as AddonRow,
+            ]);
+        }
+    };
+
+    const renderAddon = (x: Catalog["addons"][number], alone: boolean) => {
+        const r = row(x.id);
+        const open = !!r || (alone && pending.includes(x.id));
+        const cat = x.prices
+            ? money(
+                  x.prices[
+                      (draft.subscription.cycle || "monthly") as "monthly"
+                  ] ?? x.prices.monthly,
+                  currency,
+              )
+            : null;
+
+        return (
+            <div
+                key={x.id}
+                className="rounded-lg border border-[var(--ui-border,#e8e8e8)] p-3"
+                data-testid={`addon-${x.id}`}
+            >
+                <label className="flex cursor-pointer items-center gap-3">
+                    <input
+                        type="checkbox"
+                        checked={open}
+                        disabled={locked}
+                        onChange={(e) =>
+                            alone
+                                ? toggleStandalone(x.id, e.target.checked)
+                                : toggle(x.id, e.target.checked)
+                        }
+                    />
+                    <span className="flex-1 text-sm font-medium">{x.name}</span>
+                    <span className="text-[12px] text-[#6b7280]">
+                        {alone || x.pricing === "quote"
+                            ? t("حسب الطلب")
+                            : x.pricing === "free"
+                              ? t("مجانية")
+                              : (cat ?? t("غير مسعّرة"))}
+                    </span>
+                </label>
+                {open && (
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                        {x.counted && r && (
+                            <Field label="الكمية">
+                                <Input
+                                    type="number"
+                                    min={1}
+                                    max={50}
+                                    dir="ltr"
+                                    value={r.quantity}
+                                    disabled={locked}
+                                    onChange={(e) =>
+                                        patch(x.id, "quantity", e.target.value)
+                                    }
+                                />
+                            </Field>
+                        )}
+                        <Field
+                            label="سعر الوحدة المتّفق عليه"
+                            required={alone}
+                            hint={
+                                alone
+                                    ? "مطلوب قبل الإضافة — لا يوجد سعر معتمد"
+                                    : x.pricing === "quote" || !x.prices
+                                      ? "مطلوب — لا يوجد سعر معتمد"
+                                      : "اتركه فارغًا لسعر الكتالوج اليوم"
+                            }
+                            error={
+                                r
+                                    ? errors[
+                                          `addons.${draft.addons.indexOf(r)}.unit_price`
+                                      ]
+                                    : undefined
+                            }
+                        >
+                            <Input
+                                type="number"
+                                step="0.001"
+                                min={0}
+                                dir="ltr"
+                                data-testid={`addon-${x.id}-price`}
+                                value={r?.unit_price ?? ""}
+                                disabled={locked}
+                                onChange={(e) =>
+                                    alone
+                                        ? priceStandalone(x.id, e.target.value)
+                                        : patch(
+                                              x.id,
+                                              "unit_price",
+                                              e.target.value,
+                                          )
+                                }
+                            />
+                        </Field>
+                        {r && (
+                            <>
+                                <Field
+                                    label="رسوم تأسيس الإضافة (مرة واحدة)"
+                                    hint="لا تتكرّر عند التجديد"
+                                >
+                                    <Input
+                                        type="number"
+                                        step="0.001"
+                                        min={0}
+                                        dir="ltr"
+                                        data-testid={`addon-${x.id}-setup`}
+                                        value={r.setup_fee}
+                                        disabled={locked}
+                                        onChange={(e) =>
+                                            patch(
+                                                x.id,
+                                                "setup_fee",
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </Field>
+                                <Field
+                                    label="رسم الاستخدام"
+                                    hint="معلوماتيّ — يُحتسب بما يُستعمل فعلًا وليس ضمن الإجمالي"
+                                >
+                                    <Input
+                                        type="number"
+                                        step="0.001"
+                                        min={0}
+                                        dir="ltr"
+                                        data-testid={`addon-${x.id}-usage`}
+                                        value={r.usage_fee}
+                                        disabled={locked}
+                                        onChange={(e) =>
+                                            patch(
+                                                x.id,
+                                                "usage_fee",
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </Field>
+                                <Field label="وحدة الاستخدام">
+                                    <Input
+                                        value={r.usage_unit}
+                                        placeholder={t("لكل رسالة")}
+                                        maxLength={40}
+                                        data-testid={`addon-${x.id}-unit`}
+                                        disabled={locked}
+                                        onChange={(e) =>
+                                            patch(
+                                                x.id,
+                                                "usage_unit",
+                                                e.target.value,
+                                            )
+                                        }
+                                    />
+                                </Field>
+                            </>
+                        )}
+                    </div>
+                )}
+            </div>
+        );
+    };
 
     return (
         <div className="space-y-4" data-testid="step-features">
@@ -701,104 +1086,27 @@ export function FeaturesStep({
                         {t("لا إضافات متاحة لهذه الباقة.")}
                     </p>
                 )}
-                {addable.map((x) => {
-                    const r = row(x.id);
-                    const cat = x.prices
-                        ? money(
-                              x.prices[
-                                  (draft.subscription.cycle ||
-                                      "monthly") as "monthly"
-                              ] ?? x.prices.monthly,
-                              currency,
-                          )
-                        : null;
-
-                    return (
-                        <div
-                            key={x.id}
-                            className="rounded-lg border border-[var(--ui-border,#e8e8e8)] p-3"
-                        >
-                            <label className="flex cursor-pointer items-center gap-3">
-                                <input
-                                    type="checkbox"
-                                    checked={!!r}
-                                    disabled={locked}
-                                    onChange={(e) =>
-                                        toggle(x.id, e.target.checked)
-                                    }
-                                />
-                                <span className="flex-1 text-sm font-medium">
-                                    {x.name}
-                                </span>
-                                <span className="text-[12px] text-[#6b7280]">
-                                    {x.pricing === "quote"
-                                        ? t("حسب الطلب")
-                                        : x.pricing === "free"
-                                          ? t("مجانية")
-                                          : (cat ?? t("غير مسعّرة"))}
-                                </span>
-                            </label>
-                            {r && (
-                                <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                                    {x.counted && (
-                                        <Field label="الكمية">
-                                            <Input
-                                                type="number"
-                                                min={1}
-                                                max={50}
-                                                dir="ltr"
-                                                value={r.quantity}
-                                                disabled={locked}
-                                                onChange={(e) =>
-                                                    patch(
-                                                        x.id,
-                                                        "quantity",
-                                                        e.target.value,
-                                                    )
-                                                }
-                                            />
-                                        </Field>
-                                    )}
-                                    <Field
-                                        label="سعر الوحدة المتّفق عليه"
-                                        hint={
-                                            x.pricing === "quote" || !x.prices
-                                                ? "مطلوب — لا يوجد سعر معتمد"
-                                                : "اتركه فارغًا لسعر الكتالوج اليوم"
-                                        }
-                                        error={
-                                            errors[
-                                                `addons.${draft.addons.indexOf(r)}.unit_price`
-                                            ]
-                                        }
-                                    >
-                                        <Input
-                                            type="number"
-                                            step="0.001"
-                                            min={0}
-                                            dir="ltr"
-                                            value={r.unit_price}
-                                            disabled={locked}
-                                            onChange={(e) =>
-                                                patch(
-                                                    x.id,
-                                                    "unit_price",
-                                                    e.target.value,
-                                                )
-                                            }
-                                        />
-                                    </Field>
-                                </div>
-                            )}
-                        </div>
-                    );
-                })}
+                {addable.map((x) => renderAddon(x, false))}
                 {errors.addons && (
                     <p className="text-[12px] text-[#b91c1c]">
                         {errors.addons}
                     </p>
                 )}
             </Card>
+
+            {standalone.length > 0 && (
+                <Card className="space-y-3 p-6" data-testid="standalone-addons">
+                    <h3 className="text-sm font-semibold">
+                        {t("تكاملات مدفوعة مستقلّة")}
+                    </h3>
+                    <p className="text-[12px] text-[#6b7280]">
+                        {t(
+                            "لا سعرَ معتمدًا لها في الكتالوج بعد؛ لا تدخل العرضَ إلّا بسعرٍ متّفقٍ عليه تكتبه صراحةً.",
+                        )}
+                    </p>
+                    {standalone.map((x) => renderAddon(x, true))}
+                </Card>
+            )}
         </div>
     );
 }
@@ -868,6 +1176,98 @@ export function QuoteTable({ quote }: { quote: Quote }) {
                     </tr>
                 </tfoot>
             </table>
+        </div>
+    );
+}
+
+/** من أين جاءت الميزة/الحدّ — كما يحسبها الخادم */
+export function SourceBadge({ source }: { source: string }) {
+    const t = useTranslate();
+    const label =
+        (
+            {
+                plan: "من الباقة",
+                custom: "اتفاق مخصّص",
+                addon: "إضافة",
+            } as Record<string, string>
+        )[source] ?? source;
+
+    return (
+        <span className="ms-1 rounded bg-white px-1.5 py-px text-[10px] text-[#6b7280] ring-1 ring-[#e5e7eb]">
+            {t(label)}
+        </span>
+    );
+}
+
+/** تفصيلُ التجديد القادم: الباقة وكلُّ إضافةٍ والإجمالي، وما لا يتجدّد */
+export function RenewalBreakdown({ quote }: { quote: Quote }) {
+    const t = useTranslate();
+    const { currency } = usePage<PageProps>().props as unknown as {
+        currency: Currency;
+    };
+    const b = quote.renewal_breakdown;
+
+    return (
+        <div
+            className="mt-4 space-y-2 text-[13px]"
+            data-testid="renewal-breakdown"
+        >
+            {b && (
+                <>
+                    <h4 className="font-semibold">
+                        {t("تفصيل التجديد القادم")}
+                    </h4>
+                    <dl className="space-y-1">
+                        <div className="flex justify-between gap-3">
+                            <dt className="text-[#6b7280]">
+                                {t("تجديد الباقة")}
+                            </dt>
+                            <dd dir="ltr">{money(b.plan, currency)}</dd>
+                        </div>
+                        {b.addons.map((a) => (
+                            <div
+                                key={a.addon_id}
+                                className="flex justify-between gap-3"
+                            >
+                                <dt className="text-[#6b7280]">
+                                    {t("تجديد إضافة")} {a.name}
+                                    {a.quantity > 1 ? ` × ${a.quantity}` : ""}
+                                </dt>
+                                <dd dir="ltr">{money(a.amount, currency)}</dd>
+                            </div>
+                        ))}
+                        <div className="flex justify-between gap-3 border-t pt-1 font-semibold">
+                            <dt>{t("إجمالي التجديد")}</dt>
+                            <dd dir="ltr">{money(b.total, currency)}</dd>
+                        </div>
+                    </dl>
+                    {b.one_time > 0 && (
+                        <p className="text-[12px] text-[#6b7280]">
+                            {t("الرسوم لمرّةٍ واحدة")} (
+                            {money(b.one_time, currency)}) {t("لا تتجدّد.")}
+                        </p>
+                    )}
+                    {b.first_cycle_discount > 0 && (
+                        <p className="text-[12px] text-[#92400e]">
+                            {t(
+                                "خصمُ هذا العرض يسري على الدورة الأولى فقط — لجعله دائمًا اكتب سعر التجديد.",
+                            )}{" "}
+                            ({money(b.first_cycle_discount, currency)})
+                        </p>
+                    )}
+                </>
+            )}
+            {quote.tax.applicable && (
+                <p className="text-[12px] text-[#6b7280]">
+                    {t("فواتير التجديد لا تحمل ضريبةً اليوم.")}
+                </p>
+            )}
+            {(quote.usage ?? []).map((u) => (
+                <p key={u.addon_id} className="text-[12px] text-[#6b7280]">
+                    {t("رسوم استخدام")} {u.name}: {money(u.rate, currency)}{" "}
+                    {u.per} — {t("تُحتسب بما يُستعمل فعلًا وليست ضمن الإجمالي")}
+                </p>
+            ))}
         </div>
     );
 }
@@ -1037,6 +1437,7 @@ export function PricingStep({
                         {quoteError ?? t("اختر الباقة ليُحسب السعر.")}
                     </p>
                 )}
+                {quote && <RenewalBreakdown quote={quote} />}
                 {quote && (
                     <div className="mt-4 space-y-2 text-[13px]">
                         <div>
@@ -1082,9 +1483,31 @@ type Act = (
         | "cancel"
         | "send"
         | "link"
-        | "account",
+        | "account"
+        | "archive"
+        | "settle"
+        | "attach",
     body?: unknown,
 ) => Promise<any>;
+
+const ATTACH_EXT = [
+    "pdf",
+    "jpg",
+    "jpeg",
+    "png",
+    "webp",
+    "doc",
+    "docx",
+    "xls",
+    "xlsx",
+];
+
+interface LastSend {
+    kind: "link" | "pdf";
+    state: string;
+    message: string | null;
+    manual_url: string | null;
+}
 
 export function InvoiceStep({
     draft,
@@ -1104,7 +1527,11 @@ export function InvoiceStep({
     const t = useTranslate();
     const [reason, setReason] = useState("");
     const doc = detail?.document ?? null;
-    const [manual, setManual] = useState<string | null>(null);
+    const [last, setLast] = useState<LastSend | null>(null);
+    const [language, setLanguage] = useState("ar");
+    const [file, setFile] = useState<File | null>(null);
+    const [note, setNote] = useState("");
+    const [fileError, setFileError] = useState<string | null>(null);
 
     if (draft.subscription.mode !== "paid") {
         return (
@@ -1114,7 +1541,43 @@ export function InvoiceStep({
         );
     }
 
-    const outdated = detail?.document_status === "outdated";
+    const outdated =
+        detail?.document_status === "outdated" || doc?.matches === false;
+    const reasonMissing = outdated && reason.trim().length < 3;
+    const ready = detail?.send_ready ?? null;
+
+    const send = async (kind: "link" | "pdf") => {
+        const r = await act("send", { kind, language });
+        if (r?.send)
+            setLast({
+                kind,
+                state: r.send.state,
+                message: r.send.message ?? null,
+                manual_url: r.send.manual_url ?? null,
+            });
+    };
+
+    const upload = async () => {
+        if (!file) return;
+        const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+        if (!ATTACH_EXT.includes(ext)) {
+            setFileError(t("الأنواع المقبولة: PDF وصور وWord وExcel."));
+            return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+            setFileError(t("الحدّ الأقصى للملف 10 ميغابايت."));
+            return;
+        }
+        setFileError(null);
+        const fd = new FormData();
+        fd.append("file", file);
+        if (note.trim()) fd.append("note", note.trim());
+        const r = await act("attach", fd);
+        if (r) {
+            setFile(null);
+            setNote("");
+        }
+    };
 
     return (
         <div className="space-y-4" data-testid="step-invoice">
@@ -1134,6 +1597,18 @@ export function InvoiceStep({
                         "مستند اشتراكٍ مبدئيّ يُرسَل قبل إنشاء الحساب — ليس فاتورةً ضريبية ولا يُحتسب إيرادًا. تصدر الفاتورة الرسمية عند إنشاء الشركة.",
                     )}
                 </p>
+
+                {outdated && (
+                    <p
+                        role="alert"
+                        data-testid="outdated-warning"
+                        className="rounded-lg border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-[13px] font-medium text-[#92400e]"
+                    >
+                        {t(
+                            "تغيّر الاتفاق بعد إصدار الوثيقة — الاعتمادُ السابق سقط؛ أصدر مراجعةً جديدةً بسبب ثمّ اعتمدها",
+                        )}
+                    </p>
+                )}
 
                 <Grid>
                     <Field
@@ -1189,18 +1664,14 @@ export function InvoiceStep({
                     </Field>
                 )}
 
-                {outdated && (
-                    <p className="rounded-lg bg-[#fffbeb] px-3 py-2 text-[13px] text-[#92400e]">
-                        {t(
-                            "تغيّر الاتفاق بعد إصدار الوثيقة — أصدر مراجعةً جديدة؛ الأولى تبقى محفوظةً كما صدرت.",
-                        )}
-                    </p>
-                )}
-
                 <div className="flex flex-wrap gap-2">
                     <Button
                         disabled={
-                            busy || locked || !quote || (!!doc && !outdated)
+                            busy ||
+                            locked ||
+                            !quote ||
+                            (!!doc && !outdated) ||
+                            reasonMissing
                         }
                         onClick={() => act("issue", { reason })}
                     >
@@ -1265,48 +1736,252 @@ export function InvoiceStep({
                                     {t("إلغاء الرابط")}
                                 </Button>
                             )}
-                            <Button
-                                variant="success"
-                                disabled={busy || locked || outdated}
-                                onClick={async () => {
-                                    const r = await act("send");
-                                    setManual(r?.send?.manual_url ?? null);
-                                }}
-                            >
-                                <MessageCircle />
-                                {detail?.send_status &&
-                                detail.send_status !== "none"
-                                    ? t("إعادة الإرسال عبر واتساب")
-                                    : t("إرسال الفاتورة عبر واتساب")}
-                            </Button>
                         </>
                     )}
                 </div>
 
-                {detail && detail.send_status !== "none" && (
-                    <p className="text-[13px]">
-                        {t("حالة الإرسال:")}{" "}
-                        <strong>{t(sendLabel(detail.send_status))}</strong>
-                    </p>
+                {doc && (
+                    <div className="text-[13px]" data-testid="pdf-status">
+                        {doc.pdf_status === "archived" && (
+                            <span className="text-[#166534]">
+                                {t("ملفّ الوثيقة مؤرشف")}
+                            </span>
+                        )}
+                        {doc.pdf_status === "pending" && (
+                            <span className="text-[#6b7280]">
+                                {t("ملفّ الوثيقة لم يُؤرشف بعد")}
+                            </span>
+                        )}
+                        {doc.pdf_status === "failed" && (
+                            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[#991b1b]">
+                                <span>
+                                    {t("تعذّرت أرشفة ملفّ الوثيقة")}
+                                    {doc.pdf_error ? `: ${doc.pdf_error}` : ""}
+                                </span>
+                                <Button
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={busy}
+                                    onClick={() =>
+                                        act("archive", { docId: doc.id })
+                                    }
+                                >
+                                    {t("إعادة الأرشفة")}
+                                </Button>
+                            </div>
+                        )}
+                    </div>
                 )}
-                {manual && (
-                    <p className="text-[13px]">
-                        {t("الإرسال الآلي غير متاح — شارك يدويًّا:")}{" "}
-                        <a
-                            className="underline"
-                            href={manual}
-                            target="_blank"
-                            rel="noreferrer"
-                        >
-                            {t("فتح واتساب بالرسالة")}
-                        </a>
-                    </p>
+
+                {doc && (
+                    <div className="space-y-2 border-t pt-3">
+                        <div className="flex flex-wrap items-end gap-2">
+                            <Field label="لغة الرسالة">
+                                <Select
+                                    className="w-32"
+                                    value={language}
+                                    onChange={(e) =>
+                                        setLanguage(e.target.value)
+                                    }
+                                    options={[
+                                        { value: "ar", label: "العربية" },
+                                        { value: "en", label: "English" },
+                                    ]}
+                                />
+                            </Field>
+                            <Button
+                                variant="success"
+                                disabled={busy || locked || outdated}
+                                onClick={() => send("link")}
+                            >
+                                <MessageCircle />
+                                {t("إرسال الرابط عبر واتساب")}
+                            </Button>
+                            <Button
+                                variant="success"
+                                disabled={busy || locked || outdated}
+                                onClick={() => send("pdf")}
+                            >
+                                <MessageCircle />
+                                {t("إرسال ملف PDF عبر واتساب")}
+                            </Button>
+                        </div>
+                        {ready?.link && (
+                            <p
+                                className="text-[12px] text-[#92400e]"
+                                data-testid="send-ready-link"
+                            >
+                                {t("الرابط:")} {ready.link}
+                            </p>
+                        )}
+                        {ready?.pdf && (
+                            <p
+                                className="text-[12px] text-[#92400e]"
+                                data-testid="send-ready-pdf"
+                            >
+                                {t("ملف PDF:")} {ready.pdf}
+                            </p>
+                        )}
+                    </div>
+                )}
+
+                {last && (
+                    <div
+                        role="status"
+                        data-testid="last-send"
+                        data-state={last.state}
+                        className={`rounded-lg border px-3 py-2 text-[13px] ${
+                            ["sent", "delivered", "read"].includes(last.state)
+                                ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]"
+                                : last.state === "queued"
+                                  ? "border-[#fde68a] bg-[#fffbeb] text-[#92400e]"
+                                  : "border-[#fecaca] bg-[#fef2f2] text-[#991b1b]"
+                        }`}
+                    >
+                        {last.state === "queued"
+                            ? t("وُضعت في طابور الإرسال — بانتظار تأكيد واتساب")
+                            : ["sent", "delivered", "read"].includes(last.state)
+                              ? t(sendLabel(last.state))
+                              : (last.message ?? t(sendLabel(last.state)))}
+                        {last.manual_url &&
+                            !["queued", "sent", "delivered", "read"].includes(
+                                last.state,
+                            ) && (
+                                <>
+                                    {" — "}
+                                    {t("شارك يدويًّا:")}{" "}
+                                    <a
+                                        className="underline"
+                                        href={last.manual_url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                    >
+                                        {t("فتح واتساب بالرسالة")}
+                                    </a>
+                                </>
+                            )}
+                    </div>
+                )}
+
+                {doc && (doc.sends ?? []).length > 0 && (
+                    <div data-testid="send-history">
+                        <h4 className="mb-1 text-[13px] font-semibold">
+                            {t("سجلّ الإرسال")}
+                        </h4>
+                        <ul className="divide-y text-[12px]">
+                            {(doc.sends ?? []).map((s, i) => (
+                                <li
+                                    key={s.id ?? i}
+                                    className="flex flex-wrap justify-between gap-2 py-1.5"
+                                >
+                                    <span>
+                                        {s.kind === "pdf"
+                                            ? t("ملف PDF")
+                                            : t("الرابط")}{" "}
+                                        —{" "}
+                                        <strong>
+                                            {t(sendLabel(s.status))}
+                                        </strong>
+                                        {s.error ? ` (${s.error})` : ""}
+                                    </span>
+                                    <span className="text-[#6b7280]" dir="ltr">
+                                        {(
+                                            s.read_at ??
+                                            s.delivered_at ??
+                                            s.sent_at ??
+                                            s.at ??
+                                            ""
+                                        )
+                                            .slice(0, 16)
+                                            .replace("T", " ")}
+                                    </span>
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
                 )}
             </Card>
 
             {quote && (
                 <Card className="p-6">
                     <QuoteTable quote={quote} />
+                </Card>
+            )}
+
+            {detail && (
+                <Card className="space-y-3 p-6">
+                    <h3 className="text-sm font-semibold">{t("السداد")}</h3>
+                    <PaymentPanel
+                        detail={detail}
+                        errors={errors}
+                        act={act}
+                        busy={busy}
+                    />
+                </Card>
+            )}
+
+            {detail && (
+                <Card className="space-y-3 p-6" data-testid="attachments">
+                    <h3 className="text-sm font-semibold">{t("المرفقات")}</h3>
+                    {(detail.attachments ?? []).length === 0 && (
+                        <p className="text-[13px] text-[#6b7280]">
+                            {t("لا مرفقات.")}
+                        </p>
+                    )}
+                    <ul className="divide-y text-[13px]">
+                        {(detail.attachments ?? []).map((a) => (
+                            <li
+                                key={a.id}
+                                className="flex flex-wrap items-center justify-between gap-2 py-2"
+                            >
+                                <a
+                                    className="underline"
+                                    href={a.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                >
+                                    {a.name}
+                                </a>
+                                <span className="text-[12px] text-[#6b7280]">
+                                    {a.note ? `${a.note} · ` : ""}
+                                    {Math.max(1, Math.round(a.size / 1024))} KB
+                                    {a.by ? ` · ${a.by}` : ""}
+                                </span>
+                            </li>
+                        ))}
+                    </ul>
+                    <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+                        <Field label="ملفّ مرفق" error={fileError ?? undefined}>
+                            <input
+                                type="file"
+                                data-testid="attach-file"
+                                accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx"
+                                className="w-full text-sm"
+                                onChange={(e) =>
+                                    setFile(e.target.files?.[0] ?? null)
+                                }
+                            />
+                        </Field>
+                        <Field label="ملاحظة">
+                            <Input
+                                value={note}
+                                maxLength={255}
+                                onChange={(e) => setNote(e.target.value)}
+                            />
+                        </Field>
+                        <div className="flex items-end">
+                            <Button
+                                variant="outline"
+                                disabled={busy || !file}
+                                onClick={upload}
+                            >
+                                {t("رفع المرفق")}
+                            </Button>
+                        </div>
+                    </div>
+                    <p className="text-[12px] text-[#9ca3af]">
+                        {t("PDF وصور وWord وExcel — حتى 10 ميغابايت للملف.")}
+                    </p>
                 </Card>
             )}
 
@@ -1342,6 +2017,204 @@ export function InvoiceStep({
                         ))}
                     </ul>
                 </Card>
+            )}
+        </div>
+    );
+}
+
+/** السداد والتسوية: تسجيلٌ، وتأكيدُ الزائد، ومبلغٌ مستحقُّ الردّ، وبلا مقابل */
+export function PaymentPanel({
+    detail,
+    errors,
+    act,
+    busy,
+}: {
+    detail: Detail;
+    errors: Record<string, string>;
+    act: Act;
+    busy: boolean;
+}) {
+    const t = useTranslate();
+    const { currency } = usePage<PageProps>().props as unknown as {
+        currency: Currency;
+    };
+    const [pay, setPay] = useState({
+        amount: "",
+        method: "نقدًا",
+        reference: "",
+    });
+    const [accept, setAccept] = useState(false);
+    const [refund, setRefund] = useState({
+        method: "",
+        reference: "",
+        note: "",
+    });
+    const fmt = (v: number | string) => money(Number(v), currency);
+    const waived = detail.payment_status === "waived";
+    const askPay =
+        detail.status === "awaiting_payment" &&
+        detail.payment_status === "unpaid";
+    const s = detail.settlement ?? null;
+
+    return (
+        <div className="space-y-3" data-testid="payment-panel">
+            {waived && (
+                <p
+                    data-testid="payment-waived"
+                    className="rounded-lg bg-[#f0fdf4] px-3 py-2 text-[13px] text-[#166534]"
+                >
+                    {t("لا مبلغَ مستحقّ — الاتفاق بلا مقابل، جاهزٌ لإنشاء الشركة")}
+                </p>
+            )}
+
+            {askPay && (
+                <div className="grid gap-3 sm:grid-cols-4">
+                    <Field label="المبلغ المسدَّد" error={errors.amount}>
+                        <Input
+                            type="number"
+                            step="0.001"
+                            dir="ltr"
+                            value={pay.amount}
+                            onChange={(e) =>
+                                setPay({ ...pay, amount: e.target.value })
+                            }
+                            placeholder={detail.total ?? ""}
+                        />
+                    </Field>
+                    <Field label="طريقة السداد">
+                        <Input
+                            value={pay.method}
+                            onChange={(e) =>
+                                setPay({ ...pay, method: e.target.value })
+                            }
+                        />
+                    </Field>
+                    <Field label="المرجع">
+                        <Input
+                            dir="ltr"
+                            value={pay.reference}
+                            onChange={(e) =>
+                                setPay({ ...pay, reference: e.target.value })
+                            }
+                        />
+                    </Field>
+                    <div className="flex items-end">
+                        <Button
+                            disabled={busy || !pay.amount}
+                            onClick={() =>
+                                act("payment", {
+                                    amount: Number(pay.amount),
+                                    method: pay.method,
+                                    reference: pay.reference || null,
+                                    ...(accept
+                                        ? { accept_overpayment: true }
+                                        : {}),
+                                })
+                            }
+                        >
+                            {t("تسجيل السداد")}
+                        </Button>
+                    </div>
+                    {errors.amount && (
+                        <label className="flex cursor-pointer items-center gap-2 text-[13px] sm:col-span-4">
+                            <input
+                                type="checkbox"
+                                checked={accept}
+                                onChange={(e) => setAccept(e.target.checked)}
+                            />
+                            {t("أؤكّد تسجيل الزائد مستحقًّا للردّ")}
+                        </label>
+                    )}
+                </div>
+            )}
+
+            {detail.payment && (
+                <p className="text-[13px]" data-testid="payment-info">
+                    {t("المسدَّد:")}{" "}
+                    <strong dir="ltr">{fmt(detail.payment.amount)}</strong>
+                    {detail.payment.method ? ` · ${detail.payment.method}` : ""}
+                    {detail.payment.reference
+                        ? ` · ${detail.payment.reference}`
+                        : ""}
+                    {Number(detail.payment.overpaid ?? 0) > 0 && (
+                        <span className="ms-2 text-[#92400e]">
+                            {t("منه زائد:")}{" "}
+                            <span dir="ltr">
+                                {fmt(detail.payment.overpaid as number)}
+                            </span>
+                        </span>
+                    )}
+                </p>
+            )}
+
+            {s?.status === "refund_due" && (
+                <div
+                    className="space-y-3 rounded-lg border border-[#fde68a] bg-[#fffbeb] p-3"
+                    data-testid="refund-due"
+                >
+                    <p className="text-[13px] font-semibold text-[#92400e]">
+                        {t("مبلغ مستحقّ الردّ:")}{" "}
+                        <span dir="ltr">{fmt(s.amount)}</span>
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-4">
+                        <Field label="طريقة الردّ">
+                            <Input
+                                value={refund.method}
+                                onChange={(e) =>
+                                    setRefund({
+                                        ...refund,
+                                        method: e.target.value,
+                                    })
+                                }
+                            />
+                        </Field>
+                        <Field label="المرجع">
+                            <Input
+                                dir="ltr"
+                                value={refund.reference}
+                                onChange={(e) =>
+                                    setRefund({
+                                        ...refund,
+                                        reference: e.target.value,
+                                    })
+                                }
+                            />
+                        </Field>
+                        <Field label="ملاحظة">
+                            <Input
+                                value={refund.note}
+                                onChange={(e) =>
+                                    setRefund({
+                                        ...refund,
+                                        note: e.target.value,
+                                    })
+                                }
+                            />
+                        </Field>
+                        <div className="flex items-end">
+                            <Button
+                                disabled={busy || !refund.method.trim()}
+                                onClick={() =>
+                                    act("settle", {
+                                        method: refund.method,
+                                        reference: refund.reference || null,
+                                        note: refund.note || null,
+                                    })
+                                }
+                            >
+                                {t("تسجيل الردّ")}
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            )}
+            {s?.status === "refunded" && (
+                <p className="text-[13px]" data-testid="refunded">
+                    {t("رُدّ المبلغ:")} <span dir="ltr">{fmt(s.amount)}</span>
+                    {s.method ? ` · ${s.method}` : ""}
+                    {s.reference ? ` · ${s.reference}` : ""}
+                    {s.note ? ` — ${s.note}` : ""}
+                </p>
             )}
         </div>
     );
@@ -1387,12 +2260,9 @@ export function ReviewStep({
         currency: Currency;
     };
     const [pw, setPw] = useState("");
-    const [pay, setPay] = useState({
-        amount: "",
-        method: "نقدًا",
-        reference: "",
-    });
     const [why, setWhy] = useState("");
+    const [ackRefund, setAckRefund] = useState(false);
+    const paid = detail?.payment_status === "paid";
     const mode = draft.subscription.mode;
     const status = detail?.status ?? "draft";
     const plan = options.plans.find(
@@ -1452,6 +2322,48 @@ export function ReviewStep({
                 )}
             </Card>
 
+            {quote && (
+                <Card
+                    className="space-y-3 p-6"
+                    data-testid="review-entitlements"
+                >
+                    <h3 className="text-sm font-semibold">
+                        {t("المزايا والحدود التي ستُطبَّق")}
+                    </h3>
+                    <div className="text-[13px]">
+                        <span className="text-[#6b7280]">{t("الحدود:")}</span>{" "}
+                        {quote.limits.map((l, i) => (
+                            <span key={l.key}>
+                                {i > 0 && " · "}
+                                {l.label}:{" "}
+                                {l.unlimited ? t("غير محدود") : l.value}
+                                <SourceBadge source={l.source} />
+                            </span>
+                        ))}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                        {quote.features.map((f) => (
+                            <span
+                                key={f.key}
+                                className="rounded-md bg-[#f2f2f0] px-2 py-0.5 text-[12px]"
+                            >
+                                {f.label}
+                                <SourceBadge source={f.source} />
+                            </span>
+                        ))}
+                    </div>
+                    {options.subscription?.basic_plan_id != null &&
+                        String(options.subscription.basic_plan_id) ===
+                            draft.subscription.plan_id && (
+                            <p className="text-[12px] text-[#92400e]">
+                                {t(
+                                    "نظام الكاشير ليس ضمن الباقة الأساسية — إلّا بإضافةٍ تُشترى أو بفتحه في الاتفاق المخصّص.",
+                                )}
+                            </p>
+                        )}
+                </Card>
+            )}
+
             <Card className="space-y-4 p-6">
                 <h3 className="text-sm font-semibold">{t("الحالة")}</h3>
                 <div className="flex flex-wrap gap-2 text-[12px]">
@@ -1461,7 +2373,9 @@ export function ReviewStep({
                     />
                     <Chip
                         ok={
-                            detail?.payment_status === "paid" || mode !== "paid"
+                            detail?.payment_status === "paid" ||
+                            detail?.payment_status === "waived" ||
+                            mode !== "paid"
                         }
                         label="السداد"
                     />
@@ -1490,55 +2404,13 @@ export function ReviewStep({
                         )}
                 </div>
 
-                {status === "awaiting_payment" && (
-                    <div className="grid gap-3 sm:grid-cols-4">
-                        <Field label="المبلغ المسدَّد" error={errors.amount}>
-                            <Input
-                                type="number"
-                                step="0.001"
-                                dir="ltr"
-                                value={pay.amount}
-                                onChange={(e) =>
-                                    setPay({ ...pay, amount: e.target.value })
-                                }
-                                placeholder={detail?.total ?? ""}
-                            />
-                        </Field>
-                        <Field label="طريقة السداد">
-                            <Input
-                                value={pay.method}
-                                onChange={(e) =>
-                                    setPay({ ...pay, method: e.target.value })
-                                }
-                            />
-                        </Field>
-                        <Field label="المرجع">
-                            <Input
-                                dir="ltr"
-                                value={pay.reference}
-                                onChange={(e) =>
-                                    setPay({
-                                        ...pay,
-                                        reference: e.target.value,
-                                    })
-                                }
-                            />
-                        </Field>
-                        <div className="flex items-end">
-                            <Button
-                                disabled={busy || !pay.amount}
-                                onClick={() =>
-                                    act("payment", {
-                                        amount: Number(pay.amount),
-                                        method: pay.method,
-                                        reference: pay.reference || null,
-                                    })
-                                }
-                            >
-                                {t("تسجيل السداد")}
-                            </Button>
-                        </div>
-                    </div>
+                {detail && (
+                    <PaymentPanel
+                        detail={detail}
+                        errors={errors}
+                        act={act}
+                        busy={busy}
+                    />
                 )}
 
                 {detail && !["completed", "cancelled"].includes(status) && (
@@ -1546,6 +2418,30 @@ export function ReviewStep({
                         <summary className="cursor-pointer text-[#b91c1c]">
                             {t("إلغاء طلب التسجيل")}
                         </summary>
+                        {paid && (
+                            <div
+                                className="mt-2 space-y-2 rounded-lg border border-[#fde68a] bg-[#fffbeb] p-3 text-[#92400e]"
+                                data-testid="cancel-paid-warning"
+                            >
+                                <p>
+                                    {t(
+                                        "هذا الطلب مسدَّد — الإلغاء ممكن، ويصير المبلغ المسدَّد «مستحقّ الردّ» ويبقى ظاهرًا حتى يُسجَّل ردُّه.",
+                                    )}
+                                </p>
+                                <label className="flex cursor-pointer items-center gap-2">
+                                    <input
+                                        type="checkbox"
+                                        checked={ackRefund}
+                                        onChange={(e) =>
+                                            setAckRefund(e.target.checked)
+                                        }
+                                    />
+                                    {t(
+                                        "أفهم أنّ المبلغ المسدَّد سيصير مستحقّ الردّ",
+                                    )}
+                                </label>
+                            </div>
+                        )}
                         <div className="mt-2 flex gap-2">
                             <Input
                                 value={why}
@@ -1554,7 +2450,11 @@ export function ReviewStep({
                             />
                             <Button
                                 variant="danger"
-                                disabled={busy || why.trim().length < 3}
+                                disabled={
+                                    busy ||
+                                    why.trim().length < 3 ||
+                                    (paid && !ackRefund)
+                                }
                                 onClick={() => act("cancel", { reason: why })}
                             >
                                 {t("إلغاء الطلب")}

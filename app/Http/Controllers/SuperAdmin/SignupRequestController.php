@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Models\PlatformAttachment;
 use App\Models\SignupRequest;
 use App\Models\SignupRequestDocument;
 use App\Models\SignupRequestSend;
@@ -12,13 +13,13 @@ use App\Support\Agreements\Agreement;
 use App\Support\PlanFeatures;
 use App\Support\Search;
 use App\Support\Signup\SignupDocuments;
+use App\Support\Signup\SignupFile;
 use App\Support\Signup\SignupQuote;
 use App\Support\Signup\SignupQuoteWhatsApp;
 use App\Support\Signup\SignupRequests;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -38,12 +39,11 @@ class SignupRequestController extends Controller
     {
         $q = SignupRequest::query()->with('plan:id,name', 'assignee:id,name');
 
-        if ($search = Search::term($request)) {
+        if (($search = Search::term($request)) !== '') {
             $like = Search::like();
             $digits = preg_replace('/\D+/', '', $search);
-            // بحثٌ بلا أرقام لا يطابق كلَّ هاتفٍ (`%%`)
             $q->where(fn ($w) => $w->where('company_name', $like, "%{$search}%")->orWhere('owner_name', $like, "%{$search}%")
-                ->when($digits !== '', fn ($w) => $w->orWhere('phone', $like, "%{$digits}%")));
+                ->when($digits !== '', fn ($p) => $p->orWhere('phone', $like, '%'.$digits.'%')));
         }
         foreach (['status', 'payment_status', 'document_status', 'approval_status'] as $f) {
             if ($v = $request->query($f)) {
@@ -121,10 +121,12 @@ class SignupRequestController extends Controller
             'amount' => ['required', 'numeric', 'min:0', 'max:1000000'],
             'method' => ['required', 'string', 'max:40'],
             'reference' => ['nullable', 'string', 'max:80'],
+            'accept_overpayment' => ['nullable', 'boolean'],
         ]);
 
         return $this->guard(fn () => $this->detail(SignupRequests::recordPayment(
-            SignupRequest::findOrFail($id), (float) $data['amount'], $data['method'], $data['reference'] ?? null, $request->user()
+            SignupRequest::findOrFail($id), (float) $data['amount'], $data['method'], $data['reference'] ?? null, $request->user(),
+            (bool) ($data['accept_overpayment'] ?? false),
         )));
     }
 
@@ -135,15 +137,45 @@ class SignupRequestController extends Controller
         return $this->guard(fn () => $this->detail(SignupRequests::cancel(SignupRequest::findOrFail($id), $data['reason'], $request->user())));
     }
 
+    /** تسويةُ المبلغ المستحقّ الردّ — زائدٌ عن السداد أو سدادُ طلبٍ أُلغي */
+    public function settle(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate([
+            'method' => ['required', 'string', 'max:40'],
+            'reference' => ['nullable', 'string', 'max:80'],
+            'note' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        return $this->guard(fn () => $this->detail(SignupRequests::settle(
+            SignupRequest::findOrFail($id), $data['method'], $data['reference'] ?? null, $data['note'] ?? null, $request->user()
+        )));
+    }
+
+    /** يعيد أرشفةَ ملفّ وثيقةٍ فشلت أرشفتُه */
+    public function archive(int $id, int $docId): JsonResponse
+    {
+        return $this->guard(function () use ($id, $docId) {
+            $doc = SignupRequestDocument::where('signup_request_id', $id)->findOrFail($docId);
+            $doc = SignupDocuments::archive($doc);
+            if ($doc->pdf_status !== SignupDocuments::PDF_ARCHIVED) {
+                throw new DomainException(__('تعذّرت الأرشفة: :e', ['e' => $doc->pdf_error ?: '—']));
+            }
+
+            return $this->detail(SignupRequest::findOrFail($id));
+        });
+    }
+
     public function send(Request $request, int $id): JsonResponse
     {
         return $this->guard(function () use ($request, $id) {
             $signup = SignupRequest::findOrFail($id);
-            $doc = $signup->currentDocument();
+            $doc = $request->filled('document_id')
+                ? SignupRequestDocument::where('signup_request_id', $id)->findOrFail((int) $request->input('document_id'))
+                : $signup->currentDocument();
             if (! $doc) {
                 throw new DomainException(__('أصدر الوثيقة أوّلًا.'));
             }
-            $out = SignupQuoteWhatsApp::send($doc, $request->user(), $request->input('language', 'ar'));
+            $out = SignupQuoteWhatsApp::send($doc, $request->user(), (string) $request->input('language', 'ar'), (string) $request->input('kind', SignupQuoteWhatsApp::LINK));
 
             return ['send' => ['state' => $out['state'], 'message' => $out['message'], 'manual_url' => $out['manual_url']]] + $this->detail($signup->fresh());
         });
@@ -175,18 +207,47 @@ class SignupRequestController extends Controller
         });
     }
 
-    /** ملفُّ الوثيقة (PDF) — من الأرشيف كما صدر، وإلّا يُرسم من لقطته */
-    public function pdf(int $id, int $docId)
+    /**
+     * ملفُّ الوثيقة (PDF) — **الأصلُ المؤرشف** إن وُجد وسلمت بصمتُه.
+     *
+     * وما لم يُؤرشف تُحاوَل أرشفتُه الآن؛ فإن تعذّرت رُسم من لقطته وقيل في ترويسة الردّ إنّه
+     * «مُعاد رسمُه» لا أصلٌ مؤرشف — لا يُقدَّم ما رُسم اليوم على أنّه ما صدر يومَها.
+     */
+    public function pdf(Request $request, int $id, int $docId)
     {
         $doc = SignupRequestDocument::where('signup_request_id', $id)->findOrFail($docId);
 
-        if ($doc->pdf_path && Storage::disk('local')->exists($doc->pdf_path)) {
-            return response(Storage::disk('local')->get($doc->pdf_path), 200, [
-                'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$doc->number.'.pdf"',
-            ]);
+        return self::servePdf($doc, $request->boolean('download'));
+    }
+
+    public static function servePdf(SignupRequestDocument $doc, bool $download = false)
+    {
+        $bytes = SignupDocuments::archived($doc);
+        $origin = 'archived';
+        if ($bytes === null) {
+            $doc = SignupDocuments::archive($doc);
+            $bytes = SignupDocuments::archived($doc);
+        }
+        if ($bytes === null) {
+            $bytes = (string) SignupDocuments::render($doc)->getContent();
+            $origin = 'regenerated';
         }
 
-        return SignupDocuments::render($doc);
+        return response($bytes, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => ($download ? 'attachment' : 'inline').'; filename="'.$doc->number.'.pdf"',
+            'X-Document-Origin' => $origin,
+            'Cache-Control' => 'private, no-store',
+        ]);
+    }
+
+    /** مرفقٌ على طلب التسجيل قبل أن توجد الشركة — ينتقل إلى ملفّها عند الإنشاء */
+    public function attach(Request $request, int $id): JsonResponse
+    {
+        $signup = SignupRequest::findOrFail($id);
+        PlatformAttachmentController::store($request, null, $signup);
+
+        return response()->json($this->detail($signup->fresh()));
     }
 
     /** يحوّل نتيجةَ فعلٍ إلى JSON — أخطاءُ التحقّق بحقولها، وأخطاءُ القاعدة برسالتها */
@@ -209,32 +270,40 @@ class SignupRequestController extends Controller
             'plan' => $r->plan?->name, 'total' => $r->total, 'status' => $r->status, 'approval_status' => $r->approval_status,
             'payment_status' => $r->payment_status, 'document_status' => $r->document_status, 'send_status' => $r->send_status,
             'assignee' => $r->assignee?->name, 'updated_at' => $r->updated_at?->toIso8601String(), 'business_id' => $r->business_id,
+            // مبلغٌ مستحقُّ الردّ (زائدٌ أو سدادُ طلبٍ أُلغي) يظهر في القائمة حتى يُسوّى
+            'settlement_status' => $r->settlement_status, 'settlement_amount' => $r->settlement_amount !== null ? (float) $r->settlement_amount : null,
+        ];
+    }
+
+    /** مساراتُ الوثيقة لمدير المنصّة */
+    public static function routes(): callable
+    {
+        return fn (SignupRequestDocument $d) => [
+            'pdf' => route('super-admin.signup-requests.pdf', [$d->signup_request_id, $d->id]),
+            'send' => route('super-admin.signup-requests.send', $d->signup_request_id),
+            'archive' => route('super-admin.signup-requests.archive', [$d->signup_request_id, $d->id]),
+            'edit' => route('super-admin.signup-requests.edit', $d->signup_request_id),
         ];
     }
 
     /** الطلبُ كاملًا للمعالج — بلا رمزٍ خام ولا كلمةِ مرور */
     private function detail(SignupRequest $r): array
     {
-        $doc = $r->currentDocument();
+        $file = SignupFile::request($r, self::routes());
+        $doc = collect($file['documents'])->firstWhere('is_current', true);
 
-        return [
-            'id' => $r->id, 'ref' => $r->ref, 'payload' => $r->payload ?? new \stdClass,
-            'status' => $r->status, 'approval_status' => $r->approval_status, 'payment_status' => $r->payment_status,
-            'document_status' => $r->document_status, 'send_status' => $r->send_status,
-            'total' => $r->total, 'paid_amount' => $r->paid_amount, 'business_id' => $r->business_id,
-            'crm_lead_id' => $r->crm_lead_id, 'cancel_reason' => $r->cancel_reason,
-            'document' => $doc ? [
-                'id' => $doc->id, 'number' => $doc->number, 'revision' => $doc->revision, 'total' => $doc->total,
-                'issued_at' => $doc->issued_at?->toIso8601String(), 'valid_until' => $doc->valid_until?->toDateString(),
-                'url' => SignupDocuments::url($doc), 'link_open' => SignupDocuments::open($doc),
-                'pdf' => route('super-admin.signup-requests.pdf', [$r->id, $doc->id]),
+        return $file + [
+            'payload' => $r->payload ?? new \stdClass,
+            'paid_amount' => $r->paid_amount,
+            'document' => $doc,
+            'revisions' => $file['documents'],
+            'sends' => SignupRequestSend::where('signup_request_id', $r->id)->latest('id')->limit(10)->get(['kind', 'status', 'phone', 'error', 'created_at'])->all(),
+            'phone_matches' => SignupRequests::phoneMatches($r),
+            'attachments' => SignupFile::attachments(PlatformAttachment::where('signup_request_id', $r->id)),
+            'send_ready' => $doc ? [
+                'link' => SignupQuoteWhatsApp::unavailable(SignupRequestDocument::find($doc['id']), $r->phone, $doc['url'], 'ar', SignupQuoteWhatsApp::LINK),
+                'pdf' => SignupQuoteWhatsApp::unavailable(SignupRequestDocument::find($doc['id']), $r->phone, $doc['url'], 'ar', SignupQuoteWhatsApp::PDF),
             ] : null,
-            'revisions' => $r->documents()->get()->map(fn ($d) => [
-                'id' => $d->id, 'number' => $d->number, 'revision' => $d->revision, 'status' => $d->status, 'total' => $d->total,
-                'reason' => $d->change_reason, 'issued_at' => $d->issued_at?->toIso8601String(),
-                'pdf' => route('super-admin.signup-requests.pdf', [$r->id, $d->id]),
-            ])->all(),
-            'sends' => SignupRequestSend::where('signup_request_id', $r->id)->latest('id')->limit(10)->get(['status', 'phone', 'error', 'created_at'])->all(),
         ];
     }
 
@@ -253,9 +322,13 @@ class SignupRequestController extends Controller
                 'enterprise' => in_array($k, PlanFeatures::ENTERPRISE, true),
             ])->values()->all(),
             'limits' => collect(Agreement::LIMIT_KEYS)->map(fn ($k) => ['key' => $k, 'label' => __(['branches' => 'الفروع', 'employees' => 'المستخدمون', 'products' => 'المنتجات'][$k])])->all(),
-            'addons' => SubscriptionAddon::where('for_sale', true)->orderBy('sort')->get()
+            // المعروضةُ للبيع، ومعها «حسب الطلب» غيرُ المعروضة (تكاملاتُ واتساب وإنستقرام): تدخل العرضَ بسعرٍ صريحٍ وحدَه
+            'addons' => SubscriptionAddon::where(fn ($q) => $q->where('for_sale', true)->orWhere('pricing', Catalog::QUOTE))->orderBy('sort')->get()
                 ->map(fn ($a) => [
                     'id' => $a->id, 'name' => $a->name, 'capability' => $a->capability, 'pricing' => $a->pricing,
+                    'for_sale' => (bool) $a->for_sale, 'needs_price' => ! $a->for_sale || $a->pricing === Catalog::QUOTE,
+                    'plan_ids' => $a->plans()->wherePivot('mode', Catalog::ELIGIBLE)->pluck('plans.id')->all(),
+                    'included_plan_ids' => $a->plans()->wherePivot('mode', Catalog::INCLUDED)->pluck('plans.id')->all(),
                     'counted' => Catalog::counted($a->unit),
                     'prices' => $a->pricing === Catalog::PAID ? ['monthly' => Catalog::unitPrice($a, 'monthly'), 'semiannual' => Catalog::unitPrice($a, 'semiannual'), 'yearly' => Catalog::unitPrice($a, 'yearly')] : null,
                 ])->all(),

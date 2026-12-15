@@ -28,6 +28,8 @@ interface Row {
     assignee: string | null;
     updated_at: string;
     business_id: number | null;
+    settlement_status?: "none" | "refund_due" | "refunded" | null;
+    settlement_amount?: number | null;
 }
 
 interface Paged {
@@ -229,7 +231,27 @@ export default function SignupRequestsIndex() {
                                 <td className="px-3 py-2.5 text-[12px]">
                                     {r.payment_status === "paid"
                                         ? t("مسدّد")
-                                        : t("غير مسدّد")}
+                                        : r.payment_status === "waived"
+                                          ? t("بلا مقابل")
+                                          : t("غير مسدّد")}
+                                    {r.settlement_status === "refund_due" && (
+                                        <div>
+                                            <Badge
+                                                variant="outline"
+                                                className="border-[#fde68a] bg-[#fffbeb] text-[#92400e]"
+                                                data-testid="refund-badge"
+                                            >
+                                                {t("مستحقّ الردّ")}
+                                                {r.settlement_amount != null &&
+                                                    ` · ${money(r.settlement_amount, currency)}`}
+                                            </Badge>
+                                        </div>
+                                    )}
+                                    {r.settlement_status === "refunded" && (
+                                        <div className="text-[#6b7280]">
+                                            {t("رُدّ المبلغ")}
+                                        </div>
+                                    )}
                                 </td>
                                 <td
                                     className="px-3 py-2.5 text-[12px] text-[#6b7280]"

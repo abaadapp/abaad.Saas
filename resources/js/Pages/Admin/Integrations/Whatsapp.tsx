@@ -1,3 +1,5 @@
+import { WhatsappTabs } from '@/Components/ChannelTabs';
+import FirstCampaignSteps, { type FirstCampaign } from '@/Pages/Admin/Integrations/partials/FirstCampaignSteps';
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Bot, Gauge, Megaphone, Save, ScrollText, Smartphone, SlidersHorizontal } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
@@ -12,6 +14,7 @@ import { useTranslate } from '@/lib/i18n';
 import { ConnectGate, ConnectSteps, type Readiness } from '@/Components/Connect';
 import WhatsappSender, { type SenderView } from '@/Components/WhatsappSender';
 import WhatsappLinkCard, { type LinkHealth, type WhatsappLink } from '@/Pages/Admin/Integrations/partials/WhatsappLinkCard';
+import WhatsappNumbersCard, { showsNumbers, type NumbersView } from '@/Pages/Admin/Integrations/partials/WhatsappNumbersCard';
 import WhatsappAutoReply, { type AutoReplySettings, type AutoReplyState } from '@/Pages/Admin/Integrations/partials/WhatsappAutoReply';
 import WhatsappGuidedOrders, { type GuidedOrdersView } from '@/Pages/Admin/Integrations/partials/WhatsappGuidedOrders';
 import WhatsappQuotaPack, { type QuotaPack } from '@/Pages/Admin/Integrations/partials/WhatsappQuotaPack';
@@ -48,6 +51,8 @@ export interface Automation {
     sender?: SenderView | null;
     /** حالُ الربط بحالاتها الستّ — من الخادم لا تُستنتج هنا */
     link: WhatsappLink;
+    /** رقما المحلّ — كلٌّ بنوعه وحاله، واختيارُ رقم الإشعارات والحملات (`Admin\WhatsAppController::view`) */
+    numbers?: NumbersView;
     /** أيستقبل فعلًا؟ — متّصلٌ ومشتركٌ ومُثبَت ثلاثةُ أشياء (`WhatsAppLinkHealth`) */
     health: LinkHealth | null;
     auto_reply: AutoReplySettings | null;
@@ -62,6 +67,8 @@ export interface Automation {
     keyword_automations?: { published: number; total: number } | null;
     /** حملاتُ واتساب — لمتجرٍ فتحتها له المنصّة (`WhatsAppCampaignsSwitch`) */
     campaigns?: boolean;
+    /** «قبل حملتك الأولى» — لمتجرٍ فُتحت له الحملات */
+    first_campaign?: FirstCampaign | null;
     may_manage: boolean;
     usage: {
         used: number;
@@ -129,13 +136,13 @@ export default function IntegrationsWhatsapp() {
     */
     if (! automation.readiness.connected) {
         return (
-            <AdminLayout title="واتساب بزنس">
+            <AdminLayout title="واتساب API">
                 <PageHeader
-                    title="واتساب بزنس"
+                    title="واتساب API"
                     subtitle={t('اربط واتساب ليصل العميل خبرُ طلبه لحظةَ تغيّره')}
                 />
                 <ConnectGate
-                    name={t('واتساب بزنس')}
+                    name={t('واتساب API')}
                     line={t('يصل العميل خبرُ طلبه على واتساب لحظةَ تغيّره — بلا أن يتّصل أحد.')}
                     tool="whatsapp"
                     note={automation.global_enabled ? null : t('واتساب غير مفعَّل في المنصّة بعد — يفتحه أبعاد.')}
@@ -151,9 +158,9 @@ export default function IntegrationsWhatsapp() {
     const onOwn = automation.effective_mode === 'business_own';
 
     return (
-        <AdminLayout title="واتساب بزنس">
+        <AdminLayout title="واتساب API">
             <PageHeader
-                title="واتساب بزنس"
+                title="واتساب API"
                 subtitle={t('الوصلة ووضعُ الإرسال — وأيُّ رسالةٍ تخرج قرارٌ في «إشعارات واتساب»')}
                 actions={
                     <>
@@ -170,6 +177,9 @@ export default function IntegrationsWhatsapp() {
             />
 
             <SettingsPage>
+                <WhatsappTabs active="settings" campaigns={automation.campaigns === true} automations={Boolean(automation.keyword_automations)} />
+                {automation.first_campaign && <FirstCampaignSteps steps={automation.first_campaign} />}
+
                 <ConnectSteps
                     readiness={automation.readiness}
                     title={t('مراحل الربط')}
@@ -196,8 +206,15 @@ export default function IntegrationsWhatsapp() {
                         // «تخرج رسائلك من رقم أبعاد» تُقال لمن يُرسل منه فعلًا — لا لمن يبدأ على رقمه
                         sharedAllowed={automation.shared_allowed && automation.effective_mode === 'abaad_shared'}
                         ownApp={automation.own_app ?? null}
+                        fixedKind="cloud_api"
+                        disconnectKind="api"
                         stillShared={automation.sender?.sends_from === 'shared'}
                     />
+                )}
+
+                {/* ‏‏ورقما المحلّ — لمحلٍّ برقمين فصلُ كلٍّ وحدَه واختيارُ رقم الإشعارات والحملات */}
+                {automation.own_allowed && showsNumbers(automation.numbers) && (
+                    <WhatsappNumbersCard numbers={automation.numbers} mayManage={automation.may_manage} coexistenceOpen={automation.embedded.coexistence_open === true} />
                 )}
 
                 {/* ‏‏ورقمُ الإرسال — يصير رقمَ المتجر وحده حين يجهز، ويُقال ما بقي ومن يفعله */}

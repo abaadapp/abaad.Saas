@@ -782,7 +782,23 @@ final class WhatsAppBillingLock
     public static function merchantView(Business $business): ?array
     {
         $c = WhatsAppConnections::forBusiness((int) $business->id);
+        $view = self::merchantLine($c);
 
+        if ($view === null) {
+            return null;
+        }
+
+        // ‏‏ولمحلٍّ برقمين: حالُ فوترة كلٍّ منهما على حدة — مفتاحٌ جديد، والمفاتيحُ القديمة كما كانت
+        $lines = WhatsAppConnections::allForBusiness((int) $business->id)
+            ->map(fn (WhatsAppConnection $x) => self::merchantLine($x) === null ? null : ['kind' => $x->kind()] + self::merchantLine($x))
+            ->filter()->values()->all();
+
+        return count($lines) > 1 ? $view + ['lines' => $lines] : $view;
+    }
+
+    /** ‏‏حالُ فوترة رقمٍ واحد كما يراها التاجر، أو `null` إن لا قفلَ عليه أو فُصل */
+    public static function merchantLine(?WhatsAppConnection $c): ?array
+    {
         if (! self::applies($c) || $c->status === WhatsAppConnection::INACTIVE) {
             return null;
         }
@@ -885,6 +901,7 @@ final class WhatsAppBillingLock
             'trial_closed' => __('أُغلقت التجربة'),
             'trial_passed' => __('نجحت التجربة'),
             'relocked' => __('أُعيد القفل'),
+            'launched_by_decision' => __('أُطلق النقل بقرار مدير المنصّة'),
             default => $event,
         };
     }

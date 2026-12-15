@@ -10,7 +10,7 @@ import { Input } from '@/Components/ui/input';
 import OwnAppLink, { type OwnAppView } from '@/Pages/Admin/Integrations/partials/OwnAppLink';
 import { useTranslate } from '@/lib/i18n';
 import EmbeddedSignup, { type EmbeddedConfig, type OnboardingKind, type SignupAssets } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
-import LinkKinds from '@/Pages/Admin/Integrations/partials/LinkKinds';
+import LinkKinds, { initialKind } from '@/Pages/Admin/Integrations/partials/LinkKinds';
 import { cn } from '@/lib/utils';
 
 /** حالُ الربط كما حسبها الخادم — انظر App\Support\WhatsAppLink */
@@ -203,6 +203,12 @@ interface Props {
     ownApp?: OwnAppView | null;
     /** رُبط رقمُه ورسائلُه ما زالت من رقم أبعاد — فلا يُقال إنّها تخرج منه */
     stillShared?: boolean;
+    /**
+     * تطبيقٌ مستقلّ بنوعٍ واحد: «واتساب API» (`cloud_api`) و«واتساب بزنس» (`coexistence`) — فلا بطاقتا اختيارٍ هنا،
+     * ويُربط النوعُ وحدَه ويُفصل بنوعه (`disconnectKind`) فلا يمسّ رقمَ التطبيق الآخر.
+     */
+    fixedKind?: OnboardingKind;
+    disconnectKind?: 'api' | 'business_app';
 }
 
 /**
@@ -215,12 +221,12 @@ interface Props {
  * ضغطةً: لا حساب مطوّرين، ولا رمزٌ دائمٌ يُصنع بيد التاجر ويُلصق في حقلٍ
  * يمرّ بالمتصفّح.
  */
-export default function WhatsappLinkCard({ link, health = null, config, mayManage, sharedAllowed = true, ownApp = null, stillShared = false }: Props) {
+export default function WhatsappLinkCard({ link, health = null, config, mayManage, sharedAllowed = true, ownApp = null, stillShared = false, fixedKind, disconnectKind }: Props) {
     const own = ownApp?.enabled === true;
     const t = useTranslate();
     const [sending, setSending] = useState(false);
-    /* رقمٌ مستقلٌّ افتراضًا — والتعايشُ يُختار صراحةً أو لا يكون */
-    const [kind, setKind] = useState<OnboardingKind>('cloud_api');
+    const keepApi = link.state !== 'disconnected' && ! link.coexistence;
+    const [kind, setKind] = useState<OnboardingKind>(() => fixedKind ?? initialKind(config, keepApi));
     /* نافذةُ التأكيد من النظام لا من المتصفّح — انظر ConfirmDialog */
     const [ask, dialog] = useConfirm();
 
@@ -253,7 +259,9 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
     return (
         <SettingsSection
             title="ربط واتساب"
-            description="اربط رقم واتساب API الخاص بمتجرك عبر تطبيق أبعاد — ثم نتحقق من وصول رسائل عملائك قبل أن نقول إنه يستقبل."
+            description={(fixedKind ? fixedKind === 'coexistence' : config.coexistence_open && ! keepApi)
+                    ? 'اربط رقم تطبيق واتساب للأعمال الخاص بمتجرك — ثم نتحقق من وصول رسائل عملائك قبل أن نقول إنه يستقبل.'
+                    : 'اربط رقم واتساب API الخاص بمتجرك عبر تطبيق أبعاد — ثم نتحقق من وصول رسائل عملائك قبل أن نقول إنه يستقبل.'}
             icon={Smartphone}
             status={<StatusPill state={pillFor(state)} label={t(link.label)} connected={connected} />}
         >
@@ -436,7 +444,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
             )}
 
             {/* ٤ · كيف يربط رقمه — بطاقتان يختار منهما، ثمّ ما ستطلبه Meta (`LinkKinds`) */}
-            {! own && mayManage && config.configured && <LinkKinds config={config} kind={kind} onKind={setKind} />}
+            {! own && ! fixedKind && mayManage && config.configured && <LinkKinds config={config} kind={kind} onKind={setKind} keepApi={keepApi} />}
 
             <PageActions className="mt-5">
                 {! own && mayManage && config.configured && (
@@ -445,7 +453,8 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                         kind={kind}
                         onCode={submit}
                         onCancel={() => toast.message(t('أُلغي الربط قبل أن يكتمل.'))}
-                        onError={() => toast.error(t('تعذّر فتح نافذة ميتا — أعد المحاولة.'))}
+                        preload
+                        onError={(m) => toast.error(t(m === 'popup_blocked' ? 'لم تنفتح نافذة ميتا — منعها المتصفّح. اسمح بالنوافذ المنبثقة لهذا الموقع (Safari: الإعدادات ← المواقع ← النوافذ المنبثقة) ثم اضغط مرّة أخرى.' : 'تعذّر فتح نافذة ميتا — أعد المحاولة.'))}
                     >
                         {({ open, busy }) => (
                             <Button type="button" onClick={open} loading={busy || sending} data-testid="connect-whatsapp">
@@ -490,7 +499,7 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                                 action: 'فصل التكامل',
                             });
 
-                            if (yes) router.delete(route('admin.integrations.whatsapp.disconnect'), { preserveScroll: true });
+                            if (yes) router.delete(route('admin.integrations.whatsapp.disconnect'), disconnectKind ? { data: { kind: disconnectKind }, preserveScroll: true } : { preserveScroll: true });
                         }}
                         data-testid="disconnect-whatsapp"
                     >

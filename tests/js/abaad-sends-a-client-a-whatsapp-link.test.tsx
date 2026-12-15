@@ -49,14 +49,15 @@ const sdkReady = async () => {
 };
 
 describe('صفحة الرابط عند صاحب المتجر', () => {
-    it('تقول أيّ متجر وإلى متى، وتعرض الطريقتين وخطوات Meta', () => {
+    it('تقول أيّ متجر وإلى متى، وتعرض تطبيق الأعمال وخطوات Meta', () => {
         show();
 
         expect(screen.getByTestId('client-link-shop')).toHaveTextContent('محل الورد');
         expect(screen.getByTestId('client-link-shop')).toHaveTextContent('2026-11-27 14:00');
-        expect(screen.getByTestId('link-kind-cloud_api')).toBeInTheDocument();
+        // ‏‏قرارُ المالك 2026-12-11: حين يُفتح تطبيقُ الأعمال فهو الطريقُ وحده
+        expect(screen.queryByTestId('link-kind-cloud_api')).not.toBeInTheDocument();
         expect(screen.getByTestId('link-kind-coexistence')).toBeInTheDocument();
-        expect(screen.getByTestId('link-steps')).toHaveAttribute('data-kind', 'cloud_api');
+        expect(screen.getByTestId('link-steps')).toHaveAttribute('data-kind', 'coexistence');
     });
 
     it('لا يُضغط الزرّ قبل أن يُقرّ أنّ المتجر متجره', async () => {

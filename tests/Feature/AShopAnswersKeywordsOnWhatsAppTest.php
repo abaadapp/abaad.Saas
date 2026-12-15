@@ -20,11 +20,15 @@ use App\Support\ChannelAutomations;
 use App\Support\ChannelAutomationsSwitch;
 use App\Support\KeywordMatch;
 use App\Support\WhatsAppMode;
+use App\Support\WhatsAppOrderReplies;
 use App\Support\WhatsAppStatus;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request as HttpRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /**
@@ -148,6 +152,60 @@ class AShopAnswersKeywordsOnWhatsAppTest extends TestCase
     }
 
     /* ═══════════ الكلمةُ تأخذ ردّها ═══════════ */
+
+    public function test_a_reply_can_carry_a_file_that_is_uploaded_sent_and_removed_with_it(): void
+    {
+        Storage::fake('local');
+        $shop = $this->shop('محل المرفقات');
+        $line = $this->own($shop, 'PN-FILE');
+        $this->open($shop);
+        $form = ['name' => 'القائمة', 'match' => 'contains', 'keywords' => ['القائمة'], 'reply_ar' => 'هذه قائمتنا', 'cooldown_minutes' => 60, 'status' => 'published'];
+
+        $this->actingAs($this->owner($shop))
+            ->post(route('admin.integrations.whatsapp.automations.store'), $form + ['attachment' => UploadedFile::fake()->create('x.exe', 10)])
+            ->assertSessionHasErrors('attachment');
+        $this->post(route('admin.integrations.whatsapp.automations.store'), $form + [
+            'attachment' => UploadedFile::fake()->create('menu.pdf', 20, 'application/pdf'),
+            'buttons' => [['type' => 'reply', 'title' => 'السعر']],
+        ])->assertSessionHasNoErrors();
+
+        $row = ChannelAutomation::where('business_id', $shop->id)->firstOrFail();
+        $this->assertStringStartsWith('channel-automations/'.$shop->id.'/', $row->attachment_path);
+        $this->assertNull($row->buttons);
+        Storage::disk('local')->assertExists($row->attachment_path);
+
+        $message = ChannelAutomations::message($row, $shop, 'هذه قائمتنا');
+        $this->assertSame('media', $message['kind']);
+        $this->assertStringContainsString('📎 menu.pdf', WhatsAppOrderReplies::readable($message));
+
+        Http::swap(new Factory);
+        Http::fake(['*/media' => Http::response(['id' => 'MEDIA-1']), '*' => Http::response(['messages' => [['id' => 'wamid.F']]])]);
+        WhatsAppOrderReplies::transmit($line, '96891234567', $message);
+        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/messages') && $r['type'] === 'document'
+            && $r['document']['id'] === 'MEDIA-1' && $r['document']['caption'] === 'هذه قائمتنا');
+
+        $path = $row->attachment_path;
+        $this->delete(route('admin.integrations.whatsapp.automations.destroy', $row->id));
+        Storage::disk('local')->assertMissing($path);
+    }
+
+    public function test_more_than_three_options_go_out_as_a_list_and_instagram_stays_at_three(): void
+    {
+        $shop = Business::create(['name' => 'محل القوائم', 'status' => 'نشط']);
+        $options = array_map(fn ($i) => ['type' => 'reply', 'title' => 'خيار '.$i], range(1, 12));
+
+        $this->assertCount(10, ChannelAutomations::buttons($options, ChannelAutomations::maxButtons(ChannelAutomations::WHATSAPP)));
+        $this->assertCount(3, ChannelAutomations::buttons($options, ChannelAutomations::maxButtons(ChannelAutomations::INSTAGRAM)));
+
+        $four = new ChannelAutomation(['buttons' => array_slice($options, 0, 4)]);
+        $four->id = 7;
+        $message = ChannelAutomations::message($four, $shop, 'اختر ما يناسبك');
+
+        $this->assertSame('list', $message['kind']);
+        $this->assertSame('اختر من القائمة', $message['button']);
+        $this->assertCount(4, WhatsAppOrderReplies::interactive($message)['action']['sections'][0]['rows']);
+        $this->assertSame('buttons', ChannelAutomations::message(new ChannelAutomation(['buttons' => array_slice($options, 0, 3)]), $shop, 'x')['kind']);
+    }
 
     public function test_a_keyword_gets_the_shops_reply_with_its_product_and_price_instead_of_the_welcome(): void
     {

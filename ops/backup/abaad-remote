@@ -1,0 +1,11 @@
+#!/bin/bash
+# ABAAD — on the owner's laptop (and in Claude Code): the backup console on the server, read-only, over SSH.
+#   ops/backup/abaad-remote                 the interactive menu
+#   ops/backup/abaad-remote merchants       any read-only view: status server list merchants "merchant 5" check keys storage
+#                                           offsite security "log 100" "verify all" help
+# It connects as the read-only account through the SSH alias "abaad-ops" (~/.ssh/config, see ops/backup/README.md).
+# No key, password or address is stored here. Restores and backups are never run from here: they need a root terminal.
+set -uo pipefail
+HOST="${ABAAD_OPS_SSH:-abaad-ops}"
+if [ "$#" = 0 ] || [ "$1" = menu ]; then exec ssh -t "$HOST" menu; fi
+exec ssh -T "$HOST" "$*"

@@ -10,7 +10,7 @@
 # ═══ ما تبيحه، ولماذا هي أقلُّ صلاحية ═══
 #
 # حسابُ النشر يملك شجرةَ الكود، فيُجري git وcomposer وnpm وتبديلَ الأصول
-# بنفسه بلا sudo. ولا يحتاج sudo إلّا لأمرين لا يملكهما:
+# بنفسه بلا sudo. ولا يحتاج sudo إلّا لثلاثة أمورٍ لا يملكها:
 #
 #   ١) أوامرُ Laravel الاثنا عشرَ التي يحتاجها النشرُ والرجوع — بأعيانها، لا
 #      `artisan *`. فلا tinker (كودٌ عامّ)، ولا db:wipe، ولا migrate:fresh،
@@ -21,7 +21,14 @@
 #   ٢) إعادةُ تحميل php-fpm وحدها بصلاحية root — أمرٌ واحدٌ بوسائطَ مثبّتة،
 #      لا systemctl عامٌّ: لا start/stop/mask، ولا خدمةٌ أخرى.
 #
-# وما لا تبيحه: لا shell بصلاحية root، ولا تحرير ملفّات، ولا systemctl عامّ،
+#   ٣) نسخةٌ مشفّرة للقاعدة قبل كلّ نشر (قرارُ المالك 2026-12-10): `abaad-backup pre-deploy`
+#      وحده بصلاحية root، بوسيطه المثبّت — sudo يطابق السطرَ كما كُتب، فلا restore ولا
+#      restore-test ولا create ولا وسيطٌ زائد. ولا SETENV ولا env_keep: والأداةُ بصلاحية root
+#      لا تقرأ بيئةَ مستدعيها أصلًا (إعدادُها من /etc/abaad-backup.conf، ملكُ root). والنسخُ
+#      ومفاتيحُها في مجلّداتِ root، لا يقرؤها حسابُ النشر. والأداةُ في /usr/local/sbin يملكها root،
+#      لا في شجرة الكود التي يكتبها حسابُ النشر — وإلّا كتبها ثمّ شغّلها root.
+#
+# وما لا تبيحه: لا استعادةَ للإنتاج، ولا shell بصلاحية root، ولا تحرير ملفّات، ولا systemctl عامّ،
 # ولا أمرَ بحساب www-data غيرَ هذه الاثني عشر. ولا قاعدةَ لحساب www-data إطلاقًا.
 #
 # ═══ والطابور: إيقافٌ وإطلاقٌ لطابورين بأسمائهما ═══
@@ -57,6 +64,8 @@ Cmnd_Alias ABAAD_ARTISAN = \
     /usr/bin/php /var/www/abaad/artisan abaad\:deploy-state, \
     /usr/bin/php /var/www/abaad/artisan abaad\:preflight
 Cmnd_Alias ABAAD_FPM_RELOAD = /usr/bin/systemctl reload php8.4-fpm
+Cmnd_Alias ABAAD_BACKUP = /usr/local/sbin/abaad-backup pre-deploy
 
 abaad-deploy ALL=(www-data) NOPASSWD: ABAAD_ARTISAN
 abaad-deploy ALL=(root)     NOPASSWD: ABAAD_FPM_RELOAD
+abaad-deploy ALL=(root)     NOPASSWD: ABAAD_BACKUP

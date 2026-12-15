@@ -3,8 +3,11 @@
 namespace App\Support;
 
 use App\Models\Business;
+use App\Models\CustomerCreditNote;
 use App\Models\CustomerInvoice;
+use App\Models\JournalEntry;
 use App\Models\Order;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 /**
@@ -86,7 +89,9 @@ final class BilledOrderCancel
          * وإلغاؤه يعكس إيرادَه وضريبتَه كاملين فوق ما ردّه الإشعار. وما بقي منه
          * يُرَدّ بإشعار إرجاعٍ آخرَ يسمّيه — جزءًا بعد جزءٍ حتى كلِّه.
          */
-        $mine = $notes->filter(fn ($n) => (int) $n->orderLink?->order_id === (int) $order->id)->pluck('number');
+        // إلّا خصمًا أو تصحيحًا سُمّي عن بنوده العاديّة وحدها (`scopedTotals`): لم يردّ بضاعةً، فيُحسب في الإلغاء ولا يمنعه
+        $mine = $notes->filter(fn ($n) => (int) $n->orderLink?->order_id === (int) $order->id && ! self::isScoped($n))->pluck('number');
+        $scoped = self::scopedTotals($order);
 
         if ($mine->isNotEmpty()) {
             return __('الطلب :order في الفاتورة :invoice رُدّ منه بإشعار دائن سُمّي عنه (:notes) — إلغاؤه يعكس إيراده وضريبته مرة أخرى. ما بقي منه يُرَدّ بإشعار إرجاع آخر يسمّيه، وإن عادت البضاعة فسجّلها بتعديل مخزون.', [
@@ -96,8 +101,12 @@ final class BilledOrderCancel
             ]);
         }
 
-        if ((float) $order->total > $invoice->amountLeft() + self::ROUNDING
-            || (float) $order->tax > $invoice->taxLeft() + self::ROUNDING) {
+        if (! self::cutsFit($order)) {
+            return __('الطلب :order في الفاتورة :invoice سُمّي عنه خصمٌ أو تصحيح، وقيدُ بيعته لا يتّسع لعكسه جزئيًّا — لا يُلغى تلقائيًّا. راجع التسوية مع المحاسب قبل الإلغاء.', ['order' => $order->number, 'invoice' => $invoice->number]);
+        }
+
+        if ((float) $order->total - $scoped['amount'] > $invoice->amountLeft() + self::ROUNDING
+            || (float) $order->tax - $scoped['tax'] > $invoice->taxLeft() + self::ROUNDING) {
             return __('الطلب :order في الفاتورة :invoice، ولم يبقَ منها ما يغطي مبلغه وضريبته — إلغاؤه ينقص أكثر مما بقي عليها. راجع التسوية مع المحاسب قبل الإلغاء.', [
                 'order' => $order->number,
                 'invoice' => $invoice->number,
@@ -105,6 +114,102 @@ final class BilledOrderCancel
         }
 
         return null;
+    }
+
+    /** خصمٌ أو تصحيحٌ (لا إرجاع) سُمّي عن بنود طلبه العاديّة — صدر بسقف `BoutiqueAmountCap` فلا يمسّ قطعةً */
+    private static function isScoped(CustomerCreditNote $note): bool
+    {
+        return $note->source === CustomerInvoices::NOTE_MANUAL && $note->basis !== CustomerCreditNote::RETURN && $note->orderLink !== null;
+    }
+
+    /** إشعاراتُ الخصم والتصحيح المسمّاةُ عن هذا الطلب — بالأقدم */
+    public static function scopedNotes(Order $order)
+    {
+        return CustomerCreditNote::where('business_id', $order->business_id)
+            ->where('source', CustomerInvoices::NOTE_MANUAL)
+            ->where(fn ($q) => $q->whereNull('basis')->orWhere('basis', '<>', CustomerCreditNote::RETURN))
+            ->whereIn('id', DB::table('customer_credit_note_orders')->where('order_id', $order->id)->select('customer_credit_note_id'))
+            ->orderBy('id')->get();
+    }
+
+    /**
+     * ما رُدّ من هذا الطلب بإشعارات الخصم والتصحيح المسمّاة عنه.
+     *
+     * @return array{amount: float, tax: float}
+     */
+    public static function scopedTotals(Order $order): array
+    {
+        $notes = self::scopedNotes($order);
+
+        return ['amount' => round((float) $notes->sum('amount'), 3), 'tax' => round((float) $notes->sum('tax_amount'), 3)];
+    }
+
+    /**
+     * ما يُنقص من عكس قيد البيعة عند إلغاء طلبٍ سُمّي عنه خصمٌ أو تصحيح — أو `null` بلا إشعارٍ مسمّى.
+     *
+     * قيدُ كلّ إشعارٍ يبقى حيًّا (مستندٌ بقيده)، فيُنقص من العكس ما نقصه الإشعار: الذمّةُ بمبلغه، والإيرادُ بمبلغه بلا ضريبته، والضريبةُ بضريبته.
+     * فمجموعُ الأصل والإشعارات والعكس صفرٌ في كلّ حساب، وعكسُ الذمّة يساوي إشعارَ الإلغاء (قيمة الطلب − المسمّى).
+     * وحسابُ الإيراد هو حسابُ قيد البيعة الفعليّ (مبيعات المحلّ أو الموقع أو غيرُهما) لا اسمًا ثابتًا.
+     *
+     * @return array<string, float>|null
+     */
+    public static function cuts(Order $order): ?array
+    {
+        $t = self::scopedTotals($order);
+        if ($t['amount'] <= 0) {
+            return null;
+        }
+
+        return ['receivable' => $t['amount'], (self::revenueKey($order) ?? 'sales') => round($t['amount'] - $t['tax'], 3)] + ($t['tax'] > 0 ? ['tax_payable' => $t['tax']] : []);
+    }
+
+    /** قيدُ بيعة الطلب الحيّ الوحيد — أو `null` إن لم يكن واحدًا */
+    private static function saleEntry(Order $order): ?JournalEntry
+    {
+        $entries = Books::liveEntriesFor($order)->filter(fn ($e) => $e->source === Books::SALE);
+
+        return $entries->count() === 1 ? $entries->first() : null;
+    }
+
+    /** مفتاحُ حساب الإيراد الذي دائنُه أكبرُ في قيد البيعة */
+    private static function revenueKey(Order $order): ?string
+    {
+        $entry = self::saleEntry($order);
+        if ($entry === null) {
+            return null;
+        }
+
+        return $entry->lines()->with('account')->get()
+            ->filter(fn ($l) => (float) $l->credit > 0 && $l->account?->type === Ledger::REVENUE_TYPE && $l->account->system_key !== 'tax_payable')
+            ->sortByDesc(fn ($l) => (float) $l->credit)->first()?->account->system_key;
+    }
+
+    /**
+     * أيعكس قيدُ البيعة الحيُّ بهذه الحصص؟ — وإلّا يُسأل المحاسب قبل أن يتحرّك شيء.
+     *
+     * شرطُه ذمّةٌ مدينةٌ تتّسع للإشعارات (قيدُ الإشعار يُدين الذمّة): بيعةٌ مدينُها صندوقٌ أو بنكٌ لا تُعكس جزئيًّا بذمّة،
+     * فتُرفض بسبب صريح لا بعكسٍ ناقص.
+     */
+    private static function cutsFit(Order $order): bool
+    {
+        $cuts = self::cuts($order);
+        if ($cuts === null) {
+            return true;
+        }
+        $entry = self::saleEntry($order);
+        if ($entry === null) {
+            return false;
+        }
+        $lines = $entry->lines()->with('account')->get();
+        foreach ($cuts as $key => $amount) {
+            $line = $lines->first(fn ($l) => $l->account?->system_key === $key);
+            $own = $line === null ? 0.0 : (float) ($key === 'receivable' ? $line->debit : $line->credit);
+            if ($own + 0.0005 < $amount) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

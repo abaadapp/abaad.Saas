@@ -101,12 +101,14 @@ class ADeployRunsLeastPrivilegeTest extends TestCase
         }
     }
 
-    public function test_the_only_root_privileged_command_is_the_fpm_reload(): void
+    public function test_the_only_root_privileged_commands_are_the_fpm_reload_and_the_pre_deploy_backup(): void
     {
         foreach (self::SCRIPTS as $script) {
             foreach ($this->linesWith($script, 'sudo ') as $line) {
                 $ok = str_contains($line, 'sudo -n -u "$APP_USER"')   // إلى www-data
-                    || str_contains($line, 'sudo -n "$SYSTEMCTL" reload'); // إعادةُ تحميل php-fpm وحدها
+                    || str_contains($line, 'sudo -n "$SYSTEMCTL" reload') // إعادةُ تحميل php-fpm وحدها
+                    // والنسخةُ قبل النشر: أمرٌ واحد بوسيطه المثبّت، في deploy.sh وحده (قرارُ المالك 2026-12-10)
+                    || ($script === 'scripts/deploy.sh' && str_contains($line, 'sudo -n "$BACKUP_TOOL" pre-deploy >'));
                 $this->assertTrue($ok, "$script: sudo بصلاحيةٍ غيرِ متوقّعة: ".trim($line));
             }
             // أوامرُ Laravel عبر الدالّة art وحدها، بمسارٍ مطلقٍ لتطابق sudoers
@@ -117,9 +119,9 @@ class ADeployRunsLeastPrivilegeTest extends TestCase
         }
     }
 
-    /* ═══ ٣ · ملفُّ sudoers: قاعدتان محدّدتان، ولا شيء لـwww-data ═══ */
+    /* ═══ ٣ · ملفُّ sudoers: ثلاثُ قواعد محدّدة، ولا شيء لـwww-data ═══ */
 
-    public function test_the_sudoers_file_grants_exactly_two_narrow_rules(): void
+    public function test_the_sudoers_file_grants_exactly_three_narrow_rules(): void
     {
         $path = base_path(self::SUDOERS);
         $this->assertFileExists($path);
@@ -130,8 +132,8 @@ class ADeployRunsLeastPrivilegeTest extends TestCase
             fn ($l) => ! str_starts_with(ltrim($l), '#') && preg_match('/^\s*\S+\s+\S+\s*=\s*\(/', $l)
         ));
 
-        // قاعدتان اثنتان لحساب النشر، لا ثالثة
-        $this->assertCount(2, $rules, 'عددُ قواعد sudo ليس اثنتين: '.implode(' | ', $rules));
+        // ثلاثُ قواعد لحساب النشر، لا رابعة (الثالثة: النسخةُ قبل النشر — قرارُ المالك 2026-12-10)
+        $this->assertCount(3, $rules, 'عددُ قواعد sudo ليس ثلاثًا: '.implode(' | ', $rules));
         foreach ($rules as $r) {
             $this->assertStringContainsString('abaad-deploy', $r, "قاعدةٌ لغير حساب النشر: $r");
             $this->assertStringContainsString('NOPASSWD', $r);
@@ -161,6 +163,16 @@ class ADeployRunsLeastPrivilegeTest extends TestCase
         $this->assertMatchesRegularExpression('/\(root\)\s+NOPASSWD:\s*ABAAD_FPM_RELOAD/', $body);
         $this->assertStringContainsString('ABAAD_FPM_RELOAD = /usr/bin/systemctl reload php8.4-fpm', $body);
         $this->assertStringNotContainsString('systemctl *', $body, 'systemctl عامّ');
+        // والنسخةُ قبل النشر: abaad-backup pre-deploy وحده، بمسارٍ يملكه root ووسيطٍ مثبّت — لا استعادة ولا وسيطٌ حرّ
+        $this->assertMatchesRegularExpression('/\(root\)\s+NOPASSWD:\s*ABAAD_BACKUP$/m', $body);
+        $this->assertMatchesRegularExpression('/^Cmnd_Alias ABAAD_BACKUP = \/usr\/local\/sbin\/abaad-backup pre-deploy$/m', $active);
+        $this->assertSame(1, substr_count($active, 'abaad-backup'), 'abaad-backup مذكورٌ في sudoers أكثرَ من مرّة');
+        foreach (['restore', 'abaad-backup *', 'abaad-backup ""', 'SETENV', 'env_keep', '/var/www/abaad/ops', '/var/www/abaad/scripts'] as $wide) {
+            $this->assertStringNotContainsString($wide, $active, "sudoers يبيح للنسخ أكثرَ من pre-deploy: $wide");
+        }
+        // قواعدُ root اثنتان بالضبط: php-fpm والنسخة
+        preg_match_all('/^\S+\s+ALL=\(root\)\s+NOPASSWD:\s*(\S+)$/m', $active, $root);
+        $this->assertSame(['ABAAD_FPM_RELOAD', 'ABAAD_BACKUP'], $root[1], 'قاعدةُ root غيرُ المتوقّعة');
         // لا قاعدةَ لـwww-data، ولا shell بصلاحية root
         $this->assertStringNotContainsString('www-data ALL', $body, 'قاعدةُ sudo لـwww-data');
         foreach (['/bin/bash', '/bin/sh', 'ALL=(ALL', '(ALL:ALL)'] as $forbidden) {

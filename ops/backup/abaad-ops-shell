@@ -1,0 +1,25 @@
+#!/bin/bash
+# ABAAD — the ONLY thing the read-only account "abaad-ops" can run over SSH (forced in its authorized_keys:
+#   restrict,pty,command="/usr/local/sbin/abaad-ops-shell" ssh-ed25519 AAAA… owner-laptop-abaad-ops
+# It reads the command the laptop asked for (SSH_ORIGINAL_COMMAND), allows only the read-only views of abaad-backup,
+# and runs them through one sudo rule (deploy/abaad-ops.sudoers). No shell, no file transfer, no port forwarding.
+# Restores, backups, keys, deletions: never from here — they stay on a root terminal the owner opens himself.
+set -uo pipefail
+umask 077
+cd / || exit 1
+TOOL=/usr/local/sbin/abaad-backup
+RUN=(sudo -n "$TOOL")
+if [ "${ABAAD_OPS_SHELL_TEST:-0}" = 1 ] && [ "$(id -u)" != 0 ]; then RUN=(echo RUN); fi   # synthetic tests: show, don't run
+deny() { printf 'refused: %s\nallowed: status server list merchants "merchant <id>" check keys storage offsite security "log [n]" "verify all" help menu\n' "$1" >&2; exit 2; }
+cmd="${SSH_ORIGINAL_COMMAND:-menu}"
+[[ "$cmd" =~ ^[a-z0-9\ -]{0,40}$ ]] || deny "unexpected characters"
+read -r -a a <<< "$cmd"
+[ "${#a[@]}" -gt 0 ] || a=(menu)
+case "${a[0]}" in
+    status|server|list|merchants|check|keys|storage|offsite|security|help|menu) [ "${#a[@]}" = 1 ] || deny "${a[0]} takes no arguments";;
+    log)      [ "${#a[@]}" = 1 ] || { [ "${#a[@]}" = 2 ] && [[ "${a[1]}" =~ ^[0-9]{1,4}$ ]]; } || deny "log [lines]";;
+    merchant) [ "${#a[@]}" = 2 ] && [[ "${a[1]}" =~ ^[0-9]{1,9}$ ]] || deny "merchant <id> (digits)";;
+    verify)   [ "${#a[@]}" = 2 ] && [ "${a[1]}" = all ] || deny "only: verify all";;
+    *)        deny "${a[0]} is not a read-only view";;
+esac
+exec "${RUN[@]}" "${a[@]}"

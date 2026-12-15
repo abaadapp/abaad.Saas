@@ -248,6 +248,36 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
         $this->assertFalse($this->connection()->coexistence);
     }
 
+    /**
+     * وحين يُفتح تطبيقُ الأعمال يبقى رقمُ API خيارًا ثانيًا لا مرفوضًا (قرارُ المالك 2026-12-12، ويلغي قرارَ 12-11 الذي
+     * كان يردّه): ما اختاره التاجرُ يحكم — رقمٌ ليس على التطبيق يُردّ لمن اختار «التعايش»، ويُربط رقمَ API لمن اختار API.
+     */
+    public function test_once_the_business_app_is_open_a_number_not_on_it_is_refused_for_coexistence_and_linked_as_api_when_api_is_chosen(): void
+    {
+        config(['whatsapp.coexistence_enabled' => true]);
+        $this->metaSays();
+
+        $this->actingAs($this->owner)->finish(['type' => 'coexistence'])->assertSessionHasErrors('code');
+        $this->assertNull($this->connection());
+
+        $this->actingAs($this->owner)->finish()->assertSessionHasNoErrors();
+        $this->assertNotNull($this->connection());
+        $this->assertFalse($this->connection()->coexistence);
+    }
+
+    /** ورقمٌ مربوطٌ رقمَ API قبل فتح الخيار يُعاد تفويضُه كما هو */
+    public function test_a_number_already_linked_as_api_can_still_be_reauthorised(): void
+    {
+        $this->metaSays();
+        $this->actingAs($this->owner)->finish()->assertSessionHasNoErrors();
+
+        config(['whatsapp.coexistence_enabled' => true]);
+        $this->finish()->assertSessionHasNoErrors();
+
+        $this->assertSame(WhatsAppConnection::ACTIVE, $this->connection()->status);
+        $this->assertFalse($this->connection()->coexistence);
+    }
+
     /* ═════════════ ٢ · الاشتراك في الإشعارات ═════════════ */
 
     public function test_the_app_subscribes_to_the_account_webhooks_once(): void

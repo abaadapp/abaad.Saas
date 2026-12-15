@@ -760,6 +760,8 @@ class DocumentPaper
                 ['label' => 'تاريخ الفاتورة الأصلية', 'value' => $corrections ? (string) (optional(optional($invoice)->issued_at)->format('Y-m-d') ?? '') : ''],
                 ['label' => $kind === 'debit' ? 'تاريخ الإشعار المدين' : 'تاريخ الإشعار', 'value' => optional($note->issued_at)->format('Y-m-d')],
                 ['label' => 'أساس التصحيح', 'value' => $corrections ? (string) ($basis ?? '') : ''],
+                // وإشعارٌ سُمّي عن طلبٍ يقول نوعَه وطلبَه (خصم / تصحيح / إرجاع / إلغاء الطلب) — وبلا طلبٍ ورقتُه ورقةُ main حرفًا
+                ['label' => 'نوع الإشعار', 'value' => $note instanceof CustomerCreditNote ? self::orderKind($note) : ''],
             ], fn (array $r) => filled($r['value']))),
             'parties' => [[
                 'cap' => 'العميل',
@@ -781,6 +783,28 @@ class DocumentPaper
             'totals' => $totals,
             'notes' => (string) ($note->reason ?? ''),
         ];
+    }
+
+    /** نوعُ إشعارٍ سُمّي عن طلب — أو فراغٌ لما لا طلبَ له */
+    private static function orderKind(CustomerCreditNote $note): string
+    {
+        $orderId = $note->source === CustomerInvoices::NOTE_ORDER_CANCELLED
+            ? $note->order_id
+            : \Illuminate\Support\Facades\DB::table('customer_credit_note_orders')->where('customer_credit_note_id', $note->id)->value('order_id');
+        if (! $orderId) {
+            return '';
+        }
+        $number = (string) \App\Models\Order::where('business_id', $note->business_id)->whereKey($orderId)->value('number');
+        if ($number === '') {
+            return '';
+        }
+
+        return match (true) {
+            $note->source === CustomerInvoices::NOTE_ORDER_CANCELLED => __('إلغاء الطلب :order', ['order' => $number]),
+            $note->basis === CustomerCreditNote::DISCOUNT => __('خصم على بنود الطلب :order', ['order' => $number]),
+            $note->basis === CustomerCreditNote::ERROR => __('تصحيح على بنود الطلب :order', ['order' => $number]),
+            default => __('إرجاع من الطلب :order', ['order' => $number]),
+        };
     }
 
     /** ما تغيّر في البند كما يُقرأ تحت اسمه — والضريبةُ بنسبتها ومبلغها */

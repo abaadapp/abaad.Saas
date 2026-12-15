@@ -23,6 +23,8 @@ export interface TrialMessage {
 /** قفلُ الفوترة: أمفتوحٌ النقل، والتجربةُ وما خرج فيها — انظر `App\Support\WhatsAppBillingTrials::state` */
 export interface BillingLockState {
     launched: boolean;
+    /** أُطلق بقرار مدير المنصّة بلا تجربة — من وكيف ولماذا (`WhatsAppBillingTrials::decision`) */
+    decision?: { by: string; at: string | null; why: string } | null;
     passed: { business: string; at: string | null; by: string | null; kind: string; reference: string | null; amount: string | null } | null;
     trial: {
         id: number;
@@ -68,6 +70,26 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
         router.delete(route('super-admin.whatsapp.billing-trial.close', trial.id), { preserveScroll: true });
     };
 
+    const [why, setWhy] = useState('');
+    const [ack, setAck] = useState(false);
+
+    const launch = async () => {
+        const yes = await confirm({
+            title: t('أطلق النقل لكلّ التجّار الجدد؟'),
+            message: t('يُفتح مسار تطبيق أبعاد لكلّ التجّار الجدد دون تجربة رسوم حقيقية. كلّ رقمٍ جديدٍ يبقى مقفلًا حتى تراجع دليل فوترته، وتستطيع إعادة القفل في أيّ وقت.'),
+            action: t('أطلق'),
+            danger: true,
+        });
+
+        if (!yes) return;
+
+        router.post(route('super-admin.whatsapp.billing-lock.launch'), { reason: why, acknowledge: ack }, {
+            preserveScroll: true,
+            onSuccess: () => { setError(null); setWhy(''); setAck(false); },
+            onError: (e) => setError(first(e as Record<string, string>)),
+        });
+    };
+
     const relock = () =>
         router.post(route('super-admin.whatsapp.billing-lock.relock'), { reason }, {
             preserveScroll: true,
@@ -86,13 +108,21 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
                 {t('لا يُنقل التجّار الجدد إلى تطبيق أبعاد قبل أن يظهر رسم رسالة حقيقية على حساب التاجر في Meta ولا يظهر على حساب أبعاد. ولكل متجر بعدها مراجعته.')}
             </p>
 
-            {state.passed && (
+            {state.decision && (
+                <p className="mt-2 text-[12px] text-[#b45309]" data-testid="wa-lock-decision">
+                    {t('أُطلق بقرار مدير المنصّة بلا تجربة')}: {state.decision.why} · {state.decision.by} · <span dir="ltr">{state.decision.at}</span>
+                </p>
+            )}
+
+            {(state.passed || state.decision) && (
                 <>
+                    {state.passed && (
                     <p className="mt-2 text-[12px] text-[#047857]" data-testid="wa-lock-passed">
                         {t('نجحت التجربة')}: {state.passed.business} · {state.passed.kind} — {state.passed.reference}
                         {state.passed.amount && <> · <bdi dir="ltr">{state.passed.amount}</bdi> {t('(كما كُتب من Meta)')}</>}
                         {' · '}{state.passed.by} · <span dir="ltr">{state.passed.at}</span>
                     </p>
+                    )}
                     <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); relock(); }}>
                         <label className="flex flex-col gap-1 text-[12px] text-[#6b7280]">
                             {t('سبب إعادة القفل')}
@@ -101,6 +131,28 @@ export default function WhatsAppBillingLock({ state, pilot }: { state: BillingLo
                         <Button type="submit" variant="outline" size="sm" disabled={reason.trim().length < 3} data-testid="wa-lock-relock">{t('أعد القفل')}</Button>
                     </form>
                 </>
+            )}
+
+            {!state.launched && (
+                <form
+                    className="mt-3 space-y-2 border-t border-[#f0f0f0] pt-3"
+                    data-testid="wa-launch-decision"
+                    onSubmit={(e) => { e.preventDefault(); void launch(); }}
+                >
+                    <p className="font-medium text-[#111]">{t('الإطلاق بقرارك (بلا تجربة)')}</p>
+                    <p className="text-[12px] leading-relaxed text-[#6b7280]">
+                        {t('يُفتح مسار تطبيق أبعاد لكلّ التجّار الجدد دون تجربة رسوم حقيقية. يبقى كلّ رقمٍ جديدٍ مقفلًا حتى تراجع دليل فوترته، وتُعيد القفل متى شئت.')}
+                    </p>
+                    <label className="flex flex-col gap-1 text-[12px] text-[#6b7280]">
+                        {t('سبب القرار')}
+                        <Input value={why} onChange={(e) => setWhy(e.target.value)} className="w-full max-w-md" data-testid="wa-launch-reason" />
+                    </label>
+                    <label className="flex items-start gap-2 text-[12px] text-[#374151]">
+                        <input type="checkbox" className="mt-0.5" checked={ack} onChange={(e) => setAck(e.target.checked)} data-testid="wa-launch-ack" />
+                        <span>{t('أقرّ بأنّه لم تُجرَ تجربة رسوم حقيقية، وأنّ كلّ رقمٍ جديد يبقى مقفلًا حتى أراجع دليل فوترته، وأنّ أبعاد قد تتحمّل رسمًا إن احتسبته Meta على حسابها، وأنّي أستطيع إعادة القفل في أيّ وقت.')}</span>
+                    </label>
+                    <Button type="submit" size="sm" disabled={why.trim().length < 10 || !ack} data-testid="wa-launch-button">{t('أطلق النقل')}</Button>
+                </form>
             )}
 
             {!state.launched && (!trial || !trial.open) && (

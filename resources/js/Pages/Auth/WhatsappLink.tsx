@@ -6,7 +6,7 @@ import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
 import { Input } from '@/Components/ui/input';
 import EmbeddedSignup, { type EmbeddedConfig, type OnboardingKind, type SignupAssets } from '@/Pages/Admin/Integrations/partials/EmbeddedSignup';
-import LinkKinds from '@/Pages/Admin/Integrations/partials/LinkKinds';
+import LinkKinds, { initialKind } from '@/Pages/Admin/Integrations/partials/LinkKinds';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 
@@ -50,7 +50,7 @@ const DEAD: Record<Exclude<ClientLink['state'], 'open'>, string> = {
 export default function WhatsappLinkPage() {
     const { link, config, year, flash, errors } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
-    const [kind, setKind] = useState<OnboardingKind>('cloud_api');
+    const [kind, setKind] = useState<OnboardingKind>(() => initialKind(config));
     const [confirmed, setConfirmed] = useState(false);
     const [sending, setSending] = useState(false);
     const [note, setNote] = useState<string | null>(null);
@@ -116,7 +116,7 @@ export default function WhatsappLinkPage() {
                             preload
                             onCode={submit}
                             onCancel={() => setNote(t('أُلغي الربط قبل أن يكتمل.'))}
-                            onError={() => setNote(t('تعذّر فتح نافذة ميتا — أعد المحاولة.'))}
+                            onError={(m) => setNote(t(m === 'popup_blocked' ? 'لم تنفتح نافذة ميتا — منعها المتصفّح. اسمح بالنوافذ المنبثقة لهذا الموقع (Safari: الإعدادات ← المواقع ← النوافذ المنبثقة) ثم اضغط مرّة أخرى.' : 'تعذّر فتح نافذة ميتا — أعد المحاولة.'))}
                         >
                             {({ open, busy }) => (
                                 <Button type="button" className="mt-4 w-full" onClick={open} loading={busy || sending} disabled={! confirmed} data-testid="client-link-connect">

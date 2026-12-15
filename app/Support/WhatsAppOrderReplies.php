@@ -62,9 +62,7 @@ class WhatsAppOrderReplies
         ]);
 
         $to = (string) $chat->customer_phone;
-        $result = $message['kind'] === 'text'
-            ? MetaWhatsAppClient::sendText($line, $to, mb_substr((string) $message['body'], 0, self::TEXT_MAX))
-            : MetaWhatsAppClient::sendInteractive($line, $to, self::interactive($message));
+        $result = self::transmit($line, $to, $message);
 
         $record->forceFill($result['ok']
             ? ['status' => WhatsAppStatus::SENT, 'wamid' => $result['id'], 'sent_at' => now()]
@@ -91,6 +89,31 @@ class WhatsAppOrderReplies
         }
 
         return $record;
+    }
+
+    /**
+     * الإخراجُ إلى Meta بحسب نوع الرسالة. والوسائطُ تُرفع أوّلًا ثمّ تُرسل بمعرّفها ونصُّها تعليقُها.
+     *
+     * @param  array<string, mixed>  $message
+     * @return array{ok:bool, id?:?string, code?:?string, message?:?string}
+     */
+    public static function transmit(WhatsAppConnection $line, string $to, array $message): array
+    {
+        if ($message['kind'] === 'text') {
+            return MetaWhatsAppClient::sendText($line, $to, mb_substr((string) $message['body'], 0, self::TEXT_MAX));
+        }
+
+        if ($message['kind'] === 'media') {
+            $upload = WhatsAppMedia::upload($line, 'local', (string) $message['path'], (string) $message['mime'], (string) $message['name']);
+
+            if (! $upload['ok']) {
+                return $upload;
+            }
+
+            return MetaWhatsAppClient::sendMedia($line, $to, (string) WhatsAppMedia::kind($message['mime']), $upload['id'], (string) $message['body'], (string) $message['name']);
+        }
+
+        return MetaWhatsAppClient::sendInteractive($line, $to, self::interactive($message));
     }
 
     /** اسمُ المرسِل في المحادثة — ليعرف الموظّفُ أنّ الآليَّ كتبها لا زميلُه */
@@ -160,6 +183,7 @@ class WhatsAppOrderReplies
             'buttons' => array_map(fn ($b) => $b[1], $m['buttons']),
             'list' => array_map(fn ($r) => $r[1].(filled($r[2] ?? null) ? ' — '.$r[2] : ''), $m['rows']),
             'cta' => [$m['label'].': '.$m['url']],
+            'media' => ['📎 '.$m['name']],
             default => [],
         } as $option) {
             $lines[] = '• '.$option;

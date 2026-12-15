@@ -39,7 +39,7 @@ use Tests\TestCase;
  */
 class OlderCodeNeverPaysWhatASheetHoldsTest extends TestCase
 {
-    use RefreshDatabase, InvoiceDuesOn;
+    use InvoiceDuesOn, RefreshDatabase;
 
     private const PERIOD = '2027-02';
 
@@ -339,7 +339,16 @@ class OlderCodeNeverPaysWhatASheetHoldsTest extends TestCase
     public function test_a_credit_note_written_meanwhile_without_what_it_is_for_is_named(): void
     {
         [$i] = $this->mixed();
-        CustomerInvoices::creditNote($i->fresh(), 1, 0, 'خصم', basis: 'discount');
+        // الخيار «ب» (قرار المالك 2026-12-09 — `BoutiqueAmountCap`): فاتورةٌ كلُّها قطعةُ بوتيك لا يُكتب عليها خصمٌ بمبلغٍ وحده
+        try {
+            CustomerInvoices::creditNote($i->fresh(), 1, 0, 'خصم', basis: 'discount');
+            $this->fail('كُتب خصمٌ بمبلغٍ وحده على فاتورةٍ كلُّها قطعةُ بوتيك');
+        } catch (RuntimeException $e) {
+            $this->assertStringContainsString('كلُّه ثمنُ قطع بوتيك لم تُرجَع', $e->getMessage());
+        }
+        // فإشعارُ هذا الكود يُكتب على فاتورةٍ للمتجر نفسِه بلا قطعة — مبيَّنٌ فلا يُسمّى
+        $plain = CustomerInvoices::issue(CustomerInvoices::create($this->shop->id, $this->company, [], [['description' => 'تنسيق', 'quantity' => 1, 'unit_price' => 5]]));
+        CustomerInvoices::creditNote($plain->fresh(), 1, 0, 'خصم', basis: 'discount');
         $this->assertSame([], $this->overview()['unnamed_notes']);
         $old = CustomerCreditNote::create(['business_id' => $this->shop->id, 'customer_invoice_id' => $i->id, 'number' => 'CN-OLD', 'amount' => 1, 'tax_amount' => 0, 'issued_at' => now()->toDateString(), 'reason' => 'أُعيدت', 'source' => CustomerInvoices::NOTE_MANUAL]);
         $this->assertSame(['CN-OLD'], $this->overview()['unnamed_notes']);

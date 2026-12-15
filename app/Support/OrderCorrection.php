@@ -1984,6 +1984,7 @@ class OrderCorrection
                 $fresh,
                 PosCashier::id() ?? auth()->id(),
                 $reason ?: __('إلغاء الطلب'),
+                cancelling: true,
             );
 
             $order->update(['status' => OrderStatus::CANCELLED]);
@@ -2016,6 +2017,16 @@ class OrderCorrection
                 'reason' => $reason ?: __('إلغاء الطلب'),
                 'user_id' => PosCashier::id() ?? auth()->id(),
                 'employee_name' => PosCashier::name() ?? auth()->user()?->name,
+            ]);
+
+            /*
+             * وإلغاءُ الطلب حدثٌ له سطرُه في السجلّ — من الخدمة نفسِها فيقع من كلّ باب (حذف البيعة، نقلُ الحالة، ونداءٌ مباشر)
+             * مرّةً واحدة، ويُغني عن سطرٍ كان يكتبه المتحكّم وحدَه. وفي المعاملة نفسِها: ما رُدّت معاملتُه لا يُقيَّد له سطر،
+             * والنداءُ الثاني على طلبٍ ملغى لا يصل إلى هنا. (وبابا نقل الحالة يكتبان سطرَ «نقل الطلب» حدثًا آخر: انتقالُ حالة، لا أثرٌ ماليّ.)
+             */
+            Activity::log('deleted', 'أُلغي الطلب '.$order->number.' بقيمة '.$totalBefore.($reason ? ' — '.$reason : '').' — أُلغي أثره المالي', [
+                'subject_id' => $order->id,
+                'subject_type' => 'order',
             ]);
 
             /*

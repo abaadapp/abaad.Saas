@@ -87,7 +87,7 @@ jobs:
           grep -q '^FAIL  N17' "$RUNNER_TEMP/m17.out" || { echo "N17 did not catch it"; grep '^FAIL' "$RUNNER_TEMP/m17.out"; exit 1; }
           if SCRIPT="$M/measure-q13-397.sh" APP_ROOT="$PWD" bash tests/ops-backup/run-measure.sh > "$RUNNER_TEMP/m07b.out" 2>&1; then echo "the old suite PASSED with an apostrophe in an echo"; exit 1; fi
           grep -q '^FAIL  M07b' "$RUNNER_TEMP/m07b.out" || { echo "M07b did not catch it"; grep '^FAIL' "$RUNNER_TEMP/m07b.out"; exit 1; }
-          N="$RUNNER_TEMP/new.sh"; sed "s/^\\echo ===== 1\. MERCHANTS FOUND/\\echo ===== 1. MERCHANT'S FOUND/" ops/readonly-measure/measure-boutique-dues-all.sh > "$N"
+          N="$RUNNER_TEMP/new.sh"; sed "s/MERCHANTS FOUND BY THE DATABASE/MERCHANT'S FOUND BY THE DATABASE/" ops/readonly-measure/measure-boutique-dues-all.sh > "$N"
           grep -q "MERCHANT'S" "$N" || { echo "the mutation did not apply (new script)"; exit 1; }
           if SCRIPT="$N" APP_ROOT="$PWD" bash tests/ops-backup/run-measure-boutique-all.sh > "$RUNNER_TEMP/m05.out" 2>&1; then echo "the suite PASSED with an apostrophe in the new script"; exit 1; fi
           grep -q '^FAIL  N05' "$RUNNER_TEMP/m05.out" || { echo "N05 did not catch it"; grep '^FAIL' "$RUNNER_TEMP/m05.out"; exit 1; }

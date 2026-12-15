@@ -21,6 +21,9 @@ use App\Support\Ledger;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
+define('SEVEN', 7);   // named so no test writes a row number by hand
+define('EIGHT', 8);
+
 $root = getenv('APP_ROOT') ?: exit(1);
 require $root.'/vendor/autoload.php';
 $app = require $root.'/bootstrap/app.php';
@@ -47,16 +50,16 @@ function shop2(string $name, string $email): array
 [$s8, $o8] = shop2('synthetic shop eight', 'eight@example.test');
 assert($s7->id === 7 && $s8->id === 8);
 
-$nora = Boutique::create(['business_id' => 7, 'name' => 'Nora', 'commission_rate' => 25, 'active' => true]);
-$omar = Boutique::create(['business_id' => 7, 'name' => 'Omar', 'commission_rate' => 10, 'active' => true]);
+$nora = Boutique::create(['business_id' => SEVEN, 'name' => 'Nora', 'commission_rate' => 25, 'active' => true]);
+$omar = Boutique::create(['business_id' => SEVEN, 'name' => 'Omar', 'commission_rate' => 10, 'active' => true]);
 DB::table('boutiques')->whereIn('id', [$nora->id, $omar->id])->update(['created_at' => '2026-09-01 09:00:00', 'updated_at' => '2026-11-01 09:00:00']);
 DB::table('boutiques')->where('id', $omar->id)->update(['accrual_class' => 'principal']);
-DB::table('boutique_classifications')->insert(['business_id' => 7, 'boutique_id' => $omar->id, 'accrual_class' => 'principal', 'answers' => '{}',
+DB::table('boutique_classifications')->insert(['business_id' => SEVEN, 'boutique_id' => $omar->id, 'accrual_class' => 'principal', 'answers' => '{}',
     'contract_reference' => 'SYNTH-2', 'effective_from' => '2000-01-01', 'created_at' => '2026-11-01', 'updated_at' => '2026-11-01']);
 
 // settings of shop 7: one policy row, to be shown; a closed period
 foreach (['accounting_policy.boutique_invoice_dues' => '2026-12-01T00:00:00+00:00', 'books_closed_through' => '2026-10-31'] as $k => $v) {
-    Setting::create(['business_id' => 7, 'key' => $k, 'value' => $v]);
+    Setting::create(['business_id' => SEVEN, 'key' => $k, 'value' => $v]);
 }
 
 $order = function (int $biz, string $day, float $discount, float $coupon, array $items) {
@@ -70,11 +73,11 @@ $order = function (int $biz, string $day, float $discount, float $coupon, array 
 };
 
 // sheets: Nora paid (expense paid), Omar issued and unpaid
-$expPaid = DB::table('expenses')->insertGetId(['business_id' => 7, 'type' => 'x', 'description' => 'PIIPERSON sheet text', 'amount' => 30, 'status' => 'مدفوع', 'spent_at' => '2026-12-03', 'created_at' => '2026-12-03', 'updated_at' => '2026-12-03']);
-$expOpen = DB::table('expenses')->insertGetId(['business_id' => 7, 'type' => 'x', 'description' => 'x', 'amount' => 20, 'status' => 'غير مدفوع', 'spent_at' => '2026-12-05', 'created_at' => '2026-12-05', 'updated_at' => '2026-12-05']);
-$sheet1 = DB::table('boutique_settlements')->insertGetId(['business_id' => 7, 'boutique_id' => $nora->id, 'number' => 'SYNS-1', 'period' => '2026-12', 'gross' => 40, 'commission' => 10, 'net' => 30,
+$expPaid = DB::table('expenses')->insertGetId(['business_id' => SEVEN, 'type' => 'x', 'description' => 'PIIPERSON sheet text', 'amount' => 30, 'status' => 'مدفوع', 'spent_at' => '2026-12-03', 'created_at' => '2026-12-03', 'updated_at' => '2026-12-03']);
+$expOpen = DB::table('expenses')->insertGetId(['business_id' => SEVEN, 'type' => 'x', 'description' => 'x', 'amount' => 20, 'status' => 'غير مدفوع', 'spent_at' => '2026-12-05', 'created_at' => '2026-12-05', 'updated_at' => '2026-12-05']);
+$sheet1 = DB::table('boutique_settlements')->insertGetId(['business_id' => SEVEN, 'boutique_id' => $nora->id, 'number' => 'SYNS-1', 'period' => '2026-12', 'gross' => 40, 'commission' => 10, 'net' => 30,
     'lines_count' => 1, 'expense_id' => $expPaid, 'issued_at' => '2026-12-03 10:00:00', 'created_at' => '2026-12-03', 'updated_at' => '2026-12-03', 'kind' => 'settlement']);
-DB::table('boutique_settlements')->insert(['business_id' => 7, 'boutique_id' => $omar->id, 'number' => 'SYNS-2', 'period' => '2026-12', 'gross' => 22, 'commission' => 2, 'net' => 20,
+DB::table('boutique_settlements')->insert(['business_id' => SEVEN, 'boutique_id' => $omar->id, 'number' => 'SYNS-2', 'period' => '2026-12', 'gross' => 22, 'commission' => 2, 'net' => 20,
     'lines_count' => 1, 'expense_id' => $expOpen, 'issued_at' => '2026-12-05 10:00:00', 'created_at' => '2026-12-05', 'updated_at' => '2026-12-05', 'kind' => 'settlement']);
 
 $order(7, '2026-11-05', 0, 0, [[$nora->id, 100.0, 25.0, null]]);                         // open, share 75.000

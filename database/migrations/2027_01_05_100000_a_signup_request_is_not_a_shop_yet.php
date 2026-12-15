@@ -115,7 +115,10 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('invoices', function (Blueprint $table) {
-            $table->dropConstrainedForeignId('signup_document_id');
+            // الفهرسُ قبل العمود: SQLite لا يُسقط عمودًا يحمل فهرسًا
+            $table->dropForeign(['signup_document_id']);
+            $table->dropIndex(['signup_document_id']);
+            $table->dropColumn('signup_document_id');
         });
         Schema::dropIfExists('signup_request_sends');
         Schema::dropIfExists('signup_request_documents');

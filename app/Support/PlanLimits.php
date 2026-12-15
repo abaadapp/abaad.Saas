@@ -4,9 +4,11 @@ namespace App\Support;
 
 use App\Models\Branch;
 use App\Models\Business;
+use App\Models\Plan;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\Addons\Entitlements;
+use App\Support\Agreements\Agreement;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -67,6 +69,12 @@ class PlanLimits
     public static function cap(?Business $business, string $key): ?int
     {
         $column = self::LIMITS[$key]['column'] ?? null;
+
+        // اتفاقُ الشركة: غيرُ محدودٍ صريحٌ يرفع السقف كلَّه، والصفرُ صفرٌ — لا يُقرأ «فارغًا»
+        if ($column && ($agreed = Agreement::limit($business, $key)) !== null) {
+            return $agreed['unlimited'] ? null : $agreed['cap'] + self::extra($business, $key);
+        }
+
         $cap = $column ? $business?->plan?->{$column} : null;
 
         return $cap ? (int) $cap + self::extra($business, $key) : null;
@@ -120,7 +128,7 @@ class PlanLimits
      *
      * @return list<string>
      */
-    public static function exceededBy(Business $business, \App\Models\Plan $plan): array
+    public static function exceededBy(Business $business, Plan $plan): array
     {
         $over = [];
 

@@ -9,6 +9,7 @@ use App\Models\Plan;
 use App\Support\Addons\Catalog;
 use App\Support\Addons\Entitlements;
 use App\Support\Addons\PricingPolicy;
+use App\Support\Agreements\Agreement;
 
 /**
  * قدرات الباقة — ما تفتحه فعلًا، لا ما تعد به في صفحة التسعير.
@@ -167,6 +168,17 @@ class PlanFeatures
     public static function allows(?Business $business, string $key): bool
     {
         $sold = in_array($key, Catalog::FEATURE_KEYS, true);
+
+        /*
+         * ═══ اتفاقُ الشركة قبل الباقة ═══
+         *
+         * `true` تفتح. و`false` تُغلق ما تشمله الباقةُ وحدَها: إضافةٌ مشتراةٌ سارية أو منحةٌ
+         * تبقى تفتح — الاتفاقُ لا يسحب ما دُفع ثمنُه (`Agreements\Agreement`). وغيابُ الاتفاق
+         * يترك ما بعده كما كان.
+         */
+        if ($business !== null && ($agreed = Agreement::feature($business, $key)) !== null) {
+            return $agreed || ($sold && Entitlements::active($business, $key));
+        }
 
         if ($sold && $business !== null && PricingPolicy::isAddons($business)) {
             return Entitlements::has($business, $key);

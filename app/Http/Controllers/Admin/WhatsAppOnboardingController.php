@@ -93,6 +93,18 @@ class WhatsAppOnboardingController extends Controller
             return back()->withErrors(['code' => __('ربط رقم المتجر ميزة غير مفعّلة لحسابك — راجع أبعاد.')]);
         }
 
+        /*
+         * وكلُّ نوعٍ باستحقاقه: التعايشُ «واتساب بزنس»، والمستقلُّ «واتساب API». للاتفاقات الجديدة هما
+         * إضافتان منفصلتان (`WhatsAppFeature::businessAppPurchased` / `apiPurchased`) — وللقائمين الجوابُ
+         * واحدٌ كما كان (`canUseOwnNumber`)، فلا يتغيّر لهم شيء.
+         */
+        $entitled = $request->input('type') === WhatsAppOnboarding::COEXISTENCE
+            ? WhatsAppFeature::businessAppPurchased($business)
+            : WhatsAppFeature::apiPurchased($business);
+        if (! $entitled) {
+            return back()->withErrors(['code' => __('هذا النوع من ربط واتساب ليس ضمن اشتراكك — راجع أبعاد.')]);
+        }
+
         if (! WhatsAppEmbeddedSignup::configured()) {
             return back()->withErrors(['code' => __('ربط واتساب غير مهيّأ على الخادم — راجع أبعاد.')]);
         }

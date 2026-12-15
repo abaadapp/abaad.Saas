@@ -8,6 +8,7 @@ use App\Models\WhatsAppConnection;
 use App\Support\Addons\Catalog;
 use App\Support\Addons\Entitlements;
 use App\Support\Addons\PricingPolicy;
+use App\Support\Agreements\Agreement;
 
 /**
  * من يملك أن يفعل ماذا — الإذن في موضعٍ واحد.
@@ -66,6 +67,11 @@ class WhatsAppFeature
             return false;
         }
 
+        // اتفاقٌ جديد: واتساب بزنس وAPI استحقاقان مستقلّان — إشعاراتُ واتساب لا تفتح أيًّا منهما
+        if (Agreement::strictIntegrations($business)) {
+            return self::apiPurchased($business) || self::businessAppPurchased($business);
+        }
+
         return ! PricingPolicy::isAddons($business) || self::servicePurchased($business);
     }
 
@@ -78,8 +84,37 @@ class WhatsAppFeature
      */
     public static function servicePurchased(Business $business): bool
     {
+        if (Agreement::strictIntegrations($business)) {
+            return self::apiPurchased($business) || self::businessAppPurchased($business);
+        }
+
         return PlanFeatures::allows($business, 'whatsapp')
             || (PricingPolicy::isAddons($business) && Entitlements::has($business, Catalog::OWN_NUMBER));
+    }
+
+    /**
+     * استحقاقُ «واتساب بزنس» — في الاتفاق الجديد: إضافتُه أو القديمةُ (`OWN_NUMBER`) التي كانت تفتح التطبيقين.
+     * وللقائم قبل الاتفاقات: ما كان (`canUseOwnNumber`).
+     */
+    public static function businessAppPurchased(Business $business): bool
+    {
+        if (! Agreement::strictIntegrations($business)) {
+            return self::canUseOwnNumber($business);
+        }
+
+        return (bool) $business->whatsapp_own_allowed
+            && (Entitlements::active($business, Catalog::WA_BUSINESS_APP) || Entitlements::active($business, Catalog::OWN_NUMBER));
+    }
+
+    /** استحقاقُ «واتساب API» — مستقلٌّ عن تطبيق الأعمال في الاتفاق الجديد */
+    public static function apiPurchased(Business $business): bool
+    {
+        if (! Agreement::strictIntegrations($business)) {
+            return self::canUseOwnNumber($business);
+        }
+
+        return (bool) $business->whatsapp_own_allowed
+            && (Entitlements::active($business, Catalog::WA_API) || Entitlements::active($business, Catalog::OWN_NUMBER));
     }
 
     /** متجرُ سياسة الإضافات لم يشترِ واتساب بعد — لا في باقته ولا إضافةً */

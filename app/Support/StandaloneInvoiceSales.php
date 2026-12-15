@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Models\CustomerCreditNote;
+use App\Models\Order;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -70,6 +72,11 @@ final class StandaloneInvoiceSales
     {
         return CustomerInvoices::ledgerLines($businessId)
             ->where(fn ($q) => $q->where('a.system_key', 'tax_payable')->orWhere('a.type', Ledger::REVENUE_TYPE))
+            // وقيدُ خصمٍ سُمّي عن طلبٍ أُلغي (وعكسُه) لا يُعدّ: طلبُه خارجَ مبيعات الطلبات كلِّها، فلا يُنقَص منه ما لم يُعدّ (#382)
+            ->whereNotExists(fn ($q) => $q->selectRaw('1')->from('customer_credit_note_orders as cn')
+                ->join('orders as co', 'co.id', '=', 'cn.order_id')
+                ->whereColumn('cn.customer_credit_note_id', 'je.sourceable_id')
+                ->where('je.sourceable_type', CustomerCreditNote::class)->where('co.status', Order::CANCELLED))
             ->where('je.entry_date', '>=', $from->toDateString())
             ->when($to, fn ($q) => $q->where('je.entry_date', '<', $to->toDateString()))
             ->when($branchId !== null, fn ($q) => $q->where('je.branch_id', $branchId));

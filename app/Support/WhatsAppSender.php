@@ -629,7 +629,35 @@ final class WhatsAppSender
             // ‏‏والرجوعُ إلى رقم أبعاد لمن يتاح له — بضغطةٍ وتأكيد، لا وحده
             'shared_possible' => WhatsAppFeature::canUseShared($business) && WhatsAppFeature::sharedEnabled() && WhatsAppConnections::platform() !== null,
             'history' => self::history((int) $business->id),
+            // ‏‏ولمحلٍّ برقمين: كلُّ رقمٍ بنوعه ورقمه وحاله — لا مفتاحَ جديد لمحلٍّ برقمٍ واحد
+            'lines' => self::lines($business),
         ];
+    }
+
+    /**
+     * ‏‏أرقامُ المحلّ كلُّها كلٌّ بنوعه وحاله وعطبه إن وُجد — أو مصفوفةٌ فارغة لمحلٍّ برقمٍ واحد.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function lines(Business $business): array
+    {
+        $all = WhatsAppConnections::allForBusiness((int) $business->id)->filter(fn (WhatsAppConnection $c) => $c->status !== WhatsAppConnection::INACTIVE);
+
+        if ($all->count() < 2) {
+            return [];
+        }
+
+        return $all->map(function (WhatsAppConnection $c) use ($business) {
+            $problem = self::problem($business, $c);
+
+            return [
+                'kind' => $c->kind(),
+                'kind_label' => $c->coexistence ? __('رقم تطبيق واتساب للأعمال') : __('رقم API'),
+                'phone' => $c->display_phone_number ?: null,
+                'sends' => $c->isUsable(),
+                'problem' => $problem !== null ? self::say($problem['code'], $problem['params'])['text'] : null,
+            ];
+        })->values()->all();
     }
 
     /**

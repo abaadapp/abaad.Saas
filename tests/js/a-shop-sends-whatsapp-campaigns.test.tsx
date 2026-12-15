@@ -127,6 +127,35 @@ describe('حملةٌ جديدة', () => {
     });
 });
 
+describe('سلامةُ رقم التاجر (WA-CAMPAIGN-SAFETY)', () => {
+    it('التحذيرُ من الشكاوى ظاهرٌ قبل الإقرار، والإقرارُ يذكر أنّ الشكاوى قد تقيّد الرقم', async () => {
+        const user = userEvent.setup();
+        render(<CampaignsScreen view={VIEW} />);
+        await user.click(screen.getByTestId('campaign-new'));
+
+        expect(screen.getByTestId('campaign-warning').textContent).toContain('تقف رسائل طلباتك وردودك أيضًا');
+        expect(screen.getByTestId('campaign-consent').closest('label')?.textContent).toContain('الشكاوى قد تقيّد رقمي');
+    });
+
+    it('الجودةُ تُعرض بحالها: ممتازة، متوسطة تحذّر، منخفضة توقف', () => {
+        const { rerender } = render(<CampaignsScreen view={{ ...VIEW, quality: 'GREEN' }} />);
+        expect(screen.getByTestId('campaigns-quality').textContent).toContain('ممتازة');
+
+        rerender(<CampaignsScreen view={{ ...VIEW, quality: 'YELLOW' }} />);
+        expect(screen.getByTestId('campaigns-quality').textContent).toContain('راسل فقط من وافق');
+        expect(screen.getByTestId('campaigns-quality').getAttribute('data-quality')).toBe('YELLOW');
+
+        rerender(<CampaignsScreen view={{ ...VIEW, quality: 'RED' }} />);
+        expect(screen.getByTestId('campaigns-quality').textContent).toContain('الحملات موقوفة لحماية رقمك');
+    });
+
+    it('جودةٌ لم تُقرأ لا تُعرض شيئًا', () => {
+        render(<CampaignsScreen view={{ ...VIEW, quality: null }} />);
+
+        expect(screen.queryByTestId('campaigns-quality')).toBeNull();
+    });
+});
+
 describe('القوالب', () => {
     it('المعاينةُ بزرّ الإيقاف دائمًا، والقالبُ يُرسل للمراجعة بزرّ رابطه', async () => {
         const user = userEvent.setup();

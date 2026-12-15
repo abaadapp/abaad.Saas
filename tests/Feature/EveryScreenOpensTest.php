@@ -77,6 +77,13 @@ class EveryScreenOpensTest extends TestCase
         InstagramPlatform::setConfigId('555000111');
         InstagramPlatform::setMode(InstagramPlatform::ALL);
 
+        /*
+         * ‏‏وواتساب بزنس (رقمُ تطبيق الأعمال) مفتوحٌ هنا (`WhatsAppBusinessApp`): مقفلًا تردّ صفحتُه ٤٠٤ قبل أن يُسأل سؤالُ هذا
+         * الاختبار — كإنستقرام. فتُفتح بابُه: طريقُ تطبيق أبعاد بعد الإطلاق، والتعايشُ مفتوح، والتسجيلُ المدمج مهيّأ.
+         */
+        config(['whatsapp.config_id' => '2177821789438050', 'whatsapp.merchant_link' => 'abaad_app', 'whatsapp.coexistence_enabled' => true]);
+        $this->launchWhatsAppForAll();
+
         // وبوابةُ عملاء RIBBON مفتوحةٌ لهذا المتجر — بمعرّفه ونطاقه (`RibbonPortal\Portal`)
         config(['storefront.ribbon_customer_portal' => ['business' => (int) $business->id, 'enabled' => true], 'storefront.subdomain_businesses' => [(int) $business->id => 'ribbon']]);
 

@@ -486,13 +486,15 @@ class ASignupRequestHoldsAnAgreementBeforeAnyShopExistsTest extends TestCase
         $r = $this->issued();
 
         $this->actingAs($this->platform)->get(route('super-admin.signup-requests.index', ['q' => 'زهور', 'status' => 'awaiting_approval']))
-            ->assertOk()->assertInertia(fn ($p) => $p->component('Platform/SignupRequests/Index')->where('requests.data.0.id', $r->id)->where('requests.total', 1));
+            ->assertOk()->assertInertia(fn ($p) => $p->component('Platform/SignupRequests/Index')->where('requests.data.0.id', $r->id)->where('requests.total', 1)
+                // والعملةُ في خصائص الصفحة: بدونها تنهار الشاشةُ أوّلَ ما تطبع مبلغًا (كُشف في المتصفّح)
+                ->has('currency.code'));
         $this->actingAs($this->platform)->get(route('super-admin.signup-requests.index', ['status' => 'completed']))
             ->assertInertia(fn ($p) => $p->where('requests.total', 0));
 
         $this->actingAs($this->platform)->get(route('super-admin.signup-requests.edit', $r->id))
             ->assertOk()->assertInertia(fn ($p) => $p->component('Platform/SignupRequests/Wizard')
-            ->where('draft.id', $r->id)->where('draft.payload.business.name', 'زهور الندى')->has('draft.document.url')->has('catalog.features'));
+            ->where('draft.id', $r->id)->where('draft.payload.business.name', 'زهور الندى')->has('draft.document.url')->has('catalog.features')->has('currency.code'));
         $this->actingAs($this->platform)->get(route('super-admin.signup-requests.new'))->assertOk();
 
         // وليس في قائمة الشركات

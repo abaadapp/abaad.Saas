@@ -10,6 +10,7 @@ use App\Models\SignupRequestSend;
 use App\Models\SubscriptionAddon;
 use App\Support\Addons\Catalog;
 use App\Support\Agreements\Agreement;
+use App\Support\Demo;
 use App\Support\PlanFeatures;
 use App\Support\Search;
 use App\Support\Signup\SignupDocuments;
@@ -56,6 +57,8 @@ class SignupRequestController extends Controller
         $rows = $q->paginate(20)->withQueryString()->through(fn (SignupRequest $r) => $this->row($r));
 
         return Inertia::render('Platform/SignupRequests/Index', [
+            // العملةُ التي تُعرض بها المبالغ — الصفحةُ تقرؤها من خصائصها، وبدونها تنهار أوّلَ ما تطبع سعرًا
+            'currency' => Demo::displayCurrency(),
             'requests' => $rows,
             'filters' => $request->only(['q', 'status', 'payment_status', 'document_status', 'approval_status', 'sort', 'dir']),
             'statuses' => SignupRequests::STATUSES,
@@ -68,6 +71,8 @@ class SignupRequestController extends Controller
         $page = app(PageController::class);
 
         return Inertia::render('Platform/SignupRequests/Wizard', [
+            // العملةُ التي تُعرض بها المبالغ — الصفحةُ تقرؤها من خصائصها، وبدونها تنهار أوّلَ ما تطبع سعرًا
+            'currency' => Demo::displayCurrency(),
             'options' => $page->businessOptions(),
             'catalog' => $this->catalog(),
             'draft' => $signup ? $this->detail($signup) : null,

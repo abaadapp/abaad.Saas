@@ -221,8 +221,12 @@ function RequestBlock({
     onChanged?: () => void;
 }) {
     const t = useTranslate();
-    const currency = usePage<{ context?: { currency: Currency } }>().props
-        .context?.currency as Currency;
+    // صفحاتُ المنصّة تحمل العملةَ في خصائصها؛ و`context` للتاجر وحدَه
+    const props = usePage<{
+        currency?: Currency;
+        context?: { currency: Currency };
+    }>().props;
+    const currency = (props.currency ?? props.context?.currency) as Currency;
     const edit = r.documents.find((d) => d.edit)?.edit ?? null;
 
     return (
@@ -497,7 +501,9 @@ function DocumentBlock({
                 {d.issued_at && (
                     <span>
                         {t("تاريخ الإصدار")}:{" "}
-                        <span dir="ltr">{d.issued_at}</span>
+                        <span dir="ltr">
+                            {d.issued_at.slice(0, 16).replace("T", " ")}
+                        </span>
                     </span>
                 )}
                 {d.valid_until && (

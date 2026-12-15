@@ -181,6 +181,8 @@ class CrmController extends Controller
         CrmWebsiteInquiries::markRead($lead, $request->user());
 
         return Inertia::render('Platform/Crm/Leads/Show', [
+            // عملةُ المنصّة لمبالغ وثيقة طلب التسجيل في الملفّ
+            'currency' => \App\Support\Demo::displayCurrency(),
             'lead' => $this->detail($lead),
             /*
              * وهل هو تاجرٌ عندنا أصلًا — يُقال ولا يُكتب في الصفّ.

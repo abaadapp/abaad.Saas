@@ -491,6 +491,18 @@ class ASignupRequestHoldsAnAgreementBeforeAnyShopExistsTest extends TestCase
         $this->assertSame(0, Business::count());
     }
 
+    public function test_a_search_without_digits_does_not_match_every_phone(): void
+    {
+        $r = $this->draft();
+        $list = fn (string $q) => $this->actingAs($this->platform)->get(route('super-admin.signup-requests.index', ['q' => $q]));
+
+        // بحثٌ بلا أرقام كان يصير `phone like '%%'` فيطابق كلَّ طلب
+        $list('غير موجود')->assertOk()->assertInertia(fn ($p) => $p->where('requests.total', 0));
+        // والرقمُ يُبحث بأرقامه وحدها، والاسمُ بلا حساسيّةٍ لحالة الحروف
+        $list('9123-4567')->assertInertia(fn ($p) => $p->where('requests.total', 1)->where('requests.data.0.id', $r->id));
+        $list('زهور')->assertInertia(fn ($p) => $p->where('requests.total', 1));
+    }
+
     public function test_the_whole_flow_through_the_routes_ends_in_one_shop(): void
     {
         $this->actingAs($this->platform);

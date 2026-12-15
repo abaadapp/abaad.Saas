@@ -152,7 +152,7 @@ export default function SignupRequestsIndex() {
                 </select>
             </div>
 
-            <div className="overflow-x-auto rounded-xl border border-[var(--ui-border,#e8e8e8)] bg-white">
+            <div className="no-scrollbar overflow-x-auto rounded-xl border border-[var(--ui-border,#e8e8e8)] bg-white">
                 <table className="w-full min-w-[860px] text-sm">
                     <thead>
                         <tr className="border-b text-[12px] text-[#6b7280]">

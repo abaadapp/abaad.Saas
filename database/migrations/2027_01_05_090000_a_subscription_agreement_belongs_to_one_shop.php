@@ -17,7 +17,7 @@ return new class extends Migration
         Schema::create('subscription_agreements', function (Blueprint $table) {
             $table->id();
             $table->foreignId('business_id')->unique()->constrained('businesses')->cascadeOnDelete();
-            $table->foreignId('reference_plan_id')->nullable()->constrained('plans')->nullOnDelete();
+            $table->foreignId('reference_plan_id')->nullable()->index()->constrained('plans')->nullOnDelete();
 
             // {مفتاح: true|false} — قائمةٌ مغلقة (`Agreement::CUSTOMIZABLE`)، والغائبُ يتبع الباقة
             $table->json('features')->nullable();
@@ -39,7 +39,7 @@ return new class extends Migration
             $table->string('reason', 255)->nullable();
             $table->text('internal_notes')->nullable();
             $table->unsignedBigInteger('signup_request_id')->nullable()->index();
-            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('created_by')->nullable()->index()->constrained('users')->nullOnDelete();
             $table->timestamps();
         });
     }

@@ -10,6 +10,7 @@ use App\Models\SubscriptionAddon;
 use App\Support\Addons\Catalog;
 use App\Support\Agreements\Agreement;
 use App\Support\PlanFeatures;
+use App\Support\Search;
 use App\Support\Signup\SignupDocuments;
 use App\Support\Signup\SignupQuote;
 use App\Support\Signup\SignupQuoteWhatsApp;
@@ -37,9 +38,12 @@ class SignupRequestController extends Controller
     {
         $q = SignupRequest::query()->with('plan:id,name', 'assignee:id,name');
 
-        if ($search = trim((string) $request->query('q'))) {
-            $q->where(fn ($w) => $w->where('company_name', 'like', "%{$search}%")->orWhere('owner_name', 'like', "%{$search}%")
-                ->orWhere('phone', 'like', '%'.preg_replace('/\D+/', '', $search).'%'));
+        if ($search = Search::term($request)) {
+            $like = Search::like();
+            $digits = preg_replace('/\D+/', '', $search);
+            // بحثٌ بلا أرقام لا يطابق كلَّ هاتفٍ (`%%`)
+            $q->where(fn ($w) => $w->where('company_name', $like, "%{$search}%")->orWhere('owner_name', $like, "%{$search}%")
+                ->when($digits !== '', fn ($w) => $w->orWhere('phone', $like, "%{$digits}%")));
         }
         foreach (['status', 'payment_status', 'document_status', 'approval_status'] as $f) {
             if ($v = $request->query($f)) {

@@ -32,7 +32,7 @@ return new class extends Migration
             $table->string('owner_name', 150)->nullable();
             $table->string('phone', 20)->nullable()->index();
             $table->string('email', 150)->nullable();
-            $table->foreignId('plan_id')->nullable()->constrained('plans')->nullOnDelete();
+            $table->foreignId('plan_id')->nullable()->index()->constrained('plans')->nullOnDelete();
             $table->string('subscription_mode', 8)->nullable();
             $table->string('cycle', 12)->nullable();
             $table->decimal('total', 12, 3)->nullable();
@@ -41,10 +41,10 @@ return new class extends Migration
             // المسوّدةُ كما كُتبت — بلا كلمة مرور، ولا يُقبل مفتاحٌ بهذا الاسم
             $table->json('payload')->nullable();
 
-            $table->foreignId('crm_lead_id')->nullable()->constrained('crm_leads')->nullOnDelete();
+            $table->foreignId('crm_lead_id')->nullable()->index()->constrained('crm_leads')->nullOnDelete();
             $table->foreignId('business_id')->nullable()->unique()->constrained('businesses')->nullOnDelete();
-            $table->foreignId('assigned_to')->nullable()->constrained('users')->nullOnDelete();
-            $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('assigned_to')->nullable()->index()->constrained('users')->nullOnDelete();
+            $table->foreignId('created_by')->nullable()->index()->constrained('users')->nullOnDelete();
 
             $table->timestamp('approved_at')->nullable();
             $table->timestamp('paid_at')->nullable();
@@ -82,8 +82,8 @@ return new class extends Migration
             $table->timestamp('valid_until')->nullable();
             $table->string('change_reason', 255)->nullable();
             // الفاتورةُ الرسميّة التي صارت إليها — تُكتب مرّةً عند إنشاء الشركة
-            $table->foreignId('invoice_id')->nullable()->constrained('invoices')->nullOnDelete();
-            $table->foreignId('issued_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('invoice_id')->nullable()->index()->constrained('invoices')->nullOnDelete();
+            $table->foreignId('issued_by')->nullable()->index()->constrained('users')->nullOnDelete();
             $table->timestamp('issued_at');
             $table->timestamps();
 
@@ -92,8 +92,8 @@ return new class extends Migration
 
         Schema::create('signup_request_sends', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('signup_request_id')->constrained('signup_requests')->cascadeOnDelete();
-            $table->foreignId('document_id')->constrained('signup_request_documents')->cascadeOnDelete();
+            $table->foreignId('signup_request_id')->index()->constrained('signup_requests')->cascadeOnDelete();
+            $table->foreignId('document_id')->index()->constrained('signup_request_documents')->cascadeOnDelete();
             $table->string('channel', 12)->default('whatsapp');
             $table->string('phone', 20);
             // queued | sent | delivered | read | failed | unavailable — لا «sent» قبل ردّ المزوّد
@@ -102,12 +102,12 @@ return new class extends Migration
             $table->string('error', 255)->nullable();
             // مستندٌ ونصٌّ ودقيقةٌ: الضغطُ المتكرّر لا يُرسل ثانيةً
             $table->string('idempotency_key', 64)->unique();
-            $table->foreignId('requested_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('requested_by')->nullable()->index()->constrained('users')->nullOnDelete();
             $table->timestamps();
         });
 
         Schema::table('invoices', function (Blueprint $table) {
-            $table->foreignId('signup_document_id')->nullable()->after('plan_id')
+            $table->foreignId('signup_document_id')->nullable()->after('plan_id')->index()
                 ->constrained('signup_request_documents')->nullOnDelete();
         });
     }

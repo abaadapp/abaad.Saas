@@ -812,7 +812,7 @@ export function QuoteTable({ quote }: { quote: Quote }) {
     };
 
     return (
-        <div className="overflow-x-auto" data-testid="quote-table">
+        <div className="no-scrollbar overflow-x-auto" data-testid="quote-table">
             <table className="w-full text-sm">
                 <thead>
                     <tr className="border-b text-[12px] text-[#6b7280]">

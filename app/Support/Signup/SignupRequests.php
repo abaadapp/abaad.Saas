@@ -24,7 +24,6 @@ use App\Support\Sectors;
 use App\Support\WhatsAppMode;
 use App\Support\WhatsAppPhone;
 use DomainException;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -206,12 +205,12 @@ final class SignupRequests
                 return $dup;
             }
 
-            try {
-                $request = SignupRequest::create($list + [
-                    'ref' => (string) Str::ulid(), 'client_key' => $clientKey, 'created_by' => $by->id, 'assigned_to' => $by->id,
-                    'status' => self::DRAFT,
-                ]);
-            } catch (UniqueConstraintViolationException) {
+            // ضغطتان معًا: الثانيةُ تصطدم بمفتاح الشاشة — في نقطة حفظٍ لا تُجهض المعاملة على PostgreSQL
+            $request = Contention::attempt(fn () => SignupRequest::create($list + [
+                'ref' => (string) Str::ulid(), 'client_key' => $clientKey, 'created_by' => $by->id, 'assigned_to' => $by->id,
+                'status' => self::DRAFT,
+            ]));
+            if ($request === null) {
                 return SignupRequest::where('client_key', $clientKey)->firstOrFail();
             }
 

@@ -7,10 +7,10 @@ use App\Models\SignupRequest;
 use App\Models\SignupRequestDocument;
 use App\Models\User;
 use App\Support\Activity;
+use App\Support\Contention;
 use App\Support\Pdf;
 use App\Support\PlatformDocuments;
 use DomainException;
-use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -63,74 +63,74 @@ final class SignupDocuments
             throw ValidationException::withMessages(['subscription.plan_id' => $e->getMessage()]);
         }
 
+        // رقمٌ سبقنا إليه طلبٌ آخر يصطدم — في نقطة حفظٍ (Contention) ثمّ نعيد الحساب
         for ($attempt = 0; $attempt < 3; $attempt++) {
-            try {
-                return DB::transaction(function () use ($request, $by, $reason, $payload, $quote) {
-                    $request = SignupRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
+            $doc = Contention::attempt(function () use ($request, $by, $reason, $payload, $quote) {
+                $request = SignupRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
 
-                    if (! in_array($request->status, [SignupRequests::DRAFT, SignupRequests::AWAITING_APPROVAL, SignupRequests::AWAITING_PAYMENT], true)
-                        || $request->payment_status === 'paid') {
-                        throw new DomainException(__('لا تصدر وثيقةٌ لطلبٍ مغلق.'));
-                    }
+                if (! in_array($request->status, [SignupRequests::DRAFT, SignupRequests::AWAITING_APPROVAL, SignupRequests::AWAITING_PAYMENT], true)
+                    || $request->payment_status === 'paid') {
+                    throw new DomainException(__('لا تصدر وثيقةٌ لطلبٍ مغلق.'));
+                }
 
-                    $current = $request->currentDocument();
-                    $snapshot = self::snapshot($request, $payload, $quote, ($current?->revision ?? 0) + 1);
-                    $hash = hash('sha256', json_encode(self::comparable($snapshot), JSON_UNESCAPED_UNICODE));
+                $current = $request->currentDocument();
+                $snapshot = self::snapshot($request, $payload, $quote, ($current?->revision ?? 0) + 1);
+                $hash = hash('sha256', json_encode(self::comparable($snapshot), JSON_UNESCAPED_UNICODE));
 
-                    // لم يتغيّر شيء منذ الوثيقة الحاليّة: هي نفسُها
-                    if ($current && $current->snapshot_hash === $hash && $request->document_status === 'issued') {
-                        return $current;
-                    }
-                    if ($current && mb_strlen(trim((string) $reason)) < 5) {
-                        throw ValidationException::withMessages(['reason' => __('اكتب سبب التعديل — الوثيقةُ الأولى لا تُعدَّل بصمت.')]);
-                    }
+                // لم يتغيّر شيء منذ الوثيقة الحاليّة: هي نفسُها
+                if ($current && $current->snapshot_hash === $hash && $request->document_status === 'issued') {
+                    return $current;
+                }
+                if ($current && mb_strlen(trim((string) $reason)) < 5) {
+                    throw ValidationException::withMessages(['reason' => __('اكتب سبب التعديل — الوثيقةُ الأولى لا تُعدَّل بصمت.')]);
+                }
 
-                    if ($current) {
-                        $current->update(['is_current' => false, 'status' => 'superseded', 'token_revoked_at' => now()]);
-                    }
+                if ($current) {
+                    $current->update(['is_current' => false, 'status' => 'superseded', 'token_revoked_at' => now()]);
+                }
 
-                    $token = Str::random(48);
-                    $days = max(1, (int) ($payload['document']['valid_days'] ?? self::LINK_DAYS));
-                    $doc = SignupRequestDocument::create([
-                        'signup_request_id' => $request->id,
-                        'number' => self::nextNumber(),
-                        'revision' => ($current?->revision ?? 0) + 1,
-                        'is_current' => true,
-                        'status' => 'issued',
-                        'snapshot' => $snapshot,
-                        'snapshot_hash' => $hash,
-                        'total' => $quote['total'],
-                        'token_hash' => hash('sha256', $token),
-                        'token_enc' => Crypt::encryptString($token),
-                        'token_expires_at' => now()->addDays($days),
-                        'valid_until' => now()->addDays($days),
-                        'change_reason' => $current ? mb_substr(trim((string) $reason), 0, 255) : null,
-                        'issued_by' => $by->id,
-                        'issued_at' => now(),
-                    ]);
+                $token = Str::random(48);
+                $days = max(1, (int) ($payload['document']['valid_days'] ?? self::LINK_DAYS));
+                $doc = SignupRequestDocument::create([
+                    'signup_request_id' => $request->id,
+                    'number' => self::nextNumber(),
+                    'revision' => ($current?->revision ?? 0) + 1,
+                    'is_current' => true,
+                    'status' => 'issued',
+                    'snapshot' => $snapshot,
+                    'snapshot_hash' => $hash,
+                    'total' => $quote['total'],
+                    'token_hash' => hash('sha256', $token),
+                    'token_enc' => Crypt::encryptString($token),
+                    'token_expires_at' => now()->addDays($days),
+                    'valid_until' => now()->addDays($days),
+                    'change_reason' => $current ? mb_substr(trim((string) $reason), 0, 255) : null,
+                    'issued_by' => $by->id,
+                    'issued_at' => now(),
+                ]);
 
-                    // ويُؤرشف PDF كما صدر — فشلُ المحرّك لا يُسقط الإصدار: اللقطةُ هي الأصل وتُرسم عند الطلب
-                    try {
-                        $path = 'signup-requests/'.$request->ref.'/'.$doc->number.'-r'.$doc->revision.'.pdf';
-                        Storage::disk('local')->put($path, (string) self::render($doc)->getContent());
-                        $doc->update(['pdf_path' => $path]);
-                    } catch (\Throwable $e) {
-                        Log::warning('signup document pdf archive failed', ['doc' => $doc->id, 'error' => $e->getMessage()]);
-                    }
+                // ويُؤرشف PDF كما صدر — فشلُ المحرّك لا يُسقط الإصدار: اللقطةُ هي الأصل وتُرسم عند الطلب
+                try {
+                    $path = 'signup-requests/'.$request->ref.'/'.$doc->number.'-r'.$doc->revision.'.pdf';
+                    Storage::disk('local')->put($path, (string) self::render($doc)->getContent());
+                    $doc->update(['pdf_path' => $path]);
+                } catch (\Throwable $e) {
+                    Log::warning('signup document pdf archive failed', ['doc' => $doc->id, 'error' => $e->getMessage()]);
+                }
 
-                    $request->update([
-                        'document_status' => 'issued',
-                        'total' => $quote['total'], 'renewal_amount' => $quote['renewal'],
-                        'status' => $request->status === SignupRequests::DRAFT ? SignupRequests::AWAITING_APPROVAL : $request->status,
-                    ]);
+                $request->update([
+                    'document_status' => 'issued',
+                    'total' => $quote['total'], 'renewal_amount' => $quote['renewal'],
+                    'status' => $request->status === SignupRequests::DRAFT ? SignupRequests::AWAITING_APPROVAL : $request->status,
+                ]);
 
-                    Activity::log('created', ($current ? 'أصدر مراجعةً جديدةً ' : 'أصدر وثيقةً مبدئيّةً ').$doc->number.' لطلب '.$request->company_name
-                        .($current ? ' — '.$reason : ''), ['business_id' => null, 'subject_id' => $request->id, 'subject_type' => 'signup_request']);
+                Activity::log('created', ($current ? 'أصدر مراجعةً جديدةً ' : 'أصدر وثيقةً مبدئيّةً ').$doc->number.' لطلب '.$request->company_name
+                    .($current ? ' — '.$reason : ''), ['business_id' => null, 'subject_id' => $request->id, 'subject_type' => 'signup_request']);
 
-                    return $doc;
-                });
-            } catch (UniqueConstraintViolationException) {
-                continue; // رقمٌ سبقنا إليه طلبٌ آخر — نعيد الحساب
+                return $doc;
+            });
+            if ($doc !== null) {
+                return $doc;
             }
         }
 

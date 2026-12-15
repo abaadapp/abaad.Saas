@@ -180,26 +180,20 @@ describe("معالج إضافة الشركة", () => {
         );
     });
 
-    it("المدينةُ ونوعُ النشاط يُكتبان كتابةً — والمعروفُ اقتراحٌ لا قيد", async () => {
+    it("المدينةُ ونوعُ النشاط يُكتبان كتابةً — لا قائمةَ تقيّد", async () => {
         mount();
         render(<Wizard />);
 
         const step = screen.getByTestId("step-company");
-        // لا قائمةَ اختيارٍ في الخطوة: الحقلان نصّيّان، وما ليس في القائمة يُكتب
+        // لا قائمةَ اختيارٍ ولا قائمةَ نظام التشغيل في الخطوة: الحقلان نصّيّان
         expect(step.querySelector("select")).toBeNull();
-        const type = step.querySelector(
-            'input[list="signup-business-types"]',
-        ) as HTMLInputElement;
-        const city = step.querySelector(
-            'input[list="signup-business-cities"]',
-        ) as HTMLInputElement;
+        expect(step.querySelector("datalist")).toBeNull();
+        const type = screen.getByTestId("business-type");
+        const city = screen.getByTestId("business-city");
         await userEvent.type(type, "مشتل نباتات");
         await userEvent.type(city, "بدبد");
         expect(type).toHaveValue("مشتل نباتات");
         expect(city).toHaveValue("بدبد");
-        expect(
-            step.querySelector("#signup-business-cities option"),
-        ).toHaveAttribute("value", "مسقط");
     });
 
     it("يتنقّل بالتالي والسابق وبالتبويب مباشرةً ويُبقي ما كُتب", async () => {

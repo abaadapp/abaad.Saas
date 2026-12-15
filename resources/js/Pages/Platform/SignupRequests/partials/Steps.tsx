@@ -277,33 +277,23 @@ export function CompanyStep({
                     required
                     error={errors["business.type"]}
                 >
-                    {/* كتابةٌ حرّة — والأنواعُ المعروفة اقتراحاتٌ لا قيد */}
+                    {/* كتابةٌ حرّة — لا قائمةَ تقيّد */}
                     <Input
+                        data-testid="business-type"
                         value={b.type}
                         disabled={locked}
-                        list="signup-business-types"
                         onChange={(e) => set("business.type", e.target.value)}
                         maxLength={100}
                     />
-                    <datalist id="signup-business-types">
-                        {options.types.map((x) => (
-                            <option key={x} value={x} />
-                        ))}
-                    </datalist>
                 </Field>
                 <Field label="المدينة" error={errors["business.city"]}>
                     <Input
+                        data-testid="business-city"
                         value={b.city}
                         disabled={locked}
-                        list="signup-business-cities"
                         onChange={(e) => set("business.city", e.target.value)}
                         maxLength={100}
                     />
-                    <datalist id="signup-business-cities">
-                        {options.cities.map((x) => (
-                            <option key={x} value={x} />
-                        ))}
-                    </datalist>
                 </Field>
                 <Field label="العنوان" error={errors["business.address"]}>
                     <Input

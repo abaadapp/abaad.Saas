@@ -230,6 +230,10 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 // عكسُ سداد سند المورّد (متجر سعود): السندُ والقيدُ كلاهما من المتجر B، والسببُ حاضرٌ كي لا يُردّ عند التحقّق
                 ['فواتير الموردين', 'post', 'admin.purchases.invoices.payments.reverse', ['id' => 'supplier_invoice', 'entry' => 'journal'], [], ['reason' => 'HACKED']],
                 ['فواتير الموردين', 'delete', 'admin.purchases.invoices.destroy', ['id' => 'supplier_invoice']],
+                // الجردُ المعتمد (#392): العدّ لـstock.count، والاعتماد لـstock.countApprove — كلُّها بمعرّفٍ من متجرٍ آخر
+                ['الجرد المعتمد', 'post', 'admin.inventory.stockCount.lines', ['id' => 'stock_count'], [], ['rows' => [1 => ['counted' => 1]]]],
+                ['الجرد المعتمد', 'post', 'admin.inventory.stockCount.approve', ['id' => 'stock_count'], [], ['note' => 'محاولة من متجرٍ آخر']],
+                ['الجرد المعتمد', 'post', 'admin.inventory.stockCount.void', ['id' => 'stock_count']],
                 ['إذونات الاستلام', 'post', 'admin.inventory.receipts.approve', ['id' => 'grn']],
                 ['إذونات الاستلام', 'post', 'admin.inventory.receipts.reject', ['id' => 'grn']],
                 ['نقل المخزون', 'post', 'admin.inventory.transfers.approve', ['id' => 'transfer'], [], ['self_approve' => 1]],

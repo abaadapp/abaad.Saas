@@ -1249,6 +1249,13 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::get('/inventory/export-pdf', [PdfController::class, 'inventoryReport'])->name('inventory.exportPdf');
     Route::get('/inventory/stocktake', [InventoryController::class, 'stocktake'])->name('inventory.stocktake');
     Route::post('/inventory/stocktake', [InventoryController::class, 'applyStocktake'])->middleware('may:'.Permissions::STOCK_COUNT)->name('inventory.stocktake.apply');
+    // جردٌ معتمدٌ يسبق تشغيل خصم المخزون (#392): العدّ لـstock.count، والاعتماد لصاحب النشاط/تشغيل السياسات (يتحقّق منه الخادم)
+    Route::get('/inventory/stock-count', [InventoryController::class, 'stockCount'])->name('inventory.stockCount');
+    Route::post('/inventory/stock-count', [InventoryController::class, 'startStockCount'])->middleware('may:'.Permissions::STOCK_COUNT)->name('inventory.stockCount.start');
+    Route::post('/inventory/stock-count/{id}/lines', [InventoryController::class, 'saveStockCount'])->middleware('may:'.Permissions::STOCK_COUNT)->name('inventory.stockCount.lines');
+    Route::post('/inventory/stock-count/empty', [InventoryController::class, 'approveEmptyStockCount'])->middleware('may:'.Permissions::STOCK_COUNT)->name('inventory.stockCount.empty');
+    Route::post('/inventory/stock-count/{id}/approve', [InventoryController::class, 'approveStockCount'])->name('inventory.stockCount.approve');
+    Route::post('/inventory/stock-count/{id}/void', [InventoryController::class, 'voidStockCount'])->middleware('may:'.Permissions::STOCK_COUNT)->name('inventory.stockCount.void');
     // التحويل بين الفروع — حركة واحدة بدل «صرف» ثم «إضافة»
 
     /*

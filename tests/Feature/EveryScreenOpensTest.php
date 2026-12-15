@@ -211,7 +211,7 @@ class EveryScreenOpensTest extends TestCase
      *
      * قائمةٌ صريحة: شاشةٌ تُضاف خلف سياسةٍ أو تُرفع من خلفها تُسقط الاختبارَ حتى تُكتب هنا.
      */
-    private const POLICY_GATED_SCREENS = ['admin.boutiques.invoiceReview'];
+    private const POLICY_GATED_SCREENS = ['admin.boutiques.invoiceReview', 'admin.inventory.stockCount'];
 
     /**
      * ‏‏ويومُ النشر كما هو: لا سياسةَ مشغّلة ولا متاحة. كلُّ شاشةٍ تُفتح كما في main، إلّا شاشاتِ

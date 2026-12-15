@@ -157,6 +157,8 @@ trait TwoFullShops
             // سندُ نقلٍ بين فرعين وطلبُ تزويد — بانتظار الموافقة، فيُطرق كلُّ بابٍ من أبوابهما
             'transfer' => $transfer = $this->row('branch_transfers', ['business_id' => $bid, 'number' => "TRF-{$tag}-1", 'status' => 'pending', 'from_branch_id' => $branch, 'to_branch_id' => $branch, 'from_branch_name' => "فرع {$tag}", 'to_branch_name' => "فرع {$tag}"]),
             'transfer_line' => $this->row('branch_transfer_lines', ['business_id' => $bid, 'branch_transfer_id' => $transfer, 'product_id' => $product, 'product_name' => "صنف {$tag}", 'requested_qty' => 1]),
+            // جردٌ معتمدٌ قيد العدّ (#392): تُطرق أبوابُ حفظ سطوره واعتماده وإلغائه من المتجر الآخر
+            'stock_count' => $this->row('stock_counts', ['business_id' => $bid, 'branch_id' => $branch, 'status' => 'counting', 'started_at' => now()]),
             'supply' => $this->row('branch_supply_requests', ['business_id' => $bid, 'number' => "SUP-{$tag}-1", 'branch_id' => $branch, 'branch_name' => "فرع {$tag}"]),
             'website' => $website,
             'page' => $this->row('website_pages', ['website_id' => $website, 'business_id' => $bid, 'key' => 'about', 'title' => "صفحة {$tag}", 'slug' => 'about-'.strtolower($tag)]),

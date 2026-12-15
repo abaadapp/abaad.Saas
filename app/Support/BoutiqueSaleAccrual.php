@@ -115,8 +115,17 @@ final class BoutiqueSaleAccrual
 
         $bid = (int) $order->business_id;
         $since = AccountingPolicies::since($bid, BoutiqueSwitches::SALE_ACCRUAL);
+        // وما عُكس قيدُه لإعادة قيده بقي ختمُه على صفّه (`release` بـ`$reaccrue`): من القاعدة داخل المعاملة نفسِها، فيتراجع معها —
+        // لا متغيّرَ ساكنًا يبقى في عاملِ طابورٍ طويل العمر بعد rollback فيُقيِّد بندًا لم يُعكس قيدُه
+        $kept = $items->filter(fn (OrderItem $i) => $i->boutique_accrual_class !== null && $i->boutique_accrued === null)
+            ->mapWithKeys(fn (OrderItem $i) => [(int) $i->id => (string) $i->boutique_accrual_class])->all();
 
-        if ($since === null) {
+        /*
+         * وبندٌ قُيّد يومَ بيعه يُقيَّد من جديد بعد تصحيحه ولو أُطفئ المفتاحُ الآن: «ما صدر أثناءه يبقى مستحقًّا إن أُطفئ».
+         * ومقبضُ المنصّة (`accounting_policy_kill`) لا يوقف هذا المسارَ عمدًا (m4): الحصّةُ قُيّدت أصلًا بإذنٍ ساريّ ولا تُترك
+         * نصفَ معكوسة؛ فالإيقافُ يمنع القيدَ الجديدَ لبنودٍ لم تُقيَّد قطّ، لا إعادةَ قيدِ ما قُيّد وصُحّح.
+         */
+        if ($since === null && $kept === []) {
             return;
         }
 
@@ -127,12 +136,16 @@ final class BoutiqueSaleAccrual
 
         foreach ($items as $item) {
             // ما بيع قبل التشغيل يبقى على طريق الورقة — ولا يُملأ بأثرٍ رجعيّ ولو صُحّح الطلبُ بعده
-            if ($item->created_at !== null && $item->created_at->lt($since)) {
+            $stamp = $kept[(int) $item->id] ?? null;
+            if ($stamp === null && ($since === null || ($item->created_at !== null && $item->created_at->lt($since)))) {
                 continue;
             }
 
             // وما لم يُصنَّف أو يبيعه البوتيكُ باسمه يبقى على الورقة: لا قيدَ يومَ البيع (`accountKeyFor`)
-            $decision = self::decide($boutiques->get($item->boutique_id), $at);
+            // والبندُ المقيَّد من قبل يبقى على تصنيفه المختوم لا على تصنيف اليوم
+            $decision = $stamp !== null
+                ? ['account' => $stamp === Boutique::CLASS_PRINCIPAL ? 'consigned_cogs' : 'boutique_shares', 'class' => $stamp]
+                : self::decide($boutiques->get($item->boutique_id), $at);
             if ($decision === null) {
                 continue;
             }
@@ -173,26 +186,59 @@ final class BoutiqueSaleAccrual
 
             OrderItem::whereKey($item->id)->update(['boutique_accrual_entry_id' => $entry->id]);
         }
+
+        // وما بقي ختمُه ولم يُقيَّد (صافيه صفر أو حملته ورقة أو لم يعد يُصنَّف) لا يُترك مقبضًا لقيدٍ لاحق
+        if ($kept !== []) {
+            OrderItem::whereIn('id', array_keys($kept))->whereNull('boutique_accrued')->whereNull('boutique_accrual_entry_id')->update(['boutique_accrual_class' => null]);
+        }
     }
 
     /**
      * يعكس قيدَ بندٍ لم تحمله ورقة — ويرفع وسمَه ليُقيَّد من جديدٍ بما يصير إليه (أو يسقط).
      *
      * بعد الورقة لا يُعكس شيء: القيدُ جزءٌ من دَينها، وما يُنقصه إشعارُ المرتجع.
+     *
+     * مع `$reaccrue` يبقى **ختمُ التصنيف** على صفّ البند (بلا مبلغٍ ولا قيد) ليعرف `accrue` أنّه كان مقيَّدًا فيُقيِّده من جديد
+     * بالتصنيف نفسِه؛ ويُعاد الختمُ ليُورَّث لبديلٍ يحلّ محلّه (`inherit`) — أو null إن لم يكن مقيَّدًا.
      */
-    public static function release(OrderItem $item, ?int $userId = null, ?string $reason = null): void
+    public static function release(OrderItem $item, ?int $userId = null, ?string $reason = null, bool $reaccrue = false): ?string
     {
-        $fresh = OrderItem::query()->whereKey($item->id)->first(['id', 'order_id', 'boutique_settlement_id', 'boutique_accrual_entry_id', 'boutique_accrued']);
+        // ما يخصّ طلب المنادي ومتجرَه وحدَهما — لا معرّفٌ يعبر إلى طلبٍ أو متجرٍ آخر
+        $bid = (int) Order::whereKey($item->order_id)->value('business_id');
+        $fresh = OrderItem::query()->whereKey($item->id)->where('order_id', $item->order_id)->first(['id', 'order_id', 'boutique_settlement_id', 'boutique_accrual_entry_id', 'boutique_accrued', 'boutique_accrual_class']);
 
         if ($fresh === null || $fresh->boutique_accrued === null || $fresh->boutique_settlement_id !== null) {
-            return;
+            return null;
         }
 
-        if ($fresh->boutique_accrual_entry_id !== null && ($entry = JournalEntry::find($fresh->boutique_accrual_entry_id))) {
+        if ($fresh->boutique_accrual_entry_id !== null && ($entry = JournalEntry::where('business_id', $bid)->find($fresh->boutique_accrual_entry_id))) {
             Ledger::reverse($entry, null, $userId, $reason);
         }
 
-        OrderItem::whereKey($item->id)->whereNull('boutique_settlement_id')->update(['boutique_accrued' => null, 'boutique_accrual_entry_id' => null, 'boutique_accrual_class' => null]);
+        $stamp = $fresh->boutique_accrual_class !== null ? (string) $fresh->boutique_accrual_class : null;
+
+        // وما قُيّد يومَ بيعه يبقى مقيَّدًا بما يصير إليه ولو أُطفئ المفتاحُ أو أُعيد تشغيلُه بعد البيع (`accrue`)
+        OrderItem::whereKey($item->id)->whereNull('boutique_settlement_id')->update([
+            'boutique_accrued' => null, 'boutique_accrual_entry_id' => null,
+            'boutique_accrual_class' => $reaccrue ? $stamp : null,
+        ]);
+
+        return $stamp;
+    }
+
+    /**
+     * بندٌ بديلٌ يرث ختمَ بندٍ عُكس قيدُه (`replaceLine`): يُقيَّد من جديد بتصنيف أصله ولو أُطفئ المفتاحُ بعد البيع.
+     * لا يرث إلّا إن كان من البوتيك نفسِه (التصنيفُ للبوتيك لا للبند) وفي الطلب نفسِه.
+     */
+    public static function inherit(OrderItem $replacement, ?string $stamp, ?int $oldBoutiqueId): void
+    {
+        if ($stamp === null || $replacement->boutique_id === null || (int) $replacement->boutique_id !== (int) $oldBoutiqueId) {
+            return;
+        }
+
+        OrderItem::whereKey($replacement->id)->where('order_id', $replacement->order_id)
+            ->whereNull('boutique_settlement_id')->whereNull('boutique_accrual_entry_id')->whereNull('boutique_accrued')
+            ->update(['boutique_accrual_class' => $stamp]);
     }
 
     /** يعكس كلَّ ما قُيّد لبنود هذا الطلب قبل ورقتها — إلغاؤه أو إعادةُ ترحيل بيعته */
@@ -267,20 +313,21 @@ final class BoutiqueSaleAccrual
 
     /**
      * حسابُ العرض لفرق التقريب في ورقةٍ حملت بنودًا قُيّدت يومَ بيعها — حسابُ ما قُيّد لها فعلًا (لا ما يقوله التصنيفُ اليوم)،
-     * وإلّا فالتصنيفُ الحاليّ (وكيلٌ إن لم يُعرف).
+     * وإلّا فالتصنيفُ الحاليّ إن كان صريحًا — وإلّا `null`: لا افتراضَ ضمنيّ لعرض الوكيل (4190) لمن لم يُصنَّف.
      *
      * @param  list<int>  $itemIds
      */
-    public static function accountFor(int $businessId, int $boutiqueId, array $itemIds = []): string
+    public static function accountFor(int $businessId, int $boutiqueId, array $itemIds = []): ?string
     {
         if ($itemIds !== []) {
-            $entryId = OrderItem::whereIn('id', $itemIds)->whereNotNull('boutique_accrual_entry_id')->orderBy('id')->value('boutique_accrual_entry_id');
-            $key = $entryId === null ? null : JournalEntry::find($entryId)?->lines()->where('debit', '>', 0)->with('account')->first()?->account?->system_key;
+            $entryId = OrderItem::whereIn('id', $itemIds)->whereIn('order_id', Order::where('business_id', $businessId)->select('id'))
+                ->whereNotNull('boutique_accrual_entry_id')->orderBy('id')->value('boutique_accrual_entry_id');
+            $key = $entryId === null ? null : JournalEntry::where('business_id', $businessId)->find($entryId)?->lines()->where('debit', '>', 0)->with('account')->first()?->account?->system_key;
             if (in_array($key, ['boutique_shares', 'consigned_cogs'], true)) {
                 return $key;
             }
         }
 
-        return self::accountKeyFor(Boutique::where('business_id', $businessId)->whereKey($boutiqueId)->first(['id', 'accrual_class', 'sold_in_name'])) ?? 'boutique_shares';
+        return self::accountKeyFor(Boutique::where('business_id', $businessId)->whereKey($boutiqueId)->first(['id', 'accrual_class', 'sold_in_name']));
     }
 }

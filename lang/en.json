@@ -12917,6 +12917,7 @@
     "مبيعات الشهر حسب اليوم": "This month's sales by day",
     "مبيعات السنة حسب الشهر": "This year's sales by month",
     "المبيعات في آخر ١٢ شهرًا": "Sales over the last 12 months",
+    "تعذّر تحديد حساب فرق التقريب لهذه الورقة: بنودها قُيّدت يوم البيع ولا يُعرف حسابُ قيدها. راجع تصنيف البوتيك قبل إصدارها.": "The rounding-difference account for this sheet cannot be determined: its items were recognised on the day of sale and the account of their entry is unknown. Review the boutique's classification before issuing it.",
     "على هذه الفاتورة قطعة بوتيك من طلب لا تُرجَع بالبنود الآن، وإلغاء طلبها طريقُها الوحيد — وإشعارٌ بمبلغٍ وحده يغلقه. ألغِ الطلب أوّلًا فيُسأل عن كل قطعة، ثم بِع من جديد ما يبقى مع العميل؛ أو سمِّ في الإشعار طلبًا ليست فيه قطعة بوتيك.": "This invoice carries a boutique piece from an order that cannot be returned by lines right now, so cancelling its order is its only return path, and an amount-only note would close it. Cancel the order first (it asks about every piece), then sell again whatever the customer keeps; or name in the note an order that has no boutique piece.",
     "أصدر إشعار «إرجاع» وقل في «قطع البوتيك» كم عاد من كل قطعة": "issue a “return” note and say under “Boutique pieces” how many of each piece came back",
     "سمِّ البنود المُرجَعة وحال كل قطعة (الإرجاع بالبنود)، أو ألغِ طلبها": "name the returned lines and the state of each piece (return by lines), or cancel its order",

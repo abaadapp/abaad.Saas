@@ -1150,8 +1150,11 @@ class Permissions
     public static function actionLabelsFor(?Business $business): array
     {
         $labels = self::actionLabels();
+        $labels = Boutiques::holds($business) ? $labels : array_diff_key($labels, array_flip(self::BOUTIQUE_ACTIONS));
 
-        return Boutiques::holds($business) ? $labels : array_diff_key($labels, array_flip(self::BOUTIQUE_ACTIONS));
+        // اعتمادُ الجرد المعتمد (#392) لا يُعرض ما دامت سياسةُ خصم المخزون غيرَ متاحة — شرطُ ظهور شاشته نفسُه.
+        // عرضٌ لا نزع: تعريفُ الفعل في ACTIONS يبقى، وما حُفظ لموظّفٍ يبقى في قائمته ويُحفظ كما هو.
+        return InvoiceStock::screenOpen() ? $labels : array_diff_key($labels, [self::STOCK_COUNT_APPROVE => true]);
     }
 
     /**

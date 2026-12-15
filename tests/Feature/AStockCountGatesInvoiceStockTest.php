@@ -740,11 +740,12 @@ class AStockCountGatesInvoiceStockTest extends TestCase
 
     public function test_while_the_policy_is_unavailable_the_count_screen_freezes_nothing(): void
     {
-        AccountingPolicies::fake(null);   // السجلُّ الحقيقيّ: كلُّ مفتاحٍ غيرُ متاح
-        $this->assertFalse(AccountingPolicies::available(InvoiceStock::KEY));
         $draft = $this->draft([$this->line($this->vase, 2)]);
+        // جردٌ بدأ والسياسةُ متاحةٌ (سجلُّ الاختبار)، ثمّ السجلُّ الحقيقيّ: كلُّ مفتاحٍ غيرُ متاح — لا شاشةَ ولا تجميد
         StockCounts::start($this->owner, $this->main->id);
-        $this->get(route('admin.inventory.stockCount'))->assertOk();
+        AccountingPolicies::fake(null);
+        $this->assertFalse(AccountingPolicies::available(InvoiceStock::KEY));
+        $this->get(route('admin.inventory.stockCount'))->assertNotFound();
         CustomerInvoices::issue($draft, $this->owner->id);
         $this->assertSame(CustomerInvoice::ISSUED, $draft->fresh()->status);
         $this->assertSame(100, $this->shelf($this->vase), 'لا خصمَ ولا تجميدَ ما دامت السياسة مغلقة');

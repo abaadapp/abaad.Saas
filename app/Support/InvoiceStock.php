@@ -79,6 +79,16 @@ final class InvoiceStock
         return AccountingPolicies::on($businessId, self::KEY);
     }
 
+    /**
+     * أتُفتح شاشةُ «الجرد المعتمد» وأبوابُها؟ — السياسةُ متاحةٌ في السجلّ وغيرُ موقوفة.
+     *
+     * غيرُ متاحةٍ (كما تُشحن): لا تبويبَ ولا شاشةَ ولا بابَ يكتب جردًا — فلا يرى تاجرٌ شيئًا ولا يتغيّر طريقُ أحد.
+     */
+    public static function screenOpen(): bool
+    {
+        return AccountingPolicies::available(self::KEY) && ! AccountingPolicies::killed(self::KEY);
+    }
+
     /** أتُخرج هذه الورقةُ من الرفّ؟ — بيعٌ مباشر في متجرٍ شغّل السياسة */
     public static function applies(CustomerInvoice $invoice): bool
     {

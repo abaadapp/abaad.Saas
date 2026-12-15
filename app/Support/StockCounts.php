@@ -97,6 +97,9 @@ final class StockCounts
     public static function start(User $by, ?int $branchId): StockCount
     {
         $bid = (int) $by->business_id;
+        if (! InvoiceStock::screenOpen()) {
+            throw new AuthorizationException(__('بدءُ الجرد لمن يملك صلاحية الجرد.'));
+        }
         if (! $by->may(Permissions::STOCK_COUNT)) {
             throw new AuthorizationException(__('بدءُ الجرد لمن يملك صلاحية الجرد.'));
         }

@@ -404,6 +404,7 @@ class InventoryController extends Controller
 
     public function stockCount()
     {
+        abort_unless(\App\Support\InvoiceStock::screenOpen(), 404);
         $bid = $this->bid();
         $user = auth()->user();
         $branches = \App\Models\Branch::where('business_id', $bid)->orderBy('id')->get(['id', 'name']);
@@ -429,6 +430,7 @@ class InventoryController extends Controller
 
     public function startStockCount(Request $request)
     {
+        abort_unless(\App\Support\InvoiceStock::screenOpen(), 404);
         $data = $request->validate(['branch_id' => ['nullable', 'integer']]);
         \App\Support\StockCounts::start($request->user(), $data['branch_id'] ?? null);
 
@@ -437,6 +439,7 @@ class InventoryController extends Controller
 
     public function saveStockCount(Request $request, int $id)
     {
+        abort_unless(\App\Support\InvoiceStock::screenOpen(), 404);
         $data = $request->validate(['rows' => ['required', 'array'], 'rows.*.counted' => ['nullable', 'integer', 'min:0'], 'rows.*.reason' => ['nullable', 'string', 'max:24'], 'rows.*.source_kind' => ['nullable', 'string', 'max:24'], 'rows.*.source_note' => ['nullable', 'string', 'max:1000'], 'rows.*.recounted' => ['nullable', 'boolean'], 'rows.*.approver_name' => ['nullable', 'string', 'max:120']], [], ['rows' => __('الأسطر'), 'rows.*.counted' => __('المعدود'), 'rows.*.reason' => __('السبب'), 'rows.*.source_kind' => __('مصدر الرصيد'), 'rows.*.source_note' => __('التفاصيل'), 'rows.*.recounted' => __('إعادة العدّ'), 'rows.*.approver_name' => __('اسم المعتمِد')]);
         $count = \App\Models\StockCount::where('business_id', $this->bid())->findOrFail($id);
         \App\Support\StockCounts::saveLines($request->user(), $count, $data['rows']);
@@ -446,6 +449,7 @@ class InventoryController extends Controller
 
     public function approveStockCount(Request $request, int $id)
     {
+        abort_unless(\App\Support\InvoiceStock::screenOpen(), 404);
         $data = $request->validate(['note' => ['required', 'string', 'max:500']]);
         $count = \App\Models\StockCount::where('business_id', $this->bid())->findOrFail($id);
         \App\Support\StockCounts::approve($request->user(), $count, $data['note']);
@@ -456,6 +460,7 @@ class InventoryController extends Controller
     /** المسار السهل لمتجرٍ أو فرعٍ جديدٍ بلا بضاعة: جردٌ فارغ يُعتمد في خطوة — والخادمُ يرفضه إن وُجد رصيدٌ لم يُعدّ */
     public function approveEmptyStockCount(Request $request)
     {
+        abort_unless(\App\Support\InvoiceStock::screenOpen(), 404);
         $data = $request->validate(['branch_id' => ['nullable', 'integer'], 'note' => ['required', 'string', 'max:500']]);
         $count = \App\Support\StockCounts::start($request->user(), $data['branch_id'] ?? null);
         \App\Support\StockCounts::approve($request->user(), $count, $data['note']);
@@ -465,6 +470,7 @@ class InventoryController extends Controller
 
     public function voidStockCount(Request $request, int $id)
     {
+        abort_unless(\App\Support\InvoiceStock::screenOpen(), 404);
         $count = \App\Models\StockCount::where('business_id', $this->bid())->findOrFail($id);
         \App\Support\StockCounts::void($request->user(), $count);
 

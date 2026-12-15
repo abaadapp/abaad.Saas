@@ -481,6 +481,17 @@ class ASignupRequestHoldsAnAgreementBeforeAnyShopExistsTest extends TestCase
             ->assertStatus(422)->assertJsonValidationErrors(['business.name']);
     }
 
+    public function test_the_city_and_the_activity_type_are_written_freely_and_reach_the_company(): void
+    {
+        // المدينةُ ونوعُ النشاط يُكتبان كتابةً في المعالج — ما ليس في القائمة يُقبل ويصل الشركةَ كما كُتب
+        $r = $this->ready(['business' => ['type' => 'مشتل نباتات داخليّة', 'city' => 'ولاية بدبد']]);
+        $this->assertSame('مشتل نباتات داخليّة', $r->payload['business']['type']);
+
+        $shop = SignupRequests::create($r->fresh(), 'nada', 'Pa55word!x', $this->platform)['business'];
+        $this->assertSame('مشتل نباتات داخليّة', $shop->type);
+        $this->assertSame('ولاية بدبد', $shop->city);
+    }
+
     public function test_the_list_and_the_wizard_open_and_an_unfinished_request_is_not_a_company(): void
     {
         $r = $this->issued();

@@ -118,6 +118,7 @@ use App\Http\Controllers\Pos\TillCatalogController;
 use App\Http\Controllers\Pos\TillCustomerController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicDocumentController;
+use App\Http\Controllers\SuperAdmin\SignupRequestController;
 use App\Http\Controllers\PublishedSiteController;
 use App\Http\Controllers\ReviewInviteController;
 use App\Http\Controllers\RouteGroupController;
@@ -472,6 +473,25 @@ Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:su
     // التسجيلاتُ الذاتيّة — بلا بابٍ في الشريط، تُبلغ من قسمها في صفحة الشركات (و`{id}` رقميٌّ فلا يلتقطها)
     Route::get('/businesses/self-signups', [SelfSignupController::class, 'index'])->name('businesses.self-signups.index');
     Route::post('/businesses', [BusinessController::class, 'store'])->name('businesses.store');
+
+    /*
+     * طلباتُ التسجيل — الاتفاقُ قبل الشركة. المسوّدةُ والوثيقةُ المبدئيّة والموافقةُ والسدادُ
+     * والإرسالُ هنا؛ والشركةُ لا تُنشأ إلّا بـ`createAccount`. قبل `businesses/{id}` كي لا يبتلعها نمطه.
+     */
+    Route::get('/signup-requests', [SignupRequestController::class, 'index'])->name('signup-requests.index');
+    Route::get('/signup-requests/new', [SignupRequestController::class, 'wizard'])->name('signup-requests.new');
+    Route::get('/signup-requests/{id}/edit', [SignupRequestController::class, 'wizard'])->whereNumber('id')->name('signup-requests.edit');
+    Route::post('/signup-requests/quote', [SignupRequestController::class, 'quote'])->middleware('throttle:120,1')->name('signup-requests.quote');
+    Route::post('/signup-requests', [SignupRequestController::class, 'save'])->middleware('throttle:60,1')->name('signup-requests.store');
+    Route::put('/signup-requests/{id}', [SignupRequestController::class, 'save'])->whereNumber('id')->middleware('throttle:60,1')->name('signup-requests.update');
+    Route::post('/signup-requests/{id}/issue', [SignupRequestController::class, 'issue'])->whereNumber('id')->middleware('throttle:30,1')->name('signup-requests.issue');
+    Route::post('/signup-requests/{id}/approve', [SignupRequestController::class, 'approve'])->whereNumber('id')->name('signup-requests.approve');
+    Route::post('/signup-requests/{id}/payment', [SignupRequestController::class, 'payment'])->whereNumber('id')->name('signup-requests.payment');
+    Route::post('/signup-requests/{id}/cancel', [SignupRequestController::class, 'cancel'])->whereNumber('id')->name('signup-requests.cancel');
+    Route::post('/signup-requests/{id}/send', [SignupRequestController::class, 'send'])->whereNumber('id')->middleware('throttle:10,1')->name('signup-requests.send');
+    Route::post('/signup-requests/{id}/link', [SignupRequestController::class, 'link'])->whereNumber('id')->name('signup-requests.link');
+    Route::post('/signup-requests/{id}/account', [SignupRequestController::class, 'createAccount'])->whereNumber('id')->middleware('throttle:10,1')->name('signup-requests.account');
+    Route::get('/signup-requests/{id}/documents/{docId}/pdf', [SignupRequestController::class, 'pdf'])->whereNumber(['id', 'docId'])->name('signup-requests.pdf');
     Route::get('/businesses/{id}', [SuperAdminPageController::class, 'businessesShow'])->name('businesses.show');
     Route::get('/businesses/{id}/edit', [SuperAdminPageController::class, 'businessesEdit'])->name('businesses.edit');
     Route::put('/businesses/{id}', [BusinessController::class, 'update'])->name('businesses.update');
@@ -2788,6 +2808,15 @@ Route::get('/sitemap.xml', [SitemapController::class, 'platform'])->name('sitema
 Route::get('/i/{token}', [PublicDocumentController::class, 'show'])
     ->where('token', '[A-Za-z0-9]{22}')
     ->name('paper.show');
+
+/*
+ * الوثيقةُ المبدئيّة لعميلٍ لم تُنشأ شركتُه بعد — برمزٍ طويلٍ عشوائيّ ينتهي ويُلغى (`SignupDocuments`).
+ * بلا حارس: الواقفُ أمامها عميلٌ لا حساب له. والتحديدُ بالمعدّل يقيّد التخمين.
+ */
+Route::get('/q/{token}', [\App\Http\Controllers\PublicSignupQuoteController::class, 'show'])
+    ->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:60,1,signup-quote')->name('signup-quote.show');
+Route::get('/q/{token}/pdf', [\App\Http\Controllers\PublicSignupQuoteController::class, 'pdf'])
+    ->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:60,1,signup-quote')->name('signup-quote.pdf');
 
 /*
  * بابُ الرأي — ما يكتب فيه الزبونُ تقييمَه بيده.

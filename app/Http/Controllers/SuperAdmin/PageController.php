@@ -950,7 +950,7 @@ class PageController extends Controller
             : Storage::disk('public')->url($logo);
     }
 
-    private function businessOptions(): array
+    public function businessOptions(): array
     {
         return [
             'types' => BusinessTypes::TYPES,

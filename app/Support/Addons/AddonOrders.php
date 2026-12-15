@@ -255,6 +255,56 @@ final class AddonOrders
     }
 
     /**
+     * طلبُ إضافةٍ على فاتورةٍ **موجودة** — فاتورةُ طلب التسجيل المجمَّعة، لا فاتورةٌ لكلّ إضافة.
+     *
+     * سعرُه ما اتُّفق عليه في العرض (`SignupQuote`) لا ما في الكتالوج اليوم، ولا تُشترط فيه أهليّةُ
+     * الباقة: الاشتراكُ المخصَّص يبيع ما خارجَها. ويُحرس بما يحرسه غيرُه: لا مكرَّرٌ ولا ساريةٌ
+     * ولا مشمولةٌ في الباقة. ولا يكتب فاتورةً — فلا إيرادَ يُحسب مرّتين، والاستحقاقُ يُفعَّل بسداد
+     * الفاتورة التي حملته (`settle`).
+     */
+    public static function onInvoice(Business $business, SubscriptionAddon $addon, string $cycle, int $quantity, float $unitPrice, Invoice $invoice, ?User $by = null): AddonOrder
+    {
+        if ((int) $invoice->business_id !== (int) $business->id) {
+            throw new DomainException(__('فاتورةٌ لمتجرٍ آخر.'));
+        }
+        if (! in_array($cycle, Catalog::CYCLES, true)) {
+            throw new DomainException(__('اختر دورةً شهريّةً أو نصف سنويّةٍ أو سنويّة.'));
+        }
+        if (self::modeFor($business, $addon) === Catalog::INCLUDED) {
+            throw new DomainException(__('«:n» مشمولةٌ في باقتك — لا تُشترى مرّتين.', ['n' => $addon->name]));
+        }
+
+        $quantity = Catalog::counted($addon->unit) ? $quantity : 1;
+        if ($quantity < 1 || $quantity > Catalog::MAX_QUANTITY || $unitPrice < 0) {
+            throw new DomainException(__('العدد بين 1 و:max.', ['max' => Catalog::MAX_QUANTITY]));
+        }
+
+        return DB::transaction(function () use ($business, $addon, $cycle, $quantity, $unitPrice, $invoice, $by) {
+            $order = AddonOrder::create([
+                'business_id' => $business->id,
+                'subscription_addon_id' => $addon->id,
+                'kind' => self::KIND_NEW,
+                'cycle' => $cycle,
+                'pricing' => $addon->pricing,
+                'quantity' => $quantity,
+                'unit_price' => round($unitPrice, 3),
+                'amount' => round($unitPrice * $quantity, 3),
+                'status' => self::INVOICED,
+                'open_key' => 'new:'.$business->id.':'.$addon->id,
+                'invoice_id' => $invoice->id,
+                'requested_by' => $by?->id,
+                'requested_by_name' => $by?->name,
+            ]);
+
+            Activity::log('created', 'أُضيفت إضافة «'.$addon->name.'» إلى فاتورة طلب التسجيل '.$invoice->number, [
+                'business_id' => $business->id, 'subject_id' => $order->id, 'subject_type' => 'addon_order',
+            ]);
+
+            return $order;
+        });
+    }
+
+    /**
      * إلغاءُ طلبٍ لم يُسدَّد — وفاتورتُه المصدَّرة تُلغى معه وتبقى في دفترها.
      */
     public static function cancel(AddonOrder $order, ?string $why = null): AddonOrder
@@ -270,6 +320,10 @@ final class AddonOrders
                 $invoice = Invoice::whereKey($order->invoice_id)->lockForUpdate()->first();
                 if ($invoice && $invoice->status === Billing::PAID) {
                     throw new DomainException(__('سُدّدت فاتورة هذا الطلب — لا يُلغى.'));
+                }
+                // والفاتورةُ المجمَّعة تحمل غيرَ هذا الطلب: إلغاؤها كلُّها قرارٌ على الفاتورة لا على إضافةٍ منها
+                if ($invoice && $invoice->signup_document_id) {
+                    throw new DomainException(__('هذه الإضافة على فاتورةٍ مجمَّعة لطلب تسجيل — تُلغى الفاتورة كلُّها لا إضافةٌ منها.'));
                 }
                 $invoice?->update(['status' => Billing::CANCELLED]);
             }
@@ -298,17 +352,19 @@ final class AddonOrders
      */
     public static function settle(Invoice $invoice): void
     {
-        $order = AddonOrder::where('invoice_id', $invoice->id)->where('status', self::INVOICED)->lockForUpdate()->first();
+        /*
+         * فاتورةُ الإضافة القديمة لها طلبٌ واحد. والفاتورةُ المجمَّعة لطلب التسجيل (`onInvoice`)
+         * تحمل طلباتِ إضافاتها كلَّها — فتُفعَّل كلُّها هنا معًا في معاملة السداد نفسِها.
+         */
+        $orders = AddonOrder::where('invoice_id', $invoice->id)->where('status', self::INVOICED)->lockForUpdate()->get();
 
-        if (! $order) {
-            return;
+        foreach ($orders as $order) {
+            if ((int) $order->business_id !== (int) $invoice->business_id) {
+                throw new DomainException(__('طلب هذه الفاتورة لمتجرٍ آخر، فلم يُسجَّل السداد.'));
+            }
+
+            self::activate($order);
         }
-
-        if ((int) $order->business_id !== (int) $invoice->business_id) {
-            throw new DomainException(__('طلب هذه الفاتورة لمتجرٍ آخر، فلم يُسجَّل السداد.'));
-        }
-
-        self::activate($order);
     }
 
     /**

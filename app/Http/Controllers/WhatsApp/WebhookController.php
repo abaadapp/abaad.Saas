@@ -294,6 +294,8 @@ class WebhookController extends Controller
         foreach ((array) ($value['statuses'] ?? []) as $status) {
             $status = (array) $status;
             $this->applyStatus($connection, $status);
+            // ‏‏وحالةُ وثيقة طلب التسجيل المرسَلة من رقم المبيعات — تُرفع ولا تُنزَل
+            \App\Support\Signup\SignupQuoteWhatsApp::applyStatus($status);
             // ‏‏وما تقوله Meta عن احتساب الرسالة يُحفظ كما قيل، وفشلٌ بسبب الدفع يوقف ما بعده من هذا الرقم
             WhatsAppPrices::record($connection, $status);
 

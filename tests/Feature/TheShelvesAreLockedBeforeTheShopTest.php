@@ -490,6 +490,10 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $a = $this->product('أ', 10);
         $b = $this->product('ب', 10);
         $branch = \App\Models\Branch::where('business_id', $this->shop->id)->firstOrFail();
+        // الجردُ لا يبدأ والسياسةُ غيرُ متاحةٍ في السجلّ الحقيقيّ: سجلُّ الاختبار يتيحها
+        $registry = \App\Support\AccountingPolicies::registry();
+        $registry[\App\Support\InvoiceStock::KEY]['available'] = true;
+        \App\Support\AccountingPolicies::fake($registry);
         $count = \App\Support\StockCounts::start($this->owner, $branch->id);
         \App\Support\StockCounts::saveLines($this->owner, $count, [$b->id => ['counted' => 90, 'reason' => 'loss'], $a->id => ['counted' => 90, 'reason' => 'loss']]);
 

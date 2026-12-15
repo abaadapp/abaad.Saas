@@ -9,7 +9,7 @@ set -uo pipefail
 umask 077
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 TOOL="${TOOL:-$ROOT/ops/backup/abaad-backup}"   # a mutation run points it at a broken copy
-SCRIPT="$ROOT/ops/readonly-measure/measure-q13-397.sh"
+SCRIPT="${SCRIPT:-$ROOT/ops/readonly-measure/measure-q13-397.sh}"
 APP_ROOT="${APP_ROOT:?set APP_ROOT to a checkout that has vendor/ and the migrations}"
 W="$(mktemp -d "${TMPDIR:-/tmp}/abaad-measure-test.XXXXXX")"; [ -n "$W" ] && [ -d "$W" ] || exit 1
 SOCK="$(mktemp -d /tmp/abm.XXXXXX)"
@@ -80,6 +80,7 @@ check "M03d ps -eo args, sampled every 0.1s during the run, never showed (on any
 check "M05 the 'abaad' database is byte-for-byte unchanged (dump checksum) and no database or role was added" test "$FP0" = "$(fingerprint)" -a "$DBS0" = "$(Q postgres 'select count(*) from pg_database')" -a "$ROLES0" = "$(Q postgres 'select count(*) from pg_roles')"
 check "M06 no customer name, phone or ledger text in the output" bash -c "! grep -qiE 'PIIPERSON|99887766|paid in cash|manual dues|unrelated adjustment' '$W/run.out' '$W/run.err'"
 check "M07 no error from the SQL (stderr has no ERROR)" bash -c "! grep -q 'ERROR' '$W/run.err'"
+check "M07b T-9: no psql warning either (an apostrophe inside an echo prints 'unterminated quoted string' and cuts the line)" bash -c "! grep -qi 'unterminated' '$W/run.err' '$W/run.out'"
 
 # Q-13 on orders: the SQL against numbers computed by the app's own money code
 python3 - "$W" <<'PY' > "$W/q13.check"

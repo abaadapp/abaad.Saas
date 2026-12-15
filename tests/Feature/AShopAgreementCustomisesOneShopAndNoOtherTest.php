@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Business;
+use App\Models\Setting;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionAgreement;
 use App\Support\Addons\AddonOrders;
@@ -12,7 +13,9 @@ use App\Support\InstagramLink;
 use App\Support\PlanFeatures;
 use App\Support\PlanLimits;
 use App\Support\WhatsAppFeature;
+use App\Support\WhatsAppOnboarding;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 use Tests\Support\SubscriptionAddons;
 use Tests\TestCase;
@@ -185,5 +188,31 @@ class AShopAgreementCustomisesOneShopAndNoOtherTest extends TestCase
 
         [$old] = $this->shop('enterprise', 'old@x.om');
         $this->assertTrue(InstagramLink::entitled($old));
+    }
+
+    public function test_the_link_routes_refuse_each_whatsapp_kind_without_its_own_entitlement(): void
+    {
+        [$a, $owner] = $this->shop('enterprise', 'a@x.om');
+        $a->forceFill(['whatsapp_own_allowed' => true])->save();
+        $this->agree($a, [], [], true);
+        AddonOrders::grant($a, $this->sell(Catalog::WA_API), 1, now()->addMonth()->toDateString(), 'اختبار الفصل', $this->platform);
+
+        // اشترى API وحده: التعايشُ (واتساب بزنس) يُردّ في الخادم قبل أيّ نداءٍ إلى Meta
+        config(['whatsapp.app_id' => '123456789012345', 'whatsapp.app_secret' => 'test-secret-not-a-real-one', 'whatsapp.config_id' => '2177821789438050', 'whatsapp.api_version' => 'v26.0', 'whatsapp.coexistence_enabled' => true]);
+        Setting::updateOrCreate(['business_id' => null, 'key' => 'whatsapp_enabled'], ['value' => '1']);
+        Http::fake();
+        $this->actingAs($owner)->post(route('admin.integrations.whatsapp.embedded.callback'), [
+            'code' => 'code-0123456789', 'type' => WhatsAppOnboarding::COEXISTENCE,
+        ])->assertSessionHasErrors(['code' => __('هذا النوع من ربط واتساب ليس ضمن اشتراكك — راجع أبعاد.')]);
+        Http::assertNothingSent();
+
+        // ومن لم يشترِ شيئًا (المؤسسات بإشعاراتها) يُردّ عن اللصق اليدويّ لـAPI كذلك
+        [$b, $ownerB] = $this->shop('enterprise', 'b@x.om');
+        $b->forceFill(['whatsapp_own_allowed' => true])->save();
+        $this->agree($b, [], [], true);
+        $this->actingAs($ownerB)->post(route('admin.integrations.whatsapp.connect'), [
+            'waba_id' => 'W', 'phone_number_id' => 'P', 'access_token' => 'pasted-token-value-0123456789',
+        ])->assertSessionHasErrors('access_token');
+        Http::assertNothingSent();
     }
 }

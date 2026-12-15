@@ -277,27 +277,22 @@ export function CompanyStep({
                     required
                     error={errors["business.type"]}
                 >
-                    <Select
+                    {/* كتابةٌ حرّة — لا قائمةَ تقيّد */}
+                    <Input
+                        data-testid="business-type"
                         value={b.type}
                         disabled={locked}
-                        placeholder="اختر"
                         onChange={(e) => set("business.type", e.target.value)}
-                        options={options.types.map((x) => ({
-                            label: x,
-                            value: x,
-                        }))}
+                        maxLength={100}
                     />
                 </Field>
                 <Field label="المدينة" error={errors["business.city"]}>
-                    <Select
+                    <Input
+                        data-testid="business-city"
                         value={b.city}
                         disabled={locked}
-                        placeholder="اختر"
                         onChange={(e) => set("business.city", e.target.value)}
-                        options={options.cities.map((x) => ({
-                            label: x,
-                            value: x,
-                        }))}
+                        maxLength={100}
                     />
                 </Field>
                 <Field label="العنوان" error={errors["business.address"]}>

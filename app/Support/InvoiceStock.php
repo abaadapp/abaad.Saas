@@ -86,7 +86,8 @@ final class InvoiceStock
      */
     public static function screenOpen(): bool
     {
-        return AccountingPolicies::available(self::KEY) && ! AccountingPolicies::killed(self::KEY);
+        // سجلٌّ بديلٌ بلا هذا المفتاح (اختبارات): مغلق، لا خطأ
+        return array_key_exists(self::KEY, AccountingPolicies::registry()) && AccountingPolicies::available(self::KEY) && ! AccountingPolicies::killed(self::KEY);
     }
 
     /** أتُخرج هذه الورقةُ من الرفّ؟ — بيعٌ مباشر في متجرٍ شغّل السياسة */

@@ -9,6 +9,7 @@ use App\Models\Subscription;
 use App\Support\Addons\AddonOrders;
 use App\Support\Addons\Entitlements;
 use App\Support\Addons\PricingPolicy;
+use App\Support\Agreements\Agreement;
 use Carbon\CarbonInterface;
 use DomainException;
 use Illuminate\Support\Facades\DB;
@@ -95,6 +96,19 @@ class Billing
      */
     public static function price(Business $business, string $cycle): float
     {
+        /*
+         * ═══ والاتفاقُ الخاصّ يسبق الكتالوج ═══
+         *
+         * شركةٌ اتُّفق معها على سعر تجديدٍ (`subscription_agreements.renewal_price`) تُجدَّد به — لا بسعر
+         * الباقة العامّ يومَ التجديد: تعديلُ الكتالوج لا يغيّر اتفاقًا. ويسري للدورة المتَّفق عليها وعلى
+         * الباقة المرجعيّة نفسِها وحدهما؛ دورةٌ أخرى أو باقةٌ أخرى اتفاقٌ جديد، فتُسعَّر من الكتالوج.
+         */
+        $agreement = Agreement::of($business);
+        if ($agreement !== null && $agreement->renewal_price !== null && $agreement->cycle === $cycle
+            && (int) $agreement->reference_plan_id === (int) $business->plan_id) {
+            return (float) $agreement->renewal_price;
+        }
+
         return PricingPolicy::planPrice($business, $cycle);
     }
 

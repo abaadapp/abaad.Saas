@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Business;
 use App\Models\ChannelAutomationRun;
 use App\Models\InstagramConnection;
 use App\Models\InstagramDataDeletion;
@@ -238,7 +239,7 @@ class InstagramWebhooks
     /** اتفاقٌ جديد بلا استحقاق إنستقرام: لا تُحفظ رسائلُه ولا تُشغَّل ردودُه */
     private static function entitled(int $businessId): bool
     {
-        $business = \App\Models\Business::find($businessId);
+        $business = Business::find($businessId);
 
         return $business !== null && InstagramLink::entitled($business);
     }

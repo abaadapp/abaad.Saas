@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Support\Activity;
 use App\Support\Pdf;
 use App\Support\PlatformDocuments;
-use App\Support\Tenancy;
 use DomainException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\Crypt;

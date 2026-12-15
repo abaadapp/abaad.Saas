@@ -5,6 +5,7 @@ namespace App\Support\Signup;
 use App\Models\Business;
 use App\Models\Plan;
 use App\Models\SubscriptionAddon;
+use App\Support\Addons\AddonOrders;
 use App\Support\Addons\Catalog;
 use App\Support\Addons\PricingPolicy;
 use App\Support\Agreements\Agreement;
@@ -92,7 +93,14 @@ final class SignupQuote
             'type' => 'plan', 'code' => 'plan:'.$plan->id, 'name' => $plan->name,
             'cycle' => $cycle, 'quantity' => 1, 'unit' => self::omr($planPrice), 'total' => self::omr($planPrice),
         ]];
-        $recurring = $planPrice;
+        // التجديدُ: سعرُ تجديد الباقة المتَّفق عليه (وإلّا سعرُها المتَّفق) + الإضافاتُ المتكرّرة بأسعارها
+        $planRenewal = isset($pricing['renewal_price']) && $pricing['renewal_price'] !== '' && $pricing['renewal_price'] !== null
+            ? self::baisa($pricing['renewal_price'])
+            : $planPrice;
+        if ($planRenewal < 0) {
+            throw new DomainException(__('السعر لا يكون سالبًا.'));
+        }
+        $recurring = $planRenewal;
         $subtotal = $planPrice;
 
         $seen = [];
@@ -106,7 +114,7 @@ final class SignupQuote
             }
             $seen[$addon->id] = true;
 
-            $mode_ = \App\Support\Addons\AddonOrders::modeFor(new Business(['plan_id' => $plan->id]), $addon);
+            $mode_ = AddonOrders::modeFor(new Business(['plan_id' => $plan->id]), $addon);
             if ($mode_ === Catalog::INCLUDED) {
                 throw new DomainException(__('«:n» مشمولةٌ في الباقة — لا تُفوتَر مرّتين.', ['n' => $addon->name]));
             }
@@ -200,12 +208,7 @@ final class SignupQuote
         $tax = (int) round($net * $rate / 100);
         $total = $net + $tax;
 
-        $renewal = isset($pricing['renewal_price']) && $pricing['renewal_price'] !== '' && $pricing['renewal_price'] !== null
-            ? self::baisa($pricing['renewal_price'])
-            : $recurring;
-        if ($renewal < 0) {
-            throw new DomainException(__('السعر لا يكون سالبًا.'));
-        }
+        $renewal = $recurring;
 
         return [
             'mode' => $mode,
@@ -217,6 +220,7 @@ final class SignupQuote
             'tax' => ['rate' => $rate, 'amount' => self::omr($tax), 'applicable' => $rate > 0],
             'total' => self::omr($total),
             'renewal' => self::omr($renewal),
+            'plan_renewal' => self::omr($planRenewal),
             'currency' => 'OMR',
             'limits' => self::limits($plan, $agreement),
             'features' => self::features($plan, $agreement, $lines),
@@ -229,7 +233,7 @@ final class SignupQuote
         return [
             'mode' => $mode, 'cycle' => $cycle, 'plan' => $plan ? ['id' => $plan->id, 'name' => $plan->name] : null,
             'lines' => [], 'subtotal' => 0.0, 'discount' => ['type' => null, 'value' => null, 'amount' => 0.0],
-            'tax' => ['rate' => 0.0, 'amount' => 0.0, 'applicable' => false], 'total' => 0.0, 'renewal' => 0.0,
+            'tax' => ['rate' => 0.0, 'amount' => 0.0, 'applicable' => false], 'total' => 0.0, 'renewal' => 0.0, 'plan_renewal' => null,
             'currency' => 'OMR', 'limits' => [], 'features' => [],
         ];
     }

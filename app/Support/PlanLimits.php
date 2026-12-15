@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Branch;
 use App\Models\Business;
+use App\Models\Plan;
 use App\Models\Product;
 use App\Models\User;
 use App\Support\Addons\Entitlements;
@@ -127,7 +128,7 @@ class PlanLimits
      *
      * @return list<string>
      */
-    public static function exceededBy(Business $business, \App\Models\Plan $plan): array
+    public static function exceededBy(Business $business, Plan $plan): array
     {
         $over = [];
 

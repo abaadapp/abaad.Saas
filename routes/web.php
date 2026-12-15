@@ -118,7 +118,7 @@ use App\Http\Controllers\Pos\TillCatalogController;
 use App\Http\Controllers\Pos\TillCustomerController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PublicDocumentController;
-use App\Http\Controllers\SuperAdmin\SignupRequestController;
+use App\Http\Controllers\PublicSignupQuoteController;
 use App\Http\Controllers\PublishedSiteController;
 use App\Http\Controllers\ReviewInviteController;
 use App\Http\Controllers\RouteGroupController;
@@ -150,6 +150,7 @@ use App\Http\Controllers\SuperAdmin\RecoveryController;
 use App\Http\Controllers\SuperAdmin\SectorController;
 use App\Http\Controllers\SuperAdmin\SelfSignupController;
 use App\Http\Controllers\SuperAdmin\SettingController;
+use App\Http\Controllers\SuperAdmin\SignupRequestController;
 use App\Http\Controllers\SuperAdmin\SubscriptionController;
 use App\Http\Controllers\SuperAdmin\TillCatalogSwitchController;
 use App\Http\Controllers\SuperAdmin\UserController;
@@ -2813,9 +2814,9 @@ Route::get('/i/{token}', [PublicDocumentController::class, 'show'])
  * الوثيقةُ المبدئيّة لعميلٍ لم تُنشأ شركتُه بعد — برمزٍ طويلٍ عشوائيّ ينتهي ويُلغى (`SignupDocuments`).
  * بلا حارس: الواقفُ أمامها عميلٌ لا حساب له. والتحديدُ بالمعدّل يقيّد التخمين.
  */
-Route::get('/q/{token}', [\App\Http\Controllers\PublicSignupQuoteController::class, 'show'])
+Route::get('/q/{token}', [PublicSignupQuoteController::class, 'show'])
     ->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:60,1,signup-quote')->name('signup-quote.show');
-Route::get('/q/{token}/pdf', [\App\Http\Controllers\PublicSignupQuoteController::class, 'pdf'])
+Route::get('/q/{token}/pdf', [PublicSignupQuoteController::class, 'pdf'])
     ->where('token', '[A-Za-z0-9]{48}')->middleware('throttle:60,1,signup-quote')->name('signup-quote.pdf');
 
 /*

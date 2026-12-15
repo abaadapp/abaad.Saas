@@ -7,9 +7,9 @@ use App\Models\BusinessAddon;
 use App\Models\Order;
 use App\Models\Plan;
 use App\Support\Addons\Catalog;
-use App\Support\Agreements\Agreement;
 use App\Support\Addons\Entitlements;
 use App\Support\Addons\PricingPolicy;
+use App\Support\Agreements\Agreement;
 
 /**
  * قدرات الباقة — ما تفتحه فعلًا، لا ما تعد به في صفحة التسعير.

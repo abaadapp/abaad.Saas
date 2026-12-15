@@ -3,8 +3,8 @@
 namespace App\Support\Signup;
 
 use App\Models\Business;
+use App\Models\CrmLead;
 use App\Models\Invoice;
-use App\Models\Plan;
 use App\Models\SignupRequest;
 use App\Models\Subscription;
 use App\Models\SubscriptionAddon;
@@ -16,6 +16,7 @@ use App\Support\Agreements\Agreement;
 use App\Support\Billing;
 use App\Support\BusinessTypes;
 use App\Support\Contention;
+use App\Support\Crm;
 use App\Support\CrmLeads;
 use App\Support\MerchantAccount;
 use App\Support\NewMerchantSubscription;
@@ -23,11 +24,12 @@ use App\Support\Sectors;
 use App\Support\WhatsAppMode;
 use App\Support\WhatsAppPhone;
 use DomainException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Support\Facades\Validator;
 
 /**
  * طلبُ التسجيل — الاتفاقُ مع عميلٍ قبل أن توجد شركتُه.
@@ -209,7 +211,7 @@ final class SignupRequests
                     'ref' => (string) Str::ulid(), 'client_key' => $clientKey, 'created_by' => $by->id, 'assigned_to' => $by->id,
                     'status' => self::DRAFT,
                 ]);
-            } catch (\Illuminate\Database\UniqueConstraintViolationException) {
+            } catch (UniqueConstraintViolationException) {
                 return SignupRequest::where('client_key', $clientKey)->firstOrFail();
             }
 
@@ -239,7 +241,7 @@ final class SignupRequests
             throw ValidationException::withMessages(['owner.phone' => __('اكتب رقم هاتفٍ صالحًا للمالك.')]);
         }
 
-        $lead = CrmLeads::findOrCreateByPhone($phone, \App\Support\Crm::SOURCE_MANUAL, $request->owner_name ?: $request->company_name)['lead'];
+        $lead = CrmLeads::findOrCreateByPhone($phone, Crm::SOURCE_MANUAL, $request->owner_name ?: $request->company_name)['lead'];
         $request->update(['crm_lead_id' => $lead->id]);
 
         return $request->fresh();
@@ -247,13 +249,15 @@ final class SignupRequests
 
     public static function approve(SignupRequest $request, User $by): SignupRequest
     {
-        return DB::transaction(function () use ($request, $by) {
+        return DB::transaction(function () use ($request) {
             $request = SignupRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
 
             if ($request->approval_status === 'approved') {
                 return $request;
             }
-            if ($request->status !== self::AWAITING_APPROVAL) {
+            // والتجربةُ والمنحةُ بلا وثيقةٍ ولا سداد: يُعتمد الطلبُ مسوّدةً فيصير جاهزًا
+            $noPaper = in_array($request->subscription_mode, [NewMerchantSubscription::TRIAL, NewMerchantSubscription::GRANT], true);
+            if ($request->status !== self::AWAITING_APPROVAL && ! ($noPaper && $request->status === self::DRAFT)) {
                 throw new DomainException(__('لا يُعتمد طلبٌ لم تُصدَر وثيقتُه.'));
             }
 
@@ -274,7 +278,7 @@ final class SignupRequests
     /** يسجَّل السدادُ مرّةً — الثانيةُ لا تُسجَّل ولا تُضاعف */
     public static function recordPayment(SignupRequest $request, float $amount, string $method, ?string $reference, User $by): SignupRequest
     {
-        return DB::transaction(function () use ($request, $amount, $method, $reference, $by) {
+        return DB::transaction(function () use ($request, $amount, $method, $reference) {
             $request = SignupRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
 
             if ($request->payment_status === 'paid') {
@@ -308,7 +312,7 @@ final class SignupRequests
     /** الإلغاءُ يُبقي الوثائقَ محفوظةً ويُلغي رابطَها — ولا يمسّ شركةً (لا شركةَ) */
     public static function cancel(SignupRequest $request, string $reason, User $by): SignupRequest
     {
-        return DB::transaction(function () use ($request, $reason, $by) {
+        return DB::transaction(function () use ($request, $reason) {
             $request = SignupRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
 
             if ($request->status === self::COMPLETED) {
@@ -419,7 +423,9 @@ final class SignupRequests
                 'cycle' => $sub['cycle'] ?? null,
                 'plan_price' => $quote['lines'][0]['unit'] ?? null,
                 'discount_type' => $quote['discount']['type'], 'discount_value' => $quote['discount']['value'],
-                'setup_fee' => $pricing['setup_fee'] ?? null, 'agreed_total' => $quote['total'], 'renewal_price' => $quote['renewal'],
+                'setup_fee' => $pricing['setup_fee'] ?? null, 'agreed_total' => $quote['total'],
+                // سعرُ تجديد **الباقة** لهذه الدورة — تقرؤه `Billing::price`؛ والإضافاتُ تتجدّد بأسعارها المثبَّتة
+                'renewal_price' => $quote['plan_renewal'],
                 'reason' => $agreement['reason'] ?? null, 'internal_notes' => $agreement['internal_notes'] ?? null,
                 'signup_request_id' => $request->id, 'created_by' => $by->id,
             ]);
@@ -439,7 +445,7 @@ final class SignupRequests
                 $doc->update(['invoice_id' => $invoice->id]);
             }
 
-            if ($request->crm_lead_id && ($lead = \App\Models\CrmLead::find($request->crm_lead_id)) && $lead->status === \App\Support\Crm::ACTIVE) {
+            if ($request->crm_lead_id && ($lead = CrmLead::find($request->crm_lead_id)) && $lead->status === Crm::ACTIVE) {
                 CrmLeads::convert($lead, $business, $by);
             }
 

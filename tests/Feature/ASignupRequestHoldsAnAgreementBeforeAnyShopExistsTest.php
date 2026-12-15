@@ -7,18 +7,22 @@ use App\Models\Business;
 use App\Models\BusinessAddon;
 use App\Models\CrmLead;
 use App\Models\Invoice;
+use App\Models\Sector;
 use App\Models\SignupRequest;
 use App\Models\SignupRequestDocument;
 use App\Models\SignupRequestSend;
 use App\Models\User;
 use App\Models\WhatsAppConnection;
-use App\Models\Sector;
-use App\Support\Addons\Catalog;
+use App\Support\Addons\PricingPolicy;
+use App\Support\Agreements\Agreement;
+use App\Support\Billing;
 use App\Support\PlanFeatures;
+use App\Support\PlanLimits;
 use App\Support\Signup\SignupDocuments;
 use App\Support\Signup\SignupQuote;
 use App\Support\Signup\SignupQuoteWhatsApp;
 use App\Support\Signup\SignupRequests;
+use App\Support\WhatsAppMode;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -124,7 +128,9 @@ class ASignupRequestHoldsAnAgreementBeforeAnyShopExistsTest extends TestCase
         $this->assertEquals(18.233, $quote['subtotal']);
         $this->assertEquals(1.823, $quote['discount']['amount']);
         $this->assertEquals(16.410, $quote['total']);
-        $this->assertEquals(20.0, $quote['renewal']);
+        // التجديد: الباقةُ بسعر تجديدها المتَّفق (٢٠) + الكاشير بسعره (٣٫٣٣٣) — ولا رسومُ تأسيسٍ ولا خصم
+        $this->assertEquals(23.333, $quote['renewal']);
+        $this->assertEquals(20.0, $quote['plan_renewal']);
         $this->assertCount(4, $quote['lines'], 'plan, addon, setup, discount lines');
     }
 
@@ -211,7 +217,7 @@ class ASignupRequestHoldsAnAgreementBeforeAnyShopExistsTest extends TestCase
         $doc = $r->currentDocument();
         $before = $doc->total;
 
-        \App\Support\Addons\PricingPolicy::setPlanPrice($this->plans['basic'], \App\Support\Addons\PricingPolicy::ADDONS, 99.000, 990.000);
+        PricingPolicy::setPlanPrice($this->plans['basic'], PricingPolicy::ADDONS, 99.000, 990.000);
         $this->plans['basic']->update(['name' => 'اسمٌ جديد']);
 
         $this->assertEquals($before, $doc->fresh()->total);
@@ -311,23 +317,33 @@ class ASignupRequestHoldsAnAgreementBeforeAnyShopExistsTest extends TestCase
         $this->assertSame(1, BusinessAddon::where('business_id', $b->id)->count());
         $this->assertTrue(PlanFeatures::allows($b->fresh(), 'pos'));
         $this->assertTrue(PlanFeatures::allows($b->fresh(), 'website'));
-        $this->assertSame(3, \App\Support\PlanLimits::cap($b->fresh(), 'branches'));
-        $this->assertTrue(\App\Support\Agreements\Agreement::strictIntegrations($b->fresh()));
+        $this->assertSame(3, PlanLimits::cap($b->fresh(), 'branches'));
+        $this->assertTrue(Agreement::strictIntegrations($b->fresh()));
         $this->assertSame('نشط', $b->fresh()->status);
         $this->assertSame($b->id, $r->fresh()->business_id);
         $this->assertSame(SignupRequests::COMPLETED, $r->fresh()->status);
         $this->assertSame('won', CrmLead::first()->stage);
         $this->assertNotNull(User::where('business_id', $b->id)->first());
 
+        // والتجديدُ بالسعر المتَّفق عليه — ولو تغيّر سعرُ الباقة العامّ بعدها؛ وشركةٌ أخرى بسعر الكتالوج
+        PricingPolicy::setPlanPrice($this->plans['basic'], PricingPolicy::ADDONS, 77.000, 770.000);
+        $this->assertEquals(6.5, Billing::price($b->fresh(), 'monthly'));
+        $this->assertEquals(770.0, Billing::price($b->fresh(), 'yearly'), 'another cycle is a new agreement');
+        [$other] = $this->shop('basic', 'other@x.om');
+        $this->assertEquals(77.0, Billing::price($other, 'monthly'));
+        $renewal = Billing::renew($b->fresh(), 'monthly');
+        $this->assertEquals(6.5, (float) $renewal['invoice']->amount);
+
         // وكلمةُ المرور لا أثرَ لها في أيّ مكان
         $this->assertStringNotContainsString('Pa55word!x', json_encode(SignupRequest::all()->toArray()).json_encode(SignupRequestDocument::all()->toArray()));
 
         // ولا إنشاءَ ثانيًا
+        $shops = Business::count();
         try {
             SignupRequests::create($r->fresh(), 'nada2', 'Pa55word!x', $this->platform);
             $this->fail('created twice');
         } catch (DomainException) {
-            $this->assertSame(1, Business::count());
+            $this->assertSame($shops, Business::count());
         }
     }
 
@@ -359,7 +375,8 @@ class ASignupRequestHoldsAnAgreementBeforeAnyShopExistsTest extends TestCase
     public function test_trial_and_grant_need_no_paid_invoice(): void
     {
         $r = SignupRequests::save($this->payload(['subscription' => ['mode' => 'trial', 'cycle' => null]]), $this->platform);
-        $r->update(['status' => SignupRequests::READY]);
+        $r = SignupRequests::approve($r, $this->platform);
+        $this->assertSame(SignupRequests::READY, $r->status);
 
         ['business' => $b, 'invoice' => $invoice] = SignupRequests::create($r, 'trialshop', 'Pa55word!x', $this->platform);
         $this->assertNull($invoice);
@@ -369,7 +386,7 @@ class ASignupRequestHoldsAnAgreementBeforeAnyShopExistsTest extends TestCase
 
         $g = SignupRequests::save($this->payload(['business' => ['name' => 'منحة'], 'owner' => ['phone' => '9555 1111', 'login_username' => 'gift'],
             'subscription' => ['mode' => 'grant', 'cycle' => null, 'grant_until' => now()->addMonth()->toDateString(), 'grant_reason' => 'شريكٌ استراتيجيّ']]), $this->platform);
-        $g->update(['status' => SignupRequests::READY]);
+        $g = SignupRequests::approve($g, $this->platform);
         ['business' => $gb] = SignupRequests::create($g, 'giftshop', 'Pa55word!x', $this->platform);
         $this->assertSame(now()->addMonth()->toDateString(), $gb->ends_at->toDateString());
     }
@@ -406,8 +423,8 @@ class ASignupRequestHoldsAnAgreementBeforeAnyShopExistsTest extends TestCase
     {
         config(['whatsapp.graph_url' => 'https://graph.test', 'whatsapp.api_version' => 'v21.0']);
         WhatsAppConnection::create([
-            'owner_type' => \App\Support\WhatsAppMode::OWNER_PLATFORM,
-            'purpose' => \App\Support\WhatsAppMode::PURPOSE_CRM_SALES,
+            'owner_type' => WhatsAppMode::OWNER_PLATFORM,
+            'purpose' => WhatsAppMode::PURPOSE_CRM_SALES,
             'phone_number_id' => 'SALES-PN', 'display_phone_number' => '+968 9000 0000',
             'access_token' => 'sales-token-0123456789', 'waba_id' => 'W1', 'status' => WhatsAppConnection::ACTIVE,
         ]);
@@ -454,5 +471,46 @@ class ASignupRequestHoldsAnAgreementBeforeAnyShopExistsTest extends TestCase
         $this->actingAs($this->platform)
             ->postJson(route('super-admin.signup-requests.store'), ['payload' => ['business' => ['name' => '']]])
             ->assertStatus(422)->assertJsonValidationErrors(['business.name']);
+    }
+
+    public function test_the_list_and_the_wizard_open_and_an_unfinished_request_is_not_a_company(): void
+    {
+        $r = $this->issued();
+
+        $this->actingAs($this->platform)->get(route('super-admin.signup-requests.index', ['q' => 'زهور', 'status' => 'awaiting_approval']))
+            ->assertOk()->assertInertia(fn ($p) => $p->component('Platform/SignupRequests/Index')->where('requests.data.0.id', $r->id)->where('requests.total', 1));
+        $this->actingAs($this->platform)->get(route('super-admin.signup-requests.index', ['status' => 'completed']))
+            ->assertInertia(fn ($p) => $p->where('requests.total', 0));
+
+        $this->actingAs($this->platform)->get(route('super-admin.signup-requests.edit', $r->id))
+            ->assertOk()->assertInertia(fn ($p) => $p->component('Platform/SignupRequests/Wizard')
+            ->where('draft.id', $r->id)->where('draft.payload.business.name', 'زهور الندى')->has('draft.document.url')->has('catalog.features'));
+        $this->actingAs($this->platform)->get(route('super-admin.signup-requests.new'))->assertOk();
+
+        // وليس في قائمة الشركات
+        $this->assertSame(0, Business::count());
+    }
+
+    public function test_the_whole_flow_through_the_routes_ends_in_one_shop(): void
+    {
+        $this->actingAs($this->platform);
+        $id = $this->postJson(route('super-admin.signup-requests.store'), ['payload' => $this->payload(), 'client_key' => 'abc'])->assertOk()->json('id');
+        $this->postJson(route('super-admin.signup-requests.store'), ['payload' => $this->payload(), 'client_key' => 'abc'])->assertOk()->assertJsonPath('id', $id);
+
+        $this->postJson(route('super-admin.signup-requests.quote'), ['payload' => $this->payload()])->assertOk()->assertJsonPath('quote.total', 4.9);
+        $this->postJson(route('super-admin.signup-requests.account', $id), ['login_username' => 'nada', 'login_password' => 'Pa55word!x'])->assertStatus(422);
+
+        $doc = $this->postJson(route('super-admin.signup-requests.issue', $id))->assertOk()->json('document');
+        $this->get($doc['pdf'])->assertOk();
+        $this->postJson(route('super-admin.signup-requests.approve', $id))->assertOk()->assertJsonPath('status', 'awaiting_payment');
+        $this->postJson(route('super-admin.signup-requests.payment', $id), ['amount' => 4.9, 'method' => 'تحويل'])->assertOk()->assertJsonPath('status', 'ready');
+        $this->postJson(route('super-admin.signup-requests.payment', $id), ['amount' => 4.9, 'method' => 'تحويل'])->assertStatus(422);
+
+        $out = $this->postJson(route('super-admin.signup-requests.account', $id), ['login_username' => 'nada', 'login_password' => 'Pa55word!x'])->assertOk();
+        $this->assertSame(1, Business::count());
+        $this->assertSame(1, Invoice::count());
+        $this->postJson(route('super-admin.signup-requests.account', $id), ['login_username' => 'nada2', 'login_password' => 'Pa55word!x'])->assertStatus(422);
+        $this->assertSame(1, Business::count());
+        $this->assertNotNull($out->json('redirect'));
     }
 }

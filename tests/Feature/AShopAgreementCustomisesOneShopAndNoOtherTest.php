@@ -3,15 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\Business;
-use App\Models\Branch;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionAgreement;
 use App\Support\Addons\AddonOrders;
 use App\Support\Addons\Catalog;
 use App\Support\Agreements\Agreement;
+use App\Support\InstagramLink;
 use App\Support\PlanFeatures;
 use App\Support\PlanLimits;
-use App\Support\WhatsAppBusinessApp;
 use App\Support\WhatsAppFeature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -179,12 +178,12 @@ class AShopAgreementCustomisesOneShopAndNoOtherTest extends TestCase
     {
         [$a] = $this->shop('enterprise', 'a@x.om');
         $this->agree($a, [], [], true);
-        $this->assertFalse(\App\Support\InstagramLink::entitled($a->fresh()));
+        $this->assertFalse(InstagramLink::entitled($a->fresh()));
 
         AddonOrders::grant($a, $this->sell(Catalog::INSTAGRAM), 1, now()->addMonth()->toDateString(), 'اختبار', $this->platform);
-        $this->assertTrue(\App\Support\InstagramLink::entitled($a->fresh()));
+        $this->assertTrue(InstagramLink::entitled($a->fresh()));
 
         [$old] = $this->shop('enterprise', 'old@x.om');
-        $this->assertTrue(\App\Support\InstagramLink::entitled($old));
+        $this->assertTrue(InstagramLink::entitled($old));
     }
 }

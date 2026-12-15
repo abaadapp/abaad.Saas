@@ -7,8 +7,8 @@ use App\Models\Setting;
 use App\Models\WhatsAppConnection;
 use App\Support\Addons\Catalog;
 use App\Support\Addons\Entitlements;
-use App\Support\Agreements\Agreement;
 use App\Support\Addons\PricingPolicy;
+use App\Support\Agreements\Agreement;
 
 /**
  * من يملك أن يفعل ماذا — الإذن في موضعٍ واحد.

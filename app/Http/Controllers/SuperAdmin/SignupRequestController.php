@@ -5,6 +5,8 @@ namespace App\Http\Controllers\SuperAdmin;
 use App\Http\Controllers\Controller;
 use App\Models\SignupRequest;
 use App\Models\SignupRequestDocument;
+use App\Models\SignupRequestSend;
+use App\Models\SubscriptionAddon;
 use App\Support\Addons\Catalog;
 use App\Support\Agreements\Agreement;
 use App\Support\PlanFeatures;
@@ -15,6 +17,8 @@ use App\Support\Signup\SignupRequests;
 use DomainException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -63,7 +67,7 @@ class SignupRequestController extends Controller
             'options' => $page->businessOptions(),
             'catalog' => $this->catalog(),
             'draft' => $signup ? $this->detail($signup) : null,
-            'clientKey' => (string) \Illuminate\Support\Str::uuid(),
+            'clientKey' => (string) Str::uuid(),
         ]);
     }
 
@@ -172,8 +176,8 @@ class SignupRequestController extends Controller
     {
         $doc = SignupRequestDocument::where('signup_request_id', $id)->findOrFail($docId);
 
-        if ($doc->pdf_path && \Illuminate\Support\Facades\Storage::disk('local')->exists($doc->pdf_path)) {
-            return response(\Illuminate\Support\Facades\Storage::disk('local')->get($doc->pdf_path), 200, [
+        if ($doc->pdf_path && Storage::disk('local')->exists($doc->pdf_path)) {
+            return response(Storage::disk('local')->get($doc->pdf_path), 200, [
                 'Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="'.$doc->number.'.pdf"',
             ]);
         }
@@ -226,7 +230,7 @@ class SignupRequestController extends Controller
                 'reason' => $d->change_reason, 'issued_at' => $d->issued_at?->toIso8601String(),
                 'pdf' => route('super-admin.signup-requests.pdf', [$r->id, $d->id]),
             ])->all(),
-            'sends' => \App\Models\SignupRequestSend::where('signup_request_id', $r->id)->latest('id')->limit(10)->get(['status', 'phone', 'error', 'created_at'])->all(),
+            'sends' => SignupRequestSend::where('signup_request_id', $r->id)->latest('id')->limit(10)->get(['status', 'phone', 'error', 'created_at'])->all(),
         ];
     }
 
@@ -245,7 +249,7 @@ class SignupRequestController extends Controller
                 'enterprise' => in_array($k, PlanFeatures::ENTERPRISE, true),
             ])->values()->all(),
             'limits' => collect(Agreement::LIMIT_KEYS)->map(fn ($k) => ['key' => $k, 'label' => __(['branches' => 'الفروع', 'employees' => 'المستخدمون', 'products' => 'المنتجات'][$k])])->all(),
-            'addons' => \App\Models\SubscriptionAddon::where('for_sale', true)->orderBy('sort')->get()
+            'addons' => SubscriptionAddon::where('for_sale', true)->orderBy('sort')->get()
                 ->map(fn ($a) => [
                     'id' => $a->id, 'name' => $a->name, 'capability' => $a->capability, 'pricing' => $a->pricing,
                     'counted' => Catalog::counted($a->unit),

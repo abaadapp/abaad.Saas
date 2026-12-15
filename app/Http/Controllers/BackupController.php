@@ -6,14 +6,15 @@ use App\Models\Business;
 use App\Models\User;
 use App\Support\Activity;
 use App\Support\Archive\Policy as ArchivePolicy;
+use App\Support\BackupCipher;
+use App\Support\BackupDecryptionFailed;
 use App\Support\BackupService;
 use App\Support\BackupTooLarge;
-use App\Support\Demo;
 use App\Support\Permissions;
 use App\Support\RestoreCrossesTenant;
 use App\Support\RestoreIsolation;
-use App\Support\TenantTables;
 use App\Support\TenantExportGuard;
+use App\Support\TenantTables;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -36,7 +37,10 @@ use Illuminate\Validation\ValidationException;
  */
 class BackupController extends Controller
 {
-    private function bid(): int { return TenantExportGuard::businessId(); }
+    private function bid(): int
+    {
+        return TenantExportGuard::businessId();
+    }
 
     public function download()
     {
@@ -128,6 +132,25 @@ class BackupController extends Controller
         }
 
         Activity::log('backup', 'نزّل آخر نسخة احتياطية: '.$latest['name']);
+
+        if ($latest['encrypted']) {
+            /*
+             * مشفَّرةٌ على القرص ⇒ تُفكّ في الذاكرة وتُبثّ مضغوطةً كما كانت (`.json.gz`):
+             * التاجرُ يأخذ ما كان يأخذه، ولا يُكتب نصٌّ صريحٌ على القرص.
+             */
+            try {
+                $plain = BackupCipher::decrypt((string) BackupService::disk()->get($latest['path']));
+            } catch (BackupDecryptionFailed $e) {
+                report($e);
+
+                return back()->with('toast', ['msg' => __('تعذّر فكّ تشفير النسخة — لم يُنزَّل شيء.'), 'type' => 'danger']);
+            }
+
+            return response($plain, 200, [
+                'Content-Type' => 'application/gzip',
+                'Content-Disposition' => 'attachment; filename="'.preg_replace('/\.enc$/', '', $latest['name']).'"',
+            ]);
+        }
 
         return BackupService::disk()->download($latest['path'], $latest['name'], [
             'Content-Type' => $latest['compressed'] ? 'application/gzip' : 'application/json; charset=UTF-8',
@@ -225,6 +248,13 @@ class BackupController extends Controller
         } catch (BackupTooLarge) {
             throw ValidationException::withMessages([
                 'backup' => __('النسخة بعد فكّ ضغطها أكبر من 50 ميجابايت — لا تُستعاد من هنا.'),
+            ]);
+        } catch (BackupDecryptionFailed $e) {
+            // لا تُمسّ بياناتُ المتجر: القراءةُ تسبق نسخةَ الأمان والمحو
+            report($e);
+
+            throw ValidationException::withMessages([
+                'backup' => __('تعذّر فكّ تشفير النسخة — مفتاحُ التشفير مفقودٌ أو لا يطابقها أو الملفُّ مُبدَّل. لم يتغيّر شيء.'),
             ]);
         }
     }

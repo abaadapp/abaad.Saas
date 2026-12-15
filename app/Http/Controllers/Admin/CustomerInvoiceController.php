@@ -21,10 +21,12 @@ use App\Models\FinancialCorrection;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Setting;
+use App\Support\AccountingPolicies;
 use App\Support\Activity;
 use App\Support\CreditNoteOrderRefused;
 use App\Support\CreditNoteOrders;
 use App\Support\BoutiqueAccess;
+use App\Support\BoutiqueAmountCap;
 use App\Support\BoutiqueInvoiceDues;
 use App\Support\BoutiqueInvoicePieces;
 use App\Support\CustomerInvoiceEdits;
@@ -290,6 +292,8 @@ class CustomerInvoiceController extends Controller
 
         return Inertia::render('Admin/CustomerInvoices/Show', [
             'may' => $this->may(),
+            // قرارُ المخزون قبل الإصدار (#392): فاتورةٌ سبقت جردَ فرعها، أو إصدارٌ مجمَّدٌ أو فرعٌ لم يُجرد — السياسةُ المشغّلةُ وحدها
+            ...(($stockQuestion = \App\Support\InvoiceStock::question($invoice)) !== null ? ['stockQuestion' => $stockQuestion] : []),
             /*
              * روابطُ دفع هذه الفاتورة — وحالُ Paymob ومن يملك الطلب.
              *
@@ -1679,7 +1683,7 @@ class CustomerInvoiceController extends Controller
                  * رقم — فيقول التنبيهُ «أُنشئت الفاتورة » وينتهي عند الفراغ.
                  */
                 if ($request->boolean('issue')) {
-                    $invoice = CustomerInvoices::issue($invoice, auth()->id());
+                    $invoice = CustomerInvoices::issue($invoice, auth()->id(), $request->input('stock_decision'));
                 }
 
                 /*
@@ -1880,7 +1884,7 @@ class CustomerInvoiceController extends Controller
         abort_if(! auth()->user()?->may(Permissions::CUSTOMER_INVOICE_ISSUE), 403);
 
         try {
-            $invoice = CustomerInvoices::issue($this->find($id), auth()->id());
+            $invoice = CustomerInvoices::issue($this->find($id), auth()->id(), request()->input('stock_decision'));
         } catch (RuntimeException $e) {
             return back()->withErrors(['invoice' => $e->getMessage()]);
         }
@@ -1962,7 +1966,8 @@ class CustomerInvoiceController extends Controller
             // رمزُ النموذج: يُرسَل مرّتين فيصدر إشعارٌ واحد
             'token' => ['required', 'string', 'max:64'],
             // والطلبُ الذي كان عنه إشعارُ الإرجاع — اختياريّ، وما يمنعه تسأله الخدمة (`CreditNoteOrders`)
-            'order_id' => ['nullable', 'integer', 'prohibited_unless:basis,'.CustomerCreditNote::RETURN],
+            // مطفأةً المعالجةُ (ب): تسميةُ الطلب للإرجاع وحده كما في main حرفًا؛ ومشغّلةً تسأل الخدمةُ (`assertManualCreditNote`)
+            'order_id' => ['nullable', 'integer', ...(AccountingPolicies::on($this->bid(), BoutiqueAmountCap::POLICY) ? [] : ['prohibited_unless:basis,'.CustomerCreditNote::RETURN])],
         ], [
             'tax_amount.lte' => __('الضريبة جزءٌ من مبلغ الإشعار — لا تفوقه.'),
             'order_id.prohibited_unless' => __('يُسمّى الطلبُ في إشعار الإرجاع وحده.'),
@@ -2054,6 +2059,8 @@ class CustomerInvoiceController extends Controller
                 basis: $data['basis'],
                 forOrderId: isset($data['order_id']) ? (int) $data['order_id'] : null,
                 returnLines: $returnLines,
+                // وجوابُ قطع البوتيك نفسُه يُسأل ثانيةً تحت القفل (`CustomerInvoices::bareReturnRefusal`)
+                boutiquePieces: $data['basis'] === CustomerCreditNote::RETURN ? (array) ($data['pieces'] ?? []) : null,
                 requestKey: $requestKey,
                 requestFingerprint: $fingerprint,
             ), function (UniqueConstraintViolationException $e) use (&$collision) {

@@ -89,6 +89,32 @@
 
     $totals[] = ['label' => 'الإجمالي', 'value' => $money($invoice->total), 'grand' => true];
     /*
+     * وفاتورةٌ أُلغي طلبُها أو سُمّي عن طلبها خصمٌ: ما تلاها يُعرض بأرقام مستنداته — الفاتورةُ نفسُها كما صدرت لا تُمسّ
+     * (`InvoiceAfterDocuments`). وما سواها ورقةُ main حرفًا.
+     */
+    $after = $invoice->status === \App\Models\CustomerInvoice::DRAFT ? null : \App\Support\InvoiceAfterDocuments::for($invoice);
+    if ($after !== null) {
+        // «المجموع الفرعي» ثم «الإجمالي» بقيمةٍ واحدة (بلا خصمٍ ولا ضريبةٍ ولا رسوم): السطرُ الأوّل تكرارٌ يُسقَط ليبقى السلّمُ كلُّه في الصفحة الأولى
+        if (count($totals) === 2 && ($totals[0]['label'] ?? '') === 'المجموع الفرعي') {
+            array_shift($totals);
+        }
+        $totals[] = ['label' => 'إشعارات دائنة', 'hint' => collect($after['notes'])->pluck('number')->implode('، '), 'value' => '− '.$amount($after['credited'])];
+        $totals[] = ['label' => 'صافي الفاتورة بعد الإشعارات', 'value' => $money($after['net']), 'grand' => true];
+        $totals[] = ['label' => 'المسدَّد', 'value' => $amount($after['paid'])];
+        $totals[] = ['label' => 'المردود نقدًا للعميل', 'value' => $amount($after['refunded'])];
+        $totals[] = ['label' => 'الباقي على العميل', 'value' => $money($after['outstanding']), 'due' => $after['outstanding'] > 0];
+        if ($after['customer_credit'] > 0) {
+            $totals[] = ['label' => 'رصيد دائن نشأ عن هذه الفاتورة', 'value' => $money($after['customer_credit']), 'due' => true];
+        }
+        // وأرصدةُ العميل الكلّية تتغيّر مع الزمن — تُطبع «حتى تاريخ الطباعة» ولا تُقرأ حالَ يوم الفاتورة
+        if ($after['customer_credit_total'] > 0) {
+            $totals[] = ['label' => 'رصيد العميل الدائن الكلّي', 'hint' => __('حتى تاريخ الطباعة'), 'hint_date' => $after['as_of'], 'value' => $money($after['customer_credit_total'])];
+        }
+        if ($after['owed_elsewhere'] > 0) {
+            $totals[] = ['label' => 'المستحق على العميل في غير هذه الفاتورة', 'hint' => __('حتى تاريخ الطباعة'), 'hint_date' => $after['as_of'], 'value' => $money($after['owed_elsewhere'])];
+        }
+    }
+    /*
      * وما صُحّحت به بعد صدورها يُطبع بين إجماليّها وما سُدِّد، بأرقام مستنداته.
      * الفاتورةُ نفسُها كما صدرت، و«الباقي» يقرأ الإشعارات (`outstanding()`) —
      * فورقةٌ بلا هذين السطرين تقول «50 − 50 = 5».
@@ -96,7 +122,7 @@
      * وحين تُعرض مستنداتُ التصحيح وحدها (`CustomerInvoiceEdits::correctionsShown`): والسياسةُ مطفأة
      * وليس على الفاتورة أثرُ تصحيح، الورقةُ ورقةُ main حرفًا — والإشعارُ اليدويُّ لا يُطبع هنا.
      */
-    if ($invoice->status !== \App\Models\CustomerInvoice::DRAFT && \App\Support\CustomerInvoiceEdits::correctionsShown($invoice)) {
+    if ($after === null && $invoice->status !== \App\Models\CustomerInvoice::DRAFT && \App\Support\CustomerInvoiceEdits::correctionsShown($invoice)) {
         $debits = $invoice->debitNotes()->orderBy('id')->get(['number', 'amount']);
         $credits = $invoice->creditNotes()->orderBy('id')->get(['number', 'amount']);
         if ($debits->isNotEmpty()) {
@@ -106,8 +132,10 @@
             $totals[] = ['label' => 'إشعارات دائنة', 'hint' => $credits->pluck('number')->implode('، '), 'value' => '− '.$amount($credits->sum('amount'))];
         }
     }
-    $totals[] = ['label' => 'المسدَّد', 'value' => $amount($paid)];
-    $totals[] = ['label' => 'الباقي', 'value' => $money($outstanding), 'due' => true];
+    if ($after === null) {
+        $totals[] = ['label' => 'المسدَّد', 'value' => $amount($paid)];
+        $totals[] = ['label' => 'الباقي', 'value' => $money($outstanding), 'due' => true];
+    }
 
     /*
         وهذه الورقةُ تُرسَم من الصفّ لا من `DocumentPaper` كأخواتها.
@@ -123,6 +151,10 @@
         'number' => $invoice->number ?: __('مسودة'),
         'status' => $invoice->status === \App\Models\CustomerInvoice::ISSUED ? '' : (string) $invoice->status,
     ];
+    // وحالُها بعد ما تلاها (ملغاة / ملغاة جزئيًّا) تُختم؛ و«صادرة» لا تُختم كما كانت
+    if (($afterState = \App\Support\InvoiceAfterDocuments::for($invoice)) !== null && $afterState['state'] !== \App\Support\InvoiceAfterDocuments::ISSUED) {
+        $doc['status'] = __($afterState['state']);
+    }
 @endphp
 
 @section('type', $invoice->tax_total > 0 && $vat !== '' ? 'فاتورة ضريبية' : 'فاتورة')
@@ -153,8 +185,9 @@
 @section('figure')
     {{-- وما يُبحث عنه في مطالبةٍ بمبلغ: كم بقي — انظر §٧ في المواصفة --}}
     @include('documents.v1.partials.figure', [
-        'label' => (float) $outstanding > 0 ? 'الرصيد المستحق' : 'الإجمالي',
-        'value' => (float) $outstanding > 0 ? $money($outstanding) : $money($invoice->total),
+        // وفاتورةٌ تلاها إلغاءٌ أو خصمٌ: الرقمُ الكبير إجماليُّها كما صدرت (الورقة الأصل لا تُمسّ) وحالُها بجانبه؛ والصافي في سلّم التسوية
+        'label' => $after !== null ? 'الإجمالي' : ((float) $outstanding > 0 ? 'الرصيد المستحق' : 'الإجمالي'),
+        'value' => $after !== null ? $money($invoice->total) : ((float) $outstanding > 0 ? $money($outstanding) : $money($invoice->total)),
         'status' => $doc['status'],
     ])
 @endsection
@@ -216,7 +249,7 @@
         وتعليماتُ السداد كتلةٌ ثانيةٌ في العمود نفسِه: هي ما يُقرأ مقابل
         المبلغ المطلوب — «ادفع هذا، إلى هنا» — فمكانُها بإزائه لا أسفلَه.
     --}}
-    @include('documents.v1.partials.totals', ['totals' => $totals])
+    @includeWhen($after !== null, 'documents.v1.partials.after-documents', ['after' => $after, 'amount' => $amount, 'h' => $h])@include('documents.v1.partials.totals', ['totals' => $totals, 'wide' => $after !== null])
 
     @include('documents.v1.partials.close', [
         'panels' => [

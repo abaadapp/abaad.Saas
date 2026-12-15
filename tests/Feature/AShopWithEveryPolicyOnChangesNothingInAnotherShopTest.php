@@ -23,7 +23,9 @@ use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
 use App\Support\DocumentPaper;
 use App\Support\DocumentRenderer;
+use App\Support\InvoiceStock;
 use App\Support\Ledger;
+use App\Support\StockCounts;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -174,11 +176,12 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
      * مالُ المتجر صفًّا صفًّا — كلُّ جدولٍ فيه `business_id`، إلّا إعداداتِه وسجلَّ نشاطه:
      * هناك يُكتب التشغيلُ والإطفاءُ نفسُه، ولا مالَ فيهما.
      */
+    /** (`stock_counts` سجلُّ تشغيلِ خصم المخزون كالإعدادات: يُسحب أساسُه عند الإطفاء ويُكتب جردٌ جديدٌ عند التشغيل؛ وحمايتُه البديلة في آخر الاختبار — مخزونُه وقيودُه داخل هذه المقارنة) */
     private function money(int $bid): array
     {
         $out = [];
         foreach (Schema::getTableListing(schemaQualified: false) as $table) {
-            if (in_array($table, ['settings', 'activity_logs', 'migrations'], true) || ! Schema::hasColumn($table, 'business_id')) {
+            if (in_array($table, ['settings', 'activity_logs', 'migrations', 'stock_counts'], true) || ! Schema::hasColumn($table, 'business_id')) {
                 continue;
             }
             $rows = DB::table($table)->where('business_id', $bid)->get()->map(fn ($r) => json_encode((array) $r, JSON_UNESCAPED_UNICODE))->sort()->values()->all();
@@ -288,6 +291,10 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
         $ordered = $this->inDependencyOrder($keys);
         foreach ([false, true] as $on) {
             foreach ($on ? $ordered : array_reverse($ordered) as $key) {
+                // خصمُ المخزون لا يُشغَّل بلا جردٍ معتمدٍ حقيقيّ لكلّ فرع (#392): يُعدّ مخزونُ المتجر فعلًا، فلا جردَ فارغًا يتجاوز الشروط
+                if ($on && $key === InvoiceStock::KEY) {
+                    $this->approveARealCount($busy);
+                }
                 AccountingPolicies::set((int) $busy[0]->id, $key, $on, $busy[1], true);
             }
             $this->assertSame($books, $this->money((int) $busy[0]->id), ($on ? 'أعاد التشغيلُ' : 'أعاد الإطفاءُ').' احتسابَ ما صدر');
@@ -304,5 +311,34 @@ class AShopWithEveryPolicyOnChangesNothingInAnotherShopTest extends TestCase
         [$freshInvoice, $freshNote] = $this->sellInvoicePayAndNote($fresh, $sold($fresh), 'iso-sale');
         $this->assertSame($before, $this->seen($fresh, $freshInvoice, $freshNote), 'متجرٌ جديدٌ بعد أن شغّل آخرُ سياساته لا يُرى كما يُرى بدونها');
         $this->assertSame(0, DB::table('settings')->whereIn('business_id', [$first[0]->id, $fresh[0]->id])->where('key', 'like', AccountingPolicies::PREFIX.'%')->count(), 'صفُّ سياسةٍ في متجرٍ لم يلمسها');
+
+        // وحمايةٌ بديلة لاستثناء `stock_counts` من مقارنة المال: المتجران الآخران لم يُكتب لهما جردٌ ولا تغطيةٌ ولا إعفاء أصلًا،
+        // وجردُ المتجر المشغِّل عدٌّ حقيقيّ بلا فرقٍ فلا حركةَ ولا تسويةَ ولا قيدَ منه
+        foreach ([$first[0]->id, $fresh[0]->id] as $other) {
+            foreach (['stock_counts', 'stock_count_covered_invoices', 'customer_invoice_stock_exemptions', 'stock_adjustments'] as $table) {
+                $this->assertSame(0, DB::table($table)->where('business_id', $other)->count(), "$table لمتجرٍ لم يشغّل شيئًا");
+            }
+            $this->assertSame(0, DB::table('stock_count_lines')->whereIn('stock_count_id', DB::table('stock_counts')->where('business_id', $other)->select('id'))->count());
+        }
+        $this->assertGreaterThan(0, DB::table('stock_counts')->where('business_id', $busy[0]->id)->count(), 'الضابط: جُرد المتجرُ المشغِّل');
+        $this->assertSame(0, DB::table('stock_adjustments')->where('business_id', $busy[0]->id)->count(), 'جردٌ بلا فرقٍ لا يكتب تسويةً');
+        $this->assertSame(0, DB::table('journal_entries')->where('business_id', $busy[0]->id)->where('sourceable_type', \App\Models\StockCount::class)->count(), 'جردٌ بلا فرقٍ لا يقيّد شيئًا');
+        $this->assertSame(0, DB::table('inventory_movements')->where('business_id', $busy[0]->id)->where('type', 'تسوية جرد')->count());
+    }
+
+    /** يعدّ مخزونَ كلّ فرعٍ فعلًا: لكلّ صنفٍ رصيدُه الدفتريّ معدودًا — جردٌ كاملٌ لا فارغ */
+    private function approveARealCount(array $busy): void
+    {
+        $bid = (int) $busy[0]->id;
+        foreach (StockCounts::branchIds($bid) as $branchId) {
+            $books = BranchStock::books($bid);
+            $rows = [];
+            foreach (Product::where('business_id', $bid)->where('tracks_stock', true)->where('is_gift_card', false)->get() as $p) {
+                $rows[$p->id] = ['counted' => (int) ($books[$p->id][(int) $branchId] ?? ($branchId === null ? (int) $p->quantity : 0))];
+            }
+            $count = StockCounts::start($busy[1], $branchId);
+            StockCounts::saveLines($busy[1], $count, $rows);
+            StockCounts::approve($busy[1], $count, 'المحاسب');
+        }
     }
 }

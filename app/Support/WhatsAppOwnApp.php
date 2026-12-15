@@ -226,7 +226,8 @@ class WhatsAppOwnApp
     {
         $appId = trim((string) $data['app_id']);
         $phone = trim((string) $data['phone_number_id']);
-        $existing = WhatsAppConnections::forBusiness($business->id);
+        // ‏‏ربطُ تطبيق التاجر رقمُ API دائمًا: يكتب في صفّ هذا الرقم أو وصلة API، ولا يمسّ وصلة تطبيق الأعمال
+        $existing = WhatsAppConnections::forLinking($business->id, WhatsAppConnection::KIND_API, $phone);
 
         if ($appId === WhatsAppLinkCheck::appId()) {
             return self::refuse($business, 'app_id', self::ABAAD_APP);

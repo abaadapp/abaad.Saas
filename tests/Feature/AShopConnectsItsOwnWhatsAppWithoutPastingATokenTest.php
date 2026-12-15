@@ -248,16 +248,21 @@ class AShopConnectsItsOwnWhatsAppWithoutPastingATokenTest extends TestCase
         $this->assertFalse($this->connection()->coexistence);
     }
 
-    /** وحين يُفتح تطبيقُ الأعمال فهو الطريقُ وحده — أيًّا كان النوعُ المرسَل */
-    public function test_once_the_business_app_is_open_a_new_number_that_is_not_on_it_is_refused(): void
+    /**
+     * وحين يُفتح تطبيقُ الأعمال يبقى رقمُ API خيارًا ثانيًا لا مرفوضًا (قرارُ المالك 2026-12-12، ويلغي قرارَ 12-11 الذي
+     * كان يردّه): ما اختاره التاجرُ يحكم — رقمٌ ليس على التطبيق يُردّ لمن اختار «التعايش»، ويُربط رقمَ API لمن اختار API.
+     */
+    public function test_once_the_business_app_is_open_a_number_not_on_it_is_refused_for_coexistence_and_linked_as_api_when_api_is_chosen(): void
     {
         config(['whatsapp.coexistence_enabled' => true]);
         $this->metaSays();
 
         $this->actingAs($this->owner)->finish(['type' => 'coexistence'])->assertSessionHasErrors('code');
-        $this->actingAs($this->owner)->finish()->assertSessionHasErrors('code');
-
         $this->assertNull($this->connection());
+
+        $this->actingAs($this->owner)->finish()->assertSessionHasNoErrors();
+        $this->assertNotNull($this->connection());
+        $this->assertFalse($this->connection()->coexistence);
     }
 
     /** ورقمٌ مربوطٌ رقمَ API قبل فتح الخيار يُعاد تفويضُه كما هو */

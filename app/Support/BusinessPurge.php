@@ -101,7 +101,7 @@ final class BusinessPurge
 
     /** ملفّاتٌ تُحذف ولا تُؤرشَف — لا وزنَ محاسبيَّ لها */
     /** ‏وفهرسُ بصمات صوره (`ImageFingerprints`) — دليلٌ لا سجلّ، يذهب معه */
-    private const DROP_DIRS = ['gift-cards/kept', 'image-fingerprints'];
+    private const DROP_DIRS = ['gift-cards/kept', 'image-fingerprints', ChannelAutomations::FILES_DIR];
 
     /**
      * أعمدةُ ملفّاتٍ على قرص `public` — تُقرأ قيمُها فتُحذف ملفّاتُها.

@@ -227,7 +227,16 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
                     unset($r['attribution']);
                     // ومفتاحُ محاولة سداد المورّد وبصمتُه (#380) عمودان جديدان في القيود: فارغان في قيود البيع فلا يُقارنان،
                     // وإن كُتب فيهما شيءٌ بقيا فيختلف الصفّ عمّا يتركه main.
-                    foreach (['request_key', 'request_fingerprint'] as $c) {
+                    // وأعمدةُ قرار مخزون الفاتورة (#392 الجرد المعتمد) تُستثنى **حين تكون فارغةً فقط**: قيمةٌ غيرُ فارغةٍ هنا تعني أنّ مسارًا
+                    // لا جردَ له كتب قرارَ مخزون — فيفشل الاختبار بدل أن يُخفى (انظر `assertNoStockDecision`)
+                    if (isset($r['business_id'], $r['number']) || array_key_exists('stock_decided_at', $r)) {
+                        foreach (['stock_decision_note', 'stock_decided_by', 'stock_decided_at'] as $c) {
+                            if (array_key_exists($c, $r)) {
+                                $this->assertNull($r[$c], "customer_invoices.{$c}: قيمةٌ غيرُ فارغة في مسارٍ لا جردَ له");
+                            }
+                        }
+                    }
+                    foreach (['request_key', 'request_fingerprint', 'stock_decision_note', 'stock_decided_by', 'stock_decided_at'] as $c) {
                         if (array_key_exists($c, $r) && $r[$c] === null) {
                             unset($r[$c]);
                         }
@@ -238,6 +247,32 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
 
                 return $row;
             }, $rows);
+        }
+
+        return $state;
+    }
+
+    /**
+     * أعمدةُ مستند الحركة في `inventory_movements` (#323، سياسةُ `invoice_stock` مطفأةٌ وغيرُ متاحة) — تُقبل
+     * فارغةً وحدها ثمّ تُرفع: حركةُ بيعٍ أو تصحيحٍ لا تحمل مستندًا ولا لقطةَ تكلفة. وأيُّ قيمةٍ فيها تُسقط
+     * الاختبار. و`source_id` يرفعه `state()` أصلًا.
+     *
+     * @param  array<string, list<string>>  $state
+     */
+    private function withoutAnEmptyMovementSource(array $state): array
+    {
+        foreach ($state['inventory_movements'] ?? [] as $i => $row) {
+            $r = json_decode($row, true);
+            foreach (['source_type', 'source_event', 'unit_cost'] as $c) {
+                if (array_key_exists($c, $r)) {
+                    $this->assertNull($r[$c], "inventory_movements[{$i}].{$c}: حركةٌ بلا سياسة المخزون كُتب فيها مستند");
+                    unset($r[$c]);
+                }
+            }
+            $state['inventory_movements'][$i] = json_encode($r, JSON_UNESCAPED_UNICODE);
+        }
+        if (isset($state['inventory_movements'])) {
+            $state['inventory_movements'] = array_values(collect($state['inventory_movements'])->sort()->values()->all());
         }
 
         return $state;
@@ -303,7 +338,7 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
         $main = json_decode((string) file_get_contents($file), true);
         $this->assertGreaterThan(100, count($main['writes']), 'لقطةٌ فارغة');
         // ‏وأعمدةُ #311 الثلاثة (من باع ومن أرسل وبأيّ تذكرة) تدخل إدراجَ `orders` وحدَه — لا يُقارَن بها، ويُقارَن بكلّ ما عداها
-        $now = ['writes' => array_map([$this, 'withoutTheQueuedSaleColumns'], $now['writes']), 'state' => $this->withoutTheExitStamp($this->withoutAnEmptyPayrollMirror($this->withoutAttribution($now['state'])))];
+        $now = ['writes' => array_map([$this, 'withoutTheQueuedSaleColumns'], $now['writes']), 'state' => $this->withoutAnEmptyMovementSource($this->withoutTheExitStamp($this->withoutAnEmptyPayrollMirror($this->withoutAttribution($now['state']))))];
         $main = ['writes' => array_map([$this, 'withoutTheQueuedSaleColumns'], $main['writes']), 'state' => $this->withoutAttribution($main['state'])];
         $this->assertSame($main['writes'], $now['writes'], 'كتابةٌ في جدولٍ غيرِ السجلّ تغيّرت عمّا يكتبه main');
         $this->assertSame($main['state'], $now['state'], 'صفٌّ للمتجر يختلف عمّا يتركه main');

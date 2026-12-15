@@ -438,9 +438,12 @@ final class CrmWhatsApp
      * قراءةٌ واحدةٌ للنصّ والأزرار والملفّات، لا نسختان تفترقان.
      *
      * @param  array<string, mixed>  $message
+     *                                         `$rich` لصندوق التاجر وحده (WA-MEDIA): تُنزَّل فيه الأصواتُ والفيديو والملصقات ويُحوَّل الموقعُ وجهاتُ الاتصال نصًّا،
+     *                                         لأنّ شاشتَه تعرضها. وبدونه (دفترُ مبيعات أبعاد) لا يُنزَّل ما لا تعرضه الشاشة — يحرسه
+     *                                         `WhatIsSentAsAPictureArrivesAsAPictureTest`.
      * @return array{0: string, 1: ?string, 2: ?array{contents:string, mime:string, name:string}}
      */
-    public static function inbound(WhatsAppConnection $connection, array $message): array
+    public static function inbound(WhatsAppConnection $connection, array $message, bool $rich = false): array
     {
         $type = (string) ($message['type'] ?? '');
 
@@ -463,13 +466,22 @@ final class CrmWhatsApp
             return [mb_substr($pressed, 0, 5000), null, null];
         }
 
+        // ‏‏الموقعُ وجهةُ الاتصال بلا ملفّ: نصٌّ منظّم يقرؤه الموظّف (WA-MEDIA)
+        if ($rich && $type === 'location' && ($text = self::locationText((array) ($message['location'] ?? []))) !== null) {
+            return [$text, 'location', null];
+        }
+
+        if ($rich && $type === 'contacts' && ($text = self::contactsText((array) ($message['contacts'] ?? []))) !== null) {
+            return [$text, 'contacts', null];
+        }
+
         $part = (array) ($message[$type] ?? []);
         $mediaId = (string) ($part['id'] ?? '');
         $mime = (string) ($part['mime_type'] ?? '');
         $caption = trim((string) ($part['caption'] ?? ''));
 
-        /* والفاصلُ سؤالٌ واحد — انظر `SupportWhatsApp::inbound` لعلّته */
-        if ($mediaId !== '' && WhatsAppMedia::kind($mime) !== null) {
+        /* والفاصلُ سؤالٌ واحد — انظر `SupportWhatsApp::inbound` لعلّته. ونوعُ الوارد يزيد الصوتَ والفيديو والملصق (`WhatsAppMedia::inboundKind`) */
+        if ($mediaId !== '' && ($rich ? WhatsAppMedia::inboundKind($type, $mime) : WhatsAppMedia::kind($mime)) !== null) {
             return self::inboundFile($connection, $type, $mediaId, $mime, $caption, $part);
         }
 
@@ -505,8 +517,29 @@ final class CrmWhatsApp
              */
             return [
                 __('[وصل :type ولم يُنزَّل — :why. اطلب إعادةَ إرساله.]', [
-                    'type' => $type === 'image' ? __('صورة') : __('ملفّ'),
+                    'type' => self::typeWord($type),
                     'why' => mb_substr((string) $download['message'], 0, 120),
+                ]),
+                mb_substr($type, 0, 20),
+                null,
+            ];
+        }
+
+        // ‏‏والنوعُ بلا معاملاته («audio/ogg; codecs=opus» ← «audio/ogg») — وما أعادته ميتا عند التنزيل يتقدّم إن عُرف
+        $mime = WhatsAppMedia::baseMime($download['mime'] ?: $mime);
+        $kind = WhatsAppMedia::inboundKind($type, $mime) ?? WhatsAppMedia::inboundKind($type, (string) ($part['mime_type'] ?? ''));
+
+        /*
+         * وسقفُ الحجم للصوت والفيديو والملصق يُقاس بعد التنزيل: ما زاد لا يُحفظ ويُقال للموظّف.
+         * فلا يضخّم ملفٌّ كبيرٌ القرصَ، ولا يُسكَت عنه فيظنّ الموظّفُ أنّ الرسالة فارغة.
+         */
+        $capKb = $kind === null ? null : WhatsAppMedia::inboundMaxKb($kind);
+
+        if ($capKb !== null && strlen((string) $download['contents']) > $capKb * 1024) {
+            return [
+                __('[وصل :type لكنّه أكبر من :n ميجابايت فلم يُحفظ — اطلب إرسالَه أقصر.]', [
+                    'type' => self::typeWord($type),
+                    'n' => $capKb >= 1024 ? (string) (int) ($capKb / 1024) : '0.5',
                 ]),
                 mb_substr($type, 0, 20),
                 null,
@@ -520,10 +553,74 @@ final class CrmWhatsApp
         }
 
         return [
-            $caption !== '' ? mb_substr($caption, 0, 5000) : ($type === 'image' ? __('[صورة]') : __('[ملفّ]')),
+            $caption !== '' ? mb_substr($caption, 0, 5000) : self::fileLabel($type, (bool) ($part['voice'] ?? false)),
             mb_substr($type, 0, 20),
             ['contents' => (string) $download['contents'], 'mime' => $mime, 'name' => $name],
         ];
+    }
+
+    /** ‏‏اسمُ نوع الرسالة بالعربيّة — لجملة الفشل */
+    private static function typeWord(string $type): string
+    {
+        return match ($type) {
+            'image' => __('صورة'),
+            'audio' => __('رسالة صوتية'),
+            'video' => __('مقطعًا'),
+            'sticker' => __('ملصقًا'),
+            default => __('ملفّ'),
+        };
+    }
+
+    /** ‏‏نصُّ الرسالة حين لا تعليقَ عليها */
+    private static function fileLabel(string $type, bool $voice): string
+    {
+        return match ($type) {
+            'image' => __('[صورة]'),
+            'audio' => $voice ? __('[رسالة صوتية]') : __('[مقطع صوتي]'),
+            'video' => __('[مقطع فيديو]'),
+            'sticker' => __('[ملصق]'),
+            default => __('[ملفّ]'),
+        };
+    }
+
+    /**
+     * ‏‏الموقعُ نصًّا: الاسمُ والعنوانُ ورابطُ خريطة — أو `null` إن لم تكن الإحداثيّاتُ صالحة.
+     *
+     * @param  array<string, mixed>  $loc
+     */
+    private static function locationText(array $loc): ?string
+    {
+        $lat = $loc['latitude'] ?? null;
+        $lng = $loc['longitude'] ?? null;
+
+        if (! is_numeric($lat) || ! is_numeric($lng) || abs((float) $lat) > 90 || abs((float) $lng) > 180) {
+            return null;
+        }
+
+        $label = trim(implode(' — ', array_filter([trim((string) ($loc['name'] ?? '')), trim((string) ($loc['address'] ?? ''))])));
+
+        return mb_substr('📍 '.($label !== '' ? $label."\n" : '').'https://www.google.com/maps?q='.((float) $lat).','.((float) $lng), 0, 1000);
+    }
+
+    /**
+     * ‏‏جهاتُ الاتصال نصًّا: الاسمُ والرقم — حتى خمسٍ، أو `null` إن لم تُقرأ.
+     *
+     * @param  array<int, mixed>  $contacts
+     */
+    private static function contactsText(array $contacts): ?string
+    {
+        $lines = [];
+
+        foreach (array_slice($contacts, 0, 5) as $c) {
+            $name = trim((string) data_get($c, 'name.formatted_name', ''));
+            $phone = trim((string) data_get($c, 'phones.0.phone', ''));
+
+            if ($name !== '' || $phone !== '') {
+                $lines[] = '👤 '.mb_substr($name, 0, 100).($phone !== '' ? ' — '.mb_substr($phone, 0, 30) : '');
+            }
+        }
+
+        return $lines === [] ? null : mb_substr(implode("\n", $lines), 0, 1000);
     }
 
     /** وصفُ ما لا يُحمل — سطرٌ يُقرأ بدل صفٍّ يُسقَط أو سطرٍ أبيض */

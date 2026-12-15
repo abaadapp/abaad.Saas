@@ -133,6 +133,8 @@ class HandleInertiaRequests extends Middleware
                     Boutiques::holds($user->business) ? 'boutiques' : null,
                     // وصندوقُ المحادثات — لكلّ متجرٍ يملك واتساب، ويُرى بصلاحية الموظّف (`WhatsAppInbox::available`)
                     WhatsAppInbox::available($user->business) ? 'whatsapp_inbox' : null,
+                    // الجردُ المعتمد (#392): لا تبويبَ له ما دامت السياسةُ غيرَ متاحة
+                    \App\Support\InvoiceStock::screenOpen() ? 'stock_count' : null,
                 ])),
                 // البوتيكاتُ المؤرشَفة — لشارة «مؤرشف» في شاشات التاجر (`BoutiqueHistory::archived`)، ولا شيءَ لمتجرٍ لا يؤويها
                 'archivedBoutiques' => Boutiques::holds($user->business) ? BoutiqueHistory::archived((int) $user->business_id) : null,

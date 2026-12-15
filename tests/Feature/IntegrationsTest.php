@@ -8,10 +8,12 @@ use App\Models\Business;
 use App\Models\JobTitle;
 use App\Models\Plan;
 use App\Models\User;
+use App\Models\WhatsAppConnection;
 use App\Support\GoogleReviews;
 use App\Support\Integrations;
 use App\Support\MarketingSettings;
 use App\Support\Permissions;
+use App\Support\WhatsAppMode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -61,10 +63,32 @@ class IntegrationsTest extends TestCase
         $cards = $this->cards();
 
         $this->assertSame(
-            [Integrations::GOOGLE, Integrations::WHATSAPP, Integrations::PAYMOB],
+            [Integrations::GOOGLE, Integrations::PAYMOB],
             array_keys($cards),
-            'الترتيب ترتيبُ الدليل — لا ترتيبٌ يتبدّل بحال المتجر',
+            'الترتيب ترتيبُ الدليل — و«واتساب API» لا يُعرض لمن لا رقمَ API له (قرارُ المالك 2026-12-12)',
         );
+    }
+
+    /** رقمُ API خاصٌّ بالمتجر، مربوط */
+    private function giveTheShopAnApiNumber(): WhatsAppConnection
+    {
+        return WhatsAppConnection::create([
+            'owner_type' => WhatsAppMode::OWNER_BUSINESS, 'business_id' => $this->business->id, 'provider' => 'meta_cloud',
+            'purpose' => WhatsAppMode::PURPOSE_NOTIFICATIONS, 'coexistence' => false,
+            'waba_id' => 'W-API', 'phone_number_id' => 'PN-API', 'access_token' => 'shop-token-0123456789',
+            'status' => WhatsAppConnection::ACTIVE,
+        ]);
+    }
+
+    /** ومن له رقمُ API مربوطٌ فعلًا (كـRIBBON) تبقى بطاقتُه — ليدير ربطه أو يفصله — وفي مكانها من الدليل */
+    public function test_a_shop_with_its_own_api_number_still_sees_the_api_card(): void
+    {
+        $line = $this->giveTheShopAnApiNumber();
+        $this->assertSame([Integrations::GOOGLE, Integrations::WHATSAPP, Integrations::PAYMOB], array_keys($this->cards()));
+
+        // ورقمٌ فُصل لا يُبقي البطاقة
+        $line->update(['status' => WhatsAppConnection::INACTIVE]);
+        $this->assertSame([Integrations::GOOGLE, Integrations::PAYMOB], array_keys($this->cards()));
     }
 
     /**
@@ -77,7 +101,7 @@ class IntegrationsTest extends TestCase
     {
         $cards = $this->cards();
 
-        $this->assertCount(3, $cards);
+        $this->assertCount(2, $cards);
         $this->assertSame('off', $cards[Integrations::GOOGLE]['status']['state']);
     }
 
@@ -181,6 +205,8 @@ class IntegrationsTest extends TestCase
         // باقةٌ تبيع التطبيقاتِ التكامليّة ولا تبيع واتساب — فتُفتح الصفحةُ وتُعلَّم بطاقتُه
         $plan = Plan::create(['name' => 'تكاملات بلا واتساب', 'monthly_price' => 10, 'yearly_price' => 100, 'capabilities' => ['integrations']]);
         $this->business->update(['plan_id' => $plan->id]);
+        // وبطاقةُ «واتساب API» تُرسم لمن له رقمُ API — فهو المثالُ هنا
+        $this->giveTheShopAnApiNumber();
 
         $card = $this->cards()[Integrations::WHATSAPP];
 

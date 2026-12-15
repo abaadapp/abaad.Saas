@@ -218,7 +218,7 @@ rm -rf "$W/pub" "$W/precious" "$W/log/daily-b1.status" "$W/b1.sh"
 L="$(newest)"; cp "$L.sha256" "$W/sha.bak"; printf 'plain-sha256 %s\n' "$(printf x | shasum -a 256 | cut -c1-64)" >> "$L.sha256"
 out="$(T verify latest 2>&1)"; rc=$?
 check "T81 a .sha256 with a second line is read by its first line only (verify OK)" bash -c "[ $rc -eq 0 ] && grep -q '^OK' <<< '$out'"
-sed -i.x '1s/^./0/' "$L.sha256"; rm -f "$L.sha256.x"
+sed -i.x '1s/^./x/' "$L.sha256"; rm -f "$L.sha256.x"
 out="$(T verify latest 2>&1)"; rc=$?
 check "T81b …and a wrong first line still fails" bash -c "[ $rc -ne 0 ] && grep -q 'does not match its .sha256' <<< '$out'"
 cp "$W/sha.bak" "$L.sha256"; rm -f "$W/sha.bak"

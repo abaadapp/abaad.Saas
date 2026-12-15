@@ -93,9 +93,9 @@ return [
         'app_id' => env('INSTAGRAM_APP_ID'),
         'app_secret' => env('INSTAGRAM_APP_SECRET'),
         'api_version' => env('INSTAGRAM_API_VERSION', 'v27.0'),
-        'authorize_url' => 'https://www.instagram.com/oauth/authorize',
-        'token_url' => 'https://api.instagram.com/oauth/access_token',
-        'graph_url' => env('INSTAGRAM_GRAPH_URL', 'https://graph.instagram.com'),
+        // ‏‏Unified Login: نافذةُ Facebook Login for Business، والنداءاتُ على graph.facebook.com
+        'dialog_url' => 'https://www.facebook.com/dialog/oauth',
+        'unified_graph_url' => env('INSTAGRAM_UNIFIED_GRAPH_URL', 'https://graph.facebook.com'),
         'timeout' => 15,
     ],
 

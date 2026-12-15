@@ -376,10 +376,13 @@ class ABoutiqueReturnMatrixLinesNoteDoorTest extends TestCase
         $this->returnDay(true);
         $before = $this->snap();
 
-        $this->moneyNote($invoice, 50.0, 'mx-dd', CustomerCreditNote::DISCOUNT)->assertSessionHasNoErrors();
+        // الخيار «ب» (قرار المالك 2026-12-09 — `BoutiqueAmountCap`): خصمٌ بمبلغٍ فوق ما بقي للورد (20.000) يُردّ ولا يكتب شيئًا
+        $this->moneyNote($invoice, 50.0, 'mx-dd-over', CustomerCreditNote::DISCOUNT)->assertSessionHasErrors();
+        $this->assertSame($before, $this->snap(), 'كتب الخصمُ المردودُ شيئًا');
+        $this->moneyNote($invoice, 20.0, 'mx-dd', CustomerCreditNote::DISCOUNT)->assertSessionHasNoErrors();
         $once = $this->snap();
         $this->assertSame([$before['statement'], $before['sheets'], $before['2160'], $before['invoice_lines'], $before['invoice_returns']], [$once['statement'], $once['sheets'], $once['2160'], $once['invoice_lines'], $once['invoice_returns']]);
-        $this->moneyNote($invoice, 50.0, 'mx-dd', CustomerCreditNote::DISCOUNT)->assertSessionHasNoErrors();
+        $this->moneyNote($invoice, 20.0, 'mx-dd', CustomerCreditNote::DISCOUNT)->assertSessionHasNoErrors();
         $this->assertSame($once, $this->snap());
         $this->assertSame(90.0, (float) $sheet->net);
     }

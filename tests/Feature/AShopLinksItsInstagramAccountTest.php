@@ -32,9 +32,7 @@ class AShopLinksItsInstagramAccountTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const SECRET = 'ig-secret-not-a-real-one';
-
-    private const META_SECRET = 'meta-secret-not-a-real-one';
+    private const SECRET = 'meta-secret-not-a-real-one';
 
     private Business $shop;
 
@@ -49,32 +47,29 @@ class AShopLinksItsInstagramAccountTest extends TestCase
         $this->app->setLocale('ar');
 
         config([
-            'services.instagram.graph_url' => 'https://graph.instagram.test',
-            'services.instagram.token_url' => 'https://api.instagram.test/oauth/access_token',
+            'services.instagram.unified_graph_url' => 'https://graph.meta.test',
+            'whatsapp.app_id' => '1234567890',
             'services.instagram.api_version' => 'v27.0',
-            'whatsapp.app_secret' => self::META_SECRET,
+            'whatsapp.app_secret' => self::SECRET,
         ]);
 
         $this->meta = [
-            'token' => ['data' => [['access_token' => 'SHORT-TOKEN', 'user_id' => '17841400000000001',
-                'permissions' => 'instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments']]],
-            'long' => ['access_token' => 'LONG-TOKEN', 'token_type' => 'bearer', 'expires_in' => 5184000],
-            'me' => ['id' => 'APP-SCOPED-1', 'user_id' => '17841400000000001', 'username' => 'rose.shop', 'name' => 'محل الورد',
-                'account_type' => 'BUSINESS', 'profile_picture_url' => 'https://cdn.example.test/p.jpg'],
+            'token' => ['access_token' => 'BISU-TOKEN', 'token_type' => 'bearer'],
+            'debug' => ['data' => ['is_valid' => true, 'app_id' => '1234567890', 'expires_at' => 0, 'scopes' => InstagramLink::SCOPES]],
+            'accounts' => ['data' => [['id' => '17841400000000001', 'username' => 'rose.shop']]],
+            'details' => ['username' => 'rose.shop', 'name' => 'محل الورد', 'profile_picture_url' => 'https://cdn.example.test/p.jpg'],
             'subscribe' => ['success' => true],
-            'refresh' => ['access_token' => 'LONG-TOKEN-2', 'token_type' => 'bearer', 'expires_in' => 5184000],
-            'refresh_status' => 200,
         ];
 
         Http::fake(function (HttpRequest $r) {
             $url = $r->url();
 
             return match (true) {
-                str_starts_with($url, 'https://api.instagram.test/oauth/access_token') => Http::response($this->meta['token']),
-                str_contains($url, '/refresh_access_token') => Http::response($this->meta['refresh'], $this->meta['refresh_status']),
-                str_contains($url, 'graph.instagram.test/access_token') => Http::response($this->meta['long']),
-                str_contains($url, '/subscribed_apps') => is_callable($this->meta['subscribe']) ? $this->meta['subscribe']($r) : Http::response($this->meta['subscribe']),
-                str_contains($url, '/me') => Http::response($this->meta['me']),
+                str_contains($url, '/oauth/access_token') => Http::response($this->meta['token']),
+                str_contains($url, '/debug_token') => Http::response($this->meta['debug']),
+                str_contains($url, '/me/assigned_instagram_accounts') => Http::response($this->meta['accounts']),
+                str_contains($url, '/subscribed_apps') => Http::response($this->meta['subscribe']),
+                str_contains($url, '/17841400000000001?') => Http::response($this->meta['details']),
                 default => Http::response(['error' => ['message' => 'unexpected '.$url]], 500),
             };
         });
@@ -103,7 +98,7 @@ class AShopLinksItsInstagramAccountTest extends TestCase
 
     private function open(Business ...$shops): void
     {
-        $this->assertTrue(InstagramPlatform::setCredentials('1234567890', self::SECRET)['ok']);
+        $this->assertTrue(InstagramPlatform::setConfigId('555000111')['ok']);
         $this->assertTrue(InstagramPlatform::setMode(InstagramPlatform::PILOT, implode(',', array_map(fn ($s) => $s->id, $shops)))['ok']);
     }
 
@@ -180,56 +175,49 @@ class AShopLinksItsInstagramAccountTest extends TestCase
         $location = (string) $res->headers->get('Location');
         parse_str((string) parse_url($location, PHP_URL_QUERY), $q);
 
-        $this->assertStringStartsWith('https://www.instagram.com/oauth/authorize?', $location);
+        $this->assertStringStartsWith('https://www.facebook.com/dialog/oauth?', $location);
         $this->assertSame(['1234567890', 'code', route('admin.integrations.instagram.callback')], [$q['client_id'], $q['response_type'], $q['redirect_uri']]);
-        $this->assertSame(implode(',', InstagramLink::SCOPES), $q['scope']);
+        $this->assertSame(['555000111', 'login'], [$q['config_id'], $q['prompt']]);
         $this->assertSame(40, strlen($q['state']));
 
         $this->actingAs($this->owner)->get(route('admin.integrations.instagram.callback', ['state' => $q['state'], 'code' => 'AUTH-CODE#_']))
             ->assertRedirect(route('admin.integrations.instagram'))->assertSessionHasNoErrors();
 
         $c = InstagramConnection::where('business_id', $this->shop->id)->firstOrFail();
-        $this->assertSame(['17841400000000001', 'APP-SCOPED-1', 'rose.shop', 'BUSINESS'], [$c->ig_user_id, $c->ig_scoped_id, $c->username, $c->account_type]);
-        $this->assertSame('LONG-TOKEN', $c->access_token);
-        $this->assertNotSame('LONG-TOKEN', DB::table('instagram_connections')->value('access_token'), 'الرمزُ مشفَّرٌ في عموده');
-        $this->assertEqualsWithDelta(now()->addDays(60)->timestamp, $c->token_expires_at->timestamp, 60);
-        $this->assertSame([...InstagramLink::FIELDS, InstagramLink::ECHOES], $c->subscribed_fields);
+        $this->assertSame(['17841400000000001', 'rose.shop', 'محل الورد'], [$c->ig_user_id, $c->username, $c->name]);
+        $this->assertSame('BISU-TOKEN', $c->access_token);
+        $this->assertNotSame('BISU-TOKEN', DB::table('instagram_connections')->value('access_token'), 'الرمزُ مشفَّرٌ في عموده');
+        $this->assertNull($c->token_expires_at, 'رمزٌ لا ينتهي لا يُكتب له تاريخ');
+        $this->assertSame(InstagramLink::FIELDS, $c->subscribed_fields);
         $this->assertSame($this->owner->id, (int) $c->connected_by);
         $this->assertTrue($c->usable());
 
-        Http::assertSent(fn (HttpRequest $r) => str_starts_with($r->url(), 'https://api.instagram.test/oauth/access_token')
-            && $r['code'] === 'AUTH-CODE' && $r['grant_type'] === 'authorization_code' && $r['client_secret'] === self::SECRET);
-        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), 'graph.instagram.test/access_token') && str_contains($r->url(), 'grant_type=ig_exchange_token'));
+        Http::assertSent(fn (HttpRequest $r) => str_contains($r->url(), '/oauth/access_token')
+            && $r['code'] === 'AUTH-CODE' && $r['client_secret'] === self::SECRET && $r['redirect_uri'] === route('admin.integrations.instagram.callback'));
         Http::assertSent(fn (HttpRequest $r) => $r->method() === 'POST' && str_contains($r->url(), '/v27.0/17841400000000001/subscribed_apps')
-            && $r['subscribed_fields'] === 'comments,messages,messaging_postbacks,message_echoes');
+            && $r['subscribed_fields'] === 'comments,messages,messaging_postbacks');
 
         $this->assertSame(1, ActivityLog::where('subject_type', InstagramConnection::class)->where('description', 'like', '%rose.shop%')->count());
 
         $this->actingAs($this->owner)->get(route('admin.integrations.instagram'))
             ->assertInertia(fn ($p) => $p->where('instagram.link.state', 'connected')->where('instagram.link.username', 'rose.shop')
-                ->where('instagram.link.missing_permissions', [])->where('instagram.link.subscribed', true)->missing('instagram.link.access_token'));
+                ->where('instagram.link.missing_permissions', [])->where('instagram.link.subscribed', true)->where('instagram.link.hears_phone', true)->missing('instagram.link.access_token'));
     }
 
-    public function test_a_field_meta_refuses_does_not_lose_the_link(): void
+    public function test_a_token_from_another_app_or_more_than_one_account_is_refused(): void
     {
         $this->open($this->shop);
-        $tried = [];
-        $this->meta['subscribe'] = function (HttpRequest $r) use (&$tried) {
-            $tried[] = (string) $r['subscribed_fields'];
+        $good = $this->meta['debug'];
 
-            return str_contains((string) $r['subscribed_fields'], 'message_echoes')
-                ? Http::response(['error' => ['message' => '(#100) Invalid parameter', 'code' => 100, 'type' => 'OAuthException']], 400)
-                : Http::response(['success' => true]);
-        };
+        $this->meta['debug']['data']['app_id'] = '999';
+        $this->actingAs($this->owner)->get(route('admin.integrations.instagram.callback', ['state' => $this->start(), 'code' => 'C']))->assertSessionHasErrors('instagram');
 
-        $this->actingAs($this->owner)->get(route('admin.integrations.instagram.callback', ['state' => $this->start(), 'code' => 'AUTH-CODE']))->assertSessionHasNoErrors();
+        $this->meta['debug'] = $good;
+        $this->meta['accounts']['data'][] = ['id' => '17841400000000002', 'username' => 'second'];
+        $this->actingAs($this->owner)->get(route('admin.integrations.instagram.callback', ['state' => $this->start(), 'code' => 'C']))
+            ->assertSessionHasErrors(['instagram' => __('شاركت أكثر من حساب إنستقرام — أعد الربط واختر حساب متجرك وحده.')]);
 
-        $c = InstagramConnection::where('business_id', $this->shop->id)->firstOrFail();
-        $this->assertSame(['comments,messages,messaging_postbacks,message_echoes', 'comments,messages,messaging_postbacks'], $tried);
-        $this->assertSame(InstagramLink::FIELDS, $c->subscribed_fields);
-        $this->assertNull($c->last_error);
-        $this->assertTrue(InstagramLink::view($c)['subscribed']);
-        $this->assertFalse(InstagramLink::view($c)['hears_phone'], 'الردُّ من الهاتف لا يُسمع — ويُقال للتاجر');
+        $this->assertSame(0, InstagramConnection::count());
     }
 
     public function test_the_seal_is_for_one_use_by_the_one_who_pressed(): void
@@ -259,17 +247,11 @@ class AShopLinksItsInstagramAccountTest extends TestCase
         $this->assertSame([], $this->metaCalls());
     }
 
-    public function test_a_personal_account_or_one_linked_to_another_shop_is_refused(): void
+    public function test_an_account_linked_to_another_shop_is_refused(): void
     {
         $other = $this->shop('محل آخر');
         $this->open($this->shop);
 
-        $this->meta['me']['account_type'] = 'PERSONAL';
-        $this->actingAs($this->owner)->get(route('admin.integrations.instagram.callback', ['state' => $this->start(), 'code' => 'C']))
-            ->assertSessionHasErrors('instagram');
-        $this->assertSame(0, InstagramConnection::count());
-
-        $this->meta['me']['account_type'] = 'BUSINESS';
         $this->linked($other, ['ig_user_id' => '17841400000000001', 'username' => 'rose.shop']);
         $this->actingAs($this->owner)->get(route('admin.integrations.instagram.callback', ['state' => $this->start(), 'code' => 'C']))
             ->assertSessionHasErrors(['instagram' => __('حساب إنستقرام هذا مربوط بمتجر آخر في أبعاد — افصله من هناك أولًا.')]);
@@ -282,12 +264,12 @@ class AShopLinksItsInstagramAccountTest extends TestCase
     public function test_missing_permissions_are_named_and_a_cashier_cannot_link(): void
     {
         $this->open($this->shop);
-        $this->meta['token']['data'][0]['permissions'] = 'instagram_business_basic';
+        $this->meta['debug']['data']['scopes'] = ['instagram_basic'];
 
         $this->actingAs($this->owner)->get(route('admin.integrations.instagram.callback', ['state' => $this->start(), 'code' => 'C']));
 
         $this->actingAs($this->owner)->get(route('admin.integrations.instagram'))
-            ->assertInertia(fn ($p) => $p->where('instagram.link.missing_permissions', ['instagram_business_manage_messages', 'instagram_business_manage_comments']));
+            ->assertInertia(fn ($p) => $p->where('instagram.link.missing_permissions', ['instagram_manage_messages', 'instagram_manage_comments']));
 
         $cashier = $this->user($this->shop, 'cashier');
         $this->actingAs($cashier)->post(route('admin.integrations.instagram.connect'))->assertForbidden();
@@ -295,33 +277,20 @@ class AShopLinksItsInstagramAccountTest extends TestCase
         $this->assertTrue(InstagramConnection::firstOrFail()->usable());
     }
 
-    /* ═══════════ التجديد ═══════════ */
+    /* ═══════════ لا تجديد ═══════════ */
 
-    public function test_tokens_are_refreshed_before_they_expire_and_a_revoked_one_asks_to_relink(): void
+    public function test_the_daily_command_never_touches_a_link_and_prunes_old_events(): void
     {
         $this->open($this->shop);
-        $due = $this->linked($this->shop, ['token_expires_at' => now()->addDays(10), 'refreshed_at' => now()->subDays(50)]);
-        $young = $this->linked($this->shop('محل جديد'), ['token_expires_at' => now()->addDays(10), 'refreshed_at' => now()->subHours(2)]);
-        $fresh = $this->linked($this->shop('محل ثالث'), ['token_expires_at' => now()->addDays(40)]);
-        InstagramEvent::create(['business_id' => $this->shop->id, 'instagram_connection_id' => $due->id, 'event_key' => 'old', 'field' => 'comments', 'payload' => [], 'received_at' => now()->subDays(31)]);
+        $c = $this->linked($this->shop, ['token_expires_at' => null]);
+        InstagramEvent::create(['business_id' => $this->shop->id, 'instagram_connection_id' => $c->id, 'event_key' => 'old', 'field' => 'comments', 'payload' => [], 'received_at' => now()->subDays(31)]);
 
         Artisan::call('instagram:refresh-tokens');
 
-        $this->assertSame('LONG-TOKEN-2', $due->fresh()->access_token);
-        $this->assertEqualsWithDelta(now()->addDays(60)->timestamp, $due->fresh()->token_expires_at->timestamp, 60);
-        $this->assertSame('LIVE-TOKEN', $young->fresh()->access_token, 'أحدثُ من ٢٤ ساعة — لا يُجدَّد');
-        $this->assertSame('LIVE-TOKEN', $fresh->fresh()->access_token, 'بقي له أربعون يومًا — لا يُسأل عنه');
-        $this->assertSame(0, InstagramEvent::count(), 'الإشعاراتُ الخام بعد ثلاثين يومًا تُحذف');
-
-        $this->meta['refresh'] = ['error' => ['message' => 'Error validating access token', 'type' => 'OAuthException', 'code' => 190]];
-        $this->meta['refresh_status'] = 400;
-        $due->forceFill(['token_expires_at' => now()->addDays(5), 'refreshed_at' => now()->subDays(55)])->save();
-
-        Artisan::call('instagram:refresh-tokens');
-
-        $this->assertSame(InstagramConnection::NEEDS_RELINK, $due->fresh()->status);
-        $this->assertStringContainsString('أعد ربط الحساب', (string) $due->fresh()->last_error);
-        $this->actingAs($this->owner)->get(route('admin.integrations.instagram'))->assertInertia(fn ($p) => $p->where('instagram.link.state', 'needs_relink'));
+        $this->assertTrue($c->fresh()->usable(), 'بلا تاريخٍ يعمل');
+        $this->assertSame('LIVE-TOKEN', $c->fresh()->access_token);
+        $this->assertSame([], $this->metaCalls());
+        $this->assertSame(0, InstagramEvent::count());
     }
 
     /* ═══════════ الإشعارات ═══════════ */
@@ -346,7 +315,6 @@ class AShopLinksItsInstagramAccountTest extends TestCase
 
         $this->webhook($payload)->assertOk();
         $this->webhook($payload)->assertOk();
-        $this->webhook($payload, self::META_SECRET)->assertOk();
 
         $this->assertSame(['comments', 'messages'], InstagramEvent::orderBy('id')->pluck('field')->all(), 'كلُّ حدثٍ مرّةً واحدة');
         $this->assertSame('بكم؟', InstagramEvent::where('field', 'comments')->first()->payload['value']['text']);
@@ -405,19 +373,18 @@ class AShopLinksItsInstagramAccountTest extends TestCase
 
     /* ═══════════ المنصّة ═══════════ */
 
-    public function test_the_platform_writes_the_app_and_opens_it_and_the_secret_never_comes_back(): void
+    public function test_the_platform_writes_the_configuration_and_opens_it(): void
     {
         $platform = User::create([
             'business_id' => null, 'name' => 'مدير المنصّة', 'email' => 'p@abaad.om',
             'password' => bcrypt('password'), 'role' => 'super_admin', 'status' => 'نشط',
         ]);
 
-        $this->actingAs($platform)->post(route('super-admin.instagram.credentials'), ['app_id' => 'abc', 'app_secret' => 'x'])->assertSessionHasErrors('app_id');
+        $this->actingAs($platform)->post(route('super-admin.instagram.credentials'), ['config_id' => 'abc'])->assertSessionHasErrors('config_id');
         $this->actingAs($platform)->post(route('super-admin.instagram.mode'), ['mode' => 'pilot', 'pilot' => (string) $this->shop->id])->assertSessionHasErrors('pilot');
 
-        $this->actingAs($platform)->post(route('super-admin.instagram.credentials'), ['app_id' => '1234567890', 'app_secret' => self::SECRET])->assertSessionHasNoErrors();
-        $this->assertNotSame(self::SECRET, Setting::whereNull('business_id')->where('key', InstagramPlatform::SECRET_KEY)->value('value'), 'السرُّ مشفَّر');
-        $this->assertSame(self::SECRET, InstagramPlatform::appSecret());
+        $this->actingAs($platform)->post(route('super-admin.instagram.credentials'), ['config_id' => '555000111'])->assertSessionHasNoErrors();
+        $this->assertSame('555000111', InstagramPlatform::configId());
         $this->assertStringNotContainsString(self::SECRET, json_encode(InstagramPlatform::state()));
 
         $this->actingAs($platform)->post(route('super-admin.instagram.mode'), ['mode' => 'pilot', 'pilot' => (string) $this->shop->id])->assertSessionHasNoErrors();

@@ -37,9 +37,9 @@ export interface InstagramPageView {
 }
 
 const PERMISSION_LABEL: Record<string, string> = {
-    instagram_business_basic: 'قراءة الحساب',
-    instagram_business_manage_messages: 'الرسائل الخاصة',
-    instagram_business_manage_comments: 'التعليقات',
+    instagram_basic: 'قراءة الحساب',
+    instagram_manage_messages: 'الرسائل الخاصة',
+    instagram_manage_comments: 'التعليقات',
 };
 
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : '—');

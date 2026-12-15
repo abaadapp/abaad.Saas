@@ -15,6 +15,8 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderItemAddon;
 use App\Models\Product;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -179,6 +181,67 @@ final class BoutiquePartialReturns
     }
 
     /**
+     * طلباتُ الفاتورة التي فيها قطعةُ بوتيكٍ يُستحقّ لصاحبها عنها شيء — بتعريف `piecesOf` نفسِه لا بقاعدةٍ ثانية:
+     * بندٌ منفرد (`order_items.boutique_id`)، أو قطعةٌ في باقته أو إضافته مستحقُّها قائم (`liveDues`،
+     * ولا يُكتب إلّا ومفتاحُ مكوّنات الباقة مشغّل). وتُقرأ بطلبات الفاتورة (`customer_invoice_orders`) لا ببنودها،
+     * فلا يفوتها بندٌ لم يُحفظ عليه `order_item_id`. يسألها إشعارُ الإرجاع بمبلغٍ وحده (`CustomerInvoices::bareReturnRefusal`).
+     *
+     * @return Collection<int, Order>
+     */
+    public static function ordersWithPieces(CustomerInvoice $invoice): Collection
+    {
+        $orders = DB::table('customer_invoice_orders')->where('customer_invoice_id', $invoice->id)->pluck('order_id')->all();
+        $ids = collect(self::pieceCarriers($invoice, $orders))->pluck('order_id')->map(fn ($id) => (int) $id)->unique()->values();
+
+        return $ids->isEmpty() ? new Collection : Order::where('business_id', $invoice->business_id)->whereIn('id', $ids->all())->orderBy('id')->get();
+    }
+
+    /**
+     * بنودُ هذه الطلبات (غيرِ الملغاة) التي تحمل قطعةَ بوتيكٍ حيّة: بندٌ منفردٌ للبوتيك بقي منه شيء، أو بندٌ
+     * فيه مستحقُّ مكوّنٍ قائم (`liveDues`). يقرؤها `ordersWithPieces` وسقفُ إشعار المبلغ (`BoutiqueAmountCap`).
+     *
+     * @param  list<int|string>  $orderIds
+     * @return list<OrderItem>
+     */
+    public static function pieceCarriers(CustomerInvoice $invoice, array $orderIds): array
+    {
+        $sold = Order::where('business_id', $invoice->business_id)->whereIn('id', $orderIds)->sold()->pluck('id')->all();
+        if ($sold === []) {
+            return [];
+        }
+        // وبندُ البوتيك الذي رُدّ كلُّه (أو أُنقص إلى صفر) لا قطعةَ حيّةً فيه: لا يستحقّ له البوتيكُ شيئًا
+        $standalone = OrderItem::whereIn('order_id', $sold)->whereNotNull('boutique_id')->where('quantity', '>', 0)->orderBy('id')->get()
+            ->filter(fn (OrderItem $i) => (float) $i->quantity - self::returnedBefore($i) > 0.0005);
+        $withDues = self::liveDues($invoice)->whereIn('order_id', $sold)->whereNotNull('order_item_id')->distinct()->pluck('order_item_id')->map(fn ($id) => (int) $id)->all();
+        $more = OrderItem::whereIn('id', array_diff($withDues, $standalone->pluck('id')->map(fn ($id) => (int) $id)->all()))->orderBy('id')->get();
+
+        return $standalone->concat($more)->values()->all();
+    }
+
+    public static function ordersCarryPieces(CustomerInvoice $invoice): bool
+    {
+        return self::ordersWithPieces($invoice)->isNotEmpty();
+    }
+
+    /**
+     * أيُرجَع الآن بالبنود شيءٌ من قطع البوتيك في هذه الفاتورة؟ — قواعدُ نقاط الإرجاع مشغّلة (#292)، وبندٌ فيه
+     * قطعةٌ لا يردّه `piecesOf` بسياستَي المتجر الساعة. لتقول رسالةُ الردّ طريقًا يعمل لا طريقًا مطفأ.
+     */
+    public static function returnableByLines(CustomerInvoice $invoice): bool
+    {
+        if (! InvoiceLoyalty::returnRulesOn((int) $invoice->business_id)) {
+            return false;
+        }
+        $policy = self::policy((int) $invoice->business_id);
+
+        return collect(CustomerInvoiceEdits::state($invoice)['lines'])->contains(function (array $l) use ($invoice, $policy) {
+            $p = self::piecesOf($invoice, $l, $policy);
+
+            return $p['pieces'] !== [] && $p['refused'] === null;
+        });
+    }
+
+    /**
      * أتُعرض الإرجاعُ بالبنود على هذه الفاتورة لأجل قطع البوتيك؟ — والمفتاحُ مشغَّلٌ والمحلُّ يُؤويها.
      *
      * فاتورةٌ بلا نقاط كانت تُرجَع بالمبلغ وحده: وقطعةُ البوتيك فيها تحتاج حالَها، فيُعرض لها
@@ -279,8 +342,9 @@ final class BoutiquePartialReturns
      * قبل المعاملة كلّها، ويُقرأ الباقي تحت قفل المتجر كما كان.
      *
      * @param  list<array<string, mixed>>  $wanted  ما أرسلته الشاشة لكلّ بند
+     * @param  int|null  $namedOrder  الطلبُ الذي يسمّيه الإشعار — يُقفل مع أطلاب القطع بترتيب الرقم، قبل أيّ رفّ (`CreditNoteOrders`)
      */
-    public static function lockShelvesFirst(CustomerInvoice $invoice, array $wanted): void
+    public static function lockShelvesFirst(CustomerInvoice $invoice, array $wanted, ?int $namedOrder = null): void
     {
         $bid = (int) $invoice->business_id;
         $products = [];
@@ -312,9 +376,14 @@ final class BoutiquePartialReturns
          */
         $items = array_values(array_unique(array_filter($items)));
         sort($items);
+        $orders = $items === [] ? [] : OrderItem::whereIn('id', $items)->distinct()->orderBy('order_id')->pluck('order_id')->all();
+        // والطلبُ المسمّى معها في نداءٍ واحدٍ بترتيب الرقم — فلا يُقفل طلبان بترتيبين مختلفين
+        $toLock = array_values(array_unique(array_filter([...$orders, $namedOrder])));
+        sort($toLock);
+        if ($toLock !== []) {
+            Order::where('business_id', $bid)->whereIn('id', $toLock)->orderBy('id')->lockForUpdate()->pluck('id');
+        }
         if ($items !== []) {
-            $orders = OrderItem::whereIn('id', $items)->distinct()->orderBy('order_id')->pluck('order_id')->all();
-            Order::where('business_id', $bid)->whereIn('id', $orders)->orderBy('id')->lockForUpdate()->pluck('id');
             OrderItem::whereIn('id', $items)->whereIn('order_id', $orders)->orderBy('id')->lockForUpdate()->pluck('id');
         }
 

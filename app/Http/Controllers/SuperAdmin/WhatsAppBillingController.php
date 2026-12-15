@@ -24,9 +24,9 @@ use Illuminate\Validation\Rule;
 class WhatsAppBillingController extends Controller
 {
     /** ‏‏قراءةٌ عند Meta لا غير — وما نقضته يوقف */
-    public function read(int $id): RedirectResponse
+    public function read(Request $request, int $id): RedirectResponse
     {
-        $c = $this->connection($id);
+        $c = $this->connection($id, $request);
 
         if (! WhatsAppBillingLock::reviewable($c)) {
             return $this->refuse('whatsapp', __('لا وصلة مكتملة لهذا المتجر بعد.'));
@@ -40,7 +40,7 @@ class WhatsAppBillingController extends Controller
     public function reopen(Request $request, int $id): RedirectResponse
     {
         $why = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:200']], [], ['reason' => __('السبب')])['reason'];
-        $c = $this->connection($id);
+        $c = $this->connection($id, $request);
 
         if ($c === null || ! WhatsAppBillingLock::reopen($c, $request->user(), $why)) {
             return $this->refuse('reason', __('لا شيء يُعاد فتحه لهذا المتجر.'));
@@ -53,16 +53,16 @@ class WhatsAppBillingController extends Controller
 
     public function retry(Request $request, int $id): RedirectResponse
     {
-        $c = $this->connection($id);
+        $c = $this->connection($id, $request);
         $r = $c === null ? ['ok' => false, 'message' => __('لا وصلة مكتملة لهذا المتجر بعد.')] : WhatsAppBillingLock::retry($c, $request->user());
 
         return $r['ok'] ? $this->said($r['message']) : $this->refuse('whatsapp', $r['message']);
     }
 
     /** ‏‏تقديرُ Meta لكلفة حساب المتجر — قراءةٌ لا غير */
-    public function estimate(int $id): RedirectResponse
+    public function estimate(Request $request, int $id): RedirectResponse
     {
-        $c = $this->connection($id);
+        $c = $this->connection($id, $request);
         $e = $c === null ? null : WhatsAppPrices::refresh($c);
 
         return $this->estimated($e);
@@ -138,6 +138,21 @@ class WhatsAppBillingController extends Controller
         return $r['ok'] ? $this->said($r['message']) : $this->refuse($r['field'], $r['message']);
     }
 
+    /**
+     * ‏‏الإطلاقُ بقرار مدير المنصّة بلا تجربة — بسببٍ مكتوب وإقرارٍ صريح. ويُرجَع عنه بـ`relock`.
+     */
+    public function launch(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:10', 'max:200'],
+            'acknowledge' => ['accepted'],
+        ], [], ['reason' => __('السبب'), 'acknowledge' => __('الإقرار')]);
+
+        return WhatsAppBillingTrials::launchByDecision($request->user(), $data['reason'])
+            ? $this->said(__('أُطلق النقل بقرارك — يُفتح لكلّ التجّار الجدد، وكلّ رقمٍ يبقى مقفلًا حتى تراجع دليل فوترته.'))
+            : $this->refuse('reason', __('النقل مفتوح أصلًا.'));
+    }
+
     public function relock(Request $request): RedirectResponse
     {
         $why = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:200']], [], ['reason' => __('السبب')])['reason'];
@@ -147,9 +162,12 @@ class WhatsAppBillingController extends Controller
             : $this->refuse('reason', __('النقل مقفل أصلًا.'));
     }
 
-    private function connection(int $id): ?WhatsAppConnection
+    /** ‏‏رقمٌ بعينه من أرقام المتجر إن طُلب نوعُه (`kind`)، وإلّا الافتراضيّ كما كان */
+    private function connection(int $id, ?Request $request = null): ?WhatsAppConnection
     {
-        return WhatsAppConnections::forBusiness((int) Business::findOrFail($id)->id);
+        $kind = $request?->input('kind');
+
+        return WhatsAppConnections::forKindOrDefault((int) Business::findOrFail($id)->id, is_string($kind) ? $kind : null);
     }
 
     private function estimated(?array $e): RedirectResponse

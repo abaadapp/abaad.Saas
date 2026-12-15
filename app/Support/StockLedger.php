@@ -67,6 +67,10 @@ class StockLedger
      * يطبّق فروقًا على أصنافٍ عدّة — السالب خصمٌ والموجب ردّ.
      *
      * @param  array<int, int>  $deltas  [معرّف المنتج => الفرق]
+     * @param  array{type: string, id: int, event: string}|null  $source  مستندُ الحركة — اختياريّ.
+     *         يمرّره بابٌ يُخرج مرّةً ويُردّ مرّة (`InvoiceStock`): يُكتب على الحركة مع لقطة تكلفة
+     *         الصنف ساعتَها، والفهرسُ الفريد يمنع حركتين للمستند نفسِه بالحدث نفسِه. والأبوابُ
+     *         القائمة لا تمرّره، فلا يتغيّر لها شيء.
      */
     public static function move(
         int $businessId,
@@ -75,6 +79,7 @@ class StockLedger
         string $type,
         ?string $employeeName = null,
         ?string $note = null,
+        ?array $source = null,
     ): void {
         $deltas = array_filter($deltas, fn ($d) => (int) $d !== 0);
         if (! $deltas) {
@@ -125,7 +130,13 @@ class StockLedger
                 'quantity' => ($delta > 0 ? '+' : '').$delta,
                 'employee_name' => $employeeName,
                 'note' => $note,
-            ]);
+            ] + ($source === null ? [] : [
+                'source_type' => $source['type'],
+                'source_id' => $source['id'],
+                'source_event' => $source['event'],
+                // لقطةُ تكلفة الصنف ساعةَ الحركة — المتوسّطُ المرجّح المتحرّك كما هو الآن
+                'unit_cost' => round((float) $product->cost, 3),
+            ]));
         }
     }
 

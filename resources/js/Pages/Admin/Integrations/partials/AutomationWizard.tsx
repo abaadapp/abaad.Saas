@@ -50,6 +50,7 @@ export interface AutomationRow {
     reply_ar: string;
     reply_en: string;
     buttons: AutomationButton[];
+    attachment_name?: string | null;
     product_id: number | null;
     status: 'draft' | 'published' | 'paused';
     cooldown_minutes: number;
@@ -112,6 +113,10 @@ export interface AutomationDraft {
     reply_ar: string;
     reply_en: string;
     buttons: AutomationButton[];
+    /** مرفقُ الرد (واتساب): ملفٌّ جديد، أو اسمُ المحفوظ، أو طلبُ إزالته */
+    attachment?: File | null;
+    attachment_name?: string | null;
+    remove_attachment?: boolean;
     product_id: number | null;
     cooldown_minutes: number;
     status: 'draft' | 'published';
@@ -158,6 +163,7 @@ export const draftFrom = (a: AutomationRow, channel: AutomationChannel = 'whatsa
     reply_ar: a.reply_ar,
     reply_en: a.reply_en,
     buttons: a.buttons,
+    attachment_name: a.attachment_name ?? null,
     product_id: a.product_id,
     cooldown_minutes: a.cooldown_minutes,
     status: a.status === 'draft' ? 'draft' : 'published',
@@ -318,7 +324,8 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
     const usesProduct = /\{(المنتج|السعر|رابط_المنتج|product|price|product_link)\}/u.test(`${d.reply_ar} ${d.reply_en}`)
         || d.buttons.some((b) => b.url === '{رابط_المنتج}' || b.url === '{product_link}');
     const linkButton = d.buttons.find((b) => b.type === 'link') ?? null;
-    const buttonMode: 'none' | 'reply' | 'link' = linkButton ? 'link' : d.buttons.length > 0 ? 'reply' : 'none';
+    const [fileMode, setFileMode] = useState(Boolean(initial.attachment_name));
+    const buttonMode: 'none' | 'reply' | 'link' | 'file' = fileMode ? 'file' : linkButton ? 'link' : d.buttons.length > 0 ? 'reply' : 'none';
 
     const sample = {
         name: onComment ? 'sara' : instagram ? '' : t('أحمد'),
@@ -339,15 +346,26 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
         form.setData(key, `${d[key]}${d[key] && ! d[key].endsWith(' ') && ! d[key].endsWith('\n') ? ' ' : ''}${tok}`.slice(0, limits.text));
     };
 
-    const setButtonMode = (mode: 'none' | 'reply' | 'link') => {
-        form.setData('buttons', mode === 'none' ? [] : mode === 'link'
-            ? [{ type: 'link', title: t('افتح المتجر'), url: '{رابط_المتجر}' }]
-            : [{ type: 'reply', title: '' }]);
+    const setButtonMode = (mode: 'none' | 'reply' | 'link' | 'file') => {
+        setFileMode(mode === 'file');
+        form.setData({
+            ...d,
+            buttons: mode === 'link'
+                ? [{ type: 'link', title: t('افتح المتجر'), url: '{رابط_المتجر}' }]
+                : mode === 'reply' ? [{ type: 'reply', title: '' }] : [],
+            attachment: null,
+            remove_attachment: mode !== 'file' && Boolean(initial.attachment_name),
+        });
     };
 
     const save = (status: 'draft' | 'published') => {
-        form.transform((data) => ({
+        // ‏‏وملفٌّ مع PUT لا يقرؤه PHP — فيُرسل POST ومعه `_method`
+        const upload = editingId !== null && form.data.attachment instanceof File;
+
+        form.transform(({ attachment, attachment_name: _name, ...data }) => ({
             ...data,
+            ...(attachment instanceof File ? { attachment } : {}),
+            ...(upload ? { _method: 'put' } : {}),
             status,
             buttons: onComment ? [] : data.buttons.filter((b) => b.title.trim() !== ''),
             ...(instagram ? {
@@ -359,6 +377,8 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
 
         if (editingId === null) {
             form.post(route(AUTOMATION_ROUTES[channel].store), options);
+        } else if (upload) {
+            form.post(route(AUTOMATION_ROUTES[channel].update, editingId), options);
         } else {
             form.put(route(AUTOMATION_ROUTES[channel].update, editingId), options);
         }
@@ -546,7 +566,7 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
                         <Field label="الأزرار (اختياري)" hint={instagram ? 'ثلاثة أزرار رد، أو زر رابط واحد. وأزرار الرد لا تظهر على الحاسوب.' : 'حتى ثلاثة تظهر أزرارًا، ومن أربعة إلى عشرة تظهر قائمة — أو زر رابط واحد.'} error={form.errors.buttons}>
                             <div className="space-y-3" data-testid="wizard-buttons">
                                 <div className="flex flex-wrap gap-2">
-                                    {([['none', 'بلا أزرار'], ['reply', 'أزرار رد'], ['link', 'زر رابط']] as const).map(([mode, label]) => (
+                                    {([['none', 'بلا أزرار'], ['reply', 'أزرار رد'], ['link', 'زر رابط'], ...(instagram ? [] : [['file', 'صورة أو ملف'] as const])] as const).map(([mode, label]) => (
                                         <button key={mode} type="button" onClick={() => setButtonMode(mode)} aria-pressed={buttonMode === mode}
                                             className={`rounded-full px-3 py-1 text-[12px] font-medium ${buttonMode === mode ? 'bg-[#111] text-white' : 'bg-[#f3f4f6] text-[#4b4b4b]'}`}>
                                             {t(label)}
@@ -571,6 +591,17 @@ export default function AutomationWizard({ channel = 'whatsapp', initial, editin
                                             </Button>
                                         )}
                                         <p className="text-[12px] leading-relaxed text-[#9ca3af]">{t('ضغطة الزر تصل بعنوانه — فاجعل عنوانه كلمة أتمتة أخرى ليصل ردها.')}</p>
+                                    </div>
+                                )}
+                                {buttonMode === 'file' && (
+                                    <div className="space-y-2" data-testid="wizard-file">
+                                        <input type="file" accept=".jpg,.jpeg,.png,.pdf" className="block w-full text-[13px]"
+                                            onChange={(e) => form.setData({ ...d, attachment: e.target.files?.[0] ?? null })} />
+                                        {d.attachment_name && ! d.attachment && (
+                                            <p className="text-[12px] text-[#6b7280]">{t('المرفق المحفوظ: :name', { name: d.attachment_name })}</p>
+                                        )}
+                                        <p className="text-[12px] leading-relaxed text-[#9ca3af]">{t('صورة (حتى 5 ميجابايت) أو ملف PDF (حتى 10). يصل مع نص الرد، بلا أزرار.')}</p>
+                                        {form.errors.attachment && <p className="text-[12px] text-[#b91c1c]">{form.errors.attachment}</p>}
                                     </div>
                                 )}
                                 {buttonMode === 'link' && linkButton && (

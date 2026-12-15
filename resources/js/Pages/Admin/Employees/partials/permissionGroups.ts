@@ -26,7 +26,7 @@ export interface PermissionGroupDef {
 export const PERMISSION_GROUPS: PermissionGroupDef[] = [
     { id: 'overview', title: 'لوحة التحكم والتقارير', keys: ['dashboard', 'reports'] },
     { id: 'customers', title: 'العملاء', keys: ['customers', 'credit.override', 'customer.block_override', 'customerPoints.adjust'] },
-    { id: 'stock', title: 'المنتجات والمخزون', keys: ['products', 'inventory', 'stock.adjust', 'stock.count'] },
+    { id: 'stock', title: 'المنتجات والمخزون', keys: ['products', 'inventory', 'stock.adjust', 'stock.count', 'stock.countApprove'] },
     {
         id: 'boutiques',
         title: 'البوتيكات',

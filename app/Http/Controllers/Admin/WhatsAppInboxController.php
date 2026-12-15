@@ -299,13 +299,21 @@ class WhatsAppInboxController extends Controller
 
         abort_unless($file !== null && Storage::disk($file->disk)->exists($file->path), 404);
 
-        return Storage::disk($file->disk)->download($file->path, $file->name);
+        // ‏‏ونوعُ المحتوى صريحٌ لما في القائمة المغلقة، و`nosniff` دائمًا: لا يُنفَّذ ملفٌّ واردٌ من عميلٍ في المتصفّح
+        $mime = WhatsAppMedia::baseMime($file->mime);
+        $headers = ['X-Content-Type-Options' => 'nosniff'];
+
+        if (isset(WhatsAppMedia::INBOUND_KINDS[$mime])) {
+            $headers['Content-Type'] = $mime;
+        }
+
+        return Storage::disk($file->disk)->download($file->path, $file->name, $headers);
     }
 
     /**
      * الرقمُ الذي يعمل عليه الصندوقُ الآن — وحالُه، بلا رمزٍ ولا معرّف.
      *
-     * @return array{mode: string, number: ?string, usable: bool, status: ?string, expires_at: ?string}
+     * @return array{lines: list<array<string, mixed>>, mode: string, number: ?string, usable: bool, status: ?string, expires_at: ?string}
      */
     private static function line(Business $business): array
     {
@@ -315,7 +323,15 @@ class WhatsAppInboxController extends Controller
             : WhatsAppConnections::platform();
         $view = WhatsAppConnections::publicView($connection);
 
+        // ‏‏وأرقامُ المحلّ كلُّها كلٌّ بنوعه وحاله — لشاشةٍ تُفرّق بينها (تطبيق الأعمال / API)
+        $lines = $mode === WhatsAppMode::BUSINESS_OWN
+            ? WhatsAppConnections::allForBusiness($business->id)->map(fn ($c) => WhatsAppConnections::publicView($c) + [
+                'sends' => WhatsAppConnections::resolveConnection($business, $c) !== null,
+            ])->values()->all()
+            : [];
+
         return [
+            'lines' => $lines,
             'mode' => $mode,
             'number' => $mode === WhatsAppMode::BUSINESS_OWN ? ($view['display_phone_number'] ?? null) : null,
             'usable' => WhatsAppConnections::resolve($business) !== null,

@@ -115,7 +115,15 @@ class WhatsAppConnections
             return $all->first();
         }
 
-        return $all->first(fn (WhatsAppConnection $c) => $c->isUsable())
+        /*
+         * ‏‏ورقمٌ عليه تجربةُ فوترةٍ مفتوحة لا يُرسل إلا لأرقام الاختبار (`WhatsAppBillingTrials`) — فلا يصير افتراضيَّ
+         * الإشعارات ما دام للمحلّ رقمٌ آخر صالحٌ يُرسل لعملائه. وإلّا لخرجت إشعاراتُ الطلبات الحقيقيّة إلى رقمٍ يردّها.
+         * (واختيارُ صاحب النشاط الصريحُ يتقدّم على هذا كلّه، فيقف إرسالُه بسببه لا يُبدَّل بصمت.)
+         */
+        $usable = $all->filter(fn (WhatsAppConnection $c) => $c->isUsable());
+
+        return $usable->first(fn (WhatsAppConnection $c) => WhatsAppBillingTrials::of($c) === null)
+            ?? $usable->first()
             ?? $all->first(fn (WhatsAppConnection $c) => $c->isConnected())
             ?? $all->first();
     }

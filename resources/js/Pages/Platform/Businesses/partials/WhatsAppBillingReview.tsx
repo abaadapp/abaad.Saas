@@ -118,7 +118,7 @@ export function CostLines({ estimate, classified }: { estimate: CostEstimate | n
  *
  * Meta لا تسمّي جهةَ الدفع لتطبيقنا: فالإثباتُ مراجعةُ دليلٍ منها بيد مدير المنصّة، ووقائعُها تنقض ولا تُثبت.
  */
-export default function WhatsAppBillingReview({ businessId, review }: { businessId: number; review: PlatformBilling }) {
+export default function WhatsAppBillingReview({ businessId, review, kind }: { businessId: number; review: PlatformBilling; kind?: 'api' | 'business_app' }) {
     const t = useTranslate();
     const form = useForm({ evidence_kind: '', evidence_reference: '', evidence_waba_id: '', evidence_checked: false, evidence_owner: false, evidence_card: false });
     const [reason, setReason] = useState('');
@@ -129,7 +129,7 @@ export default function WhatsAppBillingReview({ businessId, review }: { business
         && form.data.evidence_checked && form.data.evidence_owner && form.data.evidence_card;
 
     const act = (name: 'read' | 'retry' | 'estimate' | 'reopen', data: Record<string, string> = {}) =>
-        router.post(route(`super-admin.businesses.whatsapp.billing.${name}`, businessId), data, {
+        router.post(route(`super-admin.businesses.whatsapp.billing.${name}`, businessId), kind ? { ...data, kind } : data, {
             preserveScroll: true,
             onSuccess: () => setError(null),
             onError: (e) => setError(Object.values(e as Record<string, string>)[0] ?? null),
@@ -142,9 +142,12 @@ export default function WhatsAppBillingReview({ businessId, review }: { business
     ];
 
     return (
-        <div className="mt-4 rounded-[12px] border border-[var(--ui-border,#e8e8e8)] p-4 text-[13px]" data-testid="wa-billing-review" data-state={review.state}>
+        <div className="mt-4 rounded-[12px] border border-[var(--ui-border,#e8e8e8)] p-4 text-[13px]" data-testid="wa-billing-review" data-state={review.state} data-kind={kind}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="font-semibold text-[#111]">{t('فوترة واتساب')}</p>
+                <p className="font-semibold text-[#111]">
+                    {t('فوترة واتساب')}
+                    {kind && <> — {kind === 'business_app' ? t('رقم تطبيق واتساب للأعمال') : t('رقم API')}</>}
+                </p>
                 <StatusPill state={BILLING_PILL[review.state]} label={review.label} />
             </div>
 
@@ -199,6 +202,8 @@ export default function WhatsAppBillingReview({ businessId, review }: { business
                     data-testid="wa-billing-form"
                     onSubmit={(e) => {
                         e.preventDefault();
+                        // ‏‏ولمحلٍّ برقمين يُثبَت هذا الرقمُ وحدَه (`kind`)
+                        form.transform((d) => (kind ? { ...d, kind } : d));
                         form.post(route('super-admin.businesses.whatsapp.billing', businessId), { preserveScroll: true });
                     }}
                 >

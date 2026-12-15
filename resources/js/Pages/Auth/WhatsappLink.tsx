@@ -116,7 +116,7 @@ export default function WhatsappLinkPage() {
                             preload
                             onCode={submit}
                             onCancel={() => setNote(t('أُلغي الربط قبل أن يكتمل.'))}
-                            onError={() => setNote(t('تعذّر فتح نافذة ميتا — أعد المحاولة.'))}
+                            onError={(m) => setNote(t(m === 'popup_blocked' ? 'لم تنفتح نافذة ميتا — منعها المتصفّح. اسمح بالنوافذ المنبثقة لهذا الموقع (Safari: الإعدادات ← المواقع ← النوافذ المنبثقة) ثم اضغط مرّة أخرى.' : 'تعذّر فتح نافذة ميتا — أعد المحاولة.'))}
                         >
                             {({ open, busy }) => (
                                 <Button type="button" className="mt-4 w-full" onClick={open} loading={busy || sending} disabled={! confirmed} data-testid="client-link-connect">

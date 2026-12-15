@@ -7,6 +7,7 @@ use App\Models\Business;
 use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\User;
+use App\Models\WhatsAppBillingTrial;
 use App\Models\WhatsAppConnection;
 use App\Support\WhatsAppCampaignTemplates;
 use App\Support\WhatsAppConnections;
@@ -83,6 +84,58 @@ class AShopChoosesWhichWhatsAppNumberSendsTest extends TestCase
         // ومحوُ الاختيار يعيد الافتراضيّ
         WhatsAppNumberChoice::set($this->shop->id, WhatsAppNumberChoice::NOTIFICATIONS, null);
         $this->assertNull(WhatsAppNumberChoice::kind($this->shop->id, WhatsAppNumberChoice::NOTIFICATIONS));
+    }
+
+    /* ═══════════ رقمُ تجربة الفوترة (WA-LAUNCH) ═══════════ */
+
+    private function openTrialOn(WhatsAppConnection $c, \DateTimeInterface $until): WhatsAppBillingTrial
+    {
+        return WhatsAppBillingTrial::create([
+            'business_id' => $this->shop->id, 'waba_id' => $c->waba_id, 'phone_number_id' => $c->phone_number_id, 'state' => WhatsAppBillingTrial::OPEN,
+            'message_limit' => 15, 'messages_used' => 0, 'opened_at' => now(), 'expires_at' => $until, 'opened_by_name' => 'مدير المنصة',
+        ]);
+    }
+
+    public function test_a_number_under_an_open_billing_trial_is_never_the_default_while_the_other_can_send(): void
+    {
+        $api = $this->number('111', false);
+        $app = $this->number('222', true);   // الأحدث: كان الافتراضيّ
+
+        $this->assertSame($app->id, WhatsAppConnections::forBusiness($this->shop->id)->id, 'قبل التجربة: الأحدثُ الصالحة');
+
+        $this->openTrialOn($app, now()->addHours(72));
+
+        $this->assertSame($api->id, WhatsAppConnections::forBusiness($this->shop->id)->id, 'وفي التجربة: الرقمُ الآخر');
+        $this->assertSame($api->id, WhatsAppConnections::resolve($this->shop)->id);
+    }
+
+    public function test_an_expired_trial_gives_the_default_back_to_the_newest_number(): void
+    {
+        $this->number('111', false);
+        $app = $this->number('222', true);
+        $this->openTrialOn($app, now()->subMinute());
+
+        $this->assertSame($app->id, WhatsAppConnections::forBusiness($this->shop->id)->id);
+    }
+
+    public function test_a_shop_whose_only_sendable_number_is_the_trial_one_still_gets_it(): void
+    {
+        $api = $this->number('111', false, ['token_expires_at' => now()->subDay()]);
+        $app = $this->number('222', true);
+        $this->openTrialOn($app, now()->addHours(72));
+
+        $this->assertSame($app->id, WhatsAppConnections::forBusiness($this->shop->id)->id);
+        $this->assertNotNull($api);
+    }
+
+    public function test_an_explicit_choice_of_the_trial_number_is_respected_not_swapped(): void
+    {
+        $this->number('111', false);
+        $app = $this->number('222', true);
+        $this->openTrialOn($app, now()->addHours(72));
+        WhatsAppNumberChoice::set($this->shop->id, WhatsAppNumberChoice::NOTIFICATIONS, WhatsAppConnection::KIND_BUSINESS_APP);
+
+        $this->assertSame($app->id, WhatsAppConnections::forBusiness($this->shop->id)->id);
     }
 
     public function test_a_chosen_number_that_cannot_send_is_never_swapped_for_the_other_in_silence(): void

@@ -780,7 +780,7 @@
     "balance": 0,
     "writes": {
         "pgsql": {
-            "insert into activity_logs": 27,
+            "insert into activity_logs": 28,
             "insert into branch_stocks": 3,
             "insert into customer_credit_notes": 1,
             "insert into customer_invoice_items": 9,
@@ -813,7 +813,7 @@
             "update whatsapp_order_sessions": 1
         },
         "sqlite": {
-            "insert into activity_logs": 27,
+            "insert into activity_logs": 28,
             "insert into branch_stocks": 3,
             "insert into customer_credit_notes": 1,
             "insert into customer_invoice_items": 9,

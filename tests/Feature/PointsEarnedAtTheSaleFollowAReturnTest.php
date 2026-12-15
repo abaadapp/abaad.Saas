@@ -82,6 +82,9 @@ class PointsEarnedAtTheSaleFollowAReturnTest extends TestCase
 
     private Product $bouquet;
 
+    /** حقيبةُ المتجر بسعر حقيبة لمى (٥٠) بلا بوتيك — لإرجاع المبلغ وحده: فاتورةٌ عليها قطعةُ بوتيك لا يُرجَع منها مبلغٌ وحده (قرار المالك 2026-12-08) */
+    private Product $tote;
+
     private int $n = 0;
 
     protected function setUp(): void
@@ -127,6 +130,8 @@ class PointsEarnedAtTheSaleFollowAReturnTest extends TestCase
         $this->silver = $this->product('قطعة فضّة', 7, 3, $this->lama->id);
         $this->bouquet = $this->product('باقة الفضّة', 20, 0);
         RecipeItem::create(['business_id' => $this->shop->id, 'product_id' => $this->bouquet->id, 'component_product_id' => $this->silver->id, 'quantity' => 1, 'wastage_percent' => 0]);
+        // بعد ما سبق: لا يتغيّر رقمُ صنفٍ قائم
+        $this->tote = $this->product('حقيبة المتجر', 50, 0);
     }
 
     protected function tearDown(): void
@@ -255,9 +260,10 @@ class PointsEarnedAtTheSaleFollowAReturnTest extends TestCase
     /* ═══ أدوات ═══ */
 
     /** فاتورةٌ من طلب بيعٍ آجل: حقيبتان (١٠٠) وورد اثنان (٢٠) = ١٢٠ — اكتُسبت ٦٠٠ نقطة عند البيع */
-    private function sold(): CustomerInvoice
+    private function sold(?Product $bag = null): CustomerInvoice
     {
-        $invoice = $this->billed([[$this->bag, 2], [$this->rose, 2]]);
+        // حقيبتان بخمسين — حقيبةُ لمى (قطعةُ بوتيك) ما لم تُسمَّ غيرُها
+        $invoice = $this->billed([[$bag ?? $this->bag, 2], [$this->rose, 2]]);
         $this->assertSame(600, (int) $this->hotel->fresh()->points, 'نقاطُ البيع: ١٢٠ × ٥');
 
         return $invoice;
@@ -290,7 +296,7 @@ class PointsEarnedAtTheSaleFollowAReturnTest extends TestCase
     public function test_a_partial_return_reverses_the_earned_points_in_proportion_to_what_came_back(): void
     {
         $this->on();
-        $invoice = $this->sold();
+        $invoice = $this->sold($this->tote);
 
         // خمسون من مئةٍ وعشرين: يبقى ⌊٦٠٠ × ٧٠ ÷ ١٢٠⌋ = ٣٥٠ فيُعكس ٢٥٠
         $this->returnAmount($invoice, 50)->assertSessionHasNoErrors();
@@ -323,7 +329,7 @@ class PointsEarnedAtTheSaleFollowAReturnTest extends TestCase
     public function test_the_same_note_never_reverses_twice(): void
     {
         $this->on();
-        $invoice = $this->sold();
+        $invoice = $this->sold($this->tote);
         $this->returnAmount($invoice, 50, 'once')->assertSessionHasNoErrors();
         $this->returnAmount($invoice, 50, 'once');
         $this->assertSame(1, CustomerCreditNote::count());
@@ -384,7 +390,7 @@ class PointsEarnedAtTheSaleFollowAReturnTest extends TestCase
 
     public function test_with_the_return_rules_off_nothing_moves_as_before(): void
     {
-        $invoice = $this->sold();
+        $invoice = $this->sold($this->tote);
 
         $this->returnAmount($invoice, 50)->assertSessionHasNoErrors();
 
@@ -395,7 +401,7 @@ class PointsEarnedAtTheSaleFollowAReturnTest extends TestCase
     public function test_a_customer_who_already_spent_the_points_loses_what_is_left_and_the_refund_still_goes_through(): void
     {
         $this->on();
-        $invoice = $this->sold();
+        $invoice = $this->sold($this->tote);
         // أنفق العميلُ ما اكتسب إلّا مئة
         Customer::whereKey($this->hotel->id)->update(['points' => 100]);
 

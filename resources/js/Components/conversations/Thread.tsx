@@ -238,7 +238,7 @@ export function MessageBubble({
     time?: string | null;
     /** ما يُكتب تحت الفقاعة: شرحُ تسليمٍ لم يتمّ مثلًا — بمعناه من الصفحة */
     footer?: ReactNode;
-    files?: { id: number; name: string; size: number; image: boolean; url: string }[];
+    files?: { id: number; name: string; size: number; image: boolean; url: string; kind?: AttachmentKind }[];
     internalLabel?: string;
     /** وجهُ الكاتب — لا يُرسم في شكل واتساب، ويبقى المقبضُ لمن يمرّره */
     avatar?: ReactNode;
@@ -357,20 +357,57 @@ export function MessageBubble({
  * والرابطُ يُمرَّر جاهزًا من الصفحة: مرفقُ الدعم يمرّ بمتحكّم الدعم ومرفقُ
  * المبيعات بمتحكّم المبيعات، ولا تعرف البطاقةُ أيَّهما.
  */
+/** ما يُعرض به المرفق — `WhatsAppMedia::displayKind` (غيابُه: يُشتقّ من `image` كما كان) */
+export type AttachmentKind = 'image' | 'sticker' | 'audio' | 'video' | 'document';
+
 export function AttachmentCard({
     name,
     size,
     image,
     url,
+    kind,
 }: {
     name: string;
     size: number;
     image: boolean;
     url: string;
+    kind?: AttachmentKind;
 }) {
     const t = useTranslate();
+    const shown: AttachmentKind = kind ?? (image ? 'image' : 'document');
 
-    if (image) {
+    /* ملصق: صورةٌ بلا إطار ولا اسم — كما يُرى في واتساب */
+    if (shown === 'sticker') {
+        return <img src={url} alt={t('ملصق')} data-testid="attachment-sticker" className="max-h-32 w-auto max-w-[160px] object-contain" loading="lazy" />;
+    }
+
+    /* صوت: مشغّلٌ مضمَّن — يُحمَّل عند الضغط لا عند فتح المحادثة */
+    if (shown === 'audio') {
+        return (
+            <div className="min-w-[220px] rounded-[6px] bg-[var(--cv-attach,#f7f8fa)] p-2" title={name}>
+                <audio controls preload="none" src={url} className="w-full max-w-[280px]" data-testid="attachment-audio" />
+                <span className="mt-1 flex items-center gap-2 text-[11px] text-[var(--cv-attach-muted,#667781)]">
+                    <span className="min-w-0 flex-1 truncate">{name}</span>
+                    <span className="shrink-0">{fileSize(size)}</span>
+                </span>
+            </div>
+        );
+    }
+
+    /* فيديو: مشغّلٌ يقرأ البياناتِ الوصفيّةَ وحدها حتى يُضغط */
+    if (shown === 'video') {
+        return (
+            <div className="overflow-hidden rounded-[6px] bg-[var(--cv-attach,#f7f8fa)]" title={name}>
+                <video controls preload="metadata" src={url} className="max-h-56 w-auto max-w-full" data-testid="attachment-video" />
+                <span className="flex items-center gap-2 px-2 py-1 text-[11px] text-[var(--cv-attach-muted,#667781)]">
+                    <span className="min-w-0 flex-1 truncate">{name}</span>
+                    <span className="shrink-0">{fileSize(size)}</span>
+                </span>
+            </div>
+        );
+    }
+
+    if (shown === 'image') {
         return (
             <a
                 href={url}

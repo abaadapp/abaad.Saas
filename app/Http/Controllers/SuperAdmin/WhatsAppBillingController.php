@@ -138,6 +138,21 @@ class WhatsAppBillingController extends Controller
         return $r['ok'] ? $this->said($r['message']) : $this->refuse($r['field'], $r['message']);
     }
 
+    /**
+     * ‏‏الإطلاقُ بقرار مدير المنصّة بلا تجربة — بسببٍ مكتوب وإقرارٍ صريح. ويُرجَع عنه بـ`relock`.
+     */
+    public function launch(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:10', 'max:200'],
+            'acknowledge' => ['accepted'],
+        ], [], ['reason' => __('السبب'), 'acknowledge' => __('الإقرار')]);
+
+        return WhatsAppBillingTrials::launchByDecision($request->user(), $data['reason'])
+            ? $this->said(__('أُطلق النقل بقرارك — يُفتح لكلّ التجّار الجدد، وكلّ رقمٍ يبقى مقفلًا حتى تراجع دليل فوترته.'))
+            : $this->refuse('reason', __('النقل مفتوح أصلًا.'));
+    }
+
     public function relock(Request $request): RedirectResponse
     {
         $why = $request->validate(['reason' => ['required', 'string', 'min:3', 'max:200']], [], ['reason' => __('السبب')])['reason'];

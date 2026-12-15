@@ -397,7 +397,7 @@ class PlatformSalesRepliesFromTheSalesLineTest extends TestCase
                 continue;
             }
             $doors[$name] = route($name, array_intersect_key(
-                ['id' => $lead->id, 'attachment' => 999999],
+                ['id' => $lead->id, 'attachment' => 999999, 'doc' => 999999],
                 array_flip($route->parameterNames()),
             ));
         }
@@ -436,7 +436,8 @@ class PlatformSalesRepliesFromTheSalesLineTest extends TestCase
         foreach ($doors as $name => $url) {
             auth()->forgetGuards();
             // المرفقُ برقمٍ لا يوجد: ٤٠٤ من المتحكّم — أي أنّ الحرسَ فتح له الباب
-            $expected = $name === 'super-admin.crm.conversations.attachment' ? 404 : 200;
+            // ووثيقةُ طلب التسجيل مثلُه: رقمٌ لا يوجد في ملفّ هذا العميل ٤٠٤ من المتحكّم لا من الحرس
+            $expected = in_array($name, ['super-admin.crm.conversations.attachment', 'super-admin.crm.leads.signup-documents.pdf'], true) ? 404 : 200;
             $this->get($url, ['Accept' => 'application/json, text/html'])->assertStatus($expected);
         }
     }

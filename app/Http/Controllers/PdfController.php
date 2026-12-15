@@ -12,6 +12,7 @@ use App\Models\Invoice;
 use App\Models\Order;
 use App\Models\PosPeripheral;
 use App\Models\Setting;
+use App\Models\SignupRequestDocument;
 use App\Support\Activity;
 use App\Support\Demo;
 use App\Support\Document\PaperSize;
@@ -21,11 +22,11 @@ use App\Support\EInvoice;
 use App\Support\Exports\PdfRows;
 use App\Support\GoogleReviews;
 use App\Support\InvoiceBranding;
+use App\Support\Lists\AllSalesList;
 use App\Support\Lists\BusinessesList;
 use App\Support\Lists\ExpensesList;
 use App\Support\Lists\InventoryList;
 use App\Support\Lists\OrdersList;
-use App\Support\Lists\AllSalesList;
 use App\Support\Lists\PaidLinksList;
 use App\Support\Lists\PlatformInvoicesList;
 use App\Support\Lists\ProductsList;
@@ -700,8 +701,15 @@ class PdfController extends Controller
             ->whereIn('key', ['app_name', 'company', 'official_email', 'phone', 'website'])
             ->pluck('value', 'key');
 
+        // فاتورةُ طلب تسجيل: بنودُها من لقطة وثيقتها المعتمدة — لا من الكتالوج اليوم
+        $document = $invoice->signup_document_id ? SignupRequestDocument::find($invoice->signup_document_id) : null;
+        $quote = $document?->snapshot['quote'] ?? null;
+
         $html = view('pdf.platform-invoice', [
             'invoice' => $invoice,
+            'quote' => $quote,
+            'lines' => $quote ? array_values(array_filter((array) $quote['lines'], fn ($l) => ($l['type'] ?? '') !== 'discount')) : [],
+            'documentNumber' => $document?->number,
             'platform' => [
                 'app_name' => trim((string) $settings->get('app_name')) ?: __('أبعاد'),
                 'company' => trim((string) $settings->get('company')),

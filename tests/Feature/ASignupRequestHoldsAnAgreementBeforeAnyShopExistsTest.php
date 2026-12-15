@@ -11,6 +11,7 @@ use App\Models\Sector;
 use App\Models\SignupRequest;
 use App\Models\SignupRequestDocument;
 use App\Models\SignupRequestSend;
+use App\Models\SubscriptionAgreement;
 use App\Models\User;
 use App\Models\WhatsAppConnection;
 use App\Support\Addons\PricingPolicy;
@@ -349,15 +350,20 @@ class ASignupRequestHoldsAnAgreementBeforeAnyShopExistsTest extends TestCase
 
     public function test_a_failing_step_leaves_no_half_shop(): void
     {
-        $r = $this->ready();
-        $r->update(['payload' => array_replace_recursive($r->payload, ['business' => ['type' => null]])]);
+        // إضافةٌ تُحذف من الكتالوج بعد السداد: الإنشاءُ يتعثّر **بعد** أن كُتبت الشركةُ والمالك — فيُرَدّ كلُّ شيء
+        $pos = $this->addon('pos');
+        $r = $this->ready(['addons' => [['addon_id' => $pos->id, 'unit_price' => 2]]]);
+        $users = User::count();
+        $pos->delete();
 
         try {
             SignupRequests::create($r->fresh(), 'nada', 'Pa55word!x', $this->platform);
-            $this->fail('missing type');
-        } catch (ValidationException) {
+            $this->fail('created with a vanished add-on');
+        } catch (DomainException) {
             $this->assertSame(0, Business::count());
+            $this->assertSame($users, User::count());
             $this->assertSame(0, Invoice::count());
+            $this->assertSame(0, SubscriptionAgreement::count());
             $this->assertSame(SignupRequests::READY, $r->fresh()->status);
         }
     }
@@ -447,7 +453,9 @@ class ASignupRequestHoldsAnAgreementBeforeAnyShopExistsTest extends TestCase
         $this->assertSame('queued', $one['state']);
         $this->assertSame($one['send']->id, $two['send']->id, 'double click is one message');
         $this->assertSame(1, SignupRequestSend::count());
-        Http::assertSentCount(2); // قراءةُ القالب + إرسالٌ واحد
+        // قراءةُ القالب عند الطلب، ثمّ ثانيةً في مهمّة الطابور (ما صلح عند الصفّ يُسأل قبل الإرسال)، ثمّ إرسالٌ واحد
+        Http::assertSentCount(3);
+        Http::assertSent(fn ($req) => str_ends_with($req->url(), '/messages'));
 
         SignupQuoteWhatsApp::applyStatus(['id' => 'wamid.X1', 'status' => 'delivered']);
         $this->assertSame('delivered', $r->fresh()->send_status);
@@ -478,13 +486,15 @@ class ASignupRequestHoldsAnAgreementBeforeAnyShopExistsTest extends TestCase
         $r = $this->issued();
 
         $this->actingAs($this->platform)->get(route('super-admin.signup-requests.index', ['q' => 'زهور', 'status' => 'awaiting_approval']))
-            ->assertOk()->assertInertia(fn ($p) => $p->component('Platform/SignupRequests/Index')->where('requests.data.0.id', $r->id)->where('requests.total', 1));
+            ->assertOk()->assertInertia(fn ($p) => $p->component('Platform/SignupRequests/Index')->where('requests.data.0.id', $r->id)->where('requests.total', 1)
+                // والعملةُ في خصائص الصفحة: بدونها تنهار الشاشةُ أوّلَ ما تطبع مبلغًا (كُشف في المتصفّح)
+                ->has('currency.code'));
         $this->actingAs($this->platform)->get(route('super-admin.signup-requests.index', ['status' => 'completed']))
             ->assertInertia(fn ($p) => $p->where('requests.total', 0));
 
         $this->actingAs($this->platform)->get(route('super-admin.signup-requests.edit', $r->id))
             ->assertOk()->assertInertia(fn ($p) => $p->component('Platform/SignupRequests/Wizard')
-            ->where('draft.id', $r->id)->where('draft.payload.business.name', 'زهور الندى')->has('draft.document.url')->has('catalog.features'));
+            ->where('draft.id', $r->id)->where('draft.payload.business.name', 'زهور الندى')->has('draft.document.url')->has('catalog.features')->has('currency.code'));
         $this->actingAs($this->platform)->get(route('super-admin.signup-requests.new'))->assertOk();
 
         // وليس في قائمة الشركات

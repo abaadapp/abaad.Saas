@@ -26,6 +26,9 @@ import {
     DialogTitle,
 } from "@/Components/ui/dialog";
 import { Input } from "@/Components/ui/input";
+import SignupDocuments, {
+    type SignupRequest,
+} from "@/Components/SignupDocuments";
 import { useTranslate } from "@/lib/i18n";
 import type { PageProps } from "@/types";
 
@@ -129,6 +132,10 @@ interface Props {
     businesses: SelectOption[];
     /* الربطُ بمتجرٍ لمدير المنصّة وحدَه — لا لموظّف مبيعاتها */
     canConvert: boolean;
+    /* طلباتُ التسجيل المرتبطةُ بهذا العميل وفواتيرُها المبدئيّة */
+    signupRequests?: SignupRequest[];
+    /* رابطُ مشاركةٍ يدويّةٍ عبر واتساب حين تعذّر الإرسال الآليّ */
+    manualShare?: string | null;
 }
 
 const TONE: Record<string, string> = {
@@ -238,6 +245,8 @@ export default function CrmLeadShow() {
         taskPriorities,
         businesses,
         canConvert,
+        signupRequests = [],
+        manualShare = null,
     } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
 
@@ -931,6 +940,18 @@ export default function CrmLeadShow() {
                     </section>
                 </div>
             </div>
+
+            {/* ═══ طلبات التسجيل والفواتير المبدئية ═══ */}
+            <section className="mt-4 rounded-xl border border-[#e8e8e8] bg-white p-5">
+                <h2 className="mb-3 font-bold text-[#111]">
+                    {t("طلبات التسجيل والفواتير المبدئية")}
+                </h2>
+                <SignupDocuments
+                    requests={signupRequests}
+                    mode="inertia"
+                    manualShare={manualShare}
+                />
+            </section>
 
             {/* ═══ تسجيل الخسارة ═══ */}
             <Dialog open={losing} onOpenChange={setLosing}>

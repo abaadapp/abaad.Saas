@@ -3,8 +3,11 @@
 namespace App\Support\Agreements;
 
 use App\Models\Business;
+use App\Models\Plan;
 use App\Models\SubscriptionAgreement;
 use App\Support\Addons\Catalog;
+use App\Support\Addons\Entitlements;
+use App\Support\Addons\PricingPolicy;
 use App\Support\PlanFeatures;
 use Illuminate\Validation\ValidationException;
 use WeakMap;
@@ -77,25 +80,30 @@ final class Agreement
     /** قيمةُ الاتفاق لقدرةٍ — null إن لم يذكرها (تتبع الباقة) */
     public static function feature(?Business $business, string $key): ?bool
     {
-        $features = self::of($business)?->features;
+        $row = self::of($business);
+        $features = $row?->features;
 
         if (! is_array($features) || ! array_key_exists($key, $features) || ! is_bool($features[$key])) {
             return null;
         }
 
+        // ما جُمِّد «من الباقة» يتبع الباقةَ الجديدة إن رُقّيت الشركة — والمخصَّصُ يبقى كما اتُّفق
+        if (self::sourceOf($row, 'sources', $key) === self::PLAN && (int) $row->reference_plan_id !== (int) $business->plan_id) {
+            return self::planGives($business->plan, $key, PricingPolicy::of($business));
+        }
+
         return $features[$key];
     }
 
-    /**
-     * سقفُ الاتفاق لموردٍ — null إن تتبع الباقة، وإلّا ['unlimited' => bool, 'cap' => ?int].
-     *
-     * والصفرُ سقفٌ صفريّ لا «غيرُ محدود» — الفرقُ كلُّه في `unlimited` الصريح.
-     *
-     * @return array{unlimited: bool, cap: ?int}|null
-     */
     public static function limit(?Business $business, string $key): ?array
     {
-        $row = self::of($business)?->limits[$key] ?? null;
+        $agreement = self::of($business);
+        $row = $agreement?->limits[$key] ?? null;
+
+        if ($agreement !== null && self::sourceOf($agreement, 'limit_sources', $key) === self::PLAN
+            && (int) $agreement->reference_plan_id !== (int) $business->plan_id) {
+            return null;
+        }
 
         return match ($row['mode'] ?? self::PLAN) {
             self::UNLIMITED => ['unlimited' => true, 'cap' => null],
@@ -104,6 +112,84 @@ final class Agreement
                 : null,
             default => null,
         };
+    }
+
+    /** مصدرُ قيمةٍ في الاتفاق: `plan` (جُمِّدت من الباقة يومَ الاتفاق) أو `custom` (كُتبت بعينها) */
+    public static function sourceOf(?SubscriptionAgreement $row, string $map, string $key): string
+    {
+        return ($row?->terms[$map][$key] ?? self::CUSTOM) === self::PLAN ? self::PLAN : self::CUSTOM;
+    }
+
+    /**
+     * ما تعطيه الباقةُ وحدَها لشركةٍ **جديدة** — مصدرٌ واحدٌ للعرض قبل الإنشاء وللحارس بعده.
+     *
+     * ═══ نقطةُ البيع ═══
+     *
+     * ليست في الباقة الأساسيّة لعميلٍ جديدٍ أيًّا كان حالُ مفتاح الإضافات: تُشترى أو تُمنح أو تُكتب في
+     * اتفاقٍ مخصّص. وفي غير الأساسيّة: مشمولةٌ في السياسة السابقة، وفي سياسة الإضافات ما يقوله الكتالوج.
+     *
+     * ═══ وسواها ═══
+     *
+     * ما يُباع إضافةً (`Catalog::FEATURE_KEYS`) في سياسة الإضافات يُقرأ من «مشمولٌ في الباقة»، وغيرُه
+     * من قدرات الباقة كما يقرؤها `PlanFeatures::allowedBy` — وهو ما يحكم به الحارسُ نفسُه.
+     */
+    public static function planGives(?Plan $plan, string $key, string $policy): bool
+    {
+        if ($key === Catalog::POS) {
+            if ($plan === null || $plan->code === Plan::CODE_BASIC) {
+                return false;
+            }
+
+            return $policy === PricingPolicy::ADDONS ? Entitlements::included($plan, Catalog::POS) : true;
+        }
+
+        if ($policy === PricingPolicy::ADDONS && in_array($key, Catalog::FEATURE_KEYS, true)) {
+            return Entitlements::included($plan, $key);
+        }
+
+        return PlanFeatures::allowedBy($plan, $key);
+    }
+
+    /**
+     * الاتفاقُ محلولًا: قيمةٌ صريحةٌ لكلّ ميزةٍ ولكلّ حدّ، مع مصدرها.
+     *
+     * يُحسب مرّةً يومَ الإصدار ويُجمَّد في الوثيقة، ثمّ يُكتب كما هو في اتفاق الشركة: فالمعروضُ على
+     * العميل هو ما يحكم به `PlanFeatures::allows` و`PlanLimits::cap` بعد الإنشاء، ولا يغيّره تعديلُ
+     * الباقة العامّة بعده.
+     *
+     * @param  array<string, mixed>  $customFeatures  {key: bool} — ما كُتب في الاتفاق المخصّص
+     * @param  array<string, mixed>  $customLimits
+     * @return array{features: array<string, bool>, sources: array<string, string>, limits: array<string, array<string, mixed>>, limit_sources: array<string, string>}
+     */
+    public static function resolve(?Plan $plan, string $policy, array $customFeatures = [], array $customLimits = []): array
+    {
+        $features = $sources = $limits = $limitSources = [];
+
+        foreach (self::customizable() as $key) {
+            if (array_key_exists($key, $customFeatures) && is_bool($customFeatures[$key])) {
+                [$features[$key], $sources[$key]] = [$customFeatures[$key], self::CUSTOM];
+            } else {
+                [$features[$key], $sources[$key]] = [self::planGives($plan, $key, $policy), self::PLAN];
+            }
+        }
+
+        $columns = ['branches' => 'max_branches', 'employees' => 'max_employees', 'products' => 'max_products'];
+        foreach (self::LIMIT_KEYS as $key) {
+            $row = $customLimits[$key] ?? null;
+            $mode = is_array($row) ? ($row['mode'] ?? self::PLAN) : self::PLAN;
+
+            if ($mode === self::UNLIMITED) {
+                [$limits[$key], $limitSources[$key]] = [['mode' => self::UNLIMITED], self::CUSTOM];
+            } elseif ($mode === self::CUSTOM) {
+                [$limits[$key], $limitSources[$key]] = [['mode' => self::CUSTOM, 'value' => (int) $row['value']], self::CUSTOM];
+            } else {
+                $cap = $plan?->{$columns[$key]};
+                $limits[$key] = $cap ? ['mode' => self::CUSTOM, 'value' => (int) $cap] : ['mode' => self::UNLIMITED];
+                $limitSources[$key] = self::PLAN;
+            }
+        }
+
+        return ['features' => $features, 'sources' => $sources, 'limits' => $limits, 'limit_sources' => $limitSources];
     }
 
     public static function strictIntegrations(?Business $business): bool

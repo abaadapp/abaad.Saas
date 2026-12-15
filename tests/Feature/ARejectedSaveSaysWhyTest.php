@@ -178,7 +178,9 @@ class ARejectedSaveSaysWhyTest extends TestCase
         );
 
         $screen = file_get_contents(resource_path('js/Pages/Platform/Settings/Index.tsx'));
-        $map = substr($screen, strpos($screen, 'const FIELD_TAB'), 1400);
+        // الخريطةُ كلُّها إلى قوسها الأخير — كانت نافذةً من ١٤٠٠ حرف فضاقت حين زادت حقولُ الفوترة
+        $start = strpos($screen, 'const FIELD_TAB');
+        $map = substr($screen, $start, strpos($screen, '};', $start) - $start);
 
         foreach ($keys as $key) {
             $this->assertStringContainsString(

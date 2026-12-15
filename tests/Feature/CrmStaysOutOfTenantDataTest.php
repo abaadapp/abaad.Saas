@@ -67,6 +67,8 @@ class CrmStaysOutOfTenantDataTest extends TestCase
     {
         return [
             base_path('app/Http/Controllers/SuperAdmin/CrmController.php'),
+            // ووثيقةُ طلب التسجيل من ملفّ العميل: تقرأ دفترَ المنصّة وحدَه
+            base_path('app/Http/Controllers/SuperAdmin/CrmSignupDocumentController.php'),
             base_path('app/Support/CrmLeads.php'),
             base_path('app/Support/Crm.php'),
             base_path('app/Models/CrmLead.php'),

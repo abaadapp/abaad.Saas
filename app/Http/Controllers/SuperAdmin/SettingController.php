@@ -7,6 +7,7 @@ use App\Models\Plan;
 use App\Models\Setting;
 use App\Support\Activity;
 use App\Support\CrmAssistant;
+use App\Support\PlatformBilling;
 use App\Support\PlatformConfig;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Mail;
@@ -114,6 +115,9 @@ class SettingController extends Controller
         'archive_max_mb' => ['nullable', 'integer', 'min:0', 'max:20000'],
         'archive_remote_disk' => ['nullable', 'string', 'max:40'],
         'backup_remote_enabled' => ['nullable', 'boolean'],
+
+        // فوترةُ المنصّة — ما يُطبع على وثيقة الاشتراك (`PlatformBilling`)؛ فارغةٌ حتى تُكتب، ولا نسبةَ ضريبةٍ تُفترض
+        ...PlatformBilling::RULES,
     ];
 
     public function update(Request $request)
@@ -160,6 +164,20 @@ class SettingController extends Controller
         Activity::log('settings', 'حدّث إعدادات المنصة');
 
         return back()->with('toast', ['msg' => __('تم حفظ إعدادات المنصة بنجاح'), 'type' => 'success']);
+    }
+
+    /** شعارُ فوترة المنصّة — يُطبع على وثيقة الاشتراك */
+    public function billingLogo(Request $request)
+    {
+        $request->validate(['logo' => ['nullable', 'image', 'max:2048'], 'remove' => ['nullable', 'boolean']], [
+            'logo.image' => __('الشعار صورة — PNG أو JPG أو WEBP'),
+            'logo.max' => __('أقصى حجمٍ للشعار ٢ ميغابايت'),
+        ]);
+
+        PlatformBilling::storeLogo($request->file('logo'), $request->boolean('remove'));
+        Activity::log('settings', 'حدّث شعار فوترة المنصّة');
+
+        return back()->with('toast', ['msg' => __('تم حفظ الشعار'), 'type' => 'success']);
     }
 
     /**

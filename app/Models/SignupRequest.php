@@ -20,6 +20,9 @@ class SignupRequest extends Model
         'paid_at' => 'datetime',
         'completed_at' => 'datetime',
         'cancelled_at' => 'datetime',
+        'settled_at' => 'datetime',
+        'overpaid_amount' => 'decimal:3',
+        'settlement_amount' => 'decimal:3',
     ];
 
     public function documents(): HasMany

@@ -120,7 +120,8 @@ class TheOwnerAloneBuysAddonsForHisOwnShopTest extends TestCase
     {
         $this->actingAs($this->platform)->get(route('super-admin.subscriptions.addons'))->assertOk()
             ->assertInertia(fn ($page) => $page->component('Platform/Subscriptions/Addons')
-                ->has('catalog', 9)->where('launch.enabled', true)->where('launch.blockers', []));
+                // ٩ + الإضافاتُ الثلاث المستقلّة (واتساب بزنس، واتساب API، إنستقرام) — قرارُ المالك 2026-12-15: بلا سعرٍ وغيرُ معروضةٍ للبيع
+                ->has('catalog', 12)->where('launch.enabled', true)->where('launch.blockers', []));
 
         // والرمزُ يولّده الخادم — لا يُكتب في النموذج، ولا يُقرأ من الطلب لو أُرسل
         $this->actingAs($this->platform)->post(route('super-admin.addons.store'), [

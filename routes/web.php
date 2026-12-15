@@ -343,8 +343,8 @@ Route::prefix('super-admin/crm')->name('super-admin.crm.')->middleware(['auth', 
     Route::put('/leads/{id}', [CrmController::class, 'update'])->name('leads.update');
 
     // وثيقةُ طلب التسجيل في ملفّ العميل المحتمل — عرضٌ وإرسالٌ من رقم المبيعات
-    Route::get('/leads/{lead}/signup-documents/{doc}/pdf', [CrmSignupDocumentController::class, 'pdf'])->whereNumber(['lead', 'doc'])->name('leads.signup-documents.pdf');
-    Route::post('/leads/{lead}/signup-documents/{doc}/send', [CrmSignupDocumentController::class, 'send'])->whereNumber(['lead', 'doc'])->middleware('throttle:10,1')->name('leads.signup-documents.send');
+    Route::get('/leads/{id}/signup-documents/{doc}/pdf', [CrmSignupDocumentController::class, 'pdf'])->whereNumber(['id', 'doc'])->name('leads.signup-documents.pdf');
+    Route::post('/leads/{id}/signup-documents/{doc}/send', [CrmSignupDocumentController::class, 'send'])->whereNumber(['id', 'doc'])->middleware('throttle:10,1')->name('leads.signup-documents.send');
 
     Route::post('/leads/{id}/stage', [CrmController::class, 'stage'])->name('leads.stage');
     Route::post('/leads/{id}/lose', [CrmController::class, 'lose'])->name('leads.lose');

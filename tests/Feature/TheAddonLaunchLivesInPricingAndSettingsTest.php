@@ -146,7 +146,8 @@ class TheAddonLaunchLivesInPricingAndSettingsTest extends TestCase
         $this->assertSame($catalog, DB::table('subscription_addons')->orderBy('id')->get()->toJson());
         $this->assertSame($prices, PlanPolicyPrice::orderBy('id')->get(['plan_id', 'policy', 'monthly_price', 'yearly_price'])->toArray());
         $this->assertSame($entitlements, BusinessAddon::orderBy('id')->get()->toArray());
-        $this->assertSame(9, SubscriptionAddon::count());
+        // ٩ + الإضافاتُ الثلاث المستقلّة التي زُرعت بقرار المالك 2026-12-15 — والإيقافُ لا يُسقط منها شيئًا
+        $this->assertSame(12, SubscriptionAddon::count());
 
         // والجديدُ بعد الإيقاف على السابقة
         [$after] = $this->shop('basic', 'after@shop.om');

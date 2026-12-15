@@ -3,6 +3,7 @@ import { router } from "@inertiajs/react";
 import { Paperclip, Trash2 } from "lucide-react";
 import { useConfirm } from "@/Components/ConfirmDialog";
 import { Button } from "@/Components/ui/button";
+import { Input } from "@/Components/ui/input";
 import { useTranslate } from "@/lib/i18n";
 
 export interface CompanyAttachment {
@@ -149,7 +150,7 @@ export default function CompanyAttachments({
                         onChange={(e) => pick(e.target.files?.[0] ?? null)}
                         className="text-sm"
                     />
-                    <input
+                    <Input
                         type="text"
                         value={note}
                         maxLength={255}

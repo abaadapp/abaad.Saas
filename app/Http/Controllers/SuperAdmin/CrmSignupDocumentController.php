@@ -39,14 +39,14 @@ class CrmSignupDocumentController extends Controller
         ];
     }
 
-    public function pdf(Request $request, int $lead, int $doc)
+    public function pdf(Request $request, int $id, int $doc)
     {
-        return SignupRequestController::servePdf($this->doc($request, $lead, $doc), $request->boolean('download'));
+        return SignupRequestController::servePdf($this->doc($request, $id, $doc), $request->boolean('download'));
     }
 
-    public function send(Request $request, int $lead, int $doc): RedirectResponse
+    public function send(Request $request, int $id, int $doc): RedirectResponse
     {
-        $document = $this->doc($request, $lead, $doc);
+        $document = $this->doc($request, $id, $doc);
         $out = SignupQuoteWhatsApp::send($document, $request->user(), (string) $request->input('language', 'ar'), (string) $request->input('kind', SignupQuoteWhatsApp::LINK));
 
         return back()->with('toast', [

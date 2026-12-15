@@ -106,6 +106,22 @@ class WhatWasIssuedIsWhatTheShopGetsTest extends TestCase
         $this->assertTrue(PlanFeatures::allows($plain->fresh(), Catalog::POS));
     }
 
+    public function test_one_signup_invoice_carries_every_addon_of_the_agreement(): void
+    {
+        // كان فهرسُ `addon_orders.invoice_id` فريدًا: شركةٌ بإضافتين تسقط عند الإنشاء برسالة «أُضيفت للتوّ»
+        $shop = $this->create($this->ready([
+            'addons' => [
+                ['addon_id' => $this->addon('pos')->id, 'unit_price' => 2.5],
+                ['addon_id' => $this->addon('loyalty')->id, 'unit_price' => 1.5],
+            ],
+        ]), 'two');
+
+        $invoice = Invoice::where('business_id', $shop->id)->sole();
+        $this->assertSame(2, AddonOrder::where('invoice_id', $invoice->id)->count(), 'two add-ons, one invoice');
+        $this->assertTrue(PlanFeatures::allows($shop, Catalog::POS));
+        $this->assertTrue(PlanFeatures::allows($shop, 'loyalty'));
+    }
+
     public function test_an_existing_shop_keeps_its_till_and_other_plans_keep_theirs(): void
     {
         $this->shutLaunch();

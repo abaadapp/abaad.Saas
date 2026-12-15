@@ -93,6 +93,13 @@ return new class extends Migration
             $table->timestamps();
         });
 
+        // فاتورةُ طلب التسجيل واحدةٌ وتحمل كلَّ إضافات الاتفاق — وكان الفهرسُ الفريد يسمح بطلب إضافةٍ واحدٍ للفاتورة،
+        // فيسقط إنشاءُ شركةٍ بإضافتين. يصير فهرسًا عاديًّا؛ ولا يتكرّر التفعيل: `AddonOrders::settle` يقفل ويفحص الحالة.
+        Schema::table('addon_orders', function (Blueprint $table) {
+            $table->dropUnique(['invoice_id']);
+            $table->index('invoice_id');
+        });
+
         // الإضافاتُ الثلاث لكلّ الباقات — بلا سعرٍ وغيرَ معروضةٍ للبيع (`IntegrationAddons`)
         IntegrationAddons::seed();
     }
@@ -130,6 +137,7 @@ return new class extends Migration
         Schema::table('signup_request_documents', function (Blueprint $table) {
             $table->dropColumn(['inputs_hash', 'pdf_status', 'pdf_error', 'pdf_sha256', 'pdf_archived_at']);
         });
+        // وفهرسُ `addon_orders.invoice_id` يبقى عاديًّا: قد حملت فاتورةٌ طلبين، وإعادةُ الفريد تُسقط التراجع
         // وصفوفُ الكتالوج الثلاثة تبقى: قد عُلِّق عليها طلبٌ أو استحقاق، وحذفُها حذفُ بيانات
     }
 };

@@ -12,6 +12,10 @@
 @extends('pdf.layout')
 
 @php
+    // من طلب تسجيلٍ تأتي سطورُه ولقطتُه؛ ومن غيره سطرٌ واحد كما كان
+    $lines = $lines ?? [];
+    $quote = $quote ?? null;
+    $documentNumber = $documentNumber ?? null;
     $money = fn ($v) => number_format((float) $v, 3) . ' ' . __('ر.ع');
     $paid = ($invoice->status ?? '') === 'مدفوعة';
 

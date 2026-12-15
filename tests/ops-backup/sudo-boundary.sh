@@ -25,7 +25,7 @@ mkdir -p /root/.abaad-backup-ci && chmod 700 /root/.abaad-backup-ci && echo "syn
 
 # ── what sudo lets the deploy account run ───────────────────────────────────
 check "B01 the deploy account may run exactly: abaad-backup pre-deploy" as_u sudo -n -l /usr/local/sbin/abaad-backup pre-deploy
-for c in "restore latest" "files" "files-extract latest" "check" "prune" "restore-test latest" "rollback-restore" "resume" "recover" "create" "status" "list" "verify latest" "pre-deploy now" "pre-deploy --x"; do
+for c in "restore latest" "files" "files-extract latest" "check" "prune" "restore-test latest" "rollback-restore" "resume" "recover" "create" "status" "list" "verify latest" "pre-deploy now" "pre-deploy --x" "measure latest x.sql"; do
     # shellcheck disable=SC2086
     check "B02 …and NOT: abaad-backup $c" bash -c "! sudo -u $U -H -- sudo -n -l /usr/local/sbin/abaad-backup $c >/dev/null 2>&1"
 done
@@ -82,7 +82,7 @@ trap 'rm -f "$SUD" "$OSUD" /etc/abaad-backup.conf; rm -rf /root/.abaad-backup-ci
 okv=1; for c in "status" "server" "list" "merchants" "merchant 7" "merchant 123456789" "check" "keys" "storage" "offsite" "security" "log" "log 200" "verify all" "help" "menu"; do
     sudo -u "$O" -H -- sudo -n -l /usr/local/sbin/abaad-backup $c >/dev/null 2>&1 || { okv=0; echo "   not allowed: $c"; }; done
 check "B20 abaad-ops may run exactly the read-only views" test "$okv" = 1
-okr=1; for c in "restore latest" "restore-test latest" "create" "pre-deploy" "prune" "recover" "resume" "rollback-restore" "files" "files-extract latest" "verify latest --decrypt" "verify all --decrypt" "merchant" "merchant 1x" "merchant 1 2" "merchant 1234567890" "log 12345" "log 1 2" "status now" "menu x"; do
+okr=1; for c in "restore latest" "restore-test latest" "create" "pre-deploy" "prune" "recover" "resume" "rollback-restore" "files" "files-extract latest" "verify latest --decrypt" "verify all --decrypt" "merchant" "merchant 1x" "merchant 1 2" "measure latest x.sql" "merchant 1234567890" "log 12345" "log 1 2" "status now" "menu x"; do
     if sudo -u "$O" -H -- sudo -n -l /usr/local/sbin/abaad-backup $c >/dev/null 2>&1; then okr=0; echo "   NOT refused: $c"; fi; done
 check "B21 …and nothing else: no restore, backup, prune, decrypt, files, odd arguments" test "$okr" = 1
 check "B22 abaad-ops has no shell or other root command through sudo" bash -c "! sudo -u $O -H -- sudo -n -l /bin/bash >/dev/null 2>&1 && ! sudo -u $O -H -- sudo -n -l /usr/bin/cat /etc/shadow >/dev/null 2>&1"

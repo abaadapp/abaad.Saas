@@ -453,7 +453,8 @@ export default function WhatsappLinkCard({ link, health = null, config, mayManag
                         kind={kind}
                         onCode={submit}
                         onCancel={() => toast.message(t('أُلغي الربط قبل أن يكتمل.'))}
-                        onError={() => toast.error(t('تعذّر فتح نافذة ميتا — أعد المحاولة.'))}
+                        preload
+                        onError={(m) => toast.error(t(m === 'popup_blocked' ? 'لم تنفتح نافذة ميتا — منعها المتصفّح. اسمح بالنوافذ المنبثقة لهذا الموقع (Safari: الإعدادات ← المواقع ← النوافذ المنبثقة) ثم اضغط مرّة أخرى.' : 'تعذّر فتح نافذة ميتا — أعد المحاولة.'))}
                     >
                         {({ open, busy }) => (
                             <Button type="button" onClick={open} loading={busy || sending} data-testid="connect-whatsapp">

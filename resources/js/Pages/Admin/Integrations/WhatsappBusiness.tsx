@@ -1,4 +1,5 @@
 import { usePage } from '@inertiajs/react';
+import { WhatsappTabs } from '@/Components/ChannelTabs';
 import { Smartphone } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
@@ -20,6 +21,9 @@ interface BusinessApp {
     available: boolean;
     may_manage: boolean;
     api_url: string;
+    /** تبويباتُ الصفحات المشتركة — تظهر لمن فُتحت له (`WhatsAppBusinessApp::view`) */
+    campaigns: boolean;
+    automations: boolean;
 }
 
 interface Props {
@@ -45,6 +49,8 @@ export default function IntegrationsWhatsappBusiness() {
                 actions={<StatusPill state={app.sends ? 'ready' : linked ? 'progress' : 'off'} label={app.sends ? t('مربوط') : linked ? t('لم يكتمل') : t('غير مربوط')} connected={app.sends} />}
             />
             <SettingsPage>
+                {/* ‏‏الحملاتُ والقوالبُ والردودُ التلقائيّة مشتركةٌ بين الرقمين: الردُّ يخرج من الرقم الذي راسله العميل */}
+                <WhatsappTabs active="settings" campaigns={app.campaigns} automations={app.automations} home="business" />
                 <SettingsSection
                     title="ما هذا؟"
                     description="تبقى تردّ من تطبيق واتساب للأعمال على هاتفك كما اعتدت، ويصل أبعاد ما يصل الرقم فتظهر محادثاتُه في صندوق المحادثات."

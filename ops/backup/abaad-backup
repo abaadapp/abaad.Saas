@@ -13,6 +13,8 @@
 #   abaad-backup restore-test [latest|DAY|STAMP]   decrypt in RAM, restore into a NEW isolated database, check every row count,
 #                                              the accounting invariants and tenant isolation, then drop it (a watchdog stops it if
 #                                              the server gets busy). Never touches production.
+#   abaad-backup measure [latest|DAY|STAMP] SQLFILE   the same isolated copy, then ONE read-only SQL file run on it (aggregates only) and
+#                                              the copy dropped. Root only, never production. See ops/readonly-measure/.
 #   abaad-backup restore [latest|DAY|STAMP]    replace PRODUCTION — see "restore" below. Needs a typed confirmation.
 #   abaad-backup files | files-test [latest|STAMP] | files-extract [latest|STAMP]   the shops' uploads/images/settings, weekly
 #   abaad-backup prune                         (the daily run) keep only the newest KEEP_PREDEPLOY backups a deploy made
@@ -191,13 +193,16 @@ st_set() {  # key=value lines, rewritten atomically
 restore_pending() { [ -s "$(STATE_FILE)" ]; }
 
 # ── cleanup: every exit, every signal ───────────────────────────────────────
-W=""; TMPDB=""; RTROLE=""; STAGE=""; APP_IS_DOWN=0; QUEUE_IS_STOPPED=0; KEEP_DOWN=0; WATCH=""; RPID=""; TIMER=""; OWN_STATE=0
+W=""; TMPDB=""; RTROLE=""; PSQLPID=""; STAGE=""; APP_IS_DOWN=0; QUEUE_IS_STOPPED=0; KEEP_DOWN=0; WATCH=""; RPID=""; TIMER=""; OWN_STATE=0
 cleanup() {
     local rc=$?
     trap - EXIT INT TERM HUP
     [ -z "$WATCH" ] || kill "$WATCH" 2>/dev/null
     [ -z "$TIMER" ] || kill "$TIMER" 2>/dev/null
     [ -z "$RPID" ] || kill "$RPID" 2>/dev/null
+    [ -z "$PSQLPID" ] || { kill "$PSQLPID" 2>/dev/null; wait "$PSQLPID" 2>/dev/null; }
+    # a measurement cut short (timeout, Ctrl-C, a dropped SSH): end its server-side session too — dropping a database that still has a backend fails
+    [ -z "$TMPDB" ] || as_pg psql -XAtq -d postgres -c "select pg_terminate_backend(pid) from pg_stat_activity where datname = '$TMPDB' and pid <> pg_backend_pid()" </dev/null >/dev/null 2>&1
     [ -z "$W" ] || safe_rm "$W" "$WORKBASE" 'abaad-restore.*' || rc=1
     if [ -n "$TMPDB" ]; then
         as_pg dropdb --if-exists "$TMPDB" </dev/null >/dev/null 2>&1
@@ -643,6 +648,111 @@ cmd_restore_test() {
     say "$msg"
     say "reported:$INFO"
     say "The isolated database $TMPDB is being dropped; production was only read."
+}
+
+# a SQL file for `measure`: a plain file, root's, only the psql commands on the list, and nothing that writes to a permanent table
+measure_check_sql() {  # $1 = file
+    local f="$1" m bad
+    [ -f "$f" ] && [ ! -L "$f" ] || die "the SQL file must be a plain file: $f"
+    if [ "$TEST_MODE" != 1 ]; then
+        m="$(stat -c '%u %a' "$f")"
+        [ "${m%% *}" = 0 ] && [ $(( 8#${m##* } & 8#022 )) = 0 ] || die "the SQL file must be owned by root and writable by root only: $f"
+    fi
+    # psql commands: only these. Nothing that runs a program, writes a file, reads another file or reconnects elsewhere (\c, \!, \o, \i, \copy, \g file ...)
+    bad="$(grep -v '^[[:space:]]*--' "$f" | grep -oE '\\[A-Za-z!?]+' | sort -u | grep -vxE '\\(echo|qecho|pset|set|unset|if|elif|else|endif|gset|quit)' | head -3 | tr '\n' ' ')"
+    [ -z "$bad" ] || die "the SQL file uses psql commands that are not allowed: $bad"
+    # the session is a direct login as the unprivileged throwaway role (see cmd_measure), so a role switch could not escape anyway;
+    # these are refused on top of that, on the whole file (comments out, line breaks as spaces, any case)
+    local flat; flat="$(grep -v '^[[:space:]]*--' "$f" | tr '\n\r\t' '   ' | tr 'A-Z' 'a-z')"
+    bad="$(grep -oE '\bset[[:space:]]+(role|session|local)\b|set_config|session_authorization|\breset\b|pg_read_file|pg_read_binary_file|pg_ls_dir|pg_stat_file|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|on_error_stop|lo_import|lo_export|lo_[a-z]+|\bcopy\b|dblink|postgres_fdw|\bdo\b|create[[:space:]]+(or[[:space:]]+replace[[:space:]]+)?(function|procedure|trigger|extension|role|user|database|schema|view|index|rule|operator|type)\b' <<< "$flat" | sort -u | head -3 | tr '\n' ' ')"
+    [ -z "$bad" ] || die "the SQL file uses something that is not allowed: $bad"
+    # statements: SELECT / WITH, and CREATE TEMP TABLE for working sets (they vanish with the session); nothing else may change anything
+    bad="$(grep -oE '\b(insert|update|delete|truncate|alter|drop|grant|revoke|vacuum|call|execute|reindex|cluster|lock|listen|notify|comment|security|discard|prepare|declare|load|refresh)\b' <<< "$flat" | sort -u | head -3 | tr '\n' ' ')"
+    [ -z "$bad" ] || die "the SQL file has statements that are not allowed: $bad"
+    grep -oE '\bcreate[[:space:]]+[a-z]+([[:space:]]+[a-z]+)?' <<< "$flat" | grep -vE '^create[[:space:]]+temp(orary)?[[:space:]]+table' | head -1 | grep -q . \
+        && die "only CREATE TEMP TABLE is allowed in the SQL file"
+    return 0
+}
+
+cmd_measure() {  # $1 = latest|DAY|STAMP|path, $2 = the SQL file. A read-only look at an isolated restored copy — never production.
+    resolve_db
+    local sel="${1:-latest}" sql="${2:-}"
+    [ -n "$sql" ] || die "usage: abaad-backup measure [latest|DAY|STAMP] SQLFILE"
+    measure_check_sql "$sql"
+    pick "$sel"
+    STEP=lock; lock 0; sweep
+    ( end=$(( $(date +%s) + RESTORE_TEST_MAX_SECS )); while kill -0 $$ 2>/dev/null; do
+        [ "$(date +%s)" -lt "$end" ] || { kill -TERM $$ 2>/dev/null; exit 0; }; sleep 2; done ) >/dev/null 2>&1 </dev/null & TIMER=$!
+    check_file
+    mig_check
+    workdir; preflight_db; decrypt unattended
+    # the file that runs is the file that was checked: one private copy (RAM, 0700), checked, hashed, and re-hashed just before it runs
+    local sqlc="$W/measure.sql" sqlsha
+    cp -- "$sql" "$sqlc" && chmod 600 "$sqlc" || die "cannot copy the SQL file into the private work directory"
+    if fault swapsql; then printf "select 'SWAPPED-AFTER-THE-CHECK' as m;\n" > "$sql"; fi    # synthetic tests: the original changes after it was copied
+    measure_check_sql "$sqlc"
+    sqlsha="$(sha "$sqlc")"
+    TMPDB="abaad_restoretest_$(date -u +%Y%m%d%H%M%S)"
+    # the target is a NEW copy named like a restore-test copy (so `sweep` and `recover` clean it after a kill -9) — never the live name
+    [[ "$TMPDB" =~ ^abaad_restoretest_[0-9]{14}$ ]] && [ "$TMPDB" != "$DB" ] && [ "$TMPDB" != abaad ] || die "refusing: $TMPDB is not a new restore-test copy"
+    local t0; t0="$(date +%s)"
+    restore_into "$TMPDB" "" watch
+    # a restored copy that breaks the accounting rules or tenant isolation is not measured: numbers from it would mislead
+    [ -z "$BAD" ] || die "MEASURE-FAILED: the restored copy breaks:$BAD — not measured (run restore-test for the verdict)"
+    STEP=measure
+    local peak=""; [ -s "$W/samples" ] && peak="$(awk '{if($1>l)l=$1; if(m==""||$2<m)m=$2} END{printf "restore_peak_load=%.2f restore_min_free_mem_mb=%d", l/100, m}' "$W/samples")"
+    say "MEASURE-COPY backup=$(basename "$F") key=$KEYUSED copy=$TMPDB tables=$TABLES rows=$ROWS restore_seconds=$SECS $MIG_NOTE $peak"
+    # the file runs in a session connected DIRECTLY as the throwaway role: LOGIN on this one database only, not a superuser, nothing
+    # inherited. (A superuser session plus SET ROLE can be undone by SET ROLE NONE; this cannot — there is nothing above it.)
+    local pass host hosts port rc=0 verifier valid db seen=""
+    pass="$(openssl rand -hex 16)"
+    # the server gets a SCRAM-SHA-256 VERIFIER, never the password, and through stdin: argv is readable by every account on the
+    # machine (/proc/<pid>/cmdline), a verifier alone cannot log in, and nothing here is put on a command line or in the log
+    command -v python3 >/dev/null 2>&1 || die "measure needs python3 (to compute a SCRAM verifier without putting a password on a command line)"
+    verifier="$(printf '%s' "$pass" | python3 -I -c 'import sys,os,hashlib,hmac,base64
+pw=sys.stdin.buffer.read(); salt=os.urandom(16); it=4096
+sp=hashlib.pbkdf2_hmac("sha256",pw,salt,it,32)
+ck=hmac.new(sp,b"Client Key",hashlib.sha256).digest(); sk=hmac.new(sp,b"Server Key",hashlib.sha256).digest()
+b=lambda x: base64.b64encode(x).decode()
+print("SCRAM-SHA-256$%d:%s$%s:%s"%(it,b(salt),b(hashlib.sha256(ck).digest()),b(sk)))')" || die "cannot compute the SCRAM verifier"
+    case "$verifier" in 'SCRAM-SHA-256$'*) ;; *) die "unexpected verifier";; esac
+    # a short life and one session: the login expires 20 minutes from now whatever happens, and only one connection may use it
+    valid="$(psqlq postgres -c "select to_char((now() + interval '20 minutes') at time zone 'utc', 'YYYY-MM-DD HH24:MI:SS') || '+00'")"
+    printf 'ALTER ROLE "%s" LOGIN PASSWORD '"'"'%s'"'"' VALID UNTIL '"'"'%s'"'"' CONNECTION LIMIT 1;\n' "$RTROLE" "$verifier" "$valid" | as_pg psql -XAtq -v ON_ERROR_STOP=1 -d postgres -f - >/dev/null || die "cannot give the throwaway role a login"
+    [ "$(psqlq postgres -c "select rolsuper or rolcreaterole or rolcreatedb or rolreplication or rolbypassrls from pg_roles where rolname='$RTROLE'")" = f ] || die "the throwaway role has privileges — stopped"
+    if [ "$TEST_MODE" = 1 ]; then hosts="${PGHOST:-127.0.0.1}"; port="${PGPORT:-5432}"; else hosts="127.0.0.1 ::1"; port="$(psqlq postgres -c 'show port')"; fi
+    host="${hosts%% *}"
+    # THE ROLE MUST NOT BE ABLE TO OPEN ANY OTHER DATABASE. PUBLIC has CONNECT on every database by default, so only pg_hba can keep it out
+    # (see 397-AND-MEASURE-AR.md). Tested for real: connect as the role to every database that accepts connections; one success stops the run.
+    for db in $(psqlq postgres -c "select datname from pg_database where datallowconn and datname <> '$TMPDB' order by 1"); do
+        for h in $hosts; do
+            if PGPASSWORD="$pass" PGCONNECT_TIMEOUT=5 psql -XAtq -h "$h" -p "$port" -U "$RTROLE" -d "$db" -c 'select 1' </dev/null >/dev/null 2>&1; then seen="$seen $db"; fi
+        done
+    done
+    [ -z "$seen" ] || die "MEASURE-FAILED: the throwaway role CAN connect to:$seen — nothing was run. The owner must close this first with the pg_hba lines in 397-AND-MEASURE-AR.md (reject abaad_rt_* everywhere except abaad_restoretest_*), then reload PostgreSQL"
+    # the SQL file runs only if it is still exactly what was checked
+    fault tamper && printf '\nselect 1;\n' >> "$sqlc"      # synthetic tests: the checked copy is altered before it runs
+    [ "$(sha "$sqlc")" = "$sqlsha" ] || die "MEASURE-FAILED: the SQL file changed after it was checked — nothing was run"
+    say "MEASURE-SQL sha256=$sqlsha"
+    # the password reaches psql through its ENVIRONMENT (readable only by the same user and root), never argv. Run in the background and
+    # waited for, so a TERM (the timeout) is handled at once and the trap can end psql and its server-side session
+    PGPASSWORD="$pass" PGCONNECT_TIMEOUT=10 psql -Xq -v ON_ERROR_STOP=1 -h "$host" -p "$port" -U "$RTROLE" -d "$TMPDB" \
+        -c "SET statement_timeout = '${MEASURE_STATEMENT_SECS:-120}s'" -f "$sqlc" </dev/null 2>"$W/psql.err" & PSQLPID=$!
+    wait "$PSQLPID" || rc=$?
+    PSQLPID=""
+    cat "$W/psql.err" >&2
+    if grep -qE 'pg_hba|password authentication failed|no encryption|Connection refused|could not connect' "$W/psql.err"; then
+        say "NOTE: the login as the throwaway role was refused. It needs PostgreSQL to accept a password (scram-sha-256) login from 127.0.0.1 for"
+        say "      databases abaad_restoretest_<14 digits> and roles abaad_rt_*. Check, read-only: grep -vE '^[[:space:]]*(#|\$)' /etc/postgresql/*/main/pg_hba.conf"
+        say "      Nothing was run as a superuser instead (by design)."
+    fi
+    [ -z "$TIMER" ] || { kill "$TIMER" 2>/dev/null; TIMER=""; }
+    log "MEASURE $(basename "$F") copy=$TMPDB psql_exit=$rc seconds=$(( $(date +%s) - t0 )) sql=${sqlsha:0:12}"
+    # any error in the SQL stopped it (ON_ERROR_STOP=1): that is a failure, never a partial result shown as success; the trap still cleans up
+    [ "$rc" = 0 ] || die "MEASURE-FAILED psql_exit=$rc — the measurement stopped at the first SQL error; nothing above is a complete result"
+    say "MEASURE-DONE psql_exit=$rc total_seconds=$(( $(date +%s) - t0 ))"
+    say "The isolated database $TMPDB, its role and the decrypted files are being dropped now; production was not read or changed."
+    return 0
 }
 
 ask() {  # $1 = the exact words to type
@@ -1348,10 +1458,11 @@ case "$CMD" in
     create|pre-deploy) shift; cmd_create "$@";;
     verify) shift; cmd_verify "$@";;
     restore-test) shift; cmd_restore_test "$@";;
+    measure) shift; cmd_measure "$@";;
     restore) shift; cmd_restore "$@";;
     recover) cmd_recover;;
     rollback-restore) cmd_rollback_restore;;
     resume) cmd_resume;;
-    help|-h|--help) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//';;
-    *) say "unknown command: $CMD"; sed -n '4,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
+    help|-h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//';;
+    *) say "unknown command: $CMD"; sed -n '4,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
 esac

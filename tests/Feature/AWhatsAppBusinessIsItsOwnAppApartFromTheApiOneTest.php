@@ -8,7 +8,9 @@ use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\WhatsAppConnection;
+use App\Support\ChannelAutomationsSwitch;
 use App\Support\Integrations;
+use App\Support\WhatsAppBusinessApp;
 use App\Support\WhatsAppMode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Inertia\Testing\AssertableInertia;
@@ -127,6 +129,42 @@ class AWhatsAppBusinessIsItsOwnAppApartFromTheApiOneTest extends TestCase
 
         $this->actingAs($this->owner)->get(route('admin.integrations.whatsapp'))
             ->assertInertia(fn (AssertableInertia $p) => $p->where('automation.link.state', 'disconnected'));
+    }
+
+    public function test_the_business_page_carries_the_shared_tabs_when_the_platform_opened_them(): void
+    {
+        $this->launchWhatsAppForAll();
+        ChannelAutomationsSwitch::set(ChannelAutomationsSwitch::ALL);
+        $this->number('222', true);
+
+        $this->actingAs($this->owner)->get(route('admin.integrations.whatsapp.business'))
+            ->assertInertia(fn (AssertableInertia $p) => $p->where('business_app.automations', true));
+
+        ChannelAutomationsSwitch::set(ChannelAutomationsSwitch::OFF);
+        $this->actingAs($this->owner)->get(route('admin.integrations.whatsapp.business'))
+            ->assertInertia(fn (AssertableInertia $p) => $p->where('business_app.automations', false));
+    }
+
+    public function test_the_shared_automations_page_returns_each_merchant_to_his_own_app(): void
+    {
+        ChannelAutomationsSwitch::set(ChannelAutomationsSwitch::ALL);
+
+        // رقمُ تطبيق أعمال وحده: بيتُه «واتساب بزنس»
+        $app = $this->number('222', true);
+        $this->assertSame('business', WhatsAppBusinessApp::home($this->shop));
+        $this->actingAs($this->owner)->get(route('admin.integrations.whatsapp.automations'))
+            ->assertInertia(fn (AssertableInertia $p) => $p->where('home', 'business'));
+
+        // ومن له رقم API (ولو معه رقمُ تطبيق الأعمال): بيتُه «واتساب API»
+        $this->number('111', false);
+        $this->assertSame('api', WhatsAppBusinessApp::home($this->shop->fresh()));
+        $this->actingAs($this->owner)->get(route('admin.integrations.whatsapp.automations'))
+            ->assertInertia(fn (AssertableInertia $p) => $p->where('home', 'api'));
+
+        // وفصلُ رقم API يعيده إلى بزنس
+        WhatsAppConnection::where('phone_number_id', '111')->update(['status' => WhatsAppConnection::INACTIVE]);
+        $this->assertSame('business', WhatsAppBusinessApp::home($this->shop->fresh()));
+        $this->assertNotNull($app);
     }
 
     public function test_another_shop_never_sees_this_shops_business_number(): void

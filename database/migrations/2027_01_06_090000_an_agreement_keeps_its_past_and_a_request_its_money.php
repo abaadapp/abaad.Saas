@@ -95,10 +95,13 @@ return new class extends Migration
 
         // فاتورةُ طلب التسجيل واحدةٌ وتحمل كلَّ إضافات الاتفاق — وكان الفهرسُ الفريد يسمح بطلب إضافةٍ واحدٍ للفاتورة،
         // فيسقط إنشاءُ شركةٍ بإضافتين. يصير فهرسًا عاديًّا؛ ولا يتكرّر التفعيل: `AddonOrders::settle` يقفل ويفحص الحالة.
-        Schema::table('addon_orders', function (Blueprint $table) {
-            $table->dropUnique(['invoice_id']);
-            $table->index('invoice_id');
-        });
+        // بفحصِ الوجود: تراجعُ هذه الهجرة يُبقي الفهرسَ عاديًّا، فإعادتُها تجد الفريدَ قد ذهب
+        if (Schema::hasIndex('addon_orders', 'addon_orders_invoice_id_unique')) {
+            Schema::table('addon_orders', fn (Blueprint $table) => $table->dropUnique(['invoice_id']));
+        }
+        if (! Schema::hasIndex('addon_orders', 'addon_orders_invoice_id_index')) {
+            Schema::table('addon_orders', fn (Blueprint $table) => $table->index('invoice_id'));
+        }
 
         // الإضافاتُ الثلاث لكلّ الباقات — بلا سعرٍ وغيرَ معروضةٍ للبيع (`IntegrationAddons`)
         IntegrationAddons::seed();

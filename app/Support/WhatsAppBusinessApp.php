@@ -20,7 +20,7 @@ final class WhatsAppBusinessApp
      */
     public static function available(Business $business): bool
     {
-        return WhatsAppFeature::canUseOwnNumber($business)
+        return WhatsAppFeature::businessAppPurchased($business)
             && WhatsAppEmbeddedSignup::configured()
             && WhatsAppOnboarding::coexistenceOpen()
             && ! WhatsAppMerchantLink::ownAppFor((int) $business->id);

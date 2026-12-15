@@ -360,7 +360,7 @@ class WhatsAppController extends Controller
     {
         $business = $this->business();
 
-        if (! WhatsAppFeature::canUseOwnNumber($business)) {
+        if (! WhatsAppFeature::apiPurchased($business)) {
             return back()->withErrors(['access_token' => __('ربط رقم المتجر ميزة غير مفعّلة لحسابك — راجع أبعاد.')]);
         }
 

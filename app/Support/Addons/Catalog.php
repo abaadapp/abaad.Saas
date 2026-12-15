@@ -32,6 +32,19 @@ final class Catalog
 
     public const BRANCHES = 'branches';
 
+    /*
+     * ═══ التكاملاتُ المدفوعة — استحقاقاتٌ مستقلّة ═══
+     *
+     * تُفصَل عن «إشعارات واتساب» وعن بعضها للاتفاقات الجديدة (`Agreement::strictIntegrations`)؛
+     * و`OWN_NUMBER` القديمةُ تبقى تفتح التطبيقين معًا لمن اشتراها. والتكاملُ عبر API الخارجيّ
+     * خدمةٌ بلا بابٍ في النظام اليوم (capability فارغة) فيُفوتَر ولا يُعرض في التخصيص.
+     */
+    public const WA_BUSINESS_APP = 'whatsapp_business_app';
+
+    public const WA_API = 'whatsapp_api';
+
+    public const INSTAGRAM = 'instagram';
+
     /** ما تفتحه الإضافة — والاسمُ كما يُعرض لصاحب المنصّة */
     public const CAPABILITIES = [
         self::POS => 'نظام الكاشير ونقاط البيع',
@@ -42,6 +55,9 @@ final class Catalog
         self::GIFT_ORDERS => 'الهدايا والطلبات المخصّصة',
         self::OWN_NUMBER => 'ربط واتساب برقم المتجر',
         self::BRANCHES => 'فروعٌ فوق سقف الباقة',
+        self::WA_BUSINESS_APP => 'واتساب بزنس (تطبيق الأعمال)',
+        self::WA_API => 'واتساب API',
+        self::INSTAGRAM => 'ربط إنستقرام',
     ];
 
     /**
@@ -105,6 +121,9 @@ final class Catalog
         self::GIFT_ORDERS => 'طلبات الإهداء ببيانات المستلم ومناسبته، والطلبات المخصّصة بحقولها.',
         self::OWN_NUMBER => 'إرسال رسائل متجرك من رقم واتساب الخاص به بدل الرقم المشترك.',
         self::BRANCHES => 'فروعٌ فوق حدّ الفروع في باقتك.',
+        self::WA_BUSINESS_APP => 'ربط رقم تطبيق واتساب للأعمال الخاص بمتجرك وإدارة محادثاته.',
+        self::WA_API => 'ربط واتساب API الخاص بمتجرك للقوالب والحملات والردود الآلية.',
+        self::INSTAGRAM => 'ربط حساب إنستقرام الخاص بمتجرك وإدارة رسائله.',
     ];
 
     /** طولُ عمود الرمز في القاعدة — `subscription_addons.code` */

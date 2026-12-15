@@ -61,7 +61,7 @@ class InstagramWebhooks
             $connection = self::connectionOf($entry);
             $account = (string) ($connection?->ig_user_id ?? '');
 
-            if ($connection === null || ! $connection->usable() || ! InstagramPlatform::allows((int) $connection->business_id)) {
+            if ($connection === null || ! $connection->usable() || ! InstagramPlatform::allows((int) $connection->business_id) || ! self::entitled((int) $connection->business_id)) {
                 continue;
             }
 
@@ -233,5 +233,13 @@ class InstagramWebhooks
         $v = strtr($v, '-_', '+/');
 
         return (string) base64_decode(str_pad($v, (int) (ceil(strlen($v) / 4) * 4), '='), true);
+    }
+
+    /** اتفاقٌ جديد بلا استحقاق إنستقرام: لا تُحفظ رسائلُه ولا تُشغَّل ردودُه */
+    private static function entitled(int $businessId): bool
+    {
+        $business = \App\Models\Business::find($businessId);
+
+        return $business !== null && InstagramLink::entitled($business);
     }
 }

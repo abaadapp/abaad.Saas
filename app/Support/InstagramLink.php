@@ -5,6 +5,9 @@ namespace App\Support;
 use App\Models\Business;
 use App\Models\InstagramConnection;
 use App\Models\User;
+use App\Support\Addons\Catalog;
+use App\Support\Addons\Entitlements;
+use App\Support\Agreements\Agreement;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -33,7 +36,13 @@ class InstagramLink
 
     public static function available(?Business $business): bool
     {
-        return $business !== null && InstagramPlatform::allows((int) $business->id) && InstagramPlatform::configured();
+        return $business !== null && self::entitled($business) && InstagramPlatform::allows((int) $business->id) && InstagramPlatform::configured();
+    }
+
+    /** اتفاقٌ جديد: إنستقرام استحقاقٌ مدفوعٌ مستقلّ؛ والقائمُ قبل الاتفاقات بلا قيدٍ جديد */
+    public static function entitled(Business $business): bool
+    {
+        return ! Agreement::strictIntegrations($business) || Entitlements::active($business, Catalog::INSTAGRAM);
     }
 
     public static function forBusiness(int $businessId): ?InstagramConnection

@@ -290,10 +290,16 @@ class TheEightSignupJourneysEndAsTheOwnerDecidedTest extends TestCase
     {
         // مديرٌ واجهتُه إنجليزيّة يُصدر: الورقةُ عربيّةٌ كلُّها ما لم يُكتب غيرُ ذلك
         app()->setLocale('en');
-        $doc = $this->issued()->currentDocument();
+        $doc = $this->issued([
+            'agreement' => ['custom' => true, 'features' => ['loyalty' => true]],
+            'addons' => [['addon_id' => $this->addon('pos')->id, 'setup_fee' => 2]],
+        ])->currentDocument();
         $html = SignupDocuments::html($doc);
         $this->assertStringContainsString('الإجمالي المستحق', $html);
-        $this->assertStringNotContainsString('Total due', $html);
+        // لا كلمةَ إنجليزيّةً من الواجهة تتسرّب إلى الورقة: لا عناوينُها ولا ما جُمِّد في لقطتها
+        foreach (['Total due', 'Setup fee', 'Branches', 'Users', 'Products', 'Loyalty'] as $leak) {
+            $this->assertStringNotContainsString($leak, $html, $leak);
+        }
         $this->assertSame('en', app()->getLocale(), 'لغةُ الجلسة تعود كما كانت');
 
         // والرابطُ العامّ يعرضها بلغتها لا بلغة متصفّح الزائر

@@ -106,10 +106,15 @@ final class SignupDocuments
             return $current;
         }
 
+        // أسماءُ البنود والحدود تُجمَّد في اللقطة — فتُكتب بلغة الورقة لا بلغة واجهة من أصدرها
+        $was = app()->getLocale();
+        app()->setLocale(self::language());
         try {
             $quote = SignupQuote::build($payload);
         } catch (DomainException $e) {
             throw ValidationException::withMessages(['subscription.plan_id' => $e->getMessage()]);
+        } finally {
+            app()->setLocale($was);
         }
 
         $snapshot = self::snapshot($payload, $quote, ($current?->revision ?? 0) + 1);

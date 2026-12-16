@@ -43,13 +43,18 @@ export default function AddonsPanel({ businessId, data, currency }: { businessId
     const [ending, setEnding] = useState<EntitlementRow | null>(null);
 
     const renew = async (row: EntitlementRow) => {
-        if (await confirm({ message: 'تصدر فاتورة تجديد «:n» بسعرها المتّفق، وتُمدّ الإضافة بتسجيل سدادها.', values: { n: row.addon.name }, action: 'إصدار فاتورة التجديد' })) {
+        if (
+            await confirm({
+                message: 'تصدر فاتورة تجديد «:n» بسعرها المتّفق، وتُمدّ الإضافة بتسجيل سدادها.',
+                values: { n: row.addon.name },
+                action: 'إصدار فاتورة التجديد',
+            })
+        ) {
             router.post(route('super-admin.businessAddons.renew', row.id), {}, { preserveScroll: true });
         }
     };
 
-    const renews = (row: EntitlementRow) =>
-        router.put(route('super-admin.businessAddons.renews', row.id), { renews: !row.renews }, { preserveScroll: true });
+    const renews = (row: EntitlementRow) => router.put(route('super-admin.businessAddons.renews', row.id), { renews: !row.renews }, { preserveScroll: true });
 
     return (
         <div className="space-y-5 p-5" data-testid="business-addons">
@@ -133,12 +138,20 @@ export default function AddonsPanel({ businessId, data, currency }: { businessId
 
 function GrantDialog({ businessId, grantable, onClose }: { businessId: number; grantable: BusinessAddons['grantable']; onClose: () => void }) {
     const t = useTranslate();
-    const form = useForm({ addon_id: '', quantity: '1', ends_at: '', reason: '' });
+    const form = useForm({
+        addon_id: '',
+        quantity: '1',
+        ends_at: '',
+        reason: '',
+    });
     const counted = grantable.find((a) => String(a.id) === form.data.addon_id)?.counted ?? false;
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        form.post(route('super-admin.businesses.addons.grant', businessId), { preserveScroll: true, onSuccess: onClose });
+        form.post(route('super-admin.businesses.addons.grant', businessId), {
+            preserveScroll: true,
+            onSuccess: onClose,
+        });
     };
 
     return (
@@ -153,7 +166,10 @@ function GrantDialog({ businessId, grantable, onClose }: { businessId: number; g
                             value={form.data.addon_id}
                             placeholder="اختر"
                             onChange={(e) => form.setData('addon_id', e.target.value)}
-                            options={grantable.map((a) => ({ value: String(a.id), label: a.name }))}
+                            options={grantable.map((a) => ({
+                                value: String(a.id),
+                                label: a.name,
+                            }))}
                         />
                     </Field>
                     {counted && (
@@ -187,17 +203,78 @@ function GrantDialog({ businessId, grantable, onClose }: { businessId: number; g
  * والإضافةُ تسري بتسجيل سداد فاتورتها، لا بهذا الطلب. و«حسب الطلب» تحتاج سعرًا،
  * وسعرٌ غيرُ سعر الكتالوج يحتاج سببًا.
  */
+interface OrderRowDraft {
+    addon_id: string;
+    cycle: string;
+    quantity: string;
+    unit_price: string;
+    note: string;
+}
+
+const emptyRow = (): OrderRowDraft => ({
+    addon_id: '',
+    cycle: 'monthly',
+    quantity: '1',
+    unit_price: '',
+    note: '',
+});
+
 function OrderDialog({ businessId, orderable, currency, onClose }: { businessId: number; orderable: OrderableAddon[]; currency: Currency; onClose: () => void }) {
     const t = useTranslate();
-    const form = useForm({ addon_id: '', cycle: 'monthly', quantity: '1', unit_price: '', note: '' });
-    const addon = orderable.find((a) => String(a.id) === form.data.addon_id);
-    const catalog = addon?.prices ? addon.prices[form.data.cycle as 'monthly' | 'semiannual' | 'yearly'] : addon?.pricing === 'free' ? 0 : null;
-    const unit = form.data.unit_price !== '' ? Number(form.data.unit_price) : catalog;
-    const qty = addon?.counted ? Math.max(1, Number(form.data.quantity) || 1) : 1;
+    const form = useForm<{ items: OrderRowDraft[] }>({ items: [emptyRow()] });
+    const rows = form.data.items;
+    const errors = form.errors as Record<string, string>;
+    const many = rows.length > 1;
+
+    const setRow = (i: number, patch: Partial<OrderRowDraft>) =>
+        form.setData(
+            'items',
+            rows.map((r, k) => (k === i ? { ...r, ...patch } : r)),
+        );
+
+    /** خطأُ حقلٍ في صفّه: `items.N.field` في الطلب المتعدّد، والحقلُ المسطّح في الطلب الواحد */
+    const err = (i: number, field: string) => errors[`items.${i}.${field}`] ?? (!many ? errors[field] : undefined);
+
+    const picked = (r: OrderRowDraft) => orderable.find((a) => String(a.id) === r.addon_id);
+    const lineOf = (r: OrderRowDraft) => {
+        const addon = picked(r);
+        const catalog = addon?.prices ? addon.prices[r.cycle as 'monthly' | 'semiannual' | 'yearly'] : addon?.pricing === 'free' ? 0 : null;
+        const unit = r.unit_price !== '' ? Number(r.unit_price) : catalog;
+        const qty = addon?.counted ? Math.max(1, Number(r.quantity) || 1) : 1;
+
+        return { addon, catalog, unit, qty };
+    };
+    const lines = rows.map(lineOf);
+    const unpriced = lines.some((l) => l.unit == null);
+    const total = lines.reduce((sum, l) => sum + (l.unit != null ? l.unit * l.qty : 0), 0);
+    const ready = rows.every((r) => r.addon_id !== '');
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        form.post(route('super-admin.businesses.addons.order', businessId), { preserveScroll: true, onSuccess: onClose });
+        if (!many) {
+            // واحدةٌ: الطريقُ الأصليّ بحقوله المسطّحة كما كان
+            const r = rows[0];
+            form.transform(() => ({ addon_id: r.addon_id, cycle: r.cycle, quantity: r.quantity, unit_price: r.unit_price, note: r.note }) as never);
+            form.post(route('super-admin.businesses.addons.order', businessId), { preserveScroll: true, onSuccess: onClose });
+            return;
+        }
+        form.transform(
+            (d) =>
+                ({
+                    items: d.items.map((r) => {
+                        const addon = orderable.find((a) => String(a.id) === r.addon_id);
+
+                        return {
+                            addon_id: r.addon_id,
+                            cycle: r.cycle,
+                            ...(addon?.counted ? { quantity: r.quantity } : {}),
+                            ...(r.unit_price !== '' ? { unit_price: r.unit_price } : {}),
+                            ...(r.note !== '' ? { note: r.note } : {}),
+                        };
+                    }),
+                }) as never,
+        );
+        form.post(route('super-admin.businesses.addons.order-many', businessId), { preserveScroll: true, onSuccess: onClose });
     };
 
     return (
@@ -207,56 +284,140 @@ function OrderDialog({ businessId, orderable, currency, onClose }: { businessId:
                     <DialogTitle>{t('طلب إضافة للتاجر')}</DialogTitle>
                 </DialogHeader>
                 <form onSubmit={submit} className="space-y-3 px-5 pb-5" data-testid="order-addon-form">
-                    <Field label="الإضافة" required error={form.errors.addon_id}>
-                        <Select
-                            value={form.data.addon_id}
-                            placeholder="اختر"
-                            onChange={(e) => form.setData('addon_id', e.target.value)}
-                            options={orderable.map((a) => ({ value: String(a.id), label: a.name }))}
-                        />
-                    </Field>
-                    <Field label="الدورة" required error={form.errors.cycle}>
-                        <Select
-                            value={form.data.cycle}
-                            onChange={(e) => form.setData('cycle', e.target.value)}
-                            options={[
-                                { value: 'monthly', label: 'شهري' },
-                                { value: 'semiannual', label: 'نصف سنوي' },
-                                { value: 'yearly', label: 'سنوي' },
-                            ]}
-                        />
-                    </Field>
-                    {addon?.counted && (
-                        <Field label="العدد" error={form.errors.quantity}>
-                            <Input type="number" min="1" max="50" dir="ltr" value={form.data.quantity} onChange={(e) => form.setData('quantity', e.target.value)} />
-                        </Field>
+                    {rows.map((r, i) => {
+                        const { addon, catalog } = lines[i];
+                        // لا تُختار إضافةٌ مرّتين: ما اختير في صفٍّ آخر معطَّلٌ هنا
+                        const taken = new Set(rows.filter((_, k) => k !== i).map((x) => x.addon_id));
+
+                        return (
+                            <div key={i} className={many ? 'space-y-3 rounded-[12px] border border-[var(--ui-border,#e8e8e8)] p-3' : 'space-y-3'} data-testid="order-addon-row">
+                                {many && (
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-[12px] font-semibold text-[#4b4b4b]">{t('إضافة :n', { n: i + 1 })}</span>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline"
+                                            onClick={() =>
+                                                form.setData(
+                                                    'items',
+                                                    rows.filter((_, k) => k !== i),
+                                                )
+                                            }
+                                            data-testid="order-addon-remove"
+                                        >
+                                            {t('إزالة')}
+                                        </Button>
+                                    </div>
+                                )}
+                                <Field label="الإضافة" required error={err(i, 'addon_id')}>
+                                    <Select
+                                        value={r.addon_id}
+                                        placeholder="اختر"
+                                        onChange={(e) =>
+                                            setRow(i, {
+                                                addon_id: e.target.value,
+                                            })
+                                        }
+                                        options={orderable.map((a) => ({
+                                            value: String(a.id),
+                                            label: a.name,
+                                            disabled: taken.has(String(a.id)),
+                                        }))}
+                                    />
+                                </Field>
+                                <Field label="الدورة" required error={err(i, 'cycle')}>
+                                    <Select
+                                        value={r.cycle}
+                                        onChange={(e) => setRow(i, { cycle: e.target.value })}
+                                        options={[
+                                            { value: 'monthly', label: 'شهري' },
+                                            {
+                                                value: 'semiannual',
+                                                label: 'نصف سنوي',
+                                            },
+                                            { value: 'yearly', label: 'سنوي' },
+                                        ]}
+                                    />
+                                </Field>
+                                {addon?.counted && (
+                                    <Field label="العدد" error={err(i, 'quantity')}>
+                                        <Input
+                                            type="number"
+                                            min="1"
+                                            max="50"
+                                            dir="ltr"
+                                            value={r.quantity}
+                                            onChange={(e) =>
+                                                setRow(i, {
+                                                    quantity: e.target.value,
+                                                })
+                                            }
+                                        />
+                                    </Field>
+                                )}
+                                <Field
+                                    label="سعر الوحدة"
+                                    required={addon?.pricing === 'quote'}
+                                    hint={
+                                        catalog != null
+                                            ? t('سعر الكتالوج: :p — اتركه فارغًا لاعتماده', {
+                                                  p: money(catalog, currency),
+                                              })
+                                            : t('حسب الطلب: اكتب السعر المتّفق')
+                                    }
+                                    error={err(i, 'unit_price')}
+                                >
+                                    <Input
+                                        type="number"
+                                        step="0.001"
+                                        min="0"
+                                        dir="ltr"
+                                        value={r.unit_price}
+                                        onChange={(e) =>
+                                            setRow(i, {
+                                                unit_price: e.target.value,
+                                            })
+                                        }
+                                    />
+                                </Field>
+                                {r.unit_price !== '' && catalog != null && Number(r.unit_price) !== catalog && (
+                                    <Field label="سبب تغيير السعر" required error={err(i, 'note')}>
+                                        <Input
+                                            value={r.note}
+                                            onChange={(e) =>
+                                                setRow(i, {
+                                                    note: e.target.value,
+                                                })
+                                            }
+                                        />
+                                    </Field>
+                                )}
+                                {err(i, 'addon') && <p className="text-[12px] text-[#b91c1c]">{err(i, 'addon')}</p>}
+                            </div>
+                        );
+                    })}
+                    {errors.items && <p className="text-[12px] text-[#b91c1c]">{errors.items}</p>}
+                    {errors.addon && <p className="text-[12px] text-[#b91c1c]">{errors.addon}</p>}
+                    {rows.length < Math.min(20, orderable.length) && (
+                        <Button type="button" size="sm" variant="outline" onClick={() => form.setData('items', [...rows, emptyRow()])} data-testid="order-addon-add-row">
+                            <Plus />
+                            {t('أضف إضافة أخرى')}
+                        </Button>
                     )}
-                    <Field
-                        label="سعر الوحدة"
-                        required={addon?.pricing === 'quote'}
-                        hint={catalog != null ? t('سعر الكتالوج: :p — اتركه فارغًا لاعتماده', { p: money(catalog, currency) }) : t('حسب الطلب: اكتب السعر المتّفق')}
-                        error={form.errors.unit_price}
-                    >
-                        <Input type="number" step="0.001" min="0" dir="ltr" value={form.data.unit_price} onChange={(e) => form.setData('unit_price', e.target.value)} />
-                    </Field>
-                    {form.data.unit_price !== '' && catalog != null && Number(form.data.unit_price) !== catalog && (
-                        <Field label="سبب تغيير السعر" required error={form.errors.note}>
-                            <Input value={form.data.note} onChange={(e) => form.setData('note', e.target.value)} />
-                        </Field>
-                    )}
-                    {(form.errors as Record<string, string>).addon && <p className="text-[12px] text-[#b91c1c]">{(form.errors as Record<string, string>).addon}</p>}
+                    {many && <p className="text-[12px] text-[#6b7280]">{t('عدّة إضافات في عملية واحدة: فاتورة واحدة وملحق واحد يوقَّع مرة')}</p>}
                     <p className="text-[13px] text-[#4b4b4b]" data-testid="order-addon-summary">
-                        {unit == null
+                        {unpriced
                             ? t('اكتب السعر قبل إصدار الفاتورة.')
-                            : unit * qty > 0
-                              ? t('تصدر فاتورة بمبلغ :a، وتسري الإضافة بتسجيل سدادها.', { a: money(unit * qty, currency) })
+                            : total > 0
+                              ? t('تصدر فاتورة بمبلغ :a، وتسري الإضافة بتسجيل سدادها.', { a: money(total, currency) })
                               : t('بلا مبلغ — تُفعَّل الإضافة باعتماد هذا الطلب.')}
                     </p>
                     <div className="flex justify-end gap-2">
                         <Button type="button" variant="outline" onClick={onClose}>
                             {t('إلغاء')}
                         </Button>
-                        <Button type="submit" loading={form.processing} disabled={!addon}>
+                        <Button type="submit" loading={form.processing} disabled={!ready}>
                             {t('إصدار الطلب والفاتورة')}
                         </Button>
                     </div>
@@ -272,7 +433,10 @@ function EndDialog({ row, onClose }: { row: EntitlementRow; onClose: () => void 
 
     const submit = (e: FormEvent) => {
         e.preventDefault();
-        form.post(route('super-admin.businessAddons.end', row.id), { preserveScroll: true, onSuccess: onClose });
+        form.post(route('super-admin.businessAddons.end', row.id), {
+            preserveScroll: true,
+            onSuccess: onClose,
+        });
     };
 
     return (

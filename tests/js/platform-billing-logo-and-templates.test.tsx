@@ -5,11 +5,11 @@ import BillingLogoAndTemplates from "@/Pages/Platform/Settings/partials/BillingL
 import "./setup";
 
 /**
- * تبويبُ فوترة المنصّة — الشعارُ وقالبا Meta:
+ * تبويبُ فوترة المنصّة — الشعارُ، ولا قوالب Meta:
  *  • بلا شعارٍ يُقال ذلك، ولا زرَّ إزالة.
  *  • ملفٌّ ليس صورةً أو أكبر من ٢ ميغابايت يُردّ في الشاشة ولا يُرسل.
  *  • الصورةُ تُرفع بطلبٍ مستقلّ عن «حفظ التغييرات».
- *  • القالبان للقراءة: يُعرضان مع التنبيه بأنّهما لم يُقدَّما إلى Meta — ولا زرَّ يقدّمهما.
+ *  • لا كتلةَ قوالب: سطرٌ يقول إنّ الإرسال داخل النافذة بلا قوالب.
  */
 
 const TEMPLATES = [
@@ -43,11 +43,6 @@ describe("فوترة المنصّة: الشعار والقوالب", () => {
         const logo = screen.getByTestId("billing-logo");
         expect(within(logo).queryByRole("img")).toBeNull();
         expect(within(logo).queryByRole("button")).toBeNull();
-        expect(
-            within(screen.getByTestId("billing-templates")).queryAllByRole(
-                "listitem",
-            ),
-        ).toHaveLength(0);
     });
 
     it("يردّ ما ليس صورةً وما تجاوز الحجم ولا يرسله", () => {
@@ -86,17 +81,22 @@ describe("فوترة المنصّة: الشعار والقوالب", () => {
         expect(options).toMatchObject({ forceFormData: true });
     });
 
-    it("يعرض القالبين للقراءة — ولا زرَّ يقدّمهما إلى Meta", () => {
+    it("لا يعرض قوالب Meta حتى لو وصلت، ويكتفي بسطر الإرسال داخل النافذة", () => {
         render(
             <BillingLogoAndTemplates
                 billing={{ logo: null, templates: TEMPLATES }}
             />,
         );
-        const box = screen.getByTestId("billing-templates");
-        expect(within(box).getByText("abaad_signup_quote")).toBeInTheDocument();
-        expect(
-            within(box).getByText("abaad_signup_quote_pdf"),
-        ).toBeInTheDocument();
-        expect(within(box).queryByRole("button")).toBeNull();
+        expect(screen.queryByTestId("billing-templates")).toBeNull();
+        expect(screen.queryByText("abaad_signup_quote")).toBeNull();
+        expect(screen.getByTestId("billing-sending-note")).toHaveTextContent(
+            "بلا قوالب Meta",
+        );
+    });
+
+    it("يعمل بلا templates في الخاصية", () => {
+        render(<BillingLogoAndTemplates billing={{ logo: null }} />);
+        expect(screen.getByTestId("billing-logo")).toBeInTheDocument();
+        expect(screen.queryByTestId("billing-templates")).toBeNull();
     });
 });

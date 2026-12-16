@@ -14,6 +14,7 @@ import type { Currency } from '@/types';
 export interface PlanCard {
     id: number;
     name: string;
+    name_en?: string | null;
     monthly: number;
     yearly: number;
     color: string;
@@ -186,6 +187,7 @@ function PlanDialog({
     const pickSector = !plan && !sectorId && sectors.length > 1;
     const form = useForm({
         name: plan?.name ?? '',
+        name_en: plan?.name_en ?? '',
         monthly_price: plan ? String(plan.monthly) : '',
         yearly_price: plan ? String(plan.yearly) : '',
         color: plan?.color ?? 'primary',
@@ -249,6 +251,16 @@ function PlanDialog({
                             onChange={(e) => form.setData('name', e.target.value)}
                             placeholder={t('مثال: الباقة الاحترافية')}
                             required
+                        />
+                    </Field>
+
+                    <Field label="اسم الباقة بالإنجليزيّة" error={form.errors.name_en}>
+                        <Input
+                            value={form.data.name_en}
+                            onChange={(e) => form.setData('name_en', e.target.value)}
+                            placeholder="Professional plan"
+                            dir="ltr"
+                            maxLength={100}
                         />
                     </Field>
 

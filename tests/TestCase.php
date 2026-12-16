@@ -3,8 +3,27 @@
 namespace Tests;
 
 use App\Models\Branch;
+use App\Models\Business;
+use App\Models\GoodsReceiptNote;
+use App\Models\PosDevice;
+use App\Models\SupplierInvoice;
+use App\Models\User;
+use App\Models\WhatsAppBilling;
+use App\Models\WhatsAppBillingTrial;
+use App\Models\WhatsAppConnection;
+use App\Support\Demo;
+use App\Support\GoodsReceipts;
+use App\Support\MarketingSettings;
+use App\Support\PosTerminal;
+use App\Support\SupplierInvoices;
+use App\Support\TenantExportGuard;
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Foundation\Testing\RefreshDatabaseState;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+use Illuminate\Testing\TestResponse;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -20,7 +39,7 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
 
-        \App\Support\Demo::flushCurrency();
+        Demo::flushCurrency();
 
         /*
          * وذاكرةُ `MarketingSettings` مثلُها: تحفظ ما قرأت في الطلب الواحد
@@ -28,7 +47,7 @@ abstract class TestCase extends BaseTestCase
          * `Setting::booted`). لكنّ الاختبارات تتشارك العمليّة والجدولُ يُلفّ
          * بينها — فما قُرئ في اختبارٍ يُقرأ في الذي يليه وقد مُحيت قاعدتُه.
          */
-        \App\Support\MarketingSettings::forget();
+        MarketingSettings::forget();
 
         /*
          * ومتجرُ النطاق الفرعيّ الحيّ يُذكر في اختباره وحده.
@@ -79,7 +98,7 @@ abstract class TestCase extends BaseTestCase
          * القفلُ يشمل كلَّ وصلةٍ تُكتب بعده (`WhatsAppBillingLock`)، وأبوابُ الربط تكتب العمودَ صراحةً. والاختباراتُ
          * التي سبقته تصف وصلاتٍ تُرسل: يبقى معناها. وحارسُ القفل نفسه يثبت أنّ صفًّا بلا العمود **مقفل**.
          */
-        \App\Models\WhatsAppConnection::creating(function ($c) {
+        WhatsAppConnection::creating(function ($c) {
             if (! array_key_exists('billing_exempt', $c->getAttributes())) {
                 $c->billing_exempt = $c->owner_type === 'business';
             }
@@ -110,13 +129,122 @@ abstract class TestCase extends BaseTestCase
      */
     protected function setUpTraits()
     {
+        // قبل سمات الاختبار: `DatabaseTruncation` يفرّغ في أوّل الاختبار (لا في آخره) إن كانت القاعدةُ مهاجَرة
+        if (RefreshDatabaseState::$migrated) {
+            $this->rememberMigrationSeeds();
+        }
+
         $uses = parent::setUpTraits();
 
         if (static::anInMemoryMigrationNobodyKept()) {
             RefreshDatabaseState::$migrated = false;
         }
 
+        $this->keepMigrationSeedsThroughTruncation();
+
         return $uses;
+    }
+
+    /**
+     * ‏‏بذورُ الهجرات كما وُجدت قبل أوّل تفريغ — جدولٌ ← صفوفُه. `null` حتى يُحتاج إليها.
+     *
+     * @var array<string, list<array<string, mixed>>>|null
+     */
+    protected static ?array $migrationSeeds = null;
+
+    /**
+     * ‏‏اختبارُ تفريغٍ على قاعدةٍ باقية (PostgreSQL أو ملفّ) يردّ بذورَ الهجرات التي أفرغها.
+     *
+     * `DatabaseTruncation` يفرّغ كلَّ جدولٍ إلّا `migrations` — ومعه ما زرعته الهجراتُ نفسُها: كتالوجُ الإضافات
+     * وقوالبُ المستندات وشروطُ الخدمات والقطاعُ والإعدادات. والمخطَّطُ باقٍ والعلامةُ مرفوعة، فيجد الاختبارُ
+     * التالي جداولَ بلا بذورها: ملفٌّ يقرأ ما «زرعته الهجرة» ينجح وحده ويسقط إن جاء بعد ملفّ سباق
+     * (`WhatWasIssuedIsWhatTheShopGetsTest` بعد أيّ `TwoHands…`). العطبُ في عزل الاختبارات لا في النظام،
+     * وكان يظهر ويختفي بترتيب التشغيل وتقسيم الأقسام.
+     *
+     * فقبل أن يفرّغ أوّلُ اختبار تفريغٍ في العمليّة تُحفظ صفوفُ الجداول غيرِ الفارغة (القاعدةُ عندها كما تركتها الهجرات: ما قبله
+     * `RefreshDatabase` لُفّت معاملتُه، أو تفريغٌ رُدّت بذورُه)، وبعد آخر تفريغٍ له تُردّ كما كانت وتُضبط عدّاداتُها.
+     * لا هجرةَ ثانيةً (فهارسُ `CONCURRENTLY` تنتظر اتّصالاتِ العمليّة نفسِها)، ولا يمسّ القاعدةَ في الذاكرة —
+     * لها قاعدتُها أعلاه — ولا اختباراتِ `RefreshDatabase`.
+     *
+     * يحرسه `ATruncatingTestLeavesTheMigrationSeedsBehindTest`.
+     */
+    protected function keepMigrationSeedsThroughTruncation(): void
+    {
+        if (! static::aTruncationEmptiesAPersistentDatabase()) {
+            return;
+        }
+
+        // أوّلُ اختبارٍ في العمليّة: هاجرت السمةُ للتوّ ولم تفرّغ — القاعدةُ كما تركتها الهجرات
+        $this->rememberMigrationSeeds();
+        $db = $this->app['db']->connection();
+
+        // لا يُعتمد على ترتيب ما يعمل عند الهدم: يُفرَّغ هنا ثمّ تُردّ البذور، وتفريغُ السمة قبله أو بعده يسبقه
+        $restore = function () use ($db) {
+            $left = static::$migrationSeeds ?? [];
+            // جدولٌ يشير إلى آخر يُزرع بعده: تُعاد المحاولةُ حتى لا يبقى ما يُزرع
+            for ($pass = 0; $left !== [] && $pass < 5; $pass++) {
+                foreach ($left as $table => $rows) {
+                    try {
+                        $db->transaction(function () use ($db, $table, $rows) {
+                            $db->table($table)->delete();
+                            foreach (array_chunk($rows, 200) as $chunk) {
+                                $db->table($table)->insert($chunk);
+                            }
+                        });
+                        unset($left[$table]);
+                    } catch (QueryException $e) {
+                        $why = $e->getMessage();
+                    }
+                }
+            }
+            if ($left !== []) {
+                throw new \RuntimeException('بذورُ الهجرات لم تُردّ بعد التفريغ ('.implode(', ', array_keys($left)).'): '.($why ?? ''));
+            }
+            if ($db->getDriverName() === 'pgsql') {
+                foreach (array_keys(static::$migrationSeeds ?? []) as $table) {
+                    if (array_key_exists('id', static::$migrationSeeds[$table][0])) {
+                        $db->statement("SELECT setval(pg_get_serial_sequence('\"{$table}\"', 'id'), (SELECT COALESCE(MAX(id), 1) FROM \"{$table}\"))");
+                    }
+                }
+            }
+        };
+        $this->beforeApplicationDestroyed(function () use ($db, $restore) {
+            $this->truncateTablesForAllConnections();
+            $restore();
+            // اتّصالُ اختبار التفريغ لا يبقى مفتوحًا بعده: عشراتُ ملفّات السباق لا تتراكم اتّصالاتُها على القاعدة
+            $db->disconnect();
+        });
+    }
+
+    /** ‏‏يحفظ مرّةً صفوفَ الجداول غيرِ الفارغة — والقاعدةُ عندها كما تركتها الهجرات */
+    protected function rememberMigrationSeeds(): void
+    {
+        if (static::$migrationSeeds !== null || ! static::aTruncationEmptiesAPersistentDatabase()) {
+            return;
+        }
+
+        $db = $this->app['db']->connection();
+        static::$migrationSeeds = [];
+        foreach ($db->getSchemaBuilder()->getTableListing(schemaQualified: false) as $table) {
+            if (in_array($table, ['migrations', 'cache', 'cache_locks', 'sessions', 'jobs', 'job_batches', 'failed_jobs'], true)) {
+                continue;
+            }
+            $rows = $db->table($table)->get()->map(fn ($r) => (array) $r)->all();
+            if ($rows !== []) {
+                static::$migrationSeeds[$table] = $rows;
+            }
+        }
+    }
+
+    /** ‏‏هذا الاختبارُ يفرّغ الجداول، وقاعدتُه تبقى بعد اتّصاله — فبذورُ الهجرات تذهب ولا تعود وحدَها */
+    protected static function aTruncationEmptiesAPersistentDatabase(): bool
+    {
+        if (! in_array(DatabaseTruncation::class, class_uses_recursive(static::class), true)) {
+            return false;
+        }
+        $name = config('database.default');
+
+        return config("database.connections.{$name}.database") !== ':memory:';
     }
 
     /** ‏‏القاعدةُ في الذاكرة ولم يحفظ اتّصالَها `RefreshDatabase` — فلا تصدق علامةُ الهجرة في الاختبار التالي */
@@ -135,9 +263,9 @@ abstract class TestCase extends BaseTestCase
      */
     protected function launchWhatsAppForAll(): void
     {
-        $shop = \App\Models\Business::query()->orderBy('id')->first() ?? \App\Models\Business::create(['name' => 'متجر التجربة', 'status' => 'نشط']);
+        $shop = Business::query()->orderBy('id')->first() ?? Business::create(['name' => 'متجر التجربة', 'status' => 'نشط']);
 
-        \App\Models\WhatsAppBillingTrial::create([
+        WhatsAppBillingTrial::create([
             'business_id' => $shop->id, 'waba_id' => 'WABA-TRIAL', 'phone_number_id' => 'PN-TRIAL', 'state' => 'passed',
             'message_limit' => 1, 'messages_used' => 1, 'opened_at' => now()->subDay(), 'expires_at' => now(), 'passed_at' => now(),
             'opened_by_name' => 'مدير المنصة', 'proof' => ['kind' => 'billing_charge'],
@@ -151,7 +279,7 @@ abstract class TestCase extends BaseTestCase
      */
     protected function billedToTheShop(int $businessId, string ...$wabas): void
     {
-        \Illuminate\Support\Facades\Http::fake(['*primary_funding_id*' => \Illuminate\Support\Facades\Http::response(['error' => ['code' => 10, 'message' => '(#10)']], 403)]);
+        Http::fake(['*primary_funding_id*' => Http::response(['error' => ['code' => 10, 'message' => '(#10)']], 403)]);
 
         foreach ($wabas as $waba) {
             $this->proveWhatsAppBilling($businessId, $waba);
@@ -159,9 +287,9 @@ abstract class TestCase extends BaseTestCase
     }
 
     /** ‏‏ثبتت الفوترةُ المباشرة لهذا المتجر على هذا الحساب — وبلا مالكٍ مسمًّى لا يُقاس به مالكُ اليوم */
-    protected function proveWhatsAppBilling(int $businessId, string $waba, string $owner = ''): \App\Models\WhatsAppBilling
+    protected function proveWhatsAppBilling(int $businessId, string $waba, string $owner = ''): WhatsAppBilling
     {
-        return \App\Models\WhatsAppBilling::updateOrCreate(['business_id' => $businessId, 'waba_id' => $waba], [
+        return WhatsAppBilling::updateOrCreate(['business_id' => $businessId, 'waba_id' => $waba], [
             'state' => 'proven', 'code' => null, 'proven_at' => now(), 'checked_at' => now(), 'owner_id' => $owner,
             'facts' => ['owner_known' => true, 'abaad_known' => true],
             'evidence' => ['kind' => 'payment_settings', 'reference' => 'صورة', 'waba_id' => $waba, 'owner_id' => $owner, 'reviewed_at' => now()->toIso8601String()],
@@ -181,7 +309,7 @@ abstract class TestCase extends BaseTestCase
         $url = route($name, $parameters);
         $businessId ??= auth()->user()?->business_id;
 
-        return $businessId ? \App\Support\TenantExportGuard::url($url, (int) $businessId) : $url;
+        return $businessId ? TenantExportGuard::url($url, (int) $businessId) : $url;
     }
 
     /**
@@ -202,13 +330,13 @@ abstract class TestCase extends BaseTestCase
      *
      * @return int عددُ ما اعتُمد
      */
-    protected function approvePendingReceipts(int $businessId, ?\App\Models\User $by = null): int
+    protected function approvePendingReceipts(int $businessId, ?User $by = null): int
     {
-        $notes = \App\Models\GoodsReceiptNote::where('business_id', $businessId)
-            ->where('status', \App\Support\GoodsReceipts::PENDING)->orderBy('id')->get();
+        $notes = GoodsReceiptNote::where('business_id', $businessId)
+            ->where('status', GoodsReceipts::PENDING)->orderBy('id')->get();
 
         foreach ($notes as $note) {
-            \App\Support\GoodsReceipts::approve($note, $by ?? auth()->user());
+            GoodsReceipts::approve($note, $by ?? auth()->user());
         }
 
         return $notes->count();
@@ -223,13 +351,13 @@ abstract class TestCase extends BaseTestCase
      * ولا تُطابَق: التجاوزُ مُمرَّرٌ بسببٍ صريح كي تمرّ سنداتُ الاختبارات
      * التي لا أوامرَ مستلَمةً لها — والمطابقةُ تُفحص في اختبارها وحده.
      */
-    protected function approvePendingSupplierInvoices(int $businessId, ?\App\Models\User $by = null): int
+    protected function approvePendingSupplierInvoices(int $businessId, ?User $by = null): int
     {
-        $invoices = \App\Models\SupplierInvoice::where('business_id', $businessId)
-            ->where('approval_status', \App\Support\SupplierInvoices::PENDING)->orderBy('id')->get();
+        $invoices = SupplierInvoice::where('business_id', $businessId)
+            ->where('approval_status', SupplierInvoices::PENDING)->orderBy('id')->get();
 
         foreach ($invoices as $invoice) {
-            \App\Support\SupplierInvoices::approve($invoice, $by ?? auth()->user(), 'اعتمادُ اختبار');
+            SupplierInvoices::approve($invoice, $by ?? auth()->user(), 'اعتمادُ اختبار');
         }
 
         return $invoices->count();
@@ -251,7 +379,7 @@ abstract class TestCase extends BaseTestCase
      *
      * @return list<array<string, mixed>>
      */
-    protected function tillProductsOf(\Illuminate\Testing\TestResponse $page): array
+    protected function tillProductsOf(TestResponse $page): array
     {
         $props = $page->assertOk()->viewData('page')['props'];
         if (empty($props['catalog'])) {
@@ -262,22 +390,21 @@ abstract class TestCase extends BaseTestCase
         return $this->withCredentials()->postJson(route('pos.catalog-feed'), ['scope' => $props['catalog']['scope']])->assertOk()->json('products');
     }
 
-    protected function activatePosDevice(int $businessId, ?int $branchId = null): \App\Models\PosDevice
+    protected function activatePosDevice(int $businessId, ?int $branchId = null): PosDevice
     {
-        $raw = \Illuminate\Support\Str::random(64);
+        $raw = Str::random(64);
 
-        $device = \App\Models\PosDevice::create([
+        $device = PosDevice::create([
             'business_id' => $businessId,
             'branch_id' => $branchId ?? Branch::where('business_id', $businessId)->orderBy('id')->value('id'),
             'name' => 'كاشير الاختبار',
             'token_hash' => hash('sha256', $raw),
-            'status' => \App\Models\PosDevice::ACTIVE,
+            'status' => PosDevice::ACTIVE,
             'activated_at' => now(),
         ]);
 
-        $this->withCookie(\App\Support\PosTerminal::COOKIE, $device->id.'|'.$raw);
+        $this->withCookie(PosTerminal::COOKIE, $device->id.'|'.$raw);
 
         return $device;
     }
-
 }

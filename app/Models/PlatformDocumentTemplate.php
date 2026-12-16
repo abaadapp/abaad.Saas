@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use App\Support\DocumentForms;
+use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -41,8 +43,60 @@ class PlatformDocumentTemplate extends Model
 
     protected $guarded = [];
 
+    /**
+     * شروطُ الخدمات (`service_code` غيرُ فارغ) تعيش في هذا الجدول وسجلّ إصداراته، لكنّها ليست «قوالبَ مستند»:
+     * لا يُصدر منها مستندٌ مفرد ولا تُعرض في قوائمه ولا يعدّها أحدٌ في تلك القوائم. فالنطاقُ الافتراضيّ يُخرجها
+     * من كلّ استعلامٍ قديم، وتُطلب صراحةً بـ`serviceTerms()`.
+     */
+    protected static function booted(): void
+    {
+        // والهجراتُ الأقدمُ تقرأ القوالبَ قبل أن يُضاف العمود — فلا نطاقَ حتى يوجد
+        static::addGlobalScope('documents', function ($q) {
+            if (self::hasServiceCode($q->getModel()->getConnection())) {
+                $q->whereNull($q->getModel()->getTable().'.service_code');
+            }
+        });
+    }
+
+    /** @var array<string, true> اتّصالاتٌ ثبت أنّ فيها العمود — لكلّ قاعدةٍ على حدة */
+    private static array $hasCode = [];
+
+    /**
+     * يُسأل الاتّصالُ الذي يجري عليه الاستعلامُ نفسُه — لا الافتراضيّ: قاعدةٌ ثانيةٌ (هدفُ استعادة نسخةٍ احتياطيّة
+     * تُهاجَر خطوةً خطوة) قد لا يكون فيها العمودُ بعد، وإن وُجد في الأولى.
+     */
+    private static function hasServiceCode(ConnectionInterface $connection): bool
+    {
+        $key = $connection->getName().'|'.$connection->getDatabaseName();
+
+        return isset(self::$hasCode[$key])
+            || ($connection->getSchemaBuilder()->hasColumn('platform_document_templates', 'service_code') && (self::$hasCode[$key] = true));
+    }
+
+    /** شروطُ الخدمات وحدها */
+    public static function serviceTerms(): Builder
+    {
+        return static::withoutGlobalScope('documents')->whereNotNull('service_code');
+    }
+
+    /** شروطُ الخدمة: مسوّدةٌ لم يعتمدها قانونيٌّ بعد */
+    public const LEGAL_DRAFT = 'draft';
+
+    /** شروطُ الخدمة: اعتُمد **هذا الإصدارُ بنصّه** قانونيًّا */
+    public const LEGAL_APPROVED = 'approved';
+
+    /** رمزُ الشروط العامّة — وما سواه رمزُ قدرةٍ أو إضافة */
+    public const GENERAL = 'general';
+
+    /** وسمُ المسوّدة في النصّ — لا يُعتمد نصٌّ ما زال يحمله (يحذفه المراجعُ القانونيّ أولًا) */
+    public const DRAFT_MARKERS = ['[مسوّدة', '[DRAFT'];
+
     protected $casts = [
         'terms' => 'array',
+        'terms_en' => 'array',
+        'legal_approved_at' => 'datetime',
+        'legal_approved_version' => 'integer',
+        'section_sort' => 'integer',
         'form' => 'array',
         'default_amount' => 'decimal:3',
         'includes_plan' => 'boolean',
@@ -77,7 +131,13 @@ class PlatformDocumentTemplate extends Model
     /** ما يُعتمد — كلُّ ما يصل إلى المستند من القالب، بلا اسمه الداخليّ ولا تفعيله */
     public function content(): array
     {
-        return [
+        $own = $this->service_code === null ? [] : [
+            // شروطُ الخدمة: النصُّ الإنجليزيّ جزءٌ مما يُعتمد — أما ترتيبُها فليس نصًّا
+            'service_code' => $this->service_code,
+            'terms_en' => array_values($this->terms_en ?? []),
+        ];
+
+        return $own + [
             'service' => $this->service,
             'title' => $this->title,
             'title_en' => $this->title_en,
@@ -94,6 +154,34 @@ class PlatformDocumentTemplate extends Model
     public function contentHash(): string
     {
         return hash('sha256', json_encode($this->content(), JSON_UNESCAPED_UNICODE));
+    }
+
+    /** هل هذا القالبُ شروطَ خدمةٍ للاتفاقية الموحّدة (لا قالبَ مستندٍ يُصدر منه)؟ */
+    public function isServiceTerms(): bool
+    {
+        return $this->service_code !== null;
+    }
+
+    /** أُعتمد قانونيًّا **هذا الإصدارُ بهذا النصّ**؟ — تعديلٌ بعده يُسقطه */
+    public function legallyApproved(): bool
+    {
+        return $this->legal_status === self::LEGAL_APPROVED
+            && (int) $this->legal_approved_version === (int) $this->version
+            && $this->legal_approved_hash !== null
+            && hash_equals($this->legal_approved_hash, $this->contentHash());
+    }
+
+    /** هل ما زال في النصّ وسمُ المسوّدة؟ */
+    public function hasDraftMarker(): bool
+    {
+        $text = json_encode([$this->terms, $this->terms_en, $this->title, $this->title_en], JSON_UNESCAPED_UNICODE);
+        foreach (self::DRAFT_MARKERS as $marker) {
+            if (str_contains($text, $marker)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** تاريخيّ: أكان ما في القالب هو ما اعتُمد زمنَ الاعتماد؟ — يقرؤه سجلُّ الإصدارات ساعةَ أُنشئ */

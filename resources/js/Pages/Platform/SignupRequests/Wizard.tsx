@@ -39,6 +39,8 @@ interface Props {
     catalog: Catalog;
     draft: Detail | null;
     clientKey: string;
+    /** القطاعُ المحدَّد سلفًا لطلبٍ جديد — من صفحة القطاع */
+    sectorId?: number | null;
 }
 
 /**
@@ -58,12 +60,17 @@ export default function Wizard() {
         catalog,
         draft: saved,
         clientKey,
+        sectorId,
     } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
 
-    const [draft, setDraft] = useState<Draft>(() =>
-        hydrate(saved?.payload as Partial<Draft> | undefined),
-    );
+    const [draft, setDraft] = useState<Draft>(() => {
+        const d = hydrate(saved?.payload as Partial<Draft> | undefined);
+
+        return !saved && sectorId
+            ? { ...d, business: { ...d.business, sector_id: String(sectorId) } }
+            : d;
+    });
     const [detail, setDetail] = useState<Detail | null>(saved);
     const [step, setStep] = useState<StepKey>("company");
     const [visited, setVisited] = useState<Set<StepKey>>(
@@ -182,7 +189,13 @@ export default function Wizard() {
                 setQuote(null);
                 setQuoteError(res.data?.message ?? null);
                 const raw: Record<string, string[]> = res.data?.errors ?? {};
-                if (Object.keys(raw).some((k) => k.startsWith("agreement"))) {
+                if (
+                    Object.keys(raw).some(
+                        (k) =>
+                            k.startsWith("agreement") ||
+                            k.startsWith("pricing.custom_lines"),
+                    )
+                ) {
                     const flat: Record<string, string> = {};
                     Object.entries(raw).forEach(([k, v]) => (flat[k] = v[0]));
                     setErrors((e) => ({ ...e, ...flat }));

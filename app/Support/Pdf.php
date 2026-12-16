@@ -65,6 +65,16 @@ class Pdf
      * وتبقى باسمها: اثنان وعشرون تقريرًا ينادونها، ونقلُهم إلى `sheet`
      * تغييرٌ في اثنين وعشرين ملفًّا لا يُضيف للتاجر شيئًا.
      */
+    /**
+     * يضمّ ملفّاتِ PDF جاهزةً في ملفٍّ واحد بصفحاتها كما هي — لا رسمَ جديدًا.
+     *
+     * @param  list<string>  $files
+     */
+    public static function merge(array $files): string
+    {
+        return MpdfDriver::merge($files);
+    }
+
     public static function a4(string $html, string $name, bool $landscape = false, ?string $runningHeader = null): Response
     {
         return self::sheet($html, $name, PaperSize::A4, $landscape, $runningHeader);

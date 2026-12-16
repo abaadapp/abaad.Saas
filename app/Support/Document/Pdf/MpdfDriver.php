@@ -462,6 +462,42 @@ class MpdfDriver implements Driver
      *
      * @return array<string, mixed>
      */
+    /**
+     * يضمّ ملفّاتِ PDF صفحةً صفحة **كما هي** (FPDI) — لا يعيد رسمَ شيءٍ منها، وكلُّ صفحةٍ بمقاس أصلها واتّجاهه.
+     *
+     * لملفّ الاشتراك الكامل (`Platform\SubscriptionFile`): الفاتورةُ النهائيّة ثمّ الاتفاقيةُ الموقّعة ثمّ الملحقات.
+     *
+     * @param  list<string>  $files  بايتاتُ كلّ ملفّ بترتيب الضمّ
+     */
+    public static function merge(array $files): string
+    {
+        $out = new Mpdf(['margin_left' => 0, 'margin_right' => 0, 'margin_top' => 0, 'margin_bottom' => 0] + self::base());
+        $out->SetCompression(true);
+        $tmp = [];
+
+        try {
+            foreach ($files as $bytes) {
+                $path = tempnam(sys_get_temp_dir(), 'abaad-merge-');
+                file_put_contents($path, $bytes);
+                $tmp[] = $path;
+
+                $pages = $out->setSourceFile($path);
+                for ($i = 1; $i <= $pages; $i++) {
+                    $tpl = $out->importPage($i);
+                    $size = $out->getTemplateSize($tpl);
+                    $out->AddPageByArray(['orientation' => $size['orientation'], 'sheet-size' => [$size['width'], $size['height']]]);
+                    $out->useTemplate($tpl, 0, 0, $size['width'], $size['height']);
+                }
+            }
+
+            return (string) $out->Output('', 'S');
+        } finally {
+            foreach ($tmp as $path) {
+                @unlink($path);
+            }
+        }
+    }
+
     private static function base(): array
     {
         return self::fonts() + [

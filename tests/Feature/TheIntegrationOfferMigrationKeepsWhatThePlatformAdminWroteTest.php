@@ -47,6 +47,12 @@ class TheIntegrationOfferMigrationKeepsWhatThePlatformAdminWroteTest extends Tes
     public function test_on_an_empty_database_it_runs_and_offers_the_three_without_a_price(): void
     {
         // RefreshDatabase أجراها على قاعدةٍ بلا باقات: لم تسقط، والثلاثُ معروضةٌ للطلب بلا سعر
+        // وجارٌ يفرّغ الجداول (`DatabaseTruncation` على PostgreSQL) يمحو ما زرعته الهجرة: تُجرى هنا على القاعدة الفارغة نفسِها
+        if (DB::table('subscription_addons')->whereIn('code', array_keys(IntegrationAddons::ROWS))->count() === 0) {
+            // كما تفعلان بالترتيب: هجرةُ الزرع (`2027_01_06_090000`) ثمّ هجرةُ العرض
+            IntegrationAddons::seed();
+            $this->migration()->up();
+        }
         foreach (array_keys(IntegrationAddons::ROWS) as $code) {
             $a = SubscriptionAddon::where('code', $code)->firstOrFail();
             $this->assertSame([true, true, 'quote', null, null], [(bool) $a->for_sale, (bool) $a->for_new_merchants, $a->pricing, $a->monthly_price, $a->yearly_price], $code);

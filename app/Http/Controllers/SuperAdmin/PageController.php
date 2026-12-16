@@ -11,25 +11,33 @@ use App\Models\GoogleBusinessAccount;
 use App\Models\Invoice;
 use App\Models\Plan;
 use App\Models\PurgeRun;
+use App\Models\Sector;
 use App\Models\Setting;
 use App\Models\Subscription;
 use App\Models\User;
 use App\Models\WhatsAppConnection;
 use App\Support\Activity;
 use App\Support\Addons\AddonViews;
+use App\Support\Addons\AdminGrants;
+use App\Support\Addons\PricingPolicy;
 use App\Support\Agreements\AgreementEditor;
 use App\Support\Billing;
 use App\Support\BusinessPurge;
 use App\Support\BusinessTypes;
+use App\Support\ChannelAutomationsSwitch;
 use App\Support\CrmAssistant;
 use App\Support\CrmWhatsApp;
 use App\Support\Demo;
 use App\Support\GoogleBusiness;
 use App\Support\GoogleReviews;
+use App\Support\InstagramPlatform;
+use App\Support\InvoiceCorrectionsSwitch;
 use App\Support\Lists\InMemory;
 use App\Support\Lists\PlatformInvoicesList;
 use App\Support\MerchantAccount;
+use App\Support\NewMerchantSubscription;
 use App\Support\Pagination;
+use App\Support\PayrollExpenseSwitch;
 use App\Support\Permissions;
 use App\Support\PlanFeatures;
 use App\Support\PlanLimits;
@@ -41,17 +49,20 @@ use App\Support\Purge\Stages;
 use App\Support\Purge\Vault;
 use App\Support\Roles;
 use App\Support\Search;
+use App\Support\Sectors;
 use App\Support\Signup\SignupFile;
-use App\Support\Signup\SignupQuoteWhatsApp;
 use App\Support\SupportWhatsApp;
 use App\Support\TillCatalogSwitch;
+use App\Support\WhatsAppCampaignsSwitch;
 use App\Support\WhatsAppConnections;
 use App\Support\WhatsAppLinkHealth;
 use App\Support\WhatsAppMerchantLink;
 use App\Support\WhatsAppMode;
+use App\Support\WhatsAppPrices;
 use App\Support\WhatsAppTemplates;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -80,7 +91,7 @@ class PageController extends Controller
      * «الشركات النشطة» يقارن بـ«نشط» فلا يعدّها. متجرٌ يعمل ولا يُحصى ولا
      * يُوقَف، ولا شاشةَ تستطيع أن تُعيده إلى حالةٍ معروفة.
      */
-    public const STATUSES = ['نشط', 'منتهي', 'معطل', \App\Models\Business::AWAITING_PAYMENT];
+    public const STATUSES = ['نشط', 'منتهي', 'معطل', Business::AWAITING_PAYMENT];
 
     /**
      * عرض صفحة منصة.
@@ -92,13 +103,13 @@ class PageController extends Controller
      */
     /** سعرُ دورةٍ من باقة المتجر — أو `null` حين لا سعرَ معتمدًا في سياسته */
     /** سعرُ باقةٍ يُرقّى إليها المتجر بدوراتها — بسياسته؛ وما لم يُعتمد فيها فارغ */
-    private static function upgradePrices(Business $business, \App\Models\Plan $plan): ?array
+    private static function upgradePrices(Business $business, Plan $plan): ?array
     {
         try {
             return [
-                'monthly' => \App\Support\Addons\PricingPolicy::planPriceFor($business, $plan, 'monthly'),
-                'semiannual' => \App\Support\Addons\PricingPolicy::planPriceFor($business, $plan, 'semiannual'),
-                'yearly' => \App\Support\Addons\PricingPolicy::planPriceFor($business, $plan, 'yearly'),
+                'monthly' => PricingPolicy::planPriceFor($business, $plan, 'monthly'),
+                'semiannual' => PricingPolicy::planPriceFor($business, $plan, 'semiannual'),
+                'yearly' => PricingPolicy::planPriceFor($business, $plan, 'yearly'),
             ];
         } catch (\DomainException) {
             return null;
@@ -252,8 +263,8 @@ class PageController extends Controller
                  * كلّ باقةٍ في سياسة المتجر. تُفوتَر الآن وتسري بالسداد (`Billing::upgrade`).
                  */
                 // ومن قطاع المتجر وحده — والخادمُ يردّ غيرَها (`Sectors::assertPlanFits`)
-                'upgrades' => \App\Models\Plan::where('id', '!=', (int) $model->plan_id)->where('sector_id', $model->sector_id)->orderBy('monthly_price')->get()
-                    ->map(fn (\App\Models\Plan $p) => ['id' => $p->id, 'name' => $p->name, 'prices' => self::upgradePrices($model, $p)])
+                'upgrades' => Plan::where('id', '!=', (int) $model->plan_id)->where('sector_id', $model->sector_id)->orderBy('monthly_price')->get()
+                    ->map(fn (Plan $p) => ['id' => $p->id, 'name' => $p->name, 'prices' => self::upgradePrices($model, $p)])
                     ->values()->all(),
                 /*
                  * فاتورةُ التجديد التي تنتظر سدادها — والأزرارُ تُطفأ ما دامت.
@@ -394,7 +405,7 @@ class PageController extends Controller
                 // حساب الدخول يُعرض ولا يُعاد إنشاؤه من هنا
                 'owner_email' => $model ? MerchantAccount::owner($model)?->email : null,
                 // ويُعرض زرُّ المنحة الإداريّة لمن يُسأل عنها وحده — والسابقةُ لا
-                'grantable' => $model ? \App\Support\Addons\AdminGrants::asked($model) : false,
+                'grantable' => $model ? AdminGrants::asked($model) : false,
             ],
             'options' => $this->businessOptions(),
             // ومستنداتُ الشركة أسفلَ النموذج — كما في صفحة عرضها
@@ -425,7 +436,7 @@ class PageController extends Controller
 
     public function plans(): Response
     {
-        $sectors = \App\Models\Sector::orderBy('sort')->orderBy('id')->get(['id', 'name', 'active']);
+        $sectors = Sector::orderBy('sort')->orderBy('id')->get(['id', 'name', 'active']);
 
         return $this->page('Platform/Subscriptions/Plans', [
             'plans' => self::planCards(Plan::orderBy('id')->get()),
@@ -438,13 +449,14 @@ class PageController extends Controller
     /**
      * بطاقاتُ الباقات — شكلٌ واحدٌ تقرؤه صفحةُ الباقات وتبويبُ باقات القطاع.
      *
-     * @param  \Illuminate\Support\Collection<int, Plan>  $plans
+     * @param  Collection<int, Plan>  $plans
      */
-    public static function planCards(\Illuminate\Support\Collection $plans): array
+    public static function planCards(Collection $plans): array
     {
         return $plans->map(fn (Plan $p) => [
             'id' => $p->id,
             'name' => $p->name,
+            'name_en' => $p->name_en,
             'monthly' => (float) $p->monthly_price,
             'yearly' => (float) $p->yearly_price,
             'color' => $p->color,
@@ -649,26 +661,25 @@ class PageController extends Controller
              */
             'posCatalog' => TillCatalogSwitch::state(),
             // ‏‏ومفتاحُ إيقاف تعديل فواتير العملاء — خطّةُ الرجوع (`InvoiceCorrectionsSwitch`)
-            'invoiceCorrections' => \App\Support\InvoiceCorrectionsSwitch::state(),
+            'invoiceCorrections' => InvoiceCorrectionsSwitch::state(),
             // ‏‏ومفتاحُ إيقاف الرواتب في المصاريف الشهرية (`PayrollExpenseSwitch`) — مشغَّلٌ افتراضًا
-            'payrollExpenses' => \App\Support\PayrollExpenseSwitch::state(),
+            'payrollExpenses' => PayrollExpenseSwitch::state(),
             /*
              * ‏‏وكيف يربط التجّارُ الجدد واتسابهم، وجاهزيّةُ الربط بضغطة عبر تطبيق أبعاد — وآخرُ ما
              * تبدّل فيهما. ولا سرَّ فيه: سرُّ التطبيق يُقال «موجود» أو «ناقص» (`WhatsAppMerchantLink`).
              */
             'whatsappLink' => WhatsAppMerchantLink::state(),
             // ‏‏وكلفةُ رقم أبعاد المشترك: تصنيفُ Meta وتقديرُها — ولا مبلغَ من عندنا
-            'whatsappSharedCost' => \App\Support\WhatsAppPrices::sharedView(),
+            'whatsappSharedCost' => WhatsAppPrices::sharedView(),
             // ‏‏ولمن تُفتح أتمتةُ الردود بالكلمات — مقفلةٌ افتراضًا (`ChannelAutomationsSwitch`)
-            'channelAutomations' => \App\Support\ChannelAutomationsSwitch::state(),
+            'channelAutomations' => ChannelAutomationsSwitch::state(),
             // ‏‏ولمن تُفتح حملاتُ واتساب — مقفلةٌ افتراضًا (`WhatsAppCampaignsSwitch`)
-            'whatsappCampaigns' => \App\Support\WhatsAppCampaignsSwitch::state(),
+            'whatsappCampaigns' => WhatsAppCampaignsSwitch::state(),
             // ‏‏وتطبيقُ إنستقرام ولمن يُفتح ربطُه، والعناوينُ التي تُلصق في لوحة Meta (`InstagramPlatform`)
-            'instagram' => \App\Support\InstagramPlatform::state(),
-            // فوترةُ المنصّة: شعارُها، وقالبا إرسال الوثيقة كما أُعدّا (لم يُقدَّما إلى Meta)
+            'instagram' => InstagramPlatform::state(),
+            // فوترةُ المنصّة: شعارُها فقط — لا قوالب Meta للإرسال (الإرسال حرٌّ داخل النافذة)
             'billing' => [
                 'logo' => PlatformBilling::logoUrl(),
-                'templates' => SignupQuoteWhatsApp::templates(),
             ],
             /*
              * الباقات بأسمائها لتُختار لا لتُكتب.
@@ -983,11 +994,11 @@ class PageController extends Controller
             // وتفاصيلُ كلّ باقةٍ معها — تُعرض تحت الاختيار، من مصدرٍ واحدٍ مع نموذج الاشتراك
             'plans' => SubscriptionController::planOptions(),
             // والقطاعاتُ النشطة — والباقاتُ تُعرض من قطاع الشركة وحده (`Sectors`)
-            'sectors' => \App\Support\Sectors::active()
+            'sectors' => Sectors::active()
                 ->map(fn ($s) => ['id' => $s->id, 'name' => $s->name, 'name_en' => $s->name_en, 'icon' => $s->icon])
                 ->values()->all(),
             // وطرقُ فتح الاشتراك لمتجرٍ جديد: السياسةُ والأسعارُ بدوراتها والإضافات
-            'subscription' => \App\Support\NewMerchantSubscription::options(),
+            'subscription' => NewMerchantSubscription::options(),
         ];
     }
 

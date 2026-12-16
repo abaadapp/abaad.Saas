@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\PlatformDocument;
+use App\Support\Agreements\UnifiedAgreement;
 use App\Support\AlreadySigned;
 use App\Support\DocumentForms;
 use App\Support\PlatformDocuments;
@@ -43,6 +44,21 @@ class ContractSigningController extends Controller
         $readable = $doc->readable($request->cookie(PlatformDocument::COPY_COOKIE));
         $form = $doc->form ?: null;
 
+        // الاتفاقيةُ الموحّدة وملحقُها: صفحتُها واتجاهُها بلغتها المجمَّدة، وللمستندات القديمة صفحتُها العربيّة كما كانت
+        if ($doc->kind !== null) {
+            app()->setLocale($doc->language === 'en' ? 'en' : 'ar');
+
+            return response()->view('public.sign-agreement', [
+                'doc' => $doc,
+                'token' => $token,
+                'readable' => $readable,
+                'provider' => PlatformDocuments::providerOf($doc),
+                'consent' => UnifiedAgreement::consent((string) $doc->language),
+                'signature' => $readable && $doc->status === PlatformDocument::SIGNED ? PlatformDocuments::signatureDataUri($doc) : null,
+                'intact' => $doc->status === PlatformDocument::SIGNED ? PlatformDocuments::intact($doc) : null,
+            ])->header('Cache-Control', 'no-store, private')->header('X-Robots-Tag', 'noindex, nofollow');
+        }
+
         return response()->view('public.sign', [
             'doc' => $doc,
             'token' => $token,
@@ -72,11 +88,13 @@ class ContractSigningController extends Controller
             'client' => ['nullable', 'array'],
             'client.*' => ['nullable', 'string', 'max:190'],
             'answers' => ['nullable', 'array'],
+            'signer_role' => [$doc->kind !== null ? 'required' : 'nullable', 'string', 'max:120'],
             'agree' => ['accepted'],
             'signature' => ['required', 'string', 'max:'.(int) (PlatformDocuments::MAX_SIGNATURE_BYTES * 1.4)],
         ], [
             'agree.accepted' => __('وافق على الشروط والأحكام'),
             'signature.required' => __('أضف توقيعك.'),
+            'signer_role.required' => __('اكتب صفتك في الشركة.'),
         ], [
             'client' => __('بيانات العميل'),
             'answers' => __('إجابات النموذج'),
@@ -94,7 +112,7 @@ class ContractSigningController extends Controller
         $copyKey = Str::random(40);
 
         try {
-            PlatformDocuments::sign($doc, $data['client'] ?? [], $data['signature'], $request->ip(), $request->userAgent(), $copyKey, $data['answers'] ?? []);
+            PlatformDocuments::sign($doc, $data['client'] ?? [], $data['signature'], $request->ip(), $request->userAgent(), $copyKey, $data['answers'] ?? [], $data['signer_role'] ?? null);
         } catch (AlreadySigned $e) {
             // ربما نجح طلبٌ قبله وضاع ردُّه — الصفحةُ تُعاد فتُري النسخةَ الموقَّعة
             return $json
@@ -131,8 +149,13 @@ class ContractSigningController extends Controller
 
     private function find(string $token): PlatformDocument
     {
-        $doc = PlatformDocument::where('token', $token)->first();
+        // الجديدُ بالبصمة، والقديمُ بالنصّ الصريح كما كان (`PlatformDocuments::findByToken`)
+        $doc = PlatformDocuments::findByToken($token);
         abort_if($doc === null, 404);
+        // اتفاقيةٌ سقطت وثيقتُها المبدئيّة قبل التوقيع: رابطُها يموت عند أوّل فتح
+        if ($doc->kind !== null) {
+            UnifiedAgreement::cancelIfSuperseded($doc);
+        }
 
         return $doc;
     }

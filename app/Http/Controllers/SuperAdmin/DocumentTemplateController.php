@@ -8,7 +8,9 @@ use App\Models\PlatformDocument;
 use App\Models\PlatformDocumentTemplate;
 use App\Models\PlatformDocumentTemplateVersion;
 use App\Support\Activity;
+use App\Support\Agreements\TermsBookDocx;
 use App\Support\DocumentForms;
+use App\Support\Pdf;
 use App\Support\PlatformDocuments;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -69,6 +71,9 @@ class DocumentTemplateController extends Controller
                         'saved_by' => $v->saved_by_name,
                     ])->all(),
                 ]),
+            'serviceTerms' => PlatformDocumentTemplate::serviceTerms()->with('versions')->orderBy('section_sort')->orderBy('id')->get()
+                ->map(fn (PlatformDocumentTemplate $t) => $this->termsRow($t))->values(),
+            'canApprove' => request()->user()?->role === 'super_admin',
             'provider' => $provider,
             'providerLine' => PlatformDocuments::providerLine($provider),
             'providerMissing' => PlatformDocuments::providerMissing($provider),
@@ -119,6 +124,140 @@ class DocumentTemplateController extends Controller
                 : __('حُفظ القالب — المستندات التي صدرت منه لا تتغيّر'),
             'type' => 'success',
         ]);
+    }
+
+    /** صفُّ شروط خدمةٍ للشاشة — حالتُها قانونيًّا بإصدارها الحاليّ لا بما اعتُمد يومًا */
+    private function termsRow(PlatformDocumentTemplate $t): array
+    {
+        return [
+            'id' => $t->id, 'code' => $t->service_code, 'name' => $t->name, 'title' => $t->title, 'title_en' => $t->title_en,
+            'section_sort' => (int) $t->section_sort, 'version' => (int) $t->version,
+            'terms' => $t->terms ?? [], 'terms_en' => $t->terms_en ?? [],
+            'status' => $t->legallyApproved() ? PlatformDocumentTemplate::LEGAL_APPROVED : PlatformDocumentTemplate::LEGAL_DRAFT,
+            'draft_marker' => $t->hasDraftMarker(),
+            'approved_by' => $t->legal_approved_by_name, 'approved_at' => $t->legal_approved_at?->toIso8601String(),
+            'approved_version' => $t->legal_approved_version,
+            'preview_url' => route('super-admin.service-terms.preview', $t->id),
+            'versions' => $t->versions->map(fn ($v) => [
+                'version' => $v->version, 'hash' => substr($v->content_hash, 0, 12),
+                'saved_at' => PlatformDocuments::date($v->created_at), 'saved_by' => $v->saved_by_name,
+            ])->all(),
+        ];
+    }
+
+    /**
+     * تحريرُ شروط خدمة — نصٌّ جديدٌ إصدارٌ جديد، **ويعود مسوّدةً**: الاعتمادُ لنصٍّ بعينه (إصدارًا وبصمة).
+     * وترتيبُ القسم وحدَه لا يمسّ الاعتماد.
+     */
+    public function termsUpdate(Request $request, int $id): RedirectResponse
+    {
+        $t = PlatformDocumentTemplate::serviceTerms()->findOrFail($id);
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:120'],
+            'title_en' => ['nullable', 'string', 'max:120'],
+            'section_sort' => ['required', 'integer', 'min:0', 'max:1000'],
+            'terms' => ['required', 'array', 'min:1', 'max:40'],
+            'terms.*.h' => ['nullable', 'string', 'max:120'],
+            'terms.*.b' => ['required', 'string', 'max:3000'],
+            'terms_en' => ['nullable', 'array', 'max:40'],
+            'terms_en.*.h' => ['nullable', 'string', 'max:120'],
+            'terms_en.*.b' => ['required', 'string', 'max:3000'],
+        ], [], ['terms' => __('البنود'), 'terms.*.b' => __('نص البند'), 'terms_en.*.b' => __('نص البند')]);
+
+        $clean = fn (array $rows) => array_values(array_map(fn ($r) => ['h' => trim((string) ($r['h'] ?? '')), 'b' => trim((string) $r['b'])], $rows));
+        $before = $t->contentHash();
+        $t->fill([
+            'title' => $data['title'], 'title_en' => $data['title_en'] ?? null, 'section_sort' => $data['section_sort'],
+            'terms' => $clean($data['terms']), 'terms_en' => $clean($data['terms_en'] ?? []),
+        ]);
+        $changed = $t->contentHash() !== $before;
+        if ($changed) {
+            // نصٌّ جديد: إصدارٌ جديدٌ يعود مسوّدةً — اعتمادُ ما قبله لا يمتدّ إليه
+            $t->forceFill(['version' => $t->version + 1, 'legal_status' => PlatformDocumentTemplate::LEGAL_DRAFT,
+                'legal_approved_by' => null, 'legal_approved_by_name' => null, 'legal_approved_at' => null,
+                'legal_approved_version' => null, 'legal_approved_hash' => null]);
+        }
+        $t->save();
+        if ($changed) {
+            $t->recordVersion($request->user());
+        }
+        Activity::log('updated', ($changed ? 'عدّل نص شروط خدمة — صار الإصدار '.$t->version.' مسوّدة: ' : 'عدّل ترتيب شروط خدمة: ').$t->name, [
+            'business_id' => null, 'subject_id' => $t->id, 'subject_type' => PlatformDocumentTemplate::class,
+        ]);
+
+        return back()->with('toast', ['msg' => $changed ? __('حُفظ الإصدار :v — مسوّدةٌ حتى يعتمدها المراجع القانوني', ['v' => $t->version]) : __('حُفظ الترتيب'), 'type' => 'success']);
+    }
+
+    /**
+     * الاعتمادُ القانونيّ — لإصدارٍ بعينه وبصمةِ نصّه، من مدير المنصّة العام وحده، ويُسجَّل من اعتمد ومتى.
+     *
+     * ولا يُعتمد نصٌّ ما زال يحمل وسمَ المسوّدة، ولا نصٌّ بلا عربيٍّ أو إنجليزيّ: الاتفاقيةُ تصدر بلغة وثيقتها.
+     */
+    public function termsApprove(Request $request, int $id): RedirectResponse
+    {
+        abort_unless($request->user()?->role === 'super_admin', 403);
+        $t = PlatformDocumentTemplate::serviceTerms()->findOrFail($id);
+        $request->validate(['version' => ['required', 'integer']]);
+
+        // يُعتمد ما عاينه المراجعُ — فإن تغيّر النصّ بين العرض والضغط رُدّ
+        if ((int) $request->input('version') !== (int) $t->version) {
+            throw ValidationException::withMessages(['version' => __('تغيّر النص منذ عاينته — راجع الإصدار الحاليّ ثمّ اعتمده.')]);
+        }
+        if ($t->hasDraftMarker()) {
+            throw ValidationException::withMessages(['version' => __('ما زال في النص وسمُ «مسوّدة» — يحذفه المراجع القانوني أولًا ثمّ يُعتمد.')]);
+        }
+        if (array_filter($t->terms ?? [], fn ($i) => trim((string) ($i['b'] ?? '')) !== '') === []
+            || array_filter($t->terms_en ?? [], fn ($i) => trim((string) ($i['b'] ?? '')) !== '') === []) {
+            throw ValidationException::withMessages(['version' => __('اكتب النص العربيّ والإنجليزيّ قبل الاعتماد.')]);
+        }
+
+        $t->forceFill([
+            'legal_status' => PlatformDocumentTemplate::LEGAL_APPROVED,
+            'legal_approved_by' => $request->user()->id, 'legal_approved_by_name' => $request->user()->name,
+            'legal_approved_at' => now(), 'legal_approved_version' => $t->version, 'legal_approved_hash' => $t->contentHash(),
+        ])->save();
+        Activity::log('updated', 'اعتمد قانونيًّا شروط الخدمة «'.$t->service_code.'» — الإصدار '.$t->version.': '.$t->name, [
+            'business_id' => null, 'subject_id' => $t->id, 'subject_type' => PlatformDocumentTemplate::class,
+        ]);
+
+        return back()->with('toast', ['msg' => __('اعتُمد الإصدار :v قانونيًّا', ['v' => $t->version]), 'type' => 'success']);
+    }
+
+    /** معاينةُ شروط خدمةٍ بلغتيها كما ستُطبع في الاتفاقية */
+    public function termsPreview(int $id): HttpResponse
+    {
+        $t = PlatformDocumentTemplate::serviceTerms()->findOrFail($id);
+
+        return response()->view('agreements.terms-preview', ['t' => $t])->header('Cache-Control', 'no-store, private')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    /**
+     * كتابُ شروط الخدمات كلّها بلغتيها — للمراجعة القانونية. `?format=pdf` (الأصل) أو `docx` (وورد حقيقيّ قابل للتعديل؛ `doc` اسمٌ بديل قديم).
+     * قراءةٌ فقط: لا يكتب ولا يعتمد.
+     */
+    public function termsBook(Request $request): HttpResponse
+    {
+        $rows = PlatformDocumentTemplate::serviceTerms()->orderBy('section_sort')->orderBy('id')->get();
+        $format = in_array($request->query('format'), ['docx', 'doc'], true) ? 'docx' : 'pdf';
+        $name = 'abaad-legal-terms-ar-en';
+
+        $was = app()->getLocale();
+        app()->setLocale('ar');
+        try {
+            if ($format === 'pdf') {
+                $html = view('agreements.terms-book', ['rows' => $rows, 'date' => now()->toDateString()])->render();
+                $response = Pdf::a4($html, $name);
+            } else {
+                $response = response(TermsBookDocx::build($rows, now()->toDateString()), 200, [
+                    'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                    'Content-Disposition' => 'attachment; filename="'.$name.'-editable.docx"',
+                ]);
+            }
+        } finally {
+            app()->setLocale($was);
+        }
+
+        return $response->header('Cache-Control', 'no-store, private')->header('X-Robots-Tag', 'noindex, nofollow');
     }
 
     /** صفحةُ التوقيع كما يراها العميل — من الإصدار الحاليّ، بلا مستندٍ يُكتب ولا توقيعٍ يُرسل */

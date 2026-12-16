@@ -3,19 +3,25 @@
 namespace App\Support\Signup;
 
 use App\Jobs\SendSignupQuoteWhatsApp;
+use App\Models\Business;
 use App\Models\CrmLead;
+use App\Models\Invoice;
 use App\Models\SignupRequest;
 use App\Models\SignupRequestDocument;
 use App\Models\SignupRequestSend;
 use App\Models\User;
 use App\Models\WhatsAppConnection;
 use App\Support\Activity;
+use App\Support\Billing;
 use App\Support\CrmWhatsApp;
 use App\Support\MetaWhatsAppClient;
+use App\Support\Platform\PlatformPaper;
+use App\Support\Platform\SubscriptionFile;
 use App\Support\WhatsAppMedia;
 use App\Support\WhatsAppPhone;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * إرسالُ الوثيقة المبدئيّة من رقم أبعاد — لا من رقم تاجرٍ ولا من رقم المدير الشخصيّ.
@@ -58,6 +64,28 @@ final class SignupQuoteWhatsApp
     public const LINK = 'link';
 
     public const PDF = 'pdf';
+
+    /*
+     * ما يُرسَل **بعد السداد** باختيار المدير («إرسال الفاتورة للعميل») — لا شيءَ منها آليّ:
+     * الفاتورةُ النهائيّة المدفوعة، والاتفاقيةُ الموقّعة، وملفُّ الاشتراك الكامل. و«كلاهما» صفّان: لكلّ ملفٍّ حالُه.
+     * (العمودُ `kind` ثمانيةُ أحرف.)
+     */
+    public const INVOICE = 'invoice';
+
+    public const CONTRACT = 'contract';
+
+    public const FILE = 'file';
+
+    public const AFTER_PAYMENT = [self::INVOICE, self::CONTRACT, self::FILE];
+
+    public const KINDS = [self::LINK, self::PDF, self::INVOICE, self::CONTRACT, self::FILE];
+
+    /** نصُّ ما يصحب ملفَّ ما بعد السداد — {{1}} رقمُ المستند */
+    public const AFTER_BODIES = [
+        self::INVOICE => ['ar' => 'فاتورتكم النهائيّة من أبعاد رقم {{1}}.', 'en' => 'Your final invoice from Abaad, no. {{1}}.'],
+        self::CONTRACT => ['ar' => 'نسختكم من اتفاقية الاشتراك الموقّعة رقم {{1}}.', 'en' => 'Your copy of the signed subscription agreement, no. {{1}}.'],
+        self::FILE => ['ar' => 'ملفّ اشتراككم الكامل في أبعاد: الفاتورة النهائيّة {{1}} والاتفاقية الموقّعة.', 'en' => 'Your full Abaad subscription file: final invoice {{1}} and the signed agreement.'],
+    ];
 
     /** @var array<string, string> */
     public const BODIES = [
@@ -109,14 +137,19 @@ final class SignupQuoteWhatsApp
     public static function send(SignupRequestDocument $doc, User $by, string $language = 'ar', string $kind = self::LINK): array
     {
         $request = $doc->request;
-        $kind = $kind === self::PDF ? self::PDF : self::LINK;
+        $kind = in_array($kind, self::KINDS, true) ? $kind : self::LINK;
+        $after = in_array($kind, self::AFTER_PAYMENT, true);
         $phone = WhatsAppPhone::normalize((string) ($doc->snapshot['customer']['phone'] ?? $request->phone));
-        $url = SignupDocuments::url($doc);
+        $url = self::linkFor($doc);
 
         $language = $language === 'en' ? 'en' : 'ar';
-        $manual = $url !== null && $phone !== null
-            ? 'https://wa.me/'.$phone.'?text='.rawurlencode(str_replace('{{1}}', $url, self::BODIES[$language]))
-            : null;
+        // فتحُ المحادثة يدويًّا ليس إرسالًا: رابطٌ يُعاد للمدير ولا يُكتب به صفٌّ «أُرسل»
+        $manual = match (true) {
+            $phone === null => null,
+            $after => 'https://wa.me/'.$phone,
+            $url !== null => 'https://wa.me/'.$phone.'?text='.rawurlencode(str_replace('{{1}}', $url, self::BODIES[$language])),
+            default => null,
+        };
 
         // ضغطةٌ ثانيةٌ بعد لحظات: لا قراءةَ قالبٍ ولا إرسال — الأولى هي الرسالة
         if ($recent = self::recent($doc, $kind)) {
@@ -141,7 +174,7 @@ final class SignupQuoteWhatsApp
             ]);
             SignupRequest::whereKey($request->id)->update(['send_status' => $row->status]);
 
-            Activity::log('created', 'طلب إرسال وثيقة '.$doc->number.' عبر واتساب ('.($kind === self::PDF ? 'ملفّ' : 'رابط').'): '.$row->status, [
+            Activity::log('created', 'طلب إرسال وثيقة '.$doc->number.' عبر واتساب ('.self::kindLabel($kind).'): '.$row->status, [
                 'business_id' => null, 'subject_id' => $request->id, 'subject_type' => 'signup_request',
             ]);
 
@@ -173,7 +206,7 @@ final class SignupQuoteWhatsApp
         $language = $language === 'en' ? 'en' : 'ar';
 
         // ما صلح عند الصفّ يُسأل ثانيةً: وثيقةٌ استُبدلت أو خطٌّ انقطع بينهما
-        $url = $doc ? SignupDocuments::url($doc) : null;
+        $url = $doc ? self::linkFor($doc) : null;
         $why = $doc ? self::unavailable($doc, $row->phone ?: null, $url, $language, $row->kind) : __('الوثيقةُ لم تعد موجودة.');
         if ($why !== null) {
             self::mark($row, 'unavailable', $why);
@@ -182,8 +215,11 @@ final class SignupQuoteWhatsApp
         }
 
         $line = CrmWhatsApp::line();
-        $free = self::windowOpen($doc);
         $row->increment('attempts');
+
+        if (in_array($row->kind, self::AFTER_PAYMENT, true)) {
+            return self::deliverAfterPayment($row, $doc, $line, $language);
+        }
 
         if ($row->kind === self::PDF) {
             $up = WhatsAppMedia::upload($line, 'local', (string) $doc->pdf_path, 'application/pdf', $doc->number.'.pdf');
@@ -192,17 +228,24 @@ final class SignupQuoteWhatsApp
 
                 return ['ok' => false, 'retryable' => ($up['code'] ?? null) === 'network_error'];
             }
-            $r = $free
-                ? MetaWhatsAppClient::sendMedia($line, $row->phone, 'document', $up['id'], str_replace('{{1}}', $doc->number, self::PDF_BODIES[$language]), $doc->number.'.pdf')
-                : MetaWhatsAppClient::sendTemplate($line, $row->phone, self::TEMPLATE_PDF, $language, [$doc->number], ['id' => $up['id'], 'filename' => $doc->number.'.pdf']);
+            // رسالةٌ حرّةٌ داخل النافذة وحدَها (`unavailable` ردّ ما خارجَها) — بلا قالب
+            $r = MetaWhatsAppClient::sendMedia($line, $row->phone, 'document', $up['id'], str_replace('{{1}}', $doc->number, self::PDF_BODIES[$language]), $doc->number.'.pdf');
         } else {
-            $r = $free
-                ? MetaWhatsAppClient::sendText($line, $row->phone, str_replace('{{1}}', $url, self::BODIES[$language]))
-                : MetaWhatsAppClient::sendTemplate($line, $row->phone, self::TEMPLATE, $language, [$url]);
+            $r = MetaWhatsAppClient::sendText($line, $row->phone, str_replace('{{1}}', $url, self::BODIES[$language]));
         }
 
+        return self::settle($row, $r);
+    }
+
+    /**
+     * ما ردّه Meta على الإرسال — قبولُ الطلب ليس تسليمًا: الصفُّ يبقى `queued` حتى يقول Meta غير ذلك.
+     *
+     * @param  array<string, mixed>  $r
+     * @return array{ok: bool, retryable: bool}
+     */
+    private static function settle(SignupRequestSend $row, array $r): array
+    {
         if ($r['ok'] ?? false) {
-            // وصلَ Meta الطلبُ لا العميلَ: تبقى queued حتى يقول Meta غير ذلك
             $row->update(['provider_message_id' => $r['id'], 'error' => null]);
             self::replay((string) $r['id']);
 
@@ -217,6 +260,111 @@ final class SignupQuoteWhatsApp
         }
 
         return ['ok' => false, 'retryable' => $retryable];
+    }
+
+    /**
+     * ملفُّ ما بعد السداد — يُقرأ من الأصل المحفوظ ويُرفع إلى Meta ثمّ يُرسل رسالةً حرّةً داخل النافذة.
+     *
+     * @return array{ok: bool, retryable: bool}
+     */
+    private static function deliverAfterPayment(SignupRequestSend $row, SignupRequestDocument $doc, WhatsAppConnection $line, string $language): array
+    {
+        try {
+            $file = self::afterPaymentFile($doc, $row->kind);
+        } catch (\Throwable $e) {
+            self::mark($row, 'failed', $e->getMessage());
+
+            return ['ok' => false, 'retryable' => false];
+        }
+
+        // الرفعُ يقرأ من القرص: نسخةٌ مؤقّتةٌ تُمحى بعده — والأصلُ في ملفّ الشركة لا يُمسّ
+        $tmp = 'tmp/wa-send-'.$row->id.'-'.bin2hex(random_bytes(4)).'.pdf';
+        Storage::disk('local')->put($tmp, $file['bytes']);
+        try {
+            $up = WhatsAppMedia::upload($line, 'local', $tmp, 'application/pdf', $file['name']);
+        } finally {
+            Storage::disk('local')->delete($tmp);
+        }
+        if (! ($up['ok'] ?? false)) {
+            self::mark($row, 'failed', (string) ($up['message'] ?? $up['code'] ?? 'upload failed'));
+
+            return ['ok' => false, 'retryable' => ($up['code'] ?? null) === 'network_error'];
+        }
+
+        $caption = str_replace('{{1}}', $file['number'], self::AFTER_BODIES[$row->kind][$language]);
+
+        return self::settle($row, MetaWhatsAppClient::sendMedia($line, $row->phone, 'document', $up['id'], $caption, $file['name']));
+    }
+
+    /**
+     * بايتاتُ ملفّ ما بعد السداد واسمُه ورقمُه — أو `DomainException` بسبب تعذّره.
+     *
+     * @return array{bytes: string, name: string, number: string}
+     */
+    public static function afterPaymentFile(SignupRequestDocument $doc, string $kind): array
+    {
+        $business = self::company($doc) ?? throw new \DomainException(__('لم يُنشأ حسابُ الشركة بعد — الفاتورةُ النهائيّة تصدر بعد السداد وإنشاء الحساب.'));
+        $parts = SubscriptionFile::parts($business);
+
+        if ($kind === self::CONTRACT) {
+            $agreement = $parts['agreement'] ?? throw new \DomainException(__('لا اتفاقيةَ موقّعةً لهذه الشركة.'));
+
+            return ['bytes' => SubscriptionFile::agreementPdf($agreement), 'name' => 'agreement-'.$agreement->number.'.pdf', 'number' => (string) $agreement->number];
+        }
+
+        $invoice = $parts['invoice'];
+        if ($invoice === null || $invoice->status !== Billing::PAID) {
+            throw new \DomainException(__('فاتورةُ الاشتراك لم تُسدَّد بعد — الملفُّ الكامل للفاتورة النهائيّة المدفوعة.'));
+        }
+
+        if ($kind === self::FILE) {
+            $full = SubscriptionFile::full($business, true);
+
+            return ['bytes' => $full['bytes'], 'name' => $full['name'], 'number' => (string) $invoice->number];
+        }
+
+        return ['bytes' => SubscriptionFile::invoicePdf($invoice), 'name' => 'invoice-'.$invoice->number.'.pdf', 'number' => (string) $invoice->number];
+    }
+
+    /** ما يمنع ملفَّ ما بعد السداد — بلا رسمِ شيء */
+    public static function afterPaymentBlocker(SignupRequestDocument $doc, string $kind): ?string
+    {
+        $business = self::company($doc);
+        if ($business === null) {
+            return __('لم يُنشأ حسابُ الشركة بعد — الفاتورةُ النهائيّة تصدر بعد السداد وإنشاء الحساب.');
+        }
+        $parts = SubscriptionFile::parts($business);
+        if ($kind !== self::INVOICE && $parts['agreement'] === null) {
+            return __('لا اتفاقيةَ موقّعةً لهذه الشركة.');
+        }
+        if ($kind !== self::CONTRACT && ($parts['invoice'] === null || $parts['invoice']->status !== Billing::PAID)) {
+            return __('فاتورةُ الاشتراك لم تُسدَّد بعد — الملفُّ الكامل للفاتورة النهائيّة المدفوعة.');
+        }
+
+        return null;
+    }
+
+    /**
+     * الرابطُ الذي يُرسَل للعميل: **رابطُ الفاتورة النهائيّة** متى أُنشئت الشركةُ وصدرت فاتورتُها — لا رابطُ الوثيقة
+     * المبدئيّة التي سبقتها. وقبل ذلك رابطُ الوثيقة المبدئيّة كما كان.
+     */
+    public static function linkFor(SignupRequestDocument $doc): ?string
+    {
+        $invoice = $doc->invoice_id ? Invoice::find($doc->invoice_id) : null;
+
+        return ($invoice ? PlatformPaper::shareUrl($invoice) : null) ?? SignupDocuments::url($doc);
+    }
+
+    private static function company(SignupRequestDocument $doc): ?Business
+    {
+        $id = SignupRequest::whereKey($doc->signup_request_id)->value('business_id');
+
+        return $id ? Business::find($id) : null;
+    }
+
+    public static function kindLabel(string $kind): string
+    {
+        return [self::LINK => 'رابط', self::PDF => 'ملفّ', self::INVOICE => 'الفاتورة النهائيّة', self::CONTRACT => 'الاتفاقية الموقّعة', self::FILE => 'ملفّ الاشتراك الكامل'][$kind] ?? $kind;
     }
 
     /** يكتب حالَ الإرسال النهائيّة وسببَها — ويرفعها إلى الطلب إن كان آخرَ إرسالٍ له */
@@ -253,11 +401,18 @@ final class SignupQuoteWhatsApp
     /** سببُ تعذّر الإرسال الآليّ — أو null إن أمكن */
     public static function unavailable(SignupRequestDocument $doc, ?string $phone, ?string $url, string $language, string $kind = self::LINK): ?string
     {
-        if (! $doc->is_current || $url === null) {
+        $after = in_array($kind, self::AFTER_PAYMENT, true);
+        if (! $after && (! $doc->is_current || $url === null)) {
             return __('هذه الوثيقةُ لم تعد المعتمدة أو رابطُها مُلغى — أصدر رابطًا جديدًا.');
         }
         if ($phone === null) {
             return __('رقمُ العميل غيرُ صالح.');
+        }
+        if ($after) {
+            // فحصٌ خفيفٌ بلا رسم: ما ينقصه أصلٌ لا يُصفّ له إرسال — والبناءُ نفسُه في المهمّة، وفشلُه يُكتب على الصفّ
+            if (($why = self::afterPaymentBlocker($doc, $kind)) !== null) {
+                return $why;
+            }
         }
         if ($kind === self::PDF && SignupDocuments::archived($doc) === null) {
             return __('ملفُّ الوثيقة لم يُؤرشف — أعد أرشفته من ملفّ الطلب ثمّ أرسله، أو أرسل الرابط.');
@@ -273,13 +428,12 @@ final class SignupQuoteWhatsApp
             return null;
         }
 
-        $template = $kind === self::PDF ? self::TEMPLATE_PDF : self::TEMPLATE;
-        $status = self::templateStatus($line, $language, $template);
-        if ($status !== 'APPROVED') {
-            return __('قالب Meta «:t» لم يُعتمد بعد (:s) — شارك الرابط يدويًّا.', ['t' => $template, 's' => $status ?? 'غير معروف']);
-        }
-
-        return null;
+        /*
+         * خارجَ النافذة لا إرسالَ آليًّا — قرارُ المالك النهائيّ (2026-12-17): لا يُنشأ قالبُ Meta لهذا المسار
+         * ولا يُقدَّم، واعتمادُ قالبٍ ليس شرطًا لإكمال تسجيلٍ ولا فوترة. وMeta لا تسمح برسالةٍ حرّةٍ خارج
+         * نافذة الـ24 ساعة، فيُقال السببُ ويُدلّ على المشاركة اليدويّة (تحميل الملفّ، نسخ الرابط، فتح المحادثة).
+         */
+        return __('نافذة محادثة واتساب مع العميل مغلقة (لم يكتب لرقم أبعاد خلال 24 ساعة) — شارك الملفّ أو الرابط يدويًّا.');
     }
 
     /** حالُ القالب عند Meta بلغة الإرسال — null إن لم يُقرأ أو لم يوجد */

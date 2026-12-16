@@ -6,6 +6,7 @@ use App\Models\Business;
 use App\Models\Invoice;
 use App\Models\Setting;
 use App\Models\WhatsAppMessagePack;
+use App\Support\Platform\PlatformPaper;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -145,6 +146,10 @@ class WhatsAppPacks
                 'kind' => Billing::KIND_MESSAGES,
                 'note' => $pack->messages.' رسالة واتساب',
             ]);
+            PlatformPaper::freeze($invoice, 'messages', [[
+                'type' => 'messages', 'code' => 'messages', 'unit' => (float) $pack->amount, 'recurring' => false,
+                'name' => PlatformPaper::worded('حزمة رسائل واتساب — :n رسالة', ['n' => $pack->messages]),
+            ]]);
 
             $pack->update(['status' => self::INVOICED, 'invoice_id' => $invoice->id]);
 

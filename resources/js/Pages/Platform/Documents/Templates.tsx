@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/u
 import { Input, Textarea } from '@/Components/ui/input';
 import { DocumentFormView } from '@/Components/DocumentFormView';
 import { DocumentFormEditor } from '@/Components/DocumentFormEditor';
+import ServiceTerms, { type ServiceTerm } from './partials/ServiceTerms';
 import { useTranslate } from '@/lib/i18n';
 import { emptyForm, formTokens, renderTokens, type DocumentForm } from '@/lib/platformDocuments';
 import type { PageProps } from '@/types';
@@ -62,10 +63,17 @@ interface Provider {
     address: string;
 }
 
-type TemplatesProps = { templates: Template[]; provider: Provider; providerLine: string; providerMissing: string[] };
+type TemplatesProps = {
+    templates: Template[];
+    provider: Provider;
+    providerLine: string;
+    providerMissing: string[];
+    serviceTerms?: ServiceTerm[];
+    canApprove?: boolean;
+};
 
 export default function DocumentTemplates() {
-    const { templates, providerMissing } = usePage<PageProps<TemplatesProps>>().props;
+    const { templates, providerMissing, serviceTerms = [], canApprove = false } = usePage<PageProps<TemplatesProps>>().props;
     const t = useTranslate();
     const [editing, setEditing] = useState<Template | 'new' | null>(null);
 
@@ -97,6 +105,9 @@ export default function DocumentTemplates() {
                     <TemplateCard key={tpl.id} tpl={tpl} onEdit={() => setEditing(tpl)} />
                 ))}
             </div>
+
+            {/* شروطُ الخدمات للاتفاقية الموحّدة — تحريرٌ واعتمادٌ قانونيّ */}
+            <ServiceTerms rows={serviceTerms} canApprove={canApprove} />
 
             {editing && <TemplateDialog template={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
         </PlatformLayout>

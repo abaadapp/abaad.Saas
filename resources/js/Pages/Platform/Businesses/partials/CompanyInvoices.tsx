@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { Eye, Printer } from "lucide-react";
 import CopyButton from "@/Components/CopyButton";
+import DocumentPanel from "@/Components/DocumentPanel";
 import SignupDocuments, {
     type SignupRequest,
 } from "@/Components/SignupDocuments";
@@ -55,6 +57,35 @@ export default function CompanyInvoices({
     const t = useTranslate();
     const abs = (u: string) =>
         u.startsWith("http") ? u : `${window.location.origin}${u}`;
+
+    /*
+     * ومعاينةُ الفاتورة في الصفحة — الورقةُ نفسُها التي يُطبع منها الملفّ.
+     *
+     * تُطلب عند الضغط لا مع الصفحة: ملفُّ شركةٍ بعشرين فاتورةً لا يرسم عشرين ورقة ليقرأ مديرٌ واحدةً منها.
+     * وفاتورةٌ قديمةٌ بلا تصميمٍ مجمَّد لا ورقةَ لها (404) فيُقال ذلك ويبقى ملفُّها القديم.
+     */
+    const [open, setOpen] = useState<CompanyInvoice | null>(null);
+    const [paper, setPaper] = useState<{ html: string; size: string } | "none" | null>(null);
+
+    useEffect(() => {
+        if (!open) {
+            setPaper(null);
+            return;
+        }
+        let live = true;
+        setPaper(null);
+        fetch(route("super-admin.invoices.paper", open.number), {
+            headers: { Accept: "application/json", "X-Requested-With": "XMLHttpRequest" },
+            credentials: "same-origin",
+        })
+            .then(async (r) => (r.ok ? await r.json() : "none"))
+            .then((b) => live && setPaper(b))
+            .catch(() => live && setPaper("none"));
+
+        return () => {
+            live = false;
+        };
+    }, [open]);
 
     return (
         <div className="space-y-6 p-5">
@@ -159,16 +190,13 @@ export default function CompanyInvoices({
                                                 <Button
                                                     variant="ghost"
                                                     size="icon-sm"
-                                                    asChild
                                                     aria-label={t("عرض")}
+                                                    aria-pressed={open?.id === i.id}
+                                                    onClick={() =>
+                                                        setOpen(open?.id === i.id ? null : i)
+                                                    }
                                                 >
-                                                    <a
-                                                        href={i.pdf}
-                                                        target="_blank"
-                                                        rel="noreferrer"
-                                                    >
-                                                        <Eye />
-                                                    </a>
+                                                    <Eye />
                                                 </Button>
                                                 <Button
                                                     variant="ghost"
@@ -205,6 +233,22 @@ export default function CompanyInvoices({
                         </TableBody>
                     </Table>
                 </div>
+
+                {open && paper === "none" && (
+                    <p className="mt-3 rounded-[10px] border border-dashed border-[var(--ui-border,#e8e8e8)] p-3 text-[13px] text-[#6b7280]">
+                        {t("فاتورة صدرت قبل اللقطة المجمَّدة — تبقى بقالبها القديم كما صدرت؛ ملفّها يُفتح بالطباعة أو التحميل.")}
+                    </p>
+                )}
+                {open && paper && paper !== "none" && (
+                    <DocumentPanel
+                        className="mt-3"
+                        html={paper.html}
+                        size={paper.size}
+                        url={open.pdf}
+                        filename={`${open.number}.pdf`}
+                        label={`${t("فاتورة اشتراك")} ${open.number}`}
+                    />
+                )}
             </section>
         </div>
     );

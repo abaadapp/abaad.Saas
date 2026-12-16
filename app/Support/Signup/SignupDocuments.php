@@ -266,12 +266,32 @@ final class SignupDocuments
         return $snapshot;
     }
 
-    /** الورقةُ مرسومةً من لقطتها — لا من الكتالوج اليوم */
+    /**
+     * لغةُ الورقة — إعدادُ المنصّة لا لغةُ واجهة من أصدرها.
+     *
+     * كانت تُرسم بلغة جلسة المُصدِر: مديرٌ واجهتُه إنجليزيّة يُصدر لعميلٍ عربيٍّ ورقةً نصفُها إنجليزيّ،
+     * والنسخةُ المؤرشفة تحفظ ذلك. فالورقةُ بلغةٍ واحدةٍ يقرّرها إعدادُ الفوترة (والعربيّةُ ما لم يُكتب).
+     */
+    public static function language(): string
+    {
+        return PlatformBilling::settings()['signup_quote_language'] === 'en' ? 'en' : 'ar';
+    }
+
+    /** الورقةُ نصًّا — مرسومةً من لقطتها لا من الكتالوج اليوم، وبلغتها لا بلغة الجلسة */
+    public static function html(SignupRequestDocument $doc, array $with = []): string
+    {
+        $was = app()->getLocale();
+        app()->setLocale(self::language());
+        try {
+            return view('pdf.signup-quote', ['doc' => $doc, 'snap' => $doc->snapshot] + $with)->render();
+        } finally {
+            app()->setLocale($was);
+        }
+    }
+
     public static function render(SignupRequestDocument $doc)
     {
-        $html = view('pdf.signup-quote', ['doc' => $doc, 'snap' => $doc->snapshot])->render();
-
-        return Pdf::a4($html, 'quote-'.$doc->number);
+        return Pdf::a4(self::html($doc), 'quote-'.$doc->number);
     }
 
     /** الرابطُ الآمنُ للعميل — بلا حساب. يُعاد عرضُه من الرمز المشفَّر لا من القاعدة نصًّا */

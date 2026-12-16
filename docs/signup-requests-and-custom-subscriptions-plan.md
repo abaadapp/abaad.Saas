@@ -41,7 +41,7 @@
 
 **منفَّذ ومُختبَر:** الاتفاقُ المخصَّص ومحلِّلُه في `PlanFeatures::allows` و`PlanLimits::cap`؛ فصلُ واتساب بزنس/API/إنستقرام للاتفاقات الجديدة (حرّاسُ الخادم في مسارات الربط والويبهوك)؛ طلبُ التسجيل ومسوّدتُه؛ تسعيرُ الخادم بالبيسة؛ الوثيقةُ المبدئيّة QT-P بلقطةٍ ثابتةٍ ومراجعاتٍ وPDF مؤرشف؛ الرابطُ الآمن (`/q/{token}`)؛ الربطُ بملفّ CRM؛ الإرسالُ من خطّ مبيعات أبعاد بحالاته؛ الموافقةُ والسدادُ والإلغاء؛ الإنشاءُ الذرّيّ بفاتورةٍ رسميّةٍ واحدة؛ التجديدُ بسعر الباقة المتَّفق عليه (`Billing::price`)؛ المعالجُ بسبع خطوات وقائمةُ الطلبات.
 
-**الجولة الأولى (#426) دُمجت ونُشرت v6.714 في 2026-12-15.** ما يلي هو الجولة الثانية (ملاحظات المراجعة) على الفرع `work/signup-round2-review-fixes` — طلبٌ مسوّدة، غيرُ مدموجٍ ولا منشور.
+**الجولة الأولى (#426) دُمجت ونُشرت v6.714 في 2026-12-15.** الجولة الثانية (#428) نُشرت v6.715، وحقلا المدينة ونوع النشاط كتابةً (#429) v6.716.
 
 ## الجولة الثانية — ما نُفِّذ (2026-12-15)
 
@@ -62,3 +62,33 @@
 - التسجيلُ الذاتيّ والمسارُ القديم `businesses.store` يتبعان مفتاحَ الإطلاق: مغلقًا تُفتح نقطةُ البيع للأساسيّة كالسابق (مفتاحُ الرجوع) — يُغيَّر بقرار.
 - التكاملُ مع الأنظمة الخارجيّة API: يُفوتَر عند الطلب ولا حارسَ له (لا بابَ له في النظام).
 - مرشِّحُ «بلا مقابل» في قائمة الطلبات غيرُ مضاف.
+
+## مراجعة الاكتمال (2026-12-16) — فرع `work/platform-admin-completion`
+
+رحلاتُ المالك الثماني تسير من الطلب إلى الشركة في `TheEightSignupJourneysEndAsTheOwnerDecidedTest` وكلُّها ناجحةٌ على `main` (v6.716) بلا تعديلٍ في القواعد.
+
+**ملاحظاتُ المراجعة الأربع عشرة — أين يُثبَت كلٌّ منها:**
+
+| # | الملاحظة | الاختبار |
+|---|---|---|
+| 1 | الكاشير في الأساسيّة تحت legacy | `test_a_basic_shop_from_a_signup_request_has_no_till_with_the_launch_switch_on` / `_off` |
+| 2، 3 | مقارنةُ الاتفاق كاملًا، وبقاءُ الاعتماد | `test_swapping_one_feature_for_another_at_the_same_total_voids_the_document_and_the_approval`، `test_every_commercial_element_counts_not_only_the_total` |
+| 4 | إعادةُ التسعير من الكتالوج بعد الاعتماد | `test_a_plan_price_change_after_issue_changes_nothing_that_was_agreed`، `test_an_addon_repriced_renamed_and_retyped_after_payment_is_activated_as_agreed` |
+| 5 | تزامنُ التعديل والإصدار | `TwoHandsOnOneSignupRequestMakeOneOfEverythingTest` (PostgreSQL، عمليّتان) |
+| 6 | خصم 100% / صفر | `test_a_fully_discounted_agreement_starts_the_subscription_without_claiming_a_payment` |
+| 7 | سدادٌ أعلى من الإجماليّ | `test_an_overpayment_is_refused_until_acknowledged_then_kept_as_refund_due` |
+| 8 | إلغاءُ طلبٍ مدفوع | `test_cancelling_a_paid_request_keeps_the_money_visible_until_it_is_refunded` |
+| 9 | فشلُ حفظ PDF | `test_an_archive_failure_is_said_not_swallowed_and_can_be_retried` |
+| 10 | المعروضُ = الممنوح | `test_what_the_document_shows_is_exactly_what_the_guards_answer` |
+| 11 | مبلغُ التجديد | `test_the_renewal_shown_is_what_the_system_bills_and_nothing_is_counted_twice` |
+| 12 | تكرارُ الحساب/الفاتورة/الإرسال | `test_two_creates_at_once_make_one_shop_one_owner_one_invoice`، `test_two_send_clicks_at_once_queue_one_row` |
+| 13 | حمايةُ روابط الفواتير | `test_the_secure_link_opens_with_its_token_only_and_dies_on_revoke_expiry_or_replacement` |
+| 14 | حقوقُ العملاء التاريخيّة | `test_an_existing_shop_keeps_its_till_and_other_plans_keep_theirs`، `test_existing_shops_without_agreement_keep_their_behaviour` |
+
+**نواقصُ ثبتت فأُصلحت في هذا الفرع:**
+- لغةُ الوثيقة المبدئيّة كانت لغةَ واجهة من أصدرها (فتخرج مختلطة وتُؤرشف كذلك): صارت بإعداد الفوترة `signup_quote_language` (العربيّة ما لم يُكتب)، في الملفّ والرابط العامّ.
+- مرشِّح «بلا مقابل» في قائمة الطلبات.
+- تاريخُ السداد والدورةُ في ملفّ الشركة يُعرضان مقروءَين.
+- اختبارُ واجهةٍ لتبويب فوترة المنصّة.
+
+**قرارٌ غيرُ محسومٍ (لم يُنفَّذ):** الشركاتُ الجديدة من **التسجيل الذاتيّ** ومن **النموذج القديم** لا يُكتب لها اتفاق، فتكاملاتُها غيرُ مفصولة: الاحترافيّةُ والمؤسّساتُ منها تربط رقمَ واتساب الخاصّ بها بلا إضافة، وإنستقرام مفتوحٌ لها. فصلُها الآن يترك متجرَ التسجيل الذاتيّ بلا واتساب أصلًا (رقمُ أبعاد المشترك مغلقٌ عن الجديد، والإضافاتُ الثلاث بلا سعرٍ وغيرُ معروضة للبيع) — فيُنتظر قرارُ المالك وأسعارُه.

@@ -136,6 +136,7 @@ export default function SignupRequestsIndex() {
                     <option value="">{t("كل حالات السداد")}</option>
                     <option value="unpaid">{t("غير مسدّد")}</option>
                     <option value="paid">{t("مسدّد")}</option>
+                    <option value="waived">{t("بلا مقابل")}</option>
                 </select>
                 <select
                     className="h-10 rounded-lg border border-[var(--border-strong,#dcdcdc)] bg-white px-3 text-sm"

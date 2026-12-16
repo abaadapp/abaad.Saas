@@ -54,7 +54,7 @@
     <table class="grid" style="margin-bottom:10pt">
         <tr>
             <td><span class="faint small">{{ __('الباقة') }}</span> <strong>{{ $q['plan']['name'] ?? '—' }}</strong>@if ($snap['custom']) <span class="muted small">({{ __('اشتراك مخصّص') }})</span>@endif</td>
-            <td><span class="faint small">{{ __('دورة الاشتراك') }}</span> <strong>{{ \App\Support\Addons\Catalog::cycleLabel($q['cycle']) }}</strong></td>
+            <td><span class="faint small">{{ __('دورة الاشتراك') }}</span> <strong>{{ __(\App\Support\Addons\Catalog::cycleLabel($q['cycle'])) }}</strong></td>
         </tr>
     </table>
 
@@ -90,7 +90,7 @@
 
     @if ($rb)
         {{-- التجديد: ما سيُفوتَر فعلًا في الدورة القادمة — الباقةُ وكلُّ إضافةٍ بسعرها، بلا رسوم التأسيس ولا خصم الدورة الأولى --}}
-        <div class="faint small" style="margin-top:10pt">{{ __('التجديد القادم') }} ({{ \App\Support\Addons\Catalog::cycleLabel($rb['cycle']) }})</div>
+        <div class="faint small" style="margin-top:10pt">{{ __('التجديد القادم') }} ({{ __(\App\Support\Addons\Catalog::cycleLabel($rb['cycle'])) }})</div>
         <table class="grid">
             <tr><td>{{ __('تجديد الباقة') }}</td><td class="amt" style="width:28%">{{ $money($rb['plan']) }}</td></tr>
             @foreach ($rb['addons'] as $a)

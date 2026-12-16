@@ -13494,5 +13494,8 @@
     "تُحتسب بما يُستعمل فعلًا وليست ضمن هذا الإجمالي": "charged by actual usage and not part of this total",
     "مبلغ التجديد": "Renewal amount",
     "رسوم التأسيس :a تُدفع مرّةً واحدةً ولا تتجدّد.": "Setup fees of :a are paid once and do not renew.",
-    "خصم هذا العرض :a للدورة الأولى وحدَها.": "This offer's discount of :a applies to the first cycle only."
+    "خصم هذا العرض :a للدورة الأولى وحدَها.": "This offer's discount of :a applies to the first cycle only.",
+    "شهريًّا": "Monthly",
+    "نصف سنويًّا": "Semi-annually",
+    "سنويًّا": "Yearly"
 }

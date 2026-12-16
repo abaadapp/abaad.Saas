@@ -71,11 +71,14 @@ class SignupRequestController extends Controller
     {
         $signup = $id ? SignupRequest::findOrFail($id) : null;
         $page = app(PageController::class);
+        $options = $page->businessOptions();
 
         return Inertia::render('Platform/SignupRequests/Wizard', [
+            // القطاعُ المحدَّد سلفًا لطلبٍ جديد — من صفحة القطاع (`?sector=`)، ولا يُقرأ إلّا إن كان بين النشطة
+            'sectorId' => $signup ? null : (collect($options['sectors'])->firstWhere('id', (int) $request->query('sector'))['id'] ?? null),
             // العملةُ التي تُعرض بها المبالغ — الصفحةُ تقرؤها من خصائصها، وبدونها تنهار أوّلَ ما تطبع سعرًا
             'currency' => Demo::displayCurrency(),
-            'options' => $page->businessOptions(),
+            'options' => $options,
             'catalog' => $this->catalog(),
             'draft' => $signup ? $this->detail($signup) : null,
             'clientKey' => (string) Str::uuid(),

@@ -1,15 +1,14 @@
 {{--
     كتابُ شروط الخدمات — كلُّ المجموعات بلغتيها في مستندٍ واحدٍ للمراجعة القانونية.
 
-    يُرسَم PDF عبر `Pdf::a4` و«وورد» قابلًا للتعديل (HTML بامتداد doc). لا يكتب شيئًا ولا يعتمد شيئًا.
+    يُرسَم PDF عبر `Pdf::a4` (ونسخة وورد DOCX تبنيها TermsBookDocx). لا يكتب شيئًا ولا يعتمد شيئًا.
     جداولُ وكتلٌ بسيطة فقط: محرّكُ الورق لا يقرأ flex ولا grid.
 --}}
 @php
-    $isDoc = ($format ?? 'pdf') === 'doc';
     $clauses = fn ($list) => collect($list ?? [])->filter(fn ($i) => is_array($i) && trim((string) ($i['h'] ?? '').(string) ($i['b'] ?? '')) !== '')->values();
 @endphp
 <!DOCTYPE html>
-<html lang="ar" dir="rtl" @if ($isDoc) xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" @endif>
+<html lang="ar" dir="rtl">
 <head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">
     <title>{{ __('شروط وأحكام منصّة أبعاد — نسخة للمراجعة القانونية') }}</title>
@@ -28,6 +27,7 @@
         .group { page-break-before: always; }
         table.toc { width: 100%; border-collapse: collapse; margin-top: 8pt; }
         table.toc td { border-bottom: 0.5pt solid #ccc; padding: 4pt 3pt; font-size: 10pt; }
+        table.toc td.code { font-family: monospace; font-size: 8pt; white-space: nowrap; }
     </style>
 </head>
 <body>
@@ -43,10 +43,10 @@
         <table class="toc">
             @foreach ($rows as $i => $t)
                 <tr>
-                    <td style="width:8%">{{ $i + 1 }}</td>
+                    <td style="width:6%">{{ $i + 1 }}</td>
                     <td>{{ $t->title }}</td>
                     <td dir="ltr" style="text-align:left">{{ $t->title_en ?: '—' }}</td>
-                    <td dir="ltr" style="width:18%; text-align:left">{{ $t->service_code }}</td>
+                    <td dir="ltr" class="code" style="width:27%; text-align:left">{{ $t->service_code }}</td>
                 </tr>
             @endforeach
         </table>

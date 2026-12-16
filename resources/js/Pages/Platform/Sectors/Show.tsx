@@ -152,8 +152,8 @@ export default function SectorShow() {
                         {sector.active && (
                             <Button asChild>
                                 <SmartLink
-                                    routeName="super-admin.businesses.create"
-                                    href={route('super-admin.businesses.create', { sector: sector.id })}
+                                    routeName="super-admin.signup-requests.new"
+                                    href={route('super-admin.signup-requests.new', { sector: sector.id })}
                                     data-testid="sector-add-business"
                                 >
                                     <Plus />

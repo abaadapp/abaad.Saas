@@ -151,7 +151,7 @@ final class SignupQuote
         }
 
         $lines = [[
-            'type' => 'plan', 'code' => 'plan:'.$plan->id, 'name' => $plan->name,
+            'type' => 'plan', 'code' => 'plan:'.$plan->id, 'name' => $plan->nameIn(app()->getLocale()),
             'cycle' => $cycle, 'quantity' => 1, 'unit' => self::omr($planPrice), 'total' => self::omr($planPrice),
         ]];
         // التجديدُ: سعرُ تجديد الباقة المتَّفق عليه (وإلّا سعرُها المتَّفق) + الإضافاتُ المتكرّرة بأسعارها
@@ -360,7 +360,7 @@ final class SignupQuote
             'mode' => $mode,
             'cycle' => $cycle,
             'policy' => $policy,
-            'plan' => ['id' => $plan->id, 'name' => $plan->name, 'code' => $plan->code],
+            'plan' => ['id' => $plan->id, 'name' => $plan->nameIn(app()->getLocale()), 'code' => $plan->code],
             'lines' => $lines,
             'usage' => $usage,
             'subtotal' => self::omr($subtotal),

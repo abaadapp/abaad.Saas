@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Schema;
  * قديمةٌ مع اتفاقيةٍ جديدة. و`platform_documents.invoice_id` الوجهُ الآخر للرابط نفسِه.
  *
  * `invoices.share_token_hash` / `share_token_enc`: الرابطُ الآمنُ للفاتورة النهائيّة — يُنشأ عند أوّل طلبٍ له.
+ * `invoices.share_expires_at` / `share_revoked_at`: عمرُ الرابط وإلغاؤه — بابُ وصولٍ لا يمسّ لقطةَ الفاتورة ولا أصلَها.
  *
  * `platform_invoice_sends`: سجلُّ ما أرسله المديرُ من فاتورةٍ بعينها — لأيّ شركةٍ، قديمةً كانت أو من طلب تسجيل.
  *
@@ -34,6 +35,8 @@ return new class extends Migration
             $table->unsignedBigInteger('agreement_document_id')->nullable()->index();
             $table->string('share_token_hash', 64)->nullable()->unique();
             $table->text('share_token_enc')->nullable();
+            $table->timestamp('share_expires_at')->nullable();
+            $table->timestamp('share_revoked_at')->nullable();
         });
 
         Schema::table('platform_documents', function (Blueprint $table) {
@@ -73,7 +76,7 @@ return new class extends Migration
         Schema::table('invoices', function (Blueprint $table) {
             $table->dropUnique(['share_token_hash']);
             $table->dropIndex(['agreement_document_id']);
-            $table->dropColumn(['paper', 'agreement_document_id', 'share_token_hash', 'share_token_enc']);
+            $table->dropColumn(['paper', 'agreement_document_id', 'share_token_hash', 'share_token_enc', 'share_expires_at', 'share_revoked_at']);
         });
     }
 };

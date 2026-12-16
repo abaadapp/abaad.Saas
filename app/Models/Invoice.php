@@ -9,7 +9,7 @@ class Invoice extends Model
 {
     protected $guarded = [];
 
-    protected $casts = ['issued_at' => 'date', 'amount' => 'decimal:3', 'paper' => 'array'];
+    protected $casts = ['issued_at' => 'date', 'amount' => 'decimal:3', 'paper' => 'array', 'share_expires_at' => 'datetime', 'share_revoked_at' => 'datetime'];
 
     protected $hidden = ['share_token_hash', 'share_token_enc'];
 

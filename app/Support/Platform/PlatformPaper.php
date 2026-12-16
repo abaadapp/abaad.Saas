@@ -5,8 +5,10 @@ namespace App\Support\Platform;
 use App\Models\Business;
 use App\Models\Invoice;
 use App\Models\PlatformDocument;
+use App\Models\Setting;
 use App\Models\SignupRequestDocument;
 use App\Models\Subscription;
+use App\Support\Activity;
 use App\Support\Addons\Catalog;
 use App\Support\Baisa;
 use App\Support\Billing;
@@ -18,6 +20,7 @@ use App\Support\Paper;
 use App\Support\Pdf;
 use App\Support\Signup\SignupDocuments;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -370,7 +373,9 @@ final class PlatformPaper
      * من إعداد المنصّة **الآن**، والعميلُ من ملفّ شركته **الآن**. ومجموعُها مبلغُ الفاتورة نفسُه: لا ضريبةَ تُضاف
      * هنا ولا خصمَ يُحسب — ما فُوتِر هو ما يُرسم.
      *
-     * وتعذّرُ التجميد لا يُسقط إصدارَ الفاتورة: تبقى بلا لقطةٍ فتُرسم بالقالب القديم، ويُكتب السببُ في السجلّ.
+     * **لا فاتورةَ جديدةً بلا لقطة:** تعذّرُ التجميد يُسقط الإصدارَ كلَّه بسببٍ يُقرأ. كلُّ من يستدعيها داخل معاملةِ
+     * إصداره، فتتراجع الفاتورةُ ورقمُها معها — لا فاتورةَ يتيمةً بالقالب القديم، ولا رقمَ يُحرق، وإعادةُ المحاولة
+     * تُصدر فاتورةً واحدةً بالمبلغ نفسه. والفواتيرُ التي صدرت قبل هذا لا تُمسّ.
      *
      * @param  list<array{name: string, quantity?: int, unit: float|int|string, type?: string, code?: ?string, capability?: ?string, recurring?: bool}>  $lines
      */
@@ -394,7 +399,7 @@ final class PlatformPaper
             $total = (float) $invoice->amount;
             // سطورٌ لا تبلغ مبلغَ الفاتورة لا تُجمَّد: ورقةٌ تخالف دفترَها أسوأُ من ورقةٍ بالقالب القديم
             if ($rows === [] || $sum !== Baisa::of($total)) {
-                throw new \RuntimeException('lines do not add up to the invoice amount');
+                throw new \DomainException(__('بنودُ الفاتورة :n لا تساوي مبلغَها — لم تصدر. راجع السعرَ وأعد المحاولة.', ['n' => $invoice->number]));
             }
             $recurring = Baisa::toMoney(array_sum(array_map(fn ($r) => $r['recurring'] ? Baisa::of($r['total']) : 0, $rows)));
 
@@ -409,15 +414,19 @@ final class PlatformPaper
                 'custom' => false, 'notes' => null,
                 'quote' => [
                     'mode' => 'paid', 'cycle' => $cycle, 'policy' => null,
-                    'plan' => ['id' => $invoice->plan_id ?? $business?->plan_id, 'name' => $planName ?? $business?->plan?->name],
+                    'plan' => ['id' => $invoice->plan_id ?? $business?->plan_id, 'name' => $planName ?? $business?->plan?->nameIn($language)],
                     'lines' => $rows, 'usage' => [], 'subtotal' => $total,
                     'discount' => ['type' => null, 'value' => null, 'amount' => 0.0],
                     'tax' => ['rate' => 0.0, 'amount' => 0.0, 'applicable' => false],
                     'total' => $total, 'renewal' => $recurring, 'currency' => 'OMR', 'limits' => [], 'features' => [],
                 ],
             ]])->save();
+        } catch (\DomainException $e) {
+            Log::error('platform invoice paper not frozen', ['invoice' => $invoice->number, 'error' => $e->getMessage()]);
+            throw $e;
         } catch (\Throwable $e) {
             Log::error('platform invoice paper not frozen', ['invoice' => $invoice->number, 'error' => $e->getMessage()]);
+            throw new \DomainException(__('تعذّر تثبيتُ بيانات الفاتورة :n فلم تصدر — لم يُكتب شيء. أعد المحاولة.', ['n' => $invoice->number]), 0, $e);
         }
 
         return $invoice;
@@ -425,29 +434,128 @@ final class PlatformPaper
 
     // ──────────────────────────────── الرابطُ الآمنُ للفاتورة النهائيّة ────────────────────────────────
 
+    /** إعدادُ المنصّة: كم يومًا يعيش رابطُ الفاتورة من يوم إصداره */
+    public const LINK_DAYS_SETTING = 'platform_invoice_link_days';
+
+    public const LINK_DAYS_DEFAULT = 30;
+
+    public const LINK_DAYS_MAX = 365;
+
+    /** عمرُ الرابط بالأيّام — من الإعداد، أو الافتراضيّ */
+    public static function linkDays(?int $days = null): int
+    {
+        $days ??= (int) Setting::whereNull('business_id')->where('key', self::LINK_DAYS_SETTING)->value('value');
+
+        return $days >= 1 ? min(self::LINK_DAYS_MAX, $days) : self::LINK_DAYS_DEFAULT;
+    }
+
     /**
-     * رابطُ الفاتورة نفسِها للعميل — بلا حساب، برمزٍ طويلٍ عشوائيّ يُنشأ عند أوّل طلبٍ ويبقى لها.
+     * حالُ رابط الفاتورة: `unavailable` (ليست نهائيّةً مدفوعةً بلقطة)، `none` (لم يُنشأ بعد)، `active`،
+     * `expired` (انتهت صلاحيّتُه)، `revoked` (ألغاه المدير).
+     */
+    public static function shareState(Invoice $invoice): string
+    {
+        if ($invoice->status !== Billing::PAID || self::forInvoice($invoice) === null) {
+            return 'unavailable';
+        }
+        if ($invoice->share_token_enc === null) {
+            return $invoice->share_revoked_at !== null ? 'revoked' : 'none';
+        }
+
+        return $invoice->share_expires_at !== null && $invoice->share_expires_at->isPast() ? 'expired' : 'active';
+    }
+
+    /**
+     * رابطُ الفاتورة **النهائيّة المدفوعة** للعميل — بلا حساب، برمزٍ طويلٍ عشوائيّ يُنشأ عند أوّل طلبٍ له.
      *
-     * للفاتورة التي تُرسم بمحرّك الورق وحدَها (لها لقطة)، وغيرِ الملغاة. والرمزُ يُحفظ مبصومًا للبحث ومشفَّرًا
-     * لإعادة العرض — لا نصًّا صريحًا.
+     * للمدفوعة التي تُرسم بمحرّك الورق وحدَها (لها لقطة). والرمزُ يُحفظ مبصومًا للبحث ومشفَّرًا لإعادة العرض —
+     * لا نصًّا صريحًا — وله عمرٌ (`linkDays`). رابطٌ أُلغي أو انتهى لا يعود وحدَه: يُعاد إصدارُه (`reissueShare`).
+     * والرابطُ بابُ وصولٍ لا غير: إلغاؤه وتجديدُه لا يمسّان لقطةَ الفاتورة ولا أصلَها المحفوظ ولا بصمتَه.
      */
     public static function shareUrl(Invoice $invoice): ?string
     {
-        if ($invoice->status === Billing::CANCELLED || self::forInvoice($invoice) === null) {
-            return null;
-        }
-        if ($invoice->share_token_enc === null) {
+        $state = self::shareState($invoice);
+        if ($state === 'none') {
             $token = Str::random(48);
             // من سبق إلى الرمز هو الرمز: ضغطتان معًا لا تُنشئان رابطين
-            Invoice::whereKey($invoice->id)->whereNull('share_token_hash')
-                ->update(['share_token_hash' => hash('sha256', $token), 'share_token_enc' => Crypt::encryptString($token)]);
+            Invoice::whereKey($invoice->id)->whereNull('share_token_hash')->whereNull('share_revoked_at')->update([
+                'share_token_hash' => hash('sha256', $token), 'share_token_enc' => Crypt::encryptString($token),
+                'share_expires_at' => now()->addDays(self::linkDays())->endOfDay(),
+            ]);
             $invoice->refresh();
+            $state = self::shareState($invoice);
         }
 
-        return route('platform-invoice.show', ['token' => Crypt::decryptString((string) $invoice->share_token_enc)]);
+        return $state === 'active'
+            ? route('platform-invoice.show', ['token' => Crypt::decryptString((string) $invoice->share_token_enc)])
+            : null;
     }
 
-    /** الفاتورةُ برمز رابطها — أو null بلا كشفٍ لسبب الرفض */
+    /** يُلغي المديرُ رابطَ الفاتورة: الرمزُ يُمحى فلا يفتح شيئًا بعدها، ولا يُنشأ غيرُه حتى يُعاد إصدارُه */
+    public static function revokeShare(Invoice $invoice): Invoice
+    {
+        return DB::transaction(function () use ($invoice) {
+            $invoice = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            $had = $invoice->share_token_hash !== null;
+            $invoice->forceFill([
+                'share_token_hash' => null, 'share_token_enc' => null, 'share_expires_at' => null, 'share_revoked_at' => now(),
+            ])->save();
+            if ($had) {
+                Activity::log('updated', 'ألغى الرابطَ الآمن للفاتورة '.$invoice->number.' — لم يعد يفتحها', [
+                    'business_id' => null, 'subject_id' => $invoice->business_id, 'subject_type' => 'business',
+                ]);
+            }
+
+            return $invoice;
+        });
+    }
+
+    /**
+     * رابطٌ جديدٌ للفاتورة يُبطل السابق: رمزٌ آخر وعمرٌ جديد. للمدفوعة ذاتِ اللقطة وحدَها.
+     *
+     * @throws \DomainException إن لم تكن الفاتورةُ نهائيّةً مدفوعة
+     */
+    public static function reissueShare(Invoice $invoice, ?int $days = null): string
+    {
+        return DB::transaction(function () use ($invoice, $days) {
+            $invoice = Invoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+            if (self::shareState($invoice) === 'unavailable') {
+                throw new \DomainException(self::shareBlocker($invoice) ?? __('لا رابطَ لهذه الفاتورة.'));
+            }
+            $token = Str::random(48);
+            $invoice->forceFill([
+                'share_token_hash' => hash('sha256', $token), 'share_token_enc' => Crypt::encryptString($token),
+                'share_expires_at' => now()->addDays(self::linkDays($days))->endOfDay(), 'share_revoked_at' => null,
+            ])->save();
+            Activity::log('updated', 'أصدر رابطًا آمنًا جديدًا للفاتورة '.$invoice->number.' — الرابط السابق لم يعد يعمل', [
+                'business_id' => null, 'subject_id' => $invoice->business_id, 'subject_type' => 'business',
+            ]);
+
+            return route('platform-invoice.show', ['token' => $token]);
+        });
+    }
+
+    /** لماذا لا رابطَ يُعطى لهذه الفاتورة الآن — أو null إن كان لها رابطٌ يعمل (أو يُنشأ عند الطلب) */
+    public static function shareBlocker(Invoice $invoice): ?string
+    {
+        if ($invoice->status === Billing::CANCELLED) {
+            return __('الفاتورة ملغاة.');
+        }
+        if (self::forInvoice($invoice) === null) {
+            return __('هذه فاتورةٌ قديمةٌ بلا لقطةٍ مجمَّدة — لا رابطَ آمنًا لها؛ أرسل ملفَّها.');
+        }
+        if ($invoice->status !== Billing::PAID) {
+            return __('الفاتورة :n لم تُسدَّد بعد — رابطُ الفاتورة النهائيّة يُعطى بعد تأكيد السداد.', ['n' => $invoice->number]);
+        }
+
+        return match (self::shareState($invoice)) {
+            'revoked' => __('رابطُ هذه الفاتورة ملغى — أعد إصدارَه أوّلًا.'),
+            'expired' => __('انتهت صلاحيّةُ رابط هذه الفاتورة — أعد إصدارَه أوّلًا.'),
+            default => null,
+        };
+    }
+
+    /** الفاتورةُ برمز رابطها — أو null بلا كشفٍ لسبب الرفض (رمزٌ خاطئ، ملغًى، منتهٍ، أو فاتورةٌ لم تعد نهائيّة) */
     public static function findShared(string $token): ?Invoice
     {
         if (strlen($token) !== 48 || ! ctype_alnum($token)) {
@@ -455,7 +563,7 @@ final class PlatformPaper
         }
         $invoice = Invoice::where('share_token_hash', hash('sha256', $token))->first();
 
-        return $invoice && $invoice->status !== Billing::CANCELLED && self::forInvoice($invoice) !== null ? $invoice : null;
+        return $invoice && self::shareState($invoice) === 'active' ? $invoice : null;
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Models\PlatformDocument;
 use App\Models\PlatformDocumentTemplate;
 use App\Models\PlatformDocumentTemplateVersion;
 use App\Support\Activity;
+use App\Support\Agreements\TermsBookDocx;
 use App\Support\DocumentForms;
 use App\Support\Pdf;
 use App\Support\PlatformDocuments;
@@ -231,25 +232,25 @@ class DocumentTemplateController extends Controller
     }
 
     /**
-     * كتابُ شروط الخدمات كلّها بلغتيها — للمراجعة القانونية. `?format=pdf` (الأصل) أو `doc` (HTML يفتحه وورد).
+     * كتابُ شروط الخدمات كلّها بلغتيها — للمراجعة القانونية. `?format=pdf` (الأصل) أو `docx` (وورد حقيقيّ قابل للتعديل؛ `doc` اسمٌ بديل قديم).
      * قراءةٌ فقط: لا يكتب ولا يعتمد.
      */
     public function termsBook(Request $request): HttpResponse
     {
         $rows = PlatformDocumentTemplate::serviceTerms()->orderBy('section_sort')->orderBy('id')->get();
-        $format = $request->query('format') === 'doc' ? 'doc' : 'pdf';
+        $format = in_array($request->query('format'), ['docx', 'doc'], true) ? 'docx' : 'pdf';
         $name = 'abaad-legal-terms-ar-en';
 
         $was = app()->getLocale();
         app()->setLocale('ar');
         try {
-            $html = view('agreements.terms-book', ['rows' => $rows, 'date' => now()->toDateString(), 'format' => $format])->render();
             if ($format === 'pdf') {
+                $html = view('agreements.terms-book', ['rows' => $rows, 'date' => now()->toDateString()])->render();
                 $response = Pdf::a4($html, $name);
             } else {
-                $response = response($html, 200, [
-                    'Content-Type' => 'application/msword; charset=utf-8',
-                    'Content-Disposition' => 'attachment; filename="'.$name.'-editable.doc"',
+                $response = response(TermsBookDocx::build($rows, now()->toDateString()), 200, [
+                    'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                    'Content-Disposition' => 'attachment; filename="'.$name.'-editable.docx"',
                 ]);
             }
         } finally {

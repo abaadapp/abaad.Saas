@@ -46,57 +46,113 @@ class TheLegalTermsBookCarriesAllEightGroupsInBothLanguagesTest extends TestCase
         $this->assertStringContainsString('noindex', (string) $r->headers->get('X-Robots-Tag'));
     }
 
-    public function test_the_word_copy_carries_every_group_in_both_languages(): void
+    private function openDocx(string $bytes): array
+    {
+        $tmp = tempnam(sys_get_temp_dir(), 'tbk');
+        file_put_contents($tmp, $bytes);
+        try {
+            $zip = new \ZipArchive;
+            $this->assertTrue($zip->open($tmp) === true, 'not a valid zip');
+            $doc = $zip->getFromName('word/document.xml');
+            $types = $zip->getFromName('[Content_Types].xml');
+            $zip->close();
+        } finally {
+            @unlink($tmp);
+        }
+        $this->assertNotFalse($doc);
+        $this->assertNotFalse($types);
+
+        return [$doc, $types];
+    }
+
+    private function docxXml(string $format = 'docx'): string
+    {
+        $r = $this->get(route('super-admin.service-terms.book', ['format' => $format]));
+        $r->assertOk();
+
+        return $this->openDocx((string) $r->getContent())[0];
+    }
+
+    private function docxText(): string
+    {
+        $dom = new \DOMDocument;
+        $this->assertTrue($dom->loadXML($this->docxXml()), 'document.xml is not well-formed');
+
+        return $dom->documentElement->textContent;
+    }
+
+    public function test_the_word_copy_is_a_real_docx_with_every_group_in_both_languages(): void
     {
         $rows = $this->rows();
         $this->assertGreaterThanOrEqual(8, $rows->count());
 
-        $r = $this->get(route('super-admin.service-terms.book', ['format' => 'doc']));
+        $r = $this->get(route('super-admin.service-terms.book', ['format' => 'docx']));
         $r->assertOk();
-        $this->assertStringContainsString('application/msword', (string) $r->headers->get('Content-Type'));
-        $this->assertStringContainsString('.doc', (string) $r->headers->get('Content-Disposition'));
-        $html = html_entity_decode((string) $r->getContent(), ENT_QUOTES | ENT_HTML5);
-        $this->assertStringContainsString('noindex, nofollow', $html);
+        $this->assertStringContainsString('application/vnd.openxmlformats-officedocument.wordprocessingml.document', (string) $r->headers->get('Content-Type'));
+        $this->assertStringContainsString('.docx', (string) $r->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('PK', (string) $r->getContent());
 
+        [$xml, $types] = $this->openDocx((string) $r->getContent());
+        $this->assertStringContainsString('wordprocessingml.document.main+xml', $types);
+        $dom = new \DOMDocument;
+        $this->assertTrue($dom->loadXML($xml), 'document.xml is not well-formed');
+        $text = $dom->documentElement->textContent;
+
+        $this->assertStringContainsString('<w:bidi/>', $xml);
+        $this->assertStringContainsString('<w:rtl/>', $xml);
+        $this->assertStringContainsString('DRAFTS', $text);
         foreach ($rows as $t) {
-            $this->assertStringContainsString((string) $t->title, $html, $t->service_code);
-            $this->assertStringContainsString((string) $t->title_en, $html, $t->service_code);
+            $this->assertStringContainsString((string) $t->title, $text, $t->service_code);
+            $this->assertStringContainsString((string) $t->title_en, $text, $t->service_code);
             foreach ([$t->terms, $t->terms_en] as $list) {
                 foreach ($list ?? [] as $c) {
                     if (($c['h'] ?? '') !== '') {
-                        $this->assertStringContainsString($c['h'], $html, $t->service_code);
+                        $this->assertStringContainsString($c['h'], $text, $t->service_code);
                     }
                 }
             }
         }
     }
 
+    public function test_the_old_doc_alias_returns_the_same_real_docx(): void
+    {
+        $r = $this->get(route('super-admin.service-terms.book', ['format' => 'doc']));
+        $r->assertOk();
+        $this->assertStringStartsWith('PK', (string) $r->getContent());
+        $this->assertStringContainsString('.docx', (string) $r->headers->get('Content-Disposition'));
+    }
+
     public function test_drafts_are_labelled_as_drafts_and_approved_groups_as_approved(): void
     {
-        $html = html_entity_decode((string) $this->get(route('super-admin.service-terms.book', ['format' => 'doc']))->getContent(), ENT_QUOTES | ENT_HTML5);
-        $this->assertStringContainsString('مسوّدة', $html);
-        $this->assertStringContainsString('DRAFTS', $html);
-        $this->assertStringNotContainsString('<b>معتمدة</b>', $html);
+        $text = $this->docxText();
+        $this->assertStringContainsString('مسوّدة', $text);
+        $this->assertStringContainsString('DRAFTS', $text);
+        $this->assertStringNotContainsString(': معتمدة / Approved', $text);
 
         $t = $this->rows()->first();
         $t->forceFill(['legal_status' => PlatformDocumentTemplate::LEGAL_APPROVED, 'legal_approved_version' => $t->version, 'legal_approved_hash' => $t->contentHash()])->save();
-        $html = html_entity_decode((string) $this->get(route('super-admin.service-terms.book', ['format' => 'doc']))->getContent(), ENT_QUOTES | ENT_HTML5);
-        $this->assertStringContainsString('<b>معتمدة</b>', $html);
+        $this->assertStringContainsString(': معتمدة / Approved', $this->docxText());
     }
 
     public function test_a_group_without_english_says_so(): void
     {
         $t = $this->rows()->first();
         $t->forceFill(['terms_en' => []])->save();
-        $html = (string) $this->get(route('super-admin.service-terms.book', ['format' => 'doc']))->getContent();
-        $this->assertStringContainsString('No English text yet', $html);
+        $this->assertStringContainsString('No English text yet', $this->docxText());
+    }
+
+    public function test_the_pdf_contents_code_column_does_not_wrap(): void
+    {
+        $html = view('agreements.terms-book', ['rows' => $this->rows(), 'date' => '2026-01-01'])->render();
+        $this->assertStringContainsString('white-space: nowrap', $html);
+        $this->assertStringContainsString('class="code"', $html);
     }
 
     public function test_it_changes_nothing_in_the_database(): void
     {
         $before = $this->fingerprint();
         $this->get(route('super-admin.service-terms.book'))->assertOk();
-        $this->get(route('super-admin.service-terms.book', ['format' => 'doc']))->assertOk();
+        $this->get(route('super-admin.service-terms.book', ['format' => 'docx']))->assertOk();
         $this->assertSame($before, $this->fingerprint());
     }
 

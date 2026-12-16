@@ -52,6 +52,8 @@ interface State {
         send_url: string;
         archive_url: string;
         addendum_url: string;
+        link_revoke_url: string | null;
+        link_reissue_url: string | null;
     };
     line: boolean;
     window_open: boolean;
@@ -59,6 +61,9 @@ interface State {
     has: Record<Kind, boolean>;
     chat_url: string | null;
     link_url: string | null;
+    /** الإرسالُ للعميل لما بعد تأكيد السداد */
+    paid?: boolean;
+    link?: { state: 'unavailable' | 'none' | 'active' | 'expired' | 'revoked'; expires_at: string | null; days: number } | null;
     sends: {
         id: number;
         kind: string;
@@ -239,6 +244,18 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
         if (body?.message) setNotice(body.message);
     };
 
+    const revokeLink = async () => {
+        if (!file.link_revoke_url) return;
+        const body = await post(file.link_revoke_url, {}, 'تعذّر إلغاء الرابط.');
+        if (body?.message) setNotice(body.message);
+    };
+
+    const reissueLink = async () => {
+        if (!file.link_reissue_url) return;
+        const body = await post(file.link_reissue_url, {}, 'تعذّر إصدار رابط جديد.');
+        if (body?.message) setNotice(body.message);
+    };
+
     const prepare = async () => {
         const body = await post(file.addendum_url, {}, 'تعذّر تجهيز الملحق.');
         if (body) setSignLink(body.sign_url ?? null);
@@ -286,7 +303,7 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
                             {t('تحميل ملف الاشتراك الكامل')}
                         </Button>
                     )}
-                    <Button size="sm" variant="outline" onClick={() => setOpen((v) => !v)} data-testid="send-documents-toggle" disabled={!inv}>
+                    <Button size="sm" variant="outline" onClick={() => setOpen((v) => !v)} data-testid="send-documents-toggle" disabled={!inv || s.paid === false}>
                         <Send />
                         {t('إرسال الفاتورة للعميل')}
                     </Button>
@@ -447,7 +464,47 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
                 </p>
             )}
 
-            {open && inv && (
+            {inv && s.paid === false && (
+                <p className="text-[12.5px] text-[#6b7280]" data-testid="send-after-payment">
+                    {t('إرسال الفاتورة النهائية للعميل بعد تأكيد السداد. قبله: عاين الفاتورة أو حمّلها وشاركها يدويًّا.')}
+                </p>
+            )}
+
+            {inv && s.link && s.link.state !== 'unavailable' && (
+                <div className="space-y-2 rounded-lg border border-[var(--ui-border,#ececec)] p-3" data-testid="invoice-link">
+                    <div className="flex flex-wrap items-center gap-2 text-[13px]">
+                        <span className="font-medium">{t('الرابط الآمن للفاتورة النهائية')}</span>
+                        {s.link.state === 'active' && s.link.expires_at && (
+                            <span className="text-[12px] text-[#6b7280]">
+                                {t('صالح حتى')}{' '}
+                                <span dir="ltr">{s.link.expires_at}</span>
+                            </span>
+                        )}
+                        {s.link.state === 'revoked' && (
+                            <span className="rounded-full bg-[#fef2f2] px-2 py-0.5 text-[12px] text-[#b91c1c]">{t('ملغى')}</span>
+                        )}
+                        {s.link.state === 'expired' && (
+                            <span className="rounded-full bg-[#fffbeb] px-2 py-0.5 text-[12px] text-[#92400e]">{t('انتهت صلاحيته')}</span>
+                        )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        {s.link.state === 'active' && s.link_url && <CopyButton text={s.link_url} label={t('نسخ رابط الفاتورة النهائية')} />}
+                        {s.link.state === 'active' && (
+                            <Button size="sm" variant="outline" disabled={busy} onClick={() => void revokeLink()} data-testid="invoice-link-revoke">
+                                {t('إلغاء الرابط')}
+                            </Button>
+                        )}
+                        <Button size="sm" variant="outline" disabled={busy} onClick={() => void reissueLink()} data-testid="invoice-link-reissue">
+                            {t('إصدار رابط جديد')}
+                        </Button>
+                    </div>
+                    <p className="text-[12px] text-[#6b7280]">
+                        {t('الرابط الجديد يُبطل السابق، ويعيش :n يومًا. لا تتغيّر الفاتورة ولا نسختها المحفوظة.', { n: s.link.days })}
+                    </p>
+                </div>
+            )}
+
+            {open && inv && s.paid !== false && (
                 <div className="space-y-3 rounded-lg border border-[var(--ui-border,#ececec)] bg-[#fafafa] p-4" data-testid="send-documents">
                     <p className="text-[12.5px] text-[#6b7280]">
                         {t('يُرسَل من رقم أبعاد داخل نافذة محادثة واتساب المفتوحة فقط (24 ساعة من آخر رسالة للعميل) — بلا قالب. لا شيء يُرسَل آليًّا.')}
@@ -499,7 +556,6 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
                                         </a>
                                     </Button>
                                 )}
-                                {s.has?.link && s.link_url && <CopyButton text={s.link_url} label={t('نسخ رابط الفاتورة النهائية')} />}
                                 {s.chat_url && (
                                     <Button size="sm" variant="outline" asChild>
                                         <a href={s.chat_url} target="_blank" rel="noopener noreferrer" data-testid="open-chat">

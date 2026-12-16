@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Plan;
 use App\Support\Activity;
 use App\Support\PlanFeatures;
+use App\Support\Sectors;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -15,6 +16,7 @@ class PlanController extends Controller
     {
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
+            'name_en' => ['nullable', 'string', 'max:100'],
             'monthly_price' => ['required', 'numeric', 'min:0'],
             'yearly_price' => ['required', 'numeric', 'min:0'],
             'color' => ['nullable', 'string', 'max:30'],
@@ -52,7 +54,7 @@ class PlanController extends Controller
             'sector_id' => ['nullable', 'integer', 'exists:sectors,id'],
         ], [], ['sector_id' => __('القطاع')]);
 
-        $sector = $data['sector_id'] ?? \App\Support\Sectors::only()?->id;
+        $sector = $data['sector_id'] ?? Sectors::only()?->id;
 
         if (! $sector) {
             return back()->withInput()->withErrors(['sector_id' => __('اختر قطاع الباقة.')]);
@@ -61,6 +63,7 @@ class PlanController extends Controller
         Plan::create([
             'sector_id' => $sector,
             'name' => $data['name'],
+            'name_en' => filled($data['name_en'] ?? null) ? trim($data['name_en']) : null,
             'max_branches' => $data['max_branches'] ?? null,
             'max_employees' => $data['max_employees'] ?? null,
             'max_products' => $data['max_products'] ?? null,
@@ -87,6 +90,7 @@ class PlanController extends Controller
         $plan = Plan::findOrFail($id);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:100'],
+            'name_en' => ['nullable', 'string', 'max:100'],
             'monthly_price' => ['required', 'numeric', 'min:0'],
             'yearly_price' => ['required', 'numeric', 'min:0'],
             'color' => ['nullable', 'string', 'max:30'],
@@ -126,6 +130,7 @@ class PlanController extends Controller
 
         $plan->update($capabilities + $limits + [
             'name' => $data['name'],
+            'name_en' => filled($data['name_en'] ?? null) ? trim($data['name_en']) : null,
             'monthly_price' => $data['monthly_price'],
             'yearly_price' => $data['yearly_price'],
             'color' => $data['color'] ?? $plan->color,

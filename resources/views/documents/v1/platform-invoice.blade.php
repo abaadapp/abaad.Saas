@@ -63,10 +63,14 @@
     @include('documents.v1.partials.totals', ['totals' => $totals])
 
     @include('documents.v1.partials.close', ['panels' => $panels, 'paperUrl' => $paperUrl ?? ''])
-@endsection
 
-@if (trim((string) ($footerNote ?? '')) !== '')
-    @section('foot')
-        {{ $footerNote }}
-    @endsection
-@endif
+    {{--
+        تذييلُ فاتورة المنصّة يجري مع المحتوى ولا يُثبَّت أسفلَ الصفحة (`@section('foot')`): المحرّكُ ينقل الخاتمةَ
+        المثبَّتة إلى صفحةٍ جديدةٍ إن لم يتّسع لها ما بقي، ففاتورةٌ ببندٍ واحدٍ كانت تخرج صفحتين ثانيتُهما سطرُ
+        التذييل وحدَه. وهوامشُه مضغوطةٌ هنا لأنّ المحرّكَ يحجز نحو 6.5mm لكتلة الاسم المخفيّة في الطباعة —
+        فإن لم يبقَ ذلك القدرُ فتح صفحةً فارغة. والمحرّكُ المشتركُ وفواتيرُ التجّار لا تُمسّ.
+    --}}
+    @if (trim((string) ($footerNote ?? '')) !== '')
+        <div class="foot" style="margin-top: 0; padding-top: 0.5mm; line-height: 1.1; font-size: 7.5pt">{{ $footerNote }}</div>
+    @endif
+@endsection

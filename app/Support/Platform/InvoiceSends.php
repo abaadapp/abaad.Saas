@@ -79,26 +79,30 @@ final class InvoiceSends
         return $lead !== null && CrmWhatsApp::windowOpen($lead);
     }
 
-    /** ما يمنع هذا النوعَ لهذه الفاتورة — بلا رسمِ شيءٍ ولا نظرٍ إلى النافذة. `null` إن كان له ما يُرسَل */
+    /**
+     * ما يمنع هذا النوعَ لهذه الفاتورة — بلا رسمِ شيءٍ ولا نظرٍ إلى النافذة. `null` إن كان له ما يُرسَل.
+     *
+     * **الإرسالُ للعميل لما بعد تأكيد السداد:** كلُّ نوعٍ هنا — الفاتورةُ أو رابطُها أو اتفاقيّتُها أو ملفُّها — يُرسَل
+     * عن فاتورةٍ نهائيّةٍ مدفوعة. وما قبل السداد (المعاينة والطباعة والتحميل ومشاركةُ الوثيقة المبدئيّة ورابطِ
+     * التوقيع يدويًّا) له أبوابُه ولا يمرّ من هنا. يُسأل عند الصفّ، وتسأله مهمّةُ الطابور ثانيةً قبل أن تكلّم Meta.
+     */
     public static function contentBlocker(Invoice $invoice, string $kind): ?string
     {
         if ($invoice->status === Billing::CANCELLED) {
             return __('الفاتورة ملغاة.');
         }
+        if ($invoice->status !== Billing::PAID) {
+            return __('الفاتورة :n لم تُسدَّد بعد — الإرسالُ للعميل بعد تأكيد السداد. قبلَه حمّل الملفَّ أو شارك الوثيقةَ المبدئيّة يدويًّا.', ['n' => $invoice->number]);
+        }
         if ($kind === self::INVOICE) {
             return null;
         }
         if ($kind === self::LINK) {
-            return PlatformPaper::forInvoice($invoice) === null
-                ? __('هذه فاتورةٌ قديمةٌ بلا لقطةٍ مجمَّدة — لا رابطَ آمنًا لها؛ أرسل ملفَّها.')
-                : null;
+            return PlatformPaper::shareBlocker($invoice);
         }
         $linked = SubscriptionFile::linked($invoice);
         if ($linked['agreement'] === null && $linked['own'] === []) {
             return __('لا اتفاقيةَ موقّعةً ولا ملحقَ مرتبطٌ بهذه الفاتورة.');
-        }
-        if ($kind === self::FILE && $invoice->status !== Billing::PAID) {
-            return __('الفاتورة :n لم تُسدَّد بعد — الملفُّ الكامل للفاتورة النهائيّة المدفوعة.', ['n' => $invoice->number]);
         }
 
         return null;
@@ -314,14 +318,24 @@ final class InvoiceSends
             $blocked[$kind] = $invoice ? self::unavailable($business, $invoice, $kind) : __('لا فاتورةَ لهذه الشركة.');
         }
 
+        // يُنشأ الرابطُ هنا إن لم يكن (للمدفوعة وحدَها) — فتُقرأ حالُه بعد ذلك لا قبله
+        $link = $invoice ? PlatformPaper::shareUrl($invoice) : null;
+
         return [
             'line' => CrmWhatsApp::line() !== null,
             'window_open' => self::windowOpen($business),
             'blocked' => $blocked,
+            // الإرسالُ للعميل لما بعد تأكيد السداد — الواجهةُ تُغلق زرَّه قبلَه، والخادمُ يرفضه على كلّ حال
+            'paid' => $invoice?->status === Billing::PAID,
             // ما يصلح للمشاركة اليدويّة ولو أُغلقت النافذة: الملفُّ يُحمَّل والرابطُ يُنسخ
             'has' => $invoice ? array_map(fn (string $k) => self::contentBlocker($invoice, $k) === null, array_combine(self::KINDS, self::KINDS)) : [],
             'chat_url' => $phone ? 'https://wa.me/'.$phone : null,
-            'link_url' => $invoice ? PlatformPaper::shareUrl($invoice) : null,
+            'link_url' => $link,
+            'link' => $invoice ? [
+                'state' => PlatformPaper::shareState($invoice),
+                'expires_at' => $link ? $invoice->share_expires_at?->format('Y-m-d') : null,
+                'days' => PlatformPaper::linkDays(),
+            ] : null,
             'sends' => PlatformInvoiceSend::where('business_id', $business->id)->latest('id')->limit(12)->get()
                 ->map(fn (PlatformInvoiceSend $s) => [
                     'id' => $s->id, 'kind' => $s->kind, 'status' => $s->status, 'error' => $s->error,

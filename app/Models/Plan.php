@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Sectors;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -27,6 +28,18 @@ class Plan extends Model
 
     protected $guarded = [];
 
+    /**
+     * اسمُ الباقة بلغة الورقة — الإنجليزيّ إن وُجد، وإلّا العربيّ.
+     *
+     * يُقرأ عند إصدار ورقةٍ جديدة فقط؛ ما صدر قبلُ يحمل اسمه في لقطته ولا يتبدّل.
+     */
+    public function nameIn(string $language): string
+    {
+        $en = trim((string) $this->name_en);
+
+        return $language === 'en' && $en !== '' ? $en : (string) $this->name;
+    }
+
     protected $casts = ['features' => 'array', 'capabilities' => 'array', 'is_popular' => 'boolean', 'monthly_price' => 'decimal:3', 'yearly_price' => 'decimal:3'];
 
     /**
@@ -39,7 +52,7 @@ class Plan extends Model
     {
         static::creating(function (Plan $plan) {
             if (blank($plan->sector_id)) {
-                $plan->sector_id = \App\Support\Sectors::retail()->id;
+                $plan->sector_id = Sectors::retail()->id;
             }
         });
 

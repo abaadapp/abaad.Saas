@@ -201,8 +201,8 @@ export default function SubscriptionsIndex() {
                         </Button>
                         <Button asChild>
                             <SmartLink
-                                routeName="super-admin.businesses.create"
-                                href={route('super-admin.businesses.create')}
+                                routeName="super-admin.signup-requests.new"
+                                href={route('super-admin.signup-requests.new')}
                             >
                                 <Plus />
                                 {t('اشتراك جديد')}

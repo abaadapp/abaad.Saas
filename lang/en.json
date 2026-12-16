@@ -13868,5 +13868,22 @@
     "تركيب": "Installation",
     "عقد سنوي": "Annual contract",
     "خدمات": "Services",
-    "سُلِّم من هذه الفاتورة بمذكّرة :n — ألغِ مذكّرات التسليم قبل إلغائها.": "Goods were delivered from this invoice under note :n — cancel the delivery notes before cancelling it."
+    "سُلِّم من هذه الفاتورة بمذكّرة :n — ألغِ مذكّرات التسليم قبل إلغائها.": "Goods were delivered from this invoice under note :n — cancel the delivery notes before cancelling it.",
+    "إرسال الفاتورة النهائية للعميل بعد تأكيد السداد. قبله: عاين الفاتورة أو حمّلها وشاركها يدويًّا.": "The final invoice is sent to the customer after payment is confirmed. Before that: preview the invoice, or download it and share it manually.",
+    "الرابط الآمن للفاتورة النهائية": "Secure link of the final invoice",
+    "انتهت صلاحيته": "Expired",
+    "إصدار رابط جديد": "Issue a new link",
+    "الرابط الجديد يُبطل السابق، ويعيش :n يومًا. لا تتغيّر الفاتورة ولا نسختها المحفوظة.": "A new link invalidates the previous one and lasts :n days. The invoice and its archived copy do not change.",
+    "الفاتورة :n لم تُسدَّد بعد — الإرسالُ للعميل بعد تأكيد السداد. قبلَه حمّل الملفَّ أو شارك الوثيقةَ المبدئيّة يدويًّا.": "Invoice :n is not paid yet — sending to the customer comes after payment is confirmed. Before that, download the file or share the preliminary document manually.",
+    "بنودُ الفاتورة :n لا تساوي مبلغَها — لم تصدر. راجع السعرَ وأعد المحاولة.": "The lines of invoice :n do not add up to its amount — it was not issued. Check the price and try again.",
+    "تعذّر تثبيتُ بيانات الفاتورة :n فلم تصدر — لم يُكتب شيء. أعد المحاولة.": "The data of invoice :n could not be frozen, so it was not issued — nothing was written. Try again.",
+    "لا رابطَ لهذه الفاتورة.": "This invoice has no link.",
+    "الفاتورة :n لم تُسدَّد بعد — رابطُ الفاتورة النهائيّة يُعطى بعد تأكيد السداد.": "Invoice :n is not paid yet — the final invoice link is given after payment is confirmed.",
+    "رابطُ هذه الفاتورة ملغى — أعد إصدارَه أوّلًا.": "This invoice link was revoked — reissue it first.",
+    "انتهت صلاحيّةُ رابط هذه الفاتورة — أعد إصدارَه أوّلًا.": "This invoice link has expired — reissue it first.",
+    "أُلغي رابطُ الفاتورة — لم يعد يفتحها.": "The invoice link was revoked — it no longer opens it.",
+    "صدر رابطٌ جديد — الرابط السابق لم يعد يعمل.": "A new link was issued — the previous link no longer works.",
+    "اسم الباقة بالإنجليزيّة": "Plan name in English",
+    "تعذّر إلغاء الرابط.": "Could not revoke the link.",
+    "تعذّر إصدار رابط جديد.": "Could not issue a new link."
 }

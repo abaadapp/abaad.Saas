@@ -1077,9 +1077,9 @@ export default function CrmLeadShow() {
                             </Field>
                             <div className="flex flex-wrap justify-between gap-2">
                                 <SmartLink
-                                    routeName="super-admin.businesses.create"
+                                    routeName="super-admin.signup-requests.new"
                                     href={route(
-                                        "super-admin.businesses.create",
+                                        "super-admin.signup-requests.new",
                                     )}
                                 >
                                     <Button type="button" variant="outline">

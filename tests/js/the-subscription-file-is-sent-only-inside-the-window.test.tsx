@@ -13,6 +13,8 @@ import { pageProps } from "./setup";
  *   - خارجَها لا زرَّ إرسال: السببُ مكتوبٌ وتُعرض المشاركةُ اليدويّة (تحميل، فتح المحادثة).
  *   - «في الطابور» لا تُعرض على أنّها وصلت.
  *   - ملفٌّ ينقصه أصلٌ لا يُحمَّل كاملًا ويقول ما ينقصه.
+ *   - فاتورةٌ لم تُسدَّد: زرُّ «إرسال الفاتورة للعميل» مغلقٌ ويقول لماذا، ولا رابطَ نهائيًّا لها؛ والتحميلُ باقٍ.
+ *   - الرابطُ الآمن يُلغى ويُعاد إصدارُه من البطاقة، والملغى والمنتهي لا يُنسخان.
  */
 const inv = (over: Record<string, unknown> = {}) => ({
     id: 11,
@@ -49,7 +51,11 @@ const state = (over: Record<string, unknown> = {}) => ({
         send_url: "/send",
         archive_url: "/archive",
         addendum_url: "/addendum",
+        link_revoke_url: "/link/revoke",
+        link_reissue_url: "/link/reissue",
     },
+    paid: true,
+    link: { state: "active", expires_at: "2027-02-07", days: 30 },
     line: true,
     window_open: true,
     blocked: { invoice: null, contract: null, file: null, link: null },
@@ -353,5 +359,62 @@ describe("ملفّ الاشتراك", () => {
             "href",
             "/i.pdf",
         );
+    });
+    it("an unpaid invoice cannot be sent: the button is closed, the reason is written, and the PDF is still there", async () => {
+        const unpaid = "الفاتورة INV-P-0002 لم تُسدَّد بعد";
+        await mount(
+            state({
+                paid: false,
+                link: { state: "unavailable", expires_at: null, days: 30 },
+                link_url: null,
+                blocked: { invoice: unpaid, contract: unpaid, file: unpaid, link: unpaid },
+                has: { invoice: false, contract: false, file: false, link: false },
+            }),
+        );
+
+        expect(screen.getByTestId("send-documents-toggle")).toBeDisabled();
+        expect(screen.getByTestId("send-after-payment")).toHaveTextContent("بعد تأكيد السداد");
+        expect(screen.queryByTestId("send-documents")).toBeNull();
+        expect(screen.queryByTestId("send-documents-go")).toBeNull();
+        expect(screen.queryByTestId("invoice-link")).toBeNull();
+        // المعاينةُ والتحميلُ قبل السداد باقيان
+        expect(document.querySelector('a[href="/i.pdf"]')).not.toBeNull();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("the admin revokes the invoice link and issues a new one from the card", async () => {
+        const user = userEvent.setup();
+        await mount(
+            state(),
+            state({
+                link_url: null,
+                link: { state: "revoked", expires_at: null, days: 30 },
+                message: "أُلغي رابطُ الفاتورة — لم يعد يفتحها.",
+            }),
+            state({ link_url: "https://abaad.test/pi/new", link: { state: "active", expires_at: "2027-03-01", days: 30 } }),
+        );
+
+        const box = screen.getByTestId("invoice-link");
+        expect(box).toHaveTextContent("2027-02-07");
+        await user.click(screen.getByTestId("invoice-link-revoke"));
+        await waitFor(() => expect(screen.getByTestId("invoice-link")).toHaveTextContent("ملغى"));
+        expect(fetchMock.mock.calls[1][0]).toBe("/link/revoke");
+        expect(fetchMock.mock.calls[1][1].method).toBe("POST");
+        // الملغى لا يُنسخ ولا يُلغى ثانيةً — يُعاد إصدارُه
+        expect(screen.queryByRole("button", { name: /نسخ رابط الفاتورة النهائية/ })).toBeNull();
+        expect(screen.queryByTestId("invoice-link-revoke")).toBeNull();
+
+        await user.click(screen.getByTestId("invoice-link-reissue"));
+        await waitFor(() => expect(screen.getByTestId("invoice-link")).toHaveTextContent("2027-03-01"));
+        expect(fetchMock.mock.calls[2][0]).toBe("/link/reissue");
+        expect(screen.getByRole("button", { name: /نسخ رابط الفاتورة النهائية/ })).toBeInTheDocument();
+    });
+
+    it("an expired link is shown as expired and only a new one is offered", async () => {
+        await mount(state({ link_url: null, link: { state: "expired", expires_at: null, days: 30 } }));
+
+        expect(screen.getByTestId("invoice-link")).toHaveTextContent("انتهت صلاحيته");
+        expect(screen.queryByRole("button", { name: /نسخ رابط الفاتورة النهائية/ })).toBeNull();
+        expect(screen.getByTestId("invoice-link-reissue")).toBeEnabled();
     });
 });

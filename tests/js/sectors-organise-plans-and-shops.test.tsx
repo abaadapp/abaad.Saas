@@ -271,7 +271,7 @@ describe('صفحة القطاع', () => {
         render(<SectorShow />);
 
         expect(screen.getByTestId('sector-plans')).toHaveTextContent('الباقة الأساسية');
-        expect(screen.getByTestId('sector-add-business')).toHaveAttribute('href', '/super-admin.businesses.create/7');
+        expect(screen.getByTestId('sector-add-business')).toHaveAttribute('href', '/super-admin.signup-requests.new/7');
 
         await user.click(screen.getByRole('tab', { name: /الشركات والاشتراكات/ }));
         const table = screen.getByTestId('sector-businesses');

@@ -9,6 +9,7 @@ use App\Models\PlatformDocument;
 use App\Support\Activity;
 use App\Support\Agreements\UnifiedAgreement;
 use App\Support\Platform\InvoiceSends;
+use App\Support\Platform\PlatformPaper;
 use App\Support\Platform\SubscriptionFile;
 use DomainException;
 use Illuminate\Http\JsonResponse;
@@ -101,6 +102,31 @@ class SubscriptionFileController extends Controller
             'ok' => $ok, 'archive' => SubscriptionFile::archiveState($row),
             'message' => $ok ? __('حُفظت نسخةُ الفاتورة في ملفّ الشركة.') : __('تعذّر حفظُ نسخة الفاتورة — أعد المحاولة، والسببُ في سجلّ النظام.'),
         ] + $this->state($shop, $row), $ok ? 200 : 422);
+    }
+
+    /** يُلغي الرابطَ الآمن للفاتورة: لا يفتحها بعده، ولا تُمسّ الفاتورةُ ولا أصلُها المحفوظ */
+    public function revokeLink(int $business, int $invoice): JsonResponse
+    {
+        $shop = Business::findOrFail($business);
+        $row = SubscriptionFile::pick($shop, $invoice) ?? abort(404);
+        $row = PlatformPaper::revokeShare($row);
+
+        return response()->json(['message' => __('أُلغي رابطُ الفاتورة — لم يعد يفتحها.')] + $this->state($shop, $row));
+    }
+
+    /** رابطٌ جديدٌ للفاتورة المدفوعة يُبطل السابق — بعمرٍ من الإعداد أو ممّا كُتب */
+    public function reissueLink(Request $request, int $business, int $invoice): JsonResponse
+    {
+        $shop = Business::findOrFail($business);
+        $row = SubscriptionFile::pick($shop, $invoice) ?? abort(404);
+        $days = $request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:'.PlatformPaper::LINK_DAYS_MAX]])['days'] ?? null;
+        try {
+            PlatformPaper::reissueShare($row, $days !== null ? (int) $days : null);
+        } catch (DomainException $e) {
+            return response()->json(['message' => $e->getMessage()] + $this->state($shop, $row->fresh()), 422);
+        }
+
+        return response()->json(['message' => __('صدر رابطٌ جديد — الرابط السابق لم يعد يعمل.')] + $this->state($shop, $row->fresh()));
     }
 
     /** ملحقُ الفاتورة المختارة — يُجهَّز (أو يُعاد القائمُ) ويُعاد رابطُ توقيعه مرّةً */

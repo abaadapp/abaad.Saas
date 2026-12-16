@@ -54,7 +54,7 @@ export default function ServiceTerms({ rows, canApprove }: { rows: ServiceTerm[]
                     </a>
                 </Button>
                 <Button variant="outline" size="sm" asChild>
-                    <a href={route('super-admin.service-terms.book', { format: 'doc' })} data-testid="terms-book-doc">
+                    <a href={route('super-admin.service-terms.book', { format: 'docx' })} data-testid="terms-book-doc">
                         {t('نسخة Word قابلة للتعديل')}
                     </a>
                 </Button>

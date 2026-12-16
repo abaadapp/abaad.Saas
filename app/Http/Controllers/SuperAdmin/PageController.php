@@ -456,6 +456,7 @@ class PageController extends Controller
         return $plans->map(fn (Plan $p) => [
             'id' => $p->id,
             'name' => $p->name,
+            'name_en' => $p->name_en,
             'monthly' => (float) $p->monthly_price,
             'yearly' => (float) $p->yearly_price,
             'color' => $p->color,

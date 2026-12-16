@@ -296,6 +296,8 @@ final class SubscriptionFile
             'send_url' => route('super-admin.businesses.send-documents', $business->id),
             'archive_url' => $invoice ? route('super-admin.businesses.archive-invoice', [$business->id, $invoice->id]) : null,
             'addendum_url' => $invoice ? route('super-admin.businesses.invoice-addendum', [$business->id, $invoice->id]) : null,
+            'link_revoke_url' => $invoice ? route('super-admin.businesses.invoice-link.revoke', [$business->id, $invoice->id]) : null,
+            'link_reissue_url' => $invoice ? route('super-admin.businesses.invoice-link.reissue', [$business->id, $invoice->id]) : null,
         ];
     }
 

@@ -11,6 +11,7 @@ use App\Support\Addons\Entitlements;
 use App\Support\Addons\PricingPolicy;
 use App\Support\Agreements\Agreement;
 use App\Support\Agreements\UnifiedAgreement;
+use App\Support\Platform\PlatformInvoiceDesign;
 use App\Support\Platform\PlatformPaper;
 use App\Support\Platform\SubscriptionFile;
 use Carbon\CarbonInterface;
@@ -152,7 +153,7 @@ class Billing
             // ورقتُها تُجمَّد الآن: سعرُ الباقة والتصميمُ والشعارُ يتغيّرون غدًا، وما صدر لا يتغيّر
             PlatformPaper::freeze($invoice, 'renewal', [[
                 'type' => 'plan', 'code' => 'plan:'.$business->plan_id, 'unit' => $amount,
-                'name' => PlatformPaper::worded('تجديد اشتراك — :p', ['p' => $business->plan?->name ?? '—']),
+                'name' => PlatformPaper::worded('تجديد اشتراك — :p', ['p' => $business->plan?->nameIn(PlatformInvoiceDesign::language()) ?? '—']),
             ]], $cycle);
 
             $subscription = Subscription::create([
@@ -214,8 +215,8 @@ class Billing
             $invoice = self::issue($business, $amount, $to);
             PlatformPaper::freeze($invoice, 'upgrade', [[
                 'type' => 'plan', 'code' => 'plan:'.$to->id, 'unit' => $amount,
-                'name' => PlatformPaper::worded('ترقية الاشتراك إلى :p', ['p' => $to->name]),
-            ]], $cycle, $to->name);
+                'name' => PlatformPaper::worded('ترقية الاشتراك إلى :p', ['p' => $to->nameIn(PlatformInvoiceDesign::language())]),
+            ]], $cycle, $to->nameIn(PlatformInvoiceDesign::language()));
 
             $subscription = Subscription::create([
                 'business_id' => $business->id,

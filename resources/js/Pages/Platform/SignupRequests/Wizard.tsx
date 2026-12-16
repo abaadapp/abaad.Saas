@@ -39,6 +39,8 @@ interface Props {
     catalog: Catalog;
     draft: Detail | null;
     clientKey: string;
+    /** القطاعُ المحدَّد سلفًا لطلبٍ جديد — من صفحة القطاع */
+    sectorId?: number | null;
 }
 
 /**
@@ -58,12 +60,17 @@ export default function Wizard() {
         catalog,
         draft: saved,
         clientKey,
+        sectorId,
     } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
 
-    const [draft, setDraft] = useState<Draft>(() =>
-        hydrate(saved?.payload as Partial<Draft> | undefined),
-    );
+    const [draft, setDraft] = useState<Draft>(() => {
+        const d = hydrate(saved?.payload as Partial<Draft> | undefined);
+
+        return !saved && sectorId
+            ? { ...d, business: { ...d.business, sector_id: String(sectorId) } }
+            : d;
+    });
     const [detail, setDetail] = useState<Detail | null>(saved);
     const [step, setStep] = useState<StepKey>("company");
     const [visited, setVisited] = useState<Set<StepKey>>(

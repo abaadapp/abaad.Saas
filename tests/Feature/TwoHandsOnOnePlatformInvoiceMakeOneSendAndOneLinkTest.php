@@ -116,12 +116,16 @@ class TwoHandsOnOnePlatformInvoiceMakeOneSendAndOneLinkTest extends TestCase
     public function test_the_second_link_waits_for_the_invoice_row_and_returns_the_first_token(): void
     {
         [, $invoice] = $this->aFrozenInvoice('link-race@shop.om');
+        // الرابطُ للفاتورة النهائيّة المدفوعة وحدَها
+        Billing::markPaid($invoice);
+        $invoice = $invoice->fresh();
+        $until = now()->addDays(30)->toDateTimeString();
         $token = Str::random(48);
         $hash = hash('sha256', $token);
         $enc = Crypt::encryptString($token);
 
         $proc = $this->aFirstWindow(
-            "UPDATE invoices SET share_token_hash = '{$hash}', share_token_enc = '{$enc}' WHERE id = {$invoice->id} AND share_token_hash IS NULL;"
+            "UPDATE invoices SET share_token_hash = '{$hash}', share_token_enc = '{$enc}', share_expires_at = '{$until}' WHERE id = {$invoice->id} AND share_token_hash IS NULL;"
         );
         $started = microtime(true);
 

@@ -13,6 +13,7 @@ use App\Models\PlatformInvoiceSend;
 use App\Models\Setting;
 use App\Models\SignupRequestSend;
 use App\Models\Subscription;
+use App\Models\User;
 use App\Support\Addons\AddonOrders;
 use App\Support\Addons\Catalog;
 use App\Support\Addons\Entitlements;
@@ -25,10 +26,12 @@ use App\Support\Platform\PlatformPaper;
 use App\Support\Platform\SubscriptionFile;
 use App\Support\PlatformDocuments;
 use App\Support\Signup\SignupRequests;
+use App\Support\TenantTables;
 use DomainException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 use Tests\Support\SignsUnifiedAgreements;
 use Tests\Support\SignupRequestFixtures;
 use Tests\TestCase;
@@ -63,6 +66,12 @@ class EveryPlatformInvoiceKeepsItsOwnPaperAndItsOwnAgreementTest extends TestCas
     private function requireSignature(bool $on = true): void
     {
         Setting::updateOrCreate(['business_id' => null, 'key' => UnifiedAgreement::SETTING], ['value' => $on ? '1' : '0']);
+    }
+
+    /** بياناتٌ وهميّة: سجلٌّ تجاريّ ورقمٌ ضريبيّ للمنصّة */
+    private function sellerIdentity(): array
+    {
+        return ['legal_cr' => '1234567', 'billing_vat_number' => 'OM1100009999'];
     }
 
     private function paper(Invoice $invoice): string
@@ -487,10 +496,14 @@ class EveryPlatformInvoiceKeepsItsOwnPaperAndItsOwnAgreementTest extends TestCas
         $this->assertSame(0, PlatformInvoiceSend::whereIn('status', ['queued', 'sent', 'delivered', 'read'])->count());
     }
 
-    public function test_the_secure_link_shows_the_final_invoice_itself_and_dies_with_a_cancelled_invoice(): void
+    public function test_the_secure_link_shows_the_final_paid_invoice_itself_and_dies_with_a_cancelled_invoice(): void
     {
         [$shop] = $this->shop();
         $invoice = Billing::renew($shop, 'monthly')['invoice'];
+        $this->assertNull(PlatformPaper::shareUrl($invoice->fresh()), 'رابطُ الفاتورة النهائيّة قبل السداد');
+        $this->assertNull($invoice->fresh()->share_token_hash, 'كُتب رمزٌ لفاتورةٍ لم تُسدَّد');
+
+        Billing::markPaid($invoice);
         $url = PlatformPaper::shareUrl($invoice->fresh());
         $this->assertSame($url, PlatformPaper::shareUrl($invoice->fresh()), 'الرابطُ نفسُه في كلّ مرّة');
         $this->assertStringNotContainsString($invoice->number, $url);
@@ -502,8 +515,221 @@ class EveryPlatformInvoiceKeepsItsOwnPaperAndItsOwnAgreementTest extends TestCas
         $this->assertStringStartsWith('%PDF', $this->get($url.'/pdf')->assertOk()->getContent());
         $this->get(route('platform-invoice.show', str_repeat('a', 48)))->assertNotFound();
 
-        Billing::cancelRenewal($invoice->fresh());
+        Invoice::whereKey($invoice->id)->update(['status' => Billing::CANCELLED]);
         $this->get($url)->assertNotFound();
+        $this->get($url.'/pdf')->assertNotFound();
+    }
+
+    // ─────────────────────────── الإرسالُ لما بعد السداد ───────────────────────────
+
+    public function test_nothing_is_sent_to_the_customer_about_an_unpaid_invoice_by_the_server_the_screen_or_the_job(): void
+    {
+        $this->salesLine();
+        Http::fake(['*/media' => Http::response(['id' => 'M']), '*/messages' => Http::response(['messages' => [['id' => 'wamid.U']]])]);
+        [$shop] = $this->shop();
+        $this->window($shop);
+        $invoice = Billing::renew($shop, 'monthly')['invoice'];
+
+        // الشاشة: الزرُّ مغلق وكلُّ نوعٍ يقول السبب، والتحميلُ اليدويّ باقٍ
+        $state = $this->getJson(route('super-admin.businesses.send-documents.state', [$shop->id, 'invoice' => $invoice->id]))->assertOk()->json();
+        $this->assertFalse($state['paid']);
+        foreach (InvoiceSends::KINDS as $kind) {
+            $this->assertStringContainsString('لم تُسدَّد بعد', (string) $state['blocked'][$kind], $kind);
+        }
+        $this->assertNull($state['link_url']);
+        $this->assertSame('unavailable', $state['link']['state']);
+        $this->assertStringStartsWith('%PDF', $this->get($state['file']['invoice']['url'])->assertOk()->getContent(), 'المعاينةُ والتحميلُ قبل السداد');
+
+        // الخادم: الطلبُ يُكتب «غير متاح» ولا مهمّةَ تُصفّ
+        $out = $this->postJson(route('super-admin.businesses.send-documents', $shop->id), ['kinds' => ['invoice', 'link'], 'invoice' => $invoice->id])->assertOk()->json();
+        $this->assertSame(['unavailable', 'unavailable'], array_column($out['made'], 'state'));
+        Http::assertNothingSent();
+
+        // المهمّة: صفٌّ صُفَّ والفاتورةُ مدفوعةٌ ثمّ لم تعد كذلك قبل أن تعمل — لا يخرج شيء
+        $row = PlatformInvoiceSend::create([
+            'business_id' => $shop->id, 'invoice_id' => $invoice->id, 'kind' => InvoiceSends::INVOICE, 'language' => 'ar',
+            'phone' => InvoiceSends::phone($shop), 'status' => 'queued',
+        ]);
+        $this->assertFalse(InvoiceSends::deliver($row)['ok']);
+        $this->assertSame('unavailable', $row->fresh()->status);
+        $this->assertStringContainsString('لم تُسدَّد بعد', (string) $row->fresh()->error);
+        Http::assertNothingSent();
+
+        // وبعد تأكيد السداد يخرج
+        Billing::markPaid($invoice);
+        $paid = $this->postJson(route('super-admin.businesses.send-documents', $shop->id), ['kinds' => ['invoice'], 'invoice' => $invoice->id])->assertOk()->json();
+        $this->assertSame('queued', collect($paid['made'])->last()['state']);
+        $this->assertTrue($paid['paid']);
+    }
+
+    // ─────────────────────────── لا فاتورةَ جديدةً بلا لقطة ───────────────────────────
+
+    public function test_a_new_invoice_is_issued_with_its_snapshot_or_not_at_all_and_a_retry_makes_one_invoice(): void
+    {
+        [$shop] = $this->shop();
+        $fail = true;
+        Invoice::saving(function (Invoice $i) use (&$fail) {
+            if ($fail && $i->isDirty('paper')) {
+                throw new RuntimeException('disk full');
+            }
+        });
+
+        try {
+            Billing::renew($shop, 'monthly');
+            $this->fail('فاتورةٌ صدرت بلا لقطة');
+        } catch (DomainException $e) {
+            $this->assertStringContainsString('تعذّر تثبيتُ بيانات الفاتورة', $e->getMessage());
+        }
+        $this->assertSame(0, Invoice::where('business_id', $shop->id)->count(), 'بقيت فاتورةٌ يتيمة');
+        $this->assertSame(0, Subscription::where('business_id', $shop->id)->whereNotNull('invoice_id')->where('status', Billing::SUB_PENDING)->count());
+        try {
+            AddonOrders::orderManyFor($shop->fresh(), [['addon' => $this->addon('pos'), 'cycle' => 'monthly']], $this->platform);
+            $this->fail('فاتورةُ إضافةٍ صدرت بلا لقطة');
+        } catch (DomainException) {
+        }
+        $this->assertSame(0, Invoice::where('business_id', $shop->id)->count());
+
+        // إعادةُ المحاولة: فاتورةٌ واحدةٌ بالمبلغ نفسِه وبلقطتها — ولا رقمَ أُحرق
+        $fail = false;
+        $next = Billing::nextNumber();
+        $invoice = Billing::renew($shop->fresh(), 'monthly')['invoice']->fresh();
+        $this->assertSame(1, Invoice::where('business_id', $shop->id)->count());
+        $this->assertSame($next, $invoice->number);
+        $this->assertNotNull($invoice->paper);
+        $lines = $invoice->paper['quote']['lines'];
+        $this->assertEqualsWithDelta((float) $invoice->amount, array_sum(array_column($lines, 'total')), 0.0005, 'البنودُ لا تساوي الإجمالي');
+        $this->assertEqualsWithDelta((float) $invoice->amount, (float) $invoice->paper['quote']['total'], 0.0005);
+    }
+
+    public function test_lines_that_do_not_add_up_to_the_invoice_are_refused_and_an_old_invoice_is_left_alone(): void
+    {
+        [$shop] = $this->shop();
+        $old = Billing::issue($shop, 12.345);
+        $before = $old->fresh()->getAttributes();
+
+        try {
+            PlatformPaper::freeze($old, 'renewal', [['name' => 'بندٌ ناقص', 'unit' => 12.0]]);
+            $this->fail('جُمّدت ورقةٌ تخالف مبلغَ فاتورتها');
+        } catch (DomainException $e) {
+            $this->assertStringContainsString('لا تساوي مبلغَها', $e->getMessage());
+        }
+        try {
+            PlatformPaper::freeze($old, 'renewal', []);
+            $this->fail('جُمّدت ورقةٌ بلا بنود');
+        } catch (DomainException) {
+        }
+        $this->assertSame($before, $old->fresh()->getAttributes(), 'مُسّت فاتورةٌ قائمة');
+        $this->assertNull(PlatformPaper::forInvoice($old->fresh()), 'الفاتورةُ القديمةُ تبقى على قالبها');
+    }
+
+    // ─────────────────────────── حمايةُ رابط الفاتورة ───────────────────────────
+
+    public function test_the_platform_admin_revokes_and_reissues_an_invoice_link_and_the_old_one_dies_while_the_invoice_stays(): void
+    {
+        [$shop] = $this->shop();
+        $invoice = Billing::renew($shop, 'monthly')['invoice'];
+        Billing::markPaid($invoice);
+        $first = PlatformPaper::shareUrl($invoice->fresh());
+        $paper = $invoice->fresh()->paper;
+        $kept = PlatformAttachment::where('business_id', $shop->id)->orderBy('id')->get(['id', 'sha256', 'path'])->toArray();
+        $this->assertNotSame([], $kept, 'أصلُ الفاتورة المدفوعة لم يُحفظ');
+
+        // الإلغاء: الرابطُ لا يفتح، ولا يُنشأ غيرُه وحدَه، والإرسالُ به ممنوع
+        $state = $this->postJson(route('super-admin.businesses.invoice-link.revoke', [$shop->id, $invoice->id]))->assertOk()->json();
+        $this->assertSame('revoked', $state['link']['state']);
+        $this->assertNull($state['link_url']);
+        $this->assertStringContainsString('ملغى', (string) $state['blocked']['link']);
+        $this->assertNull(PlatformPaper::shareUrl($invoice->fresh()), 'عاد الرابطُ الملغى وحدَه');
+        $this->assertNull($invoice->fresh()->share_token_hash);
+
+        // إعادةُ الإصدار: رابطٌ آخر بعمرٍ جديد، والسابقُ ميّت
+        $again = $this->postJson(route('super-admin.businesses.invoice-link.reissue', [$shop->id, $invoice->id]), ['days' => 7])->assertOk()->json();
+        $second = $again['link_url'];
+        $this->assertSame('active', $again['link']['state']);
+        $this->assertSame(now()->addDays(7)->toDateString(), $again['link']['expires_at']);
+        $this->assertNotSame($first, $second);
+        // وإعادةُ إصدارٍ فوق رابطٍ حيّ تُبطله كذلك
+        $third = $this->postJson(route('super-admin.businesses.invoice-link.reissue', [$shop->id, $invoice->id]))->assertOk()->json('link_url');
+        $this->assertSame(now()->addDays(PlatformPaper::LINK_DAYS_DEFAULT)->toDateString(), $invoice->fresh()->share_expires_at->toDateString());
+
+        // الفاتورةُ نفسُها وأصلُها وبصمتُه كما كانت
+        $this->assertSame($paper, $invoice->fresh()->paper);
+        $this->assertSame($kept, PlatformAttachment::where('business_id', $shop->id)->orderBy('id')->get(['id', 'sha256', 'path'])->toArray());
+
+        auth()->forgetGuards();
+        $this->get($first)->assertNotFound();
+        $this->get($first.'/pdf')->assertNotFound();
+        $this->get($second)->assertNotFound();
+        $this->get($third)->assertOk();
+    }
+
+    public function test_an_invoice_link_expires_by_the_platform_setting_and_is_reissued_not_revived(): void
+    {
+        Setting::updateOrCreate(['business_id' => null, 'key' => PlatformPaper::LINK_DAYS_SETTING], ['value' => '3']);
+        [$shop] = $this->shop();
+        $invoice = Billing::renew($shop, 'monthly')['invoice'];
+        Billing::markPaid($invoice);
+        $url = PlatformPaper::shareUrl($invoice->fresh());
+        $this->assertSame(now()->addDays(3)->toDateString(), $invoice->fresh()->share_expires_at->toDateString());
+        $this->get($url)->assertOk();
+
+        $this->travel(4)->days();
+        $this->assertSame('expired', PlatformPaper::shareState($invoice->fresh()));
+        $this->assertNull(PlatformPaper::shareUrl($invoice->fresh()));
+        $this->assertStringContainsString('انتهت صلاحيّةُ', (string) InvoiceSends::contentBlocker($invoice->fresh(), InvoiceSends::LINK));
+        $this->get($url)->assertNotFound();
+        $this->get($url.'/pdf')->assertNotFound();
+
+        $new = PlatformPaper::reissueShare($invoice->fresh());
+        $this->assertNotSame($url, $new);
+        $this->get($new)->assertOk();
+        $this->get($url)->assertNotFound();
+    }
+
+    public function test_an_invoice_link_never_opens_or_changes_another_companys_invoice(): void
+    {
+        [$mine] = $this->shop();
+        [$other] = $this->shop('basic', 'other-link@shop.om');
+        $a = Billing::renew($mine, 'monthly')['invoice'];
+        $b = Billing::renew($other, 'monthly')['invoice'];
+        Billing::markPaid($a);
+        Billing::markPaid($b);
+        $urlA = PlatformPaper::shareUrl($a->fresh());
+        $urlB = PlatformPaper::shareUrl($b->fresh());
+
+        // فاتورةُ شركةٍ أخرى لا تُلغى ولا يُعاد إصدارُ رابطها من ملفّ هذه
+        $this->postJson(route('super-admin.businesses.invoice-link.revoke', [$mine->id, $b->id]))->assertNotFound();
+        $this->postJson(route('super-admin.businesses.invoice-link.reissue', [$mine->id, $b->id]))->assertNotFound();
+        $this->assertNotNull($b->fresh()->share_token_hash);
+
+        // ورابطُ هذه يفتح فاتورتَها وحدَها — وإلغاؤه لا يمسّ رابطَ الأخرى
+        $this->assertStringContainsString($a->number, $this->get($urlA)->assertOk()->getContent());
+        $this->assertStringNotContainsString($b->number, $this->get($urlA)->getContent());
+        PlatformPaper::revokeShare($a->fresh());
+        $this->get($urlA)->assertNotFound();
+        $this->assertStringContainsString($b->number, $this->get($urlB)->assertOk()->getContent());
+
+        // وغيرُ مدير المنصّة لا يبلغ البابين
+        $this->actingAs(User::factory()->create(['business_id' => $mine->id, 'role' => 'owner']));
+        $this->postJson(route('super-admin.businesses.invoice-link.reissue', [$mine->id, $a->id]))->assertForbidden();
+        $this->assertNull($a->fresh()->share_token_hash);
+    }
+
+    public function test_the_commercial_registration_and_tax_number_print_on_a_new_invoice_once_they_are_set(): void
+    {
+        [$shop] = $this->shop();
+        $bare = $this->paper(Billing::renew($shop, 'monthly')['invoice']);
+        $this->assertStringNotContainsString('1234567', $bare);
+
+        [$other] = $this->shop('basic', 'cr-vat@shop.om');
+        foreach ($this->sellerIdentity() as $key => $value) {
+            Setting::updateOrCreate(['business_id' => null, 'key' => $key], ['value' => $value]);
+        }
+        $html = $this->paper(Billing::renew($other, 'monthly')['invoice']);
+        $this->assertStringContainsString('1234567', $html, 'السجلُّ التجاريّ');
+        $this->assertStringContainsString('OM1100009999', $html, 'الرقمُ الضريبيّ');
+        // وما صدر قبل ضبطهما لا يتغيّر
+        $this->assertStringNotContainsString('1234567', $this->paper(Invoice::where('business_id', $shop->id)->firstOrFail()));
     }
 
     public function test_after_the_company_exists_the_signup_link_send_carries_the_final_invoice_link(): void
@@ -534,5 +760,30 @@ class EveryPlatformInvoiceKeepsItsOwnPaperAndItsOwnAgreementTest extends TestCas
         $this->assertSame(0, Invoice::where('business_id', $other->id)->count());
         $this->assertSame(0, PlatformAttachment::where('business_id', $other->id)->count());
         $this->assertSame(0, Subscription::where('business_id', $other->id)->where('status', Billing::SUB_PENDING)->count());
+    }
+
+    /**
+     * قرارُ المالك: سجلُّ الإرسال سجلُّ المنصّة — خارجَ نسخة التاجر المنفردة، وداخلَ النسخة الكاملة.
+     *
+     * والنسخةُ الكاملة `pg_dump` للقاعدة كلِّها بلا استثناء جدول، وأرشيفُ الملفّات يحمل `storage/app/private`
+     * (أصولُ الفواتير والاتفاقياتُ الموقّعة والتواقيع). فمن استثنى جدولًا من النسخة الكاملة أو أخرج المجلّدَ
+     * من الأرشيف أسقط هذا الحارس.
+     */
+    public function test_the_send_log_stays_out_of_a_merchants_own_backup_and_inside_the_whole_platform_backup(): void
+    {
+        $this->assertArrayHasKey('platform_invoice_sends', TenantTables::NOT_MINE);
+        $this->assertNotContains('platform_invoice_sends', TenantTables::all());
+
+        $dump = (string) file_get_contents(base_path('ops/backup/abaad-backup.sh'));
+        $this->assertStringContainsString('pg_dump -Fc --no-password "$DB"', $dump);
+        $this->assertDoesNotMatchRegularExpression('/--exclude-table|--exclude-schema|\s-T\s|--schema-only|--table[ =]/', $dump);
+
+        $files = (string) file_get_contents(base_path('ops/backup/abaad-backup'));
+        $this->assertStringContainsString('storage/app/public storage/app/private .env', $files);
+        $this->assertSame(1, preg_match_all('/--exclude=(\S+)/', $files, $m), 'أرشيفُ الملفّات يستثني مجلّدَ النسخ وحده');
+        $this->assertSame('storage/app/private/backups', $m[1][0]);
+
+        // وما يحفظه الأرشيف هو حيث تُكتب أصولُ الفواتير والاتفاقياتُ الموقّعة.
+        $this->assertSame(storage_path('app/private'), config('filesystems.disks.local.root'));
     }
 }

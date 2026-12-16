@@ -91,10 +91,13 @@ class TwoHandsOnOnePlatformInvoiceMakeOneSendAndOneLinkTest extends TestCase
         [$business, $invoice] = $this->aFrozenInvoice('send-race@shop.om');
         $admin = User::factory()->create(['role' => 'super_admin', 'business_id' => null]);
 
+        // بساعة التطبيق لا ساعة القاعدة: نافذةُ «قبل لحظات» تُقاس بها
+        $at = now()->toDateTimeString();
+
         $proc = $this->aFirstWindow(
             "SELECT id FROM businesses WHERE id = {$business->id} FOR UPDATE;"
             .'INSERT INTO platform_invoice_sends (business_id, invoice_id, kind, language, phone, status, attempts, created_at, updated_at)'
-            ." VALUES ({$business->id}, {$invoice->id}, 'link', 'ar', '96890000001', 'queued', 0, now(), now());"
+            ." VALUES ({$business->id}, {$invoice->id}, 'link', 'ar', '96890000001', 'queued', 0, '{$at}', '{$at}');"
         );
         $started = microtime(true);
 

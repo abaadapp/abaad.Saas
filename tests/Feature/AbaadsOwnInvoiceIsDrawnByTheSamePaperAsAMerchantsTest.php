@@ -131,7 +131,8 @@ class AbaadsOwnInvoiceIsDrawnByTheSamePaperAsAMerchantsTest extends TestCase
             'OMR', 'الباقة', 'شهريًّا',
             'ملاحظة للعميل: التسليم خلال يومين',
             'تحويل بنكي أو دفع إلكتروني', 'بنك الاختبار', '0011223344', 'OM810000000011223344',
-            $doc->request->ref,
+            // المرجعُ كاملًا في مجموعاتٍ من تسعة: كلمةٌ واحدةٌ طويلةٌ توسّع عمودَها فتركب على عمود البائع
+            implode(' ', str_split($doc->request->ref, 9)),
             'وليس فاتورةً ضريبية',              // ليست فاتورة ضريبيّة ولا إيرادًا
         ] as $needle) {
             $this->assertStringContainsString($needle, $html, "غابت: {$needle}");
@@ -228,7 +229,7 @@ class AbaadsOwnInvoiceIsDrawnByTheSamePaperAsAMerchantsTest extends TestCase
         $this->assertSame('A4', $res->json('size'));
         $this->assertStringContainsString('class="brandrule"', $html);
         $this->assertStringContainsString($invoice->number, $html);
-        $this->assertStringContainsString($r->ref, $html);
+        $this->assertStringContainsString(implode(' ', str_split($r->ref, 9)), $html);
         $this->assertStringContainsString('مدفوع', $html);
         $this->assertStringContainsString('0.000', $html, 'الباقي صفر');
 

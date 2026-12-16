@@ -27,7 +27,8 @@
                     @if (! empty($s['foot']))
                         <tfoot>
                             @foreach ($s['foot'] as [$k, $v])
-                                <tr><td colspan="{{ max(1, count($s['head']) - 1) }}"><b>{{ $k }}</b></td><td><b>{{ $v }}</b></td></tr>
+                                {{-- القيمةُ تلي عنوانَها مباشرةً: على الجوّال يُمرَّر الجدولُ أفقيًّا، والإجماليُّ لا يختبئ في آخر عمود --}}
+                                <tr><td><b>{{ $k }}</b></td><td colspan="{{ max(1, count($s['head']) - 1) }}"><b>{{ $v }}</b></td></tr>
                             @endforeach
                         </tfoot>
                     @endif

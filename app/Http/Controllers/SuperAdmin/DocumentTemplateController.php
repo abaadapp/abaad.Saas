@@ -9,6 +9,7 @@ use App\Models\PlatformDocumentTemplate;
 use App\Models\PlatformDocumentTemplateVersion;
 use App\Support\Activity;
 use App\Support\DocumentForms;
+use App\Support\Pdf;
 use App\Support\PlatformDocuments;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -227,6 +228,35 @@ class DocumentTemplateController extends Controller
         $t = PlatformDocumentTemplate::serviceTerms()->findOrFail($id);
 
         return response()->view('agreements.terms-preview', ['t' => $t])->header('Cache-Control', 'no-store, private')->header('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    /**
+     * كتابُ شروط الخدمات كلّها بلغتيها — للمراجعة القانونية. `?format=pdf` (الأصل) أو `doc` (HTML يفتحه وورد).
+     * قراءةٌ فقط: لا يكتب ولا يعتمد.
+     */
+    public function termsBook(Request $request): HttpResponse
+    {
+        $rows = PlatformDocumentTemplate::serviceTerms()->orderBy('section_sort')->orderBy('id')->get();
+        $format = $request->query('format') === 'doc' ? 'doc' : 'pdf';
+        $name = 'abaad-legal-terms-ar-en';
+
+        $was = app()->getLocale();
+        app()->setLocale('ar');
+        try {
+            $html = view('agreements.terms-book', ['rows' => $rows, 'date' => now()->toDateString(), 'format' => $format])->render();
+            if ($format === 'pdf') {
+                $response = Pdf::a4($html, $name);
+            } else {
+                $response = response($html, 200, [
+                    'Content-Type' => 'application/msword; charset=utf-8',
+                    'Content-Disposition' => 'attachment; filename="'.$name.'-editable.doc"',
+                ]);
+            }
+        } finally {
+            app()->setLocale($was);
+        }
+
+        return $response->header('Cache-Control', 'no-store, private')->header('X-Robots-Tag', 'noindex, nofollow');
     }
 
     /** صفحةُ التوقيع كما يراها العميل — من الإصدار الحاليّ، بلا مستندٍ يُكتب ولا توقيعٍ يُرسل */

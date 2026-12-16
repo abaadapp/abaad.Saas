@@ -266,6 +266,7 @@ export default function PlatformInvoiceWorkbench({
                     fontField="font_scale"
                     toggles={TOGGLES}
                     preserveState
+                    platform
                     // بعد الحفظ تُعاد الورقةُ بالتصميم الجديد — ولا تمسّ ما صدر
                     onSaved={() => setVersion((v) => v + 1)}
                     note={

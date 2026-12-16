@@ -43,6 +43,65 @@ final class SignupQuote
         return round($baisa / 1000, 3);
     }
 
+    /** أقصى عددٍ من البنود الماليّة المخصّصة في عرضٍ واحد */
+    public const MAX_CUSTOM_LINES = 10;
+
+    /**
+     * البنودُ الماليّة المخصّصة — اسمٌ وعددٌ وسعرُ وحدةٍ ومرّةٌ أو تتكرّر، **ولا تفتح شيئًا**.
+     *
+     * بندٌ ماليٌّ حرٌّ كسطرٍ يُضاف إلى فاتورة عميل: يدخل المجموعَ والخصمَ والضريبةَ كرسوم التأسيس، ولا يمرّ من
+     * الكتالوج ولا يُعدّ ميزةً ولا إضافةً ولا حدًّا — فبندٌ اسمُه «نقطة البيع» لا يفتح نقطةَ البيع. وكلُّ ما يفتح
+     * يقرأ أسطرَ النوع `addon` وحدَها (`features` هنا و`SignupRequests::invoiceFor` و`UnifiedAgreement::services`).
+     *
+     * @return list<array{name: string, quantity: int, unit: int, recurring: bool}> المبالغُ بالبيسة
+     *
+     * @throws DomainException
+     */
+    public static function customLines(array $pricing): array
+    {
+        $rows = $pricing['custom_lines'] ?? [];
+        if ($rows === null || $rows === '') {
+            return [];
+        }
+        if (! is_array($rows) || ! array_is_list($rows)) {
+            throw new DomainException(__('البنود الماليّة المخصّصة غيرُ صالحة.'));
+        }
+        if (count($rows) > self::MAX_CUSTOM_LINES) {
+            throw new DomainException(__('البنود الماليّة المخصّصة حتى :max بنود.', ['max' => self::MAX_CUSTOM_LINES]));
+        }
+
+        $out = [];
+        foreach ($rows as $row) {
+            $row = (array) $row;
+            $name = trim((string) ($row['name'] ?? ''));
+            if (mb_strlen($name) < 2 || mb_strlen($name) > 120) {
+                throw new DomainException(__('اسمُ البند الماليّ بين 2 و120 حرفًا.'));
+            }
+
+            $qty = $row['quantity'] ?? 1;
+            if (! is_numeric($qty) || (float) $qty != floor((float) $qty) || (int) $qty < 1 || (int) $qty > 999) {
+                throw new DomainException(__('عددُ البند الماليّ عددٌ صحيحٌ بين 1 و999.'));
+            }
+
+            $unit = $row['unit'] ?? null;
+            if (! is_numeric($unit) || (float) $unit < 0 || (float) $unit > 1000000 || abs(round((float) $unit, 3) - (float) $unit) > 1e-9) {
+                throw new DomainException(__('سعرُ وحدة البند الماليّ رقمٌ لا يقلّ عن 0 بثلاث منازلَ عشريّةٍ على الأكثر.'));
+            }
+
+            /*
+             * مرّةً واحدةً فقط: فاتورةُ التجديد (`Billing::renew`) لا تحمل بنودًا مخصّصة، فبندٌ «يتكرّر» يُكتب في
+             * الاتفاقية ولا يُفوتَر عند التجديد — وعدٌ لا يُنفَّذ. ما يتكرّر يُباع إضافةً من الكتالوج.
+             */
+            if (filter_var($row['recurring'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+                throw new DomainException(__('البند الماليّ المخصّص لمرّةٍ واحدة — ما يتكرّر مع التجديد يُضاف إضافةً من الكتالوج.'));
+            }
+
+            $out[] = ['name' => $name, 'quantity' => (int) $qty, 'unit' => self::baisa($unit), 'recurring' => false];
+        }
+
+        return $out;
+    }
+
     /**
      * @param  array<string, mixed>  $payload  مسوّدةُ الطلب
      * @return array<string, mixed>
@@ -212,6 +271,33 @@ final class SignupQuote
             $oneTime += $setup;
         }
 
+        /*
+         * البنودُ الماليّة المخصّصة: كرسوم التأسيس تدخل المجموعَ فيُطبَّق عليها الخصمُ والضريبة، ولا شيءَ يُفتح بها.
+         * ما تكرّر مع الدورة يدخل التجديد (`$customRenewal`)؛ وما كان مرّةً يُقيَّد في `custom_one_time` لا في `one_time`:
+         * هذا الأخيرُ «رسومُ التأسيس» تُكتب في اتفاق الشركة وتُسمّى بهذا الاسم على الورقة والاتفاقيّة.
+         */
+        $customLines = [];
+        $customRenewal = 0;
+        $customOneTime = 0;
+        $customRenewalRows = [];
+        foreach (self::customLines($pricing) as $i => $c) {
+            $total = $c['unit'] * $c['quantity'];
+            $line = [
+                'type' => 'custom', 'code' => 'custom:'.($i + 1), 'name' => $c['name'],
+                'quantity' => $c['quantity'], 'unit' => self::omr($c['unit']), 'total' => self::omr($total), 'recurring' => $c['recurring'],
+            ];
+            if ($c['recurring']) {
+                $line['cycle'] = $cycle;
+                $customRenewal += $total;
+                $customRenewalRows[] = ['name' => $c['name'], 'quantity' => $c['quantity'], 'unit' => self::omr($c['unit']), 'amount' => self::omr($total)];
+            } else {
+                $customOneTime += $total;
+            }
+            $customLines[] = $line;
+            $subtotal += $total;
+        }
+        $lines = array_merge($lines, $customLines);
+
         // الخصم: السعرُ النهائيّ المتَّفق عليه أوّلًا، وإلّا مبلغٌ ثابتٌ أو نسبة
         $discount = 0;
         $discountType = null;
@@ -268,7 +354,7 @@ final class SignupQuote
          * لا تُضاف إليها ضريبةٌ اليوم — فلا تُعدّ في مبلغ التجديد، ويُقال ذلك إن ضُبطت نسبة.
          */
         $addonsRenewal = $recurring - $planRenewal;
-        $renewal = $recurring;
+        $renewal = $recurring + $customRenewal;
 
         return [
             'mode' => $mode,
@@ -288,8 +374,11 @@ final class SignupQuote
                 'plan' => self::omr($planRenewal),
                 'addons' => $renewalAddons,
                 'addons_total' => self::omr($addonsRenewal),
+                'custom' => $customRenewalRows,
+                'custom_total' => self::omr($customRenewal),
                 'total' => self::omr($renewal),
                 'one_time' => self::omr($oneTime),
+                'custom_one_time' => self::omr($customOneTime),
                 'first_cycle_discount' => self::omr($discount),
                 'tax_on_renewal' => false,
             ],

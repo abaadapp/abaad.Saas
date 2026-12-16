@@ -26,7 +26,9 @@ import type { BusinessOptions } from "../../Businesses/partials/BusinessForm";
 import {
     STEP_LABELS,
     toPayload,
+    EMPTY_CUSTOM_LINE,
     type AddonRow,
+    type CustomLine,
     type Draft,
     type StepKey,
 } from "./wizard";
@@ -178,6 +180,13 @@ export interface Quote {
             amount: number;
         }[];
         addons_total: number;
+        /** بنودٌ ماليّةٌ مخصّصةٌ تتكرّر مع الدورة */
+        custom?: {
+            name: string;
+            quantity: number;
+            unit: number;
+            amount: number;
+        }[];
         total: number;
         one_time: number;
         first_cycle_discount: number;
@@ -1239,6 +1248,18 @@ export function RenewalBreakdown({ quote }: { quote: Quote }) {
                                 <dd dir="ltr">{money(a.amount, currency)}</dd>
                             </div>
                         ))}
+                        {(b.custom ?? []).map((c, i) => (
+                            <div
+                                key={`custom-${i}`}
+                                className="flex justify-between gap-3"
+                            >
+                                <dt className="text-[#6b7280]">
+                                    {t("تجديد")} {c.name}
+                                    {c.quantity > 1 ? ` × ${c.quantity}` : ""}
+                                </dt>
+                                <dd dir="ltr">{money(c.amount, currency)}</dd>
+                            </div>
+                        ))}
                         <div className="flex justify-between gap-3 border-t pt-1 font-semibold">
                             <dt>{t("إجمالي التجديد")}</dt>
                             <dd dir="ltr">{money(b.total, currency)}</dd>
@@ -1272,6 +1293,139 @@ export function RenewalBreakdown({ quote }: { quote: Quote }) {
                 </p>
             ))}
         </div>
+    );
+}
+
+/**
+ * بنودٌ ماليّةٌ مخصّصة — كسطرٍ يُضاف إلى فاتورة عميل: اسمٌ وعددٌ وسعرُ وحدةٍ ومرّةٌ أو مع التجديد.
+ * مبلغٌ فقط: لا تفتح خدمةً ولا صلاحيّةً حتى لو سُمّيت باسم إضافة.
+ */
+function CustomLines({
+    lines,
+    errors,
+    locked,
+    set,
+}: {
+    lines: CustomLine[];
+    errors: Record<string, string>;
+    locked: boolean;
+    set: (path: string, value: unknown) => void;
+}) {
+    const t = useTranslate();
+    const patch = (i: number, k: keyof CustomLine, v: string | boolean) =>
+        set(
+            "pricing.custom_lines",
+            lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)),
+        );
+
+    return (
+        <fieldset
+            disabled={locked}
+            className="min-w-0 space-y-3 border-t pt-4"
+            data-testid="custom-lines"
+        >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <legend className="text-sm font-semibold">
+                        {t("بنود ماليّة مخصّصة")}
+                    </legend>
+                    <p className="text-[12px] text-[#6b7280]">
+                        {t("بندٌ ماليّ فقط — لا يفتح أيّ خدمة أو صلاحيّة")}
+                    </p>
+                </div>
+                {lines.length < 10 && (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        data-testid="custom-line-add"
+                        onClick={() =>
+                            set("pricing.custom_lines", [
+                                ...lines,
+                                { ...EMPTY_CUSTOM_LINE },
+                            ])
+                        }
+                    >
+                        {t("إضافة بند")}
+                    </Button>
+                )}
+            </div>
+            {lines.map((l, i) => (
+                <div
+                    key={i}
+                    className="space-y-2 rounded-lg border border-[#e5e7eb] p-3"
+                    data-testid={`custom-line-${i}`}
+                >
+                    <div className="grid gap-3 sm:grid-cols-[1fr_5.5rem_8rem]">
+                        <Field
+                            label="اسم البند"
+                            error={errors[`pricing.custom_lines.${i}.name`]}
+                        >
+                            <Input
+                                value={l.name}
+                                maxLength={120}
+                                data-testid={`custom-line-${i}-name`}
+                                onChange={(e) =>
+                                    patch(i, "name", e.target.value)
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="الكمية"
+                            error={errors[`pricing.custom_lines.${i}.quantity`]}
+                        >
+                            <Input
+                                type="number"
+                                step="1"
+                                min={1}
+                                max={999}
+                                dir="ltr"
+                                data-testid={`custom-line-${i}-qty`}
+                                value={l.quantity}
+                                onChange={(e) =>
+                                    patch(i, "quantity", e.target.value)
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="سعر الوحدة"
+                            error={errors[`pricing.custom_lines.${i}.unit`]}
+                        >
+                            <Input
+                                type="number"
+                                step="0.001"
+                                min={0}
+                                dir="ltr"
+                                data-testid={`custom-line-${i}-unit`}
+                                value={l.unit}
+                                onChange={(e) =>
+                                    patch(i, "unit", e.target.value)
+                                }
+                            />
+                        </Field>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs text-muted-foreground">
+                            {t("يُفوتَر مرّةً واحدة — لا يتكرّر مع التجديد")}
+                        </span>
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            data-testid={`custom-line-${i}-remove`}
+                            onClick={() =>
+                                set(
+                                    "pricing.custom_lines",
+                                    lines.filter((_, j) => j !== i),
+                                )
+                            }
+                        >
+                            {t("حذف البند")}
+                        </Button>
+                    </div>
+                </div>
+            ))}
+        </fieldset>
     );
 }
 
@@ -1427,6 +1581,12 @@ export function PricingStep({
                         />
                     </Field>
                 </Grid>
+                <CustomLines
+                    lines={p.custom_lines}
+                    errors={errors}
+                    locked={locked}
+                    set={set}
+                />
             </Card>
 
             <Card className="p-6">

@@ -58,6 +58,10 @@ describe('InvoiceDesignDialog', () => {
 
         expect(screen.getByText('شعار الفاتورة')).toBeInTheDocument();
         expect(screen.getByText('حجم الخط')).toBeInTheDocument();
+        // التاجرُ يبقى «المتجر» حرفًا
+        expect(screen.getByText('اسم المتجر في الفاتورة')).toBeInTheDocument();
+        expect(screen.getByText('سطر تحت اسم المتجر')).toBeInTheDocument();
+        expect(screen.queryByText('اسم المنصّة في الفاتورة')).not.toBeInTheDocument();
         expect(screen.queryByLabelText('اللون الأساسي')).not.toBeInTheDocument();
         expect(screen.queryByTestId('design-preview')).not.toBeInTheDocument();
 
@@ -81,8 +85,9 @@ describe('InvoiceDesignDialog', () => {
                 design={platform}
                 saveRoute="/platform/design"
                 previewRoute="/platform/design/preview"
-                fields={['display_name', 'language', 'font', 'colors', 'toggles']}
+                fields={['display_name', 'language', 'header', 'font', 'colors', 'toggles']}
                 fontField="font_scale"
+                platform
                 toggles={[
                     { key: 'show_logo', label: 'إظهار الشعار' },
                     { key: 'show_cr', label: 'السجل التجاري', locked: true },
@@ -93,6 +98,10 @@ describe('InvoiceDesignDialog', () => {
         );
 
         expect(screen.queryByText('شعار الفاتورة')).not.toBeInTheDocument();
+        // وللمنصّة التسميتان تقولان «المنصّة» لا «المتجر»
+        expect(screen.getByText('اسم المنصّة في الفاتورة')).toBeInTheDocument();
+        expect(screen.getByText('سطر تحت اسم المنصّة')).toBeInTheDocument();
+        expect(screen.queryByText('اسم المتجر في الفاتورة')).not.toBeInTheDocument();
         expect(screen.getByLabelText('اللون الأساسي')).toBeInTheDocument();
         const cr = screen.getByLabelText('السجل التجاري') as HTMLInputElement;
         expect(cr.checked).toBe(true);

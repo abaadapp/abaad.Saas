@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Download, FileStack, MessageCircle, Send } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Archive as ArchiveIcon, Download, FileStack, MessageCircle, Send } from 'lucide-react';
 import CopyButton from '@/Components/CopyButton';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -9,29 +9,99 @@ import { useTranslate } from '@/lib/i18n';
 
 type Kind = 'invoice' | 'contract' | 'file' | 'link';
 
+type Archive = 'not_due' | 'kept' | 'regenerated' | 'lost' | 'missing';
+
+interface InvoiceRow {
+    id: number;
+    number: string;
+    amount: string | number | null;
+    issued_at: string | null;
+    paid: boolean;
+    kind: string;
+    note: string | null;
+    new_paper: boolean;
+    archive: Archive;
+}
+
+interface Doc {
+    number: string;
+    signer?: string | null;
+    signer_role?: string | null;
+    signed_at: string | null;
+    url: string;
+}
+
+interface Pending {
+    required: boolean;
+    number: string | null;
+    status: string;
+    show_url: string | null;
+    blockers: string[];
+}
+
 interface State {
     file: {
-        invoice: { number: string; paid: boolean; archived: boolean; url: string } | null;
-        agreement: { number: string; signer: string | null; signer_role: string | null; signed_at: string | null; url: string } | null;
-        addenda: { number: string; signed_at: string | null; url: string }[];
+        invoice: (InvoiceRow & { url: string }) | null;
+        invoices: InvoiceRow[];
+        agreement: Doc | null;
+        own: Doc[];
+        addenda: Doc[];
+        pending_addendum: Pending | null;
         missing: string[];
         full_url: string;
         send_url: string;
+        archive_url: string;
+        addendum_url: string;
     };
     line: boolean;
     window_open: boolean;
     blocked: Record<Kind, string | null>;
+    has: Record<Kind, boolean>;
     chat_url: string | null;
     link_url: string | null;
-    sends: { id: number; kind: string; status: string; error: string | null; at: string | null }[];
-    made?: { kind: string; state: string; message: string | null; manual_url: string | null }[];
+    sends: {
+        id: number;
+        kind: string;
+        status: string;
+        error: string | null;
+        invoice?: string | null;
+        at: string | null;
+    }[];
+    made?: { kind: string; state: string; message: string | null }[];
 }
+
+const INVOICE_KIND: Record<string, string> = {
+    first: 'الاشتراك الأول',
+    renewal: 'تجديد',
+    upgrade: 'ترقية',
+    addon: 'إضافات',
+    addon_renewal: 'تجديد إضافة',
+    messages: 'حزمة رسائل',
+    subscription: 'اشتراك',
+};
+
+const ARCHIVE: Record<string, { label: string; variant: 'neutral' | 'warning' | 'danger' }> = {
+    kept: { label: 'محفوظة بأصلها', variant: 'neutral' },
+    regenerated: {
+        label: 'محفوظة — أُعيد توليدها (الأصل الأول ضاع)',
+        variant: 'warning',
+    },
+    lost: {
+        label: 'الأصل المحفوظ ضاع أو تغيّر — لا يُقدَّم على أنه الأصل',
+        variant: 'danger',
+    },
+    missing: { label: 'لم تُحفظ بعد', variant: 'warning' },
+};
 
 /** ما يختاره المدير — «الفاتورة والاتفاقية» ملفّان برسالتين، لكلٍّ حالُها */
 const CHOICES: { key: string; label: string; kinds: Kind[] }[] = [
     { key: 'invoice', label: 'الفاتورة النهائية PDF', kinds: ['invoice'] },
     { key: 'contract', label: 'الاتفاقية الموقّعة', kinds: ['contract'] },
-    { key: 'both', label: 'الفاتورة والاتفاقية معًا', kinds: ['invoice', 'contract'] },
+    {
+        key: 'both',
+        label: 'الفاتورة والاتفاقية معًا',
+        kinds: ['invoice', 'contract'],
+    },
     { key: 'file', label: 'ملف الاشتراك الكامل', kinds: ['file'] },
     { key: 'link', label: 'الرابط الآمن', kinds: ['link'] },
 ];
@@ -65,20 +135,35 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
     const t = useTranslate();
     const [s, setS] = useState<State | null>(null);
     const [error, setError] = useState<string | null>(null);
+    const [notice, setNotice] = useState<string | null>(null);
+    const [signLink, setSignLink] = useState<string | null>(null);
     const [open, setOpen] = useState(false);
     const [choice, setChoice] = useState('invoice');
     const [busy, setBusy] = useState(false);
+    const [invoiceId, setInvoiceId] = useState<number | null>(null);
+    const seq = useRef(0);
 
-    const load = useCallback(async () => {
-        try {
-            const r = await fetch(stateUrl, { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
-            if (!r.ok) throw new Error(String(r.status));
-            setS((await r.json()) as State);
-            setError(null);
-        } catch {
-            setError('تعذّر تحميل ملف الاشتراك — أعد المحاولة.');
-        }
-    }, [stateUrl]);
+    const load = useCallback(
+        async (invoice: number | null = null) => {
+            const mine = ++seq.current;
+            const url = invoice ? `${stateUrl}${stateUrl.includes('?') ? '&' : '?'}invoice=${invoice}` : stateUrl;
+            try {
+                const r = await fetch(url, {
+                    headers: { Accept: 'application/json' },
+                    credentials: 'same-origin',
+                });
+                if (!r.ok) throw new Error(String(r.status));
+                const body = (await r.json()) as State;
+                if (mine !== seq.current) return;
+                setS(body);
+                setInvoiceId(body.file.invoice?.id ?? invoice);
+                setError(null);
+            } catch {
+                if (mine === seq.current) setError('تعذّر تحميل ملف الاشتراك — أعد المحاولة.');
+            }
+        },
+        [stateUrl],
+    );
 
     useEffect(() => {
         void load();
@@ -96,41 +181,99 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
     if (!s) return null;
 
     const { file } = s;
+    const inv = file.invoice;
     const picked = CHOICES.find((c) => c.key === choice) ?? CHOICES[0];
     const why = picked.kinds.map((k) => s.blocked[k]).find((w) => !!w) ?? null;
+    const canFull = file.missing.length === 0 && s.has?.file !== false;
 
-    const send = async () => {
+    const choose = (id: number) => {
+        setNotice(null);
+        setSignLink(null);
+        setInvoiceId(id);
+        void load(id);
+    };
+
+    /** يُرسل طلبًا ويقرأ ردَّه: ما فيه `file` يحلّ محلّ الحالة، وما سواه رسالة */
+    const post = async (url: string, payload: Record<string, unknown>, fail: string) => {
         setBusy(true);
+        setNotice(null);
         try {
-            const r = await fetch(file.send_url, {
+            const r = await fetch(url, {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...csrfHeaders() },
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    ...csrfHeaders(),
+                },
                 credentials: 'same-origin',
-                body: JSON.stringify({ kinds: picked.kinds }),
+                body: JSON.stringify(payload),
             });
-            const body = await r.json().catch(() => ({}));
+            const body = (await r.json().catch(() => ({}))) as Partial<State> & {
+                message?: string;
+                sign_url?: string | null;
+            };
             if (!r.ok) {
-                setError((body as { message?: string }).message ?? 'تعذّر الإرسال.');
-                return;
+                setError(body.message ?? fail);
+                return null;
             }
             setError(null);
-            setS(body as State);
+            if (body.file) setS(body as State);
+
+            return body;
         } catch {
-            setError('تعذّر الإرسال.');
+            setError(fail);
+
+            return null;
         } finally {
             setBusy(false);
         }
     };
 
+    const send = async () => {
+        if (!inv) return;
+        await post(file.send_url, { kinds: picked.kinds, invoice: inv.id }, 'تعذّر الإرسال.');
+    };
+
+    const keep = async () => {
+        const body = await post(file.archive_url, {}, 'تعذّرت إعادة حفظ النسخة.');
+        if (body?.message) setNotice(body.message);
+    };
+
+    const prepare = async () => {
+        const body = await post(file.addendum_url, {}, 'تعذّر تجهيز الملحق.');
+        if (body) setSignLink(body.sign_url ?? null);
+    };
+
+    const pending = file.pending_addendum && file.pending_addendum.status !== 'signed' ? file.pending_addendum : null;
+    const docLink = (d: Doc) => (
+        <a href={d.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline">
+            <Download className="size-3.5" />
+            PDF
+        </a>
+    );
+    const docRow = (d: Doc, label: string) => (
+        <li key={`${label}-${d.number}`} className="flex flex-wrap items-center gap-2">
+            <span className="text-[12px] text-[#6b7280]">{t(label)}</span>
+            <span dir="ltr" className="font-mono text-[13px]">
+                {d.number}
+            </span>
+            <span dir="ltr" className="text-[12px] text-[#6b7280]">
+                {d.signed_at}
+            </span>
+            {docLink(d)}
+        </li>
+    );
+    const arch = inv ? ARCHIVE[inv.archive] : undefined;
+
     return (
         <Card className="mt-6 space-y-4 p-5" data-testid="subscription-file">
             <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0">
                     <h2 className="text-[15px] font-semibold text-[#111]">{t('ملف الاشتراك')}</h2>
                     <p className="text-sm text-[#6b7280]">{t('الفاتورة النهائية والاتفاقية الموقّعة وملحقاتها — محفوظةٌ بأصولها، وكلٌّ منها يُحمَّل وحده.')}</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                    {file.missing.length === 0 ? (
+                    {canFull ? (
                         <Button size="sm" asChild>
                             <a href={file.full_url} target="_blank" rel="noopener noreferrer" data-testid="subscription-file-full">
                                 <FileStack />
@@ -143,12 +286,30 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
                             {t('تحميل ملف الاشتراك الكامل')}
                         </Button>
                     )}
-                    <Button size="sm" variant="outline" onClick={() => setOpen((v) => !v)} data-testid="send-documents-toggle">
+                    <Button size="sm" variant="outline" onClick={() => setOpen((v) => !v)} data-testid="send-documents-toggle" disabled={!inv}>
                         <Send />
                         {t('إرسال الفاتورة للعميل')}
                     </Button>
                 </div>
             </div>
+
+            {file.invoices.length > 0 && (
+                <label className="block text-sm">
+                    <span className="mb-1 block text-[12px] text-[#6b7280]">{t('الفاتورة')}</span>
+                    <select
+                        className="w-full max-w-full rounded-lg border border-[#d1d5db] bg-white px-3 py-2 text-[13px] sm:max-w-xl"
+                        value={invoiceId ?? inv?.id ?? ''}
+                        onChange={(e) => choose(Number(e.target.value))}
+                        data-testid="invoice-chooser"
+                    >
+                        {file.invoices.map((i) => (
+                            <option key={i.id} value={i.id}>
+                                {`${i.number} — ${t(INVOICE_KIND[i.kind] ?? i.kind)}${i.amount != null ? ` — ${i.amount}` : ''} — ${t(i.paid ? 'مدفوعة' : 'غير مدفوعة')}`}
+                            </option>
+                        ))}
+                    </select>
+                </label>
+            )}
 
             {file.missing.length > 0 && (
                 <ul className="rounded-lg border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-[13px] text-[#92400e]" data-testid="subscription-file-missing">
@@ -159,31 +320,42 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
             )}
 
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
-                <div className="rounded-lg border border-[var(--ui-border,#ececec)] p-3">
+                <div className="min-w-0 rounded-lg border border-[var(--ui-border,#ececec)] p-3">
                     <dt className="text-[12px] text-[#6b7280]">{t('الفاتورة النهائية')}</dt>
                     <dd className="mt-1 flex flex-wrap items-center gap-2">
-                        {file.invoice ? (
+                        {inv ? (
                             <>
                                 <span dir="ltr" className="font-mono text-[13px]">
-                                    {file.invoice.number}
+                                    {inv.number}
                                 </span>
-                                <Badge variant={file.invoice.paid ? 'success' : 'warning'}>{t(file.invoice.paid ? 'مدفوعة' : 'غير مدفوعة')}</Badge>
-                                {file.invoice.paid && (
-                                    <Badge variant={file.invoice.archived ? 'neutral' : 'warning'} data-testid="invoice-archive-state">
-                                        {t(file.invoice.archived ? 'محفوظة بأصلها' : 'لم تُحفظ بعد — تُحفظ عند التحميل')}
+                                <Badge variant={inv.paid ? 'success' : 'warning'}>{t(inv.paid ? 'مدفوعة' : 'غير مدفوعة')}</Badge>
+                                {arch && (
+                                    <Badge variant={arch.variant} data-testid="invoice-archive-state" className="max-w-full whitespace-normal">
+                                        {t(arch.label)}
                                     </Badge>
                                 )}
-                                <a href={file.invoice.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline" data-testid="final-invoice-pdf">
+                                <a href={inv.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline" data-testid="final-invoice-pdf">
                                     <Download className="size-3.5" />
                                     PDF
                                 </a>
+                                {(inv.archive === 'lost' || inv.archive === 'missing') && (
+                                    <Button size="sm" variant="outline" disabled={busy} onClick={() => void keep()} data-testid="archive-retry">
+                                        <ArchiveIcon />
+                                        {t('أعد حفظ النسخة')}
+                                    </Button>
+                                )}
                             </>
                         ) : (
                             <span className="text-[#6b7280]">—</span>
                         )}
                     </dd>
+                    {notice && (
+                        <p className="mt-2 text-[12.5px] text-[#4b4b4b]" role="status" data-testid="archive-notice">
+                            {notice}
+                        </p>
+                    )}
                 </div>
-                <div className="rounded-lg border border-[var(--ui-border,#ececec)] p-3">
+                <div className="min-w-0 rounded-lg border border-[var(--ui-border,#ececec)] p-3">
                     <dt className="text-[12px] text-[#6b7280]">{t('الاتفاقية الموقّعة')}</dt>
                     <dd className="mt-1 flex flex-wrap items-center gap-2">
                         {file.agreement ? (
@@ -198,7 +370,13 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
                                 <span dir="ltr" className="text-[12px] text-[#6b7280]">
                                     {file.agreement.signed_at}
                                 </span>
-                                <a href={file.agreement.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline" data-testid="signed-agreement-pdf">
+                                <a
+                                    href={file.agreement.url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 underline"
+                                    data-testid="signed-agreement-pdf"
+                                >
                                     <Download className="size-3.5" />
                                     PDF
                                 </a>
@@ -210,28 +388,66 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
                 </div>
             </dl>
 
-            {file.addenda.length > 0 && (
+            {(file.own.length > 0 || file.addenda.length > 0) && (
                 <div className="text-sm" data-testid="subscription-file-addenda">
                     <div className="mb-1 text-[12px] text-[#6b7280]">{t('الملحقات الموقّعة')}</div>
                     <ul className="space-y-1">
-                        {file.addenda.map((a) => (
-                            <li key={a.number} className="flex flex-wrap items-center gap-2">
-                                <span dir="ltr" className="font-mono text-[13px]">
-                                    {a.number}
-                                </span>
-                                <span dir="ltr" className="text-[12px] text-[#6b7280]">
-                                    {a.signed_at}
-                                </span>
-                                <a href={a.url} target="_blank" rel="noopener noreferrer" className="underline">
-                                    PDF
-                                </a>
-                            </li>
-                        ))}
+                        {file.own.map((d) => docRow(d, 'ملحق هذه الفاتورة'))}
+                        {file.addenda.map((d) => docRow(d, 'ملاحق أخرى للاتفاقية'))}
                     </ul>
                 </div>
             )}
 
-            {open && (
+            {pending && (
+                <div className="space-y-2 rounded-lg border border-[#fde68a] bg-[#fffbeb] px-3 py-3 text-[13px] text-[#92400e]" data-testid="pending-addendum">
+                    {pending.status === 'sent' ? (
+                        <p className="font-semibold">
+                            {t('الملحق :n بانتظار توقيع العميل', {
+                                n: pending.number ?? '',
+                            })}
+                        </p>
+                    ) : (
+                        <p className="font-semibold">{t('ملحق هذه الفاتورة لم يُجهَّز')}</p>
+                    )}
+                    {pending.blockers.length > 0 && (
+                        <ul className="list-disc ps-5" data-testid="pending-addendum-blockers">
+                            {pending.blockers.map((b) => (
+                                <li key={b}>{b}</li>
+                            ))}
+                        </ul>
+                    )}
+                    {pending.required && <p>{t('شرط التوقيع مفعّل: لا تُفعَّل الخدمات الجديدة قبل توقيع الملحق وسداد الفاتورة')}</p>}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Button size="sm" variant="outline" disabled={busy} onClick={() => void prepare()} data-testid="pending-addendum-go">
+                            {t(pending.status === 'sent' ? 'رابط توقيع جديد' : 'جهّز الملحق')}
+                        </Button>
+                        {pending.show_url && (
+                            <a href={pending.show_url} target="_blank" rel="noopener noreferrer" className="underline">
+                                {t('فتح الملحق')}
+                            </a>
+                        )}
+                    </div>
+                    {signLink && (
+                        <div className="space-y-1" data-testid="addendum-sign-link">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span dir="ltr" className="max-w-full break-all text-[12px]">
+                                    {signLink}
+                                </span>
+                                <CopyButton text={signLink} label={t('نسخ رابط التوقيع')} />
+                            </div>
+                            <p className="text-[12px]">{t('الرابط السابق لم يعد يعمل.')}</p>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {error && (
+                <p role="alert" className="text-[13px] text-[#b91c1c]" data-testid="subscription-file-alert">
+                    {t(error)}
+                </p>
+            )}
+
+            {open && inv && (
                 <div className="space-y-3 rounded-lg border border-[var(--ui-border,#ececec)] bg-[#fafafa] p-4" data-testid="send-documents">
                     <p className="text-[12.5px] text-[#6b7280]">
                         {t('يُرسَل من رقم أبعاد داخل نافذة محادثة واتساب المفتوحة فقط (24 ساعة من آخر رسالة للعميل) — بلا قالب. لا شيء يُرسَل آليًّا.')}
@@ -259,15 +475,15 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
                             </p>
                             <p className="text-[12.5px] text-[#6b7280]">{t('المشاركة اليدوية لا تُسجَّل إرسالًا:')}</p>
                             <div className="flex flex-wrap items-center gap-2">
-                                {picked.kinds.includes('invoice') && file.invoice && (
+                                {picked.kinds.includes('invoice') && s.has?.invoice && (
                                     <Button size="sm" variant="outline" asChild>
-                                        <a href={file.invoice.url} target="_blank" rel="noopener noreferrer">
+                                        <a href={inv.url} target="_blank" rel="noopener noreferrer">
                                             <Download />
                                             {t('تحميل الفاتورة PDF')}
                                         </a>
                                     </Button>
                                 )}
-                                {picked.kinds.includes('contract') && file.agreement && (
+                                {picked.kinds.includes('contract') && s.has?.contract && file.agreement && (
                                     <Button size="sm" variant="outline" asChild>
                                         <a href={file.agreement.url} target="_blank" rel="noopener noreferrer">
                                             <Download />
@@ -275,7 +491,7 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
                                         </a>
                                     </Button>
                                 )}
-                                {picked.kinds.includes('file') && file.missing.length === 0 && (
+                                {picked.kinds.includes('file') && s.has?.file && canFull && (
                                     <Button size="sm" variant="outline" asChild>
                                         <a href={file.full_url} target="_blank" rel="noopener noreferrer">
                                             <Download />
@@ -283,7 +499,7 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
                                         </a>
                                     </Button>
                                 )}
-                                {s.link_url && <CopyButton text={s.link_url} label={t('نسخ الرابط الآمن')} />}
+                                {s.has?.link && s.link_url && <CopyButton text={s.link_url} label={t('نسخ رابط الفاتورة النهائية')} />}
                                 {s.chat_url && (
                                     <Button size="sm" variant="outline" asChild>
                                         <a href={s.chat_url} target="_blank" rel="noopener noreferrer" data-testid="open-chat">
@@ -301,19 +517,21 @@ export default function SubscriptionFileCard({ stateUrl }: { stateUrl: string })
                         </Button>
                     )}
 
-                    {error && (
-                        <p role="alert" className="text-[13px] text-[#b91c1c]">
-                            {t(error)}
-                        </p>
-                    )}
-
                     {s.sends.length > 0 && (
                         <ul className="space-y-1 text-[13px]" data-testid="send-log">
                             {s.sends.map((x) => {
-                                const st = SEND_STATUS[x.status] ?? { label: x.status, variant: 'neutral' as const };
+                                const st = SEND_STATUS[x.status] ?? {
+                                    label: x.status,
+                                    variant: 'neutral' as const,
+                                };
                                 return (
                                     <li key={x.id} className="flex flex-wrap items-center gap-2">
                                         <span>{t(KIND_LABEL[x.kind] ?? x.kind)}</span>
+                                        {x.invoice && (
+                                            <span dir="ltr" className="font-mono text-[12px]">
+                                                {x.invoice}
+                                            </span>
+                                        )}
                                         <Badge variant={st.variant}>{t(st.label)}</Badge>
                                         <span dir="ltr" className="text-[12px] text-[#6b7280]">
                                             {x.at}

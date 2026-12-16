@@ -47,6 +47,18 @@ export default function ServiceTerms({ rows, canApprove }: { rows: ServiceTerm[]
             <p className="mb-3 text-[12.5px] text-[#6b7280]">
                 {t('شروطُ كلّ خدمةٍ بمفتاح رمزها. تدخل الاتفاقية الموحّدة بحسب ما يشتريه العميل، ولا تُصدر اتفاقيةٌ ملزمةٌ بنصٍّ لم يُعتمد قانونيًّا بإصداره الحاليّ.')}
             </p>
+            <div className="mb-3 flex flex-wrap gap-2" data-testid="terms-book">
+                <Button variant="outline" size="sm" asChild>
+                    <a href={route('super-admin.service-terms.book')} target="_blank" rel="noopener noreferrer" data-testid="terms-book-pdf">
+                        {t('تحميل كل الشروط PDF')}
+                    </a>
+                </Button>
+                <Button variant="outline" size="sm" asChild>
+                    <a href={route('super-admin.service-terms.book', { format: 'doc' })} data-testid="terms-book-doc">
+                        {t('نسخة Word قابلة للتعديل')}
+                    </a>
+                </Button>
+            </div>
             <div className="grid gap-3 md:grid-cols-2">
                 {rows.map((r) => (
                     <Card key={r.id} className="flex flex-col gap-2 p-4" data-testid={`terms-${r.code}`}>

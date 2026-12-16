@@ -11,6 +11,22 @@ export interface AddonRow {
     usage_unit: string;
 }
 
+/** بندٌ ماليٌّ مخصّص — مبلغٌ فقط: لا يفتح خدمةً ولا صلاحيّة */
+export interface CustomLine {
+    name: string;
+    quantity: string;
+    unit: string;
+    /** يتكرّر مع التجديد؛ وإلّا مرّةً واحدة */
+    recurring: boolean;
+}
+
+export const EMPTY_CUSTOM_LINE: CustomLine = {
+    name: "",
+    quantity: "1",
+    unit: "",
+    recurring: false,
+};
+
 /** مسوّدةُ طلب التسجيل كما يحفظها الخادم — بلا كلمة مرور في أيّ موضع */
 export interface Draft {
     business: {
@@ -53,6 +69,7 @@ export interface Draft {
         setup_fee: string;
         renewal_price: string;
         discount: { type: "" | "fixed" | "percent"; value: string };
+        custom_lines: CustomLine[];
     };
     addons: AddonRow[];
     document: { valid_days: string; public_notes: string };
@@ -89,6 +106,7 @@ export const EMPTY_DRAFT: Draft = {
         setup_fee: "",
         renewal_price: "",
         discount: { type: "", value: "" },
+        custom_lines: [],
     },
     addons: [],
     document: { valid_days: "", public_notes: "" },
@@ -117,6 +135,14 @@ export function hydrate(saved: Partial<Draft> | null | undefined): Draft {
         pricing: {
             ...m(EMPTY_DRAFT.pricing, s.pricing),
             discount: m(EMPTY_DRAFT.pricing.discount, s.pricing?.discount),
+            custom_lines: Array.isArray(s.pricing?.custom_lines)
+                ? s.pricing.custom_lines.map((l: any) => ({
+                      name: l.name == null ? "" : String(l.name),
+                      quantity: l.quantity == null ? "1" : String(l.quantity),
+                      unit: l.unit == null ? "" : String(l.unit),
+                      recurring: !!l.recurring,
+                  }))
+                : [],
         } as Draft["pricing"],
         addons: Array.isArray(s.addons)
             ? s.addons.map((a: any) => ({
@@ -182,6 +208,19 @@ export function toPayload(d: Draft): Record<string, unknown> {
     const p = clean(d) as Record<string, any>;
     if (p.pricing?.discount && !p.pricing.discount.type)
         delete p.pricing.discount;
+    // بندٌ ناقصُ الاسم أو السعر لم يكتمل بعد: يبقى في الشاشة ولا يُرسَل — فلا يمنع حفظَ المسوّدة
+    p.pricing = {
+        ...(p.pricing ?? {}),
+        custom_lines: d.pricing.custom_lines
+            .filter((l) => l.name.trim() !== "" && l.unit.trim() !== "")
+            .map((l) => ({
+                name: l.name.trim(),
+                quantity: l.quantity.trim() === "" ? 1 : l.quantity.trim(),
+                unit: l.unit.trim(),
+                recurring: !!l.recurring,
+            })),
+    };
+    if (p.pricing.custom_lines.length === 0) delete p.pricing.custom_lines;
     p.agreement = {
         ...(p.agreement ?? {}),
         features: d.agreement.features,

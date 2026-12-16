@@ -10,6 +10,9 @@ use App\Support\Addons\AddonOrders;
 use App\Support\Addons\Entitlements;
 use App\Support\Addons\PricingPolicy;
 use App\Support\Agreements\Agreement;
+use App\Support\Agreements\UnifiedAgreement;
+use App\Support\Platform\PlatformPaper;
+use App\Support\Platform\SubscriptionFile;
 use Carbon\CarbonInterface;
 use DomainException;
 use Illuminate\Support\Facades\DB;
@@ -146,6 +149,11 @@ class Billing
 
             $amount = self::price($business, $cycle);
             $invoice = self::issue($business, $amount);
+            // ورقتُها تُجمَّد الآن: سعرُ الباقة والتصميمُ والشعارُ يتغيّرون غدًا، وما صدر لا يتغيّر
+            PlatformPaper::freeze($invoice, 'renewal', [[
+                'type' => 'plan', 'code' => 'plan:'.$business->plan_id, 'unit' => $amount,
+                'name' => PlatformPaper::worded('تجديد اشتراك — :p', ['p' => $business->plan?->name ?? '—']),
+            ]], $cycle);
 
             $subscription = Subscription::create([
                 'business_id' => $business->id,
@@ -204,6 +212,10 @@ class Billing
 
             $amount = PricingPolicy::planPriceFor($business, $to, $cycle);
             $invoice = self::issue($business, $amount, $to);
+            PlatformPaper::freeze($invoice, 'upgrade', [[
+                'type' => 'plan', 'code' => 'plan:'.$to->id, 'unit' => $amount,
+                'name' => PlatformPaper::worded('ترقية الاشتراك إلى :p', ['p' => $to->name]),
+            ]], $cycle, $to->name);
 
             $subscription = Subscription::create([
                 'business_id' => $business->id,
@@ -312,6 +324,9 @@ class Billing
                 throw new DomainException(__('الفاتورة :n ملغاة، فلا يُسجَّل سدادها.', ['n' => $invoice->number]));
             }
 
+            // وإن اشترطت المنصّةُ التوقيع: لا سدادَ يفعّل خدمةً جديدةً قبل ملحقها الموقَّع (مطفأٌ أصلًا — لا يتغيّر شيء)
+            UnifiedAgreement::assertInvoiceSigned($invoice);
+
             /*
              * ولا يُمسّ اشتراكٌ إلّا بفاتورةِ اشتراك.
              *
@@ -343,7 +358,13 @@ class Billing
             ]);
         });
 
-        return $invoice->fresh();
+        $invoice = $invoice->fresh();
+        // نسخةُ الفاتورة المدفوعة تُحفظ في ملفّ الشركة بعد إيداع السداد — وفشلُ الحفظ لا يُسقط السداد ويُعاد من الشاشة
+        if ($invoice?->status === self::PAID) {
+            DB::afterCommit(fn () => SubscriptionFile::archiveInvoice($invoice));
+        }
+
+        return $invoice;
     }
 
     /**
@@ -456,6 +477,8 @@ class Billing
 
             $invoice->update(['status' => self::CANCELLED]);
             $renewal->update(['status' => self::SUB_CANCELLED]);
+            // وملحقُها الذي لم يُوقَّع يموت معها — لا يُوقَّع على فاتورةٍ أُلغيت
+            UnifiedAgreement::supersedeForInvoice($invoice);
 
             Activity::log('deleted', 'ألغى فاتورة التجديد: '.$invoice->number, [
                 'business_id' => null,

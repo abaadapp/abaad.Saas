@@ -7,18 +7,18 @@ use App\Models\CrmLead;
 use App\Models\Invoice;
 use App\Models\PlatformAttachment;
 use App\Models\PlatformDocument;
+use App\Models\PlatformInvoiceSend;
 use App\Models\Setting;
 use App\Models\SignupRequest;
-use App\Models\SignupRequestSend;
 use App\Models\User;
 use App\Support\Addons\AddonOrders;
 use App\Support\Addons\Catalog;
 use App\Support\Addons\IntegrationAddons;
 use App\Support\Agreements\UnifiedAgreement;
 use App\Support\Billing;
+use App\Support\Platform\InvoiceSends;
 use App\Support\Platform\SubscriptionFile;
 use App\Support\PlatformDocuments;
-use App\Support\Signup\SignupQuoteWhatsApp;
 use App\Support\Signup\SignupRequests;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -175,10 +175,15 @@ class TheSubscriptionFileIsKeptWholeAndSentOnlyWhenAskedTest extends TestCase
         [$shop] = $this->signedPaidCompany();
         $first = $this->get(route('super-admin.businesses.subscription-file', $shop->id))->getContent();
 
-        $gift = AddonOrders::orderFor($shop->fresh(), $this->addon('pos'), 'monthly', 1, $this->platform);
-        $branch = AddonOrders::orderFor($shop->fresh(), $this->addon(Catalog::WA_API), 'monthly', 1, $this->platform, 5.0);
-        $addendum = UnifiedAgreement::addendum($shop->fresh(), [$gift, $branch], $this->platform);
+        // إضافتان في عمليّةٍ واحدة: فاتورةٌ واحدةٌ وملحقٌ واحدٌ يُجهَّز معها تلقائيًّا
+        $bought = AddonOrders::orderManyFor($shop->fresh(), [
+            ['addon' => $this->addon('pos'), 'cycle' => 'monthly'],
+            ['addon' => $this->addon(Catalog::WA_API), 'cycle' => 'monthly', 'unit_price' => 5.0],
+        ], $this->platform);
         $this->assertSame(1, PlatformDocument::where('kind', 'addendum')->count(), 'ملحقٌ واحدٌ لكلّ الإضافات');
+        $addendum = UnifiedAgreement::addendumOf($bought['invoice']);
+        $this->assertSame($bought['invoice']->id, (int) $addendum->invoice_id);
+        $addendum->plainToken = PlatformDocuments::reissueToken($addendum);
 
         // ملحقٌ لم يُوقَّع لا يدخل الملف
         $this->assertSame($first, $this->get(route('super-admin.businesses.subscription-file', $shop->id))->getContent());
@@ -199,12 +204,14 @@ class TheSubscriptionFileIsKeptWholeAndSentOnlyWhenAskedTest extends TestCase
 
         Storage::disk('local')->put($row->path, '%PDF-altered');
         $state = $this->getJson(route('super-admin.businesses.send-documents.state', $shop->id))->json();
-        $this->assertFalse($state['file']['invoice']['archived'], 'ملفٌّ تغيّر لا يُقال عنه محفوظ');
+        $this->assertSame('lost', $state['file']['invoice']['archive'], 'ملفٌّ تغيّر لا يُقال عنه محفوظ');
 
         $bytes = $this->get(route('super-admin.businesses.final-invoice', $shop->id))->assertOk()->getContent();
         $this->assertNotSame('%PDF-altered', $bytes);
         $this->assertSame(2, PlatformAttachment::where('kind', SubscriptionFile::FINAL_INVOICE)->count(), 'السجلُّ القديم باقٍ والجديدُ هو المقروء');
-        $this->assertTrue($this->getJson(route('super-admin.businesses.send-documents.state', $shop->id))->json('file.invoice.archived'));
+        // والنسخةُ الجديدةُ موسومةٌ بأنّها أُعيد توليدُها — لا تُقدَّم على أنّها الأصلُ الأوّل
+        $this->assertSame('regenerated', $this->getJson(route('super-admin.businesses.send-documents.state', $shop->id))->json('file.invoice.archive'));
+        $this->assertStringContainsString('أُعيد توليدُها', PlatformAttachment::where('kind', SubscriptionFile::FINAL_INVOICE)->latest('id')->first()->note);
 
         Storage::disk('local')->delete(PlatformAttachment::where('kind', SubscriptionFile::FINAL_INVOICE)->latest('id')->first()->path);
         $this->assertTrue(SubscriptionFile::archiveInvoice($invoice->fresh()), 'إعادةُ المحاولة تحفظ');
@@ -235,15 +242,15 @@ class TheSubscriptionFileIsKeptWholeAndSentOnlyWhenAskedTest extends TestCase
         ]);
         [$shop, $invoice, $agreement] = $this->signedPaidCompany();
         // لا شيءَ خرج آليًّا عند السداد أو الإنشاء
-        $this->assertSame(0, SignupRequestSend::count());
+        $this->assertSame(0, PlatformInvoiceSend::count());
         Http::assertNothingSent();
 
         $out = $this->postJson(route('super-admin.businesses.send-documents', $shop->id), ['kinds' => ['invoice', 'contract']])->assertOk()->json();
 
         $this->assertSame(['invoice', 'contract'], array_column($out['made'], 'kind'));
         // قبولُ Meta للطلب ليس تسليمًا
-        $this->assertSame(['queued', 'queued'], SignupRequestSend::orderBy('id')->pluck('status')->all());
-        $this->assertSame(['wamid.I', 'wamid.C'], SignupRequestSend::orderBy('id')->pluck('provider_message_id')->all());
+        $this->assertSame(['queued', 'queued'], PlatformInvoiceSend::orderBy('id')->pluck('status')->all());
+        $this->assertSame(['wamid.I', 'wamid.C'], PlatformInvoiceSend::orderBy('id')->pluck('provider_message_id')->all());
         Http::assertNotSent(fn ($req) => str_contains($req->url(), 'message_templates'));
         Http::assertNotSent(fn ($req) => str_ends_with($req->url(), '/messages') && ($req['type'] ?? null) === 'template');
         Http::assertSent(fn ($req) => str_ends_with($req->url(), '/messages') && ($req['type'] ?? null) === 'document'
@@ -252,9 +259,9 @@ class TheSubscriptionFileIsKeptWholeAndSentOnlyWhenAskedTest extends TestCase
             && $req['document']['id'] === 'MEDIA-C' && $req['document']['filename'] === 'agreement-'.$agreement->number.'.pdf');
 
         // والحالُ الحقيقيّة تأتي من Meta وحدَه
-        SignupQuoteWhatsApp::applyStatus(['id' => 'wamid.I', 'status' => 'delivered']);
-        $this->assertSame('delivered', SignupRequestSend::where('provider_message_id', 'wamid.I')->value('status'));
-        $this->assertSame('queued', SignupRequestSend::where('provider_message_id', 'wamid.C')->value('status'));
+        InvoiceSends::applyStatus(['id' => 'wamid.I', 'status' => 'delivered']);
+        $this->assertSame('delivered', PlatformInvoiceSend::where('provider_message_id', 'wamid.I')->value('status'));
+        $this->assertSame('queued', PlatformInvoiceSend::where('provider_message_id', 'wamid.C')->value('status'));
     }
 
     public function test_the_full_file_is_sent_as_one_document_inside_the_window(): void
@@ -265,7 +272,7 @@ class TheSubscriptionFileIsKeptWholeAndSentOnlyWhenAskedTest extends TestCase
 
         $this->postJson(route('super-admin.businesses.send-documents', $shop->id), ['kinds' => ['file']])->assertOk();
 
-        $this->assertSame('file', SignupRequestSend::sole()->kind);
+        $this->assertSame('file', PlatformInvoiceSend::sole()->kind);
         Http::assertSent(fn ($req) => str_ends_with($req->url(), '/messages') && ($req['document']['filename'] ?? null) === 'subscription-'.$invoice->number.'.pdf');
     }
 
@@ -283,12 +290,12 @@ class TheSubscriptionFileIsKeptWholeAndSentOnlyWhenAskedTest extends TestCase
         $out = $this->postJson(route('super-admin.businesses.send-documents', $shop->id), ['kinds' => ['invoice']])->assertOk()->json();
 
         $this->assertSame('unavailable', $out['made'][0]['state']);
-        $this->assertSame('unavailable', SignupRequestSend::sole()->status);
-        $this->assertNull(SignupRequestSend::sole()->provider_message_id);
+        $this->assertSame('unavailable', PlatformInvoiceSend::sole()->status);
+        $this->assertNull(PlatformInvoiceSend::sole()->provider_message_id);
         Http::assertNothingSent();
         // فتحُ المحادثة أو تحميلُ الملفّ لا يكتب صفَّ إرسالٍ ناجح
         $this->get(route('super-admin.businesses.final-invoice', $shop->id))->assertOk();
-        $this->assertSame(0, SignupRequestSend::whereIn('status', ['sent', 'delivered', 'read'])->count());
+        $this->assertSame(0, PlatformInvoiceSend::whereIn('status', ['sent', 'delivered', 'read'])->count());
     }
 
     public function test_a_send_meta_refuses_is_recorded_as_failed_with_its_reason(): void
@@ -299,7 +306,7 @@ class TheSubscriptionFileIsKeptWholeAndSentOnlyWhenAskedTest extends TestCase
 
         $this->postJson(route('super-admin.businesses.send-documents', $shop->id), ['kinds' => ['invoice']])->assertOk();
 
-        $row = SignupRequestSend::sole();
+        $row = PlatformInvoiceSend::sole();
         $this->assertSame('failed', $row->status);
         $this->assertNotEmpty($row->error);
     }

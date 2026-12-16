@@ -182,7 +182,13 @@ export default function Wizard() {
                 setQuote(null);
                 setQuoteError(res.data?.message ?? null);
                 const raw: Record<string, string[]> = res.data?.errors ?? {};
-                if (Object.keys(raw).some((k) => k.startsWith("agreement"))) {
+                if (
+                    Object.keys(raw).some(
+                        (k) =>
+                            k.startsWith("agreement") ||
+                            k.startsWith("pricing.custom_lines"),
+                    )
+                ) {
                     const flat: Record<string, string> = {};
                     Object.entries(raw).forEach(([k, v]) => (flat[k] = v[0]));
                     setErrors((e) => ({ ...e, ...flat }));

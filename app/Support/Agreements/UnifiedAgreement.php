@@ -4,19 +4,26 @@ namespace App\Support\Agreements;
 
 use App\Models\AddonOrder;
 use App\Models\Business;
+use App\Models\Invoice;
+use App\Models\Plan;
 use App\Models\PlatformDocument;
 use App\Models\PlatformDocumentTemplate;
 use App\Models\SignupRequest;
 use App\Models\SignupRequestDocument;
+use App\Models\Subscription;
 use App\Models\User;
 use App\Support\Activity;
 use App\Support\Addons\Catalog;
+use App\Support\Billing;
 use App\Support\Contention;
+use App\Support\PlanFeatures;
 use App\Support\PlatformDocuments;
 use App\Support\Signup\SignupDocuments;
 use App\Support\Signup\SignupRequests;
 use App\Support\Tenancy;
 use DomainException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -91,7 +98,26 @@ final class UnifiedAgreement
     }
 
     /**
-     * يُبقي من الرموز ما له قالبُ شروطٍ — `general` أوّلًا ثمّ بترتيب القوالب (`section_sort`).
+     * الخدماتُ التي لها **شروطٌ خاصّة لازمة** — المجموعاتُ السبع مع الشروط العامّة (الثمانيةُ المعتمدة).
+     *
+     * ما في هذه القائمة ودخل الاشتراكَ لا تُصدَر له اتفاقيةٌ ملزمةٌ بلا قالبِ شروطه المعتمد: حذفُ القالب أو
+     * فقدُه **يمنع** الإصدار ويقول السبب، ولا يُسقط شروطَ الخدمة بصمت. وما ليس فيها (التسويق، الولاء، المخزون،
+     * التقارير…) تغطّيه الشروطُ العامّة وحدَها — إلّا أن يكتب له مديرُ المنصّة قالبًا خاصًّا فيدخل هو أيضًا.
+     */
+    public const SPECIAL_TERMS = [
+        Catalog::POS, 'website', Catalog::WA_BUSINESS_APP, Catalog::WA_API, Catalog::INSTAGRAM, Catalog::GIFT_ORDERS, 'api_integrations',
+    ];
+
+    /** أتلزم هذه الخدمةَ شروطٌ خاصّة — أم تغطّيها العامّة؟ */
+    public static function needsSpecialTerms(string $code): bool
+    {
+        return in_array($code, self::SPECIAL_TERMS, true)
+            || PlatformDocumentTemplate::serviceTerms()->where('service_code', $code)->exists();
+    }
+
+    /**
+     * يُبقي من الرموز ما تلزمه شروطٌ خاصّة — `general` أوّلًا ثمّ بترتيب القوالب (`section_sort`)، ثمّ ما لزمته
+     * شروطٌ ولا قالبَ له (يبقى في القائمة ليُمنع به الإصدار — `termsBlockers` — لا ليُسقَط).
      *
      * @param  list<string>  $codes
      * @return list<string>
@@ -101,8 +127,9 @@ final class UnifiedAgreement
         $codes = array_values(array_unique(array_filter($codes, fn ($c) => $c !== '' && $c !== self::GENERAL)));
         $known = $codes === [] ? [] : PlatformDocumentTemplate::serviceTerms()->whereIn('service_code', $codes)
             ->orderBy('section_sort')->orderBy('id')->pluck('service_code')->all();
+        $orphans = array_values(array_diff(array_intersect($codes, self::SPECIAL_TERMS), $known));
 
-        return [self::GENERAL, ...array_values($known)];
+        return [self::GENERAL, ...array_values($known), ...$orphans];
     }
 
     /** قالبُ شروطٍ لرمز، أو null */
@@ -292,6 +319,10 @@ final class UnifiedAgreement
             foreach ((array) ($rb['addons'] ?? []) as $a) {
                 $pairs[] = [__('تجديد').' '.($a['name'] ?? ''), self::money($a['amount'] ?? 0)];
             }
+            // بندٌ ماليٌّ مخصّصٌ يتكرّر مع الدورة — مبلغٌ فقط لا يفتح خدمةً
+            foreach ((array) ($rb['custom'] ?? []) as $c) {
+                $pairs[] = [__('تجديد').' '.($c['name'] ?? ''), self::money($c['amount'] ?? 0)];
+            }
             if ((float) ($rb['one_time'] ?? 0) > 0) {
                 $pairs[] = [__('رسوم التأسيس (مرّة واحدة)'), self::money($rb['one_time'])];
             }
@@ -360,7 +391,7 @@ final class UnifiedAgreement
         foreach ($codes as $code) {
             $t = self::template($code);
             if (! $t) {
-                $out[] = __('لا قالب شروطٍ للخدمة «:c» — لا تُصدَر اتفاقيةٌ ملزمة.', ['c' => $code]);
+                $out[] = __('الخدمة «:c» تلزمها شروطٌ خاصّة ولا قالبَ شروطٍ لها — لا تُصدَر اتفاقيةٌ ملزمة قبل إضافته واعتماده.', ['c' => $code]);
             } elseif (! $t->legallyApproved()) {
                 $out[] = __('شروط «:t» (:c) غير معتمدةٍ قانونيًّا للإصدار :v — لا تُصدَر اتفاقيةٌ ملزمة.', ['t' => $t->title, 'c' => $code, 'v' => $t->version]);
             } elseif ($lang === 'en' && array_filter($t->terms_en ?? [], fn ($i) => trim((string) ($i['b'] ?? '')) !== '') === []) {
@@ -518,7 +549,13 @@ final class UnifiedAgreement
      */
     public static function superseded(PlatformDocument $doc): bool
     {
-        if ($doc->kind !== PlatformDocument::KIND_AGREEMENT || $doc->status === PlatformDocument::SIGNED || ! $doc->signup_document_id) {
+        if ($doc->status === PlatformDocument::SIGNED) {
+            return false;
+        }
+        if ($doc->kind === PlatformDocument::KIND_ADDENDUM) {
+            return self::addendumStale($doc);
+        }
+        if ($doc->kind !== PlatformDocument::KIND_AGREEMENT || ! $doc->signup_document_id) {
             return false;
         }
         $source = SignupRequestDocument::with('request')->find($doc->signup_document_id);
@@ -526,6 +563,47 @@ final class UnifiedAgreement
         return $source === null || ! $source->is_current || $source->status !== 'issued'
             || $source->request?->document_status !== 'issued' || $source->request?->status === SignupRequests::CANCELLED
             || ($doc->source_hash !== null && $source->snapshot_hash !== $doc->source_hash);
+    }
+
+    /**
+     * ملحقٌ لم يعد يطابق ما كُتب له: فاتورتُه أُلغيت، أو طلبٌ منه أُلغي، أو تغيّر سعرُه أو كمّيّتُه أو دورتُه.
+     *
+     * فلا يُوقَّع على عرضٍ تغيّر — يُلغى ويصدر غيرُه بالأرقام الجديدة.
+     */
+    private static function addendumStale(PlatformDocument $doc): bool
+    {
+        if ($doc->invoice_id) {
+            $invoice = Invoice::find($doc->invoice_id);
+            if ($invoice === null || $invoice->status === Billing::CANCELLED) {
+                return true;
+            }
+        }
+        $ids = array_map('intval', (array) $doc->order_ids);
+        if ($ids === []) {
+            // ملحقُ تغييرِ باقةٍ أو سعر: بصمتُه من فاتورته
+            return $doc->invoice_id !== null && $doc->source_hash !== null
+                && ! hash_equals((string) $doc->source_hash, self::invoiceHash(Invoice::find($doc->invoice_id)));
+        }
+        $orders = AddonOrder::whereIn('id', $ids)->orderBy('id')->get();
+
+        return $orders->count() !== count($ids)
+            || $orders->contains(fn (AddonOrder $o) => $o->status === 'cancelled')
+            || ($doc->source_hash !== null && ! hash_equals((string) $doc->source_hash, self::ordersHash($orders->all())));
+    }
+
+    /** @param  list<AddonOrder>  $orders */
+    private static function ordersHash(array $orders): string
+    {
+        usort($orders, fn ($a, $b) => $a->id <=> $b->id);
+
+        return hash('sha256', json_encode(array_map(fn ($o) => [$o->id, (string) $o->amount, $o->cycle, (int) $o->quantity], $orders)));
+    }
+
+    private static function invoiceHash(?Invoice $invoice): string
+    {
+        return $invoice === null ? '' : hash('sha256', json_encode([
+            $invoice->id, (string) $invoice->amount, (int) $invoice->plan_id, (array) ($invoice->paper['quote']['lines'] ?? []), $invoice->paper['quote']['cycle'] ?? null,
+        ]));
     }
 
     /** يُلغي ما سقط أصلُه ويقول أسقط؟ — يُنادى من الرابط العامّ */
@@ -539,7 +617,7 @@ final class UnifiedAgreement
         ]);
         $doc->refresh();
 
-        return true;
+        return $doc->status === PlatformDocument::CANCELLED;
     }
 
     // ──────────────────────────────── الحارس والربط ────────────────────────────────
@@ -679,7 +757,7 @@ final class UnifiedAgreement
             $same = PlatformDocument::where('client_business_id', $business->id)->where('kind', PlatformDocument::KIND_ADDENDUM)
                 ->where('status', '<>', PlatformDocument::CANCELLED)->get()
                 ->first(fn (PlatformDocument $d) => collect((array) $d->order_ids)->map(fn ($i) => (int) $i)->sort()->values()->all() === $ids);
-            if ($same) {
+            if ($same && ! self::cancelIfSuperseded($same)) {
                 return $same;
             }
 
@@ -745,7 +823,7 @@ final class UnifiedAgreement
             'provider' => $provider,
             'client' => ($parent?->client ?? []) + ['name' => (string) $business->owner_name, 'biz' => (string) $business->name, 'phone' => (string) $business->phone, 'email' => (string) $business->email],
             'terms_versions' => self::termsVersions($codes),
-            'source_hash' => hash('sha256', json_encode(array_map(fn ($o) => [$o->id, (string) $o->amount, $o->cycle, (int) $o->quantity], $orders))),
+            'source_hash' => self::ordersHash($orders),
             'parent_document_id' => $parent?->id,
             'client_business_id' => $business->id,
             'signup_request_id' => $parent?->signup_request_id,
@@ -754,6 +832,286 @@ final class UnifiedAgreement
             'amount_label' => self::inLanguage($lang, fn () => __('الإجمالي المستحق')),
         ]);
         $doc->plainToken = $token;
+
+        // طلباتٌ على فاتورةٍ واحدةٍ هي كلُّ جديدها: الملحقُ ملحقُ تلك الفاتورة بعينها
+        $invoiceIds = collect($orders)->pluck('invoice_id')->filter()->unique();
+        if ($invoiceIds->count() === 1 && ($invoice = Invoice::find($invoiceIds->first()))
+            && self::newOrders($invoice)->pluck('id')->sort()->values()->all() === collect($orders)->pluck('id')->sort()->values()->all()) {
+            self::linkInvoice($invoice, $doc);
+        }
+
+        return $doc;
+    }
+
+    // ──────────────────────────────── العمليّةُ وفاتورتُها وملحقُها ────────────────────────────────
+
+    /** يربط الفاتورةَ بالاتفاقية أو الملحق الذي يحكمها — من الجهتين، ولا يمسّ ما وُقِّع عليه */
+    public static function linkInvoice(Invoice $invoice, PlatformDocument $doc): void
+    {
+        Invoice::whereKey($invoice->id)->update(['agreement_document_id' => $doc->id]);
+        $invoice->agreement_document_id = $doc->id;
+        if ($doc->invoice_id === null) {
+            PlatformDocument::whereKey($doc->id)->whereNull('invoice_id')->update(['invoice_id' => $invoice->id]);
+            $doc->setRawAttributes(['invoice_id' => $invoice->id] + $doc->getAttributes(), true);
+        }
+    }
+
+    /** طلباتُ الإضافات **الجديدة** على فاتورةٍ (لا تجديداتُها) — غيرَ الملغاة */
+    private static function newOrders(Invoice $invoice): Collection
+    {
+        return AddonOrder::with('addon')->where('invoice_id', $invoice->id)->where('kind', 'new')
+            ->where('status', '<>', 'cancelled')->orderBy('id')->get();
+    }
+
+    /**
+     * أتحتاج هذه الفاتورةُ موافقةً جديدةً من العميل (ملحقًا)؟
+     *
+     * نعم: خدماتٌ جديدةٌ تُشترى بعد قيام الحساب، وترقيةُ الباقة، وتجديدٌ بسعرٍ غيرِ سعر الدورة السابقة.
+     * لا: فاتورةُ طلب التسجيل (اتفاقيتُها الأصليّةُ تحكمها)، وتجديدُ الباقة أو الإضافة بالسعر والشروط نفسِها،
+     * وحزمُ الرسائل، وما مبلغُه صفر.
+     */
+    public static function consentNeeded(Invoice $invoice): bool
+    {
+        if ($invoice->signup_document_id || (float) $invoice->amount <= 0) {
+            return false;
+        }
+        if ($invoice->kind === Billing::KIND_ADDON) {
+            return self::newOrders($invoice)->isNotEmpty();
+        }
+        if (($invoice->kind ?? Billing::KIND_SUBSCRIPTION) !== Billing::KIND_SUBSCRIPTION) {
+            return false;
+        }
+        $sub = Subscription::where('invoice_id', $invoice->id)->first();
+        if ($sub === null) {
+            return false;
+        }
+        if ($sub->from_plan_id !== null) {
+            return true;
+        }
+        // تجديد: يُقارن بآخر دورةٍ مدفوعةٍ للباقة والدورة نفسِهما — السعرُ نفسُه لا يحتاج توقيعًا
+        $previous = Subscription::where('business_id', $sub->business_id)->where('id', '<', $sub->id)
+            ->where('plan_id', $sub->plan_id)->where('cycle', $sub->cycle)->where('payment_status', 'مدفوع')->latest('id')->first();
+
+        return $previous !== null && abs((float) $previous->amount - (float) $sub->amount) > 0.0005;
+    }
+
+    /** ملحقُ هذه الفاتورة القائمُ (غيرُ الملغى) — إن وُجد */
+    public static function addendumOf(Invoice $invoice): ?PlatformDocument
+    {
+        $doc = PlatformDocument::where('invoice_id', $invoice->id)->where('kind', PlatformDocument::KIND_ADDENDUM)
+            ->where('status', '<>', PlatformDocument::CANCELLED)->latest('id')->first();
+        if ($doc !== null) {
+            return $doc;
+        }
+        // ملحقٌ صدر يدويًّا قبل الربط الصريح: يُعرَف بطلباته هي
+        $ids = self::newOrders($invoice)->pluck('id')->sort()->values()->all();
+
+        return $ids === [] ? null : PlatformDocument::where('client_business_id', $invoice->business_id)
+            ->where('kind', PlatformDocument::KIND_ADDENDUM)->where('status', '<>', PlatformDocument::CANCELLED)->latest('id')->get()
+            ->first(fn (PlatformDocument $d) => collect((array) $d->order_ids)->map(fn ($i) => (int) $i)->sort()->values()->all() === $ids);
+    }
+
+    /**
+     * ما يمنع ملحقَ هذه الفاتورة.
+     *
+     * @return list<string>
+     */
+    public static function invoiceAddendumBlockers(Invoice $invoice): array
+    {
+        if (! self::consentNeeded($invoice)) {
+            return [__('هذه الفاتورة لا تحتاج ملحقًا: لا خدمةَ جديدةً فيها ولا تغييرَ في الباقة أو السعر.')];
+        }
+        if ($invoice->status === Billing::CANCELLED) {
+            return [__('الفاتورة ملغاة.')];
+        }
+        $business = Business::findOrFail($invoice->business_id);
+        $orders = self::newOrders($invoice)->all();
+        if ($orders !== []) {
+            return self::addendumBlockers($business, $orders);
+        }
+
+        return self::termsBlockers(self::planChangeCodes($invoice), self::addendumLanguage($business));
+    }
+
+    /**
+     * ملحقُ الفاتورة — واحدٌ لكلّ ما فيها، يوقّعه العميلُ مرّة. ضغطتان لا تُصدران اثنين.
+     */
+    public static function invoiceAddendum(Invoice $invoice, User $by): PlatformDocument
+    {
+        $business = Business::findOrFail($invoice->business_id);
+        $orders = self::newOrders($invoice)->all();
+        if ($orders !== []) {
+            if (! self::consentNeeded($invoice) || $invoice->status === Billing::CANCELLED) {
+                throw ValidationException::withMessages(['agreement' => self::invoiceAddendumBlockers($invoice)]);
+            }
+            $doc = self::addendum($business, $orders, $by);
+            self::linkInvoice($invoice, $doc);
+
+            return $doc;
+        }
+
+        $out = Contention::attempt(function () use ($invoice, $business, $by) {
+            Business::whereKey($business->id)->lockForUpdate()->firstOrFail();
+            $live = self::addendumOf($invoice);
+            if ($live && ! self::cancelIfSuperseded($live)) {
+                return $live;
+            }
+            if ($blockers = self::invoiceAddendumBlockers($invoice)) {
+                throw ValidationException::withMessages(['agreement' => $blockers]);
+            }
+
+            return self::issuePlanChange($invoice, $business, $by);
+        });
+
+        return $out ?? throw new DomainException(__('تعذّر إصدار الملحق — أعد المحاولة.'));
+    }
+
+    /**
+     * يجهّز الملحقَ تلقائيًّا عند إصدار الفاتورة — بلا خطأٍ يُسقط إصدارَها.
+     *
+     * يُجهَّز متى لزمت الموافقةُ (`consentNeeded`) وكان شرطُ التوقيع مفتوحًا أو للشركة اتفاقيةٌ موقّعةٌ يُلحَق بها.
+     * الشركةُ القائمةُ بلا اتفاقيةٍ والشرطُ مطفأ: لا يُفرض عليها شيء. وما منعه مانعٌ (شروطٌ غيرُ معتمدة) لا يُصدَر
+     * — ويُعرض المانعُ في ملفّ الشركة (`invoiceAddendumBlockers`).
+     */
+    public static function prepareAddendum(Invoice $invoice, ?User $by = null): ?PlatformDocument
+    {
+        try {
+            $by ??= auth()->user();
+            if (! $by instanceof User || ! self::consentNeeded($invoice)) {
+                return null;
+            }
+            $business = Business::find($invoice->business_id);
+            if ($business === null || (! self::required() && self::parentAgreement($business) === null)) {
+                return null;
+            }
+            if (self::invoiceAddendumBlockers($invoice) !== []) {
+                return null;
+            }
+
+            return self::invoiceAddendum($invoice, $by);
+        } catch (\Throwable $e) {
+            Log::warning('addendum not prepared', ['invoice' => $invoice->number, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
+    /**
+     * شرطُ تسجيل سدادٍ يفعّل خدمةً جديدةً أو باقةً أخرى: ملحقٌ موقَّعٌ سليمٌ يطابق الفاتورةَ بعينها.
+     *
+     * مطفأٌ ما لم يُفتح الإعداد (`signup_agreement_required`) — فلا يتغيّر شيءٌ لأحدٍ قبل قرار المالك. والتجديدُ
+     * بالسعر والشروط نفسِها خارجَه دائمًا، وكذلك ما مبلغُه صفر.
+     */
+    public static function assertInvoiceSigned(Invoice $invoice): void
+    {
+        if (! self::required() || ! self::consentNeeded($invoice)) {
+            return;
+        }
+        $doc = self::addendumOf($invoice);
+        $orders = self::newOrders($invoice)->all();
+        $expected = $orders !== [] ? self::ordersHash($orders) : self::invoiceHash($invoice);
+
+        if (! $doc || $doc->status !== PlatformDocument::SIGNED || ! PlatformDocuments::intact($doc)
+            || $doc->source_hash === null || ! hash_equals((string) $doc->source_hash, $expected)) {
+            throw new DomainException(__('لا يُسجَّل سدادُ الفاتورة :n قبل أن يوقّع العميلُ ملحقَ الاتفاقية المطابق لها — الخدماتُ الجديدة لا تُفعَّل بلا توقيعٍ وسداد.', ['n' => $invoice->number]));
+        }
+        if ((int) $invoice->agreement_document_id !== (int) $doc->id) {
+            self::linkInvoice($invoice, $doc);
+        }
+    }
+
+    /** يُلغي ملاحقَ الفاتورة التي لم تُوقَّع — عند إلغائها أو تغيّر ما فيها. والموقَّعُ لا يُمسّ */
+    public static function supersedeForInvoice(Invoice $invoice, ?array $orderIds = null): int
+    {
+        $ids = PlatformDocument::where('kind', PlatformDocument::KIND_ADDENDUM)->where('status', PlatformDocument::SENT)
+            ->where('client_business_id', $invoice->business_id)->get()
+            ->filter(fn (PlatformDocument $d) => (int) $d->invoice_id === (int) $invoice->id
+                || ($orderIds !== null && array_intersect(array_map('intval', (array) $d->order_ids), $orderIds) !== []))
+            ->pluck('id');
+
+        return $ids->isEmpty() ? 0 : PlatformDocument::whereIn('id', $ids)->where('status', PlatformDocument::SENT)->update([
+            'status' => PlatformDocument::CANCELLED, 'cancelled_at' => now(), 'cancel_reason' => 'superseded', 'updated_at' => now(),
+        ]);
+    }
+
+    /**
+     * رموزُ الخدمات التي تفتحها الباقةُ الجديدة ولم تكن في السابقة — شروطُها الخاصّة تدخل ملحقَ الترقية.
+     *
+     * @return list<string>
+     */
+    private static function planChangeCodes(Invoice $invoice): array
+    {
+        $sub = Subscription::where('invoice_id', $invoice->id)->first();
+        if ($sub === null || $sub->from_plan_id === null) {
+            return [];
+        }
+        $to = Plan::find($sub->plan_id);
+        $from = Plan::find($sub->from_plan_id);
+        $gained = array_filter(Agreement::customizable(), fn (string $k) => PlanFeatures::allowedBy($to, $k) && ! PlanFeatures::allowedBy($from, $k));
+
+        return array_values(array_diff(self::withTerms(array_values($gained)), [self::GENERAL]));
+    }
+
+    private static function issuePlanChange(Invoice $invoice, Business $business, User $by): PlatformDocument
+    {
+        $parent = self::parentAgreement($business);
+        $lang = self::addendumLanguage($business);
+        $codes = self::planChangeCodes($invoice);
+        $lines = (array) ($invoice->paper['quote']['lines'] ?? []);
+        $cycle = $invoice->paper['quote']['cycle'] ?? Subscription::where('invoice_id', $invoice->id)->value('cycle');
+
+        $sections = self::inLanguage($lang, function () use ($invoice, $lines, $cycle, $codes, $parent, $lang, $business) {
+            $rows = [];
+            foreach ($lines as $l) {
+                $rows[] = [(string) ($l['name'] ?? ''), (string) ($l['quantity'] ?? 1), self::money($l['unit'] ?? 0), self::money($l['total'] ?? 0), __(Catalog::cycleLabel($cycle))];
+            }
+            if ($rows === []) {
+                $rows[] = [(string) $invoice->note, '1', self::money($invoice->amount), self::money($invoice->amount), __(Catalog::cycleLabel($cycle))];
+            }
+            $sections = array_filter([
+                self::kv('original', __('الاتفاقية الأصلية'), [
+                    [__('رقم الاتفاقية الأصلية'), $parent?->number ?? __('لا اتفاقية موقّعة مسجّلة لهذه الشركة')],
+                    [__('اسم الشركة'), $business->name],
+                    [__('رقم الفاتورة'), $invoice->number],
+                ]),
+                ['key' => 'services', 'type' => 'table', 'title' => __('التغيير في الباقة والأسعار'),
+                    'head' => [__('البند'), __('الكمية'), __('سعر الوحدة'), __('الإجمالي'), __('الدورة')],
+                    'rows' => $rows, 'foot' => [[__('الإجمالي المستحق'), self::money($invoice->amount)]],
+                    'figures' => ['total' => number_format((float) $invoice->amount, 3, '.', ''), 'invoice' => $invoice->number]],
+                self::kv('effect', __('الأثر على التجديد'), [
+                    [__('السريان'), __('يسري التغيير عند سداد فاتورته فقط — لا يفعّله التوقيع')],
+                    [__('التجديد'), __('يتجدّد الاشتراك بالسعر المبيَّن هنا مع دورته، ولا يتجدّد شيءٌ تلقائيًّا دون سداد')],
+                ]),
+            ]);
+            foreach ($codes as $code) {
+                if ($t = self::template($code)) {
+                    $sections[] = self::termsSection($t, $lang);
+                }
+            }
+            $sections[] = ['key' => 'acknowledgement', 'type' => 'text', 'title' => __('إقرار العميل'), 'text' => self::consent($lang)];
+
+            return array_values($sections);
+        });
+
+        [$doc, $token] = PlatformDocuments::issueComposed($by, [
+            'kind' => PlatformDocument::KIND_ADDENDUM,
+            'title' => self::inLanguage('ar', fn () => __('ملحق اتفاقية اشتراك وخدمات')),
+            'title_en' => 'Addendum to the Subscription & Services Agreement',
+            'language' => $lang,
+            'composed' => $sections,
+            'terms' => self::flatTerms($sections),
+            'provider' => $parent?->provider ?: PlatformDocuments::provider(),
+            'client' => ($parent?->client ?? []) + ['name' => (string) $business->owner_name, 'biz' => (string) $business->name, 'phone' => (string) $business->phone, 'email' => (string) $business->email],
+            'terms_versions' => self::termsVersions($codes),
+            'source_hash' => self::invoiceHash($invoice),
+            'parent_document_id' => $parent?->id,
+            'client_business_id' => $business->id,
+            'signup_request_id' => $parent?->signup_request_id,
+            'amount' => number_format((float) $invoice->amount, 3, '.', ''),
+            'amount_label' => self::inLanguage($lang, fn () => __('الإجمالي المستحق')),
+        ]);
+        $doc->plainToken = $token;
+        self::linkInvoice($invoice, $doc);
 
         return $doc;
     }

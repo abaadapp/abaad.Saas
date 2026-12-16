@@ -12,14 +12,14 @@ export interface BillingTemplate {
 
 export interface BillingState {
     logo: string | null;
-    templates: BillingTemplate[];
+    /** لم تعد تُعرض — تبقى اختياريّةً لتوافق الخادم */
+    templates?: BillingTemplate[];
 }
 
 /**
- * شعارُ وثائق المنصّة وقالبا ميتا — خارج نموذج الإعدادات الرئيسي.
+ * شعارُ وثائق المنصّة — خارج نموذج الإعدادات الرئيسي.
  *
- * الشعار يُرفع بطلبٍ مستقلّ (لا يُحفَظ مع «حفظ التغييرات»)، والقوالب للقراءة فقط:
- * مُعدَّة ولم تُقدَّم إلى ميتا.
+ * الشعار يُرفع بطلبٍ مستقلّ (لا يُحفَظ مع «حفظ التغييرات»). ولا قوالب Meta: الإرسال حرٌّ داخل نافذة المحادثة.
  */
 export default function BillingLogoAndTemplates({
     billing,
@@ -66,8 +66,6 @@ export default function BillingLogoAndTemplates({
                 onFinish: () => setBusy(false),
             },
         );
-
-    const templates = billing?.templates ?? [];
 
     return (
         <>
@@ -118,62 +116,14 @@ export default function BillingLogoAndTemplates({
                 </p>
             </div>
 
-            <div
-                className="space-y-3 border-t border-[#f0f0f0] pt-5"
-                data-testid="billing-templates"
+            <p
+                className="border-t border-[#f0f0f0] pt-5 text-[12px] text-[#6b7280]"
+                data-testid="billing-sending-note"
             >
-                <div className="text-[14px] font-semibold text-[#111]">
-                    {t("قالبا Meta لإرسال الوثيقة")}
-                </div>
-                <p className="rounded-lg bg-[#fffbeb] px-3 py-2 text-[12px] text-[#92400e]">
-                    {t(
-                        "مُعدَّان فقط — لم يُقدَّما إلى Meta؛ لا تُرسَل رسالةٌ حقيقيّة حتى يعتمد المالك تقديمهما.",
-                    )}
-                </p>
-                {templates.length === 0 && (
-                    <p className="text-[12px] text-[#9ca3af]">
-                        {t("لا قوالب.")}
-                    </p>
+                {t(
+                    "إرسال الفواتير والوثائق من رقم أبعاد يتمّ داخل نافذة محادثة واتساب (24 ساعة) بلا قوالب Meta؛ وخارجها بالمشاركة اليدوية (تحميل الملف، نسخ الرابط، فتح المحادثة).",
                 )}
-                <ul className="space-y-2">
-                    {templates.map((tpl) => {
-                        const body =
-                            tpl.components?.find((c) => c.type === "BODY")
-                                ?.text ?? "";
-                        const doc = tpl.components?.some(
-                            (c) =>
-                                c.type === "HEADER" && c.format === "DOCUMENT",
-                        );
-
-                        return (
-                            <li
-                                key={`${tpl.name}-${tpl.language}`}
-                                className="rounded-lg border border-[#e8e8e8] p-3 text-[13px]"
-                            >
-                                <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <span className="font-medium" dir="ltr">
-                                        {tpl.name}
-                                    </span>
-                                    <span
-                                        className="text-[12px] text-[#6b7280]"
-                                        dir="ltr"
-                                    >
-                                        {tpl.language}
-                                    </span>
-                                </div>
-                                <p className="mt-1 whitespace-pre-line text-[#374151]">
-                                    {body}
-                                </p>
-                                <p className="mt-1 text-[12px] text-[#6b7280]">
-                                    {doc
-                                        ? t("ترويسة مستند (PDF)")
-                                        : t("بلا ترويسة مستند")}
-                                </p>
-                            </li>
-                        );
-                    })}
-                </ul>
-            </div>
+            </p>
         </>
     );
 }

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { pageProps } from "./setup";
@@ -256,6 +256,57 @@ describe("معالج إضافة الشركة", () => {
         expect(
             screen.getByText("اكتب رقم هاتفٍ صالحًا للمالك."),
         ).toBeInTheDocument();
+    });
+
+    it("بنودٌ ماليّةٌ مخصّصة: تُضاف وتُحذف وتُحفظ مبلغًا فقط، والناقصُ لا يُرسَل", async () => {
+        mount();
+        const user = userEvent.setup();
+        render(<Wizard />);
+
+        // المسوّدةُ لا تُحفظ بلا اسم شركةٍ أو هاتف
+        await user.type(screen.getAllByRole("textbox")[0], "زهور الندى");
+        await user.click(screen.getAllByRole("tab")[4]);
+        expect(await screen.findByTestId("step-pricing")).toBeInTheDocument();
+        expect(
+            screen.getByText("بندٌ ماليّ فقط — لا يفتح أيّ خدمة أو صلاحيّة"),
+        ).toBeInTheDocument();
+
+        await user.click(screen.getByTestId("custom-line-add"));
+        await user.type(screen.getByTestId("custom-line-0-name"), "تدريب");
+        await user.clear(screen.getByTestId("custom-line-0-qty"));
+        await user.type(screen.getByTestId("custom-line-0-qty"), "2");
+        await user.type(screen.getByTestId("custom-line-0-unit"), "7.5");
+        // مرّةً واحدةً فقط: لا مفتاحَ «يتكرّر» — التجديدُ لا يفوتر بنودًا مخصّصة
+        expect(
+            within(screen.getByTestId("custom-line-0")).queryByRole("switch"),
+        ).not.toBeInTheDocument();
+
+        // وبندٌ ثانٍ بلا سعرٍ لم يكتمل: يبقى في الشاشة ولا يُرسَل
+        await user.click(screen.getByTestId("custom-line-add"));
+        await user.type(screen.getByTestId("custom-line-1-name"), "ناقص");
+        expect(screen.getByTestId("custom-line-1")).toBeInTheDocument();
+
+        // وحفظُ المسوّدة (بالانتقال) يحمل المكتمل وحدَه
+        await user.click(screen.getAllByRole("tab")[0]);
+        const lastSave = () =>
+            [...calls]
+                .reverse()
+                .find((c) => /signup-requests\.(store|update)/.test(c.url));
+        await waitFor(() =>
+            expect(
+                lastSave()?.body.payload.pricing?.custom_lines,
+            ).toBeDefined(),
+        );
+        const saved = lastSave();
+        expect(saved?.body.payload.pricing.custom_lines).toEqual([
+            { name: "تدريب", quantity: "2", unit: "7.5", recurring: false },
+        ]);
+
+        // والحذفُ يُزيل الصفّ
+        await user.click(screen.getAllByRole("tab")[4]);
+        await user.click(await screen.findByTestId("custom-line-1-remove"));
+        expect(screen.queryByTestId("custom-line-1")).not.toBeInTheDocument();
+        expect(screen.getByTestId("custom-line-0")).toBeInTheDocument();
     });
 
     it("يستأنف مسوّدةً سابقةً بما فيها", async () => {

@@ -5,6 +5,7 @@ namespace App\Support\Signup;
 use App\Jobs\SendSignupQuoteWhatsApp;
 use App\Models\Business;
 use App\Models\CrmLead;
+use App\Models\Invoice;
 use App\Models\SignupRequest;
 use App\Models\SignupRequestDocument;
 use App\Models\SignupRequestSend;
@@ -14,6 +15,7 @@ use App\Support\Activity;
 use App\Support\Billing;
 use App\Support\CrmWhatsApp;
 use App\Support\MetaWhatsAppClient;
+use App\Support\Platform\PlatformPaper;
 use App\Support\Platform\SubscriptionFile;
 use App\Support\WhatsAppMedia;
 use App\Support\WhatsAppPhone;
@@ -138,7 +140,7 @@ final class SignupQuoteWhatsApp
         $kind = in_array($kind, self::KINDS, true) ? $kind : self::LINK;
         $after = in_array($kind, self::AFTER_PAYMENT, true);
         $phone = WhatsAppPhone::normalize((string) ($doc->snapshot['customer']['phone'] ?? $request->phone));
-        $url = SignupDocuments::url($doc);
+        $url = self::linkFor($doc);
 
         $language = $language === 'en' ? 'en' : 'ar';
         // فتحُ المحادثة يدويًّا ليس إرسالًا: رابطٌ يُعاد للمدير ولا يُكتب به صفٌّ «أُرسل»
@@ -204,7 +206,7 @@ final class SignupQuoteWhatsApp
         $language = $language === 'en' ? 'en' : 'ar';
 
         // ما صلح عند الصفّ يُسأل ثانيةً: وثيقةٌ استُبدلت أو خطٌّ انقطع بينهما
-        $url = $doc ? SignupDocuments::url($doc) : null;
+        $url = $doc ? self::linkFor($doc) : null;
         $why = $doc ? self::unavailable($doc, $row->phone ?: null, $url, $language, $row->kind) : __('الوثيقةُ لم تعد موجودة.');
         if ($why !== null) {
             self::mark($row, 'unavailable', $why);
@@ -340,6 +342,17 @@ final class SignupQuoteWhatsApp
         }
 
         return null;
+    }
+
+    /**
+     * الرابطُ الذي يُرسَل للعميل: **رابطُ الفاتورة النهائيّة** متى أُنشئت الشركةُ وصدرت فاتورتُها — لا رابطُ الوثيقة
+     * المبدئيّة التي سبقتها. وقبل ذلك رابطُ الوثيقة المبدئيّة كما كان.
+     */
+    public static function linkFor(SignupRequestDocument $doc): ?string
+    {
+        $invoice = $doc->invoice_id ? Invoice::find($doc->invoice_id) : null;
+
+        return ($invoice ? PlatformPaper::shareUrl($invoice) : null) ?? SignupDocuments::url($doc);
     }
 
     private static function company(SignupRequestDocument $doc): ?Business

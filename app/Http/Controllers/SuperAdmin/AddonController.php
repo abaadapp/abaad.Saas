@@ -173,6 +173,30 @@ class AddonController extends Controller
         ), __('صدر طلب الإضافة وفاتورته — وتسري الإضافة بتسجيل سدادها'));
     }
 
+    /**
+     * عدّةُ إضافاتٍ في عمليّةٍ واحدة — فاتورةٌ واحدةٌ وملحقٌ واحد (`AddonOrders::orderManyFor`).
+     */
+    public function orderMany(Request $request, int $businessId): RedirectResponse
+    {
+        $data = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:20'],
+            'items.*.addon_id' => ['required', 'integer', 'distinct', 'exists:subscription_addons,id'],
+            'items.*.cycle' => ['required', Rule::in(Catalog::CYCLES)],
+            'items.*.quantity' => ['nullable', 'integer', 'min:1', 'max:'.Catalog::MAX_QUANTITY],
+            'items.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'items.*.note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        return $this->attempt(fn () => AddonOrders::orderManyFor(
+            Business::findOrFail($businessId),
+            array_map(fn (array $i) => [
+                'addon' => SubscriptionAddon::findOrFail($i['addon_id']), 'cycle' => $i['cycle'], 'quantity' => (int) ($i['quantity'] ?? 1),
+                'unit_price' => isset($i['unit_price']) ? (float) $i['unit_price'] : null, 'note' => $i['note'] ?? null,
+            ], array_values($data['items'])),
+            $request->user(),
+        ), __('صدرت فاتورةٌ واحدةٌ بالإضافات المختارة — وتسري بتسجيل سدادها'));
+    }
+
     public function cancelOrder(Request $request, int $id): RedirectResponse
     {
         $data = $request->validate(['note' => ['nullable', 'string', 'max:500']]);

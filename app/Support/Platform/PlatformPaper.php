@@ -2,7 +2,9 @@
 
 namespace App\Support\Platform;
 
+use App\Models\Business;
 use App\Models\Invoice;
+use App\Models\PlatformDocument;
 use App\Models\SignupRequestDocument;
 use App\Models\Subscription;
 use App\Support\Addons\Catalog;
@@ -12,8 +14,12 @@ use App\Support\Digits;
 use App\Support\Document\PaperSize;
 use App\Support\Document\Theme;
 use App\Support\Money;
+use App\Support\Paper;
 use App\Support\Pdf;
 use App\Support\Signup\SignupDocuments;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * ورقةُ أبعاد — تُرسَم بالمحرّك نفسِه الذي يرسم فاتورةَ كلّ تاجرٍ لعميله.
@@ -60,12 +66,51 @@ final class PlatformPaper
     }
 
     /**
-     * رقمُ هاتفٍ داخل سطرٍ عربيّ: فراغاتُه تصير غيرَ فاصلة (NBSP) فتبقى مجموعاتُه رقمًا واحدًا بترتيبه في معاينة
-     * المتصفّح كما في ملفّ PDF. الرقمُ لا يتغيّر — وقالبُ الورق المشترك لا يُمسّ لأجل ذلك.
+     * رقمُ هاتفٍ داخل سطرٍ عربيّ: يُقرأ من اليسار والزائدُ أوّلُه («+968 9000 0000») في المعاينة وفي ملفّ PDF معًا.
+     *
+     * في سطرٍ عربيّ يتبع «+» اتّجاهَ السطر فيقع آخرَ الرقم. والحلُّ تضمينٌ يساريٌّ صريح (LRE … PDF): يفهمه
+     * المتصفّحُ ويفهمه mpdf ويحذفه عند الرسم فلا يظهر. أمّا علامةُ الاتّجاه اليساريّ (LRM) فتظهر عند mpdf مربّعًا خاويًا.
+     * وفراغاتُ الرقم تصير غيرَ فاصلة (NBSP) فتبقى مجموعاتُه سطرًا واحدًا. والرقمُ نفسُه لا يتغيّر — وقالبُ الورق المشترك لا يُمسّ.
      */
     private static function ltr(string $phone): string
     {
-        return str_replace(' ', "\u{00A0}", trim($phone));
+        $phone = trim($phone);
+
+        $phone = str_replace(' ', "\u{00A0}", $phone);
+
+        // الورقةُ الإنجليزيّة اتّجاهُها يساريّ أصلًا: التضمينُ فيها يُخرج سطرًا خاويًا عند mpdf
+        return $phone === '' || ! Paper::rtl() ? $phone : "\u{202A}".$phone."\u{202C}";
+    }
+
+    /** عبارةٌ بلغتين في سطرٍ واحد — لغةُ الورقة أوّلًا (`Paper::pair`)، وتبقى واحدةً إن لم تُترجَم */
+    private static function both(string $key): string
+    {
+        return implode(' · ', array_filter(Paper::pair($key), fn ($t) => $t !== ''));
+    }
+
+    /**
+     * كلمةٌ طويلةٌ بلا فراغ (اسمُ باقةٍ بشرطاتٍ مثلًا) تُعطى مواضعَ كسر.
+     *
+     * mpdf يعدّها كلمةً واحدةً فيوسّع عمودَها في ترويسة الورقة ويركب على العمود المجاور — ولا يكسرها `overflow-wrap`
+     * داخل جداول الترويسة المتداخلة، ولا يفهم الفاصلَ صفريَّ العرض ولا الوصلةَ الناعمة (يرسمهما مربّعًا أو شرطتين).
+     * فيُوضع فراغٌ عاديّ بعد كلّ شرطة، وكلَّ ١٤ حرفًا في ما لا شرطةَ فيه. وما كان أقصرَ من ١٦ حرفًا لا يُمسّ.
+     */
+    private static function breakable(string $text): string
+    {
+        return (string) preg_replace_callback('/\S{16,}/u', function (array $m): string {
+            $out = '';
+            $run = 0;
+            foreach (preg_split('//u', $m[0], -1, PREG_SPLIT_NO_EMPTY) ?: [] as $ch) {
+                $out .= $ch;
+                $run++;
+                if ($ch === '-' || $ch === '_' || $run >= 14) {
+                    $out .= ' ';
+                    $run = 0;
+                }
+            }
+
+            return rtrim($out);
+        }, $text);
     }
 
     /** @param  array<string, mixed>  $with */
@@ -134,9 +179,9 @@ final class PlatformPaper
         $totals[] = ['label' => 'الباقي', 'value' => $money($remaining), 'due' => $remaining > 0];
 
         $statusLabel = match (true) {
-            $status === 'waived' || $total <= 0 => __('بلا مقابل'),
-            $status === 'paid' => __('مدفوع'),
-            default => __('بانتظار السداد'),
+            $status === 'waived' || $total <= 0 => self::both('بلا مقابل'),
+            $status === 'paid' => self::both('مدفوع'),
+            default => self::both('بانتظار السداد'),
         };
 
         $cells = array_values(array_filter([
@@ -145,12 +190,13 @@ final class PlatformPaper
             filled($doc['due_at'] ?? null) ? ['label' => $final ? 'تاريخ الاستحقاق' : 'صالح حتى', 'value' => (string) $doc['due_at']] : null,
             ['label' => 'شروط الدفع', 'value' => __($final ? 'الدفع عند الإصدار' : 'الدفع مقدّمًا عند اعتماد الاشتراك')],
             ['label' => 'العملة', 'value' => $currency['code']],
-            ['label' => 'الباقة', 'value' => (string) ($q['plan']['name'] ?? '—').(($snapshot['custom'] ?? false) ? ' ('.__('اشتراك مخصّص').')' : '')],
+            ['label' => 'الباقة', 'value' => self::breakable((string) ($q['plan']['name'] ?? '—')).(($snapshot['custom'] ?? false) ? ' ('.__('اشتراك مخصّص').')' : '')],
             ['label' => 'دورة الاشتراك', 'value' => __(Catalog::cycleLabel($q['cycle'] ?? null))],
             filled($doc['starts_at'] ?? null) ? ['label' => 'بداية الاشتراك', 'value' => (string) $doc['starts_at']] : null,
             filled($doc['ends_at'] ?? null) ? ['label' => 'نهاية الاشتراك', 'value' => (string) $doc['ends_at']] : null,
             filled($doc['agreement_number'] ?? null) ? ['label' => 'رقم الاتفاقية', 'value' => (string) $doc['agreement_number']] : null,
-            filled($doc['request_ref'] ?? null) ? ['label' => 'مرجع طلب التسجيل', 'value' => (string) $doc['request_ref']] : null,
+            // مرجعٌ طويلٌ بلا فراغ يوسّع عمودَه فيركب على عمود البائع (في المتصفّح وmpdf): يُعطى موضعَ كسر
+            filled($doc['request_ref'] ?? null) ? ['label' => 'مرجع طلب التسجيل', 'value' => implode(' ', str_split((string) $doc['request_ref'], 9))] : null,
             ($snapshot['revision'] ?? 1) > 1 ? ['label' => 'المراجعة', 'value' => (string) $snapshot['revision']] : null,
         ]));
 
@@ -183,6 +229,10 @@ final class PlatformPaper
             $renewRows = [['label' => __('تجديد الباقة'), 'value' => $money($rb['plan'])]];
             foreach ($rb['addons'] as $a) {
                 $renewRows[] = ['label' => __('تجديد').' '.$a['name'].((int) ($a['quantity'] ?? 1) > 1 ? ' × '.$a['quantity'] : ''), 'value' => $money($a['amount'])];
+            }
+            // البنودُ الماليّة المخصّصة المتكرّرة تتجدّد مع الدورة — وما كان مرّةً واحدةً لا يدخل هذا اللوح
+            foreach ((array) ($rb['custom'] ?? []) as $cl) {
+                $renewRows[] = ['label' => __('تجديد').' '.$cl['name'].((int) ($cl['quantity'] ?? 1) > 1 ? ' × '.$cl['quantity'] : ''), 'value' => $money($cl['amount'])];
             }
             $renewRows[] = ['label' => __('مبلغ التجديد'), 'value' => $money($rb['total'])];
             $panels[] = ['cap' => 'التجديد القادم', 'rows' => $renewRows];
@@ -255,7 +305,7 @@ final class PlatformPaper
             : array_map(fn () => 0, $weights);
 
         return array_map(fn ($l, $i) => [
-            'name' => (string) $l['name'], 'quantity' => $l['quantity'], 'unit' => (float) $l['unit'],
+            'name' => self::breakable((string) $l['name']), 'quantity' => $l['quantity'], 'unit' => (float) $l['unit'],
             'discount' => Baisa::toMoney($discount[$i]), 'tax' => Baisa::toMoney($tax[$i]), 'total' => (float) $l['total'],
         ], $lines, array_keys($lines));
     }
@@ -267,8 +317,10 @@ final class PlatformPaper
      */
     public static function forInvoice(Invoice $invoice): ?array
     {
+        // الفاتورةُ التي جمّدت ورقتَها يومَ صدرت تُرسم منها وحدَها — لا من وثيقةٍ ولا من كتالوجِ اليوم
+        $own = is_array($invoice->paper) ? $invoice->paper : [];
         $document = $invoice->signup_document_id ? SignupRequestDocument::with('request')->find($invoice->signup_document_id) : null;
-        $snapshot = $document ? (array) $document->snapshot : [];
+        $snapshot = $own !== [] ? $own : ($document ? (array) $document->snapshot : []);
         if ((int) ($snapshot['paper']['version'] ?? 0) < self::VERSION) {
             return null;
         }
@@ -277,16 +329,133 @@ final class PlatformPaper
         $paid = $invoice->status === Billing::PAID;
         $waived = $total <= 0;
         $subscription = Subscription::where('invoice_id', $invoice->id)->first();
+        $agreement = $invoice->agreement_document_id ? PlatformDocument::find($invoice->agreement_document_id) : null;
 
         return [$snapshot, [
-            'kind' => 'final', 'number' => $invoice->number, 'language' => SignupDocuments::languageOf($document),
+            'kind' => 'final', 'number' => $invoice->number,
+            'language' => $own !== [] ? (($own['language'] ?? 'ar') === 'en' ? 'en' : 'ar') : SignupDocuments::languageOf($document),
             'issued_at' => optional($invoice->issued_at)->format('Y-m-d'), 'due_at' => optional($invoice->issued_at)->format('Y-m-d'),
             'status' => $waived ? 'waived' : ($paid ? 'paid' : 'unpaid'),
             'paid' => $paid && ! $waived ? $total : 0.0, 'remaining' => $paid || $waived ? 0.0 : $total,
             'starts_at' => optional($subscription?->starts_at)->format('Y-m-d'), 'ends_at' => optional($subscription?->ends_at)->format('Y-m-d'),
-            'agreement_number' => $document->request?->getAttribute('agreement_number'),
-            'request_ref' => $document->request?->ref,
+            'agreement_number' => $agreement?->number ?? $document?->request?->getAttribute('agreement_number'),
+            'request_ref' => $document?->request?->ref,
+            'purpose' => $own['purpose'] ?? null,
         ]];
+    }
+
+    /**
+     * عبارةٌ تُكتب في لقطة فاتورةٍ **بلغة الورقة** (إعدادُ المنصّة يومَ الإصدار) لا بلغة جلسة من أصدرها.
+     *
+     * @param  array<string, string>  $replace
+     */
+    public static function worded(string $key, array $replace = []): string
+    {
+        $was = app()->getLocale();
+        app()->setLocale(PlatformInvoiceDesign::language());
+        try {
+            return (string) __($key, $replace);
+        } finally {
+            app()->setLocale($was);
+        }
+    }
+
+    /** ما تصدر له الفاتورة — يُكتب في لقطتها */
+    public const PURPOSES = ['renewal', 'upgrade', 'addon', 'addon_renewal', 'messages'];
+
+    /**
+     * يجمّد ورقةَ فاتورةٍ يومَ إصدارها — تجديدًا كانت أو ترقيةً أو إضافةً أو حزمةَ رسائل.
+     *
+     * البنودُ تُعطى بأسعارها التي فُوتِرت (لا تُقرأ من الكتالوج بعدها أبدًا)، والبائعُ والتصميمُ والشعارُ واللغةُ
+     * من إعداد المنصّة **الآن**، والعميلُ من ملفّ شركته **الآن**. ومجموعُها مبلغُ الفاتورة نفسُه: لا ضريبةَ تُضاف
+     * هنا ولا خصمَ يُحسب — ما فُوتِر هو ما يُرسم.
+     *
+     * وتعذّرُ التجميد لا يُسقط إصدارَ الفاتورة: تبقى بلا لقطةٍ فتُرسم بالقالب القديم، ويُكتب السببُ في السجلّ.
+     *
+     * @param  list<array{name: string, quantity?: int, unit: float|int|string, type?: string, code?: ?string, capability?: ?string, recurring?: bool}>  $lines
+     */
+    public static function freeze(Invoice $invoice, string $purpose, array $lines, ?string $cycle = null, ?string $planName = null): Invoice
+    {
+        try {
+            $business = Business::with('plan')->find($invoice->business_id);
+            $language = PlatformInvoiceDesign::language();
+            $rows = [];
+            $sum = 0;
+            foreach ($lines as $l) {
+                $q = max(1, (int) ($l['quantity'] ?? 1));
+                $unit = Baisa::of((float) $l['unit']);
+                $rows[] = [
+                    'type' => (string) ($l['type'] ?? 'custom'), 'code' => $l['code'] ?? null, 'capability' => $l['capability'] ?? null,
+                    'name' => (string) $l['name'], 'quantity' => $q, 'unit' => Baisa::toMoney($unit), 'total' => Baisa::toMoney($unit * $q),
+                    'recurring' => (bool) ($l['recurring'] ?? true),
+                ];
+                $sum += $unit * $q;
+            }
+            $total = (float) $invoice->amount;
+            // سطورٌ لا تبلغ مبلغَ الفاتورة لا تُجمَّد: ورقةٌ تخالف دفترَها أسوأُ من ورقةٍ بالقالب القديم
+            if ($rows === [] || $sum !== Baisa::of($total)) {
+                throw new \RuntimeException('lines do not add up to the invoice amount');
+            }
+            $recurring = Baisa::toMoney(array_sum(array_map(fn ($r) => $r['recurring'] ? Baisa::of($r['total']) : 0, $rows)));
+
+            $invoice->forceFill(['paper' => [
+                'revision' => 1, 'language' => $language, 'purpose' => in_array($purpose, self::PURPOSES, true) ? $purpose : 'renewal',
+                'issued_at' => optional($invoice->issued_at)->format('Y-m-d') ?? now()->toDateString(),
+                'customer' => [
+                    'company' => $business?->name, 'type' => $business?->type, 'city' => $business?->city, 'address' => $business?->address,
+                    'owner' => $business?->owner_name, 'phone' => $business?->phone, 'email' => $business?->email,
+                ],
+                'paper' => ['version' => self::VERSION, 'design' => PlatformInvoiceDesign::snapshot()],
+                'custom' => false, 'notes' => null,
+                'quote' => [
+                    'mode' => 'paid', 'cycle' => $cycle, 'policy' => null,
+                    'plan' => ['id' => $invoice->plan_id ?? $business?->plan_id, 'name' => $planName ?? $business?->plan?->name],
+                    'lines' => $rows, 'usage' => [], 'subtotal' => $total,
+                    'discount' => ['type' => null, 'value' => null, 'amount' => 0.0],
+                    'tax' => ['rate' => 0.0, 'amount' => 0.0, 'applicable' => false],
+                    'total' => $total, 'renewal' => $recurring, 'currency' => 'OMR', 'limits' => [], 'features' => [],
+                ],
+            ]])->save();
+        } catch (\Throwable $e) {
+            Log::error('platform invoice paper not frozen', ['invoice' => $invoice->number, 'error' => $e->getMessage()]);
+        }
+
+        return $invoice;
+    }
+
+    // ──────────────────────────────── الرابطُ الآمنُ للفاتورة النهائيّة ────────────────────────────────
+
+    /**
+     * رابطُ الفاتورة نفسِها للعميل — بلا حساب، برمزٍ طويلٍ عشوائيّ يُنشأ عند أوّل طلبٍ ويبقى لها.
+     *
+     * للفاتورة التي تُرسم بمحرّك الورق وحدَها (لها لقطة)، وغيرِ الملغاة. والرمزُ يُحفظ مبصومًا للبحث ومشفَّرًا
+     * لإعادة العرض — لا نصًّا صريحًا.
+     */
+    public static function shareUrl(Invoice $invoice): ?string
+    {
+        if ($invoice->status === Billing::CANCELLED || self::forInvoice($invoice) === null) {
+            return null;
+        }
+        if ($invoice->share_token_enc === null) {
+            $token = Str::random(48);
+            // من سبق إلى الرمز هو الرمز: ضغطتان معًا لا تُنشئان رابطين
+            Invoice::whereKey($invoice->id)->whereNull('share_token_hash')
+                ->update(['share_token_hash' => hash('sha256', $token), 'share_token_enc' => Crypt::encryptString($token)]);
+            $invoice->refresh();
+        }
+
+        return route('platform-invoice.show', ['token' => Crypt::decryptString((string) $invoice->share_token_enc)]);
+    }
+
+    /** الفاتورةُ برمز رابطها — أو null بلا كشفٍ لسبب الرفض */
+    public static function findShared(string $token): ?Invoice
+    {
+        if (strlen($token) !== 48 || ! ctype_alnum($token)) {
+            return null;
+        }
+        $invoice = Invoice::where('share_token_hash', hash('sha256', $token))->first();
+
+        return $invoice && $invoice->status !== Billing::CANCELLED && self::forInvoice($invoice) !== null ? $invoice : null;
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Models\Business;
 use App\Models\CrmLead;
 use App\Models\Invoice;
 use App\Models\PlatformAttachment;
+use App\Models\PlatformDocument;
 use App\Models\SignupRequest;
 use App\Models\SignupRequestDocument;
 use App\Models\Subscription;
@@ -108,6 +109,13 @@ final class SignupRequests
             'pricing.final_price' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'pricing.setup_fee' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
             'pricing.renewal_price' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            // بنودٌ ماليّةٌ مخصّصة: مبلغٌ فقط — لا تفتح خدمةً ولا صلاحيّة (`SignupQuote::customLines`)
+            'pricing.custom_lines' => ['nullable', 'array', 'max:'.SignupQuote::MAX_CUSTOM_LINES],
+            'pricing.custom_lines.*' => ['array'],
+            'pricing.custom_lines.*.name' => ['required', 'string', 'min:2', 'max:120'],
+            'pricing.custom_lines.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
+            'pricing.custom_lines.*.unit' => ['required', 'numeric', 'min:0', 'max:1000000', 'decimal:0,3'],
+            'pricing.custom_lines.*.recurring' => ['nullable', 'boolean'],
             'pricing.discount' => ['nullable', 'array'],
             'pricing.discount.type' => ['nullable', Rule::in([SignupQuote::FIXED, SignupQuote::PERCENT])],
             'pricing.discount.value' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
@@ -318,6 +326,16 @@ final class SignupRequests
         }
         usort($addons, fn ($a, $b) => $a['addon_id'] <=> $b['addon_id']);
 
+        // وتُضاف إلى البصمة متى وُجدت وحدَها: بصماتُ ما صدر قبلها حُسبت بدونها فلا تتغيّر
+        $customLines = [];
+        foreach ((array) ($pricing['custom_lines'] ?? []) as $row) {
+            $row = (array) $row;
+            $customLines[] = [
+                'name' => trim((string) ($row['name'] ?? '')), 'quantity' => max(1, (int) ($row['quantity'] ?? 1)),
+                'unit' => $n($row['unit'] ?? null), 'recurring' => filter_var($row['recurring'] ?? false, FILTER_VALIDATE_BOOLEAN),
+            ];
+        }
+
         $discount = (array) ($pricing['discount'] ?? []);
         $discountOn = ! empty($discount['type']) && (float) ($discount['value'] ?? 0) > 0;
 
@@ -330,7 +348,7 @@ final class SignupRequests
                 'plan_price' => $n($pricing['plan_price'] ?? null), 'final_price' => $n($pricing['final_price'] ?? null),
                 'setup_fee' => $fee($pricing['setup_fee'] ?? null), 'renewal_price' => $n($pricing['renewal_price'] ?? null),
                 'discount' => $discountOn ? ['type' => $discount['type'], 'value' => $n($discount['value'])] : null,
-            ],
+            ] + ($customLines ? ['custom_lines' => $customLines] : []),
             'addons' => $addons,
             'document' => ['valid_days' => isset($payload['document']['valid_days']) ? (int) $payload['document']['valid_days'] : null, 'public_notes' => $t($payload['document']['public_notes'] ?? null)],
         ];
@@ -733,6 +751,11 @@ final class SignupRequests
             PlatformAttachment::where('signup_request_id', $request->id)->whereNull('business_id')->update(['business_id' => $business->id]);
             // الاتفاقيةُ وملاحقُها في ملفّ الشركة — بربط الصفوف القائمة لا بنسخها
             UnifiedAgreement::linkToCompany($request, $business);
+            // والفاتورةُ تعرف اتفاقيتَها هي — المركَّبةَ من وثيقتها نفسِها، لا «آخرَ اتفاقيةٍ للشركة»
+            if ($doc && $invoice && ($agreement = PlatformDocument::where('signup_document_id', $doc->id)
+                ->where('kind', PlatformDocument::KIND_AGREEMENT)->where('status', '<>', PlatformDocument::CANCELLED)->latest('id')->first())) {
+                UnifiedAgreement::linkInvoice($invoice, $agreement);
+            }
 
             /*
              * الملفُّ ملفُّ رقمٍ لا شركة: يُحوَّل إلى هذه الشركة إن لم يُحوَّل إلى غيرها. ومالكٌ له شركةٌ سابقةٌ

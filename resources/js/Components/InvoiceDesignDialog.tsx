@@ -94,6 +94,8 @@ interface Props {
     onSaved?: () => void;
     /** المنصّةُ تبقي حالةَ صفحتها بعد الحفظ؛ والتاجرُ يُعاد تحميلُ صفحته بالهويّة الجديدة */
     preserveState?: boolean;
+    /** فاتورةُ المنصّة نفسِها: تسميتا الاسم والسطر تحته تقولان «المنصّة» لا «المتجر» */
+    platform?: boolean;
 }
 
 export default function InvoiceDesignDialog({
@@ -108,6 +110,7 @@ export default function InvoiceDesignDialog({
     note,
     onSaved,
     preserveState,
+    platform = false,
 }: Props) {
     const t = useTranslate();
     const has = (f: DesignField) => fields.includes(f);
@@ -305,7 +308,11 @@ export default function InvoiceDesignDialog({
 
                     {has("display_name") && (
                         <Field
-                            label="اسم المتجر في الفاتورة"
+                            label={
+                                platform
+                                    ? "اسم المنصّة في الفاتورة"
+                                    : "اسم المتجر في الفاتورة"
+                            }
                             hint={`${"اتركه فارغًا لاستعمال الاسم المسجَّل"}: ${design.legal_name}`}
                             error={form.errors.display_name}
                         >
@@ -340,7 +347,11 @@ export default function InvoiceDesignDialog({
 
                     {has("header") && (
                         <Field
-                            label="سطر تحت اسم المتجر"
+                            label={
+                                platform
+                                    ? "سطر تحت اسم المنصّة"
+                                    : "سطر تحت اسم المتجر"
+                            }
                             hint="تخصّصك أو شعارُك — يُطبع في الترويسة"
                             error={form.errors.header}
                         >

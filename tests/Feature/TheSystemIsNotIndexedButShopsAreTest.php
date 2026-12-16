@@ -195,7 +195,7 @@ class TheSystemIsNotIndexedButShopsAreTest extends TestCase
             'site/maintenance' => 'own-noindex', 'public/paper' => 'own-noindex',
             'public/review' => 'own-noindex', 'public/verify' => 'own-noindex', 'public/sign' => 'own-noindex',
             // واتفاقيةُ الاشتراك الموحّدة برابط توقيعها (كصفحة `public/sign`)، ومعاينةُ شروط الخدمة لمدير المنصّة — برأسَيهما هما
-            'public/sign-agreement' => 'own-noindex', 'agreements/terms-preview' => 'own-noindex',
+            'public/sign-agreement' => 'own-noindex', 'agreements/terms-preview' => 'own-noindex', 'agreements/terms-book' => 'own-noindex',
             // وصفحةُ «حدّث الصفحة» لتبويبٍ قديم طلب ملفًّا — داخليّةٌ برأسها هي (`TenantExportGuard`)
             'stale-export' => 'own-noindex',
             // وجسرُ السلّة القديمة — يُؤطَّر مخفيًّا في نطاق متجرٍ نُقل إليه، ولا يقرؤه أحد (`StoreOldCartBridgeController`)

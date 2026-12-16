@@ -7,6 +7,8 @@ use App\Models\Business;
 use App\Models\Invoice;
 use App\Models\PlatformAttachment;
 use App\Models\PlatformDocument;
+use App\Support\Activity;
+use App\Support\Agreements\UnifiedAgreement;
 use App\Support\Billing;
 use App\Support\Pdf;
 use App\Support\PlatformDocuments;
@@ -41,29 +43,74 @@ final class SubscriptionFile
 
     public const FULL = 'subscription_file';
 
-    /** فاتورةُ الاشتراك الأولى للشركة — التي صدرت من طلب تسجيلها */
+    /** فاتورةُ الاشتراك الأولى للشركة — الافتراضُ حين لا يختار المديرُ فاتورة */
     public static function invoiceOf(Business $business): ?Invoice
     {
         return Invoice::where('business_id', $business->id)->whereNotNull('signup_document_id')->orderBy('id')->first()
             ?? Invoice::where('business_id', $business->id)->where('kind', Billing::KIND_SUBSCRIPTION)->orderBy('id')->first();
     }
 
-    /** الاتفاقيةُ الموقّعة للشركة — إن وُجدت */
-    public static function agreementOf(Business $business): ?PlatformDocument
+    /** فاتورةٌ بعينها لهذه الشركة — أو الافتراضيّة. فاتورةُ شركةٍ أخرى لا تُعاد أبدًا */
+    public static function pick(Business $business, ?int $invoiceId = null): ?Invoice
     {
-        return PlatformDocument::where('client_business_id', $business->id)->where('kind', PlatformDocument::KIND_AGREEMENT)
-            ->where('status', PlatformDocument::SIGNED)->latest('id')->first();
+        return $invoiceId
+            ? Invoice::where('business_id', $business->id)->whereKey($invoiceId)->first()
+            : self::invoiceOf($business);
     }
 
-    /** @return list<PlatformDocument> الملحقاتُ الموقّعة — الأقدمُ أوّلًا */
-    public static function addendaOf(Business $business): array
+    /** @return list<Invoice> كلُّ فواتير الشركة غيرِ الملغاة — الأحدثُ أوّلًا */
+    public static function invoicesOf(Business $business): array
     {
-        return PlatformDocument::where('client_business_id', $business->id)->where('kind', PlatformDocument::KIND_ADDENDUM)
-            ->where('status', PlatformDocument::SIGNED)->orderBy('id')->get()->all();
+        return Invoice::where('business_id', $business->id)->where('status', '<>', Billing::CANCELLED)->orderByDesc('id')->limit(100)->get()->all();
     }
 
     /**
-     * بايتاتُ الفاتورة — المحفوظةُ إن كانت مدفوعةً وطابقت بصمتُها، وإلّا مرسومةً الآن (وتُحفظ إن كانت مدفوعة).
+     * الاتفاقيةُ والملاحقُ المرتبطةُ **بهذه الفاتورة فعلًا** — لا «آخرُ اتفاقيةٍ للشركة».
+     *
+     * الرابطُ الصريح (`agreement_document_id`) أوّلًا؛ ثمّ ما يثبته السجلُّ نفسُه لما صدر قبل الرابط: اتفاقيةٌ
+     * رُكّبت من وثيقة الفاتورة نفسِها (`signup_document_id`)، أو ملحقٌ كُتب لطلبات هذه الفاتورة بعينها. وما لا
+     * يثبته شيءٌ لا يُخمَّن: فاتورةٌ قديمةٌ لا تُجمع مع اتفاقيةٍ جديدة.
+     *
+     * `own`: ما يحكم هذه الفاتورة (ملحقُها إن كانت فاتورةَ ملحق) — يدخل ملفَّها دائمًا.
+     * `addenda`: ملاحقُ الاتفاقية الأخرى الموقّعة — تدخل الملفَّ إن اختيرت.
+     *
+     * @return array{agreement: ?PlatformDocument, own: list<PlatformDocument>, addenda: list<PlatformDocument>}
+     */
+    public static function linked(Invoice $invoice): array
+    {
+        $signed = fn (?PlatformDocument $d) => $d !== null && $d->status === PlatformDocument::SIGNED ? $d : null;
+
+        $doc = $invoice->agreement_document_id ? PlatformDocument::find($invoice->agreement_document_id) : null;
+        $doc ??= $invoice->signup_document_id
+            ? PlatformDocument::where('signup_document_id', $invoice->signup_document_id)->where('kind', PlatformDocument::KIND_AGREEMENT)
+                ->where('status', PlatformDocument::SIGNED)->latest('id')->first()
+            : UnifiedAgreement::addendumOf($invoice);
+        $doc = $signed($doc);
+
+        if ($doc === null) {
+            return ['agreement' => null, 'own' => [], 'addenda' => []];
+        }
+        if ($doc->kind === PlatformDocument::KIND_ADDENDUM) {
+            return ['agreement' => $signed($doc->parent_document_id ? PlatformDocument::find($doc->parent_document_id) : null), 'own' => [$doc], 'addenda' => []];
+        }
+
+        return ['agreement' => $doc, 'own' => [], 'addenda' => PlatformDocument::where('parent_document_id', $doc->id)
+            ->where('kind', PlatformDocument::KIND_ADDENDUM)->where('status', PlatformDocument::SIGNED)->orderBy('id')->get()->all()];
+    }
+
+    /** الاتفاقيةُ الموقّعة المرتبطة بفاتورة اشتراك الشركة الأولى — إن وُجدت */
+    public static function agreementOf(Business $business): ?PlatformDocument
+    {
+        $invoice = self::invoiceOf($business);
+
+        return $invoice ? self::linked($invoice)['agreement'] : null;
+    }
+
+    /**
+     * بايتاتُ الفاتورة — الأصلُ المحفوظُ إن كانت مدفوعةً وطابقت بصمتُه، وإلّا مرسومةً الآن من لقطتها.
+     *
+     * والمدفوعةُ تُحفظ عند أوّل رسم. وأصلٌ ضاع من القرص أو تغيّرت بصمتُه **لا يُقدَّم على أنّه الأصل**: يُكتب في
+     * السجلّ، وتُرسم نسخةٌ من اللقطة المجمَّدة وتُحفظ موسومةً «أُعيد توليدُها» — والصفُّ القديمُ يبقى شاهدًا.
      */
     public static function invoicePdf(Invoice $invoice): string
     {
@@ -79,13 +126,21 @@ final class SubscriptionFile
         }
 
         if ($paid) {
-            self::keep($invoice->business_id, self::FINAL_INVOICE, $invoice->number, 'invoice-'.$invoice->number.'.pdf', $bytes, __('الفاتورة النهائيّة — حُفظت تلقائيًّا'));
+            $lost = self::row($invoice->business_id, self::FINAL_INVOICE, $invoice->number) !== null;
+            self::keep($invoice->business_id, self::FINAL_INVOICE, $invoice->number, 'invoice-'.$invoice->number.'.pdf', $bytes, $lost
+                ? __('الفاتورة النهائيّة — أُعيد توليدُها من لقطتها المجمَّدة (الأصلُ المحفوظ ضاع أو تغيّرت بصمتُه)')
+                : __('الفاتورة النهائيّة — حُفظت تلقائيًّا'));
+            if ($lost) {
+                Activity::log('updated', 'أصلُ الفاتورة '.$invoice->number.' المحفوظ ضاع أو تغيّرت بصمتُه — أُعيد توليدُ نسخةٍ من لقطتها المجمَّدة وحُفظت', [
+                    'business_id' => null, 'subject_id' => $invoice->business_id, 'subject_type' => 'business',
+                ]);
+            }
         }
 
         return $bytes;
     }
 
-    /** يحفظ الفاتورةَ المدفوعة في ملفّ الشركة — يُستدعى بعد إنشائها؛ وفشلُه يُسجَّل ولا يُسقط الإنشاء */
+    /** يحفظ الفاتورةَ المدفوعة في ملفّ الشركة — يُستدعى بعد سدادها؛ وفشلُه يُسجَّل ولا يُسقط السداد */
     public static function archiveInvoice(?Invoice $invoice): bool
     {
         if ($invoice === null || $invoice->status !== Billing::PAID) {
@@ -103,6 +158,28 @@ final class SubscriptionFile
         }
     }
 
+    /**
+     * حالُ نسخة الفاتورة المحفوظة — تُعرض في ملفّ الشركة، ومنها «أعد المحاولة».
+     *
+     * `not_due` لم تُسدَّد بعد · `kept` الأصلُ محفوظٌ وبصمتُه سليمة · `regenerated` محفوظةٌ نسخةٌ أُعيد توليدُها بعد
+     * ضياع الأصل · `lost` صفُّها قائمٌ وملفُّها ضاع أو تغيّر (لا يُقدَّم على أنّه الأصل) · `missing` مدفوعةٌ ولم تُحفظ.
+     */
+    public static function archiveState(Invoice $invoice): string
+    {
+        if ($invoice->status !== Billing::PAID) {
+            return 'not_due';
+        }
+        $rows = PlatformAttachment::where('business_id', $invoice->business_id)->where('kind', self::FINAL_INVOICE)->where('ref', $invoice->number)->count();
+        if ($rows === 0) {
+            return 'missing';
+        }
+        if (self::kept($invoice->business_id, self::FINAL_INVOICE, $invoice->number) === null) {
+            return 'lost';
+        }
+
+        return $rows > 1 ? 'regenerated' : 'kept';
+    }
+
     public static function agreementPdf(PlatformDocument $doc): string
     {
         $bytes = (string) PlatformDocuments::paper($doc)->getContent();
@@ -114,42 +191,47 @@ final class SubscriptionFile
     }
 
     /**
-     * ما يدخل الملفَّ الكامل لهذه الشركة — وما ينقصه.
+     * ما يدخل الملفَّ الكامل للفاتورة المختارة — وما ينقصه.
      *
-     * @return array{invoice: ?Invoice, agreement: ?PlatformDocument, addenda: list<PlatformDocument>, missing: list<string>}
+     * @return array{invoice: ?Invoice, agreement: ?PlatformDocument, own: list<PlatformDocument>, addenda: list<PlatformDocument>, missing: list<string>}
      */
-    public static function parts(Business $business): array
+    public static function parts(Business $business, ?Invoice $invoice = null): array
     {
-        $invoice = self::invoiceOf($business);
-        $agreement = self::agreementOf($business);
+        $invoice ??= self::invoiceOf($business);
+        if ($invoice !== null && (int) $invoice->business_id !== (int) $business->id) {
+            throw new \DomainException(__('فاتورةٌ لمتجرٍ آخر.'));
+        }
+        $linked = $invoice ? self::linked($invoice) : ['agreement' => null, 'own' => [], 'addenda' => []];
         $missing = [];
         if ($invoice === null) {
             $missing[] = __('لا فاتورةَ اشتراكٍ لهذه الشركة.');
         } elseif ($invoice->status !== Billing::PAID) {
-            $missing[] = __('فاتورةُ الاشتراك لم تُسدَّد بعد — الملفُّ الكامل للفاتورة النهائيّة المدفوعة.');
+            $missing[] = __('الفاتورة :n لم تُسدَّد بعد — الملفُّ الكامل للفاتورة النهائيّة المدفوعة.', ['n' => $invoice->number]);
         }
-        if ($agreement === null) {
-            $missing[] = __('لا اتفاقيةَ موقّعةً لهذه الشركة.');
+        if ($linked['agreement'] === null && $linked['own'] === []) {
+            $missing[] = __('لا اتفاقيةَ موقّعةً ولا ملحقَ مرتبطٌ بهذه الفاتورة.');
         }
 
-        return ['invoice' => $invoice, 'agreement' => $agreement, 'addenda' => self::addendaOf($business), 'missing' => $missing];
+        return ['invoice' => $invoice] + $linked + ['missing' => $missing];
     }
 
     /**
-     * الملفُّ الكامل — يُبنى من الأصول ويُحفظ نسخةً إضافيّة.
+     * الملفُّ الكامل للفاتورة المختارة — هي واتفاقيتُها المرتبطةُ بها وملاحقُها، ولا مستندَ سواها.
+     *
+     * يُبنى من الأصول (لا يُعاد رسمُ موقَّع) ويُحفظ نسخةً إضافيّةً في ملفّ الشركة؛ والأصولُ وبصماتُها تبقى.
      *
      * @return array{bytes: string, name: string, attachment: PlatformAttachment}
      */
-    public static function full(Business $business, bool $withAddenda = false): array
+    public static function full(Business $business, bool $withAddenda = false, ?Invoice $invoice = null): array
     {
-        $parts = self::parts($business);
+        $parts = self::parts($business, $invoice);
         if ($parts['missing'] !== []) {
             throw new \DomainException(implode(' ', $parts['missing']));
         }
 
-        $files = [self::invoicePdf($parts['invoice']), self::agreementPdf($parts['agreement'])];
-        foreach ($withAddenda ? $parts['addenda'] : [] as $addendum) {
-            $files[] = self::agreementPdf($addendum);
+        $files = [self::invoicePdf($parts['invoice'])];
+        foreach (array_filter([$parts['agreement'], ...$parts['own'], ...($withAddenda ? $parts['addenda'] : [])]) as $doc) {
+            $files[] = self::agreementPdf($doc);
         }
 
         // بصمةُ الأجزاء تعرّف الملف: الأجزاءُ نفسُها ملفٌّ واحدٌ محفوظ، وجزءٌ جديدٌ (ملحق) ملفٌّ جديد — والقديمُ يبقى
@@ -161,7 +243,7 @@ final class SubscriptionFile
         }
 
         $bytes = self::merge($files);
-        $row = self::keep($business->id, self::FULL, $ref, $name, $bytes, __('ملفّ الاشتراك الكامل — نسخةٌ للتسليم'));
+        $row = self::keep($business->id, self::FULL, $ref, $name, $bytes, __('ملفّ الاشتراك الكامل — نسخةٌ للتسليم').' ('.$parts['invoice']->number.')');
 
         return ['bytes' => $bytes, 'name' => $name, 'attachment' => $row];
     }
@@ -184,35 +266,80 @@ final class SubscriptionFile
     /**
      * ما تعرضه بطاقةُ «ملفّ الاشتراك» في ملفّ الشركة — بلا رسمِ شيء.
      *
+     * الفاتورةُ المختارة (أو الافتراضيّة) وما يرتبط بها فعلًا، وقائمةُ كلّ الفواتير ليختار المديرُ منها.
+     *
      * @return array<string, mixed>
      */
-    public static function summary(?Business $business): ?array
+    public static function summary(?Business $business, ?Invoice $chosen = null): ?array
     {
         if ($business === null) {
             return null;
         }
-        $parts = self::parts($business);
+        $parts = self::parts($business, $chosen);
         $invoice = $parts['invoice'];
         $agreement = $parts['agreement'];
-        $paid = $invoice !== null && $invoice->status === Billing::PAID;
-        $archived = $paid && self::kept($business->id, self::FINAL_INVOICE, $invoice->number) !== null;
+        $with = fn (string $name, array $extra = []) => route($name, [$business->id] + ($invoice ? ['invoice' => $invoice->id] : []) + $extra);
+        $doc = fn (PlatformDocument $d) => [
+            'number' => $d->number, 'signer' => $d->signer_name, 'signer_role' => $d->signer_role,
+            'signed_at' => $d->signed_at?->format('Y-m-d H:i'), 'url' => route('super-admin.documents.pdf', $d->id),
+        ];
 
         return [
-            'invoice' => $invoice ? [
-                'number' => $invoice->number, 'paid' => $paid, 'archived' => $archived,
-                'url' => route('super-admin.businesses.final-invoice', $business->id),
-            ] : null,
-            'agreement' => $agreement ? [
-                'number' => $agreement->number, 'signer' => $agreement->signer_name, 'signer_role' => $agreement->signer_role,
-                'signed_at' => $agreement->signed_at?->format('Y-m-d H:i'),
-                'url' => route('super-admin.documents.pdf', $agreement->id),
-            ] : null,
-            'addenda' => array_map(fn (PlatformDocument $d) => [
-                'number' => $d->number, 'signed_at' => $d->signed_at?->format('Y-m-d H:i'), 'url' => route('super-admin.documents.pdf', $d->id),
-            ], $parts['addenda']),
+            'invoice' => $invoice ? self::describe($invoice) + ['url' => $with('super-admin.businesses.final-invoice')] : null,
+            'invoices' => array_map(fn (Invoice $i) => self::describe($i), self::invoicesOf($business)),
+            'agreement' => $agreement ? $doc($agreement) : null,
+            'own' => array_map($doc, $parts['own']),
+            'addenda' => array_map($doc, $parts['addenda']),
+            'pending_addendum' => $invoice ? self::pendingAddendum($invoice) : null,
             'missing' => $parts['missing'],
-            'full_url' => route('super-admin.businesses.subscription-file', $business->id),
+            'full_url' => $with('super-admin.businesses.subscription-file'),
             'send_url' => route('super-admin.businesses.send-documents', $business->id),
+            'archive_url' => $invoice ? route('super-admin.businesses.archive-invoice', [$business->id, $invoice->id]) : null,
+            'addendum_url' => $invoice ? route('super-admin.businesses.invoice-addendum', [$business->id, $invoice->id]) : null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function describe(Invoice $invoice): array
+    {
+        $purpose = $invoice->paper['purpose'] ?? null;
+
+        return [
+            'id' => $invoice->id, 'number' => $invoice->number, 'amount' => (string) $invoice->amount,
+            'issued_at' => $invoice->issued_at?->format('Y-m-d'), 'paid' => $invoice->status === Billing::PAID,
+            'kind' => match (true) {
+                $invoice->signup_document_id !== null => 'first',
+                in_array($purpose, PlatformPaper::PURPOSES, true) => $purpose,
+                $invoice->kind === Billing::KIND_ADDON => 'addon',
+                $invoice->kind === Billing::KIND_MESSAGES => 'messages',
+                default => 'subscription',
+            },
+            'note' => $invoice->note,
+            'new_paper' => PlatformPaper::forInvoice($invoice) !== null,
+            'archive' => self::archiveState($invoice),
+        ];
+    }
+
+    /**
+     * ملحقُ الفاتورة الذي لم يكتمل بعد — أو سببُ أنّه لم يُجهَّز. `null` إن لم تلزمها موافقة.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function pendingAddendum(Invoice $invoice): ?array
+    {
+        if (! UnifiedAgreement::consentNeeded($invoice)) {
+            return null;
+        }
+        $doc = UnifiedAgreement::addendumOf($invoice);
+        if ($doc !== null && UnifiedAgreement::cancelIfSuperseded($doc)) {
+            $doc = null;
+        }
+
+        return [
+            'required' => UnifiedAgreement::required(),
+            'number' => $doc?->number, 'status' => $doc?->state() ?? 'none',
+            'show_url' => $doc ? route('super-admin.documents.show', $doc->id) : null,
+            'blockers' => $doc ? [] : UnifiedAgreement::invoiceAddendumBlockers($invoice),
         ];
     }
 

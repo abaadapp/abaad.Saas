@@ -10,7 +10,10 @@ use App\Models\SubscriptionAddon;
 use App\Models\User;
 use App\Support\Activity;
 use App\Support\Agreements\Agreement;
+use App\Support\Agreements\UnifiedAgreement;
 use App\Support\Billing;
+use App\Support\Platform\PlatformInvoiceDesign;
+use App\Support\Platform\PlatformPaper;
 use DomainException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -266,6 +269,8 @@ final class AddonOrders
             } else {
                 $invoice = self::invoice($order, $amount);
                 $order->update(['status' => self::INVOICED, 'invoice_id' => $invoice->id]);
+                // ملحقُ الخدمة الجديدة يُجهَّز مع فاتورتها — ولا يُسقط تعذّرُه اعتمادَ الطلب
+                UnifiedAgreement::prepareAddendum($invoice);
             }
 
             Activity::log('updated', 'اعتمد طلب الإضافة «'.$order->addon->name.'» بمبلغ '.number_format($amount, 3), [
@@ -294,6 +299,109 @@ final class AddonOrders
 
             return self::approve($order, $unitPrice, $note);
         });
+    }
+
+    /**
+     * عدّةُ إضافاتٍ في عمليّةٍ واحدة — **فاتورةٌ واحدةٌ** بسطرٍ لكلّ إضافة، و**ملحقٌ واحدٌ** يوقَّع مرّة.
+     *
+     * كلُّ إضافةٍ تمرّ من `request` نفسِه (أهليّةُ الباقة وسياسةُ المتجر وسعرُ الكتالوج ولا مكرَّر)، وسعرٌ غيرُ
+     * سعر الكتالوج يحتاج سببًا كما في الاعتماد. والاستحقاقُ لا يُكتب هنا: يُفعَّل الكلُّ معًا بسداد الفاتورة
+     * (`settle`). وإن تعذّرت واحدةٌ لم يُكتب شيء.
+     *
+     * @param  list<array{addon: SubscriptionAddon, cycle: string, quantity?: int, unit_price?: ?float, note?: ?string}>  $items
+     * @return array{orders: list<AddonOrder>, invoice: ?Invoice}
+     */
+    public static function orderManyFor(Business $business, array $items, User $by): array
+    {
+        if ($items === [] || count($items) > 20) {
+            throw new DomainException(__('اختر إضافةً واحدةً على الأقلّ.'));
+        }
+
+        return DB::transaction(function () use ($business, $items, $by) {
+            $orders = [];
+            $total = 0.0;
+            foreach ($items as $item) {
+                ['order' => $order, 'created' => $created] = self::request($business, $item['addon'], (string) $item['cycle'], (int) ($item['quantity'] ?? 1), $by);
+                if (! $created) {
+                    throw new DomainException(__('لـ«:n» طلبٌ مفتوحٌ لهذا المتجر — اعتمده أو ألغِه من قائمة الطلبات.', ['n' => $item['addon']->name]));
+                }
+                $order = AddonOrder::whereKey($order->id)->lockForUpdate()->firstOrFail();
+                $unit = self::agreedUnit($order, $item['unit_price'] ?? null, $item['note'] ?? null);
+                $amount = round($unit * (int) $order->quantity, 3);
+                $order->update([
+                    'unit_price' => $unit, 'amount' => $amount,
+                    'note' => filled($item['note'] ?? null) ? mb_substr(trim((string) $item['note']), 0, 500) : $order->note,
+                ]);
+                $orders[] = $order;
+                $total += $amount;
+            }
+
+            $paid = array_values(array_filter($orders, fn (AddonOrder $o) => (float) $o->amount > 0));
+            foreach (array_filter($orders, fn (AddonOrder $o) => (float) $o->amount <= 0) as $free) {
+                self::activate($free);
+            }
+
+            $invoice = null;
+            if ($paid !== []) {
+                $english = PlatformInvoiceDesign::language() === 'en';
+                $invoice = Invoice::create([
+                    'number' => Billing::nextNumber(),
+                    'business_id' => $business->id,
+                    'plan_id' => null,
+                    'amount' => round(array_sum(array_map(fn (AddonOrder $o) => (float) $o->amount, $paid)), 3),
+                    'issued_at' => now(),
+                    'status' => Billing::UNPAID,
+                    'kind' => Billing::KIND_ADDON,
+                    'note' => mb_substr(implode('، ', array_map(fn (AddonOrder $o) => $o->addon->name.((int) $o->quantity > 1 ? ' × '.$o->quantity : ''), $paid)), 0, 160),
+                ]);
+                $cycles = array_values(array_unique(array_map(fn (AddonOrder $o) => $o->cycle, $paid)));
+                PlatformPaper::freeze($invoice, 'addon', array_map(fn (AddonOrder $o) => self::paperLine($o, $english), $paid), count($cycles) === 1 ? $cycles[0] : null);
+                foreach ($paid as $o) {
+                    $o->update(['status' => self::INVOICED, 'invoice_id' => $invoice->id]);
+                }
+                UnifiedAgreement::prepareAddendum($invoice, $by);
+
+                Activity::log('created', 'أصدر فاتورةً واحدة '.$invoice->number.' لـ'.count($paid).' إضافة: '.$invoice->note, [
+                    'business_id' => null, 'subject_id' => $business->id, 'subject_type' => 'business',
+                ]);
+            }
+
+            return ['orders' => array_map(fn (AddonOrder $o) => $o->fresh(), $orders), 'invoice' => $invoice?->fresh()];
+        });
+    }
+
+    /** السعرُ المعتمد لطلب: سعرُه المثبَّت، أو ما كتبه المدير بسببه، ولا «حسب الطلب» بلا سعر */
+    private static function agreedUnit(AddonOrder $order, ?float $unitPrice, ?string $note): float
+    {
+        $unit = $order->unit_price === null ? null : (float) $order->unit_price;
+
+        if ($unitPrice !== null && ($unit === null || abs($unitPrice - $unit) > 0.0005)) {
+            if ($unitPrice < 0) {
+                throw new DomainException(__('السعر لا يكون سالبًا.'));
+            }
+            if ($unit !== null && mb_strlen(trim((string) $note)) < 5) {
+                throw new DomainException(__('اكتب سبب تغيير السعر المثبَّت.'));
+            }
+            $unit = round($unitPrice, 3);
+        }
+        if ($unit === null) {
+            throw new DomainException(__('«حسب الطلب» تحتاج سعرًا معتمدًا قبل إصدار فاتورتها.'));
+        }
+
+        return $unit;
+    }
+
+    /** سطرُ الإضافة في ورقة فاتورتها — باسمها وسعرها يومَ الإصدار */
+    private static function paperLine(AddonOrder $order, bool $english): array
+    {
+        $addon = $order->addon;
+        $name = $english ? ($addon->name_en ?: $addon->name) : $addon->name;
+
+        return [
+            'type' => 'addon', 'code' => $addon->code, 'capability' => $addon->capability,
+            'name' => $name.($order->kind === self::KIND_RENEWAL ? ' — '.PlatformPaper::worded('تجديد الدورة') : ''),
+            'quantity' => (int) $order->quantity, 'unit' => (float) $order->unit_price,
+        ];
     }
 
     /**
@@ -368,7 +476,14 @@ final class AddonOrders
                 if ($invoice && $invoice->signup_document_id) {
                     throw new DomainException(__('هذه الإضافة على فاتورةٍ مجمَّعة لطلب تسجيل — تُلغى الفاتورة كلُّها لا إضافةٌ منها.'));
                 }
+                // وفاتورةٌ واحدةٌ لعدّة إضافاتٍ تُلغى بإلغاء آخرِ طلبٍ مفتوحٍ عليها — لا بإلغاء واحدٍ منها
+                if ($invoice && AddonOrder::where('invoice_id', $invoice->id)->where('id', '<>', $order->id)->whereIn('status', self::OPEN)->exists()) {
+                    throw new DomainException(__('هذه الإضافة على فاتورةٍ واحدةٍ مع إضافاتٍ أخرى (:n) — ألغِ الطلبات كلَّها وأصدر فاتورةً بما بقي.', ['n' => $invoice->number]));
+                }
                 $invoice?->update(['status' => Billing::CANCELLED]);
+                if ($invoice) {
+                    UnifiedAgreement::supersedeForInvoice($invoice, [(int) $order->id]);
+                }
             }
 
             $order->update([
@@ -645,7 +760,7 @@ final class AddonOrders
     {
         $addon = $order->addon;
 
-        return Invoice::create([
+        return PlatformPaper::freeze(Invoice::create([
             'number' => Billing::nextNumber(),
             'business_id' => $order->business_id,
             'plan_id' => null,
@@ -656,6 +771,8 @@ final class AddonOrders
             'note' => mb_substr($addon->name.((int) $order->quantity > 1 ? ' × '.$order->quantity : '')
                 .' — '.Catalog::cycleLabel($order->cycle)
                 .($order->kind === self::KIND_RENEWAL ? ' (تجديد)' : ''), 0, 160),
-        ]);
+        ]), $order->kind === self::KIND_RENEWAL ? 'addon_renewal' : 'addon', [
+            self::paperLine($order, PlatformInvoiceDesign::language() === 'en'),
+        ], $order->cycle);
     }
 }

@@ -37,7 +37,7 @@
         <thead>
             <tr>
                 <th>{!! $h('البيان') !!}</th>
-                <th style="width:9%" class="num">{!! $h('الكمية') !!}</th>
+                <th style="width:13%" class="num">{!! $h('الكمية') !!}</th>
                 <th style="width:16%" class="amt">{!! $h('سعر الوحدة') !!}</th>
                 @if ($showDiscount)<th style="width:13%" class="amt">{!! $h('الخصم') !!}</th>@endif
                 @if ($showTax)<th style="width:13%" class="amt">{!! $h('الضريبة') !!}</th>@endif

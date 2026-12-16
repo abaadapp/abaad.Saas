@@ -67,7 +67,7 @@ class PlatformDocument extends Model
      * ربطُها بالشركة بعد إنشائها، وفتحُها ومشاركتُها وورقتُها المؤرشفة: لا تدخل في البصمة. وغيرُ ذلك يُرفض هنا
      * قبل أن يصل القاعدة (والبصمةُ تكشف ما يُكتب بتجاوز النموذج).
      */
-    private const SIGNED_KIND_MAY_CHANGE = ['client_business_id', 'viewed_at', 'shared_via', 'shared_at', 'pdf_path', 'pdf_hash', 'updated_at'];
+    private const SIGNED_KIND_MAY_CHANGE = ['client_business_id', 'invoice_id', 'viewed_at', 'shared_via', 'shared_at', 'pdf_path', 'pdf_hash', 'updated_at'];
 
     protected static function booted(): void
     {

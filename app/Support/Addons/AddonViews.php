@@ -131,7 +131,7 @@ final class AddonViews
              */
             'orderable' => PricingPolicy::isAddons($business) && $business->plan_id
                 ? SubscriptionAddon::where('for_sale', true)->orderBy('sort')->get()
-                    ->filter(fn (SubscriptionAddon $a) => AddonOrders::modeFor($business, $a) === Catalog::ELIGIBLE)
+                    ->filter(fn (SubscriptionAddon $a) => AddonOrders::modeFor($business, $a) === Catalog::ELIGIBLE && AddonOrders::offeredTo($business, $a))
                     ->map(fn (SubscriptionAddon $a) => [
                         'id' => $a->id,
                         'name' => $a->name,
@@ -212,7 +212,7 @@ final class AddonViews
             'showcase' => [],
             'included' => $addons->filter(fn ($a) => ($modes[$a->id] ?? null) === Catalog::INCLUDED)
                 ->map(fn ($a) => self::merchantAddon($a))->values()->all(),
-            'available' => $addons->filter(fn ($a) => ($modes[$a->id] ?? null) === Catalog::ELIGIBLE && $a->for_sale && $a->for_new_merchants)
+            'available' => $addons->filter(fn ($a) => ($modes[$a->id] ?? null) === Catalog::ELIGIBLE && $a->for_sale && $a->for_new_merchants && AddonOrders::offeredTo($business, $a))
                 ->map(fn ($a) => self::merchantAddon($a) + [
                     'active' => ! Catalog::counted($a->unit) && $active->contains('subscription_addon_id', $a->id),
                     'pending' => $open->contains(fn ($o) => $o->subscription_addon_id === $a->id && $o->kind === AddonOrders::KIND_NEW),
@@ -263,6 +263,8 @@ final class AddonViews
             ->where(fn ($q) => $q->where('for_sale', true)->orWhereIn('id', $held))
             ->orderBy('sort')->orderBy('id')
             ->get(['id', 'name', 'name_en', 'description', 'description_en', 'capability'])
+            // ما لا يُعرض على هذا المتجر لا يُعرَّف به — إلّا ما يملكه
+            ->filter(fn (SubscriptionAddon $a) => in_array($a->id, $held, true) || AddonOrders::offeredTo($business, $a))
             ->map(function (SubscriptionAddon $a) use ($business, $held, $en) {
                 [$state, $note] = self::state($business, $a, in_array($a->id, $held, true));
 
@@ -325,6 +327,8 @@ final class AddonViews
             'name' => $en && filled($a->name_en) ? $a->name_en : $a->name,
             'description' => Catalog::describe($a, $en),
             'pricing' => $a->pricing,
+            // اشتراكٌ مستقلٌّ يُقال صراحةً — لا يُظنّ ضمن الباقة ولا مجّانيًّا، ورسومُ الاستخدام خارجَه
+            'note' => isset(Catalog::SEPARATE_NOTES[$a->capability ?? '']) ? __(Catalog::SEPARATE_NOTES[$a->capability]) : null,
             'unit' => $a->unit,
             'counted' => Catalog::counted($a->unit),
             'monthly_price' => $a->monthly_price === null ? null : (float) $a->monthly_price,

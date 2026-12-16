@@ -64,7 +64,8 @@ Do not mark task 02 done and do not start task 03 until the three remaining area
 - Round 1 (#426) v6.714, round 2 (#428) v6.715 and free-text city/activity (#429) v6.716 are **merged and deployed**.
 - Completion review (owner brief 2026-12-16) lives on `work/platform-admin-completion` as a **Draft PR — not merged, not deployed**: the eight owner journeys as tests, the quote paper language, the "waived" filter, two display fixes.
 - Deferred by the owner, do not touch: #288 (subscription notices), #408 (offsite B2), #399 (deploy entry), accounting (#368 #369 #397 #425 stay Draft; `invoice_stock` stays unavailable).
-- #427 (backup measure shards) is current with main and green; waits for the owner's merge decision.
+- #427 (backup measure shards) merged 2026-12-16 (v6.717) — complete, not to be reopened.
+- #430 round 2 (owner brief 2026-12-16): document language frozen in the snapshot; one entitlement policy for every new company (`NewCompanyAgreement`); the three integration add-ons requestable on quote, unpriced. Draft — no merge or deploy without the owner's approval.
 - Actual state, evidence per review note and open decisions: `docs/signup-requests-and-custom-subscriptions-plan.md`.
 
 ## Execution rule

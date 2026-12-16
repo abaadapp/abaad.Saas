@@ -36,6 +36,7 @@ interface MerchantAddon {
     name: string;
     description: string | null;
     pricing: 'paid' | 'free' | 'quote';
+    note?: string | null;
     unit: 'store' | 'branch' | 'usage';
     counted: boolean;
     monthly_price: number | null;
@@ -319,6 +320,11 @@ export default function SubscriptionAddons() {
                                               : `${money(a.monthly_price, currency)} ${t('/ شهريًا')} · ${money(halfYear(a.monthly_price), currency)} ${t('نصف سنويًا')} · ${money(a.yearly_price, currency)} ${t('سنويًا')}`}
                                         {a.counted && <span className="text-[#6b7280]"> · {t(a.unit === 'branch' ? 'لكل فرع' : 'لكل وحدة')}</span>}
                                     </p>
+                                    {a.note && (
+                                        <p className="text-[12px] text-[#6b7280]" data-testid={`separate-${a.code}`}>
+                                            {a.note}
+                                        </p>
+                                    )}
                                     <div className="mt-auto flex justify-end pt-1">
                                         {a.active ? (
                                             <Badge variant="success">{t('مفعّلة')}</Badge>

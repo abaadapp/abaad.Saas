@@ -107,8 +107,9 @@ final class SignupDocuments
         }
 
         // أسماءُ البنود والحدود تُجمَّد في اللقطة — فتُكتب بلغة الورقة لا بلغة واجهة من أصدرها
+        $language = self::language();
         $was = app()->getLocale();
-        app()->setLocale(self::language());
+        app()->setLocale($language);
         try {
             $quote = SignupQuote::build($payload);
         } catch (DomainException $e) {
@@ -117,7 +118,7 @@ final class SignupDocuments
             app()->setLocale($was);
         }
 
-        $snapshot = self::snapshot($payload, $quote, ($current?->revision ?? 0) + 1);
+        $snapshot = self::snapshot($payload, $quote, ($current?->revision ?? 0) + 1, $language);
         $hash = hash('sha256', json_encode(self::comparable($snapshot), JSON_UNESCAPED_UNICODE));
 
         // ضغطتان بالسبب نفسِه: اللقطةُ نفسُها فالوثيقةُ نفسُها
@@ -233,13 +234,15 @@ final class SignupDocuments
      *
      * @return array<string, mixed>
      */
-    private static function snapshot(array $payload, array $quote, int $revision): array
+    private static function snapshot(array $payload, array $quote, int $revision, string $language): array
     {
         $biz = (array) ($payload['business'] ?? []);
         $owner = (array) ($payload['owner'] ?? []);
 
         return [
             'revision' => $revision,
+            // لغةُ الورقة تُثبَّت معها: إعدادُ المنصّة يتغيّر، وما صدر لا يتغيّر
+            'language' => $language,
             'issued_at' => now()->toDateString(),
             'valid_until' => now()->addDays(max(1, (int) ($payload['document']['valid_days'] ?? PlatformBilling::validDays())))->toDateString(),
             'customer' => [
@@ -263,30 +266,58 @@ final class SignupDocuments
         ];
     }
 
-    /** ما يُقارَن لمعرفة أتغيّر الاتفاق — دون تاريخ الإصدار ورقم المراجعة */
+    /**
+     * ما يُقارَن لمعرفة أتغيّر الاتفاق — دون تاريخ الإصدار ورقم المراجعة ولغة الورقة.
+     *
+     * واللغةُ خارجَه لأنّ بصماتِ ما صدر قبل هذا الحقل حُسبت بدونه: إدخالُه يجعل كلَّ وثيقةٍ قديمةٍ
+     * «مختلفةً» عن نفسها فتُطلب لها مراجعةٌ بلا تغيير.
+     */
     private static function comparable(array $snapshot): array
     {
-        unset($snapshot['revision'], $snapshot['issued_at'], $snapshot['valid_until']);
+        unset($snapshot['revision'], $snapshot['issued_at'], $snapshot['valid_until'], $snapshot['language']);
 
         return $snapshot;
     }
 
     /**
-     * لغةُ الورقة — إعدادُ المنصّة لا لغةُ واجهة من أصدرها.
+     * لغةُ ما يصدر **الآن** — إعدادُ المنصّة لا لغةُ واجهة من أصدرها.
      *
-     * كانت تُرسم بلغة جلسة المُصدِر: مديرٌ واجهتُه إنجليزيّة يُصدر لعميلٍ عربيٍّ ورقةً نصفُها إنجليزيّ،
-     * والنسخةُ المؤرشفة تحفظ ذلك. فالورقةُ بلغةٍ واحدةٍ يقرّرها إعدادُ الفوترة (والعربيّةُ ما لم يُكتب).
+     * تُقرأ مرّةً واحدةً عند الإصدار وتُكتب في اللقطة (`language`)؛ وما صدر لا يقرؤها بعد ذلك.
      */
     public static function language(): string
     {
         return PlatformBilling::settings()['signup_quote_language'] === 'en' ? 'en' : 'ar';
     }
 
-    /** الورقةُ نصًّا — مرسومةً من لقطتها لا من الكتالوج اليوم، وبلغتها لا بلغة الجلسة */
+    /**
+     * لغةُ وثيقةٍ صدرت — من لقطتها لا من الإعداد اليوم.
+     *
+     * الورقةُ عقدٌ أُرسل للعميل: تغييرُ لغة المنصّة بعده لا يُعيد كتابتَه بلغةٍ أخرى، لا في المعاينة ولا
+     * الرابط العامّ ولا PDF ولا إعادة الأرشفة ولا إعادة الإرسال.
+     *
+     * واللقطاتُ الأقدم من هذا الحقل لا تُعدَّل: لغتُها تُستنبط ممّا جُمِّد فيها (أسماءُ الحدود كُتبت
+     * بلغةٍ ما يومَ صدرت)، والعربيّةُ إن لم يدلّ شيء — وهي لغةُ المنصّة الأصليّة.
+     */
+    public static function languageOf(SignupRequestDocument $doc): string
+    {
+        $snap = (array) $doc->snapshot;
+        if (in_array($snap['language'] ?? null, ['ar', 'en'], true)) {
+            return $snap['language'];
+        }
+
+        $labels = implode(' ', array_map(
+            fn ($l) => (string) (is_array($l) ? ($l['label'] ?? '') : ''),
+            (array) ($snap['quote']['limits'] ?? []),
+        ));
+
+        return trim($labels) !== '' && ! preg_match('/\p{Arabic}/u', $labels) ? 'en' : 'ar';
+    }
+
+    /** الورقةُ نصًّا — مرسومةً من لقطتها لا من الكتالوج اليوم، وبلغتها هي لا بلغة الجلسة ولا الإعداد */
     public static function html(SignupRequestDocument $doc, array $with = []): string
     {
         $was = app()->getLocale();
-        app()->setLocale(self::language());
+        app()->setLocale(self::languageOf($doc));
         try {
             return view('pdf.signup-quote', ['doc' => $doc, 'snap' => $doc->snapshot] + $with)->render();
         } finally {

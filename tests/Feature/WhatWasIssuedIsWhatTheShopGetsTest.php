@@ -621,13 +621,17 @@ class WhatWasIssuedIsWhatTheShopGetsTest extends TestCase
 
     /* ═══════════════════ التكاملاتُ المدفوعة والكتالوج ═══════════════════ */
 
-    public function test_the_three_integrations_are_in_the_catalog_for_every_plan_unpriced_and_not_for_sale(): void
+    /**
+     * كانت «غيرَ معروضةٍ للبيع» حتى قرّر المالك (2026-12-16) أن تُطلب «حسب الطلب» من الكتالوج في كلّ الباقات:
+     * معروضةٌ للطلب، بلا سعرٍ يُعتمد — فلا تسري إلّا بعرضٍ يسعّره مديرُ المنصّة وفاتورةٍ تُسدَّد.
+     */
+    public function test_the_three_integrations_are_in_the_catalog_for_every_plan_on_request_and_unpriced(): void
     {
         foreach (['whatsapp_business_app', 'whatsapp_api', 'instagram'] as $code) {
             $addon = SubscriptionAddon::where('code', $code)->first();
             $this->assertNotNull($addon, "$code is seeded by the migration");
-            $this->assertFalse((bool) $addon->for_sale);
-            $this->assertFalse((bool) $addon->for_new_merchants);
+            $this->assertTrue((bool) $addon->for_sale);
+            $this->assertTrue((bool) $addon->for_new_merchants);
             $this->assertSame(Catalog::QUOTE, $addon->pricing);
             $this->assertNull($addon->monthly_price);
             $this->assertNull($addon->yearly_price);
@@ -645,13 +649,14 @@ class WhatWasIssuedIsWhatTheShopGetsTest extends TestCase
             SignupQuote::build($this->payload(['addons' => [['addon_id' => $ig->id]]]));
             $this->fail('an unpriced integration entered a quote');
         } catch (DomainException $e) {
-            $this->assertStringContainsString('لم يُعتمد سعرُها', $e->getMessage());
+            // معروضةٌ للطلب الآن — والعرضُ ما زال يرفضها بلا سعرٍ صريح
+            $this->assertStringContainsString('اكتب سعرَها المتَّفق عليه', $e->getMessage());
         }
 
         $q = SignupQuote::build($this->payload(['addons' => [['addon_id' => $ig->id, 'unit_price' => 7]]]));
         $this->assertEquals(11.9, $q['total']);
 
-        // والتاجرُ لا يشتريها من متجر إضافاته: غيرُ معروضة
+        // والشركةُ القائمة قبل الاتفاقات لا تشتريها من متجر إضافاتها: تملك ربطَها كما كان فلا تُعرض عليها
         [$shop, $owner] = $this->shop('basic', 'm@x.om');
         try {
             AddonOrders::request($shop, $ig, 'monthly', 1, $owner);

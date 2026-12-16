@@ -25,6 +25,7 @@ use App\Support\Signup\SignupRequests;
 use App\Support\WhatsAppFeature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\SignupRequestFixtures;
@@ -307,13 +308,111 @@ class TheEightSignupJourneysEndAsTheOwnerDecidedTest extends TestCase
         $public = $this->withHeaders(['Accept-Language' => 'en'])->get(SignupDocuments::url($doc))->assertOk()->getContent();
         $this->assertStringContainsString('الإجمالي المستحق', $public);
 
-        // وإن كُتبت الإنجليزيّةُ في إعدادات الفوترة خرجت إنجليزيّةً كلُّها — ومنها الدورة
-        Setting::updateOrCreate(['business_id' => null, 'key' => 'signup_quote_language'], ['value' => 'en']);
+        // واللغةُ مكتوبةٌ في اللقطة نفسِها — لا تُقرأ من الإعداد بعد الإصدار
+        $this->assertSame('ar', $doc->snapshot['language']);
+    }
+
+    private function billingLanguage(string $language): void
+    {
+        Setting::updateOrCreate(['business_id' => null, 'key' => 'signup_quote_language'], ['value' => $language]);
         Cache::flush();
+    }
+
+    public function test_a_paper_issued_in_arabic_stays_arabic_after_the_platform_switches_to_english(): void
+    {
+        $request = $this->issued(['agreement' => ['custom' => true, 'features' => ['loyalty' => true]]]);
+        $doc = $request->currentDocument();
+        $this->assertSame(SignupDocuments::PDF_ARCHIVED, $doc->pdf_status);
+        $before = ['hash' => $doc->snapshot_hash, 'snapshot' => $doc->snapshot, 'sha' => $doc->pdf_sha256, 'bytes' => SignupDocuments::archived($doc)];
+
+        $this->billingLanguage('en');
+
+        // المعاينةُ والرابطُ العامّ: عربيّةٌ كما صدرت
+        $doc = $doc->fresh();
+        $html = SignupDocuments::html($doc);
+        $this->assertStringContainsString('الإجمالي المستحق', $html);
+        $this->assertStringContainsString('شهريًّا', $html);
+        $this->assertStringNotContainsString('Total due', $html);
+        auth()->forgetGuards();
+        $public = $this->get(SignupDocuments::url($doc))->assertOk()->getContent();
+        $this->assertStringContainsString('الإجمالي المستحق', $public);
+        $this->assertStringNotContainsString('Total due', $public);
+
+        // إعادةُ الأرشفة لا تستبدل ملفًّا مؤرشفًا، وإعادةُ الإصدار بلا تغييرٍ لا تُخرج مراجعةً بلغةٍ أخرى
+        $again = SignupDocuments::archive($doc);
+        $this->assertSame($before['sha'], $again->pdf_sha256);
+        $this->assertSame($before['bytes'], SignupDocuments::archived($again));
+        $same = SignupDocuments::issue($request->fresh(), $this->platform);
+        $this->assertSame($doc->id, $same->id);
+        $this->assertSame(1, $request->documents()->count());
+        $this->assertSame($before['hash'], $same->snapshot_hash);
+        $this->assertSame($before['snapshot'], $same->snapshot);
+
+        // وملفٌّ ضاع فأُعيدت أرشفتُه: يُرسم بلغة وثيقته لا بلغة الإعداد اليوم
+        $this->assertSame('ar', SignupDocuments::languageOf($doc));
+        Storage::disk('local')->delete($doc->pdf_path);
+        $restored = SignupDocuments::archive($doc->fresh());
+        $this->assertSame(SignupDocuments::PDF_ARCHIVED, $restored->pdf_status);
+        $this->assertSame($before['snapshot'], $restored->snapshot);
+
+        // وما يصدر بعد التغيير إنجليزيٌّ — الإعدادُ يحكم الجديدَ وحدَه
+        $new = $this->issued(['business' => ['name' => 'Second Co'], 'owner' => ['username' => 'second_owner', 'phone' => '92000002']])->currentDocument();
+        $this->assertSame('en', $new->snapshot['language']);
+        $this->assertStringContainsString('Total due', SignupDocuments::html($new));
+    }
+
+    public function test_a_paper_issued_in_english_stays_english_after_the_platform_switches_to_arabic(): void
+    {
+        $this->billingLanguage('en');
+        $doc = $this->issued(['agreement' => ['custom' => true, 'features' => ['loyalty' => true]]])->currentDocument();
+        $this->assertSame('en', $doc->snapshot['language']);
+
+        $this->billingLanguage('ar');
         app()->setLocale('ar');
-        $english = SignupDocuments::html($doc->fresh());
-        $this->assertStringContainsString('Total due', $english);
-        $this->assertStringContainsString('Monthly', $english);
-        $this->assertStringNotContainsString('شهريًّا', $english);
+
+        $html = SignupDocuments::html($doc->fresh());
+        $this->assertStringContainsString('Total due', $html);
+        $this->assertStringContainsString('Monthly', $html);
+        $this->assertStringNotContainsString('الإجمالي المستحق', $html);
+        $this->assertStringNotContainsString('شهريًّا', $html);
+        auth()->forgetGuards();
+        $this->assertStringContainsString('Total due', $this->get(SignupDocuments::url($doc))->assertOk()->getContent());
+        $this->assertSame('ar', app()->getLocale());
+    }
+
+    public function test_a_paper_older_than_the_language_field_keeps_its_snapshot_and_reads_in_the_language_it_was_frozen_in(): void
+    {
+        // وثيقةٌ صدرت قبل حقل اللغة: لقطتُها بلا `language` — تُحاكى بحذفه من الصفّ مباشرةً
+        $strip = function (SignupRequestDocument $doc): SignupRequestDocument {
+            $snap = $doc->snapshot;
+            unset($snap['language']);
+            DB::table('signup_request_documents')->where('id', $doc->id)->update(['snapshot' => json_encode($snap, JSON_UNESCAPED_UNICODE)]);
+
+            return $doc->fresh();
+        };
+
+        $arabic = $strip($this->issued()->currentDocument());
+        $this->billingLanguage('en');
+        $english = $strip($this->issued(['business' => ['name' => 'Old English Co'], 'owner' => ['username' => 'old_english', 'phone' => '92000003']])->currentDocument());
+        $raw = fn (SignupRequestDocument $d) => DB::table('signup_request_documents')->where('id', $d->id)->value('snapshot');
+        $was = [$raw($arabic), $raw($english)];
+
+        // أيًّا كان الإعدادُ اليوم: كلٌّ بلغة ما جُمِّد فيه
+        foreach (['ar', 'en'] as $setting) {
+            $this->billingLanguage($setting);
+            $this->assertSame('ar', SignupDocuments::languageOf($arabic->fresh()));
+            $this->assertSame('en', SignupDocuments::languageOf($english->fresh()));
+            $this->assertStringContainsString('الإجمالي المستحق', SignupDocuments::html($arabic->fresh()));
+            $this->assertStringContainsString('Total due', SignupDocuments::html($english->fresh()));
+        }
+
+        // واللقطتان لم تُمسّا — لا حقلَ أُضيف ولا بصمةَ تغيّرت
+        $this->assertSame($was, [$raw($arabic), $raw($english)]);
+        $this->assertArrayNotHasKey('language', $arabic->fresh()->snapshot);
+
+        // وبصمةُ القديمة حُسبت بلا اللغة: إعادةُ إصدارها بلا تغييرٍ لا تُخرج مراجعةً
+        $request = SignupRequest::findOrFail($arabic->signup_request_id);
+        $this->assertSame($arabic->id, SignupDocuments::issue($request, $this->platform)->id);
+        $this->assertSame(1, $request->documents()->count());
     }
 }

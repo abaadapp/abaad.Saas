@@ -9,6 +9,7 @@ use App\Models\Invoice;
 use App\Models\SubscriptionAddon;
 use App\Models\User;
 use App\Support\Activity;
+use App\Support\Agreements\Agreement;
 use App\Support\Billing;
 use DomainException;
 use Illuminate\Database\QueryException;
@@ -74,6 +75,24 @@ final class AddonOrders
             ->where('plan_id', $business->plan_id)->value('mode');
     }
 
+    /**
+     * أتُعرض هذه الإضافةُ على هذا المتجر أصلًا؟ — غيرَ أهليّة باقته.
+     *
+     * التكاملاتُ الثلاث المستقلّة (`Catalog::INTEGRATIONS`) لمن اتفاقُه يفصلها وحدَه: الشركةُ القائمة قبل
+     * الاتفاقات تملك ربطَها كما كان، فلا يُعرض عليها شراءُ ما عندها. و«ربط واتساب برقم المتجر» القديمة
+     * تفتح التطبيقين معًا — فلا تُعرض على من فُصلا له (ومن يملكها يبقى يملكها).
+     */
+    public static function offeredTo(Business $business, SubscriptionAddon $addon): bool
+    {
+        $strict = Agreement::strictIntegrations($business);
+
+        return match (true) {
+            in_array($addon->capability, Catalog::INTEGRATIONS, true) => $strict,
+            $addon->capability === Catalog::OWN_NUMBER => ! $strict,
+            default => true,
+        };
+    }
+
     /** الاستحقاقُ الساري لهذه الإضافة في المتجر — إن كان */
     public static function activeFor(Business $business, SubscriptionAddon $addon): ?BusinessAddon
     {
@@ -95,7 +114,7 @@ final class AddonOrders
         if (! PricingPolicy::isAddons($business)) {
             throw new DomainException(__('متجرك على سياسة الاشتراك السابقة — ميزاتُه كما هي، والإضافاتُ للمتاجر الجديدة. تواصل مع أبعاد لأيّ تعديل.'));
         }
-        if (! $addon->for_sale || ! $addon->for_new_merchants) {
+        if (! $addon->for_sale || ! $addon->for_new_merchants || ! self::offeredTo($business, $addon)) {
             throw new DomainException(__('هذه الإضافة لا تُباع الآن.'));
         }
 

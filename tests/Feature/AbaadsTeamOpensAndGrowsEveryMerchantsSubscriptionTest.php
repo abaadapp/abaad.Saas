@@ -311,7 +311,8 @@ class AbaadsTeamOpensAndGrowsEveryMerchantsSubscriptionTest extends TestCase
                 $this->assertSame([], $basic['included']);
                 $pro = $plans[$this->plans['professional']->id];
                 $this->assertCount(5, $pro['included']);
-                $this->assertSame(['extra_branch', 'gift_orders', 'whatsapp_own_number', 'api_integrations'], collect($pro['eligible'])->map(fn ($e) => SubscriptionAddon::find($e['id'])->code)->all());
+                // «ربط واتساب برقم المتجر» تفتح تطبيقَي واتساب معًا — والشركةُ الجديدة يُفصلان لها (قرار 2026-12-16) فلا تُعرض عند إنشائها
+                $this->assertSame(['extra_branch', 'gift_orders', 'api_integrations'], collect($pro['eligible'])->map(fn ($e) => SubscriptionAddon::find($e['id'])->code)->all());
             });
     }
 }

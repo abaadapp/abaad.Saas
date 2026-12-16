@@ -43,6 +43,8 @@ final class NewMerchantSubscription
 
         $addons = $policy === PricingPolicy::ADDONS
             ? SubscriptionAddon::with('plans')->where('for_sale', true)->where('for_new_merchants', true)->orderBy('sort')->get()
+                // الشركةُ الجديدة تُختم باتفاقٍ يفصل تطبيقَي واتساب (`NewCompanyAgreement`) — فالإضافةُ القديمةُ التي تفتحهما معًا لا تُعرض لها
+                ->reject(fn (SubscriptionAddon $a) => $a->capability === Catalog::OWN_NUMBER)->values()
             : collect();
 
         return [

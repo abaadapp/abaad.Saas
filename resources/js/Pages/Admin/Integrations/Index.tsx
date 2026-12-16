@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { ExternalLink } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
+import PaidIntegrationOffer, { type IntegrationOffer } from '@/Components/PaidIntegrationOffer';
 import { ToolMark } from '@/Components/BrandMarks';
 import StatusPill, { type SetupState } from '@/Components/StatusPill';
 import { Button } from '@/Components/ui/button';
@@ -26,6 +27,8 @@ interface App {
 
 interface Props {
     apps: App[];
+    /** تكاملاتٌ مدفوعةٌ مفصولةٌ لم يملكها المتجر — تُعرض بطلبها لا ببابٍ يردّ */
+    paid?: IntegrationOffer[];
 }
 
 /**
@@ -113,7 +116,7 @@ function AppCard({ app }: { app: App }) {
  * السؤال الذي فُتحت من أجله.
  */
 export default function Integrations() {
-    const { apps } = usePage<PageProps<Props>>().props;
+    const { apps, paid = [] } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
 
     return (
@@ -128,6 +131,18 @@ export default function Integrations() {
                     <AppCard key={app.key} app={app} />
                 ))}
             </div>
+
+            {paid.length > 0 && (
+                <section className="mt-8" data-testid="paid-integrations">
+                    <h2 className="mb-1 text-[15px] font-bold text-[#111]">{t('تكاملات مدفوعة مستقلّة')}</h2>
+                    <p className="mb-3 text-[13px] text-[#6b7280]">{t('كلٌّ منها باشتراكٍ مستقلّ عن باقتك — اطلبها ويصلك عرضُها من أبعاد.')}</p>
+                    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                        {paid.map((offer) => (
+                            <PaidIntegrationOffer key={offer.code} offer={offer} />
+                        ))}
+                    </div>
+                </section>
+            )}
         </AdminLayout>
     );
 }

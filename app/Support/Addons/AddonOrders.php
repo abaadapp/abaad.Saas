@@ -93,6 +93,28 @@ final class AddonOrders
         };
     }
 
+    /**
+     * تكاملٌ مدفوعٌ فُصل لهذه الشركة باتفاقها — واتساب بزنس أو واتساب API أو إنستقرام.
+     *
+     * الاتفاقُ الصارم يُغلقه عن الباقة في **كلّ** سياسة (`NewCompanyAgreement`)، فلا بدّ أن يُطلب في كلّ سياسة:
+     * شركةٌ خُتمت على السابقة ومفتاحُ الإطلاق مطفأ لا تبقى بلا طريقٍ إليه. والطلبُ ليس تفعيلًا.
+     */
+    public static function separateIntegration(Business $business, SubscriptionAddon $addon): bool
+    {
+        return in_array($addon->capability, Catalog::INTEGRATIONS, true) && Agreement::strictIntegrations($business);
+    }
+
+    /**
+     * أيطلبه التاجرُ وهو في تجربته المجّانيّة؟ — عرضُ سعرٍ لتكاملٍ مفصولٍ وحدَه.
+     *
+     * التجربةُ لا تطلب تفعيلًا ولا تفتح دورةَ فوترة؛ وطلبُ عرضِ سعرٍ ليس أيًّا منهما: يصل فريقَ أبعاد
+     * فيسعّره، ولا يسري شيءٌ قبل اعتماده وسداده.
+     */
+    public static function quoteOnly(Business $business, SubscriptionAddon $addon): bool
+    {
+        return $addon->pricing === Catalog::QUOTE && self::separateIntegration($business, $addon);
+    }
+
     /** الاستحقاقُ الساري لهذه الإضافة في المتجر — إن كان */
     public static function activeFor(Business $business, SubscriptionAddon $addon): ?BusinessAddon
     {
@@ -111,7 +133,8 @@ final class AddonOrders
      */
     public static function request(Business $business, SubscriptionAddon $addon, string $cycle, int $quantity = 1, ?User $by = null): array
     {
-        if (! PricingPolicy::isAddons($business)) {
+        // التكاملُ المفصول لا يُغلق ثمّ يُمنع طلبُه: يُطلب أيًّا كانت سياسةُ المتجر — ولا يسري بلا عرضٍ مسعَّرٍ وسداد
+        if (! PricingPolicy::isAddons($business) && ! self::separateIntegration($business, $addon)) {
             throw new DomainException(__('متجرك على سياسة الاشتراك السابقة — ميزاتُه كما هي، والإضافاتُ للمتاجر الجديدة. تواصل مع أبعاد لأيّ تعديل.'));
         }
         if (! $addon->for_sale || ! $addon->for_new_merchants || ! self::offeredTo($business, $addon)) {

@@ -3,6 +3,7 @@ import FirstCampaignSteps, { type FirstCampaign } from '@/Pages/Admin/Integratio
 import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { Bot, Gauge, Megaphone, Save, ScrollText, Smartphone, SlidersHorizontal } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
+import PaidIntegrationOffer, { type IntegrationOffer } from '@/Components/PaidIntegrationOffer';
 import PageHeader from '@/Components/PageHeader';
 import Field from '@/Components/Field';
 import StatusPill, { readinessState } from '@/Components/StatusPill';
@@ -90,6 +91,8 @@ export interface Automation {
 
 interface Props {
     automation: Automation;
+    /** واتساب API إضافةٌ مدفوعةٌ مستقلّة لم يملكها المتجر — `null` لمن يملكها أو لم تُفصل له */
+    offer?: IntegrationOffer | null;
 }
 
 /**
@@ -108,7 +111,7 @@ interface Props {
  * يُضبط.
  */
 export default function IntegrationsWhatsapp() {
-    const { automation } = usePage<PageProps<Props>>().props;
+    const { automation, offer = null } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
 
     /*
@@ -197,6 +200,8 @@ export default function IntegrationsWhatsapp() {
                     ينبغي أن يملكه — فالبطاقةُ تُقدَّم، واللصقُ يبقى تحتها لمن
                     ربط بالأمس أو لمن لا تُتيح له ميتا الضغطة.
                 */}
+                {offer && ! automation.own_allowed && <PaidIntegrationOffer offer={offer} className="mb-5" />}
+
                 {automation.own_allowed && (
                     <WhatsappLinkCard
                         link={automation.link}

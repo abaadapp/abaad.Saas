@@ -48,7 +48,9 @@ class IntegrationsController extends Controller
     public function index(): Response
     {
         return Inertia::render('Admin/Integrations/Index', [
-            'apps' => Integrations::cards(Business::findOrFail($this->bid())),
+            'apps' => Integrations::cards($business = Business::findOrFail($this->bid())),
+            // ما فُصل لهذه الشركة ولم تملكه: يُعرض «إضافةً مدفوعةً مستقلّة» بطلبها — لا بطاقةً لبابٍ يردّ
+            'paid' => \App\Support\Addons\AddonViews::missingIntegrations($business),
         ]);
     }
 
@@ -373,6 +375,8 @@ class IntegrationsController extends Controller
              * «يُرسل عبر أبعاد» ولا يقول بأيّ حسابٍ ولا بأيّ مفتاح.
              */
             'automation' => WhatsAppController::view($business),
+            // واتساب API إضافةٌ مدفوعةٌ مستقلّة لمن فُصلت له ولم يملكها — تُقال هنا قبل أيّ ربط
+            'offer' => collect(\App\Support\Addons\AddonViews::missingIntegrations($business))->firstWhere('capability', \App\Support\Addons\Catalog::WA_API),
         ]);
     }
 

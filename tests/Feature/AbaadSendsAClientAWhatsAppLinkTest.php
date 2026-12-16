@@ -495,6 +495,27 @@ class AbaadSendsAClientAWhatsAppLinkTest extends TestCase
         $this->assertNull(WhatsAppClientLinks::refusal($this->shop->fresh()));
     }
 
+    /** شركةٌ فُصل لها التطبيقان واشترت «واتساب بزنس» وحدَه: الرابطُ لا يربط لها رقمَ API لم تشترِه */
+    public function test_a_link_connects_only_the_kind_the_shop_bought_when_the_two_are_separate(): void
+    {
+        \App\Models\SubscriptionAgreement::create(['business_id' => $this->shop->id, 'strict_integrations' => true, 'features' => [], 'limits' => [], 'version' => 1]);
+        \App\Support\Agreements\Agreement::flush();
+        \App\Support\Addons\AddonOrders::grant(
+            $this->shop, \App\Models\SubscriptionAddon::where('code', 'whatsapp_business_app')->firstOrFail(),
+            1, now()->addMonth()->toDateString(), 'اشترت تطبيقَ الأعمال وحدَه', $this->super,
+        );
+        \App\Support\Addons\Entitlements::flush();
+        $this->assertTrue(\App\Support\WhatsAppFeature::businessAppPurchased($this->shop->fresh()));
+        $this->assertFalse(\App\Support\WhatsAppFeature::apiPurchased($this->shop->fresh()));
+
+        $this->metaSays();
+        $this->get($this->makeUrl());
+
+        $this->finish(['type' => \App\Support\WhatsAppOnboarding::CLOUD_API])->assertSessionHasErrors('code');
+        $this->assertNull($this->connection());
+        Http::assertNothingSent();
+    }
+
     public function test_coexistence_is_refused_while_it_is_closed(): void
     {
         $this->metaSays();

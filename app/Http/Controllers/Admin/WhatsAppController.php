@@ -72,7 +72,9 @@ class WhatsAppController extends Controller
     public static function view(Business $business): array
     {
         $mode = WhatsAppFeature::effectiveMode($business);
-        $ownAllowed = WhatsAppFeature::canUseOwnNumber($business);
+        // صفحةُ «واتساب API» تسأل عن استحقاق API بعينه: من اشترى «واتساب بزنس» وحدَه لا يُعرض عليه ربطُ API ثمّ يُردّ
+        // (ولمن قبل الفصل هو `canUseOwnNumber` نفسُه — `WhatsAppFeature::apiPurchased`)
+        $ownAllowed = WhatsAppFeature::apiPurchased($business);
         // ‏‏وصفحةُ «واتساب API» تقرأ وصلةَ API وحدها: رقمُ تطبيق الأعمال له صفحتُه (`WhatsAppBusinessApp`)
         $own = $ownAllowed ? WhatsAppConnections::forBusinessKind($business->id, WhatsAppConnection::KIND_API) : null;
 

@@ -1,4 +1,4 @@
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import {
     Award,
@@ -37,6 +37,8 @@ interface MerchantAddon {
     description: string | null;
     pricing: 'paid' | 'free' | 'quote';
     note?: string | null;
+    /** جوابُ الخادم لهذه الإضافة بعينها — التجربةُ تطلب عرضَ سعرٍ لتكاملٍ مفصولٍ ولا تطلب تفعيلًا */
+    requestable?: boolean;
     unit: 'store' | 'branch' | 'usage';
     counted: boolean;
     monthly_price: number | null;
@@ -140,6 +142,17 @@ export default function SubscriptionAddons() {
     const [buying, setBuying] = useState<MerchantAddon | null>(null);
     const legacy = policy !== 'addons_v1';
 
+    // «اطلب عرض سعر» من صفحة تكاملٍ يصل هنا برمز الإضافة: تُفتح نافذةُ طلبها — إن كانت تُطلب، وإلّا فلا شيء
+    useEffect(() => {
+        const code = new URLSearchParams(window.location.search).get('addon');
+        const wanted = code ? available.find((a) => a.code === code) : undefined;
+        if (wanted && mayBuy && !wanted.active && !wanted.pending && (wanted.requestable ?? may_request)) {
+            setBuying(wanted);
+        }
+        // مرّةً عند الفتح — لا مع كلّ تحديثٍ للخصائص
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
     const toggleRenews = async (row: Active) => {
         const next = !row.renews;
         const ok = await ask({
@@ -154,6 +167,46 @@ export default function SubscriptionAddons() {
     };
 
     const covered = legacy ? showcase.filter((s) => s.state === 'included').map((s) => ({ key: `s${s.id}`, name: s.name })) : included.map((a) => ({ key: a.code, name: a.name }));
+
+    const availableGrid = (
+                        <div className={GRID} data-testid="available-addons">
+                            {available.map((a) => (
+                                <ServiceCard key={a.code} capability={a.capability ?? null} name={a.name} description={a.description}>
+                                    <p className="text-[13px] tabular-nums text-[#111]">
+                                        {a.pricing === 'quote'
+                                            ? t('حسب الطلب')
+                                            : a.pricing === 'free'
+                                              ? t('مجانية')
+                                              : `${money(a.monthly_price, currency)} ${t('/ شهريًا')} · ${money(halfYear(a.monthly_price), currency)} ${t('نصف سنويًا')} · ${money(a.yearly_price, currency)} ${t('سنويًا')}`}
+                                        {a.counted && <span className="text-[#6b7280]"> · {t(a.unit === 'branch' ? 'لكل فرع' : 'لكل وحدة')}</span>}
+                                    </p>
+                                    {a.note && (
+                                        <p className="text-[12px] text-[#6b7280]" data-testid={`separate-${a.code}`}>
+                                            {a.note}
+                                        </p>
+                                    )}
+                                    <div className="mt-auto flex justify-end pt-1">
+                                        {a.active ? (
+                                            <Badge variant="success">{t('مفعّلة')}</Badge>
+                                        ) : a.pending ? (
+                                            <Badge variant="warning">{t('طلبك قيد المعالجة')}</Badge>
+                                        ) : (a.requestable ?? may_request) && mayBuy ? (
+                                            <Button size="sm" onClick={() => setBuying(a)} data-testid={`request-${a.code}`}>
+                                                <ShoppingCart />
+                                                {t(a.pricing === 'quote' ? 'اطلب عرض سعر' : 'اطلب الإضافة')}
+                                            </Button>
+                                        ) : trial ? (
+                                            <SmartLink routeName="admin.help.index" href={route('admin.help.index', { topic: 'services' })} className="text-[12px] font-medium text-[#6d28d9] hover:underline" data-testid={`ask-${a.code}`}>
+                                                {t('استفسر عبر فريق أبعاد')}
+                                            </SmartLink>
+                                        ) : (
+                                            <span className="text-[12px] text-[#9ca3af]">{t('يطلبها صاحب النشاط')}</span>
+                                        )}
+                                    </div>
+                                </ServiceCard>
+                            ))}
+                        </div>
+    );
 
     return (
         <AdminLayout title="إضافات متجرك">
@@ -258,7 +311,7 @@ export default function SubscriptionAddons() {
                     </section>
                 )}
 
-                {!legacy && orders.length > 0 && (
+                {orders.length > 0 && (
                     <section>
                         <h2 className="mb-2 text-[15px] font-bold text-[#111]">{t('طلباتك')}</h2>
                         <Card className="divide-y divide-[var(--ui-border,#e8e8e8)]" data-testid="addon-requests">
@@ -309,45 +362,17 @@ export default function SubscriptionAddons() {
                     ) : available.length === 0 ? (
                         <Card className="px-5 py-10 text-center text-[13px] text-[#6b7280]">{t('لا إضافات أخرى لباقتك الآن.')}</Card>
                     ) : (
-                        <div className={GRID} data-testid="available-addons">
-                            {available.map((a) => (
-                                <ServiceCard key={a.code} capability={a.capability ?? null} name={a.name} description={a.description}>
-                                    <p className="text-[13px] tabular-nums text-[#111]">
-                                        {a.pricing === 'quote'
-                                            ? t('حسب الطلب')
-                                            : a.pricing === 'free'
-                                              ? t('مجانية')
-                                              : `${money(a.monthly_price, currency)} ${t('/ شهريًا')} · ${money(halfYear(a.monthly_price), currency)} ${t('نصف سنويًا')} · ${money(a.yearly_price, currency)} ${t('سنويًا')}`}
-                                        {a.counted && <span className="text-[#6b7280]"> · {t(a.unit === 'branch' ? 'لكل فرع' : 'لكل وحدة')}</span>}
-                                    </p>
-                                    {a.note && (
-                                        <p className="text-[12px] text-[#6b7280]" data-testid={`separate-${a.code}`}>
-                                            {a.note}
-                                        </p>
-                                    )}
-                                    <div className="mt-auto flex justify-end pt-1">
-                                        {a.active ? (
-                                            <Badge variant="success">{t('مفعّلة')}</Badge>
-                                        ) : a.pending ? (
-                                            <Badge variant="warning">{t('طلبك قيد المعالجة')}</Badge>
-                                        ) : may_request && mayBuy ? (
-                                            <Button size="sm" onClick={() => setBuying(a)} data-testid={`request-${a.code}`}>
-                                                <ShoppingCart />
-                                                {t(a.pricing === 'quote' ? 'اطلب عرض سعر' : 'اطلب الإضافة')}
-                                            </Button>
-                                        ) : trial ? (
-                                            <SmartLink routeName="admin.help.index" href={route('admin.help.index', { topic: 'services' })} className="text-[12px] font-medium text-[#6d28d9] hover:underline" data-testid={`ask-${a.code}`}>
-                                                {t('استفسر عبر فريق أبعاد')}
-                                            </SmartLink>
-                                        ) : (
-                                            <span className="text-[12px] text-[#9ca3af]">{t('يطلبها صاحب النشاط')}</span>
-                                        )}
-                                    </div>
-                                </ServiceCard>
-                            ))}
-                        </div>
+                        availableGrid
                     )}
                 </section>
+
+                {legacy && available.length > 0 && (
+                    <section data-testid="separate-integrations">
+                        <h2 className="mb-1 text-[15px] font-bold text-[#111]">{t('تكاملات مدفوعة مستقلّة')}</h2>
+                        <p className="mb-3 text-[13px] text-[#6b7280]">{t('كلٌّ منها باشتراكٍ مستقلّ عن باقتك — اطلبها ويصلك عرضُها من أبعاد.')}</p>
+                        {availableGrid}
+                    </section>
+                )}
 
                 <Card className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6" data-testid="contact-abaad">
                     <div className="flex min-w-0 items-start gap-3">

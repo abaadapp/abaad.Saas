@@ -264,6 +264,90 @@ class EveryNewCompanyGetsTheSameEntitlementsWhateverDoorMadeItTest extends TestC
         $this->assertSame($this->plans['basic']->id, (int) $self->plan_id);
     }
 
+    /* ═══════ ٦ب — ما أُغلق لا يُمنع طلبُه: السياسةُ السابقة والتجربةُ تطلبان عرضَ السعر ═══════ */
+
+    public function test_a_company_sealed_on_the_old_policy_still_asks_for_its_integrations_and_nothing_else(): void
+    {
+        $this->shutLaunch();
+        $shop = $this->oldForm('سابقة تطلب', ['subscription_mode' => 'grant', 'plan_id' => $this->plans['professional']->id, 'grant_until' => now()->addMonths(3)->toDateString(), 'grant_reason' => 'شريكُ تجربةٍ للاختبار']);
+        $owner = User::where('business_id', $shop->id)->firstOrFail();
+        $this->assertSame(PricingPolicy::LEGACY, $shop->pricing_policy);
+
+        // متجرُ الإضافات يعرض له تكاملاتِه الثلاث وحدَها — ولا يعرض ما تبيعه السياسةُ الجديدة
+        $view = AddonViews::forMerchant($shop->fresh());
+        $this->assertSame(array_keys(IntegrationAddons::ROWS), array_column($view['available'], 'code'));
+        $this->assertSame([true, true, true], array_column($view['available'], 'requestable'));
+
+        // يطلب عرضًا من بابه — ولا يُفتح شيء
+        $this->actingAs($owner)->post(route('admin.subscription.addons.request'), ['code' => 'whatsapp_api', 'cycle' => 'monthly'])->assertSessionHasNoErrors();
+        $order = \App\Models\AddonOrder::where('business_id', $shop->id)->firstOrFail();
+        $this->assertNull($order->unit_price);
+        $this->assertFalse(WhatsAppFeature::apiPurchased($shop->fresh()));
+
+        // وغيرُ التكاملات يبقى مردودًا للسياسة السابقة كما كان — لم تتغيّر سياسةُ التسعير
+        $this->actingAs($owner)->post(route('admin.subscription.addons.request'), ['code' => 'gift_orders', 'cycle' => 'monthly'])->assertSessionHasErrors('code');
+        auth()->forgetGuards();
+
+        // والعرضُ يُسعَّر ويُسدَّد فيُفتح بابُه وحدَه
+        $this->pay(AddonOrders::approve($order, 9.0, 'عرضٌ متَّفقٌ عليه'));
+        Entitlements::flush();
+        $this->assertTrue(WhatsAppFeature::apiPurchased($shop->fresh()));
+        $this->assertFalse(WhatsAppFeature::businessAppPurchased($shop->fresh()));
+        $this->assertFalse(InstagramLink::entitled($shop->fresh()));
+    }
+
+    public function test_a_free_trial_asks_for_a_quote_for_an_integration_and_still_cannot_ask_for_activation(): void
+    {
+        $shop = $this->selfSignup();
+        $owner = User::where('business_id', $shop->id)->firstOrFail();
+
+        $available = collect(AddonViews::forMerchant($shop->fresh())['available'])->keyBy('code');
+        $this->assertTrue($available['instagram']['requestable']);
+        $this->assertFalse($available['pos']['requestable'], 'التجربةُ لا تطلب تفعيلًا');
+
+        $this->actingAs($owner)->post(route('admin.subscription.addons.request'), ['code' => 'instagram', 'cycle' => 'monthly'])->assertSessionHasNoErrors();
+        $this->assertSame(1, \App\Models\AddonOrder::where('business_id', $shop->id)->count());
+        $this->assertFalse(InstagramLink::entitled($shop->fresh()));
+
+        $this->actingAs($owner)->post(route('admin.subscription.addons.request'), ['code' => 'pos', 'cycle' => 'monthly'])->assertForbidden();
+        $this->assertSame(1, \App\Models\AddonOrder::where('business_id', $shop->id)->count());
+    }
+
+    /* ═══════ ٦ج — صفحاتُ الربط تقول «إضافةٌ مدفوعةٌ مستقلّة» ولا تعرض ربطًا يُردّ ═══════ */
+
+    public function test_the_integration_pages_offer_the_paid_addon_instead_of_a_door_that_refuses(): void
+    {
+        $shop = $this->oldForm('صفحاتُ الربط', ['subscription_mode' => 'grant', 'plan_id' => $this->plans['professional']->id, 'grant_until' => now()->addMonths(3)->toDateString(), 'grant_reason' => 'شريكُ تجربةٍ للاختبار']);
+        $owner = User::where('business_id', $shop->id)->firstOrFail();
+
+        $this->actingAs($owner)->get(route('admin.integrations.index'))->assertOk()
+            ->assertInertia(fn ($page) => $page->component('Admin/Integrations/Index')
+                ->where('paid', fn ($paid) => collect($paid)->pluck('code')->all() === array_keys(IntegrationAddons::ROWS)
+                    && collect($paid)->every(fn ($o) => $o['requestable'] && ! $o['pending'] && filled($o['note']))));
+
+        // صفحةُ واتساب API: لا بطاقةَ ربطٍ، وعرضُ الإضافة مكانَها
+        $this->actingAs($owner)->get(route('admin.integrations.whatsapp'))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('automation.own_allowed', false)->where('offer.code', 'whatsapp_api'));
+
+        // اشترى «واتساب بزنس» وحدَه: صفحةُ API ما زالت لا تعرض ربطَ API
+        AddonOrders::grant($shop, $this->addon('whatsapp_business_app'), 1, now()->addMonth()->toDateString(), 'اتُّفق عليها مع مدير المنصّة', $this->platform);
+        Entitlements::flush();
+        $this->actingAs($owner)->get(route('admin.integrations.whatsapp'))->assertOk()
+            ->assertInertia(fn ($page) => $page->where('automation.own_allowed', false)->where('offer.code', 'whatsapp_api'));
+        $this->actingAs($owner)->get(route('admin.integrations.index'))
+            ->assertInertia(fn ($page) => $page->where('paid', fn ($paid) => collect($paid)->pluck('code')->all() === ['whatsapp_api', 'instagram']));
+
+        // والخادمُ يحرس الربطَ نفسَه لا الواجهة: بابُ إنستقرام مردود، وربطُ رقم API مردود
+        $this->actingAs($owner)->get(route('admin.integrations.instagram'))->assertNotFound();
+        $this->actingAs($owner)->post(route('admin.integrations.whatsapp.connect'), ['phone_number_id' => '1', 'waba_id' => '2', 'access_token' => 'x'])->assertSessionHasErrors();
+        auth()->forgetGuards();
+
+        // والشركةُ القائمة لا يُعرض عليها شيء من هذا
+        [, $oldOwner] = $this->shop('professional', 'old2@shop.om');
+        $this->actingAs($oldOwner)->get(route('admin.integrations.index'))->assertInertia(fn ($page) => $page->where('paid', []));
+        $this->actingAs($oldOwner)->get(route('admin.integrations.whatsapp'))->assertInertia(fn ($page) => $page->where('offer', null));
+    }
+
     /* ═══════ ٧ — التجربةُ والترقية: ما جُمِّد من الباقة يتبع الباقةَ الجديدة ═══════ */
 
     public function test_a_self_signup_keeps_its_trial_and_follows_the_plan_it_moves_to_without_opening_paid_integrations(): void

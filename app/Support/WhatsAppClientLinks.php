@@ -322,6 +322,14 @@ final class WhatsAppClientLinks
                 return self::no('code', __('ربط رقمٍ على تطبيق واتساب للأعمال (التعايش) غير متاحٍ بعد — اختر «رقم Cloud API مستقل».'));
             }
 
+            // الرابطُ يفتح ما اشتُري وحدَه: من فُصل له التطبيقان لا يربط بالرابط نوعًا لم يملك استحقاقَه
+            $entitled = $type === WhatsAppOnboarding::COEXISTENCE
+                ? WhatsAppFeature::businessAppPurchased($link->business)
+                : WhatsAppFeature::apiPurchased($link->business);
+            if (! $entitled) {
+                return self::no('code', __('هذا النوع من الربط إضافةٌ مدفوعةٌ مستقلّة ليست في اشتراك المتجر — تواصل مع فريق أبعاد.'));
+            }
+
             $link->increment('attempts');
 
             $result = WhatsAppOnboarding::connect($link->business, null, $code, $wabaId, $phoneId, $type);

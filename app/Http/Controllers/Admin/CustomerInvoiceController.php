@@ -13,6 +13,8 @@ use App\Models\CustomerCreditNote;
 use App\Models\CustomerCreditNoteOrder;
 use App\Models\CustomerDebitNote;
 use App\Models\CustomerInvoice;
+use App\Models\DeliveryNote;
+use App\Models\Project;
 use App\Models\CustomerInvoiceAttachment;
 use App\Models\CustomerInvoiceRevision;
 use App\Models\CustomerPayment;
@@ -33,6 +35,8 @@ use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoicePreparations;
 use App\Support\Contention;
 use App\Support\CustomerInvoices;
+use App\Support\InvoiceDeliveries;
+use App\Support\Quotations;
 use App\Support\CustomerPayments;
 use App\Support\Lists\PaidLinksList;
 use App\Support\PaymentLinks;
@@ -199,6 +203,47 @@ class CustomerInvoiceController extends Controller
         ]);
     }
 
+    /**
+     * لوحةُ التسليم والمشروع في صفحة الفاتورة.
+     *
+     * @return array<string, mixed>
+     */
+    private function deliveryPanel(CustomerInvoice $invoice): array
+    {
+        $invoice->loadMissing('items', 'project', 'deliveryNotes.items');
+        $left = InvoiceDeliveries::remaining($invoice);
+
+        return [
+            'project' => $invoice->project ? [
+                'id' => $invoice->project->id, 'name' => $invoice->project->name, 'number' => $invoice->project->number,
+            ] : null,
+            'projects' => Project::where('business_id', $invoice->business_id)
+                ->whereNotIn('status', [Project::DONE, Project::CANCELLED])
+                ->where(fn ($w) => $w->whereNull('customer_id')->orWhere('customer_id', $invoice->customer_id))
+                ->orderByDesc('id')->limit(100)->get(['id', 'name', 'number'])
+                ->map(fn (Project $p) => ['id' => $p->id, 'label' => $p->number.' — '.$p->name])->all(),
+            'can_deliver' => $invoice->status === CustomerInvoice::ISSUED,
+            'lines' => $invoice->items->map(fn ($i) => [
+                'id' => $i->id,
+                'description' => $i->description,
+                'quantity' => (float) $i->quantity,
+                'remaining' => $left[$i->id] ?? 0.0,
+            ])->values()->all(),
+            'notes' => $invoice->deliveryNotes->map(fn (DeliveryNote $n) => [
+                'id' => $n->id,
+                'number' => $n->number,
+                'status' => $n->status,
+                'delivered_at' => optional($n->delivered_at)->format('Y-m-d'),
+                'driver' => $n->driver,
+                'recipient' => $n->recipient,
+                'items_count' => $n->items->count(),
+                'cancelled' => $n->status === InvoiceDeliveries::CANCELLED,
+            ])->values()->all(),
+            'recipient' => $invoice->attention_to,
+            'address' => $invoice->customer_address,
+        ];
+    }
+
     /** @return array<string, mixed> */
     private function row(CustomerInvoice $i): array
     {
@@ -294,6 +339,15 @@ class CustomerInvoiceController extends Controller
             'may' => $this->may(),
             // قرارُ المخزون قبل الإصدار (#392): فاتورةٌ سبقت جردَ فرعها، أو إصدارٌ مجمَّدٌ أو فرعٌ لم يُجرد — السياسةُ المشغّلةُ وحدها
             ...(($stockQuestion = \App\Support\InvoiceStock::question($invoice)) !== null ? ['stockQuestion' => $stockQuestion] : []),
+            /*
+             * مشروعُها ومذكّراتُ تسليمها وما بقي دون تسليم — `InvoiceDeliveries`.
+             *
+             * لمن يبيع للجهات وحده (`Quotations::hosted`): فاتورةُ محلّ الورود
+             * تبقى كما هي، بلا بطاقةٍ لا يحتاجها ولا مفتاحٍ زائدٍ في صفحتها.
+             */
+            ...(Quotations::hosted(Business::find($invoice->business_id))
+                ? ['deliveryPanel' => $this->deliveryPanel($invoice)]
+                : []),
             /*
              * روابطُ دفع هذه الفاتورة — وحالُ Paymob ومن يملك الطلب.
              *

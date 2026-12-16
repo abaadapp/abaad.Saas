@@ -15,6 +15,7 @@ use App\Support\Permissions;
 use App\Support\PlanFeatures;
 use App\Support\PosCashier;
 use App\Support\PosTerminal;
+use App\Support\Quotations;
 use App\Support\Reports;
 use App\Support\ShopIdentity;
 use App\Support\Support;
@@ -135,6 +136,8 @@ class HandleInertiaRequests extends Middleware
                     WhatsAppInbox::available($user->business) ? 'whatsapp_inbox' : null,
                     // الجردُ المعتمد (#392): لا تبويبَ له ما دامت السياسةُ غيرَ متاحة
                     \App\Support\InvoiceStock::screenOpen() ? 'stock_count' : null,
+                    // والبيعُ للجهات — عروضُ الأسعار والمشاريعُ ومذكّراتُ التسليم (`Quotations::hosted`)
+                    Quotations::hosted($user->business) ? 'b2b' : null,
                 ])),
                 // البوتيكاتُ المؤرشَفة — لشارة «مؤرشف» في شاشات التاجر (`BoutiqueHistory::archived`)، ولا شيءَ لمتجرٍ لا يؤويها
                 'archivedBoutiques' => Boutiques::holds($user->business) ? BoutiqueHistory::archived((int) $user->business_id) : null,

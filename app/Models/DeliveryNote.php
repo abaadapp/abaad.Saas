@@ -26,6 +26,11 @@ class DeliveryNote extends Model
 
     public function order(): BelongsTo { return $this->belongsTo(Order::class); }
 
+    /** فاتورةُ العميل التي يُسلَّم منها — انظر `InvoiceDeliveries` */
+    public function invoice(): BelongsTo { return $this->belongsTo(CustomerInvoice::class, 'customer_invoice_id'); }
+
+    public function project(): BelongsTo { return $this->belongsTo(Project::class); }
+
     public function items(): HasMany { return $this->hasMany(DeliveryNoteItem::class)->orderBy('id'); }
 
     public function isEditable(): bool { return $this->status === 'مسودة'; }

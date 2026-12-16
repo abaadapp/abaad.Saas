@@ -124,6 +124,9 @@ final class TenantExportGuard
         'admin.customerInvoices.creditNotes.pdf',
         'admin.customerInvoices.debitNotes.pdf',
         'admin.customerInvoices.attachment',
+        // والبيعُ للجهات: عرضُ السعر ومذكّرةُ تسليم الفاتورة — بمعرّفٍ يتكرّر بين الأنشطة
+        'admin.quotations.pdf',
+        'admin.deliveryNotes.pdf',
         'admin.customerPayments.pdf',
         'admin.customers.statement',
         'admin.finance.customerStatement.pdf',
@@ -156,6 +159,7 @@ final class TenantExportGuard
         'admin.help.attachment' => 'مرفقُ محادثة الدعم مع أبعاد — بمعرّفٍ عامّ، ويُقرأ بمحادثة النشاط الحاليّ؛ التبويبُ القديم يلقى 404 لا ملفَّ نشاطٍ آخر',
         'admin.finance.customerStatement' => 'شاشةُ Inertia لا ملفّ — تُرسم بجلسة الساعة',
         'admin.finance.statement' => 'شاشةُ Inertia لا ملفّ — تُرسم بجلسة الساعة',
+        'admin.deliveryNotes.index' => 'شاشةُ Inertia لا ملفّ (قائمةُ مذكّرات التسليم) — تُرسم بجلسة الساعة؛ اسمُها يشبه سندَ التسليم وحده',
         'admin.inventory.receipts' => 'شاشةُ قائمة سندات الاستلام — لا ملفّ',
         'admin.inventory.receipts.show' => 'شاشةُ سند الاستلام — لا ملفّ',
     ];

@@ -154,6 +154,18 @@ export const CUSTOMER_INVOICE_TABS: SectionTab[] = [
 ];
 
 /**
+ * البيعُ للجهات قبل الفاتورة وبعدها — عرضُ السعر والمشروعُ ومذكّرةُ التسليم.
+ *
+ * شريطٌ مستقلّ لا تبويباتٌ في «فواتير العملاء»: ذاك تبويبٌ واحد يُخفى شريطُه
+ * عن كلّ محلّ، وهذه لا يراها إلا من يُؤوي البيعَ للجهات (`hosted: 'b2b'`).
+ */
+export const B2B_TABS: SectionTab[] = [
+    { label: 'عروض الأسعار', routeName: 'admin.quotations.index', section: 'orders' },
+    { label: 'المشاريع', routeName: 'admin.projects.index', section: 'orders' },
+    { label: 'مذكرات التسليم', routeName: 'admin.deliveryNotes.index', section: 'orders' },
+];
+
+/**
  * قسم المنتجات — والإضافاتُ والمواسمُ بجانبها.
  *
  * والأقسامُ حُذفت: تُدار من حقلها في نموذج المنتج.

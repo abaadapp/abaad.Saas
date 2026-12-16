@@ -906,6 +906,103 @@ class DocumentPaper
         ];
     }
 
+    /**
+     * عرضُ سعر — ما يُعرض على الجهة قبل أن يصير فاتورة.
+     *
+     * بنودُه بأسعارها وخصمها وضريبتها كما حُسبت (`Quotations::save`)، وصلاحيتُه
+     * في سطور التعريف: عرضٌ بلا تاريخِ انتهاءٍ يُقرأ وعدًا مفتوحًا بسعرٍ لا يتغيّر.
+     */
+    public static function forQuotation(\App\Models\Quotation $quotation): array
+    {
+        $cur = self::currency($quotation->business_id, $quotation);
+        $customer = $quotation->customer;
+
+        $totals = [['label' => 'المجموع الفرعي', 'value' => self::money($quotation->subtotal, $cur)]];
+        if ((float) $quotation->discount_total > 0) {
+            $totals[] = ['label' => 'الخصم', 'value' => '− '.self::money($quotation->discount_total, $cur)];
+        }
+        if ((float) $quotation->tax_total > 0) {
+            $totals[] = ['label' => 'ضريبة القيمة المضافة', 'value' => self::money($quotation->tax_total, $cur)];
+        }
+        $totals[] = ['label' => 'الإجمالي', 'value' => self::money($quotation->total, $cur), 'grand' => true];
+
+        return [
+            'title' => __('عرض سعر'),
+            'number' => (string) $quotation->number,
+            'status' => '',
+            'date' => optional($quotation->issued_at)->format('Y-m-d'),
+            'branch' => null,
+            'employee' => null,
+            'meta' => array_values(array_filter([
+                ['label' => 'تاريخ العرض', 'value' => (string) optional($quotation->issued_at)->format('Y-m-d')],
+                ['label' => 'صالح حتى', 'value' => (string) optional($quotation->valid_until)->format('Y-m-d')],
+                ['label' => 'المشروع', 'value' => (string) (optional($quotation->project)->name ?? '')],
+                ['label' => 'الموضوع', 'value' => (string) ($quotation->subject ?? '')],
+            ], fn (array $r) => filled($r['value']))),
+            'parties' => [[
+                'cap' => 'مقدَّم إلى',
+                'lines' => array_values(array_filter([
+                    $quotation->customer_name ?: optional($customer)->name,
+                    filled($quotation->attention_to) ? __('عناية').': '.$quotation->attention_to : null,
+                    filled(optional($customer)->tax_number) ? __('الرقم الضريبي').': '.$customer->tax_number : null,
+                    optional($customer)->billing_address ?: optional($customer)->address,
+                ])),
+            ]],
+            'items' => $quotation->items->map(fn ($i) => [
+                'name' => (string) $i->description,
+                'note' => filled($i->unit) ? __('الوحدة').': '.$i->unit : '',
+                'qty' => self::qty($i->quantity),
+                'unit' => self::money($i->unit_price, $cur),
+                'total' => self::money($i->line_total, $cur),
+            ])->values()->all(),
+            'totals' => $totals,
+            'notes' => (string) ($quotation->notes ?? ''),
+            'terms' => (string) ($quotation->terms ?? ''),
+        ];
+    }
+
+    /**
+     * مذكّرةُ تسليمٍ من فاتورة عميل — أصنافٌ وكمّيّاتٌ بلا أسعار.
+     *
+     * تمشي مع الشحنة ويوقّعها المستلِم: ما يحمله السائقُ كمٌّ لا ثمن. والفاتورةُ
+     * والمشروعُ في سطور التعريف — بهما يطابق المستلِمُ ما وصله بما طُلب.
+     */
+    public static function forInvoiceDelivery(\App\Models\DeliveryNote $note): array
+    {
+        $invoice = $note->invoice;
+
+        return [
+            'title' => __('مذكرة تسليم'),
+            'number' => (string) $note->number,
+            'status' => $note->status === InvoiceDeliveries::CANCELLED ? __('ملغى') : '',
+            'date' => optional($note->delivered_at)->format('Y-m-d'),
+            'branch' => optional($note->branch)->name,
+            'employee' => null,
+            'meta' => array_values(array_filter([
+                ['label' => 'الفاتورة', 'value' => (string) (optional($invoice)->number ?? '')],
+                ['label' => 'أمر الشراء', 'value' => (string) (optional($invoice)->po_number ?? '')],
+                ['label' => 'المشروع', 'value' => (string) (optional($note->project)->name ?? '')],
+                ['label' => 'السائق', 'value' => (string) ($note->driver ?? '')],
+            ], fn (array $r) => filled($r['value']))),
+            'parties' => [[
+                'cap' => 'المستلِم',
+                'lines' => array_values(array_filter([
+                    optional($invoice)->customer_name ?: optional($note->customer)->name,
+                    filled($note->recipient) ? __('عناية').': '.$note->recipient : null,
+                    $note->address,
+                ])),
+            ]],
+            'items' => $note->items->map(fn ($i) => [
+                'name' => (string) $i->name,
+                'qty' => self::qty($i->quantity),
+                'unit' => '',
+                'total' => '',
+            ])->values()->all(),
+            'totals' => [],
+            'notes' => (string) ($note->notes ?? ''),
+        ];
+    }
+
     public static function sample(int $businessId, string $type): array
     {
         $cur = self::currency($businessId);
@@ -939,11 +1036,13 @@ class DocumentPaper
             'supplier_invoice' => 'فاتورة مورّد',
             'credit_note' => 'إشعار دائن',
             'customer_receipt' => 'سند قبض',
+            'quotation' => 'عرض سعر',
         ];
 
         $parties = match ($type) {
             'purchase', 'grn', 'supplier_invoice' => [['cap' => 'المورّد', 'lines' => [__('مورّد الورود'), '91234567']]],
             'credit_note' => [['cap' => 'العميل', 'lines' => [__('زبون تجريبي'), __('مسقط — الخوير')]]],
+            'quotation' => [['cap' => 'مقدَّم إلى', 'lines' => [__('زبون تجريبي'), __('مسقط — الخوير')]]],
             'customer_receipt' => [['cap' => 'الدافع', 'lines' => [__('زبون تجريبي'), '91234567']]],
             default => [['cap' => 'المستلِم', 'lines' => [__('زبون تجريبي'), '91234567', __('مسقط — الخوير')]]],
         };
@@ -1010,6 +1109,10 @@ class DocumentPaper
             'credit_note' => [
                 ['label' => 'الفاتورة الأصلية', 'value' => 'INV-000101'],
                 ['label' => 'تاريخ الإشعار', 'value' => $day(0)],
+            ],
+            'quotation' => [
+                ['label' => 'تاريخ العرض', 'value' => $day(0)],
+                ['label' => 'صالح حتى', 'value' => $day(15)],
             ],
             'customer_receipt' => [
                 ['label' => 'تاريخ القبض', 'value' => $day(0)],

@@ -122,6 +122,9 @@ class NormalizeNumbers
 
         // ورسومُ قالب المستند في لوحة المنصّة — «١٥٫٠٠٠» بلوحةٍ عربيّة كسعر الباقة
         'default_amount',
+
+        // وقيمةُ المشروع — «١٢٠٠٠٫٥٠٠» بلوحةٍ عربيّة كأيّ مبلغ
+        'budget',
     ];
 
     public function handle(Request $request, Closure $next)

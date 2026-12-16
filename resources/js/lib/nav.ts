@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { PlanFeatureKey } from '@/types';
 import {
+    B2B_TABS,
     CUSTOMER_TABS,
     EMPLOYEE_TABS,
     FINANCE_TABS,
@@ -194,6 +195,26 @@ export const NAV: NavGroup[] = [
                     'admin.customerInvoices.sales',
                     'admin.customerInvoices.posSales',
                     'admin.customerInvoices.websiteOrders',
+                ],
+            },
+            /*
+             * والبيعُ للجهات — عروضُ الأسعار والمشاريعُ ومذكّراتُ التسليم.
+             *
+             * لمن يُؤويه وحده (`Quotations::hosted`): محلُّ الورود لا يكتب عرضَ
+             * سعرٍ لجهة، وبابٌ لا يدخله يزاحم ما يدخله كلَّ يوم.
+             */
+            {
+                label: 'عروض ومشاريع',
+                icon: FileSignature,
+                route: 'admin.quotations.index',
+                section: 'orders',
+                hosts: 'b2b',
+                covers: [
+                    ...covers(B2B_TABS),
+                    'admin.quotations.create',
+                    'admin.quotations.show',
+                    'admin.quotations.edit',
+                    'admin.projects.show',
                 ],
             },
             // لوحة التجهيز — قسمٌ مستقلّ، فمن مُنحه وحده يراه ولا يرى المبيعات

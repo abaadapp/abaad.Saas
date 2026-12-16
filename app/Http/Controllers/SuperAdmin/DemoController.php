@@ -31,6 +31,7 @@ class DemoController extends Controller
                 'id' => $b->id,
                 'name' => $b->name,
                 'status' => $b->status,
+                'type' => $b->type,
                 'registered' => $b->starts_at?->format('Y-m-d'),
                 'counts' => $this->counts($b),
                 /*
@@ -42,6 +43,8 @@ class DemoController extends Controller
                 'login' => $this->login($b),
             ])->all(),
             'sizes' => array_keys(DemoStore::SIZES),
+            // نوعُ الديمو — محلُّ ورد، أو تاجرُ موادَّ كيميائية يبيع لجهات
+            'profiles' => array_keys(DemoStore::PROFILES),
             /*
              * حجمُ كلٍّ بالأرقام لا بالاسم وحده: «كبير» لا تقول شيئًا،
              * و«٣٥٠٠ فاتورة» تقول كم ينتظر من يضغط الزرّ.
@@ -63,10 +66,11 @@ class DemoController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
             'size' => ['required', 'string', 'in:' . implode(',', array_keys(DemoStore::SIZES))],
+            'profile' => ['nullable', 'string', 'in:' . implode(',', array_keys(DemoStore::PROFILES))],
         ]);
 
         try {
-            $business = DemoStore::create($data['name'], $data['size']);
+            $business = DemoStore::create($data['name'], $data['size'], $data['profile'] ?? 'ورود');
         } catch (RuntimeException $e) {
             return back()->withErrors(['name' => $e->getMessage()]);
         }

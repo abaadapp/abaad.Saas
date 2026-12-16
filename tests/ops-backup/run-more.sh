@@ -237,3 +237,4 @@ check "T82c the shrink guard compares ROWS from the manifests (a forced threshol
 rm -f "$W/log/daily-run.status"
 
 . "$ROOT/tests/ops-backup/run-console.sh"
+. "$ROOT/tests/ops-backup/run-docs.sh"

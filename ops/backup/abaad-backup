@@ -17,6 +17,10 @@
 #                                              the copy dropped. Root only, never production. See ops/readonly-measure/.
 #   abaad-backup restore [latest|DAY|STAMP]    replace PRODUCTION — see "restore" below. Needs a typed confirmation.
 #   abaad-backup files | files-test [latest|STAMP] | files-extract [latest|STAMP]   the shops' uploads/images/settings, weekly
+#   abaad-backup docs [DB-BACKUP-FILE]         the platform's documents (original invoices, signed agreements, signatures, attachments),
+#                                              encrypted, paired with a database backup and checked against its references — daily
+#   abaad-backup docs-test | docs-extract [latest|STAMP]   decrypt in a stream and re-hash every file | extract into a NEW directory
+#   abaad-backup docs-prune [--apply]          show the retention (30 daily + 12 monthly); deletes only with DOCS_PRUNE=1 and --apply
 #   abaad-backup prune                         (the daily run) keep only the newest KEEP_PREDEPLOY backups a deploy made
 #   abaad-backup check [--github|--quiet]      one line per problem (old/failed backup, failed restore-test, low disk); exit 1 if any
 #   abaad-backup recover                       after a crash/reboot: says what a stopped restore left and cleans what is safe
@@ -43,7 +47,7 @@ umask 077
 cd / || exit 1     # never act relative to the caller's directory
 [ "$(/usr/bin/id -u)" != 0 ] || export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"   # root: a fixed PATH, never the caller's
 CMD="${1:-help}"
-SETTABLE="PURGE_COPIES_DIR KEEP_PREDEPLOY PREDEPLOY_MAX_PER_DAY OUT APP_DIR LOG DAILY_STATUS TEST_STATUS STATE_DIR DB APP_USER KEEP_DAYS KEEP_MIN MIN_FREE_MB MIN_MEM_MB START_LOAD_PCT ABORT_LOAD_PCT WAIT_LOCK_SECS RESTORE_TEST_MAX_SECS WATCH_SECS DRAIN_SECS FILES_KEEP MIN_DISK_FREE_MB QUEUE_UNIT HEALTH_URL HEALTH_HOST SCAN_DIRS"
+SETTABLE="PURGE_COPIES_DIR KEEP_PREDEPLOY PREDEPLOY_MAX_PER_DAY OUT APP_DIR LOG DAILY_STATUS TEST_STATUS STATE_DIR DB APP_USER KEEP_DAYS KEEP_MIN MIN_FREE_MB MIN_MEM_MB START_LOAD_PCT ABORT_LOAD_PCT WAIT_LOCK_SECS RESTORE_TEST_MAX_SECS WATCH_SECS DRAIN_SECS FILES_KEEP MIN_DISK_FREE_MB QUEUE_UNIT HEALTH_URL HEALTH_HOST SCAN_DIRS DOCS_STATUS DOCS_KEEP_DAYS DOCS_KEEP_MONTHS DOCS_PRUNE"
 TESTONLY="BACKUP_SCRIPT KEYDIR SERVER_KEY LEGACY_KEY OWNER_KEY OWNER_CERT SERVER_CERT DEPLOY_RUN_FILE DB_AS WORKBASE KEY_PASSIN CONFIRM HOOK FAIL_AT"
 TEST_ENV=""
 if [ "$(id -u)" != 0 ] && [ "${ABAAD_BACKUP_TEST:-0}" = 1 ]; then
@@ -86,6 +90,10 @@ RESTORE_TEST_MAX_SECS=3600
 WATCH_SECS=5
 DRAIN_SECS=10
 FILES_KEEP=4
+DOCS_STATUS=/var/log/abaad-docs-backup.status   # one line: OK|INCONSISTENT|FAIL … (the daily run reads it too: keep the default)
+DOCS_KEEP_DAYS=30       # the documents archives of the last N days are all kept
+DOCS_KEEP_MONTHS=12     # beyond that: the first consistent archive of each of the last N months
+DOCS_PRUNE=0            # 1 = delete what the retention no longer keeps (the owner's switch; 0 = never delete, only show)
 MIN_DISK_FREE_MB=2048
 PURGE_COPIES_DIR=/var/abaad-purge-copies   # BUSINESS_PURGE_LOCAL_ROOT: a purged merchant's local copy — reported, never backed up or touched
 SCAN_DIRS="/root /var/backups /srv /home /tmp /dev/shm /var/www/abaad/storage"
@@ -219,6 +227,12 @@ cleanup() {
     [ -z "$LOCKD" ] || safe_rm "$LOCKD" "$STATE_DIR" lock
     [ -z "${FLOCK:-}" ] || safe_rm "$FLOCK" "$(FILES_DIR)" .lock
     [ -z "${FLOCK:-}" ] || [ "$rc" = 0 ] || for x in "$(FILES_DIR)"/abaad-files-*.part; do [ -e "$x" ] && safe_rm "$x" "$(FILES_DIR)" 'abaad-files-*.part'; done
+    # a documents backup that did not finish: its half-written parts go (never a finished archive), and the status says FAIL
+    if [ -n "${DLOCK:-}" ]; then
+        for x in "$(DOCS_DIR)"/abaad-docs-*.part; do [ -e "$x" ] && safe_rm "$x" "$(DOCS_DIR)" 'abaad-docs-*.part'; done
+        safe_rm "$DLOCK" "$(DOCS_DIR)" .lock
+    fi
+    [ "${DOCS_RUNNING:-0}" != 1 ] || [ "$rc" = 0 ] || printf 'FAIL %s documents-backup-did-not-finish %s\n' "$STEP" "$(now)" > "$DOCS_STATUS" 2>/dev/null
     exit $rc
 }
 trap cleanup EXIT
@@ -511,6 +525,20 @@ cmd_status() {
         else say "key:             $k — not installed"; fi
     done
     say "files backup:    $(newest_files | xargs -n1 basename 2>/dev/null || echo NONE)"
+    local dl dn pr; dl="$(head -1 "$DOCS_STATUS" 2>/dev/null)"; dn="$(head -1 "$DAILY_STATUS" 2>/dev/null | awk '/^OK /{print $2}')"
+    say "docs backup:     ${dl:-no documents backup yet}"
+    # the pair is complete only when BOTH halves succeeded and the documents archive names this very database backup
+    if [ -n "$dn" ] && [[ "$dl" == OK\ * ]] && [[ "$dl" == *" pair=$dn "* ]]; then
+        pr="COMPLETE — database $dn + documents $(printf '%s' "$dl" | awk '{print $2}')"
+        if [[ "$dl" == *" match=snapshot "* ]]; then pr+=" · matched against the references inside that backup"
+        else pr+=" · ARCHIVED ONLY: match NOT proven (references came from the live database)"; fi
+    else pr="INCOMPLETE — database: ${dn:-not OK}; documents: $(printf '%s' "${dl:-none}" | awk '{print $1}')$([[ "$dl" == *" pair=$dn "* ]] || echo ' (not paired with the last daily database backup)')"; fi
+    say "daily pair:      $pr"
+    # the final proof is a restore: which database backup the last restore-test restored, and what it found of its documents
+    local tl; tl="$(head -1 "$TEST_STATUS" 2>/dev/null)"
+    case "$tl" in *" docs_pair="*) say "pair proven by:  restore-test of $(printf '%s' "$tl" | awk '{print $2}') → $(printf '%s' "$tl" | sed -n 's/.* \(docs_pair=[^ ]*\).*/\1/p')";;
+        *) say "pair proven by:  no restore-test has checked a documents archive yet";; esac
+    [ -z "$dl" ] || [[ "$dl" == OK\ * ]] || problems=$((problems+1))
     if restore_pending; then
         say "PROBLEM: a restore is not finished — phase $(st_get phase), kept database $(st_get old). Run: abaad-backup recover"
         problems=$((problems+1))
@@ -639,7 +667,22 @@ cmd_restore_test() {
         die "the restored copy breaks:$BAD"
     fi
     local peak="" ; [ -s "$W/samples" ] && peak="$(awk '{if($1>l)l=$1; if(m==""||$2<m)m=$2} END{printf "peak_load=%.2f min_free_mem_mb=%d", l/100, m}' "$W/samples")"
-    local msg="OK $(basename "$F") key=$KEYUSED tables=$TABLES rows=$ROWS shops=$SHOPS restore_seconds=$SECS total_seconds=$(( $(date +%s) - t0 )) invariants=clean app_role_cannot_connect=yes migrations=$([ "$MIG_OLDER" = 1 ] && echo older-than-code || echo same) $peak"
+    # the FINAL proof of the pair, after the database is really restored: the documents archive recorded for THIS backup (its
+    # name AND its sha256) is decrypted and every member hashed again, then compared with the references of the RESTORED copy.
+    # One after the other, never beside the restore. Reported in the status line; anything but "consistent" is an alert in `check`.
+    local dnote="docs_pair=none" dbase rtname; rtname="$(basename "$F")"; dbase="$(docs_for "$rtname")"
+    if [ -z "$dbase" ]; then
+        # a documents backup was recorded for this database backup, and nothing of it is left: lost, not "none"
+        grep -Eq "DOCS (OK|INCONSISTENT) .* pair=$rtname " "$LOG" 2>/dev/null && dnote="docs_pair=archive-missing"
+    elif [ "$(mval "$dbase.manifest" pair_db_sha256)" != "$(recorded_sha "$F.sha256")" ]; then
+        dnote="docs_pair=wrong-database"      # the same name, another file: never treated as the pair
+    elif ! docs_verify "$dbase"; then
+        dnote="docs_pair=$DV_ERR"             # the encrypted archive itself: gone, damaged, or no key — a sound listing proves nothing
+    elif docs_refs "$TMPDB" > "$W/rt.refs" 2>/dev/null; then
+        docs_compare "$W/rt.refs" "$dbase.list" "$W/rt.problems"
+        if [ "$DC_MISSING" = 0 ] && [ "$DC_MISMATCH" = 0 ]; then dnote="docs_pair=consistent docs_refs=$DC_REFS docs_archive=decrypted"; else dnote="docs_pair=missing:$DC_MISSING,mismatch:$DC_MISMATCH docs_refs=$DC_REFS"; fi
+    else dnote="docs_pair=unreadable"; fi
+    local msg="OK $(basename "$F") key=$KEYUSED tables=$TABLES rows=$ROWS shops=$SHOPS restore_seconds=$SECS total_seconds=$(( $(date +%s) - t0 )) invariants=clean app_role_cannot_connect=yes migrations=$([ "$MIG_OLDER" = 1 ] && echo older-than-code || echo same) $peak $dnote"
     printf '%s %s\n' "$msg" "$(now)" > "$TEST_STATUS"
     # per merchant, read from the RESTORED copy: what `merchant <id>` shows as proven (never assumed)
     { printf '# %s tested %s\n' "$(basename "$F")" "$(now)"; shop_counts "$TMPDB"; } > "$(SHOPS_FILE).part" 2>/dev/null \
@@ -1121,6 +1164,335 @@ cmd_files_extract() {  # a real restore of files goes through a NEW directory, n
     say "  rsync -a $dest/storage/app/public/ $APP_DIR/storage/app/public/ && chown -R $APP_RUN_AS: $APP_DIR/storage/app/public"
 }
 
+# ── the platform's documents: original invoices, signed agreements, signatures, attachments — DAILY, with the database backup ──
+# The weekly files archive (above) stays as it is. This one is small and runs right after the daily database backup, so a
+# document issued today is not lost for up to a week. The paths are the ones the code writes to (disk `local` = storage/app/private):
+#   platform-files/<business>/…        the original PDF of every platform invoice and the full subscription file (SubscriptionFile::keep)
+#   documents/<id>/signed-*.pdf, signature-*.png   signed agreements, addenda and the signature images (PlatformDocuments)
+#   signup-requests/<ref>/…            the preliminary documents of a signup request (SignupDocuments)
+#   platform-attachments/b<id>|r<id>/… what the platform admin attached to a company or a request: payment proofs, contracts (PlatformAttachmentController)
+#   storage/app/public/platform        the platform's own logo/stamp printed on its paper (PlatformBilling)
+# Same encryption as the files archive: tar → AES-256-CTR with a fresh random key (RAM only) → disk; the key CMS-encrypted for the
+# same certificates. Nothing in clear is written to disk. The private key of the owner is never needed here.
+#
+# "Taken at about the same time" proves nothing, so the pair is CHECKED: the references the database holds (path + sha256) are read
+# BEFORE the archive is made, each file is hashed from the very bytes that went INTO the archive (a stream reader, never a second
+# read of the disk), and every reference must be in the archive with its recorded hash. A document created while the archive is
+# being written is only an extra file in it. The weekly restore-test repeats the comparison from the RESTORED database copy.
+DOC_PATHS="storage/app/private/platform-files storage/app/private/documents storage/app/private/signup-requests storage/app/private/platform-attachments storage/app/public/platform"
+DOC_EXTS="tar.enc key.cms manifest sha256 list problems"
+DOCS_DIR() { echo "$OUT/docs"; }
+docs_sets() { { ls -1 "$(DOCS_DIR)"/abaad-docs-*.tar.enc 2>/dev/null || true; } | sort; }
+newest_docs() { docs_sets | tail -1; }
+mval() { awk -F= -v k="$2" '$1==k{sub(/^[^=]*=/,""); print; exit}' "$1" 2>/dev/null; }
+# every regular file in a tar stream: sha256 <tab> bytes <tab> path. Anything that is neither a file nor a directory (a symlink,
+# a device) is listed with "-" and never followed. Constant memory: 64 KB at a time.
+read -r -d '' DOCS_PY <<'PY' || true
+import sys, tarfile, hashlib
+t = tarfile.open(fileobj=sys.stdin.buffer, mode='r|')
+for m in t:
+    n = m.name.replace('\n', '?').replace('\t', '?')
+    if m.isreg():
+        h = hashlib.sha256(); f = t.extractfile(m); s = 0
+        while True:
+            b = f.read(65536)
+            if not b:
+                break
+            h.update(b); s += len(b)
+        print(h.hexdigest() + '\t' + str(s) + '\t' + n)
+    elif not m.isdir():
+        print('-\t0\t' + n)
+PY
+docs_refs() {  # $1 = database → table <tab> path <tab> sha256 ('' = none recorded), read-only. Only the tables/columns this database has.
+    local d="$1" q="" u=""
+    add_ref() { q+="${u}select '$1.$2', $2::text, $3 from $1 where $2 is not null and $2 <> ''"; u=" union all "; }
+    if has_table "$d" platform_attachments && has_col "$d" platform_attachments path; then
+        if has_col "$d" platform_attachments sha256; then add_ref platform_attachments path "coalesce(sha256,'')"; else add_ref platform_attachments path "''"; fi
+    fi
+    if has_table "$d" platform_documents; then
+        has_col "$d" platform_documents pdf_path && { if has_col "$d" platform_documents pdf_hash; then add_ref platform_documents pdf_path "coalesce(pdf_hash,'')"; else add_ref platform_documents pdf_path "''"; fi; }
+        has_col "$d" platform_documents signature_path && add_ref platform_documents signature_path "''"
+    fi
+    if has_table "$d" signup_request_documents && has_col "$d" signup_request_documents pdf_path; then
+        if has_col "$d" signup_request_documents pdf_sha256; then add_ref signup_request_documents pdf_path "coalesce(pdf_sha256,'')"; else add_ref signup_request_documents pdf_path "''"; fi
+    fi
+    [ -n "$q" ] || return 0
+    psqlro "$d" -F $'\t' -c "$q order by 1, 2"
+}
+docs_compare() {  # $1 = refs, $2 = an archive's .list, $3 = where the problems go → DC_REFS DC_MISSING DC_MISMATCH
+    local r
+    r="$(awk -F'\t' -v out="$3" '
+        FILENAME==ARGV[1] { if ($1 != "-") have[$3] = $1; next }
+        { refs++; p = $2
+          if (p ~ /^\// || p ~ /(^|\/)\.\.(\/|$)/) { missing++; print "UNSAFE-PATH\t" $1 "\t" p > out; next }
+          k = "storage/app/private/" p
+          if (!(k in have)) { missing++; print "MISSING\t" $1 "\t" p > out; next }
+          if ($3 != "" && tolower($3) != have[k]) { mismatch++; print "HASH-MISMATCH\t" $1 "\t" p > out } }
+        END { printf "%d %d %d", refs, missing, mismatch }' "$2" "$1")"
+    read -r DC_REFS DC_MISSING DC_MISMATCH <<< "${r:-0 0 0}"
+}
+docs_for() {  # $1 = a database backup's file name → the base path of the documents archive paired with it ('' = none)
+    local m; for m in $({ ls -1 "$(DOCS_DIR)"/abaad-docs-*.manifest 2>/dev/null || true; } | sort -r); do
+        [ "$(mval "$m" pair_db)" = "$1" ] && [ -f "${m%.manifest}.list" ] && { echo "${m%.manifest}"; return 0; }
+    done; return 0
+}
+DOC_REF_TABLES="platform_attachments platform_documents signup_request_documents"
+# The references of the DATABASE BACKUP ITSELF, not of the live database a few seconds later: the backup is decrypted in RAM
+# with this server's own key, ONLY the three reference tables are restored into a throwaway isolated copy (closed to every
+# other role), read, and the copy dropped. What the archive is compared with is then exactly what a restore of this backup
+# would name. Returns 1 when no unattended key opens the backup: the caller falls back to the live references and SAYS so.
+docs_snapshot_refs() {  # $1 = the database backup (already checked against its .sha256) → $W/refs
+    F="$1"; local k ok=0 t args=()
+    for k in "$SERVER_KEY" "$LEGACY_KEY"; do key_ok "$k" && try_decrypt "$k" && { ok=1; break; }; done
+    [ "$ok" = 1 ] || { safe_rm "$W/db.dump" "$W" db.dump; return 1; }
+    pg_restore -l "$W/db.dump" > "$W/toc" 2>/dev/null || die "the database backup $(basename "$F") does not decrypt to a readable PostgreSQL archive"
+    for t in $DOC_REF_TABLES; do grep -q " TABLE DATA public $t " "$W/toc" && args+=(-t "$t"); done
+    TMPDB="abaad_restoretest_$(date -u +%Y%m%d%H%M%S)"
+    as_pg createdb "$TMPDB" </dev/null 2>/dev/null || die "cannot create the throwaway database $TMPDB"
+    psqlq postgres -c "REVOKE CONNECT ON DATABASE \"$TMPDB\" FROM PUBLIC" >/dev/null || die "could not close $TMPDB to other roles"
+    if [ "${#args[@]}" -gt 0 ]; then
+        local PG=(); [ "$DB_AS" = "-" ] || PG=(sudo -u "$DB_AS")
+        ${PG[@]+"${PG[@]}"} pg_restore --no-owner --no-privileges --exit-on-error -d "$TMPDB" "${args[@]}" < "$W/db.dump" 2>"$W/restore.err" \
+            || die "the reference tables of $(basename "$F") could not be read back: $(head -1 "$W/restore.err" | sed -E "s/'[^']*'/'…'/g" | cut -c1-160)"
+    fi
+    safe_rm "$W/db.dump" "$W" db.dump
+    docs_refs "$TMPDB" > "$W/refs" 2>"$W/refs.err" || die "could not read the references from the backup's copy: $(head -c 160 "$W/refs.err")"
+    as_pg dropdb --if-exists "$TMPDB" </dev/null >/dev/null 2>&1; dbexists "$TMPDB" 2>/dev/null && die "the throwaway database $TMPDB could not be dropped"
+    TMPDB=""
+}
+# The REAL archive, not its listing: the checksum of the encrypted file, its key opened with this server's key, the whole
+# archive decrypted in a stream, every member hashed again and compared with the listing and the manifest. Nothing written.
+docs_verify() {  # $1 = base → 0, or 1 with DV_ERR = archive-missing | archive-damaged | no-key
+    local B="$1" k ok=0 got; DV_ERR=""
+    [ -f "$B.tar.enc" ] && [ ! -L "$B.tar.enc" ] && [ -f "$B.key.cms" ] || { DV_ERR=archive-missing; return 1; }
+    [ -s "$B.sha256" ] && [ "$(sha "$B.tar.enc")" = "$(recorded_sha "$B.sha256")" ] || { DV_ERR=archive-damaged; return 1; }
+    for k in "$SERVER_KEY" "$LEGACY_KEY"; do
+        key_ok "$k" && openssl cms -decrypt -binary -inform DER -in "$B.key.cms" -inkey "$k" -out "$W/dk" </dev/null 2>/dev/null && { ok=1; break; }
+    done
+    [ "$ok" = 1 ] || { DV_ERR=no-key; return 1; }
+    rm -f "$W/dv.rc" "$W/dv.members"
+    got="$(openssl enc -d -aes-256-ctr -pbkdf2 -iter 10000 -pass "file:$W/dk" -in "$B.tar.enc" 2>/dev/null | tee >(python3 -c "$DOCS_PY" > "$W/dv.members" 2>/dev/null; echo $? > "$W/dv.rc") | sha_stream)"
+    for _ in $(seq 1 150); do [ -s "$W/dv.rc" ] && break; sleep 0.2; done
+    safe_rm "$W/dk" "$W" dk
+    [ "$got" = "$(mval "$B.manifest" plain_sha256)" ] && [ "$(cat "$W/dv.rc" 2>/dev/null)" = 0 ] && cmp -s "$W/dv.members" "$B.list" || { DV_ERR=archive-damaged; return 1; }
+}
+docs_sources() {  # the document folders that exist — each a plain directory inside the app, never a symlink → SRC
+    SRC=(); local x ra; ra="$(real_dir "$APP_DIR")"; [ -n "$ra" ] || die "no application directory at $APP_DIR"
+    for x in $DOC_PATHS; do
+        [ -e "$APP_DIR/$x" ] || [ -L "$APP_DIR/$x" ] || continue
+        [ ! -L "$APP_DIR/$x" ] && [ -d "$APP_DIR/$x" ] || die "$x is not a plain directory (a symlink?) — refusing to follow it"
+        [ "$(real_dir "$APP_DIR/$x")" = "$ra/$x" ] || die "$x resolves outside the application directory — refusing"
+        SRC+=("$x")
+    done
+}
+cmd_docs() {  # [the database backup's file name this archive goes with; default: the newest]
+    STEP=docs; DOCS_RUNNING=1
+    resolve_db
+    restore_pending && die "a restore is not finished — no documents backup until it is (abaad-backup recover)"
+    command -v python3 >/dev/null 2>&1 || die "python3 is needed to hash the archive's members"
+    local D pid; D="$(DOCS_DIR)"; mkdir -p "$D" && chmod 700 "$D" || die "cannot create $D"
+    [ ! -L "$D" ] || die "$D is a symlink — refusing"
+    # one at a time, and never beside the weekly files archive, a restore or a restore-test (memory and disk are small here)
+    # the tool's ONE lock, held to the end: a restore, a restore-test or a measurement cannot start beside it (nor it beside them)
+    STEP=lock; lock 0; sweep >/dev/null 2>&1; STEP=docs
+    [ ! -d "$(FILES_DIR)/.lock" ] || die "the weekly files backup is running — the documents backup does not run beside it"
+    if ! mkdir "$D/.lock" 2>/dev/null; then
+        pid="$(cat "$D/.lock/pid" 2>/dev/null || true)"
+        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then DOCS_RUNNING=0; die "another documents backup is running (pid $pid)"; fi
+        safe_rm "$D/.lock" "$D" .lock && mkdir "$D/.lock" 2>/dev/null || die "cannot take the documents lock"
+    fi
+    echo $$ > "$D/.lock/pid"; DLOCK="$D/.lock"
+    local pair="${1:-}" pf pair_sha
+    [ -n "$pair" ] || pair="$({ ls -1 "$OUT"/abaad-*.dump.cms 2>/dev/null || true; } | sort | tail -1 | xargs -n1 basename 2>/dev/null)"
+    [[ "$pair" =~ ^abaad-[0-9]{8}-[0-9]{6}\.dump\.cms$ ]] || die "no database backup to pair with (give its file name: abaad-YYYYMMDD-HHMMSS.dump.cms)"
+    pf="$OUT/$pair"; [ -f "$pf" ] && [ ! -L "$pf" ] && [ -s "$pf.sha256" ] || die "no complete database backup named $pair to pair with"
+    pair_sha="$(recorded_sha "$pf.sha256")"
+    [ "$(sha "$pf")" = "$pair_sha" ] || die "the database backup $pair does not match its .sha256 — not pairing with a damaged backup"
+    if [ -r /proc/meminfo ]; then
+        local mem; mem="$(awk '/^MemAvailable:/{print int($2/1024)}' /proc/meminfo)"
+        [ "${mem:-$MIN_MEM_MB}" -ge "$MIN_MEM_MB" ] || die "only ${mem} MB of memory available (under MIN_MEM_MB=$MIN_MEM_MB) — not now"
+    fi
+    while [ -e "$D/abaad-docs-$(date -u +%Y%m%d-%H%M%S).tar.enc" ]; do sleep 1; done
+    local st b; st="$(date -u +%Y%m%d-%H%M%S)"; b="$D/abaad-docs-$st"
+    [ ! -e "$b.tar.enc" ] || die "a documents backup named $(basename "$b") already exists"
+    docs_sources
+    local src_kb=0; [ "${#SRC[@]}" = 0 ] || src_kb="$(du -sk "${SRC[@]/#/$APP_DIR/}" 2>/dev/null | awk '{s+=$1} END{print s+0}')"
+    [ "$(df -Pk "$D" | awk 'NR==2{print $4}')" -gt "$(( src_kb + MIN_FREE_MB * 1024 ))" ] || die "not enough free disk for the documents backup (need $(( src_kb + MIN_FREE_MB * 1024 )) KB)"
+    workdir
+    # the references FIRST, and from the database BACKUP itself (name and sha256 checked above), so the comparison below is
+    # between this archive and what a restore of that very backup would name. Only when no key on this server opens the
+    # backup are they read from the live database instead — and then the result is marked UNPROVEN, never "matched".
+    local refs_at refs_from=database-backup match=snapshot; refs_at="$(now)"
+    if fault docsnokey || ! docs_snapshot_refs "$pf"; then
+        refs_from=live-database; match=live-unproven
+        docs_refs "$DB" > "$W/refs" 2>"$W/refs.err" || die "could not read the document references from $DB: $(head -c 160 "$W/refs.err")"
+    fi
+    STEP=docs
+    openssl rand -hex 32 > "$W/k"
+    recips
+    openssl cms -encrypt -binary -aes256 -outform DER -in "$W/k" -out "$b.key.cms.part" "${R[@]}" </dev/null 2>"$W/enc.err" \
+        || die "could not encrypt the archive key: $(head -c 160 "$W/enc.err")"
+    fault docskey && die "injected: the key could not be encrypted"
+    local PRE=(); command -v ionice >/dev/null 2>&1 && PRE=(nice -n 19 ionice -c3)
+    local TARGS=(-C "$APP_DIR" -cf -); if [ "${#SRC[@]}" -gt 0 ]; then TARGS+=("${SRC[@]}"); else TARGS=(-cf - -T /dev/null); fi
+    ( ${PRE[@]+"${PRE[@]}"} tar "${TARGS[@]}" 2>"$W/tar.err"; echo $? > "$W/tar.rc" ) \
+        | tee >(python3 -c "$DOCS_PY" > "$W/members" 2>"$W/py.err"; echo $? > "$W/py.rc") \
+        | tee >(sha_stream > "$W/plain.sha") \
+        | openssl enc -aes-256-ctr -pbkdf2 -iter 10000 -salt -pass "file:$W/k" -out "$b.tar.enc.part" 2>"$W/enc.err" \
+        || die "the documents archive could not be written (disk full?): $(head -c 160 "$W/enc.err")"
+    fault docswrite && die "injected: the archive could not be written"
+    local trc; trc="$(cat "$W/tar.rc" 2>/dev/null || echo 9)"; [ "$trc" -le 1 ] || die "tar failed: $(head -c 160 "$W/tar.err")"
+    for _ in $(seq 1 150); do [ -s "$W/py.rc" ] && [ -s "$W/plain.sha" ] && break; sleep 0.2; done
+    [ "$(cat "$W/py.rc" 2>/dev/null)" = 0 ] || die "the archive's members could not be hashed: $(head -c 160 "$W/py.err")"
+    [ -s "$b.tar.enc.part" ] || die "the documents archive is empty on disk"
+    safe_rm "$W/k" "$W" k
+    local files links bytes
+    files="$(grep -vc '^-' "$W/members" || true)"; links="$(grep -c '^-' "$W/members" || true)"
+    bytes="$(awk -F'\t' '{s+=$2} END{print s+0}' "$W/members")"
+    cp "$W/members" "$b.list.part"
+    : > "$b.problems.part"
+    docs_compare "$W/refs" "$W/members" "$b.problems.part"
+    local state=ok; [ "$DC_MISSING" = 0 ] && [ "$DC_MISMATCH" = 0 ] || state=INCONSISTENT
+    { printf 'file=%s\nstamp_utc=%s\npair_id=%s\npair_db=%s\npair_db_sha256=%s\nrefs_read_utc=%s\ncontents=%s\nfiles=%s\nnot_files=%s\nbytes_plain=%s\nplain_sha256=%s\n' \
+        "$(basename "$b").tar.enc" "$st" "${pair:6:15}" "$pair" "$pair_sha" "$refs_at" "${SRC[*]:-none}" "$files" "$links" "$bytes" "$(cat "$W/plain.sha")"
+      printf 'refs_source=%s\nrefs=%s\nmissing=%s\nhash_mismatch=%s\nconsistency=%s\nencryption=AES-256-CTR (pbkdf2) with a random key; key CMS-encrypted (RSA-OAEP) in %s\ntar_warnings=%s\n' \
+        "$refs_from" "$DC_REFS" "$DC_MISSING" "$DC_MISMATCH" "$state" "$(basename "$b").key.cms" "$([ "$trc" = 1 ] && echo files-changed-while-read || echo none)"; } > "$b.manifest.part"
+    printf '%s  %s\n%s  %s\n' "$(sha "$b.tar.enc.part")" "$(basename "$b").tar.enc" "$(sha "$b.key.cms.part")" "$(basename "$b").key.cms" > "$b.sha256.part"
+    local ext; for ext in list problems key.cms manifest sha256 tar.enc; do mv -f "$b.$ext.part" "$b.$ext" || die "could not finish $b.$ext"; done
+    # read back from the disk: the checksum as it sits now, the key file a CMS structure, and (when this server holds its own
+    # key) the archive decrypted in a stream and compared with what was hashed on the way in
+    [ "$(sha "$b.tar.enc")" = "$(recorded_sha "$b.sha256")" ] || die "the archive on disk does not match its checksum"
+    openssl cms -cmsout -inform DER -in "$b.key.cms" -noout </dev/null >/dev/null 2>&1 || die "the archive key is not a valid CMS structure"
+    local verified=checksum
+    if key_ok "$SERVER_KEY" && openssl cms -decrypt -binary -inform DER -in "$b.key.cms" -inkey "$SERVER_KEY" -out "$W/k" </dev/null 2>/dev/null; then
+        [ "$(openssl enc -d -aes-256-ctr -pbkdf2 -iter 10000 -pass "file:$W/k" -in "$b.tar.enc" 2>/dev/null | sha_stream)" = "$(cat "$W/plain.sha")" ] \
+            || die "the archive on disk does not decrypt to what was written"
+        safe_rm "$W/k" "$W" k; verified=decrypted
+    fi
+    printf 'verified=%s\n' "$verified" >> "$b.manifest"
+    local size; size="$(wc -c < "$b.tar.enc" | tr -d ' ')"
+    if [ "$state" = ok ]; then
+        printf 'OK %s %s files=%s refs=%s match=%s verified=%s pair=%s %s\n' "$(basename "$b").tar.enc" "$size" "$files" "$DC_REFS" "$match" "$verified" "$pair" "$(now)" > "$DOCS_STATUS"
+        log "DOCS OK $(basename "$b").tar.enc bytes=$size files=$files refs=$DC_REFS match=$match verified=$verified pair=$pair db_sha256=$pair_sha refs_read=$refs_at"
+        DOCS_RUNNING=0
+        [ "$DOCS_PRUNE" != 1 ] || docs_prune apply quiet
+        say "OK $(basename "$b").tar.enc  files=$files  refs=$DC_REFS  $(human "$size")  pair=$pair"
+        if [ "$match" = snapshot ]; then say "  matched against the references INSIDE $pair (its sha256 checked) — the final proof stays the restore-test of that backup."
+        else say "  ARCHIVED, but the match is NOT proven: no key on this server opens $pair, so the references came from the live database. Only a restore-test of that backup proves the pair."; fi
+        return 0
+    fi
+    printf 'INCONSISTENT %s missing=%s hash_mismatch=%s refs=%s match=%s pair=%s %s\n' "$(basename "$b").tar.enc" "$DC_MISSING" "$DC_MISMATCH" "$DC_REFS" "$match" "$pair" "$(now)" > "$DOCS_STATUS"
+    log "DOCS INCONSISTENT $(basename "$b").tar.enc missing=$DC_MISSING hash_mismatch=$DC_MISMATCH refs=$DC_REFS pair=$pair (kept; see $(basename "$b").problems)"
+    DOCS_RUNNING=0
+    say "INCONSISTENT $(basename "$b").tar.enc — the database names $DC_MISSING file(s) that are not there and $DC_MISMATCH whose content differs from its recorded hash."
+    say "  the archive is KEPT (it holds everything that exists); the list is in $b.problems; nothing was deleted."
+    exit 3
+}
+docs_pick() {
+    local want="${1:-latest}"
+    case "$want" in
+        latest) FF="$(newest_docs)";;
+        [0-9]*) [[ "$want" =~ ^[0-9-]{1,15}$ ]] || die "say latest or a stamp"; FF="$({ ls -1 "$(DOCS_DIR)"/abaad-docs-"$want"*.tar.enc 2>/dev/null || true; } | sort | tail -1)";;
+        *) die "say latest or a stamp";;
+    esac
+    [ -n "$FF" ] && [ -f "$FF" ] && [ ! -L "$FF" ] || die "no documents backup matches '$want'"
+    FB="${FF%.tar.enc}"
+    (cd "$(dirname "$FF")" && if command -v sha256sum >/dev/null; then sha256sum -c --status "$FB.sha256"; else shasum -a 256 -c --status "$FB.sha256"; fi) >/dev/null 2>&1 \
+        || die "the documents backup does not match its .sha256 — damaged or altered"
+    workdir
+    local KF=""
+    for KF in "$SERVER_KEY" "$LEGACY_KEY"; do
+        key_ok "$KF" && openssl cms -decrypt -binary -inform DER -in "$FB.key.cms" -inkey "$KF" -out "$W/k" </dev/null 2>/dev/null && return 0
+    done
+    die "no unattended key on this server opens $(basename "$FB").key.cms"
+}
+cmd_docs_test() {  # decrypt in a stream, hash every member again, compare with the listing — nothing written
+    STEP=docs-test
+    command -v python3 >/dev/null 2>&1 || die "python3 is needed to hash the archive's members"
+    docs_pick "${1:-latest}"
+    local got
+    got="$(openssl enc -d -aes-256-ctr -pbkdf2 -iter 10000 -pass "file:$W/k" -in "$FF" 2>/dev/null | tee >(python3 -c "$DOCS_PY" > "$W/members" 2>/dev/null; echo $? > "$W/py.rc") | sha_stream)"
+    for _ in $(seq 1 150); do [ -s "$W/py.rc" ] && break; sleep 0.2; done
+    [ "$got" = "$(mval "$FB.manifest" plain_sha256)" ] || die "the decrypted archive does not match its manifest"
+    [ "$(cat "$W/py.rc" 2>/dev/null)" = 0 ] && cmp -s "$W/members" "$FB.list" || die "the archive's members do not match its listing (a file is missing or changed)"
+    log "DOCSTEST OK $(basename "$FF") files=$(grep -vc '^-' "$FB.list" || true)"
+    say "OK $(basename "$FF") decrypts, matches its manifest, every one of its $(grep -vc '^-' "$FB.list" || true) files matches its recorded hash; consistency=$(mval "$FB.manifest" consistency) pair=$(mval "$FB.manifest" pair_db)"
+}
+cmd_docs_extract() {  # into a NEW root-only directory, never over the live documents
+    STEP=docs-extract
+    docs_pick "${1:-latest}"
+    local dest; dest="$OUT/docs-restore-$(date -u +%Y%m%d-%H%M%S)"
+    mkdir -m 700 "$dest" || die "cannot create $dest"
+    openssl enc -d -aes-256-ctr -pbkdf2 -iter 10000 -pass "file:$W/k" -in "$FF" | tar -C "$dest" --no-same-owner --no-same-permissions -xf - || die "extraction failed (partial copy in $dest)"
+    say "extracted into $dest (root only) — the archive goes with the database backup $(mval "$FB.manifest" pair_db)."
+    say "Copy back only what is missing, e.g.:  rsync -a --ignore-existing $dest/storage/app/private/ $APP_DIR/storage/app/private/ && chown -R $APP_RUN_AS: $APP_DIR/storage/app/private"
+}
+# Retention: every archive of the last DOCS_KEEP_DAYS days; beyond that, the FIRST consistent archive of each of the last
+# DOCS_KEEP_MONTHS months; and always the newest one and the newest consistent one. Nothing else in the backup directory is
+# ever touched. It deletes ONLY when DOCS_PRUNE=1 is set in /etc/abaad-backup.conf (the owner's switch) — until then
+# `docs-prune` only SHOWS what it would keep and delete.
+docs_plan() {  # → lines: KEEP|DELETE <tab> reason <tab> bytes <tab> base
+    local f st ep now_s ym_now newest newest_ok="" seen=" "
+    now_s="$(date +%s)"; ym_now=$(( 10#$(date -u +%Y) * 12 + 10#$(date -u +%m) ))
+    newest="$(newest_docs)"
+    for f in $(docs_sets | sort -r); do [ "$(mval "${f%.tar.enc}.manifest" consistency)" = ok ] && { newest_ok="$f"; break; }; done
+    for f in $(docs_sets); do
+        st="$(basename "$f")"; st="${st#abaad-docs-}"; st="${st%.tar.enc}"; ep="$(stamp_epoch "$st")"
+        local sz reason="" ym m
+        sz="$(wc -c < "$f" | tr -d ' ')"
+        [[ "$st" =~ ^[0-9]{8}-[0-9]{6}$ ]] && [ -n "$ep" ] || { printf 'KEEP\tunreadable-name\t%s\t%s\n' "$sz" "${f%.tar.enc}"; continue; }
+        ym="${st:0:6}"; m=$(( 10#${st:0:4} * 12 + 10#${st:4:2} ))
+        if [ "$f" = "$newest" ]; then reason=newest
+        elif [ "$f" = "$newest_ok" ]; then reason=newest-consistent
+        elif [ $(( (now_s - ep) / 86400 )) -lt "$DOCS_KEEP_DAYS" ]; then reason=daily; fi
+        if [ "$(mval "${f%.tar.enc}.manifest" consistency)" = ok ] && [[ "$seen" != *" $ym "* ]]; then
+            seen+="$ym "
+            [ -n "$reason" ] || { [ $(( ym_now - m )) -lt "$DOCS_KEEP_MONTHS" ] && reason=monthly; }
+        fi
+        if [ -n "$reason" ]; then printf 'KEEP\t%s\t%s\t%s\n' "$reason" "$sz" "${f%.tar.enc}"; else printf 'DELETE\tolder-than-%s-days\t%s\t%s\n' "$DOCS_KEEP_DAYS" "$sz" "${f%.tar.enc}"; fi
+    done
+}
+docs_prune() {  # $1 = show|apply, $2 = quiet
+    local act reason sz base ext k=0 kb=0 d=0 db=0
+    while IFS=$'\t' read -r act reason sz base; do
+        [ -n "$base" ] || continue
+        if [ "$act" = KEEP ]; then k=$((k+1)); kb=$((kb+sz)); else d=$((d+1)); db=$((db+sz)); fi
+        [ "${2:-}" = quiet ] || say "  $act  $(basename "$base")  $(human "$sz")  ($reason)"
+        if [ "$act" = DELETE ] && [ "$1" = apply ]; then
+            for ext in $DOC_EXTS; do [ -e "$base.$ext" ] || continue; safe_rm "$base.$ext" "$(DOCS_DIR)" "abaad-docs-*.$ext" || die "could not remove $base.$ext"; done
+            log "DOCS PRUNED $(basename "$base") ($reason; DOCS_KEEP_DAYS=$DOCS_KEEP_DAYS DOCS_KEEP_MONTHS=$DOCS_KEEP_MONTHS)"
+        fi
+    done < <(docs_plan)
+    [ "${2:-}" = quiet ] || { say "  keep: $k archives, $(human "$kb")   delete: $d archives, $(human "$db")$([ "$1" = apply ] && echo ' — deleted' || echo ' — NOTHING deleted (a preview)')"; }
+}
+cmd_docs_prune() {
+    STEP=docs-prune
+    say "DOCUMENTS RETENTION  daily: the last $DOCS_KEEP_DAYS days · monthly: the first consistent archive of each of the last $DOCS_KEEP_MONTHS months · always the newest"
+    if [ "${1:-}" = --apply ]; then
+        [ "$DOCS_PRUNE" = 1 ] || die "automatic deletion is OFF (DOCS_PRUNE=1 in /etc/abaad-backup.conf turns it on — the owner's decision). Nothing deleted."
+        [ ! -d "$(DOCS_DIR)/.lock" ] || die "a documents backup is running"
+        docs_prune apply
+    else
+        docs_prune show
+        say "  automatic deletion: $([ "$DOCS_PRUNE" = 1 ] && echo 'ON (after each consistent daily archive)' || echo 'OFF — set DOCS_PRUNE=1 in /etc/abaad-backup.conf to turn it on')"
+    fi
+}
+docs_measure() {  # read-only: what the document folders weigh now, and what the retention would cost
+    local x n kb tn=0 tkb=0 last lsz free
+    for x in $DOC_PATHS; do
+        if [ -d "$APP_DIR/$x" ] && [ ! -L "$APP_DIR/$x" ]; then
+            n="$(find "$APP_DIR/$x" -xdev -type f 2>/dev/null | wc -l | tr -d ' ')"; kb="$(du -sk "$APP_DIR/$x" 2>/dev/null | awk '{print $1+0}')"
+        else n=0; kb=0; fi
+        tn=$((tn+n)); tkb=$((tkb+kb))
+        say "  documents source:   $(printf '%-44s' "$x") $n files, $(human $((kb*1024)))"
+    done
+    say "  documents source:   total $tn files, $(human $((tkb*1024))) on disk"
+    last="$(newest_docs)"; lsz=$((tkb*1024)); [ -z "$last" ] || lsz="$(wc -c < "$last" | tr -d ' ')"
+    say "  documents backups:  $(docs_sets | wc -l | tr -d ' ') archives, $(human "$(du -sk "$(DOCS_DIR)" 2>/dev/null | awk '{print $1*1024+0}')")$([ -z "$last" ] || echo " — newest $(basename "$last") $(human "$lsz")")"
+    free="$(df -Pk "$OUT" | awk 'NR==2{print $4*1024}')"
+    say "  documents retention: $DOCS_KEEP_DAYS daily + $DOCS_KEEP_MONTHS monthly = at most $((DOCS_KEEP_DAYS + DOCS_KEEP_MONTHS)) archives ≈ $(human $(( lsz * (DOCS_KEEP_DAYS + DOCS_KEEP_MONTHS) ))) at today's size (not compressed: PDFs and PNGs do not shrink); free now $(human "$free"); deletion $([ "$DOCS_PRUNE" = 1 ] && echo ON || echo OFF)"
+}
+
 # ── alerts: one line per problem; pre-deploy prints them as GitHub warnings, the login banner shows them ──
 cmd_check() {
     local p=() newest age f free_mb ts
@@ -1135,6 +1507,18 @@ cmd_check() {
     f="$(newest_files)"
     if [ -z "$f" ]; then p+=("no files backup (uploads, images, settings)")
     elif [ $(( ( $(date +%s) - $(mtime "$f") ) / 86400 )) -gt 8 ]; then p+=("the newest files backup is more than 8 days old"); fi
+    local dl; dl="$(head -1 "$DOCS_STATUS" 2>/dev/null)"; f="$(newest_docs)"
+    # before the first daily run with this tool there is neither a status nor an archive: nothing to alert about yet
+    # (from then on the daily run always writes a line — a missing half is a FAIL line, never silence)
+    if [ -n "$dl" ] || [ -n "$f" ]; then
+        [[ "$dl" == OK\ * ]] || p+=("the documents backup is not OK: $(printf '%s' "${dl:-no status}" | cut -c1-120)")
+        [ -z "$f" ] || [ $(( ( $(date +%s) - $(mtime "$f") ) / 3600 )) -le 26 ] || p+=("the newest documents backup is more than 26 hours old")
+    fi
+    case "$(head -1 "$TEST_STATUS" 2>/dev/null | sed -n 's/.* docs_pair=\([a-z-]*\).*/\1/p')" in
+        ''|none|consistent) ;;
+        missing) p+=("the last restore-test found documents its database names but the paired archive lacks");;
+        *) p+=("the last restore-test could not prove the documents archive of its database backup: $(head -1 "$TEST_STATUS" | sed -n 's/.* \(docs_pair=[a-z-]*\).*/\1/p')");;
+    esac
     free_mb="$(df -Pk "$OUT" | awk 'NR==2{print int($4/1024)}')"; [ "$free_mb" -ge "$MIN_DISK_FREE_MB" ] || p+=("only ${free_mb} MB free on the backup disk")
     restore_pending && p+=("a restore is not finished (phase $(st_get phase)) — abaad-backup recover")
     # every merchant, present and future: joined more than 8 days ago and not read back by the last restore-test = an alert
@@ -1350,6 +1734,7 @@ cmd_storage() {
     say "  database backups:   $(ls -1 "$OUT"/abaad-*.dump.cms 2>/dev/null | wc -l | tr -d ' ') files, $(human "${db:-0}")"
     say "  files backups:      $(ls -1 "$(FILES_DIR)"/*.tar.enc 2>/dev/null | wc -l | tr -d ' ') archives, $(human "${fi:-0}") (the newest $FILES_KEEP are kept)"
     say "  historical:         $(human "${hi:-0}")"
+    docs_measure
     wk="$(find "$OUT" -maxdepth 1 -name 'abaad-*.dump.cms' -mtime -7 -exec du -sk {} + 2>/dev/null | awk '{s+=$1} END{print s*1024}')"
     say "  last 7 days:        $(human "${wk:-0}") of database backups (about $(human $(( ${wk:-0} / 7 ))) a day)"
     say "  retention:          daily KEEP_DAYS=$KEEP_DAYS (min $KEEP_MIN), deploy backups: newest $KEEP_PREDEPLOY — changed only by the owner"
@@ -1454,6 +1839,10 @@ case "$CMD" in
     files) cmd_files;;
     files-test) shift; cmd_files_test "$@";;
     files-extract) shift; cmd_files_extract "$@";;
+    docs) shift; cmd_docs "$@";;
+    docs-test) shift; cmd_docs_test "$@";;
+    docs-extract) shift; cmd_docs_extract "$@";;
+    docs-prune) shift; cmd_docs_prune "$@";;
     prune) STEP=lock; resolve_db; lock 0; cmd_prune;;
     create|pre-deploy) shift; cmd_create "$@";;
     verify) shift; cmd_verify "$@";;
@@ -1463,6 +1852,6 @@ case "$CMD" in
     recover) cmd_recover;;
     rollback-restore) cmd_rollback_restore;;
     resume) cmd_resume;;
-    help|-h|--help) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//';;
-    *) say "unknown command: $CMD"; sed -n '4,25p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
+    help|-h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//';;
+    *) say "unknown command: $CMD"; sed -n '4,29p' "$0" | sed 's/^# \{0,1\}//'; exit 2;;
 esac

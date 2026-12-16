@@ -13,6 +13,7 @@ use Carbon\CarbonImmutable;
  *
  *     OK <ملف> <بايت> <UTC>            أو   FAIL <خطوة> <سبب> <UTC>
  *     LAST_OK <UTC>                    آخرُ نجاحٍ، يبقى عبر الإخفاقات
+ *     DOCS <سطر حالة نسخة المستندات>   النصفُ الآخر من الزوج اليوميّ: OK … أو INCONSISTENT … أو FAIL …
  *
  * يُنبَّه حين لا يوجد نجاحٌ خلال 36 ساعة: إمّا آخرُ نجاحٍ أقدم، وإمّا لم يُسجَّل
  * نجاحٌ قطّ والملفُّ قائم. وغيابُ الملفّ نفسِه معناه أنّ النظام لم يُركَّب بعد،
@@ -67,5 +68,40 @@ class BackupHealth
             // الخطوةُ وحدَها، لا السببُ الحرّ: لا يخرج من الخادم إلى الواجهة نصٌّ لا نتحكّم فيه
             'detail' => $failed ? (explode(' ', $status)[1] ?? '') : '',
         ];
+    }
+
+    /**
+     * النصفُ الآخر من الزوج اليوميّ: نسخةُ مستندات المنصّة (الفواتيرُ الأصليّة، الاتفاقياتُ الموقّعة، التواقيع).
+     *
+     * نسخةُ القاعدة قد تنجح ونسخةُ المستندات تفشل أو تنقص — وعندها لا يُقال «النسخُ سليم». يُنبَّه حين يكون
+     * سطرُ `DOCS` غيرَ `OK`. وغيابُ السطر معناه أنّ الأداة لم تُحدَّث على الخادم بعد: لا تنبيهَ بلا موضوع.
+     *
+     * @return array{state:string,at:?string}|null null = لا تنبيه؛ state: inconsistent (ملفٌّ ناقص أو تغيّر) أو failed
+     */
+    public static function documents(?string $path = null): ?array
+    {
+        $path ??= self::path();
+        if (! is_file($path) || ! is_readable($path)) {
+            return null;
+        }
+
+        foreach (preg_split('/\R/', trim((string) file_get_contents($path))) as $line) {
+            if (! str_starts_with($line, 'DOCS ')) {
+                continue;
+            }
+            $status = substr($line, 5);
+            if (str_starts_with($status, 'OK ')) {
+                return null;
+            }
+            preg_match('/(\d{4}-\d\d-\d\d \d\d:\d\d):\d\d$/', $status, $m);
+
+            return [
+                // الحالةُ وحدَها من قائمةٍ مغلقة: لا يخرج من الخادم إلى الواجهة نصٌّ لا نتحكّم فيه
+                'state' => str_starts_with($status, 'INCONSISTENT ') ? 'inconsistent' : 'failed',
+                'at' => $m[1] ?? null,
+            ];
+        }
+
+        return null;
     }
 }

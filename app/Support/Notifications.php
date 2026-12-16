@@ -76,6 +76,8 @@ class Notifications
         'self-signup-business-' => [self::INFO, self::MANUAL],
         // لا نسخةَ احتياطيّةً ناجحةً منذ 36 ساعة — لمدير المنصّة وحدَه، ويُغلق حين تنجح نسخة (`BackupHealth`)
         'backup-stale-' => [self::TASK, self::AUTO],
+        // نسخةُ مستندات المنصّة فشلت أو نقصها ملفّ ونسخةُ القاعدة سليمة — يُغلق حين تنجح (`BackupHealth::documents`)
+        'backup-docs-' => [self::TASK, self::AUTO],
         'gbp-review-' => [self::TASK, self::MANUAL],
         'wa-delivery' => [self::TASK, self::AUTO],
         // ‏‏رقمٌ رُبط من رابطٍ أرسله فريقُ أبعاد — خبرٌ يُقرأ ويُخفى (`WhatsAppClientLinks`)

@@ -54,20 +54,20 @@ DBN="$(basename "$(newest)")"; DF="$(docs_new)"; DB_="${DF%.tar.enc}"
 check "D01 the daily run makes the pair: a database backup, then the documents archive, both OK" \
     bash -c "[ $rc -eq 0 ] && grep -q '^OK $DBN ' '$W/log/daily.status' && grep -q '^OK abaad-docs-.* pair=$DBN ' '$DOCS_STATUS' && [ -s '$DF' ] && [ -s '$DB_.key.cms' ]"
 check "D02 the manifest ties the two: the database backup's name, its sha256, when the references were read; 8 references, all present" \
-    bash -c "grep -qx 'pair_db=$DBN' '$DB_.manifest' && grep -qx 'pair_db_sha256=$(head -1 "$W/out/$DBN.sha256" | cut -d' ' -f1)' '$DB_.manifest' && grep -q '^refs_read_utc=20' '$DB_.manifest' && grep -qx 'refs=8' '$DB_.manifest' && grep -qx 'missing=0' '$DB_.manifest' && grep -qx 'consistency=ok' '$DB_.manifest' && grep -qx 'files=9' '$DB_.manifest'"
+    bash -c "grep -qx 'pair_db=$DBN' '$DB_.manifest' && grep -qx 'pair_db_sha256=$(head -1 "$W/out/$DBN.sha256" | cut -d' ' -f1)' '$DB_.manifest' && grep -q '^refs_read_utc=20' '$DB_.manifest' && grep -qx 'refs=8' '$DB_.manifest' && grep -qx 'missing=0' '$DB_.manifest' && grep -qx 'consistency=ok' '$DB_.manifest' && grep -qx 'files=9' '$DB_.manifest' && grep -qx 'refs_source=database-backup' '$DB_.manifest' && grep -q ' match=snapshot ' '$DOCS_STATUS'"
 check "D03 nothing in clear: not in the archive, not in the work area, no part left; read back and decrypted with the server key" \
     bash -c "! grep -aq 'original invoice' '$DF' && [ -z \"\$(ls -A '$W/ram')\" ] && [ $(docs_parts) -eq 0 ] && grep -qx 'verified=decrypted' '$DB_.manifest' && [ ! -e '$W/out/docs/.lock' ]"
 check "D04 the log has one line for the pair with both names; the app's status copy has the DOCS line" \
     bash -c "grep -q 'DAILY PAIR COMPLETE db=$DBN docs=OK abaad-docs-' '$W/log/backup.log' && grep -q '^DOCS OK abaad-docs-' '$W/pub2/backup.status' && grep -q '^LAST_OK ' '$W/pub2/backup.status'"
 out="$(T status 2>&1)"
-check "D05 status: the documents line and the pair COMPLETE" bash -c "grep -q 'docs backup: *OK abaad-docs-' <<< '$out' && grep -q 'daily pair: *COMPLETE' <<< '$out'"
+check "D05 status: the documents line, the pair COMPLETE and matched against the backup itself; the final proof is named apart" bash -c "grep -q 'docs backup: *OK abaad-docs-' <<< '$out' && grep -q 'daily pair: *COMPLETE.*matched against the references inside that backup' <<< '$out' && grep -q 'pair proven by:' <<< '$out'"
 out="$(T docs-test latest 2>&1)"; rc=$?
 check "D06 docs-test: decrypts in a stream, every file matches its recorded hash" bash -c "[ $rc -eq 0 ] && grep -q 'every one of its 9 files matches' <<< '$out' && [ -z \"\$(ls -A '$W/ram')\" ]"
 
 # ── restore of both halves: the database, then the documents, compared hash by hash ─────────────────────────
 out="$(T restore-test latest 2>&1)"; rc=$?
 check "D07 restore-test compares the RESTORED database's references with the paired archive: consistent" \
-    bash -c "[ $rc -eq 0 ] && grep -q 'docs_pair=consistent docs_refs=8' '$W/log/test.status'"
+    bash -c "[ $rc -eq 0 ] && grep -q 'docs_pair=consistent docs_refs=8 docs_archive=decrypted' '$W/log/test.status'"
 fp0="$(docfp)"; st="${DBN#abaad-}"; st="${st%.dump.cms}"
 Q abaadtest "delete from platform_invoice_sends; update invoices set agreement_document_id = null; update platform_documents set parent_document_id = null, pdf_hash = 'x'; delete from platform_attachments where id = 1" >/dev/null
 rm -f "$W/log/events"
@@ -110,7 +110,8 @@ check "D13 a signed agreement whose bytes no longer match the hash the database 
     bash -c "[ $rc -eq 3 ] && grep -q 'missing=0 hash_mismatch=1' '$DOCS_STATUS' && grep -q 'HASH-MISMATCH.*documents/1/signed-agr.pdf' '${DF2%.tar.enc}.problems'"
 cp "$W/held.pdf" "$P/documents/1/signed-agr.pdf"; rm -f "$W/held.pdf"
 Q abaadtest "insert into platform_attachments (business_id, path) values (1, '../../.env'), (1, '/etc/passwd')" >/dev/null
-sleep 1; out="$(T docs "$DBN" 2>&1)"; rc=$?; DF2="$(docs_new)"
+sleep 1; T create >/dev/null 2>&1; DBX="$(basename "$(newest)")"
+sleep 1; out="$(T docs "$DBX" 2>&1)"; rc=$?; DF2="$(docs_new)"
 check "D14 a reference that tries to leave the documents (.. or an absolute path) is never followed: counted and named as unsafe" \
     bash -c "[ $rc -eq 3 ] && [ \$(grep -c '^UNSAFE-PATH' '${DF2%.tar.enc}.problems') -eq 2 ]"
 Q abaadtest "delete from platform_attachments where path like '..%' or path like '/%'" >/dev/null
@@ -136,6 +137,69 @@ sed -i.x '1s/^[0-9a-f]\{8\}/00000000/' "${GOODDOC%.tar.enc}.list"
 out="$(T docs-test latest 2>&1)"; rc=$?
 check "D18 a listing that no longer matches the archive's members is refused" bash -c "[ $rc -ne 0 ] && grep -q 'do not match its listing' <<< '$out'"
 mv "${GOODDOC%.tar.enc}.list.x" "${GOODDOC%.tar.enc}.list"
+
+# ── between the database backup and the documents archive: created, deleted, changed ────────────────────────
+# The references come from the database BACKUP (DBN2), never from the live database a moment later.
+st2="${DBN2#abaad-}"; st2="${st2%.dump.cms}"
+printf '%%PDF issued after the dump' > "$P/platform-files/1/final_invoice-after.pdf"
+Q abaadtest "insert into platform_attachments (business_id, kind, path, sha256) values (1, 'final_invoice', 'platform-files/1/final_invoice-after.pdf', '$(h256 "$P/platform-files/1/final_invoice-after.pdf")')" >/dev/null
+nf="$(find "$P/platform-files" "$P/documents" "$P/signup-requests" "$P/platform-attachments" "$W/app/storage/app/public/platform" -type f | wc -l | tr -d ' ')"
+sleep 1; out="$(T docs "$DBN2" 2>&1)"; rc=$?
+check "E01 a document CREATED after the database backup: in the archive as an extra file; the references are still the backup's 8, not the live 9" \
+    bash -c "[ $rc -eq 0 ] && grep -q ' files=$nf refs=8 match=snapshot ' '$DOCS_STATUS' && grep -q 'final_invoice-after.pdf' '$(docs_new | sed 's/tar.enc$/list/')'"
+Q abaadtest "delete from platform_attachments where path like '%final_invoice-after.pdf'" >/dev/null; rm -f "$P/platform-files/1/final_invoice-after.pdf"
+mv "$P/platform-attachments/b1/proof.jpg" "$W/held.jpg"; Q abaadtest "delete from platform_attachments where path = 'platform-attachments/b1/proof.jpg'" >/dev/null
+sleep 1; out="$(T docs "$DBN2" 2>&1)"; rc=$?
+check "E02 a document DELETED after the database backup (row and file): the backup still names it, so the pair is INCONSISTENT — the live database would have said nothing" \
+    bash -c "[ $rc -eq 3 ] && grep -q '^INCONSISTENT .* missing=1 hash_mismatch=0 refs=8 match=snapshot ' '$DOCS_STATUS' && grep -q 'MISSING.*platform-attachments/b1/proof.jpg' '$(docs_new | sed 's/tar.enc$/problems/')'"
+sleep 1; out="$(FAIL_AT=docsnokey T docs "$DBN2" 2>&1)"; rc=$?
+check "E03 without a key that opens the backup the references come from the live database: the same gap goes unseen, so the result is marked UNPROVEN, never matched" \
+    bash -c "[ $rc -eq 0 ] && grep -q ' refs=7 match=live-unproven ' '$DOCS_STATUS' && grep -q 'match is NOT proven' <<< '$out' && grep -qx 'refs_source=live-database' '$(docs_new | sed 's/tar.enc$/manifest/')'"
+out="$(T status 2>&1)"
+check "E03b …and status says ARCHIVED ONLY, not matched" bash -c "grep -q 'ARCHIVED ONLY: match NOT proven' <<< '$out'"
+mv "$W/held.jpg" "$P/platform-attachments/b1/proof.jpg"; Q abaadtest "insert into platform_attachments (business_id, path) values (1, 'platform-attachments/b1/proof.jpg')" >/dev/null
+cp "$P/documents/1/signed-agr.pdf" "$W/held.pdf"; printf '%%PDF signed agreement AB-1 re-issued' > "$P/documents/1/signed-agr.pdf"
+Q abaadtest "update platform_documents set pdf_hash = '$(h256 "$P/documents/1/signed-agr.pdf")' where id = 1" >/dev/null
+sleep 1; out="$(T docs "$DBN2" 2>&1)"; rc=$?
+check "E04 a document CHANGED after the database backup (file and its recorded hash): the backup holds the old hash, so HASH-MISMATCH" \
+    bash -c "[ $rc -eq 3 ] && grep -q ' missing=0 hash_mismatch=1 ' '$DOCS_STATUS'"
+cp "$W/held.pdf" "$P/documents/1/signed-agr.pdf"; rm -f "$W/held.pdf"
+Q abaadtest "update platform_documents set pdf_hash = '$(h256 "$P/documents/1/signed-agr.pdf")' where id = 1" >/dev/null
+cp "$W/out/$DBN2.sha256" "$W/dbsha.bak"; sed -i.x '1s/^./0/;1s/^0\(.\)/f\1/' "$W/out/$DBN2.sha256"; rm -f "$W/out/$DBN2.sha256.x"
+n0="$(docs_n)"; out="$(T docs "$DBN2" 2>&1)"; rc=$?
+check "E05 a database backup that does not match its own sha256 is never paired with" bash -c "[ $rc -ne 0 ] && grep -q 'not pairing with a damaged backup' <<< '$out' && [ $(docs_n) -eq $n0 ]"
+cp "$W/dbsha.bak" "$W/out/$DBN2.sha256"; rm -f "$W/dbsha.bak"
+sleep 1; T docs "$DBN2" >/dev/null 2>&1; GOODDOC="$(docs_new)"; GB="${GOODDOC%.tar.enc}"
+
+# ── the periodic restore-test proves the REAL archive, not its listing ──────────────────────────────────────
+out="$(T restore-test "$st2" 2>&1)"; rc=$?
+check "E06 restore-test: the database restored, then its documents archive decrypted and re-hashed, then compared — consistent" \
+    bash -c "[ $rc -eq 0 ] && grep -q 'docs_pair=consistent docs_refs=8 docs_archive=decrypted' '$W/log/test.status' && [ -z \"\$(ls -A '$W/ram')\" ]"
+out="$(T status 2>&1)"
+check "E06b status names the final proof: the restore-test of that backup" bash -c "grep -q 'pair proven by: *restore-test of $DBN2 → docs_pair=consistent' <<< '$out'"
+mv "$GOODDOC" "$W/gone.enc"
+out="$(T restore-test "$st2" 2>&1)"; rc=$?; chk="$(T check 2>&1)"
+check "E07 the archive is gone and its listing is still there: archive-missing, and an alert — a sound listing proves nothing" \
+    bash -c "grep -q 'docs_pair=archive-missing' '$W/log/test.status' && [ -s '$GB.list' ] && grep -q 'could not prove the documents archive.*docs_pair=archive-missing' <<< '$chk'"
+mv "$W/gone.enc" "$GOODDOC"
+cp "$GOODDOC" "$W/doc.bak"; printf '\x00' | dd of="$GOODDOC" bs=1 seek=40 conv=notrunc 2>/dev/null
+out="$(T restore-test "$st2" 2>&1)"
+check "E08 the archive is damaged, its listing intact: archive-damaged" bash -c "grep -q 'docs_pair=archive-damaged' '$W/log/test.status'"
+cp "$GB.sha256" "$W/sha.bak"
+printf '%s  %s\n%s  %s\n' "$(h256 "$GOODDOC")" "$(basename "$GOODDOC")" "$(h256 "$GB.key.cms")" "$(basename "$GB").key.cms" > "$GB.sha256"
+out="$(T restore-test "$st2" 2>&1)"
+check "E08b …even when its checksum file was rewritten to match the damage (the decrypted bytes decide)" bash -c "grep -q 'docs_pair=archive-damaged' '$W/log/test.status'"
+cp "$W/doc.bak" "$GOODDOC"; cp "$W/sha.bak" "$GB.sha256"; rm -f "$W/doc.bak" "$W/sha.bak"
+cp "$GB.manifest" "$W/man.bak"; sed -i.x 's/^pair_db_sha256=.*/pair_db_sha256=0000/' "$GB.manifest"; rm -f "$GB.manifest.x"
+out="$(T restore-test "$st2" 2>&1)"
+check "E09 an archive recorded for another file of the same name (the sha256 differs) is never taken as the pair" bash -c "grep -q 'docs_pair=wrong-database' '$W/log/test.status'"
+cp "$W/man.bak" "$GB.manifest"; rm -f "$W/man.bak"
+mkdir "$W/docs-away"; for m in $(grep -lx "pair_db=$DBN2" "$W"/out/docs/abaad-docs-*.manifest); do mv "${m%.manifest}".* "$W/docs-away/"; done
+out="$(T restore-test "$st2" 2>&1)"
+check "E10 every file of the recorded archive is gone: still archive-missing (the log remembers it was made), not 'none'" bash -c "grep -q 'docs_pair=archive-missing' '$W/log/test.status'"
+mv "$W"/docs-away/* "$W/out/docs/"; rmdir "$W/docs-away"
+out="$(T restore-test "$st2" 2>&1)"; rc=$?
+check "E11 put back: consistent again, and no alert left from the documents" bash -c "[ $rc -eq 0 ] && grep -q 'docs_pair=consistent' '$W/log/test.status' && ! bash '$TOOL' check 2>&1 | grep -q 'could not prove'"
 
 # ── failures: encryption, the disk, a half-written archive — the good ones stay, nothing in clear, the status says FAIL ──
 n0="$(docs_n)"; good_sha="$(h256 "$GOODDOC")"

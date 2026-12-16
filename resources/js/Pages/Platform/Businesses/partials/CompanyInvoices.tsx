@@ -236,7 +236,7 @@ export default function CompanyInvoices({
 
                 {open && paper === "none" && (
                     <p className="mt-3 rounded-[10px] border border-dashed border-[var(--ui-border,#e8e8e8)] p-3 text-[13px] text-[#6b7280]">
-                        {t("لا معاينة لهذه الفاتورة — صدرت قبل تصميم الورقة الجديد، وملفّها القديم يُفتح بالطباعة أو التحميل.")}
+                        {t("لا معاينة بالتصميم الجديد لهذه الفاتورة (ليست فاتورة طلب تسجيل بلقطة مجمَّدة) — ملفّها يُفتح بالطباعة أو التحميل.")}
                     </p>
                 )}
                 {open && paper && paper !== "none" && (

@@ -13530,7 +13530,7 @@
     "يُطبع دائمًا متى ضُبطت نسبة الضريبة": "Always printed once a VAT rate is set",
     "تُرسم الورقة…": "Drawing the paper…",
     "معاينة فاتورة أبعاد": "Abaad invoice preview",
-    "لا معاينة لهذه الفاتورة — صدرت قبل تصميم الورقة الجديد، وملفّها القديم يُفتح بالطباعة أو التحميل.": "No preview for this invoice — it was issued before the new paper design; its original file opens through print or download.",
+    "لا معاينة بالتصميم الجديد لهذه الفاتورة (ليست فاتورة طلب تسجيل بلقطة مجمَّدة) — ملفّها يُفتح بالطباعة أو التحميل.": "No new-design preview for this invoice (it is not a signup-request invoice with a frozen snapshot) — open its file with Print or Download.",
     "الشعار وبيانات المُصدِر والحساب البنكي تُدار من إعدادات الفوترة. والسجل التجاري والرقم الضريبي لا يُخفيان.": "The logo, issuer details and bank account are managed in the billing settings. The commercial register and VAT number cannot be hidden.",
     "إقرار العميل": "Customer acknowledgement",
     "أقرّ بأنني مخوَّلٌ بالتوقيع عن الشركة، وأنني قرأت هذه الاتفاقية كاملةً — الباقة والخدمات والأسعار والمدّة وكلّ الشروط — وأوافق عليها، وأن رسم توقيعي هنا وضغطي «إرسال التوقيع» توقيعٌ مني على هذه الاتفاقية.": "I confirm that I am authorised to sign on behalf of the company, that I have read this Agreement in full - the plan, services, prices, term and all terms - and agree to it, and that drawing my signature here and pressing \"Send signature\" is my signature on this Agreement.",

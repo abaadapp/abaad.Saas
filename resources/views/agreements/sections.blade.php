@@ -11,7 +11,8 @@
         @if ($s['type'] === 'kv')
             <table class="kv">
                 @foreach ($s['rows'] as [$k, $v])
-                    <tr><td class="muted">{{ $k }}</td><td>{{ $v }}</td></tr>
+                    {{-- القيمةُ تأخذ اتّجاهَها من نصّها: رقمُ هاتفٍ أو بريدٌ لا ينقلب داخل سطرٍ عربيّ --}}
+                    <tr><td class="muted">{{ $k }}</td><td><bdi>{{ $v }}</bdi></td></tr>
                 @endforeach
             </table>
         @elseif ($s['type'] === 'table')

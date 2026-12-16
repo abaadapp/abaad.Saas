@@ -59,6 +59,15 @@ final class PlatformPaper
         }
     }
 
+    /**
+     * رقمُ هاتفٍ داخل سطرٍ عربيّ: فراغاتُه تصير غيرَ فاصلة (NBSP) فتبقى مجموعاتُه رقمًا واحدًا بترتيبه في معاينة
+     * المتصفّح كما في ملفّ PDF. الرقمُ لا يتغيّر — وقالبُ الورق المشترك لا يُمسّ لأجل ذلك.
+     */
+    private static function ltr(string $phone): string
+    {
+        return str_replace(' ', "\u{00A0}", trim($phone));
+    }
+
     /** @param  array<string, mixed>  $with */
     public static function pdf(array $snapshot, array $doc, array $with = [], ?string $name = null)
     {
@@ -93,7 +102,7 @@ final class PlatformPaper
             'name' => $name, 'name_en' => $name,
             // الاسمُ القانونيّ لا يُخفى: ما خالف المعروضَ (تجاريًّا كان أو مختارًا) كُتب سطرَ تعريفٍ تحته
             'type' => $seller['legal_name'] !== '' && $seller['legal_name'] !== $name ? $seller['legal_name'] : '',
-            'city' => '', 'address' => $seller['address'], 'phone' => $seller['phone'], 'email' => $seller['email'],
+            'city' => '', 'address' => $seller['address'], 'phone' => self::ltr((string) $seller['phone']), 'email' => $seller['email'],
             'logo' => $design['show_logo'] ? ($frozen['logo'] ?? null) : null,
         ];
 
@@ -151,7 +160,7 @@ final class PlatformPaper
             filled($c['vat_number'] ?? null) ? __('الرقم الضريبي').': '.$c['vat_number'] : null,
             filled($c['cr'] ?? null) ? __('السجل التجاري').': '.$c['cr'] : null,
             filled($c['address'] ?? null) ? $c['address'] : ($c['city'] ?? null),
-            filled($c['phone'] ?? null) ? __('هاتف').': '.$c['phone'] : null,
+            filled($c['phone'] ?? null) ? __('هاتف').': '.self::ltr((string) $c['phone']) : null,
             $c['email'] ?? null,
         ]));
 

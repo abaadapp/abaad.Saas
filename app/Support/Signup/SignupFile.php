@@ -145,7 +145,8 @@ final class SignupFile
     /** @return list<array<string, mixed>> */
     public static function attachments($query): array
     {
-        return $query->orderByDesc('id')->limit(100)->get()->map(fn (PlatformAttachment $a) => [
+        // ما رفعه المديرُ بيده وحدَه: ما يحفظه النظامُ نفسُه (الفاتورةُ النهائيّة، الملفُّ الكامل) له بطاقتُه في «ملفّ الاشتراك» ولا يُحذف من هنا
+        return $query->whereNull('kind')->orderByDesc('id')->limit(100)->get()->map(fn (PlatformAttachment $a) => [
             'id' => $a->id, 'name' => $a->name, 'size' => $a->size, 'mime' => $a->mime, 'note' => $a->note,
             'by' => $a->uploaded_by_name, 'at' => $a->created_at?->format('Y-m-d H:i'),
             'url' => route('super-admin.platform-attachments.show', $a->id),

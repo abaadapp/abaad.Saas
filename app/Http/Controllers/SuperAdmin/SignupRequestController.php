@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\SuperAdmin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Business;
 use App\Models\PlatformAttachment;
 use App\Models\SignupRequest;
 use App\Models\SignupRequestDocument;
@@ -12,6 +13,7 @@ use App\Support\Addons\Catalog;
 use App\Support\Agreements\Agreement;
 use App\Support\Demo;
 use App\Support\PlanFeatures;
+use App\Support\Platform\SubscriptionFile;
 use App\Support\Search;
 use App\Support\Signup\SignupDocuments;
 use App\Support\Signup\SignupFile;
@@ -180,9 +182,16 @@ class SignupRequestController extends Controller
             if (! $doc) {
                 throw new DomainException(__('أصدر الوثيقة أوّلًا.'));
             }
-            $out = SignupQuoteWhatsApp::send($doc, $request->user(), (string) $request->input('language', 'ar'), (string) $request->input('kind', SignupQuoteWhatsApp::LINK));
+            // «الفاتورة والاتفاقية معًا» صفّان: لكلّ ملفٍّ حالُه الحقيقيّة عند Meta
+            $kinds = array_values(array_unique(array_filter((array) $request->input('kinds', [$request->input('kind', SignupQuoteWhatsApp::LINK)]), 'is_string')));
+            $kinds = array_slice($kinds ?: [SignupQuoteWhatsApp::LINK], 0, 3);
+            $results = [];
+            foreach ($kinds as $kind) {
+                $out = SignupQuoteWhatsApp::send($doc, $request->user(), (string) $request->input('language', 'ar'), $kind);
+                $results[] = ['kind' => $out['send']->kind, 'state' => $out['state'], 'message' => $out['message'], 'manual_url' => $out['manual_url']];
+            }
 
-            return ['send' => ['state' => $out['state'], 'message' => $out['message'], 'manual_url' => $out['manual_url']]] + $this->detail($signup->fresh());
+            return ['send' => ['state' => $results[0]['state'], 'message' => $results[0]['message'], 'manual_url' => $results[0]['manual_url']], 'sends_made' => $results] + $this->detail($signup->fresh());
         });
     }
 
@@ -308,7 +317,10 @@ class SignupRequestController extends Controller
             'send_ready' => $doc ? [
                 'link' => SignupQuoteWhatsApp::unavailable(SignupRequestDocument::find($doc['id']), $r->phone, $doc['url'], 'ar', SignupQuoteWhatsApp::LINK),
                 'pdf' => SignupQuoteWhatsApp::unavailable(SignupRequestDocument::find($doc['id']), $r->phone, $doc['url'], 'ar', SignupQuoteWhatsApp::PDF),
-            ] : null,
+            ] + ($r->business_id ? collect(SignupQuoteWhatsApp::AFTER_PAYMENT)->mapWithKeys(fn ($k) => [
+                $k => SignupQuoteWhatsApp::unavailable(SignupRequestDocument::find($doc['id']), $r->phone, $doc['url'], 'ar', $k),
+            ])->all() : []) : null,
+            'subscription_file' => $r->business_id ? SubscriptionFile::summary(Business::find($r->business_id)) : null,
         ];
     }
 

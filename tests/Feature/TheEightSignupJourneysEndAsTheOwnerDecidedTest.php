@@ -297,8 +297,9 @@ class TheEightSignupJourneysEndAsTheOwnerDecidedTest extends TestCase
         ])->currentDocument();
         $html = SignupDocuments::html($doc);
         $this->assertStringContainsString('الإجمالي المستحق', $html);
-        // لا كلمةَ إنجليزيّةً من الواجهة تتسرّب إلى الورقة: لا عناوينُها ولا ما جُمِّد في لقطتها
-        foreach (['Total due', 'Setup fee', 'Branches', 'Users', 'Products', 'Loyalty'] as $leak) {
+        // الورقةُ صارت تُرسم بمحرّك فواتير العملاء نفسِه: عناوينُه الثابتة تُطبع باللغتين (`Paper::pair`) كما في فاتورة
+        // كلّ تاجر. فلغةُ الورقة تُقرأ ممّا جُمِّد في لقطتها (أسماءُ الحدود والمزايا والدورة) — وهذا ما لا يتسرّب
+        foreach (['Branches', 'Users', 'Products', 'Loyalty', 'Monthly'] as $leak) {
             $this->assertStringNotContainsString($leak, $html, $leak);
         }
         $this->assertSame('en', app()->getLocale(), 'لغةُ الجلسة تعود كما كانت');
@@ -332,11 +333,12 @@ class TheEightSignupJourneysEndAsTheOwnerDecidedTest extends TestCase
         $html = SignupDocuments::html($doc);
         $this->assertStringContainsString('الإجمالي المستحق', $html);
         $this->assertStringContainsString('شهريًّا', $html);
-        $this->assertStringNotContainsString('Total due', $html);
+        $this->assertStringNotContainsString('Branches', $html);
+        $this->assertStringNotContainsString('Monthly', $html);
         auth()->forgetGuards();
         $public = $this->get(SignupDocuments::url($doc))->assertOk()->getContent();
         $this->assertStringContainsString('الإجمالي المستحق', $public);
-        $this->assertStringNotContainsString('Total due', $public);
+        $this->assertStringNotContainsString('Branches', $public);
 
         // إعادةُ الأرشفة لا تستبدل ملفًّا مؤرشفًا، وإعادةُ الإصدار بلا تغييرٍ لا تُخرج مراجعةً بلغةٍ أخرى
         $again = SignupDocuments::archive($doc);
@@ -358,7 +360,8 @@ class TheEightSignupJourneysEndAsTheOwnerDecidedTest extends TestCase
         // وما يصدر بعد التغيير إنجليزيٌّ — الإعدادُ يحكم الجديدَ وحدَه
         $new = $this->issued(['business' => ['name' => 'Second Co'], 'owner' => ['username' => 'second_owner', 'phone' => '92000002']])->currentDocument();
         $this->assertSame('en', $new->snapshot['language']);
-        $this->assertStringContainsString('Total due', SignupDocuments::html($new));
+        $this->assertStringContainsString('Branches', SignupDocuments::html($new));
+        $this->assertStringNotContainsString('الفروع', SignupDocuments::html($new));
     }
 
     public function test_a_paper_issued_in_english_stays_english_after_the_platform_switches_to_arabic(): void
@@ -373,7 +376,8 @@ class TheEightSignupJourneysEndAsTheOwnerDecidedTest extends TestCase
         $html = SignupDocuments::html($doc->fresh());
         $this->assertStringContainsString('Total due', $html);
         $this->assertStringContainsString('Monthly', $html);
-        $this->assertStringNotContainsString('الإجمالي المستحق', $html);
+        $this->assertStringContainsString('Branches', $html);
+        $this->assertStringNotContainsString('الفروع', $html);
         $this->assertStringNotContainsString('شهريًّا', $html);
         auth()->forgetGuards();
         $this->assertStringContainsString('Total due', $this->get(SignupDocuments::url($doc))->assertOk()->getContent());

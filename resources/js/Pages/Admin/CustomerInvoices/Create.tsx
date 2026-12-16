@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
 import PaperFrame from '@/Components/PaperFrame';
+import InvoiceDesignDialog from '@/Components/InvoiceDesignDialog';
 import { ChevronDown, Info, Link2, Paperclip, Plus, PlusCircle, RefreshCw, Save, Search, Send, Settings2, Star, Trash2, UserPlus } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import BackLink from '@/Components/BackLink';
@@ -1843,200 +1844,14 @@ export default function CustomerInvoiceCreate({
 
             <NewCustomerDialog open={adding} onOpenChange={setAdding} />
 
-            <BrandingDialog open={branding_open} onOpenChange={setBrandingOpen} branding={branding} />
-        </AdminLayout>
-    );
-}
-
-/**
- * «تخصيص التصميم» — ما يُطبع على كلّ ورقةٍ قادمة.
- *
- * ═══ ولا محرّرَ سحبٍ وإفلات ═══
- *
- * أربعةٌ يُبدَّلن ولا خامس: الشعارُ والاسمُ واللغةُ وسطرُ الذيل. ومحرّرُ
- * تصميمٍ حرّ يعني ورقةً يخرج نصفُها خارج A4 ولا يكتشفه صاحبُه إلّا على ورق.
- *
- * ═══ والاسمُ المعروض لا الاسمُ المسجَّل ═══
- *
- * «أبعاد للورود ش.م.م» في السجلّ التجاريّ و«أبعاد للورود» على الفاتورة —
- * وتبديلُ الأوّل ليُجمَّل الطبع يغيّره في العقود والاشتراك معًا. فحقلان
- * منفصلان، والفراغُ في هذا يعني «استعمل المسجَّل» لا اسمًا خاويًا.
- */
-function BrandingDialog({
-    open,
-    onOpenChange,
-    branding,
-}: {
-    open: boolean;
-    onOpenChange: (v: boolean) => void;
-    branding: Branding;
-}) {
-    const t = useTranslate();
-
-    const form = useForm({
-        display_name: branding.display_name,
-        language: branding.language,
-        // وهذه من سجلّ القوالب: تُكتب هنا وتُقرأ في «الإعدادات ‹ قوالب الأوراق»
-        header: branding.header,
-        footer: branding.footer,
-        font: branding.font,
-        logo: null as File | null,
-        remove_logo: false as boolean,
-    });
-
-    /*
-     * والمعاينةُ في النافذة للشعار الجديد قبل حفظه.
-     *
-     * من رفع ملفًّا خطأً — لقطةَ شاشةٍ بدل الشعار — لا يجب أن يكتشفه على
-     * أوّل فاتورةٍ يرسلها. و`URL.revokeObjectURL` عند التبديل: كلُّ اختيارٍ
-     * يحجز ذاكرةً لا يحرّرها المتصفّح وحده.
-     */
-    const [localLogo, setLocalLogo] = useState<string | null>(null);
-
-    useEffect(() => () => {
-        if (localLogo) URL.revokeObjectURL(localLogo);
-    }, [localLogo]);
-
-    const pickLogo = (file: File | null) => {
-        if (localLogo) URL.revokeObjectURL(localLogo);
-        setLocalLogo(file ? URL.createObjectURL(file) : null);
-        form.setData((d) => ({ ...d, logo: file, remove_logo: false }));
-    };
-
-    const dropLogo = () => {
-        if (localLogo) URL.revokeObjectURL(localLogo);
-        setLocalLogo(null);
-        form.setData((d) => ({ ...d, logo: null, remove_logo: true }));
-    };
-
-    /* والشعارُ المعروض: الجديدُ إن اختير، ثمّ المحفوظُ ما لم يُطلب رفعُه */
-    const shown = localLogo ?? (form.data.remove_logo ? null : branding.logo);
-
-    const save = () =>
-        form.post(route('admin.customerInvoices.branding'), {
-            preserveScroll: true,
-            /*
-             * ولا `preserveState`: الحفظُ يغيّر ما تُرسم به الورقة، والصفحةُ
-             * تُعاد بالهويّة الجديدة فتُعاد المعاينةُ معها. وإبقاءُ الحالة
-             * يترك في العين ورقةً بالاسم القديم بعد تنبيهٍ يقول «حُفظ».
-             */
-            forceFormData: true,
-            onSuccess: () => onOpenChange(false),
-        });
-
-    return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent>
-                <DialogHeader>
-                    <DialogTitle>{t('تخصيص التصميم')}</DialogTitle>
-                    <DialogDescription>
-                        {t('يُطبَّق على كل فاتورة قادمة — ولا يغيّر فاتورةً صدرت.')}
-                    </DialogDescription>
-                </DialogHeader>
-
-                <div className="space-y-4 px-5 pb-5">
-                    <Field label="شعار الفاتورة" error={form.errors.logo}>
-                        <div className="flex items-center gap-3">
-                            <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[10px] border border-dashed border-[var(--ui-border,#e8e8e8)] bg-[#fafafa]">
-                                {shown ? (
-                                    <img src={shown} alt="" className="max-h-full max-w-full object-contain" />
-                                ) : (
-                                    <span className="text-[11px] text-[#9ca3af]">{t('لا شعار')}</span>
-                                )}
-                            </div>
-
-                            <div className="min-w-0 space-y-1.5">
-                                <label
-                                    htmlFor="brand-logo"
-                                    className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--border-strong,#dcdcdc)] bg-white px-3 text-[13px] font-medium text-[#111] hover:bg-[#fafafa]"
-                                >
-                                    <Paperclip className="size-4" />
-                                    {shown ? t('تغيير الشعار') : t('رفع شعار')}
-                                </label>
-                                <input
-                                    id="brand-logo"
-                                    type="file"
-                                    className="hidden"
-                                    accept="image/png,image/jpeg,image/webp"
-                                    onChange={(e) => pickLogo(e.target.files?.[0] ?? null)}
-                                />
-                                <p className="text-[11px] text-[#9ca3af]">PNG · JPG · WEBP — {t('حتى ٢ ميغابايت')}</p>
-
-                                {shown && (
-                                    <button
-                                        type="button"
-                                        className="text-[12px] font-medium text-[#b91c1c] hover:underline"
-                                        onClick={dropLogo}
-                                    >
-                                        {t('إزالة الشعار')}
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-                    </Field>
-
-                    <Field
-                        label="اسم المتجر في الفاتورة"
-                        hint={`${'اتركه فارغًا لاستعمال الاسم المسجَّل'}: ${branding.legal_name}`}
-                        error={form.errors.display_name}
-                    >
-                        <Input
-                            value={form.data.display_name}
-                            maxLength={120}
-                            onChange={(e) => form.setData('display_name', e.target.value)}
-                            placeholder={branding.legal_name}
-                        />
-                    </Field>
-
-                    <Field label="لغة الفاتورة" error={form.errors.language}>
-                        <Select
-                            value={form.data.language}
-                            onChange={(e) => form.setData('language', e.target.value)}
-                            options={[
-                                { label: 'العربية', value: 'ar' },
-                                { label: 'English', value: 'en' },
-                            ]}
-                        />
-                    </Field>
-
-                    <Field
-                        label="سطر تحت اسم المتجر"
-                        hint="تخصّصك أو شعارُك — يُطبع في الترويسة"
-                        error={form.errors.header}
-                    >
-                        <Input
-                            value={form.data.header}
-                            maxLength={120}
-                            onChange={(e) => form.setData('header', e.target.value)}
-                        />
-                    </Field>
-
-                    <Field
-                        label="سطر أسفل الفاتورة"
-                        hint="شعارٌ أو عبارةُ شكر — يُطبع في ذيل الورقة"
-                        error={form.errors.footer}
-                    >
-                        <Input
-                            value={form.data.footer}
-                            maxLength={500}
-                            onChange={(e) => form.setData('footer', e.target.value)}
-                            placeholder={t('نصنع الجمال لكل مناسبة')}
-                        />
-                    </Field>
-
-                    <Field label="حجم الخط" error={form.errors.font}>
-                        <Select
-                            value={form.data.font}
-                            onChange={(e) => form.setData('font', e.target.value)}
-                            options={[
-                                { label: 'صغير', value: 'صغير' },
-                                { label: 'عادي', value: 'عادي' },
-                                { label: 'كبير', value: 'كبير' },
-                            ]}
-                        />
-                    </Field>
-
-                    {/*
+            <InvoiceDesignDialog
+                open={branding_open}
+                onOpenChange={setBrandingOpen}
+                design={branding}
+                saveRoute={route('admin.customerInvoices.branding')}
+                note={
+                    <>
+                        {/*
                         ───────── والبابُ الآخر يُقال أين هو ─────────
 
                         سطرُ الترويسة والتذييلُ وحجمُ الخطّ هنا **هي نفسُها**
@@ -2059,20 +1874,13 @@ function BrandingDialog({
                             {t('الإعدادات ‹ قوالب الأوراق ‹ فاتورة العميل')}
                         </a>
                     </p>
-                </div>
-
-                <DialogFooter>
-                    <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                        {t('إلغاء')}
-                    </Button>
-                    <Button type="button" loading={form.processing} onClick={save}>
-                        {t('حفظ')}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+                    </>
+                }
+            />
+        </AdminLayout>
     );
 }
+
 
 /* ───────────────────────── قطعٌ صغيرة ───────────────────────── */
 

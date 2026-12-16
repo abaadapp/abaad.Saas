@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
-import { FilePlus2 } from 'lucide-react';
+import { router } from '@inertiajs/react';
+import { FilePlus2, FileSignature } from 'lucide-react';
 import SmartLink from '@/Components/SmartLink';
 import { Badge } from '@/Components/ui/badge';
 import { Button } from '@/Components/ui/button';
@@ -15,6 +16,8 @@ export interface BusinessDocumentsData {
     count: number;
     new_url: string;
     all_url: string;
+    /** ملحقٌ واحدٌ بطلبات إضافاتها المفتوحة — يُوقّعه العميل ولا يفعّل شيئًا (`UnifiedAgreement::addendum`) */
+    addendum_url?: string;
 }
 
 /**
@@ -47,6 +50,17 @@ export function BusinessDocuments({ documents, newTab = false }: { documents: Bu
                     </p>
                 </div>
                 <div className="flex gap-2">
+                    {documents.addendum_url && (
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => router.post(documents.addendum_url as string, {}, { preserveScroll: true })}
+                            data-testid="business-new-addendum"
+                        >
+                            <FileSignature />
+                            {t('ملحق إضافات للتوقيع')}
+                        </Button>
+                    )}
                     <Button variant="outline" size="sm" asChild>
                         {link(documents.all_url, 'super-admin.documents.index', t('عرض كل المستندات'), { 'data-testid': 'business-all-documents' })}
                     </Button>

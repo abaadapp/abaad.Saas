@@ -1,0 +1,110 @@
+{
+  "pos": {
+    "section_sort": 10,
+    "name": "شروط خدمة الكاشير ونقاط البيع",
+    "title": "شروط خدمة الكاشير ونقاط البيع",
+    "title_en": "Cashier & POS Service Terms",
+    "terms": [
+      {"h": "الخدمة:", "b": "تتيح هذه الخدمة استخدام شاشة الكاشير ونقاط البيع في النظام ضمن حدود الباقة، وتُفعَّل بعد سداد رسومها."},
+      {"h": "الأجهزة والاتصال:", "b": "الأجهزة الطرفية (طابعات، قارئات، أدراج نقد) ليست جزءًا من الخدمة ما لم تُذكر صراحة، ويتحمّل الطرف الثاني توفير الأجهزة والإنترنت اللازمين."},
+      {"h": "صحة الفواتير:", "b": "الطرف الثاني مسؤول عن صحة الأسعار والضرائب والبيانات التي يُدخلها عند البيع، والفواتير الصادرة عن النظام تخضع لتعليمات الجهات الرسمية التي يلتزم بها بنفسه."}
+    ],
+    "terms_en": [
+      {"h": "The service:", "b": "This service enables the cashier and point-of-sale screen of the system within the plan limits and is activated after its fees are paid."},
+      {"h": "Devices and connectivity:", "b": "Peripheral devices (printers, scanners, cash drawers) are not part of the service unless expressly listed; the Second Party provides the devices and internet it needs."},
+      {"h": "Accuracy of invoices:", "b": "The Second Party is responsible for the accuracy of prices, taxes and data entered at sale; invoices produced by the system remain subject to official requirements which the Second Party observes itself."}
+    ]
+  },
+  "website": {
+    "section_sort": 20,
+    "name": "شروط خدمة المتجر الإلكتروني",
+    "title": "شروط خدمة المتجر الإلكتروني وإدارة الطلبات",
+    "title_en": "Online Store Service Terms",
+    "terms": [
+      {"h": "الخدمة:", "b": "تتيح هذه الخدمة موقعًا إلكترونيًّا للمتجر وإدارة الطلبات الواردة منه ضمن حدود الباقة، وتُفعَّل بعد سداد رسومها."},
+      {"h": "المحتوى والمنتجات:", "b": "الطرف الثاني مسؤول عن المنتجات والصور والأسعار والمحتوى الذي ينشره وعن مطابقته للقانون وحقوق الغير، وعن علاقته بزبائنه وتسليم طلباتهم."},
+      {"h": "النطاق والاستضافة:", "b": "يُنسب عنوان الموقع وفق ما يتم الاتفاق عليه، وتخضع أسماء النطاقات الخاصة لشروط مسجّليها. ولا يضمن الطرف الأول استمرارية الموقع عند انقطاع خدمات خارجية."}
+    ],
+    "terms_en": [
+      {"h": "The service:", "b": "This service provides an online store website and management of the orders received through it within the plan limits and is activated after its fees are paid."},
+      {"h": "Content and products:", "b": "The Second Party is responsible for the products, images, prices and content it publishes, for their compliance with the law and third-party rights, and for its relationship with its customers and delivery of their orders."},
+      {"h": "Domain and hosting:", "b": "The site address is set as agreed; custom domain names are subject to their registrars' terms. The First Party does not guarantee site continuity if external services are interrupted."}
+    ]
+  },
+  "whatsapp_business_app": {
+    "section_sort": 30,
+    "name": "شروط خدمة واتساب بزنس (تطبيق الأعمال)",
+    "title": "شروط خدمة ربط واتساب بزنس (تطبيق الأعمال)",
+    "title_en": "WhatsApp Business App Service Terms",
+    "terms": [
+      {"h": "الخدمة:", "b": "تربط هذه الخدمة تطبيق واتساب للأعمال الخاص بالطرف الثاني بالنظام ضمن حدود الباقة، وتُفعَّل بعد سداد رسومها وإتمام الربط."},
+      {"h": "موافقة Meta المستقلة:", "b": "قد تشترط Meta (واتساب) موافقة الطرف الثاني الخاصة والمنفصلة على شروطها وسياساتها وفتح حساب أعمال باسمه. وهذه الاتفاقية لا تحلّ محلّ تلك الموافقة، ولا يُغني توقيعها عنها."},
+      {"h": "الرسوم والمسؤولية:", "b": "رسوم واتساب وتكاليف الرسائل تُدفع إلى Meta مباشرة ولا تدخل في الاشتراك. والطرف الثاني مسؤول عن مراسلاته ومحتواها وقوائم متلقّيه والتزامه بسياسات واتساب. ويجوز لـ Meta تقييد الحساب أو إيقافه دون مسؤولية على الطرف الأول."}
+    ],
+    "terms_en": [
+      {"h": "The service:", "b": "This service connects the Second Party's own WhatsApp Business app to the system within the plan limits and is activated after its fees are paid and the connection is completed."},
+      {"h": "Separate Meta authorisation:", "b": "Meta (WhatsApp) may require the Second Party's own separate acceptance of its terms and policies and a business account in its name. This Agreement does not replace that acceptance and signing it does not substitute for it."},
+      {"h": "Fees and responsibility:", "b": "WhatsApp fees and message costs are paid to Meta directly and are not part of the subscription. The Second Party is responsible for its messages, their content, its recipient lists and compliance with WhatsApp policies. Meta may restrict or suspend the account without liability on the First Party."}
+    ]
+  },
+  "whatsapp_api": {
+    "section_sort": 40,
+    "name": "شروط خدمة واتساب API",
+    "title": "شروط خدمة واتساب API",
+    "title_en": "WhatsApp API Service Terms",
+    "terms": [
+      {"h": "الخدمة:", "b": "تربط هذه الخدمة رقم واتساب الخاص بالطرف الثاني عبر واجهة WhatsApp Business Platform بالنظام، وتُفعَّل بعد سداد رسومها وإتمام الربط."},
+      {"h": "موافقة Meta المستقلة:", "b": "تشترط Meta عادةً موافقة الطرف الثاني الخاصة والمنفصلة على شروط المنصة وسياسة الرسائل وتوثيق نشاطه. وهذه الاتفاقية لا تحلّ محلّ تلك الموافقة."},
+      {"h": "الرسوم والقوالب:", "b": "رسوم المحادثات والرسائل تُدفع إلى Meta مباشرة وليست جزءًا من الاشتراك، وقوالب الرسائل تخضع لموافقة Meta وسياساتها، ويتحمّل الطرف الثاني مسؤولية محتواها ومتلقّيها."}
+    ],
+    "terms_en": [
+      {"h": "The service:", "b": "This service connects the Second Party's own WhatsApp number to the system through the WhatsApp Business Platform interface and is activated after its fees are paid and the connection is completed."},
+      {"h": "Separate Meta authorisation:", "b": "Meta usually requires the Second Party's own separate acceptance of the platform terms and messaging policy and verification of its business. This Agreement does not replace that acceptance."},
+      {"h": "Fees and templates:", "b": "Conversation and message fees are paid to Meta directly and are not part of the subscription. Message templates are subject to Meta's approval and policies, and the Second Party is responsible for their content and recipients."}
+    ]
+  },
+  "instagram": {
+    "section_sort": 50,
+    "name": "شروط خدمة ربط إنستقرام",
+    "title": "شروط خدمة ربط إنستقرام",
+    "title_en": "Instagram Integration Service Terms",
+    "terms": [
+      {"h": "الخدمة:", "b": "تربط هذه الخدمة حساب إنستقرام للأعمال الخاص بالطرف الثاني بالنظام ضمن حدود الباقة، وتُفعَّل بعد سداد رسومها وإتمام الربط."},
+      {"h": "موافقة Meta المستقلة:", "b": "تشترط Meta موافقة الطرف الثاني الخاصة والمنفصلة على شروطها وصلاحيات الربط من حسابه. وهذه الاتفاقية لا تحلّ محلّ تلك الموافقة، ويجوز للطرف الثاني سحبها من حسابه في أي وقت."},
+      {"h": "المحتوى والمسؤولية:", "b": "الطرف الثاني مسؤول عن حسابه ومحتواه وتواصله مع متابعيه والتزامه بسياسات إنستقرام، ولا يُسأل الطرف الأول عن تقييد الحساب أو تغيّر واجهات Meta."}
+    ],
+    "terms_en": [
+      {"h": "The service:", "b": "This service connects the Second Party's own Instagram business account to the system within the plan limits and is activated after its fees are paid and the connection is completed."},
+      {"h": "Separate Meta authorisation:", "b": "Meta requires the Second Party's own separate acceptance of its terms and of the connection permissions from its account. This Agreement does not replace that acceptance, and the Second Party may withdraw it from its account at any time."},
+      {"h": "Content and responsibility:", "b": "The Second Party is responsible for its account, content, communication with followers and compliance with Instagram policies. The First Party is not liable for account restrictions or changes to Meta interfaces."}
+    ]
+  },
+  "gift_orders": {
+    "section_sort": 60,
+    "name": "شروط خدمة الهدايا والطلبات المخصصة",
+    "title": "شروط خدمة إدارة الهدايا والطلبات المخصصة",
+    "title_en": "Gift & Custom Orders Service Terms",
+    "terms": [
+      {"h": "الخدمة:", "b": "تتيح هذه الخدمة إدارة طلبات الهدايا والطلبات المخصصة في النظام ضمن حدود الباقة، وتُفعَّل بعد سداد رسومها."},
+      {"h": "الطلبات والتسليم:", "b": "الطرف الثاني مسؤول عن قبول الطلبات المخصصة وتنفيذها وتسليمها وعن اتفاقاته مع زبائنه، ولا يتدخّل الطرف الأول فيها."}
+    ],
+    "terms_en": [
+      {"h": "The service:", "b": "This service enables management of gift and custom orders in the system within the plan limits and is activated after its fees are paid."},
+      {"h": "Orders and delivery:", "b": "The Second Party is responsible for accepting, fulfilling and delivering custom orders and for its arrangements with its customers; the First Party does not take part in them."}
+    ]
+  },
+  "api_integrations": {
+    "section_sort": 70,
+    "name": "شروط خدمة التكامل مع الأنظمة الخارجية API",
+    "title": "شروط خدمة التكامل مع الأنظمة الخارجية (API)",
+    "title_en": "External Systems Integration (API) Service Terms",
+    "terms": [
+      {"h": "الخدمة:", "b": "خدمة تكامل تُنفَّذ حسب الطلب بين النظام وأنظمة الطرف الثاني الخارجية، ويُتفق على نطاقها وسعرها وجدولها كتابة قبل التنفيذ."},
+      {"h": "مسؤولية الأنظمة الخارجية:", "b": "الأنظمة الخارجية وبياناتها وتراخيصها مسؤولية الطرف الثاني ومزوّديها، ولا يضمن الطرف الأول عملها أو استقرار واجهاتها. ويلتزم الطرف الثاني بحفظ مفاتيح الوصول وعدم مشاركتها."}
+    ],
+    "terms_en": [
+      {"h": "The service:", "b": "An on-request integration between the system and the Second Party's external systems; its scope, price and schedule are agreed in writing before implementation."},
+      {"h": "Responsibility for external systems:", "b": "The external systems, their data and licences are the responsibility of the Second Party and its providers, and the First Party does not guarantee their operation or interface stability. The Second Party keeps access keys confidential."}
+    ]
+  }
+}

@@ -93,6 +93,7 @@ const FIELD_TAB: Record<string, string> = {
     signup_quote_valid_days: 'billing',
     signup_quote_language: 'billing',
     signup_quote_footer: 'billing',
+    signup_agreement_required: 'billing',
 
     trial_days: 'subscriptions',
     grace_days: 'subscriptions',
@@ -238,6 +239,7 @@ export default function PlatformSettings() {
         signup_quote_valid_days: get('signup_quote_valid_days'),
         signup_quote_language: get('signup_quote_language'),
         signup_quote_footer: get('signup_quote_footer'),
+        signup_agreement_required: get('signup_agreement_required') || '0',
 
         trial_days: get('trial_days'),
         grace_days: get('grace_days'),
@@ -496,6 +498,10 @@ export default function PlatformSettings() {
                                     ])}
                                 </div>
                                 {area('signup_quote_footer', 'ملاحظة تذييل الوثيقة')}
+                                {choice('signup_agreement_required', 'اشتراط توقيع الاتفاقية الموحّدة قبل إنشاء حساب الاشتراك المدفوع', [
+                                    { value: '0', label: t('لا — غير مشترط') },
+                                    { value: '1', label: t('نعم — لا حساب مدفوعًا بلا اتفاقية موقّعة') },
+                                ])}
                             </div>
                             <BillingLogoAndTemplates billing={billing} />
                         </div>

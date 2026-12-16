@@ -174,7 +174,8 @@ class DocumentController extends Controller
     {
         $doc = PlatformDocument::with(['business:id,name,plan_id,starts_at,ends_at,status', 'business.plan:id,name', 'renews:id,number', 'renewals'])
             ->findOrFail($id);
-        $link = route('documents.sign', $doc->token);
+        // الاتفاقيةُ الموحّدة رمزُها مبصومٌ لا يُسترجع: رابطُها يُرى مرّةً عند الإصدار أو تجديد الرابط (يُومَض في الجلسة)
+        $link = $doc->kind === null ? route('documents.sign', $doc->token) : session('agreement_link');
         $business = $doc->business;
         $pending = $business ? Billing::pendingRenewal($business) : null;
         $openRenewal = $doc->renewals->first(fn (PlatformDocument $r) => $r->status === PlatformDocument::SIGNED || $r->signable());
@@ -209,7 +210,9 @@ class DocumentController extends Controller
                 'signature' => PlatformDocuments::signatureDataUri($doc),
                 'link' => $link,
                 // واتساب يُفتح من جهاز المدير برسالةٍ جاهزة — هو من يضغط «إرسال»
-                'whatsapp' => 'https://wa.me/'.$doc->client_phone.'?text='.rawurlencode(PlatformDocuments::whatsappText($doc, $link)),
+                'whatsapp' => $link ? 'https://wa.me/'.$doc->client_phone.'?text='.rawurlencode(PlatformDocuments::whatsappText($doc, $link)) : null,
+                'kind' => $doc->kind,
+                'reissue_url' => $doc->kind !== null && $doc->status === PlatformDocument::SENT ? route('super-admin.agreements.link', $doc->id) : null,
                 'renews' => $doc->renews ? ['id' => $doc->renews->id, 'number' => $doc->renews->number, 'url' => route('super-admin.documents.show', $doc->renews->id)] : null,
                 'renewals' => $doc->renewals->map(fn (PlatformDocument $r) => [
                     'id' => $r->id, 'number' => $r->number, 'url' => route('super-admin.documents.show', $r->id),
@@ -314,6 +317,7 @@ class DocumentController extends Controller
             'count' => PlatformDocument::where('client_business_id', $businessId)->count(),
             'new_url' => route('super-admin.documents.index', ['business' => $businessId, 'new' => 1]),
             'all_url' => route('super-admin.documents.index', ['business' => $businessId]),
+            'addendum_url' => route('super-admin.businesses.addendum', $businessId),
         ];
     }
 }

@@ -19,9 +19,11 @@ use App\Support\Document\PaperSize;
 use App\Support\DocumentRenderer;
 use App\Support\DocumentTemplates;
 use App\Support\EInvoice;
+use App\Support\ExpenseTotals;
 use App\Support\Exports\PdfRows;
 use App\Support\GoogleReviews;
 use App\Support\InvoiceBranding;
+use App\Support\ListFilters;
 use App\Support\Lists\AllSalesList;
 use App\Support\Lists\BusinessesList;
 use App\Support\Lists\ExpensesList;
@@ -30,10 +32,12 @@ use App\Support\Lists\OrdersList;
 use App\Support\Lists\PaidLinksList;
 use App\Support\Lists\PlatformInvoicesList;
 use App\Support\Lists\ProductsList;
+use App\Support\Lists\SalesRegister;
 use App\Support\Lists\TransactionsList;
 use App\Support\OrderStatus;
 use App\Support\Paper;
 use App\Support\Pdf;
+use App\Support\Platform\PlatformPaper;
 use App\Support\PosTerminal;
 use App\Support\PublicDocument;
 use App\Support\Receivables;
@@ -350,8 +354,8 @@ class PdfController extends Controller
          * من الأقدم — ومجموعُها رقمُه في قائمة العملاء (`CustomerPurchases`).
          * وكانت الورقةُ تعدّ الطلبات وحدها، فتقول لوزارةٍ اشترت بفاتورة «٠».
          */
-        $rows = array_reverse(\App\Support\Lists\SalesRegister::customerRows($bid, (int) $customer->id));
-        $totals = \App\Support\Lists\SalesRegister::customerTotals($bid, (int) $customer->id);
+        $rows = array_reverse(SalesRegister::customerRows($bid, (int) $customer->id));
+        $totals = SalesRegister::customerTotals($bid, (int) $customer->id);
 
         $html = view('pdf.customer-statement', [
             'customer' => $customer,
@@ -482,8 +486,8 @@ class PdfController extends Controller
             'total' => $paid,
             'unpaid' => array_sum(array_column($plain, 'amount')) - $paid,
             // ومجاميعُ الفترة كما في بطاقات الشاشة — المصدرُ نفسُه (`ExpenseTotals`)
-            'periodTotals' => \App\Support\ExpenseTotals::exportLines(\App\Support\ExpenseTotals::of(
-                TenantExportGuard::businessId(), \App\Support\ListFilters::expensePeriod(request()), auth()->user())),
+            'periodTotals' => ExpenseTotals::exportLines(ExpenseTotals::of(
+                TenantExportGuard::businessId(), ListFilters::expensePeriod(request()), auth()->user())),
             'generatedAt' => now()->format('Y-m-d H:i'),
         ])->render();
 
@@ -689,6 +693,11 @@ class PdfController extends Controller
     public function platformInvoice($number)
     {
         $invoice = Invoice::where('number', $number)->with('business', 'plan')->firstOrFail();
+
+        // فاتورةُ طلبٍ بتصميمٍ مجمَّد تُرسم بمحرّك الورق نفسِه؛ وما سواها يبقى على الطريق القديم حرفًا
+        if ($paper = PlatformPaper::forInvoice($invoice)) {
+            return PlatformPaper::pdf($paper[0], $paper[1], [], 'invoice-'.$invoice->number);
+        }
 
         /*
          * ورقةُ المنصّة لها قالبها — لا قالب فاتورة المبيعات.

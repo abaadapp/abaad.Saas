@@ -8,6 +8,7 @@ use App\Models\PlatformDocument;
 use App\Models\PlatformDocumentTemplate;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\Agreements\UnifiedAgreement;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -327,6 +328,113 @@ class PlatformDocuments
         });
     }
 
+    /**
+     * يُصدر اتفاقيةً أو ملحقًا من محتوًى **رُكِّب سلفًا** (`UnifiedAgreement`) بدل قالبٍ واحد.
+     *
+     * والرمزُ يُحفظ مبصومًا (SHA-256) وحدَه: النصُّ الصريح يُعاد هنا مرّةً ولا يُخزَّن، ومن خسر الرابطَ
+     * يُصدر له رابطٌ جديد (`reissueToken`) فيموت القديم. ويبقى عمودُ `token` القديم (فريدٌ وغيرُ فارغ) بقيمةٍ
+     * لا يفتح بها شيء — البحثُ بالنصّ الصريح مقصورٌ على المستندات القديمة (`findByToken`).
+     *
+     * @param  array{kind:string, title:string, title_en:?string, language:string, composed:list<array>, terms:list<array>, provider:array, client:array, terms_versions:array, source_hash:?string, signup_request_id?:?int, signup_document_id?:?int, parent_document_id?:?int, client_business_id?:?int, order_ids?:?array, amount?:mixed, amount_label?:?string, days?:?int, notes?:?string}  $data
+     * @return array{0: PlatformDocument, 1: string} المستندُ ورمزُه الصريح (مرّةً واحدة)
+     */
+    public static function issueComposed(User $by, array $data): array
+    {
+        $token = self::token();
+        $phone = WhatsAppPhone::normalize($data['client']['phone'] ?? null);
+        $days = max(1, min(90, (int) ($data['days'] ?? self::DEFAULT_DAYS)));
+        $client = self::clean($data['client']);
+
+        $doc = DB::transaction(function () use ($by, $data, $token, $phone, $days, $client) {
+            $doc = PlatformDocument::create([
+                'number' => 'TMP-'.Str::random(24),
+                'kind' => $data['kind'],
+                'service' => $data['kind'] === PlatformDocument::KIND_ADDENDUM ? 'ملحق اتفاقية' : 'اتفاقية اشتراك وخدمات',
+                'title' => $data['title'],
+                'title_en' => $data['title_en'] ?? null,
+                'terms' => array_values($data['terms']),
+                'composed' => array_values($data['composed']),
+                'language' => $data['language'],
+                'terms_versions' => $data['terms_versions'],
+                'source_hash' => $data['source_hash'] ?? null,
+                'signup_request_id' => $data['signup_request_id'] ?? null,
+                'signup_document_id' => $data['signup_document_id'] ?? null,
+                'parent_document_id' => $data['parent_document_id'] ?? null,
+                'client_business_id' => $data['client_business_id'] ?? null,
+                'order_ids' => $data['order_ids'] ?? null,
+                'amount' => $data['amount'] ?? null,
+                'amount_label' => $data['amount_label'] ?? null,
+                'provider' => $data['provider'],
+                'client' => $client,
+                'client_label' => self::label($client),
+                'client_phone' => $phone,
+                'token' => self::placeholder($token),
+                'token_hash' => hash('sha256', $token),
+                'status' => PlatformDocument::SENT,
+                'expires_at' => now()->addDays($days)->endOfDay(),
+                'created_by' => $by->id,
+                'created_by_name' => $by->name,
+                'notes' => trim((string) ($data['notes'] ?? '')) ?: null,
+            ]);
+            $doc->update(['number' => self::number($doc)]);
+
+            Activity::log('created', 'أصدر '.($data['kind'] === PlatformDocument::KIND_ADDENDUM ? 'ملحق اتفاقيةٍ' : 'اتفاقيةً موحّدةً').' للتوقيع: '.$doc->number.' — '.($client['biz'] ?? $client['name'] ?? ''), [
+                'business_id' => null, 'subject_id' => $doc->id, 'subject_type' => PlatformDocument::class,
+            ]);
+
+            return $doc;
+        });
+
+        return [$doc, $token];
+    }
+
+    /**
+     * رابطٌ جديدٌ لمستندٍ لم يُوقَّع — والقديمُ يموت لحظتَها.
+     *
+     * @return string الرمزُ الصريح (مرّةً)
+     */
+    public static function reissueToken(PlatformDocument $document, ?int $days = null): string
+    {
+        return DB::transaction(function () use ($document, $days) {
+            $doc = PlatformDocument::whereKey($document->id)->lockForUpdate()->firstOrFail();
+            if ($doc->kind === null || $doc->status !== PlatformDocument::SENT) {
+                throw new RuntimeException(__('يُجدَّد رابطُ اتفاقيةٍ لم تُوقَّع بعد وحدَها.'));
+            }
+            $token = self::token();
+            $doc->forceFill([
+                'token' => self::placeholder($token), 'token_hash' => hash('sha256', $token), 'viewed_at' => null,
+                'expires_at' => now()->addDays(max(1, min(90, $days ?? self::DEFAULT_DAYS)))->endOfDay(),
+            ])->save();
+            Activity::log('updated', 'جدّد رابط توقيع الاتفاقية '.$doc->number.' — الرابط السابق لم يعد يعمل', [
+                'business_id' => null, 'subject_id' => $doc->id, 'subject_type' => PlatformDocument::class,
+            ]);
+
+            return $token;
+        });
+    }
+
+    /** عمودُ `token` القديم لمن حُفظ رمزُه مبصومًا: قيمةٌ فريدةٌ مشتقّةٌ من البصمة، لا يُفتح بها الرابط */
+    private static function placeholder(string $token): string
+    {
+        return 'h'.substr(hash('sha256', 'placeholder|'.$token), 0, 31);
+    }
+
+    /**
+     * المستندُ برمزه من الرابط.
+     *
+     * الجديدُ بالبصمة وحدها (`kind` غيرُ فارغ)، والقديمُ بالنصّ الصريح كما كان — فروابطُ أُرسلت قبل هذا تبقى تعمل.
+     * وقيمةُ العمود القديم لمن بُصم رمزُه لا تفتح شيئًا: يُشترط في المسار القديم أن يكون `kind` فارغًا.
+     */
+    public static function findByToken(string $token): ?PlatformDocument
+    {
+        if ($token === '' || strlen($token) > 128) {
+            return null;
+        }
+
+        return PlatformDocument::where('token_hash', hash('sha256', $token))->whereNotNull('kind')->first()
+            ?? PlatformDocument::where('token', $token)->whereNull('kind')->first();
+    }
+
     /** «AB-202610-0042»: شهرُ صدوره بتوقيت مسقط ومعرّفُه — فريدٌ بفرادة المعرّف */
     public static function number(PlatformDocument $doc): string
     {
@@ -418,12 +526,12 @@ class PlatformDocuments
      *
      * @param  array<string, string>  $client  بيانُ العميل كما أقرّه — بلا الهاتف: يعتمده المدير
      */
-    public static function sign(PlatformDocument $document, array $client, string $signature, ?string $ip, ?string $agent, ?string $copyKey = null, array $answers = []): PlatformDocument
+    public static function sign(PlatformDocument $document, array $client, string $signature, ?string $ip, ?string $agent, ?string $copyKey = null, array $answers = [], ?string $signerRole = null): PlatformDocument
     {
         $png = self::decodeSignature($signature);
         unset($client['phone']);
 
-        $doc = DB::transaction(function () use ($document, $client, $png, $ip, $agent, $copyKey, $answers) {
+        $doc = DB::transaction(function () use ($document, $client, $png, $ip, $agent, $copyKey, $answers, $signerRole) {
             $doc = PlatformDocument::whereKey($document->id)->lockForUpdate()->firstOrFail();
             if ($doc->status === PlatformDocument::SIGNED) {
                 throw new AlreadySigned(__('وُقِّع هذا المستند من قبل.'));
@@ -432,9 +540,25 @@ class PlatformDocuments
                 throw new RuntimeException(__('هذا الرابط لم يعد صالحًا للتوقيع.'));
             }
 
+            $unified = $doc->kind !== null;
+            $role = $unified ? mb_substr(trim((string) $signerRole), 0, 120) : null;
+            if ($unified && UnifiedAgreement::superseded($doc)) {
+                throw new RuntimeException(__('هذا الرابط لم يعد صالحًا للتوقيع.'));
+            }
+
             $form = $doc->form ?: null;
             $given = $form ? DocumentForms::clean($form, $answers, 'client') : [];
-            if (DocumentForms::asksClient($form)) {
+            if ($unified) {
+                // الموقِّعُ باسمه وصفته: الاسمُ يُقرّه، والصفةُ تُكتب في السجلّ — وبقيّةُ بيانات الشركة من الاتفاقية
+                $values = array_merge($doc->client ?? [], array_intersect_key(self::clean($client), ['name' => 1]));
+                $missing = [];
+                if (($values['name'] ?? '') === '') {
+                    $missing[] = __('اسم الموقّع');
+                }
+                if ($role === '') {
+                    $missing[] = __('صفة الموقّع');
+                }
+            } elseif (DocumentForms::asksClient($form)) {
                 // بيانُ العميل في حقول النموذج — والعامُّ يبقى كما أصدره المدير
                 $values = $doc->client ?? [];
                 $missing = DocumentForms::missing($form, $given);
@@ -463,7 +587,9 @@ class PlatformDocuments
                 'status' => PlatformDocument::SIGNED,
                 'signed_at' => now(),
                 'agreed_at' => now(),
-                'consent_text' => DocumentForms::consent($form) ?? self::CONSENT,
+                'consent_text' => $unified ? UnifiedAgreement::consent((string) $doc->language) : (DocumentForms::consent($form) ?? self::CONSENT),
+                'signer_role' => $role,
+                'consent_version' => $unified ? UnifiedAgreement::CONSENT_VERSION : null,
                 'answers' => $form ? ($given ?: null) : null,
                 'copy_key_hash' => $copyKey !== null && $copyKey !== '' ? hash('sha256', $copyKey) : null,
                 'signer_ip' => $ip ? mb_substr($ip, 0, 45) : null,
@@ -541,6 +667,21 @@ class PlatformDocuments
             'signer_agent' => $doc->signer_agent,
             'signature' => hash('sha256', $png),
         ];
+        /*
+         * الاتفاقيةُ الموحّدة: كلُّ ما تطبعه، ومعه صفةُ الموقّع ومسارُ توقيعه — لمستنداتها وحدها (`kind` غيرُ فارغ)،
+         * فبصمةُ ما وُقِّع قبلها لا تتغيّر. ومسارُ ملفّ التوقيع في البصمة: صورةُ مستندٍ آخر لا تُوضع في هذا الصفّ
+         * بتغيير مساره دون أن تنكسر البصمة، ولا يُبدَّل ملفُّه بغيره.
+         */
+        if ($doc->kind !== null) {
+            $signed += [
+                'kind' => $doc->kind, 'id' => $doc->id, 'language' => $doc->language,
+                'signer_role' => $doc->signer_role, 'consent_version' => $doc->consent_version,
+                'composed' => $doc->composed, 'terms_versions' => $doc->terms_versions,
+                'source_hash' => $doc->source_hash, 'signup_document_id' => $doc->signup_document_id,
+                'parent' => $doc->parent_document_id, 'orders' => $doc->order_ids,
+                'signature_path' => $doc->signature_path,
+            ];
+        }
         // النموذجُ وما كُتب فيه — لمستندات النماذج وحدها، فبصمةُ ما وُقِّع قبلها لا تتغيّر
         if ($doc->form) {
             $signed += ['form' => $doc->form, 'team' => $doc->team, 'answers' => $doc->answers];
@@ -552,7 +693,15 @@ class PlatformDocuments
     /** هل ما في الصفّ هو ما وُقِّع عليه؟ */
     public static function intact(PlatformDocument $doc): bool
     {
-        return $doc->content_hash !== null && hash_equals($doc->content_hash, self::hash($doc));
+        if ($doc->content_hash === null) {
+            return false;
+        }
+        // صورةُ التوقيع في مجلّد هذا المستند وحدَه — لا يُشار إلى توقيعِ غيره
+        if ($doc->kind !== null && ! str_starts_with((string) $doc->signature_path, 'documents/'.$doc->id.'/')) {
+            return false;
+        }
+
+        return hash_equals($doc->content_hash, self::hash($doc));
     }
 
     /** التوقيعُ صورةً مضمَّنة — للورقة ولشاشة المدير، بلا رابطٍ عامّ إلى الملفّ */
@@ -643,16 +792,25 @@ class PlatformDocuments
      */
     public static function pdf(PlatformDocument $doc, bool $preview = false)
     {
-        $html = view('pdf.platform-document', [
-            'doc' => $doc,
-            'provider' => self::providerOf($doc),
-            'fields' => self::FIELDS,
-            'signature' => self::signatureDataUri($doc),
-            // معاينةُ القالب قبل نشره — ورقةٌ موسومةٌ لا مستند (`DocumentTemplateController::previewPdf`)
-            'preview' => $preview,
-        ])->render();
+        // الاتفاقيةُ الموحّدة بلغتها المجمَّدة لا بلغة من يطلب الورقة — وغيرُها كما كان
+        $was = app()->getLocale();
+        if ($doc->kind !== null && in_array($doc->language, ['ar', 'en'], true)) {
+            app()->setLocale($doc->language);
+        }
+        try {
+            $html = view($doc->kind !== null ? 'pdf.platform-agreement' : 'pdf.platform-document', [
+                'doc' => $doc,
+                'provider' => self::providerOf($doc),
+                'fields' => self::FIELDS,
+                'signature' => self::signatureDataUri($doc),
+                // معاينةُ القالب قبل نشره — ورقةٌ موسومةٌ لا مستند (`DocumentTemplateController::previewPdf`)
+                'preview' => $preview,
+            ])->render();
 
-        return Pdf::a4($html, $doc->number);
+            return Pdf::a4($html, $doc->number);
+        } finally {
+            app()->setLocale($was);
+        }
     }
 
     /**

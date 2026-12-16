@@ -17,6 +17,7 @@ use App\Support\Addons\AddonOrders;
 use App\Support\Addons\PricingPolicy;
 use App\Support\Agreements\Agreement;
 use App\Support\Agreements\AgreementEditor;
+use App\Support\Agreements\UnifiedAgreement;
 use App\Support\Billing;
 use App\Support\BusinessTypes;
 use App\Support\Contention;
@@ -24,6 +25,7 @@ use App\Support\Crm;
 use App\Support\CrmLeads;
 use App\Support\MerchantAccount;
 use App\Support\NewMerchantSubscription;
+use App\Support\Platform\SubscriptionFile;
 use App\Support\Sectors;
 use App\Support\WhatsAppMode;
 use App\Support\WhatsAppPhone;
@@ -258,6 +260,9 @@ final class SignupRequests
                 }
             }
             $request->save();
+
+            // اتفاقيةٌ لم تُوقَّع على وثيقةٍ سقطت بتعديل المسوّدة: رابطُها يموت ولا يُوقَّع على اتفاقٍ لم يعد قائمًا
+            UnifiedAgreement::supersede($request);
 
             return $request->fresh();
         });
@@ -542,6 +547,8 @@ final class SignupRequests
                 'settlement_amount' => $paid > 0 ? round($paid, 3) : $request->settlement_amount,
             ]);
             $request->documents()->where('status', 'issued')->update(['token_revoked_at' => now()]);
+            // والاتفاقيةُ غيرُ الموقَّعة تُلغى معه — الموقَّعةُ لا تُمسّ
+            UnifiedAgreement::supersede($request);
 
             Activity::log('deleted', 'أُلغي طلب التسجيل: '.$request->company_name.' — '.$reason
                 .($paid > 0 ? ' — المدفوع '.number_format($paid, 3).' مستحقُّ الردّ' : ''), [
@@ -629,6 +636,8 @@ final class SignupRequests
                 if ((float) $doc->total > 0 && $request->payment_status !== 'paid') {
                     throw new DomainException(__('لم يُسجَّل سدادُ هذا الطلب.'));
                 }
+                // اتفاقيةُ الاشتراك والخدمات الموقَّعة (إعدادٌ مطفأٌ أصلًا؛ المدفوعُ بإجماليٍّ موجبٍ وحدَه)
+                UnifiedAgreement::assertSigned($request, $doc);
             } else {
                 $quote = SignupQuote::build($payload);
                 $terms = ['policy' => $quote['policy'], 'plan' => $quote['plan'], 'cycle' => $sub['cycle'] ?? null, 'custom' => (bool) ($payload['agreement']['custom'] ?? false)] + $quote['entitlements'];
@@ -722,6 +731,8 @@ final class SignupRequests
                 $doc->update(['invoice_id' => $invoice->id]);
             }
             PlatformAttachment::where('signup_request_id', $request->id)->whereNull('business_id')->update(['business_id' => $business->id]);
+            // الاتفاقيةُ وملاحقُها في ملفّ الشركة — بربط الصفوف القائمة لا بنسخها
+            UnifiedAgreement::linkToCompany($request, $business);
 
             /*
              * الملفُّ ملفُّ رقمٍ لا شركة: يُحوَّل إلى هذه الشركة إن لم يُحوَّل إلى غيرها. ومالكٌ له شركةٌ سابقةٌ
@@ -745,6 +756,9 @@ final class SignupRequests
         if ($result === null) {
             throw ValidationException::withMessages(['login_username' => __('أُضيفت شركةٌ بهذا الحساب للتوّ — لم يُكرَّر شيء.')]);
         }
+
+        // بعد الإيداع: نسخةُ الفاتورة النهائيّة المدفوعة تُحفظ في ملفّ الشركة — وفشلُ الحفظ لا يُسقط الإنشاء (يُعاد عند أوّل طلب)
+        SubscriptionFile::archiveInvoice($result['invoice']);
 
         return ['business' => $result['business'], 'invoice' => $result['invoice']];
     }

@@ -6,8 +6,11 @@ use App\Models\SignupRequest;
 use App\Models\SignupRequestDocument;
 use App\Models\User;
 use App\Support\Activity;
+use App\Support\Agreements\UnifiedAgreement;
 use App\Support\Contention;
 use App\Support\Pdf;
+use App\Support\Platform\PlatformInvoiceDesign;
+use App\Support\Platform\PlatformPaper;
 use App\Support\PlatformBilling;
 use App\Support\PlatformDocuments;
 use DomainException;
@@ -163,6 +166,9 @@ final class SignupDocuments
             'status' => SignupRequests::AWAITING_APPROVAL,
         ]);
 
+        // واتفاقيّةُ المراجعة السابقة غيرُ الموقّعة تموت معها: رابطُ توقيعها لا يُوقَّع به على ما لم يعد المعروض
+        UnifiedAgreement::supersede($request);
+
         Activity::log('created', ($current ? 'أصدر مراجعةً جديدةً ' : 'أصدر وثيقةً مبدئيّةً ').$doc->number.' لطلب '.$request->company_name
             .($current ? ' — '.$reason : ''), ['business_id' => null, 'subject_id' => $request->id, 'subject_type' => 'signup_request']);
 
@@ -234,7 +240,7 @@ final class SignupDocuments
      *
      * @return array<string, mixed>
      */
-    private static function snapshot(array $payload, array $quote, int $revision, string $language): array
+    private static function snapshot(array $payload, array $quote, int $revision, string $language, ?array $design = null): array
     {
         $biz = (array) ($payload['business'] ?? []);
         $owner = (array) ($payload['owner'] ?? []);
@@ -252,6 +258,8 @@ final class SignupDocuments
             ],
             'provider' => PlatformDocuments::provider(),
             'platform' => PlatformBilling::snapshot(),
+            // تصميمُ الورقة يُجمَّد مع الوثيقة: تغييرُ التصميم لاحقًا لا يمسّ ما صدر (والأقدمُ بلا `paper` يبقى بقالبه)
+            'paper' => ['version' => PlatformPaper::VERSION, 'design' => PlatformInvoiceDesign::snapshot($design)],
             'quote' => $quote,
             'custom' => (bool) ($payload['agreement']['custom'] ?? false),
             'notes' => $payload['document']['public_notes'] ?? null,
@@ -270,11 +278,12 @@ final class SignupDocuments
      * ما يُقارَن لمعرفة أتغيّر الاتفاق — دون تاريخ الإصدار ورقم المراجعة ولغة الورقة.
      *
      * واللغةُ خارجَه لأنّ بصماتِ ما صدر قبل هذا الحقل حُسبت بدونه: إدخالُه يجعل كلَّ وثيقةٍ قديمةٍ
-     * «مختلفةً» عن نفسها فتُطلب لها مراجعةٌ بلا تغيير.
+     * «مختلفةً» عن نفسها فتُطلب لها مراجعةٌ بلا تغيير. وكذلك `paper` (تصميمُ الورقة): تغييرُ التصميم وحدَه
+     * ليس تغييرَ اتفاق فلا يُلزم مراجعةً جديدة.
      */
     private static function comparable(array $snapshot): array
     {
-        unset($snapshot['revision'], $snapshot['issued_at'], $snapshot['valid_until'], $snapshot['language']);
+        unset($snapshot['revision'], $snapshot['issued_at'], $snapshot['valid_until'], $snapshot['language'], $snapshot['paper']);
 
         return $snapshot;
     }
@@ -286,7 +295,8 @@ final class SignupDocuments
      */
     public static function language(): string
     {
-        return PlatformBilling::settings()['signup_quote_language'] === 'en' ? 'en' : 'ar';
+        // تصميمُ المنصّة هو المالك: إن لم تُضبط لغتُه تبعت إعدادَ «لغة وثيقة التسجيل» القديم
+        return PlatformInvoiceDesign::language();
     }
 
     /**
@@ -316,6 +326,13 @@ final class SignupDocuments
     /** الورقةُ نصًّا — مرسومةً من لقطتها لا من الكتالوج اليوم، وبلغتها هي لا بلغة الجلسة ولا الإعداد */
     public static function html(SignupRequestDocument $doc, array $with = []): string
     {
+        $snap = (array) $doc->snapshot;
+
+        // لقطةٌ بتصميمها المجمَّد تُرسم بمحرّك الورق نفسِه؛ والأقدمُ تبقى بقالبها القديم حرفًا
+        if ((int) ($snap['paper']['version'] ?? 0) >= PlatformPaper::VERSION) {
+            return PlatformPaper::html($snap, self::paperDoc($doc), $with);
+        }
+
         $was = app()->getLocale();
         app()->setLocale(self::languageOf($doc));
         try {
@@ -323,6 +340,69 @@ final class SignupDocuments
         } finally {
             app()->setLocale($was);
         }
+    }
+
+    /**
+     * ما تحتاجه الورقةُ من الوثيقة نفسِها — رقمُها وتواريخُها وحالُها ومرجعُ طلبها.
+     *
+     * @return array<string, mixed>
+     */
+    public static function paperDoc(SignupRequestDocument $doc): array
+    {
+        $snap = (array) $doc->snapshot;
+        $request = $doc->request;
+        $total = (float) ($snap['quote']['total'] ?? 0);
+        $paid = $request?->payment_status === 'paid';
+
+        return [
+            'kind' => 'preliminary', 'number' => $doc->number, 'language' => self::languageOf($doc),
+            'issued_at' => $snap['issued_at'] ?? null, 'due_at' => $snap['valid_until'] ?? null,
+            'status' => $total <= 0 ? 'waived' : ($paid ? 'paid' : 'unpaid'),
+            'paid' => $paid ? $total : 0.0, 'remaining' => $paid || $total <= 0 ? 0.0 : $total,
+            'agreement_number' => $request?->getAttribute('agreement_number'),
+            'request_ref' => $request?->ref,
+        ];
+    }
+
+    /**
+     * معاينةُ ما سيصدر لمسوّدةٍ لم تُحفظ — بلا كتابة صفٍّ ولا رقم.
+     *
+     * تبني العرضَ بلغة التصميم الحاليّة والتصميمِ الحاليّ (أو `$design` لم يُحفظ بعد)، وتُخرج لقطةً
+     * بالشكل الذي يصدر به المستند فعلًا — فالمعاينةُ والإصدارُ يمرّان من `snapshot()` نفسِه.
+     *
+     * @param  array<string, mixed>  $payload
+     *                                         ومعها الطلبُ (إن كانت المسوّدةُ محفوظةً) تحمل المعاينةُ مرجعَه ورقمَ المراجعة والرقمَ الذي سيصدر — فتطابق
+     *                                         الورقةَ التي ستصدر حرفًا (الرقمُ يُقرأ ولا يُحجز: المحجوزُ يُحجز عند الإصدار وحدَه).
+     * @param  array<string, mixed>|null  $design
+     * @return array{html: string, quote: array<string, mixed>}
+     */
+    public static function preview(array $payload, ?array $design = null, ?SignupRequest $request = null): array
+    {
+        $language = $design['language'] ?? self::language();
+        $language = $language === 'en' ? 'en' : 'ar';
+        $was = app()->getLocale();
+        app()->setLocale($language);
+        try {
+            $quote = SignupQuote::build($payload);
+        } catch (DomainException $e) {
+            throw ValidationException::withMessages(['subscription.plan_id' => $e->getMessage()]);
+        } finally {
+            app()->setLocale($was);
+        }
+
+        $snapshot = self::snapshot($payload, $quote, ($request?->currentDocument()?->revision ?? 0) + 1, $language, $design);
+        $number = $request ? self::nextNumber() : __('معاينة');
+
+        return [
+            'quote' => $quote,
+            'html' => PlatformPaper::html($snapshot, [
+                'kind' => 'preliminary', 'number' => $number, 'language' => $language,
+                'issued_at' => $snapshot['issued_at'], 'due_at' => $snapshot['valid_until'],
+                'status' => (float) $quote['total'] <= 0 ? 'waived' : 'unpaid',
+                'paid' => 0.0, 'remaining' => (float) $quote['total'],
+                'agreement_number' => $request?->getAttribute('agreement_number'), 'request_ref' => $request?->ref,
+            ]),
+        ];
     }
 
     public static function render(SignupRequestDocument $doc)

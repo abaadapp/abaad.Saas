@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/Components/u
 import { Input } from '@/Components/ui/input';
 import Field, { Select } from '@/Components/Field';
 import AccountCard from './partials/AccountCard';
+import SubscriptionFileCard from '@/Components/SubscriptionFileCard';
 import { BusinessDocuments, type BusinessDocumentsData } from './partials/BusinessDocuments';
 import WhatsAppCard, { type BusinessWhatsApp } from './partials/WhatsAppCard';
 import RecoveryCard, { type BusinessRecovery } from './partials/RecoveryCard';
@@ -522,7 +523,12 @@ export default function BusinessShow() {
                 </Card>
             )}
 
-            {tab === 'documents' && <BusinessDocuments documents={documents} />}
+            {tab === 'documents' && (
+                <>
+                    <SubscriptionFileCard stateUrl={route('super-admin.businesses.send-documents.state', business.id)} />
+                    <BusinessDocuments documents={documents} />
+                </>
+            )}
 
             {tab === 'attachments' && (
                 <Card className="mb-6 overflow-hidden">

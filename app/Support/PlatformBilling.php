@@ -36,6 +36,8 @@ final class PlatformBilling
         'signup_quote_valid_days' => ['nullable', 'integer', 'min:1', 'max:90'],
         'signup_quote_language' => ['nullable', 'in:ar,en'],
         'signup_quote_footer' => ['nullable', 'string', 'max:500'],
+        // اتفاقيةٌ موقّعةٌ شرطًا لإنشاء حساب الاشتراك المدفوع — الأصلُ مطفأ؛ ولا تُصدر اتفاقيةٌ ملزمةٌ من شروطٍ غير معتمدة
+        'signup_agreement_required' => ['nullable', 'in:0,1'],
     ];
 
     private const INLINE_MAX = 1024 * 1024;

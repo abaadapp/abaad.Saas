@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Jobs\SendSignupQuoteWhatsApp;
 use App\Models\CrmLead;
 use App\Models\Setting;
+use App\Models\SignupRequest;
 use App\Models\SignupRequestSend;
 use App\Models\User;
 use App\Support\PlatformBilling;
@@ -27,7 +28,23 @@ use Tests\TestCase;
 class ASignupDocumentLeavesFromAbaadsNumberOutsideTheTransactionTest extends TestCase
 {
     use RefreshDatabase;
-    use SignupRequestFixtures;
+    use SignupRequestFixtures {
+        issued as issuedOutsideTheWindow;
+    }
+
+    /**
+     * وثيقةٌ صادرةٌ والعميلُ كتب لرقم أبعاد للتوّ — نافذةُ المحادثة مفتوحة.
+     *
+     * الإرسالُ الآليّ صار داخلَ النافذة وحدَها (قرار المالك 2026-12-17: لا قالبَ Meta لهذا المسار)؛ فاختباراتُ
+     * آليّة الإرسال (الطابور، عدمُ التكرار، حالُ التسليم) تجري داخلَها. وما خارجَها له اختبارُه بالاسم.
+     */
+    protected function issued(array $over = []): SignupRequest
+    {
+        $r = $this->issuedOutsideTheWindow($over);
+        CrmLead::whereKey($r->crm_lead_id)->update(['whatsapp_window_at' => now()]);
+
+        return $r;
+    }
 
     protected function setUp(): void
     {
@@ -143,7 +160,7 @@ class ASignupDocumentLeavesFromAbaadsNumberOutsideTheTransactionTest extends Tes
         // المهمّةُ تُعاد (عاملٌ مات بعد الإرسال): لا تُرسل ثانيةً
         (new SendSignupQuoteWhatsApp($one['send']->id))->handle();
 
-        Http::assertSentCount(3); // قراءتا القالب (عند الطلب وفي المهمّة) + رسالةٌ واحدة
+        Http::assertSentCount(1); // رسالةٌ واحدة — ولا قراءةَ قالبٍ بعد قرار 2026-12-17 (كانت 3: قراءتا القالب + الرسالة)
         $this->assertSame(1, SignupRequestSend::count());
     }
 
@@ -213,41 +230,32 @@ class ASignupDocumentLeavesFromAbaadsNumberOutsideTheTransactionTest extends Tes
             && $req['document']['id'] === 'MEDIA-1' && $req['document']['filename'] === $doc->number.'.pdf');
     }
 
-    public function test_outside_the_window_the_file_needs_its_own_approved_template_and_carries_the_real_pdf(): void
+    /**
+     * كان خارجَ النافذة يخرج بقالب Meta معتمَد. قرارُ المالك النهائيّ (2026-12-17): لا يُنشأ القالبان ولا يُقدَّمان،
+     * واعتمادُ قالبٍ ليس شرطًا لشيء — فخارجَ النافذة لا إرسالَ آليًّا ولو وُجد قالبٌ معتمَد، ويُدلّ على اليدويّ.
+     */
+    public function test_outside_the_window_nothing_is_sent_no_template_is_read_and_the_manual_way_is_offered(): void
     {
         $this->salesLine();
-        $r = $this->issued();
+        $r = $this->issuedOutsideTheWindow();
         $doc = $r->currentDocument();
-
-        // قالبُ الرابط معتمَدٌ وقالبُ الملفّ لا: الملفُّ غيرُ متاحٍ بسببه، ويُعرض البديلُ اليدويّ
-        $names = [SignupQuoteWhatsApp::TEMPLATE];
+        Queue::fake();
         Http::fake([
-            '*/message_templates*' => function () use (&$names) {
-                return Http::response($this->approvedTemplates($names));
-            },
+            '*/message_templates*' => Http::response($this->approvedTemplates()),
             '*/media' => Http::response(['id' => 'MEDIA-2']),
             '*/messages' => Http::response(['messages' => [['id' => 'wamid.P']]]),
         ]);
-        $out = SignupQuoteWhatsApp::send($doc, $this->platform, 'ar', SignupQuoteWhatsApp::PDF);
-        $this->assertSame('unavailable', $out['state']);
-        $this->assertStringContainsString(SignupQuoteWhatsApp::TEMPLATE_PDF, (string) $out['message']);
-        $this->assertNotNull($out['manual_url']);
-        Http::assertNotSent(fn ($req) => str_ends_with($req->url(), '/messages'));
 
-        // اعتُمد قالبُ الملفّ
-        $names[] = SignupQuoteWhatsApp::TEMPLATE_PDF;
-        $out = SignupQuoteWhatsApp::send($doc, $this->platform, 'ar', SignupQuoteWhatsApp::PDF);
-        $this->assertSame('queued', $out['state']);
-        Http::assertSent(function ($req) use ($doc) {
-            if (! str_ends_with($req->url(), '/messages')) {
-                return false;
-            }
-            $header = collect($req['template']['components'])->firstWhere('type', 'header');
-
-            return $req['template']['name'] === SignupQuoteWhatsApp::TEMPLATE_PDF
-                && $header['parameters'][0]['document']['id'] === 'MEDIA-2'
-                && $header['parameters'][0]['document']['filename'] === $doc->number.'.pdf';
-        });
+        foreach ([SignupQuoteWhatsApp::LINK, SignupQuoteWhatsApp::PDF] as $kind) {
+            $out = SignupQuoteWhatsApp::send($doc, $this->platform, 'ar', $kind);
+            $this->assertSame('unavailable', $out['state'], $kind);
+            $this->assertStringContainsString('مغلقة', (string) $out['message']);
+            $this->assertStringNotContainsString('قالب', (string) $out['message']);
+            $this->assertNotNull($out['manual_url']);
+        }
+        $this->assertSame('unavailable', $r->fresh()->send_status, 'فتحُ واتساب أو نسخُ الرابط ليس إرسالًا');
+        Queue::assertNothingPushed();
+        Http::assertNothingSent();
     }
 
     public function test_a_file_that_was_never_archived_is_not_sent_as_if_it_were(): void

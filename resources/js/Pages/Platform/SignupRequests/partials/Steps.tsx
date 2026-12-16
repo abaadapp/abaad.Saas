@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { usePage } from "@inertiajs/react";
 import {
     Check,
@@ -15,13 +15,21 @@ import { Card } from "@/Components/ui/card";
 import { Input } from "@/Components/ui/input";
 import { PasswordInput } from "@/Components/ui/password-input";
 import { UsernameInput } from "@/Components/ui/username-input";
+import PlatformInvoiceWorkbench from "@/Components/PlatformInvoiceWorkbench";
 import SectorIcon from "@/Components/SectorIcon";
+import UnifiedAgreementPanel from "@/Components/UnifiedAgreementPanel";
 import { money } from "@/lib/format";
 import { useTranslate } from "@/lib/i18n";
 import { randomPassword } from "@/lib/password";
 import type { Currency, PageProps } from "@/types";
 import type { BusinessOptions } from "../../Businesses/partials/BusinessForm";
-import { STEP_LABELS, type AddonRow, type Draft, type StepKey } from "./wizard";
+import {
+    STEP_LABELS,
+    toPayload,
+    type AddonRow,
+    type Draft,
+    type StepKey,
+} from "./wizard";
 
 /* ───────────── ما يرسله الخادم ───────────── */
 
@@ -1527,6 +1535,10 @@ export function InvoiceStep({
     const [file, setFile] = useState<File | null>(null);
     const [note, setNote] = useState("");
     const [fileError, setFileError] = useState<string | null>(null);
+    const currency =
+        usePage<PageProps<{ currency: Currency }>>().props.currency;
+    // حمولةُ المعاينة تتغيّر بتغيّر المسوّدة وحدَه — وإلّا أُعيد رسمُ الورقة مع كلّ رسمٍ للشاشة
+    const previewPayload = useMemo(() => toPayload(draft), [draft]);
 
     if (draft.subscription.mode !== "paid") {
         return (
@@ -1575,445 +1587,485 @@ export function InvoiceStep({
     };
 
     return (
-        <div className="space-y-4" data-testid="step-invoice">
-            <Card className="space-y-4 p-6">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold">
-                        {t("الفاتورة المبدئية")}
-                    </h3>
-                    {doc && (
-                        <span className="text-[13px]" dir="ltr">
-                            {doc.number} · r{doc.revision}
-                        </span>
-                    )}
-                </div>
-                <p className="text-[12px] text-[#6b7280]">
-                    {t(
-                        "مستند اشتراكٍ مبدئيّ يُرسَل قبل إنشاء الحساب — ليس فاتورةً ضريبية ولا يُحتسب إيرادًا. تصدر الفاتورة الرسمية عند إنشاء الشركة.",
-                    )}
-                </p>
-
-                {outdated && (
-                    <p
-                        role="alert"
-                        data-testid="outdated-warning"
-                        className="rounded-lg border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-[13px] font-medium text-[#92400e]"
-                    >
+        <PlatformInvoiceWorkbench
+            payload={previewPayload}
+            currency={currency}
+            requestId={detail?.id ?? null}
+        >
+            <div className="space-y-4" data-testid="step-invoice">
+                <Card className="space-y-4 p-6">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="text-sm font-semibold">
+                            {t("الفاتورة المبدئية")}
+                        </h3>
+                        {doc && (
+                            <span className="text-[13px]" dir="ltr">
+                                {doc.number} · r{doc.revision}
+                            </span>
+                        )}
+                    </div>
+                    <p className="text-[12px] text-[#6b7280]">
                         {t(
-                            "تغيّر الاتفاق بعد إصدار الوثيقة — الاعتمادُ السابق سقط؛ أصدر مراجعةً جديدةً بسبب ثمّ اعتمدها",
+                            "مستند اشتراكٍ مبدئيّ يُرسَل قبل إنشاء الحساب — ليس فاتورةً ضريبية ولا يُحتسب إيرادًا. تصدر الفاتورة الرسمية عند إنشاء الشركة.",
                         )}
                     </p>
-                )}
 
-                <Grid>
-                    <Field
-                        label="صالح لمدة (أيام)"
-                        error={errors["document.valid_days"]}
-                    >
-                        <Input
-                            type="number"
-                            min={1}
-                            max={90}
-                            dir="ltr"
-                            value={draft.document.valid_days}
-                            disabled={locked}
-                            onChange={(e) =>
-                                set("document.valid_days", e.target.value)
-                            }
-                        />
-                    </Field>
-                    <Field
-                        label="ملاحظات الاتفاق (تظهر للعميل)"
-                        error={errors["document.public_notes"]}
-                    >
-                        <textarea
-                            className={textarea}
-                            rows={2}
-                            value={draft.document.public_notes}
-                            disabled={locked}
-                            onChange={(e) =>
-                                set("document.public_notes", e.target.value)
-                            }
-                        />
-                    </Field>
-                </Grid>
-
-                {doc && (outdated || detail?.document_status === "issued") && (
-                    <Field
-                        label={
-                            outdated
-                                ? "سبب تعديل الوثيقة"
-                                : "سبب إصدار مراجعة جديدة"
-                        }
-                        required={outdated}
-                        error={errors.reason}
-                    >
-                        <Input
-                            value={reason}
-                            disabled={locked}
-                            onChange={(e) => setReason(e.target.value)}
-                            placeholder={t(
-                                "مثال: أُضيفت رسوم تأسيس بطلب العميل",
+                    {outdated && (
+                        <p
+                            role="alert"
+                            data-testid="outdated-warning"
+                            className="rounded-lg border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-[13px] font-medium text-[#92400e]"
+                        >
+                            {t(
+                                "تغيّر الاتفاق بعد إصدار الوثيقة — الاعتمادُ السابق سقط؛ أصدر مراجعةً جديدةً بسبب ثمّ اعتمدها",
                             )}
-                        />
-                    </Field>
-                )}
-
-                <div className="flex flex-wrap gap-2">
-                    <Button
-                        disabled={
-                            busy ||
-                            locked ||
-                            !quote ||
-                            (!!doc && !outdated) ||
-                            reasonMissing
-                        }
-                        onClick={() => act("issue", { reason })}
-                    >
-                        <FileText />
-                        {doc
-                            ? t("إصدار مراجعة جديدة")
-                            : t("إصدار الفاتورة المبدئية")}
-                    </Button>
-                    {doc && (
-                        <>
-                            <Button variant="outline" asChild>
-                                <a
-                                    href={doc.pdf}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                >
-                                    <ExternalLink />
-                                    {t("معاينة / تحميل PDF")}
-                                </a>
-                            </Button>
-                            <Button
-                                variant="outline"
-                                onClick={() =>
-                                    window
-                                        .open(doc.pdf, "_blank")
-                                        ?.addEventListener(
-                                            "load",
-                                            function (this: Window) {
-                                                this.print();
-                                            },
-                                        )
-                                }
-                            >
-                                <Printer />
-                                {t("طباعة")}
-                            </Button>
-                            {doc.url && doc.link_open ? (
-                                <CopyButton
-                                    text={doc.url}
-                                    label="نسخ الرابط الآمن"
-                                    variant="outline"
-                                />
-                            ) : null}
-                            <Button
-                                variant="outline"
-                                disabled={busy || locked}
-                                onClick={() => act("link")}
-                            >
-                                <RefreshCw />
-                                {doc.link_open
-                                    ? t("تجديد الرابط")
-                                    : t("إعادة إصدار الرابط")}
-                            </Button>
-                            {doc.link_open && (
-                                <Button
-                                    variant="ghost"
-                                    disabled={busy || locked}
-                                    onClick={() =>
-                                        act("link", { revoke: true })
-                                    }
-                                >
-                                    {t("إلغاء الرابط")}
-                                </Button>
-                            )}
-                        </>
+                        </p>
                     )}
-                </div>
 
-                {doc && (
-                    <div className="text-[13px]" data-testid="pdf-status">
-                        {doc.pdf_status === "archived" && (
-                            <span className="text-[#166534]">
-                                {t("ملفّ الوثيقة مؤرشف")}
-                            </span>
-                        )}
-                        {doc.pdf_status === "pending" && (
-                            <span className="text-[#6b7280]">
-                                {t("ملفّ الوثيقة لم يُؤرشف بعد")}
-                            </span>
-                        )}
-                        {doc.pdf_status === "failed" && (
-                            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[#991b1b]">
-                                <span>
-                                    {t("تعذّرت أرشفة ملفّ الوثيقة")}
-                                    {doc.pdf_error ? `: ${doc.pdf_error}` : ""}
-                                </span>
-                                <Button
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={busy}
-                                    onClick={() =>
-                                        act("archive", { docId: doc.id })
-                                    }
-                                >
-                                    {t("إعادة الأرشفة")}
-                                </Button>
-                            </div>
-                        )}
-                    </div>
-                )}
+                    <Grid>
+                        <Field
+                            label="صالح لمدة (أيام)"
+                            error={errors["document.valid_days"]}
+                        >
+                            <Input
+                                type="number"
+                                min={1}
+                                max={90}
+                                dir="ltr"
+                                value={draft.document.valid_days}
+                                disabled={locked}
+                                onChange={(e) =>
+                                    set("document.valid_days", e.target.value)
+                                }
+                            />
+                        </Field>
+                        <Field
+                            label="ملاحظات الاتفاق (تظهر للعميل)"
+                            error={errors["document.public_notes"]}
+                        >
+                            <textarea
+                                className={textarea}
+                                rows={2}
+                                value={draft.document.public_notes}
+                                disabled={locked}
+                                onChange={(e) =>
+                                    set("document.public_notes", e.target.value)
+                                }
+                            />
+                        </Field>
+                    </Grid>
 
-                {doc && (
-                    <div className="space-y-2 border-t pt-3">
-                        <div className="flex flex-wrap items-end gap-2">
-                            <Field label="لغة الرسالة">
-                                <Select
-                                    className="w-32"
-                                    value={language}
-                                    onChange={(e) =>
-                                        setLanguage(e.target.value)
-                                    }
-                                    options={[
-                                        { value: "ar", label: "العربية" },
-                                        { value: "en", label: "English" },
-                                    ]}
+                    {doc &&
+                        (outdated || detail?.document_status === "issued") && (
+                            <Field
+                                label={
+                                    outdated
+                                        ? "سبب تعديل الوثيقة"
+                                        : "سبب إصدار مراجعة جديدة"
+                                }
+                                required={outdated}
+                                error={errors.reason}
+                            >
+                                <Input
+                                    value={reason}
+                                    disabled={locked}
+                                    onChange={(e) => setReason(e.target.value)}
+                                    placeholder={t(
+                                        "مثال: أُضيفت رسوم تأسيس بطلب العميل",
+                                    )}
                                 />
                             </Field>
-                            <Button
-                                variant="success"
-                                disabled={busy || locked || outdated}
-                                onClick={() => send("link")}
-                            >
-                                <MessageCircle />
-                                {t("إرسال الرابط عبر واتساب")}
-                            </Button>
-                            <Button
-                                variant="success"
-                                disabled={busy || locked || outdated}
-                                onClick={() => send("pdf")}
-                            >
-                                <MessageCircle />
-                                {t("إرسال ملف PDF عبر واتساب")}
-                            </Button>
-                        </div>
-                        {ready?.link && (
-                            <p
-                                className="text-[12px] text-[#92400e]"
-                                data-testid="send-ready-link"
-                            >
-                                {t("الرابط:")} {ready.link}
-                            </p>
                         )}
-                        {ready?.pdf && (
-                            <p
-                                className="text-[12px] text-[#92400e]"
-                                data-testid="send-ready-pdf"
-                            >
-                                {t("ملف PDF:")} {ready.pdf}
-                            </p>
-                        )}
-                    </div>
-                )}
 
-                {last && (
-                    <div
-                        role="status"
-                        data-testid="last-send"
-                        data-state={last.state}
-                        className={`rounded-lg border px-3 py-2 text-[13px] ${
-                            ["sent", "delivered", "read"].includes(last.state)
-                                ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]"
-                                : last.state === "queued"
-                                  ? "border-[#fde68a] bg-[#fffbeb] text-[#92400e]"
-                                  : "border-[#fecaca] bg-[#fef2f2] text-[#991b1b]"
-                        }`}
-                    >
-                        {last.state === "queued"
-                            ? t("وُضعت في طابور الإرسال — بانتظار تأكيد واتساب")
-                            : ["sent", "delivered", "read"].includes(last.state)
-                              ? t(sendLabel(last.state))
-                              : (last.message ?? t(sendLabel(last.state)))}
-                        {last.manual_url &&
-                            !["queued", "sent", "delivered", "read"].includes(
-                                last.state,
-                            ) && (
-                                <>
-                                    {" — "}
-                                    {t("شارك يدويًّا:")}{" "}
+                    <div className="flex flex-wrap gap-2">
+                        <Button
+                            disabled={
+                                busy ||
+                                locked ||
+                                !quote ||
+                                (!!doc && !outdated) ||
+                                reasonMissing
+                            }
+                            onClick={() => act("issue", { reason })}
+                        >
+                            <FileText />
+                            {doc
+                                ? t("إصدار مراجعة جديدة")
+                                : t("إصدار الفاتورة المبدئية")}
+                        </Button>
+                        {doc && (
+                            <>
+                                <Button variant="outline" asChild>
                                     <a
-                                        className="underline"
-                                        href={last.manual_url}
+                                        href={doc.pdf}
                                         target="_blank"
                                         rel="noreferrer"
                                     >
-                                        {t("فتح واتساب بالرسالة")}
+                                        <ExternalLink />
+                                        {t("معاينة / تحميل PDF")}
                                     </a>
-                                </>
-                            )}
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    onClick={() =>
+                                        window
+                                            .open(doc.pdf, "_blank")
+                                            ?.addEventListener(
+                                                "load",
+                                                function (this: Window) {
+                                                    this.print();
+                                                },
+                                            )
+                                    }
+                                >
+                                    <Printer />
+                                    {t("طباعة")}
+                                </Button>
+                                {doc.url && doc.link_open ? (
+                                    <CopyButton
+                                        text={doc.url}
+                                        label="نسخ الرابط الآمن"
+                                        variant="outline"
+                                    />
+                                ) : null}
+                                <Button
+                                    variant="outline"
+                                    disabled={busy || locked}
+                                    onClick={() => act("link")}
+                                >
+                                    <RefreshCw />
+                                    {doc.link_open
+                                        ? t("تجديد الرابط")
+                                        : t("إعادة إصدار الرابط")}
+                                </Button>
+                                {doc.link_open && (
+                                    <Button
+                                        variant="ghost"
+                                        disabled={busy || locked}
+                                        onClick={() =>
+                                            act("link", { revoke: true })
+                                        }
+                                    >
+                                        {t("إلغاء الرابط")}
+                                    </Button>
+                                )}
+                            </>
+                        )}
                     </div>
+
+                    {doc && (
+                        <div className="text-[13px]" data-testid="pdf-status">
+                            {doc.pdf_status === "archived" && (
+                                <span className="text-[#166534]">
+                                    {t("ملفّ الوثيقة مؤرشف")}
+                                </span>
+                            )}
+                            {doc.pdf_status === "pending" && (
+                                <span className="text-[#6b7280]">
+                                    {t("ملفّ الوثيقة لم يُؤرشف بعد")}
+                                </span>
+                            )}
+                            {doc.pdf_status === "failed" && (
+                                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[#991b1b]">
+                                    <span>
+                                        {t("تعذّرت أرشفة ملفّ الوثيقة")}
+                                        {doc.pdf_error
+                                            ? `: ${doc.pdf_error}`
+                                            : ""}
+                                    </span>
+                                    <Button
+                                        size="sm"
+                                        variant="outline"
+                                        disabled={busy}
+                                        onClick={() =>
+                                            act("archive", { docId: doc.id })
+                                        }
+                                    >
+                                        {t("إعادة الأرشفة")}
+                                    </Button>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {doc && (
+                        <div className="space-y-2 border-t pt-3">
+                            <div className="flex flex-wrap items-end gap-2">
+                                <Field label="لغة الرسالة">
+                                    <Select
+                                        className="w-32"
+                                        value={language}
+                                        onChange={(e) =>
+                                            setLanguage(e.target.value)
+                                        }
+                                        options={[
+                                            { value: "ar", label: "العربية" },
+                                            { value: "en", label: "English" },
+                                        ]}
+                                    />
+                                </Field>
+                                <Button
+                                    variant="success"
+                                    disabled={busy || locked || outdated}
+                                    onClick={() => send("link")}
+                                >
+                                    <MessageCircle />
+                                    {t("إرسال الرابط عبر واتساب")}
+                                </Button>
+                                <Button
+                                    variant="success"
+                                    disabled={busy || locked || outdated}
+                                    onClick={() => send("pdf")}
+                                >
+                                    <MessageCircle />
+                                    {t("إرسال ملف PDF عبر واتساب")}
+                                </Button>
+                            </div>
+                            {ready?.link && (
+                                <p
+                                    className="text-[12px] text-[#92400e]"
+                                    data-testid="send-ready-link"
+                                >
+                                    {t("الرابط:")} {ready.link}
+                                </p>
+                            )}
+                            {ready?.pdf && (
+                                <p
+                                    className="text-[12px] text-[#92400e]"
+                                    data-testid="send-ready-pdf"
+                                >
+                                    {t("ملف PDF:")} {ready.pdf}
+                                </p>
+                            )}
+                        </div>
+                    )}
+
+                    {last && (
+                        <div
+                            role="status"
+                            data-testid="last-send"
+                            data-state={last.state}
+                            className={`rounded-lg border px-3 py-2 text-[13px] ${
+                                ["sent", "delivered", "read"].includes(
+                                    last.state,
+                                )
+                                    ? "border-[#bbf7d0] bg-[#f0fdf4] text-[#166534]"
+                                    : last.state === "queued"
+                                      ? "border-[#fde68a] bg-[#fffbeb] text-[#92400e]"
+                                      : "border-[#fecaca] bg-[#fef2f2] text-[#991b1b]"
+                            }`}
+                        >
+                            {last.state === "queued"
+                                ? t(
+                                      "وُضعت في طابور الإرسال — بانتظار تأكيد واتساب",
+                                  )
+                                : ["sent", "delivered", "read"].includes(
+                                        last.state,
+                                    )
+                                  ? t(sendLabel(last.state))
+                                  : (last.message ?? t(sendLabel(last.state)))}
+                            {last.manual_url &&
+                                ![
+                                    "queued",
+                                    "sent",
+                                    "delivered",
+                                    "read",
+                                ].includes(last.state) && (
+                                    <>
+                                        {" — "}
+                                        {t("شارك يدويًّا:")}{" "}
+                                        <a
+                                            className="underline"
+                                            href={last.manual_url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                        >
+                                            {t("فتح واتساب بالرسالة")}
+                                        </a>
+                                    </>
+                                )}
+                        </div>
+                    )}
+
+                    {doc && (doc.sends ?? []).length > 0 && (
+                        <div data-testid="send-history">
+                            <h4 className="mb-1 text-[13px] font-semibold">
+                                {t("سجلّ الإرسال")}
+                            </h4>
+                            <ul className="divide-y text-[12px]">
+                                {(doc.sends ?? []).map((s, i) => (
+                                    <li
+                                        key={s.id ?? i}
+                                        className="flex flex-wrap justify-between gap-2 py-1.5"
+                                    >
+                                        <span>
+                                            {s.kind === "pdf"
+                                                ? t("ملف PDF")
+                                                : t("الرابط")}{" "}
+                                            —{" "}
+                                            <strong>
+                                                {t(sendLabel(s.status))}
+                                            </strong>
+                                            {s.error ? ` (${s.error})` : ""}
+                                        </span>
+                                        <span
+                                            className="text-[#6b7280]"
+                                            dir="ltr"
+                                        >
+                                            {(
+                                                s.read_at ??
+                                                s.delivered_at ??
+                                                s.sent_at ??
+                                                s.at ??
+                                                ""
+                                            )
+                                                .slice(0, 16)
+                                                .replace("T", " ")}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    )}
+                </Card>
+
+                {quote && (
+                    <Card className="p-6">
+                        <QuoteTable quote={quote} />
+                    </Card>
                 )}
 
-                {doc && (doc.sends ?? []).length > 0 && (
-                    <div data-testid="send-history">
-                        <h4 className="mb-1 text-[13px] font-semibold">
-                            {t("سجلّ الإرسال")}
-                        </h4>
-                        <ul className="divide-y text-[12px]">
-                            {(doc.sends ?? []).map((s, i) => (
+                {detail && (
+                    <Card className="space-y-3 p-6">
+                        <h3 className="text-sm font-semibold">{t("السداد")}</h3>
+                        <PaymentPanel
+                            detail={detail}
+                            errors={errors}
+                            act={act}
+                            busy={busy}
+                        />
+                    </Card>
+                )}
+
+                {detail && (
+                    <Card className="space-y-3 p-6" data-testid="attachments">
+                        <h3 className="text-sm font-semibold">
+                            {t("المرفقات")}
+                        </h3>
+                        {(detail.attachments ?? []).length === 0 && (
+                            <p className="text-[13px] text-[#6b7280]">
+                                {t("لا مرفقات.")}
+                            </p>
+                        )}
+                        <ul className="divide-y text-[13px]">
+                            {(detail.attachments ?? []).map((a) => (
                                 <li
-                                    key={s.id ?? i}
-                                    className="flex flex-wrap justify-between gap-2 py-1.5"
+                                    key={a.id}
+                                    className="flex flex-wrap items-center justify-between gap-2 py-2"
                                 >
-                                    <span>
-                                        {s.kind === "pdf"
-                                            ? t("ملف PDF")
-                                            : t("الرابط")}{" "}
-                                        —{" "}
-                                        <strong>
-                                            {t(sendLabel(s.status))}
-                                        </strong>
-                                        {s.error ? ` (${s.error})` : ""}
-                                    </span>
-                                    <span className="text-[#6b7280]" dir="ltr">
-                                        {(
-                                            s.read_at ??
-                                            s.delivered_at ??
-                                            s.sent_at ??
-                                            s.at ??
-                                            ""
-                                        )
-                                            .slice(0, 16)
-                                            .replace("T", " ")}
+                                    <a
+                                        className="underline"
+                                        href={a.url}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                    >
+                                        {a.name}
+                                    </a>
+                                    <span className="text-[12px] text-[#6b7280]">
+                                        {a.note ? `${a.note} · ` : ""}
+                                        {Math.max(
+                                            1,
+                                            Math.round(a.size / 1024),
+                                        )}{" "}
+                                        KB
+                                        {a.by ? ` · ${a.by}` : ""}
                                     </span>
                                 </li>
                             ))}
                         </ul>
-                    </div>
-                )}
-            </Card>
-
-            {quote && (
-                <Card className="p-6">
-                    <QuoteTable quote={quote} />
-                </Card>
-            )}
-
-            {detail && (
-                <Card className="space-y-3 p-6">
-                    <h3 className="text-sm font-semibold">{t("السداد")}</h3>
-                    <PaymentPanel
-                        detail={detail}
-                        errors={errors}
-                        act={act}
-                        busy={busy}
-                    />
-                </Card>
-            )}
-
-            {detail && (
-                <Card className="space-y-3 p-6" data-testid="attachments">
-                    <h3 className="text-sm font-semibold">{t("المرفقات")}</h3>
-                    {(detail.attachments ?? []).length === 0 && (
-                        <p className="text-[13px] text-[#6b7280]">
-                            {t("لا مرفقات.")}
-                        </p>
-                    )}
-                    <ul className="divide-y text-[13px]">
-                        {(detail.attachments ?? []).map((a) => (
-                            <li
-                                key={a.id}
-                                className="flex flex-wrap items-center justify-between gap-2 py-2"
+                        <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+                            <Field
+                                label="ملفّ مرفق"
+                                error={fileError ?? undefined}
                             >
-                                <a
-                                    className="underline"
-                                    href={a.url}
-                                    target="_blank"
-                                    rel="noreferrer"
+                                <input
+                                    type="file"
+                                    data-testid="attach-file"
+                                    accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx"
+                                    className="w-full text-sm"
+                                    onChange={(e) =>
+                                        setFile(e.target.files?.[0] ?? null)
+                                    }
+                                />
+                            </Field>
+                            <Field label="ملاحظة">
+                                <Input
+                                    value={note}
+                                    maxLength={255}
+                                    onChange={(e) => setNote(e.target.value)}
+                                />
+                            </Field>
+                            <div className="flex items-end">
+                                <Button
+                                    variant="outline"
+                                    disabled={busy || !file}
+                                    onClick={upload}
                                 >
-                                    {a.name}
-                                </a>
-                                <span className="text-[12px] text-[#6b7280]">
-                                    {a.note ? `${a.note} · ` : ""}
-                                    {Math.max(1, Math.round(a.size / 1024))} KB
-                                    {a.by ? ` · ${a.by}` : ""}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
-                    <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-                        <Field label="ملفّ مرفق" error={fileError ?? undefined}>
-                            <input
-                                type="file"
-                                data-testid="attach-file"
-                                accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.xls,.xlsx"
-                                className="w-full text-sm"
-                                onChange={(e) =>
-                                    setFile(e.target.files?.[0] ?? null)
-                                }
-                            />
-                        </Field>
-                        <Field label="ملاحظة">
-                            <Input
-                                value={note}
-                                maxLength={255}
-                                onChange={(e) => setNote(e.target.value)}
-                            />
-                        </Field>
-                        <div className="flex items-end">
-                            <Button
-                                variant="outline"
-                                disabled={busy || !file}
-                                onClick={upload}
-                            >
-                                {t("رفع المرفق")}
-                            </Button>
+                                    {t("رفع المرفق")}
+                                </Button>
+                            </div>
                         </div>
-                    </div>
-                    <p className="text-[12px] text-[#9ca3af]">
-                        {t("PDF وصور وWord وExcel — حتى 10 ميغابايت للملف.")}
-                    </p>
-                </Card>
-            )}
+                        <p className="text-[12px] text-[#9ca3af]">
+                            {t(
+                                "PDF وصور وWord وExcel — حتى 10 ميغابايت للملف.",
+                            )}
+                        </p>
+                    </Card>
+                )}
 
-            {detail && detail.revisions.length > 0 && (
-                <Card className="p-6">
-                    <h3 className="mb-2 text-sm font-semibold">
-                        {t("النسخ والمراجعات")}
-                    </h3>
-                    <ul className="divide-y text-[13px]">
-                        {detail.revisions.map((r) => (
-                            <li
-                                key={r.id}
-                                className="flex flex-wrap items-center justify-between gap-2 py-2"
-                            >
-                                <span dir="ltr">
-                                    {r.number} · r{r.revision}
-                                </span>
-                                <span className="text-[#6b7280]">
-                                    {r.status === "issued"
-                                        ? t("المعتمدة")
-                                        : t("مستبدَلة")}
-                                    {r.reason ? ` — ${r.reason}` : ""}
-                                </span>
-                                <a
-                                    className="underline"
-                                    href={r.pdf}
-                                    target="_blank"
-                                    rel="noreferrer"
+                {detail && detail.revisions.length > 0 && (
+                    <Card className="p-6">
+                        <h3 className="mb-2 text-sm font-semibold">
+                            {t("النسخ والمراجعات")}
+                        </h3>
+                        <ul className="divide-y text-[13px]">
+                            {detail.revisions.map((r) => (
+                                <li
+                                    key={r.id}
+                                    className="flex flex-wrap items-center justify-between gap-2 py-2"
                                 >
-                                    PDF
-                                </a>
-                            </li>
-                        ))}
-                    </ul>
-                </Card>
-            )}
-        </div>
+                                    <span dir="ltr">
+                                        {r.number} · r{r.revision}
+                                    </span>
+                                    <span className="text-[#6b7280]">
+                                        {r.status === "issued"
+                                            ? t("المعتمدة")
+                                            : t("مستبدَلة")}
+                                        {r.reason ? ` — ${r.reason}` : ""}
+                                    </span>
+                                    <a
+                                        className="underline"
+                                        href={r.pdf}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                    >
+                                        PDF
+                                    </a>
+                                </li>
+                            ))}
+                        </ul>
+                    </Card>
+                )}
+                {detail?.id && doc && (
+                    <UnifiedAgreementPanel
+                        requestId={detail.id}
+                        mode="full"
+                        locked={locked}
+                        refreshKey={`${doc.number}-${doc.revision}-${detail.document_status}`}
+                    />
+                )}
+            </div>
+        </PlatformInvoiceWorkbench>
     );
 }
 
@@ -2399,6 +2451,14 @@ export function ReviewStep({
                         )}
                 </div>
 
+                {detail?.id && draft.subscription.mode === "paid" && (
+                    <UnifiedAgreementPanel
+                        requestId={detail.id}
+                        mode="status"
+                        locked={!!detail.business_id}
+                        refreshKey={`${detail.document_status}-${detail.approval_status}`}
+                    />
+                )}
                 {detail && (
                     <PaymentPanel
                         detail={detail}

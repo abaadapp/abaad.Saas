@@ -71,8 +71,10 @@ interface Props {
         pdf_hash: string | null;
         intact: boolean | null;
         signature: string | null;
-        link: string;
-        whatsapp: string;
+        /** الاتفاقيةُ الموحّدة: رابطُها يُرى مرّةً عند الإصدار أو التجديد — وإلّا null ويُطلب رابطٌ جديد */
+        link: string | null;
+        whatsapp: string | null;
+        reissue_url?: string | null;
         renews: { id: number; number: string; url: string } | null;
         renewals: { id: number; number: string; url: string; state_label: string }[];
         can_renew: boolean;
@@ -159,27 +161,40 @@ export default function DocumentShow() {
                         {doc.state !== 'signed' && doc.state !== 'cancelled' && (
                             <div className="space-y-2" data-testid="document-link">
                                 <div className="text-[13px] font-medium text-[#111]">{t('رابط التوقيع — أرسله للعميل')}</div>
-                                <code
-                                    dir="ltr"
-                                    className="no-scrollbar block overflow-x-auto whitespace-nowrap rounded-[8px] bg-[#f4f4f5] px-3 py-2 text-[12.5px]"
-                                >
-                                    {doc.link}
-                                </code>
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <CopyButton text={doc.link} label="نسخ رابط التوقيع" done="نُسخ الرابط" size="md" onCopied={() => shared('copy')} />
-                                    <Button variant="outline" asChild>
-                                        <a href={doc.whatsapp} target="_blank" rel="noreferrer" onClick={() => shared('whatsapp')}>
-                                            <MessageCircle />
-                                            {t('إرسال عبر واتساب')}
-                                        </a>
-                                    </Button>
-                                    <Button variant="ghost" size="sm" asChild>
-                                        <a href={doc.link} target="_blank" rel="noreferrer">
-                                            <ExternalLink />
-                                            {t('معاينة')}
-                                        </a>
-                                    </Button>
-                                </div>
+                                {doc.link ? (
+                                    <>
+                                      <code
+                                          dir="ltr"
+                                          className="no-scrollbar block overflow-x-auto whitespace-nowrap rounded-[8px] bg-[#f4f4f5] px-3 py-2 text-[12.5px]"
+                                      >
+                                          {doc.link}
+                                      </code>
+                                      <div className="flex flex-wrap items-center gap-2">
+                                          <CopyButton text={doc.link} label="نسخ رابط التوقيع" done="نُسخ الرابط" size="md" onCopied={() => shared('copy')} />
+                                          <Button variant="outline" asChild>
+                                              <a href={doc.whatsapp ?? undefined} target="_blank" rel="noreferrer" onClick={() => shared('whatsapp')}>
+                                                  <MessageCircle />
+                                                  {t('إرسال عبر واتساب')}
+                                              </a>
+                                          </Button>
+                                          <Button variant="ghost" size="sm" asChild>
+                                              <a href={doc.link} target="_blank" rel="noreferrer">
+                                                  <ExternalLink />
+                                                  {t('معاينة')}
+                                              </a>
+                                          </Button>
+                                      </div>
+                                    </>
+                                ) : (
+                                    doc.reissue_url && (
+                                        <div className="space-y-2" data-testid="reissue-link">
+                                            <p className="text-[12.5px] text-[#6b7280]">{t('رابط الاتفاقية لا يُحفظ ولا يُعاد عرضُه. أصدر رابطًا جديدًا فيموت السابق.')}</p>
+                                            <Button variant="outline" onClick={() => router.post(doc.reissue_url as string, {}, { preserveScroll: true })} data-testid="reissue-link-button">
+                                                {t('تجديد رابط التوقيع')}
+                                            </Button>
+                                        </div>
+                                    )
+                                )}
                                 <p className="text-[12px] text-[#6b7280]" data-testid="whatsapp-note">
                                     {t('يُفتح واتساب على هذا الجهاز برسالة جاهزة إلى :phone، وتُرسل من الحساب المفتوح عليه بعد أن تضغط «إرسال» بنفسك. فتحه لا يعني أن الرسالة أُرسلت أو وصلت.', {
                                         phone: doc.client_phone ?? '—',

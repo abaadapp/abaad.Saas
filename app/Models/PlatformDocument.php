@@ -51,7 +51,36 @@ class PlatformDocument extends Model
 
     protected $guarded = [];
 
-    protected $hidden = ['token'];
+    /** رمزُ الرابط الصريح لحظةَ الإصدار أو تجديد الرابط وحدَها — لا يُخزَّن (المخزَّنُ بصمتُه) */
+    public ?string $plainToken = null;
+
+    protected $hidden = ['token', 'token_hash'];
+
+    /** اتفاقيةُ اشتراكٍ وخدماتٍ موحّدة، وملحقٌ بخدماتٍ لاحقة — وما سواهما (null) مستنداتُ القوالب القديمة */
+    public const KIND_AGREEMENT = 'agreement';
+
+    public const KIND_ADDENDUM = 'addendum';
+
+    /**
+     * ما يجوز تغييرُه في اتفاقيةٍ موقَّعة — لا شيءَ ممّا وُقِّع عليه.
+     *
+     * ربطُها بالشركة بعد إنشائها، وفتحُها ومشاركتُها وورقتُها المؤرشفة: لا تدخل في البصمة. وغيرُ ذلك يُرفض هنا
+     * قبل أن يصل القاعدة (والبصمةُ تكشف ما يُكتب بتجاوز النموذج).
+     */
+    private const SIGNED_KIND_MAY_CHANGE = ['client_business_id', 'viewed_at', 'shared_via', 'shared_at', 'pdf_path', 'pdf_hash', 'updated_at'];
+
+    protected static function booted(): void
+    {
+        static::updating(function (PlatformDocument $doc) {
+            if ($doc->kind === null || $doc->getOriginal('status') !== self::SIGNED) {
+                return;
+            }
+            $illegal = array_diff(array_keys($doc->getDirty()), self::SIGNED_KIND_MAY_CHANGE);
+            if ($illegal !== []) {
+                throw new \LogicException(__('الاتفاقية الموقّعة لا تُعدَّل ولا تُلغى — التغيير اللاحق بملحقٍ مستقل.'));
+            }
+        });
+    }
 
     protected $casts = [
         'terms' => 'array',
@@ -61,6 +90,9 @@ class PlatformDocument extends Model
         'form' => 'array',
         'team' => 'array',
         'answers' => 'array',
+        'terms_versions' => 'array',
+        'composed' => 'array',
+        'order_ids' => 'array',
         'amount' => 'decimal:3',
         'term_starts_on' => 'date',
         'term_ends_on' => 'date',
@@ -92,6 +124,18 @@ class PlatformDocument extends Model
     public function renewals(): HasMany
     {
         return $this->hasMany(self::class, 'renews_document_id');
+    }
+
+    /** اتفاقيةٌ أو ملحقٌ من المحرّك الموحّد؟ (وإلّا مستندٌ قديم يُعامَل كما كان) */
+    public function isUnified(): bool
+    {
+        return $this->kind !== null;
+    }
+
+    /** الاتفاقيةُ التي يلحق بها هذا الملحق */
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_document_id');
     }
 
     public function expired(): bool

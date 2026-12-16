@@ -66,6 +66,8 @@ class PlatformAttachmentController extends Controller
     public function destroy(int $attachment): RedirectResponse
     {
         $file = PlatformAttachment::findOrFail($attachment);
+        // أصلٌ حفظه النظامُ (فاتورةٌ نهائيّة، ملفُّ اشتراك) لا يُحذف باليد
+        abort_if($file->kind !== null, 403);
         Storage::disk('local')->delete($file->path);
         $file->delete();
 

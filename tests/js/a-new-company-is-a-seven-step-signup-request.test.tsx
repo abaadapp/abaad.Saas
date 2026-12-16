@@ -171,8 +171,8 @@ describe("معالج إضافة الشركة", () => {
         expect(tabs).toHaveLength(7);
         expect(tabs[0]).toContain("بيانات الشركة والقطاع");
         expect(tabs[2]).toContain("اختيار الباقة");
-        expect(tabs[5]).toContain("الفاتورة وإرسالها");
-        expect(tabs[6]).toContain("المراجعة وإنشاء الحساب");
+        expect(tabs[5]).toContain("الفاتورة والاتفاقية");
+        expect(tabs[6]).toContain("التوقيع والسداد وإنشاء الحساب");
         expect(screen.getByTestId("step-company")).toBeInTheDocument();
         expect(screen.getAllByRole("tab")[0]).toHaveAttribute(
             "aria-selected",

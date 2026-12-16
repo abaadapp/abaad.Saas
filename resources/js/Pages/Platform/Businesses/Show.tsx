@@ -19,6 +19,12 @@ import { BusinessDocuments, type BusinessDocumentsData } from './partials/Busine
 import WhatsAppCard, { type BusinessWhatsApp } from './partials/WhatsAppCard';
 import RecoveryCard, { type BusinessRecovery } from './partials/RecoveryCard';
 import GoogleCard, { type BusinessGoogle } from './partials/GoogleCard';
+import AgreementPanel, { type AgreementState } from './partials/AgreementPanel';
+import CompanyInvoices, { type CompanyInvoice } from './partials/CompanyInvoices';
+import CompanyPayments, { type CompanyPayment } from './partials/CompanyPayments';
+import CompanyAttachments, { type CompanyAttachment } from './partials/CompanyAttachments';
+import CompanyActivity, { type CompanyActivityItem } from './partials/CompanyActivity';
+import type { SignupRequest } from '@/Components/SignupDocuments';
 import AddonsPanel, { type BusinessAddons } from './partials/AddonsPanel';
 import {
     Table,
@@ -127,14 +133,31 @@ interface Props {
     documents: BusinessDocumentsData;
     /** سياسةُ التسعير وإضافاتُ الاشتراك — `Addons\AddonViews::forBusiness` */
     addons: BusinessAddons;
+    /** اتفاقُ الشركة — مزاياها وحدودها وتجديدُها القادم */
+    agreement: AgreementState;
+    /** ملفُّ الشركة: الطلب الذي أنشأها وفواتيرها ومدفوعاتها ومرفقاتها ونشاطها */
+    file: {
+        request: SignupRequest | null;
+        invoices: CompanyInvoice[];
+        payments: CompanyPayment[];
+        attachments: CompanyAttachment[];
+        activity: CompanyActivityItem[];
+    };
 }
 
 
 const TABS = [
     { key: 'overview', label: 'نظرة عامة' },
+    { key: 'company', label: 'بيانات الشركة' },
+    { key: 'agreement', label: 'الاشتراك والمزايا' },
+    { key: 'addons', label: 'الإضافات' },
+    { key: 'invoices', label: 'الفواتير' },
+    { key: 'payments', label: 'المدفوعات' },
+    { key: 'documents', label: 'العقود والمستندات' },
+    { key: 'attachments', label: 'المرفقات' },
+    { key: 'activity', label: 'سجل النشاط' },
     { key: 'branches', label: 'الفروع' },
     { key: 'orders', label: 'آخر الطلبات' },
-    { key: 'addons', label: 'الإضافات' },
 ];
 
 export default function BusinessShow() {
@@ -155,6 +178,8 @@ export default function BusinessShow() {
         purgeRun,
         documents,
         addons,
+        agreement,
+        file,
     } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const [tab, setTab] = useState('overview');
@@ -266,131 +291,22 @@ export default function BusinessShow() {
                 </div>
             </Card>
 
-            {business.owner_email ? (
-                <AccountCard businessId={business.id} ownerEmail={business.owner_email} />
-            ) : (
-                /* شركةٌ بلا حساب: لا يفتحها أحد — والإنشاء من صفحة التعديل حيث يُلزَم */
-                <Card className="mb-6 flex flex-wrap items-center justify-between gap-3 border-[#fed7aa] bg-[#fff7ed] p-5">
-                    <p className="text-[13px] text-[#9a3412]">
-                        {t('هذه الشركة بلا حساب دخول — لا يستطيع صاحبها فتح لوحته.')}
-                    </p>
-                    <Button variant="outline" size="sm" asChild>
-                        <SmartLink
-                            routeName="super-admin.businesses.edit"
-                            href={route('super-admin.businesses.edit', business.id)}
-                        >
-                            <KeyRound />
-                            {t('إنشاء حساب')}
-                        </SmartLink>
-                    </Button>
-                </Card>
-            )}
+            {/* تبويبات ملفّ الشركة — شريطٌ واحد، وكلُّ قسمٍ في تبويبه */}
+            <Card className="mb-6 overflow-hidden">
+                <Tabs tabs={TABS} current={tab} onChange={setTab} className="px-4" />
+            </Card>
 
-            {/* وسيلة الاستعادة — أوّل ما يُسأل عنه حين يتّصل تاجرٌ نسي كلمته */}
-            {recovery && <RecoveryCard businessId={business.id} data={recovery} />}
-
-            {/* واتساب — بطاقةٌ في ملفّ المتجر لا شاشة ثالثة */}
-            {whatsapp && <WhatsAppCard businessId={business.id} data={whatsapp} />}
-
-            {/* Google — حالٌ تُقرأ لا إعدادٌ يُضبط: يربطه التاجر بنفسه */}
-            {google && <GoogleCard data={google} />}
-
+            {tab === 'overview' && (
+                <>
             <div className="mb-6 grid auto-rows-fr grid-cols-2 gap-4 lg:grid-cols-4">
                 {stats.map((s, i) => (
                     <StatCard key={s.label} stat={s} index={i} />
                 ))}
             </div>
 
-            <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
-                <Card className="p-5">
-                    <h3 className="mb-4 font-bold text-[#111]">{t('بيانات الشركة')}</h3>
-                    <dl className="space-y-3 text-sm">
-                        {facts.map((f) => (
-                            <div key={f.label} className="flex justify-between gap-3">
-                                <dt className="text-[#6b7280]">{t(f.label)}</dt>
-                                <dd dir={f.ltr ? 'ltr' : undefined} className="truncate font-medium text-[#111]">
-                                    {f.value || '—'}
-                                </dd>
-                            </div>
-                        ))}
-                    </dl>
-                </Card>
-
-                <Card className="p-5">
-                    <h3 className="mb-4 font-bold text-[#111]">{t('بيانات المالك')}</h3>
-                    <dl className="space-y-3 text-sm">
-                        {owner.map((f) => (
-                            <div key={f.label} className="flex justify-between gap-3">
-                                <dt className="text-[#6b7280]">{t(f.label)}</dt>
-                                <dd dir={f.ltr ? 'ltr' : undefined} className="truncate font-medium text-[#111]">
-                                    {f.value || '—'}
-                                </dd>
-                            </div>
-                        ))}
-                    </dl>
-                </Card>
-
-                {/* ومرساتُه تفتحها صفحةُ القطاع («الاشتراك») */}
-                <Card className="scroll-mt-20 p-5" id="subscription">
-                    <h3 className="mb-4 font-bold text-[#111]">{t('الاشتراك الحالي')}</h3>
-                    {subscription ? (
-                        <dl className="space-y-3 text-sm">
-                            <div className="flex justify-between gap-3">
-                                <dt className="text-[#6b7280]">{t('الباقة')}</dt>
-                                <dd className="font-medium text-[#111]">{t(subscription.plan)}</dd>
-                            </div>
-                            <div className="flex justify-between gap-3">
-                                <dt className="text-[#6b7280]">{t('تاريخ البداية')}</dt>
-                                <dd dir="ltr" className="font-medium text-[#111]">
-                                    {subscription.start}
-                                </dd>
-                            </div>
-                            <div className="flex justify-between gap-3">
-                                <dt className="text-[#6b7280]">{t('تاريخ الانتهاء')}</dt>
-                                <dd dir="ltr" className="font-medium text-[#111]">
-                                    {subscription.end}
-                                </dd>
-                            </div>
-                            <div className="flex justify-between gap-3">
-                                <dt className="text-[#6b7280]">{t('المبلغ')}</dt>
-                                <dd className="font-medium tabular-nums text-[#111]">
-                                    {money(subscription.amount, currency)}
-                                </dd>
-                            </div>
-                            <div className="flex justify-between gap-3">
-                                <dt className="text-[#6b7280]">{t('حالة الدفع')}</dt>
-                                <dd>
-                                    <Badge status={subscription.payment} />
-                                </dd>
-                            </div>
-                            <div className="flex justify-between gap-3">
-                                <dt className="text-[#6b7280]">{t('حالة الاشتراك')}</dt>
-                                <dd>
-                                    <Badge status={renewal.status} />
-                                </dd>
-                            </div>
-                            {renewal.pending && (
-                                <div className="flex justify-between gap-3">
-                                    <dt className="text-[#6b7280]">{t('التجديد')}</dt>
-                                    <dd>
-                                        <Badge status="بانتظار السداد" />
-                                    </dd>
-                                </div>
-                            )}
-                        </dl>
-                    ) : (
-                        <p className="py-6 text-center text-sm text-[#9ca3af]">{t('لا يوجد اشتراك')}</p>
-                    )}
-                </Card>
-            </div>
-
-            <Card className="overflow-hidden">
-                {/* داخل بطاقة: الحشو يُبعد التبويبات عن حدّها */}
-                <Tabs tabs={TABS} current={tab} onChange={setTab} className="px-4" />
-
-                {tab === 'addons' && <AddonsPanel businessId={business.id} data={addons} currency={currency} />}
-
-                {tab === 'overview' && (
+                    <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
+                        <Card className="overflow-hidden lg:col-span-2">
+                
                     <div className="p-5">
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                             {[
@@ -456,9 +372,173 @@ export default function BusinessShow() {
 
                         <RenewalPanel businessId={business.id} renewal={renewal} currency={currency} />
                     </div>
-                )}
+                        </Card>
+                {/* ومرساتُه تفتحها صفحةُ القطاع («الاشتراك») */}
+                        <Card className="scroll-mt-20 p-5" id="subscription">
+                            <h3 className="mb-4 font-bold text-[#111]">{t('الاشتراك الحالي')}</h3>
+                            {subscription ? (
+                                <dl className="space-y-3 text-sm">
+                                    <div className="flex justify-between gap-3">
+                                        <dt className="text-[#6b7280]">{t('الباقة')}</dt>
+                                        <dd className="font-medium text-[#111]">{t(subscription.plan)}</dd>
+                                    </div>
+                                    <div className="flex justify-between gap-3">
+                                        <dt className="text-[#6b7280]">{t('تاريخ البداية')}</dt>
+                                        <dd dir="ltr" className="font-medium text-[#111]">
+                                            {subscription.start}
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between gap-3">
+                                        <dt className="text-[#6b7280]">{t('تاريخ الانتهاء')}</dt>
+                                        <dd dir="ltr" className="font-medium text-[#111]">
+                                            {subscription.end}
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between gap-3">
+                                        <dt className="text-[#6b7280]">{t('المبلغ')}</dt>
+                                        <dd className="font-medium tabular-nums text-[#111]">
+                                            {money(subscription.amount, currency)}
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between gap-3">
+                                        <dt className="text-[#6b7280]">{t('حالة الدفع')}</dt>
+                                        <dd>
+                                            <Badge status={subscription.payment} />
+                                        </dd>
+                                    </div>
+                                    <div className="flex justify-between gap-3">
+                                        <dt className="text-[#6b7280]">{t('حالة الاشتراك')}</dt>
+                                        <dd>
+                                            <Badge status={renewal.status} />
+                                        </dd>
+                                    </div>
+                                    {renewal.pending && (
+                                        <div className="flex justify-between gap-3">
+                                            <dt className="text-[#6b7280]">{t('التجديد')}</dt>
+                                            <dd>
+                                                <Badge status="بانتظار السداد" />
+                                            </dd>
+                                        </div>
+                                    )}
+                                </dl>
+                            ) : (
+                                <p className="py-6 text-center text-sm text-[#9ca3af]">{t('لا يوجد اشتراك')}</p>
+                            )}
+                        </Card>
+                    </div>
+                </>
+            )}
 
-                {tab === 'branches' && (
+            {tab === 'company' && (
+                <>
+            {business.owner_email ? (
+                <AccountCard businessId={business.id} ownerEmail={business.owner_email} />
+            ) : (
+                /* شركةٌ بلا حساب: لا يفتحها أحد — والإنشاء من صفحة التعديل حيث يُلزَم */
+                <Card className="mb-6 flex flex-wrap items-center justify-between gap-3 border-[#fed7aa] bg-[#fff7ed] p-5">
+                    <p className="text-[13px] text-[#9a3412]">
+                        {t('هذه الشركة بلا حساب دخول — لا يستطيع صاحبها فتح لوحته.')}
+                    </p>
+                    <Button variant="outline" size="sm" asChild>
+                        <SmartLink
+                            routeName="super-admin.businesses.edit"
+                            href={route('super-admin.businesses.edit', business.id)}
+                        >
+                            <KeyRound />
+                            {t('إنشاء حساب')}
+                        </SmartLink>
+                    </Button>
+                </Card>
+            )}
+
+            {/* وسيلة الاستعادة — أوّل ما يُسأل عنه حين يتّصل تاجرٌ نسي كلمته */}
+            {recovery && <RecoveryCard businessId={business.id} data={recovery} />}
+
+            {/* واتساب — بطاقةٌ في ملفّ المتجر لا شاشة ثالثة */}
+            {whatsapp && <WhatsAppCard businessId={business.id} data={whatsapp} />}
+
+            {/* Google — حالٌ تُقرأ لا إعدادٌ يُضبط: يربطه التاجر بنفسه */}
+            {google && <GoogleCard data={google} />}
+
+                    <div className="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <Card className="p-5">
+                    <h3 className="mb-4 font-bold text-[#111]">{t('بيانات الشركة')}</h3>
+                    <dl className="space-y-3 text-sm">
+                        {facts.map((f) => (
+                            <div key={f.label} className="flex justify-between gap-3">
+                                <dt className="text-[#6b7280]">{t(f.label)}</dt>
+                                <dd dir={f.ltr ? 'ltr' : undefined} className="truncate font-medium text-[#111]">
+                                    {f.value || '—'}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                </Card>
+
+                <Card className="p-5">
+                    <h3 className="mb-4 font-bold text-[#111]">{t('بيانات المالك')}</h3>
+                    <dl className="space-y-3 text-sm">
+                        {owner.map((f) => (
+                            <div key={f.label} className="flex justify-between gap-3">
+                                <dt className="text-[#6b7280]">{t(f.label)}</dt>
+                                <dd dir={f.ltr ? 'ltr' : undefined} className="truncate font-medium text-[#111]">
+                                    {f.value || '—'}
+                                </dd>
+                            </div>
+                        ))}
+                    </dl>
+                </Card>
+
+                    </div>
+                </>
+            )}
+
+            {tab === 'agreement' && (
+                <Card className="mb-6 overflow-hidden">
+                    <AgreementPanel businessId={business.id} agreement={agreement} currency={currency} />
+                </Card>
+            )}
+
+            {tab === 'addons' && (
+                <Card className="mb-6 overflow-hidden">
+                    <AddonsPanel businessId={business.id} data={addons} currency={currency} />
+                </Card>
+            )}
+
+            {tab === 'invoices' && (
+                <Card className="mb-6 overflow-hidden">
+                    <CompanyInvoices
+                        request={file.request}
+                        invoices={file.invoices}
+                        currency={currency}
+                        onChanged={() => router.reload({ only: ['file'] })}
+                    />
+                </Card>
+            )}
+
+            {tab === 'payments' && (
+                <Card className="mb-6 overflow-hidden">
+                    <CompanyPayments payments={file.payments} currency={currency} />
+                </Card>
+            )}
+
+            {tab === 'documents' && <BusinessDocuments documents={documents} />}
+
+            {tab === 'attachments' && (
+                <Card className="mb-6 overflow-hidden">
+                    <CompanyAttachments businessId={business.id} items={file.attachments} />
+                </Card>
+            )}
+
+            {tab === 'activity' && (
+                <Card className="mb-6 overflow-hidden">
+                    <CompanyActivity items={file.activity} />
+                </Card>
+            )}
+
+            {tab === 'branches' && (
+                <Card className="mb-6 overflow-hidden">
+                
                     <Table>
                         <TableHeader>
                             <TableRow className="hover:bg-transparent">
@@ -486,9 +566,12 @@ export default function BusinessShow() {
                             )}
                         </TableBody>
                     </Table>
-                )}
+                </Card>
+            )}
 
-                {tab === 'orders' && (
+            {tab === 'orders' && (
+                <Card className="mb-6 overflow-hidden">
+                
                     <Table>
                         <TableHeader>
                             <TableRow className="hover:bg-transparent">
@@ -525,12 +608,8 @@ export default function BusinessShow() {
                             )}
                         </TableBody>
                     </Table>
-                )}
-
-            </Card>
-
-            {/* مستنداتُ الشركة أسفلَ ملفّها — بلا تبويبٍ يُضغط، قبل منطقة الخطر وحدها */}
-            <BusinessDocuments documents={documents} />
+                </Card>
+            )}
 
             {purge && <DangerZone name={business.name} id={business.id} run={purgeRun} />}
 

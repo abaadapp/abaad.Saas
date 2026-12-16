@@ -5,14 +5,18 @@ namespace App\Support\Signup;
 use App\Models\Business;
 use App\Models\CrmLead;
 use App\Models\Invoice;
+use App\Models\PlatformAttachment;
 use App\Models\SignupRequest;
+use App\Models\SignupRequestDocument;
 use App\Models\Subscription;
 use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionAgreement;
 use App\Models\User;
 use App\Support\Activity;
 use App\Support\Addons\AddonOrders;
+use App\Support\Addons\PricingPolicy;
 use App\Support\Agreements\Agreement;
+use App\Support\Agreements\AgreementEditor;
 use App\Support\Billing;
 use App\Support\BusinessTypes;
 use App\Support\Contention;
@@ -89,6 +93,8 @@ final class SignupRequests
             'subscription.cycle' => ['nullable', Rule::in(Billing::CYCLES)],
             'subscription.grant_until' => ['nullable', 'date', 'after_or_equal:today'],
             'subscription.grant_reason' => ['nullable', 'string', 'max:255'],
+            // منحةٌ تتبعها دورةٌ مدفوعة — فاتورةُ تجديدٍ معلّقةٌ تصدر مع الإنشاء، كما في المسار السابق
+            'subscription.grant_paid_cycle' => ['nullable', 'boolean'],
             'agreement' => ['nullable', 'array'],
             'agreement.custom' => ['nullable', 'boolean'],
             'agreement.reason' => ['nullable', 'string', 'max:255'],
@@ -107,6 +113,9 @@ final class SignupRequests
             'addons.*.addon_id' => ['required', 'integer', 'exists:subscription_addons,id'],
             'addons.*.quantity' => ['nullable', 'integer', 'min:1', 'max:50'],
             'addons.*.unit_price' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'addons.*.setup_fee' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'addons.*.usage_fee' => ['nullable', 'numeric', 'min:0', 'max:1000000'],
+            'addons.*.usage_unit' => ['nullable', 'string', 'max:60'],
             'document' => ['nullable', 'array'],
             'document.valid_days' => ['nullable', 'integer', 'min:1', 'max:90'],
             'document.public_notes' => ['nullable', 'string', 'max:2000'],
@@ -183,43 +192,157 @@ final class SignupRequests
             'payload' => $payload,
         ];
 
-        return DB::transaction(function () use ($existing, $list, $by, $clientKey, $quote) {
-            if ($existing) {
-                $request = SignupRequest::whereKey($existing->id)->lockForUpdate()->firstOrFail();
-                if (! in_array($request->status, self::EDITABLE, true)) {
-                    throw new DomainException(__('هذا الطلب مغلقٌ للتعديل.'));
+        if (! $existing && $clientKey !== null && ($dup = SignupRequest::where('client_key', $clientKey)->first())) {
+            return $dup;
+        }
+
+        if (! $existing) {
+            // ضغطتان معًا بمفتاح الشاشة نفسِه: الثانيةُ تصطدم بالفهرس الفريد فتقرأ ما كتبته الأولى
+            $created = Contention::attempt(function () use ($list, $by, $clientKey) {
+                $request = SignupRequest::create($list + [
+                    'ref' => (string) Str::ulid(), 'client_key' => $clientKey, 'created_by' => $by->id, 'assigned_to' => $by->id,
+                    'status' => self::DRAFT,
+                ]);
+
+                Activity::log('created', 'بدأ طلب تسجيل: '.($list['company_name'] ?: $list['phone']), [
+                    'business_id' => null, 'subject_id' => $request->id, 'subject_type' => 'signup_request',
+                ]);
+
+                return $request;
+            });
+
+            return $created ?? SignupRequest::where('client_key', $clientKey)->firstOrFail();
+        }
+
+        return DB::transaction(function () use ($existing, $list, $payload) {
+            $request = SignupRequest::whereKey($existing->id)->lockForUpdate()->firstOrFail();
+
+            if ($request->payment_status !== 'unpaid') {
+                throw new DomainException(__('سُجّل سدادُ هذا الطلب — لا يُعدَّل اتفاقٌ دُفع. ألغِ الطلب وسوِّ المبلغ ثمّ افتح طلبًا جديدًا.'));
+            }
+            if (! in_array($request->status, self::EDITABLE, true)) {
+                throw new DomainException(__('هذا الطلب مغلقٌ للتعديل.'));
+            }
+
+            $doc = $request->currentDocument();
+            if ($doc) {
+                // الوثيقةُ القائمة لا تُعاد تسعيرُها بتغيّر الكتالوج: مبلغُ الطلب مبلغُها حتى تصدر مراجعة
+                unset($list['total'], $list['renewal_amount']);
+            }
+            $request->fill($list);
+
+            /*
+             * ═══ المطابقةُ ببصمة الاتفاق كلِّه لا بإجماليّه ═══
+             *
+             * تبديلُ ميزةٍ بأخرى، أو حدٍّ بحدّ، أو إضافةٍ بأخرى بالسعر نفسِه، أو اسمِ العميل — كلُّه يغيّر
+             * الاتفاق ولو بقي الإجمالي. فأيُّ فرقٍ بين مدخلات الوثيقة ومدخلات المسوّدة يجعل الوثيقةَ غيرَ
+             * مطابقة، ويُسقط الاعتمادَ الذي كان لها، ويُعيد الطلبَ مسوّدةً حتى تصدر مراجعةٌ بسببٍ وتُعتمد.
+             * والوثيقةُ القديمة تبقى محفوظةً كما صدرت.
+             */
+            if ($doc && in_array($request->document_status, ['issued', 'outdated'], true)) {
+                if ($doc->inputs_hash !== self::inputsHash($payload)) {
+                    $wasApproved = $request->approval_status === 'approved';
+                    $request->forceFill([
+                        'document_status' => 'outdated', 'approval_status' => 'pending',
+                        'approved_at' => null, 'approved_document_id' => null, 'approved_by' => null,
+                        'status' => self::DRAFT,
+                    ]);
+                    if ($wasApproved) {
+                        Activity::log('updated', 'عُدِّل اتفاق طلب التسجيل '.$request->company_name.' بعد اعتماده — سقط الاعتماد وتلزم مراجعةٌ جديدة للوثيقة '.$doc->number, [
+                            'business_id' => null, 'subject_id' => $request->id, 'subject_type' => 'signup_request',
+                        ]);
+                    }
+                } elseif ($request->document_status === 'outdated') {
+                    // عاد الاتفاقُ كما في الوثيقة: هي مطابقةٌ من جديد — والاعتمادُ الساقط لا يعود وحدَه
+                    $request->forceFill(['document_status' => 'issued', 'status' => self::AWAITING_APPROVAL]);
                 }
-                $request->fill($list);
-
-                // الوثيقةُ التي بين يدي العميل لم تعد تطابق الاتفاق — يُقال ولا تُعدَّل بصمت
-                $doc = $request->currentDocument();
-                if ($doc && $quote && abs((float) $doc->total - (float) $quote['total']) > 0.0004) {
-                    $request->document_status = 'outdated';
-                }
-                $request->save();
-
-                return $request->fresh();
             }
+            $request->save();
 
-            if ($clientKey !== null && ($dup = SignupRequest::where('client_key', $clientKey)->first())) {
-                return $dup;
-            }
-
-            // ضغطتان معًا: الثانيةُ تصطدم بمفتاح الشاشة — في نقطة حفظٍ لا تُجهض المعاملة على PostgreSQL
-            $request = Contention::attempt(fn () => SignupRequest::create($list + [
-                'ref' => (string) Str::ulid(), 'client_key' => $clientKey, 'created_by' => $by->id, 'assigned_to' => $by->id,
-                'status' => self::DRAFT,
-            ]));
-            if ($request === null) {
-                return SignupRequest::where('client_key', $clientKey)->firstOrFail();
-            }
-
-            Activity::log('created', 'بدأ طلب تسجيل: '.($list['company_name'] ?: $list['phone']), [
-                'business_id' => null, 'subject_id' => $request->id, 'subject_type' => 'signup_request',
-            ]);
-
-            return $request;
+            return $request->fresh();
         });
+    }
+
+    /**
+     * مدخلاتُ الاتفاق التجاريّة مطبَّعةً — ما يراه العميلُ في وثيقته وما تُبنى عليه شركتُه.
+     *
+     * تُقارَن **المدخلات** لا الأسعارُ المحسوبة: تغيّرُ سعرٍ في الكتالوج بعد الإصدار لا يجعل وثيقةً صادرةً
+     * غيرَ مطابقة (ما صدر هو الاتفاق)، وتغييرُ المدير لأيّ عنصرٍ منها يجعلها كذلك. والملاحظاتُ الداخليّة
+     * واسمُ المستخدم ليسا من الاتفاق.
+     *
+     * @return array<string, mixed>
+     */
+    public static function inputs(array $payload): array
+    {
+        $n = fn ($v) => ($v === null || $v === '') ? null : number_format((float) $v, 3, '.', '');
+        $fee = fn ($v) => ($v === null || $v === '' || (float) $v == 0.0) ? null : number_format((float) $v, 3, '.', '');
+        $t = fn ($v) => ($v = trim((string) ($v ?? ''))) === '' ? null : $v;
+
+        $biz = (array) ($payload['business'] ?? []);
+        $owner = (array) ($payload['owner'] ?? []);
+        $sub = (array) ($payload['subscription'] ?? []);
+        $agreement = (array) ($payload['agreement'] ?? []);
+        $pricing = (array) ($payload['pricing'] ?? []);
+        $custom = (bool) ($agreement['custom'] ?? false);
+
+        $features = [];
+        $limits = [];
+        if ($custom) {
+            foreach ((array) ($agreement['features'] ?? []) as $k => $v) {
+                if (is_bool($v)) {
+                    $features[(string) $k] = $v;
+                }
+            }
+            ksort($features);
+            foreach ((array) ($agreement['limits'] ?? []) as $k => $row) {
+                $mode = is_array($row) ? ($row['mode'] ?? Agreement::PLAN) : Agreement::PLAN;
+                if ($mode !== Agreement::PLAN) {
+                    $limits[(string) $k] = ['mode' => $mode, 'value' => $mode === Agreement::CUSTOM ? (int) ($row['value'] ?? 0) : null];
+                }
+            }
+            ksort($limits);
+        }
+
+        $addons = [];
+        foreach ((array) ($payload['addons'] ?? []) as $row) {
+            $addons[] = [
+                'addon_id' => (int) ($row['addon_id'] ?? 0), 'quantity' => max(1, (int) ($row['quantity'] ?? 1)),
+                'unit_price' => $n($row['unit_price'] ?? null), 'setup_fee' => $fee($row['setup_fee'] ?? null),
+                'usage_fee' => $n($row['usage_fee'] ?? null), 'usage_unit' => $t($row['usage_unit'] ?? null),
+            ];
+        }
+        usort($addons, fn ($a, $b) => $a['addon_id'] <=> $b['addon_id']);
+
+        $discount = (array) ($pricing['discount'] ?? []);
+        $discountOn = ! empty($discount['type']) && (float) ($discount['value'] ?? 0) > 0;
+
+        return [
+            'business' => ['name' => $t($biz['name'] ?? null), 'type' => $t($biz['type'] ?? null), 'city' => $t($biz['city'] ?? null), 'address' => $t($biz['address'] ?? null)],
+            'owner' => ['name' => $t($owner['name'] ?? null), 'phone' => self::phoneOf($payload), 'email' => $t($owner['email'] ?? null)],
+            'subscription' => ['mode' => $sub['mode'] ?? null, 'plan_id' => isset($sub['plan_id']) ? (int) $sub['plan_id'] : null, 'cycle' => $sub['cycle'] ?? null],
+            'agreement' => ['custom' => $custom, 'features' => $features, 'limits' => $limits],
+            'pricing' => [
+                'plan_price' => $n($pricing['plan_price'] ?? null), 'final_price' => $n($pricing['final_price'] ?? null),
+                'setup_fee' => $fee($pricing['setup_fee'] ?? null), 'renewal_price' => $n($pricing['renewal_price'] ?? null),
+                'discount' => $discountOn ? ['type' => $discount['type'], 'value' => $n($discount['value'])] : null,
+            ],
+            'addons' => $addons,
+            'document' => ['valid_days' => isset($payload['document']['valid_days']) ? (int) $payload['document']['valid_days'] : null, 'public_notes' => $t($payload['document']['public_notes'] ?? null)],
+        ];
+    }
+
+    public static function inputsHash(array $payload): string
+    {
+        return hash('sha256', json_encode(self::inputs($payload), JSON_UNESCAPED_UNICODE));
+    }
+
+    /** أتطابق الوثيقةُ الحاليّة مسوّدةَ الطلب عنصرًا عنصرًا؟ */
+    public static function documentMatches(SignupRequest $request, ?SignupRequestDocument $doc = null): bool
+    {
+        $doc ??= $request->currentDocument();
+
+        return $doc !== null && $doc->is_current && $doc->status === 'issued' && $request->document_status === 'issued'
+            && $doc->inputs_hash !== null && hash_equals($doc->inputs_hash, self::inputsHash((array) $request->payload));
     }
 
     /** رقمُ المالك مطبَّعًا — وإلّا null */
@@ -228,16 +351,26 @@ final class SignupRequests
         return WhatsAppPhone::normalize((string) ($payload['owner']['phone'] ?? ''));
     }
 
-    /** ملفُّ العميل المحتمل: يوجد فيُستعاد، وإلّا يُنشأ — ولا يتكرّر لرقمٍ واحد (`CrmLeads`) */
+    /**
+     * ملفُّ العميل المحتمل: يوجد فيُستعاد، وإلّا يُنشأ — ولا يتكرّر لرقمٍ واحد (`CrmLeads`).
+     *
+     * ═══ الرقمُ يعرّف شخصًا لا شركة ═══
+     *
+     * ملفُّ العميل المحتمل ملفُّ **رقم**: مالكٌ واحدٌ قد يفتح شركتَين برقمه. فالربطُ هنا يضع الطلبَ في ملفّ
+     * صاحب الرقم، ولا يجعل الشركتَين واحدة: كلُّ وثيقةٍ تُعرض في الملفّ باسم شركتها، وملفُّ الشركة بعد
+     * الإنشاء يقرأ وثائقَه من **طلبها** (`signup_requests.business_id`) لا من الرقم. وما يشاركه الرقمُ
+     * يُقال للمدير قبل الإصدار (`phoneMatches`). وإن بُدِّل رقمُ المالك بعد الربط انتقل الطلبُ إلى ملفّ الرقم الجديد.
+     */
     public static function linkLead(SignupRequest $request): SignupRequest
     {
-        if ($request->crm_lead_id) {
-            return $request;
+        $phone = (string) ($request->payload['owner']['phone'] ?? '');
+        $normalized = WhatsAppPhone::normalize($phone);
+        if ($normalized === null) {
+            throw ValidationException::withMessages(['owner.phone' => __('اكتب رقم هاتفٍ صالحًا للمالك.')]);
         }
 
-        $phone = (string) ($request->payload['owner']['phone'] ?? '');
-        if (WhatsAppPhone::normalize($phone) === null) {
-            throw ValidationException::withMessages(['owner.phone' => __('اكتب رقم هاتفٍ صالحًا للمالك.')]);
+        if ($request->crm_lead_id && CrmLead::whereKey($request->crm_lead_id)->value('phone') === $normalized) {
+            return $request;
         }
 
         $lead = CrmLeads::findOrCreateByPhone($phone, Crm::SOURCE_MANUAL, $request->owner_name ?: $request->company_name)['lead'];
@@ -246,27 +379,77 @@ final class SignupRequests
         return $request->fresh();
     }
 
+    /**
+     * ما يشاركه رقمُ المالك — يُعرض تنبيهًا ولا يُدمج به شيء.
+     *
+     * @return array{lead_business: ?array{id: int, name: string}, other_requests: list<array{id: int, company_name: ?string, status: string}>}
+     */
+    public static function phoneMatches(SignupRequest $request): array
+    {
+        $phone = self::phoneOf((array) $request->payload);
+        if ($phone === null) {
+            return ['lead_business' => null, 'other_requests' => []];
+        }
+
+        $lead = CrmLead::where('phone', $phone)->first();
+        $business = $lead?->converted_business_id ? Business::find($lead->converted_business_id, ['id', 'name']) : null;
+
+        return [
+            'lead_business' => $business && (int) $business->id !== (int) $request->business_id ? ['id' => $business->id, 'name' => $business->name] : null,
+            'other_requests' => SignupRequest::where('phone', $phone)->where('id', '!=', $request->id)
+                ->whereNotIn('status', [self::CANCELLED])->orderByDesc('id')->limit(5)
+                ->get(['id', 'company_name', 'status'])
+                ->map(fn ($r) => ['id' => $r->id, 'company_name' => $r->company_name, 'status' => $r->status])->all(),
+        ];
+    }
+
+    private static function noPaper(SignupRequest $request): bool
+    {
+        return in_array($request->subscription_mode, [NewMerchantSubscription::TRIAL, NewMerchantSubscription::GRANT], true);
+    }
+
+    /**
+     * الاعتمادُ لوثيقةٍ بعينها — لا للطلب مجرَّدًا.
+     *
+     * يُكتب رقمُ الوثيقة المعتمدة (`approved_document_id`): فمراجعةٌ تصدر بعده أو تعديلٌ في المسوّدة
+     * يُسقطه، والسدادُ والإنشاءُ يسألان عنه. وما إجماليُّه صفرٌ (خصمٌ كامل، سعرٌ مخصّصٌ صفر، إضافاتٌ
+     * مجّانيّة) يصير جاهزًا بلا سداد — لا ينتظر مبلغًا لن يأتي.
+     */
     public static function approve(SignupRequest $request, User $by): SignupRequest
     {
-        return DB::transaction(function () use ($request) {
+        return DB::transaction(function () use ($request, $by) {
             $request = SignupRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
 
             if ($request->approval_status === 'approved') {
                 return $request;
             }
-            // والتجربةُ والمنحةُ بلا وثيقةٍ ولا سداد: يُعتمد الطلبُ مسوّدةً فيصير جاهزًا
-            $noPaper = in_array($request->subscription_mode, [NewMerchantSubscription::TRIAL, NewMerchantSubscription::GRANT], true);
-            if ($request->status !== self::AWAITING_APPROVAL && ! ($noPaper && $request->status === self::DRAFT)) {
-                throw new DomainException(__('لا يُعتمد طلبٌ لم تُصدَر وثيقتُه.'));
+
+            $doc = null;
+            if (self::noPaper($request)) {
+                // التجربةُ والمنحةُ بلا وثيقةٍ ولا سداد: يُعتمد الطلبُ مسوّدةً فيصير جاهزًا
+                if (! in_array($request->status, [self::DRAFT, self::AWAITING_APPROVAL], true)) {
+                    throw new DomainException(__('لا يُعتمد طلبٌ مغلق.'));
+                }
+            } else {
+                if ($request->status !== self::AWAITING_APPROVAL) {
+                    throw new DomainException(__('لا يُعتمد طلبٌ لم تُصدَر وثيقتُه.'));
+                }
+                $doc = $request->currentDocument();
+                if (! self::documentMatches($request, $doc)) {
+                    throw new DomainException(__('تغيّر الاتفاق بعد إصدار الوثيقة — أصدر نسخةً محدَّثةً واعتمدها.'));
+                }
             }
 
-            $needsPayment = ($request->subscription_mode === NewMerchantSubscription::PAID) && (float) $request->total > 0;
+            $needsPayment = $doc !== null && (float) $doc->total > 0;
             $request->update([
-                'approval_status' => 'approved', 'approved_at' => now(),
+                'approval_status' => 'approved', 'approved_at' => now(), 'approved_by' => $by->id,
+                'approved_document_id' => $doc?->id,
                 'status' => $needsPayment ? self::AWAITING_PAYMENT : self::READY,
+                // لا مبلغَ يُنتظر: «معفى» لا «مدفوع» — لم يُحصَّل شيء ولا يُقال إنّه حُصِّل
+                'payment_status' => $doc !== null && ! $needsPayment ? 'waived' : $request->payment_status,
             ]);
 
-            Activity::log('updated', 'اعتُمد طلب التسجيل: '.$request->company_name, [
+            Activity::log('updated', 'اعتُمد طلب التسجيل: '.$request->company_name.($doc ? ' — الوثيقة '.$doc->number.' (مراجعة '.$doc->revision.')' : ''), [
                 'business_id' => null, 'subject_id' => $request->id, 'subject_type' => 'signup_request',
             ]);
 
@@ -274,10 +457,18 @@ final class SignupRequests
         });
     }
 
-    /** يسجَّل السدادُ مرّةً — الثانيةُ لا تُسجَّل ولا تُضاعف */
-    public static function recordPayment(SignupRequest $request, float $amount, string $method, ?string $reference, User $by): SignupRequest
+    /**
+     * يسجَّل السدادُ مرّةً — الثانيةُ لا تُسجَّل ولا تُضاعف — وعلى الوثيقة المعتمدة المطابقة وحدَها.
+     *
+     * ═══ والزائد ═══
+     *
+     * مبلغٌ يزيد عن إجمالي الوثيقة لا يُقبل بصمت: يُرفض حتى يُقرّ المديرُ به (`$acceptOver`)، فيُحفظ
+     * المدفوعُ كلُّه ويُكتب الزائدُ «مستحقَّ الردّ» (`settlement_status = refund_due`) حتى تُسجَّل تسويتُه.
+     * والفاتورةُ الرسميّة بمبلغ الوثيقة وحدَه — فالزائدُ ليس إيرادًا.
+     */
+    public static function recordPayment(SignupRequest $request, float $amount, string $method, ?string $reference, User $by, bool $acceptOver = false): SignupRequest
     {
-        return DB::transaction(function () use ($request, $amount, $method, $reference) {
+        return DB::transaction(function () use ($request, $amount, $method, $reference, $by, $acceptOver) {
             $request = SignupRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
 
             if ($request->payment_status === 'paid') {
@@ -287,28 +478,47 @@ final class SignupRequests
                 throw new DomainException(__('الطلبُ ليس بانتظار السداد.'));
             }
             $doc = $request->currentDocument();
-            if (! $doc || $request->document_status === 'outdated') {
-                throw new DomainException(__('أصدر وثيقةً محدَّثةً قبل تسجيل السداد.'));
+            if (! self::documentMatches($request, $doc) || (int) $request->approved_document_id !== (int) $doc->id) {
+                throw new DomainException(__('أصدر وثيقةً محدَّثةً واعتمدها قبل تسجيل السداد.'));
             }
-            if (round($amount, 3) + 0.0004 < (float) $doc->total) {
-                throw new DomainException(__('المبلغ أقلُّ من إجمالي الوثيقة :t.', ['t' => number_format((float) $doc->total, 3)]));
+
+            $paid = (int) round($amount * 1000);
+            $due = (int) round(((float) $doc->total) * 1000);
+            if ($paid < $due) {
+                throw new DomainException(__('المبلغ أقلُّ من إجمالي الوثيقة :t.', ['t' => number_format($due / 1000, 3)]));
+            }
+            $over = $paid - $due;
+            if ($over > 0 && ! $acceptOver) {
+                throw ValidationException::withMessages(['amount' => __('المبلغ يزيد عن إجمالي الوثيقة بـ:o. صحّح المبلغ، أو أكّد تسجيلَ الزائد مستحقًّا للردّ.', ['o' => number_format($over / 1000, 3)])]);
             }
 
             $request->update([
-                'payment_status' => 'paid', 'paid_at' => now(), 'paid_amount' => round($amount, 3),
+                'payment_status' => 'paid', 'paid_at' => now(), 'paid_amount' => round($paid / 1000, 3), 'paid_by' => $by->id,
                 'payment_method' => mb_substr($method, 0, 40), 'payment_reference' => $reference ? mb_substr($reference, 0, 80) : null,
+                'overpaid_amount' => $over > 0 ? round($over / 1000, 3) : null,
+                'settlement_status' => $over > 0 ? 'refund_due' : 'none',
+                'settlement_amount' => $over > 0 ? round($over / 1000, 3) : null,
                 'status' => self::READY,
             ]);
 
-            Activity::log('created', 'سجّل سداد طلب التسجيل '.$request->company_name.' بمبلغ '.number_format($amount, 3), [
-                'business_id' => null, 'subject_id' => $request->id, 'subject_type' => 'signup_request',
-            ]);
+            Activity::log('created', 'سجّل سداد طلب التسجيل '.$request->company_name.' بمبلغ '.number_format($paid / 1000, 3)
+                .($over > 0 ? ' — منه '.number_format($over / 1000, 3).' زائدٌ مستحقُّ الردّ' : ''), [
+                    'business_id' => null, 'subject_id' => $request->id, 'subject_type' => 'signup_request',
+                ]);
 
             return $request->fresh();
         });
     }
 
-    /** الإلغاءُ يُبقي الوثائقَ محفوظةً ويُلغي رابطَها — ولا يمسّ شركةً (لا شركةَ) */
+    /**
+     * الإلغاءُ يُبقي الوثائقَ محفوظةً ويُلغي رابطَها — ولا يمسّ شركةً (لا شركةَ).
+     *
+     * ═══ وإلغاءُ طلبٍ مدفوع ═══
+     *
+     * لا يُخفي ما دُفع: السدادُ يبقى على الطلب كما سُجِّل، والمبلغُ كلُّه يصير «مستحقَّ الردّ» ظاهرًا في
+     * القائمة وملفّ الطلب حتى تُسجَّل تسويتُه (`settle`) بطريقتها ومرجعها. ولم تصدر فاتورةٌ رسميّةٌ بعدُ
+     * (تصدر مع إنشاء الشركة) فلا إيرادَ يُعكس.
+     */
     public static function cancel(SignupRequest $request, string $reason, User $by): SignupRequest
     {
         return DB::transaction(function () use ($request, $reason) {
@@ -324,11 +534,45 @@ final class SignupRequests
                 throw ValidationException::withMessages(['reason' => __('اكتب سبب الإلغاء.')]);
             }
 
-            $request->update(['status' => self::CANCELLED, 'cancelled_at' => now(), 'cancel_reason' => mb_substr(trim($reason), 0, 255),
-                'document_status' => $request->document_status === 'none' ? 'none' : 'cancelled']);
+            $paid = $request->payment_status === 'paid' ? (float) $request->paid_amount : 0.0;
+            $request->update([
+                'status' => self::CANCELLED, 'cancelled_at' => now(), 'cancel_reason' => mb_substr(trim($reason), 0, 255),
+                'document_status' => $request->document_status === 'none' ? 'none' : 'cancelled',
+                'settlement_status' => $paid > 0 ? 'refund_due' : $request->settlement_status,
+                'settlement_amount' => $paid > 0 ? round($paid, 3) : $request->settlement_amount,
+            ]);
             $request->documents()->where('status', 'issued')->update(['token_revoked_at' => now()]);
 
-            Activity::log('deleted', 'أُلغي طلب التسجيل: '.$request->company_name.' — '.$reason, [
+            Activity::log('deleted', 'أُلغي طلب التسجيل: '.$request->company_name.' — '.$reason
+                .($paid > 0 ? ' — المدفوع '.number_format($paid, 3).' مستحقُّ الردّ' : ''), [
+                    'business_id' => null, 'subject_id' => $request->id, 'subject_type' => 'signup_request',
+                ]);
+
+            return $request->fresh();
+        });
+    }
+
+    /** تُسجَّل تسويةُ المبلغ المستحقّ الردّ (زائدٌ عن السداد أو سدادُ طلبٍ أُلغي) — مرّةً، بطريقتها ومرجعها */
+    public static function settle(SignupRequest $request, string $method, ?string $reference, ?string $note, User $by): SignupRequest
+    {
+        return DB::transaction(function () use ($request, $method, $reference, $note, $by) {
+            $request = SignupRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
+
+            if ($request->settlement_status !== 'refund_due') {
+                throw new DomainException(__('لا مبلغَ مستحقَّ الردّ على هذا الطلب.'));
+            }
+            if (trim($method) === '') {
+                throw ValidationException::withMessages(['method' => __('اكتب طريقة الردّ.')]);
+            }
+
+            $request->update([
+                'settlement_status' => 'refunded', 'settled_at' => now(), 'settled_by' => $by->id,
+                'settlement_method' => mb_substr(trim($method), 0, 40),
+                'settlement_reference' => $reference ? mb_substr(trim($reference), 0, 80) : null,
+                'settlement_note' => $note ? mb_substr(trim($note), 0, 255) : null,
+            ]);
+
+            Activity::log('updated', 'سُجّل ردُّ '.number_format((float) $request->settlement_amount, 3).' لطلب التسجيل '.$request->company_name.' — '.$method, [
                 'business_id' => null, 'subject_id' => $request->id, 'subject_type' => 'signup_request',
             ]);
 
@@ -338,6 +582,13 @@ final class SignupRequests
 
     /**
      * ═══ الإنشاءُ النهائيّ — الشركةُ والمالكُ والاشتراكُ والفاتورةُ معًا أو لا شيء ═══
+     *
+     * ═══ ومصدرُ الحقيقة ═══
+     *
+     * في الاشتراك المدفوع: **لقطةُ الوثيقة المعتمدة** — باقتُها وأسعارُها وإضافاتُها ومزاياها وحدودُها وسياسةُ
+     * تسعيرها. لا يُعاد بناءُ العرض من الكتالوج: فسعرُ باقةٍ تغيّر، أو إضافةٌ تغيّر اسمُها أو نوعُ تسعيرها،
+     * أو حدٌّ عامٌّ عُدِّل، أو مفتاحُ السياسة قُلب بين الإصدار والإنشاء — لا يغيّر شيئًا ممّا اتُّفق عليه ودُفع.
+     * والتجربةُ والمنحةُ بلا وثيقة: يُحلّ اتفاقُهما ساعةَ الإنشاء.
      *
      * @return array{business: Business, invoice: ?Invoice}
      */
@@ -352,29 +603,35 @@ final class SignupRequests
             throw ValidationException::withMessages(['login_username' => __('اسم المستخدم محجوز — اختر غيره.')]);
         }
 
-        $result = Contention::attempt(fn () => DB::transaction(function () use ($request, $validated, $by) {
+        $result = Contention::attempt(function () use ($request, $validated, $by) {
             $request = SignupRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
 
             if ($request->business_id || $request->status === self::COMPLETED) {
                 throw new DomainException(__('أُنشئت الشركةُ من هذا الطلب من قبل.'));
             }
-            if ($request->status !== self::READY) {
+            if ($request->status !== self::READY || $request->approval_status !== 'approved') {
                 throw new DomainException(__('لا تُنشأ الشركةُ قبل اعتماد الطلب واستيفاء سداده.'));
             }
 
             $payload = (array) $request->payload;
             $sub = (array) ($payload['subscription'] ?? []);
             $mode = $sub['mode'] ?? NewMerchantSubscription::TRIAL;
-            $quote = SignupQuote::build($payload);
-            $doc = $request->currentDocument();
+            $paidMode = $mode === NewMerchantSubscription::PAID;
+            $doc = null;
 
-            if ($mode === NewMerchantSubscription::PAID && $quote['total'] > 0) {
-                if (! $doc || $request->document_status === 'outdated' || abs((float) $doc->total - (float) $quote['total']) > 0.0004) {
+            if ($paidMode) {
+                $doc = $request->currentDocument();
+                if (! self::documentMatches($request, $doc) || (int) $request->approved_document_id !== (int) $doc->id) {
                     throw new DomainException(__('تغيّر الاتفاق بعد إصدار الوثيقة — أصدر نسخةً محدَّثةً واعتمدها.'));
                 }
-                if ($request->payment_status !== 'paid') {
+                $quote = (array) $doc->snapshot['quote'];
+                $terms = (array) $doc->snapshot['terms'];
+                if ((float) $doc->total > 0 && $request->payment_status !== 'paid') {
                     throw new DomainException(__('لم يُسجَّل سدادُ هذا الطلب.'));
                 }
+            } else {
+                $quote = SignupQuote::build($payload);
+                $terms = ['policy' => $quote['policy'], 'plan' => $quote['plan'], 'cycle' => $sub['cycle'] ?? null, 'custom' => (bool) ($payload['agreement']['custom'] ?? false)] + $quote['entitlements'];
             }
 
             $biz = (array) ($payload['business'] ?? []);
@@ -384,7 +641,7 @@ final class SignupRequests
                 'owner_name' => $owner['name'] ?? null, 'phone' => $owner['phone'] ?? null, 'email' => $owner['email'] ?? null,
                 'country' => $biz['country'] ?? 'عُمان', 'city' => $biz['city'] ?? null, 'address' => $biz['address'] ?? null,
                 'sector_id' => $biz['sector_id'] ?? Sectors::only()?->id,
-                'plan_id' => $sub['plan_id'] ?? null,
+                'plan_id' => $paidMode ? ($terms['plan']['id'] ?? null) : ($sub['plan_id'] ?? null),
             ];
             foreach (['name' => 'اسم الشركة', 'type' => 'نوع النشاط', 'sector_id' => 'القطاع'] as $k => $label) {
                 if (blank($data[$k])) {
@@ -405,53 +662,85 @@ final class SignupRequests
             $data['whatsapp_mode'] = WhatsAppMode::DEFAULT;
             $data['whatsapp_shared_allowed'] = false;
 
-            $business = Business::create($data);
-            $owner = MerchantAccount::create($business, $validated['login_username'], $validated['login_password']);
+            $business = new Business($data);
+            // السياسةُ المجمَّدة في الوثيقة — لا سياسةُ اليوم (`Business::creating` يملؤها إن غابت)
+            $business->pricing_policy = in_array($terms['policy'] ?? null, PricingPolicy::POLICIES, true) ? $terms['policy'] : PricingPolicy::forNewMerchant();
+            $business->save();
+            $ownerUser = MerchantAccount::create($business, $validated['login_username'], $validated['login_password']);
             BusinessTypes::provision($business);
 
-            // الاتفاقُ — لكلّ شركةٍ تُنشأ من طلب تسجيل، تخصيصٌ أو بلا؛ والتكاملاتُ مفصولةٌ فيها
+            // الاتفاقُ — لكلّ شركةٍ تُنشأ من طلب تسجيل: قيمةٌ صريحةٌ لكلّ ميزةٍ وحدّ، كما عُرضت على العميل
             $agreement = (array) ($payload['agreement'] ?? []);
-            $custom = (bool) ($agreement['custom'] ?? false);
-            $features = $custom ? (array) ($agreement['features'] ?? []) : [];
-            $limits = $custom ? (array) ($agreement['limits'] ?? []) : [];
-            Agreement::validate($features, $limits, 'agreement');
+            $features = (array) $terms['features'];
+            $limits = (array) $terms['limits'];
             $pricing = (array) ($payload['pricing'] ?? []);
-            SubscriptionAgreement::create([
-                'business_id' => $business->id, 'reference_plan_id' => $data['plan_id'] ?? null,
+            $renewalPrice = $paidMode ? $quote['plan_renewal']
+                : (isset($pricing['renewal_price']) && $pricing['renewal_price'] !== '' ? round((float) $pricing['renewal_price'], 3) : null);
+
+            $row = SubscriptionAgreement::create([
+                'business_id' => $business->id, 'reference_plan_id' => $business->plan_id,
                 'features' => $features, 'limits' => $limits, 'strict_integrations' => true,
-                'cycle' => $sub['cycle'] ?? null,
-                'plan_price' => $quote['lines'][0]['unit'] ?? null,
-                'discount_type' => $quote['discount']['type'], 'discount_value' => $quote['discount']['value'],
-                'setup_fee' => $pricing['setup_fee'] ?? null, 'agreed_total' => $quote['total'],
+                'cycle' => $paidMode ? $quote['cycle'] : ($sub['cycle'] ?? null),
+                'plan_price' => $paidMode ? ($quote['lines'][0]['unit'] ?? null) : null,
+                'discount_type' => $quote['discount']['type'] ?? null, 'discount_value' => $quote['discount']['value'] ?? null,
+                'setup_fee' => $paidMode ? ($quote['renewal_breakdown']['one_time'] ?? null) : null,
+                'agreed_total' => $paidMode ? $quote['total'] : null,
                 // سعرُ تجديد **الباقة** لهذه الدورة — تقرؤه `Billing::price`؛ والإضافاتُ تتجدّد بأسعارها المثبَّتة
-                'renewal_price' => $quote['plan_renewal'],
+                'renewal_price' => $renewalPrice,
                 'reason' => $agreement['reason'] ?? null, 'internal_notes' => $agreement['internal_notes'] ?? null,
                 'signup_request_id' => $request->id, 'created_by' => $by->id,
+                'version' => 1,
+                'terms' => [
+                    'sources' => $terms['sources'], 'limit_sources' => $terms['limit_sources'], 'policy' => $business->pricing_policy,
+                    'custom' => (bool) ($terms['custom'] ?? false), 'mode' => $mode,
+                    'document' => $doc ? ['id' => $doc->id, 'number' => $doc->number, 'revision' => $doc->revision] : null,
+                    'quote' => $paidMode ? $quote : null,
+                ],
             ]);
+            AgreementEditor::record($row, 'signup', null, [], $by);
             Agreement::flush();
 
             $invoice = null;
-            if ($mode === NewMerchantSubscription::PAID && $quote['total'] > 0) {
-                $invoice = self::invoiceFor($business->fresh('plan'), $request, $doc, $quote, $sub['cycle'], $by);
+            if ($paidMode) {
+                $invoice = self::invoiceFor($business->fresh('plan'), $doc, $quote, $by);
             } elseif ($mode === NewMerchantSubscription::GRANT) {
-                Activity::log('created', 'منح «'.$business->name.'» اشتراك «'.$business->plan?->name.'» بلا سداد حتى '.$business->ends_at?->format('Y-m-d').' — '.mb_substr(trim((string) ($sub['grant_reason'] ?? '')), 0, 150), [
-                    'business_id' => null, 'subject_id' => $business->id, 'subject_type' => 'business',
-                ]);
+                // المنحةُ كما في المسار السابق: سجلُّها، ودورةٌ مدفوعةٌ تتبعها إن طُلبت (فاتورةُ تجديدٍ معلّقة)
+                $follow = (bool) ($sub['grant_paid_cycle'] ?? false) && ! empty($sub['cycle']);
+                try {
+                    NewMerchantSubscription::start($business->fresh('plan'), [
+                        'subscription_mode' => $mode, 'grant_reason' => $sub['grant_reason'] ?? '',
+                        'cycle' => $follow ? $sub['cycle'] : null,
+                        'addons' => $follow ? (array) ($payload['addons'] ?? []) : [],
+                    ], $by);
+                } catch (DomainException $e) {
+                    throw ValidationException::withMessages(['subscription.cycle' => $e->getMessage()]);
+                }
             }
 
             $request->update(['business_id' => $business->id, 'status' => self::COMPLETED, 'completed_at' => now()]);
             if ($doc && $invoice) {
                 $doc->update(['invoice_id' => $invoice->id]);
             }
+            PlatformAttachment::where('signup_request_id', $request->id)->whereNull('business_id')->update(['business_id' => $business->id]);
 
-            if ($request->crm_lead_id && ($lead = CrmLead::find($request->crm_lead_id)) && $lead->status === Crm::ACTIVE) {
-                CrmLeads::convert($lead, $business, $by);
+            /*
+             * الملفُّ ملفُّ رقمٍ لا شركة: يُحوَّل إلى هذه الشركة إن لم يُحوَّل إلى غيرها. ومالكٌ له شركةٌ سابقةٌ
+             * بالرقم نفسِه يبقى ملفُّه على شركته الأولى — والثانيةُ مرتبطةٌ بطلبها، لا تُدمج في الأولى.
+             */
+            if ($request->crm_lead_id && ($lead = CrmLead::find($request->crm_lead_id))) {
+                if ($lead->status === Crm::ACTIVE && ! $lead->converted_business_id) {
+                    CrmLeads::convert($lead, $business, $by);
+                } elseif ((int) $lead->converted_business_id !== (int) $business->id) {
+                    Activity::log('created', 'شركةٌ ثانيةٌ «'.$business->name.'» لصاحب الرقم نفسِه — لم تُدمج في ملفّ شركته السابقة', [
+                        'business_id' => null, 'subject_id' => $business->id, 'subject_type' => 'business',
+                    ]);
+                }
             }
 
             Activity::log('created', 'أضاف شركة من طلب تسجيل: '.$business->name, ['business_id' => null, 'subject_id' => $business->id]);
 
-            return ['business' => $business->fresh(), 'invoice' => $invoice?->fresh(), 'owner' => $owner];
-        }));
+            return ['business' => $business->fresh(), 'invoice' => $invoice?->fresh(), 'owner' => $ownerUser];
+        });
 
         if ($result === null) {
             throw ValidationException::withMessages(['login_username' => __('أُضيفت شركةٌ بهذا الحساب للتوّ — لم يُكرَّر شيء.')]);
@@ -461,26 +750,36 @@ final class SignupRequests
     }
 
     /**
-     * الفاتورةُ الرسميّةُ الواحدة — بمبلغ الوثيقة، وإضافاتُها تُفعَّل بسدادها وتُسدَّد هنا لأنّ العميل دفع.
+     * الفاتورةُ الرسميّةُ الواحدة — بمبلغ الوثيقة وبنودِها، وإضافاتُها تُفعَّل بسدادها.
      *
-     * لا فاتورةَ لكلّ إضافة: طلباتُ الإضافات تُعلَّق على هذه (`AddonOrders::onInvoice`). والسدادُ يمرّ من
-     * `Billing::markPaid` وحدَه — فالمدّةُ تبدأ يومَ الإنشاء المسدَّد، والإضافاتُ تُفعَّل في معاملته.
+     * لا فاتورةَ لكلّ إضافة: طلباتُ الإضافات تُعلَّق على هذه (`AddonOrders::onInvoice`) بأسعار اللقطة ونوعِ
+     * تسعيرها يومَ الإصدار. والسدادُ يمرّ من `Billing::markPaid` وحدَه — فالمدّةُ تبدأ يومَ الإنشاء،
+     * والإضافاتُ تُفعَّل في معاملته، ولا إيرادَ يُعدّ مرّتين: الوثيقةُ المبدئيّة ليست فاتورة.
+     *
+     * ═══ والإجماليُّ صفر ═══
+     *
+     * خصمٌ كاملٌ أو سعرٌ مخصّصٌ صفرٌ أو إضافاتٌ مجّانيّة: تصدر الفاتورةُ بصفرٍ وتُسوّى من المسار نفسِه —
+     * فيبدأ الاشتراكُ وتُفعَّل الاستحقاقات — ويُكتب عليها وعلى الاشتراك أنّها «بلا مقابل»: لم يُحصَّل
+     * شيءٌ ولا يُقال إنّه حُصِّل، ولا تبقى الشركةُ بانتظار سدادٍ لن يأتي.
      */
-    private static function invoiceFor(Business $business, SignupRequest $request, $doc, array $quote, string $cycle, User $by): Invoice
+    private static function invoiceFor(Business $business, SignupRequestDocument $doc, array $quote, User $by): Invoice
     {
+        $cycle = (string) $quote['cycle'];
+        $free = (float) $quote['total'] <= 0;
+
         $invoice = Invoice::create([
             'number' => Billing::nextNumber(),
             'business_id' => $business->id,
             'plan_id' => $business->plan_id,
-            'signup_document_id' => $doc?->id,
+            'signup_document_id' => $doc->id,
             'amount' => $quote['total'],
             'issued_at' => now(),
             'status' => Billing::UNPAID,
             'kind' => Billing::KIND_SUBSCRIPTION,
-            'note' => mb_substr(($business->plan?->name ?? '').' — '.$doc?->number, 0, 160),
+            'note' => mb_substr(($quote['plan']['name'] ?? '').' — '.$doc->number.($free ? ' — '.__('بلا مقابل') : ''), 0, 160),
         ]);
 
-        Subscription::create([
+        $subscription = Subscription::create([
             'business_id' => $business->id, 'plan_id' => $business->plan_id,
             'starts_at' => null, 'ends_at' => null,
             'amount' => $quote['total'], 'payment_status' => 'غير مدفوع', 'status' => Billing::SUB_PENDING,
@@ -488,12 +787,21 @@ final class SignupRequests
         ]);
 
         foreach ($quote['lines'] as $line) {
-            if ($line['type'] === 'addon') {
-                AddonOrders::onInvoice($business, SubscriptionAddon::findOrFail($line['addon_id']), $cycle, (int) $line['quantity'], (float) $line['unit'], $invoice, $by);
+            if ($line['type'] !== 'addon') {
+                continue;
             }
+            $addon = SubscriptionAddon::find($line['addon_id']);
+            if (! $addon) {
+                throw new DomainException(__('«:n» حُذفت من الكتالوج بعد إصدار الوثيقة — أعدها أو أصدر مراجعةً بدونها.', ['n' => $line['name']]));
+            }
+            AddonOrders::onInvoice($business, $addon, $cycle, (int) $line['quantity'], (float) $line['unit'], $invoice, $by, $line['pricing'] ?? $addon->pricing);
         }
 
         Billing::markPaid($invoice);
+
+        if ($free) {
+            $subscription->update(['payment_status' => 'بلا مقابل']);
+        }
 
         return $invoice;
     }

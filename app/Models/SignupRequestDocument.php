@@ -11,7 +11,7 @@ class SignupRequestDocument extends Model
 {
     protected $guarded = [];
 
-    protected $hidden = ['token_hash', 'token_enc'];
+    protected $hidden = ['token_hash', 'token_enc', 'pdf_path'];
 
     protected $casts = [
         'snapshot' => 'array',
@@ -21,6 +21,7 @@ class SignupRequestDocument extends Model
         'valid_until' => 'datetime',
         'token_expires_at' => 'datetime',
         'token_revoked_at' => 'datetime',
+        'pdf_archived_at' => 'datetime',
     ];
 
     public function request(): BelongsTo

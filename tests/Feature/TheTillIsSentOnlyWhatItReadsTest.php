@@ -92,7 +92,8 @@ class TheTillIsSentOnlyWhatItReadsTest extends TestCase
         $make(['name' => 'باقة موصوفة', 'description' => 'ورد أحمر طازج', 'description_en' => 'Fresh red roses', 'description_pos_enabled' => true]);
         $make(['name' => 'باقة وصفها للموقع', 'description' => 'للموقع وحده', 'description_pos_enabled' => false, 'description_web_enabled' => true]);
         // ‏ورصيدُ فرعين مختلف
-        foreach (Product::where('business_id', $this->shop->id)->get() as $i => $p) {
+        // بترتيبٍ صريح: PostgreSQL لا تضمن ترتيبَ قراءةٍ بلا ORDER BY، والرصيدُ هنا يتبع موضعَ الصنف
+        foreach (Product::where('business_id', $this->shop->id)->orderBy('id')->get() as $i => $p) {
             BranchStock::create(['business_id' => $this->shop->id, 'branch_id' => $this->muscat->id, 'product_id' => $p->id, 'quantity' => 10 + $i]);
             BranchStock::create(['business_id' => $this->shop->id, 'branch_id' => $this->salalah->id, 'product_id' => $p->id, 'quantity' => $i % 3]);
         }

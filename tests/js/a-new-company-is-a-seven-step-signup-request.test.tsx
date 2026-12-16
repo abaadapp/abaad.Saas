@@ -180,6 +180,22 @@ describe("معالج إضافة الشركة", () => {
         );
     });
 
+    it("المدينةُ ونوعُ النشاط يُكتبان كتابةً — لا قائمةَ تقيّد", async () => {
+        mount();
+        render(<Wizard />);
+
+        const step = screen.getByTestId("step-company");
+        // لا قائمةَ اختيارٍ ولا قائمةَ نظام التشغيل في الخطوة: الحقلان نصّيّان
+        expect(step.querySelector("select")).toBeNull();
+        expect(step.querySelector("datalist")).toBeNull();
+        const type = screen.getByTestId("business-type");
+        const city = screen.getByTestId("business-city");
+        await userEvent.type(type, "مشتل نباتات");
+        await userEvent.type(city, "بدبد");
+        expect(type).toHaveValue("مشتل نباتات");
+        expect(city).toHaveValue("بدبد");
+    });
+
     it("يتنقّل بالتالي والسابق وبالتبويب مباشرةً ويُبقي ما كُتب", async () => {
         mount();
         const user = userEvent.setup();

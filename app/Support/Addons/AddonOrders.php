@@ -262,7 +262,7 @@ final class AddonOrders
      * ولا مشمولةٌ في الباقة. ولا يكتب فاتورةً — فلا إيرادَ يُحسب مرّتين، والاستحقاقُ يُفعَّل بسداد
      * الفاتورة التي حملته (`settle`).
      */
-    public static function onInvoice(Business $business, SubscriptionAddon $addon, string $cycle, int $quantity, float $unitPrice, Invoice $invoice, ?User $by = null): AddonOrder
+    public static function onInvoice(Business $business, SubscriptionAddon $addon, string $cycle, int $quantity, float $unitPrice, Invoice $invoice, ?User $by = null, ?string $frozenPricing = null): AddonOrder
     {
         if ((int) $invoice->business_id !== (int) $business->id) {
             throw new DomainException(__('فاتورةٌ لمتجرٍ آخر.'));
@@ -270,7 +270,8 @@ final class AddonOrders
         if (! in_array($cycle, Catalog::CYCLES, true)) {
             throw new DomainException(__('اختر دورةً شهريّةً أو نصف سنويّةٍ أو سنويّة.'));
         }
-        if (self::modeFor($business, $addon) === Catalog::INCLUDED) {
+        // بنوعِ تسعيرٍ مجمَّدٍ من وثيقةٍ معتمدة: ما اتُّفق عليه ودُفع يُنفَّذ ولو صارت الإضافةُ مشمولةً في الكتالوج بعده
+        if ($frozenPricing === null && self::modeFor($business, $addon) === Catalog::INCLUDED) {
             throw new DomainException(__('«:n» مشمولةٌ في باقتك — لا تُشترى مرّتين.', ['n' => $addon->name]));
         }
 
@@ -279,13 +280,13 @@ final class AddonOrders
             throw new DomainException(__('العدد بين 1 و:max.', ['max' => Catalog::MAX_QUANTITY]));
         }
 
-        return DB::transaction(function () use ($business, $addon, $cycle, $quantity, $unitPrice, $invoice, $by) {
+        return DB::transaction(function () use ($business, $addon, $cycle, $quantity, $unitPrice, $invoice, $by, $frozenPricing) {
             $order = AddonOrder::create([
                 'business_id' => $business->id,
                 'subscription_addon_id' => $addon->id,
                 'kind' => self::KIND_NEW,
                 'cycle' => $cycle,
-                'pricing' => $addon->pricing,
+                'pricing' => in_array($frozenPricing, Catalog::PRICING, true) ? $frozenPricing : $addon->pricing,
                 'quantity' => $quantity,
                 'unit_price' => round($unitPrice, 3),
                 'amount' => round($unitPrice * $quantity, 3),

@@ -21,6 +21,7 @@ import InstagramPlatformCard, { type InstagramPlatformState } from '@/Pages/Plat
 import ChannelAutomationsSwitch, { type ChannelAutomationsState } from '@/Pages/Platform/Settings/partials/ChannelAutomationsSwitch';
 import WhatsappCampaignsSwitch, { type WhatsappCampaignsState } from '@/Pages/Platform/Settings/partials/WhatsappCampaignsSwitch';
 import WhatsAppSharedCost, { type SharedCost } from '@/Pages/Platform/Settings/partials/WhatsAppSharedCost';
+import BillingLogoAndTemplates, { type BillingState } from './partials/BillingLogoAndTemplates';
 import WhatsAppMerchantLinkSwitch, { type WhatsAppLinkState } from './partials/WhatsAppMerchantLinkSwitch';
 
 type Settings = Record<string, string>;
@@ -82,6 +83,17 @@ const FIELD_TAB: Record<string, string> = {
     legal_cr: 'platform',
     legal_address: 'platform',
 
+    platform_vat_rate: 'billing',
+    billing_vat_number: 'billing',
+    invoice_payment_methods: 'billing',
+    billing_bank_name: 'billing',
+    billing_bank_account_name: 'billing',
+    billing_bank_account_number: 'billing',
+    billing_bank_iban: 'billing',
+    signup_quote_valid_days: 'billing',
+    signup_quote_language: 'billing',
+    signup_quote_footer: 'billing',
+
     trial_days: 'subscriptions',
     grace_days: 'subscriptions',
     default_plan: 'subscriptions',
@@ -117,6 +129,7 @@ const TABS = [
     { key: 'language', label: 'اللغة' },
     { key: 'platform', label: 'بيانات المنصة' },
     { key: 'subscriptions', label: 'الاشتراكات' },
+    { key: 'billing', label: 'فوترة المنصّة' },
     { key: 'taxes', label: 'الضريبة الافتراضية' },
     { key: 'mail', label: 'البريد' },
     { key: 'whatsapp', label: 'واتساب' },
@@ -130,7 +143,7 @@ const TABS = [
 ];
 
 export default function PlatformSettings() {
-    const { settings, locale, mail, plans, whatsapp, salesWhatsapp, whatsappTemplates, crmLine, aiProvider, supportReach, googleHealth, ownNumbers, posCatalog, payrollExpenses, invoiceCorrections, whatsappLink, whatsappSharedCost, channelAutomations, whatsappCampaigns, instagram } =
+    const { settings, locale, mail, plans, whatsapp, salesWhatsapp, whatsappTemplates, crmLine, aiProvider, supportReach, googleHealth, ownNumbers, posCatalog, payrollExpenses, invoiceCorrections, whatsappLink, whatsappSharedCost, channelAutomations, whatsappCampaigns, instagram, billing } =
         usePage<PageProps<{
             settings: Settings;
             /* ‏‏مفتاحُ كتالوج الصندوق على الجهاز — انظر TillCatalogSwitch::state */
@@ -145,6 +158,7 @@ export default function PlatformSettings() {
             channelAutomations?: ChannelAutomationsState;
             whatsappCampaigns?: WhatsappCampaignsState;
             instagram?: InstagramPlatformState;
+            billing?: BillingState;
             mail?: MailStatus;
             plans: SelectOption[];
             whatsapp?: SharedConnection | null;
@@ -213,6 +227,17 @@ export default function PlatformSettings() {
         legal_trade_name: get('legal_trade_name'),
         legal_cr: get('legal_cr'),
         legal_address: get('legal_address'),
+
+        platform_vat_rate: get('platform_vat_rate'),
+        billing_vat_number: get('billing_vat_number'),
+        invoice_payment_methods: get('invoice_payment_methods'),
+        billing_bank_name: get('billing_bank_name'),
+        billing_bank_account_name: get('billing_bank_account_name'),
+        billing_bank_account_number: get('billing_bank_account_number'),
+        billing_bank_iban: get('billing_bank_iban'),
+        signup_quote_valid_days: get('signup_quote_valid_days'),
+        signup_quote_language: get('signup_quote_language'),
+        signup_quote_footer: get('signup_quote_footer'),
 
         trial_days: get('trial_days'),
         grace_days: get('grace_days'),
@@ -321,6 +346,17 @@ export default function PlatformSettings() {
         </Field>
     );
 
+    const area = (name: Key, label: string, hint?: string) => (
+        <Field label={label} hint={hint} error={form.errors[name]}>
+            <textarea
+                rows={3}
+                className="w-full rounded-lg border border-[var(--border-strong,#dcdcdc)] bg-white px-3 py-2 text-sm outline-none focus:border-[#111]"
+                value={String(form.data[name] ?? '')}
+                onChange={(e) => form.setData(name, e.target.value as never)}
+            />
+        </Field>
+    );
+
     const choice = (name: Key, label: string, options: { label: string; value: string }[]) => (
         <Field label={label} error={form.errors[name]}>
             <Select
@@ -421,6 +457,47 @@ export default function PlatformSettings() {
                                     {text('legal_address', 'العنوان القانوني')}
                                 </div>
                             </div>
+                        </div>
+                        {saveBar}
+                    </Card>
+                )}
+
+                {tab === 'billing' && (
+                    <Card className="p-6" data-testid="billing-tab">
+                        <h3 className="mb-1 text-[18px] font-bold text-[#111]">{t('فوترة المنصّة')}</h3>
+                        <p className="mb-6 text-[13px] text-[#6b7280]">
+                            {t('الاسم القانوني والسجل التجاري والعنوان والهاتف والبريد المطبوعة على الوثائق تُقرأ من حقول تبويب «بيانات المنصة» — لا تكرار هنا.')}
+                        </p>
+                        <div className="space-y-5">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                {text('platform_vat_rate', 'نسبة ضريبة وثائق المنصّة (%)', {
+                                    type: 'number',
+                                    ltr: true,
+                                    hint: 'فارغ أو 0 = بلا ضريبة على وثائق الاشتراك. لا تُضبط دون موافقة المالك؛ وفواتير التجديد لا تحمل ضريبةً اليوم.',
+                                })}
+                                {text('billing_vat_number', 'الرقم الضريبي للمنصّة', { ltr: true })}
+                            </div>
+                            {area('invoice_payment_methods', 'طرق الدفع المعتمدة', 'تُطبع على الوثيقة المبدئية')}
+                            <div className="space-y-3 border-t border-[#f0f0f0] pt-5">
+                                <div className="text-[14px] font-semibold text-[#111]">{t('بيانات الحساب البنكي')}</div>
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    {text('billing_bank_name', 'اسم البنك')}
+                                    {text('billing_bank_account_name', 'اسم صاحب الحساب')}
+                                    {text('billing_bank_account_number', 'رقم الحساب', { ltr: true })}
+                                    {text('billing_bank_iban', 'IBAN', { ltr: true })}
+                                </div>
+                            </div>
+                            <div className="space-y-3 border-t border-[#f0f0f0] pt-5">
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    {text('signup_quote_valid_days', 'مدّة صلاحية الوثيقة المبدئية (يومًا)', { type: 'number', ltr: true })}
+                                    {choice('signup_quote_language', 'لغة رسالة الإرسال الافتراضية', [
+                                        { label: t('العربية'), value: 'ar' },
+                                        { label: 'English', value: 'en' },
+                                    ])}
+                                </div>
+                                {area('signup_quote_footer', 'ملاحظة تذييل الوثيقة')}
+                            </div>
+                            <BillingLogoAndTemplates billing={billing} />
                         </div>
                         {saveBar}
                     </Card>

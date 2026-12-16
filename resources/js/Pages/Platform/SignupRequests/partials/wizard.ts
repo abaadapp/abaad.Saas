@@ -1,5 +1,16 @@
 import { csrfHeaders } from "@/lib/csrf";
 
+export interface AddonRow {
+    addon_id: number;
+    quantity: number;
+    unit_price: string;
+    /** رسمُ تأسيسٍ لمرّةٍ واحدةٍ لهذه الإضافة */
+    setup_fee: string;
+    /** رسمُ استخدامٍ — معلوماتيّ لا يدخل الإجمالي */
+    usage_fee: string;
+    usage_unit: string;
+}
+
 /** مسوّدةُ طلب التسجيل كما يحفظها الخادم — بلا كلمة مرور في أيّ موضع */
 export interface Draft {
     business: {
@@ -22,6 +33,8 @@ export interface Draft {
         cycle: string;
         grant_until: string;
         grant_reason: string;
+        /** منحةٌ تتبعها دورةٌ مدفوعة: تُصدر فاتورةُ تجديدٍ معلّقة عند الإنشاء */
+        grant_paid_cycle: boolean;
     };
     agreement: {
         custom: boolean;
@@ -41,7 +54,7 @@ export interface Draft {
         renewal_price: string;
         discount: { type: "" | "fixed" | "percent"; value: string };
     };
-    addons: { addon_id: number; quantity: number; unit_price: string }[];
+    addons: AddonRow[];
     document: { valid_days: string; public_notes: string };
 }
 
@@ -61,6 +74,7 @@ export const EMPTY_DRAFT: Draft = {
         cycle: "monthly",
         grant_until: "",
         grant_reason: "",
+        grant_paid_cycle: false,
     },
     agreement: {
         custom: false,
@@ -109,6 +123,9 @@ export function hydrate(saved: Partial<Draft> | null | undefined): Draft {
                   addon_id: Number(a.addon_id),
                   quantity: Number(a.quantity ?? 1),
                   unit_price: a.unit_price == null ? "" : String(a.unit_price),
+                  setup_fee: a.setup_fee == null ? "" : String(a.setup_fee),
+                  usage_fee: a.usage_fee == null ? "" : String(a.usage_fee),
+                  usage_unit: a.usage_unit == null ? "" : String(a.usage_unit),
               }))
             : [],
         document: m(EMPTY_DRAFT.document, s.document) as Draft["document"],
@@ -253,16 +270,22 @@ export async function api<T = any>(
     method: "POST" | "PUT",
     body?: unknown,
 ): Promise<ApiResult<T>> {
+    const isForm = typeof FormData !== "undefined" && body instanceof FormData;
     const res = await fetch(url, {
         method,
         credentials: "same-origin",
         headers: {
-            "Content-Type": "application/json",
+            ...(isForm ? {} : { "Content-Type": "application/json" }),
             Accept: "application/json",
             "X-Requested-With": "XMLHttpRequest",
             ...csrfHeaders(),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body:
+            body === undefined
+                ? undefined
+                : isForm
+                  ? (body as FormData)
+                  : JSON.stringify(body),
     });
     let data: any = null;
     try {

@@ -104,7 +104,10 @@ export default function Wizard() {
             const flat: Record<string, string> = {};
             Object.entries(raw).forEach(([k, v]) => (flat[k] = v[0]));
             setErrors(flat);
-            const keys = Object.keys(flat).filter((k) => k !== "_");
+            // خطأُ المبلغ (زائدٌ يُؤكَّد) يبقى في مكانه — لا ينقل المعالجَ عن الخطوة
+            const keys = Object.keys(flat).filter(
+                (k) => k !== "_" && k !== "amount",
+            );
             if (keys.length) {
                 const target = stepOfError(keys[0]);
                 setStep(target);
@@ -158,7 +161,10 @@ export default function Wizard() {
 
     /** السعرُ من الخادم عند كلّ تغيّر — الشاشةُ تعرض ولا تحسب */
     useEffect(() => {
-        if (draft.subscription.mode !== "paid" || !draft.subscription.plan_id) {
+        if (
+            draft.subscription.mode === "trial" ||
+            !draft.subscription.plan_id
+        ) {
             setQuote(null);
             setQuoteError(null);
             return;
@@ -223,7 +229,10 @@ export default function Wizard() {
             | "cancel"
             | "send"
             | "link"
-            | "account",
+            | "account"
+            | "archive"
+            | "settle"
+            | "attach",
         body?: unknown,
     ) => {
         if (busy) return null;
@@ -246,9 +255,14 @@ export default function Wizard() {
             const id = idRef.current ?? (await save(false))?.id;
             if (!id) return null;
             const res = await api(
-                route(`super-admin.signup-requests.${name}`, id),
+                name === "archive"
+                    ? route("super-admin.signup-requests.archive", [
+                          id,
+                          (body as { docId: number }).docId,
+                      ])
+                    : route(`super-admin.signup-requests.${name}`, id),
                 "POST",
-                body,
+                name === "archive" ? undefined : body,
             );
             if (!res.ok) {
                 fail(res);
@@ -258,16 +272,21 @@ export default function Wizard() {
                 router.visit(res.data.redirect);
                 return res.data;
             }
-            const next: Detail = name === "send" ? res.data : res.data;
-            setDetail(next);
-            if (name === "send")
-                setNotice({
-                    tone: res.data.send?.state === "unavailable" ? "bad" : "ok",
-                    text:
-                        res.data.send?.message ??
-                        t("أُرسلت — الحالةُ تُحدَّث عند وصولها من واتساب."),
-                });
-            else setNotice({ tone: "ok", text: t("تمّ.") });
+            setDetail(res.data as Detail);
+            setErrors((e) => {
+                const { amount: _drop, ...rest } = e;
+                return rest;
+            });
+            // حالةُ الإرسال تُعرض في الخطوة نفسها بصدقٍ (الطابورُ ليس نجاحًا)؛ هنا الفشلُ وحدَه
+            if (name === "send") {
+                const st = res.data.send?.state;
+                if (st === "failed" || st === "unavailable")
+                    setNotice({
+                        tone: "bad",
+                        text:
+                            res.data.send?.message ?? t("تعذّر الإرسال الآليّ."),
+                    });
+            } else setNotice({ tone: "ok", text: t("تمّ.") });
 
             return res.data;
         } finally {
@@ -342,7 +361,7 @@ export default function Wizard() {
             {step === "company" && (
                 <CompanyStep {...common} options={options} />
             )}
-            {step === "owner" && <OwnerStep {...common} />}
+            {step === "owner" && <OwnerStep {...common} detail={detail} />}
             {step === "plan" && <PlanStep {...common} options={options} />}
             {step === "features" && (
                 <FeaturesStep {...common} options={options} catalog={catalog} />

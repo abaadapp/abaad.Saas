@@ -104,7 +104,7 @@ export default function ServiceTerms({ rows, canApprove }: { rows: ServiceTerm[]
                         <DialogHeader>
                             <DialogTitle>{history.title}</DialogTitle>
                         </DialogHeader>
-                        <ul className="space-y-1 text-[13px]" data-testid="terms-versions">
+                        <ul className="space-y-1 px-5 pb-5 text-[13px]" data-testid="terms-versions">
                             {history.versions.map((v) => (
                                 <li key={v.version} dir="ltr" className="flex justify-between gap-3">
                                     <span>v{v.version}</span>
@@ -137,14 +137,14 @@ function TermsDialog({ row, onClose }: { row: ServiceTerm; onClose: () => void }
 
     return (
         <Dialog open onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+            <DialogContent className="overflow-y-auto sm:max-w-2xl">
                 <DialogHeader>
                     <DialogTitle>
                         {t('شروط الخدمة')} · <span dir="ltr">{row.code}</span>
                     </DialogTitle>
                 </DialogHeader>
                 <form
-                    className="space-y-3"
+                    className="space-y-3 px-5 pb-5"
                     onSubmit={(e) => {
                         e.preventDefault();
                         form.put(route('super-admin.service-terms.update', row.id), { preserveScroll: true, onSuccess: onClose });

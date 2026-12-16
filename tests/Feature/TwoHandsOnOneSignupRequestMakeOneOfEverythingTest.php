@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AddonOrder;
 use App\Models\Business;
+use App\Models\CrmLead;
 use App\Models\Invoice;
 use App\Models\SignupRequest;
 use App\Models\SignupRequestDocument;
@@ -177,6 +178,8 @@ class TwoHandsOnOneSignupRequestMakeOneOfEverythingTest extends TestCase
             return 'send:'.$out['send']->id.':'.$out['state'];
         PHP;
         $this->salesLine();
+        // الإرسالُ الآليّ داخلَ نافذة المحادثة وحدَها (قرارُ المالك: لا قالبَ Meta لهذا المسار) — فيُقبل هنا ليُختبر القفل
+        CrmLead::whereKey($r->crm_lead_id)->update(['whatsapp_window_at' => now()]);
 
         $outs = $this->raceInProcesses([$send, $send], ['by' => $this->platform->id, 'requests' => [$r->id]]);
 

@@ -95,4 +95,36 @@ class TheSystemAdminHearsWhenNoBackupSucceedsFor36HoursTest extends TestCase
         $this->assertStringNotContainsString('script', $text);
         $this->assertStringContainsString('(run)', $text);
     }
+
+    public function test_a_good_database_backup_with_a_failed_documents_backup_is_not_a_full_success(): void
+    {
+        $boss = $this->boss();
+
+        // قبل تحديث الأداة لا سطرَ DOCS: لا تنبيه
+        $this->writeStatus("OK abaad-x.dump.cms 1500000 {$this->utc('2 hours')}\nLAST_OK {$this->utc('2 hours')}\n");
+        $this->assertNull(BackupHealth::documents());
+
+        // الزوجُ كامل
+        $this->writeStatus("OK abaad-x.dump.cms 1500000 {$this->utc('2 hours')}\nLAST_OK {$this->utc('2 hours')}\nDOCS OK abaad-docs-x.tar.enc 900 files=3 refs=3 verified=decrypted pair=abaad-x.dump.cms {$this->utc('2 hours')}\n");
+        $this->assertNull(BackupHealth::problem());
+        $this->assertNull(BackupHealth::documents());
+        $this->assertEmpty(preg_grep('/^backup-docs-/', $this->keys($boss)));
+
+        // القاعدةُ سليمة والمستنداتُ ينقصها ملفّ
+        $this->writeStatus("OK abaad-x.dump.cms 1500000 {$this->utc('2 hours')}\nLAST_OK {$this->utc('2 hours')}\nDOCS INCONSISTENT abaad-docs-x.tar.enc missing=1 hash_mismatch=0 refs=3 pair=abaad-x.dump.cms {$this->utc('2 hours')}\n");
+        $this->assertNull(BackupHealth::problem(), 'نسخةُ القاعدة نفسُها سليمة');
+        $this->assertSame('inconsistent', BackupHealth::documents()['state']);
+        $this->assertNotEmpty(preg_grep('/^backup-docs-/', $this->keys($boss)));
+
+        // والمستنداتُ لم تكتمل أصلًا — ولا نصَّ حرًّا من الخادم يبلغ الشاشة، ولا يراه تاجر
+        $this->writeStatus("OK abaad-x.dump.cms 1500000 {$this->utc('2 hours')}\nDOCS FAIL docs <script>x</script> {$this->utc('1 hour')}\n");
+        $this->assertSame('failed', BackupHealth::documents()['state']);
+        $items = $this->actingAs($boss)->getJson(route('super-admin.notifications.feed'))->json('items');
+        $text = collect($items)->firstWhere(fn ($i) => str_starts_with($i['key'], 'backup-docs-'))['text'];
+        $this->assertStringNotContainsString('script', $text);
+
+        $shop = Business::create(['name' => 'متجر', 'type' => 'محل ورود', 'owner_name' => 'م', 'phone' => '+96890000001', 'status' => 'نشط']);
+        $merchant = User::create(['business_id' => $shop->id, 'name' => 'ت', 'email' => 'm2@shop.om', 'password' => bcrypt('x'), 'role' => 'admin', 'status' => 'نشط']);
+        $this->assertEmpty(preg_grep('/^backup-docs-/', $this->keys($merchant)));
+    }
 }

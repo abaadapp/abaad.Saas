@@ -13885,5 +13885,8 @@
     "صدر رابطٌ جديد — الرابط السابق لم يعد يعمل.": "A new link was issued — the previous link no longer works.",
     "اسم الباقة بالإنجليزيّة": "Plan name in English",
     "تعذّر إلغاء الرابط.": "Could not revoke the link.",
-    "تعذّر إصدار رابط جديد.": "Could not issue a new link."
+    "تعذّر إصدار رابط جديد.": "Could not issue a new link.",
+    "نسخة مستندات المنصّة ناقصة: ملفٌّ تذكره قاعدة البيانات غير موجود أو تغيّر محتواه.": "The platform documents backup is incomplete: a file the database refers to is missing or its content changed.",
+    "نسخة مستندات المنصّة (الفواتير الأصلية والاتفاقيات الموقّعة) لم تكتمل، ونسخة قاعدة البيانات سليمة.": "The platform documents backup (original invoices and signed agreements) did not complete; the database backup is fine.",
+    "آخر محاولة: :t (UTC)": "Last attempt: :t (UTC)"
 }

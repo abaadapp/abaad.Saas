@@ -11,6 +11,7 @@ use App\Models\CustomerCreditNote;
 use App\Models\CustomerCreditNoteOrder;
 use App\Models\CustomerDebitNote;
 use App\Models\CustomerInvoice;
+use App\Models\DeliveryNote;
 use App\Models\CustomerInvoiceItem;
 use App\Models\FinancialCorrection;
 use App\Models\JournalEntry;
@@ -963,6 +964,12 @@ final class CustomerInvoices
             }
             if ($invoice->paidTotal() > 0) {
                 throw new RuntimeException(__('سُدِّد من هذه الفاتورة :n — ألغِ التحصيل أو أصدر إشعار دائن قبل الإلغاء.', ['n' => $invoice->paidTotal()]));
+            }
+            // ولا يُلغى ما خرجت بضاعتُه بمذكّرة تسليمٍ قائمة — تُلغى المذكّرةُ فتعود البضاعةُ وتكلفتُها أوّلًا (`InvoiceDeliveries`)
+            $notes = DeliveryNote::where('business_id', $invoice->business_id)->where('customer_invoice_id', $invoice->id)
+                ->where('status', '!=', InvoiceDeliveries::CANCELLED)->pluck('number');
+            if ($notes->isNotEmpty()) {
+                throw new RuntimeException(__('سُلِّم من هذه الفاتورة بمذكّرة :n — ألغِ مذكّرات التسليم قبل إلغائها.', ['n' => $notes->implode('، ')]));
             }
             // ولا يُلغى ما قُدّم إقرارُه ولا ما يطلبه رابطٌ ينتظر — يُقرأ تحت القفل كالسداد (`ManualInvoiceAdjustments`)
             if ($why = ManualInvoiceAdjustments::cancelRefusal($invoice)) {

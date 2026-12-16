@@ -17,6 +17,9 @@ use App\Models\User;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
 use App\Support\InvoiceDeliveries;
+use App\Support\InvoiceStock;
+use App\Support\StockLedger;
+use Illuminate\Support\Facades\DB;
 use App\Support\Ledger;
 use App\Support\Projects;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -199,6 +202,57 @@ class AQuotationBecomesAnInvoiceInsideAProjectTest extends TestCase
         $this->assertSame(30, (int) $this->drum->fresh()->quantity);
         $this->assertNotNull($cost->fresh()->reversed_at);
         $this->assertSame(20.0, InvoiceDeliveries::remaining($invoice)[$drumLine->id]);
+    }
+
+    /**
+     * وفاتورةٌ أخرجت بضاعتَها يومَ إصدارها (`InvoiceStock`) — مذكّرتُها ورقةٌ لا حركة.
+     *
+     * وإلّا خرجت البضاعةُ مرّتين وقُيّدت تكلفتُها مرّتين. وإلغاءُ المذكّرة لا يردّ
+     * ما لم تُخرجه.
+     */
+    public function test_an_invoice_that_already_took_its_stock_is_delivered_on_paper_only(): void
+    {
+        $invoice = CustomerInvoices::issue(\App\Support\Quotations::convert($this->quote($this->project()), $this->owner->id), $this->owner->id)->load('items');
+        $line = $invoice->items->firstWhere('product_id', $this->drum->id);
+
+        // كما يكتبها `InvoiceStock::issued`: حركةٌ بمستند الفاتورة وحدثِ إصدارها
+        DB::transaction(fn () => StockLedger::move($this->shop->id, $this->branch->id, [$this->drum->id => -20], InvoiceStock::SALE, null, $invoice->number,
+            ['type' => InvoiceStock::SOURCE, 'id' => (int) $invoice->id, 'event' => InvoiceStock::ISSUE]));
+        $this->assertSame(10, (int) $this->drum->fresh()->quantity);
+        $entries = JournalEntry::count();
+
+        $this->post(route('admin.deliveryNotes.store', $invoice->id), ['quantities' => [$line->id => 12]])->assertSessionHasNoErrors();
+        $note = DeliveryNote::where('customer_invoice_id', $invoice->id)->firstOrFail();
+
+        // المذكّرةُ تُثبت ما سُلِّم — والرفُّ والدفترُ كما تركهما الإصدار
+        $this->assertSame(8.0, InvoiceDeliveries::remaining($invoice)[$line->id]);
+        $this->assertSame(10, (int) $this->drum->fresh()->quantity);
+        $this->assertSame($entries, JournalEntry::count());
+
+        $this->post(route('admin.deliveryNotes.cancel', $note->id))->assertSessionHasNoErrors();
+        $this->assertSame(10, (int) $this->drum->fresh()->quantity);
+        $this->assertSame(20.0, InvoiceDeliveries::remaining($invoice)[$line->id]);
+    }
+
+    /** وإلغاءُ فاتورةٍ لها مذكّرةٌ قائمة يُردّ — البضاعةُ خرجت، فتُلغى المذكّرةُ أوّلًا */
+    public function test_an_invoice_with_a_live_delivery_note_is_not_cancelled(): void
+    {
+        $invoice = CustomerInvoices::issue(\App\Support\Quotations::convert($this->quote($this->project()), $this->owner->id), $this->owner->id)->load('items');
+        $line = $invoice->items->firstWhere('product_id', $this->drum->id);
+        $note = InvoiceDeliveries::create($invoice, [$line->id => 5], [], $this->owner->id);
+
+        try {
+            CustomerInvoices::cancel($invoice->fresh(), 'خطأ', $this->owner->id);
+            $this->fail('أُلغيت فاتورةٌ خرجت بضاعتُها بمذكّرةٍ قائمة');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString($note->number, $e->getMessage());
+        }
+        $this->assertSame(CustomerInvoice::ISSUED, $invoice->fresh()->status);
+
+        InvoiceDeliveries::cancel($note, $this->owner->id);
+        CustomerInvoices::cancel($invoice->fresh(), 'خطأ', $this->owner->id);
+        $this->assertSame(CustomerInvoice::CANCELLED, $invoice->fresh()->status);
+        $this->assertSame(30, (int) $this->drum->fresh()->quantity);
     }
 
     public function test_a_delivery_needs_an_issued_invoice_and_stock_on_the_shelf(): void

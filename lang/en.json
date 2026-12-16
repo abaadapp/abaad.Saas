@@ -13623,5 +13623,6 @@
     "توريد": "Supply",
     "تركيب": "Installation",
     "عقد سنوي": "Annual contract",
-    "خدمات": "Services"
+    "خدمات": "Services",
+    "سُلِّم من هذه الفاتورة بمذكّرة :n — ألغِ مذكّرات التسليم قبل إلغائها.": "Goods were delivered from this invoice under note :n — cancel the delivery notes before cancelling it."
 }

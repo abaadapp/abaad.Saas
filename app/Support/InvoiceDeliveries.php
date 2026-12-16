@@ -8,6 +8,7 @@ use App\Models\CustomerInvoice;
 use App\Models\CustomerInvoiceItem;
 use App\Models\DeliveryNote;
 use App\Models\DeliveryNoteItem;
+use App\Models\InventoryMovement;
 use App\Models\JournalEntry;
 use App\Models\Product;
 use Illuminate\Support\Carbon;
@@ -29,6 +30,15 @@ use RuntimeException;
  * وحدهما. فالبضاعةُ تخرج من الرفّ يومَ تخرج فعلًا: بالمذكّرة، من فرع الفاتورة،
  * بدفتر المخزون نفسِه (`StockLedger::move`) — وتكلفتُها تُقيَّد كما يقيّد البيعُ
  * تكلفتَه (تكلفةُ المبيعات مدينة، والمخزونُ دائن). والإلغاءُ يردّ الاثنين.
+ *
+ * ═══ إلّا فاتورةً أخرجت بضاعتَها يومَ إصدارها ═══
+ *
+ * سياسةُ `invoice_stock` (`InvoiceStock`) تُخرج أصنافَ الفاتورة وتقيّد تكلفتَها عند
+ * الإصدار. فمذكّرةُ تلك الفاتورة ورقةٌ تُثبت ما سُلِّم وحده: لا حركةَ ولا قيد — وإلّا
+ * خرجت البضاعةُ مرّتين وقُيّدت تكلفتُها مرّتين.
+ *
+ * والحركةُ تحمل مذكّرتَها وحدثَها (`source_*`)، فالإلغاءُ يردّ ما خرج فعلًا لا ما
+ * يُحسب الآن — ومذكّرةٌ لم تُخرج شيئًا لا تردّ شيئًا.
  */
 final class InvoiceDeliveries
 {
@@ -42,6 +52,13 @@ final class InvoiceDeliveries
     public const MOVEMENT = 'تسليم فاتورة';
 
     public const SOURCE = 'تسليم';
+
+    /** مصدرُ حركة المخزون في `inventory_movements.source_type` — وحدثاها */
+    public const MOVE_SOURCE = 'delivery_note';
+
+    public const OUT = 'deliver';
+
+    public const BACK = 'cancel';
 
     public static function nextNumber(int $businessId): string
     {
@@ -97,6 +114,8 @@ final class InvoiceDeliveries
             StockLedger::lockShelves($bid, $productIds);
 
             $left = self::remaining($invoice);
+            // فاتورةٌ أخرجت بضاعتَها يومَ إصدارها — فالمذكّرةُ ورقةٌ لا حركة (انظر رأسَ الصنف)
+            $moves = ! self::tookStock($invoice);
             $products = Product::where('business_id', $bid)->whereIn('id', $productIds)->get()->keyBy('id');
             $branchId = self::branchOf($invoice);
 
@@ -112,7 +131,7 @@ final class InvoiceDeliveries
                 }
 
                 $product = $item->product_id ? $products->get($item->product_id) : null;
-                if ($product !== null && $product->tracksStock()) {
+                if ($moves && $product !== null && $product->tracksStock()) {
                     // والرفُّ يُعدّ بالوحدة الكاملة — انظر `branch_stocks.quantity`
                     if (abs($qty - round($qty)) > 0.0005) {
                         throw new RuntimeException(__('«:item» يُعدّ في المخزون بالوحدة الكاملة — اكتب كميةً صحيحة.', ['item' => $item->description]));
@@ -153,13 +172,14 @@ final class InvoiceDeliveries
                 ]);
 
                 $product = $item->product_id ? $products->get($item->product_id) : null;
-                if ($product !== null && $product->tracksStock()) {
+                if ($moves && $product !== null && $product->tracksStock()) {
                     $deltas[(int) $product->id] = ($deltas[(int) $product->id] ?? 0) - (int) round($qty);
                     $cost += round($qty * (float) $product->cost, 3);
                 }
             }
 
-            StockLedger::move($bid, $branchId, $deltas, self::MOVEMENT, $employeeName, $note->number.' — '.$invoice->number);
+            StockLedger::move($bid, $branchId, $deltas, self::MOVEMENT, $employeeName, $note->number.' — '.$invoice->number,
+                ['type' => self::MOVE_SOURCE, 'id' => (int) $note->id, 'event' => self::OUT]);
 
             $cost = round($cost, 3);
             if ($cost > 0) {
@@ -195,16 +215,16 @@ final class InvoiceDeliveries
                 return $note->fresh();
             }
 
-            $products = Product::where('business_id', $bid)->whereIn('id', $productIds)->get()->keyBy('id');
+            // ما خرج فعلًا بحركاتها المحفوظة — لا ما يُحسب الآن من بنودها
             $deltas = [];
-            foreach ($locked->items as $item) {
-                $product = $item->product_id ? $products->get($item->product_id) : null;
-                if ($product !== null && $product->tracksStock()) {
-                    $deltas[(int) $product->id] = ($deltas[(int) $product->id] ?? 0) + (int) round((float) $item->quantity);
-                }
+            foreach (self::movements($locked, self::OUT) as $m) {
+                $deltas[(int) $m->product_id] = ($deltas[(int) $m->product_id] ?? 0) + abs((int) $m->quantity);
             }
 
-            StockLedger::move($bid, $locked->branch_id, $deltas, self::MOVEMENT, $employeeName, __('إلغاء :note', ['note' => $locked->number]));
+            if (self::movements($locked, self::BACK)->isEmpty()) {
+                StockLedger::move($bid, $locked->branch_id, $deltas, self::MOVEMENT, $employeeName, __('إلغاء :note', ['note' => $locked->number]),
+                    ['type' => self::MOVE_SOURCE, 'id' => (int) $locked->id, 'event' => self::BACK]);
+            }
 
             $entry = JournalEntry::where('business_id', $bid)
                 ->where('sourceable_type', DeliveryNote::class)->where('sourceable_id', $locked->id)
@@ -221,6 +241,22 @@ final class InvoiceDeliveries
 
             return $locked->fresh('items');
         });
+    }
+
+    /** أأخرجت الفاتورةُ بضاعتَها يومَ إصدارها؟ — بحركاتها المحفوظة (`InvoiceStock`) */
+    public static function tookStock(CustomerInvoice $invoice): bool
+    {
+        return InventoryMovement::where('business_id', $invoice->business_id)
+            ->where('source_type', InvoiceStock::SOURCE)->where('source_id', $invoice->id)
+            ->where('source_event', InvoiceStock::ISSUE)->exists();
+    }
+
+    /** حركاتُ المذكّرة بحدثها */
+    private static function movements(DeliveryNote $note, string $event)
+    {
+        return InventoryMovement::where('business_id', $note->business_id)
+            ->where('source_type', self::MOVE_SOURCE)->where('source_id', $note->id)
+            ->where('source_event', $event)->get(['id', 'product_id', 'quantity']);
     }
 
     /** فرعُ الفاتورة، وإلّا الفرعُ الرئيسيّ — ورفٌّ بلا فرعٍ يُخرج الإجماليَّ عن مجموع الفروع */

@@ -7,6 +7,7 @@ use App\Models\Plan;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\Addons\PricingPolicy;
+use App\Support\Agreements\NewCompanyAgreement;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
@@ -148,6 +149,9 @@ class Signup
                 $data['password'],
                 trim($data['name']),
             );
+
+            // السياسةُ نفسُها لكلّ شركةٍ جديدة أيًّا كان بابُها — التكاملاتُ المدفوعة لا تُفتح من الباقة
+            NewCompanyAgreement::seal($business, NewCompanyAgreement::SELF_SIGNUP, 'trial');
 
             // تصنيفاتُ البداية بحسب النوع — لئلا يفتح لوحتَه على صفحةٍ بيضاء
             BusinessTypes::provision($business);

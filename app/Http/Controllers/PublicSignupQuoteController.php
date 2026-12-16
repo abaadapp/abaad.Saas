@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Support\Signup\SignupDocuments;
-use Illuminate\Contracts\View\View;
+use Illuminate\Http\Response;
 
 /**
  * الوثيقةُ المبدئيّة للعميل — برابطٍ آمنٍ بلا حساب.
@@ -14,13 +14,13 @@ use Illuminate\Contracts\View\View;
  */
 class PublicSignupQuoteController extends Controller
 {
-    public function show(string $token): View
+    public function show(string $token): Response
     {
         $doc = SignupDocuments::find($token);
         abort_if($doc === null, 404);
 
-        return view('pdf.signup-quote', ['doc' => $doc, 'snap' => $doc->snapshot])
-            ->with('pdfLink', route('signup-quote.pdf', $token));
+        // بلغة الورقة لا بلغة متصفّح الزائر — كما أُرشفت
+        return response(SignupDocuments::html($doc, ['pdfLink' => route('signup-quote.pdf', $token)]));
     }
 
     public function pdf(string $token)

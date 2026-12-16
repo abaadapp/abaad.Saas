@@ -33,9 +33,14 @@ class SubscriptionAddonController extends Controller
         return Business::findOrFail(auth()->user()->business_id ?? Demo::bid());
     }
 
-    private function mayBuy(): void
+    private function mayBuy(?SubscriptionAddon $addon = null): void
     {
         abort_unless(Permissions::isOwner(auth()->user()), 403, __('طلب الإضافات لصاحب النشاط وحده.'));
+
+        // عرضُ سعرٍ لتكاملٍ مفصولٍ ليس تفعيلًا ولا دورةَ فوترة — فتطلبه التجربةُ أيضًا (`AddonOrders::quoteOnly`)
+        if ($addon !== null && AddonOrders::quoteOnly($this->business(), $addon)) {
+            return;
+        }
 
         // والتجربةُ المجّانيّة لا تطلب ولا تجدّد: لا طلبَ تفعيلٍ ولا دورةَ فوترة — فريقُ أبعاد يفعّل
         abort_if(Tenancy::isUnpaidSelfSignup($this->business()), 403, __('أنت في التجربة المجانية — الإضافات للعرض والاستفسار، وفريق أبعاد يفعّل ما تحتاجه.'));
@@ -53,7 +58,7 @@ class SubscriptionAddonController extends Controller
 
     public function request(Request $request): RedirectResponse
     {
-        $this->mayBuy();
+        abort_unless(Permissions::isOwner(auth()->user()), 403, __('طلب الإضافات لصاحب النشاط وحده.'));
         $data = $request->validate([
             'code' => ['required', 'string', 'max:40'],
             'cycle' => ['required', Rule::in(Catalog::CYCLES)],
@@ -64,6 +69,7 @@ class SubscriptionAddonController extends Controller
         if (! $addon) {
             return back()->withErrors(['code' => __('هذه الإضافة غير موجودة.')]);
         }
+        $this->mayBuy($addon);
 
         try {
             $result = AddonOrders::request($this->business(), $addon, $data['cycle'], (int) ($data['quantity'] ?? 1), $request->user());

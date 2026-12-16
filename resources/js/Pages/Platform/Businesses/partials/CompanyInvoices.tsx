@@ -34,6 +34,13 @@ export interface CompanyInvoice {
     pdf: string;
 }
 
+/** الدورةُ باسمها لا برمزها */
+const CYCLES: Record<string, string> = {
+    monthly: "شهري",
+    semiannual: "نصف سنوي",
+    yearly: "سنوي",
+};
+
 export default function CompanyInvoices({
     request,
     invoices,
@@ -114,7 +121,15 @@ export default function CompanyInvoices({
                                             {i.note ?? "—"}
                                         </TableCell>
                                         <TableCell className="text-[#4b4b4b]">
-                                            {[i.cycle, i.period]
+                                            {[
+                                                i.cycle
+                                                    ? t(
+                                                          CYCLES[i.cycle] ??
+                                                              i.cycle,
+                                                      )
+                                                    : null,
+                                                i.period,
+                                            ]
                                                 .filter(Boolean)
                                                 .join(" · ") || "—"}
                                         </TableCell>

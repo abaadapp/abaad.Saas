@@ -312,7 +312,11 @@ function RequestBlock({
                         {r.payment.at && (
                             <>
                                 {" · "}
-                                <span dir="ltr">{r.payment.at}</span>
+                                <span dir="ltr">
+                                    {r.payment.at
+                                        .slice(0, 16)
+                                        .replace("T", " ")}
+                                </span>
                             </>
                         )}
                     </span>

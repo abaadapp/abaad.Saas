@@ -24,17 +24,43 @@ class IntegrationAddons
      * إضافات التاجر وخارج شرط الإطلاق (`PricingPolicy::checks` يفحص المعروضَ وحدَه)؛ ولا تدخل عرضًا
      * إلّا بسعرٍ صريحٍ يكتبه مديرُ المنصّة في طلب التسجيل.
      */
+    /**
+     * يعرضها للطلب «حسب الطلب» — بلا سعرٍ يُكتب (قرار المالك 2026-12-16).
+     *
+     * كلُّ شركةٍ جديدةٍ صار اتفاقُها يفصل التكاملات (`NewCompanyAgreement`)، فلا بدّ لها من طريقٍ إليها غيرِ
+     * مديرِ المنصّة: تطلب عرضَ سعرٍ من متجر الإضافات، ولا يسري شيءٌ قبل اعتماد العرض وسداد فاتورته
+     * (`AddonOrders`). ولا تُعرض إلّا على من فُصلت له (`AddonOrders::offeredTo`).
+     *
+     * لا يمسّ إضافةً سعّرها مديرُ المنصّة أو غيّر نوعَها أو عرضها بنفسه: يفتح ما بقي كما زُرع وحدَه.
+     *
+     * @return list<string> رموزُ ما فُتح — ليُعاد كما كان عند التراجع
+     */
+    public static function offer(): array
+    {
+        $codes = DB::table('subscription_addons')->whereIn('code', array_keys(self::ROWS))
+            ->where('pricing', 'quote')->where('for_sale', false)->where('for_new_merchants', false)
+            ->whereNull('monthly_price')->whereNull('yearly_price')->pluck('code')->all();
+
+        DB::table('subscription_addons')->whereIn('code', $codes)
+            ->update(['for_sale' => true, 'for_new_merchants' => true, 'updated_at' => now()]);
+
+        return $codes;
+    }
+
     public static function seed(): void
     {
         $now = now();
         $plans = DB::table('plans')->pluck('id');
 
         foreach (self::ROWS as $code => [$name, $nameEn, $capability, $sort]) {
-            if (DB::table('subscription_addons')->where('code', $code)->exists()) {
+            $id = DB::table('subscription_addons')->where('code', $code)->value('id');
+
+            // قائمةٌ لا تُمسّ — إلّا التي زُرعت قبل أن تكون باقات (قاعدةٌ فارغة) فلم تُربط بأيٍّ منها
+            if ($id !== null && DB::table('subscription_addon_plans')->where('subscription_addon_id', $id)->exists()) {
                 continue;
             }
 
-            $id = DB::table('subscription_addons')->insertGetId([
+            $id ??= DB::table('subscription_addons')->insertGetId([
                 'code' => $code, 'name' => $name, 'name_en' => $nameEn, 'capability' => $capability,
                 'pricing' => 'quote', 'unit' => 'store', 'monthly_price' => null, 'yearly_price' => null,
                 'for_sale' => false, 'for_new_merchants' => false, 'sort' => $sort,

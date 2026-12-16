@@ -59,11 +59,14 @@ Task 01 — Dashboard is still **not owner-approved**. Task 02 nevertheless exec
 
 Do not mark task 02 done and do not start task 03 until the three remaining areas above are completed and the owner approves the result.
 
-## Parallel owner-approved work — signup requests & custom subscriptions (2026-12-15)
+## Parallel owner-approved work — signup requests & custom subscriptions (2026-12-16)
 
-- Round 1 (PR #426) is **merged and deployed** (v6.714).
-- Round 2 (owner review fixes: document/hash matching, snapshot as source of truth, issue under lock, zero-total path, overpayment/settlement, PDF archive, queued WhatsApp send, company-file tabs, post-creation agreement editing, platform billing settings, unpriced integration add-ons) lives on `work/signup-round2-review-fixes` as a **Draft PR — not merged, not deployed**. Merge and deploy need explicit owner approval.
-- Actual state, open decisions and what is not done: `docs/signup-requests-and-custom-subscriptions-plan.md`.
+- Round 1 (#426) v6.714, round 2 (#428) v6.715 and free-text city/activity (#429) v6.716 are **merged and deployed**.
+- Completion review (owner brief 2026-12-16) lives on `work/platform-admin-completion` as a **Draft PR — not merged, not deployed**: the eight owner journeys as tests, the quote paper language, the "waived" filter, two display fixes.
+- Deferred by the owner, do not touch: #288 (subscription notices), #408 (offsite B2), #399 (deploy entry), accounting (#368 #369 #397 #425 stay Draft; `invoice_stock` stays unavailable).
+- #427 (backup measure shards) merged 2026-12-16 (v6.717) — complete, not to be reopened.
+- #430 round 2 (owner brief 2026-12-16): document language frozen in the snapshot; one entitlement policy for every new company (`NewCompanyAgreement`); the three integration add-ons requestable on quote, unpriced. Draft — no merge or deploy without the owner's approval.
+- Actual state, evidence per review note and open decisions: `docs/signup-requests-and-custom-subscriptions-plan.md`.
 
 ## Execution rule
 

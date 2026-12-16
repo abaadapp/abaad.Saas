@@ -161,6 +161,11 @@ class BusinessController extends Controller
                 \App\Support\BusinessTypes::provision($business);
                 \App\Support\Activity::log('created', 'أضاف شركة: ' . $business->name, ['business_id' => null, 'subject_id' => $business->id]);
 
+                // السياسةُ نفسُها لكلّ شركةٍ جديدة أيًّا كان بابُها (`NewCompanyAgreement`) — قبل الفواتير والإضافات
+                \App\Support\Agreements\NewCompanyAgreement::seal(
+                    $business->fresh(), \App\Support\Agreements\NewCompanyAgreement::PLATFORM_FORM, $subscription['subscription_mode'], $request->user(),
+                );
+
                 // فاتورةُ الباقة وفواتيرُ الإضافات — وفشلُ أيٍّ منها يُرجع الشركةَ كلَّها
                 $started = \App\Support\NewMerchantSubscription::start($business->fresh('plan'), $subscription, $request->user());
 

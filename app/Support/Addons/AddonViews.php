@@ -7,6 +7,7 @@ use App\Models\Business;
 use App\Models\BusinessAddon;
 use App\Models\Plan;
 use App\Models\SubscriptionAddon;
+use App\Support\Agreements\Agreement;
 use App\Support\Billing;
 use App\Support\PlanFeatures;
 use App\Support\PlanLimits;
@@ -131,7 +132,7 @@ final class AddonViews
              */
             'orderable' => PricingPolicy::isAddons($business) && $business->plan_id
                 ? SubscriptionAddon::where('for_sale', true)->orderBy('sort')->get()
-                    ->filter(fn (SubscriptionAddon $a) => AddonOrders::modeFor($business, $a) === Catalog::ELIGIBLE)
+                    ->filter(fn (SubscriptionAddon $a) => AddonOrders::modeFor($business, $a) === Catalog::ELIGIBLE && AddonOrders::offeredTo($business, $a))
                     ->map(fn (SubscriptionAddon $a) => [
                         'id' => $a->id,
                         'name' => $a->name,
@@ -181,9 +182,10 @@ final class AddonViews
                 'plan' => $plan ? ['name' => $plan->name, 'price' => null] : null,
                 'showcase' => self::showcase($business),
                 'included' => [],
-                'available' => [],
+                // شركةٌ جديدةٌ خُتمت على السابقة: تكاملاتُها المفصولة تُطلب من هنا — وحدَها، ولا شيءَ غيرُها
+                'available' => self::separateOffers($business),
                 'active' => [],
-                'orders' => [],
+                'orders' => self::openOrders_($business)->map(fn (AddonOrder $o) => self::orderRow($o))->values()->all(),
                 'addons_total' => ['monthly' => 0, 'semiannual' => 0, 'yearly' => 0],
                 'may_request' => false,
             ];
@@ -191,8 +193,7 @@ final class AddonViews
 
         $modes = $plan ? DB::table('subscription_addon_plans')->where('plan_id', $plan->id)->pluck('mode', 'subscription_addon_id')->all() : [];
         $active = BusinessAddon::with('addon:id,name,name_en,code,unit,capability')->where('business_id', $business->id)->active()->get();
-        $open = AddonOrder::with(['addon:id,name,name_en,pricing,unit', 'invoice:id,number,status'])
-            ->where('business_id', $business->id)->whereIn('status', AddonOrders::OPEN)->latest('id')->get();
+        $open = self::openOrders_($business);
 
         $addons = SubscriptionAddon::whereIn('id', array_keys($modes))->orderBy('sort')->orderBy('id')->get();
 
@@ -212,10 +213,12 @@ final class AddonViews
             'showcase' => [],
             'included' => $addons->filter(fn ($a) => ($modes[$a->id] ?? null) === Catalog::INCLUDED)
                 ->map(fn ($a) => self::merchantAddon($a))->values()->all(),
-            'available' => $addons->filter(fn ($a) => ($modes[$a->id] ?? null) === Catalog::ELIGIBLE && $a->for_sale && $a->for_new_merchants)
+            'available' => $addons->filter(fn ($a) => ($modes[$a->id] ?? null) === Catalog::ELIGIBLE && $a->for_sale && $a->for_new_merchants && AddonOrders::offeredTo($business, $a))
                 ->map(fn ($a) => self::merchantAddon($a) + [
                     'active' => ! Catalog::counted($a->unit) && $active->contains('subscription_addon_id', $a->id),
                     'pending' => $open->contains(fn ($o) => $o->subscription_addon_id === $a->id && $o->kind === AddonOrders::KIND_NEW),
+                    // لكلّ إضافةٍ جوابُها: التجربةُ لا تطلب تفعيلًا، وتطلب عرضَ سعرٍ لتكاملٍ مفصول
+                    'requestable' => ! $trial || AddonOrders::quoteOnly($business, $a),
                 ])->values()->all(),
             'active' => $active->map(fn (BusinessAddon $e) => self::entitlementRow($e))->values()->all(),
             'orders' => $open->map(fn (AddonOrder $o) => self::orderRow($o))->values()->all(),
@@ -227,6 +230,47 @@ final class AddonViews
             ],
             'may_request' => ! $trial,
         ];
+    }
+
+    /** طلباتُ المتجر المفتوحة — الأحدثُ أوّلًا */
+    private static function openOrders_(Business $business)
+    {
+        return AddonOrder::with(['addon:id,name,name_en,pricing,unit', 'invoice:id,number,status'])
+            ->where('business_id', $business->id)->whereIn('status', AddonOrders::OPEN)->latest('id')->get();
+    }
+
+    /**
+     * التكاملاتُ المدفوعة المفصولة لهذه الشركة — كلٌّ بحاله: ساريةٌ، أو طلبُها قائم، أو تُطلب.
+     *
+     * مصدرٌ واحدٌ لمتجر الإضافات (في السياسة السابقة) ولصفحات الربط: الصفحةُ لا تعرض ربطًا ثمّ تردّه،
+     * بل تقول إنّها إضافةٌ مدفوعةٌ مستقلّة وتدلّ على طلبها. وفارغةٌ لمن لم تُفصل له (الشركاتُ القائمة).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function separateOffers(Business $business): array
+    {
+        if (! $business->plan_id || ! Agreement::strictIntegrations($business)) {
+            return [];
+        }
+
+        $trial = Tenancy::isUnpaidSelfSignup($business);
+        $active = BusinessAddon::where('business_id', $business->id)->active()->pluck('subscription_addon_id');
+        $open = self::openOrders_($business);
+
+        return SubscriptionAddon::whereIn('capability', Catalog::INTEGRATIONS)
+            ->where('for_sale', true)->where('for_new_merchants', true)->orderBy('sort')->orderBy('id')->get()
+            ->filter(fn (SubscriptionAddon $a) => AddonOrders::modeFor($business, $a) === Catalog::ELIGIBLE)
+            ->map(fn (SubscriptionAddon $a) => self::merchantAddon($a) + [
+                'active' => $active->contains($a->id),
+                'pending' => $open->contains(fn ($o) => $o->subscription_addon_id === $a->id && $o->kind === AddonOrders::KIND_NEW),
+                'requestable' => ! $trial || AddonOrders::quoteOnly($business, $a),
+            ])->values()->all();
+    }
+
+    /** ما لم يملكه بعدُ من تكاملاته المفصولة — لبطاقات «إضافة مدفوعة مستقلّة» في صفحات الربط */
+    public static function missingIntegrations(Business $business): array
+    {
+        return array_values(array_filter(self::separateOffers($business), fn (array $o) => ! $o['active']));
     }
 
     /** سعرُ الدورات الثلاث — ونصفُ السنة ستّةُ أشهرٍ بسعر الشهر، بلا عمودٍ ولا خصم */
@@ -263,6 +307,8 @@ final class AddonViews
             ->where(fn ($q) => $q->where('for_sale', true)->orWhereIn('id', $held))
             ->orderBy('sort')->orderBy('id')
             ->get(['id', 'name', 'name_en', 'description', 'description_en', 'capability'])
+            // ما لا يُعرض على هذا المتجر لا يُعرَّف به — إلّا ما يملكه
+            ->filter(fn (SubscriptionAddon $a) => in_array($a->id, $held, true) || AddonOrders::offeredTo($business, $a))
             ->map(function (SubscriptionAddon $a) use ($business, $held, $en) {
                 [$state, $note] = self::state($business, $a, in_array($a->id, $held, true));
 
@@ -325,6 +371,8 @@ final class AddonViews
             'name' => $en && filled($a->name_en) ? $a->name_en : $a->name,
             'description' => Catalog::describe($a, $en),
             'pricing' => $a->pricing,
+            // اشتراكٌ مستقلٌّ يُقال صراحةً — لا يُظنّ ضمن الباقة ولا مجّانيًّا، ورسومُ الاستخدام خارجَه
+            'note' => isset(Catalog::SEPARATE_NOTES[$a->capability ?? '']) ? __(Catalog::SEPARATE_NOTES[$a->capability]) : null,
             'unit' => $a->unit,
             'counted' => Catalog::counted($a->unit),
             'monthly_price' => $a->monthly_price === null ? null : (float) $a->monthly_price,

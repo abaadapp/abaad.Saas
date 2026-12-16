@@ -71,7 +71,8 @@ class AnOldShopBrowsesAbaadServicesWithoutBuyingTest extends TestCase
             ->where('subscription.live', true)
             ->where('available', [])
             ->where('may_request', false)
-            ->has('showcase', SubscriptionAddon::where('for_sale', true)->count()));
+            // التكاملاتُ الثلاث المستقلّة للشركات الجديدة وحدَها — القائمُ يملك ربطَها كما كان فلا يُعرَّف بشرائها
+            ->has('showcase', SubscriptionAddon::where('for_sale', true)->whereNotIn('code', array_keys(\App\Support\Addons\IntegrationAddons::ROWS))->count()));
 
         $showcase = AddonViews::forMerchant($business->fresh())['showcase'];
         $this->assertNotEmpty($showcase);

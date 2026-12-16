@@ -6,7 +6,7 @@ use App\Models\PlatformDocument;
 use App\Models\PlatformDocumentTemplate;
 use App\Models\SignupRequest;
 use App\Models\SignupRequestDocument;
-use Database\Seeders\ServiceTermsSeeder;
+use App\Support\Agreements\ServiceTermsDrafts;
 
 /** أدواتُ اختبار الاتفاقية الموحّدة — بياناتٌ وهميّةٌ، ولا يُعتمد شيءٌ إلّا بما يكتبه الاختبارُ نفسُه */
 trait SignsUnifiedAgreements
@@ -14,7 +14,7 @@ trait SignsUnifiedAgreements
     /** يزرع المسوّدات (كما تفعل الهجرة) — ولا يعتمد شيئًا */
     protected function seedTerms(): void
     {
-        ServiceTermsSeeder::run();
+        ServiceTermsDrafts::run();
     }
 
     /**

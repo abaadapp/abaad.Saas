@@ -1,6 +1,6 @@
 <?php
 
-namespace Database\Seeders;
+namespace App\Support\Agreements;
 
 use App\Models\PlatformDocumentTemplate;
 use RuntimeException;
@@ -10,8 +10,11 @@ use RuntimeException;
  *
  * مسوّداتٌ **لم تُعتمد** ولا يعتمدها الكود: كلُّ نصٍّ يحمل بندَ «مسوّدة — بانتظار المراجعة القانونيّة»،
  * وحالتُه `draft`. ولا يكتب فوق صفٍّ موجود: ما عدّله المديرُ أو اعتُمد يبقى كما هو، فتكرارُ التشغيل آمن.
+ *
+ * ليست بذرةَ بياناتٍ تجريبيّة (ولذا ليست في `database/seeders`): محتوى كتالوجٍ تزرعه الهجرةُ على الإنتاج أيضًا،
+ * كما تفعل `Addons\IntegrationAddons::seed`.
  */
-final class ServiceTermsSeeder
+final class ServiceTermsDrafts
 {
     /** بندُ المسوّدة — يُضاف إلى كلّ نصٍّ لا يحمله */
     private const NOTICE_AR = ['h' => '[مسوّدة — بانتظار المراجعة القانونية]', 'b' => 'هذا النص مسوّدة أولى كُتبت للمراجعة القانونية ولم يُعتمد، ولا يُصدر به اتفاقٌ ملزم قبل اعتماده قانونيًّا. يُحذف هذا البند عند الاعتماد.'];

@@ -1,6 +1,6 @@
 <?php
 
-use Database\Seeders\ServiceTermsSeeder;
+use App\Support\Agreements\ServiceTermsDrafts;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 
@@ -14,7 +14,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        ServiceTermsSeeder::run();
+        ServiceTermsDrafts::run();
     }
 
     public function down(): void

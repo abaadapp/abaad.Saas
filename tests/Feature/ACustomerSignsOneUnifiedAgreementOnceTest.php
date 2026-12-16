@@ -13,12 +13,12 @@ use App\Support\Addons\AddonOrders;
 use App\Support\Addons\Catalog;
 use App\Support\Addons\Entitlements;
 use App\Support\Addons\IntegrationAddons;
+use App\Support\Agreements\ServiceTermsDrafts;
 use App\Support\Agreements\UnifiedAgreement;
 use App\Support\PlanFeatures;
 use App\Support\PlatformDocuments;
 use App\Support\Signup\SignupDocuments;
 use App\Support\Signup\SignupRequests;
-use Database\Seeders\ServiceTermsSeeder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -250,7 +250,7 @@ class ACustomerSignsOneUnifiedAgreementOnceTest extends TestCase
         // وسجلُّ الإصدارات الأوّل مكتوب
         $this->assertSame(1, $general->versions()->count());
         // والبذرُ مكرّرًا لا يكرّر
-        $this->assertSame([], ServiceTermsSeeder::run());
+        $this->assertSame([], ServiceTermsDrafts::run());
     }
 
     /* ═══ واحدةٌ فقط ═══ */

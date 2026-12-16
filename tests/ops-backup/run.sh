@@ -148,7 +148,9 @@ out="$(KEY_PASSIN="pass:wrong" T restore-test latest 2>&1)"; rc=$?
 check "T15 the wrong passphrase: refused" bash -c "[ $rc -ne 0 ] && grep -q 'passphrase does not open' <<< '$out'"
 check "T16 a failed decrypt leaves nothing decrypted" no_plain
 cp "$B2" "$W/out/abaad-29990101-000000.dump.cms"; cp "$B2.sha256" "$W/out/abaad-29990101-000000.dump.cms.sha256"; cp "$B2.manifest" "$W/out/abaad-29990101-000000.dump.cms.manifest"
-printf '\x00' | dd of="$W/out/abaad-29990101-000000.dump.cms" bs=1 seek=300 conv=notrunc 2>/dev/null
+# the damage flips every bit of byte 300 — writing a fixed \x00 was no damage at all whenever that byte was already 0 (1 run in 256)
+byte="$(od -An -tu1 -j300 -N1 "$W/out/abaad-29990101-000000.dump.cms" | tr -d ' ')"
+printf "\\$(printf '%03o' $((byte ^ 255)))" | dd of="$W/out/abaad-29990101-000000.dump.cms" bs=1 seek=300 conv=notrunc 2>/dev/null
 out="$(T verify 29990101 2>&1)"; rc=$?
 check "T17 a damaged backup fails its checksum" bash -c "[ $rc -ne 0 ] && grep -q 'does not match its .sha256' <<< '$out'"
 printf '%s  x\n' "$(shasum -a 256 "$W/out/abaad-29990101-000000.dump.cms" | cut -d' ' -f1)" > "$W/out/abaad-29990101-000000.dump.cms.sha256"

@@ -93,7 +93,15 @@ class DemoStore
     ];
 
 
-    private const CITIES = ['مسقط', 'صلالة', 'صحار', 'نزوى', 'صور', 'البريمي', 'الرستاق', 'إبراء'];
+    /**
+     * نوعُ المتجر التجريبيّ — [الاسمُ في الشاشة => نوعُ النشاط].
+     *
+     * «ورود» هو الديمو الأوّل، و«مواد كيميائية» تاجرٌ يبيع لجهات: عروضُ أسعارٍ
+     * ومشاريعُ وتسليمٌ من المستودع (`DemoChemicals`).
+     */
+    public const PROFILES = ['ورود' => 'محل ورود', 'مواد كيميائية' => BusinessTypes::CHEMICALS];
+
+        private const CITIES = ['مسقط', 'صلالة', 'صحار', 'نزوى', 'صور', 'البريمي', 'الرستاق', 'إبراء'];
 
     private const FIRST = ['سالم', 'أحمد', 'خالد', 'ناصر', 'يوسف', 'سعيد', 'راشد', 'حمد', 'ماجد', 'طلال',
         'نورة', 'ريم', 'مها', 'هدى', 'أسماء', 'فاطمة', 'شيماء', 'لطيفة', 'عائشة', 'منى'];
@@ -127,16 +135,17 @@ class DemoStore
      * الوسم يُكتب مع الإنشاء لا بعده: متجرٌ يُنشأ ثمّ يُوسَم يعيش لحظةً
      * حقيقيًّا — تكفي ليدخل عدّادًا أو تقريرًا يُقرأ في تلك اللحظة.
      */
-    public static function create(string $name, string $size = 'متوسط'): Business
+    public static function create(string $name, string $size = 'متوسط', string $profile = 'ورود'): Business
     {
-        $spec = self::SIZES[$size] ?? self::SIZES['متوسط'];
+        $type = self::PROFILES[$profile] ?? self::PROFILES['ورود'];
+        $spec = self::spec($size, $type);
         $plan = Plan::where('name', 'الباقة الاحترافية')->first() ?? Plan::first();
         $registered = now()->startOfMonth()->subMonths($spec['months'])->addDays(8);
 
         $business = Business::create([
             'name' => $name,
             'is_demo' => true,
-            'type' => 'محل ورود',
+            'type' => $type,
             'owner_name' => 'سالم الحارثي',
             'phone' => '+968 90000000',
             'country' => 'عُمان',
@@ -145,7 +154,7 @@ class DemoStore
             'plan_id' => $plan?->id,
             'status' => 'نشط',
             // يُصحَّح بعد البذر إلى عدد الصفوف فعلًا — انظر أسفل `create`
-            'branches_count' => count(self::branchNames()),
+            'branches_count' => count(self::branchNames($type)),
             'starts_at' => $registered,
             'ends_at' => self::renewsAt($registered),
         ]);
@@ -162,7 +171,7 @@ class DemoStore
     {
         DemoGuard::assertDemo($business);
 
-        $spec = self::SIZES[$size] ?? self::SIZES['متوسط'];
+        $spec = self::spec($size, (string) $business->type);
         self::wipe($business, keepBusiness: true);
 
         $plan = Plan::find($business->plan_id) ?? Plan::first();
@@ -183,6 +192,23 @@ class DemoStore
         (new self($business, $spec))->fill($registered, $plan);
 
         return $business->refresh();
+    }
+
+    /**
+     * حجمُ البذر لنوع المتجر.
+     *
+     * تاجرُ الكيماويات يبيع لجهاتٍ بفواتيرَ آجلة لا لمارّةٍ على الصندوق: بيعُ
+     * الصندوق عنده ربعُ ما عند محلّ الورد، وعملاؤه جهاتٌ معدودة (`DemoChemicals`).
+     */
+    private static function spec(string $size, string $type): array
+    {
+        $spec = self::SIZES[$size] ?? self::SIZES['متوسط'];
+
+        if ($type === BusinessTypes::CHEMICALS) {
+            $spec['orders'] = intdiv($spec['orders'], 4);
+        }
+
+        return $spec;
     }
 
     /**
@@ -235,6 +261,7 @@ class DemoStore
                 'order_items' => ['orders', 'order_id'],
                 'purchase_order_items' => ['purchase_orders', 'purchase_order_id'],
                 'delivery_note_items' => ['delivery_notes', 'delivery_note_id'],
+                'quotation_items' => ['quotations', 'quotation_id'],
                 'payroll_lines' => ['payroll_runs', 'payroll_run_id'],
                 'journal_lines' => ['journal_entries', 'journal_entry_id'],
                 'customer_addresses' => ['customers', 'customer_id'],
@@ -286,9 +313,15 @@ class DemoStore
             Ledger::seedChart($this->business->id);
             $this->bank($registered);
 
-            $products = $this->products($branches);
-            $customers = $this->customers();
-            $suppliers = $this->suppliers();
+            // وتاجرُ الكيماويات كتالوجُه وجهاتُه ومورّدوه غيرُ محلّ الورد
+            $chem = $this->business->type === BusinessTypes::CHEMICALS
+                ? new DemoChemicals($this->business, $this->size)
+                : null;
+            $chem?->settings();
+
+            $products = $chem ? $chem->products($branches) : $this->products($branches);
+            $customers = $chem ? $chem->customers() : $this->customers();
+            $suppliers = $chem ? $chem->suppliers() : $this->suppliers();
 
             $this->purchases($suppliers, $products, $registered);
             $this->sales($products, $customers, $staff, $branches, $registered);
@@ -296,7 +329,12 @@ class DemoStore
             $this->payroll($staff, $registered);
             $this->assets($registered);
             $this->inventory($products, $staff, $branches, $registered);
-            $this->marketing($products, $customers);
+            // والكوبوناتُ ومراجعاتُ الورد لا تخصّ مستودعَ كيماويات — مكانُها عروضُ الأسعار والمشاريع
+            if ($chem) {
+                $chem->trade($products, $customers, $staff, $registered);
+            } else {
+                $this->marketing($products, $customers);
+            }
             $this->platform($plan, $registered);
             $this->activity($staff);
         });
@@ -316,15 +354,15 @@ class DemoStore
      * يضيفه العارض أمام من يُعرض عليه: فيرى الإضافة تعمل، ثمّ يرى الحدّ يقف
      * عند الثالث كما بيع له.
      */
-    private static function branchNames(): array
+    private static function branchNames(?string $type = null): array
     {
-        return ['الفرع الرئيسي', 'فرع القرم'];
+        return $type === BusinessTypes::CHEMICALS ? DemoChemicals::branchNames() : ['الفرع الرئيسي', 'فرع القرم'];
     }
 
     /** @return list<Branch> */
     private function branches(): array
     {
-        return collect(self::branchNames())
+        return collect(self::branchNames($this->business->type))
             ->map(fn ($n, $i) => Branch::create([
                 'business_id' => $this->business->id, 'name' => $n,
                 'phone' => '+968 2400000' . $i, 'address' => self::CITIES[$i],

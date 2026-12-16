@@ -23,6 +23,7 @@ import { money } from '@/lib/format';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import type { PageProps } from '@/types';
+import InvoiceDeliveryCard from './partials/InvoiceDeliveryCard';
 
 interface Invoice {
     id: number;
@@ -889,6 +890,9 @@ export default function CustomerInvoiceShow() {
                             </ul>
                         )}
                     </Card>
+
+                    {/* والتسليمُ والمشروع — ما بقي دون تسليم ومذكّراتُه، وأيُّ مشروعٍ تخصّه */}
+                    <InvoiceDeliveryCard invoiceId={invoice.id} />
 
                     {/* والملاحظةُ الداخليّة لا تُطبع ولا تصل العميل */}
                     <Card className="p-4">

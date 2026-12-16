@@ -122,6 +122,18 @@ class CustomerInvoice extends Model
         return $this->hasMany(CustomerPaymentAllocation::class);
     }
 
+    /** المشروعُ الذي كُتبت تحته — إن كُتبت تحت مشروع */
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
+    }
+
+    /** مذكّراتُ التسليم المكتوبة منها — انظر `InvoiceDeliveries` */
+    public function deliveryNotes(): HasMany
+    {
+        return $this->hasMany(DeliveryNote::class)->orderBy('id');
+    }
+
     /** مستنداتُ العميل المرفقة — أمرُ شراءٍ أو عقدٌ أو طلبٌ موقَّع */
     public function attachments(): HasMany
     {

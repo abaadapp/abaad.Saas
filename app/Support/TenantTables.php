@@ -145,7 +145,11 @@ class TenantTables
          * والتخصيصُ بعد الدفعة والفاتورة معًا: صفٌّ يشير إلى ما لم يُكتب
          * بعدُ يُردّه المفتاحُ الأجنبيّ، فتسقط الاستعادةُ في منتصفها.
          */
+        // والمشروعُ قبل الفاتورة: الفاتورةُ تشير إليه (`project_id`)
+        'projects',
         'customer_invoices', 'customer_invoice_items', 'customer_invoice_orders',
+        // وعرضُ السعر بعدها: يشير إلى الفاتورة التي صار إليها
+        'quotations', 'quotation_items',
         /*
          * ومرفقاتُ الفاتورة صفوفُها لا ملفّاتُها.
          *
@@ -299,6 +303,7 @@ class TenantTables
         'order_items' => ['orders', 'order_id'],
         'order_line_removal_links' => ['order_line_removals', 'order_line_removal_id'],
         'order_prep_checks' => ['orders', 'order_id'],
+        'quotation_items' => ['quotations', 'quotation_id'],
         'customer_invoice_items' => ['customer_invoices', 'customer_invoice_id'],
         'stock_count_lines' => ['stock_counts', 'stock_count_id'],
         'customer_invoice_orders' => ['customer_invoices', 'customer_invoice_id'],

@@ -1800,6 +1800,10 @@ class Permissions
         'archives' => 'settings',
         // فواتيرُ العملاء مستندُ بيع: من يرى الطلبات يراها
         'customerInvoices' => 'orders',
+        // وعروضُ الأسعار والمشاريع ومذكّراتُ التسليم أخواتُها — قبل الفاتورة وبعدها
+        'quotations' => 'orders',
+        'projects' => 'orders',
+        'deliveryNotes' => 'orders',
         // والتحصيلُ مالٌ يدخل الصندوق: بابُه المالية
         'customerPayments' => 'finance',
         // تهيئةُ المتجر أوّلَ مرّة تكتب بيانات النشاط — فتتبع بابَها

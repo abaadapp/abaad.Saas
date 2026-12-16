@@ -18,6 +18,9 @@ use App\Http\Controllers\Admin\CustomAlertController;
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\CustomerImportExportController;
 use App\Http\Controllers\Admin\CustomerInvoiceController;
+use App\Http\Controllers\Admin\DeliveryNoteController;
+use App\Http\Controllers\Admin\ProjectController;
+use App\Http\Controllers\Admin\QuotationController;
 use App\Http\Controllers\Admin\CustomOrderTemplateController;
 use App\Http\Controllers\Admin\DocumentPrintController;
 use App\Http\Controllers\Admin\EmployeeController;
@@ -2065,6 +2068,36 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::post('/customer-invoices/credit-notes/{note}/order', [CustomerInvoiceController::class, 'creditNoteOrder'])
         ->whereNumber('note')->name('customerInvoices.creditNotes.order');
     Route::get('/customer-invoices/{id}/pdf', [PdfController::class, 'customerInvoice'])->name('customerInvoices.pdf');
+
+    /*
+     * عروضُ الأسعار والمشاريع ومذكّراتُ التسليم — البيعُ للجهات قبل الفاتورة وبعدها.
+     *
+     * وأقسامُها قسمُ الفواتير نفسُه (`Permissions::SECTION_ALIASES` ← `orders`): من يكتب
+     * فاتورةً لجهة يكتب لها عرضَ سعرٍ قبلها ومذكّرةَ تسليمٍ بعدها. و«create» قبل «{id}».
+     */
+    Route::get('/quotations', [QuotationController::class, 'index'])->name('quotations.index');
+    Route::get('/quotations/create', [QuotationController::class, 'create'])->name('quotations.create');
+    Route::post('/quotations', [QuotationController::class, 'store'])->name('quotations.store');
+    Route::get('/quotations/{id}', [QuotationController::class, 'show'])->whereNumber('id')->name('quotations.show');
+    Route::get('/quotations/{id}/edit', [QuotationController::class, 'edit'])->whereNumber('id')->name('quotations.edit');
+    Route::put('/quotations/{id}', [QuotationController::class, 'update'])->whereNumber('id')->name('quotations.update');
+    Route::post('/quotations/{id}/status', [QuotationController::class, 'status'])->whereNumber('id')->name('quotations.status');
+    Route::post('/quotations/{id}/convert', [QuotationController::class, 'convert'])->whereNumber('id')->name('quotations.convert');
+    Route::delete('/quotations/{id}', [QuotationController::class, 'destroy'])->whereNumber('id')->name('quotations.destroy');
+    Route::get('/quotations/{id}/pdf', [QuotationController::class, 'pdf'])->whereNumber('id')->name('quotations.pdf');
+
+    Route::get('/projects', [ProjectController::class, 'index'])->name('projects.index');
+    Route::post('/projects', [ProjectController::class, 'store'])->name('projects.store');
+    Route::get('/projects/{id}', [ProjectController::class, 'show'])->whereNumber('id')->name('projects.show');
+    Route::put('/projects/{id}', [ProjectController::class, 'update'])->whereNumber('id')->name('projects.update');
+    Route::delete('/projects/{id}', [ProjectController::class, 'destroy'])->whereNumber('id')->name('projects.destroy');
+    Route::post('/projects/{id}/invoices', [ProjectController::class, 'attachInvoice'])->whereNumber('id')->name('projects.invoices');
+
+    Route::get('/delivery-notes', [DeliveryNoteController::class, 'index'])->name('deliveryNotes.index');
+    Route::post('/customer-invoices/{invoice}/delivery-notes', [DeliveryNoteController::class, 'store'])
+        ->whereNumber('invoice')->name('deliveryNotes.store');
+    Route::post('/delivery-notes/{id}/cancel', [DeliveryNoteController::class, 'cancel'])->whereNumber('id')->name('deliveryNotes.cancel');
+    Route::get('/delivery-notes/{id}/pdf', [DeliveryNoteController::class, 'pdf'])->whereNumber('id')->name('deliveryNotes.pdf');
     /*
      * مرفقاتُ الفاتورة — على القرص الخاصّ، وتُقرأ ببابٍ يسأل.
      *

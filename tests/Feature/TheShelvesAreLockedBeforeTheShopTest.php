@@ -13,6 +13,7 @@ use App\Models\Coupon;
 use App\Models\Currency;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
+use App\Models\DeliveryNote;
 use App\Models\Order;
 use App\Models\Plan;
 use App\Models\Product;
@@ -57,6 +58,7 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         'app/Support/BoutiqueReturns.php' => 'test_an_unverified_boutique_piece_received_later_locks_its_shelf_then_the_shop_then_its_row',
         'app/Support/BranchTransfers.php' => 'test_a_transfer_carried_out_at_once_locks_its_shelves_before_it_numbers_under_the_shop',
         'app/Support/CustomerInvoices.php' => 'test_an_invoice_locks_its_shelves_before_it_writes_or_touches_the_shop',
+        'app/Support/InvoiceDeliveries.php' => 'test_a_delivery_note_and_its_cancellation_lock_their_shelves_before_the_shop',
         'app/Support/InvoiceStock.php' => 'test_an_invoice_that_takes_stock_locks_all_it_moves_before_the_shop_on_issue_and_on_cancel',
         'app/Support/OrderCorrection.php' => 'test_a_cancel_locks_every_shelf_it_returns_to_then_its_coupon_then_the_shop_before_it_writes',
         'app/Support/SaleLines.php' => 'test_a_till_a_website_and_a_corrected_line_lock_what_they_sell_and_what_it_consumes_at_once_before_the_shop',
@@ -293,6 +295,41 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $paper = CustomerInvoice::where('business_id', $this->shop->id)->firstOrFail();
         $this->assertSame([CustomerInvoice::ISSUED, '16.000'], [$paper->status, number_format((float) $paper->total, 3, '.', '')]);
         $this->assertSame([100.0, 100.0], [(float) $item->fresh()->quantity, (float) $other->fresh()->quantity]);
+    }
+
+    /** ومذكّرةُ تسليم الفاتورة وإلغاؤها: تقفلان رفَّ ما تُخرجانه أو تردّانه قبل المتجر وقبل أن تكتبا */
+    public function test_a_delivery_note_and_its_cancellation_lock_their_shelves_before_the_shop(): void
+    {
+        $item = $this->product('صودا كاوية — برميل', 120);
+        $branch = Branch::where('business_id', $this->shop->id)->firstOrFail();
+        BranchStock::create(['business_id' => $this->shop->id, 'branch_id' => $branch->id, 'product_id' => $item->id, 'quantity' => 100]);
+        $company = Customer::create(['language' => 'ar', 'business_id' => $this->shop->id, 'name' => 'مصنع', 'phone' => '93333333', 'allow_credit_sales' => true, 'payment_terms_days' => 30]);
+        $this->post(route('admin.customerInvoices.store'), [
+            'customer_id' => $company->id, 'payment_method' => 'آجل', 'issued_at' => '2027-02-10', 'issue' => true,
+            'items' => [['product_id' => $item->id, 'description' => 'صودا كاوية — برميل', 'quantity' => 4, 'unit_price' => 120]],
+        ])->assertSessionHasNoErrors();
+        $invoice = CustomerInvoice::where('business_id', $this->shop->id)->firstOrFail();
+        $line = $invoice->items()->firstOrFail();
+
+        foreach ([
+            'المذكّرة' => fn () => $this->post(route('admin.deliveryNotes.store', $invoice->id), [
+                'quantities' => [$line->id => 3], 'delivered_at' => '2027-02-10',
+            ])->assertSessionHasNoErrors(),
+            'إلغاؤها' => fn () => $this->post(route('admin.deliveryNotes.cancel', DeliveryNote::where('business_id', $this->shop->id)->firstOrFail()->id))
+                ->assertSessionHasNoErrors(),
+        ] as $what => $door) {
+            [$shelf, $shop, $seen] = $this->order($door);
+            $write = $this->firstWrite($seen);
+
+            $this->assertNotNull($shop, "الضابط: {$what} لم تمسّ المتجر");
+            $this->assertNotNull($write, "الضابط: {$what} لم تكتب شيئًا");
+            $this->assertNotNull($shelf, "{$what} لم تقفل الرفَّ بـlockShelves");
+            $this->assertLessThan($shop, $shelf, "{$what} مسّت المتجرَ قبل أن تقفل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
+            $this->assertLessThan($write, $shelf, "{$what} كتبت قبل أن تقفل الرفّ:\n".implode("\n", array_slice($seen, 0, $write + 1)));
+        }
+
+        // والرفُّ كما كان: خرج ثلاثةٌ ثمّ عادت
+        $this->assertSame(100.0, (float) BranchStock::where('product_id', $item->id)->value('quantity'));
     }
 
     /** وطلبُ واتساب من رقمٍ جديد: يقفل الرفَّ قبل أن يكتب زبونَه الجديد (وهو يشير إلى المتجر) وقبل المتجر */

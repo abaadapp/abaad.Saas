@@ -23,6 +23,8 @@ interface Store {
     id: number;
     name: string;
     status: string;
+    /** نوعُ النشاط — يفرّق ديمو الورد عن ديمو الكيماويات */
+    type?: string | null;
     registered: string | null;
     counts: Count[];
     login: { owner: string | null; cashier: string | null };
@@ -38,19 +40,21 @@ interface SizeDetail {
 interface Props {
     stores: Store[];
     sizes: string[];
+    /** نوعُ الديمو — محلُّ ورد أو تاجرُ موادَّ كيميائية (`DemoStore::PROFILES`) */
+    profiles?: string[];
     sizeDetail: Record<string, SizeDetail>;
     credentials: { password: string };
     realCount: number;
 }
 
 export default function DemoIndex() {
-    const { stores, sizes, sizeDetail, credentials, realCount } = usePage<PageProps<Props>>().props;
+    const { stores, sizes, profiles = [], sizeDetail, credentials, realCount } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
 
     const [creating, setCreating] = useState(false);
     const [removing, setRemoving] = useState<Store | null>(null);
 
-    const create = useForm({ name: 'متجر أبعاد التجريبي', size: 'متوسط' });
+    const create = useForm({ name: 'متجر أبعاد التجريبي', size: 'متوسط', profile: profiles[0] ?? 'ورود' });
     const reseed = useForm({ size: 'متوسط' });
     const remove = useForm({});
 
@@ -120,6 +124,7 @@ export default function DemoIndex() {
                                     <h3 className="truncate font-bold text-[#111]">{store.name}</h3>
                                     <p className="text-[12px] text-[#9ca3af]">
                                         {t('تجريبيّ')} · #{store.id}
+                                        {store.type && ` · ${t(store.type)}`}
                                         {store.registered && (
                                             <>
                                                 {' · '}
@@ -221,6 +226,15 @@ export default function DemoIndex() {
                                 autoFocus
                             />
                         </Field>
+                        {profiles.length > 1 && (
+                            <Field label="نوع النشاط" hint="مواد كيميائية: عروض أسعار ومشاريع وفواتير آجلة ومذكرات تسليم">
+                                <Select
+                                    value={create.data.profile}
+                                    onChange={(e) => create.setData('profile', e.target.value)}
+                                    options={profiles.map((p) => ({ label: p, value: p }))}
+                                />
+                            </Field>
+                        )}
                         <Field
                             label="حجم البيانات"
                             hint="الأكبر يستغرق وقتًا أطول في البناء"

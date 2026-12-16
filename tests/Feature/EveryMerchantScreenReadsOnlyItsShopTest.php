@@ -342,6 +342,12 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
         'admin.customerInvoices.creditNotes.pdf' => 'مثلُه (DocumentPrintController:86)',
         'admin.customerInvoices.debitNotes.show' => '{note} إشعارٌ مدين — مقيّدٌ بـbusiness_id (CustomerInvoiceController::debitNoteShow)، وحارسُه `AnInvoiceIsCorrectedAfterItIsWrittenTest::test_a_shop_never_reaches_another_shops_invoice_or_documents`',
         'admin.customerInvoices.debitNotes.pdf' => 'مثلُه (DocumentPrintController::debitNote)',
+        // والبيعُ للجهات: عرضُ السعر والمشروعُ ومذكّرةُ التسليم
+        'admin.quotations.show' => '{id} مقيّدٌ بمتجر الجلسة (`find` في متحكّمه) — وحارسُه `AQuotationBecomesAnInvoiceInsideAProjectTest::test_a_neighbour_sees_none_of_it`',
+        'admin.quotations.edit' => 'مثلُه',
+        'admin.quotations.pdf' => 'مثلُه',
+        'admin.projects.show' => 'مثلُه',
+        'admin.deliveryNotes.pdf' => 'مثلُه',
         'admin.help.show' => 'محادثاتُ الدعم — `Support::visibleTo`',
         'admin.help.attachment' => 'مثلُه',
         'admin.preparation.invoiceDeliveryNote' => '{id} مهمّةُ تجهيزِ فاتورةٍ تظهر بسدادٍ موثَّق — مقيّدةٌ بمتجر الجلسة وفرعه (CustomerInvoicePreparations::board)، وحارسُها `TheBoardPreparesAPaidCustomerInvoiceTest::test_another_shop_neither_sees_nor_touches_the_task`',

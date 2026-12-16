@@ -207,6 +207,7 @@ class DocumentRenderer
             'supplier_invoice' => 'supplier-invoice',
             'credit_note' => 'credit-note',
             'customer_receipt' => 'customer-receipt',
+            'quotation' => 'quotation',
             default => 'sale',
         };
     }

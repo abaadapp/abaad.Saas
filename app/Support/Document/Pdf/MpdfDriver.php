@@ -49,6 +49,14 @@ class MpdfDriver implements Driver
      */
     private const CLOSE_MARK = '<!--abaad:close-->';
 
+    /**
+     * كتلةُ اسم النشاط في الخاتمة — للشاشة وحدها، لا تُرسم في الـPDF.
+     *
+     * يكتبها `documents/v1/partials/docfoot`: غلافٌ `<div class="docfoot">`
+     * حول جدولٍ بالاسم، يُخفيه `div.docfoot { display: none }` عند الرسم.
+     */
+    private const SCREEN_ONLY = '#<div class="docfoot">.*?</div>#su';
+
     /** أقلُّ فراغٍ يُكتب — أصغرُ منه لا يُرى، وكتابتُه تخاطر بصفحةٍ زائدة */
     private const MIN_GAP = 2.0;
 
@@ -195,7 +203,20 @@ class MpdfDriver implements Driver
      */
     private static function blockHeight(string $html, string $block, array $preset): float
     {
-        if (trim(strip_tags($block)) === '' && ! str_contains($block, '<barcode')) {
+        /*
+         * وما يُخفى في الـPDF لا يُقاس: كتلةُ اسم النشاط للشاشة وحدها.
+         *
+         * `partials/docfoot` يكتبها في الخاتمة للمعاينة والرابط العامّ،
+         * و`div.docfoot { display: none }` يُخفيها عند الرسم. لكنّ ورقةَ
+         * القياس لا تحمل ذلك النمط، فيخرج جدولُها ٦٫٥ مم من لا شيء —
+         * وخاتمةٌ ليس فيها غيرُها تُعدّ ذاتَ ارتفاع: فإن لم يبقَ لها مكانٌ
+         * فُتحت لها صفحةٌ أخيرةٌ ليس عليها إلّا رقمُها. فتُنزع قبل السؤال
+         * «هل في الخاتمة ما يُرسم؟» — وخاتمةٌ فيها رمزٌ أو سطرُ تاجرٍ تُقاس
+         * كما كانت تمامًا.
+         */
+        $drawn = (string) preg_replace(self::SCREEN_ONLY, '', $block);
+
+        if (trim(strip_tags($drawn)) === '' && ! str_contains($drawn, '<barcode')) {
             return 0.0;
         }
 

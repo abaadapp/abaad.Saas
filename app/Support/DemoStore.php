@@ -116,8 +116,12 @@ class DemoStore
      * من يعرض النظام لقطتين ولا يجد الأرقام تبدّلت تحته. ولا تُستعمل هنا
      * عشوائيّةٌ للأمان — أسماءٌ وأسعار.
      */
-    private function __construct(private readonly Business $business, private readonly array $size)
-    {
+    private function __construct(
+        private readonly Business $business,
+        private readonly array $size,
+        /** [البريد، كلمةُ المرور مُجزّأة] لصاحب المتجر — وإلّا فبريدُ العرض */
+        private readonly ?array $login = null,
+    ) {
         mt_srand($business->id * 7919);
     }
 
@@ -135,8 +139,13 @@ class DemoStore
      * الوسم يُكتب مع الإنشاء لا بعده: متجرٌ يُنشأ ثمّ يُوسَم يعيش لحظةً
      * حقيقيًّا — تكفي ليدخل عدّادًا أو تقريرًا يُقرأ في تلك اللحظة.
      */
-    public static function create(string $name, string $size = 'متوسط', string $profile = 'ورود'): Business
-    {
+    public static function create(
+        string $name,
+        string $size = 'متوسط',
+        string $profile = 'ورود',
+        ?string $ownerEmail = null,
+        ?string $ownerPassword = null,
+    ): Business {
         $type = self::PROFILES[$profile] ?? self::PROFILES['ورود'];
         $spec = self::spec($size, $type);
         $plan = Plan::where('name', 'الباقة الاحترافية')->first() ?? Plan::first();
@@ -159,9 +168,22 @@ class DemoStore
             'ends_at' => self::renewsAt($registered),
         ]);
 
-        $business->update(['email' => self::ownerEmail($business->id)]);
+        /*
+         * ودخولُ صاحبه يُختار حين يُبنى لعميلٍ بعينه — بريدٌ يُعطى له وكلمةُ مرور.
+         * والبريدُ حرٌّ أو لا يُبنى شيء: قيدُ التفرّد يُسقط البناء في منتصفه.
+         */
+        $login = null;
+        if ($ownerEmail !== null) {
+            $ownerEmail = mb_strtolower(trim($ownerEmail));
+            if (User::where('email', $ownerEmail)->exists()) {
+                throw new \RuntimeException(__('البريد :email مستخدمٌ لحسابٍ آخر.', ['email' => $ownerEmail]));
+            }
+            $login = [$ownerEmail, Hash::make($ownerPassword ?? self::PASSWORD)];
+        }
 
-        (new self($business, $spec))->fill($registered, $plan);
+        $business->update(['email' => $login[0] ?? self::ownerEmail($business->id)]);
+
+        (new self($business, $spec, $login))->fill($registered, $plan);
 
         return $business->refresh();
     }
@@ -172,6 +194,11 @@ class DemoStore
         DemoGuard::assertDemo($business);
 
         $spec = self::spec($size, (string) $business->type);
+
+        // ودخولُ صاحبه يبقى كما أُعطي — إعادةُ البناء لا تُغيّر بريدًا حفظه عميل
+        $owner = User::where('business_id', $business->id)->where('role', 'admin')->orderBy('id')->first();
+        $login = $owner ? [$owner->email, $owner->getAuthPassword()] : null;
+
         self::wipe($business, keepBusiness: true);
 
         $plan = Plan::find($business->plan_id) ?? Plan::first();
@@ -189,7 +216,7 @@ class DemoStore
             'ends_at' => self::renewsAt($registered),
         ]);
 
-        (new self($business, $spec))->fill($registered, $plan);
+        (new self($business, $spec, $login))->fill($registered, $plan);
 
         return $business->refresh();
     }
@@ -323,16 +350,26 @@ class DemoStore
             $customers = $chem ? $chem->customers() : $this->customers();
             $suppliers = $chem ? $chem->suppliers() : $this->suppliers();
 
-            $this->purchases($suppliers, $products, $registered);
-            $this->sales($products, $customers, $staff, $branches, $registered);
-            $this->expenses($registered);
-            $this->payroll($staff, $registered);
-            $this->assets($registered);
-            $this->inventory($products, $staff, $branches, $registered);
-            // والكوبوناتُ ومراجعاتُ الورد لا تخصّ مستودعَ كيماويات — مكانُها عروضُ الأسعار والمشاريع
+            /*
+             * ومستودعُ الكيماويات تُعاد سنتُه يومًا بيومٍ من أبواب شاشاتها
+             * (`DemoChemicalsYear`) — فتتطابق ميزانيّتُه ورفوفُه ودفاترُه.
+             * والكوبوناتُ ومراجعاتُ الورد لا تخصّه — مكانُها عروضُ الأسعار والمشاريع.
+             */
             if ($chem) {
-                $chem->trade($products, $customers, $staff, $registered);
+                $year = new DemoChemicalsYear(
+                    $this->business, $chem, $branches, $products, $suppliers, $staff, $this->size, $registered,
+                    fn (Carbon $period) => $this->payrollMonth($staff, $period),
+                );
+                $year->plan($chem->opening());
+                $chem->trade($year, $products, $customers, $staff, $registered);
+                $year->run();
             } else {
+                $this->purchases($suppliers, $products, $registered);
+                $this->sales($products, $customers, $staff, $branches, $registered);
+                $this->expenses($registered);
+                $this->payroll($staff, $registered);
+                $this->assets($registered);
+                $this->inventory($products, $staff, $branches, $registered);
                 $this->marketing($products, $customers);
             }
             $this->platform($plan, $registered);
@@ -376,8 +413,8 @@ class DemoStore
         $main = $branches[0]->name;
 
         $users = [User::create([
-            'business_id' => $bid, 'name' => 'سالم الحارثي', 'email' => self::ownerEmail($bid),
-            'role' => 'admin', 'phone' => '+968 90000000', 'password' => Hash::make(self::PASSWORD),
+            'business_id' => $bid, 'name' => 'سالم الحارثي', 'email' => $this->login[0] ?? self::ownerEmail($bid),
+            'role' => 'admin', 'phone' => '+968 90000000', 'password' => $this->login[1] ?? Hash::make(self::PASSWORD),
             // وصاحبُ النشاط لا مسمّى له في `job_titles` — انظر `MerchantAccount::provision`
             'status' => 'نشط', 'branch' => $main, 'job_title' => Roles::name('admin'),
             'basic_salary' => 1800, 'allowances' => 250, 'last_login_at' => now(),
@@ -458,9 +495,11 @@ class DemoStore
             'business_id' => $this->business->id,
             'account_id' => $account?->id,
             'label' => 'بنك مسقط — الجاري',
-            'bank_name' => 'بنك مسقط', 'account_name' => 'متجر أبعاد',
+            'bank_name' => 'بنك مسقط', 'account_name' => $this->business->type === BusinessTypes::CHEMICALS ? $this->business->name : 'متجر أبعاد',
             'iban' => 'OM12 0018 0000 1234 5678 9012',
-            'opening_balance' => 12500, 'opening_date' => $registered->toDateString(),
+            // ومستودعُ الكيماويات يبدأ برأس مالٍ يشتري أصولَه وبضاعتَه الأولى
+            'opening_balance' => $this->business->type === BusinessTypes::CHEMICALS ? 80000 : 12500,
+            'opening_date' => $registered->toDateString(),
             'active' => true, 'is_primary' => true,
         ]);
 
@@ -839,7 +878,6 @@ class DemoStore
 
     private function payroll(array $staff, Carbon $from): void
     {
-        $bid = $this->business->id;
         $months = min(6, $this->size['months']);
 
         for ($m = $months; $m >= 1; $m--) {
@@ -848,70 +886,78 @@ class DemoStore
                 continue;
             }
 
-            $gross = 0.0;
-            $deductions = 0.0;
-            $rows = [];
+            $this->payrollMonth($staff, $period);
+        }
+    }
 
-            foreach ($staff as $i => $u) {
-                $basic = (float) ($u->basic_salary ?? 0);
-                if ($basic <= 0) {
-                    continue;
-                }
-                $allow = (float) ($u->allowances ?? 0);
-                $ded = $i % 4 === 0 ? round($basic * 0.02, 3) : 0.0;
-                $net = round($basic + $allow - $ded, 3);
+    /** مسيرةُ شهرٍ واحد: استحقاقُها آخرَ الشهر وصرفُها من البنك في اليوم التالي */
+    private function payrollMonth(array $staff, Carbon $period): void
+    {
+        $bid = $this->business->id;
 
-                $gross += $basic + $allow;
-                $deductions += $ded;
-                $rows[] = [$u, $basic, $allow, $ded, $net];
+        $gross = 0.0;
+        $deductions = 0.0;
+        $rows = [];
+
+        foreach ($staff as $i => $u) {
+            $basic = (float) ($u->basic_salary ?? 0);
+            if ($basic <= 0) {
+                continue;
             }
+            $allow = (float) ($u->allowances ?? 0);
+            $ded = $i % 4 === 0 ? round($basic * 0.02, 3) : 0.0;
+            $net = round($basic + $allow - $ded, 3);
 
-            if (! $rows) {
-                return;
-            }
+            $gross += $basic + $allow;
+            $deductions += $ded;
+            $rows[] = [$u, $basic, $allow, $ded, $net];
+        }
 
-            $net = round($gross - $deductions, 3);
+        if (! $rows) {
+            return;
+        }
 
-            /*
-             * والحالُ من حالات المسيرة الثلاث لا رابعة: «مصروفة».
-             *
-             * كانت تُكتب «مدفوعة» — كلمةٌ لا يعرفها `PayrollRunController` ولا
-             * شاشةُ الصرف: فتختفي المسيراتُ الستّ من شاشة الصرف (تُرشَّح على
-             * «معتمدة» و«مصروفة»)، وتُرسم بلا لون في القائمة. وطريقةُ الدفع
-             * كذلك بلفظ الصندوق نفسِه: «تحويل بنكي». حقلان يقولان الشيء نفسه
-             * يفترقان يومًا — وقد افترقا.
-             */
-            $run = PayrollRun::create([
-                'business_id' => $bid, 'number' => 'PR-' . $period->format('Ym'),
-                'period' => $period->toDateString(), 'status' => 'مصروفة',
-                'gross' => round($gross, 3), 'deductions' => round($deductions, 3), 'net' => $net,
-                'approved_at' => $period->copy()->endOfMonth(),
+        $net = round($gross - $deductions, 3);
+
+        /*
+         * والحالُ من حالات المسيرة الثلاث لا رابعة: «مصروفة».
+         *
+         * كانت تُكتب «مدفوعة» — كلمةٌ لا يعرفها `PayrollRunController` ولا
+         * شاشةُ الصرف: فتختفي المسيراتُ الستّ من شاشة الصرف (تُرشَّح على
+         * «معتمدة» و«مصروفة»)، وتُرسم بلا لون في القائمة. وطريقةُ الدفع
+         * كذلك بلفظ الصندوق نفسِه: «تحويل بنكي». حقلان يقولان الشيء نفسه
+         * يفترقان يومًا — وقد افترقا.
+         */
+        $run = PayrollRun::create([
+            'business_id' => $bid, 'number' => 'PR-' . $period->format('Ym'),
+            'period' => $period->toDateString(), 'status' => 'مصروفة',
+            'gross' => round($gross, 3), 'deductions' => round($deductions, 3), 'net' => $net,
+            'approved_at' => $period->copy()->endOfMonth(),
+            'paid_at' => $period->copy()->endOfMonth()->addDay(),
+        ]);
+
+        foreach ($rows as [$u, $basic, $allow, $ded, $lineNet]) {
+            PayrollLine::create([
+                'payroll_run_id' => $run->id, 'user_id' => $u->id, 'employee_name' => $u->name,
+                'basic' => $basic, 'allowances' => $allow, 'overtime' => 0,
+                'deductions' => $ded, 'net' => $lineNet,
+                'payment_method' => 'تحويل بنكي', 'paid' => true,
                 'paid_at' => $period->copy()->endOfMonth()->addDay(),
             ]);
-
-            foreach ($rows as [$u, $basic, $allow, $ded, $lineNet]) {
-                PayrollLine::create([
-                    'payroll_run_id' => $run->id, 'user_id' => $u->id, 'employee_name' => $u->name,
-                    'basic' => $basic, 'allowances' => $allow, 'overtime' => 0,
-                    'deductions' => $ded, 'net' => $lineNet,
-                    'payment_method' => 'تحويل بنكي', 'paid' => true,
-                    'paid_at' => $period->copy()->endOfMonth()->addDay(),
-                ]);
-            }
-
-            $at = $period->copy()->endOfMonth();
-
-            Ledger::post($bid, 'رواتب ' . $period->format('Y-m'), [
-                ['account' => 'salaries', 'debit' => round($gross, 3)],
-                ['account' => 'salaries_payable', 'credit' => $net],
-                ['account' => 'other_income', 'credit' => round($deductions, 3)],
-            ], $at, 'رواتب', null, null, $run);
-
-            Ledger::post($bid, 'صرف رواتب ' . $period->format('Y-m'), [
-                ['account' => 'salaries_payable', 'debit' => $net],
-                ['account' => 'bank', 'credit' => $net],
-            ], $at->copy()->addDay(), 'رواتب');
         }
+
+        $at = $period->copy()->endOfMonth();
+
+        Ledger::post($bid, 'رواتب ' . $period->format('Y-m'), [
+            ['account' => 'salaries', 'debit' => round($gross, 3)],
+            ['account' => 'salaries_payable', 'credit' => $net],
+            ['account' => 'other_income', 'credit' => round($deductions, 3)],
+        ], $at, 'رواتب', null, null, $run);
+
+        Ledger::post($bid, 'صرف رواتب ' . $period->format('Y-m'), [
+            ['account' => 'salaries_payable', 'debit' => $net],
+            ['account' => 'bank', 'credit' => $net],
+        ], $at->copy()->addDay(), 'رواتب');
     }
 
     private function assets(Carbon $from): void

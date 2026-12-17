@@ -13888,5 +13888,16 @@
     "تعذّر إصدار رابط جديد.": "Could not issue a new link.",
     "نسخة مستندات المنصّة ناقصة: ملفٌّ تذكره قاعدة البيانات غير موجود أو تغيّر محتواه.": "The platform documents backup is incomplete: a file the database refers to is missing or its content changed.",
     "نسخة مستندات المنصّة (الفواتير الأصلية والاتفاقيات الموقّعة) لم تكتمل، ونسخة قاعدة البيانات سليمة.": "The platform documents backup (original invoices and signed agreements) did not complete; the database backup is fine.",
-    "آخر محاولة: :t (UTC)": "Last attempt: :t (UTC)"
+    "آخر محاولة: :t (UTC)": "Last attempt: :t (UTC)",
+    "جرد الافتتاح": "Opening count",
+    "التسليم مع شهادة التحليل (COA) وصحيفة بيانات السلامة (SDS).": "Deliver with the certificate of analysis (COA) and safety data sheet (SDS).",
+    "عبوة متسرّبة أثناء التفريغ": "Container leaked during unloading",
+    "نقصٌ اكتُشف في الجولة الأسبوعية": "Shortage found on the weekly walk-through",
+    "عيّنة لعميل لتجربة المنتج": "Sample given to a customer to try the product",
+    "فرق الجرد الشهري": "Monthly count difference",
+    "تصحيح إدخال سابق": "Correction of an earlier entry",
+    "الرفّ لا يحمل ما يُسوّى": "The shelf does not hold enough to adjust",
+    "لا صنفَ على الرفّ لهذا البيع": "No item on the shelf for this sale",
+    "إيداع مبيعات الأسبوع في البنك": "Deposit of the week's sales in the bank",
+    "البريد :email مستخدمٌ لحسابٍ آخر.": "The email :email is already used by another account."
 }

@@ -8,6 +8,7 @@ use App\Models\Business;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\CustomerAddress;
+use App\Models\CustomerInvoice;
 use App\Models\Product;
 use App\Models\Project;
 use App\Models\Quotation;
@@ -121,6 +122,20 @@ final class DemoChemicals
     /** @var array<int, string> [معرّف المنتج => وحدته] */
     private array $units = [];
 
+    /** @var array<int, string> [معرّف المنتج => تصنيفه] */
+    private array $categoryOf = [];
+
+    /** @var array<int, list<int>> */
+    private array $opening = [];
+
+    private const BULK = ['برميل', 'حاوية', 'دلو'];
+
+    /** [التصنيف => فهرسُ مورّده في `SUPPLIERS`] */
+    private const SUPPLIER_OF = [
+        'معالجة المياه' => 0, 'أحماض' => 1, 'منظفات صناعية' => 2,
+        'قلويات' => 3, 'مذيبات' => 4, 'معدات السلامة' => 5,
+    ];
+
     public function __construct(private readonly Business $business, private readonly array $size)
     {
         DemoGuard::assertDemo($business);
@@ -143,7 +158,16 @@ final class DemoChemicals
         $this->categories = Category::where('business_id', $this->business->id)->pluck('id', 'name')->all();
     }
 
-    /** @param  list<Branch>  $branches @return list<Product> */
+    /**
+     * الكتالوج — بلا رصيد: الرصيدُ يدخل يومَ الافتتاح بجرده (`DemoChemicalsYear::open`).
+     *
+     * كان المنتجُ يُولد بكميّته وأرصدةِ فروعه صفوفًا تُكتب، بلا حركةٍ ولا قيد.
+     * فالرفُّ يقول مئتين، و«حركات المخزون» تقول لا شيء، والدفترُ لا يعرف أنّ
+     * في المستودع بضاعةً أصلًا — ومنه خرج حسابُ مخزونٍ سالب في الميزانيّة.
+     *
+     * @param  list<Branch>  $branches
+     * @return list<Product>
+     */
     public function products(array $branches): array
     {
         $bid = $this->business->id;
@@ -151,7 +175,7 @@ final class DemoChemicals
 
         foreach (self::CATALOG as $i => [$name, $category, $cost, $price, $unit]) {
             // المخزونُ بالعبوة: البراميلُ بالعشرات، والأكياسُ والجوالينُ بالمئات
-            $qty = in_array($unit, ['برميل', 'حاوية', 'دلو'], true) ? mt_rand(25, 90) : mt_rand(120, 480);
+            $qty = in_array($unit, self::BULK, true) ? mt_rand(18, 40) : mt_rand(90, 220);
 
             $products[] = $p = Product::create([
                 'business_id' => $bid,
@@ -160,23 +184,48 @@ final class DemoChemicals
                 'description' => __('درجة صناعية — مع شهادة تحليل وصحيفة بيانات السلامة.'),
                 'sku' => 'CHEM-'.str_pad((string) ($i + 1), 4, '0', STR_PAD_LEFT),
                 'barcode' => '629'.str_pad((string) (2000000 + $i), 10, '0', STR_PAD_LEFT),
-                'price' => $price, 'cost' => $cost, 'quantity' => $qty,
-                'alert_qty' => in_array($unit, ['برميل', 'حاوية', 'دلو'], true) ? 10 : 40,
+                'price' => $price, 'cost' => $cost, 'quantity' => 0,
+                'alert_qty' => in_array($unit, self::BULK, true) ? 10 : 40,
                 'tax' => 5, 'discount' => 0, 'active' => true,
             ]);
             $this->units[$p->id] = $unit;
+            $this->categoryOf[$p->id] = $category;
 
-            // الرصيدُ ثلثاه في المستودع الرئيسيّ والباقي في الفرع — ومجموعُه كميّةُ المنتج
+            // ثلثاه في المستودع الرئيسيّ والباقي في الفرع
             $main = (int) ceil($qty * 2 / 3);
+            $this->opening[$p->id] = [];
             foreach ($branches as $k => $branch) {
                 BranchStock::create([
-                    'business_id' => $bid, 'branch_id' => $branch->id, 'product_id' => $p->id,
-                    'quantity' => $k === 0 ? $main : ($k === 1 ? $qty - $main : 0),
+                    'business_id' => $bid, 'branch_id' => $branch->id, 'product_id' => $p->id, 'quantity' => 0,
                 ]);
+                $this->opening[$p->id][$k] = $k === 0 ? $main : ($k === 1 ? $qty - $main : 0);
             }
         }
 
         return $products;
+    }
+
+    /** @return array<int, list<int>> [المنتج => رصيدُ افتتاح كلّ فرع] */
+    public function opening(): array
+    {
+        return $this->opening;
+    }
+
+    /** البراميلُ والحاوياتُ والدلاء — تُباع بالواحد وتُخزَّن بالعشرات */
+    public function isBulk(Product $p): bool
+    {
+        return in_array($this->units[$p->id] ?? '', self::BULK, true);
+    }
+
+    public function unitOf(Product $p): ?string
+    {
+        return $this->units[$p->id] ?? null;
+    }
+
+    /** مورّدُ الصنف من تصنيفه — انظر `SUPPLIERS` */
+    public function supplierIndex(Product $p): int
+    {
+        return self::SUPPLIER_OF[$this->categoryOf[$p->id] ?? ''] ?? 0;
     }
 
     /** @return list<Customer> */
@@ -227,64 +276,75 @@ final class DemoChemicals
     }
 
     /**
-     * المشاريعُ وعروضُ الأسعار والفواتيرُ والتسليمُ والتحصيل.
+     * المشاريعُ وعروضُ الأسعار والفواتيرُ والتسليمُ والتحصيل — أحداثٌ في سنة المتجر.
+     *
+     * كلُّ خطوةٍ تقع في يومها والساعةُ عليه (`DemoChemicalsYear`): العرضُ يُكتب يومَ
+     * يُكتب، ويُرسل بعده بيوم، ويُقبل بعد أيّام، والفاتورةُ تصدر ثمّ تُسلَّم من رفٍّ
+     * فيه ما يُسلَّم — وما نقص منه طُلب من مورّده قبلها — ثمّ تُحصَّل في أجلها.
      *
      * @param  list<Product>  $products
      * @param  list<Customer>  $customers
      * @param  list<User>  $staff
      */
-    public function trade(array $products, array $customers, array $staff, Carbon $from): void
+    public function trade(DemoChemicalsYear $year, array $products, array $customers, array $staff, Carbon $from): void
     {
         $bid = $this->business->id;
         $owner = $staff[0];
-        $byCategory = collect($products)->groupBy(fn (Product $p) => array_search($p->category_id, $this->categories, true) ?: '');
+        $today = $year->today;
+        $byCategory = collect($products)->groupBy(fn (Product $p) => $this->categoryOf[$p->id] ?? '');
         $pick = fn (array $cats, int $n) => collect($cats)->flatMap(fn ($c) => $byCategory->get($c, collect()))->shuffle(mt_rand())->take($n)->values();
 
         $projects = [
-            ['توريد مواد معالجة المياه — محطة تحلية بركاء', 0, 'توريد', 18000, Project::ACTIVE, ['معالجة المياه', 'أحماض', 'قلويات'], 'بركاء — المنطقة الصناعية'],
-            ['عقد سنوي لمواد التنظيف والتعقيم', 2, 'عقد سنوي', 9600, Project::ACTIVE, ['منظفات صناعية', 'معدات السلامة'], 'مسقط — القرم'],
-            ['تجهيز خط الإنتاج الجديد بمواد CIP', 3, 'توريد', 7500, Project::ACTIVE, ['منظفات صناعية', 'أحماض', 'قلويات'], 'الرسيل'],
-            ['توريد مذيبات لخط الطلاء', 4, 'توريد', 12000, Project::DONE, ['مذيبات'], 'البريمي'],
-            ['صيانة المسابح — موسم الصيف', 5, 'صيانة', 4200, Project::ACTIVE, ['معالجة المياه', 'معدات السلامة'], 'مسقط'],
-            ['كيماويات المختبرات — الفصل الدراسي', 6, 'توريد', 3500, Project::ON_HOLD, ['أحماض', 'مذيبات', 'معدات السلامة'], 'مسقط — الخوض'],
-            ['تنظيف خزانات الوقود — منشأة الدقم', 7, 'خدمات', 15000, Project::ACTIVE, ['منظفات صناعية', 'مذيبات', 'معدات السلامة'], 'الدقم'],
+            ['توريد مواد معالجة المياه — محطة تحلية بركاء', 0, 'توريد', Project::ACTIVE, ['معالجة المياه', 'أحماض', 'قلويات'], 'بركاء — المنطقة الصناعية'],
+            ['عقد سنوي لمواد التنظيف والتعقيم', 2, 'عقد سنوي', Project::ACTIVE, ['منظفات صناعية', 'معدات السلامة'], 'مسقط — القرم'],
+            ['تجهيز خط الإنتاج الجديد بمواد CIP', 3, 'توريد', Project::ACTIVE, ['منظفات صناعية', 'أحماض', 'قلويات'], 'الرسيل'],
+            ['توريد مذيبات لخط الطلاء', 4, 'توريد', Project::DONE, ['مذيبات'], 'البريمي'],
+            ['صيانة المسابح — موسم الصيف', 5, 'صيانة', Project::ACTIVE, ['معالجة المياه', 'معدات السلامة'], 'مسقط'],
+            ['كيماويات المختبرات — الفصل الدراسي', 6, 'توريد', Project::ON_HOLD, ['أحماض', 'مذيبات', 'معدات السلامة'], 'مسقط — الخوض'],
+            ['تنظيف خزانات الوقود — منشأة الدقم', 7, 'خدمات', Project::ACTIVE, ['منظفات صناعية', 'مذيبات', 'معدات السلامة'], 'الدقم'],
         ];
 
-        $days = max(30, (int) $from->diffInDays(now()));
+        $days = max(30, (int) $from->diffInDays($today));
 
-        foreach ($projects as $k => [$name, $ci, $kind, $budget, $status, $cats, $site]) {
+        foreach ($projects as $k => [$name, $ci, $kind, $status, $cats, $site]) {
             $customer = $customers[$ci];
-            $start = $from->copy()->addDays((int) ($days * ($k / (count($projects) + 1))) + 5);
+            $start = $from->copy()->addDays((int) ($days * ($k / (count($projects) + 1))) + 5)->setTime(9, 0);
 
-            $project = Projects::save($bid, null, [
-                'name' => $name, 'customer_id' => $customer->id, 'kind' => $kind, 'status' => Project::ACTIVE,
-                'location' => $site, 'budget' => $budget,
-                'starts_at' => $start->toDateString(),
-                'ends_at' => $start->copy()->addMonths($kind === 'عقد سنوي' ? 12 : 4)->toDateString(),
-            ], $owner->id);
+            $year->at($start, 'مشروع', function () use ($year, $bid, $owner, $customer, $name, $kind, $status, $cats, $site, $k, $pick, $today) {
+                $project = Projects::save($bid, null, [
+                    'name' => $name, 'customer_id' => $customer->id, 'kind' => $kind, 'status' => Project::ACTIVE,
+                    'location' => $site, 'budget' => 1000,
+                    'starts_at' => now()->toDateString(),
+                    'ends_at' => now()->addMonths($kind === 'عقد سنوي' ? 12 : 4)->toDateString(),
+                ], $owner->id);
 
-            // دفعاتُ المشروع: عرضٌ يُقبل فيصير فاتورةً تُسلَّم وتُحصَّل — حتى اليوم
-            $at = $start->copy();
-            for ($round = 0; $round < 4 && $at->lt(now()->subDays(3)); $round++) {
-                $q = $this->quote($customer, $project, $pick($cats, 2 + ($round % 3)), $at, $owner, $round === 0 ? $name : null);
-                $this->settle($q, $customer, $owner, $at, $round, $k);
-                $at = $at->copy()->addDays(mt_rand(18, 40));
-            }
+                // دفعاتُ المشروع: عرضٌ يُقبل فيصير فاتورةً تُسلَّم وتُحصَّل — حتى اليوم
+                $at = now()->copy()->setTime(10, 0);
+                for ($round = 0; $round < 4 && $at->lt($today->copy()->subDays(3)); $round++) {
+                    $year->at($at->copy(), 'عرض مشروع', function () use ($year, $customer, $project, $cats, $round, $owner, $name, $k, $pick) {
+                        $q = $this->quote($customer, $project, $pick($cats, 2 + ($round % 3)), $owner, $round === 0 ? $name : null);
+                        $this->settle($year, $q, $customer, $owner, $round, $k);
+                    });
+                    $at = $at->copy()->addDays(mt_rand(18, 40));
+                }
 
-            /*
-             * وقيمةُ المشروع تُقاس على حجمه لا تُكتب قبله: الجاري فُوتر نصفُه
-             * أو ثلثاه، والمكتملُ فُوتر كلُّه، والمعلَّقُ لم يبلغ ثلثَه.
-             */
-            $quoted = (float) Projects::summary($project)['quoted'];
-            $factor = match ($status) {
-                Project::DONE => 1.0,
-                Project::ON_HOLD => 3.2,
-                default => [1.5, 1.8, 2.2][$k % 3],
-            };
-            $project->update([
-                'status' => $status,
-                'budget' => max(1000, (int) (ceil($quoted * $factor / 500) * 500)),
-            ]);
+                /*
+                 * وقيمةُ المشروع تُقاس على حجمه لا تُكتب قبله: الجاري فُوتر نصفُه
+                 * أو ثلثاه، والمكتملُ فُوتر كلُّه، والمعلَّقُ لم يبلغ ثلثَه.
+                 */
+                $year->afterwards(function () use ($project, $status, $k) {
+                    $quoted = (float) Projects::summary($project->fresh())['quoted'];
+                    $factor = match ($status) {
+                        Project::DONE => 1.0,
+                        Project::ON_HOLD => 3.2,
+                        default => [1.5, 1.8, 2.2][$k % 3],
+                    };
+                    $project->update([
+                        'status' => $status,
+                        'budget' => max(1000, (int) (ceil($quoted * $factor / 500) * 500)),
+                    ]);
+                });
+            });
         }
 
         /*
@@ -302,42 +362,47 @@ final class DemoChemicals
             [0, 'مُرسل', 'توسعة محطة التحلية — المرحلة الثانية'],
         ] as $n => [$ci, $state, $subject]) {
             $customer = $customers[$ci % count($customers)];
-            $project = Project::where('business_id', $bid)->where('customer_id', $customer->id)
-                ->where('status', Project::ACTIVE)->first();
-            $q = $this->quote($customer, $project, $pick(array_keys($this->categories), 2 + $n % 3), now()->subDays(1 + $n * 2), $staff[$n % count($staff)], $subject);
-            if ($state !== Quotation::DRAFT) {
-                Quotations::mark($q, Quotation::SENT);
-            }
-            if ($state === Quotation::ACCEPTED) {
-                Quotations::mark($q, Quotation::ACCEPTED);
-            }
+            $year->at($today->copy()->subDays(1 + $n * 2)->setTime(11, 0), 'عرض مفتوح', function () use ($bid, $customer, $state, $subject, $staff, $n, $pick) {
+                $project = Project::where('business_id', $bid)->where('customer_id', $customer->id)
+                    ->where('status', Project::ACTIVE)->first();
+                $q = $this->quote($customer, $project, $pick(array_keys(self::SUPPLIER_OF), 2 + $n % 3), $staff[$n % count($staff)], $subject);
+                if ($state !== Quotation::DRAFT) {
+                    Quotations::mark($q, Quotation::SENT);
+                }
+                if ($state === Quotation::ACCEPTED) {
+                    Quotations::mark($q->fresh(), Quotation::ACCEPTED);
+                }
+            });
         }
 
         // وعروضٌ لجهاتٍ بلا مشروع — بيعٌ متفرّق بكلّ الحالات
         $others = array_slice($customers, 8);
-        $count = max(18, intdiv((int) $this->size['orders'], 30));
+        $count = max(18, intdiv((int) $this->size['orders'], 12));
         for ($i = 0; $i < $count; $i++) {
             $customer = $others[$i % count($others)];
-            $at = $from->copy()->addDays((int) ($days * ($i / $count)) + mt_rand(0, 10));
-            if ($at->gt(now()->subDay())) {
-                $at = now()->subDays(1 + $i % 5);
+            $at = $from->copy()->addDays((int) ($days * ($i / $count)) + mt_rand(2, 10))->setTime(10, 15);
+            if ($at->gt($today->copy()->subDay())) {
+                $at = $today->copy()->subDays(1 + $i % 5)->setTime(10, 15);
             }
-            $q = $this->quote($customer, null, $pick(array_keys($this->categories), 1 + $i % 4), $at, $staff[$i % count($staff)], null);
-            // والملحُ لا يُلغي الترقيم: (7i + 3·(2i+1)) ٪ 10 يمرّ على المصائر العشرة كلّها
-            $this->settle($q, $customer, $owner, $at, $i, 2 * $i + 1);
+            $year->at($at, 'عرض سعر', function () use ($year, $customer, $staff, $owner, $i, $pick) {
+                $q = $this->quote($customer, null, $pick(array_keys(self::SUPPLIER_OF), 1 + $i % 4), $staff[$i % count($staff)], null);
+                // والملحُ لا يُلغي الترقيم: (7i + 3·(2i+1)) ٪ 10 يمرّ على المصائر العشرة كلّها
+                $this->settle($year, $q, $customer, $owner, $i, 2 * $i + 1);
+            });
         }
     }
 
     /** @param  \Illuminate\Support\Collection<int, Product>  $items */
-    private function quote(Customer $customer, ?Project $project, $items, Carbon $at, User $by, ?string $subject): Quotation
+    private function quote(Customer $customer, ?Project $project, $items, User $by, ?string $subject): Quotation
     {
         $lines = $items->map(function (Product $p) {
-            $big = in_array($this->units[$p->id] ?? '', ['برميل', 'حاوية', 'دلو'], true);
+            $big = $this->isBulk($p);
 
             return [
                 'product_id' => $p->id,
                 'description' => $p->name,
-                'quantity' => $big ? mt_rand(2, 12) : mt_rand(10, 80),
+                // الجهاتُ تشتري بالجملة: براميلُ بالعشرات وأكياسٌ بالمئات
+                'quantity' => $big ? mt_rand(3, 14) : mt_rand(20, 120),
                 'unit' => $this->units[$p->id] ?? null,
                 // سعرُ الجهة: خصمُ كميّةٍ أحيانًا على سعر القائمة
                 'unit_price' => round((float) $p->price * (mt_rand(0, 2) === 0 ? 0.95 : 1), 3),
@@ -349,18 +414,14 @@ final class DemoChemicals
             $lines[] = ['product_id' => null, 'description' => __('نقل وتوصيل إلى موقع العميل'), 'quantity' => 1, 'unit' => __('رحلة'), 'unit_price' => 35, 'discount' => 0];
         }
 
-        $quotation = Quotations::save($this->business->id, null, $customer, [
+        return Quotations::save($this->business->id, null, $customer, [
             'project_id' => $project?->id,
-            'issued_at' => $at->toDateString(),
-            'valid_until' => $at->copy()->addDays(15)->toDateString(),
+            'issued_at' => now()->toDateString(),
+            'valid_until' => now()->addDays(15)->toDateString(),
             'subject' => $subject ?? __('توريد مواد كيميائية'),
             'attention_to' => $customer->contact_person,
             'terms' => self::TERMS,
         ], $lines, $by->id);
-
-        $quotation->forceFill(['created_at' => $at, 'updated_at' => $at])->saveQuietly();
-
-        return $quotation;
     }
 
     /**
@@ -369,75 +430,88 @@ final class DemoChemicals
      * أغلبُها يُقبل ويصير فاتورةً تُسلَّم وتُحصَّل، وبعضُها يُرفض، وما صدر في
      * الأسبوعين الأخيرين يبقى مفتوحًا ينتظر الجهة، وبعضُ القديم ينتهي بلا جواب.
      */
-    private function settle(Quotation $q, Customer $customer, User $owner, Carbon $at, int $i, int $salt): void
+    private function settle(DemoChemicalsYear $year, Quotation $q, Customer $customer, User $owner, int $i, int $salt): void
     {
-        $age = (int) $at->diffInDays(now());
+        $age = (int) now()->diffInDays($year->today);
         $roll = ($i * 7 + $salt * 3) % 10;
+        $send = fn () => Quotations::mark($q->fresh(), Quotation::SENT);
 
         if ($age < 14) {
             if ($roll % 2 === 0) {
-                Quotations::mark($q, Quotation::SENT);
+                $year->at(now()->addHours(3), 'إرسال عرض', $send);
             }
 
             return;
         }
+
+        $year->at(now()->addDay()->setTime(9, 0), 'إرسال عرض', $send);
+
         if ($roll === 0) {
-            Quotations::mark($q, Quotation::SENT);
-            Quotations::mark($q, Quotation::REJECTED);
+            $year->at(now()->addDays(5)->setTime(13, 0), 'رفض عرض', fn () => Quotations::mark($q->fresh(), Quotation::REJECTED));
 
             return;
         }
         if ($roll === 1) {
             // أُرسل ولم يُجب — ومضى تاريخُه فيُقرأ منتهيًا
-            Quotations::mark($q, Quotation::SENT);
-
             return;
         }
 
-        Quotations::mark($q, Quotation::SENT);
-        Quotations::mark($q, Quotation::ACCEPTED);
-        $q->forceFill(['decided_at' => $at->copy()->addDays(3)])->saveQuietly();
+        $year->at(now()->addDays(3)->setTime(12, 0), 'قبول عرض', fn () => Quotations::mark($q->fresh(), Quotation::ACCEPTED));
+        $year->at(now()->addDays(4)->setTime(10, 0), 'فاتورة من عرض', fn () => $this->invoice($year, $q, $customer, $owner, $roll));
+    }
 
-        $invoiceDay = $at->copy()->addDays(4);
+    /** الفاتورةُ من العرض، ثمّ تسليمُها من المستودع، ثمّ تحصيلُها في أجلها */
+    private function invoice(DemoChemicalsYear $year, Quotation $q, Customer $customer, User $owner, int $roll): void
+    {
         $invoice = Quotations::convert($q->fresh(), $owner->id);
         $invoice->update([
-            'issued_at' => $invoiceDay->toDateString(),
-            'due_at' => $invoiceDay->copy()->addDays((int) ($customer->payment_terms_days ?? 30))->toDateString(),
+            'issued_at' => now()->toDateString(),
+            'due_at' => now()->addDays((int) ($customer->payment_terms_days ?? 30))->toDateString(),
             'po_number' => 'PO-'.mt_rand(24000, 26999),
         ]);
         $invoice = CustomerInvoices::issue($invoice->fresh(), $owner->id)->load('items');
 
-        // التسليم: كاملٌ للقديم، وعلى دفعتين لبعضه، ولم يبدأ لأحدثه
-        $lines = $invoice->items;
-        $partial = $roll % 3 === 0;
-        $deliverDay = $invoiceDay->copy()->addDays(2);
-        if ($deliverDay->lt(now())) {
-            $first = $lines->mapWithKeys(fn ($l) => [$l->id => $partial ? max(1, (int) floor((float) $l->quantity / 2)) : (float) $l->quantity]);
-            $this->deliver($invoice, $first->all(), $deliverDay);
+        // ما صدرت به الفاتورةُ محجوزٌ على رفّ المستودع — وما نقص منه يُطلب الآن
+        $wanted = $invoice->items->filter(fn ($l) => $l->product_id)
+            ->groupBy('product_id')->map(fn ($ls) => (int) $ls->sum('quantity'))->all();
+        $year->commit($wanted);
+        $year->reorder(array_map('intval', array_keys($wanted)));
 
-            if ($partial && $deliverDay->copy()->addDays(10)->lt(now()) && $roll !== 3) {
-                $left = InvoiceDeliveries::remaining($invoice);
-                $this->deliver($invoice, $left, $deliverDay->copy()->addDays(10));
+        // التسليم: كاملٌ لأغلبها، وعلى دفعتين لبعضها — والثانيةُ لم تخرج لبعضه
+        $partial = $roll % 3 === 0;
+        $first = $invoice->items->mapWithKeys(fn ($l) => [$l->id => $partial ? max(1, (int) floor((float) $l->quantity / 2)) : (int) $l->quantity])->all();
+        $year->at(now()->addDays(5)->setTime(8, 30), 'تسليم فاتورة', function () use ($year, $invoice, $first, $partial, $roll) {
+            $this->deliver($year, $invoice, $first, 0);
+
+            if ($partial && $roll !== 3) {
+                $year->at(now()->addDays(10)->setTime(8, 30), 'تسليم الدفعة الثانية',
+                    fn () => $this->deliver($year, $invoice, InvoiceDeliveries::remaining($invoice->fresh('items')), 0));
             }
-        }
+        });
 
         // التحصيل: الأقدمُ مسدَّد، وبعضُه جزئيّ، والأحدثُ ينتظر أجله — وبعضُه تأخّر
-        $total = (float) $invoice->total;
-        $paidOn = $invoiceDay->copy()->addDays(mt_rand(15, 45));
-        // وبعضُها لم يُسدَّد بعد أجله — فيظهر في «المتأخرة» وفي أعمار الذمم
-        if ($paidOn->gt(now()) || in_array($roll, [4, 9], true)) {
+        if (in_array($roll, [4, 9], true)) {
             return;
         }
-        $amount = $roll === 5 ? round($total * 0.5, 3) : $total;
-        CustomerPayments::record($this->business->id, $customer, $amount, [
-            'method' => $roll % 2 === 0 ? PaymentMethods::TRANSFER : PaymentMethods::CASH,
-            'occurred_at' => $paidOn->toDateString(),
-            'external_reference' => 'TRF-'.mt_rand(100000, 999999),
-        ], [$invoice->id => $amount], $owner->id);
+        $year->at(now()->addDays(mt_rand(15, 45))->setTime(12, 30), 'تحصيل فاتورة', function () use ($invoice, $customer, $owner, $roll) {
+            $invoice = $invoice->fresh();
+            $total = (float) $invoice->total;
+            $amount = $roll === 5 ? round($total * 0.5, 3) : $total;
+
+            CustomerPayments::record($this->business->id, $customer->fresh(), $amount, [
+                'method' => $roll % 2 === 0 ? PaymentMethods::TRANSFER : PaymentMethods::CASH,
+                'occurred_at' => now()->toDateString(),
+                'external_reference' => 'TRF-'.mt_rand(100000, 999999),
+            ], [$invoice->id => $amount], $owner->id);
+        });
     }
 
-    /** @param  array<int, float|int>  $quantities */
-    private function deliver($invoice, array $quantities, Carbon $on): void
+    /**
+     * مذكّرةُ تسليم — وما لا يحمله الرفُّ بعدُ ينتظر شحنةَ مورّده أيّامًا.
+     *
+     * @param  array<int, float|int>  $quantities  [بند الفاتورة => الكميّة]
+     */
+    private function deliver(DemoChemicalsYear $year, CustomerInvoice $invoice, array $quantities, int $attempt): void
     {
         $quantities = array_filter($quantities, fn ($q) => (float) $q > 0);
         if ($quantities === []) {
@@ -445,12 +519,28 @@ final class DemoChemicals
         }
 
         try {
-            InvoiceDeliveries::create($invoice, $quantities, [
-                'delivered_at' => $on->toDateString(),
+            InvoiceDeliveries::create($invoice->fresh('items'), $quantities, [
+                'delivered_at' => now()->toDateString(),
                 'driver' => ['سعيد — شاحنة 4521', 'محمود — بيك أب 7733', 'راشد — شاحنة 9014'][mt_rand(0, 2)],
             ], null, __('أمين المستودع'));
-        } catch (RuntimeException) {
-            // رفٌّ لا يكفي في الديمو — تبقى الفاتورةُ بلا تسليم، كما يقع فعلًا
+        } catch (RuntimeException $e) {
+            if ($attempt >= 4) {
+                throw $e;
+            }
+            $year->at(now()->addDays(3)->setTime(8, 30), 'تسليم مؤجّل', fn () => $this->deliver($year, $invoice, $quantities, $attempt + 1));
+
+            return;
         }
+
+        // وما خرج لم يعد محجوزًا
+        $items = $invoice->items->keyBy('id');
+        $out = [];
+        foreach ($quantities as $itemId => $qty) {
+            $pid = $items[$itemId]->product_id ?? null;
+            if ($pid) {
+                $out[$pid] = ($out[$pid] ?? 0) + (int) $qty;
+            }
+        }
+        $year->commit($out, -1);
     }
 }

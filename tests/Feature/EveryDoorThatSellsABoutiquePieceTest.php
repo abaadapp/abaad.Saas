@@ -533,6 +533,8 @@ class EveryDoorThatSellsABoutiquePieceTest extends TestCase
         $this->assertSame([
             'Console/Commands/SeedSalesHistory.php' => false,
             'Http/Controllers/Pos/PosController.php' => true,
+            // وسنةُ مستودع الكيماويات تبيع على الصندوق ببابه — فتكتب صاحبَ البند كما يكتبه
+            'Support/DemoChemicalsYear.php' => true,
             'Support/DemoStore.php' => false,
             'Support/OrderCorrection.php' => true,
             'Support/Store/WebCheckout.php' => true,

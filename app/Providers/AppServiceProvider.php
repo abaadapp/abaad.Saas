@@ -116,6 +116,12 @@ class AppServiceProvider extends ServiceProvider
             fn () => Inertia::clearHistory(),
         );
 
+        // هجرةٌ تبدأ قد تغيّر الأعمدة: ما حُفظ عنها في ذاكرة العمليّة يُنسى (`PlatformDocumentTemplate::forgetSchema`)
+        Event::listen(
+            \Illuminate\Database\Events\MigrationsStarted::class,
+            fn () => \App\Models\PlatformDocumentTemplate::forgetSchema(),
+        );
+
         // ‏وفي الإنتاج لا يُبذر ولا يُفرَّغ: `db:seed` و`db:wipe` و`migrate:fresh` وأخواتها ممنوعة — انظر `ProductionGuard`
         ProductionGuard::register();
 

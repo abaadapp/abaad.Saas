@@ -358,8 +358,11 @@ export const NAV: NavGroup[] = [
                 covers: ['admin.help.show'],
                 badge: 'support',
             },
-            /* «إضافات متجرك» — يطلب منها صاحبُ النشاط، ويقرؤها من يفتح الإعدادات */
-            { label: 'إضافات متجرك', icon: Package, route: 'admin.subscription.addons', section: 'settings' },
+            /*
+             * و«إضافات متجرك» خرجت من القائمة بطلب المالك (١٧ ديسمبر ٢٠٢٦). الشاشةُ باقيةٌ
+             * يفتحها زرُّ «اطلب» في عروض التكاملات المدفوعة (`PaidIntegrationOffer`) —
+             * وطلبُ الإضافة يمرّ منها إلى المنصّة.
+             */
             {
                 label: 'الإعدادات',
                 icon: Settings,

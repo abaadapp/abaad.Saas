@@ -101,7 +101,8 @@ class ANewShopBuysPosAndTheRestAsAddonsTest extends TestCase
 
         // لا زرٌّ يُخفى فقط: الخادمُ يردّ البيعَ نفسَه، وفتحَ الصندوق، وتفعيلَ الجهاز
         $refused = $this->sell($product)->assertForbidden();
-        $this->assertStringContainsString('إضافات متجرك', (string) $refused->json('message'));
+        // والرسالةُ تقول إلى من يُطلب — «إضافات متجرك» خرجت من القائمة
+        $this->assertStringContainsString('تواصل مع أبعاد', (string) $refused->json('message'));
         $this->getJson(route('pos.index'))->assertForbidden();
         $this->postJson(route('pos.setup.activate'), [])->assertForbidden();
         $this->postJson(route('pos.hold'), [])->assertForbidden();

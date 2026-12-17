@@ -73,6 +73,18 @@ class PlatformDocumentTemplate extends Model
             || ($connection->getSchemaBuilder()->hasColumn('platform_document_templates', 'service_code') && (self::$hasCode[$key] = true));
     }
 
+    /**
+     * ما ثبت عن العمود يُنسى حين تبدأ هجرة — انظر `AppServiceProvider::boot`.
+     *
+     * الذاكرةُ تقول «العمودُ موجود» ما عاشت العمليّة. وعمليّةٌ واحدةٌ تقرأ القوالب ثمّ تعيد بناء القاعدة
+     * (`migrate:fresh`، أو تراجعٌ عن الهجرة التي أضافته) تمرّ ثانيةً بالهجرات الأقدم وهي تقرأ القوالبَ قبل أن
+     * يُضاف العمود — فيُكتب في استعلامها شرطٌ على عمودٍ لم يوجد بعد.
+     */
+    public static function forgetSchema(): void
+    {
+        self::$hasCode = [];
+    }
+
     /** شروطُ الخدمات وحدها */
     public static function serviceTerms(): Builder
     {

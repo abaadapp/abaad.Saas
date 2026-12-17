@@ -108,7 +108,17 @@ class TheDeployReadsEveryAgeOnTheClockThatWroteItTest extends TestCase
             }
         }
 
-        $this->assertSame([], $found, 'كودُ إنتاجٍ يثبّت الساعة: لن تكون now() هي time() على الخادم');
+        /*
+         * واستثناءٌ واحدٌ مسمّى: سنةُ مستودع الكيماويات التجريبيّ تُعاد على ساعةٍ مضبوطةٍ على
+         * كلّ حدثٍ (`DemoChemicalsYear::run`) — فيُؤرَّخ كلُّ مستندٍ بيومه من بابه. وتُعاد الساعةُ
+         * إلى ما كانت عليه في `finally` قبل أن يخرج البناء، فلا يرى ما بعده ساعةً مثبّتة.
+         */
+        $year = 'app/Support/DemoChemicalsYear.php';
+        $this->assertContains($year, $found, 'الاستثناءُ لم يعد يثبّت الساعة — احذفه من هنا');
+        $this->assertMatchesRegularExpression('/finally\s*\{[^}]*Carbon::setTestNow\(\$frozen\)/s',
+            (string) file_get_contents(base_path($year)), 'سنةُ الديمو تُعيد الساعة في finally');
+
+        $this->assertSame([], array_values(array_diff($found, [$year])), 'كودُ إنتاجٍ يثبّت الساعة: لن تكون now() هي time() على الخادم');
     }
 
     public function test_an_unpinned_laravel_clock_reads_the_system_clock(): void

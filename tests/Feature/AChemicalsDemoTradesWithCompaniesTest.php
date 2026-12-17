@@ -133,7 +133,9 @@ class AChemicalsDemoTradesWithCompaniesTest extends TestCase
         }
 
         // ولا قيدَ بعد اليوم
-        $this->assertSame(0, DB::table('journal_entries')->where('business_id', $bid)->where('entry_date', '>', now()->toDateString())->count());
+        $ahead = DB::table('journal_entries')->where('business_id', $bid)->where('entry_date', '>', now()->toDateString())
+            ->get(['entry_date', 'description', 'source', 'created_at']);
+        $this->assertCount(0, $ahead, 'قيدٌ بعد اليوم '.now().': '.$ahead->toJson(JSON_UNESCAPED_UNICODE));
 
         // ودخولُ صاحبه كما أُعطي — وإعادةُ البناء لا تغيّره
         foreach ([$shop, DemoStore::reseed($shop->fresh(), 'صغير')] as $built) {

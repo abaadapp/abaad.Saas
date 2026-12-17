@@ -132,8 +132,8 @@ class AChemicalsDemoTradesWithCompaniesTest extends TestCase
             $this->assertGreaterThanOrEqual(0, $bal('cash', $m), 'الصندوق '.$m->format('Y-m'));
         }
 
-        // ولا قيدَ بعد اليوم
-        $ahead = DB::table('journal_entries')->where('business_id', $bid)->where('entry_date', '>', now()->toDateString())
+        // ولا قيدَ بعد اليوم — «من الغد» لا «أكبر من اليوم»: SQLite تقارن التاريخ نصًّا، فـ«اليوم 00:00:00» أكبرُ من «اليوم»
+        $ahead = DB::table('journal_entries')->where('business_id', $bid)->where('entry_date', '>=', now()->addDay()->toDateString())
             ->get(['entry_date', 'description', 'source', 'created_at']);
         $this->assertCount(0, $ahead, 'قيدٌ بعد اليوم '.now().': '.$ahead->toJson(JSON_UNESCAPED_UNICODE));
 

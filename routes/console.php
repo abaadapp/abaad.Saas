@@ -96,6 +96,18 @@ Schedule::command('archive:weekly')->weeklyOn(1, '04:00')->withoutOverlapping();
 Schedule::command('trash:purge')->dailyAt('02:30')->withoutOverlapping();
 
 /*
+ * كنسُ ما لا يُقرأ بعد اليوم (03:30 و03:40) — بعد النسخ الاحتياطيّ لا قبله.
+ *
+ * المهامُّ الفاشلة تبقى ثلاثين يومًا — مدّةَ السجلّات نفسِها (`LOG_DAILY_DAYS`)
+ * — ثمّ تُمحى: فشلٌ لم يُنظر فيه شهرًا لن يُعاد تشغيلُه، وجدولٌ يحمل كلَّ فشلٍ
+ * منذ أوّل يوم يكبر بلا سقف. وصفوفُ الكاش المنتهية تُكنس كلَّ ليلة
+ * (`CachePruneExpired`). والجلساتُ المنتهية يكنسها الإطارُ نفسُه
+ * (`session.lottery`) فلا سطرَ لها هنا.
+ */
+Schedule::command('queue:prune-failed', ['--hours=720'])->dailyAt('03:30')->withoutOverlapping();
+Schedule::command('cache:prune-expired')->dailyAt('03:40')->withoutOverlapping();
+
+/*
  * إنذار الاشتراك (07:30) — قبل `subscriptions:expire` بيومٍ في المعنى لا في
  * الساعة: الإنذار يُرسل ما دام المتجر يعمل، فلو تأخّر عن قلب الحالة لوصل
  * الخبر بعد وقوعه.

@@ -76,6 +76,27 @@ class DocumentPaper
 
     /** كميّةٌ بلا كسورٍ زائدة: «3» لا «3.000» */
     /**
+     * بنودُ الطلب وإضافاتُها محمَّلةً دفعةً واحدة — لا سؤالَ لكلّ بند.
+     *
+     * `ItemAddons::of` تقرأ إضافاتِ كلّ بندٍ على حدة، فورقةٌ بأربعين بندًا
+     * كانت تسأل القاعدةَ أربعين مرّة. والمقروءُ هو هو: العلاقةُ نفسُها،
+     * محمَّلةً قبل الرسم بدل أن تُحمَّل في أثنائه. وطلبُ المعاينة الذي لا صفَّ
+     * له (`sample`) يُترك كما هو.
+     *
+     * @return \Illuminate\Support\Collection<int, OrderItem>
+     */
+    private static function items(Order $order): \Illuminate\Support\Collection
+    {
+        $items = $order->items;
+
+        if ($order->exists && $items instanceof \Illuminate\Database\Eloquent\Collection) {
+            $items->loadMissing('addons');
+        }
+
+        return $items;
+    }
+
+    /**
      * إضافاتُ البند على الورقة — بقاعدة `ItemAddons` التي يطبع بها الشريط.
      *
      * كانت فاتورةُ A4 تكتب «باقة ورد 20.000» والمجموعَ الفرعيّ «22.000»،
@@ -264,7 +285,7 @@ class DocumentPaper
                     ])),
                 ],
             ], fn (array $p) => count(array_filter($p['lines'])) > 0)),
-            'items' => $order->items->map(fn ($i) => [
+            'items' => self::items($order)->map(fn ($i) => [
                 'name' => $i->name,
                 // ورسالةُ كرت الهدية لا تُطبع تحت بندها — `GiftCardProduct::paperNote`
                 'note' => GiftCardProduct::paperNote($i, $order),
@@ -396,7 +417,7 @@ class DocumentPaper
                     ])),
                 ],
             ],
-            'items' => $order->items->map(fn ($i) => [
+            'items' => self::items($order)->map(fn ($i) => [
                 'name' => $i->name,
                 'qty' => self::qty($i->quantity),
                 'unit' => self::money($i->price, $cur),

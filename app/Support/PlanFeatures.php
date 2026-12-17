@@ -263,7 +263,7 @@ class PlanFeatures
 
         // ومتجرُ السياسة الجديدة يشتري الإضافةَ لا يرقّي الباقة
         if (PricingPolicy::isAddons($business) && in_array($key, Catalog::FEATURE_KEYS, true)) {
-            return __('«:feature» ليست ضمن اشتراكك. اطلبها من «إضافات متجرك».', ['feature' => $feature]);
+            return __('«:feature» ليست ضمن اشتراكك. تواصل مع أبعاد لإضافتها.', ['feature' => $feature]);
         }
 
         return __('«:feature» ليست في باقة «:plan». رقِّ الباقة لفتحها.', [

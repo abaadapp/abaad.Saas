@@ -14,6 +14,7 @@ use App\Models\SupplierInvoice;
 use App\Models\Transaction;
 use Illuminate\Contracts\Database\Query\Builder as QueryContract;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /**
@@ -643,17 +644,7 @@ final class ReportingPeriod
      */
     public static function years(int $bid, ?self $period = null): array
     {
-        $earliest = [];
-
-        foreach (self::SOURCES as $model => $column) {
-            $earliest[] = $model::where('business_id', $bid)->min($column);
-        }
-
-        $earliest = array_filter($earliest);
-
-        $first = $earliest === []
-            ? now()->year
-            : min(array_map(fn ($d) => (int) substr((string) $d, 0, 4), $earliest));
+        $first = self::firstYear($bid) ?? now()->year;
 
         $first = max(1970, min($first, now()->year));
         $last = now()->year;
@@ -665,5 +656,63 @@ final class ReportingPeriod
         }
 
         return range($last, $first);
+    }
+
+    /** كم ثانيةً تُحفظ أقدمُ سنةٍ في النشاط إن لم يتحرّك ختمُه قبلها */
+    public const FIRST_YEAR_SECONDS = 600;
+
+    /**
+     * أقدمُ سنةٍ فيها حركةٌ لهذا النشاط — أو null إن لم يتحرّك بعد.
+     *
+     * عشرةُ استعلامات `MIN` (واحدٌ لكلّ مصدر) كانت تُسأل مع كلّ فتحٍ لكلّ شاشةٍ فيها
+     * شريطُ الفترة — ستَّ عشرةَ شاشة — وجوابُها لا يتبدّل إلّا إن كُتب في النشاط شيءٌ
+     * بتاريخٍ أقدمَ من كلّ ما فيه. فتُحفظ بختم النشاط (`LiveStamp`): كلُّ كتابةٍ فيه
+     * تحرّك الختمَ فتُسأل من جديد، وطلبٌ كتب لتوّه لا يقرأ المحفوظ ولا يحفظ.
+     *
+     * والمهلةُ (`FIRST_YEAR_SECONDS`) لما لا يحرّك الختم: كتابةٌ بلا صاحبٍ في جدولٍ
+     * لا يمسّ بطاقة. وأسوأُ ما فيها سنةٌ قديمةٌ تتأخّر دقائقَ عن قائمة السنوات.
+     */
+    private static function firstYear(int $bid): ?int
+    {
+        if (LiveStamp::pending($bid)) {
+            return self::readFirstYear($bid);
+        }
+
+        try {
+            $key = 'period-first-year:'.$bid.':'.LiveStamp::current($bid);
+            $kept = Cache::get($key);
+        } catch (\Throwable) {
+            // كاشٌ معطّل لا يُسقط شاشة — تُسأل كما كانت تُسأل
+            return self::readFirstYear($bid);
+        }
+
+        if (is_array($kept)) {
+            return $kept[0];
+        }
+
+        $year = self::readFirstYear($bid);
+
+        try {
+            // في مصفوفة: «لا حركة» (null) جوابٌ يُحفظ، لا غيابٌ عن الكاش
+            Cache::put($key, [$year], self::FIRST_YEAR_SECONDS);
+        } catch (\Throwable) {
+        }
+
+        return $year;
+    }
+
+    private static function readFirstYear(int $bid): ?int
+    {
+        $earliest = [];
+
+        foreach (self::SOURCES as $model => $column) {
+            $earliest[] = $model::where('business_id', $bid)->min($column);
+        }
+
+        $earliest = array_filter($earliest);
+
+        return $earliest === []
+            ? null
+            : min(array_map(fn ($d) => (int) substr((string) $d, 0, 4), $earliest));
     }
 }

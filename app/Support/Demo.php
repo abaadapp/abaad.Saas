@@ -537,6 +537,23 @@ class Demo
 
     /** فروع النشاط الحالي */
     /**
+     * فروعُ المتجر لمبدّل الفروع في الشريط العلويّ — الاسمُ والعنوان بلا عدّ.
+     *
+     * `branches()` تعدّ لكلّ فرعٍ طلباتِه وأجهزتَه ليُعرضا في تأكيد حذفه. والشريطُ
+     * يُرسم في كلّ صفحةٍ ولا يقرأ العدَّين — فكان كلُّ فتحِ صفحةٍ يعدّ طلباتِ المتجر
+     * كلَّها ليرسم قائمةَ أسماء، وعدٌّ يكبر مع كلّ بيع.
+     *
+     * @return list<array{id: int, name: string, phone: ?string, address: ?string}>
+     */
+    public static function branchChoices(): array
+    {
+        return Branch::where('business_id', self::bid())
+            ->orderBy('id')->get(['id', 'name', 'phone', 'address'])
+            ->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'phone' => $b->phone, 'address' => $b->address])
+            ->all();
+    }
+
+    /**
      * فروع المتجر — ومعها ما يتعلّق بكل فرع.
      *
      * العددان ليسا زينة: زرّ الحذف كان يسأل «حذف هذا الفرع؟» بلا أن يقول إن

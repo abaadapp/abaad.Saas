@@ -58,6 +58,7 @@ use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -536,6 +537,23 @@ class Demo
     }
 
     /** فروع النشاط الحالي */
+    /**
+     * فروعُ المتجر لمبدّل الفروع في الشريط العلويّ — الاسمُ والعنوان بلا عدّ.
+     *
+     * `branches()` تعدّ لكلّ فرعٍ طلباتِه وأجهزتَه ليُعرضا في تأكيد حذفه. والشريطُ
+     * يُرسم في كلّ صفحةٍ ولا يقرأ العدَّين — فكان كلُّ فتحِ صفحةٍ يعدّ طلباتِ المتجر
+     * كلَّها ليرسم قائمةَ أسماء، وعدٌّ يكبر مع كلّ بيع.
+     *
+     * @return list<array{id: int, name: string, phone: ?string, address: ?string}>
+     */
+    public static function branchChoices(): array
+    {
+        return Branch::where('business_id', self::bid())
+            ->orderBy('id')->get(['id', 'name', 'phone', 'address'])
+            ->map(fn ($b) => ['id' => $b->id, 'name' => $b->name, 'phone' => $b->phone, 'address' => $b->address])
+            ->all();
+    }
+
     /**
      * فروع المتجر — ومعها ما يتعلّق بكل فرع.
      *
@@ -4748,10 +4766,10 @@ class Demo
         }
     }
 
-    private static function buildNotifications(int $limit, bool $unfiltered = false): array
+    private static function buildNotifications(int $limit, bool $unfiltered = false, ?array $dismissed = null): array
     {
         $u = auth()->user();
-        $dismissed = $unfiltered ? [] : self::dismissedNotificationKeys();
+        $dismissed = $unfiltered ? [] : ($dismissed ?? self::dismissedNotificationKeys());
         $items = [];
 
         /*
@@ -5812,9 +5830,23 @@ class Demo
      * وأربعون جزءًا من الثانية، في كلّ صفحةٍ يفتحها كلُّ مستخدم — وفي كلّ
      * نبضةٍ يستطلع بها الجرسُ نفسُه.
      *
-     * وليس فيها ذاكرةٌ مؤقّتة: مخزنٌ ساكنٌ يبقى بين طلبٍ وطلب في الاختبارات
-     * والطابور، فيُخفى تنبيهٌ ثمّ يُقرأ من نسخةٍ قديمة. فالبناءُ مرّةٌ في
-     * موضع السؤال لا حفظٌ يُنسى إبطالُه.
+     * وليس فيها ذاكرةٌ ساكنة: مخزنٌ ساكنٌ يبقى بين طلبٍ وطلب في الاختبارات
+     * والطابور، فيُخفى تنبيهٌ ثمّ يُقرأ من نسخةٍ قديمة.
+     *
+     * ═══ وتُحفظ عشرين ثانيةً بمفتاحٍ يتبدّل — لا بإبطالٍ يُنسى ═══
+     *
+     * التغذيةُ تسعةٌ وأربعون استعلامًا، وكانت تُبنى مع كلّ صفحةٍ يفتحها كلُّ
+     * مستخدم: نحو نصف كلفة صفحة القائمة. والتبويبُ المفتوح يستطلعها كلَّ
+     * ثلاثين ثانيةً أصلًا، فحفظُها عشرين لا يؤخّر ما لم يكن يتأخّر.
+     *
+     * والمفتاحُ يحمل كلَّ ما تتبدّل به: ختمَ المتجر (`LiveStamp` — كلُّ بيعٍ
+     * وتحصيلٍ ومخزونٍ وقيدٍ يحرّكه)، وما أجّله المستخدمُ أو أنهاه أو أخفاه
+     * بمحتواه، وفرعَه ولغتَه. فما تبدّل منها صار المفتاحُ غيرَه وبُنيت من
+     * جديد — ولا موضعَ يُنسى فيه الإبطال. وطلبٌ كتب لتوّه لا يحفظ ولا يقرأ
+     * المحفوظ (`LiveStamp::pending`).
+     *
+     * وما لا يحرّك الختمَ (ردُّ الدعم، حالُ واتساب، ما يحين بمرور الوقت) يتأخّر
+     * عشرين ثانيةً على الأكثر. ومديرُ المنصّة — لا متجرَ له ولا ختم — لا يُحفظ له.
      *
      * ═══ والصفوفُ ستٌّ لا عشرون ═══
      *
@@ -5829,7 +5861,66 @@ class Demo
      */
     public static function notificationFeed(): array
     {
-        $all = self::buildNotifications(self::BELL_COUNT_CEILING + 1);
+        $u = auth()->user();
+        $bid = (int) ($u?->business_id ?? 0);
+
+        if (! $u || $bid === 0 || LiveStamp::pending($bid)) {
+            return self::buildNotificationFeed();
+        }
+
+        /*
+         * ما أخفاه المستخدمُ وما أجّله أو أنهاه: يُقرآن مرّةً هنا، فيدخلان المفتاحَ بمحتواهما
+         * ثمّ يُسلَّمان للبناء — فلا يزيد البناءُ استعلامًا، والمحفوظُ يكلّف هذين وحدهما.
+         * وجدولاهما لا يحرّكان ختمَ المتجر (`LiveStamp::QUIET`)، فلولاهما في المفتاح لَبقي
+         * ما أُخفي ظاهرًا عشرين ثانية.
+         */
+        $dismissed = self::dismissedNotificationKeys();
+        $states = Notifications::openStates($u, $bid);
+
+        try {
+            $key = 'bell-feed:'.sha1(json_encode([
+                $u->id, $bid, (int) self::currentBranchId(), app()->getLocale(),
+                session()->has('impersonator_id'),
+                // مفتاحُ ميزةٍ يُشعَل من المنصّة يظهر أثرُه في الجرس حالًا
+                (bool) config('pos.till_health_bell'),
+                LiveStamp::current($bid),
+                $dismissed,
+                $states->map(fn ($state) => $state->getAttributes())->values()->all(),
+            ]));
+            $kept = Cache::get($key);
+        } catch (\Throwable) {
+            // كاشٌ معطّل لا يُسقط صفحة — تُبنى كما كانت تُبنى
+            return self::buildNotificationFeed($dismissed, $states);
+        }
+
+        if (is_array($kept)) {
+            return $kept;
+        }
+
+        $feed = self::buildNotificationFeed($dismissed, $states);
+
+        // والبناءُ نفسُه قد يكتب (حالةٌ زال سببُها تُغلق): ما كُتب في أثنائه لا يُحفظ بمفتاحٍ سبقه
+        if (! LiveStamp::pending($bid)) {
+            try {
+                Cache::put($key, $feed, self::BELL_SECONDS);
+            } catch (\Throwable) {
+            }
+        }
+
+        return $feed;
+    }
+
+    /** كم ثانيةً تُحفظ تغذيةُ الجرس — دون دورة استطلاعه (ثلاثون) */
+    public const BELL_SECONDS = 20;
+
+    /**
+     * @param  list<string>|null  $dismissed  ما أخفاه المستخدم إن قُرئ من قبل
+     * @param  \Illuminate\Support\Collection<string, \App\Models\NotificationState>|null  $states  حالاتُه المفتوحة إن قُرئت من قبل
+     * @return array{items: list<array<string, mixed>>, count: int}
+     */
+    private static function buildNotificationFeed(?array $dismissed = null, ?\Illuminate\Support\Collection $states = null): array
+    {
+        $all = self::buildNotifications(self::BELL_COUNT_CEILING + 1, false, $dismissed);
 
         /*
          * ═══ والمؤجَّلُ والمنجَزُ لا يُعدّان نشطَين ═══
@@ -5849,6 +5940,7 @@ class Demo
             fn () => self::buildNotifications(100, true),
             $u,
             $u?->business_id,
+            $states,
         );
 
         return [

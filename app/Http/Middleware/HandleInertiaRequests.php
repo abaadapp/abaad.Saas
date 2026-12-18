@@ -146,7 +146,8 @@ class HandleInertiaRequests extends Middleware
                 'website' => Demo::websiteUrl(),
                 'branchId' => Demo::currentBranchId(),
                 'branchName' => Demo::currentBranchName(),
-                'branches' => Demo::branches(),
+                // للمبدّل وحده — بلا عدّ الطلبات (`Demo::branchChoices`)
+                'branches' => Demo::branchChoices(),
                 // اسم الصندوق الذي يقف عليه — يُعرض في ترويسة نقطة البيع
                 'deviceName' => PosTerminal::current()?->name,
                 /*

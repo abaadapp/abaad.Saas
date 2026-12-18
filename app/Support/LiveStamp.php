@@ -149,6 +149,17 @@ final class LiveStamp
         return ($values[self::PREFIX.$businessId] ?? '0').'.'.($values[self::PREFIX.'0'] ?? '0');
     }
 
+    /**
+     * هل كُتب في هذا المتجر شيءٌ لم يبلغ ختمَه بعد؟
+     *
+     * الختمُ يُكتب عند انتهاء الطلب، فما يُحفظ بمفتاحه في أثناء طلبٍ كتب لتوّه يُحفظ بختمٍ
+     * قديم. من يحفظ بالختم يسأل هنا أوّلًا، فإن كان في الطريق كتابةٌ حسب من جديد ولم يحفظ.
+     */
+    public static function pending(int $businessId): bool
+    {
+        return isset(self::$dirty[$businessId]) || isset(self::$dirty[0]);
+    }
+
     /** ما يُرسل مع كلّ صفحة ونبضة: الختمُ ووقتُ الخادم (لآخر تحديث، ولفرق الساعة) */
     public static function payload(int $businessId): array
     {

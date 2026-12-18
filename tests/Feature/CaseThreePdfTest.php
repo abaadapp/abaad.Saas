@@ -69,13 +69,38 @@ class CaseThreePdfTest extends TestCase
                 continue;
             }
             $raw = '';
-            if (preg_match('#stream\r?\n(.*?)\r?\nendstream#s', $objs[(int) $c[1]] ?? '', $sm)) {
+            // `(.*)` لا `(.*?)`: المضغوطُ قد ينتهي بـ`\r`، والأقصرُ يتركه لـ`\r?` فيُبتر المحتوى — كما يقرأ `Tests\Support\PdfText`
+            if (preg_match('#stream\r?\n(.*)\r?\nendstream#s', $objs[(int) $c[1]] ?? '', $sm)) {
                 $raw = (string) (@gzuncompress($sm[1]) ?: $sm[1]);
             }
             $out[] = preg_match_all('#\bTJ\b|\bTj\b#', $raw);
         }
 
         return $out;
+    }
+
+    /**
+     * محتوى الصفحة مضغوط، وآخرُ بايتٍ فيه قد يكون أيَّ بايت — ومنها `\r`.
+     *
+     * القارئُ كان يقتطع المحتوى بـ`(.*?)\r?\nendstream`: فإن انتهى المضغوطُ بـ`\r` أخذه
+     * التعبيرُ نهايةَ سطرٍ لا بايتًا من المحتوى، فيفشل فكُّ الضغط وتُقرأ الصفحةُ بلا نصّ.
+     * والمضغوطُ يتبدّل بتاريخ اليوم وأرقام الفاتورة، فيقع ذلك مرّةً من بضع مئات: اختبارٌ
+     * يسقط على طلبٍ لم يمسّ الورق ثمّ ينجح في الإعادة.
+     */
+    public function test_a_page_whose_packed_content_ends_in_a_carriage_return_is_still_read(): void
+    {
+        $packed = null;
+        for ($i = 0; $i < 20000 && $packed === null; $i++) {
+            $try = (string) gzcompress("BT (line $i) Tj ET\nBT [(a) 2 (b)] TJ ET\n");
+            $packed = str_ends_with($try, "\r") ? $try : null;
+        }
+        $this->assertNotNull($packed, 'لم يوجد محتوًى ينتهي مضغوطُه بـ\\r — الحارس لا يحرس شيئًا');
+
+        $pdf = "%PDF-1.4\n"
+            ."3 0 obj\n<< /Type /Page /Contents 4 0 R >>\nendobj\n"
+            ."4 0 obj\n<< /Filter /FlateDecode /Length ".strlen($packed)." >>\nstream\n".$packed."\nendstream\nendobj\n";
+
+        $this->assertSame([2], self::textOpsPerPage($pdf));
     }
 
     #[DataProvider('variants')]

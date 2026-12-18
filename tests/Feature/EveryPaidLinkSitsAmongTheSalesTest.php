@@ -19,6 +19,7 @@ use App\Support\CustomerPayments;
 use App\Support\Ledger;
 use App\Support\Lists\AllSalesList;
 use App\Support\Lists\PaidLinksList;
+use App\Support\LiveStamp;
 use App\Support\OrderStatus;
 use App\Support\PaymentLinks;
 use App\Support\Paymob\Amount;
@@ -835,6 +836,12 @@ class EveryPaidLinkSitsAmongTheSalesTest extends TestCase
     public function test_link_rows_ask_a_fixed_number_of_questions_however_many(): void
     {
         $count = function (): int {
+            /*
+             * والجرسُ يُبنى في كلّ عدّ: تغذيتُه تُحفظ عشرين ثانية (`Demo::notificationFeed`)
+             * وتُبنى من جديد بعد كلّ كتابةٍ في المتجر. فعدٌّ والجرسُ محفوظ وعدٌّ بعد زرع
+             * التحصيلات يختلفان بثمن بنائه — لا بعدد التحصيلات، وهو ما يُقاس هنا.
+             */
+            LiveStamp::touch($this->shop->id);
             DB::flushQueryLog();
             DB::enableQueryLog();
             $this->actingAs($this->owner)->get(route('admin.orders.index'))->assertOk();

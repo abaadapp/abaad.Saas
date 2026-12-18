@@ -225,7 +225,7 @@ class Notifications
      * @param  callable():list<array<string, mixed>>  $full  بناءٌ كاملٌ يُطلب عند الحاجة وحدَها
      * @return array{active: list<array<string, mixed>>, snoozed: list<array<string, mixed>>, done: list<array<string, mixed>>}
      */
-    public static function sift(array $raw, callable $full, ?User $user, ?int $businessId): array
+    public static function sift(array $raw, callable $full, ?User $user, ?int $businessId, ?Collection $states = null): array
     {
         $rows = self::describe($raw);
 
@@ -233,7 +233,8 @@ class Notifications
             return ['active' => $rows, 'snoozed' => [], 'done' => []];
         }
 
-        $states = self::openStates($user, $businessId);
+        // وقد تكون قُرئت من قبل (`Demo::notificationFeed` يقرؤها لمفتاح الحفظ) — فلا تُقرأ مرّتين
+        $states ??= self::openStates($user, $businessId);
 
         if ($states->isEmpty()) {
             return ['active' => $rows, 'snoozed' => [], 'done' => []];

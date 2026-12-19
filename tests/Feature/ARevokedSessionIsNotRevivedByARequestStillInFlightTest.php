@@ -354,8 +354,8 @@ class ARevokedSessionIsNotRevivedByARequestStillInFlightTest extends TestCase
     public function test_two_first_visits_at_once_with_one_id_end_in_one_row(): void
     {
         if (DB::connection()->getDriverName() === 'pgsql') {
-            // الإدراجُ المكرَّر يُسقط معاملةَ الاختبار المحيطة في PostgreSQL (في مشغّل Laravel الأصليّ كذلك) — يُثبَت على SQLite
-            $this->markTestSkipped('إدراجٌ مكرَّر داخل معاملة الاختبار');
+            // في PostgreSQL يُسقط الإدراجُ المكرَّر معاملةَ الاختبار المحيطة — فيُثبَت هناك باتّصالٍ ثانٍ خارجها (الاختبار التالي)
+            $this->markTestSkipped('يُثبَت على PostgreSQL خارج معاملة الاختبار');
         }
         $sid = str_repeat('b', 40);
         $first = $this->requestInFlight($sid, 'زائر ١');
@@ -366,6 +366,43 @@ class ARevokedSessionIsNotRevivedByARequestStillInFlightTest extends TestCase
 
         $this->assertSame(1, DB::table('sessions')->where('id', $sid)->count());
         $this->assertSame('زائر ٢', $this->stored($sid)['_probe'] ?? null, 'كتابةُ الزائر الثاني ضاعت');
+    }
+
+    /**
+     * الحالةُ نفسُها على PostgreSQL كما تقع على الخادم: كلُّ جملةٍ تُثبَّت وحدها، بلا معاملةٍ محيطة.
+     * اتّصالٌ ثانٍ خارج معاملة الاختبار، ويُحذف صفُّه في النهاية.
+     */
+    public function test_on_postgres_two_first_visits_at_once_end_in_one_row_outside_any_transaction(): void
+    {
+        if (DB::connection()->getDriverName() !== 'pgsql') {
+            $this->markTestSkipped('PostgreSQL وحده — وعلى SQLite يثبته الاختبارُ السابق');
+        }
+        config(['database.connections.outside_the_test' => config('database.connections.pgsql')]);
+        $outside = DB::connection('outside_the_test');
+        $sid = 'outside-'.bin2hex(random_bytes(16));
+        $visitor = fn (): OwnerCheckedDatabaseSessionHandler => new OwnerCheckedDatabaseSessionHandler($outside, 'sessions', (int) config('session.lifetime'), $this->app);
+        $payload = fn (string $probe): string => (string) json_encode(['_probe' => $probe]);
+
+        try {
+            $this->assertSame(0, $outside->transactionLevel(), 'ضابط: الاتّصالُ الثاني داخل معاملة');
+            [$first, $second] = [$visitor(), $visitor()];
+            $this->assertSame('', $first->read($sid));
+            $this->assertSame('', $second->read($sid));   // كلاهما قرأ قبل أن يُدرج الآخر
+
+            $this->assertTrue($first->write($sid, $payload('زائر ١')));
+            $this->assertTrue($second->write($sid, $payload('زائر ٢')));   // إدراجٌ مكرَّر ثمّ تحديث
+
+            $rows = $outside->table('sessions')->where('id', $sid)->get();
+            $this->assertCount(1, $rows);
+            $this->assertNull($rows[0]->user_id);
+            $this->assertSame('زائر ٢', json_decode(base64_decode($rows[0]->payload), true)['_probe'] ?? null, 'كتابةُ الزائر الثاني ضاعت');
+            // والاتّصالُ ما زال صالحًا بعد الإدراج المرفوض
+            $this->assertTrue($visitor()->write($sid, $payload('زائر ٣')));
+            $this->assertSame(1, $outside->table('sessions')->where('id', $sid)->count());
+        } finally {
+            $outside->table('sessions')->where('id', $sid)->delete();
+            DB::purge('outside_the_test');
+        }
     }
 
     /* ═══ 3 · المشغّلُ نفسُه ═══ */

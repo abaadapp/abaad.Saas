@@ -19,10 +19,10 @@
 | `server/` | تطبيق AdonisJS 7. الواجهة ليست منسوخة: `server/resources/{js,css,fonts}` و`server/public/{fonts,brand}` روابط رمزيّة إلى ملفّات المستودع نفسها (React + Inertia + Ziggy كما هي). |
 | `server/app/t4/` | قراءة جلسة Laravel وكعكاتها، الصلاحيات، عزل المتجر والفرع، الخصائص المشتركة. |
 | `server/app/t2/` | حفظ المصروف وقيده. |
-| `server/app/t3/` | بيعة الصندوق: `money.ts` (حساب المال بالبيسة مطابقًا لـPHP) و`sale.ts`. |
-| `t4/` `t4b/` `t4c/` `t2/` `t3/` | لكلّ تجربة: `seed.php` (بيانات اصطناعيّة)، `oracle.php` (ثوابت ومتّجهات تُولَّد من Laravel نفسه)، `run.mjs` (المقارنة). |
+| `server/app/t3/` | بيعة الصندوق: `money.ts` (حساب المال بالبيسة مطابقًا لـPHP) و`loyalty.ts` (عرض الاستبدال بأعداد صحيحة) و`sale.ts`. |
+| `t4/` `t4b/` `t4c/` `t2/` `t3/` `t3b/` | لكلّ تجربة: `seed.php` (بيانات اصطناعيّة)، `oracle.php` (ثوابت ومتّجهات تُولَّد من Laravel نفسه)، `run.mjs` (المقارنة). |
 | `laravel-patches/` | رقع نسخة Laravel المعزولة + `apply.py` (يُعاد تطبيقه بأمان). |
-| `reports/` | تقارير T0 و T2 و T3 و T4 و T4B و T4C ونتائجها الخام (`reports/results/`). |
+| `reports/` | تقارير T0 و T2 و T3 و T3B و T4 و T4B و T4C ونتائجها الخام (`reports/results/`). |
 | `docs/` | خطّة `app2.abaadapp.om` والفروق الموثَّقة مع Laravel. |
 | `env.sh` `setup.sh` `servers.sh` `run-all.sh` | البيئة، البناء من الصفر، تشغيل الخوادم، إعادة كلّ الاختبارات. |
 
@@ -52,6 +52,7 @@ bash node-migration/servers.sh stop   # يوقف ما شُغّل من هذا ا�
 | T4C الجلسات المتزامنة — Laravel مالك الجلسة | `laravel` | 28 من 28 |
 | T2 المصروف بالبيسة | `laravel` | نجاح كامل |
 | T3 بيعة الصندوق | `laravel` | متّجهات 64,556 + مقارنة 1,170 بلا فرق |
+| T3B العميل والآجل والولاء | `laravel` | متّجهات 12,000 + مقارنة 2,779 بلا فرق |
 
 ## المزامنة مع main
 

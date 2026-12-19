@@ -43,7 +43,7 @@ export default class T3Controller {
     try {
       await client.query('begin')
       try {
-        done = await completeSale(client, user, session, input, locale)
+        done = await completeSale(client, user, session, input, locale, ctx.request.ip())
         await client.query('commit')
       } catch (e) {
         await client.query('rollback')
@@ -68,6 +68,6 @@ export default class T3Controller {
     )
     if (done.refusedEntry !== null) await log('updated', 'order', 'تعذّر ترحيل قيد البيع ' + done.invoice + ': ' + done.refusedEntry, 'pencil', 'info')
     await log('checkout', null, 'أتمّ بيعًا ' + done.invoice + ' بقيمة ' + amount3(done.total) + ' ' + (S.MESSAGES[locale] ?? S.MESSAGES.ar).symbol, 'shopping-cart', 'success')
-    return json(200, { ok: true, invoice: done.invoice, total: new PhpFloat(done.total), points_earned: 0, points_redeemed: 0, points_balance: null })
+    return json(200, { ok: true, invoice: done.invoice, total: new PhpFloat(done.total), points_earned: done.loyalty.earned, points_redeemed: done.loyalty.redeemed, points_balance: done.loyalty.balance })
   }
 }

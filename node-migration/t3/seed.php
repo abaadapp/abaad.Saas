@@ -37,12 +37,7 @@ $coupons = [
 $own = fn (int $bid) => ['T3ONLY'.$bid, 'نسبة', '50', '0', null, true, null];
 
 // بيعاتُ تشغيلٍ سابق تُزال بقيودها وحركاتها — وإلّا بقيت فواتيرُ قديمة بلا قيد حين ينظّف اختبارٌ آخر (T2) دفترَ المتجرين، فيسقط فحصُ «كلّ فاتورة بقيدها»
-$old = DB::table('orders')->whereIn('business_id', [1, 2])->pluck('id');
-DB::table('journal_entries')->where('sourceable_type', App\Models\Order::class)->whereIn('sourceable_id', $old)->delete();
-DB::table('transactions')->whereIn('order_id', $old)->delete();
-DB::table('inventory_movements')->whereIn('product_id', DB::table('products')->where('sku', 'like', 'T3-%')->pluck('id'))->delete();
-DB::table('activity_logs')->whereIn('business_id', [1, 2])->where('action', 'checkout')->delete();
-DB::table('orders')->whereIn('id', $old)->delete();
+require __DIR__.'/clean.php';
 
 // توزيع الفروع يعود إلى «لم يُوزَّع بعد» — ليُختبر أوّلُ توزيعٍ في كلّ تشغيل
 DB::table('branch_stocks')->whereIn('product_id', DB::table('products')->where('sku', 'like', 'T3-%')->pluck('id'))->delete();

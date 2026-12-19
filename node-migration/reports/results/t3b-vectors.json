@@ -1,0 +1,16 @@
+{
+ "quote": {
+  "total": 12000,
+  "failed": 0,
+  "eligible": 3115,
+  "reasons": {
+   "below_min_points": 4312,
+   "nothing_to_discount": 3667,
+   "off": 385,
+   "eligible": 3115,
+   "redeem_off": 389,
+   "below_min_invoice": 132
+  }
+ },
+ "bad": []
+}

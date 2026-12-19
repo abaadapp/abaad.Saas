@@ -210,8 +210,11 @@ final class GoodsReceipts
              *
              * إدراجُ حركة المخزون يمسك صفَّ المتجر بقفل مشاركة (المفتاح الأجنبيّ)، ثمّ يطلب `Ledger::post`
              * قفلَه كاملًا: اعتمادان في اللحظة نفسها يمسك كلٌّ منهما المشاركةَ وينتظر الآخر فيسقط أحدهما (40P01).
-             * فيؤخذ القفلُ أوّلًا: المتجر ثمّ الورقة ثمّ الأمر.
+             * فيؤخذ القفلُ قبل أوّل كتابة — لكن بعد رفوف الأصناف التي ستدخلها: ترتيبُ الأقفال المعتمد في كلّ البيع
+             * (`StockLedger::lockShelves`: الرفوف ثمّ المتجر)، وقلبُه يُسقط اعتمادًا وبيعةً للصنف نفسه معًا.
+             * ثمّ الورقة ثمّ الأمر.
              */
+            StockLedger::lockShelves($note->business_id, $note->items()->pluck('product_id')->all());
             \App\Models\Business::whereKey($note->business_id)->lockForUpdate()->first();
 
             $locked = GoodsReceiptNote::where('business_id', $note->business_id)

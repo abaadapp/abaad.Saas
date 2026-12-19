@@ -4,8 +4,10 @@
 POC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$POC/t4b/env.sh"
 cd "$POC" || exit 1
+# على macOS يمنع النوم أثناء القياس؛ على Linux (CI) لا يوجد caffeinate
+KEEP_AWAKE=""; command -v caffeinate >/dev/null 2>&1 && KEEP_AWAKE="caffeinate -i"
 for p in $(pgrep -f "node ace serve|bin/server.ts"); do
-  c=$(lsof -a -p "$p" -d cwd -Fn 2>/dev/null | grep '^n' | cut -c2-)
+  c=$({ readlink "/proc/$p/cwd" 2>/dev/null || lsof -a -p "$p" -d cwd -Fn 2>/dev/null | grep '^n' | cut -c2-; })
   case "$c" in "$POC"/*) kill "$p" 2>/dev/null ;; esac
 done
 sleep 2
@@ -14,7 +16,7 @@ sleep 2
 sleep 9
 php t3/seed.php > /dev/null || { echo 'seed failed'; exit 1; }
 node t3/vectors.mjs > results/t3-vectors.json; echo "vectors exit $?"
-caffeinate -i node t3/run.mjs > "results/${1:-t3-run}.log" 2>&1; echo "run exit $?"
+$KEEP_AWAKE node t3/run.mjs > "results/${1:-t3-run}.log" 2>&1; echo "run exit $?"
 cp results/t3-results.json "results/${1:-t3-run}.json"
 python3 - "$POC/results/${1:-t3-run}.json" <<'EOF'
 import json, sys

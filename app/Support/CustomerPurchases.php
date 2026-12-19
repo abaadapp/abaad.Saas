@@ -190,11 +190,26 @@ final class CustomerPurchases
         return round((float) ($c->purchases_total ?? 0), 3);
     }
 
-    /** ومشترياتُ من في القائمة كلِّهم — لا المحذوفين (الحذفُ ناعم) */
+    /**
+     * ومشترياتُ من في القائمة كلِّهم — لا المحذوفين (الحذفُ ناعم).
+     *
+     * أربعةُ مجاميعَ على المتجر كلِّه، بتعريف `apply` نفسِه: شرطا الربط بالعميل
+     * (`customers.id` و`customers.business_id`) صارا شرطَي ضمٍّ. وكانت تُحسب
+     * باستعلامٍ فرعيٍّ لكلّ عميل ثمّ تُجمع — عملٌ يكبر مع عدد العملاء في كلّ فتحٍ
+     * للقائمة. ومجموعُ ما لكلّ عميلٍ هو مجموعُ الصفوف المضمومة إليهم.
+     */
     public static function storeTotal(int $businessId): float
     {
-        $customers = self::apply(Customer::where('business_id', $businessId)->select('customers.id'));
+        $ofShop = fn (QueryBuilder $q) => $q->crossJoin('customers')
+            ->where('customers.business_id', $businessId)
+            ->whereNull('customers.deleted_at');
 
-        return round((float) DB::query()->fromSub($customers->toBase(), 'pc')->sum('pc.purchases_total'), 3);
+        return round(
+            (float) $ofShop(self::orders())->sum('orders.total')
+            + (float) $ofShop(self::invoices())->sum('pi.total')
+            - (float) $ofShop(self::credits())->sum('pn.amount')
+            + (float) $ofShop(self::debits())->sum('pd.amount'),
+            3
+        );
     }
 }

@@ -578,6 +578,56 @@ class ACustomersRecordHoldsWhatTheyBoughtAndWhatTheyPaidTest extends TestCase
         $this->get(route('admin.customers.show', $stranger->id))->assertNotFound();
     }
 
+    /**
+     * بطاقةُ «إجمالي المشتريات» أربعةُ مجاميعَ على المتجر — لا استعلامٌ فرعيٌّ لكلّ عميل.
+     *
+     * والرقمُ هو مجموعُ صفوف القائمة نفسُه: طلبٌ وفاتورةٌ مستقلّة وإشعارٌ دائن
+     * وإشعارٌ مدين، ومحذوفٌ لا يُعدّ، وجارٌ لا يصل. وعددُ الأسئلة لا يكبر مع العملاء.
+     */
+    public function test_the_stores_total_is_the_sum_of_its_rows_in_four_questions_however_many_customers(): void
+    {
+        $build = function (int $n): void {
+            for ($i = 0; $i < $n; $i++) {
+                $c = Customer::create(['business_id' => $this->shop->id, 'name' => 'عميل '.uniqid(), 'phone' => null, 'language' => 'ar']);
+                $this->order(10 + $i, 'pos', 'مدفوع', 'نقدي', $c);
+                $invoice = $this->invoice(100, null, $c);
+                CustomerInvoices::creditNote($invoice, 7, 0, 'مردود', $this->owner->id, basis: 'return');
+                CustomerInvoices::debitNote($invoice, 3, 0, 'زيادة', [], null, null, $this->owner->id);
+            }
+        };
+        $ask = function (): array {
+            $n = 0;
+            DB::listen(function () use (&$n) { $n++; });
+            $before = $n;
+            $total = \App\Support\CustomerPurchases::storeTotal($this->shop->id);
+
+            return [$total, $n - $before];
+        };
+        $rows = fn () => round(\App\Support\CustomerPurchases::apply(Customer::where('business_id', $this->shop->id))
+            ->get()->sum(fn ($c) => \App\Support\CustomerPurchases::total($c)), 3);
+
+        $build(2);
+        // محذوفٌ أنفق، وجارٌ أنفق، وبيعةٌ ملغاة: لا تدخل
+        $gone = Customer::create(['business_id' => $this->shop->id, 'name' => 'راحل', 'phone' => null, 'language' => 'ar']);
+        $this->order(900, 'pos', 'مدفوع', 'نقدي', $gone);
+        $this->invoice(800, null, $gone);
+        $gone->delete();
+        $stranger = Customer::create(['business_id' => $this->other->id, 'name' => 'غريب', 'phone' => '93334444']);
+        $this->order(500, 'pos', 'مدفوع', 'نقدي', $stranger);
+        $this->order(60)->update(['status' => Order::CANCELLED]);
+
+        [$few, $asked] = $ask();
+        $this->assertSame(213.0, $few, '(10 + 96) + (11 + 96)');
+        $this->assertSame($rows(), $few, 'البطاقةُ غيرُ مجموع صفوفها');
+        $this->assertSame(4, $asked);
+
+        $build(6);
+        [$many, $askedMany] = $ask();
+        $this->assertSame($rows(), $many);
+        $this->assertGreaterThan($few, $many);
+        $this->assertSame($asked, $askedMany, 'عددُ الأسئلة كبر مع عدد العملاء');
+    }
+
     public function test_the_list_sorts_by_purchases_not_by_orders(): void
     {
         $byInvoice = Customer::create(['business_id' => $this->shop->id, 'name' => 'شركة الفواتير', 'phone' => '95550001']);

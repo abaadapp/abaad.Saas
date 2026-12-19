@@ -3680,8 +3680,6 @@ class Demo
     {
         $bid = self::bid();
         $total = Customer::where('business_id', $bid)->count();
-        $newThisMonth = Customer::where('business_id', $bid)
-            ->whereBetween('created_at', [now()->startOfMonth(), now()->endOfMonth()])->count();
         /*
          * ومشترياتُ من هم في القائمة — لا من حُذف منها.
          *
@@ -3699,7 +3697,6 @@ class Demo
 
         return [
             'total' => $total,
-            'new_this_month' => $newThisMonth,
             'total_purchases' => $totalPurchases,
             'avg_spend' => $total > 0 ? $totalPurchases / $total : 0,
         ];

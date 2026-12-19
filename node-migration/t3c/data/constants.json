@@ -21,6 +21,10 @@
             "user": "مستخدم",
             "retry": "تعذّر تسجيل التحصيل الآن — أعد المحاولة.",
             "super_toast": "لوحة النشاط تخصّ متجرًا بعينه — ادخل إليه من صفحة الشركات.",
+            "cancel_reason": "حذف البيعة",
+            "cancel_toast": "حُذفت البيعة — أُلغي أثرها المالي وعاد المخزون",
+            "rev_desc": "عكس: ",
+            "rev_source": "عكس ",
             "payment_entry": "تحصيل "
         },
         "en": {
@@ -44,6 +48,10 @@
             "user": "User",
             "retry": "The collection could not be recorded right now — try again.",
             "super_toast": "The business panel belongs to a specific store — open it from the Businesses page.",
+            "cancel_reason": "Delete sale",
+            "cancel_toast": "Sale deleted — its financial effect was reversed and the stock returned",
+            "rev_desc": "Reversal: ",
+            "rev_source": "Reversal ",
             "payment_entry": "Payment "
         }
     }

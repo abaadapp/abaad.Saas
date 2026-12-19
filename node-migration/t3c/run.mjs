@@ -167,5 +167,47 @@ for (const key2 of ['admin_a', 'bound_a']) {
   await both('P', `role ${key2} — collecting on an invoice of another shop (shop 2) is refused`, pay(jar, { customer_id: C[2].INV.id, customer_invoice_id: RK[2].i2.id, amount: 0.25, method: 'نقدي', request_key: key('x') }), { keep: 'none', expect: nothing('P') })
 }
 
+// ══════════ ج) إلغاء بيعة نقديّة بردّ النقاط: DELETE /admin/orders/:number ══════════
+const cancel = (jar, number, body) => (base) => page(base, jar, 'DELETE', '/admin/orders/' + encodeURIComponent(number), body, { referer: '/admin/orders' })
+const numberOf = (r) => r.nr.json?.invoice
+const okSale = (r) => r.lr.status === 200 && r.nr.status === 200 && r.lr.json?.ok === true
+const cancelled = (group, name) => ({ lr, nr, nch }) => check(group, name + ' — cancelled with a success toast', lr.status === 303 && nr.status === 303 && lr.flash.toast?.type === 'success' && (nch.orders?.changed ?? []).length >= 0, { lr: lr.flash, nr: nr.flash })
+for (const bid of [1, 2]) {
+  const j = cashier[bid]; const a = admin[bid]; const c = C[bid]
+  const cash = await sell('D', `shop ${bid} — a cash sale to cancel`, j, { items: [item(bid, 'ROSE', 2), item(bid, 'BAISA', 3)], payment_method: 'نقدي' })
+  if (okSale(cash)) await both('D', `shop ${bid} — owner cancels a plain cash sale`, cancel(a, numberOf(cash)), { expect: cancelled('D', `shop ${bid} plain`) })
+  const pts = await sell('D', `shop ${bid} — a sale for the points customer`, j, { items: [item(bid, 'THIRD', 4), item(bid, 'TEN', 1)], payment_method: 'نقدي', customer_id: c.POINTS.id })
+  if (okSale(pts)) {
+    await both('D', `shop ${bid} — cancelling takes the earned points back`, cancel(a, numberOf(pts)), { expect: cancelled('D', `shop ${bid} earned points`) })
+    await both('D', `shop ${bid} — cancelling again is a no-op on the cancelled order`, cancel(a, numberOf(pts)), { keep: 'none', expect: cancelled('D', `shop ${bid} again`) })
+  }
+  const cp = await sell('D', `shop ${bid} — a sale with a coupon and the points customer`, j, { items: [item(bid, 'ROSE', 3), item(bid, 'THIRD', 2)], payment_method: 'بطاقة', customer_id: c.POINTS.id, coupon_code: 'T3PCT33' })
+  if (okSale(cp)) await both('D', `shop ${bid} — cancelling frees the coupon use and the redemption`, cancel(a, numberOf(cp)), { expect: cancelled('D', `shop ${bid} coupon`) })
+  const body = { items: [item(bid, 'ROSE', 5), item(bid, 'THIRD', 6)], payment_method: 'نقدي', customer_id: c.POINTS.id }
+  const ask = await both('D', `shop ${bid} — redemption offer`, checkout(j, { ...body, redeem_points: 1, redeem_discount: 999999 }), { keep: 'none', expect: nothing('D') })
+  const offer = ask.lr.json?.loyalty
+  if (offer?.points > 0) {
+    const red = await sell('D', `shop ${bid} — a sale redeeming ${offer.points} points`, j, { ...body, redeem_points: offer.points, redeem_discount: offer.discount })
+    if (okSale(red)) await both('D', `shop ${bid} — cancelling gives the redeemed points back`, cancel(a, numberOf(red)), { expect: cancelled('D', `shop ${bid} redeemed`) })
+  }
+  const keep = await sell('D', `shop ${bid} — a sale kept for the role checks`, j, { items: [item(bid, 'ROSE', 1)], payment_method: 'نقدي' })
+  if (okSale(keep)) {
+    const n = numberOf(keep)
+    for (const who of bid === 1 ? ['manager_a', 'accountant_a', 'cashier_a', 'sales_a', 'inventory_a'] : ['cashier_b']) {
+      const jar = await login(who)
+      await both('D', `shop ${bid} — ${who} cannot cancel`, cancel(jar, n), { keep: 'none', expect: nothing('D') })
+    }
+    await both('D', `shop ${bid} — an unknown number is 404`, cancel(a, 'NO-SUCH-1'), { keep: 'none', expect: nothing('D') })
+    const other = bid === 1 ? 2 : 1
+    const foreign = (await q('select number from orders where business_id = $1 and number not in (select number from orders where business_id = $2) order by id desc limit 1', [bid, other]))[0]?.number
+    if (foreign) await both('D', `shop ${bid} — the other shop's owner gets 404`, cancel(admin[other], foreign), { keep: 'none', expect: nothing('D') })
+    await both('D', `shop ${bid} — without the CSRF token`, (base) => page(base, a, 'DELETE', '/admin/orders/' + n, undefined, { noCsrf: true, referer: '/admin/orders' }), { keep: 'none', expect: nothing('D') })
+    await both('N', `shop ${bid} — cancel with piece answers (not ported)`, cancel(a, n, { pieces: { 1: 'x' } }), { keep: 'none', notPorted: true })
+  }
+  // بيعة آجلة بفاتورة عميل: لا تُلغى هنا
+  const inv = await sell('D', `shop ${bid} — a credit sale with an invoice`, j, { items: [item(bid, 'ROSE', 1)], payment_method: 'نقدي', credit: true, customer_id: c.INV.id })
+  if (okSale(inv)) await both('N', `shop ${bid} — cancelling an order on a customer invoice (not ported)`, cancel(a, numberOf(inv)), { keep: 'none', notPorted: true })
+}
+
 finish(resolve(POC, 'results/t3c-results.json'), t0)
 process.exit(0)

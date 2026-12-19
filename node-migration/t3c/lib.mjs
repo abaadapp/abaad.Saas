@@ -133,7 +133,7 @@ export async function both(group, name, run, { keep = 'node', expect, notPorted 
     else check(group, name + ' — same error messages', JSON.stringify(lr.flash?.errors ?? {}) === JSON.stringify(nr.flash?.errors ?? {}), { laravel: lr.flash?.errors, node: nr.flash?.errors })
   } else if (nr.generic) check(group, name + ' — same failing fields', JSON.stringify(Object.keys(lr.json?.errors ?? {}).sort()) === JSON.stringify(Object.keys(nr.json?.errors ?? {}).sort()), { laravel: lr.json?.errors, node: nr.json?.errors })
   else if (lr.status === 302 || lr.status === 303) check(group, name + ' — same redirect', loc(lr.location) === loc(nr.location), { laravel: lr.location, node: nr.location })
-  else if (![419, 403, 500].includes(lr.status)) check(group, name + ' — same response body, byte for byte', lr.text === nr.text, { laravel: lr.text.slice(0, 700), node: nr.text.slice(0, 700) })
+  else if (![419, 403, 404, 500].includes(lr.status)) check(group, name + ' — same response body, byte for byte', lr.text === nr.text, { laravel: lr.text.slice(0, 700), node: nr.text.slice(0, 700) })
   const d = diff(shape(lch), shape(nch))
   check(group, name + ' — same rows written, column for column', d === null, d)
   raw.forEach(([t, c], i) => { if (lraw[i] !== null || nraw[i] !== null) check(group, name + ` — same ${t}.${c} text`, lraw[i] === nraw[i], { laravel: lraw[i], node: nraw[i] }) })

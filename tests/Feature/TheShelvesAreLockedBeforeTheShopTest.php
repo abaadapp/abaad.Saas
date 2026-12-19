@@ -22,12 +22,16 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Models\WhatsAppChat;
 use App\Models\WhatsAppOrderSession;
+use App\Support\AccountingPolicies;
 use App\Support\BoutiqueDues;
 use App\Support\BranchTransfers;
+use App\Support\CustomerInvoices;
+use App\Support\InvoiceStock;
 use App\Support\Ledger;
 use App\Support\MarketingSettings;
 use App\Support\OrderCorrection;
 use App\Support\PlanFeatures;
+use App\Support\StockCounts;
 use App\Support\StockLedger;
 use App\Support\WhatsAppOrderCheckout;
 use Illuminate\Database\Events\QueryExecuted;
@@ -35,6 +39,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
 
 /**
@@ -49,7 +54,7 @@ use Tests\TestCase;
 class TheShelvesAreLockedBeforeTheShopTest extends TestCase
 {
     use RefreshDatabase;
-    use \Tests\Support\TurnsAccountingPoliciesOn;
+    use TurnsAccountingPoliciesOn;
 
     /** من ينادي `lockShelves` — وحالتُه في هذا الملفّ */
     private const CALLERS = [
@@ -298,6 +303,26 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $this->assertSame([100.0, 100.0], [(float) $item->fresh()->quantity, (float) $other->fresh()->quantity]);
     }
 
+    /** وفوترةُ الشهر (`consolidate`): تقفل الطلباتِ ثمّ رفوفَ أصنافها ثمّ المتجر — لا المتجرَ قبل الرفّ */
+    public function test_billing_the_month_locks_the_shelves_of_its_orders_before_the_shop(): void
+    {
+        $item = $this->product('مزهريّة', 10);
+        $company = Customer::create(['language' => 'ar', 'business_id' => $this->shop->id, 'name' => 'شركة', 'phone' => '92222223', 'allow_credit_sales' => true, 'monthly_billing' => true, 'payment_terms_days' => 30]);
+        $this->postJson('/pos/checkout', [
+            'items' => [['id' => $item->id, 'name' => 'مزهريّة', 'qty' => 2, 'price' => 10]],
+            'payment_method' => 'نقدي', 'credit' => true, 'customer_id' => $company->id,
+        ])->assertOk();
+        $orderId = (int) Order::latest('id')->value('id');
+
+        [$shelf, $shop, $seen] = $this->order(fn () => CustomerInvoices::consolidate($company, [$orderId], [], $this->owner->id));
+
+        $this->assertNotNull($shop, 'الضابط: الفوترةُ لم تمسّ المتجر — الاختبارُ لا يقيس شيئًا');
+        $this->assertNotNull($shelf, 'فوترةُ الشهر لم تقفل أصنافَ طلباتها بـlockShelves');
+        $this->assertLessThan($shop, $shelf, "فوترةُ الشهر مسّت المتجرَ قبل أن تقفل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
+        $paper = CustomerInvoice::where('business_id', $this->shop->id)->where('status', CustomerInvoice::ISSUED)->latest('id')->firstOrFail();
+        $this->assertSame('20.000', number_format((float) $paper->total, 3, '.', ''));
+    }
+
     /** ومذكّرةُ تسليم الفاتورة وإلغاؤها: تقفلان رفَّ ما تُخرجانه أو تردّانه قبل المتجر وقبل أن تكتبا */
     public function test_a_delivery_note_and_its_cancellation_lock_their_shelves_before_the_shop(): void
     {
@@ -527,13 +552,13 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
     {
         $a = $this->product('أ', 10);
         $b = $this->product('ب', 10);
-        $branch = \App\Models\Branch::where('business_id', $this->shop->id)->firstOrFail();
+        $branch = Branch::where('business_id', $this->shop->id)->firstOrFail();
         // الجردُ لا يبدأ والسياسةُ غيرُ متاحةٍ في السجلّ الحقيقيّ: سجلُّ الاختبار يتيحها
-        $registry = \App\Support\AccountingPolicies::registry();
-        $registry[\App\Support\InvoiceStock::KEY]['available'] = true;
-        \App\Support\AccountingPolicies::fake($registry);
-        $count = \App\Support\StockCounts::start($this->owner, $branch->id);
-        \App\Support\StockCounts::saveLines($this->owner, $count, [$b->id => ['counted' => 90, 'reason' => 'loss'], $a->id => ['counted' => 90, 'reason' => 'loss']]);
+        $registry = AccountingPolicies::registry();
+        $registry[InvoiceStock::KEY]['available'] = true;
+        AccountingPolicies::fake($registry);
+        $count = StockCounts::start($this->owner, $branch->id);
+        StockCounts::saveLines($this->owner, $count, [$b->id => ['counted' => 90, 'reason' => 'loss'], $a->id => ['counted' => 90, 'reason' => 'loss']]);
 
         $locked = [];
         DB::listen(function (QueryExecuted $q) use (&$locked) {
@@ -541,7 +566,7 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
                 $locked[] = array_map('intval', array_slice($q->bindings, 1));
             }
         });
-        [$shelf, $shop, $seen] = $this->order(fn () => \App\Support\StockCounts::approve($this->owner, $count, 'سالم'));
+        [$shelf, $shop, $seen] = $this->order(fn () => StockCounts::approve($this->owner, $count, 'سالم'));
         $this->assertNotNull($shop, 'الضابط: الاعتماد لم يمسّ المتجر');
         $this->assertNotNull($shelf, 'الاعتماد لم يقفل رفوفه بـlockShelves');
         $this->assertLessThan($shop, $shelf, "الاعتماد مسّ المتجرَ قبل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));

@@ -1607,6 +1607,19 @@ final class CustomerInvoices
              */
             unset($data['redeem_points']);
 
+            /*
+             * الطلباتُ، ثمّ الرفوف، ثمّ المتجر — قبل أوّل كتابة.
+             *
+             * إدراجُ الورقة يمسك صفَّ المتجر بقفل مشاركة (المفتاح الأجنبيّ)، ثمّ يطلب `issue` ← `lockInOrder`
+             * قفلَه كاملًا. فوترتان لطلباتٍ مختلفة الأصناف في اللحظة نفسها يمسك كلٌّ منهما المشاركةَ وينتظر
+             * الآخر — فتُسقط القاعدةُ إحداهما (40P01). فيؤخذ قفلُ المتجر هنا قبل الإدراج: الثانية تنتظر الأولى.
+             *
+             * والرفوفُ قبله كما يأخذها البيع (`StockLedger::lockShelves` ثمّ المتجر): لو سبقها المتجر لأمسكته
+             * الفوترةُ وانتظرت رفًّا يمسكه بيعٌ ينتظر المتجر. و`create` يعيد قفل الرفوف نفسِها بلا انتظار.
+             */
+            StockLedger::lockShelves($businessId, InvoiceStock::shelvesOf($businessId, $lines));
+            Business::whereKey($businessId)->lockForUpdate()->first();
+
             $invoice = self::create($businessId, $customer, $data, $lines, $userId);
             $invoice->orders()->attach($orders->pluck('id')->all());
 

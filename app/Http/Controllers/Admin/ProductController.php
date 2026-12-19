@@ -428,6 +428,11 @@ class ProductController extends Controller
             $product = \DB::transaction(function () use ($data, $paths, $composition) {
                 // وبوتيكُه يُمسك قبل الكتابة: حُذف لحظتَها رُفض الحفظُ برسالته لا بصفحة خطأ (`BoutiqueHistory::holdForLink`)
                 BoutiqueHistory::holdForLink($this->bid(), $data['boutique_id'] ?? null, 'boutique_id');
+                /*
+                 * المتجرُ قبل أوّل كتابة: إدراجُ الصنف يمسك صفَّ المتجر بقفل مشاركة (المفتاح الأجنبيّ)، ثمّ يطلب
+                 * قيدُ الرصيد الافتتاحيّ (`Ledger::post`) قفلَه كاملًا — صنفان في اللحظة نفسها يسقط أحدهما (40P01).
+                 */
+                Business::whereKey($this->bid())->lockForUpdate()->first();
                 $product = Product::create(['image' => $paths[0] ?? null] + $data);
                 // إسناد الكمية الافتتاحية إلى الفرع الحالي/الأول ليبقى مجموع الفروع = كمية المنتج
                 BranchStock::adjust($this->bid(), $this->defaultBranchId(), $product->id, (int) ($data['quantity'] ?? 0));
@@ -598,6 +603,11 @@ class ProductController extends Controller
             $locked = Product::where('business_id', $this->bid())->lockForUpdate()->findOrFail($product->id);
             // وبوتيكُه بعد رفّه وقبل الكتابة — ما بقي بوتيكَه لا يُسأل عن أرشفته (`BoutiqueHistory::holdForLink`)
             BoutiqueHistory::holdForLink($this->bid(), $data['boutique_id'] ?? null, 'boutique_id', $locked->boutique_id === null ? null : (int) $locked->boutique_id);
+            /*
+             * والمتجرُ بعد الرفّ وقبل أوّل كتابة — ترتيبُ الأقفال المعتمد (الرفوف ثمّ المتجر، `StockLedger::lockShelves`).
+             * حركةُ المخزون تمسك صفَّ المتجر بقفل مشاركة ثمّ يطلب القيدُ قفلَه كاملًا: تعديلان متزامنان يسقط أحدهما (40P01).
+             */
+            Business::whereKey($this->bid())->lockForUpdate()->first();
             $oldQty = (int) $locked->quantity;
             /*
              * ومن فُكّ ربطُه تبقى كميّتُه كما هي ولا تُحرَّك.
@@ -741,6 +751,8 @@ class ProductController extends Controller
          */
         \DB::transaction(function () use ($product, $data) {
             $locked = Product::where('business_id', $this->bid())->lockForUpdate()->findOrFail($product->id);
+            // والمتجرُ بعد الرفّ وقبل أوّل كتابة — انظر `update`
+            Business::whereKey($this->bid())->lockForUpdate()->first();
 
             if (array_key_exists('price', $data) && $data['price'] !== null) {
                 $locked->price = $data['price'];

@@ -8,6 +8,7 @@ use App\Models\BranchStock;
 use App\Models\Category;
 use App\Models\ImportBatch;
 use App\Models\OrderItem;
+use App\Models\Business;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Support\Activity;
@@ -411,6 +412,15 @@ class ProductImportExportController extends Controller
     private function importRows(array $analysis, int $bid, ?int $branchId, string $file, int &$added, int &$updated, array &$undo): void
     {
         DB::transaction(function () use ($analysis, $bid, $branchId, $file, &$added, &$updated, &$undo) {
+            /*
+             * الرفوفُ ثمّ المتجرُ قبل أوّل كتابة — ترتيبُ الأقفال المعتمد (`StockLedger::lockShelves`).
+             *
+             * إدراجُ صنفٍ أو حركةٍ يمسك صفَّ المتجر بقفل مشاركة ثمّ يطلب قيدُ الرصيد (`Ledger::post`) قفلَه كاملًا:
+             * استيرادان متزامنان — أو استيرادٌ وتعديلُ صنف — يسقط أحدهما (40P01).
+             */
+            StockLedger::lockShelves($bid, collect($analysis['rows'])->where('status', 'update')->pluck('targetId')->all());
+            Business::whereKey($bid)->lockForUpdate()->first();
+
             $categoryId = [];
 
             foreach ($analysis['rows'] as $r) {
@@ -584,6 +594,10 @@ class ProductImportExportController extends Controller
 
         DB::transaction(function () use ($batch, $bid, &$removed, &$restored, &$blocked) {
             $payload = $batch->payload;
+
+            // الرفوفُ ثمّ المتجرُ قبل أوّل كتابة — انظر `importRows`
+            StockLedger::lockShelves($bid, array_merge(array_column($payload['updated'] ?? [], 'id'), (array) ($payload['created'] ?? [])));
+            Business::whereKey($bid)->lockForUpdate()->first();
 
             foreach ($payload['updated'] ?? [] as $u) {
                 $product = Product::where('business_id', $bid)->find($u['id']);

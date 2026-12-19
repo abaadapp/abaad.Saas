@@ -269,7 +269,6 @@ class ExpenseController extends Controller
         $data['status'] = $data['status'] ?? 'مدفوع';
         $data['spent_at'] = $data['spent_at'] ?? now();
         $data['employee_name'] = auth()->user()->name;
-        $data['reference'] = $this->nextReference($bid);
         $data['attachment'] = $attachment;
         $data['attachment_name'] = $attachmentName;
 
@@ -289,7 +288,20 @@ class ExpenseController extends Controller
         $data['branch_id'] = $scope['branch_id'];
 
         try {
-            $expense = DB::transaction(function () use ($data, $scope, $policy) {
+            $expense = DB::transaction(function () use ($data, $scope, $policy, $bid) {
+                /*
+                 * المتجرُ قبل أوّل كتابة.
+                 *
+                 * إدراجُ المصروف يمسك صفَّ المتجر بقفل مشاركة (المفتاح الأجنبيّ)، ثمّ يطلب `Ledger::post`
+                 * قفلَه كاملًا. مصروفان في اللحظة نفسها يمسك كلٌّ منهما المشاركةَ وينتظر الآخر — فتُسقط
+                 * القاعدةُ أحدهما (40P01) ويقرأ صاحبُه «تعذّر ترحيل المصروف». فيؤخذ القفلُ هنا أوّلًا،
+                 * كما في الصندوق وسند القبض: الثاني ينتظر الأوّل ثمّ يُكتب.
+                 *
+                 * والمرجعُ يُحسب تحته: كان يُقرأ «آخرُ رقم» قبل المعاملة وبلا قفل، فيأخذه طلبان معًا.
+                 */
+                Business::whereKey($bid)->lockForUpdate()->first();
+                $data['reference'] = $this->nextReference($bid);
+
                 $expense = Expense::create($data);
                 ExpenseScope::apply($expense, $scope);
 
@@ -473,6 +485,8 @@ class ExpenseController extends Controller
                  * الفرعَ القديم كلاهما، فيعكس الثاني قيدًا عكسه الأوّل ويُرحّل
                  * فوقه — قيدان حيّان لمصروفٍ واحد.
                  */
+                // المتجرُ قبل المصروف وقبل أوّل كتابة — ترتيبٌ واحد لأبواب المصروف كلِّها (انظر `store`)
+                Business::whereKey($bid)->lockForUpdate()->first();
                 $expense = Expense::where('business_id', $bid)->lockForUpdate()->findOrFail($id);
                 $before = ExpenseScope::journalBranch($expense);
 
@@ -572,9 +586,13 @@ class ExpenseController extends Controller
                  * ولورقة بوتيكٍ: مستحقًّا دُفع ثلاث مرّات.
                  */
                 // وورقةُ البوتيك: المتجرُ أوّلًا — وإلغاءُ التحصيل يمسكه قبل أن يعلّق حصّتَها (`BoutiqueHolds::sync`)
-                if ($expense->sheetItSettles() !== null) {
-                    Business::whereKey($expense->business_id)->lockForUpdate()->first();
-                }
+                /*
+                 * المتجرُ قبل المصروف — لكلّ مصروفٍ لا لورقة البوتيك وحدها.
+                 *
+                 * السدادُ يُدرج حركةً (قفلُ مشاركةٍ على المتجر) ثمّ يطلب `Ledger::post` قفلَه كاملًا: سدادان
+                 * لمصروفين في اللحظة نفسها يسقط أحدهما (40P01)، كما كان التسجيل. انظر `store`.
+                 */
+                Business::whereKey($expense->business_id)->lockForUpdate()->first();
 
                 $locked = Expense::whereKey($expense->id)->lockForUpdate()->firstOrFail();
 
@@ -642,6 +660,8 @@ class ExpenseController extends Controller
          */
         try {
             [$why, $at] = DB::transaction(function () use ($bid, $id, $correction) {
+                // المتجرُ قبل المصروف وقبل أوّل كتابة — ترتيبٌ واحد لأبواب المصروف كلِّها (انظر `store`)
+                Business::whereKey($bid)->lockForUpdate()->first();
                 $expense = Expense::where('business_id', $bid)->lockForUpdate()->findOrFail($id);
 
                 if ($expense->isPayroll()) {
@@ -781,7 +801,8 @@ class ExpenseController extends Controller
     /** توليد الرقم المرجعي التالي للنشاط */
     private function nextReference(int $bid): string
     {
-        $last = Expense::where('business_id', $bid)->whereNotNull('reference')->orderByDesc('id')->value('reference');
+        // والمحذوفُ يُعدّ: مصروفٌ في السلّة يُستعاد بمرجعه، فلا يأخذه مصروفٌ جديد (كما في `PayrollAccruals`)
+        $last = Expense::withTrashed()->where('business_id', $bid)->whereNotNull('reference')->orderByDesc('id')->value('reference');
         $n = ($last && preg_match('/(\d+)$/', $last, $m)) ? ((int) $m[1] + 1) : 1001;
 
         return 'EXP-'.$n;

@@ -37,11 +37,11 @@ export class Invalid extends Error {
   constructor(public errors: Record<string, string[]>, public extra: Record<string, any> = {}, public generic = false) { super('invalid') }
 }
 /** LedgerRefused: البيعة تبقى والقيد لا يُكتب */
-class Refused extends Error {}
+export class Refused extends Error {}
 /** عدد float في JSON كما تكتبه PHP: أقصر نصٍّ يعيد العدد نفسه، والصحيح بلا «.0» (لا JSON_PRESERVE_ZERO_FRACTION) */
 export class PhpFloat { constructor(public v: number) {} }
 
-const STAMP = `date_trunc('second', now() at time zone '${K.APP_TZ}')`
+export const STAMP = `date_trunc('second', now() at time zone '${K.APP_TZ}')`
 const len = (v: string) => [...v].length
 const norm = (v: any): any => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim()) : Array.isArray(v) ? v.map(norm) : v !== null && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, norm(x)])) : v)
 const isNumeric = (v: any) => (typeof v === 'number' ? Number.isFinite(v) : typeof v === 'string' && /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(v))
@@ -135,7 +135,7 @@ export function readInput(raw: Record<string, any>): SaleInput {
 }
 
 type Line = { product: any; name: string; price: number; cost: number; qty: number; note: string | null; rate: number | null }
-type Q = pg.PoolClient
+export type Q = pg.PoolClient
 
 const settingsOf = async (c: Q, bid: number) => Object.fromEntries((await c.query('select key, value from settings where business_id = $1', [bid])).rows.map((r) => [r.key, r.value])) as Record<string, string | null>
 const globalSetting = async (c: Q, key: string) => (await c.query('select value from settings where business_id is null and key = $1 limit 1', [key])).rows[0]?.value ?? null
@@ -150,7 +150,7 @@ async function account(c: Q, bid: number, key: string) {
 }
 
 /** Ledger::post — قيدٌ مُرحَّل متوازن، أو Refused */
-async function post(c: Q, bid: number, description: string, lines: { account: string; debit?: number; credit?: number }[], at: string, source: string, branchId: number | null, userId: number | null, orderId: number, sourceable: string = S.SOURCEABLE) {
+export async function post(c: Q, bid: number, description: string, lines: { account: string; debit?: number; credit?: number }[], at: string, source: string, branchId: number | null, userId: number | null, orderId: number, sourceable: string = S.SOURCEABLE) {
   if (lines.length < 2) throw new Refused('القيد يحتاج سطرين على الأقل: مدين ودائن')
   await c.query('select id from businesses where id = $1 for update', [bid])
   const n = (await c.query(`select coalesce(max(substr(number, 4)::int), 0) as n from journal_entries where business_id = $1 and number like 'JV-%' and substr(number, 4) ~ '^[0-9]+$'`, [bid])).rows[0].n

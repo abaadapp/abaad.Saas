@@ -11,6 +11,7 @@ import { createSession, csrfOk, ejectUser, flash, refreshCookies, touchAndAge } 
 import { blockReason, isHard, loadBusiness, maintenance } from '../t4/tenancy.js'
 import * as P from '../t4/permissions.js'
 import { routesFor, tableFor } from '../t4/route_groups.js'
+import { T } from '../t3c/consts.js'
 
 const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js'), 'utf8')
 const SUPPORTED = ['ar', 'en']
@@ -82,7 +83,11 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
     }
   }
   if (!user.business_id) {
-    if (user.role === 'super_admin') return { stop: ctx.response.redirect().toPath(laravelBase + uri('super-admin.dashboard')) }
+    if (user.role === 'super_admin') {
+      // RequiresBusiness: يعود إلى لوحته ومعه رسالة (وميضٌ للطلب التالي)
+      if (sid) await flash(sid, { toast: { msg: (T.MESSAGES[await localeFor(user, session)] ?? T.MESSAGES.ar).super_toast, type: 'info' } })
+      return { stop: ctx.response.redirect().toPath(laravelBase + uri('super-admin.dashboard')) }
+    }
     return { stop: ctx.response.abort('حسابك غير مرتبط بأي متجر.', 403) }
   }
   // مجموعة pos في Laravel بلا وسيط panel — T3 يمرّر panel=false

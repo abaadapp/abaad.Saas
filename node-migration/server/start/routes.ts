@@ -17,3 +17,8 @@ router.post('/admin/expenses', [T2Controller, 'expenseStore'])
 // T3 — بيعة الصندوق منقولةً
 const T3Controller = () => import('#controllers/t3_controller')
 router.post('/pos/checkout', [T3Controller, 'checkout'])
+
+// T3C — تحصيلٌ لاحق على فاتورة عميل (شاشة الذمم) وإلغاء بيعةٍ نقديّة بردّ نقاطها
+const T3cController = () => import('#controllers/t3c_controller')
+router.post('/admin/customer-payments', [T3cController, 'pay'])
+router.delete('/admin/orders/:number', [T3cController, 'destroyOrder'])

@@ -1,6 +1,50 @@
 {
     "MESSAGES": {
-        "ar": [],
-        "en": []
+        "ar": {
+            "saved": "سُجّل التحصيل :n",
+            "left": "وبقي :n رصيدًا للعميل",
+            "replay": "هذا التحصيل سُجّل من قبل (:n) — ولم يُكتب ثانيةً.",
+            "customer": "هذا العميل ليس من عملاء متجرك.",
+            "request_key": "حدّث الصفحة ثم أعد تسجيل التحصيل.",
+            "branch": "هذه الفاتورة على فرعٍ لست مُسنَدًا إليه — لا تُحصَّل منك.",
+            "amount0": "مبلغ التحصيل يجب أن يكون أكبر من صفر.",
+            "leave": "ترك الزائد رصيدًا يكون لتحصيلٍ على فاتورةٍ واحدة بعينها.",
+            "key_user": "مفتاح هذا التحصيل يخصّ محاولةً سجّلها غيرك — افتح نافذة التحصيل من جديد.",
+            "key_details": "مفتاح هذا التحصيل استُعمل لتحصيلٍ بتفاصيل أخرى — لم يُكتب شيء. افتح نافذة التحصيل من جديد.",
+            "not_issued": "الفاتورة :n ليست صادرة — لا يُحصَّل عليها.",
+            "not_yours": "هذه الفاتورة ليست من فواتير متجرك.",
+            "not_customer": "الفاتورة :n ليست على هذا العميل.",
+            "paid_leave": "الفاتورة :n مدفوعة بالكامل — لا يُترك عليها زائدٌ رصيدًا. لدفعةٍ مقدّمة سجّل «تحصيلًا على حساب العميل».",
+            "paid_full": "الفاتورة :n مدفوعة بالكامل — لا يُحصَّل عليها شيء.",
+            "left_only": "المتبقي على الفاتورة :n هو :left — لا يُحصَّل عليها أكثر منه.",
+            "repeat": "سُجّل قبل قليل تحصيلٌ مطابق: :n الساعة :time بيد :who — بالمبلغ والوسيلة نفسيهما. لم يُكتب شيء. إن كان هذا تحصيلًا جديدًا فاختر «هذا تحصيل جديد».",
+            "user": "مستخدم",
+            "retry": "تعذّر تسجيل التحصيل الآن — أعد المحاولة.",
+            "super_toast": "لوحة النشاط تخصّ متجرًا بعينه — ادخل إليه من صفحة الشركات.",
+            "payment_entry": "تحصيل "
+        },
+        "en": {
+            "saved": "Payment :n recorded",
+            "left": "and :n remains as customer credit",
+            "replay": "This collection was already recorded (:n) — it was not written again.",
+            "customer": "This customer does not belong to your shop.",
+            "request_key": "Refresh the page, then record the collection again.",
+            "branch": "This invoice belongs to a branch you are not assigned to — you cannot collect it.",
+            "amount0": "The payment amount must be greater than zero.",
+            "leave": "Leaving the excess as credit applies only to a collection on one named invoice.",
+            "key_user": "This collection key belongs to an attempt recorded by someone else — open the collection window again.",
+            "key_details": "This collection key was used for a collection with other details — nothing was written. Open the collection window again.",
+            "not_issued": "Invoice :n is not issued — nothing can be collected on it.",
+            "not_yours": "This invoice is not one of your shop's invoices.",
+            "not_customer": "Invoice :n is not this customer's.",
+            "paid_leave": "Invoice :n is fully paid — no excess can be left on it as credit. For an advance, record a “collection on the customer's account”.",
+            "paid_full": "Invoice :n is fully paid — nothing more can be collected on it.",
+            "left_only": "The remaining balance on invoice :n is :left — no more than that can be collected on it.",
+            "repeat": "A matching collection was just recorded: :n at :time by :who — same amount and method. Nothing was written. If this is a new collection, choose “This is a new collection”.",
+            "user": "User",
+            "retry": "The collection could not be recorded right now — try again.",
+            "super_toast": "The business panel belongs to a specific store — open it from the Businesses page.",
+            "payment_entry": "Payment "
+        }
     }
 }

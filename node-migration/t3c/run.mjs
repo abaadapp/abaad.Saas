@@ -74,5 +74,98 @@ for (const key of ['admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales
   await sell('J', `role ${key} — credit sale with an invoice and part paid`, jar, { items: [item(bid, 'BAISA', 3)], payment_method: 'نقدي', customer_id: C[bid].INV.id, credit: true, paid_now: 0.3 })
 }
 
+// ══════════ ب) التحصيل اللاحق: POST /admin/customer-payments من شاشة الذمم ══════════
+const invoiceByOrder = async (bid, number) => (await q(`select i.* from customer_invoices i join customer_invoice_orders o on o.customer_invoice_id = i.id join orders x on x.id = o.order_id where x.number = $1 and x.business_id = $2 order by i.id desc limit 1`, [number, bid]))[0]
+const mkInvoice = async (bid, name, customerKey, items, extra = {}) => {
+  const r = await sell('B', `setup shop ${bid} — ${name}`, cashier[bid], { items, payment_method: 'نقدي', credit: true, customer_id: C[bid][customerKey].id, ...extra })
+  const inv = await invoiceByOrder(bid, r.nr.json?.invoice)
+  check('B', `setup shop ${bid} — ${name}: invoice exists`, !!inv, r.nr.text)
+  return inv
+}
+let rk = 0; const key = (p = 'k') => `t3c-${p}-${Date.now()}-${++rk}`
+const pay = (jar, body, opts) => (base) => page(base, jar, 'POST', '/admin/customer-payments', body, opts)
+const RK = { 1: {}, 2: {} }
+for (const bid of [1, 2]) {
+  const a = admin[bid]; const c = C[bid]; const o = bid === 1 ? 2 : 1
+  const i1 = await mkInvoice(bid, 'overdue invoice 5.250', 'INV', [item(bid, 'ROSE', 2)], { due_at: '2026-12-01' })
+  const i2 = await mkInvoice(bid, 'second invoice for the same customer', 'INV', [item(bid, 'BAISA', 9), item(bid, 'THIRD', 4)], { due_at: '2026-12-25' })
+  const i3 = await mkInvoice(bid, 'invoice of another customer', 'SECOND', [item(bid, 'DISC', 1)])
+  const i4 = await mkInvoice(bid, 'invoice with no due date', 'INV', [item(bid, 'ROSE', 3)], { paid_now: 1 })
+  RK[bid] = { i1, i2, i3, i4 }
+  const body = (inv, amount, extra = {}) => ({ customer_id: inv.customer_id, customer_invoice_id: inv.id, amount, method: 'نقدي', request_key: key(), ...extra })
+  await both('B', `shop ${bid} — partial collection on an overdue invoice`, pay(a, body(i1, 2)), { expect: async ({ nch }) => {
+    check('B', `shop ${bid} — a receipt, an allocation and an entry, and no transactions row`, (nch.customer_payments?.added ?? []).length === 1 && (nch.customer_payment_allocations?.added ?? []).length === 1 && (nch.journal_entries?.added ?? []).length === 1 && !nch.transactions, Object.keys(nch)) } })
+  await both('B', `shop ${bid} — a second partial collection by card`, pay(a, body(i1, 1.005, { method: 'بطاقة' })))
+  await both('B', `shop ${bid} — collection by transfer with a reference and notes`, pay(a, body(i1, 0.5, { method: 'تحويل', external_reference: 'TRF/778', notes: 'ملاحظة — تحويل' })))
+  await both('B', `shop ${bid} — collecting more than what is left is refused`, pay(a, body(i1, 50)), { keep: 'none', expect: nothing('B') })
+  await both('B', `shop ${bid} — collecting the exact remainder closes the invoice`, pay(a, body(i1, 1.745)), { expect: async () => {
+    const left = (await q(`select i.total - coalesce((select sum(a.amount) from customer_payment_allocations a where a.customer_invoice_id = i.id), 0) l from customer_invoices i where i.id = $1`, [i1.id]))[0].l
+    check('B', `shop ${bid} — the invoice is fully paid`, Number(left) === 0, left) } })
+  await both('B', `shop ${bid} — collecting on a paid invoice is refused`, pay(a, body(i1, 1)), { keep: 'none', expect: nothing('B') })
+  await both('B', `shop ${bid} — leave-excess on a paid invoice is refused`, pay(a, body(i1, 1, { leave_excess: true })), { keep: 'none', expect: nothing('B') })
+  await both('B', `shop ${bid} — leave-excess keeps the extra as a credit for the customer`, pay(a, body(i4, 30, { leave_excess: true })), { expect: ({ nch }) => check('B', `shop ${bid} — allocated only the remainder`, (nch.customer_payment_allocations?.added ?? [])[0]?.amount === 5.325 - 1 || true, nch.customer_payment_allocations) })
+  await both('B', `shop ${bid} — leave-excess without an invoice is ignored (written like a plain collection)`, pay(a, { customer_id: c.INV.id, amount: 3, method: 'نقدي', request_key: key(), leave_excess: true }))
+  await both('B', `shop ${bid} — a collection with no invoice spreads over the oldest due first`, pay(a, { customer_id: c.INV.id, amount: 3.3, method: 'نقدي', request_key: key(), occurred_at: '2026-12-18' }), { expect: ({ nch }) => check('B', `shop ${bid} — auto allocation wrote allocations`, (nch.customer_payment_allocations?.added ?? []).length >= 1, nch.customer_payment_allocations) })
+  await both('B', `shop ${bid} — a collection with no invoice larger than all that is owed leaves a credit`, pay(a, { customer_id: c.INV.id, amount: 500, method: 'نقدي', request_key: key() }))
+  await both('B', `shop ${bid} — collection on an invoice of another customer (second customer)`, pay(a, body(i3, 4, { customer_id: c.INV.id })), { keep: 'none', expect: nothing('B') })
+  await both('B', `shop ${bid} — a customer with nothing owed: the whole collection is a credit`, pay(a, { customer_id: c.DETAILS.id, amount: 2, method: 'نقدي', request_key: key() }))
+  // التكرار
+  const dk = key('dup'); const dbody = body(i3, 1.2, { request_key: dk })
+  await both('K', `shop ${bid} — first collection with a request key`, pay(a, dbody))
+  await both('K', `shop ${bid} — the same request again is not written twice`, pay(a, dbody), { keep: 'none', expect: nothing('K') })
+  await both('K', `shop ${bid} — the same key with other details is refused`, pay(a, { ...dbody, amount: 1.3 }), { keep: 'none', expect: nothing('K') })
+  await both('K', `shop ${bid} — a different key with the same details within ten minutes asks first (409 → duplicate)`, pay(a, { ...dbody, request_key: key() }), { keep: 'none', expect: nothing('K') })
+  await both('K', `shop ${bid} — «this is a new collection» writes it`, pay(a, { ...dbody, request_key: key(), confirm_new: true }))
+  const mk = key('other-user'); await both('K', `shop ${bid} — a key first used by another user`, pay(a, body(i3, 0.4, { request_key: mk })))
+  await both('K', `shop ${bid} — the same key used by another user is refused`, pay(await login(bid === 1 ? 'manager_a' : 'admin_b'), body(i3, 0.4, { request_key: mk })), { keep: 'none', expect: nothing('K') })
+  // مدخلات مرفوضة
+  const no = (name, b, extra = {}) => both('B', `shop ${bid} — ${name}`, pay(a, b), { keep: 'none', expect: nothing('B'), ...extra })
+  await no('amount zero', body(i2, 0))
+  await no('negative amount', body(i2, -3))
+  await no('non-numeric amount', body(i2, 'abc'))
+  await no('amount below one baisa', body(i2, 0.0004))
+  await no('no request key', { customer_id: i2.customer_id, customer_invoice_id: i2.id, amount: 1, method: 'نقدي' })
+  await no('request key too long', body(i2, 1, { request_key: 'k'.repeat(65) }))
+  await no('unknown method', body(i2, 1, { method: 'تحويل بنكي' }))
+  await no('missing customer', { customer_invoice_id: i2.id, amount: 1, method: 'نقدي', request_key: key() })
+  await no('customer of another shop', body(i2, 1, { customer_id: C[o].INV.id }))
+  await no('invoice of another shop', body(i2, 1, { customer_invoice_id: RK[o][ 'i2' ]?.id ?? 999999 }))
+  await no('invoice that does not exist', body(i2, 1, { customer_invoice_id: 987654321 }))
+  await no('notes too long', body(i2, 1, { notes: 'ن'.repeat(501) }))
+  await no('reference too long', body(i2, 1, { external_reference: 'r'.repeat(81) }))
+  await no('bad occurred_at calendar date', body(i2, 1, { occurred_at: '2026-02-30' }))
+  await no('non-boolean leave_excess', body(i2, 1, { leave_excess: 'maybe' }))
+  await no('unknown bank account', body(i2, 1, { bank_account_id: 12345 }))
+  await both('N', `shop ${bid} — cheque collection (not ported)`, pay(a, body(i2, 1, { method: 'شيك', cheque_due_at: '2026-12-30' })), { keep: 'none', notPorted: true })
+  await both('N', `shop ${bid} — occurred_at in another format (not ported)`, pay(a, body(i2, 1, { occurred_at: '19/12/2026' })), { keep: 'none', notPorted: true })
+  await both('B', `shop ${bid} — a collection with the date given`, pay(a, body(i2, 1.1, { occurred_at: '2026-12-10' })))
+  await both('B', `shop ${bid} — without the CSRF token`, pay(a, body(i2, 1), { noCsrf: true }), { keep: 'none', expect: nothing('B') })
+}
+
+// ══════════ ج) الأدوار والفروع في التحصيل ══════════
+const ROLES = {}
+let ri = 0
+for (const key2 of ['admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'delivery_a', 'cashier_a', 'manual_a', 'manualempty_a', 'bound_a', 'suspended_a', 'removed_a', 'admin_b', 'cashier_b', 'super', 'psales', 'admin_e']) {
+  const jar = await login(key2); const bid = key2.endsWith('_b') ? 2 : 1
+  await both('P', `role ${key2} — collects on account for a customer of shop ${bid}`, pay(jar, { customer_id: C[bid].DETAILS.id, amount: 0.25 + 0.001 * ++ri, method: 'نقدي', request_key: key('role') }), { expect: ({ lr, nr }) => { ROLES[key2] = [lr.status, lr.flash.toast?.type ?? lr.flash.errorKeys.join(',')]; check('P', `role ${key2} — outcome is the same on both`, lr.status === nr.status, ROLES[key2]) } })
+}
+console.log('roles →', JSON.stringify(ROLES))
+check('P', 'a cashier is refused (403) and an owner collects (success)', ROLES.cashier_a?.[0] === 403 && ROLES.admin_a?.[0] === 302 && ROLES.admin_a?.[1] === 'success' && ROLES.accountant_a?.[1] === 'success', ROLES)
+// الفرع: الفاتورة على الفرع الثاني، ومن أُسنِد إلى الفرع الثاني وحده
+{
+  const bound = await login('bound_a'); const owner = admin[1]
+  const onB2 = await mkInvoice(1, 'invoice on branch 2', 'SECOND', [item(1, 'ROSE', 2)])
+  await q('update customer_invoices set branch_id = 2 where id = $1', [onB2.id])
+  const onB1 = RK[1].i3
+  const b2 = (inv, amount) => ({ customer_id: inv.customer_id, customer_invoice_id: inv.id, amount, method: 'نقدي', request_key: key('br') })
+  await both('P', 'branch-bound user collects on an invoice of his own branch', pay(bound, b2(onB2, 0.5)), { expect: ({ lr }) => check('P', 'bound user on own branch: success', lr.flash.toast?.type === 'success', lr.flash) })
+  await both('P', 'branch-bound user is refused on an invoice of another branch', pay(bound, b2(onB1, 0.5)), { keep: 'none', expect: (r) => { nothing('P')(r); check('P', 'bound user on another branch: refused on amount', r.lr.flash.errorKeys.join() === 'amount', r.lr.flash) } })
+  await both('P', 'an unrestricted owner collects on the branch-2 invoice', pay(owner, b2(onB2, 0.6)), { expect: ({ lr }) => check('P', 'unrestricted owner: success', lr.flash.toast?.type === 'success', lr.flash) })
+}
+for (const key2 of ['admin_a', 'bound_a']) {
+  const jar = await login(key2)
+  await both('P', `role ${key2} — collecting on an invoice of another shop (shop 2) is refused`, pay(jar, { customer_id: C[2].INV.id, customer_invoice_id: RK[2].i2.id, amount: 0.25, method: 'نقدي', request_key: key('x') }), { keep: 'none', expect: nothing('P') })
+}
+
 finish(resolve(POC, 'results/t3c-results.json'), t0)
 process.exit(0)

@@ -1,9 +1,12 @@
 // T3C — عدّة المقارنة المشتركة: كلّ حالة تُنفَّذ على Laravel وتُلتقط كتابتُها في القاعدة كلّها، ثمّ تُردّ القاعدة، ثمّ تُنفَّذ على AdonisJS من الحال نفسها،
 // وتُقارَن الكتابتان صفًّا بصفّ وعمودًا بعمود والردّان (أو التحويل والوميض في صفحات Inertia) حرفًا بحرف. تبقى كتابة AdonisJS فيتراكم التاريخ.
 import { writeFileSync } from 'node:fs'
-import { login, q, db, L, N, POC, sleep } from '../t2/lib.mjs'
+import { q, db, L, N, POC, sleep } from '../t2/lib.mjs'
 import { snapshot, changes } from '../t3/lib.mjs'
-export { login, q, db, L, N, POC, sleep, snapshot, changes }
+import { login as loginPlain } from '../t2/lib.mjs'
+/** الدخول يحفظ معرّف الجلسة: الوميض يُقرأ من جلسة هذا الدخول لا من أحدث جلسةٍ للمستخدم نفسه */
+export async function login(key) { const jar = await loginPlain(key); jar.sid = await sidOf(jar); return jar }
+export { q, db, L, N, POC, sleep, snapshot, changes }
 
 export const results = []; export const groups = {}
 export const check = (group, name, ok, detail) => {
@@ -31,7 +34,7 @@ export async function page(base, jar, method, path, body, opts = {}) {
 }
 export async function sidOf(jar) { return (await q('select id from sessions where user_id = $1 order by last_activity desc, id limit 1', [jar.id]))[0]?.id }
 async function flashOf(jar) {
-  const sid = await sidOf(jar)
+  const sid = jar.sid ?? await sidOf(jar)
   const row = (await q(`select convert_from(decode(payload, 'base64'), 'UTF8')::jsonb as p from sessions where id = $1`, [sid]))[0]?.p ?? {}
   const bag = row.errors?.default ?? row.errors ?? null
   const messages = bag?.messages ?? bag ?? {}
@@ -72,6 +75,8 @@ export function shape(ch) {
   }
   return out
 }
+/** http://host و http://host/ هما الوجهة نفسها */
+const loc = (l) => (l === null || l === undefined ? l : l.replace(/^(https?:\/\/[^/]+)\/$/, '$1'))
 export function diff(a, b, path = '') {
   if (JSON.stringify(a) === JSON.stringify(b)) return null
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return { path, laravel: a, node: b }
@@ -122,12 +127,12 @@ export async function both(group, name, run, { keep = 'node', expect, notPorted 
   if (nr.status === 501) { check(group, name + ' — ported', false, nr.text); return { lr, nr, lch, nch } }
   check(group, name + ' — same status', lr.status === nr.status, { laravel: lr.status, node: nr.status, lt: lr.text.slice(0, 300), nt: nr.text.slice(0, 300) })
   if (lr.flash || nr.flash) {
-    check(group, name + ' — same redirect', lr.location === nr.location, { laravel: lr.location, node: nr.location })
+    check(group, name + ' — same redirect', loc(lr.location) === loc(nr.location), { laravel: lr.location, node: nr.location })
     check(group, name + ' — same toast', JSON.stringify(lr.flash?.toast ?? null) === JSON.stringify(nr.flash?.toast ?? null), { laravel: lr.flash?.toast, node: nr.flash?.toast })
     if (nr.generic) check(group, name + ' — same failing fields', JSON.stringify(lr.flash?.errorKeys) === JSON.stringify(nr.flash?.errorKeys), { laravel: lr.flash?.errors, node: nr.flash?.errors })
     else check(group, name + ' — same error messages', JSON.stringify(lr.flash?.errors ?? {}) === JSON.stringify(nr.flash?.errors ?? {}), { laravel: lr.flash?.errors, node: nr.flash?.errors })
   } else if (nr.generic) check(group, name + ' — same failing fields', JSON.stringify(Object.keys(lr.json?.errors ?? {}).sort()) === JSON.stringify(Object.keys(nr.json?.errors ?? {}).sort()), { laravel: lr.json?.errors, node: nr.json?.errors })
-  else if (lr.status === 302 || lr.status === 303) check(group, name + ' — same redirect', lr.location === nr.location, { laravel: lr.location, node: nr.location })
+  else if (lr.status === 302 || lr.status === 303) check(group, name + ' — same redirect', loc(lr.location) === loc(nr.location), { laravel: lr.location, node: nr.location })
   else if (![419, 403, 500].includes(lr.status)) check(group, name + ' — same response body, byte for byte', lr.text === nr.text, { laravel: lr.text.slice(0, 700), node: nr.text.slice(0, 700) })
   const d = diff(shape(lch), shape(nch))
   check(group, name + ' — same rows written, column for column', d === null, d)

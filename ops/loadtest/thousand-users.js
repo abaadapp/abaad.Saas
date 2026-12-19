@@ -90,11 +90,23 @@ export function setup() {
             throw new Error('تعذّر دخول حسابٍ وهميّ: ' + res.status);
         }
 
+        /*
+         * الصندوق يُفتح مرّةً هنا بجلسة الحساب: `/pos` بلا جهازٍ مسجَّل يحوّل إلى
+         * الإعداد، وأوّلُ فتحٍ لمتجرٍ بفرعٍ واحد يسجّل جهازه ويضع كعكته. فتُحمل
+         * الكعكة مع الجلسة، وكلُّ المستخدمين الوهميّين على الحساب صندوقٌ واحد.
+         * وما لم يُفتح (متجرٌ بفروعٍ عدّة أو بلا صلاحيّة) يُترك صندوقه بلا عدّه فشلًا.
+         */
+        const till = http.get(BASE + '/pos', { jar, redirects: 5, headers: { Accept: 'text/html' } });
+        const hasTill = till.status === 200 && !/\/pos\/setup/.test(till.url);
+        if (!hasTill) {
+            console.warn('حسابٌ بلا صندوقٍ مسجَّل — صفحة الصندوق تُترك له: ' + pair.slice(0, at));
+        }
+
         const cookies = {};
         const all = jar.cookiesForURL(BASE + '/');
         Object.keys(all).forEach((k) => (cookies[k] = all[k][0]));
 
-        return cookies;
+        return { cookies, hasTill };
     });
 }
 
@@ -105,7 +117,7 @@ function page(name, path, cookies) {
 }
 
 export default function (sessions) {
-    const cookies = sessions[(__VU - 1) % sessions.length];
+    const { cookies, hasTill } = sessions[(__VU - 1) % sessions.length];
     const kind = __VU % 10;
 
     if (kind === 0) {
@@ -122,7 +134,7 @@ export default function (sessions) {
     if (kind <= 4) {
         /* صندوق بيع مفتوح: الصفحة مرّةً ثمّ نبضُ التحديث كما يفعل المتصفّح */
         group('till', () => {
-            if (__ITER === 0) {
+            if (__ITER === 0 && hasTill) {
                 page('pos', '/pos', cookies);
             }
             page('stamp', '/admin/live/stamp', cookies);

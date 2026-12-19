@@ -59,6 +59,9 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
     /** من ينادي `lockShelves` — وحالتُه في هذا الملفّ */
     private const CALLERS = [
         'app/Http/Controllers/Admin/BoutiqueController.php' => 'test_linking_goods_to_a_boutique_locks_their_shelves_before_the_boutique',
+        'app/Http/Controllers/Admin/Inventory/StockAdjustmentController.php' => 'test_a_stock_adjustment_locks_its_shelf_before_the_shop_and_before_it_writes',
+        'app/Http/Controllers/Admin/InventoryController.php' => 'test_a_stocktake_locks_its_shelves_before_the_shop_and_before_it_writes',
+        'app/Http/Controllers/Admin/ProductImportExportController.php' => 'test_a_product_import_and_its_undo_lock_their_shelves_before_the_shop_and_before_they_write',
         'app/Support/BoutiqueDues.php' => 'test_a_piece_back_on_the_shelf_locks_its_shelf_before_the_shop',
         'app/Support/BoutiqueReturns.php' => 'test_an_unverified_boutique_piece_received_later_locks_its_shelf_then_the_shop_then_its_row',
         'app/Support/BranchTransfers.php' => 'test_a_transfer_carried_out_at_once_locks_its_shelves_before_it_numbers_under_the_shop',
@@ -722,6 +725,86 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         $this->assertNotNull($shelf, 'الاعتماد لم يقفل رفوفه بـlockShelves');
         $this->assertLessThan($shop, $shelf, "الاعتماد مسّ المتجرَ قبل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
         $this->assertLessThan($write, $shop, "الاعتماد كتب قبل أن يقفل المتجر:\n".implode("\n", array_slice($seen, 0, $write + 1)));
+    }
+
+    /** تعديلُ المخزون اليدويّ: يقفل رفَّ الصنف قبل المتجر وقبل أوّل كتابة */
+    public function test_a_stock_adjustment_locks_its_shelf_before_the_shop_and_before_it_writes(): void
+    {
+        $item = $this->product('وردة', 10);
+        $branch = Branch::where('business_id', $this->shop->id)->firstOrFail();
+
+        [$shelf, $shop, $seen] = $this->order(fn () => $this->post(route('admin.inventory.adjustments.store'), [
+            'branch_id' => $branch->id, 'product_id' => $item->id, 'quantity_delta' => 3, 'reason' => 'تصحيح', 'adjusted_at' => '2027-02-10',
+        ])->assertSessionHasNoErrors());
+        $write = $this->firstWrite($seen);
+
+        $this->assertNotNull($shop, 'الضابط: التعديل لم يمسّ المتجر');
+        $this->assertNotNull($write, 'الضابط: التعديل لم يكتب شيئًا');
+        $this->assertNotNull($shelf, 'التعديل لم يقفل الرفَّ بـlockShelves');
+        $this->assertLessThan($shop, $shelf, "التعديل مسّ المتجرَ قبل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
+        $this->assertLessThan($write, $shop, "التعديل كتب قبل أن يقفل المتجر:\n".implode("\n", array_slice($seen, 0, $write + 1)));
+    }
+
+    /** الجرد: يقفل رفوفَ ما عُدّ قبل المتجر وقبل أوّل كتابة */
+    public function test_a_stocktake_locks_its_shelves_before_the_shop_and_before_it_writes(): void
+    {
+        $a = $this->product('أ', 10);
+        $b = $this->product('ب', 10);
+        $branch = Branch::where('business_id', $this->shop->id)->firstOrFail();
+
+        $locked = [];
+        DB::listen(function (QueryExecuted $q) use (&$locked) {
+            if (str_starts_with(strtolower($q->sql), 'select "id" from "products"') && str_contains(strtolower($q->sql), 'order by "id"')) {
+                $locked[] = array_map('intval', array_slice($q->bindings, 1));
+            }
+        });
+        [$shelf, $shop, $seen] = $this->order(fn () => $this->post(route('admin.inventory.stocktake.apply'), [
+            'branch_id' => $branch->id, 'counts' => [$b->id => 90, $a->id => 90],
+        ])->assertSessionHasNoErrors());
+        $write = $this->firstWrite($seen);
+
+        $this->assertNotNull($shop, 'الضابط: الجرد لم يمسّ المتجر');
+        $this->assertNotNull($write, 'الضابط: الجرد لم يكتب شيئًا');
+        $this->assertNotNull($shelf, 'الجرد لم يقفل رفوفه بـlockShelves');
+        $this->assertLessThan($shop, $shelf, "الجرد مسّ المتجرَ قبل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
+        $this->assertLessThan($write, $shop, "الجرد كتب قبل أن يقفل المتجر:\n".implode("\n", array_slice($seen, 0, $write + 1)));
+        $this->assertSame([(int) $a->id, (int) $b->id], $locked[0] ?? [], 'الرفوفُ بنداءٍ واحدٍ بترتيب الرقم');
+    }
+
+    /** استيرادُ المنتجات والتراجعُ عنه: الرفوفُ ثمّ المتجرُ قبل أوّل كتابة */
+    public function test_a_product_import_and_its_undo_lock_their_shelves_before_the_shop_and_before_they_write(): void
+    {
+        $existing = $this->product('قائم', 10);
+        $branch = Branch::where('business_id', $this->shop->id)->firstOrFail();
+        $rows = [
+            ['status' => 'update', 'targetId' => $existing->id, 'categoryId' => null, 'category' => '', 'name' => 'قائم', 'sku' => '', 'barcode' => '', 'price' => 10, 'cost' => 1, 'alertQty' => 0, 'tax' => null, 'discount' => 0, 'active' => true, 'quantity' => 12],
+            ['status' => 'new', 'categoryId' => null, 'category' => '', 'name' => 'جديد', 'sku' => 'NEW-1', 'barcode' => '', 'price' => 9, 'cost' => 5, 'alertQty' => 1, 'tax' => null, 'discount' => 0, 'active' => true, 'quantity' => 10],
+        ];
+        $controller = app(\App\Http\Controllers\Admin\ProductImportExportController::class);
+        $import = new \ReflectionMethod($controller, 'importRows');
+        $added = $updated = 0;
+        $undo = ['created' => [], 'created_categories' => [], 'updated' => [], 'created_branch' => []];
+
+        [$shelf, $shop, $seen] = $this->order(function () use ($import, $controller, $rows, $branch, &$added, &$updated, &$undo) {
+            $import->invokeArgs($controller, [['rows' => $rows, 'file' => 'f.csv', 'branch_columns' => []], (int) $this->shop->id, (int) $branch->id, 'f.csv', &$added, &$updated, &$undo]);
+        });
+        $write = $this->firstWrite($seen);
+
+        $this->assertNotNull($shop, 'الضابط: الاستيراد لم يمسّ المتجر');
+        $this->assertNotNull($write, 'الضابط: الاستيراد لم يكتب شيئًا');
+        $this->assertNotNull($shelf, 'الاستيراد لم يقفل رفوفه بـlockShelves');
+        $this->assertLessThan($shop, $shelf, "الاستيراد مسّ المتجرَ قبل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
+        $this->assertLessThan($write, $shop, "الاستيراد كتب قبل أن يقفل المتجر:\n".implode("\n", array_slice($seen, 0, $write + 1)));
+
+        \App\Models\ImportBatch::create(['business_id' => $this->shop->id, 'type' => 'products', 'file' => 'f.csv', 'payload' => $undo]);
+        [$shelf, $shop, $seen] = $this->order(fn () => $this->post(route('admin.products.import.undo'))->assertSessionHasNoErrors());
+        $write = $this->firstWrite($seen);
+
+        $this->assertNotNull($shop, 'الضابط: التراجع لم يمسّ المتجر');
+        $this->assertNotNull($write, 'الضابط: التراجع لم يكتب شيئًا');
+        $this->assertNotNull($shelf, 'التراجع لم يقفل رفوفه بـlockShelves');
+        $this->assertLessThan($shop, $shelf, "التراجع مسّ المتجرَ قبل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
+        $this->assertLessThan($write, $shop, "التراجع كتب قبل أن يقفل المتجر:\n".implode("\n", array_slice($seen, 0, $write + 1)));
     }
 
     public function test_every_caller_has_its_case(): void

@@ -76,6 +76,8 @@ final class GoodsReceipts
              * كان «آخرُ رقم + ١» يُقرأ بلا قفل: ورقتان لأمرين مختلفين في اللحظة نفسها تقرآن الرقمَ نفسه،
              * فتسقط الثانية بخرق الفهرس الفريد (٥٠٠). وانظر `approve` لقاعدة ترتيب الأقفال.
              */
+            // والرفوفُ قبل المتجر كما يأخذها البيع: بنودُ السند تحمل مفتاحَ الصنف، فلو سبقها المتجر لانتظرت رفًّا يمسكه بيعٌ ينتظر المتجر
+            StockLedger::lockShelves((int) $po->business_id, $po->items()->pluck('product_id')->filter()->map(fn ($id) => (int) $id)->all());
             \App\Models\Business::whereKey($po->business_id)->lockForUpdate()->first();
 
             /*

@@ -45,6 +45,9 @@ jobs:
           rm -rf node_modules tests
           python3 ../../node-migration/laravel-patches/apply.py "$PWD"
 
+      - name: Repository packages (the shared resources/js resolves them from the repository root)
+        run: npm ci --no-audit --no-fund
+
       - name: AdonisJS — compiled server and built frontend
         working-directory: node-migration/server
         run: |

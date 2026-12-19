@@ -92,7 +92,13 @@ if [ ! -f .env ]; then
   echo "created server/.env"
 fi
 mkdir -p tmp
-[ -f public/assets/.vite/manifest.json ] || { npx vite build >/dev/null 2>&1 && echo "adonis frontend built"; }
+# واجهة AdonisJS تستورد من resources/js المشترك (رابط رمزيّ)، فتُحَلّ حزمها من node_modules في جذر المستودع
+[ -d "$REPO/node_modules/@inertiajs/react" ] || (cd "$REPO" && npm ci --no-audit --no-fund --silent)
+if [ ! -f public/assets/.vite/manifest.json ]; then
+  # فشلُ البناء يوقف الإعداد — لا يُبتلع
+  npx vite build > "$POC/results/adonis-vite.log" 2>&1 || { tail -20 "$POC/results/adonis-vite.log"; echo "adonis frontend build FAILED"; exit 1; }
+  echo "adonis frontend built"
+fi
 cd "$POC"
 
 say "البذور الاصطناعيّة والثوابت المولَّدة من Laravel"

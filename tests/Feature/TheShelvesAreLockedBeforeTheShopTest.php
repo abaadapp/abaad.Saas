@@ -58,6 +58,7 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
         'app/Support/BoutiqueReturns.php' => 'test_an_unverified_boutique_piece_received_later_locks_its_shelf_then_the_shop_then_its_row',
         'app/Support/BranchTransfers.php' => 'test_a_transfer_carried_out_at_once_locks_its_shelves_before_it_numbers_under_the_shop',
         'app/Support/CustomerInvoices.php' => 'test_an_invoice_locks_its_shelves_before_it_writes_or_touches_the_shop',
+        'app/Support/GoodsReceipts.php' => 'test_approving_a_receipt_locks_its_shelves_before_the_shop_and_before_it_writes',
         'app/Support/InvoiceDeliveries.php' => 'test_a_delivery_note_and_its_cancellation_lock_their_shelves_before_the_shop',
         'app/Support/InvoiceStock.php' => 'test_an_invoice_that_takes_stock_locks_all_it_moves_before_the_shop_on_issue_and_on_cancel',
         'app/Support/OrderCorrection.php' => 'test_a_cancel_locks_every_shelf_it_returns_to_then_its_coupon_then_the_shop_before_it_writes',
@@ -674,6 +675,30 @@ class TheShelvesAreLockedBeforeTheShopTest extends TestCase
     }
 
     /** وكلُّ من ينادي `lockShelves` في التطبيق له حالةٌ هنا — بابٌ جديدٌ يُناديه يُسأل عن ترتيبه */
+
+    /** اعتمادُ استلام البضاعة: يقفل رفوفَ أصنافه قبل المتجر وقبل أوّل كتابة */
+    public function test_approving_a_receipt_locks_its_shelves_before_the_shop_and_before_it_writes(): void
+    {
+        $item = $this->product('وردة', 10);
+        $supplier = \App\Models\Supplier::create(['business_id' => $this->shop->id, 'name' => 'مورّد']);
+        $branch = Branch::where('business_id', $this->shop->id)->firstOrFail();
+        $po = \App\Models\PurchaseOrder::create([
+            'business_id' => $this->shop->id, 'branch_id' => $branch->id, 'number' => 'PO-0001', 'supplier_id' => $supplier->id,
+            'supplier_name' => $supplier->name, 'status' => 'مُرسل', 'total' => 30, 'ordered_at' => now(),
+        ]);
+        \App\Models\PurchaseOrderItem::create(['purchase_order_id' => $po->id, 'product_id' => $item->id, 'name' => 'وردة', 'cost' => 6, 'quantity' => 5, 'units_per_purchase_unit' => 1]);
+        $note = \App\Support\GoodsReceipts::record($po->fresh('items'), [$po->items()->first()->id => 5], [], $this->owner);
+
+        [$shelf, $shop, $seen] = $this->order(fn () => \App\Support\GoodsReceipts::approve($note, $this->owner));
+        $write = $this->firstWrite($seen);
+
+        $this->assertNotNull($shop, 'الضابط: الاعتماد لم يمسّ المتجر');
+        $this->assertNotNull($write, 'الضابط: الاعتماد لم يكتب شيئًا');
+        $this->assertNotNull($shelf, 'الاعتماد لم يقفل رفوفه بـlockShelves');
+        $this->assertLessThan($shop, $shelf, "الاعتماد مسّ المتجرَ قبل الرفّ:\n".implode("\n", array_slice($seen, 0, $shop + 1)));
+        $this->assertLessThan($write, $shop, "الاعتماد كتب قبل أن يقفل المتجر:\n".implode("\n", array_slice($seen, 0, $write + 1)));
+    }
+
     public function test_every_caller_has_its_case(): void
     {
         $callers = [];

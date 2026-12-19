@@ -71,6 +71,16 @@ final class GoodsReceipts
     {
         return DB::transaction(function () use ($po, $lines, $data, $by) {
             /*
+             * المتجرُ قبل أوّل كتابة — ورقمُ GRN يُحسب تحت القفل.
+             *
+             * كان «آخرُ رقم + ١» يُقرأ بلا قفل: ورقتان لأمرين مختلفين في اللحظة نفسها تقرآن الرقمَ نفسه،
+             * فتسقط الثانية بخرق الفهرس الفريد (٥٠٠). وانظر `approve` لقاعدة ترتيب الأقفال.
+             */
+            // والرفوفُ قبل المتجر كما يأخذها البيع: بنودُ السند تحمل مفتاحَ الصنف، فلو سبقها المتجر لانتظرت رفًّا يمسكه بيعٌ ينتظر المتجر
+            StockLedger::lockShelves((int) $po->business_id, $po->items()->pluck('product_id')->filter()->map(fn ($id) => (int) $id)->all());
+            \App\Models\Business::whereKey($po->business_id)->lockForUpdate()->first();
+
+            /*
              * والمتبقّي يُقرأ تحت قفل — ومن المعتمَد وحده.
              *
              * `remaining` مبنيٌّ على `received_quantity`، وهو لا يتحرّك إلّا
@@ -197,6 +207,18 @@ final class GoodsReceipts
     public static function approve(GoodsReceiptNote $note, ?User $by = null): GoodsReceiptNote
     {
         return DB::transaction(function () use ($note, $by) {
+            /*
+             * المتجرُ قبل أوّل كتابة.
+             *
+             * إدراجُ حركة المخزون يمسك صفَّ المتجر بقفل مشاركة (المفتاح الأجنبيّ)، ثمّ يطلب `Ledger::post`
+             * قفلَه كاملًا: اعتمادان في اللحظة نفسها يمسك كلٌّ منهما المشاركةَ وينتظر الآخر فيسقط أحدهما (40P01).
+             * فيؤخذ القفلُ قبل أوّل كتابة — لكن بعد رفوف الأصناف التي ستدخلها: ترتيبُ الأقفال المعتمد في كلّ البيع
+             * (`StockLedger::lockShelves`: الرفوف ثمّ المتجر)، وقلبُه يُسقط اعتمادًا وبيعةً للصنف نفسه معًا.
+             * ثمّ الورقة ثمّ الأمر.
+             */
+            StockLedger::lockShelves($note->business_id, $note->items()->pluck('product_id')->all());
+            \App\Models\Business::whereKey($note->business_id)->lockForUpdate()->first();
+
             $locked = GoodsReceiptNote::where('business_id', $note->business_id)
                 ->lockForUpdate()->findOrFail($note->id);
 

@@ -1,0 +1,16 @@
+#!/bin/bash
+# تشغيل app2 عند الحاجة وإيقافه بعد الاختبار.   app2ctl start | stop | status
+# start يرفض إن: وُجد تكاملٌ حيّ، أو كانت الذاكرة المتاحة أقلّ من الحدّ، أو كنّا في نافذة النسخ الليليّة.
+set -u
+MIN_AVAILABLE_MB=380
+case "${1:-status}" in
+  start)
+    /usr/local/lib/abaad-app2/preflight-integrations.sh /etc/abaad-app2/laravel.env || exit 1
+    avail=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+    [ "$avail" -ge "$MIN_AVAILABLE_MB" ] || { echo "REFUSED: الذاكرة المتاحة ${avail}MB أقلّ من ${MIN_AVAILABLE_MB}MB — الإنتاج أوّلًا"; exit 1; }
+    hm=$(date -u +%H%M); if [ "$hm" -ge 2230 ] || [ "$hm" -lt 0030 ]; then echo "REFUSED: نافذة النسخ الليليّة (22:30–00:30 UTC)"; exit 1; fi
+    systemctl start abaad-app2.target && echo "app2 started (يتوقّف وحده بعد 4 ساعات أو عند 22:30 UTC)" ;;
+  stop)   systemctl stop abaad-app2.target && echo "app2 stopped" ;;
+  status) systemctl is-active abaad-app2-node.service abaad-app2-php.service; systemctl show abaad-app2-node.service abaad-app2-php.service -p MemoryCurrent -p CPUUsageNSec 2>/dev/null ;;
+  *) echo "usage: app2ctl start|stop|status"; exit 2 ;;
+esac

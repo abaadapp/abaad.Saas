@@ -1,0 +1,75 @@
+name: app2 Build
+
+# يبني حزمة app2 (واجهة Laravel + AdonisJS مبنيًّا) داخل GitHub Actions حتى لا يُبنى شيء على الخادم.
+# تشغيل يدويّ (أو عند تغيّر ملفّات التجهيز)، من فرع migration/nodejs فقط. **لا يتّصل بأيّ خادم ولا يملك أسرارًا ولا ينشر**:
+# ناتجه ملفٌّ مضغوط يُحمَّل من صفحة التشغيل. نقلُه إلى الخادم خطوةٌ منفصلة بموافقة المالك
+# (انظر node-migration/deploy/app2/README.md).
+
+on:
+  workflow_dispatch:
+  # ويُعاد البناء حين تتغيّر ملفّات التجهيز نفسها — للتأكّد أنّ الحزمة ما زالت تُبنى. لا نشر في الحالتين.
+  push:
+    branches: [migration/nodejs]
+    paths: ['.github/workflows/app2-build.yml', 'node-migration/deploy/**']
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: Build app2 bundle (no deploy)
+    if: github.ref_name == 'migration/nodejs'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_pgsql, mbstring, intl, bcmath, gd, zip
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Laravel copy — production dependencies and built frontend
+        run: |
+          mkdir -p bundle/laravel
+          git archive HEAD -- . ':(exclude)node-migration' ':(exclude).github' | tar -x -C bundle/laravel
+          cd bundle/laravel
+          composer install --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader
+          npm ci --no-audit --no-fund
+          npm run build
+          rm -rf node_modules tests
+          python3 ../../node-migration/laravel-patches/apply.py "$PWD"
+
+      - name: AdonisJS — compiled server and built frontend
+        working-directory: node-migration/server
+        run: |
+          npm ci --no-audit --no-fund
+          npx vite build
+          node ace build
+          cd build && npm ci --omit=dev --no-audit --no-fund
+
+      - name: Assemble
+        run: |
+          mkdir -p bundle/node
+          cp -R node-migration/server/build/. bundle/node/
+          mkdir -p bundle/node/public && cp -R node-migration/server/public/. bundle/node/public/
+          cp -R node-migration/deploy/app2 bundle/deploy
+          git rev-parse HEAD > bundle/SOURCE_COMMIT
+          # لا ملفّ بيئة ولا سرّ يدخل الحزمة
+          if find bundle -name '.env' -o -name '*.pem' -o -name 'pg-password.txt' | grep -q .; then echo "secret-like file in bundle"; exit 1; fi
+          tar -czf app2-bundle.tgz -C bundle .
+          sha256sum app2-bundle.tgz | tee app2-bundle.tgz.sha256
+          ls -lh app2-bundle.tgz
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app2-bundle
+          path: |
+            app2-bundle.tgz
+            app2-bundle.tgz.sha256
+          retention-days: 7

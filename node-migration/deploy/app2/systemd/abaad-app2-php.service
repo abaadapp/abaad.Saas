@@ -1,0 +1,38 @@
+# PHP-FPM مستقلّ لنسخة Laravel في app2 — عمليّة رئيسيّة خاصّة، فلا يُعاد تحميل php8.4-fpm الخاصّ بالإنتاج ولا يُمسّ إعداده.
+[Unit]
+Description=ABAAD app2 (Laravel copy, PHP-FPM, staging)
+After=network.target postgresql.service
+PartOf=abaad-app2.target
+
+[Service]
+Type=notify
+User=abaad-app2
+Group=abaad-app2
+RuntimeDirectory=abaad-app2
+RuntimeDirectoryMode=0750
+ExecStart=/usr/sbin/php-fpm8.4 --nodaemonize --fpm-config /etc/abaad-app2/php-fpm.conf
+ExecReload=/bin/kill -USR2 $MAINPID
+Restart=on-failure
+RuntimeMaxSec=4h
+
+MemoryHigh=200M
+MemoryMax=240M
+MemorySwapMax=0
+CPUQuota=40%
+CPUWeight=20
+IOWeight=20
+Nice=10
+OOMScoreAdjust=900
+TasksMax=32
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/www/abaad-app2/laravel/storage /var/www/abaad-app2/laravel/bootstrap/cache /var/www/abaad-app2/storage
+InaccessiblePaths=/var/www/abaad /var/backups/abaad /root
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=abaad-app2.target

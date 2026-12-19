@@ -1,0 +1,6 @@
+[Unit]
+Description=Stop ABAAD app2 before the nightly backup window
+
+[Service]
+Type=oneshot
+ExecStart=/bin/systemctl stop abaad-app2.target

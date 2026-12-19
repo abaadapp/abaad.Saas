@@ -13,9 +13,10 @@
 import os, shutil, sys
 
 here = os.path.dirname(os.path.abspath(__file__))
-base = os.path.join(os.path.dirname(here), 'laravel-ref')
+# الهدف: laravel-ref/ افتراضًا، أو مسارٌ يُعطى (حزمة app2 التي يبنيها GitHub Actions)
+base = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.path.join(os.path.dirname(here), 'laravel-ref')
 if not os.path.isfile(os.path.join(base, 'artisan')):
-    sys.exit('laravel-ref/ غير موجود — شغّل setup.sh أوّلًا')
+    sys.exit(base + ' غير موجود — شغّل setup.sh أوّلًا')
 
 for rel in ['app/Support/Session/MergingDatabaseSessionHandler.php', 'app/Http/Middleware/RejectUnknownSessionId.php']:
     os.makedirs(os.path.dirname(os.path.join(base, rel)), exist_ok=True)

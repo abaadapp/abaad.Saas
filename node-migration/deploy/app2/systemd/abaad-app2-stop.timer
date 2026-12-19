@@ -1,0 +1,10 @@
+# النسخة اليوميّة 23:00 UTC وتمرين الاستعادة بعدها: app2 يُوقَف قبلها بنصف ساعة مهما كان.
+[Unit]
+Description=Stop ABAAD app2 at 22:30 UTC daily
+
+[Timer]
+OnCalendar=*-*-* 22:30:00 UTC
+Persistent=false
+
+[Install]
+WantedBy=timers.target

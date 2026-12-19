@@ -680,6 +680,15 @@ final class BoutiqueReturns
     public static function receipt(Business $business, Boutique $boutique, float $amount, string $method, string $reference): float
     {
         return DB::transaction(function () use ($business, $boutique, $amount, $method, $reference) {
+            /*
+             * المتجرُ قبل أوّل كتابة — ثمّ صفوفُ البوتيك.
+             *
+             * الإدراجُ هنا يمسك صفَّ المتجر بقفل مشاركة (المفتاح الأجنبيّ) ثمّ يطلب `Ledger::post` قفلَه كاملًا.
+             * وبوتيكان مختلفان لا يتشاركان قفلَ صفوفٍ، فيدان معًا تمسك كلٌّ المشاركةَ وتنتظر الأخرى —
+             * فتُسقط القاعدةُ إحداهما (40P01). فيؤخذ القفلُ أوّلًا: الثانية تنتظر الأولى ثمّ تُكتب.
+             */
+            Business::whereKey($business->id)->lockForUpdate()->first();
+
             $claims = BoutiqueReturn::where('business_id', $business->id)->where('boutique_id', $boutique->id)
                 ->where('status', BoutiqueReturn::CLAIM)->orderBy('id')->lockForUpdate()->get();
 
@@ -778,6 +787,15 @@ final class BoutiqueReturns
     public static function offset(Business $business, Boutique $boutique, BoutiqueSettlement $target): float
     {
         return DB::transaction(function () use ($business, $boutique, $target) {
+            /*
+             * المتجرُ قبل أوّل كتابة — ثمّ صفوفُ البوتيك.
+             *
+             * الإدراجُ هنا يمسك صفَّ المتجر بقفل مشاركة (المفتاح الأجنبيّ) ثمّ يطلب `Ledger::post` قفلَه كاملًا.
+             * وبوتيكان مختلفان لا يتشاركان قفلَ صفوفٍ، فيدان معًا تمسك كلٌّ المشاركةَ وتنتظر الأخرى —
+             * فتُسقط القاعدةُ إحداهما (40P01). فيؤخذ القفلُ أوّلًا: الثانية تنتظر الأولى ثمّ تُكتب.
+             */
+            Business::whereKey($business->id)->lockForUpdate()->first();
+
             $expense = $target->expense_id ? Expense::whereKey($target->expense_id)->lockForUpdate()->first() : null;
 
             if ((int) $target->business_id !== (int) $business->id || (int) $target->boutique_id !== (int) $boutique->id

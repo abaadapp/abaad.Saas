@@ -6,6 +6,7 @@ use App\Models\Business;
 use App\Models\Currency;
 use App\Models\Customer;
 use App\Models\CustomerInvoice;
+use App\Models\JournalEntry;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Setting;
@@ -170,15 +171,15 @@ class TwoHandsBillingTheMonthAtOnceBothFinishTest extends TestCase
         $this->assertEqualsCanonicalizing($ids, DB::table('customer_invoice_orders')->pluck('order_id')->map(fn ($v) => (int) $v)->all());
         $this->assertSame(320000, (int) round($invoices->sum('total') * 1000));
         // ولا قيدَ ثانٍ للإيراد: ما كُتب عند البيع وحده
-        $this->assertSame($entriesBefore, \App\Models\JournalEntry::where('business_id', $this->shop->id)->count());
-        $numbers = \App\Models\JournalEntry::where('business_id', $this->shop->id)->pluck('number')->all();
+        $this->assertSame($entriesBefore, JournalEntry::where('business_id', $this->shop->id)->count());
+        $numbers = JournalEntry::where('business_id', $this->shop->id)->pluck('number')->all();
         $this->assertCount(count($numbers), array_unique($numbers), 'رقمُ JV مكرّر');
     }
 
     public function test_two_hands_billing_orders_of_one_product_at_the_same_moment_both_finish(): void
     {
         $ids = [$this->sell(8), $this->sell(12), $this->sell(5), $this->sell(7)];
-        $entriesBefore = \App\Models\JournalEntry::where('business_id', $this->shop->id)->count();
+        $entriesBefore = JournalEntry::where('business_id', $this->shop->id)->count();
 
         $startAt = microtime(true) + 4;
         $said = $this->finish([
@@ -193,7 +194,7 @@ class TwoHandsBillingTheMonthAtOnceBothFinishTest extends TestCase
     public function test_two_hands_billing_orders_of_different_products_at_the_same_moment_both_finish(): void
     {
         [$first, $second] = $this->orders();
-        $entriesBefore = \App\Models\JournalEntry::where('business_id', $this->shop->id)->count();
+        $entriesBefore = JournalEntry::where('business_id', $this->shop->id)->count();
 
         $startAt = microtime(true) + 4;
         $said = $this->finish([

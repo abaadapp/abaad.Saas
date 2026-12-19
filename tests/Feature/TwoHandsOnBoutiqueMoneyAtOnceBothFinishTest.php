@@ -17,6 +17,7 @@ use App\Models\RecipeItem;
 use App\Models\Setting;
 use App\Models\User;
 use App\Support\BoutiqueDues;
+use App\Support\BoutiqueReturns;
 use App\Support\Boutiques;
 use App\Support\Ledger;
 use App\Support\OrderCorrection;
@@ -212,7 +213,7 @@ class TwoHandsOnBoutiqueMoneyAtOnceBothFinishTest extends TestCase
         $b = $this->boutique('سلمى');
         $this->claim($a);
         $this->claim($b);
-        $open = fn (Boutique $x) => round(\App\Support\BoutiqueReturns::claims($this->shop->id, $x->id)->sum(fn ($c) => \App\Support\BoutiqueReturns::remaining($c)), 3);
+        $open = fn (Boutique $x) => round(BoutiqueReturns::claims($this->shop->id, $x->id)->sum(fn ($c) => BoutiqueReturns::remaining($c)), 3);
         $this->assertGreaterThan(0, $open($a));
 
         $receipt = fn (Boutique $x) => sprintf('App\\Support\\BoutiqueReturns::receipt(App\\Models\\Business::find(%d), App\\Models\\Boutique::find(%d), %s, "نقدي", "إيصال %d");', $this->shop->id, $x->id, var_export($open($x), true), $x->id);

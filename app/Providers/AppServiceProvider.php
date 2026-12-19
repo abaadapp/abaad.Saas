@@ -13,6 +13,7 @@ use App\Support\MarketingSettings;
 use App\Support\MigrationLockTimeout;
 use App\Support\PlatformConfig;
 use App\Support\ProductionGuard;
+use App\Support\Session\OwnerCheckedDatabaseSessionHandler;
 use App\Support\TillTicket;
 use App\Support\Website\Domain\CustomDomainProvider;
 use App\Support\Website\Domain\ManualDnsProvider;
@@ -68,6 +69,17 @@ class AppServiceProvider extends ServiceProvider
 
         // إعدادات المنصة تُطبَّق على النظام — لا تُحفظ وتُنسى (انظر PlatformConfig)
         PlatformConfig::apply();
+
+        /*
+         * جلسةٌ أُلغيت لا يُعيدها طلبٌ كان جاريًا لحظةَ إلغائها (`OwnerCheckedDatabaseSessionHandler`).
+         * والاسمُ يبقى `database`: منه يعرف `UserSessions` و`AccountRecoveryController` أنّ للجلسات جدولًا يُحذف منه.
+         */
+        $this->callAfterResolving('session', fn ($sessions) => $sessions->extend('database', fn ($app) => new OwnerCheckedDatabaseSessionHandler(
+            $app['db']->connection($app['config']->get('session.connection')),
+            $app['config']->get('session.table'),
+            $app['config']->get('session.lifetime'),
+            $app,
+        )));
 
         /*
          * وذاكرةُ الإعدادات تموت مع الطلب — وعاملُ الطابور لا طلبَ له.

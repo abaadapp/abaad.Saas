@@ -71,7 +71,8 @@ class CustomerController extends Controller
                 ['label' => __('إجمالي المشتريات'), 'value' => Demo::money($stats['total_purchases']), 'icon' => 'wallet', 'color' => 'info', 'hint' => __('الإجمالي الحالي')],
                 ['label' => __('متوسط الإنفاق'), 'value' => Demo::money($stats['avg_spend']), 'icon' => 'calculator', 'color' => 'primary', 'hint' => __('الإجمالي الحالي')],
             ],
-            'branches' => Demo::branches(),
+            // الصفحةُ تقرأ اسمَ الفرع ورقمَه وحدهما — لا عدَّ طلباتٍ ولا أجهزة
+            'branches' => Demo::branchChoices(),
             'currentBranchId' => Demo::currentBranchId(),
         ] + array_filter([
             // «بوابة عملاء RIBBON» — لمتجر سعود ومن يشارك فيه، وسواهم لا مفتاحَ في صفحتهم

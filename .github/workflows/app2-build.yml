@@ -60,7 +60,9 @@ jobs:
         run: |
           mkdir -p bundle/node
           cp -R node-migration/server/build/. bundle/node/
-          mkdir -p bundle/node/public && cp -R node-migration/server/public/. bundle/node/public/
+          # ace build ينسخ public/ وقد حلّ روابطه (brand، fonts) إلى مجلّدات؛ نكمل بالمبنيّ (assets) والروابط محلولةً كذلك
+          mkdir -p bundle/node/public && cp -RL node-migration/server/public/. bundle/node/public/
+          test -f bundle/node/public/assets/.vite/manifest.json
           cp -R node-migration/deploy/app2 bundle/deploy
           git rev-parse HEAD > bundle/SOURCE_COMMIT
           # لا ملفّ بيئة ولا سرّ يدخل الحزمة

@@ -148,10 +148,16 @@ class Transaction extends Model
      * فاحتمال أن تحمل معاملتان المرجع نفسه يبلغ النصف بعد ٢٣٥ معاملة. وهو
      * عطبُ ترقيم الفواتير نفسه الذي أُصلح هناك وبقي هنا — وفي دفترٍ ماليّ
      * مرجعان متطابقان يعنيان أن التاجر لا يعرف أيّ صفٍّ يُصحّح.
+     *
+     * ويُحسب تحت قفل المتجر، والمحذوفُ يُعدّ: «آخرُ مرجع + ١» بلا قفل يأخذه طلبان في اللحظة نفسها،
+     * وحركةٌ في السلّة تُستعاد بمرجعها فلا تأخذه حركةٌ جديدة. والقفلُ هنا لا يُغني البابَ عن أخذه قبل
+     * أوّل كتابةٍ له (`ExpenseController::store`): من أمسكه أصلًا لا ينتظر، ومن لم يُمسكه يأخذه حتى نهاية معاملته.
      */
     public static function nextReference(int $businessId): string
     {
-        $last = static::where('business_id', $businessId)
+        Business::whereKey($businessId)->lockForUpdate()->first();
+
+        $last = static::withTrashed()->where('business_id', $businessId)
             ->where('reference', 'like', 'TRX-%')
             ->orderByDesc('id')
             ->value('reference');

@@ -23,7 +23,7 @@ import type pg from 'pg'
 import { K, pocRoot } from '../t4/env.js'
 import type { LaravelUser } from '../t4/session.js'
 import { normalizeNumbers } from '../t2/expense.js'
-import { amount3, baisa, documentTax, float14, round3 } from './money.js'
+import { amount3, baisa, documentTax, float14, lineTax, round3 } from './money.js'
 import { may } from '../t4/permissions.js'
 import { quote, rulesFrom, type Rules } from './loyalty.js'
 
@@ -56,14 +56,14 @@ const fill = (t: string, vars: Record<string, string | number>) => Object.entrie
 
 const ALLOWED = ['items', 'payment_method', 'delivery_fee', 'coupon_code', 'client_uuid', 'expected_total',
   'customer', 'customer_id', 'customer_phone', 'customer_language', 'block_override_reason', 'redeem_points', 'redeem_discount', 'loyalty_rules',
-  'credit', 'paid_now', 'credit_override_reason']
+  'credit', 'paid_now', 'credit_override_reason', 'due_at']
 const ITEM_ALLOWED = ['id', 'name', 'qty', 'note', 'price']
 
 export type SaleInput = {
   items: { id: number | null; name: string; qty: number; note: string | null }[]
   payment_method: string; delivery_fee: any; coupon_code: string | null; client_uuid: string | null; expected_total: any
   customer: string | null; customer_id: number | null; customer_phone: string | null; customer_language: string | null; block_override_reason: string | null
-  redeem_points: number; redeem_discount: number | null; credit: boolean; paid_now: number; credit_override_reason: string | null
+  redeem_points: number; redeem_discount: number | null; credit: boolean; paid_now: number; credit_override_reason: string | null; due_at: string | null
 }
 
 /** وسطاء web (Trim، فارغ→null، NormalizeNumbers) ثمّ قواعد `$request->validate` للحقول المنقولة */
@@ -114,6 +114,13 @@ export function readInput(raw: Record<string, any>): SaleInput {
     if (!isNumeric(b[k])) bad[k] = ['numeric']
     else if (Number(b[k]) < 0) bad[k] = ['min']
   }
+  // due_at: قاعدة `date` في Laravel تقبل ما يفهمه strtotime (مئات الصيغ)؛ تُنقل صيغة YYYY-MM-DD وحدها، وغيرها 501
+  if (b.due_at !== null && b.due_at !== undefined) {
+    const m = typeof b.due_at === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(b.due_at) : null
+    if (!m) throw new NotPorted('due_at in a format other than YYYY-MM-DD')
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+    if (d.getUTCFullYear() !== Number(m[1]) || d.getUTCMonth() !== Number(m[2]) - 1 || d.getUTCDate() !== Number(m[3]) || Number(m[2]) < 1) bad.due_at = ['date']
+  }
   if (b.loyalty_rules !== null && b.loyalty_rules !== undefined && (typeof b.loyalty_rules !== 'object')) bad.loyalty_rules = ['array']
   if (Object.keys(bad).length) throw new Invalid(bad, {}, true)
   return {
@@ -121,7 +128,7 @@ export function readInput(raw: Record<string, any>): SaleInput {
     customer_language: b.customer_language ?? null, block_override_reason: b.block_override_reason ?? null,
     redeem_points: b.redeem_points === null || b.redeem_points === undefined ? 0 : Math.trunc(Number(b.redeem_points)),
     redeem_discount: b.redeem_discount === null || b.redeem_discount === undefined ? null : f(b.redeem_discount),
-    credit: b.credit === true || b.credit === 1 || b.credit === '1', paid_now: f(b.paid_now ?? 0), credit_override_reason: b.credit_override_reason ?? null,
+    credit: b.credit === true || b.credit === 1 || b.credit === '1', paid_now: f(b.paid_now ?? 0), credit_override_reason: b.credit_override_reason ?? null, due_at: b.due_at ?? null,
     items: b.items.map((it: any) => ({ id: it.id === null || it.id === undefined ? null : Number(it.id), name: it.name, qty: Number(it.qty), note: it.note ?? null })),
     payment_method: b.payment_method, delivery_fee: b.delivery_fee ?? null, coupon_code: b.coupon_code ?? null, client_uuid: b.client_uuid ?? null, expected_total: b.expected_total ?? null,
   }
@@ -166,6 +173,75 @@ async function post(c: Q, bid: number, description: string, lines: { account: st
   // JournalEntry::post يرمي RuntimeException عامًّا (لا LedgerRefused) → تسقط البيعة كلّها في Laravel
   if (sum.n < 2 || !sum.balanced) throw new Error('unbalanced entry')
   await c.query(`update journal_entries set posted = true, posted_at = ${STAMP}, updated_at = ${STAMP} where id = $1`, [entryId])
+}
+
+/** PHP: `$a ?: $b` — الفارغ و«0» و null كلّها كاذبة */
+const orElse = (a: any, b: any) => (a !== null && a !== undefined && a !== '' && a !== '0' && a !== 0 ? a : b)
+/** Baisa::toMoney لمبلغٍ بالبيسة غير سالب */
+const money3 = (b: number) => `${Math.trunc(b / 1000)}.${String(b % 1000).padStart(3, '0')}`
+
+/**
+ * CustomerInvoices::fromOrder + issue لطلبٍ مدفوعٍ آجلًا. ما يُكتب: الفاتورة وبنودها وربطها بالطلب، ونشاطان (مسودّة، إصدار).
+ * لا قيد (الفاتورة المولودة من طلب لا تُرحَّل — Books::recordSale رحّلت بيعتها)، ولا مخزون (InvoiceStock::applies تنفيها لفاتورة تحمل طلبًا).
+ * العملة: لا صفّ عملةٍ أساسيّة في هذه التجربة (يُردّ قبل هذا). الورقة لا تحمل نقاط استبدال (fromOrder تمسح redeem_points).
+ */
+async function issueInvoiceForOrder(c: Q, a: { bid: number; user: LaravelUser; customer: any; orderId: number; lines: Line[]; vatOn: boolean; inclusive: boolean; defaultRate: number; snapshot: string; dueAt: string | null; logIn: (...x: any[]) => Promise<any> }): Promise<number> {
+  const { bid, user, customer, orderId } = a
+  const order = (await c.query('select subtotal, discount, tax, total, delivery_fee, branch_id, ordered_at::text as ordered_at from orders where id = $1', [orderId])).rows[0]
+  const items = (await c.query('select id, product_id, name, price, quantity, note from order_items where order_id = $1 order by id', [orderId])).rows
+  // السطور: كما في orderItemLines (لا إضافات ولا مقاسات هنا) ونسبة كلّ سطر Vat::rateFor
+  const raw = items.map((it: any, i: number) => ({
+    item: it, rate: a.vatOn ? (a.lines[i].rate ?? a.defaultRate) : 0, qty: f(it.quantity), price: f(it.price),
+    note: String(it.note ?? '').trim(),
+  }))
+  const grossAll = round3(raw.reduce((t: number, l: any) => t + l.price * l.qty, 0))
+  const orderDiscount = round3(f(order.discount))
+  const rows: any[] = []
+  let sort = 0
+  for (const l of raw) {
+    const net = round3(l.price * l.qty)
+    const share = grossAll > 0 ? net / grossAll : 0
+    const lineDiscount = round3(orderDiscount * share)
+    const qty = round3(l.qty); const price = round3(l.price)
+    if (qty <= 0) continue
+    const grossB = Number((BigInt(baisa(qty)) * BigInt(baisa(price)) * 2n + 1000n) / 2000n)
+    const discB = Math.min(baisa(lineDiscount), grossB)
+    const netB = grossB - discB
+    const taxB = lineTax(netB, l.rate, a.inclusive)
+    rows.push({ l, qty, price, discB, taxB, lineB: a.inclusive ? netB : netB + taxB, sort: sort++ })
+  }
+  const issuedAt = String(order.ordered_at).slice(0, 10)
+  const terms = customer.payment_terms_days
+  const inv = (await c.query(
+    `insert into customer_invoices (business_id, customer_id, branch_id, number, status, issued_at, due_at, payment_terms_days, currency, subtotal, discount_total, tax_total, total,
+       customer_name, customer_tax_number, customer_cr, customer_address, po_number, contract_number, external_reference, department, cost_center, attention_to, notes, internal_notes,
+       created_by, loyalty_points, loyalty_discount, updated_at, created_at)
+     values ($1,$2,$3,null,'مسودة',$4::date,coalesce($5::date, case when $6::int is not null then $4::date + $6::int end),$6::int,null,0,0,0,0,$7,$8,$9,$10,null,null,null,$11,null,$12,null,null,$13,0,0,${STAMP},${STAMP}) returning id`,
+    [bid, customer.id, order.branch_id, issuedAt, a.dueAt, terms ?? null, orElse(customer.legal_name, customer.name) ?? null, customer.tax_number ?? null, customer.commercial_registration ?? null,
+      orElse(customer.billing_address, customer.address) ?? null, customer.department ?? null, customer.contact_person ?? null, user.id])).rows[0]
+  const invoiceId = Number(inv.id)
+  // الأرقام في compute() بالبيسة؛ الإجماليّات تُكتب لاحقًا من الطلب (fromOrder → update)
+  for (const r of rows) {
+    await c.query(
+      `insert into customer_invoice_items (customer_invoice_id, product_id, order_item_id, description, quantity, unit_price, discount, tax_rate, tax_amount, line_total, sort_order, addon_id, parent_item_id, details, loyalty_discount, updated_at, created_at)
+       values ($1,$2,$3,$4,$5::numeric,$6::numeric,$7::numeric,$8::numeric,$9::numeric,$10::numeric,$11,null,null,$12::json,0,${STAMP},${STAMP})`,
+      [invoiceId, r.l.item.product_id, r.l.item.id, r.l.item.name || 'بند', sql(r.qty), sql(r.price), money3(r.discB), float14(r.l.rate), money3(r.taxB), money3(r.lineB), r.sort,
+        r.l.note !== '' ? phpJson({ note: r.l.note }) : null])
+  }
+  await a.logIn('customer_invoice', invoiceId, 'أنشأ مسودّة فاتورة عميل — ' + customer.name, 'created', 'plus-circle', 'success')
+  await c.query('insert into customer_invoice_orders (customer_invoice_id, order_id) values ($1,$2)', [invoiceId, orderId])
+  await c.query(`update customer_invoices set subtotal = $2::numeric, discount_total = $3::numeric, tax_total = $4::numeric, total = $5::numeric, updated_at = ${STAMP} where id = $1`,
+    [invoiceId, sql(round3(f(order.subtotal) + f(order.delivery_fee))), sql(round3(f(order.discount))), sql(round3(f(order.tax))), sql(round3(f(order.total)))])
+  // ── issue ──
+  await c.query('select id from businesses where id = $1 for update', [bid])
+  await c.query('select id from customer_invoices where id = $1 for update', [invoiceId])
+  const nums = (await c.query(`select number from customer_invoices where business_id = $1 and number like 'CINV-%'`, [bid])).rows
+  const highest = nums.reduce((m: number, r: any) => Math.max(m, Number.parseInt(String(r.number).slice(5), 10) || 0), 0)
+  const number = 'CINV-' + String(highest + 1).padStart(6, '0')
+  await c.query(`update customer_invoices set number = $2, status = 'صادرة', issued_by_at = ${STAMP}, document_snapshot = $3::json, updated_at = ${STAMP} where id = $1`, [invoiceId, number, a.snapshot])
+  const total = (await c.query('select total::text t from customer_invoices where id = $1', [invoiceId])).rows[0].t
+  await a.logIn('customer_invoice', invoiceId, 'أصدر فاتورة عميل ' + number + ' بمبلغ ' + total)
+  return invoiceId
 }
 
 export type Done = { duplicate: true; invoice: string } | { duplicate: false; orderId: number; invoice: string; total: number; refusedEntry: string | null; loyalty: { earned: number; redeemed: number; balance: number | null } }
@@ -401,13 +477,22 @@ export async function completeSale(c: Q, user: LaravelUser, session: Record<stri
     if ((settings[B.CREDIT_KEY] ?? '1') === '0') throw one('credit', MB.credit_off)
     if (!customer) throw one('customer_id', MB.credit_customer)
     if (!customer.allow_credit_sales) throw one('credit', MB.credit_not_allowed)
-    // فواتير العميل (المفتوح منها في حدّ الائتمان، وتخصيص التحصيل عليها) لم تُنقل: عميلٌ له فاتورةٌ يُردّ صراحةً
-    if ((await c.query('select 1 from customer_invoices where business_id = $1 and customer_id = $2 limit 1', [bid, customer.id])).rowCount) throw new NotPorted('customer has customer invoices (outstanding and allocation not ported)')
+    // الإشعارات المدينة (CustomerDebitNote) على فواتير العميل لم تُنقل: عميلٌ له إشعار مدين يُردّ صراحةً
+    if ((await c.query('select 1 from customer_debit_notes d join customer_invoices i on i.id = d.customer_invoice_id where i.business_id = $1 and i.customer_id = $2 limit 1', [bid, customer.id])).rowCount) throw new NotPorted('customer has debit notes')
+    if (!customer.monthly_billing && total <= 0) throw new NotPorted('credit sale with no total (CustomerInvoices::issue refuses it)')
     if (creditAmount > 0 && customer.credit_limit !== null) {
-      // Receivables::customerOutstanding: (فواتير العميل المفتوحة = لا شيء هنا) + طلباته الآجلة غير المفوتَرة + أرصدة طلباته المدفوعة جزئيًّا
-      const unbilled = (await c.query(`select total from orders where business_id = $1 and payment_status = 'غير مدفوع' and customer_id = $2 and status <> $3 order by ordered_at, id`, [bid, customer.id, B.CANCELLED])).rows.reduce((t: number, r: any) => t + f(r.total), 0)
+      // Receivables::customerOutstanding: فواتير العميل الصادرة غير المسدَّدة (outstanding() > 0) + طلباته الآجلة غير المفوتَرة + أرصدة طلباته المدفوعة جزئيًّا
+      const open = (await c.query(
+        `select i.total, coalesce((select sum(n.amount) from customer_credit_notes n where n.customer_invoice_id = i.id), 0) credited,
+                coalesce((select sum(a.amount) from customer_payment_allocations a join customer_payments p on p.id = a.customer_payment_id
+                          where a.customer_invoice_id = i.id and p.cancelled_at is null and (p.cheque_status is null or p.cheque_status <> 'مرتجع')), 0) paid
+           from customer_invoices i where i.business_id = $1 and i.customer_id = $2 and i.status = 'صادرة' order by i.due_at, i.id`, [bid, customer.id])).rows
+      let invoices = 0
+      for (const r of open) { const o = round3(Math.max(0, round3(round3(f(r.total) - f(r.credited)) - round3(f(r.paid))))); if (o > 0) invoices += o }
+      const unbilled = (await c.query(`select total from orders o where business_id = $1 and payment_status = 'غير مدفوع' and customer_id = $2 and status <> $3
+        and not exists (select 1 from customer_invoice_orders x join customer_invoices i on i.id = x.customer_invoice_id where x.order_id = o.id and i.status <> 'ملغاة') order by ordered_at, id`, [bid, customer.id, B.CANCELLED])).rows.reduce((t: number, r: any) => t + f(r.total), 0)
       const balances = round3(f((await c.query(`select sum(balance_due) s from orders where business_id = $1 and payment_status <> 'غير مدفوع' and status <> $3 and balance_due > 0 and customer_id = $2`, [bid, customer.id, B.CANCELLED])).rows[0].s))
-      const outstanding = round3(0 + round3(unbilled + balances))
+      const outstanding = round3(invoices + round3(unbilled + balances))
       const headroom = round3(f(customer.credit_limit) - outstanding)
       if (!(creditAmount <= headroom)) {
         const over = round3(creditAmount - headroom)
@@ -417,8 +502,6 @@ export async function completeSale(c: Q, user: LaravelUser, session: Record<stri
         else throw one('credit', fill(mayOver ? MB.credit_over_reason : MB.credit_over, { n: float14(over) }))
       }
     }
-    // ما بعد البيعة الآجلة ممّا لم يُنقل: فاتورة العميل لغير عملاء الفوترة الشهريّة (CustomerInvoices::fromOrder + issue)
-    if (!customer.monthly_billing) throw new NotPorted('credit sale with a customer invoice (CustomerInvoices::fromOrder + issue)')
   }
 
   if (coupon) await c.query(`update coupons set used_count = used_count + 1, updated_at = ${STAMP} where id = $1`, [coupon.id])
@@ -564,8 +647,13 @@ export async function completeSale(c: Q, user: LaravelUser, session: Record<stri
       refusedEntry = e.message
     }
   }
-  // ── بيعٌ آجل لعميل فوترةٍ شهريّة دُفع بعضُه الآن: CustomerPayments::record بلا تخصيص (لا فواتير على العميل) ──
-  if (isCredit && customer.monthly_billing && paidNow > 0) {
+  // ── بيعٌ آجل لعميلٍ بلا فوترةٍ شهريّة: فاتورة عميلٍ تحمل الطلب (CustomerInvoices::fromOrder + issue) ──
+  let invoiceId: number | null = null
+  if (isCredit && !customer.monthly_billing) {
+    invoiceId = await issueInvoiceForOrder(c, { bid, user, customer, orderId, lines, vatOn, inclusive, defaultRate, snapshot, dueAt: input.due_at, logIn })
+  }
+  // ── الجزء المدفوع الآن: CustomerPayments::record — بلا تخصيص لعميل الفوترة الشهريّة، وعلى فاتورته لغيره ──
+  if (isCredit && paidNow > 0) {
     const R = B.RECEIPT
     const amount = round3(paidNow)
     const asked = method === R.TRANSFER ? 'تحويل' : method
@@ -579,6 +667,8 @@ export async function completeSale(c: Q, user: LaravelUser, session: Record<stri
       `insert into customer_payments (business_id, customer_id, request_key, request_fingerprint, request_signature, number, amount, method, bank_account_id, occurred_at, external_reference, notes, created_by, cheque_status, cheque_due_at, updated_at, created_at)
        values ($1,$2,null,null,null,$3,$4::numeric,$5,null,(now() at time zone '${K.APP_TZ}')::date,null,null,$6,null,null,${STAMP},${STAMP}) returning id, occurred_at::text as occurred_at`,
       [bid, customer.id, receipt, sql(amount), payMethod, user.id])).rows[0]
+    // CustomerPayments::allocate: المبلغ المطلوب = min(المدفوع، المتبقّي على الفاتورة، ما بقي من السند) — والفاتورة جديدة فمتبقّيها مجموعها
+    if (invoiceId !== null) await c.query(`insert into customer_payment_allocations (customer_payment_id, customer_invoice_id, amount, created_at, updated_at) values ($1,$2,$3::numeric,${STAMP},${STAMP})`, [pay.id, invoiceId, sql(amount)])
     await post(c, bid, MB.receipt_entry + receipt, [{ account: side, debit: amount }, { account: 'receivable', credit: amount }], pay.occurred_at, R.SOURCE, null, Number(user.id), Number(pay.id), R.SOURCEABLE)
     await logIn('customer_payment', Number(pay.id), 'سجّل تحصيلًا ' + receipt + ' من ' + customer.name + ' بمبلغ ' + float14(amount), 'created', 'plus-circle', 'success')
   }

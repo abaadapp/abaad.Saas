@@ -293,4 +293,67 @@ class TwoHandsSavingAnExpenseAtOnceBothFinishTest extends TestCase
         $out = JournalLine::where('account_id', $cash->id)->get();
         $this->assertSame(9000, $this->mils($out->sum('credit')) - $this->mils($out->sum('debit')));
     }
+
+    /** موظّفٌ جديد ثمّ مزامنةُ رواتب الشهر: صفُّ «رواتب» مستحقّ بمرجع EXP من المولّد نفسه، بلا قيدٍ ولا حركة */
+    private function accruing(): string
+    {
+        return '$s = App\Models\User::create(["business_id" => $user->business_id, "name" => "موظف ".getmypid()."-".$i, "password" => "x", "role" => "cashier", "status" => "نشط", "basic_salary" => 300, "allowances" => 0]);'
+            .' App\Support\PayrollAccruals::syncMonth((int) $user->business_id, now(), $s->id);';
+    }
+
+    /** نمطُ أبواب البوتيك: القيدُ أوّلًا ثمّ صفُّ المال بـ`BoutiqueMovements::cash` */
+    private function boutiqueStyle(string $amount): string
+    {
+        return sprintf('Illuminate\Support\Facades\DB::transaction(function () use ($user) { $bid = (int) $user->business_id;'
+            .' $e = App\Support\Ledger::post($bid, "سداد بوتيك", [["account" => "boutique_payable", "debit" => %1$s], ["account" => "cash", "credit" => %1$s]], now());'
+            .' App\Support\BoutiqueMovements::cash($bid, App\Models\Transaction::BOUTIQUE_HELD, %1$s, "نقدي", "سداد بوتيك", now(), $e); });', $amount);
+    }
+
+    /** الترتيبُ المعكوس: مرجعُ TRX وصفُّ الحركة أوّلًا ثمّ القيد — كان يمسك المتجرَ بقفل مشاركةٍ قبل طلب قفله كاملًا */
+    private function referenceFirst(string $amount): string
+    {
+        return sprintf('Illuminate\Support\Facades\DB::transaction(function () use ($user) { $bid = (int) $user->business_id;'
+            .' App\Models\Transaction::create(["business_id" => $bid, "reference" => App\Models\Transaction::nextReference($bid), "description" => "مرجع أوّلًا", "method" => "نقدي", "type" => "مصروف", "kind" => App\Models\Transaction::BOUTIQUE_HELD, "amount" => %1$s, "occurred_at" => now()]);'
+            .' App\Support\Ledger::post($bid, "مرجع أوّلًا", [["account" => "boutique_payable", "debit" => %1$s], ["account" => "cash", "credit" => %1$s]], now()); });', $amount);
+    }
+
+    public function test_every_door_that_takes_a_reference_at_the_same_moment_finishes_with_whole_books(): void
+    {
+        [$shop, $owner] = $this->shop('متجر الورد', 'o1@two-hands-expense.test');
+
+        $startAt = microtime(true) + 4;
+        $said = $this->finish([
+            $this->hand($owner->id, $this->saving('1.500'), 3, $startAt, 120),
+            $this->hand($owner->id, $this->moving('1.500'), 3, $startAt, 120),
+            $this->hand($owner->id, $this->accruing(), 3, $startAt, 120),
+            $this->hand($owner->id, $this->boutiqueStyle('1.5'), 3, $startAt, 120),
+            $this->hand($owner->id, $this->referenceFirst('1.5'), 3, $startAt, 120),
+        ]);
+
+        $this->assertSame(array_fill(0, 15, 'ok'), $said, 'بابٌ سقط أو رُفض');
+
+        // مراجعُ EXP: ٣ من شاشة المصروفات + ٣ من الماليّة + ٣ رواتب — فريدةٌ متّصلة
+        $exp = Expense::where('business_id', $shop->id)->pluck('reference')->map(fn (string $r) => (int) substr($r, 4))->sort()->values()->all();
+        $this->assertSame(range(1001, 1009), $exp, 'مراجعُ EXP مكرّرةٌ أو غيرُ متّصلة');
+        $this->assertSame(3, Expense::where('business_id', $shop->id)->whereNotNull('payroll_key')->count(), 'صفُّ رواتبٍ لم يُكتب');
+
+        // مراجعُ TRX: مصروفات + ماليّة + نمطُ البوتيك + المرجعُ أوّلًا — فريدةٌ متّصلة
+        $trx = Transaction::where('business_id', $shop->id)->pluck('reference')->map(fn (string $r) => (int) substr($r, 4))->sort()->values()->all();
+        $this->assertSame(range(1, 12), $trx, 'مراجعُ TRX مكرّرةٌ أو غيرُ متّصلة');
+
+        $entries = JournalEntry::where('business_id', $shop->id)->get();
+        $jv = $entries->pluck('number')->map(fn (string $n) => (int) substr($n, 3))->sort()->values()->all();
+        $this->assertSame(range(1, 12), $jv, 'أرقامُ القيود مكرّرةٌ أو غيرُ متّصلة');
+        foreach ($entries as $entry) {
+            $lines = JournalLine::where('journal_entry_id', $entry->id)->get();
+            $this->assertSame(1500, $this->mils($lines->sum('debit')), 'قيدٌ مدينُه ليس مبلغَه');
+            $this->assertSame(1500, $this->mils($lines->sum('credit')), 'قيدٌ غيرُ متوازن');
+            $this->assertTrue((bool) $entry->posted);
+        }
+
+        $cash = Ledger::account($shop->id, 'cash');
+        $out = JournalLine::where('account_id', $cash->id)->get();
+        $this->assertSame(18000, $this->mils($out->sum('credit')) - $this->mils($out->sum('debit')), 'ما خرج من الصندوق ليس مجموعَ الاثنتي عشرة حركة');
+        $this->assertSame(0, ActivityLog::where('business_id', $shop->id)->where('description', 'like', 'تعذّر%')->count());
+    }
 }

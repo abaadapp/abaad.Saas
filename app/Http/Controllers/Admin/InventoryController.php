@@ -90,7 +90,8 @@ class InventoryController extends Controller
          * ومناداتها لكلّ صنفٍ تعني خمسمئة قراءةٍ في جردِ خمسمئة صنف.
          */
         $rows = [];
-        $serial = (int) substr(\App\Models\StockAdjustment::nextNumber($this->bid()), 3);
+        // ويُحسب الرقمُ التالي داخل المعاملة تحت قفل المتجر — لا قبلها (انظر أدناه)
+        $serial = 0;
 
         /*
          * دفتر الفروع يُقرأ مرّةً واحدة قبل الحلقة.
@@ -114,6 +115,17 @@ class InventoryController extends Controller
          * بأرقام المخزون أم لا.
          */
         DB::transaction(function () use ($data, $branch, $books, $loss, &$adjusted, &$shortage, &$surplus, &$rows, &$serial) {
+            /*
+             * الرفوفُ ثمّ المتجرُ قبل أوّل كتابة — ترتيبُ الأقفال المعتمد (`StockLedger::lockShelves`).
+             *
+             * حركةُ المخزون تمسك صفَّ المتجر بقفل مشاركة ثمّ يطلب قيدُ الفاقد قفلَه كاملًا: جردان متزامنان
+             * يسقط أحدهما (40P01). والرقمُ التالي (`SA-`) يُقرأ تحت القفل: كان يُقرأ قبل المعاملة بلا قفل
+             * ولا فهرسٍ فريد، فيأخذ جردان متزامنان الأرقامَ نفسها بصمت.
+             */
+            \App\Support\StockLedger::lockShelves($this->bid(), collect($data['counts'])->reject(fn ($c) => $c === null || $c === '')->keys()->all());
+            \App\Models\Business::whereKey($this->bid())->lockForUpdate()->first();
+            $serial = (int) substr(\App\Models\StockAdjustment::nextNumber($this->bid()), 3);
+
             foreach ($data['counts'] as $productId => $counted) {
                 if ($counted === null || $counted === '') {
                     continue;

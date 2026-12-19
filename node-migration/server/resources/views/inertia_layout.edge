@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="{{ locale }}" dir="{{ locale === 'en' ? 'ltr' : 'rtl' }}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="csrf-token" content="{{ csrfToken }}" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title data-inertia>Abad POS</title>
+    <link rel="icon" href="/brand/abaad/favicon.ico" sizes="any" />
+    <meta name="route-group" content="{{ routeGroup }}" />
+    <script type="text/javascript">const Ziggy = {{{ ziggyJson }}};{{{ ziggyFn }}}</script>
+    @viteReactRefresh()
+    @vite(['resources/css/app.css', 'resources/js/app.tsx'])
+    @inertiaHead()
+  </head>
+  <body class="font-sans antialiased">
+    @inertia()
+  </body>
+</html>

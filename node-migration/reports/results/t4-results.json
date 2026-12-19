@@ -1,0 +1,915 @@
+{
+ "at": "2026-12-19T12:38:29.306Z",
+ "total": 73,
+ "pass": 71,
+ "fail": 2,
+ "results": [
+  {
+   "group": "A-permissions-oracle",
+   "name": "19 مستخدمًا × (6 قرارات + 17 قسمًا + 70 فعلًا) = 1767 خليّة",
+   "pass": true,
+   "cells": 1767,
+   "mismatches": 0
+  },
+  {
+   "group": "A-permissions-oracle",
+   "name": "أحجام جداول المسارات الأربعة تطابق RouteGroups",
+   "pass": true,
+   "adonis": {
+    "guest": 22,
+    "pos": 52,
+    "merchant": 726,
+    "all": 1009
+   },
+   "laravel": {
+    "guest": 22,
+    "pos": 52,
+    "merchant": 726,
+    "all": 1009
+   }
+  },
+  {
+   "group": "B-roles-http",
+   "name": "super@poc.test (super_admin) دخول=نعم ⇒ Laravel 302→/super-admin/dashboard | AdonisJS 302→/super-admin/dashboard",
+   "pass": true,
+   "laravel": {
+    "status": 302,
+    "location": "/super-admin/dashboard"
+   },
+   "adonis": {
+    "status": 302,
+    "location": "/super-admin/dashboard"
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "psales@poc.test (platform_sales) دخول=نعم ⇒ Laravel 403 | AdonisJS 403",
+   "pass": true,
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "admin_a@poc.test (admin) دخول=نعم ⇒ Laravel 200 | AdonisJS 200 | فروق الخصائص المنقولة: 0",
+   "pass": true,
+   "laravel": {
+    "status": 200,
+    "location": null
+   },
+   "adonis": {
+    "status": 200,
+    "location": null
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "manager_a@poc.test (manager) دخول=نعم ⇒ Laravel 200 | AdonisJS 200 | فروق الخصائص المنقولة: 0",
+   "pass": true,
+   "laravel": {
+    "status": 200,
+    "location": null
+   },
+   "adonis": {
+    "status": 200,
+    "location": null
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "accountant_a@poc.test (accountant) دخول=نعم ⇒ Laravel 403 | AdonisJS 403",
+   "pass": true,
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "inventory_a@poc.test (inventory) دخول=نعم ⇒ Laravel 403 | AdonisJS 403",
+   "pass": true,
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "sales_a@poc.test (sales) دخول=نعم ⇒ Laravel 403 | AdonisJS 403",
+   "pass": true,
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "delivery_a@poc.test (delivery) دخول=نعم ⇒ Laravel 403 | AdonisJS 403",
+   "pass": true,
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "cashier_a@poc.test (cashier) دخول=نعم ⇒ Laravel 403 | AdonisJS 403",
+   "pass": true,
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "suspended_a@poc.test (sales) دخول=مرفوض ⇒ Laravel 302→/ | AdonisJS 302→/",
+   "pass": true,
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "propDiffs": 0,
+   "adonisAuth": "guest:session_without_login"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "manual_a@poc.test (cashier) دخول=نعم ⇒ Laravel 200 | AdonisJS 200 | فروق الخصائص المنقولة: 0",
+   "pass": true,
+   "laravel": {
+    "status": 200,
+    "location": null
+   },
+   "adonis": {
+    "status": 200,
+    "location": null
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "manualempty_a@poc.test (sales) دخول=نعم ⇒ Laravel 403 | AdonisJS 403",
+   "pass": true,
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "bound_a@poc.test (manager) دخول=نعم ⇒ Laravel 200 | AdonisJS 200 | فروق الخصائص المنقولة: 0",
+   "pass": true,
+   "laravel": {
+    "status": 200,
+    "location": null
+   },
+   "adonis": {
+    "status": 200,
+    "location": null
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "removed_a@poc.test (sales) دخول=مرفوض ⇒ Laravel 302→/ | AdonisJS 302→/",
+   "pass": true,
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "propDiffs": 0,
+   "adonisAuth": "guest:session_without_login"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "admin_b@poc.test (admin) دخول=نعم ⇒ Laravel 200 | AdonisJS 200 | فروق الخصائص المنقولة: 0",
+   "pass": true,
+   "laravel": {
+    "status": 200,
+    "location": null
+   },
+   "adonis": {
+    "status": 200,
+    "location": null
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "cashier_b@poc.test (cashier) دخول=نعم ⇒ Laravel 403 | AdonisJS 403",
+   "pass": true,
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "admin_c@poc.test (admin) دخول=نعم ⇒ Laravel 302→/subscription-expired | AdonisJS 302→/subscription-expired",
+   "pass": true,
+   "laravel": {
+    "status": 302,
+    "location": "/subscription-expired"
+   },
+   "adonis": {
+    "status": 302,
+    "location": "/subscription-expired"
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "admin_d@poc.test (admin) دخول=مرفوض ⇒ Laravel 302→/ | AdonisJS 302→/",
+   "pass": true,
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "propDiffs": 0,
+   "adonisAuth": "guest:session_without_login"
+  },
+  {
+   "group": "B-roles-http",
+   "name": "admin_e@poc.test (admin) دخول=نعم ⇒ Laravel 200 | AdonisJS 200 | فروق الخصائص المنقولة: 0",
+   "pass": true,
+   "laravel": {
+    "status": 200,
+    "location": null
+   },
+   "adonis": {
+    "status": 200,
+    "location": null
+   },
+   "propDiffs": 0,
+   "adonisAuth": "session:ok"
+  },
+  {
+   "group": "C-isolation",
+   "name": "متجر أ يرى فروعه فقط في AdonisJS (1,2)",
+   "pass": true
+  },
+  {
+   "group": "C-isolation",
+   "name": "متجر ب يرى فروعه فقط في AdonisJS (3,4)",
+   "pass": true
+  },
+  {
+   "group": "C-isolation",
+   "name": "لا تقاطع بين قائمتَي المتجرين",
+   "pass": true
+  },
+  {
+   "group": "C-isolation",
+   "name": "التلاعب بمعرّف المتجر في الرابط والترويسات لا يغيّر النتيجة",
+   "pass": true
+  },
+  {
+   "group": "C-isolation",
+   "name": "مدير مقيَّد بفرع واحد: AdonisJS يعرض ما يعرضه Laravel بالضبط",
+   "pass": true,
+   "laravelCount": 2
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "بلا كعكة ⇒ AdonisJS 302→/ (guest:no_session_cookie) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:no_session_cookie"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "نصّ عشوائيّ ⇒ AdonisJS 302→/ (guest:session_cookie_rejected) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:session_cookie_rejected"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "base64 صالح بلا JSON ⇒ AdonisJS 302→/ (guest:session_cookie_rejected) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:session_cookie_rejected"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "تغيير حرف في القيمة المعمّاة ⇒ AdonisJS 302→/ (guest:session_cookie_rejected) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:session_cookie_rejected"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "تغيير حرف في mac ⇒ AdonisJS 302→/ (guest:session_cookie_rejected) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:session_cookie_rejected"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "تغيير iv ⇒ AdonisJS 302→/ (guest:session_cookie_rejected) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:session_cookie_rejected"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "mac محذوف ⇒ AdonisJS 302→/ (guest:session_cookie_rejected) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:session_cookie_rejected"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "معمّاة بمفتاح آخر ⇒ AdonisJS 302→/ (guest:session_cookie_rejected) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:session_cookie_rejected"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "معرّف الجلسة خامًا بلا تعمية ⇒ AdonisJS 302→/ (guest:session_cookie_rejected) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:session_cookie_rejected"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "معمّاة صحيحًا لمعرّف غير موجود ⇒ AdonisJS 302→/ (guest:session_without_login) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:session_without_login"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "معمّاة صحيحًا لمعرّف بصيغة خاطئة ⇒ AdonisJS 302→/ (guest:bad_session_id) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:bad_session_id"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "قيمة كعكة أخرى (XSRF) تحت اسم الجلسة ⇒ AdonisJS 302→/ (guest:session_cookie_rejected) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:session_cookie_rejected"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "بادئة اسم كعكة خاطئة (معمّاة لاسم آخر) ⇒ AdonisJS 302→/ (guest:session_cookie_rejected) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:session_cookie_rejected"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "جلسة حمولتها تالفة ⇒ AdonisJS 302→/ (guest:payload_unreadable) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:payload_unreadable"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "جلسة بتسلسل PHP بدل JSON (لمستخدم صحيح) ⇒ AdonisJS 302→/ (guest:payload_unreadable) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:payload_unreadable"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "جلسة حمولتها JSON ليست كائنًا ⇒ AdonisJS 302→/ (guest:payload_unreadable) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:payload_unreadable"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "جلسة بلا مفتاح دخول ⇒ AdonisJS 302→/ (guest:session_without_login) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:session_without_login"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "جلسة لمستخدم غير موجود ⇒ AdonisJS 302→/ (guest:user_not_found) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:user_not_found"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "جلسة لمستخدم محذوف ⇒ AdonisJS 302→/ (guest:user_not_found) | Laravel 302→/",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "reason": "guest:user_not_found"
+  },
+  {
+   "group": "D-invalid-sessions",
+   "name": "الكعكة السليمة نفسها تُقبل (ضابط الاختبار)",
+   "pass": true,
+   "status": 200,
+   "location": null
+  },
+  {
+   "group": "E-logout-expiry",
+   "name": "الخروج: قبل 200/200 ← خروج 302 ← الكعكة القديمة: AdonisJS 302→/ (guest:session_not_found) | Laravel 302→/",
+   "pass": true
+  },
+  {
+   "group": "E-logout-expiry",
+   "name": "قبل انتهاء المهلة بثلاثين ثانية ⇒ AdonisJS 200",
+   "pass": true
+  },
+  {
+   "group": "E-logout-expiry",
+   "name": "بعد انتهاء المهلة (120 دقيقة) ⇒ AdonisJS 302→/ (guest:session_expired) | Laravel 302→/",
+   "pass": true
+  },
+  {
+   "group": "F-live-status-change",
+   "name": "إيقاف المستخدم: قبل 200 ⇒ AdonisJS 302→/ [user_suspended] | Laravel 302→/ | AdonisJS بعد Laravel 302→/ (guest:session_not_found)",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "adonisAfterLaravel": {
+    "status": 302,
+    "location": "/"
+   }
+  },
+  {
+   "group": "F-live-status-change",
+   "name": "حذف المستخدم (soft delete): قبل 200 ⇒ AdonisJS 302→/ | Laravel 302→/ | AdonisJS بعد Laravel 302→/ (guest:user_not_found)",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "adonisAfterLaravel": {
+    "status": 302,
+    "location": "/"
+   }
+  },
+  {
+   "group": "F-live-status-change",
+   "name": "تعطيل المتجر: قبل 200 ⇒ AdonisJS 302→/ [business_disabled] | Laravel 302→/ | AdonisJS بعد Laravel 302→/ (guest:session_not_found)",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "adonisAfterLaravel": {
+    "status": 302,
+    "location": "/"
+   }
+  },
+  {
+   "group": "F-live-status-change",
+   "name": "متجر بانتظار السداد: قبل 200 ⇒ AdonisJS 302→/ [awaiting_payment] | Laravel 302→/ | AdonisJS بعد Laravel 302→/ (guest:session_not_found)",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/"
+   },
+   "adonisAfterLaravel": {
+    "status": 302,
+    "location": "/"
+   }
+  },
+  {
+   "group": "F-live-status-change",
+   "name": "انتهاء الاشتراك وتجاوز المهلة: قبل 200 ⇒ AdonisJS 302→/subscription-expired [subscription_expired] | Laravel 302→/subscription-expired | AdonisJS بعد Laravel 302→/subscription-expired (session:ok)",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/subscription-expired"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/subscription-expired"
+   },
+   "adonisAfterLaravel": {
+    "status": 302,
+    "location": "/subscription-expired"
+   }
+  },
+  {
+   "group": "F-live-status-change",
+   "name": "حدّ المهلة — انتهى أمس (منذ 1 يوم) ⇒ AdonisJS 200 | Laravel 200",
+   "pass": true,
+   "adonis": {
+    "status": 200,
+    "location": null
+   },
+   "laravel": {
+    "status": 200,
+    "location": null
+   }
+  },
+  {
+   "group": "F-live-status-change",
+   "name": "حدّ المهلة — آخر يوم في المهلة (منذ 7 يوم) ⇒ AdonisJS 200 | Laravel 200",
+   "pass": true,
+   "adonis": {
+    "status": 200,
+    "location": null
+   },
+   "laravel": {
+    "status": 200,
+    "location": null
+   }
+  },
+  {
+   "group": "F-live-status-change",
+   "name": "حدّ المهلة — أوّل يوم بعد المهلة (منذ 8 يوم) ⇒ AdonisJS 302→/subscription-expired | Laravel 302→/subscription-expired",
+   "pass": true,
+   "adonis": {
+    "status": 302,
+    "location": "/subscription-expired"
+   },
+   "laravel": {
+    "status": 302,
+    "location": "/subscription-expired"
+   }
+  },
+  {
+   "group": "F-live-status-change",
+   "name": "وضع الصيانة: تاجر ⇒ AdonisJS 503 (Auth/Maintenance) | Laravel 503 (Auth/Maintenance)",
+   "pass": true
+  },
+  {
+   "group": "F-live-status-change",
+   "name": "وضع الصيانة: مدير المنصّة يمرّ ⇒ AdonisJS 302→/super-admin/dashboard | Laravel 302→/super-admin/dashboard",
+   "pass": true
+  },
+  {
+   "group": "G-remember-me",
+   "name": "Laravel أصدر كعكة «تذكّرني» عند الدخول",
+   "pass": true
+  },
+  {
+   "group": "G-remember-me",
+   "name": "الجلسة حُذفت وبقيت كعكة «تذكّرني» ⇒ AdonisJS 200 (remember:ok_remember) | Laravel 200",
+   "pass": true
+  },
+  {
+   "group": "G-remember-me",
+   "name": "كعكة «تذكّرني» وحدها ⇒ AdonisJS 200 (remember:ok_remember)",
+   "pass": true
+  },
+  {
+   "group": "G-remember-me",
+   "name": "كعكة «تذكّرني» معبوثٌ بها ⇒ AdonisJS 302→/",
+   "pass": true
+  },
+  {
+   "group": "G-remember-me",
+   "name": "رمز «تذكّرني» خاطئ بتعمية صحيحة ⇒ AdonisJS 302→/ | Laravel 302→/",
+   "pass": true
+  },
+  {
+   "group": "G-remember-me",
+   "name": "رمز «تذكّرني» فارغ لمستخدم بلا رمز محفوظ ⇒ AdonisJS 302→/",
+   "pass": true
+  },
+  {
+   "group": "H-password-revocation",
+   "name": "إعادة تعيين كلمة المرور عبر Laravel: 302 — تغيّرت=true، تدوير رمز التذكّر=true، جلسات باقية=0",
+   "pass": true
+  },
+  {
+   "group": "H-password-revocation",
+   "name": "الجلسة القديمة + كعكة «تذكّرني» القديمة ⇒ AdonisJS 302→/ (guest:session_not_found+remember_rejected) | Laravel 302→/",
+   "pass": true
+  },
+  {
+   "group": "H-password-revocation",
+   "name": "جلسة ثانية للمستخدم نفسه على جهاز آخر ⇒ AdonisJS 302→/",
+   "pass": true
+  },
+  {
+   "group": "H-password-revocation",
+   "name": "كلمة المرور القديمة لم تعد تُدخل (Laravel 302→/login)",
+   "pass": true,
+   "status": 302,
+   "location": "/login"
+  },
+  {
+   "group": "I-impersonation",
+   "name": "مدير المنصّة ينتحل كاشير متجر ب (Laravel 302) ⇒ Laravel 403 | AdonisJS 403",
+   "pass": true,
+   "laravel": {
+    "status": 403,
+    "location": null
+   },
+   "adonis": {
+    "status": 403,
+    "location": null
+   },
+   "start": {
+    "status": 302,
+    "location": "/pos"
+   }
+  },
+  {
+   "group": "I-impersonation",
+   "name": "مدير المنصّة ينتحل مالك متجر ب ⇒ Laravel 200 | AdonisJS 200 | impersonating: true/true | فروق: 1",
+   "pass": false,
+   "start": {
+    "status": 302,
+    "location": "/admin/dashboard"
+   }
+  },
+  {
+   "group": "J-shared-props",
+   "name": "مفاتيح الخصائص: Laravel 17 | AdonisJS 7 | غير منقولة: context, crmBadge, crmLeadsBadge, liveStamp, notifications, posCashier, reportPages, supportBadge, translations, whatsappInboxBadge | زائدة: لا شيء",
+   "pass": true,
+   "notPorted": [
+    "context",
+    "crmBadge",
+    "crmLeadsBadge",
+    "liveStamp",
+    "notifications",
+    "posCashier",
+    "reportPages",
+    "supportBadge",
+    "translations",
+    "whatsappInboxBadge"
+   ],
+   "extra": [],
+   "pageObjectKeys": {
+    "laravelOnly": [
+     "clearHistory"
+    ],
+    "adonisOnly": [
+     "deferredProps",
+     "mergeProps",
+     "deepMergeProps",
+     "prependProps",
+     "matchPropsOn",
+     "onceProps",
+     "scrollProps",
+     "rescuedProps"
+    ]
+   },
+   "versionLaravel": "84e41f1b89983d117a560086b8d7b53a",
+   "versionAdonis": "1"
+  },
+  {
+   "group": "J-shared-props",
+   "name": "AdonisJS لا يكتب أيّ كعكة (Set-Cookie = 2)",
+   "pass": false
+  }
+ ],
+ "diffs": [
+  {
+   "where": "impersonation",
+   "user": "super→admin_b",
+   "key": "props.flash",
+   "laravel": {
+    "toast": null,
+    "status": null,
+    "password": null,
+    "uploaded": null,
+    "uploaded_meta": null,
+    "websiteConfirmed": null,
+    "paymentLink": null,
+    "whatsappClientLink": null,
+    "paymentLinkIssued": false
+   },
+   "adonis": {
+    "toast": {
+     "msg": "تدخل الآن باسم مستخدم admin_b",
+     "type": "info"
+    },
+    "status": null,
+    "password": null,
+    "uploaded": null,
+    "uploaded_meta": null,
+    "websiteConfirmed": null,
+    "paymentLink": null,
+    "whatsappClientLink": null,
+    "paymentLinkIssued": false
+   }
+  }
+ ]
+}

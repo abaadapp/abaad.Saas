@@ -1,0 +1,19 @@
+/** T4 — قراءة فقط. /login وما سواه يبقى عند Laravel (كما سيكون خلف nginx). */
+import router from '@adonisjs/core/services/router'
+const T4Controller = () => import('#controllers/t4_controller')
+
+router.get('/admin/branches', [T4Controller, 'branches'])
+router.get('/admin/dashboard', [T4Controller, 'entry']).as('t4.entry.dashboard')
+router.get('/admin/products', [T4Controller, 'entry']).as('t4.entry.products')
+router.put('/admin/branches/:id', [T4Controller, 'branchUpdate'])
+router.get('/route-groups/:group', [T4Controller, 'routeGroup'])
+router.get('/__t4/decisions', [T4Controller, 'decisions'])
+router.get('/__t4/group-sizes', [T4Controller, 'groupSizes'])
+
+// T2 — عمليّة ماليّة واحدة منقولة
+const T2Controller = () => import('#controllers/t2_controller')
+router.post('/admin/expenses', [T2Controller, 'expenseStore'])
+
+// T3 — بيعة الصندوق منقولةً
+const T3Controller = () => import('#controllers/t3_controller')
+router.post('/pos/checkout', [T3Controller, 'checkout'])

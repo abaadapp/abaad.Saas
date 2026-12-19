@@ -1,0 +1,16 @@
+# مساحة العمل المحلّيّة — يبنيها setup.sh ولا تدخل المستودع أبدًا
+/laravel-ref
+/pg-data
+/runtime
+/secrets
+/results
+/server/node_modules/
+/server/build/
+/server/tmp/
+/server/public/assets/
+/server/.env
+/server/.env.test
+/server/.adonisjs/
+# تُولَّد من شيفرة Laravel (t3/oracle.php)
+/t3/data/vectors.json
+.DS_Store

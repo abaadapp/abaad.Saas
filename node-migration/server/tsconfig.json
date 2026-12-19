@@ -1,0 +1,22 @@
+{
+  "extends": "@adonisjs/tsconfig/tsconfig.app.json",
+  "compilerOptions": {
+    "rootDir": "./",
+    "jsx": "react",
+    "outDir": "./build"
+  },
+  "references": [
+    {
+      "path": "./tsconfig.inertia.json"
+    }
+  ],
+  "exclude": [
+    "${configDir}/inertia/**",
+    "${configDir}/node_modules/**",
+    "${configDir}/build/**",
+    "${configDir}/bower_components/**",
+    "${configDir}/jspm_packages/**",
+    "resources/js",
+    "vite.config.kit-original.ts"
+  ]
+}

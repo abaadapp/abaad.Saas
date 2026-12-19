@@ -1,0 +1,207 @@
+{
+ "at": "2026-12-19T14:42:02.895Z",
+ "mode": "merge",
+ "node": "v26.15.1",
+ "total": 28,
+ "pass": 28,
+ "fail": 0,
+ "results": [
+  {
+   "group": "R-flash",
+   "name": "رسالة نجاح كتبها AdonisJS أثناء طلب Laravel جارٍ (بعد قراءته الجلسة وقبل حفظها)",
+   "pass": true,
+   "measured": true,
+   "lost": 0,
+   "total": 12,
+   "early": 0
+  },
+  {
+   "group": "R-flash",
+   "name": "أخطاء تحقّق كتبها AdonisJS أثناء طلب Laravel جارٍ",
+   "pass": true,
+   "measured": true,
+   "lost": 0,
+   "total": 12
+  },
+  {
+   "group": "R-flash",
+   "name": "رسالة نجاح كتبها Laravel أثناء سيل طلبات AdonisJS",
+   "pass": true,
+   "measured": true,
+   "lost": 0,
+   "total": 12
+  },
+  {
+   "group": "R-flash",
+   "name": "رسالة Laravel وأخطاء AdonisJS في النافذة نفسها — كلاهما يصل",
+   "pass": true,
+   "measured": true,
+   "lost": 0,
+   "total": 12
+  },
+  {
+   "group": "R-session-data",
+   "name": "Laravel وحده: مفتاح جلسة كتبه طلب سريع أثناء طلب بطيء",
+   "pass": true,
+   "measured": true,
+   "lost": 0,
+   "total": 12
+  },
+  {
+   "group": "R-session-data",
+   "name": "ثلاثة كتّاب متزامنون (Laravel بطيء + Laravel سريع + AdonisJS) — الثلاثة يبقون",
+   "pass": true,
+   "measured": true,
+   "lost": 0,
+   "total": 12
+  },
+  {
+   "group": "R-session-data",
+   "name": "current_branch الذي حفظه Laravel يبقى بعد 5 كتابات AdonisJS وطلب Laravel بطيء (2)",
+   "pass": true
+  },
+  {
+   "group": "R-session-data",
+   "name": "تبديل الفرع أثناء طلب بطيء لا يُمحى (1)",
+   "pass": true
+  },
+  {
+   "group": "R-flash",
+   "name": "قراءتان متزامنتان (واحدة لكلّ نظام) بعد وميض: عُرض دائمًا (12/12) ولم يعلق (0)",
+   "pass": true,
+   "never": 0,
+   "stuck": 0
+  },
+  {
+   "group": "R-flash",
+   "name": "الطلب البطيء رأى الوميض القديم («قديم 0»)",
+   "pass": true
+  },
+  {
+   "group": "R-flash",
+   "name": "وميض جديد كُتب أثناء عرض القديم: وصل (12/12) ولم يعلق (0)",
+   "pass": true,
+   "lostNew": 0,
+   "stuckNew": 0
+  },
+  {
+   "group": "R-session-data",
+   "name": "بعد كلّ السباقات: رمز CSRF ومفتاح الدخول كما هما والجلسة صالحة على النظامين",
+   "pass": true
+  },
+  {
+   "group": "R-session-data",
+   "name": "الكتابة بالرمز نفسه ما زالت تعمل على النظامين (303/303)",
+   "pass": true
+  },
+  {
+   "group": "X-no-revival",
+   "name": "خروج أثناء طلب بطيء وكتابة AdonisJS (6 مرّات): دخول عاد=0، كعكة قديمة قُبلت=0، صفّ بالمعرّف القديم=0",
+   "pass": true,
+   "revived": 0,
+   "loggedIn": 0,
+   "accepted": 0
+  },
+  {
+   "group": "X-no-revival",
+   "name": "إبطال أثناء طلب بطيء (4 مرّات، مع كعكة تذكّرني): دخول عاد=0، كعكات قديمة قُبلت=0، صفّ بالمعرّف القديم=0",
+   "pass": true,
+   "revived": 0,
+   "loggedIn": 0,
+   "accepted": 0
+  },
+  {
+   "group": "X-no-revival",
+   "name": "معرّف جلسة محذوفة لا يُعاد استعماله عند Laravel (صفّ بالمعرّف القديم=false)",
+   "pass": true,
+   "row": false,
+   "loggedIn": false
+  },
+  {
+   "group": "X-no-revival",
+   "name": "حذف الجلسة أثناء سيل 30 طلبًا: صفّ عاد=false، بدخول=false",
+   "pass": true,
+   "row": false,
+   "loggedIn": false
+  },
+  {
+   "group": "X-no-revival",
+   "name": "جلسة منتهية: AdonisJS 302، Laravel 302، وبعد طلبات Laravel بها لا يعود مفتاح الدخول (false)",
+   "pass": true,
+   "row": true,
+   "loggedIn": false
+  },
+  {
+   "group": "W-owner",
+   "name": "«تذكّرني» وحدها على AdonisJS ⇒ 302 إلى /session/resume?to=%2Fadmin%2Fbranches، بلا كعكة وبلا صفّ جلسة من AdonisJS",
+   "pass": true,
+   "n": {
+    "status": 302,
+    "location": "/session/resume?to=%2Fadmin%2Fbranches"
+   }
+  },
+  {
+   "group": "W-owner",
+   "name": "Laravel يستأنف: 302 إلى /admin/branches، وأنشأ هو جلسة المستخدم (1)",
+   "pass": true
+  },
+  {
+   "group": "W-owner",
+   "name": "العودة إلى AdonisJS بجلسة Laravel ⇒ 200 (session:ok)، ثم كتابة 303",
+   "pass": true
+  },
+  {
+   "group": "W-owner",
+   "name": "علامة الاستئناف وميض يزول بعد طلب واحد",
+   "pass": true
+  },
+  {
+   "group": "W-owner",
+   "name": "منع الدوران: طلب عاد من الاستئناف وما زال ممنوعًا ⇒ 409 (لا تحويل ثانٍ)",
+   "pass": true
+  },
+  {
+   "group": "W-owner",
+   "name": "موقوف على AdonisJS ⇒ 302 إلى /session/resume?to=%2Fadmin%2Fdashboard؛ AdonisJS لم يهدم الجلسة (true)؛ Laravel أخرجه (302→/)، حذف الجلسة=true، دوّر رمز التذكّر=true، ورسالة السبب ظهرت: «حسابك موقوف. راجع صاحب النشاط.»",
+   "pass": true
+  },
+  {
+   "group": "W-owner",
+   "name": "مسار الاستئناف يرفض 6 وجهات خارجيّة ويقبل المسار الداخليّ (/admin/branches?x=1)",
+   "pass": true,
+   "bad": []
+  },
+  {
+   "group": "W-owner",
+   "name": "ضيف على مسار الاستئناف ⇒ 302 إلى /",
+   "pass": true
+  },
+  {
+   "group": "V-leftovers",
+   "name": "_previous: زيارة كاملة على AdonisJS تحدّثه (http://127.0.0.1:3333/admin/branches?from=node)، وزيارة Inertia لا تحدّثه، وبالبنية نفسها (url,route / url,route)",
+   "pass": true,
+   "pL": {
+    "url": "http://127.0.0.1:8000/admin/branches",
+    "route": "admin.branches.index"
+   },
+   "pN": {
+    "url": "http://127.0.0.1:3333/admin/branches?from=node",
+    "route": "admin.branches.index"
+   }
+  },
+  {
+   "group": "V-leftovers",
+   "name": "رسائل التحقّق الخمس ورسالة النجاح بالإنجليزيّة متطابقة («Branch saved»)",
+   "pass": true,
+   "diffs": [],
+   "tl": {
+    "msg": "Branch saved",
+    "type": "success"
+   },
+   "tn": {
+    "msg": "Branch saved",
+    "type": "success"
+   }
+  }
+ ]
+}

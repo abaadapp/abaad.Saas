@@ -1,0 +1,573 @@
+{
+ "at": "2026-12-19T14:40:14.232Z",
+ "pass": 93,
+ "fail": 0,
+ "results": [
+  {
+   "group": "setup",
+   "name": "دخول مالكَي المتجرين",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "مبلغ بثلاث خانات، نقد — Laravel 302 كتب 1م/1ح/1ق (مصروف 12.345 حركة 12.345 قيد 12.345)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "بيسة واحدة — Laravel 302 كتب 1م/1ح/1ق (مصروف 0.001 حركة 0.001 قيد 0.001)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "نصف بيسة 0.0005 — Laravel 302 كتب 1م/1ح/1ق (مصروف 0.001 حركة 0.001 قيد 0.001)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "أقلّ من نصف بيسة 0.0004 — Laravel 302 كتب 1م/1ح/0ق (مصروف 0.000 حركة 0.000)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "1.0005 (حدّ التقريب) — Laravel 302 كتب 1م/1ح/1ق (مصروف 1.001 حركة 1.001 قيد 1.001)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "1.0015 — Laravel 302 كتب 1م/1ح/1ق (مصروف 1.002 حركة 1.002 قيد 1.002)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "2.675 — Laravel 302 كتب 1م/1ح/1ق (مصروف 2.675 حركة 2.675 قيد 2.675)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "0.0015 — Laravel 302 كتب 1م/1ح/1ق (مصروف 0.002 حركة 0.002 قيد 0.002)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "خانات كثيرة 12.3456789 — Laravel 302 كتب 1م/1ح/1ق (مصروف 12.346 حركة 12.346 قيد 12.346)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "2.00049999999999999999 (float يخالف العشريّ) — Laravel 302 كتب 1م/1ح/1ق (مصروف 2.000 حركة 2.000 قيد 2.000)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "صيغة أُسّيّة 1e2 — Laravel 302 كتب 1م/1ح/1ق (مصروف 100.000 حركة 100.000 قيد 100.000)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": ".5 — Laravel 302 كتب 1م/1ح/1ق (مصروف 0.500 حركة 0.500 قيد 0.500)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "5. — Laravel 302 كتب 1م/1ح/1ق (مصروف 5.000 حركة 5.000 قيد 5.000)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "عدد JSON 10.5 — Laravel 302 كتب 1م/1ح/1ق (مصروف 10.500 حركة 10.500 قيد 10.500)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "عدد JSON 0.1+0.2 — Laravel 302 كتب 1م/1ح/1ق (مصروف 0.300 حركة 0.300 قيد 0.300)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "عدد JSON صحيح 7 — Laravel 302 كتب 1م/1ح/1ق (مصروف 7.000 حركة 7.000 قيد 7.000)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "مسافات حول المبلغ — Laravel 302 كتب 1م/1ح/1ق (مصروف 7.250 حركة 7.250 قيد 7.250)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "أكبر مبلغ يقبله العمود — Laravel 302 كتب 1م/1ح/1ق (مصروف 999999999.999 حركة 999999999.999 قيد 999999999.999)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "يتجاوز العمود — Laravel 302 كتب 0م/0ح/0ق (رُفض [amount])",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "يتجاوز العمود بالتقريب 999999999.9995 — Laravel 302 كتب 0م/0ح/0ق (رُفض [amount])",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "صفر — Laravel 302 كتب 1م/1ح/0ق (مصروف 0.000 حركة 0.000)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "سالب صفر — Laravel 302 كتب 1م/1ح/0ق (مصروف 0.000 حركة 0.000)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "سالب — Laravel 302 كتب 0م/0ح/0ق (رُفض [amount])",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "نصّ ليس عددًا — Laravel 302 كتب 0م/0ح/0ق (رُفض [amount])",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "أرقام عربيّة ١٢ — Laravel 302 كتب 1م/1ح/1ق (مصروف 12.000 حركة 12.000 قيد 12.000)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "فاصلة عشريّة 12,5 — Laravel 302 كتب 1م/1ح/1ق (مصروف 12.500 حركة 12.500 قيد 12.500)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "مبلغ فارغ — Laravel 302 كتب 0م/0ح/0ق (رُفض [amount])",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "بلا مبلغ — Laravel 302 كتب 0م/0ح/0ق (رُفض [amount])",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "بلا نوع — Laravel 302 كتب 0م/0ح/0ق (رُفض [type])",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "نوع 255 حرفًا — Laravel 302 كتب 1م/1ح/1ق (مصروف 3.000 حركة 3.000 قيد 3.000)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "نوع 256 حرفًا — Laravel 302 كتب 0م/0ح/0ق (رُفض [type])",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "وصف 256 حرفًا — Laravel 302 كتب 0م/0ح/0ق (رُفض [description])",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "تحويل بنكي — Laravel 302 كتب 1م/1ح/1ق (مصروف 45.500 حركة 45.500 قيد 45.500)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "شيك — Laravel 302 كتب 1م/1ح/1ق (مصروف 20.000 حركة 20.000 قيد 20.000)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "بطاقة — Laravel 302 كتب 1م/1ح/1ق (مصروف 8.125 حركة 8.125 قيد 8.125)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "وسيلة غير معروفة (تُعدّ نقدًا) — Laravel 302 كتب 1م/1ح/1ق (مصروف 8.125 حركة 8.125 قيد 8.125)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "وسيلة 51 حرفًا — Laravel 302 كتب 0م/0ح/0ق (رُفض [method])",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "غير مدفوع (لا حركة ولا قيد) — Laravel 302 كتب 1م/0ح/0ق (مصروف 300.000)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "حالة غير معروفة — Laravel 302 كتب 1م/0ح/0ق (مصروف 30.000)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "بلا تاريخ (اليوم) — Laravel 302 كتب 1م/1ح/1ق (مصروف 4.004 حركة 4.004 قيد 4.004)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "تاريخ غير موجود 2026-02-30 — Laravel 302 كتب 0م/0ح/0ق (رُفض [spent_at])",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "تاريخ قديم — Laravel 302 كتب 1م/1ح/1ق (مصروف 4.100 حركة 4.100 قيد 4.100)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "نطاق: فرع من فروع المتجر — Laravel 302 كتب 1م/1ح/1ق (مصروف 15.750 حركة 15.750 قيد 15.750)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "نطاق: فرع متجر آخر — Laravel 302 كتب 0م/0ح/0ق (رُفض [branch_id])",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "نطاق غير معروف — Laravel 302 كتب 0م/0ح/0ق (رُفض [scope])",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "محاولة فرض متجر آخر في الجسم — Laravel 302 كتب 1م/1ح/1ق (مصروف 9.999 حركة 9.999 قيد 9.999)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "أشهر مقدَّمة والسياسة مطفأة (تُهمَل) — Laravel 302 كتب 1م/1ح/1ق (مصروف 1200.000 حركة 1200.000 قيد 1200.000)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "حساب بنكيّ لمتجر آخر والسياسة مطفأة (يُهمَل) — Laravel 302 كتب 1م/1ح/1ق (مصروف 60.000 حركة 60.000 قيد 60.000)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "بعد كلّ ما سبق: مبلغ عاديّ — Laravel 302 كتب 1م/1ح/1ق (مصروف 100.100 حركة 100.100 قيد 100.100)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "A",
+   "name": "عدد الحالات 49، منها 36 كتبت مصروفًا",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "D",
+   "name": "مجاميع المتجرين بالبيسة متطابقة (مصروفات 1000001995125، حركات 1000001665125، مدين 1000001665125، دائن 1000001665125)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "D",
+   "name": "كلّ متجر: مجموع المدين = مجموع الدائن بالبيسة",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "D",
+   "name": "أرصدة الحسابات بالبيسة متطابقة بين المتجرين (9 حسابًا)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "D",
+   "name": "تسلسل المراجع (EXP/TRX/JV) متطابق بين المتجرين",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "B",
+   "name": "لا صفّ ماليّ يشير إلى متجر آخر (حسابات، قيود، حركات، فروع)",
+   "ok": true,
+   "detail": "{\"foreign_account_lines\":0,\"foreign_source_entries\":0,\"foreign_transactions\":0,\"foreign_branches\":0,\"foreign_entry_branches\":0}"
+  },
+  {
+   "group": "B",
+   "name": "كلّ مصروف كتبه مستخدم متجره (لا اسم مزوَّر ولا متجر مفروض)",
+   "ok": true,
+   "detail": "[{\"business_id\":1,\"employee_name\":\"مستخدم admin_a\"},{\"business_id\":2,\"employee_name\":\"مستخدم admin_b\"}]"
+  },
+  {
+   "group": "B",
+   "name": "لا مرجع مفروض من الجسم (EXP-1) ولا حركة مفروضة",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "B",
+   "name": "admin_a: Laravel 302→/admin/expenses كتب 1 | Node 302→/admin/expenses كتب 1",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":302,\"to\":\"/admin/expenses\",\"wrote\":1,\"shop\":1,\"entries\":1},\"Node\":{\"status\":302,\"to\":\"/admin/expenses\",\"wrote\":1,\"shop\":1,\"entries\":1}}"
+  },
+  {
+   "group": "B",
+   "name": "manager_a: Laravel 302→/admin/expenses كتب 1 | Node 302→/admin/expenses كتب 1",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":302,\"to\":\"/admin/expenses\",\"wrote\":1,\"shop\":1,\"entries\":1},\"Node\":{\"status\":302,\"to\":\"/admin/expenses\",\"wrote\":1,\"shop\":1,\"entries\":1}}"
+  },
+  {
+   "group": "B",
+   "name": "accountant_a: Laravel 302→/admin/expenses كتب 1 | Node 302→/admin/expenses كتب 1",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":302,\"to\":\"/admin/expenses\",\"wrote\":1,\"shop\":1,\"entries\":1},\"Node\":{\"status\":302,\"to\":\"/admin/expenses\",\"wrote\":1,\"shop\":1,\"entries\":1}}"
+  },
+  {
+   "group": "B",
+   "name": "inventory_a: Laravel 403 كتب 0 | Node 403 كتب 0",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":403,\"to\":null,\"wrote\":0,\"shop\":null,\"entries\":0},\"Node\":{\"status\":403,\"to\":null,\"wrote\":0,\"shop\":null,\"entries\":0}}"
+  },
+  {
+   "group": "B",
+   "name": "sales_a: Laravel 403 كتب 0 | Node 403 كتب 0",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":403,\"to\":null,\"wrote\":0,\"shop\":null,\"entries\":0},\"Node\":{\"status\":403,\"to\":null,\"wrote\":0,\"shop\":null,\"entries\":0}}"
+  },
+  {
+   "group": "B",
+   "name": "delivery_a: Laravel 403 كتب 0 | Node 403 كتب 0",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":403,\"to\":null,\"wrote\":0,\"shop\":null,\"entries\":0},\"Node\":{\"status\":403,\"to\":null,\"wrote\":0,\"shop\":null,\"entries\":0}}"
+  },
+  {
+   "group": "B",
+   "name": "cashier_a: Laravel 403 كتب 0 | Node 403 كتب 0",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":403,\"to\":null,\"wrote\":0,\"shop\":null,\"entries\":0},\"Node\":{\"status\":403,\"to\":null,\"wrote\":0,\"shop\":null,\"entries\":0}}"
+  },
+  {
+   "group": "B",
+   "name": "manual_a: Laravel 403 كتب 0 | Node 403 كتب 0",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":403,\"to\":null,\"wrote\":0,\"shop\":null,\"entries\":0},\"Node\":{\"status\":403,\"to\":null,\"wrote\":0,\"shop\":null,\"entries\":0}}"
+  },
+  {
+   "group": "B",
+   "name": "manualempty_a: Laravel 403 كتب 0 | Node 403 كتب 0",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":403,\"to\":null,\"wrote\":0,\"shop\":null,\"entries\":0},\"Node\":{\"status\":403,\"to\":null,\"wrote\":0,\"shop\":null,\"entries\":0}}"
+  },
+  {
+   "group": "B",
+   "name": "bound_a: Laravel 302→/admin/expenses كتب 1 | Node 302→/admin/expenses كتب 1",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":302,\"to\":\"/admin/expenses\",\"wrote\":1,\"shop\":1,\"entries\":1},\"Node\":{\"status\":302,\"to\":\"/admin/expenses\",\"wrote\":1,\"shop\":1,\"entries\":1}}"
+  },
+  {
+   "group": "B",
+   "name": "suspended_a: Laravel 302→/ كتب 0 | Node 302→/ كتب 0",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":302,\"to\":\"/\",\"wrote\":0,\"shop\":null,\"entries\":0},\"Node\":{\"status\":302,\"to\":\"/\",\"wrote\":0,\"shop\":null,\"entries\":0}}"
+  },
+  {
+   "group": "B",
+   "name": "removed_a: Laravel 302→/ كتب 0 | Node 302→/ كتب 0",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":302,\"to\":\"/\",\"wrote\":0,\"shop\":null,\"entries\":0},\"Node\":{\"status\":302,\"to\":\"/\",\"wrote\":0,\"shop\":null,\"entries\":0}}"
+  },
+  {
+   "group": "B",
+   "name": "super: Laravel 302→/super-admin/dashboard كتب 0 | Node 302→/super-admin/dashboard كتب 0",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":302,\"to\":\"/super-admin/dashboard\",\"wrote\":0,\"shop\":null,\"entries\":0},\"Node\":{\"status\":302,\"to\":\"/super-admin/dashboard\",\"wrote\":0,\"shop\":null,\"entries\":0}}"
+  },
+  {
+   "group": "B",
+   "name": "psales: Laravel 403 كتب 0 | Node 403 كتب 0",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":403,\"to\":null,\"wrote\":0,\"shop\":null,\"entries\":0},\"Node\":{\"status\":403,\"to\":null,\"wrote\":0,\"shop\":null,\"entries\":0}}"
+  },
+  {
+   "group": "B",
+   "name": "admin_c: Laravel 302→/subscription-expired كتب 0 | Node 302→/subscription-expired كتب 0",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":302,\"to\":\"/subscription-expired\",\"wrote\":0,\"shop\":null,\"entries\":0},\"Node\":{\"status\":302,\"to\":\"/subscription-expired\",\"wrote\":0,\"shop\":null,\"entries\":0}}"
+  },
+  {
+   "group": "B",
+   "name": "admin_d: Laravel 302→/ كتب 0 | Node 302→/ كتب 0",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":302,\"to\":\"/\",\"wrote\":0,\"shop\":null,\"entries\":0},\"Node\":{\"status\":302,\"to\":\"/\",\"wrote\":0,\"shop\":null,\"entries\":0}}"
+  },
+  {
+   "group": "B",
+   "name": "admin_e: Laravel 302→/admin/expenses كتب 1 | Node 302→/admin/expenses كتب 1",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":302,\"to\":\"/admin/expenses\",\"wrote\":1,\"shop\":5,\"entries\":1},\"Node\":{\"status\":302,\"to\":\"/admin/expenses\",\"wrote\":1,\"shop\":5,\"entries\":1}}"
+  },
+  {
+   "group": "B",
+   "name": "بلا رمز CSRF: Laravel 419 | Node 419 — لا كتابة",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":419,\"wrote\":0},\"Node\":{\"status\":419,\"wrote\":0}}"
+  },
+  {
+   "group": "B",
+   "name": "رمز CSRF خاطئ: Laravel 419 | Node 419 — لا كتابة",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":419,\"wrote\":0},\"Node\":{\"status\":419,\"wrote\":0}}"
+  },
+  {
+   "group": "B",
+   "name": "زائر بلا جلسة: Laravel 419 | Node 419 — لا كتابة",
+   "ok": true,
+   "detail": "{\"Laravel\":{\"status\":419,\"wrote\":0},\"Node\":{\"status\":419,\"wrote\":0}}"
+  },
+  {
+   "group": "B",
+   "name": "ستّ محاولات لفرض المتجر «ب» من جلسة «أ» (3 لكلّ نظام): كُتب 6 مصروفات كلّها في «أ»",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "B",
+   "name": "بعد كلّ المحاولات: لا صفّ ماليّ يشير إلى متجر آخر",
+   "ok": true,
+   "detail": "{\"foreign_account_lines\":0,\"foreign_source_entries\":0,\"foreign_transactions\":0,\"foreign_branches\":0,\"foreign_entry_branches\":0}"
+  },
+  {
+   "group": "C",
+   "name": "10 طلبات متزامنة عبر AdonisJS على متجر واحد: أُرسل 10، كُتب 10 مصروفًا و10 قيدًا، deadlock 0، مراجع مكرّرة EXP 0/TRX 0/JV 0، خرج من الصندوق 10010 بيسة، 29ms",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "C",
+   "name": "10 طلبات متزامنة عبر Laravel على متجر واحد — الدفتر سليم (متوازن، لا قيد يتيم، لا رقم قيد مكرّر): أُرسل 10، كُتب 1 مصروفًا و1 قيدًا، deadlock 9، مراجع مكرّرة EXP 0/TRX 0/JV 0، خرج من الصندوق 1001 بيسة، 9217ms",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "C",
+   "name": "5 Laravel + 5 AdonisJS متزامنة على متجر واحد — الدفتر سليم: أُرسل 10، كُتب 7 مصروفًا و7 قيدًا، deadlock 3، مراجع مكرّرة EXP 0/TRX 0/JV 0، خرج من الصندوق 7007 بيسة، 3286ms",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "C",
+   "name": "طلب Laravel واحد مع 9 AdonisJS: أُرسل 10، كُتب 10 مصروفًا و10 قيدًا، deadlock 0، مراجع مكرّرة EXP 0/TRX 0/JV 0، خرج من الصندوق 10010 بيسة، 119ms",
+   "ok": true,
+   "detail": "[302,302,302,302,302,302,302,302,302,302]"
+  },
+  {
+   "group": "C",
+   "name": "6+6 متزامنة على متجرين عبر AdonisJS: كلٌّ كتب 6 في متجره، والدفتران سليمان (23ms)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "C",
+   "name": "متجران × نظامان متزامنة: «أ» كتب 4/4 و«ب» كتب 4/4، والدفتران سليمان",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "D",
+   "name": "المتجر 1: مدين = دائن = مجموع المصروفات المدفوعة (1000001725383 بيسة، 83 مصروفًا)",
+   "ok": true,
+   "detail": "debit 1000001725383 credit 1000001725383 paid 1000001725383"
+  },
+  {
+   "group": "D",
+   "name": "المتجر 1: أرقام القيود فريدة ومتّصلة (1…83 = 83)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "D",
+   "name": "المتجر 1: لكلّ قيد سطران بالضبط ومتوازن",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "D",
+   "name": "المتجر 2: مدين = دائن = مجموع المصروفات المدفوعة (1000001675135 بيسة، 41 مصروفًا)",
+   "ok": true,
+   "detail": "debit 1000001675135 credit 1000001675135 paid 1000001675135"
+  },
+  {
+   "group": "D",
+   "name": "المتجر 2: أرقام القيود فريدة ومتّصلة (1…41 = 41)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "D",
+   "name": "المتجر 2: لكلّ قيد سطران بالضبط ومتوازن",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "group": "B",
+   "name": "في النهاية: لا صفّ ماليّ يشير إلى متجر آخر",
+   "ok": true,
+   "detail": "{\"foreign_account_lines\":0,\"foreign_source_entries\":0,\"foreign_transactions\":0,\"foreign_branches\":0,\"foreign_entry_branches\":0}"
+  }
+ ],
+ "findings": [
+  "مصروف مدفوع بلا قيد في الدفتر (المبلغ 0.000) للإدخال \"0.0004\" — في النظامين",
+  "مصروف مدفوع بلا قيد في الدفتر (المبلغ 0.000) للإدخال \"0\" — في النظامين",
+  "مصروف مدفوع بلا قيد في الدفتر (المبلغ 0.000) للإدخال \"-0\" — في النظامين",
+  "مجموع المصروفات (1000001995125 بيسة) لا يساوي مجموع الحركات (1000001665125) في المتجر نفسه — في النظامين (المصروف غير المدفوع بلا حركة، وفروق float)",
+  "Laravel وحده: من 10 مصروفات متزامنة في متجر واحد كُتب 1 وسقط 9 (deadlock مسجَّل 9) — يرى المستخدم «تعذّر الترحيل» ولا يُكتب شيء",
+  "مختلط: كُتب 7 من 10 (deadlock 3)"
+ ]
+}

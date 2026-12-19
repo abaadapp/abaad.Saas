@@ -1,0 +1,20 @@
+#!/bin/bash
+# خوادم التجربة على 127.0.0.1 فقط: PostgreSQL المعزول (54329) + Laravel المرجعيّ (8000، ستّة عمّال) + AdonisJS (3333).
+#   servers.sh start | restart-node | stop | stop-keep-db | status
+# لا يوقف إلّا ما شُغّل من هذا المجلّد. `ace serve` لا يعيد التحميل: بعد كلّ تعديل في server/ استعمل restart-node.
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
+mkdir -p "$POC/results"
+mine() { for p in $(pgrep -f "$1"); do c=$(lsof -a -p "$p" -d cwd -Fn 2>/dev/null | grep '^n' | cut -c2-); case "$c" in "$POC"/*) kill "$p" 2>/dev/null ;; esac; done; }
+# الصدفة الفرعيّة تُفصل عن مخرج السكربت كلّه — وإلّا بقي من ينتظر السكربت معلّقًا ما دام الخادم حيًّا
+node_up() { (cd "$POC/server" && T4_SESSION_OWNER="${T4_SESSION_OWNER:-laravel}" exec nohup node ace serve > "$POC/results/adonis-serve.log" 2>&1 < /dev/null) > /dev/null 2>&1 & }
+laravel_up() { (cd "$POC/laravel-ref" && SESSION_MERGE="${SESSION_MERGE:-1}" PHP_CLI_SERVER_WORKERS=6 exec nohup php artisan serve --no-reload --host=127.0.0.1 --port=8000 > "$POC/results/laravel-serve.log" 2>&1 < /dev/null) > /dev/null 2>&1 & }
+pg_up() { "$PGBIN/pg_ctl" -D "$POC/pg-data" status >/dev/null 2>&1 || "$PGBIN/pg_ctl" -D "$POC/pg-data" -l "$POC/results/postgres.log" start >/dev/null; }
+case "$1" in
+  start)        mine "ace serve|bin/server.ts|artisan serve|php -S 127.0.0.1:8000"; sleep 2; pg_up; sleep 1; laravel_up; node_up; sleep 9 ;;
+  restart-node) mine "ace serve|bin/server.ts"; sleep 2; node_up; sleep 9 ;;
+  stop)         mine "ace serve|bin/server.ts|artisan serve|php -S 127.0.0.1:8000"; sleep 2; "$PGBIN/pg_ctl" -D "$POC/pg-data" stop -m fast 2>&1 | tail -1 ;;
+  stop-keep-db) mine "ace serve|bin/server.ts|artisan serve|php -S 127.0.0.1:8000"; sleep 2 ;;
+  status)       ;;
+  *)            echo "usage: servers.sh start|restart-node|stop|stop-keep-db|status"; exit 2 ;;
+esac
+echo "laravel $(curl -s -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/login) | adonis $(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:3333/admin/expenses) | db $ABAAD_POC_DB"

@@ -1,0 +1,800 @@
+{
+    "MAP": {
+        "admin": [
+            "*"
+        ],
+        "manager": [
+            "*"
+        ],
+        "accountant": [
+            "dashboard",
+            "orders",
+            "customers",
+            "finance",
+            "expenses",
+            "employees",
+            "pos",
+            "reports",
+            "suppliers",
+            "purchases"
+        ],
+        "inventory": [
+            "dashboard",
+            "products",
+            "inventory",
+            "suppliers",
+            "purchases",
+            "pos",
+            "preparation"
+        ],
+        "sales": [
+            "dashboard",
+            "orders",
+            "customers",
+            "products",
+            "pos",
+            "preparation"
+        ],
+        "cashier": [
+            "dashboard",
+            "pos"
+        ],
+        "delivery": [
+            "dashboard",
+            "orders",
+            "pos",
+            "preparation"
+        ]
+    },
+    "ACTIONS": {
+        "order.edit": "تعديل فواتير المبيعات وطلبات الموقع",
+        "website.configure": "ضبط الموقع: التصميم والصفحات والنطاق",
+        "order.websiteNotify": "تنبيهُ طلبات الموقع الإلكتروني",
+        "preparation.cancel": "إلغاء طلب مبيعات",
+        "customerInvoice.preparation.edit": "تعديل بيانات التجهيز والتسليم",
+        "pos.movement": "قيد مبسّط من نقطة البيع",
+        "credit.override": "ضبط ائتمان العميل وتجاوز حدّه",
+        "customer.block_override": "تجاوز حظر البيع على عميل",
+        "receipt.view": "عرض إشعارات الاستلام",
+        "receipt.create": "تسجيل استلام بضاعة",
+        "receipt.approve": "اعتماد استلام البضاعة",
+        "receipt.reject": "رفض إشعار استلام",
+        "invoice.view": "عرض سندات الموردين",
+        "invoice.create": "إدخال سند مورّد",
+        "invoice.approve": "اعتماد سند المورّد",
+        "invoice.reject": "رفض سند المورّد",
+        "invoice.override": "تجاوز عدم مطابقة سند المورّد",
+        "invoice.pay": "سداد سندات الموردين",
+        "payroll.view": "عرض مسيرة الرواتب",
+        "payroll.approve": "اعتماد مسيرة الرواتب",
+        "payroll.pay": "صرف الرواتب",
+        "business.export": "تنزيل نسخة احتياطية من بيانات النشاط",
+        "customerInvoice.issue": "إصدار فاتورة عميل",
+        "customerInvoice.cancel": "إلغاء فاتورة عميل صادرة",
+        "customerInvoice.editDraft": "تعديل فاتورة عميل مسودة",
+        "customerInvoice.editIssued": "تصحيح فاتورة عميل صادرة غير مدفوعة",
+        "customerInvoice.editPaid": "تصحيح فاتورة عميل مدفوعة جزئيًا أو كليًا",
+        "customerInvoice.correctPeriod": "تصحيح فاتورة عميل من فترة سابقة أو مقفلة",
+        "customerInvoice.history": "عرض سجل تعديلات وتصحيحات فواتير العملاء",
+        "financialCorrection.approve": "اعتماد تصحيح مالي طلبه موظف آخر",
+        "customerCreditNote.create": "إصدار إشعار دائن",
+        "customerCreditNote.link": "ربط إشعار دائن سابق بطلبه",
+        "customerPoints.adjust": "تصحيح رصيد نقاط العميل",
+        "accountingPolicy.toggle": "تشغيل السياسات المحاسبية الجديدة وإطفاؤها",
+        "boutique.movements": "عرض حركات البوتيك",
+        "boutique.invoiceMoney": "مال البوتيك من فواتير العملاء",
+        "boutique.holds": "المعلّق من أوراق البوتيك",
+        "boutique.agreements": "الأسعار المتفق عليها مع البوتيكات",
+        "customerPayment.create": "تسجيل تحصيل من عميل",
+        "customerPayment.cancel": "إلغاء تحصيل عميل",
+        "paymentLink.create": "إنشاء روابط الدفع",
+        "attachment.view": "فتح مرفقات المستندات المالية",
+        "transfer.view": "مشاهدة تحويلات فروعه",
+        "transfer.viewAll": "مشاهدة جميع تحويلات النشاط",
+        "transfer.create": "إنشاء طلب نقل مخزون",
+        "transfer.approve": "الموافقة على النقل وطلبات التزويد",
+        "transfer.dispatch": "تجهيز البضاعة وتأكيد الإرسال",
+        "transfer.receive": "تأكيد استلام التحويل",
+        "transfer.resolve": "معالجة فرق الاستلام",
+        "supply.create": "إنشاء طلب تزويد",
+        "journal.reverse": "عكس قيد يدوي",
+        "books.close": "إقفال الدفاتر وتاريخ آخر إقرار",
+        "bank.reconcile": "مطابقة كشف البنك",
+        "paymob.settle": "تسويات Paymob",
+        "expense.delete": "حذف مصروف واستعادته",
+        "purchase.delete": "حذف أمر شراء",
+        "stock.adjust": "تسوية كمية المخزون",
+        "stock.count": "اعتماد نتيجة الجرد",
+        "stock.countApprove": "اعتماد الجرد المعتمد قبل تشغيل خصم المخزون",
+        "boutique.view": "عرض البوتيكات",
+        "boutique.manage": "إنشاء البوتيك وتعديل بياناته وأرشفته",
+        "boutique.terms": "تغيير نسبة العمولة والسعر المتفق عليه",
+        "boutique.products": "ربط المنتجات بالبوتيك وفك الربط",
+        "boutique.dues": "عرض مستحقات البوتيك وكشوفه",
+        "boutique.settle": "إصدار ورقة تسوية البوتيك",
+        "boutique.pay": "سداد مستحقات البوتيك",
+        "boutique.returns": "تحديد من يتحمّل مرتجع البوتيك",
+        "receivables.uncollected.view": "عرض الطلبات والفواتير غير المحصّلة"
+    },
+    "ACTION_ROLES": {
+        "order.edit": [
+            "admin",
+            "manager"
+        ],
+        "website.configure": [
+            "admin",
+            "manager"
+        ],
+        "order.websiteNotify": [
+            "admin",
+            "manager",
+            "sales",
+            "delivery"
+        ],
+        "preparation.cancel": [
+            "admin",
+            "manager"
+        ],
+        "customerInvoice.preparation.edit": [
+            "admin"
+        ],
+        "pos.movement": [
+            "admin",
+            "manager"
+        ],
+        "credit.override": [
+            "admin",
+            "manager"
+        ],
+        "customer.block_override": [
+            "admin"
+        ],
+        "business.export": [
+            "admin"
+        ],
+        "receipt.view": [
+            "admin",
+            "manager",
+            "accountant",
+            "inventory"
+        ],
+        "receipt.create": [
+            "admin",
+            "manager",
+            "inventory"
+        ],
+        "invoice.view": [
+            "admin",
+            "manager",
+            "accountant",
+            "inventory"
+        ],
+        "invoice.create": [
+            "admin",
+            "manager",
+            "inventory"
+        ],
+        "attachment.view": [
+            "admin",
+            "manager",
+            "accountant",
+            "inventory"
+        ],
+        "receipt.approve": [
+            "admin",
+            "manager"
+        ],
+        "receipt.reject": [
+            "admin",
+            "manager"
+        ],
+        "invoice.approve": [
+            "admin",
+            "manager"
+        ],
+        "invoice.reject": [
+            "admin",
+            "manager"
+        ],
+        "invoice.override": [
+            "admin"
+        ],
+        "invoice.pay": [
+            "admin",
+            "manager"
+        ],
+        "customerInvoice.issue": [
+            "admin",
+            "manager",
+            "accountant"
+        ],
+        "customerPayment.create": [
+            "admin",
+            "manager",
+            "accountant"
+        ],
+        "customerPayment.cancel": [
+            "admin",
+            "manager"
+        ],
+        "paymentLink.create": [
+            "admin",
+            "manager",
+            "accountant"
+        ],
+        "customerCreditNote.create": [
+            "admin",
+            "manager",
+            "accountant"
+        ],
+        "customerCreditNote.link": [
+            "admin"
+        ],
+        "customerPoints.adjust": [
+            "admin"
+        ],
+        "accountingPolicy.toggle": [
+            "admin"
+        ],
+        "boutique.movements": [
+            "admin"
+        ],
+        "boutique.invoiceMoney": [
+            "admin"
+        ],
+        "boutique.holds": [
+            "admin"
+        ],
+        "boutique.agreements": [
+            "admin"
+        ],
+        "customerInvoice.cancel": [
+            "admin",
+            "manager"
+        ],
+        "customerInvoice.editDraft": [
+            "admin"
+        ],
+        "customerInvoice.editIssued": [
+            "admin"
+        ],
+        "customerInvoice.editPaid": [
+            "admin"
+        ],
+        "customerInvoice.correctPeriod": [
+            "admin"
+        ],
+        "customerInvoice.history": [
+            "admin"
+        ],
+        "financialCorrection.approve": [
+            "admin"
+        ],
+        "payroll.view": [
+            "admin",
+            "manager",
+            "accountant"
+        ],
+        "payroll.approve": [
+            "admin",
+            "manager"
+        ],
+        "payroll.pay": [
+            "admin",
+            "manager"
+        ],
+        "transfer.view": [
+            "admin",
+            "manager",
+            "inventory"
+        ],
+        "transfer.viewAll": [
+            "admin"
+        ],
+        "transfer.create": [
+            "admin",
+            "manager"
+        ],
+        "transfer.approve": [
+            "admin"
+        ],
+        "transfer.dispatch": [
+            "admin",
+            "manager",
+            "inventory"
+        ],
+        "transfer.receive": [
+            "admin",
+            "manager",
+            "inventory"
+        ],
+        "transfer.resolve": [
+            "admin"
+        ],
+        "supply.create": [
+            "admin",
+            "manager"
+        ],
+        "journal.reverse": [
+            "admin"
+        ],
+        "books.close": [
+            "admin"
+        ],
+        "bank.reconcile": [
+            "admin"
+        ],
+        "paymob.settle": [
+            "admin"
+        ],
+        "expense.delete": [
+            "admin"
+        ],
+        "purchase.delete": [
+            "admin"
+        ],
+        "stock.adjust": [
+            "admin"
+        ],
+        "stock.count": [
+            "admin"
+        ],
+        "stock.countApprove": [
+            "admin"
+        ],
+        "boutique.view": [
+            "admin",
+            "manager",
+            "inventory",
+            "sales"
+        ],
+        "boutique.manage": [
+            "admin"
+        ],
+        "boutique.terms": [
+            "admin"
+        ],
+        "boutique.products": [
+            "admin"
+        ],
+        "boutique.dues": [
+            "admin"
+        ],
+        "boutique.settle": [
+            "admin"
+        ],
+        "boutique.pay": [
+            "admin"
+        ],
+        "boutique.returns": [
+            "admin"
+        ],
+        "receivables.uncollected.view": [
+            "admin"
+        ]
+    },
+    "INBOX_ACTIONS": [
+        "whatsapp.inbox.view",
+        "whatsapp.inbox.reply"
+    ],
+    "INHERITED_FROM_SECTIONS": {
+        "journal.reverse": {
+            "since": "2026-12",
+            "sections": [
+                "finance"
+            ]
+        },
+        "books.close": {
+            "since": "2026-12",
+            "sections": [
+                "settings"
+            ]
+        },
+        "bank.reconcile": {
+            "since": "2026-12",
+            "sections": [
+                "finance"
+            ]
+        },
+        "paymob.settle": {
+            "since": "2026-12",
+            "sections": [
+                "finance"
+            ]
+        },
+        "expense.delete": {
+            "since": "2026-12",
+            "sections": [
+                "expenses"
+            ]
+        },
+        "purchase.delete": {
+            "since": "2026-12",
+            "sections": [
+                "purchases"
+            ]
+        },
+        "stock.adjust": {
+            "since": "2026-12",
+            "sections": [
+                "inventory",
+                "products"
+            ]
+        },
+        "stock.count": {
+            "since": "2026-12",
+            "sections": [
+                "inventory"
+            ]
+        },
+        "boutique.view": {
+            "since": "2027-01",
+            "sections": [
+                "products"
+            ]
+        },
+        "boutique.manage": {
+            "since": "2027-01",
+            "sections": [
+                "expenses"
+            ]
+        },
+        "boutique.terms": {
+            "since": "2027-01",
+            "sections": [
+                "expenses"
+            ]
+        },
+        "boutique.products": {
+            "since": "2027-01",
+            "sections": [
+                "products"
+            ]
+        },
+        "boutique.dues": {
+            "since": "2027-01",
+            "sections": [
+                "expenses"
+            ]
+        },
+        "boutique.settle": {
+            "since": "2027-01",
+            "sections": [],
+            "actions": [
+                "invoice.approve"
+            ]
+        },
+        "boutique.pay": {
+            "since": "2027-01",
+            "sections": [],
+            "actions": [
+                "invoice.pay"
+            ]
+        },
+        "boutique.returns": {
+            "since": "2027-01",
+            "sections": [
+                "expenses"
+            ]
+        }
+    },
+    "SECTIONS": [
+        "dashboard",
+        "customers",
+        "products",
+        "orders",
+        "marketing",
+        "inventory",
+        "finance",
+        "expenses",
+        "settings",
+        "website",
+        "integrations",
+        "suppliers",
+        "purchases",
+        "employees",
+        "pos",
+        "reports",
+        "preparation"
+    ],
+    "PANEL_ROLES": [
+        "admin",
+        "manager",
+        "accountant",
+        "inventory",
+        "sales",
+        "delivery"
+    ],
+    "OUTSIDE_PANEL": [
+        "pos"
+    ],
+    "ALWAYS_OPEN": [],
+    "ACTION_ROUTES": {
+        "whatsappInbox": "whatsapp.inbox.view"
+    },
+    "ROUTES": {
+        "dashboard": "admin.dashboard",
+        "customers": "admin.customers.index",
+        "products": "admin.products.index",
+        "orders": "admin.orders.index",
+        "marketing": "admin.marketing.loyalty",
+        "inventory": "admin.inventory.index",
+        "finance": "admin.finance.index",
+        "expenses": "admin.expenses.index",
+        "website": "admin.website.index",
+        "integrations": "admin.integrations.index",
+        "settings": "admin.settings.index",
+        "suppliers": "admin.suppliers.index",
+        "purchases": "admin.purchases.index",
+        "employees": "admin.employees.index",
+        "pos": "pos.index",
+        "reports": "admin.reports.index",
+        "preparation": "admin.preparation.index"
+    },
+    "SHELL": [
+        "admin.search",
+        "admin.currency.switch",
+        "admin.language.update",
+        "admin.notifications.feed",
+        "admin.notifications.dismiss",
+        "admin.notifications.clear",
+        "admin.notifications.open",
+        "admin.notifications.done",
+        "admin.notifications.snooze",
+        "admin.notifications.reopen",
+        "admin.notifications.history",
+        "admin.help.index",
+        "admin.help.store",
+        "admin.help.show",
+        "admin.help.reply",
+        "admin.help.attachment",
+        "admin.live.stamp"
+    ],
+    "ALIASES": {
+        "branches": "settings",
+        "branch": "settings",
+        "addons": "products",
+        "seasons": "products",
+        "boutiques": "products",
+        "jobTitles": "employees",
+        "payroll": "employees",
+        "coupons": "marketing",
+        "bank": "finance",
+        "expenseTypes": "expenses",
+        "goals": "dashboard",
+        "alerts": "settings",
+        "customOrders": "settings",
+        "backup": "settings",
+        "archives": "settings",
+        "customerInvoices": "orders",
+        "quotations": "orders",
+        "projects": "orders",
+        "deliveryNotes": "orders",
+        "customerPayments": "finance",
+        "setup": "settings",
+        "activity": "settings",
+        "devices": "settings",
+        "store": "settings",
+        "subscription": "settings"
+    },
+    "EXPORT_ALIASES": {
+        "products": "products",
+        "orders": "orders",
+        "customers": "customers",
+        "transactions": "finance",
+        "expenses": "expenses",
+        "inventory": "inventory",
+        "reports": "reports",
+        "suppliers": "suppliers"
+    },
+    "INBOX_VIEW": "whatsapp.inbox.view",
+    "INBOX_REPLY": "whatsapp.inbox.reply",
+    "ACTION_KEYS": [
+        "order.edit",
+        "website.configure",
+        "order.websiteNotify",
+        "preparation.cancel",
+        "customerInvoice.preparation.edit",
+        "pos.movement",
+        "credit.override",
+        "customer.block_override",
+        "receipt.view",
+        "receipt.create",
+        "receipt.approve",
+        "receipt.reject",
+        "invoice.view",
+        "invoice.create",
+        "invoice.approve",
+        "invoice.reject",
+        "invoice.override",
+        "invoice.pay",
+        "payroll.view",
+        "payroll.approve",
+        "payroll.pay",
+        "business.export",
+        "customerInvoice.issue",
+        "customerInvoice.cancel",
+        "customerInvoice.editDraft",
+        "customerInvoice.editIssued",
+        "customerInvoice.editPaid",
+        "customerInvoice.correctPeriod",
+        "customerInvoice.history",
+        "financialCorrection.approve",
+        "customerCreditNote.create",
+        "customerCreditNote.link",
+        "customerPoints.adjust",
+        "accountingPolicy.toggle",
+        "boutique.movements",
+        "boutique.invoiceMoney",
+        "boutique.holds",
+        "boutique.agreements",
+        "customerPayment.create",
+        "customerPayment.cancel",
+        "paymentLink.create",
+        "attachment.view",
+        "transfer.view",
+        "transfer.viewAll",
+        "transfer.create",
+        "transfer.approve",
+        "transfer.dispatch",
+        "transfer.receive",
+        "transfer.resolve",
+        "supply.create",
+        "journal.reverse",
+        "books.close",
+        "bank.reconcile",
+        "paymob.settle",
+        "expense.delete",
+        "purchase.delete",
+        "stock.adjust",
+        "stock.count",
+        "stock.countApprove",
+        "boutique.view",
+        "boutique.manage",
+        "boutique.terms",
+        "boutique.products",
+        "boutique.dues",
+        "boutique.settle",
+        "boutique.pay",
+        "boutique.returns",
+        "receivables.uncollected.view"
+    ],
+    "ROLE_LABELS": {
+        "super_admin": "مدير المنصة",
+        "platform_sales": "مبيعات المنصة",
+        "admin": "مدير نشاط",
+        "manager": "مدير فرع",
+        "accountant": "محاسب",
+        "inventory": "مسؤول مخزون",
+        "sales": "موظف مبيعات",
+        "delivery": "مندوب توصيل",
+        "cashier": "كاشير"
+    },
+    "INBOX_LEVELS": [
+        "view",
+        "reply"
+    ],
+    "INBOX_REPLY_LEVEL": "reply",
+    "SESSION_COOKIE": "abad-pos-session",
+    "SESSION_LIFETIME_MIN": 120,
+    "LOGIN_KEY": "login_web_59ba36addc2b2f9401580f014c7f58ea4e30989d",
+    "REMEMBER_COOKIE": "remember_web_59ba36addc2b2f9401580f014c7f58ea4e30989d",
+    "GRACE_DAYS": 7,
+    "ORDER_CANCELLED": "ملغي",
+    "APP_TZ": "Asia/Muscat",
+    "ZIGGY_GROUPS": {
+        "guest": [
+            "login",
+            "login.*",
+            "logout",
+            "register",
+            "register.*",
+            "password.*",
+            "recovery.*",
+            "device.forget",
+            "language.guest",
+            "clientLink.*"
+        ],
+        "pos": [
+            "pos.*",
+            "logout",
+            "impersonate.stop",
+            "profile.edit",
+            "admin.employees.index",
+            "admin.preparation.index",
+            "admin.finance.store"
+        ],
+        "merchant": [
+            "!admin.customers.portal.*",
+            "!admin.settings.portal.*",
+            "admin.*",
+            "pos.*",
+            "profile.*",
+            "login",
+            "logout",
+            "impersonate.*",
+            "super-admin.dashboard",
+            "super-admin.search",
+            "super-admin.language.update",
+            "super-admin.crm.language.update",
+            "super-admin.sectors.index",
+            "super-admin.sectors.show",
+            "super-admin.businesses.index",
+            "super-admin.subscriptions.index",
+            "super-admin.subscriptions.plans",
+            "super-admin.subscriptions.addons",
+            "super-admin.users.index",
+            "super-admin.documents.index",
+            "super-admin.documents.show",
+            "super-admin.documents.templates",
+            "super-admin.conversations.index",
+            "super-admin.crm.dashboard",
+            "super-admin.crm.leads.index",
+            "super-admin.crm.leads.show",
+            "super-admin.crm.conversations",
+            "super-admin.crm.pipeline",
+            "super-admin.crm.tasks",
+            "super-admin.crm.reports",
+            "super-admin.demo.index",
+            "super-admin.reports.index",
+            "super-admin.activity.index",
+            "super-admin.settings.index"
+        ]
+    },
+    "ROUTE_GROUP_SIZES": {
+        "guest": 22,
+        "pos": 52,
+        "merchant": 726,
+        "all": 1009
+    },
+    "UNPORTED_BUSINESS_FLAGS": {
+        "1": {
+            "inboxAvailable": true,
+            "boutiquesHold": false
+        },
+        "2": {
+            "inboxAvailable": true,
+            "boutiquesHold": false
+        },
+        "3": {
+            "inboxAvailable": true,
+            "boutiquesHold": false
+        },
+        "4": {
+            "inboxAvailable": true,
+            "boutiquesHold": false
+        },
+        "5": {
+            "inboxAvailable": true,
+            "boutiquesHold": false
+        }
+    },
+    "SESSION_ATTRS": {
+        "path": "/",
+        "domain": null,
+        "secure": null,
+        "http_only": true,
+        "same_site": "lax",
+        "expire_on_close": false
+    },
+    "BRANCH_VALIDATION": {
+        "ar": {
+            "name_required": "حقل الاسم مطلوب.",
+            "name_max": "يجب ألا يتجاوز عدد أحرف حقل الاسم 255 حرفًا.",
+            "name_unique": "لديك فرعٌ بهذا الاسم — الفرع يُعرَف باسمه في كل شاشة.",
+            "phone_max": "يجب ألا يتجاوز عدد أحرف حقل الهاتف 50 حرفًا.",
+            "address_max": "يجب ألا يتجاوز عدد أحرف حقل العنوان 255 حرفًا.",
+            "saved": "تم حفظ الفرع",
+            "saved_moved": "تم حفظ الفرع · حُدِّث :n موظفًا يعمل فيه"
+        },
+        "en": {
+            "name_required": "The name field is required.",
+            "name_max": "The name field must not be greater than 255 characters.",
+            "name_unique": "You already have a branch with this name — a branch is identified by its name on every screen.",
+            "phone_max": "The phone field must not be greater than 50 characters.",
+            "address_max": "The address field must not be greater than 255 characters.",
+            "saved": "Branch saved",
+            "saved_moved": "Branch saved · :n employees working there were updated"
+        }
+    }
+}

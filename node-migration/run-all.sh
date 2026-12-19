@@ -1,0 +1,31 @@
+#!/bin/bash
+# يعيد تشغيل كلّ اختبارات المسار بالترتيب على الخوادم المعزولة ويطبع سطرًا لكلّ اختبار. يخرج بـ1 إن خالف أيّ اختبار المتوقَّع.
+#   bash node-migration/servers.sh start && bash node-migration/run-all.sh
+#
+# وضعان لمالك الجلسة (T4_SESSION_OWNER):
+#   shared  — AdonisJS شريكٌ في الجلسة: به كُتب T4 وT4B. المتوقَّع T4 = 71/73 (الاثنان تغييرا T4B المقصودان) وT4B = 83/83.
+#   laravel — الوضع النهائيّ المعتمد (T4C): Laravel وحده يُنشئ الجلسة ويهدمها. به T4C وT2 وT3 وما بعدها.
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
+cd "$POC" && mkdir -p results
+fail=0
+# step <الاسم> <عدد النجاح المتوقَّع أو -> <الأمر…> : «-» = يكفي خروج الأمر بصفر
+step() {
+  local name="$1" want="$2"; shift 2
+  "$@" > "results/$name.log" 2>&1; local code=$?
+  local got; got=$(grep -c '^PASS' "results/$name.log")
+  if [ "$want" = "-" ]; then
+    if [ $code -eq 0 ]; then echo "PASS  $name"; else echo "FAIL  $name  (results/$name.log)"; fail=1; fi
+  elif [ "$got" = "$want" ]; then echo "PASS  $name  ($got كما المتوقَّع)"
+  else echo "FAIL  $name  (نجح $got والمتوقَّع $want — results/$name.log)"; fail=1; fi
+}
+
+T4_SESSION_OWNER=shared bash "$POC/servers.sh" restart-node > /dev/null
+step t4   71 node t4/run.mjs
+step t4b  83 node t4b/run.mjs
+
+T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
+step t4c  28 node t4c/run.mjs merge
+step t2   -  node t2/run.mjs
+step t3   -  bash t3/run.sh t3-run
+[ -f t3b/run.sh ] && step t3b - bash t3b/run.sh t3b-run
+exit $fail

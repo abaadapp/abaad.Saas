@@ -20,8 +20,10 @@ use App\Support\Permissions;
 use App\Support\Search;
 use App\Support\SaudPurchases;
 use App\Support\Sort;
+use App\Support\SupplierBillMode;
 use App\Support\SupplierBillNature;
 use App\Support\SupplierInvoices;
+use App\Support\SupplierPayments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -189,9 +191,9 @@ class SupplierInvoiceController extends Controller
             'canCreate' => (bool) auth()->user()?->may(Permissions::INVOICE_CREATE),
             'canPay' => (bool) auth()->user()?->may(Permissions::INVOICE_PAY),
             'canSeeAttachment' => (bool) auth()->user()?->may(Permissions::ATTACHMENT_VIEW),
-        // ولمتجر سعود وحده: البنوكُ التي يُخصم منها عند الاعتماد والسداد
-        ] + (SaudPurchases::allowed($bid) ? ['saudPurchases' => [
-            'banks' => SaudPurchases::bankOptions($bid),
+        // لمتجر سعود وللمتجر الذي اختار «الصرف المباشر» وحدهما: البنوكُ التي يُخصم منها عند الاعتماد والسداد
+        ] + (SupplierBillMode::paysFromChosenAccount($bid) ? ['saudPurchases' => [
+            'banks' => SupplierPayments::bankOptions($bid),
         ]] : []));
     }
 
@@ -320,15 +322,15 @@ class SupplierInvoiceController extends Controller
                 'reject' => (bool) auth()->user()?->may(Permissions::INVOICE_REJECT),
                 'pay' => (bool) auth()->user()?->may(Permissions::INVOICE_PAY),
             // عكسُ الدفعة لمتجر سعود وحده، وفعلٌ غيرُ السداد: السدادُ وعكسُ القيد معًا (`reversePayment`)
-            ] + (SaudPurchases::allowed($bid) ? [
+            ] + (SupplierBillMode::canReversePayments($bid) ? [
                 'reverse' => (bool) (auth()->user()?->may(Permissions::INVOICE_PAY) && auth()->user()?->may(Permissions::JOURNAL_REVERSE)),
             ] : []),
             'today' => now()->format('Y-m-d'),
         // ولمتجر سعود وحده: البنوكُ والبنكُ المختار وسداداتٌ تُعكس — وغيرُه لا يُرسَل له شيءٌ منها
-        ] + (SaudPurchases::allowed($bid) ? ['saudPurchases' => [
-            'banks' => SaudPurchases::bankOptions($bid),
+        ] + (SupplierBillMode::paysFromChosenAccount($bid) ? ['saudPurchases' => [
+            'banks' => SupplierPayments::bankOptions($bid),
             'bank_account_id' => $invoice->bank_account_id ? (string) $invoice->bank_account_id : null,
-            'payments' => SaudPurchases::payments($invoice),
+            'payments' => SupplierPayments::payments($invoice),
             'category' => SaudPurchases::CATEGORY,
         ]] : []));
     }
@@ -396,7 +398,7 @@ class SupplierInvoiceController extends Controller
         }
 
         // يُقرأ قبل رفع المرفق: طلبٌ مرفوضٌ لا يترك ملفًّا بلا صفّ — ولغير سعود لا يُقرأ شيء
-        $saudPay = SaudPurchases::allowed($bid) && $request->boolean('approve_now')
+        $saudPay = SupplierBillMode::paysFromChosenAccount($bid) && $request->boolean('approve_now')
             ? $this->saudPayAtApproval($request) : [];
 
         $stored = null;
@@ -435,9 +437,9 @@ class SupplierInvoiceController extends Controller
                 $invoice = SupplierInvoices::create($bid, $data, auth()->user());
 
                 if ($request->boolean('approve_now') && auth()->user()?->may(Permissions::INVOICE_APPROVE)) {
-                    // ولمتجر سعود وحده: البنكُ والسدادُ عند الاعتماد — انظر `SaudPurchases::approve`
-                    if (SaudPurchases::allowed($bid)) {
-                        SaudPurchases::approve($invoice, auth()->user(), $request->input('override_reason'), $saudPay);
+                    // ولمتجر سعود وللصرف المباشر: البنكُ والسدادُ عند الاعتماد — انظر `SupplierPayments::approve`
+                    if (SupplierBillMode::paysFromChosenAccount($bid)) {
+                        SupplierPayments::approve($invoice, auth()->user(), $request->input('override_reason'), $saudPay);
                     } else {
                         SupplierInvoices::approve($invoice, auth()->user(), $request->input('override_reason'));
                     }
@@ -525,14 +527,18 @@ class SupplierInvoiceController extends Controller
             ]);
         }
 
-        // متجرُ سعود وحده: البنكُ والسدادُ عند الاعتماد (`SaudPurchases`) — وغيرُه كما كان حرفًا
-        if (SaudPurchases::allowed($this->bid())) {
+        // متجرُ سعود والصرفُ المباشر: البنكُ والسدادُ عند الاعتماد (`SupplierPayments`) — وغيرُه كما كان حرفًا
+        if (SupplierBillMode::paysFromChosenAccount($this->bid())) {
             $pay = $this->saudPayAtApproval($request);
 
             try {
-                SaudPurchases::approve($invoice, auth()->user(), $data['override_reason'] ?? null, $pay);
+                SupplierPayments::approve($invoice, auth()->user(), $data['override_reason'] ?? null, $pay, $replayed);
             } catch (RuntimeException $e) {
                 return back()->withErrors(['approve' => $e->getMessage()]);
+            }
+
+            if ($replayed) {
+                return back()->with('toast', ['msg' => __('هذا السداد سُجّل من قبل — لم يُقيَّد ثانيةً.'), 'type' => 'info']);
             }
 
             return back()->with('toast', [
@@ -666,10 +672,10 @@ class SupplierInvoiceController extends Controller
          * يُسأل أوّلًا، ويُجاب بما أُجيب به أوّلَ مرّة. ويُسأل ثانيةً تحت القفل لمن وصلا معًا.
          */
         // ولمتجر سعود وحده: البنكُ المختار داخلَ البصمة (`SaudPurchases::fingerprint`) — وغيرُه بصمةُ main حرفًا
-        $saud = SaudPurchases::allowed($bid);
+        $saud = SupplierBillMode::paysFromChosenAccount($bid);
         $saudBank = $saud ? $request->validate(['bank_account_id' => ['nullable', 'integer']])['bank_account_id'] ?? null : null;
         $fingerprint = $saud
-            ? SaudPurchases::fingerprint($bid, (int) $invoice->id, $amount, Carbon::parse($data['paid_at']), $data['from'], $saudBank)
+            ? SupplierPayments::fingerprint($bid, (int) $invoice->id, $amount, Carbon::parse($data['paid_at']), $data['from'], $saudBank)
             : self::fingerprint($bid, $invoice, $amount, $data);
 
         if (($written = self::written($bid, $requestKey, $fingerprint)) !== null) {
@@ -700,7 +706,7 @@ class SupplierInvoiceController extends Controller
         if ($saud) {
             // والمفتاحُ نفسُه يُسأل ثانيةً تحت قفل المتجر والسند داخل `SaudPurchases::pay` — بآليّة main نفسِها
             try {
-                $entry = SaudPurchases::pay($invoice, $amount, Carbon::parse($data['paid_at']), $data['from'],
+                $entry = SupplierPayments::pay($invoice, $amount, Carbon::parse($data['paid_at']), $data['from'],
                     $saudBank, auth()->user(), $requestKey, $replayed);
             } catch (RuntimeException $e) {
                 return back()->withErrors(['amount' => $e->getMessage()]);
@@ -742,6 +748,9 @@ class SupplierInvoiceController extends Controller
                  */
                 $locked = SupplierInvoice::where('business_id', $bid)
                     ->lockForUpdate()->findOrFail($invoice->id);
+
+                // مخزونيٌّ لم تُستلم بضاعتُه لا يُسدَّد — ولا أثر لهذا على سندٍ غير مصنَّف
+                SupplierPayments::assertPayable($locked);
 
                 /*
                  * ═══ والطلبُ نفسُه مرّتين — يُكتب مرّة ═══
@@ -802,7 +811,7 @@ class SupplierInvoiceController extends Controller
     }
 
     /**
-     * عكسُ دفعةٍ على سند — لمتجر سعود وحده (`SaudPurchases::reversePayment`).
+     * عكسُ دفعةٍ على سند — لمتجر اختار طريقتَه ولمتجر سعود (`SupplierPayments::reversePayment`)، وغيرُه 404.
      *
      * يعود المالُ إلى البنك الذي خرج منه بقيدٍ يعكس قيدَ السداد، ويبقى الاثنان في الدفتر.
      */
@@ -818,7 +827,7 @@ class SupplierInvoiceController extends Controller
         }
 
         $bid = $this->bid();
-        abort_unless(SaudPurchases::allowed($bid), 404);
+        abort_unless(SupplierBillMode::canReversePayments($bid), 404);
 
         $data = $request->validate(['reason' => ['required', 'string', 'max:200']], [], [
             'reason' => __('سبب العكس'),
@@ -827,7 +836,7 @@ class SupplierInvoiceController extends Controller
         $invoice = SupplierInvoice::where('business_id', $bid)->findOrFail($id);
 
         try {
-            SaudPurchases::reversePayment($invoice, (int) $entry, $data['reason'], auth()->user());
+            SupplierPayments::reversePayment($invoice, (int) $entry, $data['reason'], auth()->user());
         } catch (RuntimeException $e) {
             return back()->withErrors(['amount' => $e->getMessage()]);
         }
@@ -848,6 +857,7 @@ class SupplierInvoiceController extends Controller
             'bank_account_id' => ['nullable', 'integer'],
             'pay_amount' => ['nullable', 'numeric', 'min:0.001'],
             'request_key' => ['nullable', 'string', 'max:64'],
+            'pay_at' => ['nullable', 'date'],
         ]);
 
         return [
@@ -856,6 +866,7 @@ class SupplierInvoiceController extends Controller
             'bank_account_id' => isset($data['bank_account_id']) ? (int) $data['bank_account_id'] : null,
             'amount' => isset($data['pay_amount']) ? (string) $data['pay_amount'] : null,
             'request_key' => $data['request_key'] ?? null,
+            'paid_at' => $data['pay_at'] ?? null,
         ];
     }
 

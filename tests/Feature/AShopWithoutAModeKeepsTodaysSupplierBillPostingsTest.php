@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Branch;
 use App\Models\Business;
+use App\Models\Expense;
 use App\Models\JournalEntry;
 use App\Models\Setting;
 use App\Models\Supplier;
@@ -116,6 +117,6 @@ class AShopWithoutAModeKeepsTodaysSupplierBillPostingsTest extends TestCase
         $p = $this->postings();
         $this->assertCount(2, $p);
         $this->assertSame(['inventory:0.000:100.000', 'payable:105.000:0.000', 'tax_input:0.000:5.000'], $p[1][1]);
-        $this->assertSame(0, \App\Models\Expense::where('business_id', $this->shop->id)->count());
+        $this->assertSame(0, Expense::where('business_id', $this->shop->id)->count());
     }
 }

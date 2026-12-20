@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\ActivityLog;
 use App\Models\Branch;
 use App\Models\Business;
+use App\Models\Expense;
 use App\Models\JournalEntry;
 use App\Models\JournalLine;
 use App\Models\Product;
@@ -166,7 +168,7 @@ class EachPurchaseNatureBooksItsOwnAccountTest extends TestCase
             ])->assertSessionHasNoErrors();
             $this->assertSame(round($after['net_profit'], 3), round($this->profit()['net_profit'], 3), 'السداد غيّر الربح');
             $this->assertSame(-100.0, $this->ledgerNet());
-            $this->assertSame(0, \App\Models\Expense::where('business_id', $this->shop->id)->count());
+            $this->assertSame(0, Expense::where('business_id', $this->shop->id)->count());
         }
     }
 
@@ -281,11 +283,11 @@ class EachPurchaseNatureBooksItsOwnAccountTest extends TestCase
 
         $this->actingAs($this->owner)->post(route('admin.purchases.settings.billMode'), ['mode' => 'direct', 'confirm' => 1])->assertSessionHasNoErrors();
         $this->assertSame('direct', SupplierBillMode::chosen($this->shop->id));
-        $this->assertSame(1, \App\Models\ActivityLog::where('business_id', $this->shop->id)->where('description', 'like', '%طريقة سندات الموردين%')->count());
+        $this->assertSame(1, ActivityLog::where('business_id', $this->shop->id)->where('description', 'like', '%طريقة سندات الموردين%')->count());
 
         // وإعادةُ الاختيار نفسِه لا تُكتب ولا تُقيَّد
         $this->post(route('admin.purchases.settings.billMode'), ['mode' => 'direct', 'confirm' => 1])->assertSessionHasNoErrors();
-        $this->assertSame(1, \App\Models\ActivityLog::where('business_id', $this->shop->id)->where('description', 'like', '%طريقة سندات الموردين%')->count());
+        $this->assertSame(1, ActivityLog::where('business_id', $this->shop->id)->where('description', 'like', '%طريقة سندات الموردين%')->count());
 
         // والإعدادُ في متجرٍ لا يمسّ جاره
         $other = Business::create(['name' => 'جار', 'type' => 'عام', 'status' => 'نشط']);

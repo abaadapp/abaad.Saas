@@ -111,7 +111,7 @@ final class SupplierBillMode
             throw ValidationException::withMessages(['mode' => __('أوقفت إدارةُ المنصّة هذه الميزة — لا تُشغَّل الآن.')]);
         }
 
-        return DB::transaction(function () use ($businessId, $mode, $by) {
+        return DB::transaction(function () use ($businessId, $mode) {
             // قفلُ المتجر أوّلًا — قبل أيّ قراءة، كما تأخذه كلُّ عمليّةٍ ماليّة
             Business::whereKey($businessId)->lockForUpdate()->firstOrFail();
 

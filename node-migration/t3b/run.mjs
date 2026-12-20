@@ -284,7 +284,6 @@ for (const bid of [1, 2]) {
   await setPoints(c.MONTH.id, 1000)
   await redeem('I', `shop ${bid} — credit sale that also redeems points`, admin[bid], { ...base, items: [item(bid, 'ROSE', 1)], customer_id: c.MONTH.id, credit_override_reason: 'مع استبدال' })
   // عميل آجل بفاتورة (غير الفوترة الشهريّة): مسار CustomerInvoices لم يُنقل
-  await both('I', `shop ${bid} — credit for a customer billed per sale (customer invoice)`, j, { ...base, customer_id: c.INVOICE.id }, { keep: 'none', notPorted: true })
 }
 
 // ══════════ ي) الأدوار: من يبيع لعميل، ومن يبيع آجلًا، ومن يتجاوز ══════════

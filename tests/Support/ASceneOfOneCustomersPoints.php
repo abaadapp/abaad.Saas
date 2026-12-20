@@ -37,6 +37,8 @@ trait ASceneOfOneCustomersPoints
 
     private Product $service;
 
+    private int $paymobScenes = 0;
+
     private function makeShop(): void
     {
         $this->shop = Business::create(['name' => 'ورود التزامن', 'type' => 'عام', 'status' => 'نشط']);
@@ -108,11 +110,11 @@ trait ASceneOfOneCustomersPoints
     private function paymobScene(int $links = 1): array
     {
         Setting::where('business_id', $this->shop->id)->where('key', 'loyalty_earn_rate')->update(['value' => '5']);
-        PaymentGateway::create([
-            'business_id' => $this->shop->id, 'provider' => PaymentGateway::PAYMOB, 'active' => true,
-            'public_key' => 'pk', 'secret_key' => 'sk', 'hmac_secret' => 'hmac-race',
+        PaymentGateway::firstOrCreate(['business_id' => $this->shop->id, 'provider' => PaymentGateway::PAYMOB], [
+            'active' => true, 'public_key' => 'pk', 'secret_key' => 'sk', 'hmac_secret' => 'hmac-race',
             'card_integration_id' => '111', 'api_key' => 'api', 'mode' => PaymentGateway::LIVE,
         ]);
+        $scene = ++$this->paymobScenes;
         $invoice = CustomerInvoices::issue(CustomerInvoices::create($this->shop->id, $this->customer, ['issued_at' => now()->toDateString()], [
             ['description' => 'باقة', 'quantity' => 1, 'unit_price' => 10 * $links, 'tax_rate' => 0],
         ]))->fresh();
@@ -122,14 +124,14 @@ trait ASceneOfOneCustomersPoints
         for ($i = 1; $i <= $links; $i++) {
             $rows[] = CustomerPaymentLink::create([
                 'business_id' => $this->shop->id, 'customer_id' => $this->customer->id, 'customer_invoice_id' => $invoice->id,
-                'reference' => 'pay-race-'.$i, 'amount' => 10, 'currency' => 'OMR', 'status' => CustomerPaymentLink::PENDING,
-                'provider_order_id' => (string) (777000 + $i), 'is_live' => true, 'created_by' => $this->owner->id,
+                'reference' => 'pay-race-'.$scene.'-'.$i, 'amount' => 10, 'currency' => 'OMR', 'status' => CustomerPaymentLink::PENDING,
+                'provider_order_id' => (string) (777000 + $scene * 10 + $i), 'is_live' => true, 'created_by' => $this->owner->id,
             ]);
             $obj = [
                 'amount_cents' => Amount::toMinor(10, 'OMR'), 'created_at' => '2026-10-25T10:05:00.000000', 'currency' => 'OMR',
-                'error_occured' => false, 'has_parent_transaction' => false, 'id' => 5550000 + $i, 'integration_id' => 111,
+                'error_occured' => false, 'has_parent_transaction' => false, 'id' => 5550000 + $scene * 10 + $i, 'integration_id' => 111,
                 'is_3d_secure' => true, 'is_auth' => false, 'is_capture' => false, 'is_refunded' => false,
-                'is_standalone_payment' => true, 'is_voided' => false, 'order' => ['id' => 777000 + $i, 'merchant_order_id' => null],
+                'is_standalone_payment' => true, 'is_voided' => false, 'order' => ['id' => 777000 + $scene * 10 + $i, 'merchant_order_id' => null],
                 'owner' => 1, 'pending' => false, 'source_data' => ['pan' => '2346', 'sub_type' => 'Visa', 'type' => 'card'],
                 'success' => true, 'is_live' => true,
             ];

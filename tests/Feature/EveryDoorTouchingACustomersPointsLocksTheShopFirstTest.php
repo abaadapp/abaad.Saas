@@ -4,8 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\CustomerPayment;
 use App\Models\Order;
+use App\Models\Setting;
+use App\Support\AccountingPolicies;
+use App\Support\CustomerInvoiceEdits;
 use App\Support\CustomerInvoices;
 use App\Support\CustomerPayments;
+use App\Support\InvoiceLoyalty;
 use App\Support\OrderCorrection;
 use App\Support\PaymentLinks;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
@@ -17,6 +21,7 @@ use Tests\Support\ASceneOfOneCustomersPoints;
 use Tests\Support\CarriesATillTicket;
 use Tests\Support\RacesInRealProcesses;
 use Tests\Support\ReturnNote;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -43,6 +48,7 @@ class EveryDoorTouchingACustomersPointsLocksTheShopFirstTest extends TestCase
     use CarriesATillTicket;
     use DatabaseTruncation;
     use RacesInRealProcesses;
+    use TurnsOnAccountingPolicies;
 
     private ?PDO $probe = null;
 
@@ -60,6 +66,7 @@ class EveryDoorTouchingACustomersPointsLocksTheShopFirstTest extends TestCase
     protected function tearDown(): void
     {
         $this->tracing = false;
+        AccountingPolicies::fake(null);
         if (DB::connection()->getDriverName() === 'pgsql') {
             $this->truncateTablesForAllConnections();
         }
@@ -144,6 +151,8 @@ class EveryDoorTouchingACustomersPointsLocksTheShopFirstTest extends TestCase
             'draft issue spending points', 'invoice cancel returning points', 'credit note returning points',
             'payment collection', 'payment collection asking if repeated', 'payment cancel', 'month billing',
             'paymob notice earning points', 'payment cancel reversing link points', 'credit note on a link-paid invoice', 'admin points adjustment',
+            'return by lines on a link-paid invoice (return rules on)', 'debit note restoring a returned link-paid invoice (return rules on)',
+            'manual return on an invoice of orders that earned points (return rules on)',
         ], array_map(fn ($x) => [$x], $n));
     }
 
@@ -208,6 +217,29 @@ class EveryDoorTouchingACustomersPointsLocksTheShopFirstTest extends TestCase
                 PaymentLinks::callback($obj, $hmac);
 
                 return fn () => ReturnNote::issue($invoice->fresh(), 4, $this->owner->id);
+            case 'return by lines on a link-paid invoice (return rules on)':
+                $this->turnOnPolicy($this->shop->id, CustomerInvoiceEdits::POLICY, InvoiceLoyalty::RETURN_RULES);
+                [$invoice, , [[$obj, $hmac]]] = $this->paymobScene();
+                PaymentLinks::callback($obj, $hmac);
+
+                return fn () => ReturnNote::lines($invoice->fresh(), [0 => 1], $this->owner->id);
+            case 'debit note restoring a returned link-paid invoice (return rules on)':
+                $this->turnOnPolicy($this->shop->id, CustomerInvoiceEdits::POLICY, InvoiceLoyalty::RETURN_RULES);
+                [$invoice, , [[$obj, $hmac]]] = $this->paymobScene();
+                PaymentLinks::callback($obj, $hmac);
+                ReturnNote::lines($invoice->fresh(), [0 => 1], $this->owner->id); // يسحب نقاطَ المكتسَب — فيعيدها الإشعارُ المدين
+
+                return fn () => CustomerInvoices::debitNote($invoice->fresh(), 5.0, 0.0, 'زيادة', [], null, null, $this->owner->id);
+            case 'manual return on an invoice of orders that earned points (return rules on)':
+                $this->turnOnPolicy($this->shop->id, CustomerInvoiceEdits::POLICY, InvoiceLoyalty::RETURN_RULES);
+                Setting::where('business_id', $this->shop->id)->where('key', 'loyalty_earn_rate')->update(['value' => '5']);
+                $this->sell(0, $this->goods, 1, true)->assertOk();
+                $id = (int) Order::where('business_id', $this->shop->id)->latest('id')->value('id');
+                $this->assertGreaterThan(0, (int) Order::findOrFail($id)->points_earned);
+                $invoice = CustomerInvoices::consolidate($this->customer, [$id], [], $this->owner->id);
+                CustomerInvoices::issue($invoice, $this->owner->id);
+
+                return fn () => ReturnNote::issue($invoice->fresh(), 20.0, $this->owner->id);
             case 'admin points adjustment':
                 return fn () => $this->actingAs($this->owner)->post(route('admin.customers.points.adjust', $this->customer->id), [
                     'direction' => 'add', 'points' => 10, 'reason' => 'تصحيح',

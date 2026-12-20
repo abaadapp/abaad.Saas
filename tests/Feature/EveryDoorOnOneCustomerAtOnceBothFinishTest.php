@@ -7,6 +7,11 @@ use App\Models\CustomerInvoice;
 use App\Models\CustomerPayment;
 use App\Models\Order;
 use App\Models\PointTransaction;
+use App\Models\Setting;
+use App\Support\AccountingPolicies;
+use App\Support\CustomerInvoiceEdits;
+use App\Support\CustomerInvoices;
+use App\Support\InvoiceLoyalty;
 use App\Support\Ledger;
 use App\Support\PaymentLinks;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
@@ -15,6 +20,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\ASceneOfOneCustomersPoints;
 use Tests\Support\CarriesATillTicket;
 use Tests\Support\RacesInRealProcesses;
+use Tests\Support\ReturnNote;
+use Tests\Support\TurnsOnAccountingPolicies;
 use Tests\TestCase;
 
 /**
@@ -35,6 +42,7 @@ class EveryDoorOnOneCustomerAtOnceBothFinishTest extends TestCase
     use CarriesATillTicket;
     use DatabaseTruncation;
     use RacesInRealProcesses;
+    use TurnsOnAccountingPolicies;
 
     private const START_POINTS = 20000;
 
@@ -50,6 +58,7 @@ class EveryDoorOnOneCustomerAtOnceBothFinishTest extends TestCase
 
     protected function tearDown(): void
     {
+        AccountingPolicies::fake(null);
         if (DB::connection()->getDriverName() === 'pgsql') {
             $this->truncateTablesForAllConnections();
         }
@@ -105,6 +114,9 @@ PHP;
             'payment collection' => '$c = App\Models\Customer::findOrFail($ids["customer"]); App\Support\CustomerPayments::record($ids["shop"], $c, 100.0, ["method" => "نقدي"], [$ids["inv_pay"] => 100.0], null, "k-".uniqid(), askBeforeRepeat: true);',
             'month billing' => 'App\Support\CustomerInvoices::consolidate(App\Models\Customer::findOrFail($ids["customer"]), [$ids["order_credit"]]);',
             'paymob notice earning points' => 'App\Support\PaymentLinks::callback($ids["notice"][0], $ids["notice"][1]);',
+            'return by lines on a link-paid invoice (return rules on)' => 'Tests\\Support\\ReturnNote::lines(App\\Models\\CustomerInvoice::findOrFail($ids["inv_lines"]), [0 => 1]);',
+            'debit note restoring a returned link-paid invoice (return rules on)' => 'App\\Support\\CustomerInvoices::debitNote(App\\Models\\CustomerInvoice::findOrFail($ids["inv_debit"]), 5.0, 0.0, "زيادة", [], null, null, null);',
+            'manual return on an invoice of orders that earned points (return rules on)' => 'Tests\\Support\\ReturnNote::issue(App\\Models\\CustomerInvoice::findOrFail($ids["inv_cons"]), 20.0);',
             'admin points adjustment' => 'return $http("/admin/customers/".$ids["customer"]."/points-adjust", ["direction" => "add", "points" => 10, "reason" => "تصحيح"]);',
         ];
     }
@@ -114,6 +126,8 @@ PHP;
         'till sale' => 0.0, 'partial return of a goods line' => 0.0, 'partial return of a service line' => 0.0, 'order cancel' => 0.0,
         'draft issue spending points' => 95.0, 'invoice cancel returning points' => -95.0, 'credit note returning points' => -47.5,
         'payment collection' => -100.0, 'month billing' => 0.0, 'paymob notice earning points' => -10.0, 'admin points adjustment' => 0.0,
+        'return by lines on a link-paid invoice (return rules on)' => -10.0, 'debit note restoring a returned link-paid invoice (return rules on)' => 5.0,
+        'manual return on an invoice of orders that earned points (return rules on)' => -20.0,
     ];
 
     /** يجهّز مشاهدَ كلِّ الأبواب — كلٌّ على أوراقه — ويُرجع ما تحتاجه الأيدي */
@@ -148,6 +162,25 @@ PHP;
                 case 'month billing':
                     $this->sell(0, $this->goods, 1, true)->assertOk();
                     $ids['order_credit'] = (int) Order::where('business_id', $this->shop->id)->latest('id')->value('id');
+                    break;
+                case 'return by lines on a link-paid invoice (return rules on)':
+                case 'debit note restoring a returned link-paid invoice (return rules on)':
+                    $this->turnOnPolicy($this->shop->id, CustomerInvoiceEdits::POLICY, InvoiceLoyalty::RETURN_RULES);
+                    [$invoice, , [[$obj, $hmac]]] = $this->paymobScene();
+                    PaymentLinks::callback($obj, $hmac);
+                    if (str_starts_with($door, 'return')) {
+                        $ids['inv_lines'] = $invoice->id;
+                    } else {
+                        ReturnNote::lines($invoice->fresh(), [0 => 1]);
+                        $ids['inv_debit'] = $invoice->id;
+                    }
+                    break;
+                case 'manual return on an invoice of orders that earned points (return rules on)':
+                    $this->turnOnPolicy($this->shop->id, CustomerInvoiceEdits::POLICY, InvoiceLoyalty::RETURN_RULES);
+                    Setting::where('business_id', $this->shop->id)->where('key', 'loyalty_earn_rate')->update(['value' => '5']);
+                    $this->sell(0, $this->goods, 1, true)->assertOk();
+                    $consolidated = CustomerInvoices::consolidate($this->customer, [(int) Order::where('business_id', $this->shop->id)->latest('id')->value('id')], [], $this->owner->id);
+                    $ids['inv_cons'] = CustomerInvoices::issue($consolidated, $this->owner->id)->id;
                     break;
                 case 'paymob notice earning points':
                     [$invoice, , $notices] = $this->paymobScene();
@@ -196,7 +229,8 @@ PHP;
             $delays[] = $gaps[$door] ?? 0.0;
         }
 
-        $outs = $this->raceInProcesses($scripts, $ids, [], $delays);
+        $rules = array_filter($doors, fn ($d) => str_contains($d, '(return rules on)')) !== [];
+        $outs = $this->raceInProcesses($scripts, $ids, $rules ? [CustomerInvoiceEdits::POLICY, InvoiceLoyalty::RETURN_RULES] : [], $delays);
 
         foreach ($outs as $i => $out) {
             $this->assertStringNotContainsString('deadlock', $out, "«{$doors[$i]}» سقط بجمود");
@@ -319,10 +353,24 @@ PHP;
         $this->assertTheBooksAgree();
     }
 
-    /** كلُّ الأبواب معًا على عميلٍ واحدٍ ومتجرٍ واحد — بيعةُ صندوقٍ وعشرةُ أبوابٍ أخرى — تنتهي كلُّها */
+    /** كلُّ أبواب النقاط معًا على عميلٍ واحدٍ ومتجرٍ واحد — وقواعدُ نقاط الإرجاع مطفأة (الافتراض) — وبيعةُ صندوق: تنتهي كلُّها */
     public function test_every_door_and_a_till_sale_for_one_customer_all_at_once_all_finish(): void
     {
-        $doors = array_keys(self::bodies());
+        $this->raceAllTogether(array_values(array_filter(array_keys(self::bodies()), fn ($d) => ! str_contains($d, '(return rules on)'))));
+    }
+
+    /**
+     * وقواعدُ نقاط الإرجاع مشغّلة: إشعارُ المبلغ الدائن على ورقةٍ لها نقاطٌ يُرفض بالقاعدة نفسِها (النقاطُ لا تُخمَّن من مبلغ)،
+     * فيُستبدل بأبواب الإرجاع بالبنود والإشعار المدين وعكسِ المكتسَب عند الإرجاع.
+     */
+    public function test_every_door_and_a_till_sale_for_one_customer_all_at_once_with_the_return_rules_on_all_finish(): void
+    {
+        $this->raceAllTogether(array_values(array_filter(array_keys(self::bodies()), fn ($d) => $d !== 'credit note returning points')));
+    }
+
+    /** @param  list<string>  $doors */
+    private function raceAllTogether(array $doors): void
+    {
         $gaps = [];
         $holds = [];
         foreach ($doors as $i => $door) {

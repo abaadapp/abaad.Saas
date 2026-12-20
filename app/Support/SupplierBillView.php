@@ -101,6 +101,8 @@ final class SupplierBillView
             $out += [
                 'banks' => SupplierPayments::bankOptions($businessId),
                 'expenseTypes' => self::expenseTypes($businessId),
+                // نسبةُ ضريبة المتجر لمعاينة سند المشتريات المخزونية — والحسابُ على الخادم بقاعدة الأوامر نفسِها
+                'taxRate' => PurchaseOrderTotals::taxRateFor($businessId),
             ];
         }
 

@@ -159,3 +159,40 @@ export const NATURE_LABEL: Record<string, string> = {
 export function natureLabel(nature: string | null | undefined): string | null {
     return nature ? (NATURE_LABEL[nature] ?? nature) : null;
 }
+
+// ─── بنودُ سند المشتريات المخزونية ─────────────────────────────────────────────
+
+export interface StockLine {
+    product_id: string;
+    quantity: string;
+    cost: string;
+    discount: string;
+}
+
+const r3 = (v: number) => Math.round((v + Number.EPSILON) * 1000) / 1000;
+const n = (v: string): number => (Number.isFinite(Number(v)) && v.trim() !== '' ? Number(v) : 0);
+
+/** صافي سطرٍ: الكميّة × تكلفة الوحدة − خصمُ البند (محصورًا بقيمته) — كما `PurchaseOrderTotals::line` */
+export function stockLineNet(l: StockLine): number {
+    const gross = r3(n(l.cost) * n(l.quantity));
+
+    return r3(gross - Math.min(Math.max(0, n(l.discount)), gross));
+}
+
+/** مجموعُ السند: البنودُ بعد خصومها ثمّ الضريبةُ بنسبة المتجر (لا شحنَ ولا خصمَ على الرأس في هذا المسار) */
+export function stockBillTotals(lines: StockLine[], taxRate: number): { subtotal: number; tax: number; total: number } {
+    const subtotal = r3(lines.reduce((s, l) => s + stockLineNet(l), 0));
+    const tax = r3(subtotal * (Math.max(0, taxRate) / 100));
+
+    return { subtotal, tax, total: r3(subtotal + tax) };
+}
+
+/** ما يمنع حفظ السند — رسالةٌ لكلّ سطر (فارغةٌ إن صحّ) */
+export function stockLineError(l: StockLine): 'product' | 'quantity' | 'cost' | 'discount' | null {
+    if (l.product_id === '') return 'product';
+    if (!/^\d+$/.test(l.quantity.trim()) || Number(l.quantity) < 1) return 'quantity';
+    if (n(l.cost) <= 0) return 'cost';
+    if (n(l.discount) < 0 || n(l.discount) > r3(n(l.cost) * n(l.quantity)) + 0.0005) return 'discount';
+
+    return null;
+}

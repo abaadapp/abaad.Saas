@@ -40,6 +40,7 @@ class TrashPurge extends Command
         $cutoff = now()->subDays($days);
         $total = 0;
         $kept = 0;
+        $keptProducts = 0;
 
         /*
          * الفرع ليس في PURGEABLE فلا يمرّ هنا: محوُه يمحو تسجيل صناديقه
@@ -74,6 +75,13 @@ class TrashPurge extends Command
                     continue;
                 }
 
+                // وصنفٌ له رصيدٌ أو سجلُّ تسويات يبقى في المحذوفات — `purgeRow` ترفضه كذلك (والتجربةُ تقول الشيءَ نفسَه)
+                if ($type === 'product' && TrashController::productPurgeRefusal($row)) {
+                    $keptProducts++;
+
+                    continue;
+                }
+
                 if (! $dry) {
                     /*
                      * ورفضُ صفٍّ واحد لا يوقف الأمرَ كلَّه: استُعيد بين القراءة
@@ -98,6 +106,10 @@ class TrashPurge extends Command
 
         if ($kept > 0) {
             $this->line("  أُبقي {$kept} مصروفًا دليلًا محاسبيًّا لا يُمحى — له قيدٌ في الدفتر، أو هو مصروفُ ورقة تسوية بوتيك");
+        }
+
+        if ($keptProducts > 0) {
+            $this->line("  أُبقي {$keptProducts} صنفًا في المحذوفات — له رصيدٌ في المخزون أو سجلُّ تسويات بقيودها؛ يُشطب رصيدُه من «تسويات المخزون» أولًا");
         }
 
         $this->purgeDismissals($dry);

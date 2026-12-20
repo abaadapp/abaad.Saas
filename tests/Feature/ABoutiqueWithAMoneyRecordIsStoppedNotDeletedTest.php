@@ -484,6 +484,9 @@ class ABoutiqueWithAMoneyRecordIsStoppedNotDeletedTest extends TestCase
             $this->assertStringContainsString('بيع لبوتيك — لا يُمحى نهائيًّا', (string) session('toast.msg'));
             $this->assertTrue(Product::withTrashed()->whereKey($p->id)->exists(), "مُحي «{$p->name}» نهائيًّا");
         }
+        // الضابط: صنفٌ عاديّ لم يبعه بوتيك يُمحى — وقد بيع من الصندوق وبقي له رصيدٌ عرَضيّ، وصنفٌ برصيدٍ لا يُمحى (قرار المالك 2026-12-20): نصفّره أولًا
+        DB::table('products')->where('id', $plain->id)->update(['quantity' => 0]);
+        DB::table('branch_stocks')->where('product_id', $plain->id)->update(['quantity' => 0]);
         $this->delete(route('admin.products.purge', $plain->id));
         $this->assertFalse(Product::withTrashed()->whereKey($plain->id)->exists(), 'الضابط: صنفُ المتجر لم يُمحَ كما كان');
 

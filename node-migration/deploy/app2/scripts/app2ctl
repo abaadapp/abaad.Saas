@@ -1,16 +1,25 @@
 #!/bin/bash
-# تشغيل app2 عند الحاجة وإيقافه بعد الاختبار.   app2ctl start | stop | status
-# start يرفض إن: وُجد تكاملٌ حيّ، أو كانت الذاكرة المتاحة أقلّ من الحدّ، أو كنّا في نافذة النسخ الليليّة.
+# تشغيل app2 عند الحاجة وإيقافه بعد الاختبار.   app2ctl start | stop | status | why
+# start يرفض إن: وُجد تكاملٌ حيّ، أو كانت الذاكرة المتاحة أقلّ من (سقف app2 + هامش الإنتاج)، أو ارتفع الحمل،
+# أو كنّا في نافذة النسخ الليليّة. والمراقب (abaad-app2-watchdog) يوقفه بعد التشغيل إن ضاقت الموارد.
 set -u
-MIN_AVAILABLE_MB=380
+APP2_CEILING_MB=300; PROD_RESERVE_MB=150; STOP_LOAD1=2.0
+# shellcheck disable=SC1091
+[ -f /etc/abaad-app2/limits.conf ] && . /etc/abaad-app2/limits.conf
+GATE_MB=$((APP2_CEILING_MB + PROD_RESERVE_MB))
 case "${1:-status}" in
   start)
     /usr/local/lib/abaad-app2/preflight-integrations.sh /etc/abaad-app2/laravel.env || exit 1
     avail=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
-    [ "$avail" -ge "$MIN_AVAILABLE_MB" ] || { echo "REFUSED: الذاكرة المتاحة ${avail}MB أقلّ من ${MIN_AVAILABLE_MB}MB — الإنتاج أوّلًا"; exit 1; }
+    [ "$avail" -ge "$GATE_MB" ] || { echo "REFUSED: الذاكرة المتاحة ${avail}MB أقلّ من ${GATE_MB}MB (سقف app2 ${APP2_CEILING_MB} + هامش الإنتاج ${PROD_RESERVE_MB}) — الإنتاج أوّلًا"; exit 1; }
+    l=$(cut -d' ' -f1 /proc/loadavg)
+    awk -v l="$l" -v m="$STOP_LOAD1" 'BEGIN {exit !(l+0 < m/2)}' || { echo "REFUSED: الحمل الحاليّ مرتفع ($l) — الإنتاج أوّلًا"; exit 1; }
     hm=$(date -u +%H%M); if [ "$hm" -ge 2230 ] || [ "$hm" -lt 0030 ]; then echo "REFUSED: نافذة النسخ الليليّة (22:30–00:30 UTC)"; exit 1; fi
-    systemctl start abaad-app2.target && echo "app2 started (يتوقّف وحده بعد 4 ساعات أو عند 22:30 UTC)" ;;
+    systemctl start abaad-app2.target && echo "app2 started (يتوقّف وحده بعد 4 ساعات، أو عند 22:30 UTC، أو إن ضاقت الموارد)" ;;
   stop)   systemctl stop abaad-app2.target && echo "app2 stopped" ;;
-  status) systemctl is-active abaad-app2-node.service abaad-app2-php.service; systemctl show abaad-app2-node.service abaad-app2-php.service -p MemoryCurrent -p CPUUsageNSec 2>/dev/null ;;
-  *) echo "usage: app2ctl start|stop|status"; exit 2 ;;
+  status) systemctl is-active abaad-app2-node.service abaad-app2-php.service abaad-app2-watchdog.service
+          systemctl show abaad-app2.slice -p MemoryCurrent -p MemoryMax 2>/dev/null
+          awk '/MemAvailable/ {print "available_mb=" int($2/1024)}' /proc/meminfo ;;
+  why)    cat /run/abaad-app2-watchdog/last-stop 2>/dev/null || echo "لم يوقفه المراقب منذ الإقلاع" ;;
+  *) echo "usage: app2ctl start|stop|status|why"; exit 2 ;;
 esac

@@ -1,0 +1,25 @@
+# مراقب app2: يبدأ مع app2 وينتهي معه. يوقف app2 فورًا عند ضيق الذاكرة أو ارتفاع الحمل أو تأثّر صحّة الإنتاج.
+# خارج abaad-app2.slice عمدًا: حتى لا يُخنق هو نفسه حين يضيق سقف app2. استهلاكه: صدفة واحدة نائمة.
+[Unit]
+Description=ABAAD app2 resource watchdog (stops app2 when the server is under pressure)
+PartOf=abaad-app2.target
+After=abaad-app2-node.service abaad-app2-php.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/lib/abaad-app2/app2-watchdog.sh
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=abaad-app2-watchdog
+RuntimeDirectoryPreserve=yes
+MemoryMax=24M
+CPUQuota=5%
+Nice=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+InaccessiblePaths=/var/www/abaad /var/backups/abaad /root
+
+[Install]
+WantedBy=abaad-app2.target

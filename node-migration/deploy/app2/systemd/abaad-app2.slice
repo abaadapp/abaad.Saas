@@ -1,0 +1,13 @@
+# السقف الجامع لكلّ ما يخصّ app2 (Node + PHP-FPM معًا). مهما كانت حدود كلّ خدمة، مجموعهما لا يتجاوز هذا.
+# عند بلوغه يقتل النظام عمليّةً من app2 وحده — لا يصل الضغط إلى الإنتاج.
+[Unit]
+Description=ABAAD app2 staging — combined resource ceiling
+
+[Slice]
+MemoryHigh=270M
+MemoryMax=300M
+MemorySwapMax=0
+CPUQuota=40%
+CPUWeight=20
+IOWeight=20
+TasksMax=96

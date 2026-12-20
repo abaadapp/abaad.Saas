@@ -3,6 +3,7 @@
 Description=ABAAD app2 (AdonisJS, staging)
 After=network.target postgresql.service
 PartOf=abaad-app2.target
+Wants=abaad-app2-watchdog.service
 # لا يعمل أثناء نافذة النسخ والاستعادة الليليّة (يوقفه abaad-app2-stop.timer قبلها)
 
 [Service]
@@ -10,15 +11,16 @@ User=abaad-app2
 Group=abaad-app2
 WorkingDirectory=/var/www/abaad-app2/node
 EnvironmentFile=/etc/abaad-app2/adonis.env
-ExecStart=/usr/bin/node --max-old-space-size=160 bin/server.js
+ExecStart=/usr/bin/node --max-old-space-size=110 bin/server.js
 Restart=on-failure
 RestartSec=5
 # يتوقّف وحده بعد 4 ساعات إن نُسي شغّالًا
 RuntimeMaxSec=4h
 
-# حدود الموارد — الإنتاج أوّلًا
-MemoryHigh=180M
-MemoryMax=220M
+# حدود الموارد — الإنتاج أوّلًا. السقف الجامع للطرفين معًا في abaad-app2.slice (300MB)، وهذا سقف Node وحده.
+Slice=abaad-app2.slice
+MemoryHigh=150M
+MemoryMax=170M
 MemorySwapMax=0
 CPUQuota=40%
 CPUWeight=20

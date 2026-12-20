@@ -10,7 +10,7 @@ on:
   # ويُعاد البناء حين تتغيّر ملفّات التجهيز نفسها — للتأكّد أنّ الحزمة ما زالت تُبنى. لا نشر في الحالتين.
   push:
     branches: [migration/nodejs]
-    paths: ['.github/workflows/app2-build.yml', 'node-migration/deploy/**']
+    paths: ['.github/workflows/app2-build.yml', 'node-migration/deploy/**', 'node-migration/server/app/t4/env.ts', 'node-migration/t4/boot.php']
 
 permissions:
   contents: read
@@ -64,6 +64,10 @@ jobs:
           mkdir -p bundle/node/public && cp -RL node-migration/server/public/. bundle/node/public/
           test -f bundle/node/public/assets/.vite/manifest.json
           cp -R node-migration/deploy/app2 bundle/deploy
+          # سكربتات البذور والثوابت (PHP فقط) — تُشغَّل على app2 لتوليد بياناته الاصطناعيّة؛ لا نتائج ولا بيانات مولَّدة تدخل الحزمة
+          mkdir -p bundle/harness
+          for d in node-migration/t[0-9]*/; do n=$(basename "$d"); mkdir -p "bundle/harness/$n"; cp "$d"*.php "bundle/harness/$n/" 2>/dev/null || true; done
+          test -f bundle/harness/t4/boot.php
           git rev-parse HEAD > bundle/SOURCE_COMMIT
           # لا ملفّ بيئة ولا سرّ يدخل الحزمة
           if find bundle -name '.env' -o -name '*.pem' -o -name 'pg-password.txt' | grep -q .; then echo "secret-like file in bundle"; exit 1; fi

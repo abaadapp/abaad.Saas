@@ -1,4 +1,4 @@
 # app2 كلّه: `systemctl start abaad-app2.target` / `systemctl stop abaad-app2.target`. غير مفعَّل عند الإقلاع عمدًا.
 [Unit]
 Description=ABAAD app2 staging (on demand)
-Wants=abaad-app2-node.service abaad-app2-php.service
+Wants=abaad-app2-node.service abaad-app2-php.service abaad-app2-watchdog.service

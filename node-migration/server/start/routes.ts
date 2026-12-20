@@ -22,3 +22,8 @@ router.post('/pos/checkout', [T3Controller, 'checkout'])
 const T3cController = () => import('#controllers/t3c_controller')
 router.post('/admin/customer-payments', [T3cController, 'pay'])
 router.delete('/admin/orders/:number', [T3cController, 'destroyOrder'])
+
+// T3D — المرتجع الجزئيّ لبند (إنقاص الكمّيّة أو حذفه) من شاشة المبيعات؛ بابُ الصندوق نفسُه يبقى 501
+const T3dController = () => import('#controllers/t3d_controller')
+router.put('/admin/orders/:number/items/:item', [T3dController, 'returnLine'])
+router.put('/pos/orders/:number/items/:item', [T3dController, 'returnLinePos'])

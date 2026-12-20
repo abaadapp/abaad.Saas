@@ -13,6 +13,7 @@ export const results = []; export const groups = {}
 export const check = (group, name, ok, detail) => {
   results.push({ group, name, ok: !!ok, detail: ok ? undefined : detail }); groups[group] = groups[group] ?? { passed: 0, failed: 0 }; groups[group][ok ? 'passed' : 'failed']++
   if (!ok) console.log('  ✗', group, name, JSON.stringify(detail)?.slice(0, 1200))
+  if (!ok && process.env.MUTATE_FAILFAST) { console.log('KILLED_BY', group, name); process.exit(3) }
 }
 
 /** طلب JSON (الصندوق): الردّ نصٌّ يُقارَن حرفًا */

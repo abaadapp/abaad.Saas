@@ -226,8 +226,10 @@ if (want('R')) for (const bid of [1, 2]) {
   if (cr) {
     await edit('R', `shop ${bid} — a return on an order that has a customer invoice is refused`, a, bid, cr, 0, 1, {}, { keep: 'none', expect: refusedOn('R', `shop ${bid} billed`, 'quantity') })
     const inv = await invoiceByOrder(bid, cr)
+    await q(`update customer_invoices set status = 'مسودة' where id = $1`, [inv.id])
+    await edit('R', `shop ${bid} — a return on an order whose invoice is a draft (compared)`, a, bid, cr, 0, 1, {}, { keep: 'none' })
     await q(`update customer_invoices set status = 'ملغاة' where id = $1`, [inv.id])
-    await edit('R', `shop ${bid} — a return once the invoice is cancelled (receivable side)`, a, bid, cr, 0, 1, {}, { expect: fixed('R', `shop ${bid} cancelled invoice`) })
+    await edit('R', `shop ${bid} — a return once the invoice is cancelled (receivable side)`, a, bid, cr, 0, 1, {}, { keep: 'none', expect: fixed('R', `shop ${bid} cancelled invoice`) })
     await q(`update customer_invoices set status = 'صادرة' where id = $1`, [inv.id])
   }
   // وسيلة بطاقة وتحويل، وخصم نسبة، وبند بالبيسة

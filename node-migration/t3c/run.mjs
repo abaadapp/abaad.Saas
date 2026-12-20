@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { reportNow, login, q, L, N, POC, snapshot, changes, check, both, api, page, nothing, setting, vat, finish, groups, results, sleep } from './lib.mjs'
 
 const t0 = Date.now()
+const wantC = (g) => !process.env.T3C_GROUPS || process.env.T3C_GROUPS.split(',').includes(g)
 const round3 = (x) => Math.round(x * 1000) / 1000
 const P = {}; for (const r of await q(`select id, business_id, sku from products where sku like 'T3-%'`)) (P[r.business_id] = P[r.business_id] ?? {})[r.sku.slice(3)] = Number(r.id)
 const C = {}; for (const r of await q(`select id, business_id, customer_reference ref, name, phone, points from customers where customer_reference like 'T3C-%'`)) (C[r.business_id] = C[r.business_id] ?? {})[r.ref.slice(4)] = r
@@ -26,6 +27,7 @@ const refused = (group, name, key) => (r) => { nothing(group)(r); check(group, n
 
 await vat('exclusive')
 // ══════════ أ) الآجل بفاتورة عميل داخل POST /pos/checkout ══════════
+if (wantC('A')) {
 for (const bid of [1, 2]) {
   const j = cashier[bid]; const c = C[bid]; const base = { items: [item(bid, 'ROSE', 2)], payment_method: 'نقدي', credit: true }
   const r1 = await sell('A', `shop ${bid} — credit sale with an invoice, no due date (terms 15 days)`, j, { ...base, customer_id: c.INV.id }, { expect: async (r) => {
@@ -74,6 +76,7 @@ for (const key of ['admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales
   const jar = await login(key); const bid = key.endsWith('_b') ? 2 : 1
   await sell('J', `role ${key} — credit sale with an invoice and part paid`, jar, { items: [item(bid, 'BAISA', 3)], payment_method: 'نقدي', customer_id: C[bid].INV.id, credit: true, paid_now: 0.3 })
 }
+}
 
 // ══════════ ب) التحصيل اللاحق: POST /admin/customer-payments من شاشة الذمم ══════════
 const invoiceByOrder = async (bid, number) => (await q(`select i.* from customer_invoices i join customer_invoice_orders o on o.customer_invoice_id = i.id join orders x on x.id = o.order_id where x.number = $1 and x.business_id = $2 order by i.id desc limit 1`, [number, bid]))[0]
@@ -86,6 +89,7 @@ const mkInvoice = async (bid, name, customerKey, items, extra = {}) => {
 let rk = 0; const key = (p = 'k') => `t3c-${p}-${Date.now()}-${++rk}`
 const pay = (jar, body, opts) => (base) => page(base, jar, 'POST', '/admin/customer-payments', body, opts)
 const RK = { 1: {}, 2: {} }
+if (wantC('B')) {
 for (const bid of [1, 2]) {
   const a = admin[bid]; const c = C[bid]; const o = bid === 1 ? 2 : 1
   const i1 = await mkInvoice(bid, 'overdue invoice 5.250', 'INV', [item(bid, 'ROSE', 2)], { due_at: '2026-12-01' })
@@ -167,12 +171,14 @@ for (const key2 of ['admin_a', 'bound_a']) {
   const jar = await login(key2)
   await both('P', `role ${key2} — collecting on an invoice of another shop (shop 2) is refused`, pay(jar, { customer_id: C[2].INV.id, customer_invoice_id: RK[2].i2.id, amount: 0.25, method: 'نقدي', request_key: key('x') }), { keep: 'none', expect: nothing('P') })
 }
+}
 
 // ══════════ ج) إلغاء بيعة نقديّة بردّ النقاط: DELETE /admin/orders/:number ══════════
 const cancel = (jar, number, body) => (base) => page(base, jar, 'DELETE', '/admin/orders/' + encodeURIComponent(number), body, { referer: '/admin/orders' })
 const numberOf = (r) => r.nr.json?.invoice
 const okSale = (r) => r.lr.status === 200 && r.nr.status === 200 && r.lr.json?.ok === true
 const cancelled = (group, name) => ({ lr, nr, nch }) => check(group, name + ' — cancelled with a success toast', lr.status === 303 && nr.status === 303 && lr.flash.toast?.type === 'success' && (nch.orders?.changed ?? []).length >= 0, { lr: lr.flash, nr: nr.flash })
+if (wantC('D')) {
 for (const bid of [1, 2]) {
   const j = cashier[bid]; const a = admin[bid]; const c = C[bid]
   const cash = await sell('D', `shop ${bid} — a cash sale to cancel`, j, { items: [item(bid, 'ROSE', 2), item(bid, 'BAISA', 3)], payment_method: 'نقدي' })
@@ -207,7 +213,8 @@ for (const bid of [1, 2]) {
   }
   // بيعة آجلة بفاتورة عميل: لا تُلغى هنا
   const inv = await sell('D', `shop ${bid} — a credit sale with an invoice`, j, { items: [item(bid, 'ROSE', 1)], payment_method: 'نقدي', credit: true, customer_id: c.INV.id })
-  if (okSale(inv)) await both('N', `shop ${bid} — cancelling an order on a customer invoice (not ported)`, cancel(a, numberOf(inv)), { keep: 'none', notPorted: true })
+  if (okSale(inv)) await both('D', `shop ${bid} — cancelling an order on a customer invoice (ported in T3D, compared)`, cancel(a, numberOf(inv)), { keep: 'none' })
+}
 }
 
 // ══════════ د) التزامن: على كلٍّ من النظامين وعليهما معًا ══════════
@@ -218,6 +225,7 @@ const trialOk = async (what, bid) => {
   const bad = await q(`select e.number from journal_entries e join journal_lines l on l.journal_entry_id = e.id where e.business_id = $1 group by e.id having sum(l.debit) <> sum(l.credit)`, [bid])
   check('L', `${what} — every entry balances on its own`, bad.length === 0, bad.slice(0, 5))
 }
+if (wantC('L')) {
 for (const [label, bases] of [['both on AdonisJS', [N, N]], ['both on Laravel', [L, L]], ['one on each', [L, N]]]) for (const bid of [1, 2]) {
   console.error('race', label, bid)
   const aj = [await login(bid === 1 ? 'admin_a' : 'admin_b'), await login(bid === 1 ? 'admin_a' : 'admin_b')]; const c = C[bid]; const what = `${label}, shop ${bid}`
@@ -271,6 +279,7 @@ for (const [label, bases] of [['both on AdonisJS', [N, N]], ['both on Laravel', 
 const rep = JSON.parse(reportNow())
 for (const bid of [1, 2]) check('L', `after the races, shop ${bid}: the receivables reconciliation ties out`, rep[bid].reconcile.balanced === true, rep[bid].reconcile)
 check('L', 'timings recorded', true, timing)
+}
 
 finish(resolve(POC, 'results/t3c-results.json'), t0)
 process.exit(0)

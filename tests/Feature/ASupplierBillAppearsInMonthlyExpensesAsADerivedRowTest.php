@@ -326,4 +326,25 @@ class ASupplierBillAppearsInMonthlyExpensesAsADerivedRowTest extends TestCase
         $this->assertNotEmpty(array_filter($labels, fn ($l) => str_starts_with($l, 'إجمالي المدفوع في الفترة')));
         $this->assertEmpty(array_filter($labels, fn ($l) => str_contains($l, 'يدخل الربح') || str_contains($l, 'مخزونية')), 'غير المختار بلا فصلٍ بالطبيعة');
     }
+
+    public function test_the_screen_says_so_when_it_cuts_the_rows_but_the_totals_still_cover_every_bill(): void
+    {
+        $this->openShop(false, SupplierBillMode::DIRECT);
+        config(['storefront.supplier_bill_expense_rows' => 3]);
+        foreach ([10, 20, 30, 40, 50] as $n => $amount) {
+            $this->bill(['subtotal' => $amount, 'issued_at' => '2027-02-0'.($n + 1)]);
+        }
+
+        $sp = $this->props()['supplierPurchases'];
+        $this->assertCount(3, $sp['rows']);
+        $this->assertSame(['shown' => 3, 'total' => 5], $sp['truncated']);
+        // المجاميعُ لكلّ السندات لا للصفوف المعروضة
+        $this->assertSame(5, $sp['totals']['count']);
+        $this->assertEquals(150.0, $sp['totals']['total']);
+        $this->assertEquals(30.0 + 40 + 50, collect($sp['rows'])->sum('total'), 'الصفوفُ الأحدثُ');
+
+        // وبلا اقتطاعٍ لا تحذير
+        config(['storefront.supplier_bill_expense_rows' => 500]);
+        $this->assertNull($this->props()['supplierPurchases']['truncated']);
+    }
 }

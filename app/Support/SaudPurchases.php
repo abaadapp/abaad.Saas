@@ -129,7 +129,7 @@ final class SaudPurchases
      *
      * @return array{category: string, rows: list<array<string, mixed>>, totals: array{count: int, total: float, paid: float, outstanding: float}}
      */
-    public static function forExpenses(int $businessId, ReportingPeriod $period): array
+    public static function forExpenses(int $businessId, ReportingPeriod $period, int $limit = 500): array
     {
         $invoices = $period->bound(
             SupplierInvoice::where('business_id', $businessId)
@@ -137,7 +137,7 @@ final class SaudPurchases
                 ->whereNotNull('approved_at'),
             'issued_at', date: true,
         )->with(['supplier:id,name', 'purchaseOrder:id,number'])
-            ->orderByDesc('issued_at')->orderByDesc('id')->limit(500)->get();
+            ->orderByDesc('issued_at')->orderByDesc('id')->limit($limit)->get();
 
         $banks = SupplierPayments::banksByLeaf($businessId);
         $chosen = BankAccount::where('business_id', $businessId)

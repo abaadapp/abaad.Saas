@@ -104,3 +104,20 @@ describe('سنداتُ الموردين في المصروفات الشهرية �
         expect(screen.getByText(/داخل إجماليات المصروفات المعروضة أعلاه/)).toBeInTheDocument();
     });
 });
+
+describe('اقتطاعُ الصفوف', () => {
+    it('تقول الشاشةُ صراحةً حين تُقتطع الصفوفُ وأنّ المجاميع لكلّ السندات', () => {
+        Object.assign(pageProps, { supplierPurchases: { ...purchases, truncated: { shown: 3, total: 520 } } });
+        render(<ExpensesIndex />);
+
+        expect(screen.getByTestId('rows-truncated')).toHaveTextContent('المعروض 3 من 520 سندًا');
+        expect(screen.getByTestId('rows-truncated')).toHaveTextContent('تشمل كل السندات');
+    });
+
+    it('ولا تقول شيئًا حين لا اقتطاع', () => {
+        Object.assign(pageProps, { supplierPurchases: { ...purchases, truncated: null } });
+        render(<ExpensesIndex />);
+
+        expect(screen.queryByTestId('rows-truncated')).toBeNull();
+    });
+});

@@ -62,6 +62,8 @@ export interface SupplierPurchasesData {
     /** موجودةٌ لمتجرٍ اختار طريقتَه وحده: «direct» أو «monthly» */
     mode?: "direct" | "monthly";
     settlements?: SettlementHeader[];
+    /** الصفوف المعروضة أقلُّ من السندات: المجاميعُ لكلّها */
+    truncated?: { shown: number; total: number } | null;
     banner?: {
         id: number;
         month: string;
@@ -310,6 +312,18 @@ function ChosenPurchases({
                 </div>
             )}
 
+            {data.truncated && (
+                <p
+                    role="status"
+                    data-testid="rows-truncated"
+                    className="border-t border-[#fde68a] bg-[#fffbeb] px-4 py-2 text-[12px] text-[#92400e]"
+                >
+                    {t("المعروض :shown من :total سندًا (الأحدث) — المجاميع أدناه تشمل كل السندات في الفترة", {
+                        shown: data.truncated.shown,
+                        total: data.truncated.total,
+                    })}
+                </p>
+            )}
             <div className="border-t border-[var(--ui-border,#e8e8e8)] bg-[#fafafa] px-4 py-3 text-sm text-[#374151]">
                 {bucket("تدخل الربح (تشغيلية ومباشرة)", data.totals.profit, "totals-profit")}
                 {bucket("مخزونية — لا تدخل الربح حتى البيع", data.totals.stock, "totals-stock")}

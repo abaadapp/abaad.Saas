@@ -14047,5 +14047,6 @@
     "سجّل رغم ذلك": "Record anyway",
     "سبب التسجيل رغم التنبيه (اختياري)": "Reason for recording despite the warning (optional)",
     "مشتريات مخزونية (لا تدخل الربح حتى البيع)": "Stock purchases (not in profit until sold)",
-    "خارج الإجماليات أعلاه: ثمنها مخزونٌ يصير تكلفةً عند البيع": "Outside the totals above: their price is inventory that becomes a cost when sold"
+    "خارج الإجماليات أعلاه: ثمنها مخزونٌ يصير تكلفةً عند البيع": "Outside the totals above: their price is inventory that becomes a cost when sold",
+    "المعروض :shown من :total سندًا (الأحدث) — المجاميع أدناه تشمل كل السندات في الفترة": "Showing :shown of :total bills (newest) — the totals below include every bill in the period"
 }

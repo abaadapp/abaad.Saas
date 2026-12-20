@@ -110,7 +110,15 @@ final class SupplierBillRows
      */
     public static function forExpenses(int $businessId, ReportingPeriod $period): array
     {
-        $base = SaudPurchases::forExpenses($businessId, $period);
+        $limit = max(1, (int) config('storefront.supplier_bill_expense_rows', 500));
+        $base = SaudPurchases::forExpenses($businessId, $period, $limit);
+        // الصفوف مقتطعةٌ بالحدّ والمجاميعُ لكلّ السندات: تقول الشاشةُ ذلك صراحةً فلا يبدو المجموعُ غيرَ مطابق
+        $all = $period->bound(
+            SupplierInvoice::where('business_id', $businessId)
+                ->whereIn('approval_status', [SupplierInvoices::APPROVED, SupplierInvoices::CANCELLED])
+                ->whereNotNull('approved_at'),
+            'issued_at', date: true,
+        )->count();
         $ids = array_column($base['rows'], 'id');
         $invoices = $ids === [] ? collect() : SupplierInvoice::where('business_id', $businessId)->whereIn('id', $ids)->get()->keyBy('id');
         $view = SupplierBillView::rows($businessId, $invoices);
@@ -143,6 +151,7 @@ final class SupplierBillRows
             'mode' => SupplierBillMode::chosen($businessId),
             'rows' => $rows,
             'totals' => self::totals($businessId, $period),
+            'truncated' => $all > count($rows) ? ['shown' => count($rows), 'total' => $all] : null,
             'settlements' => $settlements,
             'banner' => $banner ? $banner + ['url' => route('admin.purchases.settlements.show', $banner['id'])] : null,
         ];

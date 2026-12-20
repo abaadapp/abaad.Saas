@@ -353,6 +353,14 @@ final class GoodsReceipts
             $booked = round($value - $covered, 3);
             $coveredBy = $covered > 0 && $po ? self::prebookingEntry((int) $locked->business_id, (int) $po->id) : null;
 
+            /*
+             * وإقفالُ الفترة يُسأل ولو لم يُكتب قيد: ورقةٌ تاريخُها في فترةٍ مقفلة كانت تُردّ لأنّ قيدَها يقع فيها، ولا يصير
+             * ما سبق السندُ فقيّده بابًا يمرّ منه استلامٌ داخل فترةٍ أُقفلت. والردُّ يُرجع المعاملةَ كلَّها فلا يبقى شيءٌ مكتوب.
+             */
+            if ($booked <= 0 && $value > 0) {
+                BooksPeriod::assertOpen((int) $locked->business_id, Carbon::parse($locked->received_at ?? now()));
+            }
+
             if ($booked > 0) {
                 Ledger::post(
                     $locked->business_id,

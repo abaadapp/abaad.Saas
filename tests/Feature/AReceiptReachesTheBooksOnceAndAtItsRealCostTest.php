@@ -227,6 +227,28 @@ class AReceiptReachesTheBooksOnceAndAtItsRealCostTest extends TestCase
         // والسندُ الواحدُ للأمر (قاعدةُ الباب القائمة): فلا سندَ ثانيَ يُفرغ الخصمَ — كما كان بعد إلغاء سندٍ على استلامٍ سبقه
     }
 
+    public function test_paying_the_bill_after_a_covered_receipt_writes_only_the_payment(): void
+    {
+        $this->openShop(false);
+        $p = $this->makeProduct(true, cost: 0, qty: 0);
+        [$po, $inv] = $this->invoiceFirst([[$p, 6, 10.0]]);
+        $this->receiveOrder($po);
+        $before = $this->snapshot();
+
+        $this->post(route('admin.purchases.invoices.pay', $inv->id), [
+            'amount' => 60, 'paid_at' => '2027-02-10', 'from' => 'cash', 'request_key' => 'pay-'.random_int(1, 999999),
+        ])->assertSessionHasNoErrors();
+
+        $this->assertSame(0.0, $this->bal('payable'), 'المستحقُّ صفر');
+        $this->assertSame($before['inventory'], $this->bal('inventory'));
+        $this->assertSame($before['grni'], $this->bal('goods_received_not_invoiced'));
+        $this->assertSame($before['tax_input'], $this->bal('tax_input'));
+        $this->assertSame($before['cogs'], $this->bal('cogs'));
+        $this->assertSame($before['entries'] + 1, $this->entries(), 'قيدٌ واحدٌ جديد: السداد');
+        $this->assertSame(60.0, (float) $inv->fresh()->paid);
+        $this->assertTrue($this->trialBalanced());
+    }
+
     public function test_receipt_first_then_invoice_is_unchanged_one_inventory_entry_and_the_hold_cleared(): void
     {
         $this->openShop(false);
@@ -541,17 +563,29 @@ class AReceiptReachesTheBooksOnceAndAtItsRealCostTest extends TestCase
         $this->assertSame($n, $this->entries());
     }
 
-    public function test_a_covered_receipt_in_a_closed_period_writes_no_entry_and_still_moves_the_shelf(): void
+    public function test_a_covered_receipt_in_a_closed_or_filed_period_is_still_refused_and_writes_nothing(): void
     {
         $this->openShop(false);
         $p = $this->makeProduct(true, cost: 0, qty: 0);
         [$po] = $this->invoiceFirst([[$p, 4, 10.0]]);
-        Setting::create(['business_id' => $this->shop->id, 'key' => 'books_closed_through', 'value' => '2027-02-28']);
+        $note = $this->writeReceipt($po, null, '2027-02-11');
         $n = $this->entries();
 
-        $this->receiveOrder($po, null, '2027-02-11');
+        foreach (['books_closed_through', 'vat_filed_through'] as $key) {
+            Setting::updateOrCreate(['business_id' => $this->shop->id, 'key' => $key], ['value' => '2027-02-28']);
+            $this->post(route('admin.inventory.receipts.approve', $note->id));
 
-        $this->assertSame($n, $this->entries(), 'لا قيدَ فلا شيءَ يُرفض بالإقفال');
+            $this->assertSame('بانتظار الاعتماد', $note->fresh()->status, $key);
+            $this->assertSame(0, (int) $p->fresh()->quantity, $key);
+            $this->assertSame(0, (int) $po->items()->value('received_quantity'), $key);
+            $this->assertNull($note->fresh()->covered_by_journal_entry_id, $key);
+            $this->assertSame($n, $this->entries(), $key);
+            Setting::where('business_id', $this->shop->id)->where('key', $key)->delete();
+        }
+
+        // وبلا إقفالٍ يمرّ بلا قيد
+        $this->approveReceipt($note);
+        $this->assertSame($n, $this->entries());
         $this->assertSame(4, (int) $p->fresh()->quantity);
     }
 

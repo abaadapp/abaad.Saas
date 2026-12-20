@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Branch;
 use App\Models\BranchStock;
+use App\Models\Business;
 use App\Models\Customer;
 use App\Models\Expense;
 use App\Models\Product;
@@ -590,6 +591,8 @@ class TrashController extends Controller
 
         try {
             $why = DB::transaction(function () use ($bid, $row, $data) {
+                // المتجرُ قبل المصروف — ترتيبُ أبواب المصروف كلِّها (`ExpenseController::store`)
+                Business::whereKey($bid)->lockForUpdate()->first();
                 $expense = Expense::onlyTrashed()->where('business_id', $bid)->lockForUpdate()->findOrFail($row->id);
 
                 $why = __('استعادة المصروف');

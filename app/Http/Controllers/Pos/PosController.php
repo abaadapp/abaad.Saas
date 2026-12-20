@@ -768,7 +768,8 @@ class PosController extends Controller
             $discount = round(min($couponDiscount + $redeem['discount'], $subtotal), 3);
             // والمتجرُ يتحمّل خصمَه: لا يُباع بأقلّ ممّا للبوتيكات فيه
             BoutiqueDues::assertCovered($bid, $lines, $subtotal, $discount);
-            $delivery = (float) ($data['delivery_fee'] ?? 0);
+            // المبلغ بالبيسة: يُقرَّب هنا ليتّفق المجموع والمخزَّن (decimal:3) والقيد
+            $delivery = round((float) ($data['delivery_fee'] ?? 0), 3);
             $gross = $subtotal;
             $tax = $this->taxFor($lines, $subtotal, $discount);
 

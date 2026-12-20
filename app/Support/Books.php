@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Account;
+use App\Models\Business;
 use App\Models\Expense;
 use App\Models\ExpenseType;
 use App\Models\JournalEntry;
@@ -1043,6 +1044,12 @@ class Books
              * مرّتين — والمال لا يخرج مرّتين. والفحص داخل المعاملة لا قبلها:
              * طلبان متزامنان يمرّان من فحصٍ خارجها كلاهما.
              */
+            /*
+             * المتجرُ قبل أوّل كتابة: الحركةُ تُدرَج (قفلُ مشاركةٍ على المتجر) ثمّ يطلب `Ledger::post` قفلَه
+             * كاملًا — حركتان في اللحظة نفسها تسقط إحداهما (40P01). ومرجعا TRX وEXP يُحسبان تحته.
+             */
+            Business::whereKey($businessId)->lockForUpdate()->first();
+
             if (! empty($data['client_uuid'])) {
                 $existing = Transaction::where('business_id', $businessId)
                     ->where('client_uuid', $data['client_uuid'])->lockForUpdate()->first();
@@ -1155,7 +1162,8 @@ class Books
      */
     private static function nextExpenseReference(int $businessId): string
     {
-        $last = Expense::where('business_id', $businessId)->whereNotNull('reference')
+        // والمحذوفُ يُعدّ — انظر `ExpenseController::nextReference`
+        $last = Expense::withTrashed()->where('business_id', $businessId)->whereNotNull('reference')
             ->orderByDesc('id')->value('reference');
 
         return 'EXP-'.(($last && preg_match('/(\d+)$/', $last, $m)) ? ((int) $m[1] + 1) : 1001);

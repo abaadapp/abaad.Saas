@@ -778,6 +778,15 @@ class BoutiqueDues
     public static function refund(Business $business, Boutique $boutique, string $method, ?Carbon $at = null, ?string $employee = null, ?float $amount = null): BoutiqueSettlement
     {
         return DB::transaction(function () use ($business, $boutique, $method, $at, $employee, $amount) {
+            /*
+             * المتجرُ قبل أوّل كتابة — ثمّ صفوفُ البوتيك.
+             *
+             * الإدراجُ هنا يمسك صفَّ المتجر بقفل مشاركة (المفتاح الأجنبيّ) ثمّ يطلب `Ledger::post` قفلَه كاملًا.
+             * وبوتيكان مختلفان لا يتشاركان قفلَ صفوفٍ، فيدان معًا تمسك كلٌّ المشاركةَ وتنتظر الأخرى —
+             * فتُسقط القاعدةُ إحداهما (40P01). فيؤخذ القفلُ أوّلًا: الثانية تنتظر الأولى ثمّ تُكتب.
+             */
+            Business::whereKey($business->id)->lockForUpdate()->first();
+
             $at ??= now();
             // يُقفل ثمّ يُقرأ الباقي — كما تفعل الورقة
             BoutiqueComponentDue::where('business_id', $business->id)->where('boutique_id', $boutique->id)

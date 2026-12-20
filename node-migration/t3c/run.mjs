@@ -1,9 +1,10 @@
 // T3C — الآجل بفاتورة عميل على الصندوق، التحصيل اللاحق من شاشة الذمم، وردّ النقاط عند إلغاء بيعة نقديّة: Laravel ↔ AdonisJS بالبيسة.
 // الطريقة طريقة T3/T3B (انظر lib.mjs). ما لم يُنقل يُردّ 501 بلا كتابة ويُعدّ في المجموعة N.
 import { resolve } from 'node:path'
-import { login, q, L, N, POC, snapshot, changes, check, both, api, page, nothing, setting, vat, finish, groups, results, sleep } from './lib.mjs'
+import { reportNow, login, q, L, N, POC, snapshot, changes, check, both, api, page, nothing, setting, vat, finish, groups, results, sleep } from './lib.mjs'
 
 const t0 = Date.now()
+const round3 = (x) => Math.round(x * 1000) / 1000
 const P = {}; for (const r of await q(`select id, business_id, sku from products where sku like 'T3-%'`)) (P[r.business_id] = P[r.business_id] ?? {})[r.sku.slice(3)] = Number(r.id)
 const C = {}; for (const r of await q(`select id, business_id, customer_reference ref, name, phone, points from customers where customer_reference like 'T3C-%'`)) (C[r.business_id] = C[r.business_id] ?? {})[r.ref.slice(4)] = r
 const item = (bid, sku, qty, extra = {}) => ({ id: P[bid][sku], name: sku, qty, ...extra })
@@ -208,6 +209,68 @@ for (const bid of [1, 2]) {
   const inv = await sell('D', `shop ${bid} — a credit sale with an invoice`, j, { items: [item(bid, 'ROSE', 1)], payment_method: 'نقدي', credit: true, customer_id: c.INV.id })
   if (okSale(inv)) await both('N', `shop ${bid} — cancelling an order on a customer invoice (not ported)`, cancel(a, numberOf(inv)), { keep: 'none', notPorted: true })
 }
+
+// ══════════ د) التزامن: على كلٍّ من النظامين وعليهما معًا ══════════
+const timing = {}
+const trialOk = async (what, bid) => {
+  const tb = (await q(`select coalesce(sum(l.debit),0)::text d, coalesce(sum(l.credit),0)::text c from journal_lines l join journal_entries e on e.id = l.journal_entry_id where e.business_id = $1 and e.posted`, [bid]))[0]
+  check('L', `${what} — trial balance balances to the baisa`, tb.d === tb.c, tb)
+  const bad = await q(`select e.number from journal_entries e join journal_lines l on l.journal_entry_id = e.id where e.business_id = $1 group by e.id having sum(l.debit) <> sum(l.credit)`, [bid])
+  check('L', `${what} — every entry balances on its own`, bad.length === 0, bad.slice(0, 5))
+}
+for (const [label, bases] of [['both on AdonisJS', [N, N]], ['both on Laravel', [L, L]], ['one on each', [L, N]]]) for (const bid of [1, 2]) {
+  console.error('race', label, bid)
+  const aj = [await login(bid === 1 ? 'admin_a' : 'admin_b'), await login(bid === 1 ? 'admin_a' : 'admin_b')]; const c = C[bid]; const what = `${label}, shop ${bid}`
+  // تحصيلان معًا على باقي فاتورة واحدة: يدفع واحدٌ فقط
+  const inv = await mkInvoice(bid, `race invoice (${label})`, 'DETAILS', [item(bid, 'ROSE', 2)], { due_at: '2026-12-30' })
+  const left = round3(Number(inv.total) - Number((await q('select coalesce(sum(amount),0)::text s from customer_payment_allocations where customer_invoice_id = $1', [inv.id]))[0].s))
+  const bodies = [{ customer_id: inv.customer_id, customer_invoice_id: inv.id, amount: left, method: 'نقدي', request_key: key('race') }, { customer_id: inv.customer_id, customer_invoice_id: inv.id, amount: Math.round((left - 0.001) * 1000) / 1000, method: 'بطاقة', request_key: key('race') }]
+  const b0 = await snapshot(); let t = Date.now()
+  const rs = await Promise.all(bases.map((b, i) => pay(aj[i], bodies[i])(b)))
+  timing[`two collections, ${what}`] = Date.now() - t
+  const wrote = ((await changes(b0)).customer_payments?.added ?? []).length
+  check('L', `two collections on one invoice's remainder, ${what} — exactly one is written, the other is refused`, wrote === 1 && rs.every((r) => [302, 303].includes(r.status)), rs.map((r) => [r.status, r.flash.toast?.type, r.flash.errorKeys]))
+  const after = (await q('select total::text, status from customer_invoices where id = $1', [inv.id]))[0]
+  const alloc = (await q('select coalesce(sum(amount),0)::text s, count(*)::int n from customer_payment_allocations where customer_invoice_id = $1', [inv.id]))[0]
+  check('L', `two collections, ${what} — the invoice is paid once, never twice`, Number(alloc.s) <= Number(after.total) && alloc.n === 1 && Number(alloc.s) >= left - 0.0015, { after, alloc })
+  await trialOk(`two collections, ${what}`, bid)
+  // إلغاءان معًا لبيعةٍ واحدة: يعود المخزون والنقاط مرّةً واحدة
+  const sale = await sell('L', `race sale (${label}, shop ${bid})`, cashier[bid], { items: [item(bid, 'ROSE', 3), item(bid, 'THIRD', 2)], payment_method: 'نقدي', customer_id: c.POINTS.id })
+  if (okSale(sale)) {
+    const num = numberOf(sale)
+    const stock0 = (await q('select quantity::text from products where id = $1', [P[bid].ROSE]))[0].quantity
+    const pts0 = Number((await q('select points from customers where id = $1', [c.POINTS.id]))[0].points)
+    const earned = Number((await q('select points_earned from orders where business_id = $1 and number = $2', [bid, num]))[0].points_earned)
+    t = Date.now()
+    const cs = await Promise.all(bases.map((b, i) => cancel(aj[i], num)(b)))
+    timing[`two cancels, ${what}`] = Date.now() - t
+    check('L', `two cancels of one sale, ${what} — both answer with success and no error`, cs.every((r) => [302, 303].includes(r.status)), cs.map((r) => [r.status, r.flash.toast, r.flash.errorKeys]))
+    const stock1 = (await q('select quantity::text from products where id = $1', [P[bid].ROSE]))[0].quantity
+    check('L', `two cancels, ${what} — stock came back once (+3)`, Math.round((Number(stock1) - Number(stock0)) * 1000) === 3000, { stock0, stock1 })
+    const pts1 = Number((await q('select points from customers where id = $1', [c.POINTS.id]))[0].points)
+    check('L', `two cancels, ${what} — the earned points were taken back once`, pts1 === Math.max(0, pts0 - earned), { pts0, pts1, earned })
+    const rev = await q(`select count(*)::int n from journal_entries e join orders o on o.id = e.sourceable_id and e.sourceable_type = 'App\\Models\\Order' where o.business_id = $1 and o.number = $2 and e.reverses_id is not null`, [bid, num])
+    const org = await q(`select count(*)::int n from journal_entries e join orders o on o.id = e.sourceable_id and e.sourceable_type = 'App\\Models\\Order' where o.business_id = $1 and o.number = $2 and e.reverses_id is null`, [bid, num])
+    check('L', `two cancels, ${what} — every sale entry is reversed exactly once`, rev[0].n === org[0].n, { rev: rev[0].n, org: org[0].n })
+    await trialOk(`two cancels, ${what}`, bid)
+  }
+  // إلغاء مع تحصيلٍ معًا لعميل النقاط نفسه: لا جمود ولا تلف
+  const sale2 = await sell('L', `race sale 2 (${label}, shop ${bid})`, cashier[bid], { items: [item(bid, 'ROSE', 2)], payment_method: 'نقدي', customer_id: c.POINTS.id })
+  if (okSale(sale2)) {
+    t = Date.now()
+    const cpay = { customer_id: c.POINTS.id, amount: 1.5 + bid / 100 + (++rk) / 1000, method: 'نقدي', request_key: key('race2') }
+    const mixed = [cancel(aj[0], numberOf(sale2)), pay(aj[1], cpay)]
+    const ms = await Promise.all(bases.map((b, i) => mixed[i](b)))
+    timing[`cancel with collection, ${what}`] = Date.now() - t
+    check('L', `a cancel and a collection together, ${what} — both finish cleanly (no 5xx)`, ms.every((r) => [302, 303].includes(r.status)), ms.map((r) => [r.status, r.flash.toast, r.flash.errorKeys]))
+    const neg = await q('select id from customers where business_id = $1 and points < 0', [bid])
+    check('L', `a cancel and a collection together, ${what} — no negative points`, neg.length === 0, neg)
+    await trialOk(`a cancel and a collection together, ${what}`, bid)
+  }
+}
+const rep = JSON.parse(reportNow())
+for (const bid of [1, 2]) check('L', `after the races, shop ${bid}: the receivables reconciliation ties out`, rep[bid].reconcile.balanced === true, rep[bid].reconcile)
+check('L', 'timings recorded', true, timing)
 
 finish(resolve(POC, 'results/t3c-results.json'), t0)
 process.exit(0)

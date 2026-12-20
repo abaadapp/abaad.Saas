@@ -1,6 +1,7 @@
 // T3C — عدّة المقارنة المشتركة: كلّ حالة تُنفَّذ على Laravel وتُلتقط كتابتُها في القاعدة كلّها، ثمّ تُردّ القاعدة، ثمّ تُنفَّذ على AdonisJS من الحال نفسها،
 // وتُقارَن الكتابتان صفًّا بصفّ وعمودًا بعمود والردّان (أو التحويل والوميض في صفحات Inertia) حرفًا بحرف. تبقى كتابة AdonisJS فيتراكم التاريخ.
 import { writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { q, db, L, N, POC, sleep } from '../t2/lib.mjs'
 import { snapshot, changes } from '../t3/lib.mjs'
 import { login as loginPlain } from '../t2/lib.mjs'
@@ -18,7 +19,8 @@ export const check = (group, name, ok, detail) => {
 export async function api(base, jar, method, path, body, opts = {}) {
   const headers = { Referer: L + '/pos', Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'Content-Type': 'application/json' }
   if (jar) { headers.Cookie = jar.ck(); if (!opts.noCsrf && jar.c['XSRF-TOKEN']) headers['X-XSRF-TOKEN'] = decodeURIComponent(jar.c['XSRF-TOKEN']) }
-  const r = await fetch(base + path, { method, redirect: 'manual', headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  if (process.env.T3C_TRACE) console.error('→', method, base.slice(-4), path)
+  const r = await fetch(base + path, { method, redirect: 'manual', signal: AbortSignal.timeout(60000), headers, body: body === undefined ? undefined : JSON.stringify(body) })
   if (jar) jar.ab(r)
   const text = await r.text(); let json = null; try { json = JSON.parse(text) } catch {}
   return { status: r.status, location: r.headers.get('location'), text, json, generic: r.headers.get('x-t3-generic') === '1' }
@@ -27,7 +29,8 @@ export async function api(base, jar, method, path, body, opts = {}) {
 export async function page(base, jar, method, path, body, opts = {}) {
   const headers = { Cookie: jar.ck(), Referer: L + (opts.referer ?? '/admin/finance/receivables'), 'X-Requested-With': 'XMLHttpRequest', Accept: 'text/html, application/xhtml+xml', 'X-Inertia': 'true', 'Content-Type': 'application/json' }
   if (!opts.noCsrf && jar.c['XSRF-TOKEN']) headers['X-XSRF-TOKEN'] = decodeURIComponent(jar.c['XSRF-TOKEN'])
-  const r = await fetch(base + path, { method, redirect: 'manual', headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  if (process.env.T3C_TRACE) console.error('→', method, base.slice(-4), path)
+  const r = await fetch(base + path, { method, redirect: 'manual', signal: AbortSignal.timeout(60000), headers, body: body === undefined ? undefined : JSON.stringify(body) })
   jar.ab(r)
   const text = await r.text(); let json = null; try { json = JSON.parse(text) } catch {}
   return { status: r.status, location: r.headers.get('location'), text, json, generic: r.headers.get('x-t3-generic') === '1', flash: await flashOf(jar) }
@@ -109,14 +112,19 @@ const rawText = async (ch, table, col) => (ch[table]?.added.length ? (await q(`s
  * run(base): دالّة تنفّذ الطلب وتعيد {status, location, text, json, generic, flash?}. keep: 'node' تبقى كتابة AdonisJS؛ 'none' تُردّ.
  * notPorted: يُنتظر من AdonisJS 501 بلا كتابة.
  */
+import { execFileSync } from 'node:child_process'
+/** تقارير Laravel (كشف الحساب، الأعمار، ميزان المراجعة) على القاعدة الحاليّة — تُحسب بشيفرة Laravel نفسها */
+export const reportNow = () => execFileSync('php', [resolve(POC, 't3c/report.php')], { maxBuffer: 64 * 1024 * 1024, env: process.env }).toString()
 export async function both(group, name, run, { keep = 'node', expect, notPorted = false, raw = [] } = {}) {
   const b0 = await snapshot()
   const lr = await run(L); const lch = await changes(b0)
+  const lrep = Object.keys(lch).length ? reportNow() : null
   const lraw = await Promise.all(raw.map(([t, c]) => rawText(lch, t, c)))
   await undo(lch, b0)
   const clean = await changes(b0)
   check(group, name + ' — undo restores the database exactly', Object.keys(clean).length === 0, clean)
-  const nr = await run(N); const nch = await changes(b0); const nraw = await Promise.all(raw.map(([t, c]) => rawText(nch, t, c)))
+  const nr = await run(N); const nch = await changes(b0); const nrep = Object.keys(nch).length ? reportNow() : null
+  const nraw = await Promise.all(raw.map(([t, c]) => rawText(nch, t, c)))
   if (keep === 'none') await undo(nch, b0)
 
   if (notPorted) {
@@ -134,6 +142,7 @@ export async function both(group, name, run, { keep = 'node', expect, notPorted 
   } else if (nr.generic) check(group, name + ' — same failing fields', JSON.stringify(Object.keys(lr.json?.errors ?? {}).sort()) === JSON.stringify(Object.keys(nr.json?.errors ?? {}).sort()), { laravel: lr.json?.errors, node: nr.json?.errors })
   else if (lr.status === 302 || lr.status === 303) check(group, name + ' — same redirect', loc(lr.location) === loc(nr.location), { laravel: lr.location, node: nr.location })
   else if (![419, 403, 404, 500].includes(lr.status)) check(group, name + ' — same response body, byte for byte', lr.text === nr.text, { laravel: lr.text.slice(0, 700), node: nr.text.slice(0, 700) })
+  if (lrep !== null || nrep !== null) check(group, name + ' — the reports (statement, aging, balances, trial balance) are identical to the baisa', lrep === nrep, lrep === null || nrep === null ? { laravel: lrep === null, node: nrep === null } : repDiff(lrep, nrep))
   const d = diff(shape(lch), shape(nch))
   check(group, name + ' — same rows written, column for column', d === null, d)
   raw.forEach(([t, c], i) => { if (lraw[i] !== null || nraw[i] !== null) check(group, name + ` — same ${t}.${c} text`, lraw[i] === nraw[i], { laravel: lraw[i], node: nraw[i] }) })
@@ -152,3 +161,5 @@ export function finish(file, start0) {
   writeFileSync(file, JSON.stringify({ summary, failed: failed.slice(0, 50), results }, null, 1))
   console.log(JSON.stringify(summary))
 }
+
+function repDiff(a, b) { try { return diff(JSON.parse(a), JSON.parse(b)) } catch { return { a: a.slice(0, 300), b: b.slice(0, 300) } } }

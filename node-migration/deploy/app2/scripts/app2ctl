@@ -3,7 +3,7 @@
 # start يرفض إن: وُجد تكاملٌ حيّ، أو كانت الذاكرة المتاحة أقلّ من (سقف app2 + هامش الإنتاج)، أو ارتفع الحمل،
 # أو كنّا في نافذة النسخ الليليّة. والمراقب (abaad-app2-watchdog) يوقفه بعد التشغيل إن ضاقت الموارد.
 set -u
-APP2_CEILING_MB=300; PROD_RESERVE_MB=150; STOP_LOAD1=2.0
+APP2_CEILING_MB=180; PROD_RESERVE_MB=210; STOP_LOAD1=2.0
 # shellcheck disable=SC1091
 [ -f /etc/abaad-app2/limits.conf ] && . /etc/abaad-app2/limits.conf
 GATE_MB=$((APP2_CEILING_MB + PROD_RESERVE_MB))

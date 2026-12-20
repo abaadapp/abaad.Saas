@@ -11,17 +11,17 @@ User=abaad-app2
 Group=abaad-app2
 WorkingDirectory=/var/www/abaad-app2/node
 EnvironmentFile=/etc/abaad-app2/adonis.env
-ExecStart=/usr/bin/node --max-old-space-size=110 bin/server.js
+# Node 24 خاصّ بـapp2 داخل الحزمة — Node النظام (22) لا يُمسّ ولا يُرقّى
+ExecStart=/var/www/abaad-app2/runtime/node/bin/node --max-old-space-size=110 bin/server.js
 Restart=on-failure
 RestartSec=5
 # يتوقّف وحده بعد 4 ساعات إن نُسي شغّالًا
 RuntimeMaxSec=4h
 
-# حدود الموارد — الإنتاج أوّلًا. السقف الجامع للطرفين معًا في abaad-app2.slice (300MB)، وهذا سقف Node وحده.
+# حدود الموارد — الإنتاج أوّلًا. السقف الجامع للطرفين معًا في abaad-app2.slice، وهذا سقف Node وحده.
 Slice=abaad-app2.slice
-MemoryHigh=150M
+MemoryHigh=130M
 MemoryMax=170M
-MemorySwapMax=0
 CPUQuota=40%
 CPUWeight=20
 IOWeight=20

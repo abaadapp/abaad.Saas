@@ -67,6 +67,8 @@ jobs:
           grep -q '"resources/js/app.tsx"' bundle/node/public/assets/.vite/manifest.json
           grep -q '"resources/css/app.css"' bundle/node/public/assets/.vite/manifest.json
           cp -R node-migration/deploy/app2 bundle/deploy
+          # Node 24 خاصّ بـapp2 (الخادم عليه Node 22 للنظام ولا يُرقّى): الملفّ التنفيذيّ نفسه الذي بُني به
+          mkdir -p bundle/runtime/node/bin && cp "$(command -v node)" bundle/runtime/node/bin/node && bundle/runtime/node/bin/node -v
           # سكربتات البذور والثوابت (PHP فقط) — تُشغَّل على app2 لتوليد بياناته الاصطناعيّة؛ لا نتائج ولا بيانات مولَّدة تدخل الحزمة
           mkdir -p bundle/harness
           for d in node-migration/t[0-9]*/; do n=$(basename "$d"); mkdir -p "bundle/harness/$n"; cp "$d"*.php "bundle/harness/$n/" 2>/dev/null || true; done

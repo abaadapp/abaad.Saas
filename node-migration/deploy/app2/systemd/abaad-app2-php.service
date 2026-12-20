@@ -15,11 +15,10 @@ ExecReload=/bin/kill -USR2 $MAINPID
 Restart=on-failure
 RuntimeMaxSec=4h
 
-# السقف الجامع للطرفين معًا في abaad-app2.slice (300MB)، وهذا سقف PHP وحده.
+# السقف الجامع للطرفين معًا في abaad-app2.slice، وهذا سقف PHP وحده.
 Slice=abaad-app2.slice
-MemoryHigh=150M
+MemoryHigh=120M
 MemoryMax=170M
-MemorySwapMax=0
 CPUQuota=40%
 CPUWeight=20
 IOWeight=20

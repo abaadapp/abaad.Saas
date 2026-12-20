@@ -4,9 +4,11 @@
 Description=ABAAD app2 staging — combined resource ceiling
 
 [Slice]
-MemoryHigh=270M
-MemoryMax=300M
-MemorySwapMax=0
+# معايَر على قراءة الخادم 2026-12-20: المتاح 424MB، وعمّال PHP-FPM الإنتاج قد يزيدون عاملين (≈210MB).
+# فوق 180MB يُضغط app2 نفسه إلى swap القائم (2GB) بدل أن يُزاح الإنتاج إليه؛ والسقف القاطع 260MB.
+MemoryHigh=180M
+MemoryMax=260M
+MemorySwapMax=300M
 CPUQuota=40%
 CPUWeight=20
 IOWeight=20

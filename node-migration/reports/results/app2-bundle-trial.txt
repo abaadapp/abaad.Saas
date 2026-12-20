@@ -1,0 +1,24 @@
+app2 bundle trial — local, isolated — 2026-12-20
+bundle: app2 Build run 50602683257, commit fe4faa25fb7e2c31c92abd35c57061b4af84cce6, sha256 9323298202300fc88b7ba186f120e323b88b6f1517f50663ba4467daa97a5abf (matches download)
+stack: nginx (bundle site file, port/paths only changed) + php-fpm (bundle pool file; local binary is PHP 8.5, server is 8.4) + node bin/server.js --max-old-space-size=110, PostgreSQL role/db abaad_app2 created by the bundle SQL on the isolated local cluster
+note: the bundle's built assets were replaced by a local build carrying the manifest fix (vite.config.ts) — the original bundle answered 500 on AdonisJS HTML pages
+
+PASS  صفحة الدخول من Laravel (200) وفيها شريط النسخة التجريبيّة
+PASS  كعكة الجلسة باسم app2 وحده
+PASS  الدخول بمستخدم اصطناعيّ
+PASS  نسختا الأصول مقروءتان من صفحتَي الطرفين
+PASS  لوحة التحكّم من Laravel بعد الدخول
+PASS  GET /admin/branches يخدمه AdonisJS بجلسة Laravel نفسها
+PASS  الردّ عبر Nginx هو ردّ AdonisJS نفسه
+PASS  صفحة HTML من AdonisJS فيها الشريط ومنع الفهرسة
+PASS  POST /admin/expenses عبر AdonisJS (تحويل بعد الحفظ أو رفض تحقّق مفهوم، لا خطأ خادم)
+PASS  حالة غير منقولة في مسار منقول لا تردّ 501 للمستخدم (تُعاد إلى Laravel)
+INFO  الطلب نفسه مباشرةً على AdonisJS ⇒ 501 | عبر Nginx ⇒ 422
+INFO  الانتقال من صفحة Laravel إلى صفحة AdonisJS بنسخة أصول Laravel ⇒ 409 (إعادة تحميل كاملة — متوقَّع ما دامت نسختا الأصول مختلفتين)
+
+10 passed, 0 failed
+
+memory after the probe (macOS RSS): node 120 MB; php-fpm master 22 MB + 1 worker 58 MB = 80 MB; total ≈ 200 MB (ceiling 300 MB)
+db isolation: role abaad_app2 reads its own db (users=19); on another database: 'permission denied for table users'; statement_timeout=15s, connection limit=6
+guard: AdonisJS with DB_DATABASE=abaad refuses ('refusing: the production database name'), request=500, no connection made
+gate: without Basic Auth 401; wrong password 401; X-Robots-Tag noindex on both backends; /robots.txt Disallow: /

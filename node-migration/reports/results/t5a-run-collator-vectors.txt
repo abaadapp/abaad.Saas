@@ -1,0 +1,2 @@
+php 8.5.8 ICU 78.3 | node v26.15.1 ICU 78.3 CLDR 48.0
+pairs 10000: mismatches 0 | sorted order identical: true

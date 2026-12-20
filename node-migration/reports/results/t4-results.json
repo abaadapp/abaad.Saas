@@ -1,5 +1,5 @@
 {
- "at": "2026-12-19T12:38:29.306Z",
+ "at": "2026-12-20T13:10:29.860Z",
  "total": 73,
  "pass": 71,
  "fail": 2,
@@ -467,7 +467,7 @@
   },
   {
    "group": "D-invalid-sessions",
-   "name": "معمّاة صحيحًا لمعرّف غير موجود ⇒ AdonisJS 302→/ (guest:session_without_login) | Laravel 302→/",
+   "name": "معمّاة صحيحًا لمعرّف غير موجود ⇒ AdonisJS 302→/ (guest:session_not_found) | Laravel 302→/",
    "pass": true,
    "adonis": {
     "status": 302,
@@ -477,7 +477,7 @@
     "status": 302,
     "location": "/"
    },
-   "reason": "guest:session_without_login"
+   "reason": "guest:session_not_found"
   },
   {
    "group": "D-invalid-sessions",
@@ -871,7 +871,7 @@
      "rescuedProps"
     ]
    },
-   "versionLaravel": "84e41f1b89983d117a560086b8d7b53a",
+   "versionLaravel": "3bac6471740ad05047403a93e29eeb9a",
    "versionAdonis": "1"
   },
   {

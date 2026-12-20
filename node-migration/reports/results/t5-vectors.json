@@ -1,0 +1,21 @@
+{
+ "total": {
+  "selling": 1500,
+  "status": 1500,
+  "status_at": 1500,
+  "status_attr": 1500,
+  "recipe_eff": 1500,
+  "recipe_units_n": 1500,
+  "recipe_units_1": 1500,
+  "units": 1000,
+  "weighted": 1200,
+  "purchase_qty": 1200,
+  "purchase_cost": 1200,
+  "validation_input": 1600,
+  "validation": 1600,
+  "numerals": 54
+ },
+ "failed": 0,
+ "bad": {}
+}
+vectors 18354

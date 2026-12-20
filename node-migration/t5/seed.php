@@ -50,6 +50,12 @@ DB::table('categories')->where('name', 'like', 'T5 %')->delete();
 DB::table('boutiques')->where('name', 'like', 'T5 %')->delete();
 DB::table('branches')->where('name', 'فرع T5 الثالث')->delete();
 
+// --clean: يمسح ما كتبه هذا السكربت (ولا يعيد البناء) — يستعمله t5a/run.sh عند الانتهاء كي لا يبقى الفرع الثالث في اختبارات T4
+if (in_array('--clean', $argv ?? [], true)) {
+    echo json_encode(['cleaned' => true])."\n";
+    exit;
+}
+
 // ───── الفرع الثالث لمتجر 1 ─────
 $b3 = DB::table('branches')->insertGetId(['business_id' => 1, 'name' => 'فرع T5 الثالث', 'phone' => '90003', 'address' => 'عنوان اصطناعي', 'created_at' => $now, 'updated_at' => $now]);
 $branchIds = fn (int $bid) => DB::table('branches')->where('business_id', $bid)->whereNull('deleted_at')->orderBy('id')->pluck('id')->all();

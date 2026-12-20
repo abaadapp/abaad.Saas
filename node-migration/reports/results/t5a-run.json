@@ -1,0 +1,3010 @@
+{
+ "at": "2026-12-20T13:28:47.342Z",
+ "summary": {
+  "total": 576,
+  "passed": 576,
+  "failed": 0,
+  "seconds": 113,
+  "groups": {
+   "S-stock-feed": {
+    "passed": 36,
+    "failed": 0
+   },
+   "I-inventory-query": {
+    "passed": 66,
+    "failed": 0
+   },
+   "I-inventory-roles": {
+    "passed": 34,
+    "failed": 0
+   },
+   "I-inventory-branch": {
+    "passed": 16,
+    "failed": 0
+   },
+   "I-inventory-locale": {
+    "passed": 6,
+    "failed": 0
+   },
+   "T-stocktake-query": {
+    "passed": 6,
+    "failed": 0
+   },
+   "T-stocktake-roles": {
+    "passed": 34,
+    "failed": 0
+   },
+   "T-stocktake-branch": {
+    "passed": 16,
+    "failed": 0
+   },
+   "T-stocktake-locale": {
+    "passed": 6,
+    "failed": 0
+   },
+   "A-adjustments-query": {
+    "passed": 58,
+    "failed": 0
+   },
+   "A-adjustments-query-501": {
+    "passed": 10,
+    "failed": 0
+   },
+   "A-adjustments-roles": {
+    "passed": 34,
+    "failed": 0
+   },
+   "A-adjustments-branch": {
+    "passed": 16,
+    "failed": 0
+   },
+   "A-adjustments-locale": {
+    "passed": 6,
+    "failed": 0
+   },
+   "D-addons-query": {
+    "passed": 4,
+    "failed": 0
+   },
+   "D-addons-roles": {
+    "passed": 32,
+    "failed": 0
+   },
+   "D-addons-roles-501": {
+    "passed": 2,
+    "failed": 0
+   },
+   "D-addons-branch": {
+    "passed": 16,
+    "failed": 0
+   },
+   "D-addons-locale": {
+    "passed": 6,
+    "failed": 0
+   },
+   "D-addons-flag-501": {
+    "passed": 2,
+    "failed": 0
+   },
+   "D-addons-flag": {
+    "passed": 1,
+    "failed": 0
+   },
+   "P-products-query": {
+    "passed": 82,
+    "failed": 0
+   },
+   "P-products-query-501": {
+    "passed": 4,
+    "failed": 0
+   },
+   "P-products-roles": {
+    "passed": 34,
+    "failed": 0
+   },
+   "P-products-branch": {
+    "passed": 16,
+    "failed": 0
+   },
+   "P-products-locale-501": {
+    "passed": 6,
+    "failed": 0
+   },
+   "P-products-en": {
+    "passed": 14,
+    "failed": 0
+   },
+   "W-writes-nothing": {
+    "passed": 8,
+    "failed": 0
+   },
+   "W-ensure-accounts": {
+    "passed": 5,
+    "failed": 0
+   }
+  }
+ },
+ "failed": [],
+ "results": [
+  {
+   "group": "S-stock-feed",
+   "name": "admin_a ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "admin_a متصفّح ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "manager_a ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "manager_a متصفّح ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "accountant_a ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "accountant_a متصفّح ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "inventory_a ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "inventory_a متصفّح ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "sales_a ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "sales_a متصفّح ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "delivery_a ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "delivery_a متصفّح ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "cashier_a ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "cashier_a متصفّح ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "admin_b ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "admin_b متصفّح ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "cashier_b ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "cashier_b متصفّح ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "super ⇒ 302→/super-admin/dashboard",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "super متصفّح ⇒ 302",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "psales ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "psales متصفّح ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "suspended_a ⇒ 401",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "suspended_a متصفّح ⇒ 302",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "admin_c ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "admin_c متصفّح ⇒ 302",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "admin_d ⇒ 401",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "admin_d متصفّح ⇒ 302",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "admin_e ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "admin_e متصفّح ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "admin_f ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "admin_f متصفّح ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "manualempty_a ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "manualempty_a متصفّح ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "bound_a ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "S-stock-feed",
+   "name": "bound_a متصفّح ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=ورد [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=ورد [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=T5-BULK [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=T5-BULK [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=bulk 1 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=bulk 1 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?stock=منخفض [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?stock=منخفض [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?stock=نفد المخزون [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?stock=نفد المخزون [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?stock=متوفر [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?stock=متوفر [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?stock=غير [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?stock=غير [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?sort=name&dir=asc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?sort=name&dir=asc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?sort=name&dir=desc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?sort=name&dir=desc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?sort=qty&dir=desc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?sort=qty&dir=desc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?sort=cost [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?sort=cost [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?sort=value&dir=asc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?sort=value&dir=asc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?sort=bogus [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?sort=bogus [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?page=3&sort=qty&dir=asc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?page=3&sort=qty&dir=asc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?page=0 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?page=0 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?page=abc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?page=abc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?page=99 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?page=99 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?page=-1 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?page=-1 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?page=1.5 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?page=1.5 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=%25&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=%25&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=%20ورد%20 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=%20ورد%20 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=أحمر [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=أحمر [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=احمر [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=احمر [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=RED [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=RED [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=جوري&stock=متوفر&sort=cost&dir=asc&page=1 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=جوري&stock=متوفر&sort=cost&dir=asc&page=1 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?dir=asc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?dir=asc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=&stock=&sort= [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=&stock=&sort= [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?a.b=1&z=2&a=3 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?a.b=1&z=2&a=3 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q[]=x [HTML] ⇒ 500 (موثَّق: 501)",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q[]=x [XHR] ⇒ 500 (موثَّق: 501)",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=x&q=y [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?q=x&q=y [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?stock=متوفر&stock=منخفض [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-query",
+   "name": "admin_a /admin/inventory?stock=متوفر&stock=منخفض [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "manager_a /admin/inventory [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "manager_a /admin/inventory [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "accountant_a /admin/inventory [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "accountant_a /admin/inventory [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "inventory_a /admin/inventory [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "inventory_a /admin/inventory [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "sales_a /admin/inventory [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "sales_a /admin/inventory [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "delivery_a /admin/inventory [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "delivery_a /admin/inventory [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "cashier_a /admin/inventory [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "cashier_a /admin/inventory [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "admin_b /admin/inventory [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "admin_b /admin/inventory [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "cashier_b /admin/inventory [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "cashier_b /admin/inventory [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "super /admin/inventory [HTML] ⇒ 302→/super-admin/dashboard",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "super /admin/inventory [XHR] ⇒ 302→/super-admin/dashboard",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "psales /admin/inventory [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "psales /admin/inventory [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "suspended_a /admin/inventory [HTML] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "suspended_a /admin/inventory [XHR] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "admin_c /admin/inventory [HTML] ⇒ 302→/subscription-expired",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "admin_c /admin/inventory [XHR] ⇒ 302→/subscription-expired",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "admin_d /admin/inventory [HTML] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "admin_d /admin/inventory [XHR] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "admin_e /admin/inventory [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "admin_e /admin/inventory [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "admin_f /admin/inventory [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "admin_f /admin/inventory [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "manualempty_a /admin/inventory [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "manualempty_a /admin/inventory [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "bound_a /admin/inventory [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-roles",
+   "name": "bound_a /admin/inventory [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع 1 /admin/inventory [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع 1 /admin/inventory [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع 1 /admin/inventory?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع 1 /admin/inventory?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع 2 /admin/inventory [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع 2 /admin/inventory [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع 2 /admin/inventory?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع 2 /admin/inventory?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع 23 /admin/inventory [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع 23 /admin/inventory [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع 23 /admin/inventory?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع 23 /admin/inventory?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع all /admin/inventory [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع all /admin/inventory [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع all /admin/inventory?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-branch",
+   "name": "admin_a فرع all /admin/inventory?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-locale",
+   "name": "admin_a en /admin/inventory [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-locale",
+   "name": "admin_a en /admin/inventory [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-locale",
+   "name": "admin_a en /admin/inventory?q=rose [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-locale",
+   "name": "admin_a en /admin/inventory?q=rose [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-locale",
+   "name": "admin_b en /admin/inventory [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "I-inventory-locale",
+   "name": "admin_b en /admin/inventory [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-query",
+   "name": "admin_a /admin/inventory/stocktake [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-query",
+   "name": "admin_a /admin/inventory/stocktake [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-query",
+   "name": "admin_a /admin/inventory/stocktake?x=1 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-query",
+   "name": "admin_a /admin/inventory/stocktake?x=1 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-query",
+   "name": "admin_a /admin/inventory/stocktake?page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-query",
+   "name": "admin_a /admin/inventory/stocktake?page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "manager_a /admin/inventory/stocktake [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "manager_a /admin/inventory/stocktake [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "accountant_a /admin/inventory/stocktake [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "accountant_a /admin/inventory/stocktake [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "inventory_a /admin/inventory/stocktake [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "inventory_a /admin/inventory/stocktake [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "sales_a /admin/inventory/stocktake [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "sales_a /admin/inventory/stocktake [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "delivery_a /admin/inventory/stocktake [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "delivery_a /admin/inventory/stocktake [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "cashier_a /admin/inventory/stocktake [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "cashier_a /admin/inventory/stocktake [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "admin_b /admin/inventory/stocktake [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "admin_b /admin/inventory/stocktake [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "cashier_b /admin/inventory/stocktake [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "cashier_b /admin/inventory/stocktake [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "super /admin/inventory/stocktake [HTML] ⇒ 302→/super-admin/dashboard",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "super /admin/inventory/stocktake [XHR] ⇒ 302→/super-admin/dashboard",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "psales /admin/inventory/stocktake [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "psales /admin/inventory/stocktake [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "suspended_a /admin/inventory/stocktake [HTML] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "suspended_a /admin/inventory/stocktake [XHR] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "admin_c /admin/inventory/stocktake [HTML] ⇒ 302→/subscription-expired",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "admin_c /admin/inventory/stocktake [XHR] ⇒ 302→/subscription-expired",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "admin_d /admin/inventory/stocktake [HTML] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "admin_d /admin/inventory/stocktake [XHR] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "admin_e /admin/inventory/stocktake [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "admin_e /admin/inventory/stocktake [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "admin_f /admin/inventory/stocktake [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "admin_f /admin/inventory/stocktake [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "manualempty_a /admin/inventory/stocktake [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "manualempty_a /admin/inventory/stocktake [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "bound_a /admin/inventory/stocktake [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-roles",
+   "name": "bound_a /admin/inventory/stocktake [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع 1 /admin/inventory/stocktake [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع 1 /admin/inventory/stocktake [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع 1 /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع 1 /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع 2 /admin/inventory/stocktake [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع 2 /admin/inventory/stocktake [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع 2 /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع 2 /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع 23 /admin/inventory/stocktake [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع 23 /admin/inventory/stocktake [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع 23 /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع 23 /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع all /admin/inventory/stocktake [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع all /admin/inventory/stocktake [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع all /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-branch",
+   "name": "admin_a فرع all /admin/inventory/stocktake?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-locale",
+   "name": "admin_a en /admin/inventory/stocktake [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-locale",
+   "name": "admin_a en /admin/inventory/stocktake [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-locale",
+   "name": "admin_a en /admin/inventory/stocktake?q=rose [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-locale",
+   "name": "admin_a en /admin/inventory/stocktake?q=rose [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-locale",
+   "name": "admin_b en /admin/inventory/stocktake [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "T-stocktake-locale",
+   "name": "admin_b en /admin/inventory/stocktake [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?q=كسرت [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?q=كسرت [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?q=T5-SA [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?q=T5-SA [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?q=وردة [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?q=وردة [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?q=%25 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?q=%25 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?reason=تلف [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?reason=تلف [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?reason=فقد [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?reason=فقد [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?reason=جرد [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?reason=جرد [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?reason=0 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?reason=0 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?reason=bogus [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?reason=bogus [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?reason= [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?reason= [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?sort=number&dir=asc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?sort=number&dir=asc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?sort=reason [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?sort=reason [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?sort=delta&dir=asc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?sort=delta&dir=asc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?sort=date&dir=asc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?sort=date&dir=asc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?sort=bogus [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?sort=bogus [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=2&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=2&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=1000 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=1000 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=100 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=100 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=101&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=101&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=50&page=3 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=50&page=3 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?reason=تلف&per_page=7&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?reason=تلف&per_page=7&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?q=ملاحظة [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?q=ملاحظة [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=0 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=0 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=abc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?per_page=abc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?page=9 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?page=9 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?range=all [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?range=all [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query-501",
+   "name": "admin_a /admin/inventory/adjustments?range=today [HTML] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: ReportingPeriod presets other than all",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query-501",
+   "name": "admin_a /admin/inventory/adjustments?range=today [XHR] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: ReportingPeriod presets other than all",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?period=all [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query",
+   "name": "admin_a /admin/inventory/adjustments?period=all [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query-501",
+   "name": "admin_a /admin/inventory/adjustments?period=month [HTML] ⇒ Laravel 422 | AdonisJS 501 «غير منقول»: ReportingPeriod kinds other than all",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query-501",
+   "name": "admin_a /admin/inventory/adjustments?period=month [XHR] ⇒ Laravel 422 | AdonisJS 501 «غير منقول»: ReportingPeriod kinds other than all",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query-501",
+   "name": "admin_a /admin/inventory/adjustments?period=custom&from=2026-12-01&to=2026-12-31 [HTML] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: ReportingPeriod kinds other than all",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query-501",
+   "name": "admin_a /admin/inventory/adjustments?period=custom&from=2026-12-01&to=2026-12-31 [XHR] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: ReportingPeriod kinds other than all",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query-501",
+   "name": "admin_a /admin/inventory/adjustments?range=week [HTML] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: ReportingPeriod presets other than all",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query-501",
+   "name": "admin_a /admin/inventory/adjustments?range=week [XHR] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: ReportingPeriod presets other than all",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query-501",
+   "name": "admin_a /admin/inventory/adjustments?q[]=x [HTML] ⇒ Laravel 500 | AdonisJS 501 «غير منقول»: bracketed query keys (parse_str arrays)",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-query-501",
+   "name": "admin_a /admin/inventory/adjustments?q[]=x [XHR] ⇒ Laravel 500 | AdonisJS 501 «غير منقول»: bracketed query keys (parse_str arrays)",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "manager_a /admin/inventory/adjustments [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "manager_a /admin/inventory/adjustments [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "accountant_a /admin/inventory/adjustments [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "accountant_a /admin/inventory/adjustments [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "inventory_a /admin/inventory/adjustments [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "inventory_a /admin/inventory/adjustments [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "sales_a /admin/inventory/adjustments [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "sales_a /admin/inventory/adjustments [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "delivery_a /admin/inventory/adjustments [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "delivery_a /admin/inventory/adjustments [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "cashier_a /admin/inventory/adjustments [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "cashier_a /admin/inventory/adjustments [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "admin_b /admin/inventory/adjustments [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "admin_b /admin/inventory/adjustments [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "cashier_b /admin/inventory/adjustments [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "cashier_b /admin/inventory/adjustments [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "super /admin/inventory/adjustments [HTML] ⇒ 302→/super-admin/dashboard",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "super /admin/inventory/adjustments [XHR] ⇒ 302→/super-admin/dashboard",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "psales /admin/inventory/adjustments [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "psales /admin/inventory/adjustments [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "suspended_a /admin/inventory/adjustments [HTML] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "suspended_a /admin/inventory/adjustments [XHR] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "admin_c /admin/inventory/adjustments [HTML] ⇒ 302→/subscription-expired",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "admin_c /admin/inventory/adjustments [XHR] ⇒ 302→/subscription-expired",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "admin_d /admin/inventory/adjustments [HTML] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "admin_d /admin/inventory/adjustments [XHR] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "admin_e /admin/inventory/adjustments [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "admin_e /admin/inventory/adjustments [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "admin_f /admin/inventory/adjustments [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "admin_f /admin/inventory/adjustments [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "manualempty_a /admin/inventory/adjustments [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "manualempty_a /admin/inventory/adjustments [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "bound_a /admin/inventory/adjustments [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-roles",
+   "name": "bound_a /admin/inventory/adjustments [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع 1 /admin/inventory/adjustments [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع 1 /admin/inventory/adjustments [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع 1 /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع 1 /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع 2 /admin/inventory/adjustments [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع 2 /admin/inventory/adjustments [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع 2 /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع 2 /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع 23 /admin/inventory/adjustments [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع 23 /admin/inventory/adjustments [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع 23 /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع 23 /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع all /admin/inventory/adjustments [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع all /admin/inventory/adjustments [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع all /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-branch",
+   "name": "admin_a فرع all /admin/inventory/adjustments?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-locale",
+   "name": "admin_a en /admin/inventory/adjustments [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-locale",
+   "name": "admin_a en /admin/inventory/adjustments [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-locale",
+   "name": "admin_a en /admin/inventory/adjustments?q=rose [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-locale",
+   "name": "admin_a en /admin/inventory/adjustments?q=rose [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-locale",
+   "name": "admin_b en /admin/inventory/adjustments [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "A-adjustments-locale",
+   "name": "admin_b en /admin/inventory/adjustments [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-query",
+   "name": "admin_a /admin/addons [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-query",
+   "name": "admin_a /admin/addons [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-query",
+   "name": "admin_a /admin/addons?x=1 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-query",
+   "name": "admin_a /admin/addons?x=1 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "manager_a /admin/addons [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "manager_a /admin/addons [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "accountant_a /admin/addons [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "accountant_a /admin/addons [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "inventory_a /admin/addons [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "inventory_a /admin/addons [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "sales_a /admin/addons [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "sales_a /admin/addons [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "delivery_a /admin/addons [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "delivery_a /admin/addons [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "cashier_a /admin/addons [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "cashier_a /admin/addons [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "admin_b /admin/addons [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "admin_b /admin/addons [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "cashier_b /admin/addons [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "cashier_b /admin/addons [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "super /admin/addons [HTML] ⇒ 302→/super-admin/dashboard",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "super /admin/addons [XHR] ⇒ 302→/super-admin/dashboard",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "psales /admin/addons [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "psales /admin/addons [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "suspended_a /admin/addons [HTML] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "suspended_a /admin/addons [XHR] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "admin_c /admin/addons [HTML] ⇒ 302→/subscription-expired",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "admin_c /admin/addons [XHR] ⇒ 302→/subscription-expired",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "admin_d /admin/addons [HTML] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "admin_d /admin/addons [XHR] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "admin_e /admin/addons [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "admin_e /admin/addons [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles-501",
+   "name": "admin_f /admin/addons [HTML] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: boutiques in the addons screen (Boutiques::options, BoutiqueDues, Vat)",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles-501",
+   "name": "admin_f /admin/addons [XHR] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: boutiques in the addons screen (Boutiques::options, BoutiqueDues, Vat)",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "manualempty_a /admin/addons [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "manualempty_a /admin/addons [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "bound_a /admin/addons [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-roles",
+   "name": "bound_a /admin/addons [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع 1 /admin/addons [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع 1 /admin/addons [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع 1 /admin/addons?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع 1 /admin/addons?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع 2 /admin/addons [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع 2 /admin/addons [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع 2 /admin/addons?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع 2 /admin/addons?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع 23 /admin/addons [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع 23 /admin/addons [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع 23 /admin/addons?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع 23 /admin/addons?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع all /admin/addons [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع all /admin/addons [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع all /admin/addons?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-branch",
+   "name": "admin_a فرع all /admin/addons?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-locale",
+   "name": "admin_a en /admin/addons [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-locale",
+   "name": "admin_a en /admin/addons [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-locale",
+   "name": "admin_a en /admin/addons?q=rose [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-locale",
+   "name": "admin_a en /admin/addons?q=rose [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-locale",
+   "name": "admin_b en /admin/addons [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-locale",
+   "name": "admin_b en /admin/addons [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "D-addons-flag-501",
+   "name": "admin_b بعلَم boutiques_enabled [HTML] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: boutiques in the addons screen (Boutiques::options, BoutiqueDues, Vat)",
+   "ok": true
+  },
+  {
+   "group": "D-addons-flag-501",
+   "name": "admin_b بعلَم boutiques_enabled [XHR] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: boutiques in the addons screen (Boutiques::options, BoutiqueDues, Vat)",
+   "ok": true
+  },
+  {
+   "group": "D-addons-flag",
+   "name": "AdonisJS يردّ 501 للمتجر الذي يؤوي بوتيكًا ولو بلا بوتيك",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=ورد [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=ورد [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=T5-BULK [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=T5-BULK [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=bulk 1 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=bulk 1 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=628 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=628 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=Plain rose [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=Plain rose [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=احمر [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=احمر [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=أحمر [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=أحمر [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=جوري أحمر [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=جوري أحمر [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=RED damask [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=RED damask [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=%25 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=%25 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=_ [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=_ [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=a!b [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=a!b [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?category=T5 ورود [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?category=T5 ورود [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?category=T5 هدايا [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?category=T5 هدايا [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?category=0 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?category=0 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?category=nope [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?category=nope [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?status=active [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?status=active [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?status=inactive [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?status=inactive [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?status=other [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?status=other [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?stock=منخفض [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?stock=منخفض [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?stock=نفد المخزون [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?stock=نفد المخزون [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?stock=متوفر [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?stock=متوفر [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?stock=0 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?stock=0 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?stock=bogus [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?stock=bogus [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query-501",
+   "name": "admin_a /admin/products?stock=راكد [HTML] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: stock filter «راكد» (order items lookup)",
+   "ok": true
+  },
+  {
+   "group": "P-products-query-501",
+   "name": "admin_a /admin/products?stock=راكد [XHR] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: stock filter «راكد» (order items lookup)",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?sort=name&dir=asc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?sort=name&dir=asc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?sort=price&dir=desc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?sort=price&dir=desc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?sort=cost&dir=asc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?sort=cost&dir=asc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?sort=qty [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?sort=qty [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?sort=active&dir=asc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?sort=active&dir=asc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?sort=bogus [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?sort=bogus [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?page=4 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?page=4 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?page=0 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?page=0 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?page=99 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?page=99 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=T5&page=2&sort=qty&dir=asc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=T5&page=2&sort=qty&dir=asc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?boutique=own [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?boutique=own [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?boutique=1 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?boutique=1 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?boutique=abc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?boutique=abc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=ورد&category=T5 ورود&status=active&stock=متوفر&sort=price&dir=desc&page=1 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?q=ورد&category=T5 ورود&status=active&stock=متوفر&sort=price&dir=desc&page=1 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query-501",
+   "name": "admin_a /admin/products?q[]=x [HTML] ⇒ Laravel 500 | AdonisJS 501 «غير منقول»: bracketed query keys (parse_str arrays)",
+   "ok": true
+  },
+  {
+   "group": "P-products-query-501",
+   "name": "admin_a /admin/products?q[]=x [XHR] ⇒ Laravel 500 | AdonisJS 501 «غير منقول»: bracketed query keys (parse_str arrays)",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?a.b=1 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-query",
+   "name": "admin_a /admin/products?a.b=1 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "manager_a /admin/products [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "manager_a /admin/products [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "accountant_a /admin/products [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "accountant_a /admin/products [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "inventory_a /admin/products [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "inventory_a /admin/products [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "sales_a /admin/products [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "sales_a /admin/products [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "delivery_a /admin/products [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "delivery_a /admin/products [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "cashier_a /admin/products [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "cashier_a /admin/products [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "admin_b /admin/products [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "admin_b /admin/products [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "cashier_b /admin/products [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "cashier_b /admin/products [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "super /admin/products [HTML] ⇒ 302→/super-admin/dashboard",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "super /admin/products [XHR] ⇒ 302→/super-admin/dashboard",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "psales /admin/products [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "psales /admin/products [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "suspended_a /admin/products [HTML] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "suspended_a /admin/products [XHR] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "admin_c /admin/products [HTML] ⇒ 302→/subscription-expired",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "admin_c /admin/products [XHR] ⇒ 302→/subscription-expired",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "admin_d /admin/products [HTML] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "admin_d /admin/products [XHR] ⇒ 302→/",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "admin_e /admin/products [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "admin_e /admin/products [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "admin_f /admin/products [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "admin_f /admin/products [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "manualempty_a /admin/products [HTML] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "manualempty_a /admin/products [XHR] ⇒ 403",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "bound_a /admin/products [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-roles",
+   "name": "bound_a /admin/products [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع 1 /admin/products [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع 1 /admin/products [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع 1 /admin/products?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع 1 /admin/products?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع 2 /admin/products [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع 2 /admin/products [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع 2 /admin/products?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع 2 /admin/products?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع 23 /admin/products [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع 23 /admin/products [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع 23 /admin/products?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع 23 /admin/products?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع all /admin/products [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع all /admin/products [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع all /admin/products?sort=qty&dir=asc&page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-branch",
+   "name": "admin_a فرع all /admin/products?sort=qty&dir=asc&page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-locale-501",
+   "name": "admin_a en /admin/products [HTML] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: category names without an English name (Lexicon::translate)",
+   "ok": true
+  },
+  {
+   "group": "P-products-locale-501",
+   "name": "admin_a en /admin/products [XHR] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: category names without an English name (Lexicon::translate)",
+   "ok": true
+  },
+  {
+   "group": "P-products-locale-501",
+   "name": "admin_a en /admin/products?q=rose [HTML] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: category names without an English name (Lexicon::translate)",
+   "ok": true
+  },
+  {
+   "group": "P-products-locale-501",
+   "name": "admin_a en /admin/products?q=rose [XHR] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: category names without an English name (Lexicon::translate)",
+   "ok": true
+  },
+  {
+   "group": "P-products-locale-501",
+   "name": "admin_b en /admin/products [HTML] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: category names without an English name (Lexicon::translate)",
+   "ok": true
+  },
+  {
+   "group": "P-products-locale-501",
+   "name": "admin_b en /admin/products [XHR] ⇒ Laravel 200 | AdonisJS 501 «غير منقول»: category names without an English name (Lexicon::translate)",
+   "ok": true
+  },
+  {
+   "group": "P-products-en",
+   "name": "admin_a en  [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-en",
+   "name": "admin_a en  [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-en",
+   "name": "admin_a en ?q=rose [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-en",
+   "name": "admin_a en ?q=rose [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-en",
+   "name": "admin_a en ?category=T5 ورود [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-en",
+   "name": "admin_a en ?category=T5 ورود [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-en",
+   "name": "admin_a en ?sort=name&dir=asc [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-en",
+   "name": "admin_a en ?sort=name&dir=asc [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-en",
+   "name": "admin_a en ?page=2 [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-en",
+   "name": "admin_a en ?page=2 [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-en",
+   "name": "admin_a en ?stock=منخفض [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-en",
+   "name": "admin_a en ?stock=منخفض [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-en",
+   "name": "admin_b en [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "P-products-en",
+   "name": "admin_b en [XHR] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "W-writes-nothing",
+   "name": "AdonisJS admin_a: 7 صفحات لا تغيّر أيّ جدول",
+   "ok": true
+  },
+  {
+   "group": "W-writes-nothing",
+   "name": "Laravel admin_a: نفس الصفحات تكتب cache وحده (مرصود: لا شيء)",
+   "ok": true
+  },
+  {
+   "group": "W-writes-nothing",
+   "name": "AdonisJS admin_b: 7 صفحات لا تغيّر أيّ جدول",
+   "ok": true
+  },
+  {
+   "group": "W-writes-nothing",
+   "name": "Laravel admin_b: نفس الصفحات تكتب cache وحده (مرصود: لا شيء)",
+   "ok": true
+  },
+  {
+   "group": "W-writes-nothing",
+   "name": "AdonisJS inventory_a: 7 صفحات لا تغيّر أيّ جدول",
+   "ok": true
+  },
+  {
+   "group": "W-writes-nothing",
+   "name": "Laravel inventory_a: نفس الصفحات تكتب cache وحده (مرصود: لا شيء)",
+   "ok": true
+  },
+  {
+   "group": "W-writes-nothing",
+   "name": "AdonisJS admin_f: 7 صفحات لا تغيّر أيّ جدول",
+   "ok": true
+  },
+  {
+   "group": "W-writes-nothing",
+   "name": "Laravel admin_f: نفس الصفحات تكتب cache وحده (مرصود: لا شيء)",
+   "ok": true
+  },
+  {
+   "group": "W-ensure-accounts",
+   "name": "حساب نظام ناقص: AdonisJS يردّ 501 ويكتب شيئًا؟ false",
+   "ok": true
+  },
+  {
+   "group": "W-ensure-accounts",
+   "name": "Laravel يكتب الحساب الناقص عند القراءة (مرصود: true)",
+   "ok": true
+  },
+  {
+   "group": "W-ensure-accounts",
+   "name": "الحساب أُعيد (Laravel أنشأه) ويقارن الآن",
+   "ok": true
+  },
+  {
+   "group": "W-ensure-accounts",
+   "name": "بعد الإصلاح: التطابق عاد [HTML] ⇒ 200",
+   "ok": true
+  },
+  {
+   "group": "W-ensure-accounts",
+   "name": "بعد الإصلاح: التطابق عاد [XHR] ⇒ 200",
+   "ok": true
+  }
+ ]
+}

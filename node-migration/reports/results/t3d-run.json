@@ -3,8 +3,8 @@
   "total": 2510,
   "passed": 2510,
   "failed": 0,
-  "seconds": 176,
-  "timing_ms": 176305,
+  "seconds": 212,
+  "timing_ms": 211681,
   "groups": {
    "P": {
     "passed": 502,

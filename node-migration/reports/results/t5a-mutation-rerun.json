@@ -1,0 +1,65 @@
+{
+ "summary": {
+  "total": 5,
+  "killed": 4,
+  "survived": 1,
+  "invalid": 0
+ },
+ "results": [
+  {
+   "id": "m16",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "the per_page ceiling is wrong",
+   "groups": [
+    "A"
+   ],
+   "status": "survived",
+   "by": null,
+   "seconds": 54
+  },
+  {
+   "id": "m20",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "the boutique guard is dropped from the addons screen (should be 501)",
+   "groups": [
+    "D"
+   ],
+   "status": "killed",
+   "by": "D: D-addons-flag admin_b بعلَم boutiques_enabled [HTML] ⇒ 200",
+   "seconds": 41
+  },
+  {
+   "id": "m24",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "the production-faithful collator order is lost",
+   "groups": [
+    "C"
+   ],
+   "status": "killed",
+   "by": "C: C-collator ترتيب الاسم asc بوضع collator = ترتيب PHP intl (ICU 78.3) على 57 اسمًا",
+   "seconds": 12
+  },
+  {
+   "id": "m25",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "the current branch id is not reported",
+   "groups": [
+    "I"
+   ],
+   "status": "killed",
+   "by": "I: I-inventory-branch admin_a فرع 1 /admin/inventory [HTML] ⇒ 200",
+   "seconds": 37
+  },
+  {
+   "id": "m26",
+   "file": "node-migration/server/app/controllers/t5a_controller.ts",
+   "what": "wrong out-of-stock filter threshold",
+   "groups": [
+    "P"
+   ],
+   "status": "killed",
+   "by": "P: P-products-query admin_a /admin/products?stock=نفد المخزون [HTML] ⇒ 200",
+   "seconds": 18
+  }
+ ]
+}

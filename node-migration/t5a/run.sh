@@ -19,6 +19,7 @@ if [ -z "$T5A_NO_RESTART" ] && [ -z "$T5A_GROUPS" ]; then
   T5A_GROUPS=C T5A_OUT="${NAME}-collator.json" node t5a/run.mjs > "results/${NAME}-collator.log" 2>&1; E2=$?
   node t5a/collator_check.mjs > "results/${NAME}-collator-vectors.txt" 2>&1; E3=$?
 else E3=0; fi
+[ -z "$T5A_NO_RESTART" ] && [ -z "$T5A_GROUPS" ] && php t5/seed.php --clean > /dev/null   # لا يبقى الفرع الثالث ولا أصناف T5 لاختبارات T4 التالية
 python3 - "$POC/results/${NAME}.json" "$POC/results/${NAME}-collator.json" <<'PYEOF'
 import json, sys, os
 tot = fail = 0

@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\TrashController;
 use App\Models\BranchStock;
 use App\Models\Product;
 use App\Models\StockAdjustment;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
@@ -182,5 +183,51 @@ class APurgeNeverLeavesTheBooksCarryingAProductThatIsGoneTest extends TestCase
         $this->actingAs($this->owner)->post(route('admin.products.restore', $p->id));
         $this->assertNull(Product::find($p->id)->deleted_at);
         $this->assertBooksHonest('بعد الاستعادة');
+    }
+
+    public function test_opposite_balances_in_two_branches_that_sum_to_zero_still_refuse_the_purge(): void
+    {
+        // قرار المالك 2026-12-20: رصيدٌ غيرُ صفريّ في أيّ فرعٍ يمنع المحو ولو كان المجموعُ صفرًا (+٥ هنا و−٥ هناك)
+        $p = $this->addProduct('وردة', 0, '5');
+        BranchStock::create(['business_id' => $this->shop->id, 'branch_id' => $this->muscat->id, 'product_id' => $p->id, 'quantity' => 5]);
+        BranchStock::create(['business_id' => $this->shop->id, 'branch_id' => $this->salalah->id, 'product_id' => $p->id, 'quantity' => -5]);
+        $this->assertSame(0, (int) $p->fresh()->quantity);
+        $this->assertSame(0, (int) BranchStock::where('product_id', $p->id)->sum('quantity'));
+        $this->trash($p);
+        $before = $this->snap();
+
+        $this->purge($p);
+        $this->assertNotNull(Product::withTrashed()->find($p->id), 'مُحي صنفٌ مجموعُ فروعه صفرٌ وفي فرعين رصيدٌ غيرُ صفريّ');
+        $this->assertSame($before, $this->snap());
+
+        // والأمرُ المجدول بعد ٩٠ يومًا: الضوابطُ نفسُها
+        Product::onlyTrashed()->update(['deleted_at' => now()->subDays(100)]);
+        Artisan::call('trash:purge');
+        $this->assertNotNull(Product::withTrashed()->find($p->id), 'محا الأمرُ المجدول صنفًا في فرعين رصيدٌ غيرُ صفريّ');
+        $this->assertSame(2, BranchStock::where('product_id', $p->id)->count());
+        $this->assertSame($before['entries'], $this->snap()['entries'], 'لا قيدَ شطبٍ تلقائيّ');
+        $this->assertSame(0, StockAdjustment::count(), 'لا تسويةَ تلقائيّة');
+
+        // وإذا صُفِّر الفرعان بعد ذلك يُمحى
+        BranchStock::where('product_id', $p->id)->update(['quantity' => 0]);
+        Artisan::call('trash:purge');
+        $this->assertNull(Product::withTrashed()->find($p->id));
+    }
+
+    public function test_the_refusal_is_the_owners_alone_who_may_purge_is_unchanged_and_nothing_leaks_across_shops(): void
+    {
+        $p = $this->addProduct('وردة سرّية', 10, '5');
+        $this->trash($p);
+        $cashier = User::create(['business_id' => $this->shop->id, 'name' => 'كاشير', 'email' => 'c@purge.test', 'password' => bcrypt('x'), 'role' => 'cashier', 'status' => 'نشط']);
+
+        $this->actingAs($cashier)->delete(route('admin.products.purge', $p->id))->assertForbidden();
+
+        // متجرٌ آخر: لا يجد الصنفَ ولا يقرأ سببَ الرفض ولا اسمَه
+        $res = $this->actingAs($this->otherOwner)->delete(route('admin.products.purge', $p->id));
+        $res->assertNotFound();
+        $this->assertStringNotContainsString('وردة سرّية', (string) $res->getContent());
+        $this->assertNull(session('toast'));
+        $theirs = collect(TrashController::panelData()['products'])->pluck('name')->all();
+        $this->assertNotContains('وردة سرّية', $theirs);
     }
 }

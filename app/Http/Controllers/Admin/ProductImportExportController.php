@@ -533,6 +533,8 @@ class ProductImportExportController extends Controller
                                 ->where('product_id', $product->id)->value('quantity')
                             : $r['quantity'] - $oldQty;
                         if ($delta !== 0) {
+                            // لا يُنزل الملفُّ رصيدَ فرعٍ تحت الصفر — يُردّ كلُّه بسببه (`BranchStock::refuseOverdraw`)
+                            BranchStock::refuseOverdraw($bid, (int) $branch, $product, $delta, 'file');
                             BranchStock::adjust($bid, $branch, $product->id, $delta);
                             $this->noteImport($bid, $branch, $product, $delta, StockLedger::MANUAL, $file);
                             $deltas[$branch] = $delta;

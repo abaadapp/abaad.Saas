@@ -206,6 +206,9 @@ return [
     'attributes' => [
         'purchase_nature' => 'طبيعة الشراء',
         'pay_at' => 'تاريخ السداد',
+        'allocations' => 'توزيع السداد',
+        'allocations.*.invoice_id' => 'السند في التوزيع',
+        'allocations.*.amount' => 'مبلغ السند في التوزيع',
         'notifications' => 'رقم الإشعارات',
         'campaigns' => 'رقم الحملات',
         // تصنيفُ البوتيك قبل قيد حصّته (لجنة المحاسبة، الاستبيان)

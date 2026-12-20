@@ -13915,5 +13915,21 @@
     "اقرأ التحذير وأكّده قبل أن تغيّر طريقة سندات الموردين.": "Read the warning and confirm it before changing the supplier bills method.",
     "أوقفت إدارةُ المنصّة هذه الميزة — لا تُشغَّل الآن.": "The platform administration has stopped this feature — it cannot be turned on now.",
     "اختيرت طريقة سندات الموردين — تسري على السندات الجديدة وحدها.": "The supplier bills method was chosen — it applies to new bills only.",
-    "أُلغي الاختيار — وما اعتُمد يبقى كما اعتُمد.": "The choice was cleared — what was approved stays as approved."
+    "أُلغي الاختيار — وما اعتُمد يبقى كما اعتُمد.": "The choice was cleared — what was approved stays as approved.",
+    "اعتمادُ التسوية يحتاج صلاحية اعتماد السندات.": "Approving a settlement needs the permission to approve supplier bills.",
+    "اعتُمدت التسوية": "The settlement was approved",
+    "السداد يحتاج صلاحية سداد السندات.": "Paying needs the permission to pay supplier bills.",
+    "المستحقّ القابل للسداد في هذه التسوية :v فقط": "Only :v is payable in this settlement",
+    "المستحقّ على السند :n :v فقط": "Only :v is outstanding on bill :n",
+    "تعذّر فتح تسوية هذا الشهر — أعد المحاولة.": "The settlement for this month could not be opened — try again.",
+    "سندٌ ليس من هذه التسوية في التوزيع.": "The allocation names a bill that is not in this settlement.",
+    "عكسُ الدفعة يحتاج صلاحيتَي السداد وعكس القيود معًا.": "Reversing a payment needs both the pay and the reverse-entries permissions.",
+    "عُكست الدفعة وعاد المتبقّي على السندات": "The payment was reversed and the balance returned to the bills",
+    "لا سنداتٍ معتمَدةً في هذه التسوية.": "There are no approved bills in this settlement.",
+    "لا يُسدَّد من تسويةٍ لم تُعتمد — اعتمدها أوّلًا.": "Nothing is paid from a settlement that is not approved — approve it first.",
+    "لم يحنْ موعدُ اعتماد هذه التسوية — تُعتمد من بداية الشهر التالي.": "This settlement is not due for approval yet — it can be approved from the start of the next month.",
+    "مبلغُ كلّ سندٍ في التوزيع أكبر من صفر.": "Each bill's amount in the allocation must be greater than zero.",
+    "مجموعُ التوزيع يجب أن يساوي مبلغ السداد.": "The allocation must add up to the payment amount.",
+    "هذه التسوية معتمَدةٌ من قبل.": "This settlement is already approved.",
+    "هذه الدفعة من تسويةٍ شهريّة — تُعكس من صفحة التسوية.": "This payment belongs to a monthly settlement — reverse it from the settlement page."
 }

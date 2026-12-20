@@ -362,9 +362,13 @@ final class SupplierInvoices
                 $locked,
             );
 
+            // لقطةُ طريقة المتجر لحظةَ الاعتماد — السندُ يتبع ما كُتب عليه لا الإعدادَ الآن
+            $mode = SupplierBillMode::chosen((int) $locked->business_id);
+
             $locked->update([
-                // لقطةُ طريقة المتجر لحظةَ الاعتماد — السندُ يتبع ما كُتب عليه لا الإعدادَ الآن
-                'settlement_mode' => SupplierBillMode::chosen((int) $locked->business_id),
+                'settlement_mode' => $mode,
+                // وفي «التسوية الشهرية» يدخل السندُ تسويةَ شهر إصداره (أو تكميليّتَها) في المعاملة نفسِها — بلا `Expense` ولا قيدٍ ثانٍ
+                'settlement_id' => $mode === SupplierBillMode::MONTHLY ? SupplierSettlements::openFor($locked)->id : null,
                 'approval_status' => self::APPROVED,
                 'approved_at' => now(),
                 'approved_by' => $by?->id,
@@ -429,6 +433,9 @@ final class SupplierInvoices
     public static function cancel(SupplierInvoice $invoice, string $reason, ?User $by = null): SupplierInvoice
     {
         return DB::transaction(function () use ($invoice, $reason, $by) {
+            // المتجرُ قبل السند — الترتيبُ الواحد (متجر ← تسوية ← سندات)؛ والعكسُ يقفل السندَ قبل المتجر فيتقاطع مع السداد
+            Business::whereKey($invoice->business_id)->lockForUpdate()->firstOrFail();
+
             $locked = SupplierInvoice::where('business_id', $invoice->business_id)
                 ->lockForUpdate()->findOrFail($invoice->id);
 

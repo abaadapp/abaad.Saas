@@ -67,6 +67,16 @@ final class SupplierBillMode
         return in_array(self::of($businessId), [self::DIRECT, self::LEGACY_SAUD], true);
     }
 
+    /**
+     * أتُفتح شاشاتُ التسوية الشهريّة وأفعالُها؟ — لمتجرٍ اختار طريقةً، ولمن له تسويةٌ قائمة (اختار ثمّ بدّل):
+     * فما اعتُمد في تسويةٍ يبقى يُسدَّد منها. وغيرُه 404 — سعودُ القائمةِ بلا اختيارٍ كما كان.
+     */
+    public static function hasSettlements(int $businessId): bool
+    {
+        return self::chosen($businessId) !== null
+            || DB::table('supplier_settlements')->where('business_id', $businessId)->exists();
+    }
+
     /** أيُعكس السدادُ من الشاشة؟ — كلُّ متجرٍ اختار وضعًا، وسعودُ القائمة */
     public static function canReversePayments(int $businessId): bool
     {

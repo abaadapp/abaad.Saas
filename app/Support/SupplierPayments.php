@@ -239,83 +239,99 @@ final class SupplierPayments
                 }
             }
 
-            if ($locked->approval_status !== SupplierInvoices::APPROVED) {
-                throw new RuntimeException(__('لا يُسدَّد سندٌ لم يُعتمد — اعتمده أوّلًا.'));
-            }
-
-            self::assertPayable($locked);
-
-            if ($amount - $locked->outstanding() > 0.0005) {
-                throw new RuntimeException(__('المستحقّ على هذا السند :v فقط', [
-                    'v' => number_format($locked->outstanding(), 3),
-                ]));
-            }
-
-            if ($from === 'cash') {
-                $credit = 'cash';
-                $bankName = null;
-            } else {
-                $bank = self::bankAccount($bid, $bankAccountId ?? $locked->bank_account_id);
-                // ولا يسقط إلى الرئيسيّ بصمت: بنكٌ بلا ورقةٍ يُردّ — انظر `Books::payingLeaf`
-                $credit = Bank::leaf($bid, $bank->id)
-                    ?? throw new RuntimeException(__('البنك المختار بلا حسابٍ في الدفتر — لا يُرحَّل إلى بنكٍ آخر بصمت. راجع حسابات البنوك.'));
-                $bankName = $bank->displayName();
-            }
-
-            $entry = Ledger::post(
-                $bid,
-                __('سداد سند مورّد: ').$locked->supplier_ref,
-                [
-                    ['account' => 'payable', 'debit' => $amount, 'memo' => $locked->supplier?->name],
-                    ['account' => $credit, 'credit' => $amount],
-                ],
-                $paidAt,
-                Settlements::SUPPLIER_SOURCE,
-                null,
-                $by?->id,
-                $locked,
-            );
-
-            // والمفتاحُ وبصمتُه على القيد نفسِه، في معاملته — كما في باب main (`SupplierInvoiceController::pay`)
-            if ($requestKey !== null) {
-                $entry->forceFill(['request_key' => $requestKey, 'request_fingerprint' => $fingerprint])->save();
-            }
-
-            $locked->update(['paid' => round((float) $locked->paid + $amount, 3)]);
-            $locked->syncStatus();
-
-            /*
-             * وفي «الحركة الماليّة» خارجٌ يومَ السداد — صفٌّ واحدٌ لقيد السداد نفسِه، في المعاملة
-             * نفسِها: لا قيدَ ثانٍ ولا مصروفَ ولا تكلفة. والمسجّلُ بالقيد (`journal_entry_id`) لا يتكرّر.
-             */
-            $at = $paidAt->copy();
-            if ($at->isToday() && $at->format('H:i:s') === '00:00:00') {
-                $at = now();
-            }
-            Transaction::firstOrCreate(
-                ['business_id' => $bid, 'kind' => Transaction::SUPPLIER_PAYMENT, 'journal_entry_id' => $entry->id],
-                [
-                    'reference' => Transaction::nextReference($bid),
-                    'description' => mb_substr(__('سداد سند مورّد').' '.$locked->supplier_ref
-                        .($locked->supplier?->name ? ' — '.$locked->supplier->name : '')
-                        .' — '.__('قيد').' '.$entry->number, 0, 255),
-                    'type' => 'مصروف',
-                    'method' => $from === 'cash' ? PaymentMethods::CASH : PaymentMethods::TRANSFER,
-                    'bank_account_id' => $from === 'cash' ? null : ($bank->id ?? null),
-                    'amount' => $amount,
-                    'tax_amount' => 0,
-                    'employee_name' => $by?->name,
-                    'occurred_at' => $at,
-                ],
-            );
-
-            Activity::log('updated', 'سدّد '.$amount.' على السند '.$locked->supplier_ref
-                .($bankName ? ' من '.$bankName : ' نقدًا').' — قيد '.$entry->number, [
-                    'subject_id' => $locked->id, 'subject_type' => 'supplier_invoice',
-                ]);
-
-            return $entry;
+            return self::postPayment($locked, $amount, $paidAt, $from, $bankAccountId, $by, $requestKey, $fingerprint);
         });
+    }
+
+    /**
+     * قيدُ دفعةٍ واحدةٍ على سندٍ مقفولٍ في معاملةٍ قائمة (المتجرُ مقفولٌ قبله) — بابُ السداد الواحد لكلّ من يدفع:
+     * السدادُ المباشر (`pay`) والتسويةُ الشهريّة (`SupplierSettlements::pay`) سواءً بسواء.
+     *
+     * مدين الموردين / دائن الصندوق أو البنك المختار، مفتاحُه وبصمتُه على القيد، و`paid` والحالةُ على السند،
+     * وصفُّ «الحركة» للقيد نفسِه. لا `Expense` ولا قيدُ تكلفة. والمستحقّ يُقرأ هنا من السند المقفول.
+     *
+     * @throws RuntimeException
+     */
+    public static function postPayment(SupplierInvoice $locked, float $amount, Carbon $paidAt, string $from, int|string|null $bankAccountId, ?User $by, ?string $requestKey, string $fingerprint): JournalEntry
+    {
+        $bid = (int) $locked->business_id;
+
+        if ($locked->approval_status !== SupplierInvoices::APPROVED) {
+            throw new RuntimeException(__('لا يُسدَّد سندٌ لم يُعتمد — اعتمده أوّلًا.'));
+        }
+
+        self::assertPayable($locked);
+
+        if ($amount - $locked->outstanding() > 0.0005) {
+            throw new RuntimeException(__('المستحقّ على هذا السند :v فقط', [
+                'v' => number_format($locked->outstanding(), 3),
+            ]));
+        }
+
+        if ($from === 'cash') {
+            $credit = 'cash';
+            $bankName = null;
+        } else {
+            $bank = self::bankAccount($bid, $bankAccountId ?? $locked->bank_account_id);
+            // ولا يسقط إلى الرئيسيّ بصمت: بنكٌ بلا ورقةٍ يُردّ — انظر `Books::payingLeaf`
+            $credit = Bank::leaf($bid, $bank->id)
+                ?? throw new RuntimeException(__('البنك المختار بلا حسابٍ في الدفتر — لا يُرحَّل إلى بنكٍ آخر بصمت. راجع حسابات البنوك.'));
+            $bankName = $bank->displayName();
+        }
+
+        $entry = Ledger::post(
+            $bid,
+            __('سداد سند مورّد: ').$locked->supplier_ref,
+            [
+                ['account' => 'payable', 'debit' => $amount, 'memo' => $locked->supplier?->name],
+                ['account' => $credit, 'credit' => $amount],
+            ],
+            $paidAt,
+            Settlements::SUPPLIER_SOURCE,
+            null,
+            $by?->id,
+            $locked,
+        );
+
+        // والمفتاحُ وبصمتُه على القيد نفسِه، في معاملته — كما في باب main (`SupplierInvoiceController::pay`)
+        if ($requestKey !== null) {
+            $entry->forceFill(['request_key' => $requestKey, 'request_fingerprint' => $fingerprint])->save();
+        }
+
+        $locked->update(['paid' => round((float) $locked->paid + $amount, 3)]);
+        $locked->syncStatus();
+
+        /*
+         * وفي «الحركة الماليّة» خارجٌ يومَ السداد — صفٌّ واحدٌ لقيد السداد نفسِه، في المعاملة
+         * نفسِها: لا قيدَ ثانٍ ولا مصروفَ ولا تكلفة. والمسجّلُ بالقيد (`journal_entry_id`) لا يتكرّر.
+         */
+        $at = $paidAt->copy();
+        if ($at->isToday() && $at->format('H:i:s') === '00:00:00') {
+            $at = now();
+        }
+        Transaction::firstOrCreate(
+            ['business_id' => $bid, 'kind' => Transaction::SUPPLIER_PAYMENT, 'journal_entry_id' => $entry->id],
+            [
+                'reference' => Transaction::nextReference($bid),
+                'description' => mb_substr(__('سداد سند مورّد').' '.$locked->supplier_ref
+                    .($locked->supplier?->name ? ' — '.$locked->supplier->name : '')
+                    .' — '.__('قيد').' '.$entry->number, 0, 255),
+                'type' => 'مصروف',
+                'method' => $from === 'cash' ? PaymentMethods::CASH : PaymentMethods::TRANSFER,
+                'bank_account_id' => $from === 'cash' ? null : ($bank->id ?? null),
+                'amount' => $amount,
+                'tax_amount' => 0,
+                'employee_name' => $by?->name,
+                'occurred_at' => $at,
+            ],
+        );
+
+        Activity::log('updated', 'سدّد '.$amount.' على السند '.$locked->supplier_ref
+            .($bankName ? ' من '.$bankName : ' نقدًا').' — قيد '.$entry->number, [
+                'subject_id' => $locked->id, 'subject_type' => 'supplier_invoice',
+            ]);
+
+        return $entry;
     }
 
     /**
@@ -348,6 +364,14 @@ final class SupplierPayments
 
             if (! $entry) {
                 throw new RuntimeException(__('هذه الدفعة ليست على هذا السند.'));
+            }
+
+            /*
+             * ودفعةُ تسويةٍ شهريّة تُعكس من التسوية كلُّها معًا: عكسُ قيدِ سندٍ واحدٍ منها يُبقي سطرَ الدفعة
+             * ومجموعَها يقولان ما لم يقع.
+             */
+            if (DB::table('supplier_settlement_payment_lines')->where('journal_entry_id', $entry->id)->exists()) {
+                throw new RuntimeException(__('هذه الدفعة من تسويةٍ شهريّة — تُعكس من صفحة التسوية.'));
             }
 
             $amount = round((float) $entry->lines()->sum('debit'), 3);

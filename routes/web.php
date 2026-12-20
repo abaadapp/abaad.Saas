@@ -1460,6 +1460,19 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     // طريقةُ سندات الموردين لهذا المتجر (إعداداتُ المشتريات) — بتأكيدٍ صريحٍ وصلاحيةِ تشغيل السياسات
     Route::post('/purchases/settings/bill-mode', [\App\Http\Controllers\Admin\Purchasing\SupplierBillModeController::class, 'update'])->name('purchases.settings.billMode');
     /*
+     * التسويةُ الشهريّة لسندات الموردين — لمتجرٍ اختار طريقتَه أو له تسويةٌ قائمة، وغيرُه 404.
+     * اعتمادُ التسوية (`invoice.approve`) غيرُ سدادِها (`invoice.pay`) غيرُ عكسِ دفعتها (`invoice.pay`+`journal.reverse`).
+     */
+    Route::get('/purchases/settlements', [\App\Http\Controllers\Admin\Purchasing\SupplierSettlementController::class, 'index'])->name('purchases.settlements');
+    Route::get('/purchases/settlements/{id}', [\App\Http\Controllers\Admin\Purchasing\SupplierSettlementController::class, 'show'])
+        ->whereNumber('id')->name('purchases.settlements.show');
+    Route::post('/purchases/settlements/{id}/approve', [\App\Http\Controllers\Admin\Purchasing\SupplierSettlementController::class, 'approve'])
+        ->whereNumber('id')->name('purchases.settlements.approve');
+    Route::post('/purchases/settlements/{id}/pay', [\App\Http\Controllers\Admin\Purchasing\SupplierSettlementController::class, 'pay'])
+        ->whereNumber('id')->name('purchases.settlements.pay');
+    Route::post('/purchases/settlements/{id}/payments/{payment}/reverse', [\App\Http\Controllers\Admin\Purchasing\SupplierSettlementController::class, 'reverse'])
+        ->whereNumber(['id', 'payment'])->name('purchases.settlements.payments.reverse');
+    /*
      * اعتمادُ السند ورفضُه — وهما بابُ الذمّة لا بابُ السداد.
      *
      * والسدادُ بعدهما: مالٌ يخرج مقابل دَينٍ نشأ، لا مقابل ورقةٍ وصلت.

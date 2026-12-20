@@ -1,6 +1,6 @@
 -- T5A — يعيد ما تغيّره فحوص t5a مؤقّتًا إلى حاله الأساس (يُشغَّل قبل كلّ طفرة بعد php t5/seed.php). كلّه على القاعدة المعزولة.
 update users set locale = 'ar' where email in ('admin_a@poc.test', 'admin_b@poc.test');
-update businesses set boutiques_enabled = false, boutique_components_enabled = false;
+update businesses set boutiques_enabled = (id = 6), boutique_components_enabled = false;
 delete from settings where business_id = 1 and key in ('currency', 'decimals', 'symbol_pos', 'pos_addons_layout', 'vat_rate');
 delete from settings where business_id = 6 and key = 'vat_enabled';
 delete from settings where business_id is null and key = 'vat_rate';

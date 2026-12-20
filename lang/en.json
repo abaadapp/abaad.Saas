@@ -13934,5 +13934,12 @@
     "هذه الدفعة من تسويةٍ شهريّة — تُعكس من صفحة التسوية.": "This payment belongs to a monthly settlement — reverse it from the settlement page.",
     "الصنف المحدد غير صالح.": "The selected product is invalid.",
     "خصم البند أكبر من قيمته": "The line discount is larger than the line value",
-    "خصم البند": "Line discount"
+    "خصم البند": "Line discount",
+    "ضمن التسوية الشهرية": "In the monthly settlement",
+    "مستحق": "Due",
+    "مدفوع بالكامل": "Paid in full",
+    "مشتريات مخزونية": "Stock purchases",
+    "مصروفات تشغيلية": "Operating expenses",
+    "مشتريات مباشرة غير مخزونية": "Direct non-stock purchases",
+    "بضاعة بوتيك": "Boutique goods"
 }

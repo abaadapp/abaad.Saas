@@ -21,6 +21,8 @@ use App\Support\Search;
 use App\Support\SaudPurchases;
 use App\Support\Sort;
 use App\Support\SupplierBillMode;
+use App\Support\SupplierBillState;
+use App\Support\SupplierBillView;
 use App\Support\StockPurchases;
 use App\Support\SupplierBillNature;
 use App\Support\SupplierInvoices;
@@ -96,6 +98,21 @@ class SupplierInvoiceController extends Controller
             $q->where('supplier_id', $supplier);
         }
 
+        // ومرشِّحاتُ الحالة والطبيعة والفرع لمتجرٍ اختار طريقتَه وحده — وغيرُه لا يقرأ منها شيئًا
+        $chosen = SupplierBillMode::chosen($bid) !== null;
+        $billFilters = ['state', 'nature', 'branch'];
+        if ($chosen) {
+            if (in_array($state = $request->query('state'), SupplierBillState::ALL, true)) {
+                SupplierBillState::scope($q, $state);
+            }
+            if (in_array($nature = $request->query('nature'), SupplierBillNature::ALL, true)) {
+                $q->where('purchase_nature', $nature);
+            }
+            if (($branch = $request->query('branch')) !== null && ctype_digit((string) $branch)) {
+                $q->where('branch_id', (int) $branch);
+            }
+        }
+
         Sort::apply($q, $request, self::SORTS, fn ($w) => $w->orderByDesc('issued_at')->orderByDesc('id'));
 
         $invoices = $q->paginate(Pagination::perPage($request, 20))->withQueryString();
@@ -112,6 +129,9 @@ class SupplierInvoiceController extends Controller
             ->where('sourceable_type', SupplierInvoice::class)
             ->whereIn('sourceable_id', collect($invoices->items())->pluck('id'))
             ->pluck('sourceable_id')->unique()->flip();
+
+        // وحقولُ الطريقة المختارة لكلّ صفّ — لمتجرٍ اختارها وحده (`SupplierBillView`)
+        $bill = $chosen ? SupplierBillView::rows($bid, collect($invoices->items())) : [];
 
         return Inertia::render('Admin/Purchases/Invoices', [
             'invoices' => collect($invoices->items())->map(fn ($i) => [
@@ -147,9 +167,9 @@ class SupplierInvoiceController extends Controller
                 'can_delete' => $i->approval_status !== SupplierInvoices::APPROVED
                     && (float) $i->paid <= 0
                     && ! $posted->has($i->id),
-            ])->all(),
+            ] + ($chosen ? ['bill' => $bill[$i->id]] : []))->all(),
             'pagination' => Pagination::meta($invoices),
-            'filters' => $request->only('q', 'status', 'supplier', 'approval')
+            'filters' => $request->only('q', 'status', 'supplier', 'approval', ...($chosen ? $billFilters : []))
                 + Sort::params($request, self::SORTS),
             'sorts' => Sort::keys(self::SORTS),
             'suppliers' => Supplier::where('business_id', $bid)->orderBy('name')
@@ -195,7 +215,23 @@ class SupplierInvoiceController extends Controller
         // لمتجر سعود وللمتجر الذي اختار «الصرف المباشر» وحدهما: البنوكُ التي يُخصم منها عند الاعتماد والسداد
         ] + (SupplierBillMode::paysFromChosenAccount($bid) ? ['saudPurchases' => [
             'banks' => SupplierPayments::bankOptions($bid),
-        ]] : []));
+        ]] : [])
+        // ولمتجرٍ اختار طريقتَه وحده: الحالةُ والطبيعةُ والفرعُ وتنبيهُ التسوية والنماذج (سعودُ القائمة وغيرُ المختار كما كانا)
+        + ($chosen ? ['supplierBills' => SupplierBillView::page($bid, true) + [
+            'canReverse' => (bool) (auth()->user()?->may(Permissions::INVOICE_PAY) && auth()->user()?->may(Permissions::JOURNAL_REVERSE)),
+        ]] : [])
+        // ومن لم يختر: إعدادُ الطريقة يُجلب عند فتح نافذته وحدها — لا يدخل حمولةَ الصفحة
+        + (! $chosen ? ['billSettings' => Inertia::optional(fn () => ['mode' => null, 'since' => null])] : [])
+        // وأصنافُ نموذج المشتريات المخزونية تُجلب عند فتحه
+        + ($chosen ? ['stockProducts' => Inertia::optional(fn () => $this->stockProducts($bid))] : []));
+    }
+
+    /** أصنافُ المتجر القابلةُ لسندٍ مخزونيّ — لا بضاعةَ البوتيك ولا المحذوف */
+    private function stockProducts(int $bid): array
+    {
+        return \App\Models\Product::where('business_id', $bid)->whereNull('boutique_id')->orderBy('name')
+            ->get(['id', 'name', 'name_en', 'cost'])
+            ->map(fn ($p) => ['value' => (string) $p->id, 'label' => Demo::ln($p->name, $p->name_en), 'cost' => (float) $p->cost])->all();
     }
 
     /**
@@ -257,6 +293,7 @@ class SupplierInvoiceController extends Controller
             ])->all();
 
         $po = $invoice->purchaseOrder;
+        $chosen = SupplierBillMode::chosen($bid) !== null;
 
         return Inertia::render('Admin/Purchases/InvoiceShow', [
             'invoice' => [
@@ -295,7 +332,8 @@ class SupplierInvoiceController extends Controller
                     ? route('admin.purchases.invoices.attachment', $invoice->id) : null,
                 'attachment_name' => $invoice->attachment
                     ? ($invoice->attachment_name ?: __('فاتورة المورّد')) : null,
-            ],
+            // وحقولُ الطريقة المختارة لمتجرٍ اختارها وحده
+            ] + ($chosen ? ['bill' => SupplierBillView::rows($bid, collect([$invoice]))[$invoice->id]] : []),
             'payments' => $payments,
             'order' => $po ? [
                 'id' => $po->id,
@@ -333,6 +371,12 @@ class SupplierInvoiceController extends Controller
             'bank_account_id' => $invoice->bank_account_id ? (string) $invoice->bank_account_id : null,
             'payments' => SupplierPayments::payments($invoice),
             'category' => SaudPurchases::CATEGORY,
+        ]] : [])
+        // ولمتجرٍ اختار طريقتَه: الطريقةُ وعكسُ الدفعات، وسداداتُ التسوية الشهرية تُقرأ من الدفتر (تُعكس من صفحة التسوية)
+        + ($chosen ? ['supplierBills' => [
+            'mode' => SupplierBillMode::chosen($bid),
+            'canReverse' => (bool) (auth()->user()?->may(Permissions::INVOICE_PAY) && auth()->user()?->may(Permissions::JOURNAL_REVERSE)),
+            'payments' => SupplierPayments::payments($invoice),
         ]] : []));
     }
 

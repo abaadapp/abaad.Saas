@@ -54,6 +54,19 @@ final class SupplierBillMode
         return self::parse($value)['mode'] ?? null;
     }
 
+    /** متى اختير الوضعُ الحاليّ (ISO) — `null` إن لم يُختر */
+    public static function since(int $businessId): ?string
+    {
+        if (self::chosen($businessId) === null) {
+            return null;
+        }
+
+        $value = DB::table('settings')->where('business_id', $businessId)->where('key', self::KEY)
+            ->orderByDesc('id')->value('value');
+
+        return self::parse($value)['since'];
+    }
+
     /** الوضعُ الفعليّ: المختارُ، وإلّا سعودُ القائمةِ بسلوكه، وإلّا ما كان */
     public static function of(int $businessId): string
     {

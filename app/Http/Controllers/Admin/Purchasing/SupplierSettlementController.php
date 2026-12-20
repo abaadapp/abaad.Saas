@@ -13,6 +13,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Inertia\Inertia;
+use Inertia\Response;
 use RuntimeException;
 
 /**
@@ -21,7 +23,7 @@ use RuntimeException;
  * الاعتمادُ والسدادُ والعكسُ ثلاثةُ أفعالٍ بصلاحيّاتٍ مستقلّة (`invoice.approve`، `invoice.pay`، `invoice.pay`+`journal.reverse`):
  * اعتمادُ التسوية لا يخصم من بنكٍ ولا صندوق. والمتجرُ متجرُ الداخل لا رقمٌ في الطلب.
  *
- * شاشتا العرض تردّان JSON الآن (خاصيّاتٌ بالشكل الذي تقرؤه الواجهةُ لاحقًا) — صفحاتُ React مرحلةٌ تالية.
+ * شاشتا العرض صفحتا Inertia (`Settlements` و`SettlementShow`)؛ ومن طلب JSON صراحةً نال الخاصّيّات نفسَها.
  */
 class SupplierSettlementController extends Controller
 {
@@ -33,7 +35,7 @@ class SupplierSettlementController extends Controller
         return $bid;
     }
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse|Response
     {
         $bid = $this->bid();
         abort_unless(auth()->user()?->may(Permissions::INVOICE_VIEW), 403);
@@ -41,21 +43,23 @@ class SupplierSettlementController extends Controller
         $rows = SupplierSettlement::where('business_id', $bid)->orderByDesc('month')->orderByDesc('sequence')->limit(60)->get()
             ->map(fn (SupplierSettlement $s) => SupplierSettlements::row($s))->values()->all();
 
-        return response()->json($this->abilities() + [
+        $props = $this->abilities() + [
             'settlements' => $rows,
             'today' => SupplierSettlements::today()->format('Y-m-d'),
             'banks' => SupplierPayments::bankOptions($bid),
-        ]);
+        ];
+
+        return $this->answer($request, 'Admin/Purchases/Settlements', $props);
     }
 
-    public function show(int|string $id): JsonResponse
+    public function show(Request $request, int|string $id): JsonResponse|Response
     {
         $bid = $this->bid();
         abort_unless(auth()->user()?->may(Permissions::INVOICE_VIEW), 403);
 
         $s = SupplierSettlement::where('business_id', $bid)->findOrFail($id);
 
-        return response()->json($this->abilities() + [
+        return $this->answer($request, 'Admin/Purchases/SettlementShow', $this->abilities() + [
             'settlement' => SupplierSettlements::detail($s),
             'today' => SupplierSettlements::today()->format('Y-m-d'),
         ]);
@@ -134,6 +138,16 @@ class SupplierSettlementController extends Controller
         }
 
         return back()->with('toast', ['msg' => __('عُكست الدفعة وعاد المتبقّي على السندات'), 'type' => 'warning']);
+    }
+
+    /** الواجهةُ صفحةُ Inertia، ومن طلب JSON صراحةً (أدواتٌ واختبارات) نالها بالخاصّيّات نفسِها */
+    private function answer(Request $request, string $page, array $props): JsonResponse|Response
+    {
+        if ($request->wantsJson() && ! $request->header('X-Inertia')) {
+            return response()->json($props);
+        }
+
+        return Inertia::render($page, $props);
     }
 
     /** @return array<string, bool> */

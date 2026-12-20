@@ -9,6 +9,7 @@
  * المرتجع الجزئيّ للبنود (OrderEdit/CustomerInvoices::creditNote) لم يُنقل: لا مسار له هنا.
  */
 import type { HttpContext } from '@adonisjs/core/http'
+import * as T5 from '../t5/stock.js'
 import { db, K, laravelBase } from '../t4/env.js'
 import { flash } from '../t4/session_write.js'
 import { guard, localeFor } from '../controllers/t4_controller.js'
@@ -121,19 +122,7 @@ async function cancelInTransaction(c: any, user: any, order0: any, M: Record<str
     const p = (await c.query('select * from products where business_id = $1 and id = $2 and deleted_at is null for update', [bid, item.product_id])).rows[0]
     if (!p) continue
     if (!(p.tracks_stock ?? true)) continue
-    const branchId = fresh.branch_id
-    if (branchId && !(await c.query('select 1 from branch_stocks where product_id = $1 limit 1', [p.id])).rowCount) {
-      const main = (await c.query('select id from branches where business_id = $1 and deleted_at is null order by id limit 1', [bid])).rows[0]?.id
-      if (main) await c.query(`insert into branch_stocks (business_id, branch_id, product_id, quantity, updated_at, created_at) values ($1,$2,$3,$4,${STAMP},${STAMP})`, [bid, main, p.id, p.quantity])
-    }
-    await c.query(`update products set quantity = quantity + $2, updated_at = ${STAMP} where id = $1`, [p.id, delta])
-    if (branchId) {
-      const moved = await c.query(`update branch_stocks set quantity = quantity + $3, updated_at = ${STAMP} where branch_id = $1 and product_id = $2`, [branchId, p.id, delta])
-      if (!moved.rowCount) await c.query(`insert into branch_stocks (business_id, branch_id, product_id, quantity, updated_at, created_at) values ($1,$2,$3,$4,${STAMP},${STAMP})`, [bid, branchId, p.id, delta])
-    }
-    await c.query(
-      `insert into inventory_movements (business_id, branch_id, product_id, product_name, sku, type, quantity, employee_name, note, updated_at, created_at) values ($1,$2,$3,$4,$5,'تعديل فاتورة',$6,$7,null,${STAMP},${STAMP})`,
-      [bid, branchId, p.id, p.name, p.sku, '+' + delta, user.name])
+    await T5.move(c, { bid, branchId: fresh.branch_id, product: p, delta, type: 'تعديل فاتورة', employee: user.name, correction: true })
   }
 
   // ── الكوبون: releaseCoupon ──

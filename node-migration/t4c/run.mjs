@@ -71,7 +71,7 @@ async function call(base, path, jar, { method = 'GET', json = null, absorb = fal
   let page = null
   try { page = JSON.parse(text) } catch {}
   const loc = res.headers.get('location')
-  return { status: res.status, location: loc ? new URL(loc, base).pathname + new URL(loc, base).search : null, page, text, t4: res.headers.get('x-t4-auth'), setCookie: res.headers.getSetCookie?.() ?? [] }
+  return { status: res.status, location: loc ? new URL(loc, base).pathname + new URL(loc, base).search : null, page, text, t4: res.headers.get('x-t4-auth'), xloc: res.headers.get('x-inertia-location'), setCookie: res.headers.getSetCookie?.() ?? [] }
 }
 async function login(email, { remember = false } = {}) {
   const jar = new Jar()
@@ -364,9 +364,10 @@ const uid = ORACLE['admin_a@poc.test'].id
   await q("update users set locale = 'en' where email = 'admin_b@poc.test'")
   const diffs = []
   for (const data of [{ name: '' }, { name: 'x'.repeat(256) }, { name: B.name, phone: '1'.repeat(51) }, { name: B.name, address: 'x'.repeat(256) }, { name: ORIGINAL.filter((b) => Number(b.business_id) === 2)[1].name }]) {
-    await put(L, B.id, j, data); const el = (await page(L, j)).page?.props?.errors
-    await put(N, B.id, j, data); const en = (await page(N, j)).page?.props?.errors
-    if (JSON.stringify(el) !== JSON.stringify(en) || !el || Object.keys(el).length === 0) diffs.push({ data: Object.keys(data), el, en })
+    // الأدلّة التي تفرّق الأسباب: حالة الـPUT والـGET، وX-Inertia-Location (409 = تغيّر الإصدار)، ومفاتيح الجلسة
+    const pl = await put(L, B.id, j, data); const gl = await page(L, j); const el = gl.page?.props?.errors
+    const pn = await put(N, B.id, j, data); const gn = await page(N, j); const en = gn.page?.props?.errors
+    if (JSON.stringify(el) !== JSON.stringify(en) || !el || Object.keys(el).length === 0) diffs.push({ data: Object.keys(data), el, en, ev: { putL: [pl.status, pl.location, pl.xloc], getL: [gl.status, gl.xloc, gl.text.slice(0, 80)], putN: [pn.status, pn.location], getN: [gn.status], sessionKeys: Object.keys((await payloadOf(s)) ?? {}) } })
   }
   const okL = await put(L, B.id, j, keep(B)); const tl = toastOf(await page(L, j)); const okN = await put(N, B.id, j, keep(B)); const tn = toastOf(await page(N, j))
   await q("update users set locale = null where email = 'admin_b@poc.test'")

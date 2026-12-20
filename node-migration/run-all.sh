@@ -30,4 +30,5 @@ step t3   -  bash t3/run.sh t3-run
 [ -f t3b/run.sh ] && step t3b - bash t3b/run.sh t3b-run
 [ -f t3c/run.sh ] && step t3c - bash t3c/run.sh t3c-run
 [ -f t3d/run.sh ] && step t3d - bash t3d/run.sh t3d-run
+[ -f t5/run0.sh ] && step t5-0 - bash t5/run0.sh
 exit $fail

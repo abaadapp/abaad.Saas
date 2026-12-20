@@ -7,6 +7,7 @@
  *   بيعةٌ بحسابٍ بنكيّ أو رصيدٍ مستحقّ أو مسدَّد بعد البيع، قاعدة ضريبةٍ قديمة (vat_rounding غير line)، بابُ الصندوق /pos/orders/.. (device branch).
  */
 import type { HttpContext } from '@adonisjs/core/http'
+import * as T5 from '../t5/stock.js'
 import { db, K, laravelBase } from '../t4/env.js'
 import { flash } from '../t4/session_write.js'
 import { guard, localeFor } from '../controllers/t4_controller.js'
@@ -236,18 +237,7 @@ async function correct(c: any, user: any, order0: any, itemId: number, oldQty: n
   // moveStock: رفّ الصنف (مقفلًا) ثمّ رفّ الفرع وحركة المخزون
   const p = (await c.query('select * from products where business_id = $1 and id = $2 and deleted_at is null for update', [bid, locked.product_id])).rows[0]
   if (p && (p.tracks_stock ?? true)) {
-    const branchId = order.branch_id
-    if (branchId && !(await c.query('select 1 from branch_stocks where product_id = $1 limit 1', [p.id])).rowCount) {
-      const main = (await c.query('select id from branches where business_id = $1 and deleted_at is null order by id limit 1', [bid])).rows[0]?.id
-      if (main) await c.query(`insert into branch_stocks (business_id, branch_id, product_id, quantity, updated_at, created_at) values ($1,$2,$3,$4,${STAMPQ},${STAMPQ})`, [bid, main, p.id, p.quantity])
-    }
-    await c.query(`update products set quantity = quantity + $2, updated_at = ${STAMPQ} where id = $1`, [p.id, delta])
-    if (branchId) {
-      const moved = await c.query(`update branch_stocks set quantity = quantity + $3, updated_at = ${STAMPQ} where branch_id = $1 and product_id = $2`, [branchId, p.id, delta])
-      if (!moved.rowCount) await c.query(`insert into branch_stocks (business_id, branch_id, product_id, quantity, updated_at, created_at) values ($1,$2,$3,$4,${STAMPQ},${STAMPQ})`, [bid, branchId, p.id, delta])
-    }
-    await c.query(`insert into inventory_movements (business_id, branch_id, product_id, product_name, sku, type, quantity, employee_name, note, updated_at, created_at) values ($1,$2,$3,$4,$5,'تعديل فاتورة',$6,$7,null,${STAMPQ},${STAMPQ})`,
-      [bid, branchId, p.id, p.name, p.sku, '+' + delta, user.name])
+    await T5.move(c, { bid, branchId: order.branch_id, product: p, delta, type: 'تعديل فاتورة', employee: user.name, correction: true })
   }
 
   // البند: حذفٌ (مع سجلّ الإزالة) أو كمّيّة جديدة

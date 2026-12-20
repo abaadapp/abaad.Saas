@@ -20,6 +20,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type pg from 'pg'
+import * as T5 from '../t5/stock.js'
 import { K, pocRoot } from '../t4/env.js'
 import type { LaravelUser } from '../t4/session.js'
 import { normalizeNumbers } from '../t2/expense.js'
@@ -293,7 +294,7 @@ export async function completeSale(c: Q, user: LaravelUser, session: Record<stri
 
   // ── lockShelves + assertStock ──
   const shelf = [...new Set(lines.map((l) => Number(l.product.id)))].sort((a, b) => a - b)
-  await c.query('select id from products where business_id = $1 and id = any($2) order by id for update', [bid, shelf])
+  await T5.lockShelves(c, bid, shelf)
   const settings = await settingsOf(c, bid)
   const needed = new Map<number, number>()
   for (const l of lines) needed.set(Number(l.product.id), (needed.get(Number(l.product.id)) ?? 0) + l.qty)
@@ -572,20 +573,7 @@ export async function completeSale(c: Q, user: LaravelUser, session: Record<stri
     const delta = -(needed.get(pid) as number)
     const p = (await c.query('select * from products where business_id = $1 and id = $2 and deleted_at is null', [bid, pid])).rows[0]
     if (!p || !(p.tracks_stock ?? true)) continue
-    // BranchStock::ensureAllocated: أوّل حركةٍ لصنفٍ لم يُوزَّع تضع رصيده كلّه في أوّل فروع المتجر
-    if (!(await c.query('select 1 from branch_stocks where product_id = $1 limit 1', [pid])).rowCount) {
-      const main = (await c.query('select id from branches where business_id = $1 and deleted_at is null order by id limit 1', [bid])).rows[0]?.id
-      if (main) await c.query(`insert into branch_stocks (business_id, branch_id, product_id, quantity, updated_at, created_at) values ($1,$2,$3,$4,${STAMP},${STAMP})`, [bid, main, pid, p.quantity])
-    }
-    await c.query(`update products set quantity = quantity + $2, updated_at = ${STAMP} where id = $1`, [pid, delta])
-    if (branchId) {
-      const moved = await c.query(`update branch_stocks set quantity = quantity + $3, updated_at = ${STAMP} where branch_id = $1 and product_id = $2`, [branchId, pid, delta])
-      if (!moved.rowCount) await c.query(`insert into branch_stocks (business_id, branch_id, product_id, quantity, updated_at, created_at) values ($1,$2,$3,$4,${STAMP},${STAMP})`, [bid, branchId, pid, delta])
-    }
-    await c.query(
-      `insert into inventory_movements (business_id, branch_id, product_id, product_name, sku, type, quantity, employee_name, note, updated_at, created_at) values ($1,$2,$3,$4,$5,$6,$7,$8,null,${STAMP},${STAMP})`,
-      [bid, branchId, pid, p.name, p.sku, S.STOCK_SALE, String(delta), user.name]
-    )
+    await T5.move(c, { bid, branchId, product: p, delta, type: S.STOCK_SALE, employee: user.name })
   }
 
   // ── الحركة الماليّة: المبلغ كما يقرؤه Laravel من الطلب (decimal:3) ──

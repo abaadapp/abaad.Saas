@@ -15,3 +15,6 @@
 /t3/data/vectors.json
 .DS_Store
 /t3b/data/vectors.json
+
+/t5/data/vectors.json
+/t5/data/en.json

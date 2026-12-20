@@ -7,7 +7,7 @@
  */
 
 /** أقصر نصٍّ عشريّ يعيد الـdouble نفسه → [سالب؟، أرقام بلا فاصلة، عدد الخانات بعد الفاصلة] */
-function digits(x: number): [boolean, bigint, number] {
+export function digits(x: number): [boolean, bigint, number] {
   let s = Math.abs(x).toString()
   let exp = 0
   const e = s.indexOf('e')

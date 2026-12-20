@@ -1,0 +1,48 @@
+/** T5A — ما تفعله PHP/Laravel في القراءة ويلزم تقليده حرفيًّا: trim، urlencode، (int)، ومُرقِّم LengthAwarePaginator. */
+
+/** trim() في PHP: " \t\n\r\0\x0B" فقط (لا مسافات Unicode) */
+export const phpTrim = (s: string) => s.replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '')
+
+/** urlencode() في PHP */
+export const urlencode = (s: string) =>
+  encodeURIComponent(s).replace(/%20/g, '+').replace(/[!'()*~]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())
+
+/** (int) على نصّ: البادئة الرقميّة وإلّا 0، مع تشبّع حدود int64 */
+export function phpInt(v: any): number {
+  if (typeof v === 'number') return Math.trunc(v)
+  const m = /^[ \t\n\r\v\f]*([+-]?\d+)(?:\.\d*)?(?:[eE]([+-]?\d+))?/.exec(String(v ?? ''))
+  if (!m) return 0
+  const n = m[2] !== undefined ? Number(`${m[1]}e${m[2]}`) : Number(m[1])
+  return Number.isFinite(n) ? Math.trunc(n) : 0
+}
+
+/** Paginator::resolveCurrentPage — filter_var(FILTER_VALIDATE_INT) وأكبر من 0 وإلّا 1 */
+export function resolvePage(v: string | undefined): number {
+  if (v !== undefined && /^[ \t\n\r\v\f]*[+-]?(0|[1-9]\d*)[ \t\n\r\v\f]*$/.test(v) && Number(v) >= 1) return Number(v)
+  return 1
+}
+
+/** http_build_query لمفاتيح ونصوص مسطّحة بالترتيب المُدخَل */
+export const buildQuery = (pairs: Array<[string, string | null]>) => pairs.filter(([, v]) => v !== null).map(([k, v]) => `${urlencode(k)}=${urlencode(v as string)}`).join('&')
+
+export type Meta = { current_page: number; last_page: number; from: number | null; to: number | null; total: number; prev_page_url: string | null; next_page_url: string | null }
+
+/** Pagination::meta(LengthAwarePaginator): الروابط تحمل مسار الطلب واستعلامه (withQueryString) ثمّ page بموضعه الأصليّ أو في الآخر */
+export function paginateMeta(total: number, perPage: number, page: number, count: number, path: string, query: Array<[string, string | null]>): Meta {
+  const lastPage = Math.max(Math.ceil(total / perPage), 1)
+  const url = (p: number) => {
+    const pairs = query.map(([k, v]) => [k, k === 'page' ? String(p) : v] as [string, string | null])
+    if (!query.some(([k]) => k === 'page')) pairs.push(['page', String(p)])
+    return path + '?' + buildQuery(pairs)
+  }
+  const first = count > 0 ? (page - 1) * perPage + 1 : null
+  return {
+    current_page: page,
+    last_page: lastPage,
+    from: first,
+    to: first === null ? null : first + count - 1,
+    total,
+    prev_page_url: page > 1 ? url(page - 1) : null,
+    next_page_url: page < lastPage ? url(page + 1) : null,
+  }
+}

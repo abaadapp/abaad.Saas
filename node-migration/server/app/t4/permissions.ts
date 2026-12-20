@@ -27,12 +27,12 @@ export function allows(u: LaravelUser, section: string): boolean {
   return allowed
 }
 
+export const productsOnly = (u: LaravelUser) => !['orders', 'inventory', 'expenses', 'finance', 'reports'].some((s) => allows(u, s))
 function hidesSales(u: LaravelUser): boolean {
-  const productsOnly = !['orders', 'inventory', 'expenses', 'finance', 'reports'].some((s) => allows(u, s))
-  return productsOnly && flags(u).boutiquesHold
+  return productsOnly(u) && flags(u).boutiquesHold
 }
 
-const isOwner = (u: LaravelUser) => u.role === 'admin' && manual(u) === null
+export const isOwner = (u: LaravelUser) => u.role === 'admin' && manual(u) === null
 
 function inboxMay(u: LaravelUser, action: string): boolean {
   if (isOwner(u)) return true

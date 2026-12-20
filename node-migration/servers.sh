@@ -6,6 +6,9 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
 mkdir -p "$POC/results"
 mine() { for p in $(pgrep -f "$1"); do c=$({ readlink "/proc/$p/cwd" 2>/dev/null || lsof -a -p "$p" -d cwd -Fn 2>/dev/null | grep '^n' | cut -c2-; }); case "$c" in "$POC"/*) kill "$p" 2>/dev/null ;; esac; done; }
 # الصدفة الفرعيّة تُفصل عن مخرج السكربت كلّه — وإلّا بقي من ينتظر السكربت معلّقًا ما دام الخادم حيًّا
+# حدود php.ini للعمليّة التي تخدم Laravel (artisan serve = php نفسه): يقرؤها Node صراحةً لـ galleryLimits ولا يستنتجها (الإنتاج: قيم php-fpm تُعطى يدويًّا)
+export T5_PHP_UPLOAD_MAX_FILESIZE="${T5_PHP_UPLOAD_MAX_FILESIZE-$(php -r 'echo ini_get("upload_max_filesize");' 2>/dev/null)}"
+export T5_PHP_POST_MAX_SIZE="${T5_PHP_POST_MAX_SIZE-$(php -r 'echo ini_get("post_max_size");' 2>/dev/null)}"
 node_up() { (cd "$POC/server" && T4_SESSION_OWNER="${T4_SESSION_OWNER:-laravel}" exec nohup node ace serve > "$POC/results/adonis-serve.log" 2>&1 < /dev/null) > /dev/null 2>&1 & }
 laravel_up() { (cd "$POC/laravel-ref" && SESSION_MERGE="${SESSION_MERGE:-1}" PHP_CLI_SERVER_WORKERS=6 exec nohup php artisan serve --no-reload --host=127.0.0.1 --port=8000 > "$POC/results/laravel-serve.log" 2>&1 < /dev/null) > /dev/null 2>&1 & }
 pg_up() { "$PGBIN/pg_ctl" -D "$POC/pg-data" status >/dev/null 2>&1 || "$PGBIN/pg_ctl" -D "$POC/pg-data" -l "$POC/results/postgres.log" start >/dev/null; }

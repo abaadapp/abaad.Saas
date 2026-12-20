@@ -10,6 +10,7 @@ KEEP_AWAKE=""; command -v caffeinate >/dev/null 2>&1 && KEEP_AWAKE="caffeinate -
 # المرجع المحلّيّ يرتّب بـCollator إن كان php (الذي يشغّل Laravel) فيه intl (CI) وإلّا strcmp (بايتات)
 if php -r 'exit(class_exists("Collator") ? 0 : 1);' 2>/dev/null; then REF_INTL=1; else REF_INTL=0; fi
 FIRST_SORT=bytes; [ "$REF_INTL" = 1 ] && FIRST_SORT=collator
+echo "reference php: $(php -v | head -1 | cut -c1-40) | intl=$REF_INTL ICU=$(php -r 'echo defined("INTL_ICU_VERSION") ? INTL_ICU_VERSION : "none";') | first-run sort=$FIRST_SORT | node ICU=$(node -p process.versions.icu)" > "results/${NAME}-env.txt"
 if [ -z "$T5A_NO_RESTART" ]; then
   php t5/oracle.php > /dev/null && php t5/seed.php > /dev/null || { echo 'seed failed'; exit 1; }
   T5_SORT_ORDER=$FIRST_SORT T4_SESSION_OWNER=laravel bash servers.sh restart-node > /dev/null
@@ -37,5 +38,5 @@ print('TOTAL', tot, 'FAILED', fail)
 sys.exit(1 if fail else 0)
 PYEOF
 R=$?
-cat "results/${NAME}-collator-vectors.txt" 2>/dev/null | head -3
+cat "results/${NAME}-env.txt" "results/${NAME}-collator-vectors.txt" 2>/dev/null | head -4
 [ "$E" = 0 ] && [ "$E2" = 0 ] && [ "$E3" = 0 ] && [ "$R" = 0 ]

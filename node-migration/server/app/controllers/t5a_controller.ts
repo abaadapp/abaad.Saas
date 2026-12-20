@@ -16,6 +16,7 @@ import { roundN } from '../t5/round.js'
 import { ln } from '../t5/shared.js'
 import { T5C } from '../t5/validate.js'
 import { tr } from '../t5/lang.js'
+import * as V from '../t5/product_view.js'
 
 const STAMP_TZ = K.APP_TZ
 
@@ -452,6 +453,103 @@ export default class T5aController {
       branches: (await db.query('select id, name from branches where business_id = $1 and deleted_at is null order by id', [bid])).rows.map((b: any) => ({ id: Number(b.id), name: b.name })),
       currentBranchId: cur ?? (first === undefined ? null : Number(first)),
       lastImport: null,
+    })
+  }
+
+  /** يلفّ قراءةً تحمل NotPorted (سبب مكتوب) فيردّ 501 بلا كتابة ولا تقريب */
+  private async guarded(ctx: HttpContext, fn: () => Promise<any>) {
+    try {
+      return await fn()
+    } catch (err) {
+      if (err instanceof NotPorted) return notPorted(ctx, err.message)
+      throw err
+    }
+  }
+
+  /** GET /admin/products/create — PageController::productsCreate */
+  async productsCreate(ctx: HttpContext) {
+    const e = await enter(ctx, 'admin.products.create')
+    if ('stop' in e) return e.stop
+    return this.guarded(ctx, async () => {
+      const { bid, locale, user } = e
+      const biz = user.business
+      const props = {
+        categories: await V.categoriesProp(bid, locale),
+        composition: await V.compositionBlank(bid, locale),
+        websiteStatus: T5C.WEBSITE_SOLD_OUT_BUSINESSES.includes(bid) ? 'available' : null,
+        boutiques: await V.boutiqueOptions(bid, biz, locale),
+        addonsDisplay: await V.addonsDisplay(bid, user),
+        addonBoutiqueLinks: await V.boutiqueLinks(bid, biz, locale),
+        galleryMax: V.GALLERY_MAX,
+        galleryLimits: V.galleryLimits(),
+      }
+      return page(ctx, e, 'Admin/Products/Create', props)
+    })
+  }
+
+  /** GET /admin/products/{id} — PageController::productsShow */
+  async productsShow(ctx: HttpContext) {
+    const e = await enter(ctx, 'admin.products.show')
+    if ('stop' in e) return e.stop
+    const id = V.resolveId(String(ctx.params.id))
+    if (id.kind === 'unported') return notPorted(ctx, 'non-decimal product id (shared with other Laravel routes / PHP numeric casts)')
+    return this.guarded(ctx, async () => {
+      const { bid, locale, user, session } = e
+      const found = await V.productRow(bid, id.id, locale)
+      if (!found) return ctx.response.abort('Not Found', 404)
+      const { row: product } = found
+      const cur = await V.currencyOf(bid, session)
+      const hidden = P.productsOnly(user) && (await V.holdsBoutiques(bid, user.business))
+      const margin = product.price - product.cost
+      const marginPct = product.price > 0 ? roundN((margin / product.price) * 100, 0) : 0
+      const pct = Object.is(marginPct, -0) ? '-0' : String(marginPct)
+      const stats = [
+        { label: tr(locale, 'الكمية المتوفرة'), value: V.trn(locale, ':n قطعة', product.qty), icon: 'package', color: 'primary' },
+        hidden ? null : { label: tr(locale, 'إجمالي المبيعات'), value: V.trn(locale, ':n قطعة', await V.productSold(product.id)), icon: 'shopping-cart', color: 'success', hint: 'منذ البداية' },
+        { label: tr(locale, 'سعر التكلفة'), value: V.money(locale, cur, product.cost), icon: 'wallet', color: 'info' },
+        hidden ? null : { label: tr(locale, 'هامش الربح'), value: pct + '%', icon: 'trending-up', color: 'primary', trend: V.money(locale, cur, margin), up: true },
+      ].filter((x) => x !== null)
+      return page(ctx, e, 'Admin/Products/Show', {
+        product,
+        stats,
+        movements: hidden ? null : await V.productMovements(bid, product.name),
+        thumbs: [''],
+        description: String(found.raw.description ?? ''),
+        descriptionEn: String(found.raw.description_en ?? ''),
+      })
+    })
+  }
+
+  /** GET /admin/products/{id}/edit — PageController::productsEdit */
+  async productsEdit(ctx: HttpContext) {
+    const e = await enter(ctx, 'admin.products.edit')
+    if ('stop' in e) return e.stop
+    const id = V.resolveId(String(ctx.params.id))
+    if (id.kind === 'unported') return notPorted(ctx, 'non-decimal product id (shared with other Laravel routes / PHP numeric casts)')
+    return this.guarded(ctx, async () => {
+      const { bid, locale, user } = e
+      const found = await V.productRow(bid, id.id, locale)
+      if (!found) return ctx.response.abort('Not Found', 404)
+      const { row: product, raw } = found
+      const biz = user.business
+      const props = {
+        product,
+        mayAdjustStock: P.may(user, 'stock.adjust'),
+        categories: await V.categoriesProp(bid, locale),
+        description: String(raw.description ?? ''),
+        descriptionEn: String(raw.description_en ?? ''),
+        websiteStatus: T5C.WEBSITE_SOLD_OUT_BUSINESSES.includes(bid) ? (!raw.published ? 'hidden' : raw.website_sold_out ? 'sold_out' : 'available') : null,
+        composition: await V.compositionPayload(bid, raw, locale),
+        gallery: [{ id: null, url: '', main: true, placeholder: true }],
+        galleryMax: V.GALLERY_MAX,
+        galleryLimits: V.galleryLimits(),
+        boutiques: await V.boutiqueOptions(bid, biz, locale),
+        boutiqueId: raw.boutique_id ? Number(raw.boutique_id) : null,
+        boutiqueParts: await V.boutiqueParts(bid, raw, locale),
+        addonsDisplay: await V.addonsDisplay(bid, user),
+        addonBoutiqueLinks: await V.boutiqueLinks(bid, biz, locale),
+      }
+      return page(ctx, e, 'Admin/Products/Edit', props)
     })
   }
 

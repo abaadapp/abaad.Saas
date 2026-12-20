@@ -365,9 +365,15 @@ const uid = ORACLE['admin_a@poc.test'].id
   const diffs = []
   for (const data of [{ name: '' }, { name: 'x'.repeat(256) }, { name: B.name, phone: '1'.repeat(51) }, { name: B.name, address: 'x'.repeat(256) }, { name: ORIGINAL.filter((b) => Number(b.business_id) === 2)[1].name }]) {
     // الأدلّة التي تفرّق الأسباب: حالة الـPUT والـGET، وX-Inertia-Location (409 = تغيّر الإصدار)، ومفاتيح الجلسة
-    const pl = await put(L, B.id, j, data); const gl = await page(L, j); const el = gl.page?.props?.errors
-    const pn = await put(N, B.id, j, data); const gn = await page(N, j); const en = gn.page?.props?.errors
-    if (JSON.stringify(el) !== JSON.stringify(en) || !el || Object.keys(el).length === 0) diffs.push({ data: Object.keys(data), el, en, ev: { putL: [pl.status, pl.location, pl.xloc], getL: [gl.status, gl.xloc, gl.text.slice(0, 80)], putN: [pn.status, pn.location], getN: gn.status >= 500 ? [gn.status, gn.text.slice(0, 160)] : [gn.status], sessionKeys: Object.keys((await payloadOf(s)) ?? {}) } })
+    const t0 = Date.now(); const ms = () => Date.now() - t0
+    const pl = await put(L, B.id, j, data); const tPl = ms(); const sessL = await payloadOf(s); const gl = await page(L, j); const tGl = ms(); const el = gl.page?.props?.errors
+    const pn = await put(N, B.id, j, data); const tPn = ms(); const sessN = await payloadOf(s); const gn = await page(N, j); const tGn = ms(); const en = gn.page?.props?.errors
+    // تشخيص للمرّة القادمة: كلا الردّين والجلسة بعد كلّ PUT والتوقيتات (مللي ثانية تراكميّة) — يُسجَّل فقط عند الاختلاف أو غياب errors
+    if (JSON.stringify(el) !== JSON.stringify(en) || !el || Object.keys(el).length === 0) {
+      const keysOf = (x) => Object.keys(x ?? {}), flashOf = (x) => JSON.stringify(x?.errors ?? null).slice(0, 160)
+      diffs.push({ data: Object.keys(data), el, en, ev: { putL: [pl.status, pl.location, pl.xloc], getL: [gl.status, gl.xloc, gl.text.slice(0, 80)], putN: [pn.status, pn.location], getN: gn.status >= 500 ? [gn.status, gn.text.slice(0, 160)] : [gn.status], sessionKeys: Object.keys((await payloadOf(s)) ?? {}) },
+        diag: { ms: { putL: tPl, getL: tGl, putN: tPn, getN: tGn }, sessAfterPutL: [keysOf(sessL), flashOf(sessL)], sessAfterPutN: [keysOf(sessN), flashOf(sessN)], getLbody: !el ? gl.text.slice(0, 400) : undefined, getLstatus: gl.status, getNbody: !en ? gn.text.slice(0, 400) : undefined } })
+    }
   }
   const okL = await put(L, B.id, j, keep(B)); const tl = toastOf(await page(L, j)); const okN = await put(N, B.id, j, keep(B)); const tn = toastOf(await page(N, j))
   await q("update users set locale = null where email = 'admin_b@poc.test'")

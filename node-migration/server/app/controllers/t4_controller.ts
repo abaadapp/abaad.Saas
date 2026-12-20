@@ -124,7 +124,7 @@ export async function renderShell(ctx: HttpContext, user: LaravelUser, session: 
   const group = everything ? 'all' : 'merchant'
   const base = `${ctx.request.protocol()}://${ctx.request.host()}`
   ;(ctx as any).t4 = {
-    auth: planFeatures ? { ...P.authProps(user, session), planFeatures } : P.authProps(user, session),
+    auth: planFeatures ? { ...P.authProps(user, session, locale), planFeatures } : P.authProps(user, session, locale),
     ...(planFeatures ? { translations: translations(locale) } : {}),
     flash: {
       toast: session.toast ?? null,

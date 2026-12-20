@@ -28,5 +28,60 @@ if (on('S')) for (const u of USERS) {
   check('S-stock-feed', `${u} متصفّح ⇒ ${l2.status}`, d2.length === 0 || (l2.status >= 400 && l2.status === n2.status && l2.location === n2.location), { d2 })
 }
 
+// ───── مصفوفة عامّة: صفحة × سياق (دور/متجر/لغة/فرع) × استعلامات ─────
+const branchesOf = async (bid) => (await q('select id from branches where business_id = $1 and deleted_at is null order by id', [bid])).map((r) => Number(r.id))
+async function matrix(group, path, queries, { ctxs = true, may501 = false } = {}) {
+  for (const qs of queries) { const jar = await jarOf('admin_a'); await both(`${group}-query`, `admin_a ${path}${qs}`, jar, path + qs, { may501 }) }
+  if (!ctxs) return
+  for (const u of USERS.filter((x) => x !== 'admin_a')) await both(`${group}-roles`, `${u} ${path}`, await jarOf(u), path, { may501 })
+  // الفرع الحاليّ: كلّ فرع ثمّ «كل الفروع»
+  const jar = await jarOf('admin_a')
+  for (const b of [...(await branchesOf(1)), 'all']) { await switchBranch(jar, b); await both(`${group}-branch`, `admin_a فرع ${b} ${path}`, jar, path); await both(`${group}-branch`, `admin_a فرع ${b} ${path}?sort=qty&dir=asc&page=2`, jar, path + '?sort=qty&dir=asc&page=2') }
+  await switchBranch(jar, 'all')
+  // اللغة الإنجليزيّة
+  await setUserLocale('admin_a@poc.test', 'en'); await setUserLocale('admin_b@poc.test', 'en')
+  try { await both(`${group}-locale`, `admin_a en ${path}`, jar, path); await both(`${group}-locale`, `admin_a en ${path}?q=rose`, jar, path + '?q=rose'); await both(`${group}-locale`, `admin_b en ${path}`, await jarOf('admin_b'), path) }
+  finally { await setUserLocale('admin_a@poc.test', 'ar'); await setUserLocale('admin_b@poc.test', 'ar') }
+}
+
+// ───── I: /admin/inventory ─────
+const IQ = ['', '?q=ورد', '?q=T5-BULK', '?q=bulk 1', '?stock=منخفض', '?stock=نفد المخزون', '?stock=متوفر', '?stock=غير', '?sort=name&dir=asc', '?sort=name&dir=desc', '?sort=qty&dir=desc', '?sort=cost', '?sort=value&dir=asc', '?sort=bogus', '?page=2', '?page=3&sort=qty&dir=asc', '?page=0', '?page=abc', '?page=99', '?page=-1', '?page=1.5', '?q=%25&page=2', '?q=%20ورد%20', '?q=أحمر', '?q=احمر', '?q=RED', '?q=جوري&stock=متوفر&sort=cost&dir=asc&page=1', '?dir=asc', '?q=&stock=&sort=', '?a.b=1&z=2&a=3', '?q[]=x', '?q=x&q=y', '?stock=متوفر&stock=منخفض']
+if (on('I')) await matrix('I-inventory', ROUTES.inv, IQ)
+
+// ───── T: stocktake ─────
+if (on('T')) await matrix('T-stocktake', ROUTES.stocktake, ['', '?x=1', '?page=2'])
+// ───── A: adjustments ─────
+const AQ = ['', '?q=كسرت', '?q=T5-SA', '?q=وردة', '?q=%25', '?reason=تلف', '?reason=فقد', '?reason=جرد', '?reason=0', '?reason=bogus', '?reason=', '?sort=number&dir=asc', '?sort=reason', '?sort=delta&dir=asc', '?sort=date&dir=asc', '?sort=bogus', '?per_page=2', '?per_page=2&page=2', '?per_page=1000', '?per_page=0', '?per_page=abc', '?page=9', '?range=all', '?range=today', '?period=all', '?period=month', '?period=custom&from=2026-12-01&to=2026-12-31', '?range=week', '?q[]=x']
+if (on('A')) await matrix('A-adjustments', ROUTES.adj, AQ, { may501: true })
+// ───── D: addons ─────
+if (on('D')) await matrix('D-addons', ROUTES.addons, ['', '?x=1'], { may501: true })
+// ───── W: القراءة لا تكتب شيئًا (القاعدة كلّها ما عدا sessions) ─────
+const PAGES = [ROUTES.feed, ROUTES.inv, ROUTES.stocktake, ROUTES.adj, ROUTES.addons, ROUTES.inv + '?q=ورد&page=2', ROUTES.adj + '?q=تلف&sort=delta']
+if (on('W')) {
+  for (const u of ['admin_a', 'admin_b', 'inventory_a', 'admin_f']) {
+    const jar = await jarOf(u)
+    const d0 = await dbDigest(); for (const p of PAGES) await get(N, jar, p, { xhr: true }); const d1 = await dbDigest()
+    check('W-writes-nothing', `AdonisJS ${u}: 7 صفحات لا تغيّر أيّ جدول`, d0 === d1, { before: d0.length })
+    const l0 = await dbDigest(); for (const p of PAGES) await get(L, jar, p, { xhr: true }); const l1 = await dbDigest()
+    const ld = Object.keys(JSON.parse(l1)).filter((t) => JSON.stringify(JSON.parse(l0)[t]) !== JSON.stringify(JSON.parse(l1)[t]))
+    // مرصود: Laravel يكتب جدول cache وحده (مخبأ إطار العمل) — لا بيانات أعمال
+    check('W-writes-nothing', `Laravel ${u}: نفس الصفحات تكتب cache وحده (مرصود: ${ld.join(',') || 'لا شيء'})`, ld.every((t) => ['cache', 'cache_locks'].includes(t)), { diff: ld })
+  }
+  // Ledger::ensureSystemAccounts: Laravel يكتب حسابًا ناقصًا في طلب قراءة؛ AdonisJS يردّ 501 ولا يكتب
+  const acct = (await q("select * from accounts where business_id = 2 and system_key = 'prepaid_expenses'"))[0]
+  const used = acct ? (await q('select count(*)::int c from journal_lines where account_id = $1', [acct.id]))[0].c : -1
+  if (acct && used === 0) {
+    const jar = await jarOf('admin_b')
+    await q('delete from accounts where id = $1', [acct.id])
+    const d0 = await dbDigest(); const n = await get(N, jar, ROUTES.adj, { xhr: true }); const d1 = await dbDigest()
+    check('W-ensure-accounts', `حساب نظام ناقص: AdonisJS يردّ ${n.status} ويكتب شيئًا؟ ${d0 !== d1}`, n.status === 501 && d0 === d1, { status: n.status })
+    const l = await get(L, jar, ROUTES.adj, { xhr: true }); const d2 = await dbDigest()
+    check('W-ensure-accounts', `Laravel يكتب الحساب الناقص عند القراءة (مرصود: ${d1 !== d2})`, l.status === 200)
+    const back = (await q("select count(*)::int c from accounts where business_id = 2 and system_key = 'prepaid_expenses'"))[0].c
+    if (back === 0) await q('insert into accounts select * from (select $1::accounts a) x', [acct]).catch(() => {})
+    check('W-ensure-accounts', 'الحساب أُعيد (Laravel أنشأه) ويقارن الآن', back === 1, { back })
+    await both('W-ensure-accounts', 'بعد الإصلاح: التطابق عاد', jar, ROUTES.adj, { may501: true })
+  } else check('W-ensure-accounts', 'حساب prepaid_expenses للمتجر 2 غير موجود أو مستعمل — الاختبار لم يُجرَ', false, { acct: !!acct, used })
+}
 finish(resolve(POC, 'results/t5a-results.json'), t0)
 await db.end(); process.exit(0)

@@ -55,11 +55,12 @@ export function mask(v, path) {
 /** يطبّع الصفحة للمقارنة: يُسقط من Laravel غير المنقول، ويقنّع المبرَّر، ويتجاهل version */
 export function norm(page, { side, masks = [] }) {
   if (!page) return page
-  const p = { ...page }; delete p.version
-  p.props = { ...p.props }
+  // غلاف الصفحة: يُقارَن component وurl وencryptHistory وprops فقط. باقي المفاتيح (version, sharedProps, clearHistory, deferredProps, mergeProps…) فروق محوِّل Inertia نفسه لا بيانات
+  const p = { component: page.component, url: page.url, encryptHistory: page.encryptHistory, props: { ...page.props } }
   if (side === 'laravel') for (const k of UNPORTED) delete p.props[k]
   for (const m of masks) p.props = mask(p.props, m)
-  return p
+  // الروابط المطلقة (الترقيم) تحمل مضيف الطلب نفسه: 127.0.0.1:8000 عند Laravel و:3333 عند AdonisJS — يُوحَّد
+  return JSON.parse(JSON.stringify(p).replaceAll('http://127.0.0.1:3333', 'http://127.0.0.1:8000'))
 }
 
 /** يقارن نتيجتين لطلب واحد؛ يعيد قائمة فروق (فارغة = متطابق) */
@@ -97,7 +98,10 @@ export async function both(group, name, jar, path, opts = {}) {
   for (const xhr of opts.modes ?? [false, true]) {
     const l = await get(L, jar, path, { xhr, headers: opts.headers }), n = await get(N, jar, path, { xhr, headers: opts.headers })
     const d = compare(l, n, opts)
-    check(group, `${name} [${xhr ? 'XHR' : 'HTML'}]${opts.expect ? '' : ''} ⇒ ${l.status}${l.location ? '→' + l.location : ''}`, d.length === 0 && (opts.expect === undefined || l.status === opts.expect), { diffs: d.slice(0, 6), laravel: l.status, node: n.status, np: n.notPorted })
+    // فرق موثَّق: Laravel يرمي 500 (تحويل مصفوفة إلى نصّ) حين تحمل الرابط مفاتيح [] — AdonisJS يردّ 501 «غير منقول» ولا يكتب
+    if (opts.may501 && n.status === 501 && n.notPorted) { check(`${group}-501`, `${name} [${xhr ? 'XHR' : 'HTML'}] ⇒ Laravel ${l.status} | AdonisJS 501 «غير منقول»: ${decodeURIComponent(n.notPorted)}`, true); res[xhr ? 'xhr' : 'html'] = { l, n }; continue }
+    const doc500 = l.status === 500 && n.status === 501 && /\[/.test(path)
+    check(group, `${name} [${xhr ? 'XHR' : 'HTML'}] ⇒ ${l.status}${l.location ? '→' + l.location : ''}${doc500 ? ' (موثَّق: 501)' : ''}`, doc500 || (d.length === 0 && (opts.expect === undefined || l.status === opts.expect)), { diffs: d.slice(0, 6), laravel: l.status, node: n.status, np: n.notPorted })
     res[xhr ? 'xhr' : 'html'] = { l, n }
   }
   return res

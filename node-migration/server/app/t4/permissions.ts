@@ -3,6 +3,7 @@
  * الجداول نفسها (MAP, ACTION_ROLES, …) ليست منسوخة باليد: مُصدَّرة من PHP إلى constants.json.
  * غير منقول (يؤخذ من Laravel مدخلًا ويُذكر في التقرير): WhatsAppInbox::available ، Boutiques::holds.
  */
+import { tr } from '../t5/lang.js'
 import { K, ziggy, laravelBase } from './env.js'
 import type { LaravelUser } from './session.js'
 
@@ -103,7 +104,7 @@ export function sectionFromRoute(route: string | null): string {
 }
 
 /** auth كما في HandleInertiaRequests::share — عدا planFeatures (غير منقول) */
-export function authProps(u: LaravelUser, session: Record<string, any>) {
+export function authProps(u: LaravelUser, session: Record<string, any>, locale = 'ar') {
   const bySections = entersBySections(u)
   const canView = inboxCanView(u)
   let abilities = (K.SECTIONS as string[]).filter((s) => allows(u, s))
@@ -114,7 +115,7 @@ export function authProps(u: LaravelUser, session: Record<string, any>) {
       name: u.name,
       email: u.email,
       role: u.role,
-      roleLabel: K.ROLE_LABELS[u.role] ?? String(u.role),
+      roleLabel: tr(locale, K.ROLE_LABELS[u.role] ?? String(u.role)),
       avatar: u.avatar ? (String(u.avatar).startsWith('http') ? u.avatar : '/storage/' + u.avatar) : '',
       branch: u.branch,
       businessId: u.business_id === null ? null : Number(u.business_id),

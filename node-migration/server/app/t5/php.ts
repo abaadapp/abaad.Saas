@@ -31,8 +31,9 @@ export type Meta = { current_page: number; last_page: number; from: number | nul
 export function paginateMeta(total: number, perPage: number, page: number, count: number, path: string, query: Array<[string, string | null]>): Meta {
   const lastPage = Math.max(Math.ceil(total / perPage), 1)
   const url = (p: number) => {
-    const pairs = query.map(([k, v]) => [k, k === 'page' ? String(p) : v] as [string, string | null])
-    if (!query.some(([k]) => k === 'page')) pairs.push(['page', String(p)])
+    // Paginator::appends يُسقط مفتاح الصفحة من الاستعلام، ثمّ يُضاف page في آخره دائمًا (array_merge)
+    const pairs = query.filter(([k]) => k !== 'page') as Array<[string, string | null]>
+    pairs.push(['page', String(p)])
     return path + '?' + buildQuery(pairs)
   }
   const first = count > 0 ? (page - 1) * perPage + 1 : null
@@ -50,3 +51,22 @@ export function paginateMeta(total: number, perPage: number, page: number, count
 /** json_encode بالعلامات الافتراضيّة: كلّ غير ASCII يصير \uXXXX (أحرف صغيرة) والشرطة المائلة تُهرَّب. الأعداد الصحيحة وحدها تتطابق حرفيًّا (2.0 تُكتب 2). */
 export const phpJson = (v: unknown) =>
   JSON.stringify(v).replace(/[\u0080-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')).replace(/\//g, '\\/')
+
+/** rawurlencode */
+export const rawurlencode = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase())
+
+/** Symfony Request::normalizeQueryString: parse_str ثمّ ksort ثمّ http_build_query (RFC3986). المفاتيح ذات [] غير مدعومة (يُردّ null) */
+export function normalizeQueryString(raw: string): string | null {
+  const map = new Map<string, string>()
+  for (const part of raw.replace(/^\?/, '').split('&')) {
+    if (part === '') continue
+    const i = part.indexOf('=')
+    const dec = (x: string) => { try { return decodeURIComponent(x.replace(/\+/g, ' ')) } catch { return x } }
+    const key = dec(i < 0 ? part : part.slice(0, i)) // HeaderUtils::parseQuery يُبقي النقطة والمسافة في المفتاح
+    if (key.includes('[')) return null
+    if (key === '') continue
+    map.set(key, i < 0 ? '' : dec(part.slice(i + 1)))
+  }
+  const keys = [...map.keys()].sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)))
+  return keys.map((k) => `${rawurlencode(k)}=${rawurlencode(map.get(k)!)}`).join('&')
+}

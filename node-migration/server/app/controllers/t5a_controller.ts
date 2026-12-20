@@ -9,7 +9,7 @@ import * as P from '../t4/permissions.js'
 import { NotPorted } from '../t3/sale.js'
 import { statusAt } from '../t5/round.js'
 import { featureMap } from '../t5/plan.js'
-import { buildQuery, paginateMeta, phpInt, phpJson, phpTrim, resolvePage } from '../t5/php.js'
+import { normalizeQueryString, buildQuery, paginateMeta, phpInt, phpJson, phpTrim, resolvePage } from '../t5/php.js'
 import { branchesRows, currentBranchId, inTransit, inventory } from '../t5/shared.js'
 import { books } from '../t5/stock.js'
 import { roundN } from '../t5/round.js'
@@ -29,9 +29,10 @@ function queryPairs(ctx: HttpContext): Pairs {
   for (const [k, v] of new URL(ctx.request.completeUrl(true)).searchParams) {
     const t = laravelTrim(v)
     const val = t === '' ? null : t
-    const at = out.findIndex(([x]) => x === k)
+    const key = k.replace(/[. ]/g, '_') // parse_str
+    const at = out.findIndex(([x]) => x === key)
     if (at >= 0) out[at][1] = val
-    else out.push([k, val])
+    else out.push([key, val])
   }
   return out
 }
@@ -92,6 +93,12 @@ async function page(ctx: HttpContext, e: { user: any; session: any }, component:
     if (err instanceof NotPorted) return notPorted(ctx, err.message)
     throw err
   }
+  // Inertia\Response::getUrl: fullUrl() بالاستعلام المطبَّع (مفاتيح مرتّبة) لا كما كُتب
+  const raw = ctx.request.url(true)
+  const qs = raw.includes('?') ? normalizeQueryString(raw.slice(raw.indexOf('?'))) : ''
+  if (qs === null) return notPorted(ctx, 'bracketed query keys (parse_str arrays)')
+  const pathOnly = ctx.request.url(false)
+  ;(ctx.request as any).url = (withQs?: boolean) => (withQs && qs ? pathOnly + '?' + qs : pathOnly)
   return renderShell(ctx, e.user, e.session, component, props, passthroughFor(ctx, e.user, 'branches'), planFeatures)
 }
 

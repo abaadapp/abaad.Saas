@@ -1457,6 +1457,8 @@ Route::prefix('admin')->name('admin.')->middleware(['auth', 'export.tenant', 'te
     Route::get('/purchases', [PurchaseRegisterController::class, 'index'])->name('purchases.index');
     Route::get('/purchases/invoices', [SupplierInvoiceController::class, 'index'])->name('purchases.invoices');
     Route::post('/purchases/invoices', [SupplierInvoiceController::class, 'store'])->name('purchases.invoices.store');
+    // مشترياتٌ مخزونيّة بسند ببنود — لمتجرٍ اختار طريقتَه (`StockPurchases`)
+    Route::post('/purchases/invoices/stock', [SupplierInvoiceController::class, 'storeStock'])->name('purchases.invoices.stock.store');
     // طريقةُ سندات الموردين لهذا المتجر (إعداداتُ المشتريات) — بتأكيدٍ صريحٍ وصلاحيةِ تشغيل السياسات
     Route::post('/purchases/settings/bill-mode', [\App\Http\Controllers\Admin\Purchasing\SupplierBillModeController::class, 'update'])->name('purchases.settings.billMode');
     /*

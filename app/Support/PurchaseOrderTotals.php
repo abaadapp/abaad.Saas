@@ -75,10 +75,32 @@ final class PurchaseOrderTotals
         ];
     }
 
-    /** إجماليُّ سطرٍ واحد: الكميّةُ بوحدة الشراء × تكلفة الوحدة الواحدة منها */
+    /**
+     * إجماليُّ سطرٍ واحد: الكميّةُ بوحدة الشراء × تكلفة الوحدة الواحدة منها، ناقصًا خصمَ السطر إن كُتب.
+     *
+     * والخصمُ للسطر بمجموعه لا للوحدة، ولا يتجاوز قيمتَه (يُحصر ولا يقلب السطرَ سالبًا). ولا خصمَ ⇒ ما كان حرفًا.
+     */
     public static function line(array $item): float
     {
-        return round(((float) ($item['cost'] ?? 0)) * ((float) ($item['quantity'] ?? 0)), self::SCALE);
+        $gross = round(((float) ($item['cost'] ?? 0)) * ((float) ($item['quantity'] ?? 0)), self::SCALE);
+        $discount = min($gross, round(max(0.0, (float) ($item['discount'] ?? 0)), self::SCALE));
+
+        return round($gross - $discount, self::SCALE);
+    }
+
+    /**
+     * تكلفةُ الوحدة الداخلةِ إلى البطاقة: (إجماليُّ السطر بعد خصمه) ÷ الكميّة.
+     *
+     * بلا خصمٍ هي `cost` نفسُها — فلا يتغيّر ما يمرّ بها اليومَ. والشحنُ والخصمُ على رأس الأمر لا يُوزَّعان على البنود
+     * في هذا النظام (`shelve` يقرأ تكلفةَ السطر وحدَها)، فلا يُوزَّعان هنا كذلك.
+     */
+    public static function netUnitCost(float $cost, float $quantity, ?float $discount): float
+    {
+        if ($discount === null || $discount <= 0 || $quantity <= 0) {
+            return $cost;
+        }
+
+        return round(self::line(['cost' => $cost, 'quantity' => $quantity, 'discount' => $discount]) / $quantity, self::SCALE);
     }
 
     /**

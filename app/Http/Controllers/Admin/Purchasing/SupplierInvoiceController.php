@@ -21,6 +21,7 @@ use App\Support\Search;
 use App\Support\SaudPurchases;
 use App\Support\Sort;
 use App\Support\SupplierBillMode;
+use App\Support\StockPurchases;
 use App\Support\SupplierBillNature;
 use App\Support\SupplierInvoices;
 use App\Support\SupplierPayments;
@@ -460,6 +461,56 @@ class SupplierInvoiceController extends Controller
                 ? __('سُجّل السند واعتُمد')
                 : __('سُجّل السند — بانتظار الاعتماد'),
             'type' => 'success',
+        ]);
+    }
+
+    /**
+     * مشترياتٌ مخزونيّة بسند — بنودُها (منتج، كمّيّة، تكلفة، خصم) وفرعٌ ومورّد: يُنشأ أمرٌ مباشرٌ مع السند في معاملة (`StockPurchases`).
+     *
+     * لا قيدَ ولا رفَّ هنا: الاستلامُ المعتمَد يغيّر الرفَّ والتكلفة، واعتمادُ السند يُفرغ «مستلمة بلا فاتورة»، والسدادُ بعدهما.
+     * ولمتجرٍ اختار طريقتَه وحده؛ وغيرُه يُردّ برسالة.
+     */
+    public function storeStock(Request $request)
+    {
+        if (! auth()->user()?->may(Permissions::INVOICE_CREATE)) {
+            abort(403);
+        }
+
+        $bid = $this->bid();
+
+        $data = $request->validate([
+            'supplier_id' => ['required', 'integer'],
+            'branch_id' => ['required', 'integer'],
+            'supplier_ref' => ['required', 'string', 'max:60'],
+            'issued_at' => ['required', 'date'],
+            'due_at' => ['nullable', 'date', 'after_or_equal:issued_at'],
+            'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'items' => ['required', 'array', 'min:1', 'max:200'],
+            'items.*.product_id' => ['required', 'integer'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.cost' => ['required', 'numeric', 'min:0.001'],
+            'items.*.discount' => ['nullable', 'numeric', 'min:0'],
+        ], [
+            'items.required' => __('أضف صنفًا واحدًا على الأقل'),
+            'items.min' => __('أضف صنفًا واحدًا على الأقل'),
+            'items.*.quantity.min' => __('الكمية يجب أن تكون أكبر من صفر'),
+        ], [
+            'items.*.quantity' => __('الكمية'),
+            'items.*.cost' => __('تكلفة الوحدة'),
+            'items.*.discount' => __('خصم البند'),
+        ]);
+
+        try {
+            $invoice = StockPurchases::create($bid, $data, auth()->user());
+        } catch (RuntimeException $e) {
+            return back()->withInput()->withErrors(['items' => $e->getMessage()]);
+        }
+
+        return back()->with('toast', [
+            'msg' => __('سُجّل السند — بانتظار الاعتماد'),
+            'type' => 'success',
+            'invoice_id' => $invoice->id,
         ]);
     }
 

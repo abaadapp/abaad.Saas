@@ -134,7 +134,8 @@ final class GoodsReceipts
                      * حُذف أمرُها.
                      */
                     'units_per_purchase_unit' => (float) ($item->units_per_purchase_unit ?: 1),
-                    'cost' => (float) $item->cost,
+                    // ‏وخصمُ السطر (للمشتريات المخزونية بسند) يدخل تكلفةَ الوحدة هنا فيأتي الاستلامُ والبطاقةُ والدفترُ بالرقم نفسه؛ بلا خصمٍ هي `cost` كما كانت
+                    'cost' => PurchaseOrderTotals::netUnitCost((float) $item->cost, (float) $item->quantity, $item->discount !== null ? (float) $item->discount : null),
                 ];
             }
 
@@ -287,6 +288,8 @@ final class GoodsReceipts
                         (int) round($qty * $per),
                         round((float) $line->cost / $per, 3),
                         $by,
+                        // ‏وأمرُ المشتريات المخزونية بسند لا يُدخل الرفَّ منتجًا غيرَ متتبَّع — يحدّث تكلفتَه الأخيرة وحدها
+                        $po?->origin === StockPurchases::ORIGIN,
                     );
                 }
 
@@ -513,11 +516,22 @@ final class GoodsReceipts
      * التكلفةُ فوق القديمة — فتقفز قيمة المخزون بمئتين لم تُدفع، وينقص
      * الربح المحسوب على كلّ بيعةٍ قادمة.
      */
-    private static function shelve(int $bid, ?int $branchId, int $productId, int $qty, float $cost, ?User $by): void
+    private static function shelve(int $bid, ?int $branchId, int $productId, int $qty, float $cost, ?User $by, bool $lastCostForUntracked = false): void
     {
         $product = Product::where('business_id', $bid)->find($productId);
 
         if (! $product) {
+            return;
+        }
+
+        /*
+         * ‏‏منتجٌ لا يُعدّ على رفّ (`tracksStock()=false`) في مشترياتٍ مخزونيّةٍ بسند: لا كمّيّةَ ولا رفَّ ولا حركةَ — لا يُفرض عليه تتبّع.
+         * تُخزَّن «آخرُ تكلفة شراءٍ فعليّة» على بطاقته (لا متوسّطَ بلا كمّيّة)، فيلتقطها البيعُ لقطةً في بنده كما يفعل اليوم.
+         * أمّا الأوامرُ القديمة فتمرّ كما كانت حرفًا (يزيد الرفَّ كمّيّتَه) — تُحصى ثغرةً قائمةً في main لا تُلمس هنا.
+         */
+        if ($lastCostForUntracked && ! $product->tracksStock()) {
+            $product->update(['cost' => round($cost, 3)]);
+
             return;
         }
 

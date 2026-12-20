@@ -27,7 +27,7 @@ return new class extends Migration
                 // دورةُ الحياة فقط (مفتوحة|معتمدة)؛ والمدفوعُ والمستحقّ يُشتقّان من السندات
                 $table->string('status', 20)->default('مفتوحة');
                 $table->timestamp('approved_at')->nullable();
-                $table->foreignId('approved_by')->nullable()->constrained('users')->nullOnDelete();
+                $table->foreignId('approved_by')->nullable()->index()->constrained('users')->nullOnDelete();
                 $table->decimal('approved_total', 14, 3)->nullable();
                 $table->unsignedInteger('approved_count')->nullable();
                 $table->text('notes')->nullable();
@@ -45,12 +45,12 @@ return new class extends Migration
                 $table->string('request_key', 64);
                 $table->char('request_fingerprint', 64);
                 $table->string('paid_from', 5);
-                $table->foreignId('bank_account_id')->nullable()->constrained('bank_accounts')->nullOnDelete();
+                $table->foreignId('bank_account_id')->nullable()->index()->constrained('bank_accounts')->nullOnDelete();
                 $table->decimal('amount', 14, 3);
                 $table->date('paid_at');
-                $table->foreignId('paid_by')->nullable()->constrained('users')->nullOnDelete();
+                $table->foreignId('paid_by')->nullable()->index()->constrained('users')->nullOnDelete();
                 $table->timestamp('reversed_at')->nullable();
-                $table->foreignId('reversed_by')->nullable()->constrained('users')->nullOnDelete();
+                $table->foreignId('reversed_by')->nullable()->index()->constrained('users')->nullOnDelete();
                 $table->timestamps();
 
                 $table->unique(['business_id', 'request_key']);

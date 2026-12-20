@@ -13899,5 +13899,7 @@
     "الرفّ لا يحمل ما يُسوّى": "The shelf does not hold enough to adjust",
     "لا صنفَ على الرفّ لهذا البيع": "No item on the shelf for this sale",
     "إيداع مبيعات الأسبوع في البنك": "Deposit of the week's sales in the bank",
-    "البريد :email مستخدمٌ لحسابٍ آخر.": "The email :email is already used by another account."
+    "البريد :email مستخدمٌ لحسابٍ آخر.": "The email :email is already used by another account.",
+    "تعذّر التراجع، ولم يتغيّر شيء: ": "The undo could not be done and nothing was changed: ",
+    "هذا الاستيراد أُلغي من قبل.": "This import was already undone."
 }

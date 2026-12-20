@@ -402,6 +402,43 @@ class AReceiptReachesTheBooksOnceAndAtItsRealCostTest extends TestCase
         $this->assertSame(-0.002, $this->bal('inventory'));
     }
 
+    /** ثلاثُ ورقاتٍ بوحدةٍ واحدة: 3 × 1.111 = 3.333 ؛ ضريبة 5% = 0.167 — وتقريبُ كلّ ورقةٍ وحدَها يعطي 0.168 */
+    public function test_three_single_unit_receipts_carry_exactly_the_orders_tax_with_no_baisa_drift(): void
+    {
+        $this->openShop(false);
+        $p = $this->makeProduct(true, cost: 0, qty: 0);
+        $po = $this->placeOrder([[$p, 3, 1.111]], taxRate: 5);
+        $this->assertSame(0.167, (float) $po->tax);
+
+        $this->receiveOrder($po, [1]);
+        $this->receiveOrder($po, [1]);
+        $this->receiveOrder($po, [1]);
+
+        $this->assertSame(3.5, $this->bal('inventory'), '3.333 + 0.167 بالبيسة (الحصصُ 0.056 + 0.055 + 0.056)');
+        $this->assertSame(0.167, round(array_sum(DB::table('goods_receipt_notes')->where('business_id', $this->shop->id)->pluck('capitalised_tax')->map(fn ($v) => (float) $v)->all()), 3));
+        $this->approveBill($this->writeBill($po));
+        $this->assertSame(0.0, $this->bal('goods_received_not_invoiced'));
+        $this->assertSame(3.5, $this->bal('inventory'));
+    }
+
+    /** سطران في ورقةٍ واحدة: كلٌّ 3 × 2.223 ؛ الضريبةُ 0.667 وتقريبُ كلّ سطرٍ وحدَه يعطي 0.334 + 0.334 — الباقي يقع على آخر سطر */
+    public function test_the_baisa_remainder_of_the_tax_falls_on_the_last_line_of_the_note(): void
+    {
+        $this->openShop(false);
+        $a = $this->makeProduct(true, cost: 0, qty: 0, name: 'أ');
+        $b = $this->makeProduct(true, cost: 0, qty: 0, name: 'ب');
+        $po = $this->placeOrder([[$a, 3, 2.223], [$b, 3, 2.223]], taxRate: 5);
+        $this->assertSame(0.667, (float) $po->tax);
+
+        $this->receiveOrder($po);
+
+        $this->assertSame(14.005, $this->bal('inventory'), '13.338 + 0.667');
+        $this->assertSame(2.334, (float) $a->fresh()->cost, '(6.669 + 0.334) ÷ 3 = 2.3343');
+        $this->assertSame(2.334, (float) $b->fresh()->cost, '(6.669 + 0.333) ÷ 3 = 2.334 — الباقي على الأخير');
+        $this->approveBill($this->writeBill($po));
+        $this->assertSame(0.0, $this->bal('goods_received_not_invoiced'));
+    }
+
     public function test_divisible_numbers_net_to_exactly_zero_after_partial_receipts_and_everything_sold(): void
     {
         $this->openShop(false);

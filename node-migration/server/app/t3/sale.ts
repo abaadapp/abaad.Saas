@@ -427,7 +427,8 @@ export async function completeSale(c: Q, user: LaravelUser, session: Record<stri
     redeem.points = input.redeem_points; redeem.discount = qt.discount
   }
   const discount = round3(Math.min(couponDiscount + redeem.discount, subtotal))
-  const delivery = f(input.delivery_fee)
+  // Laravel يقرّب رسم التوصيل إلى ثلاث خانات منذ #445 (v6.737): round((float) $data['delivery_fee'], 3)
+  const delivery = round3(f(input.delivery_fee))
   const gross = subtotal
 
   // ── الضريبة: Vat::enabled/rate/inclusive ثمّ SaleLines::taxFor ──

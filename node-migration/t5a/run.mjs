@@ -54,7 +54,13 @@ if (on('T')) await matrix('T-stocktake', ROUTES.stocktake, ['', '?x=1', '?page=2
 const AQ = ['', '?q=كسرت', '?q=T5-SA', '?q=وردة', '?q=%25', '?reason=تلف', '?reason=فقد', '?reason=جرد', '?reason=0', '?reason=bogus', '?reason=', '?sort=number&dir=asc', '?sort=reason', '?sort=delta&dir=asc', '?sort=date&dir=asc', '?sort=bogus', '?per_page=2', '?per_page=2&page=2', '?per_page=1000', '?per_page=0', '?per_page=abc', '?page=9', '?range=all', '?range=today', '?period=all', '?period=month', '?period=custom&from=2026-12-01&to=2026-12-31', '?range=week', '?q[]=x']
 if (on('A')) await matrix('A-adjustments', ROUTES.adj, AQ, { may501: true })
 // ───── D: addons ─────
-if (on('D')) await matrix('D-addons', ROUTES.addons, ['', '?x=1'], { may501: true })
+if (on('D')) {
+  await matrix('D-addons', ROUTES.addons, ['', '?x=1'], { may501: true })
+  // علَم البوتيك على المتجر وحده (بلا بوتيك ولا قطعة أمانة): Laravel يرسم الشاشة بخيارات البوتيك؛ AdonisJS يردّ 501 ولا يكتب
+  await q('update businesses set boutiques_enabled = true where id = 2')
+  try { await both('D-addons-flag', 'admin_b بعلَم boutiques_enabled', await jarOf('admin_b'), ROUTES.addons, { may501: true }); const r = await get(N, await jarOf('admin_b'), ROUTES.addons); check('D-addons-flag', 'AdonisJS يردّ 501 للمتجر الذي يؤوي بوتيكًا ولو بلا بوتيك', r.status === 501, { s: r.status }) }
+  finally { await q('update businesses set boutiques_enabled = false where id = 2') }
+}
 // ───── P: /admin/products ─────
 const PQ = ['', '?q=ورد', '?q=T5-BULK', '?q=bulk 1', '?q=628', '?q=Plain rose', '?q=احمر', '?q=أحمر', '?q=جوري أحمر', '?q=RED damask', '?q=%25', '?q=_', '?q=a!b', '?category=T5 ورود', '?category=T5 هدايا', '?category=0', '?category=nope', '?status=active', '?status=inactive', '?status=other', '?stock=منخفض', '?stock=نفد المخزون', '?stock=متوفر', '?stock=0', '?stock=bogus', '?stock=راكد', '?sort=name&dir=asc', '?sort=price&dir=desc', '?sort=cost&dir=asc', '?sort=qty', '?sort=active&dir=asc', '?sort=bogus', '?page=2', '?page=4', '?page=0', '?page=99', '?q=T5&page=2&sort=qty&dir=asc', '?boutique=own', '?boutique=1', '?boutique=abc', '?q=ورد&category=T5 ورود&status=active&stock=متوفر&sort=price&dir=desc&page=1', '?q[]=x', '?a.b=1']
 if (on('P')) await matrix('P-products', ROUTES.products, PQ, { may501: true })

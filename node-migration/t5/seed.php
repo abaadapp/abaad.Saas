@@ -107,6 +107,11 @@ for ($i = 1; $i <= 30; $i++) {
     $id = $product(1, sprintf('T5-BULK-%02d', $i), "صنف مجمّع $i (T5)", $i % 3 === 0 ? "Bulk item $i (T5)" : null, ['quantity' => $i * 3, 'alert_qty' => 20, 'cost' => number_format($i / 8, 3, '.', ''), 'price' => number_format($i * 0.75, 3, '.', ''), 'category_id' => $i % 2 ? $c1 : $c2]);
     $spread(1, $id, [$i * 2, $i]);
 }
+// أسماء لاتينيّة بحالات حروف مختلطة: يفرّق ترتيبُ Collator('ar') عن ترتيب البايتات (Zebra قبل apple في البايتات وبعدها في Collator)
+foreach ([['T5-CASE-1', 'Zebra bouquet (T5)'], ['T5-CASE-2', 'apple bouquet (T5)'], ['T5-CASE-3', 'Banana bouquet (T5)'], ['T5-CASE-4', 'ورد أبيض (T5)'], ['T5-CASE-5', 'Éclair (T5)']] as [$sku, $nm]) {
+    $id = $product(1, $sku, $nm, null, ['quantity' => 5, 'cost' => '1.000']);
+    $spread(1, $id, [3, 2]);
+}
 DB::table('product_variants')->insert([
     ['business_id' => 1, 'product_id' => $p['variants'], 'name' => 'صغير', 'name_en' => 'Small', 'sku' => 'T5-V-S', 'price' => '12.000', 'active' => true, 'sort_order' => 1, 'created_at' => $now, 'updated_at' => $now, 'deleted_at' => null],
     ['business_id' => 1, 'product_id' => $p['variants'], 'name' => 'كبير', 'name_en' => 'Large', 'sku' => 'T5-V-L', 'price' => '18.000', 'active' => true, 'sort_order' => 2, 'created_at' => $now, 'updated_at' => $now, 'deleted_at' => null],

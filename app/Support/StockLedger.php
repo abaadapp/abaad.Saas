@@ -217,10 +217,11 @@ class StockLedger
         string $type,
         ?string $employeeName = null,
         ?string $note = null,
-    ): void {
+        bool $post = true,
+    ): ?InventoryMovement {
         // وصفرٌ ليس حركة: من حفظ الشاشة بلا تغيير لا يُقيَّد له شيء
         if ($delta === 0 || ! $product->tracksStock()) {
-            return;
+            return null;
         }
 
         $movement = InventoryMovement::create([
@@ -236,16 +237,24 @@ class StockLedger
             'note' => $note,
         ]);
 
+        /*
+         * `$post = false`: الحركةُ تُكتب ولا قيدَ لها — لمن يعكس قيودَ حركاتٍ سابقةٍ بأعيانها
+         * (`Ledger::reverse`) فلا يُقيَّد العكسُ مرّتين ولا بتكلفةٍ غير تكلفة يومه.
+         */
+        if (! $post) {
+            return $movement;
+        }
+
         // وقطعةُ الأمانة كميةٌ لا مخزونُ المحلّ — فلا قيدَ 1400 لها، ولو حملت بطاقتُها تكلفةً (`StockLosses::consigned`)
         if ($type === self::MANUAL && StockLosses::consigned($product, $delta, null, __('تعديل يدوي: ').$product->name.($note !== null && trim($note) !== '' ? ' — '.$note : ''), now(), $branchId, auth()->id(), $employeeName, $movement)) {
-            return;
+            return $movement;
         }
 
         $value = round(abs($delta) * (float) $product->cost, 3);
 
         /* وصنفٌ بلا تكلفةٍ لا قيدَ له: لا مبلغَ يُقيَّد — كما في شاشة التسويات */
         if ($value <= 0) {
-            return;
+            return $movement;
         }
 
         $label = $product->name.($note !== null && trim($note) !== '' ? ' — '.$note : '');
@@ -265,7 +274,7 @@ class StockLedger
                 $movement,
             );
 
-            return;
+            return $movement;
         }
 
         if ($type === self::MANUAL) {
@@ -282,6 +291,8 @@ class StockLedger
                 $movement,
             );
         }
+
+        return $movement;
     }
 
     /** نوع الحركة حين تُستهلك مكوّناتٌ لصنع باقة */

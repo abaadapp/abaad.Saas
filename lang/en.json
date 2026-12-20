@@ -14027,5 +14027,14 @@
     "الطبيعة والفرع": "Nature and branch",
     "الاعتماد والسداد": "Approval and payment",
     "اختر الصنف": "Choose the product",
-    "الكمية يجب أن تكون عددًا صحيحًا أكبر من صفر": "Quantity must be a whole number greater than zero"
+    "الكمية يجب أن تكون عددًا صحيحًا أكبر من صفر": "Quantity must be a whole number greater than zero",
+    "مشتريات تدخل الربح (تشغيلية ومباشرة): المدفوع": "Purchases that enter profit (operating and direct): paid",
+    "مشتريات تدخل الربح (تشغيلية ومباشرة): المتبقي": "Purchases that enter profit (operating and direct): remaining",
+    "مشتريات مخزونية (لا تدخل الربح حتى البيع): الإجمالي": "Stock purchases (not in profit until sold): total",
+    "مشتريات مخزونية (لا تدخل الربح حتى البيع): المدفوع": "Stock purchases (not in profit until sold): paid",
+    "مشتريات مخزونية (لا تدخل الربح حتى البيع): المتبقي": "Stock purchases (not in profit until sold): remaining",
+    "إجمالي المدفوع في الفترة (يدخل الربح)": "Total paid in the period (enters profit)",
+    "إجمالي المستحق في الفترة (يدخل الربح)": "Total due in the period (enters profit)",
+    "غير مصنَّف (مخزون)": "Unclassified (stock)",
+    "يبدو أن هذا المصروف يغطي سندات موردين سُجّلت وظهرت في المصروفات الشهرية — تسجيله قد يحتسب الثمن مرتين.": "This expense seems to cover supplier invoices that are already recorded and shown in the monthly expenses — recording it may count the price twice."
 }

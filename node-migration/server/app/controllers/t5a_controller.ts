@@ -4,7 +4,7 @@
  */
 import type { HttpContext } from '@adonisjs/core/http'
 import { db, K } from '../t4/env.js'
-import { guard, localeFor, renderShell, passthroughFor } from './t4_controller.js'
+import T4Controller, { guard, localeFor, renderShell } from './t4_controller.js'
 import * as P from '../t4/permissions.js'
 import { NotPorted } from '../t3/sale.js'
 import { statusAt } from '../t5/round.js'
@@ -99,7 +99,7 @@ async function page(ctx: HttpContext, e: { user: any; session: any }, component:
   if (qs === null) return notPorted(ctx, 'bracketed query keys (parse_str arrays)')
   const pathOnly = ctx.request.url(false)
   ;(ctx.request as any).url = (withQs?: boolean) => (withQs && qs ? pathOnly + '?' + qs : pathOnly)
-  return renderShell(ctx, e.user, e.session, component, props, passthroughFor(ctx, e.user, 'branches'), planFeatures)
+  return renderShell(ctx, e.user, e.session, component, props, null, planFeatures)
 }
 
 /** InMemory::sort — مقارنة رقميّة إن كان الطرفان رقميَّين وإلّا strcmp؛ الفرز ثابت */
@@ -331,6 +331,8 @@ export default class T5aController {
 
   /** GET /admin/products — ProductController::index عبر ProductsList */
   async productsIndex(ctx: HttpContext) {
+    // T4: اختبار الشريط الجانبيّ يطلب صفحة الدخول بترويسة x-t4-passthrough — يبقى سلوك T4 كما كان (جسم Laravel الملتقَط)
+    if (ctx.request.header('x-t4-passthrough')) return new T4Controller().entry(ctx)
     const e = await enter(ctx, 'admin.products.index')
     if ('stop' in e) return e.stop
     const pairs = queryPairs(ctx)

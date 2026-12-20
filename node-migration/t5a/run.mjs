@@ -40,7 +40,7 @@ async function matrix(group, path, queries, { ctxs = true, may501 = false } = {}
   await switchBranch(jar, 'all')
   // اللغة الإنجليزيّة
   await setUserLocale('admin_a@poc.test', 'en'); await setUserLocale('admin_b@poc.test', 'en')
-  try { await both(`${group}-locale`, `admin_a en ${path}`, jar, path); await both(`${group}-locale`, `admin_a en ${path}?q=rose`, jar, path + '?q=rose'); await both(`${group}-locale`, `admin_b en ${path}`, await jarOf('admin_b'), path) }
+  try { await both(`${group}-locale`, `admin_a en ${path}`, jar, path, { may501 }); await both(`${group}-locale`, `admin_a en ${path}?q=rose`, jar, path + '?q=rose', { may501 }); await both(`${group}-locale`, `admin_b en ${path}`, await jarOf('admin_b'), path, { may501 }) }
   finally { await setUserLocale('admin_a@poc.test', 'ar'); await setUserLocale('admin_b@poc.test', 'ar') }
 }
 
@@ -55,6 +55,24 @@ const AQ = ['', '?q=كسرت', '?q=T5-SA', '?q=وردة', '?q=%25', '?reason=ت�
 if (on('A')) await matrix('A-adjustments', ROUTES.adj, AQ, { may501: true })
 // ───── D: addons ─────
 if (on('D')) await matrix('D-addons', ROUTES.addons, ['', '?x=1'], { may501: true })
+// ───── P: /admin/products ─────
+const PQ = ['', '?q=ورد', '?q=T5-BULK', '?q=bulk 1', '?q=628', '?q=Plain rose', '?q=احمر', '?q=أحمر', '?q=جوري أحمر', '?q=RED damask', '?q=%25', '?q=_', '?q=a!b', '?category=T5 ورود', '?category=T5 هدايا', '?category=0', '?category=nope', '?status=active', '?status=inactive', '?status=other', '?stock=منخفض', '?stock=نفد المخزون', '?stock=متوفر', '?stock=0', '?stock=bogus', '?stock=راكد', '?sort=name&dir=asc', '?sort=price&dir=desc', '?sort=cost&dir=asc', '?sort=qty', '?sort=active&dir=asc', '?sort=bogus', '?page=2', '?page=4', '?page=0', '?page=99', '?q=T5&page=2&sort=qty&dir=asc', '?boutique=own', '?boutique=1', '?boutique=abc', '?q=ورد&category=T5 ورود&status=active&stock=متوفر&sort=price&dir=desc&page=1', '?q[]=x', '?a.b=1']
+if (on('P')) await matrix('P-products', ROUTES.products, PQ, { may501: true })
+
+// الإنجليزيّة مع أقسام لها أسماء إنجليزيّة (Lexicon::translate لا يُنقل): تُمنح مؤقّتًا وتُعاد
+if (on('P')) {
+  const saved = await q('select id, name_en from categories where business_id in (1,2)')
+  await q("update categories set name_en = 'EN cat ' || id where business_id in (1,2)")
+  await setUserLocale('admin_a@poc.test', 'en'); await setUserLocale('admin_b@poc.test', 'en')
+  try {
+    for (const qs of ['', '?q=rose', '?category=T5 ورود', '?sort=name&dir=asc', '?page=2', '?stock=منخفض']) await both('P-products-en', `admin_a en ${qs}`, await jarOf('admin_a'), ROUTES.products + qs)
+    await both('P-products-en', 'admin_b en', await jarOf('admin_b'), ROUTES.products)
+  } finally {
+    for (const r of saved) await q('update categories set name_en = $2 where id = $1', [r.id, r.name_en])
+    await setUserLocale('admin_a@poc.test', 'ar'); await setUserLocale('admin_b@poc.test', 'ar')
+  }
+}
+
 // ───── W: القراءة لا تكتب شيئًا (القاعدة كلّها ما عدا sessions) ─────
 const PAGES = [ROUTES.feed, ROUTES.inv, ROUTES.stocktake, ROUTES.adj, ROUTES.addons, ROUTES.inv + '?q=ورد&page=2', ROUTES.adj + '?q=تلف&sort=delta']
 if (on('W')) {

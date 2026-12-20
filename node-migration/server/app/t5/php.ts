@@ -22,8 +22,8 @@ export function resolvePage(v: string | undefined): number {
   return 1
 }
 
-/** http_build_query لمفاتيح ونصوص مسطّحة بالترتيب المُدخَل */
-export const buildQuery = (pairs: Array<[string, string | null]>) => pairs.filter(([, v]) => v !== null).map(([k, v]) => `${urlencode(k)}=${urlencode(v as string)}`).join('&')
+/** Arr::query = http_build_query(PHP_QUERY_RFC3986) لمفاتيح ونصوص مسطّحة بالترتيب المُدخَل */
+export const buildQuery = (pairs: Array<[string, string | null]>) => pairs.filter(([, v]) => v !== null).map(([k, v]) => `${rawurlencode(k)}=${rawurlencode(v as string)}`).join('&')
 
 export type Meta = { current_page: number; last_page: number; from: number | null; to: number | null; total: number; prev_page_url: string | null; next_page_url: string | null }
 

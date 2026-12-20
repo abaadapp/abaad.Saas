@@ -1,6 +1,6 @@
 PASS  t4  (71 كما المتوقَّع)
 PASS  t4b  (83 كما المتوقَّع)
-FAIL  t4c  (نجح 27 والمتوقَّع 28 — results/t4c.log)
+PASS  t4c  (28 كما المتوقَّع)
 PASS  t2
 PASS  t3
 PASS  t3b

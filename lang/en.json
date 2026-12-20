@@ -13899,5 +13899,6 @@
     "الرفّ لا يحمل ما يُسوّى": "The shelf does not hold enough to adjust",
     "لا صنفَ على الرفّ لهذا البيع": "No item on the shelf for this sale",
     "إيداع مبيعات الأسبوع في البنك": "Deposit of the week's sales in the bank",
-    "البريد :email مستخدمٌ لحسابٍ آخر.": "The email :email is already used by another account."
+    "البريد :email مستخدمٌ لحسابٍ آخر.": "The email :email is already used by another account.",
+    "لا يكفي رصيد الفرع «:branch» للمنتج «:product»: فيه :have وهذا التعديل ينقص :need. غيّر الفرع الحالي إلى فرعٍ يحوي الكمية أو انقل المخزون بين الفروع أوّلًا.": "The branch «:branch» does not hold enough of «:product»: it has :have and this change removes :need. Switch the current branch to one that has the quantity, or transfer stock between branches first."
 }

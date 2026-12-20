@@ -1,0 +1,461 @@
+{
+ "summary": {
+  "killed": 38,
+  "survived": 2,
+  "invalid": 0,
+  "total": 40
+ },
+ "results": [
+  {
+   "id": "cp1",
+   "file": "node-migration/server/app/t3d/period.ts",
+   "what": "the closing day itself is treated as open",
+   "suites": [
+    "P"
+   ],
+   "status": "killed",
+   "by": "t3d P (closed periods): P shop 1 — cash sale with books closed through today — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "seconds": 15
+  },
+  {
+   "id": "cp2",
+   "file": "node-migration/server/app/t3d/period.ts",
+   "what": "on equal dates the books message wins over the VAT one",
+   "suites": [
+    "P"
+   ],
+   "status": "killed",
+   "by": "t3d P (closed periods): P shop 1 — credit sale with a part paid now, books and VAT both closed today — same response body, byte for byte",
+   "seconds": 25
+  },
+  {
+   "id": "cp3",
+   "file": "node-migration/server/app/t3/sale.ts",
+   "what": "Ledger::post no longer asks whether the period is open",
+   "suites": [
+    "P"
+   ],
+   "status": "killed",
+   "by": "t3d P (closed periods): P shop 1 — cash sale with books closed through today — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "seconds": 15
+  },
+  {
+   "id": "cp4",
+   "file": "node-migration/server/app/t3d/ledger.ts",
+   "what": "a reversal (cancel or return) ignores a closed period",
+   "suites": [
+    "P",
+    "R"
+   ],
+   "status": "survived",
+   "by": null,
+   "seconds": 145,
+   "note": "معادلة: فحص الفترة نفسه يجري عند إعادة الترحيل بالتاريخ ذاته (اليوم) في sale.ts post()، وفي الإلغاء عند cancel.ts:181"
+  },
+  {
+   "id": "cp5",
+   "file": "node-migration/server/app/t3c/cancel.ts",
+   "what": "a VAT-filed sale can still be cancelled",
+   "suites": [
+    "P"
+   ],
+   "status": "killed",
+   "by": "t3d P (closed periods): P shop 1 — cancelling a sale: VAT filed through today — same toast",
+   "seconds": 30
+  },
+  {
+   "id": "cp6",
+   "file": "node-migration/server/app/t3d/period.ts",
+   "what": "the refusal names the closing date instead of the entry date",
+   "suites": [
+    "P"
+   ],
+   "status": "killed",
+   "by": "t3d P (closed periods): P shop 1 — cash sale with books closed through tomorrow — same rows written, column for column",
+   "seconds": 16,
+   "first_run": "invalid"
+  },
+  {
+   "id": "cc1",
+   "file": "node-migration/server/app/t3d/billed.ts",
+   "what": "the credit note carries no tax",
+   "suites": [
+    "C"
+   ],
+   "status": "killed",
+   "by": "t3d C (cancel of an invoiced credit sale): C shop 1 — cancel a credit sale with an invoice, no collection — same rows written, column for column",
+   "seconds": 15
+  },
+  {
+   "id": "cc2",
+   "file": "node-migration/server/app/t3d/billed.ts",
+   "what": "no credit note is issued when an invoiced order is cancelled",
+   "suites": [
+    "C"
+   ],
+   "status": "killed",
+   "by": "t3d C (cancel of an invoiced credit sale): C shop 1 — cancel a credit sale with an invoice, no collection — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "seconds": 15
+  },
+  {
+   "id": "cc3",
+   "file": "node-migration/server/app/t3d/billed.ts",
+   "what": "the invoice may be smaller than the cancelled order",
+   "suites": [
+    "C"
+   ],
+   "status": "killed",
+   "by": "t3d C (cancel of an invoiced credit sale): C shop 1 — the invoice cannot cover the order: refused with a message — same toast",
+   "seconds": 28
+  },
+  {
+   "id": "cc4",
+   "file": "node-migration/server/app/t3d/billed.ts",
+   "what": "the invoice tax may be smaller than the order tax",
+   "suites": [
+    "C"
+   ],
+   "status": "killed",
+   "by": "t3d C (cancel of an invoiced credit sale): C shop 1 — the invoice tax cannot cover the order tax — same toast",
+   "seconds": 28
+  },
+  {
+   "id": "cc5",
+   "file": "node-migration/server/app/t3d/billed.ts",
+   "what": "the credit-note amount ignores what was already collected",
+   "suites": [
+    "C"
+   ],
+   "status": "killed",
+   "by": "t3d C (cancel of an invoiced credit sale): C shop 1 — cancel after a part payment at the till — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "seconds": 17
+  },
+  {
+   "id": "cc6",
+   "file": "node-migration/server/app/t3c/cancel.ts",
+   "what": "wrong payment status expected for an invoiced credit sale",
+   "suites": [
+    "C"
+   ],
+   "status": "killed",
+   "by": "t3d C (cancel of an invoiced credit sale): C shop 1 — cancel a credit sale with an invoice, no collection — ported",
+   "seconds": 15
+  },
+  {
+   "id": "cc7",
+   "file": "node-migration/server/app/t3c/cancel.ts",
+   "what": "the invoice refusal is not asked again under the shop lock",
+   "suites": [
+    "C"
+   ],
+   "status": "survived",
+   "by": null,
+   "seconds": 45,
+   "note": "سباق فقط: فحص الفاتورة تحت القفل لا يظهر إلا إن تغيّرت الفاتورة بين الفحص الأوّل والقفل (نافذة ميلّي ثوانٍ)؛ لا يُقتل بلا حقن تأخير"
+  },
+  {
+   "id": "cx1",
+   "file": "node-migration/server/app/t3c/cancel.ts",
+   "what": "redeemed points are not given back on cancel",
+   "suites": [
+    "D"
+   ],
+   "status": "killed",
+   "by": "t3c D (cash cancel): D shop 1 — cancelling gives the redeemed points back — same rows written, column for column",
+   "seconds": 19
+  },
+  {
+   "id": "cx2",
+   "file": "node-migration/server/app/t3c/cancel.ts",
+   "what": "earned points are taken back even when the customer already spent them",
+   "suites": [
+    "D",
+    "X"
+   ],
+   "status": "killed",
+   "by": "t3c D (cash cancel): D shop 1 — cancelling when the customer already spent the points: only what is left is taken back — same rows written, column for column",
+   "seconds": 18,
+   "first_run": "survived"
+  },
+  {
+   "id": "cx3",
+   "file": "node-migration/server/app/t3c/cancel.ts",
+   "what": "the shelf gets back one unit too few",
+   "suites": [
+    "D"
+   ],
+   "status": "killed",
+   "by": "t3c D (cash cancel): D shop 1 — owner cancels a plain cash sale — same rows written, column for column",
+   "seconds": 15
+  },
+  {
+   "id": "cx4",
+   "file": "node-migration/server/app/t3c/cancel.ts",
+   "what": "the coupon use is not released",
+   "suites": [
+    "D"
+   ],
+   "status": "killed",
+   "by": "t3c D (cash cancel): D shop 1 — cancelling frees the coupon use and the redemption — same rows written, column for column",
+   "seconds": 18
+  },
+  {
+   "id": "cx5",
+   "file": "node-migration/server/app/t3c/cancel.ts",
+   "what": "the reversal does not flip debit and credit",
+   "suites": [
+    "D"
+   ],
+   "status": "killed",
+   "by": "t3c D (cash cancel): D shop 1 — owner cancels a plain cash sale — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "seconds": 15
+  },
+  {
+   "id": "cx6",
+   "file": "node-migration/server/app/t3c/cancel.ts",
+   "what": "the correction row has the wrong kind",
+   "suites": [
+    "D"
+   ],
+   "status": "killed",
+   "by": "t3c D (cash cancel): D shop 1 — owner cancels a plain cash sale — same rows written, column for column",
+   "seconds": 15
+  },
+  {
+   "id": "co1",
+   "file": "node-migration/server/app/t3c/collect.ts",
+   "what": "allocation is no longer oldest-due-first",
+   "suites": [
+    "B"
+   ],
+   "status": "killed",
+   "by": "t3c B/K (collections): B shop 1 — a collection with no invoice spreads over the oldest due first — same toast",
+   "seconds": 23,
+   "first_run": "survived"
+  },
+  {
+   "id": "co2",
+   "file": "node-migration/server/app/t3c/collect.ts",
+   "what": "a collection may exceed what the invoice still owes",
+   "suites": [
+    "B"
+   ],
+   "status": "killed",
+   "by": "t3c B/K (collections): B shop 1 — leave-excess keeps the extra as a credit for the customer — same toast",
+   "seconds": 21
+  },
+  {
+   "id": "co3",
+   "file": "node-migration/server/app/t3c/collect.ts",
+   "what": "one baisa is left over after each allocation",
+   "suites": [
+    "B"
+   ],
+   "status": "killed",
+   "by": "t3c B/K (collections): B shop 1 — a collection that covers the first-due invoice and part of the next — same toast",
+   "seconds": 23,
+   "first_run": "survived"
+  },
+  {
+   "id": "co4",
+   "file": "node-migration/server/app/t3c/collect.ts",
+   "what": "the identical-collection warning is dropped",
+   "suites": [
+    "B"
+   ],
+   "status": "killed",
+   "by": "t3c B/K (collections): K shop 1 — a different key with the same details within ten minutes asks first (409 → duplicate) — same toast",
+   "seconds": 25,
+   "first_run": "invalid"
+  },
+  {
+   "id": "co5",
+   "file": "node-migration/server/app/t3c/collect.ts",
+   "what": "the receipt entry has debit and credit flipped",
+   "suites": [
+    "B"
+   ],
+   "status": "killed",
+   "by": "t3c B/K (collections): B shop 1 — partial collection on an overdue invoice — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "seconds": 18
+  },
+  {
+   "id": "rt1",
+   "file": "node-migration/server/app/t3d/ret.ts",
+   "what": "the product shelf gets back one unit too few",
+   "suites": [
+    "R"
+   ],
+   "status": "killed",
+   "by": "t3d R (partial returns): R shop 1 — return one of four — same rows written, column for column",
+   "seconds": 15
+  },
+  {
+   "id": "rt2",
+   "file": "node-migration/server/app/t3d/ret.ts",
+   "what": "stock goes back to the wrong branch",
+   "suites": [
+    "R"
+   ],
+   "status": "killed",
+   "by": "t3d R (partial returns): R shop 2 — return one of four — same status",
+   "seconds": 28
+  },
+  {
+   "id": "rt3",
+   "file": "node-migration/server/app/t3d/ret.ts",
+   "what": "redeemed points are not given back on a partial return",
+   "suites": [
+    "R"
+   ],
+   "status": "killed",
+   "by": "t3d R (partial returns): R shop 1 — first return of a redeemed sale pins the basis and gives points back — same rows written, column for column",
+   "seconds": 21
+  },
+  {
+   "id": "rt4",
+   "file": "node-migration/server/app/t3d/ret.ts",
+   "what": "points kept are rounded down instead of up",
+   "suites": [
+    "R"
+   ],
+   "status": "killed",
+   "by": "t3d R (partial returns): R shop 1 — first return of a redeemed sale pins the basis and gives points back — same rows written, column for column",
+   "seconds": 21
+  },
+  {
+   "id": "rt5",
+   "file": "node-migration/server/app/t3d/ret.ts",
+   "what": "the correction row has the wrong kind",
+   "suites": [
+    "R"
+   ],
+   "status": "killed",
+   "by": "t3d R (partial returns): R shop 1 — return one of four — same rows written, column for column",
+   "seconds": 15
+  },
+  {
+   "id": "rt6",
+   "file": "node-migration/server/app/t3d/ret.ts",
+   "what": "an invoiced order can be corrected line by line",
+   "suites": [
+    "R"
+   ],
+   "status": "killed",
+   "by": "t3d R (partial returns): R shop 1 — billed order and an unchanged quantity: the invoice refusal comes first — same error messages",
+   "seconds": 59,
+   "first_run": "survived"
+  },
+  {
+   "id": "rt7",
+   "file": "node-migration/server/app/t3d/ret.ts",
+   "what": "an old invoice can be corrected",
+   "suites": [
+    "R"
+   ],
+   "status": "killed",
+   "by": "t3d R (partial returns): R shop 1 — the day of the invoice has ended — same toast",
+   "seconds": 55
+  },
+  {
+   "id": "rt8",
+   "file": "node-migration/server/app/t3d/ret.ts",
+   "what": "earned points are taken back below zero",
+   "suites": [
+    "R"
+   ],
+   "status": "killed",
+   "by": "t3d R (partial returns): R shop 1 — the customer spent his points: only what he has is taken back — same rows written, column for column",
+   "seconds": 20
+  },
+  {
+   "id": "rt9",
+   "file": "node-migration/server/app/t3d/ret.ts",
+   "what": "a line changed by another device is overwritten (lost update)",
+   "suites": [
+    "R",
+    "X"
+   ],
+   "status": "killed",
+   "by": "t3d X (races): X double submit of the same return, both on AdonisJS, shop 1 — written once, no server error",
+   "seconds": 102
+  },
+  {
+   "id": "rt10",
+   "file": "node-migration/server/app/t3d/ret.ts",
+   "what": "the last line of an invoice can be deleted",
+   "suites": [
+    "R"
+   ],
+   "status": "killed",
+   "by": "t3d R (partial returns): R shop 1 — deleting the last line is refused — same toast",
+   "seconds": 17
+  },
+  {
+   "id": "rt11",
+   "file": "node-migration/server/app/t3d/ret.ts",
+   "what": "tax is rounded to hundredths instead of thousandths",
+   "suites": [
+    "R"
+   ],
+   "status": "killed",
+   "by": "t3d R (partial returns): R shop 1 — return one of four — same toast",
+   "seconds": 15
+  },
+  {
+   "id": "rt12",
+   "file": "node-migration/server/app/t3d/ledger.ts",
+   "what": "the re-posted sale entry credits the cash side",
+   "suites": [
+    "R"
+   ],
+   "status": "killed",
+   "by": "t3d R (partial returns): R shop 1 — return one of four — same status",
+   "seconds": 15
+  },
+  {
+   "id": "rt13",
+   "file": "node-migration/server/app/t3d/ledger.ts",
+   "what": "the cost entry is not re-posted after a return",
+   "suites": [
+    "R"
+   ],
+   "status": "killed",
+   "by": "t3d R (partial returns): R shop 1 — return one of four — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "seconds": 15
+  },
+  {
+   "id": "rt14",
+   "file": "node-migration/server/app/t3d/ret.ts",
+   "what": "the customer balance moves the wrong way when points are given back",
+   "suites": [
+    "R"
+   ],
+   "status": "killed",
+   "by": "t3d R (partial returns): R shop 1 — first return of a redeemed sale pins the basis and gives points back — same rows written, column for column",
+   "seconds": 21
+  },
+  {
+   "id": "rt15",
+   "file": "node-migration/server/app/t3d/ret.ts",
+   "what": "a draft invoice no longer blocks line corrections (wrong invoice status)",
+   "suites": [
+    "R"
+   ],
+   "status": "killed",
+   "by": "t3d R (partial returns): R shop 1 — a return on an order whose invoice is a draft (compared) — same toast",
+   "seconds": 59
+  },
+  {
+   "id": "rt16",
+   "file": "node-migration/server/app/t3d/ret.ts",
+   "what": "the old sale entries are not reversed before re-posting",
+   "suites": [
+    "R"
+   ],
+   "status": "killed",
+   "by": "t3d R (partial returns): R shop 1 — return one of four — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "seconds": 15
+  }
+ ]
+}

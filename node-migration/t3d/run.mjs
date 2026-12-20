@@ -225,6 +225,7 @@ if (want('R')) for (const bid of [1, 2]) {
   const cr = await mk('a credit sale with an invoice', [item(bid, 'ROSE', 3), item(bid, 'THIRD', 2)], { credit: true, customer_id: c.CREDIT.id })
   if (cr) {
     await edit('R', `shop ${bid} — a return on an order that has a customer invoice is refused`, a, bid, cr, 0, 1, {}, { keep: 'none', expect: refusedOn('R', `shop ${bid} billed`, 'quantity') })
+    await edit('R', `shop ${bid} — billed order and an unchanged quantity: the invoice refusal comes first`, a, bid, cr, 0, 3, {}, { keep: 'none', expect: refusedOn('R', `shop ${bid} billed first`, 'quantity') })
     const inv = await invoiceByOrder(bid, cr)
     await q(`update customer_invoices set status = 'مسودة' where id = $1`, [inv.id])
     await edit('R', `shop ${bid} — a return on an order whose invoice is a draft (compared)`, a, bid, cr, 0, 1, {}, { keep: 'none' })

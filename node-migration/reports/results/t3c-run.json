@@ -1,17 +1,17 @@
 {
  "summary": {
-  "total": 1680,
-  "passed": 1680,
+  "total": 1750,
+  "passed": 1750,
   "failed": 0,
-  "seconds": 215,
-  "timing_ms": 214803,
+  "seconds": 222,
+  "timing_ms": 222269,
   "groups": {
    "A": {
     "passed": 322,
     "failed": 0
    },
    "N": {
-    "passed": 20,
+    "passed": 16,
     "failed": 0
    },
    "K": {
@@ -23,7 +23,7 @@
     "failed": 0
    },
    "B": {
-    "passed": 568,
+    "passed": 600,
     "failed": 0
    },
    "P": {
@@ -31,7 +31,7 @@
     "failed": 0
    },
    "D": {
-    "passed": 247,
+    "passed": 289,
     "failed": 0
    },
    "L": {
@@ -2699,6 +2699,86 @@
   },
   {
    "group": "B",
+   "name": "setup shop 1 — created last but due first (allocation order) — undo restores the database exactly",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "setup shop 1 — created last but due first (allocation order) — same status",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "setup shop 1 — created last but due first (allocation order) — same response body, byte for byte",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "setup shop 1 — created last but due first (allocation order) — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "setup shop 1 — created last but due first (allocation order) — same rows written, column for column",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "setup shop 1 — created last but due first (allocation order) — same orders.document_snapshot text",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "setup shop 1 — created last but due first (allocation order) — same customer_invoices.document_snapshot text",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "setup shop 1 — created last but due first (allocation order): invoice exists",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 1 — a collection that covers the first-due invoice and part of the next — undo restores the database exactly",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 1 — a collection that covers the first-due invoice and part of the next — same status",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 1 — a collection that covers the first-due invoice and part of the next — same redirect",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 1 — a collection that covers the first-due invoice and part of the next — same toast",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 1 — a collection that covers the first-due invoice and part of the next — same error messages",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 1 — a collection that covers the first-due invoice and part of the next — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 1 — a collection that covers the first-due invoice and part of the next — same rows written, column for column",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 1 — two allocations written",
+   "ok": true
+  },
+  {
+   "group": "B",
    "name": "shop 1 — a collection with no invoice spreads over the oldest due first — undo restores the database exactly",
    "ok": true
   },
@@ -4240,6 +4320,86 @@
   {
    "group": "B",
    "name": "shop 2 — leave-excess without an invoice is ignored (written like a plain collection) — same rows written, column for column",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "setup shop 2 — created last but due first (allocation order) — undo restores the database exactly",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "setup shop 2 — created last but due first (allocation order) — same status",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "setup shop 2 — created last but due first (allocation order) — same response body, byte for byte",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "setup shop 2 — created last but due first (allocation order) — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "setup shop 2 — created last but due first (allocation order) — same rows written, column for column",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "setup shop 2 — created last but due first (allocation order) — same orders.document_snapshot text",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "setup shop 2 — created last but due first (allocation order) — same customer_invoices.document_snapshot text",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "setup shop 2 — created last but due first (allocation order): invoice exists",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 2 — a collection that covers the first-due invoice and part of the next — undo restores the database exactly",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 2 — a collection that covers the first-due invoice and part of the next — same status",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 2 — a collection that covers the first-due invoice and part of the next — same redirect",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 2 — a collection that covers the first-due invoice and part of the next — same toast",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 2 — a collection that covers the first-due invoice and part of the next — same error messages",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 2 — a collection that covers the first-due invoice and part of the next — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 2 — a collection that covers the first-due invoice and part of the next — same rows written, column for column",
+   "ok": true
+  },
+  {
+   "group": "B",
+   "name": "shop 2 — two allocations written",
    "ok": true
   },
   {
@@ -6329,6 +6489,76 @@
   },
   {
    "group": "D",
+   "name": "shop 1 — a sale to the points customer who then spends the points — undo restores the database exactly",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — a sale to the points customer who then spends the points — same status",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — a sale to the points customer who then spends the points — same response body, byte for byte",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — a sale to the points customer who then spends the points — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — a sale to the points customer who then spends the points — same rows written, column for column",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — a sale to the points customer who then spends the points — same orders.document_snapshot text",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — cancelling when the customer already spent the points: only what is left is taken back — undo restores the database exactly",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — cancelling when the customer already spent the points: only what is left is taken back — same status",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — cancelling when the customer already spent the points: only what is left is taken back — same redirect",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — cancelling when the customer already spent the points: only what is left is taken back — same toast",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — cancelling when the customer already spent the points: only what is left is taken back — same error messages",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — cancelling when the customer already spent the points: only what is left is taken back — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — cancelling when the customer already spent the points: only what is left is taken back — same rows written, column for column",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 spent points — cancelled with a success toast",
+   "ok": true
+  },
+  {
+   "group": "D",
    "name": "shop 1 — a sale with a coupon and the points customer — undo restores the database exactly",
    "ok": true
   },
@@ -6848,13 +7078,38 @@
    "ok": true
   },
   {
-   "group": "N",
-   "name": "shop 1 — cancelling an order on a customer invoice (not ported) — undo restores the database exactly",
+   "group": "D",
+   "name": "shop 1 — cancelling an order on a customer invoice (ported in T3D, compared) — undo restores the database exactly",
    "ok": true
   },
   {
-   "group": "N",
-   "name": "shop 1 — cancelling an order on a customer invoice (not ported) — refused as not ported (501) and nothing written",
+   "group": "D",
+   "name": "shop 1 — cancelling an order on a customer invoice (ported in T3D, compared) — same status",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — cancelling an order on a customer invoice (ported in T3D, compared) — same redirect",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — cancelling an order on a customer invoice (ported in T3D, compared) — same toast",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — cancelling an order on a customer invoice (ported in T3D, compared) — same error messages",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — cancelling an order on a customer invoice (ported in T3D, compared) — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 1 — cancelling an order on a customer invoice (ported in T3D, compared) — same rows written, column for column",
    "ok": true
   },
   {
@@ -7050,6 +7305,76 @@
   {
    "group": "D",
    "name": "shop 2 again — cancelled with a success toast",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — a sale to the points customer who then spends the points — undo restores the database exactly",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — a sale to the points customer who then spends the points — same status",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — a sale to the points customer who then spends the points — same response body, byte for byte",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — a sale to the points customer who then spends the points — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — a sale to the points customer who then spends the points — same rows written, column for column",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — a sale to the points customer who then spends the points — same orders.document_snapshot text",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — cancelling when the customer already spent the points: only what is left is taken back — undo restores the database exactly",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — cancelling when the customer already spent the points: only what is left is taken back — same status",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — cancelling when the customer already spent the points: only what is left is taken back — same redirect",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — cancelling when the customer already spent the points: only what is left is taken back — same toast",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — cancelling when the customer already spent the points: only what is left is taken back — same error messages",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — cancelling when the customer already spent the points: only what is left is taken back — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — cancelling when the customer already spent the points: only what is left is taken back — same rows written, column for column",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 spent points — cancelled with a success toast",
    "ok": true
   },
   {
@@ -7398,13 +7723,38 @@
    "ok": true
   },
   {
-   "group": "N",
-   "name": "shop 2 — cancelling an order on a customer invoice (not ported) — undo restores the database exactly",
+   "group": "D",
+   "name": "shop 2 — cancelling an order on a customer invoice (ported in T3D, compared) — undo restores the database exactly",
    "ok": true
   },
   {
-   "group": "N",
-   "name": "shop 2 — cancelling an order on a customer invoice (not ported) — refused as not ported (501) and nothing written",
+   "group": "D",
+   "name": "shop 2 — cancelling an order on a customer invoice (ported in T3D, compared) — same status",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — cancelling an order on a customer invoice (ported in T3D, compared) — same redirect",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — cancelling an order on a customer invoice (ported in T3D, compared) — same toast",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — cancelling an order on a customer invoice (ported in T3D, compared) — same error messages",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — cancelling an order on a customer invoice (ported in T3D, compared) — the reports (statement, aging, balances, trial balance) are identical to the baisa",
+   "ok": true
+  },
+  {
+   "group": "D",
+   "name": "shop 2 — cancelling an order on a customer invoice (ported in T3D, compared) — same rows written, column for column",
    "ok": true
   },
   {

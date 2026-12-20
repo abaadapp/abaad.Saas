@@ -32,7 +32,7 @@ const MUTANTS = [
   M('cp3', 't3/sale.ts', '  await assertOpen(c, bid, at)\n', '', ['P'], 'Ledger::post no longer asks whether the period is open'),
   M('cp4', 't3d/ledger.ts', "    await assertOpen(c, bid, (await c.query(`select ((now() at time zone '${K.APP_TZ}')::date)::text d`)).rows[0].d)\n", '', ['P', 'R'], 'a reversal (cancel or return) ignores a closed period'),
   M('cp5', 't3c/cancel.ts', 'if (filed !== null) return await danger(', 'if (false) return await danger(', ['P'], 'a VAT-filed sale can still be cancelled'),
-  M('cp6', 't3d/period.ts', "(through: closed, date: day }))", "(through: closed, date: closed }))", ['P'], 'the refusal names the closing date instead of the entry date'),
+  M('cp6', 't3d/period.ts', "{ through: closed, date: day }", "{ through: closed, date: closed }", ['P'], 'the refusal names the closing date instead of the entry date'),
   // ── إلغاء الآجل بفاتورة ──
   M('cc1', 't3d/billed.ts', "const tax = round3(Math.max(0, f(order.tax)))", 'const tax = 0', ['C'], 'the credit note carries no tax'),
   M('cc2', 't3d/billed.ts', '  if (amount <= 0) return\n', '  if (true) return\n', ['C'], 'no credit note is issued when an invoiced order is cancelled'),
@@ -52,7 +52,7 @@ const MUTANTS = [
   M('co1', 't3c/collect.ts', "order by due_at, id`, [bid, customer.id]", "order by id`, [bid, customer.id]", ['B'], 'allocation is no longer oldest-due-first'),
   M('co2', 't3c/collect.ts', 'const share = round3(Math.min(wanted, outstanding, left))', 'const share = round3(Math.min(wanted, left))', ['B'], 'a collection may exceed what the invoice still owes'),
   M('co3', 't3c/collect.ts', 'left = round3(left - share)', 'left = round3(left - share + 0.001)', ['B'], 'one baisa is left over after each allocation'),
-  M('co4', 't3c/collect.ts', 'if (askIfRepeated) {', 'if (false && askIfRepeated) {', ['B'], 'the identical-collection warning is dropped'),
+  M('co4', 't3c/collect.ts', 'if (askIfRepeated) {\n    const earlier', 'if (false && askIfRepeated) {\n    const earlier', ['B'], 'the identical-collection warning is dropped'),
   M('co5', 't3c/collect.ts', "[{ account: side, debit: amount }, { account: 'receivable', credit: amount }], pay.occurred_at, B.RECEIPT.SOURCE", "[{ account: side, credit: amount }, { account: 'receivable', debit: amount }], pay.occurred_at, B.RECEIPT.SOURCE", ['B'], 'the receipt entry has debit and credit flipped'),
   // ── المرتجع الجزئيّ ──
   M('rt1', 't3d/ret.ts', "await c.query(`update products set quantity = quantity + $2, updated_at = ${STAMPQ} where id = $1`, [p.id, delta])", "await c.query(`update products set quantity = quantity + $2, updated_at = ${STAMPQ} where id = $1`, [p.id, delta - 1])", ['R'], 'the product shelf gets back one unit too few'),

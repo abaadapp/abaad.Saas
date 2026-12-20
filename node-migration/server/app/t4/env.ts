@@ -57,5 +57,5 @@ export const db = new pg.Pool({
   database,
   user: onApp2 ? laravelEnv('DB_USERNAME') : 'abaad_poc',
   password: dbPassword,
-  max: 4,
+  max: Number(process.env.ABAAD_DB_POOL ?? 4),
 })

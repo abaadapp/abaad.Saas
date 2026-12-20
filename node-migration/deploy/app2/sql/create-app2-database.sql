@@ -1,6 +1,6 @@
 -- قاعدة ودور app2 — يشغّله المالك بـ`sudo -u postgres psql -f` بعد الموافقة. لا يمسّ قاعدة الإنتاج ولا أدوارها.
 -- كلمة المرور لا تُكتب هنا: تُدخَل تفاعليًّا (\password) وتوضع في /etc/abaad-app2/*.env (0600).
-CREATE ROLE abaad_app2 LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION CONNECTION LIMIT 6;
+CREATE ROLE abaad_app2 LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION CONNECTION LIMIT 4;
 \password abaad_app2
 CREATE DATABASE abaad_app2 OWNER abaad_app2 ENCODING 'UTF8';
 REVOKE CONNECT ON DATABASE abaad_app2 FROM PUBLIC;

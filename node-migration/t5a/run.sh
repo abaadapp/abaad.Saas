@@ -7,12 +7,15 @@ source "$POC/env.sh"
 cd "$POC" || exit 1
 NAME="${1:-t5a-run}"
 KEEP_AWAKE=""; command -v caffeinate >/dev/null 2>&1 && KEEP_AWAKE="caffeinate -i"
+# المرجع المحلّيّ يرتّب بـCollator إن كان php (الذي يشغّل Laravel) فيه intl (CI) وإلّا strcmp (بايتات)
+if php -r 'exit(class_exists("Collator") ? 0 : 1);' 2>/dev/null; then REF_INTL=1; else REF_INTL=0; fi
+FIRST_SORT=bytes; [ "$REF_INTL" = 1 ] && FIRST_SORT=collator
 if [ -z "$T5A_NO_RESTART" ]; then
   php t5/oracle.php > /dev/null && php t5/seed.php > /dev/null || { echo 'seed failed'; exit 1; }
-  T5_SORT_ORDER=bytes T4_SESSION_OWNER=laravel bash servers.sh restart-node > /dev/null
+  T5_SORT_ORDER=$FIRST_SORT T4_SESSION_OWNER=laravel bash servers.sh restart-node > /dev/null
 fi
 rm -f "results/${NAME}.json"
-T5_SORT_ORDER=bytes T5A_OUT="${NAME}.json" $KEEP_AWAKE node t5a/run.mjs > "results/${NAME}.log" 2>&1; E=$?
+T5_SORT_ORDER=$FIRST_SORT T5A_OUT="${NAME}.json" $KEEP_AWAKE node t5a/run.mjs > "results/${NAME}.log" 2>&1; E=$?
 E2=0
 if [ -z "$T5A_NO_RESTART" ] && [ -z "$T5A_GROUPS" ]; then
   T4_SESSION_OWNER=laravel bash servers.sh restart-node > /dev/null   # الوضع الافتراضيّ = collator

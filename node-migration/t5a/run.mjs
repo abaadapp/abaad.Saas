@@ -79,13 +79,21 @@ if (on('P')) {
   }
 }
 
+// php فيه intl (Collator): T5A_PHP صراحةً، وإلّا php في PATH إن كان فيه intl (CI)، وإلّا Homebrew المحلّيّ
+function phpWithIntl(execFileSync) {
+  for (const bin of [process.env.T5A_PHP, 'php', '/opt/homebrew/bin/php'].filter(Boolean)) {
+    try { if (execFileSync(bin, ['-r', 'exit(class_exists("Collator") ? 0 : 1);'], { stdio: 'ignore' }) !== undefined) return bin } catch {}
+  }
+  throw new Error('لا php فيه intl (Collator) — T5A_PHP')
+}
+
 // ───── C: الترتيب بـCollator('ar') (يعمل حين يكون AdonisJS في وضع collator؛ بوضع bytes يُتخطّى) ─────
 if (on('C') && process.env.T5_SORT_ORDER !== 'bytes') {
   const { execFileSync } = await import('node:child_process')
   const jar = await jarOf('admin_a')
   const names = (await q("select name from products where business_id = 1 and deleted_at is null order by id")).map((r) => r.name)
   for (const dir of ['asc', 'desc']) {
-    const want = JSON.parse(execFileSync('/opt/homebrew/bin/php', [resolve(POC, 't5a/collator_sort.php')], { input: JSON.stringify({ names, dir }) }).toString())
+    const want = JSON.parse(execFileSync(phpWithIntl(execFileSync), [resolve(POC, 't5a/collator_sort.php')], { input: JSON.stringify({ names, dir }) }).toString())
     const got = []
     for (let p = 1; p <= 3; p++) { const r = await get(N, jar, `${ROUTES.inv}?sort=name&dir=${dir}&page=${p}`, { xhr: true }); got.push(...r.page.props.inventory.map((i) => i.name)) }
     check('C-collator', `ترتيب الاسم ${dir} بوضع collator = ترتيب PHP intl (ICU 78.3) على ${names.length} اسمًا`, JSON.stringify(got) === JSON.stringify(want.slice(0, got.length)) && got.length === names.length, { got: got.slice(0, 8), want: want.slice(0, 8) })

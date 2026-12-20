@@ -12,6 +12,7 @@ fail=0
 step() {
   local name="$1" want="$2"; shift 2
   "$@" > "results/$name.log" 2>&1; local code=$?
+  [ -f results/adonis-serve.log ] && cp results/adonis-serve.log "results/$name-adonis-serve.log" 2>/dev/null
   local got; got=$(grep -c '^PASS' "results/$name.log")
   if [ "$want" = "-" ]; then
     if [ $code -eq 0 ]; then echo "PASS  $name"; else echo "FAIL  $name  (results/$name.log)"; fail=1; fi
@@ -19,6 +20,9 @@ step() {
   else echo "FAIL  $name  (نجح $got والمتوقَّع $want — results/$name.log)"; fail=1; fi
 }
 
+# شرط مسبق (سبب فشل T4C على CI، مثبَت بإعادة الإنتاج): Node يقرأ t5/data/en.json (lang/en.json) لأيّ صفحة إنجليزيّة وهو مولَّد غير مُودَع،
+# فكان أوّل من يولِّده t5-0 بعد T4C؛ على جهاز نظيف يردّ Node 500 فيفشل V-leftovers. نولِّده قبل أيّ خطوة.
+php t5/oracle.php > /dev/null 2>&1 && [ -s t5/data/en.json ] || { echo "FAIL  prereq  (t5/oracle.php لم يولِّد t5/data/en.json)"; exit 1; }
 T4_SESSION_OWNER=shared bash "$POC/servers.sh" restart-node > /dev/null
 step t4   71 node t4/run.mjs
 step t4b  83 node t4b/run.mjs

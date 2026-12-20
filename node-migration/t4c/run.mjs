@@ -367,7 +367,7 @@ const uid = ORACLE['admin_a@poc.test'].id
     // الأدلّة التي تفرّق الأسباب: حالة الـPUT والـGET، وX-Inertia-Location (409 = تغيّر الإصدار)، ومفاتيح الجلسة
     const pl = await put(L, B.id, j, data); const gl = await page(L, j); const el = gl.page?.props?.errors
     const pn = await put(N, B.id, j, data); const gn = await page(N, j); const en = gn.page?.props?.errors
-    if (JSON.stringify(el) !== JSON.stringify(en) || !el || Object.keys(el).length === 0) diffs.push({ data: Object.keys(data), el, en, ev: { putL: [pl.status, pl.location, pl.xloc], getL: [gl.status, gl.xloc, gl.text.slice(0, 80)], putN: [pn.status, pn.location], getN: [gn.status], sessionKeys: Object.keys((await payloadOf(s)) ?? {}) } })
+    if (JSON.stringify(el) !== JSON.stringify(en) || !el || Object.keys(el).length === 0) diffs.push({ data: Object.keys(data), el, en, ev: { putL: [pl.status, pl.location, pl.xloc], getL: [gl.status, gl.xloc, gl.text.slice(0, 80)], putN: [pn.status, pn.location], getN: gn.status >= 500 ? [gn.status, gn.text.slice(0, 160)] : [gn.status], sessionKeys: Object.keys((await payloadOf(s)) ?? {}) } })
   }
   const okL = await put(L, B.id, j, keep(B)); const tl = toastOf(await page(L, j)); const okN = await put(N, B.id, j, keep(B)); const tn = toastOf(await page(N, j))
   await q("update users set locale = null where email = 'admin_b@poc.test'")

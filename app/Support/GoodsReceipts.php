@@ -3,13 +3,18 @@
 namespace App\Support;
 
 use App\Models\BranchStock;
+use App\Models\Business;
 use App\Models\GoodsReceiptNote;
+use App\Models\GoodsReceiptNoteItem;
 use App\Models\InventoryMovement;
+use App\Models\JournalEntry;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
+use App\Models\PurchaseOrderItem;
 use App\Models\SupplierInvoice;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -57,6 +62,9 @@ final class GoodsReceipts
     /** مصدرُ القيد في الدفتر — يُقرأ في السجلّ وفي الاستدراك */
     public const SOURCE = 'إذن استلام';
 
+    /** مصدرُ قيدٍ يعيد ما عُكس مع السند الملغى وبضاعتُه على الرفّ — انظر `rebookAfterCancel` */
+    public const REBOOK_SOURCE = 'إعادة قيد استلام';
+
     /**
      * كتابةُ ما وصل — بلا أثرٍ على الرفّ.
      *
@@ -78,7 +86,7 @@ final class GoodsReceipts
              */
             // والرفوفُ قبل المتجر كما يأخذها البيع: بنودُ السند تحمل مفتاحَ الصنف، فلو سبقها المتجر لانتظرت رفًّا يمسكه بيعٌ ينتظر المتجر
             StockLedger::lockShelves((int) $po->business_id, $po->items()->pluck('product_id')->filter()->map(fn ($id) => (int) $id)->all());
-            \App\Models\Business::whereKey($po->business_id)->lockForUpdate()->first();
+            Business::whereKey($po->business_id)->lockForUpdate()->first();
 
             /*
              * والمتبقّي يُقرأ تحت قفل — ومن المعتمَد وحده.
@@ -218,7 +226,7 @@ final class GoodsReceipts
              * ثمّ الورقة ثمّ الأمر.
              */
             StockLedger::lockShelves($note->business_id, $note->items()->pluck('product_id')->all());
-            \App\Models\Business::whereKey($note->business_id)->lockForUpdate()->first();
+            Business::whereKey($note->business_id)->lockForUpdate()->first();
 
             $locked = GoodsReceiptNote::where('business_id', $note->business_id)
                 ->lockForUpdate()->findOrFail($note->id);
@@ -241,22 +249,19 @@ final class GoodsReceipts
             $value = 0.0;
 
             /*
-             * ‏‏وفي المشتريات المخزونيّة بسند: ما اعترف به الدفترُ سلفًا لا يُقيَّد ثانيةً.
+             * ═══ ما قُيِّد سلفًا، وما تحمله هذه الورقةُ من ضريبةٍ في تكلفتها ═══
              *
-             * سندٌ اعتُمد بتجاوزٍ قبل وصول بضاعته قيّد المخزونَ مدينًا (بلا «مستلمة بلا فاتورة»)؛ فلو قيّد الاستلامُ بعده المخزونَ
-             * ثانيةً لَحُسبت الشحنةُ الواحدة مرّتين ولَبقي الخصمُ الوسيط دائنًا إلى الأبد. فيُقاس السلفُ من الدفتر: ما قُيّد مخزونًا لهذا
-             * الأمر ناقصًا قيمةَ ما استُلم قبل هذه الورقة — ويُخصم من قيمة هذا الاستلام. والأوامرُ القديمة تمرّ كما كانت حرفًا.
+             * يُقرآن قبل أن تتحرّك `received_quantity` وتحت قفل المتجر (أُخذ في رأس الدالّة): فاعتمادُ سندٍ في اللحظة نفسها
+             * ينتظر ولا يقرأ نصفَ الحال. انظر `prebooked` و`taxShares`.
              */
-            $advance = 0.0;
+            $lines = $locked->items()->get();
+            $taxShares = $po ? self::taxShares($locked, $po, $orderItems, $lines) : [];
+            $prebooked = $po ? self::prebooked((int) $locked->business_id, $po, $orderItems) : 0.0;
+            $lineNo = 0;
 
-            if ($po && $po->origin === StockPurchases::ORIGIN) {
-                $receivedBefore = (float) $orderItems->filter(fn ($i) => $i->product_id)
-                    ->sum(fn ($i) => (float) $i->received_quantity * PurchaseOrderTotals::netUnitCost((float) $i->cost, (float) $i->quantity, $i->discount !== null ? (float) $i->discount : null));
-                $advance = max(0.0, round(self::recognizedStock((int) $locked->business_id, (int) $po->id) - $receivedBefore, 3));
-            }
-
-            foreach ($locked->items()->get() as $line) {
+            foreach ($lines as $line) {
                 $qty = (int) $line->quantity;
+                $lineNo++;
 
                 if ($qty <= 0) {
                     continue;
@@ -296,15 +301,20 @@ final class GoodsReceipts
                     $per = (float) ($line->units_per_purchase_unit ?: 1);
                     $per = $per > 0 ? $per : 1.0;
 
+                    /*
+                     * وتكلفةُ الوحدة تحمل حصّتَها من الضريبة غير المستردّة (متجرٌ غيرُ مسجَّل) — وبلا حصّةٍ هي `cost` كما كانت حرفًا.
+                     * ومجموعُ الحصص يساوي الضريبةَ المحتسبةَ على الأمر بالبيسة (انظر `taxShares`)، ويُقرَّب للبطاقة وحدَها.
+                     */
+                    $share = (float) ($taxShares[$line->id] ?? 0.0);
+                    $unit = $share > 0 ? (self::lineValue($line, $orderItems) + $share) / $qty : (float) $line->cost;
+
                     self::shelve(
                         $locked->business_id,
                         $locked->branch_id,
                         (int) $line->product_id,
                         (int) round($qty * $per),
-                        round((float) $line->cost / $per, 3),
+                        round($unit / $per, 3),
                         $by,
-                        // ‏وأمرُ المشتريات المخزونية بسند لا يُدخل الرفَّ منتجًا غيرَ متتبَّع — يحدّث تكلفتَه الأخيرة وحدها
-                        $po?->origin === StockPurchases::ORIGIN,
                     );
                 }
 
@@ -317,7 +327,7 @@ final class GoodsReceipts
                  * تكلفة وحدته.
                  */
                 if ($line->product_id) {
-                    $value += $qty * (float) $line->cost;
+                    $value += self::lineValue($line, $orderItems);
                 }
 
                 $item?->increment('received_quantity', $qty);
@@ -329,17 +339,36 @@ final class GoodsReceipts
              * ورقةُ استلامٍ قد تحمل سطرًا لخدمةٍ أو لصنفٍ خارج الكتالوج — لا
              * يدخل رفًّا فلا يُقيَّد أصلًا. والحلقةُ تجمع ما دخل وحدَه.
              */
-            $value = round($value, 3);
-            // ما قُيّد سلفًا (بسندٍ اعتُمد قبل الوصول) لا يُضاعَف: يُنقَص من قيد هذا الاستلام (والدفترُ يرفض سطرين عاكسين على حسابٍ واحد في قيدٍ واحد)
-            $value = round($value - min($value, $advance), 3);
+            $tax = round(array_sum($taxShares), 3);
+            $value = round($value + $tax, 3);
 
-            if ($value > 0) {
+            /*
+             * ═══ والقيمةُ تدخل المخزونَ مرّةً واحدة ═══
+             *
+             * سندٌ اعتُمد بتجاوزٍ قبل وصول بضاعته قيّد المخزونَ مدينًا. فلو قيّد الاستلامُ بعده المخزونَ ثانيةً لَحُسبت الشحنةُ
+             * الواحدة مرّتين وبقي «مستلمة بلا فاتورة» دائنًا إلى الأبد. فما اعترف به الدفترُ سلفًا لا يُقيَّد ثانيةً: لا قيدَ
+             * مكرّرًا ولا شكليًّا، وتُربط الورقةُ بقيد السند الأصل. وما زاد من قيمة هذا الاستلام عمّا قُيّد سلفًا يُقيَّد وحدَه
+             * بالقيد المعتاد (مدين المخزون / دائن الخصم الوسيط) — فهو ما لم يعرفه الدفتر بعد.
+             */
+            $covered = min($value, $prebooked);
+            $booked = round($value - $covered, 3);
+            $coveredBy = $covered > 0 && $po ? self::prebookingEntry((int) $locked->business_id, (int) $po->id) : null;
+
+            /*
+             * وإقفالُ الفترة يُسأل ولو لم يُكتب قيد: ورقةٌ تاريخُها في فترةٍ مقفلة كانت تُردّ لأنّ قيدَها يقع فيها، ولا يصير
+             * ما سبق السندُ فقيّده بابًا يمرّ منه استلامٌ داخل فترةٍ أُقفلت. والردُّ يُرجع المعاملةَ كلَّها فلا يبقى شيءٌ مكتوب.
+             */
+            if ($booked <= 0 && $value > 0) {
+                BooksPeriod::assertOpen((int) $locked->business_id, Carbon::parse($locked->received_at ?? now()));
+            }
+
+            if ($booked > 0) {
                 Ledger::post(
                     $locked->business_id,
                     __('استلام بضاعة — ').$locked->number,
                     [
-                        ['account' => 'inventory', 'debit' => $value],
-                        ['account' => 'goods_received_not_invoiced', 'credit' => $value,
+                        ['account' => 'inventory', 'debit' => $booked],
+                        ['account' => 'goods_received_not_invoiced', 'credit' => $booked,
                             'memo' => $locked->supplier?->name],
                     ],
                     /* بتاريخ وصولها لا تاريخِ اعتمادها: ورقةٌ تُعتمد بعد يومين تخصّ يومَ وصلت */
@@ -355,6 +384,9 @@ final class GoodsReceipts
                 'status' => self::APPROVED,
                 'approved_at' => now(),
                 'approved_by' => $by?->id,
+                'covered_by_journal_entry_id' => $coveredBy?->id,
+                'covered_value' => round($covered, 3),
+                'capitalised_tax' => $tax,
             ]);
 
             /*
@@ -370,9 +402,13 @@ final class GoodsReceipts
                 ]);
             }
 
-            Activity::log('updated', 'اعتمد الاستلام '.$locked->number, [
-                'subject_id' => $locked->id, 'subject_type' => 'goods_receipt_note',
-            ]);
+            Activity::log('updated', 'اعتمد الاستلام '.$locked->number.($covered > 0
+                ? ' — قيمتُه '.number_format($covered, 3, '.', '').' قُيّدت سلفًا بسند المورّد '
+                    .($coveredBy?->sourceable?->supplier_ref ?? '').' فلا قيدَ مكرّر'
+                    .($booked > 0 ? ' (وقُيّد الباقي '.number_format($booked, 3, '.', '').')' : '')
+                : ''), [
+                    'subject_id' => $locked->id, 'subject_type' => 'goods_receipt_note',
+                ]);
 
             return $locked->fresh('items');
         });
@@ -433,13 +469,211 @@ final class GoodsReceipts
      */
     public static function receivedOnOrder(int $purchaseOrderId): float
     {
-        $value = (float) DB::table('purchase_order_items')
-            ->where('purchase_order_id', $purchaseOrderId)
-            ->whereNotNull('product_id')
-            ->selectRaw('coalesce(sum(received_quantity * cost), 0) as v')
-            ->value('v');
+        return self::receivedValueBefore(
+            PurchaseOrderItem::where('purchase_order_id', $purchaseOrderId)->get(),
+        );
+    }
 
-        return round($value, 3);
+    /**
+     * قيمةُ ما وصل من بندٍ إلى كمّيّةٍ معيّنة — **تراكميًّا** لا بسعر وحدةٍ مقرَّب.
+     *
+     * بلا خصمٍ على البند هي كمّيّةٌ × تكلفةُ الوحدة كما كانت حرفًا. ومع الخصم: صافي السطر (بعد خصمه) × (الواصل ÷ المطلوب)
+     * مقرَّبًا إلى البيسة. فتقريبُ إجماليّ السطر لا سعر الوحدة؛ والفرقُ بين الواصل تراكميًّا قبل الورقة وبعدها هو قيمةُ الورقة،
+     * فباقي البيسة يقع على آخر استلامٍ جزئيّ ومجموعُ الاستلامات كلِّها = صافي السطر بالبيسة، ويُصفَّر الخصمُ الوسيطُ تمامًا.
+     */
+    private static function itemValue($item, float $receivedQty): float
+    {
+        $discount = $item->discount !== null ? (float) $item->discount : 0.0;
+
+        if ($discount <= 0 || (float) $item->quantity <= 0) {
+            return round($receivedQty * (float) $item->cost, 3);
+        }
+
+        $net = PurchaseOrderTotals::line(['cost' => (float) $item->cost, 'quantity' => (float) $item->quantity, 'discount' => $discount]);
+
+        return round($net * min($receivedQty, (float) $item->quantity) / (float) $item->quantity, 3);
+    }
+
+    /**
+     * قيمةُ سطر الورقة: الفرقُ التراكميّ على بنده (مع الخصم)، أو كمّيّةٌ × تكلفةُ السطر بلا بند/بلا خصم.
+     */
+    private static function lineValue($line, $orderItems): float
+    {
+        $item = $line->purchase_order_item_id ? ($orderItems[$line->purchase_order_item_id] ?? null) : null;
+
+        if ($item && $item->discount !== null && (float) $item->discount > 0) {
+            return round(self::itemValue($item, (float) $item->received_quantity + (int) $line->quantity)
+                - self::itemValue($item, (float) $item->received_quantity), 3);
+        }
+
+        return round((int) $line->quantity * (float) $line->cost, 3);
+    }
+
+    /**
+     * قيمةُ ما وصل على الأمر قبل هذه الورقة — بتكلفة بنوده (قبل أيّ ضريبةٍ دخلت التكلفة).
+     *
+     * هي نفسُ ما يَحسبه `approve` لقيمة الورقة (الكمّيّةُ بوحدة الشراء × تكلفة الوحدة)، فيقاسان بمسطرةٍ واحدة.
+     *
+     * @param  Collection<int, PurchaseOrderItem>  $orderItems
+     */
+    private static function receivedValueBefore($orderItems): float
+    {
+        return round((float) $orderItems->filter(fn ($i) => $i->product_id)
+            ->sum(fn ($i) => self::itemValue($i, (float) $i->received_quantity)), 3);
+    }
+
+    /**
+     * ما قيّده الدفترُ مخزونًا لهذا الأمر فوق ما وصل — أي ما سبق بضاعةً لم تصل بعد.
+     *
+     * ═══ يُقرأ من الدفتر لا من حقول المستندات ═══
+     *
+     * `recognizedStock` ما قُيّد مدينًا في المخزون لهذا الأمر من أيّ باب (استلام، سند، استدراك) بعد عكس ما عُكس.
+     * وما وصل قبل هذه الورقة قيمتُه `receivedValueBefore` وتُضاف إليها ضريبةُ الاستلامات السابقة التي دخلت التكلفة.
+     * والفرقُ — إن كان موجبًا — بضاعةٌ قيّدها سندٌ قبل وصولها (أو ارتفاعُ سعرٍ قيّده السند على المخزون): هذا ما لا يُقيَّد ثانيةً.
+     *
+     * @param  Collection<int, PurchaseOrderItem>  $orderItems
+     */
+    private static function prebooked(int $businessId, PurchaseOrder $po, $orderItems): float
+    {
+        $taxBefore = (float) DB::table('goods_receipt_notes')
+            ->where('purchase_order_id', $po->id)->where('status', self::APPROVED)->sum('capitalised_tax');
+
+        return max(0.0, round(
+            self::recognizedStock($businessId, (int) $po->id) - self::receivedValueBefore($orderItems) - $taxBefore,
+            3,
+        ));
+    }
+
+    /**
+     * قيدُ السند الحيّ الذي قيّد مخزونَ هذا الأمر — لتشير إليه الورقةُ التي لم تُقيَّد.
+     */
+    private static function prebookingEntry(int $businessId, int $purchaseOrderId): ?JournalEntry
+    {
+        $inventory = Ledger::account($businessId, 'inventory');
+        $invoices = SupplierInvoice::where('purchase_order_id', $purchaseOrderId)->pluck('id');
+
+        if (! $inventory || $invoices->isEmpty()) {
+            return null;
+        }
+
+        return JournalEntry::where('business_id', $businessId)
+            ->where('sourceable_type', SupplierInvoice::class)->whereIn('sourceable_id', $invoices)
+            ->where('source', 'سند مورّد')->whereNull('reversed_at')->whereNull('reverses_id')
+            ->whereExists(fn ($q) => $q->selectRaw('1')->from('journal_lines as l')
+                ->whereColumn('l.journal_entry_id', 'journal_entries.id')
+                ->where('l.account_id', $inventory->id)->where('l.debit', '>', 0))
+            ->with('sourceable')->orderBy('id')->first();
+    }
+
+    /**
+     * حصصُ الضريبة غير المستردّة من تكلفة كلّ سطرٍ في هذه الورقة — `[معرّف سطر الورقة ⇽ حصّته]`.
+     *
+     * ═══ القاعدة ═══
+     *
+     * ضريبةُ المشتريات تبقى خارج التكلفة ما دام المتجرُ يستردّها (مسجَّلٌ في الضريبة: `SupplierInvoices::approve` تقيّدها في
+     * «ضريبة المدخلات»). وغيرُ المسجَّل لا يستردّ شيئًا فهي جزءٌ من ثمن البضاعة. والسؤالُ هو سؤالُ السند نفسُه —
+     * `Vat::enabled` — لكن **لحظةَ اعتماد هذا الاستلام**.
+     *
+     * والضريبةُ المعلومةُ وقتَها هي ضريبةُ رأس الأمر (`purchase_orders.tax`، بنسبة الأمر على وعائه). تُوزَّع على قيمة البنود
+     * بنسبتها (فتشمل أثرَ خصم المورّد والشحن على الوعاء)، تراكميًّا بين الاستلامات الجزئيّة:
+     *
+     *   الحصّةُ التراكميّة(س) = round3(ضريبةُ الأمر × س ÷ قيمةُ بنود الأمر)  حيث س = قيمةُ ما وصل تراكميًّا
+     *   حصّةُ هذه الورقة = الحصّةُ التراكميّة(بعدها) − الحصّةُ التراكميّة(قبلها)
+     *
+     * فمجموعُ حصص الاستلامات كلِّها = ضريبةُ الأمر بالبيسة مهما تعدّدت. وداخل الورقة تُوزَّع الحصّةُ على سطورها بنسبة قيمها
+     * ويقع باقي البيسة على آخر سطر. وما وراء ذلك — ضريبةٌ تظهر على السند فقط، أو فرقٌ بين ضريبة الأمر وضريبة السند —
+     * لا تُنسب إلى البطاقة هنا (انظر وصف الطلب).
+     *
+     * @param  Collection<int, PurchaseOrderItem>  $orderItems
+     * @param  Collection<int, GoodsReceiptNoteItem>  $lines
+     * @return array<int, float>
+     */
+    private static function taxShares(GoodsReceiptNote $note, PurchaseOrder $po, $orderItems, $lines): array
+    {
+        $poTax = round((float) $po->tax, 3);
+
+        if ($poTax <= 0 || Vat::enabled((int) $note->business_id)) {
+            return [];
+        }
+
+        $base = round((float) $orderItems->sum(fn ($i) => self::itemValue($i, (float) $i->quantity)), 3);
+        $mine = $lines->filter(fn ($l) => $l->product_id && (int) $l->quantity > 0)
+            ->mapWithKeys(fn ($l) => [$l->id => self::lineValue($l, $orderItems)]);
+        $thisValue = round((float) $mine->sum(), 3);
+
+        if ($base <= 0 || $thisValue <= 0) {
+            return [];
+        }
+
+        $before = self::receivedValueBefore($orderItems);
+        $cumulative = fn (float $x): float => round($poTax * min($x, $base) / $base, 3);
+        $total = round($cumulative($before + $thisValue) - $cumulative($before), 3);
+
+        if ($total <= 0) {
+            return [];
+        }
+
+        $shares = [];
+        $given = 0.0;
+        $last = $mine->keys()->last();
+
+        foreach ($mine as $id => $lineValue) {
+            $shares[$id] = $id === $last
+                ? round($total - $given, 3)
+                : round($total * $lineValue / $thisValue, 3);
+            $given = round($given + $shares[$id], 3);
+        }
+
+        return $shares;
+    }
+
+    /**
+     * سندٌ أُلغي وكانت بضاعةٌ استُلمت بلا قيدٍ لأنّ السند قيّدها: يُعاد قيدُها.
+     *
+     * عكسُ قيد السند يرفع المخزونَ عن البضاعة التي على الرفّ ويبقيها بلا قيد. فيُقاس الفارقُ من الدفتر (ما وصل ناقصًا ما
+     * يعرفه المخزون) ولا يتجاوز ما أُعفيت منه ورقاتُ هذا الأمر (`covered_value`) — فلا يمسّ أمرًا قديمًا لم يُعفَ منه شيء.
+     * ويُقيَّد بتاريخ الإلغاء (يوم العكس) ليقع القيدان في فترةٍ واحدة.
+     */
+    public static function rebookAfterCancel(int $businessId, int $purchaseOrderId, ?int $userId = null): void
+    {
+        $po = PurchaseOrder::where('business_id', $businessId)->find($purchaseOrderId);
+
+        if (! $po) {
+            return;
+        }
+
+        $covered = (float) DB::table('goods_receipt_notes')
+            ->where('purchase_order_id', $po->id)->where('status', self::APPROVED)->sum('covered_value');
+
+        if ($covered <= 0) {
+            return;
+        }
+
+        $tax = (float) DB::table('goods_receipt_notes')
+            ->where('purchase_order_id', $po->id)->where('status', self::APPROVED)->sum('capitalised_tax');
+
+        $gap = min($covered, max(0.0, round(
+            self::receivedOnOrder((int) $po->id) + $tax - self::recognizedStock($businessId, (int) $po->id),
+            3,
+        )));
+
+        if ($gap <= 0) {
+            return;
+        }
+
+        Ledger::post(
+            $businessId,
+            __('إعادة قيد استلام بعد إلغاء السند — أمر ').$po->number,
+            [
+                ['account' => 'inventory', 'debit' => $gap],
+                ['account' => 'goods_received_not_invoiced', 'credit' => $gap, 'memo' => $po->supplier_name ?: $po->supplier?->name],
+            ],
+            now(),
+            self::REBOOK_SOURCE,
+            $po->branch_id,
+            $userId,
+            $po,
+        );
     }
 
     /**
@@ -533,7 +767,7 @@ final class GoodsReceipts
      * التكلفةُ فوق القديمة — فتقفز قيمة المخزون بمئتين لم تُدفع، وينقص
      * الربح المحسوب على كلّ بيعةٍ قادمة.
      */
-    private static function shelve(int $bid, ?int $branchId, int $productId, int $qty, float $cost, ?User $by, bool $lastCostForUntracked = false): void
+    private static function shelve(int $bid, ?int $branchId, int $productId, int $qty, float $cost, ?User $by): void
     {
         $product = Product::where('business_id', $bid)->find($productId);
 
@@ -542,11 +776,13 @@ final class GoodsReceipts
         }
 
         /*
-         * ‏‏منتجٌ لا يُعدّ على رفّ (`tracksStock()=false`) في مشترياتٍ مخزونيّةٍ بسند: لا كمّيّةَ ولا رفَّ ولا حركةَ — لا يُفرض عليه تتبّع.
-         * تُخزَّن «آخرُ تكلفة شراءٍ فعليّة» على بطاقته (لا متوسّطَ بلا كمّيّة)، فيلتقطها البيعُ لقطةً في بنده كما يفعل اليوم.
-         * أمّا الأوامرُ القديمة فتمرّ كما كانت حرفًا (يزيد الرفَّ كمّيّتَه) — تُحصى ثغرةً قائمةً في main لا تُلمس هنا.
+         * منتجٌ لا يُعدّ على رفّ (`tracksStock()=false`): لا كمّيّةَ ولا رفَّ ولا حركةَ، ولا يُفرض عليه تتبّع.
+         *
+         * البيعُ لا يُنقص كمّيّتَه — فلو زادها الاستلامُ بقيت إلى الأبد بعد بيعها كلِّها. ويُخزَّن عليه «آخرُ تكلفة شراءٍ فعليّة»
+         * (لا متوسّطَ بلا كمّيّة) فيلتقطها البيعُ لقطةً في بنده، ويقيّد الدفترُ تكلفتَه مقابل المخزون الذي قيّده الاستلام.
+         * وأثرُ الاستلام يبقى في ورقته المعتمَدة وفي `received_quantity` على بند الأمر.
          */
-        if ($lastCostForUntracked && ! $product->tracksStock()) {
+        if (! $product->tracksStock()) {
             $product->update(['cost' => round($cost, 3)]);
 
             return;

@@ -202,7 +202,7 @@ final class SupplierInvoices
     public static function approve(SupplierInvoice $invoice, ?User $by = null, ?string $overrideReason = null): SupplierInvoice
     {
         return DB::transaction(function () use ($invoice, $by, $overrideReason) {
-            // المتجرُ قبل السند — ترتيبُ الأقفال الواحد (رفوف ← متجر ← مستند) كما في `Ledger::post` وبابِ السداد
+            // المتجرُ قبل السند — ترتيبُ الأقفال الواحد؛ وما يُقرأ من الدفتر (الخصمُ الوسيط) يُقرأ بعد قفله لا قبله
             Business::whereKey($invoice->business_id)->lockForUpdate()->firstOrFail();
 
             $locked = SupplierInvoice::where('business_id', $invoice->business_id)
@@ -433,7 +433,7 @@ final class SupplierInvoices
     public static function cancel(SupplierInvoice $invoice, string $reason, ?User $by = null): SupplierInvoice
     {
         return DB::transaction(function () use ($invoice, $reason, $by) {
-            // المتجرُ قبل السند — الترتيبُ الواحد (متجر ← تسوية ← سندات)؛ والعكسُ يقفل السندَ قبل المتجر فيتقاطع مع السداد
+            // المتجرُ قبل السند: العكسُ وإعادةُ قيد الاستلام يقرآن الدفترَ ويكتبان فيه
             Business::whereKey($invoice->business_id)->lockForUpdate()->firstOrFail();
 
             $locked = SupplierInvoice::where('business_id', $invoice->business_id)
@@ -459,6 +459,11 @@ final class SupplierInvoices
                 ->where('source', 'سند مورّد')
                 ->whereNull('reversed_at')->orderBy('id')->get() as $entry) {
                 Ledger::reverse($entry, null, $by?->id, __('إلغاء سند مورّد: ').$reason);
+            }
+
+            // وبضاعةٌ استُلمت بلا قيدٍ لأنّ هذا السند قيّدها: العكسُ رفع المخزونَ عنها فيُعاد قيدُها
+            if ($locked->purchase_order_id) {
+                GoodsReceipts::rebookAfterCancel((int) $locked->business_id, (int) $locked->purchase_order_id, $by?->id);
             }
 
             $locked->update([

@@ -108,8 +108,8 @@ for ($i = 1; $i <= 30; $i++) {
     $spread(1, $id, [$i * 2, $i]);
 }
 DB::table('product_variants')->insert([
-    ['business_id' => 1, 'product_id' => $p['variants'], 'name' => 'صغير', 'name_en' => 'Small', 'sku' => 'T5-V-S', 'price' => '12.000', 'active' => true, 'sort_order' => 1, 'created_at' => $now, 'updated_at' => $now],
-    ['business_id' => 1, 'product_id' => $p['variants'], 'name' => 'كبير', 'name_en' => 'Large', 'sku' => 'T5-V-L', 'price' => '18.000', 'active' => true, 'sort_order' => 2, 'created_at' => $now, 'updated_at' => $now],
+    ['business_id' => 1, 'product_id' => $p['variants'], 'name' => 'صغير', 'name_en' => 'Small', 'sku' => 'T5-V-S', 'price' => '12.000', 'active' => true, 'sort_order' => 1, 'created_at' => $now, 'updated_at' => $now, 'deleted_at' => null],
+    ['business_id' => 1, 'product_id' => $p['variants'], 'name' => 'كبير', 'name_en' => 'Large', 'sku' => 'T5-V-L', 'price' => '18.000', 'active' => true, 'sort_order' => 2, 'created_at' => $now, 'updated_at' => $now, 'deleted_at' => null],
     ['business_id' => 1, 'product_id' => $p['variants'], 'name' => 'محذوف', 'name_en' => null, 'sku' => null, 'price' => '1.000', 'active' => true, 'sort_order' => 3, 'created_at' => $now, 'updated_at' => $now, 'deleted_at' => $now],
 ]);
 DB::table('recipe_items')->insert([
@@ -139,7 +139,7 @@ foreach ([
     DB::table('stock_adjustments')->insert(['business_id' => 1, 'branch_id' => $br, 'product_id' => $pid, 'number' => $num, 'quantity_delta' => $delta, 'cost_at_time' => $cost, 'reason' => $reason, 'notes' => $notes, 'created_by' => $by, 'adjusted_at' => $at, 'created_at' => $at, 'updated_at' => $at]);
 }
 DB::table('inventory_movements')->insert([
-    ['business_id' => 1, 'product_id' => $p['normal'], 'product_name' => 'وردة عاديّة (T5)', 'sku' => 'T5-NORMAL', 'type' => 'بيع', 'quantity' => '-2', 'employee_name' => 'مستخدم admin_a', 'branch_id' => $ids[0], 'created_at' => '2026-12-14 10:00:00', 'updated_at' => '2026-12-14 10:00:00'],
+    ['business_id' => 1, 'product_id' => $p['normal'], 'product_name' => 'وردة عاديّة (T5)', 'sku' => 'T5-NORMAL', 'type' => 'بيع', 'quantity' => '-2', 'employee_name' => 'مستخدم admin_a', 'branch_id' => $ids[0], 'note' => null, 'created_at' => '2026-12-14 10:00:00', 'updated_at' => '2026-12-14 10:00:00'],
     ['business_id' => 1, 'product_id' => $p['normal'], 'product_name' => 'وردة عاديّة (T5)', 'sku' => 'T5-NORMAL', 'type' => 'استلام', 'quantity' => '+20', 'employee_name' => 'مستخدم admin_a', 'branch_id' => $ids[1], 'note' => 'دفعة', 'created_at' => '2026-12-15 10:00:00', 'updated_at' => '2026-12-15 10:00:00'],
 ]);
 

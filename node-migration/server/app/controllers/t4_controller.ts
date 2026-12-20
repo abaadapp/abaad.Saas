@@ -12,6 +12,8 @@ import { blockReason, isHard, loadBusiness, maintenance } from '../t4/tenancy.js
 import * as P from '../t4/permissions.js'
 import { routesFor, tableFor } from '../t4/route_groups.js'
 import { T } from '../t3c/consts.js'
+import { translations } from '../t5/lang.js'
+import { T5C } from '../t5/validate.js'
 
 const ziggyFn = readFileSync(app.makePath('resources/vendor-ziggy/route.umd.js'), 'utf8')
 const SUPPORTED = ['ar', 'en']
@@ -98,7 +100,11 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
       if (!P.may(user, action)) return { stop: ctx.response.abort('ليس لديك صلاحية لهذا الإجراء.', 403) }
     } else {
       if (routeName.startsWith('admin.') && !P.entersBySections(user)) return { stop: ctx.response.abort('ليس لديك صلاحية الوصول إلى هذه الصفحة.', 403) }
-      if (!P.allows(user, P.sectionFromRoute(routeName))) return { stop: ctx.response.abort('ليس لديك صلاحية للوصول إلى هذا القسم.', 403) }
+      const section = P.sectionFromRoute(routeName)
+      if (!P.allows(user, section)) {
+        const m = ((T5C as any).ACCESS[await localeFor(user, session)] ?? (T5C as any).ACCESS.ar).section as string
+        return { stop: ctx.response.abort(m.replace(':section', section), 403) }
+      }
     }
   }
   return { user, session, sid }
@@ -106,19 +112,20 @@ export async function guard(ctx: HttpContext, routeName: string, write = false, 
 
 
 /** خصائص لم تُنقل: تُقرأ من ملفّ التقطه اختبار الشريط الجانبيّ من Laravel — فقط حين يطلبه الاختبار بترويسة صريحة */
-function passthroughFor(ctx: HttpContext, user: LaravelUser, slot: string) {
+export function passthroughFor(ctx: HttpContext, user: LaravelUser, slot: string) {
   if (ctx.request.header('x-t4-passthrough') !== 'file') return null
   const f = resolve(pocRoot, 't4/data/passthrough', `${user.id}.${slot}.json`)
   return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : null
 }
 
-async function renderShell(ctx: HttpContext, user: LaravelUser, session: Record<string, any>, component: string, props: Record<string, any>, passthrough: any) {
+export async function renderShell(ctx: HttpContext, user: LaravelUser, session: Record<string, any>, component: string, props: Record<string, any>, passthrough: any, planFeatures?: Record<string, boolean>) {
   const locale = await localeFor(user, session)
   const everything = user.role === 'super_admin' || Object.hasOwn(session, 'impersonator_id')
   const group = everything ? 'all' : 'merchant'
   const base = `${ctx.request.protocol()}://${ctx.request.host()}`
   ;(ctx as any).t4 = {
-    auth: P.authProps(user, session),
+    auth: planFeatures ? { ...P.authProps(user, session), planFeatures } : P.authProps(user, session),
+    ...(planFeatures ? { translations: translations(locale) } : {}),
     flash: {
       toast: session.toast ?? null,
       status: session.status ?? null,

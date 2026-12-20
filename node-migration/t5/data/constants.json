@@ -802,5 +802,21 @@
         "quantity": "الكمية",
         "alert_qty": "حدّ التنبيه",
         "discount": "الخصم"
+    },
+    "ACCESS": {
+        "ar": {
+            "section": "ليس لديك صلاحية للوصول إلى قسم «:section».",
+            "page": "ليس لديك صلاحية الوصول إلى هذه الصفحة.",
+            "action": "ليس لديك صلاحية لهذا الإجراء.",
+            "subscription_expired": "انتهى اشتراك المتجر. جدّده لمتابعة العمل.",
+            "maintenance": "النظام في وضع الصيانة مؤقّتًا. سنعود بعد قليل."
+        },
+        "en": {
+            "section": "You do not have permission to access the “:section” section.",
+            "page": "You do not have permission to access this page.",
+            "action": "You don’t have permission for this action.",
+            "subscription_expired": "The store subscription has ended. Renew it to continue.",
+            "maintenance": "The system is temporarily in maintenance mode. We will be back shortly."
+        }
     }
 }

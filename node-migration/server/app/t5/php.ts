@@ -46,3 +46,7 @@ export function paginateMeta(total: number, perPage: number, page: number, count
     next_page_url: page < lastPage ? url(page + 1) : null,
   }
 }
+
+/** json_encode بالعلامات الافتراضيّة: كلّ غير ASCII يصير \uXXXX (أحرف صغيرة) والشرطة المائلة تُهرَّب. الأعداد الصحيحة وحدها تتطابق حرفيًّا (2.0 تُكتب 2). */
+export const phpJson = (v: unknown) =>
+  JSON.stringify(v).replace(/[\u0080-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')).replace(/\//g, '\\/')

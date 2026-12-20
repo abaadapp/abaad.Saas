@@ -27,3 +27,7 @@ router.delete('/admin/orders/:number', [T3cController, 'destroyOrder'])
 const T3dController = () => import('#controllers/t3d_controller')
 router.put('/admin/orders/:number/items/:item', [T3dController, 'returnLine'])
 router.put('/pos/orders/:number/items/:item', [T3dController, 'returnLinePos'])
+
+// T5A — قراءة المنتجات والمخزون والإضافات (قراءة فقط)
+const T5aController = () => import('#controllers/t5a_controller')
+router.get('/admin/products/stock-feed', [T5aController, 'stockFeed'])

@@ -168,6 +168,17 @@ foreach (['ar', 'en'] as $loc) {
     app()->setLocale($loc);
     $T[$loc]['attributes'] = (array) trans('validation.attributes');
 }
+$ACCESS = [];
+foreach (['ar', 'en'] as $loc) {
+    app()->setLocale($loc);
+    $ACCESS[$loc] = [
+        'section' => __('ليس لديك صلاحية للوصول إلى قسم «:section».'),
+        'page' => __('ليس لديك صلاحية الوصول إلى هذه الصفحة.'),
+        'action' => __('ليس لديك صلاحية لهذا الإجراء.'),
+        'subscription_expired' => \App\Support\Tenancy::message(\App\Support\Tenancy::SUBSCRIPTION_EXPIRED),
+        'maintenance' => __('النظام في وضع الصيانة مؤقّتًا. سنعود بعد قليل.'),
+    ];
+}
 @mkdir(__DIR__.'/data');
 file_put_contents(__DIR__.'/data/constants.json', json_encode([
     'MESSAGES' => $M, 'VALIDATION' => $T, 'STATUS' => ['out' => Product::statusFor(0, 1), 'low' => Product::statusFor(1, 5), 'ok' => Product::statusFor(9, 5), 'untracked' => Product::UNTRACKED ?? null],
@@ -177,7 +188,7 @@ file_put_contents(__DIR__.'/data/constants.json', json_encode([
     'REASONS' => \App\Models\StockAdjustment::REASONS,
     'RANGES' => \App\Support\Demo::RANGES,
     'CHART_KEYS' => collect(\App\Support\Ledger::DEFAULT_CHART)->flatMap(fn ($g) => collect($g[5])->pluck(4))->filter()->values()->all(),
-    'RULES' => $rules, 'ATTRIBUTES' => $attrs,
+    'RULES' => $rules, 'ATTRIBUTES' => $attrs, 'ACCESS' => $ACCESS,
 ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
 copy(lang_path('en.json'), __DIR__.'/data/en.json');
 file_put_contents(__DIR__.'/data/vectors.json', json_encode($V, JSON_UNESCAPED_UNICODE));

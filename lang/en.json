@@ -13931,5 +13931,8 @@
     "مبلغُ كلّ سندٍ في التوزيع أكبر من صفر.": "Each bill's amount in the allocation must be greater than zero.",
     "مجموعُ التوزيع يجب أن يساوي مبلغ السداد.": "The allocation must add up to the payment amount.",
     "هذه التسوية معتمَدةٌ من قبل.": "This settlement is already approved.",
-    "هذه الدفعة من تسويةٍ شهريّة — تُعكس من صفحة التسوية.": "This payment belongs to a monthly settlement — reverse it from the settlement page."
+    "هذه الدفعة من تسويةٍ شهريّة — تُعكس من صفحة التسوية.": "This payment belongs to a monthly settlement — reverse it from the settlement page.",
+    "الصنف المحدد غير صالح.": "The selected product is invalid.",
+    "خصم البند أكبر من قيمته": "The line discount is larger than the line value",
+    "خصم البند": "Line discount"
 }

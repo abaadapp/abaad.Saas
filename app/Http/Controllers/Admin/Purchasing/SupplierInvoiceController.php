@@ -20,6 +20,7 @@ use App\Support\Permissions;
 use App\Support\Search;
 use App\Support\SaudPurchases;
 use App\Support\Sort;
+use App\Support\SupplierBillNature;
 use App\Support\SupplierInvoices;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -365,10 +366,17 @@ class SupplierInvoiceController extends Controller
             'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
             'approve_now' => ['nullable', 'boolean'],
             'override_reason' => ['nullable', 'string', 'max:200'],
-        ], [
+        ] + $this->natureRules($bid), [
             'purchase_order_id.exists' => __('أمر الشراء ليس لهذا المورّد'),
             'purchase_order_id.unique' => __('هذا الأمر مفوتَرٌ بسندٍ سابق'),
         ]);
+
+        // وطبيعةُ الشراء وما يتبعها — لمتجرٍ اختار طريقتَه وحده؛ وغيرُه لا يُقرأ منها شيء
+        try {
+            $data = $this->natureData($bid, $data);
+        } catch (RuntimeException $e) {
+            return back()->withInput()->withErrors(['purchase_nature' => $e->getMessage()]);
+        }
 
         /*
          * السند الواحد لا يُدخَل مرّتين.
@@ -453,6 +461,44 @@ class SupplierInvoiceController extends Controller
         ]);
     }
 
+    /**
+     * قواعدُ طبيعة الشراء — الفرعُ والصنفُ من هذا المتجر وحده.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function natureRules(int $bid): array
+    {
+        return [
+            'purchase_nature' => ['nullable', Rule::in(SupplierBillNature::ALL)],
+            'expense_type' => ['nullable', 'string', 'max:255'],
+            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('business_id', $bid)],
+            'product_id' => ['nullable', Rule::exists('products', 'id')->where('business_id', $bid)->whereNull('deleted_at')],
+        ];
+    }
+
+    /**
+     * يُبقي حقولَ الطبيعة إن سُمّيت طبيعة، ويتحقّق من لزومها — وإلّا يُسقطها فيبقى السندُ كما كان حرفًا.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     *
+     * @throws RuntimeException
+     */
+    private function natureData(int $bid, array $data): array
+    {
+        if (empty($data['purchase_nature'])) {
+            foreach (['purchase_nature', 'expense_type', 'branch_id', 'product_id'] as $k) {
+                unset($data[$k]);
+            }
+
+            return $data;
+        }
+
+        SupplierBillNature::assertValid($bid, $data);
+
+        return $data;
+    }
+
     /** اعتمادُ السند — وهنا وحدَه تنشأ الذمّة */
     public function approve(Request $request, $id)
     {
@@ -460,8 +506,24 @@ class SupplierInvoiceController extends Controller
             abort(403);
         }
 
-        $data = $request->validate(['override_reason' => ['nullable', 'string', 'max:200']]);
+        $data = $request->validate(['override_reason' => ['nullable', 'string', 'max:200']] + $this->natureRules($this->bid()));
         $invoice = SupplierInvoice::where('business_id', $this->bid())->findOrFail($id);
+
+        // سندٌ بلا طبيعةٍ يُصنَّف عند اعتماده إن سُمّيت — ومن سُمّيت له طبيعةٌ لا تتبدّل صامتةً
+        if (! empty($data['purchase_nature']) && $invoice->approval_status === SupplierInvoices::PENDING && $invoice->purchase_nature === null) {
+            try {
+                $classified = $this->natureData($this->bid(), $data + ['purchase_order_id' => $invoice->purchase_order_id]);
+            } catch (RuntimeException $e) {
+                return back()->withErrors(['approve' => $e->getMessage()]);
+            }
+
+            $invoice->update([
+                'purchase_nature' => $classified['purchase_nature'],
+                'expense_type' => $classified['purchase_nature'] === SupplierBillNature::OPERATING ? ($classified['expense_type'] ?? null) : null,
+                'branch_id' => $classified['branch_id'] ?? null,
+                'product_id' => $classified['product_id'] ?? null,
+            ]);
+        }
 
         // متجرُ سعود وحده: البنكُ والسدادُ عند الاعتماد (`SaudPurchases`) — وغيرُه كما كان حرفًا
         if (SaudPurchases::allowed($this->bid())) {

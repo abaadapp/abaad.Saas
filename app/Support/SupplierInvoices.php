@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Business;
 use App\Models\GoodsReceiptNote;
 use App\Models\JournalEntry;
 use App\Models\PurchaseOrder;
@@ -85,6 +86,10 @@ final class SupplierInvoices
                 'notes' => $data['notes'] ?? null,
                 'attachment' => $data['attachment'] ?? null,
                 'attachment_name' => $data['attachment_name'] ?? null,
+                'purchase_nature' => $data['purchase_nature'] ?? null,
+                'branch_id' => $data['branch_id'] ?? null,
+                'expense_type' => ($data['purchase_nature'] ?? null) === SupplierBillNature::OPERATING ? ($data['expense_type'] ?? null) : null,
+                'product_id' => $data['product_id'] ?? null,
                 'approval_status' => self::PENDING,
                 'submitted_by' => $by?->id,
             ]);
@@ -117,6 +122,11 @@ final class SupplierInvoices
         $po = $invoice->purchase_order_id
             ? PurchaseOrder::where('business_id', $invoice->business_id)->find($invoice->purchase_order_id)
             : null;
+
+        if (! $po && $invoice->purchase_nature === SupplierBillNature::STOCK) {
+            // مشترياتٌ مخزونيّة بلا استلامٍ تقيّد مخزونًا في الدفتر بلا رفٍّ — لا تُعتمد إلّا بتجاوزٍ مكتوب
+            return ['status' => self::BLOCKED, 'notes' => [__('مشتريات مخزونية لم يُعتمد لها استلام بعد')]];
+        }
 
         if (! $po) {
             // سندٌ بلا أمر شراء ليس عطبًا: خدمةٌ أو شراءٌ عاجل — ولا يُطابَق
@@ -192,6 +202,9 @@ final class SupplierInvoices
     public static function approve(SupplierInvoice $invoice, ?User $by = null, ?string $overrideReason = null): SupplierInvoice
     {
         return DB::transaction(function () use ($invoice, $by, $overrideReason) {
+            // المتجرُ قبل السند — ترتيبُ الأقفال الواحد (رفوف ← متجر ← مستند) كما في `Ledger::post` وبابِ السداد
+            Business::whereKey($invoice->business_id)->lockForUpdate()->firstOrFail();
+
             $locked = SupplierInvoice::where('business_id', $invoice->business_id)
                 ->lockForUpdate()->findOrFail($invoice->id);
 
@@ -211,6 +224,14 @@ final class SupplierInvoices
             if ($total <= 0) {
                 throw new RuntimeException(__('السند بلا مبلغ لا يُعتمد'));
             }
+
+            // والطبيعةُ تُسأل ثانيةً عند الاعتماد: ما كُتب أمس قد يتغيّر (بطاقةُ صنفٍ صارت لها تكلفة)
+            $nature = $locked->purchase_nature;
+            SupplierBillNature::assertValid((int) $locked->business_id, [
+                'purchase_nature' => $nature, 'expense_type' => $locked->expense_type,
+                'purchase_order_id' => $locked->purchase_order_id, 'product_id' => $locked->product_id,
+                'branch_id' => $locked->branch_id,
+            ]);
 
             /*
              * والمطابقةُ تُعاد عند الاعتماد لا تُقرأ من عمودٍ كُتب أمس:
@@ -295,14 +316,27 @@ final class SupplierInvoices
             $clear = round(min($cost, $waiting), 3);
             $lines = [];
 
-            if ($clear > 0) {
-                $lines[] = ['account' => 'goods_received_not_invoiced', 'debit' => $clear,
-                    'memo' => $locked->supplier?->name];
-            }
+            if ($nature === SupplierBillNature::OPERATING || $nature === SupplierBillNature::DIRECT_NONSTOCK) {
+                /*
+                 * تشغيليّةٌ أو مباشرةٌ غيرُ مخزونيّة: التكلفةُ تُقيَّد مصروفًا يومَ الاعتماد، وتصل الربحَ مرّةً
+                 * من الدفتر. فلا مخزونَ ولا «مستلمَ بلا فاتورة» — وسدادُ المورّد لاحقًا لا يقيّد تكلفةً ثانية.
+                 */
+                $lines[] = [
+                    'account' => $nature === SupplierBillNature::OPERATING
+                        ? Books::expenseAccount($locked->expense_type, (int) $locked->business_id)
+                        : 'direct_purchases',
+                    'debit' => $cost, 'memo' => $locked->supplier?->name,
+                ];
+            } else {
+                if ($clear > 0) {
+                    $lines[] = ['account' => 'goods_received_not_invoiced', 'debit' => $clear,
+                        'memo' => $locked->supplier?->name];
+                }
 
-            if (round($cost - $clear, 3) > 0) {
-                $lines[] = ['account' => 'inventory', 'debit' => round($cost - $clear, 3),
-                    'memo' => $locked->supplier?->name];
+                if (round($cost - $clear, 3) > 0) {
+                    $lines[] = ['account' => 'inventory', 'debit' => round($cost - $clear, 3),
+                        'memo' => $locked->supplier?->name];
+                }
             }
 
             /*
@@ -323,12 +357,14 @@ final class SupplierInvoices
                 $lines,
                 Carbon::parse($locked->issued_at),
                 'سند مورّد',
-                null,
+                $locked->branch_id ? (int) $locked->branch_id : null,
                 $by?->id,
                 $locked,
             );
 
             $locked->update([
+                // لقطةُ طريقة المتجر لحظةَ الاعتماد — السندُ يتبع ما كُتب عليه لا الإعدادَ الآن
+                'settlement_mode' => SupplierBillMode::chosen((int) $locked->business_id),
                 'approval_status' => self::APPROVED,
                 'approved_at' => now(),
                 'approved_by' => $by?->id,

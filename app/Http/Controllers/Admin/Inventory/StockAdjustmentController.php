@@ -208,6 +208,15 @@ class StockAdjustmentController extends Controller
 
         try {
             DB::transaction(function () use ($bid, $branch, $product, $delta, $cost, $value, $data) {
+                /*
+                 * الرفُّ ثمّ المتجرُ قبل أوّل كتابة — ترتيبُ الأقفال المعتمد (`StockLedger::lockShelves`).
+                 *
+                 * حركةُ المخزون تمسك صفَّ المتجر بقفل مشاركة ثمّ يطلب القيدُ قفلَه كاملًا: تعديلان متزامنان
+                 * يسقط أحدهما (40P01). ورقمُ `SA-` يُحسب تحت القفل: كان يُقرأ بلا قفل ولا فهرسٍ فريد، فتتكرّر الأرقام بصمت.
+                 */
+                \App\Support\StockLedger::lockShelves($bid, [(int) $product->id]);
+                \App\Models\Business::whereKey($bid)->lockForUpdate()->first();
+
                 $adjustment = StockAdjustment::create([
                     'business_id' => $bid,
                     'branch_id' => $branch->id,

@@ -418,6 +418,12 @@ class SupplierInvoiceController extends Controller
              * الصفحةَ كما كانت: لا سندَ كُتب، والنموذجُ بقيمه.
              */
             $invoice = DB::transaction(function () use ($bid, $data, $request, $saudPay) {
+                /*
+                 * المتجرُ قبل أوّل كتابة: إدراجُ السند يمسك صفَّ المتجر بقفل مشاركة ثمّ يطلب الاعتمادُ قفلَه
+                 * كاملًا في `Ledger::post` — سندان في اللحظة نفسها يسقط أحدهما (40P01). انظر `ExpenseController::store`.
+                 */
+                Business::whereKey($bid)->lockForUpdate()->first();
+
                 $invoice = SupplierInvoices::create($bid, $data, auth()->user());
 
                 if ($request->boolean('approve_now') && auth()->user()?->may(Permissions::INVOICE_APPROVE)) {

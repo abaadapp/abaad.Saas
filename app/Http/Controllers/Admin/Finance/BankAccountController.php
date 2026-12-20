@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Account;
 use App\Models\BankAccount;
 use App\Models\BankStatementLine;
+use App\Models\Business;
 use App\Support\Bank;
 use App\Support\Demo;
 use App\Support\Ledger;
@@ -110,6 +111,16 @@ class BankAccountController extends Controller
         $data = $this->rules($request);
 
         DB::transaction(function () use ($bid, $data) {
+            /*
+             * المتجرُ قبل أوّل كتابة.
+             *
+             * إدراجُ الحساب يمسك صفَّ المتجر بقفل مشاركة (المفتاح الأجنبيّ)، ثمّ يطلب `Ledger::post`
+             * قفلَه كاملًا. يدان معًا: كلٌّ تمسك المشاركةَ وتنتظر الأخرى فتُسقط القاعدةُ إحداهما (40P01).
+             * فيؤخذ القفلُ هنا أوّلًا: الثانية تنتظر الأولى ثمّ تُكتب — وبه يُحسب «أوّلُ حسابٍ رئيسيّ»
+             * والورقةُ ورمزُها تحت القفل نفسه فلا يأخذهما اثنان.
+             */
+            Business::whereKey($bid)->lockForUpdate()->first();
+
             $account = BankAccount::create($data + [
                 'business_id' => $bid,
                 // أوّل حسابٍ هو الرئيسيّ بالضرورة: بلا رئيسيّ لا وجهة لما لا يُنسب

@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { check, compare, both, get, jarOf, dropJar, L, N, POC, q, db, snapshot, finish, setUserLocale, switchBranch, results, same } from './lib.mjs'
 const t0 = Date.now()
+async function main() {
 const ONLY = (process.env.T5A_GROUPS ?? '').split(',').filter(Boolean)
 const on = (g) => ONLY.length === 0 || ONLY.includes(g)
 const USERS = ['admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'delivery_a', 'cashier_a', 'admin_b', 'cashier_b', 'super', 'psales', 'suspended_a', 'admin_c', 'admin_d', 'admin_e', 'admin_f', 'manualempty_a', 'bound_a']
@@ -335,4 +336,9 @@ if (on('W')) {
   } else check('W-ensure-accounts', 'حساب prepaid_expenses للمتجر 2 غير موجود أو مستعمل — الاختبار لم يُجرَ', false, { acct: !!acct, used })
 }
 finish(resolve(POC, 'results/' + (process.env.T5A_OUT ?? 't5a-results.json')), t0)
+}
+try { await main() } catch (e) {
+  if (e?.killedBy) { console.log('KILLED_BY', e.killedBy); await db.end(); process.exit(3) }
+  throw e
+}
 await db.end(); process.exit(0)

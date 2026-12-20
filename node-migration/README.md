@@ -43,6 +43,9 @@ bash node-migration/servers.sh stop   # يوقف ما شُغّل من هذا ا�
 - اسم القاعدة: `ABAAD_POC_DB` (الافتراضيّ `abaad_poc_t4`).
 - `ace serve` لا يعيد التحميل: بعد أيّ تعديل في `server/` شغّل `servers.sh restart-node`.
 - الخوادم تستمع على `127.0.0.1` فقط.
+- `run-all.sh` يولّد أوّلًا `t5/data/en.json` (من `lang/en.json` بـ`t5/oracle.php`): Node يقرؤه لكلّ صفحة إنجليزيّة وهو غير مُودَع؛ بغيابه يردّ 500 (كان سبب فشل T4C على CI).
+- `T5_SORT_ORDER` (`collator` الافتراضيّ = الإنتاج | `bytes` = مرجع محلّيّ بلا intl) — `t5a/run.sh` يختار تلقائيًّا حسب `php` المرجع (CI فيه intl ⇒ collator).
+- `T5_PHP_UPLOAD_MAX_FILESIZE` و`T5_PHP_POST_MAX_SIZE`: حدود php.ini للعمليّة التي تخدم Laravel (يضبطها `servers.sh` من `php` المرجع)؛ بغيابهما `GET /admin/products/create` و`/{id}/edit` يردّان 501.
 
 ### النتائج المتوقَّعة من `run-all.sh`
 
@@ -57,7 +60,7 @@ bash node-migration/servers.sh stop   # يوقف ما شُغّل من هذا ا�
 | T3C الآجل بفاتورة والتحصيل وإلغاء البيعة النقديّة | `laravel` | مقارنة 1,680 بلا فرق |
 | T3D المرتجع الجزئيّ، إلغاء الآجل بفاتورة، الفترات المقفلة، التزامن، الطفرات | `laravel` | انظر `reports/T3D-report.md` |
 | T5-0 المكتبة المشتركة للمنتجات والمخزون (متّجهات) | `laravel` | 18,354 متّجهًا بلا فرق |
-| T5A قراءة المنتجات والمخزون والإضافات (6 مسارات) + ترتيب collator | `laravel` | انظر `reports/T5-0-T5A-report.md` |
+| T5A قراءة المنتجات والمخزون والإضافات (9 مسارات: الستّة + `create` و`{id}` و`{id}/edit`) + ترتيب collator + حدود الرفع | `laravel` | انظر `reports/T5-0-T5A-report.md` |
 
 ## المزامنة مع main
 

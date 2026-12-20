@@ -98,6 +98,8 @@ try {
     writeFileSync(path, text.replace(m.find, () => m.repl))
     let status = 'survived'; let by = null; const t = Date.now()
     try {
+      // قاعدة أساس نظيفة لكلّ طفرة: بذور T5 من جديد ثمّ إعادة ما تغيّره فحوص R مؤقّتًا
+      sh('php', ['t5/seed.php']); sh('bash', ['-c', 'source env.sh && psql -q -v ON_ERROR_STOP=0 -f t5a/reset.sql'])
       restartNode(m.sort)
       if (!(await healthy())) { status = 'invalid'; by = 'server did not boot' } else {
         for (const g of m.groups) {

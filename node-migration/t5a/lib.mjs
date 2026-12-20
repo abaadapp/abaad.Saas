@@ -8,7 +8,8 @@ export const results = []; export const groups = {}
 export const check = (group, name, ok, detail) => {
   results.push({ group, name, ok: !!ok, detail: ok ? undefined : detail }); groups[group] = groups[group] ?? { passed: 0, failed: 0 }; groups[group][ok ? 'passed' : 'failed']++
   if (!ok) console.log('  ✗', group, name, JSON.stringify(detail)?.slice(0, 1500))
-  if (!ok && process.env.MUTATE_FAILFAST) { console.log('KILLED_BY', group, name); process.exit(3) }
+  // تُرمى بدل process.exit كي تعمل كتل finally التي تعيد ما غُيِّر مؤقّتًا في القاعدة قبل الخروج (وإلّا ترك الطفرةُ القاعدةَ متّسخة للطفرة التالية)
+  if (!ok && process.env.MUTATE_FAILFAST) throw Object.assign(new Error('KILLED_BY ' + group + ' ' + name), { killedBy: group + ' ' + name })
 }
 
 /** الخصائص المشتركة التي لم تُنقل (مصدرها أقسام غير منقولة) — تُسقط من ردّ Laravel قبل المقارنة، وتُسرد في التقرير */

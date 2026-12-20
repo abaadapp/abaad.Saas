@@ -174,28 +174,111 @@ class ImportUndoReversesItsEntriesTest extends TestCase
         $this->assertBooksHonest('بعد التراجع');
     }
 
-    public function test_a_batch_confirmed_before_the_fix_still_undoes_created_products_exactly_and_updates_at_the_restored_cost(): void
+    /** يحوّل دفعةً حديثةً إلى شكل الدفعات القديمة: بلا معرّفات حركات */
+    private function makeLegacy(): void
+    {
+        $batch = ImportBatch::latest('id')->firstOrFail();
+        $payload = $batch->payload;
+        foreach ($payload['updated'] ?? [] as $k => $u) {
+            unset($payload['updated'][$k]['movements']);
+        }
+        $batch->update(['payload' => $payload]);
+    }
+
+    private function assertRefusedUntouched(array $before, string $when): void
+    {
+        $this->actingAs($this->owner)->post(route('admin.products.import.undo'))
+            ->assertRedirect()->assertSessionHas('toast', fn ($t) => $t['type'] === 'danger' && str_contains($t['msg'], 'أقدم من تسجيل قيوده'));
+        $this->assertSame($before, $this->snap(), "الرفضُ ترك أثرًا ($when)");
+        $this->assertNull(ImportBatch::latest('id')->first()->undone_at);
+        $this->assertSame(0, JournalEntry::where('business_id', $this->shop->id)->whereNotNull('reverses_id')->count());
+    }
+
+    public function test_legacy_batch_with_new_product_only_still_undoes_exactly(): void
+    {
+        $this->importCsv("الاسم,السعر,التكلفة,الكمية\nوردة جديدة,9,3,12\n");
+        $this->makeLegacy();
+        $this->undo();
+        $this->assertSame(0, Product::where('name', 'وردة جديدة')->count());
+        $this->assertBooksHonest('بعد التراجع');
+        $this->assertSame(0, $this->snap()['inventory_ledger_mils']);
+    }
+
+    public function test_legacy_batch_existing_product_qty_up_is_refused_whole_and_touches_nothing(): void
     {
         $p = $this->addProduct('وردة', 10, '3');
         $this->importCsv("الاسم,SKU,السعر,التكلفة,الكمية\nوردة,{$p->sku},9,8,20\nوردة جديدة,,9,3,12\n");
-        // دفعةٌ قديمة: لا معرّفاتِ حركاتٍ في حمولتها
-        $batch = ImportBatch::first();
-        $payload = $batch->payload;
-        foreach ($payload['updated'] as &$u) {
-            unset($u['movements']);
-        }
-        unset($u);
-        $batch->update(['payload' => $payload]);
+        $this->makeLegacy();
+        $this->assertRefusedUntouched($this->snap(), 'زيادة + جديد');
+        $this->assertNotNull(Product::where('name', 'وردة جديدة')->first(), 'الصنفُ الجديد لم يُمحَ — لا نصفَ عمل');
+    }
 
+    public function test_legacy_batch_qty_down_is_refused(): void
+    {
+        $p = $this->addProduct('وردة', 10, '3');
+        $this->importCsv("الاسم,SKU,السعر,التكلفة,الكمية\nوردة,{$p->sku},9,3,6\n");
+        $this->makeLegacy();
+        $this->assertRefusedUntouched($this->snap(), 'نقص');
+    }
+
+    public function test_legacy_batch_branch_columns_mode_is_refused(): void
+    {
+        $p = $this->addProduct('وردة', 15, '5');
+        BranchStock::where('product_id', $p->id)->delete();
+        BranchStock::create(['business_id' => $this->shop->id, 'branch_id' => $this->muscat->id, 'product_id' => $p->id, 'quantity' => 10]);
+        BranchStock::create(['business_id' => $this->shop->id, 'branch_id' => $this->salalah->id, 'product_id' => $p->id, 'quantity' => 5]);
+        $this->importCsv("الاسم,SKU,السعر,مسقط\nوردة,{$p->sku},9,20\n", ['branch_mode' => 'columns']);
+        $this->makeLegacy();
+        $this->assertRefusedUntouched($this->snap(), 'أعمدة الفروع');
+    }
+
+    public function test_legacy_batch_touched_by_later_movement_is_refused(): void
+    {
+        $p = $this->addProduct('وردة', 10, '3');
+        $this->importCsv("الاسم,SKU,السعر,التكلفة,الكمية\nوردة,{$p->sku},9,3,20\n");
+        $this->makeLegacy();
+        $this->actingAs($this->owner)->put(route('admin.products.update', $p->id), [
+            'name' => 'وردة', 'sku' => $p->sku, 'price' => '9', 'cost' => '3', 'quantity' => 25, 'tracks_stock' => 1,
+        ])->assertSessionHasNoErrors();
+        $this->assertRefusedUntouched($this->snap(), 'حركة لاحقة');
+    }
+
+    public function test_legacy_batch_cost_only_change_still_undoes_without_any_entry(): void
+    {
+        $p = $this->addProduct('وردة', 10, '3');
+        $this->importCsv("الاسم,SKU,السعر,التكلفة\nوردة,{$p->sku},9,8\n");
+        $this->makeLegacy();
+        $before = $this->snap();
         $this->undo();
-        $after = $this->snap();
+        $this->assertSame('3.000', number_format((float) $p->fresh()->cost, 3, '.', ''));
+        $this->assertSame($before['entries'], $this->snap()['entries'], 'تغيير التكلفة وحدها لا قيدَ له');
+    }
 
+    public function test_legacy_batch_whose_updated_product_was_deleted_does_not_block_the_undo(): void
+    {
+        $p = $this->addProduct('وردة', 10, '3');
+        $this->importCsv("الاسم,SKU,السعر,التكلفة,الكمية\nوردة,{$p->sku},9,3,20\nوردة جديدة,,9,3,12\n");
+        $this->makeLegacy();
+        $p->delete();
+        $this->undo();
+        $this->assertNotNull(ImportBatch::latest('id')->first()->undone_at);
         $this->assertSame(0, Product::where('name', 'وردة جديدة')->count());
-        $this->assertSame(10, (int) $p->fresh()->quantity);
-        // الصنفُ الجديد عُكس قيدُه؛ والتحديثُ القديم على ما كان: عكسُ −١٠ بتكلفةٍ مستعادة ٣ = ٣٠ من ٨٠
-        $this->assertSame(30000 + 80000 - 30000, $after['inventory_ledger_mils']);
-        $this->assertSame(30000, $after['inventory_assets_mils']);
-        $this->assertTrue($after['tb_balanced']);
+    }
+
+    public function test_legacy_refusal_in_a_closed_period_also_leaves_everything(): void
+    {
+        $p = $this->addProduct('وردة', 10, '3');
+        $this->importCsv("الاسم,SKU,السعر,التكلفة,الكمية\nوردة,{$p->sku},9,8,20\n");
+        $this->makeLegacy();
+        $this->closeBooks('2027-02-28');
+        $this->assertRefusedUntouched($this->snap(), 'فترة مقفلة');
+    }
+
+    public function test_the_refusal_message_has_an_english_translation(): void
+    {
+        $en = json_decode(file_get_contents(base_path('lang/en.json')), true);
+        $ar = 'هذا الاستيراد أقدم من تسجيل قيوده، فلا يمكن تحديد المبالغ التي قُيّدت يومها بيقين. تراجع عنه يدويًّا بتسوية مخزونٍ مراجَعة، أو راجع الدعم.';
+        $this->assertArrayHasKey($ar, $en);
     }
 
     public function test_another_shop_cannot_undo_my_import(): void

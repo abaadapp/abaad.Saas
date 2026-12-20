@@ -136,6 +136,14 @@ if (on('R')) {
     { const jar = await jarOf('admin_a'); for (const k of ['create', 'edit']) { const n = await get(N, jar, k === 'create' ? RT.create : RT.edit(ID.normal), { xhr: true }); check('R-en-lexicon-501', `${k} بالإنجليزيّة مع أقسام بلا اسم إنجليزيّ كامل ⇒ 501 (${n.status})`, n.status === 501 && !!n.notPorted, { n: n.status }) } }
     await q("update categories set name_en = 'EN cat ' || id where business_id in (1,2)")
     for (const id of [ID.normal, ID.variants, ID.recipe, ID.service, ID.arabic]) await triple('R-en', 'admin_a en', await jarOf('admin_a'), id, { may501: true })
+    // الوصف (ProductDescription::atPos/display) والعلَمان: يُعرض للكاشير إن فُعّل والصنف يُباع في الصندوق
+    await q("update products set description = 'وصف عربيّ للصنف', description_en = '  English description  ', description_pos_enabled = true, description_web_enabled = false where id in ($1, $2)", [ID.normal, ID.inactive])
+    await q("update products set description = 'وصف بلا إنجليزيّ', description_en = null, description_pos_enabled = true where id = $1", [ID.low])
+    for (const id of [ID.normal, ID.inactive, ID.low]) await triple('R-descriptions', 'admin_a en', await jarOf('admin_a'), id, { may501: true })
+    await setUserLocale('admin_a@poc.test', 'ar')
+    for (const id of [ID.normal, ID.inactive, ID.low]) await triple('R-descriptions', 'admin_a ar', await jarOf('admin_a'), id, { may501: true })
+    await setUserLocale('admin_a@poc.test', 'en')
+    await q("update products set description = null, description_en = null, description_pos_enabled = false, description_web_enabled = true where id in ($1, $2, $3)", [ID.normal, ID.inactive, ID.low])
     await both('R-en', 'admin_a en create', await jarOf('admin_a'), RT.create, { may501: true })
     await triple('R-en', 'admin_b en', await jarOf('admin_b'), ID.b1, { may501: true }); await both('R-en', 'admin_b en create', await jarOf('admin_b'), RT.create, { may501: true })
     // قسم المنتج وحده بلا اسم إنجليزيّ ⇒ show يردّ 501، وصنفٌ بلا قسم يُعرض
@@ -179,10 +187,33 @@ if (on('R')) {
       for (const id of [ID.normal, ID.variants, ID.alert0, ID.low]) await triple('R-settings', label, jar, id, { may501: true })
       await both('R-settings', `${label} create`, jar, RT.create, { may501: true })
     }
+    // غياب إعداد vat_enabled: يُقرأ من تاريخ إنشاء المتجر (قبل 2026-10-25 «مفعّلة»، بعده «مطفأة») — مع نسبة المتجر ثمّ النسبة العامّة
+    const created0 = (await q('select created_at::text as c from businesses where id = 1'))[0].c
+    const gRate = (await q("select value from settings where business_id is null and key = 'vat_rate'"))[0]?.value ?? null
+    try {
+      await restoreSettings(); await setting(1, 'vat_enabled', null); await setting(1, 'vat_rate', null)
+      for (const [label, at, g] of [['متجر قديم بلا إعداد وبلا نسبة (5)', '2026-01-01 00:00:00', null], ['متجر قديم بنسبة عامّة 9', '2026-01-01 00:00:00', '9'], ['متجر جديد بلا إعداد (مطفأة)', '2026-12-01 00:00:00', null]]) {
+        await q('update businesses set created_at = $1 where id = 1', [at])
+        await q("delete from settings where business_id is null and key = 'vat_rate'"); if (g !== null) await q("insert into settings (business_id, key, value, created_at, updated_at) values (null, 'vat_rate', $1, now(), now())", [g])
+        for (const id of [ID.normal, ID.variants]) await triple('R-settings', label, jar, id, { may501: true })
+        await both('R-settings', `${label} create`, jar, RT.create, { may501: true })
+      }
+    } finally {
+      await q('update businesses set created_at = $1 where id = 1', [created0]); await q("delete from settings where business_id is null and key = 'vat_rate'")
+      if (gRate !== null) await q("insert into settings (business_id, key, value, created_at, updated_at) values (null, 'vat_rate', $1, now(), now())", [gRate])
+    }
     // عملة قاعدة في جدول currencies بسعر صرف غير 1 (Demo::money يضرب بالسعر)
     await restoreSettings(); await q("insert into currencies (business_id, code, name, symbol, rate, is_base, active, created_at, updated_at) values (1, 'USD', 'US Dollar', '$', 2.5, true, true, now(), now())")
     try { for (const id of [ID.normal, ID.variants]) await triple('R-settings', 'عملة أساسيّة في الجدول بسعر 2.5', jar, id, { may501: true }) } finally { await q("delete from currencies where business_id = 1 and code = 'USD'") }
   } finally { await restoreSettings() }
+
+  // الوصفة والمقاسات: وصفة المنتج الموروثة، ووصفة خاصّة بمقاس، ومكوّنٌ محذوف (يُقرأ «—» وتكلفته صفر)
+  try {
+    const [small] = await q("select id from product_variants where product_id = $1 and sku = 'T5-V-S'", [ID.variants])
+    const rin = (pid, comp, variant, qty, w, so) => q('insert into recipe_items (business_id, product_id, variant_id, component_product_id, quantity, wastage_percent, sort_order, created_at, updated_at) values (1, $1, $2, $3, $4, $5, $6, now(), now())', [pid, variant, comp, qty, w, so])
+    await rin(ID.variants, ID.normal, null, 2, 5, 1); await rin(ID.variants, ID.zerocost, small.id, 3, 10, 2); await rin(ID.recipe, ID.deleted, null, 4, 0, 3)
+    for (const id of [ID.variants, ID.recipe]) await triple('R-recipe', 'وصفات موروثة وخاصّة بمقاس ومكوّن محذوف', await jarOf('admin_a'), id, { may501: true })
+  } finally { await q('delete from recipe_items where product_id = $1', [ID.variants]); await q('delete from recipe_items where product_id = $1 and component_product_id = $2', [ID.recipe, ID.deleted]) }
 
   // الإضافات المربوطة والخاصّة والموقوفة تظهر في addon_ids والتركيب؛ نغيّر مدى إضافةٍ ونراجع
   { const jar = await jarOf('admin_a'); const [a2] = await q("select id from addons where business_id = 1 and name = 'T5 بطاقة'")

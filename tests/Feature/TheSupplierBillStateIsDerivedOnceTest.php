@@ -13,8 +13,8 @@ use App\Support\Ledger;
 use App\Support\SupplierBillState;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
-use PHPUnit\Framework\Attributes\DataProvider;
 use Inertia\Testing\AssertableInertia as Assert;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -105,8 +105,6 @@ class TheSupplierBillStateIsDerivedOnceTest extends TestCase
         ];
     }
 
-    /**
-     */
     #[DataProvider('states')]
     public function test_each_state_is_derived_from_the_bill(array $over, string $expected): void
     {

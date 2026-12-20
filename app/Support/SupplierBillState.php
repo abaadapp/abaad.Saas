@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Models\SupplierInvoice;
-use Illuminate\Contracts\Database\Eloquent\Builder as BuilderContract;
 use Illuminate\Database\Eloquent\Builder;
 
 /**

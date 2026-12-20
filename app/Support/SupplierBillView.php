@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\BankAccount;
 use App\Models\Branch;
 use App\Models\ExpenseType;
 use App\Models\JournalEntry;
@@ -27,7 +28,7 @@ final class SupplierBillView
         (new \Illuminate\Database\Eloquent\Collection($invoices->all()))->load(['branch', 'settlement']);
         $payments = self::payments($businessId, $invoices->pluck('id')->all());
         $banks = SupplierPayments::banksByLeaf($businessId);
-        $bankNames = \App\Models\BankAccount::where('business_id', $businessId)->get()->mapWithKeys(fn ($b) => [$b->id => $b->displayName()]);
+        $bankNames = BankAccount::where('business_id', $businessId)->get()->mapWithKeys(fn ($b) => [$b->id => $b->displayName()]);
 
         return $invoices->mapWithKeys(function (SupplierInvoice $i) use ($payments, $banks, $bankNames) {
             $live = ($payments[$i->id] ?? collect())->filter(fn (JournalEntry $e) => $e->reversed_at === null);
@@ -92,8 +93,8 @@ final class SupplierBillView
             'since' => SupplierBillMode::since($businessId),
             'states' => SupplierBillState::ALL,
             'natures' => self::natures(),
-            'branches' => Branch::where('business_id', $businessId)->orderBy('name')->get(['id', 'name', 'name_en'])
-                ->map(fn ($b) => ['value' => (string) $b->id, 'label' => Demo::ln($b->name, $b->name_en)])->all(),
+            'branches' => Branch::where('business_id', $businessId)->orderBy('name')->get(['id', 'name'])
+                ->map(fn ($b) => ['value' => (string) $b->id, 'label' => (string) $b->name])->all(),
             'banner' => self::banner($businessId),
         ];
 

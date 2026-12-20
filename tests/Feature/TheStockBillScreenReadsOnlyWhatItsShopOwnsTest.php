@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Boutique;
 use App\Models\Branch;
 use App\Models\Business;
 use App\Models\Product;
@@ -68,7 +69,7 @@ class TheStockBillScreenReadsOnlyWhatItsShopOwnsTest extends TestCase
         $other = $this->shop;
         $this->shop('monthly');
         $theirs = $this->product('وردة غيري');
-        $bq = \App\Models\Boutique::create(['business_id' => $this->shop->id, 'name' => 'لمى', 'commission_rate' => 20, 'active' => true]);
+        $bq = Boutique::create(['business_id' => $this->shop->id, 'name' => 'لمى', 'commission_rate' => 20, 'active' => true]);
         $this->product('بضاعة بوتيك', ['boutique_id' => $bq->id]);
 
         $this->get(route('admin.purchases.invoices'))->assertInertia(fn (Assert $p) => $p->missing('stockProducts'));

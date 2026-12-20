@@ -22,7 +22,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('goods_receipt_notes', function (Blueprint $table) {
-            $table->foreignId('covered_by_journal_entry_id')->nullable()->constrained('journal_entries')->nullOnDelete();
+            $table->foreignId('covered_by_journal_entry_id')->nullable()->index()->constrained('journal_entries')->nullOnDelete();
             $table->decimal('covered_value', 15, 3)->default(0);
             $table->decimal('capitalised_tax', 15, 3)->default(0);
         });

@@ -143,6 +143,11 @@ foreach ([
 ] as [$num, $pid, $br, $delta, $reason, $cost, $notes, $at]) {
     DB::table('stock_adjustments')->insert(['business_id' => 1, 'branch_id' => $br, 'product_id' => $pid, 'number' => $num, 'quantity_delta' => $delta, 'cost_at_time' => $cost, 'reason' => $reason, 'notes' => $notes, 'created_by' => $by, 'adjusted_at' => $at, 'created_at' => $at, 'updated_at' => $at]);
 }
+// 110 تعديلًا: تتجاوز سقف per_page (100) لاختبار الترقيم والسقف
+for ($i = 1; $i <= 110; $i++) {
+    $at = sprintf('2026-11-%02d %02d:00:00', 1 + ($i % 28), $i % 24);
+    DB::table('stock_adjustments')->insert(['business_id' => 1, 'branch_id' => $ids[$i % 3], 'product_id' => $p['normal'], 'number' => sprintf('T5-SA-B%03d', $i), 'quantity_delta' => ($i % 2 ? '-' : '+').(1 + $i % 4), 'cost_at_time' => '1.250', 'reason' => ['تلف', 'فقد', 'جرد', 'إهداء', 'تصحيح'][$i % 5], 'notes' => $i % 7 ? null : 'ملاحظة '.$i, 'created_by' => $by, 'adjusted_at' => $at, 'created_at' => $at, 'updated_at' => $at]);
+}
 DB::table('inventory_movements')->insert([
     ['business_id' => 1, 'product_id' => $p['normal'], 'product_name' => 'وردة عاديّة (T5)', 'sku' => 'T5-NORMAL', 'type' => 'بيع', 'quantity' => '-2', 'employee_name' => 'مستخدم admin_a', 'branch_id' => $ids[0], 'note' => null, 'created_at' => '2026-12-14 10:00:00', 'updated_at' => '2026-12-14 10:00:00'],
     ['business_id' => 1, 'product_id' => $p['normal'], 'product_name' => 'وردة عاديّة (T5)', 'sku' => 'T5-NORMAL', 'type' => 'استلام', 'quantity' => '+20', 'employee_name' => 'مستخدم admin_a', 'branch_id' => $ids[1], 'note' => 'دفعة', 'created_at' => '2026-12-15 10:00:00', 'updated_at' => '2026-12-15 10:00:00'],

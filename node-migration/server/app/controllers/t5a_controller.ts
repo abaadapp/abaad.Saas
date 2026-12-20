@@ -266,18 +266,23 @@ export default class T5aController {
     if (rawPer !== undefined && rawPer !== null && rawPer !== '' && isNumeric(rawPer)) { const asked = phpInt(rawPer); if (asked >= 1) perPage = Math.min(100, asked) }
     const pageNo = resolvePage(get('page'))
     const total = Number((await db.query(`select count(*) c from stock_adjustments a where ${where}`, binds)).rows[0].c)
-    const rows = (
-      await db.query(
-        `select a.id, a.number, a.quantity_delta, a.cost_at_time, a.reason, a.notes, to_char(a.adjusted_at, 'YYYY-MM-DD') as at,
-                p.name as pname, p.name_en as pname_en, p.sku as psku, u.name as uname, b.name as bname
-           from stock_adjustments a
-           left join products p on p.id = a.product_id and p.deleted_at is null
-           left join users u on u.id = a.created_by and u.deleted_at is null
-           left join branches b on b.id = a.branch_id and b.deleted_at is null
-          where ${where} order by ${order} limit ${perPage} offset ${(pageNo - 1) * perPage}`,
-        binds
-      )
-    ).rows
+    // الترتيب بعمودٍ يتكرّر (reason مثلًا) بلا كاسر تعادل في Laravel: ترتيب المتعادلين يقرّره المخطّط. نُبقي الاستعلام بشكل استعلام Laravel (select * … order by … limit … offset …) ثمّ نُغني الصفوف بمعرّفاتها
+    const ordered = (await db.query(`select a.id from stock_adjustments a where ${where} order by ${order} limit ${perPage} offset ${(pageNo - 1) * perPage}`, binds)).rows.map((r: any) => Number(r.id))
+    const detail = new Map<number, any>(
+      (
+        await db.query(
+          `select a.id, a.number, a.quantity_delta, a.cost_at_time, a.reason, a.notes, to_char(a.adjusted_at, 'YYYY-MM-DD') as at,
+                  p.name as pname, p.name_en as pname_en, p.sku as psku, u.name as uname, b.name as bname
+             from stock_adjustments a
+             left join products p on p.id = a.product_id and p.deleted_at is null
+             left join users u on u.id = a.created_by and u.deleted_at is null
+             left join branches b on b.id = a.branch_id and b.deleted_at is null
+            where a.id = any($1)`,
+          [ordered]
+        )
+      ).rows.map((r: any) => [Number(r.id), r])
+    )
+    const rows = ordered.map((id) => detail.get(id)!)
     const impact = (a: any) => roundN(roundN(Number(a.quantity_delta), 3) * roundN(Number(a.cost_at_time), 3), 3)
     const all = (await db.query('select quantity_delta, cost_at_time from stock_adjustments where business_id = $1', [bid])).rows
     const loss = all.filter((a: any) => Number(a.quantity_delta) < 0).reduce((s: number, a: any) => s + impact(a), 0)

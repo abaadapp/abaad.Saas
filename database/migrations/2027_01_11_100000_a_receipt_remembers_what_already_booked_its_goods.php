@@ -37,6 +37,8 @@ return new class extends Migration
         }
 
         Schema::table('goods_receipt_notes', function (Blueprint $table) {
+            // الفهرسُ قبل العمود: SQLite ترفض إسقاطَ عمودٍ يقوم عليه فهرس
+            $table->dropIndex(['covered_by_journal_entry_id']);
             $table->dropConstrainedForeignId('covered_by_journal_entry_id');
             $table->dropColumn(['covered_value', 'capitalised_tax']);
         });

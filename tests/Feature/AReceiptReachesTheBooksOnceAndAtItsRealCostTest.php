@@ -568,4 +568,28 @@ class AReceiptReachesTheBooksOnceAndAtItsRealCostTest extends TestCase
         $this->assertSame(0.0, (float) $note->fresh()->covered_value);
         $this->assertSame(0.0, (float) $note->fresh()->capitalised_tax);
     }
+
+    public function test_the_migration_down_refuses_over_data_and_round_trips_when_empty(): void
+    {
+        $migration = require base_path('database/migrations/2027_01_11_100000_a_receipt_remembers_what_already_booked_its_goods.php');
+        $this->openShop(false);
+        $p = $this->makeProduct(true);
+        $po = $this->placeOrder([[$p, 2, 1.0]], taxRate: 0);
+        $note = $this->writeReceipt($po);
+        $note->update(['covered_value' => 1.5]);
+
+        try {
+            $migration->down();
+            $this->fail('down() لم يرفض فوق قيمٍ مكتوبة');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('لا يُتراجع', $e->getMessage());
+        }
+        $this->assertTrue(Schema::hasColumn('goods_receipt_notes', 'covered_value'));
+
+        $note->update(['covered_value' => 0]);
+        $migration->down();
+        $this->assertFalse(Schema::hasColumn('goods_receipt_notes', 'covered_by_journal_entry_id'));
+        $migration->up();
+        $this->assertTrue(Schema::hasColumns('goods_receipt_notes', ['covered_by_journal_entry_id', 'covered_value', 'capitalised_tax']));
+    }
 }

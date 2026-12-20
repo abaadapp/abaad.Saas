@@ -15,6 +15,9 @@ import { guard, localeFor } from '../controllers/t4_controller.js'
 import { float14 } from '../t3/money.js'
 import { NotPorted, S, STAMP } from '../t3/sale.js'
 import { T } from './consts.js'
+import { D } from '../t3d/consts.js'
+import { assertOpen, ClosedPeriod, Danger, filedCovering, setLocale } from '../t3d/period.js'
+import { assertUnderLock, billedRefusal, issueCancelNote } from '../t3d/billed.js'
 
 const f = (v: any): number => { if (v === null || v === undefined) return 0; const n = Number.parseFloat(String(v)); return Number.isNaN(n) ? 0 : n }
 const cut = (s: string, n: number) => [...s].slice(0, n).join('')
@@ -37,21 +40,38 @@ export async function cancelSale(ctx: HttpContext) {
   const back = ctx.request.header('referer') ?? session._previous?.url ?? laravelBase + '/'
   const number = ctx.params.number as string
 
-  const order0 = (await db.query('select * from orders where business_id = $1 and is_held = false and number = $2 limit 1', [bid, number])).rows[0]
+  const order0 = (await db.query('select *, ordered_at::text as ordered_at_t, created_at::text as created_at_t from orders where business_id = $1 and is_held = false and number = $2 limit 1', [bid, number])).rows[0]
   if (!order0) return status(404, 'Not Found')
   // قواعد التحقّق للإجابات (pieces/lines) تخصّ البوتيك وحده — أيّ إجابةٍ مرسلة لم تُنقل
   const body = ctx.request.all() as Record<string, any>
   for (const k of ['pieces', 'lines']) if (body[k] !== undefined && body[k] !== null && !(typeof body[k] === 'object' && Object.keys(body[k]).length === 0)) return notPorted('boutique answers')
 
+  // RuntimeException: يُعرض كما هو — back()->with('toast', danger)->withErrors(['order' => …])
+  const danger = async (msg: string) => {
+    if (sid) await flash(sid, { toast: { msg, type: 'danger' }, errors: { default: { format: ':message', messages: { order: [msg] } } } })
+    return ctx.response.redirect().status(303).toPath(back)
+  }
   const client = await db.connect()
+  setLocale(client, locale)
   try {
+    // OrderCorrection::cancel: إقرارٌ ضريبيٌّ قُدِّم يشمل يوم البيعة ← يُرفض قبل أيّ شيء (حتى لطلبٍ ملغى)
+    const filed = await filedCovering(client, bid, String(order0.ordered_at_t ?? order0.created_at_t))
+    if (filed !== null) return await danger(D.MESSAGES[locale === 'en' ? 'en' : 'ar'].filed_cancel.replace(':date', filed))
+    // ثمّ: ملغى سلفًا ← لا شيء؛ وإلّا فرفض الفاتورة الحاملة (BilledOrderCancel::refusal) قبل المعاملة
+    if (order0.status !== S_CANCELLED) {
+      try {
+        const why = await billedRefusal(client, order0, locale)
+        if (why !== null) return await danger(why)
+      } catch (e) { if (e instanceof NotPorted) return notPorted(e.message); throw e }
+    }
     await client.query('begin')
     try {
-      await cancelInTransaction(client, user, order0, M, ctx.request.ip())
+      await cancelInTransaction(client, user, order0, M, ctx.request.ip(), locale)
       await client.query('commit')
     } catch (e) {
       await client.query('rollback')
       if (e instanceof NotPorted) return notPorted(e.message)
+      if (e instanceof Danger || e instanceof ClosedPeriod) return await danger(e.message)
       throw e
     }
   } finally { client.release() }
@@ -61,7 +81,7 @@ export async function cancelSale(ctx: HttpContext) {
   return ctx.response.redirect().status(303).toPath(back)
 }
 
-async function cancelInTransaction(c: any, user: any, order0: any, M: Record<string, string>, ip: string) {
+async function cancelInTransaction(c: any, user: any, order0: any, M: Record<string, string>, ip: string, locale: string) {
   const bid = Number(user.business_id)
   const logIn = (subjectType: string, subjectId: number, description: string, action: string, icon: string, color: string) => c.query(
     `insert into activity_logs (business_id, user_id, user_name, impersonator_id, impersonator_name, action, subject_type, subject_id, description, icon, color, ip, created_at, updated_at)
@@ -74,9 +94,11 @@ async function cancelInTransaction(c: any, user: any, order0: any, M: Record<str
   // ── نطاق النقل ──
   const id = Number(fresh.id)
   if (fresh.channel !== S.CHANNEL_POS || fresh.status !== S.COMPLETED) throw new NotPorted('not a completed till sale')
-  if (fresh.payment_status !== 'مدفوع') throw new NotPorted('not a paid sale')
+  const onInvoice = (await c.query('select 1 from customer_invoice_orders where order_id = $1', [id])).rowCount > 0
+  // الآجل بفاتورة عميل يبقى «غير مدفوع» (والنقديّ «مدفوع»): الفاتورة الحاملة تُسأل بعد قليل
+  if (fresh.payment_status !== (onInvoice ? 'غير مدفوع' : 'مدفوع')) throw new NotPorted('not a paid sale')
   const any = async (sql: string, p: any[]) => (await c.query(sql, p)).rowCount > 0
-  if (await any('select 1 from customer_invoice_orders where order_id = $1', [id]) || await any('select 1 from customer_credit_notes where order_id = $1', [id]) || await any('select 1 from customer_credit_note_orders where order_id = $1', [id])) throw new NotPorted('order is on a customer invoice or credit note')
+  if (await any('select 1 from customer_credit_notes where order_id = $1', [id]) || await any('select 1 from customer_credit_note_orders where order_id = $1', [id])) throw new NotPorted('order has a credit note')
   const items = (await c.query('select * from order_items where order_id = $1 order by id', [id])).rows
   if (items.some((i: any) => i.variant_id !== null || i.standalone_addon_id !== null || i.custom_details !== null || i.season_id !== null || i.boutique_id !== null || i.boutique_policy !== null || i.boutique_accrued !== null || i.boutique_settlement_id !== null || i.boutique_accrual_entry_id !== null)) throw new NotPorted('order item beyond a plain product')
   if (await any('select 1 from order_item_addons a join order_items i on i.id = a.order_item_id where i.order_id = $1', [id])) throw new NotPorted('order has add-ons')
@@ -84,7 +106,6 @@ async function cancelInTransaction(c: any, user: any, order0: any, M: Record<str
   if (await any('select 1 from boutique_component_dues where order_id = $1', [id]) || await any('select 1 from order_line_removals where order_id = $1', [id])) throw new NotPorted('order has boutique dues or removals')
   if (await any(`select 1 from transactions where order_id = $1 and (kind is distinct from 'sale')`, [id])) throw new NotPorted('order has settlement transactions')
   if (await any('select 1 from point_transactions where order_id = $1 and source_key is not null', [id])) throw new NotPorted('order points were corrected by a credit note')
-  if (await any(`select 1 from settings where business_id = $1 and key = any($2) and value is not null and value <> ''`, [bid, [S.CLOSED_SETTING, 'vat_filed_through']])) throw new NotPorted('closed or filed period')
   if (await any('select 1 from journal_entries where sourceable_type = $1 and sourceable_id = $2 and reversed_at is null and reverses_id is null and source not in ($3, $4, $5)', [S.SOURCEABLE, id, S.SALE, S.SALE_COST, BOUTIQUE_ACCRUAL])) throw new NotPorted('order has other live journal entries')
 
   const totalBefore = f(fresh.total)
@@ -145,6 +166,9 @@ async function cancelInTransaction(c: any, user: any, order0: any, M: Record<str
     if (pointsEarned !== earned || redeemedPoints !== redeemed) await c.query(`update orders set points_earned = $2, redeemed_points = $3, updated_at = ${STAMP} where id = $1`, [id, pointsEarned, redeemedPoints])
   }
 
+  // BilledOrderCancel::assertUnderLock — تحت قفل المتجر وبعد أقفال الرفّ وقبل أوّل قيد
+  await assertUnderLock(c, fresh, locale, Danger)
+
   // ── الحركات الماليّة (حذفٌ ليّن) وقيود البيع (عكس) ──
   await c.query(`update transactions set deleted_at = ${STAMP}, updated_at = ${STAMP} where order_id = $1 and deleted_at is null`, [id])
   const live = (await c.query('select id from journal_entries where sourceable_type = $1 and sourceable_id = $2 and reversed_at is null and reverses_id is null and source <> $3 order by id', [S.SOURCEABLE, id, BOUTIQUE_ACCRUAL])).rows
@@ -153,6 +177,8 @@ async function cancelInTransaction(c: any, user: any, order0: any, M: Record<str
     if (!original || original.reversed_at) continue
     if ((await c.query('select count(*)::int n from journal_lines where journal_entry_id = $1', [entryId])).rows[0].n < 2) continue
     await c.query('select id from businesses where id = $1 for update', [bid])
+    // Ledger::reverse ← Ledger::post: لا قيدَ بتاريخ اليوم في فترةٍ مقفلة
+    await assertOpen(c, bid, (await c.query(`select ((now() at time zone '${K.APP_TZ}')::date)::text d`)).rows[0].d)
     const n = (await c.query(`select coalesce(max(substr(number, 4)::int), 0) as n from journal_entries where business_id = $1 and number like 'JV-%' and substr(number, 4) ~ '^[0-9]+$'`, [bid])).rows[0].n
     const tail = ' — ' + M.cancel_reason
     const description = cut(cut(M.rev_desc + original.description, Math.max(0, 255 - [...tail].length)) + tail, 255)
@@ -168,8 +194,9 @@ async function cancelInTransaction(c: any, user: any, order0: any, M: Record<str
     await c.query(`update journal_entries set reversed_at = ${STAMP}, updated_at = ${STAMP} where id = $1`, [entryId])
   }
 
-  // ── الحالة وسطر التصحيح والنشاط ──
+  // ── الحالة، فإشعارُ الدائن على الفاتورة الحاملة، فسطر التصحيح والنشاط ──
   await c.query(`update orders set status = $2, updated_at = ${STAMP} where id = $1`, [id, S_CANCELLED])
+  await issueCancelNote(c, user, fresh, M.cancel_reason, logIn)
   await c.query(
     `insert into order_edits (business_id, order_id, order_item_id, kind, subject, order_total_before, order_total_after, reason, user_id, employee_name, updated_at, created_at)
      values ($1,$2,null,'إلغاء',$3,$4::numeric,$4::numeric,$5,$6,$7,${STAMP},${STAMP})`,

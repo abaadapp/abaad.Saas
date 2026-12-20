@@ -13,7 +13,6 @@ import { createHash } from 'node:crypto'
 import { K } from '../t4/env.js'
 import { float14, round3, baisa } from '../t3/money.js'
 import { B, NotPorted, post, Refused, STAMP, type Q } from '../t3/sale.js'
-import { S } from '../t3/sale.js'
 
 /** CollectionRefused وRuntimeException: كلاهما يصير خطأً على حقل amount */
 export class Rejected extends Error {}
@@ -122,7 +121,6 @@ export async function writePayment(c: Q, user: any, customer: any, input: Collec
   const payMethod = method
   const side = payMethod === 'نقدي' ? 'cash' : 'bank'
   if (side === 'bank' && (await c.query('select 1 from bank_accounts where business_id = $1 limit 1', [bid])).rowCount) throw new NotPorted('bank accounts present')
-  if ((await c.query(`select 1 from settings where business_id = $1 and key = any($2) and value is not null and value <> '' limit 1`, [bid, [S.CLOSED_SETTING, 'vat_filed_through']])).rowCount) throw new NotPorted('closed period set')
 
   // رقم السند (nextNumber): قفل المتجر ثمّ آخر RCPT بالمعرّف
   await c.query('select id from businesses where id = $1 for update', [bid])

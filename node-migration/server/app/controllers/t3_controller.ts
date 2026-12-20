@@ -1,8 +1,9 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import { db, K } from '../t4/env.js'
 import { guard, localeFor } from './t4_controller.js'
-import { completeSale, Invalid, NotPorted, PhpFloat, phpJson, readInput, S, type Done } from '../t3/sale.js'
+import { ClosedPeriod, completeSale, Invalid, NotPorted, PhpFloat, phpJson, readInput, S, type Done } from '../t3/sale.js'
 import { amount3 } from '../t3/money.js'
+import { setLocale } from '../t3d/period.js'
 
 const STAMP = `date_trunc('second', now() at time zone '${K.APP_TZ}')`
 
@@ -39,6 +40,7 @@ export default class T3Controller {
     if (before) return json(200, { ok: true, invoice: before.number, duplicate: true })
 
     const client = await db.connect()
+    setLocale(client, locale)
     let done: Done
     try {
       await client.query('begin')
@@ -52,6 +54,8 @@ export default class T3Controller {
     } catch (e: any) {
       if (e instanceof NotPorted) return notPorted(e.message)
       if (e instanceof Invalid) return invalid(e)
+      // ClosedPeriod::render لطلب JSON: 422 بمفتاح period
+      if (e instanceof ClosedPeriod) return json(422, { message: e.message, errors: { period: [e.message] } })
       // QueryException: إن سبق طلبٌ بالمفتاح نفسه فهو تكرار لا خطأ
       const after = e?.code ? await twin() : null
       if (after) return json(200, { ok: true, invoice: after.number, duplicate: true })
@@ -66,7 +70,6 @@ export default class T3Controller {
        values ($1,$2,$3,null,null,$4,$5,$6,$7,$8,$9,$10,${STAMP},${STAMP})`,
       [user.business_id, user.id, user.name, action, subjectType, done.duplicate ? null : done.orderId, [...description].slice(0, 255).join(''), icon, color, ctx.request.ip()]
     )
-    if (done.refusedEntry !== null) await log('updated', 'order', 'تعذّر ترحيل قيد البيع ' + done.invoice + ': ' + done.refusedEntry, 'pencil', 'info')
     await log('checkout', null, 'أتمّ بيعًا ' + done.invoice + ' بقيمة ' + amount3(done.total) + ' ' + (S.MESSAGES[locale] ?? S.MESSAGES.ar).symbol, 'shopping-cart', 'success')
     return json(200, { ok: true, invoice: done.invoice, total: new PhpFloat(done.total), points_earned: done.loyalty.earned, points_redeemed: done.loyalty.redeemed, points_balance: done.loyalty.balance })
   }

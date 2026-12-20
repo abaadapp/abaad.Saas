@@ -23,6 +23,8 @@ DB::table('activity_logs')->whereIn('business_id', [1, 2])->where(fn ($q) => $q-
     ->orWhere(fn ($q) => $q->where('subject_type', 'customer_payment'))
     ->orWhere(fn ($q) => $q->where('subject_type', 'customer')->where('action', 'updated'))
     ->orWhere(fn ($q) => $q->where('subject_type', 'customer_invoice'))
+    ->orWhere(fn ($q) => $q->where('subject_type', 'customer_credit_note'))
+    ->orWhere(fn ($q) => $q->where('subject_type', 'order')->where('action', 'updated')->where(fn ($w) => $w->where('description', 'like', 'عدّل كمية%')->orWhere('description', 'like', 'حذف بند%')->orWhere('description', 'like', 'تعذّر ترحيل%')))
     ->orWhere(fn ($q) => $q->where('subject_type', 'order')->whereIn('action', ['deleted', 'status'])))->delete();
 DB::table('point_transactions')->whereIn('business_id', [1, 2])->delete();
 DB::table('coupon_redemptions')->whereIn('business_id', [1, 2])->delete();

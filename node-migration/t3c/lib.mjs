@@ -47,7 +47,7 @@ async function flashOf(jar) {
 const FK = { order_id: 'orders', customer_invoice_id: 'customer_invoices', customer_payment_id: 'customer_payments', journal_entry_id: 'journal_entries', order_item_id: 'order_items',
   parent_item_id: 'customer_invoice_items', reverses_id: 'journal_entries', customer_credit_note_id: 'customer_credit_notes', customer_invoice_item_id: 'customer_invoice_items', transaction_id: 'transactions' }
 const SRC = { Order: 'orders', CustomerPayment: 'customer_payments', CustomerInvoice: 'customer_invoices', CustomerCreditNote: 'customer_credit_notes' }
-const SUBJ = { order: 'orders', customer_payment: 'customer_payments', customer_invoice: 'customer_invoices' }
+const SUBJ = { order: 'orders', customer_payment: 'customer_payments', customer_invoice: 'customer_invoices', customer_credit_note: 'customer_credit_notes' }
 const ACCOUNTS = new Map((await q('select id, business_id, system_key, code from accounts')).map((a) => [Number(a.id), `${a.system_key ?? a.code}`]))
 
 /** صورةٌ قابلة للمقارنة: بلا معرّفات متسلسلة ولا طوابع؛ المفاتيح الأجنبيّة لما كُتب للتوّ تصير ترتيبًا */

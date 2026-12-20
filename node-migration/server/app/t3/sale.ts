@@ -26,6 +26,7 @@ import { normalizeNumbers } from '../t2/expense.js'
 import { amount3, baisa, documentTax, float14, lineTax, round3 } from './money.js'
 import { may } from '../t4/permissions.js'
 import { quote, rulesFrom, type Rules } from './loyalty.js'
+import { assertOpen } from '../t3d/period.js'
 
 export const S = JSON.parse(readFileSync(resolve(pocRoot, 't3/data/constants.json'), 'utf8'))
 /** T3B — ثوابت العميل والولاء والآجل (t3b/oracle.php) */
@@ -38,6 +39,8 @@ export class Invalid extends Error {
 }
 /** LedgerRefused: البيعة تبقى والقيد لا يُكتب */
 export class Refused extends Error {}
+/** ClosedPeriod (LedgerRefused): دفترٌ مقفلٌ عن تاريخ القيد */
+export class ClosedPeriod extends Refused {}
 /** عدد float في JSON كما تكتبه PHP: أقصر نصٍّ يعيد العدد نفسه، والصحيح بلا «.0» (لا JSON_PRESERVE_ZERO_FRACTION) */
 export class PhpFloat { constructor(public v: number) {} }
 
@@ -153,6 +156,7 @@ async function account(c: Q, bid: number, key: string) {
 export async function post(c: Q, bid: number, description: string, lines: { account: string; debit?: number; credit?: number }[], at: string, source: string, branchId: number | null, userId: number | null, orderId: number, sourceable: string = S.SOURCEABLE) {
   if (lines.length < 2) throw new Refused('القيد يحتاج سطرين على الأقل: مدين ودائن')
   await c.query('select id from businesses where id = $1 for update', [bid])
+  await assertOpen(c, bid, at)
   const n = (await c.query(`select coalesce(max(substr(number, 4)::int), 0) as n from journal_entries where business_id = $1 and number like 'JV-%' and substr(number, 4) ~ '^[0-9]+$'`, [bid])).rows[0].n
   const entryId = (await c.query(
     `insert into journal_entries (business_id, branch_id, number, entry_date, description, source, sourceable_type, sourceable_id, created_by, updated_at, created_at)
@@ -626,8 +630,6 @@ export async function completeSale(c: Q, user: LaravelUser, session: Record<stri
   const taxB = round3(dec3(tax)); const totalB = round3(dec3(total))
   const cost = round3(lines.reduce((s, l) => s + l.cost * Math.trunc(l.qty), 0))
   if (!(totalB <= 0 && cost <= 0)) {
-    const closed = (await c.query(`select 1 from settings where business_id = $1 and key = any($2) and value is not null and value <> '' limit 1`, [bid, [S.CLOSED_SETTING, 'vat_filed_through']])).rowCount
-    if (closed) throw new NotPorted('closed period set')
     const debit = isCredit ? 'receivable' : (S.CASH_WORDS as string[]).includes(method) ? 'cash' : 'bank'
     const paid = isCredit ? totalB : round3(Math.max(0, totalB - 0 - 0))
     await c.query('savepoint books')
@@ -646,6 +648,8 @@ export async function completeSale(c: Q, user: LaravelUser, session: Record<stri
       if (!(e instanceof Refused)) throw e
       await c.query('rollback to savepoint books')
       refusedEntry = e.message
+      // Laravel يكتب سطر «تعذّر ترحيل» ساعةَ الرفض — قبل فاتورة العميل وسند الدفع
+      await logIn('order', orderId, 'تعذّر ترحيل قيد البيع ' + number + ': ' + e.message)
     }
   }
   // ── بيعٌ آجل لعميلٍ بلا فوترةٍ شهريّة: فاتورة عميلٍ تحمل الطلب (CustomerInvoices::fromOrder + issue) ──

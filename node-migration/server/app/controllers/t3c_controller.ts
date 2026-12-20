@@ -9,6 +9,7 @@ import { NotPorted, Refused } from '../t3/sale.js'
 import { T } from '../t3c/consts.js'
 import { FieldError, fingerprintOf, LooksRepeated, Rejected, resultOf, writePayment, written, type CollectInput } from '../t3c/collect.js'
 import { cancelSale } from '../t3c/cancel.js'
+import { setLocale } from '../t3d/period.js'
 
 const STAMP = `date_trunc('second', now() at time zone '${K.APP_TZ}')`
 const isNum = (v: any) => (typeof v === 'number' ? Number.isFinite(v) : typeof v === 'string' && /^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/.test(v))
@@ -100,6 +101,7 @@ export default class T3cController {
        values ($1,$2,$3,null,null,$8,$4,$5,$6,$9,$10,$7,${STAMP},${STAMP})`,
       [bid, user.id, user.name, subjectType, subjectId, [...description].slice(0, 255).join(''), ctx.request.ip(), action, icon, color])
     const client = await db.connect()
+    setLocale(client, locale)
     let result
     try {
       // البصمة تُحسب داخل writePayment؛ والسابقة تُفحص هنا بالبصمة نفسها

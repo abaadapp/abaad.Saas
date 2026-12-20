@@ -73,6 +73,19 @@ if (on('P')) {
   }
 }
 
+// ───── C: الترتيب بـCollator('ar') (يعمل حين يكون AdonisJS في وضع collator؛ بوضع bytes يُتخطّى) ─────
+if (on('C') && process.env.T5_SORT_ORDER !== 'bytes') {
+  const { execFileSync } = await import('node:child_process')
+  const jar = await jarOf('admin_a')
+  const names = (await q("select name from products where business_id = 1 and deleted_at is null order by id")).map((r) => r.name)
+  for (const dir of ['asc', 'desc']) {
+    const want = JSON.parse(execFileSync('/opt/homebrew/bin/php', [resolve(POC, 't5a/collator_sort.php')], { input: JSON.stringify({ names, dir }) }).toString())
+    const got = []
+    for (let p = 1; p <= 3; p++) { const r = await get(N, jar, `${ROUTES.inv}?sort=name&dir=${dir}&page=${p}`, { xhr: true }); got.push(...r.page.props.inventory.map((i) => i.name)) }
+    check('C-collator', `ترتيب الاسم ${dir} بوضع collator = ترتيب PHP intl (ICU 78.3) على ${names.length} اسمًا`, JSON.stringify(got) === JSON.stringify(want.slice(0, got.length)) && got.length === names.length, { got: got.slice(0, 8), want: want.slice(0, 8) })
+  }
+}
+
 // ───── W: القراءة لا تكتب شيئًا (القاعدة كلّها ما عدا sessions) ─────
 const PAGES = [ROUTES.feed, ROUTES.inv, ROUTES.stocktake, ROUTES.adj, ROUTES.addons, ROUTES.inv + '?q=ورد&page=2', ROUTES.adj + '?q=تلف&sort=delta']
 if (on('W')) {
@@ -101,5 +114,5 @@ if (on('W')) {
     await both('W-ensure-accounts', 'بعد الإصلاح: التطابق عاد', jar, ROUTES.adj, { may501: true })
   } else check('W-ensure-accounts', 'حساب prepaid_expenses للمتجر 2 غير موجود أو مستعمل — الاختبار لم يُجرَ', false, { acct: !!acct, used })
 }
-finish(resolve(POC, 'results/t5a-results.json'), t0)
+finish(resolve(POC, 'results/' + (process.env.T5A_OUT ?? 't5a-results.json')), t0)
 await db.end(); process.exit(0)

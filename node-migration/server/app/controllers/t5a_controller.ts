@@ -48,6 +48,15 @@ const assoc = (o: Record<string, any>) => (Object.keys(o).length ? o : [])
 const isNumeric = (v: any) => typeof v === 'number' || (typeof v === 'string' && /^[ \t\n\r\v\f]*[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?[ \t\n\r\v\f]*$/.test(v))
 /** strcmp على بايتات UTF-8 (Collator غير متوفّر في PHP المرجعيّ المحلّيّ — انظر LARAVEL-DIFFERENCES) */
 const strcmp = (a: string, b: string) => Math.sign(Buffer.compare(Buffer.from(a), Buffer.from(b)))
+/**
+ * مفتاح واحد لترتيب النصوص في InMemory::sort:
+ *   collator (الافتراضيّ — يطابق الإنتاج: PHP فيه intl فيستعمل Collator('ar')) · bytes (يطابق Laravel المرجعيّ المحلّيّ بلا intl: strcmp).
+ * عدّة الاختبار تضبط T5_SORT_ORDER=bytes صراحةً عند مقارنتها بالمرجع المحلّيّ.
+ */
+const SORT_MODE = process.env.T5_SORT_ORDER === 'bytes' ? 'bytes' : 'collator'
+const arCollator = new Intl.Collator('ar')
+const textCmp = (a: string, b: string) => (SORT_MODE === 'bytes' ? strcmp(a, b) : Math.sign(arCollator.compare(a, b)))
+export const sortMode = () => SORT_MODE
 const phpLower = (s: string) => s.toLowerCase()
 
 function notPorted(ctx: HttpContext, why: string) {
@@ -110,7 +119,7 @@ function inMemorySort<T>(rows: T[], get: (k: string) => string | undefined, keys
   const dir = get('dir') === 'asc' ? 1 : -1
   return [...rows].sort((a, b) => {
     const va = value(a), vb = value(b)
-    const cmp = isNumeric(va) && isNumeric(vb) ? Math.sign(Number(va) - Number(vb)) : strcmp(String(va ?? ''), String(vb ?? ''))
+    const cmp = isNumeric(va) && isNumeric(vb) ? Math.sign(Number(va) - Number(vb)) : textCmp(String(va ?? ''), String(vb ?? ''))
     return cmp * dir
   })
 }

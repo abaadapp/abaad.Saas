@@ -1,6 +1,7 @@
 // T5A — عدّة المقارنة: الطلب نفسه على Laravel المرجعيّ وعلى AdonisJS، ثمّ مقارنة الحالة والتحويل وخصائص Inertia (HTML أوّل تحميل وXHR).
 import { login as loginPlain, q, db, L, N, POC } from '../t2/lib.mjs'
 import { snapshot } from '../t3/lib.mjs'
+import { writeFileSync } from 'node:fs'
 export { q, db, L, N, POC, snapshot }
 
 export const results = []; export const groups = {}
@@ -112,7 +113,7 @@ export async function switchBranch(jar, id) { await fetch(L + `/admin/branch/${i
 export function finish(file, start0) {
   const failed = results.filter((r) => !r.ok)
   const summary = { total: results.length, passed: results.length - failed.length, failed: failed.length, seconds: Math.round((Date.now() - start0) / 1000), groups }
-  import('node:fs').then(({ writeFileSync }) => writeFileSync(file, JSON.stringify({ at: new Date().toISOString(), summary, failed, results }, null, 1)))
+  writeFileSync(file, JSON.stringify({ at: new Date().toISOString(), summary, failed, results }, null, 1))
   console.log(`\nTOTAL ${summary.total} PASS ${summary.passed} FAIL ${summary.failed}`, JSON.stringify(groups))
   return summary
 }

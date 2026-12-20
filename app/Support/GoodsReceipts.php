@@ -240,6 +240,21 @@ final class GoodsReceipts
             $orderItems = $po ? $po->items()->lockForUpdate()->get()->keyBy('id') : collect();
             $value = 0.0;
 
+            /*
+             * ‏‏وفي المشتريات المخزونيّة بسند: ما اعترف به الدفترُ سلفًا لا يُقيَّد ثانيةً.
+             *
+             * سندٌ اعتُمد بتجاوزٍ قبل وصول بضاعته قيّد المخزونَ مدينًا (بلا «مستلمة بلا فاتورة»)؛ فلو قيّد الاستلامُ بعده المخزونَ
+             * ثانيةً لَحُسبت الشحنةُ الواحدة مرّتين ولَبقي الخصمُ الوسيط دائنًا إلى الأبد. فيُقاس السلفُ من الدفتر: ما قُيّد مخزونًا لهذا
+             * الأمر ناقصًا قيمةَ ما استُلم قبل هذه الورقة — ويُخصم من قيمة هذا الاستلام. والأوامرُ القديمة تمرّ كما كانت حرفًا.
+             */
+            $advance = 0.0;
+
+            if ($po && $po->origin === StockPurchases::ORIGIN) {
+                $receivedBefore = (float) $orderItems->filter(fn ($i) => $i->product_id)
+                    ->sum(fn ($i) => (float) $i->received_quantity * PurchaseOrderTotals::netUnitCost((float) $i->cost, (float) $i->quantity, $i->discount !== null ? (float) $i->discount : null));
+                $advance = max(0.0, round(self::recognizedStock((int) $locked->business_id, (int) $po->id) - $receivedBefore, 3));
+            }
+
             foreach ($locked->items()->get() as $line) {
                 $qty = (int) $line->quantity;
 
@@ -315,6 +330,8 @@ final class GoodsReceipts
              * يدخل رفًّا فلا يُقيَّد أصلًا. والحلقةُ تجمع ما دخل وحدَه.
              */
             $value = round($value, 3);
+            // ما قُيّد سلفًا (بسندٍ اعتُمد قبل الوصول) لا يُضاعَف: يُنقَص من قيد هذا الاستلام (والدفترُ يرفض سطرين عاكسين على حسابٍ واحد في قيدٍ واحد)
+            $value = round($value - min($value, $advance), 3);
 
             if ($value > 0) {
                 Ledger::post(

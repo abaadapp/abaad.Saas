@@ -183,6 +183,50 @@ class AStockPurchaseMovesTheShelfOnlyAtReceiptTest extends TestCase
         $this->assertTrue($this->trialBalanced());
     }
 
+    public function test_a_bill_approved_by_override_before_the_goods_arrive_is_not_booked_twice_when_they_do(): void
+    {
+        foreach ([true, false] as $vat) {
+            $this->openShop($vat, SupplierBillMode::DIRECT, 'سلف'.(int) $vat);
+            $p = $this->makeProduct(true, cost: 0, qty: 0);
+            $inv = $this->stockBill([$this->line($p, 10, 6)]);
+            $this->post(route('admin.purchases.invoices.approve', $inv->id), ['override_reason' => 'وصلت'])->assertSessionHasNoErrors();
+            $booked = $this->bal('inventory');
+            $this->assertSame($vat ? 60.0 : 63.0, $booked);
+            $this->assertSame(0, (int) $p->fresh()->quantity, 'الاعتمادُ لا يُدخل رفًّا');
+
+            $this->receiveOrder(PurchaseOrder::findOrFail($inv->purchase_order_id));
+
+            $this->assertSame($booked, $this->bal('inventory'), 'الشحنةُ الواحدة تُقيَّد مخزونًا مرّةً'.($vat ? ' (مسجَّل)' : ' (غيرُ مسجَّل)'));
+            $this->assertSame(0.0, $this->bal('goods_received_not_invoiced'));
+            $this->assertSame(10, (int) $p->fresh()->quantity);
+            $this->assertSame(6.0, (float) $p->fresh()->cost);
+            $this->assertTrue($this->trialBalanced());
+        }
+    }
+
+    public function test_partial_receipt_then_bill_then_rest_books_each_unit_once(): void
+    {
+        $this->openShop(true, SupplierBillMode::DIRECT);
+        $p = $this->makeProduct(true, cost: 0, qty: 0);
+        $inv = $this->stockBill([$this->line($p, 10, 6)]);
+        $po = PurchaseOrder::findOrFail($inv->purchase_order_id);
+
+        $this->receiveOrder($po, 4);
+        $this->assertSame(24.0, $this->bal('inventory'));
+        // فاتورةُ كلّ الأمر على استلامٍ ناقص: تُمنع حتى تجاوز، وبه يُفرَّغ المحجوزُ ويُقيَّد الباقي
+        $this->post(route('admin.purchases.invoices.approve', $inv->id))->assertSessionHasErrors('approve');
+        $this->post(route('admin.purchases.invoices.approve', $inv->id), ['override_reason' => 'الباقي في الطريق'])->assertSessionHasNoErrors();
+        $this->assertSame(60.0, $this->bal('inventory'));
+        $this->assertSame(0.0, $this->bal('goods_received_not_invoiced'));
+
+        $this->receiveOrder($po->fresh(), 6);
+        $this->assertSame(60.0, $this->bal('inventory'), 'استلامُ الباقي لا يُضاعف');
+        $this->assertSame(0.0, $this->bal('goods_received_not_invoiced'));
+        $this->assertSame(10, (int) $p->fresh()->quantity);
+        $this->assertSame(6.0, (float) $p->fresh()->cost);
+        $this->assertTrue($this->trialBalanced());
+    }
+
     /* ─────────── تكلفةُ المبيعات: لقطةٌ تاريخيّة، وتكلفةٌ مرّةً واحدة ─────────── */
 
     public function test_a_later_purchase_at_another_cost_never_changes_a_past_sales_cost_or_profit(): void

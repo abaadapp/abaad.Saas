@@ -14036,5 +14036,16 @@
     "إجمالي المدفوع في الفترة (يدخل الربح)": "Total paid in the period (enters profit)",
     "إجمالي المستحق في الفترة (يدخل الربح)": "Total due in the period (enters profit)",
     "غير مصنَّف (مخزون)": "Unclassified (stock)",
-    "يبدو أن هذا المصروف يغطي سندات موردين سُجّلت وظهرت في المصروفات الشهرية — تسجيله قد يحتسب الثمن مرتين.": "This expense seems to cover supplier invoices that are already recorded and shown in the monthly expenses — recording it may count the price twice."
+    "يبدو أن هذا المصروف يغطي سندات موردين سُجّلت وظهرت في المصروفات الشهرية — تسجيله قد يحتسب الثمن مرتين.": "This expense seems to cover supplier invoices that are already recorded and shown in the monthly expenses — recording it may count the price twice.",
+    "لا تدخل الربح حتى البيع": "Not in profit until sold",
+    "اعتماد التسوية وسدادها": "Approve and pay the settlement",
+    "تدخل الربح (تشغيلية ومباشرة)": "Enter profit (operating and direct)",
+    "مخزونية — لا تدخل الربح حتى البيع": "Stock — not in profit until sold",
+    "المدفوع والمستحق في إجماليات المصروفات أعلاه يعدّان ما يدخل الربح وحده؛ والمشتريات المخزونية ثمنها في المخزون ويُحسب تكلفةً عند البيع مرة واحدة.": "Paid and due in the expense totals above count only what enters profit; stock purchases sit in inventory and become a cost once, when sold.",
+    "قد يكون هذا المصروف مكررًا": "This expense may be a duplicate",
+    "اعرضها": "Show them",
+    "سجّل رغم ذلك": "Record anyway",
+    "سبب التسجيل رغم التنبيه (اختياري)": "Reason for recording despite the warning (optional)",
+    "مشتريات مخزونية (لا تدخل الربح حتى البيع)": "Stock purchases (not in profit until sold)",
+    "خارج الإجماليات أعلاه: ثمنها مخزونٌ يصير تكلفةً عند البيع": "Outside the totals above: their price is inventory that becomes a cost when sold"
 }

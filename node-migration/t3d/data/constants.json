@@ -73,5 +73,14 @@
     "CN_SOURCE_MANUAL": "يدوي",
     "SETTING_BOOKS": "books_closed_through",
     "LINE_KIND": "بند",
+    "LINE_EDITS": [
+        "بند",
+        "إضافة",
+        "صنف مضاف",
+        "صنف مستبدل"
+    ],
+    "REMOVAL_LINE": "line",
+    "VAT_RULE": "line",
+    "FIX_SOURCE_NOTE": "تعديل فاتورة",
     "CANCEL_KIND": "إلغاء"
 }

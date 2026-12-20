@@ -45,5 +45,5 @@ foreach (['ar', 'en'] as $locale) {
     ];
 }
 @mkdir(__DIR__.'/data');
-file_put_contents(__DIR__.'/data/constants.json', json_encode(['MESSAGES' => $messages, 'CN_SOURCE_ORDER_CANCELLED' => \App\Support\CustomerInvoices::NOTE_ORDER_CANCELLED, 'CN_SOURCE_MANUAL' => \App\Support\CustomerInvoices::NOTE_MANUAL, 'SETTING_BOOKS' => \App\Support\BooksPeriod::SETTING, 'LINE_KIND' => \App\Models\OrderEdit::LINE, 'CANCEL_KIND' => \App\Models\OrderEdit::CANCEL], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
+file_put_contents(__DIR__.'/data/constants.json', json_encode(['MESSAGES' => $messages, 'CN_SOURCE_ORDER_CANCELLED' => \App\Support\CustomerInvoices::NOTE_ORDER_CANCELLED, 'CN_SOURCE_MANUAL' => \App\Support\CustomerInvoices::NOTE_MANUAL, 'SETTING_BOOKS' => \App\Support\BooksPeriod::SETTING, 'LINE_KIND' => \App\Models\OrderEdit::LINE, 'LINE_EDITS' => [\App\Models\OrderEdit::LINE, \App\Models\OrderEdit::ADDON, \App\Models\OrderEdit::ADD_LINE, \App\Models\OrderEdit::REPLACE_LINE], 'REMOVAL_LINE' => \App\Models\OrderLineRemoval::LINE, 'VAT_RULE' => \App\Support\VatLines::RULE, 'FIX_SOURCE_NOTE' => 'تعديل فاتورة', 'CANCEL_KIND' => \App\Models\OrderEdit::CANCEL], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
 echo "t3d constants\n";

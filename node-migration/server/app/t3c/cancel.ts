@@ -103,9 +103,9 @@ async function cancelInTransaction(c: any, user: any, order0: any, M: Record<str
   if (items.some((i: any) => i.variant_id !== null || i.standalone_addon_id !== null || i.custom_details !== null || i.season_id !== null || i.boutique_id !== null || i.boutique_policy !== null || i.boutique_accrued !== null || i.boutique_settlement_id !== null || i.boutique_accrual_entry_id !== null)) throw new NotPorted('order item beyond a plain product')
   if (await any('select 1 from order_item_addons a join order_items i on i.id = a.order_item_id where i.order_id = $1', [id])) throw new NotPorted('order has add-ons')
   if (items.length && await any('select 1 from recipe_items where product_id = any($1)', [items.map((i: any) => i.product_id).filter((x: any) => x !== null)])) throw new NotPorted('recipes present')
-  if (await any('select 1 from boutique_component_dues where order_id = $1', [id]) || await any('select 1 from order_line_removals where order_id = $1', [id])) throw new NotPorted('order has boutique dues or removals')
+  if (await any('select 1 from boutique_component_dues where order_id = $1', [id])) throw new NotPorted('order has boutique dues')
   if (await any(`select 1 from transactions where order_id = $1 and (kind is distinct from 'sale')`, [id])) throw new NotPorted('order has settlement transactions')
-  if (await any('select 1 from point_transactions where order_id = $1 and source_key is not null', [id])) throw new NotPorted('order points were corrected by a credit note')
+  if (await any('select 1 from point_transactions where order_id = $1 and source_key is not null and source_key not like \'till-return:%\'', [id])) throw new NotPorted('order points were corrected by a credit note')
   if (await any('select 1 from journal_entries where sourceable_type = $1 and sourceable_id = $2 and reversed_at is null and reverses_id is null and source not in ($3, $4, $5)', [S.SOURCEABLE, id, S.SALE, S.SALE_COST, BOUTIQUE_ACCRUAL])) throw new NotPorted('order has other live journal entries')
 
   const totalBefore = f(fresh.total)

@@ -293,7 +293,8 @@ final class WebCheckout
         $lines = $sale->priceItems($items, $settling ? SaleLines::SETTLING : SaleLines::WEBSITE);
         if ($lock) {
             // رفوفُ السلّة كلُّها بنداءٍ واحد قبل المتجر — ما يُباع وما يستهلكه معًا (`SaleLines::lockShelves`)
-            $sale->lockShelves($lines);
+            // وتكلفةُ البنود تُقرأ بعد القفل لا قبله (`SaleLines::recost`)
+            $lines = $sale->lockShelves($lines, $settling ? SaleLines::SETTLING : SaleLines::WEBSITE);
         }
         self::assertPublished($bid, $lines, $settling, $fromWhatsApp);
 

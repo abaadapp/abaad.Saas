@@ -1627,6 +1627,7 @@ class OrderCorrection
         }
 
         $sale = new SaleLines((int) $order->business_id);
+        $channel = $order->channel === SalesChannel::POS ? SaleLines::POS : null;
         $lines = $sale->priceItems([[
             'id' => $productId,
             'variant_id' => ! empty($wanted['variant_id']) ? (int) $wanted['variant_id'] : null,
@@ -1634,9 +1635,9 @@ class OrderCorrection
             'name' => '',
             'note' => $note === '' ? null : $note,
             'addons' => array_values(array_filter((array) ($wanted['addons'] ?? []), fn ($a) => (int) ($a['qty'] ?? 0) > 0)),
-        ]], channel: $order->channel === SalesChannel::POS ? SaleLines::POS : null);
-        // ورفوفُ البند كلُّها بنداءٍ واحد قبل أن يُخصم منها — ما يُباع وما يستهلكه (`SaleLines::lockShelves`)
-        $sale->lockShelves($lines);
+        ]], channel: $channel);
+        // ورفوفُ البند كلُّها بنداءٍ واحد قبل أن يُخصم منها — ما يُباع وما يستهلكه (`SaleLines::lockShelves`)، وتكلفتُه تُقرأ بعد القفل
+        $lines = $sale->lockShelves($lines, $channel);
 
         $line = $lines[0];
 

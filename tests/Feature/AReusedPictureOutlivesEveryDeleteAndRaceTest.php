@@ -91,7 +91,7 @@ class AReusedPictureOutlivesEveryDeleteAndRaceTest extends TestCase
     {
         return Product::create([
             'business_id' => ($in ?? $this->shop)->id, 'name' => $name, 'price' => 10, 'cost' => 4,
-            'quantity' => 3, 'alert_qty' => 1, 'active' => true, 'published' => true,
+            'quantity' => 0, 'alert_qty' => 1, 'active' => true, 'published' => true, // بلا رصيد: الاختبارُ عن الملفّات، وصنفٌ برصيدٍ لا يُمحى نهائيًّا
         ]);
     }
 

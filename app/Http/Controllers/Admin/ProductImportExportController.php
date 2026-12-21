@@ -7,12 +7,16 @@ use App\Models\Branch;
 use App\Models\BranchStock;
 use App\Models\Category;
 use App\Models\ImportBatch;
+use App\Models\InventoryMovement;
+use App\Models\JournalEntry;
 use App\Models\OrderItem;
 use App\Models\Business;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Support\Activity;
+use App\Exceptions\LedgerRefused;
 use App\Support\Demo;
+use App\Support\Ledger;
 use App\Support\Permissions;
 use App\Support\Exports\PdfRows;
 use App\Support\ImportSession;
@@ -515,6 +519,8 @@ class ProductImportExportController extends Controller
                 $product->update($quantityStated ? $fields + ['quantity' => $r['quantity']] : $fields);
 
                 $deltas = [];
+                // حركاتُ هذا الاستيراد على الصنف — بها وحدها يعكس التراجعُ قيودَه بأعيانها (`undo`)
+                $movements = [];
                 if ($quantityStated && $r['quantity'] !== $oldQty) {
                     /*
                      * وكميّةُ صنفٍ قائمٍ يغيّرها الملفّ تسويةُ مخزون (`Permissions::STOCK_ADJUST`) —
@@ -533,10 +539,28 @@ class ProductImportExportController extends Controller
                                 ->where('product_id', $product->id)->value('quantity')
                             : $r['quantity'] - $oldQty;
                         if ($delta !== 0) {
+                            // لا يُنزل الملفُّ رصيدَ فرعٍ تحت الصفر — يُردّ كلُّه بسببه (`BranchStock::refuseOverdraw`)
+                            BranchStock::refuseOverdraw($bid, (int) $branch, $product, $delta, 'file');
                             BranchStock::adjust($bid, $branch, $product->id, $delta);
-                            $this->noteImport($bid, $branch, $product, $delta, StockLedger::MANUAL, $file);
+                            $movementId = $this->noteImport($bid, $branch, $product, $delta, StockLedger::MANUAL, $file);
+                            if ($movementId) {
+                                $movements[] = $movementId;
+                            }
                             $deltas[$branch] = $delta;
                         }
+                    }
+
+                    /*
+                     * وفي وضع الأعمدة الإجماليُّ مجموعُ **كلّ** صفوف الفروع لا مجموعُ أعمدة الملف.
+                     *
+                     * ملفٌّ بعمود فرعٍ واحد يترك الفرعَ الآخرَ على رصيده، فكتابةُ «مجموع الأعمدة» في
+                     * الإجماليّ تُفرّقه عن مجموع الفروع (٢٠ مقابل ٢٥) — وهو الثابتُ الذي تقوم عليه
+                     * قراءةُ الرصيد وحجبُ البيع من فرعٍ فارغ.
+                     */
+                    if ($analysis['branch_columns']) {
+                        $total = (int) BranchStock::where('product_id', $product->id)->sum('quantity');
+                        $product->update(['quantity' => $total]);
+                        $r['quantity'] = $total;
                     }
                 }
 
@@ -544,6 +568,8 @@ class ProductImportExportController extends Controller
                 $undo['updated'][] = [
                     'id' => $product->id, 'before' => $before, 'deltas' => $deltas,
                     'moved' => $quantityStated ? (int) $r['quantity'] - $oldQty : 0,
+                    // ومعرّفاتُ الحركات: دفعةٌ كُتبت قبل هذا الحقل لا تحمله، فيُقيَّد تراجعُها بتكلفة اليوم كما كان
+                    'movements' => $movements,
                 ];
                 $updated++;
             }
@@ -592,77 +618,139 @@ class ProductImportExportController extends Controller
         $restored = 0;
         $blocked = [];
 
-        DB::transaction(function () use ($batch, $bid, &$removed, &$restored, &$blocked) {
-            $payload = $batch->payload;
+        $already = false;
 
-            // الرفوفُ ثمّ المتجرُ قبل أوّل كتابة — انظر `importRows`
-            StockLedger::lockShelves($bid, array_merge(array_column($payload['updated'] ?? [], 'id'), (array) ($payload['created'] ?? [])));
-            Business::whereKey($bid)->lockForUpdate()->first();
+        try {
+            DB::transaction(function () use ($batch, $bid, &$removed, &$restored, &$blocked, &$already) {
+                $payload = $batch->payload;
 
-            foreach ($payload['updated'] ?? [] as $u) {
-                $product = Product::where('business_id', $bid)->find($u['id']);
-                if (! $product) {
-                    continue;
-                }
+                // الرفوفُ ثمّ المتجرُ قبل أوّل كتابة — انظر `importRows`
+                StockLedger::lockShelves($bid, array_merge(array_column($payload['updated'] ?? [], 'id'), (array) ($payload['created'] ?? [])));
+                Business::whereKey($bid)->lockForUpdate()->first();
+
                 /*
-                 * والكميّةُ تُردّ بالفرق لا بالرقم.
-                 *
-                 * «ما قبل» يحمل كميّةَ يوم الاستيراد، وكانت تُكتب كما هي: ملفٌّ
-                 * غيّر السعرَ وحده ثمّ بيعت خمس، فيُعيد التراجعُ الخمسَ إلى
-                 * الإجماليّ والفروعُ لا تراها. فيُطرح ما حرّكه الملفُّ وحده، وما
-                 * بيع بعده يبقى مبيعًا. ودفعةٌ كُتبت قبل `moved` تُقرأ من فروقها.
+                 * والدفعةُ تُقرأ ثانيةً بعد القفلين: تراجعان معًا يقرآنها كلاهما «لم تُلغَ»، فيمرّ الثاني بعد أن
+                 * ينتهي الأوّل ويردّ الكميّاتِ مرّتين. من وجد الدفعةَ ملغاةً لا يكتب شيئًا.
                  */
-                $before = $u['before'];
-                unset($before['quantity']);
-                $product->update($before);
+                $batch = ImportBatch::whereKey($batch->id)->first();
+                if (! $batch || $batch->undone_at) {
+                    $already = true;
 
-                $moved = (int) ($u['moved'] ?? array_sum(array_map('intval', $u['deltas'] ?? [])));
-                if ($moved !== 0) {
-                    $product->decrement('quantity', $moved);
+                    return;
                 }
 
-                foreach ($u['deltas'] ?? [] as $branch => $delta) {
-                    BranchStock::adjust($bid, (int) $branch, $product->id, -$delta);
-                    // والتراجعُ حركةٌ كما كان الاستيراد حركة — لا محوٌ لما جرى
-                    $this->noteImport($bid, (int) $branch, $product, -$delta, StockLedger::MANUAL,
-                        (string) ($payload['file'] ?? ''), true);
-                }
-                $restored++;
-            }
-
-            foreach ($payload['created'] ?? [] as $id) {
-                $product = Product::where('business_id', $bid)->find($id);
-                if (! $product) {
-                    continue;
-                }
-                // وقطعةُ بوتيكٍ دخلت باقةً بِيعت سجلٌّ كالبيع (`BoutiqueHistory::productSold`)
-                if (OrderItem::where('product_id', $id)->exists() || \App\Support\BoutiqueHistory::productSold((int) $id)) {
-                    $blocked[] = $product->name;
-
-                    continue;
-                }
-                BranchStock::where('product_id', $id)->delete();
                 /*
-                 * تراجعٌ عن استيراد، لا حذفٌ يتراجع عنه أحد.
+                 * دفعةٌ كُتبت قبل حفظ معرّفات الحركات: لا يُعرف بيقينٍ أيُّ قيدٍ كتبه الاستيراد لصنفٍ قائمٍ حرّك رصيدَه.
                  *
-                 * هذه المنتجات أُنشئت قبل دقائق من الملف نفسه، والمقصود
-                 * إزالتها كأنها لم تُستورد. لو حُذفت حذفًا ناعمًا لملأت
-                 * «المحذوفات» بمئة صفٍّ من استيرادٍ أُلغي — فيضيع فيها ما
-                 * حُذف عن قصدٍ ويستحقّ الاسترداد.
+                 * لا مفتاحَ حقيقيًّا يربط الحركةَ بالدفعة (الملاحظةُ اسمُ الملف فقط، ويتكرّر برفع الملف نفسه)، والتخمينُ بالوقت
+                 * أو بالمبلغ ممنوع — وقيدُ العكس بتكلفة اليوم يُفلت المخزونَ من الدفتر بصمت. فتُرفض الدفعةُ كلُّها قبل أيّ كتابة.
+                 * والصنفُ الذي لم يحرّك الملفُّ رصيدَه (سعرٌ أو تكلفةٌ فقط) لا قيدَ له فيُردّ كما كان، والصنفُ المحذوفُ لا يُمسّ.
                  */
-                $product->forceDelete();
-                $removed++;
-            }
-
-            foreach ($payload['created_categories'] ?? [] as $id) {
-                $category = Category::where('business_id', $bid)->find($id);
-                if ($category && ! Product::where('category_id', $id)->exists()) {
-                    $category->delete();
+                foreach ($payload['updated'] ?? [] as $u) {
+                    if (! array_key_exists('movements', $u)
+                        && array_filter(array_map('intval', $u['deltas'] ?? [])) !== []
+                        && Product::where('business_id', $bid)->whereKey($u['id'])->exists()) {
+                        throw new LedgerRefused(__('هذا الاستيراد أقدم من تسجيل قيوده، فلا يمكن تحديد المبالغ التي قُيّدت يومها بيقين. تراجع عنه يدويًّا بتسوية مخزونٍ مراجَعة، أو راجع الدعم.'));
+                    }
                 }
-            }
 
-            $batch->update(['undone_at' => now()]);
-        });
+                foreach ($payload['updated'] ?? [] as $u) {
+                    $product = Product::where('business_id', $bid)->find($u['id']);
+                    if (! $product) {
+                        continue;
+                    }
+                    /*
+                     * والكميّةُ تُردّ بالفرق لا بالرقم.
+                     *
+                     * «ما قبل» يحمل كميّةَ يوم الاستيراد، وكانت تُكتب كما هي: ملفٌّ
+                     * غيّر السعرَ وحده ثمّ بيعت خمس، فيُعيد التراجعُ الخمسَ إلى
+                     * الإجماليّ والفروعُ لا تراها. فيُطرح ما حرّكه الملفُّ وحده، وما
+                     * بيع بعده يبقى مبيعًا. ودفعةٌ كُتبت قبل `moved` تُقرأ من فروقها.
+                     */
+                    $before = $u['before'];
+                    unset($before['quantity']);
+                    $product->update($before);
+
+                    $moved = (int) ($u['moved'] ?? array_sum(array_map('intval', $u['deltas'] ?? [])));
+                    if ($moved !== 0) {
+                        $product->decrement('quantity', $moved);
+                    }
+
+                    /*
+                     * ودفعةٌ تحمل معرّفاتِ حركاتها يُعكس **قيدُها بعينه** — بالمبلغ الذي قُيّد يومَ الاستيراد.
+                     *
+                     * كان العكسُ يُقيَّد بتكلفة الصنف بعد استعادتها: زيادةُ عشرٍ بتكلفة ٨ قُيّدت ٨٠٫٠٠٠ ثمّ عُكست بتكلفة ٣
+                     * ٣٠٫٠٠٠، فبقي في حساب المخزون ٥٠٫٠٠٠ لا يقابلها رفٌّ. أمّا دفعةٌ كُتبت قبل هذا الحقل فلا تعرف
+                     * قيودَها — وتُرفض كلُّها قبل أيّ كتابة (انظر أعلاه)، فلا يصل إلى هنا إلا ما قيودُه معروفة أو لا قيدَ له.
+                     */
+                    $exact = array_key_exists('movements', $u);
+                    if ($exact) {
+                        $this->reverseEntriesOf($bid, (array) $u['movements'], (string) ($payload['file'] ?? ''));
+                    }
+
+                    foreach ($u['deltas'] ?? [] as $branch => $delta) {
+                        BranchStock::adjust($bid, (int) $branch, $product->id, -$delta);
+                        // والتراجعُ حركةٌ كما كان الاستيراد حركة — لا محوٌ لما جرى
+                        $this->noteImport($bid, (int) $branch, $product, -$delta, StockLedger::MANUAL,
+                            (string) ($payload['file'] ?? ''), true, post: ! $exact);
+                    }
+                    $restored++;
+                }
+
+                foreach ($payload['created'] ?? [] as $id) {
+                    $product = Product::where('business_id', $bid)->find($id);
+                    if (! $product) {
+                        continue;
+                    }
+                    // وقطعةُ بوتيكٍ دخلت باقةً بِيعت سجلٌّ كالبيع (`BoutiqueHistory::productSold`)
+                    if (OrderItem::where('product_id', $id)->exists() || \App\Support\BoutiqueHistory::productSold((int) $id)) {
+                        $blocked[] = $product->name;
+
+                        continue;
+                    }
+                    /*
+                     * وصنفٌ مسَّته حركةٌ بعد الاستيراد (استلام، تسوية…) لا يُمحى: رصيدُه لم يعد رصيدَ الملفّ،
+                     * وعكسُ قيد الافتتاح وحده لا يُبرئ ما تلاه. يبقى ويُقال، كالمبيع.
+                     */
+                    $movementRows = InventoryMovement::where('business_id', $bid)->where('product_id', $id)->get(['id', 'type']);
+                    if ($movementRows->contains(fn ($m) => $m->type !== StockLedger::OPENING)) {
+                        $blocked[] = $product->name;
+
+                        continue;
+                    }
+                    // ومن يُمحى يُعكس قيدُ رصيده الافتتاحيّ قبل أن يُمحى — وإلا بقي في المخزون ما لا صنفَ له
+                    $this->reverseEntriesOf($bid, $movementRows->pluck('id')->all(), (string) ($payload['file'] ?? ''));
+                    BranchStock::where('product_id', $id)->delete();
+                    /*
+                     * تراجعٌ عن استيراد، لا حذفٌ يتراجع عنه أحد.
+                     *
+                     * هذه المنتجات أُنشئت قبل دقائق من الملف نفسه، والمقصود
+                     * إزالتها كأنها لم تُستورد. لو حُذفت حذفًا ناعمًا لملأت
+                     * «المحذوفات» بمئة صفٍّ من استيرادٍ أُلغي — فيضيع فيها ما
+                     * حُذف عن قصدٍ ويستحقّ الاسترداد.
+                     */
+                    $product->forceDelete();
+                    $removed++;
+                }
+
+                foreach ($payload['created_categories'] ?? [] as $id) {
+                    $category = Category::where('business_id', $bid)->find($id);
+                    if ($category && ! Product::where('category_id', $id)->exists()) {
+                        $category->delete();
+                    }
+                }
+
+                $batch->update(['undone_at' => now()]);
+            });
+        } catch (LedgerRefused $e) {
+            // فترةٌ مقفلة أو حسابٌ مردود: المعاملةُ كلُّها رُدّت — لا كميّةَ أُعيدت ولا صنفَ مُحي ولا قيدَ كُتب
+            return back()->with('toast', ['msg' => __('تعذّر التراجع، ولم يتغيّر شيء: ').$e->getMessage(), 'type' => 'danger']);
+        }
+
+        if ($already) {
+            return redirect()->route('admin.products.index')
+                ->with('toast', ['msg' => __('هذا الاستيراد أُلغي من قبل.'), 'type' => 'warning']);
+        }
 
         Activity::log('updated', "تراجع عن استيراد المنتجات: {$batch->file} — حُذف {$removed}، أُعيد {$restored}");
 
@@ -673,6 +761,29 @@ class ProductImportExportController extends Controller
 
         return redirect()->route('admin.products.index')
             ->with('toast', ['msg' => $msg, 'type' => $blocked ? 'warning' : 'success']);
+    }
+
+    /**
+     * يعكس القيودَ التي كتبتها حركاتٌ بعينها — مبلغًا بمبلغ، وبالحسابات نفسها.
+     *
+     * @param  array<int, int|string>  $movementIds
+     */
+    private function reverseEntriesOf(int $bid, array $movementIds, string $file): void
+    {
+        $ids = array_values(array_filter(array_map('intval', $movementIds)));
+        if (! $ids) {
+            return;
+        }
+
+        $entries = JournalEntry::where('business_id', $bid)
+            ->where('sourceable_type', InventoryMovement::class)
+            ->whereIn('sourceable_id', $ids)
+            ->whereNull('reversed_at')->whereNull('reverses_id')
+            ->orderBy('id')->get();
+
+        foreach ($entries as $entry) {
+            Ledger::reverse($entry, null, auth()->id(), trim(__('تراجع عن استيراد').($file !== '' ? ': '.$file : '')));
+        }
     }
 
     public function cancel()
@@ -908,10 +1019,10 @@ class ProductImportExportController extends Controller
      * وُلد من الملفّ، و«تعديل يدوي» لرصيدٍ غُيّر — والملاحظةُ تحمل اسم الملفّ.
      */
     private function noteImport(
-        int $bid, int $branchId, Product $product, int $delta, string $type, string $file, bool $undo = false,
-    ): void {
-        StockLedger::note($bid, $branchId, $product, $delta, $type, auth()->user()?->name,
-            trim(($undo ? __('تراجع عن استيراد') : __('استيراد ملف')).($file !== '' ? ': '.$file : '')));
+        int $bid, int $branchId, Product $product, int $delta, string $type, string $file, bool $undo = false, bool $post = true,
+    ): ?int {
+        return StockLedger::note($bid, $branchId, $product, $delta, $type, auth()->user()?->name,
+            trim(($undo ? __('تراجع عن استيراد') : __('استيراد ملف')).($file !== '' ? ': '.$file : '')), $post)?->id;
     }
 
     private function allocation(array $row, ?int $branchId): array

@@ -268,7 +268,8 @@ class TheLastUnitTakesTheShelfToZeroInTheBooksTest extends TestCase
         $p = $this->makeProduct(true, 3.000, -2);
         $note = $this->receiveOrder($this->placeOrder([[$p, 5, 4.000]]));
 
-        // 3 × 4 − (−2 × 3) = 18 والمدفوع 20 ⇒ فرقٌ 2.000 يتجاوز السقف (0.0005 × 7 + 0.001)
+        // 3 × 4 − (−2 × 3) = 18 والمدفوع 20 ⇒ −2.000 = −2 × (4 − 3): ما بيع بالسالب ببطاقةٍ قديمة — فرقٌ حقيقيّ يُحسب بعينه؛
+        // وتقريبُ الوارد 5 × 4 − 20 = 0 ⇒ لا شيءَ على 5910
         $this->assertSame(0, $this->roundingEntries(), 'لا قيدَ تقريبٍ لفرقٍ ليس تقريبًا');
         $this->assertSame(0.0, $this->bal('purchase_rounding'));
         $this->assertSame(20.000, $this->bal('inventory'), 'المخزونُ بما دُفع كما كان');
@@ -280,13 +281,25 @@ class TheLastUnitTakesTheShelfToZeroInTheBooksTest extends TestCase
 
     /* ═══════════ ما لا يتغيّر ═══════════ */
 
-    public function test_an_untracked_product_has_no_shelf_to_reprice_and_no_rounding_line(): void
+    public function test_an_untracked_product_books_only_its_cards_baisa_and_no_shelf(): void
     {
+        /*
+         * قرار المالك: لغير المتتبَّع قيمةٌ حاملة = round3(الكمّيّة الواردة × البطاقة) — ما سيخرج لو بيع ما استُلم بها.
+         * ربطةٌ من 3 بعشرة ⇒ البطاقة round3(10 ÷ 3) = 3.333 و3 × 3.333 = 9.999 ⇒ −0.001 (الحدّ 0.0005 × 3 = 0.0015).
+         * ولا رفَّ يتحرّك، ولا ضمانَ لتصفير مخزونه الدفتريّ عمومًا (قد يُباع منه أكثر أو أقلّ ممّا استُلم) — ذلك ليس تقريبًا.
+         */
         $p = $this->makeProduct(false);
         $this->receiveOrder($this->boxOrder($p, 1, 10.000, 3));
 
-        $this->assertSame(0, $this->roundingEntries());
-        $this->assertSame(10.000, $this->bal('inventory'));
+        $this->assertSame(0, (int) $p->fresh()->quantity, 'لا رفَّ له');
+        $this->assertSame(3.333, (float) $p->fresh()->cost);
+        $this->assertSame(1, $this->roundingEntries());
+        $this->assertSame(0.001, $this->bal('purchase_rounding'));
+        $this->assertSame(9.999, $this->bal('inventory'));
+
+        $this->sellOnTill($p, 3);
+
+        $this->assertShelfEmptiedExactly(10.000);
     }
 
     public function test_an_evenly_dividing_receipt_writes_no_rounding_entry(): void

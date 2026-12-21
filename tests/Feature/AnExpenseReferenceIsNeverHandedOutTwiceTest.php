@@ -128,10 +128,13 @@ class AnExpenseReferenceIsNeverHandedOutTwiceTest extends TestCase
         $snapshot = fn () => [
             Expense::withTrashed()->where('business_id', $this->shop->id)->whereIn('id', [$first->id, $second->id])->orderBy('id')->get()->map->getAttributes()->all(),
             Transaction::withTrashed()->where('business_id', $this->shop->id)->whereIn('id', [$first->transaction_id, $second->transaction_id])->orderBy('id')->get()->map->getAttributes()->all(),
-            JournalEntry::where('business_id', $this->shop->id)->whereIn('sourceable_id', [$first->id, $second->id])->orderBy('id')->get()->map->getAttributes()->all(),
-            JournalLine::whereIn('journal_entry_id', JournalEntry::where('business_id', $this->shop->id)->whereIn('sourceable_id', [$first->id, $second->id])->pluck('id'))->orderBy('id')->get()->map->getAttributes()->all(),
+            JournalEntry::where('business_id', $this->shop->id)->where('sourceable_type', (new Expense)->getMorphClass())->whereIn('sourceable_id', [$first->id, $second->id])->orderBy('id')->get()->map->getAttributes()->all(),
+            JournalLine::whereIn('journal_entry_id', JournalEntry::where('business_id', $this->shop->id)->where('sourceable_type', (new Expense)->getMorphClass())->whereIn('sourceable_id', [$first->id, $second->id])->pluck('id'))->orderBy('id')->get()->map->getAttributes()->all(),
         ];
         $before = $snapshot();
+        // اللقطةُ لا تُقبل فارغة: حارسٌ يقارن فراغًا بفراغ لا يحرس شيئًا
+        $this->assertNotEmpty($before[2], 'لا قيودَ للمصروفين في اللقطة');
+        $this->assertNotEmpty($before[3], 'لا سطورَ قيودٍ للمصروفين في اللقطة');
 
         $third = $this->spend('7');
         $this->delete(route('admin.expenses.destroy', $third->id))->assertSessionHasNoErrors();

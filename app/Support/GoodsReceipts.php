@@ -146,7 +146,8 @@ final class GoodsReceipts
                      * حُذف أمرُها.
                      */
                     'units_per_purchase_unit' => (float) ($item->units_per_purchase_unit ?: 1),
-                    'cost' => (float) $item->cost,
+                    // ‏وخصمُ السطر (للمشتريات المخزونية بسند) يدخل تكلفةَ الوحدة هنا فيأتي الاستلامُ والبطاقةُ والدفترُ بالرقم نفسه؛ بلا خصمٍ هي `cost` كما كانت
+                    'cost' => PurchaseOrderTotals::netUnitCost((float) $item->cost, (float) $item->quantity, $item->discount !== null ? (float) $item->discount : null),
                 ];
             }
 
@@ -312,7 +313,7 @@ final class GoodsReceipts
                      * ومجموعُ الحصص يساوي الضريبةَ المحتسبةَ على الأمر بالبيسة (انظر `taxShares`)، ويُقرَّب للبطاقة وحدَها.
                      */
                     $share = (float) ($taxShares[$line->id] ?? 0.0);
-                    $unit = $share > 0 ? ($qty * (float) $line->cost + $share) / $qty : (float) $line->cost;
+                    $unit = $share > 0 ? (self::lineValue($line, $orderItems) + $share) / $qty : (float) $line->cost;
 
                     $carrying = self::shelve(
                         $locked->business_id,
@@ -339,7 +340,7 @@ final class GoodsReceipts
                  * تكلفة وحدته.
                  */
                 if ($line->product_id) {
-                    $value += $qty * (float) $line->cost;
+                    $value += self::lineValue($line, $orderItems);
                 }
 
                 $item?->increment('received_quantity', $qty);
@@ -518,13 +519,44 @@ final class GoodsReceipts
      */
     public static function receivedOnOrder(int $purchaseOrderId): float
     {
-        $value = (float) DB::table('purchase_order_items')
-            ->where('purchase_order_id', $purchaseOrderId)
-            ->whereNotNull('product_id')
-            ->selectRaw('coalesce(sum(received_quantity * cost), 0) as v')
-            ->value('v');
+        return self::receivedValueBefore(
+            PurchaseOrderItem::where('purchase_order_id', $purchaseOrderId)->get(),
+        );
+    }
 
-        return round($value, 3);
+    /**
+     * قيمةُ ما وصل من بندٍ إلى كمّيّةٍ معيّنة — **تراكميًّا** لا بسعر وحدةٍ مقرَّب.
+     *
+     * بلا خصمٍ على البند هي كمّيّةٌ × تكلفةُ الوحدة كما كانت حرفًا. ومع الخصم: صافي السطر (بعد خصمه) × (الواصل ÷ المطلوب)
+     * مقرَّبًا إلى البيسة. فتقريبُ إجماليّ السطر لا سعر الوحدة؛ والفرقُ بين الواصل تراكميًّا قبل الورقة وبعدها هو قيمةُ الورقة،
+     * فباقي البيسة يقع على آخر استلامٍ جزئيّ ومجموعُ الاستلامات كلِّها = صافي السطر بالبيسة، ويُصفَّر الخصمُ الوسيطُ تمامًا.
+     */
+    private static function itemValue($item, float $receivedQty): float
+    {
+        $discount = $item->discount !== null ? (float) $item->discount : 0.0;
+
+        if ($discount <= 0 || (float) $item->quantity <= 0) {
+            return round($receivedQty * (float) $item->cost, 3);
+        }
+
+        $net = PurchaseOrderTotals::line(['cost' => (float) $item->cost, 'quantity' => (float) $item->quantity, 'discount' => $discount]);
+
+        return round($net * min($receivedQty, (float) $item->quantity) / (float) $item->quantity, 3);
+    }
+
+    /**
+     * قيمةُ سطر الورقة: الفرقُ التراكميّ على بنده (مع الخصم)، أو كمّيّةٌ × تكلفةُ السطر بلا بند/بلا خصم.
+     */
+    private static function lineValue($line, $orderItems): float
+    {
+        $item = $line->purchase_order_item_id ? ($orderItems[$line->purchase_order_item_id] ?? null) : null;
+
+        if ($item && $item->discount !== null && (float) $item->discount > 0) {
+            return round(self::itemValue($item, (float) $item->received_quantity + (int) $line->quantity)
+                - self::itemValue($item, (float) $item->received_quantity), 3);
+        }
+
+        return round((int) $line->quantity * (float) $line->cost, 3);
     }
 
     /**
@@ -537,7 +569,7 @@ final class GoodsReceipts
     private static function receivedValueBefore($orderItems): float
     {
         return round((float) $orderItems->filter(fn ($i) => $i->product_id)
-            ->sum(fn ($i) => (float) $i->received_quantity * (float) $i->cost), 3);
+            ->sum(fn ($i) => self::itemValue($i, (float) $i->received_quantity)), 3);
     }
 
     /**
@@ -614,9 +646,9 @@ final class GoodsReceipts
             return [];
         }
 
-        $base = round((float) $orderItems->sum(fn ($i) => (float) $i->quantity * (float) $i->cost), 3);
+        $base = round((float) $orderItems->sum(fn ($i) => self::itemValue($i, (float) $i->quantity)), 3);
         $mine = $lines->filter(fn ($l) => $l->product_id && (int) $l->quantity > 0)
-            ->mapWithKeys(fn ($l) => [$l->id => round((int) $l->quantity * (float) $l->cost, 3)]);
+            ->mapWithKeys(fn ($l) => [$l->id => self::lineValue($l, $orderItems)]);
         $thisValue = round((float) $mine->sum(), 3);
 
         if ($base <= 0 || $thisValue <= 0) {

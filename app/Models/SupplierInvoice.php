@@ -34,6 +34,11 @@ class SupplierInvoice extends Model
 
     public function purchaseOrder(): BelongsTo { return $this->belongsTo(PurchaseOrder::class); }
 
+    public function branch(): BelongsTo { return $this->belongsTo(Branch::class); }
+
+    /** تسويةُ شهره (للمتجر الذي اختار «التسوية الشهريّة» وقتَ اعتماده) */
+    public function settlement(): BelongsTo { return $this->belongsTo(SupplierSettlement::class, 'settlement_id'); }
+
     /**
      * السنداتُ التي صارت دَينًا فعلًا — المعتمَدةُ وحدها.
      *

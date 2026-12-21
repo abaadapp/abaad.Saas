@@ -66,6 +66,39 @@
             </tr>
         @endforeach
     </table>
+
+    @if (! empty($supplierRows))
+        {{-- سنداتُ الموردين المعتمدة (مشتقّة — لا مصروفاتٌ مكتوبة): الطبيعةُ والحالةُ والمدفوعُ والمتبقّي — `SupplierBillRows` --}}
+        <h2>{{ __('مشتريات الموردين') }} ({{ count($supplierRows) }})</h2>
+        <table class="grid">
+            <tr>
+                <th>{{ __('التاريخ') }}</th>
+                <th>{{ __('المورد') }}</th>
+                <th>{{ __('المرجع') }}</th>
+                <th>{{ __('طبيعة الشراء') }}</th>
+                <th>{{ __('حالة السند') }}</th>
+                <th>{{ __('الفرع') }}</th>
+                <th>{{ __('الحساب المالي') }}</th>
+                <th>{{ __('المبلغ') }}</th>
+                <th>{{ __('المدفوع') }}</th>
+                <th>{{ __('المتبقي') }}</th>
+            </tr>
+            @foreach ($supplierRows as $r)
+                <tr>
+                    <td>{{ $r['issued_at'] }}</td>
+                    <td>{{ $r['supplier'] }}</td>
+                    <td>{{ $r['reference'] }}</td>
+                    <td>{{ $r['nature'] }}</td>
+                    <td>{{ __((string) $r['state']) }}</td>
+                    <td>{{ $r['branch'] }}</td>
+                    <td>{{ $r['account'] }}</td>
+                    <td>{{ \App\Support\Demo::moneyBase($r['total']) }}</td>
+                    <td>{{ \App\Support\Demo::moneyBase($r['paid']) }}</td>
+                    <td>{{ \App\Support\Demo::moneyBase($r['remaining']) }}</td>
+                </tr>
+            @endforeach
+        </table>
+    @endif
 @endsection
 
 @section('foot')

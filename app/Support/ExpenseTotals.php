@@ -48,13 +48,20 @@ final class ExpenseTotals
             ? PayrollAccruals::summary($businessId, $bounded ? $period : null)
             : null;
 
-        $purchases = SaudPurchases::allowed($businessId)
-            ? SaudPurchases::totals($businessId, $period)
-            : null;
+        /*
+         * ومن اختار طريقةً لسندات الموردين: المجاميعُ مفصولةٌ بالطبيعة (`SupplierBillRows::totals`) — ما يدخل الربح
+         * (تشغيليّة ومباشرة) في «المدفوع» و«المستحقّ»، والمخزونيّةُ خارجهما تُعرض على حدة: ثمنُها مخزونٌ لا يصير تكلفةً قبل البيع.
+         * وسعودُ القائمة بلا اختيارٍ على ما كان حرفًا: المشترياتُ كلُّها في المجاميع.
+         */
+        $chosen = SupplierBillRows::active($businessId);
+        $purchases = $chosen
+            ? SupplierBillRows::totals($businessId, $period)
+            : (SaudPurchases::allowed($businessId) ? SaudPurchases::totals($businessId, $period) : null);
+        $inProfit = $chosen ? $purchases['profit'] : $purchases;
 
         return [
-            'paid' => round($expenses['paid'] + ($salaries['paid'] ?? 0.0) + ($purchases['paid'] ?? 0.0), 3),
-            'unpaid' => round($expenses['unpaid'] + ($salaries['remaining'] ?? 0.0) + ($purchases['outstanding'] ?? 0.0), 3),
+            'paid' => round($expenses['paid'] + ($salaries['paid'] ?? 0.0) + ($inProfit['paid'] ?? 0.0), 3),
+            'unpaid' => round($expenses['unpaid'] + ($salaries['remaining'] ?? 0.0) + ($inProfit['outstanding'] ?? 0.0), 3),
             'count' => $expenses['count'] + ($salaries['count'] ?? 0) + ($purchases['count'] ?? 0),
             'open' => $expenses['open'] + ($salaries['open'] ?? 0),
             'expenses' => $expenses,
@@ -77,12 +84,24 @@ final class ExpenseTotals
             $lines[] = [Exports\Workbook::money('رواتب الموظفين: المدفوع'), $t['salaries']['paid']];
             $lines[] = [Exports\Workbook::money('رواتب الموظفين: المتبقي'), $t['salaries']['remaining']];
         }
-        if ($t['purchases'] !== null) {
-            $lines[] = [Exports\Workbook::money('مشتريات الموردين: المدفوع'), $t['purchases']['paid']];
-            $lines[] = [Exports\Workbook::money('مشتريات الموردين: المتبقي'), $t['purchases']['outstanding']];
+        if (isset($t['purchases']['profit'])) {
+            // متجرٌ اختار طريقتَه: مفصولةً بالطبيعة، والمخزونيُّ خارج ما يدخل الربح
+            $p = $t['purchases'];
+            $lines[] = [Exports\Workbook::money('مشتريات تدخل الربح (تشغيلية ومباشرة): المدفوع'), $p['profit']['paid']];
+            $lines[] = [Exports\Workbook::money('مشتريات تدخل الربح (تشغيلية ومباشرة): المتبقي'), $p['profit']['outstanding']];
+            $lines[] = [Exports\Workbook::money('مشتريات مخزونية (لا تدخل الربح حتى البيع): الإجمالي'), $p['stock']['total']];
+            $lines[] = [Exports\Workbook::money('مشتريات مخزونية (لا تدخل الربح حتى البيع): المدفوع'), $p['stock']['paid']];
+            $lines[] = [Exports\Workbook::money('مشتريات مخزونية (لا تدخل الربح حتى البيع): المتبقي'), $p['stock']['outstanding']];
+            $lines[] = [Exports\Workbook::money('إجمالي المدفوع في الفترة (يدخل الربح)'), $t['paid']];
+            $lines[] = [Exports\Workbook::money('إجمالي المستحق في الفترة (يدخل الربح)'), $t['unpaid']];
+        } else {
+            if ($t['purchases'] !== null) {
+                $lines[] = [Exports\Workbook::money('مشتريات الموردين: المدفوع'), $t['purchases']['paid']];
+                $lines[] = [Exports\Workbook::money('مشتريات الموردين: المتبقي'), $t['purchases']['outstanding']];
+            }
+            $lines[] = [Exports\Workbook::money('إجمالي المدفوع في الفترة'), $t['paid']];
+            $lines[] = [Exports\Workbook::money('إجمالي المستحق في الفترة'), $t['unpaid']];
         }
-        $lines[] = [Exports\Workbook::money('إجمالي المدفوع في الفترة'), $t['paid']];
-        $lines[] = [Exports\Workbook::money('إجمالي المستحق في الفترة'), $t['unpaid']];
         $lines[] = [__('عدد السجلات في الفترة'), $t['count'], Exports\Workbook::INT];
 
         return $lines;

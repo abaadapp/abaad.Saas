@@ -230,6 +230,10 @@ class EveryMerchantWriteStaysInsideItsShopTest extends TestCase
                 // عكسُ سداد سند المورّد (متجر سعود): السندُ والقيدُ كلاهما من المتجر B، والسببُ حاضرٌ كي لا يُردّ عند التحقّق
                 ['فواتير الموردين', 'post', 'admin.purchases.invoices.payments.reverse', ['id' => 'supplier_invoice', 'entry' => 'journal'], [], ['reason' => 'HACKED']],
                 ['فواتير الموردين', 'delete', 'admin.purchases.invoices.destroy', ['id' => 'supplier_invoice']],
+                // التسوية الشهريّة لسندات الموردين: التسويةُ وسدادُها من المتجر B، والمتجرُ A قد اختار طريقتَه (له تسويةٌ قائمة) فيبلغ الطلبُ سؤالَ الملكيّة لا بوّابةَ الطريقة
+                ['تسوية سندات الموردين', 'post', 'admin.purchases.settlements.approve', ['id' => 'supplier_settlement']],
+                ['تسوية سندات الموردين', 'post', 'admin.purchases.settlements.pay', ['id' => 'supplier_settlement'], [], ['from' => 'bank', 'request_key' => 'HACKED-KEY']],
+                ['تسوية سندات الموردين', 'post', 'admin.purchases.settlements.payments.reverse', ['id' => 'supplier_settlement', 'payment' => 'supplier_settlement_payment'], ['id'], ['reason' => 'HACKED']],
                 // الجردُ المعتمد (#392): العدّ لـstock.count، والاعتماد لـstock.countApprove — كلُّها بمعرّفٍ من متجرٍ آخر
                 ['الجرد المعتمد', 'post', 'admin.inventory.stockCount.lines', ['id' => 'stock_count'], [], ['rows' => [1 => ['counted' => 1]]]],
                 ['الجرد المعتمد', 'post', 'admin.inventory.stockCount.approve', ['id' => 'stock_count'], [], ['note' => 'محاولة من متجرٍ آخر']],

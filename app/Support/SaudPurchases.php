@@ -61,329 +61,64 @@ final class SaudPurchases
         return in_array($businessId, $list, true);
     }
 
-    /**
-     * حساباتُ المتجر البنكيّة النشِطة — خياراتُ «يُخصم من».
-     *
-     * @return list<array{value: string, label: string, primary: bool}>
-     */
+    /** @return list<array{value: string, label: string, primary: bool}> */
     public static function bankOptions(int $businessId): array
     {
-        return BankAccount::where('business_id', $businessId)->where('active', true)
-            ->orderByDesc('is_primary')->orderBy('id')->get()
-            ->map(fn (BankAccount $a) => [
-                'value' => (string) $a->id,
-                'label' => $a->displayName(),
-                'primary' => (bool) $a->is_primary,
-            ])->values()->all();
+        return SupplierPayments::bankOptions($businessId);
     }
 
-    /**
-     * الحسابُ البنكيّ المقصود — من حسابات هذا المتجر وحده، أو الرئيسيُّ النشِط إن لم يُسمَّ.
-     *
-     * @throws RuntimeException
-     */
+    /** @throws RuntimeException */
     public static function bankAccount(int $businessId, int|string|null $given): BankAccount
     {
-        $account = ($given !== null && $given !== '')
-            ? BankAccount::where('business_id', $businessId)->whereKey($given)->first()
-            : BankAccount::where('business_id', $businessId)->where('active', true)
-                ->orderByDesc('is_primary')->orderBy('id')->first();
-
-        if (! $account) {
-            throw new RuntimeException(($given !== null && $given !== '')
-                ? __('هذا الحساب البنكي ليس من حسابات متجرك.')
-                : __('لا حساب بنكيًّا للمتجر — أضفه من «المالية» أوّلًا.'));
-        }
-
-        return $account;
+        return SupplierPayments::bankAccount($businessId, $given);
     }
 
     /**
-     * الاعتمادُ — ومعه البنكُ المختار، والسدادُ إن دُفع عنده.
-     *
-     * والثلاثةُ في معاملةٍ واحدة: سدادٌ يسقط (فترةٌ مقفلة، بنكٌ بلا ورقة) يُسقط الاعتمادَ معه، فلا
-     * يبقى سندٌ «معتمد» ظنّ صاحبُه أنّه دُفع. والاعتمادُ يُقرأ تحت قفل السند ويُردّ ثانيه
-     * (`SupplierInvoices::approve`) — فضغطتان لا تُخرجان المالَ مرّتين.
-     *
-     * و`$pay`: `['now' => bool, 'from' => 'bank'|'cash', 'bank_account_id' => ?int, 'amount' => ?float]`.
-     * بلا `now` سندٌ آجل: يُعتمد مستحقًّا ولا يُخصم منه شيء، ويُحفظ البنكُ المختار ليُسدَّد منه لاحقًا.
+     * الاعتمادُ ومعه البنكُ المختار والسدادُ إن دُفع عنده — غلافٌ قديم على `SupplierPayments::approve`
+     * لمتجر القائمة وحده (بابُه قبل أن يصير الصرفُ المباشر لكلّ متجرٍ يختاره).
      *
      * @param  array<string, mixed>  $pay
      *
      * @throws RuntimeException
      */
-    public static function approve(SupplierInvoice $invoice, ?User $by, ?string $overrideReason, array $pay = []): SupplierInvoice
+    public static function approve(SupplierInvoice $invoice, ?User $by, ?string $overrideReason, array $pay = [], ?bool &$replayed = null): SupplierInvoice
     {
-        $bid = (int) $invoice->business_id;
-
-        if (! self::allowed($bid)) {
+        if (! self::allowed((int) $invoice->business_id)) {
             throw new RuntimeException(__('هذا الباب ليس لمتجرك.'));
         }
 
-        $from = ($pay['from'] ?? 'bank') === 'cash' ? 'cash' : 'bank';
-        $now = (bool) ($pay['now'] ?? false);
-        $given = $pay['bank_account_id'] ?? null;
-
-        /*
-         * والسدادُ عند الاعتماد فعلان لا فعل: الاعتمادُ يُقرّ الدَّين، والسدادُ يُخرج المال. فمن يعتمد
-         * ولا يملك السداد (`INVOICE_PAY`) لا يُخرج مالًا من بنكٍ ولا صندوق — يُردّ الطلبُ كلُّه قبل أن
-         * يُمسّ شيء، ولا يُعتمد السند صامتًا بلا السداد الذي طُلب معه.
-         */
-        if ($now && ! $by?->may(Permissions::INVOICE_PAY)) {
-            throw new RuntimeException(__('السداد يحتاج صلاحية سداد السندات — اعتمد السند بلا سداد أو اطلبه ممن يملكها.'));
-        }
-
-        /*
-         * والبنكُ يُسأل قبل أن يُمسّ شيء: حسابٌ ليس للمتجر يُردّ ولا يُعتمد السند.
-         * والآجلُ بلا بنكٍ مسمًّى يُعتمد بلا بنك — لا يُشترط حسابٌ بنكيٌّ لإقرار دَين.
-         */
-        $bank = null;
-        if ($from === 'bank' && (($given !== null && $given !== '') || $now)) {
-            $bank = self::bankAccount($bid, $given);
-        }
-
-        return DB::transaction(function () use ($bid, $invoice, $by, $overrideReason, $bank, $now, $from, $pay) {
-            // المتجرُ قبل السند — ترتيبُ الأقفال الواحد (متجر ← مستند) كما في `Ledger::post`
-            Business::whereKey($bid)->lockForUpdate()->firstOrFail();
-
-            $approved = SupplierInvoices::approve($invoice, $by, $overrideReason);
-
-            if ($bank) {
-                $approved->update(['bank_account_id' => $bank->id]);
-            }
-
-            if ($now) {
-                $amount = isset($pay['amount']) && $pay['amount'] !== ''
-                    ? round((float) $pay['amount'], 3)
-                    : $approved->outstanding();
-
-                self::pay($approved, $amount, now(), $from, $bank?->id, $by, $pay['request_key'] ?? null);
-            }
-
-            return $approved->fresh();
-        });
+        return SupplierPayments::approve($invoice, $by, $overrideReason, $pay, $replayed);
     }
 
-    /**
-     * سدادُ سندٍ معتمَد — كاملًا أو جزءًا، من الصندوق أو من بنكٍ بعينه.
-     *
-     * وهو بابُ السداد نفسُه (`SupplierInvoiceController::pay`) بقيدِه ومصدرِه، لا آليّةٌ ثانية:
-     * الفرقُ أنّ الدائنَ ورقةُ البنك المختار لا ورقةُ الرئيسيّ. والمستحقُّ يُقرأ تحت قفل السند،
-     * فضغطتان على «سداد» بالمبلغ كلِّه لا تمرّان معًا.
-     *
-     * @throws RuntimeException
-     */
+    /** @throws RuntimeException */
     public static function pay(SupplierInvoice $invoice, float $amount, Carbon $paidAt, string $from, int|string|null $bankAccountId, ?User $by, ?string $requestKey = null, ?bool &$replayed = null): JournalEntry
     {
-        $bid = (int) $invoice->business_id;
-
-        if (! self::allowed($bid)) {
+        if (! self::allowed((int) $invoice->business_id)) {
             throw new RuntimeException(__('هذا الباب ليس لمتجرك.'));
         }
 
-        $amount = round($amount, 3);
-        if ($amount <= 0) {
-            throw new RuntimeException(__('مبلغ السداد يجب أن يكون أكبر من صفر'));
-        }
-
-        $requestKey = trim((string) $requestKey);
-        $requestKey = $requestKey === '' ? null : $requestKey;
-        $fingerprint = self::fingerprint($bid, (int) $invoice->id, $amount, $paidAt, $from, $bankAccountId);
-        $replayed = false;
-
-        return DB::transaction(function () use ($bid, $invoice, $amount, $paidAt, $from, $bankAccountId, $by, $requestKey, $fingerprint, &$replayed) {
-            /*
-             * المتجرُ أوّلًا ثمّ السند — ترتيبُ الأقفال الواحد (`Ledger::post` يطلب المتجر). وكان السندُ
-             * يُقفل أوّلًا: فسدادٌ وكاتبٌ يمسك المتجرَ ثمّ السندَ يتقاطعان (deadlock على PostgreSQL).
-             */
-            Business::whereKey($bid)->lockForUpdate()->firstOrFail();
-            $locked = SupplierInvoice::where('business_id', $bid)->with('supplier')
-                ->lockForUpdate()->findOrFail($invoice->id);
-
-            /*
-             * والمحاولةُ نفسُها تُكتب مرّة — بآليّة main الواحدة لسداد الموردين (#380): المفتاحُ وبصمتُه
-             * على القيد (`journal_entries.request_key` فريدٌ لكلّ متجر)، يُسأل عنه تحت القفل نفسِه.
-             * فطلبان بالمفتاح نفسِه يصطفّان، ويجد الثاني قيدَ الأوّل فيُجاب به ولا يُكتب شيء. والمفتاحُ
-             * نفسُه بمبلغٍ أو يومٍ أو مصدرٍ أو بنكٍ آخر، أو على سندٍ آخر، يُردّ.
-             */
-            if ($requestKey !== null) {
-                $prior = JournalEntry::where('business_id', $bid)->where('request_key', $requestKey)->first();
-                if ($prior !== null) {
-                    if (! hash_equals((string) $prior->request_fingerprint, $fingerprint)) {
-                        throw new RuntimeException(__('حدّث الصفحة ثم أعد تسجيل السداد.'));
-                    }
-
-                    $replayed = true;
-
-                    return $prior;
-                }
-            }
-
-            if ($locked->approval_status !== SupplierInvoices::APPROVED) {
-                throw new RuntimeException(__('لا يُسدَّد سندٌ لم يُعتمد — اعتمده أوّلًا.'));
-            }
-
-            if ($amount - $locked->outstanding() > 0.0005) {
-                throw new RuntimeException(__('المستحقّ على هذا السند :v فقط', [
-                    'v' => number_format($locked->outstanding(), 3),
-                ]));
-            }
-
-            if ($from === 'cash') {
-                $credit = 'cash';
-                $bankName = null;
-            } else {
-                $bank = self::bankAccount($bid, $bankAccountId ?? $locked->bank_account_id);
-                // ولا يسقط إلى الرئيسيّ بصمت: بنكٌ بلا ورقةٍ يُردّ — انظر `Books::payingLeaf`
-                $credit = Bank::leaf($bid, $bank->id)
-                    ?? throw new RuntimeException(__('البنك المختار بلا حسابٍ في الدفتر — لا يُرحَّل إلى بنكٍ آخر بصمت. راجع حسابات البنوك.'));
-                $bankName = $bank->displayName();
-            }
-
-            $entry = Ledger::post(
-                $bid,
-                __('سداد سند مورّد: ').$locked->supplier_ref,
-                [
-                    ['account' => 'payable', 'debit' => $amount, 'memo' => $locked->supplier?->name],
-                    ['account' => $credit, 'credit' => $amount],
-                ],
-                $paidAt,
-                self::PAYMENT_SOURCE,
-                null,
-                $by?->id,
-                $locked,
-            );
-
-            // والمفتاحُ وبصمتُه على القيد نفسِه، في معاملته — كما في باب main (`SupplierInvoiceController::pay`)
-            if ($requestKey !== null) {
-                $entry->forceFill(['request_key' => $requestKey, 'request_fingerprint' => $fingerprint])->save();
-            }
-
-            $locked->update(['paid' => round((float) $locked->paid + $amount, 3)]);
-            $locked->syncStatus();
-
-            /*
-             * وفي «الحركة الماليّة» خارجٌ يومَ السداد — صفٌّ واحدٌ لقيد السداد نفسِه، في المعاملة
-             * نفسِها: لا قيدَ ثانٍ ولا مصروفَ ولا تكلفة. والمسجّلُ بالقيد (`journal_entry_id`) لا يتكرّر.
-             */
-            $at = $paidAt->copy();
-            if ($at->isToday() && $at->format('H:i:s') === '00:00:00') {
-                $at = now();
-            }
-            Transaction::firstOrCreate(
-                ['business_id' => $bid, 'kind' => Transaction::SUPPLIER_PAYMENT, 'journal_entry_id' => $entry->id],
-                [
-                    'reference' => Transaction::nextReference($bid),
-                    'description' => mb_substr(__('سداد سند مورّد').' '.$locked->supplier_ref
-                        .($locked->supplier?->name ? ' — '.$locked->supplier->name : '')
-                        .' — '.__('قيد').' '.$entry->number, 0, 255),
-                    'type' => 'مصروف',
-                    'method' => $from === 'cash' ? PaymentMethods::CASH : PaymentMethods::TRANSFER,
-                    'bank_account_id' => $from === 'cash' ? null : ($bank->id ?? null),
-                    'amount' => $amount,
-                    'tax_amount' => 0,
-                    'employee_name' => $by?->name,
-                    'occurred_at' => $at,
-                ],
-            );
-
-            Activity::log('updated', 'سدّد '.$amount.' على السند '.$locked->supplier_ref
-                .($bankName ? ' من '.$bankName : ' نقدًا').' — قيد '.$entry->number, [
-                    'subject_id' => $locked->id, 'subject_type' => 'supplier_invoice',
-                ]);
-
-            return $entry;
-        });
+        return SupplierPayments::pay($invoice, $amount, $paidAt, $from, $bankAccountId, $by, $requestKey, $replayed);
     }
 
-    /**
-     * عكسُ دفعةٍ على سند — بقيدٍ يعكسها، لا بمحوها.
-     *
-     * يعود المالُ إلى البنك الذي خرج منه، ويعود المستحقُّ على السند بقدره، ويبقى القيدان
-     * مقروءَين بتاريخيهما. وبعد عكس سداداته كلِّها يُلغى السندُ بالباب القائم (`cancel`).
-     *
-     * @throws RuntimeException
-     */
+    /** @throws RuntimeException */
     public static function reversePayment(SupplierInvoice $invoice, int $entryId, string $reason, ?User $by): JournalEntry
     {
-        $bid = (int) $invoice->business_id;
-
-        if (! self::allowed($bid)) {
+        if (! self::allowed((int) $invoice->business_id)) {
             throw new RuntimeException(__('هذا الباب ليس لمتجرك.'));
         }
 
-        return DB::transaction(function () use ($bid, $invoice, $entryId, $reason, $by) {
-            // المتجرُ قبل السند — كما في `pay`
-            Business::whereKey($bid)->lockForUpdate()->firstOrFail();
-            $locked = SupplierInvoice::where('business_id', $bid)->lockForUpdate()->findOrFail($invoice->id);
-
-            $entry = JournalEntry::where('business_id', $bid)
-                ->where('sourceable_type', SupplierInvoice::class)
-                ->where('sourceable_id', $locked->id)
-                ->where('source', self::PAYMENT_SOURCE)
-                ->whereNull('reverses_id')
-                ->whereKey($entryId)->first();
-
-            if (! $entry) {
-                throw new RuntimeException(__('هذه الدفعة ليست على هذا السند.'));
-            }
-
-            $amount = round((float) $entry->lines()->sum('debit'), 3);
-            $reversal = Ledger::reverse($entry, now(), $by?->id, __('عكس سداد: ').$reason);
-
-            if (! $reversal) {
-                throw new RuntimeException(__('عُكست هذه الدفعة من قبل.'));
-            }
-
-            $locked->update(['paid' => round(max(0.0, (float) $locked->paid - $amount), 3)]);
-            $locked->syncStatus();
-
-            Activity::log('updated', 'عكس دفعة '.$amount.' على السند '.$locked->supplier_ref
-                .' (قيد '.$entry->number.' ← '.$reversal->number.') — '.$reason, [
-                    'subject_id' => $locked->id, 'subject_type' => 'supplier_invoice',
-                ]);
-
-            return $reversal;
-        });
+        return SupplierPayments::reversePayment($invoice, $entryId, $reason, $by);
     }
 
-    /**
-     * بصمةُ سداد سعود: بصمةُ باب main نفسُها (متجر، سند، مبلغ، يوم، مصدر) ومعها البنكُ المختار —
-     * فالمفتاحُ نفسُه ببنكٍ آخر سدادٌ آخر يُردّ، لا إعادةٌ تُجاب.
-     */
     public static function fingerprint(int $bid, int $invoiceId, float $amount, Carbon $paidAt, string $from, int|string|null $bankAccountId): string
     {
-        return hash('sha256', implode('|', [
-            $bid, $invoiceId, (int) round($amount * 1000), $paidAt->toDateString(), $from,
-            $from === 'cash' ? '' : (string) (int) $bankAccountId,
-        ]));
+        return SupplierPayments::fingerprint($bid, $invoiceId, $amount, $paidAt, $from, $bankAccountId);
     }
 
-    /**
-     * سداداتُ السند من الدفتر — ومن أين خرج كلٌّ منها، وهل عُكس.
-     *
-     * @return list<array{id: int, number: string, at: ?string, amount: float, from: ?string, reversed: bool}>
-     */
+    /** @return list<array{id: int, number: string, at: ?string, amount: float, from: ?string, reversed: bool}> */
     public static function payments(SupplierInvoice $invoice): array
     {
-        $entries = JournalEntry::where('business_id', $invoice->business_id)
-            ->where('sourceable_type', SupplierInvoice::class)
-            ->where('sourceable_id', $invoice->id)
-            ->where('source', self::PAYMENT_SOURCE)
-            ->whereNull('reverses_id')
-            ->with('lines.account')
-            ->orderBy('entry_date')->orderBy('id')->get();
-
-        $banks = self::banksByLeaf((int) $invoice->business_id);
-
-        return $entries->map(fn (JournalEntry $e) => [
-            'id' => (int) $e->id,
-            'number' => (string) $e->number,
-            'at' => optional($e->entry_date)->format('Y-m-d'),
-            'amount' => round((float) $e->lines->sum('debit'), 3),
-            'from' => self::fromLabel($e, $banks),
-            'reversed' => $e->reversed_at !== null,
-        ])->values()->all();
+        return SupplierPayments::payments($invoice);
     }
 
     /**
@@ -394,7 +129,7 @@ final class SaudPurchases
      *
      * @return array{category: string, rows: list<array<string, mixed>>, totals: array{count: int, total: float, paid: float, outstanding: float}}
      */
-    public static function forExpenses(int $businessId, ReportingPeriod $period): array
+    public static function forExpenses(int $businessId, ReportingPeriod $period, int $limit = 500): array
     {
         $invoices = $period->bound(
             SupplierInvoice::where('business_id', $businessId)
@@ -402,9 +137,9 @@ final class SaudPurchases
                 ->whereNotNull('approved_at'),
             'issued_at', date: true,
         )->with(['supplier:id,name', 'purchaseOrder:id,number'])
-            ->orderByDesc('issued_at')->orderByDesc('id')->limit(500)->get();
+            ->orderByDesc('issued_at')->orderByDesc('id')->limit($limit)->get();
 
-        $banks = self::banksByLeaf($businessId);
+        $banks = SupplierPayments::banksByLeaf($businessId);
         $chosen = BankAccount::where('business_id', $businessId)
             ->whereIn('id', $invoices->pluck('bank_account_id')->filter()->unique())->get()->keyBy('id');
 
@@ -419,7 +154,7 @@ final class SaudPurchases
             $mine = $entries->get($i->id, collect());
             $approval = $mine->firstWhere('source', 'سند مورّد');
             $paidFrom = $mine->where('source', self::PAYMENT_SOURCE)->whereNull('reversed_at')
-                ->map(fn (JournalEntry $e) => self::fromLabel($e, $banks))->filter()->unique()->values()->all();
+                ->map(fn (JournalEntry $e) => SupplierPayments::fromLabel($e, $banks))->filter()->unique()->values()->all();
             $cancelled = $i->approval_status === SupplierInvoices::CANCELLED;
 
             return [
@@ -474,24 +209,5 @@ final class SaudPurchases
         $outstanding = round((float) (clone $q)->selectRaw('COALESCE(SUM(CASE WHEN total > paid THEN total - paid ELSE 0 END), 0) as o')->value('o'), 3);
 
         return ['count' => (clone $q)->count(), 'total' => $total, 'paid' => $paid, 'outstanding' => $outstanding];
-    }
-
-    /** ورقةُ كلّ حسابٍ بنكيّ ← اسمُه — لقراءة «من أين خرج» من سطر القيد */
-    private static function banksByLeaf(int $businessId): array
-    {
-        return BankAccount::where('business_id', $businessId)->whereNotNull('account_id')->get()
-            ->mapWithKeys(fn (BankAccount $a) => [(int) $a->account_id => $a->displayName()])->all();
-    }
-
-    private static function fromLabel(JournalEntry $entry, array $banks): ?string
-    {
-        $credit = $entry->lines->first(fn ($l) => (float) $l->credit > 0);
-
-        if (! $credit) {
-            return null;
-        }
-
-        return $banks[(int) $credit->account_id]
-            ?? ($credit->account?->system_key === 'cash' ? __('الصندوق') : $credit->account?->name);
     }
 }

@@ -303,6 +303,26 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
     }
 
     /**
+     * إقرارُ تنبيه التكرار (`expenses.overlap_ack`، سندات الموردين P6) عمودٌ جديدٌ يُقبل فارغًا وحدَه ثمّ يُرفع:
+     * مصروفٌ لم يُنبَّه صاحبُه لا يحمل إقرارًا. وأيُّ قيمةٍ فيه تُسقط الاختبار — على غرار أعمدة مرآة الرواتب.
+     *
+     * @param  array<string, list<string>>  $state
+     */
+    private function withoutAnEmptyOverlapAck(array $state): array
+    {
+        foreach ($state['expenses'] ?? [] as $i => $row) {
+            $r = json_decode($row, true);
+            if (array_key_exists('overlap_ack', $r)) {
+                $this->assertNull($r['overlap_ack'], "expenses[{$i}].overlap_ack: مصروفٌ لم يُنبَّه كُتب فيه إقرار");
+                unset($r['overlap_ack']);
+            }
+            $state['expenses'][$i] = json_encode($r, JSON_UNESCAPED_UNICODE);
+        }
+
+        return $state;
+    }
+
+    /**
      * وقتُ خروج الطلب من المحلّ (#386) عمودٌ جديدٌ في `orders`: بيعةُ المنضدة تُسلَّم ساعةَ بيعها، فيُختم بوقت
      * إنشائها وحدَه — وأيُّ قيمةٍ أخرى تُسقط الاختبار — ثمّ يُرفع ليُقارَن الصفُّ بما يتركه main.
      *
@@ -338,7 +358,7 @@ class ARemovedSaleLineChangesNothingElseTest extends TestCase
         $main = json_decode((string) file_get_contents($file), true);
         $this->assertGreaterThan(100, count($main['writes']), 'لقطةٌ فارغة');
         // ‏وأعمدةُ #311 الثلاثة (من باع ومن أرسل وبأيّ تذكرة) تدخل إدراجَ `orders` وحدَه — لا يُقارَن بها، ويُقارَن بكلّ ما عداها
-        $now = ['writes' => array_map([$this, 'withoutTheQueuedSaleColumns'], $now['writes']), 'state' => $this->withoutAnEmptyMovementSource($this->withoutTheExitStamp($this->withoutAnEmptyPayrollMirror($this->withoutAttribution($now['state']))))];
+        $now = ['writes' => array_map([$this, 'withoutTheQueuedSaleColumns'], $now['writes']), 'state' => $this->withoutAnEmptyOverlapAck($this->withoutAnEmptyMovementSource($this->withoutTheExitStamp($this->withoutAnEmptyPayrollMirror($this->withoutAttribution($now['state'])))))];
         $main = ['writes' => array_map([$this, 'withoutTheQueuedSaleColumns'], $main['writes']), 'state' => $this->withoutAttribution($main['state'])];
         $this->assertSame($main['writes'], $now['writes'], 'كتابةٌ في جدولٍ غيرِ السجلّ تغيّرت عمّا يكتبه main');
         $this->assertSame($main['state'], $now['state'], 'صفٌّ للمتجر يختلف عمّا يتركه main');

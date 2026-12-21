@@ -818,9 +818,27 @@ final class SaleLines
 
         foreach ($lines as $i => $l) {
             if ($p = $l['product'] ?? null) {
-                $lines[$i]['cost'] = ($l['has_recipe'] ?? false)
-                    ? Recipe::unitCost($p, $l['variant'] ?? null, $l['recipe'], $costs)
-                    : ($costs[(int) $p->id] ?? (float) $p->cost);
+                if (! empty($l['boutique_dues'])) {
+                    /*
+                     * مستحقُّ البوتيك يُشتقّ من سعر قطعتها (أو ما ثُبّت قبل البنك) لا من البطاقة، فلا يُعاد حسابه:
+                     * ما يتغيّر هو حصّةُ المحلّ من المكوّنات (غير المملوكة لبوتيك) وحدَها، كما في `BoutiqueDues::price`.
+                     */
+                    $owned = array_filter(array_column($l['boutique_dues'], 'recipe_item_id'));
+                    $shop = 0.0;
+                    foreach (Recipe::forLine($p, $l['variant'] ?? null, $l['recipe']) as $r) {
+                        if (! in_array((int) $r->id, array_map('intval', $owned), true)) {
+                            $shop += $r->effectiveQuantity() * ($costs[(int) $r->component_product_id] ?? 0.0);
+                        }
+                    }
+                    $lines[$i]['cost'] = round(round($shop, 3) + array_sum(array_column($l['boutique_dues'], 'unit_amount')), 3);
+                } else {
+                    $lines[$i]['cost'] = ($l['has_recipe'] ?? false)
+                        ? Recipe::unitCost($p, $l['variant'] ?? null, $l['recipe'], $costs)
+                        : ($costs[(int) $p->id] ?? (float) $p->cost);
+                }
+            } elseif (! empty($l['boutique_dues'])) {
+                // إضافةٌ مستقلّة من بضاعة بوتيك: تكلفتُها مستحقُّه وهو لا يتبع البطاقة
+                continue;
             } elseif ($standalone = $l['standalone_addon'] ?? null) {
                 $lines[$i]['cost'] = $standalone->inventory_product_id
                     ? round(($costs[(int) $standalone->inventory_product_id] ?? 0.0) * AddonStock::each($standalone), 3)
@@ -835,14 +853,13 @@ final class SaleLines
             }
 
             foreach ($l['addons'] ?? [] as $k => $a) {
-                if (! empty($a['inventory_product_id'])) {
+                if (! empty($a['inventory_product_id']) && empty($a['boutique_due'])) {
                     $lines[$i]['addons'][$k]['cost'] = round(($costs[(int) $a['inventory_product_id']] ?? 0.0) * (float) $a['each'], 3);
                 }
             }
         }
 
-        // وما فيها من أصناف البوتيكات يُحمَّل مستحقُّه فوق البطاقة كما في `priceItems`
-        return BoutiqueDues::price($this->bid(), $lines, $channel, $this->pinnedBoutiquePrices);
+        return $lines;
     }
 
     /**

@@ -199,7 +199,7 @@ class AStockPurchaseMovesTheShelfOnlyAtReceiptTest extends TestCase
             $this->assertSame($booked, $this->bal('inventory'), 'الشحنةُ الواحدة تُقيَّد مخزونًا مرّةً'.($vat ? ' (مسجَّل)' : ' (غيرُ مسجَّل)'));
             $this->assertSame(0.0, $this->bal('goods_received_not_invoiced'));
             $this->assertSame(10, (int) $p->fresh()->quantity);
-            $this->assertSame(6.0, (float) $p->fresh()->cost);
+            $this->assertSame($vat ? 6.0 : 6.3, (float) $p->fresh()->cost, 'ضريبةُ غير المسجَّل في التكلفة (قرار المالك)');
             $this->assertTrue($this->trialBalanced());
         }
     }
@@ -328,7 +328,7 @@ class AStockPurchaseMovesTheShelfOnlyAtReceiptTest extends TestCase
 
     /* ─────────── ضريبةُ غير المسجَّل: المسارُ الجديد يحفظ سلوكَ اليوم (قياسٌ بلا تغيير) ─────────── */
 
-    public function test_unregistered_shop_keeps_todays_tax_treatment_on_the_new_path(): void
+    public function test_unregistered_shop_capitalises_its_tax_into_the_card_cost_on_the_new_path(): void
     {
         $this->openShop(false, SupplierBillMode::DIRECT);
         $p = $this->makeProduct(true, cost: 0, qty: 0, price: 20);
@@ -339,7 +339,7 @@ class AStockPurchaseMovesTheShelfOnlyAtReceiptTest extends TestCase
 
         $this->assertSame(105.0, $this->bal('inventory'), 'الضريبةُ جزءٌ من الثمن عند غير المسجَّل كما اليوم');
         $this->assertSame(0.0, $this->bal('tax_input'));
-        $this->assertSame(10.0, (float) $p->fresh()->cost, 'البطاقةُ قبل الضريبة كما اليوم');
+        $this->assertSame(10.5, (float) $p->fresh()->cost, 'البطاقةُ بعد الضريبة غيرِ المستردّة (قرار المالك)');
         $this->assertTrue($this->trialBalanced());
     }
 
@@ -450,7 +450,7 @@ class AStockPurchaseMovesTheShelfOnlyAtReceiptTest extends TestCase
 
     /* ─────────── المسارُ القديم لا يتغيّر ─────────── */
 
-    public function test_the_old_orders_untracked_shelving_is_untouched_by_the_new_path(): void
+    public function test_an_untracked_product_gets_no_quantity_from_a_receipt_on_every_order(): void
     {
         $this->openShop(true, null);
         $p = $this->makeProduct(false, cost: 3, qty: 0);
@@ -458,6 +458,7 @@ class AStockPurchaseMovesTheShelfOnlyAtReceiptTest extends TestCase
         $this->assertNull($po->origin);
         $this->receiveOrder($po);
 
-        $this->assertSame(10, (int) $p->fresh()->quantity, 'سلوكُ main القائم (ثغرةٌ موثَّقةٌ) لا يُلمس لمتجرٍ لم يختر طريقة');
+        $this->assertSame(0, (int) $p->fresh()->quantity, 'قرارُ المالك: غيرُ المتتبَّع لا تزيد كمّيّتُه بالاستلام ولو لمتجرٍ لم يختر طريقة');
+        $this->assertSame(6.0, (float) $p->fresh()->cost, 'ويحدّث تكلفتَه الأخيرةَ');
     }
 }

@@ -96,12 +96,9 @@ class ASupplierBillIsExactToTheBaisaAcrossBranchesAndSettlementsTest extends Tes
         $this->receiveOrder(PurchaseOrder::findOrFail($i->purchase_order_id));
         $this->post(route('admin.purchases.invoices.approve', $i->id))->assertSessionHasNoErrors();
 
-        // لا بيسةَ ضائعةً بين المخزون والضريبة والذمّة: المخزونُ + «مستلمة بلا فاتورة» المتبقّية = المجموعُ بالبيسة.
-        // (قياسٌ على الاستلام القائم: تكلفةُ الوحدة بعد الخصم تُقرَّب فيُقيَّد المخزونُ ١٧٫٨١٨ لا ١٧٫٨١٧ ويبقى −٠٫٠٠١ في 2150 — خارجَ نطاق P6)
-        $inv = $this->baisa($this->bal('inventory'));
-        $grni = $this->baisa($this->bal('goods_received_not_invoiced'));
-        $this->assertSame(17817, $inv + $grni);
-        $this->assertLessThanOrEqual(1, abs($grni));
+        // قيمةُ الاستلام = المجموعُ الفرعيّ الصافي بالبيسة (تقريبُ إجماليّ السطر لا سعر الوحدة) و«مستلمة بلا فاتورة» تُصفَّر تمامًا
+        $this->assertSame(17817, $this->baisa($this->bal('inventory')));
+        $this->assertSame(0, $this->baisa($this->bal('goods_received_not_invoiced')));
         $this->assertSame(891, $this->baisa($this->bal('tax_input')));
         $this->assertSame(-18708, $this->baisa($this->bal('payable')));
         $this->assertTrue($this->trialBalanced());
@@ -109,6 +106,28 @@ class ASupplierBillIsExactToTheBaisaAcrossBranchesAndSettlementsTest extends Tes
         foreach (JournalEntry::where('business_id', $this->shop->id)->with('lines')->get() as $e) {
             $this->assertSame($this->baisa($e->lines->sum('debit')), $this->baisa($e->lines->sum('credit')), 'قيد '.$e->number);
         }
+    }
+
+    public function test_partial_receipts_of_a_discounted_line_add_up_to_the_net_line_to_the_baisa(): void
+    {
+        $this->openShop(true, SupplierBillMode::DIRECT);
+        $p1 = $this->makeProduct(true, name: 'أ');
+        $this->post(route('admin.purchases.invoices.stock.store'), [
+            'supplier_id' => $this->supplier->id, 'branch_id' => $this->branch->id, 'supplier_ref' => 'RND-2', 'issued_at' => '2027-02-05',
+            'items' => [['product_id' => $p1->id, 'quantity' => 3, 'cost' => 3.333, 'discount' => 0.001]],
+        ])->assertSessionHasNoErrors();
+        $i = SupplierInvoice::where('business_id', $this->shop->id)->firstOrFail();
+        $po = PurchaseOrder::findOrFail($i->purchase_order_id);
+
+        // صافي السطر ٩٫٩٩٨: استلامٌ جزئيّ بعد جزئيّ — الفرقُ التراكميّ لا ثلاثةُ أسعارِ وحدةٍ مقرَّبة (٣٫٣٣٣×٣ = ٩٫٩٩٩)
+        $this->receiveOrder($po, 1);
+        $this->receiveOrder($po->fresh(), 1);
+        $this->receiveOrder($po->fresh(), 1);
+        $this->post(route('admin.purchases.invoices.approve', $i->id))->assertSessionHasNoErrors();
+
+        $this->assertSame(9998, $this->baisa($this->bal('inventory')));
+        $this->assertSame(0, $this->baisa($this->bal('goods_received_not_invoiced')));
+        $this->assertTrue($this->trialBalanced());
     }
 
     public function test_many_partial_payments_then_reversal_and_cancel_return_everything_to_exact_zero(): void

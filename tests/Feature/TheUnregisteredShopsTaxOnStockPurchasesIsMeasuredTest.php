@@ -19,6 +19,7 @@ use Tests\TestCase;
  *    تبقى ٥٫٠٠٠ في حساب المخزون بلا بضاعةٍ على الرفّ، وتكلفةُ المبيعات ١٠٠ لا ١٠٥ ⇒ الربحُ مضخَّمٌ بخمسة.
  *  • غيرُ المتتبَّع: ‎`shelve`‎ يزيد كمّيّتَه ١٠ ويدخل الرفَّ رغم أنّه لا يُعدّ على رفّ (وبيعُه لا يخصمها) — ثغرةٌ قائمة في main.
  *
+ * (حُدِّث بعد قرار المالك: ضريبةُ غير المسجَّل تدخل التكلفة، وغيرُ المتتبَّع بلا كمّيّة — القياسُ صار ضمانًا.)
  * لا تغييرَ للسلوك هنا — القياسُ وحده. والخياراتُ في ملحق المواصفة «دراسة ضريبة غير المسجَّل». فإن تغيّر رقمٌ هنا فقد
  * تغيّرت المعالجةُ، وذلك قرارُ المالك لا اختبارٌ يُعدَّل.
  */
@@ -77,30 +78,30 @@ class TheUnregisteredShopsTaxOnStockPurchasesIsMeasuredTest extends TestCase
         $this->assertTrue($m['balanced']);
     }
 
-    public function test_unregistered_shop_ledger_inventory_exceeds_the_card_cost_by_the_tax_today(): void
+    public function test_unregistered_shop_card_cost_carries_the_tax_so_cogs_and_inventory_close_to_zero(): void
     {
         $m = $this->run10x10(vat: false, tracked: true);
 
         $this->assertSame(105.0, $m['ledger_inventory_after_bill'], 'الدفتر يدين المخزونَ بالإجمالي شاملًا الضريبة');
-        $this->assertSame(10.0, $m['card_cost'], 'البطاقةُ بتكلفة الوحدة قبل الضريبة');
+        $this->assertSame(10.5, $m['card_cost'], 'البطاقةُ بتكلفة الوحدة شاملةً الضريبةَ غيرَ المستردّة (قرارُ المالك)');
         $this->assertSame(0.0, $m['tax_input']);
         $this->assertSame(105.0, $m['payable']);
-        $this->assertSame(100.0, $m['cogs'], 'تكلفةُ المبيعات من البطاقة: ١٠٠ لا ١٠٥');
-        $this->assertSame(5.0, $m['inventory_left_after_selling_all'], 'بقيّةُ الضريبة عالقةٌ في المخزون بلا بضاعة');
-        $this->assertSame(100.0, $m['ledger_net_profit'], 'الربحُ مضخَّمٌ بالضريبة غيرِ المستردّة');
+        $this->assertSame(105.0, $m['cogs'], 'تكلفةُ المبيعات تساوي ما دُفع: ١٠٥');
+        $this->assertSame(0.0, $m['inventory_left_after_selling_all'], 'لا بقيّةَ عالقةً في المخزون بعد بيع كلّ الكمّيّة');
+        $this->assertSame(95.0, $m['ledger_net_profit'], 'الربحُ بعد الضريبة غيرِ المستردّة لا قبلها');
         $this->assertTrue($m['balanced']);
     }
 
-    public function test_untracked_product_today_gets_a_quantity_on_the_shelf_from_a_receipt_main_behaviour(): void
+    public function test_an_untracked_product_gets_no_quantity_from_a_receipt_and_keeps_the_last_actual_cost(): void
     {
         foreach ([true, false] as $vat) {
             $m = $this->run10x10($vat, tracked: false);
 
-            // البيعُ لا يخصم من غير المتتبَّع، والاستلامُ زاده عشرًا: الكمّيّةُ تبقى ١٠ — ثغرةُ `shelve` القائمة (لا يفحص `tracksStock`)
-            $this->assertSame(10, $m['qty_on_card_after_selling_all'], 'الاستلام زاد كمّيّةَ منتجٍ لا يُعدّ على رفّ');
-            $this->assertSame(10.0, $m['card_cost']);
-            $this->assertSame(100.0, $m['cogs']);
-            $this->assertSame($vat ? 0.0 : 5.0, $m['inventory_left_after_selling_all']);
+            // قرارُ المالك: غيرُ المتتبَّع لا تزيد كمّيّتُه بالاستلام ويحدّث تكلفتَه الأخيرةَ وحدَها
+            $this->assertSame(0, $m['qty_on_card_after_selling_all'], 'الاستلام لا يزيد كمّيّةَ منتجٍ لا يُعدّ على رفّ');
+            $this->assertSame($vat ? 10.0 : 10.5, $m['card_cost']);
+            $this->assertSame($vat ? 100.0 : 105.0, $m['cogs']);
+            $this->assertSame(0.0, $m['inventory_left_after_selling_all']);
             $this->assertTrue($m['balanced']);
         }
     }

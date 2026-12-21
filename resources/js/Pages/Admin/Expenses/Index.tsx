@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
+import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import { AlertTriangle, Check, CheckCircle2, FolderOpen, GitBranch, Paperclip, Pencil, Plus, Tags, Trash2 } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
@@ -243,9 +244,16 @@ export default function ExpensesIndex() {
 
     const submitExpense = (e: React.FormEvent) => {
         e.preventDefault();
+        // مفتاحُ المحاولة يُرسل خفيًّا ويبقى حتّى يُرى النجاح — فالضغطةُ الثانية وإعادةُ الإرسال بعد انقطاعٍ لا تكتبان مصروفًا ثانيًا،
+        // ومصروفٌ جديدٌ بعد النجاح (ولو بالبيانات نفسِها) يحمل مفتاحًا جديدًا فيُكتب
+        const { attachment, allocations, ...fields } = expense.data;
+        const scope = attemptScope(auth?.user?.businessId, auth?.user?.id, 'expense-create');
+        const requestKey = attemptKey(scope, { ...fields, allocations: JSON.stringify(allocations), attachment: attachment ? `${attachment.name}:${attachment.size}` : null });
+        expense.transform((d) => ({ ...d, request_key: requestKey }));
         expense.post(route('admin.expenses.store'), {
             forceFormData: true,
             onSuccess: () => {
+                attemptDone(scope);
                 expense.reset();
                 setAddingExpense(false);
             },

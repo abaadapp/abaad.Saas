@@ -8,12 +8,14 @@ use App\Models\Business;
 use App\Models\InventoryMovement;
 use App\Models\JournalEntry;
 use App\Models\JournalLine;
+use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\Setting;
 use App\Models\Supplier;
 use App\Models\SupplierInvoice;
+use App\Support\GoodsReceipts;
 use App\Support\Profitability;
 use App\Support\SupplierBillMode;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -253,8 +255,45 @@ class AStockPurchaseMovesTheShelfOnlyAtReceiptTest extends TestCase
         $this->assertSame($snapshot, (float) OrderItem::where('product_id', $p->id)->value('cost'));
         $this->assertSame($cogs, $this->bal('cogs'));
         $after = Profitability::summary($this->shop->id, Carbon::parse('2027-02-01'), Carbon::parse('2027-03-01'));
-        $this->assertSame($profit['net_profit'], $after['net_profit'], 'ربحُ بيعٍ مضى لا يتغيّر بشراءٍ لاحق');
+        /*
+         * البيعُ والشراءُ في الفترة نفسها (فبراير): لقطةُ التكلفة وقيدُها لا يتحرّكان (أعلاه)، وربحُ الفترة يتحرّك بفرق تقريب
+         * الاستلام وحدَه (#465، الخيار أ) — 16 بـ4.75 ثمّ 10 بـ50 ⇒ round3(576 ÷ 26) = 22.154، الحاملة 26×22.154 − 76 = 500.004
+         * والمدفوع 500 ⇒ 0.004 دائنًا على 5910 (الحدّ 0.0005×26 = 0.013). فالربح = 61.000 + 0.004 بالضبط.
+         */
+        $this->assertSame(61.0, round((float) $profit['net_profit'], 3));
+        $this->assertSame(-0.004, $this->bal('purchase_rounding'));
+        $this->assertSame(61.004, round((float) $after['net_profit'], 3), 'ربحُ الفترة = القديم + فرق تقريب الاستلام فيها بالضبط');
+        $this->assertSame(round((float) $profit['net_profit'] - $this->bal('purchase_rounding'), 3), round((float) $after['net_profit'], 3));
         $this->assertSame($this->ledgerNet(), round((float) $after['net_profit'], 3), 'لوحةُ الربح = قائمةُ الدخل من الدفتر');
+    }
+
+    public function test_a_later_purchase_in_a_later_month_leaves_the_earlier_months_profit_to_the_baisa(): void
+    {
+        // البيعُ في فبراير والشراءُ اللاحق في مارس: ربحُ فبراير يبقى 61.000 حرفًا، وفرقُ التقريب في مارس وحدَه
+        $this->openShop(true, SupplierBillMode::DIRECT);
+        $p = $this->makeProduct(true, cost: 4, qty: 10, price: 20);
+        $inv = $this->stockBill([$this->line($p, 10, 6, 5)]);
+        $this->receiveOrder(PurchaseOrder::findOrFail($inv->purchase_order_id));
+        $this->post(route('admin.purchases.invoices.approve', $inv->id))->assertSessionHasNoErrors();
+        $this->sellOnTill($p, 4);
+        $feb = fn () => round((float) Profitability::summary($this->shop->id, Carbon::parse('2027-02-01'), Carbon::parse('2027-03-01'))['net_profit'], 3);
+        $this->assertSame(61.0, $feb());
+        $cogsEntry = JournalEntry::where('business_id', $this->shop->id)->where('sourceable_type', Order::class)->with('lines')->get()
+            ->map(fn ($e) => [$e->id, $e->entry_date?->toDateString(), $e->lines->map(fn ($l) => [$l->account_id, (string) $l->debit, (string) $l->credit])->all()])->all();
+
+        Carbon::setTestNow('2027-03-05 10:00:00');
+        $inv2 = $this->stockBill([$this->line($p, 10, 50)], ['issued_at' => '2027-03-05']);
+        $this->receiveOrder(PurchaseOrder::findOrFail($inv2->purchase_order_id));
+        $this->post(route('admin.purchases.invoices.approve', $inv2->id))->assertSessionHasNoErrors();
+
+        $this->assertSame(4.75, (float) OrderItem::where('product_id', $p->id)->value('cost'), 'لقطةُ البيع السابق ثابتة');
+        $this->assertSame($cogsEntry, JournalEntry::where('business_id', $this->shop->id)->where('sourceable_type', Order::class)->with('lines')->get()
+            ->map(fn ($e) => [$e->id, $e->entry_date?->toDateString(), $e->lines->map(fn ($l) => [$l->account_id, (string) $l->debit, (string) $l->credit])->all()])->all(), 'قيدُ البيع السابق لم يُمسّ');
+        $this->assertSame(61.0, $feb(), 'ربحُ فبراير لا يتحرّك بيسةً بشراءٍ في مارس');
+        $rounding = JournalEntry::where('business_id', $this->shop->id)->where('source', GoodsReceipts::ROUNDING_SOURCE)->sole();
+        $this->assertSame('2027-03-05', $rounding->entry_date->toDateString(), 'قيدُ التقريب بتاريخ الاستلام');
+        $mar = round((float) Profitability::summary($this->shop->id, Carbon::parse('2027-03-01'), Carbon::parse('2027-04-01'))['net_profit'], 3);
+        $this->assertSame(0.004, $mar, 'ربحُ مارس = فرقُ التقريب فيه وحدَه');
     }
 
     public function test_cost_reaches_profit_once_through_cogs_and_never_as_an_expense_tracked_stock(): void

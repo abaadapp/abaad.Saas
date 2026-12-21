@@ -208,14 +208,12 @@ class AllApprovedFixesTogetherFullJourneyTest extends TestCase
         $this->assertTrue($this->trialBalanced());
     }
     /**
-     * قياسٌ لا حكم (#465): تحويلُ وحدة شراءٍ فوق رصيدٍ قائم يتجاوز سقفَ `roundingOf` وهو تقريبٌ حسابيٌّ خالص.
+     * كان قياسَ عطبٍ قبل الحدّ المبرهَن (#465 المحدَّث) وصار ضمانًا: تحويلُ وحدة شراءٍ فوق رصيدٍ قائم تقريبٌ خالص يُقيَّد.
      *
-     * 5 حبّات بـ1.117 (5.585) ثمّ علبةٌ من 6 بـ7.036: بطاقةُ الحبّة round(7.036/6)=1.173، والمتوسّط round(12.623/11)=1.148،
-     * والحاملة 11×1.148−5.585 = 7.043، والمدفوع 7.036 → الفرق 0.007. والسقفُ 0.0005×(5+6)+0.001 = 0.0065 لا يغطّي إلّا تقريبَ
-     * المتوسّط؛ وتقريبُ قسمة العلبة على حبّاتها (حتّى 0.0005 لكلّ حبّة واردة = 0.003) خارجه. فلا يُقيَّد شيءٌ على 5910، ويُذكر
-     * تنبيهًا، ويبقى في المخزون بعد بيع الكلّ −0.007. القرارُ (توسيعُ السقف أو إبقاؤه) للمالك — لا يُغيَّر هنا.
+     * 5 حبّات بـ1.117 (5.585) ثمّ علبةٌ من 6 بـ7.036: round3(7.036/6) = 1.173 (6 × 1.173 = 7.038، غيرُ تامّ)، والمتوسّط
+     * round3(12.623/11) = 1.148، والحاملة 11×1.148 − 5.585 = 7.043، والمدفوع 7.036 ⇒ +0.007 ≤ الحدّ 0.0005×11 + 0.0005×6 = 0.0085.
      */
-    public function test_a_purchase_unit_split_over_existing_stock_measures_a_rounding_beyond_the_cap(): void
+    public function test_a_purchase_unit_split_over_existing_stock_is_rounding_and_empties_the_shelf(): void
     {
         $this->openShop(false, SupplierBillMode::MONTHLY);
         $y = $this->makeProduct(true, price: 5, name: 'سلعة ص');
@@ -227,30 +225,30 @@ class AllApprovedFixesTogetherFullJourneyTest extends TestCase
         $this->receiveOrder(PurchaseOrder::where('business_id', $this->shop->id)->latest('id')->firstOrFail());
 
         $this->assertSame(1148, $this->b($y->fresh()->cost));
-        $this->assertSame(12621, $this->b($this->bal('inventory')), 'المخزون بما دُفع: 5.585 + 7.036');
-        $this->assertNull(Ledger::account($this->shop->id, 'purchase_rounding'), 'لا قيدَ تقريب: الفرقُ فوق السقف');
-        $this->assertSame(1, DB::table('activity_logs')->where('business_id', $this->shop->id)->where('description', 'like', '%فرقٌ يتجاوز التقريب%(0.007)%')->count());
+        $this->assertSame(12628, $this->b($this->bal('inventory')), 'المخزون بالقيمة الحاملة');
+        $this->assertSame(-7, $this->b($this->bal('purchase_rounding')));
 
         $this->sellOnTill($y->fresh(), 11);
-        $this->assertSame(-7, $this->b($this->bal('inventory')), 'العطبُ مقيسًا: −0.007 في 1400 بعد بيع الكلّ');
+        $this->assertSame(0, $this->b($this->bal('inventory')), 'المخزون 1400 بعد بيع الكلّ');
+        $this->assertSame(12621, $this->b($this->bal('cogs') + $this->bal('purchase_rounding')), 'التكلفة + التقريب = المدفوع');
+        $this->assertTrue($this->trialBalanced());
     }
 
     /**
-     * قياسٌ لا حكم (#459/#465): صنفٌ غيرُ متتبَّع بحصّةٍ ضريبيّةٍ لا تنقسم يترك بيسةً في 1400.
-     *
-     * 7 × 1.117 = 7.819 وضريبة 5% round(0.39095) = 0.391 → المدفوع 8.210 يدخل 1400 (`$value` يجمع كلَّ سطرٍ له صنف)، والبطاقة
-     * round(8.210/7) = 1.173، والبيعُ يُخرج 7 × 1.173 = 8.211 من 1400 (`Books::costOf`). و`roundingOf` يردّ صفرًا لما لا رفَّ له.
+     * وغيرُ المتتبَّع بحصّةٍ ضريبيّةٍ لا تنقسم: 7 × 1.117 = 7.819 وضريبة 5% round(0.39095) = 0.391 ⇒ 8.210، البطاقة 1.173،
+     * وقيمتُه الحاملة 7 × 1.173 = 8.211 ⇒ +0.001 على 5910؛ فبيعُ ما استُلم بعينه يصفّر 1400.
      */
-    public function test_an_untracked_item_with_an_indivisible_tax_share_measures_a_baisa_left_in_inventory(): void
+    public function test_an_untracked_item_with_an_indivisible_tax_share_books_its_baisa_and_empties_inventory(): void
     {
         $this->openShop(false, SupplierBillMode::MONTHLY);
         $z = $this->makeProduct(false, price: 8, name: 'خدمة ع');
         $this->receiveOrder($this->placeOrder($z, 7, 1.117, 5));
 
         $this->assertSame(1173, $this->b($z->fresh()->cost));
-        $this->assertSame(8210, $this->b($this->bal('inventory')));
+        $this->assertSame(8211, $this->b($this->bal('inventory')));
+        $this->assertSame(-1, $this->b($this->bal('purchase_rounding')));
         $this->sellOnTill($z->fresh(), 7);
-        $this->assertSame(-1, $this->b($this->bal('inventory')), 'العطبُ مقيسًا: −0.001 في 1400');
-        $this->assertNull(Ledger::account($this->shop->id, 'purchase_rounding'));
+        $this->assertSame(0, $this->b($this->bal('inventory')), 'المخزون 1400 بعد بيع ما استُلم');
+        $this->assertSame(8210, $this->b($this->bal('cogs') + $this->bal('purchase_rounding')));
     }
 }

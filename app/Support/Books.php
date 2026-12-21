@@ -1033,9 +1033,69 @@ class Books
          */
         Ledger::ensureSystemAccounts($businessId);
 
+        /*
+         * بصمةُ ما أُرسل — للمصروف وحدَه: معرّفٌ يعود ببصمةٍ أخرى عمليّةٌ أخرى فيُردّ، وببصمته نفسِها إعادةٌ تُردّ بلا كتابة.
+         * وبقيّةُ الأنواع (إيداع، سحب، تحويل…) تبقى كما كانت: معرّفُها يردّ الأولى بلا بصمةٍ ولا وسم.
+         */
+        $fingerprint = $kind === 'expense' && ! empty($data['client_uuid'])
+            ? self::movementFingerprint($businessId, $kind, $amount, $side, $description, $data, $userId)
+            : null;
+
+        try {
+            return self::writeMovement($businessId, $kind, $recipe, $amount, $side, $occurredAt, $method, $description, $data, $userId, $employee, $fingerprint);
+        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
+            /*
+             * والفهرسُ الفريد على مفتاح المصروف خطُّ الدفاع الأخير: لو سبقنا طلبٌ بالمعرّف نفسه إلى الكتابة رغم القفل
+             * فانتهاكُه إعادةٌ لا خطأ — يُقرأ ما كُتب ويُردّ.
+             */
+            $earlier = $fingerprint === null ? null : self::expenseOf($businessId, (string) $data['client_uuid']);
+
+            if ($earlier === null || $earlier->transaction === null) {
+                throw $e;
+            }
+
+            return self::replayedMovement($earlier->transaction, $fingerprint, $earlier);
+        }
+    }
+
+    /** @param  array<string, mixed>  $data */
+    private static function movementFingerprint(int $businessId, string $kind, float $amount, ?string $side, string $description, array $data, ?int $userId): string
+    {
+        return hash('sha256', json_encode([
+            'business' => $businessId, 'kind' => $kind, 'amount' => Baisa::of($amount), 'side' => $side,
+            'description' => $description, 'expense_type' => trim((string) ($data['expense_type'] ?? '')),
+            'occurred_at' => trim((string) ($data['occurred_at'] ?? '')), 'branch' => $data['branch_id'] ?? null, 'user' => $userId,
+        ], JSON_UNESCAPED_UNICODE));
+    }
+
+    /** مصروفُ هذا المعرّف في هذا المتجر — ولو حُذف (حذفُه يعني أنّ الطلب نُفِّذ) */
+    private static function expenseOf(int $businessId, string $key): ?Expense
+    {
+        return Expense::withTrashed()->where('business_id', $businessId)->where('request_key', $key)->first();
+    }
+
+    /** ردُّ الإعادة: الحركةُ المكتوبةُ موسومةً `replayed` — أو رفضٌ إن اختلفت البصمة */
+    private static function replayedMovement(Transaction $existing, string $fingerprint, ?Expense $expense): Transaction
+    {
+        $expense ??= Expense::withTrashed()->where('transaction_id', $existing->id)->first();
+
+        if ($existing->kind !== 'expense'
+            || ($expense?->request_fingerprint !== null && $expense !== null && ! hash_equals($expense->request_fingerprint, $fingerprint))) {
+            throw new \RuntimeException(__('معرّف هذه الحركة استُعمل لحركةٍ بتفاصيل أخرى — لم يُكتب شيء. افتح النموذج من جديد.'));
+        }
+
+        $existing->replayed = true;
+
+        return $existing;
+    }
+
+    private static function writeMovement(
+        int $businessId, string $kind, array $recipe, float $amount, ?string $side, Carbon $occurredAt,
+        string $method, string $description, array $data, ?int $userId, ?string $employee, ?string $fingerprint,
+    ): Transaction {
         return DB::transaction(function () use (
             $businessId, $kind, $recipe, $amount, $side, $occurredAt, $method,
-            $description, $data, $userId, $employee
+            $description, $data, $userId, $employee, $fingerprint
         ) {
             /*
              * التكرار يُمنع بالمعرّف الذي يولّده المتصفّح.
@@ -1055,7 +1115,7 @@ class Books
                     ->where('client_uuid', $data['client_uuid'])->lockForUpdate()->first();
 
                 if ($existing) {
-                    return $existing;
+                    return self::replayedExpenseOrRefuse($existing, $fingerprint);
                 }
             }
 
@@ -1080,7 +1140,7 @@ class Books
              * يقرأ «مصروفات الشهر» ناقصةً بلا أن يقول شيءٌ لماذا.
              */
             if ($kind === 'expense') {
-                self::expenseFor($transaction, $data, $employee);
+                self::expenseFor($transaction, $data, $employee, $fingerprint);
             }
 
             self::postMovement($transaction, $recipe, $side, $userId, $data['expense_type'] ?? null);
@@ -1132,8 +1192,21 @@ class Books
         $transaction->update(['journal_entry_id' => $entry->id]);
     }
 
+    /**
+     * معرّفٌ وُجدت به حركةٌ في المتجر وطلبُه الآن مصروف: إعادةٌ بالبصمة نفسِها تُردّ، وبغيرها أو لحركةٍ ليست مصروفًا تُرفض.
+     * (ومن ليس طلبُه مصروفًا يمرّ من الباب الأعلى كما كان.)
+     */
+    private static function replayedExpenseOrRefuse(Transaction $existing, ?string $fingerprint): Transaction
+    {
+        if ($fingerprint === null) {
+            return $existing;
+        }
+
+        return self::replayedMovement($existing, $fingerprint, null);
+    }
+
     /** صفّ المصروف المقابل لحركةٍ من شاشة المالية */
-    private static function expenseFor(Transaction $transaction, array $data, ?string $employee): void
+    private static function expenseFor(Transaction $transaction, array $data, ?string $employee, ?string $fingerprint = null): void
     {
         Expense::create([
             'business_id' => $transaction->business_id,
@@ -1145,6 +1218,9 @@ class Books
             'employee_name' => $employee,
             'spent_at' => Carbon::parse($transaction->occurred_at)->toDateString(),
             'transaction_id' => $transaction->id,
+            // مفتاحُ المحاولة وبصمتُها على المصروف نفسِه: فهرسُه الفريد (متجر، مفتاح) خطُّ الدفاع الأخير — وللمصروف وحدَه
+            'request_key' => $fingerprint === null ? null : $data['client_uuid'],
+            'request_fingerprint' => $fingerprint,
             /*
              * وفرعُ الحركة فرعُ المصروف.
              *

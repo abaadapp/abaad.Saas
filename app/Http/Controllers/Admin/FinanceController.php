@@ -165,6 +165,11 @@ class FinanceController extends Controller
             return back()->withInput()->withErrors(['amount' => $e->getMessage()]);
         }
 
+        // إعادةُ طلبٍ سُجّل (مصروفٌ بمعرّفه): لا نشاطَ يُسجَّل ولا شيءَ يُكتب
+        if ($transaction->replayed ?? false) {
+            return back()->with('toast', ['msg' => __('هذه الحركة سُجّلت من قبل (:n) — ولم تُكتب ثانيةً.', ['n' => $transaction->reference]), 'type' => 'info']);
+        }
+
         \App\Support\Activity::log(
             'created',
             'سجّل حركة '.Books::label($data['kind']).' بقيمة '.$data['amount'],

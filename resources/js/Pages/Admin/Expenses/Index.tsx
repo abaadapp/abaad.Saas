@@ -253,9 +253,9 @@ export default function ExpensesIndex() {
         expense.post(route('admin.expenses.store'), {
             forceFormData: true,
             onSuccess: () => {
-                attemptDone(scope);
                 expense.reset();
                 setAddingExpense(false);
+                attemptDone(scope);
             },
         });
     };

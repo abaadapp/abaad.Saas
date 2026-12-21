@@ -258,6 +258,8 @@ class EveryMerchantScreenReadsOnlyItsShopTest extends TestCase
         'admin.purchases.invoices.show' => ['id' => 'supplier_invoice'],
         'admin.purchases.invoices.attachment' => ['id' => 'supplier_invoice'],
         'admin.purchases.invoices.pdf' => ['id' => 'supplier_invoice'],
+        // تسويةٌ شهريّةٌ لسندات الموردين — تُقرأ بمتجر الجلسة وحده
+        'admin.purchases.settlements.show' => ['id' => 'supplier_settlement'],
         'admin.purchases.show' => ['id' => 'purchase'],
         'admin.purchases.attachment' => ['id' => 'purchase'],
         'admin.purchases.pdf' => ['id' => 'purchase'],

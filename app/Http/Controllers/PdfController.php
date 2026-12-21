@@ -488,6 +488,9 @@ class PdfController extends Controller
             // ومجاميعُ الفترة كما في بطاقات الشاشة — المصدرُ نفسُه (`ExpenseTotals`)
             'periodTotals' => ExpenseTotals::exportLines(ExpenseTotals::of(
                 TenantExportGuard::businessId(), ListFilters::expensePeriod(request()), auth()->user())),
+            // وسنداتُ الموردين المشتقّة لمتجرٍ اختار طريقتَه — الصفوفُ نفسُها التي في الشاشة والملف (`SupplierBillRows`)
+            'supplierRows' => \App\Support\SupplierBillRows::active(TenantExportGuard::businessId()) && ExpensesList::billsInFile(request())
+                ? \App\Support\SupplierBillRows::exportRows(TenantExportGuard::businessId(), ListFilters::expensePeriod(request()))->all() : null,
             'generatedAt' => now()->format('Y-m-d H:i'),
         ])->render();
 

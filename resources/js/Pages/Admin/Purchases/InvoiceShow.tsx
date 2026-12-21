@@ -343,13 +343,14 @@ export default function SupplierInvoiceShow() {
                             invoice.bill && { label: 'آخر سداد', value: invoice.bill.last_paid_at ?? '—', ltr: true },
                             invoice.bill?.settlement && {
                                 label: 'التسوية الشهرية',
+                                wide: true,
                                 value: (
                                     <SmartLink
                                         routeName="admin.purchases.settlements.show"
                                         href={route('admin.purchases.settlements.show', invoice.bill.settlement.id)}
                                         className="font-medium text-[#6d28d9] hover:underline"
                                     >
-                                        {t('عرض التسوية الشهرية')} · {monthLabel(invoice.bill.settlement.month, locale)}
+                                        {t('عرض التسوية الشهرية — :month', { month: monthLabel(invoice.bill.settlement.month, locale) })}
                                     </SmartLink>
                                 ),
                             },
@@ -426,11 +427,11 @@ export default function SupplierInvoiceShow() {
                             <h2 className="mb-3 font-bold text-[#111]">{t('السدادات')}</h2>
                             {errors?.amount && <p className="mb-2 text-[12px] text-[#b91c1c]">{errors.amount}</p>}
                             <div className="no-scrollbar overflow-x-auto">
-                                <table className="w-full min-w-[420px] text-[13px]">
+                                <table className="w-full text-[13px] sm:min-w-[420px]">
                                     <thead className="text-[12px] text-[#71717a]">
                                         <tr>
                                             <th className="p-2 text-start">{t('التاريخ')}</th>
-                                            <th className="p-2 text-start">{t('رقم القيد')}</th>
+                                            <th className="hidden p-2 text-start sm:table-cell">{t('رقم القيد')}</th>
                                             <th className="p-2 text-start">{t('من')}</th>
                                             <th className="p-2 text-end">{t('المبلغ')}</th>
                                             <th className="p-2" />
@@ -442,7 +443,7 @@ export default function SupplierInvoiceShow() {
                                                 <td className="p-2" dir="ltr">
                                                     {p.at ?? '—'}
                                                 </td>
-                                                <td className="p-2 font-mono text-[12px] text-[#6b7280]">{p.number}</td>
+                                                <td className="hidden p-2 font-mono text-[12px] text-[#6b7280] sm:table-cell">{p.number}</td>
                                                 <td className="p-2">{p.from ?? '—'}</td>
                                                 <td
                                                     className={`p-2 text-end font-semibold tabular-nums ${p.reversed ? 'text-[#9ca3af] line-through' : ''}`}
@@ -477,11 +478,11 @@ export default function SupplierInvoiceShow() {
                         <Card className="p-4 sm:p-5">
                             <h2 className="mb-3 font-bold text-[#111]">{t('السدادات')}</h2>
                             <div className="no-scrollbar overflow-x-auto">
-                                <table className="w-full min-w-[420px] text-[13px]">
+                                <table className="w-full text-[13px] sm:min-w-[420px]">
                                     <thead className="text-[12px] text-[#71717a]">
                                         <tr>
                                             <th className="p-2 text-start">{t('التاريخ')}</th>
-                                            <th className="p-2 text-start">{t('رقم القيد')}</th>
+                                            <th className="hidden p-2 text-start sm:table-cell">{t('رقم القيد')}</th>
                                             <th className="p-2 text-start">{t('من')}</th>
                                             <th className="p-2 text-end">{t('المبلغ')}</th>
                                             <th className="p-2" />
@@ -491,7 +492,7 @@ export default function SupplierInvoiceShow() {
                                         {supplierBills.payments.map((p) => (
                                             <tr key={p.id} className="border-t border-[var(--ui-border,#e8e8e8)]">
                                                 <td className="p-2" dir="ltr">{p.at ?? '—'}</td>
-                                                <td className="p-2 font-mono text-[12px] text-[#6b7280]">{p.number}</td>
+                                                <td className="hidden p-2 font-mono text-[12px] text-[#6b7280] sm:table-cell">{p.number}</td>
                                                 <td className="p-2">{p.from ?? '—'}</td>
                                                 <td className={`p-2 text-end font-semibold tabular-nums ${p.reversed ? 'text-[#9ca3af] line-through' : ''}`}>{m(p.amount)}</td>
                                                 <td className="p-2 text-end">{p.reversed && <Badge variant="warning">{t('معكوسة')}</Badge>}</td>

@@ -17,8 +17,8 @@ use App\Support\DocumentRenderer;
 use App\Support\Ledger;
 use App\Support\Pagination;
 use App\Support\Permissions;
-use App\Support\Search;
 use App\Support\SaudPurchases;
+use App\Support\Search;
 use App\Support\Sort;
 use App\Support\SupplierInvoices;
 use Illuminate\Http\Request;
@@ -188,7 +188,7 @@ class SupplierInvoiceController extends Controller
             'canCreate' => (bool) auth()->user()?->may(Permissions::INVOICE_CREATE),
             'canPay' => (bool) auth()->user()?->may(Permissions::INVOICE_PAY),
             'canSeeAttachment' => (bool) auth()->user()?->may(Permissions::ATTACHMENT_VIEW),
-        // ولمتجر سعود وحده: البنوكُ التي يُخصم منها عند الاعتماد والسداد
+            // ولمتجر سعود وحده: البنوكُ التي يُخصم منها عند الاعتماد والسداد
         ] + (SaudPurchases::allowed($bid) ? ['saudPurchases' => [
             'banks' => SaudPurchases::bankOptions($bid),
         ]] : []));
@@ -318,12 +318,12 @@ class SupplierInvoiceController extends Controller
                 'approve' => (bool) auth()->user()?->may(Permissions::INVOICE_APPROVE),
                 'reject' => (bool) auth()->user()?->may(Permissions::INVOICE_REJECT),
                 'pay' => (bool) auth()->user()?->may(Permissions::INVOICE_PAY),
-            // عكسُ الدفعة لمتجر سعود وحده، وفعلٌ غيرُ السداد: السدادُ وعكسُ القيد معًا (`reversePayment`)
+                // عكسُ الدفعة لمتجر سعود وحده، وفعلٌ غيرُ السداد: السدادُ وعكسُ القيد معًا (`reversePayment`)
             ] + (SaudPurchases::allowed($bid) ? [
                 'reverse' => (bool) (auth()->user()?->may(Permissions::INVOICE_PAY) && auth()->user()?->may(Permissions::JOURNAL_REVERSE)),
             ] : []),
             'today' => now()->format('Y-m-d'),
-        // ولمتجر سعود وحده: البنوكُ والبنكُ المختار وسداداتٌ تُعكس — وغيرُه لا يُرسَل له شيءٌ منها
+            // ولمتجر سعود وحده: البنوكُ والبنكُ المختار وسداداتٌ تُعكس — وغيرُه لا يُرسَل له شيءٌ منها
         ] + (SaudPurchases::allowed($bid) ? ['saudPurchases' => [
             'banks' => SaudPurchases::bankOptions($bid),
             'bank_account_id' => $invoice->bank_account_id ? (string) $invoice->bank_account_id : null,
@@ -456,7 +456,8 @@ class SupplierInvoiceController extends Controller
     /** اعتمادُ السند — وهنا وحدَه تنشأ الذمّة */
     public function approve(Request $request, $id)
     {
-        if (! auth()->user()?->may(Permissions::INVOICE_APPROVE)) {
+        // الصلاحيّتان مستقلّتان ولا تُمنح إحداهما بالأخرى — والاعتمادُ يشترطهما معًا: لا يُعتمد ما لا يُرى
+        if (! auth()->user()?->may(Permissions::INVOICE_VIEW) || ! auth()->user()?->may(Permissions::INVOICE_APPROVE)) {
             abort(403);
         }
 

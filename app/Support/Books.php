@@ -1041,21 +1041,22 @@ class Books
             ? self::movementFingerprint($businessId, $kind, $amount, $side, $description, $data, $userId)
             : null;
 
-        try {
-            return self::writeMovement($businessId, $kind, $recipe, $amount, $side, $occurredAt, $method, $description, $data, $userId, $employee, $fingerprint);
-        } catch (\Illuminate\Database\UniqueConstraintViolationException $e) {
-            /*
-             * والفهرسُ الفريد على مفتاح المصروف خطُّ الدفاع الأخير: لو سبقنا طلبٌ بالمعرّف نفسه إلى الكتابة رغم القفل
-             * فانتهاكُه إعادةٌ لا خطأ — يُقرأ ما كُتب ويُردّ.
-             */
-            $earlier = $fingerprint === null ? null : self::expenseOf($businessId, (string) $data['client_uuid']);
+        /*
+         * `Contention::attemptOr`: الكتابةُ في نقطة حفظٍ فيرجع انتهاكُ الفهرس وحدَه ولا تموت المعاملةُ المحيطة على PostgreSQL،
+         * ثمّ يُسأل `$collided` بعد الرجوع — فما حولها حيّ.
+         */
+        return Contention::attemptOr(
+            fn () => self::writeMovement($businessId, $kind, $recipe, $amount, $side, $occurredAt, $method, $description, $data, $userId, $employee, $fingerprint),
+            function (\Illuminate\Database\UniqueConstraintViolationException $e) use ($fingerprint, $businessId, $data) {
+                $earlier = $fingerprint === null ? null : self::expenseOf($businessId, (string) $data['client_uuid']);
 
-            if ($earlier === null || $earlier->transaction === null) {
-                throw $e;
-            }
+                if ($earlier === null || $earlier->transaction === null) {
+                    throw $e;
+                }
 
-            return self::replayedMovement($earlier->transaction, $fingerprint, $earlier);
-        }
+                return self::replayedMovement($earlier->transaction, $fingerprint, $earlier);
+            },
+        );
     }
 
     /** @param  array<string, mixed>  $data */

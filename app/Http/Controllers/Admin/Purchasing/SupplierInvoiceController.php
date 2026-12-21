@@ -133,6 +133,9 @@ class SupplierInvoiceController extends Controller
         // وحقولُ الطريقة المختارة لكلّ صفّ — لمتجرٍ اختارها وحده (`SupplierBillView`)
         $bill = $chosen ? SupplierBillView::rows($bid, collect($invoices->items())) : [];
 
+        // وحالةُ المطابقة لكلّ صفٍّ مرّةً واحدة (الحالةُ والملاحظاتُ من جوابٍ واحد)
+        $matching = collect($invoices->items())->mapWithKeys(fn ($i) => [$i->id => self::matching($i)]);
+
         return Inertia::render('Admin/Purchases/Invoices', [
             'invoices' => collect($invoices->items())->map(fn ($i) => [
                 'id' => $i->id,
@@ -148,11 +151,12 @@ class SupplierInvoiceController extends Controller
                 'tax' => (float) $i->tax,
                 'total' => (float) $i->total,
                 'paid' => (float) $i->paid,
-                'outstanding' => $i->outstanding(),
+                // المستحقُّ للمعتمَد وحده: الملغى والمرفوض والمنتظِر لا ذمّةَ عليه (الحقيقةُ هنا لا في الشاشة)
+                'outstanding' => $i->owed() ? $i->outstanding() : 0.0,
                 'status' => $i->status,
                 'approval_status' => $i->approval_status,
-                'match_status' => $i->match_status,
-                'match_notes' => array_values(array_filter(explode("\n", (string) $i->match_notes))),
+                'match_status' => $matching[$i->id]['status'],
+                'match_notes' => $matching[$i->id]['notes'],
                 'override_reason' => $i->override_reason,
                 'rejection_reason' => $i->rejection_reason,
                 'attachment' => $i->attachment ? ($i->attachment_name ?: __('فاتورة المورّد')) : null,
@@ -307,11 +311,11 @@ class SupplierInvoiceController extends Controller
                 'tax' => (float) $invoice->tax,
                 'total' => (float) $invoice->total,
                 'paid' => (float) $invoice->paid,
-                'outstanding' => $invoice->outstanding(),
+                'outstanding' => $invoice->owed() ? $invoice->outstanding() : 0.0,
                 'status' => $invoice->status,
                 'approval_status' => $invoice->approval_status,
-                'match_status' => $invoice->match_status,
-                'match_notes' => array_values(array_filter(explode("\n", (string) $invoice->match_notes))),
+                'match_status' => self::matching($invoice)['status'],
+                'match_notes' => self::matching($invoice)['notes'],
                 'override_reason' => $invoice->override_reason,
                 'rejection_reason' => $invoice->rejection_reason,
                 'overdue' => $invoice->isOverdue(),
@@ -1044,5 +1048,22 @@ class SupplierInvoiceController extends Controller
         Activity::log('deleted', 'حذف السند: '.$invoice->supplier_ref, ['subject_id' => $invoice->id]);
 
         return back()->with('toast', ['msg' => __('حُذف السند'), 'type' => 'warning']);
+    }
+
+    /**
+     * حالةُ المطابقة وملاحظاتُها كما تُعرض.
+     *
+     * السندُ المنتظِرُ يُقرأ من الحال الآن بلغة المستخدم الحاليّة: ما خُزّن عند كتابته بلغة كاتبه ويصير قديمًا إن وصل استلام بعده
+     * («تم استلام 0 من 10» والبضاعة وصلت). أمّا ما بُتّ فيه (معتمد/مرفوض/ملغى) فيبقى ما خُزّن عند البتّ — تاريخٌ لا يُعاد حسابه.
+     *
+     * @return array{status: ?string, notes: list<string>}
+     */
+    private static function matching(SupplierInvoice $i): array
+    {
+        if ($i->approval_status === SupplierInvoices::PENDING) {
+            return SupplierInvoices::match($i);
+        }
+
+        return ['status' => $i->match_status, 'notes' => array_values(array_filter(explode("\n", (string) $i->match_notes)))];
     }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { router, useForm } from '@inertiajs/react';
 import { Check, Settings2 } from 'lucide-react';
 import { Button } from '@/Components/ui/button';
@@ -50,6 +50,20 @@ export default function SupplierBillModeDialog({ open, onOpenChange, mode, since
     const form = useForm<{ mode: BillMode | ''; confirm: boolean }>({ mode: '', confirm: false });
     const [step, setStep] = useState<1 | 2>(1);
     const loaded = mode !== undefined;
+    const content = useRef<HTMLDivElement>(null);
+    const stepMoved = useRef(false);
+
+    // الزرُّ الذي نُقر يُزال بتبدّل الخطوة فيسقط التركيزُ إلى الصفحة؛ فيُردّ إلى أوّل عنصرٍ في الخطوة الجديدة (داخل الحوار)
+    useEffect(() => {
+        if (!stepMoved.current) {
+            stepMoved.current = true;
+
+            return;
+        }
+        content.current
+            ?.querySelector<HTMLElement>(step === 2 ? 'input[type=checkbox]' : 'input[type=radio]:checked, input[type=radio]')
+            ?.focus();
+    }, [step]);
 
     // الحالةُ الحاليّة تُجلب عند الفتح إن لم تكن في حمولة الصفحة
     useEffect(() => {
@@ -79,7 +93,7 @@ export default function SupplierBillModeDialog({ open, onOpenChange, mode, since
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-xl">
+            <DialogContent ref={content} className="sm:max-w-xl">
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <Settings2 className="size-5 text-[#6b7280]" />
@@ -177,21 +191,21 @@ export default function SupplierBillModeDialog({ open, onOpenChange, mode, since
                     <DialogFooter>
                         {step === 1 ? (
                             <>
-                                <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>
-                                    {t('إغلاق')}
-                                </Button>
                                 <Button type="button" disabled={!changed} onClick={() => setStep(2)}>
                                     {t('متابعة')}
+                                </Button>
+                                <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                                    {t('إغلاق')}
                                 </Button>
                             </>
                         ) : (
                             <>
-                                <Button type="button" variant="ghost" onClick={() => setStep(1)}>
-                                    {t('رجوع')}
-                                </Button>
                                 <Button type="button" loading={form.processing} disabled={!form.data.confirm} onClick={save}>
                                     <Check />
                                     {t('تأكيد وحفظ')}
+                                </Button>
+                                <Button type="button" variant="outline" onClick={() => setStep(1)}>
+                                    {t('رجوع')}
                                 </Button>
                             </>
                         )}

@@ -153,8 +153,8 @@ describe('متجرٌ اختار «التسوية الشهرية»', () => {
         render(<Invoices />);
         await user.click(screen.getByRole('button', { name: /سند جديد/ }));
         const d = screen.getByRole('dialog');
-        await user.selectOptions(within(d).getByLabelText(/المورّد/), '1');
-        await user.type(within(d).getByLabelText(/رقم السند/), 'R-1');
+        await user.selectOptions(within(d).getByLabelText(/^المورّد/), '1');
+        await user.type(within(d).getByLabelText(/رقم سند المورّد/), 'R-1');
         await user.type(within(d).getByLabelText(/المبلغ قبل الضريبة/), '120');
         await user.selectOptions(within(d).getByLabelText(/طبيعة الشراء/), 'operating');
         await user.selectOptions(within(d).getByLabelText(/نوع المصروف/), 'إيجار');
@@ -175,8 +175,8 @@ describe('متجرٌ اختار «الصرف المباشر»', () => {
         render(<Invoices />);
         await user.click(screen.getByRole('button', { name: /سند جديد/ }));
         const d = screen.getByRole('dialog');
-        await user.selectOptions(within(d).getByLabelText(/المورّد/), '1');
-        await user.type(within(d).getByLabelText(/رقم السند/), 'D-1');
+        await user.selectOptions(within(d).getByLabelText(/^المورّد/), '1');
+        await user.type(within(d).getByLabelText(/رقم سند المورّد/), 'D-1');
         await user.type(within(d).getByLabelText(/المبلغ قبل الضريبة/), '80');
         await user.selectOptions(within(d).getByLabelText(/طبيعة الشراء/), 'direct_nonstock');
 
@@ -237,5 +237,29 @@ describe('متجرٌ لم يختر', () => {
         expect(within(d).getByText('أمر الشراء')).toBeInTheDocument();
         expect(within(d).queryByText('طبيعة الشراء')).not.toBeInTheDocument();
         expect(within(d).queryByRole('button', { name: /حفظ واعتماد/ })).not.toBeInTheDocument();
+    });
+});
+
+describe('الجوّال والتسمية', () => {
+    beforeEach(() => props({ supplierBills: page('monthly') }));
+
+    it('المبلغ والحالة بلا إخفاء، والأعمدة الثانويّة تُخفى تحت sm', () => {
+        render(<Invoices />);
+
+        const head = (name: RegExp) => screen.getAllByRole('columnheader').find((h) => name.test(h.textContent ?? '')) ?? (() => { throw new Error(String(name) + ' in ' + screen.getAllByRole('columnheader').map((h) => h.textContent).join('|')); })();
+        for (const secondary of [/^المورّد/, /^التاريخ/, /الاستحقاق/, /الطبيعة والفرع/, /الحساب المالي/, /المدفوع/, /الاعتماد والسداد/, /التسوية/]) {
+            expect(head(secondary).className).toContain('hidden');
+            expect(head(secondary).className).toContain('sm:table-cell');
+        }
+        for (const primary of [/الإجمالي/, /المستحقّ/, /الحالة/]) {
+            expect(head(primary).className).not.toContain('hidden');
+        }
+    });
+
+    it('ملغى يُعرض Cancelled لا Revoked ولا يُغيَّر المفتاحُ المشترك', async () => {
+        const { stateLabel } = await import('@/lib/supplier-bills');
+
+        expect(stateLabel('ملغى')).toBe('ملغي');
+        expect(stateLabel('مرفوض')).toBe('مرفوض');
     });
 });

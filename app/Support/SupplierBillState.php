@@ -41,6 +41,14 @@ final class SupplierBillState
     /** @var list<string> */
     public const ALL = [self::DRAFT, self::APPROVED, self::IN_SETTLEMENT, self::DUE, self::PARTLY_PAID, self::PAID, self::CANCELLED, self::REJECTED];
 
+    /**
+     * ما يُترجَم للحالة: «ملغى» مفتاحٌ مشتركٌ تُترجمه الإنجليزيّةُ «Revoked» (للأجهزة)، وسندُ المورّد «Cancelled» — فبمفتاح «ملغي» القائم.
+     */
+    public static function label(string $state): string
+    {
+        return __($state === self::CANCELLED ? 'ملغي' : $state);
+    }
+
     // حدُّ الفرق بالبيسة — حرفيٌّ في SQL: ربطُه معاملًا يُقارَن نصًّا على SQLite فيكذب
 
     public static function of(SupplierInvoice $i): string

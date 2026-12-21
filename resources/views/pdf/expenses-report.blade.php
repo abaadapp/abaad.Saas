@@ -89,7 +89,7 @@
                     <td>{{ $r['supplier'] }}</td>
                     <td>{{ $r['reference'] }}</td>
                     <td>{{ $r['nature'] }}</td>
-                    <td>{{ __((string) $r['state']) }}</td>
+                    <td>{{ \App\Support\SupplierBillState::label((string) $r['state']) }}</td>
                     <td>{{ $r['branch'] }}</td>
                     <td>{{ $r['account'] }}</td>
                     <td>{{ \App\Support\Demo::moneyBase($r['total']) }}</td>

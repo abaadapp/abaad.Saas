@@ -27,6 +27,7 @@ import {
     natureLabel,
     parseMilli,
     settlementVariant,
+    stateLabel,
     stateVariant,
 } from '@/lib/supplier-bills';
 import type { PageProps } from '@/types';
@@ -180,12 +181,12 @@ export default function SettlementShow() {
                     <TableHeader>
                         <TableRow>
                             <TableHead>{t('المورّد')}</TableHead>
-                            <TableHead>{t('رقم السند')}</TableHead>
-                            <TableHead>{t('التاريخ')}</TableHead>
-                            <TableHead>{t('طبيعة الشراء')}</TableHead>
-                            <TableHead>{t('الفرع')}</TableHead>
+                            <TableHead>{t('رقم سند المورّد')}</TableHead>
+                            <TableHead className="hidden sm:table-cell">{t('التاريخ')}</TableHead>
+                            <TableHead className="hidden sm:table-cell">{t('طبيعة الشراء')}</TableHead>
+                            <TableHead className="hidden sm:table-cell">{t('الفرع')}</TableHead>
                             <TableHead className="text-end">{t('الإجمالي')}</TableHead>
-                            <TableHead className="text-end">{t('المدفوع')}</TableHead>
+                            <TableHead className="hidden text-end sm:table-cell">{t('المدفوع')}</TableHead>
                             <TableHead className="text-end">{t('المتبقّي')}</TableHead>
                         </TableRow>
                     </TableHeader>
@@ -204,17 +205,17 @@ export default function SettlementShow() {
                                     </SmartLink>
                                     {i.cancelled && (
                                         <Badge variant={stateVariant('ملغى')} className="ms-2">
-                                            {t('ملغى')}
+                                            {t(stateLabel('ملغى'))}
                                         </Badge>
                                     )}
                                 </TableCell>
-                                <TableCell dir="ltr" className="text-end text-[#6b7280]">
+                                <TableCell dir="ltr" className="hidden text-end text-[#6b7280] sm:table-cell">
                                     {i.issued_at ?? '—'}
                                 </TableCell>
-                                <TableCell>{natureLabel(i.nature) ? t(natureLabel(i.nature)!) : '—'}</TableCell>
-                                <TableCell>{i.branch ?? '—'}</TableCell>
+                                <TableCell className="hidden sm:table-cell">{natureLabel(i.nature) ? t(natureLabel(i.nature)!) : '—'}</TableCell>
+                                <TableCell className="hidden sm:table-cell">{i.branch ?? '—'}</TableCell>
                                 <TableCell className="text-end tabular-nums">{m(i.total)}</TableCell>
-                                <TableCell className="text-end tabular-nums text-[#047857]">{m(i.paid)}</TableCell>
+                                <TableCell className="hidden text-end tabular-nums text-[#047857] sm:table-cell">{m(i.paid)}</TableCell>
                                 <TableCell className="text-end tabular-nums font-semibold">
                                     {i.remaining > 0 ? m(i.remaining) : '—'}
                                     {i.remaining > 0 && !i.payable && (
@@ -235,7 +236,7 @@ export default function SettlementShow() {
                         <TableRow>
                             <TableHead>{t('التاريخ')}</TableHead>
                             <TableHead>{t('من')}</TableHead>
-                            <TableHead>{t('السندات')}</TableHead>
+                            <TableHead className="hidden sm:table-cell">{t('السندات')}</TableHead>
                             <TableHead className="text-end">{t('المبلغ')}</TableHead>
                             <TableHead />
                         </TableRow>
@@ -248,8 +249,8 @@ export default function SettlementShow() {
                                     {p.paid_at ?? '—'}
                                 </TableCell>
                                 <TableCell>{p.from ?? '—'}</TableCell>
-                                <TableCell className="text-[12px] text-[#6b7280]">
-                                    {p.lines.map((l) => byId.get(l.invoice_id)?.supplier_ref ?? `#${l.invoice_id}`).join('، ')}
+                                <TableCell className="hidden text-[12px] text-[#6b7280] sm:table-cell">
+                                    {p.lines.map((l) => byId.get(l.invoice_id)?.supplier_ref ?? `#${l.invoice_id}`).join(locale === 'ar' ? '، ' : ', ')}
                                 </TableCell>
                                 <TableCell className={`text-end font-semibold tabular-nums ${p.reversed ? 'text-[#9ca3af] line-through' : ''}`}>
                                     {m(p.amount)}
@@ -261,7 +262,8 @@ export default function SettlementShow() {
                                         canReverse && (
                                             <Button size="sm" variant="outline" className="text-[#b91c1c]" onClick={() => setReversing(p)}>
                                                 <Undo2 />
-                                                {t('عكس الدفعة')}
+                                                {/* وفي الجوّال تبقى الأيقونةُ ويبقى الاسمُ لقارئ الشاشة، فلا يُقصّ الزرّ */}
+                                                <span className="max-sm:sr-only">{t('عكس الدفعة')}</span>
                                             </Button>
                                         )
                                     )}
@@ -299,11 +301,11 @@ export default function SettlementShow() {
                         />
                     </div>
                     <DialogFooter>
-                        <Button variant="ghost" onClick={() => setReversing(null)}>
-                            {t('إلغاء')}
-                        </Button>
                         <Button variant="danger" disabled={reason.trim() === ''} onClick={reverse}>
                             {t('عكس الدفعة')}
+                        </Button>
+                        <Button variant="outline" onClick={() => setReversing(null)}>
+                            {t('إلغاء')}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -528,12 +530,12 @@ function PayDialog({
                     )}
 
                     <DialogFooter>
-                        <Button type="button" variant="ghost" onClick={onClose}>
-                            {t('إلغاء')}
-                        </Button>
                         <Button type="submit" loading={form.processing} disabled={!valid}>
                             <Wallet />
                             {t('تسجيل السداد')}
+                        </Button>
+                        <Button type="button" variant="outline" onClick={onClose}>
+                            {t('إلغاء')}
                         </Button>
                     </DialogFooter>
                 </form>

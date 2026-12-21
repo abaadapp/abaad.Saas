@@ -754,11 +754,95 @@ final class SaleLines
      * قبل المتجر — وهي ما يحكم عليه الفحصُ ويخصمه الخصمُ نفسُه (`shelvesOf`).
      * وقفلُ `assertStock` بعده يأخذ صفوفًا ممسوكةً أصلًا، فلا ينتظر أحدًا.
      *
+     * ويعيد البنودَ بتكلفةٍ مقروءةٍ بعد القفل (`recost`) — فمن يكتب لقطةَ تكلفةٍ يأخذ المعادَ لا ما كان بيده.
+     *
      * @param  array<int, array<string, mixed>>  $lines  كما يعيدها `priceItems`
+     * @return array<int, array<string, mixed>>
      */
-    public function lockShelves(array $lines): void
+    public function lockShelves(array $lines, ?string $channel = null): array
     {
         StockLedger::lockShelves($this->bid(), $this->shelvesOf($lines));
+
+        return $this->recost($lines, $channel);
+    }
+
+    /**
+     * ═══ التكلفةُ الملتقَطة تُقرأ بعد القفل لا قبله ═══
+     *
+     * `priceItems` يقرأ بطاقةَ التكلفة قبل أن يُقفل شيء (لأنّ ما يُقفل يُعرف من بنودها)،
+     * واعتمادُ استلامٍ يعيد تسعيرَ البطاقة بالمتوسّط المرجَّح تحت قفل الرفّ نفسِه. فاستلامٌ
+     * يقع بين القراءة والقفل يترك البيعَ ينتظر ثمّ يمضي بالبطاقة القديمة: تخرج الوحداتُ
+     * من رفٍّ أُعيد تسعيرُه بتكلفةٍ لا تطابقه، فيبقى في حساب المخزون فرقٌ حقيقيّ
+     * (2 × (3.500 − 3.333) = 0.334 قيس في سباق).
+     *
+     * فبعد القفل — وقد صار الرفُّ لنا — تُقرأ البطاقاتُ ثانيةً (استعلامٌ جديد: PostgreSQL
+     * READ COMMITTED يرى ما أودعه الاستلامُ) وتُعاد حسابةُ `cost` وحدَها: البندُ والوصفةُ
+     * والإضافةُ والإضافةُ المستقلّة ومواد الطلب المخصَّص. والسعرُ والخصمُ والضريبةُ لا تُمسّ،
+     * ولا قفلَ جديدًا: ما نقرؤه مقفولٌ أصلًا (`shelvesOf`).
+     *
+     * @param  array<int, array<string, mixed>>  $lines  كما يعيدها `priceItems`
+     * @return array<int, array<string, mixed>>
+     */
+    public function recost(array $lines, ?string $channel = null): array
+    {
+        $ids = [];
+        foreach ($lines as $l) {
+            if ($p = $l['product'] ?? null) {
+                $ids[] = (int) $p->id;
+                if ($l['has_recipe'] ?? false) {
+                    foreach (Recipe::forLine($p, $l['variant'] ?? null, $l['recipe']) as $r) {
+                        $ids[] = (int) $r->component_product_id;
+                    }
+                }
+            }
+            if (($l['standalone_addon'] ?? null)?->inventory_product_id) {
+                $ids[] = (int) $l['standalone_addon']->inventory_product_id;
+            }
+            foreach ($l['addons'] ?? [] as $a) {
+                if (! empty($a['inventory_product_id'])) {
+                    $ids[] = (int) $a['inventory_product_id'];
+                }
+            }
+            foreach ($l['components'] ?? [] as $c) {
+                $ids[] = (int) $c['product']->id;
+            }
+        }
+
+        $ids = array_values(array_unique($ids));
+        if (! $ids) {
+            return $lines;
+        }
+
+        $costs = Product::where('business_id', $this->bid())->whereIn('id', $ids)
+            ->pluck('cost', 'id')->map(fn ($c) => (float) $c)->all();
+
+        foreach ($lines as $i => $l) {
+            if ($p = $l['product'] ?? null) {
+                $lines[$i]['cost'] = ($l['has_recipe'] ?? false)
+                    ? Recipe::unitCost($p, $l['variant'] ?? null, $l['recipe'], $costs)
+                    : ($costs[(int) $p->id] ?? (float) $p->cost);
+            } elseif ($standalone = $l['standalone_addon'] ?? null) {
+                $lines[$i]['cost'] = $standalone->inventory_product_id
+                    ? round(($costs[(int) $standalone->inventory_product_id] ?? 0.0) * AddonStock::each($standalone), 3)
+                    : 0.0;
+            } elseif (isset($l['components'])) {
+                foreach ($l['components'] as $k => $c) {
+                    $unit = round($costs[(int) $c['product']->id] ?? (float) $c['unit_cost'], 3);
+                    $lines[$i]['components'][$k]['unit_cost'] = $unit;
+                    $lines[$i]['components'][$k]['total_cost'] = round($unit * (float) $c['quantity'], 3);
+                }
+                $lines[$i]['cost'] = CustomArrangement::materialCost($lines[$i]['components']);
+            }
+
+            foreach ($l['addons'] ?? [] as $k => $a) {
+                if (! empty($a['inventory_product_id'])) {
+                    $lines[$i]['addons'][$k]['cost'] = round(($costs[(int) $a['inventory_product_id']] ?? 0.0) * (float) $a['each'], 3);
+                }
+            }
+        }
+
+        // وما فيها من أصناف البوتيكات يُحمَّل مستحقُّه فوق البطاقة كما في `priceItems`
+        return BoutiqueDues::price($this->bid(), $lines, $channel, $this->pinnedBoutiquePrices);
     }
 
     /**

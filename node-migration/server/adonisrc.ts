@@ -116,6 +116,11 @@ export default defineConfig({
   */
   metaFiles: [
     {
+      // T5A: قاموس الإنجليزيّة (يجهّزه scripts/prepare-lang.mjs) يُنسخ إلى build/lang — يقرؤه app/t5/lang.ts وقت التشغيل
+      pattern: 'lang/*.json',
+      reloadServer: false,
+    },
+    {
       pattern: 'resources/views/**/*.edge',
       reloadServer: false,
     },

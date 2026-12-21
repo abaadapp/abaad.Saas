@@ -99,6 +99,8 @@ if [ ! -f public/assets/.vite/manifest.json ]; then
   npx vite build > "$POC/results/adonis-vite.log" 2>&1 || { tail -20 "$POC/results/adonis-vite.log"; echo "adonis frontend build FAILED"; exit 1; }
   echo "adonis frontend built"
 fi
+say "قاموس الإنجليزيّة (خطوة بناء: lang/en.json → server/lang/en.json)"
+node scripts/prepare-lang.mjs
 cd "$POC"
 
 say "البذور الاصطناعيّة والثوابت المولَّدة من Laravel"
@@ -108,5 +110,6 @@ php t2/seed.php
 php t2/oracle.php
 php t3/seed.php > /dev/null
 php t3/oracle.php
+php t5/oracle.php > /dev/null
 
 say "تمّ. التشغيل: bash node-migration/servers.sh start   ثمّ   bash node-migration/run-all.sh"

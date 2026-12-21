@@ -71,6 +71,7 @@ export async function written(c: Q, bid: number, key: string, fp: string, userId
   return p
 }
 
+// ترتيب الرسالة صريح: معرّف التوزيع تصاعديًّا (إصلاح Laravel PR #460؛ لا اعتماد على خطّة PostgreSQL)
 async function spreadOf(c: Q, paymentId: number) {
   const rows = (await c.query('select i.number, a.amount::text amount from customer_payment_allocations a join customer_invoices i on i.id = a.customer_invoice_id where a.customer_payment_id = $1 order by a.id', [paymentId])).rows
   return rows.map((r: any) => r.number + ': ' + r.amount).join('، ')

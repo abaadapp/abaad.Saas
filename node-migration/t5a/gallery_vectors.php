@@ -20,4 +20,14 @@ foreach ([0, 1, 100, 512, 513, 1000, 1024, 2048, 3072, 4095, 4096, 4097, 5000, 8
         $out['limits'][] = [$up, $post, $r['perFile'], $r['batch']];
     }
 }
+// من نصّ ini إلى الحدّين كما تفعل uploadLimits(): iniKb للاثنين ثمّ limitsFrom. أوّلها قياس الإنتاج 2026-12-20 (conf.d/99-abaad-uploads.ini): 5M/48M
+$out['pairs'] = [];
+foreach ([['5M', '48M'], ['2M', '8M'], ['2M', '5M'], ['10M', '8M'], ['5M', '5M'], ['512K', '1M'], ['0', '48M'], ['5M', '0'], ['1G', '2G'], ['8M', '-1']] as [$u, $p]) {
+    ini_set('user_agent', $u);
+    $uk = $m->invoke(null, 'user_agent');
+    ini_set('user_agent', $p);
+    $pk = $m->invoke(null, 'user_agent');
+    $r = ProductImages::limitsFrom($uk, $pk);
+    $out['pairs'][] = [$u, $p, $r['perFile'], $r['batch']];
+}
 echo json_encode($out, JSON_UNESCAPED_UNICODE);

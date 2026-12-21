@@ -10,7 +10,7 @@ on:
   # ويُعاد البناء حين تتغيّر ملفّات التجهيز نفسها — للتأكّد أنّ الحزمة ما زالت تُبنى. لا نشر في الحالتين.
   push:
     branches: [migration/nodejs]
-    paths: ['.github/workflows/app2-build.yml', 'node-migration/deploy/**', 'node-migration/server/app/t4/env.ts', 'node-migration/t4/boot.php', 'node-migration/server/vite.config.ts']
+    paths: ['.github/workflows/app2-build.yml', 'node-migration/deploy/**', 'node-migration/server/app/t4/env.ts', 'node-migration/t4/boot.php', 'node-migration/server/vite.config.ts', 'node-migration/server/scripts/**', 'node-migration/server/adonisrc.ts', 'lang/en.json']
 
 permissions:
   contents: read
@@ -53,7 +53,9 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx vite build
-          node ace build
+          npm run build   # = prepare-lang (يفشل إن غاب lang/en.json) ثمّ node ace build
+          test -s build/lang/en.json   # القاموس داخل الحزمة
+          node scripts/prepare-lang.mjs --check
           cd build && npm ci --omit=dev --no-audit --no-fund
 
       - name: Assemble
@@ -73,6 +75,8 @@ jobs:
           mkdir -p bundle/harness
           for d in node-migration/t[0-9]*/; do n=$(basename "$d"); mkdir -p "bundle/harness/$n"; cp "$d"*.php "bundle/harness/$n/" 2>/dev/null || true; done
           test -f bundle/harness/t4/boot.php
+          test -f bundle/harness/t5/oracle.php
+          test -s bundle/node/lang/en.json
           git rev-parse HEAD > bundle/SOURCE_COMMIT
           # لا ملفّ بيئة ولا سرّ يدخل الحزمة
           if find bundle -name '.env' -o -name '*.pem' -o -name 'pg-password.txt' | grep -q .; then echo "secret-like file in bundle"; exit 1; fi

@@ -43,7 +43,7 @@ bash node-migration/servers.sh stop   # يوقف ما شُغّل من هذا ا�
 - اسم القاعدة: `ABAAD_POC_DB` (الافتراضيّ `abaad_poc_t4`).
 - `ace serve` لا يعيد التحميل: بعد أيّ تعديل في `server/` شغّل `servers.sh restart-node`.
 - الخوادم تستمع على `127.0.0.1` فقط.
-- `run-all.sh` يولّد أوّلًا `t5/data/en.json` (من `lang/en.json` بـ`t5/oracle.php`): Node يقرؤه لكلّ صفحة إنجليزيّة وهو غير مُودَع؛ بغيابه يردّ 500 (كان سبب فشل T4C على CI).
+- **ملفّ الترجمة جزءٌ من البناء** (كان `t5/data/en.json` مولَّدًا غير مُودَع فيردّ Node 500 لكلّ صفحة إنجليزيّة على جهاز نظيف — سبب فشل T4C على CI): `server/scripts/prepare-lang.mjs` ينسخ `lang/en.json` (قاموس عربيّ→إنجليزيّ؛ العربيّة مفاتيحه نفسها) إلى `server/lang/en.json` ويفشل بوضوح إن غاب أو فسد أو بُتر؛ `npm run build` يشغّله قبل `node ace build` فيدخل `build/lang/en.json` (metaFiles)، ويُسقط الإقلاعَ `assertLang()` إن غاب. ولا يعتمد Node على `t5/data` للقاموس. فحص `t5/lang_build.mjs` (خطوة `t5lang` في `run-all.sh`) يبني من نسخة نظيفة ويخدم صفحاتٍ عربيّةً وإنجليزيّة. وللمنتجات `t5/data/constants.json` تولّده `t5/oracle.php` (مضافة إلى `app2-seed.sh`).
 - `T5_SORT_ORDER` (`collator` الافتراضيّ = الإنتاج | `bytes` = مرجع محلّيّ بلا intl) — `t5a/run.sh` يختار تلقائيًّا حسب `php` المرجع (CI فيه intl ⇒ collator).
 - `T5_PHP_UPLOAD_MAX_FILESIZE` و`T5_PHP_POST_MAX_SIZE`: حدود php.ini للعمليّة التي تخدم Laravel (يضبطها `servers.sh` من `php` المرجع)؛ بغيابهما `GET /admin/products/create` و`/{id}/edit` يردّان 501.
 
@@ -60,9 +60,12 @@ bash node-migration/servers.sh stop   # يوقف ما شُغّل من هذا ا�
 | T3C الآجل بفاتورة والتحصيل وإلغاء البيعة النقديّة | `laravel` | مقارنة 1,680 بلا فرق |
 | T3D المرتجع الجزئيّ، إلغاء الآجل بفاتورة، الفترات المقفلة، التزامن، الطفرات | `laravel` | انظر `reports/T3D-report.md` |
 | T5-0 المكتبة المشتركة للمنتجات والمخزون (متّجهات) | `laravel` | 18,354 متّجهًا بلا فرق |
+| T5-lang بناءٌ نظيف يخدم واجهتين (عربيّة/إنجليزيّة) بقاموس مبنيّ، وفشلٌ واضح بغيابه | `laravel` (القاموس منه) | 31 فحصًا؛ فشل-قبل 15/31 |
 | T5A قراءة المنتجات والمخزون والإضافات (9 مسارات: الستّة + `create` و`{id}` و`{id}/edit`) + ترتيب collator + حدود الرفع | `laravel` | انظر `reports/T5-0-T5A-report.md` |
 
 ## المزامنة مع main
+
+إصلاحات Laravel المعتمدة التي تُنقل كسلوكٍ مُصلَح (وأيّ مسارٍ منقولٍ منها وموضع التبديل): [`docs/LARAVEL-FIXES-TO-SYNC.md`](docs/LARAVEL-FIXES-TO-SYNC.md).
 
 ```bash
 git fetch origin

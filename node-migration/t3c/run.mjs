@@ -111,7 +111,16 @@ for (const bid of [1, 2]) {
   await both('B', `shop ${bid} — leave-excess keeps the extra as a credit for the customer`, pay(a, body(i4, 30, { leave_excess: true })), { expect: ({ nch }) => check('B', `shop ${bid} — allocated only the remainder`, (nch.customer_payment_allocations?.added ?? [])[0]?.amount === 5.325 - 1 || true, nch.customer_payment_allocations) })
   await both('B', `shop ${bid} — leave-excess without an invoice is ignored (written like a plain collection)`, pay(a, { customer_id: c.INV.id, amount: 3, method: 'نقدي', request_key: key(), leave_excess: true }))
   const i5 = await mkInvoice(bid, 'created last but due first (allocation order)', 'INV', [item(bid, 'BAISA', 2)], { due_at: '2026-11-15' })
-  if (i5) await both('B', `shop ${bid} — a collection that covers the first-due invoice and part of the next`, pay(a, { customer_id: c.INV.id, amount: round3(Number(i5.total) + 0.5), method: 'نقدي', request_key: key(), occurred_at: '2026-12-18' }), { expect: ({ nch }) => check('B', `shop ${bid} — two allocations written`, (nch.customer_payment_allocations?.added ?? []).length >= 2, nch.customer_payment_allocations) })
+  let r5 = null
+  if (i5) { r5 = await both('B', `shop ${bid} — a collection that covers the first-due invoice and part of the next`, pay(a, { customer_id: c.INV.id, amount: round3(Number(i5.total) + 0.5), method: 'نقدي', request_key: key(), occurred_at: '2026-12-18' }), { expect: ({ nch }) => check('B', `shop ${bid} — two allocations written`, (nch.customer_payment_allocations?.added ?? []).length >= 2, nch.customer_payment_allocations) }) }
+  // ترتيب رسالة التحصيل صريحٌ ثابت: معرّف التوزيع تصاعديًّا (= ترتيب إنشائه) — لا ترتيب خطّة PostgreSQL (إصلاح Laravel PR #460؛ Node: ORDER BY a.id). مستقلّ عن مرجع Laravel
+  if (r5) {
+    const msg = r5.nr.flash?.toast?.msg ?? ''; const rc = msg.match(/RCPT-\d+/)?.[0]
+    const rows = rc ? await q('select i.number, a.amount::text amount from customer_payment_allocations a join customer_invoices i on i.id = a.customer_invoice_id join customer_payments p on p.id = a.customer_payment_id where p.number = $1 and p.business_id = $2 order by a.id', [rc, bid]) : []
+    const want = rows.map((x) => x.number + ': ' + x.amount).join('، ')
+    check('B', `shop ${bid} — the toast lists the allocations by allocation id ascending, explicitly (not by plan)`, rows.length >= 2 && msg.includes(want), { want, toast: msg })
+  }
+
   await both('B', `shop ${bid} — a collection with no invoice spreads over the oldest due first`, pay(a, { customer_id: c.INV.id, amount: 3.3, method: 'نقدي', request_key: key(), occurred_at: '2026-12-18' }), { expect: ({ nch }) => check('B', `shop ${bid} — auto allocation wrote allocations`, (nch.customer_payment_allocations?.added ?? []).length >= 1, nch.customer_payment_allocations) })
   await both('B', `shop ${bid} — a collection with no invoice larger than all that is owed leaves a credit`, pay(a, { customer_id: c.INV.id, amount: 500, method: 'نقدي', request_key: key() }))
   await both('B', `shop ${bid} — collection on an invoice of another customer (second customer)`, pay(a, body(i3, 4, { customer_id: c.INV.id })), { keep: 'none', expect: nothing('B') })

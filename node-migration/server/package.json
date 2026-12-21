@@ -9,7 +9,8 @@
   },
   "scripts": {
     "start": "node bin/server.js",
-    "build": "node ace build",
+    "prepare:lang": "node scripts/prepare-lang.mjs",
+    "build": "node scripts/prepare-lang.mjs && node ace build",
     "dev": "node ace serve --hmr",
     "test": "node ace test",
     "lint": "eslint .",

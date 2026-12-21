@@ -190,6 +190,6 @@ file_put_contents(__DIR__.'/data/constants.json', json_encode([
     'CHART_KEYS' => collect(\App\Support\Ledger::DEFAULT_CHART)->flatMap(fn ($g) => collect($g[5])->pluck(4))->filter()->values()->all(),
     'RULES' => $rules, 'ATTRIBUTES' => $attrs, 'ACCESS' => $ACCESS,
 ], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
-copy(lang_path('en.json'), __DIR__.'/data/en.json');
+// lang/en.json لم يعد يُنسخ هنا: يجهّزه server/scripts/prepare-lang.mjs ضمن البناء (كان غيابه يُسقط الصفحات الإنجليزيّة بـ500 على جهاز نظيف)
 file_put_contents(__DIR__.'/data/vectors.json', json_encode($V, JSON_UNESCAPED_UNICODE));
 echo 't5 oracle: '.collect($V)->map(fn ($x) => count($x))->toJson()."\n";

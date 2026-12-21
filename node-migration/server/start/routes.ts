@@ -1,5 +1,9 @@
 /** T4 — قراءة فقط. /login وما سواه يبقى عند Laravel (كما سيكون خلف nginx). */
 import router from '@adonisjs/core/services/router'
+import { assertLang } from '../app/t5/lang.js'
+
+// ملفّ الترجمة الإنجليزيّة جزءٌ من البناء (scripts/prepare-lang.mjs): غيابه يُسقط الإقلاع بدل 500 عند أوّل صفحة إنجليزيّة
+assertLang()
 const T4Controller = () => import('#controllers/t4_controller')
 
 router.get('/admin/branches', [T4Controller, 'branches'])

@@ -155,3 +155,8 @@
 ## حدود صادقة
 
 app2 اليوم يعرض النظام كاملًا عبر نسخة Laravel المعزولة، وسبعة مسارات فقط يخدمها AdonisJS (وكلٌّ منها جزئيّ الحالات؛ غير المنقول منها يعود إلى Laravel) (انظر `docs/PARITY-MATRIX.md`). قيمته الآن: تجربة التعايش والجلسات والمسارات المنقولة في بيئة حقيقيّة، ثمّ يتّسع مع كلّ قسم يُنقل.
+
+
+## ملفّات الترجمة وحدّا رفع الصور (خطّة؛ لا تشغيل ولا نشر)
+- **الترجمة جزءٌ من الحزمة** لا من البذر: `npm run build` في `server/` يشغّل `scripts/prepare-lang.mjs` (ينسخ `lang/en.json` إلى `server/lang/en.json` ويفشل بوضوح إن غاب) ثمّ `node ace build` فيدخل `build/lang/en.json`؛ سير `app2-build.yml` يتحقّق من وجوده في الحزمة (`bundle/node/lang/en.json`). غيابه عند الإقلاع يُسقط Node بـ«ملفّ الترجمة غائب» بدل 500 عند أوّل صفحة إنجليزيّة. الثوابت `t5/data/constants.json` تولّدها `t5/oracle.php` ضمن `app2-seed.sh` (وهو يفشل إن غابت).
+- **حدّا الرفع** في `env/adonis.env.example`: `T5_PHP_UPLOAD_MAX_FILESIZE=5M` و`T5_PHP_POST_MAX_SIZE=48M` — قيمتا php-fpm 8.4.25 على الإنتاج بقياس قراءة فقط في 2026-12-20 (`conf.d/99-abaad-uploads.ini`؛ php.ini فيه 2M/8M ويُتجاوز؛ nginx 50M). بغيابهما تردّ `products/create` و`edit` 501.

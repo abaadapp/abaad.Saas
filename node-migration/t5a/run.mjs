@@ -302,6 +302,24 @@ if (on('G')) {
   bad = 0; sample.length = 0
   for (const [up, post, perFile, batch] of want.limits) { const g = V.limitsFrom(up, post); if (g.perFile !== perFile || g.batch !== batch) { bad++; sample.length < 5 && sample.push([up, post, perFile, batch, g]) } }
   check('G-gallery-limits', `limitsFrom: ${want.limits.length} زوجًا = PHP`, bad === 0, sample)
+  // الناتج الكامل لـgalleryLimits() بمتغيّري البيئة الصريحين (ما يُضبط في app2: 5M/48M من قياس الإنتاج 2026-12-20) = Laravel، ولا افتراض عند غيابهما
+  {
+    const saved = [process.env.T5_PHP_UPLOAD_MAX_FILESIZE, process.env.T5_PHP_POST_MAX_SIZE]; let bad2 = 0; const s2 = []
+    try {
+      for (const [u, p, perFile, batch] of want.pairs) {
+        process.env.T5_PHP_UPLOAD_MAX_FILESIZE = u; process.env.T5_PHP_POST_MAX_SIZE = p
+        const g = V.galleryLimits(); if (g.perFile !== perFile || g.batch !== batch) { bad2++; s2.push([u, p, perFile, batch, g]) }
+      }
+      process.env.T5_PHP_UPLOAD_MAX_FILESIZE = '5M'; process.env.T5_PHP_POST_MAX_SIZE = '48M'
+      const prod = V.galleryLimits()
+      const w = want.pairs[0]
+      check('G-gallery-limits', `إنتاج 5M/48M: Node ${JSON.stringify(prod)} = Laravel {perFile:${w[2]}, batch:${w[3]}}`, prod.perFile === w[2] && prod.batch === w[3], { prod, w })
+      check('G-gallery-limits', `galleryLimits() من النصّ إلى الحدّين: ${want.pairs.length} زوج ini (5M/48M أوّلها) = PHP`, bad2 === 0, s2)
+      delete process.env.T5_PHP_UPLOAD_MAX_FILESIZE
+      let threw = false; try { V.galleryLimits() } catch (e) { threw = String(e?.constructor?.name) === 'NotPorted' || /php\.ini/.test(String(e?.message)) }
+      check('G-gallery-limits', 'غياب المتغيّرين ⇒ NotPorted (لا افتراض صامت)', threw, 'did not throw NotPorted')
+    } finally { for (const [i, k2] of ['T5_PHP_UPLOAD_MAX_FILESIZE', 'T5_PHP_POST_MAX_SIZE'].entries()) { if (saved[i] === undefined) delete process.env[k2]; else process.env[k2] = saved[i] } }
+  }
   // حدود الخادم الحيّة: ما يُعطاه Node من ini هو ما يردّه Laravel في الصفحة
   const jar = await jarOf('admin_a'); const l = await get(L, jar, RT.create, { xhr: true }), n = await get(N, jar, RT.create, { xhr: true })
   check('G-gallery-limits', `galleryLimits في الصفحتين: Laravel ${JSON.stringify(l.page?.props?.galleryLimits)} | AdonisJS ${JSON.stringify(n.page?.props?.galleryLimits)} (ini ${process.env.T5_PHP_UPLOAD_MAX_FILESIZE}/${process.env.T5_PHP_POST_MAX_SIZE})`, !!l.page && same(l.page.props.galleryLimits, n.page?.props?.galleryLimits), { l: l.page?.props?.galleryLimits, n: n.page?.props?.galleryLimits })

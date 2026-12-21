@@ -2719,7 +2719,13 @@ class CustomerInvoiceController extends Controller
          * دفعةٌ على الحساب تُوزَّع على الأقدم فالأقدم — ومن لا يرى أين ذهبت
          * يكتشف بعد شهرٍ أنّها سدّت غيرَ ما قصد.
          */
-        $spread = $payment->allocations->map(fn ($a) => $a->invoice?->number.': '.$a->amount)->join('، ');
+        /*
+         * وترتيبُ الرسالة ترتيبُ التوزيع نفسِه: الأقدمُ استحقاقًا فالأقدم رقمًا كما
+         * وُزِّعت الدفعة. والتوزيعُ يُكتب بهذا الترتيب فمعرّفُ صفّ التوزيع تصاعديًّا
+         * يحفظه. وقراءةٌ بلا ORDER BY تتبع خطّةَ قاعدة البيانات: الفهرسُ الفريد
+         * (الدفعة، الفاتورة) يُرجعها بترتيب معرّف الفاتورة لا بترتيب التوزيع.
+         */
+        $spread = $payment->allocations()->with('invoice')->orderBy('id')->get()->map(fn ($a) => $a->invoice?->number.': '.$a->amount)->join('، ');
         $left = $payment->unallocated();
 
         return back()->with('toast', [

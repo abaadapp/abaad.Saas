@@ -315,6 +315,17 @@ final class GoodsReceipts
                     $share = (float) ($taxShares[$line->id] ?? 0.0);
                     $unit = $share > 0 ? (self::lineValue($line, $orderItems) + $share) / $qty : (float) $line->cost;
 
+                    /*
+                     * وما دُفع فعلًا في هذا السطر هو قيمتُه الصافية بعد خصم البند تراكميًّا (`lineValue`) وحصّتُه من الضريبة — وهو
+                     * نفسُه ما يقيّده الدفترُ في `$value` أدناه. فالفرقُ مقابلَه وحده تقريبٌ؛ والخصمُ لا يمرّ على «فروق التقريب».
+                     *
+                     * وبلا حصّةٍ تُسعَّر البطاقةُ بتكلفة الوحدة الصافية المقرَّبة (`netUnitCost`) لا بـ`lineValue ÷ الكمّيّة`: فتقريبُ تلك
+                     * التكلفة (نصفُ بيسةٍ لكلّ وحدة شراء، وبيسةٌ لتقريب إجماليّ السطر تراكميًّا) تقريبٌ حسابيٌّ أيضًا فيتّسع له السقف.
+                     */
+                    $paid = self::lineValue($line, $orderItems) + $share;
+                    $discounted = $item && $item->discount !== null && (float) $item->discount > 0;
+                    $netSlack = ($discounted && $share <= 0) ? 0.0005 * $qty + 0.001 : 0.0;
+
                     $carrying = self::shelve(
                         $locked->business_id,
                         $locked->branch_id,
@@ -324,9 +335,9 @@ final class GoodsReceipts
                         $by,
                     );
 
-                    $diff = self::roundingOf($carrying, $qty * (float) $line->cost + $share);
+                    $diff = self::roundingOf($carrying, $paid, $netSlack);
                     if ($diff === null && $carrying !== null) {
-                        $beyondCap[] = $line->name.' ('.number_format(round($carrying['delta'] - ($qty * (float) $line->cost + $share), 3), 3, '.', '').')';
+                        $beyondCap[] = $line->name.' ('.number_format(round($carrying['delta'] - $paid, 3), 3, '.', '').')';
                     }
                     $rounding += $diff ?? 0.0;
                 }
@@ -783,16 +794,18 @@ final class GoodsReceipts
      * والفرقُ لا يمسّ ما قبل هذا الاستلام: يُقاس بالبطاقة القديمة كما هي، فبطاقةٌ عُدّلت بيدٍ أو رصيدٌ افتتاحيٌّ بغير
      * قيمته يبقى فرقُه في المخزون ظاهرًا لا يُخفى هنا.
      *
+     * و`$netSlack`: تقريبُ تكلفة الوحدة الصافية بعد خصم البند (`netUnitCost`) حين تُسعَّر البطاقةُ بها — صفرٌ بلا خصم.
+     *
      * @param  array{on_hand: int, qty: int, delta: float}|null  $carrying
      */
-    private static function roundingOf(?array $carrying, float $paid): ?float
+    private static function roundingOf(?array $carrying, float $paid, float $netSlack = 0.0): ?float
     {
         if ($carrying === null) {
             return 0.0;
         }
 
         $diff = $carrying['delta'] - $paid;
-        $cap = 0.0005 * (abs($carrying['on_hand']) + $carrying['qty']) + 0.001;
+        $cap = 0.0005 * (abs($carrying['on_hand']) + $carrying['qty']) + 0.001 + $netSlack;
 
         return abs($diff) <= $cap + 1e-9 ? $diff : null;
     }

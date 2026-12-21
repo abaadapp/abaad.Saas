@@ -629,6 +629,8 @@ class ProductController extends Controller
                 throw ValidationException::withMessages(['quantity' => __('ليس لديك صلاحية تسوية كمية المخزون — احفظ المنتج بكميته كما هي.')]);
             }
             BranchStock::ensureAllocated($this->bid(), $locked->id, $oldQty);
+            // والخفضُ لا يتجاوز رصيدَ الفرع النشط — قبل أيّ كتابة (`BranchStock::refuseOverdraw`)
+            BranchStock::refuseOverdraw($this->bid(), $this->defaultBranchId(), $locked, (int) $data['quantity'] - $oldQty);
             $locked->update($data);
             // مزامنة رصيد الفرع بفارق الكمية إن عُدّلت يدويًا من نموذج المنتج
             BranchStock::adjust($this->bid(), $this->defaultBranchId(), $locked->id, (int) $locked->quantity - $oldQty);
@@ -767,6 +769,7 @@ class ProductController extends Controller
                 // «مجموع الفروع = كمية المنتج»
                 $old = (int) $locked->quantity;
                 BranchStock::ensureAllocated($this->bid(), $locked->id, $old);
+                BranchStock::refuseOverdraw($this->bid(), $this->defaultBranchId(), $locked, (int) $data['quantity'] - $old);
                 $locked->quantity = (int) $data['quantity'];
                 BranchStock::adjust($this->bid(), $this->defaultBranchId(), $locked->id, (int) $data['quantity'] - $old);
                 /* والتعديلُ السريع تعديلٌ — سرعتُه لا تُسقط أثرَه */

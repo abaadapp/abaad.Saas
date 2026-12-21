@@ -116,3 +116,28 @@ describe('خطوة التأكيد', () => {
         expect(posted).toHaveLength(0);
     });
 });
+
+describe('التركيز والترتيب', () => {
+    it('يبقى التركيزُ داخل الحوار بعد «متابعة» ولا يسقط إلى الصفحة', async () => {
+        const { user } = draw(null);
+
+        await user.click(screen.getByRole('radio', { name: /الصرف المباشر/ }));
+        await user.click(screen.getByRole('button', { name: 'متابعة' }));
+
+        const box = screen.getByRole('checkbox');
+        expect(box).toHaveFocus();
+        expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+
+        await user.click(screen.getByRole('button', { name: 'رجوع' }));
+        expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
+        expect(document.activeElement).not.toBe(document.body);
+    });
+
+    it('زرُّ الإجراء أوّلًا ثمّ الإلغاء كبقيّة حوارات التطبيق', async () => {
+        draw(null);
+
+        const [primary, secondary] = screen.getAllByRole('button').filter((b) => ['متابعة', 'إغلاق'].includes(b.textContent ?? ''));
+        expect(primary).toHaveTextContent('متابعة');
+        expect(secondary).toHaveTextContent('إغلاق');
+    });
+});

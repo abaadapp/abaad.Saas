@@ -155,8 +155,8 @@ final class ExpensesList
                     foreach (SupplierBillRows::exportRows(self::bid(), $period) as $r) {
                         yield [
                             $r['reference'], $r['issued_at'], $r['due_at'], __(SaudPurchases::CATEGORY), $r['branch'],
-                            $r['total'], $r['state'] !== null ? __((string) $r['state']) : null, null, null, $r['supplier'],
-                            $r['nature'], $r['state'] !== null ? __((string) $r['state']) : null, $r['branch'], $r['account'], $r['paid'], $r['remaining'],
+                            $r['total'], $r['state'] !== null ? \App\Support\SupplierBillState::label((string) $r['state']) : null, null, null, $r['supplier'],
+                            $r['nature'], $r['state'] !== null ? \App\Support\SupplierBillState::label((string) $r['state']) : null, $r['branch'], $r['account'], $r['paid'], $r['remaining'],
                         ];
                     }
                 }

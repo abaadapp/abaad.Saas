@@ -68,7 +68,8 @@ class SupplierSettlementController extends Controller
     public function approve(int|string $id): RedirectResponse
     {
         $bid = $this->bid();
-        abort_unless(auth()->user()?->may(Permissions::INVOICE_APPROVE), 403);
+        // كاعتماد السند: العرضُ والاعتمادُ معًا — صلاحيّتان مستقلّتان لا تُمنح إحداهما بالأخرى
+        abort_unless(auth()->user()?->may(Permissions::INVOICE_VIEW) && auth()->user()?->may(Permissions::INVOICE_APPROVE), 403);
         SupplierSettlement::where('business_id', $bid)->findOrFail($id);
 
         try {

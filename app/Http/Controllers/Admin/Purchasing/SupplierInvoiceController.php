@@ -17,8 +17,8 @@ use App\Support\DocumentRenderer;
 use App\Support\Ledger;
 use App\Support\Pagination;
 use App\Support\Permissions;
-use App\Support\Search;
 use App\Support\SaudPurchases;
+use App\Support\Search;
 use App\Support\Sort;
 use App\Support\SupplierBillMode;
 use App\Support\SupplierBillState;
@@ -485,7 +485,8 @@ class SupplierInvoiceController extends Controller
 
                 $invoice = SupplierInvoices::create($bid, $data, auth()->user());
 
-                if ($request->boolean('approve_now') && auth()->user()?->may(Permissions::INVOICE_APPROVE)) {
+                // الاعتمادُ الفوريّ يشترط العرضَ والاعتمادَ معًا كمسار الاعتماد؛ ومن لا يملكهما يُحفظ سندُه معلَّقًا كما كان
+                if ($request->boolean('approve_now') && auth()->user()?->may(Permissions::INVOICE_VIEW) && auth()->user()?->may(Permissions::INVOICE_APPROVE)) {
                     // ولمتجر سعود وللصرف المباشر: البنكُ والسدادُ عند الاعتماد — انظر `SupplierPayments::approve`
                     if (SupplierBillMode::paysFromChosenAccount($bid)) {
                         SupplierPayments::approve($invoice, auth()->user(), $request->input('override_reason'), $saudPay);
@@ -603,7 +604,8 @@ class SupplierInvoiceController extends Controller
     /** اعتمادُ السند — وهنا وحدَه تنشأ الذمّة */
     public function approve(Request $request, $id)
     {
-        if (! auth()->user()?->may(Permissions::INVOICE_APPROVE)) {
+        // الصلاحيّتان مستقلّتان ولا تُمنح إحداهما بالأخرى — والاعتمادُ يشترطهما معًا: لا يُعتمد ما لا يُرى
+        if (! auth()->user()?->may(Permissions::INVOICE_VIEW) || ! auth()->user()?->may(Permissions::INVOICE_APPROVE)) {
             abort(403);
         }
 

@@ -164,7 +164,7 @@ final class SupplierSettlements
      */
     public static function approve(int $businessId, int $settlementId, User $by): SupplierSettlement
     {
-        if (! $by->may(Permissions::INVOICE_APPROVE)) {
+        if (! $by->may(Permissions::INVOICE_VIEW) || ! $by->may(Permissions::INVOICE_APPROVE)) {
             throw new AuthorizationException(__('اعتمادُ التسوية يحتاج صلاحية اعتماد السندات.'));
         }
 

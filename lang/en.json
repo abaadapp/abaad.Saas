@@ -14056,5 +14056,8 @@
     "خارج الإجماليات أعلاه: ثمنها مخزونٌ يصير تكلفةً عند البيع": "Outside the totals above: their price is inventory that becomes a cost when sold",
     "المعروض :shown من :total سندًا (الأحدث) — المجاميع أدناه تشمل كل السندات في الفترة": "Showing :shown of :total bills (newest) — the totals below include every bill in the period",
     "إعادة قيد استلام بعد إلغاء السند — أمر ": "Goods receipt re-booked after the supplier bill was cancelled — order ",
-    "إعادة قيد استلام": "Goods receipt re-booked"
+    "إعادة قيد استلام": "Goods receipt re-booked",
+    "فروق تقريب المشتريات": "Purchase rounding differences",
+    "فرق تقريب استلام — ": "Receipt rounding difference — ",
+    "فرق تقريب استلام": "Receipt rounding difference"
 }

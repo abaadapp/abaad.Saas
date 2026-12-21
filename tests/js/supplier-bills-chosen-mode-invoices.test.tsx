@@ -115,6 +115,8 @@ describe('متجرٌ اختار «التسوية الشهرية»', () => {
         expect(screen.getByText('بنك مسقط')).toBeInTheDocument();
         const link = screen.getByRole('link', { name: /عرض التسوية الشهرية/ });
         expect(link).toHaveAttribute('href', '/admin.purchases.settlements.show/5');
+        // وعمودُها لا يضيق حتى يلتفّ على أسطرٍ كثيرة
+        expect(link.className).toMatch(/min-w-\[12rem\]/);
     });
 
     it('وتنبيهُ تسوية الشهر الماضي الجاهزة برابطها', () => {

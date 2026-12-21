@@ -1222,7 +1222,7 @@ function billColumns(
                     <SmartLink
                         routeName="admin.purchases.settlements.show"
                         href={route('admin.purchases.settlements.show', i.bill.settlement.id)}
-                        className="text-[12px] font-medium text-[#6d28d9] hover:underline"
+                        className="block min-w-[12rem] text-[12px] font-medium text-[#6d28d9] hover:underline"
                     >
                         {t('عرض التسوية الشهرية — :month', { month: monthLabel(i.bill.settlement.month, locale) })}
                     </SmartLink>

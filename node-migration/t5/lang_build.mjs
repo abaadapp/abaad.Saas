@@ -23,7 +23,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 try {
   // ── 1) نسخة نظيفة بتخطيط المستودع ──
   const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z', '--', 'node-migration/server', 'lang/en.json'], { cwd: REPO, maxBuffer: 1 << 28 }).toString().split('\0').filter(Boolean)
-  for (const f of files) { if (!existsSync(join(REPO, f))) continue; mkdirSync(dirname(join(tmp, f)), { recursive: true }); cpSync(join(REPO, f), join(tmp, f), { recursive: true, dereference: true, force: true }) }
+  for (const f of files) { if (!existsSync(join(REPO, f))) continue; mkdirSync(dirname(join(tmp, f)), { recursive: true }); execFileSync('cp', ['-RL', join(REPO, f), join(tmp, f)]) }
   const S = join(tmp, 'node-migration/server')
   for (const x of ['lang', 'build']) check(`النسخة النظيفة بلا server/${x}`, !existsSync(join(S, x)))
   check('النسخة النظيفة فيها lang/en.json (مصدر Laravel) وscripts/prepare-lang.mjs', existsSync(join(tmp, 'lang/en.json')) && existsSync(join(S, 'scripts/prepare-lang.mjs')))
@@ -31,7 +31,7 @@ try {
   if (process.env.T5LANG_OLD) for (const f of ['app/t5/lang.ts', 'start/routes.ts']) writeFileSync(join(S, f), execFileSync('git', ['show', `${process.env.T5LANG_OLD}:node-migration/server/${f}`], { cwd: REPO, maxBuffer: 1 << 26 }))
   symlinkSync(join(POC, 'server/node_modules'), join(S, 'node_modules'))
   cpSync(join(POC, 'server/.env'), join(S, '.env'))
-  cpSync(join(POC, 'server/public'), join(S, 'public'), { recursive: true, dereference: true, force: true })
+  mkdirSync(join(S, 'public'), { recursive: true }); execFileSync('cp', ['-RL', join(POC, 'server/public') + '/.', join(S, 'public') + '/'])
 
   // ── 3) مصدر غائب أو مبتور ⇒ فشل واضح ──
   const bad = (env) => spawnSync('node', ['scripts/prepare-lang.mjs'], { cwd: S, env: { ...process.env, ...env }, encoding: 'utf8' })
@@ -54,7 +54,7 @@ try {
   // ── 4) بلا القاموس ⇒ فشل الإقلاع الواضح (نسخة من البناء بلا lang) ──
   const B = join(S, 'build')
   const dataDir = join(tmp, 'data'); mkdirSync(join(dataDir, 'laravel-ref'), { recursive: true }); mkdirSync(join(dataDir, 'secrets'), { recursive: true })
-  for (const d of execFileSync('ls', [POC]).toString().split('\n').filter((x) => /^t\d+[a-z]*$/.test(x))) if (existsSync(join(POC, d, 'data'))) cpSync(join(POC, d, 'data'), join(dataDir, d, 'data'), { recursive: true })
+  for (const d of execFileSync('ls', [POC]).toString().split('\n').filter((x) => /^t\d+[a-z]*$/.test(x))) if (existsSync(join(POC, d, 'data'))) { mkdirSync(join(dataDir, d), { recursive: true }); execFileSync('cp', ['-R', join(POC, d, 'data'), join(dataDir, d, 'data')]) }
   rmSync(join(dataDir, 't5/data/en.json'), { force: true })
   check('مجلّد البيانات المؤقَّت بلا t5/data/en.json (لا اعتماد على الملفّ المولَّد)', !existsSync(join(dataDir, 't5/data/en.json')) && existsSync(join(dataDir, 't5/data/constants.json')))
   cpSync(join(POC, 'laravel-ref/.env'), join(dataDir, 'laravel-ref/.env')); cpSync(join(POC, 'secrets/pg-password.txt'), join(dataDir, 'secrets/pg-password.txt'))
@@ -100,7 +100,7 @@ try {
 } catch (e) {
   check('اكتمال الفحص بلا استثناء', false, String(e?.stack ?? e))
 } finally {
-  if (child) child.kill('SIGTERM')
+  if (child) { child.kill('SIGTERM'); await new Promise((r) => { child.once('exit', r); setTimeout(r, 5000) }) }
   await q("update users set locale = 'ar' where email = 'admin_a@poc.test'").catch(() => {})
   rmSync(tmp, { recursive: true, force: true })
 }

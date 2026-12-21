@@ -30,7 +30,7 @@ source "$POC/env.sh"
 say "PostgreSQL المعزول (127.0.0.1:54329)"
 if [ ! -d pg-data ]; then
   "$PGBIN/initdb" -D pg-data -U abaad_poc --pwfile=secrets/pg-password.txt --auth=scram-sha-256 -E UTF8 --locale=C >/dev/null
-  printf "listen_addresses = '127.0.0.1'\nport = 54329\nunix_socket_directories = ''\n" >> pg-data/postgresql.conf
+  printf "listen_addresses = '127.0.0.1'\nport = 54329\nunix_socket_directories = ''\nautovacuum = off\n" >> pg-data/postgresql.conf
 fi
 "$PGBIN/pg_ctl" -D pg-data status >/dev/null 2>&1 || "$PGBIN/pg_ctl" -D pg-data -l results/postgres.log -w start >/dev/null
 "$PGBIN/psql" -d postgres -Atc "select 1 from pg_database where datname = '$ABAAD_POC_DB'" | grep -q 1 || "$PGBIN/psql" -d postgres -Atc "create database \"$ABAAD_POC_DB\"" >/dev/null

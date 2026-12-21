@@ -103,7 +103,7 @@ describe('نافذة السند', () => {
         draw();
         const dialog = screen.getByRole('dialog');
 
-        expect(within(dialog).getByRole('button', { name: /حفظ السند/ })).toBeDisabled();
+        expect(within(dialog).getByRole('button', { name: /حفظ سند المورّد/ })).toBeDisabled();
     });
 
     it('الصنفُ يملأ تكلفتَه من بطاقته (قابلةً للتعديل) والمعاينةُ تُظهر الضريبةَ والإجمالي', async () => {
@@ -121,14 +121,14 @@ describe('نافذة السند', () => {
     it('يُرسل البنودَ بالفرع والمورّد — وخصمُ البند حين يُكتب فقط', async () => {
         const user = draw();
         const d = screen.getByRole('dialog');
-        await user.selectOptions(within(d).getByLabelText(/المورّد/), '1');
-        await user.type(within(d).getByLabelText(/رقم السند/), 'ST-7');
+        await user.selectOptions(within(d).getByLabelText(/^المورّد/), '1');
+        await user.type(within(d).getByLabelText(/رقم سند المورّد/), 'ST-7');
         await user.selectOptions(within(d).getByLabelText('الصنف', { selector: '#sb-product-0' }), '12');
         await user.type(within(d).getByLabelText('تكلفة الوحدة'), '2');
         await user.click(within(d).getByRole('button', { name: /إضافة بند/ }));
         await user.selectOptions(within(d).getByLabelText('الصنف', { selector: '#sb-product-1' }), '11');
         await user.type(within(d).getByLabelText('خصم البند', { selector: '#sb-disc-1' }), '0.5');
-        await user.click(within(d).getByRole('button', { name: /حفظ السند/ }));
+        await user.click(within(d).getByRole('button', { name: /حفظ سند المورّد/ }));
 
         expect(posted[0].url).toContain('purchases.invoices.stock.store');
         expect(posted[0].data).toMatchObject({ supplier_id: '1', branch_id: '1', supplier_ref: 'ST-7', issued_at: '2027-02-10', due_at: null });

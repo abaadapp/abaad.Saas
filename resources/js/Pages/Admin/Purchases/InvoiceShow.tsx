@@ -15,7 +15,7 @@ import { Card } from '@/Components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { Input } from '@/Components/ui/input';
 import { money } from '@/lib/format';
-import { monthLabel, natureLabel, stateVariant } from '@/lib/supplier-bills';
+import { monthLabel, natureLabel, stateLabel, stateVariant } from '@/lib/supplier-bills';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 
@@ -335,7 +335,7 @@ export default function SupplierInvoiceShow() {
                             // وللطريقة المختارة: الحالةُ المعروضة والطبيعةُ والفرعُ والحسابُ والتواريخُ ورابطُ التسوية
                             invoice.bill && {
                                 label: 'حالة السند',
-                                value: <Badge variant={stateVariant(invoice.bill.state)}>{t(invoice.bill.state)}</Badge>,
+                                value: <Badge variant={stateVariant(invoice.bill.state)}>{t(stateLabel(invoice.bill.state))}</Badge>,
                             },
                             invoice.bill && { label: 'طبيعة الشراء', value: natureLabel(invoice.bill.nature) ? t(natureLabel(invoice.bill.nature)!) : '—' },
                             invoice.bill && { label: 'الفرع', value: invoice.bill.branch ?? '—' },
@@ -392,7 +392,8 @@ export default function SupplierInvoiceShow() {
                                         invoice.outstanding > 0 ? 'text-[#b91c1c]' : 'text-[#047857]'
                                     }`}
                                 >
-                                    {m(invoice.outstanding)}
+                                    {/* لا ذمّةَ على سندٍ لم يُعتمد أو أُلغي أو رُفض: يقولها الخادم صفرًا، فتُعرض شَرطةً لا «٠٫٠٠٠» */}
+                                    {approved || invoice.outstanding > 0 ? m(invoice.outstanding) : '—'}
                                 </dd>
                             </div>
                         </dl>

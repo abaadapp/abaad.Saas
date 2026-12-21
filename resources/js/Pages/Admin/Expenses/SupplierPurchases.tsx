@@ -5,7 +5,7 @@ import { Badge } from "@/Components/ui/badge";
 import { Card } from "@/Components/ui/card";
 import { money, number } from "@/lib/format";
 import { useTranslate } from "@/lib/i18n";
-import { monthLabel, settlementVariant, stateVariant } from "@/lib/supplier-bills";
+import { monthLabel, settlementVariant, stateLabel, stateVariant } from "@/lib/supplier-bills";
 import type { Currency } from "@/types";
 
 export interface SupplierPurchaseRow {
@@ -140,7 +140,7 @@ function ChosenPurchases({
             data-testid={`supplier-row-${r.id}`}
             className={`border-t border-[var(--ui-border,#e8e8e8)] ${r.cancelled ? "text-[#9ca3af]" : ""}`}
         >
-            <td className="p-2 whitespace-nowrap" dir="ltr">
+            <td className="hidden p-2 whitespace-nowrap sm:table-cell" dir="ltr">
                 {r.issued_at ?? "—"}
             </td>
             <td className="p-2">{r.supplier ?? "—"}</td>
@@ -153,7 +153,7 @@ function ChosenPurchases({
                     {r.reference}
                 </SmartLink>
             </td>
-            <td className="p-2">
+            <td className="hidden p-2 sm:table-cell">
                 {t(r.nature_label ?? "")}
                 {!r.enters_profit && (
                     <div className="text-[11px] text-[#9ca3af]">
@@ -161,12 +161,12 @@ function ChosenPurchases({
                     </div>
                 )}
             </td>
-            <td className="p-2">{r.branch ?? "—"}</td>
-            <td className="p-2">{r.account ?? "—"}</td>
+            <td className="hidden p-2 sm:table-cell">{r.branch ?? "—"}</td>
+            <td className="hidden p-2 sm:table-cell">{r.account ?? "—"}</td>
             <td className={`p-2 text-end tabular-nums ${r.cancelled ? "line-through" : "font-semibold"}`}>
                 {m(r.total)}
             </td>
-            <td className="p-2 text-end tabular-nums">{m(r.paid)}</td>
+            <td className="hidden p-2 text-end tabular-nums sm:table-cell">{m(r.paid)}</td>
             <td className="p-2 text-end tabular-nums">
                 {(r.remaining ?? 0) > 0 ? (
                     <span className={r.overdue ? "text-[#b91c1c]" : "text-[#b45309]"}>{m(r.remaining ?? 0)}</span>
@@ -175,7 +175,11 @@ function ChosenPurchases({
                 )}
             </td>
             <td className="p-2">
-                {r.state && <Badge variant={stateVariant(r.state)}>{t(r.state)}</Badge>}
+                {r.state && (
+                    <Badge variant={stateVariant(r.state)} className="whitespace-normal sm:whitespace-nowrap">
+                        {t(stateLabel(r.state))}
+                    </Badge>
+                )}
             </td>
         </tr>
     );
@@ -236,17 +240,17 @@ function ChosenPurchases({
                 </p>
             ) : (
                 <div className="no-scrollbar overflow-x-auto">
-                    <table className="w-full min-w-[980px] text-[13px]">
+                    <table className="w-full text-[13px] sm:min-w-[980px]">
                         <thead className="bg-[#fafafa] text-[12px] text-[#71717a]">
                             <tr>
-                                <th className="p-2 text-start">{t("التاريخ")}</th>
+                                <th className="hidden p-2 text-start sm:table-cell">{t("التاريخ")}</th>
                                 <th className="p-2 text-start">{t("المورد")}</th>
                                 <th className="p-2 text-start">{t("المستند")}</th>
-                                <th className="p-2 text-start">{t("طبيعة الشراء")}</th>
-                                <th className="p-2 text-start">{t("الفرع")}</th>
-                                <th className="p-2 text-start">{t("الحساب المالي")}</th>
+                                <th className="hidden p-2 text-start sm:table-cell">{t("طبيعة الشراء")}</th>
+                                <th className="hidden p-2 text-start sm:table-cell">{t("الفرع")}</th>
+                                <th className="hidden p-2 text-start sm:table-cell">{t("الحساب المالي")}</th>
                                 <th className="p-2 text-end">{t("المبلغ")}</th>
-                                <th className="p-2 text-end">{t("المدفوع")}</th>
+                                <th className="hidden p-2 text-end sm:table-cell">{t("المدفوع")}</th>
                                 <th className="p-2 text-end">{t("المتبقّي")}</th>
                                 <th className="p-2 text-start">{t("الحالة")}</th>
                             </tr>
@@ -294,13 +298,17 @@ function ChosenPurchases({
                                                 >
                                                     {t("عرض التسوية")}
                                                 </SmartLink>
+                                                {/* وفي الجوّال تُخفى خلايا المبالغ فيُقال المتبقّي هنا */}
+                                                <span className="mt-1 block text-[12px] font-semibold text-[#b45309] sm:hidden">
+                                                    {t("المتبقّي")}: {h.due > 0 ? m(h.due) : "—"}
+                                                </span>
                                             </td>
-                                            <td className="p-2 text-end font-semibold tabular-nums">{m(h.total)}</td>
-                                            <td className="p-2 text-end tabular-nums">{m(h.paid)}</td>
-                                            <td className="p-2 text-end tabular-nums text-[#b45309]">
+                                            <td className="hidden p-2 text-end font-semibold tabular-nums sm:table-cell">{m(h.total)}</td>
+                                            <td className="hidden p-2 text-end tabular-nums sm:table-cell">{m(h.paid)}</td>
+                                            <td className="hidden p-2 text-end tabular-nums text-[#b45309] sm:table-cell">
                                                 {h.due > 0 ? m(h.due) : "—"}
                                             </td>
-                                            <td />
+                                            <td className="hidden sm:table-cell" />
                                         </tr>
                                         {isOpen && (groups.get(h.id) ?? []).map(line)}
                                     </Fragment>

@@ -29,7 +29,7 @@ import { cn } from '@/lib/utils';
 import { useTenantLink } from '@/lib/exportLink';
 import SupplierBillModeDialog, { type BillMode } from '@/Components/SupplierBillModeDialog';
 import StockBillDialog from '@/Components/StockBillDialog';
-import { monthLabel, natureLabel, stateVariant } from '@/lib/supplier-bills';
+import { monthLabel, natureLabel, stateLabel, stateVariant } from '@/lib/supplier-bills';
 import type { PageProps } from '@/types';
 
 interface Invoice {
@@ -208,7 +208,7 @@ export default function SupplierInvoices() {
     const columns: Column<Invoice>[] = [
         {
             key: 'reference',
-            header: 'رقم السند',
+            header: 'رقم سند المورّد',
             cell: (i) => (
                 <>
                     {/*
@@ -232,6 +232,8 @@ export default function SupplierInvoices() {
                         مبلغُه أمرَه يحتاج أن يفتح الأمر — فيبحث عنه بالرقم في
                         شاشةٍ أخرى. وللأمر صفحةٌ مفردة (`admin.purchases.show`).
                     */}
+                    {/* وفي الجوّال يُخفى عمودُ المورّد فيُقال اسمُه تحت رقم السند */}
+                    <span className="block text-[12px] text-[#6b7280] sm:hidden">{i.supplier}</span>
                     {i.order && i.order_id !== null && (
                         <SmartLink
                             routeName="admin.purchases.show"
@@ -244,10 +246,11 @@ export default function SupplierInvoices() {
                 </>
             ),
         },
-        { key: 'supplier', header: 'المورّد', cell: (i) => i.supplier },
+        { key: 'supplier', header: 'المورّد', className: 'hidden sm:table-cell', cell: (i) => i.supplier },
         {
             key: 'issued_at',
             header: 'التاريخ',
+            className: 'hidden sm:table-cell',
             cell: (i) => (
                 <span dir="ltr" className="text-[#6b7280]">
                     {i.issued_at ?? '—'}
@@ -257,6 +260,7 @@ export default function SupplierInvoices() {
         {
             key: 'due_at',
             header: 'الاستحقاق',
+            className: 'hidden sm:table-cell',
             cell: (i) => (
                 <span dir="ltr" className={cn('text-[#6b7280]', i.overdue && 'font-semibold text-[#b91c1c]')}>
                     {i.due_at ?? '—'}
@@ -682,7 +686,7 @@ export default function SupplierInvoices() {
                                 />
                             </Field>
                             <Field
-                                label="رقم السند"
+                                label="رقم سند المورّد"
                                 htmlFor="nb-ref"
                                 required
                                 hint="رقمه عند المورّد كما هو على الورقة"
@@ -1166,16 +1170,17 @@ function billColumns(
             cell: (i) =>
                 i.bill ? (
                     <div className="flex flex-col items-start gap-1">
-                        <Badge variant={stateVariant(i.bill.state)}>{t(i.bill.state)}</Badge>
+                        <Badge variant={stateVariant(i.bill.state)} className="whitespace-normal sm:whitespace-nowrap">{t(stateLabel(i.bill.state))}</Badge>
                         {/* وسببُ المنع يُقال في الصفّ — كما كان */}
                         {i.approval_status === PENDING && i.match_status === BLOCKED && (
-                            <span className="text-[11px] text-[#b91c1c]">{i.match_notes[0]}</span>
+                            <span className="text-[11px] text-[#b91c1c] max-sm:max-w-[7rem]">{i.match_notes[0]}</span>
                         )}
                     </div>
                 ) : null,
         },
         {
             key: 'bill_nature',
+            className: 'hidden sm:table-cell',
             header: 'الطبيعة والفرع',
             cell: (i) => (
                 <div className="text-[12px]">
@@ -1186,6 +1191,7 @@ function billColumns(
         },
         {
             key: 'bill_account',
+            className: 'hidden sm:table-cell',
             header: 'الحساب المالي',
             cell: (i) => <span className="text-[12px] text-[#4b4b4b]">{i.bill?.account ?? '—'}</span>,
         },
@@ -1193,10 +1199,12 @@ function billColumns(
             key: 'bill_paid',
             header: 'المدفوع',
             align: 'end',
+            className: 'hidden sm:table-cell',
             cell: (i) => <span className="tabular-nums text-[#047857]">{(i.bill?.paid ?? 0) > 0 ? m(i.bill!.paid) : '—'}</span>,
         },
         {
             key: 'bill_dates',
+            className: 'hidden sm:table-cell',
             header: 'الاعتماد والسداد',
             cell: (i) => (
                 <div className="text-[12px] text-[#6b7280]" dir="ltr">
@@ -1207,6 +1215,7 @@ function billColumns(
         },
         {
             key: 'bill_settlement',
+            className: 'hidden sm:table-cell',
             header: 'التسوية',
             cell: (i) =>
                 i.bill?.settlement ? (
@@ -1215,7 +1224,7 @@ function billColumns(
                         href={route('admin.purchases.settlements.show', i.bill.settlement.id)}
                         className="text-[12px] font-medium text-[#6d28d9] hover:underline"
                     >
-                        {t('عرض التسوية الشهرية')} · {monthLabel(i.bill.settlement.month, locale)}
+                        {t('عرض التسوية الشهرية — :month', { month: monthLabel(i.bill.settlement.month, locale) })}
                     </SmartLink>
                 ) : (
                     <span className="text-[#9ca3af]">—</span>

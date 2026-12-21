@@ -35,6 +35,14 @@ export function stateVariant(state: string): BadgeVariant {
     return STATE_VARIANT[state] ?? 'neutral';
 }
 
+/**
+ * ما يُترجَم للحالة: «ملغى» مفتاحٌ مشتركٌ في التطبيق تُترجمه الإنجليزيّةُ «Revoked» (للأجهزة) — وسندُ المورّد «Cancelled».
+ * فيُترجَم بمفتاح «ملغي» القائم (Cancelled) دون المساس بالمفتاح المشترك.
+ */
+export function stateLabel(state: string): string {
+    return state === 'ملغى' ? 'ملغي' : state;
+}
+
 /** حالاتُ التسوية كما يكتبها الخادم (`SupplierSettlements`) */
 const SETTLEMENT_VARIANT: Record<string, BadgeVariant> = {
     مفتوحة: 'info',

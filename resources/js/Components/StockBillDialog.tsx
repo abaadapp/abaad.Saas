@@ -127,7 +127,7 @@ export default function StockBillDialog({ open, onClose, suppliers, branches, pr
                                 options={branches}
                             />
                         </Field>
-                        <Field label="رقم السند" htmlFor="sb-ref" required hint="رقمه عند المورّد كما هو على الورقة" error={fieldError('supplier_ref')}>
+                        <Field label="رقم سند المورّد" htmlFor="sb-ref" required hint="رقمه عند المورّد كما هو على الورقة" error={fieldError('supplier_ref')}>
                             <Input id="sb-ref" dir="ltr" value={form.data.supplier_ref} onChange={(e) => form.setData('supplier_ref', e.target.value)} />
                         </Field>
                         <div className="grid grid-cols-2 gap-4">
@@ -244,7 +244,7 @@ export default function StockBillDialog({ open, onClose, suppliers, branches, pr
                         </Button>
                         <Button type="submit" loading={form.processing} disabled={!valid}>
                             <Check />
-                            {t('حفظ السند')}
+                            {t('حفظ سند المورّد')}
                         </Button>
                     </div>
                 </form>

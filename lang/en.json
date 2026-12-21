@@ -14064,5 +14064,8 @@
     "إعادة قيد استلام": "Goods receipt re-booked",
     "فروق تقريب المشتريات": "Purchase rounding differences",
     "فرق تقريب استلام — ": "Receipt rounding difference — ",
-    "فرق تقريب استلام": "Receipt rounding difference"
+    "فرق تقريب استلام": "Receipt rounding difference",
+    "عرض التسوية الشهرية — :month": "View the monthly settlement — :month",
+    "رقم سند المورّد": "Supplier bill no.",
+    "حفظ سند المورّد": "Save supplier bill"
 }

@@ -127,21 +127,20 @@ PHP;
         $this->assertShelfEmptiedExactly(20.000);
     }
 
-    public function test_a_till_sale_that_priced_before_a_receipt_reprices_the_shelf_measures_the_existing_stale_cost_defect(): void
+    public function test_a_till_sale_that_priced_before_a_receipt_reprices_the_shelf_takes_the_new_cost_and_empties_it_exactly(): void
     {
         GoodsReceipts::approve($this->pendingBox(10.000, 3), $this->owner);
         $second = $this->pendingBox(11.000, 3);
 
         /*
-         * ═══ قياسُ عطبٍ قائمٍ في باب البيع — لا في هذا الإصلاح، ولا يُصلَح هنا ═══
+         * ═══ كان قياسَ عطبٍ في باب البيع (#465)، وصار ضمانًا بعد إصلاحه (#466) — فرع المراجعة المجمَّعة ═══
          *
-         * `SaleLines::priceItems` يقرأ تكلفةَ الصنف (لقطةَ البند) **قبل** `lockShelves`. والترتيبُ هنا مفروضٌ لا متروكٌ
-         * للتوقيت: البيعُ لا يبدأ حتى يرى الاستلامَ ممسكًا رفوفَه في `pg_locks`، والاستلامُ يُبقي أقفالَه ثانيتين قبل
-         * الإيداع (`HOLD`) — فيقرأ البيعُ التكلفةَ القديمة (غيرُ المودَع لا يُرى) ثمّ ينتظر القفلَ حتى يُودَع الاستلام.
+         * كان `SaleLines::priceItems` يقرأ تكلفةَ الصنف (لقطةَ البند) **قبل** `lockShelves`، فيُخرج البيعُ حبّتين بلقطةٍ
+         * قديمة 3.333 ويبقى في المخزون بعد بيع الكلّ 0.334. وبعد #466 تُعاد قراءةُ التكلفة تحت قفل الرفّ (`recost`).
+         * والترتيبُ هنا مفروضٌ لا متروكٌ للتوقيت: البيعُ لا يبدأ حتى يرى الاستلامَ ممسكًا رفوفَه في `pg_locks`، والاستلامُ
+         * يُبقي أقفالَه ثانيتين قبل الإيداع (`HOLD`) — فينتظر البيعُ القفلَ ثمّ يقرأ البطاقةَ الجديدة 3.500.
          *
-         * الاستلامُ يعيد تسعيرَ الرفّ 3.333 ← 3.500 ويكتب قيمتَه الحاملة صحيحةً تحت قفله، والبيعُ يُخرج حبّتين بلقطةٍ
-         * قديمة 3.333 — فيبقى في المخزون بعد بيع الكلّ 2 × (3.500 − 3.333) = 0.334 فرقًا حقيقيًّا لا يمسّه حسابُ التقريب.
-         * ويوم يُصلَح بابُ البيع (قراءةُ التكلفة بعد القفل) ينقلب هذا القياسُ إلى 0.000 — بقرار المالك.
+         * فبعد بيع الكلّ: المخزونُ 0.000، وتكلفةُ المبيعات 21.000 (6 × 3.500) = ما دُفع (10 + 11)، وفرقُ التقريب 0.000.
          */
         $sale = <<<'PHP'
 // ينتظر حتى يمسك الاستلامُ رفوفَه (قفلُ صفوفٍ على `products` من عمليّةٍ أخرى) ولم يُودَع بعد — ثمّ يبيع
@@ -166,14 +165,15 @@ PHP;
         $this->assertSame('200', $outs[0], 'بابُ البيع: '.$outs[0]);
         $this->assertSame('approved', $outs[1]);
         $this->assertSame(4, (int) $this->product->fresh()->quantity);
-        $this->assertSame(3.333, (float) DB::table('order_items')->where('product_id', $this->product->id)->value('cost'), 'اللقطةُ قُرئت قبل الاستلام');
+        $this->assertSame(3.5, (float) DB::table('order_items')->where('product_id', $this->product->id)->value('cost'), 'اللقطةُ قُرئت تحت قفل الرفّ بعد الاستلام (#466)');
         $this->assertSame(3.5, (float) $this->product->fresh()->cost, 'والرفُّ أُعيد تسعيرُه');
         // التقريبُ وحدَه في حسابه: −0.001 (الربطة الأولى 9.999 من 10) + 0.001 (الثانية 11.001 من 11)
         $this->assertSame(0.0, $this->bal('purchase_rounding'));
 
         $this->sellTheRest();
 
-        $this->assertSame(0, (int) $this->product->fresh()->quantity);
-        $this->assertSame(0.334, $this->bal('inventory'), 'العطبُ القائم مقيسًا: فرقُ اللقطة القديمة وحدَه');
+        $this->assertShelfEmptiedExactly(21.000);
+        $this->assertSame(21.0, $this->bal('cogs'), 'تكلفةُ المبيعات 6 × 3.500');
+        $this->assertSame(0.0, $this->bal('purchase_rounding'), 'وفرقُ التقريب بعد البيع كما كان');
     }
 }

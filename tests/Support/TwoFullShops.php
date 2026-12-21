@@ -104,6 +104,9 @@ trait TwoFullShops
             'supplier' => $first('suppliers'),
             'purchase' => $first('purchase_orders'),
             'supplier_invoice' => $first('supplier_invoices'),
+            // تسويةٌ شهريّةٌ لسندات الموردين وسدادٌ عليها — تُطرق أبوابُ عرضها واعتمادها وسدادها وعكسها من المتجر الآخر
+            'supplier_settlement' => $settlementRow = $this->row('supplier_settlements', ['business_id' => $bid, 'month' => '2027-01', 'sequence' => 1, 'status' => 'مفتوحة']),
+            'supplier_settlement_payment' => $this->row('supplier_settlement_payments', ['business_id' => $bid, 'settlement_id' => $settlementRow, 'request_key' => "SSP-{$tag}-1", 'request_fingerprint' => str_repeat('a', 64), 'paid_from' => 'bank', 'amount' => 1, 'paid_at' => '2027-02-01']),
             'coupon' => $first('coupons'),
             'bank' => $first('bank_accounts'),
             'account' => (int) DB::table('accounts')->where('business_id', $bid)->whereNotNull('parent_id')->orderBy('id')->value('id'),

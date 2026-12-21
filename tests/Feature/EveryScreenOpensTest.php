@@ -15,8 +15,10 @@ use App\Support\AccountingPolicies;
 use App\Support\ChannelAutomationsSwitch;
 use App\Support\DemoStore;
 use App\Support\InstagramPlatform;
+use App\Support\SupplierBillMode;
 use App\Support\WhatsAppCampaignsSwitch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Tests\Support\TurnsAccountingPoliciesOn;
 use Tests\TestCase;
@@ -86,6 +88,15 @@ class EveryScreenOpensTest extends TestCase
 
         // وبوابةُ عملاء RIBBON مفتوحةٌ لهذا المتجر — بمعرّفه ونطاقه (`RibbonPortal\Portal`)
         config(['storefront.ribbon_customer_portal' => ['business' => (int) $business->id, 'enabled' => true], 'storefront.subdomain_businesses' => [(int) $business->id => 'ribbon']]);
+
+        /*
+         * ‏‏وطريقةُ سندات الموردين مختارةٌ لمتجر الفحص (`SupplierBillMode`): غيرُ مختارةٍ تردّ شاشةُ التسويات الشهريّة ٤٠٤ كما تُشحن
+         * فتمرّ بلا حارس — فاختيارُها هنا يكنسها حقًّا. ويومُ النشر (غيرُ مختارة) في `test_with_every_policy_off_only_the_policy_screens_answer_404`.
+         */
+        DB::table('settings')->insert([
+            'business_id' => $business->id, 'key' => SupplierBillMode::KEY,
+            'value' => json_encode(['mode' => SupplierBillMode::MONTHLY]), 'created_at' => now(), 'updated_at' => now(),
+        ]);
 
         $this->owner = $business->users()->where('role', 'admin')->firstOrFail();
 
@@ -211,7 +222,7 @@ class EveryScreenOpensTest extends TestCase
      *
      * قائمةٌ صريحة: شاشةٌ تُضاف خلف سياسةٍ أو تُرفع من خلفها تُسقط الاختبارَ حتى تُكتب هنا.
      */
-    private const POLICY_GATED_SCREENS = ['admin.boutiques.invoiceReview', 'admin.inventory.stockCount'];
+    private const POLICY_GATED_SCREENS = ['admin.boutiques.invoiceReview', 'admin.inventory.stockCount', 'admin.purchases.settlements'];
 
     /**
      * ‏‏ويومُ النشر كما هو: لا سياسةَ مشغّلة ولا متاحة. كلُّ شاشةٍ تُفتح كما في main، إلّا شاشاتِ
@@ -223,6 +234,8 @@ class EveryScreenOpensTest extends TestCase
             $this->policyOn((int) $this->owner->business_id, $policy, false);
         }
         AccountingPolicies::fake(null);
+        // وطريقةُ سندات الموردين غيرُ مختارةٍ يومَ النشر — وشاشةُ التسويات الشهريّة خلفها
+        DB::table('settings')->where('business_id', $this->owner->business_id)->where('key', SupplierBillMode::KEY)->delete();
 
         $broken = [];
         $gated = [];

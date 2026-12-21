@@ -20,7 +20,13 @@ use App\Support\Permissions;
 use App\Support\SaudPurchases;
 use App\Support\Search;
 use App\Support\Sort;
+use App\Support\SupplierBillMode;
+use App\Support\SupplierBillState;
+use App\Support\SupplierBillView;
+use App\Support\StockPurchases;
+use App\Support\SupplierBillNature;
 use App\Support\SupplierInvoices;
+use App\Support\SupplierPayments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -92,6 +98,21 @@ class SupplierInvoiceController extends Controller
             $q->where('supplier_id', $supplier);
         }
 
+        // ومرشِّحاتُ الحالة والطبيعة والفرع لمتجرٍ اختار طريقتَه وحده — وغيرُه لا يقرأ منها شيئًا
+        $chosen = SupplierBillMode::chosen($bid) !== null;
+        $billFilters = ['state', 'nature', 'branch'];
+        if ($chosen) {
+            if (in_array($state = $request->query('state'), SupplierBillState::ALL, true)) {
+                SupplierBillState::scope($q, $state);
+            }
+            if (in_array($nature = $request->query('nature'), SupplierBillNature::ALL, true)) {
+                $q->where('purchase_nature', $nature);
+            }
+            if (($branch = $request->query('branch')) !== null && ctype_digit((string) $branch)) {
+                $q->where('branch_id', (int) $branch);
+            }
+        }
+
         Sort::apply($q, $request, self::SORTS, fn ($w) => $w->orderByDesc('issued_at')->orderByDesc('id'));
 
         $invoices = $q->paginate(Pagination::perPage($request, 20))->withQueryString();
@@ -109,6 +130,12 @@ class SupplierInvoiceController extends Controller
             ->whereIn('sourceable_id', collect($invoices->items())->pluck('id'))
             ->pluck('sourceable_id')->unique()->flip();
 
+        // وحقولُ الطريقة المختارة لكلّ صفّ — لمتجرٍ اختارها وحده (`SupplierBillView`)
+        $bill = $chosen ? SupplierBillView::rows($bid, collect($invoices->items())) : [];
+
+        // وحالةُ المطابقة لكلّ صفٍّ مرّةً واحدة (الحالةُ والملاحظاتُ من جوابٍ واحد)
+        $matching = collect($invoices->items())->mapWithKeys(fn ($i) => [$i->id => self::matching($i)]);
+
         return Inertia::render('Admin/Purchases/Invoices', [
             'invoices' => collect($invoices->items())->map(fn ($i) => [
                 'id' => $i->id,
@@ -124,11 +151,12 @@ class SupplierInvoiceController extends Controller
                 'tax' => (float) $i->tax,
                 'total' => (float) $i->total,
                 'paid' => (float) $i->paid,
-                'outstanding' => $i->outstanding(),
+                // المستحقُّ للمعتمَد وحده: الملغى والمرفوض والمنتظِر لا ذمّةَ عليه (الحقيقةُ هنا لا في الشاشة)
+                'outstanding' => $i->owed() ? $i->outstanding() : 0.0,
                 'status' => $i->status,
                 'approval_status' => $i->approval_status,
-                'match_status' => $i->match_status,
-                'match_notes' => array_values(array_filter(explode("\n", (string) $i->match_notes))),
+                'match_status' => $matching[$i->id]['status'],
+                'match_notes' => $matching[$i->id]['notes'],
                 'override_reason' => $i->override_reason,
                 'rejection_reason' => $i->rejection_reason,
                 'attachment' => $i->attachment ? ($i->attachment_name ?: __('فاتورة المورّد')) : null,
@@ -143,9 +171,9 @@ class SupplierInvoiceController extends Controller
                 'can_delete' => $i->approval_status !== SupplierInvoices::APPROVED
                     && (float) $i->paid <= 0
                     && ! $posted->has($i->id),
-            ])->all(),
+            ] + ($chosen ? ['bill' => $bill[$i->id]] : []))->all(),
             'pagination' => Pagination::meta($invoices),
-            'filters' => $request->only('q', 'status', 'supplier', 'approval')
+            'filters' => $request->only('q', 'status', 'supplier', 'approval', ...($chosen ? $billFilters : []))
                 + Sort::params($request, self::SORTS),
             'sorts' => Sort::keys(self::SORTS),
             'suppliers' => Supplier::where('business_id', $bid)->orderBy('name')
@@ -188,10 +216,26 @@ class SupplierInvoiceController extends Controller
             'canCreate' => (bool) auth()->user()?->may(Permissions::INVOICE_CREATE),
             'canPay' => (bool) auth()->user()?->may(Permissions::INVOICE_PAY),
             'canSeeAttachment' => (bool) auth()->user()?->may(Permissions::ATTACHMENT_VIEW),
-            // ولمتجر سعود وحده: البنوكُ التي يُخصم منها عند الاعتماد والسداد
-        ] + (SaudPurchases::allowed($bid) ? ['saudPurchases' => [
-            'banks' => SaudPurchases::bankOptions($bid),
-        ]] : []));
+        // لمتجر سعود وللمتجر الذي اختار «الصرف المباشر» وحدهما: البنوكُ التي يُخصم منها عند الاعتماد والسداد
+        ] + (SupplierBillMode::paysFromChosenAccount($bid) ? ['saudPurchases' => [
+            'banks' => SupplierPayments::bankOptions($bid),
+        ]] : [])
+        // ولمتجرٍ اختار طريقتَه وحده: الحالةُ والطبيعةُ والفرعُ وتنبيهُ التسوية والنماذج (سعودُ القائمة وغيرُ المختار كما كانا)
+        + ($chosen ? ['supplierBills' => SupplierBillView::page($bid, true) + [
+            'canReverse' => (bool) (auth()->user()?->may(Permissions::INVOICE_PAY) && auth()->user()?->may(Permissions::JOURNAL_REVERSE)),
+        ]] : [])
+        // ومن لم يختر: إعدادُ الطريقة يُجلب عند فتح نافذته وحدها — لا يدخل حمولةَ الصفحة
+        + (! $chosen ? ['billSettings' => Inertia::optional(fn () => ['mode' => null, 'since' => null])] : [])
+        // وأصنافُ نموذج المشتريات المخزونية تُجلب عند فتحه
+        + ($chosen ? ['stockProducts' => Inertia::optional(fn () => $this->stockProducts($bid))] : []));
+    }
+
+    /** أصنافُ المتجر القابلةُ لسندٍ مخزونيّ — لا بضاعةَ البوتيك ولا المحذوف */
+    private function stockProducts(int $bid): array
+    {
+        return \App\Models\Product::where('business_id', $bid)->whereNull('boutique_id')->orderBy('name')
+            ->get(['id', 'name', 'name_en', 'cost'])
+            ->map(fn ($p) => ['value' => (string) $p->id, 'label' => Demo::ln($p->name, $p->name_en), 'cost' => (float) $p->cost])->all();
     }
 
     /**
@@ -253,6 +297,7 @@ class SupplierInvoiceController extends Controller
             ])->all();
 
         $po = $invoice->purchaseOrder;
+        $chosen = SupplierBillMode::chosen($bid) !== null;
 
         return Inertia::render('Admin/Purchases/InvoiceShow', [
             'invoice' => [
@@ -266,11 +311,11 @@ class SupplierInvoiceController extends Controller
                 'tax' => (float) $invoice->tax,
                 'total' => (float) $invoice->total,
                 'paid' => (float) $invoice->paid,
-                'outstanding' => $invoice->outstanding(),
+                'outstanding' => $invoice->owed() ? $invoice->outstanding() : 0.0,
                 'status' => $invoice->status,
                 'approval_status' => $invoice->approval_status,
-                'match_status' => $invoice->match_status,
-                'match_notes' => array_values(array_filter(explode("\n", (string) $invoice->match_notes))),
+                'match_status' => self::matching($invoice)['status'],
+                'match_notes' => self::matching($invoice)['notes'],
                 'override_reason' => $invoice->override_reason,
                 'rejection_reason' => $invoice->rejection_reason,
                 'overdue' => $invoice->isOverdue(),
@@ -291,7 +336,8 @@ class SupplierInvoiceController extends Controller
                     ? route('admin.purchases.invoices.attachment', $invoice->id) : null,
                 'attachment_name' => $invoice->attachment
                     ? ($invoice->attachment_name ?: __('فاتورة المورّد')) : null,
-            ],
+            // وحقولُ الطريقة المختارة لمتجرٍ اختارها وحده
+            ] + ($chosen ? ['bill' => SupplierBillView::rows($bid, collect([$invoice]))[$invoice->id]] : []),
             'payments' => $payments,
             'order' => $po ? [
                 'id' => $po->id,
@@ -318,17 +364,23 @@ class SupplierInvoiceController extends Controller
                 'approve' => (bool) auth()->user()?->may(Permissions::INVOICE_APPROVE),
                 'reject' => (bool) auth()->user()?->may(Permissions::INVOICE_REJECT),
                 'pay' => (bool) auth()->user()?->may(Permissions::INVOICE_PAY),
-                // عكسُ الدفعة لمتجر سعود وحده، وفعلٌ غيرُ السداد: السدادُ وعكسُ القيد معًا (`reversePayment`)
-            ] + (SaudPurchases::allowed($bid) ? [
+            // عكسُ الدفعة لمتجر سعود وحده، وفعلٌ غيرُ السداد: السدادُ وعكسُ القيد معًا (`reversePayment`)
+            ] + (SupplierBillMode::canReversePayments($bid) ? [
                 'reverse' => (bool) (auth()->user()?->may(Permissions::INVOICE_PAY) && auth()->user()?->may(Permissions::JOURNAL_REVERSE)),
             ] : []),
             'today' => now()->format('Y-m-d'),
-            // ولمتجر سعود وحده: البنوكُ والبنكُ المختار وسداداتٌ تُعكس — وغيرُه لا يُرسَل له شيءٌ منها
-        ] + (SaudPurchases::allowed($bid) ? ['saudPurchases' => [
-            'banks' => SaudPurchases::bankOptions($bid),
+        // ولمتجر سعود وحده: البنوكُ والبنكُ المختار وسداداتٌ تُعكس — وغيرُه لا يُرسَل له شيءٌ منها
+        ] + (SupplierBillMode::paysFromChosenAccount($bid) ? ['saudPurchases' => [
+            'banks' => SupplierPayments::bankOptions($bid),
             'bank_account_id' => $invoice->bank_account_id ? (string) $invoice->bank_account_id : null,
-            'payments' => SaudPurchases::payments($invoice),
+            'payments' => SupplierPayments::payments($invoice),
             'category' => SaudPurchases::CATEGORY,
+        ]] : [])
+        // ولمتجرٍ اختار طريقتَه: الطريقةُ وعكسُ الدفعات، وسداداتُ التسوية الشهرية تُقرأ من الدفتر (تُعكس من صفحة التسوية)
+        + ($chosen ? ['supplierBills' => [
+            'mode' => SupplierBillMode::chosen($bid),
+            'canReverse' => (bool) (auth()->user()?->may(Permissions::INVOICE_PAY) && auth()->user()?->may(Permissions::JOURNAL_REVERSE)),
+            'payments' => SupplierPayments::payments($invoice),
         ]] : []));
     }
 
@@ -365,10 +417,17 @@ class SupplierInvoiceController extends Controller
             'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
             'approve_now' => ['nullable', 'boolean'],
             'override_reason' => ['nullable', 'string', 'max:200'],
-        ], [
+        ] + $this->natureRules($bid), [
             'purchase_order_id.exists' => __('أمر الشراء ليس لهذا المورّد'),
             'purchase_order_id.unique' => __('هذا الأمر مفوتَرٌ بسندٍ سابق'),
         ]);
+
+        // وطبيعةُ الشراء وما يتبعها — لمتجرٍ اختار طريقتَه وحده؛ وغيرُه لا يُقرأ منها شيء
+        try {
+            $data = $this->natureData($bid, $data);
+        } catch (RuntimeException $e) {
+            return back()->withInput()->withErrors(['purchase_nature' => $e->getMessage()]);
+        }
 
         /*
          * السند الواحد لا يُدخَل مرّتين.
@@ -388,7 +447,7 @@ class SupplierInvoiceController extends Controller
         }
 
         // يُقرأ قبل رفع المرفق: طلبٌ مرفوضٌ لا يترك ملفًّا بلا صفّ — ولغير سعود لا يُقرأ شيء
-        $saudPay = SaudPurchases::allowed($bid) && $request->boolean('approve_now')
+        $saudPay = SupplierBillMode::paysFromChosenAccount($bid) && $request->boolean('approve_now')
             ? $this->saudPayAtApproval($request) : [];
 
         $stored = null;
@@ -428,9 +487,9 @@ class SupplierInvoiceController extends Controller
 
                 // الاعتمادُ الفوريّ يشترط العرضَ والاعتمادَ معًا كمسار الاعتماد؛ ومن لا يملكهما يُحفظ سندُه معلَّقًا كما كان
                 if ($request->boolean('approve_now') && auth()->user()?->may(Permissions::INVOICE_VIEW) && auth()->user()?->may(Permissions::INVOICE_APPROVE)) {
-                    // ولمتجر سعود وحده: البنكُ والسدادُ عند الاعتماد — انظر `SaudPurchases::approve`
-                    if (SaudPurchases::allowed($bid)) {
-                        SaudPurchases::approve($invoice, auth()->user(), $request->input('override_reason'), $saudPay);
+                    // ولمتجر سعود وللصرف المباشر: البنكُ والسدادُ عند الاعتماد — انظر `SupplierPayments::approve`
+                    if (SupplierBillMode::paysFromChosenAccount($bid)) {
+                        SupplierPayments::approve($invoice, auth()->user(), $request->input('override_reason'), $saudPay);
                     } else {
                         SupplierInvoices::approve($invoice, auth()->user(), $request->input('override_reason'));
                     }
@@ -454,6 +513,94 @@ class SupplierInvoiceController extends Controller
         ]);
     }
 
+    /**
+     * مشترياتٌ مخزونيّة بسند — بنودُها (منتج، كمّيّة، تكلفة، خصم) وفرعٌ ومورّد: يُنشأ أمرٌ مباشرٌ مع السند في معاملة (`StockPurchases`).
+     *
+     * لا قيدَ ولا رفَّ هنا: الاستلامُ المعتمَد يغيّر الرفَّ والتكلفة، واعتمادُ السند يُفرغ «مستلمة بلا فاتورة»، والسدادُ بعدهما.
+     * ولمتجرٍ اختار طريقتَه وحده؛ وغيرُه يُردّ برسالة.
+     */
+    public function storeStock(Request $request)
+    {
+        if (! auth()->user()?->may(Permissions::INVOICE_CREATE)) {
+            abort(403);
+        }
+
+        $bid = $this->bid();
+
+        $data = $request->validate([
+            'supplier_id' => ['required', 'integer'],
+            'branch_id' => ['required', 'integer'],
+            'supplier_ref' => ['required', 'string', 'max:60'],
+            'issued_at' => ['required', 'date'],
+            'due_at' => ['nullable', 'date', 'after_or_equal:issued_at'],
+            'tax_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'notes' => ['nullable', 'string', 'max:1000'],
+            'items' => ['required', 'array', 'min:1', 'max:200'],
+            'items.*.product_id' => ['required', 'integer'],
+            'items.*.quantity' => ['required', 'integer', 'min:1'],
+            'items.*.cost' => ['required', 'numeric', 'min:0.001'],
+            'items.*.discount' => ['nullable', 'numeric', 'min:0'],
+        ], [
+            'items.required' => __('أضف صنفًا واحدًا على الأقل'),
+            'items.min' => __('أضف صنفًا واحدًا على الأقل'),
+            'items.*.quantity.min' => __('الكمية يجب أن تكون أكبر من صفر'),
+        ], [
+            'items.*.quantity' => __('الكمية'),
+            'items.*.cost' => __('تكلفة الوحدة'),
+            'items.*.discount' => __('خصم البند'),
+        ]);
+
+        try {
+            $invoice = StockPurchases::create($bid, $data, auth()->user());
+        } catch (RuntimeException $e) {
+            return back()->withInput()->withErrors(['items' => $e->getMessage()]);
+        }
+
+        return back()->with('toast', [
+            'msg' => __('سُجّل السند — بانتظار الاعتماد'),
+            'type' => 'success',
+            'invoice_id' => $invoice->id,
+        ]);
+    }
+
+    /**
+     * قواعدُ طبيعة الشراء — الفرعُ والصنفُ من هذا المتجر وحده.
+     *
+     * @return array<string, array<int, mixed>>
+     */
+    private function natureRules(int $bid): array
+    {
+        return [
+            'purchase_nature' => ['nullable', Rule::in(SupplierBillNature::ALL)],
+            'expense_type' => ['nullable', 'string', 'max:255'],
+            'branch_id' => ['nullable', Rule::exists('branches', 'id')->where('business_id', $bid)],
+            'product_id' => ['nullable', Rule::exists('products', 'id')->where('business_id', $bid)->whereNull('deleted_at')],
+        ];
+    }
+
+    /**
+     * يُبقي حقولَ الطبيعة إن سُمّيت طبيعة، ويتحقّق من لزومها — وإلّا يُسقطها فيبقى السندُ كما كان حرفًا.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     *
+     * @throws RuntimeException
+     */
+    private function natureData(int $bid, array $data): array
+    {
+        if (empty($data['purchase_nature'])) {
+            foreach (['purchase_nature', 'expense_type', 'branch_id', 'product_id'] as $k) {
+                unset($data[$k]);
+            }
+
+            return $data;
+        }
+
+        SupplierBillNature::assertValid($bid, $data);
+
+        return $data;
+    }
+
     /** اعتمادُ السند — وهنا وحدَه تنشأ الذمّة */
     public function approve(Request $request, $id)
     {
@@ -462,17 +609,37 @@ class SupplierInvoiceController extends Controller
             abort(403);
         }
 
-        $data = $request->validate(['override_reason' => ['nullable', 'string', 'max:200']]);
+        $data = $request->validate(['override_reason' => ['nullable', 'string', 'max:200']] + $this->natureRules($this->bid()));
         $invoice = SupplierInvoice::where('business_id', $this->bid())->findOrFail($id);
 
-        // متجرُ سعود وحده: البنكُ والسدادُ عند الاعتماد (`SaudPurchases`) — وغيرُه كما كان حرفًا
-        if (SaudPurchases::allowed($this->bid())) {
+        // سندٌ بلا طبيعةٍ يُصنَّف عند اعتماده إن سُمّيت — ومن سُمّيت له طبيعةٌ لا تتبدّل صامتةً
+        if (! empty($data['purchase_nature']) && $invoice->approval_status === SupplierInvoices::PENDING && $invoice->purchase_nature === null) {
+            try {
+                $classified = $this->natureData($this->bid(), $data + ['purchase_order_id' => $invoice->purchase_order_id]);
+            } catch (RuntimeException $e) {
+                return back()->withErrors(['approve' => $e->getMessage()]);
+            }
+
+            $invoice->update([
+                'purchase_nature' => $classified['purchase_nature'],
+                'expense_type' => $classified['purchase_nature'] === SupplierBillNature::OPERATING ? ($classified['expense_type'] ?? null) : null,
+                'branch_id' => $classified['branch_id'] ?? null,
+                'product_id' => $classified['product_id'] ?? null,
+            ]);
+        }
+
+        // متجرُ سعود والصرفُ المباشر: البنكُ والسدادُ عند الاعتماد (`SupplierPayments`) — وغيرُه كما كان حرفًا
+        if (SupplierBillMode::paysFromChosenAccount($this->bid())) {
             $pay = $this->saudPayAtApproval($request);
 
             try {
-                SaudPurchases::approve($invoice, auth()->user(), $data['override_reason'] ?? null, $pay);
+                SupplierPayments::approve($invoice, auth()->user(), $data['override_reason'] ?? null, $pay, $replayed);
             } catch (RuntimeException $e) {
                 return back()->withErrors(['approve' => $e->getMessage()]);
+            }
+
+            if ($replayed) {
+                return back()->with('toast', ['msg' => __('هذا السداد سُجّل من قبل — لم يُقيَّد ثانيةً.'), 'type' => 'info']);
             }
 
             return back()->with('toast', [
@@ -606,10 +773,10 @@ class SupplierInvoiceController extends Controller
          * يُسأل أوّلًا، ويُجاب بما أُجيب به أوّلَ مرّة. ويُسأل ثانيةً تحت القفل لمن وصلا معًا.
          */
         // ولمتجر سعود وحده: البنكُ المختار داخلَ البصمة (`SaudPurchases::fingerprint`) — وغيرُه بصمةُ main حرفًا
-        $saud = SaudPurchases::allowed($bid);
+        $saud = SupplierBillMode::paysFromChosenAccount($bid);
         $saudBank = $saud ? $request->validate(['bank_account_id' => ['nullable', 'integer']])['bank_account_id'] ?? null : null;
         $fingerprint = $saud
-            ? SaudPurchases::fingerprint($bid, (int) $invoice->id, $amount, Carbon::parse($data['paid_at']), $data['from'], $saudBank)
+            ? SupplierPayments::fingerprint($bid, (int) $invoice->id, $amount, Carbon::parse($data['paid_at']), $data['from'], $saudBank)
             : self::fingerprint($bid, $invoice, $amount, $data);
 
         if (($written = self::written($bid, $requestKey, $fingerprint)) !== null) {
@@ -640,7 +807,7 @@ class SupplierInvoiceController extends Controller
         if ($saud) {
             // والمفتاحُ نفسُه يُسأل ثانيةً تحت قفل المتجر والسند داخل `SaudPurchases::pay` — بآليّة main نفسِها
             try {
-                $entry = SaudPurchases::pay($invoice, $amount, Carbon::parse($data['paid_at']), $data['from'],
+                $entry = SupplierPayments::pay($invoice, $amount, Carbon::parse($data['paid_at']), $data['from'],
                     $saudBank, auth()->user(), $requestKey, $replayed);
             } catch (RuntimeException $e) {
                 return back()->withErrors(['amount' => $e->getMessage()]);
@@ -682,6 +849,9 @@ class SupplierInvoiceController extends Controller
                  */
                 $locked = SupplierInvoice::where('business_id', $bid)
                     ->lockForUpdate()->findOrFail($invoice->id);
+
+                // مخزونيٌّ لم تُستلم بضاعتُه لا يُسدَّد — ولا أثر لهذا على سندٍ غير مصنَّف
+                SupplierPayments::assertPayable($locked);
 
                 /*
                  * ═══ والطلبُ نفسُه مرّتين — يُكتب مرّة ═══
@@ -742,7 +912,7 @@ class SupplierInvoiceController extends Controller
     }
 
     /**
-     * عكسُ دفعةٍ على سند — لمتجر سعود وحده (`SaudPurchases::reversePayment`).
+     * عكسُ دفعةٍ على سند — لمتجر اختار طريقتَه ولمتجر سعود (`SupplierPayments::reversePayment`)، وغيرُه 404.
      *
      * يعود المالُ إلى البنك الذي خرج منه بقيدٍ يعكس قيدَ السداد، ويبقى الاثنان في الدفتر.
      */
@@ -758,7 +928,7 @@ class SupplierInvoiceController extends Controller
         }
 
         $bid = $this->bid();
-        abort_unless(SaudPurchases::allowed($bid), 404);
+        abort_unless(SupplierBillMode::canReversePayments($bid), 404);
 
         $data = $request->validate(['reason' => ['required', 'string', 'max:200']], [], [
             'reason' => __('سبب العكس'),
@@ -767,7 +937,7 @@ class SupplierInvoiceController extends Controller
         $invoice = SupplierInvoice::where('business_id', $bid)->findOrFail($id);
 
         try {
-            SaudPurchases::reversePayment($invoice, (int) $entry, $data['reason'], auth()->user());
+            SupplierPayments::reversePayment($invoice, (int) $entry, $data['reason'], auth()->user());
         } catch (RuntimeException $e) {
             return back()->withErrors(['amount' => $e->getMessage()]);
         }
@@ -788,6 +958,7 @@ class SupplierInvoiceController extends Controller
             'bank_account_id' => ['nullable', 'integer'],
             'pay_amount' => ['nullable', 'numeric', 'min:0.001'],
             'request_key' => ['nullable', 'string', 'max:64'],
+            'pay_at' => ['nullable', 'date'],
         ]);
 
         return [
@@ -796,6 +967,7 @@ class SupplierInvoiceController extends Controller
             'bank_account_id' => isset($data['bank_account_id']) ? (int) $data['bank_account_id'] : null,
             'amount' => isset($data['pay_amount']) ? (string) $data['pay_amount'] : null,
             'request_key' => $data['request_key'] ?? null,
+            'paid_at' => $data['pay_at'] ?? null,
         ];
     }
 
@@ -878,5 +1050,22 @@ class SupplierInvoiceController extends Controller
         Activity::log('deleted', 'حذف السند: '.$invoice->supplier_ref, ['subject_id' => $invoice->id]);
 
         return back()->with('toast', ['msg' => __('حُذف السند'), 'type' => 'warning']);
+    }
+
+    /**
+     * حالةُ المطابقة وملاحظاتُها كما تُعرض.
+     *
+     * السندُ المنتظِرُ يُقرأ من الحال الآن بلغة المستخدم الحاليّة: ما خُزّن عند كتابته بلغة كاتبه ويصير قديمًا إن وصل استلام بعده
+     * («تم استلام 0 من 10» والبضاعة وصلت). أمّا ما بُتّ فيه (معتمد/مرفوض/ملغى) فيبقى ما خُزّن عند البتّ — تاريخٌ لا يُعاد حسابه.
+     *
+     * @return array{status: ?string, notes: list<string>}
+     */
+    private static function matching(SupplierInvoice $i): array
+    {
+        if ($i->approval_status === SupplierInvoices::PENDING) {
+            return SupplierInvoices::match($i);
+        }
+
+        return ['status' => $i->match_status, 'notes' => array_values(array_filter(explode("\n", (string) $i->match_notes)))];
     }
 }

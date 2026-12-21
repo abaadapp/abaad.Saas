@@ -98,7 +98,10 @@ class TenantTables
         // وطلباتُ التزويد قبل سنداتها، والسنداتُ قبل أسطرها — مفتاحُ كلٍّ يشير إلى ما قبله
         'branch_supply_requests', 'branch_supply_request_lines',
         'branch_transfers', 'branch_transfer_lines', 'branch_operation_events',
+        // التسويةُ الشهريّة قبل السندات (السندُ يشير إليها)، ودفعاتُها وسطورُها بعد السندات والقيود
+        'supplier_settlements',
         'purchase_orders', 'purchase_order_items', 'supplier_invoices',
+        'supplier_settlement_payments', 'supplier_settlement_payment_lines',
         'goods_receipt_notes', 'goods_receipt_note_items',
         /*
          * ونسخُ شروط المتجر قبل الطلبات: الطلبُ يشير إلى النسخة التي وافق
@@ -294,6 +297,7 @@ class TenantTables
         'season_product' => ['seasons', 'season_id'],
         'delivery_note_items' => ['delivery_notes', 'delivery_note_id'],
         'goods_receipt_note_items' => ['goods_receipt_notes', 'goods_receipt_note_id'],
+        'supplier_settlement_payment_lines' => ['supplier_settlement_payments', 'payment_id'],
         'journal_lines' => ['journal_entries', 'journal_entry_id'],
         'custom_order_fields' => ['custom_order_templates', 'template_id'],
         'custom_order_field_options' => ['custom_order_fields', 'field_id'],

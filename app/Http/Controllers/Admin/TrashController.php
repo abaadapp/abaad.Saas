@@ -10,6 +10,7 @@ use App\Models\Business;
 use App\Models\Customer;
 use App\Models\Expense;
 use App\Models\Product;
+use App\Models\StockAdjustment;
 use App\Support\Activity;
 use App\Support\Books;
 use App\Support\BooksPeriod;
@@ -130,7 +131,7 @@ class TrashController extends Controller
                     ->orWhere('expenses.method', StockLosses::EXPENSE_METHOD));
             } elseif ($type === 'product') {
                 // وصنفٌ بِيع لبوتيك لا يُمحى (`BoutiqueHistory::productRefusal`) — فلا يُخفى بانقضاء المهلة
-                $q->where(fn ($w) => $w->where('deleted_at', '>=', $since)->orWhereRaw(\App\Support\BoutiqueHistory::productSoldSql()));
+                $q->where(fn ($w) => $w->where('deleted_at', '>=', $since)->orWhereRaw(\App\Support\BoutiqueHistory::productSoldSql())->orWhereRaw(self::productKeptSql()));
             } elseif (in_array($type, self::PURGEABLE, true)) {
                 $q->where('deleted_at', '>=', $since);
             }
@@ -482,6 +483,63 @@ class TrashController extends Controller
 
             return;
         }
+
+        /*
+         * وصنفٌ ما زال له رصيدٌ أو سجلُّ تسويات لا يُمحى — يُسأل تحت قفل الرفّ.
+         *
+         * المحوُ كان يمحو الصنفَ ورصيدَه في الفروع وصفوفَ تسوياته (تسلسلُ المفتاح)، ويترك قيودَها ومصروفاتِها
+         * ولا يكتب قيدًا لما بقي من رصيده: حسابُ المخزون يحمل قيمةَ صنفٍ لا وجود له (٤٠٫٠٠٠ بعد تلفِ قطعتين من عشر).
+         * فمن عليه رصيدٌ يُشطب أوّلًا من شاشة تسويات المخزون (قيدُه ومصروفُه)، ثمّ يُمحى؛ ومن له سجلُّ تسويات
+         * يبقى في المحذوفات بسجلّه كمصروفٍ كُتب له قيد. والأمرُ المجدول يمرّ من هنا: ما رُفض يبقى ولا يُمحى بعد ٩٠ يومًا.
+         */
+        if ($type === 'product') {
+            DB::transaction(function () use ($row) {
+                // قفلُ الرفّ العاديّ (`StockLedger::lockShelves`) لا يرى المحذوفات (`SoftDeletes`) — فيُقفل صفُّ الصنف هنا بعينه،
+                // ولا يُمسّ المتجر: المحوُ لا يكتب قيدًا، فلا تقاطعَ مع ترتيب الأقفال (الرفوف ← المتجر)
+                $fresh = Product::withTrashed()->where('business_id', $row->business_id)->whereKey($row->id)->lockForUpdate()->first();
+                if (! $fresh) {
+                    return;
+                }
+                if ($why = self::productPurgeRefusal($fresh)) {
+                    throw new DomainException($why);
+                }
+                self::eraseRow('product', $fresh);
+            });
+
+            return;
+        }
+
+        self::eraseRow($type, $row);
+    }
+
+    /** لماذا لا يُمحى هذا الصنفُ نهائيًّا الآن؟ — null إن جاز محوُه */
+    public static function productPurgeRefusal(Product $product): ?string
+    {
+        $stock = (int) $product->quantity;
+        $shelves = (int) BranchStock::where('product_id', $product->id)->where('quantity', '!=', 0)->count();
+
+        if ($stock !== 0 || $shelves > 0) {
+            return __('«:name» ما زال له رصيدٌ في المخزون — لا يُمحى نهائيًّا. استعدْه واشطب رصيده من «تسويات المخزون» (يُقيَّد فاقدُه ومصروفُه)، ثمّ احذفه ومُحَه.', ['name' => $product->name]);
+        }
+
+        if (StockAdjustment::where('product_id', $product->id)->exists()) {
+            return __('«:name» له سجلُّ تسويات مخزونٍ بقيودها ومصروفاتها — لا يُمحى نهائيًّا، ويبقى في المحذوفات بسجلّه.', ['name' => $product->name]);
+        }
+
+        return null;
+    }
+
+    /** الشرطُ نفسُه في استعلام — لشاشة المحذوفات: ما لا يُمحى لا يُخفى بانقضاء المهلة */
+    public static function productKeptSql(string $alias = 'products'): string
+    {
+        return "({$alias}.quantity <> 0"
+            ." OR EXISTS (SELECT 1 FROM branch_stocks bs WHERE bs.product_id = {$alias}.id AND bs.quantity <> 0)"
+            ." OR EXISTS (SELECT 1 FROM stock_adjustments sa WHERE sa.product_id = {$alias}.id))";
+    }
+
+    /** المحوُ الفعليّ بعد أن تقرّر جوازُه — ملفّاتُ الصنف ورصيدُه ثمّ الصفّ */
+    private static function eraseRow(string $type, $row): void
+    {
 
         /*
          * القيمة الخام لا المقروءة: `Product::getImageAttribute` يردّ رابطًا

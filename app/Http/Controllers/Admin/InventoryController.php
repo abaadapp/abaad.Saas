@@ -94,19 +94,6 @@ class InventoryController extends Controller
         $serial = 0;
 
         /*
-         * دفتر الفروع يُقرأ مرّةً واحدة قبل الحلقة.
-         *
-         * كان `bookOf` يُنادى لكلّ صنف، وهي تُنادي `books` التي تُحمّل كلّ
-         * صفوف الفروع وكلّ منتجات النشاط في كلّ مرّة: جردُ خمسمئة صنفٍ
-         * خمسمئة قراءةٍ كاملة للجدولين. وكلّ صنفٍ يُقرأ مرّةً واحدة في
-         * الحلقة، فلا يُبطل التغييرُ اللاحق قراءةً سابقة.
-         *
-         * والقاعدة نفسها التي تطبّقها `books`: منتجٌ لا صفَّ فرعٍ له رصيدُه
-         * كلّه في الفرع الأوّل.
-         */
-        $books = \App\Models\BranchStock::books($this->bid());
-
-        /*
          * الجرد معاملةٌ واحدة.
          *
          * كانت الحلقة تكتب ثلاث كتاباتٍ لكلّ صنفٍ بلا غلاف: انقطاعٌ في
@@ -114,7 +101,7 @@ class InventoryController extends Controller
          * يقول أين وقف. والجرد هو اللحظة التي يقرّر فيها التاجر أيثق
          * بأرقام المخزون أم لا.
          */
-        DB::transaction(function () use ($data, $branch, $books, $loss, &$adjusted, &$shortage, &$surplus, &$rows, &$serial) {
+        DB::transaction(function () use ($data, $branch, $loss, &$adjusted, &$shortage, &$surplus, &$rows, &$serial) {
             /*
              * الرفوفُ ثمّ المتجرُ قبل أوّل كتابة — ترتيبُ الأقفال المعتمد (`StockLedger::lockShelves`).
              *
@@ -125,6 +112,23 @@ class InventoryController extends Controller
             \App\Support\StockLedger::lockShelves($this->bid(), collect($data['counts'])->reject(fn ($c) => $c === null || $c === '')->keys()->all());
             \App\Models\Business::whereKey($this->bid())->lockForUpdate()->first();
             $serial = (int) substr(\App\Models\StockAdjustment::nextNumber($this->bid()), 3);
+
+            /*
+             * دفتر الفروع يُقرأ مرّةً واحدة قبل الحلقة — وبعد الأقفال لا قبلها.
+             *
+             * كان يُقرأ قبل المعاملة: جردان متزامنان لعدٍّ واحد (تبويبان، إعادة إرسال) يقرأ كلٌّ ١٠
+             * ويحسب +٤ فيُطبَّقان معًا فيصير الرصيد ١٨ والمعدود ١٤ وقيدُ المخزون ٤٠ لا ٢٠ — والميزانُ
+             * متوازنٌ فلا يكشفه شيء. بعد القفل يجد الثاني الفرقَ صفرًا فلا يكتب شيئًا.
+             *
+             * كان `bookOf` يُنادى لكلّ صنف، وهي تُنادي `books` التي تُحمّل كلّ
+             * صفوف الفروع وكلّ منتجات النشاط في كلّ مرّة: جردُ خمسمئة صنفٍ
+             * خمسمئة قراءةٍ كاملة للجدولين. وكلّ صنفٍ يُقرأ مرّةً واحدة في
+             * الحلقة، فلا يُبطل التغييرُ اللاحق قراءةً سابقة.
+             *
+             * والقاعدة نفسها التي تطبّقها `books`: منتجٌ لا صفَّ فرعٍ له رصيدُه
+             * كلّه في الفرع الأوّل.
+             */
+            $books = \App\Models\BranchStock::books($this->bid());
 
             foreach ($data['counts'] as $productId => $counted) {
                 if ($counted === null || $counted === '') {

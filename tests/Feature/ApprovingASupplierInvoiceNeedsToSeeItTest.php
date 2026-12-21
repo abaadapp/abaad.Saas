@@ -80,4 +80,34 @@ class ApprovingASupplierInvoiceNeedsToSeeItTest extends TestCase
 
         $this->assertSame(SupplierInvoices::PENDING, $this->invoice->fresh()->approval_status);
     }
+
+    /** @return array<string, mixed> */
+    private function newInvoice(string $ref): array
+    {
+        return [
+            'supplier_id' => $this->invoice->supplier_id, 'supplier_ref' => $ref,
+            'issued_at' => now()->toDateString(), 'subtotal' => 50, 'tax' => 0, 'approve_now' => true,
+        ];
+    }
+
+    public function test_save_and_approve_now_without_view_saves_pending_and_posts_no_debt(): void
+    {
+        $user = $this->staff([Permissions::INVOICE_CREATE, Permissions::INVOICE_APPROVE], 'd@abaad.om');
+
+        $this->actingAs($user)->post(route('admin.purchases.invoices.store'), $this->newInvoice('NOW-1'));
+
+        $this->assertSame(SupplierInvoices::PENDING, SupplierInvoice::where('supplier_ref', 'NOW-1')->firstOrFail()->approval_status);
+        $this->assertSame(0.0, Ledger::balance($this->business->id, 'payable'));
+    }
+
+    public function test_save_and_approve_now_with_create_view_and_approve_is_approved(): void
+    {
+        $user = $this->staff([Permissions::INVOICE_CREATE, Permissions::INVOICE_VIEW, Permissions::INVOICE_APPROVE], 'e@abaad.om');
+
+        $this->actingAs($user)->post(route('admin.purchases.invoices.store'), $this->newInvoice('NOW-2'))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(SupplierInvoices::APPROVED, SupplierInvoice::where('supplier_ref', 'NOW-2')->firstOrFail()->approval_status);
+        $this->assertSame(50.0, Ledger::balance($this->business->id, 'payable'));
+    }
 }

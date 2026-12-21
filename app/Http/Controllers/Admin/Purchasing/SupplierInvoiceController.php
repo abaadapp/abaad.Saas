@@ -426,7 +426,8 @@ class SupplierInvoiceController extends Controller
 
                 $invoice = SupplierInvoices::create($bid, $data, auth()->user());
 
-                if ($request->boolean('approve_now') && auth()->user()?->may(Permissions::INVOICE_APPROVE)) {
+                // الاعتمادُ الفوريّ يشترط العرضَ والاعتمادَ معًا كمسار الاعتماد؛ ومن لا يملكهما يُحفظ سندُه معلَّقًا كما كان
+                if ($request->boolean('approve_now') && auth()->user()?->may(Permissions::INVOICE_VIEW) && auth()->user()?->may(Permissions::INVOICE_APPROVE)) {
                     // ولمتجر سعود وحده: البنكُ والسدادُ عند الاعتماد — انظر `SaudPurchases::approve`
                     if (SaudPurchases::allowed($bid)) {
                         SaudPurchases::approve($invoice, auth()->user(), $request->input('override_reason'), $saudPay);

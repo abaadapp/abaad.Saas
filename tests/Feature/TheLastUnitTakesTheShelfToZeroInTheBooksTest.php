@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\ActivityLog;
 use App\Models\Branch;
+use App\Models\Business;
 use App\Models\JournalEntry;
 use App\Models\Order;
 use App\Models\Product;
@@ -11,8 +12,10 @@ use App\Models\PurchaseOrder;
 use App\Support\CostsAndLosses;
 use App\Support\Demo;
 use App\Support\GoodsReceipts;
+use App\Support\Ledger;
 use App\Support\ReportingPeriod;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\Support\ReceiptDefectsScenario;
 use Tests\TestCase;
 
@@ -294,5 +297,56 @@ class TheLastUnitTakesTheShelfToZeroInTheBooksTest extends TestCase
         $this->assertSame(0, $this->roundingEntries(), 'لا سطرَ حين الفرقُ صفر');
         $this->sellOnTill($p, 3);
         $this->assertShelfEmptiedExactly(9.000);
+    }
+
+    /* ═══════════ الحسابُ يُبنى عند أوّل حاجةٍ وحدَها ═══════════ */
+
+    /** @return list<string> الدليلُ كما يُقرأ: رمزٌ واسمٌ ونوعٌ وطبيعةٌ ومفتاحٌ وأبٌ */
+    private function chartOf(int $businessId): array
+    {
+        return DB::table('accounts as a')->leftJoin('accounts as p', 'p.id', '=', 'a.parent_id')->where('a.business_id', $businessId)
+            ->orderBy('a.code')->get(['a.code', 'a.name', 'a.type', 'a.normal_side', 'a.system_key', 'p.code as parent'])
+            ->map(fn ($r) => implode('|', (array) $r))->all();
+    }
+
+    public function test_a_shop_that_never_rounds_keeps_the_default_chart_exactly(): void
+    {
+        $this->assertNotContains('purchase_rounding', collect(Ledger::DEFAULT_CHART)->flatMap(fn ($g) => array_column($g[5], 4))->all(), 'لا يدخل الشجرةَ الافتراضيّة');
+
+        $p = $this->makeProduct(true);
+        $this->receiveOrder($this->boxOrder($p, 1, 9.000, 3));
+        $this->sellOnTill($p, 3);
+
+        $fresh = Business::create(['name' => 'متجرٌ جديد', 'type' => 'عام', 'status' => 'نشط']);
+        Ledger::seedChart($fresh->id);
+        $this->assertSame($this->chartOf($fresh->id), $this->chartOf($this->shop->id), 'دليلُ متجرٍ لم يقرّب = الدليلُ الافتراضيّ حرفًا');
+        $this->assertNull(Ledger::account($this->shop->id, 'purchase_rounding'), 'ولا يبنيه الاستدراكُ العامّ');
+    }
+
+    public function test_the_first_rounding_builds_the_account_once_under_expenses(): void
+    {
+        $p = $this->makeProduct(true);
+        $this->receiveOrder($this->boxOrder($p, 1, 10.000, 3));
+        $this->receiveOrder($this->boxOrder($p, 1, 10.000, 7));
+
+        $rows = DB::table('accounts as a')->join('accounts as p', 'p.id', '=', 'a.parent_id')
+            ->where('a.business_id', $this->shop->id)->where('a.system_key', 'purchase_rounding')
+            ->get(['a.code', 'a.name', 'a.type', 'a.normal_side', 'p.code as parent']);
+        $this->assertCount(1, $rows);
+        $this->assertSame(['5910', 'فروق تقريب المشتريات', 'مصروف', 'debit', '5'], array_values((array) $rows[0]));
+        $this->assertSame(2, $this->roundingEntries());
+    }
+
+    public function test_a_code_the_merchant_took_by_hand_pushes_the_account_to_a_free_code(): void
+    {
+        $parent = DB::table('accounts')->where('business_id', $this->shop->id)->where('code', '5')->value('id');
+        DB::table('accounts')->insert(['business_id' => $this->shop->id, 'parent_id' => $parent, 'code' => '5910', 'name' => 'ضيافة', 'type' => 'مصروف', 'normal_side' => 'debit', 'active' => true, 'created_at' => now(), 'updated_at' => now()]);
+
+        $p = $this->makeProduct(true);
+        $this->receiveOrder($this->boxOrder($p, 1, 10.000, 3));
+
+        $this->assertSame('5910-1', DB::table('accounts')->where('business_id', $this->shop->id)->where('system_key', 'purchase_rounding')->value('code'));
+        $this->assertSame(0.0, round((float) DB::table('journal_lines')->where('account_id', DB::table('accounts')->where('business_id', $this->shop->id)->where('code', '5910')->value('id'))->sum('debit'), 3), 'حسابُ التاجر لا يُمسّ');
+        $this->assertSame(0.001, $this->bal('purchase_rounding'));
     }
 }

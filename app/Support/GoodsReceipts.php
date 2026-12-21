@@ -404,12 +404,14 @@ final class GoodsReceipts
             $rounding = round($rounding, 3);
 
             if ($rounding != 0.0) {
+                // يُبنى عند أوّل حاجة وحدَها، تحت قفل المتجر المأخوذ في رأس المعاملة — انظر `Ledger::onDemand`
+                $roundingAccount = Ledger::onDemand((int) $locked->business_id, 'purchase_rounding');
                 Ledger::post(
                     $locked->business_id,
                     __('فرق تقريب استلام — ').$locked->number,
                     $rounding > 0
-                        ? [['account' => 'inventory', 'debit' => $rounding], ['account' => 'purchase_rounding', 'credit' => $rounding]]
-                        : [['account' => 'purchase_rounding', 'debit' => -$rounding], ['account' => 'inventory', 'credit' => -$rounding]],
+                        ? [['account' => 'inventory', 'debit' => $rounding], ['account' => $roundingAccount, 'credit' => $rounding]]
+                        : [['account' => $roundingAccount, 'debit' => -$rounding], ['account' => 'inventory', 'credit' => -$rounding]],
                     Carbon::parse($locked->received_at ?? now()),
                     self::ROUNDING_SOURCE,
                     $locked->branch_id,

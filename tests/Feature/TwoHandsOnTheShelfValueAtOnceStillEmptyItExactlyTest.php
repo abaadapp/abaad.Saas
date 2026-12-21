@@ -42,6 +42,9 @@ class TwoHandsOnTheShelfValueAtOnceStillEmptyItExactlyTest extends TestCase
 
     private const SLOW = 'App\Models\JournalEntry::created(function () { usleep(400000); });';
 
+    /** يُمسك الاستلامُ أقفالَه ثانيتين قبل الإيداع — نافذةٌ يقرأ فيها البيعُ تكلفتَه القديمة ثمّ ينتظر القفل */
+    private const HOLD = 'App\Models\JournalEntry::created(function () { usleep(2000000); });';
+
     private const APPROVE = <<<'PHP'
 App\Support\GoodsReceipts::approve(App\Models\GoodsReceiptNote::findOrFail($ids['notes'][$hand]), App\Models\User::findOrFail($ids['owner']));
 return 'approved';
@@ -87,7 +90,9 @@ PHP;
 
     private function bal(string $key): float
     {
-        return round((float) Ledger::account($this->shop->id, $key)->balance(), 3);
+        $account = Ledger::account($this->shop->id, $key);
+
+        return $account ? round((float) $account->balance(), 3) : 0.0;
     }
 
     private function sellTheRest(): void
@@ -117,16 +122,36 @@ PHP;
 
         $this->assertSame(['approved', 'approved'], $outs);
         $this->assertSame(10, (int) $this->product->fresh()->quantity);
+        $this->assertSame(1, DB::table('accounts')->where('business_id', $this->shop->id)->where('system_key', 'purchase_rounding')->count(), 'أوّلُ استلامين معًا يبنيان حسابَ التقريب مرّةً');
         $this->sellTheRest();
         $this->assertShelfEmptiedExactly(20.000);
     }
 
-    public function test_a_receipt_and_a_till_sale_of_the_same_product_at_once_still_empty_the_shelf_exactly(): void
+    public function test_a_till_sale_that_priced_before_a_receipt_reprices_the_shelf_measures_the_existing_stale_cost_defect(): void
     {
         GoodsReceipts::approve($this->pendingBox(10.000, 3), $this->owner);
         $second = $this->pendingBox(11.000, 3);
 
+        /*
+         * ═══ قياسُ عطبٍ قائمٍ في باب البيع — لا في هذا الإصلاح، ولا يُصلَح هنا ═══
+         *
+         * `SaleLines::priceItems` يقرأ تكلفةَ الصنف (لقطةَ البند) **قبل** `lockShelves`. والترتيبُ هنا مفروضٌ لا متروكٌ
+         * للتوقيت: البيعُ لا يبدأ حتى يرى الاستلامَ ممسكًا رفوفَه في `pg_locks`، والاستلامُ يُبقي أقفالَه ثانيتين قبل
+         * الإيداع (`HOLD`) — فيقرأ البيعُ التكلفةَ القديمة (غيرُ المودَع لا يُرى) ثمّ ينتظر القفلَ حتى يُودَع الاستلام.
+         *
+         * الاستلامُ يعيد تسعيرَ الرفّ 3.333 ← 3.500 ويكتب قيمتَه الحاملة صحيحةً تحت قفله، والبيعُ يُخرج حبّتين بلقطةٍ
+         * قديمة 3.333 — فيبقى في المخزون بعد بيع الكلّ 2 × (3.500 − 3.333) = 0.334 فرقًا حقيقيًّا لا يمسّه حسابُ التقريب.
+         * ويوم يُصلَح بابُ البيع (قراءةُ التكلفة بعد القفل) ينقلب هذا القياسُ إلى 0.000 — بقرار المالك.
+         */
         $sale = <<<'PHP'
+// ينتظر حتى يمسك الاستلامُ رفوفَه (قفلُ صفوفٍ على `products` من عمليّةٍ أخرى) ولم يُودَع بعد — ثمّ يبيع
+$until = microtime(true) + 20;
+while (! Illuminate\Support\Facades\DB::selectOne("select exists(select 1 from pg_locks where relation = 'products'::regclass and mode = 'RowShareLock' and pid <> pg_backend_pid()) as held")->held) {
+    if (microtime(true) > $until) {
+        return 'receipt-never-locked';
+    }
+    usleep(20000);
+}
 auth()->setUser(App\Models\User::findOrFail($ids['owner']));
 app('session')->put('current_branch', $ids['branch']);
 $request = Illuminate\Http\Request::create('/pos/checkout', 'POST', [], [], [], ['HTTP_ACCEPT' => 'application/json', 'CONTENT_TYPE' => 'application/json', 'REMOTE_ADDR' => '127.0.0.1'],
@@ -134,29 +159,21 @@ $request = Illuminate\Http\Request::create('/pos/checkout', 'POST', [], [], [], 
 $response = app(Illuminate\Contracts\Http\Kernel::class)->handle($request);
 return (string) $response->getStatusCode();
 PHP;
-        $ids = ['owner' => $this->owner->id, 'notes' => [$second->id], 'product' => $this->product->id, 'branch' => $this->branch->id];
-        $outs = $this->raceInProcesses([self::SLOW.self::APPROVE, $sale], $ids, [], [0.0, 0.2]);
+        // اليدُ الثانية تقرأ ورقتَها بموضعها (`notes[1]`)
+        $ids = ['owner' => $this->owner->id, 'notes' => [null, $second->id], 'product' => $this->product->id, 'branch' => $this->branch->id];
+        $outs = $this->raceInProcesses([$sale, self::HOLD.self::APPROVE], $ids, [], [0.0, 0.3]);
 
-        $this->assertSame('approved', $outs[0]);
-        $this->assertSame('200', $outs[1], 'بابُ البيع سقط: '.$outs[1]);
+        $this->assertSame('200', $outs[0], 'بابُ البيع: '.$outs[0]);
+        $this->assertSame('approved', $outs[1]);
         $this->assertSame(4, (int) $this->product->fresh()->quantity);
+        $this->assertSame(3.333, (float) DB::table('order_items')->where('product_id', $this->product->id)->value('cost'), 'اللقطةُ قُرئت قبل الاستلام');
+        $this->assertSame(3.5, (float) $this->product->fresh()->cost, 'والرفُّ أُعيد تسعيرُه');
+        // التقريبُ وحدَه في حسابه: −0.001 (الربطة الأولى 9.999 من 10) + 0.001 (الثانية 11.001 من 11)
+        $this->assertSame(0.0, $this->bal('purchase_rounding'));
 
-        /*
-         * ═══ عطبٌ قائمٌ في باب البيع لا في هذا الإصلاح — يُقاس ولا يُخفى ═══
-         *
-         * `SaleLines::priceItems` يقرأ تكلفةَ الصنف (لقطةَ البند) **قبل** `lockShelves`. فإن اعتُمد استلامٌ بين القراءة
-         * والقفل خرجت الحبّتان ببطاقةٍ قديمة (3.333) من رفٍّ أُعيد تسعيرُه (3.500) — فيبقى في المخزون 2 × 0.167 = 0.334
-         * فرقًا حقيقيًّا (لا تقريبًا) لا يمسّه حسابُ التقريب. والقيمةُ الحاملة التي يكتبها الاستلامُ صحيحةٌ تحت قفله في
-         * الترتيبين: إن سبق البيعُ الاستلامَ فلا فرق، وإن سبقه الاستلامُ فالباقي هو فرقُ اللقطة القديمة وحدَه بالبيسة.
-         */
-        $snapshot = (float) DB::table('order_items')->where('product_id', $this->product->id)->value('cost');
-        $receiptFirst = DB::table('inventory_movements')->where('product_id', $this->product->id)->where('type', 'إضافة كمية')->max('id')
-            < DB::table('inventory_movements')->where('product_id', $this->product->id)->where('type', '<>', 'إضافة كمية')->min('id');
-        $stale = $receiptFirst ? round(2 * (3.500 - $snapshot), 3) : 0.0;
-
-        $this->assertLessThanOrEqual(0.004, abs($this->bal('purchase_rounding')), 'حسابُ التقريب لا يحمل إلّا بيسات');
         $this->sellTheRest();
+
         $this->assertSame(0, (int) $this->product->fresh()->quantity);
-        $this->assertSame($stale, $this->bal('inventory'), 'الباقي = فرقُ لقطة البيع القديمة وحدَه (0 إن لم تتقادم)');
+        $this->assertSame(0.334, $this->bal('inventory'), 'العطبُ القائم مقيسًا: فرقُ اللقطة القديمة وحدَه');
     }
 }

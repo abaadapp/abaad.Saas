@@ -8,11 +8,14 @@
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
 cd "$POC" && mkdir -p results
 fail=0
+# سجلّ كلّ حزمة يُحفظ بمجلّدٍ مختوم بالوقت ولا يُكتب فوقه (ضاع سجلّ فشلٍ سابق لأنّ إعادة التشغيل كتبت فوقه): results/runs/<الوقت>/
+ARCH="results/runs/$(date +%Y%m%d-%H%M%S)"; mkdir -p "$ARCH"
 # step <الاسم> <عدد النجاح المتوقَّع أو -> <الأمر…> : «-» = يكفي خروج الأمر بصفر
 step() {
   local name="$1" want="$2"; shift 2
   "$@" > "results/$name.log" 2>&1; local code=$?
   [ -f results/adonis-serve.log ] && cp results/adonis-serve.log "results/$name-adonis-serve.log" 2>/dev/null
+  cp "results/$name.log" "$ARCH/" 2>/dev/null; for f in results/$name-*; do [ -f "$f" ] && cp "$f" "$ARCH/"; done
   local got; got=$(grep -c '^PASS' "results/$name.log")
   if [ "$want" = "-" ]; then
     if [ $code -eq 0 ]; then echo "PASS  $name"; else echo "FAIL  $name  (results/$name.log)"; fail=1; fi
@@ -27,7 +30,7 @@ step() {
 php t5/oracle.php > /dev/null 2>&1 && [ -s t5/data/constants.json ] || { echo "FAIL  prereq  (t5/oracle.php لم يولِّد t5/data/constants.json)"; exit 1; }
 T4_SESSION_OWNER=shared bash "$POC/servers.sh" restart-node > /dev/null
 step t4   71 node t4/run.mjs
-step t4b  83 node t4b/run.mjs
+step t4b  85 node t4b/run.mjs
 
 T4_SESSION_OWNER=laravel bash "$POC/servers.sh" restart-node > /dev/null
 step t4c  28 node t4c/run.mjs merge

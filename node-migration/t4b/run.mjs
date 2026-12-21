@@ -59,7 +59,7 @@ async function call(base, path, jar, { method = 'GET', json = null, csrf = 'xsrf
   let page = null
   try { page = JSON.parse(text) } catch {}
   const loc = res.headers.get('location')
-  return { status: res.status, location: loc ? new URL(loc, base).pathname : null, page, t4: res.headers.get('x-t4-auth'), setCookie: res.headers.getSetCookie?.() ?? [] }
+  return { status: res.status, location: loc ? new URL(loc, base).pathname : null, page, t4: res.headers.get('x-t4-auth'), setCookie: res.headers.getSetCookie?.() ?? [], date: res.headers.get('date') }
 }
 async function login(email, { remember = false } = {}) {
   const jar = new Jar()
@@ -155,10 +155,20 @@ const restore = async () => { for (const b of ORIGINAL) await q('update branches
   const browser = jar.clone(); browser.absorb({ headers: { getSetCookie: () => r.setCookie } })
   const after = await put(L, A1.id, browser, keep(A1))
   record('K-csrf', `متصفّح استقبل كعكات AdonisJS ثم كتب على Laravel ⇒ ${after.status}`, after.status === 303)
-  const lc = (await fetch(L + '/admin/branches', { headers: { Cookie: jar.header() }, redirect: 'manual' })).headers.getSetCookie()
-  const attrs = (c) => c.split(';').slice(1).map((x) => x.trim().toLowerCase()).filter((x) => !x.startsWith('expires=')).sort().join('; ')
-  const cmp = [SC, 'XSRF-TOKEN'].map((n) => [n, attrs(lc.find((c) => c.startsWith(n + '=')) ?? ''), attrs(r.setCookie.find((c) => c.startsWith(n + '=')) ?? '')])
-  record('K-csrf', `خصائص الكعكتين (Max-Age, path, httponly, samesite) مطابقة لما يصدره Laravel`, cmp.every(([, a, b]) => a === b && a !== ''), { cmp })
+  const lres = await fetch(L + '/admin/branches', { headers: { Cookie: jar.header() }, redirect: 'manual' })
+  const lc = lres.headers.getSetCookie(), ldate = lres.headers.get('date')
+  // Max-Age = expire − time() لحظة كتابة الرأس في Symfony بينما expire حُسب لحظة إنشاء الكعكة: إن تخطّت الثانيةُ ما بينهما داخل طلب Laravel نفسه جاء 7199 (قيس: 3 من 400 طلب؛
+  // Node 7200 دائمًا — t4b/second_boundary.mjs). وExpires−Date ثابتٌ 7200 في الطرفين (400/400). فالعمر يُشتقّ من كلّ ردّ بـExpires−Date (دقيق)، ويبقى Max-Age ضمن [العمر−1، العمر] للطرفين.
+  const life = K.SESSION_LIFETIME_MIN * 60
+  const parts = (c) => Object.fromEntries(c.split(';').slice(1).map((x) => { const i = x.indexOf('='); return i < 0 ? [x.trim().toLowerCase(), true] : [x.slice(0, i).trim().toLowerCase(), x.slice(i + 1).trim()] }))
+  const attrs = (c) => c.split(';').slice(1).map((x) => x.trim().toLowerCase()).filter((x) => !x.startsWith('expires=') && !x.startsWith('max-age=')).sort().join('; ')
+  const a2 = (c) => (c ? attrs(c) : '')
+  const lifeOf = (c, date) => c ? Math.round((Date.parse(parts(c).expires) - Date.parse(date)) / 1000) : null
+  const maxAge = (c) => Number(parts(c ?? '')['max-age'])
+  const pair = [SC, 'XSRF-TOKEN'].map((n) => { const L1 = lc.find((c) => c.startsWith(n + '=')), N1 = r.setCookie.find((c) => c.startsWith(n + '=')); return { n, L1, N1 } })
+  record('K-csrf', `خصائص الكعكتين (path, httponly, samesite…) مطابقة لما يصدره Laravel`, pair.every(({ L1, N1 }) => a2(L1) !== '' && a2(L1) === a2(N1)), { pair: pair.map(({ n, L1, N1 }) => [n, a2(L1), a2(N1)]) })
+  record('K-csrf', `عمر الكعكتين مشتقًّا من Expires−Date في كلّ ردّ = ${life} للطرفين`, pair.every(({ L1, N1 }) => lifeOf(L1, ldate) === life && lifeOf(N1, r.date) === life), { life, lar: pair.map(({ L1 }) => lifeOf(L1, ldate)), node: pair.map(({ N1 }) => lifeOf(N1, r.date)) })
+  record('K-csrf', `Max-Age لكلّ طرف ضمن [${life - 1}, ${life}]`, pair.every(({ L1, N1 }) => [maxAge(L1), maxAge(N1)].every((v) => v === life || v === life - 1)), { lar: pair.map(({ L1 }) => maxAge(L1)), node: pair.map(({ N1 }) => maxAge(N1)) })
 }
 
 // =============== L) الكتابة لكلّ مستخدم (الأدوار التسعة والحالات) ===============

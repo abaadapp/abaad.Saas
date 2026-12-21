@@ -74,6 +74,7 @@ const MUTANTS = [
   M('m55', 't5/product_view.ts', 'if (needs.rowCount) throw new NotPorted', 'if (false) throw new NotPorted', ['R'], 'the Lexicon guard is dropped (English page for categories without an English name)'),
   M('m56', 't5/product_view.ts', "if (truthy(p.image) || (await db.query('select 1 from product_images", "if ((await db.query('select 1 from product_images", ['R'], 'a product with a main image is served (URLs cannot be reproduced)'),
   M('m57', 't5/product_view.ts', "(await db.query('select 1 from product_images where product_id = $1 limit 1', [p.id])).rowCount) throw", "false) throw", ['R'], 'a product with extra gallery images is served'),
+  M('m59', 'controllers/t5a_controller.ts', "reason: 'a.reason', delta:", "reason: 'a.number', delta:", ['A'], 'sorting adjustments by reason sorts by number instead (the tie-group order check must see it)'),
   M('m58', 't5/product_view.ts', 'return Boolean(r.rows[0]?.old)', 'return false', ['R'], 'a shop created before the VAT default-off date reads VAT disabled when no setting exists'),
 ]
 

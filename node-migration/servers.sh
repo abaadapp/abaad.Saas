@@ -9,11 +9,11 @@ mine() { for p in $(pgrep -f "$1"); do c=$({ readlink "/proc/$p/cwd" 2>/dev/null
 # حدود php.ini للعمليّة التي تخدم Laravel (artisan serve = php نفسه): يقرؤها Node صراحةً لـ galleryLimits ولا يستنتجها (الإنتاج: قيم php-fpm تُعطى يدويًّا)
 export T5_PHP_UPLOAD_MAX_FILESIZE="${T5_PHP_UPLOAD_MAX_FILESIZE-$(php -r 'echo ini_get("upload_max_filesize");' 2>/dev/null)}"
 export T5_PHP_POST_MAX_SIZE="${T5_PHP_POST_MAX_SIZE-$(php -r 'echo ini_get("post_max_size");' 2>/dev/null)}"
-node_up() { (cd "$POC/server" && PGOPTIONS="$PIN" T4_SESSION_OWNER="${T4_SESSION_OWNER:-laravel}" exec nohup node ace serve > "$POC/results/adonis-serve.log" 2>&1 < /dev/null) > /dev/null 2>&1 & }
-# تثبيت خطّة PostgreSQL للخادمين معًا (Laravel وNode): كلّ استعلام بلا ORDER BY كافٍ (ترتيب رسالة التحصيل، وتعادلات الترتيب في صفحات التعديلات…)
-# يخرج بترتيب الخطّة؛ تبدّل الخطّة بين Seq/Index/Bitmap بتبدّل الإحصاءات (autovacuum في CI) كان يقلب الترتيب بين طلب Laravel وطلب Node (فشل t5a في CI على 4 فحوص تعادل: reason وdelta).
-# التثبيت على Seq Scan يجعل المقارنة حتميّة؛ وsetup.sh يُطفئ autovacuum في العنقود الجديد. انظر LARAVEL-DIFFERENCES (ع، ع٢).
-PIN="-c enable_indexscan=off -c enable_bitmapscan=off -c enable_indexonlyscan=off"
+node_up() { (cd "$POC/server" && T4_SESSION_OWNER="${T4_SESSION_OWNER:-laravel}" exec nohup node ace serve > "$POC/results/adonis-serve.log" 2>&1 < /dev/null) > /dev/null 2>&1 & }
+# تثبيت خطّة PostgreSQL لمرجع Laravel وحده (Node لا يحتاجه: ترتيبه صريح، وفحص التعادل يقارن مجموعات المتعادلين — LARAVEL-DIFFERENCES ع٢):
+# استعلام Laravel بلا ORDER BY لتفصيل التوزيع في رسالة التحصيل يخرج بترتيب الخطّة (Bitmap/Seq = ترتيب الإدراج، Index Scan = رقم الفاتورة)؛ التثبيت على
+# الأوّل يجعل T3C حتميًّا إلى أن يُدمج PR #460 (ORDER BY id) ويُزامَن، فيُزال هذا السطر.
+PIN="-c enable_indexscan=off"
 # PGOPTIONS=enable_indexscan=off: استعلامات Laravel بلا ORDER BY (مثل allocations في تنبيه التحصيل) يتبدّل ترتيبها بين Bitmap/Heap (ترتيب الإدراج) وIndex Scan (ترتيب customer_invoice_id) بتبدّل إحصاءات المخطِّط؛ التثبيت على الأوّل يجعل المقارنة حتميّة (انظر LARAVEL-DIFFERENCES)
 # INERTIA_DEVTOOLS_ENABLED=false: مع APP_DEBUG=true يكتب Inertia DevTools ملفًّا لكلّ ردّ (72 ألف ملفّ/5.5GB بعد يوم من الاختبارات) ويُعيد بناء فهرسه من كلّها
 # إن بدا تالفًا ⇒ استنفاد ذاكرة (128MB) وردّ 500 فارغ من Laravel أو بطء شديد — ليس سلوك الإنتاج (DevTools لا يعمل خارج البيئة المحلّيّة)؛ يُطفأ في المرجع

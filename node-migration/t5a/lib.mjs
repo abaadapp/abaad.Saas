@@ -66,8 +66,27 @@ export function norm(page, { side, masks = [] }) {
 }
 
 /** يقارن نتيجتين لطلب واحد؛ يعيد قائمة فروق (فارغة = متطابق) */
+/**
+ * ترتيب بعمودٍ تتكرّر قيمه بلا كاسر تعادل في Laravel (StockAdjustmentController: orderBy reason/quantity_delta فقط): الصفوف المتعادلة يقرّر المخطِّط
+ * ترتيبها — وأيّ العشرين تدخل الصفحة إن عبر التعادل حدَّ الصفحة (مُثبَت على PostgreSQL وحده: LARAVEL-DIFFERENCES ع٢). فيُقارَن:
+ * الترتيب بين المجموعات المتعادلة صارمًا، وأعضاء كلّ مجموعة كاملة داخل الصفحة كمجموعة (بلا ترتيبها الداخليّ)، وأمّا المجموعة المقطوعة
+ * عند حدّ الصفحة (الأخيرة دائمًا، والأولى في الصفحات بعد الأولى) فبقيمتها وعدد صفوفها فقط. ليس تخفيفًا للفحص: ما لا يقرّره الاستعلام لا يُشترط.
+ */
+export function tieGroups(rows, keyOf, { firstPartial = false } = {}) {
+  const groups = []
+  for (const r of rows) { const k = keyOf(r); const g = groups[groups.length - 1]; if (g && g.key === k) g.rows.push(r); else groups.push({ key: k, rows: [r] }) }
+  return groups.map((g, i) => ({ key: g.key, n: g.rows.length, ids: (i === groups.length - 1 || (i === 0 && firstPartial)) ? '«partial»' : g.rows.map((r) => r.id).sort((a, b) => a - b) }))
+}
+function withTies(page, path) {
+  if (!page?.props || !Array.isArray(page.props.adjustments)) return page
+  const k = /[?&]sort=reason(&|$)/.test(path) ? (r) => r.reason : /[?&]sort=delta(&|$)/.test(path) ? (r) => r.delta : null
+  if (!k) return page
+  const firstPartial = /[?&]page=([2-9]|\d\d+)(&|$)/.test(path)
+  return { ...page, props: { ...page.props, adjustments: tieGroups(page.props.adjustments, k, { firstPartial }) } }
+}
 export function compare(l, n, opts = {}) {
   const { masks = [], json = false } = opts
+  if (opts.path && /\/admin\/inventory\/adjustments/.test(opts.path)) { l = { ...l, page: withTies(l.page, opts.path) }; n = { ...n, page: withTies(n.page, opts.path) } }
   const out = []
   if (l.status !== n.status) out.push({ key: 'status', laravel: l.status, node: n.status })
   if ((l.location ?? null) !== (n.location ?? null)) out.push({ key: 'location', laravel: l.location, node: n.location })
@@ -99,7 +118,7 @@ export async function both(group, name, jar, path, opts = {}) {
   const res = {}
   for (const xhr of opts.modes ?? [false, true]) {
     const l = await get(L, jar, path, { xhr, headers: opts.headers }), n = await get(N, jar, path, { xhr, headers: opts.headers })
-    const d = compare(l, n, opts)
+    const d = compare(l, n, { ...opts, path })
     // فرق موثَّق: Laravel يرمي 500 (تحويل مصفوفة إلى نصّ) حين تحمل الرابط مفاتيح [] — AdonisJS يردّ 501 «غير منقول» ولا يكتب
     if (opts.may501 && n.status === 501 && n.notPorted) { check(`${group}-501`, `${name} [${xhr ? 'XHR' : 'HTML'}] ⇒ Laravel ${l.status} | AdonisJS 501 «غير منقول»: ${decodeURIComponent(n.notPorted)}`, true); res[xhr ? 'xhr' : 'html'] = { l, n }; continue }
     const doc500 = l.status === 500 && n.status === 501 && /\[/.test(path)

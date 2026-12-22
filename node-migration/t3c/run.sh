@@ -2,7 +2,7 @@
 # T3C — تشغيلٌ كامل: بذور T3 ثمّ بذور T3C وثوابت T3B وT3C، إعادة تشغيل AdonisJS، مقارنة الآجل بفاتورة عميل والتحصيل وردّ النقاط عند الإلغاء ومطابقة التقارير. يخرج بـ1 عند أيّ فحص ساقط.
 #   run.sh [اسم ملفّ النتيجة]      يفترض PostgreSQL وLaravel المعزولين شغّالين (servers.sh start)
 POC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$POC/t4b/env.sh"
+source "$POC/t4b/env.sh" || exit 1
 cd "$POC" || exit 1
 # على macOS يمنع النوم أثناء القياس؛ على Linux (CI) لا يوجد caffeinate
 KEEP_AWAKE=""; command -v caffeinate >/dev/null 2>&1 && KEEP_AWAKE="caffeinate -i"

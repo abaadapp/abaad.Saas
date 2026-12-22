@@ -14,7 +14,7 @@
 # لا يتّصل بالإنتاج، ولا يثبّت شيئًا على مستوى الجهاز، ولا يستعمل بيانات حقيقيّة.
 # المتطلّبات على الجهاز: PHP 8.4 + composer، Node ≥ 24 (أو ضعه في runtime/)، PostgreSQL 16 (برامجه فقط).
 set -euo pipefail
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh" || exit 1
 REPO="$(cd "$POC/.." && pwd)"
 cd "$POC"
 say() { printf '\n== %s\n' "$*"; }
@@ -26,8 +26,9 @@ mkdir -p secrets results && chmod 700 secrets
 for f in pg-password test-user-password; do
   [ -s "secrets/$f.txt" ] || { (umask 077; openssl rand -hex 24 > "secrets/$f.txt"); echo "created secrets/$f.txt"; }
 done
-source "$POC/env.sh"
-
+source "$POC/env.sh" || exit 1
+# تسجيل فتحة هذا المجلّد (قاعدة + منفذان): كلّ تشغيل لاحق يُحلّ عليها ويُرفض ما يخالفها (انظر env.sh)
+[ -f "$POC/.slot" ] || printf 'ABAAD_POC_DB=%s\nABAAD_LARAVEL_PORT=%s\nABAAD_NODE_PORT=%s\n' "$ABAAD_POC_DB" "$ABAAD_LARAVEL_PORT" "$ABAAD_NODE_PORT" > "$POC/.slot"
 say "PostgreSQL المعزول (127.0.0.1:54329)"
 if [ ! -d pg-data ]; then
   # عنقود 54329 مشترك بين المسارات: إن كان يعمل ولا رابط pg-data هنا فالمجلّد جديد لم تُنشأ له الروابط الرمزيّة — لا تُنشئ عنقودًا ثانيًا على المنفذ نفسه

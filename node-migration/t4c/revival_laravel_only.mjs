@@ -1,5 +1,6 @@
 // إثبات مستقلّ على Laravel وحده (لا طلب واحد إلى AdonisJS): هل تعود جلسة أُبطلت أثناء طلب جارٍ؟
 // الخطوات: دخول ← طلب بطيء جارٍ ← إبطال حقيقيّ (إعادة تعيين كلمة المرور من المالك) ← طلب عاديّ بالكعكة القديمة ← ينتهي البطيء ← هل تُقبل الكعكة القديمة؟
+import '../slot.mjs' // حارس الفتحة: ‎.slot‎ (يملأ ABAAD_POC_DB… ويرفض المخالِف)
 import { createRequire } from 'node:module'; import { readFileSync } from 'node:fs'; import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '..'); const require = createRequire(resolve(POC, 'server/package.json')); const pg = require('pg')
 const L = `http://127.0.0.1:${process.env.ABAAD_LARAVEL_PORT ?? 8000}`; const PW = readFileSync(resolve(POC, 'secrets/test-user-password.txt'), 'utf8').trim()

@@ -3,7 +3,7 @@
 #   run.sh [اسم ملفّ النتيجة]      يفترض PostgreSQL وLaravel المعزولين شغّالين (servers.sh start)
 #   T3D_GROUPS=P,C  يقصر التشغيل على مجموعاتٍ بعينها (تستعمله الطفرات)؛ T3D_NO_RESTART=1 يتجاوز إعادة تشغيل Node (يستعمله mutate.mjs وقد أعاد تشغيله)
 POC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$POC/t4b/env.sh"
+source "$POC/t4b/env.sh" || exit 1
 cd "$POC" || exit 1
 KEEP_AWAKE=""; command -v caffeinate >/dev/null 2>&1 && KEEP_AWAKE="caffeinate -i"
 if [ -z "$T3D_NO_RESTART" ]; then

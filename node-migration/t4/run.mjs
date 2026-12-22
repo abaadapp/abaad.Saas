@@ -1,5 +1,6 @@
 // T4 — مشغِّل اختبارات توافق الجلسات والصلاحيات بين Laravel المرجعيّ و AdonisJS.
 // كلّ شيء محلّيّ (127.0.0.1) وبيانات اصطناعيّة. يكتب النتائج إلى results/t4-results.json.
+import '../slot.mjs' // حارس الفتحة: ‎.slot‎ (يملأ ABAAD_POC_DB… ويرفض المخالِف)
 import { createRequire } from 'node:module'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createCipheriv, createHmac, randomBytes } from 'node:crypto'

@@ -1,4 +1,5 @@
 // T2 — أدوات مشتركة: دخول عبر Laravel، طلبات إلى أيّ النظامين بالكعكات نفسها، ولقطةٌ لكلّ ما كُتب في القاعدة.
+import '../slot.mjs' // حارس الفتحة: ‎.slot‎ (يملأ ABAAD_POC_DB… ويرفض المخالِف)
 import { createRequire } from 'node:module'; import { readFileSync } from 'node:fs'; import { resolve } from 'node:path'
 export const POC = resolve(import.meta.dirname, '..')
 const require = createRequire(resolve(POC, 'server/package.json')); const pg = require('pg')

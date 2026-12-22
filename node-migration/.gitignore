@@ -19,3 +19,6 @@
 /t5/data/vectors.json
 /t5/data/en.json
 /server/lang/
+
+# فتحة هذا المجلّد (قاعدة ومنفذان) — يكتبها setup.sh
+/.slot

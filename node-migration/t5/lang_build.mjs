@@ -7,7 +7,6 @@
 // لا يشغّل app2 ولا يتّصل بخادم؛ يلزم Laravel المرجعيّ (دخول) وقاعدة abaad_mig كبقيّة الحزم.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
-import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { login, q, POC } from '../t2/lib.mjs'
@@ -15,7 +14,8 @@ import { login, q, POC } from '../t2/lib.mjs'
 const REPO = resolve(POC, '..')
 const res = []
 const check = (name, ok, detail) => { res.push(ok); console.log(`  ${ok ? '✓' : '✗'} ${name}${ok ? '' : ' ' + JSON.stringify(detail)?.slice(0, 600)}`) }
-const tmp = mkdtempSync(join(tmpdir(), 'abaad-langbuild-'))
+mkdirSync(join(POC, 'results'), { recursive: true })
+const tmp = mkdtempSync(join(POC, 'results', 'langbuild-')) // داخل المجلّد لا /tmp المشترك
 let child = null
 // يتبع منفذ المسار حتى لا يتصادم مساران (الافتراضيّ 3399 عند 3333)
 const PORT = Number(process.env.T5_LANG_PORT ?? 3399 + (Number(process.env.ABAAD_NODE_PORT ?? 3333) - 3333))

@@ -3,7 +3,7 @@
 #   run.sh [اسم ملفّ النتيجة]     يفترض PostgreSQL وLaravel المعزولين شغّالين (servers.sh start)
 #   T5A_GROUPS=I,P  يقصر التشغيل على مجموعاتٍ (تستعمله الطفرات)؛ T5A_NO_RESTART=1 يتجاوز إعادة تشغيل Node (يستعمله mutate.mjs)
 POC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$POC/env.sh"
+source "$POC/env.sh" || exit 1
 cd "$POC" || exit 1
 NAME="${1:-t5a-run}"
 KEEP_AWAKE=""; command -v caffeinate >/dev/null 2>&1 && KEEP_AWAKE="caffeinate -i"

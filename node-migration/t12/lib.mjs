@@ -1,0 +1,51 @@
+// T12 — عدّة المقارنة للوحة المنصّة: تبني على t5a/lib.mjs وتضيف قراءة ترويسة X-Inertia-Location وتتبّع /session/resume.
+import { check, compare, get as get5, jarOf, dropJar, L, N, POC, q, db, finish, results, same, canon } from '../t5a/lib.mjs'
+export { check, compare, jarOf, dropJar, L, N, POC, q, db, finish, results, same, canon }
+
+const ver = { v: null }
+async function version() { if (!ver.v) { const t = await (await fetch(L + '/login')).text(); ver.v = JSON.parse(t.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)[1]).version } return ver.v }
+const portNorm = (s) => (s == null ? s : s.replaceAll(`127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}`, `127.0.0.1:${process.env.ABAAD_LARAVEL_PORT ?? 8000}`))
+
+/** طلب GET كالمتصفّح أو Inertia؛ jar=null ضيف. يعيد الحالة والتحويل وX-Inertia-Location وصفحة Inertia */
+export async function get(base, jar, path, { xhr = false, follow = false, headers = {} } = {}) {
+  const h = { Accept: xhr ? 'text/html, application/xhtml+xml' : 'text/html', ...headers }
+  if (jar) h.Cookie = jar.ck()
+  if (xhr) { h['X-Inertia'] = 'true'; h['X-Requested-With'] = 'XMLHttpRequest'; h['X-Inertia-Version'] = base === L ? await version() : '1' }
+  let r = await fetch(base + path, { redirect: 'manual', signal: AbortSignal.timeout(90000), headers: h })
+  if (jar) jar.ab(r)
+  // T4C: AdonisJS لا يهدم الجلسة بنفسه — يحوّل إلى /session/resume في Laravel الذي يُخرج المستخدم؛ تُتبَّع تلك الخطوة وحدها ويُقارَن الناتج النهائيّ
+  let resumed = false
+  if (follow && base === N && r.status === 302 && /\/session\/resume\?/.test(r.headers.get('location') ?? '')) {
+    const u = new URL(r.headers.get('location'))
+    r = await fetch(L + u.pathname + u.search, { redirect: 'manual', headers: { ...h, ...(xhr ? { 'X-Inertia-Version': await version() } : {}) } })
+    if (jar) jar.ab(r)
+    resumed = true
+  }
+  const text = await r.text()
+  let page = null
+  if (xhr) { try { page = JSON.parse(text) } catch {} } else {
+    const m = text.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s) ?? text.match(/data-page="([^"]*)"/s)
+    if (m) { try { page = JSON.parse(m[0].startsWith('<script') ? m[1] : m[1].replaceAll('&quot;', '"').replaceAll('&amp;', '&')) } catch {} }
+  }
+  const loc = r.headers.get('location')
+  return {
+    status: r.status, resumed, page, text, ctype: r.headers.get('content-type'), notPorted: r.headers.get('x-t5-not-ported'),
+    location: loc ? new URL(loc, base).pathname + new URL(loc, base).search : null,
+    inertiaLocation: portNorm(r.headers.get('x-inertia-location')),
+  }
+}
+
+/** يقارن النظامين لطلب واحد: الحالة والتحويل وX-Inertia-Location وصفحة Inertia (مكوّن/وسائط/خصائص). expect: الحالة المتوقَّعة من Laravel */
+export async function both(group, name, jar, path, opts = {}) {
+  const res = {}
+  for (const xhr of opts.modes ?? [false, true]) {
+    const l = await get(L, jar, path, { xhr, follow: true, headers: opts.headers }), n = await get(N, jar, path, { xhr, follow: true, headers: opts.headers })
+    const d = compare(l, n, { path, masks: opts.masks ?? [] })
+    if ((l.inertiaLocation ?? null) !== (n.inertiaLocation ?? null)) d.push({ key: 'x-inertia-location', laravel: l.inertiaLocation, node: n.inertiaLocation })
+    if (opts.may501 && n.status === 501 && n.notPorted) { check(`${group}-501`, `${name} [${xhr ? 'XHR' : 'HTML'}] ⇒ Laravel ${l.status} | AdonisJS 501 «غير منقول»: ${decodeURIComponent(n.notPorted)}`, true); res[xhr ? 'xhr' : 'html'] = { l, n }; continue }
+    const okExpect = opts.expect === undefined || l.status === opts.expect
+    check(group, `${name} [${xhr ? 'XHR' : 'HTML'}] ⇒ ${l.status}${l.location ? '→' + l.location : ''}${l.inertiaLocation ? ' ⇒X-Inertia-Location' : ''}`, d.length === 0 && okExpect, { diffs: d.slice(0, 6), laravel: l.status, node: n.status, np: n.notPorted, expect: opts.expect })
+    res[xhr ? 'xhr' : 'html'] = { l, n }
+  }
+  return res
+}

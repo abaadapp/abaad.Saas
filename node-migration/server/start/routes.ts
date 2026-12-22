@@ -42,3 +42,6 @@ router.get('/admin/products', [T5aController, 'productsIndex'])
 router.get('/admin/products/create', [T5aController, 'productsCreate']).as('t5a.products.create')
 router.get('/admin/products/:id', [T5aController, 'productsShow']).as('t5a.products.show')
 router.get('/admin/products/:id/edit', [T5aController, 'productsEdit']).as('t5a.products.edit')
+
+// T12 — لوحة المنصّة (ملفّ مستقلّ لتقليل التعارض مع المسارات الأخرى)
+await import('./routes_t12.js')

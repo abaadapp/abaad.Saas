@@ -1,0 +1,64 @@
+<?php
+// T12 — بيانات اصطناعيّة للمنصّة: موظّفو مبيعات إضافيّون (لتجارب الإيقاف أثناء الجلسة)، مدير منصّة ثانٍ، قطاعٌ إضافيّ (موقوف وأيقونته خارج القائمة)،
+// متجر تجريبيّ (is_demo) لإثبات تصفية real()، وعملاء CRM بمراحل وحالات ومواعيد متابعة متنوّعة ومهامّ. كلّه اصطناعيّ.
+//   php t12/seed.php          يُضيف (آمن لإعادة التشغيل: يُنظّف ما أضافه أوّلًا)
+//   php t12/seed.php --clean  يزيل كلّ ما أضافه (لا يبقى أثرٌ لاختبارات T4 التالية)
+require __DIR__.'/../t4/boot.php';
+use App\Models\{Business, Plan, Sector, User};
+use Illuminate\Support\Facades\{DB, Hash};
+
+$emails = ['psales2@poc.test', 'psales_sus@poc.test', 'super2@poc.test'];
+$clean = function () use ($emails) {
+    DB::table('crm_tasks')->whereIn('lead_id', DB::table('crm_leads')->where('phone', 'like', '9689900%')->pluck('id'))->delete();
+    DB::table('crm_leads')->where('phone', 'like', '9689900%')->delete();
+    DB::table('businesses')->where('name', 'like', 'T12 %')->delete();
+    DB::table('plans')->where('code', 't12_plan')->delete();
+    DB::table('sectors')->where('code', 't12_extra')->delete();
+    DB::table('sessions')->whereIn('user_id', DB::table('users')->whereIn('email', $emails)->pluck('id'))->delete();
+    DB::table('users')->whereIn('email', $emails)->delete();
+};
+$clean();
+if (in_array('--clean', $argv, true)) { echo "t12 cleaned\n"; exit(0); }
+
+$pw = Hash::make(trim(file_get_contents(dirname(__DIR__).'/secrets/test-user-password.txt')));
+$mk = function (string $key, string $role, array $extra = []) use ($pw) {
+    User::create(array_merge(['business_id' => null, 'name' => "مستخدم {$key}", 'email' => "{$key}@poc.test", 'role' => $role, 'status' => 'نشط', 'password' => 'x'], $extra))->forceFill(['password' => $pw])->saveQuietly();
+    return User::where('email', "{$key}@poc.test")->value('id');
+};
+$ps = User::where('email', 'psales@poc.test')->value('id');
+$ps2 = $mk('psales2', 'platform_sales');
+$mk('psales_sus', 'platform_sales');
+$mk('super2', 'super_admin');
+
+$plan = Plan::first();
+Sector::create(['code' => 't12_extra', 'name' => 'قطاع T12 الإضافيّ', 'name_en' => null, 'icon' => 'not-an-icon', 'sort' => 5, 'active' => false, 'system' => 'legacy']);
+$extra = Sector::where('code', 't12_extra')->value('id');
+$xplan = Plan::create(['name' => 'باقة T12', 'code' => 't12_plan', 'monthly_price' => 0, 'yearly_price' => 0, 'max_branches' => 1, 'max_employees' => 1, 'max_products' => 1, 'features' => [], 'capabilities' => null, 'color' => 'primary', 'is_popular' => false, 'sector_id' => $extra]);
+$mkb = fn (string $n, int $sid, bool $demo) => Business::create(['name' => $n, 'owner_name' => 'مالك T12', 'plan_id' => $sid === $extra ? $xplan->id : $plan->id, 'status' => 'نشط', 'starts_at' => now()->subMonth()->toDateString(), 'ends_at' => now()->addYear()->toDateString(), 'city' => 'مسقط', 'sector_id' => $sid, 'is_demo' => $demo]);
+$mkb('T12 متجر تجريبيّ في القطاع 1', 1, true);
+$mkb('T12 متجر حقيقيّ في القطاع الإضافيّ', $extra, false);
+$mkb('T12 متجر تجريبيّ في القطاع الإضافيّ', $extra, true);
+
+$now = now();
+$leads = [
+    // [phone, name, stage, status, assigned_to, next_follow_up, source]
+    ['96899000001', 'عميل جديد', 'new', 'active', $ps, '2000-01-01 10:00:00', 'manual'],
+    ['96899000002', 'عميل مهتمّ', 'interested', 'active', $ps2, '2099-01-01 10:00:00', 'website'],
+    ['96899000003', 'عميل مؤهَّل', 'qualified', 'active', null, null, 'manual'],
+    ['96899000004', 'عميل تجربة', 'trial', 'active', $ps, '2000-06-01 09:00:00', 'whatsapp'],
+    ['96899000005', 'عرض سعر', 'quotation', 'active', $ps, null, 'manual'],
+    ['96899000006', 'رابح', 'won', 'converted', $ps, null, 'manual'],
+    ['96899000007', 'رابح ثانٍ', 'won', 'converted', $ps2, null, 'website'],
+    ['96899000008', 'خاسر', 'lost', 'lost', $ps, null, 'manual'],
+    ['96899000009', 'عميل جديد بلا مسؤول', 'new', 'active', null, '2000-03-03 08:00:00', 'manual'],
+    ['96899000010', 'تواصل', 'contacted', 'active', $ps2, null, 'manual'],
+];
+foreach ($leads as $i => [$phone, $name, $stage, $status, $to, $next, $src]) {
+    DB::table('crm_leads')->insert(['phone' => $phone, 'name' => $name, 'stage' => $stage, 'status' => $status, 'assigned_to' => $to, 'next_follow_up_at' => $next, 'source' => $src, 'created_at' => $now, 'updated_at' => $now]);
+}
+$ids = DB::table('crm_leads')->where('phone', 'like', '9689900%')->orderBy('id')->pluck('id')->all();
+$tasks = [[$ids[0], $ps, '2000-01-02 10:00:00', 'open'], [$ids[0], $ps, '2099-01-02 10:00:00', 'open'], [$ids[1], $ps2, '2000-02-02 10:00:00', 'open'], [$ids[3], $ps, '2000-04-02 10:00:00', 'done'], [$ids[3], null, '2000-05-02 10:00:00', 'open'], [$ids[4], $ps, '2000-07-02 10:00:00', 'open']];
+foreach ($tasks as $k => [$lead, $to, $due, $st]) {
+    DB::table('crm_tasks')->insert(['lead_id' => $lead, 'title' => "مهمّة T12 {$k}", 'assigned_to' => $to, 'due_at' => $due, 'status' => $st, 'created_at' => $now, 'updated_at' => $now]);
+}
+echo 'seeded t12: users+3 sector+1 businesses+3 leads='.count($ids).' tasks='.count($tasks)."\n";

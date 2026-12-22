@@ -1,0 +1,95 @@
+// T12 — اختبار الطفرات (لوحة المنصّة): عيبٌ صغيرٌ واحد في كود AdonisJS (رصيد الفرع بدل الإجماليّ، إسقاط استثناء الأمانة من القيمة، عتبة الحالة، قلب علامة الصلاحية، ترقيم ينقص صفحة،
+// إسقاط مرشّح المستأجر، تجاهل اللغة، قلب اتّجاه الترتيب، إسقاط تطبيع البحث، تجاهل قفل الباقة …) ثمّ يُعاد تشغيل الخادم وتُشغَّل المجموعة المعنيّة فيجب أن تسقط.
+// يعاد الملفّ بايتًا ببايت (try/finally وإشارتا SIGINT/SIGTERM) وتُفحص الشجرة بـgit diff في النهاية.
+// الاستعمال: ABAAD_POC_DB=abaad_mig node t12/mutate.mjs [--only id1,id2] [--out results/t12-mutation.json]
+import { readFileSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { resolve } from 'node:path'
+
+const POC = resolve(import.meta.dirname, '..')
+const REPO = resolve(POC, '..')
+const APP = 'node-migration/server/app'
+const env0 = { ...process.env }
+const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1].split(',') : null
+const outFile = process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : resolve(POC, 'results/t12-mutation.json')
+
+// [المعرّف، الملفّ، ما يُستبدل (مرّةً واحدة بالضبط)، بديله، المجموعات، وصف العيب]
+const M = (id, file, find, repl, groups, what) => ({ id, file: `${APP}/${file}`, find, repl, groups, what })
+const MUTANTS = [
+  M('m01', 't12/guard.ts', "const roles = kind === 'sales' ? ['platform_sales'] : ['super_admin']", "const roles = kind === 'sales' ? ['platform_sales'] : ['super_admin', 'platform_sales']", ['G'], 'platform_sales may enter super_admin-only routes (role escalation)'),
+  M('m02', 't12/guard.ts', "if (user.role !== 'super_admin' && !roles.includes(user.role)) {", "if (!roles.includes(user.role)) {", ['G'], 'super_admin no longer passes role:platform_sales (CheckRole always lets it through)'),
+  M('m03', 't12/guard.ts', "if (kind === 'sales' && ctx.request.header('x-inertia')) {", "if (false) {", ['G'], 'a refused Inertia visit to CRM gets 403 instead of the full-reload 409 + X-Inertia-Location'),
+  M('m04', 't12/guard.ts', "if (reason) {\n        ctx.response.header('X-T4-Block', reason)", "if (false) {\n        ctx.response.header('X-T4-Block', reason)", ['S'], 'a suspended platform_sales user is not barred from CRM (tenant check dropped)'),
+  M('m05', 't12/guard.ts', "if (!user) return { stop: ctx.response.redirect().toPath(laravelBase + uri('login')) }", "if (!user) user = { role: 'super_admin', id: 0 } as any", ['G'], 'a guest reaches the platform panel'),
+  M('m06', 't12/guard.ts', "if (kind === 'sales') {\n    user.business", "if (false) {\n    user.business", ['S'], 'the tenant middleware is not applied to the CRM group'),
+  M('m07', 't12/guard.ts', "isHard(reason) && OWNER === 'laravel') return { stop: resume(ctx, session) }", "isHard(reason) && OWNER === 'laravel') return { stop: ctx.response.status(200).send('ok') }", ['S'], 'a hard block answers 200 instead of ending the session'),
+  M('m08', 't12/guard.ts', "if (user.role !== 'super_admin' && (await maintenance()))", "if (false && (await maintenance()))", ['M'], 'maintenance mode no longer reaches platform_sales (501/503 path skipped)'),
+  M('m09', 'controllers/t12_controller.ts', 'where b.sector_id = s.id and b.is_demo = false) as businesses_count', 'where b.sector_id = s.id) as businesses_count', ['P'], 'demo businesses are counted in the sector card (real() dropped)'),
+  M('m10', 'controllers/t12_controller.ts', "icon: C12.sectorIcons.includes(s.icon) ? s.icon : 'store',", 'icon: s.icon,', ['P'], 'an icon outside the allowed list is shown as stored'),
+  M('m11', 'controllers/t12_controller.ts', 'order by s.sort, s.id', 'order by s.id', ['P'], 'sectors are not ordered by sort first'),
+  M('m12', 'controllers/t12_controller.ts', 'conversionRate: closed > 0 ? roundN((won / closed) * 100, 1) : null,', 'conversionRate: closed > 0 ? roundN((won / closed) * 100, 2) : null,', ['P'], 'conversion rate rounded to 2 decimals instead of 1'),
+  M('m13', 'controllers/t12_controller.ts', "active: await one('select count(*) c from crm_leads where status = $1', [ACTIVE]),", "active: await one('select count(*) c from crm_leads'),", ['P'], 'active leads counts every lead'),
+  M('m14', 'controllers/t12_controller.ts', "from crm_tasks where status = 'open' and due_at < ${nowLocal}`),", "from crm_tasks where due_at < ${nowLocal}`),", ['P'], 'overdue tasks count completed tasks'),
+  M('m15', 'controllers/t12_controller.ts', "from crm_leads where status = $1 and assigned_to = $2', [ACTIVE, user.id]),", "from crm_leads where status = $1 and $2::int > 0', [ACTIVE, user.id]),", ['P'], 'my-leads counts everyone\'s leads'),
+  M('m16', 'controllers/t12_controller.ts', "from crm_leads where status = $1 and assigned_to is null', [ACTIVE]),", "from crm_leads where assigned_to is null', [ACTIVE].slice(1)),", ['P'], 'unassigned counts closed leads too'),
+  M('m17', 'controllers/t12_controller.ts', "next_follow_up_at is not null and next_follow_up_at < ${nowLocal}`, [ACTIVE]),", "next_follow_up_at is not null and next_follow_up_at < ${nowLocal} + interval '9999 days'`, [ACTIVE]),", ['P'], 'follow-up overdue threshold is wrong'),
+  M('m18', 'controllers/t12_controller.ts', "const tail = ctx.request.url().endsWith('/edit') ? '/edit' : ''", "const tail = ''", ['P'], 'flower-shops edit redirect loses /edit'),
+  M('m19', 'controllers/t12_controller.ts', "?type=${rawurlencode('محل ورود')}", "?type=${rawurlencode('محل')}", ['G'], 'flower-shops index redirect carries the wrong type filter'),
+  M('m20', 'controllers/t12_controller.ts', "return ctx.response.redirect().status(302).toPath(`${base}/create`)", "return ctx.response.redirect().status(301).toPath(`${base}/create`)", ['G'], 'flower-shops create redirect is permanent (301)'),
+  M('m21', 'start/routes_t12.ts', ".as('t12.flower.show').where('id', /^[0-9]+$/)", ".as('t12.flower.show')", ['P'], 'the global numeric id constraint is dropped (non-numeric ids redirect instead of 404)'),
+  M('m22', 't12/shared.ts', 'out[PLAN.POS] = true', 'out[PLAN.POS] = false', ['G'], 'planFeatures.pos is false for users without a business'),
+  M('m23', 't12/shared.ts', "{ ...(await currencyOf(0, {})), is_base: true }", "{ ...(await currencyOf(0, {})), is_base: false }", ['G'], 'platform currency is_base flag wrong'),
+  M('m24', 't12/shared.ts', 'if (qs === null) return false', 'if (qs === null) return true', ['P'], 'bracketed query keys are served instead of the documented 501'),
+  M('m25', 'controllers/t12_controller.ts', "if (id !== undefined) return ctx.response.redirect().status(302)", "if (id !== undefined) return ctx.response.redirect().status(303)", ['G'], 'flower-shops show/edit redirect uses 303'),
+]
+
+const originals = new Map()
+const restore = () => { for (const [file, buf] of originals) writeFileSync(resolve(REPO, file), buf) }
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { restore(); process.exit(130) })
+process.on('exit', restore)
+const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { cwd: POC, env: { ...env0, ...(opts.env ?? {}) }, encoding: 'utf8', timeout: opts.timeout ?? 600000, maxBuffer: 64 * 1024 * 1024 })
+const restartNode = () => sh('bash', ['servers.sh', 'restart-node'], { env: { T4_SESSION_OWNER: 'laravel' }, timeout: 120000 })
+const healthy = async () => { for (let i = 0; i < 20; i++) { try { const r = await fetch(`http://127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}/super-admin/crm`, { redirect: 'manual', signal: AbortSignal.timeout(4000) }); if (r.status < 600) return true } catch {} await new Promise((r) => setTimeout(r, 1500)) } return false }
+
+const dirty = sh('git', ['diff', '--quiet', '--', APP], { timeout: 20000 }); if (dirty.status !== 0) { console.error('server/app has uncommitted changes — commit first so the mutants can be restored from git'); process.exit(2) }
+const results = []
+try {
+  for (const m of MUTANTS) {
+    if (only && !only.includes(m.id)) continue
+    const path = resolve(REPO, m.file); const src = readFileSync(path)
+    originals.set(m.file, src)
+    const text = src.toString('utf8'); const count = text.split(m.find).length - 1
+    if (count !== 1) { results.push({ id: m.id, what: m.what, status: 'invalid', note: `target occurs ${count} times` }); console.log(m.id, 'INVALID (target ×' + count + ')'); originals.delete(m.file); continue }
+    writeFileSync(path, text.replace(m.find, () => m.repl))
+    let status = 'survived'; let by = null; const t = Date.now()
+    try {
+      restartNode()
+      if (!(await healthy())) { status = 'invalid'; by = 'server did not boot' } else {
+        for (const g of m.groups) {
+          const r = sh('node', ['t12/run.mjs'], { env: { T12_GROUPS: g, MUTATE_FAILFAST: '1', T12_OUT: 't12-mutant.json' }, timeout: 900000 })
+          const out = (r.stdout ?? '') + (r.stderr ?? '')
+          const hit = /KILLED_BY (.*)/.exec(out)
+          if (hit) { status = 'killed'; by = `${g}: ${hit[1].slice(0, 160)}`; break }
+          if (r.error?.code === 'ETIMEDOUT') { status = 'killed'; by = `${g}: timeout (hang)`; break }
+          const total = /TOTAL (\d+) PASS (\d+) FAIL (\d+)/.exec(out)
+          if (total && Number(total[3]) > 0) { status = 'killed'; by = `${g}: ${total[3]} failed checks`; break }
+          if (!total) { status = 'invalid'; by = `${g}: no summary (${out.slice(-200).replace(/\s+/g, ' ')})`; break }
+        }
+      }
+    } finally { writeFileSync(path, src); originals.delete(m.file) }
+    results.push({ id: m.id, file: m.file, what: m.what, groups: m.groups, status, by, seconds: Math.round((Date.now() - t) / 1000) })
+    console.log(m.id, status.toUpperCase(), by ?? '', `(${Math.round((Date.now() - t) / 1000)}s)`)
+    writeFileSync(outFile, JSON.stringify({ results }, null, 1))
+  }
+} finally {
+  restore()
+  try { restartNode() } catch {}
+}
+const tally = (s) => results.filter((r) => r.status === s).length
+const summary = { total: results.length, killed: tally('killed'), survived: tally('survived'), invalid: tally('invalid') }
+writeFileSync(outFile, JSON.stringify({ summary, results }, null, 1))
+console.log(JSON.stringify(summary))
+const clean = sh('git', ['diff', '--exit-code', '--', APP], { timeout: 20000 })
+if (clean.status !== 0) { console.error('TREE NOT CLEAN after mutation run!\n' + clean.stdout.slice(0, 500)); process.exit(4) }
+console.log('git diff --exit-code -- ' + APP + ': clean')
+process.exit(summary.survived || summary.invalid ? 1 : 0)

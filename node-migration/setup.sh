@@ -123,5 +123,6 @@ php t2/oracle.php
 php t3/seed.php > /dev/null
 php t3/oracle.php
 php t5/oracle.php > /dev/null
+php t12/oracle.php > /dev/null
 
 say "تمّ. التشغيل: bash node-migration/servers.sh start   ثمّ   bash node-migration/run-all.sh"

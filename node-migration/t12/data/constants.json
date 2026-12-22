@@ -1,0 +1,38 @@
+{
+    "sectorIcons": [
+        "store",
+        "shopping-bag",
+        "shopping-cart",
+        "package",
+        "flower",
+        "gift",
+        "utensils",
+        "coffee",
+        "scissors",
+        "sparkles",
+        "stethoscope",
+        "briefcase",
+        "building",
+        "graduation-cap",
+        "car",
+        "wrench",
+        "truck",
+        "heart"
+    ],
+    "sectorSystems": {
+        "abaad": {
+            "name": "نظام أبعاد",
+            "name_en": "Abaad"
+        }
+    },
+    "crmStages": {
+        "new": "new",
+        "interested": "interested",
+        "qualified": "qualified",
+        "trial": "trial",
+        "quotation": "quotation",
+        "won": "won",
+        "lost": "lost"
+    },
+    "crmActive": "active"
+}

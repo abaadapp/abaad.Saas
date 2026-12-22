@@ -57,7 +57,7 @@
  ],
  "POST admin/integrations/google-business/reviews/{review}/reply": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "الحرّاس منقولة ومقارَنة. الإرسال في WhatsAppInbox::reply **متزامن** (نداء Graph داخل الطلب عبر WhatsAppMedia::deliver → MetaWhatsAppClient::sendText) لا طابور، فلا صفّ jobs يُقارَن؛ المتبقّي: نقل MetaWhatsAppClient/WhatsAppOwnApp/BillingTrials/BillingLock وstub محلّيّ لـMETA_GRAPH_URL (قابل للتحويل بمتغيّر بيئة) + وميض الجلسة والتحقّق"
  ],
  "POST admin/integrations/google/branches/{branch}": [
   "501",
@@ -289,7 +289,7 @@
  ],
  "POST admin/whatsapp-inbox/{chat}/follow-up": [
   "501",
-  "الحرّاس (may/باقة/متجر/محادثة) منقولة ومقارَنة؛ الإرسال يمرّ بطابور SendWhatsAppMessage وتكافؤ صفّ jobs غير مُثبَت — الطابور لـLaravel"
+  "الحرّاس منقولة؛ الإرسال لم يُفحص بعد (قالب خارج النافذة عبر WhatsAppInbox::followUp) — يحتاج نقل عميل Meta وstub كما reply"
  ],
  "GET admin/whatsapp-inbox/{chat}/older": [
   "partial501",
@@ -313,7 +313,7 @@
  ],
  "POST admin/whatsapp-inbox/{chat}/reply": [
   "501",
-  "الحرّاس (may/باقة/متجر/محادثة) منقولة ومقارَنة؛ الإرسال يمرّ بطابور SendWhatsAppMessage وتكافؤ صفّ jobs غير مُثبَت — الطابور لـLaravel"
+  "الحرّاس منقولة ومقارَنة. الإرسال في WhatsAppInbox::reply **متزامن** (نداء Graph داخل الطلب عبر WhatsAppMedia::deliver → MetaWhatsAppClient::sendText) لا طابور، فلا صفّ jobs يُقارَن؛ المتبقّي: نقل MetaWhatsAppClient/WhatsAppOwnApp/BillingTrials/BillingLock وstub محلّيّ لـMETA_GRAPH_URL (قابل للتحويل بمتغيّر بيئة) + وميض الجلسة والتحقّق"
  ],
  "GET connect/whatsapp": [
   "501",

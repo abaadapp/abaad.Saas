@@ -247,6 +247,7 @@ if (on('D')) {
     ['failing: عطبٌ عند أبعاد بعد وصول', () => keepOnly('m_delivered', 'm_failed_ours')],
     ['partial: وصولٌ بعد العطب عند أبعاد (تعافٍ)', async () => { await keepOnly('m_delivered', 'm_failed_ours'); await ago('m_failed_ours', 'failed_at', 5) }],
     ['ok: وصلت رسالةٌ لنفس العميل بعد الفشل', async () => { await keepOnly('m_failed', 'm_read'); await q('update whatsapp_messages set recipient_phone = $2 where id = $1', [M.m_read, '96890000005']); await ago('m_failed', 'failed_at', 2) }],
+    ['خارج نافذة الـ24 ساعة: يُتجاهل', async () => { await keepOnly('m_failed', 'm_sent'); await q("update whatsapp_messages set created_at = created_at - interval '30 hours' where id = any($1::bigint[])", [A('m_failed', 'm_sent')]) }],
     ['فشلٌ ثانٍ لنفس الرقم (عدّ عميلٍ واحد)', async () => { await keepOnly('m_failed', 'm_failed_ours', 'm_delivered'); await q('update whatsapp_messages set recipient_phone = $2 where id = $1', [M.m_failed_ours, '96890000005']) }],
   ]
   try {

@@ -16,6 +16,10 @@ $clean = function () use ($emails) {
     DB::table('sectors')->where('code', 't12_extra')->delete();
     DB::table('sessions')->whereIn('user_id', DB::table('users')->whereIn('email', $emails)->pluck('id'))->delete();
     DB::table('users')->whereIn('email', $emails)->delete();
+    // تُعاد المتواليات إلى آخر معرّف قائم: اختبارات أخرى (t5a) تفترض أنّ المتجر التالي يأخذ المعرّف 6 تحديدًا، والبذرة تستهلك معرّفات
+    foreach (['users', 'businesses', 'plans', 'sectors', 'crm_leads', 'crm_tasks', 'crm_stage_events'] as $t) {
+        DB::statement("select setval(pg_get_serial_sequence('{$t}', 'id'), coalesce((select max(id) from {$t}), 1), (select count(*) > 0 from {$t}))");
+    }
 };
 $clean();
 if (in_array('--clean', $argv, true)) { echo "t12 cleaned\n"; exit(0); }

@@ -37,16 +37,16 @@
 
 | الطريقة | المسار | الإجراء | الوسائط | الحالة | السبب |
 |---|---|---|---|---|---|
-| GET | `connect/whatsapp` | WhatsApp\ClientLinkController@show | throttle:60,1,client-link-page | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) — لا نداء Meta فيه سوى register؛ يُنقل لاحقًا |
-| POST | `connect/whatsapp` | WhatsApp\ClientLinkController@connect | throttle:10,1,client-link-connect | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) — لا نداء Meta فيه سوى register؛ يُنقل لاحقًا |
-| POST | `connect/whatsapp/register` | WhatsApp\ClientLinkController@register | throttle:5,10,client-link-register | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) — لا نداء Meta فيه سوى register؛ يُنقل لاحقًا |
-| GET | `connect/whatsapp/{token}` | WhatsApp\ClientLinkController@open | throttle:30,1,client-link-open | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) — لا نداء Meta فيه سوى register؛ يُنقل لاحقًا |
+| GET | `connect/whatsapp` | WhatsApp\ClientLinkController@show | throttle:60,1,client-link-page | 501 | لم يُنقل في هذه الجولة (ضيق الوقت)؛ ClientLinkController يحوي إشاراتٍ إلى Meta ولم تُفحص إجراءً إجراءً |
+| POST | `connect/whatsapp` | WhatsApp\ClientLinkController@connect | throttle:10,1,client-link-connect | 501 | لم يُنقل في هذه الجولة (ضيق الوقت)؛ ClientLinkController يحوي إشاراتٍ إلى Meta ولم تُفحص إجراءً إجراءً |
+| POST | `connect/whatsapp/register` | WhatsApp\ClientLinkController@register | throttle:5,10,client-link-register | 501 | لم يُنقل في هذه الجولة (ضيق الوقت)؛ ClientLinkController يحوي إشاراتٍ إلى Meta ولم تُفحص إجراءً إجراءً |
+| GET | `connect/whatsapp/{token}` | WhatsApp\ClientLinkController@open | throttle:30,1,client-link-open | 501 | لم يُنقل في هذه الجولة (ضيق الوقت)؛ ClientLinkController يحوي إشاراتٍ إلى Meta ولم تُفحص إجراءً إجراءً |
 
 ## إعدادات التاجر (admin/integrations)
 
 | الطريقة | المسار | الإجراء | الوسائط | الحالة | السبب |
 |---|---|---|---|---|---|
-| POST | `admin/integrations/connect/{tool}` | Admin\IntegrationsController@connect |  | 501 | يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ |
+| POST | `admin/integrations/connect/{tool}` | Admin\IntegrationsController@connect |  | 501 | لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل |
 | GET | `admin/integrations/instagram` | Admin\InstagramController@show |  | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) |
 | GET | `admin/integrations/instagram/automations` | Admin\InstagramAutomationsController@index |  | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) |
 | POST | `admin/integrations/instagram/automations` | Admin\InstagramAutomationsController@store | throttle:30,1,instagram-automations | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) |
@@ -54,9 +54,9 @@
 | PUT | `admin/integrations/instagram/automations/{automation}` | Admin\InstagramAutomationsController@update | throttle:60,1,instagram-automations | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) |
 | DELETE | `admin/integrations/instagram/automations/{automation}` | Admin\InstagramAutomationsController@destroy |  | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) |
 | POST | `admin/integrations/instagram/automations/{automation}/status` | Admin\InstagramAutomationsController@status | throttle:60,1,instagram-automations | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) |
-| GET | `admin/integrations/instagram/callback` | Admin\InstagramController@callback | throttle:10,1,instagram-link | 501 | يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ |
-| POST | `admin/integrations/instagram/connect` | Admin\InstagramController@connect | throttle:10,1,instagram-link | 501 | يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ |
-| POST | `admin/integrations/instagram/disconnect` | Admin\InstagramController@disconnect |  | 501 | يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ |
+| GET | `admin/integrations/instagram/callback` | Admin\InstagramController@callback | throttle:10,1,instagram-link | 501 | لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل |
+| POST | `admin/integrations/instagram/connect` | Admin\InstagramController@connect | throttle:10,1,instagram-link | 501 | لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل |
+| POST | `admin/integrations/instagram/disconnect` | Admin\InstagramController@disconnect |  | 501 | لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل |
 | GET | `admin/integrations/whatsapp` | Admin\IntegrationsController@whatsapp |  | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) |
 | GET | `admin/integrations/whatsapp-business` | Admin\WhatsAppBusinessController@show |  | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) |
 | POST | `admin/integrations/whatsapp/auto-reply` | Admin\WhatsAppOnboardingController@autoReply |  | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) |
@@ -65,17 +65,17 @@
 | PUT | `admin/integrations/whatsapp/automations/{automation}` | Admin\WhatsAppAutomationsController@update | throttle:60,1,whatsapp-automations | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) |
 | DELETE | `admin/integrations/whatsapp/automations/{automation}` | Admin\WhatsAppAutomationsController@destroy |  | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) |
 | POST | `admin/integrations/whatsapp/automations/{automation}/status` | Admin\WhatsAppAutomationsController@status | throttle:60,1,whatsapp-automations | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) |
-| POST | `admin/integrations/whatsapp/billing/request` | Admin\WhatsAppOnboardingController@billingRequest | throttle:5,10,whatsapp-billing-request | 501 | يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ |
-| POST | `admin/integrations/whatsapp/billing/retry` | Admin\WhatsAppOnboardingController@billingRetry | throttle:5,10,whatsapp-billing-retry | 501 | يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ |
-| POST | `admin/integrations/whatsapp/connect` | Admin\WhatsAppController@connect |  | 501 | يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ |
-| DELETE | `admin/integrations/whatsapp/connect` | Admin\WhatsAppController@disconnect |  | 501 | يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ |
-| POST | `admin/integrations/whatsapp/embedded-signup/callback` | Admin\WhatsAppOnboardingController@callback | throttle:10,1 | 501 | يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ |
+| POST | `admin/integrations/whatsapp/billing/request` | Admin\WhatsAppOnboardingController@billingRequest | throttle:5,10,whatsapp-billing-request | 501 | لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل |
+| POST | `admin/integrations/whatsapp/billing/retry` | Admin\WhatsAppOnboardingController@billingRetry | throttle:5,10,whatsapp-billing-retry | 501 | لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل |
+| POST | `admin/integrations/whatsapp/connect` | Admin\WhatsAppController@connect |  | 501 | لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل |
+| DELETE | `admin/integrations/whatsapp/connect` | Admin\WhatsAppController@disconnect |  | 501 | لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل |
+| POST | `admin/integrations/whatsapp/embedded-signup/callback` | Admin\WhatsAppOnboardingController@callback | throttle:10,1 | 501 | لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل |
 | POST | `admin/integrations/whatsapp/guided-orders` | Admin\WhatsAppOnboardingController@guidedOrders |  | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) |
 | POST | `admin/integrations/whatsapp/mode` | Admin\WhatsAppController@mode |  | 501 | لم يُنقل في هذه الجولة (ضيق الوقت) |
-| POST | `admin/integrations/whatsapp/numbers` | Admin\WhatsAppController@numbers |  | 501 | يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ |
-| POST | `admin/integrations/whatsapp/packs` | Admin\WhatsAppController@requestPack | throttle:5,60 | 501 | يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ |
-| POST | `admin/integrations/whatsapp/register` | Admin\WhatsAppOnboardingController@register | throttle:5,10,whatsapp-register | 501 | يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ |
-| POST | `admin/integrations/whatsapp/test` | Admin\WhatsAppOnboardingController@test | throttle:20,1 | 501 | يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ |
+| POST | `admin/integrations/whatsapp/numbers` | Admin\WhatsAppController@numbers |  | 501 | لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل |
+| POST | `admin/integrations/whatsapp/packs` | Admin\WhatsAppController@requestPack | throttle:5,60 | 501 | لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل |
+| POST | `admin/integrations/whatsapp/register` | Admin\WhatsAppOnboardingController@register | throttle:5,10,whatsapp-register | 501 | لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل |
+| POST | `admin/integrations/whatsapp/test` | Admin\WhatsAppOnboardingController@test | throttle:20,1 | 501 | لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل |
 
 ## تسويق واتساب (مؤجَّل: إرسال جماعيّ)
 

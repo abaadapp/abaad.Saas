@@ -12,6 +12,7 @@ class PurchaseOrderItem extends Model
 
     protected $casts = [
         'cost' => 'decimal:3',
+        'discount' => 'decimal:3',
         'units_per_purchase_unit' => 'decimal:3',
         'line_total' => 'decimal:3',
     ];

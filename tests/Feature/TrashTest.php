@@ -43,11 +43,12 @@ class TrashTest extends TestCase
         ]);
     }
 
-    private function product(string $name = 'باقة ورد', ?Business $of = null): Product
+    /** بلا رصيدٍ افتراضًا: صنفٌ له رصيدٌ لا يُمحى نهائيًّا (قرار المالك 2026-12-20)، والاختباراتُ هنا عن المحو نفسه */
+    private function product(string $name = 'باقة ورد', ?Business $of = null, int $quantity = 0): Product
     {
         return Product::create([
             'business_id' => ($of ?? $this->business)->id, 'name' => $name,
-            'price' => 10, 'cost' => 4, 'quantity' => 5, 'active' => true,
+            'price' => 10, 'cost' => 4, 'quantity' => $quantity, 'active' => true,
         ]);
     }
 
@@ -98,19 +99,41 @@ class TrashTest extends TestCase
          * `branch_stocks.product_id` عمودٌ عاديّ بلا قيد مفتاح، فلا شيء
          * يتكفّل بها. وصفٌّ باقٍ يحمل كمّيةً لمنتجٍ لا وجود له يدخل مجموع
          * «قيمة المخزون» — رقمٌ خاطئ في تقريرٍ لا يظهر فيه سببه.
+         *
+         * بعد قرار المالك (2026-12-20) لا يُمحى صنفٌ له رصيدٌ أصلًا، فالصفوفُ التي تذهب
+         * مع الصنف هي صفوفُ صنفٍ رصيدُه صفرٌ في كلّ فرع (تبقى أحيانًا بعد التصفير).
          */
         $p = $this->product();
         BranchStock::create([
             'business_id' => $this->business->id,
             'branch_id' => Branch::first()->id,
             'product_id' => $p->id,
-            'quantity' => 7,
+            'quantity' => 0,
         ]);
         $p->delete();
 
         $this->actingAs($this->owner)->delete(route('admin.products.purge', $p->id));
 
         $this->assertSame(0, BranchStock::where('product_id', $p->id)->count());
+        $this->assertNull(Product::withTrashed()->find($p->id));
+    }
+
+    public function test_a_stocked_product_is_refused_and_its_stock_rows_stay(): void
+    {
+        // الوجهُ الآخر للاختبار السابق: ما كان يمحو صفوفَ الرصيد مع الصنف صار يرفض المحوَ كلَّه
+        $p = $this->product('برصيد', null, 5);
+        BranchStock::create([
+            'business_id' => $this->business->id,
+            'branch_id' => Branch::first()->id,
+            'product_id' => $p->id,
+            'quantity' => 5,
+        ]);
+        $p->delete();
+
+        $this->actingAs($this->owner)->delete(route('admin.products.purge', $p->id))->assertSessionHas('toast.type', 'danger');
+
+        $this->assertNotNull(Product::withTrashed()->find($p->id));
+        $this->assertSame(5, (int) BranchStock::where('product_id', $p->id)->sum('quantity'));
     }
 
     public function test_a_row_from_another_store_is_not_found(): void

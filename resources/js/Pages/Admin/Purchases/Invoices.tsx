@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
-import { Check, FileText, Plus, ShieldAlert, Trash2, Undo2, Wallet, X } from 'lucide-react';
+import { CalendarCheck, Check, FileText, PackagePlus, Plus, Settings2, ShieldAlert, Trash2, Undo2, Wallet, X } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import PageHeader from '@/Components/PageHeader';
@@ -27,6 +27,9 @@ import { useConfirm } from '@/Components/ConfirmDialog';
 import { useTranslate } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { useTenantLink } from '@/lib/exportLink';
+import SupplierBillModeDialog, { type BillMode } from '@/Components/SupplierBillModeDialog';
+import StockBillDialog from '@/Components/StockBillDialog';
+import { monthLabel, natureLabel, stateLabel, stateVariant } from '@/lib/supplier-bills';
 import type { PageProps } from '@/types';
 
 interface Invoice {
@@ -59,6 +62,35 @@ interface Invoice {
     notes: string | null;
     /** ما يقبله الخادم — لا يُعاد اشتقاقُه هنا من الحالة فيفترق عنه */
     can_delete: boolean;
+    /** حقولُ الطريقة المختارة — لمتجرٍ اختارها وحده (`SupplierBillView::rows`) */
+    bill?: BillFields;
+}
+
+export interface BillFields {
+    /** الحالةُ المعروضة من مصدرٍ واحد على الخادم (`SupplierBillState`) */
+    state: string;
+    nature: string | null;
+    branch: string | null;
+    branch_id: number | null;
+    account: string | null;
+    paid: number;
+    remaining: number;
+    approved_at: string | null;
+    last_paid_at: string | null;
+    settlement: { id: number; month: string; sequence: number; supplementary: boolean } | null;
+}
+
+export interface BillPage {
+    mode: BillMode;
+    since: string | null;
+    states: string[];
+    natures: { value: string; label: string; available: boolean; note: string | null }[];
+    branches: { value: string; label: string }[];
+    banks: { value: string; label: string; primary: boolean }[];
+    expenseTypes: string[];
+    taxRate: number;
+    banner: { id: number; month: string; supplementary: boolean; due: number; count: number; needs_approval: boolean } | null;
+    canReverse: boolean;
 }
 
 /** كما يكتبها الخادم في `SupplierInvoices` — نصٌّ واحد لا نصّان */
@@ -86,12 +118,17 @@ interface Props {
     canSeeAttachment: boolean;
     /** بنوكُ المتجر للاعتماد والسداد — لمتجر سعود وحده (`SaudPurchases`)؛ وغيرُه لا تصله */
     saudPurchases?: { banks: { value: string; label: string; primary: boolean }[] };
+    /** لمتجرٍ اختار طريقتَه وحده — وغيرُه لا تصله هذه الخاصّيات فتبقى صفحتُه كما كانت */
+    supplierBills?: BillPage;
+    /** لمن لم يختر: تُجلب عند فتح «إعدادات المشتريات» وحدها */
+    billSettings?: { mode: BillMode | null; since: string | null };
+    stockProducts?: { value: string; label: string; cost: number }[];
 }
 
 export default function SupplierInvoices() {
     const { invoices, pagination, filters, sorts, suppliers, orders, summary, today,
         pendingCount, canApprove, canOverride, canReject, canCreate, canPay,
-        canSeeAttachment, context, saudPurchases, auth } = usePage<PageProps<Props>>().props;
+        canSeeAttachment, context, saudPurchases, auth, supplierBills, billSettings, stockProducts, locale } = usePage<PageProps<Props>>().props;
     const t = useTranslate();
     // تحديثٌ حيّ للبطاقات والصفوف — لا قوائمَ الخيارات ولا بنوكَ سعود (تبقى كما هي)
     const { updatedAt, refreshing } = useLiveRefresh({ only: ['invoices', 'pagination', 'summary', 'pendingCount', 'today'], interval: 30000 });
@@ -112,6 +149,21 @@ export default function SupplierInvoices() {
      */
     const [cancelling, setCancelling] = useState<Invoice | null>(null);
     const cancelForm = useForm({ reason: '' });
+    // وما للطريقة المختارة: نافذةُ إعداداتها، وسندُ المشتريات المخزونية
+    const [settingsOpen, setSettingsOpen] = useState(false);
+    const [stockOpen, setStockOpen] = useState(false);
+    const maySetMode = auth?.mayActions?.includes('accountingPolicy.toggle') ?? false;
+    const bills = supplierBills;
+    // حقولُ الطبيعة والحساب في نموذج السند — لا تُرسل لمتجرٍ لم يختر
+    const [billFields, setBillFields] = useState({ purchase_nature: '', expense_type: '', branch_id: '', product_id: '', pay_from: 'bank', bank_account_id: bills?.banks.find((b) => b.primary)?.value ?? bills?.banks[0]?.value ?? '', pay_at: '' });
+    const patchBill = (patch: Partial<typeof billFields>) => setBillFields((b) => ({ ...b, ...patch }));
+    // أيُحفظ السند فحسب أم يُعتمد (ويُسدَّد في الصرف المباشر) معه
+    const intent = useRef<'save' | 'approve'>('save');
+    const directPay = bills?.mode === 'direct' && canApprove && canPay;
+    // أصنافُ المتجر لاختيار الصنف (حارس «لبطاقته تكلفة») — تُجلب عند فتح النموذج وحدها
+    useEffect(() => {
+        if (adding && bills && stockProducts === undefined) router.reload({ only: ['stockProducts'] });
+    }, [adding, bills, stockProducts]);
     // ورسالةُ الردّ تصل في `approve` — فيُحجَز لها موضعٌ في النموذج
     const decide = useForm({ override_reason: '', reason: '', approve: '' });
 
@@ -132,7 +184,8 @@ export default function SupplierInvoices() {
     const firstBank = saudPurchases?.banks[0]?.value ?? '';
     // وفارغُه = البنكُ المحفوظ على السند عند اعتماده، أو الرئيسيّ — يختاره الخادم (`SaudPurchases::pay`)
     const [payBank, setPayBank] = useState('');
-    const [saudApproval, setSaudApproval] = useState({ pay_now: false, pay_from: 'bank', bank_account_id: firstBank });
+    // وفي «الصرف المباشر» «اعتماد وسداد» هو الافتراضيّ لمن يملك السداد — وغيرُه كما كان
+    const [saudApproval, setSaudApproval] = useState({ pay_now: supplierBills?.mode === 'direct' && canPay, pay_from: 'bank', bank_account_id: firstBank });
     const bankOptions = (saudPurchases?.banks ?? []).map((b) => ({ value: b.value, label: b.label }));
 
     // الإجمالي يُحسب أمام العين: الفرق بين ما يُكتب وما يُحفظ يُكتشف بعد الحفظ
@@ -155,7 +208,7 @@ export default function SupplierInvoices() {
     const columns: Column<Invoice>[] = [
         {
             key: 'reference',
-            header: 'رقم السند',
+            header: 'رقم سند المورّد',
             cell: (i) => (
                 <>
                     {/*
@@ -179,6 +232,8 @@ export default function SupplierInvoices() {
                         مبلغُه أمرَه يحتاج أن يفتح الأمر — فيبحث عنه بالرقم في
                         شاشةٍ أخرى. وللأمر صفحةٌ مفردة (`admin.purchases.show`).
                     */}
+                    {/* وفي الجوّال يُخفى عمودُ المورّد فيُقال اسمُه تحت رقم السند */}
+                    <span className="block text-[12px] text-[#6b7280] sm:hidden">{i.supplier}</span>
                     {i.order && i.order_id !== null && (
                         <SmartLink
                             routeName="admin.purchases.show"
@@ -191,10 +246,11 @@ export default function SupplierInvoices() {
                 </>
             ),
         },
-        { key: 'supplier', header: 'المورّد', cell: (i) => i.supplier },
+        { key: 'supplier', header: 'المورّد', className: 'hidden sm:table-cell', cell: (i) => i.supplier },
         {
             key: 'issued_at',
             header: 'التاريخ',
+            className: 'hidden sm:table-cell',
             cell: (i) => (
                 <span dir="ltr" className="text-[#6b7280]">
                     {i.issued_at ?? '—'}
@@ -204,6 +260,7 @@ export default function SupplierInvoices() {
         {
             key: 'due_at',
             header: 'الاستحقاق',
+            className: 'hidden sm:table-cell',
             cell: (i) => (
                 <span dir="ltr" className={cn('text-[#6b7280]', i.overdue && 'font-semibold text-[#b91c1c]')}>
                     {i.due_at ?? '—'}
@@ -231,6 +288,8 @@ export default function SupplierInvoices() {
                 </span>
             ),
         },
+        ...(bills ? billColumns(m, t, locale) : []),
+        ...(bills ? [] : [
         {
             /*
                 حالان لا حالٌ واحدة: الاعتمادُ والسداد.
@@ -267,6 +326,7 @@ export default function SupplierInvoices() {
                 </Badge>
             ),
         },
+        ] as Column<Invoice>[]),
         {
             key: 'actions',
             header: 'إجراءات',
@@ -312,6 +372,14 @@ export default function SupplierInvoices() {
             ],
         },
         { label: 'كل الموردين', param: 'supplier', options: suppliers.map((s) => ({ label: s.label, value: String(s.value) })) },
+        // وللطريقة المختارة: الحالةُ المعروضة والطبيعةُ والفرع — يصفّيها الخادم على كلّ الصفحات
+        ...(bills
+            ? [
+                  { label: 'كل الحالات المعروضة', param: 'state', options: bills.states.map((x) => ({ label: x, value: x })) },
+                  { label: 'كل الطبائع', param: 'nature', options: bills.natures.filter((x) => x.available).map((x) => ({ label: x.label, value: x.value })) },
+                  { label: 'كل الفروع', param: 'branch', options: bills.branches.map((x) => ({ label: x.label, value: x.value })) },
+              ]
+            : []),
     ];
 
     return (
@@ -320,16 +388,62 @@ export default function SupplierInvoices() {
                 title="سندات الموردين"
                 subtitle={t('فواتير الموردين كما وصلت — وما بقي عليها')}
                 actions={
-                    canCreate ? (
-                        <Button onClick={() => setAdding(true)} disabled={suppliers.length === 0}>
-                            <Plus />
-                            {t('سند جديد')}
-                        </Button>
-                    ) : null
+                    <>
+                        {(maySetMode || bills) && (
+                            <Button variant="outline" onClick={() => setSettingsOpen(true)}>
+                                <Settings2 />
+                                {t('إعدادات المشتريات')}
+                            </Button>
+                        )}
+                        {bills && (
+                            <Button variant="outline" asChild>
+                                <SmartLink routeName="admin.purchases.settlements" href={route('admin.purchases.settlements')}>
+                                    <CalendarCheck />
+                                    {t('التسويات الشهرية')}
+                                </SmartLink>
+                            </Button>
+                        )}
+                        {bills && canCreate && (
+                            <Button variant="outline" onClick={() => setStockOpen(true)} disabled={suppliers.length === 0}>
+                                <PackagePlus />
+                                {t('سند مشتريات مخزونية')}
+                            </Button>
+                        )}
+                        {canCreate && (
+                            <Button onClick={() => setAdding(true)} disabled={suppliers.length === 0}>
+                                <Plus />
+                                {t('سند جديد')}
+                            </Button>
+                        )}
+                    </>
                 }
             />
 
             <SectionTabs tabs={PURCHASE_TABS} current="admin.purchases.invoices" />
+
+            {/* وتسويةُ شهرٍ مضى جاهزةٌ للاعتماد أو عليها مستحقّ — فوق كلّ شيء كطابور الاعتماد */}
+            {bills?.banner && (
+                <Card className="mb-4 flex flex-wrap items-center gap-3 border-[#ddd6fe] bg-[#f5f3ff] p-4" role="status">
+                    <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-[#ede9fe] text-[#6d28d9]">
+                        <CalendarCheck className="size-5" />
+                    </span>
+                    <div className="min-w-0">
+                        <p className="text-[14px] font-semibold text-[#4c1d95]">
+                            {bills.banner.needs_approval
+                                ? t('تسوية :month جاهزة للاعتماد', { month: monthLabel(bills.banner.month, locale) })
+                                : t('على تسوية :month مستحق للموردين', { month: monthLabel(bills.banner.month, locale) })}
+                        </p>
+                        <p className="text-[12px] text-[#6d28d9]">
+                            {t(':n سند', { n: bills.banner.count })} — {t('المستحق')} {m(bills.banner.due)}
+                        </p>
+                    </div>
+                    <Button variant="outline" size="sm" className="ms-auto" asChild>
+                        <SmartLink routeName="admin.purchases.settlements.show" href={route('admin.purchases.settlements.show', bills.banner.id)}>
+                            {t('عرض التسوية')}
+                        </SmartLink>
+                    </Button>
+                </Card>
+            )}
 
             {/*
                 طابورُ الاعتماد فوق كلّ شيء.
@@ -422,16 +536,45 @@ export default function SupplierInvoices() {
                     <form
                         onSubmit={(e) => {
                             e.preventDefault();
+                            // ومن اختار طريقتَه: الطبيعةُ والفرعُ والحسابُ تُرسل — وغيرُه يُرسل ما كان يُرسله حرفًا
+                            const scope = attemptScope(auth?.user?.businessId, auth?.user?.id, 'supplier-bill-create');
+                            let extra: Record<string, unknown> = {};
+                            if (bills) {
+                                const approve = intent.current === 'approve';
+                                const pay = approve && directPay;
+                                extra = {
+                                    purchase_nature: billFields.purchase_nature,
+                                    ...(billFields.purchase_nature === 'operating' ? { expense_type: billFields.expense_type } : {}),
+                                    ...(billFields.branch_id !== '' ? { branch_id: billFields.branch_id } : {}),
+                                    ...(billFields.product_id !== '' ? { product_id: billFields.product_id } : {}),
+                                    ...(approve ? { approve_now: 1 } : {}),
+                                    ...(pay
+                                        ? {
+                                              pay_now: 1,
+                                              pay_from: billFields.pay_from,
+                                              ...(billFields.pay_from === 'bank' ? { bank_account_id: billFields.bank_account_id } : {}),
+                                              ...(billFields.pay_at !== '' ? { pay_at: billFields.pay_at } : {}),
+                                              // المفتاحُ يبقى ما دامت المدخلاتُ كما هي: الإعادةُ بعد ردٍّ ضاع تُجاب بما كُتب
+                                              request_key: attemptKey(scope, { ref: form.data.supplier_ref, supplier: form.data.supplier_id, total, from: billFields.pay_from, bank: billFields.bank_account_id, at: billFields.pay_at }),
+                                          }
+                                        : {}),
+                                };
+                            }
+                            form.transform((d) => ({ ...d, ...extra }));
                             form.post(route('admin.purchases.invoices.store'), {
                                 preserveScroll: true,
                                 onSuccess: () => {
+                                    attemptDone(scope);
                                     setAdding(false);
                                     form.reset();
+                                    patchBill({ purchase_nature: '', expense_type: '', branch_id: '', product_id: '', pay_at: '' });
                                 },
                             });
                         }}
                         className="space-y-4 px-5 pb-5"
                     >
+                        {/* ومن اختار طريقتَه: المخزونيُّ سندٌ ببنوده (زرٌّ مستقلّ)، وغيرُه لا يُربط بأمر شراء */}
+                        {!bills && (
                         <Field
                             label="أمر الشراء"
                             hint="الربط يمنع عدّ الشراء مرّتين في قائمة المشتريات"
@@ -444,10 +587,98 @@ export default function SupplierInvoices() {
                                 options={orders}
                             />
                         </Field>
+                        )}
+
+                        {bills && (
+                            <div className="space-y-4 rounded-[12px] border border-[var(--ui-border,#e8e8e8)] p-3">
+                                <Field label="طبيعة الشراء" htmlFor="nb-nature" required error={(form.errors as Record<string, string>).purchase_nature}>
+                                    <Select
+                                        id="nb-nature"
+                                        placeholder="اختر طبيعة الشراء"
+                                        value={billFields.purchase_nature}
+                                        onChange={(e) => patchBill({ purchase_nature: e.target.value })}
+                                        options={bills.natures
+                                            .filter((n) => n.value !== 'stock')
+                                            .map((n) => ({ value: n.value, label: n.available ? n.label : `${n.label} — ${n.note ?? ''}`, disabled: !n.available }))}
+                                    />
+                                </Field>
+                                <p className="text-[12px] text-[#6b7280]">
+                                    {t('المشتريات المخزونية (بأصنافها وكمياتها) تُسجَّل من زرّ «سند مشتريات مخزونية».')}
+                                </p>
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                    <Field label="الفرع" htmlFor="nb-branch" hint="اختياري" error={(form.errors as Record<string, string>).branch_id}>
+                                        <Select
+                                            id="nb-branch"
+                                            placeholder="بلا فرع"
+                                            value={billFields.branch_id}
+                                            onChange={(e) => patchBill({ branch_id: e.target.value })}
+                                            options={bills.branches}
+                                        />
+                                    </Field>
+                                    {billFields.purchase_nature !== '' && (
+                                        <Field label="الصنف" htmlFor="nb-product" hint="اختياري — يمنع تسجيل صنفٍ له تكلفة في بطاقته كمصروف (يُسجَّل مخزونيًّا)">
+                                            <Select
+                                                id="nb-product"
+                                                placeholder="بلا صنف"
+                                                value={billFields.product_id}
+                                                onChange={(e) => patchBill({ product_id: e.target.value })}
+                                                options={stockProducts ?? []}
+                                            />
+                                        </Field>
+                                    )}
+                                    {billFields.purchase_nature === 'operating' && (
+                                        <Field label="نوع المصروف" htmlFor="nb-expense" required error={(form.errors as Record<string, string>).expense_type}>
+                                            {bills.expenseTypes.length > 0 ? (
+                                                <Select
+                                                    id="nb-expense"
+                                                    placeholder="اختر نوع المصروف"
+                                                    value={billFields.expense_type}
+                                                    onChange={(e) => patchBill({ expense_type: e.target.value })}
+                                                    options={bills.expenseTypes.map((x) => ({ value: x, label: x }))}
+                                                />
+                                            ) : (
+                                                <Input id="nb-expense" value={billFields.expense_type} onChange={(e) => patchBill({ expense_type: e.target.value })} />
+                                            )}
+                                        </Field>
+                                    )}
+                                </div>
+                                {directPay && (
+                                    <div className="space-y-3 rounded-[10px] bg-[#fafafa] p-3">
+                                        <p className="text-[12px] text-[#6b7280]">
+                                            {t('«اعتماد وسداد» يُسجّل السداد فورًا ويُخصم من الحساب المختار داخل النظام (محاسبيًّا — ليس تحويلًا مصرفيًّا).')}
+                                        </p>
+                                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                                            <Field label="دُفع من" htmlFor="nb-from">
+                                                <Select
+                                                    id="nb-from"
+                                                    value={billFields.pay_from}
+                                                    onChange={(e) => patchBill({ pay_from: e.target.value })}
+                                                    options={[{ value: 'bank', label: 'حساب بنكي' }, { value: 'cash', label: 'الصندوق' }]}
+                                                />
+                                            </Field>
+                                            {billFields.pay_from === 'bank' && (
+                                                <Field label="الحساب البنكي" htmlFor="nb-bank" error={(form.errors as Record<string, string>).bank_account_id}>
+                                                    <Select
+                                                        id="nb-bank"
+                                                        value={billFields.bank_account_id}
+                                                        onChange={(e) => patchBill({ bank_account_id: e.target.value })}
+                                                        options={bills.banks.map((b) => ({ value: b.value, label: b.label }))}
+                                                    />
+                                                </Field>
+                                            )}
+                                            <Field label="تاريخ السداد" htmlFor="nb-payat" hint="اختياري — اليوم افتراضيًّا">
+                                                <Input id="nb-payat" type="date" dir="ltr" value={billFields.pay_at} onChange={(e) => patchBill({ pay_at: e.target.value })} />
+                                            </Field>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <Field label="المورّد" required error={form.errors.supplier_id}>
+                            <Field label="المورّد" htmlFor="nb-supplier" required error={form.errors.supplier_id}>
                                 <Select
+                                    id="nb-supplier"
                                     placeholder="اختر المورّد"
                                     value={form.data.supplier_id}
                                     onChange={(e) => form.setData('supplier_id', e.target.value)}
@@ -455,12 +686,14 @@ export default function SupplierInvoices() {
                                 />
                             </Field>
                             <Field
-                                label="رقم السند"
+                                label="رقم سند المورّد"
+                                htmlFor="nb-ref"
                                 required
                                 hint="رقمه عند المورّد كما هو على الورقة"
                                 error={form.errors.supplier_ref}
                             >
                                 <Input
+                                    id="nb-ref"
                                     dir="ltr"
                                     value={form.data.supplier_ref}
                                     onChange={(e) => form.setData('supplier_ref', e.target.value)}
@@ -469,16 +702,18 @@ export default function SupplierInvoices() {
                         </div>
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <Field label="تاريخ السند" required error={form.errors.issued_at}>
+                            <Field label="تاريخ السند" htmlFor="nb-issued" required error={form.errors.issued_at}>
                                 <Input
+                                    id="nb-issued"
                                     type="date"
                                     dir="ltr"
                                     value={form.data.issued_at}
                                     onChange={(e) => form.setData('issued_at', e.target.value)}
                                 />
                             </Field>
-                            <Field label="تاريخ الاستحقاق" error={form.errors.due_at}>
+                            <Field label="تاريخ الاستحقاق" htmlFor="nb-due" error={form.errors.due_at}>
                                 <Input
+                                    id="nb-due"
                                     type="date"
                                     dir="ltr"
                                     value={form.data.due_at}
@@ -488,8 +723,9 @@ export default function SupplierInvoices() {
                         </div>
 
                         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                            <Field label="المبلغ قبل الضريبة" required error={form.errors.subtotal}>
+                            <Field label="المبلغ قبل الضريبة" htmlFor="nb-subtotal" required error={form.errors.subtotal}>
                                 <Input
+                                    id="nb-subtotal"
                                     type="number"
                                     step="0.001"
                                     min="0"
@@ -498,8 +734,9 @@ export default function SupplierInvoices() {
                                     onChange={(e) => form.setData('subtotal', e.target.value)}
                                 />
                             </Field>
-                            <Field label="الضريبة" error={form.errors.tax}>
+                            <Field label="الضريبة" htmlFor="nb-tax" error={form.errors.tax}>
                                 <Input
+                                    id="nb-tax"
                                     type="number"
                                     step="0.001"
                                     min="0"
@@ -515,18 +752,36 @@ export default function SupplierInvoices() {
                             <span className="font-semibold tabular-nums text-[#111]">{m(total)}</span>
                         </div>
 
-                        <Field label="ملاحظات" error={form.errors.notes}>
-                            <Input value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} />
+                        <Field label="ملاحظات" htmlFor="nb-notes" error={form.errors.notes}>
+                            <Input id="nb-notes" value={form.data.notes} onChange={(e) => form.setData('notes', e.target.value)} />
                         </Field>
 
                         <div className="flex justify-end gap-2 pt-2">
                             <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
                                 {t('إلغاء')}
                             </Button>
-                            <Button type="submit" loading={form.processing} disabled={total <= 0}>
+                            <Button
+                                type="submit"
+                                variant={bills && canApprove ? 'outline' : 'primary'}
+                                loading={form.processing}
+                                disabled={total <= 0 || (bills !== undefined && billFields.purchase_nature === '')}
+                                onClick={() => (intent.current = 'save')}
+                            >
                                 <Check />
                                 {t('حفظ')}
                             </Button>
+                            {/* واعتمادُ السند فعلٌ مستقلّ: لا يظهر إلا لمن يملكه، و«اعتماد وسداد» لمن يملك السداد أيضًا */}
+                            {bills && canApprove && (
+                                <Button
+                                    type="submit"
+                                    loading={form.processing}
+                                    disabled={total <= 0 || billFields.purchase_nature === '' || (directPay && billFields.pay_from === 'bank' && billFields.bank_account_id === '')}
+                                    onClick={() => (intent.current = 'approve')}
+                                >
+                                    <Check />
+                                    {directPay ? t('اعتماد وسداد') : t('حفظ واعتماد')}
+                                </Button>
+                            )}
                         </div>
                     </form>
                 </DialogContent>
@@ -708,7 +963,12 @@ export default function SupplierInvoices() {
                             )}
 
                             {/* ولمتجر سعود: يُسدَّد عند الاعتماد من بنكٍ يُختار، أو يبقى آجلًا بلا خصم */}
-                            {saudPurchases && canApprove && (
+                            {saudPurchases && canApprove && bills && !canPay && (
+                                <p className="rounded-[10px] bg-[#fffbeb] p-3 text-[12px] text-[#92400e]">
+                                    {t('الاعتماد لا يعني السداد: السداد يحتاج صلاحية سداد السندات، ويبقى المستحق على الذمم حتى يُسدَّد.')}
+                                </p>
+                            )}
+                            {saudPurchases && canApprove && (!bills || canPay) && (
                                 <div className="space-y-3 rounded-[12px] border border-[var(--ui-border,#e8e8e8)] p-3">
                                     <label className="flex items-center gap-2 text-[13px]">
                                         <input
@@ -794,19 +1054,28 @@ export default function SupplierInvoices() {
                                 <Button
                                     disabled={decide.processing || (deciding.match_status === BLOCKED && !canOverride)}
                                     onClick={() => {
+                                        const scope = attemptScope(auth?.user?.businessId, auth?.user?.id, `supplier-bill-approve:${deciding.id}`);
+                                        // ولمن اختار طريقتَه: مفتاحُ محاولةٍ للسداد عند الاعتماد — الإعادةُ بعد ردٍّ ضاع تُجاب بما كُتب
+                                        const key = bills && saudApproval.pay_now && canPay
+                                            ? { request_key: attemptKey(scope, { ...saudApproval, total: deciding.total }) }
+                                            : {};
                                         decide.transform((d) => ({
                                             override_reason: d.override_reason,
                                             // ولمتجر سعود وحده: البنكُ والسدادُ عند الاعتماد
-                                            ...(saudPurchases ? saudApproval : {}),
+                                            ...(saudPurchases ? (bills && !canPay ? { pay_now: false } : saudApproval) : {}),
+                                            ...key,
                                         }));
                                         decide.post(route('admin.purchases.invoices.approve', deciding.id), {
                                             preserveScroll: true,
-                                            onSuccess: () => setDeciding(null),
+                                            onSuccess: () => {
+                                                attemptDone(scope);
+                                                setDeciding(null);
+                                            },
                                         });
                                     }}
                                 >
                                     <Check />
-                                    {t('اعتماد السند')}
+                                    {bills?.mode === 'direct' && saudApproval.pay_now && canPay ? t('اعتماد وسداد') : t('اعتماد السند')}
                                 </Button>
                                 )}
                             </div>
@@ -860,11 +1129,109 @@ export default function SupplierInvoices() {
                 </DialogContent>
             </Dialog>
 
+            <SupplierBillModeDialog
+                open={settingsOpen}
+                onOpenChange={setSettingsOpen}
+                mode={bills ? bills.mode : billSettings?.mode}
+                since={bills ? bills.since : billSettings?.since}
+            />
+            {bills && (
+                <StockBillDialog
+                    open={stockOpen}
+                    onClose={() => setStockOpen(false)}
+                    suppliers={suppliers}
+                    branches={bills.branches}
+                    products={stockProducts}
+                    today={today}
+                    taxRate={bills.taxRate}
+                />
+            )}
+
             {confirmDialog}
         </AdminLayout>
     );
 }
 
+
+/**
+ * أعمدةُ الطريقة المختارة — الحالةُ المعروضة والطبيعةُ والفرعُ والحسابُ والمدفوعُ والتواريخُ ورابطُ التسوية.
+ *
+ * والحالةُ تأتي من الخادم (`SupplierBillState`) لا تُشتقّ هنا: مصدرٌ واحدٌ للقائمة والصفحة والتصفية.
+ */
+function billColumns(
+    m: (v: number) => string,
+    t: (k: string, r?: Record<string, string | number>) => string,
+    locale: string,
+): Column<Invoice>[] {
+    return [
+        {
+            key: 'bill_state',
+            header: 'الحالة',
+            cell: (i) =>
+                i.bill ? (
+                    <div className="flex flex-col items-start gap-1">
+                        <Badge variant={stateVariant(i.bill.state)} className="whitespace-normal sm:whitespace-nowrap">{t(stateLabel(i.bill.state))}</Badge>
+                        {/* وسببُ المنع يُقال في الصفّ — كما كان */}
+                        {i.approval_status === PENDING && i.match_status === BLOCKED && (
+                            <span className="text-[11px] text-[#b91c1c] max-sm:max-w-[7rem]">{i.match_notes[0]}</span>
+                        )}
+                    </div>
+                ) : null,
+        },
+        {
+            key: 'bill_nature',
+            className: 'hidden sm:table-cell',
+            header: 'الطبيعة والفرع',
+            cell: (i) => (
+                <div className="text-[12px]">
+                    <span className="block font-medium text-[#111]">{natureLabel(i.bill?.nature) ? t(natureLabel(i.bill?.nature)!) : '—'}</span>
+                    <span className="block text-[#6b7280]">{i.bill?.branch ?? '—'}</span>
+                </div>
+            ),
+        },
+        {
+            key: 'bill_account',
+            className: 'hidden sm:table-cell',
+            header: 'الحساب المالي',
+            cell: (i) => <span className="text-[12px] text-[#4b4b4b]">{i.bill?.account ?? '—'}</span>,
+        },
+        {
+            key: 'bill_paid',
+            header: 'المدفوع',
+            align: 'end',
+            className: 'hidden sm:table-cell',
+            cell: (i) => <span className="tabular-nums text-[#047857]">{(i.bill?.paid ?? 0) > 0 ? m(i.bill!.paid) : '—'}</span>,
+        },
+        {
+            key: 'bill_dates',
+            className: 'hidden sm:table-cell',
+            header: 'الاعتماد والسداد',
+            cell: (i) => (
+                <div className="text-[12px] text-[#6b7280]" dir="ltr">
+                    <span className="block">{i.bill?.approved_at ?? '—'}</span>
+                    <span className="block">{i.bill?.last_paid_at ?? '—'}</span>
+                </div>
+            ),
+        },
+        {
+            key: 'bill_settlement',
+            className: 'hidden sm:table-cell',
+            header: 'التسوية',
+            cell: (i) =>
+                i.bill?.settlement ? (
+                    <SmartLink
+                        routeName="admin.purchases.settlements.show"
+                        href={route('admin.purchases.settlements.show', i.bill.settlement.id)}
+                        className="block min-w-[12rem] text-[12px] font-medium text-[#6d28d9] hover:underline"
+                    >
+                        {t('عرض التسوية الشهرية — :month', { month: monthLabel(i.bill.settlement.month, locale) })}
+                    </SmartLink>
+                ) : (
+                    <span className="text-[#9ca3af]">—</span>
+                ),
+        },
+    ];
+}
 
 /**
  * أزرارُ صفّ السند — أربعةٌ لكلٍّ شرطُه.

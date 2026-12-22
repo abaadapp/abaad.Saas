@@ -14,7 +14,9 @@ import { Button } from '@/Components/ui/button';
 import { Card } from '@/Components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/Components/ui/dialog';
 import { Input } from '@/Components/ui/input';
+import Field from '@/Components/Field';
 import { money } from '@/lib/format';
+import { monthLabel, natureLabel, stateLabel, stateVariant } from '@/lib/supplier-bills';
 import { useTranslate } from '@/lib/i18n';
 import type { PageProps } from '@/types';
 
@@ -46,6 +48,18 @@ interface Invoice {
     has_attachment: boolean;
     attachment: string | null;
     attachment_name: string | null;
+    /** حقولُ الطريقة المختارة — لمتجرٍ اختارها وحده (`SupplierBillView::rows`) */
+    bill?: {
+        state: string;
+        nature: string | null;
+        branch: string | null;
+        account: string | null;
+        paid: number;
+        remaining: number;
+        approved_at: string | null;
+        last_paid_at: string | null;
+        settlement: { id: number; month: string; sequence: number; supplementary: boolean } | null;
+    };
 }
 
 interface Payment {
@@ -81,6 +95,8 @@ interface Props {
     paper: { html: string; size: string; url: string };
     can: { approve: boolean; reject: boolean; pay: boolean; reverse?: boolean };
     today: string;
+    /** لمتجرٍ اختار طريقتَه وحده — وسداداتُ التسوية الشهرية تُقرأ من الدفتر وتُعكس من صفحة التسوية */
+    supplierBills?: { mode: 'monthly' | 'direct'; canReverse: boolean; payments: SaudPayment[] };
 }
 
 const PENDING = 'بانتظار الاعتماد';
@@ -105,7 +121,7 @@ const APPROVED = 'معتمد';
  * يُفتح من الترويسة كما رُفع.
  */
 export default function SupplierInvoiceShow() {
-    const { invoice, payments, order, paper, can, today, context, saudPurchases, errors, auth } =
+    const { invoice, payments, order, paper, can, today, context, saudPurchases, errors, auth, supplierBills, locale } =
         usePage<PageProps<Props>>().props;
     const t = useTranslate();
     const m = (v: number) => money(v, context!.currency);
@@ -121,7 +137,8 @@ export default function SupplierInvoiceShow() {
     const saudBank = saudPurchases?.bank_account_id ?? saudPurchases?.banks[0]?.value ?? '';
     const [saudPayBank, setSaudPayBank] = useState(saudBank);
     const [approving, setApproving] = useState(false);
-    const approval = useForm({ pay_now: false, pay_from: 'bank', bank_account_id: saudBank, pay_amount: '' });
+    // وفي «الصرف المباشر» «اعتماد وسداد» هو الافتراضيّ لمن يملك السداد
+    const approval = useForm({ pay_now: supplierBills?.mode === 'direct' && can.pay, pay_from: 'bank', bank_account_id: saudBank, pay_amount: '', override_reason: '' });
     const [reversing, setReversing] = useState<SaudPayment | null>(null);
     const [reverseReason, setReverseReason] = useState('');
 
@@ -131,7 +148,12 @@ export default function SupplierInvoiceShow() {
     const approve = () =>
         saudPurchases
             ? setApproving(true)
-            : router.post(route('admin.purchases.invoices.approve', invoice.id), {}, { preserveScroll: true });
+            : router.post(
+                  route('admin.purchases.invoices.approve', invoice.id),
+                  {},
+                  // وإن رفض الخادمُ الاعتماد (عدم مطابقة) يُفتح الحوار: يُقرأ الرفض ويُكتب سببُ التجاوز
+                  { preserveScroll: true, onError: (e) => e.approve && setApproving(true) },
+              );
 
     const reverse = () => {
         if (!reversing) return;
@@ -172,7 +194,7 @@ export default function SupplierInvoiceShow() {
                         {pending && can.approve && (
                             <Button variant="success" onClick={approve}>
                                 <Check />
-                                {t('اعتماد السند')}
+                                {supplierBills?.mode === 'direct' && can.pay ? t('اعتماد وسداد') : t('اعتماد السند')}
                             </Button>
                         )}
                         {pending && can.reject && (
@@ -316,6 +338,28 @@ export default function SupplierInvoiceShow() {
                                 value: `${invoice.rejected_at}${invoice.rejected_by ? ` — ${invoice.rejected_by}` : ''}`,
                             },
                             invoice.notes !== null && { label: 'ملاحظات', value: invoice.notes, wide: true },
+                            // وللطريقة المختارة: الحالةُ المعروضة والطبيعةُ والفرعُ والحسابُ والتواريخُ ورابطُ التسوية
+                            invoice.bill && {
+                                label: 'حالة السند',
+                                value: <Badge variant={stateVariant(invoice.bill.state)}>{t(stateLabel(invoice.bill.state))}</Badge>,
+                            },
+                            invoice.bill && { label: 'طبيعة الشراء', value: natureLabel(invoice.bill.nature) ? t(natureLabel(invoice.bill.nature)!) : '—' },
+                            invoice.bill && { label: 'الفرع', value: invoice.bill.branch ?? '—' },
+                            invoice.bill && { label: 'الحساب المالي', value: invoice.bill.account ?? '—' },
+                            invoice.bill && { label: 'آخر سداد', value: invoice.bill.last_paid_at ?? '—', ltr: true },
+                            invoice.bill?.settlement && {
+                                label: 'التسوية الشهرية',
+                                wide: true,
+                                value: (
+                                    <SmartLink
+                                        routeName="admin.purchases.settlements.show"
+                                        href={route('admin.purchases.settlements.show', invoice.bill.settlement.id)}
+                                        className="font-medium text-[#6d28d9] hover:underline"
+                                    >
+                                        {t('عرض التسوية الشهرية — :month', { month: monthLabel(invoice.bill.settlement.month, locale) })}
+                                    </SmartLink>
+                                ),
+                            },
                         ]}
                     />
 
@@ -355,7 +399,8 @@ export default function SupplierInvoiceShow() {
                                         invoice.outstanding > 0 ? 'text-[#b91c1c]' : 'text-[#047857]'
                                     }`}
                                 >
-                                    {m(invoice.outstanding)}
+                                    {/* لا ذمّةَ على سندٍ لم يُعتمد أو أُلغي أو رُفض: يقولها الخادم صفرًا، فتُعرض شَرطةً لا «٠٫٠٠٠» */}
+                                    {approved || invoice.outstanding > 0 ? m(invoice.outstanding) : '—'}
                                 </dd>
                             </div>
                         </dl>
@@ -388,11 +433,11 @@ export default function SupplierInvoiceShow() {
                             <h2 className="mb-3 font-bold text-[#111]">{t('السدادات')}</h2>
                             {errors?.amount && <p className="mb-2 text-[12px] text-[#b91c1c]">{errors.amount}</p>}
                             <div className="no-scrollbar overflow-x-auto">
-                                <table className="w-full min-w-[420px] text-[13px]">
+                                <table className="w-full text-[13px] sm:min-w-[420px]">
                                     <thead className="text-[12px] text-[#71717a]">
                                         <tr>
                                             <th className="p-2 text-start">{t('التاريخ')}</th>
-                                            <th className="p-2 text-start">{t('رقم القيد')}</th>
+                                            <th className="hidden p-2 text-start sm:table-cell">{t('رقم القيد')}</th>
                                             <th className="p-2 text-start">{t('من')}</th>
                                             <th className="p-2 text-end">{t('المبلغ')}</th>
                                             <th className="p-2" />
@@ -404,7 +449,7 @@ export default function SupplierInvoiceShow() {
                                                 <td className="p-2" dir="ltr">
                                                     {p.at ?? '—'}
                                                 </td>
-                                                <td className="p-2 font-mono text-[12px] text-[#6b7280]">{p.number}</td>
+                                                <td className="hidden p-2 font-mono text-[12px] text-[#6b7280] sm:table-cell">{p.number}</td>
                                                 <td className="p-2">{p.from ?? '—'}</td>
                                                 <td
                                                     className={`p-2 text-end font-semibold tabular-nums ${p.reversed ? 'text-[#9ca3af] line-through' : ''}`}
@@ -435,7 +480,42 @@ export default function SupplierInvoiceShow() {
                         </Card>
                     )}
 
-                    {!saudPurchases && payments.length > 0 && (
+                    {!saudPurchases && supplierBills && supplierBills.payments.length > 0 && (
+                        <Card className="p-4 sm:p-5">
+                            <h2 className="mb-3 font-bold text-[#111]">{t('السدادات')}</h2>
+                            <div className="no-scrollbar overflow-x-auto">
+                                <table className="w-full text-[13px] sm:min-w-[420px]">
+                                    <thead className="text-[12px] text-[#71717a]">
+                                        <tr>
+                                            <th className="p-2 text-start">{t('التاريخ')}</th>
+                                            <th className="hidden p-2 text-start sm:table-cell">{t('رقم القيد')}</th>
+                                            <th className="p-2 text-start">{t('من')}</th>
+                                            <th className="p-2 text-end">{t('المبلغ')}</th>
+                                            <th className="p-2" />
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {supplierBills.payments.map((p) => (
+                                            <tr key={p.id} className="border-t border-[var(--ui-border,#e8e8e8)]">
+                                                <td className="p-2" dir="ltr">{p.at ?? '—'}</td>
+                                                <td className="hidden p-2 font-mono text-[12px] text-[#6b7280] sm:table-cell">{p.number}</td>
+                                                <td className="p-2">{p.from ?? '—'}</td>
+                                                <td className={`p-2 text-end font-semibold tabular-nums ${p.reversed ? 'text-[#9ca3af] line-through' : ''}`}>{m(p.amount)}</td>
+                                                <td className="p-2 text-end">{p.reversed && <Badge variant="warning">{t('معكوسة')}</Badge>}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                            {invoice.bill?.settlement && (
+                                <p className="mt-2 text-[12px] text-[#6b7280]">
+                                    {t('سداد التسوية الشهرية يُعكس من صفحة التسوية.')}
+                                </p>
+                            )}
+                        </Card>
+                    )}
+
+                    {!saudPurchases && !supplierBills && payments.length > 0 && (
                         <Card className="p-4 sm:p-5">
                             <h2 className="mb-3 font-bold text-[#111]">{t('السدادات')}</h2>
                             <table className="w-full text-[13px]">
@@ -614,7 +694,7 @@ export default function SupplierInvoiceShow() {
 
                 ولا يُخصم شيءٌ قبل هذه الضغطة، ولا يُخصم من الآجل شيءٌ حتّى يُسدَّد.
             */}
-            {saudPurchases && (
+            {(saudPurchases || approving) && (
                 <Dialog open={approving} onOpenChange={(v) => !v && setApproving(false)}>
                     <DialogContent>
                         <DialogHeader>
@@ -626,76 +706,107 @@ export default function SupplierInvoiceShow() {
                             className="space-y-3 px-5 pb-2"
                             onSubmit={(e) => {
                                 e.preventDefault();
+                                // ولمن اختار طريقتَه: مفتاحُ محاولةٍ للسداد عند الاعتماد — الإعادةُ بعد ردٍّ ضاع تُجاب بما كُتب
+                                const scope = attemptScope(auth?.user?.businessId, auth?.user?.id, `supplier-bill-approve:${invoice.id}`);
+                                const key = supplierBills && approval.data.pay_now && can.pay
+                                    ? { request_key: attemptKey(scope, { ...approval.data, total: invoice.total }) }
+                                    : {};
+                                approval.transform((d) => ({ ...d, ...(supplierBills && !can.pay ? { pay_now: false } : {}), ...key }));
+                                // ولمتجرٍ لا يُسدَّد فيه عند الاعتماد (القائمةُ القديمة و«التسوية الشهريّة»): السببُ وحده — البنكُ والسدادُ ليسا من اعتمادِه
+                                if (!saudPurchases) approval.transform((d) => ({ override_reason: d.override_reason }));
                                 approval.post(route('admin.purchases.invoices.approve', invoice.id), {
                                     preserveScroll: true,
-                                    onSuccess: () => setApproving(false),
+                                    onSuccess: () => {
+                                        attemptDone(scope);
+                                        setApproving(false);
+                                    },
                                 });
                             }}
                         >
-                            <p className="text-[13px] leading-relaxed text-[#6b7280]">
-                                {t('يظهر السند في المصروفات الشهرية تحت «مشتريات الموردين».')}
-                            </p>
-
-                            <label className="flex items-center gap-2 text-[13px]">
-                                <input
-                                    type="checkbox"
-                                    checked={approval.data.pay_now}
-                                    onChange={(e) => approval.setData('pay_now', e.target.checked)}
-                                />
-                                <span>{t('دُفع الآن')}</span>
-                            </label>
-                            {!approval.data.pay_now && (
-                                <p className="text-[12px] text-[#92400e]">
-                                    {t('آجل: يبقى مستحقًّا ولا يُخصم من أيّ حسابٍ حتّى يُسدَّد.')}
+                            {saudPurchases && (
+                                <>
+                                <p className="text-[13px] leading-relaxed text-[#6b7280]">
+                                    {t('يظهر السند في المصروفات الشهرية تحت «مشتريات الموردين».')}
                                 </p>
-                            )}
 
-                            {approval.data.pay_now && (
-                                <label className="block text-[13px]">
-                                    <span className="text-[#6b7280]">{t('من')}</span>
-                                    <select
-                                        className="mt-1 h-9 w-full rounded-md border border-[var(--ui-border,#e8e8e8)] px-2 text-[13px]"
-                                        value={approval.data.pay_from}
-                                        onChange={(e) => approval.setData('pay_from', e.target.value)}
-                                    >
-                                        <option value="bank">{t('البنك')}</option>
-                                        <option value="cash">{t('الصندوق')}</option>
-                                    </select>
-                                </label>
-                            )}
-
-                            {(approval.data.pay_from === 'bank' || !approval.data.pay_now) && (
-                                <label className="block text-[13px]">
-                                    <span className="text-[#6b7280]">{t('الحساب البنكي')}</span>
-                                    <select
-                                        className="mt-1 h-9 w-full rounded-md border border-[var(--ui-border,#e8e8e8)] px-2 text-[13px]"
-                                        value={approval.data.bank_account_id}
-                                        onChange={(e) => approval.setData('bank_account_id', e.target.value)}
-                                    >
-                                        {!approval.data.pay_now && <option value="">{t('يُحدَّد عند السداد')}</option>}
-                                        {saudPurchases.banks.map((b) => (
-                                            <option key={b.value} value={b.value}>
-                                                {b.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </label>
-                            )}
-
-                            {approval.data.pay_now && (
-                                <label className="block text-[13px]">
-                                    <span className="text-[#6b7280]">
-                                        {t('المبلغ')} — {t('فارغٌ يعني كامل السند')} {m(invoice.total)}
-                                    </span>
-                                    <Input
-                                        type="number"
-                                        step="0.001"
-                                        min="0.001"
-                                        max={invoice.total}
-                                        value={approval.data.pay_amount}
-                                        onChange={(e) => approval.setData('pay_amount', e.target.value)}
+                                {supplierBills && !can.pay && (
+                                    <p className="rounded-[10px] bg-[#fffbeb] p-3 text-[12px] text-[#92400e]">
+                                        {t('الاعتماد لا يعني السداد: السداد يحتاج صلاحية سداد السندات، ويبقى المستحق على الذمم حتى يُسدَّد.')}
+                                    </p>
+                                )}
+                                <label className={`flex items-center gap-2 text-[13px] ${supplierBills && !can.pay ? 'hidden' : ''}`}>
+                                    <input
+                                        type="checkbox"
+                                        checked={approval.data.pay_now}
+                                        onChange={(e) => approval.setData('pay_now', e.target.checked)}
                                     />
+                                    <span>{t('دُفع الآن')}</span>
                                 </label>
+                                {!approval.data.pay_now && (
+                                    <p className="text-[12px] text-[#92400e]">
+                                        {t('آجل: يبقى مستحقًّا ولا يُخصم من أيّ حسابٍ حتّى يُسدَّد.')}
+                                    </p>
+                                )}
+
+                                {approval.data.pay_now && (
+                                    <label className="block text-[13px]">
+                                        <span className="text-[#6b7280]">{t('من')}</span>
+                                        <select
+                                            className="mt-1 h-9 w-full rounded-md border border-[var(--ui-border,#e8e8e8)] px-2 text-[13px]"
+                                            value={approval.data.pay_from}
+                                            onChange={(e) => approval.setData('pay_from', e.target.value)}
+                                        >
+                                            <option value="bank">{t('البنك')}</option>
+                                            <option value="cash">{t('الصندوق')}</option>
+                                        </select>
+                                    </label>
+                                )}
+
+                                {(approval.data.pay_from === 'bank' || !approval.data.pay_now) && (
+                                    <label className="block text-[13px]">
+                                        <span className="text-[#6b7280]">{t('الحساب البنكي')}</span>
+                                        <select
+                                            className="mt-1 h-9 w-full rounded-md border border-[var(--ui-border,#e8e8e8)] px-2 text-[13px]"
+                                            value={approval.data.bank_account_id}
+                                            onChange={(e) => approval.setData('bank_account_id', e.target.value)}
+                                        >
+                                            {!approval.data.pay_now && <option value="">{t('يُحدَّد عند السداد')}</option>}
+                                            {saudPurchases.banks.map((b) => (
+                                                <option key={b.value} value={b.value}>
+                                                    {b.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                )}
+
+                                {approval.data.pay_now && (
+                                    <label className="block text-[13px]">
+                                        <span className="text-[#6b7280]">
+                                            {t('المبلغ')} — {t('فارغٌ يعني كامل السند')} {m(invoice.total)}
+                                        </span>
+                                        <Input
+                                            type="number"
+                                            step="0.001"
+                                            min="0.001"
+                                            max={invoice.total}
+                                            value={approval.data.pay_amount}
+                                            onChange={(e) => approval.setData('pay_amount', e.target.value)}
+                                        />
+                                    </label>
+                                )}
+                                </>
+                            )}
+
+                            {/* وإن رفض الخادمُ الاعتماد لعدم المطابقة: سببُ التجاوز يُكتب ويُنسب، ولا يقع صامتًا — في كلّ طريقة */}
+                            {errors?.approve && (
+                                <Field label="سبب التجاوز">
+                                    <Input
+                                        value={approval.data.override_reason}
+                                        onChange={(e) => approval.setData('override_reason', e.target.value)}
+                                        placeholder={t('مثال: وافقتُ على رفع السعر هاتفيًّا')}
+                                    />
+                                </Field>
                             )}
 
                             {(errors?.approve || approval.errors.bank_account_id || approval.errors.pay_amount) && (

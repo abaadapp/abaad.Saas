@@ -9,7 +9,9 @@ use App\Support\Exports\Dataset;
 use App\Support\Exports\Workbook;
 use App\Support\ListFilters;
 use App\Support\Search;
+use App\Support\SaudPurchases;
 use App\Support\Sort;
+use App\Support\SupplierBillRows;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 
@@ -85,6 +87,7 @@ final class ExpensesList
     public static function export(Request $request): Dataset
     {
         $period = ListFilters::expensePeriod($request);
+        $withBills = SupplierBillRows::active(self::bid());
         $filtered = self::filtered($request);
         // رواتبُ الموظفين (لمن يقرؤها) صفوفٌ في الملف، تُجمع على حدة؛ وتدخل «مجاميع الفترة» أدناه كما تدخل بطاقات الشاشة
         $paid = round((float) (clone $filtered)->notPayroll()->paid()->sum('amount'), 3);
@@ -130,18 +133,43 @@ final class ExpensesList
                 __('الطريقة') => Workbook::TEXT,
                 __('الموظف') => Workbook::TEXT,
                 __('ملاحظات') => Workbook::TEXT,
-            ],
-            rows: function () use ($request) {
+            ] + ($withBills ? [
+                // متجرٌ اختار طريقةَ سندات الموردين: ما تعرضه الشاشةُ لصفوفها المشتقّة — ولغيره الملفُّ كما كان حرفًا
+                __('طبيعة الشراء') => Workbook::TEXT,
+                __('حالة السند') => Workbook::TEXT,
+                __('الفرع') => Workbook::TEXT,
+                __('الحساب المالي') => Workbook::TEXT,
+                Workbook::money('المدفوع') => Workbook::MONEY,
+                Workbook::money('المتبقي') => Workbook::MONEY,
+            ] : []),
+            rows: function () use ($request, $withBills, $period) {
                 foreach (self::query($request)->with(['branch:id,name', 'allocations'])->lazy(1000) as $e) {
                     yield [
                         $e->reference, $e->spent_at, $e->due_date, $e->type, self::scopeLabel($e),
                         (float) $e->amount, __((string) $e->status), $e->method, $e->employee_name, $e->description,
-                    ];
+                    ] + ($withBills ? [10 => null, null, null, null, null, null] : []);
+                }
+
+                // وسنداتُ الموردين المشتقّة بعد المصروفات: صفوفُ الشاشة نفسُها، بلا مرشِّحٍ يُسقطها (البحثُ والنوعُ والحالةُ للمصروفات)
+                if ($withBills && self::billsInFile($request)) {
+                    foreach (SupplierBillRows::exportRows(self::bid(), $period) as $r) {
+                        yield [
+                            $r['reference'], $r['issued_at'], $r['due_at'], __(SaudPurchases::CATEGORY), $r['branch'],
+                            $r['total'], $r['state'] !== null ? \App\Support\SupplierBillState::label((string) $r['state']) : null, null, null, $r['supplier'],
+                            $r['nature'], $r['state'] !== null ? \App\Support\SupplierBillState::label((string) $r['state']) : null, $r['branch'], $r['account'], $r['paid'], $r['remaining'],
+                        ];
+                    }
                 }
             },
             totals: $totals,
             totalsColumn: 5,
         );
+    }
+
+    /** أتدخل سنداتُ الموردين الملفَّ؟ — حين لا بحثَ ولا نوعَ ولا حالةَ على المصروفات (مرشِّحاتٌ لا تعرف السندات) */
+    public static function billsInFile(Request $request): bool
+    {
+        return ! $request->filled('q') && ! $request->filled('type') && ! $request->filled('status');
     }
 
     private static function scopeLabel(Expense $e): string

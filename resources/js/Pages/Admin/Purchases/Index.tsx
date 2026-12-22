@@ -52,13 +52,15 @@ interface Props {
     reorder: ReorderRow[];
     /** رقمٌ يصل مع الرابط من إشعار الاستلام — يُملأ به حقل البحث */
     q: string | null;
+    /** أوامرُ وُلدت مع سندٍ مخزونيّ مباشر — لمتجرٍ اختار طريقة سندات الموردين وحده */
+    directOrderIds?: number[];
 }
 
 export default function PurchasesIndex() {
-    const { orders, stats, reorder, q, context, auth, period, filters: periodFilters } = usePage<PageProps<Props>>().props;
+    const { orders, stats, reorder, q, context, auth, period, filters: periodFilters, directOrderIds } = usePage<PageProps<Props>>().props;
     // تحديثٌ حيّ للبطاقات والأوامر (قراءةٌ فقط)
     const { updatedAt, refreshing } = useLiveRefresh({
-        only: ['stats', 'orders', 'reorder', 'period', 'filters'],
+        only: ['stats', 'orders', 'reorder', 'period', 'filters', 'directOrderIds'],
         interval: 20000,
         boundary: period?.next_boundary ?? null,
     });
@@ -134,6 +136,12 @@ export default function PurchasesIndex() {
                     className="font-mono text-[#6d28d9] hover:underline"
                 >
                     {o.number}
+                    {/* وأمرٌ وُلد مع سندٍ مخزونيّ مباشر — وسمٌ صغير */}
+                    {directOrderIds?.includes(o.id) && (
+                        <Badge variant="info" className="ms-2 align-middle !px-2 !py-0.5 text-[11px]">
+                            {t('شراء مباشر بسند')}
+                        </Badge>
+                    )}
                 </SmartLink>
             ),
         },

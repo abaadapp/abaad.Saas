@@ -302,6 +302,12 @@ return [
     'saud_purchases_expense_link_businesses' => [5],
 
     /*
+     * مقبضُ إيقاف المنصّة لطريقة سندات الموردين (`SupplierBillMode`): مغلقٌ = يعود كلُّ متجرٍ إلى
+     * ما كان، ولا يُختار وضعٌ جديد. مفتوحٌ افتراضًا — والمتجرُ لا يتغيّر سلوكُه حتى يختار.
+     */
+    'supplier_bill_modes_enabled' => true,
+
+    /*
      * بوابةُ عملاء RIBBON — `ribbon.abaadapp.om/my` — لمتجر سعود وحده، بمعرّفه.
      *
      * قرارُ المالك: تخصيصٌ لسعود (RIBBON، `businesses.id = 5`) لا منتجٌ في

@@ -148,6 +148,8 @@ class ACopiedProductOwnsItsPhotoTest extends TestCase
             'path' => $shared, 'sort_order' => 1,
         ]);
 
+        // الرصيدُ عرَضيّ — الاختبارُ عن الملفّات؛ وصنفٌ برصيدٍ لا يُمحى نهائيًّا (قرار المالك 2026-12-20)
+        Product::whereKey($this->product->id)->update(['quantity' => 0]);
         $this->product->delete();
         TrashController::purgeRow('product', $this->product);
 
@@ -159,6 +161,8 @@ class ACopiedProductOwnsItsPhotoTest extends TestCase
         // ‏والحارسُ لا يعطّل التنظيف: ملفٌّ لا يشير إليه غيرُه يمضي مع صاحبه
         $was = $this->product->getRawOriginal('image');
 
+        // الرصيدُ عرَضيّ — الاختبارُ عن الملفّات؛ وصنفٌ برصيدٍ لا يُمحى نهائيًّا (قرار المالك 2026-12-20)
+        Product::whereKey($this->product->id)->update(['quantity' => 0]);
         $this->product->delete();
         TrashController::purgeRow('product', $this->product);
 

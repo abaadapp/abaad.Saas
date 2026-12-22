@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
+import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import { AlertTriangle, Check, CheckCircle2, FolderOpen, GitBranch, Paperclip, Pencil, Plus, Tags, Trash2 } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
@@ -112,16 +113,25 @@ interface Props {
     branches: BranchOption[];
     /** مشترياتُ الموردين — لمتجر سعود وحده (`SaudPurchases`)؛ وغيرُه لا تصله فتبقى الشاشة كما كانت */
     supplierPurchases?: SupplierPurchasesData;
+    /** السنداتُ المشتبه بتغطية المصروف لها — تصل مرّةً بعد تنبيهٍ لم يُقرَّ، لمتجرٍ اختار طريقتَه */
+    overlapSuspects?: OverlapSuspects;
+    locale?: string;
+}
+
+interface OverlapSuspects {
+    message: string;
+    reason: string;
+    invoices: { id: number; reference: string; supplier: string | null; issued_at: string | null; total: number; remaining: number; url: string }[];
 }
 
 export default function ExpensesIndex() {
     const { expenses, pagination, types, accountOptions, filters, sorts, totalAmount, totalCount, unpaidAmount, unpaidCount,
-        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, payrollSummary, monthCount, months, today, prepaidOn, bankChoice, branches, period, context, auth, supplierPurchases } =
+        dueSoonCount, overdueCount, month, monthTotal, monthUnpaid, payrollSummary, monthCount, months, today, prepaidOn, bankChoice, branches, period, context, auth, supplierPurchases, overlapSuspects, locale } =
         usePage<PageProps<Props>>().props;
     // التحديثُ الحيّ: الخصائصُ المسمّاة وحدها تُعاد — وتُرجأ الدورةُ ما دامت نافذةٌ مفتوحة
     const { updatedAt, refreshing } = useLiveRefresh({
         // ومعها الشهرُ واليومُ والمرشّحات: عند انتقال الشهر يتبدّل العنوانُ والتاريخ مع الأرقام لا الأرقامُ وحدها
-        only: ['expenses', 'pagination', 'totalAmount', 'totalCount', 'unpaidAmount', 'unpaidCount', 'dueSoonCount', 'overdueCount', 'monthTotal', 'monthUnpaid', 'monthCount', 'payrollSummary', 'period', 'supplierPurchases', 'month', 'months', 'today', 'filters'],
+        only: ['expenses', 'pagination', 'totalAmount', 'totalCount', 'unpaidAmount', 'unpaidCount', 'dueSoonCount', 'overdueCount', 'monthTotal', 'monthUnpaid', 'monthCount', 'payrollSummary', 'period', 'supplierPurchases', 'overlapSuspects', 'month', 'months', 'today', 'filters'],
         interval: 20000,
         boundary: period?.next_boundary ?? null,
     });
@@ -241,15 +251,41 @@ export default function ExpensesIndex() {
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [today]);
 
-    const submitExpense = (e: React.FormEvent) => {
-        e.preventDefault();
+    // تنبيهُ التكرار: يصل الخادمُ بالسندات المشتبه بها فيُفتح الحوار — والإصرارُ يعيد الإرسالَ بالإقرار وبالملفّ نفسِه
+    const [overlapOpen, setOverlapOpen] = useState(false);
+    const [overlapShown, setOverlapShown] = useState(false);
+    const [overlapReason, setOverlapReason] = useState('');
+    useEffect(() => {
+        if (overlapSuspects) {
+            setOverlapOpen(true);
+            setOverlapShown(false);
+        }
+    }, [overlapSuspects]);
+
+    const sendExpense = (acknowledge: boolean) => {
+        // مفتاحُ المحاولة يُرسل خفيًّا ويبقى حتّى يُرى النجاح — فالضغطةُ الثانية وإعادةُ الإرسال بعد انقطاعٍ لا تكتبان مصروفًا ثانيًا،
+        // ومصروفٌ جديدٌ بعد النجاح (ولو بالبيانات نفسِها) يحمل مفتاحًا جديدًا فيُكتب. والإصرارُ بعد تنبيه التكرار يحمل المفتاحَ نفسَه:
+        // حقلا الإقرار خارج بصمته (هنا وفي الخادم)، والتنبيهُ المرفوض لم يكتب شيئًا فلم يحجز المفتاح
+        const { attachment, allocations, ...fields } = expense.data;
+        const scope = attemptScope(auth?.user?.businessId, auth?.user?.id, 'expense-create');
+        const requestKey = attemptKey(scope, { ...fields, allocations: JSON.stringify(allocations), attachment: attachment ? `${attachment.name}:${attachment.size}` : null });
+        expense.transform((d) => ({ ...d, request_key: requestKey, ...(acknowledge ? { acknowledge_overlap: 1, overlap_reason: overlapReason } : {}) }));
         expense.post(route('admin.expenses.store'), {
             forceFormData: true,
             onSuccess: () => {
                 expense.reset();
                 setAddingExpense(false);
+                setOverlapOpen(false);
+                setOverlapReason('');
+                attemptDone(scope);
             },
+            onFinish: () => expense.transform((d) => d),
         });
+    };
+
+    const submitExpense = (e: React.FormEvent) => {
+        e.preventDefault();
+        sendExpense(false);
     };
 
     const submitType = (e: React.FormEvent) => {
@@ -584,6 +620,15 @@ export default function ExpensesIndex() {
                                 <span className="text-[#9ca3af]"> ({number(monthCount ?? 0)})</span>
                             </div>
                         )}
+                        {month && supplierPurchases?.mode && supplierPurchases.totals.stock && supplierPurchases.totals.stock.count > 0 && (
+                            <div data-testid="month-stock-purchases" className="border-t border-[var(--ui-border,#e8e8e8)] bg-[#fafafa] px-4 py-3 text-sm text-[#374151]">
+                                {t('مشتريات مخزونية (لا تدخل الربح حتى البيع)')} ({number(supplierPurchases.totals.stock.count)}) — {t('الإجمالي')}:{' '}
+                                <span className="font-semibold">{m(supplierPurchases.totals.stock.total)}</span> — {t('المدفوع')}:{' '}
+                                <span className="font-semibold">{m(supplierPurchases.totals.stock.paid)}</span> — {t('المتبقّي')}:{' '}
+                                <span className="font-semibold text-[#b45309]">{m(supplierPurchases.totals.stock.outstanding)}</span>
+                                <span className="text-[#9ca3af]"> — {t('خارج الإجماليات أعلاه: ثمنها مخزونٌ يصير تكلفةً عند البيع')}</span>
+                            </div>
+                        )}
                         {month && payrollSummary && payrollSummary.count > 0 && (
                             <div className="border-t border-[var(--ui-border,#e8e8e8)] bg-[#fafafa] px-4 py-3 text-sm text-[#374151]">
                                 {t('رواتب الموظفين')} ({number(payrollSummary.count)}) — {t('المستحق')}:{' '}
@@ -648,7 +693,49 @@ export default function ExpensesIndex() {
                 </Card>
             )}
 
-            {tab === 'expenses' && supplierPurchases && <SupplierPurchases data={supplierPurchases} currency={currency} />}
+            {tab === 'expenses' && supplierPurchases && <SupplierPurchases data={supplierPurchases} currency={currency} locale={locale} />}
+
+            {/* تنبيهُ التكرار: غيرُ مانع — اعرضها أو سجّل رغم ذلك */}
+            <Dialog open={overlapOpen && !!overlapSuspects} onOpenChange={setOverlapOpen}>
+                <DialogContent className="max-w-lg" data-testid="overlap-dialog">
+                    <DialogHeader>
+                        <DialogTitle>{t('قد يكون هذا المصروف مكررًا')}</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-3 px-5 pb-5 text-sm">
+                        <p className="flex items-start gap-2 text-[#92400e]">
+                            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                            {t(overlapSuspects?.message ?? '')}
+                        </p>
+                        <p className="text-[#374151]">
+                            {t(':n سند', { n: overlapSuspects?.invoices.length ?? 0 })}
+                        </p>
+                        {overlapShown && (
+                            <ul className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-[#e5e7eb] p-2" data-testid="overlap-list">
+                                {overlapSuspects?.invoices.map((i) => (
+                                    <li key={i.id} className="flex items-center justify-between gap-2">
+                                        <a href={i.url} className="font-mono text-[12px] text-[#2563eb] hover:underline">
+                                            {i.reference}
+                                        </a>
+                                        <span>{i.supplier ?? '—'}</span>
+                                        <span className="tabular-nums">{m(i.total)}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                        <Field label="سبب التسجيل رغم التنبيه (اختياري)">
+                            <Input value={overlapReason} onChange={(e) => setOverlapReason(e.target.value)} maxLength={255} />
+                        </Field>
+                        <div className="flex justify-end gap-2 pt-1">
+                            <Button type="button" variant="outline" onClick={() => setOverlapShown(true)}>
+                                {t('اعرضها')}
+                            </Button>
+                            <Button type="button" loading={expense.processing} onClick={() => sendExpense(true)}>
+                                {t('سجّل رغم ذلك')}
+                            </Button>
+                        </div>
+                    </div>
+                </DialogContent>
+            </Dialog>
 
             {/* مصروف جديد */}
             <Dialog open={addingExpense} onOpenChange={setAddingExpense}>

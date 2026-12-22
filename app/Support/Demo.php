@@ -2963,11 +2963,29 @@ class Demo
         ])->all();
     }
 
-    public static function movements(): array
+    /**
+     * حركاتُ المتجر، أو حركاتُ صنفٍ بعينه حين يُعطى `$product`.
+     *
+     * الصنفُ يُقرأ بمعرّفه لا باسمه: صنفان بالاسم نفسه كانا يريان حركاتِ بعضهما،
+     * ومن غيّر اسمَ صنفه اختفت حركاتُه القديمة. والحركةُ التاريخيّةُ بلا معرّفٍ
+     * (`product_id` فارغ) تبقى ظاهرةً بالاسم كما كانت — لا يُخفى تاريخٌ كان ظاهرًا.
+     */
+    public static function movements(?Product $product = null, ?int $limit = null): array
     {
         $branches = Branch::where('business_id', self::bid())->pluck('name', 'id');
 
-        return InventoryMovement::where('business_id', self::bid())->orderByDesc('id')->get()->map(fn ($m) => [
+        $query = InventoryMovement::where('business_id', self::bid())->orderByDesc('id');
+
+        if ($product) {
+            $query->where(fn ($q) => $q->where('product_id', $product->id)
+                ->orWhere(fn ($legacy) => $legacy->whereNull('product_id')->where('product_name', $product->name)));
+        }
+
+        if ($limit) {
+            $query->limit($limit);
+        }
+
+        return $query->get()->map(fn ($m) => [
             // المفتاح الحقيقي: الواجهة كانت تركّب مفتاحًا من (الصنف+التاريخ+الكمية)
             // وهو يتكرّر بمجرّد بيع قطعة من الصنف نفسه مرّتين في اليوم
             'id' => $m->id,

@@ -18,6 +18,9 @@ foreach (['ar', 'en'] as $locale) {
         'scope' => __('اختر نطاق المصروف.'),
         'branch' => __('اختر فرعًا من فروع متجرك.'),
         'failed' => __('تعذّر ترحيل المصروف إلى الدفتر — لم يُسجَّل شيء.'),
+        'replayed' => __('هذا المصروف سُجّل من قبل (:n) — ولم يُكتب ثانيةً.'),
+        'replayed_deleted' => __('هذا المصروف سُجّل من قبل (:n) ثمّ حُذف — ولم يُكتب ثانيةً.'),
+        'key_reused' => __('مفتاح هذا المصروف استُعمل لمصروفٍ بتفاصيل أخرى — لم يُكتب شيء. افتح نافذة المصروف من جديد.'),
     ];
 }
 
@@ -34,6 +37,8 @@ $out = [
     'SOURCEABLE' => Expense::class,
     'POLICY_KEYS' => [Books::PREPAID_KEY, Books::BANK_CHOICE_KEY, Books::ACCRUAL_KEY],
     'MESSAGES' => $messages,
+    'SUPPLIER_APPROVED' => \App\Support\SupplierInvoices::APPROVED,
+    'SAUD_BUSINESSES' => array_map('intval', (array) config('storefront.saud_purchases_expense_link_businesses', [])),
     'NUMBER_FIELDS' => \App\Http\Middleware\NormalizeNumbers::FIELDS,
     'NUMBER_UNTOUCHED' => (new ReflectionClassConstant(\App\Http\Middleware\NormalizeNumbers::class, 'UNTOUCHED'))->getValue(),
     'DIGIT_MAP' => (new ReflectionClassConstant(\App\Support\Numerals::class, 'MAP'))->getValue(),

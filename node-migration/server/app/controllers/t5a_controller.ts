@@ -512,7 +512,7 @@ export default class T5aController {
       return page(ctx, e, 'Admin/Products/Show', {
         product,
         stats,
-        movements: hidden ? null : await V.productMovements(bid, product.name),
+        movements: hidden ? null : await V.productMovements(bid, product.id, product.name),
         thumbs: [''],
         description: String(found.raw.description ?? ''),
         descriptionEn: String(found.raw.description_en ?? ''),

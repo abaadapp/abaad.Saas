@@ -154,7 +154,7 @@ async function account(c: Q, bid: number, key: string) {
 }
 
 /** Ledger::post — قيدٌ مُرحَّل متوازن، أو Refused */
-export async function post(c: Q, bid: number, description: string, lines: { account: string; debit?: number; credit?: number }[], at: string, source: string, branchId: number | null, userId: number | null, orderId: number, sourceable: string = S.SOURCEABLE) {
+export async function post(c: Q, bid: number, description: string, lines: { account: string; debit?: number; credit?: number }[], at: string, source: string, branchId: number | null, userId: number | null, orderId: number | null, sourceable: string | null = S.SOURCEABLE) {
   if (lines.length < 2) throw new Refused('القيد يحتاج سطرين على الأقل: مدين ودائن')
   await c.query('select id from businesses where id = $1 for update', [bid])
   await assertOpen(c, bid, at)
@@ -295,6 +295,11 @@ export async function completeSale(c: Q, user: LaravelUser, session: Record<stri
   // ── lockShelves + assertStock ──
   const shelf = [...new Set(lines.map((l) => Number(l.product.id)))].sort((a, b) => a - b)
   await T5.lockShelves(c, bid, shelf)
+  // #466 (SaleLines::lockShelves ← recost): التكلفة تُقرأ ثانيةً بعد قفل الرفّ — استلامٌ وقع بين قراءتها وقفل الرفّ يُعيد تسعيرها
+  if (shelf.length) {
+    const fresh = new Map<number, any>((await c.query('select id, cost from products where business_id = $1 and id = any($2)', [bid, shelf])).rows.map((r) => [Number(r.id), r.cost]))
+    for (const l of lines) l.cost = f(fresh.get(Number(l.product.id)) ?? l.product.cost)
+  }
   const settings = await settingsOf(c, bid)
   const needed = new Map<number, number>()
   for (const l of lines) needed.set(Number(l.product.id), (needed.get(Number(l.product.id)) ?? 0) + l.qty)

@@ -11,11 +11,23 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import type pg from 'pg'
 import { K, pocRoot } from '../t4/env.js'
+import { createHash } from 'node:crypto'
 import type { LaravelUser } from '../t4/session.js'
+import { baisa } from '../t3/money.js'
 
 export const E = JSON.parse(readFileSync(resolve(pocRoot, 't2/data/constants.json'), 'utf8'))
 
 export class NotPorted extends Error {}
+/** مفتاحٌ استُعمل لتفاصيل أخرى (ValidationException على المبلغ) */
+export class KeyReused extends Error {}
+/** json_encode(…, JSON_UNESCAPED_UNICODE) — الشرطة المائلة تُهرَّب وU+2028/9 */
+function phpJson(v: any): string {
+  if (v === null || v === undefined) return 'null'
+  if (typeof v === 'string') return JSON.stringify(v).replace(/\//g, '\\/').replace(/[\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16))
+  if (typeof v !== 'object') return JSON.stringify(v)
+  if (Array.isArray(v)) return '[' + v.map(phpJson).join(',') + ']'
+  return '{' + Object.entries(v).map(([k, x]) => phpJson(k) + ':' + phpJson(x)).join(',') + '}'
+}
 export class Refused extends Error {}
 export type Invalid = { invalid: Record<string, string[]> }
 
@@ -70,6 +82,8 @@ const isInt = (v: any) => (typeof v === 'number' && Number.isInteger(v)) || (typ
 export type ExpenseInput = {
   type: string; description: string | null; amount: string; amountText: string; method: string; status: string
   spent_at: string | null; due_date: string | null; branch_id: number | null
+  /** #464 — مفتاح الطلب وبصمته (null بلا مفتاح) */
+  request_key: string | null; fingerprint: string | null
 }
 
 /** التحقّق كما في `$request->validate` + `ExpenseScope::read` (المفاتيح الساقطة هي ما يُقارَن؛ نصوص الرسائل لم تُنقل) */
@@ -105,6 +119,15 @@ export async function readInput(client: pg.PoolClient, user: LaravelUser, body: 
   }
   if (b.prepaid_months !== undefined && b.prepaid_months !== null && (!isInt(b.prepaid_months) || Number(b.prepaid_months) < 2 || Number(b.prepaid_months) > 60)) bad.prepaid_months = ['integer']
   if (b.bank_account_id !== undefined && b.bank_account_id !== null && !isInt(b.bank_account_id)) bad.bank_account_id = ['integer']
+  if (b.request_key !== undefined && b.request_key !== null) {
+    if (typeof b.request_key !== 'string') bad.request_key = ['string']
+    else if (len(b.request_key) < 8) bad.request_key = ['min']
+    else if (len(b.request_key) > 64) bad.request_key = ['max']
+    else if (!/^[A-Za-z0-9_-]+$/.test(b.request_key)) bad.request_key = ['regex']
+  }
+  if (b.overlap_reason !== undefined && b.overlap_reason !== null && typeof b.overlap_reason !== 'string') bad.overlap_reason = ['string']
+  else if (typeof b.overlap_reason === 'string' && len(b.overlap_reason) > 255) bad.overlap_reason = ['max']
+  if (b.acknowledge_overlap !== undefined && b.acknowledge_overlap !== null && ![true, false, 1, 0, '1', '0', 'true', 'false'].includes(b.acknowledge_overlap)) bad.acknowledge_overlap = ['boolean']
   if (b.attachment !== undefined && b.attachment !== null) throw new NotPorted('attachment')
   if (Object.keys(bad).length) return { invalid: bad }
 
@@ -122,9 +145,18 @@ export async function readInput(client: pg.PoolClient, user: LaravelUser, body: 
     throw new NotPorted('split scope')
   }
 
+  // ExpenseController::fingerprint — بصمة تفاصيل الطلب (نصوصٌ مقصوصة، المبلغ بالبيسة، النطاق، المستخدم)
+  const requestKey: string | null = b.request_key ?? null
+  const text = (v: any) => (v === undefined || v === null ? '' : String(v)).trim()
+  const fingerprint = requestKey === null ? null : createHash('sha256').update(phpJson({
+    business: user.business_id, type: text(b.type), description: text(b.description), amount: baisa(Number(b.amount)), method: text(b.method), spent_at: text(b.spent_at),
+    due_date: text(b.due_date), status: text(b.status), prepaid_months: text(b.prepaid_months), bank_account: text(b.bank_account_id),
+    scope: { scope, branch_id: branchId, allocations: [] }, user: user.id,
+  })).digest('hex')
+
   return {
     type: b.type, description: b.description ?? null, amount: String(b.amount), amountText: typeof b.amount === 'number' ? phpFloatString(b.amount) : String(b.amount), method: b.method ?? 'نقدي', status: b.status ?? E.PAID,
-    spent_at: b.spent_at ?? null, due_date: b.due_date ?? null, branch_id: branchId,
+    spent_at: b.spent_at ?? null, due_date: b.due_date ?? null, branch_id: branchId, request_key: requestKey, fingerprint,
   }
 }
 
@@ -140,9 +172,39 @@ async function account(client: pg.PoolClient, businessId: number, key: string) {
  * الكتابة كلّها في معاملة واحدة. ترتيب الأقفال يخالف Laravel عمدًا: صفّ المتجر يُقفل أوّلًا (FOR UPDATE)،
  * ثمّ تُحسب المراجع وتُكتب الصفوف — فلا تتقاطع عمليّتان (Laravel يُدرج المصروف ثمّ يطلب القفل فيقع deadlock بين طلبين).
  */
-export async function storeExpense(client: pg.PoolClient, user: LaravelUser, input: ExpenseInput) {
+/** ExpenseController::written — مصروفٌ سابق (ولو محذوفًا) بالمفتاح نفسه؛ وبصمةٌ مختلفة = رفض */
+export async function written(client: pg.PoolClient, bid: number, key: string, fp: string | null): Promise<{ id: number; reference: string; deleted: boolean } | null> {
+  const r = (await client.query('select id, reference, request_fingerprint, deleted_at is not null as deleted from expenses where business_id = $1 and request_key = $2 limit 1', [bid, key])).rows[0]
+  if (!r) return null
+  // hash_equals على البصمتين غير الفارغتين
+  if (fp !== null && r.request_fingerprint !== null && r.request_fingerprint !== fp) throw new KeyReused('key reused for other details')
+  return { id: Number(r.id), reference: r.reference, deleted: r.deleted }
+}
+
+/** SupplierBillOverlap::applies ثمّ suspects — لا يُنقل إلّا غيابُ المشتبَه (بلا سندات معتمدة في شهر المصروف) */
+async function assertNoOverlap(client: pg.PoolClient, bid: number, input: ExpenseInput) {
+  if (!(Number(input.amount) > 0)) return
+  const mode = (await client.query(`select value from settings where business_id = $1 and key = 'supplier_bills.mode' order by id desc limit 1`, [bid])).rows[0]?.value
+  let chosen = false
+  try { const m = JSON.parse(mode ?? 'null')?.mode; chosen = m === 'monthly' || m === 'direct' } catch { chosen = false }
+  const applies = chosen || (E.SAUD_BUSINESSES ?? []).map(Number).includes(Number(bid))
+  if (!applies) return
+  const day = input.spent_at ?? (await client.query(`select ((now() at time zone '${K.APP_TZ}')::date)::text d`)).rows[0].d
+  const hit = (await client.query(`select 1 from supplier_invoices where business_id = $1 and approval_status = $2 and approved_at is not null and issued_at >= date_trunc('month', $3::date)::date and issued_at < (date_trunc('month', $3::date) + interval '1 month')::date limit 1`, [bid, E.SUPPLIER_APPROVED, day])).rowCount
+  if (hit) throw new NotPorted('supplier-bill overlap check (approved supplier bills in the month of a store using supplier-bill modes)')
+}
+export { assertNoOverlap }
+
+export type Stored = { replayed: { id: number; reference: string; deleted: boolean } } | { replayed: null; expenseId: number; transactionId: number | null; entryId: number | null; amount: string; type: string }
+
+export async function storeExpense(client: pg.PoolClient, user: LaravelUser, input: ExpenseInput): Promise<Stored> {
   const bid = user.business_id as number
   await client.query('select id from businesses where id = $1 for update', [bid])
+  // الكتابة تحت القفل: طلبٌ سبقه بالمفتاح نفسه يُعاد سجلّه ولا يُكتب ثانيةً
+  if (input.request_key !== null) {
+    const earlier = await written(client, bid, input.request_key, input.fingerprint)
+    if (earlier) return { replayed: earlier }
+  }
 
   // السياسات المطفأة افتراضًا: إن وُجد لأيٍّ منها صفّ إعداد فالمسار غير منقول
   const policies = (await client.query('select key from settings where business_id = $1 and key = any($2)', [bid, E.POLICY_KEYS])).rowCount
@@ -155,9 +217,9 @@ export async function storeExpense(client: pg.PoolClient, user: LaravelUser, inp
   const reference = 'EXP-' + (tail ? Number(tail[1]) + 1 : 1001)
 
   const expense = (await client.query(
-    `insert into expenses (type, description, amount, method, spent_at, due_date, status, bank_account_id, business_id, employee_name, reference, attachment, attachment_name, branch_id, prepaid_months, updated_at, created_at)
-     values ($1,$2,$3::numeric,$4,coalesce($5::date, (now() at time zone '${K.APP_TZ}')::date),$6::date,$7,null,$8,$9,$10,null,null,$11,null,${STAMP},${STAMP}) returning *`,
-    [input.type, input.description, input.amount, input.method, input.spent_at, input.due_date, input.status, bid, user.name, reference, input.branch_id]
+    `insert into expenses (type, description, amount, method, spent_at, due_date, status, bank_account_id, business_id, employee_name, reference, attachment, attachment_name, branch_id, prepaid_months, request_key, request_fingerprint, updated_at, created_at)
+     values ($1,$2,$3::numeric,$4,coalesce($5::date, (now() at time zone '${K.APP_TZ}')::date),$6::date,$7,null,$8,$9,$10,null,null,$11,null,$12,$13,${STAMP},${STAMP}) returning *`,
+    [input.type, input.description, input.amount, input.method, input.spent_at, input.due_date, input.status, bid, user.name, reference, input.branch_id, input.request_key, input.fingerprint]
   )).rows[0]
 
   const paid = expense.status === E.PAID
@@ -209,5 +271,5 @@ export async function storeExpense(client: pg.PoolClient, user: LaravelUser, inp
       await client.query(`update journal_entries set posted = true, posted_at = ${STAMP}, updated_at = ${STAMP} where id = $1`, [entryId])
     }
   }
-  return { expenseId: Number(expense.id), transactionId, entryId, amount: input.amountText, type: input.type }
+  return { replayed: null, expenseId: Number(expense.id), transactionId, entryId, amount: input.amountText, type: input.type }
 }

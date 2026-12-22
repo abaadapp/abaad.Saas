@@ -12,13 +12,24 @@ function classify(r) {
   if (/businesses|subscriptions|invoice|payroll|addon|demo|plans|corrections|plan|renew|activate|payment|purge|signup-requests|agreement/i.test(u + a)) return ['write-money', 'كتابة ماليّة/على مستوى التاجر — تكافؤ صفًّا صفًّا وقيدًا قيدًا أو 501 موثّق']
   return ['write-nonfin', 'كتابة غير ماليّة (CRM/مستخدمون/قطاعات/إشعارات/لغة/إعدادات)']
 }
+// حالة كلّ مسارٍ منقول (تُحدَّث يدويًّا بعد كلّ تسليم، وتُثبَت بـt12/run.mjs): complete = تكافؤ كامل بلا أيّ 501 قابل للوصول؛ ported-501 = منقول مع 501 موثّق لحالة قابلة للوصول
+const PORTED = {
+  'GET super-admin/flower-shops': ['complete', 'تحويلات 302 (G/P-flower-id)'],
+  'GET super-admin/flower-shops/create': ['complete', ''],
+  'GET super-admin/flower-shops/{id}': ['complete', 'معامل id رقميّ وإلّا 404'],
+  'GET super-admin/flower-shops/{id}/edit': ['complete', ''],
+  'GET super-admin/sectors': ['ported-501', '501: مفاتيح استعلام بـ[] (url المطبَّع)'],
+  'GET super-admin/crm': ['ported-501', '501: مفاتيح [] + صفحة الصيانة 503 (LARAVEL-DIFFERENCES م٢)'],
+  'GET super-admin/crm/tasks': ['ported-501', '501: مفاتيح [] + صفحة الصيانة 503'],
+}
+const status = (r) => PORTED[`${r.method.split('|')[0]} ${r.uri}`] ?? ['not-started', '']
 const out = ['# T12 — جدول مسارات `super-admin/*` (من Laravel المرجعيّ في الفتحة)', '', `المصدر: \`php artisan route:list --json --except-vendor\` على \`laravel-ref\` (c611dfbf7). العدد: **${rows.length}** صفّ طريقة.`, '',
-  'الحالة: `not-started` ما لم يُذكر خلافه في خانة الحالة (تُحدَّث بعد كلّ تسليم).', '', '| # | الطريقة | المسار | الاسم | الإجراء | الوسيط | التصنيف | الحالة |', '|--:|---|---|---|---|---|---|---|']
+  'الحالة: `complete` (تكافؤ كامل بلا 501 قابل للوصول) · `ported-501` (منقول مع 501 موثّق) · `deferred-*` (مؤجَّل لمرحلة/سبب) · `not-started`. القرار الحاكم: 501 قابل للوصول ⇒ ليس مكتملًا.', '', '| # | الطريقة | المسار | الاسم | الإجراء | الوسيط | التصنيف | الحالة | ملاحظة |', '|--:|---|---|---|---|---|---|---|---|']
 const counts = {}
 rows.forEach((r, i) => {
-  const [c] = classify(r); counts[c] = (counts[c] || 0) + 1
+  const [c] = classify(r); const [st, note] = status(r); const k = st === 'not-started' ? c : st; counts[k] = (counts[k] || 0) + 1
   const mw = r.middleware.filter((x) => /role|tenant/.test(x)).join(' ')
-  out.push(`| ${i + 1} | ${r.method.replace('GET|HEAD', 'GET')} | \`${r.uri}\` | ${r.name ?? ''} | ${act(r.action)} | ${mw} | ${c} | not-started |`)
+  out.push(`| ${i + 1} | ${r.method.replace('GET|HEAD', 'GET')} | \`${r.uri}\` | ${r.name ?? ''} | ${act(r.action)} | ${mw} | ${c} | ${st === 'not-started' ? (c.startsWith('deferred') ? c : 'not-started') : st} | ${note} |`)
 })
 out.splice(4, 0, '', '## الملخّص', '', ...Object.entries(counts).map(([k, v]) => `- ${k}: ${v}`))
 writeFileSync(new URL('../reports/T12-platform-routes.md', import.meta.url), out.join('\n') + '\n')

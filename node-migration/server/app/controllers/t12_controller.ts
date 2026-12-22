@@ -131,4 +131,73 @@ export default class T12Controller {
       }
     })
   }
+
+  /** CrmController::pipeline */
+  async crmPipeline(ctx: HttpContext) {
+    return page(ctx, 'super-admin.crm.pipeline', 'sales', 'Platform/Crm/Pipeline', async ({ user, session }) => {
+      const locale = await localeFor(user, session)
+      const assignment = queryGet(queryPairs(ctx), 'assignment') ?? 'all'
+      const base = `${ctx.request.protocol()}://${ctx.request.host()}`
+      const columns = []
+      for (const stage of C12.crm.boardStages) {
+        const where = assignment === 'mine' ? 'l.stage = $1 and l.assigned_to = $2' : assignment === 'unassigned' ? 'l.stage = $1 and l.assigned_to is null' : 'l.stage = $1'
+        const params = assignment === 'mine' ? [stage, user.id] : [stage]
+        const total = Number((await db.query(`select count(*) c from crm_leads l where ${where}`, params)).rows[0].c)
+        const cards = (
+          await db.query(
+            `select l.*, u.name as assignee_name, p.name as plan_name,
+                    to_char(l.next_follow_up_at, 'YYYY-MM-DD HH24:MI') as nf, to_char(l.last_contact_at, 'YYYY-MM-DD HH24:MI') as lc,
+                    (l.status = $${params.length + 1} and l.next_follow_up_at is not null and l.next_follow_up_at < ${nowLocal}) as overdue
+               from crm_leads l left join users u on u.id = l.assigned_to and u.deleted_at is null left join plans p on p.id = l.interested_plan_id
+              where ${where} order by l.last_contact_at desc, l.id desc limit 50`,
+            [...params, C12.crmActive]
+          )
+        ).rows
+        columns.push({
+          stage, label: tr(locale, C12.crm.stageLabel[stage]), tone: C12.crm.stageTone[stage], total, hidden: Math.max(0, total - 50),
+          cards: cards.map((l: any) => ({
+            id: Number(l.id), name: String(l.name || l.business_name || l.phone_raw || l.phone || ''), businessName: l.business_name,
+            source: tr(locale, C12.crm.sourceLabel[l.source] ?? l.source), assignee: l.assignee_name ?? null, plan: l.plan_name ?? null,
+            expectedValue: l.expected_value !== null ? Number(l.expected_value) : null, nextFollowUpAt: l.nf, followUpOverdue: Boolean(l.overdue), lastContactAt: l.lc,
+            url: `${base}/super-admin/crm/leads/${l.id}`,
+          })),
+        })
+      }
+      return { columns, assignment, lostReasons: C12.crm.lostReasons.map((r) => ({ value: r, label: tr(locale, C12.crm.lostReasonLabel[r]) })) }
+    })
+  }
+
+  /** CrmController::reports */
+  async crmReports(ctx: HttpContext) {
+    return page(ctx, 'super-admin.crm.reports', 'sales', 'Platform/Crm/Reports', async ({ user, session }) => {
+      const locale = await localeFor(user, session)
+      const sources = (await db.query('select source, count(*) n from crm_leads group by source order by n desc')).rows
+      const lost = (await db.query('select lost_reason, count(*) n from crm_leads where lost_reason is not null group by lost_reason order by n desc')).rows
+      const reached: Record<string, number> = {}
+      for (const r of (await db.query('select to_stage, count(distinct lead_id) n from crm_stage_events group by to_stage')).rows) reached[r.to_stage] = Number(r.n)
+      const funnel = [...C12.crm.boardStages, C12.crmStages.won].map((s) => ({ key: s, label: tr(locale, C12.crm.stageLabel[s] ?? s), n: reached[s] ?? 0 }))
+      const staff = (await db.query("select id, name from users where role in ('super_admin', 'platform_sales') and deleted_at is null order by name")).rows
+      const count = async (sql: string, p: any[]) => Number((await db.query(sql, p)).rows[0].c)
+      const staffRows = []
+      for (const u of staff) {
+        staffRows.push({
+          id: Number(u.id), name: u.name,
+          active: await count('select count(*) c from crm_leads where status = $1 and assigned_to = $2', [C12.crmActive, u.id]),
+          won: await count('select count(*) c from crm_leads where assigned_to = $1 and stage = $2', [u.id, C12.crmStages.won]),
+          lost: await count('select count(*) c from crm_leads where assigned_to = $1 and stage = $2', [u.id, C12.crmStages.lost]),
+        })
+      }
+      return {
+        sources: sources.map((r: any) => ({ key: r.source, label: tr(locale, C12.crm.sourceLabel[r.source] ?? r.source), n: Number(r.n) })),
+        lostReasons: lost.map((r: any) => ({ key: r.lost_reason, label: tr(locale, C12.crm.lostReasonLabel[r.lost_reason] ?? r.lost_reason), n: Number(r.n) })),
+        funnel,
+        staff: staffRows,
+        whatsappLeads: await count("select count(*) c from crm_leads where source = 'whatsapp'", []),
+        trialToPaid: {
+          trials: reached[C12.crmStages.trial] ?? 0,
+          won: await count('select count(distinct lead_id) c from crm_stage_events where to_stage = $1 and lead_id in (select lead_id from crm_stage_events where to_stage = $2)', [C12.crmStages.won, C12.crmStages.trial]),
+        },
+      }
+    })
+  }
 }

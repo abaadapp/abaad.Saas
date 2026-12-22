@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\{DB, Hash};
 $emails = ['psales2@poc.test', 'psales_sus@poc.test', 'super2@poc.test'];
 $clean = function () use ($emails) {
     DB::table('crm_tasks')->whereIn('lead_id', DB::table('crm_leads')->where('phone', 'like', '9689900%')->pluck('id'))->delete();
-    DB::table('crm_leads')->where('phone', 'like', '9689900%')->delete();
+    DB::table('crm_leads')->where('phone', 'like', '9689900%')->delete(); // أحداث المراحل تُحذف بالتتالي
     DB::table('businesses')->where('name', 'like', 'T12 %')->delete();
     DB::table('plans')->where('code', 't12_plan')->delete();
     DB::table('sectors')->where('code', 't12_extra')->delete();
@@ -31,7 +31,7 @@ $mk('psales_sus', 'platform_sales');
 $mk('super2', 'super_admin');
 
 $plan = Plan::first();
-Sector::create(['code' => 't12_extra', 'name' => 'قطاع T12 الإضافيّ', 'name_en' => null, 'icon' => 'not-an-icon', 'sort' => 5, 'active' => false, 'system' => 'legacy']);
+Sector::create(['code' => 't12_extra', 'name' => 'قطاع T12 الإضافيّ', 'name_en' => null, 'icon' => 'not-an-icon', 'sort' => 0, 'active' => false, 'system' => 'legacy']);
 $extra = Sector::where('code', 't12_extra')->value('id');
 $xplan = Plan::create(['name' => 'باقة T12', 'code' => 't12_plan', 'monthly_price' => 0, 'yearly_price' => 0, 'max_branches' => 1, 'max_employees' => 1, 'max_products' => 1, 'features' => [], 'capabilities' => null, 'color' => 'primary', 'is_popular' => false, 'sector_id' => $extra]);
 $mkb = fn (string $n, int $sid, bool $demo) => Business::create(['name' => $n, 'owner_name' => 'مالك T12', 'plan_id' => $sid === $extra ? $xplan->id : $plan->id, 'status' => 'نشط', 'starts_at' => now()->subMonth()->toDateString(), 'ends_at' => now()->addYear()->toDateString(), 'city' => 'مسقط', 'sector_id' => $sid, 'is_demo' => $demo]);
@@ -50,18 +50,30 @@ $leads = [
     ['96899000006', 'رابح', 'won', 'converted', $ps, null, 'manual'],
     ['96899000007', 'رابح ثانٍ', 'won', 'converted', $ps2, null, 'website'],
     ['96899000008', 'خاسر', 'lost', 'lost', $ps, null, 'manual'],
-    ['96899000009', 'عميل جديد بلا مسؤول', 'new', 'active', null, '2000-03-03 08:00:00', 'manual'],
-    ['96899000010', 'تواصل', 'contacted', 'active', $ps2, null, 'manual'],
+    ['96899000009', 'عميل جديد بلا مسؤول', 'new', 'active', null, '2000-03-03 08:00:00', 'phone'],
+    ['96899000010', 'تواصل', 'contacted', 'active', $ps2, null, 'phone'],
     ['96899000011', 'متابعة قريبة', 'decision', 'active', $ps, $now->copy()->addDays(30)->format('Y-m-d H:i:s'), 'instagram'],
     ['96899000012', 'مغلق بلا مسؤول', 'decision', 'lost', null, null, 'phone'],
+    ['96899000013', 'إنستغرام ١', 'new', 'active', $ps, null, 'instagram'],
+    ['96899000014', 'إنستغرام ٢', 'contacted', 'active', $ps2, null, 'instagram'],
+    ['96899000015', 'مغلق إنستغرام', 'decision', 'lost', null, null, 'instagram'],
 ];
+$reasons = ['96899000008' => 'price', '96899000012' => 'price', '96899000015' => 'other'];
 foreach ($leads as $i => [$phone, $name, $stage, $status, $to, $next, $src]) {
-    DB::table('crm_leads')->insert(['phone' => $phone, 'name' => $name, 'stage' => $stage, 'status' => $status, 'assigned_to' => $to, 'next_follow_up_at' => $next, 'source' => $src, 'created_at' => $now, 'updated_at' => $now]);
+    DB::table('crm_leads')->insert(['phone' => $phone, 'name' => $name, 'stage' => $stage, 'status' => $status, 'assigned_to' => $to, 'next_follow_up_at' => $next, 'source' => $src, 'lost_reason' => $reasons[$phone] ?? null, 'created_at' => $now, 'updated_at' => $now]);
 }
+DB::table('crm_leads')->where('phone', '96899000011')->update(['expected_value' => 1500.5, 'interested_plan_id' => $plan->id]);
+DB::table('crm_leads')->where('phone', '96899000002')->update(['expected_value' => 250, 'last_contact_at' => '2026-12-01 09:30:00']);
 $ids = DB::table('crm_leads')->where('phone', 'like', '9689900%')->orderBy('id')->pluck('id')->all();
 $tasks = [[$ids[0], $ps, '2000-01-02 10:00:00', 'open'], [$ids[0], $ps, '2099-01-02 10:00:00', 'open'], [$ids[1], $ps2, '2000-02-02 10:00:00', 'open'], [$ids[3], $ps, '2000-04-02 10:00:00', 'done'], [$ids[3], null, '2000-05-02 10:00:00', 'open'], [$ids[4], $ps, '2000-07-02 10:00:00', 'open'], [$ids[10], $ps, $now->copy()->addDays(30)->format('Y-m-d H:i:s'), 'open']];
 foreach ($tasks as $k => [$lead, $to, $due, $st]) {
     DB::table('crm_tasks')->insert(['lead_id' => $lead, 'title' => "مهمّة T12 {$k}", 'assigned_to' => $to, 'due_at' => $due, 'status' => $st, 'created_at' => $now, 'updated_at' => $now]);
+}
+// مسار التحويل لتقرير المبيعات: أحداث مراحل (قمع + تجربة→اشتراك)
+$ev = [[5, null, 'new'], [5, 'new', 'interested'], [5, 'interested', 'trial'], [5, 'trial', 'quotation'], [5, 'quotation', 'won'],
+       [6, null, 'new'], [6, 'new', 'won'], [1, null, 'new'], [1, 'new', 'interested'], [3, null, 'new'], [3, 'new', 'trial'], [7, null, 'new'], [7, 'new', 'lost']];
+foreach ($ev as [$k, $from, $to]) {
+    DB::table('crm_stage_events')->insert(['lead_id' => $ids[$k], 'from_stage' => $from, 'to_stage' => $to, 'user_id' => $ps, 'user_name' => 'مستخدم psales', 'created_at' => $now]);
 }
 // 25 مهمّة إضافيّة (تتجاوز حجم الصفحة 20 فتُختبر الصفحة الثانية)، بمواعيد متمايزة تُغني عن كاسر تعادل الترتيب
 for ($i = 0; $i < 25; $i++) {

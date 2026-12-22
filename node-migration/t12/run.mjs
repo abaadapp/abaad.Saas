@@ -10,7 +10,7 @@ const on = (g) => ONLY.length === 0 || ONLY.includes(g)
 // المسارات المنقولة: [المسار، مجموعة الحارس]
 const FLOWER = ['/super-admin/flower-shops', '/super-admin/flower-shops/create', '/super-admin/flower-shops/7', '/super-admin/flower-shops/7/edit']
 const SUPER = [...FLOWER, '/super-admin/sectors']
-const SALES = ['/super-admin/crm', '/super-admin/crm/tasks']
+const SALES = ['/super-admin/crm', '/super-admin/crm/tasks', '/super-admin/crm/pipeline', '/super-admin/crm/reports']
 // كلّ دور وجهةً لكلّ مسار: ضيف، مدير المنصّة، مبيعات المنصّة، ومستخدمو التجّار بكلّ أدوارهم (التصعيد المرفوض)
 const ROLES = ['super', 'super2', 'psales', 'psales2', 'admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'delivery_a', 'cashier_a', 'admin_b', 'cashier_b', 'admin_c', 'admin_d', 'admin_e', 'manual_a', 'manualempty_a', 'bound_a']
 
@@ -52,12 +52,18 @@ try {
         await both('P-locale', `psales ${loc} crm`, await jarOf('psales'), '/super-admin/crm')
         await both('P-locale', `super ${loc} crm`, await jarOf('super'), '/super-admin/crm')
         await both('P-locale', `psales ${loc} tasks`, await jarOf('psales'), '/super-admin/crm/tasks')
+        await both('P-locale', `psales ${loc} pipeline`, await jarOf('psales'), '/super-admin/crm/pipeline')
+        await both('P-locale', `psales ${loc} reports`, await jarOf('psales'), '/super-admin/crm/reports')
         await both('P-locale', `psales2 ${loc} tasks mine`, await jarOf('psales2'), '/super-admin/crm/tasks?scope=mine')
       } finally { await setLocale('super@poc.test', 'ar'); await setLocale('psales@poc.test', 'ar') }
     }
     for (const qs of ['?scope=open', '?scope=overdue', '?scope=mine', '?scope=done', '?scope=bogus', '?scope=', '?scope=%20done%20', '?page=2', '?page=0', '?page=abc', '?page=99', '?scope=done&page=1&x=1']) {
       for (const u of ['psales', 'psales2', 'super']) await both('P-tasks', `${u} tasks${qs}`, await jarOf(u), '/super-admin/crm/tasks' + qs)
     }
+    for (const qs of ['', '?assignment=mine', '?assignment=unassigned', '?assignment=all', '?assignment=bogus', '?assignment=']) {
+      for (const u of ['psales', 'psales2', 'super']) await both('P-pipeline', `${u} pipeline${qs}`, await jarOf(u), '/super-admin/crm/pipeline' + qs)
+    }
+    for (const u of ['psales', 'psales2', 'super']) await both('P-reports', `${u} reports`, await jarOf(u), '/super-admin/crm/reports')
     for (const qs of ['?x=1', '?q=%D8%B9', '?a[]=1', '?page=2', '?a.b=1&z=2&a=3']) {
       await both('P-query', `super sectors${qs}`, await jarOf('super'), '/super-admin/sectors' + qs, { may501: qs.includes('[') })
       await both('P-query', `psales crm${qs}`, await jarOf('psales'), '/super-admin/crm' + qs, { may501: qs.includes('[') })
@@ -69,9 +75,9 @@ try {
     }
     // الخصائص تتبع البيانات: قطاعٌ بأيقونة خارج القائمة، وغير نشط، ونظامٌ غير معروف، ومتجرٌ تجريبيّ لا يُعدّ (real) — البذرة تضعها كلّها
     const sec = await get(L, await jarOf('super'), '/super-admin/sectors', { xhr: true })
-    check('P-data', 'البذرة تظهر في خصائص Laravel: قطاعان، الأيقونة الشاذّة store، والتجريبيّ لا يُعدّ', sec.page?.props.sectors.length === 2 && sec.page.props.sectors[1].icon === 'store' && sec.page.props.sectors[0].businesses_count === 5 && sec.page.props.sectors[1].businesses_count === 1, { s: sec.page?.props.sectors })
+    check('P-data', 'البذرة تظهر في خصائص Laravel: قطاعان (الإضافيّ أوّلًا بترتيب sort=0)، الأيقونة الشاذّة store، والتجريبيّ لا يُعدّ', sec.page?.props.sectors.length === 2 && sec.page.props.sectors[0].code === 't12_extra' && sec.page.props.sectors[0].icon === 'store' && sec.page.props.sectors[0].businesses_count === 1 && sec.page.props.sectors[1].businesses_count === 5, { s: sec.page?.props.sectors })
     const crm = await get(L, await jarOf('psales'), '/super-admin/crm', { xhr: true })
-    check('P-data', 'لوحة CRM في Laravel تعرض أعدادًا غير صفريّة (12 عميلًا، نسبة تحويل 66.7)', crm.page?.props.metrics.total === 12 && crm.page.props.metrics.conversionRate === 66.7, { m: crm.page?.props.metrics })
+    check('P-data', 'لوحة CRM في Laravel تعرض أعدادًا غير صفريّة (15 عميلًا، نسبة تحويل 66.7)', crm.page?.props.metrics.total === 15 && crm.page.props.metrics.conversionRate === 66.7, { m: crm.page?.props.metrics })
   }
 
   // ───── S: الإيقاف أثناء الجلسة (tenant يطرد موظّف المبيعات) ─────

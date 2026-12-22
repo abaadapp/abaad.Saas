@@ -29,7 +29,7 @@ const MUTANTS = [
   M('m11', 'controllers/t12_controller.ts', 'order by s.sort, s.id', 'order by s.id', ['P'], 'sectors are not ordered by sort first'),
   M('m12', 'controllers/t12_controller.ts', 'conversionRate: closed > 0 ? roundN((won / closed) * 100, 1) : null,', 'conversionRate: closed > 0 ? roundN((won / closed) * 100, 2) : null,', ['P'], 'conversion rate rounded to 2 decimals instead of 1'),
   M('m13', 'controllers/t12_controller.ts', "active: await one('select count(*) c from crm_leads where status = $1', [ACTIVE]),", "active: await one('select count(*) c from crm_leads'),", ['P'], 'active leads counts every lead'),
-  M('m14', 'controllers/t12_controller.ts', "from crm_tasks where status = 'open' and due_at < ${nowLocal}`),", "from crm_tasks where due_at < ${nowLocal}`),", ['P'], 'overdue tasks count completed tasks'),
+  M('m14', 'controllers/t12_controller.ts', "overdueTasks: await one(`select count(*) c from crm_tasks where status = 'open' and due_at < ${nowLocal}`),", "overdueTasks: await one(`select count(*) c from crm_tasks where due_at < ${nowLocal}`),", ['P'], 'overdue tasks count completed tasks'),
   M('m15', 'controllers/t12_controller.ts', "from crm_leads where status = $1 and assigned_to = $2', [ACTIVE, user.id]),", "from crm_leads where status = $1 and $2::int > 0', [ACTIVE, user.id]),", ['P'], 'my-leads counts everyone\'s leads'),
   M('m16', 'controllers/t12_controller.ts', "from crm_leads where status = $1 and assigned_to is null', [ACTIVE]),", "from crm_leads where assigned_to is null', [ACTIVE].slice(1)),", ['P'], 'unassigned counts closed leads too'),
   M('m17', 'controllers/t12_controller.ts', "next_follow_up_at is not null and next_follow_up_at < ${nowLocal}`, [ACTIVE]),", "next_follow_up_at is not null and next_follow_up_at < ${nowLocal} + interval '9999 days'`, [ACTIVE]),", ['P'], 'follow-up overdue threshold is wrong'),
@@ -48,6 +48,15 @@ const MUTANTS = [
   M('m30', 'controllers/t12_controller.ts', "done: await one(\"select count(*) c from crm_tasks where status = 'done'\"),", "done: await one(\"select count(*) c from crm_tasks\"),", ['P'], 'the done counter counts every task'),
   M('m31', 'controllers/t12_controller.ts', "assignee: t.assignee_name ?? null,", "assignee: null,", ['P'], 'the task assignee is not shown'),
   M('m32', 'controllers/t12_controller.ts', "stage: tr(locale, C12.crm.stageLabel[t.l_stage] ?? t.l_stage)", "stage: t.l_stage", ['P'], 'the task lead stage label is not translated/labelled'),
+  M('m33', 'controllers/t12_controller.ts', "'l.stage = $1 and l.assigned_to = $2'", "'l.stage = $1 and $2::int > 0'", ['P'], 'the pipeline mine filter lists everyone\'s leads'),
+  M('m34', 'controllers/t12_controller.ts', "'l.stage = $1 and l.assigned_to is null'", "'l.stage = $1'", ['P'], 'the pipeline unassigned filter is dropped'),
+  M('m35', 'controllers/t12_controller.ts', 'order by l.last_contact_at desc, l.id desc limit 50', 'order by l.id asc limit 50', ['P'], 'pipeline cards are not ordered by last contact'),
+  M('m36', 'controllers/t12_controller.ts', 'expectedValue: l.expected_value !== null ? Number(l.expected_value) : null,', 'expectedValue: null,', ['P'], 'the expected value is not shown on cards'),
+  M('m37', 'controllers/t12_controller.ts', '[...C12.crm.boardStages, C12.crmStages.won].map', '[...C12.crm.boardStages].map', ['P'], 'the funnel drops the won stage'),
+  M('m38', 'controllers/t12_controller.ts', "and lead_id in (select lead_id from crm_stage_events where to_stage = $2)', [C12.crmStages.won, C12.crmStages.trial]", "and $2::text <> \\'\\'', [C12.crmStages.won, C12.crmStages.trial]", ['P'], 'trial-to-paid counts won leads that never had a trial'),
+  M('m39', 'controllers/t12_controller.ts', "where role in ('super_admin', 'platform_sales') and deleted_at is null order by name", "where role in ('super_admin') and deleted_at is null order by name", ['P'], 'the staff report omits platform_sales staff'),
+  M('m40', 'controllers/t12_controller.ts', 'where lost_reason is not null group by lost_reason order by n desc', 'where lost_reason is not null group by lost_reason order by n asc', ['P'], 'lost reasons are sorted ascending'),
+  M('m41', 'controllers/t12_controller.ts', "const where = assignment === 'mine' ?", "const where = assignment === 'mine1' ?", ['P'], 'the assignment filter is ignored'),
 ]
 
 const originals = new Map()

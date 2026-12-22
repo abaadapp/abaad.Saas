@@ -46,11 +46,14 @@ async function flashOf(jar) {
 }
 
 const FK = { order_id: 'orders', customer_invoice_id: 'customer_invoices', customer_payment_id: 'customer_payments', journal_entry_id: 'journal_entries', order_item_id: 'order_items',
-  parent_item_id: 'customer_invoice_items', reverses_id: 'journal_entries', customer_credit_note_id: 'customer_credit_notes', customer_invoice_item_id: 'customer_invoice_items', transaction_id: 'transactions', order_edit_id: 'order_edits', order_line_removal_id: 'order_line_removals' }
-const SRC = { Order: 'orders', CustomerPayment: 'customer_payments', CustomerInvoice: 'customer_invoices', CustomerCreditNote: 'customer_credit_notes' }
-const SUBJ = { order: 'orders', customer_payment: 'customer_payments', customer_invoice: 'customer_invoices', customer_credit_note: 'customer_credit_notes' }
+  parent_item_id: 'customer_invoice_items', reverses_id: 'journal_entries', customer_credit_note_id: 'customer_credit_notes', customer_invoice_item_id: 'customer_invoice_items', transaction_id: 'transactions', order_edit_id: 'order_edits', order_line_removal_id: 'order_line_removals', product_id: 'products' }
+const SRC = { Order: 'orders', CustomerPayment: 'customer_payments', CustomerInvoice: 'customer_invoices', CustomerCreditNote: 'customer_credit_notes', StockAdjustment: 'stock_adjustments', InventoryMovement: 'inventory_movements', Product: 'products', Expense: 'expenses' }
+const SUBJ = { order: 'orders', customer_payment: 'customer_payments', customer_invoice: 'customer_invoices', customer_credit_note: 'customer_credit_notes', product: 'products' }
 const ACCOUNTS = new Map((await q('select id, business_id, system_key, code from accounts')).map((a) => [Number(a.id), `${a.system_key ?? a.code}`]))
 
+/** T5B: قناعٌ اختياريّ لحقولٍ عشوائيّة (مرجع SHR-… ورمز المنتج المولَّد) — null لسائر التجارب */
+export let MASK = null
+export const setMask = (f) => { MASK = f }
 /** صورةٌ قابلة للمقارنة: بلا معرّفات متسلسلة ولا طوابع؛ المفاتيح الأجنبيّة لما كُتب للتوّ تصير ترتيبًا */
 export function shape(ch) {
   const ord = {}
@@ -67,7 +70,7 @@ export function shape(ch) {
       else if (k === 'subject_id' && v !== null) o[k] = r.subject_type === 'customer' ? v : map(SUBJ[r.subject_type] ?? 'orders', v)
       else o[k] = v
     }
-    return o
+    return MASK ? MASK(t, o) : o
   }
   const out = {}
   for (const [t, d] of Object.entries(ch)) {

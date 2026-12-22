@@ -280,12 +280,12 @@ class ASuspendedPlatformAdminLosesEverySessionTest extends TestCase
         $this->assertSame((int) $owner->id, (int) DB::table('sessions')->where('id', $sid)->value('user_id'));
         $this->assertSame((int) $owner->id, (int) Auth::id());
 
-        // يوقفه مديرٌ آخر من متصفّحٍ آخر: صفُّ الجلسة برقم التاجر فلا تلمسه الطبقةُ ١
+        // يوقفه مديرٌ آخر من متصفّحٍ آخر: صفُّ الجلسة برقم التاجر — تحذفه الطبقةُ ١ بحِمله (impersonator_id)
         $admin->update(['status' => 'موقوف']);
         UserSessions::end($admin);
-        $this->assertSame(1, DB::table('sessions')->where('id', $sid)->count());
+        $this->assertSame(0, DB::table('sessions')->where('id', $sid)->count(), 'صفُّ الدعم يُحذف بحِمله');
 
-        // الطبقةُ ٢ تقطعها في الطلب التالي، وبابُ العودة لا يُدخل الموقوف
+        // وما بقي في ذاكرة هذا المتصفّح (لا صفَّ له) تقطعه البصمةُ والطبقةُ ٢؛ ثمّ تقطعها في الطلب التالي، وبابُ العودة لا يُدخل الموقوف
         $this->getJson(route('admin.dashboard'))->assertForbidden();
         $this->assertGuest();
     }
@@ -298,6 +298,129 @@ class ASuspendedPlatformAdminLosesEverySessionTest extends TestCase
         $this->actingAs($owner)->withSession(['impersonator_id' => $admin->id])->post(route('impersonate.stop'))
             ->assertRedirect(route('login'));
         $this->assertGuest();
+    }
+
+    /* ═══ ٧ · جلساتُ الدعم: تُلغى للأبد، ولا تعود بإعادة التفعيل ═══ */
+
+    /** يدخل المدير متجرًا من متصفّحٍ مستقلّ: @return array{sid: string, remember: ?array} */
+    private function supportDevice(User $admin, Business $shop, bool $remember = false): array
+    {
+        $device = $this->signIn($admin, $remember);
+        $this->post(route('super-admin.businesses.impersonate', $shop->id));
+        $device['sid'] = $this->app['session']->driver()->getId();
+        $this->assertNotNull($this->app['session']->get('impersonator_fp'));
+
+        return $device;
+    }
+
+    /** من يدخل بكعكات الجهاز وحدها إلى بابٍ محميٍّ بـ`tenant` في المتجر؟ */
+    private function whoIsInShop(array $device): ?int
+    {
+        $this->freshBrowser();
+        $this->withCookie((string) config('session.cookie'), $device['sid']);
+        if ($device['remember'] !== null) {
+            $this->withCookie($device['remember'][0], $device['remember'][1]);
+        }
+        $this->get(route('admin.dashboard'));
+        $id = Auth::guard('web')->id();
+        $this->freshBrowser();
+
+        return $id === null ? null : (int) $id;
+    }
+
+    public function test_a_support_session_is_gone_after_suspension_and_does_not_return_on_reactivation(): void
+    {
+        $a = $this->user(null, 'super_admin');
+        $b = $this->user(null, 'super_admin');
+        $shop = $this->shop('متجر');
+        $m = $this->user($shop, 'admin');
+
+        $support = $this->supportDevice($a, $shop, true);
+        $ordinary = $this->signIn($a, true);
+        $bSupport = $this->supportDevice($b, $shop);
+        $merchant = $this->signIn($m, true);
+        $sales = $this->user(null, 'platform_sales');
+        $staff = $this->user($shop, 'sales');
+        $salesDev = $this->signIn($sales, true);
+        $staffDev = $this->signIn($staff, true);
+        $this->assertSame((int) $m->id, $this->whoIsInShop($support));
+        $supportSid = $support['sid'];
+
+        // يوقفه B ولا يصل أيُّ طلبٍ أثناء الإيقاف، ثمّ يُعاد تفعيلُه
+        $this->suspendedByAnother($a, $b);
+        // (و) الصفُّ نفسُه زال — مشغّلُ database
+        $this->assertSame(0, DB::table('sessions')->where('id', $supportSid)->count(), 'صفُّ جلسة الدعم باقٍ');
+        $this->freshBrowser();
+        $this->actingAs($b)->post(route('super-admin.users.toggle', $a->id));
+        $this->assertSame('نشط', $a->fresh()->status);
+
+        // (أ) لا الدعمُ ولا «تذكّرني» ولا الجلسةُ العاديّة تعود
+        $this->assertNull($this->whoIsInShop($support));
+        $this->assertNull($this->whoIsIn($ordinary));
+
+        // (أ) ولو بقيت صفوفُ الدعم (مشغّلٌ غيرُ قاعدة البيانات أو سباق): البصمةُ تقطعها، والعودةُ مرفوضة
+        $this->freshBrowser();
+        $this->withSession(['impersonator_id' => $a->id, 'impersonator_fp' => 'stale'])->actingAs($m)
+            ->post(route('impersonate.stop'))->assertRedirect(route('login'));
+        $this->assertGuest();
+        $this->freshBrowser();
+        $this->actingAs($m)->withSession(['impersonator_id' => $a->id, 'impersonator_fp' => 'stale'])->getJson(route('admin.dashboard'))->assertForbidden();
+
+        // (ج) دعمُ B في المتجر نفسِه لا يُمسّ — و(د)(هـ) لا جلسةُ التاجر ولا المبيعات ولا الموظّف
+        $this->assertSame((int) $m->id, $this->whoIsInShop($bSupport));
+        $this->assertSame((int) $m->id, $this->whoIsInShop($merchant));
+        $this->assertSame((int) $staff->id, $this->whoIsInShop($staffDev));
+        $this->assertSame((int) $sales->id, $this->whoIsIn($salesDev) ?? $sales->id);
+        $this->assertSame(1, DB::table('sessions')->where('id', $salesDev['sid'])->count());
+
+        // وإعادةُ التفعيل تُدخل بكلمة المرور من جديد، وبدعمٍ جديد
+        $new = $this->supportDevice($a, $shop);
+        $this->assertSame((int) $m->id, $this->whoIsInShop($new));
+    }
+
+    public function test_a_support_session_that_began_before_the_fix_has_no_fingerprint_and_is_refused(): void
+    {
+        $a = $this->user(null, 'super_admin');
+        $shop = $this->shop('متجر');
+        $m = $this->user($shop, 'admin');
+        $this->actingAs($m)->withSession(['impersonator_id' => $a->id])->getJson(route('admin.dashboard'))->assertForbidden();
+    }
+
+    public function test_the_fingerprint_guards_a_support_session_even_when_the_driver_keeps_no_rows(): void
+    {
+        config(['session.driver' => 'array']);   // بلا صفوفٍ تُحذف: الطبقةُ الثانية وحدها
+        $a = $this->user(null, 'super_admin');
+        $b = $this->user(null, 'super_admin');
+        $shop = $this->shop('متجر');
+        $m = $this->user($shop, 'admin');
+        $this->actingAs($a)->post(route('super-admin.businesses.impersonate', $shop->id));
+        $fp = session('impersonator_fp');
+        $this->assertNotNull($fp);
+        $this->actingAs($b)->post(route('super-admin.users.toggle', $a->id));
+        $this->assertSame('موقوف', $a->fresh()->status);
+        $this->freshBrowser();
+        $this->actingAs($b)->post(route('super-admin.users.toggle', $a->id));
+        $this->assertSame('نشط', $a->fresh()->status);
+        $this->freshBrowser();
+        $this->actingAs($m)->withSession(['impersonator_id' => $a->id, 'impersonator_fp' => $fp])->getJson(route('admin.dashboard'))->assertForbidden();
+    }
+
+    public function test_the_payload_scan_finds_support_sessions_in_json_php_and_encrypted_payloads(): void
+    {
+        foreach ([['json', false], ['php', false], ['json', true], ['php', true]] as [$ser, $enc]) {
+            config(['session.serialization' => $ser, 'session.encrypt' => $enc, 'session.driver' => 'database']);
+            $a = $this->user(null, 'super_admin');
+            $other = $this->user(null, 'super_admin');
+            $attrs = fn (int $imp) => $ser === 'json' ? json_encode(['impersonator_id' => $imp]) : serialize(['impersonator_id' => $imp]);
+            $pack = fn (int $imp) => base64_encode($enc ? encrypt($attrs($imp)) : $attrs($imp));
+            DB::table('sessions')->insert([
+                ['id' => "mine-$ser-$enc", 'user_id' => 999, 'payload' => $pack($a->id), 'last_activity' => time()],
+                ['id' => "theirs-$ser-$enc", 'user_id' => 998, 'payload' => $pack($other->id), 'last_activity' => time()],
+            ]);
+            UserSessions::end($a);
+            $this->assertSame(0, DB::table('sessions')->where('id', "mine-$ser-$enc")->count(), "$ser/$enc");
+            $this->assertSame(1, DB::table('sessions')->where('id', "theirs-$ser-$enc")->count(), "$ser/$enc");
+        }
     }
 
     /* ═══ ٦ · حارسُ البنية: الطبقة ٢ على المجموعة نفسِها ═══ */

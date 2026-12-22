@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Models\User;
 use App\Support\Activity;
 use App\Support\Tenancy;
+use App\Support\UserSessions;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -38,6 +39,10 @@ class CheckTenantStatus
              */
             $impersonator = User::find($request->session()->get('impersonator_id'));
             $reason = $impersonator ? Tenancy::blockReason($impersonator) : Tenancy::USER_REMOVED;
+            // وبصمةُ حالته لحظةَ بدأ الدعم: أُوقف بعدها (ولو رُفع الإيقافُ) فالجلسةُ منتهية — انظر `UserSessions`
+            if ($reason === null && ! UserSessions::supportStillValid($request->session()->get('impersonator_fp'), $impersonator)) {
+                $reason = Tenancy::USER_SUSPENDED;
+            }
             if ($reason !== null) {
                 return $this->refuse($request, $reason);
             }

@@ -248,6 +248,7 @@ if (on('D')) {
     ['partial: وصولٌ بعد العطب عند أبعاد (تعافٍ)', async () => { await keepOnly('m_delivered', 'm_failed_ours'); await ago('m_failed_ours', 'failed_at', 5) }],
     ['ok: وصلت رسالةٌ لنفس العميل بعد الفشل', async () => { await keepOnly('m_failed', 'm_read'); await q('update whatsapp_messages set recipient_phone = $2 where id = $1', [M.m_read, '96890000005']); await ago('m_failed', 'failed_at', 2) }],
     ['خارج نافذة الـ24 ساعة: يُتجاهل', async () => { await keepOnly('m_failed', 'm_sent'); await q("update whatsapp_messages set created_at = created_at - interval '30 hours' where id = any($1::bigint[])", [A('m_failed', 'm_sent')]) }],
+    ['partial: وصولٌ لنفس العميل قبل الفشل لا يمحوه', async () => { await keepOnly('m_failed', 'm_read'); await q('update whatsapp_messages set recipient_phone = $2 where id = $1', [M.m_read, '96890000005']) }],
     ['فشلٌ ثانٍ لنفس الرقم (عدّ عميلٍ واحد)', async () => { await keepOnly('m_failed', 'm_failed_ours', 'm_delivered'); await q('update whatsapp_messages set recipient_phone = $2 where id = $1', [M.m_failed_ours, '96890000005']) }],
   ]
   try {
@@ -261,6 +262,11 @@ if (on('D')) {
     // الإشعارات المرتبطة بطلب/فاتورة/الفاشلة تظهر في خيط المحادثة وفي القائمة
     await restore(base)
     await pageBoth('D-notices', 'خيط محادثةٍ فيها إشعارات (أ١)', 'admin_a', `/admin/whatsapp-inbox?c=${IDS.chat.a1}`, { may501: true, modes: [false] })
+    // إشعاراتٌ فاشلة (رقم الزبون/عطب أبعاد) وغير فاشلة بكودٍ في خيط المحادثة نفسها: error وours وreason في الفقّاعة
+    await q("update whatsapp_messages set recipient_phone = '96891110001' where id = any($1::bigint[])", [[IDS.conn.m_failed, IDS.conn.m_failed_ours]])
+    await q("update whatsapp_messages set recipient_phone = '96891110001', error_code = 'no_template' where id = $1", [IDS.conn.m_sent])
+    for (const loc of ['ar', 'en']) { await q('update users set locale = $2 where email = $1', ['admin_a@poc.test', loc]); await pageBoth('D-notices', `خيط فيه إشعارات فاشلة وبكود امتناع (${loc})`, 'admin_a', `/admin/whatsapp-inbox?c=${IDS.chat.a1}`, { may501: true, modes: [false] }) }
+    await restore(base)
     await pageBoth('D-notices', 'older', 'admin_a', `/admin/whatsapp-inbox/${IDS.chat.a1}/older`, { json: true })
     await pageBoth('D-notices', 'فتح محادثة من إشعارٍ بطلب', 'admin_a', `/admin/whatsapp-inbox/from/${IDS.conn.m_sent}`, { may501: true, modes: [false] })
     await pageBoth('D-notices', 'فتح محادثة من إشعارٍ فاشل', 'admin_a', `/admin/whatsapp-inbox/from/${IDS.conn.m_failed}`, { may501: true, modes: [false] })

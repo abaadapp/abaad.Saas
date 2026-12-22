@@ -2,6 +2,7 @@
 // يُعاد تشغيل الخادم، وتُشغَّل الحزمة المعنيّة فيجب أن تسقط (الطفرة «قُتلت»). ثمّ يُعاد الملفّ بايتًا ببايت (try/finally وإشارتا SIGINT/SIGTERM) وتُفحَص الشجرة بـgit diff.
 // الاستعمال: ABAAD_POC_DB=abaad_mig node t3d/mutate.mjs [--only id1,id2] [--out results/t3d-mutation.json]
 // الطفرة التي تنجو فجوةٌ في الحزمة: تُضاف فحوصٌ حتّى تُقتل، أو يُوثَّق لماذا هي مكافئة. تعثُّر الخادم عن الإقلاع يُحسب «غير صالحة» لا «مقتولة».
+import '../slot.mjs' // حارس الفتحة: ‎.slot‎ (يملأ ABAAD_POC_DB… ويرفض المخالِف)
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'

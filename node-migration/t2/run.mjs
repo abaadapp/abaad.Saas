@@ -227,6 +227,61 @@ const sound = (o) => o.balanced && o.orphan === 0 && o.dupJv === 0 && o.cashMove
 { const b = await burst('متجران L', [...rep(L, 1, 1), ...rep(L, 2, 1), ...rep(N, 1, 3), ...rep(N, 2, 3)]); const o1 = b.out[1]; const o2 = b.out[2]
   check('C', `متجران × نظامان متزامنة: «أ» كتب ${o1.expenses}/4 و«ب» كتب ${o2.expenses}/4، والدفتران سليمان`, o1.expenses === 4 && o2.expenses === 4 && sound(o1) && sound(o2)) }
 
+// ───────── K · مفتاح النموذج للمصروف (#464): الإرسال المتكرّر يُكتب مرّةً واحدة، ومفتاحٌ بتفاصيل أخرى يُردّ
+{
+  const mask = (x) => JSON.parse(JSON.stringify(x ?? null).replace(/EXP-\d+/g, 'EXP-#'))
+  const stepOf = async (base, shop, body) => { const r = await one(base, shop, body); // _stamped (created_at = updated_at) يتبدّل في Laravel إن عبرت الكتابةُ حدّ الثانية بين إدراج المصروف وتحديثه؛ لا شأن له بمفتاح النموذج فلا يُقارَن هنا
+  r.rows.expenses = r.rows.expenses.map((x) => ({ ...x, _stamped: '-', reference: 'EXP-#', request_fingerprint: x.request_fingerprint ? 'set(64)' : null })); r.rows.transactions = r.rows.transactions.map((x) => ({ ...x, reference: 'TRX-#' })); r.rows.journal_entries = r.rows.journal_entries.map((x) => ({ ...x, number: 'JV-#' })); return { status: r.status, to: r.to, errorKeys: r.errorKeys, toast: mask(r.toast), rows: r.rows, notPorted: r.notPorted } }
+  const cmp = (name, a, b) => { const d = diff({ ...a, notPorted: undefined }, { ...b, notPorted: undefined }); check('K', `${name}${b.notPorted ? ' ' + b.notPorted : ''}`, d.length === 0, d.slice(0, 4).join(' | ')) }
+  const base = (k, o = {}) => ({ type: 'إيجار', description: 'مفتاح ' + k, amount: '12.500', spent_at: '2026-12-16', request_key: k, ...o })
+  const orient = [[1, 2], [2, 1]]
+  for (const [lShop, nShop] of orient) {
+    const tag = `L${lShop}/N${nShop}`
+    const seq = async (name, steps) => {
+      for (let i = 0; i < steps.length; i++) {
+        const [label, mk] = steps[i]
+        const a = await stepOf(L, lShop, mk(`${name}-${tag}`)); const b = await stepOf(N, nShop, mk(`${name}-${tag}`))
+        cmp(`${name} ${label} (${tag})`, a, b)
+      }
+    }
+    await seq('first-replay', [['first send writes', (k) => base(k)], ['same send again is a replay (nothing written)', (k) => base(k)], ['same key, trimmed text is the same request', (k) => base(k, { description: '  مفتاح ' + k + ' ' })]])
+    await seq('reused', [['first send', (k) => base(k)], ['same key with another amount is refused on amount', (k) => base(k, { amount: '13.000' })], ['same key with another type is refused', (k) => base(k, { type: 'تسويق' })], ['same key with another date is refused', (k) => base(k, { spent_at: '2026-12-17' })]])
+    await seq('two-keys', [['first key', (k) => base(k + '-a', { description: 'نفس البيانات' })], ['second key, same data, writes again', (k) => base(k + '-b', { description: 'نفس البيانات' })]])
+    await seq('shape', [['key shorter than 8', () => base('abc')], ['key with a space', () => base('abcdefgh ijkl')], ['key with a dot', () => base('abcdefgh.ijkl')], ['key of 65 characters', () => base('a'.repeat(65))], ['key of 64 characters is accepted', () => base('b'.repeat(64) , { description: 'k64' + tag })], ['key as a number', () => base(12345678)], ['key empty is no key', () => base('', { description: 'بلا مفتاح ' + tag })], ['overlap_reason too long', (k) => base(k, { overlap_reason: 'ط'.repeat(256) })], ['acknowledge_overlap not boolean', (k) => base(k, { acknowledge_overlap: 'maybe' })]])
+    // الإعادة بعد حذف الصفّ: «سُجّل من قبل ثمّ حُذف» ولا كتابة
+    for (const [sys, base0, shop] of [['L', L, lShop], ['N', N, nShop]]) { void sys; void base0; void shop }
+    const kd = () => `deleted-${tag}`
+    const a1 = await stepOf(L, lShop, base(kd())); const b1 = await stepOf(N, nShop, base(kd())); cmp(`deleted: first send (${tag})`, a1, b1)
+    await q(`update expenses set deleted_at = now() where business_id = $1 and request_key = $2`, [lShop, kd()]); await q(`update expenses set deleted_at = now() where business_id = $1 and request_key = $2`, [nShop, kd()])
+    const a2 = await stepOf(L, lShop, base(kd())); const b2 = await stepOf(N, nShop, base(kd())); cmp(`deleted: the same send after the row was deleted is not written again (${tag})`, a2, b2)
+    await q(`update expenses set deleted_at = null where business_id = $1 and request_key = $2`, [lShop, kd()]); await q(`update expenses set deleted_at = null where business_id = $1 and request_key = $2`, [nShop, kd()])
+  }
+  // التشغيل البينيّ على المتجر نفسه: ما كتبه أحد النظامين يعرفه الآخر (البصمة نفسها بالبايت)
+  for (const [first, second, fb, sb] of [['Laravel', 'AdonisJS', L, N], ['AdonisJS', 'Laravel', N, L]]) {
+    const key = `cross-${first}-${Date.now()}`
+    const m0 = await mark(); const w = await send(fb, 'POST', '/admin/expenses', jars[1], base(key)); const d0 = await since(m0)
+    const fp0 = d0.rows.expenses.find((r) => r.request_key === key)?.request_fingerprint
+    check('K', `${first} writes with a key, then ${second} sees it as a replay: nothing written`, w.status < 400 && !!fp0 && fp0.length === 64, JSON.stringify({ status: w.status, fp0 }))
+    const m1 = await mark(); await send(sb, 'POST', '/admin/expenses', jars[1], base(key)); const d1 = await since(m1); const f1 = await flashOf(jars[1])
+    check('K', `${second} replays the key written by ${first}: no expense, no entry, no log; toast says it was recorded before`, d1.rows.expenses.length === 0 && d1.rows.journal_entries.length === 0 && d1.rows.activity_logs.length === 0 && /سُجّل من قبل/.test(f1.toast?.msg ?? ''), JSON.stringify({ toast: f1.toast, exp: d1.rows.expenses.length, je: d1.rows.journal_entries.length, logs: d1.rows.activity_logs.map((x) => x.description) }))
+    const m2 = await mark(); await send(sb, 'POST', '/admin/expenses', jars[1], base(key, { amount: '99.000' })); const d2 = await since(m2); const f2 = await flashOf(jars[1])
+    check('K', `${second}: the same key with another amount is refused on amount against ${first}'s fingerprint`, d2.rows.expenses.length === 0 && f2.errorKeys.join() === 'amount', JSON.stringify({ keys: f2.errorKeys, wrote: d2.rows.expenses.length }))
+  }
+  // إرسالٌ مزدوجٌ متزامن بالمفتاح نفسه: صفٌّ واحد فقط على كلّ نظام، وبلا deadlock
+  for (const [name, base0, shop] of [['Laravel', L, 1], ['AdonisJS', N, 2]]) {
+    const key = `race-${name}-${Date.now()}`
+    const m = await mark()
+    const rs = await Promise.all(Array.from({ length: 6 }, () => send(base0, 'POST', '/admin/expenses', jars[shop], base(key, { description: 'سباق ' + key }))))
+    const d = await since(m)
+    const rows = d.rows.expenses.filter((r) => r.business_id === shop && r.request_key === key)
+    check('K', `${name}: six parallel submits with one key write exactly one expense (wrote ${rows.length}; statuses ${rs.map((r) => r.status)})`, rows.length === 1 && rs.every((r) => r.status < 500))
+  }
+  // الإقرار بالتداخل: متجر بوضع سندات المورّدين يردّ AdonisJS عليه 501 إن وُجد سند معتمد في الشهر؛ ومن دونه يمضي كالمعتاد
+  await q(`insert into settings (business_id, key, value, created_at, updated_at) values (2, 'supplier_bills.mode', 'monthly', now(), now()) on conflict do nothing`)
+  { const a = await stepOf(L, 1, base('overlap-nobills')); const b = await stepOf(N, 2, base('overlap-nobills')); cmp('supplier-bill mode set but no approved bill in the month: written as usual', a, b) }
+  await q(`delete from settings where business_id = 2 and key = 'supplier_bills.mode'`)
+}
+
 // ───────── D2 · الثوابت النهائيّة بالبيسة
 for (const shop of SHOPS) {
   const t = await totals(shop)

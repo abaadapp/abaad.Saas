@@ -2,7 +2,7 @@
 # خوادم التجربة على 127.0.0.1 فقط: PostgreSQL المعزول (54329) + Laravel المرجعيّ (ABAAD_LARAVEL_PORT، الافتراضيّ 8000، ستّة عمّال) + AdonisJS (ABAAD_NODE_PORT، الافتراضيّ 3333).
 #   servers.sh start | restart-node | stop | stop-keep-db | status
 # لا يوقف إلّا ما شُغّل من هذا المجلّد. `ace serve` لا يعيد التحميل: بعد كلّ تعديل في server/ استعمل restart-node.
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh"
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/env.sh" || exit 1
 mkdir -p "$POC/results"
 LP="$ABAAD_LARAVEL_PORT"; NP="$ABAAD_NODE_PORT"
 # مطابقة العمليّات: الأنماط + مجلّد العمل تحت هذا المجلّد ($POC) — فلا يُقتل خادمٌ لمسارٍ آخر (مجلّده وأمر Laravel ومنفذه مختلفة)

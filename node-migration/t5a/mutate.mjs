@@ -2,6 +2,7 @@
 // إسقاط مرشّح المستأجر، تجاهل اللغة، قلب اتّجاه الترتيب، إسقاط تطبيع البحث، تجاهل قفل الباقة …) ثمّ يُعاد تشغيل الخادم وتُشغَّل المجموعة المعنيّة فيجب أن تسقط.
 // يعاد الملفّ بايتًا ببايت (try/finally وإشارتا SIGINT/SIGTERM) وتُفحص الشجرة بـgit diff في النهاية.
 // الاستعمال: ABAAD_POC_DB=abaad_mig node t5a/mutate.mjs [--only id1,id2] [--out results/t5a-mutation.json]
+import '../slot.mjs' // حارس الفتحة: ‎.slot‎ (يملأ ABAAD_POC_DB… ويرفض المخالِف)
 import { readFileSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
@@ -76,6 +77,8 @@ const MUTANTS = [
   M('m57', 't5/product_view.ts', "(await db.query('select 1 from product_images where product_id = $1 limit 1', [p.id])).rowCount) throw", "false) throw", ['R'], 'a product with extra gallery images is served'),
   M('m59', 'controllers/t5a_controller.ts', "reason: 'a.reason', delta:", "reason: 'a.number', delta:", ['A'], 'sorting adjustments by reason sorts by number instead (the tie-group order check must see it)'),
   M('m58', 't5/product_view.ts', 'return Boolean(r.rows[0]?.old)', 'return false', ['R'], 'a shop created before the VAT default-off date reads VAT disabled when no setting exists'),
+  M('m78', 't5/product_view.ts', "(product_id = $2 or (product_id is null and product_name = $3))", "(product_name = $3)", ['R'], 'product movements are matched by name again (#461): two products of the same name mix their history'),
+  M('m79', 't5/product_view.ts', "(product_id = $2 or (product_id is null and product_name = $3))", "(product_id = $2)", ['R'], 'legacy movements without a product id are lost (#461)'),
 ]
 
 const originals = new Map()

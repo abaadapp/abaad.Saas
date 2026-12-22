@@ -37,12 +37,23 @@ class Tenancy
     /**
      * سبب المنع إن وُجد، وإلا null.
      *
-     * مدير المنصة لا مستأجر له، فلا يُفحص: هو من يوقف لا من يُوقَف.
+     * مدير المنصة لا مستأجر له، فلا يُفحص متجرُه ولا اشتراكه — لكنّ **حسابه**
+     * يُفحص: من أُوقف أو حُذف لا تبقى جلستُه القائمة تدخل اللوحة. كان يُستثنى
+     * كلّه، فيُمنع الموقوف من الدخول الجديد (لا أكثر) وتبقى جلستُه تقرأ المنصّة
+     * وتكتب فيها. وهو من يوقف غيره، لكنّه يُوقَف إن أوقفه مديرٌ آخر.
      */
     public static function blockReason(?User $user): ?string
     {
-        if ($user === null || $user->isSuperAdmin()) {
+        if ($user === null) {
             return null;
+        }
+
+        if ($user->isSuperAdmin()) {
+            if (method_exists($user, 'trashed') && $user->trashed()) {
+                return self::USER_REMOVED;
+            }
+
+            return in_array((string) $user->status, self::BLOCKED_USER, true) ? self::USER_SUSPENDED : null;
         }
 
         /*

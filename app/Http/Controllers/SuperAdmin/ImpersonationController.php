@@ -209,7 +209,8 @@ class ImpersonationController extends Controller
         // ولا تعود لوحةُ المنصّة وفي الجلسة بقايا المتجر — انظر `TenantSwitch`
         TenantSwitch::reset($request);
 
-        if (! $admin || ! $admin->isSuperAdmin()) {
+        // والموقوفُ لا يعود إلى اللوحة من بابها الخلفيّ — الحارسُ نفسُه يردّه بعدها، وهنا يُغلق الباب مبكرًا
+        if (! $admin || ! $admin->isSuperAdmin() || Tenancy::blockReason($admin) !== null) {
             Auth::logout();
 
             return redirect()->route('login');

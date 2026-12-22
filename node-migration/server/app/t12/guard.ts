@@ -10,11 +10,24 @@ import { laravelBase, ziggy } from '../t4/env.js'
 import { resolveLaravelAuth } from '../t4/session.js'
 import { createSession, csrfOk, ejectUser, refreshCookies, touchAndAge } from '../t4/session_write.js'
 import { blockReason, isHard, loadBusiness, maintenance } from '../t4/tenancy.js'
-import { resume } from '../controllers/t4_controller.js'
+import { localeFor, renderShell, resume } from '../controllers/t4_controller.js'
+import { tr } from '../t5/lang.js'
+import { phpJson } from '../t5/php.js'
+import { featureMapNoBusiness } from './shared.js'
 
 const OWNER = process.env.T4_SESSION_OWNER === 'shared' ? 'shared' : 'laravel'
 const uri = (name: string) => '/' + String((ziggy.routes ?? ziggy)[name].uri).replace(/^\/+/, '')
 
+/** Request::expectsJson: (ajax && !pjax && يقبل أيّ نوع) || wantsJson */
+function expectsJson(ctx: HttpContext): boolean {
+  const accept = (ctx.request.header('accept') ?? '').trim()
+  const first = accept.split(',')[0].split(';')[0].trim().toLowerCase()
+  const ajax = ctx.request.header('x-requested-with')?.toLowerCase() === 'xmlhttprequest'
+  const pjax = ctx.request.header('x-pjax') === 'true'
+  const anyType = accept === '' || first === '*/*' || first === '*'
+  const wantsJson = /\/(?:[^,;]*\+)?json/i.test(first)
+  return (ajax && !pjax && anyType) || wantsJson
+}
 export type Kind = 'super' | 'sales'
 export const FORBIDDEN = 'ليس لديك صلاحية الوصول إلى هذه الصفحة.'
 
@@ -39,7 +52,7 @@ export async function platformGuard(ctx: HttpContext, routeName: string, kind: K
     if (!live) user = null
     else refreshCookies(ctx, auth.cookies)
   }
-  if (!user) return { stop: ctx.response.redirect().toPath(laravelBase + uri('login')) }
+  if (!user) return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri('login')) }
 
   // CheckRole: super_admin يمرّ دائمًا؛ وإلّا الدور المذكور فقط
   const roles = kind === 'sales' ? ['platform_sales'] : ['super_admin']
@@ -58,13 +71,19 @@ export async function platformGuard(ctx: HttpContext, routeName: string, kind: K
     if (Object.hasOwn(session, 'impersonator_id')) {
       if (ctx.request.method() !== 'GET') return { stop: ctx.response.status(501).header('X-T5-Not-Ported', encodeURIComponent('support session writes (CheckTenantStatus::support)')).send('T12: not ported') }
     } else {
-      if (user.role !== 'super_admin' && (await maintenance())) return { stop: ctx.response.status(501).header('X-T5-Not-Ported', encodeURIComponent('maintenance page')).send('T12: not ported') }
+      if (user.role !== 'super_admin' && (await maintenance())) {
+        // CheckTenantStatus: الصيانة تسبق كلّ فحص ولا تُنهي الجلسة؛ 503 JSON لمن يتوقّع JSON وإلّا صفحة Auth/Maintenance
+        const message = tr(await localeFor(user, session), 'النظام في وضع الصيانة مؤقّتًا. سنعود بعد قليل.')
+        if (expectsJson(ctx)) return { stop: ctx.response.status(503).header('Content-Type', 'application/json').send(phpJson({ ok: false, blocked: 'maintenance', message })) }
+        ctx.response.status(503)
+        return { stop: await renderShell(ctx, user, session, 'Auth/Maintenance', { message }, null, featureMapNoBusiness()) }
+      }
       const reason = await blockReason(user)
       if (reason) {
         ctx.response.header('X-T4-Block', reason)
         if (isHard(reason) && OWNER === 'laravel') return { stop: resume(ctx, session) }
         if (isHard(reason)) await ejectUser(sid, user)
-        return { stop: ctx.response.redirect().toPath(laravelBase + uri(isHard(reason) ? 'login' : 'subscription.expired')) }
+        return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri(isHard(reason) ? 'login' : 'subscription.expired')) }
       }
     }
   }

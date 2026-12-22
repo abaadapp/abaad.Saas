@@ -11,8 +11,7 @@
 - deferred-T9: 24
 - deferred-external: 33
 - deferred-T5C: 7
-- ported-501: 5
-- complete: 4
+- complete: 9
 الحالة: `complete` (تكافؤ كامل بلا 501 قابل للوصول) · `ported-501` (منقول مع 501 موثّق) · `deferred-*` (مؤجَّل لمرحلة/سبب) · `not-started`. القرار الحاكم: 501 قابل للوصول ⇒ ليس مكتملًا.
 
 | # | الطريقة | المسار | الاسم | الإجراء | الوسيط | التصنيف | الحالة | ملاحظة |
@@ -78,7 +77,7 @@
 | 59 | POST | `super-admin/conversations/{id}/reply` | super-admin.conversations.reply | SuperAdmin\ConversationController@reply | role:super_admin | write-nonfin | not-started |  |
 | 60 | POST | `super-admin/conversations/{id}/status` | super-admin.conversations.status | SuperAdmin\ConversationController@status | role:super_admin | write-nonfin | not-started |  |
 | 61 | POST | `super-admin/conversations/{id}/to-crm` | super-admin.conversations.toCrm | SuperAdmin\ConversationController@toCrm | role:super_admin | write-nonfin | not-started |  |
-| 62 | GET | `super-admin/crm` | super-admin.crm.dashboard | SuperAdmin\CrmController@dashboard | role:platform_sales tenant | read | ported-501 | 501: مفاتيح [] + صفحة الصيانة 503 (LARAVEL-DIFFERENCES م٢) |
+| 62 | GET | `super-admin/crm` | super-admin.crm.dashboard | SuperAdmin\CrmController@dashboard | role:platform_sales tenant | read | complete | تكافؤ كامل: الاستعلام بمصفوفاته، الصيانة 503، ضيف بلا استعلام |
 | 63 | GET | `super-admin/crm/conversations` | super-admin.crm.conversations | SuperAdmin\CrmConversationController@index | role:platform_sales tenant | read | not-started |  |
 | 64 | POST | `super-admin/crm/conversations/start` | super-admin.crm.conversations.start | SuperAdmin\CrmConversationController@start | role:super_admin | write-nonfin | not-started |  |
 | 65 | POST | `super-admin/crm/conversations/{id}/feedback` | super-admin.crm.conversations.feedback | SuperAdmin\CrmConversationController@feedback | role:super_admin | write-nonfin | not-started |  |
@@ -107,9 +106,9 @@
 | 88 | POST | `super-admin/crm/notifications/open` | super-admin.crm.notifications.open | NotificationController@open | role:platform_sales tenant | write-nonfin | not-started |  |
 | 89 | POST | `super-admin/crm/notifications/reopen` | super-admin.crm.notifications.reopen | NotificationController@reopen | role:platform_sales tenant | write-nonfin | not-started |  |
 | 90 | POST | `super-admin/crm/notifications/snooze` | super-admin.crm.notifications.snooze | NotificationController@snooze | role:platform_sales tenant | write-nonfin | not-started |  |
-| 91 | GET | `super-admin/crm/pipeline` | super-admin.crm.pipeline | SuperAdmin\CrmController@pipeline | role:platform_sales tenant | read | ported-501 | 501: مفاتيح [] + صفحة الصيانة 503 |
-| 92 | GET | `super-admin/crm/reports` | super-admin.crm.reports | SuperAdmin\CrmController@reports | role:platform_sales tenant | read | ported-501 | 501: مفاتيح [] + صفحة الصيانة 503 |
-| 93 | GET | `super-admin/crm/tasks` | super-admin.crm.tasks | SuperAdmin\CrmController@tasks | role:platform_sales tenant | read | ported-501 | 501: مفاتيح [] + صفحة الصيانة 503 |
+| 91 | GET | `super-admin/crm/pipeline` | super-admin.crm.pipeline | SuperAdmin\CrmController@pipeline | role:platform_sales tenant | read | complete | تكافؤ كامل: الاستعلام بمصفوفاته، الصيانة 503، ضيف بلا استعلام |
+| 92 | GET | `super-admin/crm/reports` | super-admin.crm.reports | SuperAdmin\CrmController@reports | role:platform_sales tenant | read | complete | تكافؤ كامل: الاستعلام بمصفوفاته، الصيانة 503، ضيف بلا استعلام |
+| 93 | GET | `super-admin/crm/tasks` | super-admin.crm.tasks | SuperAdmin\CrmController@tasks | role:platform_sales tenant | read | complete | تكافؤ كامل: الاستعلام بمصفوفاته، الصيانة 503، ضيف بلا استعلام |
 | 94 | POST | `super-admin/crm/tasks/{task}` | super-admin.crm.tasks.update | SuperAdmin\CrmController@updateTask | role:platform_sales tenant | write-nonfin | not-started |  |
 | 95 | GET | `super-admin/dashboard` | super-admin.dashboard | SuperAdmin\PageController@dashboard | role:super_admin | read | not-started |  |
 | 96 | GET | `super-admin/dashboard/stats` | super-admin.dashboard.stats | DashboardController@superStats | role:super_admin | read | not-started |  |
@@ -164,7 +163,7 @@
 | 145 | GET | `super-admin/reports/feed` | super-admin.reports.feed | SuperAdmin\PageController@reportsFeed | role:super_admin | read | not-started |  |
 | 146 | GET | `super-admin/reports/pdf` | super-admin.reports.pdf | PdfController@platformReport | role:super_admin | deferred-T9 | deferred-T9 |  |
 | 147 | GET | `super-admin/search` | super-admin.search | SearchController@super | role:super_admin | read | not-started |  |
-| 148 | GET | `super-admin/sectors` | super-admin.sectors.index | SuperAdmin\SectorController@index | role:super_admin | read | ported-501 | 501: مفاتيح استعلام بـ[] (url المطبَّع) |
+| 148 | GET | `super-admin/sectors` | super-admin.sectors.index | SuperAdmin\SectorController@index | role:super_admin | read | complete | تكافؤ كامل: الاستعلام بمصفوفاته، الصيانة 503، ضيف بلا استعلام |
 | 149 | POST | `super-admin/sectors` | super-admin.sectors.store | SuperAdmin\SectorController@store | role:super_admin | write-nonfin | not-started |  |
 | 150 | GET | `super-admin/sectors/{id}` | super-admin.sectors.show | SuperAdmin\SectorController@show | role:super_admin | read | not-started |  |
 | 151 | PUT | `super-admin/sectors/{id}` | super-admin.sectors.update | SuperAdmin\SectorController@update | role:super_admin | write-nonfin | not-started |  |

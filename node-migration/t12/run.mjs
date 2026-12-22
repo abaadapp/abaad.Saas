@@ -1,5 +1,6 @@
 // T12 — لوحة المنصّة (super-admin/*): مقارنة AdonisJS بـLaravel المرجعيّ على المسارات المنقولة. كلّه محلّيّ واصطناعيّ.
 //   T12_GROUPS=G,S,P  يقصر التشغيل (تستعمله الطفرات)
+import './slot.mjs'
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { check, both, get, jarOf, dropJar, L, N, POC, q, finish, results } from './lib.mjs'
@@ -15,11 +16,13 @@ const SALES = ['/super-admin/crm', '/super-admin/crm/tasks', '/super-admin/crm/p
 const ROLES = ['super', 'super2', 'psales', 'psales2', 'admin_a', 'manager_a', 'accountant_a', 'inventory_a', 'sales_a', 'delivery_a', 'cashier_a', 'admin_b', 'cashier_b', 'admin_c', 'admin_d', 'admin_e', 'manual_a', 'manualempty_a', 'bound_a']
 
 async function dbDigest() {
-  const tables = (await q("select tablename from pg_tables where schemaname = 'public' and tablename <> 'sessions' order by 1")).map((r) => r.tablename)
+  const tables = (await q("select tablename from pg_tables where schemaname = 'public' and tablename not in ('sessions') order by 1")).map((r) => r.tablename)
   const out = {}
-  for (const t of tables) out[t] = (await q(`select count(*)::int c, coalesce(max(id),0)::bigint m from "${t}"`).catch(() => q(`select count(*)::int c, 0 m from "${t}"`)))[0]
+  // الدخول (تسجيل Laravel لحدث login) يكتب سجلّ نشاط: يُستثنى من اللقطة أحداث المصادقة وحدها (login وlogout وlogin_failed)؛ أيّ نشاطٍ آخر تكتبه قراءةٌ يُسقط الفحص
+  for (const t of tables) out[t] = (await q(t === 'activity_logs' ? "select count(*)::int c, coalesce(max(id),0)::bigint m from activity_logs where action not in ('login', 'logout', 'login_failed')" : `select count(*)::int c, coalesce(max(id),0)::bigint m from "${t}"`).catch(() => q(`select count(*)::int c, 0 m from "${t}"`)))[0]
   return JSON.stringify(out)
 }
+// مفتاح فيه «[» بلا «]» بعده: parse_str يعالجه بقواعد غير منقولة ⇒ 501 موثَّق
 const setLocale = (email, loc) => q('update users set locale = $2 where email = $1', [email, loc])
 
 // تهيئة البيانات الاصطناعيّة (تُزال في النهاية)
@@ -65,8 +68,8 @@ try {
     }
     for (const u of ['psales', 'psales2', 'super']) await both('P-reports', `${u} reports`, await jarOf(u), '/super-admin/crm/reports')
     for (const qs of ['?x=1', '?q=%D8%B9', '?a[]=1', '?page=2', '?a.b=1&z=2&a=3']) {
-      await both('P-query', `super sectors${qs}`, await jarOf('super'), '/super-admin/sectors' + qs, { may501: qs.includes('[') })
-      await both('P-query', `psales crm${qs}`, await jarOf('psales'), '/super-admin/crm' + qs, { may501: qs.includes('[') })
+      await both('P-query', `super sectors${qs}`, await jarOf('super'), '/super-admin/sectors' + qs, {})
+      await both('P-query', `psales crm${qs}`, await jarOf('psales'), '/super-admin/crm' + qs, {})
     }
     // flower-shops: معرّفات غريبة تمرّ كما هي إلى رابط الوجهة
     for (const id of ['abc', '0', '-1', '9999999999999999999', '%D8%B9', 'a%20b', 'a%2Fb', '..', '%2E%2E', '1.5', 'a+b', '٣']) {
@@ -77,7 +80,7 @@ try {
     const sec = await get(L, await jarOf('super'), '/super-admin/sectors', { xhr: true })
     check('P-data', 'البذرة تظهر في خصائص Laravel: قطاعان (الإضافيّ أوّلًا بترتيب sort=0)، الأيقونة الشاذّة store، والتجريبيّ لا يُعدّ', sec.page?.props.sectors.length === 2 && sec.page.props.sectors[0].code === 't12_extra' && sec.page.props.sectors[0].icon === 'store' && sec.page.props.sectors[0].businesses_count === 1 && sec.page.props.sectors[1].businesses_count === 5, { s: sec.page?.props.sectors })
     const crm = await get(L, await jarOf('psales'), '/super-admin/crm', { xhr: true })
-    check('P-data', 'لوحة CRM في Laravel تعرض أعدادًا غير صفريّة (15 عميلًا، نسبة تحويل 66.7)', crm.page?.props.metrics.total === 15 && crm.page.props.metrics.conversionRate === 66.7, { m: crm.page?.props.metrics })
+    check('P-data', 'لوحة CRM في Laravel تعرض أعدادًا غير صفريّة (16 عميلًا، نسبة تحويل 66.7)', crm.page?.props.metrics.total === 16 && crm.page.props.metrics.conversionRate === 66.7, { m: crm.page?.props.metrics })
   }
 
   // ───── S: الإيقاف أثناء الجلسة (tenant يطرد موظّف المبيعات) ─────
@@ -121,22 +124,65 @@ try {
     }
   }
 
-  // ───── M: الصيانة — Laravel 503؛ AdonisJS 501 موثَّق (لا يُحسب منقولًا) ─────
+  // ───── M: الصيانة — صفحة Auth/Maintenance بـ503 (HTML وXHR) وJSON 503، ومدير المنصّة لا تحجبه ─────
   if (on('M')) {
     await q("insert into settings (business_id, key, value, created_at, updated_at) values (null, 'maintenance_mode', '1', now(), now())")
     try {
-      for (const xhr of [false, true]) {
-        const l = await get(L, await jarOf('psales'), '/super-admin/crm', { xhr }), n = await get(N, await jarOf('psales'), '/super-admin/crm', { xhr })
-        check('M-maintenance-501', `الصيانة تحجب مبيعات المنصّة [${xhr ? 'XHR' : 'HTML'}]: Laravel ${l.status} | AdonisJS ${n.status} «غير منقول» (صفحة Auth/Maintenance لم تُنقل في مجموعة المنصّة)`, l.status === 503 && n.status === 501 && !!n.notPorted, { l: l.status, n: n.status })
+      for (const loc of ['ar', 'en']) {
+        await setLocale('psales@poc.test', loc)
+        try {
+          for (const path of [...SALES]) await both('M-maintenance', `psales ${loc} ${path}`, await jarOf('psales'), path, { expect: 503 })
+          for (const path of ['/super-admin/crm', '/super-admin/crm/tasks?scope=mine']) {
+            const l = await get(L, await jarOf('psales'), path, { headers: { Accept: 'application/json' } }), n = await get(N, await jarOf('psales'), path, { headers: { Accept: 'application/json' } })
+            check('M-maintenance-json', `psales ${loc} ${path} (Accept: json) ⇒ ${l.status}`, l.status === 503 && n.status === 503 && l.text === n.text, { l: l.text.slice(0, 200), n: n.text.slice(0, 200) })
+          }
+        } finally { await setLocale('psales@poc.test', 'ar') }
       }
-      const s = await get(L, await jarOf('super'), '/super-admin/crm'), sn = await get(N, await jarOf('super'), '/super-admin/crm')
-      check('M-maintenance', 'مدير المنصّة لا تحجبه الصيانة في /super-admin/crm', s.status === 200 && sn.status === 200, { s: s.status, sn: sn.status })
+      // الصيانة لا تمسّ مدير المنصّة ولا مجموعة المدير (بلا tenant)، ولا تحجب مستخدم تاجر عن 403 الدور (الدور يسبق tenant)
+      for (const [u, path, st] of [['super', '/super-admin/crm', 200], ['super', '/super-admin/sectors', 200], ['psales', '/super-admin/sectors', 403], ['admin_a', '/super-admin/crm', 403]]) {
+        const l = await get(L, await jarOf(u), path), n = await get(N, await jarOf(u), path)
+        check('M-maintenance-scope', `${u} ${path} أثناء الصيانة ⇒ ${st}`, l.status === st && n.status === st, { l: l.status, n: n.status })
+      }
     } finally { await q("delete from settings where business_id is null and key = 'maintenance_mode'") }
+  }
+
+  // ───── Q: الاستعلام كما تراه PHP: مصفوفات، أقواس، ضيف بلا إعادة توجيه استعلام، مستخدم محذوف نهائيًّا بجلسة حيّة ─────
+  if (on('Q')) {
+    // ضيف + استعلام: Laravel يردّ إلى «/» بلا استعلام (كان AdonisJS يُلحقه بسبب forwardQueryString)
+    for (const path of ['/super-admin/crm/tasks?page=abc', '/super-admin/sectors?x=1', '/super-admin/flower-shops?x=1', '/super-admin/flower-shops/7/edit?a[]=1']) await both('Q-guest-qs', `ضيف ${path}`, null, path)
+    // flower-shops بدخول: الاستعلام لا يُنقل إلى الوجهة
+    for (const path of ['/super-admin/flower-shops?x=1', '/super-admin/flower-shops/create?x=1&y[]=2', '/super-admin/flower-shops/7?x=1', '/super-admin/flower-shops/7/edit?x=1']) await both('Q-flower-qs', `super ${path}`, await jarOf('super'), path)
+    const QS = ['?a[]=1', '?a[]=1&a[]=2', '?a[k]=1&a[j]=2', '?a[k][j]=1', '?a[]=1&b=2&a[]=3', '?z=1&a[]=1', '?b[x]=1&a=2', '?a[0]=x&a[]=y', '?a[5]=x&a[]=y', '?a[01]=x&a[1]=y', '?a[]', '?a[]=', '?a%5B%5D=1', '?a[b]c=1', '?[]=1', '?a[][b]=1', '?a[b][]=1&a[b][]=2', '?a=1&a[]=2', '?a[]=1&a=2', '?a.b[c]=1', '?a b[c]=1', '?10=x&9=y&a=1', '?a[]=%D8%B9', '?a[]=x+y', '?a[b=1', '?a[b]=1&c[d=2', '?a[b][c=1', '?a[b][c=1&z=2', '?a[b][c[d=1', '?a[][c=1', '?a[b][c][d=1&a[b][x=5', '?a[b[c]=1', '?a[b][=2', '?a[[b]=1', '?a[]]=1', '?a[b]]=1', '?a[b]c[d=1', '?a[ b]=1', '?a[b ]=1', '?a. b[c]=1&d=1']
+    for (const qs of QS) {
+      await both('Q-array', `super sectors${qs}`, await jarOf('super'), '/super-admin/sectors' + qs, {})
+      await both('Q-array', `psales crm${qs}`, await jarOf('psales'), '/super-admin/crm' + qs, {})
+    }
+    // الصفحات التي تقرأ مفتاحًا نصّيًّا: مصفوفة ⇒ ErrorException ⇒ 500 على النظامين؛ والترقيم يحمل المصفوفات في الروابط
+    for (const qs of ['?scope[]=x', '?scope[a]=x', '?page[]=2', '?x[]=1&page=2', '?x[k][j]=1&scope=done&page=1', '?scope=open&x[]=a&x[]=b&page=2', '?z=1&scope=open&page=2&a[]=3', '?a.b=1&page=2&c%20d=2', '?scope=%20done%20&x=%20y%20&page=1']) {
+      for (const u of ['psales', 'super']) await both('Q-tasks-array', `${u} tasks${qs}`, await jarOf(u), '/super-admin/crm/tasks' + qs)
+    }
+    for (const qs of ['?assignment[]=mine', '?assignment[k]=x', '?x[]=1']) await both('Q-pipeline-array', `psales pipeline${qs}`, await jarOf('psales'), '/super-admin/crm/pipeline' + qs)
+    // مستخدم محذوف نهائيًّا (hard delete) وجلسته حيّة: كلّ نظام بجلسة جديدة
+    for (const xhr of [false, true]) {
+      const r = {}
+      for (const [sys, base] of [['laravel', L], ['node', N]]) {
+        dropJar('psales2'); const jar = await jarOf('psales2'); const ok = await get(base, jar, '/super-admin/crm', { xhr })
+        const uid = (await q("select id from users where email = 'psales2@poc.test'"))[0].id
+        const sess = await q('select * from sessions where user_id = $1', [uid])
+        await q('update crm_leads set assigned_to = null where assigned_to = $1', [uid]); await q('update crm_tasks set assigned_to = null where assigned_to = $1', [uid])
+        await q('delete from users where id = $1', [uid])
+        const x = await get(base, jar, '/super-admin/crm/tasks?page=abc', { xhr, follow: true })
+        r[sys] = { ok: ok.status, status: x.status, location: x.location }
+        // استعادة المستخدم نفسه لتستمرّ بقيّة الفحوص
+        await q("insert into users (id, business_id, name, email, role, status, password, created_at, updated_at) select $1, null, 'مستخدم psales2', 'psales2@poc.test', 'platform_sales', 'نشط', (select password from users where email = 'psales@poc.test'), now(), now()", [uid])
+      }
+      check('Q-hard-deleted', `مستخدم محذوف نهائيًّا بجلسة حيّة [${xhr ? 'XHR' : 'HTML'}]: تطابق الحالة والوجهة`, JSON.stringify(r.laravel) === JSON.stringify(r.node) && r.laravel.ok === 200, r)
+    }
   }
 
   // ───── R: القراءة لا تكتب — لقطة القاعدة (بلا الجلسات) قبل كلّ شيء وبعده ─────
   const after = await dbDigest()
-  check('R-readonly', 'لا صفّ جديد ولا حذف في أيّ جدول (عدا الجلسات) بعد كلّ الطلبات', before === after || on('S') || on('M'), { before: before.length, after: after.length })
+  check('R-readonly', 'لا صفّ جديد ولا حذف في أيّ جدول (عدا الجلسات) بعد كلّ الطلبات', before === after || ONLY.some((g) => ['S', 'M', 'Q'].includes(g)), { changed: Object.keys(JSON.parse(after)).filter((t) => JSON.stringify(JSON.parse(after)[t]) !== JSON.stringify(JSON.parse(before)[t])) })
 } finally {
   execFileSync('php', [resolve(POC, 't12/seed.php'), '--clean'], { stdio: 'inherit', env: process.env })
 }

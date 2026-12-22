@@ -3,6 +3,7 @@
 // متجر تجريبيّ (is_demo) لإثبات تصفية real()، وعملاء CRM بمراحل وحالات ومواعيد متابعة متنوّعة ومهامّ. كلّه اصطناعيّ.
 //   php t12/seed.php          يُضيف (آمن لإعادة التشغيل: يُنظّف ما أضافه أوّلًا)
 //   php t12/seed.php --clean  يزيل كلّ ما أضافه (لا يبقى أثرٌ لاختبارات T4 التالية)
+if (getenv('ABAAD_POC_DB') !== 'abaad_t12') { fwrite(STDERR, "REFUSED: هذا السكربت يعمل على فتحة t12 فقط (ABAAD_POC_DB=abaad_t12)\n"); exit(2); }
 require __DIR__.'/../t4/boot.php';
 use App\Models\{Business, Plan, Sector, User};
 use Illuminate\Support\Facades\{DB, Hash};
@@ -61,8 +62,9 @@ $leads = [
     ['96899000013', 'إنستغرام ١', 'new', 'active', $ps, null, 'instagram'],
     ['96899000014', 'إنستغرام ٢', 'contacted', 'active', $ps2, null, 'instagram'],
     ['96899000015', 'مغلق إنستغرام', 'decision', 'lost', null, null, 'instagram'],
+    ['96899000016', 'مغلق منافس', 'decision', 'lost', null, null, 'phone'],
 ];
-$reasons = ['96899000008' => 'price', '96899000012' => 'price', '96899000015' => 'other'];
+$reasons = ['96899000008' => 'price', '96899000012' => 'price', '96899000015' => 'other', '96899000016' => 'competitor'];
 foreach ($leads as $i => [$phone, $name, $stage, $status, $to, $next, $src]) {
     DB::table('crm_leads')->insert(['phone' => $phone, 'name' => $name, 'stage' => $stage, 'status' => $status, 'assigned_to' => $to, 'next_follow_up_at' => $next, 'source' => $src, 'lost_reason' => $reasons[$phone] ?? null, 'created_at' => $now, 'updated_at' => $now]);
 }
@@ -78,6 +80,10 @@ $ev = [[5, null, 'new'], [5, 'new', 'interested'], [5, 'interested', 'trial'], [
        [6, null, 'new'], [6, 'new', 'won'], [1, null, 'new'], [1, 'new', 'interested'], [3, null, 'new'], [3, 'new', 'trial'], [7, null, 'new'], [7, 'new', 'lost']];
 foreach ($ev as [$k, $from, $to]) {
     DB::table('crm_stage_events')->insert(['lead_id' => $ids[$k], 'from_stage' => $from, 'to_stage' => $to, 'user_id' => $ps, 'user_name' => 'مستخدم psales', 'created_at' => $now]);
+}
+// مواعيد متطابقة (تعادل في ORDER BY due_at بلا كاسر) لإثبات تطابق الترتيب بين النظامين
+foreach ([0, 1, 2] as $k) {
+    DB::table('crm_tasks')->insert(['lead_id' => $ids[2], 'title' => "مهمّة T12 تعادل {$k}", 'assigned_to' => $ps, 'due_at' => '2002-02-02 10:00:00', 'status' => 'open', 'created_at' => $now, 'updated_at' => $now]);
 }
 // 25 مهمّة إضافيّة (تتجاوز حجم الصفحة 20 فتُختبر الصفحة الثانية)، بمواعيد متمايزة تُغني عن كاسر تعادل الترتيب
 for ($i = 0; $i < 25; $i++) {

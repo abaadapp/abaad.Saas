@@ -2,6 +2,7 @@
 // إسقاط مرشّح المستأجر، تجاهل اللغة، قلب اتّجاه الترتيب، إسقاط تطبيع البحث، تجاهل قفل الباقة …) ثمّ يُعاد تشغيل الخادم وتُشغَّل المجموعة المعنيّة فيجب أن تسقط.
 // يعاد الملفّ بايتًا ببايت (try/finally وإشارتا SIGINT/SIGTERM) وتُفحص الشجرة بـgit diff في النهاية.
 // الاستعمال: ABAAD_POC_DB=abaad_mig node t12/mutate.mjs [--only id1,id2] [--out results/t12-mutation.json]
+import './slot.mjs'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
@@ -39,8 +40,8 @@ const MUTANTS = [
   M('m21', '../start/routes_t12.ts', ".as('t12.flower.show').where('id', /^[0-9]+$/)", ".as('t12.flower.show')", ['P'], 'the global numeric id constraint is dropped (non-numeric ids redirect instead of 404)'),
   M('m22', 't12/shared.ts', 'out[PLAN.POS] = true', 'out[PLAN.POS] = false', ['G'], 'planFeatures.pos is false for users without a business'),
   M('m23', 't12/shared.ts', "{ ...(await currencyOf(0, {})), is_base: true }", "{ ...(await currencyOf(0, {})), is_base: false }", ['G'], 'platform currency is_base flag wrong'),
-  M('m24', 't12/shared.ts', 'if (qs === null) return false', 'if (qs === null) return true', ['P'], 'bracketed query keys are served instead of the documented 501'),
-  M('m25', 'controllers/t12_controller.ts', "if (id !== undefined) return ctx.response.redirect().status(302)", "if (id !== undefined) return ctx.response.redirect().status(303)", ['G'], 'flower-shops show/edit redirect uses 303'),
+  M('m24', 't12/guard.ts', "if (!user) return { stop: ctx.response.redirect().clearQs().toPath(", "if (!user) return { stop: ctx.response.redirect().toPath(", ['Q'], 'a guest redirect to login forwards the query string (Adonis forwardQueryString)'),
+  M('m25', 'controllers/t12_controller.ts', "if (id !== undefined) return ctx.response.redirect().clearQs().status(302)", "if (id !== undefined) return ctx.response.redirect().clearQs().status(303)", ['G'], 'flower-shops show/edit redirect uses 303'),
   M('m26', 'controllers/t12_controller.ts', "`t.status = 'open' and ${late}` :", "`t.status = 'open'` :", ['P'], 'the overdue scope lists tasks not yet due'),
   M('m27', 'controllers/t12_controller.ts', "`t.status = 'open' and t.assigned_to = $1`", "`t.status = 'open'`", ['P'], 'the mine scope lists everyone\'s tasks'),
   M('m28', 'controllers/t12_controller.ts', 'where ${where} order by t.due_at limit', 'where ${where} order by t.id desc limit', ['P'], 'tasks are not ordered by due date'),
@@ -57,6 +58,18 @@ const MUTANTS = [
   M('m39', 'controllers/t12_controller.ts', "where role in ('super_admin', 'platform_sales') and deleted_at is null order by name", "where role in ('super_admin') and deleted_at is null order by name", ['P'], 'the staff report omits platform_sales staff'),
   M('m40', 'controllers/t12_controller.ts', 'where lost_reason is not null group by lost_reason order by n desc', 'where lost_reason is not null group by lost_reason order by n asc', ['P'], 'lost reasons are sorted ascending'),
   M('m41', 'controllers/t12_controller.ts', "const where = assignment === 'mine' ?", "const where = assignment === 'mine1' ?", ['P'], 'the assignment filter is ignored'),
+  M('m42', 't12/query.ts', 'list.sort((x, y) => ksortCmp(x[0], y[0]))', 'list.sort(() => 0)', ['Q'], 'the page url keeps the query keys unsorted'),
+  M('m43', 't12/query.ts', 'const ints = list.map((e) => e[0]).filter(isInt).map(Number)', 'const ints = list.map((e) => e[0]).filter(() => false).map(Number)', ['Q'], 'a[] appends always at index 0'),
+  M('m44', 't12/guard.ts', "ctx.response.status(503)\n        return { stop: await renderShell", "ctx.response.status(200)\n        return { stop: await renderShell", ['M'], 'the maintenance page answers 200 instead of 503'),
+  M('m45', 't12/guard.ts', 'return (ajax && !pjax && anyType) || wantsJson', 'return (ajax && !pjax && anyType)', ['M'], 'a JSON client gets the HTML maintenance page'),
+  M('m46', 'controllers/t12_controller.ts', "if (sc === 'array') throw new Error('Array to string conversion')", '', ['Q'], 'an array scope no longer fails like Laravel (500)'),
+  M('m47', 't12/shared.ts', "buildQuery(bag, null, ['page'])", 'buildQuery(bag, null, [])', ['Q'], 'pagination links keep the old page parameter'),
+  M('m48', 't12/query.ts', "(t === '' ? null : t))(laravelTrim(v as string))", "(t === '' ? null : t))(v as string)", ['P'], 'query values are not trimmed (TrimStrings)'),
+  M('m49', 't12/query.ts', ".replace(/[. ]/g, '_') : b < 0 ? k : k.slice(0, b)", ": b < 0 ? k : k.slice(0, b)", ['Q'], 'dots/spaces in a bag key name are not turned into underscores'),
+  M('m50', 't12/query.ts', "if (path.length > 1) { rest = ''; break }", "if (path.length > 1) { path.push(rest.slice(1)); rest = ''; break }", ['Q'], 'an unmatched bracket after a segment adds a segment instead of being ignored'),
+  M('m52', 'controllers/t12_controller.ts', "ctx.response.redirect().clearQs().status(302).toPath(`${base}/create`)", "ctx.response.redirect().status(302).toPath(`${base}/create`)", ['Q'], 'flower-shops redirects forward the query string'),
+  M('m53', 't12/guard.ts', "return { stop: ctx.response.redirect().clearQs().toPath(laravelBase + uri(isHard(reason)", "return { stop: ctx.response.redirect().toPath(laravelBase + uri(isHard(reason)", ['Q'], 'blocked-user redirects forward the query string'),
+  M('m51', 't12/query.ts', "path[0] = phpBag ? `${path[0]}_${rest.slice(1)}` : `${path[0]}[${rest.slice(1)}`", "path[0] = `${path[0]}[${rest.slice(1)}`", ['Q'], 'the bag keeps an unmatched bracket instead of an underscore'),
 ]
 
 const originals = new Map()

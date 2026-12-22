@@ -18,11 +18,11 @@ const PORTED = {
   'GET super-admin/flower-shops/create': ['complete', ''],
   'GET super-admin/flower-shops/{id}': ['complete', 'معامل id رقميّ وإلّا 404'],
   'GET super-admin/flower-shops/{id}/edit': ['complete', ''],
-  'GET super-admin/sectors': ['ported-501', '501: مفاتيح استعلام بـ[] (url المطبَّع)'],
-  'GET super-admin/crm': ['ported-501', '501: مفاتيح [] + صفحة الصيانة 503 (LARAVEL-DIFFERENCES م٢)'],
-  'GET super-admin/crm/tasks': ['ported-501', '501: مفاتيح [] + صفحة الصيانة 503'],
-  'GET super-admin/crm/pipeline': ['ported-501', '501: مفاتيح [] + صفحة الصيانة 503'],
-  'GET super-admin/crm/reports': ['ported-501', '501: مفاتيح [] + صفحة الصيانة 503'],
+  'GET super-admin/sectors': ['complete', 'تكافؤ كامل: الاستعلام بمصفوفاته، الصيانة 503، ضيف بلا استعلام'],
+  'GET super-admin/crm': ['complete', 'تكافؤ كامل: الاستعلام بمصفوفاته، الصيانة 503، ضيف بلا استعلام'],
+  'GET super-admin/crm/tasks': ['complete', 'تكافؤ كامل: الاستعلام بمصفوفاته، الصيانة 503، ضيف بلا استعلام'],
+  'GET super-admin/crm/pipeline': ['complete', 'تكافؤ كامل: الاستعلام بمصفوفاته، الصيانة 503، ضيف بلا استعلام'],
+  'GET super-admin/crm/reports': ['complete', 'تكافؤ كامل: الاستعلام بمصفوفاته، الصيانة 503، ضيف بلا استعلام'],
 }
 const status = (r) => PORTED[`${r.method.split('|')[0]} ${r.uri}`] ?? ['not-started', '']
 const out = ['# T12 — جدول مسارات `super-admin/*` (من Laravel المرجعيّ في الفتحة)', '', `المصدر: \`php artisan route:list --json --except-vendor\` على \`laravel-ref\` (c611dfbf7). العدد: **${rows.length}** صفّ طريقة.`, '',

@@ -6,18 +6,19 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { db, K } from '../t4/env.js'
 import { renderShell } from './t4_controller.js'
 import { platformGuard, type Kind } from '../t12/guard.js'
-import { C12, featureMapNoBusiness, pinNormalizedUrl, platformCurrency, queryGet, queryPairs } from '../t12/shared.js'
+import { C12, featureMapNoBusiness, paginateBag, pinNormalizedUrl, platformCurrency, queryBag } from '../t12/shared.js'
+import { scalarOf } from '../t12/query.js'
 import { localeFor } from './t4_controller.js'
 import { tr } from '../t5/lang.js'
-import { paginateMeta, resolvePage } from '../t5/php.js'
+import { resolvePage } from '../t5/php.js'
 import { rawurlencode } from '../t5/php.js'
 import { roundN } from '../t5/round.js'
 
 async function page(ctx: HttpContext, route: string, kind: Kind, component: string, build: (g: { user: any; session: any }) => Promise<Record<string, any>>) {
   const g = await platformGuard(ctx, route, kind)
   if ('stop' in g) return g.stop
+  if (!pinNormalizedUrl(ctx)) return ctx.response.status(501).header('X-T5-Not-Ported', encodeURIComponent('unbalanced brackets in a query key (parse_str)')).send('T12: not ported')
   const props = await build(g as any)
-  if (!pinNormalizedUrl(ctx)) return ctx.response.status(501).header('X-T5-Not-Ported', encodeURIComponent('bracketed query keys (parse_str arrays)')).send('T12: not ported')
   return renderShell(ctx, g.user, g.session, component, props, null, featureMapNoBusiness())
 }
 const withCurrency = async (props: Record<string, any>) => ({ ...props, currency: await platformCurrency() })
@@ -31,9 +32,9 @@ export default class T12Controller {
     const base = `${ctx.request.protocol()}://${ctx.request.host()}/super-admin/businesses`
     const id = ctx.params.id as string | undefined
     const tail = ctx.request.url().endsWith('/edit') ? '/edit' : ''
-    if (id !== undefined) return ctx.response.redirect().status(302).toPath(`${base}/${rawurlencode(id)}${tail}`)
-    if (ctx.request.url().endsWith('/create')) return ctx.response.redirect().status(302).toPath(`${base}/create`)
-    return ctx.response.redirect().status(302).toPath(`${base}?type=${rawurlencode('محل ورود')}`)
+    if (id !== undefined) return ctx.response.redirect().clearQs().status(302).toPath(`${base}/${rawurlencode(id)}${tail}`)
+    if (ctx.request.url().endsWith('/create')) return ctx.response.redirect().clearQs().status(302).toPath(`${base}/create`)
+    return ctx.response.redirect().clearQs().status(302).toPath(`${base}?type=${rawurlencode('محل ورود')}`)
   }
 
   /** SectorController::index */
@@ -95,14 +96,18 @@ export default class T12Controller {
   async crmTasks(ctx: HttpContext) {
     return page(ctx, 'super-admin.crm.tasks', 'sales', 'Platform/Crm/Tasks', async ({ user, session }) => {
       const locale = await localeFor(user, session)
-      const pairs = queryPairs(ctx)
-      const scope = queryGet(pairs, 'scope') ?? 'open'
+      const bag = queryBag(ctx)!
+      const sc = scalarOf(bag, 'scope')
+      // (string) على مصفوفة في Laravel: ErrorException ⇒ 500
+      if (sc === 'array') throw new Error('Array to string conversion')
+      const scope = sc ?? 'open'
       const late = `t.due_at < ${nowLocal}`
       const where = scope === 'overdue' ? `t.status = 'open' and ${late}` : scope === 'mine' ? `t.status = 'open' and t.assigned_to = $1` : scope === 'done' ? `t.status = 'done'` : `t.status = 'open'`
       const params = scope === 'mine' ? [user.id] : []
       const total = Number((await db.query(`select count(*) c from crm_tasks t where ${where}`, params)).rows[0].c)
       const perPage = 20
-      const pageNo = resolvePage(queryGet(pairs, 'page'))
+      const pg = scalarOf(bag, 'page')
+      const pageNo = resolvePage(pg === 'array' || pg === null ? undefined : pg)
       const rows = (
         await db.query(
           `select t.*, to_char(t.due_at, 'YYYY-MM-DD HH24:MI') as due_fmt, (t.status = 'open' and ${late}) as is_overdue, u.name as assignee_name,
@@ -120,7 +125,7 @@ export default class T12Controller {
           assignee: t.assignee_name ?? null, dueAt: t.due_fmt, overdue: Boolean(t.is_overdue), notes: t.notes,
           lead: t.l_id === null ? null : { id: Number(t.l_id), name: String(t.l_name || t.l_bname || t.l_raw || t.l_phone || ''), stage: tr(locale, C12.crm.stageLabel[t.l_stage] ?? t.l_stage), url: `${ctx.request.protocol()}://${ctx.request.host()}/super-admin/crm/leads/${t.l_id}` },
         })),
-        pagination: paginateMeta(total, perPage, pageNo, rows.length, ctx.request.completeUrl(false), pairs),
+        pagination: paginateBag(total, perPage, pageNo, rows.length, ctx.request.completeUrl(false), bag),
         scope,
         counts: {
           open: await one("select count(*) c from crm_tasks where status = 'open'"),
@@ -136,7 +141,9 @@ export default class T12Controller {
   async crmPipeline(ctx: HttpContext) {
     return page(ctx, 'super-admin.crm.pipeline', 'sales', 'Platform/Crm/Pipeline', async ({ user, session }) => {
       const locale = await localeFor(user, session)
-      const assignment = queryGet(queryPairs(ctx), 'assignment') ?? 'all'
+      const asg = scalarOf(queryBag(ctx)!, 'assignment')
+      if (asg === 'array') throw new Error('Array to string conversion')
+      const assignment = asg ?? 'all'
       const base = `${ctx.request.protocol()}://${ctx.request.host()}`
       const columns = []
       for (const stage of C12.crm.boardStages) {

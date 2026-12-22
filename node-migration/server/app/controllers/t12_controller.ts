@@ -6,7 +6,10 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { db, K } from '../t4/env.js'
 import { renderShell } from './t4_controller.js'
 import { platformGuard, type Kind } from '../t12/guard.js'
-import { C12, featureMapNoBusiness, pinNormalizedUrl, platformCurrency } from '../t12/shared.js'
+import { C12, featureMapNoBusiness, pinNormalizedUrl, platformCurrency, queryGet, queryPairs } from '../t12/shared.js'
+import { localeFor } from './t4_controller.js'
+import { tr } from '../t5/lang.js'
+import { paginateMeta, resolvePage } from '../t5/php.js'
 import { rawurlencode } from '../t5/php.js'
 import { roundN } from '../t5/round.js'
 
@@ -83,6 +86,47 @@ export default class T12Controller {
           leads: await one('select count(*) c from crm_leads where status = $1 and assigned_to = $2', [ACTIVE, user.id]),
           tasks: await one("select count(*) c from crm_tasks where status = 'open' and assigned_to = $1", [user.id]),
           overdue: await one(`select count(*) c from crm_tasks where status = 'open' and assigned_to = $1 and due_at < ${nowLocal}`, [user.id]),
+        },
+      }
+    })
+  }
+
+  /** CrmController::tasks */
+  async crmTasks(ctx: HttpContext) {
+    return page(ctx, 'super-admin.crm.tasks', 'sales', 'Platform/Crm/Tasks', async ({ user, session }) => {
+      const locale = await localeFor(user, session)
+      const pairs = queryPairs(ctx)
+      const scope = queryGet(pairs, 'scope') ?? 'open'
+      const late = `t.due_at < ${nowLocal}`
+      const where = scope === 'overdue' ? `t.status = 'open' and ${late}` : scope === 'mine' ? `t.status = 'open' and t.assigned_to = $1` : scope === 'done' ? `t.status = 'done'` : `t.status = 'open'`
+      const params = scope === 'mine' ? [user.id] : []
+      const total = Number((await db.query(`select count(*) c from crm_tasks t where ${where}`, params)).rows[0].c)
+      const perPage = 20
+      const pageNo = resolvePage(queryGet(pairs, 'page'))
+      const rows = (
+        await db.query(
+          `select t.*, to_char(t.due_at, 'YYYY-MM-DD HH24:MI') as due_fmt, (t.status = 'open' and ${late}) as is_overdue, u.name as assignee_name,
+                  l.id as l_id, l.name as l_name, l.business_name as l_bname, l.phone as l_phone, l.phone_raw as l_raw, l.stage as l_stage
+             from crm_tasks t left join users u on u.id = t.assigned_to and u.deleted_at is null left join crm_leads l on l.id = t.lead_id
+            where ${where} order by t.due_at limit ${perPage} offset ${(pageNo - 1) * perPage}`,
+          params
+        )
+      ).rows
+      const one = async (sql: string, p: any[] = []) => Number((await db.query(sql, p)).rows[0].c)
+      return {
+        tasks: rows.map((t: any) => ({
+          id: Number(t.id), title: t.title, status: t.status, statusLabel: tr(locale, C12.crm.taskStatusLabel[t.status] ?? t.status),
+          priority: t.priority, priorityLabel: tr(locale, C12.crm.taskPriorityLabel[t.priority] ?? t.priority),
+          assignee: t.assignee_name ?? null, dueAt: t.due_fmt, overdue: Boolean(t.is_overdue), notes: t.notes,
+          lead: t.l_id === null ? null : { id: Number(t.l_id), name: String(t.l_name || t.l_bname || t.l_raw || t.l_phone || ''), stage: tr(locale, C12.crm.stageLabel[t.l_stage] ?? t.l_stage), url: `${ctx.request.protocol()}://${ctx.request.host()}/super-admin/crm/leads/${t.l_id}` },
+        })),
+        pagination: paginateMeta(total, perPage, pageNo, rows.length, ctx.request.completeUrl(false), pairs),
+        scope,
+        counts: {
+          open: await one("select count(*) c from crm_tasks where status = 'open'"),
+          overdue: await one(`select count(*) c from crm_tasks where status = 'open' and due_at < ${nowLocal}`),
+          mine: await one("select count(*) c from crm_tasks where status = 'open' and assigned_to = $1", [user.id]),
+          done: await one("select count(*) c from crm_tasks where status = 'done'"),
         },
       }
     })

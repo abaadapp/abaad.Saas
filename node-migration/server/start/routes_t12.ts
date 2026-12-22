@@ -9,3 +9,4 @@ router.get('/super-admin/flower-shops/:id', [T12Controller, 'flowerShops']).as('
 router.get('/super-admin/flower-shops/:id/edit', [T12Controller, 'flowerShops']).as('t12.flower.edit').where('id', /^[0-9]+$/)
 router.get('/super-admin/sectors', [T12Controller, 'sectorsIndex'])
 router.get('/super-admin/crm', [T12Controller, 'crmDashboard'])
+router.get('/super-admin/crm/tasks', [T12Controller, 'crmTasks'])

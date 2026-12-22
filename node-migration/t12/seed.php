@@ -63,4 +63,8 @@ $tasks = [[$ids[0], $ps, '2000-01-02 10:00:00', 'open'], [$ids[0], $ps, '2099-01
 foreach ($tasks as $k => [$lead, $to, $due, $st]) {
     DB::table('crm_tasks')->insert(['lead_id' => $lead, 'title' => "مهمّة T12 {$k}", 'assigned_to' => $to, 'due_at' => $due, 'status' => $st, 'created_at' => $now, 'updated_at' => $now]);
 }
+// 25 مهمّة إضافيّة (تتجاوز حجم الصفحة 20 فتُختبر الصفحة الثانية)، بمواعيد متمايزة تُغني عن كاسر تعادل الترتيب
+for ($i = 0; $i < 25; $i++) {
+    DB::table('crm_tasks')->insert(['lead_id' => $ids[2], 'title' => "مهمّة T12 كثيرة {$i}", 'assigned_to' => $i % 2 ? $ps : $ps2, 'due_at' => date('Y-m-d H:i:s', strtotime('2001-01-01 08:00:00 +'.$i.' days')), 'status' => 'open', 'created_at' => $now, 'updated_at' => $now]);
+}
 echo 'seeded t12: users+3 sector+1 businesses+3 leads='.count($ids).' tasks='.count($tasks)."\n";

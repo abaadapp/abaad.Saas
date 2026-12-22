@@ -88,15 +88,15 @@
             "cancelled"
         ],
         "stageLabel": {
-            "new": "New",
+            "new": "جديد",
             "contacted": "تم التواصل",
-            "interested": "Interested",
-            "qualified": "Qualified",
-            "trial": "Trial",
-            "quotation": "Quotation",
+            "interested": "مهتم",
+            "qualified": "مؤهل",
+            "trial": "تجربة",
+            "quotation": "عرض سعر",
             "decision": "قرار",
-            "won": "Converted",
-            "lost": "Lost"
+            "won": "تم الاشتراك",
+            "lost": "مفقود"
         },
         "stageTone": {
             "new": "info",
@@ -110,35 +110,35 @@
             "lost": "danger"
         },
         "sourceLabel": {
-            "whatsapp": "WhatsApp",
+            "whatsapp": "واتساب",
             "phone": "اتصال هاتفي",
             "manual": "إدخال يدوي",
-            "website": "Website",
+            "website": "الموقع الإلكتروني",
             "referral": "ترشيح",
-            "instagram": "Instagram"
+            "instagram": "إنستغرام"
         },
         "statusLabel": {
-            "active": "Active",
-            "converted": "Converted",
-            "lost": "Lost"
+            "active": "نشط",
+            "converted": "تم الاشتراك",
+            "lost": "مفقود"
         },
         "lostReasonLabel": {
-            "price": "Price",
+            "price": "السعر",
             "competitor": "اختار منافسًا",
             "missing_feature": "ميزة مطلوبة غير متوفرة",
             "not_ready": "ليس الوقت المناسب",
             "no_response": "لم يرد",
-            "other": "Other"
+            "other": "أخرى"
         },
         "taskPriorityLabel": {
-            "low": "Low",
-            "normal": "Normal",
-            "high": "High"
+            "low": "منخفضة",
+            "normal": "عادية",
+            "high": "عالية"
         },
         "taskStatusLabel": {
-            "open": "Open",
-            "done": "Done",
-            "cancelled": "Cancelled"
+            "open": "مفتوحة",
+            "done": "منجزة",
+            "cancelled": "ملغاة"
         }
     }
 }

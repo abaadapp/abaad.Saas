@@ -41,6 +41,13 @@ const MUTANTS = [
   M('m23', 't12/shared.ts', "{ ...(await currencyOf(0, {})), is_base: true }", "{ ...(await currencyOf(0, {})), is_base: false }", ['G'], 'platform currency is_base flag wrong'),
   M('m24', 't12/shared.ts', 'if (qs === null) return false', 'if (qs === null) return true', ['P'], 'bracketed query keys are served instead of the documented 501'),
   M('m25', 'controllers/t12_controller.ts', "if (id !== undefined) return ctx.response.redirect().status(302)", "if (id !== undefined) return ctx.response.redirect().status(303)", ['G'], 'flower-shops show/edit redirect uses 303'),
+  M('m26', 'controllers/t12_controller.ts', "`t.status = 'open' and ${late}` :", "`t.status = 'open'` :", ['P'], 'the overdue scope lists tasks not yet due'),
+  M('m27', 'controllers/t12_controller.ts', "`t.status = 'open' and t.assigned_to = $1`", "`t.status = 'open'`", ['P'], 'the mine scope lists everyone\'s tasks'),
+  M('m28', 'controllers/t12_controller.ts', 'where ${where} order by t.due_at limit', 'where ${where} order by t.id desc limit', ['P'], 'tasks are not ordered by due date'),
+  M('m29', 'controllers/t12_controller.ts', 'const perPage = 20', 'const perPage = 10', ['P'], 'tasks page size is 10 instead of 20'),
+  M('m30', 'controllers/t12_controller.ts', "done: await one(\"select count(*) c from crm_tasks where status = 'done'\"),", "done: await one(\"select count(*) c from crm_tasks\"),", ['P'], 'the done counter counts every task'),
+  M('m31', 'controllers/t12_controller.ts', "assignee: t.assignee_name ?? null,", "assignee: null,", ['P'], 'the task assignee is not shown'),
+  M('m32', 'controllers/t12_controller.ts', "stage: tr(locale, C12.crm.stageLabel[t.l_stage] ?? t.l_stage)", "stage: t.l_stage", ['P'], 'the task lead stage label is not translated/labelled'),
 ]
 
 const originals = new Map()

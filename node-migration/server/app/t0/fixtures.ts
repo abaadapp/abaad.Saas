@@ -61,8 +61,8 @@ export function sharedProps(locale: 'ar' | 'en', csrf: string, guest = false) {
 
 /** جدول Ziggy مصغّر حقيقيّ الشكل + بديل شامل لما لم يُعرَّف (T0 فقط؛ الجدول الكامل في T3) */
 export const ziggyTable = {
-  url: 'http://localhost:3333',
-  port: 3333,
+  url: `http://localhost:${process.env.ABAAD_NODE_PORT ?? 3333}`,
+  port: Number(process.env.ABAAD_NODE_PORT ?? 3333),
   defaults: {},
   routes: {
     'login': { uri: 'login', methods: ['GET', 'HEAD'] },

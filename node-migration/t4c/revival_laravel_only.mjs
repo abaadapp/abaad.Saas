@@ -2,7 +2,7 @@
 // الخطوات: دخول ← طلب بطيء جارٍ ← إبطال حقيقيّ (إعادة تعيين كلمة المرور من المالك) ← طلب عاديّ بالكعكة القديمة ← ينتهي البطيء ← هل تُقبل الكعكة القديمة؟
 import { createRequire } from 'node:module'; import { readFileSync } from 'node:fs'; import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '..'); const require = createRequire(resolve(POC, 'server/package.json')); const pg = require('pg')
-const L = 'http://127.0.0.1:8000'; const PW = readFileSync(resolve(POC, 'secrets/test-user-password.txt'), 'utf8').trim()
+const L = `http://127.0.0.1:${process.env.ABAAD_LARAVEL_PORT ?? 8000}`; const PW = readFileSync(resolve(POC, 'secrets/test-user-password.txt'), 'utf8').trim()
 const K = JSON.parse(readFileSync(resolve(POC, 't4/data/constants.json'), 'utf8')); const O = JSON.parse(readFileSync(resolve(POC, 't4/data/oracle-users.json'), 'utf8'))
 const db = new pg.Pool({ host: '127.0.0.1', port: 54329, database: process.env.ABAAD_POC_DB ?? 'abaad_poc_t4', user: 'abaad_poc', password: readFileSync(resolve(POC, 'secrets/pg-password.txt'), 'utf8').trim() })
 const q = async (s, p = []) => (await db.query(s, p)).rows; const sleep = (ms) => new Promise((r) => setTimeout(r, ms))

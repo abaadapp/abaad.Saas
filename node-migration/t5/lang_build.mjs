@@ -17,7 +17,8 @@ const res = []
 const check = (name, ok, detail) => { res.push(ok); console.log(`  ${ok ? '✓' : '✗'} ${name}${ok ? '' : ' ' + JSON.stringify(detail)?.slice(0, 600)}`) }
 const tmp = mkdtempSync(join(tmpdir(), 'abaad-langbuild-'))
 let child = null
-const PORT = 3399
+// يتبع منفذ المسار حتى لا يتصادم مساران (الافتراضيّ 3399 عند 3333)
+const PORT = Number(process.env.T5_LANG_PORT ?? 3399 + (Number(process.env.ABAAD_NODE_PORT ?? 3333) - 3333))
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 try {

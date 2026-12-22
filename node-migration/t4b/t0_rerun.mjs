@@ -5,7 +5,7 @@ import { writeFileSync } from 'node:fs'
 const POC = resolve(import.meta.dirname, '..')
 const require = createRequire(resolve(POC, 'server/package.json'))
 const puppeteer = require('puppeteer-core')
-const B = process.argv[2] ?? 'http://127.0.0.1:3334'
+const B = process.argv[2] ?? `http://127.0.0.1:${Number(process.env.ABAAD_NODE_PORT ?? 3333) + 1}`
 const tag = process.argv[3] ?? 'dev'
 const out = []
 const rec = (name, pass, d = {}) => { out.push({ name, pass, ...d }); console.log(`${pass ? 'PASS' : 'FAIL'}  [T0-${tag}] ${name}${pass ? '' : ' ' + JSON.stringify(d).slice(0, 300)}`) }

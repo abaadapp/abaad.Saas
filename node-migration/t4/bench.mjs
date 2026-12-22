@@ -1,7 +1,7 @@
 // قياس خفيف: 200 طلبًا متتاليًا بجلسة صحيحة على كلّ نظام (خوادم تطوير — ليس قياس أداء إنتاجيًّا)
 import { readFileSync } from 'node:fs'; import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '..'); const PW = readFileSync(resolve(POC, 'secrets/test-user-password.txt'), 'utf8').trim()
-const L = 'http://127.0.0.1:8000', N = 'http://127.0.0.1:3333'; const jar = {}
+const L = `http://127.0.0.1:${process.env.ABAAD_LARAVEL_PORT ?? 8000}`, N = `http://127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}`; const jar = {}
 const absorb = (r) => { for (const l of r.headers.getSetCookie()) { const [p] = l.split(';'); const i = p.indexOf('='); jar[p.slice(0, i).trim()] = p.slice(i + 1) } }
 const ck = () => Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ')
 const f = await fetch(L + '/login', { redirect: 'manual' }); absorb(f)

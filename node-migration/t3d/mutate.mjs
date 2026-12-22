@@ -81,7 +81,7 @@ process.on('exit', restore)
 
 const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { cwd: POC, env: { ...env0, ...(opts.env ?? {}) }, encoding: 'utf8', timeout: opts.timeout ?? 600000, maxBuffer: 64 * 1024 * 1024 })
 const restartNode = () => sh('bash', ['servers.sh', 'restart-node'], { env: { T4_SESSION_OWNER: 'laravel' }, timeout: 120000 })
-const healthy = async () => { for (let i = 0; i < 20; i++) { try { const r = await fetch('http://127.0.0.1:3333/admin/branches', { redirect: 'manual', signal: AbortSignal.timeout(4000) }); if (r.status < 600) return true } catch {} await new Promise((r) => setTimeout(r, 1500)) } return false }
+const healthy = async () => { for (let i = 0; i < 20; i++) { try { const r = await fetch(`http://127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}/admin/branches`, { redirect: 'manual', signal: AbortSignal.timeout(4000) }); if (r.status < 600) return true } catch {} await new Promise((r) => setTimeout(r, 1500)) } return false }
 const reseed = () => { for (const f of ['t3/seed.php', 't3c/seed.php', 't3d/seed.php']) { const r = sh('php', [f]); if (r.status !== 0) throw new Error('seed failed: ' + f + r.stderr.slice(0, 200)) } }
 
 const dirty = sh('git', ['diff', '--quiet', '--', APP], { timeout: 20000 }); if (dirty.status !== 0) { console.error('server/app has uncommitted changes — commit first so the mutants can be restored from git'); process.exit(2) }

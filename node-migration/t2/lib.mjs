@@ -6,7 +6,7 @@ pg.types.setTypeParser(1700, (v) => v)   // numeric كنصّ: لا تقريب ف
 pg.types.setTypeParser(1082, (v) => v)   // date كنصّ
 pg.types.setTypeParser(1114, (v) => v)   // timestamp كنصّ
 pg.types.setTypeParser(20, (v) => Number(v))
-export const L = 'http://127.0.0.1:8000'; export const N = 'http://127.0.0.1:3333'
+export const L = `http://127.0.0.1:${process.env.ABAAD_LARAVEL_PORT ?? 8000}`; export const N = `http://127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}`
 const PW = readFileSync(resolve(POC, 'secrets/test-user-password.txt'), 'utf8').trim()
 export const USERS = JSON.parse(readFileSync(resolve(POC, 't4/data/oracle-users.json'), 'utf8'))
 export const db = new pg.Pool({ host: '127.0.0.1', port: 54329, database: process.env.ABAAD_POC_DB ?? 'abaad_poc_t4', user: 'abaad_poc', password: readFileSync(resolve(POC, 'secrets/pg-password.txt'), 'utf8').trim(), max: 4 })

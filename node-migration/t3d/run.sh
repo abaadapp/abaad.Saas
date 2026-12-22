@@ -12,7 +12,7 @@ if [ -z "$T3D_NO_RESTART" ]; then
     case "$c" in "$POC"/*) kill "$p" 2>/dev/null ;; esac
   done
   sleep 2
-  (cd server && T4_SESSION_OWNER=laravel exec nohup node ace serve > "$POC/results/t3d-adonis-serve.log" 2>&1 < /dev/null) > /dev/null 2>&1 &
+  (cd server && PORT="$ABAAD_NODE_PORT" T4_SESSION_OWNER=laravel exec nohup node ace serve > "$POC/results/t3d-adonis-serve.log" 2>&1 < /dev/null) > /dev/null 2>&1 &
   sleep 9
 fi
 php t3/seed.php > /dev/null && php t3c/seed.php > /dev/null && php t3d/seed.php > /dev/null && php t3b/oracle.php > /dev/null && php t3c/oracle.php > /dev/null && php t3d/oracle.php > /dev/null || { echo 'seed failed'; exit 1; }

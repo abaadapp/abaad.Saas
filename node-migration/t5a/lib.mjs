@@ -62,7 +62,7 @@ export function norm(page, { side, masks = [] }) {
   if (side === 'laravel') for (const k of UNPORTED) delete p.props[k]
   for (const m of masks) p.props = mask(p.props, m)
   // الروابط المطلقة (الترقيم) تحمل مضيف الطلب نفسه: 127.0.0.1:8000 عند Laravel و:3333 عند AdonisJS — يُوحَّد
-  return JSON.parse(JSON.stringify(p).replaceAll('http://127.0.0.1:3333', 'http://127.0.0.1:8000'))
+  return JSON.parse(JSON.stringify(p).replaceAll(`http://127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}`, `http://127.0.0.1:${process.env.ABAAD_LARAVEL_PORT ?? 8000}`))
 }
 
 /** يقارن نتيجتين لطلب واحد؛ يعيد قائمة فروق (فارغة = متطابق) */

@@ -53,7 +53,7 @@ if (database === 'abaad') throw new Error('refusing: the production database nam
 
 export const db = new pg.Pool({
   host: onApp2 ? laravelEnv('DB_HOST', '127.0.0.1') : '127.0.0.1',
-  port: onApp2 ? Number(laravelEnv('DB_PORT', '5432')) : 54329,
+  port: onApp2 ? Number(laravelEnv('DB_PORT', '5432')) : Number(process.env.PGPORT ?? 54329),
   database,
   user: onApp2 ? laravelEnv('DB_USERNAME') : 'abaad_poc',
   password: dbPassword,

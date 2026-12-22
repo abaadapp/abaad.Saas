@@ -40,7 +40,7 @@ bash node-migration/run-all.sh        # كلّ الاختبارات؛ سطرٌ �
 bash node-migration/servers.sh stop   # يوقف ما شُغّل من هذا المجلّد فقط
 ```
 
-- اسم القاعدة: `ABAAD_POC_DB` (الافتراضيّ `abaad_poc_t4`).
+- اسم القاعدة: `ABAAD_POC_DB` (الافتراضيّ `abaad_poc_t4`)، ومنفذا الخادمين `ABAAD_LARAVEL_PORT` (8000) و`ABAAD_NODE_PORT` (3333) — كلّها تُصدَّر من `env.sh`.
 - `ace serve` لا يعيد التحميل: بعد أيّ تعديل في `server/` شغّل `servers.sh restart-node`.
 - الخوادم تستمع على `127.0.0.1` فقط.
 - **ملفّ الترجمة جزءٌ من البناء** (كان `t5/data/en.json` مولَّدًا غير مُودَع فيردّ Node 500 لكلّ صفحة إنجليزيّة على جهاز نظيف — سبب فشل T4C على CI): `server/scripts/prepare-lang.mjs` ينسخ `lang/en.json` (قاموس عربيّ→إنجليزيّ؛ العربيّة مفاتيحه نفسها) إلى `server/lang/en.json` ويفشل بوضوح إن غاب أو فسد أو بُتر؛ `npm run build` يشغّله قبل `node ace build` فيدخل `build/lang/en.json` (metaFiles)، ويُسقط الإقلاعَ `assertLang()` إن غاب. ولا يعتمد Node على `t5/data` للقاموس. فحص `t5/lang_build.mjs` (خطوة `t5lang` في `run-all.sh`) يبني من نسخة نظيفة ويخدم صفحاتٍ عربيّةً وإنجليزيّة. وللمنتجات `t5/data/constants.json` تولّده `t5/oracle.php` (مضافة إلى `app2-seed.sh`).
@@ -62,6 +62,33 @@ bash node-migration/servers.sh stop   # يوقف ما شُغّل من هذا ا�
 | T5-0 المكتبة المشتركة للمنتجات والمخزون (متّجهات) | `laravel` | 18,354 متّجهًا بلا فرق |
 | T5-lang بناءٌ نظيف يخدم واجهتين (عربيّة/إنجليزيّة) بقاموس مبنيّ، وفشلٌ واضح بغيابه | `laravel` (القاموس منه) | 31 فحصًا؛ فشل-قبل 15/31 |
 | T5A قراءة المنتجات والمخزون والإضافات (9 مسارات: الستّة + `create` و`{id}` و`{id}/edit`) + ترتيب collator + حدود الرفع | `laravel` | انظر `reports/T5-0-T5A-report.md` |
+
+## تشغيل أكثر من مسار بالتوازي
+
+لكلّ مسارٍ **مجلّد عمل git خاصّ** + **قاعدة** + **منفذ Laravel** + **منفذ Node**؛ يتشاركون عنقود PostgreSQL على `127.0.0.1:54329` (قاعدةٌ لكلّ مسار) والأسرار وبرنامج Node عبر الروابط الرمزيّة. الافتراضيّ (8000/3333/`abaad_poc_t4`) يبقى كما كان.
+
+```bash
+# 1) مجلّد عمل جديد (فرعٌ يتتبّع migration/nodejs لا main) — مثال لمسارٍ باسم t11
+git worktree add --no-track -b migration/nodejs-t11 ../abaad-wt-t11 origin/migration/nodejs
+cd ../abaad-wt-t11
+# 2) الروابط المشتركة (عنقود PG والأسرار وNode) — قبل setup.sh وإلّا حاول إنشاء عنقودٍ ثانٍ (يرفض السكربت ذلك)
+P=/Users/odayalthehli/abaadapp/abaad-node-poc
+for d in pg-data secrets runtime; do ln -s $P/$d node-migration/$d; done
+# 3) البناء: نسخة laravel-ref الخاصّة، قاعدة جديدة في العنقود المشترك، server/.env بمنفذه، البذور والثوابت
+export ABAAD_POC_DB=abaad_t11 ABAAD_LARAVEL_PORT=8011 ABAAD_NODE_PORT=3411
+bash node-migration/setup.sh        # من جذر المجلّد الجديد
+bash node-migration/servers.sh start
+bash node-migration/run-all.sh
+bash node-migration/servers.sh stop-keep-db   # لا تستعمل stop هنا: يوقف عنقود PG المشترك
+```
+
+- `laravel-ref/.env` و`server/.env` يُكتبان **مرّةً واحدة** (إن لم يوجدا): قاعدة Laravel ومنفذاه يُثبَّتان عند أوّل `setup.sh`، فيجب أن يطابقهما `ABAAD_POC_DB` في كلّ تشغيل لاحق (مجلّد العمل الحاليّ لهذا الفرع بُني على `abaad_mig`: شغّله بـ`ABAAD_POC_DB=abaad_mig` وإلّا فشل T4/T4B بـ`session_not_found`). لتغيير الفتحة احذف `laravel-ref/.env` و`server/.env` ثمّ أعد `setup.sh`.
+- المتغيّرات الثلاثة يجب أن تكون مُصدَّرة في كلّ طرفيّةٍ تشغّل هذا المسار (كلّ `servers.sh`/`run-all.sh`/سكربتات التجارب تقرؤها)؛ دونها تعود للافتراضيّ فتصطدم بالمسار الأوّل. المنافذ المقترحة: Laravel `80NN`، Node `34NN`، وبناء الإنجليزيّة `T5_LANG_PORT` يتبع Node تلقائيًّا.
+- `servers.sh` لا يقتل إلّا عمليّاتٍ مجلّد عملها تحت مجلّده ومنفذها منفذه؛ لا يمسّ خوادم مسارٍ آخر.
+- `setup.sh` يكتب `laravel-ref/.env` (`APP_URL`، `DB_DATABASE`) و`server/.env` (`PORT`) من المتغيّرات؛ تُعاد توليد `t4/data/ziggy.json` و`oracle-users.json` (و`t3b/data/constants.json`، `t4/data/sidebar-inputs.json`) بمنفذ المسار — تظهر معدَّلةً في `git status` فلا تُودَع أبدًا (أضف الملفّات بأسمائها).
+- المتصفّح: كعكات `127.0.0.1` لا تُفصل بالمنفذ؛ لا تفتح لوحتي مسارين في المتصفّح نفسه معًا (اختبارات `run-all` تستعمل حاويات كعكاتٍ خاصّة بها فلا تتأثّر).
+- **لا تُشغَّل `run-all.sh` الكاملة في مسارين متداخلين**: العنقود واحدٌ (autovacuum والذاكرة المشتركة تُبطّئ كليهما حدّ التعليق)؛ شغّلها بالتناوب، والتجارب المستهدفة الأخفّ لا بأس بتوازيها.
+- `stop` يوقف عنقود PG المشترك فيقطع المسارات الأخرى؛ استعمل `stop-keep-db` دائمًا ما لم تكن المسار الوحيد.
 
 ## المزامنة مع main
 

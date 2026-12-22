@@ -8,8 +8,8 @@ import { resolve } from 'node:path'
 const POC = resolve(import.meta.dirname, '..')
 const require = createRequire(resolve(POC, 'server/package.json'))
 const pg = require('pg')
-const L = 'http://127.0.0.1:8000'
-const N = 'http://127.0.0.1:3333'
+const L = `http://127.0.0.1:${process.env.ABAAD_LARAVEL_PORT ?? 8000}`
+const N = `http://127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}`
 const PW = readFileSync(resolve(POC, 'secrets/test-user-password.txt'), 'utf8').trim()
 const K = JSON.parse(readFileSync(resolve(POC, 't4/data/constants.json'), 'utf8'))
 const ORACLE = JSON.parse(readFileSync(resolve(POC, 't4/data/oracle-users.json'), 'utf8'))

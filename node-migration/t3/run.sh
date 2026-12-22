@@ -12,7 +12,7 @@ for p in $(pgrep -f "node ace serve|bin/server.ts"); do
 done
 sleep 2
 # الصدفة الفرعيّة نفسها تُفصل عن مخرج السكربت — وإلّا بقي من ينتظر السكربت معلّقًا ما دام الخادم حيًّا
-(cd server && T4_SESSION_OWNER=laravel exec nohup node ace serve > "$POC/results/t3-adonis-serve.log" 2>&1 < /dev/null) > /dev/null 2>&1 &
+(cd server && PORT="$ABAAD_NODE_PORT" T4_SESSION_OWNER=laravel exec nohup node ace serve > "$POC/results/t3-adonis-serve.log" 2>&1 < /dev/null) > /dev/null 2>&1 &
 sleep 9
 php t3/seed.php > /dev/null || { echo 'seed failed'; exit 1; }
 node t3/vectors.mjs > results/t3-vectors.json; echo "vectors exit $?"

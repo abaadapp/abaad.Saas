@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs'; import { resolve } from 'node:path'; import { createHash } from 'node:crypto'
 const POC = resolve(import.meta.dirname, '..')
 const O = JSON.parse(readFileSync(resolve(POC, 't4/data/oracle-users.json'), 'utf8'))
-const n = await (await fetch('http://127.0.0.1:3333/__t4/decisions')).json()
+const n = await (await fetch(`http://127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}/__t4/decisions`)).json()
 let cells = 0; const bad = []
 for (const [e, o] of Object.entries(O)) {
   for (const k of ['blockReason', 'entersPanel', 'entersBySections', 'inboxCanView', 'isEmployee', 'panelEntry']) { cells++; if (JSON.stringify(o[k]) !== JSON.stringify(n[e]?.[k])) bad.push(`${e}:${k}`) }

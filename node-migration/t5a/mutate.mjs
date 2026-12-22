@@ -84,7 +84,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { restore(); proc
 process.on('exit', restore)
 const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { cwd: POC, env: { ...env0, ...(opts.env ?? {}) }, encoding: 'utf8', timeout: opts.timeout ?? 600000, maxBuffer: 64 * 1024 * 1024 })
 const restartNode = (sort) => sh('bash', ['servers.sh', 'restart-node'], { env: { T4_SESSION_OWNER: 'laravel', T5_SORT_ORDER: sort }, timeout: 120000 })
-const healthy = async () => { for (let i = 0; i < 20; i++) { try { const r = await fetch('http://127.0.0.1:3333/admin/branches', { redirect: 'manual', signal: AbortSignal.timeout(4000) }); if (r.status < 600) return true } catch {} await new Promise((r) => setTimeout(r, 1500)) } return false }
+const healthy = async () => { for (let i = 0; i < 20; i++) { try { const r = await fetch(`http://127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}/admin/branches`, { redirect: 'manual', signal: AbortSignal.timeout(4000) }); if (r.status < 600) return true } catch {} await new Promise((r) => setTimeout(r, 1500)) } return false }
 
 const dirty = sh('git', ['diff', '--quiet', '--', APP], { timeout: 20000 }); if (dirty.status !== 0) { console.error('server/app has uncommitted changes — commit first so the mutants can be restored from git'); process.exit(2) }
 sh('php', ['t5/oracle.php']); sh('php', ['t5/seed.php'])

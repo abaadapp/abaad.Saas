@@ -2,6 +2,7 @@
 # يبني مساحة العمل المحلّيّة المعزولة لمسار تحويل Node.js من هذا الفرع نفسه. يُعاد تشغيله بأمان: لا يكرّر ما اكتمل.
 #
 #   bash node-migration/setup.sh
+#   مسارٌ متوازٍ: ABAAD_POC_DB=abaad_t11 ABAAD_LARAVEL_PORT=8011 ABAAD_NODE_PORT=3411 bash node-migration/setup.sh   (من مجلّد عمل git آخر)
 #
 # ما يبنيه (كلّه داخل node-migration/ وكلّه في ‎.gitignore‎):
 #   secrets/      كلمتا مرور عشوائيّتان جديدتان (قاعدة التجربة، ومستخدمو الاختبار) — لا تُطبعان
@@ -29,6 +30,8 @@ source "$POC/env.sh"
 
 say "PostgreSQL المعزول (127.0.0.1:54329)"
 if [ ! -d pg-data ]; then
+  # عنقود 54329 مشترك بين المسارات: إن كان يعمل ولا رابط pg-data هنا فالمجلّد جديد لم تُنشأ له الروابط الرمزيّة — لا تُنشئ عنقودًا ثانيًا على المنفذ نفسه
+  if "$PGBIN/pg_isready" -h 127.0.0.1 -p 54329 -q; then echo "العنقود المشترك يعمل على 54329 لكن pg-data/ مفقود هنا — أنشئ الروابط الرمزيّة أوّلًا (README: تشغيل أكثر من مسار بالتوازي)"; exit 1; fi
   "$PGBIN/initdb" -D pg-data -U abaad_poc --pwfile=secrets/pg-password.txt --auth=scram-sha-256 -E UTF8 --locale=C >/dev/null
   printf "listen_addresses = '127.0.0.1'\nport = 54329\nunix_socket_directories = ''\n" >> pg-data/postgresql.conf
 fi
@@ -47,11 +50,11 @@ cd laravel-ref
 [ -d vendor ] || composer install --prefer-dist --no-interaction --no-progress -q
 if [ ! -f .env ]; then
   cp .env.example .env
-  python3 - "$ABAAD_POC_DB" <<'EOF'
+  python3 - "$ABAAD_POC_DB" "$ABAAD_LARAVEL_PORT" <<'EOF'
 import re, sys
 p = '.env'; s = open(p, encoding='utf-8').read()
 want = {
-    'APP_ENV': 'local', 'APP_DEBUG': 'true', 'APP_URL': 'http://127.0.0.1:8000',
+    'APP_ENV': 'local', 'APP_DEBUG': 'true', 'APP_URL': f'http://127.0.0.1:{sys.argv[2]}',
     'DB_CONNECTION': 'pgsql', 'DB_HOST': '127.0.0.1', 'DB_PORT': '54329', 'DB_DATABASE': sys.argv[1], 'DB_USERNAME': 'abaad_poc',
     'SESSION_DRIVER': 'database', 'CACHE_STORE': 'database', 'QUEUE_CONNECTION': 'sync',
     'MAIL_MAILER': 'log', 'BROADCAST_CONNECTION': 'log', 'FILESYSTEM_DISK': 'local',
@@ -88,7 +91,7 @@ say "AdonisJS"
 cd server
 [ -d node_modules ] || npm ci --no-audit --no-fund --silent
 if [ ! -f .env ]; then
-  (umask 077; printf 'TZ=UTC\nPORT=3333\nHOST=127.0.0.1\nNODE_ENV=development\nLOG_LEVEL=info\nAPP_KEY=%s\nAPP_URL=http://${HOST}:${PORT}\nSESSION_DRIVER=cookie\nDB_DATABASE=db.sqlite3\n' "$(openssl rand -hex 24)" > .env)
+  (umask 077; printf 'TZ=UTC\nPORT=%s\nHOST=127.0.0.1\nNODE_ENV=development\nLOG_LEVEL=info\nAPP_KEY=%s\nAPP_URL=http://${HOST}:${PORT}\nSESSION_DRIVER=cookie\nDB_DATABASE=db.sqlite3\n' "$ABAAD_NODE_PORT" "$(openssl rand -hex 24)" > .env)
   echo "created server/.env"
 fi
 mkdir -p tmp

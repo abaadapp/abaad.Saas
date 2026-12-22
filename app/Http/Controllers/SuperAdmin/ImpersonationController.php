@@ -11,6 +11,7 @@ use App\Support\Permissions;
 use App\Support\PosTerminal;
 use App\Support\Tenancy;
 use App\Support\TenantSwitch;
+use App\Support\UserSessions;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -180,13 +181,16 @@ class ImpersonationController extends Controller
         // يُسجَّل قبل الدخول: الفاعلُ في السطر مديرُ المنصّة لا من دخل باسمه
         Activity::log('login', $description, $log);
 
-        $impersonator = $request->user()->id;
+        $admin = $request->user();
+        $impersonator = $admin->id;
         $back = (string) url()->previous();
 
         // ولا يرث الحسابُ ما تركه في الجلسة حسابٌ قبله — انظر `TenantSwitch`
         TenantSwitch::reset($request);
         Auth::login($target);
         $request->session()->put('impersonator_id', $impersonator);
+        // بصمةُ حالة المدير الآن: إيقافُه يبدّلها فتسقط هذه الجلسةُ ولو أُعيد تفعيلُه — انظر `UserSessions`
+        $request->session()->put('impersonator_fp', UserSessions::supportFingerprint($admin));
         $request->session()->put(
             'impersonate_return',
             str_starts_with($back, url('/super-admin')) ? $back : $fallback,
@@ -203,13 +207,16 @@ class ImpersonationController extends Controller
         // من كان يُدخَل باسمه — يُقرأ قبل أن تُفرَّغ الجلسة ويتبدّل الحساب
         $was = $request->user();
         $id = $request->session()->pull('impersonator_id');
+        $fingerprint = $request->session()->pull('impersonator_fp');
         $return = (string) $request->session()->pull('impersonate_return');
         $admin = $id ? User::find($id) : null;
 
         // ولا تعود لوحةُ المنصّة وفي الجلسة بقايا المتجر — انظر `TenantSwitch`
         TenantSwitch::reset($request);
 
-        if (! $admin || ! $admin->isSuperAdmin()) {
+        // والموقوفُ لا يعود إلى اللوحة من بابها الخلفيّ — الحارسُ نفسُه يردّه بعدها، وهنا يُغلق الباب مبكرًا
+        if (! $admin || ! $admin->isSuperAdmin() || Tenancy::blockReason($admin) !== null
+            || ! UserSessions::supportStillValid($fingerprint, $admin)) {
             Auth::logout();
 
             return redirect()->route('login');

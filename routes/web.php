@@ -405,7 +405,7 @@ Route::prefix('super-admin/crm')->name('super-admin.crm.')->middleware(['auth', 
     Route::post('/language', [LanguageController::class, 'update'])->name('language.update');
 });
 
-Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:super_admin'])->group(function () {
+Route::prefix('super-admin')->name('super-admin.')->middleware(['auth', 'role:super_admin', 'tenant'])->group(function () {
     Route::get('/dashboard', [SuperAdminPageController::class, 'dashboard'])->name('dashboard');
     Route::get('/dashboard/stats', [DashboardController::class, 'superStats'])->name('dashboard.stats');
 

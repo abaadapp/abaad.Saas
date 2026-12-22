@@ -2,11 +2,14 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use App\Support\Activity;
 use App\Support\Tenancy;
+use App\Support\UserSessions;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -27,6 +30,23 @@ class CheckTenantStatus
         $user = $request->user();
 
         if ($request->session()->has('impersonator_id')) {
+            /*
+             * ومن أُوقف أو حُذف وهو داخلٌ باسم غيره لا يبقى داخلًا.
+             *
+             * جلسةُ الانتحال مكتوبةٌ برقم المنتحَل لا برقم المدير، فحذفُ جلسات
+             * المدير الموقوف (`UserSessions::end`) لا يلمسها. فيُسأل عن المدير
+             * نفسِه في كلّ طلب: إن لم يعد سليمًا انتهت الجلسةُ كأيّ إيقاف.
+             */
+            $impersonator = User::find($request->session()->get('impersonator_id'));
+            $reason = $impersonator ? Tenancy::blockReason($impersonator) : Tenancy::USER_REMOVED;
+            // وبصمةُ حالته لحظةَ بدأ الدعم: أُوقف بعدها (ولو رُفع الإيقافُ) فالجلسةُ منتهية — انظر `UserSessions`
+            if ($reason === null && ! UserSessions::supportStillValid($request->session()->get('impersonator_fp'), $impersonator)) {
+                $reason = Tenancy::USER_SUSPENDED;
+            }
+            if ($reason !== null) {
+                return $this->refuse($request, $reason);
+            }
+
             return $this->support($request, $next, $user);
         }
 
@@ -44,7 +64,7 @@ class CheckTenantStatus
                 return response()->json(['ok' => false, 'blocked' => 'maintenance', 'message' => $message], 503);
             }
 
-            return \Inertia\Inertia::render('Auth/Maintenance', ['message' => $message])
+            return Inertia::render('Auth/Maintenance', ['message' => $message])
                 ->toResponse($request)->setStatusCode(503);
         }
 
@@ -70,6 +90,14 @@ class CheckTenantStatus
 
             return redirect()->route('subscription.expired');
         }
+
+        return $this->refuse($request, $reason);
+    }
+
+    /** الإنهاءُ الصلب: خروجٌ وإبطالُ الجلسة، وجوابٌ بحسب نوع الطلب */
+    private function refuse(Request $request, string $reason): Response
+    {
+        $message = Tenancy::message($reason);
 
         Auth::logout();
         $request->session()->invalidate();

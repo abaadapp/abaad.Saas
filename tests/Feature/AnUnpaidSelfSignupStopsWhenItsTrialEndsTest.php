@@ -337,7 +337,7 @@ class AnUnpaidSelfSignupStopsWhenItsTrialEndsTest extends TestCase
 
         $this->onDay(15);
 
-        $this->actingAs($owner)->withSession(['impersonator_id' => $admin->id])
+        $this->actingAs($owner)->withSession(['impersonator_id' => $admin->id, 'impersonator_fp' => \App\Support\UserSessions::supportFingerprint($admin)])
             ->get(route('admin.dashboard'))->assertOk();
     }
 

@@ -41,10 +41,7 @@ step t3   -  bash t3/run.sh t3-run
 [ -f t3d/run.sh ] && step t3d - bash t3d/run.sh t3d-run
 [ -f t5/run0.sh ] && step t5-0 - bash t5/run0.sh
 [ -f t5a/run.sh ] && step t5a - bash t5a/run.sh t5a-run
-<<<<<<< HEAD
 [ -f t12/run.mjs ] && step t12 - node t12/run.mjs
-=======
 [ -f t5b/run.sh ] && step t5b - bash t5b/run.sh t5b-run
->>>>>>> origin/migration/nodejs
 [ -f t5/lang_build.mjs ] && step t5lang - node t5/lang_build.mjs
 exit $fail

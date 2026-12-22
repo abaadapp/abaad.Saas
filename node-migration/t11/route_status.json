@@ -1,275 +1,275 @@
 {
  "POST admin/customer-invoices/{id}/whatsapp-send": [
-  "deferred",
-  "إرسال واتساب عبر الطابور (SendWhatsAppMessage) — الطابور لـLaravel"
+  "501",
+  "في النطاق بقرار المالك 12-22؛ يرسل عبر الطابور (SendWhatsAppMessage) فيلزم إثبات تطابق صفّ jobs وعامل Laravel — لم يُبدأ"
  ],
  "POST admin/employees/whatsapp-inbox": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. EmployeeController::inboxAccess لا يحوي Http/dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/integrations": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/connect/{tool}": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/integrations/google": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/google": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/integrations/google-business": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "DELETE admin/integrations/google-business": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/google-business/alerts": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/google-business/branches/{branch}": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/google-business/branches/{branch}/sync": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/integrations/google-business/callback": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/integrations/google-business/connect": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/google-business/locations": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/google-business/reviews/{review}/reply": [
   "501",
-  "الحرّاس منقولة ومقارَنة. الإرسال في WhatsAppInbox::reply **متزامن** (نداء Graph داخل الطلب عبر WhatsAppMedia::deliver → MetaWhatsAppClient::sendText) لا طابور، فلا صفّ jobs يُقارَن؛ المتبقّي: نقل MetaWhatsAppClient/WhatsAppOwnApp/BillingTrials/BillingLock وstub محلّيّ لـMETA_GRAPH_URL (قابل للتحويل بمتغيّر بيئة) + وميض الجلسة والتحقّق"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/google/branches/{branch}": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "DELETE admin/integrations/google/branches/{branch}": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/google/branches/{branch}/refresh": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/google/enabled": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/google/key": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "DELETE admin/integrations/google/key": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/google/key/test": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/google/refresh": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/google/search": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. GoogleBusiness يستعمل Http::asForm/withToken وCache::lock (Google OAuth/API) وGooglePlaces يستعمل Http — اتصال خارجيّ بجوجل يلزمه محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/integrations/instagram": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. المتحكّم وInstagramLink/InstagramMessenger بلا Http:: مباشر في البحث النصّي؛ قد يمرّ الاتصال بعميل آخر — لم يُتتبَّع، فهي قراءة/DB-only محتملة وقابلة للنقل (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/integrations/instagram/automations": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/instagram/automations": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/integrations/instagram/automations/posts": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "PUT admin/integrations/instagram/automations/{automation}": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "DELETE admin/integrations/instagram/automations/{automation}": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/instagram/automations/{automation}/status": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/integrations/instagram/callback": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. المتحكّم وInstagramLink/InstagramMessenger بلا Http:: مباشر في البحث النصّي؛ قد يمرّ الاتصال بعميل آخر — لم يُتتبَّع، فهي قراءة/DB-only محتملة وقابلة للنقل (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/instagram/connect": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. المتحكّم وInstagramLink/InstagramMessenger بلا Http:: مباشر في البحث النصّي؛ قد يمرّ الاتصال بعميل آخر — لم يُتتبَّع، فهي قراءة/DB-only محتملة وقابلة للنقل (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/instagram/disconnect": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. المتحكّم وInstagramLink/InstagramMessenger بلا Http:: مباشر في البحث النصّي؛ قد يمرّ الاتصال بعميل آخر — لم يُتتبَّع، فهي قراءة/DB-only محتملة وقابلة للنقل (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/integrations/paymob": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/paymob": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/integrations/whatsapp": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/integrations/whatsapp-business": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/whatsapp/auto-reply": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/integrations/whatsapp/automations": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/whatsapp/automations": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "PUT admin/integrations/whatsapp/automations/{automation}": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "DELETE admin/integrations/whatsapp/automations/{automation}": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/whatsapp/automations/{automation}/status": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. InstagramAutomations يرسل AnswerInstagramEvent::dispatch (وظيفة طابور) فيلزم إثبات تطابق صفّ jobs؛ أتمتات واتساب قد تعتمد WhatsAppCampaigns (Graph) (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/whatsapp/billing/request": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/whatsapp/billing/retry": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/whatsapp/connect": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "DELETE admin/integrations/whatsapp/connect": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/whatsapp/embedded-signup/callback": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/whatsapp/guided-orders": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/whatsapp/mode": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+  "لم يُنقل. WhatsAppBusinessApp/Integrations/ChannelAutomations بلا Http:: أو dispatch في البحث النصّي؛ DB-only محتمل وقابل للنقل بلا محاكٍ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/whatsapp/numbers": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/whatsapp/packs": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/whatsapp/register": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/integrations/whatsapp/test": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت). الاسم يوحي بصلةٍ بـMeta لكن المتحكّم لم يُفحص إجراءً إجراءً للجزم بوجود نداء حيّ — يُفحص عند النقل"
+  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/marketing/whatsapp": [
-  "deferred",
-  "مرتبط بالحملات الجماعيّة — مستثنى بقرار النطاق"
+  "501",
+  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/marketing/whatsapp": [
-  "deferred",
-  "مرتبط بالحملات الجماعيّة — مستثنى بقرار النطاق"
+  "501",
+  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/marketing/whatsapp/campaigns": [
-  "deferred",
-  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+  "501",
+  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/marketing/whatsapp/campaigns": [
-  "deferred",
-  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+  "501",
+  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/marketing/whatsapp/campaigns/optouts": [
-  "deferred",
-  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+  "501",
+  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/marketing/whatsapp/campaigns/preview": [
-  "deferred",
-  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+  "501",
+  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/marketing/whatsapp/campaigns/templates": [
-  "deferred",
-  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+  "501",
+  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/marketing/whatsapp/campaigns/templates/sync": [
-  "deferred",
-  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+  "501",
+  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "DELETE admin/marketing/whatsapp/campaigns/templates/{template}": [
-  "deferred",
-  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+  "501",
+  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/marketing/whatsapp/campaigns/{campaign}/cancel": [
-  "deferred",
-  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+  "501",
+  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/marketing/whatsapp/campaigns/{campaign}/pause": [
-  "deferred",
-  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+  "501",
+  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST admin/marketing/whatsapp/campaigns/{campaign}/resume": [
-  "deferred",
-  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+  "501",
+  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/marketing/whatsapp/log": [
-  "deferred",
-  "مرتبط بالحملات الجماعيّة — مستثنى بقرار النطاق"
+  "501",
+  "في النطاق بقرار المالك 12-22 (كانت مستثناة)؛ WhatsAppCampaigns يستعمل MetaWhatsAppClient (مزامنة القوالب والإرسال) فيلزم محاكٍ محليّ لـGraph — لم يُبدأ (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET admin/whatsapp-inbox": [
   "partial501",
@@ -289,7 +289,7 @@
  ],
  "POST admin/whatsapp-inbox/{chat}/follow-up": [
   "501",
-  "الحرّاس منقولة؛ الإرسال لم يُفحص بعد (قالب خارج النافذة عبر WhatsAppInbox::followUp) — يحتاج نقل عميل Meta وstub كما reply"
+  "الحرّاس منقولة. الإرسال لم يُتتبَّع بعد: قالب خارج النافذة عبر WhatsAppInbox (يُرجَّح Graph متزامن كالردّ) — لم يُنقل"
  ],
  "GET admin/whatsapp-inbox/{chat}/older": [
   "partial501",
@@ -317,19 +317,19 @@
  ],
  "GET connect/whatsapp": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)؛ ClientLinkController يحوي إشاراتٍ إلى Meta ولم تُفحص إجراءً إجراءً"
+  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST connect/whatsapp": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)؛ ClientLinkController يحوي إشاراتٍ إلى Meta ولم تُفحص إجراءً إجراءً"
+  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "POST connect/whatsapp/register": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)؛ ClientLinkController يحوي إشاراتٍ إلى Meta ولم تُفحص إجراءً إجراءً"
+  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET connect/whatsapp/{token}": [
   "501",
-  "لم يُنقل في هذه الجولة (ضيق الوقت)؛ ClientLinkController يحوي إشاراتٍ إلى Meta ولم تُفحص إجراءً إجراءً"
+  "لم يُنقل. WhatsAppEmbeddedSignup/WhatsAppBillingTrials يستعملان Http وMetaWhatsAppClient (Graph) وWhatsAppClientLinks يستعمل Cache::lock — يلزم محاكٍ محليّ لـGraph (تصنيف ثابت بالبحث النصّي في المتحكّم وخدماته لا بتتبّع التنفيذ)"
  ],
  "GET instagram/deletion/{code}": [
   "partial501",

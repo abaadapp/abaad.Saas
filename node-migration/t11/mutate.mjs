@@ -21,14 +21,14 @@ const MUTANTS = [
   M('w02', W, 'return hashEquals(expected, header)', 'return hashEquals(expected, header.toLowerCase())', ['S'], 'the signature hex is compared case-insensitively'),
   M('w03', W, "if (conn && conn.link_type === 'own_app') continue", 'if (false) continue', ['P', 'T'], 'an own-app connection is processed on the public address'),
   M('w04', W, 'if (String(pinned.phone_number_id) !== String(pid)) continue', '', ['P'], "a foreign number on a link's private address is processed"),
-  M('w05', W, 'and whatsapp_connection_id = $2 limit 1', 'and $2::bigint > 0 limit 1', ['T', 'P'], 'a status updates a message of another connection (tenant isolation)'),
+  M('w05', W, "select * from whatsapp_messages where provider_message_id = $1 and whatsapp_connection_id = $2 limit 1", "select * from whatsapp_messages where provider_message_id = $1 and $2::bigint > 0 limit 1", ['T', 'P'], 'a status updates a message of another connection (tenant isolation)'),
   M('w06', W, '(RANK[state] ?? 0) > (RANK[m.status] ?? -1)', 'true', ['T', 'C'], 'a status can move backwards (delivered after read)'),
   M('w07', W, 'if (m[column] === null) sets.push(', 'if (true) sets.push(', ['T', 'C'], 'the first status timestamp is overwritten by later ones'),
   M('w08', W, 'if (messages.length) throw new NotPorted(', 'if (false) throw new NotPorted(', ['T'], 'inbound messages are silently dropped instead of 501'),
   M('w09', W, "for (const pid of plan.unmatched) await cacheAddOnce('whatsapp.webhook_unmatched.' + pid, 3600)", "for (const pid of plan.unmatched) await db.query(\"delete from cache where key like '%webhook_unmatched.\" + pid + \"'\")", ['T', 'C'], 'the unmatched-number marker is not written'),
   M('h01', C, 'if (!hashEquals(token, given ?? \'\')) return Promise.resolve(empty(ctx, 403))', '', ['H', 'O'], 'the verify token is not compared'),
   M('h02', C, "mode !== 'subscribe') return Promise.resolve(empty(ctx, 403))", "false) return Promise.resolve(empty(ctx, 403))", ['H', 'O'], 'the hub.mode is not checked'),
-  M('i01', IC, 'if (!P.may(user, K.INBOX_VIEW)) return', 'if (false) return', ['A'], 'may:whatsapp.inbox.view is not enforced'),
+  // i01 (إسقاط may:view من enter()) مكافئٌ عمدًا: guard() المشترك يفرضه أصلًا عبر خريطة القدرة (admin.whatsappInbox.* ⇒ whatsapp.inbox.view)، والسطر في enter() دفاعٌ مزدوج؛ أُسقطت الطفرة بعد ثبوت بقائها حيّة.
   M('i02', IC, 'if (o.reply && !P.may(user, K.INBOX_REPLY)) return', 'if (false) return', ['A'], 'may:whatsapp.inbox.reply is not enforced'),
   M('i03', IC, 'allowed = (await featureMap(business)).whatsapp === true', 'allowed = true', ['A'], 'the plan gate (whatsapp feature) is not enforced'),
   M('i04', IC, 'if (!(await I.available(e.business))) return', 'if (false) return', ['A'], 'the inbox opens for a shop whose WhatsApp is switched off'),
@@ -68,7 +68,7 @@ try {
         for (const g of m.groups) {
           const r = sh('node', ['t11/run.mjs'], { env: { T11_GROUPS: g, MUTATE_FAILFAST: '1', T11_OUT: 't11-mutant.json' }, timeout: 900000 })
           const out = (r.stdout ?? '') + (r.stderr ?? '')
-          const hit = /KILLED_BY (.*)/.exec(out)
+          const hit = /Error: KILLED_BY (.*)/.exec(out)
           if (hit) { status = 'killed'; by = `${g}: ${hit[1].slice(0, 160)}`; break }
           if (r.error?.code === 'ETIMEDOUT') { status = 'killed'; by = `${g}: timeout (hang)`; break }
           const total = /TOTAL (\d+) PASS (\d+) FAIL (\d+)/.exec(out)

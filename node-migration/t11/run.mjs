@@ -298,11 +298,11 @@ if (on('I') || on('A') || on('R')) {
         check('A-auth', `${n} بلا جلسة`, l.status === nn.status && l.loc === nn.loc && l.text === nn.text, { l, nn })
       }
       // الباقة بلا واتساب ⇒ 403 وبإنهاء الإضافة ⇒ يُقارن
-      const planFeatures = (await q('select features from plans where id = 1'))[0].features
-      await q("update plans set features = '[]' where id = 1")
+      const planCaps = (await q('select capabilities from plans where id = 1'))[0].capabilities
+      await q(`update plans set capabilities = '["products"]' where id = 1`)
       try {
         for (const [n, path] of R) await pageBoth('A-plan', `${n} · باقةٌ بلا واتساب`, 'admin_a', path, { may501: true, modes: n === 'index' ? [false, true] : [false], json: n === 'poll' || n === 'older' || n === 'attachment' })
-      } finally { await q('update plans set features = $1 where id = 1', [typeof planFeatures === 'string' ? planFeatures : JSON.stringify(planFeatures)]) }
+      } finally { await q('update plans set capabilities = $1 where id = 1', [planCaps === null ? null : typeof planCaps === 'string' ? planCaps : JSON.stringify(planCaps)]) }
       // متجر مُعطَّل واتساب ⇒ 404
       await q('update businesses set whatsapp_enabled = false where id = 1')
       try { for (const [n, path] of R) await pageBoth('A-off', `${n} · واتساب مغلق للمتجر`, 'admin_a', path, { may501: true, modes: [false], json: n === 'poll' || n === 'older' || n === 'attachment' }) } finally { await q('update businesses set whatsapp_enabled = $1 where id = 1', [keepEnabled]) }
@@ -312,7 +312,7 @@ if (on('I') || on('A') || on('R')) {
         await setLevel(`${who}@poc.test`, lv)
         for (const [n, path] of sends) {
           const jar = await jarOf(who)
-          await both('A-send', `${n} · ${who}/${lv}`, (b) => sendJson(b, 'POST', path, jar, { body: 'x' }).then((r) => ({ status: r.status, text: r.status === 501 || r.text.startsWith('<') || r.status === 403 ? '' : r.text, h: {}, np: r.status === 501 ? 'x' : null })), { may501: true })
+          await both('A-send', `${n} · ${who}/${lv}`, (b) => sendJson(b, 'POST', path, jar, { body: 'x' }).then((r) => ({ status: r.status, text: r.status === 501 || r.text.startsWith('<') || r.status === 403 ? '' : r.text, h: {}, np: r.status === 501 ? 'x' : null })), { may501: /reply|follow-up/.test(n) ? true : undefined })
         }
         await setLevel(`${who}@poc.test`, null)
       }

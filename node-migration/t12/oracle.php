@@ -4,5 +4,14 @@ require dirname(__DIR__).'/t4/boot.php';
 use App\Models\Sector;
 use App\Support\Crm;
 $out = ['sectorIcons' => Sector::ICONS, 'sectorSystems' => Sector::SYSTEMS, 'crmStages' => ['new' => Crm::NEW, 'interested' => Crm::INTERESTED, 'qualified' => Crm::QUALIFIED, 'trial' => Crm::TRIAL, 'quotation' => Crm::QUOTATION, 'won' => Crm::WON, 'lost' => Crm::LOST], 'crmActive' => Crm::ACTIVE];
+$map = fn (array $keys, callable $f) => array_combine($keys, array_map($f, $keys));
+$out['crm'] = [
+    'stages' => Crm::STAGES, 'boardStages' => Crm::boardStages(), 'sources' => Crm::SOURCES, 'statuses' => Crm::STATUSES, 'lostReasons' => Crm::LOST_REASONS, 'taskPriorities' => Crm::TASK_PRIORITIES, 'taskStatuses' => ['open', 'done', 'cancelled'],
+    // الأصل العربيّ (لغة التطبيق ar): Node يمرّره إلى tr(locale, …) كما تفعل __()
+    'stageLabel' => $map(Crm::STAGES, fn ($k) => Crm::stageLabel($k)), 'stageTone' => $map(Crm::STAGES, fn ($k) => Crm::stageTone($k)),
+    'sourceLabel' => $map(Crm::SOURCES, fn ($k) => Crm::sourceLabel($k)), 'statusLabel' => $map(Crm::STATUSES, fn ($k) => Crm::statusLabel($k)),
+    'lostReasonLabel' => $map(Crm::LOST_REASONS, fn ($k) => Crm::lostReasonLabel($k)), 'taskPriorityLabel' => $map(Crm::TASK_PRIORITIES, fn ($k) => Crm::taskPriorityLabel($k)),
+    'taskStatusLabel' => $map(['open', 'done', 'cancelled'], fn ($k) => Crm::taskStatusLabel($k)),
+];
 file_put_contents(__DIR__.'/data/constants.json', json_encode($out, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT)."\n");
 echo 'written: '.count($out)." keys\n";

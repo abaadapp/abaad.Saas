@@ -66,7 +66,7 @@ try {
     const sec = await get(L, await jarOf('super'), '/super-admin/sectors', { xhr: true })
     check('P-data', 'البذرة تظهر في خصائص Laravel: قطاعان، الأيقونة الشاذّة store، والتجريبيّ لا يُعدّ', sec.page?.props.sectors.length === 2 && sec.page.props.sectors[1].icon === 'store' && sec.page.props.sectors[0].businesses_count === 5 && sec.page.props.sectors[1].businesses_count === 1, { s: sec.page?.props.sectors })
     const crm = await get(L, await jarOf('psales'), '/super-admin/crm', { xhr: true })
-    check('P-data', 'لوحة CRM في Laravel تعرض أعدادًا غير صفريّة (10 عملاء، نسبة تحويل 66.7)', crm.page?.props.metrics.total === 10 && crm.page.props.metrics.conversionRate === 66.7, { m: crm.page?.props.metrics })
+    check('P-data', 'لوحة CRM في Laravel تعرض أعدادًا غير صفريّة (12 عميلًا، نسبة تحويل 66.7)', crm.page?.props.metrics.total === 12 && crm.page.props.metrics.conversionRate === 66.7, { m: crm.page?.props.metrics })
   }
 
   // ───── S: الإيقاف أثناء الجلسة (tenant يطرد موظّف المبيعات) ─────

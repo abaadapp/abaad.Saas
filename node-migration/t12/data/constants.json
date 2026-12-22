@@ -34,5 +34,111 @@
         "won": "won",
         "lost": "lost"
     },
-    "crmActive": "active"
+    "crmActive": "active",
+    "crm": {
+        "stages": [
+            "new",
+            "contacted",
+            "interested",
+            "qualified",
+            "trial",
+            "quotation",
+            "decision",
+            "won",
+            "lost"
+        ],
+        "boardStages": [
+            "new",
+            "contacted",
+            "interested",
+            "qualified",
+            "trial",
+            "quotation",
+            "decision"
+        ],
+        "sources": [
+            "whatsapp",
+            "phone",
+            "manual",
+            "website",
+            "referral",
+            "instagram"
+        ],
+        "statuses": [
+            "active",
+            "converted",
+            "lost"
+        ],
+        "lostReasons": [
+            "price",
+            "competitor",
+            "missing_feature",
+            "not_ready",
+            "no_response",
+            "other"
+        ],
+        "taskPriorities": [
+            "low",
+            "normal",
+            "high"
+        ],
+        "taskStatuses": [
+            "open",
+            "done",
+            "cancelled"
+        ],
+        "stageLabel": {
+            "new": "New",
+            "contacted": "تم التواصل",
+            "interested": "Interested",
+            "qualified": "Qualified",
+            "trial": "Trial",
+            "quotation": "Quotation",
+            "decision": "قرار",
+            "won": "Converted",
+            "lost": "Lost"
+        },
+        "stageTone": {
+            "new": "info",
+            "contacted": "primary",
+            "interested": "primary",
+            "qualified": "warning",
+            "trial": "warning",
+            "quotation": "warning",
+            "decision": "warning",
+            "won": "success",
+            "lost": "danger"
+        },
+        "sourceLabel": {
+            "whatsapp": "WhatsApp",
+            "phone": "اتصال هاتفي",
+            "manual": "إدخال يدوي",
+            "website": "Website",
+            "referral": "ترشيح",
+            "instagram": "Instagram"
+        },
+        "statusLabel": {
+            "active": "Active",
+            "converted": "Converted",
+            "lost": "Lost"
+        },
+        "lostReasonLabel": {
+            "price": "Price",
+            "competitor": "اختار منافسًا",
+            "missing_feature": "ميزة مطلوبة غير متوفرة",
+            "not_ready": "ليس الوقت المناسب",
+            "no_response": "لم يرد",
+            "other": "Other"
+        },
+        "taskPriorityLabel": {
+            "low": "Low",
+            "normal": "Normal",
+            "high": "High"
+        },
+        "taskStatusLabel": {
+            "open": "Open",
+            "done": "Done",
+            "cancelled": "Cancelled"
+        }
+    }
 }

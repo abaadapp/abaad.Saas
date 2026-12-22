@@ -36,7 +36,7 @@ const MUTANTS = [
   M('m18', 'controllers/t12_controller.ts', "const tail = ctx.request.url().endsWith('/edit') ? '/edit' : ''", "const tail = ''", ['P'], 'flower-shops edit redirect loses /edit'),
   M('m19', 'controllers/t12_controller.ts', "?type=${rawurlencode('محل ورود')}", "?type=${rawurlencode('محل')}", ['G'], 'flower-shops index redirect carries the wrong type filter'),
   M('m20', 'controllers/t12_controller.ts', "return ctx.response.redirect().status(302).toPath(`${base}/create`)", "return ctx.response.redirect().status(301).toPath(`${base}/create`)", ['G'], 'flower-shops create redirect is permanent (301)'),
-  M('m21', 'start/routes_t12.ts', ".as('t12.flower.show').where('id', /^[0-9]+$/)", ".as('t12.flower.show')", ['P'], 'the global numeric id constraint is dropped (non-numeric ids redirect instead of 404)'),
+  M('m21', '../start/routes_t12.ts', ".as('t12.flower.show').where('id', /^[0-9]+$/)", ".as('t12.flower.show')", ['P'], 'the global numeric id constraint is dropped (non-numeric ids redirect instead of 404)'),
   M('m22', 't12/shared.ts', 'out[PLAN.POS] = true', 'out[PLAN.POS] = false', ['G'], 'planFeatures.pos is false for users without a business'),
   M('m23', 't12/shared.ts', "{ ...(await currencyOf(0, {})), is_base: true }", "{ ...(await currencyOf(0, {})), is_base: false }", ['G'], 'platform currency is_base flag wrong'),
   M('m24', 't12/shared.ts', 'if (qs === null) return false', 'if (qs === null) return true', ['P'], 'bracketed query keys are served instead of the documented 501'),
@@ -51,7 +51,7 @@ const sh = (cmd, args, opts = {}) => spawnSync(cmd, args, { cwd: POC, env: { ...
 const restartNode = () => sh('bash', ['servers.sh', 'restart-node'], { env: { T4_SESSION_OWNER: 'laravel' }, timeout: 120000 })
 const healthy = async () => { for (let i = 0; i < 20; i++) { try { const r = await fetch(`http://127.0.0.1:${process.env.ABAAD_NODE_PORT ?? 3333}/super-admin/crm`, { redirect: 'manual', signal: AbortSignal.timeout(4000) }); if (r.status < 600) return true } catch {} await new Promise((r) => setTimeout(r, 1500)) } return false }
 
-const dirty = sh('git', ['diff', '--quiet', '--', APP], { timeout: 20000 }); if (dirty.status !== 0) { console.error('server/app has uncommitted changes — commit first so the mutants can be restored from git'); process.exit(2) }
+const dirty = sh('git', ['diff', '--quiet', '--', APP, 'node-migration/server/start'], { timeout: 20000 }); if (dirty.status !== 0) { console.error('server/app has uncommitted changes — commit first so the mutants can be restored from git'); process.exit(2) }
 const results = []
 try {
   for (const m of MUTANTS) {
@@ -68,7 +68,7 @@ try {
         for (const g of m.groups) {
           const r = sh('node', ['t12/run.mjs'], { env: { T12_GROUPS: g, MUTATE_FAILFAST: '1', T12_OUT: 't12-mutant.json' }, timeout: 900000 })
           const out = (r.stdout ?? '') + (r.stderr ?? '')
-          const hit = /KILLED_BY (.*)/.exec(out)
+          const hit = /Error: KILLED_BY (.*)/.exec(out)
           if (hit) { status = 'killed'; by = `${g}: ${hit[1].slice(0, 160)}`; break }
           if (r.error?.code === 'ETIMEDOUT') { status = 'killed'; by = `${g}: timeout (hang)`; break }
           const total = /TOTAL (\d+) PASS (\d+) FAIL (\d+)/.exec(out)
@@ -89,7 +89,7 @@ const tally = (s) => results.filter((r) => r.status === s).length
 const summary = { total: results.length, killed: tally('killed'), survived: tally('survived'), invalid: tally('invalid') }
 writeFileSync(outFile, JSON.stringify({ summary, results }, null, 1))
 console.log(JSON.stringify(summary))
-const clean = sh('git', ['diff', '--exit-code', '--', APP], { timeout: 20000 })
+const clean = sh('git', ['diff', '--exit-code', '--', APP, 'node-migration/server/start'], { timeout: 20000 })
 if (clean.status !== 0) { console.error('TREE NOT CLEAN after mutation run!\n' + clean.stdout.slice(0, 500)); process.exit(4) }
 console.log('git diff --exit-code -- ' + APP + ': clean')
 process.exit(summary.survived || summary.invalid ? 1 : 0)

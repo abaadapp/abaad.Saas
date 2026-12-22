@@ -52,12 +52,14 @@ $leads = [
     ['96899000008', 'خاسر', 'lost', 'lost', $ps, null, 'manual'],
     ['96899000009', 'عميل جديد بلا مسؤول', 'new', 'active', null, '2000-03-03 08:00:00', 'manual'],
     ['96899000010', 'تواصل', 'contacted', 'active', $ps2, null, 'manual'],
+    ['96899000011', 'متابعة قريبة', 'decision', 'active', $ps, $now->copy()->addDays(30)->format('Y-m-d H:i:s'), 'instagram'],
+    ['96899000012', 'مغلق بلا مسؤول', 'decision', 'lost', null, null, 'phone'],
 ];
 foreach ($leads as $i => [$phone, $name, $stage, $status, $to, $next, $src]) {
     DB::table('crm_leads')->insert(['phone' => $phone, 'name' => $name, 'stage' => $stage, 'status' => $status, 'assigned_to' => $to, 'next_follow_up_at' => $next, 'source' => $src, 'created_at' => $now, 'updated_at' => $now]);
 }
 $ids = DB::table('crm_leads')->where('phone', 'like', '9689900%')->orderBy('id')->pluck('id')->all();
-$tasks = [[$ids[0], $ps, '2000-01-02 10:00:00', 'open'], [$ids[0], $ps, '2099-01-02 10:00:00', 'open'], [$ids[1], $ps2, '2000-02-02 10:00:00', 'open'], [$ids[3], $ps, '2000-04-02 10:00:00', 'done'], [$ids[3], null, '2000-05-02 10:00:00', 'open'], [$ids[4], $ps, '2000-07-02 10:00:00', 'open']];
+$tasks = [[$ids[0], $ps, '2000-01-02 10:00:00', 'open'], [$ids[0], $ps, '2099-01-02 10:00:00', 'open'], [$ids[1], $ps2, '2000-02-02 10:00:00', 'open'], [$ids[3], $ps, '2000-04-02 10:00:00', 'done'], [$ids[3], null, '2000-05-02 10:00:00', 'open'], [$ids[4], $ps, '2000-07-02 10:00:00', 'open'], [$ids[10], $ps, $now->copy()->addDays(30)->format('Y-m-d H:i:s'), 'open']];
 foreach ($tasks as $k => [$lead, $to, $due, $st]) {
     DB::table('crm_tasks')->insert(['lead_id' => $lead, 'title' => "مهمّة T12 {$k}", 'assigned_to' => $to, 'due_at' => $due, 'status' => $st, 'created_at' => $now, 'updated_at' => $now]);
 }

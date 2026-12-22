@@ -14,7 +14,7 @@ const env0 = { ...process.env, ABAAD_POC_DB: process.env.ABAAD_POC_DB ?? 'abaad_
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1].split(',') : null
 const outFile = process.argv.includes('--out') ? process.argv[process.argv.indexOf('--out') + 1] : resolve(POC, 'results/t11-mutation.json')
 
-const M = (id, file, find, repl, groups, what) => ({ id, file: `${APP}/${file}`, find, repl, groups, what })
+const M = (id, file, find, repl, groups, what, equiv = null) => ({ id, file: `${APP}/${file}`, find, repl, groups, what, equiv })
 const W = 't11/webhook.ts', C = 'controllers/t11_controller.ts', IC = 'controllers/t11_inbox_controller.ts', IN = 't11/inbox.ts', TH = 't11/throttle.ts', IG = 'controllers/t11_instagram_controller.ts'
 const MUTANTS = [
   M('w01', W, 'return hashEquals(expected, header)', 'return true', ['S'], 'the WhatsApp signature check accepts anything'),
@@ -28,7 +28,7 @@ const MUTANTS = [
   M('w09', W, "for (const pid of plan.unmatched) await cacheAddOnce('whatsapp.webhook_unmatched.' + pid, 3600)", "for (const pid of plan.unmatched) await db.query(\"delete from cache where key like '%webhook_unmatched.\" + pid + \"'\")", ['T', 'C'], 'the unmatched-number marker is not written'),
   M('h01', C, 'if (!hashEquals(token, given ?? \'\')) return Promise.resolve(empty(ctx, 403))', '', ['H', 'O'], 'the verify token is not compared'),
   M('h02', C, "mode !== 'subscribe') return Promise.resolve(empty(ctx, 403))", "false) return Promise.resolve(empty(ctx, 403))", ['H', 'O'], 'the hub.mode is not checked'),
-  // i01 (إسقاط may:view من enter()) مكافئٌ عمدًا: guard() المشترك يفرضه أصلًا عبر خريطة القدرة (admin.whatsappInbox.* ⇒ whatsapp.inbox.view)، والسطر في enter() دفاعٌ مزدوج؛ أُسقطت الطفرة بعد ثبوت بقائها حيّة.
+  M('i01', IC, 'if (!P.may(user, K.INBOX_VIEW)) return', 'if (false) return', ['A'], 'may:whatsapp.inbox.view check inside enter() is dropped', 'equivalent: guard() (shared, t4_controller) already enforces it via the ability map admin.whatsappInbox.* => whatsapp.inbox.view before enter() reaches that line; the line is defence in depth'),
   M('i02', IC, 'if (o.reply && !P.may(user, K.INBOX_REPLY)) return', 'if (false) return', ['A'], 'may:whatsapp.inbox.reply is not enforced'),
   M('i03', IC, 'allowed = (await featureMap(business)).whatsapp === true', 'allowed = true', ['A'], 'the plan gate (whatsapp feature) is not enforced'),
   M('i04', IC, 'if (!(await I.available(e.business))) return', 'if (false) return', ['A'], 'the inbox opens for a shop whose WhatsApp is switched off'),
@@ -77,7 +77,8 @@ try {
         }
       }
     } finally { writeFileSync(path, src); originals.delete(m.file) }
-    results.push({ id: m.id, file: m.file, what: m.what, groups: m.groups, status, by, seconds: Math.round((Date.now() - t) / 1000) })
+    if (status === 'survived' && m.equiv) status = 'survived-equivalent'
+    results.push({ id: m.id, file: m.file, what: m.what, groups: m.groups, status, by: by ?? m.equiv, seconds: Math.round((Date.now() - t) / 1000) })
     console.log(m.id, status.toUpperCase(), by ?? '', `(${Math.round((Date.now() - t) / 1000)}s)`)
     writeFileSync(outFile, JSON.stringify({ results }, null, 1))
   }
@@ -89,7 +90,7 @@ try {
   spawnSync('bash', ['servers.sh', 'start'], { cwd: POC, env: { ...clean, T4_SESSION_OWNER: 'laravel' }, timeout: 120000 })
 }
 const tally = (s) => results.filter((r) => r.status === s).length
-const summary = { total: results.length, killed: tally('killed'), survived: tally('survived'), invalid: tally('invalid') }
+const summary = { total: results.length, killed: tally('killed'), survived: tally('survived'), survivedEquivalent: tally('survived-equivalent'), invalid: tally('invalid') }
 writeFileSync(outFile, JSON.stringify({ summary, results }, null, 1))
 console.log(JSON.stringify(summary))
 const clean = sh('git', ['diff', '--exit-code', '--', APP], { timeout: 20000 })

@@ -6,6 +6,16 @@ import { createHmac } from 'node:crypto'
 import { resolve } from 'node:path'
 import { POC } from './lib.mjs'
 const t0 = Date.now()
+// أيّ استثناءٍ غير ملتقط (مهلة طلب مثلًا) يصير سطر FAIL مسمّى وتُكتب النتائج — لا انهيارٌ بلا ملخّص. الطفرات (KILLED_BY) تُعاد كما هي.
+const crash = (e) => {
+  const msg = String(e?.message ?? e)
+  if (/KILLED_BY/.test(msg)) { console.error('Error: ' + msg); process.exit(3) }
+  groups['X-uncaught'] = { passed: 0, failed: 1 }
+  results.push({ group: 'X-uncaught', name: 'استثناءٌ غير ملتقط: ' + msg.slice(0, 300), ok: false, detail: { stack: String(e?.stack ?? '').slice(0, 400) } })
+  console.log('  ✗ X-uncaught', msg.slice(0, 300))
+  finish(resolve(POC, 'results', process.env.T11_OUT ?? 't11-run.json'), t0); process.exit(1)
+}
+process.on('uncaughtException', crash); process.on('unhandledRejection', crash)
 const ONLY = (process.env.T11_GROUPS ?? '').split(',').filter(Boolean)
 const on = (g) => ONLY.length === 0 || ONLY.includes(g)
 

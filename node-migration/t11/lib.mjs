@@ -73,8 +73,10 @@ export function delta(a, b) {
 
 const HDRS = ['content-type', 'cache-control', 'vary', 'x-content-type-options', 'x-frame-options', 'referrer-policy']
 export async function http(base, method, path, { body, headers = {} } = {}) {
-  const r = await fetch(base + path, { method, redirect: 'manual', headers, body, signal: AbortSignal.timeout(60000) })
-  const text = await r.text()
+  let r, text
+  try { r = await fetch(base + path, { method, redirect: 'manual', headers, body, signal: AbortSignal.timeout(Number(process.env.T11_REQ_TIMEOUT_MS ?? 45000)) }); text = await r.text() } catch (e) {
+    throw new Error(`REQUEST_FAILED ${method} ${base === L ? 'laravel' : 'node'} ${path}: ${e.name} ${e.message}`)
+  }
   return { status: r.status, text, h: Object.fromEntries(HDRS.map((k) => [k, r.headers.get(k)])), np: r.headers.get('x-t11-not-ported'), loc: r.headers.get('location') }
 }
 
@@ -92,8 +94,13 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
  */
 export async function both(group, name, fn, opts = {}) {
   const s0 = await snap()
-  const l = await fn(L); const s1 = await snap(); await restore(s0)
-  const n = await fn(N); const s2 = await snap(); await restore(s0)
+  let l, n, s1, s2
+  try { l = await fn(L); s1 = await snap(); await restore(s0); n = await fn(N); s2 = await snap(); await restore(s0) } catch (e) {
+    await restore(s0)
+    if (/KILLED_BY/.test(String(e?.message))) throw e
+    check(group, `${name} ⇒ EXCEPTION`, false, { error: String(e?.message ?? e).slice(0, 300) })
+    return { l: { status: 0, text: '', h: {} }, n: { status: 0, text: '', h: {} }, dl: {}, dn: {} }
+  }
   const dl = delta(s0, s1), dn = delta(s0, s2)
   if (opts.may501 && n.status === 501 && n.np) {
     const rest = stripThr(dn)
@@ -123,8 +130,11 @@ export async function pageBoth(group, name, user, path, opts = {}) {
   for (const xhr of modes) {
     const s0 = await snap()
     const hd = { ...(opts.json ? { Accept: 'application/json' } : {}), ...(opts.headers ?? {}) }
-    const l = await pageGet(L, jar, path, { xhr, headers: hd }); const s1 = await snap(); await restore(s0)
-    const n = await pageGet(N, jar, path, { xhr, headers: hd }); const s2 = await snap(); await restore(s0)
+    let l, n, s1, s2
+    try {
+      l = await pageGet(L, jar, path, { xhr, headers: hd }); s1 = await snap(); await restore(s0)
+      n = await pageGet(N, jar, path, { xhr, headers: hd }); s2 = await snap(); await restore(s0)
+    } catch (e) { await restore(s0); check(group, `${name} [${xhr ? 'XHR' : 'HTML'}] ⇒ EXCEPTION`, false, { error: `${path}: ${String(e?.message ?? e).slice(0, 300)}` }); continue }
     n.text = n.text.replaceAll(`127.0.0.1:${new URL(N).port}`, `127.0.0.1:${new URL(L).port}`)
     const dl = delta(s0, s1), dn = delta(s0, s2)
     const tag = `[${xhr ? 'XHR' : 'HTML'}]`

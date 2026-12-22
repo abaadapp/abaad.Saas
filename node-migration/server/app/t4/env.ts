@@ -23,7 +23,7 @@ if (!process.env.ABAAD_DATA_DIR) {
 }
 const envPath = laravelEnvFile ?? resolve(pocRoot, 'laravel-ref/.env')
 
-function laravelEnv(key: string, fallback?: string): string {
+export function laravelEnv(key: string, fallback?: string): string {
   const text = readFileSync(envPath, 'utf8')
   const all = [...text.matchAll(new RegExp(`^${key}=(.*)$`, 'gm'))]
   if (!all.length) {

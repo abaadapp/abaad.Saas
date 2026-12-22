@@ -1,0 +1,101 @@
+// T11 — عدّة المقارنة للإشعارات وصندوق المحادثات: الطلب نفسه على Laravel وعلى AdonisJS من حالةٍ واحدة في القاعدة،
+// ثمّ مقارنة الردّ (الحالة والترويسات والجسم) وفرق القاعدة صفًّا صفًّا (قبل/بعد) بعد استعادة الحالة بين النظامين.
+import { createHmac } from 'node:crypto'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { q, db, L, N, POC } from '../t2/lib.mjs'
+import { check, results, groups, finish, same, canon, jarOf, dropJar, get as pageGet } from '../t5a/lib.mjs'
+export { q, db, L, N, POC, check, results, groups, finish, same, canon, jarOf, dropJar, pageGet }
+
+export const IDS = JSON.parse(readFileSync(resolve(POC, 't11/data/ids.json'), 'utf8'))
+export const SECRET = process.env.META_WHATSAPP_APP_SECRET, VERIFY = process.env.META_WHATSAPP_VERIFY_TOKEN
+export const OWN_SECRET = 'synthetic-b-app-secret', OWN_VERIFY = 'synthetic-b-verify-token', OWN_KEY = IDS.ownKey
+export const sign = (body, secret = SECRET) => 'sha256=' + createHmac('sha256', secret).update(body).digest('hex')
+
+// جداول يمسّها هذا المسار — تُلتقط وتُستعاد كاملةً (صغيرة). cache: مفاتيح واتساب فقط. sessions مستثناة (انظر LARAVEL-DIFFERENCES: Laravel وحده يكتب الجلسة).
+export const TABLES = ['whatsapp_connections', 'whatsapp_messages', 'whatsapp_chats', 'whatsapp_chat_messages', 'whatsapp_chat_attachments', 'whatsapp_chat_reads', 'whatsapp_message_prices', 'whatsapp_inbound_messages', 'whatsapp_optouts', 'jobs', 'failed_jobs', 'activity_logs', 'settings']
+const where = { cache: "key like '%whatsapp.%'" }
+
+export async function snap() {
+  const s = {}
+  for (const t of [...TABLES, 'cache']) {
+    s[t] = await q(`select * from "${t}" ${where[t] ? 'where ' + where[t] : ''} order by ${t === 'cache' ? 'key' : 'id'}`)
+  }
+  s.__seq = {}
+  for (const t of TABLES) { const r = (await q(`select pg_get_serial_sequence('"${t}"', 'id') s`))[0]; if (r?.s) s.__seq[t] = (await q(`select last_value::bigint v, is_called from ${r.s}`))[0] }
+  return s
+}
+export async function restore(s) {
+  for (const t of [...TABLES].reverse()) await q(`delete from "${t}"`)
+  await q(`delete from cache where ${where.cache}`)
+  for (const t of [...TABLES, 'cache']) {
+    if (!s[t].length) continue
+    await q(`insert into "${t}" select * from json_populate_recordset(null::"${t}", $1::json)`, [JSON.stringify(s[t])])
+  }
+  for (const [t, v] of Object.entries(s.__seq)) { const r = (await q(`select pg_get_serial_sequence('"${t}"', 'id') s`))[0]; await q(`select setval('${r.s}', ${v.v}, ${v.is_called})`) }
+}
+
+const tsLike = /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d(\.\d+)?$/
+/** فرق جدولٍ: صفوفٌ مضافة/محذوفة/معدَّلة (بأعمدتها المتغيّرة فقط). الأختام القريبة من «الآن» (±180ث) تُقنَّع «now» لأنّ النظامين لا يتطابقان بالثانية */
+export function delta(a, b) {
+  const out = {}
+  const nowMs = Date.now()
+  const mask = (v, col) => {
+    if (typeof v === 'string' && tsLike.test(v)) {
+      const ms = Date.parse(v.replace(' ', 'T') + 'Z') - 4 * 3600 * 1000 // Asia/Muscat = UTC+4
+      return Math.abs(ms - nowMs) < 180000 ? '«now»' : v
+    }
+    return v
+  }
+  for (const t of Object.keys(a).filter((k) => k !== '__seq')) {
+    const key = t === 'cache' ? 'key' : 'id'
+    const A = new Map(a[t].map((r) => [r[key], r])), B = new Map(b[t].map((r) => [r[key], r]))
+    const d = { added: [], removed: [], changed: [] }
+    for (const [k, r] of B) {
+      if (!A.has(k)) { d.added.push(Object.fromEntries(Object.entries(r).map(([c, v]) => [c, mask(v, c)]))); continue }
+      const o = A.get(k), ch = {}
+      for (const c of Object.keys(r)) { const x = o[c], y = r[c]; if (JSON.stringify(x) !== JSON.stringify(y)) ch[c] = [mask(x, c), mask(y, c)] }
+      // اختلافُ ختمٍ إلى ختمٍ «الآن» كلاهما: يبقى «تغيّر» لا قيمةٌ
+      if (Object.keys(ch).length) d.changed.push({ [key]: k, ...ch })
+    }
+    for (const [k, r] of A) if (!B.has(k)) d.removed.push(r)
+    if (d.added.length || d.removed.length || d.changed.length) out[t] = d
+  }
+  // الصفوف المضافة: معرّفها يتبع تسلسلًا يُعاد إلى ما كان — فيتطابق؛ لكن cache.expiration يُقنَّع بنافذةٍ ±5ث
+  for (const r of out.cache?.added ?? []) if (Math.abs(Number(r.expiration) - Math.floor(nowMs / 1000) - 3600) < 5) r.expiration = '«now+1h»'
+  return out
+}
+
+const HDRS = ['content-type', 'cache-control', 'vary', 'x-content-type-options', 'x-frame-options', 'referrer-policy']
+export async function http(base, method, path, { body, headers = {} } = {}) {
+  const r = await fetch(base + path, { method, redirect: 'manual', headers, body, signal: AbortSignal.timeout(60000) })
+  const text = await r.text()
+  return { status: r.status, text, h: Object.fromEntries(HDRS.map((k) => [k, r.headers.get(k)])), np: r.headers.get('x-t11-not-ported'), loc: r.headers.get('location') }
+}
+
+const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
+/**
+ * يقارن حالةً واحدة: fn(base) يُنفّذ الطلب (أو سلسلةً) ويعيد ردًّا؛ تُلتقط القاعدة قبل وبعد لكلّ نظام وتُستعاد بينهما.
+ * opts.may501: يُقبل ردّ 501 من Node (مع سببه) بلا كتابة ما دام Laravel يردّ شيئًا (يُسجَّل في مجموعة `<g>-501`).
+ */
+export async function both(group, name, fn, opts = {}) {
+  const s0 = await snap()
+  const l = await fn(L); const s1 = await snap(); await restore(s0)
+  const n = await fn(N); const s2 = await snap(); await restore(s0)
+  const dl = delta(s0, s1), dn = delta(s0, s2)
+  if (opts.may501 && n.status === 501 && n.np) {
+    check(`${group}-501`, `${name} ⇒ Laravel ${l.status} | Node 501: ${decodeURIComponent(n.np)}`, Object.keys(dn).length === 0, { dn })
+    return { l, n, dl, dn }
+  }
+  const diffs = []
+  if (l.status !== n.status) diffs.push({ key: 'status', l: l.status, n: n.status })
+  const ct = (x) => (x.h['content-type'] ?? '')
+  for (const k of HDRS) if (!(opts.skipHeaders ?? []).includes(k) && l.h[k] !== n.h[k]) diffs.push({ key: 'h:' + k, l: l.h[k], n: n.h[k] })
+  if (l.text !== n.text) diffs.push({ key: 'body', l: l.text.slice(0, 200), n: n.text.slice(0, 200) })
+  if (!eq(dl, dn)) diffs.push({ key: 'db', l: dl, n: dn })
+  if (opts.expect !== undefined && l.status !== opts.expect) diffs.push({ key: 'expected-status', l: l.status, want: opts.expect })
+  if (opts.wantWrites === true && Object.keys(dl).length === 0) diffs.push({ key: 'no-writes-on-laravel', note: 'الحالة تتوقّع كتابةً ولم يكتب Laravel شيئًا' })
+  if (opts.wantWrites === false && Object.keys(dl).length !== 0) diffs.push({ key: 'unexpected-writes', dl })
+  check(group, `${name} ⇒ ${l.status}`, diffs.length === 0, { diffs: diffs.slice(0, 4) })
+  return { l, n, dl, dn }
+}

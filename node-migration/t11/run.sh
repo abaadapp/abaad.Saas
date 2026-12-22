@@ -1,7 +1,7 @@
 #!/bin/bash
 # T11 — واتساب والإشعارات وإنستقرام وصندوق المحادثات: مقارنة Laravel المرجعيّ بـAdonisJS على بيانات اصطناعيّة بلا أيّ اتّصال خارجيّ.
 #   run.sh [اسم ملفّ النتيجة]   يفترض PostgreSQL وLaravel المعزولين شغّالين. يعيد إقلاع الخادمين مرّتين:
-#     (١) بمتغيّرات META_* الاصطناعيّة (t11/env.sh) ⇒ المجموعات H O S T P C I A R G
+#     (١) بمتغيّرات META_* الاصطناعيّة (t11/env.sh) ⇒ المجموعات H O S T P C I D A R G
 #     (٢) بمتغيّراتٍ فارغة ⇒ المجموعة E (منصّةٌ بلا سرٍّ ولا رمز: كلّ شيء مرفوض)
 #   ثمّ يُعيد الخادمين إلى الوضع الافتراضيّ ويمسح بذور T11. T11_GROUPS يقصر التشغيل (تستعمله الطفرات)، T11_NO_RESTART=1 يتجاوز الإقلاع.
 POC="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,7 +15,7 @@ E1=0; E2=0
 (
   source "$POC/t11/env.sh"
   if [ -z "$T11_NO_RESTART" ]; then T4_SESSION_OWNER=laravel bash servers.sh stop-keep-db > /dev/null; T4_SESSION_OWNER=laravel bash servers.sh start > /dev/null; fi
-  T11_GROUPS="${T11_GROUPS:-H,O,S,T,P,C,I,A,R,G}" T11_OUT="${NAME}.json" node t11/run.mjs > "results/${NAME}.log" 2>&1
+  T11_GROUPS="${T11_GROUPS:-H,O,S,T,P,C,I,D,A,R,G}" T11_OUT="${NAME}.json" node t11/run.mjs > "results/${NAME}.log" 2>&1
 ) ; E1=$?
 if [ -z "$T11_GROUPS" ] && [ -z "$T11_NO_RESTART" ]; then
   (

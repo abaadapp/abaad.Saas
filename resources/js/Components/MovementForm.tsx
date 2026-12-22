@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { useForm } from '@inertiajs/react';
+import { useEffect, useMemo, useState } from 'react';
+import { useForm, usePage } from '@inertiajs/react';
+import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import { ArrowLeftRight, Check, Wallet } from 'lucide-react';
 import Field, { Select } from '@/Components/Field';
 import { Button } from '@/Components/ui/button';
@@ -73,11 +74,37 @@ export default function MovementForm({ movements, expenseTypes, today, onCancel,
         [movements, form.data.kind],
     );
 
+    const { auth } = usePage<{ auth?: { user?: { id?: number; businessId?: number } } }>().props;
+
+    /*
+     * والمصروفُ وحدَه يحمل مفتاحَ محاولةٍ يبقى حتّى يُرى النجاح (`lib/collection-attempt`): ضغطةٌ ثانية أو إعادةٌ بعد
+     * ردٍّ ضاع تردّ الأولى ولا تكتب ثانيةً، ومصروفٌ جديدٌ بعد النجاح — ولو ببيانات الأوّل — يحمل مفتاحًا جديدًا.
+     * وبقيّةُ الأنواع (إيداع، سحب، تحويل…) تبقى بمعرّف النموذج كما كانت.
+     * والمفتاحُ يُوضع في بيانات النموذج عند كلّ تغيّر في مدخلاته، فيصل الطلبَ بلا تحويلٍ عند الإرسال.
+     */
+    // يُرفع عند النجاح فيُولَّد مفتاحٌ جديد ولو بقي النموذجُ مفتوحًا بمدخلاته نفسِها
+    const [renewed, setRenewed] = useState(0);
+    const isExpense = form.data.kind === 'expense';
+    const scope = attemptScope(auth?.user?.businessId, auth?.user?.id, pos ? 'pos-movement-expense' : 'finance-movement-expense');
+    const { client_uuid: held, ...fields } = form.data;
+    const fieldsPrint = JSON.stringify(fields);
+    useEffect(() => {
+        const key = isExpense ? attemptKey(scope, JSON.parse(fieldsPrint)) : uuid;
+        if (key !== held) form.setData('client_uuid', key as typeof uuid);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isExpense, scope, fieldsPrint, uuid, renewed]);
+
     const submit = (e: React.FormEvent) => {
         e.preventDefault();
         form.post(route(pos ? 'pos.movements.store' : 'admin.finance.store'), {
             preserveScroll: true,
-            onSuccess,
+            onSuccess: () => {
+                if (isExpense) {
+                    attemptDone(scope);
+                    setRenewed((n) => n + 1);
+                }
+                onSuccess();
+            },
         });
     };
 

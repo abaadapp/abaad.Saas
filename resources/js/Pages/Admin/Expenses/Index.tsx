@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { router, useForm, usePage } from '@inertiajs/react';
+import { attemptDone, attemptKey, attemptScope } from '@/lib/collection-attempt';
 import { AlertTriangle, Check, CheckCircle2, FolderOpen, GitBranch, Paperclip, Pencil, Plus, Tags, Trash2 } from 'lucide-react';
 import AdminLayout from '@/Layouts/AdminLayout';
 import PageHeader from '@/Components/PageHeader';
@@ -262,7 +263,13 @@ export default function ExpensesIndex() {
     }, [overlapSuspects]);
 
     const sendExpense = (acknowledge: boolean) => {
-        expense.transform((d) => (acknowledge ? { ...d, acknowledge_overlap: 1, overlap_reason: overlapReason } : d));
+        // مفتاحُ المحاولة يُرسل خفيًّا ويبقى حتّى يُرى النجاح — فالضغطةُ الثانية وإعادةُ الإرسال بعد انقطاعٍ لا تكتبان مصروفًا ثانيًا،
+        // ومصروفٌ جديدٌ بعد النجاح (ولو بالبيانات نفسِها) يحمل مفتاحًا جديدًا فيُكتب. والإصرارُ بعد تنبيه التكرار يحمل المفتاحَ نفسَه:
+        // حقلا الإقرار خارج بصمته (هنا وفي الخادم)، والتنبيهُ المرفوض لم يكتب شيئًا فلم يحجز المفتاح
+        const { attachment, allocations, ...fields } = expense.data;
+        const scope = attemptScope(auth?.user?.businessId, auth?.user?.id, 'expense-create');
+        const requestKey = attemptKey(scope, { ...fields, allocations: JSON.stringify(allocations), attachment: attachment ? `${attachment.name}:${attachment.size}` : null });
+        expense.transform((d) => ({ ...d, request_key: requestKey, ...(acknowledge ? { acknowledge_overlap: 1, overlap_reason: overlapReason } : {}) }));
         expense.post(route('admin.expenses.store'), {
             forceFormData: true,
             onSuccess: () => {
@@ -270,6 +277,7 @@ export default function ExpensesIndex() {
                 setAddingExpense(false);
                 setOverlapOpen(false);
                 setOverlapReason('');
+                attemptDone(scope);
             },
             onFinish: () => expense.transform((d) => d),
         });

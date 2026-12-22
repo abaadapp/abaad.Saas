@@ -310,6 +310,48 @@ class Ledger
         return $added;
     }
 
+    /**
+     * حساباتٌ نظاميّةٌ لا تدخل الشجرةَ الافتراضيّة — تُبنى للمتجر عند أوّل قيدٍ يحتاجها وحدَه (`onDemand`).
+     *
+     * «فروق تقريب المشتريات» (5910): بيساتُ التقريب الحسابيّ عند الاستلام وحده (`GoodsReceipts::roundingOf`) — بين ما
+     * سيخرج من المخزون بالبيع (الكمّيّة × البطاقة المقرَّبة) وما دُفع. مصروفٌ آخر لا تكلفةُ مبيعات: لا يُقرأ في لقطات
+     * البنود فتبقى اللوحةُ = الدفتر، ورصيدُه قد يكون دائنًا. ولا يدخله فرقُ سعر السند ولا الجردُ ولا التالف ولا الخصمُ
+     * ولا الشحن ولا الضريبة.
+     *
+     * ولمَ لا في `DEFAULT_CHART`: متجرٌ لم يستلم بربطةٍ أو بمتوسّطٍ لا ينقسم لا يحتاجه، فلا يتغيّر دليلُه ولا دليلُ
+     * متجرٍ جديد ما لم يُحتج — و`ensureSystemAccounts` لا تبنيه.
+     */
+    public const ON_DEMAND = [
+        // [المفتاح => [رمزُ الأب، الرمز، الاسم، النوع، الطبيعة]]
+        'purchase_rounding' => ['5', '5910', 'فروق تقريب المشتريات', 'مصروف', 'debit'],
+    ];
+
+    /**
+     * حسابٌ من `ON_DEMAND` بمفتاحه — يُبنى إن غاب، تحت أبيه، برمزه أو بأوّل رمزٍ حرٍّ بعده (`freeCode`).
+     *
+     * يُنادى داخل معاملةٍ تمسك صفَّ المتجر (`lockForUpdate`): فبابان يحتاجانه أوّلَ مرّةٍ معًا يتتابعان، والثاني يجده.
+     * والحسابُ يُعرف بمفتاحه لا برمزه — رمزٌ أخذه التاجر بيده يُزاح عنه.
+     */
+    public static function onDemand(int $businessId, string $key): Account
+    {
+        $found = Account::where('business_id', $businessId)->where('system_key', $key)->first();
+        if ($found) {
+            return $found;
+        }
+
+        [$parentCode, $code, $name, $type, $side] = self::ON_DEMAND[$key];
+        $parentRow = collect(self::DEFAULT_CHART)->firstWhere(0, $parentCode);
+        $parent = Account::firstOrCreate(
+            ['business_id' => $businessId, 'code' => $parentCode],
+            ['name' => $parentRow[1], 'type' => $parentRow[2], 'normal_side' => $parentRow[3], 'system_key' => $parentRow[4]],
+        );
+
+        return Account::create([
+            'business_id' => $businessId, 'parent_id' => $parent->id, 'code' => self::freeCode($businessId, $code),
+            'name' => $name, 'type' => $type, 'normal_side' => $side, 'system_key' => $key,
+        ]);
+    }
+
     /** أوّل رمزٍ غير مشغول ابتداءً من المطلوب — الرمز فريدٌ في القاعدة */
     private static function freeCode(int $businessId, string $wanted): string
     {

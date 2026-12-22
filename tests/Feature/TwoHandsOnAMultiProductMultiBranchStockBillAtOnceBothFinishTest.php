@@ -181,7 +181,15 @@ PHP;
         $this->assertSame('200', $outs[1], 'بابُ البيع سقط: '.$outs[1]);
         $this->assertSame(13, (int) $this->a->fresh()->quantity);   // ١٠ + ٥ − ٢
         $this->assertSame(12, (int) $this->b->fresh()->quantity);   // ١٠ + ٣ − ١
-        $this->assertSame(39998, $this->bal('inventory') + $this->bal('cogs'), 'المخزون + تكلفة المبيعات = قيمة ما وصل');
+        /*
+         * #465 (القيمة الحاملة، مبنيّ على #458): الورقة ١ تُقيَّد بما سيخرج بالبيع والفرقُ على 5910 —
+         *   وردة: 10 بـ4 ثمّ 5 بـ6 ⇒ round3(70 ÷ 15) = 4.667، الحاملة 15×4.667 − 40 = 30.005، المدفوع 30.000 ⇒ +0.005
+         *   شمعة: 10 بـ2 ثمّ 3 بـround3(9.998 ÷ 3)=3.333 ⇒ round3(29.999 ÷ 13) = 2.308، الحاملة 13×2.308 − 20 = 10.004، المدفوع 9.998 ⇒ +0.006
+         * فالمخزونُ + تكلفةُ المبيعات = 40.009، ورصيدُ 5910 = −0.011 (دائن)، ومجموعُهما = ما وصل 39.998 بالبيسة.
+         */
+        $this->assertSame(40009, $this->bal('inventory') + $this->bal('cogs'), 'المخزون + تكلفة المبيعات = القيمة الحاملة لما وصل');
+        $this->assertSame(-11, $this->bal('purchase_rounding'), 'فرقُ التقريب: +0.005 +0.006 دائنًا');
+        $this->assertSame(39998, $this->bal('inventory') + $this->bal('cogs') + $this->bal('purchase_rounding'), 'المخزون + التكلفة + التقريب = ما وصل بقيمته الفعليّة');
         $this->assertSound();
     }
 
@@ -198,7 +206,10 @@ PHP;
         $outs = $this->raceInProcesses([self::SLOW.self::RECEIPT1, self::SLOW.self::APPROVE1], $this->ids(), [], $gaps);
 
         $this->assertSame(['approved', 'approved'], $outs);
-        $this->assertSame(39998, $this->bal('inventory'));
+        // الحاملة 40.009 (انظر حالة البيع أعلاه)، وفرقُ التقريب −0.011 على 5910، ومجموعُهما = المدفوع 39.998
+        $this->assertSame(40009, $this->bal('inventory'));
+        $this->assertSame(-11, $this->bal('purchase_rounding'));
+        $this->assertSame(39998, $this->bal('inventory') + $this->bal('purchase_rounding'));
         $this->assertSame(0, $this->bal('goods_received_not_invoiced'));
         $this->assertSame(39998, $this->bal('payable'));
         $this->assertSame(1, $this->live($this->inv1, 'سند مورّد'));
@@ -227,7 +238,14 @@ PHP;
         $this->assertSame(1, $this->live($this->inv2, 'سداد مورّد'));
         $this->assertSame(977500, $this->baisa(Bank::leaf($this->shop->id, $this->bank->id)->balance()));
         $this->assertSame(39998, $this->bal('payable'), 'ما بقي مستحقًّا: السند ١ وحده');
-        $this->assertSame(39998 + 22500, $this->bal('inventory'));
+        /*
+         * المخزون = السند ١ مقيَّدًا قبل وصوله بقيمته الفعليّة (39.998، لا ورقةَ استلامٍ له هنا) + الورقة ٢ بقيمتها الحاملة:
+         *   وردة 10 بـ4 ثمّ 2 بـ7 ⇒ 54 ÷ 12 = 4.500 تمامًا ⇒ 0
+         *   شمعة 10 بـ2 ثمّ 4 بـround3(8.5 ÷ 4)=2.125 ⇒ round3(28.5 ÷ 14) = 2.036، الحاملة 14×2.036 − 20 = 8.504 ⇒ +0.004
+         */
+        $this->assertSame(39998 + 22500 + 4, $this->bal('inventory'));
+        $this->assertSame(-4, $this->bal('purchase_rounding'));
+        $this->assertSame(39998 + 22500, $this->bal('inventory') + $this->bal('purchase_rounding'), 'المخزون + التقريب = المدفوع');
         $this->assertSound();
     }
 
@@ -270,7 +288,10 @@ PHP;
         $outs = $this->raceInProcesses([self::SLOW.self::RECEIPT1, self::SLOW.$cancel], $this->ids(), [], [0.0, 0.2]);
 
         $this->assertSame(['approved', 'cancelled'], $outs);
-        $this->assertSame(39998, $this->bal('inventory'), 'البضاعةُ على الرفّ وفي الدفتر مرّةً بالبيسة');
+        // مرّةً واحدة: القيمة الحاملة 40.009 (= ما وصل 39.998 + فرق التقريب 0.011 على 5910)
+        $this->assertSame(40009, $this->bal('inventory'), 'البضاعةُ على الرفّ وفي الدفتر مرّةً بالبيسة');
+        $this->assertSame(-11, $this->bal('purchase_rounding'));
+        $this->assertSame(39998, $this->bal('inventory') + $this->bal('purchase_rounding'));
         $this->assertSame(39998, $this->bal('goods_received_not_invoiced'), 'تنتظر سندًا');
         $this->assertSame(0, $this->bal('payable'));
         $this->assertSame(15, (int) $this->a->fresh()->quantity);

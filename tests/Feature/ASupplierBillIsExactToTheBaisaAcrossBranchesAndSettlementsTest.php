@@ -96,8 +96,11 @@ class ASupplierBillIsExactToTheBaisaAcrossBranchesAndSettlementsTest extends Tes
         $this->receiveOrder(PurchaseOrder::findOrFail($i->purchase_order_id));
         $this->post(route('admin.purchases.invoices.approve', $i->id))->assertSessionHasNoErrors();
 
-        // قيمةُ الاستلام = المجموعُ الفرعيّ الصافي بالبيسة (تقريبُ إجماليّ السطر لا سعر الوحدة) و«مستلمة بلا فاتورة» تُصفَّر تمامًا
-        $this->assertSame(17817, $this->baisa($this->bal('inventory')));
+        // قيمةُ الاستلام = المجموعُ الفرعيّ الصافي بالبيسة (تقريبُ إجماليّ السطر لا سعر الوحدة) و«مستلمة بلا فاتورة» تُصفَّر تمامًا.
+        // و#465: المخزونُ بالقيمة الحاملة — أ: round3(9.998 ÷ 3) = 3.333 × 3 = 9.999 ⇒ +0.001 على 5910؛ ب: 7 × 1.117 تامّة ⇒ 0
+        $this->assertSame(17818, $this->baisa($this->bal('inventory')));
+        $this->assertSame(-1, $this->baisa($this->bal('purchase_rounding')));
+        $this->assertSame(17817, $this->baisa($this->bal('inventory') + $this->bal('purchase_rounding')), 'المخزون + التقريب = الصافي المدفوع');
         $this->assertSame(0, $this->baisa($this->bal('goods_received_not_invoiced')));
         $this->assertSame(891, $this->baisa($this->bal('tax_input')));
         $this->assertSame(-18708, $this->baisa($this->bal('payable')));
@@ -125,7 +128,14 @@ class ASupplierBillIsExactToTheBaisaAcrossBranchesAndSettlementsTest extends Tes
         $this->receiveOrder($po->fresh(), 1);
         $this->post(route('admin.purchases.invoices.approve', $i->id))->assertSessionHasNoErrors();
 
-        $this->assertSame(9998, $this->baisa($this->bal('inventory')));
+        /*
+         * #465: الأوّل 3.333 (round3(9.998×1/3)) على رفٍّ فارغ ⇒ 0؛ الثاني 6.665 − 3.333 = 3.332 فوق 1 بـ3.333 ⇒
+         * round3(6.665 ÷ 2) = 3.333، الحاملة 2×3.333 − 3.333 = 3.333 والمدفوع 3.332 ⇒ +0.001 (الحدّ 0.0005×2 = 0.001 بالضبط)؛
+         * الثالث 9.998 − 6.665 = 3.333 فوق 2 بـ3.333 ⇒ 0. فالمخزون 9.999 والتقريب −0.001.
+         */
+        $this->assertSame(9999, $this->baisa($this->bal('inventory')));
+        $this->assertSame(-1, $this->baisa($this->bal('purchase_rounding')));
+        $this->assertSame(9998, $this->baisa($this->bal('inventory') + $this->bal('purchase_rounding')), 'المخزون + التقريب = صافي السطر');
         $this->assertSame(0, $this->baisa($this->bal('goods_received_not_invoiced')));
         $this->assertTrue($this->trialBalanced());
     }

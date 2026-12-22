@@ -6,6 +6,7 @@ import { q, page } from '../t3c/lib.mjs'
 // حقولٌ عشوائيّة في Laravel نفسه: مرجع SHR-<الوقت>-<3 أرقام> للمصروف، ورمز المنتج والباركود المولَّدان
 setMask((t, o) => {
   if (t === 'expenses' && typeof o.reference === 'string') o.reference = o.reference.replace(/^SHR-\d{14}-\d{3}$/, 'SHR-##############-###')
+  if (t === 'orders' && typeof o.client_uuid === 'string') o.client_uuid = '<uuid>'
   if (t === 'inventory_movements' && process.env.T5B_MASK_GENERATED && typeof o.sku === 'string' && /^[A-Z]{2,5}-\d{5}$/.test(o.sku)) o.sku = o.sku.replace(/\d{5}$/, '#####')
   if (t === 'products' && process.env.T5B_MASK_GENERATED) {
     if (typeof o.sku === 'string' && /^[A-Z]{2,5}-\d{5}$/.test(o.sku)) o.sku = o.sku.replace(/\d{5}$/, '#####')

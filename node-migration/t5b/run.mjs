@@ -1,7 +1,7 @@
 // T5B — كتابة المخزون: تعديلات المخزون، الجرد الفوريّ، الحركة اليدويّة (والمنتج بلا صور/وصفات/مقاسات في T5B-2): Laravel ↔ AdonisJS صفًّا بصفّ وقيدًا بقيد.
 // الطريقة طريقة T3C (t3c/lib.mjs): كلّ حالةٍ على Laravel ثمّ تُردّ القاعدة ثمّ على AdonisJS من الحال نفسها. T5B_GROUPS=A,S يقصر التشغيل (للطفرات).
 import { resolve } from 'node:path'
-import { login, q, L, N, POC, check, both, nothing, setting, finish, results, sleep, api, page, snapshot, changes } from './lib.mjs'
+import { login, q, db, L, N, POC, check, both, nothing, setting, finish, results, sleep, api, page, snapshot, changes } from './lib.mjs'
 import { setLocale, REF, send, today, dayShift } from './lib.mjs'
 
 const t0 = Date.now()
@@ -344,6 +344,30 @@ if (want('C')) {
   check('C', 'sale + adjustments + stocktake on one shelf: no deadlock or server error', rs.every((r) => r.status > 0 && r.status < 500), rs.map((r) => r.status))
   await invariant('C', 'sale race', 1); await trial('C', 'sale race', 1)
   const ch = await changes(b0); const { undo } = await import('../t3c/lib.mjs'); await undo(ch, b0)
+}
+
+// ══════════ K) #466: تكلفة البيع تُقرأ بعد قفل الرفّ (سباق: التكلفة تتغيّر بعد قراءة البيع وقبل قفله) ══════════
+if (want('K')) {
+  const CASH2 = await login('cashier_a')
+  await q(`delete from product_addons where product_id in (select id from products where business_id = 1)`)
+  await q(`delete from addons where business_id = 1`)
+  const costRace = (pid, newCost, qty, uuid) => async (base) => {
+    const c = await db.connect()
+    try {
+      await c.query('begin'); await c.query('select id from products where id = $1 for update', [pid])
+      const sale = api(base, CASH2, 'POST', '/pos/checkout', { items: [{ id: pid, name: 'x', qty }], payment_method: 'نقدي', client_uuid: crypto.randomUUID() }).catch((e) => ({ status: 0, text: String(e) }))
+      await sleep(1500)
+      await c.query('update products set cost = $2 where id = $1', [pid, newCost]); await c.query('commit')
+      return await sale
+    } catch (e) { await c.query('rollback').catch(() => {}); throw e } finally { c.release() }
+  }
+  const usedNew = (what, amount) => ({ lch, nch }) => {
+    const has = (ch) => JSON.stringify(ch.journal_lines?.added ?? []).includes(`"debit":${amount}`) || JSON.stringify(ch.journal_lines?.added ?? []).includes(`"credit":${amount}`) || JSON.stringify(ch.journal_lines?.added ?? []).includes(`"${amount}"`)
+    check('K', what + ' — the cost-of-goods entry uses the cost read after the lock, on both', has(lch) && has(nch), { laravel: JSON.stringify(lch.journal_lines?.added ?? []).slice(0, 300), node: JSON.stringify(nch.journal_lines?.added ?? []).slice(0, 300) })
+  }
+  await both('K', 'sale of 3 while the cost changes 2.000 → 3.250 between its read and the shelf lock', costRace(P1.NORMAL, '3.250', 3, '00000000-0000-4000-8000-000000000461'), { ...keep, expect: usedNew('3 × 3.250', 9.75) })
+  await both('K', 'sale of 2 while the cost changes 2.000 → 0.500', costRace(P1.NORMAL, '0.500', 2, '00000000-0000-4000-8000-000000000462'), { ...keep, expect: usedNew('2 × 0.500', 1) })
+  await both('K', 'sale of 1 with no change (control)', costRace(P1.NORMAL, '2.000', 1, '00000000-0000-4000-8000-000000000463'), { ...keep, expect: usedNew('1 × 2.000', 2) })
 }
 
 finish(resolve(POC, 'results', process.env.T5B_OUT ?? 't5b-results.json'), t0)

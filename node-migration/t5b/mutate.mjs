@@ -15,6 +15,15 @@ const outFile = process.argv.includes('--out') ? process.argv[process.argv.index
 // [المعرّف، الملفّ، ما يُستبدل (مرّةً واحدة بالضبط)، بديله، المجموعات، وصف العيب]
 const M = (id, file, find, repl, groups, what) => ({ id, file: `${APP}/${file}`, find, repl, groups, what })
 const MUTANTS = [
+  // ── #466 (تكلفة البيع بعد قفل الرفّ) ──
+  M('f01', 't3/sale.ts', "for (const l of lines) l.cost = f(fresh.get(Number(l.product.id)) ?? l.product.cost)", "for (const l of lines) l.cost = f(l.product.cost)", ['K'], 'the sale cost is not re-read after the shelf lock (#466)'),
+  // ── #464 (مفتاح النموذج للمصروف) — حزمة T2 ──
+  M('k01', 't2/expense.ts', "if (fp !== null && r.request_fingerprint !== null && r.request_fingerprint !== fp) throw new KeyReused('key reused for other details')", "", ['T2'], 'a key reused with other details is not refused (#464)'),
+  M('k02', 't2/expense.ts', "    const earlier = await written(client, bid, input.request_key, input.fingerprint)\n    if (earlier) return { replayed: earlier }\n", "", ['T2'], 'the replay check under the shop lock is dropped (parallel double submit writes twice) (#464)'),
+  M('k03', 't2/expense.ts', "deleted_at is not null as deleted from expenses where business_id = $1 and request_key = $2 limit 1", "deleted_at is not null as deleted from expenses where business_id = $1 and request_key = $2 and deleted_at is null limit 1", ['T2'], 'a deleted expense can be written again with its key (#464)'),
+  M('k04', 't2/expense.ts', "amount: baisa(Number(b.amount)), method: text(b.method)", "amount: Number(b.amount), method: text(b.method)", ['T2'], 'the fingerprint amount is not in baisa — Laravel and Node disagree on the same request (#464)'),
+  M('k05', 't2/expense.ts', "!/^[A-Za-z0-9_-]+$/.test(b.request_key)", "!/^[A-Za-z0-9_.-]+$/.test(b.request_key)", ['T2'], 'the request key accepts dots (#464)'),
+  M('k06', 't2/expense.ts', "business: Number(user.business_id), type: text(b.type)", "business: String(user.business_id), type: text(b.type)", ['T2'], 'the fingerprint business is text instead of a number — the two systems disagree (#464)'),
   // ── الصلاحيّات والدخول ──
   M('p01', 't5b/kit.ts', 'if (mayAction && !may(user, mayAction)) return', 'if (false) return', ['P'], 'the may: permission check of the route group is dropped'),
   M('p02', 't5b/kit.ts', "if (Object.hasOwn(session, 'impersonator_id')) return", 'if (false) return', ['P', 'A'], 'a support (impersonation) session is not refused'),
@@ -90,12 +99,19 @@ try {
     try {
       reseed(); restartNode()
       if (!(await healthy())) { status = 'invalid'; by = 'server did not boot' } else {
-        const r = sh('node', ['t5b/run.mjs'], { env: { T5B_GROUPS: m.groups.join(','), T5B_OUT: 'mut.json', MUTATE_FAILFAST: '1' }, timeout: 900000 })
+        const isT2 = m.groups[0] === 'T2'
+        if (isT2) sh('php', ['t2/seed.php'])
+        const r = isT2 ? sh('node', ['t2/run.mjs'], { timeout: 900000 }) : sh('node', ['t5b/run.mjs'], { env: { T5B_GROUPS: m.groups.join(','), T5B_OUT: 'mut.json', MUTATE_FAILFAST: '1' }, timeout: 900000 })
         const out = (r.stdout ?? '') + (r.stderr ?? '')
-        const hit = /KILLED_BY (.*)/.exec(out)
-        if (r.status === 3 && hit) { status = 'killed'; by = hit[1].slice(0, 160) }
-        else if (r.error?.code === 'ETIMEDOUT') { status = 'killed'; by = 'timeout (hang)' }
-        else if (r.status !== 0) { status = 'killed'; by = `exit ${r.status}` }
+        if (isT2) {
+          const bad = /(\d+) ساقط/.exec(out)
+          if (bad && Number(bad[1]) > 0) { status = 'killed'; by = `T2: ${bad[1]} failed checks` } else if (!bad) { status = 'invalid'; by = 'T2: no summary' }
+        } else {
+          const hit = /KILLED_BY (.*)/.exec(out)
+          if (r.status === 3 && hit) { status = 'killed'; by = hit[1].slice(0, 160) }
+          else if (r.error?.code === 'ETIMEDOUT') { status = 'killed'; by = 'timeout (hang)' }
+          else if (r.status !== 0) { status = 'killed'; by = `exit ${r.status}` }
+        }
       }
     } finally { writeFileSync(path, src); originals.delete(m.file); sh('php', ['t5/seed.php', '--clean']) }
     results.push({ id: m.id, file: m.file, what: m.what, groups: m.groups, status, by, seconds: Math.round((Date.now() - t) / 1000) })

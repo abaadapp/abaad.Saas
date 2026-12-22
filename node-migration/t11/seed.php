@@ -4,7 +4,7 @@
 require dirname(__DIR__).'/t4/boot.php';
 
 use App\Models\{Business, WhatsAppChat, WhatsAppChatAttachment, WhatsAppChatMessage, WhatsAppChatRead, WhatsAppConnection, WhatsAppMessage, User, Customer};
-use Illuminate\Support\Facades\{DB, Storage};
+use Illuminate\Support\Facades\{DB, Schema, Storage};
 
 $tables = ['whatsapp_chat_reads', 'whatsapp_chat_attachments', 'whatsapp_chat_messages', 'whatsapp_chats', 'whatsapp_messages', 'whatsapp_message_prices', 'whatsapp_connections'];
 foreach ($tables as $t) { DB::table($t)->delete(); }
@@ -30,6 +30,11 @@ $ids['m_sent'] = $msg(['business_id' => $A, 'whatsapp_connection_id' => $ids['a_
 $ids['m_delivered'] = $msg(['business_id' => $A, 'whatsapp_connection_id' => $ids['a_api'], 'recipient_phone' => '96890000003', 'sender_phone_number_id' => 'T11A0001', 'provider_message_id' => 'wamid.T11.A.delivered', 'status' => 'delivered', 'body_snapshot' => 'إشعار وصل', 'sent_at' => now()->subMinutes(40), 'delivered_at' => now()->subMinutes(39)])->id;
 $ids['m_read'] = $msg(['business_id' => $A, 'whatsapp_connection_id' => $ids['a_api'], 'recipient_phone' => '96890000004', 'sender_phone_number_id' => 'T11A0001', 'provider_message_id' => 'wamid.T11.A.read', 'status' => 'read', 'body_snapshot' => 'إشعار قُرئ', 'sent_at' => now()->subMinutes(30), 'delivered_at' => now()->subMinutes(29), 'read_at' => now()->subMinutes(28)])->id;
 $ids['m_failed'] = $msg(['business_id' => $A, 'whatsapp_connection_id' => $ids['a_api'], 'recipient_phone' => '96890000005', 'sender_phone_number_id' => 'T11A0001', 'provider_message_id' => 'wamid.T11.A.failed', 'status' => 'failed', 'error_code' => '131026', 'error_message' => 'undeliverable', 'failed_at' => now()->subMinutes(20)])->id;
+$firstOrder = DB::table('orders')->where('business_id', $A)->orderBy('id')->value('id');
+$firstInvoice = Schema::hasTable('customer_invoices') ? DB::table('customer_invoices')->where('business_id', $A)->orderBy('id')->value('id') : null;
+WhatsAppMessage::whereKey($ids['m_sent'])->update(['order_id' => $firstOrder]);
+if ($firstInvoice) { WhatsAppMessage::whereKey($ids['m_delivered'])->update(['customer_invoice_id' => $firstInvoice]); }
+$ids['m_failed_ours'] = $msg(['business_id' => $A, 'whatsapp_connection_id' => $ids['a_api'], 'recipient_phone' => '96890000008', 'sender_phone_number_id' => 'T11A0001', 'provider_message_id' => 'wamid.T11.A.failed2', 'status' => 'failed', 'error_code' => '190', 'error_message' => 'Access token expired', 'failed_at' => now()->subMinutes(15)])->id;
 $ids['m_b'] = $msg(['business_id' => $B, 'whatsapp_connection_id' => $ids['b_own'], 'recipient_phone' => '96890000006', 'sender_phone_number_id' => 'T11B0001', 'provider_message_id' => 'wamid.T11.B.sent', 'status' => 'sent', 'body_snapshot' => 'إشعار متجر ب', 'sent_at' => now()->subMinutes(10)])->id;
 $ids['m_platform'] = $msg(['business_id' => $A, 'whatsapp_connection_id' => $ids['platform'], 'source_mode' => 'abaad_shared', 'recipient_phone' => '96890000007', 'sender_phone_number_id' => 'T11PLAT001', 'provider_message_id' => 'wamid.T11.P.sent', 'status' => 'sent', 'body_snapshot' => 'إشعار من رقم أبعاد', 'sent_at' => now()->subMinutes(5)])->id;
 

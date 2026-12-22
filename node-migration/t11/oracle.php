@@ -5,6 +5,7 @@ use App\Support\{WhatsAppEvent, WhatsAppStatus, WhatsAppInbox, WhatsAppMedia, Wh
 $o = [
     'EVENT_LABELS' => WhatsAppEvent::LABELS,
     'STATUS_LABELS' => WhatsAppStatus::LABELS,
+    'SKIP_REASONS' => WhatsAppStatus::SKIP_REASONS,
     'STATUS_TERMINAL' => WhatsAppStatus::TERMINAL,
     'SHOWN' => WhatsAppConversations::SHOWN,
     'INBOX' => ['PER_PAGE' => WhatsAppInbox::PER_PAGE, 'THREAD_PAGE' => WhatsAppInbox::THREAD_PAGE, 'NOTICES_PER_PAGE' => WhatsAppInbox::NOTICES_PER_PAGE, 'WINDOW_HOURS' => WhatsAppInbox::WINDOW_HOURS, 'FOLLOW_UP_EVENT' => WhatsAppInbox::FOLLOW_UP_EVENT, 'MAX_BODY' => WhatsAppInbox::MAX_BODY],

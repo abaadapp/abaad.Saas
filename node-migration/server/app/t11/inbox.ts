@@ -15,7 +15,7 @@ import { phpTrim } from '../t5/php.js'
 import * as P from '../t4/permissions.js'
 
 export const C = JSON.parse(readFileSync(pathResolve(pocRoot, 't11/data/constants.json'), 'utf8')) as {
-  EVENT_LABELS: Record<string, string>; STATUS_LABELS: Record<string, string>; SHOWN: string[]; GUIDED_ORDERS_BUSINESSES: number[]; APPROVED: string
+  EVENT_LABELS: Record<string, string>; STATUS_LABELS: Record<string, string>; SKIP_REASONS: Record<string, string>; SHOWN: string[]; GUIDED_ORDERS_BUSINESSES: number[]; APPROVED: string
   INBOX: { PER_PAGE: number; THREAD_PAGE: number; NOTICES_PER_PAGE: number; WINDOW_HOURS: number; FOLLOW_UP_EVENT: string; MAX_BODY: number }
   MEDIA: { MAX_FILES: number; MAX_KB: number; EXTENSIONS: string[]; INBOUND_KINDS: Record<string, string> }
 }
@@ -98,9 +98,45 @@ export async function line(b: R, locale: string) {
   return { lines, mode, number: own ? (view?.display_phone_number ?? null) : null, usable: (await resolve(b)) !== null, status: view?.status ?? null, expires_at: view?.expires_at ?? null }
 }
 
+// ───────── WhatsAppHealth::delivery (قراءة فقط) ─────────
+const OURS = ['0', '1', '2', '3', '10', '200', '299', '131031', '133010', '131042']
+export const isOurs = (code: string | null) => code !== null && OURS.includes(phpTrim(String(code)))
+const digitsOf = (p: string | null) => String(p ?? '').replace(/\D/g, '')
+const ms = (v: any): number => (v instanceof Date ? v.getTime() : Date.parse(String(v).replace(' ', 'T') + 'Z'))
+/** متى انتهى أمر الرسالة: فشلها أو وصولها أو خروجها */
+function at(m: R): number {
+  if (m.status === 'failed') return ms(m.failed_at ?? m.created_at)
+  if (m.status === 'delivered' || m.status === 'read') return ms(m.delivered_at ?? m.read_at ?? m.sent_at ?? m.created_at)
+  return ms(m.sent_at ?? m.created_at)
+}
+export async function delivery(bid: number) {
+  const rows: R[] = (await db.query(`select id, event_type, template_name, recipient_phone, status, error_code, error_message, sent_at, delivered_at, read_at, failed_at, created_at from whatsapp_messages where business_id = $1 and direction = 'outbound' and created_at >= ${NOW} - interval '24 hours' and status in ('sent','delivered','read','failed') order by id`, [bid])).rows
+  const arrived = rows.filter((r) => r.status === 'delivered' || r.status === 'read')
+  const failed = rows.filter((r) => r.status === 'failed').sort((a, b) => at(a) - at(b) || Number(a.id) - Number(b.id))
+  const last = failed.length ? failed[failed.length - 1] : null
+  const recovered = last !== null && arrived.some((r) => at(r) > at(last))
+  const byPhone = new Map<string, R[]>()
+  for (const r of failed) { const k = 'p' + digitsOf(r.recipient_phone); byPhone.set(k, [...(byPhone.get(k) ?? []), r]) }
+  const groups = [...byPhone.entries()].filter(([k, list]) => !arrived.some((r) => 'p' + digitsOf(r.recipient_phone) === k && at(r) > at(list[list.length - 1])))
+  const state = rows.length === 0 ? 'untested'
+    : failed.length === 0 && arrived.length === 0 ? 'unconfirmed'
+      : failed.length > 0 && (arrived.length === 0 || (!recovered && isOurs(last!.error_code))) ? 'failing'
+        : groups.length > 0 ? 'partial' : 'ok'
+  return { state, attempts: rows.length, delivered: arrived.length, failed: failed.length, customers: groups.length, last_error: last?.error_message ?? null, last_error_code: last?.error_code ?? null }
+}
+const limit = (v: string, n: number) => { const a = [...v]; return a.length <= n ? v : a.slice(0, n).join('').trimEnd() + '...' }
+/** WhatsAppHealth::alertFor */
+export function alertFor(d: Awaited<ReturnType<typeof delivery>>, locale: string) {
+  if (d.state !== 'failing') return null
+  const ours = isOurs(d.last_error_code)
+  const e = limit(String(d.last_error ?? '—'), 90)
+  const f = (t: string) => tr(locale, t).replaceAll(':n', String(d.failed)).replaceAll(':e', e)
+  return { level: 'danger', ours, count: d.failed, text: ours ? f('لم تصل :n رسالة إلى زبائنك — العطب عند أبعاد لا عندك، ونحن نعالجه. (:e)') : d.delivered === 0 ? f('لم تصل أيٌّ من :n رسالة إلى زبائنك — قد يكون الربط بواتساب قائمًا والتسليمُ لا ينجح. راجع أرقام الزبائن. (:e)') : f('لم تصل :n رسالة إلى زبائنك — راجع أرقام الزبائن. (:e)') }
+}
+
 // ───────── الجاهزيّة (WhatsAppFeature::readiness) ─────────
-const step = (locale: string, key: string, label: string, done: boolean, o: { detail?: string | null; fix?: string | null; theirs?: boolean } = {}) =>
-  ({ key, label: tr(locale, label), done, detail: done ? (o.detail ?? null) : null, fix: done ? null : o.fix == null ? null : tr(locale, o.fix), theirs: o.theirs ?? false })
+const step = (locale: string, key: string, label: string, done: boolean, o: { detail?: string | null; fix?: string | null; fixRaw?: string | null; theirs?: boolean } = {}) =>
+  ({ key, label: tr(locale, label), done, detail: done ? (o.detail ?? null) : null, fix: done ? null : o.fixRaw !== undefined ? o.fixRaw : o.fix == null ? null : tr(locale, o.fix), theirs: o.theirs ?? false })
 export async function readiness(b: R, locale: string) {
   const bid = Number(b.id)
   const mode = await effectiveMode(b), own = mode === OWN
@@ -131,8 +167,17 @@ export async function readiness(b: R, locale: string) {
       theirs: !own,
     }))
   }
-  // WhatsAppHealth::delivery: خطوة «رسائلك تصل زبائنك» تظهر متى وُجدت محاولة خروج خلال 24 ساعة — غير منقولة
-  if ((await db.query(`select 1 from whatsapp_messages where business_id = $1 and direction = 'outbound' and created_at >= ${NOW} - interval '24 hours' and status in ('sent','delivered','read','failed') limit 1`, [bid])).rowCount) throw new NotPorted('WhatsAppHealth::delivery (outbound attempts in the last 24h)')
+  // WhatsAppHealth::delivery — «رسائلك تصل زبائنك»: تظهر متى وُجدت محاولة خروج خلال 24 ساعة
+  const d = await delivery(bid)
+  if (d.state !== 'untested') {
+    const alert = alertFor(d, locale)
+    const sub = (t: string, m: Record<string, string | number>) => Object.entries(m).reduce((a, [k, v]) => a.replaceAll(':' + k, String(v)), tr(locale, t))
+    steps.push(step(locale, 'delivery', 'رسائلك تصل زبائنك', d.state === 'ok' || d.state === 'partial', {
+      detail: d.state === 'partial' ? sub('واتساب يعمل — وصلت :n رسالة، ولم تصل :f رسالة إلى :c عميل. التفاصيل أدناه.', { n: d.delivered, f: d.failed, c: d.customers }) : sub('تأكّد وصول :n من :t في آخر يوم.', { n: d.delivered, t: d.attempts }),
+      fixRaw: d.state === 'unconfirmed' ? sub('خرجت :n رسالة ولم يؤكّد واتساب تسليم أيٍّ منها بعد — لا تُعدّ واصلةً قبل تأكيده.', { n: d.attempts }) : (alert?.text ?? null),
+      theirs: d.state === 'unconfirmed' || Boolean(alert?.ours),
+    }))
+  }
   const blocked = await blockReason(b)
   const started = (await settingOf(bid, 'wa_setup_started')) ?? '0'
   return { connected: started === '1' || (blocked === null && connected) || (await forBusiness(bid)) !== null, ready: blocked === null && steps.every((s) => s.done === true), steps }
@@ -170,13 +215,43 @@ export async function markRead(chat: R, user: R) {
 
 const preview = (text: string | null) => { const t = phpTrim(String(text ?? '').replace(/\s+/gu, ' ')); return [...t].length > 190 ? [...t].slice(0, 189).join('') + '…' : t }
 const noticeLabel = (locale: string, e: string) => tr(locale, C.EVENT_LABELS[e] ?? e)
-/** تحقّق: رسالة إشعارٍ تُعرض في الصندوق — ما لا يُنقل منها يرمي */
-function assertNotice(m: R) {
-  if (m.order_id !== null || m.customer_invoice_id !== null) throw new NotPorted('notice bound to an order/invoice (subject label+url)')
-  if (m.status === 'failed') throw new NotPorted('failed notice (WhatsAppHealth::isOurs/explain)')
-  if (m.error_code !== null && m.error_code !== undefined) throw new NotPorted('notice with error_code (WhatsAppStatus::reason)')
+const filled = (v: any) => v !== null && v !== undefined && String(v).trim() !== ''
+/** WhatsAppHealth::explain */
+function explain(locale: string, code: string | null): string | null {
+  if (code === null) return null
+  if (phpTrim(code) === '131026') return tr(locale, 'تعذّر تسليم الرسالة إلى هذا الرقم. قد يكون الرقم لا يستخدم واتساب أو لا يستطيع استقبال الرسائل حاليًا. تحقّق من الرقم أو تواصل مع العميل بطريقة أخرى.')
+  if (isOurs(code)) return tr(locale, 'عطبٌ في ربط واتساب لدى أبعاد لا في رقم العميل — ونحن نعالجه.')
+  return null
 }
-const noticePreview = (locale: string, m: R) => preview(m.body_snapshot !== null && String(m.body_snapshot).trim() !== '' ? String(m.body_snapshot) : noticeLabel(locale, m.event_type))
+/** WhatsAppLog::subject — الطلب أو الفاتورة (الرابط مطلق كما route()) */
+async function subjectOf(m: R, origin: string): Promise<{ label: string; url: string; kind: 'order' | 'invoice' } | null> {
+  if (m.order_id !== null && m.order_id !== undefined) {
+    const o = (await db.query('select number from orders where id = $1', [m.order_id])).rows[0]
+    if (o) return { label: '#' + o.number, url: `${origin}/admin/orders/${encodeURIComponent(String(o.number))}`, kind: 'order' }
+  }
+  if (m.customer_invoice_id !== null && m.customer_invoice_id !== undefined) {
+    const i = (await db.query('select id, number from customer_invoices where id = $1', [m.customer_invoice_id])).rows[0]
+    if (i) return { label: 'فاتورة ' + i.number, url: `${origin}/admin/customer-invoices/${i.id}`, kind: 'invoice' }
+  }
+  return null
+}
+/** WhatsAppLog::row (ما تحتاجه فقّاعة الإشعار في الصندوق) */
+async function noticeRow(m: R, locale: string, origin: string) {
+  const failed = m.status === 'failed'
+  const sub = await subjectOf(m, origin)
+  const event = noticeLabel(locale, m.event_type)
+  const label = sub ? (m.order_id !== null && sub.kind === 'order' ? sub.label : tr(locale, 'فاتورة') + ' ' + String(sub.label).replace(/^فاتورة /, '')) : null
+  const skip = m.error_code !== null && m.error_code !== undefined && C.SKIP_REASONS[phpTrim(String(m.error_code))] !== undefined ? tr(locale, C.SKIP_REASONS[phpTrim(String(m.error_code))]) : null
+  const hasBody = filled(m.body_snapshot)
+  return {
+    event, status: m.status, status_label: tr(locale, C.STATUS_LABELS[m.status] ?? m.status),
+    reason: skip ?? (failed && !isOurs(m.error_code ?? null) ? explain(locale, m.error_code ?? null) : null),
+    error: failed ? m.error_message : null, ours: failed ? isOurs(m.error_code ?? null) : null,
+    subject: sub ? { label: label!, url: sub.url } : null, subject_kind: sub ? sub.kind : null,
+    body: hasBody ? String(m.body_snapshot) : null, summary: hasBody ? null : (label ? `${event} — ${label}` : event),
+  }
+}
+const noticePreview = async (locale: string, m: R) => { const r = await noticeRow(m, locale, ''); return preview(r.body ?? r.summary) }
 
 export async function page(b: R, user: R, qRaw: string, filter: string | null, pageNo: number, locale: string, origin = '') {
   const bid = Number(b.id)
@@ -227,9 +302,8 @@ export async function page(b: R, user: R, qRaw: string, filter: string | null, p
     }
     const m = notices.get(Number(row.message_id))
     if (!m) continue
-    assertNotice(m)
     const at = (await db.query(`select ${f('$1::timestamp')} t`, [m.created_at instanceof Date ? m.created_at.toISOString().slice(0, 19).replace('T', ' ') : m.created_at])).rows[0].t
-    items.push({ id: null, key: 'm' + m.id, url: `${base}/admin/whatsapp-inbox/from/${m.id}`, name: (m.customer_id !== null ? names.get(Number(m.customer_id)) : undefined) ?? null, phone: String(m.recipient_phone), at, preview: noticePreview(locale, m), direction: 'out', unread: 0, source: m.source_mode })
+    items.push({ id: null, key: 'm' + m.id, url: `${base}/admin/whatsapp-inbox/from/${m.id}`, name: (m.customer_id !== null ? names.get(Number(m.customer_id)) : undefined) ?? null, phone: String(m.recipient_phone), at, preview: await noticePreview(locale, m), direction: 'out', unread: 0, source: m.source_mode })
   }
   return { items, total, per, last, pageNo }
 }
@@ -239,14 +313,13 @@ export async function openFromNotice(b: R, messageId: number, locale: string): P
   const shown = C.SHOWN.map((s) => `'${s}'`).join(',')
   const m = (await db.query(`select * from whatsapp_messages where business_id = $1 and direction = 'outbound' and recipient_phone is not null and sender_phone_number_id is not null and status in (${shown}) and id = $2`, [b.id, messageId])).rows[0]
   if (!m) return null
-  assertNotice(m)
   // WhatsAppPhone::normalize: أرقام فقط (بدون + ولا صفر بادئ للمحليّة) — الرقم المخزَّن أصلًا مطبَّع في بيانات الاختبار؛ غيره غير منقول
   const phone = String(m.recipient_phone)
   if (!/^\d{8,15}$/.test(phone)) throw new NotPorted('WhatsAppPhone::normalize of a non-canonical recipient phone')
   const existing = (await db.query('select * from whatsapp_chats where business_id = $1 and phone_number_id = $2 and customer_phone = $3 limit 1', [b.id, String(m.sender_phone_number_id), phone])).rows[0]
   if (existing) return existing
   const customer = m.customer_id ?? (await customerFor(Number(b.id), phone))
-  const r = await db.query(`insert into whatsapp_chats (business_id, phone_number_id, customer_phone, whatsapp_connection_id, source_mode, last_preview, last_direction, customer_id, created_at, updated_at) values ($1,$2,$3,$4,$5,$6,'out',$7, date_trunc('second', ${NOW}), date_trunc('second', ${NOW})) on conflict do nothing returning *`, [b.id, String(m.sender_phone_number_id), phone, m.whatsapp_connection_id, m.source_mode, noticePreview(locale, m), customer])
+  const r = await db.query(`insert into whatsapp_chats (business_id, phone_number_id, customer_phone, whatsapp_connection_id, source_mode, last_preview, last_direction, customer_id, created_at, updated_at) values ($1,$2,$3,$4,$5,$6,'out',$7, date_trunc('second', ${NOW}), date_trunc('second', ${NOW})) on conflict do nothing returning *`, [b.id, String(m.sender_phone_number_id), phone, m.whatsapp_connection_id, m.source_mode, await noticePreview(locale, m), customer])
   return r.rows[0] ?? (await db.query('select * from whatsapp_chats where business_id = $1 and phone_number_id = $2 and customer_phone = $3 limit 1', [b.id, String(m.sender_phone_number_id), phone])).rows[0]
 }
 /** WhatsAppInbox::customerFor — عميلٌ واحد بالرقم المطبَّع نفسه (آخر 4 أرقام ثمّ تطبيع كامل) */
@@ -291,11 +364,11 @@ export async function thread(chat: R, before: number | null, locale: string, ori
   if (lower !== null) { nargs.push(lower); ncond += ` and created_at >= $${nargs.length}` }
   if (upper !== null) { nargs.push(upper); ncond += ` and created_at < $${nargs.length}` }
   const nrows = (await db.query(`select n.*, extract(epoch from n.created_at at time zone '${TZ}')::bigint as ts, ${f('n.created_at')} as at_f, ${f('n.created_at', 'HH24:MI')} as time_f from whatsapp_messages n where business_id = $1 and direction = 'outbound' and recipient_phone = $2 and status in (${shown}) and ${chat.source_mode === OWN ? "source_mode = 'business_own' and sender_phone_number_id = $3" : "source_mode = 'abaad_shared' and whatsapp_connection_id = $3"}${ncond} order by id desc limit ${C.INBOX.NOTICES_PER_PAGE}`, nargs)).rows
-  const notices = nrows.map((m: R) => {
-    assertNotice(m)
-    const hasBody = m.body_snapshot !== null && String(m.body_snapshot) !== ''
-    return { kind: 'notice', key: 'n' + m.id, ts: Number(m.ts), order: 0, id: Number(m.id), at: m.at_f, time: m.time_f, event: noticeLabel(locale, m.event_type), status: m.status, status_label: tr(locale, C.STATUS_LABELS[m.status] ?? m.status), reason: null, error: null, ours: null, subject: null, subject_kind: null, body: hasBody ? String(m.body_snapshot) : null, summary: hasBody ? null : noticeLabel(locale, m.event_type) }
-  })
+  const notices: R[] = []
+  for (const m of nrows) {
+    const r = await noticeRow(m, locale, origin)
+    notices.push({ kind: 'notice', key: 'n' + m.id, ts: Number(m.ts), order: 0, id: Number(m.id), at: m.at_f, time: m.time_f, event: r.event, status: r.status, status_label: r.status_label, reason: r.reason, error: r.error, ours: r.ours, subject: r.subject, subject_kind: r.subject_kind, body: r.body, summary: r.summary })
+  }
   const items = [...rows.map(bubble), ...notices].sort((a: R, b: R) => a.ts - b.ts || a.order - b.order || a.id - b.id)
   return { messages: items, has_more: more, before: more ? Number(rows[rows.length - 1].id) : null }
 }

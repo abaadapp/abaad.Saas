@@ -1,5 +1,5 @@
 // T11 — مقارنة الإشعارات (webhooks/whatsapp) وصندوق المحادثات بين Laravel المرجعيّ وAdonisJS. كلّ شيء محلّيّ واصطناعيّ، ولا اتّصال خارجيّ.
-import { check, both, http, snap, restore, delta, q, L, N, IDS, SECRET, VERIFY, OWN_SECRET, OWN_VERIFY, OWN_KEY, sign, finish, results, pageBoth, jarOf } from './lib.mjs'
+import { check, both, http, snap, restore, delta, q, L, N, IDS, SECRET, VERIFY, OWN_SECRET, OWN_VERIFY, OWN_KEY, sign, finish, results, groups, pageBoth, jarOf } from './lib.mjs'
 import { send as sendJson } from '../t2/lib.mjs'
 import { writeFileSync, readFileSync } from 'node:fs'
 import { createHmac } from 'node:crypto'
@@ -230,6 +230,43 @@ if (ONLY.includes('E')) {
   await both('E-empty', 'signed_request بمفتاحٍ فارغ ⇒ 400', post('/webhooks/instagram/deletion', 'signed_request=' + encodeURIComponent(sr), { ctype: 'application/x-www-form-urlencoded', sig: null }), { wantWrites: false, expect: 400 })
 }
 
+// ───── D: صحّة التسليم (WhatsAppHealth::delivery) — حالات الجاهزيّة الستّ في فهرس الصندوق ─────
+if (on('D')) {
+  const base = await snap()
+  const M = IDS.conn
+  const A = (...ids) => ids.map((k) => M[k])
+  const keepOnly = (...keys) => q(`delete from whatsapp_messages where business_id = 1 and not (id = any($1::bigint[]))`, [A(...keys)])
+  const ago = (id, col, hours) => q(`update whatsapp_messages set ${col} = (now() at time zone 'Asia/Muscat') - interval '${hours} hours' where id = $1`, [M[id]])
+  const scenarios = [
+    ['untested: لا محاولات', () => q('delete from whatsapp_messages where business_id = 1')],
+    ['unconfirmed: خرجت ولم يُؤكَّد', () => keepOnly('m_sent')],
+    ['ok: وصلت كلّها', () => keepOnly('m_delivered', 'm_read', 'm_sent')],
+    ['failing: فشلٌ بلا وصول (رقم زبون)', () => keepOnly('m_failed')],
+    ['failing: عطبٌ عند أبعاد بلا وصول', () => keepOnly('m_failed_ours')],
+    ['partial: فشل رقمٍ بعد وصولٍ لغيره', () => keepOnly('m_delivered', 'm_failed')],
+    ['failing: عطبٌ عند أبعاد بعد وصول', () => keepOnly('m_delivered', 'm_failed_ours')],
+    ['partial: وصولٌ بعد العطب عند أبعاد (تعافٍ)', async () => { await keepOnly('m_delivered', 'm_failed_ours'); await ago('m_failed_ours', 'failed_at', 5) }],
+    ['ok: وصلت رسالةٌ لنفس العميل بعد الفشل', async () => { await keepOnly('m_failed', 'm_read'); await q('update whatsapp_messages set recipient_phone = $2 where id = $1', [M.m_read, '96890000005']); await ago('m_failed', 'failed_at', 2) }],
+    ['فشلٌ ثانٍ لنفس الرقم (عدّ عميلٍ واحد)', async () => { await keepOnly('m_failed', 'm_failed_ours', 'm_delivered'); await q('update whatsapp_messages set recipient_phone = $2 where id = $1', [M.m_failed_ours, '96890000005']) }],
+  ]
+  try {
+    for (const [name, prep] of scenarios) {
+      await restore(base); await prep()
+      for (const loc of ['ar', 'en']) {
+        await q('update users set locale = $2 where email = $1', ['admin_a@poc.test', loc])
+        await pageBoth('D-delivery', `${name} (${loc})`, 'admin_a', '/admin/whatsapp-inbox', { may501: true, modes: [false] })
+      }
+    }
+    // الإشعارات المرتبطة بطلب/فاتورة/الفاشلة تظهر في خيط المحادثة وفي القائمة
+    await restore(base)
+    await pageBoth('D-notices', 'خيط محادثةٍ فيها إشعارات (أ١)', 'admin_a', `/admin/whatsapp-inbox?c=${IDS.chat.a1}`, { may501: true, modes: [false] })
+    await pageBoth('D-notices', 'older', 'admin_a', `/admin/whatsapp-inbox/${IDS.chat.a1}/older`, { json: true })
+    await pageBoth('D-notices', 'فتح محادثة من إشعارٍ بطلب', 'admin_a', `/admin/whatsapp-inbox/from/${IDS.conn.m_sent}`, { may501: true, modes: [false] })
+    await pageBoth('D-notices', 'فتح محادثة من إشعارٍ فاشل', 'admin_a', `/admin/whatsapp-inbox/from/${IDS.conn.m_failed}`, { may501: true, modes: [false] })
+    await pageBoth('D-notices', 'فتح محادثة من إشعارٍ فاشل (عطب أبعاد)', 'admin_a', `/admin/whatsapp-inbox/from/${IDS.conn.m_failed_ours}`, { may501: true, modes: [false] })
+  } finally { await q('update users set locale = null where email = $1', ['admin_a@poc.test']); await restore(base) }
+}
+
 // ───── C: التزامن — التسليم المكرّر بالتوازي ينتهي إلى الحالة نفسها ─────
 if (on('C')) {
   const P = '/webhooks/whatsapp'
@@ -246,13 +283,12 @@ if (on('C')) {
 // ───── صندوق المحادثات: يُهيَّأ بحيث تكون رسائل الإشعارات أقدم من يومين (صحّة التسليم 24س غير منقولة ⇒ 501) ─────
 const A1 = IDS.chat.a1, A2 = IDS.chat.a2, B1 = IDS.chat.b1
 async function inboxState() {
-  await q("update whatsapp_messages set created_at = created_at - interval '2 days'")
-  await q("update whatsapp_messages set updated_at = updated_at - interval '2 days'")
-  await q('delete from whatsapp_messages where id = $1', [IDS.conn.m_failed])
+  // لا إزاحة لـcreated_at: صحّة التسليم (WhatsAppHealth::delivery) منقولة، فالحالة الطازجة تُقارَن كما هي
+  if (process.env.T11_SHIFT === '1') { await q("update whatsapp_messages set created_at = created_at - interval '2 days', updated_at = updated_at - interval '2 days'"); await q('delete from whatsapp_messages where id = $1', [IDS.conn.m_failed]) }
 }
 const setLevel = (email, lv) => q('update users set whatsapp_inbox = $2 where email = $1', [email, lv])
 
-if (on('I') || on('A') || on('R')) {
+if (on('I') || on('A') || on('R')) {  // (D مستقلّة: تُهيّئ حالتها بنفسها)
   const base = await snap()
   await inboxState()
   const keepEnabled = (await q('select whatsapp_enabled from businesses where id = 1'))[0].whatsapp_enabled

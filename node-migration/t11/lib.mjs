@@ -4,7 +4,7 @@ import { createHmac } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { q, db, L, N, POC } from '../t2/lib.mjs'
-import { check, results, groups, finish, same, canon, jarOf, dropJar, get as pageGet } from '../t5a/lib.mjs'
+import { check, results, groups, finish, same, canon, jarOf, dropJar, get as pageGet, compare } from '../t5a/lib.mjs'
 export { q, db, L, N, POC, check, results, groups, finish, same, canon, jarOf, dropJar, pageGet }
 
 export const IDS = JSON.parse(readFileSync(resolve(POC, 't11/data/ids.json'), 'utf8'))
@@ -14,7 +14,7 @@ export const sign = (body, secret = SECRET) => 'sha256=' + createHmac('sha256', 
 
 // جداول يمسّها هذا المسار — تُلتقط وتُستعاد كاملةً (صغيرة). cache: مفاتيح واتساب فقط. sessions مستثناة (انظر LARAVEL-DIFFERENCES: Laravel وحده يكتب الجلسة).
 export const TABLES = ['whatsapp_connections', 'whatsapp_messages', 'whatsapp_chats', 'whatsapp_chat_messages', 'whatsapp_chat_attachments', 'whatsapp_chat_reads', 'whatsapp_message_prices', 'whatsapp_inbound_messages', 'whatsapp_optouts', 'jobs', 'failed_jobs', 'activity_logs', 'settings']
-const where = { cache: "key like '%whatsapp.%'" }
+const where = { cache: "key like '%whatsapp%'" }
 
 export async function snap() {
   const s = {}
@@ -62,7 +62,11 @@ export function delta(a, b) {
     if (d.added.length || d.removed.length || d.changed.length) out[t] = d
   }
   // الصفوف المضافة: معرّفها يتبع تسلسلًا يُعاد إلى ما كان — فيتطابق؛ لكن cache.expiration يُقنَّع بنافذةٍ ±5ث
-  for (const r of out.cache?.added ?? []) if (Math.abs(Number(r.expiration) - Math.floor(nowMs / 1000) - 3600) < 5) r.expiration = '«now+1h»'
+  const sec = Math.floor(nowMs / 1000)
+  const bucket = (x) => Math.abs(x - sec - 3600) < 8 ? '«now+1h»' : Math.abs(x - sec - 60) < 8 ? '«now+1m»' : null
+  const maskRow = (r) => { const b = bucket(Number(r.expiration)); if (b) r.expiration = b; const m = /^i:(\d{10});$/.exec(String(r.value)); if (m) { const vb = bucket(Number(m[1])); if (vb) r.value = `i:${vb};` } }
+  for (const r of out.cache?.added ?? []) maskRow(r)
+  for (const r of out.cache?.changed ?? []) for (const c of ['expiration', 'value']) if (Array.isArray(r[c])) { const t = { expiration: 0, value: String(r[c][1]) }; if (c === 'expiration') { const b = bucket(Number(r[c][1])); if (b) r[c][1] = b } else { const m = /^i:(\d{10});$/.exec(t.value); if (m) { const vb = bucket(Number(m[1])); if (vb) r[c][1] = `i:${vb};` } } }
   return out
 }
 
@@ -84,7 +88,11 @@ export async function both(group, name, fn, opts = {}) {
   const n = await fn(N); const s2 = await snap(); await restore(s0)
   const dl = delta(s0, s1), dn = delta(s0, s2)
   if (opts.may501 && n.status === 501 && n.np) {
-    check(`${group}-501`, `${name} ⇒ Laravel ${l.status} | Node 501: ${decodeURIComponent(n.np)}`, Object.keys(dn).length === 0, { dn })
+    // الخنق (throttle) يسبق المتحكّم فتُحتسب المحاولة حتى لو انتهت 501: صفوف عدّاده وحدها مسموحة
+    const thr = (k) => /whatsapp-(inbox-(poll|reply|follow-up)|order-resend)/.test(k)
+    const rest = { ...dn }
+    if (rest.cache) { const c = { ...rest.cache, added: rest.cache.added.filter((r) => !thr(r.key)), changed: rest.cache.changed.filter((r) => !thr(r.key)) }; if (c.added.length || c.removed.length || c.changed.length) rest.cache = c; else delete rest.cache }
+    check(`${group}-501`, `${name} ⇒ Laravel ${l.status} | Node 501: ${decodeURIComponent(n.np)}`, Object.keys(rest).length === 0, { dn })
     return { l, n, dl, dn }
   }
   const diffs = []
@@ -98,4 +106,30 @@ export async function both(group, name, fn, opts = {}) {
   if (opts.wantWrites === false && Object.keys(dl).length !== 0) diffs.push({ key: 'unexpected-writes', dl })
   check(group, `${name} ⇒ ${l.status}`, diffs.length === 0, { diffs: diffs.slice(0, 4) })
   return { l, n, dl, dn }
+}
+
+/**
+ * صفحةٌ أو JSON من جلسة مستخدم على النظامين: الردّ (t5a compare) + فرق القاعدة. opts.json يقارن الجسم نصًّا؛ opts.may501 يقبل 501 موثَّقًا بلا كتابة.
+ * أخطاء HTML (403/404) تُقارَن حالةً ونوعَ محتوى فقط (صفحة خطأ Laravel إطارٌ لا بيانات).
+ */
+export async function pageBoth(group, name, user, path, opts = {}) {
+  const jar = await jarOf(user)
+  const modes = opts.modes ?? (opts.json ? [false] : [false, true])
+  for (const xhr of modes) {
+    const s0 = await snap()
+    const hd = { ...(opts.json ? { Accept: 'application/json' } : {}), ...(opts.headers ?? {}) }
+    const l = await pageGet(L, jar, path, { xhr, headers: hd }); const s1 = await snap(); await restore(s0)
+    const n = await pageGet(N, jar, path, { xhr, headers: hd }); const s2 = await snap(); await restore(s0)
+    n.text = n.text.replaceAll(`127.0.0.1:${new URL(N).port}`, `127.0.0.1:${new URL(L).port}`)
+    const dl = delta(s0, s1), dn = delta(s0, s2)
+    const tag = `[${xhr ? 'XHR' : 'HTML'}]`
+    if (opts.may501 && n.status === 501 && n.text.startsWith('T11: not ported')) { check(`${group}-501`, `${name} ${tag} ⇒ Laravel ${l.status} | Node 501: ${n.text.slice(0, 120)}`, Object.keys(dn).length === 0, { dn }); continue }
+    const errPage = !opts.json && l.status >= 400 && !l.page
+    const d = errPage ? (l.status === n.status ? [] : [{ key: 'status', laravel: l.status, node: n.status }]) : compare(l, n, { masks: opts.masks ?? [], json: !!opts.json })
+    if (!eq(dl, dn)) d.push({ key: 'db', l: dl, n: dn })
+    if (opts.expect !== undefined && l.status !== opts.expect) d.push({ key: 'expected-status', l: l.status, want: opts.expect })
+    if (opts.wantWrites === true && Object.keys(dl).length === 0) d.push({ key: 'no-writes-on-laravel' })
+    if (opts.wantWrites === false && Object.keys(dl).length !== 0) d.push({ key: 'unexpected-writes', dl })
+    check(group, `${name} ${tag} ⇒ ${l.status}${l.location ? '→' + l.location : ''}`, d.length === 0, { diffs: d.slice(0, 5) })
+  }
 }

@@ -29,7 +29,7 @@ export function verifySignature(header: string | null | undefined, raw: Buffer, 
   return hashEquals(expected, header)
 }
 
-const CACHE_PREFIX = (() => {
+export const CACHE_PREFIX = (() => {
   const p = laravelEnv('CACHE_PREFIX', '')
   if (p !== '') return p
   return laravelEnv('APP_NAME', 'laravel').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') + '-cache-'

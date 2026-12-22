@@ -1,5 +1,6 @@
 // T11 — مقارنة الإشعارات (webhooks/whatsapp) وصندوق المحادثات بين Laravel المرجعيّ وAdonisJS. كلّ شيء محلّيّ واصطناعيّ، ولا اتّصال خارجيّ.
-import { check, both, http, snap, restore, delta, q, L, N, IDS, SECRET, VERIFY, OWN_SECRET, OWN_VERIFY, OWN_KEY, sign, finish, results } from './lib.mjs'
+import { check, both, http, snap, restore, delta, q, L, N, IDS, SECRET, VERIFY, OWN_SECRET, OWN_VERIFY, OWN_KEY, sign, finish, results, pageBoth, jarOf } from './lib.mjs'
+import { send as sendJson } from '../t2/lib.mjs'
 import { writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { POC } from './lib.mjs'
@@ -172,6 +173,112 @@ if (on('C')) {
   await both('C-concurrent', '٢٠ تسليمًا مكرّرًا لحالةٍ واحدة', burst(Array(20).fill(b1)), { wantWrites: true })
   await both('C-concurrent', '٢٠ تسليمًا بحالتين متعاكستين الترتيب (delivered/read)', burst([...Array(10).fill(b1), ...Array(10).fill(b2)]), { wantWrites: true })
   await both('C-concurrent', '٢٠ تسليمًا لرقمٍ مجهول: صفّ cache واحد', burst(Array(20).fill(b3)), { wantWrites: true })
+}
+
+
+// ───── صندوق المحادثات: يُهيَّأ بحيث تكون رسائل الإشعارات أقدم من يومين (صحّة التسليم 24س غير منقولة ⇒ 501) ─────
+const A1 = IDS.chat.a1, A2 = IDS.chat.a2, B1 = IDS.chat.b1
+async function inboxState() {
+  await q("update whatsapp_messages set created_at = created_at - interval '2 days'")
+  await q("update whatsapp_messages set updated_at = updated_at - interval '2 days'")
+  await q('delete from whatsapp_messages where id = $1', [IDS.conn.m_failed])
+}
+const setLevel = (email, lv) => q('update users set whatsapp_inbox = $2 where email = $1', [email, lv])
+
+if (on('I') || on('A') || on('R')) {
+  const base = await snap()
+  await inboxState()
+  const keepEnabled = (await q('select whatsapp_enabled from businesses where id = 1'))[0].whatsapp_enabled
+  try {
+    if (on('I')) {
+      const U = 'admin_a'
+      await pageBoth('I-read', 'الفهرس', U, '/admin/whatsapp-inbox', { may501: true })
+      await pageBoth('I-read', 'الفهرس + c=محادثة أ١ (يكتب chat_reads)', U, `/admin/whatsapp-inbox?c=${A1}`, { may501: true, wantWrites: true })
+      await pageBoth('I-read', 'c=محادثة خارج النافذة', U, `/admin/whatsapp-inbox?c=${A2}`, { may501: true })
+      await pageBoth('I-read', 'c=محادثة متجر آخر ⇒ لا تُفتح', U, `/admin/whatsapp-inbox?c=${B1}`, { may501: true })
+      await pageBoth('I-read', 'c غير موجودة', U, '/admin/whatsapp-inbox?c=999999', { may501: true })
+      await pageBoth('I-read', 'c نصٌّ', U, '/admin/whatsapp-inbox?c=abc', { may501: true })
+      await pageBoth('I-read', 'c بأرقام عربيّة', U, `/admin/whatsapp-inbox?c=${String(A1).replace(/\d/g, (d) => '٠١٢٣٤٥٦٧٨٩'[d])}`, { may501: true })
+      await pageBoth('I-read', 'f=unread', U, '/admin/whatsapp-inbox?f=unread', { may501: true })
+      await pageBoth('I-read', 'q=رقم', U, '/admin/whatsapp-inbox?q=96891110001', { may501: true })
+      await pageBoth('I-read', 'q=اسم', U, `/admin/whatsapp-inbox?q=${encodeURIComponent('زبون')}`, { may501: true })
+      await pageBoth('I-read', 'q بأرقام عربيّة', U, `/admin/whatsapp-inbox?q=${encodeURIComponent('٩٦٨٩١١١٠٠٠١')}`, { may501: true })
+      await pageBoth('I-read', 'q فارغ + page=2', U, '/admin/whatsapp-inbox?q=&page=2', { may501: true })
+      await pageBoth('I-read', 'page=abc', U, '/admin/whatsapp-inbox?page=abc', { may501: true })
+      await pageBoth('I-read', 'مفتاح بأقواس', U, '/admin/whatsapp-inbox?q[]=x', { may501: true })
+      for (const loc of ['en', 'ar']) {
+        await q("update users set locale = $2 where email = $1", [`${U}@poc.test`, loc])
+        await pageBoth('I-lang', `الفهرس (${loc})`, U, `/admin/whatsapp-inbox?c=${A1}`, { may501: true })
+        await pageBoth('I-lang', `مسار 403 (${loc})`, 'sales_a', '/admin/whatsapp-inbox', { expect: 403 })
+      }
+      await q("update users set locale = null where email = $1", [`${U}@poc.test`])
+      await pageBoth('I-poll', 'poll', U, '/admin/whatsapp-inbox/poll', { json: true })
+      await pageBoth('I-older', 'older', U, `/admin/whatsapp-inbox/${A1}/older`, { json: true })
+      await pageBoth('I-older', 'older?before', U, `/admin/whatsapp-inbox/${A1}/older?before=${IDS.cm.a_in2}`, { json: true })
+      await pageBoth('I-older', 'older?before=abc', U, `/admin/whatsapp-inbox/${A1}/older?before=abc`, { json: true })
+      await pageBoth('I-older', 'older محادثة متجر آخر ⇒ 404', U, `/admin/whatsapp-inbox/${B1}/older`, { json: true, expect: 404 })
+      await pageBoth('I-older', 'older غير موجودة ⇒ 404', U, '/admin/whatsapp-inbox/999999/older', { json: true, expect: 404 })
+      await pageBoth('I-open', 'from/رسالة إشعار (firstOrCreate)', U, `/admin/whatsapp-inbox/from/${IDS.conn.m_sent}`, { may501: true, modes: [false] })
+      await pageBoth('I-open', 'from/رسالة متجر آخر ⇒ 404', U, `/admin/whatsapp-inbox/from/${IDS.conn.m_b}`, { modes: [false], expect: 404 })
+      await pageBoth('I-open', 'from/غير موجودة ⇒ 404', U, '/admin/whatsapp-inbox/from/999999', { modes: [false], expect: 404 })
+      await pageBoth('I-attach', 'مرفق صورة', U, `/admin/whatsapp-inbox/attachments/${IDS.att.a}`, { json: true })
+      await pageBoth('I-attach', 'مرفق متجر آخر ⇒ 404', U, `/admin/whatsapp-inbox/attachments/${IDS.att.b}`, { json: true, expect: 404 })
+      await pageBoth('I-attach', 'مرفق غير موجود ⇒ 404', U, '/admin/whatsapp-inbox/attachments/999999', { json: true, expect: 404 })
+    }
+    if (on('A')) {
+      const R = [['index', '/admin/whatsapp-inbox'], ['poll', '/admin/whatsapp-inbox/poll'], ['older', `/admin/whatsapp-inbox/${A1}/older`], ['open', `/admin/whatsapp-inbox/from/${IDS.conn.m_sent}`], ['attachment', `/admin/whatsapp-inbox/attachments/${IDS.att.a}`]]
+      // أدوار وصلاحيات الصندوق: مالك، مدير بلا صلاحية، مدير بمستوى view، بمستوى reply، ومحاسب؛ ومستخدم المنصّة
+      for (const [who, lv] of [['manager_a', null], ['manager_a', 'view'], ['manager_a', 'reply'], ['accountant_a', null], ['sales_a', 'view'], ['sales_a', null]]) {
+        await setLevel(`${who}@poc.test`, lv)
+        for (const [n, path] of R) await pageBoth('A-may', `${n} · ${who}/${lv}`, who, path, { may501: true, modes: n === 'index' ? [false, true] : [false], json: n === 'poll' || n === 'older' || n === 'attachment' })
+        await setLevel(`${who}@poc.test`, null)
+      }
+      for (const who of ['super', 'psales']) for (const [n, path] of R.slice(0, 2)) await pageBoth('A-may', `${n} · ${who}`, who, path, { modes: [false] })
+      // لا جلسة
+      for (const [n, path] of R) {
+        const f = async (b) => { const r = await fetch(b + path, { redirect: 'manual', headers: n === 'poll' || n === 'older' ? { Accept: 'application/json' } : {} }); return { status: r.status, text: await r.text().then((t) => (t.startsWith('<') || t.startsWith('Redirecting') ? '' : t)), h: {}, loc: r.headers.get('location') && new URL(r.headers.get('location'), b).pathname } }
+        const [l, nn] = [await f(L), await f(N)]
+        check('A-auth', `${n} بلا جلسة`, l.status === nn.status && l.loc === nn.loc && l.text === nn.text, { l, nn })
+      }
+      // الباقة بلا واتساب ⇒ 403 وبإنهاء الإضافة ⇒ يُقارن
+      const planFeatures = (await q('select features from plans where id = 1'))[0].features
+      await q("update plans set features = '[]' where id = 1")
+      try {
+        for (const [n, path] of R) await pageBoth('A-plan', `${n} · باقةٌ بلا واتساب`, 'admin_a', path, { may501: true, modes: n === 'index' ? [false, true] : [false], json: n === 'poll' || n === 'older' || n === 'attachment' })
+      } finally { await q('update plans set features = $1 where id = 1', [typeof planFeatures === 'string' ? planFeatures : JSON.stringify(planFeatures)]) }
+      // متجر مُعطَّل واتساب ⇒ 404
+      await q('update businesses set whatsapp_enabled = false where id = 1')
+      try { for (const [n, path] of R) await pageBoth('A-off', `${n} · واتساب مغلق للمتجر`, 'admin_a', path, { may501: true, modes: [false], json: n === 'poll' || n === 'older' || n === 'attachment' }) } finally { await q('update businesses set whatsapp_enabled = $1 where id = 1', [keepEnabled]) }
+      // إرسال: الحرّاس نفسها قبل 501
+      const sends = [['reply', `/admin/whatsapp-inbox/${A1}/reply`], ['follow-up', `/admin/whatsapp-inbox/${A1}/follow-up`], ['take-over', `/admin/whatsapp-inbox/${A1}/order/take-over`], ['close', `/admin/whatsapp-inbox/${A1}/order/close`], ['resend-link', `/admin/whatsapp-inbox/${A1}/order/resend-link`], ['resend-paid', `/admin/whatsapp-inbox/${A1}/order/resend-paid`]]
+      for (const [who, lv] of [['admin_a', null], ['manager_a', null], ['manager_a', 'view'], ['manager_a', 'reply']]) {
+        await setLevel(`${who}@poc.test`, lv)
+        for (const [n, path] of sends) {
+          const jar = await jarOf(who)
+          await both('A-send', `${n} · ${who}/${lv}`, (b) => sendJson(b, 'POST', path, jar, { body: 'x' }).then((r) => ({ status: r.status, text: r.status === 501 || r.text.startsWith('<') || r.status === 403 ? '' : r.text, h: {}, np: r.status === 501 ? 'x' : null })), { may501: true })
+        }
+        await setLevel(`${who}@poc.test`, null)
+      }
+      for (const [n, path] of [sends[0], sends[3]]) { const jar = await jarOf('admin_a'); await both('A-send', `${n} · محادثة متجر آخر`, (b) => sendJson(b, 'POST', path.replace(`/${A1}/`, `/${B1}/`), jar, { body: 'x' }).then((r) => ({ status: r.status, text: r.text.startsWith('<') ? '' : r.text, h: {}, np: null })), { may501: true }) }
+    }
+    if (on('R')) {
+      // الخنق مشتركٌ في جدول cache: نتحقّق أنّ العدّاد نفسه يخدم النظامين (٦٠ طلبًا في الدقيقة لكلّ مستخدم)
+      const jar = await jarOf('admin_a')
+      const hit = async (b) => { const r = await fetch(b + '/admin/whatsapp-inbox/poll', { headers: { Cookie: jar.ck(), Accept: 'application/json' } }); await r.text(); return { s: r.status, rem: r.headers.get('x-ratelimit-remaining'), lim: r.headers.get('x-ratelimit-limit'), ra: r.headers.get('retry-after') } }
+      await q("delete from cache where key like '%whatsapp-inbox-poll%'")
+      const seq = []
+      for (let i = 0; i < 62; i++) seq.push(await hit(i % 2 ? N : L))
+      check('R-throttle', 'العدّاد مشتركٌ: ٦٠ نجاحًا ثمّ 429 مهما بدّلنا النظامين', seq.slice(0, 60).every((x) => x.s === 200) && seq[60].s === 429 && seq[61].s === 429, { first: seq.slice(58, 62) })
+      check('R-throttle', 'X-RateLimit-Remaining يتناقص مشتركًا', seq[0].rem === '59' && seq[1].rem === '58' && seq[59].rem === '0', { s: [seq[0], seq[1], seq[59]] })
+      check('R-throttle', '429: Retry-After موجبٌ ≤ 60 وLimit=60', Number(seq[60].ra) > 0 && Number(seq[60].ra) <= 60 && seq[60].lim === '60', { x: seq[60] })
+      const l429 = await fetch(L + '/admin/whatsapp-inbox/poll', { headers: { Cookie: jar.ck(), Accept: 'application/json' } }), n429 = await fetch(N + '/admin/whatsapp-inbox/poll', { headers: { Cookie: jar.ck(), Accept: 'application/json' } })
+      const lb = JSON.parse(await l429.text()), nb = JSON.parse(await n429.text())
+      check('R-throttle', 'جسم 429 متطابق (بعد إسقاط حقول وضع التصحيح كما تفعل t5a)', lb.message === nb.message && l429.status === n429.status && l429.headers.get('cache-control') === n429.headers.get('cache-control') && l429.headers.get('x-ratelimit-limit') === n429.headers.get('x-ratelimit-limit'), { lb: lb.message, nb: nb.message })
+      await q("delete from cache where key like '%whatsapp-inbox-poll%'")
+      const other = await jarOf('manager_a'); await setLevel('manager_a@poc.test', 'view')
+      try { const r = await fetch(N + '/admin/whatsapp-inbox/poll', { headers: { Cookie: other.ck(), Accept: 'application/json' } }); check('R-throttle', 'عدّاد كلّ مستخدمٍ مستقلّ', r.status === 200 && r.headers.get('x-ratelimit-remaining') === '59', { s: r.status }) } finally { await setLevel('manager_a@poc.test', null) }
+    }
+  } finally { await restore(base) }
 }
 
 const s = finish(resolve(POC, 'results', process.env.T11_OUT ?? 't11-run.json'), t0)

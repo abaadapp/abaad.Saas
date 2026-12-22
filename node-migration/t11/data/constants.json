@@ -1,0 +1,73 @@
+{
+    "EVENT_LABELS": {
+        "order_received": "استلام الطلب",
+        "order_confirmed": "تأكيد الطلب",
+        "order_ready": "جاهزية الطلب",
+        "order_out_for_delivery": "خروج الطلب للتوصيل",
+        "order_delivered": "تسليم الطلب",
+        "invoice_due_soon": "اقتراب استحقاق فاتورة",
+        "invoice_overdue": "تأخّر سداد فاتورة",
+        "invoice_paid": "إرسال الفاتورة بعد دفعها برابط الدفع",
+        "invoice_send": "إرسال الفاتورة عبر واتساب",
+        "wa_order_payment_link": "رابط دفع طلب واتساب",
+        "wa_order_paid": "تأكيد دفع طلب واتساب"
+    },
+    "STATUS_LABELS": {
+        "queued": "في الانتظار",
+        "sent": "خرجت إلى واتساب",
+        "delivered": "وصلت جهاز الزبون",
+        "read": "قرأها الزبون",
+        "failed": "لم تصل",
+        "skipped": "لم تُرسَل",
+        "quota_exceeded": "نفدت الحصّة"
+    },
+    "STATUS_TERMINAL": [
+        "failed",
+        "skipped",
+        "quota_exceeded"
+    ],
+    "SHOWN": [
+        "queued",
+        "sent",
+        "delivered",
+        "read",
+        "failed"
+    ],
+    "INBOX": {
+        "PER_PAGE": 30,
+        "THREAD_PAGE": 50,
+        "NOTICES_PER_PAGE": 200,
+        "WINDOW_HOURS": 24,
+        "FOLLOW_UP_EVENT": "inbox_followup",
+        "MAX_BODY": 4000
+    },
+    "MEDIA": {
+        "MAX_FILES": 3,
+        "MAX_KB": 10240,
+        "EXTENSIONS": [
+            "jpg",
+            "jpeg",
+            "png",
+            "webp",
+            "pdf"
+        ],
+        "INBOUND_KINDS": {
+            "image/jpeg": "image",
+            "image/png": "image",
+            "image/webp": "image",
+            "application/pdf": "document",
+            "audio/ogg": "audio",
+            "audio/mpeg": "audio",
+            "audio/aac": "audio",
+            "audio/mp4": "audio",
+            "audio/amr": "audio",
+            "video/mp4": "video",
+            "video/3gpp": "video"
+        }
+    },
+    "GUIDED_ORDERS_BUSINESSES": [
+        5
+    ],
+    "APPROVED": "APPROVED",
+    "DEFAULT_MODE": "business_own"
+}

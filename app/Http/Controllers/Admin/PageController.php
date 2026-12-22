@@ -141,10 +141,7 @@ class PageController extends Controller
                     'trend' => Demo::money($margin), 'up' => true],
             ])),
             // حركات هذا المنتج وحده، لا كل حركات المتجر — و`null` لمن لا يقرؤها
-            'movements' => $hidden ? null : array_slice(array_values(array_filter(
-                Demo::movements(),
-                fn ($m) => $m['product'] === $product['name'],
-            )), 0, 6),
+            'movements' => $hidden ? null : ($model ? Demo::movements($model, 6) : []),
             /*
              * المعرض من بابه الواحد — الرئيسية أوّلًا ثمّ ما بعدها.
              *

@@ -7,6 +7,8 @@ use App\Models\Branch;
 use App\Models\GoodsReceiptNote;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
+use App\Support\StockPurchases;
+use App\Support\SupplierBillMode;
 use App\Models\PurchaseOrderItem;
 use App\Models\Setting;
 use App\Models\Supplier;
@@ -82,7 +84,9 @@ class PurchaseOrderController extends Controller
              * الأمر ويُملأ به حقل البحث، فتفتح الصفحة على أمرٍ واحد.
              */
             'q' => Search::term($request) ?: null,
-        ]);
+        // ولمتجرٍ اختار طريقة سندات الموردين وحده: أيُّ الأوامر وُلد مع سندٍ مخزونيّ مباشر — وغيرُه لا تصله الخاصّيّة
+        ] + (SupplierBillMode::chosen((int) Demo::bid()) !== null ? ['directOrderIds' => PurchaseOrder::where('business_id', Demo::bid())
+            ->where('origin', StockPurchases::ORIGIN)->pluck('id')->map(fn ($id) => (int) $id)->values()->all()] : []));
     }
 
     /**

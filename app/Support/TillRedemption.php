@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Business;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderEdit;
@@ -169,6 +170,18 @@ final class TillRedemption
 
         if ($back <= 0) {
             return;
+        }
+
+        /*
+         * ═══ والمتجرُ قبل العميل — ترتيبُ الصندوق والإشعار والإلغاء ═══
+         *
+         * هذا الردُّ يقفل صفَّ العميل، ثمّ يرحّل التصحيحُ قيدَه فيطلب المتجر. وبيعةُ صندوقٍ لعميلٍ
+         * واحدٍ تأخذ المتجرَ ثمّ العميل: كلٌّ يمسك ما ينتظره الآخر فتُسقط PostgreSQL أحدَهما (40P01).
+         * وكان يُنجّي منه أنّ البندَ المنقَص يكتب حركةَ مخزونٍ قبل هنا (مفتاحُها الأجنبيّ يمسك المتجرَ) —
+         * لا بندُ خدمةٍ لا رفَّ له. فيُؤخذ المتجرُ هنا صراحةً قبل العميل.
+         */
+        if ($order->customer_id) {
+            Business::whereKey($order->business_id)->lockForUpdate()->first();
         }
 
         $customer = $order->customer_id

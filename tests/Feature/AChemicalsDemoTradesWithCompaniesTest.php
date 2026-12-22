@@ -51,7 +51,7 @@ class AChemicalsDemoTradesWithCompaniesTest extends TestCase
         $this->assertSame(0, Business::real()->whereKey($shop->id)->count());
 
         $this->assertGreaterThanOrEqual(30, Product::where('business_id', $shop->id)->count());
-        $this->assertStringContainsString('—', Product::where('business_id', $shop->id)->value('name'));
+        $this->assertStringContainsString('—', Product::where('business_id', $shop->id)->orderBy('id')->value('name'));
         $this->assertSame(2, Branch::where('business_id', $shop->id)->count());
 
         $states = Quotation::where('business_id', $shop->id)->get()->map->state()->unique()->values()->all();

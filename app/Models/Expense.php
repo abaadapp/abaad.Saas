@@ -26,7 +26,7 @@ class Expense extends Model
     public const UNPAID = 'غير مدفوع';
 
     protected $guarded = [];
-    protected $casts = ['amount' => 'decimal:3', 'spent_at' => 'date', 'due_date' => 'date', 'payroll_period' => 'date'];
+    protected $casts = ['amount' => 'decimal:3', 'spent_at' => 'date', 'due_date' => 'date', 'payroll_period' => 'date', 'overlap_ack' => 'array'];
 
     /**
      * مصروفُ ورقة تسوية البوتيك لا يُحذف ولا يُمحى — من أيّ باب.

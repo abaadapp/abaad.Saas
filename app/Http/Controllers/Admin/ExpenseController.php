@@ -29,6 +29,7 @@ use App\Support\PayrollAccruals;
 use App\Support\Permissions;
 use App\Support\ReportingPeriod;
 use App\Support\Sort;
+use App\Support\SupplierBillOverlap;
 use App\Support\StockLosses;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -200,7 +201,14 @@ class ExpenseController extends Controller
             'bankChoice' => \App\Models\BankAccount::where('business_id', $bid)->where('active', true)
                 ->orderByDesc('is_primary')->orderBy('id')->get()
                 ->map(fn ($a) => ['value' => (string) $a->id, 'label' => $a->displayName()])->all(),
-        ] : []) + (\App\Support\SaudPurchases::allowed($bid) ? [
+        ] : []) + (\App\Support\SupplierBillRows::active($bid) ? [
+            /*
+             * ومتجرٌ اختار طريقةَ سندات الموردين: الصفوفُ نفسُها مشتقّةً (بلا `Expense` ولا قيدٍ ثانٍ) وفوقها الطبيعةُ والحالةُ
+             * والفرعُ والحساب، وتسوياتُ الشهر (قابلةٌ للطيّ) وتنبيهُ تسويةٍ تنتظر، والمجاميعُ مفصولةٌ بالطبيعة — من مصدرٍ واحد
+             * مع التصدير وPDF (`SupplierBillRows`). ولا تُرسَل لغير من اختار.
+             */
+            'supplierPurchases' => \App\Support\SupplierBillRows::forExpenses($bid, $period),
+        ] : (\App\Support\SaudPurchases::allowed($bid) ? [
             /*
              * ومشترياتُ الموردين — لمتجر سعود وحده (`SaudPurchases::forExpenses`).
              *
@@ -209,7 +217,7 @@ class ExpenseController extends Controller
              * تدخل الربح: ثمنُها في المخزون ويخرج تكلفةً للمباع مرّةً.
              */
             'supplierPurchases' => \App\Support\SaudPurchases::forExpenses($bid, $period),
-        ] : []));
+        ] : [])) + (session()->has('overlap') ? ['overlapSuspects' => session('overlap')] : []));
     }
 
     public function store(Request $request)
@@ -232,6 +240,9 @@ class ExpenseController extends Controller
             // البنكُ الذي خرج منه المال — بسياسة `outflow_bank_choice` فقط، وفارغُه البنكُ الأساسيّ
             'bank_account_id' => ['nullable', 'integer'],
             'attachment' => ['nullable', 'file', 'max:10240', 'extensions:jpg,jpeg,png,pdf,webp,heic'],
+            // إقرارُ من نُبِّه أنّ مصروفه قد يغطّي سندات مورّدين سُجّلت — انظر `SupplierBillOverlap`
+            'acknowledge_overlap' => ['nullable', 'boolean'],
+            'overlap_reason' => ['nullable', 'string', 'max:255'],
             /*
              * ومفتاحُ المحاولة — يولّده النموذجُ ويبقى معه حتّى يُرى النجاح (`lib/collection-attempt`).
              *
@@ -263,6 +274,37 @@ class ExpenseController extends Controller
             return $this->replayed($earlier);
         }
 
+        /*
+         * تنبيهُ التكرار — استشاريٌّ لا مانع: مصروفٌ قد يغطّي سندات مورّدين سُجّلت يُعاد إلى صاحبه بالسندات المشتبه بها،
+         * فإن أصرّ (`acknowledge_overlap`) سُجّل وحُفظ إقرارُه عليه وفي سجلّ النشاط. ويسبق رفعَ المرفق: تنبيهٌ لا يترك ملفًّا يتيمًا.
+         * ولا يُسأل إلا لمتجرٍ اختار طريقتَه (وسعودَ القائمة) — وغيرُه لا يتغيّر عنده شيء.
+         */
+        $overlap = null;
+        $suspects = SupplierBillOverlap::suspects($bid, (string) $data['type'], (float) $data['amount'], Carbon::parse($data['spent_at'] ?? now()));
+
+        if ($suspects !== null) {
+            if (! $request->boolean('acknowledge_overlap')) {
+                $payload = $suspects + ['message' => __('يبدو أن هذا المصروف يغطي سندات موردين سُجّلت وظهرت في المصروفات الشهرية — تسجيله قد يحتسب الثمن مرتين.')];
+
+                if ($request->expectsJson()) {
+                    return response()->json(['message' => $payload['message'], 'errors' => ['overlap' => [$payload['message']]], 'overlap' => $payload], 422);
+                }
+
+                session()->flash('overlap', $payload);
+
+                throw ValidationException::withMessages(['overlap' => $payload['message']]);
+            }
+
+            $overlap = [
+                'invoices' => array_column($suspects['invoices'], 'id'),
+                'reason' => $suspects['reason'],
+                'by' => auth()->id(),
+                'at' => now()->toIso8601String(),
+                'note' => $data['overlap_reason'] ?? null,
+            ];
+        }
+        unset($data['acknowledge_overlap'], $data['overlap_reason']);
+
         // رفع المرفق (إن وُجد)
         $attachment = null;
         $attachmentName = null;
@@ -287,6 +329,7 @@ class ExpenseController extends Controller
         $data['bank_account_id'] = $this->chosenBank($bid, $data['method'], $data['bank_account_id'] ?? null, $policy[Books::BANK_CHOICE_KEY]);
 
         $data['business_id'] = $bid;
+        $data['overlap_ack'] = $overlap;
         $data['status'] = $data['status'] ?? 'مدفوع';
         $data['spent_at'] = $data['spent_at'] ?? now();
         $data['employee_name'] = auth()->user()->name;
@@ -370,6 +413,13 @@ class ExpenseController extends Controller
         }
 
         Activity::log('created', 'سجّل مصروف '.$data['type'].' بقيمة '.$data['amount']);
+
+        if ($overlap !== null) {
+            // أرقامُ السندات ومرجعُها لا أسماءُ الموردين — السجلُّ لا يحمل ما تحمله شاشةُ المتجر وحدها
+            Activity::log('created', 'سجّل المصروف '.$expense->reference.' رغم تنبيه أنه قد يغطي سندات موردين (معرّفات: '.implode('، ', $overlap['invoices']).')', [
+                'subject_id' => $expense->id, 'subject_type' => 'expense',
+            ]);
+        }
 
         return redirect()->route('admin.expenses.index')->with('toast', ['msg' => __('تم تسجيل المصروف بنجاح'), 'type' => 'success']);
     }

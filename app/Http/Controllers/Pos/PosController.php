@@ -645,7 +645,8 @@ class PosController extends Controller
             // وعلى رصيد الفرع الذي سيُخصم منه لا على مجموع الشركة — والرفوفُ
             // كلُّها بنداءٍ واحد، ما يُباع وما يستهلكه معًا (`SaleLines::lockShelves`)
             $lines = $this->priceItems($data['items']);
-            $this->lines()->lockShelves($lines);
+            // والتكلفةُ تُقرأ ثانيةً بعد القفل — استلامٌ وقع بين قراءتها وقفل الرفّ يُعيد تسعيرَها (`SaleLines::recost`)
+            $lines = $this->lines()->lockShelves($lines, SaleLines::POS);
             $this->assertStock($lines, $branch['id']);
 
             /*

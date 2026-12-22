@@ -107,6 +107,36 @@ class BranchStock extends Model
     }
 
     /**
+     * يرفض خفضًا يدويًّا يتجاوز ما في الفرع — فلا يصير رصيدُ الفرع سالبًا.
+     *
+     * نموذج المنتج والتعديل السريع والاستيراد تكتب كميّةً مطلقة، والفرق كلُّه يذهب إلى الفرع
+     * النشط: ١٠ في مسقط و٥ في صلالة والنشط صلالة، والكميّة الجديدة ٥ ← صلالة −٥. شاشة
+     * التعديلات وباب الحركات يرفضان الخصم نفسه بـ`draw`؛ فهذا الباب مثلهما.
+     * يُنادى داخل المعاملة وتحت قفل الرفّ بعد `ensureAllocated` وقبل أيّ كتابة، فيُردّ كلّ شيء.
+     * ولا يُعيد توزيع الفرق على فروعٍ أخرى: ذاك قرارُ عمل لا يُتّخذ بصمت.
+     *
+     * @param  string  $field  الحقل الذي يُنسب إليه الرفض
+     */
+    public static function refuseOverdraw(int $businessId, ?int $branchId, Product $product, int $delta, string $field = 'quantity'): void
+    {
+        if (! $branchId || $delta >= 0) {
+            return;
+        }
+
+        $have = (int) static::where('branch_id', $branchId)->where('product_id', $product->id)->value('quantity');
+        if ($have + $delta >= 0) {
+            return;
+        }
+
+        throw \Illuminate\Validation\ValidationException::withMessages([$field => __('لا يكفي رصيد الفرع «:branch» للمنتج «:product»: فيه :have وهذا التعديل ينقص :need. غيّر الفرع الحالي إلى فرعٍ يحوي الكمية أو انقل المخزون بين الفروع أوّلًا.', [
+            'branch' => (string) Branch::where('business_id', $businessId)->whereKey($branchId)->value('name'),
+            'product' => $product->name,
+            'have' => $have,
+            'need' => -$delta,
+        ])]);
+    }
+
+    /**
      * رصيد كل فرعٍ لكل منتج — قاعدةٌ واحدة تقرؤها الشاشة والخادم.
      *
      * ومنتجٌ لم يُوزَّع قطّ رصيدُه كلّه في الفرع الأوّل، وهي القاعدة نفسها

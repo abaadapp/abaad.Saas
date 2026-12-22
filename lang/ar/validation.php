@@ -204,6 +204,13 @@ return [
     */
 
     'attributes' => [
+        'purchase_nature' => 'طبيعة الشراء',
+        'pay_at' => 'تاريخ السداد',
+        'acknowledge_overlap' => 'إقرار تسجيل المصروف رغم التنبيه',
+        'overlap_reason' => 'سبب التسجيل رغم التنبيه',
+        'allocations' => 'توزيع السداد',
+        'allocations.*.invoice_id' => 'السند في التوزيع',
+        'allocations.*.amount' => 'مبلغ السند في التوزيع',
         'notifications' => 'رقم الإشعارات',
         'campaigns' => 'رقم الحملات',
         // تصنيفُ البوتيك قبل قيد حصّته (لجنة المحاسبة، الاستبيان)

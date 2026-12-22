@@ -273,7 +273,7 @@
  ],
  "GET admin/whatsapp-inbox": [
   "partial501",
-  "منقول ومقارَن (خصائص Inertia + chat_reads)؛ 501 عند: وصلة own_app، وصلة API غير معفاة، رسائل إشعارات بطلب/فاتورة/فاشلة، تسليمٌ خلال 24س (WhatsAppHealth)، تعدّد الوصلات، طلب آليّ، جلسة دعم، 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)"
+  "منقول ومقارَن (خصائص Inertia، chat_reads، صحّة التسليم WhatsAppHealth::delivery بعشر حالات، إشعارات الطلب/الفاتورة/الفاشلة) بلا إزاحة زمنيّة. 501 المتبقّي: وصلة own_app، وصلة API غير معفاة من قفل الفوترة، تعدّد وصلات المتجر بلا اختيار، طلبٌ آليّ لمتجرٍ مأذون، جلسة دعم، سياسة تسعير addons_v1 أو اتفاقيّة/إضافات مشتراة (plan.ts لا ينقل featureMap لها)"
  ],
  "GET admin/whatsapp-inbox/attachments/{attachment}": [
   "partial501",

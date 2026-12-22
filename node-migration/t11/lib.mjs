@@ -13,8 +13,8 @@ export const OWN_SECRET = 'synthetic-b-app-secret', OWN_VERIFY = 'synthetic-b-ve
 export const sign = (body, secret = SECRET) => 'sha256=' + createHmac('sha256', secret).update(body).digest('hex')
 
 // جداول يمسّها هذا المسار — تُلتقط وتُستعاد كاملةً (صغيرة). cache: مفاتيح واتساب فقط. sessions مستثناة (انظر LARAVEL-DIFFERENCES: Laravel وحده يكتب الجلسة).
-export const TABLES = ['whatsapp_connections', 'whatsapp_messages', 'whatsapp_chats', 'whatsapp_chat_messages', 'whatsapp_chat_attachments', 'whatsapp_chat_reads', 'whatsapp_message_prices', 'whatsapp_inbound_messages', 'whatsapp_optouts', 'jobs', 'failed_jobs', 'activity_logs', 'settings']
-const where = { cache: "key like '%whatsapp%'" }
+export const TABLES = ['whatsapp_connections', 'whatsapp_messages', 'whatsapp_chats', 'whatsapp_chat_messages', 'whatsapp_chat_attachments', 'whatsapp_chat_reads', 'whatsapp_message_prices', 'whatsapp_inbound_messages', 'whatsapp_optouts', 'jobs', 'failed_jobs', 'activity_logs', 'settings', 'instagram_data_deletions', 'instagram_events', 'instagram_connections']
+const where = { cache: "(key like '%whatsapp%' or key like '%instagram%')" }
 
 export async function snap() {
   const s = {}
@@ -41,6 +41,7 @@ export function delta(a, b) {
   const out = {}
   const nowMs = Date.now()
   const mask = (v, col) => {
+    if (col === 'confirmation_code' && typeof v === 'string') return '«code»'
     if (typeof v === 'string' && tsLike.test(v)) {
       const ms = Date.parse(v.replace(' ', 'T') + 'Z') - 4 * 3600 * 1000 // Asia/Muscat = UTC+4
       return Math.abs(ms - nowMs) < 180000 ? '«now»' : v
@@ -77,6 +78,13 @@ export async function http(base, method, path, { body, headers = {} } = {}) {
   return { status: r.status, text, h: Object.fromEntries(HDRS.map((k) => [k, r.headers.get(k)])), np: r.headers.get('x-t11-not-ported'), loc: r.headers.get('location') }
 }
 
+// صفوف عدّاد الخنق تُكتب قبل المتحكّم في كلّ طلب (حتى المرفوض)، فلا تُحتسب «كتابة» عند فحص wantWrites/501؛ وتبقى داخل مقارنة الفرق نفسها
+const thr = (k) => /whatsapp-(inbox-(poll|reply|follow-up)|order-resend)|instagram-meta/.test(k)
+export function stripThr(d) {
+  const rest = { ...d }
+  if (rest.cache) { const c = { ...rest.cache, added: rest.cache.added.filter((r) => !thr(r.key)), changed: rest.cache.changed.filter((r) => !thr(r.key)) }; if (c.added.length || c.removed.length || c.changed.length) rest.cache = c; else delete rest.cache }
+  return rest
+}
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 /**
  * يقارن حالةً واحدة: fn(base) يُنفّذ الطلب (أو سلسلةً) ويعيد ردًّا؛ تُلتقط القاعدة قبل وبعد لكلّ نظام وتُستعاد بينهما.
@@ -88,10 +96,7 @@ export async function both(group, name, fn, opts = {}) {
   const n = await fn(N); const s2 = await snap(); await restore(s0)
   const dl = delta(s0, s1), dn = delta(s0, s2)
   if (opts.may501 && n.status === 501 && n.np) {
-    // الخنق (throttle) يسبق المتحكّم فتُحتسب المحاولة حتى لو انتهت 501: صفوف عدّاده وحدها مسموحة
-    const thr = (k) => /whatsapp-(inbox-(poll|reply|follow-up)|order-resend)/.test(k)
-    const rest = { ...dn }
-    if (rest.cache) { const c = { ...rest.cache, added: rest.cache.added.filter((r) => !thr(r.key)), changed: rest.cache.changed.filter((r) => !thr(r.key)) }; if (c.added.length || c.removed.length || c.changed.length) rest.cache = c; else delete rest.cache }
+    const rest = stripThr(dn)
     check(`${group}-501`, `${name} ⇒ Laravel ${l.status} | Node 501: ${decodeURIComponent(n.np)}`, Object.keys(rest).length === 0, { dn })
     return { l, n, dl, dn }
   }
@@ -102,8 +107,8 @@ export async function both(group, name, fn, opts = {}) {
   if (l.text !== n.text) diffs.push({ key: 'body', l: l.text.slice(0, 200), n: n.text.slice(0, 200) })
   if (!eq(dl, dn)) diffs.push({ key: 'db', l: dl, n: dn })
   if (opts.expect !== undefined && l.status !== opts.expect) diffs.push({ key: 'expected-status', l: l.status, want: opts.expect })
-  if (opts.wantWrites === true && Object.keys(dl).length === 0) diffs.push({ key: 'no-writes-on-laravel', note: 'الحالة تتوقّع كتابةً ولم يكتب Laravel شيئًا' })
-  if (opts.wantWrites === false && Object.keys(dl).length !== 0) diffs.push({ key: 'unexpected-writes', dl })
+  if (opts.wantWrites === true && Object.keys(stripThr(dl)).length === 0) diffs.push({ key: 'no-writes-on-laravel', note: 'الحالة تتوقّع كتابةً ولم يكتب Laravel شيئًا' })
+  if (opts.wantWrites === false && Object.keys(stripThr(dl)).length !== 0) diffs.push({ key: 'unexpected-writes', dl })
   check(group, `${name} ⇒ ${l.status}`, diffs.length === 0, { diffs: diffs.slice(0, 4) })
   return { l, n, dl, dn }
 }
@@ -128,8 +133,8 @@ export async function pageBoth(group, name, user, path, opts = {}) {
     const d = errPage ? (l.status === n.status ? [] : [{ key: 'status', laravel: l.status, node: n.status }]) : compare(l, n, { masks: opts.masks ?? [], json: !!opts.json })
     if (!eq(dl, dn)) d.push({ key: 'db', l: dl, n: dn })
     if (opts.expect !== undefined && l.status !== opts.expect) d.push({ key: 'expected-status', l: l.status, want: opts.expect })
-    if (opts.wantWrites === true && Object.keys(dl).length === 0) d.push({ key: 'no-writes-on-laravel' })
-    if (opts.wantWrites === false && Object.keys(dl).length !== 0) d.push({ key: 'unexpected-writes', dl })
+    if (opts.wantWrites === true && Object.keys(stripThr(dl)).length === 0) d.push({ key: 'no-writes-on-laravel' })
+    if (opts.wantWrites === false && Object.keys(stripThr(dl)).length !== 0) d.push({ key: 'unexpected-writes', dl })
     check(group, `${name} ${tag} ⇒ ${l.status}${l.location ? '→' + l.location : ''}`, d.length === 0, { diffs: d.slice(0, 5) })
   }
 }

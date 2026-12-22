@@ -63,3 +63,11 @@ router.post('/admin/whatsapp-inbox/:chat/order/close', [T11Inbox, 'send']).as('a
 router.post('/admin/whatsapp-inbox/:chat/order/resend-link', [T11Inbox, 'send']).as('admin.whatsappInbox.order.resendLink')
 router.post('/admin/whatsapp-inbox/:chat/order/resend-paid', [T11Inbox, 'send']).as('admin.whatsappInbox.order.resendPaid')
 router.post('/admin/whatsapp-inbox/:chat/order/take-over', [T11Inbox, 'send']).as('admin.whatsappInbox.order.takeOver')
+
+// T11: إنستقرام — إشعارات Meta
+const T11Ig = () => import('#controllers/t11_instagram_controller')
+router.get('/webhooks/instagram', [T11Ig, 'verify'])
+router.post('/webhooks/instagram', [T11Ig, 'handle'])
+router.post('/webhooks/instagram/deauthorize', [T11Ig, 'deauthorize'])
+router.post('/webhooks/instagram/deletion', [T11Ig, 'deletion'])
+router.get('/instagram/deletion/:code', [T11Ig, 'status']).where('code', /^[A-Z0-9]{12}$/)

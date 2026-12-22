@@ -1,7 +1,8 @@
 // T11 — مقارنة الإشعارات (webhooks/whatsapp) وصندوق المحادثات بين Laravel المرجعيّ وAdonisJS. كلّ شيء محلّيّ واصطناعيّ، ولا اتّصال خارجيّ.
 import { check, both, http, snap, restore, delta, q, L, N, IDS, SECRET, VERIFY, OWN_SECRET, OWN_VERIFY, OWN_KEY, sign, finish, results, pageBoth, jarOf } from './lib.mjs'
 import { send as sendJson } from '../t2/lib.mjs'
-import { writeFileSync } from 'node:fs'
+import { writeFileSync, readFileSync } from 'node:fs'
+import { createHmac } from 'node:crypto'
 import { resolve } from 'node:path'
 import { POC } from './lib.mjs'
 const t0 = Date.now()
@@ -161,6 +162,62 @@ if (on('P')) {
   finally { await q('update whatsapp_connections set app_secret = $2 where id = $1', [IDS.conn.b_own, keep]) }
   await both('P-own', 'رسالة واردة', post(P, payload(val(B, [], [{ from: '96892220001', id: 'wamid.T11.in.N2', timestamp: '1700000000', type: 'text', text: { body: 'x' } }])), { sig: sign(payload(val(B, [], [{ from: '96892220001', id: 'wamid.T11.in.N2', timestamp: '1700000000', type: 'text', text: { body: 'x' } }])), OWN_SECRET) }), { may501: true })
   await both('P-own', 'message_template_status_update', post(P, payload({ event: 'APPROVED' }, 'message_template_status_update'), { sig: sign(payload({ event: 'APPROVED' }, 'message_template_status_update'), OWN_SECRET) }), { may501: true })
+}
+
+
+// ───── G: إنستقرام (إشعارات Meta) — بلا وصلات في المرجع ⇒ لا كتابة إلّا طلب الحذف ─────
+if (on('G')) {
+  const APP_KEY = readFileSync(resolve(POC, 'laravel-ref/.env'), 'utf8').match(/^APP_KEY=(.*)$/m)[1].trim().replace(/^["']|["']$/g, '')
+  const IGTOK = createHmac('sha256', APP_KEY).update('instagram-webhook-verify').digest('hex').slice(0, 40)
+  const b64u = (b) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  const signedReq = (obj, secret = SECRET, alg = 'HMAC-SHA256') => { const payload = b64u(JSON.stringify({ algorithm: alg, ...obj })); return b64u(createHmac('sha256', secret).update(payload).digest()) + '.' + payload }
+  const form = (path, v) => post(path, 'signed_request=' + encodeURIComponent(v), { ctype: 'application/x-www-form-urlencoded', sig: null })
+  const htmlBlind = (fn) => async (b) => { const r = await fn(b); const t = r.text.replace(/127\.0\.0\.1:\d+/g, '127.0.0.1:«port»').replace(/[A-Z0-9]{12}/g, '«code»').replace(/\\\//g, '/'); return r.text.startsWith('<!DOCTYPE') || r.status === 404 ? { ...r, text: '«html-error-page»' } : { ...r, text: t } }
+  for (const [n, qs, w] of [['صحيح', `?hub_mode=subscribe&hub_verify_token=${IGTOK}&hub_challenge=4455`, 200], ['صحيح بنقطة', `?hub.mode=subscribe&hub.verify_token=${IGTOK}&hub.challenge=4455`, 200], ['رمز خاطئ', '?hub_mode=subscribe&hub_verify_token=x&hub_challenge=1', 403], ['رمز فارغ', '?hub_mode=subscribe&hub_verify_token=&hub_challenge=1', 403], ['بلا شيء', '', 403], ['وضع خاطئ', `?hub_mode=x&hub_verify_token=${IGTOK}&hub_challenge=1`, 403], ['بلا تحدٍّ', `?hub_mode=subscribe&hub_verify_token=${IGTOK}`, 200], ['تحدٍّ بأرقام عربيّة', `?hub_mode=subscribe&hub_verify_token=${IGTOK}&hub_challenge=${encodeURIComponent('٣٣٤٤')}`, 200]])
+    await both('G-verify', n, get('/webhooks/instagram' + qs), { wantWrites: false, expect: w })
+  const body = (o) => JSON.stringify(o)
+  const ev = body({ object: 'instagram', entry: [{ id: 'IG-NOPE', time: 1, changes: [{ field: 'comments', value: { id: 'c1', text: 'hi' } }] }] })
+  await both('G-post', 'توقيع صحيح لحساب بلا وصلة ⇒ 200 بلا كتابة', post('/webhooks/instagram', ev), { wantWrites: false, expect: 200 })
+  await both('G-post', 'بلا توقيع ⇒ 403', post('/webhooks/instagram', ev, { sig: null }), { wantWrites: false, expect: 403 })
+  await both('G-post', 'توقيعٌ خاطئ ⇒ 403', post('/webhooks/instagram', ev, { sig: sign(ev, 'other') }), { wantWrites: false, expect: 403 })
+  await both('G-post', 'توقيع بلا بادئة sha256= ⇒ 403', post('/webhooks/instagram', ev, { sig: sign(ev).slice(7) }), { wantWrites: false, expect: 403 })
+  await both('G-post', 'كائنٌ غير instagram ⇒ 200', post('/webhooks/instagram', body({ object: 'page', entry: [] })), { wantWrites: false, expect: 200 })
+  await both('G-post', 'JSON فاسد بتوقيعٍ صحيح ⇒ 200', post('/webhooks/instagram', '{bad', {}), { wantWrites: false, expect: 200 })
+  await both('G-post', 'سرّ المنصّة غير مضبوط في الطرف الآخر: توقيعٌ بسرٍّ فارغ مرفوض', post('/webhooks/instagram', ev, { sig: sign(ev, '') }), { wantWrites: false, expect: 403 })
+  // وصلةٌ مطابقة ⇒ تخزين الحدث + الطابور: 501 مُسجَّل
+  await q("insert into instagram_connections (business_id, ig_user_id, ig_scoped_id, username, status, created_at, updated_at) values (1, 'IG-LINKED', 'IGS-LINKED', 'syn', 'active', now(), now())").catch((e) => { throw new Error('seed instagram_connections: ' + e.message) })
+  try { await both('G-post', 'حدث لحسابٍ موصول', post('/webhooks/instagram', body({ object: 'instagram', entry: [{ id: 'IG-LINKED', time: 1, changes: [{ field: 'comments', value: { id: 'c1', text: 'hi' } }] }] })), { may501: true }) } finally { await q("delete from instagram_connections where ig_user_id = 'IG-LINKED'") }
+  for (const route of ['deauthorize', 'deletion']) {
+    const P = `/webhooks/instagram/${route}`
+    await both(`G-${route}`, 'طلب موقَّع لمعرّفٍ بلا وصلة', htmlBlind(form(P, signedReq({ user_id: '9990001', issued_at: 1 }))), { wantWrites: route === 'deletion', expect: 200 })
+    await both(`G-${route}`, 'توقيعٌ بسرٍّ آخر ⇒ 400', form(P, signedReq({ user_id: '1' }, 'other')), { wantWrites: false, expect: 400 })
+    await both(`G-${route}`, 'خوارزميّة غير HMAC-SHA256 ⇒ 400', form(P, signedReq({ user_id: '1' }, SECRET, 'RS256')), { wantWrites: false, expect: 400 })
+    await both(`G-${route}`, 'بلا signed_request ⇒ 400', post(P, '', { ctype: 'application/x-www-form-urlencoded', sig: null }), { wantWrites: false, expect: 400 })
+    await both(`G-${route}`, 'بلا نقطة ⇒ 400', form(P, 'abc'), { wantWrites: false, expect: 400 })
+    await both(`G-${route}`, 'ثلاث أجزاء ⇒ 400', form(P, 'a.b.c'), { wantWrites: false, expect: 400 })
+    await both(`G-${route}`, 'JSON body', htmlBlind(post(P, JSON.stringify({ signed_request: signedReq({ user_id: '9990002' }) }), { sig: null })), { wantWrites: route === 'deletion', expect: 200 })
+  }
+  { // الخنق 30/دقيقة لكلّ عنوان: عدّادٌ مشترك — ٣٠ ناجحة ثمّ 429 بالتناوب بين النظامين
+    await q("delete from cache where key like '%instagram-meta%'")
+    const st = []
+    for (let i = 0; i < 32; i++) st.push((await http(i % 2 ? N : L, 'GET', '/instagram/deletion/NOPE00000001')).status)
+    check('G-throttle', 'instagram-meta: ٣٠ ثمّ 429 (عدّاد مشترك)', st.slice(0, 30).every((x) => x === 404) && st[30] === 429 && st[31] === 429, { st })
+    await q("delete from cache where key like '%instagram-meta%'")
+  }
+  await both('G-status', 'رمزٌ لا يطابق القيد ⇒ 404 إطاريّ بلا خنق', htmlBlind(get('/instagram/deletion/abc')), { wantWrites: false, expect: 404, skipHeaders: ['cache-control', 'vary', 'x-content-type-options', 'x-frame-options', 'referrer-policy', 'content-type'] })
+  await both('G-status', 'رمزٌ مجهول ⇒ 404', htmlBlind(get('/instagram/deletion/NOPE00000000')), { wantWrites: false, expect: 404 })
+}
+
+// ───── E: منصّةٌ بلا سرٍّ ولا رمز (الإنتاج قبل ضبط META_*): كلّ شيءٍ مرفوض — يُشغَّل بخادمين أُعيد إقلاعهما بمتغيّراتٍ فارغة (t11/run.sh) ─────
+if (ONLY.includes('E')) {
+  if (process.env.META_WHATSAPP_APP_SECRET !== '' || process.env.META_WHATSAPP_VERIFY_TOKEN !== '') throw new Error('مجموعة E تشترط META_* فارغة')
+  for (const qs of ['?hub.mode=subscribe&hub.verify_token=&hub.challenge=1', '?hub.mode=subscribe&hub.challenge=1', '?hub.mode=subscribe&hub.verify_token=x&hub.challenge=1']) await both('E-empty', 'مصافحة بلا رمزٍ مضبوط ' + qs, get('/webhooks/whatsapp' + qs), { wantWrites: false, expect: 403 })
+  const b = payload(val('T11A0001', [status('wamid.T11.A.queued', 'delivered')]))
+  await both('E-empty', 'POST بتوقيعٍ بمفتاحٍ فارغ ⇒ 403', post('/webhooks/whatsapp', b, { sig: sign(b, '') }), { wantWrites: false, expect: 403 })
+  await both('E-empty', 'POST بلا ترويسة ⇒ 403', post('/webhooks/whatsapp', b, { sig: null }), { wantWrites: false, expect: 403 })
+  await both('E-empty', 'إنستقرام POST بتوقيعٍ بمفتاحٍ فارغ ⇒ 403', post('/webhooks/instagram', '{"object":"instagram","entry":[]}', { sig: sign('{"object":"instagram","entry":[]}', '') }), { wantWrites: false, expect: 403 })
+  const sr = (() => { const pl = Buffer.from(JSON.stringify({ algorithm: 'HMAC-SHA256', user_id: '1' })).toString('base64url'); return Buffer.from(createHmac('sha256', '').update(pl).digest()).toString('base64url') + '.' + pl })()
+  await both('E-empty', 'signed_request بمفتاحٍ فارغ ⇒ 400', post('/webhooks/instagram/deletion', 'signed_request=' + encodeURIComponent(sr), { ctype: 'application/x-www-form-urlencoded', sig: null }), { wantWrites: false, expect: 400 })
 }
 
 // ───── C: التزامن — التسليم المكرّر بالتوازي ينتهي إلى الحالة نفسها ─────

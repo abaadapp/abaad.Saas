@@ -20,8 +20,8 @@ async function getLive(key: string): Promise<number | null> {
 export type Verdict = { limited: false; limit: number; remaining: number } | { limited: true; limit: number; retryAfter: number }
 
 /** يطبّق الوسيط: يفحص ثمّ يضرب (hit) ثمّ يحسب المتبقّي. المستخدم المصادَق: sha1(معرّفه) */
-export async function throttle(userId: number | string, prefix: string, maxAttempts: number, decayMinutes: number): Promise<Verdict> {
-  const key = CACHE_PREFIX + prefix + createHash('sha1').update(String(userId)).digest('hex')
+export async function throttle(signatureSource: number | string, prefix: string, maxAttempts: number, decayMinutes: number): Promise<Verdict> {
+  const key = CACHE_PREFIX + prefix + createHash('sha1').update(String(signatureSource)).digest('hex')
   const decay = decayMinutes * 60
   const attempts = (await getLive(key)) ?? 0
   if (attempts >= maxAttempts) {

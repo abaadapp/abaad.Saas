@@ -11,7 +11,7 @@ import { db, K, pocRoot } from '../t4/env.js'
 import { resolveLaravelAuth } from '../t4/session.js'
 import * as P from '../t4/permissions.js'
 import { guard, localeFor, renderShell } from './t4_controller.js'
-import { featureMap } from '../t5/plan.js'
+import * as ENT from '../t11/entitlements.js'
 import { NotPorted as PlanNotPorted } from '../t3/sale.js'
 import { tr } from '../t5/lang.js'
 import { T5C } from '../t5/validate.js'
@@ -96,11 +96,12 @@ async function enter(ctx: HttpContext, routeName: string, o: { reply?: boolean; 
   const business = user.business
   // CheckPlanFeature: admin.whatsappInbox.* ⇒ whatsapp
   let allowed: boolean
-  try { allowed = (await featureMap(business)).whatsapp === true } catch (e) { if (e instanceof PlanNotPorted) return { stop: notPorted(ctx, e.message) }; throw e }
+  allowed = await ENT.allows(business, 'whatsapp')
   const deny = (msg: string) => (json ? jsonOut(ctx, 403, { message: msg }) : ctx.response.abort(msg, 403))
   if (!allowed) {
     const feature = tr(locale, 'إشعارات واتساب')
     const plan = business?.plan_id ? (await db.query('select name from plans where id = $1', [business.plan_id])).rows[0]?.name : null
+    if (ENT.isAddons(business)) return { stop: deny(tr(locale, '«:feature» ليست ضمن اشتراكك. تواصل مع أبعاد لإضافتها.').replace(':feature', feature)) }
     return { stop: deny(tr(locale, '«:feature» ليست في باقة «:plan». رقِّ الباقة لفتحها.').replace(':feature', feature).replace(':plan', plan ?? tr(locale, 'الحالية'))) }
   }
   if (!P.may(user, K.INBOX_VIEW)) return { stop: deny(tr(locale, 'ليس لديك صلاحية لهذا الإجراء.')) }
@@ -180,7 +181,7 @@ export default class T11InboxController {
         files: { max: I.C.MEDIA.MAX_FILES, max_kb: I.C.MEDIA.MAX_KB, accept: '.' + I.C.MEDIA.EXTENSIONS.join(',.') },
       }
       void nav
-      const planFeatures = await featureMap(user.business)
+      const planFeatures = await ENT.featureMap(user.business)
       const raw = ctx.request.url(true)
       const qs = raw.includes('?') ? normalizeQueryString(raw.slice(raw.indexOf('?'))) : ''
       if (qs === null) return notPorted(ctx, 'bracketed query keys (parse_str arrays)')

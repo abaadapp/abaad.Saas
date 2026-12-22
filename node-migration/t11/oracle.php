@@ -13,6 +13,9 @@ $o = [
     'GUIDED_ORDERS_BUSINESSES' => array_values(array_map('intval', (array) config('whatsapp.guided_orders_businesses', []))),
     'APPROVED' => WhatsAppTemplates::APPROVED,
     'DEFAULT_MODE' => WhatsAppMode::DEFAULT,
+    'CATALOG' => ['FEATURE_KEYS' => \App\Support\Addons\Catalog::FEATURE_KEYS, 'POS' => \App\Support\Addons\Catalog::POS, 'OWN_NUMBER' => \App\Support\Addons\Catalog::OWN_NUMBER, 'WA_API' => \App\Support\Addons\Catalog::WA_API, 'WA_BUSINESS_APP' => \App\Support\Addons\Catalog::WA_BUSINESS_APP, 'INCLUDED' => \App\Support\Addons\Catalog::INCLUDED],
+    'POLICIES' => \App\Support\Addons\PricingPolicy::POLICIES,
+    'AGREEMENT' => ['PLAN' => \App\Support\Agreements\Agreement::PLAN],
 ];
 @mkdir(__DIR__.'/data', 0700, true);
 file_put_contents(__DIR__.'/data/constants.json', json_encode($o, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));

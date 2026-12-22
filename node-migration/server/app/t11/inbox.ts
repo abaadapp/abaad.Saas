@@ -8,7 +8,7 @@ import { db, K } from '../t4/env.js'
 import { pocRoot } from '../t4/env.js'
 import { readFileSync } from 'node:fs'
 import { resolve as pathResolve } from 'node:path'
-import { featureMap } from '../t5/plan.js'
+import * as ENT from './entitlements.js'
 import { tr } from '../t5/lang.js'
 import { NotPorted, numeralsToAscii } from './php.js'
 import { phpTrim } from '../t5/php.js'
@@ -34,10 +34,10 @@ export async function platformFlag(key: string, def: boolean): Promise<boolean> 
 const settingOf = async (bid: number, key: string): Promise<string | null> => (await db.query('select value from settings where business_id = $1 and key = $2 limit 1', [bid, key])).rows[0]?.value ?? null
 
 /** WhatsAppFeature::servicePurchased — مسار السياسة القديمة؛ الاتفاقيّة/الإضافات ترمي NotPorted من plan.ts */
-export async function servicePurchased(b: R): Promise<boolean> { return (await featureMap(b)).whatsapp === true }
+export const servicePurchased = ENT.servicePurchased
 export async function available(b: R | null): Promise<boolean> { return b !== null && (b.whatsapp_enabled ?? true) !== false && (await servicePurchased(b)) }
 const canUseShared = (b: R) => b.whatsapp_shared_allowed === null || b.whatsapp_shared_allowed === undefined || Boolean(b.whatsapp_shared_allowed)
-async function canUseOwnNumber(b: R) { if (!b.whatsapp_own_allowed) return false; await featureMap(b); return true }
+const canUseOwnNumber = ENT.canUseOwnNumber
 export async function effectiveMode(b: R): Promise<string> {
   if (!canUseShared(b)) return OWN
   if (b.whatsapp_mode === OWN && (await canUseOwnNumber(b))) return OWN

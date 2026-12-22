@@ -295,7 +295,7 @@ async function inboxState() {
 }
 const setLevel = (email, lv) => q('update users set whatsapp_inbox = $2 where email = $1', [email, lv])
 
-if (on('I') || on('A') || on('R')) {  // (D مستقلّة: تُهيّئ حالتها بنفسها)
+if (on('I') || on('A') || on('R') || on('PL')) {  // (D مستقلّة: تُهيّئ حالتها بنفسها)
   const base = await snap()
   await inboxState()
   const keepEnabled = (await q('select whatsapp_enabled from businesses where id = 1'))[0].whatsapp_enabled
@@ -370,6 +370,67 @@ if (on('I') || on('A') || on('R')) {  // (D مستقلّة: تُهيّئ حال�
         await setLevel(`${who}@poc.test`, null)
       }
       for (const [n, path] of [sends[0], sends[3]]) { const jar = await jarOf('admin_a'); await both('A-send', `${n} · محادثة متجر آخر`, (b) => sendJson(b, 'POST', path.replace(`/${A1}/`, `/${B1}/`), jar, { body: 'x' }).then((r) => ({ status: r.status, text: r.text.startsWith('<') ? '' : r.text, h: {}, np: null })), { may501: true }) }
+    }
+
+    if (on('PL')) {
+      // بوابة الباقة تحت سياسة addons_v1 والاتفاقيّات والإضافات المشتراة — يُقارَن بـLaravel صفًّا صفًّا (لا 501)
+      const R = [['index', '/admin/whatsapp-inbox'], ['poll', '/admin/whatsapp-inbox/poll'], ['older', `/admin/whatsapp-inbox/${A1}/older`], ['open', `/admin/whatsapp-inbox/from/${IDS.conn.m_sent}`], ['attachment', `/admin/whatsapp-inbox/attachments/${IDS.att.a}`]]
+      const biz0 = (await q('select pricing_policy, plan_id, whatsapp_own_allowed from businesses where id = 1'))[0]
+      const caps0 = (await q('select capabilities from plans where id = 1'))[0].capabilities
+      const capsSql = (v) => v === null ? null : typeof v === 'string' ? v : JSON.stringify(v)
+      const mkAddon = async (code, cap) => (await q(`insert into subscription_addons (code, name, capability, pricing, unit, created_at, updated_at) values ($1, $1, $2, 'paid', 'store', now(), now()) returning id`, [code, cap]))[0].id
+      const runAll = async (label, o = {}) => { for (const [n, path] of R) await pageBoth('PL', `${label} · ${n}`, 'admin_a', path, { modes: n === 'index' ? [false, true] : [false], json: n === 'poll' || n === 'older' || n === 'attachment', ...o }) }
+      let P2 = null
+      const cleanup = async () => {
+        await q('delete from business_addons where business_id = 1'); await q('delete from subscription_agreements where business_id = 1')
+        await q("delete from plans where name = 'T11PL-other'")
+        await q("delete from subscription_addon_plans where subscription_addon_id in (select id from subscription_addons where code like 'T11PL%')"); await q("delete from subscription_addons where code like 'T11PL%'")
+        await q('update businesses set pricing_policy = $1, whatsapp_own_allowed = $2 where id = 1', [biz0.pricing_policy, biz0.whatsapp_own_allowed]); await q('update plans set capabilities = $1 where id = 1', [capsSql(caps0)])
+      }
+      const agree = (features, o = {}) => q(`insert into subscription_agreements (business_id, reference_plan_id, features, strict_integrations, terms, created_at, updated_at) values (1, $1, $2, $3, $4, now(), now())`, [o.ref ?? biz0.plan_id, JSON.stringify(features), !!o.strict, o.terms ? JSON.stringify(o.terms) : null])
+      try {
+        await cleanup(); P2 = (await q("insert into plans (name, created_at, updated_at) values ('T11PL-other', now(), now()) returning id"))[0].id
+        // السياسة الجديدة بلا شيء مشمول ⇒ 403 بنصّ «ليست ضمن اشتراكك»
+        await q("update businesses set pricing_policy = 'addons_v1' where id = 1"); await runAll('addons_v1 بلا استحقاق', { expect: 403 })
+        // مشمولة في الباقة (subscription_addon_plans.included)
+        const wa = await mkAddon('T11PL_WA', 'whatsapp'); await q("insert into subscription_addon_plans (subscription_addon_id, plan_id, mode, created_at, updated_at) values ($1, $2, 'included', now(), now())", [wa, biz0.plan_id])
+        await runAll('addons_v1 + مشمولة في الباقة')
+        await q('delete from subscription_addon_plans where subscription_addon_id = $1', [wa])
+        await q("insert into subscription_addon_plans (subscription_addon_id, plan_id, mode, created_at, updated_at) values ($1, $2, 'eligible', now(), now())", [wa, biz0.plan_id]); await runAll('addons_v1 + eligible فقط', { expect: 403 })
+        // إضافةٌ مشتراة سارية / ملغاة / منقضية / لم تبدأ
+        const ins = (cap, sets) => q(`insert into business_addons (business_id, subscription_addon_id, quantity, source, unit_price, starts_at, ends_at, cancelled_at, created_at, updated_at) values (1, $1, 1, 'platform', 0, ${sets}, now(), now())`, [cap])
+        await ins(wa, "current_date - 5, null, null"); await runAll('addons_v1 + إضافةٌ سارية')
+        await q('delete from business_addons where business_id = 1'); await ins(wa, "current_date - 5, null, now()"); await runAll('addons_v1 + إضافةٌ ملغاة', { expect: 403 })
+        await q('delete from business_addons where business_id = 1'); await ins(wa, "current_date - 9, current_date - 1, null"); await runAll('addons_v1 + إضافةٌ منقضية أمس', { expect: 403 })
+        await q('delete from business_addons where business_id = 1'); await ins(wa, "current_date + 3, null, null"); await runAll('addons_v1 + إضافةٌ تبدأ بعد أيّام', { expect: 403 })
+        await q('delete from business_addons where business_id = 1'); await ins(wa, "current_date, current_date, null"); await runAll('addons_v1 + إضافةٌ آخر يومٍ لها اليوم')
+        // رقمٌ خاصّ مشترى (whatsapp_own_number) يفتح الخدمة تحت addons_v1
+        await q('delete from business_addons where business_id = 1'); const own = await mkAddon('T11PL_OWN', 'whatsapp_own_number'); await ins(own, 'current_date - 1, null, null'); await runAll('addons_v1 + رقمٌ خاصّ مشترى')
+        // سياسةٌ قديمةٌ + باقةٌ بلا واتساب + إضافةٌ سارية تفتح
+        await q('delete from business_addons where business_id = 1'); await q("update businesses set pricing_policy = 'legacy' where id = 1"); await q(`update plans set capabilities = '["products"]' where id = 1`)
+        await runAll('legacy + باقةٌ بلا واتساب', { expect: 403 })
+        await ins(wa, 'current_date - 1, null, null'); await runAll('legacy + باقةٌ بلا واتساب + إضافةٌ سارية')
+        await q('delete from business_addons where business_id = 1')
+        // اتفاقيّات: صراحةً نعم/لا، ومصدرها الباقة مع باقةٍ مرجعيّةٍ مختلفة
+        await agree({ whatsapp: true }); await runAll('اتفاق whatsapp=true مع باقةٍ بلا واتساب')
+        await q('delete from subscription_agreements where business_id = 1'); await q('update plans set capabilities = $1 where id = 1', [capsSql(caps0)])
+        await agree({ whatsapp: false }); await runAll('اتفاق whatsapp=false', { expect: 403 })
+        await q('delete from subscription_agreements where business_id = 1'); await agree({ whatsapp: false }); await ins(wa, 'current_date - 1, null, null'); await runAll('اتفاق false + إضافةٌ سارية (sold)')
+        await q('delete from business_addons where business_id = 1'); await q('delete from subscription_agreements where business_id = 1')
+        await agree({ whatsapp: false }, { terms: { sources: { whatsapp: 'plan' } }, ref: P2 }); await runAll('اتفاق false مصدره الباقة ومرجعه باقةٌ أخرى ⇒ يتبع الباقة')
+        await q('delete from subscription_agreements where business_id = 1'); await q(`update plans set capabilities = '["products"]' where id = 1`)
+        await agree({ whatsapp: true }, { terms: { sources: { whatsapp: 'plan' } }, ref: P2 }); await runAll('اتفاق true مصدره الباقة ومرجعه باقةٌ أخرى والباقة بلا واتساب', { expect: 403 })
+        await q('delete from subscription_agreements where business_id = 1'); await q('update plans set capabilities = $1 where id = 1', [capsSql(caps0)])
+        await agree({ whatsapp: false }, { terms: { sources: { whatsapp: 'plan' } }, ref: biz0.plan_id }); await runAll('اتفاق false مصدره الباقة ومرجعه باقتُه الحاليّة (يبقى false)', { expect: 403 })
+        await q('delete from subscription_agreements where business_id = 1')
+        await agree({ pos: false }); await runAll('اتفاقٌ لا يذكر whatsapp (يتبع الباقة)')
+        await q('delete from subscription_agreements where business_id = 1')
+        // تكاملاتٌ صارمة: واتساب API / تطبيق الأعمال إضافتان مستقلّتان
+        await agree({ whatsapp: true }, { strict: true }); await runAll('اتفاقٌ صارم بلا إضافةٍ تكاملية')
+        const api = await mkAddon('T11PL_API', 'whatsapp_api'); await ins(api, 'current_date - 1, null, null'); await runAll('اتفاقٌ صارم + whatsapp_api')
+        await q('delete from business_addons where business_id = 1'); const bapp = await mkAddon('T11PL_BAPP', 'whatsapp_business_app'); await ins(bapp, 'current_date - 1, null, null'); await runAll('اتفاقٌ صارم + whatsapp_business_app')
+        await q('update businesses set whatsapp_own_allowed = false where id = 1'); await runAll('اتفاقٌ صارم + business_app + رقمٌ خاصّ غير مأذون')
+      } finally { await cleanup() }
     }
     if (on('R')) {
       // الخنق مشتركٌ في جدول cache: نتحقّق أنّ العدّاد نفسه يخدم النظامين (٦٠ طلبًا في الدقيقة لكلّ مستخدم)

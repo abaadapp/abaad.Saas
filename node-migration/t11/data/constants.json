@@ -84,5 +84,26 @@
         5
     ],
     "APPROVED": "APPROVED",
-    "DEFAULT_MODE": "business_own"
+    "DEFAULT_MODE": "business_own",
+    "CATALOG": {
+        "FEATURE_KEYS": [
+            "pos",
+            "website",
+            "marketing_tools",
+            "loyalty",
+            "whatsapp"
+        ],
+        "POS": "pos",
+        "OWN_NUMBER": "whatsapp_own_number",
+        "WA_API": "whatsapp_api",
+        "WA_BUSINESS_APP": "whatsapp_business_app",
+        "INCLUDED": "included"
+    },
+    "POLICIES": [
+        "legacy",
+        "addons_v1"
+    ],
+    "AGREEMENT": {
+        "PLAN": "plan"
+    }
 }

@@ -149,9 +149,9 @@ export async function readInput(client: pg.PoolClient, user: LaravelUser, body: 
   const requestKey: string | null = b.request_key ?? null
   const text = (v: any) => (v === undefined || v === null ? '' : String(v)).trim()
   const fingerprint = requestKey === null ? null : createHash('sha256').update(phpJson({
-    business: user.business_id, type: text(b.type), description: text(b.description), amount: baisa(Number(b.amount)), method: text(b.method), spent_at: text(b.spent_at),
+    business: Number(user.business_id), type: text(b.type), description: text(b.description), amount: baisa(Number(b.amount)), method: text(b.method), spent_at: text(b.spent_at),
     due_date: text(b.due_date), status: text(b.status), prepaid_months: text(b.prepaid_months), bank_account: text(b.bank_account_id),
-    scope: { scope, branch_id: branchId, allocations: [] }, user: user.id,
+    scope: { scope, branch_id: branchId === null ? null : Number(branchId), allocations: [] }, user: Number(user.id),
   })).digest('hex')
 
   return {

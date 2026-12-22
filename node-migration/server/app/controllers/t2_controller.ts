@@ -2,7 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import { db, K, laravelBase } from '../t4/env.js'
 import { flash } from '../t4/session_write.js'
 import { guard, localeFor } from './t4_controller.js'
-import { E, NotPorted, readInput, Refused, storeExpense } from '../t2/expense.js'
+import { assertNoOverlap, E, KeyReused, NotPorted, readInput, Refused, storeExpense, written } from '../t2/expense.js'
 
 const STAMP = `date_trunc('second', now() at time zone '${K.APP_TZ}')`
 
@@ -34,15 +34,28 @@ export default class T2Controller {
     try {
       const input = await readInput(client, user, body, locale)
       if ('invalid' in input) return await fail(input.invalid)
+      const replay = async (r: { reference: string; deleted: boolean }) => {
+        if (sid) await flash(sid, { toast: { msg: (r.deleted ? M.replayed_deleted : M.replayed).replace(':n', r.reference), type: 'info' } })
+        return ctx.response.redirect().toPath(laravelBase + '/admin/expenses')
+      }
+      // #464: مفتاحٌ سُجّل من قبل يُعاد سجلّه قبل أيّ تنبيه تداخل أو كتابة
+      if (input.request_key !== null) {
+        const earlier = await written(client, user.business_id as number, input.request_key, input.fingerprint)
+        if (earlier) return await replay(earlier)
+      }
+      await assertNoOverlap(client, user.business_id as number, input)
       await client.query('begin')
       try {
-        done = await storeExpense(client, user, input)
+        const out = await storeExpense(client, user, input)
         await client.query('commit')
+        if (out.replayed) return await replay(out.replayed)
+        done = out
       } catch (e) {
         await client.query('rollback')
         throw e
       }
     } catch (e) {
+      if (e instanceof KeyReused) return await fail({ amount: [M.key_reused] })
       if (e instanceof NotPorted) return ctx.response.status(501).send('T2: not ported — ' + e.message)
       // postingFailed: السبب يُقيَّد في سجلّ النشاط خارج المعاملة الساقطة، والرسالة تعود على حقل المبلغ
       await log('updated', 'expense', 'تعذّر ترحيل قيد مصروف: ' + String((e as any)?.message ?? e), 'pencil', 'info')

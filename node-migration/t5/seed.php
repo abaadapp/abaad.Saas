@@ -52,6 +52,19 @@ DB::table('branches')->where('name', 'فرع T5 الثالث')->delete();
 
 // --clean: يمسح ما كتبه هذا السكربت (ولا يعيد البناء) — يستعمله t5a/run.sh عند الانتهاء كي لا يبقى الفرع الثالث في اختبارات T4
 if (in_array('--clean', $argv ?? [], true)) {
+    // المتجر F ومستخدمه من صنع هذا السكربت: يُزالان كي لا يتسرّبا إلى عدّ T4 (71/73) وT4B (85)
+    $fid = DB::table('businesses')->where('name', 'متجر و — باقة محدودة')->value('id');
+    if ($fid) {
+        DB::table('users')->where('business_id', $fid)->delete();
+        foreach (['products', 'categories', 'boutiques', 'settings', 'branch_stocks', 'journal_entries', 'expenses', 'inventory_movements', 'stock_adjustments', 'activity_logs', 'accounts'] as $t) {
+            if (\Illuminate\Support\Facades\Schema::hasColumn($t, 'business_id')) {
+                if ($t === 'journal_entries') { DB::table('journal_lines')->whereIn('journal_entry_id', DB::table('journal_entries')->where('business_id', $fid)->pluck('id'))->delete(); }
+                DB::table($t)->where('business_id', $fid)->delete();
+            }
+        }
+        DB::table('branches')->where('business_id', $fid)->delete();
+        DB::table('businesses')->where('id', $fid)->delete();
+    }
     echo json_encode(['cleaned' => true])."\n";
     exit;
 }

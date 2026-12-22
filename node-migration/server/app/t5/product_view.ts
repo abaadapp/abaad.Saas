@@ -328,9 +328,9 @@ export async function productRow(bid: number, id: bigint, locale: string) {
 export async function productSold(productId: number): Promise<number> {
   return Number((await db.query("select coalesce(sum(i.quantity), 0) as s from order_items i join orders o on o.id = i.order_id where i.product_id = $1 and o.is_held = false and o.status <> $2", [productId, K.ORDER_CANCELLED])).rows[0].s)
 }
-/** Demo::movements مرشَّحةً باسم المنتج، أوّل 6 (الأحدث) */
-export async function productMovements(bid: number, name: string) {
+/** Demo::movements($product, 6) — #461: بمعرّف الصنف، والرجوع للاسم لصفوف product_id فيها NULL؛ الحدّ في الاستعلام */
+export async function productMovements(bid: number, productId: number | string, name: string) {
   const branches = new Map<number, string>((await db.query('select id, name from branches where business_id = $1 and deleted_at is null', [bid])).rows.map((b: any) => [Number(b.id), b.name]))
-  return (await db.query("select *, to_char(created_at, 'YYYY-MM-DD') as ymd from inventory_movements where business_id = $1 and product_name = $2 order by id desc limit 6", [bid, name])).rows
+  return (await db.query("select *, to_char(created_at, 'YYYY-MM-DD') as ymd from inventory_movements where business_id = $1 and (product_id = $2 or (product_id is null and product_name = $3)) order by id desc limit 6", [bid, productId, name])).rows
     .map((m: any) => ({ id: Number(m.id), product: m.product_name, sku: m.sku, type: m.type, qty: m.quantity, branch: branches.get(Number(m.branch_id)) ?? '—', note: m.note, employee: m.employee_name, date: m.ymd ?? '—' }))
 }

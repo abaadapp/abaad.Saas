@@ -53,7 +53,7 @@ export async function both(group, name, jar, path, opts = {}) {
   for (const xhr of opts.modes ?? [false, true]) {
     const l = await get(L, jar, path, { xhr, follow: true, headers: opts.headers }), n = await get(N, jar, path, { xhr, follow: true, headers: opts.headers })
     // ترتيب المتعادلين بلا كاسر تعادل في استعلام Laravel (orderBy due_at فقط) يقرّره مخطّط PostgreSQL (LARAVEL-DIFFERENCES ع٢): تُقارَن المجموعات المتعادلة
-    if (/^\/super-admin\/crm\/tasks/.test(path)) { const fix = (r) => { if (!r.page?.props?.tasks) return r; const pn = Number(/[?&]page=(\d+)(&|$)/.exec(path)?.[1] ?? 1); return { ...r, page: { ...r.page, props: { ...r.page.props, tasks: tieGroups(r.page.props.tasks, (t) => t.dueAt, { firstPartial: pn > 1 }) } } } }; Object.assign(l, fix(l)); Object.assign(n, fix(n)) }
+    if (/^\/super-admin\/crm\/tasks/.test(path)) { const fix = (r) => { if (!r.page?.props?.tasks) return r; const pn = Number(/[?&]page=(\d+)(&|$)/.exec(path)?.[1] ?? 1); return { ...r, page: { ...r.page, props: { ...r.page.props, tasks: tieRows(r.page.props.tasks, pn > 1) } } } }; Object.assign(l, fix(l)); Object.assign(n, fix(n)) }
     const d = compare(l, n, { path, masks: opts.masks ?? [] })
     if ((l.inertiaLocation ?? null) !== (n.inertiaLocation ?? null)) d.push({ key: 'x-inertia-location', laravel: l.inertiaLocation, node: n.inertiaLocation })
     if (opts.may501 && n.status === 501 && n.notPorted) { check(`${group}-501`, `${name} [${xhr ? 'XHR' : 'HTML'}] ⇒ Laravel ${l.status} | AdonisJS 501 «غير منقول»: ${decodeURIComponent(n.notPorted)}`, true); res[xhr ? 'xhr' : 'html'] = { l, n }; continue }
@@ -62,4 +62,12 @@ export async function both(group, name, jar, path, opts = {}) {
     res[xhr ? 'xhr' : 'html'] = { l, n }
   }
   return res
+}
+
+// صفوف المهامّ مجمَّعةً بـdueAt: داخل المجموعة الكاملة تُقارَن الصفوف بكلّ حقولها مرتَّبةً بالمعرّف (ترتيب التعادل غير محدَّد في PG)؛
+// المجموعة الأولى (إن كانت الصفحة >1) والأخيرة قد تُقطعان عند حدّ الصفحة فيُقارَن مفتاحها وعددها فقط
+function tieRows(rows, firstPartial) {
+  const groups = []
+  for (const r of rows) { const g = groups[groups.length - 1]; if (g && g.key === r.dueAt) g.rows.push(r); else groups.push({ key: r.dueAt, rows: [r] }) }
+  return groups.map((g, i) => ({ key: g.key, n: g.rows.length, rows: (i === groups.length - 1 || (i === 0 && firstPartial)) ? '«partial»' : [...g.rows].sort((a, b) => a.id - b.id) }))
 }

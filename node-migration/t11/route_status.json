@@ -1,1 +1,370 @@
-{}
+{
+ "POST admin/customer-invoices/{id}/whatsapp-send": [
+  "deferred",
+  "إرسال واتساب عبر الطابور (SendWhatsAppMessage) — الطابور لـLaravel"
+ ],
+ "POST admin/employees/whatsapp-inbox": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "GET admin/integrations": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/connect/{tool}": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "GET admin/integrations/google": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/google": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "GET admin/integrations/google-business": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "DELETE admin/integrations/google-business": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/google-business/alerts": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/google-business/branches/{branch}": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/google-business/branches/{branch}/sync": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "GET admin/integrations/google-business/callback": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "GET admin/integrations/google-business/connect": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "POST admin/integrations/google-business/locations": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/google-business/reviews/{review}/reply": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/google/branches/{branch}": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "DELETE admin/integrations/google/branches/{branch}": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/google/branches/{branch}/refresh": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/google/enabled": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/google/key": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "DELETE admin/integrations/google/key": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/google/key/test": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "POST admin/integrations/google/refresh": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/google/search": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "GET admin/integrations/instagram": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "GET admin/integrations/instagram/automations": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/instagram/automations": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "GET admin/integrations/instagram/automations/posts": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "PUT admin/integrations/instagram/automations/{automation}": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "DELETE admin/integrations/instagram/automations/{automation}": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/instagram/automations/{automation}/status": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "GET admin/integrations/instagram/callback": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "POST admin/integrations/instagram/connect": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "POST admin/integrations/instagram/disconnect": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "GET admin/integrations/paymob": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/paymob": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "GET admin/integrations/whatsapp": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "GET admin/integrations/whatsapp-business": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/whatsapp/auto-reply": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "GET admin/integrations/whatsapp/automations": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/whatsapp/automations": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "PUT admin/integrations/whatsapp/automations/{automation}": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "DELETE admin/integrations/whatsapp/automations/{automation}": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/whatsapp/automations/{automation}/status": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/whatsapp/billing/request": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "POST admin/integrations/whatsapp/billing/retry": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "POST admin/integrations/whatsapp/connect": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "DELETE admin/integrations/whatsapp/connect": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "POST admin/integrations/whatsapp/embedded-signup/callback": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "POST admin/integrations/whatsapp/guided-orders": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/whatsapp/mode": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت)"
+ ],
+ "POST admin/integrations/whatsapp/numbers": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "POST admin/integrations/whatsapp/packs": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "POST admin/integrations/whatsapp/register": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "POST admin/integrations/whatsapp/test": [
+  "501",
+  "يستدعي Meta/Graph (مُغلق بقرار المهمّة) أو لم يُنقل بعدُ"
+ ],
+ "GET admin/marketing/whatsapp": [
+  "deferred",
+  "مرتبط بالحملات الجماعيّة — مستثنى بقرار النطاق"
+ ],
+ "POST admin/marketing/whatsapp": [
+  "deferred",
+  "مرتبط بالحملات الجماعيّة — مستثنى بقرار النطاق"
+ ],
+ "GET admin/marketing/whatsapp/campaigns": [
+  "deferred",
+  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+ ],
+ "POST admin/marketing/whatsapp/campaigns": [
+  "deferred",
+  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+ ],
+ "POST admin/marketing/whatsapp/campaigns/optouts": [
+  "deferred",
+  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+ ],
+ "POST admin/marketing/whatsapp/campaigns/preview": [
+  "deferred",
+  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+ ],
+ "POST admin/marketing/whatsapp/campaigns/templates": [
+  "deferred",
+  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+ ],
+ "POST admin/marketing/whatsapp/campaigns/templates/sync": [
+  "deferred",
+  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+ ],
+ "DELETE admin/marketing/whatsapp/campaigns/templates/{template}": [
+  "deferred",
+  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+ ],
+ "POST admin/marketing/whatsapp/campaigns/{campaign}/cancel": [
+  "deferred",
+  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+ ],
+ "POST admin/marketing/whatsapp/campaigns/{campaign}/pause": [
+  "deferred",
+  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+ ],
+ "POST admin/marketing/whatsapp/campaigns/{campaign}/resume": [
+  "deferred",
+  "حملات تسويق جماعيّة: مستثناة بقرار النطاق (إرسال جماعيّ)"
+ ],
+ "GET admin/marketing/whatsapp/log": [
+  "deferred",
+  "مرتبط بالحملات الجماعيّة — مستثنى بقرار النطاق"
+ ],
+ "GET admin/whatsapp-inbox": [
+  "partial501",
+  "منقول ومقارَن (خصائص Inertia + chat_reads)؛ 501 عند: وصلة own_app، وصلة API غير معفاة، رسائل إشعارات بطلب/فاتورة/فاشلة، تسليمٌ خلال 24س (WhatsAppHealth)، تعدّد الوصلات، طلب آليّ، جلسة دعم، 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)"
+ ],
+ "GET admin/whatsapp-inbox/attachments/{attachment}": [
+  "partial501",
+  "منقول ومقارَن؛ 501: 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)، وملحقاتٌ على قرصٍ غير محلّيّ"
+ ],
+ "GET admin/whatsapp-inbox/from/{message}": [
+  "partial501",
+  "منقول ومقارَن؛ 501: 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)، وملحقاتٌ على قرصٍ غير محلّيّ"
+ ],
+ "GET admin/whatsapp-inbox/poll": [
+  "partial501",
+  "منقول ومقارَن (JSON + عدّاد الخنق المشترك)؛ 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)؛ جسم صفحة 429 لعميل HTML غير مطابق"
+ ],
+ "POST admin/whatsapp-inbox/{chat}/follow-up": [
+  "501",
+  "الحرّاس (may/باقة/متجر/محادثة) منقولة ومقارَنة؛ الإرسال يمرّ بطابور SendWhatsAppMessage وتكافؤ صفّ jobs غير مُثبَت — الطابور لـLaravel"
+ ],
+ "GET admin/whatsapp-inbox/{chat}/older": [
+  "partial501",
+  "منقول ومقارَن؛ 501: 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)، وملحقاتٌ على قرصٍ غير محلّيّ"
+ ],
+ "POST admin/whatsapp-inbox/{chat}/order/close": [
+  "partial501",
+  "الحرّاس منقولة؛ 404 حين لا طلب آليّ للمتجر (الافتراضيّ) مقارَن؛ المتجر المأذون له: 501 (WhatsAppOrders) · 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)"
+ ],
+ "POST admin/whatsapp-inbox/{chat}/order/resend-link": [
+  "partial501",
+  "الحرّاس منقولة؛ 404 حين لا طلب آليّ للمتجر (الافتراضيّ) مقارَن؛ المتجر المأذون له: 501 (WhatsAppOrders) · 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)"
+ ],
+ "POST admin/whatsapp-inbox/{chat}/order/resend-paid": [
+  "partial501",
+  "الحرّاس منقولة؛ 404 حين لا طلب آليّ للمتجر (الافتراضيّ) مقارَن؛ المتجر المأذون له: 501 (WhatsAppOrders) · 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)"
+ ],
+ "POST admin/whatsapp-inbox/{chat}/order/take-over": [
+  "partial501",
+  "الحرّاس منقولة؛ 404 حين لا طلب آليّ للمتجر (الافتراضيّ) مقارَن؛ المتجر المأذون له: 501 (WhatsAppOrders) · 501 عند سياسة تسعير addons_v1 أو اتفاقيّة اشتراك (plan.ts لا ينقل featureMap لهما)"
+ ],
+ "POST admin/whatsapp-inbox/{chat}/reply": [
+  "501",
+  "الحرّاس (may/باقة/متجر/محادثة) منقولة ومقارَنة؛ الإرسال يمرّ بطابور SendWhatsAppMessage وتكافؤ صفّ jobs غير مُثبَت — الطابور لـLaravel"
+ ],
+ "GET connect/whatsapp": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت) — لا نداء Meta فيه سوى register؛ يُنقل لاحقًا"
+ ],
+ "POST connect/whatsapp": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت) — لا نداء Meta فيه سوى register؛ يُنقل لاحقًا"
+ ],
+ "POST connect/whatsapp/register": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت) — لا نداء Meta فيه سوى register؛ يُنقل لاحقًا"
+ ],
+ "GET connect/whatsapp/{token}": [
+  "501",
+  "لم يُنقل في هذه الجولة (ضيق الوقت) — لا نداء Meta فيه سوى register؛ يُنقل لاحقًا"
+ ],
+ "GET instagram/deletion/{code}": [
+  "partial501",
+  "منقول ومقارَن (توقيع/تحقّق/خنق مشترك/طلب حذف بلا وصلة)؛ 501: حسابٌ موصول (تخزين الأحداث + طابور AnswerInstagramEvent + حذف الوصلة)، صفحة حال الحذف (Blade)، مفاتيح بأقواس"
+ ],
+ "GET webhooks/instagram": [
+  "partial501",
+  "منقول ومقارَن (توقيع/تحقّق/خنق مشترك/طلب حذف بلا وصلة)؛ 501: حسابٌ موصول (تخزين الأحداث + طابور AnswerInstagramEvent + حذف الوصلة)، صفحة حال الحذف (Blade)، مفاتيح بأقواس"
+ ],
+ "POST webhooks/instagram": [
+  "partial501",
+  "منقول ومقارَن (توقيع/تحقّق/خنق مشترك/طلب حذف بلا وصلة)؛ 501: حسابٌ موصول (تخزين الأحداث + طابور AnswerInstagramEvent + حذف الوصلة)، صفحة حال الحذف (Blade)، مفاتيح بأقواس"
+ ],
+ "POST webhooks/instagram/deauthorize": [
+  "partial501",
+  "منقول ومقارَن (توقيع/تحقّق/خنق مشترك/طلب حذف بلا وصلة)؛ 501: حسابٌ موصول (تخزين الأحداث + طابور AnswerInstagramEvent + حذف الوصلة)، صفحة حال الحذف (Blade)، مفاتيح بأقواس"
+ ],
+ "POST webhooks/instagram/deletion": [
+  "partial501",
+  "منقول ومقارَن (توقيع/تحقّق/خنق مشترك/طلب حذف بلا وصلة)؛ 501: حسابٌ موصول (تخزين الأحداث + طابور AnswerInstagramEvent + حذف الوصلة)، صفحة حال الحذف (Blade)، مفاتيح بأقواس"
+ ],
+ "GET webhooks/whatsapp": [
+  "partial501",
+  "المصافحة والتوقيع والحالات والعدّاد منقولة ومقارَنة (تزامنًا أيضًا)؛ 501: رسائل واردة، حقول account_update/message_template_status_update/coexistence، pricing/billing-lock، حملات، CRM، مفاتيح بأقواس"
+ ],
+ "POST webhooks/whatsapp": [
+  "partial501",
+  "المصافحة والتوقيع والحالات والعدّاد منقولة ومقارَنة (تزامنًا أيضًا)؛ 501: رسائل واردة، حقول account_update/message_template_status_update/coexistence، pricing/billing-lock، حملات، CRM، مفاتيح بأقواس"
+ ],
+ "GET webhooks/whatsapp/m/{key}": [
+  "partial501",
+  "المصافحة والتوقيع والحالات والعدّاد منقولة ومقارَنة (تزامنًا أيضًا)؛ 501: رسائل واردة، حقول account_update/message_template_status_update/coexistence، pricing/billing-lock، حملات، CRM، مفاتيح بأقواس"
+ ],
+ "POST webhooks/whatsapp/m/{key}": [
+  "partial501",
+  "المصافحة والتوقيع والحالات والعدّاد منقولة ومقارَنة (تزامنًا أيضًا)؛ 501: رسائل واردة، حقول account_update/message_template_status_update/coexistence، pricing/billing-lock، حملات، CRM، مفاتيح بأقواس"
+ ]
+}

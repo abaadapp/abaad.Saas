@@ -236,7 +236,7 @@ const sound = (o) => o.balanced && o.orphan === 0 && o.dupJv === 0 && o.cashMove
   const base = (k, o = {}) => ({ type: 'إيجار', description: 'مفتاح ' + k, amount: '12.500', spent_at: '2026-12-16', request_key: k, ...o })
   const orient = [[1, 2], [2, 1]]
   for (const [lShop, nShop] of orient) {
-    const tag = `L${lShop}/N${nShop}`
+    const tag = `L${lShop}N${nShop}`
     const seq = async (name, steps) => {
       for (let i = 0; i < steps.length; i++) {
         const [label, mk] = steps[i]

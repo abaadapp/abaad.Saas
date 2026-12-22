@@ -1,6 +1,7 @@
 // T5B — اختبار الطفرات: عيبٌ صغيرٌ واحد في كود AdonisJS (إسقاط فحص صلاحيّة أو عزل متجر/فرع، إشارة التلف، حارس الصرف الزائد، ترتيب الأقفال، حسابات القيد،
 // تقريب القيمة، رقم SA، مفتاح الحذف …) ثمّ يُعاد تشغيل الخادم وتُشغَّل المجموعة المعنيّة فيجب أن تسقط. يُعاد الملفّ بايتًا ببايت ويُفحص git diff في النهاية.
 // الاستعمال: ABAAD_POC_DB=abaad_mig node t5b/mutate.mjs [--only id1,id2] [--out results/t5b-mutation.json]
+import '../slot.mjs' // حارس الفتحة: ‎.slot‎ (يملأ ABAAD_POC_DB… ويرفض المخالِف)
 import { readFileSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { resolve } from 'node:path'
@@ -105,7 +106,7 @@ try {
         const out = (r.stdout ?? '') + (r.stderr ?? '')
         if (isT2) {
           const bad = /(\d+) ساقط/.exec(out)
-          if (bad && Number(bad[1]) > 0) { status = 'killed'; by = `T2: ${bad[1]} failed checks` } else if (!bad) { status = 'invalid'; by = 'T2: no summary' }
+          if (bad && Number(bad[1]) > 0) { status = 'killed'; by = `T2: ${bad[1]} failed checks` } else if (!bad) { status = r.status !== 0 ? 'killed' : 'invalid'; by = `T2: crashed or no summary (exit ${r.status})` }
         } else {
           const hit = /KILLED_BY (.*)/.exec(out)
           if (r.status === 3 && hit) { status = 'killed'; by = hit[1].slice(0, 160) }

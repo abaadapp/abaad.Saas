@@ -81,6 +81,11 @@ class MovementController extends Controller
             return back()->withErrors(['amount' => $e->getMessage()]);
         }
 
+        // إعادةُ طلبٍ سُجّل (مصروفٌ بمعرّفه): لا نشاطَ يُسجَّل ولا شيءَ يُكتب
+        if ($transaction->replayed ?? false) {
+            return back()->with('toast', ['msg' => __('هذه الحركة سُجّلت من قبل (:n) — ولم تُكتب ثانيةً.', ['n' => $transaction->reference]), 'type' => 'info']);
+        }
+
         Activity::log(
             'created',
             'سجّل من نقطة البيع حركة '.Books::label($data['kind']).' بقيمة '.$data['amount'],

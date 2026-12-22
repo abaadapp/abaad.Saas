@@ -11,6 +11,7 @@ use App\Models\Expense;
 use App\Models\Transaction;
 use App\Support\AccountingPolicies;
 use App\Support\Activity;
+use App\Support\Baisa;
 use App\Support\Books;
 use App\Support\BooksPeriod;
 use App\Support\BoutiqueAccess;
@@ -31,6 +32,7 @@ use App\Support\Sort;
 use App\Support\SupplierBillOverlap;
 use App\Support\StockLosses;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -241,6 +243,13 @@ class ExpenseController extends Controller
             // إقرارُ من نُبِّه أنّ مصروفه قد يغطّي سندات مورّدين سُجّلت — انظر `SupplierBillOverlap`
             'acknowledge_overlap' => ['nullable', 'boolean'],
             'overlap_reason' => ['nullable', 'string', 'max:255'],
+            /*
+             * ومفتاحُ المحاولة — يولّده النموذجُ ويبقى معه حتّى يُرى النجاح (`lib/collection-attempt`).
+             *
+             * ضغطةٌ ثانية، أو إعادةُ إرسالٍ بعد ردٍّ ضاع، تحمله نفسَه: فيُردّ المصروفُ الأوّل ولا يُكتب غيرُه.
+             * وليس إلزاميًّا: طلبٌ بلا مفتاح (تكاملٌ أو عميلٌ قديم) يُكتب كما كان. وشكلُه يُتحقَّق منه ولا يُعرض.
+             */
+            'request_key' => ['nullable', 'string', 'min:8', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
         ], [
             'attachment.extensions' => __('الصيغ المدعومة: JPG، PNG، PDF، WEBP، HEIC.'),
             'attachment.max' => __('أقصى حجم للمرفق 10 ميجابايت.'),
@@ -252,6 +261,18 @@ class ExpenseController extends Controller
          * يُقرأ قبل رفع المرفق: نطاقٌ مرفوض لا يترك ملفًّا على القرص بلا صفّ.
          */
         $scope = ExpenseScope::read($bid, $request->all(), (float) $data['amount']);
+
+        /*
+         * وإعادةُ الإرسال تُردّ هنا قبل أيّ أثر: لا مرفقَ يُرفع ولا مرجعَ يُحجز ولا قفلَ يُنتظر.
+         * وتُسأل ثانيةً تحت قفل المتجر داخل المعاملة — هذه قراءةٌ سريعةٌ لا تُغني عنها.
+         */
+        $requestKey = $data['request_key'] ?? null;
+        unset($data['request_key']);
+        $fingerprint = $requestKey === null ? null : $this->fingerprint($bid, $data, $scope);
+
+        if ($requestKey !== null && ($earlier = $this->written($bid, $requestKey, $fingerprint))) {
+            return $this->replayed($earlier);
+        }
 
         /*
          * تنبيهُ التكرار — استشاريٌّ لا مانع: مصروفٌ قد يغطّي سندات مورّدين سُجّلت يُعاد إلى صاحبه بالسندات المشتبه بها،
@@ -329,9 +350,11 @@ class ExpenseController extends Controller
          * والثلاثةُ معًا أو لا شيء — انظر `postToLedger`.
          */
         $data['branch_id'] = $scope['branch_id'];
+        $data['request_key'] = $requestKey;
+        $data['request_fingerprint'] = $fingerprint;
 
         try {
-            $expense = DB::transaction(function () use ($data, $scope, $policy, $bid) {
+            $expense = DB::transaction(function () use ($data, $scope, $policy, $bid, $requestKey, $fingerprint) {
                 /*
                  * المتجرُ قبل أوّل كتابة.
                  *
@@ -343,6 +366,12 @@ class ExpenseController extends Controller
                  * والمرجعُ يُحسب تحته: كان يُقرأ «آخرُ رقم» قبل المعاملة وبلا قفل، فيأخذه طلبان معًا.
                  */
                 Business::whereKey($bid)->lockForUpdate()->first();
+
+                // وطلبٌ بالمفتاح نفسه سبق هذا إلى القفل: كُتب وثُبّت، فيُردّ ولا يُكتب ثانيةً
+                if ($requestKey !== null && ($earlier = $this->written($bid, $requestKey, $fingerprint))) {
+                    return $earlier;
+                }
+
                 $data['reference'] = $this->nextReference($bid);
 
                 $expense = Expense::create($data);
@@ -363,7 +392,24 @@ class ExpenseController extends Controller
                 Storage::disk('local')->delete($attachment);
             }
 
+            /*
+             * والفهرسُ الفريد خطُّ الدفاع الأخير: لو سبقنا طلبٌ بالمفتاح نفسه إلى الكتابة رغم القفل،
+             * فانتهاكُه إعادةٌ لا خطأ — يُقرأ الصفُّ المكتوب ويُردّ.
+             */
+            if ($requestKey !== null && $e instanceof UniqueConstraintViolationException && ($earlier = $this->written($bid, $requestKey, $fingerprint))) {
+                return $this->replayed($earlier);
+            }
+
             throw ValidationException::withMessages(['amount' => $this->postingFailed($e)]);
+        }
+
+        // وما رجع من المعاملة صفًّا مكتوبًا قبلها: لا مرفقَ يبقى له ولا نشاطَ يُسجَّل
+        if ($expense->request_key !== null && $expense->request_key === $requestKey && ! $expense->wasRecentlyCreated) {
+            if ($attachment) {
+                Storage::disk('local')->delete($attachment);
+            }
+
+            return $this->replayed($expense);
         }
 
         Activity::log('created', 'سجّل مصروف '.$data['type'].' بقيمة '.$data['amount']);
@@ -376,6 +422,62 @@ class ExpenseController extends Controller
         }
 
         return redirect()->route('admin.expenses.index')->with('toast', ['msg' => __('تم تسجيل المصروف بنجاح'), 'type' => 'success']);
+    }
+
+    /**
+     * بصمةُ ما أُرسل: مفتاحٌ أُعيد بغير هذه الحقول عمليّةٌ أخرى فيُردّ. ولا يدخلها المرفقُ ولا إقرارُ التنبيه.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $scope
+     */
+    private function fingerprint(int $bid, array $data, array $scope): string
+    {
+        $text = fn (string $k) => trim((string) ($data[$k] ?? ''));
+
+        return hash('sha256', json_encode([
+            'business' => $bid,
+            'type' => $text('type'),
+            'description' => $text('description'),
+            'amount' => Baisa::of((float) $data['amount']),
+            'method' => $text('method'),
+            'spent_at' => $text('spent_at'),
+            'due_date' => $text('due_date'),
+            'status' => $text('status'),
+            'prepaid_months' => $text('prepaid_months'),
+            'bank_account' => $text('bank_account_id'),
+            'scope' => $scope,
+            'user' => auth()->id(),
+        ], JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * مصروفٌ كُتب بهذا المفتاح في هذا المتجر — ولو حُذف بعدها (حذفُه يعني أنّ الطلب نُفِّذ، فلا يُنشأ بإعادته جديد).
+     * ومفتاحٌ أُعيد بتفاصيل أخرى أو بيدٍ أخرى يُردّ بسببه، ولا يُقال فيه شيءٌ من المصروف الأوّل.
+     */
+    private function written(int $bid, string $requestKey, ?string $fingerprint): ?Expense
+    {
+        $earlier = Expense::withTrashed()->where('business_id', $bid)->where('request_key', $requestKey)->first();
+
+        if ($earlier === null) {
+            return null;
+        }
+
+        if ($fingerprint !== null && $earlier->request_fingerprint !== null && ! hash_equals($earlier->request_fingerprint, $fingerprint)) {
+            throw ValidationException::withMessages(['amount' => __('مفتاح هذا المصروف استُعمل لمصروفٍ بتفاصيل أخرى — لم يُكتب شيء. افتح نافذة المصروف من جديد.')]);
+        }
+
+        return $earlier;
+    }
+
+    /** ردُّ الإعادة: معلومةٌ لا نجاح، ولا يُكتب شيءٌ */
+    private function replayed(Expense $earlier): \Illuminate\Http\RedirectResponse
+    {
+        return redirect()->route('admin.expenses.index')->with('toast', [
+            'msg' => $earlier->trashed()
+                ? __('هذا المصروف سُجّل من قبل (:n) ثمّ حُذف — ولم يُكتب ثانيةً.', ['n' => $earlier->reference])
+                : __('هذا المصروف سُجّل من قبل (:n) — ولم يُكتب ثانيةً.', ['n' => $earlier->reference]),
+            'type' => 'info',
+        ]);
     }
 
     /**

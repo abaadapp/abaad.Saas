@@ -295,7 +295,7 @@ async function inboxState() {
 }
 const setLevel = (email, lv) => q('update users set whatsapp_inbox = $2 where email = $1', [email, lv])
 
-if (on('I') || on('A') || on('R') || on('PL')) {  // (D مستقلّة: تُهيّئ حالتها بنفسها)
+if (on('I') || on('A') || on('R') || on('PL') || on('BL')) {  // (D مستقلّة: تُهيّئ حالتها بنفسها)
   const base = await snap()
   await inboxState()
   const keepEnabled = (await q('select whatsapp_enabled from businesses where id = 1'))[0].whatsapp_enabled
@@ -431,6 +431,66 @@ if (on('I') || on('A') || on('R') || on('PL')) {  // (D مستقلّة: تُهي
         await q('delete from business_addons where business_id = 1'); const bapp = await mkAddon('T11PL_BAPP', 'whatsapp_business_app'); await ins(bapp, 'current_date - 1, null, null'); await runAll('اتفاقٌ صارم + whatsapp_business_app')
         await q('update businesses set whatsapp_own_allowed = false where id = 1'); await runAll('اتفاقٌ صارم + business_app + رقمٌ خاصّ غير مأذون')
       } finally { await cleanup() }
+    }
+
+    if (on('BL')) {
+      // قفل فوترة ميتا ووصلة تطبيق التاجر (own_app): القراءة تُقارَن بـLaravel — لا 501
+      const R = [['index', '/admin/whatsapp-inbox'], ['poll', '/admin/whatsapp-inbox/poll'], ['older', `/admin/whatsapp-inbox/${A1}/older`], ['open', `/admin/whatsapp-inbox/from/${IDS.conn.m_sent}`]]
+      const A = IDS.conn.a_api
+      const b0 = (await q('select whatsapp_mode, whatsapp_own_allowed from businesses where id = 1'))[0]
+      const c0 = (await q('select * from whatsapp_connections where id = $1', [A]))[0]
+      const run = async (label, o = {}) => { for (const [n, path] of R) await pageBoth('BL', `${label} · ${n}`, 'admin_a', path, { modes: n === 'index' ? [false, true] : [false], json: n !== 'index' && n !== 'open', ...o }) }
+      const setC = (sql, vals = []) => q(`update whatsapp_connections set ${sql} where id = ${A}`, vals)
+      const bill = (state, extra = {}) => q('insert into whatsapp_billings (business_id, waba_id, state, code, owner_name, facts, created_at, updated_at) values (1, $1, $2, $3, $4, $5, now(), now())', [extra.waba ?? 'T11WABAA', state, extra.code ?? null, extra.owner ?? null, extra.facts ? JSON.stringify(extra.facts) : null])
+      const trial = (used, limit, ex = "now() + interval '2 days'") => q(`insert into whatsapp_billing_trials (business_id, waba_id, phone_number_id, state, open_slot, message_limit, messages_used, opened_at, expires_at, opened_by_name, created_at, updated_at) values (1, 'T11WABAA', 'T11A0001', 'open', 1, $1, $2, now(), ${ex}, 'T11', now(), now())`, [limit, used])
+      const reset = async () => {
+        await q('delete from whatsapp_billings'); await q('delete from whatsapp_billing_trials'); await q("delete from whatsapp_connections where phone_number_id like 'T11BL%'")
+        await q('update businesses set whatsapp_mode = $1, whatsapp_own_allowed = $2 where id = 1', [b0.whatsapp_mode, b0.whatsapp_own_allowed])
+        await setC('billing_exempt = $1, link_type = $2, billing_state = $3, billing_evidence = $4, billing_owner_name = $5, link_problem = $6, waba_id = $7, webhook_verified_at = $8, last_webhook_at = $9, metadata = $10, access_token = $11, status = $12', [c0.billing_exempt, c0.link_type, c0.billing_state, c0.billing_evidence && JSON.stringify(c0.billing_evidence), c0.billing_owner_name, c0.link_problem, c0.waba_id, c0.webhook_verified_at, c0.last_webhook_at, c0.metadata && JSON.stringify(c0.metadata), c0.access_token, c0.status])
+      }
+      try {
+        await reset(); await q("update businesses set whatsapp_mode = 'business_own', whatsapp_own_allowed = true where id = 1")
+        await setC('billing_exempt = true'); await run('رقم معفى من القفل')
+        await setC('billing_exempt = false'); await run('غير معفى بلا صفّ فوترة (UNPROVEN)')
+        await bill('pending'); await run('طلب تحقّق قيد المراجعة (REQUESTED)')
+        await q('delete from whatsapp_billings'); await bill('proven', { owner: 'مالك تجريبي' }); await run('فوترة مثبتة باسم مالك')
+        await q('delete from whatsapp_billings'); await bill('proven'); await run('فوترة مثبتة بلا اسم')
+        for (const code of ['billing_payment_refused', 'billing_owner_changed', 'billing_partner_added', 'billing_revoked', 'billing_cost_hidden', 'billing_shared_with_abaad', 'T11-unknown-code']) { await q('delete from whatsapp_billings'); await bill('problem', { code }); await run(`مشكلة فوترة ${code}`) }
+        await q('delete from whatsapp_billings'); await bill('recheck'); await run('إعادة تحقّق بلا رمز')
+        await q('delete from whatsapp_billings'); await trial(3, 10); await run('تجربة مفتوحة بلا صفّ فوترة (تحت الحدّ)')
+        await q('delete from whatsapp_billing_trials'); await trial(10, 10); await run('تجربة استُنفدت')
+        await q('delete from whatsapp_billing_trials'); await trial(1, 10, "now() - interval '1 hour'"); await run('تجربة منتهية الصلاحيّة')
+        await q('delete from whatsapp_billing_trials'); await bill('problem', { code: 'billing_revoked' }); await trial(1, 10); await run('مشكلة فوترة مع تجربة مفتوحة')
+        await q('delete from whatsapp_billings'); await q('delete from whatsapp_billing_trials')
+        await setC("link_problem = 'invalid_token'"); await run('رمز غير صالح (LINK_LOST)')
+        await setC("link_problem = 'missing_scopes'"); await run('صلاحيّاتٌ ناقصة (LINK_LOST)')
+        await setC("link_problem = 'T11-other'"); await run('علّةٌ أخرى لا تقطع')
+        await setC('link_problem = null, waba_id = null'); await run('بلا معرّف حساب (NO_ACCOUNT)')
+        await setC("waba_id = ''"); await run('معرّف حسابٍ فارغ')
+        await setC("waba_id = 'T11WABAA'")
+        // وصلة تطبيق التاجر
+        const ev = (w) => JSON.stringify({ waba_id: w, reviewed_at: '2026-12-01 10:00:00' })
+        await setC("link_type = 'own_app', billing_exempt = false, billing_state = 'unproven'"); await run('own_app بلا مراجعة')
+        await setC("billing_state = 'confirmed', billing_evidence = $1, billing_owner_name = 'تاجرٌ تجريبي'", [ev('T11WABAA')]); await run('own_app مؤكَّدة بدليلٍ لحسابها')
+        await setC("billing_evidence = $1", [ev('OTHER')]); await run('own_app مؤكَّدة بدليل حسابٍ آخر')
+        await setC("billing_state = 'abaad'"); await run('own_app فوترتها على أبعاد')
+        await setC("billing_state = 'confirmed', billing_evidence = $1, webhook_verified_at = now()", [ev('T11WABAA')]); await run('own_app مؤكَّدة وإشعاراتها وصلت')
+        await setC("webhook_verified_at = null, last_webhook_at = now()"); await run('own_app إشعارٌ سابق بلا تحقّق')
+        await setC("status = 'inactive'"); await run('own_app غير نشطة')
+        await setC("status = 'active', link_type = null, billing_exempt = true")
+        // رقمان للمتجر بلا اختيار: الترتيب بحسب التجربة
+        const TOK = c0.access_token
+        const second = async () => q(`insert into whatsapp_connections (owner_type, business_id, provider, waba_id, phone_number_id, display_phone_number, access_token, status, purpose, coexistence, billing_exempt, connected_at, created_at, updated_at, supports_inbox) values ('business', 1, 'meta_cloud', 'T11WABAA', 'T11BL0002', '+968 0000 1003', $1, 'active', 'notifications', true, true, now(), now(), now(), true)`, [TOK])
+        await second(); await run('رقمان معفيان بلا اختيار')
+        await setC('billing_exempt = false'); await trial(1, 10); await bill('proven'); await run('رقمان: الأوّل عليه تجربة والثاني صالح')
+        await q("update whatsapp_connections set status = 'inactive' where phone_number_id = 'T11BL0002'"); await run('رقمان: الثاني غير نشط')
+        await q('delete from whatsapp_billing_trials'); await q('delete from whatsapp_billings'); await q("update whatsapp_connections set status = 'active', access_token = null where phone_number_id = 'T11BL0002'"); await setC("billing_exempt = true, access_token = null"); await run('رقمان بلا رمز (لا صالح ولا موصول)')
+        // اختيار صريح
+        await setC('billing_exempt = true, access_token = $1', [TOK]); await q("update whatsapp_connections set access_token = $1 where phone_number_id = 'T11BL0002'", [TOK])
+        await q("insert into settings (business_id, key, value, created_at, updated_at) values (1, 'whatsapp_number_notifications', 'business_app', now(), now())"); await run('اختيارٌ صريح لرقم تطبيق الأعمال')
+        await q("update settings set value = 'api' where business_id = 1 and key = 'whatsapp_number_notifications'"); await run('اختيارٌ صريح لرقم API')
+        await q("delete from settings where business_id = 1 and key = 'whatsapp_number_notifications'")
+      } finally { await q("delete from settings where business_id = 1 and key = 'whatsapp_number_notifications'"); await reset() }
     }
     if (on('R')) {
       // الخنق مشتركٌ في جدول cache: نتحقّق أنّ العدّاد نفسه يخدم النظامين (٦٠ طلبًا في الدقيقة لكلّ مستخدم)

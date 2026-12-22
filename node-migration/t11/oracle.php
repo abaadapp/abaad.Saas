@@ -17,6 +17,19 @@ $o = [
     'POLICIES' => \App\Support\Addons\PricingPolicy::POLICIES,
     'AGREEMENT' => ['PLAN' => \App\Support\Agreements\Agreement::PLAN],
 ];
+$says = [];
+$codes = [];
+foreach ([\App\Support\WhatsAppBillingLock::class, \App\Support\WhatsAppOwnApp::class, \App\Support\WhatsAppBillingTrials::class, \App\Support\WhatsAppLinkCheck::class] as $cls) {
+    foreach ((new ReflectionClass($cls))->getReflectionConstants() as $k) { if ($k->isPublic() && is_string($k->getValue()) && preg_match('/^[a-z0-9_]+$/', $k->getValue())) $codes[$k->getValue()] = true; }
+}
+app()->setLocale('ar');
+foreach (array_keys($codes) as $c) {
+    $r = \App\Support\WhatsAppBillingLock::says($c);
+    $says[$c] = [$r['text'], $r['who']];
+}
+$o['LOCK_SAYS'] = $says;
+$o['OWNAPP_SAY'] = array_combine(array_keys($codes), array_map(fn ($c) => \App\Support\WhatsAppOwnApp::say($c), array_keys($codes)));
+$o['LOCK_DEFAULT'] = \App\Support\WhatsAppBillingLock::says('__none__');
 @mkdir(__DIR__.'/data', 0700, true);
 file_put_contents(__DIR__.'/data/constants.json', json_encode($o, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
 echo 'written: '.count($o)." keys\n";

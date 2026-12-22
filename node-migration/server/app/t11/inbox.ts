@@ -17,6 +17,7 @@ import * as P from '../t4/permissions.js'
 export const C = JSON.parse(readFileSync(pathResolve(pocRoot, 't11/data/constants.json'), 'utf8')) as {
   EVENT_LABELS: Record<string, string>; STATUS_LABELS: Record<string, string>; SKIP_REASONS: Record<string, string>; SHOWN: string[]; GUIDED_ORDERS_BUSINESSES: number[]; APPROVED: string
   INBOX: { PER_PAGE: number; THREAD_PAGE: number; NOTICES_PER_PAGE: number; WINDOW_HOURS: number; FOLLOW_UP_EVENT: string; MAX_BODY: number }
+  LOCK_SAYS: Record<string, [string, string]>; LOCK_DEFAULT: { text: string; who: string }; OWNAPP_SAY: Record<string, string>
   MEDIA: { MAX_FILES: number; MAX_KB: number; EXTENSIONS: string[]; INBOUND_KINDS: Record<string, string> }
 }
 export const OWN = 'business_own', SHARED = 'abaad_shared'
@@ -56,8 +57,8 @@ export async function blockReason(b: R): Promise<string | null> {
 
 // ───────── الوصلات ─────────
 const kindOf = (c: R) => (c.coexistence ? 'business_app' : 'api')
-const platformConn = async (): Promise<R | null> => (await db.query("select * from whatsapp_connections where owner_type = 'platform' and purpose = 'notifications' and status = 'active' order by id desc limit 1")).rows[0] ?? null
-const allForBusiness = async (bid: number): Promise<R[]> => (await db.query("select * from whatsapp_connections where owner_type = 'business' and business_id = $1 order by id desc", [bid])).rows
+const platformConn = async (): Promise<R | null> => (await db.query("select *, to_char(connected_at, 'YYYY-MM-DD HH24:MI') as connected_at_s, to_char(disconnected_at, 'YYYY-MM-DD HH24:MI') as disconnected_at_s, to_char(token_expires_at, 'YYYY-MM-DD') as expires_at_s from whatsapp_connections where owner_type = 'platform' and purpose = 'notifications' and status = 'active' order by id desc limit 1")).rows[0] ?? null
+const allForBusiness = async (bid: number): Promise<R[]> => (await db.query("select *, to_char(connected_at, 'YYYY-MM-DD HH24:MI') as connected_at_s, to_char(disconnected_at, 'YYYY-MM-DD HH24:MI') as disconnected_at_s, to_char(token_expires_at, 'YYYY-MM-DD') as expires_at_s from whatsapp_connections where owner_type = 'business' and business_id = $1 order by id desc", [bid])).rows
 async function forBusiness(bid: number): Promise<R | null> {
   const kind = await settingOf(bid, 'whatsapp_number_notifications')
   if (kind === 'api' || kind === 'business_app') {
@@ -65,17 +66,70 @@ async function forBusiness(bid: number): Promise<R | null> {
     if (c && c.status !== 'inactive') return c
   }
   const all = await allForBusiness(bid)
-  if (all.length > 1) throw new NotPorted('several own numbers without an explicit choice (WhatsAppBillingTrials ordering)')
-  return all[0] ?? null
+  if (all.length <= 1) return all[0] ?? null
+  // ورقمٌ عليه تجربةُ فوترةٍ مفتوحة لا يصير افتراضيَّ الإشعارات ما دام للمحلّ رقمٌ آخر صالح
+  const usable: R[] = []
+  for (const c of all) if (await isUsable(c)) usable.push(c)
+  for (const c of usable) if ((await trialOf(c)) === null) return c
+  return usable[0] ?? all.find((c) => isConnected(c)) ?? all[0]
 }
-/** القيود التي لا تُنقل: قفل الفوترة (وصلة API غير معفاة) ووصلة تطبيق التاجر */
-function assertSimple(c: R | null) {
-  if (!c) return
-  if (c.link_type === 'own_app' && c.status !== 'inactive') throw new NotPorted('own-app link (WhatsAppOwnApp)')
-  if (c.owner_type === 'business' && c.link_type !== 'own_app' && !c.billing_exempt && c.status !== 'inactive') throw new NotPorted('billing lock (WhatsAppBillingLock) on a non-exempt own number')
+
+// ───────── قفل الفوترة وتطبيق التاجر (WhatsAppBillingLock / WhatsAppOwnApp — قراءةٌ فقط) ─────────
+const BILLING = { UNPROVEN: 'billing_unproven', REQUESTED: 'billing_requested', NO_ACCOUNT: 'billing_no_account', TRIAL_SPENT: 'billing_trial_spent', LINK_LOST: 'billing_link_lost', AMBIGUOUS: 'messaging_account_ambiguous' }
+const LINK_BROKEN = ['invalid_token', 'wrong_app', 'missing_scopes', 'waba_not_granted']
+const blank = (v: any) => v === null || v === undefined || String(v).trim() === ''
+const isOwnApp = (c: R | null) => c !== null && c.link_type === 'own_app'
+const holdsOwnApp = (c: R | null) => isOwnApp(c) && c!.status !== 'inactive'
+const billedOwnApp = (c: R | null) => isOwnApp(c) && c!.billing_state === 'confirmed'
+const lockApplies = (c: R | null) => c !== null && c.owner_type === 'business' && !isOwnApp(c) && !c.billing_exempt
+const jsonOf = (v: any): R => (v === null || v === undefined ? {} : typeof v === 'string' ? JSON.parse(v) : v)
+async function billingRow(c: R): Promise<R | null> {
+  if (blank(c.waba_id) || blank(c.business_id)) return null
+  return (await db.query('select * from whatsapp_billings where business_id = $1 and waba_id = $2 limit 1', [c.business_id, String(c.waba_id)])).rows[0] ?? null
 }
+async function trialOf(c: R): Promise<R | null> {
+  if (blank(c.waba_id) || blank(c.phone_number_id) || blank(c.business_id)) return null
+  return (await db.query(`select * from whatsapp_billing_trials where state = 'open' and expires_at > ${NOW} and business_id = $1 and waba_id = $2 and phone_number_id = $3 limit 1`, [c.business_id, String(c.waba_id), String(c.phone_number_id)])).rows[0] ?? null
+}
+export async function lockStop(c: R | null): Promise<string | null> {
+  if (!lockApplies(c)) return null
+  if (blank(c!.waba_id)) return BILLING.NO_ACCOUNT
+  if (LINK_BROKEN.includes(c!.link_problem)) return BILLING.LINK_LOST
+  const row = await billingRow(c!)
+  if (row?.state === 'proven') return null
+  if (row && ['problem', 'recheck'].includes(row.state)) return blank(row.code) ? BILLING.UNPROVEN : String(row.code)
+  const trial = await trialOf(c!)
+  if (trial !== null) return Number(trial.messages_used) < Number(trial.message_limit) ? null : BILLING.TRIAL_SPENT
+  return row?.state === 'pending' ? BILLING.REQUESTED : BILLING.UNPROVEN
+}
+/** WhatsAppOwnApp::namesAccount */
+function namesAccount(): boolean {
+  const vers = (v: string) => v.replace(/^v+/, '')
+  const version = vers(process.env.META_WHATSAPP_API_VERSION || process.env.META_GRAPH_API_VERSION || 'v26.0'), since = vers('v22.0')
+  const raw = process.env.WHATSAPP_MESSAGING_ACCOUNT_PARAM
+  const flag = raw === undefined ? true : /^\(?true\)?$/i.test(raw) ? true : /^\(?(false|null|empty)\)?$/i.test(raw) ? false : !(raw === '' || raw === '0')
+  if (!flag || !/^\d+(\.\d+)?$/.test(version)) return false
+  const [a1, a2 = 0] = version.split('.').map(Number), [b1, b2 = 0] = since.split('.').map(Number)
+  return a1 > b1 || (a1 === b1 && a2 >= b2)
+}
+/** WhatsAppOwnApp::sendAccount (ويفوّض إلى WhatsAppBillingLock::sendAccount لغير own_app) */
+export async function sendAccountProblem(c: R): Promise<string | null> {
+  if (!isOwnApp(c)) {
+    if (!lockApplies(c)) return null
+    const stop = await lockStop(c)
+    if (stop !== null) return stop
+    if (namesAccount()) return null
+    const reach = jsonOf((await billingRow(c))?.facts).reach ?? null
+    return reach === 1 ? null : BILLING.AMBIGUOUS
+  }
+  const reviewed = String(jsonOf(c.billing_evidence).waba_id ?? '')
+  if (!billedOwnApp(c) || blank(c.waba_id) || reviewed !== String(c.waba_id)) return BILLING.UNPROVEN
+  if (namesAccount()) return null
+  return jsonOf(jsonOf(c.metadata).billing_facts).reach === 1 ? null : BILLING.AMBIGUOUS
+}
+const lockSays = (code: string): [string, string] => C.LOCK_SAYS[code] ?? [C.LOCK_DEFAULT.text, C.LOCK_DEFAULT.who]
 const isConnected = (c: R) => ['active', 'reauthorization_required'].includes(c.status) && !!c.phone_number_id && !!c.access_token && (c.token_expires_at === null || new Date(String(c.token_expires_at).replace(' ', 'T') + 'Z').getTime() > Date.now())
-async function isUsable(c: R) { assertSimple(c); return isConnected(c) }
+async function isUsable(c: R) { return isConnected(c) && (await sendAccountProblem(c)) === null }
 async function validated(b: R, c: R | null): Promise<R | null> {
   if (!c || !(await isUsable(c))) return null
   const platform = c.owner_type === 'platform'
@@ -87,7 +141,7 @@ export async function resolve(b: R): Promise<R | null> { return validated(b, (aw
 async function resolveConnection(b: R, c: R) { return (await effectiveMode(b)) !== OWN ? null : validated(b, c) }
 const lineView = async (c: R | null, locale: string) => c && ({
   kind: kindOf(c), kind_label: tr(locale, c.coexistence ? 'رقم تطبيق واتساب للأعمال' : 'رقم API'), status: c.status, usable: await isUsable(c),
-  display_phone_number: c.display_phone_number, connected_at: c.connected_at ? String(c.connected_at).slice(0, 16) : null, disconnected_at: c.disconnected_at ? String(c.disconnected_at).slice(0, 16) : null, expires_at: c.token_expires_at ? String(c.token_expires_at).slice(0, 10) : null,
+  display_phone_number: c.display_phone_number, connected_at: c.connected_at_s ?? null, disconnected_at: c.disconnected_at_s ?? null, expires_at: c.expires_at_s ?? null,
 })
 export async function line(b: R, locale: string) {
   const mode = await effectiveMode(b)
@@ -157,7 +211,26 @@ export async function readiness(b: R, locale: string) {
     }),
   ]
   const link = own ? await forBusiness(bid) : null
-  assertSimple(link)
+  if (lockApplies(link) && link!.status !== 'inactive') {
+    const stop = await lockStop(link)
+    const row = await billingRow(link!)
+    const proven = row?.state === 'proven'
+    steps.push(step(locale, 'billing', 'رسوم ميتا على حسابك أنت', stop === null, {
+      detail: proven && !blank(row?.owner_name) ? tr(locale, 'راجع فريق أبعاد دليلها — تُحتسب على: :owner').replace(':owner', row!.owner_name) : null,
+      fixRaw: stop !== null ? tr(locale, lockSays(stop)[0]) : null,
+      theirs: stop !== null && lockSays(stop)[1] === 'abaad',
+    }))
+  }
+  if (holdsOwnApp(link)) {
+    const account = await sendAccountProblem(link!)
+    const billed = billedOwnApp(link)
+    steps.push(step(locale, 'billing', 'رسوم ميتا على حسابك أنت', billed && account === null, {
+      detail: billed && !blank(link!.billing_owner_name) ? tr(locale, 'راجع فريق أبعاد دليلها — تُحتسب على: :owner').replace(':owner', link!.billing_owner_name) : null,
+      fixRaw: billed && account !== null ? tr(locale, C.OWNAPP_SAY[account]) : tr(locale, 'لم يُراجَع بعدُ دليلٌ من ميتا على أنّ رسائل حسابك تُحتسب عليك — أرسل لفريق أبعاد فاتورة ميتا لهذا الحساب أو صفحة «الفوترة والمدفوعات» تُظهر وسيلة دفعك عليه. ولا يُرسل الربط قبل مراجعته.'),
+    }))
+    const heard = link!.webhook_verified_at !== null || link!.last_webhook_at !== null
+    steps.push(step(locale, 'webhook', 'إشعارات تطبيقك تصل أبعاد', heard, { fix: 'الصق عنوان الإشعارات ورمز التحقّق في لوحة تطبيقك (WhatsApp ‹ Configuration)، واشترك في حقل messages.' }))
+  }
   if (connected) {
     const rows = (await db.query("select meta_status from whatsapp_template_mappings where scope_type = $1 and ($2::bigint is null and business_id is null or business_id = $2) and enabled = true and event_type <> $3", [own ? 'business' : 'platform', own ? bid : null, C.INBOX.FOLLOW_UP_EVENT])).rows
     const approved: boolean | null = !rows.length || rows.every((r: R) => !r.meta_status || String(r.meta_status).trim() === '') ? null : rows.every((r: R) => r.meta_status === C.APPROVED)
@@ -403,7 +476,6 @@ export async function check(chat: R, locale: string): Promise<{ reason: string |
   const lineC = chatLine !== null ? await resolveConnection(b, chatLine) : await resolve(b)
   if (lineC === null) {
     const connection = own ? (chatLine ?? (await forBusiness(Number(b.id)))) : await platformConn()
-    if (connection) assertSimple(connection)
     const expired = connection?.token_expires_at != null && new Date(String(connection.token_expires_at).replace(' ', 'T') + 'Z').getTime() < Date.now()
     return no(own && expired ? tr(locale, 'انتهت صلاحية ربط رقم متجرك لدى ميتا — أعد الربط من «التطبيقات التكاملية ‹ واتساب». ولا يُرسَل الردّ من رقمٍ آخر.') : own ? tr(locale, 'رقم متجرك غير مربوطٍ الآن — ولا يُرسَل الردّ من رقمٍ آخر.') : tr(locale, 'رقم أبعاد المشترك متوقّفٌ الآن — ولا يُرسَل الردّ من رقمٍ آخر.'))
   }

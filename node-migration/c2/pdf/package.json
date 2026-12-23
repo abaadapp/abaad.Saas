@@ -1,0 +1,1 @@
+{ "name": "c2-pdf-study", "private": true, "type": "module", "description": "نماذج أوّليّة لدراسة بديل mPDF — ليست جزءًا من الخادم", "dependencies": { "qrcode": "1.5.4", "pdfkit": "0.17.2", "bidi-js": "1.0.3", "jsqr": "1.4.0", "pngjs": "7.0.0" } }

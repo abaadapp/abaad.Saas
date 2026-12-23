@@ -1,0 +1,67 @@
+// C14 — الاستيراد: رفعٌ ومعاينةٌ وإعادةُ مطابقةٍ وتطبيقٌ وتراجع
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { OUT } from '../lib.mjs'
+
+export default function ({ id, add, get, post, P, en }) {
+  const I = `${P}/import`
+  const file = (text, name = 'منتجات.csv') => ({ bytes: Buffer.isBuffer(text) ? text : Buffer.from(text), type: 'text/csv', name })
+  const upload = (text, more = {}, name) => ({ method: 'POST', path: I, multipart: { file: file(text, name), ...more } })
+  const preview = get(`${I}/preview`), confirm = post(`${I}/confirm`), undo = post(`${I}/undo`)
+  const HEAD = 'الاسم,القسم,SKU,الباركود,السعر,التكلفة,الكمية,حد التنبيه,الضريبة %,الخصم %,الحالة,مرتبط بالمخزون,نقطة البيع,المتجر الإلكتروني'
+  const FULL = [HEAD,
+    'صنف جديد,هدايا,N-1,111222,4.5,1.25,10,3,5,2.5,مفعّل,نعم,نعم,لا',
+    'صنف بقسمٍ جديد,قسم من الملفّ,N-2,,"1,250.75",٠,٧,,,,معطّل,نعم,لا,نعم',
+    'خدمة,قسم من الملفّ,N-3,,3,9,50,,,,,لا,,',
+    `وردة محدَّثة,,C14-rose,,6,2.5,15,,,,,,,`,
+    'شريط,,,,0.4,,,,,,,,,', // يُعرف باسمه
+    'x,,,C14B-bouquet,,,,,,,,,,', // سعرٌ فارغ
+    ',,,,1,,,,,,,,,', 'سالب,,,,-1,,,,,,,,,', 'مكرّر,,N-1,,1,,,,,,,,,', 'مكرّر باركود,,,111222,1,,,,,,,,,', 'نصّ,,,,مجّانًا,,,,,,,,,'].join('\n')
+  add('import/كامل', 'admin_a', [upload(FULL), preview, confirm])
+  add('import/كامل ثمّ تراجع', 'admin_a', [upload(FULL), confirm, undo, undo])
+  add('import/معاينةٌ بالإنجليزيّة', 'admin_a', [upload(FULL, { prices_include_tax: '1' }), preview], { before: [en, "insert into settings (business_id, key, value) values (1, 'vat_rate', '10')"] })
+  add('import/بلا تكلفةٍ لا قيد', 'admin_a', [upload('name,price,qty\na,1,5\nb,2,0\n'), confirm])
+  add('import/بلا ترويسة', 'admin_a', [upload('وردة بيضاء,هدايا,W-1,,5,1,3\nوردة حمراء,,C14-rose,,5,2,12\n'), preview, confirm])
+  add('import/كمّيّةٌ بلا صلاحيّة', 'p_noadjust', [upload('name,sku,price,qty\nوردة,C14-rose,5,99\n'), preview, confirm])
+  add('import/كمّيّةٌ لا تتغيّر بلا صلاحيّة', 'p_noadjust', [upload('name,sku,price,qty\nوردة,C14-rose,5,12\nجديد,Z-1,1,3\n'), confirm])
+  add('import/فوق رصيد الفرع', 'admin_a', [upload('name,sku,price,qty\nوردة,C14-rose,5,2\n'), confirm])
+  add('import/في فرعٍ مختار', 'admin_a', [upload('name,sku,price,qty\nوردة,C14-rose,5,10\nجديد,Z-1,1,3\n', { branch_id: String(id.b2) }), preview, confirm, undo])
+  add('import/فرعُ الجار يُهمل', 'admin_a', [upload('name,price,qty\nجديد,1,3\n', { branch_id: '3' }), preview])
+  add('import/صنفٌ لم يُوزَّع', 'admin_a', [upload('name,price,qty,cost\nصنف لم يُوزَّع,5,12,2\n'), confirm, undo])
+  add('import/خدمةٌ لا كمّيّةَ لها', 'admin_a', [upload('name,price,qty\nخدمة تغليف,9,12\n'), confirm, undo])
+  add('import/قطعةُ بوتيك', 'admin_a', [upload('name,sku,price,qty\nقطعة,C14-piece,9.999,4\n'), confirm, undo])
+  const branches = `name,sku,price,cost,فرع الرئيسي — متجر أ (تجريبي),فرع الثاني — متجر أ (تجريبي)\nوردة,C14-rose,5,2,9,1\nجديد,Z-9,3,1.5,4,\n`
+  add('import/أعمدةُ الفروع', 'admin_a', [upload(branches, { branch_mode: 'columns' }), preview, confirm, undo])
+  add('import/أعمدةُ الفروع مطفأة', 'admin_a', [upload(branches, { branch_mode: 'single' }), preview])
+  add('import/شاملُ الضريبة', 'admin_a', [upload('name,price,tax\nأ,10.5,5\nب,11,\n', { prices_include_tax: 'true' }), preview, confirm])
+  add('import/دفاترُ مقفلة', 'admin_a', [upload('name,price,qty,cost\nجديد,1,3,1\n'), confirm], { before: "insert into settings (business_id, key, value) values (1, 'books_closed_through', '2030-01-01')" })
+  add('import/فوق حدّ الباقة', 'admin_a', [upload('name,price\nجديد,1\n'), confirm], { before: ['update plans set max_products = 5', en] })
+  add('import/بلا ملفٍّ في الجلسة', 'admin_a', [preview, confirm, post(`${I}/remap`, { mapping: { name: 0 } })])
+  add('import/ملفٌّ لغيره', 'admin_a', [preview], { session: { product_import: { business_id: 2, user_id: 3, all: [['x']] } } })
+  add('import/إلغاء', 'admin_a', [upload('name,price\nجديد,1\n'), post(`${I}/cancel`), preview])
+  const remap = (o) => post(`${I}/remap`, o)
+  add('import/إعادةُ مطابقة', 'admin_a', [upload('أ;ب;ج\nوردة;٣٫٥;S-7\n'), preview, remap({ mapping: { name: 0, price: '1', sku: 2, cost: 9, quantity: -1, tax: '' }, prices_include_tax: 1, branch_mode: 'columns' }), preview, confirm])
+  add('import/إعادةٌ تبدّل الترويسة', 'admin_a', [upload('name,price\nجديد,1\n'), remap({ mapping: { name: 1, price: 0 }, has_header: false }), preview])
+  add('import/إعادةٌ بخطأ', 'admin_a', [upload('name,price\nجديد,1\n'), remap({ mapping: 'x', branch_mode: 'y', has_header: 'z' })])
+  add('import/بلا عمود سعر', 'admin_a', [upload('name,sku\nجديد,1\n'), preview, confirm])
+  add('import/امتدادٌ مرفوض', 'admin_a', upload('name,price\n', {}, 'x.txt'))
+  add('import/فارغ', 'admin_a', upload(' , \n,,\n'), { before: en })
+  add('import/تالف', 'admin_a', upload(Buffer.from([0, 1, 2, 3, 4, 5]), {}, 'x.xlsx'))
+  add('import/بلا ملفّ', 'admin_a', post(I, {}))
+  add('import/بلا ملفٍّ بالإنجليزيّة', 'admin_a', post(I, { branch_id: 'x', branch_mode: 'x', prices_include_tax: 'x' }), { before: en })
+  add('import/بلا صلاحيّة', 'p_none', upload('name,price\nجديد,1\n'))
+  add('import/أرقامٌ طويلة وصيغٌ مختلطة', 'admin_a', [upload('name,barcode,price\nأ,9999999999999999,1e2\nب,00123,"٢٬٥"\nج,6281234567890,.5\nد,TRUE,1.10\n'), preview, confirm])
+  add('import/ملفٌّ طويل يُقصّ', 'admin_a', [upload('name,price\n' + Array.from({ length: 2005 }, (_, i) => `ص${i},1\n`).join('')), preview])
+  const book = resolve(OUT, 'sheets/02507.xlsx')
+  add('import/مصنّفٌ بأوراق', 'admin_a', [upload(existsSync(book) ? readFileSync(book) : 'x', {}, 'Book.XLSX'), preview])
+  // ── التراجع ──
+  const old = (payload, extra = '') => `insert into import_batches (business_id, user_id, file, added, updated, payload, undone_at) values (1, 3, 'قديم.csv', 1, 1, '${JSON.stringify(payload)}', ${extra || 'null'})`
+  add('undo/لا شيء', 'admin_a', undo)
+  add('undo/أُلغي من قبل', 'admin_a', undo, { before: [old({}, 'now()'), en] })
+  add('undo/كمّيّةٌ بلا صلاحيّة', 'p_noadjust', undo, { before: old({ updated: [{ id: id.rose, before: { name: 'x' }, moved: 2, deltas: {} }] }) })
+  add('undo/دفعةٌ قديمة بلا حركاتها', 'admin_a', undo, { before: old({ updated: [{ id: id.rose, before: { name: 'x' }, moved: 2, deltas: { [id.b1]: 2 } }] }) })
+  add('undo/دفعةٌ قديمة بلا كمّيّات', 'admin_a', undo, { before: old({ updated: [{ id: id.rose, before: { name: 'اسمٌ سابق', price: '1.000', active: false, quantity: 3 }, moved: 0, deltas: [] }, { id: 999999, before: {} }], created: [id.other, id.empty], created_categories: [id.c3, id.c1] }) })
+  add('undo/ما بيع يبقى', 'admin_a', [upload(FULL), confirm, undo], { before: "create function c14_sell() returns trigger language plpgsql as $$ begin if new.sku in ('N-1', 'N-2') then insert into order_items (order_id, product_id, name, price, quantity, total) values (7100, new.id, 'x', 1, 1, 1); end if; return null; end $$; create trigger c14_sell after insert on products for each row execute function c14_sell(); insert into orders (id, business_id, number, total, subtotal, status) values (7100, 1, 'C14-X', 1, 1, 'مكتمل')", after: 'drop trigger c14_sell on products; drop function c14_sell()' })
+  add('undo/ما تحرّك بعده يبقى', 'admin_a', [upload('name,sku,price,qty,cost\nجديد,Z-1,1,3,1\n'), confirm, { ...undo, sql: "insert into inventory_movements (business_id, product_id, product_name, type, quantity) select 1, id, 'x', 'بيع', '-1' from products where sku = 'Z-1'" }], { before: en })
+  add('undo/دفاترُ أُقفلت بعده', 'admin_a', [upload('name,sku,price,qty,cost\nجديد,Z-1,1,3,1\n'), confirm, { ...undo, sql: "insert into settings (business_id, key, value) values (1, 'books_closed_through', '2030-01-01')" }])
+}

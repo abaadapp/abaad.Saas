@@ -50,7 +50,7 @@ const { runScenario: run } = await patched('scenario.mjs', [
   ['const ledgerEqual = JSON', 'const ledgerEqual = replay || JSON'],
 ])
 export const runScenario = (def, o = {}) => run(def, { jarFor: jarOf, ...o })
-export const FILES = ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'paymob', 'closed']
+export const FILES = ['edges', 'views', 'ledger', 'payroll', 'receivables', 'bank', 'billing', 'paymob', 'closed']
 export const load = async (name) => (await import(resolve(import.meta.dirname, 'scenarios', name + '.mjs'))).default
 /** حكمُ السيناريو: بلا فرقٍ وبلا 501 ولا 500 — إلّا `crash`: عطبُ 500 في Laravel نفسه (LARAVEL-DIFFERENCES ج٧) تُقارَن حالتُه والقاعدةُ لا نصُّ صفحة الخطأ */
 export function verdict(d, r) {

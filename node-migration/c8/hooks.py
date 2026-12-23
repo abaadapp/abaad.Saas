@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+"""C8 — يطبّق على نسخة اختبارٍ ما يطلبه PROGRESS-C8 §8 من الملفّات المشتركة (لا يُودَع ناتجُه). آمنُ الإعادة."""
+import pathlib
+routes = pathlib.Path(__file__).resolve().parent.parent / 'server/start/routes.ts'
+s = routes.read_text()
+if 'routes_c8' not in s:
+    routes.write_text(s + "\nimport './routes_c8.js'\n")
+# خادمُ Vite التطويريّ يردّ 403 على كلّ مضيفٍ لا يعرفه قبل أن يصل الطلبُ إلى المسارات؛ لا أثرَ له في النسخة المبنيّة
+vite = routes.parent.parent / 'vite.config.ts'
+s = vite.read_text()
+if 'allowedHosts' not in s:
+    assert '  resolve: {\n' in s
+    vite.write_text(s.replace('  resolve: {\n', "  server: { allowedHosts: ['ribbon.abaadapp.om'] },\n  resolve: {\n", 1))

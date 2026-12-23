@@ -38,9 +38,11 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
 
   'admin.finance.transactions': [C, 'movementsIndex'],
   'admin.finance.store': [C, 'movementsStore'],
+  'admin.finance.transactionPaper': [C, 'transactionPaper'],
   'admin.finance.receivables': [C, 'receivablesIndex'],
   'admin.finance.customerStatement': [C, 'customerStatement'],
   'admin.finance.customerCredit': [C, 'customerCredit'],
+  'admin.finance.customerBill': [C, 'customerBill'],
   'admin.finance.cheques': [C, 'chequesIndex'],
   'admin.finance.cheques.clear': [C, 'chequesClear'],
   'admin.finance.cheques.bounce': [C, 'chequesBounce'],

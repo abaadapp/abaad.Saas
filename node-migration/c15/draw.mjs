@@ -1,0 +1,23 @@
+// C15 — يرسم حالةً واحدة بشيفرة Node داخل معاملةٍ تُلغى: { out } أو { throws }، ومعه مهمّاتُ المحرّك (jobs)
+const { db, laravelBase } = await import('../server/app/t4/env.ts')
+const { withCtx } = await import('../server/app/pdf/runtime/ctx.ts')
+const { Req } = await import('../server/app/pdf/runtime/index.ts')
+const { ops, R, F } = await import('./ops.mjs')
+const { setRandom } = await import('../server/app/pdf/runtime/facades.ts')
+export async function draw(c) {
+  let rnd = 0; F.setRandomBytes((n) => Buffer.alloc(n, 7)); setRandom((n) => `R${++rnd}`.padEnd(n, 'x'))
+  const client = await db.connect()
+  try {
+    await client.query('begin'); for (const q of c.sql ?? []) { await client.query('savepoint q'); try { await client.query(q); await client.query('release savepoint q') } catch { await client.query('rollback to savepoint q') } }
+    return await withCtx({ db: client, tx: true, locale: c.locale ?? 'ar', now: c.now ? nowOf(c.now) : null, baseUrl: laravelBase, console: true, request: new Req(R.fromJs(c.query ?? {}) ), session: new Map(Object.entries(c.session ?? {})) }, async () => {
+      const { ctx } = await import('../server/app/pdf/runtime/ctx.ts')
+      if (c.user) ctx().user = await (await import('../server/app/pdf/generated/classes/User.ts')).User.query().find(c.user)
+      const out = await ops[c.op](c); return { out, jobs: ctx().request.drawn ?? jobOf(c, out) }
+    })
+  } catch (e) { return { throws: e.kind ?? e.name, status: e.status, message: String(e.message), stack: String(e.stack).split('\n').slice(0, 9).join('\n').replace(/file:\/\/\S*node-migration/g, '') } } finally { await client.query('rollback'); client.release() }
+}
+const nowOf = (s) => { const m = s.match(/\d+/g).map(Number); return Date.UTC(m[0], m[1] - 1, m[2], m[3] ?? 0, m[4] ?? 0, m[5] ?? 0) }
+
+/** رسمٌ يعيد HTML وحده (لا يبلغ المحرّك) يُلبَس مقاسَه كما يفعل متحكّمُه */
+const PRE = { A4: { width: 210, height: 297, top: 14, side: 13, bottom: 20, footer: 6 }, A5: { width: 148, height: 210, top: 10, side: 10, bottom: 15, footer: 5 } }
+const jobOf = (c, out) => { const o = R.toJs(out), html = typeof o === 'string' ? o : o?.html, paper = o?.paper ?? 'A4'; if (typeof html !== 'string') return null; return [/mm$/.test(paper) ? { kind: 'strip', html, widthMm: parseInt(paper), locale: c.locale } : { kind: 'sheet', html, preset: PRE[paper], landscape: false, header: null, context: 'C15-1 · متجر أ', locale: c.locale }] }

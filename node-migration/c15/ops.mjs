@@ -1,0 +1,45 @@
+// C15 — العمليّات نفسها على شيفرة Node (تقابل c15/ops.php)
+const G = '../server/app/pdf/generated/classes/'
+const load = async (n) => (await import(`${G}${n}.ts`))[n]
+await import('../server/app/pdf/generated/models.ts')
+const { R, F } = await import('../server/app/pdf/runtime/index.ts')
+const [PdfController, DocumentRenderer, DocumentPaper] = await Promise.all(['PdfController', 'DocumentRenderer', 'DocumentPaper'].map(load))
+const M = Object.fromEntries(await Promise.all(['Order', 'CustomerInvoice', 'PurchaseOrder', 'GoodsReceiptNote', 'SupplierInvoice', 'CustomerCreditNote', 'CustomerDebitNote', 'CustomerPayment', 'Quotation'].map(async (n) => [n, await load(n)])))
+const js = (x) => (x === undefined ? null : R.fromJs(x))
+const doc = (type, model, f) => async (v) => { const r = await M[model].query().findOrFail(v.id); return DocumentRenderer.generic(v.bid, type, await DocumentPaper[f](r), js(v.tpl), r) }
+const WATCH = ['activity_logs', 'document_links', 'platform_attachments', 'platform_documents', 'signup_request_documents', 'invoices']
+const { ctx } = await import('../server/app/pdf/runtime/ctx.ts')
+const snap = async () => { const o = {}; for (const t of WATCH) o[t] = new Map((await ctx().db.query(`select to_jsonb(t)::text as j, id from ${t} t${t === 'activity_logs' ? ' order by id desc limit 3' : ' order by id'}`)).rows.map((r) => [Number(r.id), r.j])); return o }
+const HS = ['content-type', 'content-disposition', 'cache-control', 'x-robots-tag', 'location', 'content-security-policy', 'x-content-type-options']
+async function act(v) {
+  const was = await snap(), r = ctx().request, name = v.c.split('\\').pop()
+  Object.assign(r.cookies, v.cookies ?? {}); Object.assign(r.params, v.params ?? {})
+  const args = await Promise.all((v.args ?? []).map(async (a) => (a?.$req ? r : a?.$model ? (await load(a.$model)).query().findOrFail(a.id) : a)))
+  let res = await new (await load(v.as ?? name))()[v.m](...args)
+  if (res?.name && res.render) res = { getStatusCode: () => 200, getContent: () => res.html, html: await res.render() }
+  const h = Object.fromEntries(HS.map((k) => [k, res.headers?.get(k) ?? null]).filter(([, x]) => x)), now = await snap(), db = []
+  for (const t of WATCH) for (const [id, j] of now[t]) { const old = was[t].get(id); if (old === j) continue; const a = JSON.parse(j); if (old === undefined) { if (t === 'activity_logs' && was[t].size && id < Math.max(...was[t].keys())) continue; delete a.id; db.push([t, 'new', Object.fromEntries(Object.entries(a).sort(([x], [y]) => (x < y ? -1 : 1)))]) } else { const b = JSON.parse(old); db.push([t, id, Object.fromEntries(Object.entries(a).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(b[k])))]) } }
+  const body = res.getContent()
+  const raw = body?.render ? await body.render() : body, text = Buffer.isBuffer(raw) && !raw.equals(Buffer.from(raw.toString())) ? 'bin:' + raw.length : R.s(raw).toString()
+  return { status: res.getStatusCode(), headers: h, body: text, jobs: (r.drawn ?? []).map((j) => (j.kind === 'sheet' ? { kind: 'sheet', html: j.html, w: j.preset.width, h: j.preset.height, top: j.preset.top, side: j.preset.side, landscape: j.landscape, header: j.header, context: j.context, locale: j.locale } : { kind: 'strip', html: j.html, widthMm: j.widthMm, locale: j.locale })), db }
+}
+const { setEngine } = await import('../server/app/pdf/native/pdf.ts')
+setEngine(async (j) => { (ctx().request.drawn ??= []).push(j); return Buffer.from('%PDF-') })
+export const ops = {
+  act,
+  portal: async (v) => (await load('RibbonPortal_Paper')).html(await M[v.model].query().with('items').findOrFail(v.id)),
+  sale: async (v) => PdfController.saleHtml(v.bid, await M.Order.query().with('items').findOrFail(v.id)),
+  thermal: async (v) => PdfController.saleHtml(v.bid, await M.Order.query().with('items.addons').findOrFail(v.id), true),
+  invoice: async (v) => PdfController.customerInvoiceHtml(v.bid, await M.CustomerInvoice.query().with('items').findOrFail(v.id)),
+  preview: async (v) => DocumentRenderer.preview(v.bid, v.type, js(v.tpl), v.thermal ?? false),
+  delivery: doc('delivery', 'Order', 'forDelivery'),
+  purchase: doc('purchase', 'PurchaseOrder', 'forPurchase'),
+  grn: doc('grn', 'GoodsReceiptNote', 'forGrn'),
+  supplier_invoice: doc('supplier_invoice', 'SupplierInvoice', 'forSupplierInvoice'),
+  credit_note: doc('credit_note', 'CustomerCreditNote', 'forCreditNote'),
+  debit_note: doc('credit_note', 'CustomerDebitNote', 'forDebitNote'),
+  customer_receipt: doc('customer_receipt', 'CustomerPayment', 'forCustomerReceipt'),
+  quotation: doc('quotation', 'Quotation', 'forQuotation'),
+  delivery_strip: async (v) => DocumentRenderer.deliveryStrip(v.bid, await M.Order.query().findOrFail(v.id), v.width ?? 80),
+}
+export { R, F }

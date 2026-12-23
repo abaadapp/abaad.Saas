@@ -32,9 +32,11 @@
 | GET /admin/finance/dues | 302 / | 200 | 200 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 302 /subscription-expired | 302 / | 200 | 302 | 403 | 200 | 403 | 200 |
 | GET /admin/finance/transactions | 302 / | 200 | 200 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 302 /subscription-expired | 302 / | 200 | 302 | 403 | 200 | 403 | 200 |
 | POST /admin/finance/transactions | 419 | 302 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 302 /subscription-expired | 302 / | 302 | 302 | 403 | 302 | 403 | 302 |
+| GET /admin/finance/transactions/{id}/paper | 302 / | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /subscription-expired | 302 / | 404 | 302 | 403 | 404 | 403 | 404 |
 | GET /admin/finance/receivables | 302 / | 200 | 200 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 302 /subscription-expired | 302 / | 200 | 302 | 403 | 200 | 403 | 200 |
 | GET /admin/finance/receivables/{customer}/statement | 302 / | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /subscription-expired | 302 / | 404 | 302 | 403 | 404 | 403 | 404 |
 | PUT /admin/finance/receivables/{customer}/credit | 419 | 303 | 303 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 303 | 303 | 303 /subscription-expired | 303 / | 303 | 303 | 403 | 403 | 403 | 403 |
+| POST /admin/finance/receivables/{customer}/bill | 419 | 302 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 302 /subscription-expired | 302 / | 302 | 302 | 403 | 403 | 403 | 403 |
 | GET /admin/finance/cheques | 302 / | 200 | 200 | 200 | 403 | 403 | 403 | 403 | 403 | 403 | 200 | 200 | 302 /subscription-expired | 302 / | 200 | 302 | 403 | 200 | 403 | 200 |
 | POST /admin/finance/cheques/{id}/clear | 419 | 404 | 404 | 404 | 403 | 403 | 403 | 403 | 403 | 403 | 404 | 404 | 302 /subscription-expired | 302 / | 404 | 302 | 403 | 403 | 403 | 403 |
 | POST /admin/finance/cheques/{id}/bounce | 419 | 302 | 302 | 403 | 403 | 403 | 403 | 403 | 403 | 403 | 302 | 302 | 302 /subscription-expired | 302 / | 302 | 302 | 403 | 403 | 403 | 403 |

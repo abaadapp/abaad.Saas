@@ -1,0 +1,2158 @@
+[
+ {
+  "id": "store/expired revived",
+  "file": "store.ts",
+  "from": "if (Number(row.last_activity) < unix() - K.SESSION_LIFETIME_MIN * 60)",
+  "to": "if (Number(row.last_activity) < 0)",
+  "by": [
+   "auth",
+   "^session/expired"
+  ]
+ },
+ {
+  "id": "store/unknown id adopted",
+  "file": "store.ts",
+  "from": "if (s.id === cookieId && s.found.get(cookieId) === false) s.id = randomToken(40)",
+  "to": "",
+  "by": [
+   "auth",
+   "^session/unknown"
+  ]
+ },
+ {
+  "id": "store/id shape",
+  "file": "store.ts",
+  "from": "/^[A-Za-z0-9]{40}$/.test(id)",
+  "to": "/^.+$/.test(id)",
+  "by": [
+   "auth",
+   "^session/malformed"
+  ],
+  "equivalent": "معرّفٌ مشوَّه لا صفَّ له، فيُستبدل بعدها بحارس «معرّفٌ بلا صفّ لا يُتبنّى»"
+ },
+ {
+  "id": "store/destroy keeps the row",
+  "file": "store.ts",
+  "from": "await db.query('delete from sessions where id = $1', [this.id])",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/admin_a$"
+  ]
+ },
+ {
+  "id": "store/deleted row revived",
+  "file": "store.ts",
+  "from": "if (this.found.get(id)) return",
+  "to": "",
+  "by": [
+   "auth",
+   "^recovery/while logged in"
+  ]
+ },
+ {
+  "id": "store/flash not aged",
+  "file": "store.ts",
+  "from": "this.forget(...this.flashed('old'))",
+  "to": "",
+  "by": [
+   "auth",
+   "^language/invalid"
+  ]
+ },
+ {
+  "id": "store/merge drops others",
+  "file": "store.ts",
+  "from": "const out = theirs.clone()",
+  "to": "const out = mine.clone()",
+  "by": [
+   "vectors",
+   ""
+  ]
+ },
+ {
+  "id": "store/merge kept keys",
+  "file": "store.ts",
+  "from": "else kept.push(String(k))",
+  "to": "",
+  "by": [
+   "vectors",
+   ""
+  ]
+ },
+ {
+  "id": "csrf/off",
+  "file": "web.ts",
+  "from": "return w.session.tokenMatches(token)",
+  "to": "return true",
+  "by": [
+   "auth",
+   "^attempt/no csrf$"
+  ]
+ },
+ {
+  "id": "csrf/same-origin header",
+  "file": "web.ts",
+  "from": "request.header('sec-fetch-site') === 'same-origin'",
+  "to": "false",
+  "by": [
+   "auth",
+   "^attempt/no csrf same"
+  ]
+ },
+ {
+  "id": "csrf/any site",
+  "file": "web.ts",
+  "from": "request.header('sec-fetch-site') === 'same-origin'",
+  "to": "request.header('sec-fetch-site') !== undefined",
+  "by": [
+   "auth",
+   "^attempt/cross-site"
+  ]
+ },
+ {
+  "id": "csrf/_token field",
+  "file": "web.ts",
+  "from": "request.input('_token') ||",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/_token"
+  ]
+ },
+ {
+  "id": "csrf/x-csrf-token",
+  "file": "web.ts",
+  "from": "request.header('x-csrf-token') ||",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/X-CSRF"
+  ]
+ },
+ {
+  "id": "guard/remember token ignored",
+  "file": "web.ts",
+  "from": "return row?.remember_token && equal(row.remember_token, token) ? row : null",
+  "to": "return row",
+  "by": [
+   "auth",
+   "^remember/wrong"
+  ]
+ },
+ {
+  "id": "guard/remember two segments",
+  "file": "web.ts",
+  "from": "hash === undefined || ",
+  "to": "",
+  "by": [
+   "auth",
+   "^remember/two"
+  ]
+ },
+ {
+  "id": "guard/remember not queued",
+  "file": "web.ts",
+  "from": "    if (remember) {",
+  "to": "    if (false) {",
+  "by": [
+   "auth",
+   "^attempt/remember$"
+  ]
+ },
+ {
+  "id": "guard/token not cycled at logout",
+  "file": "web.ts",
+  "from": "if (this.user?.remember_token) await this.cycleToken(this.user)",
+  "to": "",
+  "by": [
+   "auth",
+   "^remember/logout"
+  ]
+ },
+ {
+  "id": "guard/recaller kept at logout",
+  "file": "web.ts",
+  "from": "if (this.cookies.get(K.REMEMBER_COOKIE) !== null) this.cookies.forget(K.REMEMBER_COOKIE)",
+  "to": "",
+  "by": [
+   "auth",
+   "^remember/logout"
+  ]
+ },
+ {
+  "id": "guard/tickets live after logout",
+  "file": "web.ts",
+  "from": "await revokeSessionTickets(this.session.id, 'logout')",
+  "to": "",
+  "by": [
+   "auth",
+   "^logout/till"
+  ]
+ },
+ {
+  "id": "guard/fixation: id kept at login",
+  "file": "web.ts",
+  "from": "await this.session.regenerate(true)\n    this.session.put('inertia",
+  "to": "this.session.put('inertia",
+  "by": [
+   "auth",
+   "^session/login rotates"
+  ]
+ },
+ {
+  "id": "guard/history kept",
+  "file": "web.ts",
+  "from": "this.session.put('inertia.clear_history', true) // حدثُ Login",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/admin_a$"
+  ]
+ },
+ {
+  "id": "guard/password unchecked",
+  "file": "web.ts",
+  "from": "if (row?.password && (await checkPassword(password, row.password))) {",
+  "to": "if (row?.password) {",
+  "by": [
+   "auth",
+   "^attempt/wrong"
+  ]
+ },
+ {
+  "id": "guard/no rehash",
+  "file": "web.ts",
+  "from": "if (!row.password.startsWith('$2y$12$')) await this.rehash(row, password)",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/rehash"
+  ]
+ },
+ {
+  "id": "guard/deleted user",
+  "file": "web.ts",
+  "from": "and deleted_at is null limit 1`, params)",
+  "to": "limit 1`, params)",
+  "by": [
+   "auth",
+   "^attempt/removed"
+  ]
+ },
+ {
+  "id": "tenant/hard block ignored",
+  "file": "web.ts",
+  "from": "if (isHard(reason)) return refuse(w, reason)",
+  "to": "if (isHard(reason)) return next()",
+  "by": [
+   "panel",
+   "^roles/suspended while"
+  ]
+ },
+ {
+  "id": "tenant/refuse keeps the session",
+  "file": "web.ts",
+  "from": "  await w.session.invalidate()\n  w.session.regenerateToken()\n  return w.wantsJson",
+  "to": "  return w.wantsJson",
+  "by": [
+   "panel",
+   "^roles/suspended while"
+  ]
+ },
+ {
+  "id": "tenant/soft block ignored",
+  "file": "web.ts",
+  "from": "  return w.wantsJson\n    ? { json: { ok: false, blocked: reason, message: tenancyMessage(w, reason) }, status: 403 }\n    : { to: routeUrl('subscription.expired') }",
+  "to": "  return next()",
+  "by": [
+   "panel",
+   "^roles/expired"
+  ]
+ },
+ {
+  "id": "tenant/maintenance ignored",
+  "file": "web.ts",
+  "from": "if (w.user!.role !== 'super_admin' && (await maintenance())) {",
+  "to": "if (false) {",
+  "by": [
+   "panel",
+   "^roles/maintenance$"
+  ]
+ },
+ {
+  "id": "tenant/maintenance hits the operator",
+  "file": "web.ts",
+  "from": "if (w.user!.role !== 'super_admin' && (await maintenance())) {",
+  "to": "if (await maintenance()) {",
+  "by": [
+   "panel",
+   "^roles/maintenance super"
+  ]
+ },
+ {
+  "id": "support/fingerprint ignored",
+  "file": "web.ts",
+  "from": "if (reason) return refuse(w, reason)\n  if (!w.writes)",
+  "to": "if (!w.writes)",
+  "by": [
+   "panel",
+   "^support/admin suspended"
+  ]
+ },
+ {
+  "id": "support/view only ignored",
+  "file": "web.ts",
+  "from": "const limit = await supportLimit(w)\n  const msg",
+  "to": "const limit = null as string | null\n  const msg",
+  "by": [
+   "panel",
+   "^support/view only"
+  ]
+ },
+ {
+  "id": "support/write not logged",
+  "file": "web.ts",
+  "from": "  await w.log(\n    'support',",
+  "to": "  if (false) await w.log(\n    'support',",
+  "by": [
+   "panel",
+   "^support/reads"
+  ]
+ },
+ {
+  "id": "gate/auth",
+  "file": "web.ts",
+  "from": "'auth': async (w, next) => (w.user ? next() : unauthenticated(w)),",
+  "to": "'auth': async (w, next) => next(),",
+  "by": [
+   "panel",
+   "^roles/guest$"
+  ]
+ },
+ {
+  "id": "gate/guest",
+  "file": "web.ts",
+  "from": "'guest': async (w, next) => (w.user ? { to: laravelBase } : next()),",
+  "to": "'guest': async (w, next) => next(),",
+  "by": [
+   "auth",
+   "^register/logged in"
+  ]
+ },
+ {
+  "id": "gate/business",
+  "file": "web.ts",
+  "from": "if (u.business_id) return next()\n    if (u.role",
+  "to": "if (u.business_id || u.role === 'super_admin') return next()\n    if (u.role",
+  "by": [
+   "panel",
+   "^roles/super$"
+  ]
+ },
+ {
+  "id": "gate/panel",
+  "file": "web.ts",
+  "from": "P.entersPanel(w.user) ? next() :",
+  "to": "true ? next() :",
+  "by": [
+   "panel",
+   "^roles/cashier_a$"
+  ],
+  "equivalent": "‎refusal()‎ في الوسيط التالي (ability) تسأل السؤالَ نفسَه بالرسالة نفسها"
+ },
+ {
+  "id": "gate/ability",
+  "file": "web.ts",
+  "from": "return refused ? abort(403, refused) : next()",
+  "to": "return next()",
+  "by": [
+   "panel",
+   "^roles/sales_a$"
+  ]
+ },
+ {
+  "id": "gate/throttle",
+  "file": "web.ts",
+  "from": "if (await Limit.tooMany(key, Number(max))) {",
+  "to": "if (false) {",
+  "by": [
+   "panel",
+   "^live/throttle"
+  ]
+ },
+ {
+  "id": "gate/intended",
+  "file": "web.ts",
+  "from": "w.session.put('url.intended', w.writes ? w.previous() : w.fullUrl)",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/intended"
+  ]
+ },
+ {
+  "id": "gate/303 on guard redirect",
+  "file": "web.ts",
+  "from": "!('early' in reply) &&",
+  "to": "true &&",
+  "by": [
+   "panel",
+   "^roles/guest put"
+  ]
+ },
+ {
+  "id": "limit/hits not counted",
+  "file": "rate_limiter.ts",
+  "from": "const n = Number(m[1]) + 1",
+  "to": "const n = Number(m[1])",
+  "by": [
+   "auth",
+   "^attempt/throttle"
+  ]
+ },
+ {
+  "id": "limit/clear",
+  "file": "rate_limiter.ts",
+  "from": "  await cacheForget(key)\n  await cacheForget(`${key}:timer`)",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/clears"
+  ]
+ },
+ {
+  "id": "login/minute limit",
+  "file": "auth.ts",
+  "from": "[`login:${who}|${w.ip}`, 5, 60]",
+  "to": "[`login:${who}|${w.ip}`, 6, 60]",
+  "by": [
+   "auth",
+   "^attempt/throttle"
+  ]
+ },
+ {
+  "id": "login/hour limit",
+  "file": "auth.ts",
+  "from": "[`login-hour:${who}|${w.ip}`, 20, 3600]",
+  "to": "[`login-hour:${who}|${w.ip}`, 21, 3600]",
+  "by": [
+   "auth",
+   "^attempt/hour limit"
+  ]
+ },
+ {
+  "id": "login/account limit",
+  "file": "auth.ts",
+  "from": "[`login-account:${who}`, 50, 3600]",
+  "to": "[`login-account:${who}`, 51, 3600]",
+  "by": [
+   "auth",
+   "^attempt/account"
+  ]
+ },
+ {
+  "id": "login/blocked enters",
+  "file": "auth.ts",
+  "from": "  await refuseBlocked(w, 'email')\n  await w.session",
+  "to": "  await w.session",
+  "by": [
+   "auth",
+   "^attempt/(suspended|disabled)"
+  ]
+ },
+ {
+  "id": "login/lowered email",
+  "file": "auth.ts",
+  "from": "(small !== email && (await w.attempt(small, password, remember)))",
+  "to": "false",
+  "by": [
+   "auth",
+   "^attempt/capital"
+  ]
+ },
+ {
+  "id": "login/installed",
+  "file": "auth.ts",
+  "from": "w.request.boolean('installed') && !usesCrm(user)",
+  "to": "w.request.boolean('installed')",
+  "by": [
+   "auth",
+   "^attempt/installed super"
+  ]
+ },
+ {
+  "id": "login/device remembered",
+  "file": "auth.ts",
+  "from": "  await rememberBusiness(w, user.business_id)\n  const home",
+  "to": "  const home",
+  "by": [
+   "auth",
+   "^attempt/admin_a$"
+  ]
+ },
+ {
+  "id": "login/failure not logged",
+  "file": "auth.ts",
+  "from": "await w.log('login_failed', `محاولة دخول فاشلة — ${email}`)",
+  "to": "",
+  "by": [
+   "auth",
+   "^attempt/wrong"
+  ]
+ },
+ {
+  "id": "logout/session survives",
+  "file": "auth.ts",
+  "from": "  await w.logout()\n  await w.session.invalidate()\n  w.session.regenerateToken()\n  w.session.put('inertia",
+  "to": "  await w.logout()\n  w.session.put('inertia",
+  "by": [
+   "auth",
+   "^logout/post"
+  ]
+ },
+ {
+  "id": "demo/production guard",
+  "file": "auth.ts",
+  "from": "  if (!demoOpen()) abort(404)\n",
+  "to": "",
+  "by": [
+   "guards",
+   ""
+  ]
+ },
+ {
+  "id": "demo/suspended",
+  "file": "auth.ts",
+  "from": "if (reason !== null && isHard(reason)) {\n    await w.logout()",
+  "to": "if (false) {\n    await w.logout()",
+  "by": [
+   "auth",
+   "^demo/suspended"
+  ]
+ },
+ {
+  "id": "stop/any impersonator",
+  "file": "auth.ts",
+  "from": "admin?.role === 'super_admin' &&\n",
+  "to": "admin !== null &&\n",
+  "by": [
+   "auth",
+   "^support/stop not a super"
+  ]
+ },
+ {
+  "id": "stop/blocked admin",
+  "file": "auth.ts",
+  "from": "(await blockReason(admin)) === null &&\n",
+  "to": "",
+  "by": [
+   "auth",
+   "^support/stop suspended"
+  ]
+ },
+ {
+  "id": "stop/fingerprint",
+  "file": "auth.ts",
+  "from": "fingerprint === supportFingerprint(admin.id, admin.remember_token)",
+  "to": "true",
+  "by": [
+   "auth",
+   "^support/stop stale"
+  ]
+ },
+ {
+  "id": "stop/tenant data crosses",
+  "file": "auth.ts",
+  "from": "  w.session.flush()\n  if (locale",
+  "to": "  if (locale",
+  "by": [
+   "auth",
+   "^support/stop$"
+  ]
+ },
+ {
+  "id": "device/revoked",
+  "file": "pos_terminal.ts",
+  "from": "if (row?.status !== ACTIVE) return null",
+  "to": "if (!row) return null",
+  "by": [
+   "auth",
+   "^login/device revoked"
+  ]
+ },
+ {
+  "id": "device/token",
+  "file": "pos_terminal.ts",
+  "from": "if (hash.length !== known.length || !timingSafeEqual(hash, known)) return null",
+  "to": "",
+  "by": [
+   "auth",
+   "^login/device wrong"
+  ]
+ },
+ {
+  "id": "signup/closed door",
+  "file": "signup.ts",
+  "from": "export const store: Handler = async (w) => {\n  if (!(await signupOpen())) abort(404)",
+  "to": "export const store: Handler = async (w) => {",
+  "by": [
+   "auth",
+   "^register/closed"
+  ]
+ },
+ {
+  "id": "signup/limit",
+  "file": "signup.ts",
+  "from": "await throttled(w, key, 5)",
+  "to": "await throttled(w, key, 6)",
+  "by": [
+   "auth",
+   "^register/throttle"
+  ]
+ },
+ {
+  "id": "signup/limit after validation",
+  "file": "signup.ts",
+  "from": "  await Limit.hit(key, 900)\n  const data = await w.request.validateSet(rules.store())",
+  "to": "  const data = await w.request.validateSet(rules.store())\n  await Limit.hit(key, 900)",
+  "by": [
+   "auth",
+   "^register/throttle"
+  ]
+ },
+ {
+  "id": "signup/launch switch",
+  "file": "signup.ts",
+  "from": "return enabled && (await launchReady(on)) ? ADDONS : LEGACY",
+  "to": "return (await launchReady(on)) ? ADDONS : LEGACY",
+  "by": [
+   "auth",
+   "^register/not launched"
+  ]
+ },
+ {
+  "id": "signup/plan price",
+  "file": "signup.ts",
+  "from": "if (!(await exists(priced, [basic.id, ADDONS], on))) return false",
+  "to": "",
+  "by": [
+   "auth",
+   "^register/blocked: no policy"
+  ]
+ },
+ {
+  "id": "signup/capabilities",
+  "file": "signup.ts",
+  "from": "if (!basic || basic.capabilities === null || typeof basic.capabilities !== 'object') return false",
+  "to": "if (!basic) return false",
+  "by": [
+   "auth",
+   "^register/blocked: no cap"
+  ]
+ },
+ {
+  "id": "signup/pos included",
+  "file": "signup.ts",
+  "from": "pos?.mode !== ELIGIBLE || ",
+  "to": "!pos || ",
+  "by": [
+   "auth",
+   "^register/blocked: pos incl"
+  ]
+ },
+ {
+  "id": "signup/pos for sale",
+  "file": "signup.ts",
+  "from": "!pos?.for_sale || ",
+  "to": "",
+  "by": [
+   "auth",
+   "^register/blocked: pos not for sale"
+  ]
+ },
+ {
+  "id": "signup/pos for new",
+  "file": "signup.ts",
+  "from": " || !pos?.for_new_merchants",
+  "to": "",
+  "by": [
+   "auth",
+   "^register/blocked: pos not for new"
+  ]
+ },
+ {
+  "id": "signup/unpriced",
+  "file": "signup.ts",
+  "from": "return !(await exists(unpriced, [PAID], on))",
+  "to": "return true",
+  "by": [
+   "auth",
+   "^register/blocked: unpriced"
+  ]
+ },
+ {
+  "id": "signup/trial days",
+  "file": "signup.ts",
+  "from": "[K.APP_TZ, S.SIGNUP.TRIAL_DAYS]",
+  "to": "[K.APP_TZ, S.SIGNUP.TRIAL_DAYS + 1]",
+  "by": [
+   "auth",
+   "^register/success$"
+  ]
+ },
+ {
+  "id": "recovery/mail unset",
+  "file": "recovery.ts",
+  "from": "  if (!mailConfigured())\n",
+  "to": "  if (false)\n",
+  "by": [
+   "guards",
+   ""
+  ]
+ },
+ {
+  "id": "recovery/blocked account",
+  "file": "recovery.ts",
+  "from": "if (!row || (await hardBlocked(row))) return [null, RESET]",
+  "to": "if (!row) return [null, RESET]",
+  "by": [
+   "auth",
+   "^recovery/start suspended"
+  ]
+ },
+ {
+  "id": "recovery/inside mailbox",
+  "file": "recovery.ts",
+  "from": "  u.recovery_email_verified_at === null ||\n  onAccountDomain(u.recovery_email)\n",
+  "to": "  u.recovery_email_verified_at === null\n",
+  "by": [
+   "auth",
+   "^recovery/start accountant"
+  ]
+ },
+ {
+  "id": "recovery/start limit",
+  "file": "recovery.ts",
+  "from": "5, 900)\n  const row = await userRow('lower(email) = $1 and password",
+  "to": "6, 900)\n  const row = await userRow('lower(email) = $1 and password",
+  "by": [
+   "auth",
+   "^recovery/start throttle"
+  ]
+ },
+ {
+  "id": "recovery/check limit",
+  "file": "recovery.ts",
+  "from": "10, 900, 'code')",
+  "to": "11, 900, 'code')",
+  "by": [
+   "auth",
+   "^recovery/check throttle"
+  ]
+ },
+ {
+  "id": "recovery/old challenge lives",
+  "file": "recovery.ts",
+  "from": "where user_id = $1 and used_at is null`,\n      [row.id, USED]",
+  "to": "where user_id = $1 and used_at is null and false`,\n      [row.id, USED]",
+  "by": [
+   "auth",
+   "^recovery/restart"
+  ]
+ },
+ {
+  "id": "recovery/expired challenge",
+  "file": "recovery.ts",
+  "from": "and used_at is null and expires_at > ${NOW_US} limit 1",
+  "to": "and used_at is null limit 1",
+  "by": [
+   "auth",
+   "^recovery/check expired challenge"
+  ]
+ },
+ {
+  "id": "recovery/used challenge",
+  "file": "recovery.ts",
+  "from": "where token = $1 and used_at is null and",
+  "to": "where token = $1 and",
+  "by": [
+   "auth",
+   "^recovery/used"
+  ]
+ },
+ {
+  "id": "recovery/expired code",
+  "file": "recovery.ts",
+  "from": "(expires_at > ${NOW_US} and attempts < max_attempts)",
+  "to": "(attempts < max_attempts)",
+  "by": [
+   "auth",
+   "^recovery/check expired otp"
+  ]
+ },
+ {
+  "id": "recovery/attempts",
+  "file": "recovery.ts",
+  "from": "if (right || attempts >= otp.max_attempts)",
+  "to": "if (right)",
+  "by": [
+   "auth",
+   "^recovery/check burns"
+  ]
+ },
+ {
+  "id": "recovery/any code",
+  "file": "recovery.ts",
+  "from": "const right = await checkPassword(trim(code), otp.otp_hash)",
+  "to": "const right = true",
+  "by": [
+   "auth",
+   "^recovery/check wrong"
+  ]
+ },
+ {
+  "id": "recovery/no code needed",
+  "file": "recovery.ts",
+  "from": "  if (!challenge?.authorized) return refuseField(w, 'password', w.t(EXPIRED))",
+  "to": "  if (!challenge) return refuseField(w, 'password', w.t(EXPIRED))",
+  "by": [
+   "auth",
+   "^recovery/password before"
+  ]
+ },
+ {
+  "id": "recovery/authorization window",
+  "file": "recovery.ts",
+  "from": "authorized_at + $2 * interval '1 second' > ${NOW_US}",
+  "to": "authorized_at is not null and $2 > 0",
+  "by": [
+   "auth",
+   "^recovery/authorization"
+  ]
+ },
+ {
+  "id": "recovery/sessions live",
+  "file": "recovery.ts",
+  "from": "await tx.query('delete from sessions where user_id = $1', [user.id])",
+  "to": "",
+  "by": [
+   "auth",
+   "^recovery/closes"
+  ]
+ },
+ {
+  "id": "recovery/cooldown",
+  "file": "recovery.ts",
+  "from": "if (previous && previous.wait > 0)",
+  "to": "if (false)",
+  "by": [
+   "auth",
+   "^recovery/resend cooldown"
+  ]
+ },
+ {
+  "id": "recovery/resend limit",
+  "file": "recovery.ts",
+  "from": "5, 3600, 'code')",
+  "to": "6, 3600, 'code')",
+  "by": [
+   "auth",
+   "^recovery/resend throttle"
+  ]
+ },
+ {
+  "id": "link/blocked",
+  "file": "recovery.ts",
+  "from": "if (row && !(await hardBlocked(row))) {",
+  "to": "if (row) {",
+  "by": [
+   "auth",
+   "^link/ask suspended"
+  ]
+ },
+ {
+  "id": "link/limit",
+  "file": "recovery.ts",
+  "from": "3, 900)\n",
+  "to": "4, 900)\n",
+  "by": [
+   "auth",
+   "^link/throttle"
+  ]
+ },
+ {
+  "id": "link/any token",
+  "file": "recovery.ts",
+  "from": "!saved || !(await checkPassword(String(data.token), saved))",
+  "to": "!saved",
+  "by": [
+   "auth",
+   "^link/reset wrong token"
+  ]
+ },
+ {
+  "id": "link/expired",
+  "file": "recovery.ts",
+  "from": "where email = $1 and created_at + $2 * interval '1 minute' >= ${NOW_US}`",
+  "to": "where email = $1 and $2 > 0`",
+  "by": [
+   "auth",
+   "^link/reset expired"
+  ]
+ },
+ {
+  "id": "link/reusable",
+  "file": "recovery.ts",
+  "from": "  await db.query('delete from password_reset_tokens where email = $1', [user.email])\n  return changed(w)",
+  "to": "  return changed(w)",
+  "by": [
+   "auth",
+   "^link/reset once"
+  ]
+ },
+ {
+  "id": "link/tickets live",
+  "file": "recovery.ts",
+  "from": "  await revokeTickets(user.id, 'password')\n  w.wrote()",
+  "to": "  w.wrote()",
+  "by": [
+   "auth",
+   "^link/reset$"
+  ]
+ },
+ {
+  "id": "help/other people",
+  "file": "help.ts",
+  "from": "or ${alias}.opened_by = $2)`",
+  "to": "or true)`",
+  "by": [
+   "panel",
+   "^help/not mine"
+  ]
+ },
+ {
+  "id": "help/internal shown",
+  "file": "help.ts",
+  "from": "where m.conversation_id = $1 and not m.is_internal order by m.id",
+  "to": "where m.conversation_id = $1 order by m.id",
+  "by": [
+   "panel",
+   "^help/show"
+  ]
+ },
+ {
+  "id": "help/internal file",
+  "file": "help.ts",
+  "from": "m.conversation_id = $2 and not m.is_internal`",
+  "to": "m.conversation_id = $2`",
+  "by": [
+   "panel",
+   "^help/file 2"
+  ]
+ },
+ {
+  "id": "help/file of another thread",
+  "file": "help.ts",
+  "from": "where a.id = $1 and m.conversation_id = $2",
+  "to": "where a.id = $1 and $2::bigint > 0",
+  "by": [
+   "panel",
+   "^help/file wrong"
+  ]
+ },
+ {
+  "id": "help/other shop",
+  "file": "help.ts",
+  "from": "`${alias}.business_id = $1 and (",
+  "to": "`$1::bigint > 0 and (",
+  "by": [
+   "panel",
+   "^help/other shop"
+  ]
+ },
+ {
+  "id": "help/reopen event",
+  "file": "help.ts",
+  "from": "if (['resolved', 'closed'].includes(c.status))",
+  "to": "if (['resolved'].includes(c.status))",
+  "by": [
+   "panel",
+   "^help/reply closed"
+  ]
+ },
+ {
+  "id": "search/other shop",
+  "file": "search.ts",
+  "from": "from customers where business_id = $1 and",
+  "to": "from customers where $1::bigint > 0 and",
+  "by": [
+   "panel",
+   "^search/زبون"
+  ]
+ },
+ {
+  "id": "search/products section",
+  "file": "search.ts",
+  "from": "P.allows(u, 'products'),",
+  "to": "true,",
+  "by": [
+   "panel",
+   "^search/sections cashier"
+  ]
+ },
+ {
+  "id": "search/documents section",
+  "file": "search.ts",
+  "from": "if (!P.allows(w.user!, section)) continue",
+  "to": "",
+  "by": [
+   "panel",
+   "^search/sections sales"
+  ]
+ },
+ {
+  "id": "search/held orders",
+  "file": "search.ts",
+  "from": "and is_held = false",
+  "to": "",
+  "by": [
+   "panel",
+   "^search/held"
+  ]
+ },
+ {
+  "id": "search/payroll",
+  "file": "search.ts",
+  "from": "? '' : 'and payroll_key is null'",
+  "to": "? '' : ''",
+  "by": [
+   "panel",
+   "^search/payroll"
+  ]
+ },
+ {
+  "id": "goal/negative",
+  "file": "pages.ts",
+  "from": "validateSet(goalRules.update())",
+  "to": "validate({ monthly_target: ['required', 'numeric'] })",
+  "by": [
+   "panel",
+   "^goals/-1"
+  ]
+ },
+ {
+  "id": "goal/currency",
+  "file": "pages.ts",
+  "from": "displayMoney(reading(w), w.session.get('display_currency'))",
+  "to": "displayMoney(reading(w), null)",
+  "by": [
+   "panel",
+   "^currency/switch"
+  ]
+ },
+ {
+  "id": "setup/placeholder confirmed",
+  "file": "pages.ts",
+  "from": "  if (!named(name)) {",
+  "to": "  if (name === '') {",
+  "by": [
+   "panel",
+   "^setup/placeholder"
+  ]
+ },
+ {
+  "id": "phone review/section",
+  "file": "pages.ts",
+  "from": "if (!P.allows(w.user!, 'customers')) abort(403)",
+  "to": "",
+  "by": [
+   "panel",
+   "^roles/(inventory|delivery)_a$"
+  ]
+ },
+ {
+  "id": "gate/may",
+  "file": "web.ts",
+  "from": "P.may(w.user!, action) ? next() :",
+  "to": "true ? next() :",
+  "by": [
+   "panel",
+   "^archives/ask not allowed"
+  ]
+ },
+ {
+  "id": "gate/export required",
+  "file": "web.ts",
+  "from": "return required ? 'missing' : null",
+  "to": "return null",
+  "by": [
+   "backup",
+   "^download/guard"
+  ]
+ },
+ {
+  "id": "gate/export other shop",
+  "file": "web.ts",
+  "from": "bid <= 0 || raw !== String(bid) ? 'stale' : null",
+  "to": "null",
+  "by": [
+   "backup",
+   "^download/guard"
+  ]
+ },
+ {
+  "id": "gate/500 keeps the session",
+  "file": "web.ts",
+  "from": "          errorPage(w, new Abort(500, 'Server Error'))",
+  "to": "          throw e",
+  "by": [
+   "backup",
+   "^upload/shape"
+  ]
+ },
+ {
+  "id": "archives/other shop",
+  "file": "archives.ts",
+  "from": "from business_archives where business_id = $1 and id = $2",
+  "to": "from business_archives where $1::bigint > 0 and id = $2",
+  "by": [
+   "panel",
+   "^archives/download other"
+  ]
+ },
+ {
+  "id": "archives/expired",
+  "file": "archives.ts",
+  "from": " || row.gone) abort",
+  "to": " ) abort",
+  "by": [
+   "panel",
+   "^archives/download 4"
+  ]
+ },
+ {
+  "id": "archives/not ready",
+  "file": "archives.ts",
+  "from": "row.status !== STATUS.READY || ",
+  "to": "",
+  "by": [
+   "panel",
+   "^archives/download 6"
+  ],
+  "equivalent": "صفٌّ غيرُ جاهزٍ بلا مسار ملفٍّ دائمًا، فالشرطُ التالي يردّه 404"
+ },
+ {
+  "id": "archives/wages leak",
+  "file": "archives.ts",
+  "from": "if (reason !== null) abort(403, reason)",
+  "to": "",
+  "by": [
+   "panel",
+   "^archives/wages"
+  ]
+ },
+ {
+  "id": "archives/open period",
+  "file": "archives.ts",
+  "from": "if (next(p) > DateTime.now())",
+  "to": "if (false)",
+  "by": [
+   "panel",
+   "^archives/ask monthly 2099"
+  ]
+ },
+ {
+  "id": "archives/revive ready",
+  "file": "archives.ts",
+  "from": "if (old.status !== STATUS.FAILED) return old",
+  "to": "",
+  "by": [
+   "panel",
+   "^archives/ask monthly 2026-10"
+  ]
+ },
+ {
+  "id": "archives/not queued",
+  "file": "archives.ts",
+  "from": "  await push(db, buildBusinessArchive(Number(id)))\n  return rows[0]",
+  "to": "  return rows[0]",
+  "by": [
+   "panel",
+   "^archives/ask monthly 2026-11"
+  ]
+ },
+ {
+  "id": "archives/platform switch",
+  "file": "archives.ts",
+  "from": "if (!(await flag('archive_manual_enabled')))",
+  "to": "if (false)",
+  "by": [
+   "panel",
+   "^archives/manual off"
+  ]
+ },
+ {
+  "id": "addons/not owner",
+  "file": "addons.ts",
+  "from": "  if (!P.isOwner(w.user!)) abort(403, w.t('طلب",
+  "to": "  if (false) abort(403, w.t('طلب",
+  "by": [
+   "panel",
+   "^addons/buy as manager"
+  ]
+ },
+ {
+  "id": "addons/trial buys",
+  "file": "addons.ts",
+  "from": "if (await onTrial(w.shop!.business))",
+  "to": "if (false)",
+  "by": [
+   "panel",
+   "^addons/buy on trial"
+  ]
+ },
+ {
+  "id": "addons/renews other shop",
+  "file": "addons.ts",
+  "from": "from business_addons where business_id = $1 and id = $2'",
+  "to": "from business_addons where $1::bigint > 0 and id = $2'",
+  "by": [
+   "panel",
+   "^addons/renews refused"
+  ]
+ },
+ {
+  "id": "addons/expired shown",
+  "file": "addons.ts",
+  "from": "and (e.ends_at is null or e.ends_at::date >= ${TODAY})`",
+  "to": "`",
+  "by": [
+   "panel",
+   "^addons/page admin_e"
+  ]
+ },
+ {
+  "id": "addons/yearly total",
+  "file": "addons.ts",
+  "from": "sum + fl(e.unit_price) * Number(e.quantity), 0",
+  "to": "sum + fl(e.unit_price), 0",
+  "by": [
+   "panel",
+   "^addons/page admin_e"
+  ]
+ },
+ {
+  "id": "addons/semiannual price",
+  "file": "addons.ts",
+  "from": "r3(fl(a.monthly_price) * 6)",
+  "to": "r3(fl(a.monthly_price) * 12)",
+  "by": [
+   "panel",
+   "^addons/page admin_e"
+  ]
+ },
+ {
+  "id": "addons/plan price",
+  "file": "addons.ts",
+  "from": "[row ?? plan]",
+  "to": "[plan]",
+  "by": [
+   "panel",
+   "^addons/page admin_e"
+  ]
+ },
+ {
+  "id": "product addon/other shop",
+  "file": "pages.ts",
+  "from": "select * from addons where business_id = $1 and id = $2",
+  "to": "select * from addons where $1::bigint > 0 and id = $2",
+  "by": [
+   "panel",
+   "^product addon/switch$"
+  ]
+ },
+ {
+  "id": "dashboard/money shown",
+  "file": "dashboard.ts",
+  "from": "...(money && { total: fl(o.total) }),",
+  "to": "total: fl(o.total),",
+  "by": [
+   "money",
+   "^dashboard/money hidden"
+  ]
+ },
+ {
+  "id": "dashboard/branch",
+  "file": "dashboard.ts",
+  "from": "const { branch } = await tillOf(c, w.session.get('current_branch'))",
+  "to": "const branch = null",
+  "by": [
+   "money",
+   "^dashboard/en branch"
+  ]
+ },
+ {
+  "id": "dashboard/review section",
+  "file": "dashboard.ts",
+  "from": "P.allows(w.user!, 'customers') && !w.session",
+  "to": "!w.session",
+  "by": [
+   "money",
+   "^dashboard/inventory"
+  ]
+ },
+ {
+  "id": "dashboard/review dismissed",
+  "file": "dashboard.ts",
+  "from": "&& !w.session.has(phoneReviewKey(w))",
+  "to": "",
+  "by": [
+   "money",
+   "^dashboard/phone review"
+  ]
+ },
+ {
+  "id": "dashboard/top employees order",
+  "file": "dashboard.ts",
+  "from": "return sortDesc(rows, (r) => r.achieved).slice(0, 5)",
+  "to": "return rows.slice(0, 5)",
+  "by": [
+   "money",
+   "^dashboard/admin_a"
+  ]
+ },
+ {
+  "id": "metrics/money unit",
+  "file": "alert_metrics.ts",
+  "from": "if (!money && m.unit === 'money') continue",
+  "to": "",
+  "by": [
+   "money",
+   "^dashboard/money hidden"
+  ]
+ },
+ {
+  "id": "metrics/payroll counted",
+  "file": "alert_metrics.ts",
+  "from": "and payroll_key is null and deleted_at is null'",
+  "to": "and deleted_at is null'",
+  "by": [
+   "money",
+   "^dashboard/admin_a"
+  ]
+ },
+ {
+  "id": "metrics/invoice sales",
+  "file": "alert_metrics.ts",
+  "from": "return (await revenue()) + (await invoiceSales(c, day))",
+  "to": "return revenue()",
+  "by": [
+   "money",
+   "^dashboard/admin_a"
+  ]
+ },
+ {
+  "id": "metrics/cost",
+  "file": "alert_metrics.ts",
+  "from": "- cost - spent",
+  "to": "- spent",
+  "by": [
+   "money",
+   "^dashboard/admin_a"
+  ]
+ },
+ {
+  "id": "backup/not owner restores",
+  "file": "backup.ts",
+  "from": "if (!P.isOwner(w.user!)) abort",
+  "to": "if (false) abort",
+  "by": [
+   "backup",
+   "^restore/not owner"
+  ]
+ },
+ {
+  "id": "backup/not confirmed",
+  "file": "backup.ts",
+  "from": "await w.request.validateSet(rules.restoreLatest())",
+  "to": "",
+  "by": [
+   "backup",
+   "^restore/not confirmed"
+  ]
+ },
+ {
+  "id": "backup/other shop file",
+  "file": "backup.ts",
+  "from": "return int(meta.business_id) === bid ? null",
+  "to": "return true ? null",
+  "by": [
+   "backup",
+   "^upload/another shop"
+  ]
+ },
+ {
+  "id": "backup/old version",
+  "file": "backup.ts",
+  "from": "if (int(meta.version) < VERSION)",
+  "to": "if (false)",
+  "by": [
+   "backup",
+   "^upload/old version"
+  ]
+ },
+ {
+  "id": "backup/no safety copy",
+  "file": "backup.ts",
+  "from": "safety = await storeBackup(w.bid, 'safety')",
+  "to": "safety = { name: 'x' }",
+  "by": [
+   "backup",
+   "^restore/round trip$"
+  ]
+ },
+ {
+  "id": "backup/business id kept",
+  "file": "backup.ts",
+  "from": "if (columns.has('business_id')) kept.business_id = bid",
+  "to": "",
+  "by": [
+   "backup",
+   "^upload/forced"
+  ]
+ },
+ {
+  "id": "backup/parents",
+  "file": "backup.ts",
+  "from": "await assertParents(tx, table, clean, bid)",
+  "to": "",
+  "by": [
+   "backup",
+   "^upload/stolen parent"
+  ]
+ },
+ {
+  "id": "backup/references",
+  "file": "backup.ts",
+  "from": "  await assertReferences(tx, bid)\n",
+  "to": "",
+  "by": [
+   "backup",
+   "^upload/stolen (un)?declared"
+  ]
+ },
+ {
+  "id": "backup/undeclared references",
+  "file": "tenant_tables.ts",
+  "from": "...(T.UNDECLARED as Record<string, Row>)[table]",
+  "to": "",
+  "by": [
+   "backup",
+   "^upload/stolen undeclared"
+  ]
+ },
+ {
+  "id": "backup/declared references",
+  "file": "tenant_tables.ts",
+  "from": "for (const k of keys) if (k.t === table) refs[k.c] = k.f",
+  "to": "",
+  "by": [
+   "backup",
+   "^upload/stolen declared"
+  ]
+ },
+ {
+  "id": "backup/foreign files",
+  "file": "tenant_tables.ts",
+  "from": "if (foreign(row[c])) row[c] = null",
+  "to": "",
+  "by": [
+   "backup",
+   "^upload/foreign files"
+  ]
+ },
+ {
+  "id": "backup/foreign logo",
+  "file": "backup.ts",
+  "from": "|| paths.has(String(given.logo))",
+  "to": "|| true",
+  "by": [
+   "backup",
+   "^upload/foreign files"
+  ]
+ },
+ {
+  "id": "backup/foreign domain",
+  "file": "tenant_tables.ts",
+  "from": "  if (table === 'website_domains' && !hosts.has(String(row.normalized_hostname ?? ''))) return null\n",
+  "to": "",
+  "by": [
+   "backup",
+   "^upload/foreign domain"
+  ]
+ },
+ {
+  "id": "backup/platform role",
+  "file": "backup.ts",
+  "from": "if (fields.role === PLATFORM_ROLE) delete fields.role",
+  "to": "",
+  "by": [
+   "backup",
+   "^upload/users"
+  ]
+ },
+ {
+  "id": "backup/user of another shop",
+  "file": "backup.ts",
+  "from": "if (old && old.business_id !== bid) continue",
+  "to": "",
+  "by": [
+   "backup",
+   "^upload/users"
+  ]
+ },
+ {
+  "id": "backup/current user",
+  "file": "backup.ts",
+  "from": "if (old.id === me) continue",
+  "to": "",
+  "by": [
+   "backup",
+   "^restore/round trip$"
+  ]
+ },
+ {
+  "id": "backup/tickets live",
+  "file": "backup.ts",
+  "from": "if (off || changed.has('role') || changed.has('permissions'))",
+  "to": "if (off)",
+  "by": [
+   "backup",
+   "^upload/users"
+  ]
+ },
+ {
+  "id": "backup/secrets exported",
+  "file": "backup_service.ts",
+  "from": "for (const r of rows) delete r[secret]",
+  "to": "for (const r of rows) void r",
+  "by": [
+   "backup",
+   "^download/admin_a"
+  ]
+ },
+ {
+  "id": "backup/bomb",
+  "file": "backup_service.ts",
+  "from": "{ maxOutputLength: max, finishFlush",
+  "to": "{ finishFlush",
+  "by": [
+   "backup",
+   "^upload/bomb"
+  ]
+ },
+ {
+  "id": "backup/throttle",
+  "file": "web.ts",
+  "from": "const hits = await Limit.hit(key, Number(minutes) * 60)",
+  "to": "const hits = 0",
+  "by": [
+   "backup",
+   "^create/throttle"
+  ]
+ },
+ {
+  "id": "bell/section ignored",
+  "file": "bell.ts",
+  "from": "if (!this.unfiltered && section && !P.allows(this.u, section)) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^all/sales_a"
+  ]
+ },
+ {
+  "id": "bell/action ignored",
+  "file": "bell.ts",
+  "from": "if (!this.unfiltered && action && !P.may(this.u, action)) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^all/sales_a|^source/transfers inventory"
+  ]
+ },
+ {
+  "id": "bell/dismissed shown",
+  "file": "bell.ts",
+  "from": "if (this.dismissed.has(key)) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^act/dismiss"
+  ]
+ },
+ {
+  "id": "bell/dismissal forever",
+  "file": "bell.ts",
+  "from": "created_at >= ${DAY} - interval '30 days'`,\n    [w.user!.id]",
+  "to": "created_at >= ${DAY} - interval '90 days'`,\n    [w.user!.id]",
+  "by": [
+   "bell",
+   "^act/old dismissal"
+  ]
+ },
+ {
+  "id": "bell/longest prefix",
+  "file": "bell.ts",
+  "from": "([...b].length > [...a].length ? b : a)",
+  "to": "([...b].length < [...a].length && a ? b : a || b)",
+  "by": [
+   "bell",
+   "^all/admin_a"
+  ]
+ },
+ {
+  "id": "bell/support opener",
+  "file": "bell.ts",
+  "from": "${this.u.role === 'admin'} or c.opened_by",
+  "to": "true or c.opened_by",
+  "by": [
+   "bell",
+   "^support/replies"
+  ]
+ },
+ {
+  "id": "bell/support internal",
+  "file": "bell.ts",
+  "from": "and not m.is_internal and m.sender_scope",
+  "to": "and m.sender_scope",
+  "by": [
+   "bell",
+   "^support/read"
+  ]
+ },
+ {
+  "id": "bell/google low rating",
+  "file": "bell.ts",
+  "from": "n > 0 && n <= threshold",
+  "to": "n <= threshold",
+  "by": [
+   "bell",
+   "^source/google admin"
+  ]
+ },
+ {
+  "id": "bell/google gone",
+  "file": "bell.ts",
+  "from": "r.gone_at is null and",
+  "to": "",
+  "by": [
+   "bell",
+   "^source/google admin"
+  ]
+ },
+ {
+  "id": "bell/google branches",
+  "file": "bell.ts",
+  "from": "const mine = await allowedBranches(reading(this.w))",
+  "to": "const mine = null",
+  "by": [
+   "bell",
+   "^source/google by branch"
+  ]
+ },
+ {
+  "id": "bell/google off",
+  "file": "bell.ts",
+  "from": "?? '1') !== '1'",
+  "to": "?? '1') === 'x'",
+  "by": [
+   "bell",
+   "^setting/gbp_alerts"
+  ]
+ },
+ {
+  "id": "bell/whatsapp recovered",
+  "file": "bell.ts",
+  "from": "(!recovered && ours)",
+  "to": "ours",
+  "by": [
+   "bell",
+   "^whatsapp/ours recovered"
+  ]
+ },
+ {
+  "id": "bell/whatsapp reached later",
+  "file": "bell.ts",
+  "from": "&& r.at > miss.at",
+  "to": "&& r.at < miss.at",
+  "by": [
+   "bell",
+   "^whatsapp/(reached|numbers)"
+  ]
+ },
+ {
+  "id": "bell/whatsapp digits",
+  "file": "bell.ts",
+  "from": ".replace(/\\D/g, '')",
+  "to": ".trim()",
+  "by": [
+   "bell",
+   "^whatsapp/all|^all/admin_a|^whatsapp/numbers"
+  ]
+ },
+ {
+  "id": "bell/daily off",
+  "file": "bell.ts",
+  "from": "(await this.setting('notify_daily_summary')) === '0'",
+  "to": "false",
+  "by": [
+   "bell",
+   "^setting/notify_daily"
+  ]
+ },
+ {
+  "id": "bell/daily money hidden",
+  "file": "bell.ts",
+  "from": "if (!this.unfiltered && !seesMoney(reading(this.w))) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^setting/money"
+  ]
+ },
+ {
+  "id": "bell/archive permission",
+  "file": "bell.ts",
+  "from": "if (!this.may(PERMISSION.BUSINESS_EXPORT)) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^all/manager_a|^all/accountant_a"
+  ]
+ },
+ {
+  "id": "bell/archive expired",
+  "file": "bell.ts",
+  "from": "a.storage_path === null || a.gone",
+  "to": "a.storage_path === null",
+  "by": [
+   "bell",
+   "^source/stock admin"
+  ]
+ },
+ {
+  "id": "bell/archive changed",
+  "file": "bell.ts",
+  "from": "e.created_at > a.completed_at",
+  "to": "e.created_at < a.completed_at",
+  "by": [
+   "bell",
+   "^archive/changed"
+  ]
+ },
+ {
+  "id": "bell/receipts permission",
+  "file": "bell.ts",
+  "from": "if (!this.may(PERMISSION.RECEIPT_APPROVE, PERMISSION.RECEIPT_VIEW)) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^source/receipts|^all/"
+  ]
+ },
+ {
+  "id": "bell/payroll draft",
+  "file": "bell.ts",
+  "from": "run?.status === 'مسودة' ||",
+  "to": "",
+  "by": [
+   "bell",
+   "^payroll/draft admin"
+  ]
+ },
+ {
+  "id": "bell/payroll joined edge",
+  "file": "bell.ts",
+  "from": "interval '1 day - 1 microsecond'",
+  "to": "interval '0 day'",
+  "by": [
+   "bell",
+   "^payroll/draft admin"
+  ]
+ },
+ {
+  "id": "bell/payroll permission",
+  "file": "bell.ts",
+  "from": "if (this.may(PERMISSION.PAYROLL_APPROVE)) {",
+  "to": "if (true) {",
+  "by": [
+   "bell",
+   "^payroll/draft"
+  ]
+ },
+ {
+  "id": "bell/depreciation",
+  "file": "bell.ts",
+  "from": "where business_id = $1 and status = 'نشط'\"",
+  "to": "where business_id = $1\"",
+  "by": [
+   "bell",
+   "^source/assets admin"
+  ]
+ },
+ {
+  "id": "bell/low stock edge",
+  "file": "bell.ts",
+  "from": "quantity < alert_qty and deleted_at",
+  "to": "quantity <= alert_qty and deleted_at",
+  "by": [
+   "bell",
+   "^source/stock admin"
+  ]
+ },
+ {
+  "id": "bell/boutique this month",
+  "file": "bell.ts",
+  "from": "o.ordered_at < $2 and",
+  "to": "",
+  "by": [
+   "bell",
+   "^source/boutique admin"
+  ]
+ },
+ {
+  "id": "bell/boutique off",
+  "file": "bell.ts",
+  "from": "if (!this.w.shop!.business.boutiques_enabled) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^source/boutique off"
+  ]
+ },
+ {
+  "id": "bell/transfers feature",
+  "file": "bell.ts",
+  "from": "if (featureAllowed(this.w.shop, 'enterprise_alerts')) await",
+  "to": "await",
+  "by": [
+   "bell",
+   "^source/capability"
+  ]
+ },
+ {
+  "id": "bell/transfers late",
+  "file": "bell.ts",
+  "from": "(t.status === 'in_transit' && !t.late) ||",
+  "to": "",
+  "by": [
+   "bell",
+   "^source/transfers admin"
+  ]
+ },
+ {
+  "id": "bell/transfers covers",
+  "file": "bell.ts",
+  "from": "ids.some((id) => works.has(id))",
+  "to": "true",
+  "by": [
+   "bell",
+   "^source/branch keeper"
+  ]
+ },
+ {
+  "id": "bell/transfers rejected mine",
+  "file": "bell.ts",
+  "from": "and requested_by = $2 and closed_at",
+  "to": "and $2::int > 0 and closed_at",
+  "by": [
+   "bell",
+   "^source/transfers admin"
+  ]
+ },
+ {
+  "id": "bell/repeated gaps",
+  "file": "bell.ts",
+  "from": "having count(*) >= 2",
+  "to": "having count(*) >= 1",
+  "by": [
+   "bell",
+   "^source/gaps admin"
+  ]
+ },
+ {
+  "id": "bell/dormant off",
+  "file": "bell.ts",
+  "from": "(await this.setting('notify_dormant_customers')) === '0'",
+  "to": "false",
+  "by": [
+   "bell",
+   "^setting/notify_dormant"
+  ]
+ },
+ {
+  "id": "bell/custom operator",
+  "file": "bell.ts",
+  "from": "value <= limit : value >= limit",
+  "to": "value < limit : value > limit",
+  "by": [
+   "bell",
+   "^source/custom admin"
+  ],
+  "equivalent": "حدُّ التساوي لا تبلغه بيانات الاختبار"
+ },
+ {
+  "id": "bell/custom inactive",
+  "file": "bell.ts",
+  "from": "where business_id = $1 and active = true",
+  "to": "where business_id = $1",
+  "by": [
+   "bell",
+   "^source/custom admin"
+  ]
+ },
+ {
+  "id": "bell/stray sent",
+  "file": "bell.ts",
+  "from": "(refund_status is null or refund_status <> 'sent')",
+  "to": "true",
+  "by": [
+   "bell",
+   "^source/payments admin"
+  ]
+ },
+ {
+  "id": "bell/refunded cancelled",
+  "file": "bell.ts",
+  "from": "r.number !== null && r.status !== C.ORDER_CANCELLED",
+  "to": "r.number !== null",
+  "by": [
+   "bell",
+   "^source/payments admin"
+  ]
+ },
+ {
+  "id": "bell/loyalty context",
+  "file": "bell.ts",
+  "from": "r.context === 'suspected'",
+  "to": "false",
+  "by": [
+   "bell",
+   "^source/orders admin"
+  ]
+ },
+ {
+  "id": "bell/paid link live",
+  "file": "bell.ts",
+  "from": "l.status = 'paid' and l.is_live = true and l.paid_at",
+  "to": "l.status = 'paid' and l.paid_at",
+  "by": [
+   "bell",
+   "^source/links admin"
+  ]
+ },
+ {
+  "id": "bell/refund cancelled payment",
+  "file": "bell.ts",
+  "from": "and p.cancelled_at is null",
+  "to": "",
+  "by": [
+   "bell",
+   "^source/refunds admin"
+  ]
+ },
+ {
+  "id": "bell/refund amount cap",
+  "file": "bell.ts",
+  "from": "Math.min(amount, minor / unit)",
+  "to": "minor / unit",
+  "by": [
+   "bell",
+   "^source/refunds admin"
+  ]
+ },
+ {
+  "id": "bell/refund currency",
+  "file": "bell.ts",
+  "from": "? 1000 : 100",
+  "to": "? 1000 : 1000",
+  "by": [
+   "bell",
+   "^source/refunds admin"
+  ]
+ },
+ {
+  "id": "bell/held order",
+  "file": "bell.ts",
+  "from": "const SOLD = `is_held = false and ",
+  "to": "const SOLD = `",
+  "by": [
+   "bell",
+   "^source/orders admin"
+  ]
+ },
+ {
+  "id": "bell/website permission",
+  "file": "bell.ts",
+  "from": "action: web ? PERMISSION.ORDER_WEBSITE_NOTIFY : null",
+  "to": "action: null",
+  "by": [
+   "bell",
+   "^all/"
+  ]
+ },
+ {
+  "id": "bell/ceiling",
+  "file": "bell.ts",
+  "from": "items: active.slice(0, ROWS)",
+  "to": "items: active",
+  "by": [
+   "bell",
+   "^ceiling"
+  ]
+ },
+ {
+  "id": "bell/snooze ignored",
+  "file": "bell.ts",
+  "from": "else if (s.snoozing) snoozed",
+  "to": "else if (false) snoozed",
+  "by": [
+   "bell",
+   "^act/snooze$"
+  ]
+ },
+ {
+  "id": "bell/done returns",
+  "file": "bell.ts",
+  "from": "s.done_at !== null && row.resolve === AUTO",
+  "to": "false",
+  "by": [
+   "bell",
+   "^act/done then cause"
+  ]
+ },
+ {
+  "id": "bell/hidden is not gone",
+  "file": "bell.ts",
+  "from": "new Bell(w, 100, true, [])",
+  "to": "new Bell(w, 100, false, [])",
+  "by": [
+   "bell",
+   "^act/hidden"
+  ]
+ },
+ {
+  "id": "bell/dismiss a task",
+  "file": "notifications.ts",
+  "from": "if (item?.resolve === AUTO && item.kind === TASK)",
+  "to": "if (false)",
+  "by": [
+   "bell",
+   "^act/dismiss"
+  ]
+ },
+ {
+  "id": "bell/dismiss twice",
+  "file": "notifications.ts",
+  "from": "if (await first(known, [w.user!.id, key])) return",
+  "to": "",
+  "by": [
+   "bell",
+   "^act/dismiss"
+  ],
+  "equivalent": "الفهرسُ الفريد يردّ المكرّر: الفحصُ يوفّر الكتابة وحدها"
+ },
+ {
+  "id": "bell/clear tasks",
+  "file": "notifications.ts",
+  "from": "items.filter((i) => i.kind !== TASK)",
+  "to": "items",
+  "by": [
+   "bell",
+   "^act/clear"
+  ]
+ },
+ {
+  "id": "bell/open news",
+  "file": "notifications.ts",
+  "from": "if (item?.kind !== TASK) return ok('gone')\n",
+  "to": "if (!item) return ok('gone')\n",
+  "by": [
+   "bell",
+   "^act/open|^all/"
+  ]
+ },
+ {
+  "id": "bell/done without proof",
+  "file": "notifications.ts",
+  "from": "if (item.resolve === AUTO)\n    return refused(\n      'unresolved'",
+  "to": "if (false)\n    return refused(\n      'unresolved'",
+  "by": [
+   "bell",
+   "^act/done$"
+  ]
+ },
+ {
+  "id": "bell/snooze clears done",
+  "file": "notifications.ts",
+  "from": "interval '1 minute', done_at = null`",
+  "to": "interval '1 minute'`",
+  "by": [
+   "bell",
+   "^act/snooze$"
+  ]
+ },
+ {
+  "id": "bell/history window",
+  "file": "notifications.ts",
+  "from": "interval '30 days' order by resolved_at",
+  "to": "interval '300 days' order by resolved_at",
+  "by": [
+   "bell",
+   "^act/history bounds 20"
+  ]
+ },
+ {
+  "id": "bell/history of others",
+  "file": "notifications.ts",
+  "from": "from notification_states where user_id = $1 and business_id = $2\n        and resolved_at",
+  "to": "from notification_states where $1::int > 0 and business_id = $2\n        and resolved_at",
+  "by": [
+   "bell",
+   "^act/history"
+  ]
+ },
+ {
+  "id": "bell/label limit",
+  "file": "notifications.ts",
+  "from": "chars.slice(0, 180).join('').trimEnd()",
+  "to": "chars.slice(0, 180).join('')",
+  "by": [
+   "bell",
+   "^act/long"
+  ]
+ },
+ {
+  "id": "bell/latest held",
+  "file": "notifications.ts",
+  "from": "where business_id = $1 and is_held = false and status",
+  "to": "where business_id = $1 and status",
+  "by": [
+   "bell",
+   "^source/orders|^all/"
+  ]
+ },
+ {
+  "id": "bell/second cycle",
+  "file": "notifications.ts",
+  "from": "      where not exists (select 1 from notification_states where user_id = $2::bigint and business_id = $1::bigint and notif_key = $3::varchar and resolved_at is null)\n",
+  "to": "",
+  "by": [
+   "bell",
+   "^parallel/open"
+  ],
+  "equivalent": "سباقٌ ضيّق: لا يقع في كلّ تشغيل (وقع في تشغيل 23 ديسمبر فأُضيف الشرط)"
+ }
+]

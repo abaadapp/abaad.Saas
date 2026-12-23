@@ -1,6 +1,6 @@
 # PROGRESS C3
 
-Updated: 2026-12-23 13:05 UTC · ~55 minutes of work so far · head: see `git log`
+Updated: 2026-12-23 15:35 UTC · head: see `git log` · INBOX read up to 14:40 (owner decision 14:20 taken in: C3-1/C3-3 → PR #471, C3-2 → `fix/sale-posted-once-under-shop-lock`; not ported until announced)
 
 ## 2. Done (verified)
 
@@ -23,16 +23,18 @@ Updated: 2026-12-23 13:05 UTC · ~55 minutes of work so far · head: see `git lo
 Nothing is switched on: no scheduler, no worker, no mail transport.
 
 ## 3. In progress · Next
-- In progress: automatic mutation run over `app/console` (740 mutants, `c3/mutate.mjs`); numbers will be reported when it finishes.
-- Next: manual pure-DB repair commands (`finance:backfill-*`, `finance:repair-order-income`, `finance:post-missing-goods-receipts`, `finance:post-missing-stock-losses`, `inventory:repair-balance`), then full `run-all.sh`.
+- **Mutation run, first complete pass** (1631 mutants over all of `app/console`, 2 h 45 min budget spent on the tooling, 46 min per pass): **killed 1293, survived 189, not judged 149** (about 100 of those: `archive:monthly/typical` and `trash:purge/product-files` flaked because the worker's folder name entered a compared column — fixed, being re-run; the rest do not compile). No mutant is counted equivalent yet: each survivor gets either a new scenario or a written reason in `c3/mutants-equivalent.json`. List per id: `c3/mutants.json`.
+- The survivors already found one real defect of mine: `strLimit` used hand-written East-Asian width ranges that differ from PHP for some emoji/CJK. Being replaced by PHP's exact table, compared over every code point.
+- Done since 13:05 (each group run green, **the full suite has not been re-run since**): `report:daily-summary`, `domains:check`, `google:sync-reviews`, and the six manual repair commands.
+- Next: rerun of the affected files, full `c3/run.sh`, then full `run-all.sh`.
 
 ## 4. Not complete / debt
 - `customer-invoices:reconcile-preparations`: for a shop with invoice-task WhatsApp notices, or an invoice born from a WhatsApp order, Node refuses and leaves the row for Laravel (needs T11 `handlePreparation`, `WhatsAppOrders::prepared`).
 - `subscriptions:notify`: refuses to start when the platform has an active WhatsApp line (Meta half belongs to T11).
 - Mail: content is proven, **delivery is not** — there is no SMTP client in the project.
-- `report:daily-summary`: not ported; waits for C2's `cogsFor` / `operatingExpenses` / `netRevenue`.
+- `report:daily-summary` is ported with my own copy of three ledger readers (`support/day_figures.ts`); swap to C2's when merged.
 - `store:fulfil-paid-intents`: not ported; needs `WebCheckout::place` and Paymob refund.
-- `domains:check`, `google:sync-reviews`: not ported (DNS/HTTP).
+- `domains:check`, `google:sync-reviews`: proven against local stubs on both sides; real DNS/HTTP never exercised.
 - `BuildBusinessArchive`, `PurgeBusiness` handlers: only the no-work exits and `failed()` are ported; the rest throws.
 - `expenses:release-prepaid`, `payroll:open-drafts`, proration: Laravel ships those policies as unavailable, so both sides were tested with the registry opened for the test only.
 - `BoutiqueSaleAccrual::accrue` is not ported (its policy is unavailable); `recordSale` throws if it is ever opened.
@@ -40,7 +42,7 @@ Nothing is switched on: no scheduler, no worker, no mail transport.
 - `finance:post-missing-sales/two-at-once` compares a property, not row counts: Laravel itself double-posts there (C3-2).
 
 ## 5. Measured speed
-~55 minutes: 16 commands, queue library, schedule. (Lines of PHP ported to be measured at the end.)
+~55 minutes: 16 commands, queue library, schedule. (To be restated at the end.)
 
 ## 6. Findings in Laravel
 `docs/LARAVEL-DIFFERENCES.md` § C3. Worth a decision: **C3-1** `trash:purge` aborts every night once a trashed customer with an invoice/payment passes 90 days; **C3-2** two simultaneous `finance:post-missing-sales` double-post sales; **C3-7** the "7 days of grace left" subscription notice can never fire with the default 7-day grace.

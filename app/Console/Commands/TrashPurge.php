@@ -10,6 +10,8 @@ use App\Support\Demo;
 use App\Support\Notifications;
 use DomainException;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * يمحو ما انقضت مهلته في سلّة المحذوفات — محوًا لا رجعة فيه.
@@ -41,6 +43,9 @@ class TrashPurge extends Command
         $total = 0;
         $kept = 0;
         $keptProducts = 0;
+        $keptCustomers = 0;
+        $refused = 0;
+        $failed = [];
 
         /*
          * الفرع ليس في PURGEABLE فلا يمرّ هنا: محوُه يمحو تسجيل صناديقه
@@ -82,6 +87,13 @@ class TrashPurge extends Command
                     continue;
                 }
 
+                // وعميلٌ له فاتورةٌ أو تحصيلٌ أو رابطُ دفع يبقى في المحذوفات بسجلّه — `purgeRow` ترفضه كذلك
+                if ($type === 'customer' && TrashController::customerPurgeRefusal($row)) {
+                    $keptCustomers++;
+
+                    continue;
+                }
+
                 if (! $dry) {
                     /*
                      * ورفضُ صفٍّ واحد لا يوقف الأمرَ كلَّه: استُعيد بين القراءة
@@ -89,7 +101,22 @@ class TrashPurge extends Command
                      */
                     try {
                         TrashController::purgeRow($type, $row);
-                    } catch (DomainException) {
+                    } catch (DomainException $e) {
+                        // رفضٌ معروف: يبقى الصفُّ في المحذوفات، ويُكتب في السجلّ من هو ولماذا (بلا اسمٍ ولا هاتف)
+                        $refused++;
+                        Log::info('trash:purge kept a row', ['type' => $type, 'id' => $row->id, 'business_id' => $row->business_id, 'why' => class_basename($e)]);
+
+                        continue;
+                    } catch (Throwable $e) {
+                        /*
+                         * وخطأٌ لم يُحسب حسابُه (مفتاحٌ أجنبيّ جديد، قرصٌ لا يُكتب) لا يوقف ما بعده ولا يُخفى:
+                         * كان يُسقط الأمرَ عند الصفّ نفسه كلَّ ليلة، فلا يُكنس بقيّةُ المتاجر ولا التنبيهات.
+                         * فيُبلَّغ (`report`) ويُسمّى صفُّه، ويمضي الأمرُ — ثمّ يخرج بفشلٍ في آخره ليراه من يراقب.
+                         */
+                        $failed[] = "{$type}#{$row->id}";
+                        report($e);
+                        Log::error('trash:purge could not erase a row', ['type' => $type, 'id' => $row->id, 'business_id' => $row->business_id, 'error' => $e::class]);
+
                         continue;
                     }
                 }
@@ -112,7 +139,22 @@ class TrashPurge extends Command
             $this->line("  أُبقي {$keptProducts} صنفًا في المحذوفات — له رصيدٌ في المخزون أو سجلُّ تسويات بقيودها؛ يُشطب رصيدُه من «تسويات المخزون» أولًا");
         }
 
+        if ($keptCustomers > 0) {
+            $this->line("  أُبقي {$keptCustomers} عميلًا في المحذوفات — له فواتير أو تحصيلات أو روابط دفع تبقى بصاحبها");
+        }
+
+        if ($refused > 0) {
+            $this->line("  تُخطّي {$refused} صفًّا رُفض محوُه عند دوره (استُعيد قبل لحظة، أو صار له سجلّ) — مسمًّى في السجلّ");
+        }
+
         $this->purgeDismissals($dry);
+
+        // بعد الكنس كلِّه لا قبله: ما تعذّر محوُه لا يحرم بقيّةَ المتاجر ليلتَها — لكنّه لا يُعدّ نجاحًا
+        if ($failed !== []) {
+            $this->error('تعذّر محوُ '.count($failed).' صفًّا بخطأٍ غير متوقَّع: '.implode('، ', $failed).' — التفاصيل في السجلّ');
+
+            return self::FAILURE;
+        }
 
         return self::SUCCESS;
     }

@@ -30,13 +30,14 @@ function mutants() {
   const SQL = [[/ desc\b/g, ' asc'], [/deleted_at is null/g, 'true'], [/ != /g, ' = '], [/ >= /g, ' > '], [/ <= /g, ' < '], [/ < /g, ' <= '], [/ > /g, ' >= '], [/ is not null/g, ' is null'], [/= true\b/g, '= false'], [/= false\b/g, '= true'], [/ limit \d+/g, ' limit 1']]
   for (const file of Object.keys(TESTS)) {
     const code = readFileSync(resolve(SRC, file), 'utf8'), tree = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true)
-    const add = (a, b, to) => { const { line } = tree.getLineAndCharacterOfPosition(a); list.push({ id: `${file} «${code.slice(a, b).replace(/\s+/g, ' ').slice(0, 60)}»⇒«${to.slice(0, 30)}» @${code.split('\n')[line].trim().slice(0, 90)}`, file, a, b, to }) }
+    const add = (a, b, to) => { if (code.slice(a, b) === to) return; const { line } = tree.getLineAndCharacterOfPosition(a); list.push({ id: `${file} «${code.slice(a, b).replace(/\s+/g, ' ').slice(0, 60)}»⇒«${to.slice(0, 30)}» @${code.split('\n')[line].trim().slice(0, 90)}`, file, a, b, to }) }
     const walk = (n) => {
       if (ts.isTypeNode(n) || ts.isImportDeclaration(n) || ts.isTypeAliasDeclaration(n) || ts.isExportDeclaration(n)) return
       if (ts.isBinaryExpression(n) && FLIP[n.operatorToken.getText()]) add(n.operatorToken.getStart(), n.operatorToken.getEnd(), FLIP[n.operatorToken.getText()])
       if (ts.isPrefixUnaryExpression(n) && n.operator === ts.SyntaxKind.ExclamationToken) add(n.getStart(), n.operand.getStart(), '')
       if (ts.isConditionalExpression(n)) add(n.condition.getStart(), n.condition.getEnd(), `!(${n.condition.getText()})`)
       if (ts.isIfStatement(n)) add(n.expression.getStart(), n.expression.getEnd(), 'false')
+      if (ts.isPropertyAssignment(n) && n.name.getText() === 'back') return // وسمُ نوع الردّ لا قيمتُه
       if (n.kind === ts.SyntaxKind.TrueKeyword) add(n.getStart(), n.getEnd(), 'false')
       if (n.kind === ts.SyntaxKind.FalseKeyword) add(n.getStart(), n.getEnd(), 'true')
       // كتابةٌ تُحذف

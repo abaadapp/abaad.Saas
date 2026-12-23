@@ -327,8 +327,8 @@ export default [
   [Y, 'if (named) throw', 'if (false) throw', 'name/يسمّي'],
   [Y, 'if (i.status !== ISSUED) throw new OrderRefused', 'if (false) throw new OrderRefused', 'name/والفاتورةُ'],
   // ── إشعارُ Paymob ──
-  [H, 'return a.length === b.length && timingSafeEqual(a, b)', 'return true', 'paymob/توقيعٌ لا يطابق'],
-  [H, "secret === '' || typeof given !== 'string' || given === ''", 'false', 'paymob/توقيعٌ لا يطابق'],
+  ['paymob_notice.ts', 'return a.length === b.length && timingSafeEqual(a, b)', 'return true', 'paymob/توقيعٌ لا يطابق'],
+  ['paymob_notice.ts', "secret === '' || typeof given !== 'string' || given === ''", 'false', 'paymob/توقيعٌ لا يطابق'],
   [H, "if (l.status === 'pending') await note(a, l, 'وصل", "await note(a, l, 'وصل", 'paymob/توقيعٌ لا يطابق على'],
   [H, "'select * from customer_payment_links where id = $1 for update', [linkId]))!\n      const log", "'select * from customer_payment_links where id = $1', [linkId]))!\n      const log", 'paymob/إشعاران'],
   [H, 'if (l.provider_transaction_id === transaction) return\n', '', 'paymob/دفعةٌ على'],

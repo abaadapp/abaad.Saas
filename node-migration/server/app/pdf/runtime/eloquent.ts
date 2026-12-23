@@ -1,4 +1,5 @@
 /** C15 — باني الاستعلام والنموذج بما تقرؤه الأوراق. SQL بالشكل الذي يكتبه Laravel (الترتيبُ بلا ORDER BY يتبع الخطّة نفسها)، والأنواعُ كما يعطيها PDO. */
+import { decryptString } from './crypt.js'
 import {
   arr,
   cmp,
@@ -1385,6 +1386,8 @@ export class Model {
         return Carbon.parse(v).getTimestamp()
       case 'hashed':
         return v
+      case 'encrypted':
+        return decryptString(s(v))
     }
     const E = REG.get(c)
     if (E?.from) return E.from(v)

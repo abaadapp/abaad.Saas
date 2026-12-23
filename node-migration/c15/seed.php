@@ -81,6 +81,8 @@ $order(['payment_status' => 'غير مدفوع', 'balance_due' => 20, 'fulfillme
 $order(['channel' => App\Support\SalesChannel::WEBSITE] + $gift, $rich);
 $order(['channel' => App\Support\SalesChannel::WEBSITE, 'hide_sender' => false, 'fulfillment_type' => 'pickup'] + $gift, array_map(fn ($i) => [['name' => "صنف $i", 'price' => 1, 'quantity' => $i, 'total' => $i], [], []], range(1, 30)));
 DB::table('businesses')->where('id', 1)->update(['thermal_delivery_note_enabled' => true]);
+// بوّابةٌ مطفأة بمفاتيح وهميّة: حالاتُ «روابط الدفع بين الطلبات» تفتحها داخل معاملتها
+App\Models\PaymentGateway::updateOrCreate(['business_id' => 1, 'provider' => 'paymob'], ['public_key' => 'c15-fake-public', 'secret_key' => 'c15-fake', 'hmac_secret' => 'c15-fake', 'api_key' => 'c15-fake', 'card_integration_id' => '1', 'mode' => 'test', 'active' => false]);
 $dev = App\Models\PosDevice::create(['business_id' => 1, 'branch_id' => $b->id, 'name' => 'صندوق C15', 'token_hash' => hash('sha256', 'c15-till'), 'status' => 'نشط']);
 foreach (CustomerInvoicePreparation::orderBy('id')->get() as $k => $pp) { $j = App\Support\PrintJobs::queueInvoiceInternal($pp); if ($k < 2) { $j->forceFill(['status' => App\Models\PrintJob::CLAIMED, 'claimed_by_device_id' => $dev->id, 'claimed_at' => now()])->save(); } }
 $log('طلبات');

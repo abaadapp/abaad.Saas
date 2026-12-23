@@ -30,6 +30,8 @@ export const pdfEngine = () =>
   (engine ??= new PdfEngine({
     parallel: Number(process.env.ABAAD_PDF_PARALLEL ?? 2),
     queue: Number(process.env.ABAAD_PDF_QUEUE ?? 20),
+    // متصفّحٌ لا يُطبع به يُغلق فتعود ذاكرتُه؛ والورقةُ التالية تدفع إقلاعَه (0 = يبقى)
+    idleMs: Number(process.env.ABAAD_PDF_IDLE_MS ?? 0),
     args: process.env.ABAAD_PDF_NO_SANDBOX === '1' ? ['--no-sandbox'] : [],
   }))
 setEngine((job) => pdfEngine().render(job), mergePdf)

@@ -1,0 +1,9 @@
+{
+  "app.timezone": "Asia/Muscat",
+  "storefront.custom_domains": false,
+  "storefront.domain": "abaadapp.om",
+  "storefront.subdomain_businesses": {
+    "5": "ribbon"
+  },
+  "storefront.subdomains": false
+}

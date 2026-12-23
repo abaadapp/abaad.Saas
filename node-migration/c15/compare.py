@@ -59,3 +59,10 @@ if __name__ == '__main__':
     say('بلا محرفٍ خاصّ', bad(lambda r: r['pua'])); q = [r for r in R if 'qr' in r]; print('رموز QR كلُّها تُفكّ:', sum(r['qr'][1] >= r['qrwant'] for r in q), '/', len(q), '· كما في mPDF:', sum(r['qr'][2] for r in q))
     say('نصٌّ بلا نقص', bad(lambda r: r.get('miss', 0) or r.get('nmiss'))); say('نصٌّ بلا زيادة', bad(lambda r: r.get('extra', 0)))
     if VIS: v = [x for r in R for x in r['vis']]; print('فرقُ البكسل %: وسيط', round(float(np.median(v)), 2), 'p95', round(float(np.percentile(v, 95)), 2), 'أعلى', sorted(((max(r['vis']), r['id']) for r in R), reverse=True)[:6])
+    if '--gate' in sys.argv:
+        # الحدُّ المعلن: فرقُ الصفحة ≤ 15% من بكسلاتها، والوسيطُ ≤ 5%. وما خالف في الصفحات أو النصّ أو الحدّ مسمًّى بسببه في outliers.json وإلّا سقط
+        known = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'outliers.json')))
+        out = {r['id'] for r in R if r['pages'][0] != r['pages'][1] or r.get('miss', 0) or r.get('nmiss') or r.get('extra', 0) or r['pua'] or ('qr' in r and r['qr'][1] < r['qrwant']) or max(r.get('vis') or [0]) > 15 or abs(r['size'][0][0] - r['size'][1][0]) > .2}
+        new, gone = sorted(out - set(known)), sorted(set(known) - out); med = float(np.median([x for r in R for x in r.get('vis', [0])]))
+        if gone: print('سُمّي ولم يعد يخالف (يُحذف):', ' '.join(gone))
+        print('C15-PDF', 'FAIL ' + ' '.join(new[:20]) if new or med > 5 or len(R) < len(js) else f'PASS — {len(js)} ورقة، {len(out)} مسمّاةٌ بسببها'); sys.exit(1 if new or med > 5 or len(R) < len(js) else 0)

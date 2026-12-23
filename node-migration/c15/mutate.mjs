@@ -39,7 +39,7 @@ if (role === 'base') {
     if (id % N !== sh || was.has(id) || !re.test(list[id])) continue
     writeFileSync(`${OUT}/cur${sh}`, String(id)); core.setMut(id)
     // الأرخصُ أوّلًا، وعمليّةٌ مختلفةٌ في كلّ مرّة ما أمكن
-    const c = by.get(id) ?? [], seen = new Map(), order = c.map((b) => { const k = seen.get(b.op) ?? 0; seen.set(b.op, k + 1); return [k, b] }).sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, Number(arg('max', 250)))
+    const c = by.get(id) ?? [], seen = new Map(), order = c.map((b) => { const k = seen.get(b.op) ?? 0; seen.set(b.op, k + 1); return [k, b] }).sort((a, b) => a[0] - b[0]).map((x) => x[1]).slice(0, list[id].startsWith('view:') ? 1e9 : Number(arg('max', 80)))
     let by_ = null, tried = 0; for (const b of order) { tried++; if (sig(await draw(all[b.i])) !== b.h) { by_ = all[b.i].name; break } }
     appendFileSync(f, JSON.stringify({ id, by: by_, tried }) + '\n')
   }

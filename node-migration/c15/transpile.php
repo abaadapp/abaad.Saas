@@ -12,6 +12,7 @@ $o = getopt('', ['mutants', 'out:', 'force']);
 $out = $o['out'] ?? dirname(__DIR__).'/server/app/pdf/generated';
 $p = new Program(require __DIR__.'/gen/config.php'); $p->mutate = isset($o['mutants']);
 $roots = require __DIR__.'/gen/roots.php';
+foreach ($roots['consts'] as [$c, $n]) { $p->useConst($c, $n); }
 $r = $p->run($roots['methods'], $roots['views'], $roots['classes']);
 $file = fn (string $v) => str_replace(['.', '/'], ['__', '__'], $v);
 foreach (['classes', 'views'] as $d) { @mkdir("$out/$d", 0777, true); array_map('unlink', glob("$out/$d/*.ts")); }

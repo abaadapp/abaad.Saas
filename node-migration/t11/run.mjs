@@ -525,5 +525,15 @@ if (on('I') || on('A') || on('R') || on('PL') || on('BL')) {  // (D مستقلّ
   } finally { await restore(base) }
 }
 
+// ───── Q: مفاتيح الاستعلام المحاصَرة — Laravel يردّ 500 لمصفوفة q/c (Array to string) ويهمل غيرها ─────
+if (on('Q')) {
+  const jar = await jarOf('admin_a')
+  for (const [name, qs, exp] of [['q[]', 'q[]=x', 500], ['q[a]', 'q[a]=x', 500], ['c[]', 'c[]=1', 500], ['q%5B%5D', 'q%5B%5D=x', 500], ['q[] مع f سليم', 'f=unread&q[]=x', 500]]) {
+    const l = await fetch(L + '/admin/whatsapp-inbox?' + qs, { headers: { Cookie: jar.ck(), Accept: 'text/html' } }), n = await fetch(N + '/admin/whatsapp-inbox?' + qs, { headers: { Cookie: jar.ck(), Accept: 'text/html' } })
+    await l.arrayBuffer(); await n.arrayBuffer()
+    check('Q-bracket', `${name}: Laravel ${l.status} وNode ${n.status} (المتوقَّع ${exp})`, l.status === exp && n.status === exp, { l: l.status, n: n.status })
+  }
+}
+
 const s = finish(resolve(POC, 'results', process.env.T11_OUT ?? 't11-run.json'), t0)
 process.exit(s.failed ? 1 : 0)

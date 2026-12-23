@@ -141,7 +141,13 @@ export default class T11InboxController {
       if ('stop' in ob) return ob.stop
       const { b } = ob
       const pairs = queryPairs(ctx)
-      if (pairs === null) return notPorted(ctx, 'bracketed query keys (parse_str arrays)')
+      if (pairs === null) {
+        // Laravel: (string) $request->query('q'|'c') على مصفوفةٍ ⇒ ErrorException «Array to string conversion» ⇒ 500 (يُوثَّق في LARAVEL-DIFFERENCES). غيرُهما من المفاتيح المحاصَرة يُهمَل في Laravel، ولم يُنقل تطبيعُ الاستعلام لها بعدُ ⇒ 501 موثَّق
+        const rawQs = ctx.request.url(true).split('?')[1] ?? ''
+        const arrKeys = rawQs.split('&').map((x) => { try { return decodeURIComponent(x.split('=')[0].replace(/\+/g, ' ')).replace(/^ +/, '') } catch { return x } }).filter((k) => k.includes('['))
+        if (arrKeys.some((k) => /^(q|c)(\[|$)/.test(k))) return ctx.response.status(500).send(expectsJson(ctx) ? { message: 'Server Error' } : 'Server Error')
+        return notPorted(ctx, 'bracketed query keys (parse_str arrays)')
+      }
       const get = (k: string) => pairs.find(([x]) => x === k)?.[1] ?? undefined
       const user = e.user, locale = e.locale
       const q = get('q') ?? ''

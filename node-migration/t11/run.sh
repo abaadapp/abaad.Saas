@@ -15,7 +15,7 @@ E1=0; E2=0
 (
   source "$POC/t11/env.sh"
   if [ -z "$T11_NO_RESTART" ]; then T4_SESSION_OWNER=laravel bash servers.sh stop-keep-db > /dev/null; T4_SESSION_OWNER=laravel bash servers.sh start > /dev/null; fi
-  T11_GROUPS="${T11_GROUPS:-H,O,S,T,P,C,I,D,A,R,G}" T11_OUT="${NAME}.json" node t11/run.mjs > "results/${NAME}.log" 2>&1
+  T11_GROUPS="${T11_GROUPS:-H,O,S,T,P,C,I,D,A,R,G,Q,PL,BL}" T11_OUT="${NAME}.json" node t11/run.mjs > "results/${NAME}.log" 2>&1
 ) ; E1=$?
 if [ -z "$T11_GROUPS" ] && [ -z "$T11_NO_RESTART" ]; then
   (

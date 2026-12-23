@@ -394,13 +394,13 @@ $notice = function (App\Models\CustomerPaymentLink $l, string $when, array $more
     if (! $ok) { $refused[] = [$when, 'paymob '.$l->reference, $res->getStatusCode(), $res->getContent(), '']; } $l->refresh();
 };
 $open = CustomerInvoice::where('business_id', 1)->where('status', CustomerInvoice::ISSUED)->orderByDesc('id')->get()->filter(fn ($i) => $i->outstanding() > 30)->values(); $fromOrder = $fo ?? null;
-$paid = ['inv' => $link('inv', $C['ministry'], $open[0], 25.125), 'free' => $link('free', $C['salem'], null, 12.345), 'inv2' => $link('inv2', $C['hotel'], $open[1], 10, ['created_by' => $manager->id]), 'part' => $link('part', $C['sara'], null, 40), 'void' => $link('void', $C['sara'], null, 7.5, ['created_by' => null]), 'odd' => $link('odd', $C['hotel'], $open[2], 9), 'twice' => $link('twice', $C['salem'], null, 3.3), 'dead' => $link('dead', $C['salem'], null, 6)];
-if ($fromOrder && $fromOrder->fresh()->outstanding() > 1) { $paid['order'] = $link('order', $C['hotel'], $fromOrder, 1); }
+$paid = ['inv' => $link('inv', $open[0]->customer, $open[0], 25.125), 'free' => $link('free', $C['salem'], null, 12.345), 'inv2' => $link('inv2', $open[1]->customer, $open[1], 10, ['created_by' => $manager->id]), 'part' => $link('part', $C['sara'], null, 40), 'void' => $link('void', $C['sara'], null, 7.5, ['created_by' => null]), 'odd' => $link('odd', $open[2]->customer, $open[2], 9), 'twice' => $link('twice', $C['salem'], null, 3.3), 'dead' => $link('dead', $C['salem'], null, 6)];
+if ($fromOrder && $fromOrder->fresh()->outstanding() > 1) { $paid['order'] = $link('order', $fromOrder->customer, $fromOrder, 1); }
 $days = ['inv' => '2026-05-04 10:00:00', 'free' => '2026-05-04 10:00:00', 'inv2' => '2026-02-28 23:59:59', 'part' => '2026-03-01 00:00:00', 'void' => '2025-12-31 23:59:59', 'odd' => $now0->copy()->subHours(2)->toDateTimeString(), 'twice' => $now0->copy()->startOfMonth()->addHours(3)->toDateTimeString(), 'dead' => '2026-04-15 12:00:00', 'order' => '2025-11-04 09:30:00'];
 foreach ($paid as $k => $l) { $notice($l, $days[$k]); }
 $later = $now0->copy()->subHour()->toDateTimeString();
-$notice($paid['part'], $later, ['has_parent_transaction' => true, 'amount_cents' => 15250]); $notice($paid['void'], $later, ['is_voided' => true, 'has_parent_transaction' => true]); $notice($paid['twice'], $later);
-$notice($paid['odd'], $later, ['has_parent_transaction' => true, 'amount_cents' => 5, 'currency' => 'USD', 'is_refunded' => true]);
+$notice($paid['part'], $later, ['has_parent_transaction' => true, 'amount_cents' => 15250]); $notice($paid['void'], $later, ['id' => (int) $paid['void']->provider_transaction_id, 'is_voided' => true]); $notice($paid['twice'], $later);
+$notice($paid['odd'], $later, ['id' => (int) $paid['odd']->provider_transaction_id, 'is_refunded' => true]);
 if ($p = CustomerPayment::find($paid['dead']->customer_payment_id)) { $at($later); $call($owner, 'POST', '/admin/customer-payments/'.$p->id.'/cancel', ['reason' => 'خطأ'], false); }
 $pendingInvoice = $open[3] ?? $open[0]; $link('wait1', $C['ministry'], $pendingInvoice, 5.5); $link('wait2', $C['ministry'], $pendingInvoice, 9999.5); $link('wait3', $C['salem'], null, 8.25, ['expires_at' => null]); $link('late', $C['salem'], null, 77, ['expires_at' => $now0->copy()->subDay()]); $link('trial', $C['salem'], null, 66, ['is_live' => false]);
 if ($void = CustomerInvoice::where('business_id', 1)->where('status', CustomerInvoice::CANCELLED)->first()) { $link('gone', $C['hotel'], $void, 11); }

@@ -43,7 +43,7 @@ const rows = pick.map((r) => {
   let own
   if (r.method !== 'GET') own = 'كتابة — ليست لي'
   else if (r.uri.startsWith('/super-admin') || r.uri.startsWith('/pi/') || r.uri.startsWith('/q/') || r.uri.startsWith('/sign/')) own = pdf ? 'المنصّة (L-T12) — جرد PDF فقط' : 'المنصّة (L-T12)'
-  else if (pdf) own = 'دراسة PDF (بند ٥) — لا يُسجَّل'
+  else if (pdf) own = 'PDF — يرسمه ويسجّله C15 (server/start/routes_c15.ts)؛ والأرقامُ من server/app/reports'
   else if (other) own = 'يكتب صفوفًا — ليست لي'
   else if (sheet) own = audit ? 'بند ٦ (بيانات وترميز) — يكتب سجلّ النشاط' : 'بند ٦ (بيانات وترميز)'
   else if (report) own = 'بند ٤ — قراءة فقط'
@@ -52,7 +52,7 @@ const rows = pick.map((r) => {
   return { r, calls, audit, other, pdf, sheet, own }
 })
 const esc = (s) => String(s).replace(/\|/g, '\\|')
-const order = ['بند ٤', 'بند ٦', 'قراءة', 'دراسة', 'المنصّة', 'شاشة', 'يكتب', 'كتابة']
+const order = ['بند ٤', 'بند ٦', 'قراءة', 'PDF', 'المنصّة', 'شاشة', 'يكتب', 'كتابة']
 const rank = (o) => order.findIndex((x) => o.startsWith(x))
 rows.sort((a, b) => rank(a.own) - rank(b.own) || (a.r.uri < b.r.uri ? -1 : 1))
 const count = {}; for (const x of rows) count[x.own] = (count[x.own] ?? 0) + 1

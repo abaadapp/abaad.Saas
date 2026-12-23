@@ -143,6 +143,7 @@ function exportReport(
   })
 }
 
+const LINKS_LOG = 'صدّر تحصيلات روابط الدفع (Excel)'
 const LIST_FILTERS: Record<keyof typeof LISTS, string[]> = {
   inventory: ['stock'],
   suppliers: [],
@@ -381,7 +382,9 @@ export default class C2Controller {
       open(ctx, route, { export: true }, async (e) => {
         const month = name === 'expenses' ? ` — ${expensesMonth(e.c, e.query) ?? 'كل الشهور'}` : ''
         const record = async () => {
-          if (log !== null) await logActivity(ctx, e, 'report', log + month)
+          if (log === null) return
+          const links = name === 'orders' && e.query.channel === C.SALE.LINK_SOURCE
+          await logActivity(ctx, e, 'report', links ? LINKS_LOG : log + month)
         }
         let data: Lists.Dataset
         try {

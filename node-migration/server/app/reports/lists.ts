@@ -31,7 +31,7 @@ const str = (v: unknown) => (typeof v === 'string' ? v : '')
 /** Search::term */
 export const searchTerm = (query: Query) => phpTrim(str(query.q).replaceAll('%', ''))
 /** Workbook::money — العنوانُ وبجانبه رمزُ العملة الأساس */
-async function moneyLabel(c: Ctx) {
+export async function moneyLabel(c: Ctx) {
   const { code } = await baseCurrency(c)
   return (label: string) => `${t(c.locale, label)} (${code})`
 }

@@ -27,26 +27,23 @@ const PAGES = [
   'marketing',
 ]
 /** قوائمُ تُصدَّر ملفًّا: مسارُ CSV ومسارُ Excel لكلٍّ */
-const LISTS = {
-  'admin.export.inventory': C2.list('inventory', 'admin.export.inventory', null) as any,
-  'admin.export.suppliers': C2.list('suppliers', 'admin.export.suppliers', null) as any,
-  'admin.export.transactions': C2.list('transactions', 'admin.export.transactions', null) as any,
-  'admin.inventory.xlsx': C2.list(
-    'inventory',
-    'admin.inventory.xlsx',
-    'صدّر جرد المخزون (Excel)'
-  ) as any,
-  'admin.suppliers.xlsx': C2.list(
-    'suppliers',
-    'admin.suppliers.xlsx',
-    'صدّر تقرير الموردين (Excel)'
-  ) as any,
-  'admin.finance.xlsx': C2.list(
-    'transactions',
-    'admin.finance.xlsx',
-    'صدّر المعاملات المالية (Excel)'
-  ) as any,
-}
+const EXCEL = {
+  inventory: ['admin.inventory.xlsx', 'صدّر جرد المخزون (Excel)'],
+  suppliers: ['admin.suppliers.xlsx', 'صدّر تقرير الموردين (Excel)'],
+  transactions: ['admin.finance.xlsx', 'صدّر المعاملات المالية (Excel)'],
+  products: ['admin.products.xlsx', 'صدّر المنتجات (Excel)'],
+  customers: ['admin.customers.xlsx', 'صدّر تقرير العملاء (Excel)'],
+} as const
+const LISTS = Object.fromEntries(
+  Object.entries(EXCEL).flatMap(([name, [excel, log]]) => {
+    const list = name as keyof typeof EXCEL
+    const csv = `admin.export.${name}`
+    return [
+      [csv, C2.list(list, csv, null) as any],
+      [excel, C2.list(list, excel, log) as any],
+    ]
+  })
+)
 registerFromManifest({
   'admin.reports.index': at('index'),
   'admin.reports.sales': at('sales'),

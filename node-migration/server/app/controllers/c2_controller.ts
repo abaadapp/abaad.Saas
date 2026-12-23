@@ -32,6 +32,7 @@ import {
 import { raw, sql } from '../reports/sql.js'
 import * as Costs from '../reports/costs.js'
 import * as Waste from '../reports/waste.js'
+import { customersList, productsList } from '../reports/catalog_lists.js'
 import * as Lists from '../reports/lists.js'
 import * as Sales from '../reports/sales.js'
 import { channelLabel } from '../reports/report_data.js'
@@ -89,6 +90,15 @@ const file = (ctx: HttpContext, name: string, body: string | Buffer) => {
   return ctx.response.status(200).send(Buffer.isBuffer(body) ? body : Buffer.from(body, 'utf8'))
 }
 
+/** القوائمُ التي تُصدَّر ملفًّا (App\Support\Lists) */
+const LISTS = {
+  inventory: async (e: Entered) =>
+    Lists.inventoryList(e.c, e.query, await Sales.tillOf(e.c, e.session.current_branch)),
+  suppliers: (e: Entered) => Lists.suppliersList(e.c, e.query),
+  transactions: (e: Entered) => Lists.transactionsList(e.c, e.query, t(e.c.locale, 'كل الفروع')),
+  products: (e: Entered) => productsList(e.c, e.query),
+  customers: (e: Entered) => customersList(e.c, e.query),
+}
 type Loaded = {
   c: Ctx
   key: string
@@ -301,16 +311,10 @@ export default class C2Controller {
     })
   }
   /** ExportController وReportExportController: القوائمُ ملفًّا. CSV بلا سطرٍ في السجلّ، وExcel بسطر */
-  static list(name: 'inventory' | 'suppliers' | 'transactions', route: string, log: string | null) {
+  static list(name: keyof typeof LISTS, route: string, log: string | null) {
     return (ctx: HttpContext) =>
       open(ctx, route, { export: true }, async (e) => {
-        const till = await Sales.tillOf(e.c, e.session.current_branch)
-        const data =
-          name === 'inventory'
-            ? await Lists.inventoryList(e.c, e.query, till)
-            : name === 'suppliers'
-              ? await Lists.suppliersList(e.c, e.query)
-              : await Lists.transactionsList(e.c, e.query, t(e.c.locale, 'كل الفروع'))
+        const data = await LISTS[name](e)
         signal(ctx, e)
         if (log === null) return file(ctx, Lists.listFile(data, 'csv'), Lists.listCsv(data))
         await logActivity(ctx, e, 'report', log)

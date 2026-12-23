@@ -371,6 +371,8 @@ if ($xInv) { $at('2026-03-20 10:00:00'); $call($xo, 'POST', '/admin/customer-pay
     $xCredit = function (string $when, int $qty, int $sellable, string $token) use ($call, $at, $xo, $xInv, $bagItem) { $at($when); $call($xo, 'POST', '/admin/customer-invoices/'.$xInv->id.'/credit-note', ['amount' => 50 * $qty, 'tax_amount' => 0, 'reason' => 'أعاد الفندق', 'basis' => App\Models\CustomerCreditNote::RETURN, 'token' => $token, 'pieces' => [$bagItem => ['quantity' => $qty, 'sellable' => $sellable]]], false); };
     $xCredit('2026-03-21 10:00:00', 1, 1, 'c2-x1'); }
 $at('2026-03-15 10:00:00'); $call($xo, 'DELETE', '/admin/orders/'.$o2->number, ['reason' => 'اختبار'], false);
+// قطعةٌ رُدّت من بيعةٍ يومَها قبل الورقة: تُقاصّ من الورقة (`boutique_return_nettings`)
+$o3 = $xsell('2026-03-16 10:00:00', 0, [[$xp['bag'], 3], [$xp['odd'], 2]]); foreach ([['bag', 2, 1], ['odd', 1, 0]] as [$k, $left, $ok]) { $it = OrderItem::where('order_id', $o3->id)->where('product_id', $xp[$k]->id)->first(); $at('2026-03-16 11:00:00'); $call($xo, 'PUT', '/admin/orders/'.$o3->number.'/items/'.$it->id, ['quantity' => $left, 'reason' => 'رُدّت قطعة', 'settle' => 'refunded', 'payment_method' => 'نقدي', 'pieces' => ['sellable' => $ok]], false); }
 $xsettle('2026-03', '2026-04-02 09:00:00');
 if ($xInv) { $xCredit('2026-04-08 10:00:00', 1, 0, 'c2-x2'); } // وبعد الورقة: قطعةٌ تالفة
 $at('2026-04-10 10:00:00'); $call($xo, 'DELETE', '/admin/orders/'.$o1->number, ['reason' => 'أُعيدت بعد الورقة'], false);

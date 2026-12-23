@@ -121,6 +121,11 @@ export default defineConfig({
       reloadServer: false,
     },
     {
+      // ط0: مانيفست المسارات (يجهّزه scripts/prepare-manifest.mjs) — يقرؤه app/manifest/register.ts وقت التشغيل
+      pattern: 'manifest/*.json',
+      reloadServer: false,
+    },
+    {
       pattern: 'resources/views/**/*.edge',
       reloadServer: false,
     },

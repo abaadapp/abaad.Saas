@@ -64,6 +64,21 @@ bash node-migration/servers.sh stop   # يوقف ما شُغّل من هذا ا�
 | T5A قراءة المنتجات والمخزون والإضافات (9 مسارات: الستّة + `create` و`{id}` و`{id}/edit`) + ترتيب collator + حدود الرفع | `laravel` | انظر `reports/T5-0-T5A-report.md` |
 | T12 لوحة المنصّة `super-admin/*` (قراءة): flower-shops والقطاعات ولوحة/مهامّ/مسار/تقارير CRM + حرّاس `super`/`sales` (الأدوار، CSRF، الإيقاف أثناء الجلسة، 409 لـInertia) — الجدول الكامل `reports/T12-platform-routes.md` | `laravel` | `t12/run.mjs`: 586 فحصًا؛ طفرات `t12/mutate.mjs` |
 
+## الأساس المولَّد (ط0) — كيف يستعمله كلّ مسار
+
+سلسلة العمل لأيّ قسم: **مانيفست ← أوراكل الدوالّ ← سيناريوهات ← حالة**. التفصيل العمليّ في [`docs/FOUNDATION-HOWTO.md`](docs/FOUNDATION-HOWTO.md).
+
+| الأداة | الأمر | ما تعطيه |
+|---|---|---|
+| المانيفست | `node manifest/generate.mjs` | `manifest/routes.json`: كلّ مسارات Laravel (طريقة، وسائط بترتيبها، متحكّم، ملف:سطر، معاملات، صفحة Inertia، أعلام كتابة/PDF/بريد…) — حتميّ |
+| الحالة | `node manifest/report.mjs [--md]` | عدّاد `complete / partial501 / registered-untested / not-ported` كلّيًّا وحسب القسم من `manifest/status.json` (**تكتبه نتائج الاختبار وحدها**، لا تحرّره) |
+| أوراكل الدوالّ | `node auto/fn-parity.mjs [اسم]` | متّجهات معاملات ← PHP ← دالّة TypeScript؛ تُنقل خدمات `app/Support` به قبل أيّ متحكّم |
+| مقارنة GET | `node auto/get-parity.mjs [--survey] [--routes re]` | كلّ GET × دور × لغة × HTML/XHR × معرّفات من القاعدة؛ خصائص Inertia كلّها؛ تأكيد أنّ GET لم يكتب. المستثنى في `auto/known-gaps.json` (دَين) |
+| مطابقة الكتابة | `node auto/scenario.mjs [--only اسم] [--mutant م]` | سيناريو تصريحيّ ← Laravel ثمّ Node من لقطة واحدة ← فرق القاعدة كلّها + الدفتر والمخزون + الردود |
+| التسجيل من المانيفست | `registerFromManifest({...})` في `routes.ts` | المسار والوسائط من المانيفست؛ ما لم يُسجَّل يبقى عند Laravel |
+
+مستويات `run-all.sh`: `--targeted <خطوة…>` أثناء التطوير، وبلا خيارٍ مرّةً عند إغلاق دفعة. خطواتٌ جديدة: `auto-fn` و`auto-scn` و`auto-get` و`manifest`.
+
 ## تشغيل أكثر من مسار بالتوازي
 
 لكلّ مسارٍ **مجلّد عمل git خاصّ** + **قاعدة** + **منفذ Laravel** + **منفذ Node**؛ يتشاركون عنقود PostgreSQL على `127.0.0.1:54329` (قاعدةٌ لكلّ مسار) والأسرار وبرنامج Node عبر الروابط الرمزيّة. الافتراضيّ (8000/3333/`abaad_poc_t4`) يبقى كما كان.

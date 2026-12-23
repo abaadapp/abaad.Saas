@@ -84,7 +84,7 @@ export async function transaction<T>(c: Ctx, work: (tx: Q) => Promise<T>): Promi
 }
 
 // ───────── الصفوف ─────────
-type Cast = 'bool' | 'int' | 'float' | 'json' | `dec${number}`
+type Cast = 'bool' | 'int' | 'float' | 'json' | 'day' | 'moment' | `dec${number}`
 /** ‎$casts‎ في نماذج هذا القسم */
 const CASTS: Record<string, Record<string, Cast>> = {
   products: { price: 'dec3', cost: 'dec3', active: 'bool', published: 'bool', website_sold_out: 'bool', pos_enabled: 'bool', tracks_stock: 'bool', description_web_enabled: 'bool', description_pos_enabled: 'bool' },

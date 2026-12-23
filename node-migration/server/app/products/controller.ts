@@ -5,6 +5,7 @@ import { behind } from './http.js'
 import * as images from './images.js'
 import * as products from './products.js'
 import * as reads from './reads.js'
+import * as seasons from './seasons.js'
 import * as trash from './trash.js'
 
 export default class ProductsController {
@@ -29,6 +30,20 @@ export default class ProductsController {
   imagesPromote = behind(images.promote)
   imagesDestroy = behind(images.destroy)
   imagesDestroyMain = behind(images.destroyMain)
+
+  seasonIndex = behind(seasons.index)
+  seasonStore = behind(seasons.store)
+  seasonShow = behind(seasons.show)
+  seasonUpdate = behind(seasons.update)
+  seasonDestroy = behind(seasons.destroy)
+  seasonUpdateCycle = behind(seasons.updateCycle)
+  seasonProducts = behind(seasons.products)
+  seasonAttach = behind(seasons.attach)
+  seasonDetach = behind(seasons.detach)
+  seasonStoreReminder = behind(seasons.storeReminder)
+  seasonUpdateReminder = behind(seasons.updateReminder)
+  seasonAcknowledgeReminder = behind(seasons.acknowledgeReminder)
+  seasonDestroyReminder = behind(seasons.destroyReminder)
 
   storeCategory = behind(catalog.storeCategory)
   updateCategory = behind(catalog.updateCategory)

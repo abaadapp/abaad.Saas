@@ -15,7 +15,7 @@ import { linkAddon } from './catalog.js'
 import { json } from './http.js'
 import { fillEnglish } from './support/catalog.js'
 import {
-  all, create, exists, first, forbid, idOf, ids, lockShop, NOW, phpBool, phpFloat, phpInt, phpStr, pool,
+  all, create, exists, first, forbid, rawIdOf, ids, lockShop, NOW, phpBool, phpFloat, phpInt, phpStr, pool,
   productOf, refuse, run, save, transaction, trash, type Q, type Row,
 } from './support/db.js'
 import { SHOPS } from './support/constants.js'
@@ -231,7 +231,7 @@ async function assertQuantity(c: Ctx, tx: Q, locked: Row, quantity: unknown) {
   return { branch, delta }
 }
 export const update: Handler = async (c, request) => {
-  const product = await productOf(c, idOf(c), pool(c))
+  const product = await productOf(c, rawIdOf(c), pool(c))
   const own = product.boutique_id === null ? null : Number(product.boutique_id)
   const set = V.update({ bid: c.bid, id: Number(product.id) })
   const boutique = ruleOf(set, 'boutique_id').slice(0, 3)
@@ -264,7 +264,7 @@ export const update: Handler = async (c, request) => {
   return { to: routeUrl('admin.products.edit', { id: product.id }), toast: { msg: c.t('تم تحديث المنتج بنجاح'), type: 'success' } }
 }
 export const quickUpdate: Handler = async (c, request) => {
-  const product = await productOf(c, idOf(c), pool(c))
+  const product = await productOf(c, rawIdOf(c), pool(c))
   const data = await request.validateSet(V.quickUpdate())
   await transaction(c, async (tx) => {
     const locked = await productOf(c, product.id, tx, true)
@@ -288,7 +288,7 @@ export const quickUpdate: Handler = async (c, request) => {
 const replica = (row: Row, except: string[] = []): Row =>
   Object.fromEntries(Object.entries(row).filter(([k]) => !['id', 'created_at', 'updated_at', ...except].includes(k)))
 export const duplicate: Handler = async (c) => {
-  const source = await productOf(c, idOf(c), pool(c))
+  const source = await productOf(c, rawIdOf(c), pool(c))
   await enforceLimit(pool(c), c.locale, c.shop, 'products')
   const copy = {
     ...replica(source, ['is_gift_card']),
@@ -369,7 +369,7 @@ export const bulk: Handler = async (c, request) => {
 }
 export const websiteStatus: Handler = async (c, request): Promise<Reply> => {
   if (!soldOutAllowed(c.bid)) throw forbid(404)
-  const product = await productOf(c, idOf(c), pool(c))
+  const product = await productOf(c, rawIdOf(c), pool(c))
   const { status } = await request.validateSet(V.websiteStatus())
   const columns = status === 'hidden' ? { published: false } : { published: true, website_sold_out: status === 'sold_out' }
   const p = await save(pool(c), 'products', product, columns)
@@ -382,7 +382,7 @@ export const websiteStatus: Handler = async (c, request): Promise<Reply> => {
   return json({ ok: true, status: websiteStatusOf(p), published: Boolean(p.published), website_sold_out: Boolean(p.website_sold_out) })
 }
 export const toggle: Handler = async (c) => {
-  const p = await productOf(c, idOf(c), pool(c))
+  const p = await productOf(c, rawIdOf(c), pool(c))
   const active = !p.active
   await save(pool(c), 'products', p, { active })
   await logActivity(pool(c), c, 'updated', (active ? 'فعّل المنتج: ' : 'عطّل المنتج: ') + p.name, { subjectId: Number(p.id), subjectType: 'product' })
@@ -392,7 +392,7 @@ export const toggle: Handler = async (c) => {
   return back({ msg, type: 'success' })
 }
 export const destroy: Handler = async (c, request) => {
-  const p = await productOf(c, idOf(c), pool(c))
+  const p = await productOf(c, rawIdOf(c), pool(c))
   const qty = Number(p.quantity)
   if (qty !== 0 && !request.boolean('ack_stock'))
     return back({

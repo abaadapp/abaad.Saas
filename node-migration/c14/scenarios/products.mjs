@@ -155,4 +155,10 @@ export default function ({ id, add, post, put, patch, del, P, en, json }) {
   add('destroy/رصيدٌ سالب', 'admin_a', del(at('empty')), { before: `update products set quantity = -2 where id = ${id.empty}` })
   add('destroy/صنف الجار', 'admin_a', del(at('other'), { ack_stock: 1 }))
   add('destroy/بلا صلاحيّة', 'p_none', del(at('empty')))
+  // ── معرّفاتٌ على حدّ العدد وفوقه، وبأصفارٍ بادئة ──
+  for (const [n, name] of [['9223372036854775807', 'أكبرُ عدد'], ['9223372036854775808', 'فوق أكبر عدد'], ['1000000000000000000', 'تسعَ عشرةَ خانة'], ['007', 'بأصفارٍ بادئة']]) {
+    const open = n === '9223372036854775808' ? { statusOnly: true } : {}, on = { before: 'update businesses set boutiques_enabled = true', ...open }, no = (method, path) => ({ method, path: P + path, ...(method === 'GET' ? {} : { body: {} }), ...json })
+    add(`id/المنتج ${name}`, 'admin_a', [no('GET', `/${n}`), no('GET', `/${n}/edit`), no('PATCH', `/${n}/quick`), no('POST', `/${n}/toggle`), no('DELETE', `/${n}`), no('POST', `/${n}/duplicate`), no('DELETE', `/${n}/image`), no('DELETE', `/${id.rose}/images/${n}`)], on)
+    add(`id/ما حوله ${name}`, 'admin_a', [no('POST', `/${n}/restore`), no('DELETE', `/${n}/purge`), no('POST', `/${n}/variants`), no('PATCH', `/categories/${n}`), no('PUT', `/addons/${n}`), no('GET', `/seasons/${n}`), no('GET', `/boutiques/${n}`), no('PUT', `/boutiques/${n}`), no('GET', `/boutiques/sales/orders/${n}`), no('POST', `/boutiques/${id.bq1}/settlements/${n}/pay`)], on)
+  }
 }

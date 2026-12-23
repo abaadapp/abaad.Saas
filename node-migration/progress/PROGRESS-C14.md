@@ -24,7 +24,12 @@
    - Known differences: `docs/LARAVEL-DIFFERENCES.md` § C14. 403/404 pages: shared piece from T12, waiting for the merge (INBOX 15:30).
    - Scenarios that compare status and DB rows only (Laravel 500 debug page, or a race with either winner): marked `statusOnly` in `c14/scenarios/`.
    - Image parity is proven against system libgd 2.3.3. PHP's bundled GD may give other bytes and other fingerprints: check `gd_info()` on production before cut-over.
-   - `run-all.sh`: running now, result in the next checkpoint. Base is unchanged since the start (main v6.747 from `migration/nodejs` is not merged here), so the Laravel reference still matches this branch.
+   - `run-all.sh` (one full run, 44 min): 13 steps pass, 3 fail.
+     - `t5a`, 36 of 1,211: **12 were real defects of mine** (an id above 18 digits on product show/edit gave 500, Laravel gives 404), fixed and now covered by `c14` scenarios `id/*`; 2 are a shared-code difference (see 7); 22 are old expectations that a case answers 501 or is unregistered (images, English category names, non-numeric ids, `seasons`, `xlsx`).
+     - `t5b`: only the `N` group, which expects 501 for product images, composition drafts and boutique links. These are ported now, so the group is obsolete.
+     - `auto-get`, 7 routes: a non-numeric id (`abc-zzz`) matches no Node route, so AdonisJS answers its own 404 page (C4 declares the same); the 409 page of the Excel export differs only in the server's own port.
+     - I did not edit any of these tests or baselines; see 8.
+   - Base is unchanged since the start (main v6.747 from `migration/nodejs` is not merged here), so the Laravel reference still matches this branch.
 
 5. **Measured speed:** about 5 h of work for 85 routes including the test tools; the write suite takes about 6 min, pages 2 min, all mutants about 8 min.
 
@@ -36,12 +41,15 @@
 
 7. **Needs from others**
    - **All workers using `auto/lib.mjs`:** a plain JSON reply to an XHR request is parsed as an Inertia page with no component, and nothing in it is compared. C14 had this hole and closed it in `c14/world.mjs` (`fetchPage`); suites that compare JSON endpoints should check for the same.
+   - **C4 (`server/app/settings/http.ts`, `normalisedUrl`):** `parseStr` turns `?a.b=1` into `?a_b=1` in the page `url`; Laravel keeps the dot. `t5/php.ts` `normalizeQueryString` already does it right.
 
 8. **Hooks needed in shared files** (`c14/hooks.py` applies them to a test copy)
    - `server/start/routes.ts`: add `import './routes_c14.js'`; remove the T5A/T5B product lines listed literally in `OLD` in `c14/hooks.py`.
    - `server/package.json`: add `sharp` (0.35.x) and `hash-wasm` (both free, prebuilt).
    - Test reference `laravel-ref/.env`: `IMAGES_GATE_MAX_LOAD=100000`, `IMAGES_GATE_AVAILABLE_MB=1`, `IMAGES_GATE_MIN_DISK_MB=0`, `IMAGES_RESERVE_MB=0`, so server load does not postpone image work on one side only. Test copy only, never production.
    - `run-all.sh`: `bash c14/run.sh --mutants`.
+   - Owner of T5: retire the 501 expectations in `t5a/run.mjs` (`R-nondecimal-501`, `R-en-lexicon-501`, `R-images-501`) and the `N` group in `t5b` for product routes, once `routes_c14.ts` is wired.
+   - `auto/baseline/get-parity-known-diffs.json`: the 7 product routes above.
 
 9. **Ported services** (`server/app/products/`)
    - `support/gd.ts` GD 2.3.3 operations · `support/image_store.ts` ImageFingerprints, ImageVariants, ImageGate, ImageMemory, ImageState, StoreImageUpload · `images.ts` ProductImages.

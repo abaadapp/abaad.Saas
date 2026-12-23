@@ -42,6 +42,7 @@ step() {
 # من lang/en.json ويفشل بوضوح إن غاب. والثوابت t5/data/constants.json تولّدها t5/oracle.php. نجهّز الاثنين قبل أيّ خطوة.
 (cd server && node scripts/prepare-lang.mjs) || { echo "FAIL  prereq  (server/scripts/prepare-lang.mjs)"; exit 1; }
 php t5/oracle.php > /dev/null 2>&1 && [ -s t5/data/constants.json ] || { echo "FAIL  prereq  (t5/oracle.php لم يولِّد t5/data/constants.json)"; exit 1; }
+psql -qAtc 'drop schema if exists fnd_base cascade' >/dev/null 2>&1 # لقطة أدوات ط0 لا تبقى بين الخطوات (t2 يعدّ الجداول بلا مخطّط)
 any_wanted t4 t4b && T4_SESSION_OWNER=shared bash "$POC/servers.sh" restart-node > /dev/null
 step t4   71 node t4/run.mjs
 step t4b  85 node t4b/run.mjs
@@ -59,9 +60,10 @@ step t3   -  bash t3/run.sh t3-run
 [ -f t5b/run.sh ] && step t5b - bash t5b/run.sh t5b-run
 [ -f t5/lang_build.mjs ] && step t5lang - node t5/lang_build.mjs
 # ط0: خطوات الأساس المولَّد (تحدَّث أعلاه كلّ أدلّة الحالة قبل التقرير)
+KA=""; command -v caffeinate >/dev/null 2>&1 && KA="caffeinate -i"   # سكون الجهاز أوقف auto-get في التشغيل الأوّل
 step auto-fn  - node auto/fn-parity.mjs
 step auto-scn - node auto/scenario.mjs
-step auto-get - node auto/get-parity.mjs
+step auto-get - $KA node auto/get-parity.mjs --full
 if wanted manifest; then node manifest/report.mjs --verify > results/manifest-verify.log 2>&1 && echo "PASS  manifest  (كلّ حالةٍ فوق «مسجَّل» لها أدلّة)" || { echo "FAIL  manifest  (results/manifest-verify.log)"; fail=1; }; fi
 node manifest/report.mjs --md > results/manifest-report.txt 2>&1
 exit $fail

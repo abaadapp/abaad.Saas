@@ -1,6 +1,6 @@
 // ط0 — بداية متطابقة للنظامين: «لقطة قاعدة» داخل المخطّط fnd_base من القاعدة نفسها، واستعادتها بين تشغيل Laravel وتشغيل Node.
 // لماذا ليس CREATE DATABASE … TEMPLATE؟ لأنّ الخادمين (Laravel وNode) يحملان اتّصالات مفتوحة بالقاعدة نفسها، وإسقاط/إعادة إنشاء القاعدة يتطلّب قطعها
-// (Node يحتفظ بمجمّع اتّصالات). الاستعادة داخل القاعدة لا تقطع شيئًا. القياس (مقارنة الكلفة) في reports/FOUNDATION-MEASUREMENTS.md وتتكرّر بـ`node auto/state.mjs --measure`.
+// (Node يحتفظ بمجمّع اتّصالات). الاستعادة داخل القاعدة لا تقطع شيئًا. القياس (مقارنة الكلفة) في README «الأساس المولَّد» وdocs/FOUNDATION-HOWTO.md وتتكرّر بـ`node auto/state.mjs --measure`.
 import { q, db, allTables, gaps } from './lib.mjs'
 import { createHash } from 'node:crypto'
 
@@ -21,6 +21,7 @@ export async function createBaseline() {
   baseHashes = await tableHashes('public', ts)
   return Math.round(performance.now() - t0)
 }
+export const dropBaseline = () => q(`drop schema if exists ${BASE} cascade`)
 /** يعيد القاعدة إلى اللقطة: الجداول التي تغيّرت فقط (بمقارنة التجزئة)، ثمّ المتسلسلات */
 export async function restoreBaseline() {
   const t0 = performance.now(); const ts = await allTables()
@@ -30,7 +31,7 @@ export async function restoreBaseline() {
     const c = await db.connect()
     try {
       await c.query('begin'); await c.query('set local session_replication_role = replica')
-      await c.query(`truncate ${dirty.map((t) => `public."${t}"`).join(', ')}`)
+      for (const t of dirty) await c.query(`delete from public."${t}"`) // DELETE لا TRUNCATE: TRUNCATE يرفض الجداول المشار إليها بمفاتيح أجنبيّة (والمشغّلات معطَّلة بـreplica)
       for (const t of dirty) await c.query(`insert into public."${t}" overriding system value select * from ${BASE}."${t}"`)
       await c.query('commit')
     } catch (e) { await c.query('rollback'); throw e } finally { c.release() }

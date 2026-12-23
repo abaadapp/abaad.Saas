@@ -1,6 +1,7 @@
 /** T4 — قراءة فقط. /login وما سواه يبقى عند Laravel (كما سيكون خلف nginx). */
 import router from '@adonisjs/core/services/router'
 import { assertLang } from '../app/t5/lang.js'
+import { registerFromManifest } from '../app/manifest/register.js'
 
 // ملفّ الترجمة الإنجليزيّة جزءٌ من البناء (scripts/prepare-lang.mjs): غيابه يُسقط الإقلاع بدل 500 عند أوّل صفحة إنجليزيّة
 assertLang()
@@ -37,7 +38,8 @@ router.get('/admin/products/stock-feed', [T5aController, 'stockFeed'])
 router.get('/admin/inventory', [T5aController, 'inventoryIndex'])
 router.get('/admin/inventory/stocktake', [T5aController, 'stocktake'])
 router.get('/admin/inventory/adjustments', [T5aController, 'adjustments'])
-router.get('/admin/addons', [T5aController, 'addons'])
+// ط0: مثالٌ أوّل على التسجيل من المانيفست (المسار والطريقة والوسائط من manifest/routes.json باسم مسار Laravel) — بقيّة المسارات أدناه تبقى كما كانت
+registerFromManifest({ 'admin.addons.index': [T5aController, 'addons'] })
 router.get('/admin/products', [T5aController, 'productsIndex'])
 router.get('/admin/products/create', [T5aController, 'productsCreate']).as('t5a.products.create')
 router.get('/admin/products/:id', [T5aController, 'productsShow']).as('t5a.products.show')

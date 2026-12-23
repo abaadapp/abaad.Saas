@@ -33,7 +33,11 @@ export function compute(manifest, st) {
         if (h.statuses['501']) for (const w of h.why ?? []) if (!e.reasons501.includes(w)) e.reasons501.push(w)
         okHits += n
       }
-      e.status = e.reasons501.length ? 'partial501' : okHits > 0 ? 'complete' : 'registered-untested'
+      const ag = r.method === 'GET' ? st.auto_get?.[r.uri] : null
+      if (ag) { e.auto_get = ag; e.evidence.push({ step: 'auto-get', checks: ag.checks, diffs: ag.diffs }) }
+      // «complete» = مسارٌ لُمس في خطوةٍ ناجحة بلا 501 قابل للوصول، وبلا أيّ فرق في المقارنة الآليّة لـGET (الخصائص المستثناة في known-gaps تبقى مستثناة). لا يعني الطفرات ولا كلّ الأدوار
+      e.status = e.reasons501.length ? 'partial501' : okHits > 0 && !(ag && ag.diffs > 0) ? 'complete' : 'registered-untested'
+      if (ag && ag.diffs > 0) e.blocked_by = `auto-get: ${ag.diffs} فروقًا من ${ag.checks}`
       if (failing.length) e.failing_steps = failing
     }
     out[k] = e

@@ -24,6 +24,7 @@ export default [
   E('مبلغٌ-يفيض/حركة', [], step('POST', '/admin/finance/transactions', { kind: 'owner_deposit', amount: '99999999999', side: 'cash' })),
   E('كاتبُ-القيد-حُذف', [`update users set deleted_at = now() where email = 'removed_a@poc.test'`, `update journal_entries set created_by = (select id from users where email = 'removed_a@poc.test') where business_id = 1 and id % 2 = 0`], get('/admin/finance/journal')),
   E('عكسُ-قيدٍ-طويلِ-البيان', [`update journal_entries set description = repeat('ب', 250), source = repeat('م', 30) where description = 'قيد يدويّ 6'`], step('POST', '/admin/finance/journal/{{manual}}/reverse', { reason: 'س'.repeat(40) })),
+  E('عكسُ-قيدٍ-بلا-سطور', [`insert into journal_entries (id, business_id, number, entry_date, description, posted, source, created_at, updated_at) select 9901, business_id, 'W-0', entry_date, 'بلا سطور', true, source, now(), now() from journal_entries where description = 'قيد يدويّ 6'`], step('POST', '/admin/finance/journal/9901/reverse', {})),
   // البنوك
   { ...E('بنكٌ-عليه-سطورُ-كشف/حذف', [`insert into bank_statement_lines (business_id, bank_account_id, date, amount, created_at, updated_at) values (1, 3, '2026-12-01', 5, now(), now())`], step('DELETE', '/admin/finance/banks/3')) },
   E('بنكٌ-من-قبل-الشجرة/حذف', old('0', 'null'), step('DELETE', '/admin/finance/banks/{{bank}}')),

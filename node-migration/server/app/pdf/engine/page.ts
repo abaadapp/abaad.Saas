@@ -51,8 +51,9 @@ function footer(job: Extract<Job, { kind: 'sheet' }>): string {
   const number = (cut < 0 ? ctx : ctx.slice(0, cut)).trim()
   const name = cut < 0 ? '' : ctx.slice(cut + 3).trim()
   const color = 'font-size:7.5pt;color:#8898b3;width:50%;'
-  // جدولُ التذييل في mPDF باتّجاه المستند (rtl دائمًا في إعداده): الاسمُ يمينًا والصفحةُ يسارًا؛ ومحاذاةُ الخانة الثانية وحدَها تتبع اللغة
-  return `@bottom-right{content:${cssText(name)};${base}${color}text-align:right;direction:${rtl ? 'rtl' : 'ltr'}}@bottom-left{content:"Page " counter(page) " of " counter(pages)${number === '' ? '' : ' ' + cssText(' - ' + number)};${base}${color}text-align:${rtl ? 'left' : 'right'}}`
+  // الاسمُ في جهة البداية والصفحةُ والرقمُ في النهاية، بلغة الورقة
+  const [start, end] = rtl ? ['right', 'left'] : ['left', 'right']
+  return `@bottom-${start}{content:${cssText(name)};${base}${color}text-align:${start};direction:${rtl ? 'rtl' : 'ltr'}}@bottom-${end}{content:"Page " counter(page) " of " counter(pages)${number === '' ? '' : ' ' + cssText(' - ' + number)};${base}${color}text-align:${end}}`
 }
 
 /**
@@ -66,32 +67,13 @@ body{-webkit-print-color-adjust:exact;font-family:ibmplexsansarabic;font-size:11
 table{line-height:1.2;font-size:inherit;font-weight:inherit;font-style:inherit;color:inherit;text-align:inherit}
 .abaad-qr{display:inline-block;vertical-align:bottom}
 .abaad-w,.abaad-max td,.abaad-max th{white-space:nowrap}
-.abaad-break td,.abaad-break th,.abaad-break .abaad-w{overflow-wrap:anywhere;white-space:normal!important}
+.abaad-break td,.abaad-break th,.abaad-break .abaad-w{overflow-wrap:anywhere!important;white-space:normal!important}
 thead,tfoot{break-inside:avoid}
 `
-/** حذفُ كتل ‎@media print|screen‎: mPDF يقرأ وسيطًا اسمُه mpdf فيتجاهلهما معًا، وكذلك هنا */
-export function dropMedia(css: string): string {
-  let out = ''
-  for (let i = 0; ; ) {
-    const m = /@media\s+(?:print|screen)\b[^{]*\{/g
-    m.lastIndex = i
-    const r = m.exec(css)
-    if (!r) return out + css.slice(i)
-    out += css.slice(i, r.index)
-    let depth = 1
-    let j = m.lastIndex
-    for (; j < css.length && depth; j++) if (css[j] === '{') depth++
-    else if (css[j] === '}') depth--
-    else if (css.startsWith('/*', j)) j = css.indexOf('*/', j) + 1
-    i = j
-  }
-}
-const styles = (html: string) => html.replace(/(<style[^>]*>)([\s\S]*?)(<\/style>)/gi, (_, a: string, css: string, z: string) => a + dropMedia(css) + z)
-
 export type Prepared = { html: string; widthPx: number; heightPx: number; close: boolean; mark: string }
 export function prepare(job: Job): Prepared {
   const dir = job.locale === 'en' ? 'ltr' : 'rtl'
-  const body = codes(styles(job.html))
+  const body = codes(job.html)
   const doc = (css: string, inner: string) => `<html dir="${dir}"><head><meta charset="utf-8"><style>${fontFaces()}${BASE}${css}</style></head><body>${inner}</body></html>`
   if (job.kind === 'strip') {
     const m = job.widthMm <= 60 ? 2 : 3

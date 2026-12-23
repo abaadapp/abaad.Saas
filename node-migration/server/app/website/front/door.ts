@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { canonical, pinnedBusiness } from '../domains.js'
 import * as storefront from '../storefront.js'
-import { injected, serve } from './serve.js'
+import { crashed, injected, serve } from './serve.js'
 import { X } from './runtime/ext.js'
 import type { Req } from './runtime/request.js'
 
@@ -72,10 +72,12 @@ export default class Host {
       const h = c.host ? c.host.exec(host) : null
       const p = c.host && !h ? null : c.path.exec(path)
       if (!p) continue
-      if (method !== 'GET' && !/^multipart\//i.test(ctx.request.header('content-type') ?? '')) await body(ctx)
-      const params = { ...h?.groups, ...p.groups } as Record<string, string>
-      const to = await moved(ctx, c.e, params)
-      return to !== null ? serve(ctx, { make: () => X.redirect().away(to, 302), route: c.e.name, middleware: c.e.middleware_resolved }) : run(ctx, c.e, params)
+      try {
+        if (method !== 'GET' && !/^multipart\//i.test(ctx.request.header('content-type') ?? '')) await body(ctx)
+        const params = { ...h?.groups, ...p.groups } as Record<string, string>
+        const to = await moved(ctx, c.e, params)
+        return await (to !== null ? serve(ctx, { make: () => X.redirect().away(to, 302), route: c.e.name, middleware: c.e.middleware_resolved }) : run(ctx, c.e, params))
+      } catch (e) { return crashed(ctx, e) }
     }
     return next()
   }

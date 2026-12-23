@@ -71,3 +71,10 @@ if 'c9-hosts' not in s:
     s = re.sub(r"^  server: \{ allowedHosts: .*\n", '', s, flags=re.M)
     assert '  resolve: {\n' in s
     vite.write_text(s.replace('  resolve: {\n', "  server: { allowedHosts: true }, // c9-hosts\n  resolve: {\n", 1))
+
+# بناءُ الإنتاج ينسخ خطوطَ C15 وملفّات إعداده (PROGRESS-C15 §8): منها إيصالُ المتجر
+a = poc / 'server/adonisrc.ts'
+s = a.read_text()
+if 'app/pdf/fonts' not in s:
+    assert s.count('  metaFiles: [\n') == 1
+    a.write_text(s.replace('  metaFiles: [\n', "  metaFiles: [\n    { pattern: 'app/pdf/fonts/*.ttf', reloadServer: false },\n    { pattern: 'app/pdf/generated/*.json', reloadServer: false },\n", 1))

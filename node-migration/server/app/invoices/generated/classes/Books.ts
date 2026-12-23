@@ -1,0 +1,106 @@
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c6/transpile.php
+/* eslint-disable */
+import { Transaction } from './Transaction.js'
+import { R, F } from '../../render/runtime.js'
+
+export class Books {
+  static fqcn = 'App\\Support\\Books'
+  static get MOVEMENTS(): any {
+    return R.once(this, 'MOVEMENTS', () =>
+      R.m(
+        [
+          'expense',
+          R.m(
+            ['label', 'مصروف'],
+            ['hint', 'مالٌ خرج مقابل شيءٍ للمتجر — إيجار، كهرباء، صيانة'],
+            ['direction', 'مصروف'],
+            ['asks', 'من أين خرج المال؟'],
+            ['debit', '@expense'],
+            ['credit', '@side']
+          ),
+        ],
+        [
+          'other_income',
+          R.m(
+            ['label', 'دخل آخر (غير المبيعات)'],
+            ['hint', 'مالٌ دخل من غير البيع — تعويض، إيجار محلٍّ تملكه، فرق عملة'],
+            ['direction', 'دخل'],
+            ['asks', 'أين دخل المال؟'],
+            ['debit', '@side'],
+            ['credit', 'other_income']
+          ),
+        ],
+        [
+          'owner_deposit',
+          R.m(
+            ['label', 'إيداع نقدي من المالك'],
+            ['hint', 'مالٌ وضعه المالك في المتجر — ليس بيعًا ولا دخلًا'],
+            ['direction', 'دخل'],
+            ['asks', 'أين وُضع المال؟'],
+            ['debit', '@side'],
+            ['credit', 'capital']
+          ),
+        ],
+        [
+          'owner_withdrawal',
+          R.m(
+            ['label', 'سحب مال للمالك'],
+            ['hint', 'مالٌ أخذه المالك لنفسه — لا يُنقص ربح المتجر'],
+            ['direction', 'مصروف'],
+            ['asks', 'من أين أُخذ المال؟'],
+            ['debit', 'drawings'],
+            ['credit', '@side']
+          ),
+        ],
+        [
+          'cash_to_bank',
+          R.m(
+            ['label', 'تحويل من الصندوق إلى البنك'],
+            ['hint', 'المال ينتقل ولا يدخل ولا يخرج — لا يمسّ الربح'],
+            ['direction', 'تحويل'],
+            ['asks', null],
+            ['debit', 'bank'],
+            ['credit', 'cash']
+          ),
+        ],
+        [
+          'bank_to_cash',
+          R.m(
+            ['label', 'تحويل من البنك إلى الصندوق'],
+            ['hint', 'المال ينتقل ولا يدخل ولا يخرج — لا يمسّ الربح'],
+            ['direction', 'تحويل'],
+            ['asks', null],
+            ['debit', 'cash'],
+            ['credit', 'bank']
+          ),
+        ]
+      )
+    )
+  }
+  static get AUTOMATIC(): any {
+    return R.once(this, 'AUTOMATIC', () =>
+      R.m(
+        [Transaction.SALE, 'مبيعات نقطة البيع'],
+        [Transaction.WEB_SALE, 'مبيعات الموقع الإلكتروني'],
+        [Transaction.ORDER_BALANCE, 'تحصيل متبقّي فاتورة'],
+        [Transaction.CUSTOMER_COLLECTION, 'تحصيل فاتورة عميل'],
+        [Transaction.SUPPLIER_PAYMENT, 'سداد سند مورّد'],
+        [Transaction.ORDER_REFUND, 'ردّ فرق فاتورة'],
+        [Transaction.BOUTIQUE_SHEET, 'سداد ورقة بوتيك'],
+        [Transaction.BOUTIQUE_PIECES, 'سداد قطع بوتيك'],
+        [Transaction.BOUTIQUE_REFUND, 'استرداد رصيد من بوتيك'],
+        [Transaction.BOUTIQUE_CLAIM, 'تحصيل مطالبة من بوتيك'],
+        [Transaction.BOUTIQUE_HELD, 'سداد معلّق لبوتيك']
+      )
+    )
+  }
+
+  static label($kind: any): any {
+    if ($kind != null) $kind = R.s($kind)
+    if (R.at(Books.MOVEMENTS, $kind) != null) {
+      return F.__(R.at(R.at(Books.MOVEMENTS, $kind), 'label'))
+    }
+    return R.at(Books.AUTOMATIC, $kind) != null ? F.__(R.at(Books.AUTOMATIC, $kind)) : F.__('حركة')
+  }
+}
+R.register(Books)

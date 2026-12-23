@@ -1,0 +1,100 @@
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c6/transpile.php
+/* eslint-disable */
+import { R, F } from '../../render/runtime.js'
+
+export class WhatsAppEvent {
+  static fqcn = 'App\\Support\\WhatsAppEvent'
+  static get INVOICE_SEND(): any {
+    return R.once(this, 'INVOICE_SEND', () => 'invoice_send')
+  }
+  static get ORDER_RECEIVED(): any {
+    return R.once(this, 'ORDER_RECEIVED', () => 'order_received')
+  }
+  static get RIBBON_LANGUAGE_TEMPLATES(): any {
+    return R.once(this, 'RIBBON_LANGUAGE_TEMPLATES', () =>
+      R.m([WhatsAppEvent.ORDER_RECEIVED, R.m(['en', 'ribbon_order_received_en'])])
+    )
+  }
+  static get RIBBON_TEMPLATES(): any {
+    return R.once(this, 'RIBBON_TEMPLATES', () =>
+      R.m(
+        [WhatsAppEvent.ORDER_RECEIVED, 'ribbon_order_received'],
+        [WhatsAppEvent.ORDER_CONFIRMED, 'ribbon_order_confirmed'],
+        [WhatsAppEvent.ORDER_READY, 'ribbon_order_ready'],
+        [WhatsAppEvent.ORDER_OUT_FOR_DELIVERY, 'ribbon_order_out_for_delivery']
+      )
+    )
+  }
+  static get DEFAULT_TEMPLATES(): any {
+    return R.once(this, 'DEFAULT_TEMPLATES', () =>
+      R.m(
+        [WhatsAppEvent.ORDER_RECEIVED, 'abaad_order_received'],
+        [WhatsAppEvent.ORDER_CONFIRMED, 'abaad_order_confirmed'],
+        [WhatsAppEvent.ORDER_READY, 'abaad_order_ready'],
+        [WhatsAppEvent.ORDER_OUT_FOR_DELIVERY, 'abaad_order_out_for_delivery'],
+        [WhatsAppEvent.ORDER_DELIVERED, 'abaad_order_delivered'],
+        [WhatsAppEvent.INVOICE_DUE_SOON, 'abaad_invoice_due_soon'],
+        [WhatsAppEvent.INVOICE_OVERDUE, 'abaad_invoice_overdue'],
+        [WhatsAppEvent.INVOICE_PAID, 'abaad_invoice_paid']
+      )
+    )
+  }
+  static get ORDER_CONFIRMED(): any {
+    return R.once(this, 'ORDER_CONFIRMED', () => 'order_confirmed')
+  }
+  static get ORDER_READY(): any {
+    return R.once(this, 'ORDER_READY', () => 'order_ready')
+  }
+  static get ORDER_OUT_FOR_DELIVERY(): any {
+    return R.once(this, 'ORDER_OUT_FOR_DELIVERY', () => 'order_out_for_delivery')
+  }
+  static get ORDER_DELIVERED(): any {
+    return R.once(this, 'ORDER_DELIVERED', () => 'order_delivered')
+  }
+  static get INVOICE_DUE_SOON(): any {
+    return R.once(this, 'INVOICE_DUE_SOON', () => 'invoice_due_soon')
+  }
+  static get INVOICE_OVERDUE(): any {
+    return R.once(this, 'INVOICE_OVERDUE', () => 'invoice_overdue')
+  }
+  static get INVOICE_PAID(): any {
+    return R.once(this, 'INVOICE_PAID', () => 'invoice_paid')
+  }
+
+  static isRibbonBusiness($businessId: any): any {
+    $businessId = R.int($businessId)
+    return F.in_array(
+      $businessId,
+      F.array_map('intval', R.arr(F.config('whatsapp.ribbon_businesses', R.l()))),
+      true
+    )
+  }
+
+  static templateNameForBusiness($businessId: any, $event: any): any {
+    $businessId = R.int($businessId)
+    $event = R.s($event)
+    if (
+      R.t(WhatsAppEvent.isRibbonBusiness($businessId)) &&
+      R.at(WhatsAppEvent.RIBBON_TEMPLATES, $event) != null
+    ) {
+      return R.at(WhatsAppEvent.RIBBON_TEMPLATES, $event)
+    }
+    return R.at(WhatsAppEvent.DEFAULT_TEMPLATES, $event) ?? $event
+  }
+
+  static templateNameForBusinessLanguage($businessId: any, $event: any, $language: any): any {
+    let $english: any
+    $businessId = R.int($businessId)
+    $event = R.s($event)
+    if ($language != null) $language = R.s($language)
+    $language = F.strtolower(R.s($language))
+    if (R.t(WhatsAppEvent.isRibbonBusiness($businessId)) && F.str_starts_with($language, 'en')) {
+      $english = R.at(R.at(WhatsAppEvent.RIBBON_LANGUAGE_TEMPLATES, $event), 'en') ?? null
+      if ($english != null) {
+        return $english
+      }
+    }
+    return WhatsAppEvent.templateNameForBusiness($businessId, $event)
+  }
+}
+R.register(WhatsAppEvent)

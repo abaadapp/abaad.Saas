@@ -1,0 +1,59 @@
+// مولَّد من Laravel بـ c15/gen — لا يُحرَّر بيد. يُعاد بـ: php c6/transpile.php
+/* eslint-disable */
+import { R } from '../../render/runtime.js'
+
+export class FinancialCorrection extends R.Model {
+  static fqcn = 'App\\Models\\FinancialCorrection'
+  static meta = {
+    table: 'financial_corrections',
+    key: 'id',
+    incrementing: true,
+    timestamps: true,
+    casts: {
+      id: 'int',
+      payload: 'array',
+      summary: 'array',
+      expected_revision: 'integer',
+      decided_at: 'datetime',
+    },
+    defaults: {},
+    softDeletes: false,
+    morph: 'App\\Models\\FinancialCorrection',
+    foreign: 'financial_correction_id',
+    fillable: [],
+    with: [],
+    appends: [],
+    events: false,
+  }
+  static get PENDING(): any {
+    return R.once(this, 'PENDING', () => 'pending')
+  }
+
+  creditNote(): any {
+    return R.call(this, 'belongsTo', ['App\\Models\\CustomerCreditNote', 'customer_credit_note_id'])
+  }
+
+  decider(): any {
+    return R.call(this, 'belongsTo', ['App\\Models\\User', 'decided_by'])
+  }
+
+  invoice(): any {
+    return R.call(this, 'belongsTo', ['App\\Models\\CustomerInvoice', 'customer_invoice_id'])
+  }
+
+  isPending(): any {
+    return R.same(R.prop(this, 'status'), FinancialCorrection.PENDING)
+  }
+
+  requester(): any {
+    return R.call(this, 'belongsTo', ['App\\Models\\User', 'requested_by'])
+  }
+
+  revision(): any {
+    return R.call(this, 'belongsTo', [
+      'App\\Models\\CustomerInvoiceRevision',
+      'customer_invoice_revision_id',
+    ])
+  }
+}
+R.register(FinancialCorrection)

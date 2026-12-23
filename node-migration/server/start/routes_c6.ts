@@ -24,16 +24,13 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.quotations.destroy': [C, 'quotationsDestroy'],
   'admin.quotations.status': [C, 'quotationsStatus'],
   'admin.quotations.convert': [C, 'quotationsConvert'],
-  'admin.quotations.pdf': [C, 'quotationsPdf'],
 
   'admin.deliveryNotes.index': [C, 'deliveriesIndex'],
   'admin.deliveryNotes.store': [C, 'deliveriesStore'],
   'admin.deliveryNotes.cancel': [C, 'deliveriesCancel'],
-  'admin.deliveryNotes.pdf': [C, 'deliveriesPdf'],
 
   'admin.customerPayments.store': [C, 'paymentsStore'],
   'admin.customerPayments.cancel': [C, 'paymentsCancel'],
-  'admin.customerPayments.pdf': [C, 'paymentsPdf'],
 
   // «corrections» قبل «{id}»
   'admin.customerInvoices.corrections.index': [C, 'correctionsIndex'],
@@ -55,6 +52,12 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.customerInvoices.websiteOrders': [C, 'salesWebsite'],
   'admin.customerInvoices.sales.csv': [C, 'salesCsv'],
   'admin.customerInvoices.sales.xlsx': [C, 'salesXlsx'],
+
+  'admin.customerInvoices.show': [C, 'invoicesShow'],
+  'admin.customerInvoices.create': [C, 'invoicesCreate'],
+  'admin.customerInvoices.creditNotes.show': [C, 'creditNotesShow'],
+  'admin.customerInvoices.debitNotes.show': [C, 'debitNotesShow'],
+  'admin.customerPayments.show': [C, 'paymentsShow'],
 
   'admin.integrations.paymob': [C, 'paymobShow'],
   'admin.integrations.paymob.save': [C, 'paymobSave'],

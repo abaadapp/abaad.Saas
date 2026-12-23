@@ -15,5 +15,6 @@ step vectors node c6/vectors.mjs
 step pages node c6/pages.mjs
 step writes node c6/writes.mjs
 step register node c6/register.mjs
+step papers node c6/papers.mjs
 if [[ " $* " == *" --mutants "* ]]; then step mutants node c6/mutate.mjs; step register-mutants node c6/register.mjs --mutants; fi
 exit $fail

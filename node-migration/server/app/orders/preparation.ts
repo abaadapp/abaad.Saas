@@ -113,15 +113,17 @@ async function taskOptions(c: Ctx) {
 // ───── الطلب على اللوحة ─────
 const scoped = (scope: Scope) => [scope.allowed, scope.chosen]
 const IN_SCOPE = '($3::bigint[] is null or branch_id = any($3)) and ($4::bigint is null or branch_id = $4)'
-async function waitingOrder(c: Ctx): Promise<Row> {
+/** ‎scope()->orders()->toPrepare()‎ */
+export async function preparable(c: Ctx, waiting = false): Promise<Row> {
   const o = await first(
     `select * from orders where business_id = $1 and number = $2 and ${IN_SCOPE} and is_held = false
       and (scheduled_for is not null or fulfillment_type is not null) and not (status = any($5)) limit 1`,
-    [c.bid, numberOf(c), ...scoped(await scopeOf(c)), C.STATUS.CLOSED]
+    [c.bid, numberOf(c), ...scoped(await scopeOf(c)), waiting ? C.STATUS.CLOSED : []]
   )
   if (!o) throw new Abort(404, 'No query results for model [App\\Models\\Order].')
   return o
 }
+const waitingOrder = (c: Ctx): Promise<Row> => preparable(c, true)
 /** PrepChecklist: التغليفُ والتعليماتُ وكلُّ بندٍ وإضافةٍ في الطلب نفسه */
 async function checkable(o: Row, key: string): Promise<boolean> {
   if (key === 'task:packaging' || key === 'task:instructions') return true

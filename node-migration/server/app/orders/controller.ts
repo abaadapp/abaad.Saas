@@ -11,6 +11,7 @@ import * as preparation from './preparation.js'
 import * as task from './task_details.js'
 import { behind, type Guards } from './gate.js'
 import * as files from './order_files.js'
+import * as transition from './transition.js'
 import * as portal from './portal_admin.js'
 
 /** CheckPlanFeature::ROUTES: ‎admin.coupons.*‎ */
@@ -56,6 +57,12 @@ export default class OrdersController {
   ordersReviewInvite = behind(orderDetail.reviewInvite)
   ordersStatusNotice = behind(orderDetail.statusNotice)
   ordersDetails = behind(orderDetail.updateDetails)
+
+  ordersStatus = behind(transition.status)
+  ordersDestroy = behind(transition.destroy)
+  preparationMove = behind(transition.move)
+  ordersQuestion = behind(transition.pageQuestion)
+  preparationQuestion = behind(transition.boardQuestion)
 
   preparationIndex = behind(preparation.index)
   preparationCheck = behind(preparation.check)

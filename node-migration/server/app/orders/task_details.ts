@@ -8,7 +8,7 @@ import { logActivity, NOW } from '../settings/activity.js'
 import { Abort, back, type Ctx, type Reply } from '../settings/http.js'
 import { exists, first, idParam, saveRow, transaction } from '../settings/rows.js'
 import { C } from './constants.js'
-import { customOccasions, oneOf } from './order_detail.js'
+import { customOccasions } from './order_detail.js'
 import { invoicesOn } from './preparation.js'
 import { notFor } from './support/board.js'
 import { reveals } from './support/card_identity.js'
@@ -132,12 +132,9 @@ export async function details(c: Ctx, request: LaravelRequest): Promise<Reply> {
   const wanted = isArr(sent) ? sent : sent === null ? new PhpArray() : PhpArray.list([sent])
   wanted.set('enabled', fromJs(true))
   request.all.set('preparation', wanted)
-  const set = rules.invoiceDetails({ bid: c.bid })
-  const occasions = [...Object.keys(C.OCCASIONS), ...(await customOccasions(c.bid))]
-  const { preparation: input } = await request.validateSet({
-    ...set,
-    rules: { ...set.rules, 'preparation.occasion_type': ['nullable', oneOf(occasions)] },
-  })
+  const { preparation: input } = await request.validateSet(
+    rules.invoiceDetails({ bid: c.bid, customOccasions: await customOccasions(c.bid) })
+  )
   for (const branch of new Set([Number(p.branch_id ?? 0), Number(input.branch_id)].filter(Boolean)))
     if (!(await worksAt(c, branch)))
       refuse(

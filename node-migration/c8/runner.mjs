@@ -33,7 +33,7 @@ async function delta() {
   const now = Date.now(), out = {}, hashes = await state.tableHashes()
   const changed = Object.keys(hashes).filter((t) => hashes[t] !== base.hashes[t] && !NOISE.includes(t))
   const before = { ...(await rowsOf('fnd_base', changed.filter((t) => !base.kept[t]))), ...base.kept }
-  for (const [t, d] of Object.entries(await state.deltaOf(before, await rowsOf('public', changed)))) out[t] = { inserted: d.inserted.toSorted(byId).map((r) => stable(r, now)), updated: d.updated.toSorted((a, b) => byId(a.after, b.after)).map((u) => ({ before: u.before, after: stable(u.after, now) })), deleted: d.deleted.toSorted(byId) }
+  for (const [t, d] of Object.entries(await state.deltaOf(before, await rowsOf('public', changed)))) out[t] = { inserted: d.inserted.toSorted(byId).map((r) => stable(r, now)), updated: d.updated.toSorted((a, b) => byId(a.after, b.after)).map((u) => ({ before: u.before, after: { ...u.after, ...stable(Object.fromEntries(Object.entries(u.after).filter(([k, v]) => v !== u.before[k])), now) } })), deleted: d.deleted.toSorted(byId) }
   return out
 }
 /** ما بقي في الجلسة بعد الطلب: الوميضُ والمحفوظ، بلا رمزها ولا الصفحة السابقة (مضيفُها مختلف) */
@@ -89,6 +89,8 @@ async function send(baseUrl, step, dflt) {
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
 async function side(baseUrl, def) {
+  // مفتاحٌ لا يعرفه العالم يصنع رابطًا يردّه النظامان 404 معًا: نجاحٌ لا يُثبت شيئًا
+  if (/undefined|NaN/.test(JSON.stringify(def.steps) + (def.before ?? ''))) throw new Error(`مفتاحٌ مجهول في سيناريو «${def.name}»`)
   await state.restoreBaseline()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)

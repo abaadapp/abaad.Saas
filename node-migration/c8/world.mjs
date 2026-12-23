@@ -5,6 +5,12 @@ import { resolve } from 'node:path'
 import { POC } from '../c4/lib.mjs'
 import { actor as staff, id, L, patch, q, state, world as c4World } from '../c4/world.mjs'
 export * from '../c4/world.mjs'
+import { fetchPage as fetchAny } from '../auto/lib.mjs'
+/** auto/lib يقرأ كلَّ JSON لطلب Inertia «صفحةً» ولا يقارن منه إلّا props: فجسمُ JSON الذي ليس صفحةً كان يمرّ بلا مقارنة */
+export async function fetchPage(...args) {
+  const r = await fetchAny(...args)
+  return r.page && !r.page.component ? { ...r, page: null, json: r.page } : r
+}
 export { POC } from '../c4/lib.mjs'
 
 const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
@@ -133,6 +139,8 @@ async function orders() {
   const order = (key, row = {}) => take(key, `d_${key}`, { ...plain, ...row })
   const review = (row) => put('reviews', { business_id: 1, rating: 5, ...stamps, ...row }), items = (key) => q('select id, product_id from order_items where order_id = $1 order by id', [id[`d_${key}`]])
   for (const k of ['new', 'confirmed', 'prep', 'ready', 'out', 'delivered', 'picked', 'done', 'cancelled', 'held', 'nophone', 'gonecustomer', 'halfwritten', 'allwritten', 'foreignitem', 'b2', 'b2done']) await order(k)
+  // طلباتُ الإلغاء كما باعها الصندوق: لا يُبدَّل فيها شيء
+  for (const k of ['s-box', 's-boxb2', 's-rich', 's-toy', 's-fixed', 's-after', 's-back', 's-gone', 'p-later', 'm7', 'm8', 'm9', 'mcredit']) { const [o] = await q('select id, number from orders where client_uuid = $1', [`c8-${k}`]); id[`n_${k}`] = o.number; id[`o_${k}`] = Number(o.id) }
   await order('neighbour', { number: 'C8-NB1' }) // رقمٌ لا يحمله طلبٌ في المتجر الأوّل
   await order('nobranch', { branch_id: null })
   const phoneless = { customer_id: null, recipient_phone: '٩٣٣٣ ٤٤٤٤' }; await order('recipient', phoneless)
@@ -167,7 +175,7 @@ async function board() {
   await order('noprep', { fulfillment_type: null }); for (const k of ['held', 'closed', 'cancelled']) await order(k)
   await order('neighbour', { number: 'C8-NB2' })
   const cards = resolve(POC, 'laravel-ref/storage/app/private/gift-cards'); mkdirSync(cards, { recursive: true }); writeFileSync(resolve(cards, 'c8.pdf'), '%PDF-1.4\n%c8\n'); writeFileSync(resolve(cards, 'c8.png'), Buffer.from(PIXEL, 'base64'))
-  await order('pdf', { card_file: 'gift-cards/c8.pdf', card_file_name: 'بطاقة.pdf' }); await order('png', { card_file: 'gift-cards/c8.png' }); await order('missing', { card_file: 'gift-cards/no.pdf' }); await q("update orders set card_file = 'gift-cards/c8.pdf' where id = $1", [id.d_neighbour]); await order('plaincard', { card_file: 'gift-cards/c8.pdf', fulfillment_type: null })
+  await order('pdf', { card_file: 'gift-cards/c8.pdf', card_file_name: 'بطاقة.pdf' }); await order('png', { card_file: 'gift-cards/c8.png' }); await order('missing', { card_file: 'gift-cards/no.pdf' }); await q("update orders set card_file = 'gift-cards/c8.pdf' where id = $1", [id.p_neighbour]); await order('plaincard', { card_file: 'gift-cards/c8.pdf', fulfillment_type: null })
   // آجلٌ لم يُدفع: يُعرض قبضُه لمن له، ومبيعةٌ فُقد عميلُها، وعلى فرعٍ آخر
   await order('credit', { fulfillment_type: 'delivery', scheduled_for: when(0, '23:50') }); await order('creditwalk', { customer_id: null }); await order('creditb2')
   const image = (name, path) => q('update products set image = $2 where name = $1', [name, path])
@@ -186,11 +194,11 @@ async function board() {
   const invoices = (await q(`select i.id from customer_invoices i where i.business_id = 1 and i.status = 'صادرة' and not exists (select 1 from customer_invoice_orders o where o.customer_invoice_id = i.id) order by i.id desc limit 14`)).map((r) => r.id), theirs = await q('select id from customer_invoices where business_id = 2 order by id limit 1')
   const task = (key, row = {}) => put('customer_invoice_preparations', { business_id: 1, customer_invoice_id: invoices.shift(), branch_id: id.b1, fulfillment_type: 'delivery', scheduled_for: when(1, '12:00'), status: 'مؤكّد', activated_at: at, activation_source: 'paymob', ...stamps, ...row }).then((n) => (id[`t_${key}`] = n))
   await task('confirmed', { recipient_name: 'ليلى', card_message: 'مبروك', card_identity_confirmed_at: at }); await task('pickup', { fulfillment_type: 'pickup', status: 'جاهز', scheduled_for: when(0, '23:55'), activation_source: 'manual', occasion_type: 'other', occasion_text: 'لقاء', is_gift: true })
-  await task('out', { status: 'خرج للتوصيل', branch_id: id.b2, activation_source: 'payment' }); await task('late', { scheduled_for: when(-2, '09:00'), status: 'قيد التجهيز', branch_id: null, activation_source: null }); await task('delivered', { status: 'تم التسليم' }); await task('waiting', { status: null, activated_at: null })
+  await task('out', { status: 'خرج للتوصيل', branch_id: id.b2, activation_source: 'payment' }); await task('late', { scheduled_for: when(-2, '09:00'), status: 'قيد التجهيز', branch_id: null, activation_source: null }); await task('delivered', { status: 'تم التسليم' }); await task('waiting', { activated_at: null })
   for (const k of ['pending', 'pendinglate', 'claimed', 'claimedlate', 'requested', 'printed', 'twice', 'failedgone']) await task(k, { activation_source: 'reconcile', scheduled_for: when(3, '10:00') })
   if (theirs[0]) await task('neighbour', { business_id: 2, customer_invoice_id: theirs[0].id, branch_id: id.bother })
   const device = (row) => put('pos_devices', { business_id: 1, branch_id: id.b1, name: 'صندوق اللوحة', status: 'نشط', token_hash: sha('dev' + Math.random()), ...stamps, ...row }), printer = (d, row = {}) => put('pos_peripherals', { business_id: 1, pos_device_id: d, type: 'طابعة', name: 'طابعة', active: true, auto_print_customer_invoices: true, ...stamps, ...row })
-  const [off, plain, idle, first, own, far] = [await device({ status: 'ملغى' }), await device({}), await device({}), await device({ name: 'الأوّل' }), await device({ name: 'صاحبُها' }), await device({ branch_id: id.b2, name: 'فرعٌ آخر' })]
+  const far = await device({ branch_id: id.b2, name: 'فرعٌ آخر' }), [off, plain, idle, first, own] = [await device({ status: 'ملغى' }), await device({}), await device({}), await device({ name: 'الأوّل' }), await device({ name: 'صاحبُها' })]
   for (const d of [off, first, own, far]) await printer(d); await printer(plain, { auto_print_customer_invoices: false }); await printer(idle, { active: false })
   const job = (who, n, row) => put('print_jobs', { business_id: 1, branch_id: id.b1, pos_device_id: own, kind: 'customer_invoice_internal', subject_type: 'customer_invoice_preparation', subject_id: id[`t_${who}`], dedupe_key: `c8:${who}:${n}`, created_at: soon(-1), updated_at: soon(-1), ...row })
   await job('pending', 1, { status: 'pending' }); await job('pendinglate', 1, { status: 'pending', updated_at: soon(-30) }); await job('claimed', 1, { status: 'claimed', claimed_at: soon(-0.1), claim_expires_at: soon(2) }); await job('claimedlate', 1, { status: 'claimed', claim_expires_at: soon(-0.5) })

@@ -7,7 +7,6 @@ import { db } from '../t4/env.js'
 import { logActivity, NOW } from '../settings/activity.js'
 import { back, type Ctx, type Reply } from '../settings/http.js'
 import { saveRow, scalar, transaction } from '../settings/rows.js'
-import { C } from './constants.js'
 import * as O from './support/order.js'
 import { dateTimeColumn, isFilled, phpBool } from './support/php.js'
 import { DELIVERY } from './support/sale_cells.js'
@@ -123,7 +122,6 @@ export async function customOccasions(bid: number): Promise<string[]> {
   const words = Object.values(list).map((v) => String(v ?? '').trim())
   return [...new Set(words.filter((v) => v !== ''))].slice(0, 20)
 }
-export const oneOf = (list: string[]) => `in:${list.map((v) => `"${v.replaceAll('"', '""')}"`).join(',')}`
 const FIELDS = [
   'fulfillment_type',
   'recipient_name',
@@ -164,12 +162,9 @@ function missingFields(c: Ctx, o: O.Row, data: O.Row): Record<string, string> {
 }
 export async function updateDetails(c: Ctx, request: LaravelRequest): Promise<Reply> {
   const o = await O.findOrder(c)
-  const set = rules.update()
-  const occasions = [...Object.keys(C.OCCASIONS), ...(await customOccasions(c.bid))]
-  const data = await request.validateSet({
-    ...set,
-    rules: { ...set.rules, occasion_type: ['sometimes', 'nullable', oneOf(occasions)] },
-  })
+  const data = await request.validateSet(
+    rules.update({ customOccasions: await customOccasions(c.bid) })
+  )
   const errors = missingFields(c, o, data)
   if (Object.keys(errors).length) return { back: true, errors }
   const sent = Object.fromEntries(

@@ -1,4 +1,5 @@
 // C14 — ما تحتاجه شاشاتُ القراءة فوق بذور القسم: صورٌ بنسخٍ مختلفة، ومبيعاتٌ وحركات، وعملةٌ ثانية، وآخرُ استيراد. يعيد ملفّات القرص.
+import { sales, seasons } from './scenarios/seasons.mjs'
 export default async function enrich(q, id) {
   const run = async (list) => { for (const sql of list) await q(sql) }
   await run([
@@ -19,6 +20,7 @@ export default async function enrich(q, id) {
   await item(await order('C14-1', new Date().toISOString(), 'مكتمل', false), 'rose', 3)
   await item(await order('C14-2', '2026-01-01', 'مكتمل', false), 'ribbon', 5)
   await item(await order('C14-3', new Date().toISOString(), 'مكتمل', true), 'loose', 7)
+  await run([...seasons(id), ...sales(id)])
   return {
     'public/products/full.jpg': 'photo.jpg', 'public/products/full.jpg.w640.webp': 'ready.webp', 'public/products/full.jpg.w1600.webp': 'ready.webp',
     'public/products/one.jpg': 'photo.jpg', 'public/products/one.jpg.w1280.webp': 'ready.webp', 'public/products/two.webp': 'ready.webp',

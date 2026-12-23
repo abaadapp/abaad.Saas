@@ -27,6 +27,38 @@ $out = [
         'GENERIC' => $private(App\Http\Controllers\Auth\AccountRecoveryController::class, 'GENERIC')],
     'IDENTITY_PLACEHOLDERS' => ShopIdentity::PLACEHOLDERS,
 ];
+$out['VAT_OFF_FROM'] = App\Support\Vat::DEFAULT_OFF_FROM;
+$support = App\Support\Support::class;
+$out['SUPPORT'] = ['CATEGORIES' => $support::CATEGORIES, 'EXTENSIONS' => $support::EXTENSIONS, 'MAX_KB' => $support::MAX_KB, 'MAX_FILES' => $support::MAX_FILES,
+    'STATUS' => collect($support::STATUSES)->mapWithKeys(fn ($s) => [$s => $support::statusLabel($s)])->all(), 'CHANNEL' => collect($support::CHANNELS)->mapWithKeys(fn ($s) => [$s => $support::channelLabel($s)])->all()];
+$tt = App\Support\TenantTables::class; $iso = App\Support\RestoreIsolation::class; $bk = App\Support\BackupService::class;
+$out['TENANT'] = ['ORDER' => $tt::ORDER, 'DEFERRED' => $tt::DEFERRED, 'THROUGH' => $tt::THROUGH, 'SECRETS' => $tt::SECRETS, 'UNDECLARED' => $iso::UNDECLARED, 'FILES' => $iso::FILES, 'FILE_SETTINGS' => $iso::FILE_SETTINGS, 'USER_FIELDS' => $iso::USER_FIELDS, 'PLATFORM_ROLE' => $iso::PLATFORM_ROLE];
+$out['BACKUP'] = ['VERSION' => $bk::VERSION, 'MAX_JSON_BYTES' => $bk::MAX_JSON_BYTES, 'FREQUENCY' => $bk::FREQUENCY, 'FIELDS' => App\Models\Business::BACKUP_FIELDS];
+$looks = file_get_contents((new ReflectionClass(App\Support\AlertMetrics::class))->getFileName()); // أيقوناتُ البطاقات وألوانُها محلّيّةٌ في الدالّة
+preg_match_all("/'(\w+)' => '([\w-]+)'/", explode('return collect', explode('function catalog', $looks)[1])[0], $m, PREG_SET_ORDER);
+foreach ($m as [, $k, $v]) $out['METRIC_LOOKS'][$k][isset($out['METRIC_LOOKS'][$k]['icon']) ? 'color' : 'icon'] = $v;
+$out['UNVERIFIED'] = App\Support\TillTicket::UNVERIFIED;
+$out['FULFILLMENT'] = collect(App\Support\FlowerOrder::fulfillmentOptions())->pluck('label', 'value')->all();
+$arc = App\Models\BusinessArchive::class;
+$out['ARCHIVE'] = ['STATUS' => ['PENDING' => $arc::PENDING, 'READY' => $arc::READY, 'FAILED' => $arc::FAILED], 'MODEL' => $arc, 'VERSION' => App\Support\Archive\Builder::VERSION,
+    'GATED' => App\Support\Archive\Sheets::GATED, 'FILES' => App\Support\Archive\Sheets::FILES];
+$ascii = []; // Str::ascii حرفًا حرفًا: أسماءُ الملفّات في ترويسة التنزيل
+foreach ([[0x80, 0x24F], [0x384, 0x3FF], [0x400, 0x45F], [0x5D0, 0x5EA], [0x600, 0x6FF], [0x2000, 0x206F], [0x20A0, 0x20BF], [0xFB50, 0xFDFF], [0xFE70, 0xFEFF]] as [$from, $to])
+    for ($c = $from; $c <= $to; $c++) { $a = Illuminate\Support\Str::ascii(mb_chr($c)); if ($a !== '') $ascii[mb_chr($c)] = $a; }
+$out['ASCII'] = $ascii;
+$guard = App\Support\TenantExportGuard::class;
+$out['EXPORT_GUARD'] = ['REQUIRED' => $guard::REQUIRED, 'DOCUMENTS' => $guard::DOCUMENTS];
+$out['PLAN_ROUTES'] = collect(Illuminate\Support\Facades\Route::getRoutes())->map(fn ($r) => $r->getName())->filter(fn ($n) => preg_match('/^admin\.(subscription|setup|search|notifications|help|backup|archives|dashboard|live|currency|goals|addons)/', (string) $n))
+    ->mapWithKeys(fn ($n) => [$n => App\Http\Middleware\CheckPlanFeature::featureFor($n)])->filter()->all() ?: new stdClass;
+(new Illuminate\Foundation\Exceptions\RegisterErrorViewPaths)();
+foreach (['ar', 'en'] as $loc) {
+    app()->setLocale($loc);
+    $out['PAGINATION'][$loc] = ['previous' => __('pagination.previous'), 'next' => __('pagination.next')];
+    $out['ERROR_PAGES'][$loc][429] = view('errors::429', ['exception' => new Symfony\Component\HttpKernel\Exception\HttpException(429, 'Too Many Attempts.')])->render();
+    $out['ERROR_PAGES'][$loc][500] = view('errors::500', ['exception' => new Symfony\Component\HttpKernel\Exception\HttpException(500, 'Server Error')])->render();
+    $out['STALE_EXPORT'][$loc] = view('stale-export', ['message' => __('تغيّرت جلسة النشاط منذ فتح هذه الصفحة. حدّث الصفحة ثم أعد التصدير.'), 'reason' => '@reason@', 'home' => route('admin.dashboard')])->render();
+}
+app()->setLocale('ar');
 $file = dirname(__DIR__).'/server/app/shell/constants.ts';
 $text = "// مولَّد من Laravel: php c10/gen-constants.php — لا يُحرَّر بيدٍ (c10/run.sh يفشل إن خالف Laravel)\n/* eslint-disable */\nexport const S = "
     .json_encode($out, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT)."\n";

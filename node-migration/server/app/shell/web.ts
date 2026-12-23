@@ -7,15 +7,17 @@
  */
 import type { HttpContext } from '@adonisjs/core/http'
 import app from '@adonisjs/core/services/app'
-import { createHmac, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { expectsJson } from '../core/validation/http.js'
 import { LaravelRequest, ValidationException } from '../core/validation/index.js'
-import { jsonEncode, str } from '../core/validation/php.js'
+import { parseStr as parseQuery, requestAll } from '../core/validation/normalise.js'
+import { jsonEncode, PhpArray, str } from '../core/validation/php.js'
 import { trans } from '../core/validation/translator.js'
+import { registeredFromManifest } from '../manifest/register.js'
 import { localeFor } from '../controllers/t4_controller.js'
 import { limitChars, NOW, randomToken, stampLive } from '../settings/activity.js'
-import { featureMap, loadShop, type Queryable, type Shop } from '../settings/business.js'
+import { featureAllowed, featureMap, featureRefusal, loadShop, type Queryable, type Shop } from '../settings/business.js'
 import { C } from '../settings/constants.js'
 import { Abort, authProps, refusal, routeUrl, sendError, userOf } from '../settings/http.js'
 import { checkPassword, hashPassword } from '../settings/password.js'
@@ -28,9 +30,12 @@ import { decryptLaravelCookie } from '../t4/laravel_cookie.js'
 import { tableFor } from '../t4/route_groups.js'
 import { blockReason, isHard, maintenance, supportRefusal } from '../t4/tenancy.js'
 import { translations } from '../t5/lang.js'
-import { phpJson } from '../t5/php.js'
+import { phpInt, phpJson } from '../t5/php.js'
 import { Cookies } from './cookies.js'
+import { S } from './constants.js'
+import * as Limit from './rate_limiter.js'
 import { SessionStore } from './store.js'
+import { revokeSessionTickets, revokeTickets } from './till.js'
 
 type Row = Record<string, any>
 type Toast = { msg: string; type: string; [more: string]: unknown }
@@ -50,7 +55,7 @@ class Stop extends Error {
 export const stop = (reply: Reply): never => {
   throw new Stop(reply)
 }
-export const abort = (status: 403 | 404, message = ''): never => {
+export const abort = (status: number, message = ''): never => {
   throw new Abort(status, message)
 }
 
@@ -67,11 +72,21 @@ const equal = (a: string, b: string) => {
   const [x, y] = [Buffer.from(a), Buffer.from(b)]
   return x.length === y.length && timingSafeEqual(x, y)
 }
-/** TillTicket::sessionHash */
-const sessionHash = (id: string) =>
-  createHmac('sha256', createHmac('sha256', appKeyRaw).update('abaad-till-ticket').digest())
-    .update(id)
-    .digest('hex')
+class URLSearch {
+  private readonly all
+  constructor(url: string) {
+    const at = url.indexOf('?')
+    const query = parseQuery(at < 0 ? '' : url.slice(at + 1))
+    this.all = requestAll({ method: 'GET', json: false, query, body: query, files: new PhpArray() })
+  }
+  /** نصٌّ، أو null للفارغ، أو undefined للغائب؛ والمصفوفةُ كما هي */
+  get(key: string): any {
+    return this.all.get(key)
+  }
+  entries() {
+    return this.all.entries()
+  }
+}
 
 export class Web {
   user: P.User | null = null
@@ -89,6 +104,9 @@ export class Web {
     this.cookies = new Cookies(http)
   }
   readonly t = (text: string, replace?: Row): string => trans(this.locale, text, replace)
+  get bid(): number {
+    return this.user?.business_id ?? 0
+  }
   get route(): string {
     return this.http.route!.name!
   }
@@ -98,6 +116,11 @@ export class Web {
   get wantsJson(): boolean {
     return expectsJson((n) => this.http.request.header(n))
   }
+  /** معاملاتُ الرابط بعد وسائط Laravel */
+  get query(): URLSearch {
+    return (this.search ??= new URLSearch(this.http.request.url(true)))
+  }
+  private search: URLSearch | null = null
   get supporting(): boolean {
     return this.session.has('impersonator_id')
   }
@@ -188,10 +211,7 @@ export class Web {
     this.cookies.unqueue(K.REMEMBER_COOKIE)
     if (this.cookies.get(K.REMEMBER_COOKIE) !== null) this.cookies.forget(K.REMEMBER_COOKIE)
     if (this.user?.remember_token) await this.cycleToken(this.user)
-    await db.query(
-      `update pos_till_tickets set revoked_at = ${NOW}, revoked_reason = 'logout', updated_at = ${NOW} where revoked_at is null and session_hash = $1`,
-      [sessionHash(this.session.id)]
-    )
+    await revokeSessionTickets(this.session.id, 'logout')
     this.wrote()
     this.user = null
     this.shop = null
@@ -282,12 +302,6 @@ export async function loadUser(row: Row): Promise<{ user: P.User; shop: Shop | n
   const shop = await loadShop(row.business_id === null ? null : Number(row.business_id))
   return { user: userOf({ ...row, business: shop?.business ?? null }, shop), shop }
 }
-/** TillTicket::revokeFor */
-export const revokeTickets = (userId: number, reason: string, on: Queryable = db) =>
-  on.query(
-    `update pos_till_tickets set revoked_at = ${NOW}, revoked_reason = $2, updated_at = ${NOW} where revoked_at is null and (user_id = $1 or cashier_id = $1)`,
-    [userId, reason]
-  )
 
 // ───── الوسائط ─────
 /** PreventRequestForgery: ‎Sec-Fetch-Site: same-origin‎ تكفي، وإلّا رمزُ الجلسة */
@@ -366,22 +380,98 @@ async function tenant(w: Web, next: Next): Promise<Reply> {
     ? { json: { ok: false, blocked: reason, message: tenancyMessage(w, reason) }, status: 403 }
     : { to: routeUrl('subscription.expired') }
 }
-async function panel(w: Web, next: Next): Promise<Reply> {
-  const u = w.user!
-  if (!u.business_id) {
+type Gate = (w: Web, next: Next, arg: string) => Promise<Reply>
+/** ThrottleRequests: عدّادٌ واحدٌ للمستخدم في كلّ مسارٍ مخنوقٍ بلا بادئة؛ وللزائر مضيفُه وعنوانُه */
+const throttle: Gate = async (w, next, arg) => {
+  const [max = '60', minutes = '1', prefix = ''] = arg.split(',')
+  const who = w.user ? String(w.user.id) : `${new URL(w.origin).hostname}|${w.ip}`
+  const key = prefix + createHash('sha1').update(who).digest('hex')
+  const { response } = w.http
+  response.header('x-ratelimit-limit', max)
+  if (await Limit.tooMany(key, Number(max))) {
+    const wait = await Limit.availableIn(key)
+    response.header('x-ratelimit-remaining', '0').header('retry-after', String(wait))
+    response.header('x-ratelimit-reset', String(Math.floor(Date.now() / 1000) + wait))
+    throw new Abort(429, 'Too Many Attempts.')
+  }
+  const hits = await Limit.hit(key, Number(minutes) * 60)
+  const reply = await next()
+  response.header('x-ratelimit-remaining', String(Math.max(0, Number(max) - hits)))
+  return reply
+}
+/** TenantExportGuard: الملفُّ يحمل رقمَ النشاط الذي فُتحت عليه صفحتُه، وإلّا 409 */
+const exportTenant: Gate = async (w, next) => {
+  const { REQUIRED, DOCUMENTS } = S.EXPORT_GUARD
+  const required = (REQUIRED as string[]).includes(w.route)
+  if (!required && !(DOCUMENTS as string[]).includes(w.route)) return next()
+  const raw = w.query.get('expected_business_id')
+  const bid = w.user!.business_id ?? 0
+  const verdict = () => {
+    if (raw === undefined || raw === null) return required ? 'missing' : null
+    if (typeof raw !== 'string' || !/^\d+$/.test(raw) || phpInt(raw) <= 0) return 'invalid'
+    return bid <= 0 || raw !== String(bid) ? 'stale' : null
+  }
+  const reason = verdict()
+  if (reason === null) return next()
+  const message = w.t('تغيّرت جلسة النشاط منذ فتح هذه الصفحة. حدّث الصفحة ثم أعد التصدير.')
+  if (w.wantsJson) return { json: { message, reason }, status: 409 }
+  const page = (S.STALE_EXPORT as Record<string, string>)[w.locale]
+  w.http.response.header('cache-control', 'no-store')
+  return {
+    raw: page.replace('@reason@', reason),
+    status: 409,
+    headers: { 'content-type': 'text/html; charset=utf-8' },
+  }
+}
+const plan: Gate = async (w, next) => {
+  const key = (S.PLAN_ROUTES as Record<string, string>)[w.route]
+  if (key && !featureAllowed(w.shop, key)) abort(403, featureRefusal(w.locale, w.shop, key))
+  return next()
+}
+const GATES: Record<string, Gate> = {
+  'guest': async (w, next) => (w.user ? { to: laravelBase } : next()),
+  'auth': async (w, next) => (w.user ? next() : unauthenticated(w)),
+  throttle,
+  'export.tenant': exportTenant,
+  tenant,
+  'business': async (w, next) => {
+    const u = w.user!
+    if (u.business_id) return next()
     if (u.role !== 'super_admin') return abort(403, 'حسابك غير مرتبط بأي متجر.')
     const msg = w.t('لوحة النشاط تخصّ متجرًا بعينه — ادخل إليه من صفحة الشركات.')
     return { to: routeUrl('super-admin.dashboard'), toast: { msg, type: 'info' } }
-  }
-  const refused = refusal(u, w.route, w.t)
-  return refused ? abort(403, refused) : next()
+  },
+  'panel': async (w, next) =>
+    P.entersPanel(w.user) ? next() : abort(403, 'ليس لديك صلاحية الوصول إلى هذه الصفحة.'),
+  'ability': async (w, next) => {
+    const refused = refusal(w.user!, w.route, w.t)
+    return refused ? abort(403, refused) : next()
+  },
+  plan,
+  'may': async (w, next, action) =>
+    P.may(w.user!, action) ? next() : abort(403, w.t('ليس لديك صلاحية لهذا الإجراء.')),
 }
-export type Gate = 'guest' | 'auth' | 'tenant' | 'panel'
-const GATES: Record<Gate, (w: Web, next: Next) => Promise<Reply>> = {
-  guest: async (w, next) => (w.user ? { to: laravelBase } : next()),
-  auth: async (w, next) => (w.user ? next() : unauthenticated(w)),
-  tenant,
-  panel,
+/** أولويّةُ Laravel: ‎auth‎ ثمّ ‎throttle‎ قبل ما لا أولويّةَ له */
+const priority = (name: string) => (name === 'auth' ? 0 : name === 'throttle' ? 1 : 2)
+type Step = { gate: Gate; arg: string; name: string }
+const chains = new Map<string, Step[]>()
+function chainOf(ctx: HttpContext): Step[] {
+  const name = ctx.route!.name!
+  let steps = chains.get(name)
+  if (!steps) {
+    const found = registeredFromManifest().find((r) => r.name === name)
+    steps = (found?.laravelMiddleware ?? [])
+      .filter((m) => m !== 'web')
+      .map((m) => {
+        const at = m.indexOf(':')
+        const base = at < 0 ? m : m.slice(0, at)
+        if (!GATES[base]) throw new Error(`C10: middleware «${m}» is not ported`)
+        return { name: base, gate: GATES[base], arg: at < 0 ? '' : m.slice(at + 1) }
+      })
+      .sort((a, b) => priority(a.name) - priority(b.name))
+    chains.set(name, steps)
+  }
+  return steps
 }
 
 // ───── الردّ ─────
@@ -421,8 +511,7 @@ async function respond(w: Web, reply: Reply): Promise<unknown> {
     return render(w, reply.page, reply.props)
   }
   if ('json' in reply) {
-    if (reply.json instanceof Abort)
-      return void sendError(w.http, w.locale, reply.json.status as 403, reply.json.message)
+    if (reply.json instanceof Abort) return errorPage(w, reply.json)
     return void response
       .status(reply.status ?? 200)
       .header('content-type', 'application/json')
@@ -433,14 +522,14 @@ async function respond(w: Web, reply: Reply): Promise<unknown> {
     return void response.status(reply.status ?? 200).send(reply.raw)
   }
   const to = 'to' in reply ? reply.to : w.previous()
-  for (const [k, v] of Object.entries(reply.with ?? {})) w.session.flash(k, v)
-  if (reply.toast) w.session.flash('toast', reply.toast)
   if (reply.errors)
     flashErrors(
       w,
       'default',
       Object.fromEntries(Object.entries(reply.errors).map(([k, v]) => [k, [v]]))
     )
+  for (const [k, v] of Object.entries(reply.with ?? {})) w.session.flash(k, v)
+  if (reply.toast) w.session.flash('toast', reply.toast)
   // ‎auth‎ يسبق وسيطَ Inertia فتحويلُه يبقى 302
   const see =
     !('early' in reply) &&
@@ -451,6 +540,13 @@ async function respond(w: Web, reply: Reply): Promise<unknown> {
     .header('location', to)
     .header('content-type', 'text/html; charset=utf-8')
     .send('')
+}
+function errorPage(w: Web, { status, message }: Abort): void {
+  const page = (S.ERROR_PAGES as Record<string, Record<string, string>>)[w.locale][status]
+  if (page === undefined || w.wantsJson)
+    return void sendError(w.http, w.locale, status as 403, message)
+  const { response } = w.http
+  response.status(status).header('content-type', 'text/html; charset=utf-8').send(page)
 }
 const messagesOf = (bag: any) =>
   Object.fromEntries(Object.entries(bag?.messages ?? {}).map(([k, v]) => [k, (v as string[])[0]]))
@@ -519,7 +615,7 @@ async function render(w: Web, component: string, props: Row): Promise<unknown> {
 
 /** يشغّل المعالجَ خلف مجموعة `web` ثمّ وسائط المسار بترتيبها */
 export const web =
-  (gates: Gate[], handler: Handler) =>
+  (handler: Handler) =>
   async (ctx: HttpContext): Promise<unknown> => {
     const cookies = new Cookies(ctx)
     const w = new Web(ctx, await SessionStore.open(cookies.get(K.SESSION_COOKIE)))
@@ -539,18 +635,25 @@ export const web =
         session: { sid: null, data: w.session.data() },
         currentPassword: (plain) => checkPassword(plain, w.user!.password),
       })
-      const chain = gates.reduceRight<Next>(
-        (next, gate) => () => caught(w, () => GATES[gate](w, next)),
+      const chain = chainOf(ctx).reduceRight<Next>(
+        (next, { gate, arg }) =>
+          () =>
+            caught(w, () => gate(w, next, arg)),
         () => caught(w, () => handler(w))
       )
       try {
         out = await respond(w, await chain())
       } catch (e) {
-        if (!(e instanceof NotPorted)) throw e
-        ctx.response
-          .status(501)
-          .header('X-T5-Not-Ported', encodeURIComponent(e.message))
-          .send('C10: not ported — ' + e.message)
+        if (e instanceof NotPorted)
+          ctx.response
+            .status(501)
+            .header('X-T5-Not-Ported', encodeURIComponent(e.message))
+            .send('C10: not ported — ' + e.message)
+        else {
+          // خطأٌ لم يُتوقَّع: يُسجَّل، ويُردّ 500 بصفحة الإطار، والجلسةُ تُحفظ كما يحفظها Laravel
+          ctx.logger.error({ err: e }, 'shell')
+          errorPage(w, new Abort(500, 'Server Error'))
+        }
       }
     }
     await w.close()

@@ -41,7 +41,7 @@ async function send(baseUrl, step, dflt) {
   else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }
   return fetchPage(baseUrl, jar, step.path, { xhr: step.xhr !== false && !step.headers?.Accept, method: step.method ?? 'POST', body, headers })
 }
-async function side(baseUrl, def) {
+export async function side(baseUrl, def) {
   await state.restoreBaseline()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   base = await state.dumpState(NOISE)
@@ -55,8 +55,9 @@ async function side(baseUrl, def) {
 const VOLATILE = /^(id|.*_id|number|client_label|open_key)$/
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
 /** `without`: جداولُ يُصرَّح باستثنائها بسببٍ (دَين مرئيّ) */
-export async function run(def) {
-  const l = await side(L, def), n = await side(N, def), diffs = [], parallel = def.steps.some((s) => s.parallel)
+export const run = async (def) => compare(def, await side(L, def), await side(N, def))
+export function compare(def, l, n) {
+  const diffs = [], parallel = def.steps.some((s) => s.parallel)
   const eq = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) diffs.push({ what, laravel: a, node: b }) }
   for (const t of def.without ?? []) for (const s of [l, n]) { delete s.rows[t]; for (const k of Object.keys(s.texts)) if (k.startsWith(t + '.')) delete s.texts[k] }
   // APP_DEBUG=true في المرجع المحلّيّ وحده يزيد أثرَ الاستثناء على ردّ JSON؛ الإنتاج يردّ الرسالة وحدها

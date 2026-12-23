@@ -13,8 +13,10 @@ import { refuseField, route, throttled, year } from './auth.js'
 import { seconds } from './config.js'
 import { S } from './constants.js'
 import { mailConfigured, recoveryOtpMail, passwordResetMail, sendMail } from './mail.js'
+import { maskEmail, normalizeEmail } from './mask.js'
 import * as Limit from './rate_limiter.js'
-import { abort, loadUser, revokeTickets, userRow, type Handler, type Reply, type Web } from './web.js'
+import { revokeTickets } from './till.js'
+import { abort, loadUser, userRow, type Handler, type Reply, type Web } from './web.js'
 
 type Row = Record<string, any>
 const { OTP_SENT, AUTHORIZED, USED, RESET, VERIFY, GENERIC } = S.RECOVERY
@@ -34,12 +36,6 @@ async function limit(w: Web, key: string, max: number, per: number, field = 'ema
 }
 
 // ───── RecoveryEmail ─────
-export const normalizeEmail = (raw: string | null): string | null => lower(trim(raw ?? '')) || null
-export function maskEmail(email: string | null): string | null {
-  if (!email || trim(email) === '' || !email.includes('@')) return null
-  const at = email.indexOf('@')
-  return `${[...email.slice(0, at)].slice(0, 2).join('')}***@${email.slice(at + 1)}`
-}
 const verifiedEmail = (u: Row): string | null =>
   trim(u.recovery_email ?? '') === '' ||
   u.recovery_email_verified_at === null ||

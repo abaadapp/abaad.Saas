@@ -1,5 +1,5 @@
 /** C5 — كتاباتُ الصندوق غيرُ البيع: مَن على الصندوق، الجهاز، العملاء، المناسبات، الكوبون (معاينة)، المعلَّقات، الدرج، ورقُ الطباعة، اللغةُ والعملة */
-import { expectsJson, Rule, type LaravelRequest } from '../core/validation/index.js'
+import { expectsJson, type LaravelRequest } from '../core/validation/index.js'
 import { fromJs, str } from '../core/validation/php.js'
 import * as cashierRules from '../core/validation/generated/pos_cashier_controller.js'
 import * as deviceRules from '../core/validation/generated/pos_device_controller.js'
@@ -146,9 +146,8 @@ export async function discard(c: Ctx): Promise<Reply> {
 
 export async function storeMovement(c: Ctx, request: LaravelRequest): Promise<Reply> {
   if (!P.may(c.user, C.POS_MOVEMENT)) throw new Abort(403)
-  const set = movementRules.store()
-  const types = await column('select name from expense_types where business_id = $1 order by name', [c.bid])
-  const data = await request.validate({ ...(set.rules as any), expense_type: ['nullable', 'string', Rule.in(types)] }, set.messages![c.locale])
+  const expenseTypes = await column('select name from expense_types where business_id = $1 order by name', [c.bid])
+  const data = await request.validateSet(movementRules.store({ expenseTypes }))
   return working(c, async (x): Promise<Reply> => {
     let done
     try {

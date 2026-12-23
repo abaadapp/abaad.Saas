@@ -2533,6 +2533,29 @@ export const C = {
             "9"
         ]
     },
+    "PAYLINK": {
+        "PENDING": "pending",
+        "PAID": "paid",
+        "THREE": [
+            "OMR",
+            "KWD",
+            "BHD",
+            "JOD",
+            "TND",
+            "LYD",
+            "IQD"
+        ],
+        "ZERO": [
+            "JPY",
+            "KRW",
+            "VND",
+            "CLP",
+            "ISK",
+            "UGX",
+            "XAF",
+            "XOF"
+        ]
+    },
     "PAYROLL_VIEW": "payroll.view",
     "CLASS": {
         "Order": "App\\Models\\Order",

@@ -1,9 +1,12 @@
 // C2 — تشغيل دالّة TypeScript المنقولة على المتّجه نفسه الذي يقرؤه c2/oracle.php، ومقارنة عميقة.
 import './ts.mjs'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 const R = resolve(import.meta.dirname, '../server/app/reports')
 const load = (f) => import(resolve(R, f))
 const [{ db }, RD, { Period }, PHP, X, Costs, Waste, Seasons, RP, Money, Sales, Ledger, Lists, Catalog, SaleLists, Dashboard, Page, Phone, Env] = await Promise.all([import(resolve(R, '../t4/env.ts')), load('report_data.ts'), load('period.ts'), load('php.ts'), load('context.ts'), load('costs.ts'), load('waste.ts'), load('seasons.ts'), load('reports.ts'), load('money.ts'), load('sales.ts'), load('ledger.ts'), load('lists.ts'), load('catalog_lists.ts'), load('sale_lists.ts'), load('dashboard.ts'), load('dashboard_page.ts'), load('phone_review.ts'), load('../t4/env.ts')])
+// صفوفُ روابط الدفع توصَل كما في الخادم (c2/hooks.py يضع الملفّ حين يكون C15 في الشجرة)
+if (existsSync(resolve(R, '../../start/links_c2.ts'))) await import(resolve(R, '../../start/links_c2.ts'))
 export { db, PHP, X }
 const users = new Map()
 async function userOf(email) {

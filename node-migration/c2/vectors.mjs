@@ -115,7 +115,7 @@ export async function listVectors(only, scale = 1) {
       transactions: { kind: [...await vals('transactions', 'kind'), 'nope'], sort: ['reference', 'date', 'description', 'amount', 'x'], dated: true },
       products: { category: [...await vals('categories', 'name'), 'nope'], status: ['active', 'inactive', 'x'], stock: stocks, boutique: boutiques, sort: ['name', 'price', 'cost', 'qty', 'active', 'x'] },
       customers: { missing: ['language', 'phone', 'x'], sort: ['name', 'orders', 'total_spent', 'points', 'last_order', 'x'] },
-      orders: { status: [...await vals('orders', 'status'), 'nope'], payment: [...await vals('orders', 'payment_method'), '0'], channel: ['pos', 'website', 'unknown', 'x'], when: ['today', 'tomorrow', 'upcoming', 'overdue', 'x'], sort: ['id', 'customer', 'employee', 'items_count', 'total', 'payment', 'date', 'scheduled', 'x'], dated: true },
+      orders: { status: [...await vals('orders', 'status'), 'nope'], payment: [...await vals('orders', 'payment_method'), '0'], channel: ['pos', 'website', 'unknown', 'payment_link', 'x'], when: ['today', 'tomorrow', 'upcoming', 'overdue', 'x'], sort: ['id', 'customer', 'employee', 'items_count', 'total', 'payment', 'date', 'scheduled', 'x'], dated: true },
       expenses: { type: [...await vals('expenses', 'type'), 'nope'], status: [...await vals('expenses', 'status'), 'nope'], sort: ['reference', 'due_date', 'type', 'amount', 'status', 'x'], dated: true },
     }
     for (const [name, { dated, ...fields }] of Object.entries(L)) {
@@ -128,6 +128,8 @@ export async function listVectors(only, scale = 1) {
       if (dated) for (const p of periods(scale)) { push(p); push({ ...p, ...mixed() }, { branch: pickOf(br), now: pickOf(NOWS) }) }
       for (const now of NOWS.slice(1)) { push({ ...all, ...mixed() }, { now }); if (name === 'orders') for (const when of ['today', 'tomorrow', 'upcoming', 'overdue']) push({ when }, { now }) }
       // «الآن» على الحدّ نفسه: موعدُ تسليمٍ حلّ بالثانية، وبيعةٌ عمرُها 90 يومًا بالضبط
+      // تحصيلاتُ روابط الدفع: بحثُها وترتيبُها وفرعُها وفترتُها
+      if (name === 'orders' && bid === 1) { for (const q of ['', 'pay-c2', '700', 'Sara', 'RCV', 'admin_a', 'CI-', 'zzz']) for (const sort of [null, 'id', 'customer', 'total', 'date', 'x']) push({ range: 'all', channel: 'payment_link', q, ...(sort ? { sort, dir: pickOf(['asc', 'desc']) } : {}) }, { branch: pickOf(br) }); for (const p of periods(scale)) push({ ...p, channel: 'payment_link' }); for (const sort of ['id', 'customer', 'employee', 'items_count', 'total', 'payment', 'date', 'scheduled']) for (const dir of ['asc', 'desc']) push({ range: 'all', sort, dir }) }
       if (name === 'orders') for (const now of (await vals('orders', 'scheduled_for::text')).slice(0, 3)) for (const when of ['overdue', 'upcoming', 'today']) push({ when }, { now })
       if (name === 'products') for (const now of await col("select (max(o.ordered_at) + interval '90 days')::text from orders o join order_items i on i.order_id = o.id where o.business_id = $1 group by i.product_id order by 1 limit 12", [bid])) push({ stock: 'راكد' }, { now })
       if (bid === 1) { if (dated) for (const p of REFUSED) push(p); for (const who of ['manager_a@poc.test', 'accountant_a@poc.test', 'sales_a@poc.test']) { push(all, { email: who }); push({ ...all, ...mixed() }, { email: who }) } }

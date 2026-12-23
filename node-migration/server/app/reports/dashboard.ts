@@ -1,7 +1,6 @@
 /** C2 — إحصاءاتُ لوحة المتجر (DashboardMetrics::snapshot): البطاقاتُ ومنحنى المبيعات ووسائلُ الدفع، بفرع الجلسة وفترة الرابط. */
 import { C } from './constants.js'
 import * as P from '../t4/permissions.js'
-import { NotPorted } from '../t3/sale.js'
 import { books } from './branches.js'
 import { one, q, type Ctx } from './context.js'
 import { bucketSql, cogsFor, netRevenue, operatingExpenses, SOLD } from './ledger.js'
@@ -10,7 +9,7 @@ import { addMonths, at, DAY, fl, fY, r3, round, stamp, startOfMonth } from './ph
 import { t, truthy, Y, ym, ymd, type T } from './php.js'
 import { Period, type Query } from './period.js'
 import { capabilities } from './reports.js'
-import { paymentLinksReady } from './sale_lists.js'
+import { awaitingLinks, awaitingRefunds, hasLiveLinks, paymentLinksReady } from './payment_links.js'
 import { paymentDistribution, salesTrend } from './sales.js'
 import { type Frag, list, pluck, raw, sql, when } from './sql.js'
 
@@ -206,17 +205,6 @@ const unattributedOwed = async (c: Ctx) =>
       )
     )
   )
-/** روابطُ الدفع واستردادُ Paymob لم تُنقل قراءتُها: متجرٌ عنده منها شيء يبقى عند Laravel */
-async function refusePaymob(c: Ctx) {
-  const r = await one(
-    c,
-    sql`select exists (select 1 from customer_payment_links where business_id = ${c.bid} and is_live = true) as links,
-    exists (select 1 from store_payment_intents where business_id = ${c.bid} and refund_status = ${DASHBOARD.REFUND_SENT}) as refunds`
-  )
-  if (r.links || r.refunds || (await paymentLinksReady(c)))
-    throw new NotPorted('payment links and Paymob refunds on the dashboard')
-}
-
 // ── البطاقات (Demo::adminStats)
 function trend(now: number, before: number | null): Trend {
   if (before === null) return {}
@@ -326,7 +314,22 @@ async function lowStockCard(c: Ctx, branch: number | null): Promise<Card> {
     hint: t(c.locale, 'رصيد حالي'),
   }
 }
-/** Demo::moneyCards — مقبوضاتٌ ومستحقات */
+/** Demo::refundsHint */
+function refundsHint(
+  l: Ctx['locale'],
+  r: { amount: number; cases: number; unknown: number },
+  isolated: (v: number) => string
+): string | null {
+  if (r.cases === 0) return null
+  const a = isolated(r.amount)
+  if (r.unknown === 0) return t(l, 'استرجاعٌ من Paymob ينتظر التسوية :a', { a })
+  const key =
+    r.amount > 0.0005
+      ? 'استرجاعٌ من Paymob ينتظر التسوية :a، و:n بمبلغٍ يُراجَع في Paymob'
+      : 'استرجاعٌ من Paymob ينتظر التسوية: :n بمبلغٍ يُراجَع في Paymob'
+  return t(l, key, { a, n: r.unknown })
+}
+/** Demo::moneyCards — مقبوضاتٌ ومستحقات، وروابطُ دفعٍ لمن يستعملها */
 async function moneyCards(
   c: Ctx,
   p: Period,
@@ -334,7 +337,6 @@ async function moneyCards(
   money: (v: number) => string
 ): Promise<Card[]> {
   const l = c.locale
-  await refusePaymob(c)
   const isolated = (v: number) => `\u2068${money(v).replaceAll(' ', '\u00A0')}\u2069`
   const said = (v: number, key: string) => (v > 0.0005 ? t(l, key, { a: isolated(v) }) : null)
   const previous = p.previous()
@@ -366,6 +368,7 @@ async function moneyCards(
             : null,
           said(now.out, 'بعد ردّ :a'),
           free(now.unattributed),
+          refundsHint(l, await awaitingRefunds(c, branch), isolated),
         ],
         t(l, 'مالٌ وصل فعلًا')
       ),
@@ -389,7 +392,24 @@ async function moneyCards(
     },
     'receivables'
   )
-  return [received, receivables]
+  if (!(await paymentLinksReady(c)) && !(await hasLiveLinks(c))) return [received, receivables]
+  const wait = await awaitingLinks(c, branch)
+  const links = keyed(
+    {
+      label: t(l, 'روابط بانتظار الدفع'),
+      value: money(wait.amount),
+      icon: 'hourglass',
+      color: 'info',
+      hint: joined([
+        t(l, 'رصيد حالي'),
+        t(l, 'عدد الروابط :n — لا تُجمع مع المستحقات', { n: wait.count }),
+        said(wait.capped, 'لم يُعدّ :a فوق باقي فواتيرها'),
+        free(wait.unattributed),
+      ]),
+    },
+    'payment_links'
+  )
+  return [received, receivables, links]
 }
 async function cards(
   c: Ctx,

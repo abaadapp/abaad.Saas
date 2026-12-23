@@ -40,12 +40,14 @@
    - `variants` with `active: null` and `recipe` with empty wastage answer 500 instead of 422.
 
 7. **Needs from others**
+   - **`hash-wasm` removed.** Laravel stores `hash_file('xxh128', …)` in `image-fingerprints/{shop}/index.json`, and `node:crypto` has no xxHash at all. `support/xxh128.ts` (80 lines, no dependency) replaces it: 415 input lengths equal to PHP's `hash('xxh128')`, and the 114-image check still passes.
+   - **#471 customer papers:** the customer side (`customerPurgeRefusal`) belongs to `trash.purge` for customers, which is not a `/admin/products/*` route and is not in this branch. Only the product refusals are ported here.
    - **All workers using `auto/lib.mjs`:** a plain JSON reply to an XHR request is parsed as an Inertia page with no component, and nothing in it is compared. C14 had this hole and closed it in `c14/world.mjs` (`fetchPage`); suites that compare JSON endpoints should check for the same.
    - **C4 (`server/app/settings/http.ts`, `normalisedUrl`):** `parseStr` turns `?a.b=1` into `?a_b=1` in the page `url`; Laravel keeps the dot. `t5/php.ts` `normalizeQueryString` already does it right.
 
 8. **Hooks needed in shared files** (`c14/hooks.py` applies them to a test copy)
    - `server/start/routes.ts`: add `import './routes_c14.js'`; remove the T5A/T5B product lines listed literally in `OLD` in `c14/hooks.py`.
-   - `server/package.json`: add `sharp` (0.35.x) and `hash-wasm` (both free, prebuilt).
+   - `server/package.json`: add `sharp` (0.35.x) only. `hash-wasm` is **no longer used** (see 7).
    - Test reference `laravel-ref/.env`: `IMAGES_GATE_MAX_LOAD=100000`, `IMAGES_GATE_AVAILABLE_MB=1`, `IMAGES_GATE_MIN_DISK_MB=0`, `IMAGES_RESERVE_MB=0`, so server load does not postpone image work on one side only. Test copy only, never production.
    - `run-all.sh`: `bash c14/run.sh --mutants`.
    - Owner of T5: retire the 501 expectations in `t5a/run.mjs` (`R-nondecimal-501`, `R-en-lexicon-501`, `R-images-501`) and the `N` group in `t5b` for product routes, once `routes_c14.ts` is wired.

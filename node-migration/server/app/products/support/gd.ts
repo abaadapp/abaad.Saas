@@ -2,9 +2,9 @@
  * C14 — ما تفعله GD ‏2.3.3 في صور المنتجات، بكسلًا ببكسل: القراءةُ إلى ARGB بشفافيّة ٧ بتات، والتدويرُ، وimagecopyresampled (بأعدادها float)،
  * وimagewebp، وملفُّ PNG الذي تُبصَم منه البكسلات (ImageFingerprints::pixels). فكُّ الصيغ وترميزُ WebP من sharp (libjpeg/libpng/libwebp نفسها).
  */
-import { createXXHash128 } from 'hash-wasm'
 import { constants, deflateSync } from 'node:zlib'
 import sharp from 'sharp'
+import { xxh128 } from './xxh128.js'
 
 export type Gd = { w: number; h: number; px: Uint32Array; dpi: [number, number]; /** بكسلاتُ صورةٍ ذات لوحٍ تتخطّاها imagecopy */ skip: Uint8Array | null; /** ‏PNG متشابكة: تُكتب بصمتُها متشابكة */ adam7?: boolean }
 export type Info = { w: number; h: number; type: 'jpeg' | 'png' | 'webp' | 'gif' | 'other' }
@@ -336,6 +336,5 @@ function container(im: Gd, z: Buffer): Buffer {
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('pHYs', phys), ...idat, chunk('IEND', Buffer.alloc(0))])
 }
 export async function fingerprint(im: Gd): Promise<string> {
-  const hash = await createXXHash128(0, 0)
-  return 'png0-xxh128:' + hash.init().update(await png0(im)).digest('hex')
+  return 'png0-xxh128:' + xxh128(await png0(im))
 }

@@ -21,8 +21,6 @@ export default [
   [C, '[c.bid, id, i + 1]', '[c.bid, id, i]', 'category/ترتيب كامل'],
   [C, 'if (!isOwner(c.user)) throw forbid(403)', '', 'addon/عرضها من'],
   // ── الإضافات ──
-  [C, 'if (model.product_id === null) return { ...set, rules }', 'return { ...set, rules }', 'addon/الخاصّة لا,addon/اسمُ أختها'],
-  [C, 'refuseNewLink(c.bid, kept)', 'refuseNewLink(c.bid, null)', 'addon/تبقى قطعة'],
   [C, 'if (owned && Math.abs(each', 'if (false && Math.abs(each', 'addon/كسر'],
   [C, 'if (addon.product_id !== null) return\n', '', 'addon/تعديل الخاصّة لا يمسّ'],
   [C, '!current?.product_id && data.scope', 'data.scope', 'addon/الخاصّة', 'التحقّقُ يمنع scope على الخاصّة (prohibited) قبل الوصول إليه'],
@@ -40,7 +38,6 @@ export default [
   [O, "if (await exists(pool(c), 'select 1 from recipe_items where business_id = $1 and product_id = $2 limit 1'", "if (false && await exists(pool(c), 'select 1 from recipe_items where business_id = $1 and product_id = $2 limit 1'", 'recipe/له وصفة'],
   [O, 'phpFloat(existing.quantity) + phpFloat(data.quantity)', 'phpFloat(data.quantity)', 'recipe/مكرّر'],
   [O, 'variant_id is not distinct from $2::bigint', '$2::bigint is not distinct from $2::bigint', 'recipe/إضافةٌ لمقاس,recipe/مكرّر'],
-  [O, 'refuseNewLink(c.bid, linked ? asked : null)', 'refuseNewLink(c.bid, null)', 'recipe/قطعة بوتيك'],
   [O, "'select * from recipe_items where business_id = $1 and product_id = $2 and id = $3'", "'select * from recipe_items where business_id = $1 and $2::bigint > 0 and id = $3'", 'recipe/سطرُ منتجٍ,recipe/حذف سطر'],
   [O, "'select * from addons where business_id = $1 and product_id = $2 and id = $3'", "'select * from addons where business_id = $1 and $2::bigint > 0 and id = $3'", 'sync/لا تُحذف'],
   [O, 'if (!(await duesActive(c.bid))) throw forbid(404)', '', 'part/لم يُفتح'],
@@ -125,7 +122,6 @@ export default [
   [M, 'quantity: r.tracksStock ? r.quantity : 0, image: null', 'quantity: r.quantity, image: null', 'import/كامل'],
   [M, "const counts = r.stated.quantity && (fields.tracks_stock ?? product.tracks_stock)", 'const counts = r.stated.quantity', 'import/خدمةٌ'],
   [M, "    await save(tx, 'products', p, { quantity })\n", '', 'import/أعمدةُ الفروع تُصحّح'],
-  [M, 'debit: Number(l.credit), credit: Number(l.debit)', 'debit: Number(l.debit), credit: Number(l.credit)', 'import/في فرعٍ,undo/'],
   [M, 'if (exact) await reverseEntriesOf', 'if (false) await reverseEntriesOf', 'import/في فرعٍ'],
   [M, 'post: !exact', 'post: true', 'import/في فرعٍ'],
   [M, 'if (sold || movements.some((m) => m.type !== Stock.OPENING))', 'if (sold)', 'undo/ما تحرّك'],
@@ -231,4 +227,11 @@ export default [
   [Z, 'if ((await remaining(tx, claim)) <= 0.0005) await', 'if (false) await', 'boutique/استلامُ مطالبة'],
   [Z, 'if (!expense || isPaid(expense) || !(await accrued(tx, c.bid, sheet))) throw', 'if (!expense) throw', 'boutique/خصمُ مطالبةٍ من ورقةٍ مسدَّدة'],
   [Z, 'Math.min(room - total, await remaining(tx, claim))', 'await remaining(tx, claim)', 'boutique/خصمُ مطالبةٍ على متّسع'],
+  [T, "if (await exists(tx, 'select 1 from recipe_items where component_product_id = $1 limit 1', [row.id]))", 'if (false)', 'purge/مكوّنٌ في وصفة'],
+  // ── ما يُمرَّر إلى قواعد C1 ──
+  [C, "m.product_id === null ? 'shared' : 'owned'", "'shared'", 'addon/الخاصّة لا,addon/اسمُ أختها'],
+  [C, 'linkedProductId: m.inventory_product_id === null ? null : Number(m.inventory_product_id)', 'linkedProductId: null', 'addon/تبقى قطعة'],
+  [O, 'existingComponentId: linked ? asked : null', 'existingComponentId: null', 'recipe/قطعة بوتيك'],
+  [P, 'currentBoutiqueId: own', 'currentBoutiqueId: null', 'update/بوتيكُه الموقوف'],
+  [T, 'and deleted_at is not null for update', 'for update', 'purge/', 'يُبلغ حين يُستعاد المنتجُ بين القراءة والقفل وحدَه'],
 ]

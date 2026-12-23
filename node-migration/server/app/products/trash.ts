@@ -45,6 +45,8 @@ async function purgeRefusal(c: Ctx, tx: Q, row: Row): Promise<string | null> {
     return c.t('«:name» ما زال له رصيدٌ في المخزون — لا يُمحى نهائيًّا. استعدْه واشطب رصيده من «تسويات المخزون» (يُقيَّد فاقدُه ومصروفُه)، ثمّ احذفه ومُحَه.', { name: row.name })
   if (await exists(tx, 'select 1 from stock_adjustments where product_id = $1 limit 1', [row.id]))
     return c.t('«:name» له سجلُّ تسويات مخزونٍ بقيودها ومصروفاتها — لا يُمحى نهائيًّا، ويبقى في المحذوفات بسجلّه.', { name: row.name })
+  if (await exists(tx, 'select 1 from recipe_items where component_product_id = $1 limit 1', [row.id]))
+    return c.t('«:name» مكوّنٌ في وصفة منتجٍ آخر — لا يُمحى نهائيًّا. استعدْه وارفعه من الوصفة أولًا، ثمّ احذفه ومُحَه.', { name: row.name })
   return null
 }
 export const purge: Handler = async (c) => {
@@ -52,8 +54,8 @@ export const purge: Handler = async (c) => {
   const row = await trashedOf(c)
   const why = await transaction(c, async (tx) => {
     if (await soldForBoutique(tx, row.id)) return c.t('«:name» بيع لبوتيك — لا يُمحى نهائيًّا، ويبقى في المحذوفات بسجلّه.', { name: row.name })
-    const fresh = await first(tx, 'select * from products where business_id = $1 and id = $2 for update', [c.bid, row.id])
-    if (fresh === null) return null
+    const fresh = await first(tx, 'select * from products where business_id = $1 and id = $2 and deleted_at is not null for update', [c.bid, row.id])
+    if (fresh === null) return c.t('لم يعد هذا المنتج في المحذوفات — استُعيد قبل لحظة.')
     const refusal = await purgeRefusal(c, tx, fresh)
     if (refusal !== null) return refusal
     for (const file of await filesOf(tx, fresh)) await forgetImage(file, async () => (await filesOf(tx, fresh)).includes(file))

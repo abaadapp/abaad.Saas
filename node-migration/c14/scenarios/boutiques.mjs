@@ -186,7 +186,7 @@ export default function ({ id, add, post, put, del, P, en, json, get }) {
   add('boutique/تصنيفُ أصيلٍ بلا اعتماد', 'admin_a', put(`${B}/${id.bq1}`, edit), { before: [...on, answers('no'), `update boutiques set accrual_signoff_ref = ' ' where id = ${id.bq1}`] })
   add('boutique/تعديل بلا صلاحيّة', 'p_noadjust', put(`${B}/${id.bq1}`, edit, json), { before: on })
   add('boutique/تعديل بوتيك الجار', 'admin_b', put(`${B}/${id.bq1}`, edit, json), { before: 'update businesses set boutiques_enabled = true' })
-  add('boutique/تعديلان متزامنان', 'admin_a', { parallel: [put(`${B}/${id.bq1}`, { ...edit, active: false }), put(`${B}/${id.bq1}`, { ...edit, active: false })] }, { before: on, statusOnly: true })
+  add('boutique/تعديلان متزامنان', 'admin_a', { parallel: [put(`${B}/${id.bq1}`, { ...edit, active: false }), put(`${B}/${id.bq1}`, { ...edit, active: false })] }, { before: on, anyOrder: true, statusOnly: true })
   // ── الحذف ──
   add('boutique/حذفُ ما لا سجلَّ له', 'admin_a', del(`${B}/${id.bqoff}`), { before: on })
   add('boutique/حذفٌ وله أصناف', 'admin_a', del(`${B}/${id.bq1}`), { before: on })
@@ -214,7 +214,7 @@ export default function ({ id, add, post, put, del, P, en, json, get }) {
   add('boutique/ربطٌ بلا صلاحيّة الأصناف', 'p_boutique', link(id.bq1, { product_ids: [id.rose] }, json), { before: on })
   add('boutique/ربطٌ بلا صلاحيّة القراءة', 'p_adjust', link(id.bq1, { product_ids: [id.rose] }, json), { before: on })
   add('boutique/ربطٌ ببوتيك الجار', 'admin_b', link(id.bq1, { product_ids: [id.other] }, json), { before: 'update businesses set boutiques_enabled = true' })
-  add('boutique/ربطان متزامنان لبوتيكين', 'admin_a', { parallel: [link(id.bq1, { product_ids: [id.rose] }), link(id.bq2, { product_ids: [id.rose] })] }, { before: on, statusOnly: true })
+  add('boutique/ربطان متزامنان لبوتيكين', 'admin_a', { parallel: [link(id.bq1, { product_ids: [id.rose] }), link(id.bq2, { product_ids: [id.rose] })] }, { before: on, anyOrder: true, statusOnly: true })
   // ── خلف سياسةٍ لم تُعتمد: 404 ولو كُتب تاريخُها ──
   const policy = [...on, ...['boutique_agreed_price', 'boutique_cash_rows'].map((k) => `insert into settings (business_id, key, value) values (1, 'accounting_policy.${k}', '2026-01-01T00:00:00+04:00')`)]
   for (const [who, name] of [['admin_a', 'لمالكه'], ['p_boutique', 'لمن لا يملكه']]) add(`boutique/المعلَّقاتُ وفواتيرُ العملاء ${name}`, who, [get(`${S}/invoices/1`, undefined, json), get(`${B}/invoice-review`, undefined, json), ...['pay', 'release', 'review'].map((x) => post(`${B}/${id.bq1}/holds/1/${x}`, { why: 'سبب' }, json))], { before: on })

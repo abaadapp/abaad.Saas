@@ -12,7 +12,9 @@ let base = null
 const SECONDS = /ثانية|ثواني|ثانيتين|second/ // «منذ 5 ثوانٍ» تتبدّل بين تشغيل النظامين
 const SECRET = { password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), nonce: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«nonce»' : v), token_hash: (v) => (/^[0-9a-f]{64}$/.test(v) ? '«hash»' : v) }
 const STORED = /^(logos|covers|avatars)\/\w{40}\.(jpg|png|webp)$/ // اسمُ ملفٍّ مرفوع
-const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : STORED.test(v) ? v.replace(/\w{40}/, '«40»') : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : v]))
+/** لحظةُ تشغيل السياسة نصًّا في الصفّ والسجلّ */
+const moment = (v, now) => v.replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00/g, (t) => (Math.abs(Date.parse(t) - now) < 60000 ? '«now»' : t))
+const stable = (row, now) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v !== 'string' ? v : SECRET[k] ? SECRET[k](v) : STORED.test(v) ? v.replace(/\w{40}/, '«40»') : /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v) && Math.abs(Date.parse(v + '+04:00') - now) < 60000 ? '«now»' : moment(v, now)]))
 async function delta() {
   const now = Date.now(), out = {}
   for (const [t, d] of Object.entries(await state.deltaOf(base, await state.dumpState(NOISE)))) out[t] = { inserted: d.inserted.map((r) => stable(r, now)), updated: d.updated.map((u) => ({ before: u.before, after: stable(u.after, now) })), deleted: d.deleted }
@@ -55,6 +57,7 @@ async function side(baseUrl, def) {
 }
 const VOLATILE = /^(id|.*_id)$/
 /** صفحةُ الإعدادات بلا ما ينتظر T12 */
+const plain = (r) => (r.page?.props?.employee?.branches?.sort((a, b) => a - b), r) // فروعُ الموظّف في Laravel بلا ORDER BY
 const partial = (r) => (r.page?.props && delete r.page.props.notificationsAll, r)
 /** المتزامنُ لا ترتيبَ له: تُقارَن الصفوفُ مجموعةً بلا معرّفاتها */
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
@@ -71,7 +74,7 @@ export async function run(def) {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
-    for (const d of compareResponses(def.index ? partial(a) : a, b, gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(plain(def.index ? partial(a) : a), plain(b), gp).diffs) if (!(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   // استعلامُ Laravel بلا ORDER BY: الصفوفُ نفسُها بترتيبٍ آخر

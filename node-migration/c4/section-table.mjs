@@ -7,13 +7,13 @@ const mine = existsSync(resolve(POC, 'server/start/routes_c4.ts')) ? readFileSyn
 // ما لا يُقرأ من الأعلام: سببُ التصنيف مكتوبٌ بجانبه
 const NOTE = [
   [/^admin\.subscription\./, 'مال/باقة', 'طلبُ إضافةٍ وتجديدها يُنشئ فاتورة اشتراك'],
-  [/^admin\.settings\.accountingPolicies/, 'مال/باقة', 'تشغيل سياسةٍ محاسبيّة يغيّر قيودَ ما بعده'],
+  [/^admin\.settings\.accountingPolicies/, 'مال/باقة', 'يكتب صفَّ إعدادٍ وسطرَ سجلّ؛ وأثرُه على قيود ما يصدر بعده لمسار الدفتر'],
   [/^admin\.(backup|archives)\./, 'خارج الدفعة', 'نسخٌ واستعادةٌ مشفّرة لبيانات المتجر كلّها'],
   [/^admin\.employees\.(store|update|toggle)$/, 'كتابة + رواتب', 'تنادي PayrollAccruals::syncEmployee — القيدُ لمسار الدفتر (L-T5B)'],
 ]
 const rows = routes.filter((r) => re.test(r.uri) && !r.domain).map((r) => {
   const n = NOTE.find(([p]) => p.test(r.name ?? '')) ?? []
-  return { ...r, kind: n[1] ?? (r.method === 'GET' ? 'قراءة' : 'كتابة غير ماليّة'), why: n[2] ?? '', done: mine.includes(`'${r.name}'`) }
+  return { ...r, kind: n[1] ?? (r.method === 'GET' ? 'قراءة' : 'كتابة غير ماليّة'), why: n[2] ?? '', done: mine.includes(`\n  '${r.name}': [C`) }
 })
 const chains = {}; for (const r of rows) (chains[r.middleware.join(' → ')] ??= []).push(r)
 let md = `# C4 — جدول القسم (مولَّد: node c4/section-table.mjs)\n\nالمسارات: ${rows.length} · مسجَّلة في Node: ${rows.filter((r) => r.done).length}\n`

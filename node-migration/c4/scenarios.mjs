@@ -283,8 +283,8 @@ export default function (id) {
   const O = `${G}/customer-portal`
   const link = (n, customer, more = {}) => { const r = { id: n, business_id: 5, customer_id: customer, token_hash: `'${String(n).padStart(64, 'a')}'`, nonce: `'${String(n).padStart(64, 'b')}'`, phone_hash: `'${String(n).padStart(64, 'c')}'`, created_at: "'2026-11-01 10:00:00'", ...more }; return `insert into customer_portal_links (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})` }
   const visit = (n, l, expires = '2099-01-01', more = 'null') => `insert into customer_portal_sessions (id, business_id, customer_id, link_id, token_hash, expires_at, revoked_at) select ${n}, 5, customer_id, id, '${String(n).padStart(64, 'd')}', '${expires}', ${more} from customer_portal_links where id = ${l}`
-  const PORTAL = ["insert into customers (id, business_id, name, phone, contact_phone, deleted_at) values (700, 5, 'سالم', '٩٩٨٨٧٧٦٦', null, null), (701, 5, 'محذوف', '', '99112233', now()), (702, 5, 'موقوف', '99', null, null), (703, 1, 'الجار', '9', null, null)",
-    link(600, 700, { last_used_at: "'2026-12-01 09:00:00'" }), link(601, 701, { last_used_at: "'2026-12-02 09:00:00'" }), link(602, 702, { revoked_at: 'now()', revoked_why: "'staff'" }), link(603, 700, { revoked_at: 'now()', revoked_why: "'phone_changed'", last_used_at: "'2026-10-01'" }), link(604, 702), link(605, 703, { business_id: 1, last_used_at: "'2026-12-01'" }),
+  const PORTAL = ["insert into customers (id, business_id, name, phone, contact_phone, deleted_at) values (700, 5, 'سالم', '٩٩٨٨٧٧٦٦', null, null), (701, 5, 'محذوف', '', '99112233', now()), (702, 5, 'موقوف', '99', null, null), (703, 1, 'الجار', '9', null, null), (704, 5, 'رابطُه لمتجرٍ آخر', '9', null, null)",
+    link(600, 700, { last_used_at: "'2026-12-01 09:00:00'" }), link(601, 701, { last_used_at: "'2026-12-02 09:00:00'" }), link(602, 702, { revoked_at: 'now()', revoked_why: "'staff'" }), link(603, 700, { revoked_at: 'now()', revoked_why: "'phone_changed'", last_used_at: "'2026-10-01'" }), link(604, 702), link(605, 703, { business_id: 1, last_used_at: "'2026-12-01'" }), link(607, 704, { business_id: 1 }),
     visit(500, 600), visit(501, 600), visit(502, 600, '2026-01-01'), visit(503, 600, '2099-01-01', 'now()'), visit(504, 601)]
   const grant = (o) => `insert into settings (business_id, key, value) values (5, 'ribbon_portal_staff', '${JSON.stringify(o)}')`
   add('portal/قراءة', 'admin_e', [page(O), page(`${O}?page=2&x=1`)], { before: [...PORTAL, grant({ share: [String(id.c4_portal)], manage: [] })] })
@@ -299,11 +299,34 @@ export default function (id) {
   add('portal/إيقاف', 'admin_e', del(`${O}/links/600`), { before: PORTAL })
   add('portal/إيقافُ محذوف', 'c4_portal', del(`${O}/links/601`), { before: [...PORTAL, grant({ manage: [id.c4_portal] })] })
   add('portal/إيقافُ من له سطرُ إيقاف', 'admin_e', del(`${O}/links/604`), { before: PORTAL })
-  add('portal/إيقافُ رابطٍ أُغلق لسببٍ آخر', 'admin_e', [del(`${O}/links/603`), del(`${O}/links/602`), del(`${O}/links/605`)], { before: PORTAL })
+  add('portal/إيقافُ رابطٍ أُغلق لسببٍ آخر', 'admin_e', [del(`${O}/links/603`), del(`${O}/links/602`), del(`${O}/links/605`), del(`${O}/links/607`)], { before: PORTAL })
   add('portal/إيقافٌ بلا رابطٍ مفتوح', 'admin_e', del(`${O}/links/606`), { before: [...PORTAL, link(606, 700, { revoked_at: 'now()' }), 'delete from customer_portal_links where id = 600 or id = 603'] })
+  add('portal/إيقافٌ بلا رابطٍ مفتوح وهاتفُه في خانة التواصل', 'admin_e', del(`${O}/links/606`), { before: [...PORTAL, link(606, 701, { revoked_at: 'now()' }), 'delete from customer_portal_links where id = 601'] })
   add('portal/سماح', 'admin_e', post(`${O}/links/602`), { before: PORTAL })
   add('portal/سماحٌ لمن لم يُوقَف', 'admin_e', post(`${O}/links/600`), { before: PORTAL })
   add('portal/خروجُ الجميع', 'admin_e', del(`${O}/links`), { before: PORTAL })
+
+  // ── السياسات المحاسبيّة ──
+  const Y = `${G}/accounting-policies`, turn = (key, enabled, more = {}) => post(Y, { key, enabled, confirm: true, ...more }), LINE = 'boutique_line_rounding', was = (key, at = '2026-11-01T10:00:00+04:00') => kv({ [`accounting_policy.${key}`]: at })
+  add('policy/تشغيل', 'admin_a', turn(LINE, true))
+  add('policy/تشغيلُ ما أُطفئ قبلُ', 'admin_a', turn(LINE, 1), { before: "insert into settings (business_id, key, value) values (1, 'accounting_policy.boutique_line_rounding', null)" })
+  add('policy/تشغيلُ المشغَّلة', 'admin_a', turn(LINE, true), { before: was(LINE) })
+  add('policy/قيمةٌ لا تُقرأ كأنّها مطفأة', 'admin_a', turn(LINE, true), { before: was(LINE, '2026-13-01T10:00:00Z') })
+  add('policy/إطفاء', 'admin_a', turn(LINE, false), { before: was(LINE) })
+  add('policy/إطفاءُ المطفأة', 'admin_a', turn(LINE, false))
+  add('policy/إطفاءُ غير المتاحة', 'admin_a', turn('payroll_proration', false), { before: was('payroll_proration', '2026-11-01T06:00:00Z') })
+  add('policy/تشغيلُ غير المتاحة', 'admin_a', turn('payroll_proration', true))
+  add('policy/أوقفتها المنصّة', 'admin_a', turn(LINE, true), { before: [en, "insert into settings (key, value) values ('accounting_policy_kill.boutique_line_rounding', '0')"] })
+  add('policy/إطفاءُ ما تعتمد عليه غيرُها', 'admin_a', turn('boutique_partial_returns', false), { before: [...was('boutique_partial_returns'), ...was('boutique_return_netting')] })
+  add('policy/إطفاءُ ما تعتمد عليه غيرُها بالإنجليزيّة', 'admin_a', turn('loyalty_return_rules', false), { before: [en, ...was('loyalty_return_rules'), ...was('boutique_partial_returns')] })
+  const count = (n, more = {}) => { const r = { id: n, business_id: 1, branch_id: id.b1, status: "'approved'", started_at: "now() at time zone 'Asia/Muscat'", ...more }; return `insert into stock_counts (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})` }
+  add('policy/إطفاءُ خصم المخزون يُحيل جردَه', 'admin_a', turn('invoice_stock', false), { before: [...was('invoice_stock'), count(500, { activated_at: "'2026-11-01'" }), count(501), count(502, { business_id: 2, branch_id: id.bother, activated_at: "'2026-11-01'" })] })
+  add('policy/بلا تأكيد', 'admin_a', turn(LINE, true, { confirm: false }))
+  add('policy/مجهولة', 'admin_a', turn('x', true))
+  add('policy/ممّن لا يملكها', 'c4_settings', turn(LINE, true))
+  add('policy/ممّن لا يملكها بالإنجليزيّة', 'manager_a', turn(LINE, true), { before: en })
+  add('policy/ممّن مُنحها', 'c4_settings', turn(LINE, false), { before: [...was(LINE), `update users set permissions = '["settings","accountingPolicy.toggle"]' where id = ${id.c4_settings}`] })
+  add('policy/اثنان معًا', 'admin_a', { parallel: [turn(LINE, true), turn(LINE, true, { as: 'c4_owner2' })].map((s, i) => (i ? { ...s, as: 'c4_owner2' } : s)) }, { anyOrder: true, ignore: ['user_name', 'value', 'description'] })
 
   // ── صفحة الإعدادات (C4_SETTINGS_PAGE=1 على خادم Node، بلا notificationsAll) ──
   const themed = "update businesses set storefront_theme = 'ribbon' where id = 1"
@@ -311,6 +334,8 @@ export default function (id) {
   const PAYMOB = (o) => `insert into payment_gateways (business_id, provider, active, public_key, card_integration_id, apple_pay_integration_id, omannet_integration_id) values (1, 'paymob', ${o.active ?? false}, ${o.key ?? "''"}, ${o.card ?? "''"}, ${o.apple ?? 'null'}, null)`
   add('index/المالك', 'admin_a', [page(G), page(`${G}?section=branches`), page(`${G}?section=employees&x=1`), page(`${G}?section=devices`), page(`${G}?section=activity&q=خصم`), page(`${G}?section=trash`), page(`${G}?section=zz`)], { index: true, before: [...TRASHED, own(), "insert into custom_alerts (id, business_id, type, message, section, due_at, active) values (901, 1, 'reminder', 'ت', 'finance', '2027-02-03 04:05', false)"] })
   add('index/بالإنجليزيّة وغير المالك', 'c4_settings', [page(G), page(`${G}?section[]=x`), page(`${G}?section=chart`)], { index: true, before: [en, ...web, "update businesses set name = 'Rose & Co_Shop  ', email = 'a@b.om', logo = 'logos/a.png' where id = 1", "update products set image = 'products/a.jpg' where id = (select min(id) from products where business_id = 1)", PAYMOB({ key: "'pk'" })] })
+  add('index/السياسات', 'admin_a', [page(`${G}?section=policies`)], { index: true, before: [...was(LINE), ...was('boutique_partial_returns'), ...was('boutique_return_netting'), count(500), count(501, { branch_id: id.b2, status: "'counting'" }), "insert into settings (key, value) values ('customer_invoice_corrections', '0')"] })
+  add('index/السياسات بالإنجليزيّة وممّن لا يراها', 'c4_owner2', [page(`${G}?section=policies`), { ...page(`${G}?section=policies`), as: 'c4_settings' }], { index: true, before: [en, 'update businesses set boutique_components_enabled = true'] })
   add('index/ما يُخدم من الموقع', 'admin_a', [page(G)], { index: true, before: [...web, "update businesses set site_slug = 'rose', status = 'نشط' where id = 1", PAYMOB({ apple: "'12'" })] })
   add('index/والباقةُ لا تفتح الموقع', 'admin_a', [page(G)], { index: true, before: [...web, "update businesses set site_slug = 'rose' where id = 1", "update plans set capabilities = '[]'"] })
   add('index/واجهةٌ خاصّة', 'admin_a', [page(G)], { index: true, before: [themed, ...web, "update businesses set site_slug = 'rose', phone = ' ' where id = 1", ...kv({ store_pay_transfer: '1', store_bank: 'ب', store_hero_image: 'x', store_about: 'ن', store_hours: ' ' })] })
@@ -435,6 +460,8 @@ export default function (id) {
   add('support/حذف', 'support:admin_a', del(`${B}/${id.b3}`))
   add('support/بصمةٌ لا تصحّ', 'support:c4_owner2', post(B, { name: 'x' }), { session: { impersonator_fp: 'x' }, node: 409 })
   add('support/صيانة', 'support:admin_a', put(e, base), { before: "insert into settings (key, value) values ('maintenance_mode', '1')" })
+  // خلف auth وحدها في Laravel (ج٤-٦): الموقوفُ بجلسةٍ حيّة يبلغ ملفّه
+  add('profile/موقوفٌ بجلسةٍ حيّة', 'c4_owner2', [page('/profile'), put('/profile', { name: 'x', email: 'c4_owner2@poc.test', phone: '1' })], { before: `update users set status = 'موقوف' where id = ${id.c4_owner2}`, expect: [200, 303] })
   add('block/صيانة', 'admin_a', post(B, { name: 'x' }), { before: "insert into settings (key, value) values ('maintenance_mode', '1')" })
   add('block/صيانة وعميل JSON', 'admin_a', post(B, { name: 'x' }, { headers: { Accept: 'application/json' } }), { before: "insert into settings (key, value) values ('maintenance_mode', '1')" })
   add('block/اشتراك منتهٍ', 'admin_c', post(B, { name: 'x' }))

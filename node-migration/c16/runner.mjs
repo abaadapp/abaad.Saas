@@ -1,6 +1,6 @@
 // C16 — (عن c9/runner.mjs، بزيادة الإشعار الموقَّع وذاكرةِ التطبيق وملفّاتِ القرص) سيناريو: الخطواتُ نفسها على Laravel ثمّ Node من لقطةٍ واحدة؛ يُقارَن الردّ، وصفُّ الجلسة كلّه، وكلُّ جدولٍ وعمود، وما يسأله `probe`.
 import { canon, compareResponses, gaps } from '../auto/lib.mjs'
-import { actor, calls, fetchPage, L, N, patch, payload, POC, q, state, stub } from './world.mjs'
+import { actor, calls, other, otherCalls, peek, fetchPage, L, N, patch, payload, POC, q, state, stub } from './world.mjs'
 import { createDecipheriv, createHmac } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import { readdirSync, readFileSync, unlinkSync } from 'node:fs'
@@ -15,7 +15,7 @@ const sealed = unseal
 /** حمولةُ المهمّة: معرّفُها ووقتُها عشوائيّان، والمشفَّرةُ (بريدُ الزائر) تُفكّ */
 const job = (v) => { try { const p = JSON.parse(v); if (!p.data?.command) return v; p.uuid = '«uuid»'; p.createdAt = '«at»'; const c = unseal(p.data.command); p.data.command = c; return JSON.stringify(p) } catch { return v } }
 /** نصُّ عطب الشبكة نصُّ مكتبتها: cURL هناك وfetch هنا */
-const SECRET = { attachment_path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), webhook_key: (v) => (/^[A-Za-z0-9]{40}$/.test(v ?? '') ? '«key»' : v), name: (v) => (typeof v === 'string' ? v.replace(/^whatsapp-\d{8}-\d{6}\./, 'whatsapp-«t».') : v), path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), confirmation_code: () => '«code»', payload: (v) => (typeof v === 'string' ? job(v) : v), meta_name: (v) => v.replace(/^(\w+_\d+_)[a-z0-9]{10}$/, '$1«r»'), error: (v) => (/^(cURL error \d+|fetch failed|The operation was aborted)/.test(v ?? '') ? '«net»' : v), reference: (v) => v.replace(/^(web-\d+-)[a-z0-9]{18}$/, '$1«r»'), card_file: (v) => v?.replace(/[A-Za-z0-9]{40}/, '«f»') ?? v, password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), access_token: sealed, app_secret: sealed, webhook_verify_token: (v) => (v ? sealed(v).replace(/^«enc:[A-Za-z0-9]{32}»$/, '«enc:token»') : v), error_message: (v) => (/^cURL error/.test(v ?? '') ? v.replace(/after \d+ ms/, 'after N ms').replace(/after \d+ milliseconds/, 'after N ms').replace(/https?:\/\/curl\S+/, '«url»') : v), refresh_token: sealed, verification_token: (v) => (/^[0-9a-f]{32}$/.test(v) ? '«hex»' : v) }
+const SECRET = { attachment_path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), webhook_key: (v) => (/^[A-Za-z0-9]{40}$/.test(v ?? '') ? '«key»' : v), name: (v) => (typeof v === 'string' ? v.replace(/^whatsapp-\d{8}-\d{6}\./, 'whatsapp-«t».') : v), path: (v) => (typeof v === 'string' ? v.replace(/[A-Za-z0-9]{40}(?=\.\w+$)/, '«f»') : v), confirmation_code: () => '«code»', payload: (v) => (typeof v === 'string' ? job(v) : v), meta_name: (v) => v.replace(/^(\w+_\d+_)[a-z0-9]{10}$/, '$1«r»'), error: (v) => (/^(cURL error \d+|fetch failed|The operation was aborted)/.test(v ?? '') ? '«net»' : v), reference: (v) => v.replace(/^pay-[a-z0-9]{32}$/, 'pay-«r»').replace(/^(web-\d+-)[a-z0-9]{18}$/, '$1«r»'), card_file: (v) => v?.replace(/[A-Za-z0-9]{40}/, '«f»') ?? v, password: (v) => (/^\$2y\$12\$.{53}$/.test(v) ? '«bcrypt»' : v), remember_token: (v) => (/^\w{60}$/.test(v) ? '«token»' : v), access_token: sealed, app_secret: sealed, webhook_verify_token: (v) => (v ? sealed(v).replace(/^«enc:[A-Za-z0-9]{32}»$/, '«enc:token»') : v), error_message: (v) => (/^cURL error/.test(v ?? '') ? v.replace(/after \d+ ms/, 'after N ms').replace(/after \d+ milliseconds/, 'after N ms').replace(/https?:\/\/curl\S+/, '«url»') : v), refresh_token: sealed, verification_token: (v) => (/^[0-9a-f]{32}$/.test(v) ? '«hex»' : v) }
 /** وقتٌ قريبٌ من الآن (يومان) يُقارَن ببعده عنه مقرَّبًا إلى نصف دقيقة: النظامان لا يعملان في ثانيةٍ واحدة */
 const near = (v, now) => { if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/.test(v)) return v; const s = (Date.parse(v + '+04:00') - now) / 1000; return Math.abs(s) > 172800 ? v : `«now${Math.round(s / 30) * 30 || ''}»` }
 const ISO = /^"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+04:00"$/, sameTime = (d) => ISO.test(d.laravel) && ISO.test(d.node) && Math.abs(Date.parse(JSON.parse(d.laravel)) - Date.parse(JSON.parse(d.node))) < 15000
@@ -41,6 +41,24 @@ const kept = async (jar) => {
 }
 /** إشعارٌ من Meta: الجسمُ بايتاتُه كما هي وتوقيعُها بسرّ التطبيق (أو `sig` كما يريد السيناريو) */
 export const SECRET_APP = 't11-synthetic-platform-app-secret', sign = (body, secret = SECRET_APP) => 'sha256=' + createHmac('sha256', secret).update(body).digest('hex')
+/** multipart إلى غير Meta: الأجزاءُ بأسمائها بلا حدٍّ عشوائيّ ولا ترويساتِ Guzzle */
+const unbound = (c) => /multipart/.test(c.type ?? '') ? { ...c, type: 'multipart/form-data', body: [...c.body.matchAll(/name="([^"]+)"[\s\S]*?\r\n\r\n([\s\S]*?)\r\n--/g)].map((m) => [m[1], m[2].replace(/^pay-[a-z0-9]{32}$/, 'pay-«r»')]) } : c
+let turn = 0
+/** زبونُ الطلب الآليّ: يكتب، أو يضغط خيارًا من آخر رسالةٍ تفاعليّة خرجت إليه (بعنوانه أو بترتيبه) */
+async function typed(step) {
+  const from = step.from ?? '96891110005', m = { from, id: `wamid.G.${++turn}`, timestamp: String(Math.floor(Date.now() / 1000)) }
+  if (step.say !== undefined) Object.assign(m, { type: 'text', text: { body: step.say } })
+  else {
+    const last = (await peek()).filter((c) => c.body?.type === 'interactive' && c.body.to === from).at(-1)?.body.interactive
+    const all = last?.type === 'button' ? last.action.buttons.map((b) => ({ ...b.reply, kind: 'button_reply' })) : (last?.action?.sections ?? []).flatMap((s) => s.rows.map((r) => ({ id: r.id, title: r.title, kind: 'list_reply' })))
+    const o = typeof step.press === 'number' ? all.at(step.press) : all.find((x) => x.title.includes(step.press))
+    if (!o) throw new Error(`لا خيارَ «${step.press}». آخرُ ما خرج: ${(await peek()).slice(-3).map((c) => JSON.stringify(c.body?.text?.body ?? c.body?.interactive?.body?.text ?? c.body)).join(' ⏎ ').slice(0, 900)}`)
+    if (process.env.C16_JOB) console.log('press', o.title, '/', all.map((x) => x.title).join(' | '))
+    Object.assign(m, { type: 'interactive', interactive: { type: o.kind, [o.kind]: { id: step.as_id ?? o.id, title: o.title } } })
+  }
+  if (step.twice) m.id = 'wamid.G.twice'
+  return { object: 'whatsapp_business_account', entry: [{ id: '600000000000005', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { display_phone_number: '968', phone_number_id: '610000000000005' }, contacts: [{ profile: { name: 'مريم' }, wa_id: from }], messages: [m] } }] }] }
+}
 async function hook(baseUrl, step) {
   const body = step.raw ?? (step.hook === true ? undefined : JSON.stringify(step.hook)), sig = step.sig === undefined ? sign(body ?? '', step.secret) : step.sig
   const headers = { ...(body === undefined ? {} : { 'Content-Type': step.type ?? 'application/json' }), ...(body === undefined || sig === null ? {} : { 'X-Hub-Signature-256': sig }), ...step.headers }
@@ -51,6 +69,14 @@ export const xsrf = (jar) => (jar?.c['XSRF-TOKEN'] ? decodeURIComponent(jar.c['X
 async function send(baseUrl, step, dflt, prev = []) {
   const who = step.as === undefined ? dflt : step.as, jar = who ? await actor(who) : null
   if (step.sql) return void (await q(step.sql)) ?? { status: 0, page: null, headers: {}, location: null }
+  if (step.job) { // عاملُ Laravel نفسُه هناك، وعاملُ C3 بمعالِجاتنا هنا — مهمّةٌ واحدة
+    if (step.ripe) await q('update jobs set available_at = 0')
+    const out = baseUrl === L ? spawnSync('php', ['laravel-ref/artisan', 'queue:work', '--once', '--queue=whatsapp,default', '--tries=3', '--sleep=0'], { cwd: POC, encoding: 'utf8' }) : spawnSync('node', ['c16/job.mjs'], { cwd: POC, encoding: 'utf8' })
+    if (out.status) throw new Error(out.stdout.slice(-500) + out.stderr.slice(-800))
+    if (process.env.C16_JOB) console.log(out.stdout.trim(), out.stderr.slice(-600))
+    return { status: 0, page: null, headers: {}, location: null }
+  }
+  if (step.press !== undefined || step.say !== undefined) return hook(baseUrl, { ...step, hook: await typed(step) })
   if (step.hook) return hook(baseUrl, step)
   const headers = { Referer: L + (step.from ?? '/admin/dashboard'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
   let body = typeof step.body === 'function' ? step.body(prev) : step.body
@@ -69,7 +95,8 @@ export async function side(baseUrl, def) {
   await state.restoreBaseline()
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
   if (def.session) await patch((await actor(def.as)).sid, def.session)
-  await stub(def.stub ?? [])
+  turn = 0
+  await stub(def.stub ?? []); await other(def.other ?? [])
   await q('delete from cache_locks')
   const had = files(), cache0 = new Set((await cached()).map((r) => JSON.stringify(r)))
   base = await state.dumpState(NOISE)
@@ -82,12 +109,18 @@ export async function side(baseUrl, def) {
   const disk = wrote.map((f) => ({ dir: f.slice(DISK.length + 1).replace(/[^/]+$/, ''), ext: f.split('.').at(-1), bytes: readFileSync(f).toString('base64').slice(0, 400) })).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
   for (const f of wrote) unlinkSync(f)
   const cache = ticks((await cached()).filter((r) => !cache0.has(JSON.stringify(r))), now), locks = await lockrows()
-  return { cache, locks, disk, replies, sessions, rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: (await calls()).map((c) => ({ ...c, url: c.url.replaceAll(new URL(N).host, new URL(L).host) })).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }
+  return { cache, locks, disk, replies, sessions, rows: await delta(), live: (await stamps()).filter((r) => stamped.get(r.key) !== r.value).map((r) => `${r.key} ${/^s:(\d+):"(\d{13,25})";$/.exec(r.value)?.[1]}`), probe: def.probe ? await q(def.probe) : null, calls: [...(await calls()), ...(await otherCalls()).map(unbound)].map((c) => ({ ...c, url: c.url.replaceAll(new URL(N).host, new URL(L).host) })).map((c) => (c.body?.special_reference ? { ...c, body: { ...c.body, special_reference: SECRET.reference(c.body.special_reference), redirection_url: c.body.redirection_url.replace(/web-(\d+)-[a-z0-9]{18}$/, 'web-$1-«r»') } } : c)) }
 }
 /** «nowN» مقرَّبةٌ إلى نصف دقيقة: ما وقع على حدّ التقريب يُقبل بفرق درجةٍ واحدة */
-const DATE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d$/
+/** نصّان لا يفترقان إلّا في أوقاتٍ متقاربة: «now±N» بدرجة تقريبٍ واحدة، وتاريخٌ أو ثوانٍ (epoch) بعشرين ثانية — بينهما زمنُ تشغيل النظام الأوّل */
+const TIMES = /«now(-?\d*)»|\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d|\b1[789]\d{8}\b/g
+export const close = (a, b) => {
+  if (a.replace(TIMES, '⏱') !== b.replace(TIMES, '⏱')) return false
+  const x = [...a.matchAll(TIMES)], y = [...b.matchAll(TIMES)]
+  return x.every((m, i) => { const n = y[i]; if (m[0] === n[0]) return true; if (m[1] !== undefined || n[1] !== undefined) return m[1] !== undefined && n[1] !== undefined && Math.abs(Number(m[1]) - Number(n[1])) <= 30; const v = (q) => (/^\d+$/.test(q) ? Number(q) : Date.parse(q.replace(' ', 'T') + 'Z') / 1000); return Math.abs(v(m[0]) - v(n[0])) <= 20 })
+}
 export const alike = (a, b) => {
-  if (typeof a === 'string' && typeof b === 'string') { const t = (x) => /^«now(-?\d*)»$/.exec(x), [x, y] = [t(a), t(b)]; return a === b || (DATE.test(a) && DATE.test(b) && Math.abs(Date.parse(a) - Date.parse(b)) <= 15000) || Boolean(x && y && Math.abs(Number(x[1]) - Number(y[1])) <= 30) }
+  if (typeof a === 'string' && typeof b === 'string') return a === b || close(a, b)
   if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return a === b
   const [k, l] = [Object.keys(a), Object.keys(b)]
   return Array.isArray(a) === Array.isArray(b) && k.length === l.length && k.every((x, i) => x === l[i] && alike(a[x], b[x]))
@@ -107,10 +140,10 @@ export async function run(def) {
   l.replies.forEach((a, i) => {
     const b = n.replies[i]
     if (Array.isArray(a)) return eq(`حالات ${i}`, a.map((r) => r.status).sort(), b.map((r) => r.status).sort())
-    if (def.steps[i].sql) return
+    if (def.steps[i].sql || def.steps[i].job) return
     if (def.steps[i].run) return eq(`مخرجُ الأمر ${i}`, a.text, b.text)
     eq(`clearHistory ${i}`, a.page?.clearHistory, b.page?.clearHistory)
-    for (const d of compareResponses(stateless(a), stateless(b), gp).diffs) if (!sameTime(d) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
+    for (const d of compareResponses(stateless(a), stateless(b), gp).diffs) if (!sameTime(d) && !(typeof d.laravel === 'string' && typeof d.node === 'string' && close(d.laravel, d.node)) && !(/\.(ago|time)$/.test(d.path) && SECONDS.test(d.laravel) && SECONDS.test(d.node)) && !(d.path.startsWith('header.') && a.status < 400)) diffs.push({ what: `ردّ ${i} ${d.path}`, laravel: d.laravel, node: d.node })
   })
   if (!def.anyOrder) eq('الجلسة', l.sessions, n.sessions)
   if (parallel) eq('الصفوف', loose(l.rows, def.ignore), loose(n.rows, def.ignore)); else for (const t of new Set([...Object.keys(l.rows), ...Object.keys(n.rows)])) eq(t, l.rows[t] ?? null, n.rows[t] ?? null)

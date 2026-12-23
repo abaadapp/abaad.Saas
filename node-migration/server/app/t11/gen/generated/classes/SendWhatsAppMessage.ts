@@ -2,12 +2,12 @@
 /* eslint-disable */
 import { WhatsAppMessage } from './WhatsAppMessage.js'
 import { WhatsAppStatus } from './WhatsAppStatus.js'
+import { WhatsAppMode } from './WhatsAppMode.js'
 import { Business } from './Business.js'
+import { WhatsAppQuota } from './WhatsAppQuota.js'
 import { WhatsAppConnection } from './WhatsAppConnection.js'
 import { WhatsAppConnections } from './WhatsAppConnections.js'
 import { WhatsAppFeature } from './WhatsAppFeature.js'
-import { WhatsAppMode } from './WhatsAppMode.js'
-import { WhatsAppQuota } from './WhatsAppQuota.js'
 import { WhatsAppEvent } from './WhatsAppEvent.js'
 import { WhatsAppTemplates } from './WhatsAppTemplates.js'
 import { WhatsAppInvoicePdf } from './WhatsAppInvoicePdf.js'
@@ -38,6 +38,21 @@ export class SendWhatsAppMessage extends R.Job {
 super()
 void $messageId; $messageId = R.int($messageId); this.messageId = $messageId; 
 this.afterCommit();
+  }
+
+  async failed($e: any): Promise<any> {
+let $message: any, $business: any; 
+$message = (await WhatsAppMessage.query().find(this.messageId));
+if ((!R.t($message) || !R.same(R.prop($message, "status"), WhatsAppStatus.QUEUED))) {
+return null;
+}
+if ((R.same(R.prop($message, "source_mode"), WhatsAppMode.ABAAD_SHARED) && R.t(R.prop($message, "quota_consumed")))) {
+$business = (await Business.query().find(R.prop($message, "business_id")));
+if (R.t($business)) {
+(await WhatsAppQuota.release($business, R.prop($message, "quota_source")));
+}
+}
+(await R.call(R.call($message, "forceFill", [R.m(["status", WhatsAppStatus.FAILED], ["quota_consumed", false], ["quota_source", null], ["failed_at", F.now()], ["error_code", "job_failed"], ["error_message", F.mb_substr(R.call($e, "getMessage", []), 0, 500)])]), "save", []));
   }
 
   async handle(): Promise<any> {

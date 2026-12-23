@@ -11,7 +11,7 @@ return [
         ...array_map(fn ($m) => $C.'Admin\\WhatsAppAutomationsController::'.$m, ['channel', 'page', 'extra', 'open']), ...array_map(fn ($m) => $C.'Admin\\InstagramAutomationsController::'.$m, ['channel', 'page', 'open']),
         $C.'Admin\\IntegrationsController::index', $C.'Admin\\IntegrationsController::connect', $C.'Admin\\IntegrationsController::whatsapp',
         'App\\Listeners\\SendWhatsAppOnOrderStatus::handle', 'App\\Support\\Document\\Pdf\\MpdfDriver::filename', 'App\\Support\\Document\\Pdf\\MpdfDriver::original', 'App\\Support\\Document\\PaperSize::of',
-        ...array_map(fn ($j) => "App\\Jobs\\$j::handle", ['SendWhatsAppMessage', 'AnswerInstagramEvent', 'RequestWhatsAppCoexistenceSync', 'IssueWhatsAppOrderPayment']),
+        ...array_map(fn ($j) => "App\\Jobs\\$j::handle", ['SendWhatsAppMessage', 'AnswerInstagramEvent', 'RequestWhatsAppCoexistenceSync', 'IssueWhatsAppOrderPayment']), 'App\\Jobs\\SendWhatsAppMessage::failed',
     ],
     'classes' => array_map(fn ($c) => 'App\\Models\\'.$c, ['Business', 'Branch', 'Order', 'OrderItem', 'Product', 'Customer', 'User']),
     'views' => ['instagram.deletion'],

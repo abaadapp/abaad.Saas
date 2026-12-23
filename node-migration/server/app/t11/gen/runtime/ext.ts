@@ -245,7 +245,7 @@ class Pending {
     else if (this.kind === 'multipart') {
       const form = new FormData()
       for (const x of this.parts) x.file === null ? form.append(x.name, x.body.toString('utf8')) : form.append(x.name, new Blob([new Uint8Array(x.body)], { type: x.type ?? 'application/octet-stream' }), x.file)
-      if (data !== undefined) for (const [k, v] of arr(data)) form.append(String(k), s(v))
+      if (data !== undefined) for (const [k, v] of arr(data)) v instanceof PArr ? form.append(s(v.get('name')), s(v.get('contents'))) : form.append(String(k), s(v)) // ‎[['name' => …, 'contents' => …]]‎ أو ‎[الاسم => القيمة]‎
       body = form
     }
     try {

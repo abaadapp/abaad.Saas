@@ -13,7 +13,7 @@ export const inbound = (line, m, x = {}) => env(line, val(line, { contacts: [{ p
 const st = (id, status, x = {}) => ({ id, status, timestamp: '1766000000', recipient_id: '96891110001', ...x })
 const statuses = (line, s) => env(line, val(line, { statuses: [s].flat() }))
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
-const file = (id, mime, x = {}) => [{ url: `/${id}`, method: 'GET', json: { url: `http://127.0.0.1:8981/dl/${id}`, mime_type: mime } }, { url: `/dl/${id}`, bytes: PNG, type: mime, ...x }].reverse()
+const file = (id, mime, x = {}) => [{ url: `/${id}`, method: 'GET', json: { url: `http://127.0.0.1:${process.env.T11_STUB_PORT ?? 8981}/dl/${id}`, mime_type: mime } }, { url: `/dl/${id}`, bytes: PNG, type: mime, ...x }].reverse()
 const crmOn = "insert into settings (business_id, key, value) values (null, 'crm_whatsapp_shared', '1')"
 const salesOn = "update whatsapp_connections set status = 'active' where phone_number_id = '710000000000002'"
 const set = (k, v, b = 'null') => [`delete from settings where key = '${k}' and business_id is not distinct from ${b}`, `insert into settings (business_id, key, value) values (${b}, '${k}', '${v}')`]

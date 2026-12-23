@@ -7,7 +7,8 @@ import { q, db, jarOf, fetchPage, L, N } from '../auto/lib.mjs'
 import * as state from '../auto/state.mjs'
 export const POC = resolve(import.meta.dirname, '..'), OUT = resolve(POC, 'c16/results'); mkdirSync(OUT, { recursive: true })
 export { q, db, fetchPage, L, N, state }
-export const STUB = 'http://127.0.0.1:8981'
+export const STUB = `http://127.0.0.1:${process.env.T11_STUB_PORT ?? 8981}`
+const REST = `http://127.0.0.1:${process.env.C9_STUB_PORT ?? 8980}`
 const copy = resolve(OUT, 'original.mjs')
 writeFileSync(copy, readFileSync(resolve(POC, 'auto/state.mjs'), 'utf8').replaceAll("'fnd_base'", "'c16_base'").replace("'./lib.mjs'", "'../../auto/lib.mjs'").replace(/process\.argv\[1\] === import\.meta\.filename/, 'false') + '\nexport const adopt = async () => { baseHashes = await tableHashes(BASE) }\n')
 const original = await import(copy)
@@ -36,6 +37,10 @@ export async function actor(key) {
 }
 export const patch = (sid, data) => q(`update sessions set payload = encode(convert_to((convert_from(decode(payload, 'base64'), 'UTF8')::jsonb || $2::jsonb)::text, 'UTF8'), 'base64') where id = $1`, [sid, JSON.stringify(data)])
 export const payload = async (sid) => { const r = (await q('select payload from sessions where id = $1', [sid]))[0]; return r ? JSON.parse(Buffer.from(r.payload, 'base64').toString('utf8')) : null }
+export const peek = async () => (await fetch(`${STUB}/__peek`)).json()
+/** بديلُ ما سوى Meta (Paymob): c9/stub.mjs */
+export const other = (rules) => fetch(`${REST}/__set`, { method: 'POST', body: JSON.stringify(rules) })
+export const otherCalls = async () => (await fetch(`${REST}/__calls`)).json()
 export const stub = (rules) => fetch(`${STUB}/__set`, { method: 'POST', body: JSON.stringify(rules) })
 export const calls = async () => (await fetch(`${STUB}/__calls`)).json()
 

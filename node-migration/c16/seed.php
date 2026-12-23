@@ -121,5 +121,8 @@ App\Models\Addon::create(['business_id' => 5, 'name' => 'شوكولاتة', 'nam
 foreach ([['live', now()->addDays(2), []], ['dead', now()->subDay(), []], ['off', now()->addDays(2), ['revoked_at' => now()->subHour(), 'revoked_by_name' => 'x']]] as [$k, $e, $x]) $id['link_'.$k] = WhatsAppClientLink::create(['business_id' => 3, 'token_hash' => hash('sha256', substr($k.str_repeat('t', 40), 0, 40)), 'created_by' => 1, 'created_by_name' => 'مدير', 'expires_at' => $e] + $x)->id;
 DB::commit();
 $id['ig_verify'] = App\Support\InstagramPlatform::verifyToken();
+// حمولةُ كلّ مهمّةٍ كما يكتبها Laravel، بمعرّفٍ يُبدَّل في السيناريو
+Illuminate\Support\Facades\Queue::setDefaultDriver('database');
+foreach (['SendWhatsAppMessage' => 'whatsapp', 'AnswerInstagramEvent' => 'default', 'RequestWhatsAppCoexistenceSync' => 'whatsapp', 'IssueWhatsAppOrderPayment' => 'whatsapp'] as $k => $q) { $n = "App\\Jobs\\$k"; app('queue')->connection('database')->pushOn($q, new $n(424242)); $id['jobs'][$k] = DB::table('jobs')->orderByDesc('id')->value('payload'); DB::table('jobs')->orderByDesc('id')->limit(1)->delete(); }
 $id['cache_prefix'] = config('cache.prefix');
 echo json_encode($id, JSON_UNESCAPED_UNICODE)."\n";

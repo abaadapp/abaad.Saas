@@ -18,6 +18,7 @@ function parts(buf, type) {
 createServer(async (req, res) => {
   const buf = await read(req), h = req.headers, type = h['content-type'] ?? ''
   if (req.url === '/__set') { rules = JSON.parse(buf.toString()).map((r) => ({ ...r, n: 0 })); calls = []; n = 0; return res.end('ok') }
+  if (req.url === '/__peek') return res.end(JSON.stringify(calls)) // بلا محو: يقرأ السيناريو أزرارَ آخر رسالة
   if (req.url === '/__calls') { res.end(JSON.stringify(calls)); calls = []; return }
   const url = decodeURIComponent(req.url.replace(/\+/g, ' ')), text = buf.toString('utf8')
   const body = type.includes('multipart') ? parts(buf, type) : type.includes('json') ? JSON.parse(text || 'null') : type.includes('form-urlencoded') ? Object.fromEntries(new URLSearchParams(text)) : buf.length ? text : null

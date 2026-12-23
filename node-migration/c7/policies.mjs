@@ -2,7 +2,7 @@
 // السجلُّ في Laravel يغلقها (available=false) ويبقى كذلك: تُفتح في نسختين مؤقّتتين (laravel-ref وserver) بقاعدةٍ منسوخة، ويُشغَّل عليهما scenarios/policies.mjs والصفحات.
 //   node c7/policies.mjs [--mutants]     والثانيةُ تحكم على ما نجا من c7/mutate.mjs في ملفّات الرواتب: أتقتله السياساتُ المفتوحة؟
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import '../slot.mjs'
 import { cloneDatabase, dropDatabase, edit, POC, sandbox } from './sandbox.mjs'
@@ -25,6 +25,12 @@ try {
   const up = run('bash', ['servers.sh', 'start']); if (!/laravel 200 \| adonis 419/.test(up.stdout)) throw new Error('لم يُقلع: ' + up.stdout + up.stderr)
   if (process.argv.includes('--mutants')) { const r = spawnSync('node', ['c7/mutate.mjs', '--from', resolve(POC, 'c7/results/survivors.txt'), '--workers', '3'], { cwd: box.dir, env: { ...box.env, C7_SET: 'policies' }, encoding: 'utf8', maxBuffer: 1 << 28 }); process.stdout.write(r.stdout + r.stderr.slice(-1500)); copyFileSync(resolve(box.dir, 'c7/results/survivors.txt'), resolve(POC, 'c7/results/survivors-policies.txt')); if (r.status) bad++ }
   else for (const args of [['c7/run-scenarios.mjs', 'policies'], ['c7/pages.mjs', '--only', 'payroll']]) { const r = run('node', args); process.stdout.write(r.stdout + r.stderr.slice(-1500)); if (r.status) bad++ }
+  // ثمّ وتسوياتُ Paymob موقوفةٌ من المنصّة (متغيّرُ بيئةٍ يقرؤه الخادمان)
+  if (!process.argv.includes('--mutants')) {
+    appendFileSync(resolve(box.dir, 'laravel-ref/.env'), '\nPAYMOB_SETTLEMENTS_PAUSED=true\n')
+    run('bash', ['servers.sh', 'stop-keep-db']); const again = run('bash', ['servers.sh', 'start']); if (!/laravel 200 \| adonis 419/.test(again.stdout)) throw new Error('لم يُقلع: ' + again.stdout + again.stderr)
+    const r = run('node', ['c7/run-scenarios.mjs', 'paused']); process.stdout.write(r.stdout + r.stderr.slice(-1500)); if (r.status) bad++
+  }
 } finally {
   run('bash', ['servers.sh', 'stop-keep-db']); dropDatabase(database)
   if (!process.argv.includes('--keep')) box.remove()

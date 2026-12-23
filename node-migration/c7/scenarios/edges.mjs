@@ -1,6 +1,6 @@
 // C7 — حالاتٌ لا يبلغها مسارٌ من البذور، تُجهَّز على الجانبين: شجرةٌ ناقصة أو غائبة، وبنكٌ من قبل الشجرة، ومبلغٌ يفيض عن عموده
 const step = (method, path, body, o = {}) => ({ method, path, body, referer: '/admin/finance', ...o }), get = (path) => step('GET', path)
-const v = { cash: `select id from accounts where business_id = 1 and system_key = 'cash'`, hosp: `select id from accounts where business_id = 1 and code = '5910'`, bank: `select coalesce(max(id), 0) + 1 as v from bank_accounts` }
+const v = { manual: `select id from journal_entries where description = 'قيد يدويّ 6'`, cash: `select id from accounts where business_id = 1 and system_key = 'cash'`, hosp: `select id from accounts where business_id = 1 and code = '5910'`, bank: `select coalesce(max(id), 0) + 1 as v from bank_accounts` }
 const E = (name, prep, ...steps) => ({ name: 'edges/' + name, actor: 'admin_a', prep, vars: Object.fromEntries(Object.entries(v).filter(([k]) => JSON.stringify(steps).includes(`{{${k}}}`))), steps })
 const as = (actor, s) => ({ ...s, actor })
 // قد تكون خطواتٌ سابقةٌ كتبت على الحسابات قيودًا: يُنزع مفتاحُ النظام ولا يُحذف الصفّ، والمتجرُ العاري تُحذف قيودُه أوّلًا
@@ -23,6 +23,7 @@ export default [
   E('مبلغٌ-يفيض/قيد', [], step('POST', '/admin/finance/journal', { entry_date: '2026-12-10', description: 'x', lines: [{ account_id: '{{hosp}}', debit: '999999999999' }, { account_id: '{{cash}}', credit: '999999999999' }] })),
   E('مبلغٌ-يفيض/حركة', [], step('POST', '/admin/finance/transactions', { kind: 'owner_deposit', amount: '99999999999', side: 'cash' })),
   E('كاتبُ-القيد-حُذف', [`update users set deleted_at = now() where email = 'removed_a@poc.test'`, `update journal_entries set created_by = (select id from users where email = 'removed_a@poc.test') where business_id = 1 and id % 2 = 0`], get('/admin/finance/journal')),
+  E('عكسُ-قيدٍ-طويلِ-البيان', [`update journal_entries set description = repeat('ب', 250), source = repeat('م', 30) where description = 'قيد يدويّ 6'`], step('POST', '/admin/finance/journal/{{manual}}/reverse', { reason: 'س'.repeat(40) })),
   // البنوك
   { ...E('بنكٌ-عليه-سطورُ-كشف/حذف', [`insert into bank_statement_lines (business_id, bank_account_id, date, amount, created_at, updated_at) values (1, 3, '2026-12-01', 5, now(), now())`], step('DELETE', '/admin/finance/banks/3')) },
   E('بنكٌ-من-قبل-الشجرة/حذف', old('0', 'null'), step('DELETE', '/admin/finance/banks/{{bank}}')),

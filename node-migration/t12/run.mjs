@@ -233,7 +233,7 @@ try {
       await both('Q-array', `psales crm${qs}`, await jarOf('psales'), '/super-admin/crm' + qs, {})
     }
     // الصفحات التي تقرأ مفتاحًا نصّيًّا: مصفوفة ⇒ ErrorException ⇒ 500 على النظامين؛ والترقيم يحمل المصفوفات في الروابط
-    for (const qs of ['?scope[]=x', '?scope[a]=x', '?page[]=2', '?x[]=1&page=2', '?x[k][j]=1&scope=done&page=1', '?scope=open&x[]=a&x[]=b&page=2', '?z=1&scope=open&page=2&a[]=3', '?a.b=1&page=2&c%20d=2', '?scope=%20done%20&x=%20y%20&page=1']) {
+    for (const qs of ['?scope[]=x', '?scope[a]=x', '?page[]=2', '?x[]=1&page=2', '?x[k][j]=1&scope=done&page=1', '?scope=open&x[]=a&x[]=b&page=2', '?z=1&scope=open&page=2&a[]=3', '?a.b=1&page=2&c%20d=2', '?x[y=1&page=2&scope=open', '?q[r=2&s=1&page=2', '?scope=%20done%20&x=%20y%20&page=1']) {
       for (const u of ['psales', 'super']) await both('Q-tasks-array', `${u} tasks${qs}`, await jarOf(u), '/super-admin/crm/tasks' + qs)
     }
     for (const qs of ['?assignment[]=mine', '?assignment[k]=x', '?x[]=1']) await both('Q-pipeline-array', `psales pipeline${qs}`, await jarOf('psales'), '/super-admin/crm/pipeline' + qs)

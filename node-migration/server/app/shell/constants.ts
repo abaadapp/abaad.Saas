@@ -1121,6 +1121,183 @@ export const S = {
             "identity_confirmed_at"
         ]
     },
+    "BELL": {
+        "MAP": {
+            "support-reply-": [
+                "info",
+                "auto"
+            ],
+            "support-": [
+                "info",
+                "auto"
+            ],
+            "sub-": [
+                "info",
+                "manual"
+            ],
+            "crm-inquiry-": [
+                "info",
+                "manual"
+            ],
+            "self-signup-business-": [
+                "info",
+                "manual"
+            ],
+            "backup-stale-": [
+                "task",
+                "auto"
+            ],
+            "backup-docs-": [
+                "task",
+                "auto"
+            ],
+            "gbp-review-": [
+                "task",
+                "manual"
+            ],
+            "wa-delivery": [
+                "task",
+                "auto"
+            ],
+            "wa-client-link-": [
+                "info",
+                "manual"
+            ],
+            "wa-sender-on-": [
+                "info",
+                "manual"
+            ],
+            "wa-sender-wait-": [
+                "task",
+                "auto"
+            ],
+            "wa-sender-down-": [
+                "task",
+                "auto"
+            ],
+            "daily-": [
+                "info",
+                "manual"
+            ],
+            "archive-": [
+                "info",
+                "manual"
+            ],
+            "archive-changed-": [
+                "info",
+                "manual"
+            ],
+            "grn-": [
+                "task",
+                "auto"
+            ],
+            "month-payroll-": [
+                "task",
+                "auto"
+            ],
+            "month-depreciation-": [
+                "task",
+                "auto"
+            ],
+            "month-joined-": [
+                "task",
+                "manual"
+            ],
+            "month-left-": [
+                "task",
+                "manual"
+            ],
+            "low-": [
+                "task",
+                "auto"
+            ],
+            "boutique-unsettled-": [
+                "task",
+                "auto"
+            ],
+            "till-printer-": [
+                "task",
+                "auto"
+            ],
+            "branch-rejected-": [
+                "info",
+                "auto"
+            ],
+            "branch-repeat-": [
+                "info",
+                "auto"
+            ],
+            "branch-": [
+                "task",
+                "auto"
+            ],
+            "dormant-": [
+                "task",
+                "manual"
+            ],
+            "custom-": [
+                "task",
+                "manual"
+            ],
+            "stray-payment-": [
+                "task",
+                "manual"
+            ],
+            "refund-due-": [
+                "task",
+                "manual"
+            ],
+            "refunded-order-": [
+                "task",
+                "manual"
+            ],
+            "loyalty-review-": [
+                "task",
+                "manual"
+            ],
+            "link-paid-": [
+                "info",
+                "manual"
+            ],
+            "order-": [
+                "task",
+                "auto"
+            ]
+        },
+        "TASK": "task",
+        "INFO": "info",
+        "AUTO": "auto",
+        "MANUAL": "manual",
+        "ROWS": 6,
+        "CEILING": 9,
+        "WA": {
+            "SENT": "sent",
+            "ARRIVED": [
+                "delivered",
+                "read"
+            ],
+            "FAILED": "failed",
+            "OURS": [
+                "0",
+                "1",
+                "2",
+                "3",
+                "10",
+                "200",
+                "299",
+                "131031",
+                "133010",
+                "131042"
+            ]
+        },
+        "WA_INACTIVE": "inactive",
+        "RECEIPT_PENDING": "بانتظار الاعتماد",
+        "ALERT_ROUTES": {
+            "reports": "admin.reports.sales",
+            "profitability": "admin.profitability.index"
+        },
+        "WEBSITE": "website"
+    },
     "METRIC_LOOKS": {
         "daily_sales": {
             "icon": "shopping-bag",
@@ -1823,7 +2000,7 @@ export const S = {
         }
     },
     "STALE_EXPORT": {
-        "ar": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <meta name=\"robots\" content=\"noindex, nofollow\">\n    <title>حدّث الصفحة</title>\n    <style>\n        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;\n            background: #f7f7f8; color: #111; font-family: system-ui, -apple-system, \"Segoe UI\", Tahoma, sans-serif; }\n        main { max-width: 440px; margin: 16px; padding: 28px 24px; background: #fff; border: 1px solid #e8e8e8;\n            border-radius: 14px; text-align: center; }\n        h1 { font-size: 18px; margin: 0 0 8px; }\n        p { font-size: 14px; line-height: 1.7; color: #4b5563; margin: 0 0 20px; }\n        a { display: inline-block; padding: 10px 18px; border-radius: 10px; background: #111; color: #fff;\n            text-decoration: none; font-size: 14px; }\n    </style>\n</head>\n<body>\n    <main data-stale-export=\"@reason@\">\n        <h1>حدّث الصفحة</h1>\n        <p>تغيّرت جلسة النشاط منذ فتح هذه الصفحة. حدّث الصفحة ثم أعد التصدير.</p>\n        <a href=\"http://127.0.0.1:8011/admin/dashboard\">العودة إلى اللوحة</a>\n    </main>\n</body>\n</html>\n",
-        "en": "<!doctype html>\n<html lang=\"en\" dir=\"ltr\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <meta name=\"robots\" content=\"noindex, nofollow\">\n    <title>Refresh the page</title>\n    <style>\n        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;\n            background: #f7f7f8; color: #111; font-family: system-ui, -apple-system, \"Segoe UI\", Tahoma, sans-serif; }\n        main { max-width: 440px; margin: 16px; padding: 28px 24px; background: #fff; border: 1px solid #e8e8e8;\n            border-radius: 14px; text-align: center; }\n        h1 { font-size: 18px; margin: 0 0 8px; }\n        p { font-size: 14px; line-height: 1.7; color: #4b5563; margin: 0 0 20px; }\n        a { display: inline-block; padding: 10px 18px; border-radius: 10px; background: #111; color: #fff;\n            text-decoration: none; font-size: 14px; }\n    </style>\n</head>\n<body>\n    <main data-stale-export=\"@reason@\">\n        <h1>Refresh the page</h1>\n        <p>Your business session changed since this page was opened. Refresh the page, then export again.</p>\n        <a href=\"http://127.0.0.1:8011/admin/dashboard\">Back to the dashboard</a>\n    </main>\n</body>\n</html>\n"
+        "ar": "<!doctype html>\n<html lang=\"ar\" dir=\"rtl\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <meta name=\"robots\" content=\"noindex, nofollow\">\n    <title>حدّث الصفحة</title>\n    <style>\n        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;\n            background: #f7f7f8; color: #111; font-family: system-ui, -apple-system, \"Segoe UI\", Tahoma, sans-serif; }\n        main { max-width: 440px; margin: 16px; padding: 28px 24px; background: #fff; border: 1px solid #e8e8e8;\n            border-radius: 14px; text-align: center; }\n        h1 { font-size: 18px; margin: 0 0 8px; }\n        p { font-size: 14px; line-height: 1.7; color: #4b5563; margin: 0 0 20px; }\n        a { display: inline-block; padding: 10px 18px; border-radius: 10px; background: #111; color: #fff;\n            text-decoration: none; font-size: 14px; }\n    </style>\n</head>\n<body>\n    <main data-stale-export=\"@reason@\">\n        <h1>حدّث الصفحة</h1>\n        <p>تغيّرت جلسة النشاط منذ فتح هذه الصفحة. حدّث الصفحة ثم أعد التصدير.</p>\n        <a href=\"@home@\">العودة إلى اللوحة</a>\n    </main>\n</body>\n</html>\n",
+        "en": "<!doctype html>\n<html lang=\"en\" dir=\"ltr\">\n<head>\n    <meta charset=\"utf-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n    <meta name=\"robots\" content=\"noindex, nofollow\">\n    <title>Refresh the page</title>\n    <style>\n        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;\n            background: #f7f7f8; color: #111; font-family: system-ui, -apple-system, \"Segoe UI\", Tahoma, sans-serif; }\n        main { max-width: 440px; margin: 16px; padding: 28px 24px; background: #fff; border: 1px solid #e8e8e8;\n            border-radius: 14px; text-align: center; }\n        h1 { font-size: 18px; margin: 0 0 8px; }\n        p { font-size: 14px; line-height: 1.7; color: #4b5563; margin: 0 0 20px; }\n        a { display: inline-block; padding: 10px 18px; border-radius: 10px; background: #111; color: #fff;\n            text-decoration: none; font-size: 14px; }\n    </style>\n</head>\n<body>\n    <main data-stale-export=\"@reason@\">\n        <h1>Refresh the page</h1>\n        <p>Your business session changed since this page was opened. Refresh the page, then export again.</p>\n        <a href=\"@home@\">Back to the dashboard</a>\n    </main>\n</body>\n</html>\n"
     }
 }

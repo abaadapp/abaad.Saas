@@ -418,7 +418,7 @@ const exportTenant: Gate = async (w, next) => {
   const page = (S.STALE_EXPORT as Record<string, string>)[w.locale]
   w.http.response.header('cache-control', 'no-store')
   return {
-    raw: page.replace('@reason@', reason),
+    raw: page.replace('@reason@', reason).replace('@home@', routeUrl('admin.dashboard')),
     status: 409,
     headers: { 'content-type': 'text/html; charset=utf-8' },
   }

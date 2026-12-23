@@ -22,7 +22,7 @@ const minute = (v: string | null) => (v === null ? null : v.slice(0, 16))
 const json = (v: string | null): any => (v === null ? null : JSON.parse(v))
 
 /** GiftCardProduct::cardLine — بندُ بطاقة الإهداء، أو نصُّها كما كان يُكتب ملاحظةً */
-function cardLine(item: Row, product: Row | undefined, order: Row): boolean {
+export function cardLine(item: Row, product: Row | undefined, order: Row): boolean {
   if (product?.is_gift_card) return true
   const note = phpTrim(String(item.note ?? ''))
   return note !== '' && legacyCard(note, product, order)

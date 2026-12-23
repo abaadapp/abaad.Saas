@@ -35,7 +35,12 @@ async function rewind() {
   const moved = now.filter((r) => sequences.get(r.s) !== r.v)
   if (moved.length) await q(moved.map((r) => { const v = sequences.get(r.s) ?? null; return `select setval('public."${r.s}"', ${v ?? 1}, ${v !== null})` }).join(' union all '))
 }
-async function side(url, def) {
+/** المتزامنة: ما يُسأل عنه (lazy) يُحسب قبل انطلاقها كلِّها معًا */
+async function together(url, list, as, replies) {
+  const ready = await Promise.all(list.map(async (x) => (x.lazy ? { ...(await x.lazy(replies)), as: x.as } : x)))
+  return Promise.all(ready.map((x) => hit(url, x, as)))
+}
+export async function side(url, def) {
   await state.restoreBaseline(); await rewind()
   await q("delete from cache where key like '%cache-pos-%'")
   if (def.before) for (const sql of [def.before].flat()) await q(sql)
@@ -45,7 +50,7 @@ async function side(url, def) {
   const stamped = new Map((await stamps()).map((r) => [r.key, r.value])), replies = []
   for (const step of def.steps) {
     const s = typeof step === 'function' ? await step(replies) : step
-    if (s.sql) { await q(s.sql); replies.push({ status: 0, headers: {}, text: '' }) } else replies.push(s.parallel ? await Promise.all(s.parallel.map((x) => hit(url, x, def.as))) : await hit(url, s, def.as))
+    if (s.sql) { await q(s.sql); replies.push({ status: 0, headers: {}, text: '' }) } else replies.push(s.parallel ? await together(url, s.parallel, def.as, replies) : await hit(url, s, def.as))
   }
   const sessions = {}
   for (const who of new Set([def.as, ...def.steps.flatMap((s) => s.parallel ?? [s]).map((s) => s.as)])) if (who) sessions[who] = await kept(await actor(who))
@@ -56,14 +61,15 @@ const VOLATILE = /^(id|.*_id)$/
 const loose = (rows, ignore = []) => Object.fromEntries(Object.entries(rows).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([t, d]) => [t, Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.map((r) => JSON.stringify(Object.fromEntries(Object.entries(r.after ?? r).filter(([c]) => !VOLATILE.test(c) && !ignore.includes(c))))).sort()]))]))
 /** سباقٌ فائزُه واحد: أيُّهما سبق صدفة، فيُكتب «الفائز» مكان معرّفه — إن كان هو نفسُه في الطلب وكلِّ صفٍّ كُتب معه، وإلّا بقي الرقمُ فظهر الفرق */
 const winner = (rows) => {
-  const o = rows.orders?.inserted ?? [], who = new Set(Object.values(rows).flatMap((d) => d.inserted).map((r) => r.created_by).filter((v) => v != null))
-  if (o.length !== 1 || who.size !== 1 || ![...who].every((v) => v === o[0].user_id)) return rows
+  const o = rows.orders?.inserted ?? rows.order_edits?.inserted ?? [], who = new Set(Object.values(rows).flatMap((d) => d.inserted).map((r) => r.created_by).filter((v) => v != null))
+  if (!o.length || who.size !== 1 || !o.every((r) => who.has(r.user_id))) return rows
   return Object.fromEntries(Object.entries(rows).map(([t, d]) => [t, { ...d, inserted: d.inserted.map((r) => (r.created_by != null ? { ...r, created_by: '«الفائز»' } : r)) }]))
 }
 /** ما في الردّ من لحظةٍ أو توقيعٍ يُقارَن معناه */
 const soften = (r) => ({ ...r, json: r.json ? deep(r.json, Date.now()) : r.json })
-export async function run(def) {
-  const l = await side(L, def), n = await side(N, def), diffs = []
+export const run = async (def) => { const l = await side(L, def); return judge(def, l, await side(N, def)) }
+export function judge(def, l, n) {
+  const diffs = []
   const statuses = l.replies.flat().map((r) => r.status), node = n.replies.flat().map((r) => r.status)
   // جلسةٌ يهدمها Laravel: Node لا يهدمها بل يردّ الكتابة 409 بلا أثر (T4C)
   if (def.node) { const ok = node.every((x) => x === def.node) && !Object.keys(n.rows).length; return { name: def.name, ok, diffs: ok ? [] : [{ what: 'حكم Node', laravel: def.node, node }], statuses, node, wrote: '' } }
@@ -80,7 +86,7 @@ export async function run(def) {
   if (n.ledger.length) diffs.push({ what: 'قيدٌ غيرُ متوازن في Node', laravel: l.ledger, node: n.ledger })
   if (def.expect && String(statuses) !== String([def.expect].flat())) diffs.push({ what: 'المتوقَّع من Laravel', laravel: statuses, node: def.expect })
   const wrote = Object.entries(l.rows).map(([t, d]) => `${t}+${d.inserted.length}~${d.updated.length}-${d.deleted.length}`).join(' ')
-  return { name: def.name, ok: !diffs.length, diffs, statuses, node, wrote }
+  return { name: def.name, ok: !diffs.length, diffs, statuses, node, wrote, laravel: l, nodeReplies: n.replies }
 }
 const devices = (r) => (r.cookies ?? []).filter((c) => /^pos_/.test(c)).map((c) => c.replace(/=[^;]*/, '=«v»').replace(/expires=[^;]+/i, 'expires').toLowerCase().split(/; ?/).sort().join('; '))
 const first = (a, b, path = '') => {

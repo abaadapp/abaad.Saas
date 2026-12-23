@@ -537,6 +537,72 @@ export const C = {
     ],
     "POS_MOVEMENT": "pos.movement",
     "PAYROLL_DRAFT": "مسودة",
+    "EDIT": {
+        "LINE": "بند",
+        "PAYMENT": "وسيلة دفع",
+        "CANCEL": "إلغاء",
+        "ADDON": "إضافة",
+        "ADD_LINE": "صنف مضاف",
+        "REPLACE_LINE": "صنف مستبدل",
+        "NOTE": "ملاحظة منتج",
+        "COLLECT": "تحصيل متبقّي",
+        "REFUND": "ردّ فرق"
+    },
+    "LINE_EDITS": [
+        "بند",
+        "إضافة",
+        "صنف مضاف",
+        "صنف مستبدل"
+    ],
+    "CORRECTION": {
+        "SETTLE_COLLECTED": "collected",
+        "SETTLE_DUE": "due",
+        "SETTLE_REFUNDED": "refunded",
+        "SETTLES": [
+            "collected",
+            "due",
+            "refunded"
+        ],
+        "REFUND_SOURCE": "ردّ فرق فاتورة",
+        "BALANCE_SOURCE": "تحصيل متبقّي"
+    },
+    "CORRECTION_STOCK": "تعديل فاتورة",
+    "REMOVAL": {
+        "LINE": "line",
+        "ADDON": "addon",
+        "REPLACE": "replace"
+    },
+    "REMOVAL_POINTERS": {
+        "order_items": {
+            "cascade": {
+                "order_item_addons": "order_item_id",
+                "order_item_components": "order_item_id"
+            },
+            "links": {
+                "boutique_component_dues": "order_item_id",
+                "customer_invoice_items": "order_item_id",
+                "reviews": "order_item_id",
+                "boutique_returns": "order_item_id",
+                "order_edits": "order_item_id",
+                "boutique_return_nettings": "order_item_id",
+                "boutique_piece_checks": "order_item_id",
+                "boutique_sheet_holds": "order_item_id"
+            }
+        },
+        "order_item_addons": {
+            "cascade": [],
+            "links": {
+                "boutique_component_dues": "order_item_addon_id"
+            }
+        }
+    },
+    "ORDER_BALANCE": "order_balance",
+    "ORDER_REFUND": "order_refund",
+    "SETTLEMENT_KINDS": [
+        "order_balance",
+        "order_refund"
+    ],
+    "INVOICE_CANCELLED": "ملغاة",
     "TEMPLATE_STARTER": {
         "name": "طلب مخصص",
         "name_en": "Custom Order",

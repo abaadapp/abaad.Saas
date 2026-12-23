@@ -32,6 +32,7 @@ function lighten(base, text) {
 }
 export const dictDiffs = () => (dict[L] && dict[N] ? deepDiff(JSON.parse(`{${dict[L]}}`), JSON.parse(`{${dict[N]}}`)) : [])
 let version = null
+export const limit = { node: 60000 }
 /** كـfetchPage في auto/lib بالشكل نفسه، بقاموسٍ مخفَّف */
 export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', body, headers = {} } = {}) {
   const h = { Accept: xhr ? 'text/html, application/xhtml+xml' : 'text/html', ...(jar ? { Cookie: jar.ck() } : {}), ...headers }
@@ -39,7 +40,7 @@ export async function fetchPage(base, jar, path, { xhr = false, method = 'GET', 
     if (base === L) version ??= JSON.parse((await (await fetch(L + '/login')).text()).match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)[1]).version
     Object.assign(h, { 'X-Inertia': 'true', 'X-Requested-With': 'XMLHttpRequest', 'X-Inertia-Version': base === L ? version : '1' })
   }
-  const r = await fetch(base + path, { method, body, redirect: 'manual', signal: AbortSignal.timeout(60000), headers: h })
+  const r = await fetch(base + path, { method, body, redirect: 'manual', signal: AbortSignal.timeout(base === N ? limit.node : 60000), headers: h })
   const text = lighten(base, await r.text()), ct = (r.headers.get('content-type') ?? '').split(';')[0]
   const parse = (t) => { try { return JSON.parse(t) } catch { return null } }
   const page = xhr && ct === 'application/json' ? parse(text) : ct === 'text/html' ? parse(text.match(/<script data-page="app" type="application\/json">(.*?)<\/script>/s)?.[1] ?? 'x') : null

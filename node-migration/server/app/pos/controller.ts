@@ -1,6 +1,7 @@
 /** C5 — المتحكّمُ الذي تُسجَّل به مساراتُ الصندوق (start/routes_c5.ts) */
 import { till } from './http.js'
 import * as I from './index_page.js'
+import * as E from './order_edit.js'
 import * as O from './order_page.js'
 import * as R from './reads.js'
 import * as S from './sale.js'
@@ -30,6 +31,13 @@ export default class PosController {
 
   checkout = till(S.checkout)
   hold = till(S.hold)
+  editItem = till(E.update)
+  editAddon = till(E.addon)
+  editPayment = till(E.payment)
+  addItem = till(E.store)
+  replaceItem = till(E.replace)
+  noteItem = till(E.note)
+  collectBalance = till(E.collect)
   selectCashier = till(W.selectCashier)
   leaveCashier = till(W.leaveCashier)
   switchCurrency = till(W.switchCurrency)

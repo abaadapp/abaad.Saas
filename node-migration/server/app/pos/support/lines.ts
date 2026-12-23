@@ -37,7 +37,7 @@ export function recipeOf(recipe: Row[], variant: Row | null): Row[] {
   const own = variant ? recipe.filter((r) => r.variant_id === variant.id) : []
   return own.length ? own : recipe.filter((r) => r.variant_id === null)
 }
-const effective = (r: Row) => effectiveQuantity(fl(r.quantity), fl(r.wastage_percent))
+export const effective = (r: Row) => effectiveQuantity(fl(r.quantity), fl(r.wastage_percent))
 const unitCost = (l: Pick<Line, 'recipe' | 'variant'>, costs: Map<number, number>) => r3(sum(recipeOf(l.recipe, l.variant), (r) => effective(r) * (costs.get(r.component_product_id) ?? 0)))
 
 // ── AddonStock ──
@@ -169,7 +169,8 @@ export function customDetails(l: Line): Row {
  * تُكتب البنود. وكائنُ JS يعيد المفاتيحَ العدديّة إلى ترتيبها، فتُؤخذ من مصفوفة PHP.
  */
 export const itemsOf = (validated: PhpArray): [string, any][] => { const v = validated.get('items'); return isArr(v) ? [...v.entries()].map(([k, i]) => [String(k), toJs(i)]) : [] }
-export async function priceItems(x: Work, c: Ctx, list: [string, any][], s: Settings): Promise<Line[]> {
+/** ‎`pos`‎ بابُ الصندوق؛ وبلا بابٍ (تصحيحُ طلبٍ من بابٍ آخر) يكفي أن يكون الصنفُ والإضافةُ فعّالَين */
+export async function priceItems(x: Work, c: Ctx, list: [string, any][], s: Settings, pos = true): Promise<Line[]> {
   const ids = [...new Set(list.map(([, i]) => i.id).filter(given).map((v) => phpInt(v)))]
   const products = new Map((await x.q('select * from products where business_id = $1 and id = any($2) and deleted_at is null', [c.bid, ids])).map((p) => [p.id as number, p]))
   const addons = await x.q('select * from addons where business_id = $1', [c.bid])
@@ -205,7 +206,7 @@ export async function priceItems(x: Work, c: Ctx, list: [string, any][], s: Sett
       const p = products.get(phpInt(i.id))
       if (!p) { errors[`${at}.id`] = c.t('صنف غير موجود في هذا المتجر.'); continue }
       if (!p.active) { errors[`${at}.id`] = c.t('«:name» موقوف عن البيع.', { name: p.name }); continue }
-      if (!(p.pos_enabled ?? true)) { errors[`${at}.id`] = c.t('«:name» غير متاح للبيع في نقطة البيع.', { name: p.name }); continue }
+      if (pos && !(p.pos_enabled ?? true)) { errors[`${at}.id`] = c.t('«:name» غير متاح للبيع في نقطة البيع.', { name: p.name }); continue }
       let variant: Row | null = null
       if (given(i.variant_id)) {
         variant = variants.find((v) => v.id === phpInt(i.variant_id)) ?? null
@@ -214,7 +215,7 @@ export async function priceItems(x: Work, c: Ctx, list: [string, any][], s: Sett
       } else if (variants.some((v) => v.product_id === p.id && v.active)) { errors[`${at}.variant_id`] = c.t('اختر مقاس :name.', { name: p.name }); continue }
       const recipe = recipes.filter((r) => r.product_id === p.id)
       const has = recipeOf(recipe, variant).length > 0
-      const chosen = await pickAddons(x, i.addons, addons, (a) => addonAllowed(a, p.id, map, addons))
+      const chosen = await pickAddons(x, i.addons, addons, (a) => addonAllowed(a, p.id, map, addons, pos))
       if (chosen === null) { errors[`${at}.addons`] = NOT_WITH; continue }
       lines.push({
         ...base, product: p, variant, name: p.name, price: variant ? r3(fl(variant.price)) : sellingPrice(fl(p.price), fl(p.discount)), cost: has ? unitCost({ recipe, variant }, costs) : fl(p.cost),
@@ -360,12 +361,15 @@ export async function writeItems(x: Work, c: Ctx, orderId: number, lines: Line[]
       total: r3(l.price * l.qty), addons_total: l.addons_total, custom_details: l.custom ? JSON.stringify(customDetails(l)) : null,
     })
     for (const { product, ...k } of l.components ?? []) await x.insert('order_item_components', { order_item_id: item.id, product_id: product.id, ...k })
-    for (const a of l.addons)
-      await x.insert('order_item_addons', {
-        order_item_id: item.id, addon_id: a.addon.id, name: a.addon.name, name_en: a.addon.name_en, unit_price: a.price, quantity: a.qty, total: a.total, cost: a.cost,
-        inventory_product_id: a.inventory_product_id, inventory_quantity: a.inventory_product_id ? a.each : null,
-      })
+    await writeAddons(x, item.id, l)
   }
+}
+export async function writeAddons(x: Work, itemId: number, l: Line): Promise<void> {
+  for (const a of l.addons)
+    await x.insert('order_item_addons', {
+      order_item_id: itemId, addon_id: a.addon.id, name: a.addon.name, name_en: a.addon.name_en, unit_price: a.price, quantity: a.qty, total: a.total, cost: a.cost,
+      inventory_product_id: a.inventory_product_id, inventory_quantity: a.inventory_product_id ? a.each : null,
+    })
 }
 
 /** ‎(bool)‎ و‎! empty()‎ على قيمةٍ من الطلب */

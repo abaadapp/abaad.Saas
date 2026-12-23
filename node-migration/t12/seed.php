@@ -189,12 +189,12 @@ $d2 = $mk('T12 dash مشترك الشهر الماضي', ['starts_at' => $lastMo
 $d3 = $mk('T12 dash تجربة', ['starts_at' => $lastMonth->toDateString(), 'logo' => 'logos/a.png']);
 $d4 = $mk('T12 dash فاقد بالتعطيل', ['starts_at' => now()->subMonths(2)->toDateString(), 'status' => 'معطل', 'logo' => 'public/logos/b.png']);
 $d5 = $mk('T12 dash فاقد بالانتهاء', ['starts_at' => now()->subMonths(2)->toDateString(), 'ends_at' => now()->subDays(2)->toDateString(), 'name_en' => 'Dash Five', 'phone' => '96890000000', 'email' => 'd5@poc.test']);
-$d6 = $mk('T12 dash فاقد معطّل', ['starts_at' => now()->subMonths(2)->toDateString(), 'status' => 'معطّل', 'logo' => 'https://x.test/l.png']);
+$d6 = $mk('T12 dash فاقد معطّل', ['starts_at' => now()->subMonths(2)->toDateString(), 'status' => 'معطّل', 'logo' => 'http://x.test/l.png']);
 $d7 = $mk('T12 dash تجريبيّ', ['is_demo' => true, 'starts_at' => $monthStart->toDateString()]);
 $d8 = $mk('T12 dash دفع بعد أوّل الشهر', ['starts_at' => $lastMonth->toDateString(), 'pricing_policy' => 'addons_v1']);
 $d9 = $mk('T12 dash بانتظار السداد', ['starts_at' => $monthStart->toDateString(), 'status' => Business::AWAITING_PAYMENT, 'ends_at' => null]);
 DB::table('businesses')->where('id', $d4->id)->update(['updated_at' => now()]); DB::table('businesses')->where('id', $d5->id)->update(['updated_at' => now()]);
-DB::table('businesses')->where('id', $d6->id)->update(['updated_at' => now()->subMonths(2)]);
+DB::table('businesses')->where('id', $d6->id)->update(['updated_at' => $lastMonth->copy()->addDays(2)]);
 $thisM = $monthStart->copy()->addDays(min(2, (int) now()->day - 1))->toDateString();
 $paidInv($d1->id, $thisM, 33.333); $paidInv($d2->id, $lastMonth->copy()->addDays(5)->toDateString(), 100.125); $paidInv($d2->id, $thisM, 12.5);
 $paidInv($d8->id, $thisM, 7.7); $paidInv($d3->id, $lastMonth->copy()->addDays(6)->toDateString(), 50, 'معلّقة');
@@ -216,6 +216,7 @@ $subRow($d6->id, 'نشط', $lastMonth->toDateString(), $monthStart->copy()->subD
 $subRow($d8->id, 'نشط', now()->subDays(45)->toDateString(), now()->subDays(15)->addDays(1)->toDateString(), 15, 'معلّق');
 $subRow($d1->id, 'نشط', now()->subDays(5)->toDateString(), now()->addDays(45)->toDateString(), 80); // 50 يومًا: 1.67 شهرًا يُقرَّب إلى 2
 $paidInv($d1->id, $monthStart->toDateString(), 3.3); // فاتورة يوم أوّل الشهر بالضبط (حدّ التجربة سابقًا)
+foreach (range(1, 3) as $k) { $e = $mk("T12 dash حدّ الشهر {$k}", ['starts_at' => $lastMonth->toDateString()]); $paidInv($e->id, $monthStart->toDateString(), 1.5); }
 $subRow($d9->id, 'نشط', $monthStart->toDateString(), null, 2.5, 'معلّق');
 $subRow($d2->id, 'نشط', now()->toDateString(), now()->toDateString(), 6); // يوم واحد: max(1, round(0))
 $subRow($d3->id, 'نشط', now()->toDateString(), now()->subDays(40)->toDateString(), 8); // نهاية قبل البداية: لا تُقسَم على صفر ولا سالب
@@ -223,6 +224,7 @@ DB::table('users')->insert(['name' => 'T12 dash محذوف', 'email' => 't12dash
 // سجلّ النشاط: موظّفو متاجر، ومدير منصّة (يُستثنى)، وبلا مستخدم (يسقط من NOT IN)، وعبر الدعم، وأعمار متنوّعة
 $act = fn ($uid, $uname, string $desc, string $age, ?string $imp = null, string $subject = 'order') => DB::table('activity_logs')->insert(['business_id' => $d1->id, 'user_id' => $uid, 'user_name' => $uname, 'action' => 'create', 'subject_type' => $subject, 'subject_id' => 1, 'description' => $desc, 'icon' => 'plus', 'color' => 'success', 'ip' => '127.0.0.1', 'created_at' => DB::raw("(now() - interval '{$age}')"), 'updated_at' => now(), 'impersonator_id' => $imp ? $superId : null, 'impersonator_name' => $imp]);
 $u1 = (int) DB::table('users')->where('email', 't12dash1@poc.test')->value('id');
+foreach (range(1, 9) as $i) { $act($u1, 'T12 موظّف ١', "T12 نشاط {$i}", "{$i} days 7 minutes"); }
 $act($u1, 'T12 موظّف ١', 'T12 أنشأ طلبًا', '3 minutes');
 $act($u1, 'T12 موظّف ١', 'T12 عدّل منتجًا', '2 hours 5 minutes', 'مدير المنصّة');
 $act($superId, 'T12 مدير', 'T12 فعل المدير (مستثنى)', '1 minute');
@@ -231,7 +233,6 @@ $act($u1, null, 'T12 بلا اسم', '1 day 3 hours');
 $act($u1, 'T12 موظّف ١', 'T12 تسوية بوتيك بمبلغ 55.000 ريال', '6 days', null, 'boutique_settlement');
 $act($u1, 'T12 موظّف ١', 'T12 قديم', '40 days');
 $act($u1, 'T12 موظّف ١', 'T12 أقدم', '14 months');
-foreach (range(1, 9) as $i) { $act($u1, 'T12 موظّف ١', "T12 نشاط {$i}", "{$i} hours 7 minutes"); }
 
 // ───── قائمة الشركات والتسجيلات الذاتيّة والمستخدمون: طلبات (آخر بيعة)، مالك أوّل، فرق الأيّام ─────
 $ord = fn (int $biz, string $n, ?string $ago, string $status = 'مكتمل', bool $held = false) => DB::table('orders')->insert(['business_id' => $biz, 'number' => 'T12-ORD-'.$n, 'status' => $status, 'is_held' => $held, 'ordered_at' => $ago ? DB::raw("(now() - interval '{$ago}')") : null, 'created_at' => now(), 'updated_at' => now()]);

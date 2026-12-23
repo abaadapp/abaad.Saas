@@ -280,27 +280,32 @@ try {
     // سجلّات الدخول الحديثة (من جلسات الاختبار) تسبق صفوف البذرة في «أحدث الأنشطة»: تُنسخ صفوف البذرة بمعرّفاتٍ أحدث وتُحذف عند الانتهاء
     for (const u of ['super', 'psales', 'admin_a']) await jarOf(u)
     const seedMax = Number((await q("select coalesce(max(id),0) m from activity_logs where description like 'T12 %'"))[0].m)
-    await q("insert into activity_logs (business_id,user_id,user_name,action,subject_type,subject_id,description,icon,color,ip,created_at,updated_at,impersonator_id,impersonator_name) select business_id,user_id,user_name,action,subject_type,subject_id,description,icon,color,ip,created_at,updated_at,impersonator_id,impersonator_name from activity_logs where description like 'T12 %' and id <= " + seedMax + ' order by id')
+    const copies = async () => {
+      await q("delete from activity_logs where description like 'T12 %' and id > " + seedMax)
+      await q("insert into activity_logs (business_id,user_id,user_name,action,subject_type,subject_id,description,icon,color,ip,created_at,updated_at,impersonator_id,impersonator_name) select business_id,user_id,user_name,action,subject_type,subject_id,description,icon,color,ip,created_at,updated_at,impersonator_id,impersonator_name from activity_logs where description like 'T12 %' and id <= " + seedMax + ' order by id')
+    }
+    const eboth = async (...a) => { await copies(); return both(...a) }
     try {
     for (const loc of ['ar', 'en']) {
       await setLocale('super@poc.test', loc)
       try {
-        await both('E-dashboard', `super ${loc} dashboard`, await jarOf('super'), '/super-admin/dashboard', { fuzzSeconds: true })
-        await both('E-dashboard', `super ${loc} dashboard?x=1`, await jarOf('super'), '/super-admin/dashboard?x=1&page=2', { fuzzSeconds: true })
-        await both('E-stats', `super ${loc} stats`, await jarOf('super'), '/super-admin/dashboard/stats', { json: true, stripTime: true, modes: [false], headers: { Accept: 'application/json' } })
+        await eboth('E-dashboard', `super ${loc} dashboard`, await jarOf('super'), '/super-admin/dashboard', { fuzzSeconds: true })
+        await eboth('E-dashboard', `super ${loc} dashboard?x=1`, await jarOf('super'), '/super-admin/dashboard?x=1&page=2', { fuzzSeconds: true })
+        await eboth('E-stats', `super ${loc} stats`, await jarOf('super'), '/super-admin/dashboard/stats', { json: true, stripTime: true, modes: [false], headers: { Accept: 'application/json' } })
       } finally { await setLocale('super@poc.test', 'ar') }
     }
     for (const u of ['psales', 'admin_a']) {
-      await both('E-roles', `${u} dashboard`, await jarOf(u), '/super-admin/dashboard', { fuzzSeconds: true })
-      await both('E-roles', `${u} stats`, await jarOf(u), '/super-admin/dashboard/stats', { json: true, stripTime: true, modes: [false], headers: { Accept: 'application/json' } })
+      await eboth('E-roles', `${u} dashboard`, await jarOf(u), '/super-admin/dashboard', { fuzzSeconds: true })
+      await eboth('E-roles', `${u} stats`, await jarOf(u), '/super-admin/dashboard/stats', { json: true, stripTime: true, modes: [false], headers: { Accept: 'application/json' } })
     }
     {
-      const r = await get(L, await jarOf('super'), '/super-admin/dashboard', { xhr: true }), pr = r.page.props
+      const jj = await jarOf('super'); await copies()
+      const r = await get(L, jj, '/super-admin/dashboard', { xhr: true }), pr = r.page.props
       const vals = pr.stats.map((c) => c.value)
       check('E-content', 'بطاقات المقاييس: تسع، ومعظمها غير صفريّ', pr.stats.length === 9 && vals.filter((v) => !/^0(\.0+)?( |$)/.test(v)).length >= 7, { vals })
       check('E-content', 'الفاقد أكبر من صفر والتجربة والمشتركون', Number(pr.stats[3].value) >= 2 && Number(pr.stats[4].value) >= 1 && Number(pr.stats[5].value) >= 1, { vals })
       check('E-content', 'الرسمان: 12 شهرًا وفيها قيم (الشهر الحاليّ ديسمبر فلا مستقبل يُختبر — انظر LARAVEL-DIFFERENCES)', pr.revenueSeries.data.length === 12 && pr.growthSeries.data.length === 12 && pr.revenueSeries.data.some((x) => x > 0), { r: pr.revenueSeries.data })
-      check('E-content', 'الأنشطة 8 وفيها «عبر الدعم» وبلا فعل المدير', pr.activities.length === 8 && pr.activities.every((a) => !a.text.includes('المدير (مستثنى)')), { a: pr.activities.map((x) => x.text) })
+      check('E-content', 'الأنشطة 8 وفيها «عبر الدعم» وبلا فعل المدير', pr.activities.length === 8 && pr.activities.every((a) => !a.text.includes('المدير (مستثنى)')) && pr.activities.some((a) => a.text.includes('عبر الدعم')) && pr.activities.some((a) => a.text.startsWith('T12 موظّف ١')), { a: pr.activities.map((x) => x.text) })
       check('E-content', 'أحدث 6 متاجر و5 اشتراكات', pr.latestBusinesses.length === 6 && pr.expiringSubscriptions.length === 5, {})
     }
     } finally { await q("delete from activity_logs where description like 'T12 %' and id > " + seedMax) }

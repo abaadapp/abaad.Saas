@@ -28,7 +28,7 @@ const cut = (r) => r.method === 'GET' && r.inertia_components?.length && gaps.so
 const ST = ['complete', 'partial501', 'registered-untested', 'not-ported']
 /** a 501 measured on the merged tree by a C13 run that is not one of the ingested steps */
 const SEEN_501 = JSON.parse(readFileSync(new URL('./seen-501.json', import.meta.url)))
-const strict = (r) => { const e = st.routes[rkey(r)]; if (e.status === 'complete' && SEEN_501[`${r.method} ${r.uri}`]) return 'partial501'; return e.status !== 'complete' ? e.status : (r.method !== 'GET' && NO_STAMP.has(`${r.method} ${r.uri}`)) || !mutated(r) ? 'reached, not proven' : cut(r) ? 'complete but shared props excluded' : 'complete' }
+const strict = (r) => { const e = st.routes[rkey(r)]; if (['complete', 'registered-untested'].includes(e.status) && SEEN_501[`${r.method} ${r.uri}`]) return 'partial501'; return e.status !== 'complete' ? e.status : (r.method !== 'GET' && NO_STAMP.has(`${r.method} ${r.uri}`)) || !mutated(r) ? 'reached, not proven' : cut(r) ? 'complete but shared props excluded' : 'complete' }
 const rows = man.routes.filter((r) => r.method && !r.ref_patch)
 const count = (list, f) => { const c = {}; for (const r of list) { const s = f(r); c[s] = (c[s] ?? 0) + 1 } return c }
 const tool = (r) => st.routes[rkey(r)].status

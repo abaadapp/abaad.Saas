@@ -1,9 +1,189 @@
 # Integration report (C13) — newest round first
 
-## Round 4 — RUNNING since 19:53 UTC (code `1831dde0`), no numbers yet
+## Round 4 — 2026-12-23 22:00 UTC — COMPLETE
 
-- All branches that moved are merged. **Left out: C1's `bc02b42f0`** (`core/validation/` and `c1/` stay at the round 3 version). It adds required parameters to the generated rule sets, and ten callers do not pass them, so those writes would fail at run time and the build stops on type errors. To change, by owner: C5 `pos/sale.ts:52`, `pos/writes.ts:149` · C6 `invoices/credit_note.ts:122` · C8 `orders/order_detail.ts:167`, `orders/task_details.ts:135` · C14 `products/catalog.ts:89`, `composition.ts:55`, `images.ts:106`, `products.ts:105`, `products.ts:236`. Smallest check: `npx tsc --noEmit` in `server/` after merging `migration/c1-validation`.
-- Gate before the round: typecheck green, 0 routes registered twice, 208 pages without a 500 or 501, production build still 10 of 31 (round 3, finding 2).
+**For the owner**
+1. Routes with code in Node: **78.4 %** (797 of 1,016; round 3: 66 %).
+2. Strictly complete: **3.2 %** (33 of 1,016; round 3: 16).
+3. Rows remaining: **983**, of which 219 have no code in Node yet (round 3: 346).
+4. Critical findings: **open 1, 2, 3, 4, 5, 7, 8** (7 and 8 are new) · **closed: none of round 3's.**
+5. Wall time: **1 h 54 min** (19:53–21:47 UTC), re-runs included.
+
+Code: `1831dde0`, four fresh databases and a fifth for C9, assembled, not one sequential `run-all.sh`. Only test tools changed during the round.
+
+### Strict count
+
+| | round 3 | round 4 |
+|---|---:|---:|
+| **complete** (strict) | 16 | **33** |
+| complete, but shared Inertia props are cut out | 1 | 1 |
+| reached in a green step, mutation run not finished or LiveStamp missing | 59 | 102 |
+| partial501 | 7 | 41 |
+| registered, not proven (its step is red) | 587 | 620 |
+| not ported | 346 | 219 |
+
+- The 17 new ones are C2's: 7 CSV exports, 7 workbooks, `dashboard/stats`, `reports/feed` and `reports/costs/lines`. Their step passed only on the second run (see c2 below).
+- **The first calculation gave 36, plus 25 with excluded props. I did not publish it:** 34 pages answer 501 as soon as the shop has an add-on or `addons_v1` pricing (finding 8). They are now `partial501`. Round 3's 16 do not include any of them.
+- The tool alone says 164. It is not the number to give.
+- C14's products do not count here: their step is red, and the round started before your `hash-wasm` decision, so the slots still had it. It is out of `c13/fresh.sh` now.
+
+| method | complete | complete but shared props excluded | reached, not proven | partial501 | registered-untested | not-ported | total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| POST | 0 | 0 | 58 | 6 | 280 | 132 | 476 |
+| GET | 32 | 1 | 28 | 35 | 231 | 63 | 390 |
+| PUT | 1 | 0 | 11 | 0 | 49 | 11 | 72 |
+| DELETE | 0 | 0 | 5 | 0 | 54 | 13 | 72 |
+| PATCH | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+
+### Critical findings
+
+| # | state | what | owner |
+|---|---|---|---|
+| 1 | open | Paymob payment lost: 25 of 424 `c6/writes` still differ, all `paymob/`. C16's fix is not in this round | C16, C6 |
+| 2 | open | production build answers 500 on the pages checked, 10 of 31; `front/door.ts` still reads `manifest/routes.json` by source path | C9 |
+| 3 | open | customer portal 404 behind C9's host middleware | C9 |
+| 4 | open | till 500 instead of 422 when the books or the VAT return are closed, 20 checks | C5 |
+| 5 | decided, not done | Laravel owns the session. T4C 26 of 28 until C10 puts its own ending behind a switch that is off | C10 |
+| 7 | **new, money** | C9's generated `Books.recordSale` predates Laravel #472: it asks "is there an entry?" before the shop lock, so two hands can post one shop order twice. Seen in the code and by `c9/generated` (regenerated copy differs); a double entry was not produced. Regenerate after rebuilding `laravel-ref`. `t3/sale.ts` was not checked for the same thing | C9 |
+| 8 | **new, scope** | a shop with an add-on, a signed subscription agreement or `addons_v1` pricing gets 501 on 34 of 160 `/admin` GET pages: 29 under `/admin/reports`, `export/reports`, inventory ×3, add-ons. Laravel answers normally. Add-on and `addons_v1` measured, the agreement read in `t5/plan.ts:24`. No earlier step had such a shop. C4's `settings/business.ts` already knows these cases. Reproduce: `node c13/probe_addon_shop.mjs` | L-T5B, C2 |
+
+(6 was a Laravel remark without money effect.)
+
+### Steps
+
+| step | result | time | cause of the red | owner |
+|---|---|---:|---|---|
+| t4 71/71 · t4b 85/85 · t2 · t3 · t5-0 · t11 · auto-fn · auto-scn · manifest · t12 · c1 · **c3** · **c12** · **c2** | PASS | 40 · 56 · 66 · 142 · 53 · 291 · 3 · 22 · — · 507 · 450 · 939 · 1,112 · 1,323 s | c3 and c12 are newly green. c2 first died in 121 s: with C15 merged its tools load classes plain `node` cannot read; it passes with type transforms on | |
+| t4c | 26/28 | 123 s | finding 5 | C10 |
+| t3b, t3c, t5b | red | 238, 635, 499 s | all of them demand a 501 that is ported now (2, 10 and 7 checks) | L-T5B |
+| t3d | 22 | 415 s | 20: finding 4; 2: stale 501 | C5, L-T5B |
+| t5a | 21 | 239 s | 12: product id beyond bigint gives 500; 2: `?a.b=1`; 7 stale 501 | C14, L-T5B |
+| t5lang | 10/31 | 33 s | finding 2 | C9 |
+| auto-get | **241** diffs in 69,672 requests (round 3: 1,575), **no 501** (116) | 2,474 s | 183: `whatsapp-inbox/*` has no numeric constraint; 40 `reports/orders` status order; the rest PDF and workbook bytes | C16, C2 |
+| c4 | 1 of 385 + constants | 580 s | `setup` with a setting stored twice: Laravel false, Node true (the page is C10's); `constants.ts` older than main | C10, C4 |
+| c5 | 1 route of 1,269 cells | 1,114 s | the receipt paper carries each server's own address in its QR. The four mail scenarios pass with the database queue, production's setting | C5 |
+| c6 | 25 + 1 public + lint + generated | 695 s | finding 1; `lint.mjs` looks for a file C15 moved; generated copies differ from C15's present converter; `sign/` case not traced | C6, C15 |
+| c7 | counts only | 517 s | 0 differences left; the check still expects 18 declared ones | C7 |
+| c8 | dies in its world | 164 s | **C2's new seed × C8's world:** C2 now writes payment links for payments C8 also links (unique key). With C2's older seed, outside the count: 46 of 805 differ, 44 of them finding 3 | C8 |
+| c9 | generated, `--variants` | 500 s | finding 7; `front.mjs:11` fails when `--variants` has no value. Front 332, pages 1,100, images 96: 0 different | C9 |
+| c10 | 1 session, 1 backup | 1,948 s | `session/expired` with the systems alternating; device times in a downloaded backup. Not traced | C10 |
+| c11 | 2 of 37,381 | 975 s | `columnDate` "tomorrow", "yesterday noon". Green at 19:30 UTC, red after Muscat's midnight: probably the wrong day in the evening hours | C11 |
+| c14 | 4 of 582 | 930 s | `purge/` 500 since Laravel #471; two are table order; one flash | C14 |
+| c15 | 34 of 1,109 HTTP checks, 55 of 57 routes clean | 655 s | `subscription-file` needs `pdf-lib`, not in `package.json`; one check on `reports/orders/export/pdf`. A first run failed because I gave it the full Chromium | C15 |
+
+### Your decisions, done or measured
+
+- **Dashboard:** C2's and C10's page, same slot, same 84 requests against Laravel: **0 differences each.** C10's stays wired. Its data code still has to move to C2's services.
+- **Ledger:** `ledger_copies.mjs` gives the same 20 of 97 as round 3: no copy has been dropped yet.
+- **C1's `bc02b42f0`:** left out. Callers still missing in this round: all ten (list below).
+- **C4's accounting policies:** you asked to keep `e4a302b8` out until C4 has run it. C4 has: `cc0835ecb` says they are proven against Laravel, so the finished version is in. Its write step has 0 differences there.
+- **auto-get:** each server's own address is evened out in HTML bodies as it already was in headers (another path or port still counts); the timing flaw C11 found in `params.mjs` is fixed.
+- **Table order** in c4, c9, c12, c14: owners have to compare as sets. c14 still shows it.
+
+C1's callers: C5 `pos/sale.ts:52`, `pos/writes.ts:149` · C6 `invoices/credit_note.ts:122` · C8 `orders/order_detail.ts:167`, `orders/task_details.ts:135` · C14 `products/catalog.ts:89`, `composition.ts:55`, `images.ts:106`, `products.ts:105`, `products.ts:236`.
+
+### Decision I need
+
+`pdf-lib` 1.17.1 (C15, joins the subscription file's PDFs): approved?
+
+<details><summary>Strict count by section</summary>
+
+| section | complete | complete but shared props excluded | reached, not proven | partial501 | registered-untested | not-ported | total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `/admin/products` | 1 | 0 | 0 | 0 | 87 | 0 | 88 |
+| `/admin/finance` | 1 | 0 | 0 | 0 | 48 | 4 | 53 |
+| `/admin/integrations` | 0 | 0 | 0 | 0 | 26 | 27 | 53 |
+| `/pos` | 0 | 0 | 2 | 0 | 45 | 0 | 47 |
+| `/super-admin/businesses` | 1 | 0 | 30 | 0 | 3 | 12 | 46 |
+| `/admin/website` | 0 | 0 | 0 | 0 | 43 | 0 | 43 |
+| `/admin/customer-invoices` | 0 | 0 | 0 | 0 | 42 | 0 | 42 |
+| `/admin/inventory` | 1 | 0 | 3 | 3 | 7 | 23 | 37 |
+| `/super-admin/crm` | 4 | 0 | 0 | 0 | 1 | 28 | 33 |
+| `/admin/purchases` | 0 | 0 | 0 | 0 | 32 | 0 | 32 |
+| `/admin/reports` | 2 | 0 | 0 | 29 | 0 | 1 | 32 |
+| `/admin/marketing` | 0 | 0 | 0 | 0 | 31 | 0 | 31 |
+| `/admin/orders` | 1 | 0 | 0 | 0 | 18 | 12 | 31 |
+| `/admin/customers` | 1 | 0 | 0 | 0 | 25 | 0 | 26 |
+| `/super-admin/signup-requests` | 0 | 0 | 18 | 0 | 1 | 2 | 21 |
+| `/admin/preparation` | 0 | 0 | 0 | 0 | 17 | 1 | 18 |
+| `/admin/payroll` | 0 | 0 | 0 | 0 | 17 | 0 | 17 |
+| `/admin/settings` | 0 | 0 | 0 | 0 | 13 | 4 | 17 |
+| `/super-admin/subscriptions` | 0 | 0 | 10 | 0 | 2 | 0 | 12 |
+| `/admin/suppliers` | 1 | 0 | 0 | 0 | 10 | 0 | 11 |
+| `/admin/whatsapp-inbox` | 0 | 0 | 6 | 2 | 3 | 0 | 11 |
+| `/super-admin/documents` | 0 | 0 | 8 | 0 | 2 | 1 | 11 |
+| `/admin/expenses` | 1 | 0 | 0 | 1 | 1 | 7 | 10 |
+| `/admin/quotations` | 0 | 0 | 0 | 0 | 10 | 0 | 10 |
+| `/admin/employees` | 0 | 0 | 0 | 0 | 9 | 0 | 9 |
+| `/webhooks` | 0 | 0 | 4 | 4 | 1 | 0 | 9 |
+| `/admin/export` | 7 | 0 | 0 | 1 | 0 | 0 | 8 |
+| `/admin/notifications` | 0 | 0 | 0 | 0 | 8 | 0 | 8 |
+| `/super-admin/users` | 2 | 0 | 0 | 0 | 0 | 6 | 8 |
+| `/admin/devices` | 0 | 0 | 0 | 0 | 7 | 0 | 7 |
+| `/s` | 0 | 0 | 0 | 0 | 7 | 0 | 7 |
+| `/admin/backup` | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+| `/admin/projects` | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+| `/recovery` | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+| `/admin/branches` | 1 | 1 | 0 | 0 | 3 | 0 | 5 |
+| `/admin/help` | 0 | 0 | 0 | 0 | 5 | 0 | 5 |
+| `/admin/coupons` | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
+| `/admin/custom-order-templates` | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
+| `/admin/customer-payments` | 0 | 0 | 0 | 0 | 4 | 0 | 4 |
+| `/super-admin/flower-shops` | 4 | 0 | 0 | 0 | 0 | 0 | 4 |
+| `/super-admin/invoices` | 0 | 0 | 2 | 0 | 1 | 1 | 4 |
+| `/super-admin/sectors` | 2 | 0 | 0 | 0 | 0 | 2 | 4 |
+| `/super-admin/service-terms` | 0 | 0 | 3 | 0 | 1 | 0 | 4 |
+| `/` | 0 | 0 | 0 | 0 | 1 | 2 | 3 |
+| `/admin/alerts` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/admin/bank` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/admin/dashboard` | 1 | 0 | 1 | 0 | 1 | 0 | 3 |
+| `/admin/delivery-notes` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/admin/job-titles` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/admin/subscription` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/sign` | 0 | 0 | 0 | 0 | 3 | 0 | 3 |
+| `/sitemap.xml` | 0 | 0 | 0 | 0 | 1 | 2 | 3 |
+| `/super-admin/business-addons` | 0 | 0 | 3 | 0 | 0 | 0 | 3 |
+| `/super-admin/plans` | 0 | 0 | 3 | 0 | 0 | 0 | 3 |
+| `/super-admin/platform-invoice-design` | 0 | 0 | 2 | 0 | 0 | 1 | 3 |
+| `/super-admin/reports` | 0 | 0 | 0 | 0 | 1 | 2 | 3 |
+| `/admin/addons` | 0 | 0 | 0 | 1 | 1 | 0 | 2 |
+| `/admin/archives` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/admin/setup` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/admin/store` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/forgot-password` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/login` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/logout` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/pi` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/profile` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/q` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/r` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/register` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/reset-password` | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| `/super-admin/addon-orders` | 0 | 0 | 2 | 0 | 0 | 0 | 2 |
+| `/super-admin/dashboard` | 2 | 0 | 0 | 0 | 0 | 0 | 2 |
+| `/super-admin/platform-attachments` | 0 | 0 | 2 | 0 | 0 | 0 | 2 |
+| `/admin/activity` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/branch` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/currency` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/goals` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/language` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/live` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/admin/search` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/demo-login` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/forget-device` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/health` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/instagram` | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
+| `/language` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/route-groups` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/site` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/stop-impersonating` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/storefront` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/subscription-expired` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+| `/super-admin/agreements` | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
+| `/super-admin/invoice-corrections` | 0 | 0 | 1 | 0 | 0 | 0 | 1 |
+| `/website` | 0 | 0 | 0 | 0 | 1 | 0 | 1 |
+
+</details>
 
 ## Round 3 — 2026-12-23 19:50 UTC — COMPLETE (every step ran once on the same code)
 

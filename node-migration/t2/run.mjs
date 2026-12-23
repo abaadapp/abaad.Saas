@@ -33,10 +33,15 @@ const recent = (ts) => ts !== null && Math.abs(new Date(ts.replace(' ', 'T') + '
 function normalise(d, shop) {
   const out = {}; const E = d.rows.expenses.map((r) => r.id); const T = d.rows.transactions.map((r) => r.id); const J = d.rows.journal_entries.map((r) => r.id)
   const br = (id) => (id === null ? null : 'branch#' + branches[shop].indexOf(id))
-  const strip = (r, extra = {}) => { const { id, created_at, updated_at, business_id, ...rest } = r; return { ...rest, ...extra, _stamped: created_at !== null && created_at === updated_at ? 'same' : `c=${created_at !== null},u=${updated_at !== null}`, _shop: business_id === undefined ? undefined : business_id === shop ? 'own' : 'OTHER' } }
-  out.expenses = d.rows.expenses.map((r) => strip(r, { transaction_id: r.transaction_id === null ? null : 'T' + T.indexOf(r.transaction_id), branch_id: br(r.branch_id), employee_name: person(r.employee_name) }))
+  // _stamped: created_at = updated_at عند الإدراج. صفّا expenses وjournal_entries يُحدَّثان لاحقًا في الطلب نفسه عند Laravel (transaction_id؛ posted/posted_at)
+  // فيتقدّم updated_at ثانيةً واحدة إن عبرت الكتابةُ حدَّ الثانية بين الإدراج والتحديث — وهذا ما يضمنه Laravel وحده (0 ≤ updated − created ≤ 1s)، وNode يكتب
+  // التحديث نفسه بالطابع نفسه فله الحدّ نفسه. يُقارَن النمط «متساويان أو تقدّم ≤ ثانية» للجدولين فقط؛ وغيرهما (وأيّ فارقٍ أكبر أو معكوس) يبقى صارمًا
+  const sec = (t) => new Date(String(t).replace(' ', 'T') + 'Z').getTime()
+  const stamped = (c, u, advances) => c !== null && c === u ? 'same' : advances && c !== null && u !== null && sec(u) - sec(c) > 0 && sec(u) - sec(c) <= 1000 ? 'same' : `c=${c !== null},u=${u !== null}${c !== null && u !== null ? ',d=' + (sec(u) - sec(c)) : ''}`
+  const strip = (r, extra = {}, advances = false) => { const { id, created_at, updated_at, business_id, ...rest } = r; return { ...rest, ...extra, _stamped: stamped(created_at, updated_at, advances), _shop: business_id === undefined ? undefined : business_id === shop ? 'own' : 'OTHER' } }
+  out.expenses = d.rows.expenses.map((r) => strip(r, { transaction_id: r.transaction_id === null ? null : 'T' + T.indexOf(r.transaction_id), branch_id: br(r.branch_id), employee_name: person(r.employee_name) }, true))
   out.transactions = d.rows.transactions.map((r) => strip(r, { branch_id: br(r.branch_id), employee_name: person(r.employee_name) }))
-  out.journal_entries = d.rows.journal_entries.map((r) => strip(r, { branch_id: br(r.branch_id), sourceable_id: 'E' + E.indexOf(r.sourceable_id), posted_at: r.posted_at === null ? null : 'set' }))
+  out.journal_entries = d.rows.journal_entries.map((r) => strip(r, { branch_id: br(r.branch_id), sourceable_id: 'E' + E.indexOf(r.sourceable_id), posted_at: r.posted_at === null ? null : 'set' }, true))
   out.journal_lines = d.rows.journal_lines.map((r) => strip(r, { journal_entry_id: 'J' + J.indexOf(r.journal_entry_id), account_id: accounts[r.account_id] ?? 'FOREIGN ACCOUNT' }))
   out.activity_logs = d.rows.activity_logs.map((r) => strip(r, { user_id: 'U', user_name: person(r.user_name), description: person(r.description).replace(/^(تعذّر ترحيل قيد مصروف: )[\s\S]*$/, '$1<نصّ خطأ القاعدة — يختلف بين المشغّلين>') }))
   out.expense_branch_allocations = d.rows.expense_branch_allocations
@@ -296,4 +301,7 @@ const c2 = await crossed(); check('B', 'في النهاية: لا صفّ مال�
 const pass = results.filter((r) => r.ok).length; const fail = results.length - pass
 console.log(`\nالنتيجة: ${pass} ناجح، ${fail} ساقط`); for (const f of [...new Set(findings)]) console.log('ملاحظة: ' + f)
 writeFileSync(resolve(POC, 'results/t2-results.json'), JSON.stringify({ at: new Date().toISOString(), pass, fail, results, findings: [...new Set(findings)] }, null, 1))
+for (const r of results.filter((x) => !x.ok)) console.log(`✗ ساقط: [${r.group}] ${r.name}${r.detail ? ' — ' + String(r.detail).slice(0, 400) : ''}`)
 await db.end()
+// يخرج بـ1 عند أيّ فحصٍ ساقط (run-all يحكم على t2 بالخروج وحده؛ كان يطبع PASS مع ساقطَين)
+process.exitCode = fail ? 1 : 0

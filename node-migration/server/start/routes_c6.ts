@@ -47,6 +47,10 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.customerInvoices.issue': [C, 'invoicesIssue'],
   'admin.customerInvoices.cancel': [C, 'invoicesCancel'],
   'admin.customerInvoices.creditNote': [C, 'invoicesCreditNote'],
+
+  'admin.customerInvoices.paymentLink': [C, 'invoicesPaymentLink'],
+  'admin.customers.paymentLink': [C, 'customersPaymentLink'],
+  'webhooks.paymob': [C, 'paymobWebhook'],
 }
 registerFromManifest(ROUTES)
 

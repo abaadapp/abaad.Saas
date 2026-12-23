@@ -6,6 +6,7 @@ import { resolve } from 'node:path'
 import { q, db, jarOf, fetchPage, L, N } from '../auto/lib.mjs'
 import * as state from '../auto/state.mjs'
 import { OUT, POC } from './lib.mjs'
+import { start, stop } from './stub.mjs'
 export { q, db, jarOf, fetchPage, L, N, state }
 
 const copy = resolve(OUT, 'original.mjs')
@@ -75,6 +76,7 @@ export async function world(actors, work) {
     await original.dropBaseline()
     console.log('# استُعيدت القاعدة من تشغيلٍ لم يكتمل')
   }
+  await start()
   await original.createBaseline()
   try {
     await seed()
@@ -86,5 +88,6 @@ export async function world(actors, work) {
     await original.dropBaseline()
     await state.dropBaseline()
     await db.end()
+    await stop()
   }
 }

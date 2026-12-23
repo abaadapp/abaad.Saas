@@ -8,6 +8,7 @@ import { expectsJson } from '../core/validation/http.js'
 import { db } from '../t4/env.js'
 import { csrfOk } from '../t4/session_write.js'
 import { resolveLaravelAuth } from '../t4/session.js'
+import { localeFor } from '../controllers/t4_controller.js'
 import { phpJson } from '../t5/php.js'
 import { registeredFromManifest } from '../manifest/register.js'
 import { K } from './constants.js'
@@ -64,11 +65,11 @@ export function limitOf(route: string): [number, number, string] | null {
   return limits.get(route)!
 }
 /** ‎ThrottleRequestsException‎: JSON لعميل JSON وإلّا صفحةُ 429 */
-export function tooMany(ctx: HttpContext, v: { limit: number; retryAfter: number }) {
+export function tooMany(ctx: HttpContext, v: { limit: number; retryAfter: number }, locale: string) {
   const h = { 'X-RateLimit-Limit': v.limit, 'X-RateLimit-Remaining': 0, 'Retry-After': v.retryAfter, 'X-RateLimit-Reset': now() + v.retryAfter }
   for (const [k, x] of Object.entries(h)) ctx.response.header(k, String(x))
   const json = expectsJson((n) => ctx.request.header(n))
-  return ctx.response.status(429).header('content-type', json ? 'application/json' : 'text/html; charset=utf-8').send(json ? phpJson({ message: 'Too Many Attempts.' }) : 'Too Many Attempts.')
+  return ctx.response.status(429).header('content-type', json ? 'application/json' : 'text/html; charset=utf-8').send(json ? phpJson({ message: 'Too Many Attempts.' }) : (K.TOO_MANY as any)[locale])
 }
 /** يلي auth مباشرةً في أولويّة Laravel: يُحسب المرفوضُ صلاحيّةً أيضًا، ولا يُحسب ضيفٌ ولا رمزُ CSRF خاطئ */
 export async function throttled(ctx: HttpContext, next: () => Promise<unknown>): Promise<unknown> {
@@ -77,7 +78,7 @@ export async function throttled(ctx: HttpContext, next: () => Promise<unknown>):
   const { user, session, via } = await resolveLaravelAuth(ctx.request.header('cookie'))
   if (!user || via === 'remember' || (ctx.request.method() !== 'GET' && !csrfOk(ctx, session))) return next()
   const v = await throttle(Number(user.id), limit[2], limit[0], limit[1])
-  if (v.limited) return tooMany(ctx, v)
+  if (v.limited) return tooMany(ctx, v, await localeFor(user, session))
   ctx.response.header('X-RateLimit-Limit', String(v.limit)).header('X-RateLimit-Remaining', String(v.remaining))
   return next()
 }

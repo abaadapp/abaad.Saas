@@ -23,7 +23,7 @@ const SHOWN = 'business_id = $1 and deleted_at is null and active and published'
 
 // ───── StoreMedia ─────
 const FITS: string[] = K.StoreMedia.FITS
-export const fit = (raw: string | null | undefined): string => (raw === K.StoreMedia.CONTAIN ? raw : K.StoreMedia.COVER)
+export const fit = (raw: string | null | undefined): string => (raw === K.StoreMedia.CONTAIN ? K.StoreMedia.CONTAIN : K.StoreMedia.COVER)
 const prefixes = (bid: number) => [`${laravelBase}/storage/website/${bid}/`, `/storage/website/${bid}/`]
 const fileOf = (bid: number, url: string): string | null => { const p = prefixes(bid).find((x) => url.startsWith(x)); return p ? url.slice(p.length) : null }
 /** صورةٌ من مجلّد المتجر، أو لا صورة */

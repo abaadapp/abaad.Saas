@@ -1,5 +1,7 @@
 // C9 — سيناريوهاتُ الكتابة. كلُّها على Laravel ثمّ Node من لقطةٍ واحدة (c9/runner.mjs).
 import { GOOGLE, HTML, PLACE } from './google_stub.mjs'
+import builder from './scenarios_site.mjs'
+import store from './scenarios_store.mjs'
 const post = (path, body = {}, more = {}) => ({ method: 'POST', path, body, ...more })
 const put = (path, body = {}, more = {}) => ({ method: 'PUT', path, body, ...more })
 const del = (path, more = {}) => ({ method: 'DELETE', path, body: {}, ...more })
@@ -168,6 +170,6 @@ export default (id) => {
   for (const g of ['g3', 'g4', 'g5']) add(`gbp/ردّ ${g}`, 'admin_a', post(`${B}/reviews/${id[g]}/reply`, { comment: 'x' }), { stub: GOOGLE })
   add('gbp/ردٌّ فارغ', 'admin_a', post(`${B}/reviews/${id.g1}/reply`, { comment: '' }))
   add('gbp/التنبيهات', 'admin_a', [post(`${B}/alerts`, { gbp_alerts_enabled: false, gbp_low_rating: 3 }), post(`${B}/alerts`, { gbp_low_rating: 4 })])
-  return out
+  return [...out, ...store(id), ...builder(id)]
 }
 export const actorsOf = (list) => [...new Set(list.flatMap((d) => [d.as, ...d.steps.flatMap((s) => (s.parallel ?? [s]).map((x) => x.as))]).filter(Boolean))]

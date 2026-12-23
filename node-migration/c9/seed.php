@@ -80,5 +80,5 @@ foreach ([['g1', 'b1', 5, 'رائع', null, null], ['g2', 'b1', 1, null, 'نعت
 for ($i = 0; $i < 27; $i++) GoogleBusinessReview::create(['branch_id' => $id['b1'], 'review_id' => "many-$i", 'rating' => 1 + $i % 5, 'comment' => "كثير $i", 'reviewed_at' => $at('2026-10-01')->addHours($i), 'first_seen_at' => now()]);
 foreach (glob(__DIR__.'/seed.d/*.php') as $f) require $f; // بذورُ بقيّة القسم
 foreach (User::where('email', 'like', '%@poc.test')->withTrashed()->get(['id', 'email']) as $u) $id[str_replace('@poc.test', '', $u->email)] ??= $u->id;
-DB::commit();
+getenv('C9_DRY') ? DB::rollBack() : DB::commit();
 echo json_encode($id, JSON_UNESCAPED_UNICODE)."\n";

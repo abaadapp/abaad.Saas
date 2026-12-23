@@ -10,7 +10,7 @@ createServer(async (req, res) => {
   if (req.url === '/__calls') { res.end(JSON.stringify(calls)); calls = []; return }
   const url = decodeURIComponent(req.url.slice(1).replace(/\+/g, ' '))
   const h = req.headers
-  calls.push({ method: req.method, url, body: h['content-type']?.includes('json') ? JSON.parse(body || 'null') : body, auth: h.authorization ?? null, key: h['x-goog-api-key'] ?? null, mask: h['x-goog-fieldmask'] ?? null, accept: h.accept ?? null, type: h['content-type'] ?? null, agent: /Abaad/.test(h['user-agent'] ?? '') ? h['user-agent'] : null })
+  calls.push({ method: req.method, url, body: h['content-type']?.includes('json') ? JSON.parse(body || 'null') : body, auth: h.authorization ?? null, key: h['x-goog-api-key'] ?? null, mask: h['x-goog-fieldmask'] ?? null, accept: h.accept === '*/*' ? null : (h.accept ?? null) /* fetch يكتبها حيث يسكت Guzzle */, type: h['content-type'] ?? null, agent: /Abaad/.test(h['user-agent'] ?? '') ? h['user-agent'] : null })
   const rule = rules.find((r) => url.includes(r.url) && (!r.method || r.method === req.method))
   if (!rule) { res.statusCode = 418; return res.end('no rule') }
   const r = rule.seq ? { ...rule, ...rule.seq[Math.min(rule.n++, rule.seq.length - 1)] } : rule

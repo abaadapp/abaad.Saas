@@ -19,9 +19,10 @@ const sh = (c, args, env = {}) => spawnSync(c, args, { cwd: POC, encoding: 'utf8
 const up = () => sh('bash', ['servers.sh', 'restart-node'], { PGOPTIONS: '-c enable_indexscan=off' })
 for (const [name, f, from] of M) if (!readFileSync(resolve(POC, f), 'utf8').includes(from)) { console.log('STALE', name); res.push('stale') }
 if (res.length) process.exit(2); if (only) { console.log(M.length, 'طفرة صالحة'); process.exit(0) }
-for (const [name, f, from, to, groups] of M) {
+const pick = process.argv.includes('--only') ? new RegExp(process.argv[process.argv.indexOf('--only') + 1]) : null // --only <نمط>: بعضُها باسمها
+for (const [name, f, from, to, groups] of M.filter((m) => !pick || pick.test(m[0]))) {
   const file = resolve(POC, f), src = readFileSync(file, 'utf8')
-  try { writeFileSync(file, src.replaceAll(from, to)); const boot = up(); const alive = /adonis 4\d\d|adonis 200/.test(boot.stdout); const r = sh('node', ['c2/http.mjs', '--quick', `--groups=${groups}`]); const m = /failed=(\d+)/.exec(r.stdout); res.push({ name, groups, booted: alive, killed: alive && r.status !== 0 && Number(m?.[1]) > 0, failed: Number(m?.[1] ?? -1) }) } finally { writeFileSync(file, src) }
+  try { writeFileSync(file, src.replaceAll(from, to)); const boot = up(); const alive = /adonis 4\d\d|adonis 200/.test(boot.stdout); const r = sh('node', ['c2/http.mjs', '--quick', '--bail', `--groups=${groups}`]); const m = /failed=(\d+)/.exec(r.stdout); res.push({ name, groups, booted: alive, killed: alive && r.status !== 0 && Number(m?.[1]) > 0, failed: Number(m?.[1] ?? -1) }) } finally { writeFileSync(file, src) }
   const x = res.at(-1); console.log(`${x.killed ? 'KILLED  ' : 'SURVIVED'} ${name} — ${x.failed} فحوص ساقطة (${groups})${x.booted ? '' : ' — لم يُقلع'}`)
 }
 up(); writeFileSync(resolve(POC, 'results/c2/mutants-http.json'), JSON.stringify(res, null, 1)); const left = res.filter((r) => !r.killed).length

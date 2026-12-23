@@ -62,6 +62,8 @@ $set(1, ['vat_enabled' => '1', 'vat_rate' => '5', 'vat_number' => 'OM1100000001'
 // باقةٌ فيها ميزات المؤسّسات كلّها لمتجر أ؛ متجر ب يبقى على باقته (ميزات المؤسّسات مقفلة عليه)
 $plan = App\Models\Plan::create(['name' => 'باقة C2 للمؤسّسات', 'code' => 'c2-ent', 'monthly_price' => 0, 'yearly_price' => 0, 'max_branches' => 9, 'max_employees' => 50, 'max_products' => 1000, 'features' => [], 'capabilities' => array_keys(App\Support\PlanFeatures::CAPABILITIES), 'color' => 'primary', 'is_popular' => false]);
 DB::table('businesses')->where('id', 1)->update(['plan_id' => $plan->id]); $A->refresh();
+// باقةٌ بلا «التقارير المتقدّمة» — يضع عليها c2/http.mjs متجر ب لحظةَ اختبار رفض التصدير ثمّ يعيده
+$basic = $plan->replicate(); $basic->forceFill(['name' => 'باقة C2 الأساسيّة', 'code' => 'c2-basic', 'capabilities' => array_values(array_diff(array_keys(App\Support\PlanFeatures::CAPABILITIES), ['reports_advanced']))])->save();
 $set(2, ['vat_enabled' => '0', 'pay_credit' => '1', 'pay_bank_transfer' => '1', 'pay_card' => '1']);
 foreach ([1, 2] as $bid) {
     Ledger::ensureSystemAccounts($bid);

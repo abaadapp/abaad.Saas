@@ -3,7 +3,7 @@
 | id | where it runs | branch (push only here) | owns (files / domain) |
 |---|---|---|---|
 | L-T5B | laptop | `migration/nodejs` | inventory, stock, expenses (purchases/suppliers/receipts → C11; products → C14); ALL shared code `server/app/t4/*`, `t2/`, `t3*/`, `t5*/`, `run-all.sh`, `servers.sh`, `setup.sh`, `env.sh` |
-| L-T11 | laptop | `migration/t11-whatsapp` | WhatsApp + Instagram (inbox, webhooks, integrations, campaigns, invoice send) — `server/app/t11*`, `t11/` |
+| L-T11 | laptop — STOPPED 2026-12-23, handed over to C16 | `migration/t11-whatsapp` (frozen) | — |
 | L-T12 | laptop | `migration/t12-platform` | `super-admin/*` platform panel except what C12 owns; platform shared Inertia props incl. the notification bell (`Demo::notificationFeed`, `Notifications::*`), `diffForHumans` — `server/app/t12*`, `t12/` |
 | L-FND | laptop | `migration/foundation` | generated tooling: `node-migration/manifest/*`, `node-migration/auto/*` |
 | C1 | cloud | `migration/c1-validation` | Laravel validation engine + messages (AR/EN), input normalisation middleware — `server/app/core/validation/*`, `c1/` |
@@ -21,6 +21,7 @@
 | C13 | cloud | `migration/integration` | integration and verification only: merges all branches on its own branch, wires hooks, full runs, strict counts, duplicate detection — `progress/INTEGRATION-REPORT.md`, `c13/` |
 | C14 | cloud | `migration/c14-products` | `/admin/products/*` (handed over from L-T5B on 2026-12-23) — `server/app/products/*`, `c14/` |
 | C15 | cloud | `migration/c15-pdf` | every PDF/print document: Blade views → HTML without PHP, HTML → PDF by headless Chromium, PDF routes of all sections — `server/app/pdf/*`, `server/resources/views/documents/*`, `c15/` |
+| C16 | cloud | `migration/c16-whatsapp` (from `migration/t11-whatsapp`) | WhatsApp + Instagram (inbox, webhooks, integrations, automation, campaigns, notices; Graph stub) — `server/app/t11*`, `t11/`, `c16/` (handed over from L-T11 on 2026-12-23) |
 
 Shared files nobody but the coordinator merges: `server/start/routes.ts`, `run-all.sh`, `README.md`. Workers add their own files (e.g. `server/start/routes_<id>.ts`, `<id>/run.sh`) and list the one-line hook they need in PROGRESS.
 

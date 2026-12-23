@@ -4,7 +4,7 @@ export default function (id) {
   const post = (path, body = {}, more) => ({ path: '/super-admin' + path, body, from: '/super-admin/documents', ...more }), put = (path, body = {}, more) => ({ ...post(path, body, more), method: 'PUT' })
   const en = "update users set locale = 'en'", who = { name: 'سعيد', phone: '93334445' }
   const issue = (name, tpl, body = {}, more = {}) => add(`doc/${name}`, post('/documents', { template_id: id['tpl_' + tpl], template_hash: id['hash_' + tpl], client: who, ...body }), more)
-  const setting = (k, v) => `insert into settings (business_id, key, value) values (null, '${k}', '${v}')`
+  const setting = (k, v) => `with gone as (delete from settings where business_id is null and key = '${k}' returning 1) insert into settings (business_id, key, value) select null, '${k}', '${v}' from (select count(*) from gone) g`
 
   // ── الإصدار ──
   issue('عقدٌ بباقة', 'contract', { plan_id: id.plan_pro, cycle: 'yearly', notes: ' ملاحظة ' }, W); issue('عقدٌ نصفُ سنويّ', 'contract', { plan_id: id.plan_basic, cycle: 'semiannual', term_starts_on: '2027-08-31' }, W); issue('عقدٌ شهريّ بنهايةٍ محدّدة', 'contract', { plan_id: id.plan_enterprise, term_starts_on: '2027-01-31', term_ends_on: '2027-02-05', days: 1 }, W)

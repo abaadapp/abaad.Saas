@@ -69,16 +69,17 @@ if (process.argv.includes('--plant')) {
     const defs = all.filter((d) => !d.steps.some((s) => s.parallel)), cover = new Map(), laravel = new Map()
     // ١) الأساس: كلُّ سيناريو بجولةٍ مرقّمة، فتُصفَّر الإصابات بينها
     let round = 0
+    const fallen = [] // لا يقتل طفرةً سيناريو لا ينجح بلا طفرة
     for (const d of defs) {
       writeFileSync(CTL, `0 ${++round}`); writeFileSync(HITS, '')
       const l = await side(L, d), m = await side(N, d), c = compare(d, structuredClone(l), m)
-      if (!c.ok) throw new Error('الأساس ساقط: ' + d.name + ' ' + JSON.stringify(c.diffs[0]).slice(0, 300))
+      if (!c.ok) { fallen.push(d); console.log('الأساس ساقط، فاستُبعد: ' + d.name + ' ' + JSON.stringify(c.diffs[0]).slice(0, 300)); continue }
       laravel.set(d, l); cover.set(d, new Set(readFileSync(HITS, 'utf8').split(',').filter(Boolean).map(Number)))
     }
     const cost = new Map(defs.map((d) => [d, d.steps.length]))
     table = []
     for (const m of plan.filter((p) => (wanted ? wanted.includes(p.id) : p.id % n === i - 1))) {
-      const mine = defs.filter((d) => cover.get(d).has(m.id)).sort((a, b) => cost.get(a) - cost.get(b))
+      const mine = defs.filter((d) => cover.get(d)?.has(m.id)).sort((a, b) => cost.get(a) - cost.get(b))
       const old = seen.get(keys.get(m.id))
       if (old && mine.length) { table.push({ ...m, state: 'killed', by: old.by, tried: 0, prior: true }); continue }
       let by = null, tried = 0

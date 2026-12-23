@@ -7,6 +7,7 @@ const Files = () => import('../app/platform_accounts/controllers/files.js')
 const Businesses = () => import('../app/platform_accounts/controllers/businesses.js')
 const Documents = () => import('../app/platform_accounts/controllers/documents.js')
 const Pages = () => import('../app/platform_accounts/controllers/pages.js')
+const Exports = () => import('../app/platform_accounts/controllers/exports.js')
 const Signup = () => import('../app/platform_accounts/controllers/signup.js')
 
 registerFromManifest({
@@ -52,7 +53,10 @@ registerFromManifest({
   'super-admin.businesses.invoice-addendum': [Files, 'invoiceAddendum'],
   'super-admin.businesses.addendum': [Files, 'addendum'],
   'super-admin.agreements.link': [Files, 'relink'],
+  'super-admin.businesses.xlsx': [Exports, 'businesses'],
+  'super-admin.invoices.xlsx': [Exports, 'invoices'],
   'super-admin.businesses.create': [Pages, 'createBusiness'],
+  'super-admin.businesses.show': [Pages, 'showBusiness'],
   'super-admin.businesses.edit': [Pages, 'editBusiness'],
   'super-admin.businesses.purges': [Pages, 'purges'],
   'super-admin.businesses.self-signups.index': [Pages, 'selfSignups'],

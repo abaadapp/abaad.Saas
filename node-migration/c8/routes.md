@@ -1,6 +1,6 @@
 # C8 — جدولُ المسارات (مولَّد: node c8/routes.mjs)
 
-94 مسارًا؛ المسجَّل في Node من هذا الفرع: 56. «الخدمات» أصنافُ app/Support المذكورةُ في جسم الدالّة وحده (مسحٌ نصّيّ: لا يتبع ما تستدعيه).
+94 مسارًا؛ المسجَّل في Node من هذا الفرع: 58. «الخدمات» أصنافُ app/Support المذكورةُ في جسم الدالّة وحده (مسحٌ نصّيّ: لا يتبع ما تستدعيه).
 
 | المسار | الاسم | الوسائط | المتحكّم | الخدمات | النوع | الحال |
 |---|---|---|---|---|---|---|
@@ -49,7 +49,7 @@
 | POST /admin/orders/{number}/boutique-checks | admin.orders.boutique-checks | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@boutiqueChecks | BoutiqueReturns، Permissions | كتابة | — |
 | POST /admin/orders/{number}/boutique-pieces | admin.orders.boutique-pieces | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@boutiquePieces | BoutiqueDues، Permissions | كتابة | — |
 | POST /admin/orders/{number}/boutique-returns | admin.orders.boutique-returns | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@boutiqueReturns | BoutiqueReturns، Permissions | كتابة · مال/مخزون | — |
-| GET /admin/orders/{number}/cancel-question | admin.orders.cancelQuestion | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@cancelQuestion | BoutiqueReturns، Permissions | قراءة | — |
+| GET /admin/orders/{number}/cancel-question | admin.orders.cancelQuestion | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@cancelQuestion | BoutiqueReturns، Permissions | قراءة | مسجَّل في Node |
 | POST /admin/orders/{number}/collect-on-delivery | admin.orders.collectOnDelivery | auth → export.tenant → tenant → business → panel → ability → plan | Admin\CollectOnDeliveryController@store | CollectOnDelivery، CustomerPayments، Permissions | كتابة · مال/مخزون | — |
 | POST /admin/orders/{number}/contact-recipient | admin.orders.contactRecipient | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderDetailController@contactRecipient | Activity، Demo | كتابة | مسجَّل في Node |
 | GET /admin/orders/{number}/delivery-note | admin.orders.deliveryNote | auth → export.tenant → tenant → business → panel → ability → plan | Admin\DocumentPrintController@delivery | DeliveryPaper | قراءة | — |
@@ -79,7 +79,7 @@
 | GET /admin/preparation/customer-invoices/{id}/sheet | admin.preparation.invoiceSheet | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@invoiceSheet | PrepSheet | قراءة · PDF | — |
 | GET /admin/preparation/customer-invoices/{id}/timeline | admin.preparation.invoiceTimeline | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@invoiceTimeline |  | قراءة | مسجَّل في Node |
 | GET /admin/preparation/{id}/gift-card | admin.preparation.giftcard | auth → export.tenant → tenant → business → panel → ability → plan | Admin\OrderAttachmentController@giftCard | PreparationScope | قراءة | مسجَّل في Node |
-| GET /admin/preparation/{number}/cancel-question | admin.preparation.cancelQuestion | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@cancelQuestion | BoutiqueReturns، Permissions | قراءة | — |
+| GET /admin/preparation/{number}/cancel-question | admin.preparation.cancelQuestion | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@cancelQuestion | BoutiqueReturns، Permissions | قراءة | مسجَّل في Node |
 | POST /admin/preparation/{number}/check | admin.preparation.check | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@check | PrepChecklist | كتابة | مسجَّل في Node |
 | GET /admin/preparation/{number}/delivery-note | admin.preparation.deliveryNote | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@deliveryNote | DeliveryPaper | قراءة | — |
 | GET /admin/preparation/{number}/delivery-note/thermal | admin.preparation.deliveryNoteThermal | auth → export.tenant → tenant → business → panel → ability → plan | Admin\PreparationController@deliveryNoteThermal | DeliveryPaper | قراءة · PDF | — |

@@ -61,6 +61,8 @@ export default class OrdersController {
   ordersStatus = behind(transition.status)
   ordersDestroy = behind(transition.destroy)
   preparationMove = behind(transition.move)
+  ordersQuestion = behind(transition.pageQuestion)
+  preparationQuestion = behind(transition.boardQuestion)
 
   preparationIndex = behind(preparation.index)
   preparationCheck = behind(preparation.check)

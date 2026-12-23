@@ -336,7 +336,7 @@ export default [
   ["support/cancel.ts", "if (filed !== null)", "if (false)", "cancel/والإقرارُ مقدَّم"],
   ["support/cancel.ts", "if (order.status === CANCELLED) return false", "", "cancel/حذفُ cancelled"],
   ["support/cancel.ts", "if (why !== null) throw new Refused(why)", "", "cancel/بفاتورةٍ لا تتّسع"],
-  ["support/cancel.ts", "if (boutique || (await", "if ((await", "cancel/وفيه قطعةُ"],
+  ["support/cancel.ts", "boutique_policy is not null", "false", "cancel/وفيه قطعةُ"],
   ["support/cancel.ts", "and used_count > 0`", "`", "cancel/والكوبونُ صفر"],
   ["support/cancel.ts", "  await tx.query('delete from coupon_redemptions where order_id = $1', [order.id])\n", "", "cancel/حذفُ s-box"],
   ["support/cancel.ts", "and deleted_at is null',\n      [order.business_id, order.customer_id]", "',\n      [order.business_id, order.customer_id]", "cancel/والعميلُ محذوف"],
@@ -363,4 +363,8 @@ export default [
   ["support/line_stock.ts", "        note: s.number,\n", "", "cancel/حذفُ s-rich"],
   ["support/line_stock.ts", "type: CORRECTION, correction: true", "type: CORRECTION", "cancel/بلا فرع"],
   [G, "if (reply.stream && c.http.request.header('x-inertia')) return { back: true }", '', 'export/بطلب,file/الطلب بطلب'],
+  ['transition.ts', '|| order.left_shop_at !== null', '', 'question/خرج'],
+  ['transition.ts', 'left_shop: !cancelled && left', 'left_shop: left', 'question/خرج ثمّ أُلغي'],
+  ['transition.ts', '  if (!P.may(c.user, MAY_CANCEL)) throw new Abort(403)\n}', '}', 'question/بلا,question/اللوحة بلا'],
+  ['transition.ts', 'return question(await preparable(c))', 'return question(await findOrder(c))', 'question/ما لا'],
 ]

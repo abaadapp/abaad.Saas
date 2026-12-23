@@ -12,7 +12,7 @@ import { db } from '../t4/env.js'
 import { C } from './constants.js'
 import { preparable } from './preparation.js'
 import { notFor } from './support/board.js'
-import { cancelOrder, refusalOf } from './support/cancel.js'
+import { cancelOrder, refusalOf, withBoutique } from './support/cancel.js'
 import { findOrder, type Row } from './support/order.js'
 
 const MAY_CANCEL = 'preparation.cancel'
@@ -139,4 +139,26 @@ export async function destroy(c: Ctx, request: LaravelRequest): Promise<Reply> {
     return refused('order', error)
   }
   return back({ msg: c.t('حُذفت البيعة — أُلغي أثرها المالي وعاد المخزون'), type: 'success' })
+}
+
+/** BoutiqueReturns::cancelQuestion — ما يُسأل عنه قبل الإلغاء: قطعُ البوتيك وحدها، فإن خلا منها فلا سؤال */
+async function question(order: Row): Promise<Reply> {
+  const cancelled = order.status === CANCELLED
+  if (!cancelled && (await withBoutique(db, Number(order.id))))
+    throw new NotPorted('BoutiqueReturns::cancelQuestion with boutique pieces')
+  const left = (C.STATUS.LEFT_SHOP as string[]).includes(order.status) || order.left_shop_at !== null
+  return {
+    json: { pieces: [], lines: [], unsettled: [], maybe_left: [], left_shop: !cancelled && left },
+  }
+}
+const mayAsk = (c: Ctx): void => {
+  if (!P.may(c.user, MAY_CANCEL)) throw new Abort(403)
+}
+export async function pageQuestion(c: Ctx): Promise<Reply> {
+  mayAsk(c)
+  return question(await findOrder(c))
+}
+export async function boardQuestion(c: Ctx): Promise<Reply> {
+  mayAsk(c)
+  return question(await preparable(c))
 }

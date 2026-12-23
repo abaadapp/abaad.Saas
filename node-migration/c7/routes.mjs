@@ -18,7 +18,7 @@ let out = '# مسارات C7 — مولَّد من `c7/routes.mjs`، لا يُح
 // ما لم يُسجَّل يبقى عند Laravel، وسببُه
 const WAITS = {
   'admin.finance.xlsx': 'منقولٌ في C2 (`routes_c2.ts`)', 'admin.finance.pdf': 'PDF (قرار المالك)', 'admin.finance.customerStatement.pdf': 'PDF (قرار المالك)',
-  'admin.finance.paymentLinks': 'ينتظر `PaymentLinks` من C6', 'admin.finance.paymentLinks.store': 'ينتظر `PaymentLinks` من C6', 'admin.finance.paymentLinks.cancel': 'ينتظر `PaymentLinks` من C6',
+  'admin.finance.paymentLinks.store': 'ينتظر عميلَ Paymob من C6', 'admin.finance.paymentLinks.cancel': 'ينتظر عميلَ Paymob من C6',
   'admin.finance.customerBill': 'ينتظر `CustomerInvoices::issue` من C6', 'admin.finance.transactionPaper': 'ينتظر ورقة البيع (`PdfController::saleHtml`، Blade)',
 }
 const n = {}

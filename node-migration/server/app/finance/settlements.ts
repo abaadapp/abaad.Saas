@@ -1,9 +1,13 @@
-/** C7 — تسوياتُ Paymob وفواتيرُ العميل المفتوحة: Admin\Finance\PaymentLinkController بلا روابط الدفع نفسها (PaymentLinks عند C6) */
+/** C7 — شاشةُ روابط الدفع وتسوياتُ Paymob وفواتيرُ العميل المفتوحة: Admin\Finance\PaymentLinkController بلا إنشاء الرابط وإلغائه (عميلُ Paymob عند C6) */
 import * as rules from '../core/validation/generated/admin_finance_payment_link_controller.js'
 import { ValidationException } from '../core/validation/index.js'
+import { trim } from '../core/validation/php.js'
 import { num, type Row } from '../console/ctx.js'
 import type { Reply } from '../settings/http.js'
-import { findOrFail, id, query, runtimeMessage, toast, type F } from './core.js'
+import { PAYMOB_SETTLE } from './constants.js'
+import { findOrFail, given, id, query, runtimeMessage, toast, type F } from './core.js'
+import { displayName } from './support/bank.js'
+import * as Links from './support/payment_links.js'
 import * as S from './support/paymob_settlements.js'
 import { openInvoices } from './support/receivables.js'
 
@@ -25,6 +29,32 @@ async function orToast(step: () => Promise<Reply>): Promise<Reply> {
 }
 const own = (f: F) => findOrFail(f, 'PaymobSettlement', id(f))
 
+export async function links(f: F): Promise<Reply> {
+  const { x, bid } = f
+  const asked = query(f, 'status') ?? ''
+  const status = Links.STATUSES.includes(asked) ? asked : null
+  const panel = await Links.links(f, status)
+  const counts = await x.q(`select status, count(*) as n from customer_payment_links where business_id = $1 and status != 'failed' group by status`, [bid])
+  const page = await S.candidatesPage(f)
+  return {
+    page: 'Admin/Finance/PaymentLinks',
+    props: {
+      ...panel,
+      status,
+      counts: counts.length ? Object.fromEntries(counts.map((r) => [r.status, Number(r.n)])) : [],
+      customers: (await x.q('select id, name, phone from customers where business_id = $1 and deleted_at is null order by name asc limit 1000', [bid])).map((c) => ({ value: String(c.id), label: trim(c.name + (given(c.phone) ? ' — ' + c.phone : '')) })),
+      clearing: await S.clearing(f),
+      payouts: page.rows,
+      payouts_next: page.next,
+      payouts_waiting: await S.waiting(f),
+      payouts_chunk: S.CHUNK,
+      payouts_paused: S.paused(),
+      may_settle: f.may(PAYMOB_SETTLE),
+      settlements: await S.panel(f),
+      bankAccounts: (await x.q('select * from bank_accounts where business_id = $1 and active = true order by is_primary desc, id asc', [bid])).map((a) => ({ value: String(a.id), label: displayName(x, a) })),
+    },
+  }
+}
 export async function candidates(f: F): Promise<Reply> {
   const page = await S.candidatesPage(f, query(f, 'after') || null)
   return { json: { payouts: page.rows, next: page.next } }

@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process'
+import { resolve } from 'node:path'
 // C7 — قراءاتٌ على عالَمٍ تُجهَّز صفوفُه على الجانبين: كلُّ فرعٍ في «ما لم يُحصَّل» والمستحقّات والحركات والشيكات والملخّص، بفرعٍ في الجلسة وبصلاحيّاتٍ تُنزَع واحدةً واحدة
 const step = (method, path, body, o = {}) => ({ method, path, body, referer: '/admin/finance', ...o }), get = (path) => step('GET', path)
 const lit = (v) => (v === null ? 'null' : typeof v === 'string' && v.startsWith('@') ? v.slice(1) : typeof v === 'string' ? `'${v.replace(/'/g, "''")}'` : String(v))
@@ -72,8 +74,18 @@ const T = `${F}/transactions`, C = `${F}/cheques`, clear = (id, b = {}) => step(
 const cheques = [...uncollected, ...ins('customer_payments', { business_id: 1, customer_id: 2, method: 'شيك', cheque_status: 'تحت التحصيل', occurred_at: '2026-12-01', ...at }, ...[-1, 0, 7, 8].flatMap((n, i) => [0, 1].map((k) => ({ id: 960 + i * 2 + k, number: `V-Q${n}-${k}`, amount: i + 1, cheque_due_at: day(n) }))), { id: 970, number: 'V-Qx', amount: 3, cheque_due_at: day(-1), customer_id: 4 }),
   ...entries({ id: 921, v: 7, source: 'تحصيل عميل', sourceable_type: PAYMENT, sourceable_id: 902, entry_date: '2026-12-12' }, { id: 922, v: 7, source: 'تحصيل عميل', sourceable_type: PAYMENT, sourceable_id: 902, entry_date: '2026-12-13' }), ...ins('transactions', trx, { id: 921, reference: 'V-T21', kind: 'customer_collection', type: 'دخل', customer_payment_id: 903 })]
 const english = `update users set locale = 'en' where email = 'admin_a@poc.test'`
+// ── روابطُ الدفع: مفاتيحُ Paymob اصطناعيّةٌ يشفّرها Laravel بمفتاح نسخته
+const [key, blank] = JSON.parse(execFileSync('php', ['-r', `require '${resolve(import.meta.dirname, '../../t4/boot.php')}'; echo json_encode([encrypt('synthetic', false), encrypt(' ', false)]);`], { encoding: 'utf8' }))
+const paymob = (o = {}) => [`delete from payment_gateways where business_id = 1`, ...ins('payment_gateways', at, { business_id: 1, provider: 'paymob', active: true, mode: 'test', public_key: 'pk', card_integration_id: '1', secret_key: key, hmac_secret: key, api_key: key, ...o })]
+const links = [...uncollected, ...ins('customer_payment_links', { ...link, currency: 'OMR', short_url: 'https://example.test/x', error: 'خطأٌ محفوظ', description: 'وصف' },
+  { id: 931, reference: 'V-L931', amount: 1, meta: '{"extra_transactions":["9"]}', status: 'paid', customer_payment_id: 901 }, { id: 932, reference: 'V-L932', amount: 1, meta: '{"provider_refund":"voided"}', status: 'paid' }, { id: 933, reference: 'V-L933', amount: 1, meta: '{"provider_refunds":{"5":100}}' }, { id: 934, reference: 'V-L934', amount: 1, meta: '{"excess":0.25,"extra_transactions":[],"provider_refunds":[]}' },
+  { id: 935, reference: 'V-L935', amount: 1, meta: '{"excess":0.0005,"provider_refund":" "}' }, { id: 936, reference: 'V-L936', amount: 1, status: 'failed' }, { id: 937, reference: 'V-L937', amount: 1, status: 'expired', customer_id: 4 }, { id: 938, reference: 'V-L938', amount: 1, business_id: 2, customer_id: 6, expires_at: '2026-12-01 00:00:00' })]
+const L = `${F}/payment-links`
 
 export default [
+  S('روابط', [...links, ...paymob()], get(L), get(`${L}?status=pending`), get(`${L}?status=expired`), get(`${L}?status=failed`)), S('روابط/بلا-روابط', [`delete from paymob_settlement_items`, `delete from customer_payment_links`], get(L)),
+  ...[['بلا-بوّابة', { active: false }], ['وضعٌ-غريب', { mode: 'x' }], ['بلا-مفتاحٍ-عامّ', { public_key: ' ' }], ['بلا-بطاقة', { card_integration_id: null }], ['بلا-سرّ', { secret_key: null }], ['سرٌّ-فارغ', { hmac_secret: blank }], ['بلا-مفتاح-روابط', { api_key: null }], ['حيّ', { mode: 'live' }]].map(([n, o]) => S(`روابط/بوّابة-${n}`, paymob(o), get(L))),
+  ...[['finance'], ['finance', 'customerPayment.create'], ['finance', 'paymentLink.create'], ['finance', 'paymob.settle'], ['finance', 'integrations']].map((keys) => as('accountant_a', S(`روابط/صلاحيّات-${keys.join('+')}`, only(keys), get(L)))),
   S('المستحقّات', dues, get(`${F}/dues`), get(`${F}/summary`)), S('المستحقّات/بالإنجليزيّة', [...dues, english], get(`${F}/dues`)), as('accountant_a', S('المستحقّات', [...dues, ...only(['finance'])], get(`${F}/dues`), get(`${F}/summary`))),
   S('الملخّص/حدودُ-المدى', [...paidBills, ...collected], ...['', '?period=month&month=2026-12', '?period=month&month=2026-11', '?period=custom&from=2026-12-01&to=2026-12-01', '?period=custom&from=2026-11-30&to=2026-11-30', '?range=all'].map((r) => get(`${F}/summary${r}`))),
   S('الملخّص/تكلفةُ-المبيع', [...uncollected, ...ins('order_items', at, { order_id: 901, name: 'باقة', quantity: 2, price: 5, cost: 1.505, total: 10 })], get(`${F}/summary`), get(`${F}/summary?range=year`)),

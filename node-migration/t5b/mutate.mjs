@@ -37,8 +37,10 @@ const MUTANTS = [
   // ── الصلاحيّات والدخول ──
   M('p01', 't5b/kit.ts', 'if (mayAction && !may(user, mayAction)) return', 'if (false) return', ['P'], 'the may: permission check of the route group is dropped'),
   M('p02', 't5b/kit.ts', "if (Object.hasOwn(session, 'impersonator_id')) return", 'if (false) return', ['P', 'A'], 'a support (impersonation) session is not refused'),
-  M('p03', 't5b/product.ts', "if (nq !== old && !may(e.user, 'stock.adjust'))", 'if (false)', ['R'], 'quick edit changes the quantity without stock.adjust'),
-  M('p04', 't5b/product.ts', "if (intOf(data.quantity) !== oldQty && !may(e.user, 'stock.adjust'))", 'if (false)', ['R'], 'the product form changes the quantity without stock.adjust'),
+  M('p03', 't5b/product.ts', "if (nq !== old && !may(e.user, 'stock.adjust'))", 'if (false)', ['PQ', 'R'], 'quick edit changes the quantity without stock.adjust'),
+  M('p04', 't5b/product.ts', "if (intOf(data.quantity) !== oldQty && !may(e.user, 'stock.adjust'))", 'if (false)', ['PQ', 'R'], 'the product form changes the quantity without stock.adjust'),
+  M('q01', 't5b/product.ts', "if (nq !== old && !may(e.user, 'stock.adjust'))", 'if (false)', ['PQ'], 'quick edit changes the quantity without stock.adjust'),
+  M('q02', 't5b/product.ts', "if (intOf(data.quantity) !== oldQty && !may(e.user, 'stock.adjust'))", 'if (false)', ['PQ'], 'the product form changes the quantity without stock.adjust'),
   // ── عزل المتجر والفرع ──
   M('t01', 't5b/inventory.ts', "'select id, name from branches where business_id = $1 and id = $2 and deleted_at is null'", "'select id, name from branches where business_id = $1 and id = $2 and deleted_at is null or id = $2'", ['P', 'A'], 'a branch of another shop is accepted'),
   M('t02', 't5b/inventory.ts', "`select * from products where business_id = $1 and id = $2${withTrashed ? '' : ' and deleted_at is null'}`", "`select * from products where id = $2 or business_id = $1${withTrashed ? '' : ' and deleted_at is null'}`", ['P', 'A'], 'a product of another shop is found'),

@@ -1,4 +1,5 @@
 /** C6 — ما لا يحتاج طلبًا ولا قاعدة: الأخطاءُ المعروضة، والفراغُ كما تراه PHP، والتقريب، والبحثُ المطويّ (تُطابَق بمتّجهات PHP في c6/vectors.mjs) */
+import { createHash } from 'node:crypto'
 import { digits, round3 } from '../t3/money.js'
 import { phpTrim } from '../t5/php.js'
 
@@ -10,6 +11,19 @@ export class Missing extends Refused {
     super(`No query results for model [App\\Models\\${model}]${id === undefined ? '.' : ' ' + id}`)
   }
 }
+/** ‎ValidationException::withMessages‎ من الخدمة: يحمل حقلَه، ولا يلتقطه ‎catch (RuntimeException)‎ */
+export class Invalid extends Error {
+  constructor(readonly field: string, message: string) {
+    super(message)
+  }
+}
+/** ‎BooksPeriod::fit‎ — يُقصَّر الرأسُ لا الذيل */
+export const fit = (head: string, tail: string | null): string => {
+  const end = tail ? ' — ' + tail : ''
+  return [...[...head].slice(0, Math.max(0, 255 - [...end].length)).join('') + end].slice(0, 255).join('')
+}
+/** ‎hash('sha256', json_encode($v, JSON_UNESCAPED_UNICODE))‎ */
+export const sha = (v: unknown): string => createHash('sha256').update(JSON.stringify(v).replace(/\//g, '\\/').replace(/[\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16))).digest('hex')
 export const blank = (v: unknown): boolean => v === null || v === undefined || (typeof v === 'string' && phpTrim(v) === '')
 export const filled = (v: unknown): boolean => !blank(v)
 /** ‎empty()‎ */

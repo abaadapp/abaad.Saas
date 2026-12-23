@@ -6,6 +6,7 @@ import { resolve } from 'node:path'
 import { q, db, jarOf, fetchPage, L, N } from '../auto/lib.mjs'
 import * as state from '../auto/state.mjs'
 import { OUT, POC } from './lib.mjs'
+import { start, stop } from './stub.mjs'
 export { q, db, jarOf, fetchPage, L, N, state }
 
 const copy = resolve(OUT, 'original.mjs')
@@ -15,9 +16,13 @@ const original = await import(copy)
 /** فاعلون بصلاحيّةٍ واحدةٍ أو بلا الفعل المطلوب — المتجر 1 ما لم يُذكر */
 const PEOPLE = [
   ['c6_view', { permissions: ['orders'], permissions_known: '2027-01' }],
-  ['c6_issue', { permissions: ['orders', 'customer_invoice.issue', 'customer_payment.create'], permissions_known: '2027-01' }],
+  ['c6_issue', { permissions: ['orders', 'finance', 'customerInvoice.issue', 'customerPayment.create'], permissions_known: '2027-01' }],
   ['c6_none', { permissions: ['customers', 'inventory', 'dashboard'], permissions_known: '2027-01' }],
   ['c6_finance', { permissions: ['finance'], permissions_known: '2027-01' }],
+  // الاعتمادُ الثنائيّ: من يطلب ولا يعتمد، ومن يعتمد ولا يطلب، ومن يرى السجلّ
+  ['c6_asks', { permissions: ['orders', 'finance', 'customerInvoice.issue', 'customerInvoice.cancel', 'customerCreditNote.create', 'customerInvoice.editIssued'], permissions_known: '2027-01' }],
+  ['c6_approves', { permissions: ['orders', 'financialCorrection.approve'], permissions_known: '2027-01' }],
+  ['c6_history', { permissions: ['orders', 'customerInvoice.history'], permissions_known: '2027-01' }],
   ['c6_nobiz', { business_id: null }],
 ]
 /** معرّفاتُ البذور: id.invoice.late … وid.user.c6_view */
@@ -34,6 +39,9 @@ async function seed() {
   const [me] = await q("select password from users where email = 'admin_a@poc.test'")
   const born = '2026-02-03 04:05:06'
   for (const [key, extra] of PEOPLE) await put('users', { business_id: 1, name: `موظف ${key}`, email: `${key}@poc.test`, role: 'cashier', status: 'نشط', password: me.password, created_at: born, updated_at: born, ...extra })
+  // المعرّفُ الذي سيأخذه أوّلُ طلبٍ وأوّلُ تصحيحٍ يُنشأ داخل سيناريو
+  id.nextOrder = Number((await q("select nextval('orders_id_seq') as n"))[0].n) + 1
+  id.nextFix = Math.max(...Object.values(id.fix)) + 1
   for (const r of await q("select id, email from users where email like '%@poc.test'")) id.user[r.email.replace('@poc.test', '')] = Number(r.id)
 }
 
@@ -68,6 +76,7 @@ export async function world(actors, work) {
     await original.dropBaseline()
     console.log('# استُعيدت القاعدة من تشغيلٍ لم يكتمل')
   }
+  await start()
   await original.createBaseline()
   try {
     await seed()
@@ -79,5 +88,6 @@ export async function world(actors, work) {
     await original.dropBaseline()
     await state.dropBaseline()
     await db.end()
+    await stop()
   }
 }

@@ -30,6 +30,29 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.deliveryNotes.store': [C, 'deliveriesStore'],
   'admin.deliveryNotes.cancel': [C, 'deliveriesCancel'],
   'admin.deliveryNotes.pdf': [C, 'deliveriesPdf'],
+
+  'admin.customerPayments.store': [C, 'paymentsStore'],
+  'admin.customerPayments.cancel': [C, 'paymentsCancel'],
+  'admin.customerPayments.pdf': [C, 'paymentsPdf'],
+
+  // «corrections» قبل «{id}»
+  'admin.customerInvoices.corrections.index': [C, 'correctionsIndex'],
+  'admin.customerInvoices.corrections.approve': [C, 'correctionsApprove'],
+  'admin.customerInvoices.corrections.reject': [C, 'correctionsReject'],
+  'admin.customerInvoices.corrections.withdraw': [C, 'correctionsWithdraw'],
+  'admin.customerInvoices.index': [C, 'invoicesIndex'],
+  'admin.customerInvoices.storeCustomer': [C, 'invoicesStoreCustomer'],
+  'admin.customerInvoices.defaultCustomer': [C, 'invoicesDefaultCustomer'],
+  'admin.customerInvoices.creditNotes.order': [C, 'creditNoteOrder'],
+  'admin.customerInvoices.issue': [C, 'invoicesIssue'],
+  'admin.customerInvoices.cancel': [C, 'invoicesCancel'],
+  'admin.customerInvoices.creditNote': [C, 'invoicesCreditNote'],
+
+  'admin.customerInvoices.paymentLink': [C, 'invoicesPaymentLink'],
+  'admin.customers.paymentLink': [C, 'customersPaymentLink'],
+  'admin.integrations.paymob': [C, 'paymobShow'],
+  'admin.integrations.paymob.save': [C, 'paymobSave'],
+  'webhooks.paymob': [C, 'paymobWebhook'],
 }
 registerFromManifest(ROUTES)
 

@@ -1,10 +1,15 @@
 /** C6 — ‎Ledger::reverse‎: عكسُ قيدٍ حيٍّ بقيدٍ جديد، فوق ترحيل C3 */
 import { now, stamp } from '../console/clock.js'
-import { account, assertOpen, bankLeaf, ClosedPeriod, LedgerRefused, post, type Line } from '../console/support/ledger.js'
+import { assertOpen, bankLeaf, ClosedPeriod, LedgerRefused, post as postOnce, type Line } from '../console/support/ledger.js'
 import type { DateTime } from '../console/clock.js'
-import { num, type Books, type Row } from './kit.js'
+import { num, Refused, type Books, type Row } from './kit.js'
 
-export { account, assertOpen, bankLeaf, ClosedPeriod, LedgerRefused, post, type Line }
+export { assertOpen, bankLeaf, ClosedPeriod, LedgerRefused, type Line }
+/** ‎Ledger::post‎ — والقيدُ غيرُ المتوازن RuntimeException في Laravel يلتقطها المتحكّم، وفي نقل C3 خطأٌ عامّ */
+export const post: typeof postOnce = (x, a) =>
+  postOnce(x, a).catch((e) => {
+    throw Object.getPrototypeOf(e) === Error.prototype ? new Refused(e.message) : e
+  })
 const cut = (s: string, n: number) => [...s].slice(0, n).join('')
 
 /** القيدُ الحيُّ لمستند — ‎whereNull('reversed_at')‎ */

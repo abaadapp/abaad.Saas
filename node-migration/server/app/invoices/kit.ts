@@ -3,7 +3,7 @@
  * الدفترُ والمعاملاتُ المتداخلة من سياق C3 (`console/ctx.ts`)، والبابُ والردُّ من C4 (`settings/http.ts`).
  */
 import type { PoolClient } from 'pg'
-import type { LaravelRequest } from '../core/validation/index.js'
+import { ValidationException, type LaravelRequest } from '../core/validation/index.js'
 import { isArr, toJs } from '../core/validation/php.js'
 import { carbonParse, formatTime } from '../core/validation/timelib.js'
 import { Ctx as Books, num, type Row } from '../console/ctx.js'
@@ -13,9 +13,9 @@ import { NotPorted } from '../t3/sale.js'
 import { db } from '../t4/env.js'
 import { logActivity } from '../settings/activity.js'
 import { Abort, type Ctx, type Handler, type Reply } from '../settings/http.js'
-import { LedgerRefused } from '../console/support/ledger.js'
+import { ClosedPeriod, LedgerRefused } from '../console/support/ledger.js'
 
-import { Missing, Refused, wordsOf } from './pure.js'
+import { Invalid, Missing, Refused, wordsOf } from './pure.js'
 
 export * from './pure.js'
 export { Books, num, round3, NotPorted, type Row, type Ctx, type Reply, type LaravelRequest }
@@ -33,7 +33,7 @@ export type Api = {
   request: LaravelRequest
   /** ‎__()‎ */
   t: Ctx['t']
-  log: (action: string, description: string, subjectId: number, subjectType: string) => Promise<void>
+  log: (action: string, description: string, subjectId?: number, subjectType?: string) => Promise<void>
 }
 /** جداولُ لا يسمعها ختمُ المتجر (‎LiveStamp::QUIET‎) ممّا يكتبه هذا القسم */
 const QUIET = new Set(['sessions', 'cache', 'cache_locks', 'jobs', 'print_jobs'])
@@ -61,21 +61,33 @@ export const action =
       return await work({ c, x: new Heard(client, c), bid: c.bid, request, t: c.t, log })
     } catch (e) {
       if (e instanceof Missing) throw new Abort(404, e.message)
+      // فترةٌ أو تاريخٌ لا يُقرأ: حالةُ Laravel ورسالتُه، بلا صفحة إطاره
+      if (e instanceof Abort && ![403, 404, 419].includes(e.status)) return { json: { message: e.message }, status: e.status }
+      if (e instanceof Invalid) throw ValidationException.withMessages({ [e.field]: e.message }, c.locale)
+      // ‎ClosedPeriod::render‎
+      if (e instanceof ClosedPeriod) {
+        if (request.expectsJson()) return { json: { message: e.message, errors: { period: [e.message] } }, status: 422 }
+        return { back: true, errors: { period: e.message }, input: false, toast: { msg: e.message, type: 'danger' } }
+      }
       throw e
     } finally {
       client.release()
     }
   }
+/**
+ * رسالةُ ما يلتقطه ‎catch (RuntimeException)‎ في Laravel، أو null لما لا يلتقطه. خطأُ القاعدة QueryException منه (نصُّه في LARAVEL-DIFFERENCES ج٦-١)،
+ * و‎abort()‎ كذلك: HttpException من RuntimeException فرسالتُها (الفارغةُ غالبًا) تحت الحقل.
+ */
+export const refusal = (e: unknown): string | null =>
+  e instanceof Refused || e instanceof LedgerRefused || e instanceof Abort || /^[0-9A-Z]{5}$/.test(String((e as any)?.code)) ? (e as Error).message : null
 /** ‎try { … } catch (RuntimeException $e) { return back()->withErrors([$field => $e->getMessage()]) }‎ */
 export async function guarded(field: string, work: () => Promise<Reply>): Promise<Reply> {
   try {
     return await work()
   } catch (e) {
-    // خطأُ القاعدة QueryException، وهي RuntimeException: يردّه Laravel تحت الحقل كذلك (نصُّه في LARAVEL-DIFFERENCES ج٦-١)
-    // و‎abort()‎ داخل try كذلك: HttpException من RuntimeException، فرسالتُها (الفارغةُ غالبًا) تحت الحقل
-    if (e instanceof Refused || e instanceof LedgerRefused || e instanceof Abort || typeof (e as any)?.code === 'string' && /^[0-9A-Z]{5}$/.test((e as any).code))
-      return { back: true, errors: { [field]: (e as Error).message }, input: false }
-    throw e
+    const message = refusal(e)
+    if (message === null) throw e
+    return { back: true, errors: { [field]: message }, input: false }
   }
 }
 

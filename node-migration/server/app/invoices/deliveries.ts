@@ -9,7 +9,6 @@ import { ensureAllocated, lockShelves, move } from './stock.js'
 
 const DELIVERED = 'مُسلَّم', CANCELLED = 'ملغى', MOVEMENT = 'تسليم فاتورة'
 const MODEL = 'App\\Models\\DeliveryNote', SOURCE = 'delivery_note'
-const NEAR = 0.0005
 
 export const index = action(async (a) => {
   const [p, values] = binds()
@@ -70,12 +69,12 @@ async function deliver(a: Api, invoice: Row, items: Row[], wanted: Map<number, n
     for (const [id, n] of wanted) {
       const item = byId.get(id)
       if (!item) throw new Refused(x.__('هذا البند ليس من بنود الفاتورة.'))
-      if (n - left.get(id)! > NEAR) throw new Refused(x.__('«:item»: الباقي للتسليم :left فقط.', { item: item.description, left: qty(left.get(id)!) }))
+      if (n > left.get(id)!) throw new Refused(x.__('«:item»: الباقي للتسليم :left فقط.', { item: item.description, left: qty(left.get(id)!) }))
       const product = shelved(item)
       if (!product) continue
-      if (Math.abs(n - Math.round(n)) > NEAR) throw new Refused(x.__('«:item» يُعدّ في المخزون بالوحدة الكاملة — اكتب كميةً صحيحة.', { item: item.description }))
+      if (!Number.isInteger(n)) throw new Refused(x.__('«:item» يُعدّ في المخزون بالوحدة الكاملة — اكتب كميةً صحيحة.', { item: item.description }))
       const have = await onShelf(x, bid, branchId, product)
-      if (have < Math.round(n)) throw new Refused(x.__('«:item»: المتاح في المخزن :have فقط.', { item: item.description, have }))
+      if (have < n) throw new Refused(x.__('«:item»: المتاح في المخزن :have فقط.', { item: item.description, have }))
     }
     const number = await x.tx(() => nextNumber(x, bid, 'delivery_notes', 'DN-'))
     const note = await x.insert('delivery_notes', {
@@ -90,7 +89,7 @@ async function deliver(a: Api, invoice: Row, items: Row[], wanted: Map<number, n
       await x.insert('delivery_note_items', { delivery_note_id: note.id, product_id: item.product_id, customer_invoice_item_id: id, name: item.description, quantity: n })
       const product = shelved(item)
       if (!product) continue
-      deltas.set(product.id, (deltas.get(product.id) ?? 0) - Math.round(n))
+      deltas.set(product.id, (deltas.get(product.id) ?? 0) - n)
       cost += round3(n * num(product.cost))
     }
     await move(x, { bid, branchId, deltas, type: MOVEMENT, employee: user.name, note: `${number} — ${invoice.number}`, source: { type: SOURCE, id: note.id, event: 'deliver' } })
@@ -127,7 +126,6 @@ export const cancel = action(async (a) => {
   const note = await x.one('select * from delivery_notes where business_id = $1 and customer_invoice_id is not null and id = $2', [bid, key(c.http.params.id)])
   if (!note) throw new Missing('DeliveryNote')
   const said = done(a.t('أُلغيت مذكّرة التسليم وعادت البضاعة إلى المخزن'))
-  if (note.status === CANCELLED) return said
   await x.tx(async () => {
     await lockShelves(x, bid, (await x.q('select product_id from delivery_note_items where delivery_note_id = $1', [note.id])).map((i) => i.product_id))
     const locked = (await x.one('select * from delivery_notes where id = $1 for update', [note.id]))!

@@ -73,6 +73,8 @@ export async function serviceVectors() {
     const F = await filtersOf(bid), accts = await col("select id from accounts where business_id = $1 and type = 'مصروف' order by id", [bid])
     for (const f of F.costs) for (const p of [{ range: 'year' }, { period: 'custom', from: '2024-12-01', to: '2026-12-31' }]) for (const page of [1, 2, 99, 0]) out.push({ op: 'drill', bid, email, locale: out.length % 2 ? 'en' : 'ar', query: { ...p, ...f }, page, account_id: page === 1 ? null : Number(pickOf(accts)) })
     for (const f of F.waste) for (const p of periods(1)) out.push({ op: 'insights', bid, email, locale: out.length % 2 ? 'en' : 'ar', query: { ...p, ...f } })
+    // عتباتُ الرؤى (5 و25% و40%) في أشهر 2024
+    if (bid === 1) for (const month of ['2024-07', '2024-08', '2024-09', '2024-10', '2024-11']) for (const locale of ['ar', 'en']) out.push({ op: 'insights', bid, email, locale, query: { period: 'month', month } })
     for (const locale of ['ar', 'en']) out.push({ op: 'suspicious', bid, email, locale })
   }
   return out

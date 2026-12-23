@@ -5,8 +5,8 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 const REPO = resolve(import.meta.dirname, '../..')
 const routes = JSON.parse(readFileSync(resolve(REPO, 'node-migration/manifest/routes.json'), 'utf8')).routes
-const MINE = /^\/(admin\/(customer-invoices|customer-payments|quotations|delivery-notes|projects)(\/|$)|admin\/integrations\/paymob$|(pi|q|quote|sign|r)\/|webhooks\/paymob$)/
-const NEAR = /^\/admin\/customers\/\{id\}\/payment-link$|^\/admin\/finance\/(payment-links|paymob)/
+const MINE = /^\/(admin\/(customer-invoices|customer-payments|quotations|delivery-notes|projects)(\/|$)|admin\/integrations\/paymob$|(pi|q|quote|sign|r)\/|webhooks\/paymob$|admin\/customers\/\{id\}\/payment-link$)/
+const NEAR = /^\/admin\/finance\/(payment-links|paymob)/
 const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/(^|\s)\/\/[^\n]*/g, '$1')
 const files = new Map()
 ;(function walk(d) { for (const e of readdirSync(d, { withFileTypes: true })) e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith('.php') && files.set(e.name.slice(0, -4), join(d, e.name)) })(resolve(REPO, 'app/Support'))

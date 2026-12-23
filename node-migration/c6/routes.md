@@ -2,9 +2,9 @@
 
 | الملكيّة | العدد |
 |---|---|
-| C6 | 61 |
+| C6 | 62 |
 | 501 مسمّى (PDF) | 12 |
-| قسمٌ آخر (C7 الماليّة / C8 العملاء) — PROGRESS §7 | 17 |
+| قسمٌ آخر (C7 الماليّة / C8 العملاء) — PROGRESS §7 | 16 |
 | C6 — صفحةُ وثيقةِ منصّة | 4 |
 | **المجموع** | **94** |
 
@@ -51,7 +51,7 @@
 | GET | `/admin/customer-payments/{id}` | admin.customerPayments.show | Admin\CustomerInvoiceController@paymentShow | قراءة | `Money::of` `DocumentRenderer::generic` `DocumentPaper::forCustomerReceipt` `Demo::bid` | 14 (Branding Contention Demo Digits DocumentPaper DocumentRenderer DocumentTemplates Money Paper PaperSize PublicDocument Snapshot …) | C6 |
 | POST | `/admin/customer-payments/{id}/cancel` | admin.customerPayments.cancel | Admin\CustomerInvoiceController@cancelPayment | **كتابة ماليّة** | `CustomerPayments::cancel` `Demo::bid` | 11 (Account Activity Bank BooksPeriod BoutiqueHolds BoutiqueInvoiceDues CustomerPayments Demo InvoiceLoyalty Ledger Loyalty) | C6 |
 | GET | `/admin/customer-payments/{id}/pdf` | admin.customerPayments.pdf | Admin\DocumentPrintController@customerReceipt | قراءة | `Activity::log` `DocumentRenderer::pdf` `DocumentRenderer::generic` `DocumentPaper::forCustomerReceipt` `Demo::bid` | 16 (Activity Branding Contention Demo Digits DocumentPaper DocumentRenderer DocumentTemplates Money Paper PaperSize Pdf …) | 501 مسمّى (PDF) |
-| POST | `/admin/customers/{id}/payment-link` | admin.customers.paymentLink | Admin\PaymentRequestController@forCustomer | كتابة | `PaymentLinks::create` `PaymentLinks::row` `Demo::bid` | 8 (Activity Amount Demo Money PaymentLinks PaymobRefunds PaymobSettings QuickLink) | قسمٌ آخر (C7 الماليّة / C8 العملاء) — PROGRESS §7 |
+| POST | `/admin/customers/{id}/payment-link` | admin.customers.paymentLink | Admin\PaymentRequestController@forCustomer | كتابة | `PaymentLinks::create` `PaymentLinks::row` `Demo::bid` | 8 (Activity Amount Demo Money PaymentLinks PaymobRefunds PaymobSettings QuickLink) | C6 |
 | GET | `/admin/delivery-notes` | admin.deliveryNotes.index | Admin\DeliveryNoteController@index | قراءة | `Search::match` `Search::term` `Search::any` `Pagination::meta` `Demo::bid` | 3 (Demo Pagination Search) | C6 |
 | POST | `/admin/delivery-notes/{id}/cancel` | admin.deliveryNotes.cancel | Admin\DeliveryNoteController@cancel | **كتابة ماليّة** | `InvoiceDeliveries::cancel` `Demo::bid` | 8 (Account Activity Bank BooksPeriod Demo InvoiceDeliveries Ledger StockLedger) | C6 |
 | GET | `/admin/delivery-notes/{id}/pdf` | admin.deliveryNotes.pdf | Admin\DeliveryNoteController@pdf | قراءة | `Activity::log` `DocumentRenderer::pdf` `DocumentRenderer::generic` `DocumentPaper::forInvoiceDelivery` `Demo::bid` | 14 (Activity Branding Contention Demo Digits DocumentPaper DocumentRenderer DocumentTemplates Paper PaperSize Pdf PublicDocument …) | 501 مسمّى (PDF) |
@@ -176,22 +176,22 @@
 
 | الصنف | الأسطر | المسارات |
 |---|---|---|
-| Demo | 6140 | 58 |
-| Activity | 92 | 36 |
+| Demo | 6140 | 59 |
+| Activity | 92 | 37 |
 | Vat | 170 | 16 |
 | Baisa | 110 | 15 |
 | BooksPeriod | 280 | 15 |
+| Money | 158 | 15 |
 | CustomerInvoices | 2543 | 14 |
-| Money | 158 | 14 |
 | AccountingPolicies | 588 | 13 |
 | Ledger | 969 | 13 |
 | BoutiqueInvoiceDues | 969 | 11 |
 | Contention | 95 | 10 |
+| PaymentLinks | 873 | 10 |
 | Bank | 390 | 9 |
 | CustomerInvoiceEdits | 1886 | 9 |
 | FinancialCorrections | 802 | 9 |
 | Loyalty | 611 | 9 |
-| PaymentLinks | 873 | 9 |
 | Search | 320 | 9 |
 | StockLedger | 324 | 9 |
 | VatLines | 87 | 9 |
@@ -204,6 +204,7 @@
 | InvoiceLineDetails | 491 | 6 |
 | InvoiceStock | 737 | 6 |
 | Pagination | 78 | 6 |
+| PaymobSettings | 230 | 6 |
 | Projects | 147 | 6 |
 | ReportingPeriod | 718 | 6 |
 | Snapshot | 198 | 6 |
@@ -222,7 +223,6 @@
 | ManualInvoiceAdjustments | 176 | 5 |
 | OrderPaymentState | 197 | 5 |
 | PaperSize | 241 | 5 |
-| PaymobSettings | 230 | 5 |
 | Permissions | 1870 | 5 |
 | PrintJobs | 763 | 5 |
 | ProductAddons | 201 | 5 |
@@ -231,18 +231,19 @@
 | SalesChannel | 67 | 5 |
 | SalesRegister | 797 | 5 |
 | WhatsAppOrders | 1070 | 5 |
+| Amount | 51 | 4 |
 | Books | 1308 | 4 |
 | Boutiques | 1416 | 4 |
 | Branding | 219 | 4 |
 | CreditNoteOrders | 254 | 4 |
 | CustomerPayments | 663 | 4 |
 | DocumentRenderer | 646 | 4 |
+| PaymobRefunds | 184 | 4 |
 | PlanFeatures | 325 | 4 |
 | PublicDocument | 114 | 4 |
 | SaleLines | 937 | 4 |
 | Theme | 201 | 4 |
 | Version | 82 | 4 |
-| Amount | 51 | 3 |
 | BoutiqueAmountCap | 248 | 3 |
 | BoutiquePartialReturns | 629 | 3 |
 | Cheques | 320 | 3 |
@@ -253,7 +254,7 @@
 | FlowerOrder | 432 | 3 |
 | InvoiceAttachments | 88 | 3 |
 | MarketingSettings | 772 | 3 |
-| PaymobRefunds | 184 | 3 |
+| QuickLink | 162 | 3 |
 | WhatsAppConnections | 234 | 3 |
 | WhatsAppEvent | 275 | 3 |
 | WhatsAppFeature | 468 | 3 |
@@ -270,7 +271,6 @@
 | InvoiceDeliveries | 279 | 2 |
 | OrderStatus | 193 | 2 |
 | PricingPolicy | 262 | 2 |
-| QuickLink | 162 | 2 |
 | ReviewInvite | 168 | 2 |
 | StockCounts | 492 | 2 |
 | Workbook | 397 | 2 |

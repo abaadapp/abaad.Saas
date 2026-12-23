@@ -37,8 +37,9 @@ const { runScenario: run } = await patched('scenario.mjs', [
   ['const dL = await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),', "if (replay) { res.laravel = replay.res; states.stamp.laravel = replay.stamp; if (states.prop) states.prop.laravel = replay.prop }\n  const dL = replay ? replay.dL : await normaliseDelta(await deltaOf(baseDump, states.laravel), def.normalise),"],
   ['const unordered = def.unordered', "record?.({ res: res.laravel, dL, stamp: states.stamp.laravel, prop: states.prop?.laravel })\n  const prop = states.prop && (states.prop.laravel === states.prop.node ? 'same' : `L=${states.prop.laravel} N=${states.prop.node}`)\n  const unordered = def.unordered"],
   ['const rowDiffs = unordered ?', "const rowDiffs = prop ? (prop === 'same' ? [] : [{ prop }]) : unordered ?"],
+  // وكلُّ ما في الجلسة: المدخلُ المحفوظ وأسماءُ الوميض (بلا ترتيبها) والرابطُ السابق
   // نصوصُ الأخطاء لا مفاتيحُها وحدها — إلّا خطأَ القاعدة: نصُّه في Laravel يحمل الاستعلامَ كلَّه (ج٧-٢)
-  ['return { errorKeys: Object.keys(messages ?? {}).sort(), toast: r.toast ?? null }', "const said = (v) => (/^SQLSTATE\\[(\\w+)\\]/.exec(String([v].flat()[0]))?.[0] ?? v); return { errors: Object.fromEntries(Object.entries(messages ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, said(v)])), toast: r.toast ? { ...r.toast, msg: said(r.toast.msg) } : null }"],
+  ['return { errorKeys: Object.keys(messages ?? {}).sort(), toast: r.toast ?? null }', "const said = (v) => (/^SQLSTATE\\[(\\w+)\\]/.exec(String([v].flat()[0]))?.[0] ?? v); return { errors: Object.fromEntries(Object.entries(messages ?? {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, said(v)])), toast: r.toast ? { ...r.toast, msg: said(r.toast.msg) } : null, session: Object.fromEntries(Object.entries({ ...r, _flash: { new: r._flash?.new ?? [], old: [...(r._flash?.old ?? [])].sort() } }).filter(([k]) => !['_token', 'errors', 'toast'].includes(k)).sort(([a], [b]) => (a < b ? -1 : 1))) }"],
   // `prep`: تجهيزٌ على الجانبين بعد الاستعادة لحالاتٍ لا يبلغها مسار (متجرٌ بلا شجرة، حسابٌ بنكيّ من قبلها…)
   ["const t1 = performance.now(); const rr = await restoreBaseline();", "const t1 = performance.now(); const rr = await restoreBaseline(); for (const p of def.prep ?? []) await q(p);"],
   // طلباتٌ متزامنةٌ من جلسةٍ واحدة: وميضُها لآخر من كتب، فلا يُقارَن
@@ -51,6 +52,8 @@ export const FILES = ['edges', 'views', 'ledger', 'payroll', 'receivables', 'ban
 export const load = async (name) => (await import(resolve(import.meta.dirname, 'scenarios', name + '.mjs'))).default
 /** حكمُ السيناريو: بلا فرقٍ وبلا 501 ولا 500 — إلّا `crash`: عطبُ 500 في Laravel نفسه (LARAVEL-DIFFERENCES ج٧) تُقارَن حالتُه والقاعدةُ لا نصُّ صفحة الخطأ */
 export function verdict(d, r) {
+  // `refused`: حارسُ Node على صفوفٍ لا تكتبها السياساتُ المتاحة — يرفض بالاسم (501) ولا يعرض رقمًا ناقصًا
+  if (d.refused) return (r.ok = r.nodeStatuses.flat().every((s) => s === 501))
   // وضعُ التصحيح في المرجع يضيف إلى ردّ JSON المرفوض أثرَه (LARAVEL-DIFFERENCES، T5A و): ليس في الإنتاج
   const debug = r.respDiffs.filter((x) => ['$.exception', '$.file', '$.line', '$.trace', '$.previous'].includes(x.path) && x.node === '«absent»')
   if (debug.length) { r.respDiffs = r.respDiffs.filter((x) => !debug.includes(x)); r.ok = !r.respDiffs.length && !r.rowDiffs.length }

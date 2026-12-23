@@ -94,10 +94,15 @@ if (worker === null) {
   const rows = done.flatMap((d) => d.out.split('\n').filter((l) => l.startsWith('{')).map((l) => JSON.parse(l)))
   const file = resolve(import.meta.dirname, 'equivalent-mutants.json'), known = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
   const lived = rows.filter((r) => !r.by), open = lived.filter((r) => !known[r.id])
-  writeFileSync(resolve(OUT, 'mutants-result.json'), JSON.stringify(rows, null, 1)); writeFileSync(resolve(OUT, 'survivors.txt'), open.map((r) => r.id).join('\n') + '\n')
-  const complete = rows.length === list.length && done.every((d) => d.code === 0)
-  console.log(`${open.length || !complete ? 'FAIL' : 'ok'} mutants: ${list.length} — قُتلت ${rows.length - lived.length}، مكافئةٌ معلَّلة ${lived.length - open.length}، ناجية ${open.length}${complete ? '' : `، لم يُحكم على ${list.length - rows.length}`} (${Math.round((Date.now() - t0) / 1000)} ث)`)
-  process.exit(open.length || !complete ? 1 : 0)
+  // فروعُ الرواتب خلف سياساتٍ مغلقة: ما نجا منها هنا يُحكم عليه وهي مفتوحة (c7/policies.mjs --mutants)
+  const later = POLICIES ? [] : open.filter((r) => /payroll/.test(r.id.split(' ')[0])), left = open.filter((r) => !later.includes(r))
+  writeFileSync(resolve(OUT, 'mutants-result.json'), JSON.stringify(rows, null, 1)); writeFileSync(resolve(OUT, 'survivors.txt'), (POLICIES ? left : later).map((r) => r.id).join('\n') + '\n')
+  const complete = rows.length === list.length && done.every((d) => d.code === 0), table = {}
+  for (const r of rows) { const t = (table[r.id.split(' ')[0]] ??= [0, 0, 0, 0]); t[0]++; t[r.by ? 1 : known[r.id] ? 2 : 3]++ }
+  for (const [f, t] of Object.entries(table)) console.log(`| ${f} | ${t.join(' | ')} |`)
+  for (const r of left) console.log(`ناجية: ${r.id}`)
+  console.log(`${left.length || !complete ? 'FAIL' : 'ok'} mutants${POLICIES ? ' (السياساتُ مفتوحة)' : ''}: ${list.length} — قُتلت ${rows.length - lived.length}، مكافئةٌ معلَّلة ${lived.length - open.length}، تنتظر السياسات ${later.length}، ناجية ${left.length}${complete ? '' : `، لم يُحكم على ${list.length - rows.length}`} (${Math.round((Date.now() - t0) / 1000)} ث)`)
+  process.exit(left.length || !complete ? 1 : 0)
 }
 
 // ── عاملٌ في نسخته

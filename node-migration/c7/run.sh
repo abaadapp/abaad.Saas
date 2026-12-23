@@ -17,5 +17,5 @@ step pages node c7/pages.mjs
 step get-parity node c7/get-parity.mjs
 step scenarios node c7/run-scenarios.mjs
 step policies node c7/policies.mjs
-if [[ " $* " == *" --mutants "* ]]; then step mutants node c7/mutate.mjs; fi
+if [[ " $* " == *" --mutants "* ]]; then step mutants node c7/mutate.mjs; step mutants-policies node c7/policies.mjs --mutants; fi
 exit $fail

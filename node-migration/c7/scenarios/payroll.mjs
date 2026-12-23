@@ -45,7 +45,7 @@ export default [
   W('سطر/قسطان-لسلفة', [], put(`${P}/lines/{{dAcc}}`, { ...base, items: [{ type: 'advance_installment', amount: '1', employee_advance_id: 901 }, { type: 'advance_installment', amount: '1', employee_advance_id: 901 }] })),
   W('سطر/سلفةُ-غيره', [], put(`${P}/lines/{{dAcc}}`, { ...base, items: [{ type: 'advance_installment', amount: '1', employee_advance_id: 903 }] })),
   W('سطر/إضافةُ-محذوف', [`update users set basic_salary = 5 where email = 'removed_a@poc.test'`], post(`${P}/{{dec}}/lines`, { user_id: 14, basic: '10', allowances: '0', overtime: '0' })),
-  ...[['بلا-رواتب', []], ['بدلاتٌ-وحدها', [`update users set allowances = 5 where email = 'sales_a@poc.test'`]], ['لمحذوفٍ-وحده', [`update users set basic_salary = 5 where email = 'removed_a@poc.test'`]], ['لموقوفٍ-وحده', [`update users set basic_salary = 5 where email = 'suspended_a@poc.test'`]]].map(([n, p]) => W('فتح/' + n, [zero, ...p], post(P, { period: '2026-09' }))),
+  ...[['بلا-رواتب', []], ['بدلاتٌ-وحدها', [`update users set allowances = 5 where email = 'sales_a@poc.test'`]], ['عُيّن-بعده-والسياسةُ-مغلقة', [`update users set basic_salary = 5, hired_on = '2026-10-15' where email = 'sales_a@poc.test'`]], ['لمحذوفٍ-وحده', [`update users set basic_salary = 5 where email = 'removed_a@poc.test'`]], ['لموقوفٍ-وحده', [`update users set basic_salary = 5 where email = 'suspended_a@poc.test'`]]].map(([n, p]) => W('فتح/' + n, [zero, ...p], post(P, { period: '2026-09' }))),
   S('فتح-شهر-سابق', post(P, { period: '2026-09' })),
   S('فتح-شهر-قادم', post(P, { period: '2027-01' })),
   S('فتح-شهر-مفتوح', post(P, { period: '2026-11' })),

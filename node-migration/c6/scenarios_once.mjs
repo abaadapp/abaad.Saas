@@ -57,5 +57,5 @@ export default function once(id, add, { post, notice }) {
   // وفاتورةُ طلب واتساب الآليّ: جوابُها محادثةٌ من C16 — ‏501 وتُعاد المعاملةُ كلُّها، فلا مالَ بلا أثره ولا نجاحَ بلا مال
   add('paymob/واتساب: فاتورةُ طلبٍ آليّ', null, [notice(pl.late)], { node: 501, before: [...board, ...wa, "insert into whatsapp_chats (id, business_id, phone_number_id, source_mode, customer_phone) values (77, 1, 'p1', 'shared', '96891000001')", `insert into whatsapp_order_sessions (business_id, chat_id, customer_phone, customer_invoice_id, customer_id, state) values (1, 77, '96891000001', ${invoice.today}, ${customer.hotel}, 'awaiting_payment')`, `update customer_payment_links set status = 'pending', expires_at = '2027-06-01 10:00' where id = ${pl.late?.id}`] })
   // جسمٌ فارغٌ أو لا يُقرأ: فشلٌ صريح (400) ولا كتابة — وLaravel يجيبه 200 بلا أثر (فرقٌ معلَن بأمر المنسّق)
-  for (const [name, raw] of [['فارغ', ''], ['معطوب', '{"type":"TRANSACTION","obj":{']]) add(`paymob/جسمٌ ${name}`, null, { as: null, csrf: false, path: '/webhooks/paymob?hmac=x', raw }, { node: 400 })
+  for (const [name, raw, type] of [['فارغ', ''], ['معطوب', '{"type":"TRANSACTION","obj":{'], ['فارغٌ بلا نوع JSON', '', 'text/plain']]) add(`paymob/جسمٌ ${name}`, null, { as: null, csrf: false, path: '/webhooks/paymob?hmac=x', raw, type }, { node: 400 })
 }

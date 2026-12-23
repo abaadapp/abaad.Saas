@@ -44,7 +44,7 @@ async function send(baseUrl, step, dflt) {
   const headers = { Referer: L + (step.from ?? '/admin/dashboard'), ...(step.csrf === false ? {} : { 'X-XSRF-TOKEN': xsrf(jar) }), ...step.headers }
   for (const k of Object.keys(headers)) if (headers[k] === undefined) delete headers[k]
   let body = step.body
-  if (step.raw !== undefined) { body = step.raw; headers['Content-Type'] = 'application/json' }
+  if (step.raw !== undefined) { body = step.raw; headers['Content-Type'] = step.type ?? 'application/json' }
   else if (step.form) body = new URLSearchParams(step.form)
   else if (step.multipart) { body = new FormData(); for (const [k, v] of Object.entries(step.multipart)) v?.bytes ? body.append(k, new Blob([v.bytes], { type: v.type }), v.name) : body.append(k, v) }
   else if (body !== undefined) { body = JSON.stringify(body); headers['Content-Type'] = 'application/json' }

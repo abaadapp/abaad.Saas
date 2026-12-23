@@ -427,6 +427,6 @@ export default [
   ['render/bridge.ts', "fromJs((env('WHATSAPP_INVOICE_TASK_NOTICES_BUSINESSES', '5') ?? '').split(','))", "fromJs(['5'])", 'paymob/واتساب: لوحةُ'],
   // الجسمُ الذي لا يُقرأ
   ['paymob_webhook.ts', 'if (!readable(ctx)) {', 'if (false) {', 'paymob/جسمٌ'],
-  ['paymob_webhook.ts', "if (raw === '') return false", '', 'paymob/جسمٌ فارغ'],
+  ['paymob_webhook.ts', "if (raw === '') return false", '', 'paymob/جسمٌ فارغٌ بلا'],
   [Y, '(await policyOn(a, SCOPED_NOTES)) ?', 'true ?', 'credit/سياسةٌ'],
 ]

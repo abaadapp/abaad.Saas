@@ -41,10 +41,11 @@ let n = 0
 const bad = {}, t0 = Date.now()
 await world(['admin_a', 'c6_view', 'c6_issue', 'c6_history', 'accountant_a', 'c6_none', 'admin_b', 'support:admin_a', 'c6_approves', 'c6_asks'], async () => {
   for (const [name, sql, paths, people] of situations().filter(([x]) => x.includes(want))) {
-    const answers = []
+    // «الآن» لحظةٌ واحدة للجانبين: دقيقةٌ تنقلب بينهما ليست فرقًا
+    const [{ at }] = await q("select to_char(now(), 'YYYY-MM-DD HH24:MI:SS') as at"), answers = []
     for (const side of [L, N]) {
       await state.restoreBaseline()
-      for (const s of sql) await q(s).catch((e) => (bad[`${name}: بذرةٌ رُفضت`] ??= []).push({ e: e.message, s: s.slice(0, 200) }))
+      for (const s of sql) await q(s.replaceAll('now()', `timestamp '${at}'`)).catch((e) => (bad[`${name}: بذرةٌ رُفضت`] ??= []).push({ e: e.message, s: s.slice(0, 200) }))
       const ids = async (t) => (await q(`select id from ${t} order by id`)).map((r) => r.id), some = { payments: await ids('customer_payments'), credits: await ids('customer_credit_notes'), debit: (await ids('customer_debit_notes')).slice(0, 1), credit: (await ids('customer_credit_notes')).slice(0, 1) }
       const asks = people.flatMap((who) => paths.flatMap((p) => { const m = /\{(\w+)\}/.exec(p); return m ? some[m[1]].map((x) => p.replace(m[0], x)) : [p] }).map((p) => [who, p])), out = []
       for (let i = 0; i < asks.length; i += 6) out.push(...(await Promise.all(asks.slice(i, i + 6).map(async ([who, p]) => ({ who, p, r: await fetchPage(side, await actor(who), p, { xhr: true }) })))))

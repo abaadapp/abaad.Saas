@@ -94,7 +94,8 @@ function report() {
 }
 /** أيُّ السيناريوهات يُجرَّب: أخصُّها بالطفرة (الأقلُّ مرورًا بغيرها) ثمّ عيّنةٌ من الباقي. و‎`--skip n`‎ جولةٌ ثانية على ما لم تجرّبه جولةُ ‎`--tries n`‎ */
 const spread = (list, n) => Array.from({ length: Math.min(n, list.length) }, (_, i) => list[Math.floor(((i + 0.5) * list.length) / Math.min(n, list.length))])
-const sample = (c, tries) => { const near = c.slice(0, Math.ceil(tries * 0.6)); return [...near, ...spread(c.slice(near.length), tries - near.length)] }
+const sample = (all, tries) => { const c = [...all.filter((n) => n.startsWith('guard/')), ...all.filter((n) => !n.startsWith('guard/'))]
+  const near = c.slice(0, Math.ceil(tries * 0.6)); return [...near, ...spread(c.slice(near.length), tries - near.length)] }
 function choose(c) {
   const tries = Number(opt('--tries', 12)), skip = Number(opt('--skip', 0)), seen = new Set(skip ? sample(c, skip) : [])
   return seen.size ? spread(c.filter((n) => !seen.has(n)), tries) : sample(c, tries)

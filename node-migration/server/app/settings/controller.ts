@@ -3,12 +3,15 @@ import type { HttpContext } from '@adonisjs/core/http'
 import * as activity from './activity_page.js'
 import * as alerts from './alerts.js'
 import * as branches from './branches.js'
+import * as devices from './devices.js'
 import * as employees from './employees.js'
 import { merchant, type Handler } from './http.js'
 import * as titles from './job_titles.js'
 import * as profile from './profile.js'
 import * as settings from './settings.js'
+import * as setup from './setup.js'
 import * as templates from './templates.js'
+import * as trash from './trash.js'
 
 const behind = (handler: Handler, gate?: 'auth') => (ctx: HttpContext) =>
   merchant(ctx, handler, gate)
@@ -34,6 +37,9 @@ export default class SettingsController {
   titlesUpdate = behind(titles.update)
   titlesDestroy = behind(titles.destroy)
 
+  setupIndex = behind(setup.index)
+  setupConfirm = behind(setup.confirm)
+  trashIndex = behind(trash.index)
   settingsUpdate = behind(settings.update)
   templateEdit = behind(templates.edit)
   templateUpdate = behind(templates.update)
@@ -42,6 +48,14 @@ export default class SettingsController {
   alertsStore = behind(alerts.store)
   alertsUpdate = behind(alerts.update)
   alertsDestroy = behind(alerts.destroy)
+
+  devicesIndex = behind(devices.index)
+  devicesUpdate = behind(devices.update)
+  devicesRevoke = behind(devices.revoke)
+  devicesDestroy = behind(devices.destroy)
+  peripheralsStore = behind(devices.addPeripheral)
+  peripheralsUpdate = behind(devices.updatePeripheral)
+  peripheralsDestroy = behind(devices.destroyPeripheral)
 
   activityIndex = behind(activity.index)
   profileEdit = behind(profile.edit, 'auth')

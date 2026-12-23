@@ -7,7 +7,7 @@ import { OUT, POC } from './lib.mjs'
 const ts = createRequire(resolve(POC, 'server/package.json'))('typescript'), SRC = resolve(POC, 'server/app/settings')
 const FLIP = { '===': '!==', '!==': '===', '<': '<=', '<=': '<', '>': '>=', '>=': '>', '&&': '||', '||': '&&', '??': null }
 const list = []
-for (const file of ['permissions.ts', 'business.ts', 'account.ts']) {
+for (const file of ['permissions.ts', 'business.ts', 'account.ts', 'human.ts', 'till_health.ts']) {
   const code = readFileSync(resolve(SRC, file), 'utf8'), tree = ts.createSourceFile(file, code, ts.ScriptTarget.Latest, true)
   const add = (a, b, to) => { const { line } = tree.getLineAndCharacterOfPosition(a); list.push({ id: `${file} «${code.slice(a, b).slice(0, 50)}»⇒«${to.slice(0, 40)}» @${code.split('\n')[line].trim().slice(0, 80)}`, file, code: code.slice(0, a) + to + code.slice(b) }) }
   const walk = (n) => {

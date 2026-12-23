@@ -44,6 +44,7 @@ export default function (id) {
   add('branch/حذف بالإنجليزيّة', 'admin_a', del(`${B}/${id.b3}`), { before: en })
   add('branch/حذف فرع فيه بضاعة', 'admin_a', del(`${B}/${id.b3}`), { before: `insert into branch_stocks (business_id, branch_id, product_id, quantity) select 1, ${id.b3}, id, 2.5 from products where business_id = 1 order by id limit 1` })
   add('branch/حذف فرع برصيد سالب', 'admin_a', del(`${B}/${id.b3}`), { before: `insert into branch_stocks (business_id, branch_id, product_id, quantity) select 1, ${id.b3}, id, -2 from products where business_id = 1 order by id limit 1` })
+  add('branch/حذف فرع برصيدٍ موجبٍ وآخر سالب', 'admin_a', del(`${B}/${id.b3}`), { before: `insert into branch_stocks (business_id, branch_id, product_id, quantity) select 1, ${id.b3}, id, case when row_number() over (order by id) = 1 then 2 else -5 end from products where business_id = 1 order by id limit 2` })
   add('branch/آخر فرع لا يُحذف', 'admin_a', del(`${B}/${id.b3}`), { before: `update branches set deleted_at = now() where business_id = 1 and id <> ${id.b3}` })
   add('branch/حذف فرع الجار', 'admin_a', del(`${B}/${id.bother}`))
   add('branch/استعادة', 'admin_a', post(`${B}/${id.bdead}/restore`))
@@ -228,6 +229,29 @@ export default function (id) {
   add('settings/بلا قسم الإعدادات', 'accountant_a', set({ pay_cash: false }))
   add('settings/مديران معًا', 'admin_a', { parallel: [set({ pay_cash: true }), set({ pay_card: true }, { as: 'c4_owner2' })] }, { anyOrder: true })
 
+  // ── التهيئة والمحذوفات ──
+  const page = (path) => ({ method: 'GET', path })
+  add('setup/قراءة', 'admin_a', page('/admin/setup'))
+  add('setup/قراءة ما نقص', 'c4_settings', page('/admin/setup'), { before: [en, "update businesses set name = 'متجري', phone = '9', address = ' ', logo = 'logos/a.png', created_at = '2026-01-01' where id = 1", ...kv({ vat_number: 'OM1' })] })
+  add('setup/قراءة بعد الإقرار', 'admin_a', page('/admin/setup'), { before: ["update businesses set name = 'متجري', identity_confirmed_at = now() where id = 1", ...kv({ vat_enabled: '0' })] })
+  add('setup/إقرار', 'admin_a', post('/admin/setup/confirm', {}))
+  add('setup/إقرارُ اسمٍ مكانَ الاسم', 'admin_a', post('/admin/setup/confirm', {}), { before: "update businesses set name = 'My store' where id = 1" })
+  add('setup/إقرارُ اسمٍ فارغ', 'admin_a', post('/admin/setup/confirm', {}), { before: [en, "update businesses set name = '  ' where id = 1"] })
+  const R = "(now() at time zone 'Asia/Muscat')", spend = (n, more = {}) => { const r = { id: n, business_id: 1, reference: `'EXP-${n}'`, type: "'إيجار'", amount: 5.5, spent_at: `(${R})::date`, method: "'نقدي'", status: "'مدفوع'", deleted_at: `${R} - interval '${n - 899} hours'`, ...more }; return `insert into expenses (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})` }
+  const entry = (n, expense, more = {}) => { const r = { id: n, business_id: 1, entry_date: "'2026-11-05'", description: "'ق'", sourceable_type: `'App\\Models\\Expense'`, sourceable_id: expense, reference: `'JE-${n}'`, ...more }; return `insert into journal_entries (${Object.keys(r).join(', ')}) values (${Object.values(r).join(', ')})` }
+  const TRASHED = [
+    `update products set deleted_at = ${R} - interval '3 days', quantity = 0 where id = (select min(id) from products where business_id = 1)`,
+    `insert into activity_logs (business_id, user_name, action, subject_type, subject_id, description) select 1, 'حاذف', 'deleted', 'product', min(id), 'x' from products where business_id = 1`,
+    `insert into products (id, business_id, name, quantity, deleted_at) values (900, 1, 'قديم بلا أثر', 0, '2026-01-01'), (901, 1, 'قديم له رصيد', 4, '2026-01-02'), (902, 2, 'صنف الجار', 0, now())`,
+    `insert into customers (id, business_id, name, phone, points, deleted_at) values (900, 1, 'عميل', '9', 7, ${R} - interval '89 days'), (901, 1, 'قديم', null, 0, '2026-01-01')`,
+    spend(900, { description: "'وصف'" }), spend(901, { spent_at: "'2026-10-10'" }), spend(902, { spent_at: "'2026-10-10'", deleted_at: "'2026-01-01'" }), spend(903, { status: "'غير مدفوع'" }), spend(904, { method: "'قيد داخلي'", deleted_at: "'2026-01-03'" }), spend(905, { spent_at: "'2026-09-01'", payroll_key: "'1:1:x'" }), spend(906), spend(907, { spent_at: "'2026-08-01'" }), spend(908, { deleted_at: "'2026-01-04'" }),
+    entry(900, 906), entry(901, 907, { reversed_at: 'now()' }), entry(902, 907, { reverses_id: 901, entry_date: "'2026-11-20'" }), entry(903, 908, { reversed_at: 'now()' }),
+  ]
+  add('trash/المالك', 'admin_a', page(`${G}/trash`), { before: TRASHED })
+  add('trash/بفترةٍ مقفلة', 'admin_a', page(`${G}/trash`), { before: [...TRASHED, ...kv({ books_closed_through: '2026-10-31' })] })
+  add('trash/بإقرارٍ مقدَّم وغير المالك', 'c4_settings', page(`${G}/trash`), { before: [...TRASHED, ...kv({ vat_filed_through: '2026-09-30' })] })
+  add('trash/فارغة', 'admin_b', page(`${G}/trash`))
+
   // ── القوالب والهويّة ──
   const T = `${G}/templates`
   for (const type of ['sale', 'customer_invoice', 'delivery', 'purchase', 'grn', 'supplier_invoice', 'credit_note', 'quotation', 'customer_receipt']) add(`template/قراءة ${type}`, 'admin_a', { method: 'GET', path: `${T}/${type}` })
@@ -259,6 +283,48 @@ export default function (id) {
   add('alert/حذف', 'admin_a', del(`${N}/900`), { before: own() })
   add('alert/تنبيه الجار', 'admin_a', [put(`${N}/900`, { active: false }), del(`${N}/900`)], { before: own(2) })
   add('alert/بلا قسم الإعدادات', 'accountant_a', del(`${N}/900`), { before: own() })
+
+  // ── الأجهزة والملحقات ──
+  const D = '/admin/devices', P1 = 'طابعة', till = `${D}/${id.till}`, print = { name: 'طابعة الإيصال', type: P1, connection: 'usb' }
+  const printer = (o = {}) => { const r = { id: 800, business_id: 1, pos_device_id: id.till, name: 'EPSON', type: P1, connection: 'usb', active: true, ...o }; return `insert into pos_peripherals (${Object.keys(r).join(', ')}) values (${Object.values(r).map((v) => (v === null ? 'null' : typeof v === 'string' ? `'${v}'` : v)).join(', ')})` }
+  const till2 = (branch = id.b3, status = 'نشط') => `insert into pos_devices (id, business_id, branch_id, name, status, token_hash, activated_at, last_seen_at) values (801, 1, ${branch}, 'صندوق ٢', '${status}', 'h', '2026-02-01', '2026-01-01')`
+  const job = (branch = id.b3) => `insert into print_jobs (id, business_id, branch_id, pos_device_id, kind, subject_type, subject_id, dedupe_key, status) values (700, 1, ${branch}, ${id.till}, 'customer_invoice_internal', 'customer_invoice_preparation', 5, 'c4', 'pending')`
+  add('device/قراءة', 'admin_a', { method: 'GET', path: D }, { before: [till2(id.b3, 'ملغى'), printer({ pos_device_id: 801, is_receipt_printer: true }), printer({ id: 802, connection: 'network', address: '8.8.8.8', auto_print: true }), printer({ id: 803, connection: 'network', address: '192.168.1.5', port: 9101 }), "insert into bank_accounts (id, business_id, label, bank_name, iban, account_name, is_primary) values (60, 1, null, 'بنك', 'OM123456', 'x', false), (61, 1, 'الرئيسيّ', null, null, null, true), (62, 1, null, null, null, 'حساب', false)", `update pos_devices set bank_account_id = 60, activated_by = ${id.admin_a}, activated_at = '2026-05-01 10:00:00', last_seen_at = '2026-06-01' where id = ${id.till}`, 'update orders set pos_device_id = 801 where number = \'C4-1\''] })
+  add('device/قراءة بالإنجليزيّة', 'c4_settings', { method: 'GET', path: D }, { before: [en, till2()] })
+  add('device/تعديل الاسم', 'admin_a', put(till, { name: 'صندوق أماميّ', branch_id: id.b3 }))
+  add('device/بلا تغيير', 'admin_a', put(till, { name: 'صندوق', branch_id: String(id.b3), bank_account_id: '' }))
+  add('device/حسابٌ بنكيّ', 'admin_a', put(till, { name: 'صندوق', branch_id: id.b3, bank_account_id: 60 }), { before: "insert into bank_accounts (id, business_id, label) values (60, 1, 'ب')" })
+  add('device/حساب الجار', 'admin_a', put(till, { name: 'صندوق', branch_id: id.b3, bank_account_id: 60 }), { before: "insert into bank_accounts (id, business_id, label) values (60, 2, 'ب')" })
+  add('device/نقلٌ بلا تأكيد', 'admin_a', put(till, { name: 'صندوق', branch_id: id.b1 }), { before: [printer(), printer({ id: 802, active: false })] })
+  add('device/نقلٌ مؤكَّد', 'admin_a', put(till, { name: 'صندوق', branch_id: id.b1, confirm_move: true }))
+  add('device/إلى فرع الجار', 'admin_a', put(till, { name: 'صندوق', branch_id: id.bother, confirm_move: true }))
+  add('device/مدخل فاسد', 'admin_a', put(till, { name: '', confirm_move: 'x' }))
+  add('device/جهاز الجار', 'admin_b', [put(till, { name: 'x', branch_id: id.bother }), del(till), del(`${till}/record`), post(`${till}/peripherals`, print)])
+  add('device/إلغاء', 'admin_a', del(till))
+  add('device/إلغاءٌ وورقُه إلى صندوقٍ معيَّن', 'admin_a', del(till), { before: [till2(), printer({ pos_device_id: 801, auto_print_customer_invoices: true }), job()] })
+  add('device/إلغاءٌ وورقُه يبقى للفرع', 'admin_a', del(till), { before: [till2(id.b1), printer({ pos_device_id: 801, auto_print_customer_invoices: true }), job()] })
+  add('device/حذف فرعه وورقُه ينتظر', 'admin_a', del(`${B}/${id.b3}`), { before: job() })
+  add('device/حذف سجلّ المفعَّل', 'admin_a', del(`${till}/record`))
+  add('device/حذف السجلّ', 'admin_a', del(`${till}/record`), { before: [`update pos_devices set status = 'ملغى' where id = ${id.till}`, printer()] })
+  add('device/حذف سجلٍّ عليه فواتير', 'admin_a', del(`${till}/record`), { before: [`update pos_devices set status = 'ملغى' where id = ${id.till}`, `update orders set pos_device_id = ${id.till} where number like 'C4-%'`] })
+  add('peripheral/أوّل طابعة', 'admin_a', post(`${till}/peripherals`, { ...print, auto_print: true, is_receipt_printer: false, notes: 'م' }))
+  add('peripheral/طابعةٌ ثانية للإيصال', 'admin_a', post(`${till}/peripherals`, { ...print, paper_width: 58, is_receipt_printer: true, auto_print_customer_invoices: true }), { before: printer({ is_receipt_printer: true }) })
+  add('peripheral/طباعة الفواتير حيث فُتحت', 'admin_a', post(`${till}/peripherals`, { ...print, auto_print_customer_invoices: true, auto_print_website_confirm: 1 }), { before: 'update businesses set customer_invoice_preparation_enabled = true' })
+  add('peripheral/طابعة شبكة', 'admin_a', post(`${till}/peripherals`, { ...print, connection: 'network', address: '192.168.1.50', port: '9100' }))
+  add('peripheral/عنوانٌ خارج الشبكة', 'admin_a', post(`${till}/peripherals`, { ...print, connection: 'network', address: '8.8.8.8' }))
+  add('peripheral/ماسحٌ يُمحى عنه ما للطابعة', 'admin_a', post(`${till}/peripherals`, { name: 'م', type: 'ماسح باركود', connection: 'usb', address: 'x', port: 5, paper_width: 80, auto_print: true, is_receipt_printer: true, active: null }))
+  add('peripheral/مدخل فاسد', 'admin_a', post(`${till}/peripherals`, { type: 'x', connection: 'network', port: 0, paper_width: 70 }), { before: en })
+  add('peripheral/تعديل', 'admin_a', put(`${till}/peripherals/800`, { ...print, active: false, paper_width: '80' }), { before: printer() })
+  add('peripheral/تعيينُها للإيصال ينزعه عن غيرها', 'admin_a', put(`${till}/peripherals/800`, { ...print, is_receipt_printer: true }), { before: [printer(), printer({ id: 802, is_receipt_printer: true })] })
+  add('peripheral/تعديلٌ يصرف ورق الصندوق', 'admin_a', put(`${till}/peripherals/800`, { ...print }), { before: [printer({ auto_print_customer_invoices: true }), 'update businesses set customer_invoice_preparation_enabled = true', job()] })
+  add('peripheral/تعديلٌ لا يصرفه', 'admin_a', put(`${till}/peripherals/800`, { ...print, auto_print_customer_invoices: true }), { before: [printer(), 'update businesses set customer_invoice_preparation_enabled = true', job()] })
+  add('peripheral/المعيَّنةُ تُحفظ معيَّنةً', 'admin_a', put(`${till}/peripherals/800`, { ...print, name: 'EPSON', is_receipt_printer: true }), { before: printer({ is_receipt_printer: true, paper_width: 80, updated_at: '2026-01-01' }) })
+  const cookie = (as, token) => ({ method: 'GET', path: D, till: `${id.till}|${token}`, as })
+  add('device/كعكة هذا المتصفّح', 'admin_a', [cookie('admin_a', 'سرّ'), cookie('admin_a', 'غيره'), { method: 'GET', path: D, till: 'x' }], { before: `update pos_devices set token_hash = encode(sha256('سرّ'), 'hex')` })
+  add('device/جلسة الدعم لا جهاز لها', 'support:admin_a', cookie('support:admin_a', 'سرّ'), { before: `update pos_devices set token_hash = encode(sha256('سرّ'), 'hex')` })
+  add('peripheral/حذف', 'admin_a', del(`${till}/peripherals/800`), { before: [printer(), job()] })
+  add('peripheral/ملحقُ صندوقٍ آخر', 'admin_a', [put(`${till}/peripherals/800`, print), del(`${till}/peripherals/800`)], { before: [till2(), printer({ pos_device_id: 801 })] })
+  add('peripheral/طابعتان معًا كلتاهما للإيصال', 'admin_a', { parallel: [1, 2, 3].map((i) => post(`${till}/peripherals`, { ...print, name: `ط${i}`, is_receipt_printer: true })) }, { anyOrder: true, ignore: ['name', 'description', 'is_receipt_printer'], probe: `select count(*)::int as receipts from pos_peripherals where pos_device_id = ${id.till} and is_receipt_printer` })
 
   // ── الملفّ الشخصيّ واللغة ──
   add('profile/تعديل', 'admin_a', put('/profile', { name: 'اسمي', email: 'Me@Example.com', phone: '1' }))

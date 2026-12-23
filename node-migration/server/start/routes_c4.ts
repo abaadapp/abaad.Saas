@@ -28,6 +28,9 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.jobTitles.update': [C, 'titlesUpdate'],
   'admin.jobTitles.destroy': [C, 'titlesDestroy'],
 
+  'admin.setup.index': [C, 'setupIndex'],
+  'admin.setup.confirm': [C, 'setupConfirm'],
+  'admin.settings.trash': [C, 'trashIndex'],
   'admin.settings.update': [C, 'settingsUpdate'],
   'admin.settings.templates.edit': [C, 'templateEdit'],
   'admin.settings.templates.update': [C, 'templateUpdate'],
@@ -36,6 +39,14 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.alerts.store': [C, 'alertsStore'],
   'admin.alerts.update': [C, 'alertsUpdate'],
   'admin.alerts.destroy': [C, 'alertsDestroy'],
+
+  'admin.devices.index': [C, 'devicesIndex'],
+  'admin.devices.update': [C, 'devicesUpdate'],
+  'admin.devices.revoke': [C, 'devicesRevoke'],
+  'admin.devices.destroy': [C, 'devicesDestroy'],
+  'admin.devices.peripherals.store': [C, 'peripheralsStore'],
+  'admin.devices.peripherals.update': [C, 'peripheralsUpdate'],
+  'admin.devices.peripherals.destroy': [C, 'peripheralsDestroy'],
 
   'admin.activity.index': [C, 'activityIndex'],
   'profile.edit': [C, 'profileEdit'],

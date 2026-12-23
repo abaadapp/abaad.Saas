@@ -38,6 +38,15 @@ const routes = JSON.parse(readFileSync(`${POC}/manifest/routes.json`, 'utf8')).r
 check('اسم المسار ⇒ القسم والفعل والغلاف', 'route', [...new Set([...routes, null, '', '0', 'admin', 'pos.', 'pos.payments', 'admin.export', 'admin.export.reports', 'admin.export.x', 'x.y.z'])].map((r) => ({ r })), ({ r }) => ({ section: P.sectionFromRoute(r), action: P.routeAction(r), shell: P.isShell(r) }))
 check('savedBefore', 'known', KNOWN.flatMap((known) => ['2026-12', '2027-01', '2026-11-30', ''].map((since) => ({ known, since }))), (c) => P.savedBefore(c.known, c.since))
 check('التسميات والتلميحات', 'labels', ['ar', 'en'].flatMap((locale) => [true, false].flatMap((holds) => [null, '0', '1'].map((kill) => ({ locale, holds, kill })))), (c) => { const open = C.INVOICE_STOCK.AVAILABLE && c.kill !== '0'; return { sections: P.sectionLabels(c.locale), actions: P.actionLabels(c.locale), for: P.actionLabelsFor(c.locale, c.holds, open), hints: P.actionHints(c.locale), open } })
+const { diffForHumans } = await M('human.ts'), stampOf = (ms) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ')
+check('diffForHumans', 'ago', Array.from({ length: 1500 }, (_, i) => { const now = Date.UTC(2024 + (i % 4), i % 12, 1 + (i % 31), i % 24, i % 60, i % 59), at = now - (chance(0.05) ? -1 : 1) * Math.floor(1000 * 10 ** (rng() * 9)); return { now: stampOf(now), at: stampOf(at), locale: pick(['ar', 'en']) } }), (c) => diffForHumans(c.at, c.now, c.locale))
+const { assess } = await M('till_health.ts')
+check('TillHealth::assess', 'till', Array.from({ length: 2000 }, () => {
+  const when = () => pick([null, '2026-01-01 00:00:00', '2026-02-01 00:00:00', '2026-03-01 00:00:00'])
+  const devices = Array.from({ length: pick([1, 2, 3, 4]) }, (_, i) => ({ id: i + 1, business_id: 1, branch_id: pick([1, 1, 2]), status: pick([C.DEVICE_ACTIVE, C.DEVICE_ACTIVE, C.DEVICE_REVOKED]), activated_at: when(), last_seen_at: when() })).reverse()
+  const peripherals = Array.from({ length: pick([0, 1, 2, 4, 6]) }, (_, i) => ({ id: i + 1, pos_device_id: pick(devices).id, name: pick(['EPSON', ' epson ', 'ب']), type: pick([C.PERIPHERALS.PRINTER, C.PERIPHERALS.PRINTER, C.PERIPHERALS.PRINTER, C.PERIPHERALS.TYPES[1]]), connection: pick(['usb', 'network', 'network']), address: pick([null, '', '192.168.1.5', ' 192.168.1.5', '192.168.1.6', '8.8.8.8', 'printer']), port: pick([null, 0, 9100, 9101]), active: chance(0.75), auto_print: chance(0.4), is_receipt_printer: chance(0.3) }))
+  return { devices, peripherals }
+}), (c) => Object.fromEntries(assess(c.devices, c.peripherals)))
 check('بلا مستخدم', 'nobody', [{}], () => ({ owner: P.isOwner(null), money: P.seesDashboardMoney(null), bySections: P.entersBySections(null), canView: P.inboxCanView(null), panel: P.entersPanel(null), entry: P.panelEntry(null), grantable: P.grantable(null), grantsInbox: P.grantsInbox(null), dues: P.readsBoutiqueDues(null), holds: B.flagsOf(null).boutiquesHold, inbox: B.flagsOf(null).inboxAvailable }))
 // قراءةُ الصفّ: ما تردّه القاعدة ⇒ المتجر (وPHP حَكَمُ «أمفتوحةٌ شاشةُ الجرد» في labels)
 {

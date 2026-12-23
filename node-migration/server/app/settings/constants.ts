@@ -1715,7 +1715,50 @@ export const C = {
         ]
     },
     "POS_ORDER_CHANNEL": "pos",
+    "PERIPHERALS": {
+        "PRINTER": "طابعة",
+        "TYPES": [
+            "طابعة",
+            "ماسح باركود",
+            "درج نقدي",
+            "شاشة عميل",
+            "ميزان"
+        ],
+        "DRIVABLE": [
+            "طابعة",
+            "ماسح باركود"
+        ],
+        "PAPER_WIDTHS": [
+            58,
+            80
+        ]
+    },
+    "TILL_HEALTH": {
+        "LEVELS": {
+            "receipt_disabled": "confirmed",
+            "invalid_address": "confirmed",
+            "duplicate_printer": "confirmed",
+            "auto_print_elsewhere": "confirmed",
+            "ambiguous_receipt": "suspected",
+            "same_name_printer": "suspected",
+            "printer_on_revoked_till": "suspected",
+            "stale_till_holds_printer": "suspected"
+        },
+        "CONFIRMED": "confirmed",
+        "MESSAGES": {
+            "receipt_disabled": "طابعة الإيصال المحدّدة معطّلة — فعّلها أو حدّد طابعة أخرى.",
+            "invalid_address": "عنوان طابعة الشبكة غير صالح، فلن يطبع عليها تطبيق أبعاد. صحّح العنوان (مثل 192.168.1.50) والمنفذ في حقله.",
+            "duplicate_printer": "طابعة مسجّلة مرّتين على هذا الصندوق — احذف المكرّرة أو عطّلها.",
+            "auto_print_elsewhere": "«طباعة تلقائية بعد البيع» على طابعة ليست طابعة الإيصال — لا أثر لها. شغّلها على طابعة الإيصال.",
+            "ambiguous_receipt": "على هذا الصندوق أكثر من طابعة مفعّلة ولم تُحدَّد طابعة الإيصال، فيُطبع الإيصال على أقدمها كما كان. حدّد طابعة الإيصال ليكون الاختيار صريحًا.",
+            "same_name_printer": "طابعتان بالاسم والتوصيل نفسيهما على هذا الصندوق. إن كانتا الطابعة نفسها فاحذف المكرّرة أو عطّلها، وإن كانتا طابعتين فغيّر اسم إحداهما.",
+            "printer_on_revoked_till": "هذا الصندوق بلا طابعة، وفي الفرع نفسه صندوق ملغى عليه طابعة. إن كان هذا الجهاز بديله فأعد التفعيل واختر «يحلّ محلّ» ذلك الصندوق ليعود بطابعته، أو أضف طابعة هنا. وإن كان مقصودًا فلا شيء عليك.",
+            "stale_till_holds_printer": "هذا الصندوق بلا طابعة، وصندوق أقدم في الفرع نفسه يحمل طابعة ولم يُستعمل منذ فُعّل هذا. إن كان هذا الجهاز بديله فأعد التفعيل واختر «يحلّ محلّ» ذلك الصندوق. وإن كانا صندوقين فلا شيء عليك."
+        }
+    },
+    "POS_COOKIE": "pos_device",
     "DEVICE_ACTIVE": "نشط",
+    "DEVICE_REVOKED": "ملغى",
     "ORDER_CANCELLED": "ملغي",
     "AR_MONTHS": {
         "1": "يناير",

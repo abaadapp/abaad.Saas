@@ -26,7 +26,8 @@ hook_c9() { for p in Providers/AppServiceProvider.php Support/Website/Domain/Man
   python3 c9/hooks.py; restart bash servers.sh start; }
 own() { run "$ID" bash "$ID/run.sh"; }   # the owner's run.sh, unchanged
 case "$ID" in
-  c8) seed_c2; own ;;
+  c8) python3 c8/hooks.py; restart bash servers.sh start; seed_c2; own ;;
+  c14) python3 c14/hooks.py; restart bash servers.sh start; own ;;   # opens Laravel's image gate in the reference; .env is put back at the end
   c9) hook_c9; own; pkill -u "$(id -u)" -f 'c9/stub.mjs' ;;
   c10) export MAIL_PORT=$((ABAAD_NODE_PORT - 734)); restart bash c10/servers.sh start
        run vectors node c10/vectors.mjs; for s in auth panel money backup matrix; do run "$s" node c10/$s.mjs; done ;;

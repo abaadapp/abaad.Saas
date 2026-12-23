@@ -48,6 +48,10 @@ const ROUTES: Parameters<typeof registerFromManifest>[0] = {
   'admin.suppliers.store': [C, 'suppliersStore'],
   'admin.suppliers.update': [C, 'suppliersUpdate'],
   'admin.suppliers.destroy': [C, 'suppliersDestroy'],
+  'admin.suppliers.import.upload': [C, 'importUpload'],
+  'admin.suppliers.import.preview': [C, 'importPreview'],
+  'admin.suppliers.import.confirm': [C, 'importConfirm'],
+  'admin.suppliers.import.cancel': [C, 'importCancel'],
 }
 registerFromManifest(ROUTES)
 

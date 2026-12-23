@@ -1,5 +1,6 @@
 // C11 — كتاباتُ القسم: اسمُها «باب/حال». `says` رسالةُ Laravel المتوقَّعة: بها يُعلم أنّ السيناريو بلغ الفرعَ الذي كُتب له لا غيره.
 import { PDF, PNG, T } from './world.mjs'
+import { xlsx } from './samples.mjs'
 const P = '/admin/purchases', INV = P + '/invoices', S = '/admin/suppliers'
 const set = (bid, key, value) => `insert into settings (business_id, key, value) values (${bid ?? 'null'}, '${key}', ${value === null ? 'null' : `'${value}'`})`
 const drop = (bid, key) => `delete from settings where business_id = ${bid} and key = '${key}'`
@@ -33,6 +34,18 @@ export default function scenarios(id) {
     one('supplier/تعديل', 'admin_a', `${S}/${id.s1}`, { name: 'Ahmed', phone: '1' }, { method: 'PUT', says: 'تم تحديث' }), one('supplier/تعديل بلا تبديل', 'admin_a', `${S}/${id.s3}`, { name: 'مورّد بلا أوراق', name_en: 'No papers' }, { method: 'PUT' }), one('supplier/تعديل الجار', 'admin_a', `${S}/${id.s2b}`, { name: 'س' }, { method: 'PUT' }), one('supplier/تعديل باطل', 'admin_a', `${S}/${id.s1}`, { name: 'س', email: 'x@' }, { method: 'PUT' }),
     one('supplier/حذف', 'admin_a', `${S}/${id.s3}`, {}, { method: 'DELETE', says: 'تم حذف المورّد' }), one('supplier/حذف بأوامر وسندات', 'admin_a', `${S}/${id.s1}`, {}, { method: 'DELETE', says: 'أمر شراء و' }), one('supplier/حذف بسندات', 'admin_b', `${S}/${id.s2c}`, {}, { method: 'DELETE', says: 'سند' }),
     one('supplier/حذف بأوامر', 'admin_e', `${S}/${id.s5}`, {}, { method: 'DELETE', before: 'delete from supplier_invoices where business_id = 5', says: 'أمر شراء — لا' }), one('supplier/حذف الجار', 'admin_a', `${S}/${id.s2b}`, {}, { method: 'DELETE' }), one('supplier/حذف غائب', 'admin_a', `${S}/999999`, {}, { method: 'DELETE' }),
+
+    // ── الاستيراد
+    ...(() => {
+      const csv = (text, name = 'موردون.csv') => ({ bytes: Buffer.from(text), type: 'text/csv', name }), up = (f) => ({ path: S + '/import', files: { file: f } }), see = { path: S + '/import/preview', method: 'GET' }, go = { path: S + '/import/confirm' }
+      const full = csv('\ufeffالاسم,الهاتف,البريد,مسؤول التواصل,ملاحظات\nجديد أوّل,95550001,n@x.co,سعد,ن\nمزارع الجبل,,,,\nغير الاسم,91234567,,خالد,\n,955,,,\nبريد خطأ,1,bad@,,\nمكرَّر,95550001,,,\nجديد أوّل,,,,\nبلا هاتف,,,,\nبلا هاتف,,,,\n,,,,\n')
+      return [
+        seq('import/كاملٌ برأس', 'admin_a', [up(full), see, go], { says: 'أُضيف' }), seq('import/بلا رأس', 'c11_buyer', [up(csv('مورّد حر;0912;f@x.co\nAhmed;+96891;\n')), see, go]), seq('import/عمودٌ واحد', 'admin_a', [up(csv('أحمد سالم\nNo\n0\n')), see, go]), seq('import/عمودٌ غاب لا يُمحى', 'admin_a', [up(csv('Phone,Name\n91234567,اسمٌ آخر\n')), see, go]), seq('import/إنجليزيّة', 'admin_a', [up(full), see, go], { before: "update users set locale = 'en' where id = 3" }),
+        seq('import/إكسل', 'admin_a', [up({ bytes: xlsx([['الاسم', 'رقم الجوال', 'notes'], ['من إكسل', 95551111, 'سطر'], ['مزارع الجبل', null, true], [null, 5, null]]), type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name: 'a.XLSX' }), see, go]),
+        seq('import/فارغ', 'admin_a', [up(csv('\n,,\n'))], { says: 'الملف فارغ' }), seq('import/صيغةٌ ممنوعة', 'admin_a', [up({ ...png, name: 'a.png' })], { says: 'غير مدعومة' }), seq('import/ليس جدولًا', 'admin_a', [up({ ...png, name: 'a.csv' })], { says: 'تعذّر قراءة' }), seq('import/بلا ملفّ', 'admin_a', [{ path: S + '/import', body: {} }]), seq('import/معاينةٌ بلا ملفّ', 'admin_a', [see], { says: 'لا يوجد ملف' }), seq('import/اعتمادٌ بلا ملفّ', 'admin_a', [go], { says: 'انتهت الجلسة' }), seq('import/إلغاء', 'admin_a', [up(full), { path: S + '/import/cancel' }], { says: 'أُلغيت' }), seq('import/بلا قسم', 'cashier_a', [up(full)]),
+        ...[['مستخدمٍ آخر', { business_id: 1, user_id: 4 }], ['متجرٍ آخر', { business_id: 2, user_id: 3 }]].map(([n, who]) => seq('import/معاينةُ ' + n, 'admin_a', [see], { session: { supplier_import: { ...who, rows: [], file: 'x' } }, says: 'لا يوجد' })), seq('import/المورّدُ حُذف قبل الاعتماد', 'admin_a', [up(csv('name,phone\nمورّد بلا أوراق,777\n')), { path: `${S}/${id.s3}`, method: 'DELETE' }, go]),
+      ]
+    })(),
 
     // ── أوامر الشراء
     order('جديد', po({ notes: 'ملاحظة', internal_notes: 'داخليّة', payment_terms_days: 15, payment_reference: 'R', supplier_reference: 'Q', form_token: 'tok-1' }), { says: 'أُنشئ أمر الشراء PO-' }),

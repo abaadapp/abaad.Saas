@@ -1,5 +1,6 @@
 /** C11 — المتحكّمُ الذي تُسجَّل به المسارات (start/routes_c11.ts): كلُّ فعلٍ دالّةٌ في وحدته */
 import { behind } from './http.js'
+import * as imports from './import.js'
 import * as invoices from './invoices.js'
 import * as orders from './orders.js'
 import * as register from './register.js'
@@ -48,4 +49,9 @@ export default class PurchasesController {
   suppliersStore = behind(suppliers.store)
   suppliersUpdate = behind(suppliers.update)
   suppliersDestroy = behind(suppliers.destroy)
+
+  importUpload = behind(imports.upload)
+  importPreview = behind(imports.preview)
+  importConfirm = behind(imports.confirm)
+  importCancel = behind(imports.cancel)
 }
